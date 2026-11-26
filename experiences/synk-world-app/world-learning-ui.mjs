@@ -976,7 +976,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   if(!counts)counts=monthAsker.month(coachNow);
   if(!counts||typeof P.pickMonth!=='function')return null;
   const pick=P.pickMonth({month:counts.month,routes,day:homePlanner.todayKey(Date.now())});
-  let text=null;try{text=pick?homePlanner.say(P.monthWhy(pick),currentLang()):null;}catch{text=null;}
+  let text=null;try{text=pick?homePlanner.say(P.monthWhy(pick),currentLang(),id=>id===pick.unit?pick.label:null):null;}catch{text=null;}
   return pick&&typeof text==='string'&&text?{text,unit:pick.unit,misses:pick.misses,reviews:pick.reviews}:null;
  }
  // 새 길 판의 끝 수(4-4b — 판 기록 planOnce가 올린다). 길 표의 열쇠에 든다.
@@ -1679,7 +1679,7 @@ async function townSend(coachNow,{wait=true}={}){
    // 닫힌 코치(판이 바뀐 직후)는 남은 수를 못 센다 — 「더 하기」 없이 그린다.
    let more=null;try{more=session.freshLeft();}catch{more=null;}
    const set=finishSet(next,'short');
-   box.innerHTML=view.renderPracticeNextDone({skill,results,items:new Map([...position.itemsById,...all.map(item=>[item.id,item])]),listening,count,more,ending:session.ending,response:responseView(set,'short')});
+   box.innerHTML=view.renderPracticeNextDone({skill,results,items:new Map([...position.itemsById,...all.map(item=>[item.id,item])]),listening,count,more,ending:Array.isArray(only)&&(['idle','exhausted'].includes(session.ending?.kind)||(session.ending?.kind||'done')==='done'&&more===0)?{kind:'followup'}:session.ending,response:responseView(set,'short')});
    bindResponse({box,coachNow:next,set,kind:'short',next:true});
    box.querySelector('[data-practice-done]')?.focus?.({preventScroll:true});top();
    queueMicrotask(()=>refresh());evidenced();
