@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -111,4 +112,61 @@ test('쓰는 parse5는 이 꾸러미 devDependencies의 잠긴 판이다', () =>
     '8.0.1',
     dir,
   );
+});
+
+test('판 표시(?v=) · # 붙은 상대 import도 따라간 파일로 센다 — 붙임을 떼도 파일이 없으면 멈춘다(설계 주인 11-30)', async () => {
+  const { gameClosure, reachedFile, EXPERIENCES } = await import(CLOSURE);
+  const { files } = await gameClosure();
+  // 판 표시로만 부르는 파일들 — 붙임째 세면 닫힘에서 빠졌다.
+  for (const name of [
+    'hangul-stage/core.mjs',
+    'hangul-stage/learning.mjs',
+    'subway-rush/scene.mjs',
+    'korean-rhythm/audio.mjs',
+    'korean-runner/listening-check-ui.mjs',
+    'korean-racing/race-controller.js',
+  ])
+    assert.ok(files.includes(name), name);
+  assert.deepEqual(
+    files.filter(name => /[?#]/.test(name)),
+    [],
+  );
+  assert.equal(
+    reachedFile(path.join(EXPERIENCES, 'hangul-stage', 'core.mjs?v=atlas-47#x')),
+    'hangul-stage/core.mjs',
+  );
+  // `#`만 붙은 이름도 뗀다(GA2).
+  assert.equal(
+    reachedFile(path.join(EXPERIENCES, 'hangul-stage', 'core.mjs#x')),
+    'hangul-stage/core.mjs',
+  );
+  assert.throws(
+    () => reachedFile(path.join(EXPERIENCES, 'hangul-stage', 'no-such-file.mjs?v=1')),
+    /따라간 import의 파일이 없다/,
+  );
+});
+
+test('작업본 폴더 이름에 #가 있어도 경로를 자르지 않는다 — 붙임은 마지막 조각에서만 뗀다(GA1)', async () => {
+  const { reachedFile, nameOf } = await import(CLOSURE);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'closure#dir-'));
+  try {
+    const file = path.join(dir, 'game.mjs');
+    fs.writeFileSync(file, 'export {};');
+    assert.equal(reachedFile(`${file}?v=1`), nameOf(file));
+    assert.equal(reachedFile(`${file}#x`), nameOf(file));
+    assert.equal(reachedFile(file), nameOf(file));
+    // 판 표시 안에 `/`가 있어도 앞의 `?`에서 뗀다(-b GA1).
+    assert.equal(reachedFile(`${file}?v=release/47`), nameOf(file));
+    assert.equal(reachedFile(`${file}?v=a#b/c`), nameOf(file));
+    // 폴더 `work#qa` 옆에 파일 `work`가 있어도 그 폴더 안의 파일을 센다(-c GA1).
+    const work = path.join(dir, 'work');
+    fs.writeFileSync(work, '');
+    fs.mkdirSync(path.join(dir, 'work#qa'));
+    const inner = path.join(dir, 'work#qa', 'game.mjs');
+    fs.writeFileSync(inner, 'export {};');
+    assert.equal(reachedFile(inner), nameOf(inner));
+    assert.equal(reachedFile(`${inner}?v=1`), nameOf(inner));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

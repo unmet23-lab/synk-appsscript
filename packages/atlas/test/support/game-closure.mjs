@@ -12,6 +12,24 @@ import { PACKAGE_ROOT } from './subject.mjs';
 export const EXPERIENCES = path.resolve(PACKAGE_ROOT, '..', '..', 'experiences');
 export const nameOf = file =>
   path.relative(EXPERIENCES, path.resolve(file)).split(path.sep).join('/');
+// 판 표시(`?v=`)나 `#`이 붙은 상대 import — esbuild는 붙임을 떼고 파일을 찾지만 metafile의 이름에는 붙임을 남긴다. 붙임째 두면 아래
+// `\.m?js$` 거름에서 그 파일이 조용히 빠진다(4-7 dccae5cc24 뒤 hangul-stage의 core · learning, subway-rush의 scene · hud 등 — 설계 주인 11-30).
+// 그래서 붙임을 떼고 따라간 파일로 센다. 떼고도 그 파일이 없으면 멈춘다 — 조용히 넘기지 않는다.
+// 떼는 자리는 가장 긴 앞부분이 실제 파일인 곳이다 — 이름 그대로부터, 뒤의 `?` · `#`부터 앞으로 본다. 작업본 폴더 이름의 `#`(검수 GA1),
+// 판 표시 안의 `/`(`?v=release/47`, -b GA1), 폴더 `work#qa` 옆의 파일 `work`(-c GA1)도 자리를 틀리게 하지 않는다.
+const isFile = file => {
+  try {
+    return fs.statSync(path.resolve(file)).isFile();
+  } catch {
+    return false;
+  }
+};
+export function reachedFile(input) {
+  const marks = [...input.matchAll(/[?#]/g)].map(match => match.index).reverse();
+  const file = [input, ...marks.map(index => input.slice(0, index))].find(isFile);
+  if (file === undefined) throw new Error(`따라간 import의 파일이 없다: ${input}`);
+  return nameOf(file);
+}
 const OLD_ENGINE = /(^|\/)atlas-learning\.js$/;
 const TEST = /\.test\.m?js$/;
 // 이 스크립트는 공개할 때만 /assets/로 옮긴다.
@@ -223,9 +241,9 @@ export async function notGamePageProblems(name, html, reached) {
       `${name}: 싣는 것이 적어 둔 꼴과 다르다 ${JSON.stringify(loads)} — 게임 화면인지 다시 정한다`,
     );
   const files = [
-    ...loads.srcs.map(src => path.join(dir, src)),
-    ...imports.filter(row => !row.external).map(row => row.path),
-  ].map(nameOf);
+    ...loads.srcs.map(src => reachedFile(path.join(dir, src))),
+    ...imports.filter(row => !row.external).map(row => reachedFile(row.path)),
+  ];
   const missing = files.filter(file => !OLD_ENGINE.test(file) && !reached.has(file));
   if (missing.length)
     problems.push(`${name}: 게임 입구가 따라가지 않는 파일을 싣는다 — ${missing.join(', ')}`);
@@ -254,7 +272,7 @@ export async function gameClosure() {
       logLevel: 'silent',
       plugins: [outside],
     });
-    const reached = new Set(Object.keys(result.metafile.inputs).map(nameOf));
+    const reached = new Set(Object.keys(result.metafile.inputs).map(reachedFile));
     for (const page of pages) {
       const problems = await notGamePageProblems(page.name, page.text, reached);
       if (problems.length) throw new Error(problems.join(' · '));
