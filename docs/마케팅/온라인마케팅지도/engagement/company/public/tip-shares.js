@@ -58,6 +58,9 @@ function tipCountMark(count,label){return `<span aria-hidden="true">${count}</sp
 async function tipSharesLoad({quiet=false}={}){
   tipSharesIdentity();
   if(!tipSharesAllowed())return;
+  // PC 앱 창 밖에서 다시 확인이 미뤄진 동안 조용한 읽기(메뉴 배지 · 주기 · 내 차례)는 쉰다 — 읽어도 서버에 묻기 전에 막혀 「못 불러옴」이 되고,
+  // 시도 시각이 올라가 창에 돌아와도 한동안 다시 읽지 않는다(11-30, 검수 ws-turn-away F1). 시도 시각을 건드리지 않으니 돌아오면 바로 읽는다.
+  if(quiet&&typeof synkCompanyReadsWaitForFocus==='function'&&synkCompanyReadsWaitForFocus())return;
   const request=++tipShares.request,user=tipShares.userId;
   tipShares.loading=true;tipShares.triedAt=Date.now();if(!quiet)tipShares.error='';
   tipSharesPaint();

@@ -322,11 +322,14 @@ async function wsLoadClients(){
 }
 // PC 앱에서 창을 떠나 있으면 SYNK ID 다시 확인이 창으로 돌아올 때까지 미뤄진다(synk-id.js의 blur 처리와 갱신 조건).
 // 그사이 api()로 하는 읽기는 서버에 묻기 전에 SYNK_RECOVERY_REQUIRED로 막혀 「못 불러왔어요」가 된다(11-30 공유하신 게시물 · PULSE 고객 일).
-// 그래서 창 밖에서는 읽지 않고 받은 목록을 그대로 두며, 창에 돌아오면 바로 읽는다. 메신저 할 일도 같이 쉬어 무리끼리 읽은 때가 어긋나지 않게 한다.
-// 창 안의 메신저 틀을 누른 것은 문서가 초점을 지니므로(hasFocus 참) 떠난 것으로 치지 않는다. 브라우저에서는 이 확인이 없어 그대로 읽는다.
+// 그래서 그때는 읽지 않고 받은 목록을 그대로 두며, 창에 돌아오면 바로 읽는다. 메신저 할 일도 같이 쉬어 무리끼리 읽은 때가 어긋나지 않게 한다.
+// 판정은 synk-id.js의 synkCompanyReadsWaitForFocus 하나다 — 초점만 없고 다시 확인이 꺼져 있으면 전처럼 읽는다(PC 앱은 뷰를 보일 때 초점을 옮기지 않는다,
+// 검수 ws-turn-away F2). 브라우저에서는 그 판정이 거짓이라 그대로 읽는다.
 function wsTurnAway(){
-  return typeof getSynkDesktopBridge==='function'&&Boolean(getSynkDesktopBridge())&&typeof document!=='undefined'&&typeof document.hasFocus==='function'&&!document.hasFocus();
+  return typeof synkCompanyReadsWaitForFocus==='function'&&synkCompanyReadsWaitForFocus();
 }
+// 쉬는 동안 아직 받은 것이 없는 무리는 기다려도 읽지 않는다. 창을 누르면 읽으니 그렇게 알린다(검수 ws-turn-away F2).
+function wsWaitText(){return wsTurnAway()?'이 창을 한 번 누르면 불러와요.':'잠시만 기다려 주세요.';}
 function wsTurnTimerStart(){
   if(!workspaceTurn.timer&&typeof setInterval==='function'){workspaceTurn.timer=setInterval(()=>{if(typeof state!=='undefined'&&state.user&&typeof document!=='undefined'&&!document.hidden)workspaceTurnEnsure();},WS_TURN_STALE+5000);workspaceTurn.timer?.unref?.();}
 }
@@ -474,7 +477,7 @@ function wsOfficeTurnHtml(model){
   const first=model.items[0],{failed}=wsTurnState(model);
   const leadHtml=first
     ?`<li class="ws-turn-lead"><span class="ws-turn-k"><b class="ws-qn">1순위</b>${wsSourceMark(first)}${escape(wsSourceText(first))}</span><p class="ws-turn-t">${escape(first.title)}</p><p class="ws-turn-d">${escape(first.why||'')}</p><span class="ws-turn-a"><a class="ws-btn ws-btn-primary ws-btn-go" href="/?tab=home&section=inbox" data-action="ws-queue-start">1순위부터 처리${workspaceShellGlyph('chev')}</a><span class="ws-turn-of">모두 <span class="ws-num">${model.total}</span>개 · 끝내면 다음 일이 열려요</span></span></li>`
-    :`<li class="ws-turn-lead is-done"><span class="ws-turn-k">내 차례</span>${wsTurnState(model).loading.length||failed.length?`<p class="ws-turn-t">${escape(wsEmptyText(model))}</p><p class="ws-turn-d">${failed.length?'「다시」를 눌러 불러와 주세요. 0개라는 뜻이 아니에요.':'잠시만 기다려 주세요.'}</p>`:'<p class="ws-turn-t">새 일이 오면 여기에 1순위로 보여요</p>'}</li>`;
+    :`<li class="ws-turn-lead is-done"><span class="ws-turn-k">내 차례</span>${wsTurnState(model).loading.length||failed.length?`<p class="ws-turn-t">${escape(wsEmptyText(model))}</p><p class="ws-turn-d">${failed.length?'「다시」를 눌러 불러와 주세요. 0개라는 뜻이 아니에요.':wsWaitText()}</p>`:'<p class="ws-turn-t">새 일이 오면 여기에 1순위로 보여요</p>'}</li>`;
   const next=model.items.slice(1,1+WS_QUEUE_PREVIEW).map((item,i)=>`<li><a class="ws-trow ws-qrow" href="/?tab=home&section=inbox" data-action="ws-queue-open" data-key="${escape(item.key)}"><span class="ws-qn">${i+2}</span><span class="ws-turn-k">${wsSourceMark(item)}${escape(wsSourceText(item))}</span><span class="ws-turn-t">${escape(item.title)}</span><span class="ws-turn-d">${escape(item.why||'')}</span><span class="ws-go">열기${workspaceShellGlyph('chev')}</span></a></li>`).join('');
   const more=model.total>1+WS_QUEUE_PREVIEW?`<li><a class="ws-trow ws-qmore" href="/?tab=home&section=inbox" data-action="ws-inbox" data-room=""><span class="ws-turn-t">그 밖에 <span class="ws-num">${model.total-1-WS_QUEUE_PREVIEW}</span>개</span><span class="ws-go">순서 모두 보기${workspaceShellGlyph('chev')}</span></a></li>`:'';
   return {lead:leadHtml,rest:next+more
@@ -602,7 +605,7 @@ function wsQueueBar(item,model){
 function wsDetailEmptyHtml(model){
   const room=workspaceInbox.room,groups=room?WS_ROOM_GROUPS[room]:WS_TURN_GROUPS,{failed,loading}=wsTurnState(model,groups);
   const title=loading.length?'내 차례를 확인하고 있어요':failed.length?'불러오지 못한 일이 있어요':room?'이 방에는 지금 손댈 일이 없어요':'다 끝냈어요';
-  const lead=loading.length?'잠시만 기다려 주세요.':failed.length?'왼쪽 목록에서 「다시」를 눌러 주세요. 0개라는 뜻이 아니에요.':'새로 들어오면 여기에 바로 열려요.';
+  const lead=loading.length?wsWaitText():failed.length?'왼쪽 목록에서 「다시」를 눌러 주세요. 0개라는 뜻이 아니에요.':'새로 들어오면 여기에 바로 열려요.';
   return `<div class="ws-dpad"><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${title}</h2><p class="ws-d-lead">${lead}</p>${room||loading.length||failed.length?'':'<div class="ws-acts"><a class="ws-btn ws-btn-line" href="/?tab=home" data-action="ws-office">사무실로</a></div>'}</div>`;
 }
 function wsDetailHtml(item,model){

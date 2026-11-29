@@ -277,3 +277,19 @@ test('a decision repaints the inbox through the paint hook and updates both coun
   for(const badge of badges)assert.match(badge.innerHTML,/<span aria-hidden="true">1<\/span>/,'both counts drop to 1');
   assert.equal(f.run('tipShares.focus'),'undo:52','the inbox detail moves focus to 되돌리기 from this mark');
 });
+
+test('11-30 PC 앱 창 밖에서 다시 확인을 기다리는 동안 조용한 읽기(메뉴 배지 · 주기)는 묻지 않고 시도 시각도 그대로 둔다 — 돌아오면 바로 읽는다',async()=>{
+  const f=fixture();let held=true;f.context.synkCompanyReadsWaitForFocus=()=>held;
+  f.run('tipSharesBadge()');await tick();await tick();
+  await f.run('tipSharesLoad({quiet:true})');
+  assert.equal(f.calls.length,0,'메뉴 배지와 조용한 읽기는 서버에 묻지 않는다');
+  assert.equal(f.run('tipShares.triedAt'),0,'시도 시각이 그대로라 창에 돌아오면 오래된 것으로 읽힌다');
+  assert.equal(f.run('tipShares.readFailed'),false,'못 불러옴으로 굳지 않는다');
+  held=false;
+  await f.run('tipSharesLoad({quiet:true})');
+  assert.deepEqual(f.calls.map(c=>c[0]),['/api/tip-shares'],'기다림이 풀리면 읽는다');
+  assert.ok(f.run('tipShares.data'),'받은 장부가 들어온다');
+  // 사람이 누른 읽기(조용하지 않은 읽기)는 기다리는 중이어도 그대로 묻는다(누르는 때는 창에 초점이 있다).
+  const g=fixture();g.context.synkCompanyReadsWaitForFocus=()=>true;
+  await g.run('tipSharesLoad()');assert.equal(g.calls.length,1);
+});

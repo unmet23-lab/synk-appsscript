@@ -196,3 +196,22 @@ test('page close during new-generation exchange never commits a page generation 
   const f=fixture({onFetch:path=>path==='/api/synk-id/challenge'?{data:{challenge:'recovery'}}:null,request(operation,_params,current){if(operation==='status')return {enabled:true,session:current.me.user?'synk':'company'};if(operation==='exchange'){current.setMe({user:{id:'company-A'},csrfToken:'csrf-restored',synkUserId:id});current.run('synkPageClosed=true');}return {ok:true};}});
   f.bootEvents();await f.run('initialize()');suppressEventRenewal(f,signedIn(id,2));f.setMe({user:null,csrfToken:null,synkUserId:null});await f.run('renewSynkCompanySession()');assert.equal(f.run('synkNativeVerifiedGeneration'),1);assert.equal(f.state.csrf,'csrf-A');assert.equal(f.content.inert,true);assert.deepEqual(f.moves,[]);
 });
+
+// 11-30 「내 차례」 · 공유 게시물의 조용한 읽기가 쉬는 판정. api()가 초점을 기다리며 서버에 묻기 전에 막히는 때와 같아야 한다.
+test('11-30 synkCompanyReadsWaitForFocus is true exactly while api() reads would wait for window focus',async()=>{
+  const f=fixture();f.bootEvents();await f.run('initialize()');
+  assert.equal(f.run('synkCompanyReadsWaitForFocus()'),false,'focused, no recheck');
+  f.document.hasFocus=()=>false;
+  assert.equal(f.run('synkCompanyReadsWaitForFocus()'),false,'unfocused without a pending recheck still reads (the PC view is shown without focus)');
+  await f.run("api('/api/client-workflow')");
+  f.run('synkNativeNeedsRecheck=true');
+  assert.equal(f.run('synkCompanyReadsWaitForFocus()'),true,'left the window: the recheck waits for focus');
+  await assert.rejects(f.run("api('/api/client-workflow')"),error=>error.code==='SYNK_RECOVERY_REQUIRED','while true, api() is refused before asking the server');
+  f.run('synkNativeMask={}');assert.equal(f.run('synkCompanyReadsWaitForFocus()'),false,'a masked window renews without focus');f.run('synkNativeMask=null');
+  f.document.hidden=true;f.document.hasFocus=()=>true;assert.equal(f.run('synkCompanyReadsWaitForFocus()'),true,'a hidden window waits too');f.document.hidden=false;
+  assert.equal(f.run('synkCompanyReadsWaitForFocus()'),false,'focus is back');
+  await f.run("api('/api/client-workflow')");
+  assert.equal(f.run('synkNativeNeedsRecheck'),false,'the read renewed first and cleared the recheck');
+  f.document.hasFocus=()=>false;assert.equal(f.run('synkCompanyReadsWaitForFocus()'),false);
+  const web=fixture();web.run('window.synkDesktop=undefined');assert.equal(web.run('synkCompanyReadsWaitForFocus()'),false,'a browser without the PC bridge never waits');
+});

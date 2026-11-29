@@ -198,6 +198,13 @@ function ensureNativeSynkCompanySession(){
   if(synkNativeNeedsRecheck||synkNativeMask)return renewSynkCompanySession().then(result);
   return result();
 }
+// 회사 API 읽기가 창의 초점을 기다리는 중인지(읽기만 한다). 창을 떠나 다시 확인이 켜졌는데 갱신은 초점이 있을 때만 하므로(performSynkCompanyRenewal),
+// 그동안 api()는 서버에 묻기 전에 SYNK_RECOVERY_REQUIRED로 막힌다. 주기 · 조용한 읽기는 이때 쉬고 창에 초점이 오면 읽는다(marin-home · tip-shares, 11-30).
+// 가림막이 있으면 초점 없이도 갱신하고, 이미 도는 갱신은 api()가 기다리므로 둘 다 기다리는 것이 아니다. 다시 확인이 꺼져 있으면 초점 없이도 읽힌다.
+function synkCompanyReadsWaitForFocus(){
+  if(!getSynkDesktopBridge()||!synkNativeConfigured||!synkNativeNeedsRecheck||synkNativeMask||synkRenewTask)return false;
+  return document.hidden||typeof document.hasFocus==='function'&&!document.hasFocus();
+}
 async function recoverNativeSynkCompanySession(auth,current){
   const userId=state.user.id,csrf=state.csrf,id=synkNativeVerifiedAccount,verifiedGeneration=synkNativeVerifiedGeneration,generation=auth.sessionGeneration;
   synkNativeNeedsRecheck=true;synkNativeRestorePending=true;maskNativeSynkCompany(true);
