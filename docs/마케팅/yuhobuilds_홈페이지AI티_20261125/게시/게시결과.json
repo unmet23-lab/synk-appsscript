@@ -56,6 +56,14 @@
       "후속": [
         "쇼츠 공개 뒤 영상 칸 넣기(21:38 손질 작업)"
       ]
+    },
+    {
+      "계정": "yuhobuilds-threads",
+      "상태": "게시됨",
+      "시각": "2026-11-29T21:00+09:00",
+      "주소": "https://www.threads.com/@yuhobuilds/post/DgUx8OkkdCy",
+      "방법": "ego 스레드 웹 바로 게시(AI 레이블) — ~/ego/threads-daily/th-post.mjs, Windows 예약 작업 「SYNK 스레드 21시 게시」(21:00) · 21:38 예약 작업 synk-daily-threads가 already로 대조",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시)"
     }
   ]
 }
