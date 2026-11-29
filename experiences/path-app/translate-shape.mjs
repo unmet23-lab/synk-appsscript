@@ -69,8 +69,10 @@ const onlyLetters = (s) => s.replace(/[ .\t]/g, '');
 //   「Регистрийн」 / 「(дугаар) аб0103」 / 「1512」). 「no · number」는 낱말 경계까지 본다(「Registration」 / 「Notes: аб0103」은 표제가 아니다).
 //   등록번호 낱말과 뒷말 사이에는 빈칸과 여는 괄호 · 따옴표만 받는다(「Registration: 2026-11-30」 / 「No: аб0103」은 값이 든 다른 칸이다).
 //   「등록번호는」처럼 한국어 조사가 붙어도 된다. 다른 칸(「Төлбөр нь 1203」)에는 번지지 않는다.
-// - 낱말이 없으면 대문자 글자 둘에 숫자가 바로 붙은 꼴(「АБ0103」 · 「АБ」)만 본다. 다만 그 줄이 글자 둘(+ 숫자)뿐이면 대소문자를 가리지 않는다
-//   (「аб」 / 「01010123」, 「аб0101」 / 「0123」).
+// - 낱말이 없으면 대문자 글자 둘에 숫자가 바로 붙은 꼴(「АБ0103」 · 「АБ」)만 본다. 다만 그 줄이 글자 둘(+ 빈칸 · 줄표 + 숫자)뿐이면 대소문자를
+//   가리지 않는다(「аб」 / 「01010123」, 「аб0101」 / 「0123」). 문장 부호는 구분자로 보지 않는다(「За!」 / 「01010123」은 번호가 아니다).
+// - 줄 끝의 글자 둘(대소문자 모두) 다음 줄이 숫자 여덟 자뿐이면(뒤에 글자가 없으면) 잇는다(「Миний дугаар аб」 / 「01010123」).
+//   다음 줄 숫자 뒤에 글이 이어지면(「Төлбөр нь」 / 「20250315 өдөр」) 잇지 않는다.
 // - 해를 뜻하는 「он」(대소문자 모두)은 번호 글자로 보지 않는다(「Төрсөн он: 2008」 / 「2026 онд」의 해 둘은 등록번호 낱말이 윗줄 · 앞 칸에 있어도
 //   가리지 않는다).
 // - 낱말 없이 대문자 글자 둘만 본 때는 다음 줄이 해 구문(「2012 онд үйлдвэрлэсэн」 · 「2012 оных」)이면 잇지 않는다. 해 구문은 해 꼴 숫자 뒤에
@@ -81,8 +83,10 @@ const onlyLetters = (s) => s.replace(/[ .\t]/g, '');
 //   해 구문으로 보지 않고 잇는다.
 const SPLIT_TAIL_NAMED = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}(\\d{0,7})([ \\u00A0]*)$`, 'u');
 const SPLIT_TAIL_BARE = new RegExp(`${RD_BEFORE}([А-ЯЁӨҮABCEHKMOPTXY]{2})(\\d{0,7})([ \\u00A0]*)$`, 'u');
-// 줄이 글자 둘(+ 기호 + 숫자)뿐인 꼴.
-const SPLIT_TAIL_ALONE = new RegExp(`^[ \\u00A0]*(${RD_LETTER}{2})${RD_SEP}(\\d{0,7})([ \\u00A0]*)$`, 'u');
+// 줄이 글자 둘(+ 빈칸 · 줄표 + 숫자)뿐인 꼴.
+const SPLIT_TAIL_ALONE = new RegExp(`^[ \\u00A0]*(${RD_LETTER}{2})[ \\u00A0\\p{Pd}]{0,3}(\\d{0,7})([ \\u00A0]*)$`, 'u');
+// 줄이 글자 둘(대소문자 모두)로 끝나는 꼴. 숫자는 모두 다음 줄에 있어야 한다(빈 숫자 칸).
+const SPLIT_TAIL_LETTERS = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})()([ \\u00A0\\p{Pd}]{0,3})$`, 'u');
 // 글이 등록번호 낱말(+ 빈칸 · 여는 괄호 뒤 「дугаар · number」 한 낱말)과 글자 아닌 것으로 끝나는가.
 const RD_NAMED_END = /(?:регистр\p{L}*|registr\p{L}*|등록번호(?:는|은|가|이|란)?|(?<![\p{L}])(?:рд|rd))(?:[ \u00A0(\[«"“‘']+(?:дугаар\p{L}*|numbers?|nos?)(?![\p{L}]))?[^\p{L}]*$/iu;
 // 그 줄의 글자 둘 앞이 「дугаар · number · no」 한 낱말과 글자 아닌 것뿐인가(윗줄 표제와 이어 읽을 수 있는가).
@@ -114,8 +118,11 @@ function maskEach(lines, hit, part) {
     const above = i > 0 ? splitView(out[i - 1]).text : '';
     const named = SPLIT_TAIL_NAMED.exec(here);
     const isNamed = Boolean(named) && namedBefore(here.slice(0, named.index), above);
-    const tail = isNamed ? named : SPLIT_TAIL_BARE.exec(here) || SPLIT_TAIL_ALONE.exec(here), head = SPLIT_HEAD.exec(next);
+    const bare = isNamed ? null : SPLIT_TAIL_BARE.exec(here) || SPLIT_TAIL_ALONE.exec(here);
+    const lettersOnly = isNamed || bare ? null : SPLIT_TAIL_LETTERS.exec(here);
+    const tail = isNamed ? named : bare || lettersOnly, head = SPLIT_HEAD.exec(next);
     if (!tail || !head || tail[2].length + head[2].length !== 8 || YEAR_LETTERS.test(tail[1])) continue;
+    if (lettersOnly && /\p{L}/u.test(next.slice(head[0].length))) continue;
     // 다음 줄 숫자 조각의 kept 자리 [from, to). 그 사이에 탭이 있으면 칸을 넘어 갈린 숫자다.
     const from = n.at[head[1].length], to = n.at[head[0].length - 1] + 1;
     const oneCell = !n.kept.slice(from, to).includes('\t');
