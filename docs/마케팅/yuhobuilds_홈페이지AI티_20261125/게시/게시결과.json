@@ -24,7 +24,7 @@
       "작업": "3deeab5c2126404710975670b6713ec3ec1e4cfb05f82c5777d8961437a2d439",
       "지문": "9d36d6d237f9b6ddf06caadbe57553d00c104e253fd0dc79e544df473d0e7d28",
       "후속": [
-        "고정 댓글은 게시 뒤 손으로(API에 고정 기능 없음)"
+        "고정 댓글 달고 고정함(11-29 21:38 스레드 회차 · 4dCQ_R-iopI 시청 화면: 처음 댓글 0개 · 활성 채널 SYNK LAB Mongolia였음 → 같은 Google 계정 안 channel_switcher 목록(20줄)에서 @yuhobuilds 줄을 45초 뒤 마우스로 골라 댓글 칸 프로필 「유호 · AI와 회사 만들기」 확인 → 원고 pinnedComment를 insertText로 넣고 글 일치 확인 → 달기 → 메뉴 「고정」 → 확인 「고정」 · 끝 상태 첫 댓글 작성자 /@yuhobuilds · 「@yuhobuilds님이 고정함」 · 글 전체 일치 · 2026-11-29 22:0x 한국 시각 · ego Profile 7 공간 「유튜브 고정 댓글 1129 21h p7」 · 끝에 활성 채널 SYNK LAB Mongolia | Хөгжилтэй солонгос хэл로 되돌림(댓글 칸 프로필로 확인) · 기록 C:/Users/q1212/ego/pin-20261129-21h/pin-4dCQ_R-iopI.log)"
       ],
       "편ID": "yuhobuilds_홈페이지AI티_20261125",
       "원고ID": "2ea52326-df0a-4d7e-ab02-c53f9df50103",
@@ -46,7 +46,7 @@
     },
     {
       "계정": "shift-tistory",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-29T21:30+09:00",
       "주소": "https://yuhobuilds.tistory.com/38",
       "방법": "Aside 기본 프로필(Default, u0:aec20a23…) — aside mcp 상주 실행기(mcpd.cjs · send.cjs) · ts-probe.js(로그인 풀림) → ts-login2.js(카카오 간편로그인 계정 줄 a.wrap_profile 한 번) → ts-open.js → res-1-29(겹침 · 새 글 · 제목 · 본문 · 카테고리) → ts-check(표 · 인용 · 목록 · 링크 수) → res-2(공개 · 현재 → 예약 · 달력 29일 · 21:30) → res-3(값 다시 읽고 「공개 발행」 한 번 · 글 관리 읽기). 본문은 tools/블로그붙여넣기.js --티스토리(영상 ID 없이 — 〔유튜브 쇼츠〕 줄 빠짐) · res-gen.cjs · C:/Users/q1212/ego/publish-20261126-1400/blog/",
@@ -54,8 +54,9 @@
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-26 14시 회차)",
       "게시물ID": "38",
       "후속": [
-        "쇼츠 공개 뒤 영상 칸 넣기(21:38 손질 작업)"
-      ]
+        "쇼츠 공개 뒤 영상 칸 넣기 — 11-29 21:38 스레드 회차는 못 했다(22:1x~22:3x CPU 100%로 Aside 편집 화면이 그려지지 않고 새 탭도 「CDP command timeout: Page.enable」로 못 엶 · 글은 건드리지 않음), 다음 14시 「오늘 편 게시」 몫"
+      ],
+      "게시확인": "11-29 22:3x 로그인 없이 https://yuhobuilds.tistory.com/38 200 · 제목 원고 그대로 · 영상 칸 0(쇼츠 칸 아직)"
     },
     {
       "계정": "yuhobuilds-threads",
