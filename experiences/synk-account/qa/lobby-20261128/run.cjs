@@ -197,6 +197,7 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(out
       console.log(`여는 단추 ${width}: 솔리오 ${solio.go.w}x${solio.go.h} · PATH ${plain.go.w}x${plain.go.h} · 실패 안내 ${fail.note.w}x${fail.note.h}(장 아래까지 ${fail.card.b - fail.note.b})`);
       await shot(page, `내홈_실패안내_${width}`);
       if (width === 1440) check('내 홈 꼬리에 언어 고르기', await page.locator('.launcher-footer > .lang-links a').count() === 2);
+      if (width === 1440) { await page.locator('.main-nav [data-route="discover"]').click(); await page.waitForTimeout(600); await page.locator('.launcher-footer > .lang-links a[lang="en"]').hover(); check('언어 고르기는 보던 화면의 주소를 씀', /\?lang=en#discover/.test(await page.locator('.launcher-footer > .lang-links a[lang="en"]').getAttribute('href'))); }
       await page.context().close();
     }
     // 움직임 줄이기: 들어온 뒤 도는 움직임이 없어야 한다

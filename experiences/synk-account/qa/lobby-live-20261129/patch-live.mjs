@@ -47,8 +47,8 @@ const bundle = (code, globalName) => esbuild.buildSync({ stdin: { contents: code
   const homeOld = cut(before, 'function homePage(', 'function worldPhonePage(');
   const hook = 'document.body.classList.toggle("is-home",page==="home");navJelly();';
   once(N, hook);
-  const mount = cut(N, 'mountPlatformLobby({root:$("portal-entry")', 'var ');
-  assert.ok(mount.endsWith(');') && mount.includes('mountLanguageLinks(['), '입구 뒤에 붙는 두 문장');
+  const mount = cut(N, 'mountPlatformLobby({root:$("portal-entry")', 'render();');
+  assert.ok(mount.endsWith(');') && mount.includes('mountLanguageLinks([') && !mount.includes('render()'), '입구 뒤에 붙는 두 문장');
   const steps = [];
   const put = (anchor, add, where) => { steps.push(where === 'replace' ? [anchor, add] : where === 'after' ? [anchor, anchor + add] : [anchor, add + anchor]); };
   put('root=$("page-content");', head + english, 'after');

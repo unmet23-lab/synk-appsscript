@@ -23,8 +23,10 @@ export function mountLanguageLinks(hosts, { doc = globalThis.document, win = glo
     if (!host || host.querySelector(':scope > .lang-links')) continue;
     const nav = doc.createElement('nav'); nav.className = 'lang-links'; nav.setAttribute('aria-label', 'Language'); nav.setAttribute('data-keep-language', '');
     for (const [code, label] of [['ko', '한국어'], ['en', 'English']]) {
-      const link = doc.createElement('a'), url = new URL(win.location.href); url.searchParams.set('lang', code);
-      link.href = url.pathname + url.search + url.hash; link.lang = code; link.hreflang = code; link.textContent = label; if (code === now) link.setAttribute('aria-current', 'true');
+      // 주소는 누르는 때의 것을 쓴다: 처음 연 뒤 #discover처럼 화면을 옮겨도 보던 화면에서 언어만 바뀐다
+      const link = doc.createElement('a'), aim = () => { const url = new URL(win.location.href); url.searchParams.set('lang', code); link.href = url.pathname + url.search + url.hash; };
+      aim(); for (const type of ['pointerenter', 'pointerdown', 'focus', 'click']) link.addEventListener(type, aim); win.addEventListener?.('hashchange', aim);
+      link.lang = code; link.hreflang = code; link.textContent = label; if (code === now) link.setAttribute('aria-current', 'true');
       nav.append(link);
     }
     host.append(nav);
