@@ -406,6 +406,38 @@ test('검수 고침(11-27 ws-d): 한도 찬 건의 급함 글 · 상태의 허�
   assert.equal(f.store.count(PATH_CASE_KINDS.views), views + 1);
 });
 
+test('위험 확인 필요: 알림은 만든 까닭을 지키고, 읽지 않은 같은 건 알림은 쌓지 않으며, 급함 알림이 먼저다. 목록 · 할 일에서 급함과 나뉜다', async t => {
+  // 번역기가 없다(모델이 못 본다): 메모 · 글은 「위험 확인 필요」로 올라간다.
+  const f = fixture(t), s = f.student();
+  const calm = f.cases.studentCreate(s, f.teen({ note: '서류를 다 냈어요' })).body.case;
+  for (let i = 0; i < 3; i++) f.cases.studentMessage(s, calm.id, { request_id: randomUUID(), text: '감사합니다 ' + i });
+  const mine = () => f.cases.notifications(f.users.owner).filter(row => row.href.endsWith(calm.id));
+  assert.equal(mine().length, 1, '읽지 않은 같은 건 알림은 하나로 둔다');
+  assert.equal(mine()[0].title, 'PATH 위험 확인 필요');
+  const listed = f.cases.list(f.users.owner).items.find(row => row.id === calm.id);
+  assert.deepEqual([listed.urgent, listed.needsCheck, listed.urgentWhy], [false, true, 'unchecked']);
+  // 학생이 고른 급함 건은 급함으로 알리고, 목록 · 할 일에서 「위험 확인 필요」보다 앞이다.
+  const u = f.student(), hot = f.cases.studentCreate(u, f.urgent()).body.case;
+  const items = f.cases.list(f.users.owner).items.map(row => row.id);
+  assert.ok(items.indexOf(hot.id) < items.indexOf(calm.id));
+  const todo = f.cases.today(f.users.owner);
+  assert.ok(todo.findIndex(row => row.caseId === hot.id) < todo.findIndex(row => row.caseId === calm.id));
+  // 확인 필요 알림을 읽은 뒤 그 건이 위험으로 바뀌어도 옛 알림의 제목은 그대로다.
+  f.cases.readAlert(f.users.owner, mine()[0].id);
+  const old = mine()[0].id;
+  const merged = f.cases.studentCreate(s, f.urgent()).body.case;
+  assert.equal(merged.id, calm.id);
+  assert.equal(f.cases.list(f.users.owner).items.find(row => row.id === calm.id).urgentWhy, 'danger');
+  assert.equal(mine().find(row => row.id === old).title, 'PATH 위험 확인 필요');
+  assert.equal(mine().find(row => row.id !== old).title, 'PATH 급함 상담');
+  // 「위험 확인 필요」 알림이 55개 쌓여도 읽지 않은 급함 알림은 50개 안에 남는다.
+  for (let i = 0; i < 55; i++) { const w = f.student(); f.cases.studentCreate(w, f.teen({ note: '평범한 메모 ' + i })); }
+  const top = f.cases.notifications(f.users.owner);
+  assert.equal(top.length, 50);
+  assert.ok(top.some(row => row.href.endsWith(hot.id) && row.title === 'PATH 급함 상담'));
+  assert.ok(top.some(row => row.href.endsWith(calm.id) && row.title === 'PATH 급함 상담' && row.unread));
+});
+
 test('급함 판정: 학생 글의 위험은 번역 때 모델이 뜻으로 보고, 모델이 답하지 못하면 「위험 확인 필요」로 올린다', async t => {
   // 모델이 위험이라 하면 급함을 올리고, 아니라 하면 위험 낱말이 있어도 올리지 않는다.
   const said = new Map([['간호사한테 예방주사 맞았어요', false], ['Тусламж хэрэгтэй, намайг айлгаж байна', true]]);

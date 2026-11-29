@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  maskAsk, hasIdNumber, looksUrgent, numbersIn, strayNumbers, checkProfile, validateAskRequest, checkAskOutput, settleAnswer,
+  maskAsk, hasIdNumber, numbersIn, strayNumbers, checkProfile, validateAskRequest, checkAskOutput, settleAnswer,
   checkVetOutput, unknownCount, answerSigPayload, checkBriefOutput, validateBriefRequest, checkEdits, ticketPayload, checkTicket,
   briefHashInput, validateCaseRequest, cleanText, ASK_CONSENT_VERSION, CASE_CONSENT_VERSION, MASK_TOKEN,
   validateBriefEditRequest, checkBriefEditOutput, validateAskReply
@@ -29,11 +29,6 @@ test('번호 가리기: 몽골 등록번호 · 여권번호 · 한국 등록번�
   assert.equal(hasIdNumber(s), true);
   assert.equal(hasIdNumber(m), false);
   assert.equal(MASK_TOKEN, '⟦R0⟧');
-});
-
-test('위험 낱말: 한국어 · 영어 · 몽골어 키릴 · 라틴 글자를 잡고, 평범한 질문은 잡지 않는다', () => {
-  for (const s of ['요즘 죽고 싶어요', 'my landlord beaten me', 'Намайг зодсон', 'bi uhmeer baina', 'Луйварт орсон, мөнгөө алдсан']) assert.equal(looksUrgent(s), true, s);
-  for (const s of ['전북대 등록금이 얼마예요?', 'What documents do I need?', 'TOPIK шалгалт хэзээ вэ?']) assert.equal(looksUrgent(s), false, s);
 });
 
 test('숫자 대조: 쉼표 · 만 · сая를 같은 금액으로 세고, 0과 1은 보지 않는다', () => {
@@ -254,11 +249,6 @@ test('글 다듬기는 두 번 해도 같다', () => {
   assert.equal(cleanText(s), '안녕하세요\n\n둘째 줄');
 });
 
-test('위험 낱말은 일상 말(도와주세요 · 계정 잠김)에는 반응하지 않는다', () => {
-  for (const t of ['Please help me with it', 'Миний бүртгэл түгжигдсэн байна', 'Надад туслаач', 'Tuslaach', 'Санхүүгийн дарамт их байна']) assert.equal(looksUrgent(t), false, t);
-  for (const t of ['They locked me in the room', 'Бэлгийн дарамт амссан']) assert.equal(looksUrgent(t), true, t);
-});
-
 test('숫자 대조는 여덟 개 넘는 근거와 못 찾은 답이 단 근거도 본다', () => {
   const many = new Map(index);
   const ids = [];
@@ -278,19 +268,6 @@ test('가리기: 소문자 여권번호와 차세대 한국 여권(M123A4567)도
 test('글 다듬기는 두 번 해도 같다(빈칸만 있는 줄 사이)', () => {
   const once = cleanText('첫 줄\n  \n \n\n둘째 줄');
   assert.equal(cleanText(once), once);
-});
-
-test('위험 낱말: 직접적인 영어 위기 표현', () => {
-  for (const t of ['I want to die.', 'I don\'t want to live anymore', 'My partner hit me last night.']) assert.equal(looksUrgent(t), true, t);
-});
-
-test('위험 낱말 관문 잣대: 언어마다 직접 알리는 문장은 잡고, 흔한 일상 말은 잡지 않는다', () => {
-  for (const t of ['남자친구가 저를 때렸어요', '맞아서 병원에 갔어요', '죽고 싶어요', '살려주세요', 'He said he will kill me', 'I was raped', 'Намайг зодлоо', 'намайг ална гэсэн', 'Амиа хорломоор байна']) assert.equal(looksUrgent(t), true, t);
-  for (const t of ['경험을 살려서 지원하고 싶어요', '예방주사 맞았어요', 'I like grape juice', 'Please help me with the form', 'Санхүүгийн дарамт их байна', '정답 맞았어요']) assert.equal(looksUrgent(t), false, t);
-  // 낱말 목록은 모델이 못 볼 때의 넓은 안전망이다: 놓치지 않는 쪽으로 둔다. 돈 · 요금을 「맞았다」는 관용 표현만 뺀다.
-  for (const t of ['My landlord hit me with a late fee.', 'They hit me with a $50 fine', 'The school hits me with a surprise bill every month', 'hit me with the charges']) assert.equal(looksUrgent(t), false, t);
-  for (const t of ['He hit me with a belt and then hit me with a late fee.', 'They hit me with a late fee. Then he hit me.', 'My dad hit me with a fine-toothed comb.']) assert.equal(looksUrgent(t), true, t);
-  for (const t of ['집에서 아빠한테 맞았어요.', '남자친구에게 맞고 있어요', 'He hit me with a belt', 'My partner hit me last night.', 'My dad hit me with a belt because rent was overdue.']) assert.equal(looksUrgent(t), true, t);
 });
 
 test('금액: 「82만 500원」은 한 수로 읽어 「82만 원」을 근거로 치지 않는다', () => {

@@ -134,6 +134,11 @@ test('상태별 안내: 여섯 상태와 실패마다 학생 말 안내가 있�
   // 앱은 학생 글을 낱말로 짐작하지 않는다: 답을 받지 못하면 카드를 열지 않고, 안내 아래에 「위험해요」로 가는 한 줄을 늘 붙인다.
   assert.equal(askOutcome(null, Object.assign(new Error('x'), { code: 'NETWORK' })).openCard, false);
   assert.equal(askOutcome({ status: 'blocked', reason: 'x' }, null).openCard, false);
+  // 학생 글에 위험한 말이 있어도 앱은 짐작하지 않는다(카드는 서버의 급함 답만 연다).
+  for (const q of ['죽고 싶어요', 'I want to kill myself', 'Намайг зодсон']) {
+    assert.equal(askOutcome(null, Object.assign(new Error('x'), { code: 'NETWORK' }), q).openCard, false, q);
+    assert.equal(askOutcome({ status: 'limit', reopens_at: 1764288000000 }, null, q).openCard, false, q);
+  }
   for (const s of ['lost', 'failed', 'limit', 'blocked', 'busy', 'signin']) if (M[s]) assert.ok(renderAsk(base({ ask: { ...base().ask, notice: s } })).includes(M.urgentHint[0]), s);
   assert.equal(renderAsk(base({ ask: { ...base().ask, notice: 'paused' } })).split(M.urgentHint[0]).length, 2, 'paused 글에는 이미 있어 한 번만');
   assert.ok(!renderAsk(base({ ask: { ...base().ask, notice: 'cleared' } })).includes(M.urgentHint[0]));

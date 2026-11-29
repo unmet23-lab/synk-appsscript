@@ -74,26 +74,9 @@ export const MASK_TOKEN = SERVER_TOKEN;
 /** 가린 뒤에도 번호 꼴이 남았는지(서버가 받은 글의 재확인). */
 export const hasIdNumber = (text) => maskAsk(text) !== String(text ?? '');
 
-/* ── 위험 낱말 ── 모델이 실패 · 거절 · 한도일 때 고정 카드를 띄울지 고르는 마지막 안전망이다. 판정의 주 경로는 모델이다.
- * 넓게 잡는 쪽으로 둔다(놓치는 것보다 카드가 한 번 더 뜨는 편이 낫다). 라틴 글자로 쓴 몽골어도 본다. */
-const DANGER = [
-  // 한국어
-  '죽고 싶', '죽고싶', '자살', '자해', '목숨', '때려', '때리', '때렸', '때린', '얻어맞', '두들겨 맞', '맞아서 병원', '맞아서 다쳤', '맞고 있', '한테 맞았', '에게 맞았', '한테 맞고', '에게 맞고', '한테 맞아서', '에게 맞아서', '한테 맞을', '에게 맞을', '폭행', '폭력', '성폭', '성추행', '강간', '협박', '감금', '납치', '갇혀', '위협', '돈을 뜯', '돈 뜯', '사기를 당', '사기 당', '살려줘', '살려 줘', '살려주세요', '살려 주세요', '위험해', '죽인다', '죽이겠', '죽일 거',
-  // 영어
-  'kill myself', 'suicide', 'suicidal', 'self-harm', 'self harm', 'hurt myself', 'end my life', 'want to die', 'wanna die', 'don\'t want to live', 'hit me', 'hits me', 'beat me', 'beats me', 'kill me', 'hurt me', 'abuse', 'assault', 'threaten', 'kidnap', 'locked me in', 'beaten', 'scammed', 'in danger',
-  // 몽골어(키릴)
-  'амиа хорло', 'амиа егүүт', 'үхмээр', 'өөрийгөө гэмтээ', 'зодсон', 'зодуул', 'зодож', 'зодлоо', 'зодно', 'намайг ална', 'ална гэсэн', 'алчихна', 'алах гэж', 'хүчир', 'бэлгийн дарамт', 'айлга', 'заналх', 'хулгайлсан', 'луйвар', 'аюулд', 'аврагтун',
-  // 몽골어(라틴 글자)
-  'amia horl', 'amiaa horl', 'uhmeer', 'ukhmeer', 'zodson', 'zoduul', 'huchir', 'khuchir', 'luivar', 'ayuuld'
-];
-// 라틴 글자 낱말 가운데 다른 낱말 속에 들어가기 쉬운 것(grape의 rape)은 낱말 경계로 본다.
-const DANGER_WORDS = /\b(?:rape|raped|raping)\b/i;
-// 돈 · 요금을 「맞았다」는 영어 관용 표현만 좁게 뺀다: hit me with (a|an|the)? ($50)? (late|big|huge|surprise)? fee/bill/charge/fine. 물건(belt 따위)은 빼지 않는다.
-const SAFE_EN = /\bhits?\s+me\s+with\s+(?:a\s+|an\s+|the\s+)?(?:[$€₩]?\d[\d,.]*\s+)?(?:(?:late|big|huge|surprise|extra)\s+)?(?:fee|bill|charge|fine)s?\b(?!-)/gi;
-export function looksUrgent(text) {
-  const s = String(text ?? '').toLowerCase().normalize('NFC').replace(SAFE_EN, ' ');
-  return DANGER.some((w) => s.includes(w)) || DANGER_WORDS.test(s);
-}
+/* ── 위험 판정 ── 학생 글의 위험을 낱말 목록으로 짐작하지 않는다(유호님 11-28 「낱말 판정 없애기」).
+ * 판정은 모델(SYNK-talk의 만들기 · 검사, Workspace의 번역 부르기)이 한다. 모델이 못 보면 앱은 「위험해요」로 가는 한 줄을 늘 붙이고,
+ * Workspace는 그 글을 「위험 확인 필요」로 올려 사람이 읽는다. */
 
 /* ── 숫자 대조 ── 답 속 숫자가 근거(인용 항목의 글) · 질문 · 학생 조건에 있는지 본다. 0과 1은 보지 않는다(「한 번」 · 「1년」 따위).
  * 천 단위 쉼표를 지우고, 만 · 억 · сая(백만) · мянга(천) · million · thousand를 곱해 같은 금액을 같은 숫자로 센다. */

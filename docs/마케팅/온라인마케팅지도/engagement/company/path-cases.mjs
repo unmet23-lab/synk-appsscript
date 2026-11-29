@@ -123,18 +123,29 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
   function raiseUrgent(row, at, why = 'danger') {
     // 담당이 지금 일할 수 있는 계정이 아니면(끝난 건의 꺼진 담당 포함) 회사 주인에게 알린다.
     const target = (row.assigneeId && eligible(row.assigneeId) ? row.assigneeId : null) || workspaceOwner(store)?.id || null;
-    if (target) { const id = randomUUID(); store.put(K.alerts, id, { id, userId: target, caseId: row.id, createdAt: at, readAt: null }); }
+    if (target) putAlert(target, row.id, why, at);
     const urgentWhy = why === 'danger' || (row.urgent && row.urgentWhy !== 'unchecked') ? 'danger' : 'unchecked';
     return { row: { ...row, urgent: true, urgentAt: at, urgentWhy }, target };
   }
-  const urgentTitle = row => (row?.urgentWhy === 'unchecked' ? 'PATH 위험 확인 필요' : 'PATH 급함 상담');
+  // 알림마다 그 알림을 만든 까닭을 둔다(뒤에 건의 까닭이 바뀌어도 옛 알림의 제목은 그대로다).
+  // 같은 사람에게 아직 읽지 않은 같은 건의 알림이 있으면 새로 쌓지 않고 그 알림을 맨 앞으로 올린다. 위험이 오면 그 알림을 위험으로 올린다.
+  function putAlert(userId, caseId, why, at) {
+    const left = store.all(K.alerts).find(a => a.caseId === caseId && a.userId === userId && !a.readAt);
+    if (left) { store.put(K.alerts, left.id, { ...left, why: why === 'danger' || left.why !== 'unchecked' ? 'danger' : 'unchecked', createdAt: at }); return; }
+    const id = randomUUID(); store.put(K.alerts, id, { id, userId, caseId, why, createdAt: at, readAt: null });
+  }
+  const whyOf = row => (row?.urgent ? (row.urgentWhy === 'unchecked' ? 'unchecked' : 'danger') : null);
+  const whyRank = why => (why === 'danger' ? 2 : why === 'unchecked' ? 1 : 0);
+  const alertTitle = why => (why === 'unchecked' ? 'PATH 위험 확인 필요' : 'PATH 급함 상담');
   function notifications(actor) {
     const user = live(actor?.id);
     if (!user || !roleOf(user)) return [];
     // 지금 볼 수 있는 건의 알림만 보인다(담당이 바뀌었거나 숨긴 건은 뺀다).
     const who = { user, role: roleOf(user), all: roleOf(user) !== 'counselor' };
-    return store.all(K.alerts).filter(row => { if (row.userId !== user.id) return false; const c = store.get(K.cases, row.caseId); return Boolean(c && visibleTo(who, c)); }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50)
-      .map(row => ({ id: ALERT_PREFIX + row.id, kind: 'path_case_urgent', title: urgentTitle(store.get(K.cases, row.caseId)), text: '', body: '', createdAt: row.createdAt, readAt: row.readAt, unread: !row.readAt, href: pathCaseHref(row.caseId), message: null }));
+    // 읽지 않은 급함 알림이 「위험 확인 필요」 알림에 밀려 50개 밖으로 빠지지 않게 먼저 둔다.
+    const first = row => Number(!row.readAt && row.why !== 'unchecked');
+    return store.all(K.alerts).filter(row => { if (row.userId !== user.id) return false; const c = store.get(K.cases, row.caseId); return Boolean(c && visibleTo(who, c)); }).sort((a, b) => first(b) - first(a) || b.createdAt.localeCompare(a.createdAt)).slice(0, 50)
+      .map(row => ({ id: ALERT_PREFIX + row.id, kind: 'path_case_urgent', title: alertTitle(row.why), text: '', body: '', createdAt: row.createdAt, readAt: row.readAt, unread: !row.readAt, href: pathCaseHref(row.caseId), message: null }));
   }
   function readAlert(actor, id) {
     const user = live(actor?.id); if (!user) throw fail(401, 'CASE_AUTH', '먼저 로그인해 주세요.');
@@ -373,14 +384,14 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
   function summaryOf(row, body) {
     const tasks = body.tasks.filter(t => !t.removed);
     const last = body.messages.at(-1);
-    return { id: row.id, kind: row.kind, status: row.status, urgent: row.urgent === true, urgentAt: row.urgentAt || null, urgentWhy: row.urgent ? (row.urgentWhy === 'unchecked' ? 'unchecked' : 'danger') : null, assigneeId: assigneeOf(row),
+    return { id: row.id, kind: row.kind, status: row.status, urgent: whyOf(row) === 'danger', needsCheck: whyOf(row) === 'unchecked', urgentAt: row.urgentAt || null, urgentWhy: whyOf(row), assigneeId: assigneeOf(row),
       assigneeName: live(assigneeOf(row))?.name || '', deadline: body.deadline || null, mode: body.mode, lang: body.lang, age: body.age,
       wants: body.brief_ko?.wants || null, openTasks: tasks.filter(t => !t.done).length, tasks: tasks.length,
       waiting: Boolean(last && last.from === 'student'), hidden: row.hidden === true, createdAt: row.createdAt, updatedAt: row.updatedAt, closedAt: row.closedAt || null, revision: row.revision };
   }
   function order(a, b) {
     return Number(a.status === 'closed') - Number(b.status === 'closed')
-      || Number(b.urgent && b.status !== 'closed') - Number(a.urgent && a.status !== 'closed')
+      || (b.status !== 'closed' ? whyRank(b.urgentWhy) : 0) - (a.status !== 'closed' ? whyRank(a.urgentWhy) : 0)
       || (a.deadline || '9999-99-99').localeCompare(b.deadline || '9999-99-99')
       || (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || a.createdAt.localeCompare(b.createdAt);
   }
@@ -444,9 +455,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     if (!onlyKeys(input, ['revision', 'assigneeId']) || typeof input.assigneeId !== 'string' || !eligible(input.assigneeId)) throw fail(400, 'CASE_ASSIGNEE', 'PATH 상담 담당이나 책임자, 회사 주인에게만 맡길 수 있어요.');
     return mutate(actor, id, input, ({ current, at }) => {
       // 열린 급함 건을 넘기면 새 담당에게도 급함 알림을 남긴다.
-      const left = open(current) && current.urgent && input.assigneeId !== assigneeOf(current) ? store.all(K.alerts).find(a => a.caseId === current.id && a.userId === input.assigneeId && !a.readAt) : null;
-      if (left) store.put(K.alerts, left.id, { ...left, createdAt: at });
-      if (!left && open(current) && current.urgent && input.assigneeId !== assigneeOf(current)) { const alertId = randomUUID(); store.put(K.alerts, alertId, { id: alertId, userId: input.assigneeId, caseId: current.id, createdAt: at, readAt: null }); }
+      if (open(current) && current.urgent && input.assigneeId !== assigneeOf(current)) putAlert(input.assigneeId, current.id, whyOf(current), at);
       return { ...current, assigneeId: input.assigneeId };
     }, { manager: true });
   }
@@ -548,12 +557,13 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       if (!open(row) || row.hidden || assigneeOf(row) !== user.id) continue;
       const body = bodyOf(row), tasks = body.tasks.filter(t => !t.removed);
       const left = tasks.filter(t => !t.done);
-      const base = { caseId: row.id, urgent: row.urgent === true, href: pathCaseHref(row.id) };
+      const base = { caseId: row.id, urgent: whyOf(row) === 'danger', needsCheck: whyOf(row) === 'unchecked', href: pathCaseHref(row.id) };
       if (left.length) for (const t of left) rows.push({ ...base, id: row.id + ':' + t.id, title: 'PATH 상담 할 일', date: t.by || (t.source === 'ai' ? body.deadline : '') || '' });
       else if (tasks.length) rows.push({ ...base, id: row.id + ':close', title: 'PATH 상담 끝내기 확인', date: '' });
-      else rows.push({ ...base, id: row.id + ':reply', title: row.urgent ? urgentTitle(row) : 'PATH 상담 답하기', date: body.deadline || '' });
+      else rows.push({ ...base, id: row.id + ':reply', title: row.urgent ? alertTitle(whyOf(row)) : 'PATH 상담 답하기', date: body.deadline || '' });
     }
-    return rows.sort((a, b) => Number(b.urgent) - Number(a.urgent) || (a.date || '9999-99-99').localeCompare(b.date || '9999-99-99') || a.id.localeCompare(b.id)).slice(0, 50);
+    const rank = r => (r.urgent ? 2 : r.needsCheck ? 1 : 0);
+    return rows.sort((a, b) => rank(b) - rank(a) || (a.date || '9999-99-99').localeCompare(b.date || '9999-99-99') || a.id.localeCompare(b.id)).slice(0, 50);
   }
 
   /* ── 번역(비동기) ── 학생 글 · 메모 · 급함 글을 한국어로. 실패하면 원문만 둔다. */
