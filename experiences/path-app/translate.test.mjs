@@ -146,6 +146,12 @@ test('약속 표: 가리기', () => {
   assert.deepEqual(serverMask(['АБ0103', '2012\tон\t2026']), [`АБ${SERVER_TOKEN}`, `${SERVER_TOKEN}\tон\t2026`], '탭은 칸 경계라서 해 구문이 아니다');
   assert.deepEqual(serverMask(['АБ0103', '20\t12 онд']), [`АБ${SERVER_TOKEN}`, `${SERVER_TOKEN} онд`], '숫자 사이의 탭은 지우고 번호로 잇는다(더 가리는 쪽)');
   assert.deepEqual(serverMask(['Регистрийн дугаар:\tАБ0103', '1512\tТөгссөн']), [`Регистрийн дугаар:\tАБ${SERVER_TOKEN}`, `${SERVER_TOKEN}\tТөгссөн`], '가린 줄의 탭은 남긴다');
+  assert.deepEqual(serverMask(['Нэр\tАБ01010123\tУБ']), [`Нэр\t${SERVER_TOKEN}\tУБ`], '한 줄 안의 탭은 칸 경계: 이웃 칸 글자를 붙이지 않는다');
+  assert.deepEqual(serverMask(['АБ01010123\tСургууль']), [`${SERVER_TOKEN}\tСургууль`], '번호 뒤의 탭을 남긴다');
+  assert.deepEqual(serverMask(['АБ 0101\t0123']), [SERVER_TOKEN], '숫자 사이의 탭 하나');
+  assert.deepEqual(serverMask(['аб', '01010123']), ['аб', SERVER_TOKEN], '글자 둘뿐인 줄 다음의 여덟 자리(소문자도)');
+  assert.deepEqual(serverMask(['аб0101', '0123']), [`аб${SERVER_TOKEN}`, SERVER_TOKEN], '글자 둘과 숫자뿐인 줄(소문자도)');
+  assert.deepEqual(serverMask(['он', '20080101']), ['он', '20080101'], '「он」만 있는 줄은 번호 글자가 아니다');
   assert.deepEqual(serverMask(['АБ0103', '20\t12\tон\t2026']), [`АБ${SERVER_TOKEN}`, `${SERVER_TOKEN}\tон\t2026`], '칸을 넘어 갈린 숫자는 잇고 조각 밖의 탭은 남긴다');
   assert.deepEqual(serverMask(['Регистрийн дугаар: АБ0103\t', '\t1512\tТөгссөн']), [`Регистрийн дугаар: АБ${SERVER_TOKEN}\t`, `\t${SERVER_TOKEN}\tТөгссөн`], '줄 앞뒤의 탭은 조각 밖');
   assert.deepEqual(serverMask(['АБ0103 ', ' 1512']), [`АБ${SERVER_TOKEN} `, ` ${SERVER_TOKEN}`], '줄 앞뒤의 빈칸은 조각 밖');
