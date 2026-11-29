@@ -37,10 +37,11 @@ const cellSpaces = (s) => s.replace(/[\t\v\f]+/g, ' ');
 
 /* ── 등록번호 가리기 ──
  * 몽골 주민등록번호(регистрийн дугаар): 글자 두 자 + 숫자 여덟 자. 키릴 대소문자와 Ө · Ү · Ё, 글자 인식이 내는 모양이 같은 라틴 글자,
- * 글자와 숫자 사이의 빈칸 · 줄표(양옆 빈칸 세 자까지, 「АБ - 12345678」)를 받는다. 앞뒤가 다른 글자나 숫자에 붙어 있으면 번호로 보지 않는다.
+ * 글자와 숫자 사이의 빈칸 · 줄표(양옆 빈칸 세 자까지, 「АБ - 12345678」)를 받는다. 앞이 다른 글자나 숫자에 붙어 있거나 숫자가 여덟 자를 넘으면 번호로 보지 않는다.
+ * 뒤에 붙은 글자는 막지 않는다(「АБ12345678로」 · 「АБ12345678тай」 같은 조사 · 어미). 덜 가리기보다 더 가리는 쪽을 고른다.
  * 자리표는 언어에 매이지 않는 번호 토큰(⟦R1⟧ …)이다. ⟦R0⟧은 서버가 찾은 번호(되돌릴 값이 없다). */
 const RD_LETTER = '[А-ЯЁӨҮа-яёөүABCEHKMOPTXYaceopxy]';
-const RD_SRC = `(?<![\\p{L}\\p{N}⟦])(${RD_LETTER}{2})(?:\\s{0,3}[-‐‑–—]\\s{0,3}|\\s{1,3})?(\\d{8})(?![\\p{L}\\p{N}⟧])`;
+const RD_SRC = `(?<![\\p{L}\\p{N}⟦])(${RD_LETTER}{2})(?:\\s{0,3}[-‐‑–—]\\s{0,3}|\\s{1,3})?(\\d{8})(?![\\p{N}⟧])`;
 const rdRe = () => new RegExp(RD_SRC, 'gu');
 const TOKEN_RE = () => /⟦R(\d{1,3})⟧/g;
 export const token = (n) => `⟦R${n}⟧`;
@@ -76,7 +77,7 @@ export function restoreTokens(text, slots, hidden) {
 }
 
 /* ── 숫자 대조 ── 원문의 몽골어 서수 · 로마 숫자를 숫자로 바꾼 뒤, 두 줄의 숫자가 같은지 본다(차례와 정수 앞의 0은 보지 않는다).
- * 소수점(. 또는 ,) 뒤의 수는 앞의 0을 지우지 않는다(3.05와 3.5는 다르다). 번역 초안은 같은 숫자가 몇 번 나오는지까지 본다(85 90 90 ≠ 85 85 90). */
+ * 소수는 한 수로 센다(3.05와 3.5는 다르고, 3.00과 3.0과 3은 같다). 번역 초안은 같은 숫자가 몇 번 나오는지까지 본다(85 90 90 ≠ 85 85 90). */
 const MN_UNIT_ORDINALS = [
   ['нэгдүгээр', 1], ['хоёрдугаар', 2], ['гуравдугаар', 3], ['дөрөвдүгээр', 4], ['тавдугаар', 5], ['зургаадугаар', 6], ['зургадугаар', 6],
   ['долоодугаар', 7], ['долдугаар', 7], ['наймдугаар', 8], ['есдүгээр', 9]
@@ -85,9 +86,12 @@ const MN_TENS = { арван: 10, хорин: 20, гучин: 30, дөчин: 40
 const MN_TEN_ORDINALS = [['аравдугаар', 10], ['хорьдугаар', 20], ['гучдугаар', 30]];
 const MN_COMPOUND_RE = new RegExp(`(${Object.keys(MN_TENS).join('|')})\\s+(${MN_UNIT_ORDINALS.map(([w]) => w).join('|')})`, 'gu');
 const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 };
-// 로마 숫자는 대문자로 쓴 것만 센다. 혼자 선 「I」 뒤에 라틴 글자로 된 낱말이 오면 영어의 「나」로 보고 세지 않는다(「I have TOPIK 3」).
+// 로마 숫자는 대문자로 쓴 것만 센다. 혼자 선 「I」는 영어의 「나」일 수 있다.
+// 앞이 키릴 낱말이나 대문자 낱말(「TOPIK I」, 「анги I」)이면 숫자다. 그렇지 않고 뒤에 아포스트로피나 라틴 낱말이 오면(「I have」, 「I've」) 「나」로 보고 세지 않는다.
 const ROMAN_RE = /(?<![\p{L}\p{N}])(XII|XI|IX|X|VIII|VII|VI|IV|V|III|II|I)(?![\p{L}\p{N}])/gu;
-const romanize = (s) => s.replace(ROMAN_RE, (m, r, at, all) => (m === 'I' && /^\s+\p{Script=Latin}/u.test(all.slice(at + 1)) ? m : ` ${ROMAN[m]} `));
+const numeralBefore = (head) => /(?:\p{Script=Cyrillic}|(?<!\p{L})[A-Z]{2,})\s+$/u.test(head);
+const pronounAfter = (tail) => /^(?:['’]|\s+\p{Script=Latin})/u.test(tail);
+const romanize = (s) => s.replace(ROMAN_RE, (m, r, at, all) => (m === 'I' && !numeralBefore(all.slice(0, at)) && pronounAfter(all.slice(at + 1)) ? m : ` ${ROMAN[m]} `));
 function numberize(text) {
   let s = romanize(String(text ?? '').replace(TOKEN_RE(), ' ')).toLowerCase();
   // 「хорин гуравдугаар」(스물셋째)처럼 십 단위 + 서수를 먼저 합친다. 그 밖의 수 낱말은 숫자 대조에서 보지 않는다.
@@ -95,13 +99,19 @@ function numberize(text) {
   for (const [word, n] of [...MN_TEN_ORDINALS, ...MN_UNIT_ORDINALS]) s = s.split(word).join(` ${n} `);
   return s;
 }
-// 숫자 조각들. 「3.05」 · 「3,05」처럼 점이나 쉼표 하나로 이은 두 조각은 소수로 보고 뒤 조각의 앞 0을 둔다.
-// 「2024.06.15」처럼 세 조각 넘게 이은 것과 「2024.06」(해 + 달)은 날짜로 보고 조각마다 앞 0을 지운다(번역의 「2024년 6월 15일」과 같게).
+// 숫자들. 점이나 쉼표로 이은 숫자 줄을 이렇게 읽는다.
+// - 쉼표 뒤가 모두 세 자리면 천 단위다(「1,000,000」 = 1000000).
+// - 세 조각 넘게 이은 것과 「2024.06」(해 + 달)은 날짜다. 조각마다 따로 센다(번역의 「2024년 6월 15일」과 같게).
+// - 그 밖의 두 조각(「3.05」 · 「3,05」)은 소수 한 수다. 소수부 끝의 0은 지운다.
 const noLead = (d) => d.replace(/^0+(?=\d)/, '');
 const yearMonth = ([y, m]) => /^(?:19|20)\d{2}$/.test(y) && /^(?:0?[1-9]|1[0-2])$/.test(m);
+const decimal = (int, frac) => { const f = frac.replace(/0+$/, ''); return f ? `${noLead(int)}.${f}` : noLead(int); };
 const digitList = (text) => [...numberize(text).matchAll(/\d+(?:[.,]\d+)*/g)].flatMap(([run]) => {
   const parts = run.split(/[.,]/);
-  return parts.length === 2 && !yearMonth(parts) ? [noLead(parts[0]), parts[1]] : parts.map(noLead);
+  if (parts.length === 1) return [noLead(run)];
+  if (!run.includes('.') && parts.slice(1).every((p) => p.length === 3)) return [noLead(parts.join(''))];
+  if (parts.length > 2 || yearMonth(parts)) return parts.map(noLead);
+  return [decimal(parts[0], parts[1])];
 });
 export function digitSet(text) {
   return new Set(digitList(text));
