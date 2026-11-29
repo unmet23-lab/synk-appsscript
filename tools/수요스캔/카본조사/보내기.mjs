@@ -186,12 +186,16 @@ try {
   }, { re, tag });
   const jsClickMenu = (re) => page.evaluate((re) => {
     const r = new RegExp(re);
-    const items = [...document.querySelectorAll(".cdk-overlay-pane button, .cdk-overlay-pane [role=menuitem], .cdk-overlay-pane [role=menuitemcheckbox], .cdk-overlay-pane gem-menu-item, .cdk-overlay-pane div")]
-      .filter((e) => r.test((e.textContent || "").replace(/\s+/g, " ").trim()));
-    const inner = items.filter((e) => ![...e.children].some((c) => r.test((c.textContent || "").replace(/\s+/g, " ").trim())));
+    const 글 = (e) => (e.textContent || "").replace(/\s+/g, " ").trim();
+    // 메뉴 판 안 모든 요소에서 글이 맞는 가장 안쪽 것(span이어도 된다)을 고르고, 누를 곳은 그 위의 메뉴 항목이다.
+    // 11-29 02시 두 번: 「Deep Research」 글은 span에 있는데 span을 후보에서 빼고, 그 span을 품은 단추 · div도 「자식이 맞는다」로 걸러
+    // 고를 것이 하나도 없었다(창이 가려져 실제 클릭이 실패하면 이 길뿐이다).
+    const 판 = [...document.querySelectorAll(".cdk-overlay-pane, [role=menu], mat-bottom-sheet-container")];
+    const items = 판.flatMap((m) => [...m.querySelectorAll("*")]).filter((e) => r.test(글(e)));
+    const inner = items.filter((e) => ![...e.children].some((c) => r.test(글(c))));
     const el = inner[0];
     if (!el) return null;
-    const target = el.closest("button, [role=menuitem], [role=menuitemcheckbox], gem-menu-item") || el;
+    const target = el.closest("button, [role=menuitem], [role=menuitemcheckbox], [role=option], gem-menu-item, mat-list-item, li") || el;
     target.click();
     return target.tagName + ":" + (target.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40);
   }, re);
