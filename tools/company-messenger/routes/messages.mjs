@@ -62,7 +62,7 @@ export function createMessagesRoutes({ AppError, EMOJI, all, assert, canonical, 
           assert(/^\d+$/.test(before) && one('SELECT 1 FROM messages WHERE id=? AND channel_id=?', before, channelId), 400, '이전 메시지 위치를 찾지 못했어요. 대화를 새로 불러와 주세요.');
         }
         const rows = all('SELECT * FROM messages WHERE channel_id=? AND id<? ORDER BY id DESC LIMIT ?', channelId, before ? Number(before) : Number.MAX_SAFE_INTEGER, limit + 1);
-        return respond(200, { messages: rows.slice(0, limit).reverse().map(m => messageShape(m, context.user.id)), hasMore: rows.length > limit });
+        return respond(200, { messages: collaboration.messageShapes(rows.slice(0, limit).reverse(), context.user.id), hasMore: rows.length > limit });
       }
       if (action === 'read' && method === 'POST') {
         const body = await readBody();

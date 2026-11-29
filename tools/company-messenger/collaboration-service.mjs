@@ -1,15 +1,14 @@
 import { createUnitOfWork } from './unit-of-work.mjs';
 import { randomUUID } from 'node:crypto';
 import { createProductivityService } from './productivity-service.mjs';
+import { createQueries } from './messenger-schema.mjs';
 
 // All personal indexes point to live messages. They never keep copied message bodies.
-export function createCollaborationService({ db, assert, textField, now, transaction, members, requireChannel, requireMessage, requirePosting, messageShape: baseMessageShape, publish, origin, fileTypeSql, integrated, resolveLink, backgroundJobsEnabled = true, workNotificationsEnabled = backgroundJobsEnabled, externalNotifications = null }) {
+export function createCollaborationService({ db, assert, textField, now, transaction, members, withMemberSnapshot = read => read(), authorizedChannelIds, readMessagePage, requireChannel, requireMessage, requirePosting, messageShape: baseMessageShape, publish, origin, fileTypeSql, integrated, resolveLink, backgroundJobsEnabled = true, workNotificationsEnabled = backgroundJobsEnabled, externalNotifications = null }) {
   assert(typeof backgroundJobsEnabled === 'boolean', 400, '백그라운드 작업 설정은 boolean이어야 합니다.');
   assert(typeof workNotificationsEnabled === 'boolean', 400, '업무 알림 설정은 boolean이어야 합니다.');
   const unitOfWork = createUnitOfWork(transaction);
-  const one = (sql, ...args) => db.prepare(sql).get(...args);
-  const all = (sql, ...args) => db.prepare(sql).all(...args);
-  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  const { one, all, run } = createQueries(db);
   function activeUser(userId) { return members().find(user => user.id === userId) || null; }
   function accessible(userId, channelId) {
     if (!activeUser(userId)) return false;
@@ -97,10 +96,16 @@ export function createCollaborationService({ db, assert, textField, now, transac
   function messageShape(message, userId, options = {}) {
     return { ...baseMessageShape(message, userId), ...messageExtras(message, userId, options) };
   }
+  function messageShapes(rows, userId) {
+    return readMessagePage ? readMessagePage(rows, userId, taskShape) : rows.map(row => messageShape(row, userId));
+  }
   function messageExtras(message, userId, options = {}) {
     const mentions = all('SELECT user_id FROM message_mentions WHERE message_id=?', message.id).map(row => activeUser(row.user_id)).filter(Boolean);
     const acknowledged = all('SELECT user_id FROM announcement_acks WHERE message_id=?', message.id).filter(row => accessible(row.user_id, message.channel_id));
-    return { mentions, workspaceLink: message.workspace_link ? JSON.parse(message.workspace_link) : null, task: Object.hasOwn(options, 'task') ? options.task : taskShape(one('SELECT * FROM message_tasks WHERE message_id=?', message.id), userId), saved: Boolean(one('SELECT 1 FROM saved_messages WHERE message_id=? AND user_id=?', message.id, userId)), reminder: reminderShape(one('SELECT * FROM message_reminders WHERE message_id=? AND user_id=?', message.id, userId)), ackRequired: Boolean(message.ack_required), acknowledged: acknowledged.some(row => row.user_id === userId), ackCount: acknowledged.length };
+    return formatMessageExtras(message, mentions, acknowledged.map(row => row.user_id), userId,
+      Object.hasOwn(options, 'task') ? options.task : taskShape(one('SELECT * FROM message_tasks WHERE message_id=?', message.id), userId),
+      Boolean(one('SELECT 1 FROM saved_messages WHERE message_id=? AND user_id=?', message.id, userId)),
+      reminderShape(one('SELECT * FROM message_reminders WHERE message_id=? AND user_id=?', message.id, userId)));
   }
   function setExternalNotifications(adapter) {
     assert(adapter === null || (adapter && ['list', 'read', 'readAll'].every(key => typeof adapter[key] === 'function')), 400, '외부 업무 알림 연결을 확인해 주세요.');
@@ -109,12 +114,68 @@ export function createCollaborationService({ db, assert, textField, now, transac
   setExternalNotifications(externalNotifications);
   let personalNotifications = null;
   function setPersonalNotifications(adapter) { personalNotifications = adapter; }
-  function visibleNotifications(userId) {
-    const messages = all('SELECT n.*,m.channel_id FROM notifications n JOIN messages m ON m.id=n.message_id WHERE n.user_id=?', userId).filter(row => accessible(userId, row.channel_id)).map(row => ({ id: row.id, kind: row.kind, message: messageShape(requireMessage(String(row.message_id), userId), userId), createdAt: row.created_at, readAt: row.read_at, _source: 'message' }));
+  const newestNotification = (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+  function otherNotifications(userId) {
     const due = productivity.dueNotifications(userId).map(row => ({ ...row, _source: 'due' }));
     const external = (externalNotifications?.list(userId) || []).map(row => ({ ...row, _source: 'external' }));
     const personal = (personalNotifications?.list(userId) || []).map(row => ({ ...row, _source: 'personal' }));
-    return [...messages, ...due, ...external, ...personal].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+    return [...due, ...external, ...personal];
+  }
+  function visibleNotifications(userId) {
+    const messages = all('SELECT n.*,m.channel_id FROM notifications n JOIN messages m ON m.id=n.message_id WHERE n.user_id=?', userId).filter(row => accessible(userId, row.channel_id)).map(row => ({ id: row.id, kind: row.kind, message: messageShape(requireMessage(String(row.message_id), userId), userId), createdAt: row.created_at, readAt: row.read_at, _source: 'message' }));
+    return [...messages, ...otherNotifications(userId)].sort(newestNotification);
+  }
+  function notificationWindow(userId, channelIds, unreadOnly, start, end, total) {
+    if (end <= start) return [];
+    const from = `FROM notifications n JOIN messages m ON m.id=n.message_id
+      WHERE n.user_id=? AND m.channel_id IN (SELECT value FROM json_each(?))
+      ${unreadOnly ? "AND (n.read_at IS NULL OR n.read_at='')" : ''}`;
+    const args = [userId, JSON.stringify(channelIds)];
+    const select = `SELECT n.id,n.kind,n.message_id AS messageId,n.created_at AS createdAt,n.read_at AS readAt ${from}`;
+    const before = start > 0 ? 1 : 0, after = end < total ? 1 : 0;
+    const rows = all(`${select} ORDER BY n.created_at DESC, n.rowid LIMIT ? OFFSET ?`, ...args, end - start + before + after, start - before);
+    const window = rows.slice(before, before + end - start);
+    if (!window.length) return [];
+    const first = window[0].createdAt, last = window.at(-1).createdAt;
+    const cutsFirst = before && rows[0].createdAt === first;
+    const cutsLast = after && rows.at(-1).createdAt === last;
+    if (!cutsFirst && !cutsLast) return window.sort(newestNotification);
+    // One timestamp can straddle the SQL page. Sort only the affected ties
+    // with the existing JS collation, including older, non-UUID identifiers.
+    const ties = [...new Set([...(cutsFirst ? [first] : []), ...(cutsLast ? [last] : [])])];
+    const tiedRows = all(`${select} AND n.created_at IN (SELECT value FROM json_each(?)) ORDER BY n.rowid`, ...args, JSON.stringify(ties));
+    const skip = cutsFirst ? start - one(`SELECT COUNT(*) AS n ${from} AND n.created_at>?`, ...args, first).n : 0;
+    return [...window.filter(row => !ties.includes(row.createdAt)), ...tiedRows].sort(newestNotification).slice(skip, skip + end - start);
+  }
+  function notificationPage(userId, query) {
+    const { offset, limit } = pagination(query), unreadOnly = query.get('unread') === '1';
+    // Personal invitations may refresh the company directory. Resolve them
+    // before determining which rooms still contribute to the local page.
+    const other = otherNotifications(userId);
+    const grouped = all(`SELECT m.channel_id,COUNT(*) AS total,SUM(n.read_at IS NULL OR n.read_at='') AS unread
+      FROM notifications n JOIN messages m ON m.id=n.message_id WHERE n.user_id=? GROUP BY m.channel_id`, userId);
+    const candidateIds = grouped.map(row => row.channel_id);
+    const allowed = authorizedChannelIds ? authorizedChannelIds(userId, candidateIds) : new Set(candidateIds.filter(id => accessible(userId, id)));
+    const rooms = grouped.filter(row => allowed.has(row.channel_id));
+    const localUnread = rooms.reduce((sum, row) => sum + row.unread, 0);
+    const unreadCount = localUnread + other.filter(row => !row.readAt).length;
+    const extra = unreadOnly ? other.filter(row => !row.readAt) : other;
+    const localTotal = unreadOnly ? localUnread : rooms.reduce((sum, row) => sum + row.total, 0);
+    const hasMore = offset + limit < localTotal + extra.length;
+    // Even if every adapter entry precedes the local ones, these first local
+    // entries precede the requested page. Deep offsets need no full prefix.
+    const start = Math.max(0, offset - extra.length), end = Math.min(localTotal, offset + limit);
+    const local = notificationWindow(userId, rooms.map(row => row.channel_id), unreadOnly, start, end, localTotal);
+    const page = [...local, ...extra].sort(newestNotification).slice(offset - start, offset - start + limit);
+    const ids = page.filter(row => !row._source).map(row => row.messageId);
+    const messages = ids.length ? all('SELECT * FROM messages WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(ids)) : [];
+    const shaped = new Map(messages.length ? messageShapes(messages, userId).map(message => [message.id, message]) : []);
+    const items = page.map(({ _source, ...row }) => {
+      if (_source) return row;
+      const { messageId, ...notification } = row;
+      return { ...notification, message: shaped.get(String(messageId)) };
+    });
+    return { items, hasMore, nextOffset: hasMore ? offset + limit : null, unreadCount };
   }
   function unreadCount(userId) {
     // Count notification rows, not messages: one message can have several kinds.
@@ -160,9 +221,7 @@ export function createCollaborationService({ db, assert, textField, now, transac
     }
     if (p === '/api/notifications' && method === 'GET') {
       deliverReminders();
-      const rows = visibleNotifications(user.id), unread = rows.filter(row => !row.readAt);
-      const result = paged(url.searchParams.get('unread') === '1' ? unread : rows, url.searchParams, 'items', ({ _source, ...row }) => row);
-      respond(200, { ...result, unreadCount: unread.length }); return true;
+      respond(200, withMemberSnapshot(() => notificationPage(user.id, url.searchParams))); return true;
     }
     if (method === 'POST' && (p === '/api/notifications/read-all' || (match = p.match(/^\/api\/notifications\/([^/]+)\/read$/)))) {
       await readBody();
@@ -255,5 +314,113 @@ export function createCollaborationService({ db, assert, textField, now, transac
     }
     return false;
   }
-  return { unitOfWork, prepareMessage, applyMessage, notifyMessage, messageShape, messageExtras, notificationMode: mode, unreadCount, deliverReminders, personalMutation, handle, productivity, setExternalNotifications, setPersonalNotifications, notificationsForPush, notifyExternal: userId => publish('notification', null, userId) };
+  return { unitOfWork, prepareMessage, applyMessage, notifyMessage, messageShape, messageShapes, messageExtras, notificationMode: mode, unreadCount, deliverReminders, personalMutation, handle, productivity, setExternalNotifications, setPersonalNotifications, notificationsForPush, notifyExternal: userId => publish('notification', null, userId) };
+}
+
+function byMessage(rows) {
+  const result = new Map();
+  for (const row of rows) {
+    const group = result.get(row.message_id);
+    if (group) group.push(row);
+    else result.set(row.message_id, [row]);
+  }
+  return result;
+}
+
+export function formatBaseMessage(m, { user, files, reactions, parent, parentUser, parentFiles, replyCount, pin, pinnedBy }) {
+  const replyToId = m.reply_to_id ? String(m.reply_to_id) : null;
+  return {
+    id: String(m.id), channelId: m.channel_id, body: m.body, user, files,
+    createdAt: m.created_at, editedAt: m.edited_at, reactions, replyToId,
+    replyTo: replyToId ? { id: replyToId, body: parent?.body || '', user: parentUser, files: parentFiles, deleted: !parent } : null,
+    replyCount, pinned: Boolean(pin), pinnedAt: pin?.created_at || null, pinnedBy,
+  };
+}
+
+function formatMessageExtras(message, mentions, acknowledgers, userId, task, saved, reminder) {
+  return {
+    mentions, workspaceLink: message.workspace_link ? JSON.parse(message.workspace_link) : null,
+    task, saved, reminder, ackRequired: Boolean(message.ack_required),
+    acknowledged: acknowledgers.includes(userId), ackCount: acknowledgers.length,
+  };
+}
+
+// The caller has already selected a page. Recheck its rooms in bulk and keep
+// related messages in the same room as the row that references them.
+export function createMessagePageReader({ all, assert, members, publicUser, fileShape, membershipVisible, roleCanPost, integrated }) {
+  return function readMessagePage(rows, userId, taskShape) {
+    if (!rows.length) return [];
+    const ids = JSON.stringify(rows.map(row => row.id));
+    const inPage = 'IN (SELECT value FROM json_each(?))';
+    const channels = JSON.stringify([...new Set(rows.map(row => row.channel_id))]);
+    const people = new Map(members().map(user => [user.id, user]));
+    const activeUser = id => people.get(id) || null;
+    const tasks = new Map(all(`SELECT * FROM message_tasks WHERE message_id ${inPage}`, ids).map(row => [row.message_id, row]));
+    const ackRows = all(`SELECT message_id,user_id FROM announcement_acks WHERE message_id ${inPage}`, ids);
+    const acks = byMessage(ackRows);
+    const participants = new Set([userId, ...ackRows.map(row => row.user_id)]);
+    for (const task of tasks.values()) {
+      participants.add(task.assignee_id);
+      if (task.reviewer_id) participants.add(task.reviewer_id);
+    }
+    const channelById = new Map(all(`SELECT * FROM channels WHERE id ${inPage}`, channels).map(row => [row.id, row]));
+    const membership = new Map();
+    for (const row of all(`SELECT channel_id,user_id FROM memberships WHERE channel_id ${inPage} AND user_id ${inPage}`, channels, JSON.stringify([...participants]))) {
+      if (!membership.has(row.channel_id)) membership.set(row.channel_id, new Set());
+      membership.get(row.channel_id).add(row.user_id);
+    }
+    const accessible = (id, channel) => Boolean(activeUser(id) && membership.get(channel)?.has(id) && membershipVisible(channelById.get(channel), id));
+    for (const row of rows) assert(accessible(userId, row.channel_id), 404, '대화방을 찾지 못했어요. 대화 목록을 새로 불러와 주세요.');
+    const canPost = (id, channel) => accessible(id, channel) && roleCanPost(channelById.get(channel), integrated ? activeUser(id).companyRole : activeUser(id).role);
+
+    const messages = new Map(rows.map(row => [row.id, row]));
+    const references = [];
+    for (const row of rows) {
+      for (const id of [row.reply_to_id, tasks.get(row.id)?.result_message_id]) {
+        if (id && !messages.has(id)) references.push([id, row.channel_id]);
+      }
+    }
+    if (references.length) {
+      for (const row of all(`SELECT DISTINCT m.* FROM json_each(?) ref JOIN messages m
+        ON m.id=json_extract(ref.value,'$[0]') AND m.channel_id=json_extract(ref.value,'$[1]')`, JSON.stringify(references))) messages.set(row.id, row);
+    }
+    const page = { messageById: id => messages.get(id), accessible, activeUser, canPost };
+    const fileRows = byMessage(all(`SELECT f.* FROM files f JOIN messages m ON m.id=f.message_id AND m.channel_id=f.channel_id
+      WHERE f.message_id ${inPage} ORDER BY f.message_id,f.created_at,f.id`, JSON.stringify([...messages.keys()])));
+    const filesFor = id => (fileRows.get(id) || []).map(fileShape);
+    const pins = new Map(all(`SELECT * FROM message_pins WHERE message_id ${inPage}`, ids).map(pin => [pin.message_id, pin]));
+    // Departed senders and pinners keep their historical messenger identity.
+    const former = new Set();
+    for (const { user_id } of [...messages.values(), ...pins.values()]) if (!people.has(user_id)) former.add(user_id);
+    const historical = new Map();
+    if (former.size) {
+      for (const row of all(`SELECT * FROM users WHERE id ${inPage}`, JSON.stringify([...former]))) historical.set(row.id, publicUser(row));
+    }
+    const author = id => activeUser(id) || historical.get(id) || null;
+    const reactions = byMessage(all(`SELECT message_id,emoji,COUNT(*) AS count,MAX(user_id=?) AS mine FROM reactions
+      WHERE message_id ${inPage} GROUP BY message_id,emoji ORDER BY message_id,emoji`, userId, ids));
+    const replyCounts = new Map(all(`SELECT r.reply_to_id,COUNT(*) AS n FROM messages r
+      JOIN messages p ON p.id=r.reply_to_id AND p.channel_id=r.channel_id
+      WHERE r.reply_to_id ${inPage} GROUP BY r.reply_to_id`, ids).map(row => [row.reply_to_id, row.n]));
+    const mentions = byMessage(all(`SELECT message_id,user_id FROM message_mentions WHERE message_id ${inPage} ORDER BY message_id,user_id`, ids));
+    const saved = new Set(all(`SELECT message_id FROM saved_messages WHERE user_id=? AND message_id ${inPage}`, userId, ids).map(row => row.message_id));
+    const reminders = new Map(all(`SELECT * FROM message_reminders WHERE user_id=? AND message_id ${inPage}`, userId, ids).map(row => [row.message_id, row]));
+    return rows.map(m => {
+      const reference = messages.get(m.reply_to_id);
+      const parent = reference?.channel_id === m.channel_id ? reference : null;
+      const pin = pins.get(m.id);
+      const base = formatBaseMessage(m, {
+        user: author(m.user_id), files: filesFor(m.id),
+        reactions: (reactions.get(m.id) || []).map(r => ({ emoji: r.emoji, count: r.count, mine: Boolean(r.mine) })),
+        parent, parentUser: parent ? author(parent.user_id) : null, parentFiles: parent ? filesFor(parent.id) : [],
+        replyCount: replyCounts.get(m.id) || 0, pin, pinnedBy: pin ? author(pin.user_id) : null,
+      });
+      const reminder = reminders.get(m.id);
+      const extras = formatMessageExtras(m, (mentions.get(m.id) || []).map(row => activeUser(row.user_id)).filter(Boolean),
+        (acks.get(m.id) || []).map(row => row.user_id).filter(id => accessible(id, m.channel_id)), userId,
+        taskShape(tasks.get(m.id), userId, false, null, page), saved.has(m.id),
+        reminder ? { id: reminder.id, messageId: String(m.id), channelId: m.channel_id, remindAt: reminder.remind_at, createdAt: reminder.created_at, deliveredAt: reminder.delivered_at } : null);
+      return { ...base, ...extras };
+    });
+  };
 }

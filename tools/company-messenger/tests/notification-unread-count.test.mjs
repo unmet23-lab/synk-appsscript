@@ -66,9 +66,9 @@ function fixture(t) {
       for (let i = 0; i < count; i++) { const id = next++; message.run(id, channel, 'sender', 'synthetic', stamp); notification.run('n' + id, userId, id, 'mention', 'dedupe' + id, stamp, readAt); ids.push(id); }
       return ids;
     },
-    async inbox(userId = 'recipient') {
+    async inbox(userId = 'recipient', query = '') {
       let result;
-      assert.equal(await service.handle({ p: '/api/notifications', method: 'GET', url: new URL('http://fixture.test/api/notifications'), user: { id: userId }, respond: (_status, value) => { result = value; } }), true);
+      assert.equal(await service.handle({ p: '/api/notifications', method: 'GET', url: new URL('http://fixture.test/api/notifications' + query), user: { id: userId }, respond: (_status, value) => { result = value; } }), true);
       return result;
     },
   };
@@ -109,6 +109,42 @@ test('message deletion removes the count; a dangling legacy reference is not cou
   assert.equal((await f.inbox()).unreadCount, 1);
 });
 
+test('notification pages preserve tied IDs across sources, filter access before pagination and only shape displayed messages', async t => {
+  const f = fixture(t);
+  const ids = f.seed(36);
+  const entries = ids.map((messageId, index) => {
+    const id = ['A', 'a', 'ä', '가', '_', '-', 'z', 'Z'][index % 8] + messageId;
+    const createdAt = new Date(Date.parse(stamp) + Math.floor(index / 12) * 1000).toISOString();
+    const readAt = index % 3 ? null : stamp;
+    f.db.prepare('UPDATE notifications SET id=?,created_at=?,read_at=? WHERE message_id=?').run(id, createdAt, readAt, messageId);
+    return { id, createdAt, readAt };
+  });
+  f.seed(20, { channel: 'private' });
+  f.denied.add('private');
+  const external = [{ id: 'external', kind: 'external', createdAt: stamp, readAt: null }];
+  const personal = [{ id: 'personal', kind: 'personal', createdAt: entries[20].createdAt, readAt: stamp }];
+  f.adapters(external, personal);
+  const all = [...entries, ...external, ...personal].sort((a,b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+  for (const unreadOnly of [false, true]) {
+    const expected = all.filter(row => !unreadOnly || !row.readAt);
+    const seen = [];
+    for (let offset = 0; offset <= expected.length; offset += 5) {
+      const before = f.shapes;
+      const page = await f.inbox('recipient', `?limit=5&offset=${offset}&unread=${Number(unreadOnly)}`);
+      assert.deepEqual(page.items.map(row => row.id), expected.slice(offset, offset + 5).map(row => row.id));
+      assert.equal(page.hasMore, offset + 5 < expected.length);
+      assert.equal(page.nextOffset, page.hasMore ? offset + 5 : null);
+      assert.equal(page.unreadCount, all.filter(row => !row.readAt).length);
+      assert.equal(f.shapes - before, page.items.filter(row => row.message).length);
+      seen.push(...page.items.map(row => row.id));
+    }
+    assert.deepEqual(seen, expected.map(row => row.id));
+  }
+  const empty = await f.inbox('recipient', '?offset=9007199254740991');
+  assert.deepEqual(empty.items, []);
+  assert.equal(empty.nextOffset, null);
+});
+
 test('muting delivery does not hide an existing message notification; adapters retain their read semantics', async t => {
   const f = fixture(t); f.seed(1);
   f.db.exec("INSERT INTO channel_notifications VALUES('room','recipient','mute')");
@@ -131,7 +167,7 @@ test('due digest visibility remains the authority for the one durable deadline n
 });
 
 test('read history does not shape messages or add queries to an unread count', t => {
-  const f = fixture(t); f.seed(1, { readAt: stamp }); f.sql.reset();
+  const f = fixture(t); f.seed(1, { readAt: stamp }); f.service.unreadCount('recipient'); f.sql.reset();
   assert.equal(f.service.unreadCount('recipient'), 0); const small = f.sql.result();
   f.seed(999, { readAt: stamp }); f.sql.reset();
   assert.equal(f.service.unreadCount('recipient'), 0); const large = f.sql.result();
@@ -140,7 +176,7 @@ test('read history does not shape messages or add queries to an unread count', t
 });
 
 test('unread message queries scale with accessible rooms rather than notification count', t => {
-  const f = fixture(t); f.seed(1); f.sql.reset();
+  const f = fixture(t); f.seed(1); f.service.unreadCount('recipient'); f.sql.reset();
   assert.equal(f.service.unreadCount('recipient'), 1); const small = f.sql.result();
   f.seed(999); f.sql.reset();
   assert.equal(f.service.unreadCount('recipient'), 1000); const large = f.sql.result();

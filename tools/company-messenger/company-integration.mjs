@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { createQueries } from './messenger-schema.mjs';
 
 // A bridge stores identifiers only. Company remains the authority for credentials and employment.
 export function createCompanyIdentityBridge({ db, listUsers, listTeams = () => [], identityLinks = [], ensurePublicChannels = () => {} }) {
   db.exec('CREATE TABLE IF NOT EXISTS company_identity_links (company_user_id TEXT PRIMARY KEY, messenger_user_id TEXT NOT NULL UNIQUE REFERENCES users(id), created_at TEXT NOT NULL)');
-  const one = (sql, ...args) => db.prepare(sql).get(...args);
-  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  const { one, all, run } = createQueries(db);
   const withTransaction = fn => {
     db.exec('BEGIN IMMEDIATE');
     try { const value = fn(); db.exec('COMMIT'); return value; }
@@ -21,62 +21,64 @@ export function createCompanyIdentityBridge({ db, listUsers, listTeams = () => [
       run('INSERT OR IGNORE INTO company_identity_links VALUES(?,?,?)', link.companyUserId, link.messengerUserId, new Date().toISOString());
     }
   });
-  let syncedRoster = null, revision = 0, currentRoster = [], currentTeams = [], profiles = new Map();
+  let syncedRoster = null, revision = 0, rosterIdsJson = '[]', currentTeams = [], profiles = new Map();
   function sync() {
     const roster = listUsers().filter(user => user.active !== false && ['admin', 'manager', 'member', 'viewer'].includes(user.role));
     const teams = listTeams().filter(team => team.active !== false);
     const signature = JSON.stringify([roster.map(user => [user.id, user.name, user.role, user.teamId || null]).sort((a, b) => a[0].localeCompare(b[0])), teams.map(team => [team.id, team.name]).sort((a, b) => a[0].localeCompare(b[0]))]);
     if (signature === syncedRoster) return roster;
-    const result = withTransaction(() => {
+    const companyIds = JSON.stringify(roster.map(user => user.id));
+    const messengerIds = withTransaction(() => {
+      const links = all('SELECT l.company_user_id,l.messenger_user_id FROM json_each(?) r JOIN company_identity_links l ON l.company_user_id=r.value', companyIds);
+      const ids = new Map(links.map(link => [link.company_user_id, link.messenger_user_id]));
       for (const user of roster) {
-        let link = one('SELECT * FROM company_identity_links WHERE company_user_id=?', user.id);
-        if (!link) {
-          const userId = randomUUID(), createdAt = new Date().toISOString();
+        let userId = ids.get(user.id);
+        if (!userId) {
+          userId = randomUUID();
+          const createdAt = new Date().toISOString();
           // An unguessable credential is never issued. This identity can only enter through company auth.
           run('INSERT INTO users(id,username,name,role,password,created_at) VALUES(?,?,?,?,?,?)', userId, `company.${randomBytes(10).toString('hex')}`, user.name, user.role === 'admin' ? 'owner' : 'member', `${randomBytes(16).toString('hex')}:${randomBytes(64).toString('hex')}`, createdAt);
           run('INSERT INTO company_identity_links VALUES(?,?,?)', user.id, userId, createdAt);
           const selfId = randomUUID();
           run("INSERT INTO channels(id,name,description,kind,pair_key,created_at,scope) VALUES(?,?,?,'self',?,?,'private')", selfId, '나에게', '메모와 파일을 나만 볼 수 있는 공간', `self:${userId}`, createdAt);
           run('INSERT INTO memberships(channel_id,user_id) VALUES(?,?)', selfId, userId);
-          link = { messenger_user_id: userId };
+          ids.set(user.id, userId);
         }
-        run('UPDATE users SET name=?,role=? WHERE id=?', user.name, user.role === 'admin' ? 'owner' : 'member', link.messenger_user_id);
-        run("INSERT OR IGNORE INTO memberships(channel_id,user_id) SELECT id,? FROM channels WHERE kind='channel' AND scope='public' AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM channel_departures d WHERE d.channel_id=channels.id AND d.user_id=? AND d.rejoined_at IS NULL)", link.messenger_user_id, link.messenger_user_id);
+        run('UPDATE users SET name=?,role=? WHERE id=?', user.name, user.role === 'admin' ? 'owner' : 'member', userId);
+        run("INSERT OR IGNORE INTO memberships(channel_id,user_id) SELECT id,? FROM channels WHERE kind='channel' AND scope='public' AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM channel_departures d WHERE d.channel_id=channels.id AND d.user_id=? AND d.rejoined_at IS NULL)", userId, userId);
       }
-      for (const channel of db.prepare("SELECT * FROM channels WHERE scope='team'").all()) {
+      for (const channel of all("SELECT * FROM channels WHERE scope='team'")) {
         const team = teams.find(team => team.id === channel.team_id);
-        const permitted = team ? roster.filter(user => user.teamId === team.id).map(user => one('SELECT messenger_user_id FROM company_identity_links WHERE company_user_id=?', user.id).messenger_user_id) : [];
+        const permitted = team ? roster.filter(user => user.teamId === team.id).map(user => ids.get(user.id)) : [];
         const allowed = new Set(permitted);
-        for (const member of db.prepare('SELECT user_id FROM memberships WHERE channel_id=?').all(channel.id)) if (!allowed.has(member.user_id)) run('DELETE FROM memberships WHERE channel_id=? AND user_id=?', channel.id, member.user_id);
+        for (const member of all('SELECT user_id FROM memberships WHERE channel_id=?', channel.id)) if (!allowed.has(member.user_id)) run('DELETE FROM memberships WHERE channel_id=? AND user_id=?', channel.id, member.user_id);
         for (const userId of permitted) run('INSERT OR IGNORE INTO memberships(channel_id,user_id) VALUES(?,?)', channel.id, userId);
         if (team && channel.name !== team.name) run('UPDATE channels SET name=? WHERE id=?', team.name, channel.id);
       }
       // Leaving the company revokes selected-project invitations. Reactivation requires a fresh invitation.
       // Public legacy projects, team rooms, private DMs and personal notes keep their separate policies.
-      const activeIds = new Set(roster.map(user => one('SELECT messenger_user_id FROM company_identity_links WHERE company_user_id=?', user.id).messenger_user_id));
-      for (const membership of db.prepare("SELECT m.channel_id,m.user_id FROM memberships m JOIN channels c ON c.id=m.channel_id WHERE c.kind='channel' AND c.scope='private'").all()) {
+      const activeIds = new Set(ids.values());
+      for (const membership of all("SELECT m.channel_id,m.user_id FROM memberships m JOIN channels c ON c.id=m.channel_id WHERE c.kind='channel' AND c.scope='private'")) {
         if (!activeIds.has(membership.user_id)) run('DELETE FROM memberships WHERE channel_id=? AND user_id=?', membership.channel_id, membership.user_id);
       }
-      ensurePublicChannels(roster.map(user => one('SELECT messenger_user_id FROM company_identity_links WHERE company_user_id=?', user.id).messenger_user_id));
-      return roster;
+      ensurePublicChannels(roster.map(user => ids.get(user.id)));
+      return ids;
     });
     syncedRoster = signature;
-    currentRoster = roster;
+    rosterIdsJson = companyIds;
     currentTeams = teams;
     profiles = new Map(roster.map(user => {
-      const linked = resolve(user.id);
       const team = teams.find(team => team.id === user.teamId);
-      return [linked.id, { companyRole: user.role, teamId: team?.id || null, teamName: team?.name || null }];
+      return [messengerIds.get(user.id), { companyRole: user.role, teamId: team?.id || null, teamName: team?.name || null }];
     }));
     revision++;
-    return result;
+    return roster;
   }
   function resolve(companyUserId) {
-    const link = one('SELECT messenger_user_id FROM company_identity_links WHERE company_user_id=?', companyUserId);
-    return link ? one('SELECT * FROM users WHERE id=?', link.messenger_user_id) : null;
+    return one('SELECT u.* FROM company_identity_links l JOIN users u ON u.id=l.messenger_user_id WHERE l.company_user_id=?', companyUserId) || null;
   }
   function members() {
-    return currentRoster.map(user => resolve(user.id)).filter(Boolean);
+    return all('SELECT u.* FROM json_each(?) r JOIN company_identity_links l ON l.company_user_id=r.value JOIN users u ON u.id=l.messenger_user_id ORDER BY r.key', rosterIdsJson);
   }
   function teamMembers(teamId) { return currentTeams.some(team => team.id === teamId) ? [...profiles].filter(([, profile]) => profile.teamId === teamId).map(([id]) => id) : []; }
   function inTeam(teamId, userId) { return Boolean(teamId && profiles.get(userId)?.teamId === teamId && currentTeams.some(team => team.id === teamId)); }

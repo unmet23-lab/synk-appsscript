@@ -116,3 +116,23 @@ export function initializeProductivitySchema(db) {
   `);
   if (!all('PRAGMA table_info(message_decisions)').some(row => row.name === 'superseded_by_id')) db.exec('ALTER TABLE message_decisions ADD COLUMN superseded_by_id TEXT');
 }
+
+// Keep statements scoped to the open database. Some routes build variable SQL,
+// so cap the cache even when clients request many different search shapes.
+export function createQueries(db) {
+  const cache = new Map();
+  function statement(sql) {
+    let prepared = cache.get(sql);
+    if (!prepared) {
+      prepared = db.prepare(sql);
+      if (cache.size >= 256) cache.delete(cache.keys().next().value);
+      cache.set(sql, prepared);
+    }
+    return prepared;
+  }
+  return {
+    one: (sql, ...args) => statement(sql).get(...args),
+    all: (sql, ...args) => statement(sql).all(...args),
+    run: (sql, ...args) => statement(sql).run(...args),
+  };
+}

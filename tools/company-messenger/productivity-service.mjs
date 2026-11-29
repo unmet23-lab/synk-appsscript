@@ -1,5 +1,6 @@
 import { validateTaskTransition } from './task-transition.mjs';
 import { randomUUID } from 'node:crypto';
+import { createQueries } from './messenger-schema.mjs';
 
 const STAGES = ['requested', 'accepted', 'doing', 'review', 'changes', 'done'];
 const statusFor = stage => stage === 'done' ? 'done' : ['doing', 'review', 'changes'].includes(stage) ? 'doing' : 'todo';
@@ -9,34 +10,40 @@ const workdayDateFor = timestamp => new Date(Date.parse(timestamp) + 9 * 3600000
 // Events contain references and workflow changes, never a second copy of chat text.
 export function createProductivityService({ db, unitOfWork, assert, textField, now, transaction, activeUser, accessible, channelMembers, requireChannel, requireMessage, requirePosting, messageShape, publish, notify, mode, kstDate, paged, backgroundJobsEnabled = true, workNotificationsEnabled = backgroundJobsEnabled }) {
   assert(typeof workNotificationsEnabled === 'boolean', 400, '업무 알림 설정은 boolean이어야 합니다.');
-  const one = (sql, ...args) => db.prepare(sql).get(...args);
-  const all = (sql, ...args) => db.prepare(sql).all(...args);
-  const run = (sql, ...args) => db.prepare(sql).run(...args);
-  function isOwner(userId) { const person = activeUser(userId); return person?.role === 'owner' || person?.companyRole === 'admin'; }
+  const { one, all, run } = createQueries(db);
+  function isOwner(userId, findUser = activeUser) { const person = findUser(userId); return person?.role === 'owner' || person?.companyRole === 'admin'; }
   function canPost(userId, channelId) {
     if (!activeUser(userId)) return false;
     try { requirePosting(userId, channelId); return true; } catch { return false; }
   }
-  function reviewerUnavailable(row) {
-    if (!row.reviewer_id) return false;
-    const channelId = one('SELECT channel_id FROM messages WHERE id=?', row.message_id)?.channel_id;
-    return !canPost(row.reviewer_id, channelId);
+  const liveTaskData = {
+    messageById: id => one('SELECT * FROM messages WHERE id=?', id),
+    accessible, activeUser, canPost,
+  };
+  function taskChannelId(row) {
+    return row.channel_id ?? one('SELECT channel_id FROM messages WHERE id=?', row.message_id)?.channel_id;
   }
-  function assigneeUnavailable(row) {
-    const channelId = one('SELECT channel_id FROM messages WHERE id=?', row.message_id)?.channel_id;
-    return !canPost(row.assignee_id, channelId);
+  function taskManager(row, userId, findUser) {
+    return [row.creator_id, row.assignee_id, row.reviewer_id].includes(userId) || isOwner(userId, findUser);
   }
-  function canReassignReviewer(row, userId) {
-    const channelId = one('SELECT channel_id FROM messages WHERE id=?', row.message_id)?.channel_id;
-    return STAGES.includes(row.stage) && row.stage !== 'done' && reviewerUnavailable(row) && !assigneeUnavailable(row) && row.assignee_id !== userId && (row.creator_id === userId || isOwner(userId)) && canPost(userId, channelId);
+  function mayNeedReviewer(row, userId) {
+    return Boolean(row.reviewer_id && row.assignee_id !== userId && row.stage !== 'done' && STAGES.includes(row.stage));
+  }
+  function taskRights(row, userId, channelId = taskChannelId(row), data = liveTaskData) {
+    const reviewerUnavailable = Boolean(row.reviewer_id && !data.canPost(row.reviewer_id, channelId));
+    const assigneeUnavailable = !data.canPost(row.assignee_id, channelId);
+    const actorCanPost = data.canPost(userId, channelId);
+    const canManage = actorCanPost && taskManager(row, userId, data.activeUser);
+    const canReassignReviewer = mayNeedReviewer(row, userId) && reviewerUnavailable
+      && !assigneeUnavailable && actorCanPost && (row.creator_id === userId || isOwner(userId, data.activeUser));
+    return { reviewerUnavailable, assigneeUnavailable, canReassignReviewer, canManage };
   }
   function canManageTask(row, userId) {
-    try { requirePosting(userId, one('SELECT channel_id FROM messages WHERE id=?', row.message_id)?.channel_id); } catch { return false; }
-    return [row.creator_id, row.assignee_id, row.reviewer_id].includes(userId) || isOwner(userId);
+    try { requirePosting(userId, taskChannelId(row)); } catch { return false; }
+    return taskManager(row, userId, activeUser);
   }
-  function allowedStages(row, userId) {
-    if (!canManageTask(row, userId)) return [];
-    if (reviewerUnavailable(row) || assigneeUnavailable(row)) return [];
+  function allowedStages(row, userId, rights = taskRights(row, userId)) {
+    if (!rights.canManage || rights.reviewerUnavailable || rights.assigneeUnavailable) return [];
     const assignee = row.assignee_id === userId, reviewer = row.reviewer_id === userId;
     if (row.stage === 'requested') return assignee ? ['accepted'] : [];
     if (row.stage === 'accepted') return assignee ? ['doing', ...(!row.reviewer_id ? ['done'] : [])] : [];
@@ -44,7 +51,7 @@ export function createProductivityService({ db, unitOfWork, assert, textField, n
     if (row.stage === 'review') return reviewer ? ['changes', 'done'] : [];
     return assignee || row.creator_id === userId ? ['doing'] : [];
   }
-  function taskWorkday(row, userId, date) {
+  function taskWorkday(row, userId, date, rights) {
     const todayReasons = [], remainingReasons = [];
     if (row.status === 'done' || row.stage === 'done') return { date, todayReasons, remainingReasons };
     const assigned = row.assignee_id === userId;
@@ -52,26 +59,27 @@ export function createProductivityService({ db, unitOfWork, assert, textField, n
     if (assigned && ['requested', 'changes'].includes(row.stage)) todayReasons.push('reply');
     if (assignedWork && row.due_date && row.due_date <= date) todayReasons.push('due');
     if (row.reviewer_id === userId && row.stage === 'review') todayReasons.push('review');
-    if (canReassignReviewer(row, userId)) todayReasons.push('recovery');
+    if (mayNeedReviewer(row, userId) && (rights ?? taskRights(row, userId)).canReassignReviewer) todayReasons.push('recovery');
     if (assignedWork && row.due_date && row.due_date > date) remainingReasons.push('upcoming');
     if (assignedWork && !row.due_date) remainingReasons.push('undated');
     if (!todayReasons.length && ((row.creator_id === userId && !assigned) || (assigned && row.stage === 'review'))) remainingReasons.push('waiting');
     return { date, todayReasons, remainingReasons };
   }
-  function taskShape(row, userId, withMessage = false, date = null) {
+  function taskShape(row, userId, withMessage = false, date = null, data = liveTaskData) {
     if (!row) return null;
-    const message = one('SELECT * FROM messages WHERE id=?', row.message_id);
-    if (!message || !accessible(userId, message.channel_id)) return null;
-    const result = row.result_message_id && one('SELECT * FROM messages WHERE id=? AND channel_id=?', row.result_message_id, message.channel_id);
+    const message = data.messageById(row.message_id);
+    if (!message || !data.accessible(userId, message.channel_id)) return null;
+    const candidate = row.result_message_id && data.messageById(row.result_message_id);
+    const result = candidate?.channel_id === message.channel_id ? candidate : null;
     const taskDate = date ?? workdayDateFor(now());
+    const rights = taskRights(row, userId, message.channel_id, data);
     const task = { id: row.id, messageId: String(row.message_id), channelId: message.channel_id, title: row.title,
-      assignee: activeUser(row.assignee_id), reviewer: activeUser(row.reviewer_id), reviewerId: row.reviewer_id,
-      reviewerUnavailable: reviewerUnavailable(row), assigneeUnavailable: assigneeUnavailable(row), canReassignReviewer: canReassignReviewer(row, userId), dueDate: row.due_date,
+      assignee: data.activeUser(row.assignee_id), reviewer: data.activeUser(row.reviewer_id), reviewerId: row.reviewer_id,
+      ...rights, dueDate: row.due_date,
       status: row.status, stage: row.stage, revision: row.revision, resultMessageId: result ? String(result.id) : null,
-      resultMessage: result ? { id: String(result.id), channelId: result.channel_id, body: result.body, user: activeUser(result.user_id), createdAt: result.created_at } : null,
-      createdBy: activeUser(row.creator_id), createdAt: row.created_at, updatedAt: row.updated_at,
-      canManage: canManageTask(row, userId), allowedStages: allowedStages(row, userId),
-      workday: taskWorkday(row, userId, taskDate) };
+      resultMessage: result ? { id: String(result.id), channelId: result.channel_id, body: result.body, user: data.activeUser(result.user_id), createdAt: result.created_at } : null,
+      createdBy: data.activeUser(row.creator_id), createdAt: row.created_at, updatedAt: row.updated_at,
+      allowedStages: allowedStages(row, userId, rights), workday: taskWorkday(row, userId, taskDate, rights) };
     return withMessage ? { ...task, message: messageShape(message, userId, { task }) } : task;
   }
   function weeklySummary(userId, { startAt, endAt, nextStartDate, nextEndDate, today = workdayDateFor(now()) }) {
@@ -107,7 +115,7 @@ export function createProductivityService({ db, unitOfWork, assert, textField, n
     if (prior && (body.stage !== undefined || prior.reviewer_id || body.revision !== undefined || body.reviewerId !== undefined || body.resultMessageId !== undefined)) {
       assert(Number.isInteger(body.revision) && body.revision === prior.revision, 409, '그사이 다른 크루가 이 일을 바꿨어요. 새 내용을 보고 다시 해 주세요.');
     }
-    assert(!recovery || (prior && canReassignReviewer(prior, userId)), 403, '새 검토자는 담당이 아닌 요청한 사람이나 관리자가 정할 수 있어요.');
+    assert(!recovery || (prior && taskRights(prior, userId, channel.id).canReassignReviewer), 403, '새 검토자는 담당이 아닌 요청한 사람이나 관리자가 정할 수 있어요.');
     const assigneeId = body.assigneeId ?? prior?.assignee_id;
     const eligible = channelMembers(channel.id).filter(person => canPost(person.id, channel.id));
     assert(typeof assigneeId === 'string' && eligible.some(person => person.id === assigneeId), 400, '이 대화방에서 일을 맡을 크루를 골라 주세요.');
