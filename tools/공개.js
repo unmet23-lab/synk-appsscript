@@ -1341,13 +1341,38 @@ async function 후보검수확인(후보, 옵션, git, 위) {
   if (r.증명?.정책?.예외?.종류 === '내부') return { 통과: false, 사유: ['synk.im 공개 후보에는 내부 예외를 적용할 수 없다 — 해당 후보의 필수 검수를 받는다'] };
   const 기준전용 = 후보.항목.length && 후보.항목.every(x => /^\.github\/site-check\/baseline\/.+\.(?:json|png|jpe?g|webp)$/i.test(x.경로));
   const 개인화생성물 = r.증명?.정책?.담당예외?.taskId === 'atlas-personalization-20261029';
-  if (r.증명?.정책?.종류 !== (기준전용 || 개인화생성물 ? '백엔드' : '화면')) return { 통과: false, 사유: ['공개 대상과 검수 정책 종류가 맞지 않는다'] };
+  const { PC백엔드경로, PC백엔드대조, PC원천 } = await import('./lib/PC백엔드후보.mjs');
+  const pc = PC백엔드경로(후보.항목);
+  if (pc !== (r.증명?.정책?.PC백엔드 === true)) return { 통과: false, 사유: ['PC 동결 경로와 검수 정책이 맞지 않는다'] };
+  if (r.증명?.정책?.종류 !== (기준전용 || 개인화생성물 || pc ? '백엔드' : '화면')) return { 통과: false, 사유: ['공개 대상과 검수 정책 종류가 맞지 않는다'] };
   const 증거 = r.증명 && r.증명.배포후보;
   if (!증거 || 증거.판 !== 1 || 증거.종류 !== 'synk.im' || !Array.isArray(증거.항목)) return { 통과: false, 사유: ['synk.im 최종 후보를 묶은 검수 증거가 없다'] };
   const 정렬 = xs => xs.map(x => ({ 경로: x.경로, 종류: x.종류, sha256: x.sha256, 모드: x.모드 })).sort((a, b) => a.경로.localeCompare(b.경로));
   const 사슬 = Array.isArray(r.증명.사슬) ? r.증명.사슬 : null, 끝이름 = 사슬 ? 사슬.at(-1) : path.basename(String(옵션.검수));
   if (JSON.stringify(정렬(증거.항목)) !== JSON.stringify(검수후보(후보).항목)) {
     return { 통과: false, 사유: [`검수한 공개 후보${사슬 ? `(사슬 끝 ${끝이름})` : ''}와 최종 바이트·삭제·파일 모드가 다르다 — 바뀐 부분만 다시 검수한다: 미리 보기에 새 --후보폴더를 주고 node tools/검수묶음.mjs 다시 <새 이름> --앞 ${끝이름} --배포후보 <새 후보폴더> → --검수 <새 이름>`] };
+  }
+  if (pc) {
+    const { 맞춘내용 } = await import('./lib/검수증명.mjs');
+    const 항목 = new Map(후보.항목.map(f => [f.경로, f])), 트리 = 트리읽기(git, 위);
+    try {
+      if (r.증명.정책.예외 || !앞) throw new Error('PC 백엔드 검수의 앞판·일반 정책이 없다');
+      for (const f of 후보.항목.filter(f => f.전)) {
+        if (앞.항목[f.경로] !== f.전 || 트리.get(f.경로)?.모드 !== '100644') throw new Error('PC 후보의 앞판·모드 불일치: ' + f.경로);
+      }
+      PC백엔드대조({ items: 검수후보(후보).항목,
+        before: p => 항목.get(p)?.전 ? 블롭(git, 후보.저장, 항목.get(p).전) : null,
+        after: p => 항목.get(p).버퍼, reviewed: r.증명.최종파일, normalized: b => 맞춘내용(b).바이트,
+        tree() {
+          const 바탕 = [...트리].filter(([p]) => p.startsWith(PC원천));
+          if (바탕.some(([, f]) => f.모드 !== '100644')) throw new Error('PC 동결 원천에 일반 파일 이외의 모드가 있다');
+          블롭읽기(git, 후보.저장, 바탕.map(([, f]) => f.oid));
+          const 파일 = new Map(바탕.map(([p, f]) => [p.slice(PC원천.length), 블롭(git, 후보.저장, f.oid)]));
+          for (const [p, f] of 항목) if (p.startsWith(PC원천)) 파일.set(p.slice(PC원천.length), f.버퍼);
+          return 파일;
+        },
+      });
+    } catch (e) { return { 통과: false, 사유: ['PC 백엔드 공개 후보 대조 실패: ' + e.message] }; }
   }
   return { 통과: true, 증거: 옵션.검수, 정책: r.증명.정책, ...(사슬 ? { 사슬 } : {}) };
 }
@@ -1832,12 +1857,18 @@ function 결과요약(후보) {
 // 판정기 허용 줄 「Gated synk.im publish」의 앞머리 git diff는 이 파일만 본다. 이 파일이 믿는 검수 · 점검 모듈도 올라간 판이어야
 // 어느 세션의 미커밋 · 안 올린 고침이 관문을 타고 나가지 않는다(2026-11-09). 잣대는 앞머리와 같다(origin/master와 같은가).
 const 관문모듈 = ['tools/검수묶음.mjs', 'tools/lib/검수증명.mjs', 'tools/lib/검수생성물.mjs', 'tools/lib/검수캡처.mjs', 'tools/lib/공개전점검.js', 'tools/lib/크롬조종.js', 'tools/접근성검사.js',
-  'tools/lib/import엇갈림.js', 'tools/lib/importmap-csp.cjs', 'tools/lib/올림장부.cjs', 'tools/lib/GPT검수모델.js', 'tools/lib/거둔말.json'];
+  'tools/lib/import엇갈림.js', 'tools/lib/importmap-csp.cjs', 'tools/lib/올림장부.cjs', 'tools/lib/GPT검수모델.js', 'tools/lib/거둔말.json', 'tools/lib/PC백엔드후보.mjs'];
 function 관문모듈다름(돌리기 = (인자) => spawnSync('git', 인자, { cwd: path.resolve(__dirname, '..'), encoding: 'utf8', windowsHide: true })) {
   // :/ = 저장소 뿌리 기준(도구를 다른 자리에 복사해 돌려도 빈 결과로 통과하지 않게)
-  const r = 돌리기(['diff', '--name-only', '-z', 'origin/master', '--', ...관문모듈.map((p) => `:/${p}`)]);
-  if (r.status !== 0) throw new 멈춤(`관문 모듈을 origin/master와 견주지 못했다 — ${String(r.stderr || r.error || `종료 ${r.status}`).trim().split('\n').pop()}`);
-  return String(r.stdout || '').split('\0').filter(Boolean);
+  const 읽기 = args => {
+    const r = 돌리기(args);
+    if (r.status !== 0) throw new 멈춤(`관문 모듈을 origin/master와 견주지 못했다 — ${String(r.stderr || r.error || `종료 ${r.status}`).trim().split('\n').pop()}`);
+    return String(r.stdout || '').split('\0').filter(Boolean);
+  };
+  const paths = 관문모듈.map(p => `:/${p}`);
+  const 다른 = 읽기(['diff', '--name-only', '-z', 'origin/master', '--', ...paths]);
+  const 추적 = new Set(읽기(['ls-tree', '-r', '--full-tree', '--name-only', '-z', 'origin/master', '--', ...관문모듈]));
+  return [...new Set([...다른, ...관문모듈.filter(p => !추적.has(p))])];
 }
 
 /** 올리기. 옵션: 항목[]·원본·공개폴더·지움[]·기준·기준폴더·전부·줄끝도·토큰·토큰안함·허용[]·후보폴더·위에·실행·계획·메시지·사본·새사본·원격주소·주소… */
@@ -2253,6 +2284,7 @@ const 사용법 = `사용법
   의도한 것이거나 점검이 틀렸으면 --공개전점검건너뜀 "<까닭>"(까닭은 커밋 메시지에 남는다). 크롬이 없으면 「못 잼」으로 알리고 막지 않는다.
   실행은 작업 범위의 검사와 검수 증거가 충족되면 반영한다. synk.im 공개 후보에 내부 예외는 적용하지 않는다. 작은 수정 예외도 증거의 정책·사유·대상과 후보 일치는 필요하다.
   기준 이미지의 .github/site-check/baseline 아래 JSON·이미지만 바꾸면 백엔드(운영 도구) 검수로 묶는다. 화면 파일이 섞이면 화면 검수다.
+  PC 동결 명세와 등록된 백엔드 계산 모듈을 함께 공개하면 실제 작성자의 백엔드 검수와 최종 동결 원천 전체를 대조한다.
   Pages 유실: 올린 뒤 · 확인에서 바이트 대조가 시간을 넘기면 main 머리의 Pages 실행을 deploy 로그로 가른다. 빈칸 · 멈춤 꼴(GitHub 쪽에서 배포가
   나가지 못함)이면 main 머리가 아직 그 커밋일 때만 내용이 같은 빈 커밋 「Pages 다시 걸기 — <커밋> 배포 유실」(멈춤은 「… 배포 멈춤」)을 강제 없이
   올려 새 배포를 건다(한 번 부를 때 한 번 — 다시 건 것도 사라지면 확인을 이어서 부른다). 다시 건 배포까지 사라진 연달아 유실이면 그 유실이 끝난 뒤

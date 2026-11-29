@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import 자식 from 'node:child_process';
 import { spawnSync } from 'node:child_process';
+import { PC백엔드경로, PC백엔드대조 } from './PC백엔드후보.mjs';
 
 // Windows에서 경로 한 칸이 재분석 지점(정션 · 볼륨 마운트 지점 · 클라우드 파일 따위)인지 묻는다. fsutil은 그 지점을 열기만 하고 따라가지 않는다.
 // 답은 셋이다: true(끝 부호 0 — 재분석 지점), false(끝 부호 1이고 표준 출력의
@@ -143,12 +144,20 @@ export function 후보앞판읽기(folder) {
 //    그록이 검수에서 빠진(11-22) 뒤로는 판 6 · 7 사슬도 그록 없이 판정한다.
 // 3 · 4는 작업 한정 사용자지정 판이었고, 그 작업이 모두 끝나 받지 않는다.
 export const 정책판 = 8;
-export function 정책만들기(o, files, { 판 = 정책판 } = {}) {
+export function 정책만들기(o, files, { 판 = 정책판, 원천판 = null } = {}) {
   if (![1, 2, 5, 6, 7, 8].includes(판)) throw new Error(`모르는 검수 정책 판: ${판}`);
   if (o.사용자지정 || o.담당예외 != null) throw new Error('작업 한정 사용자지정 · 담당예외는 그 작업이 끝나 받지 않는다 — 일반 정책으로 준비한다');
   const candidate = 후보읽기(o.배포후보);
   const 기준이미지만 = candidate?.종류 === 'synk.im' && candidate.항목.every(f => /^\.github\/site-check\/baseline\/.+\.(?:json|png|jpe?g|webp)$/i.test(f.경로));
-  if (candidate && o.종류 !== (candidate.종류 === 'synk.im' && !기준이미지만 ? '화면' : '백엔드')) throw new Error(`배포 후보 ${candidate.종류}에 맞는 검수 종류가 아니다`);
+  const pc = candidate?.종류 === 'synk.im' && PC백엔드경로(candidate.항목);
+  if (pc) {
+    if (o.종류 !== '백엔드' || o.예외 || 판 !== 정책판) throw new Error('PC 백엔드 공개는 현재 일반 백엔드 검수가 필요하다');
+    const 앞 = 후보앞판읽기(o.배포후보);
+    if (!/^[0-9a-f]{40}$/.test(앞.증명?.위 || '')) throw new Error('PC 후보의 앞 공개 커밋이 없다');
+    PC백엔드대조({ items: candidate.항목, before: p => 앞.판.get(p), after: p => fs.readFileSync(안전경로(o.배포후보, p)),
+      reviewed: 원천판 ?? 소스스냅샷({ ...o, 끝: o.끝 || '작업본', 곁: [], 시험: [] }, files), normalized: b => 맞춘내용(b).바이트 });
+  }
+  if (candidate && o.종류 !== (candidate.종류 === 'synk.im' && !기준이미지만 && !pc ? '화면' : '백엔드')) throw new Error(`배포 후보 ${candidate.종류}에 맞는 검수 종류가 아니다`);
   const 작성자 = o.작성자 || 'Claude', 구독 = o.GPT구독 || '유지';
   if (!['Claude', 'GPT', '카본'].includes(작성자)) throw new Error('--작성자는 Claude|GPT|카본');
   if (작성자 === '카본' && (판 < 6 || o.종류 !== '화면')) throw new Error('카본 작성자는 현재 판의 화면 구현에만 쓴다');
@@ -173,7 +182,7 @@ export function 정책만들기(o, files, { 판 = 정책판 } = {}) {
     if (o.예외 === '아주작은수정' && candidates.some(f => f.종류 === '지움' || f.경로 !== files[0].경로 || sha256(fs.readFileSync(안전경로(o.저장소, f.경로))) !== f.sha256)) throw new Error('아주 작은 수정의 배포 후보는 검토 대상 원천 파일 그대로여야 한다');
     예외 = { 종류: o.예외, 대상: o.대상.trim(), 사유: o.사유.trim() };
   }
-  return { 판, 작성자, 종류: o.종류, GPT구독: 구독, ...(구독 === '종료' ? { 구독사유: o.사유.trim() } : {}), 필수, 예외, ...(페이블생략 ? { 페이블생략 } : {}) };
+  return { 판, 작성자, 종류: o.종류, GPT구독: 구독, ...(구독 === '종료' ? { 구독사유: o.사유.trim() } : {}), 필수, 예외, ...(pc ? { PC백엔드: true } : {}), ...(페이블생략 ? { 페이블생략 } : {}) };
 }
 /** Claude 백엔드의 검수 순서 — 앞 검수자가 한도·로그인으로 막혔을 때만 다음으로 넘어간다(GPT → 아르곤 → Fable, GPT 구독 종료면 아르곤 → Fable).
  *  화면(아르곤 → Fable 최종)과 GPT 작성(GPT·Claude 두 자리 — 대신은 GPT자리대체정책 · 대신할검수자가 맡는다)은 null. */

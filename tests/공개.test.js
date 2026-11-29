@@ -1062,6 +1062,52 @@ test('검수 관문: 고객 index.html을 내부라고 적어 검수를 생략�
   assert.equal(공.파일('index.html').toString(), 새);
 });
 
+test('PC 백엔드 검수는 계산 원천과 앞 동결본을 묶고 공개 전 실제 전체 해시를 확인한다', async t => {
+  const dir = '.github/desktop-preview/unified/', spec = dir + 'release-input.json', name = 'src/blake2b.cjs';
+  const published = dir + 'source/' + name, old = 'module.exports = 1;\n', next = 'module.exports = 2;\n';
+  const definition = (v, bytes) => ({
+    schemaVersion: 1, product: 'platform', channel: 'preview', version: '0.5.' + v, releaseId: 'platform-preview-0.5.' + v,
+    buildId: '20261129.' + v, manifestUrl: 'https://example.invalid/preview.json',
+    sourceFiles: [{ path: name, bytes: Buffer.byteLength(bytes), sha256: sha(bytes) }],
+    sourceHash: sha(Buffer.concat([Buffer.from(name + '\0' + Buffer.byteLength(bytes) + '\0'), Buffer.from(bytes)])),
+  });
+  const 공 = 새공개본(t, { [spec]: JSON.stringify(definition(1, old)), [published]: old, ['desktop/' + name]: old });
+  쓰기(공.작업, 'desktop/' + name, next);
+  for (const wrongHash of [true, false]) {
+    const contract = definition(2, next);
+    if (wrongHash) contract.sourceHash = '0'.repeat(64);
+    const 폴더 = path.join(공.뿌리, 'candidate-' + wrongHash);
+    const 입력 = 공.옵션({ 원본: 공.로컬('input-' + wrongHash, { [spec]: JSON.stringify(contract), [published]: next }), 항목: [spec, published], 후보폴더: 폴더 });
+    const 미리 = await 원도구.올리기(입력);
+    assert.equal(미리.결과, '미리 보기');
+    await assert.rejects(검수증거({ 저장소: 공.작업, 바탕: 공.바탕, 배포후보: 폴더, 폴더: path.join(공.뿌리, 'screen-' + wrongHash), 검수종류: '화면' }), /PC 백엔드 공개는 현재 일반 백엔드 검수/);
+    const 검수 = await 검수증거({ 저장소: 공.작업, 바탕: 공.바탕, 배포후보: 폴더, 폴더: path.join(공.뿌리, 'review-' + wrongHash), 검수종류: '백엔드' });
+    if (wrongHash) {
+      const 결과 = await 원도구.올리기({ ...입력, 검수, 실행: true, 계획: 미리.계획, 메시지: 'PC backend component' });
+      assert.equal(결과.결과, '멈춤');
+      assert.match(결과.이유, /PC 최종 공개 원천 전체 해시/);
+      assert.equal(공.머리(), 공.바탕);
+    } else {
+      const license = 'src/native/solio-install-blake2b-LICENSE.txt', notice = 'MIT\n', publicLicense = dir + 'source/' + license;
+      쓰기(공.작업, 'desktop/' + license, notice);
+      const amended = structuredClone(contract);
+      amended.sourceFiles.push({ path: license, bytes: notice.length, sha256: sha(notice) });
+      amended.sourceHash = sha(Buffer.from(name + '\0' + next.length + '\0' + next + license + '\0' + notice.length + '\0' + notice));
+      const 새폴더 = path.join(공.뿌리, 'amended-candidate');
+      const 고침 = 공.옵션({ 원본: 공.로컬('amended-input', { [spec]: JSON.stringify(amended), [published]: next, [publicLicense]: notice }),
+        항목: [spec, published, publicLicense], 후보폴더: 새폴더 });
+      // 먼저 미리 본 대상과 같은 앞 공개본이 필요하므로 새로 공개하기 전 다시 검수한다.
+      const 새계획 = await 원도구.올리기(고침);
+      const 다시 = await 다시증거({ 앞: 검수, 저장소: 공.작업, 배포후보: 새폴더, 폴더: path.join(공.뿌리, 'review-amended') });
+      const 반영 = await 원도구.올리기({ ...고침, 검수: 다시, 실행: true, 계획: 새계획.계획, 메시지: 'Include the reviewed notice' });
+      assert.equal(반영.결과, '올림', 반영.이유);
+      assert.equal(반영.검수.정책.PC백엔드, true);
+      assert.equal(공.파일(published).toString(), next);
+      assert.equal(공.파일(publicLicense).toString(), notice);
+    }
+  }
+});
+
 test('검수 관문: 검수한 소스 변경과 새 계획의 후보 바이트 변경을 각각 막는다', async t => {
   const 공 = 새공개본(t, { 'source.txt': '원천 옛\n', 'a.txt': '옛\n' });
   쓰기(공.작업, 'source.txt', '검수할 원천\n');
@@ -2310,10 +2356,13 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
   assert.match(도구글, /'lib', '거둔말\.json'/, 'fs로 읽는 거둔 말 규칙도 목록에 둔 까닭');
 
   const 불림 = [];
-  assert.deepEqual(속.관문모듈다름((인자) => { 불림.push(인자); return { status: 0, stdout: '' }; }), []);
+  const tracked = 속.관문모듈.join('\0') + '\0';
+  assert.deepEqual(속.관문모듈다름((인자) => { 불림.push(인자); return { status: 0, stdout: 인자[0] === 'ls-tree' ? tracked : '' }; }), []);
   assert.deepEqual(불림[0].slice(0, 5), ['diff', '--name-only', '-z', 'origin/master', '--']);
   assert.deepEqual(불림[0].slice(5), 속.관문모듈.map((p) => `:/${p}`), '저장소 뿌리 기준으로 견준다');
-  assert.deepEqual(속.관문모듈다름(() => ({ status: 0, stdout: 'tools/검수묶음.mjs\0tools/lib/검수증명.mjs\0' })), ['tools/검수묶음.mjs', 'tools/lib/검수증명.mjs']);
+  assert.deepEqual(속.관문모듈다름(([cmd]) => ({ status: 0, stdout: cmd === 'ls-tree' ? tracked : 'tools/검수묶음.mjs\0tools/lib/검수증명.mjs\0' })), ['tools/검수묶음.mjs', 'tools/lib/검수증명.mjs']);
+  const localOnly = 'tools/lib/PC백엔드후보.mjs';
+  assert.deepEqual(속.관문모듈다름(([cmd]) => ({ status: 0, stdout: cmd === 'ls-tree' ? tracked.replace(localOnly + '\0', '') : '' })), [localOnly]);
 
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), '공개-관문-'));
   try {
