@@ -81,7 +81,8 @@ const goodText = (v, max, min = 1) => typeof v === 'string' && v === cleanText(v
 // 자리표 괄호 안(「⟦E1234567⟧」)도 가린다(자리표 ⟦R0⟧은 이 꼴이 아니다). 줄표는 모든 줄표 글자(비분리 하이픈 U+2011 따위)를 받는다.
 const PASSPORT_RE = /(?<![\p{Script=Latin}\d])(?:[A-Z]{1,2}[\p{Zs}\t\p{Pd}]?\d{7,8}|[A-Z]\d{3}[A-Z]\d{4})(?!\d)/giu;
 // [1] 낱말부터 글자 앞까지, [2] 번호 칸 표시, [3] 글자, [4] 글자 뒤 구분, [5] 첫 숫자 묶음, [6] 묶음 사이 구분, [7] 둘째 묶음.
-const PASSPORT_LABELED_RE = /((?<![\p{L}])(?:passport|паспорт\p{L}*|여권(?:번호)?)((?:[\p{Zs}\t]*(?:no\.?|number|дугаар\p{L}*))?)(?:[\p{Zs}\t]+(?:is|are|was))?[^\p{L}\p{N}]{0,5})([A-Z]{1,2})([\p{Zs}\t\p{Pd}]|\n)?(\d{1,8})(?:([\p{Zs}\t\p{Pd}])(\d{1,8}))?(?!\d)/giu;
+// 표제 뒤의 괄호 설명(「Passport (as shown on the document):」)과 「여권 번호」의 빈칸도 받는다.
+const PASSPORT_LABELED_RE = /((?<![\p{L}])(?:passport|паспорт\p{L}*|여권(?:[\p{Zs}]?번호)?)(?:[\p{Zs}\t]*\([^()\n]{0,40}\))?((?:[\p{Zs}\t]*(?:no\.?|number|дугаар\p{L}*))?)(?:[\p{Zs}\t]+(?:is|are|was))?[^\p{L}\p{N}]{0,5})([A-Z]{1,2})([\p{Zs}\t\p{Pd}]|\n)?(\d{1,8})(?:([\p{Zs}\t\p{Pd}])(\d{1,8}))?(?!\d)/giu;
 function passportAfterLabel(whole, pre, marker, letters, gap = '', first, mid, second) {
   let digits = first, used = letters + gap + first;
   if (![7, 8].includes(first.length)) {
@@ -93,7 +94,7 @@ function passportAfterLabel(whole, pre, marker, letters, gap = '', first, mid, s
   if (!field && /^[a-z]{2}$/.test(letters) && digits.length === 8 && dateLike(digits)) return whole;
   return pre + SERVER_TOKEN + whole.slice(pre.length + used.length);
 }
-const PASSPORT_LABEL_BEFORE = /(?<![\p{L}])(?:passport|паспорт|여권)(?:[\p{Zs}\t]*no\.)?[^\n.!?⟦]{0,24}$/iu;
+const PASSPORT_LABEL_BEFORE = /(?<![\p{L}])(?:passport|паспорт|여권)(?:[\p{Zs}\t]*\([^()\n]{0,40}\))?(?:[\p{Zs}\t]*no\.)?[^\n.!?⟦]{0,24}$/iu;
 const passportOrDate = (m, at, all) => (/^[a-z]{2}[\p{Zs}\t]\d{8}$/u.test(m) && dateLike(m.slice(-8)) && !PASSPORT_LABEL_BEFORE.test(all.slice(0, at)) ? m : SERVER_TOKEN);
 const KR_ID_RE = /(?<!\d)\d{6}\s?\p{Pd}?\s?[1-8](?:[\p{Zs}\t]?\d){6}(?!\d)/gu;
 // 한 번 가린 글을 다시 가려도 같아야 한다(여권 자리표 뒤에 붙은 등록번호처럼 앞 번호를 가린 뒤에야 보이는 번호가 있다). 세 번이면 멈춘다.

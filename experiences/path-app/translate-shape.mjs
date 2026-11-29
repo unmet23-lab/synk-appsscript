@@ -57,7 +57,7 @@ const cellSpaces = (s) => s.replace(/[\t\v\f]+/g, ' ');
  *   (「нь 12000000」 · 「нь 20250301」은 그대로다).
  * - 탭이 그대로 온 글(직접 부른 때)에서는 낱말이 없으면 글자와 첫 숫자가 같은 칸에 있어야 한다(「Нэр\tУБ\t99121234」의 도시 칸과 전화 칸은
  *   잇지 않고, 「АБ0101\t 0123」은 가린다). 앱의 두 경로는 가리기 전에 탭을 빈칸으로 바꾸므로 그 글은 빈칸 꼴의 판정을 따른다.
- * - 번호 하나를 가린 뒤에야 경계가 생기는 번호가 있어(「АБ01010123ВГ02020234」) 새로 찾은 것이 없을 때까지 세 번까지 되풀이한다.
+ * - 번호 하나를 가린 뒤에야 경계가 생기는 번호가 있어(「АБ01010123ВГ02020234」) 새로 찾은 것이 없을 때까지 되풀이한다.
  * - 앞에 글자 · 숫자가 붙으면 번호로 보지 않는다. 한글 같은 다른 글자 뒤와 붙여 쓴 꼬리표 РД · PД · RD 뒤(「РДАБ…」)는 가린다.
  *   소문자 뒤에 붙은 대문자 둘 + 숫자 여덟(생년월일 꼴)도 가린다(「НэрАБ01010123УБ」, PDF 복사가 빈칸을 떨어뜨린 꼴). 모두 대문자인 낱말 속은 그대로다.
  * - 등록번호 낱말(「дугаар」 한 낱말은 아님) 뒤의 생년월일 꼴 숫자 여덟은 글자가 없어도 가린다(「Регистр 96031511」).
@@ -114,7 +114,7 @@ const SPLIT_TAIL_NAMED = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}((?:\
 // 같은 줄 앞쪽에 등록번호 낱말이 있고 줄 끝이 글자 둘인 꼴.
 // 낱말과 줄 끝 글자 둘 사이에 필드 경계(쉼표 · 쌍반점 · 세로줄)가 있으면 다른 칸이라 잇지 않는다(「Регистрийн дугаар: —, Сургалтын төлбөр нь」).
 // 줄 끝 글자 둘 뒤에는 빈칸 · 쌍점 · 줄표만 받고, 질문 끝말(уу · үү · юу · вэ · бэ …)은 번호 글자가 아니다(「Регистрийн дугаар мөн үү?」).
-const SPLIT_TAIL_KEYLINE = new RegExp(`${RD_KEY}[^,;|]*?${RD_BEFORE}(${RD_LETTER}{2})()([ \\u00A0:\\p{Pd}]{0,3})$`, 'iu');
+const SPLIT_TAIL_KEYLINE = new RegExp(`${RD_KEY}[^,;|]*?${RD_BEFORE}(${RD_LETTER}{2})()([ \\u00A0:\\p{Pd})\\]]{0,3})$`, 'iu');
 const QUESTION_END = /^(?:уу|үү|юу|юү|вэ|бэ)$/iu;
 // 낱말이 없을 때: 대문자 둘이 숫자에 붙어 줄 끝, 글자 둘 + 빈칸 없는 기호 + 숫자뿐인 줄, 대문자 둘뿐인 줄(기호), 글자 둘뿐인 줄(빈칸 · 줄표).
 const SPLIT_TAIL_BARE = new RegExp(`${RD_BEFORE}(${RD_UPPER}{2})(\\d{0,7})([ \\u00A0]*)$`, 'u');
@@ -162,7 +162,8 @@ function maskEach(lines, hit, part) {
     const above = i > 0 ? views[i - 1].q : '';
     const named = (at) => namedBefore(v.q.slice(0, at), above);
     const original = (m) => v.kept.slice(m.index, m.index + m[0].length);
-    for (let k = 0; k < 3; k++) {
+    // 가릴 때마다 새 경계가 생길 수 있어(「АБ…​ВГ…​АБ…​ВГ…」) 새로 찾은 것이 없을 때까지 되풀이한다(한 번에 하나 이상 가리므로 줄 길이에서 멈춘다).
+    for (let k = 0; k < 64; k++) {
       const found = swapAll(v, candidateRe(), (m) => {
         const [, letters, sep, digits] = m, l = onlyLetters(letters), d = onlyDigits(digits);
         const glued = l === letters && d === digits, isNamed = named(m.index);
@@ -174,7 +175,9 @@ function maskEach(lines, hit, part) {
       })
         + swapAll(v, afterLowerRe(), (m) => (birthLike(m[2]) ? [0, hit(m[1], m[2], original(m))] : null))
         // 글자 없는 숫자는 날짜 꼴이면 남긴다(「Registration 20250315–20250415」).
-        + swapAll(v, keyDigitsRe(), (m) => (birthLike(m[2]) && !dateLike(m[2]) ? [m[1].length, hit('', m[2], m[2])] : null));
+        // 글자 없는 숫자는 날짜 구간(뒤에 줄표 · 물결)일 때만 남긴다(「Registration 20250315–20250415」). 「Регистрийн дугаар: 20250315」는 가린다.
+        + swapAll(v, keyDigitsRe(), (m) => (birthLike(m[2]) && !(dateLike(m[2]) && /^[ \u00A0]*[\p{Pd}~]/u.test(v.q.slice(m.index + m[0].length)))
+          ? [m[1].length, hit('', m[2], m[2])] : null));
       if (!found) break;
     }
   });

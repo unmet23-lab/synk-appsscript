@@ -53,6 +53,8 @@ test('번호 가리기 경계: 물어보기 경로(설계 검토 path-mask-bound
   assert.equal(maskAsk('Passport E1234567 2 adults'), 'Passport ⟦R0⟧ 2 adults', '첫 묶음이 일곱 자이면 다음 칸 숫자를 남긴다');
   assert.equal(maskAsk('Please renew your passport\nby 20250315'), 'Please renew your passport\nby 20250315', '번호 칸 표시 없는 영어 문장의 기한');
   assert.equal(maskAsk('Passport no. is ab 20250315'), 'Passport no. is ⟦R0⟧', '번호 칸 표시가 있으면 날짜 꼴이어도 가린다');
+  assert.equal(maskAsk('여권 번호: M\n12345678'), '여권 번호: ⟦R0⟧', '띄어 쓴 여권 번호 표제');
+  assert.equal(maskAsk('Passport (as shown on the document): ab 20250315'), 'Passport (as shown on the document): ⟦R0⟧', '표제 뒤의 괄호 설명');
   assert.ok(!/234567/.test(maskAsk('주민등록번호: 900101-1 234567')), '뒷자리 첫 숫자 뒤의 빈칸'); // 공개허용: 지어낸 시험 번호(가리기 시험)
   assert.equal(maskAsk('Регистрийн дугаар: АБ0101\n0123 2025-03-15'), 'Регистрийн дугаар: АБ⟦R0⟧\n⟦R0⟧ 2025-03-15', '다음 줄은 남은 자릿수만 읽는다');
   assert.ok(!/4567/.test(maskAsk(cleanText('주민등록번호: 900101-123\t4567'))), '뒷자리 사이의 탭(빈칸)'); // 공개허용: 지어낸 시험 번호(가리기 시험)
