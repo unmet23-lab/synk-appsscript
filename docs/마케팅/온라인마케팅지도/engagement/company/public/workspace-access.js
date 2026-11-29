@@ -434,6 +434,10 @@ function waSyncMine({refresh=true}={}){
 async function waLoadMine({force=false,anyTab=false}={}){
   if(!state.user||(!anyTab&&state.tab!=='home')||!waMineCompanies().length)return null;
   if(wa.mineUserId&&wa.mineUserId!==state.user.id)waResetMine();
+  // PC 앱 창 밖에서 SYNK ID 다시 확인을 기다리는 동안 저절로 하는 읽기(그리기 · 창이 다시 보임 · 60초)는 쉰다. 읽어도 api()가 서버에 묻기 전에 막혀
+  // 받은 일정을 비우고 「못 불러왔어요」가 되며, 확인 시각이 올라가 창에 돌아와도 바로 다시 읽지 않는다(검수 ws-turn-away-20261130-2 Fable F1).
+  // 확인 시각을 건드리지 않으니 창에 돌아오면 읽는다. 사람이 누른 읽기(force)는 그대로 묻는다.
+  if(!force&&typeof synkCompanyReadsWaitForFocus==='function'&&synkCompanyReadsWaitForFocus())return null;
   if(wa.mineLoading&&!force)return null;
   const userId=state.user.id,stamp=typeof companyAuthSnapshot==='function'?companyAuthSnapshot():{userId};
   const sameSession=()=>(typeof companyAuthCurrent==='function'?companyAuthCurrent(stamp):state.user?.id===userId)&&wa.mineUserId===userId;

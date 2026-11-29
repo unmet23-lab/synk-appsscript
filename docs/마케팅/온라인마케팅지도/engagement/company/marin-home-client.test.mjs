@@ -892,23 +892,28 @@ function awayFixture({desktop=true}={}){
 }
 test('11-30 PC 앱 창에 초점이 없으면 내 차례를 읽지 않아 「못 불러왔어요」가 생기지 않고, 창에 돌아오면 바로 읽는다',async()=>{
   const {f,today,reads,clientReads,focus}=awayFixture();
-  f.run('workspaceTurnEnsure()');await tick();
+  f.run('workspaceTurnEnsure()');await tick();await tick();
   assert.equal(clientReads().length,0,'창 밖에서는 PULSE 고객 일을 읽지 않는다');
-  assert.deepEqual(reads,[],'메신저 할 일 · 공유하신 게시물도 읽지 않는다');
+  assert.deepEqual(reads,['/messenger/api/workday'],'공유하신 게시물도 읽지 않는다 — 메신저 할 일은 api()를 거치지 않아 막히지 않으니 그대로 읽는다(검수 -2 F2)');
   const away=plain(f.run('workspaceTurnModel()'));
   assert.notEqual(away.groups.clients,'failed','읽지 않은 무리를 못 불러옴으로 보이지 않는다');
   assert.notEqual(away.groups.messenger,'failed');
   assert.equal(f.run('workspaceTurn.timer'),'turn-timer','주기 읽기는 걸어 둔다(돌아온 뒤 이어 간다)');
   // 아직 받은 것이 없는 무리는 기다려도 읽지 않으니 「잠시만 기다려 주세요」가 아니라 창을 누르라고 알린다(검수 F2).
   // 1순위 카드의 이 말은 일이 하나도 없을 때만 나오므로, 받아 둔 일정 · 공유 게시물도 비운 채로 본다.
-  const saved=f.run('[wa.mine,tipShares.data]');f.run('wa.mine=null;tipShares.data=null');
+  const saved=f.run('[wa.mine,tipShares.data,workspaceTurn.messenger.data]');f.run('wa.mine=null;tipShares.data=null;workspaceTurn.messenger.data=null');
   assert.match(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/이 창을 한 번 누르면 불러와요\./);
   assert.doesNotMatch(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/잠시만 기다려 주세요|확인하고 있어요/);
   assert.match(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/내 차례를 아직 불러오지 않았어요/,'제목도 확인 중이라 하지 않는다(검수 -2 A1)');
   f.run("workspaceInbox.room=''");const empty=f.run('wsDetailEmptyHtml(workspaceTurnModel())');
   assert.match(empty,/<h2[^>]*>내 차례를 아직 불러오지 않았어요<\/h2><p class="ws-d-lead">이 창을 한 번 누르면 불러와요\.<\/p>/);
-  f.context.saved=saved;f.run('wa.mine=saved[0];tipShares.data=saved[1];tipShares.loadedAt=0;tipShares.triedAt=0');
-  focus();await tick();
+  f.context.saved=saved;f.run('wa.mine=saved[0];tipShares.data=saved[1];workspaceTurn.messenger.data=saved[2];tipShares.loadedAt=0;tipShares.triedAt=0;workspaceTurn.messenger.at=1');
+  // 창에 돌아오면 읽기를 시작하고 바로 한 번 다시 그린다 — 「이 창을 한 번 누르면 불러와요」가 첫 응답까지 남지 않는다(검수 -2 F3).
+  // 사무실 밖 화면에서 본다 — 사무실에서는 일정의 focus 처리(waSyncMine)도 그려서 이 고침과 가를 수 없다. 메뉴 수가 같은 그리기로 바뀐다.
+  const paint=f.context.workspaceTurnPaint;let paints=0;f.context.workspaceTurnPaint=()=>{paints++;};f.state.tab='settings';
+  focus();
+  assert.equal(paints,1,'창에 돌아오면 응답을 기다리지 않고 한 번 그린다');assert.equal(f.run('wsWaitText()'),'잠시만 기다려 주세요.');
+  f.context.workspaceTurnPaint=paint;await tick();
   assert.equal(clientReads().length,1,'창에 돌아오면 고객 일을 읽는다');
   assert.ok(reads.includes('/messenger/api/workday'),'메신저 할 일을 읽는다');
   assert.ok(reads.includes('tips'),'공유하신 게시물을 읽는다');
@@ -934,6 +939,23 @@ test('11-30 창 밖에서는 받은 목록을 그대로 두고, 브라우저(PC 
   assert.equal(shown.clientReads().length,1,'다시 확인을 기다리지 않으면 초점 없이도 읽는다');
   shown.f.run("workspaceInbox.room=''");
   assert.match(shown.f.run('wsDetailEmptyHtml(workspaceTurnModel())'),/<h2[^>]*>내 차례를 확인하고 있어요<\/h2><p class="ws-d-lead">잠시만 기다려 주세요\.<\/p>/,'읽는 중에는 원래 말 그대로');
+});
+test('11-30 일정도 다시 확인을 기다리는 동안 저절로 읽지 않아 받은 일정을 비우지 않고, 사람이 누른 읽기와 기다림이 풀린 뒤에는 읽는다(검수 -2 F1)',async()=>{
+  const {f,setHeld}=awayFixture();
+  const mineReads=()=>f.requests.filter(row=>row.path==='/api/company-work/mine');
+  const reply={companies:['SHIFT','PATH'],canAct:true,date:'2026-11-30',items:[]};
+  f.run("wa.mineCheckedAt=1;wa.mineLoading=false;state.tab='home'");
+  const before=plain(f.run('wa.mine'));
+  f.run('waSyncMine()');await f.run('waLoadMine({anyTab:true})');await tick();
+  assert.equal(mineReads().length,0,'그리기 · 60초 · 창이 다시 보일 때의 읽기는 묻지 않는다');
+  assert.deepEqual(plain(f.run('wa.mine')),before,'받은 일정을 비우지 않는다');
+  assert.equal(f.run('wa.mineCheckedAt'),1,'확인 시각을 올리지 않아 돌아오면 바로 읽는다');
+  assert.equal(plain(f.run('workspaceTurnModel()')).groups.schedule,'ready','일정 무리가 못 불러옴이 되지 않는다');
+  const pressed=f.run('waLoadMine({force:true,anyTab:true})');
+  assert.equal(mineReads().length,1,'사람이 누른 「다시」는 묻는다');mineReads()[0].resolve(reply);await pressed;await tick();
+  setHeld(false);f.run('wa.mineCheckedAt=1');
+  const after=f.run('waLoadMine({anyTab:true})');
+  assert.equal(mineReads().length,2,'기다림이 풀리면 저절로 읽는다');mineReads()[1].resolve(reply);await after;
 });
 
 async function rankedFixture(){

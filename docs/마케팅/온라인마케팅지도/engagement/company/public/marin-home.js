@@ -322,7 +322,8 @@ async function wsLoadClients(){
 }
 // PC 앱에서 창을 떠나 있으면 SYNK ID 다시 확인이 창으로 돌아올 때까지 미뤄진다(synk-id.js의 blur 처리와 갱신 조건).
 // 그사이 api()로 하는 읽기는 서버에 묻기 전에 SYNK_RECOVERY_REQUIRED로 막혀 「못 불러왔어요」가 된다(11-30 공유하신 게시물 · PULSE 고객 일).
-// 그래서 그때는 읽지 않고 받은 목록을 그대로 두며, 창에 돌아오면 바로 읽는다. 메신저 할 일도 같이 쉬어 무리끼리 읽은 때가 어긋나지 않게 한다.
+// 그래서 그때는 읽지 않고 받은 목록을 그대로 두며, 창에 돌아오면 바로 읽는다. 메신저 할 일은 api()를 거치지 않아 막히지 않으니 쉬지 않고 읽는다
+// (창을 띄워 두고 다른 창에서 일해도 새로 맡은 할 일이 오른다, 검수 ws-turn-away-20261130-2 Fable F2). 일정도 같은 판정으로 쉰다(workspace-access.js waLoadMine).
 // 판정은 synk-id.js의 synkCompanyReadsWaitForFocus 하나다 — 초점만 없고 다시 확인이 꺼져 있으면 전처럼 읽는다(PC 앱은 뷰를 보일 때 초점을 옮기지 않는다,
 // 검수 ws-turn-away F2). 브라우저에서는 그 판정이 거짓이라 그대로 읽는다.
 function wsTurnAway(){
@@ -339,9 +340,9 @@ function workspaceTurnEnsure({force=false}={}){
   if(!state.user||wsDemo())return;
   wsTurnIdentity();
   wsTurnTimerStart();
-  if(wsTurnAway())return;
   const now=Date.now(),stale=at=>force||!at||now-at>WS_TURN_STALE;
   if(wsCan('messenger')&&!workspaceTurn.messenger.loading&&stale(workspaceTurn.messenger.at))void wsLoadMessenger();
+  if(wsTurnAway())return;
   if(wsCan('clients')&&!workspaceTurn.clients.loading&&stale(workspaceTurn.clients.at))void wsLoadClients();
   if(wsCan('tips')&&typeof tipSharesLoad==='function'&&!tipShares.loading&&stale(Math.max(tipShares.loadedAt||0,tipShares.triedAt||0)))void tipSharesLoad({quiet:true});
   // SHIFT · PATH 일정은 가벼워 어느 화면에서나 읽는다 — 메뉴 「내 차례」 수가 사무실과 다른 화면에서 달라지지 않게.
@@ -817,7 +818,8 @@ document.addEventListener('click',event=>{
 });
 document.addEventListener('visibilitychange',()=>{if(typeof state!=='undefined'&&!document.hidden&&state.user)workspaceTurnEnsure();});
 // PC 앱 창에 돌아오면 창 밖에서 쉰 읽기를 한다(60초 넘은 무리만). 이때 SYNK ID 다시 확인이 먼저 끝나고 읽는다(ensureNativeSynkCompanySession).
-window.addEventListener('focus',()=>{if(typeof state!=='undefined'&&state.user&&!document.hidden)workspaceTurnEnsure();});
+// 읽기를 시작한 뒤 한 번 다시 그려, 「이 창을 한 번 누르면 불러와요」가 첫 응답까지 남지 않게 한다(검수 ws-turn-away-20261130-2 Fable F3).
+window.addEventListener('focus',()=>{if(typeof state!=='undefined'&&state.user&&!document.hidden){workspaceTurnEnsure();workspaceTurnPaint();}});
 // 첫 화면: 받은편지함이 열려 있으면(?section=inbox) 받은편지함, 아니면 사무실.
 function marinHomePage(){
   ensureMarinSession();ensureMarinNextSession();
