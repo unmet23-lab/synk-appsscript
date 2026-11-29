@@ -31,16 +31,28 @@ const { 공용작업본 } = require('../lib/공용작업본.js');
 
 const 저장소 = path.resolve(__dirname, '..', '..');
 const 틀경로 = path.join(__dirname, '설정', '카본조사_지시문.md');
+const PATH보낸목록 = () => path.join(공용작업본(저장소), '.tmp', 'path자료', '카본조사_보낸목록.jsonl');
+/**
+ * 갈래 설정(2026-11-27, PATH 자료 하루 두 번 확인 — docs/디자인/PATH_유학앱_20261120/자료갱신_설계.md). 기본값은 수요 스캔 그대로다.
+ * 다른 갈래는 main(argv, 덮개)로 바꾼다: 이름(보고서 · 차례 할 일 글) · 머리(차례 이름 앞) · 공간(ego 작업 공간) · 뿌리(결과 폴더) · 틀경로 ·
+ * 회차시({이름: 시}) · 기간시간(조사 기간, 시간) · 줄(공용 차례 gemini 줄 키) · 값(틀에 더 넣을 자리) · 함께셀목록(같은 계정의 도는 대화를 함께 셀 다른 보낸목록).
+ */
+const 기본설정 = Object.freeze({
+  이름: '카본 조사', 머리: 'demandcarbon', 공간: 'synk-demand-carbon-p7',
+  뿌리: () => process.env.SYNK_SCAN_ROOT || path.join(공용작업본(저장소), '.tmp', '수요스캔'),
+  틀경로, 회차시: Object.freeze({ '08': 8, '14': 14, '20': 20 }), 기간시간: 24, 줄: 'a', 값: Object.freeze({}),
+  함께셀목록: () => [PATH보낸목록()],
+});
+let 설정 = 기본설정;
+function 설정쓰기(덮개) { 설정 = 덮개 ? { ...기본설정, ...덮개 } : 기본설정; return 설정; }
 const 보내기글 = path.join(__dirname, '카본조사', '보내기.mjs');
 const 읽기글 = path.join(__dirname, '카본조사', '읽기.mjs');
-const 공간 = 'synk-demand-carbon-p7';
 const 지시문상한 = 4000;
 const 버림시간 = 2 * 60 * 60_000; // 「조사 시작 중」이 이만큼 그대로면 버린 대화(10-27 블프 세일 3시간 · 4번 15시간)
 const 도는창 = 6 * 60 * 60_000; // 답 없이 도는 대화로 셀 보낸 때 — 이보다 오래된 「보냄」은 끝났거나 버려진 것으로 본다
 const 도는한도 = 4;
-const 회차시 = { '08': 8, '14': 14, '20': 20 };
 
-const 뿌리 = () => process.env.SYNK_SCAN_ROOT || path.join(공용작업본(저장소), '.tmp', '수요스캔');
+const 뿌리 = () => 설정.뿌리();
 const 날짜폴더 = (날짜) => path.join(뿌리(), 날짜);
 const 보낸목록경로 = () => path.join(뿌리(), '카본조사_보낸목록.jsonl');
 const 슬래시 = (p) => String(p).replace(/\\/g, '/');
@@ -69,10 +81,11 @@ function parseArgs(argv) {
 
 // 회차 이름 → 시간 꼴. 시험 회차는 --꼴(기본 08)의 꼴을 빌린다
 function 회차꼴(회차, 꼴) {
+  const 회차시 = 설정.회차시;
   if (회차시[회차] !== undefined) return 회차;
   if (!/^[\w가-힣-]{1,20}$/.test(String(회차 || ''))) throw new Error(`회차 이름이 이상하다: ${회차}`);
-  const k = 꼴 || '08';
-  if (회차시[k] === undefined) throw new Error(`--꼴은 08 · 14 · 20 가운데 하나: ${k}`);
+  const k = 꼴 || Object.keys(회차시).sort()[0];
+  if (회차시[k] === undefined) throw new Error(`--꼴은 ${Object.keys(회차시).sort().join(' · ')} 가운데 하나: ${k}`);
   return k;
 }
 
@@ -82,10 +95,15 @@ const 한글때 = (ms) => { const s = 서울(ms); return `${Number(s.slice(0, 4)
 function 회차기간(날짜, 회차, 꼴) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(날짜 || ''))) throw new Error(`날짜 꼴이 아니다: ${날짜}`);
   const k = 회차꼴(회차, 꼴);
-  const 끝 = Date.parse(`${날짜}T${String(회차시[k]).padStart(2, '0')}:00:00+09:00`);
+  const 시들 = Object.values(설정.회차시).sort((a, b) => a - b);
+  const 시 = 설정.회차시[k];
+  const 끝 = Date.parse(`${날짜}T${String(시).padStart(2, '0')}:00:00+09:00`);
   if (!Number.isFinite(끝)) throw new Error(`날짜를 못 읽음: ${날짜}`);
-  const 앞 = { '08': 끝 - 12 * 3600_000, '14': 끝 - 6 * 3600_000, '20': 끝 - 6 * 3600_000 }[k];
-  return { 꼴: k, 끝, 시작: 끝 - 24 * 3600_000, 앞회차: 앞, 기간시작: 한글때(끝 - 24 * 3600_000), 기간끝: 한글때(끝), 앞회차글: `${한글때(앞)} 회차` };
+  // 앞 회차 = 하루 회차 시각 가운데 바로 앞(맨 앞 회차면 전날 마지막 회차)
+  const i = 시들.indexOf(시);
+  const 앞 = i > 0 ? 끝 - (시 - 시들[i - 1]) * 3600_000 : 끝 - (시 + 24 - 시들[시들.length - 1]) * 3600_000;
+  const 시작 = 끝 - 설정.기간시간 * 3600_000;
+  return { 꼴: k, 끝, 시작, 앞회차: 앞, 기간시작: 한글때(시작), 기간끝: 한글때(끝), 앞회차글: `${한글때(앞)} 회차` };
 }
 
 // 틀 파일에서 「## 보낼 글」 뒤의 글만 — 줄바꿈 · 빈 줄은 빈칸 하나로(입력창이 문단을 따로 센다, 현장 노트 11-02)
@@ -159,10 +177,10 @@ function 도는대화수(표, 계정, 지금) {
   return [...표.values()].filter((r) => r.계정 === 계정 && 도는상태.has(r.상태) && 지금 - Date.parse(r.보낸때 || r.때 || 0) < 도는창).length;
 }
 
-function 보내도되나(표, 날짜, 회차, 계정, 지금) {
+function 보내도되나(표, 날짜, 회차, 계정, 지금, 남의표들 = []) {
   const r = 표.get(키(날짜, 회차));
   if (r && 다시못보냄.has(r.상태)) return { 된다: false, 까닭: `이미 ${r.상태}${r.대화 ? ` · ${r.대화}` : ''} — 같은 회차는 다시 보내지 않는다`, 이미: true };
-  const n = 계정 ? 도는대화수(표, 계정, 지금) : 0;
+  const n = 계정 ? [표, ...남의표들].reduce((합, t) => 합 + 도는대화수(t, 계정, 지금), 0) : 0;
   if (n >= 도는한도) return { 된다: false, 까닭: `${계정}에서 답 없이 도는 대화가 ${n}개 — 보내지 않는다` };
   return { 된다: true };
 }
@@ -212,10 +230,10 @@ function 페이지글(본문파일, JOB) {
 // 보고서 파일 글
 function 보고서글(r, 본문, 링크들 = []) {
   return [
-    `# 카본 조사 ${r.날짜} ${r.회차} 회차`,
+    `# ${설정.이름} ${r.날짜} ${r.회차} 회차`,
     '',
     `- 대화: ${r.대화 || '모름'}`,
-    `- 계정: ${r.계정 || '모름'}(${r.줄 || 'gemini-a'}) · 보낸 때 ${r.보낸때 ? 서울(Date.parse(r.보낸때)) : '모름'} · 받은 때 ${서울()}`,
+    `- 계정: ${r.계정 || '모름'}(${r.줄 || `gemini-${설정.줄}`}) · 보낸 때 ${r.보낸때 ? 서울(Date.parse(r.보낸때)) : '모름'} · 받은 때 ${서울()}`,
     `- 조사 기간: ${r.기간 || '모름'}`,
     '- 숫자 · 주소는 Gemini가 모은 것이다 — 기획에 쓰기 전에 원자료(게시물 · 공식 발표)로 다시 확인한다.',
     '',
@@ -236,7 +254,7 @@ function 차례경로() { return process.env.SYNK_CHARYE_PY || path.join(require
 // 줄 a를 기다린다 — 마감(ms)이 오면 기다림을 끄고 번호표를 지운 뒤 false
 function a줄기다리기(이름, 할일, 마감) {
   return new Promise((resolve, reject) => {
-    const child = spawn('python', ['-X', 'utf8', 차례경로(), 'gemini', '기다리기', 이름, 할일, '--줄', 'a'], { windowsHide: true });
+    const child = spawn('python', ['-X', 'utf8', 차례경로(), 'gemini', '기다리기', 이름, 할일, '--줄', 설정.줄], { windowsHide: true });
     const 흘림 = (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) console.log(`  차례 · ${l.trim()}`); };
     child.stdout.on('data', 흘림);
     child.stderr.on('data', 흘림);
@@ -254,7 +272,7 @@ function a줄기다리기(이름, 할일, 마감) {
 
 function 줄a() {
   const 끝줄 = String(차례(['줄들']).out || '').trim().split(/\r?\n/).pop() || '';
-  try { const v = JSON.parse(끝줄); if (Array.isArray(v)) return v.find((l) => l.줄 === 'gemini-a') || null; } catch { /* 옛 판 */ }
+  try { const v = JSON.parse(끝줄); if (Array.isArray(v)) return v.find((l) => l.줄 === `gemini-${설정.줄}`) || null; } catch { /* 옛 판 */ }
   return null;
 }
 
@@ -285,6 +303,10 @@ function 목록더하기(줄) {
   fs.appendFileSync(보낸목록경로(), JSON.stringify({ ...줄, 때: new Date().toISOString() }) + '\n');
 }
 function 목록() { try { return 보낸목록읽기(fs.readFileSync(보낸목록경로(), 'utf8')); } catch { return new Map(); } }
+// 같은 Gemini 계정을 쓰는 다른 갈래의 보낸목록(도는 대화 넷 한도를 함께 센다)
+function 남의목록들() {
+  return (설정.함께셀목록() || []).filter((f) => path.resolve(f) !== path.resolve(보낸목록경로())).map((f) => { try { return 보낸목록읽기(fs.readFileSync(f, 'utf8')); } catch { return new Map(); } });
+}
 function 기록더하기(날짜, 줄) {
   fs.mkdirSync(날짜폴더(날짜), { recursive: true });
   fs.appendFileSync(path.join(날짜폴더(날짜), '기록.jsonl'), JSON.stringify({ t: new Date().toISOString(), 곳: '카본조사', ...줄 }) + '\n');
@@ -295,14 +317,14 @@ const 원문경로 = (날짜, 명령) => path.join(날짜폴더(날짜), '카본
 // 차례를 잡고(a 줄 계정 확인) 일을 한 뒤 내려놓는다. 일 = async (줄정보) => …
 async function 차례안에서(이름, 할일, 마감, 일) {
   const a = 줄a();
-  if (a && a.꺼짐) return { 막힘: `a 줄이 꺼져 있다 — ${a.꺼진까닭 || 'gemini-a.off'}` };
+  if (a && a.꺼짐) return { 막힘: `${설정.줄} 줄이 꺼져 있다 — ${a.꺼진까닭 || `gemini-${설정.줄}.off`}` };
   const 잡음 = await a줄기다리기(이름, 할일, 마감);
   if (!잡음) return { 바쁨: true };
   const 살 = setInterval(() => { 차례(['살아있음', 이름]); }, 150_000);
   try {
     const 줄글 = 차례(['계정', 이름]).out;
     const 줄 = 아르곤웹.줄표(줄글), 계정 = 아르곤웹.계정이름(줄글), u = 아르곤웹.계정번호(줄글), 서버 = 아르곤웹.줄서버(줄글);
-    if (줄 !== 'gemini-a' || !계정 || u === null) return { 막힘: `잡은 줄이 a가 아니거나 계정을 못 읽음: ${줄글.split(/\r?\n/).pop()}` };
+    if (줄 !== `gemini-${설정.줄}` || !계정 || u === null) return { 막힘: `잡은 줄이 ${설정.줄}가 아니거나 계정을 못 읽음: ${줄글.split(/\r?\n/).pop()}` };
     return await 일({ 줄, 계정, u, 서버 });
   } finally {
     clearInterval(살);
@@ -319,7 +341,7 @@ async function 보내기(o) {
   if (!회차) { console.error('--회차가 없다'); return 2; }
   const 날짜 = o.날짜 || 오늘();
   const 기간 = 회차기간(날짜, 회차, o.꼴);
-  const 지시문 = 지시문채우기(fs.readFileSync(틀경로, 'utf8'), { 기간시작: 기간.기간시작, 기간끝: 기간.기간끝, 앞회차: 기간.앞회차글, 날짜, 회차 });
+  const 지시문 = 지시문채우기(fs.readFileSync(설정.틀경로, 'utf8'), { 기간시작: 기간.기간시작, 기간끝: 기간.기간끝, 앞회차: 기간.앞회차글, 날짜, 회차, ...설정.값 });
   const 시작 = Date.now();
   const 표 = 목록();
   const 표시 = 표시경로(날짜, 회차);
@@ -331,15 +353,15 @@ async function 보내기(o) {
   }
   const 미리 = 보내도되나(목록(), 날짜, 회차, '', Date.now());
   if (!미리.된다) { console.log(`건너뜀 · ${날짜} ${회차} — ${미리.까닭}`); 기록더하기(날짜, { 명령: '보내기', 회차, 결과: '건너뜀', 까닭: 미리.까닭 }); return 0; }
-  const 이름 = `demandcarbon-${회차}-${process.pid}`;
+  const 이름 = `${설정.머리}-${회차}-${process.pid}`;
   const 마감 = Date.now() + Number(o.차례기다림 || 40) * 60_000;
-  console.log(`카본 조사 보내기 · ${날짜} ${회차} 회차(꼴 ${기간.꼴}) · 기간 ${기간.기간시작} ~ ${기간.기간끝} · 지시문 ${지시문.length}자`);
+  console.log(`${설정.이름} 보내기 · ${날짜} ${회차} 회차(꼴 ${기간.꼴}) · 기간 ${기간.기간시작} ~ ${기간.기간끝} · 지시문 ${지시문.length}자`);
   let 결과 = null;
-  const 차 = await 차례안에서(이름, `카본 조사 딥리서치 보내기 ${날짜} ${회차}`, 마감, async ({ 줄, 계정, u, 서버 }) => {
-    const 판 = 보내도되나(목록(), 날짜, 회차, 계정, Date.now());
+  const 차 = await 차례안에서(이름, `${설정.이름} 딥리서치 보내기 ${날짜} ${회차}`, 마감, async ({ 줄, 계정, u, 서버 }) => {
+    const 판 = 보내도되나(목록(), 날짜, 회차, 계정, Date.now(), 남의목록들());
     if (!판.된다) return { 판 };
     const JOB = 보내기일감({ 날짜, 회차, 계정, u, 지시문, 표시 });
-    console.log(`  ${서울().slice(11)} 잡음 · ${줄} ${계정} /u/${u} · 공간 ${공간}`);
+    console.log(`  ${서울().slice(11)} 잡음 · ${줄} ${계정} /u/${u} · 공간 ${설정.공간}`);
     const run = await ego돌리기(페이지글(보내기글, JOB), 원문경로(날짜, `보내기_${회차}`), 20 * 60_000, 서버);
     결과 = 보내기결과(단계들(run.출력), fs.existsSync(표시));
     let m = {};
@@ -349,7 +371,7 @@ async function 보내기(o) {
     return { 결과 };
   });
   const 초 = Math.round((Date.now() - 시작) / 1000);
-  if (차.바쁨) { console.log(`차례 바쁨 · a 줄을 ${o.차례기다림 || 40}분 안에 못 잡음 — 보내지 않음`); 기록더하기(날짜, { 명령: '보내기', 회차, 결과: '차례 바쁨', 초 }); return 5; }
+  if (차.바쁨) { console.log(`차례 바쁨 · ${설정.줄} 줄을 ${o.차례기다림 || 40}분 안에 못 잡음 — 보내지 않음`); 기록더하기(날짜, { 명령: '보내기', 회차, 결과: '차례 바쁨', 초 }); return 5; }
   if (차.막힘) { console.log(`막힘 · ${차.막힘}`); 기록더하기(날짜, { 명령: '보내기', 회차, 결과: '막힘', 까닭: 차.막힘, 초 }); return 3; }
   if (차.판) { console.log(`안 보냄 · ${차.판.까닭}`); 기록더하기(날짜, { 명령: '보내기', 회차, 결과: 차.판.이미 ? '건너뜀' : '막힘', 까닭: 차.판.까닭, 초 }); return 차.판.이미 ? 0 : 3; }
   const r = 차.결과;
@@ -362,13 +384,13 @@ async function 보내기(o) {
 
 // 페이지 스크립트에 넘길 JOB — 칸 이름은 보내기.mjs · 읽기.mjs 머리의 「JOB = { … }」와 같다(시험이 대조한다)
 function 보내기일감({ 날짜, 회차, 계정, u, 지시문, 표시 }) {
-  return { u, account: 계정, space: 공간, profile: 아르곤웹.기본프로필, prompt: 지시문, mark: 슬래시(표시), shots: 슬래시(path.join(날짜폴더(날짜), '카본조사_그림')), piece: `${날짜}_${회차}` };
+  return { u, account: 계정, space: 설정.공간, profile: 아르곤웹.기본프로필, prompt: 지시문, mark: 슬래시(표시), shots: 슬래시(path.join(날짜폴더(날짜), '카본조사_그림')), piece: `${날짜}_${회차}` };
 }
 function 받을곳경로(r) { return path.join(날짜폴더(r.날짜), `카본조사_${r.회차}.본문.tmp.md`); }
 function 읽기일감(r, { 계정, u }, id) {
   const 폴더 = 날짜폴더(r.날짜);
   return {
-    u, account: 계정, space: 공간, profile: 아르곤웹.기본프로필, url: `https://gemini.google.com/u/${u}/app/${id}`, id, 제목: r.제목 || '', 지시문앞: r.지시문앞 || '',
+    u, account: 계정, space: 설정.공간, profile: 아르곤웹.기본프로필, url: `https://gemini.google.com/u/${u}/app/${id}`, id, 제목: r.제목 || '', 지시문앞: r.지시문앞 || '',
     // 버림(두 시간) · 옛 탭 판단은 연구를 시작한 때부터 — 읽기에서 늦게 눌렀으면 그때
     보낸때: Date.parse(r.시작때 || r.보낸때 || r.때 || '') || null,
     받을곳: 슬래시(받을곳경로(r)), 덩이폴더: 슬래시(path.join(폴더, `카본조사_${r.회차}_덩이`)),
@@ -379,7 +401,7 @@ function 읽기일감(r, { 계정, u }, id) {
 // 한 대화 읽기(차례 안) — 결과 { 상태, 글자?, 표?, 파일?, 까닭? }
 async function 한건읽기(r, 줄정보) {
   const { 계정, u, 서버 } = 줄정보;
-  if (r.계정 && r.계정 !== 계정) return { 상태: r.상태, 까닭: `보낸 계정(${r.계정})과 a 줄 계정(${계정})이 다르다 — 읽지 않음`, 막힘: true };
+  if (r.계정 && r.계정 !== 계정) return { 상태: r.상태, 까닭: `보낸 계정(${r.계정})과 ${설정.줄} 줄 계정(${계정})이 다르다 — 읽지 않음`, 막힘: true };
   const id = (/\/app\/([0-9a-f]+)/.exec(r.대화 || '') || [])[1];
   if (!id) return { 상태: r.상태, 까닭: '대화 주소가 없다', 막힘: true };
   const 폴더 = 날짜폴더(r.날짜);
@@ -444,9 +466,9 @@ async function 읽기(o) {
       기록더하기(날짜, { 명령: '읽기', 회차: 회차 || '밀린', 결과: 다 ? '받음' : '끝(받음 아님)', 초: Math.round((Date.now() - 시작) / 1000) });
       return 다 ? 0 : 3;
     }
-    const 이름 = `demandcarbon-read-${process.pid}`;
+    const 이름 = `${설정.머리}-read-${process.pid}`;
     let 막힘 = '';
-    const 차 = await 차례안에서(이름, `카본 조사 딥리서치 읽기 ${남은.map((r) => `${r.날짜} ${r.회차}`).join(' · ')}`, 마감, async (줄정보) => {
+    const 차 = await 차례안에서(이름, `${설정.이름} 딥리서치 읽기 ${남은.map((r) => `${r.날짜} ${r.회차}`).join(' · ')}`, 마감, async (줄정보) => {
       for (const r of 남은) {
         console.log(`  ${서울().slice(11)} 읽기 · ${r.날짜} ${r.회차} · ${r.대화}`);
         const x = await 한건읽기(r, 줄정보);
@@ -485,7 +507,8 @@ function 도움() {
   ].join('\n'));
 }
 
-async function main(argv) {
+async function main(argv, 덮개 = null) {
+  설정쓰기(덮개);
   const o = parseArgs(argv);
   if (o.도움 || !o._.length) { 도움(); return o.도움 ? 0 : 2; }
   if (o._[0] === '보내기') return 보내기(o);
@@ -499,6 +522,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  parseArgs, 회차꼴, 회차기간, 틀본문, 지시문채우기, 보고서인가, 끝남판정, 보낸목록읽기, 도는대화수, 보내도되나, 읽을만한가, 단계들, 보내기결과, 판단머리, 페이지글, 보고서글,
+  main, 기본설정, 설정쓰기, parseArgs, 회차꼴, 회차기간, 틀본문, 지시문채우기, 보고서인가, 끝남판정, 보낸목록읽기, 도는대화수, 보내도되나, 읽을만한가, 단계들, 보내기결과, 판단머리, 페이지글, 보고서글,
   진행꼴, 버림시간, 틀경로, 보내기글, 읽기글, 보내기일감, 읽기일감, 받을곳경로,
 };
