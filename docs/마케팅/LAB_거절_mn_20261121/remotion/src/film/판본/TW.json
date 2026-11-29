@@ -156,8 +156,8 @@
     "si-reo-yo!",
     "gwaen-cha-na-yo",
     "da-eu-me-yo",
-    "jom saeng-ga-kae bol-kke-yo",
-    "ma-eum-man ba-deul-kke-yo",
+    "jom saeng-ga-kae bol-ge-yo",
+    "ma-eum-man ba-deul-ge-yo",
     "no-rae-bang ga-ja!",
     "da-eu-me-yo~",
     "han jan ba-da!",
@@ -176,7 +176,7 @@
     "下次吧～",
     "喝一杯！",
     "週末去爬山吧！",
-    "要不要幫你介紹？",
+    "要不要幫你介紹一個？",
     "來，計程車錢！",
     "又是「下次」？！"
   ],
@@ -185,7 +185,7 @@
   "pillSize": 58,
   "okPill": "委婉拒絕",
   "okPillSize": 46,
-  "recall": "爬山也\n「下次」",
+  "recall": "約爬山時\n也說「下次吧」",
   "end": "第二次的「下次吧」\n其實就是「不要」",
   "endSize": 76,
   "coverAt": 4.4,
@@ -205,12 +205,12 @@
     "means.6": "다음에 해요~",
     "means.7": "한 잔 마셔!",
     "means.8": "주말에 등산 가자!",
-    "means.9": "누구 소개해 줄까?",
+    "means.9": "누구 한 명 소개해 줄까?",
     "means.10": "자, 택시비!",
     "means.11": "또 「다음에」야?!",
     "ngPill": "윗사람 · 상사에게\n이렇게 말하면 안 돼요",
     "okPill": "완곡한 거절",
-    "recall": "등산 때도\n「다음에」",
+    "recall": "등산 가자고 했을 때도\n「다음에 해요」라고 했다",
     "end": "두 번째 「다음에 해요」는\n사실 「싫어요」라는 뜻"
   }
 }
