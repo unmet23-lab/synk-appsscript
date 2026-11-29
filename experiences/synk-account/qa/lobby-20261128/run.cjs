@@ -87,6 +87,12 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(out
       page = await open(browser, { width, height });
       await page.goto(origin + '/index.html'); await page.waitForTimeout(3500);
       check(`SYNK ID ${width} 가로 넘침 0`, await over(page) <= 0); await shot(page, `SYNKID_${width}`, true);
+      // 플랫폼 문맥의 SYNK ID 양식(겉만): 문맥 표식을 붙여 로그인 · 가입 · 비밀번호 찾기를 본다
+      for (const [name, query] of [['로그인', ''], ['가입', '?view=signup'], ['찾기', '?view=recover']]) {
+        await page.goto(origin + '/index.html' + query); await page.waitForTimeout(2500);
+        await page.evaluate(() => { document.body.classList.add('sid-platform-context'); document.body.dataset.platformContext = 'auth'; }); await page.waitForTimeout(1100);
+        check(`SYNK ID 플랫폼 문맥 ${name} ${width} 가로 넘침 0`, await over(page) <= 0); await shot(page, `SYNKID_플랫폼문맥_${name}_${width}`, true);
+      }
       await page.goto(origin + '/client.html?product=platform'); await page.waitForTimeout(2500);
       check(`제품 연결 ${width} 가로 넘침 0`, await over(page) <= 0); await shot(page, `제품연결_${width}`, true);
       await page.context().close();

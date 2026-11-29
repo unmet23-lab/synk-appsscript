@@ -764,3 +764,25 @@ html[data-platform-portal-boot="true"] .sid:not([data-platform-context]) .notice
 }
 @media (prefers-reduced-motion:reduce){.sid,.sid *,.sid *::before,.sid *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
   .sid .method-status[data-state="checking"]{animation:sid-late-line .01s .6s both!important}}
+
+/* ── 플랫폼 문맥의 SYNK ID 양식을 「노랑 로비」 결로(2026-11-28 유호님 「가 노랑 로비」) ──
+   웹 입구의 출입증에서 넘어온 양식이 검정으로 끊기지 않게, 같은 노랑 바탕 · 목에 건 종이 한 장 위에 선다. 다른 제품의 SYNK ID 화면(흰 판)과 양식의 동작은 그대로다.
+   위 검정 겉은 흰 글 · 검정 바탕 한 벌이라, 종이(.sid-main) 안에서 통째로 뒤집어 먹 글 · 흰 종이로 쓴다(filter:invert). 그래서 이 구역의 색 값은 「뒤집으면 나올 색」으로 적는다:
+   종이 #FFFEFA ← #000105 / 목줄 먹 #141414 ← #EBEBEB / 단추 글 노랑 #FED027 ← #012FD8 / 오류 #B3261E ← #4CD9E1 / 확인 #1F7A4D ← #E085B2. 그림자는 뒤집은 뒤에 얹는다. */
+.sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]){background:#FED027;padding-top:0;padding-bottom:clamp(40px,10vh,96px);--err:#4CD9E1;--alert:#3BCDE0;--ok:#E085B2}
+.sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .sid-main{position:relative;max-width:420px;margin-block:clamp(64px,15vh,150px) auto;padding:30px 26px 22px;border-radius:26px;background:#000105;transform-origin:50% -60vh;
+  filter:invert(1) drop-shadow(0 10px 12px rgba(90,64,0,.2)) drop-shadow(0 30px 34px rgba(90,64,0,.26))}
+.sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .sid-main:has(>#consent:not([hidden])){max-width:460px}
+.sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .sid-main::after{content:"";position:absolute;left:50%;bottom:calc(100% - 6px);width:min(640px,100vw - 48px);height:900px;transform:translateX(-50%);background:#EBEBEB;pointer-events:none;clip-path:polygon(0 0,2.4% 0,45.4% 100%,54.6% 100%,97.6% 0,100% 0,57% 100%,43% 100%)}
+.sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .sid-main::before{content:"";position:absolute;z-index:1;left:50%;top:-15px;width:58px;height:30px;margin-left:-29px;border-radius:7px;background:linear-gradient(#2D3037,#71747A)}
+.sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) :is(.google-mark,img){filter:invert(1)}
+.sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .sb-btn{border-radius:14px;color:#012FD8;font-size:16px;font-weight:700}
+.sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .sb-btn:hover:not(:disabled){color:#012FD8;transform:none}
+.sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .method-btn{border-radius:14px}
+@media (prefers-reduced-motion:no-preference){
+  .sid.sid-platform-context.sid-platform-context[data-platform-context="auth"] .sid-main{animation:sid-lobby-drop .78s cubic-bezier(.2,.8,.2,1) both}
+}
+@keyframes sid-lobby-drop{0%{transform:translateY(-105%)}58%{transform:translateY(0) rotate(1.5deg)}80%{transform:rotate(-.6deg)}100%{transform:none}}
+@media (max-width:600px){
+  .sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .sid-main{padding:28px 20px 18px;border-radius:24px}
+}
