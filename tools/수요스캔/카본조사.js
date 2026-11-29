@@ -1,0 +1,504 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * 카본 조사(2026-11-27) — synkbrief · yuhobuilds를 「완전 초보」 대상으로 바꾸며, 하루 세 번(08 · 14 · 20시 예약 회차) Gemini 웹 「카본」 +
+ * 사고 수준 가장 높은 단계 + 딥리서치로 지난 24시간의 AI 인플루언서 인기 주제 · 초보 질문 · 새 기능 발표를 모은다.
+ * 유료 Gemini API 키는 쓰지 않는다 — 구독 웹(ego 브라우저의 로그인된 Gemini)만.
+ *
+ *   node tools/수요스캔/카본조사.js 보내기 --회차 <08|14|20|시험> [--날짜 YYYY-MM-DD] [--꼴 <08|14|20>] [--차례기다림 <분>]
+ *        지시문 틀(설정/카본조사_지시문.md)을 채워 공용 차례 a 줄(Ultra)을 잡고 새 대화 하나를 보낸 뒤 「연구 시작」까지 누르고 빠진다.
+ *        같은 날 · 같은 회차를 이미 보냈으면(보냄 표시 · 보낸목록) 다시 보내지 않는다. 그 계정에서 답 없이 도는 대화가 넷이면 보내지 않는다.
+ *   node tools/수요스캔/카본조사.js 읽기 --회차 <..> [--날짜 YYYY-MM-DD] [--기다림 <분>] [--간격 <분>] [--밀린]
+ *        보낸 대화를 열어 보고서를 받는다. --기다림을 주면 --간격(기본 8분)마다 다시 보며 그 시간까지만 기다린다.
+ *        못 받으면 끝 코드 4(아직) — 보낸목록에 남으니 다음 회차가 같은 명령(그 날짜 · 회차)으로 마저 읽는다. --밀린은 받지 못한 모든 회차를 함께 읽는다.
+ *   node tools/수요스캔/카본조사.js --도움
+ *
+ * 결과(모두 git 밖): <공용 작업본>/.tmp/수요스캔/<날짜>/카본조사_<회차>.md(보고서) · 같은 폴더 기록.jsonl(한 실행 한 줄, 곳 「카본조사」) ·
+ *   카본조사_<회차>_덩이/(화면의 큰 글 덩이 전부 — 무엇이 보고서인지 다시 볼 수 있게) · 불완전하면 _불완전_카본조사_<회차>.md.
+ *   대화 주소 · 상태는 .tmp/수요스캔/카본조사_보낸목록.jsonl(줄마다 덧붙임, 같은 날짜 · 회차는 뒤 줄이 앞 줄을 덮는다).
+ * 끝 코드: 0 됨(보냄 · 받음 · 이미 보냄) · 1 오류 · 2 쓰는 법 · 보낸 기록 없음 · 3 막힘(sorry · 한도 · 거절 · 계정 · 줄 꺼짐 · 도는 대화 넷 · 버림) ·
+ *   4 아직(읽기) · 5 차례 바쁨(보내기 — 정한 시간 안에 a 줄을 못 잡음).
+ * 지키는 것(현장 노트 gemini_사진 「딥리서치」 · 「11-11 모드 칸」): a 줄로만 · 한 번에 하나 · 보내기 직전 모드 칸 「카본 + 고른 단계」와 딥리서치 칩 확인 ·
+ *   「연구 시작」은 표식을 달자마자 실제 클릭 · 이미 시작한 대화의 계획 카드 단추는 누르지 않음 · sorry면 모든 줄을 끔 · 한도 · 거절이면 멈춤 ·
+ *   누른 뒤에는 어떤 실패에도 다시 보내지 않음 · 「조사 시작 중」이 두 시간 넘게 그대로면 버린 대화.
+ * 시험: node --test tests/수요스캔_카본조사.test.js
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+const 아르곤웹 = require('../아르곤웹.js');
+const { 공용작업본 } = require('../lib/공용작업본.js');
+
+const 저장소 = path.resolve(__dirname, '..', '..');
+const 틀경로 = path.join(__dirname, '설정', '카본조사_지시문.md');
+const 보내기글 = path.join(__dirname, '카본조사', '보내기.mjs');
+const 읽기글 = path.join(__dirname, '카본조사', '읽기.mjs');
+const 공간 = 'synk-demand-carbon-p7';
+const 지시문상한 = 4000;
+const 버림시간 = 2 * 60 * 60_000; // 「조사 시작 중」이 이만큼 그대로면 버린 대화(10-27 블프 세일 3시간 · 4번 15시간)
+const 도는창 = 6 * 60 * 60_000; // 답 없이 도는 대화로 셀 보낸 때 — 이보다 오래된 「보냄」은 끝났거나 버려진 것으로 본다
+const 도는한도 = 4;
+const 회차시 = { '08': 8, '14': 14, '20': 20 };
+
+const 뿌리 = () => process.env.SYNK_SCAN_ROOT || path.join(공용작업본(저장소), '.tmp', '수요스캔');
+const 날짜폴더 = (날짜) => path.join(뿌리(), 날짜);
+const 보낸목록경로 = () => path.join(뿌리(), '카본조사_보낸목록.jsonl');
+const 슬래시 = (p) => String(p).replace(/\\/g, '/');
+const 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms));
+const 서울 = (ms = Date.now()) => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }); // 「2026-11-27 08:00:00」
+const 오늘 = (ms = Date.now()) => 서울(ms).slice(0, 10);
+const 키 = (날짜, 회차) => `${날짜}|${회차}`;
+
+// ── 순수 함수(시험은 tests/수요스캔_카본조사.test.js) ──
+
+function parseArgs(argv) {
+  const o = { _: [] };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === '--도움' || a === '-h' || a === '--help') o.도움 = true;
+    else if (a === '--밀린') o.밀린 = true;
+    else if (a.startsWith('--')) {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith('--')) throw new Error(`${a} 뒤에 값이 없다`);
+      o[a.slice(2)] = v;
+      i += 1;
+    } else o._.push(a);
+  }
+  return o;
+}
+
+// 회차 이름 → 시간 꼴. 시험 회차는 --꼴(기본 08)의 꼴을 빌린다
+function 회차꼴(회차, 꼴) {
+  if (회차시[회차] !== undefined) return 회차;
+  if (!/^[\w가-힣-]{1,20}$/.test(String(회차 || ''))) throw new Error(`회차 이름이 이상하다: ${회차}`);
+  const k = 꼴 || '08';
+  if (회차시[k] === undefined) throw new Error(`--꼴은 08 · 14 · 20 가운데 하나: ${k}`);
+  return k;
+}
+
+const 한글때 = (ms) => { const s = 서울(ms); return `${Number(s.slice(0, 4))}년 ${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일 ${s.slice(11, 13)}시`; };
+
+// 날짜 · 회차의 조사 기간 — 끝은 그 회차 시각, 시작은 24시간 전, 앞 회차는 하루 세 번 가운데 바로 앞 시각(08 → 전날 20시)
+function 회차기간(날짜, 회차, 꼴) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(날짜 || ''))) throw new Error(`날짜 꼴이 아니다: ${날짜}`);
+  const k = 회차꼴(회차, 꼴);
+  const 끝 = Date.parse(`${날짜}T${String(회차시[k]).padStart(2, '0')}:00:00+09:00`);
+  if (!Number.isFinite(끝)) throw new Error(`날짜를 못 읽음: ${날짜}`);
+  const 앞 = { '08': 끝 - 12 * 3600_000, '14': 끝 - 6 * 3600_000, '20': 끝 - 6 * 3600_000 }[k];
+  return { 꼴: k, 끝, 시작: 끝 - 24 * 3600_000, 앞회차: 앞, 기간시작: 한글때(끝 - 24 * 3600_000), 기간끝: 한글때(끝), 앞회차글: `${한글때(앞)} 회차` };
+}
+
+// 틀 파일에서 「## 보낼 글」 뒤의 글만 — 줄바꿈 · 빈 줄은 빈칸 하나로(입력창이 문단을 따로 센다, 현장 노트 11-02)
+function 틀본문(틀글) {
+  const m = /^##\s*보낼 글\s*$/m.exec(String(틀글 || ''));
+  if (!m) throw new Error('틀에 「## 보낼 글」 제목이 없다');
+  return String(틀글).slice(m.index + m[0].length).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(' ');
+}
+
+function 지시문채우기(틀글, 값) {
+  let 글 = 틀본문(틀글);
+  for (const [k, v] of Object.entries(값)) 글 = 글.split(`{{${k}}}`).join(String(v));
+  const 남음 = 글.match(/\{\{[^}]*\}\}/g);
+  if (남음) throw new Error(`채우지 못한 자리: ${[...new Set(남음)].join(' ')}`);
+  글 = 글.replace(/\s+/g, ' ').trim();
+  if (/deep\s*research/i.test(글)) throw new Error('지시문에 딥리서치 영어 이름이 있다 — 칩 확인과 헷갈린다');
+  if (글.length > 지시문상한) throw new Error(`지시문이 ${글.length}자 — ${지시문상한}자 안으로`);
+  return 글;
+}
+
+// 진행 문구 — 연구가 아직 도는 대화의 글. 보고서 덩이 안에 이 글이 있으면 보고서가 아니다(조사 과정 기록이 보고서로 잡혔다, 10-27 2번)
+const 진행꼴 = /조사 시작 중|조사하는 중\.\.\.|Researching|심층 분석하고 정리하고 있습니다|분석하고 정리하고 있습니다|보고서를 (작성|만들)고 있습니다|연구를 진행하는 동안/;
+
+// 덩이 = { n, tables, heads, newwin, text } — 표나 제목 셋 넘게 있고 「새 창에서 열기」가 스무 줄 안, 진행 문구 · 지시문이 없는 6천 자 넘는 덩이
+function 보고서인가(덩이, 지시문앞 = '') {
+  if (!덩이 || !(덩이.n > 6000)) return false;
+  if (!(덩이.tables >= 1 || 덩이.heads > 3)) return false;
+  if (!(덩이.newwin < 20)) return false;
+  const t = String(덩이.text || '');
+  if (진행꼴.test(t)) return false;
+  if (지시문앞 && 글정규화(t).includes(지시문앞)) return false; // 지시문까지 품은 큰 덩이(대화 전체)는 보고서가 아니다
+  return true;
+}
+
+// 끝남 판정 — 화면 = { 덩이들, 멈춤(대답 생성 중지 단추), 진행(진행 문구가 화면 끝에 보임), 시작중만(「조사 시작 중」뿐이고 사이트를 모은 흔적이 없음) }
+// 받음: 보고서 덩이 있고 멈춤 단추 없음 · 불완전: 보고서가 아직 쓰이는 중이거나, 다 끝난 모양인데 보고서 조건을 못 채운 큰 덩이만 있음 ·
+// 버림: 「조사 시작 중」만 두 시간 넘게 · 도는중: 그 밖
+function 끝남판정(화면, 보낸때, 지금, 지시문앞 = '') {
+  const 덩이들 = (화면 && 화면.덩이들) || [];
+  const 보고서 = 덩이들.filter((b) => 보고서인가(b, 지시문앞)).sort((a, b) => b.n - a.n)[0] || null;
+  if (보고서 && !화면.멈춤) return { 상태: '받음', 보고서 };
+  if (보고서) return { 상태: '불완전', 보고서, 까닭: '보고서를 쓰는 중(멈춤 단추가 남음)' };
+  if (화면.시작중만 && Number.isFinite(보낸때) && 지금 - 보낸때 > 버림시간) return { 상태: '버림', 까닭: `「조사 시작 중」이 ${Math.round((지금 - 보낸때) / 60_000)}분째 그대로` };
+  if (!화면.멈춤 && !화면.진행) {
+    const 큰 = 덩이들.filter((b) => b.n > 3000 && !(지시문앞 && 글정규화(b.text).includes(지시문앞))).sort((a, b) => b.n - a.n)[0];
+    if (큰) return { 상태: '불완전', 보고서: 큰, 까닭: '진행 표시가 없는데 표 · 제목이 있는 보고서 덩이가 없다' };
+  }
+  return { 상태: '도는중' };
+}
+
+// 보낸목록(jsonl) → Map(키 → 합친 기록). 같은 키는 뒤 줄이 앞 줄의 칸을 덮는다. 깨진 줄은 건너뛴다
+function 보낸목록읽기(글) {
+  const 표 = new Map();
+  for (const l of String(글 || '').split(/\r?\n/)) {
+    if (!l.trim()) continue;
+    let r;
+    try { r = JSON.parse(l); } catch { continue; }
+    if (!r || !r.날짜 || !r.회차) continue;
+    const k = 키(r.날짜, r.회차);
+    표.set(k, { ...(표.get(k) || {}), ...r, 키: k });
+  }
+  return 표;
+}
+
+const 끝난상태 = new Set(['받음', '버림', '보내기 전 실패']);
+const 다시못보냄 = new Set(['보냄', '계획기다림', '받음', '불완전', '보냄모름', '거절', '한도']);
+const 도는상태 = new Set(['보냄', '계획기다림', '보냄모름', '불완전']);
+
+// 그 계정에서 답 없이 도는 대화 수(보낸 지 6시간 안)
+function 도는대화수(표, 계정, 지금) {
+  return [...표.values()].filter((r) => r.계정 === 계정 && 도는상태.has(r.상태) && 지금 - Date.parse(r.보낸때 || r.때 || 0) < 도는창).length;
+}
+
+function 보내도되나(표, 날짜, 회차, 계정, 지금) {
+  const r = 표.get(키(날짜, 회차));
+  if (r && 다시못보냄.has(r.상태)) return { 된다: false, 까닭: `이미 ${r.상태}${r.대화 ? ` · ${r.대화}` : ''} — 같은 회차는 다시 보내지 않는다`, 이미: true };
+  const n = 계정 ? 도는대화수(표, 계정, 지금) : 0;
+  if (n >= 도는한도) return { 된다: false, 까닭: `${계정}에서 답 없이 도는 대화가 ${n}개 — 보내지 않는다` };
+  return { 된다: true };
+}
+
+// 읽을 대상 — 대화 주소가 있고 아직 못 받은 것
+const 읽을만한가 = (r) => !!(r && r.대화 && 도는상태.has(r.상태));
+
+// 실행기 출력의 단계 줄들({"step": …})
+function 단계들(출력) {
+  const out = [];
+  for (const l of String(출력 || '').split(/\r?\n/)) {
+    const i = l.indexOf('{"step"');
+    if (i < 0) continue;
+    try { out.push(JSON.parse(l.slice(i))); } catch { /* 잘린 줄 */ }
+  }
+  return out;
+}
+
+// 보내기 실행 결과 → 보낸목록에 적을 상태. 표시있음 = 보내기 누르기 직전에 쓰는 보냄 표시가 남았나
+function 보내기결과(단계, 표시있음) {
+  const 끝 = 단계.filter((s) => ['연구시작', '계획기다림', '실패'].includes(s.step)).pop();
+  const 누름 = 표시있음 || 단계.some((s) => s.step === '누름');
+  const 대화 = (단계.filter((s) => s.url && /\/app\/[0-9a-f]+/.test(s.url)).pop() || {}).url || null;
+  const 제목 = (단계.filter((s) => s.제목).pop() || {}).제목 || null;
+  if (끝 && 끝.step === '연구시작') return { 상태: '보냄', 대화, 제목 };
+  if (끝 && 끝.step === '계획기다림') return { 상태: '계획기다림', 대화, 제목, 까닭: 끝.why };
+  const 종류 = 끝 ? 끝.kind || '실패' : '';
+  const 까닭 = 끝 ? 끝.why : '실행기 출력에 끝 단계가 없다';
+  if (종류 === '거절') return { 상태: '거절', 대화, 까닭, 막힘: true };
+  if (종류 === '한도') return { 상태: 누름 ? '한도' : '보내기 전 실패', 대화, 까닭, 막힘: true };
+  if (종류 === 'sorry') return { 상태: 누름 ? '보냄모름' : '보내기 전 실패', 대화, 까닭, 막힘: true, sorry: true };
+  if (누름) return { 상태: '보냄모름', 대화, 제목, 까닭: `${까닭} — 누른 뒤라 다시 보내지 않는다` };
+  return { 상태: '보내기 전 실패', 까닭, 막힘: 종류 === '멈춤' };
+}
+
+// 판단 함수 소스 — 페이지 스크립트에 그대로 붙는다(카본 고르기는 아르곤웹과 같은 함수)
+const 판단함수 = [아르곤웹.글정규화, 아르곤웹.카본인가, 아르곤웹.수준순위, 아르곤웹.가장높은수준, 아르곤웹.카본모드맞나, 보고서인가, 끝남판정];
+function 글정규화(t) { return 아르곤웹.글정규화(t); }
+function 판단머리() {
+  return `const 진행꼴 = ${진행꼴.toString()};\nconst 버림시간 = ${버림시간};\n`
+    + 판단함수.map((f) => `const ${f.name} = ${f.toString()};`).join('\n');
+}
+function 페이지글(본문파일, JOB) {
+  return `globalThis.JOB = ${JSON.stringify(JOB)};\n${판단머리()}\n${fs.readFileSync(본문파일, 'utf8')}`;
+}
+
+// 보고서 파일 글
+function 보고서글(r, 본문, 링크들 = []) {
+  return [
+    `# 카본 조사 ${r.날짜} ${r.회차} 회차`,
+    '',
+    `- 대화: ${r.대화 || '모름'}`,
+    `- 계정: ${r.계정 || '모름'}(${r.줄 || 'gemini-a'}) · 보낸 때 ${r.보낸때 ? 서울(Date.parse(r.보낸때)) : '모름'} · 받은 때 ${서울()}`,
+    `- 조사 기간: ${r.기간 || '모름'}`,
+    '- 숫자 · 주소는 Gemini가 모은 것이다 — 기획에 쓰기 전에 원자료(게시물 · 공식 발표)로 다시 확인한다.',
+    '',
+    String(본문 || '').trim(),
+    '',
+    ...(링크들.length ? ['## 화면의 출처 링크', '', ...링크들.map((h) => `- ${h}`), ''] : []),
+  ].join('\n');
+}
+
+// ── 바깥(차례 · ego · 파일) ──
+
+function 차례(args) {
+  const r = spawnSync('python', ['-X', 'utf8', 차례경로(), 'gemini', ...args], { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+  return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
+}
+function 차례경로() { return process.env.SYNK_CHARYE_PY || path.join(require('node:os').homedir(), 'Documents', 'synk-vendor', '_공용차례', '차례.py'); }
+
+// 줄 a를 기다린다 — 마감(ms)이 오면 기다림을 끄고 번호표를 지운 뒤 false
+function a줄기다리기(이름, 할일, 마감) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('python', ['-X', 'utf8', 차례경로(), 'gemini', '기다리기', 이름, 할일, '--줄', 'a'], { windowsHide: true });
+    const 흘림 = (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) console.log(`  차례 · ${l.trim()}`); };
+    child.stdout.on('data', 흘림);
+    child.stderr.on('data', 흘림);
+    const 끔 = setTimeout(() => { try { child.kill(); } catch { /* 이미 끝남 */ } }, Math.max(1000, 마감 - Date.now()));
+    child.on('error', (e) => { clearTimeout(끔); reject(e); });
+    child.on('close', (code) => {
+      clearTimeout(끔);
+      if (code === 0) return resolve(true);
+      차례(['내려놓기', 이름]); // 번호표가 남지 않게(잡았을 수도 있는 잠금도 함께)
+      if (Date.now() >= 마감 - 1500) return resolve(false);
+      reject(new Error(`차례 기다리기가 ${code}로 끝남`));
+    });
+  });
+}
+
+function 줄a() {
+  const 끝줄 = String(차례(['줄들']).out || '').trim().split(/\r?\n/).pop() || '';
+  try { const v = JSON.parse(끝줄); if (Array.isArray(v)) return v.find((l) => l.줄 === 'gemini-a') || null; } catch { /* 옛 판 */ }
+  return null;
+}
+
+// ego 페이지 스크립트 한 번 — 두 관을 합쳐 읽는다(ego는 console 출력을 표준 오류로 낸다). 원문은 날짜 폴더 카본조사_실행/에
+function ego돌리기(script, 원문경로, 상한ms, 서버 = '') {
+  fs.mkdirSync(path.dirname(원문경로), { recursive: true });
+  fs.writeFileSync(원문경로, '');
+  return new Promise((resolve) => {
+    const child = spawn(서버 ? `ego-browser --ego-server-name=${서버} nodejs` : 'ego-browser nodejs', { shell: true, windowsHide: true });
+    let 출력 = '';
+    const 받기 = (d) => {
+      출력 += d.toString('utf8');
+      fs.appendFileSync(원문경로, d);
+      for (const l of d.toString('utf8').split(/\r?\n/)) { const i = l.indexOf('{"step"'); if (i >= 0) console.log(`    ${l.slice(i, i + 400)}`); }
+    };
+    child.stdout.on('data', 받기);
+    child.stderr.on('data', 받기);
+    child.stdin.on('error', () => {});
+    const 끔 = setTimeout(() => { spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }); }, 상한ms);
+    child.on('close', (code) => { clearTimeout(끔); resolve({ code, 출력 }); });
+    child.on('error', (e) => { clearTimeout(끔); resolve({ code: null, 출력: `${출력}\n${e.message}` }); });
+    child.stdin.end(script);
+  });
+}
+
+function 목록더하기(줄) {
+  fs.mkdirSync(뿌리(), { recursive: true });
+  fs.appendFileSync(보낸목록경로(), JSON.stringify({ ...줄, 때: new Date().toISOString() }) + '\n');
+}
+function 목록() { try { return 보낸목록읽기(fs.readFileSync(보낸목록경로(), 'utf8')); } catch { return new Map(); } }
+function 기록더하기(날짜, 줄) {
+  fs.mkdirSync(날짜폴더(날짜), { recursive: true });
+  fs.appendFileSync(path.join(날짜폴더(날짜), '기록.jsonl'), JSON.stringify({ t: new Date().toISOString(), 곳: '카본조사', ...줄 }) + '\n');
+}
+const 표시경로 = (날짜, 회차) => path.join(날짜폴더(날짜), `카본조사_${회차}.보냄.json`);
+const 원문경로 = (날짜, 명령) => path.join(날짜폴더(날짜), '카본조사_실행', `${new Date().toISOString().replace(/[:.]/g, '-')}-${명령}.log`);
+
+// 차례를 잡고(a 줄 계정 확인) 일을 한 뒤 내려놓는다. 일 = async (줄정보) => …
+async function 차례안에서(이름, 할일, 마감, 일) {
+  const a = 줄a();
+  if (a && a.꺼짐) return { 막힘: `a 줄이 꺼져 있다 — ${a.꺼진까닭 || 'gemini-a.off'}` };
+  const 잡음 = await a줄기다리기(이름, 할일, 마감);
+  if (!잡음) return { 바쁨: true };
+  const 살 = setInterval(() => { 차례(['살아있음', 이름]); }, 150_000);
+  try {
+    const 줄글 = 차례(['계정', 이름]).out;
+    const 줄 = 아르곤웹.줄표(줄글), 계정 = 아르곤웹.계정이름(줄글), u = 아르곤웹.계정번호(줄글), 서버 = 아르곤웹.줄서버(줄글);
+    if (줄 !== 'gemini-a' || !계정 || u === null) return { 막힘: `잡은 줄이 a가 아니거나 계정을 못 읽음: ${줄글.split(/\r?\n/).pop()}` };
+    return await 일({ 줄, 계정, u, 서버 });
+  } finally {
+    clearInterval(살);
+    console.log(`  차례 · ${차례(['내려놓기', 이름]).out.split(/\r?\n/).pop()}`);
+  }
+}
+
+function sorry끄기(이름) {
+  try { 아르곤웹.줄끄기(`로봇 확인(sorry) · 카본조사 ${이름} — 같은 회선이라 모든 줄. Gemini 첫 화면을 한 번만 열어 보고 풀렸으면 켠다(현장 노트 gemini_사진)`, '모두'); } catch { /* 알림만 */ }
+}
+
+async function 보내기(o) {
+  const 회차 = String(o.회차 || '');
+  if (!회차) { console.error('--회차가 없다'); return 2; }
+  const 날짜 = o.날짜 || 오늘();
+  const 기간 = 회차기간(날짜, 회차, o.꼴);
+  const 지시문 = 지시문채우기(fs.readFileSync(틀경로, 'utf8'), { 기간시작: 기간.기간시작, 기간끝: 기간.기간끝, 앞회차: 기간.앞회차글, 날짜, 회차 });
+  const 시작 = Date.now();
+  const 표 = 목록();
+  const 표시 = 표시경로(날짜, 회차);
+  if (fs.existsSync(표시) && !(표.get(키(날짜, 회차)) || {}).상태) {
+    // 앞 실행이 누른 뒤 죽었다 — 목록에 올리고 다시 보내지 않는다
+    let m = {};
+    try { m = JSON.parse(fs.readFileSync(표시, 'utf8')); } catch { /* 깨진 표시 */ }
+    목록더하기({ 날짜, 회차, 상태: '보냄모름', 대화: m.대화 || null, 계정: m.계정 || null, 보낸때: m.보낸때 || null, 까닭: '보냄 표시만 남음(앞 실행이 누른 뒤 끝남)' });
+  }
+  const 미리 = 보내도되나(목록(), 날짜, 회차, '', Date.now());
+  if (!미리.된다) { console.log(`건너뜀 · ${날짜} ${회차} — ${미리.까닭}`); 기록더하기(날짜, { 명령: '보내기', 회차, 결과: '건너뜀', 까닭: 미리.까닭 }); return 0; }
+  const 이름 = `demandcarbon-${회차}-${process.pid}`;
+  const 마감 = Date.now() + Number(o.차례기다림 || 40) * 60_000;
+  console.log(`카본 조사 보내기 · ${날짜} ${회차} 회차(꼴 ${기간.꼴}) · 기간 ${기간.기간시작} ~ ${기간.기간끝} · 지시문 ${지시문.length}자`);
+  let 결과 = null;
+  const 차 = await 차례안에서(이름, `카본 조사 딥리서치 보내기 ${날짜} ${회차}`, 마감, async ({ 줄, 계정, u, 서버 }) => {
+    const 판 = 보내도되나(목록(), 날짜, 회차, 계정, Date.now());
+    if (!판.된다) return { 판 };
+    const JOB = 보내기일감({ 날짜, 회차, 계정, u, 지시문, 표시 });
+    console.log(`  ${서울().slice(11)} 잡음 · ${줄} ${계정} /u/${u} · 공간 ${공간}`);
+    const run = await ego돌리기(페이지글(보내기글, JOB), 원문경로(날짜, `보내기_${회차}`), 20 * 60_000, 서버);
+    결과 = 보내기결과(단계들(run.출력), fs.existsSync(표시));
+    let m = {};
+    try { m = JSON.parse(fs.readFileSync(표시, 'utf8')); } catch { /* 보내기 전 실패면 표시가 없다 */ }
+    목록더하기({ 날짜, 회차, 꼴: 기간.꼴, 상태: 결과.상태, 대화: 결과.대화 || m.대화 || null, 제목: 결과.제목 || null, 계정, 줄, u, 보낸때: m.보낸때 || null, 지시문앞: 글정규화(지시문).slice(0, 40), 기간: `${기간.기간시작} ~ ${기간.기간끝}`, ...(결과.까닭 ? { 까닭: 결과.까닭 } : {}) });
+    if (결과.sorry) sorry끄기(이름);
+    return { 결과 };
+  });
+  const 초 = Math.round((Date.now() - 시작) / 1000);
+  if (차.바쁨) { console.log(`차례 바쁨 · a 줄을 ${o.차례기다림 || 40}분 안에 못 잡음 — 보내지 않음`); 기록더하기(날짜, { 명령: '보내기', 회차, 결과: '차례 바쁨', 초 }); return 5; }
+  if (차.막힘) { console.log(`막힘 · ${차.막힘}`); 기록더하기(날짜, { 명령: '보내기', 회차, 결과: '막힘', 까닭: 차.막힘, 초 }); return 3; }
+  if (차.판) { console.log(`안 보냄 · ${차.판.까닭}`); 기록더하기(날짜, { 명령: '보내기', 회차, 결과: 차.판.이미 ? '건너뜀' : '막힘', 까닭: 차.판.까닭, 초 }); return 차.판.이미 ? 0 : 3; }
+  const r = 차.결과;
+  console.log(`${r.상태} · ${날짜} ${회차}${r.대화 ? ` · ${r.대화}` : ''}${r.제목 ? ` · 「${r.제목}」` : ''}${r.까닭 ? ` · ${r.까닭}` : ''} · ${초}초`);
+  기록더하기(날짜, { 명령: '보내기', 회차, 결과: r.상태, 대화: r.대화 || null, 까닭: r.까닭 || null, 초 });
+  if (r.상태 === '보냄' || r.상태 === '계획기다림') return 0;
+  if (r.막힘 || r.상태 === '보냄모름') return 3;
+  return 1;
+}
+
+// 페이지 스크립트에 넘길 JOB — 칸 이름은 보내기.mjs · 읽기.mjs 머리의 「JOB = { … }」와 같다(시험이 대조한다)
+function 보내기일감({ 날짜, 회차, 계정, u, 지시문, 표시 }) {
+  return { u, account: 계정, space: 공간, profile: 아르곤웹.기본프로필, prompt: 지시문, mark: 슬래시(표시), shots: 슬래시(path.join(날짜폴더(날짜), '카본조사_그림')), piece: `${날짜}_${회차}` };
+}
+function 받을곳경로(r) { return path.join(날짜폴더(r.날짜), `카본조사_${r.회차}.본문.tmp.md`); }
+function 읽기일감(r, { 계정, u }, id) {
+  const 폴더 = 날짜폴더(r.날짜);
+  return {
+    u, account: 계정, space: 공간, profile: 아르곤웹.기본프로필, url: `https://gemini.google.com/u/${u}/app/${id}`, id, 제목: r.제목 || '', 지시문앞: r.지시문앞 || '',
+    // 버림(두 시간) · 옛 탭 판단은 연구를 시작한 때부터 — 읽기에서 늦게 눌렀으면 그때
+    보낸때: Date.parse(r.시작때 || r.보낸때 || r.때 || '') || null,
+    받을곳: 슬래시(받을곳경로(r)), 덩이폴더: 슬래시(path.join(폴더, `카본조사_${r.회차}_덩이`)),
+    shots: 슬래시(path.join(폴더, '카본조사_그림')), piece: `${r.날짜}_${r.회차}`, 계획기다림: r.상태 === '계획기다림',
+  };
+}
+
+// 한 대화 읽기(차례 안) — 결과 { 상태, 글자?, 표?, 파일?, 까닭? }
+async function 한건읽기(r, 줄정보) {
+  const { 계정, u, 서버 } = 줄정보;
+  if (r.계정 && r.계정 !== 계정) return { 상태: r.상태, 까닭: `보낸 계정(${r.계정})과 a 줄 계정(${계정})이 다르다 — 읽지 않음`, 막힘: true };
+  const id = (/\/app\/([0-9a-f]+)/.exec(r.대화 || '') || [])[1];
+  if (!id) return { 상태: r.상태, 까닭: '대화 주소가 없다', 막힘: true };
+  const 폴더 = 날짜폴더(r.날짜);
+  const 받을곳 = 받을곳경로(r);
+  try { fs.rmSync(받을곳, { force: true }); } catch { /* 없음 */ }
+  const JOB = 읽기일감(r, { 계정, u }, id);
+  const run = await ego돌리기(페이지글(읽기글, JOB), 원문경로(r.날짜, `읽기_${r.회차}`), 10 * 60_000, 서버);
+  const 단 = 단계들(run.출력);
+  const 끝 = 단.filter((s) => s.step === '판정' || s.step === '실패' || s.step === '연구시작').pop();
+  if (!끝) return { 상태: r.상태, 까닭: `실행기 출력에 끝 단계가 없다(코드 ${run.code})` };
+  if (끝.step === '실패') {
+    if (끝.kind === 'sorry') sorry끄기(`읽기 ${r.날짜} ${r.회차}`);
+    return { 상태: r.상태, 까닭: 끝.why, 막힘: ['sorry', '멈춤'].includes(끝.kind) };
+  }
+  if (끝.step === '연구시작') {
+    목록더하기({ 날짜: r.날짜, 회차: r.회차, 상태: '보냄', 제목: 끝.제목 || r.제목 || null, 시작때: new Date().toISOString(), 까닭: '읽기에서 「연구 시작」을 누름' });
+    return { 상태: '보냄', 까닭: '계획만 뜬 대화 — 읽기에서 「연구 시작」을 눌렀다' };
+  }
+  const 상태 = 끝.상태;
+  if (끝.제목 && !r.제목) { 목록더하기({ 날짜: r.날짜, 회차: r.회차, 제목: 끝.제목 }); r.제목 = 끝.제목; } // 카드를 여는 다음 읽기가 쓴다
+  if (상태 === '받음' || 상태 === '불완전') {
+    let 본문 = '';
+    try { 본문 = fs.readFileSync(받을곳, 'utf8'); } catch { /* 없음 */ }
+    if (본문) {
+      const 파일 = path.join(폴더, 상태 === '받음' ? `카본조사_${r.회차}.md` : `_불완전_카본조사_${r.회차}.md`);
+      fs.writeFileSync(파일, 보고서글({ ...r, 대화: JOB.url }, 본문, 끝.링크들 || []), 'utf8');
+      fs.rmSync(받을곳, { force: true });
+      목록더하기({ 날짜: r.날짜, 회차: r.회차, 상태, 파일: 슬래시(파일), 글자: 끝.글자, 표: 끝.표, ...(끝.까닭 ? { 까닭: 끝.까닭 } : {}) });
+      return { 상태, 글자: 끝.글자, 표: 끝.표, 파일, 까닭: 끝.까닭 };
+    }
+    return { 상태: r.상태, 까닭: '판정은 됐는데 본문 파일이 없다' };
+  }
+  if (상태 === '버림') { 목록더하기({ 날짜: r.날짜, 회차: r.회차, 상태: '버림', 까닭: 끝.까닭 }); return { 상태: '버림', 까닭: 끝.까닭, 막힘: true }; }
+  return { 상태: r.상태, 까닭: 끝.까닭 || '아직 도는 중' };
+}
+
+async function 읽기(o) {
+  const 시작 = Date.now();
+  const 기다림 = Number(o.기다림 || 0) * 60_000;
+  const 간격 = Math.max(1, Number(o.간격 || 8)) * 60_000;
+  const 마감 = 시작 + (기다림 || 20 * 60_000);
+  const 회차 = o.회차 ? String(o.회차) : '';
+  const 날짜 = o.날짜 || 오늘();
+  if (!회차 && !o.밀린) { console.error('--회차 또는 --밀린이 있어야 한다'); return 2; }
+  const 대상키 = () => {
+    const 표 = 목록();
+    const ks = new Set();
+    if (회차) ks.add(키(날짜, 회차));
+    if (o.밀린) for (const [k, r] of 표) if (읽을만한가(r)) ks.add(k);
+    return [...ks].map((k) => 표.get(k) || { 키: k });
+  };
+  const 처음 = 대상키();
+  if (회차 && !(처음.find((r) => r.키 === 키(날짜, 회차)) || {}).상태) { console.log(`보낸 기록 없음 · ${날짜} ${회차}`); 기록더하기(날짜, { 명령: '읽기', 회차, 결과: '보낸 기록 없음' }); return 2; }
+  let 바퀴 = 0;
+  for (;;) {
+    바퀴 += 1;
+    const 남은 = 대상키().filter(읽을만한가).slice(0, 6); // 한 차례 읽기 여섯 번까지(공용 차례 README)
+    const 받은 = 대상키().filter((r) => 끝난상태.has(r.상태) || ['거절', '한도'].includes(r.상태));
+    if (!남은.length) {
+      for (const r of 받은) console.log(`${r.상태} · ${r.날짜} ${r.회차}${r.파일 ? ` · ${r.파일}` : ''}${r.까닭 ? ` · ${r.까닭}` : ''}`);
+      const 다 = 대상키().every((r) => r.상태 === '받음');
+      기록더하기(날짜, { 명령: '읽기', 회차: 회차 || '밀린', 결과: 다 ? '받음' : '끝(받음 아님)', 초: Math.round((Date.now() - 시작) / 1000) });
+      return 다 ? 0 : 3;
+    }
+    const 이름 = `demandcarbon-read-${process.pid}`;
+    let 막힘 = '';
+    const 차 = await 차례안에서(이름, `카본 조사 딥리서치 읽기 ${남은.map((r) => `${r.날짜} ${r.회차}`).join(' · ')}`, 마감, async (줄정보) => {
+      for (const r of 남은) {
+        console.log(`  ${서울().slice(11)} 읽기 · ${r.날짜} ${r.회차} · ${r.대화}`);
+        const x = await 한건읽기(r, 줄정보);
+        console.log(`  → ${x.상태}${x.글자 ? ` · ${x.글자}자 · 표 ${x.표}` : ''}${x.파일 ? ` · ${x.파일}` : ''}${x.까닭 ? ` · ${x.까닭}` : ''}`);
+        차례(['살아있음', 이름]);
+        if (x.막힘 && x.상태 !== '버림') { 막힘 = x.까닭; break; }
+        await 쉬기(5000);
+      }
+      return {};
+    });
+    if (차.막힘) 막힘 = 차.막힘;
+    if (막힘) {
+      console.log(`막힘 · ${막힘}`);
+      기록더하기(날짜, { 명령: '읽기', 회차: 회차 || '밀린', 결과: '막힘', 까닭: 막힘, 초: Math.round((Date.now() - 시작) / 1000) });
+      return 3;
+    }
+    const 아직 = 대상키().filter(읽을만한가);
+    if (!아직.length) continue; // 위에서 끝을 알린다
+    if (!기다림 || Date.now() + 간격 > 마감) {
+      const 셈 = Math.round((Date.now() - 시작) / 1000);
+      console.log(`아직 · ${아직.map((r) => `${r.날짜} ${r.회차}(${r.상태})`).join(' · ')}${차.바쁨 ? ' · 차례 바쁨' : ''} — 보낸목록에 남김, 다음 회차가 같은 명령으로 마저 읽는다 · ${셈}초 · ${바퀴}바퀴`);
+      기록더하기(날짜, { 명령: '읽기', 회차: 회차 || '밀린', 결과: 차.바쁨 ? '아직(차례 바쁨)' : '아직', 초: 셈 });
+      return 4;
+    }
+    console.log(`  ${서울().slice(11)} 아직 — ${Math.round(간격 / 60_000)}분 뒤 다시 본다(마감 ${서울(마감).slice(11, 16)})`);
+    await 쉬기(간격);
+  }
+}
+
+function 도움() {
+  console.log([
+    '사용: node tools/수요스캔/카본조사.js 보내기 --회차 <08|14|20|시험> [--날짜 YYYY-MM-DD] [--꼴 08] [--차례기다림 <분, 기본 40>]',
+    '      node tools/수요스캔/카본조사.js 읽기 --회차 <..> [--날짜 YYYY-MM-DD] [--기다림 <분>] [--간격 <분, 기본 8>] [--밀린]',
+    '끝 코드: 0 됨 · 1 오류 · 2 쓰는 법/기록 없음 · 3 막힘 · 4 아직 · 5 차례 바쁨',
+    `보고서: ${슬래시(뿌리())}/<날짜>/카본조사_<회차>.md · 보낸목록: ${슬래시(보낸목록경로())}`,
+  ].join('\n'));
+}
+
+async function main(argv) {
+  const o = parseArgs(argv);
+  if (o.도움 || !o._.length) { 도움(); return o.도움 ? 0 : 2; }
+  if (o._[0] === '보내기') return 보내기(o);
+  if (o._[0] === '읽기') return 읽기(o);
+  도움();
+  return 2;
+}
+
+if (require.main === module) {
+  main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
+}
+
+module.exports = {
+  parseArgs, 회차꼴, 회차기간, 틀본문, 지시문채우기, 보고서인가, 끝남판정, 보낸목록읽기, 도는대화수, 보내도되나, 읽을만한가, 단계들, 보내기결과, 판단머리, 페이지글, 보고서글,
+  진행꼴, 버림시간, 틀경로, 보내기글, 읽기글, 보내기일감, 읽기일감, 받을곳경로,
+};
