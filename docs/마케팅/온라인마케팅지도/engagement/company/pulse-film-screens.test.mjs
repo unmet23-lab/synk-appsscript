@@ -36,7 +36,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-vest-top','file-vest-worn','file-vest-dog','still-vest-space','still-vest-float','still-opalin'","'sheet-vest-'","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v81-example-20261126';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v82-room-pan2-20261127';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24).
   assert.doesNotMatch(sw,/-loop\.mp4|wall\.webp/,'the corridor media are not stored on the device');
 });
@@ -196,18 +196,20 @@ test('delivery draws its own player over the same film and keeps live refresh fr
   assert.ok(app.includes("finalHandle?.unmount();finalHandle=null;"),'the old listeners go when the screen is redrawn');
 });
 const scriptDraft={round:1,oneLine:'물에서도 번쩍 건져요',ratio:'9:16',model:null,cuts:[{seconds:1.5,what:'결정이 자라요.',say:'',text:''},{seconds:2,what:'이름이 떠요.',say:'한번 발라 봐요',text:'霜の肌理'}]};
-test('the text script is one lit sheet that reads every cut, with no empty strip',()=>{
+test('2판 ③: the text script is the same cut strip with a text card for every cut; once there are pictures the strip carries them and a play button',()=>{
   const html=draftView(scriptDraft);
-  assert.match(html,/^<div class="sx-draft sx-dr is-script"/);
-  assert.doesNotMatch(html,/sx-dr-bottom|data-frame|data-blank/,'no empty strip and no empty picture frame');
-  assert.equal(html.split('class="sx-strip-cut sx-sheet-row').length-1,2);
-  assert.match(html,/data-cut="1"[^>]*>[\s\S]*0:01[\s\S]*이름이 떠요\.[\s\S]*한번 발라 봐요[\s\S]*霜の肌理/,'a row carries the time, the action, the line and the on-screen words');
+  assert.match(html,/^<div class="sx-room sx-draft is-script" data-room-a data-draft data-state="script" data-ratio="9:16">/);
+  assert.equal(html.split('class="sx-strip-cut sx-cut').length-1,2,'one card per cut');
+  assert.match(html,/<div class="sx-cut-track" data-strip role="listbox" aria-label="컷 목록">/,'a listbox of options, as before');
+  assert.match(html,/data-cut="1"[^>]*><span class="sx-cut-card"><span class="sx-no sx-cut-card-at">2초<\/span><span class="sx-serif sx-cut-card-what">이름이 떠요\.<\/span><span class="sx-cut-card-line"><b>말<\/b> 한번 발라 봐요<\/span><span class="sx-cut-card-line"><b>화면 글자<\/b> 霜の肌理<\/span><\/span>/,'a card carries the seconds, the action, the line and the on-screen words');
+  assert.doesNotMatch(html,/<img/,'no empty picture frame');
   // mountDraft가 찾는 칸은 모두 있어야 한다.
-  for(const hook of ['data-strip','data-head','data-tc','data-tc-no','data-cut-no','data-cut-sec','data-cut-what','data-cut-say','data-cut-text','data-draft-do="approve"','data-comment-input'])assert.ok(html.includes(hook),hook);
-  // 글을 시간에 맞춰 넘기면 읽기에 방해라(의뢰 흐름 9절 5번) 글 콘티 판에는 「이어서 보기」가 없다. 장면 이미지 판은 그대로 있다.
-  assert.doesNotMatch(html,/data-draft-do="play"|이어서 보기/);
+  for(const hook of ['data-cut-hall','data-strip','data-head','data-tc','data-cut-no','data-cut-sec','data-cut-what','data-cut-say','data-cut-text','data-draft-do="approve"','data-draft-do="send"','data-count','data-decide-note','data-comment-input','data-draft-do="ok"','data-draft-do="fix"'])assert.ok(html.includes(hook),hook);
+  // 글을 시간에 맞춰 넘기면 읽기에 방해라(의뢰 흐름 9절 5번) 글 콘티 판에는 「차례로 보기」가 없다. 장면 이미지 판은 그대로 있다.
+  assert.doesNotMatch(html,/data-draft-do="play"/);
   const pictures=draftView({...scriptDraft,cuts:scriptDraft.cuts.map(cut=>({...cut,src:'./a.webp'}))});
-  assert.match(pictures,/<img data-frame src="\.\/a\.webp"/);assert.match(pictures,/data-draft-do="play"/);assert.match(pictures,/sx-dr-bottom sx-draft-strip/);assert.doesNotMatch(pictures,/sx-sheet/,'once there are pictures the room shows pictures');
+  assert.match(pictures,/data-cut="0" data-w="1\.5"><img src="\.\/a\.webp" alt="" loading="lazy" decoding="async"><span class="sx-no sx-strip-no">01<\/span>/);assert.match(pictures,/data-draft-do="play"/);assert.doesNotMatch(pictures,/sx-cut-card/,'once there are pictures the strip shows pictures');
+  assert.match(pictures,/<section class="sx-room-a" data-stage="cuts">/);
 });
 // 맹검 6차: 21명 얼굴 격자는 「판매 목록」으로 읽혔다. 첫 판은 제작사가 고른 넷이고 21명은 손님이 열 때만 펼친다.
 test('every kind offers four hand-picked models who fit that kind, and the whole cast stays one press away',async()=>{

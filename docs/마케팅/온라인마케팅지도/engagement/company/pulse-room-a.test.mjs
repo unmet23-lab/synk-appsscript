@@ -131,7 +131,8 @@ test('the brief drawer is drawn for every customer room screen and the example, 
   // 예시: 같은 서랍을 화면 안에 그리고 연다.
   const demo=read('demo-film.mjs');
   assert.match(demo,/root\.innerHTML=projectView\(state\)\+exampleBrief\(\);/);
-  assert.match(demo,/root\.innerHTML=draftView\(SCRIPT,\{head:draftHead,journal:sideJournal\('script'\)\}\)\+exampleBrief\(\);/);
+  assert.match(demo,/root\.innerHTML=draftView\(SCRIPT,\{head:draftHead,journal:sideJournal\('script'\),room:draftRoom\('script'\)\}\)\+exampleBrief\(\);/);
+  assert.match(demo,/root\.innerHTML=directionView\(\{\.\.\.ROOM,state:'direction',stage:'draft',hasRound:false,direction:info\},\{bar:true\}\)\+exampleBrief\(\);root\.querySelector\('\.sx-room'\)\?\.classList\.add\('is-example'\);bindExampleBrief\(root,say\);/,'2판 ②: the example direction screen has the same head and drawer');
   assert.match(demo,/onGo:to=>\{if\(to==='request'\)openExampleBrief\(root\);/);
   // 서랍 안: 의뢰서 칸과 받은 자료.
   const brief=briefView(roomModel(project({r:{files:[{id:'c1',slot:'front',fileName:'c1.png'}]},assets:[asset('c1','customer')]})));
@@ -184,6 +185,9 @@ test('the stage follows the table for every state: preview first, then the state
   const chain=stageOf(room(full,{state:'make'}));
   assert.match(chain.first,walk('F02'));
   assert.deepEqual(chain.next.map(html=>html.match(/media\/(c1|d1)"|model-scene-f02|data-hall-key="stopped"/)?.[0]),['media/c1"','media/d1"','model-scene-f02','data-hall-key="stopped"']);
+  // 작품 세 편 판 후속 F3: 받은 자료 사진에는 「보내 주신 자료예요」 이름표가 함께 선다(저희 작업물로 읽히지 않게). 다른 그림에는 없다.
+  assert.match(chain.next[0],/<img class="sx-q-fill" src="[^"]*media\/c1" data-cap alt="" decoding="async"><p class="sx-small sx-room-cap" data-room-file-cap><b>보내 주신 자료예요<\/b><\/p>/);
+  assert.ok(chain.next.slice(1).every(html=>!html.includes('data-room-file-cap')));
   // 어느 경우에도 무대를 접지 않는다.
   for(const html of [write.body,none.body,chain.body])assert.ok(html.length>0);
   assert.doesNotMatch(read('film-views.mjs'),/is-no-screen/);
@@ -200,7 +204,9 @@ test('the model proposal: a strip tap only brings that model to the centre, the 
   assert.match(plain,/data-room-do="model-say" aria-expanded="false" aria-controls="room-model-say"/);
   assert.match(plain,/<form class="sx-propose-say" id="room-model-say" data-form="model-say" data-model-say hidden>/);
   const views=read('film-views.mjs'),hall=read('hall.mjs');
-  const handler=views.slice(views.indexOf("host.addEventListener('sx-hall-pick'"),views.indexOf('// 모델 제안 카드의 옷 · 머리'));
+  const handler=views.slice(views.indexOf("host.addEventListener('sx-hall-pick'",views.indexOf('export function mountRoom(')),views.indexOf('// 모델 제안 카드의 옷 · 머리'));
+  // 2판 ②: 방향 화면의 무대 복도도 누르면 모델만 바꾼다 — 보내는 것은 주 단추(direction-pick 양식) 하나다.
+  assert.ok(views.includes("host.addEventListener('sx-hall-pick',event=>{const id=event.detail?.id||'';if(id)setModel(id);});"));
   assert.ok(handler.length>0);assert.doesNotMatch(handler,/onModel|studioAction|submit/,'a tap on the corridor never sends');
   assert.match(handler,/ui\.pick=id===proposal\?'':id;/);
   assert.match(hall,/const picked=\(\)=>box\.dispatchEvent\(new CustomEvent\('sx-hall-pick',\{bubbles:true,detail:\{id:strips\[cur\]\?\.dataset\.hallId\|\|''\}\}\)\);/);
@@ -261,7 +267,8 @@ test('Carbon review fixes: the chosen-direction chips say open when the card sta
   assert.ok(read('demo-film.mjs').includes("onContact:()=>say(NOT_REAL),onPaper:()=>say('예시 자료예요.')});"));
   assert.doesNotMatch(read('demo-film.mjs'),/onPaper:\(\)=>openExampleBrief/);
   // A1: 좁은 무대에서는 「사진을 누르면…」을 「AI로 만든 가상 인물이에요」 아래로 내린다. 기준은 창이 아니라 무대 폭이다(Fable F5 — 눕힌 휴대폰의 넓은 짜임도).
-  assert.match(read('film.css'),/\.sx-room-stage\{container-type:inline-size\}\r?\n@container \(max-width:560px\)\{\.sx-room-hint\{left:auto;right:16px;top:52px;max-width:calc\(100% - 32px\)\}\}/);
+  // 2판 ① 후속 F3(②에서 고침): 컨테이너 쿼리 앞에 같은 규칙의 화면 폭 판을 한 번 더 둔다(pulse-room-followups 시험).
+  assert.match(read('film.css'),/\.sx-room-stage\{container-type:inline-size\}\r?\n\/\*[^\r\n]*\*\/\r?\n@media \(max-width:820px\),\(max-aspect-ratio:1\/1\)\{\.sx-room-hint\{[^}]*\}[^\r\n]*\r?\n@container \(max-width:560px\)\{\.sx-room-hint\{left:auto;right:16px;top:52px;max-width:calc\(100% - 32px\)\}\}/);
 });
 
 test('Fable follow-ups: a language switch redraws the stage strip, prep alerts open that section of the brief drawer, the phone head is two lines, and the main button stands on the first phone screen on your turn',()=>{
@@ -273,9 +280,9 @@ test('Fable follow-ups: a language switch redraws the stage strip, prep alerts o
   assert.ok(app.includes("if(roomCustomer()&&['changes','kickoff','deliverables'].includes(item.target)&&document.querySelector(`#room-brief [data-paper-for=\"${item.target}\"]`)){showRoomPaper(item.target);return;}"));
   // F3: 휴대폰 막대 줄이 옛 width:100%를 덮어 단계 이름과 한 줄에 선다.
   assert.match(css,/\.sx-head-steps \.sx-steps-run\{flex:none;width:auto;gap:3px\}/);
-  // F4: 내 차례에는 휴대폰 무대를 낮추고 지난 결정 줄을 주 단추 뒤로.
+  // F4: 내 차례에는 휴대폰 무대를 낮춘다. 지난 결정 줄은 2판 ② 후속 F1부터 CSS order 대신 roomView가 주 단추 뒤에 그린다(pulse-room-followups 시험).
   assert.ok(css.includes('.sx-room[data-room-a]:has(.sx-turn>i.is-you) .sx-room-stage{height:28vh;height:28dvh;min-height:200px}'));
-  assert.ok(css.includes('.sx-room[data-room-a]:has(.sx-turn>i.is-you) .sx-room-main>.sx-folds{order:1}'));
+  assert.ok(!css.includes('.sx-room-main>.sx-folds{order:1}'));
 });
 
 test('merged review fixes: the stage strip fits its stage on a phone, a press on an outer copy hands its focus to the middle copy, and the chosen-direction card tells only the step it can tell',()=>{

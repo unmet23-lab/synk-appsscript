@@ -14,7 +14,7 @@ const option=(id,name,extra={})=>({id,name,sentence:`${name} 한 문장`,flow:[{
 function project({direction,rounds=[],answers={},status='confirmed'}={}){
   return {id:'p1',title:'오미톡',ownerName:'김하늘',stage:'received',versions:[],messages:[],requestFlow:true,studio:{assets:[{id:'img-a',mimeType:'image/jpeg',fileName:'a.jpg',url:'/pulse/api/studio/media/img-a'},{id:'img-b',mimeType:'image/jpeg',fileName:'b.jpg',url:'/pulse/api/studio/media/img-b'},{id:'film-a',mimeType:'video/mp4',fileName:'a.mp4',url:'/pulse/api/studio/media/film-a'}],scenes:[],strategy:{revision:1,data:{}},request:{status,number:'P-2026-ABCD',submittedAt:'2026-11-07T03:00:00.000Z',confirmedAt:status==='confirmed'?'2026-11-07T04:00:00.000Z':'',answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:'s15',modelChoice:'ask',...answers},files:[],asks:[],notes:[],rounds,...(direction?{directionProposal:direction}:{})}}};
 }
-const open=(extra={})=>({round:1,status:'open',lead:'두 방향으로 나눴어요.',options:[option('a','아니, 잠깐',{recommended:true,filmAssetId:'film-a',filmNote:'12초',workId:'maejin-imbak'}),option('b','톡')],modelId:'M06',price:390000,dueDate:'2026-11-17',revisions:2,...extra});
+const open=(extra={})=>({round:1,status:'open',lead:'두 방향으로 나눴어요.',options:[option('a','아니, 잠깐',{recommended:true,filmAssetId:'film-a',filmNote:'12초',workId:'dodam-heavy'}),option('b','톡')],modelId:'M06',price:390000,dueDate:'2026-11-17',revisions:2,...extra});
 
 test('an open proposal is the first of three checks; a declined one waits on us; a chosen one goes back to preparing the script',()=>{
   assert.equal(roomState(project({direction:open()})),'direction');
@@ -37,32 +37,70 @@ test('the direction model carries the real price, the one agreed day and the pic
   const brief=roomModel(project({direction:open()})).brief;
   assert.deepEqual(brief.find(([key])=>key==='받으실 날'),['받으실 날','11월 17일 · 방향 제안에 적힌 날'],'one date on the page once a proposal is in');
 });
-test('the direction screen follows the mock: two pictures, the recommendation first, the plan, terms, and three answers',()=>{
+test('2판 ②: the direction screen is the room — the turn line, 「leave it to our pick」 as the one button, the icons, the terms, the stage strip of four, and the sheets',()=>{
   const p=roomModel(project({direction:open()})),html=directionView(p);
-  assert.match(html,/^<div class="sx-room is-direction" data-state="direction">/);
-  assert.equal(html.split('class="sx-dp-frame"').length-1,2);
-  assert.match(html,/data-dp-pick="a"><span class="sx-no">01<\/span> 아니, 잠깐<span class="sx-dp-rec"> · 추천<\/span><\/button>/);
-  assert.match(html,/영상 전 확인 <b class="sx-no">1\/3<\/b>/);
+  assert.match(html,/^<div class="sx-room is-direction" data-state="direction" data-room-a data-dp data-sheet="">|^<div class="sx-room is-direction" data-state="direction" data-room-a data-dp>/);
+  assert.match(html,/<p class="sx-kicker sx-turn"><i class="is-you" aria-hidden="true"><\/i>내 차례<span>방향과 모델 확인 <b class="sx-no">1\/3<\/b><\/span><\/p>/);
+  assert.match(html,/<h1 class="sx-display" data-room-title data-dp-title>추천대로 맡기시겠어요\?<\/h1>/);
+  assert.match(html,/data-dp-lede>한결이 나오는 「아니, 잠깐」으로 추천드려요\. 바꾸고 싶은 것만 눌러 고르세요\.<\/p>/,'the model and the direction are named, with the right particles');
+  assert.match(html,/data-dp-say>아니, 잠깐 한 문장<\/p>/,'a customer who leaves it to us still reads what the direction is');
+  assert.match(html,/<figure class="sx-room-say" data-room-in><blockquote class="sx-body">두 방향으로 나눴어요\.<\/blockquote><figcaption class="sx-small"><b>김하늘<\/b><\/figcaption><\/figure>/,'the manager line sits on the pale card');
+  // 아이콘 줄: 모델 · 방향 · 옷 · 머리 · 한마디(옷 · 머리는 그 줄을 그리는 의뢰만 — 이 의뢰는 옷 · 머리 표식이 없다).
+  assert.deepEqual([...html.matchAll(/data-dp-fold="(\w+)"/g)].map(m=>m[1]),['model','dir','note','more']);
+  assert.match(html,/<button type="button" class="sx-fold" data-dp-fold="dir" aria-controls="dp-sheet-dir" aria-expanded="false"><span class="sx-fold-ico"><img src="\/pulse\/api\/studio\/media\/img-a"[^>]*><\/span><span class="sx-fold-t"><small>방향<\/small><span title="아니, 잠깐">아니, 잠깐<\/span>/);
+  assert.match(html,/<form class="sx-room-go sx-dp-answer" id="dp-pick" data-form="direction-pick" data-room-in><input type="hidden" name="optionId" value="a"><input type="hidden" name="modelId" value=""><button type="submit" class="sx-go is-solid sx-dp-go" data-mutate><span data-dp-go>추천대로 맡기기<\/span><span class="sx-dp-go-name" data-dp-go-name hidden><\/span>/);
+  assert.match(html,/<textarea name="note" form="dp-pick" rows="3" maxlength="200" placeholder="예\) 「쌉쌀」은 빼 주세요" data-dp-note><\/textarea>/,'the note lives in its sheet but belongs to the form');
   assert.match(html,/<dd class="sx-serif">39만원<\/dd>[\s\S]*<dd class="sx-serif">11월 17일<\/dd>[\s\S]*<dd class="sx-serif">2회<\/dd>/);
-  assert.match(html,/결제는 글 콘티를 보신 뒤 크몽에서 해요/);assert.match(html,/크몽 상품에서 「문의하기」로 접수 번호를 보내 주시면 같은 값 · 기간 · 수정 횟수의 결제 요청을 보내 드려요/);assert.match(html,/<dt>취소 · 환불<\/dt>/);assert.match(html,/<dt>작품 소개<\/dt>/);
+  assert.match(html,/결제는 글 콘티를 보신 뒤 크몽에서 해요\. <button type="button" class="sx-link" data-dp-fold="more" aria-controls="dp-sheet-more" aria-expanded="false">자세히<\/button>/);
+  assert.match(html,/크몽 상품에서 「문의하기」로 접수 번호를 보내 주시면 같은 값 · 기간 · 수정 횟수의 결제 요청을 보내 드려요/);assert.match(html,/<dt>취소 · 환불<\/dt>/);assert.match(html,/<dt>작품 소개<\/dt>/);
   assert.doesNotMatch(html,/메일/,'no mail promise before mail is on');
-  assert.match(html,/<span data-dp-go>「아니, 잠깐」으로 정하고 글 콘티 받기<\/span>/);
-  assert.match(html,/data-form="direction-pick"><input type="hidden" name="optionId" value="a"><input type="hidden" name="modelId" value=""><label class="sx-dp-note" data-dp-note hidden><span class="sr">덧붙일 말<\/span><input type="text" name="note"/,'the one-line note lives in a named form field so live redraws keep it');
-  assert.match(html,/data-dp-do="neither">둘 다 아니에요<\/button>/);assert.match(html,/data-form="direction-neither" hidden>/);
-  assert.match(html,/data-dp-film="taste"/);assert.match(html,/data-room-brief/);assert.doesNotMatch(html,/sx-dp-rail|class="sx-steps/,'판 3: the steps live in the one head, not in the screen');
-  assert.equal(new Set(html.match(/data-dp-model="[^"]+"/g)||[]).size,4,'four hand-picked models, not the whole cast');
-  // 판 3(D15): 넷은 작은 얼굴(캐스팅 사진에서 얼굴만)로 늘 보이고, 큰 장면 사진은 「크게 보기」로 접혀 있다.
-  assert.equal((html.match(/class="sx-dp-face [^"]*"/g)||[]).length,4);assert.match(html,/class="sx-dp-face[^>]*><img src="\.\/assets\/casting\//);assert.match(html,/data-dp-casts hidden/);assert.match(html,/>크게 보기<\/button>/);
+  // 무대: 서버 고름 → 제안 모델 → 같은 결의 모델, 넷까지 — 1판 복도의 띠, 저절로 넘기지 않는다.
+  const strips=[...html.matchAll(/data-hall-i="(\d+)" data-hall-id="(\w+)" tabindex="-1"(?! aria-hidden)/g)].map(m=>m[2]);
+  assert.equal(strips.length,4,'four hand-picked models, not the whole cast');assert.equal(strips[0],'M06','the proposed model comes first');
+  assert.match(html,/<div class="sx-dp-hall" id="dp-hall"><div class="sx-hall" data-hall data-first="4" data-hall-key="dp:M06,[^"]+" role="group" aria-label="모델 고르기">/);assert.doesNotMatch(html,/data-hall-hold/,'nothing turns by itself, so nothing to pause');
+  assert.match(html,/data-dp-hint>띠를 누르면 그 사람으로 바뀌어요<\/p>/);
+  // 판 넷(옷 · 머리 판은 그 줄을 그리는 의뢰만): 방향 · 한마디 · 자세히. 모두 닫힌 채.
+  assert.deepEqual([...html.matchAll(/data-dp-sheet="(\w+)" aria-labelledby="dp-sheet-\w+-title"( hidden)?>/g)].map(m=>[m[1],!!m[2]]),[['dir',true],['note',true],['more',true]]);
+  const dir=html.slice(html.indexOf('data-dp-sheet="dir"'),html.indexOf('</section>',html.indexOf('data-dp-sheet="dir"')));
+  assert.match(dir,/<h2 class="sx-serif" id="dp-sheet-dir-title" tabindex="-1">방향 두 안<\/h2>/);
+  assert.match(dir,/<article class="sx-dp-card is-on" data-dp-card="a"><div class="sx-dp-card-pic" data-dp-frame="a"><img src="\/pulse\/api\/studio\/media\/img-a"[^>]*><\/div><div class="sx-dp-card-body"><p class="sx-small sx-dp-card-tag"><span class="sx-no">01<\/span> 추천<\/p><h3 class="sx-serif">아니, 잠깐<\/h3>/);
+  assert.match(dir,/data-dp-card="b"[\s\S]*<span class="sx-no">02<\/span> 다른 안<\/p>/);
+  assert.match(dir,/data-dp-film="taste" data-dp-for="a"/);assert.match(dir,/data-dp-film="work" data-dp-for="a"/);
+  assert.match(dir,/<button type="button" class="sx-go is-solid sx-dp-card-go" data-dp-pick="a" aria-pressed="true"><span>이 안을 보고 있어요<\/span><\/button>/);
+  assert.match(dir,/data-dp-do="neither">둘 다 아니에요<\/button>/);assert.match(dir,/data-form="direction-neither" hidden>/);
+  assert.doesNotMatch(html,/data-room-brief|sx-room-paper/,'the brief and files live in the brief drawer now');
+  assert.doesNotMatch(html,/class="sx-steps|sx-dp-rail/,'the steps live in the one head, not in the screen');
 });
-test('what the customer was looking at survives a redraw',()=>{
-  const p=roomModel(project({direction:open()})),html=directionView(p,{ui:{focus:'b',casting:true,more:true,note:true,modelId:'F02',view:'choose'}});
-  assert.match(html,/data-dp-frame="b" data-at="1" aria-pressed="true"/);assert.match(html,/data-dp-detail="a" hidden>/);assert.match(html,/data-dp-detail="b" >/);
-  assert.match(html,/data-dp-casts >/);assert.match(html,/data-dp-more >/);assert.match(html,/data-dp-note >/);
-  assert.match(html,/name="optionId" value="b"/);assert.match(html,/name="modelId" value="F02"/);assert.match(html,/data-dp-model-name>하린</);
-  assert.match(html,/「톡」으로 정하고 글 콘티 받기/);
-  const neither=directionView(p,{ui:{view:'neither'}});assert.match(neither,/data-view="neither"/);assert.match(neither,/class="sx-dp-choose" hidden>/);
-  const last=directionView(roomModel(project({direction:open({round:2})})),{ui:{view:'neither'}});
+test('the four main-button cases, what the customer sees is what is sent, and what they were looking at survives a redraw',()=>{
+  const p=roomModel(project({direction:open()}));
+  // ① 처음 고름 · 추천 있음 · 바꾼 것 없음: 「추천대로 맡기기」(위 시험). ② 한 칸이라도 바꿈: 「이대로 정하기」 + 방향 이름, 제목도 바뀐다.
+  const changed=directionView(p,{ui:{focus:'b'}});
+  assert.match(changed,/data-dp-title>고르신 대로 정할까요\?<\/h1>/);assert.match(changed,/<span data-dp-go>이대로 정하기<\/span><span class="sx-dp-go-name" data-dp-go-name>「톡」<\/span>/);
+  assert.match(changed,/data-dp-lede>한결이 나오는 「톡」으로 정해요\. 다른 것도 바꾸려면 아이콘을 누르세요\.<\/p>/);
+  assert.match(changed,/class="sx-fold is-set" data-dp-fold="dir"/,'a changed chip lights its border');
+  for(const ui of [{modelId:'F02'},{note:'쌉쌀은 빼 주세요'}])assert.match(directionView(p,{ui}),/<span data-dp-go>이대로 정하기<\/span>/,JSON.stringify(ui));
+  // ③ 추천 표시가 없는 제안(2회차에 흔함): 처음부터 「이대로 정하기」, 방향 판이 먼저 열려 있다. 첫 안을 추천처럼 내세우지 않는다.
+  const plain=directionView(roomModel(project({direction:open({round:2,options:[option('a','아니, 잠깐'),option('b','톡')]})})),{ui:{}});
+  assert.match(plain,/data-dp-title>두 안 가운데 골라 주세요<\/h1>/);assert.match(plain,/<span data-dp-go>이대로 정하기<\/span><span class="sx-dp-go-name" data-dp-go-name>「아니, 잠깐」<\/span>/);
+  assert.match(plain,/data-dp-sheet="dir" aria-labelledby="dp-sheet-dir-title">/,'the direction sheet starts open');assert.doesNotMatch(plain,/ 추천<\/p>| 다른 안<\/p>/,'no recommended tag on any card');
+  assert.match(plain,/<span>다시 보내 드린 안<\/span>/);
+  // ④ 앞서 고른 적이 있음(고른 방향 · 덧붙인 말): 지난 고름을 처음 값으로, 「이대로 정하기」.
+  const again=directionView(roomModel(project({direction:open({status:'chosen',chosenId:'b',answer:'쌉쌀은 빼 주세요'})})));
+  assert.match(again,/name="optionId" value="b"/);assert.match(again,/data-dp-note>쌉쌀은 빼 주세요<\/textarea>/);assert.match(again,/<span data-dp-go>이대로 정하기<\/span>/);assert.match(again,/<span title="쌉쌀은 빼 주세요">쌉쌀은 빼 주세요<\/span>/);
+  // 보내는 값은 늘 화면에 보이는 값: 보는 안 · 모델 · 덧붙인 말.
+  const ui={focus:'b',modelId:'F02',note:'조금 더 차분하게',sheet:'note',view:'choose'},kept=directionView(p,{ui});
+  assert.match(kept,/name="optionId" value="b"><input type="hidden" name="modelId" value="F02">/);assert.match(kept,/data-dp-note>조금 더 차분하게<\/textarea>/);
+  assert.match(kept,/data-dp-fold="model"[^>]*><span class="sx-fold-ico"><img src="\.\/assets\/casting\/[^"]+"[^>]*><\/span><span class="sx-fold-t"><small>모델<\/small><span title="하린">하린<\/span>/);
+  assert.match(kept,/data-hall-key="dp:[^"]+"/);assert.match(kept,/data-dp-hint>이 모델로 바꿔 장면 이미지에서 보여 드려요\.<\/p>/);
+  assert.match(kept,/data-dp-sheet="note" aria-labelledby="dp-sheet-note-title">/,'the open sheet and the note survive a redraw');
+  const neither=directionView(p,{ui:{view:'neither',sheet:'dir'}});assert.match(neither,/data-dp-cards hidden>/);assert.match(neither,/data-form="direction-neither">/);
+  const last=directionView(roomModel(project({direction:open({round:2})})),{ui:{view:'neither',sheet:'dir'}});
   assert.match(last,/담당자가 직접 연락드려 함께 정해요/);assert.match(last,/담당자와 이야기하기/);assert.match(last,/다시 보내 드린 안/);
+  // 서버에 남은 모델(손님이 앞서 고른 모델)은 후보 넷 밖이어도 띠 맨 앞에 서고 처음 값이 된다.
+  const server=roomModel(project({direction:open(),answers:{models:['M03']}})),html=directionView(server);
+  assert.equal(server.direction.startModel,'M03');
+  assert.equal([...html.matchAll(/data-hall-id="(\w+)" tabindex="-1"(?! aria-hidden)/g)].map(m=>m[1])[0],'M03');assert.match(html,/name="modelId" value="M03"/);assert.match(html,/<span data-dp-go>이대로 정하기<\/span>/);
+  assert.match(html,/<p class="sx-hall-note sx-small" data-hall-note>실제 인물을 바탕으로 만든 AI 모델이에요<\/p>/,'M03 is a real person, not a made-up one (11-26)');
 });
 test('after picking, the room shows the chosen direction with terms and a way back until the script arrives',()=>{
   const p=roomModel(project({direction:open({status:'chosen',chosenId:'b',answer:'도망 좋아요'})})),html=roomView(p);
@@ -98,14 +136,21 @@ test('the home page and the request words name the first check as direction and 
   const flow=read('request-flow.mjs');assert.match(flow,/방향 두 안과 값 · 받으실 날을 보내 드려요/);assert.ok(flow.includes("[k('방향 두 안을 보내 드려요'),"));assert.ok(flow.includes('<li><b>${esc(t(title))}</b>'),'다국어 판 2: 접수증의 다음 일은 번역 틀을 지난 한 줄씩');
   const css=read('film.css');assert.match(css,/\.sx-dp\{--frame:min\(37vw,calc\(100dvh\*9\/16\),calc\(\(100vw - 400px\)\/2\)\)/);assert.match(css,/\.sx-dp-kv dd\{[^}]*white-space:nowrap/);
 });
-test('a product-only proposal keeps the similar-work slot; a changed proposal drops the old screen state; the phone scroll follows the CSS layout',()=>{
-  const p=roomModel(project({direction:open({modelId:undefined})})),html=directionView(p);
+test('a product-only proposal shows the direction picture on the stage with its sample buttons; a persona shows its face; a changed proposal drops the old screen state',()=>{
+  const p=roomModel(project({direction:open({modelId:undefined}),answers:{modelChoice:'none'}})),html=directionView(p);
   assert.equal(p.direction.noModel,true);
-  assert.match(html,/<div class="sx-dp-model sx-small"><span data-dp-work-slot><\/span><\/div>/,'no model, but the similar-work button still has a place');
-  assert.doesNotMatch(html,/data-dp-casts/);
-  assert.match(read('views.mjs'),/ui:s\.directionUi\?\.key===key\?s\.directionUi:\{\}/,'old model, open panels and the neither view are dropped before a new proposal is drawn');
-  assert.match(read('film-views.mjs'),/matchMedia\?\.\('\(max-width: 820px\), \(max-aspect-ratio: 1\/1\)'\)/,'the phone scroll uses the same switch as film.css');
-  assert.doesNotMatch(read('film-views.mjs'),/\$\('\.sx-dp-sheet'\)\?\.scrollIntoView/,'the sheet has no box on phones');
+  assert.match(html,/<section class="sx-room-a" data-stage="still">/);
+  assert.match(html,/<div class="sx-dp-still" data-dp-frame="a" data-dp-stage-frame><img class="sx-q-fill" src="\/pulse\/api\/studio\/media\/img-a" data-cap alt="" decoding="async" data-dp-still><p class="sx-small sx-room-cap" data-dp-still-name><span class="sx-no">01<\/span> 아니, 잠깐<\/p><\/div><div class="sx-dp-stage-acts" data-dp-stage-acts><button type="button" class="sx-dp-taste" data-dp-film="taste" data-dp-for="a"/);
+  assert.match(html,/data-dp-film="work" data-dp-for="a"/,'no model, and the similar-work button stays');
+  assert.doesNotMatch(html,/data-dp-fold="model"|data-hall/);assert.match(html,/data-dp-lede>「아니, 잠깐」으로 추천드려요\./);
+  // 전용 인물로 가는 의뢰(판 3): 무대와 아이콘 줄에 그 인물의 기준 얼굴, 옷 · 머리 칩은 없다.
+  const ids={personaId:'11111111-1111-4111-8111-111111111111',revisionId:'22222222-2222-4222-8222-222222222222'},withPersona=project({direction:open({modelId:undefined})});
+  withPersona.studio.strategy.data={castingSelection:{personaRef:ids}};withPersona.persona={id:ids.personaId,name:'맞춤 인물 미나',revision:{id:ids.revisionId,reference:{assets:[{url:'/pulse/api/persona/face.jpg',mimeType:'image/jpeg'}]}}};
+  const persona=roomModel(withPersona);assert.deepEqual(persona.direction.persona,{name:'맞춤 인물 미나',image:'/pulse/api/persona/face.jpg'});
+  const face=directionView(persona);assert.match(face,/data-stage="persona"/);assert.match(face,/<img class="sx-q-fill" src="\/pulse\/api\/persona\/face\.jpg" data-cap alt="" decoding="async"><p class="sx-small sx-room-cap">맞춤 인물 미나<\/p>/);
+  assert.match(face,/<span class="sx-fold is-status is-done"><span class="sx-fold-ico"><img src="\/pulse\/api\/persona\/face\.jpg"[^>]*><\/span><span class="sx-fold-t"><small>인물<\/small><span>맞춤 인물 미나<\/span>/);assert.doesNotMatch(face,/data-dp-fold="(outfit|hair|model)"/);
+  assert.match(read('views.mjs'),/ui:s\.directionUi\?\.key===key\?s\.directionUi:\{\}/,'old model, open sheets and the neither view are dropped before a new proposal is drawn');
+  assert.match(read('app.mjs'),/if\(s\.directionUi\?\.key!==key\)s\.directionUi=\{key\};directionHandle=mountDirection\(main,info,\{ui:s\.directionUi,animate\}\);/);
 });
 test('Fable final 1b: a photo order is not promised directions; three options say three; a repick starts on the chosen option with its note; a settled note reads as the manager note; a similar film keeps its real origin',()=>{
   const photo=roomModel(project({status:'submitted',answers:{package:'photo'}}));
@@ -115,8 +160,10 @@ test('Fable final 1b: a photo order is not promised directions; three options sa
   const flow=read('request-flow.mjs');assert.ok(flow.includes("pkgOf(a)?.photo?t('보내 주시면 저희가 내용을 확인하고 첫 장을 먼저 보내 드려요"));assert.ok(flow.includes("...(pkg?.photo?[[k('첫 장을 먼저 보내 드려요'),"));
   const three=roomModel(project({status:'submitted',direction:open({options:[option('a','가',{recommended:true}),option('b','나'),option('c','다')]})}));
   assert.equal(three.options,3);
+  const threeHtml=directionView(roomModel(project({direction:open({options:[option('a','가',{recommended:true}),option('b','나'),option('c','다')]})})));
+  assert.match(threeHtml,/>방향 3안<\/h2>/);assert.match(threeHtml,/data-dp-do="neither">모두 아니에요<\/button>/);
   const chosen=roomModel(project({direction:open({status:'chosen',chosenId:'b',answer:'쌉쌀은 빼 주세요'})}));
-  const repick=directionView(chosen);assert.match(repick,/data-dp-frame="b" data-at="1" aria-pressed="true"/,'the chosen option is in focus');assert.match(repick,/value="쌉쌀은 빼 주세요"/);assert.match(repick,/data-dp-do="note" aria-expanded="false"/,'the kept note rides along folded, so the decision row stays on the first screen');
+  const repick=directionView(chosen);assert.match(repick,/<article class="sx-dp-card is-on" data-dp-card="b">/,'the chosen option is in focus');assert.match(repick,/data-dp-note>쌉쌀은 빼 주세요<\/textarea>/);assert.match(repick,/data-dp-fold="note" aria-controls="dp-sheet-note" aria-expanded="false"/,'the kept note rides along in its closed sheet, shown on its chip');
   const settled=roomView(roomModel(project({direction:open({status:'settled',chosenId:'b',answer:'통화로 정했어요'})})));
   assert.match(settled,/담당자와 정한 내용: 통화로 정했어요/);assert.doesNotMatch(settled,/덧붙이신 말: 통화로/);
   const film=read('film-views.mjs');assert.ok(film.includes('note:filmNote(film)'));assert.ok(!film.includes('가상 브랜드로 만든 자체 작품`'));

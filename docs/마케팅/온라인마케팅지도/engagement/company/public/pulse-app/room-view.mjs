@@ -123,7 +123,7 @@ const screenFilm=(p,state)=>{const version=state==='deliver'||state==='done'?fin
 // 사진 상품(2026-11-12): 도착한 사진을 고객 방 큰 그림 칸에 건다 — 확인 차례에는 최신 시안 한 장, 납품 뒤에는 완성 사진(그림 파일로 올린 판만).
 const screenShots=(p,state)=>(state==='review'?previews(p).slice(-1):state==='deliver'||state==='done'?finals(p):[]).filter(version=>version.media?.mimeType?.startsWith('image/')&&version.media.url).map(version=>({src:version.media.url,label:version.label}));
 // 보내 주신 의뢰서: 길이 · 구성 다음에 받으실 날(접수일 + 기간, 달력 기준 — 결정 11-07)을 둔다.
-// 「길이 · 구성」은 briefRows의 줄 이름과 견주는 값이라 번역하지 않는다(보일 때는 roomPaper가 옮긴다).
+// 「길이 · 구성」은 briefRows의 줄 이름과 견주는 값이라 번역하지 않는다(보일 때는 의뢰서 서랍 briefView가 옮긴다).
 // waiting: 이 건이 지금도 제작 자리 차례를 기다리는지(서버가 실은 project.seat) — 날 없이 굳힌 제안이어도 자리가 났으면 「결제 안내는 자리가 나는 대로」를 붙이지 않는다(6-B 카본 A1).
 // 11-13에 의뢰서에 더한 세 줄은 이 여덟 줄 요약에 넣지 않는다(11-14) — 앞쪽 칸을 비운 손님에게서 「받고 싶은 날」 · 「최종 확인」을 요약 밖으로 밀어냈다. 의뢰서 전체(확인 화면 · 직원 화면)에는 그대로 보인다.
 const ROOM_BRIEF_SKIP=['꼭 붙일 표시','얼마나 과감하게','목소리']; // i18n-skip
@@ -211,14 +211,19 @@ export function directionModel(p){
   // 옷 · 머리(11-10, 설계 4-1): 이 서버가 받는다고 알리고(castingLooks) 카탈로그 모델로 가는 방향을 고를 수 있을 때만 줄을 그린다.
   // 맞춤 인물 요청 · 전용 인물은 줄이 없다. 처음 값(look)은 같은 모델로 앞서 고른 값 — 의뢰 기록(answers)에서 읽어
   // 다시 보낸 제안(2회차)에서도 「맡김」으로 지워지지 않는다. 모델이 다르면 맡김. picked는 그때 고른 값의 기록(고른 카드가 읽는다).
-  const persona=['custom','persona'].includes(a.modelChoice)||castingOf(r,p?.studio?.strategy?.data?.castingSelection).kind==='persona';
+  const casting=castingOf(r,p?.studio?.strategy?.data?.castingSelection),persona=['custom','persona'].includes(a.modelChoice)||casting.kind==='persona';
+  // 처음 모델(2판 ②, 설계 「처음 값」): 서버에 남은 고름(castingOf — 고른 · 받아들인 모델)이 카탈로그 모델이면 그것, 없으면 제안 모델. 모델 없이 보낸 제안에는 없다.
+  const startModel=d.modelId?(casting.kind==='catalog'&&modelCard(casting.modelId)?casting.modelId:d.modelId):'';
   const looks=!!r.castingLooks&&!!d.modelId&&!!modelLooks(d.modelId)&&canPick&&!persona;
-  const look=looks&&a.models?.[0]===d.modelId?lookOf(d.modelId,a):lookOf('');
+  // 옷 · 머리의 처음 값은 처음 모델로 앞서 고른 값(의뢰 기록 — 같은 모델일 때만). 다른 모델이면 맡김.
+  const look=looks&&a.models?.[0]===startModel&&modelLooks(startModel)?lookOf(startModel,a):lookOf('');
   const picked=d.modelId&&d.look&&modelLooks(d.modelId)?lookOf(d.modelId,d.look):null;
   return {round:d.round,status:d.status,lead:d.lead||'',options,chosen,note:d.answer||'',model:d.modelId?modelCard(d.modelId):null,noModel:!d.modelId,kind:a.kind||'',
     // 자리가 모자란 때 보낸 제안(seat 'queue', 운영 조각 6-B)은 날짜 없이 「결제한 날부터 N일」 — 보내는 순간의 상태로 굳힌 값만 읽는다.
     price:won(d.price),due:!d.dueDate&&d.seat==='queue'&&pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days}):longDay(d.dueDate),dueDate:d.dueDate||'',queued:!d.dueDate&&d.seat==='queue',seatNote:!d.dueDate&&d.seat==='queue'&&p?.seat?.state==='queue',revisions:d.revisions,title:p?.title||'',line:[pkg?t(pkg.label):'',channelText({channels:a.channels||[]})].filter(Boolean).join(' · '),gets:pkg?.gets||'',photo:!!pkg?.photo,
-    canPick,last:d.round>=2,looks,look:{outfit:look.outfit,hair:look.hair},picked};
+    canPick,last:d.round>=2,looks,look:{outfit:look.outfit,hair:look.hair},picked,startModel,
+    // 전용 인물(판 3)로 가는 의뢰: 무대 · 아이콘 줄에 그 인물의 기준 얼굴(없으면 null — 보는 방향의 그림).
+    persona:casting.kind==='persona'?personaFace(p,casting.personaRef):null};
 }
 export function draftModel(p){
   const st=p?.studio||{},r=requestOf(p),round=lastRound(r);
@@ -234,8 +239,12 @@ export function draftModel(p){
   const selection=st.strategy?.data?.castingSelection,answers=r.answers||{};
   const look=r.castingLooks&&casting.kind==='catalog'&&modelCard(modelId)?lookOf(modelId,selection?.modelId===modelId?selection:answers.models?.[0]===modelId?answers:{}):null;
   const showLook=!!look&&(!!(look.outfit||look.hair)||!!r.directionProposal);
+  // 잠긴 판의 컷마다 보낸 표시(2판 ③, 설계 「잠긴 판」): 의견을 보낸 판은 그 판에 손님이 남긴 컷 의견(손님 보기 sceneReviews — 판 번호 · 고칠 곳 · 글)을,
+  // 확인을 마친 판은 의견이 없는 컷을 「좋아요」로 둔다. 아직 열린 판에는 없다(그 판의 반응은 화면이 쥔다).
+  const reviews=round.feedbackAt||round.approvedAt?(st.sceneReviews||[]).filter(review=>review?.author==='customer'&&review.round===round.round):[];
+  const sentOf=scene=>{if(!round.feedbackAt&&!round.approvedAt)return null;const last=reviews.filter(review=>review.sceneId===scene.id).at(-1);return last?{react:last.status==='changes'?'fix':'ok',note:String(last.text||'')}:round.approvedAt?{react:'ok',note:''}:null;};
   return {round:round.round,kind:round.kind,oneLine:round.oneLine,note:round.note||'',approved:!!round.approvedAt,feedbackAt:round.feedbackAt||'',...(r.answers?.package==='photo'&&round.kind==='images'?{photo:true}:{}),model:modelCard(modelId),...(persona?{persona}:{}),...(showLook?{look}:{}),ratio:ratioOf({channels:r.answers?.channels||[]}),
-    cuts:scenes.map(scene=>({id:scene.id,revision:scene.revision,seconds:Number(scene.duration)||3,what:scene.description||scene.title||'',say:scene.narration||'',text:scene.screenText||'',src:round.kind==='images'?scene.media?.url||assetSrc(scene)||scene.imageUrl||'':''}))};
+    cuts:scenes.map(scene=>({id:scene.id,revision:scene.revision,seconds:Number(scene.duration)||3,what:scene.description||scene.title||'',say:scene.narration||'',text:scene.screenText||'',src:round.kind==='images'?scene.media?.url||assetSrc(scene)||scene.imageUrl||'':'',...(sentOf(scene)?{sent:sentOf(scene)}:{})}))};
 }
 // ── 작업 소식(운영 조각 4 · 설계 S1) ──
 // 서버가 손님 보기에 내리는 것은 올린 소식뿐이다({id, at, stage?, text, assets} — 서버 허용 목록). 그림 id는 손님 보기 자산 목록에서 주소를 찾고, 그림이 아닌 것 · 없는 것은 뺀다.

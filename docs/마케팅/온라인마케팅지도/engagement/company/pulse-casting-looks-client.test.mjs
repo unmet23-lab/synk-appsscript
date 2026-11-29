@@ -34,41 +34,42 @@ test('the outfit and hair line is drawn only for a pickable catalog model on a s
   }
 });
 
-test('folded, the line says leave it to us; unfolded, two labelled groups of three photo buttons with names and pressed states',()=>{
+test('2판 ②: the outfit and hair chips open sheets that offer 「leave it to us」 first, then that model photos with names and pressed states; the form always sends both fields',()=>{
   const html=view({direction:open()});
-  assert.match(html,/<div class="sx-dp-look sx-small" data-dp-look data-model="F02"><p class="sx-dp-look-row"><span class="sx-dp-label">옷 · 머리<\/span><span class="sx-dp-look-say"><b data-dp-look-sum title="담당자에게 맡기기">담당자에게 맡기기<\/b><span class="sx-dp-look-hint" data-dp-look-hint > · 방향에 맞춰 골라 드려요<\/span><\/span><button type="button" class="sx-quiet sx-dp-look-open" data-dp-do="looks" aria-expanded="false" aria-controls="dp-looks">직접 고르기<\/button><\/p><div class="sx-dp-looks" id="dp-looks" data-dp-looks hidden>/);
-  // 모델 줄(flex 한 줄) 안이 아니라 「크게 보기」 칸처럼 형제 블록.
-  assert.ok(html.indexOf('data-dp-casts')<html.indexOf('data-dp-look '),'after the big model photos');assert.doesNotMatch(html,/<div class="sx-dp-model[^"]*">(?:(?!<\/div><div class="sx-dp-casts").)*data-dp-look/s);
-  const groups=[...html.matchAll(/<div class="sx-dp-look-set is-(outfit|hair)" role="group" aria-label="([^"]+)">/g)].map(m=>[m[1],m[2]]);
-  assert.deepEqual(groups,[['outfit','옷'],['hair','머리']]);
-  const cells=[...html.matchAll(/<button type="button" class="sx-dp-pic" aria-pressed="false" aria-label="([^"]+)" title="([^"]+)" data-dp-look-pick="(outfit|hair)" data-value="([^"]+)"><img src="([^"]+)" alt="" loading="lazy" decoding="async"><span class="sx-small">([^<]+)<\/span><\/button>/g)].map(m=>({label:m[1],title:m[2],key:m[3],value:m[4],src:m[5],caption:m[6]}));
-  assert.deepEqual(cells.map(cell=>[cell.key,cell.value,cell.label]),[['outfit','fullbody','기본 옷'],['outfit','look-1','파스텔 캐주얼'],['outfit','look-2','스트라이프 원피스'],['hair','original','기본 · 어깨 길이 레이어드'],['hair','look-2','하이 포니테일'],['hair','look-3','긴 웨이브']]);
+  for(const [key,label] of [['outfit','옷'],['hair','머리']])assert.match(html,new RegExp(`<button type="button" class="sx-fold" data-dp-fold="${key}" aria-controls="dp-sheet-${key}" aria-expanded="false"><span class="sx-fold-ico"><svg[^]*?</svg></span><span class="sx-fold-t"><small>${label}</small><span title="맡김">맡김</span></span></button>`),key);
+  const sheet=key=>{const at=html.indexOf(`data-dp-sheet="${key}"`);return html.slice(at,html.indexOf('</section>',at));};
+  assert.match(sheet('outfit'),/^data-dp-sheet="outfit" aria-labelledby="dp-sheet-outfit-title" hidden><header class="sx-dp-panel-head"><h2 class="sx-serif" id="dp-sheet-outfit-title" tabindex="-1">옷<\/h2><button type="button" class="sx-quiet" data-dp-close>닫기<\/button><\/header>/);
+  assert.match(sheet('outfit'),/<div class="sx-dp-picks" role="group" aria-label="옷" data-model="F02"><button type="button" class="sx-dp-keep is-on" aria-pressed="true" data-dp-look-pick="outfit" data-value=""><b>담당자에게 맡기기<\/b><span class="sx-small">추천 · 방향에 맞춰 골라 드려요<\/span><\/button>/,'leave it to us comes first and is the default (11-10)');
+  const cells=[...html.matchAll(/<button type="button" class="sx-dp-pic" aria-pressed="false" title="([^"]+)" data-dp-look-pick="(outfit|hair)" data-value="([^"]+)"><img src="([^"]+)" alt="" loading="lazy" decoding="async"><span class="sx-small">([^<]+)<\/span><\/button>/g)].map(m=>({title:m[1],key:m[2],value:m[3],src:m[4],caption:m[5]}));
+  assert.deepEqual(cells.map(cell=>[cell.key,cell.value,cell.caption]),[['outfit','fullbody','기본 옷'],['outfit','look-1','파스텔 캐주얼'],['outfit','look-2','스트라이프 원피스'],['hair','original','기본 · 어깨 길이 레이어드'],['hair','look-2','하이 포니테일'],['hair','look-3','긴 웨이브']]);
   assert.deepEqual(cells.map(cell=>cell.src),['./assets/casting/photos/f02-fullbody.webp','./assets/casting/photos/f02-look-1.webp','./assets/casting/photos/f02-look-2.webp','./assets/casting/f02.webp','./assets/casting/photos/f02-hair-2.webp','./assets/casting/photos/f02-hair-3.webp']);
-  for(const cell of cells){assert.equal(cell.caption,cell.label);assert.equal(cell.title,cell.label,'the whole name shows on hover even when the caption is cut');}
-  assert.match(html,/<p class="sx-dp-look-note">고른 옷 · 머리는 장면 이미지에서 이 사진 그대로 맞춰요\.<\/p>/);
+  for(const cell of cells)assert.equal(cell.title,cell.caption,'the whole name shows on hover even when the caption is cut');
+  assert.match(sheet('hair'),/<p class="sx-small sx-dp-look-note">고른 옷 · 머리는 장면 이미지에서 이 사진 그대로 맞춰요\.<\/p>/);
   // 보낼 칸: 줄을 그렸으면 빈 값(맡김)이라도 늘 둔다.
-  assert.match(html,/<input type="hidden" name="modelId" value=""><input type="hidden" name="outfit" value=""><input type="hidden" name="hair" value=""><label class="sx-dp-note"/);
-  const unfolded=view({direction:open()},{looks:true});
-  assert.match(unfolded,/aria-expanded="true" aria-controls="dp-looks">접기<\/button><\/p><div class="sx-dp-looks" id="dp-looks" data-dp-looks >/);
+  assert.match(html,/<input type="hidden" name="modelId" value=""><input type="hidden" name="outfit" value=""><input type="hidden" name="hair" value=""><button type="submit" class="sx-go is-solid sx-dp-go" data-mutate>/);
+  const opened=view({direction:open()},{sheet:'outfit'});
+  assert.match(opened,/data-dp-sheet="outfit" aria-labelledby="dp-sheet-outfit-title">/,'an open sheet survives a redraw');assert.match(opened,/data-dp-fold="outfit" aria-controls="dp-sheet-outfit" aria-expanded="true"/);assert.match(opened,/data-dp-sheet="hair" aria-labelledby="dp-sheet-hair-title" hidden>/,'one sheet at a time');
 });
-
-test('the first values are the earlier picks for the same model; another model starts at leave it to us; a redraw keeps what was pressed',()=>{
+test('the first values are the earlier picks for the same model; the model the server kept starts with its own picks; a redraw keeps what was pressed',()=>{
   const seeded=view({direction:open({status:'chosen',chosenId:'a',look:{outfit:'look-2',hair:''}}),answers:{models:['F02'],outfit:'look-2',hair:''}});
-  assert.match(seeded,/aria-pressed="true" aria-label="스트라이프 원피스" title="스트라이프 원피스" data-dp-look-pick="outfit" data-value="look-2">/);
-  assert.match(seeded,/class="sx-dp-pic is-on" aria-pressed="true"/);assert.equal((seeded.match(/aria-pressed="true" aria-label="[^"]+" title="[^"]+" data-dp-look-pick/g)||[]).length,1);
-  assert.match(seeded,/<span class="sx-dp-look-say is-picked"><b data-dp-look-sum title="옷 스트라이프 원피스 · 머리 맡김">옷 스트라이프 원피스 · 머리 맡김<\/b><span class="sx-dp-look-hint" data-dp-look-hint hidden>/,'the hint about leaving it to us goes away once something is picked');
+  assert.match(seeded,/class="sx-dp-pic is-on" aria-pressed="true" title="스트라이프 원피스" data-dp-look-pick="outfit" data-value="look-2">/);
+  assert.equal((seeded.match(/aria-pressed="true" title="[^"]+" data-dp-look-pick/g)||[]).length,1);
+  assert.match(seeded,/data-dp-fold="outfit"[^>]*><span class="sx-fold-ico"><img src="\.\/assets\/casting\/photos\/f02-look-2\.webp" alt="" loading="lazy" decoding="async"><\/span><span class="sx-fold-t"><small>옷<\/small><span title="스트라이프 원피스">스트라이프 원피스<\/span>/,'the chip shows the picked outfit');
+  assert.match(seeded,/class="sx-dp-keep is-on" aria-pressed="true" data-dp-look-pick="hair" data-value="">/,'the hair is still left to us');
   assert.match(seeded,/name="outfit" value="look-2"><input type="hidden" name="hair" value="">/,'repicking a direction does not wipe the earlier pick');
   // 2회차 제안(기록 없음)도 같은 모델이면 앞서 고른 값에서 시작한다(의뢰 기록에서 읽음).
   assert.match(view({direction:open({round:2}),answers:{models:['F02'],outfit:'',hair:'look-3'}}),/name="outfit" value=""><input type="hidden" name="hair" value="look-3">/);
-  assert.match(view({direction:open(),answers:{models:['M06'],outfit:'look-2',hair:'look-3'}}),/name="outfit" value=""><input type="hidden" name="hair" value="">/,'values of another model are not carried over');
+  // 2판 ②(설계 「처음 값」): 서버에 남은 다른 모델(의뢰 기록 M06)이 처음 모델이고, 옷 · 머리도 그 모델로 앞서 고른 값이다 — 제안 모델(F02)의 값으로 섞이지 않는다.
+  const kept06=view({direction:open(),answers:{models:['M06'],outfit:'look-2',hair:'look-3'}}),m06=lookOf('M06',{outfit:'look-2',hair:'look-3'});
+  assert.match(kept06,new RegExp(`name="modelId" value="M06"><input type="hidden" name="outfit" value="${m06.outfit}"><input type="hidden" name="hair" value="${m06.hair}">`));
+  assert.match(kept06,/<div class="sx-dp-picks" role="group" aria-label="옷" data-model="M06">/);
   // 다시 그리기: ui에 남은 값이 이긴다. 다른 얼굴을 골라 둔 상태면 그 모델의 사진으로 그린다.
   const kept=view({direction:open()},{outfit:'fullbody',hair:'look-2'});
   assert.match(kept,/name="outfit" value="fullbody"><input type="hidden" name="hair" value="look-2">/);
   const other=view({direction:open()},{modelId:'F01',outfit:'',hair:''});
-  assert.match(other,/data-dp-look data-model="F01"/);assert.match(other,/src="\.\/assets\/casting\/photos\/f01-hair-2\.webp"/);assert.doesNotMatch(other,/photos\/f02-hair/);
+  assert.match(other,/data-model="F01"/);assert.match(other,/src="\.\/assets\/casting\/photos\/f01-hair-2\.webp"/);assert.doesNotMatch(other,/photos\/f02-hair/);
   assert.match(view({direction:open()},{modelId:'F01',outfit:'look-9',hair:'wave'}),/name="outfit" value=""><input type="hidden" name="hair" value="">/,'a value the model does not have is never sent');
 });
-
 test('after picking, the chosen card, the script card, the journal and the desk show the same outfit and hair',()=>{
   const chosen=open({status:'chosen',chosenId:'b',answeredAt:'2026-11-10T06:00:00.000Z',look:{outfit:'look-2',hair:''}});
   const p=project({direction:chosen,answers:{models:['F02'],outfit:'look-2'},casting:{modelId:'F02',outfit:'look-2'}});
@@ -86,7 +87,9 @@ test('after picking, the chosen card, the script card, the journal and the desk 
   const d=draftModel(script);
   assert.deepEqual([d.look.outfit,d.look.hair,d.look.outfitSrc],['look-1','look-3','./assets/casting/photos/f02-look-1.webp'],'the production plan wins over the request record');
   const html=draftView(d);
-  assert.match(html,/<div class="sx-draft-cast"><img src="\.\/assets\/casting\/photos\/f02-look-1\.webp" alt="" class="is-outfit"><span class="sx-small"><b>하린<\/b> [^<]*<span class="sx-draft-look">옷 파스텔 캐주얼 · 머리 긴 웨이브<\/span>/);
+  // 2판 ③: 지난 결정 줄의 모델 칩이 고른 옷 사진을 보이고, 그 아래 한 줄에 옷 · 머리와 「다른 모델로 바꾸기」(글 콘티를 확인하기 전).
+  assert.match(html,/<span class="sx-fold-ico"><img src="\.\/assets\/casting\/photos\/f02-look-1\.webp" alt="" loading="lazy" decoding="async"><\/span><span class="sx-fold-t"><small>모델<\/small><span>하린<\/span>/);
+  assert.match(html,/<p class="sx-small sx-draft-look"><span>옷 파스텔 캐주얼 · 머리 긴 웨이브<\/span><button type="button" class="sx-quiet sx-draft-recast" data-draft-do="recast">다른 모델로 바꾸기<\/button><\/p>/);
   const plain=draftModel(project({answers:{models:['F02']},casting:{modelId:'F02'},scenes,rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}]}));
   assert.equal('look' in plain,false,'nothing picked and no direction step (a photo order): no line');
   assert.equal('look' in draftModel(project({flag:false,direction:chosen,casting:{modelId:'F02',outfit:'look-1'},scenes,rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}]})),false,'an older server: as before');
@@ -117,45 +120,36 @@ test('the request form never sends an empty outfit, and the screen sends both fi
   assert.match(read('demo-film.mjs'),/rounds:\[\],castingLooks:true\};/,'the example carries the same flag');
 });
 
-test('the CSS keeps the direction screen first: outfits uncropped, cells at most 124px, the plan text folds while open, one panel at a time',()=>{
+test('2판 ②: the sheets keep the photos uncropped and the focus rings on, one sheet at a time, and a model switch never carries one model picks to another',()=>{
   const css=read('film.css'),views=read('film-views.mjs');
-  assert.ok(css.includes('.is-outfit .sx-dp-pic img{object-fit:contain;'),'full-body photos of different widths are not cropped');
-  assert.ok(css.includes('.sx-dp-pics{display:grid;grid-template-columns:repeat(3,minmax(0,124px));'),'a 538px photo is never stretched past 1.5x (124px × 3 dppx = 372)');
-  assert.ok(css.includes('.sx-dp-choose:has([data-dp-looks]:not([hidden])) :is(.sx-dp-why,.sx-dp-lead){display:none}'));
-  assert.ok(css.includes('.sx-dp-sheet:has([data-dp-looks]:not([hidden])) .sx-dp-lead{display:none}'));
-  assert.doesNotMatch(css,/\.sx-dp-pic[^{]*\{[^}]*outline:\s*(?:none|0)/,'focus rings stay on');
-  assert.ok(views.includes("if(act==='casting'){toggle('casting',$('[data-dp-casts]'),what,[t('접기'),t('크게 보기')]);if(ui.casting)fold('looks');}"));
-  assert.ok(views.includes("if(act==='looks'){toggle('looks',$('[data-dp-looks]'),what,[t('접기'),t('직접 고르기')]);if(ui.looks)fold('casting');}"));
-  // 모델을 바꾸면 옛 모델 몫은 접어 두고 새 모델은 그 모델에서 고르던 값(처음이면 맡김, 방향의 모델로 돌아오면 앞서 고른 값)으로 다시 그린다(Fable 최종 F2).
-  assert.ok(views.includes("if(box&&now!==was){ui.picks={...ui.picks,[was]:{outfit:ui.outfit,hair:ui.hair}};const back=ui.picks[now]||(now===d.model?.id?d.look:null);ui.outfit=back?.outfit||'';ui.hair=back?.hair||'';box.outerHTML=dpLooks(d,ui);bindPics();syncLooks();}"),'changing the model never carries one model picks to another, and coming back restores them');
-  assert.ok(css.includes('@media (max-height:960px) and (min-width:821px) and (min-aspect-ratio:10001/10000){.sx-dp-pic img{height:clamp(72px,10vh,140px)}.sx-dp-pic>.sx-small{-webkit-line-clamp:1}}'),'names are cut to one line on low wide windows');
+  assert.ok(css.includes('.sx-dp-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}'),'two photos a row in the sheet');
+  assert.ok(css.includes('.sx-dp-picks .sx-dp-pic img{height:auto;aspect-ratio:3/4;opacity:.9}'),'the 3:4 casting photos keep their own shape');
+  assert.doesNotMatch(css,/\.sx-dp-(pic|keep|card|panel)[^{]*\{[^}]*outline:\s*(?:none|0)/,'focus rings stay on');
+  assert.ok(views.includes("host.querySelectorAll('[data-dp-sheet]').forEach(el=>{el.hidden=el!==box;});"),'opening one sheet hides the others');
+  // 모델을 바꾸면 옛 모델 몫은 접어 두고 새 모델은 그 모델에서 고르던 값(처음이면 맡김, 처음 모델로 돌아오면 앞서 고른 값)으로 다시 그린다(Fable 최종 F2 그대로).
+  assert.ok(views.includes("if(d.looks&&now!==was){ui.picks={...ui.picks,[was]:{outfit:ui.outfit,hair:ui.hair}};const back=ui.picks[now]||(now===dpStart(d).model?d.look:null);ui.outfit=back?.outfit||'';ui.hair=back?.hair||'';drawLooks();}"),'changing the model never carries one model picks to another, and coming back restores them');
+  assert.ok(views.includes("const bindPics=()=>host.querySelectorAll('.sx-dp-pic img').forEach(img=>img.addEventListener('error',()=>{img.hidden=true;},{once:true}));"),'a photo that fails to load leaves its name');
 });
-
 // 넘칠 때만 접기(11-11, Fable 5.2 화면 최종 F1 · F2): 창 크기 띠는 설명 칸 폭(두 안 400px · 세 안 420px)과 글 길이를 다 잡지 못했다
 // (1440×961 98px · 세 안 1680×961 60px · 「왜」 세 줄 1440×1080 15px 넘침). 화면이 실제 넘침을 재서 넘치지 않을 때까지만 한 단계씩 접는다.
-test('the direction sheet folds one step at a time only while it overflows, whatever the window, the number of options or the length of the text',()=>{
-  const css=read('film.css'),views=read('film-views.mjs');
-  assert.doesNotMatch(css,/max-width:1679px/,'no window-size band stands in for the real overflow');
-  for(const rule of [
-    '.sx-dp.is-fit-1 .sx-dp-lead{display:none}','.sx-dp.is-fit-1 .sx-dp-pic img{height:clamp(72px,10vh,140px)}','.sx-dp.is-fit-1 .sx-dp-pic>.sx-small{-webkit-line-clamp:1}',
-    '.sx-dp.is-fit-2 .sx-dp-choose:has([data-dp-looks]:not([hidden])) :is(.sx-dp-flow,.sx-dp-taste,.sx-dp-incl,.sx-dp-more){display:none}',
-    '.sx-dp.is-fit-3 .sx-dp-why{display:none}','.sx-dp.is-fit-4 .sx-dp-title{font-size:clamp(32px,3vw,42px)}','.sx-dp.is-fit-5 .sx-dp-look-note{display:none}',
-  ])assert.ok(css.includes(rule),rule);
-  // 재는 법: 고르기 칸의 내용이 칸을 넘는 몫이 설명 칸 아래 여백보다 클 때만(그때 설명 칸이 굴러간다), 휴대폰 · 세로 화면은 쓰지 않고, 「자세히」를 편 동안은 접은 채로 잰다.
-  assert.ok(views.includes("const FIT=['is-fit-1','is-fit-2','is-fit-3','is-fit-4','is-fit-5'];"));
-  assert.ok(views.includes("if(!box||box.hidden||matchMedia?.(JOURNAL_SHEET).matches){host.classList.remove(...FIT);return;}"),'phones, portrait windows and the 「neither」 view carry no steps');
-  assert.ok(views.includes("const over=()=>box.scrollHeight-box.clientHeight-(parseFloat(getComputedStyle(sheet).paddingBottom)||0)>1;"));
-  assert.ok(views.includes("const more=$('[data-dp-more]'),open=!!more&&!more.hidden;if(open)more.hidden=true;"));
-  // 단계는 화면 하나로: 모든 안을 한 번씩 보여 재서 가장 많이 접어야 하는 안에 맞춘다(안을 넘길 때 윗부분이 63px 오르내렸다 — 다시 검수 FA3). 안을 넘길 때는 내리지 않는다.
-  assert.ok(views.includes("let level=keep?FIT.filter(step=>host.classList.contains(step)).length:0;"));
-  assert.ok(views.includes("for(const detail of details){details.forEach(el=>{el.hidden=el!==detail;});while(level<FIT.length&&over())host.classList.add(FIT[level++]);}"));
-  assert.ok(views.includes("details.forEach((el,i)=>{el.hidden=shown[i];});"),'what was hidden for measuring is put back');
-  // 「자세히」를 편 채 다시 재도 굴린 자리가 맨 위로 튀지 않는다(FA2).
-  assert.ok(views.includes("const top=sheet.scrollTop;")&&views.includes("if(sheet.scrollTop!==top)sheet.scrollTop=top;"));
-  // 다시 재는 때: 안을 바꿀 때(움직임을 걸기 전 · 단계 유지) · 펼침 · 모델 · 고름 · 보기 바꿈 · 사진을 못 받았을 때 · 창 크기 · 글꼴이 온 뒤. 떠날 때 창 크기 듣기를 거둔다.
-  for(const call of ["drawWork();fit({keep:true});","if(['more','note','casting','looks'].includes(act))fit();","syncLooks();fit();return;}","fit();return;\r\n    }".replace(/\r\n/g,views.includes('\r\n')?'\r\n':'\n'),"img.hidden=true;fit();","window.addEventListener('resize',refit);","document.fonts?.ready?.then(()=>{if(host.isConnected)fit();});","window.removeEventListener('resize',refit);"])assert.ok(views.includes(call),call);
+test('2판 ②: the sheets are a side panel on wide screens and a bottom dialog on phones; Back closes only the sheet, and a button close takes the history entry back',()=>{
+  const css=read('film.css'),views=read('film-views.mjs'),app=read('app.mjs');
+  assert.ok(css.includes('.sx-dp-panel{position:absolute;z-index:6;top:0;right:0;bottom:0;width:min(560px,72%);'),'wide: it covers the right of the stage, the strip stays behind');
+  assert.match(css,/@media \(max-width:820px\),\(max-aspect-ratio:1\/1\)\{[^@]*\.sx-dp-panel\{position:fixed;z-index:57;top:auto;left:0;right:0;bottom:0;width:auto;max-height:86vh;/,'phones: a bottom sheet');
+  // 휴대폰에서만 대화상자(가림막 · 뒤 inert · 문서 잠금), 넓은 화면은 모달이 아니다.
+  assert.ok(views.includes("const box=ui.sheet?$(`[data-dp-sheet=\"${CSS.escape(ui.sheet)}\"]`):null,on=!!box&&phone();"));
+  assert.ok(views.includes("if(el===box&&on){el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');}"));
+  // 뒤로 가기: 손님이 열 때만 한 칸 넣고(저절로 연 판 · 다시 그려 연 판은 넣지 않는다), 단추로 닫으면 그 칸을 뺀다.
+  assert.ok(views.includes("if(useHistory&&phone()&&!pushed()){try{history.pushState({...(history.state||{}),sxDpSheet:true},'');}catch{}}"));
+  assert.ok(views.includes("if(!pop&&pushed()){try{history.back();}catch{}}"));
+  assert.ok(views.includes("const onPop=()=>{if(ui.sheet&&!pushed())closeSheet({pop:true});};"));
+  assert.ok(views.includes("if(ui.sheet)openSheet(ui.sheet,{quiet:true});else if(useHistory&&pushed()){try{history.back();}catch{}}"),'a redraw keeps an open sheet; a closed one leaves no entry behind');
+  assert.ok(app.includes("else if(history.state?.sxDpSheet){try{history.back();}catch{}}"),'leaving the direction screen (send, a changed proposal) takes the entry back');
+  assert.ok(read('demo-film.mjs').includes('handle=mountDirection(root,info,{ui:{},history:false});'),'the example never adds entries — its Back always leaves the example');
+  // Esc 차례: 확인 창 → 나눈 말 · 의뢰서 서랍 → 「더 보기」 → 판(앞의 것이 열려 있으면 앱의 Esc 듣개에 맡긴다).
+  assert.ok(views.includes("if(document.querySelector('dialog[open],.sx-round-sheet[open],[data-journal].is-open,[data-brief].is-open,.sx-more:not([hidden])'))return;"));
+  assert.ok(views.includes("addEventListener('keydown',onKey,true);")&&views.includes("removeEventListener('keydown',onKey,true);"),'it listens first and stops a key it used');
 });
-
 test('with nothing picked the summary stays on one line at any sheet width, picks show in full once folded, and the money row never lets two values touch',()=>{
   const css=read('film.css');
   // 「직접 고르기」의 왼쪽 여백이 뒤에 오는 단추 규칙(padding:2px 0)에 덮여 0이 됐고(칸 420px에서 요약과 1.7px), 여백을 살리면 줄이 꺾여 22px가 늘었다(F3).
@@ -167,7 +161,7 @@ test('with nothing picked the summary stays on one line at any sheet width, pick
   assert.ok(css.includes('.sx-dp-look:has([data-dp-looks][hidden]) .sx-dp-look-say.is-picked>b{white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all}'));
   assert.ok(css.includes('.sx-dp-look-hint{white-space:pre}'));
   const views=read('film-views.mjs');
-  assert.ok(views.includes("box.querySelector('.sx-dp-look-say')?.classList.toggle('is-picked',!!(now.outfit||now.hair));"));
+  assert.ok(views.includes("lookBoxEl.querySelector('.sx-dp-look-say')?.classList.toggle('is-picked',any);"),'the photo order model card marks a pick the same way');
   assert.ok(css.includes('.sx-dp-look-row>.sx-dp-look-open{flex:none;margin-left:8px}'),'the button keeps its gap whatever comes later in the file');
   // 값 줄: 칸이 글 너비보다 좁아지지 않고 늘 10px 띄운다(칸 400px · 글자 23.8px에서 「11월 21일」과 「2회」가 1px였다, F4).
   assert.ok(css.includes('.sx-dp-kv{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));column-gap:10px;'));
@@ -264,12 +258,13 @@ test('after the model is set, the journal and the desk show the picked outfit an
   assert.equal(deskModel(set({outfit:'',hair:''})).modelProposal.lookText,undefined);
   assert.doesNotMatch(deskView({...deskModel(set({outfit:'',hair:''})),queue:[]}),/data-desk-model-look/);
   assert.equal(deskModel(photoProject()).modelProposal.lookText,undefined,'an open proposal shows nothing yet');
-  // 첫 장 카드: 고른 것이 있으면 사진 상품에도 같은 한 줄과 그 옷 사진(다 맡겼으면 줄이 없다 — 위 시험).
+  // 첫 장 카드(2판 ③ — 지난 결정 줄의 모델 칩): 고른 것이 있으면 사진 상품에도 그 옷 사진과 같은 한 줄(다 맡겼으면 줄이 없다 — 위 시험).
   const sheet=set({outfit:'look-2',hair:''});sheet.studio.strategy.data.castingSelection={modelId:'F02',outfit:'look-2',hair:''};
   sheet.studio.scenes=[{id:'s1',revision:1,title:'컷 1',description:'캔을 든 반신',duration:3}];sheet.studio.request.rounds=[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}];
-  assert.match(draftView(draftModel(sheet)),/<img src="\.\/assets\/casting\/photos\/f02-look-2\.webp" alt="" class="is-outfit"><span class="sx-small"><b>하린<\/b> [^<]*<span class="sx-draft-look">옷 스트라이프 원피스 · 머리 맡김<\/span>/);
+  const html=draftView(draftModel(sheet));
+  assert.match(html,/<span class="sx-fold-ico"><img src="\.\/assets\/casting\/photos\/f02-look-2\.webp" alt="" loading="lazy" decoding="async"><\/span><span class="sx-fold-t"><small>모델<\/small><span>하린<\/span>/);
+  assert.match(html,/<p class="sx-small sx-draft-look"><span>옷 스트라이프 원피스 · 머리 맡김<\/span>/);
 });
-
 test('the card row uses the card width and the shared look styles are not tied to the direction sheet',()=>{
   const css=read('film.css');
   // min-width:0 — 카드는 grid라 이것이 없으면 고른 이름(한 줄 글)만큼 줄이 넓어져 휴대폰 화면이 가로로 넘친다(Fable 5.2 F1 — 이름이 긴 모델, 390 폭에서 106px).
@@ -318,9 +313,10 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   // 첫 장 화면.
   const d=draftModel(photo);assert.equal(d.photo,true);assert.equal('photo' in draftModel(film),false,'a film order keeps the earlier shape');
   const html=draftView(d);
-  assert.match(html,/<div class="sx-draft sx-dr  is-photo" data-draft/);
-  assert.match(html,/<p class="sx-small">첫 장 · 1판 · 1장<\/p>/);
-  assert.match(html,/<span class="sx-small" data-cut-sec><\/span>/,'no seconds on a photo');
+  assert.match(html,/^<div class="sx-room sx-draft is-images is-photo" data-room-a data-draft data-state="images"/);
+  assert.match(html,/<p class="sx-small sx-cut-facts">첫 장 · 1판 · 1장<\/p>/);
+  assert.match(html,/<b data-cut-no>01<\/b> \/ 01<\/p>/);assert.doesNotMatch(html,/data-cut-sec|data-tc|data-draft-do="play"/,'no seconds, clock or playback on a photo');
+  assert.match(html,/<i class="is-you" aria-hidden="true"><\/i>내 차례<span>첫 장 확인<\/span><\/p>/,'the turn line names the first sheet, with no 1/3 count');
   assert.match(html,/첫 장으로 방향을 맞춰요\. 의견을 주시면 그 결로 나머지 장을 만들어요\./);
   assert.match(html,/data-decide-note>첫 장을 보고 의견을 남겨 주세요\.<\/p>/);
   assert.match(html,/data-draft-do="approve"><span>이 첫 장대로 진행<\/span>/);
@@ -328,7 +324,7 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   assert.match(html,/이 장에서 무엇을 바꾸면 좋을까요\?/);
   assert.doesNotMatch(html,/영상 전 확인|움직이는 동안|제작 시작|컷을 하나씩|장면 이미지/);
   const filmHtml=draftView(draftModel(film));
-  assert.match(filmHtml,/<div class="sx-draft sx-dr " data-draft/);assert.match(filmHtml,/영상 전 확인 <b class="sx-no">3\/3<\/b>/);assert.match(filmHtml,/data-draft-do="approve"><span>이대로 제작 시작<\/span>/);assert.match(filmHtml,/aria-label="1번 컷, 3\.0초"/);
+  assert.match(filmHtml,/^<div class="sx-room sx-draft is-images" data-room-a data-draft data-state="images"/);assert.match(filmHtml,/장면 이미지 확인 <b class="sx-no">3\/3<\/b>/);assert.match(filmHtml,/data-draft-do="approve"><span>이대로 제작 시작<\/span>/);assert.match(filmHtml,/aria-label="1번 컷, 3\.0초"/);
   // 일지: 사진 상품의 그림 판은 「장면 이미지」가 아니라 「첫 장」이다.
   assert.equal(journalModel(photo).items.find(item=>item.id==='r:1').what,'첫 장 1판을 보냈어요');
   const closed=journalModel(sheet('photo',{feedbackAt:'2026-11-12T03:30:00.000Z',changes:2,approvedAt:'2026-11-12T04:00:00.000Z'})).items;
@@ -337,13 +333,13 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   assert.equal(journalModel(film).items.find(item=>item.id==='r:1').what,'장면 이미지 1판을 보냈어요');
   // 듣개 · 승인 창 · 꾸밈 · 영어.
   const views=read('film-views.mjs'),app=read('app.mjs');
-  assert.match(views,/\$\('\[data-cut-sec\]'\)\.textContent=d\.photo\?'':secs\(cut\.seconds\);/);
-  assert.match(views,/d\.photo\?t\('다 확인하셨어요\. 이대로 괜찮으면 이 첫 장대로 진행해요\.'\):script\?/);
+  assert.ok(views.includes("const sec=$('[data-cut-sec]');if(sec)sec.textContent=secs(cut.seconds);"),'the seconds line is only drawn for films');
+  assert.match(views,/photo\?t\('다 확인하셨어요\. 이대로 괜찮으면 이 첫 장대로 진행해요\.'\):script\?/);
   // 사진 말은 그림이 붙은 판(첫 장)에만 — 글만 든 판은 방 · 일지 · 대본 장과 같이 「글 콘티」 말 그대로다(카본 A1 · Fable F4: 같은 판을 두 이름으로 부르지 않는다).
   const text=project({answers:{package:'photo',models:['F02']},casting:{modelId:'F02'},scenes:[{id:'s1',revision:1,title:'첫 장',description:'캔을 든 반신',duration:3}],rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'2026-11-12T03:00:00.000Z'}]});
   assert.equal('photo' in draftModel(text),false);
   const textHtml=draftView(draftModel(text));
-  assert.match(textHtml,/<div class="sx-draft sx-dr is-script" data-draft/);assert.match(textHtml,/글 콘티 1판/);assert.match(textHtml,/<span>이대로 장면 이미지 만들기<\/span>/);assert.doesNotMatch(textHtml,/첫 장 · 1판|is-photo/);
+  assert.match(textHtml,/^<div class="sx-room sx-draft is-script" data-room-a data-draft data-state="script"/);assert.match(textHtml,/글 콘티 확인 <b class="sx-no">2\/3<\/b>/);assert.match(textHtml,/<span>이대로 장면 이미지 만들기<\/span>/);assert.doesNotMatch(textHtml,/첫 장 · 1판|is-photo/);
   assert.equal(journalModel(text).items.find(item=>item.id==='r:1').what,'글 콘티 1판을 보냈어요');
   // 방의 큰 그림 칸 설명(F2): 사진 상품은 움직임 · 장면 이미지 · 완성 영상을 말하지 않는다.
   assert.match(room,/<p class="sx-small sx-room-cap">첫 장 1판 · 1장<\/p>/);assert.doesNotMatch(room,/움직이는 동안/);
@@ -366,7 +362,6 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   for(const key of ['첫 장을 확인했어요. 결제가 확인되면 나머지 장을 만들어요.','첫 장을 확인했어요. 이 결로 나머지 장을 만들어요.','첫 장 {round}판 · {count}장','저희가 만든 광고의 한 장면이에요. 「霜の肌理」 홀리데이 기프트 · 가상 브랜드로 만든 자체 작품'])assert.ok(read('i18n/en.mjs').includes(`"${key}":`),key);
   assert.doesNotMatch(read('i18n/en.mjs'),/이대로 첫 장 만들기|이대로 괜찮으면 첫 장을 만들어요/,'the half-renamed text sheet strings are gone');
   assert.match(app,/photo\?t\('아직 확인하지 않은 \{count\}장도 이대로 진행해요\.',\{count:rest\}\):t\('아직 확인하지 않은 컷 \{count\}개도 이대로 만들어요\.',\{count:rest\}\)/);
-  assert.match(read('film.css'),/\.sx-draft\.is-photo \.sx-strip-tc\{display:none\}/);
   const en=read('i18n/en.mjs');
   for(const key of ['첫 장이 도착했어요','첫 장 보기','사진이 도착했어요','사진 보기','{n}번째 장','{total}장 중 {count}장을 확인하셨어요.','첫 장 · {round}판 · {count}장','이 첫 장대로 진행','사진 목록','아직 확인하지 않은 {count}장도 이대로 진행해요.'])assert.ok(en.includes(`'${key}':`)||en.includes(`"${key}":`),key);
   assert.ok(en.includes('[`stage${C}사진 · 납품`]:'));

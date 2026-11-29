@@ -104,11 +104,12 @@ test('the room screen: the model scene takes its large cut through srcset, and e
     const html=roomView(info);assert.match(html,/<section class="sx-room-a" data-stage="fall">/);assert.match(html,/data-room-title/);assert.doesNotMatch(html,/is-no-screen/);
     assert.doesNotMatch(html,/w-(?:gift|vest)|<div class="sx-room-screen">/,'there is no example or empty screen before actual work arrives');
   }
-  // 받은 자료의 첫 사진은 대체 순서의 한 자리다. 다만 시안처럼 보이지 않는다 — 재생 표 · 「보기」 · 설명 글이 없다.
+  // 받은 자료의 첫 사진은 대체 순서의 한 자리다. 다만 시안처럼 보이지 않는다 — 재생 표 · 「보기」가 없고, 붙는 글은 손님 자료라는 이름표 하나다(작품 세 편 판 후속 F3).
   const files=roomView(project({files:['/m/a.jpg','/m/b.jpg']}));
   const stage=files.match(/<div class="sx-room-stage" data-room-stage>[\s\S]*?<\/div>\n/)?.[0];assert.ok(stage);
   assert.match(stage,/^<div class="sx-room-stage" data-room-stage><img class="sx-q-fill" src="(?:http:\/\/localhost)?\/m\/a\.jpg" data-cap alt="" decoding="async">/);
-  assert.doesNotMatch(stage,/sx-room-play|data-room-go="review"|sx-room-cap/,'request attachments are not presented as a delivered preview');
+  assert.doesNotMatch(stage,/sx-room-play|data-room-go="review"|작업 중인 화면/,'request attachments are not presented as a delivered preview');
+  assert.match(stage,/<p class="sx-small sx-room-cap" data-room-file-cap><b>보내 주신 자료예요<\/b><\/p>/,'the one line on it says the customer sent it');
   assert.match(briefView(project({files:['/m/a.jpg','/m/b.jpg']})),/<img src="\/m\/a\.jpg"[\s\S]*<img src="\/m\/b\.jpg"/,'both attachments remain in the request details (the brief drawer)');
   const views=read('film-views.mjs'),legacy=read('views.mjs'),persona=read('persona-view.mjs');
   assert.ok(views.includes('<img class="sx-q-fill" src="${esc(pics[0])}" data-cap alt="" decoding="async">')&&views.includes('const stageImg=src=>`<img class="sx-q-fill" src="${esc(src)}" data-cap alt="" decoding="async">`;'),'work news and the stage pictures (attachment, direction, first sheet)');

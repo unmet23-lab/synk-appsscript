@@ -33,11 +33,11 @@ const words=html=>html.replace(/<span class="sx-hall-tag">[^]*?<\/span><\/span>/
 test('the room root keeps its pinned prefix and carries data-room-a; the screens that only watch keep their own root',()=>{
   const room=projectView(state(making()));
   assert.match(room,/<div class="sx-room" data-state="make" data-room-a>/);
-  // 영상 확인 · 1차안은 방 뿌리(data-room-a)를 그리지 않는다.
+  // 영상 확인은 방 뿌리(data-room-a)를 그리지 않는다. 1차안(글 콘티 · 장면 이미지)은 2판 ③부터 방 틀이다(뿌리 접두 sx-draft는 그대로).
   const review=projectView(state(project({status:'confirmed',approvedAt:at(-100),rounds:[round('images',{approvedAt:at(-100)})]},{stage:'review',versions:[video('v1','1차 시안')]}),{tab:'review'}));
   assert.doesNotMatch(review,/data-room-a|data-day/);
   const draft=projectView(state(project({status:'confirmed',rounds:[round('script')]}),{tab:'draft'}));
-  assert.doesNotMatch(draft,/data-room-a|data-day/);
+  assert.match(draft,/^<div class="sx-room sx-draft is-script" data-room-a data-draft data-state="script"/);assert.doesNotMatch(draft,/data-day|\sstyle="/);
   // CSP(style-src 'self'): 그린 글에 style 속성이 없다.
   assert.doesNotMatch(room,/\sstyle="/);
 });
@@ -155,7 +155,7 @@ test('the day look is gone everywhere, and its hooks (address bar colour, echo t
   assert.match(views,/if\(shelf&&!wholeRows\.has\(shelf\.dataset\.journalId\)\)shelf\.classList\.add\('is-on-shelf'\);/);
   assert.match(app,/function openJournal\(\{target='',opener=null\}=\{\}\)\{\s+if\(target\)keepWhole\(target\);/);
   // 캐시 판을 올렸다(바뀐 화면 모듈과 스타일을 새로 받게).
-  assert.match(read('sw.js'),/const CACHE = 'synk-pulse-shell-v81-example-20261126';/);
+  assert.match(read('sw.js'),/const CACHE = 'synk-pulse-shell-v82-room-pan2-20261127';/);
 });
 
 // 처음 보는 사람용 낱말(11-21 「처음 보는 사람이 더 이해하기 좋게」): 맹검이 모른다고 짚은 말을 바꿨다.

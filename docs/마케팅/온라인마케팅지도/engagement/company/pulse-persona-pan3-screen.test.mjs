@@ -11,7 +11,7 @@ import {randomUUID} from 'node:crypto';
 globalThis.location??=new URL('http://localhost/pulse-app/');
 const {emptyAnswers,briefRows,slotCount,PERSONA_SLOTS,isPersonaSlot,personaKindLabel}=await import('./public/pulse-app/request-data.mjs');
 const {roomModel,journalModel,draftModel,deskModel,deskChecks}=await import('./public/pulse-app/room-view.mjs');
-const {roomView,briefView}=await import('./public/pulse-app/film-views.mjs');
+const {roomView,briefView,draftView}=await import('./public/pulse-app/film-views.mjs');
 const {personaModel,personaCard,personaLine,personaScreen,personaJournal,personaCopy,PERSONA_CONFIRM_OF,STATUS_LINE}=await import('./public/pulse-app/persona-view.mjs');
 const {deskView}=await import('./public/pulse-app/desk-view.mjs');
 const {setLocale,locale}=await import('./public/pulse-app/i18n.mjs');
@@ -178,7 +178,10 @@ test('1차안: 이번 광고 사용을 확인해 붙은 인물이면 모델 칸 
   const other=project({persona:view('ready',{turn:'done'}),state:'script',castingSelection:{personaRef:{personaId:ID,revisionId:'66666666-6666-4666-8666-666666666666'}}});
   other.studio.scenes=p.studio.scenes;other.studio.request.rounds=p.studio.request.rounds;
   assert.equal(draftModel(other).persona,undefined,'다른 판을 가리키면 그리지 않는다(서버 가드가 막는 판)');
-  assert.ok(read('film-views.mjs').includes("t('이번 광고에 쓰기로 하신 맞춤 인물')"));
+  // 2판 ③: 1차안의 지난 결정 줄에서 모델 칸 자리에 그 인물의 기준 얼굴과 이름이 선다(「다른 모델로 바꾸기」는 없다).
+  const html=draftView(d);
+  assert.ok(html.includes('<span class="sx-fold is-status is-done"><span class="sx-fold-ico"><img src="'+look[0].url+'" alt="" loading="lazy" decoding="async"></span><span class="sx-fold-t"><small>인물</small><span>하루</span></span></span>'));
+  assert.doesNotMatch(html,/data-draft-do="recast"/);
 });
 
 test('승인 · 고칠 점은 서버가 계산한 차례와 화면 요청 키로 — 같은 차례 같은 결정은 같은 키, 새 판은 다시 읽고 알린다, 쓰던 고칠 점이 있으면 승인 안 함',()=>{

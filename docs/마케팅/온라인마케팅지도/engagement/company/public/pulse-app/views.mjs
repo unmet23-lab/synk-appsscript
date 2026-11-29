@@ -430,7 +430,8 @@ export function roomBriefView(s){if(!s.project||!isCustomerRoom(s))return '';ret
 // 고객 방(의뢰 흐름)
 function customerRoom(s){
   const p=s.project;
-  if(roomTab(s.tab)==='draft'){const d=draftModel(p);if(d)return draftView(d,{top:alertBox(s),journal:journalOf(s,'side',{tab:'draft'})});}
+  // 1차안(2판 ③): 방 틀 그대로 — 나눈 말은 서랍(옛 왼쪽 단 side를 거뒀다), 차례 · 고른 방향 · 결제 · 받으실 날은 방 자료(roomInfo)에서.
+  if(roomTab(s.tab)==='draft'){const d=draftModel(p);if(d)return draftView(d,{top:alertBox(s),journal:journalOf(s,'drawer',{tab:'draft'}),room:roomInfo(s)});}
   // 방향과 모델: 열린 제안이면 늘, 고른 뒤에는 「다시 고르기」(판이 오기 전까지)로 연다.
   // 제안이 바뀌었으면(안 id가 다르면) 옛 화면 상태(모델 · 펼침 · 둘 다 아니에요)를 그리기 전에 버린다(11-07 검수).
   const info=roomInfo(s);if(info.direction&&(info.state==='direction'||s.tab==='pick'&&info.direction.canPick)){const key=info.direction.options.map(o=>o.id).join(',');return directionScreen(info,{top:alertBox(s),ui:s.directionUi?.key===key?s.directionUi:{},journal:journalOf(s,'drawer',{tab:'pick'})});}

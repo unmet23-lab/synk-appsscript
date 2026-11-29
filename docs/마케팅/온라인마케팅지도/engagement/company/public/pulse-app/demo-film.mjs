@@ -193,10 +193,11 @@ export function mountFilmDemo(host,{internal=false,start='',onLeave,extra=[]}={}
     if(id==='request'){handle=mountRequestFlow(root,{backend:demoBackend(),onRoom:()=>go('room'),onExit:()=>go('room')});return;}
     if(id==='direction'){
       const info=directionModel({title:ROOM.title,studio:{request:exampleRequest('direction')}});info.options=info.options.map(o=>({...o,src:DIRECTION_SHOTS[o.id]||''}));
-      root.innerHTML=directionView({...ROOM,state:'direction',stage:'draft',direction:info});root.querySelector('.sx-room')?.classList.add('is-example');
+      // 2판 ②: 방 틀 그대로(화면 안 머리 · 의뢰서 서랍). 판은 예시 밖으로 가는 뒤로 가기와 겹치지 않게 기록을 넣지 않는다(history:false).
+      root.innerHTML=directionView({...ROOM,state:'direction',stage:'draft',hasRound:false,direction:info},{bar:true})+exampleBrief();root.querySelector('.sx-room')?.classList.add('is-example');bindExampleBrief(root,say);
       root.addEventListener('submit',event=>{const kind=event.target.dataset?.form;if(kind!=='direction-pick'&&kind!=='direction-neither')return;event.preventDefault();event.stopPropagation();if(kind==='direction-pick')go('script');else say(NOT_REAL);});
-      handle=mountDirection(root,info,{ui:{}});
-      mountRoom(root,{animate:false,onGo:to=>{if(to==='request')go('request');else if(to==='check'||to==='room')go('room');},onContact:()=>say(NOT_REAL),onPaper:()=>say('예시 자료예요.')});return;
+      handle=mountDirection(root,info,{ui:{},history:false});
+      mountRoom(root,{animate:false,onGo:to=>{if(to==='request')openExampleBrief(root);else if(to==='check'||to==='room')go('room');},onContact:()=>say(NOT_REAL),onPaper:()=>say('예시 자료예요.')});return;
     }
     if(['room','ask','pay'].includes(id)){
       const stateName={room:'check',ask:'ask',pay:'pay'}[id],stage=id==='pay'?'draft':'check',more=id==='pay'?{pay:PAY,draft:SCRIPT,hasRound:true}:{};
@@ -208,10 +209,12 @@ export function mountFilmDemo(host,{internal=false,start='',onLeave,extra=[]}={}
     }
     // 글 콘티 · 장면 이미지도 다른 장면과 같은 머리(이름 · 단계 · 묻기)를 단다 — 손님 앱의 「← 현황」은 머리가 대신한다.
     const draftHead=exampleHead({...ROOM,stage:'draft',hasRound:true},{tab:'draft'});let headGo=to=>{if(to==='check'||to==='room')go('room');};
-    const sideJournal=(scene,all=false,talk=false)=>exampleJournal(scene,{place:'side',here:{tab:'draft'},all,talk}),bindDraftJournal=(root,scene)=>{let all=false,talk=false;bindExampleJournal(root,say,act=>{if(act==='talk')talk=!talk;else all=!all;const old=root.querySelector('[data-journal]'),box=document.createElement('div');box.innerHTML=sideJournal(scene,all,talk);old?.replaceWith(...[...box.children].filter(node=>node.matches('[data-journal]')));});};
+    // 2판 ③: 1차안도 방 틀이라 나눈 말은 서랍(머리 「나눈 말」), 지난 결정 줄의 방향 · 결제는 예시 방 자료에서.
+    const draftRoom=scene=>({manager:ROOM.manager,direction:{chosen:{name:'외계인 개',src:DIRECTION_SHOTS['demo-alien']}},payStatus:scene==='draft'?'confirmed':''});
+    const sideJournal=(scene,all=false,talk=false)=>exampleJournal(scene,{place:'drawer',here:{tab:'draft'},all,talk}),bindDraftJournal=(root,scene)=>{let all=false,talk=false;bindExampleJournal(root,say,act=>{if(act==='talk')talk=!talk;else all=!all;const old=root.querySelector('[data-journal]'),box=document.createElement('div');box.innerHTML=sideJournal(scene,all,talk);old?.replaceWith(...[...box.children].filter(node=>node.matches('[data-journal]')));});};
     if(id==='script'||id==='draft'){bindExampleBrief(root,say);const plain=headGo;headGo=to=>{if(to==='request')openExampleBrief(root);else plain(to);};}
-    if(id==='script'){root.innerHTML=draftView(SCRIPT,{head:draftHead,journal:sideJournal('script')})+exampleBrief();bindDraftJournal(root,'script');mountRoom(root,{animate:false,onGo:headGo,onContact:()=>say(NOT_REAL)});document.documentElement.classList.add('view-dr');handle=mountDraft(root,SCRIPT,{onBack:()=>go('room'),onApprove:()=>go('pay'),onSend:()=>go('room'),onRecast:()=>go('direction')});return;}
-    if(id==='draft'){root.innerHTML=draftView(DRAFT,{head:draftHead,journal:sideJournal('draft')})+exampleBrief();bindDraftJournal(root,'draft');mountRoom(root,{animate:false,onGo:headGo,onContact:()=>say(NOT_REAL)});document.documentElement.classList.add('view-dr');handle=mountDraft(root,DRAFT,{onBack:()=>go('room'),onApprove:()=>go('review'),onSend:()=>go('room')});return;}
+    if(id==='script'){root.innerHTML=draftView(SCRIPT,{head:draftHead,journal:sideJournal('script'),room:draftRoom('script')})+exampleBrief();bindDraftJournal(root,'script');mountRoom(root,{animate:false,onGo:headGo,onContact:()=>say(NOT_REAL)});handle=mountDraft(root,SCRIPT,{onBack:()=>go('room'),onApprove:()=>go('pay'),onSend:()=>go('room'),onRecast:()=>go('direction')});return;}
+    if(id==='draft'){root.innerHTML=draftView(DRAFT,{head:draftHead,journal:sideJournal('draft'),room:draftRoom('draft')})+exampleBrief();bindDraftJournal(root,'draft');mountRoom(root,{animate:false,onGo:headGo,onContact:()=>say(NOT_REAL)});handle=mountDraft(root,DRAFT,{onBack:()=>go('room'),onApprove:()=>go('review'),onSend:()=>go('room')});return;}
     if(id==='review'){state=exampleState();if(nextPanel){state.reviewPanel=nextPanel;nextPanel='';}bindProject(root);bindExampleBrief(root,say);bindExampleJournal(root,say,act=>{if(act==='talk')state.journalTalk=!state.journalTalk;else state.journalAll=!state.journalAll;drawProject(root,'review');});drawProject(root,'review');return;}
     if(id==='history'){state=asFinal(exampleState());bindProject(root);bindExampleBrief(root,say);bindExampleJournal(root,say,act=>{if(act==='talk')state.journalTalk=!state.journalTalk;else state.journalAll=!state.journalAll;drawProject(root,'history');});drawProject(root,'history');}
   }

@@ -79,14 +79,14 @@ test('new lines are the ones from staff after this device last saw the journal; 
 });
 
 // 2판 ①: 방의 일지도 단이 아니라 서랍이다(머리 「나눈 말」이 연다).
-test('one journal per screen, in its place: the room and direction and films drawer, the dark rooms side (E1)',()=>{
+test('one journal per screen, in its place: the room, direction, first draft (2판 ③) and films drawer, the video rooms side (E1)',()=>{
   const cases={
     check:[state(roomProject()),'drawer'],
     ask:[state(roomProject({asks:[{id:'a',label:'로고 파일',why:'끝 화면에 얹어요',status:'open',at:T(2)}]})),'drawer'],
     direction:[state(roomProject({status:'confirmed',directionProposal:direction})),'drawer'],
     pick:[state(roomProject({status:'confirmed',directionProposal:{...direction,status:'chosen',chosenId:'a',answeredAt:T(7)}}),{tab:'pick'}),'drawer'],
-    script:[state(roomProject({status:'confirmed',rounds:[round()]}),{tab:'draft'}),'side'],
-    images:[state(roomProject({status:'confirmed',rounds:[round('images')]}),{tab:'draft'}),'side'],
+    script:[state(roomProject({status:'confirmed',rounds:[round()]}),{tab:'draft'}),'drawer'],
+    images:[state(roomProject({status:'confirmed',rounds:[round('images')]}),{tab:'draft'}),'drawer'],
     review:[state(roomProject({status:'confirmed',approvedAt:T(12),rounds:[round('images')]},{stage:'review',versions:[video('v1','1차 영상')]}),{tab:'review'}),'side'],
     deliver:[state(full(),{tab:'history'}),'side'],
     films:[state(roomProject(),{tab:'films'}),'drawer'],

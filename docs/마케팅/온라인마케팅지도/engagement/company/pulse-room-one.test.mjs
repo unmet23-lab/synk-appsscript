@@ -215,8 +215,9 @@ test('photo orders say photo words while we prepare and make (판 2 Fable FA2)',
 
 test('argon 3a: the example draft scenes keep the head, the ask hint only while a preview is open, the wide-tablet films road, the delivery words',()=>{
   const demo=read('demo-film.mjs');
-  // 2판 ①: 예시 1차안 화면도 머리의 「의뢰서」가 열 서랍을 함께 그린다.
-  assert.match(demo,/root\.innerHTML=draftView\(SCRIPT,\{head:draftHead,journal:sideJournal\('script'\)\}\)\+exampleBrief\(\);bindDraftJournal\(root,'script'\);mountRoom\(root,/);assert.match(demo,/root\.innerHTML=draftView\(DRAFT,\{head:draftHead,journal:sideJournal\('draft'\)\}\)\+exampleBrief\(\);bindDraftJournal\(root,'draft'\);mountRoom\(root,/);
+  // 2판 ①: 예시 1차안 화면도 머리의 「의뢰서」가 열 서랍을 함께 그린다. 2판 ③: 나눈 말은 서랍, 지난 결정 줄은 예시 방 자료(draftRoom)에서.
+  assert.match(demo,/root\.innerHTML=draftView\(SCRIPT,\{head:draftHead,journal:sideJournal\('script'\),room:draftRoom\('script'\)\}\)\+exampleBrief\(\);bindDraftJournal\(root,'script'\);mountRoom\(root,/);assert.match(demo,/root\.innerHTML=draftView\(DRAFT,\{head:draftHead,journal:sideJournal\('draft'\),room:draftRoom\('draft'\)\}\)\+exampleBrief\(\);bindDraftJournal\(root,'draft'\);mountRoom\(root,/);
+  assert.match(demo,/const sideJournal=\(scene,all=false,talk=false\)=>exampleJournal\(scene,\{place:'drawer',here:\{tab:'draft'\},all,talk\}\)/);assert.doesNotMatch(demo,/classList\.add\('view-dr'\);handle=mountDraft/,'the first draft is no longer a dark-room screen');
   assert.match(read('film-views.mjs'),/const host=root\.querySelector\('\.sx-room,\.sx-shell,\.sx-draft'\)/);
   // 판 3b: 영상 의견 안내는 영상 화면 일지의 묻기 칸 아래 한 줄(D4), 승인 뒤 · 최종본에는 없다.
   const open=projectView(state(roomProject({status:'confirmed',rounds:[round('images')]},{stage:'review',versions:[preview]}),{tab:'review'}));
