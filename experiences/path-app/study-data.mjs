@@ -31,15 +31,15 @@ const KVAC_D4 = Object.freeze({
 });
 
 export const RULES = Object.freeze([
-  { id: 'finance-d2-local', kind: 'finance', visa: 'D-2', region: 'local', won: 16000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: MOJ_2026, checkedAt: '2026-11-29' },
-  { id: 'finance-d2-metro', kind: 'finance', visa: 'D-2', region: 'metro', won: 20000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: MOJ_2026, checkedAt: '2026-11-29' },
-  { id: 'finance-d4-local', kind: 'finance', visa: 'D-4', region: 'local', won: 8000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: KVAC_D4, checkedAt: '2026-11-29' },
-  { id: 'finance-d4-metro', kind: 'finance', visa: 'D-4', region: 'metro', won: 10000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: KVAC_D4, checkedAt: '2026-11-29' },
+  { id: 'finance-d2-local', kind: 'finance', visa: 'D-2', region: 'local', won: 16000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: MOJ_2026, checkedAt: '2026-11-30' },
+  { id: 'finance-d2-metro', kind: 'finance', visa: 'D-2', region: 'metro', won: 20000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: MOJ_2026, checkedAt: '2026-11-30' },
+  { id: 'finance-d4-local', kind: 'finance', visa: 'D-4', region: 'local', won: 8000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: KVAC_D4, checkedAt: '2026-11-30' },
+  { id: 'finance-d4-metro', kind: 'finance', visa: 'D-4', region: 'metro', won: 10000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: KVAC_D4, checkedAt: '2026-11-30' },
   // 몽골에서 신청할 때 잔고 증명서를 내는 방법. 대조에는 쓰지 않고 재정 칸 아래 안내로 보인다.
-  { id: 'finance-proof-mn-d2', kind: 'finance-proof', visa: 'D-2', issuedWithinDays: 14, heldDays: 30, status: 'in-force', basis: '2026-11-21', source: KVAC_D2, checkedAt: '2026-11-29' },
-  { id: 'finance-proof-mn-d4', kind: 'finance-proof', visa: 'D-4', issuedWithinDays: 14, heldDays: 30, status: 'in-force', basis: '2026-11-21', source: KVAC_D4, checkedAt: '2026-11-29' },
+  { id: 'finance-proof-mn-d2', kind: 'finance-proof', visa: 'D-2', issuedWithinDays: 14, heldDays: 30, status: 'in-force', basis: '2026-11-21', source: KVAC_D2, checkedAt: '2026-11-30' },
+  { id: 'finance-proof-mn-d4', kind: 'finance-proof', visa: 'D-4', issuedWithinDays: 14, heldDays: 30, status: 'in-force', basis: '2026-11-21', source: KVAC_D4, checkedAt: '2026-11-30' },
   // 계획 발표: 대조에는 쓰지 않고 안내 글로만 보인다. 시행일이 정해지면 in-force 규칙으로 바꾼다.
-  { id: 'finance-topik4-waiver', kind: 'finance-waiver', topik: 4, status: 'announced', basis: '2026-10-07', source: MOJ_2026, checkedAt: '2026-11-29' }
+  { id: 'finance-topik4-waiver', kind: 'finance-waiver', topik: 4, status: 'announced', basis: '2026-10-07', source: MOJ_2026, checkedAt: '2026-11-30' }
 ].map(Object.freeze));
 
 const L = (ko, en) => Object.freeze({ ko, en });
@@ -87,7 +87,7 @@ export const PROGRAMS = Object.freeze([
       'Freshman scholarships apply to the first semester only. TOPIK level 5 waives 50% of Tuition 2 (₩820,500 for humanities); level 6 waives the full first-semester tuition. Other levels may have Tuition 1 (₩375,000) waived within the budget. For March entry, the score report is due by 2026-12-23.'),
     applyOpens: null, applyRounds: [['2026-09-21', '2026-10-02'], ['2026-11-09', '2026-11-20']],
     applyNote: L('2027년 3월 입학 접수는 2026-11-20에 끝났어요. 9월 입학 요강은 아직 나오지 않았어요.', 'Applications for March 2027 closed on 2026-11-20. The guide for September entry has not been published yet.'),
-    certified: false, checkedAt: '2026-11-29', postedAt: '2026-11-21',
+    certified: false, checkedAt: '2026-11-30', postedAt: '2026-11-21',
     source: { title: L('전북대학교 2027학년도 전기 학부 외국인특별전형 모집요강', 'Jeonbuk National University, Spring 2027 undergraduate international admissions guide'), url: 'https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do' }
   },
   {
@@ -103,7 +103,7 @@ export const PROGRAMS = Object.freeze([
     scholarship: [],
     applyOpens: null, applyRounds: [['2026-11-30', '2026-12-11'], ['2026-12-12', '2026-12-25']],
     applyNote: L('봄학기 접수는 2026-11-30부터예요. 1차 마감은 12-11, 2차 마감은 12-25예요. 수업은 2027-03-02에 시작해요. 일정은 바뀔 수 있어요.', 'Spring term applications open on 2026-11-30. The first deadline is 12-11 and the second is 12-25. Classes start on 2027-03-02. Dates may change.'),
-    certified: false, checkedAt: '2026-11-29', postedAt: '2026-11-21',
+    certified: false, checkedAt: '2026-11-30', postedAt: '2026-11-21',
     source: { title: L('전북대학교 한국어학당 한국어 연수과정 안내', 'Jeonbuk National University Korean Language Institute program guide'), url: 'https://wz3.jbnu.ac.kr/lec_korean/10877/subview.do' }
   },
   {
@@ -122,7 +122,7 @@ export const PROGRAMS = Object.freeze([
     applyOpens: null, applyRounds: [['2026-11-23', '2026-11-27'], ['2026-12-28', '2026-12-31']],
     applyNote: L('1차 접수는 2026-11-23부터 11-27까지, 2차는 12-28부터 12-31까지예요. 방문이나 우편으로 접수해요. 요강 파일 이름에 「(안)」이 붙어 있어 일정이 바뀔 수 있어요.',
       'Round 1 runs 2026-11-23 to 11-27 and round 2 runs 12-28 to 12-31. Apply in person or by post. The guide file is marked as a draft, so dates may change.'),
-    certified: false, checkedAt: '2026-11-29', postedAt: '2026-11-21',
+    certified: false, checkedAt: '2026-11-30', postedAt: '2026-11-21',
     source: { title: L('원광대학교 2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강', 'Wonkwang University, Spring 2027 undergraduate international admissions guide'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786' }
   },
   {
@@ -140,7 +140,7 @@ export const PROGRAMS = Object.freeze([
       'The guide lists no scholarship for the language program itself. If you complete two or more terms and enter Wonkwang University as an undergraduate, the first semester’s tuition is fully waived.'),
     applyOpens: null, applyRounds: [['2026-12-01', '2026-12-24']],
     applyNote: L('봄학기 서류 접수는 2026-12-01부터 12-24까지예요. 수업은 2027-03-02에 시작해요. 일정은 바뀔 수 있어요.', 'Documents for the spring term are accepted from 2026-12-01 to 12-24. Classes start on 2027-03-02. Dates may change.'),
-    certified: false, checkedAt: '2026-11-29', postedAt: '2026-11-21',
+    certified: false, checkedAt: '2026-11-30', postedAt: '2026-11-21',
     source: { title: L('2026 원광대학교 한국문화교육센터 모집요강', 'Wonkwang University Korean Culture Education Center admissions guide, 2026'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060' }
   },
   {
@@ -158,7 +158,7 @@ export const PROGRAMS = Object.freeze([
       'These apply to the entry semester only. Every freshman gets 40% off tuition; TOPIK level 3 gets 50%, level 4 gets 70%, and level 5 or higher gets 100%. From the next semester, 25% to 100% is decided by TOPIK level and the previous semester’s grades.'),
     applyOpens: null, applyRounds: [['2026-10-12', '2026-10-21'], ['2026-12-01', '2026-12-11'], ['2027-01-04', '2027-01-13']],
     applyNote: L('1차 접수는 끝났어요. 2차는 2026-12-01부터 12-11까지, 3차는 2027-01-04부터 01-13까지예요. 서류는 기한까지 국제처에 도착해야 해요.', 'Round 1 has closed. Round 2 runs 2026-12-01 to 12-11 and round 3 runs 2027-01-04 to 01-13. Documents must arrive at the international office by the deadline.'),
-    certified: false, checkedAt: '2026-11-29', postedAt: '2026-11-21',
+    certified: false, checkedAt: '2026-11-30', postedAt: '2026-11-21',
     source: { title: L('2027학년도 전주대학교 전기 외국인 신 · 편입학 특별전형 모집요강', 'Jeonju University, Spring 2027 international admissions guide'), url: 'https://www.jj.ac.kr/global/admission/guidelines.do' }
   }
 ].map((p) => Object.freeze({ ...p, requires: Object.freeze(p.requires), costs: Object.freeze(p.costs), scholarship: Object.freeze(p.scholarship.map(Object.freeze)) })));

@@ -4,7 +4,7 @@
   "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do": {
    "꼴": "글",
    "받기": "fetch",
-   "본문해시": "85188d381caedef57d305fb399f165cd198e96bad3bd87ad2cfca377dd892b95",
+   "본문해시": "5a8aeac8ca979ff97dd0ddd1dfd9f17cda64329486cc7d772fd93e981c407abd",
    "첨부": {
     "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/359967/download.do": "1552b9190486d75dd0848f746df4789a2f1de442548145d97d029520c0424410",
     "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/359968/download.do": "b02f30d383344622bc4ccf94745e08dc89e7125f7c7c5edf449b5238608ee636",
@@ -13,71 +13,78 @@
     "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/359971/download.do": "b8382c4c1c92f7a11226dbd547722c52958f3c8063804bed14349b4591c4fa45",
     "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/359972/download.do": "ce79b289ebdf28825d12dbd5c643c67dd6c43598184f010823463ff671d58ea9"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060": {
    "꼴": "글",
    "받기": "fetch",
-   "본문해시": "ba5d3fd81968f8e8be22b5de9f59fe5876408dfdb8d95d4b942ad4a421c1af76",
+   "본문해시": "8837b4efcf7f1d682e8e1b0eb15dfd2208da4921d2726cbf7dea0fbf4ccf430b",
    "첨부": {
     "https://ipsi.wku.ac.kr/file/download.do?sfn=20241022014140551_1.+Application+for+Admission.docx&ofn=1.+Application+for+Admission.docx": "f1e0aacbae9f830c2ca977f1e4a78c32848b8d9d8e31dae30447775772cf611b",
     "https://ipsi.wku.ac.kr/file/download.do?sfn=20241022014140581_3.+Translator+Confirmation+Letter.docx&ofn=3.+Translator+Confirmation+Letter.docx": "c0acc7ef272256462f98b3f96616323c48b3477f1289ff6c0d9b6ab524c4f5e1",
     "https://ipsi.wku.ac.kr/file/download.do?sfn=20260323014403777_(%ed%95%9c%ea%b8%80)+26%ed%95%99%eb%85%84%eb%8f%84+%ed%95%9c%ea%b5%ad%eb%ac%b8%ed%99%94%ea%b5%90%ec%9c%a1%ec%84%bc%ed%84%b0+%eb%aa%a8%ec%a7%91%ec%9a%94%ea%b0%95_260319.pdf&ofn=(%ed%95%9c%ea%b8%80)+26%ed%95%99%eb%85%84%eb%8f%84+%ed%95%9c%ea%b5%ad%eb%ac%b8%ed%99%94%ea%b5%90%ec%9c%a1%ec%84%bc%ed%84%b0+%eb%aa%a8%ec%a7%91%ec%9a%94%ea%b0%95_260319.pdf": "37d0ca79236a76be8d254bf0ef0b9827f97bc361435bc511b78557562a0a84b9"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786": {
    "꼴": "글",
    "받기": "fetch",
-   "본문해시": "ac156d9330a4b36a20edf54a41baca0a720fb0d634f4ccbb6ff1d340a725faf3",
+   "본문해시": "71d988455d3683f9e443369ecf119d2564d3b493688fbd1aa7a682233c9e720c",
    "첨부": {
     "https://ipsi.wku.ac.kr/file/download.do?sfn=20261110073035343_(KOR)2027%ed%95%99%eb%85%84%eb%8f%84+1%ed%95%99%ea%b8%b0(3%ec%9b%94)+%ec%99%b8%ea%b5%ad%ec%9d%b8+%ed%95%99%eb%b6%80+%ec%8b%a0(%ed%8e%b8)%ec%9e%85%ed%95%99+%eb%aa%a8%ec%a7%91%ec%9a%94%ea%b0%95(%ec%95%88).pdf&ofn=(KOR)2027%ed%95%99%eb%85%84%eb%8f%84+1%ed%95%99%ea%b8%b0(3%ec%9b%94)+%ec%99%b8%ea%b5%ad%ec%9d%b8+%ed%95%99%eb%b6%80+%ec%8b%a0(%ed%8e%b8)%ec%9e%85%ed%95%99+%eb%aa%a8%ec%a7%91%ec%9a%94%ea%b0%95(%ec%95%88).pdf": "9a9a555d7dad66ef98af61c137d2470d20a62bacb60f8a631c6f477f345f09af",
     "https://ipsi.wku.ac.kr/file/download.do?sfn=20261110073035351_1.+%ec%9e%85%ed%95%99%ec%a7%80%ec%9b%90%ec%84%9c_Application+form.docx&ofn=1.+%ec%9e%85%ed%95%99%ec%a7%80%ec%9b%90%ec%84%9c_Application+form.docx": "b5e61d85d4f6ffca5e64ac8cab4b811daa9e1085f1418e5d3bc8c25506c09247",
     "https://ipsi.wku.ac.kr/file/download.do?sfn=20261110073035354_2.+%ea%b0%9c%ec%9d%b8%ec%a0%95%eb%b3%b4+%ec%88%98%ec%a7%91+%eb%b0%8f+%ec%9d%b4%ec%9a%a9%ec%97%90+%eb%8c%80%ed%95%9c+%eb%8f%99%ec%9d%98%ec%84%9c_Consent+to+collection+and+Use+of+Personal+Information.docx&ofn=2.+%ea%b0%9c%ec%9d%b8%ec%a0%95%eb%b3%b4+%ec%88%98%ec%a7%91+%eb%b0%8f+%ec%9d%b4%ec%9a%a9%ec%97%90+%eb%8c%80%ed%95%9c+%eb%8f%99%ec%9d%98%ec%84%9c_Consent+to+collection+and+Use+of+Personal+Information.docx": "d0ac4d0c67d218fcbd899c0ba7a21a59573c5a1b0db26c85200c36da3279364b",
     "https://ipsi.wku.ac.kr/file/download.do?sfn=20261110073035357_3.+%eb%b2%88%ec%97%ad%ec%9e%90%ed%99%95%ec%9d%b8%ec%84%9c_Translator+confirmation.docx&ofn=3.+%eb%b2%88%ec%97%ad%ec%9e%90%ed%99%95%ec%9d%b8%ec%84%9c_Translator+confirmation.docx": "23f051aceccfabe008f005f3a5a1789c302266c390ad7a27af9938ccf6fcc11c"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339487": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "386350232cc2662aaf6936ceb889c159ad5508015b62db76e634ff06758a1368",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339489": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "adea31b74a1ffae213e42c1c36f44962fd58f0406ab031bd0ce176407c4dd074",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339551": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "2aa1da660773273e8912587c1106be8df02f238d26bf64cb2d9f65aa33b92613",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
+  },
+  "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339567": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "6f2f759bb0059746affa0e913673124ee17ec39bd4b7d1961dd2fed8d40cde6c",
+   "첨부": {},
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://topik.mn/Home/Content/3": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "6023207c92f5fa1317c3166779936e813ea59308b9dda635dbce2027ba316192",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://topik.mn/ibt/Home/Content/3": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "f0448c81214038592fd0b66e82e4fb9c74c05ff00f8b298fb57005ab46456199",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.hikorea.go.kr/": {
    "꼴": "첫화면",
    "제목": "하이코리아",
    "받기": "브라우저",
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1": {
    "꼴": "글",
@@ -86,7 +93,7 @@
    "첨부": {
     "http://www.hancom.co.kr/downLoad.downPU.do?mcd=001": "93fdfdb22b85a64ef148c1df9e75ccf6a4a7136265606b39cfbe6fc0d584e28a"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.jj.ac.kr/global/admission/guidelines.do": {
    "꼴": "글",
@@ -98,66 +105,66 @@
     "https://www.jj.ac.kr/cms/etcResourceDown.do?site=%24cms%24OYGw9gRghiQ&key=%24cms%24BSREnLa1gtowlABATABjgdhoEAnAMdTQHmNkB7jMgnUuAjPWoKhrMgFV2CLk4CljgqDUB0ADgCYBmQA": "352e7c6992b14a8cc5e1a58d7cfa83a46bc88c4a82987d2bfc04fc28554ede56",
     "https://www.jj.ac.kr/cms/etcResourceDown.do?site=%24cms%24OYGw9gRghiQ&key=%24cms%24BSAp7B1LgVDYLaMJQAQCYAMCDsdAgE4Bjq6A8xwtrWAe43IJ1LgIz0aCoa3IBVdgi5OApY4Kg1AdAA4AmAZkA": "4a03b673a77ae525a988fc37c9b2b6bb60cba5798524fdfe496bd137a1d7b0d6"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.jj.ac.kr/global/campus/dormitory.do": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "eefaa63528247d486825661fffef09d5849dedd860d350e45c16b7f857f6b2d9",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.moj.go.kr/bbs/moj/182/572323/artclView.do": {
    "꼴": "글",
    "받기": "fetch",
-   "본문해시": "f2c8eaccd4e18d3c786868e2c492612943503867b9c7c060c34a07c4da717d9a",
+   "본문해시": "c66c17041823e4e5344d4b26dcf5ea1c2449f0fd3048001dc29efe7786577784",
    "첨부": {
     "https://www.moj.go.kr/bbs/moj/182/455427/download.do": "0b922d64a68541eaf94e1ba24550cef1b4b6b26d3d93efd7ab0785e6a8b1e3fc",
     "https://www.moj.go.kr/bbs/moj/182/455428/download.do": "54fe4e763e299b5f0e16987a85a51a1330a8d310693c1ea0f9fdc05d4e28a078"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.moj.go.kr/bbs/moj/182/603491/artclView.do": {
    "꼴": "글",
    "받기": "fetch",
-   "본문해시": "5e1f5af62679aacaa9e41fd1dc25848dcfc9348689e57404ea08f5f19c4b7f62",
+   "본문해시": "9144ec8c8bd4656e2a2668dddeb7c2780e0402e504a2ac6cdca3e059c42ac6ab",
    "첨부": {
     "https://www.moj.go.kr/bbs/moj/182/490757/download.do": "5e1b2c7aaa0ec61890fcb2062ff50b7d145749e4e440b4d785355f5d5dda531d",
     "https://www.moj.go.kr/bbs/moj/182/490758/download.do": "07a236cb26c8d874e5bbbf5c199699ce31a1bedd594bec6164d06b9a4b0af4b7"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.moj.go.kr/bbs/moj/182/611170/artclView.do": {
    "꼴": "글",
    "받기": "fetch",
-   "본문해시": "376da9b6172cceb2d54438484e59b70386dabce751386efc0a2745f63ee079a7",
+   "본문해시": "1cf793a342667360cc662a44253e4e24bc0260e3c5ce26215f8fd37257ccb3d3",
    "첨부": {
     "https://www.moj.go.kr/bbs/moj/182/500463/download.do": "44b1d4f8c77baa2aaf429d2d35e375983518e232ad885d34b0471f065bc6d587",
     "https://www.moj.go.kr/bbs/moj/182/500464/download.do": "b36287557f406eefa2aa0e196fa39121213f052b6f4aa186c513ed6342a7de51",
     "https://www.moj.go.kr/bbs/moj/182/500465/download.do": "b655913a23e57e462e62dbaf228e286dfe016d76ea40f0f0971ef6372bcc6537",
     "https://www.moj.go.kr/bbs/moj/182/500466/download.do": "bbd315b39c18a79a9a53dce3684ec42173a31614006e0ae00645fc9359ce3229"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.studyinkorea.go.kr/": {
    "꼴": "첫화면",
    "제목": "한국유학종합시스템",
    "받기": "fetch",
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.studyinkorea.go.kr/ko/life/residenceAndStayInfo.do": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "ed7a0051c1762745cac646d50bf7b9e9d93582a9c82ac3e40d5ef0228c1bd7b6",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4522&bbsId=BBSMSTR_000000000461&boardSort=3": {
    "꼴": "글",
    "받기": "fetch",
-   "본문해시": "fd15728ea11a0140a67ddbed300affab502781cbb48a833b0ff1ecfee68745f0",
+   "본문해시": "c5a1bd33d2ee3c452b766ccd23334ed931ab0559e1be715ce048f2d45947df2a",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.studyinkorea.go.kr/ko/plan/scholarship.do": {
    "꼴": "글",
@@ -167,36 +174,36 @@
     "https://www.studyinkorea.go.kr/public/v3/download/gks_undergraduate_user_guide.pdf": "c3d08641969b9adcb99a7e8bcff0848f4cf41c569c1c9e7d6be12dfcab11b7df",
     "https://www.studyinkorea.go.kr/file/srcFileDown.do?filename=FILE_202603160331261960.pdf&orgfilename=2026%EB%85%84%20%EC%A0%95%EB%B6%80%EC%B4%88%EC%B2%AD%EC%99%B8%EA%B5%AD%EC%9D%B8%EC%9E%A5%ED%95%99%EC%83%9D%20%EC%9A%B0%EC%88%98%EA%B5%90%ED%99%98%ED%95%99%EC%83%9D%20%EC%A7%80%EC%9B%90%EC%82%AC%EC%97%85%20%EC%88%98%ED%95%99%EB%8C%80%ED%95%99%20%EB%AA%85%EB%8B%A8.pdf&fileStorePath=fileStorePath": "c9c8c343f55cd710edac7f6c09cc922d569af354ac58776e712fdc36a394fe83"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.topik.go.kr/TWGUID/TWGUID0020.do?searchGubun=ALL": {
    "꼴": "글",
    "받기": "브라우저",
    "본문해시": "ae4602018698f259e470e5338a1fb0c97dc4b53b4341c39782d3a18edf92d081",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003": {
    "꼴": "글",
    "받기": "브라우저",
-   "본문해시": "46b0185e2aa5c1ea12d446085fe750ab19b7575ad15e6b6542398050fe7a654e",
+   "본문해시": "d2c501f0ad7600ae0b69560718d3f802cf361d9bc8d39b0bfe2f6f58fbc8b876",
    "첨부": {},
    "첨부제외": [
     "https://www.topik.go.kr/topik/cm/comm/download.do?atchFileId=e6DgXGmnqLQKjECulx2ykAb3t6tfTndmFMBhl%2FUyf9A%3D&fileSn=1"
    ],
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140008": {
    "꼴": "글",
    "받기": "브라우저",
-   "본문해시": "b44185dc3edf2a737e46ee39b29ed999cf34ec8bf3e1da6af6db55e870e0ae5d",
+   "본문해시": "1f42974a457c0ee6bffcc9650cdb6273d01843319dc492ce21245ab0b6805431",
    "첨부": {},
    "첨부제외": [
     "https://www.topik.go.kr/topik/cm/comm/download.do?atchFileId=e6DgXGmnqLQKjECulx2ykMwLccn4iKzp8iZccGy3EzY%3D&fileSn=1",
     "https://www.topik.go.kr/topik/cm/comm/download.do?atchFileId=e6DgXGmnqLQKjECulx2ykMwLccn4iKzp8iZccGy3EzY%3D&fileSn=2",
     "https://www.topik.go.kr/topik/cm/comm/download.do?atchFileId=e6DgXGmnqLQKjECulx2ykMwLccn4iKzp8iZccGy3EzY%3D&fileSn=3"
    ],
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.visaforkorea.mn/": {
    "꼴": "글",
@@ -206,7 +213,7 @@
     "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/instructions/document/Visa%20Free%20Countries.pdf": "6fb14cd5d6bf6d1ccbb0e3499ca3266eee79a0f41309187e594aa67305c9cf2c",
     "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/korea-visa-application-center-kvac-2025-info-sheet-compressed.pdf": "92e9466adadb23ef723b35b162f12a34b386cc0e6d7fd282f8e593da0537021e"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.visaforkorea.mn/important-notices": {
    "꼴": "글",
@@ -217,7 +224,7 @@
     "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/%EA%B2%B0%ED%95%B5%EC%A7%84%EB%8B%A8%EC%84%9C%20%EC%96%91%EC%8B%9D.pdf": "6d89e1fbab8980d8a1202944a7f7f4f57887d0c736634ead4c4b8d872eac93b2",
     "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/%EA%B2%B0%ED%95%B5%EC%A7%84%EB%8B%A8%20%EC%A0%88%EC%B0%A8%EB%8F%84%28Korea%20Pre-entry%20tuberculosis%20screening%20algorithm%29%20%283%29.pdf": "f9fecbbd91024a6a081c54dea7167085e1470e5c55459de6c4a5d904fb3fca37"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.visaforkorea.mn/ko/korean-language-trainee-d-4-1": {
    "꼴": "글",
@@ -233,7 +240,7 @@
    "첨부제외": [
     "https://www.visaforkorea.mn/ko/%EB%B2%88%EC%97%AD%EC%9E%90%20%ED%99%95%EC%9D%B8%EC%84%9C_1.pdf"
    ],
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.visaforkorea.mn/ko/study-visa-d-2-1d-2-4": {
    "꼴": "글",
@@ -246,7 +253,7 @@
     "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/2026-10/tb.pdf": "0f5633fad363f444d56826cc336d2f66d9a3bf54ebc2115929de7455e27db9cf",
     "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/%EB%B2%88%EC%97%AD%EC%9E%90%20%ED%99%95%EC%9D%B8%EC%84%9C_1.pdf": "92f7afbccfb18ce57ec1c57fa15c7d1277cb2f195fa83cc7f257d7a9d177baaa"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.visaforkorea.mn/service-fees": {
    "꼴": "글",
@@ -255,7 +262,7 @@
    "첨부": {
     "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/11%20KVACUB%20-%20Request%20for%20Refund%20Template_2.pdf": "7379719a2ada82b9a2bf171e0c6aaaa3969b6e0deacf73823d09584e15dc320e"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.visaforkorea.mn/visa-fee-0": {
    "꼴": "글",
@@ -264,27 +271,27 @@
    "첨부": {
     "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/instructions/document/Visa_Fee_by_Nationality-English-0110.pdf": "28090bf3ba7e1eabb40d065f4ddaea2c2bcb73b0ce4d7f7c7720f4c8da0f4610"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://www.work24.go.kr/": {
    "꼴": "첫화면",
    "제목": "고용24",
    "받기": "fetch",
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://wz3.jbnu.ac.kr/bbs/lec_korean/1603/400331/artclView.do": {
    "꼴": "글",
    "받기": "fetch",
-   "본문해시": "4617ba214c0440eec918d253c5aa39e636be219a6564179cb5b1d41986b64278",
+   "본문해시": "ced568c9593e50c099814612073a62bc3402ad242c8d791a4d273d186e8915a7",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://wz3.jbnu.ac.kr/lec_korean/10877/subview.do": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "3378ba927d1a5e8dc5c1ccaafeffd8eda64666be905dccff88df65bb4a04d39d",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://wz3.jbnu.ac.kr/lec_korean/10899/subview.do": {
    "꼴": "글",
@@ -293,21 +300,21 @@
    "첨부": {
     "https://wz3.jbnu.ac.kr/sites/lec_korean/images/translation1-1.pdf": "71e3e3c051fef24d1ea0b800f40c13b413a194818fb809e5fc599b59bfd35a61"
    },
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://wz3.jbnu.ac.kr/lec_korean/10901/subview.do": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "ea93a3f6659fe8167016441eedc43b09eec372b763e62ed390ffcbc60b7f58eb",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   },
   "https://wz3.jbnu.ac.kr/lec_korean/10927/subview.do": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "27ea2f2f3746856b0457b20188f22a6249f5ad2eb85b630dcadffd76a97032c0",
    "첨부": {},
-   "확정": "2026-11-29T12:41:00.281Z"
+   "확정": "2026-11-29T21:33:00.671Z"
   }
  },
  "항목": {
@@ -683,6 +690,18 @@
     "2026.10.07",
     "본인 또는 부모의 몽골 내 은행계좌 거래내역서",
     "본인 또는 부모의 몽골 은행잔고증명서"
+   ]
+  },
+  "visa-kvac-only-2027": {
+   "출처": [
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339567"
+   ],
+   "닻": [
+    "사증 대리신청 업체 등록 공고",
+    "사증 대리 신청업체 모집 공고문_20261123.hwp",
+    "бүртгэх тухай зарлал_20261123.doc",
+    "주몽골대한민국대사관은 첨부와 같이 사증 대리신청 업체를 모집합니다.",
+    "2026.11.23.(월) ~ 2026.12.07.(월)"
    ]
   },
   "wku-lang": {
