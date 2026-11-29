@@ -561,12 +561,14 @@
   },
   "jobs-jobseeker-d10": {
    "출처": [
-    "https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1"
+    "https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1",
+    "https://www.studyinkorea.go.kr/ko/life/residenceAndStayInfo.do"
    ],
    "닻": [
     "체류자격별 통합 안내 매뉴얼(최신)",
     "261116 체류민원 자격별 안내 매뉴얼.hwp",
-    "체류자격별 통합 안내 매뉴얼은 지침 변경 시 수정하여 등재하고 있으나"
+    "체류자격별 통합 안내 매뉴얼은 지침 변경 시 수정하여 등재하고 있으나",
+    "한 번에 6개월씩, 최대 2년까지 연장 가능"
    ]
   },
   "jobs-parttime-d2-d4": {
