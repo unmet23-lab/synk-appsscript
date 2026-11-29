@@ -42,33 +42,68 @@ function quote(value) {
 
 // 한 응답(literal 포함)을 바이트 단위로 정확히 잘라 낸다.
 function createReader(max = MAX_RESPONSE, maxLiteral = MAX_LITERAL) {
-  let buf = Buffer.alloc(0), pos = 0, need = 0;
+  const pending = [];
+  let head = 0, offset = 0;
+  let parts = [], size = 0, lineBytes = 0, need = 0;
+  const tooBig = () => fault('MAIL_LIMIT', '메일 서버 응답이 너무 커요.');
+
+  function take(end) {
+    const chunk = pending[head];
+    const part = chunk.subarray(offset, end);
+    size += part.length;
+    if (size > max) throw tooBig();
+    parts.push(part);
+    offset = end;
+    if (end === chunk.length) {
+      pending[head++] = null;
+      offset = 0;
+      if (head === pending.length) { pending.length = 0; head = 0; }
+    }
+    return part.length;
+  }
+
+  // literal 표기는 줄 끝에만 있다. 여러 조각에 걸쳐도 그 짧은 꼬리만 읽는다.
+  function literalSize() {
+    let remaining = Math.min(lineBytes, 26), tail = '';
+    for (let i = parts.length - 1; remaining > 0; i--) {
+      const part = parts[i], count = Math.min(remaining, part.length);
+      tail = part.toString('latin1', part.length - count) + tail;
+      remaining -= count;
+    }
+    const literal = /~?\{(\d{1,10})\+?\}\r\n$/.exec(tail);
+    return literal ? Number(literal[1]) : null;
+  }
+
   return {
-    push(chunk) { buf = buf.length ? Buffer.concat([buf, chunk]) : Buffer.from(chunk); },
+    push(chunk) { if (chunk.length) pending.push(Buffer.from(chunk)); },
     next() {
-      for (;;) {
+      while (head < pending.length) {
+        const chunk = pending[head];
         if (need > 0) {
-          if (buf.length - pos < need) return null;
-          pos += need; need = 0;
-        }
-        const end = buf.indexOf('\r\n', pos, 'latin1');
-        if (end < 0) {
-          if (buf.length > max) throw fault('MAIL_LIMIT', '메일 서버 응답이 너무 커요.');
-          return null;
-        }
-        const tail = buf.toString('latin1', Math.max(pos, end - 24), end);
-        const literal = /~?\{(\d{1,10})\+?\}$/.exec(tail);
-        if (literal) {
-          const size = Number(literal[1]);
-          if (size > maxLiteral) throw fault('MAIL_LIMIT', '메일 서버 응답이 너무 커요.');
-          need = size; pos = end + 2;
-          if (pos + need > max) throw fault('MAIL_LIMIT', '메일 서버 응답이 너무 커요.');
+          need -= take(Math.min(chunk.length, offset + need));
           continue;
         }
-        const response = buf.subarray(0, end + 2);
-        buf = buf.subarray(end + 2); pos = 0;
+        // 앞 조각의 CR과 이번 조각의 LF도 하나의 줄끝이다.
+        const splitCRLF = lineBytes > 0 && parts.at(-1).at(-1) === 13 && chunk[offset] === 10;
+        const end = splitCRLF ? offset : chunk.indexOf('\r\n', offset, 'latin1');
+        if (end < 0) {
+          lineBytes += take(chunk.length);
+          continue;
+        }
+        lineBytes += take(end + (splitCRLF ? 1 : 2));
+        const literal = literalSize();
+        lineBytes = 0;
+        if (literal !== null) {
+          if (literal > maxLiteral || size + literal > max) throw tooBig();
+          need = literal;
+          continue;
+        }
+        const response = parts.length === 1 ? parts[0] : Buffer.concat(parts, size);
+        parts = [];
+        size = 0;
         return response;
       }
+      return null;
     },
   };
 }
@@ -986,7 +1021,7 @@ async function readOriginal({box,ref,signal,connect,onCommand}) {
   }finally{await session.close();}
 }
 
-async function scanNaver({ box, credential, signal, commit, connect, onCommand, now = Date.now, reconnects = 2, batch = BATCH } = {}) {
+async function scanNaver({ box, credential, signal, commit, commitPages, connect, onCommand, now = Date.now, reconnects = 2, batch = BATCH } = {}) {
   if (!box || typeof box.id !== 'string' || !box.id) throw fault('VALUE', '메일함 정보를 확인해 주세요.');
   if (typeof commit !== 'function') throw fault('VALUE', '검사 결과를 저장할 곳이 필요해요.');
   const account = naverAccount(credential?.address, credential?.password);
@@ -1023,10 +1058,22 @@ async function scanNaver({ box, credential, signal, commit, connect, onCommand, 
       f.hi = info.uidnext ? info.uidnext - 1 : info.exists ? await highestUid(session, f.role === 'sent') : 0;
     } else if (f.uidvalidity !== info.uidvalidity) throw restartSignal();
     const uids = await searchUids(session, f.last + 1, f.hi, f.role === 'sent');
+    const pages = [];
+    async function flush() {
+      if (!pages.length) return;
+      const ready = pages.splice(0);
+      await commitPages(ready);
+      saved = ready.at(-1).cursor;
+    }
     for (let i = 0; i < uids.length; i += batch) {
       signal?.throwIfAborted();
       const chunk = uids.slice(i, i + batch);
-      const records = await fetchUids(session, chunk);
+      let records;
+      try { records = await fetchUids(session, chunk); }
+      catch (error) {
+        if (!signal?.aborted) await flush();
+        throw error;
+      }
       const messages = [], present = [];
       for (const uid of chunk) {
         const record = records.get(uid);
@@ -1037,7 +1084,12 @@ async function scanNaver({ box, credential, signal, commit, connect, onCommand, 
       }
       f.last = chunk[chunk.length - 1];
       f.seen = addUids(f.seen, present);
-      await save({ messages });
+      if (commitPages) {
+        pages.push({ messages, cursor:structuredClone(state) });
+        if (pages.length === 3 || i + batch >= uids.length) await flush();
+      } else {
+        await save({ messages });
+      }
     }
     f.last = Math.max(f.last, f.hi);
     f.done = true;

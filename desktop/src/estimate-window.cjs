@@ -2,15 +2,15 @@
 
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {createEstimateService}=require('./estimate-service.cjs');
+const {createBackgroundEstimateService}=require('./estimate-background.cjs');
 const {readClientConfig,configPath}=require('./estimate-auth.cjs');
 
-function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData,getBinding,getParent,serviceFactory=createEstimateService}){
+function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData,getBinding,getParent,serviceFactory=createBackgroundEstimateService}){
   const base=path.join(__dirname,'..','renderer','estimate');
   const entry=pathToFileURL(path.join(base,'index.html')).href;
   const allowed=new Set(['index.html','estimate.css','estimate-ui.js','estimate-demo.js'].map(name=>pathToFileURL(path.join(base,name)).href));
   allowed.add(pathToFileURL(path.join(__dirname,'..','assets','launcher','SUIT.woff2')).href);
-  let panel=null,service=null,bound=null,changeTimer=null;
+  let panel=null,service=null,bound=null,changeTimer=null,retiring=null;
   const current=()=>{const binding=getBinding();return !!bound&&!!binding&&binding.owner===bound.owner&&binding.generation===bound.generation;};
   const checked=event=>current()&&panel&&!panel.isDestroyed()&&event.sender===panel.webContents&&event.senderFrame===panel.webContents.mainFrame&&event.senderFrame.url===entry;
   function changed(){
@@ -19,7 +19,11 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
   }
   function clear(){
     bound=null;clearTimeout(changeTimer);changeTimer=null;
-    service?.close();service=null;
+    const closed=service?.close();service=null;
+    if(closed){
+      retiring=closed;
+      void closed.finally(()=>{if(retiring===closed)retiring=null;});
+    }
     const old=panel;panel=null;if(old&&!old.isDestroyed())old.destroy();
   }
   const denied=()=>({ok:false,code:'AUTH_CHANGED',message:'현재 로그인한 회원을 확인해 주세요.'});
@@ -41,6 +45,11 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
   async function open(){
     sync();const binding=getBinding();
     if(!binding)return denied();
+    if(retiring){
+      await retiring;
+      const latest=getBinding();
+      if(!latest || latest.owner!==binding.owner || latest.generation!==binding.generation)return denied();
+    }
     if(panel&&!panel.isDestroyed()){panel.show();panel.focus();return {ok:true};}
     const ses=session.fromPartition('estimate-private');
     ses.setPermissionRequestHandler((_wc,_permission,answer)=>answer(false));

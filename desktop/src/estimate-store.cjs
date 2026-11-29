@@ -10,19 +10,32 @@ const {originalMessageUrl}=require('./estimate-outlook.cjs');
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const mailboxId=(provider,subject)=>hash(provider+'\0'+subject);
 const workload = status => ['reply','promise','draft'].includes(status) ? 0 : status==='review' ? 1 : 2;
-function inspectStoredThread(messages,provider) {
-  if(provider!=='naver')return inspectThread(messages);
-  const folders=new Map();
+function naverScope(message) {
+  const ref=message.originalRef;
+  return ref?.folder && Number.isSafeInteger(ref.uidvalidity) && ref.uidvalidity>0 && Number.isSafeInteger(ref.uid) && ref.uid>0
+    ? JSON.stringify([ref.folder,ref.uidvalidity]) : '';
+}
+function canContinueNaver(messages) {
+  // A result can refer back to an old inquiry. Keep all original choices available if its timestamp is ambiguous.
+  const first=new Map();
   for(const message of messages){
-    const ref=message.originalRef;
-    const known=ref?.folder && Number.isSafeInteger(ref.uidvalidity) && ref.uidvalidity>0 && Number.isSafeInteger(ref.uid) && ref.uid>0;
-    folders.set(message,known ? JSON.stringify([ref.folder,ref.uidvalidity]) : '');
+    if(message.excluded || message.draft)continue;
+    const other=first.get(message.at);
+    if(!other){first.set(message.at,message);continue;}
+    const scope=naverScope(other);
+    if(!scope || scope!==naverScope(message))return false;
   }
+  return true;
+}
+function inspectStoredThread(messages,provider,continuation) {
+  if(provider!=='naver')return inspectThread(messages,undefined,undefined,continuation);
+  const folders=new Map();
+  for(const message of messages)folders.set(message,naverScope(message));
   // An IMAP UID has an order only within the same mailbox and UIDVALIDITY.
   const result=inspectThread(messages,undefined,(a,b)=>{
     const left=folders.get(a),right=folders.get(b);
     return left===right ? (left ? a.originalRef.uid-b.originalRef.uid : 0) : left.localeCompare(right);
-  });
+  },continuation);
   if(!result)return null;
   const evidenceAt=messages.find(m=>m.id===result.evidenceId)?.at;
   const tiedOriginals=new Map();
@@ -47,22 +60,32 @@ function secureAvailable(safe) {
   try { return safe?.isEncryptionAvailable() === true && safe.getSelectedStorageBackend?.() !== 'basic_text'; }
   catch { return false; }
 }
-function openVault({root,owner,safe,now=Date.now}) {
+function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=commit=>commit()}) {
   if(typeof owner!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(owner))throw fault('AUTH','로그인이 필요해요.');
   if(!secureAvailable(safe))throw fault('SECURE_STORAGE','이 기기의 보호 저장소에 연결할 수 없어요.');
   const dir=path.join(root,hash(owner));
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
   const {DatabaseSync}=require('node:sqlite');
   const db=new DatabaseSync(path.join(dir,'work.sqlite'));
+  const inspections=new Map();
+  let previousPage=new Map(), dataVersion;
   let key;
   function transaction(fn){
     db.exec('BEGIN IMMEDIATE');
-    try { const out=fn(); db.exec('COMMIT'); return out; }
-    catch(error){ db.exec('ROLLBACK'); throw error; }
+    try {
+      // A different connection can hold the writer lock while the main process revokes this login.
+      checkWrite();
+      const out=fn();
+      checkWrite();
+      commitWrite(()=>db.exec('COMMIT'));
+      return out;
+    }
+    catch(error){ inspections.clear(); db.exec('ROLLBACK'); throw error; }
   }
   try {
-    db.exec(`PRAGMA busy_timeout=5000;
-      CREATE TABLE IF NOT EXISTS vault(k TEXT PRIMARY KEY, v BLOB NOT NULL);
+    db.exec('PRAGMA busy_timeout=5000');
+    key=transaction(()=>{
+      db.exec(`CREATE TABLE IF NOT EXISTS vault(k TEXT PRIMARY KEY, v BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS boxes(id TEXT PRIMARY KEY, v BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS thread_choice(id TEXT PRIMARY KEY,box TEXT NOT NULL,v BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS thread_links(box TEXT NOT NULL, key TEXT NOT NULL, group_id TEXT NOT NULL,PRIMARY KEY(box,key));
@@ -74,17 +97,20 @@ function openVault({root,owner,safe,now=Date.now}) {
       CREATE INDEX IF NOT EXISTS thread_box ON threads(box,generation);
       CREATE TABLE IF NOT EXISTS staging(box TEXT NOT NULL,id TEXT NOT NULL,group_id TEXT NOT NULL,generation INTEGER NOT NULL DEFAULT 0,v BLOB NOT NULL,PRIMARY KEY(box,id));
       CREATE INDEX IF NOT EXISTS staging_group ON staging(box,group_id);`);
-    if(!db.prepare('PRAGMA table_info(staging)').all().some(col=>col.name==='generation')){
-      db.exec('ALTER TABLE staging ADD COLUMN generation INTEGER NOT NULL DEFAULT 0');
-    }
-    key=transaction(()=>{
+      if(!db.prepare('PRAGMA table_info(staging)').all().some(col=>col.name==='generation')){
+        db.exec('ALTER TABLE staging ADD COLUMN generation INTEGER NOT NULL DEFAULT 0');
+      }
       const old=db.prepare("SELECT v FROM vault WHERE k='key'").get();
       if(old){ const value=safe.decryptString(Buffer.from(old.v)); if(!/^[a-f0-9]{64}$/.test(value))throw Error('INVALID_DATA'); return Buffer.from(value,'hex'); }
       const newKey=crypto.randomBytes(32);
       db.prepare("INSERT INTO vault(k,v) VALUES ('key',?)").run(safe.encryptString(newKey.toString('hex')));
       return newKey;
     });
-  } catch(error){ db.close();throw fault('SECURE_STORAGE','이 회원의 보호된 자료를 열 수 없어요.'); }
+  } catch(error){
+    db.close();
+    if(error.code==='AUTH_CHANGED')throw error;
+    throw fault('SECURE_STORAGE','이 회원의 보호된 자료를 열 수 없어요.');
+  }
   function seal(purpose,value){
     const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
     cipher.setAAD(Buffer.from(owner+'|'+purpose));
@@ -210,6 +236,8 @@ function openVault({root,owner,safe,now=Date.now}) {
   function updateBox(id,fn){return transaction(()=>{const b=boxById(id);if(!b)throw fault('MISSING','등록한 메일함을 찾지 못했어요.');fn(b);saveBox(b);});}
   function joinGroups(box,from,to){
     if(from===to)return;
+    inspections.delete(from);
+    inspections.delete(to);
     const sourceThread=getThread(from), destinationThread=getThread(to);
     if(pendingMove(from) || sourceThread?.orderUncertain || destinationThread?.orderUncertain){
       db.prepare('INSERT OR IGNORE INTO pending_moves(box,id) VALUES(?,?)').run(box,to);
@@ -253,7 +281,8 @@ function openVault({root,owner,safe,now=Date.now}) {
   }
   function stageMessages(box,part,generation){
     const groups=new Set();
-    const previous=db.prepare('SELECT group_id FROM staging WHERE box=? AND id=?');
+    const appended=new Map();
+    const previous=db.prepare('SELECT group_id,generation FROM staging WHERE box=? AND id=?');
     const write=db.prepare('INSERT INTO staging(box,id,group_id,generation,v) VALUES(?,?,?,?,?) ON CONFLICT(box,id) DO UPDATE SET group_id=excluded.group_id,generation=excluded.generation,v=excluded.v');
     for(const entry of part.messages||[]){
       if(!entry || typeof entry.id!=='string'||!entry.id||typeof entry.threadId!=='string'||!entry.threadId||!Number.isFinite(entry.at))throw fault('MAIL_SHAPE','일부 메일을 읽지 못했어요.');
@@ -263,6 +292,7 @@ function openVault({root,owner,safe,now=Date.now}) {
         joinGroups(box.id,prior.group_id,grp);
       }
       if(prior)groups.add(prior.group_id);
+      if(prior?.generation===generation)inspections.delete(prior.group_id);
       groups.add(grp);
       const compact={id:entry.evidenceId?hash(entry.evidenceId):id,at:entry.at,...compactMessage(entry,hash)};
       if(prior && compact.id!==id){
@@ -293,27 +323,49 @@ function openVault({root,owner,safe,now=Date.now}) {
         }
       }
       write.run(box.id,id,grp,generation,seal('msg:'+box.id+id,compact));
+      if(inspections.has(grp)){
+        if(!appended.has(grp))appended.set(grp,[]);
+        appended.get(grp).push(compact);
+      }
     }
     for(const removed of part.removed||[]){
       const id=hash(removed),prior=previous.get(box.id,id);
       if(prior){
         groups.add(prior.group_id);
+        inspections.delete(prior.group_id);
         // A folder delta can announce removal well before the destination folder is read.
         db.prepare('INSERT OR IGNORE INTO pending_moves(box,id) VALUES(?,?)').run(box.id,prior.group_id);
       }
       db.prepare('DELETE FROM staging WHERE box=? AND id=?').run(box.id,id);
     }
     for(const group of groups){
-      if(!pendingMove(group))updateStagedThread(box,group,generation,false);
+      if(!pendingMove(group))updateStagedThread(box,group,generation,false,appended.get(group));
+      else inspections.delete(group);
       // An incremental Outlook page may contain the incoming message before the sent folder catches up.
       if(box.provider==='outlook' && part.cursor?.provider==='outlook' && !part.complete && !fullFolderScanPending(box)){
         db.prepare('INSERT OR IGNORE INTO pending_moves(box,id) VALUES(?,?)').run(box.id,group);
       }
     }
   }
-  function updateStagedThread(box,group,generation,final){
-    const rows=db.prepare('SELECT id,v FROM staging WHERE box=? AND group_id=? AND generation=?').all(box.id,group,generation);
-    const result=inspectStoredThread(rows.map(row=>unseal('msg:'+box.id+row.id,row.v)),box.provider);
+  function updateStagedThread(box,group,generation,final,appended){
+    let prior=inspections.get(group), messages=appended;
+    let canResume=messages && (box.provider!=='naver' || canContinueNaver(messages));
+    if(!prior || prior.generation!==generation || !canResume || !messages.every(message=>message.at>prior.lastAt)){
+      const rows=db.prepare('SELECT id,v FROM staging WHERE box=? AND group_id=? AND generation=?').all(box.id,group,generation);
+      messages=rows.map(row=>unseal('msg:'+box.id+row.id,row.v));
+      prior=null;
+      canResume=messages.length>1 && (box.provider!=='naver' || canContinueNaver(messages));
+    }
+    const state=prior?.state || {};
+    const result=inspectStoredThread(messages,box.provider,state);
+    inspections.delete(group);
+    if(canResume){
+      // Retain recent multi-message conversations only. Eviction and reopening both rebuild from the encrypted rows.
+      let lastAt=prior?.lastAt ?? -Infinity;
+      for(const message of messages)lastAt=Math.max(lastAt,message.at);
+      inspections.set(group,{generation,state,lastAt});
+      if(inspections.size>128)inspections.delete(inspections.keys().next().value);
+    }
     const old=db.prepare('SELECT generation,at FROM threads WHERE box=? AND id=?').get(box.id,group);
     // While rebuilding a mailbox, do not replace the last complete judgement with a partially seen older thread.
     if(!final && old){
@@ -327,53 +379,61 @@ function openVault({root,owner,safe,now=Date.now}) {
     if(result)putThread({...result,id:group,boxId:box.id,boxLabel:box.label},generation);
     else db.prepare('DELETE FROM threads WHERE box=? AND id=?').run(box.id,group);
   }
-  function commit(id,part){
+  function applyPage(id,part){
+    const box=boxById(id); if(!box)throw fault('MISSING','메일함 연결이 끝났어요.');
+    // Another open vault can commit between pages. Check inside our write transaction.
+    const version=db.prepare('PRAGMA data_version').get().data_version;
+    if(version!==dataVersion){inspections.clear();dataVersion=version;}
+    if(part.reset)box.stageGeneration=(box.stageGeneration||1)+1;
+    const generation=box.provider==='gmail'?Number(part.cursor?.generation)||1:box.stageGeneration||1;
+    if(part.messages?.length||part.removed?.length)stageMessages(box,part,generation);
+    for(const entry of part.records||[]){
+      if(entry.value){
+        putThread(entry.value,generation);
+        db.prepare('DELETE FROM pending_moves WHERE box=? AND id=?').run(id,entry.id);
+      } else if(getThread(entry.id)){
+        db.prepare('INSERT OR IGNORE INTO pending_moves(box,id) VALUES(?,?)').run(id,entry.id);
+      }
+    }
+    const coverage=part.coverage;
+    const incomplete=coverage?.partial===true||Number(coverage?.unreadable)>0;
+    // 네이버는 보낸 편지함의 읽지 못한 편지만 메일함 전체를 기다리게 한다. 다른 폴더의 읽지 못한 편지는 제 대화에서
+    // 확인 대상으로 남는다(0.5.8 검수 c Fable — 스팸 한 통이 모든 문의를 「원문을 확인 중」으로 묶었다).
+    const blocking=box.provider==='naver' && Number.isSafeInteger(coverage?.unreadableSent) ? coverage.unreadableSent>0 : incomplete;
+    if(box.provider==='naver'||box.provider==='outlook'){
+      // Another folder can still supply a sent quote until the full mailbox scan commits.
+      box.fullScanPending=!(part.complete && !blocking) && (Boolean(part.reset) || fullFolderScanPending(box));
+    }
+    if(box.provider==='gmail'&&part.complete&&!incomplete){
+      db.prepare('DELETE FROM threads WHERE box=? AND (generation<>? OR id IN (SELECT id FROM pending_moves WHERE box=?))').run(id,generation,id);
+      db.prepare('DELETE FROM pending_moves WHERE box=?').run(id);
+    }
+    if(part.complete&&!blocking&&box.provider!=='gmail'){
+      const deferred=db.prepare('SELECT id FROM threads t WHERE t.box=? AND t.generation<>? AND EXISTS (SELECT 1 FROM staging s WHERE s.box=t.box AND s.group_id=t.id AND s.generation=?) UNION SELECT id FROM pending_moves WHERE box=?').all(id,generation,generation,id);
+      for(const thread of deferred)updateStagedThread(box,thread.id,generation,true);
+      db.prepare('DELETE FROM pending_moves WHERE box=?').run(id);
+      db.prepare('DELETE FROM staging WHERE box=? AND generation<>?').run(id,generation);
+      db.prepare('DELETE FROM threads WHERE box=? AND generation<>?').run(id,generation);
+    }
+    box.excerptIndexVersion=EXCERPT_INDEX_VERSION;
+    box.cursor=part.cursor;
+    box.phase=part.complete?(incomplete?'partial':'complete'):'scanning';
+    box.checked=db.prepare('SELECT count(*) AS n FROM threads WHERE box=? AND generation=?').get(id,generation).n;
+    if(part.complete&&!incomplete)box.completedAt=now();
+    box.detail=part.complete?(incomplete?'메일함의 일부만 확인했어요. 다시 확인해 주세요.':'등록한 메일함을 끝까지 확인했어요.'):'확인한 위치를 저장했어요. 아직 조사 중이에요.';
+    if(part.detail)box.detail=textValue(part.detail,240);
+    if(part.complete&&coverage?.label)box.detail=textValue(coverage.label,240);
+    if(part.complete&&coverage?.limitedFolders>0)box.detail+=' 본문 미리보기만 확인한 폴더가 '+coverage.limitedFolders+'개예요.';
+    if(Number(coverage?.unreadable)>0)box.detail='내용을 읽지 못한 메일이 '+Number(coverage.unreadable)+'통 있어요. 다시 확인해 주세요.';
+    saveBox(box);
+  }
+  function commitPages(id,pages){
     return transaction(()=>{
-      const box=boxById(id); if(!box)throw fault('MISSING','메일함 연결이 끝났어요.');
-      if(part.reset)box.stageGeneration=(box.stageGeneration||1)+1;
-      const generation=box.provider==='gmail'?Number(part.cursor?.generation)||1:box.stageGeneration||1;
-      if(part.messages?.length||part.removed?.length)stageMessages(box,part,generation);
-      for(const entry of part.records||[]){
-        if(entry.value){
-          putThread(entry.value,generation);
-          db.prepare('DELETE FROM pending_moves WHERE box=? AND id=?').run(id,entry.id);
-        } else if(getThread(entry.id)){
-          db.prepare('INSERT OR IGNORE INTO pending_moves(box,id) VALUES(?,?)').run(id,entry.id);
-        }
-      }
-      const coverage=part.coverage;
-      const incomplete=coverage?.partial===true||Number(coverage?.unreadable)>0;
-      // 네이버는 보낸 편지함의 읽지 못한 편지만 메일함 전체를 기다리게 한다. 다른 폴더의 읽지 못한 편지는 제 대화에서
-      // 확인 대상으로 남는다(0.5.8 검수 c Fable — 스팸 한 통이 모든 문의를 「원문을 확인 중」으로 묶었다).
-      const blocking=box.provider==='naver' && Number.isSafeInteger(coverage?.unreadableSent) ? coverage.unreadableSent>0 : incomplete;
-      if(box.provider==='naver'||box.provider==='outlook'){
-        // Another folder can still supply a sent quote until the full mailbox scan commits.
-        box.fullScanPending=!(part.complete && !blocking) && (Boolean(part.reset) || fullFolderScanPending(box));
-      }
-      if(box.provider==='gmail'&&part.complete&&!incomplete){
-        db.prepare('DELETE FROM threads WHERE box=? AND (generation<>? OR id IN (SELECT id FROM pending_moves WHERE box=?))').run(id,generation,id);
-        db.prepare('DELETE FROM pending_moves WHERE box=?').run(id);
-      }
-      if(part.complete&&!blocking&&box.provider!=='gmail'){
-        const deferred=db.prepare('SELECT id FROM threads t WHERE t.box=? AND t.generation<>? AND EXISTS (SELECT 1 FROM staging s WHERE s.box=t.box AND s.group_id=t.id AND s.generation=?) UNION SELECT id FROM pending_moves WHERE box=?').all(id,generation,generation,id);
-        for(const thread of deferred)updateStagedThread(box,thread.id,generation,true);
-        db.prepare('DELETE FROM pending_moves WHERE box=?').run(id);
-        db.prepare('DELETE FROM staging WHERE box=? AND generation<>?').run(id,generation);
-        db.prepare('DELETE FROM threads WHERE box=? AND generation<>?').run(id,generation);
-      }
-      box.excerptIndexVersion=EXCERPT_INDEX_VERSION;
-      box.cursor=part.cursor;
-      box.phase=part.complete?(incomplete?'partial':'complete'):'scanning';
-      box.checked=db.prepare('SELECT count(*) AS n FROM threads WHERE box=? AND generation=?').get(id,generation).n;
-      if(part.complete&&!incomplete)box.completedAt=now();
-      box.detail=part.complete?(incomplete?'메일함의 일부만 확인했어요. 다시 확인해 주세요.':'등록한 메일함을 끝까지 확인했어요.'):'확인한 위치를 저장했어요. 아직 조사 중이에요.';
-      if(part.detail)box.detail=textValue(part.detail,240);
-      if(part.complete&&coverage?.label)box.detail=textValue(coverage.label,240);
-      if(part.complete&&coverage?.limitedFolders>0)box.detail+=' 본문 미리보기만 확인한 폴더가 '+coverage.limitedFolders+'개예요.';
-      if(Number(coverage?.unreadable)>0)box.detail='내용을 읽지 못한 메일이 '+Number(coverage.unreadable)+'통 있어요. 다시 확인해 주세요.';
-      saveBox(box);
+      // Preserve each page's evidence transitions; only the durable disk flush is shared.
+      for(const page of pages)applyPage(id,page);
     });
   }
+  function commit(id,part){return commitPages(id,[part]);}
   function confirmReceipt(input){
     return transaction(()=>{
       const thread=getThread(input.threadId);
@@ -463,11 +523,14 @@ function openVault({root,owner,safe,now=Date.now}) {
       const row=byId.get(id);
       if(row)rows.push(row);
     }
+    const nextPage=new Map();
     data.threads=rows.map(row=>{
-      const thread=unseal('thread:'+row.id,row.v);
+      const cached=previousPage.get(row.id);
+      const thread=cached && Buffer.compare(cached.bytes,row.v)===0 ? cached.thread : unseal('thread:'+row.id,row.v);
+      if(nextPage.size<200)nextPage.set(row.id,{bytes:row.v,thread});
       const box=mailboxMap.get(thread.boxId);
       const pending=row.pending || waitingForScan(row.generation,box);
-      if(!pending && currentEvidence(thread))return effectiveThread(thread);
+      if(!pending && currentEvidence(thread))return effectiveThread(structuredClone(thread));
       const choices=pending ? [] : readChoices(thread,box).map(({readId,label,subject})=>({readId,label,subject}));
       const reason=pending ? '메일함에서 현재 문의의 원문을 확인 중이에요.' : thread.orderUncertain
         ? '같은 시각의 메일이 여러 개예요. 어느 메일이 최신인지 원문을 확인해 주세요.'
@@ -477,6 +540,7 @@ function openVault({root,owner,safe,now=Date.now}) {
       return {id:thread.id,boxId:thread.boxId,boxLabel:thread.boxLabel,subject:thread.subject,lastAt:thread.lastAt,
         evidenceId:'',evidence:'',request:outlookProgress ? thread.request : '',replyDraft:'',quoteRequest:null,status,kind:thread.kind,reason,awaitingEvidence:true,originalChoices:choices};
     });
+    previousPage=nextPage;
     const evidence = new Map(data.threads.map(thread => [thread.id,thread]));
     for (const record of [...data.quotes,...data.handoffs]) {
       if (record.threadId && !evidence.has(record.threadId)){
@@ -496,6 +560,8 @@ function openVault({root,owner,safe,now=Date.now}) {
     return result;
   }
   function forget(id){return transaction(()=>{
+    inspections.clear();
+    previousPage.clear();
     const work=getWork(), owned=new Set(db.prepare('SELECT id FROM threads WHERE box=?').all(id).map(r=>r.id));
     work.quotes=work.quotes.filter(q=>!owned.has(q.threadId)&&q.boxId!==id);
     work.handoffs=work.handoffs.filter(h=>!owned.has(h.threadId)&&h.boxId!==id);
@@ -506,6 +572,6 @@ function openVault({root,owner,safe,now=Date.now}) {
     db.prepare('DELETE FROM pending_moves WHERE box=?').run(id);
     db.prepare('DELETE FROM staging WHERE box=?').run(id);db.prepare('DELETE FROM threads WHERE box=?').run(id);db.prepare('DELETE FROM boxes WHERE id=?').run(id);
   });}
-  return { register,boxById,boxes,updateBox,commit,runAction,confirmReceipt,originalTarget,invalidateOriginal,snapshot,forget,close(){try{db.close();}finally{key.fill(0);}} };
+  return { register,boxById,boxes,updateBox,commit,commitPages,runAction,confirmReceipt,originalTarget,invalidateOriginal,snapshot,forget,close(){try{db.close();}finally{inspections.clear();previousPage.clear();key.fill(0);}} };
 }
 module.exports={openVault,secureAvailable,mailboxId};

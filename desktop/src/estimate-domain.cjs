@@ -634,14 +634,11 @@ function draftFor(kind) {
 }
 
 // messages are ordered by the provider timestamp, not the untrusted Date header.
-function inspectThread(messages, digest, compareTied) {
+function inspectThread(messages, digest, compareTied, continuation = {}) {
   const ordered = [...messages].sort((a, b) => a.at - b.at || compareTied?.(a,b) || String(a.id).localeCompare(String(b.id)));
-  let active = null, customer = null, hasQuote = false, draftAt = null;
-  let customerAddresses=[];
-  let customerOrigin=null;
-  let passive = null, directionReview = '';
-  let lastSubject = '';
-  let answeredRequestId = null, sentPriceOrQuote = false;
+  let {active = null, customer = null, hasQuote = false, draftAt = null,
+    customerAddresses = [], customerOrigin = null, passive = null, directionReview = '',
+    lastSubject = '', answeredRequestId = null, sentPriceOrQuote = false, replied = false} = continuation;
   function recordSentConditions(messageId, facts) {
     if (answeredRequestId !== messageId) sentPriceOrQuote=false;
     answeredRequestId=messageId;
@@ -649,7 +646,6 @@ function inspectThread(messages, digest, compareTied) {
   }
   // 최신 고객 견적 요청 뒤에 고객이 받았을 수 있는 답장이 있으면 「지난번처럼 해줘」를 닫는다(11-23 Fable 설계 검토).
   // 받는 사람 필터 · 휴지통 · 방향 불확실 · 끝까지 못 읽음 · 첨부 분기보다 앞에서 세우고, 새 견적 요청 한 곳에서만 푼다.
-  let replied = false;
   // 같은 시각에 고객에게 보냈을 수 있는 편지(휴지통 · 스팸 · 방향 불확실 포함)와 받은 편지가 함께 있으면 둘의 순서를 믿지 않는다.
   // 그 시각의 고객 편지는 잠금을 풀지 못한다(0.5.8 검수 카본 G1 · G2 — Gmail은 같은 밀리초 안의 순서를 보장하지 않는다).
   const moments = new Map();
@@ -672,9 +668,8 @@ function inspectThread(messages, digest, compareTied) {
     if ((m.outgoing || m.directionUncertain || m.possibleSelf) && !m.draft) replied = true;
     if((m.outgoing||m.draft) && customer && Array.isArray(m.recipients) &&
         !m.recipients.some(address=>customerAddresses.includes(address)))continue;
-    const body = latestBody(m.text,m.senderName,!m.outgoing&&!m.draft);
     if (m.draft) { if(!m.excluded)draftAt = m.at; continue; }
-    const excerpt = m.signals ? m.text : evidenceOf(body,subject);
+    const excerpt = m.signals ? m.text : evidenceOf(latestBody(m.text,m.senderName,!m.outgoing&&!m.draft),subject);
     const part = { subject, originalRef:m.originalRef || null, originalUrl:m.originalUrl || '', reading:facts.reading, quoteRequest: facts.quoteRequest || null, request:excerpt, evidence:excerpt,
       evidenceId: String(m.id), lastAt: m.at, due: '', kind: 'general' };
     if (m.excluded) {
@@ -821,8 +816,11 @@ function inspectThread(messages, digest, compareTied) {
       active = { ...part, status: 'reply', reason: '고객의 요청 뒤에 보낸 답장이 없어요.' };
     }
   }
-  const result = active || passive;
-  if (!result) return null;
+  // A later batch starts before the display-only draft and promise adjustments below.
+  Object.assign(continuation,{active,customer,hasQuote,draftAt,customerAddresses,customerOrigin,
+    passive,directionReview,lastSubject,answeredRequestId,sentPriceOrQuote,replied});
+  if (!active && !passive) return null;
+  const result = {...(active || passive)};
   if (draftAt !== null && draftAt >= result.lastAt && ['reply','review','promise'].includes(result.status)) {
     if(result.status==='review')result.reason+=' 작성 중인 메일도 있어요.';
     else {

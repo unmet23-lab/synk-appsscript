@@ -344,6 +344,28 @@ function staging() {
 const WRITE = /^(?:UID )?(?:STORE|COPY|MOVE|EXPUNGE|APPEND|SELECT|DELETE|CREATE|RENAME|SUBSCRIBE|UNSUBSCRIBE|CLOSE|UNSELECT|SETACL|IDLE|AUTHENTICATE|STARTTLS|ENABLE)\b/i;
 const verbs = log => log.map(line => line.replace(/^\S+ /, ''));
 
+test('네이버 첫 검사에서 연결이 끊기면 다 읽은 페이지만 저장하고 그 뒤부터 잇는다', async () => {
+  const box = { id:'grouped-checkpoint', label:ADDRESS };
+  const credential = { address:USER, password:APP_PASSWORD };
+  const original = staging(), grouped = staging(), sizes = [];
+  await naver.scanNaver({ box, credential, batch:1, connect:fakeImap(sampleMailbox()).connect, commit:original.commit });
+  let fetches = 0;
+  const flaky = fakeImap(sampleMailbox(), { before:({ cmd, sock }) => {
+    if (cmd.startsWith('UID FETCH') && ++fetches === 3) sock.destroy();
+  }});
+  await naver.scanNaver({ box, credential, batch:1, connect:flaky.connect, commit:grouped.commit,
+    commitPages:async pages => {
+      sizes.push(pages.length);
+      for (const page of pages) await grouped.commit(page);
+    },
+  });
+  assert.equal(flaky.connections, 2);
+  assert.equal(sizes[0], 2);
+  assert.deepEqual([...grouped.published], [...original.published]);
+  assert.deepEqual(grouped.commits.map(c => c.cursor.folders.map(f => f.last)),
+    original.commits.map(c => c.cursor.folders.map(f => f.last)));
+});
+
 // ---------- 네이버 시험 ----------
 
 test('네이버: 한글 폴더와 제목을 풀고 보낸 편지, 초안, 휴지통을 폴더로 가른다. 쓰기 명령과 비밀번호 노출이 없다', async () => {
@@ -523,6 +545,23 @@ test('네이버: literal 바이트 수를 지켜 본문 속 줄을 명령 응답
   const big = naver.createReader(1024, 100);
   big.push(Buffer.from('* 1 FETCH (BODY[] {101}\r\n'));
   assert.throws(() => big.next(), { code: 'MAIL_LIMIT' });
+});
+
+test('네이버: 한 조각 속 여러 응답과 조각 경계에 걸친 복수 literal을 그대로 복원한다', () => {
+  const binary = Buffer.from([0, 13, 10, 125, 255]);
+  const frame = Buffer.concat([Buffer.from('* 1 FETCH (BODY[1] ~{5+}\r\n'), binary,
+    Buffer.from(' BODY[2] {0}\r\n BODY[3] {2}\r\n\r\n)\r\n')]);
+  const ok = Buffer.from('S1 OK\r\n');
+  const wire = Buffer.concat([ok, frame, ok]);
+  for (const width of [1, 2, 7, 19, wire.length]) {
+    const reader = naver.createReader(frame.length, binary.length);
+    for (let i = 0; i < wire.length; i += width) reader.push(wire.subarray(i, i + width));
+    for (const expected of [ok, frame, ok]) assert.deepEqual(reader.next(), expected);
+    assert.equal(reader.next(), null);
+  }
+  const limited = naver.createReader(frame.length - 1, binary.length);
+  limited.push(frame);
+  assert.throws(() => limited.next(), { code: 'MAIL_LIMIT' });
 });
 
 // ---------- 가짜 Microsoft Graph ----------

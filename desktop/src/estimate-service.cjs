@@ -12,7 +12,7 @@ function publicProblem(error){
   if(knownFailure.has(error?.code))return {ok:false,code:error.code,message:textValue(error.message,260)};
   return {ok:false,code:'TEMPORARY',message:'업무 메일 작업을 마치지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.'};
 }
-function createEstimateService({root,owner,safe,isCurrent,readConfig,openExternal,onChange=()=>{},fetcher=fetch,
+function createEstimateService({root,owner,safe,isCurrent,commitWrite,readConfig,openExternal,onChange=()=>{},fetcher=fetch,
   makeVault=openVault,oauth=authorize,refresh=tokenRequest,gmailApi=createGmailApi,gmailScan=scanGmail,
   naver, outlook, now=Date.now}) {
   const lifetime=new AbortController(),active=new Map();
@@ -27,7 +27,7 @@ function createEstimateService({root,owner,safe,isCurrent,readConfig,openExterna
   const unchanged=()=>{
     if(lifetime.signal.aborted||!isCurrent())throw fault('AUTH_CHANGED','로그인이 바뀌어 기존 요청을 중단했어요.');
   };
-  function database(){unchanged();return vault ||= makeVault({root,owner,safe,now});}
+  function database(){unchanged();return vault ||= makeVault({root,owner,safe,now,checkWrite:unchanged,commitWrite});}
   function connection(id) {
     if(!connections.has(id))connections.set(id,{abort:new AbortController(),tokens:null,updating:null});
     return connections.get(id);
@@ -114,7 +114,10 @@ function createEstimateService({root,owner,safe,isCurrent,readConfig,openExterna
       try {
         store.updateBox(id,b=>{b.phase='scanning';b.startedAt=now();b.detail='업무 메일을 확인하고 있어요.';});changed();
         if(box.provider==='naver'){
-          await naverTools().scanNaver({box,credential:box.credential,commit,signal});
+          const commitPages=store.commitPages && !box.completedAt
+            ? async pages=>{check();store.commitPages(id,pages);changed();}
+            : undefined;
+          await naverTools().scanNaver({box,credential:box.credential,commit,commitPages,signal});
         } else {
           const settings=await config();
           if(!settings[box.provider]) throw fault('CONFIG','이 메일 서비스의 앱 연결 설정이 필요해요.');
