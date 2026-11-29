@@ -27,27 +27,54 @@ function indexRows(rows, idKey) {
   }
   return index;
 }
-function source(records, key, posts, accounts, postIndex, accountIndex) {
-  return key === 'followers'
-    ? { entities: accounts, index: accountIndex, isPost: false }
-    : { entities: posts, index: postIndex, isPost: true };
+function emptyPoint() {
+  return { total: null, latest: null, count: 0, latestCount: 0, stale: 0, eligible: 0, oldest: null, newest: null };
+}
+function addPoint(result, key, date, recent) {
+  result.eligible++;
+  if (!recent) return;
+  result.latest = (result.latest ?? 0) + recent[key];
+  result.latestCount++;
+  if (result.oldest === null || recent.date < result.oldest) result.oldest = recent.date;
+  if (result.newest === null || recent.date > result.newest) result.newest = recent.date;
+  if (recent.date === date) {
+    result.total = (result.total ?? 0) + recent[key];
+    result.count++;
+  } else result.stale++;
 }
 function point(src, key, date) {
-  const entities = src.entities.filter(row => !src.isPost || row.publishedDate <= date);
-  const exact = [], latest = [], dates = [];
-  for (const entity of entities) {
-    const rows = src.index.get(entity.id);
-    const today = rows?.get(date)?.[key];
-    if (known(today)) exact.push(today);
+  const result = emptyPoint();
+  for (const entity of src.entities) {
+    if (src.isPost && !(entity.publishedDate <= date)) continue;
     let recent;
-    for (const row of rows?.values() || []) {
+    if (src.endDate === date && src.latestAtEnd) recent = src.latestAtEnd.get(entity.id)?.[key];
+    else for (const row of src.index.get(entity.id)?.values() || []) {
       if (row.date <= date && known(row[key]) && (!recent || row.date > recent.date)) recent = row;
     }
-    if (recent) { latest.push(recent[key]); dates.push(recent.date); }
+    addPoint(result, key, date, recent);
   }
-  dates.sort();
-  return { total: sum(exact), latest: sum(latest), count: exact.length, latestCount: latest.length,
-    stale: latest.length - exact.length, eligible: entities.length, oldest: dates[0] || null, newest: dates.at(-1) || null };
+  return result;
+}
+// Walk each entity's dated observations once. A missing metric leaves its own last observation intact.
+function collectPoints(src, keys, dates, points) {
+  const latestAtEnd = new Map(), end = dates.at(-1);
+  for (const entity of src.entities) {
+    const history = [...(src.index.get(entity.id)?.values() || [])].filter(row => row.date <= end)
+      .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    const latest = {};
+    let next = 0;
+    for (let day = 0; day < dates.length; day++) {
+      const date = dates[day];
+      if (src.isPost && !(entity.publishedDate <= date)) continue;
+      while (next < history.length && history[next].date <= date) {
+        const row = history[next++];
+        for (const key of keys) if (known(row[key])) latest[key] = row;
+      }
+      if (points) for (const key of keys) addPoint(points[day][key], key, date, latest[key]);
+    }
+    latestAtEnd.set(entity.id, latest);
+  }
+  return latestAtEnd;
 }
 function compare(src, key, baseDate, endDate) {
   const entities = src.entities.filter(row => !src.isPost || row.publishedDate <= endDate);
@@ -70,12 +97,10 @@ function compare(src, key, baseDate, endDate) {
     complete: entities.length > 0 && count === entities.length, baseDate, endDate,
     increases: count ? increases : null, decreases: count ? decreases : null };
 }
-function stats(src, key, start, end, days) {
-  const baseline = shiftDate(start, -1);
-  const previousStart = shiftDate(start, -days);
-  return { ...point(src, key, end), day: compare(src, key, shiftDate(end, -1), end),
-    period: compare(src, key, baseline, end), previousPeriod: compare(src, key, shiftDate(previousStart, -1), baseline),
-    periodComparison: comparePeriods(src, key, shiftDate(previousStart, -1), baseline, end) };
+function stats(src, key, { end, dayBase, baseline, previousBase }) {
+  return { ...point(src, key, end), day: compare(src, key, dayBase, end),
+    period: compare(src, key, baseline, end), previousPeriod: compare(src, key, previousBase, baseline),
+    periodComparison: comparePeriods(src, key, previousBase, baseline, end) };
 }
 // Both periods use exactly the same population and all three boundaries. A
 // missing observation is never a zero; only a not-yet-published post is zero.
@@ -102,7 +127,7 @@ export function comparePeriods(src, key, previousBaseDate, baseDate, endDate) {
     matchedRate: count && previous > 0 && current >= 0 ? (current - previous) / previous * 100 : null,
     count, eligible: entities.length, complete, reason, previousBaseDate, baseDate, endDate };
 }
-export function analyze(records, catalog, options) {
+export function analyze(records, catalog, options, { summaryOnly = false } = {}) {
   const { start, end, brand = '', business = '', channel = '', platform = '', country = '' } = options;
   const dates = dateRange(start, end);
   const channels = catalog.channels.filter(row => row.ready && (!brand || row.brand === brand) && (!channel || row.id === channel)
@@ -111,13 +136,24 @@ export function analyze(records, catalog, options) {
   const posts = records.posts.filter(row => channelIds.has(row.channelId) && row.publishedDate <= end);
   const postIndex = indexRows(records.snapshots, 'postId');
   const accountIndex = indexRows(records.channelSnapshots, 'channelId');
-  const getSource = (key, subset = posts, accounts = channels) => source(records, key, subset, accounts, postIndex, accountIndex);
-  const metrics = Object.fromEntries(METRICS.map(({ key }) => [key, stats(getSource(key), key, start, end, dates.length)]));
-  const daily = dates.map(date => ({ date, newPosts: posts.filter(row => row.publishedDate === date).length,
-    metrics: Object.fromEntries(METRICS.map(({ key }) => [key, { ...point(getSource(key), key, date),
-      change: compare(getSource(key), key, shiftDate(date, -1), date) }])) }));
+  const postSource = { entities: posts, index: postIndex, isPost: true, endDate: end };
+  const accountSource = { entities: channels, index: accountIndex, isPost: false, endDate: end };
+  const pointDates = summaryOnly ? [end] : dates;
+  const points = summaryOnly ? null : dates.map(() => Object.fromEntries(METRICS.map(({key}) => [key, emptyPoint()])));
+  const postKeys = METRICS.map(metric => metric.key).filter(key => key !== 'followers');
+  postSource.latestAtEnd = collectPoints(postSource, postKeys, pointDates, points);
+  accountSource.latestAtEnd = collectPoints(accountSource, ['followers'], pointDates, points);
+  const boundaries = { end, dayBase: shiftDate(end, -1), baseline: shiftDate(start, -1), previousBase: shiftDate(start, -dates.length - 1) };
   const aggregate = (selectedPosts, accounts) => Object.fromEntries(METRICS.map(({ key }) =>
-    [key, stats(getSource(key, selectedPosts, accounts), key, start, end, dates.length)]));
+    [key, stats(key === 'followers' ? { ...accountSource, entities: accounts } : { ...postSource, entities: selectedPosts }, key, boundaries)]));
+  const metrics = aggregate(posts, channels);
+  const newPosts = posts.filter(row => row.publishedDate >= start).length;
+  if (summaryOnly) return { channels, posts, metrics, newPosts };
+  const daily = dates.map((date, day) => {
+    const previous = day ? dates[day - 1] : boundaries.baseline;
+    for (const {key} of METRICS) points[day][key].change = compare(key === 'followers' ? accountSource : postSource, key, previous, date);
+    return {date, newPosts: posts.filter(row => row.publishedDate === date).length, metrics: points[day]};
+  });
   const byPost = posts.map(post => ({ ...post, account: channels.find(row => row.id === post.channelId),
     metrics: aggregate([post], []) }));
   const groups = dimension => {
@@ -136,7 +172,7 @@ export function analyze(records, catalog, options) {
   };
   return { start, end, dates, channels, posts, metrics, daily, byPost, groups,
     scope: { brand, business, channel, platform, country },
-    newPosts: posts.filter(row => row.publishedDate >= start).length };
+    newPosts };
 }
 export function analyticsCsv(report, dimension = 'channel') {
   const rows = [
@@ -171,7 +207,7 @@ export const REACTION_KEYS = ['likes', 'comments', 'shares', 'saves'];
 export { point as metricPoint, compare as compareMetric, indexRows as metricIndex };
 export function companyOverview(records, catalog, end) {
   // The company overview always covers every ready channel, independently of detail filters.
-  const report = analyze(records, catalog, { start: end, end });
+  const report = analyze(records, catalog, { start: end, end }, { summaryOnly: true });
   const parts = REACTION_KEYS.map(key => report.metrics[key]);
   const sumKnown = values => sum(values.filter(known));
   const add = key => parts.reduce((total, part) => total + part[key], 0);

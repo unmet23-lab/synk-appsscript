@@ -6,6 +6,10 @@ import {tmpdir} from 'node:os';
 import {randomUUID,createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {buffer as readStream} from 'node:stream/consumers';
+import {Writable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {crc32} from 'node:zlib';
 import {Store} from './store.mjs';
 import {createStudioService} from './studio-service.mjs';
 import {createPublicationPackageService,publicationZip} from './publication-package.mjs';
@@ -28,10 +32,33 @@ async function fixture(t,{width=320,height=180,sar=1,real=true,options={}}={}){
   return {directory,store,studio,owner,outsider,viewer,production,version,media,path,original,service,input};
 }
 
-test('ZIP contains UTF-8 text and immutable media bytes, rejects path traversal',()=>{
-  const archive=publicationZip([{name:'01-youtube/게시문안.txt',bytes:'한글 문안'},{name:'01-youtube/video.mp4',bytes:Buffer.from([1,2,3])}]),files=unzip(archive);
+test('ZIP contains UTF-8 text and immutable media bytes, rejects path traversal',async()=>{
+  const archive=publicationZip([{name:'01-youtube/게시문안.txt',bytes:'한글 문안'},{name:'01-youtube/video.mp4',bytes:Buffer.from([1,2,3])}]);
+  const bytes=await readStream(archive.stream),files=unzip(bytes);
+  assert.equal(archive.contentLength,bytes.length);
+  assert.equal(bytes.readUInt32LE(14),crc32(Buffer.from('한글 문안')));
   assert.equal(files.get('01-youtube/게시문안.txt').toString(),'한글 문안');assert.deepEqual(files.get('01-youtube/video.mp4'),Buffer.from([1,2,3]));
   for(const name of ['../private','/root/file','a\\b','a/../b'])assert.throws(()=>publicationZip([{name,bytes:'x'}]),/이름/);
+});
+
+test('a paused ZIP response authorizes the next text, video and directory chunk only after drain',async()=>{
+  const blocks=[Buffer.alloc(8,1),Buffer.alloc(8,2)];
+  const video={name:'video.mp4',media:{size:16,crc:crc32(Buffer.concat(blocks)),async *read(){yield* blocks;}}};
+  const caption={name:'게시문안.txt',bytes:'게시 원고'};
+  // Video header, two video blocks, text header, text, directory, end record.
+  for(const stopAfter of [1,2,4,5,6]){
+    let authorized=true,count=0,resume,paused;
+    const stalled=new Promise(resolve=>{paused=resolve;});
+    const zip=publicationZip([video,caption],()=>{if(!authorized)throw Error('세션 종료');});
+    const sink=new Writable({highWaterMark:1,write(_chunk,_encoding,next){
+      count++;
+      if(count===stopAfter){resume=next;paused();}else next();
+    }});
+    const sending=pipeline(zip.stream,sink);
+    await stalled;authorized=false;resume();
+    await assert.rejects(sending,/세션 종료/);
+    assert.equal(count,stopAfter);
+  }
 });
 
 test('package validates source access, channel set, copy, links, subtitle errors before rendering',async t=>{
@@ -62,7 +89,7 @@ test('actual channel conversion preserves source, reuses vertical render, produc
   assert.ok(!JSON.stringify(pkg).includes(f.directory));assert.ok(!Object.hasOwn(pkg.outputs[0],'diskName'));assert.equal(pkg.published,false);assert.equal(pkg.subtitle.errors,0);
   assert.equal(digest(await readFile(f.path)),before);assert.equal(f.studio.production(f.owner,f.production.id).production.versions.length,1);
   const filesBefore=await readdir(join(f.directory,'studio-media')),repeat=await f.service.create(f.owner,f.input);assert.equal(repeat.reused,true);assert.equal(repeat.package.id,pkg.id);assert.deepEqual(await readdir(join(f.directory,'studio-media')),filesBefore);assert.equal(f.store.all('studioPublicationPackages').length,1);
-  const archive=await f.service.download(f.owner,pkg.id),files=unzip(archive.buffer);
+  const archive=await f.service.download(f.owner,pkg.id),files=unzip(await readStream(archive.stream));
   assert.equal(files.get('01-youtube-shorts/게시문안.txt').toString(),f.input.body);assert.equal(files.get('01-youtube-shorts/subtitles-ko.srt').toString(),f.input.subtitleText.trim());
   for(const [index,output]of pkg.outputs.entries()){const file=String(index+1).padStart(2,'0')+'-'+output.channel+'/video.mp4';assert.equal(digest(files.get(file)),output.sha256);}
   assert.equal((f.service.list(f.owner)).packages.length,1);assert.equal((f.service.list(f.outsider)).packages.length,0);
@@ -97,4 +124,23 @@ test('revoked session after rendering rolls back generated output and rejects co
 test('unsafe stored disk names are rejected without reading outside uploaded media',async t=>{
   const f=await fixture(t,{real:false});f.store.put('studioMedia',f.media.id,{...f.media,productionId:f.production.id,diskName:'../../private.mp4'});
   await assert.rejects(f.service.create(f.owner,f.input),/저장 이름/);assert.equal(f.store.all('studioPublicationPackages').length,0);
+});
+
+test('download never sends changed video blocks and rechecks access when streaming starts',async t=>{
+  const f=await fixture(t,{real:false}),id=randomUUID();
+  const output={...f.media,sha256:digest(f.original),checks:[],channel:'youtube-video'};
+  const row={id,productionId:f.production.id,versionId:f.version.id,source:output,outputs:[output],checks:[],title:'시험',body:'원고'};
+  f.store.put('studioPublicationPackages',id,row);
+  const archive=await f.service.download(f.owner,id);
+  const modified=Buffer.from(f.original);modified[modified.length-1]^=1;
+  await writeFile(f.path,modified);
+  let emitted=0;
+  await assert.rejects(async()=>{for await(const chunk of archive.stream)emitted+=chunk.length;},error=>error.status===409);
+  assert.ok(emitted<=30+Buffer.byteLength('01-youtube-video/video.mp4'));
+  await assert.rejects(f.service.download(f.owner,id),error=>error.status===409);
+  await writeFile(f.path,f.original);
+  let revoked=false;
+  const next=await f.service.download(f.owner,id,{authorize(){if(revoked)throw Object.assign(new Error('만료'),{status:401});}});
+  revoked=true;
+  await assert.rejects(readStream(next.stream),error=>error.status===401);
 });

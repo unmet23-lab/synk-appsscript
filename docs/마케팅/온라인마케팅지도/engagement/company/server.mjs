@@ -129,6 +129,7 @@ import { createAssistantService } from './assistant-service.mjs';
 import { createClientWorkflowService } from './client-workflow.mjs';
 import { createClientNotificationsService } from './client-notifications.mjs';
 import { createPulseLiveService } from './pulse-live.mjs';
+import { createCompanyDocumentChanges } from './company-document-changes.mjs';
 import { createCrewProfileService } from './crew-profile-service.mjs';
 import { createComputerInterpretationService } from './computer-interpretation-service.mjs';
 import { receiveStudioMedia,commitStudioMedia,discardStudioMedia,serveStudioMedia } from './studio-media.mjs';
@@ -251,8 +252,10 @@ export function createCompanyApp(options={}) {
   const teaching=createTeachingService({store,origin,config:options.teachingConfig===undefined?teachingServiceConfig():options.teachingConfig,fetch:options.teachingFetch,now:options.teachingNow,clientAddress});
   const customerConfig=options.synkCustomerIdentityConfig===undefined?customerIdentityConfig():options.synkCustomerIdentityConfig;
   const customerIdentity=createCustomerIdentity({store,origin,config:customerConfig,fetch:options.synkCustomerIdentityFetch,now:options.synkCustomerIdentityNow,clientAddress});
+  const documentChanges=createCompanyDocumentChanges(store.db);
   messenger=createMessenger({dataDir:messengerDataDir,staticResponderFactory:createStaticResponder,publicFile:file=>staticSet.file(file),driveStorage:options.messengerDriveStorage,voice:options.messengerVoice,basePath:'/messenger',platformUrl,backgroundJobsEnabled,workNotificationsEnabled,integration:{
     origin,identityLinks:options.messengerIdentityLinks??integrationConfig.identityLinks??[],
+    directoryRevision:documentChanges.directoryRevision,
     listUsers:()=>store.all('users'),listTeams:()=>store.all('teams'),workspaceName:()=>store.get('settings','company')?.companyName||'SYNK',
     notifications:{
       list:companyUserId=>{const user=store.get('users',companyUserId);return [...(hasWorkspaceFeature(user,'clients')?clientNotifications?.list(user).notifications||[]:[]),...(hasWorkspaceFeature(user,'production')?automationNotifications?.list(user).notifications||[]:[]),...(hasWorkspaceFeature(user,'social')?socialMarketing?.notifications(user,socialPublishing.summary(user))||[]:[]),...(user?.active&&ownerAlerts?ownerAlerts.list(user).notifications:[]),...(pathCases?pathCases.notifications(user):[])];},
@@ -388,7 +391,7 @@ export function createCompanyApp(options={}) {
   let pulseLiveEvents,notifyPulseDevices=()=>{};
   const pulseEventAuth=new WeakMap();
   clientNotifications=createClientNotificationsService({store,clientProjects,clientWorkflow,clock,onChange:ids=>{messenger.notifyCompanyUsers(ids);pulseLiveEvents?.changed();notifyPulseDevices();}});
-  const pulseLive=createPulseLiveService({store,clientProjects,clientNotifications,clock,localeOf:projectLocale,onChange:()=>{pulseLiveEvents?.changed();notifyPulseDevices();}});
+  const pulseLive=createPulseLiveService({store,clientProjects,clientNotifications,documentChanges,clock,localeOf:projectLocale,onChange:()=>{pulseLiveEvents?.changed();notifyPulseDevices();}});
   pulseMail=createPulseMailService({store,clock,localeOf:projectLocale,fetchImpl:options.pulseMailFetch||globalThis.fetch,notificationsFor:row=>pulseLive.customerPushNotifications(`pulse:${row.id}:${row.inviteRevision}`)});
   const pulseMailOpen=createPulseMailOpen({store,clientProjects,pulseMail,clock});
   // 알림 명단(운영 조각 6-C): 대기까지 찬 동안 남긴 주소로, 자리가 나는 대로 남긴 차례로 한 통씩. 5분마다(메일 타이머와 같은 스위치).
@@ -398,9 +401,10 @@ export function createCompanyApp(options={}) {
   let pulseMailTimer=null;
   pulseLiveEvents=createCreativeResearchEvents({resolveAccess(req){
     const original=pulseEventAuth.get(req);if(stopRequested||!original)return null;
-    if(original.customerToken){const current=clientProjects.session(original.customerToken);if(current.auth.hash!==original.hash)return null;return {revision:pulseLive.customerState(original.customerToken).revision};}
+    if(original.customerToken)return {revision:pulseLive.customerEventRevision(original)};
     const latest=session(req);if(!latest||latest.hash!==original.hash||latest.user.id!==original.userId)return null;
-    return {revision:pulseLive.staffState(latest.user).revision};
+    requireWorkspaceFeature(latest.user,'clients');
+    return {revision:pulseLive.staffEventRevision(original,latest.user)};
   },heartbeatMs:options.pulseHeartbeatMs??15000,maxConnections:options.pulseMaxConnections??128});
   let webPushKeys=null;
   if(webPushEnabled){
@@ -763,7 +767,14 @@ export function createCompanyApp(options={}) {
   function maintainCollectionRecords(at=clock()){const time=Date.parse(at);if(!Number.isFinite(time)||time-lastMaintenanceAt<3600000)return;purgeExpired(at);store.removeWhere('runs',"json_extract(body,'$.status') IN ('success','partial','error','cancelled','interrupted') AND strftime('%Y-%m-%dT%H:%M:%fZ',julianday(json_extract(body,'$.startedAt')))=json_extract(body,'$.startedAt') AND julianday(json_extract(body,'$.startedAt'))<julianday(?)",new Date(time-RUN_RETENTION_MS).toISOString());lastMaintenanceAt=time;}
   function purgeExpired(at=clock()){const cutoff=new Date(Date.parse(at)-HYPE_RETENTION_MS).toISOString();store.transaction(()=>{for(const kind of ['snapshots','channelSnapshots','posts','hypeObservations'])store.removeWhere(kind,"json_extract(body,'$.expiresAt') IS NOT NULL AND julianday(json_extract(body,'$.expiresAt'))<=julianday(?)",at);store.removeWhere('hypeObservations',"julianday(json_extract(body,'$.checkedAt')) IS NULL OR julianday(json_extract(body,'$.checkedAt'))<=julianday(?)",cutoff);store.removeWhere('hypeObservations',"IFNULL(json_extract(body,'$.postId'),'') NOT IN (SELECT id FROM documents WHERE kind='posts')");});}
   // Reads enforce retention immediately; scheduledTick owns physical expiry cleanup.
-  function records(channels){const at=Date.parse(clock()),retained=row=>!(row.expiresAt&&Date.parse(row.expiresAt)<=at);const ids=new Set(channels.map(c=>c.id));const posts=store.all('posts').filter(p=>ids.has(p.channelId)&&!p.unavailableAt&&retained(p));const postIds=new Set(posts.map(p=>p.id));return{version:1,posts,snapshots:store.all('snapshots').filter(s=>postIds.has(s.postId)&&retained(s)),channelSnapshots:store.all('channelSnapshots').filter(s=>ids.has(s.channelId)&&retained(s))};}
+  function records(channels){
+    const at=Date.parse(clock()),retained=row=>!(row.expiresAt&&Date.parse(row.expiresAt)<=at);
+    const channelIds=channels.map(channel=>channel.id);
+    const posts=store.allWhere('posts','channelId',channelIds).filter(post=>!post.unavailableAt&&retained(post));
+    return {version:1,posts,
+      snapshots:store.allWhere('snapshots','postId',posts.map(post=>post.id)).filter(retained),
+      channelSnapshots:store.allWhere('channelSnapshots','channelId',channelIds).filter(retained)};
+  }
   function selectRecords(source,channels){const ids=new Set(channels.map(c=>c.id)),posts=source.posts.filter(p=>ids.has(p.channelId)),postIds=new Set(posts.map(p=>p.id));return{version:source.version,posts,snapshots:source.snapshots.filter(s=>postIds.has(s.postId)),channelSnapshots:source.channelSnapshots.filter(s=>ids.has(s.channelId))};}
   function assistantPerformance(user,{scope,asOf}){
     const {catalog,data}=reportSource(user,new URLSearchParams({scope}),asOf);
@@ -822,7 +833,7 @@ export function createCompanyApp(options={}) {
     if(query.get('history')==='1')result.history=buildGrowthHistory(data,catalog,{asOf:end,selectionStart:query.get('historyStart')||undefined,selectionEnd:query.get('historyEnd')||undefined});
     const groups=result.groups('channel');
     const users=visibleMembers(store,user);
-    const memberGroups=users.map(u=>{const mine=recordsForOwner(data,catalog.channels,events,u.id,end);const item=analyze(mine.records,{channels:mine.channels},{start,end});return {id:u.id,name:u.name,active:u.active,teamId:u.teamId,channelCount:mine.channels.length,metrics:item.metrics};});
+    const memberGroups=users.map(u=>{const mine=recordsForOwner(data,catalog.channels,events,u.id,end);const item=analyze(mine.records,{channels:mine.channels},{start,end},{summaryOnly:true});return {id:u.id,name:u.name,active:u.active,teamId:u.teamId,channelCount:mine.channels.length,metrics:item.metrics};});
     const overviewCatalog={channels:all.map(c=>({...c,ready:true,brand:c.displayName,publicUrl:c.canonicalUrl}))};
     return {...result,groups,memberGroups,externalObservations:externalObservations.forAnalytics(ownerId?candidates.filter(c=>(c.ownerIds||[]).includes(ownerId)):candidates,{start,end}),memberGroupsBasis:'수집할 때의 담당자로 셌어요. 예전 담당자를 알 수 없는 기록과 담당자가 바뀐 날을 건너는 증감은 크루별 증가량에서 뺐어요. 여럿이 맡은 채널은 사람마다 겹쳐 셀 수 있어요.',overview:companyOverview(overviewData,overviewCatalog,end),_csv:()=>analyticsCsv(result),scope:{...result.scope,ownerId:ownerId||'',teamId:scopeTeamId(user,query)||'',scope:query.get('scope')||'all'},definitions:{basis:'수집 시점의 누적값 차이',missing:'—는 미확인 또는 제공되지 않는 지표입니다.',history:'등록 전 날짜별 실적은 누적값으로 복원하지 않습니다.',members:'관측 당시 담당자에 귀속하며 공동 담당은 크루별 합계에 중복될 수 있습니다. 회사 합계는 채널을 한 번만 셉니다.'}};
   }
@@ -2135,8 +2146,14 @@ export function createCompanyApp(options={}) {
       if(!user)throw httpError('먼저 로그인해 주세요.',401);
       if(demoRequest)throw httpError('게시 묶음은 실제 작업실에서 확인해 주세요.');
       const originalHash=auth.hash,authorize=()=>{const latest=session(req);if(stopRequested||!latest||latest.hash!==originalHash||latest.user.id!==user.id)throw httpError('로그인 상태를 다시 확인해 주세요.',401);return latest.user;};
-      const result=await publicationPackages.download(user,publicationDownload[1],{authorize});authorize();
-      res.writeHead(200,{...responseHeaders(result.mimeType),'Cache-Control':'private, no-store','Content-Length':result.buffer.length,'Content-Disposition':`attachment; filename="synk-publication.zip"; filename*=UTF-8''${encodeURIComponent(result.fileName).replace(/'/g,'%27')}`});return res.end(method==='HEAD'?undefined:result.buffer);
+      const result=await publicationPackages.download(user,publicationDownload[1],{authorize});
+      try{
+        if(res.destroyed)return;
+        authorize();
+        res.writeHead(200,{...responseHeaders(result.mimeType),'Cache-Control':'private, no-store','Content-Length':result.contentLength,'Content-Disposition':`attachment; filename="synk-publication.zip"; filename*=UTF-8''${encodeURIComponent(result.fileName).replace(/'/g,'%27')}`});
+        if(method==='HEAD')return res.end();
+        await pipeline(result.stream,res);return;
+      }finally{await result.stream.return();}
     }
     const deliveryMediaRoute=path.match(/^\/api\/client-projects\/([a-f0-9-]{36})\/delivery\/media\/([a-f0-9-]{36})$/);
     if(['GET','HEAD'].includes(method)&&deliveryMediaRoute){if(!user)throw httpError('먼저 로그인해 주세요.',401);const [,projectId,mediaId]=deliveryMediaRoute;return await serveDeliveryMedia(req,res,store.directory,clientDelivery.mediaFor(user,projectId,mediaId),()=>{const latest=session(req);if(!latest||latest.hash!==auth.hash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);clientDelivery.mediaFor(latest.user,projectId,mediaId);});}

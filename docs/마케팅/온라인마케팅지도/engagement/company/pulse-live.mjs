@@ -4,9 +4,12 @@ import {customerSceneRequests} from './client-scene-requests.mjs';
 import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
 import {serverText} from './pulse-locale.mjs';
 import {progressOf} from './pulse-progress.mjs';
+import {createCompanyDocumentChanges} from './company-document-changes.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const stamp=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const eventStamp=items=>stamp(items.map(({createdAt,id,readAt})=>[createdAt,id,readAt]));
+const staffStamp=(user,projects,digests)=>stamp([user.id,projects.map(({id,revision})=>[id,revision,digests.get(id)?.digest])]);
 const genericBody='프로젝트를 열어 새 내용과 다음 할 일을 확인해 주세요.';
 // 고객 알림 본문: 프로젝트 내용 없이 「무엇을 하면 되는지」만(알림 이벤트는 내용 없는 포인터라는 원칙 유지, 2026-10-19).
 const customerBodies={people_quoted:'담당자가 채널과 확인한 값과 일정을 보내 드렸어요. 「인플루언서 광고」에서 보시고 진행할지 골라 주세요.',people_paid:'결제를 확인했어요. 채널에 넘겨 게시를 준비해요.',people_posted:'채널에 광고가 올라갔어요. 「인플루언서 광고」에서 게시물을 확인해 주세요.',people_done:'담당자가 광고 결과를 정리해 보내 드렸어요.',people_closed:'담당자가 인플루언서 광고 의뢰를 닫았어요. 까닭을 확인해 주세요.',progress_posted:'완성본이 아니라 작업 중인 화면이에요. 의견은 다음 판이 오면 그때 남겨 주세요.',payment_requested:'크몽 메시지로 보내 드린 결제 요청에서 결제해 주세요. 확인되면 이어서 만들어요.',payment_confirmed:'크몽 결제를 확인했어요. 이어서 만들기 시작해요.',payment_cancelled:'결제가 취소됐어요. 다시 진행하시려면 담당자에게 알려 주세요.',due_changed:'담당자가 받으실 날을 다시 정했어요. 바뀐 날과 까닭을 확인해 주세요.',request_asked:'아래 칸만 답해 주시면 바로 이어서 만들어요.',model_proposed:'장면을 만들기 전에 모델을 확인해 주세요.',direction_proposed:'요청하신 내용은 그대로 두고 방향을 나눠 보내 드렸어요. 하나를 고르시면 글 콘티를 만들어 드려요.',draft_ready:'컷마다 보고 의견을 남기거나, 괜찮으면 다음 단계로 넘겨 주세요.',preview_ready:'영상을 재생해 보고, 바꾸고 싶은 장면에 의견을 남기거나 승인해 주세요.',final_ready:'최종 파일을 받아 보고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.',staff_reply:'보낸 의견이나 문의에 대한 답을 확인해 주세요.',auto_reply:'남긴 문의에 자동 안내가 먼저 답했어요. 담당자도 이어서 확인해요.',strategy_ready:'메시지·근거·행동을 살펴보고, 이대로 진행해도 되면 확인을 남겨 주세요.',deliverables_ready:'받을 파일 목록과 규격을 살펴보고 확인을 남겨 주세요.',concept_ready:'콘셉트를 나란히 비교하고 마음에 가까운 방향을 골라 주세요.',scene_ready:'장면의 흐름과 문구를 확인하고, 바꾸고 싶은 곳이 있으면 의견을 남겨 주세요.',reference_ready:'제작팀이 정리한 참고 자료를 확인해 주세요.',feedback_classified:'보낸 의견을 어떻게 반영할지와 일정 안내를 확인해 주세요.',kickoff_updated:'제작을 시작하기 전에 준비할 자료를 확인해 주세요.',scene_review_ready:'고친 장면을 보고 확인을 남겨 주세요.',preview_review_ready:'이 시안을 기준으로 최종 제작을 승인할 수 있어요.'};
@@ -49,12 +52,14 @@ export function groupCustomerNotifications(items,loc='ko'){
 // The SSE stream carries only this projection's opaque revision. Notification
 // receipts are durable, and every read rechecks the authoritative project ACL.
 // localeOf(row): 손님 알림의 언어(프로젝트 소통 언어, pulse-locale.mjs). 앱 안 알림함과 기기 알림이 같은 값을 쓴다.
-export function createPulseLiveService({store,clientProjects,clientNotifications,clock=()=>new Date().toISOString(),onChange=()=>{},localeOf=()=>'ko'}){
+export function createPulseLiveService({store,clientProjects,clientNotifications,documentChanges=createCompanyDocumentChanges(store.db),clock=()=>new Date().toISOString(),onChange=()=>{},localeOf=()=>'ko'}){
   function staffState(user){
-    const projects=clientProjects.workspace(user).projects.map(({id,revision})=>({id,revision})).sort((a,b)=>a.id.localeCompare(b.id));
+    const projects=clientProjects.readableRevisions(user).map(({id,revision})=>({id,revision})).sort((a,b)=>a.id.localeCompare(b.id));
     const {notifications,unreadCount}=clientNotifications.list(user);
     const safe=notifications.map(({id,type,title,createdAt,readAt,unread,projectId,projectTitle,versionId,messageId,tab})=>({id,type,title,body:genericBody,createdAt,readAt,unread,projectId,projectTitle,versionId,messageId,tab}));
-    return {revision:stamp([user.id,projects,safe.map(item=>[item.id,item.readAt])]),userId:user.id,projects,notifications:safe.slice(0,1000),unreadCount};
+    const grouped=Map.groupBy(safe,item=>item.projectId);
+    const digests=new Map(projects.map(({id})=>[id,{digest:eventStamp(grouped.get(id)||[])}]));
+    return {revision:staffStamp(user,projects,digests),userId:user.id,projects,notifications:safe.slice(0,1000),unreadCount};
   }
   const customerReceipt=(row,eventId)=>`${row.id}|${row.inviteRevision}|${eventId}`;
   function customerProjection(row,{all=false}={}){
@@ -107,6 +112,63 @@ export function createPulseLiveService({store,clientProjects,clientNotifications
     return {revision:stamp([row.id,row.inviteRevision,row.revision,notifications.map(item=>[item.id,item.readAt])]),projectId:row.id,projectRevision:row.revision,notifications:all?notifications:notifications.slice(0,1000),unreadCount:notifications.filter(item=>item.unread).length};
   }
   function customerState(token){const row=clientProjects.session(token).row,state=customerProjection(row),notifications=groupCustomerNotifications(state.notifications,localeOf(row));return {...state,notifications,unreadCount:notifications.filter(item=>item.unread).length};}
+  // Each connection retains a digest per readable project. Authorization and
+  // session deadlines are checked by the caller even on a quiet heartbeat.
+  function editsSince(previous){
+    const latest=documentChanges.latest();
+    if(!previous||previous.external!==latest.external)return {latest,reset:true,kinds:new Set(),projects:new Set()};
+    const rows=latest.version===previous.version?[]:documentChanges.since(previous.version);
+    return {latest,reset:false,kinds:new Set(rows.map(row=>row.kind)),projects:new Set(rows.filter(row=>row.kind==='clientProjects').map(row=>row.project))};
+  }
+  function customerEventRevision(connection){
+    // Read the change marker before the session project. A concurrent commit
+    // after the project read must remain visible to the following heartbeat.
+    const edits=store.db.isTransaction===false?editsSince(connection.live):null;
+    const {auth,row}=clientProjects.session(connection.customerToken);
+    if(auth.hash!==connection.hash)return null;
+    if(!edits)return customerProjection(row).revision;
+    const {latest,reset,kinds,projects}=edits;
+    const changed=reset||kinds.has('users')||kinds.has('pulseCustomerNotificationReads')||projects.has(auth.body.projectId)||connection.live?.projectRevision!==row.revision;
+    const revision=changed?customerProjection(row).revision:connection.live.revision;
+    connection.live={...latest,projectRevision:row.revision,revision};
+    return revision;
+  }
+  function staffEventRevision(connection,user){
+    if(store.db.isTransaction!==false)return staffState(user).revision;
+    const prior=connection.live,{latest,reset,kinds,projects:changedProjects}=editsSince(prior);
+    const refreshAll=reset||kinds.has('users')||kinds.has('clientNotificationReads');
+    if(!refreshAll&&!kinds.has('clientProjects')&&!prior.retention){
+      Object.assign(prior,latest);
+      return prior.revision;
+    }
+    const projects=clientProjects.readableRevisions(user).sort((a,b)=>a.id.localeCompare(b.id)),digests=new Map();
+    // A legacy/raw row can have a different document key from its public id.
+    // The complete listing also handles two such rows sharing a public id.
+    if(projects.some(row=>row.id!==row.documentId)){delete connection.live;return staffState(user).revision;}
+    let retention=false;
+    for(const {id,revision} of projects){
+      let saved=prior?.digests.get(id);
+      // Retention notices also depend on persona data and activity on other
+      // projects. Always recheck these rows against their actual clock.
+      if(refreshAll||changedProjects.has(id)||!saved||saved.projectRevision!==revision||saved.retention){
+        let projected;
+        try{projected=clientNotifications.liveProject(user,id);}
+        catch(error){
+          if(error.status!==404)throw error;
+          // An external writer removed or reassigned a project since the list
+          // query. Recheck all current permissions before returning a revision.
+          delete connection.live;
+          return staffState(user).revision;
+        }
+        saved={projectRevision:revision,retention:projected.retention,digest:eventStamp(projected.notifications)};
+      }
+      retention||=saved.retention;
+      digests.set(id,saved);
+    }
+    const revision=staffStamp(user,projects,digests);
+    connection.live={...latest,digests,retention,revision};
+    return revision;
+  }
   function customerPushNotifications(principal){
     const parsed=/^pulse:([a-f0-9-]{36}):(\d+)$/.exec(principal||'');if(!parsed)return [];
     const row=store.get('clientProjects',parsed[1]);
@@ -134,5 +196,5 @@ export function createPulseLiveService({store,clientProjects,clientNotifications
     store.transaction(()=>{for(const id of ids){const receipt=customerReceipt(row,id);if(!store.get('pulseCustomerNotificationReads',receipt))store.put('pulseCustomerNotificationReads',receipt,{id:receipt,projectId:row.id,inviteRevision:row.inviteRevision,eventId:id,readAt:at});}});
     if(ids.length)onChange();return customerState(token);
   }
-  return {staffState,customerState,staffRead,customerRead,customerPushNotifications};
+  return {staffState,customerState,staffRead,customerRead,customerPushNotifications,staffEventRevision,customerEventRevision};
 }

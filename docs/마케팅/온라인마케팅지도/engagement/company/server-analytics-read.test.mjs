@@ -23,7 +23,10 @@ async function fixture(t){
   const put=(kind,id,body)=>app.store.put(kind,id,{id,...body});
   const metrics={reads:0,parsedRows:0,transactions:0,removed:0,byKind:{}};
   const originalAll=app.store.all.bind(app.store),originalTransaction=app.store.transaction.bind(app.store),originalRemove=app.store.remove.bind(app.store);
-  app.store.all=kind=>{const rows=originalAll(kind);if(retainedKinds.has(kind)){metrics.reads++;metrics.parsedRows+=rows.length;metrics.byKind[kind]=(metrics.byKind[kind]||0)+1;}return rows;};
+  function trackRead(kind,rows){if(retainedKinds.has(kind)){metrics.reads++;metrics.parsedRows+=rows.length;metrics.byKind[kind]=(metrics.byKind[kind]||0)+1;}return rows;}
+  app.store.all=kind=>trackRead(kind,originalAll(kind));
+  const originalWhere=app.store.allWhere.bind(app.store);
+  app.store.allWhere=(kind,...args)=>trackRead(kind,originalWhere(kind,...args));
   app.store.transaction=fn=>{metrics.transactions++;return originalTransaction(fn);};
   app.store.remove=(...args)=>{metrics.removed++;return originalRemove(...args);};
   return {app,directory,users,get,put,snapshot,metrics,at:()=>at,setAt:value=>{at=value;},reset(){Object.assign(metrics,{reads:0,parsedRows:0,transactions:0,removed:0,byKind:{}});}};
@@ -78,6 +81,28 @@ test('ownership filters and overview scope remain separate, with no cross-team d
   const selected=await f.get('/api/analytics?channel=own&ownerId='+f.users.member.id,'admin');assert.equal(selected.data.metrics.views.latest,10);assert.equal(selected.data.overview.channelCount,2);assert.equal(selected.data.overview.postCount,2);
   assert.equal((await f.get('/api/analytics',null)).status,401);
   f.app.store.put('users',f.users.member.id,{...f.users.member,active:false});assert.equal((await f.get('/api/analytics','member')).status,401);
+});
+
+test('one member report parses only the readable channel inventory and its retained parent posts',async t=>{
+  const f=await fixture(t);seed(f);
+  const marker='out-of-scope-parse-probe';
+  f.put('posts','probe-post',{channelId:'foreign',marker});
+  f.put('snapshots','probe-snapshot',{postId:'probe-post',marker});
+  f.put('channelSnapshots','probe-channel',{channelId:'foreign',marker});
+  let decoded=0;
+  const parse=JSON.parse;
+  t.mock.method(JSON,'parse',function(value,...args){
+    if(typeof value==='string'&&value.includes(marker))decoded++;
+    return parse(value,...args);
+  });
+  const result=await f.get('/api/analytics','member');assert.equal(result.status,200);
+  assert.equal(decoded,0,'no hidden source document was decoded, even inside a store query');
+  f.app.store.get('posts','probe-post');
+  f.app.store.get('snapshots','probe-snapshot');
+  f.app.store.get('channelSnapshots','probe-channel');
+  assert.equal(decoded,3,'the probe observes the real deserializer for all three collections');
+  assert.deepEqual(f.metrics.byKind,{posts:1,snapshots:1,channelSnapshots:1});
+  assert.equal(f.metrics.parsedRows,6,'two own posts, two rows for the live own post, two own channel snapshots');
 });
 
 test('unavailable inventory rows stay stored but are excluded from analytics, day and CSV aggregates',async t=>{

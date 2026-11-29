@@ -61,5 +61,7 @@ test('real uploaded video becomes downloadable per-channel files while original 
   const privatePreview=await fetch(f.base+created.data.package.outputs[0].previewUrl,{headers:{Cookie:'synk_company_session='+f.sessions.get(f.other.id)}});assert.equal(privatePreview.status,404);
   assert.equal((await f.request('/api/publication-packages/'+created.data.package.id,undefined,f.other)).status,404);
   const downloaded=await fetch(f.base+'/api/publication-packages/'+created.data.package.id+'/download',{headers:{Cookie:'synk_company_session='+f.sessions.get(f.owner.id)}});assert.equal(downloaded.status,200);assert.match(downloaded.headers.get('content-type'),/zip/);assert.match(downloaded.headers.get('cache-control'),/no-store/);const zip=Buffer.from(await downloaded.arrayBuffer());assert.equal(zip.readUInt32LE(0),0x04034b50);assert.ok(zip.includes(Buffer.from('youtube-shorts')));assert.ok(zip.includes(Buffer.from('instagram-reels')));
+  const head=await fetch(downloaded.url,{method:'HEAD',headers:{Cookie:'synk_company_session='+f.sessions.get(f.owner.id)}});
+  assert.equal(head.status,200);assert.equal(Number(head.headers.get('content-length')),zip.length);assert.equal((await head.arrayBuffer()).byteLength,0);
   const outsider=await fetch(f.base+'/api/publication-packages/'+created.data.package.id+'/download',{headers:{Cookie:'synk_company_session='+f.sessions.get(f.other.id)}});assert.equal(outsider.status,404);
 });

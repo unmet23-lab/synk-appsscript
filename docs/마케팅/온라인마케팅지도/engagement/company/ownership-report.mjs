@@ -16,11 +16,15 @@ export function recordsForOwner(records,channels,events,ownerId,end){
   const grouped=(row,channelId)=>({...row,comparisonGroup:events.filter(e=>e.channelId===channelId&&Date.parse(e.effectiveAt)<=Date.parse(row.checkedAt)&&e.beforeOwnerIds?.includes(ownerId)&&!e.afterOwnerIds?.includes(ownerId)).length});
   const snapshots=records.snapshots.filter(row=>matches(row,postIndex.get(row.postId)?.channelId)).map(row=>grouped(row,postIndex.get(row.postId)?.channelId));
   const channelSnapshots=records.channelSnapshots.filter(row=>matches(row,row.channelId)).map(row=>grouped(row,row.channelId));
-  const postIds=new Set(snapshots.map(row=>row.postId));
-  const posts=records.posts.filter(p=>postIds.has(p.id)).map(p=>{
+  const latestByPost=new Map();
+  for(const row of snapshots){
+    const observed=Date.parse(row.checkedAt)||0;
+    latestByPost.set(row.postId,Math.max(latestByPost.get(row.postId)??-Infinity,observed));
+  }
+  const posts=records.posts.filter(p=>latestByPost.has(p.id)).map(p=>{
     let atPublication;try{atPublication=ownerAt(events,channelIndex.get(p.channelId),p.publishedAt||p.publishedDate+'T00:00:00+09:00');}catch{}
     const publishedAt=Date.parse(p.publishedAt||p.publishedDate+'T00:00:00+09:00');
-    const latestObservation=Math.max(...snapshots.filter(row=>row.postId===p.id).map(row=>Date.parse(row.checkedAt)||0));
+    const latestObservation=latestByPost.get(p.id);
     const removedSincePublication=events.some(e=>e.channelId===p.channelId&&Date.parse(e.effectiveAt)<=latestObservation&&Date.parse(e.effectiveAt)>=publishedAt&&e.beforeOwnerIds?.includes(ownerId)&&!e.afterOwnerIds?.includes(ownerId));
     const hasOwnershipAtPublication=atPublication?.known&&atPublication.ownerIds.includes(ownerId)&&!removedSincePublication;
     return {...p,requiresRecordedBaseline:!hasOwnershipAtPublication};
