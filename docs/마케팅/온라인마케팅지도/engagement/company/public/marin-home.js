@@ -328,8 +328,9 @@ async function wsLoadClients(){
 function wsTurnAway(){
   return typeof synkCompanyReadsWaitForFocus==='function'&&synkCompanyReadsWaitForFocus();
 }
-// 쉬는 동안 아직 받은 것이 없는 무리는 기다려도 읽지 않는다. 창을 누르면 읽으니 그렇게 알린다(검수 ws-turn-away F2).
+// 쉬는 동안 아직 받은 것이 없는 무리는 기다려도 읽지 않는다. 창을 누르면 읽으니 그렇게 알리고, 제목도 확인 중이라 하지 않는다(검수 ws-turn-away F2 · -2 A1).
 function wsWaitText(){return wsTurnAway()?'이 창을 한 번 누르면 불러와요.':'잠시만 기다려 주세요.';}
+function wsLoadingTitle(){return wsTurnAway()?'내 차례를 아직 불러오지 않았어요':'내 차례를 확인하고 있어요';}
 function wsTurnTimerStart(){
   if(!workspaceTurn.timer&&typeof setInterval==='function'){workspaceTurn.timer=setInterval(()=>{if(typeof state!=='undefined'&&state.user&&typeof document!=='undefined'&&!document.hidden)workspaceTurnEnsure();},WS_TURN_STALE+5000);workspaceTurn.timer?.unref?.();}
 }
@@ -435,7 +436,7 @@ function wsTurnState(model,groups=WS_TURN_GROUPS){
 }
 function wsEmptyText(model,groups,room=false){
   const {failed,loading}=wsTurnState(model,groups);
-  return loading.length?'내 차례를 확인하고 있어요':failed.length?'불러오지 못한 일이 있어요':room?'이 방에는 지금 손댈 일이 없어요':'지금 손댈 일이 없어요';
+  return loading.length?wsLoadingTitle():failed.length?'불러오지 못한 일이 있어요':room?'이 방에는 지금 손댈 일이 없어요':'지금 손댈 일이 없어요';
 }
 
 function workspaceTurnTotal(){try{return state.user?workspaceTurnModel().total:0;}catch{return 0;}}
@@ -604,7 +605,7 @@ function wsQueueBar(item,model){
 }
 function wsDetailEmptyHtml(model){
   const room=workspaceInbox.room,groups=room?WS_ROOM_GROUPS[room]:WS_TURN_GROUPS,{failed,loading}=wsTurnState(model,groups);
-  const title=loading.length?'내 차례를 확인하고 있어요':failed.length?'불러오지 못한 일이 있어요':room?'이 방에는 지금 손댈 일이 없어요':'다 끝냈어요';
+  const title=loading.length?wsLoadingTitle():failed.length?'불러오지 못한 일이 있어요':room?'이 방에는 지금 손댈 일이 없어요':'다 끝냈어요';
   const lead=loading.length?wsWaitText():failed.length?'왼쪽 목록에서 「다시」를 눌러 주세요. 0개라는 뜻이 아니에요.':'새로 들어오면 여기에 바로 열려요.';
   return `<div class="ws-dpad"><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${title}</h2><p class="ws-d-lead">${lead}</p>${room||loading.length||failed.length?'':'<div class="ws-acts"><a class="ws-btn ws-btn-line" href="/?tab=home" data-action="ws-office">사무실로</a></div>'}</div>`;
 }

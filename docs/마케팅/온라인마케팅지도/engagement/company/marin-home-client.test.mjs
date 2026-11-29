@@ -903,8 +903,10 @@ test('11-30 PC 앱 창에 초점이 없으면 내 차례를 읽지 않아 「못
   // 1순위 카드의 이 말은 일이 하나도 없을 때만 나오므로, 받아 둔 일정 · 공유 게시물도 비운 채로 본다.
   const saved=f.run('[wa.mine,tipShares.data]');f.run('wa.mine=null;tipShares.data=null');
   assert.match(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/이 창을 한 번 누르면 불러와요\./);
-  assert.doesNotMatch(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/잠시만 기다려 주세요/);
-  f.run("workspaceInbox.room=''");assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel())'),/이 창을 한 번 누르면 불러와요\./);
+  assert.doesNotMatch(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/잠시만 기다려 주세요|확인하고 있어요/);
+  assert.match(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/내 차례를 아직 불러오지 않았어요/,'제목도 확인 중이라 하지 않는다(검수 -2 A1)');
+  f.run("workspaceInbox.room=''");const empty=f.run('wsDetailEmptyHtml(workspaceTurnModel())');
+  assert.match(empty,/<h2[^>]*>내 차례를 아직 불러오지 않았어요<\/h2><p class="ws-d-lead">이 창을 한 번 누르면 불러와요\.<\/p>/);
   f.context.saved=saved;f.run('wa.mine=saved[0];tipShares.data=saved[1];tipShares.loadedAt=0;tipShares.triedAt=0');
   focus();await tick();
   assert.equal(clientReads().length,1,'창에 돌아오면 고객 일을 읽는다');
@@ -931,7 +933,7 @@ test('11-30 창 밖에서는 받은 목록을 그대로 두고, 브라우저(PC 
   shown.f.run('workspaceTurnEnsure()');await tick();
   assert.equal(shown.clientReads().length,1,'다시 확인을 기다리지 않으면 초점 없이도 읽는다');
   shown.f.run("workspaceInbox.room=''");
-  assert.match(shown.f.run('wsDetailEmptyHtml(workspaceTurnModel())'),/잠시만 기다려 주세요\./,'읽는 중에는 원래 말 그대로');
+  assert.match(shown.f.run('wsDetailEmptyHtml(workspaceTurnModel())'),/<h2[^>]*>내 차례를 확인하고 있어요<\/h2><p class="ws-d-lead">잠시만 기다려 주세요\.<\/p>/,'읽는 중에는 원래 말 그대로');
 });
 
 async function rankedFixture(){
