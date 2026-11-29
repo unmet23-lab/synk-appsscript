@@ -76,8 +76,10 @@ const goodText = (v, max, min = 1) => typeof v === 'string' && v === cleanText(v
 // 자리표 괄호 안(「⟦E1234567⟧」)도 가린다(자리표 ⟦R0⟧은 이 꼴이 아니다). 줄표는 모든 줄표 글자(비분리 하이픈 U+2011 따위)를 받는다.
 const PASSPORT_RE = /(?<![\p{Script=Latin}\d])(?:[A-Z]{1,2}[\p{Zs}\t\p{Pd}]?\d{7,8}|[A-Z]\d{3}[A-Z]\d{4})(?!\d)/giu;
 // 여권 낱말이 있으면 줄을 넘어 이어진 번호도 받는다(「여권번호: M」 / 「12345678」, 「여권번호:」 / 「M12345678」).
-const PASSPORT_LABELED_RE = /((?:passport|паспорт\p{L}*|여권(?:번호)?)(?:[\p{Zs}\t]*(?:no\.?|number|дугаар\p{L}*))?[^\p{L}\p{N}]{0,5})([A-Z]{1,2}(?:[\p{Zs}\t\p{Pd}]|\n)?\d(?:[\p{Zs}\t\p{Pd}]?\d){6,7})(?!\d)/giu;
-const PASSPORT_LABEL_BEFORE = /(?:passport|паспорт|여권)[^\n]{0,24}$/iu;
+// 여권 낱말 앞에 글자가 붙으면 낱말이 아니다(「참여권」). 숫자 묶음 사이의 구분자는 한 번만 받는다(「E1234 567 2 adults」의 인원수는 남긴다).
+const PASSPORT_LABELED_RE = /((?<![\p{L}])(?:passport|паспорт\p{L}*|여권(?:번호)?)(?:[\p{Zs}\t]*(?:no\.?|number|дугаар\p{L}*))?[^\p{L}\p{N}]{0,5})([A-Z]{1,2}(?:[\p{Zs}\t\p{Pd}]|\n)?\d{1,8}(?:[\p{Zs}\t\p{Pd}]\d{1,8})?)(?!\d)/giu;
+// 날짜 예외를 막는 여권 낱말의 범위는 같은 줄 24자 안이고 자리표 · 문장 끝(. ! ?)에서 끊긴다.
+const PASSPORT_LABEL_BEFORE = /(?<![\p{L}])(?:passport|паспорт|여권)[^\n.!?⟦]{0,24}$/iu;
 const passportOrDate = (m, at, all) => (/^[a-z]{2}[\p{Zs}\t]\d{8}$/u.test(m) && dateLike(m.slice(-8)) && !PASSPORT_LABEL_BEFORE.test(all.slice(0, at)) ? m : SERVER_TOKEN);
 const KR_ID_RE = /(?<!\d)\d{6}\s?\p{Pd}?\s?[1-8](?:\d[\p{Zs}\t]?){5}\d(?!\d)/gu;
 // 한 번 가린 글을 다시 가려도 같아야 한다(여권 자리표 뒤에 붙은 등록번호처럼 앞 번호를 가린 뒤에야 보이는 번호가 있다). 세 번이면 멈춘다.
@@ -85,7 +87,8 @@ export function maskAsk(text) {
   let s = String(text ?? '');
   for (let k = 0; k < 3; k++) {
     const next = serverMask(s.split('\n')).join('\n').replace(KR_ID_RE, SERVER_TOKEN)
-      .replace(PASSPORT_LABELED_RE, (whole, label) => label + SERVER_TOKEN).replace(PASSPORT_RE, passportOrDate);
+      .replace(PASSPORT_LABELED_RE, (whole, label, num) => (/^[A-Z]{1,2}$/i.test(num.replace(/[^A-Za-z]/g, '')) && [7, 8].includes(num.replace(/\D/g, '').length) ? label + SERVER_TOKEN : whole))
+      .replace(PASSPORT_RE, passportOrDate);
     if (next === s) break;
     s = next;
   }

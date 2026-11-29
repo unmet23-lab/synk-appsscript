@@ -46,6 +46,9 @@ test('번호 가리기 경계: 물어보기 경로(설계 검토 path-mask-bound
     assert.ok(!/\d{3}/.test(maskAsk(s)), `여권 낱말 뒤의 번호: ${s}`);
   }
   assert.equal(maskAsk('By 20250315'), '⟦R0⟧', '대문자로 시작한 두 자는 날짜 예외가 아니다(더 가리는 쪽)');
+  assert.equal(maskAsk('Passport E1234 567 2 adults'), 'Passport ⟦R0⟧ 2 adults', '여권번호 다음 칸의 숫자는 남긴다');
+  assert.equal(maskAsk('참여권 안내 (apply by 20250315)'), '참여권 안내 (apply by 20250315)', '낱말 속의 「여권」은 여권 낱말이 아니다');
+  assert.equal(maskAsk('Passport M12345678. Please apply by 20250315'), 'Passport ⟦R0⟧. Please apply by 20250315', '여권 낱말의 범위는 문장 끝에서 끊긴다');
   assert.equal(maskAsk('Регистрийн дугаар: АБ0101\n0123 2025-03-15'), 'Регистрийн дугаар: АБ⟦R0⟧\n⟦R0⟧ 2025-03-15', '다음 줄은 남은 자릿수만 읽는다');
   assert.ok(!/4567/.test(maskAsk(cleanText('주민등록번호: 900101-123\t4567'))), '뒷자리 사이의 탭(빈칸)'); // 공개허용: 지어낸 시험 번호(가리기 시험)
 });
