@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "팀장님께 보낼 긴 문자, 보내기 전에 ChatGPT한테 먼저 읽혀 봤어요.",
+ "dur": 4.119,
+ "words": [
+  {
+   "text": "팀장님께",
+   "start": 0.02,
+   "end": 0.527
+  },
+  {
+   "text": "보낼",
+   "start": 0.573,
+   "end": 0.804
+  },
+  {
+   "text": "긴",
+   "start": 0.865,
+   "end": 1.05
+  },
+  {
+   "text": "문자,",
+   "start": 1.096,
+   "end": 1.357
+  },
+  {
+   "text": "보내기",
+   "start": 1.787,
+   "end": 2.049
+  },
+  {
+   "text": "전에",
+   "start": 2.095,
+   "end": 2.279
+  },
+  {
+   "text": "ChatGPT한테",
+   "start": 2.387,
+   "end": 3.094
+  },
+  {
+   "text": "먼저",
+   "start": 3.186,
+   "end": 3.401
+  },
+  {
+   "text": "읽혀",
+   "start": 3.463,
+   "end": 3.647
+  },
+  {
+   "text": "봤어요.",
+   "start": 3.694,
+   "end": 4.119
+  }
+ ],
+ "source": {
+  "key": "855dca43c5e4e0787810677e98249661",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1129,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 145
+ }
+}

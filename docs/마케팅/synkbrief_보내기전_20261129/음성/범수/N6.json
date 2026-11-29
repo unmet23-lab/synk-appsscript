@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "이백사십구 자가 칠십팔 자, 한 문장이 됐어요.",
+ "dur": 2.619,
+ "words": [
+  {
+   "text": "이백사십구",
+   "start": 0.02,
+   "end": 0.492
+  },
+  {
+   "text": "자가",
+   "start": 0.539,
+   "end": 0.712
+  },
+  {
+   "text": "칠십팔",
+   "start": 0.775,
+   "end": 1.169
+  },
+  {
+   "text": "자,",
+   "start": 1.232,
+   "end": 1.326
+  },
+  {
+   "text": "한",
+   "start": 1.657,
+   "end": 1.72
+  },
+  {
+   "text": "문장이",
+   "start": 1.798,
+   "end": 2.066
+  },
+  {
+   "text": "됐어요.",
+   "start": 2.113,
+   "end": 2.619
+  }
+ ],
+ "source": {
+  "key": "e87884baa137946802b717c15e62a792",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1129,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 167
+ }
+}

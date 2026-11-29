@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "그래서 하고 싶은 말만 남기고, 한 줄로 줄여 달랬더니,",
+ "dur": 2.994,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.27
+  },
+  {
+   "text": "하고",
+   "start": 0.328,
+   "end": 0.504
+  },
+  {
+   "text": "싶은",
+   "start": 0.549,
+   "end": 0.725
+  },
+  {
+   "text": "말만",
+   "start": 0.769,
+   "end": 0.989
+  },
+  {
+   "text": "남기고,",
+   "start": 1.033,
+   "end": 1.399
+  },
+  {
+   "text": "한",
+   "start": 1.796,
+   "end": 1.913
+  },
+  {
+   "text": "줄로",
+   "start": 1.957,
+   "end": 2.162
+  },
+  {
+   "text": "줄여",
+   "start": 2.206,
+   "end": 2.368
+  },
+  {
+   "text": "달랬더니,",
+   "start": 2.426,
+   "end": 2.994
+  }
+ ],
+ "source": {
+  "key": "74e98d1ca82c65519893d869289e6fc0",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1129,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 198
+ }
+}

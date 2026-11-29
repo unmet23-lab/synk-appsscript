@@ -1,0 +1,14 @@
+{
+  "모델": "B78 보내기 전 문자 — 첫 칸: 밤 식탁에서 보내기 직전 멈춘 엄지(제작 절차 daily-omni-20261126). 두 판(o1 · o2)을 굽고 고른다",
+  "공통": "One continuous shot, no cuts. Photorealistic, exactly like the start frame. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the same warm lamp light, colours, grey knit sleeve, mug, lanyard, laptop and phone as the start frame to the last frame. The phone stays a plain black phone held by the same hand in the same place; we never see its screen, only its dark back, edge and a soft cool glow on the fingers. Only one hand, with five fingers, the same size and shape the whole time; no second hand, no third hand. No face, no head and no other person ever comes into the frame. Nothing new appears that is not in the start frame. No text, no letters, no numbers, no logos, no captions. No flash of light, no speed lines, no cartoon effects, no steam, no smoke. No sound.",
+  "클립": [
+    {
+      "id": "o1",
+      "prompt": "Late at night at a small kitchen table under one warm pendant lamp: a right hand holds a black phone upright, the thumb raised above the lower front corner of the phone, from the start frame. ACTION: from 0 to 1.0 s everything is still except the soft screen glow flickering faintly on the thumb; from 1.0 s to 2.0 s the thumb lowers slowly toward the screen and stops just short, about one centimetre above the glass, without touching it; from 2.0 s to 3.0 s the thumb hesitates there and the knuckles tighten slightly; from 3.0 s to the end the thumb lifts back up a little to where it started and stays still. The phone itself does not move. The mug, lanyard and laptop stay exactly where they are."
+    },
+    {
+      "id": "o2",
+      "prompt": "Kitchen table at around 11:30 pm, one warm lamp above, a grey knit sleeve and a right hand holding a black phone, thumb hovering, as in the start frame. ACTION: from 0 to 0.8 s the hand is still; from 0.8 s to 1.8 s the thumb drifts down toward the phone's front edge and pauses a centimetre above the glass, not pressing; from 1.8 s to 3.0 s it stays frozen there, hesitating, with one small twitch of the thumb tip; from 3.0 s to the end the thumb draws back slightly and holds still above the phone. The phone stays steady in the hand. Everything else on the table stays still."
+    }
+  ]
+}

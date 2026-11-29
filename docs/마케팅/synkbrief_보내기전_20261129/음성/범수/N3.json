@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "저는 공손하게 쓴 건데, 팀장 입장에선 당황스럽고 부담스럽대요.",
+ "dur": 3.735,
+ "words": [
+  {
+   "text": "저는",
+   "start": 0.02,
+   "end": 0.219
+  },
+  {
+   "text": "공손하게",
+   "start": 0.261,
+   "end": 0.672
+  },
+  {
+   "text": "쓴",
+   "start": 0.715,
+   "end": 0.828
+  },
+  {
+   "text": "건데,",
+   "start": 0.885,
+   "end": 1.083
+  },
+  {
+   "text": "팀장",
+   "start": 1.579,
+   "end": 1.848
+  },
+  {
+   "text": "입장에선",
+   "start": 1.89,
+   "end": 2.315
+  },
+  {
+   "text": "당황스럽고",
+   "start": 2.358,
+   "end": 2.896
+  },
+  {
+   "text": "부담스럽대요.",
+   "start": 2.953,
+   "end": 3.735
+  }
+ ],
+ "source": {
+  "key": "7aacbb0bb94d02904cb935cfd68c6509",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1129,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 165
+ }
+}

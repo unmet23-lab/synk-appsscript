@@ -1,0 +1,105 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "붙인 한 줄은 이거예요. 칭찬 말고, 이걸 받은 사람이 되어 첫 느낌을 말해 줘.",
+ "dur": 4.653,
+ "words": [
+  {
+   "text": "붙인",
+   "start": 0.02,
+   "end": 0.244
+  },
+  {
+   "text": "한",
+   "start": 0.292,
+   "end": 0.355
+  },
+  {
+   "text": "줄은",
+   "start": 0.403,
+   "end": 0.579
+  },
+  {
+   "text": "이거예요.",
+   "start": 0.627,
+   "end": 0.995
+  },
+  {
+   "text": "칭찬",
+   "start": 1.426,
+   "end": 1.697
+  },
+  {
+   "text": "말고,",
+   "start": 1.745,
+   "end": 1.969
+  },
+  {
+   "text": "이걸",
+   "start": 2.624,
+   "end": 2.784
+  },
+  {
+   "text": "받은",
+   "start": 2.832,
+   "end": 3.071
+  },
+  {
+   "text": "사람이",
+   "start": 3.119,
+   "end": 3.359
+  },
+  {
+   "text": "되어",
+   "start": 3.407,
+   "end": 3.567
+  },
+  {
+   "text": "첫",
+   "start": 3.631,
+   "end": 3.774
+  },
+  {
+   "text": "느낌을",
+   "start": 3.822,
+   "end": 4.094
+  },
+  {
+   "text": "말해",
+   "start": 4.142,
+   "end": 4.302
+  },
+  {
+   "text": "줘.",
+   "start": 4.349,
+   "end": 4.653
+  }
+ ],
+ "source": {
+  "key": "550749ec90946ffed16a00a85d760174",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1129,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 173
+ }
+}

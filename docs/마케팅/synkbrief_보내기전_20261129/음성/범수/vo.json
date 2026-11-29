@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1129,
+  "lufs": -17
+ },
+ "made": "2026-11-29T06:07:48.110Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "팀장님께 보낼 긴 문자, 보내기 전에 ChatGPT한테 먼저 읽혀 봤어요.",
+   "dur": 4.119,
+   "syllablesPerSec": 5.58,
+   "src": "N1.wav",
+   "key": "855dca43c5e4e0787810677e98249661",
+   "words": 10
+  },
+  {
+   "id": "N2",
+   "text": "붙인 한 줄은 이거예요. 칭찬 말고, 이걸 받은 사람이 되어 첫 느낌을 말해 줘.",
+   "dur": 4.653,
+   "syllablesPerSec": 6.23,
+   "src": "N2.wav",
+   "key": "550749ec90946ffed16a00a85d760174",
+   "words": 14
+  },
+  {
+   "id": "N3",
+   "text": "저는 공손하게 쓴 건데, 팀장 입장에선 당황스럽고 부담스럽대요.",
+   "dur": 3.735,
+   "syllablesPerSec": 6.96,
+   "src": "N3.wav",
+   "key": "7aacbb0bb94d02904cb935cfd68c6509",
+   "words": 8
+  },
+  {
+   "id": "N4",
+   "text": "일할 맛이 안 날 것 같다는 말은, 경고처럼 들린대요.",
+   "dur": 2.59,
+   "syllablesPerSec": 7.72,
+   "src": "N4.wav",
+   "key": "2511662e1afeeab17332108cd968f61e",
+   "words": 9
+  },
+  {
+   "id": "N5",
+   "text": "그래서 하고 싶은 말만 남기고, 한 줄로 줄여 달랬더니,",
+   "dur": 2.994,
+   "syllablesPerSec": 7.01,
+   "src": "N5.wav",
+   "key": "74e98d1ca82c65519893d869289e6fc0",
+   "words": 9
+  },
+  {
+   "id": "N6",
+   "text": "이백사십구 자가 칠십팔 자, 한 문장이 됐어요.",
+   "dur": 2.619,
+   "syllablesPerSec": 6.87,
+   "src": "N6.wav",
+   "key": "e87884baa137946802b717c15e62a792",
+   "words": 7
+  },
+  {
+   "id": "N7",
+   "text": "밤에 쓴 긴 문자, 보내기 전에 한 번만 읽혀 보세요.",
+   "dur": 3.153,
+   "syllablesPerSec": 6.03,
+   "src": "N7.wav",
+   "key": "fa3a69d773dbd8c2581d11998ddad027",
+   "words": 10
+  },
+  {
+   "id": "N8",
+   "text": "보낸 두 줄은 아래 글에 적어 뒀어요.",
+   "dur": 2.32,
+   "syllablesPerSec": 6.03,
+   "src": "N8.wav",
+   "key": "d02acd7fa5a61296c66c6828ec37de26",
+   "words": 7
+  }
+ ]
+}

@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "밤에 쓴 긴 문자, 보내기 전에 한 번만 읽혀 보세요.",
+ "dur": 3.153,
+ "words": [
+  {
+   "text": "밤에",
+   "start": 0.03,
+   "end": 0.252
+  },
+  {
+   "text": "쓴",
+   "start": 0.312,
+   "end": 0.453
+  },
+  {
+   "text": "긴",
+   "start": 0.513,
+   "end": 0.614
+  },
+  {
+   "text": "문자,",
+   "start": 0.674,
+   "end": 0.976
+  },
+  {
+   "text": "보내기",
+   "start": 1.68,
+   "end": 1.941
+  },
+  {
+   "text": "전에",
+   "start": 2.002,
+   "end": 2.122
+  },
+  {
+   "text": "한",
+   "start": 2.183,
+   "end": 2.243
+  },
+  {
+   "text": "번만",
+   "start": 2.303,
+   "end": 2.505
+  },
+  {
+   "text": "읽혀",
+   "start": 2.565,
+   "end": 2.726
+  },
+  {
+   "text": "보세요.",
+   "start": 2.786,
+   "end": 3.153
+  }
+ ],
+ "source": {
+  "key": "fa3a69d773dbd8c2581d11998ddad027",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1129,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 155
+ }
+}

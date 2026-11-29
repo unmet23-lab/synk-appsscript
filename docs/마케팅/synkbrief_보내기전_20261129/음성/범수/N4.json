@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "일할 맛이 안 날 것 같다는 말은, 경고처럼 들린대요.",
+ "dur": 2.59,
+ "words": [
+  {
+   "text": "일할",
+   "start": 0.02,
+   "end": 0.186
+  },
+  {
+   "text": "맛이",
+   "start": 0.224,
+   "end": 0.401
+  },
+  {
+   "text": "안",
+   "start": 0.452,
+   "end": 0.516
+  },
+  {
+   "text": "날",
+   "start": 0.554,
+   "end": 0.643
+  },
+  {
+   "text": "것",
+   "start": 0.681,
+   "end": 0.757
+  },
+  {
+   "text": "같다는",
+   "start": 0.795,
+   "end": 1.087
+  },
+  {
+   "text": "말은,",
+   "start": 1.125,
+   "end": 1.353
+  },
+  {
+   "text": "경고처럼",
+   "start": 1.506,
+   "end": 1.95
+  },
+  {
+   "text": "들린대요.",
+   "start": 1.988,
+   "end": 2.59
+  }
+ ],
+ "source": {
+  "key": "2511662e1afeeab17332108cd968f61e",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1129,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 156
+ }
+}
