@@ -146,6 +146,12 @@ test('약속 표: 가리기', () => {
   assert.deepEqual(serverMask(['АБ0103', '2012\tон\t2026']), [`АБ${SERVER_TOKEN}`, `${SERVER_TOKEN}\tон\t2026`], '탭은 칸 경계라서 해 구문이 아니다');
   assert.deepEqual(serverMask(['АБ0103', '20\t12 онд']), [`АБ${SERVER_TOKEN}`, `${SERVER_TOKEN} онд`], '숫자 사이의 탭은 지우고 번호로 잇는다(더 가리는 쪽)');
   assert.deepEqual(serverMask(['Регистрийн дугаар:\tАБ0103', '1512\tТөгссөн']), [`Регистрийн дугаар:\tАБ${SERVER_TOKEN}`, `${SERVER_TOKEN}\tТөгссөн`], '가린 줄의 탭은 남긴다');
+  assert.deepEqual(serverMask(['АБ0103', '20\t12\tон\t2026']), [`АБ${SERVER_TOKEN}`, `${SERVER_TOKEN}\tон\t2026`], '칸을 넘어 갈린 숫자는 잇고 조각 밖의 탭은 남긴다');
+  assert.deepEqual(serverMask(['Регистрийн дугаар: АБ0103\t', '\t1512\tТөгссөн']), [`Регистрийн дугаар: АБ${SERVER_TOKEN}\t`, `\t${SERVER_TOKEN}\tТөгссөн`], '줄 앞뒤의 탭은 조각 밖');
+  assert.deepEqual(serverMask(['АБ0103 ', ' 1512']), [`АБ${SERVER_TOKEN} `, ` ${SERVER_TOKEN}`], '줄 앞뒤의 빈칸은 조각 밖');
+  for (const lines of [['Загвар: АБ0103', '\t2012 онд үйлдвэрлэсэн'], ['Загвар: АБ0103', '\t2012 оных'], ['Загвар: АБ0103', ' 2012 онд']]) {
+    assert.deepEqual(serverMask(lines), lines, `앞 칸이 비어도 해 구문은 그대로: ${JSON.stringify(lines)}`);
+  }
   const dots = ['Registration', '.'.repeat(50_000) + 'Notes: аб0103', '1512 төгрөг'], started = Date.now();
   assert.deepEqual(serverMask(dots), dots, '긴 기호 줄도 표제가 아니다');
   assert.ok(Date.now() - started < 2000, `긴 기호 줄 검사가 선형이어야 한다(${Date.now() - started}ms)`);

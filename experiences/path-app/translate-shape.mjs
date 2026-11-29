@@ -72,8 +72,11 @@ const onlyLetters = (s) => s.replace(/[ .]/g, '');
 // - 낱말 없이 대문자 글자 둘만 본 때는 다음 줄이 해 구문(「2012 онд үйлдвэрлэсэн」 · 「2012 оных」)이면 잇지 않는다. 해 구문은 해 꼴 숫자 뒤에
 //   빈칸과 해 낱말(он과 그 활용)이 오는 것이다. 탭은 칸 경계라서 해 구문이 아니고(「2012\tон\t2026」), 해 낱말 뒤에 「:」이 오면 새 칸의 표제라서
 //   잇는다(「АБ0103」 / 「2012 он: 2026」). 등록번호 낱말이 있으면 해 구문이어도 더 가리는 쪽으로 잇는다.
-const SPLIT_TAIL_NAMED = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}(\\d{0,7})$`, 'u');
-const SPLIT_TAIL_BARE = new RegExp(`${RD_BEFORE}([А-ЯЁӨҮABCEHKMOPTXY]{2})(\\d{0,7})$`, 'u');
+// - 번호는 숨은 글자와 탭을 지운 글에서 찾고, 찾은 숫자 조각은 탭을 남긴 줄의 제자리에서 가린다. 그래서 조각 밖의 탭(칸 경계)은 그대로 남는다.
+//   줄 앞뒤의 빈칸 · 탭은 조각 밖이다(「Загвар: АБ0103」 / 「\t2012 онд」의 해 구문도 본다). 숫자 조각이 탭을 사이에 두고 갈렸으면(「20\t12\tон」)
+//   해 구문으로 보지 않고 잇는다.
+const SPLIT_TAIL_NAMED = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}(\\d{0,7})([ \\u00A0]*)$`, 'u');
+const SPLIT_TAIL_BARE = new RegExp(`${RD_BEFORE}([А-ЯЁӨҮABCEHKMOPTXY]{2})(\\d{0,7})([ \\u00A0]*)$`, 'u');
 // 글이 등록번호 낱말(+ 빈칸 · 여는 괄호 뒤 「дугаар · number」 한 낱말)과 글자 아닌 것으로 끝나는가.
 const RD_NAMED_END = /(?:регистр\p{L}*|registr\p{L}*|등록번호(?:는|은|가|이|란)?|(?<![\p{L}])(?:рд|rd))(?:[ \u00A0(\[«"“‘']+(?:дугаар\p{L}*|numbers?|nos?)(?![\p{L}]))?[^\p{L}]*$/iu;
 // 그 줄의 글자 둘 앞이 「дугаар · number · no」 한 낱말과 글자 아닌 것뿐인가(윗줄 표제와 이어 읽을 수 있는가).
@@ -82,10 +85,16 @@ const namedBefore = (head, above) => RD_NAMED_END.test(head) || (NAMED_CONT.test
 const YEAR_LETTERS = /^он$/iu;
 // 해 꼴 숫자 뒤에 빈칸과 해 낱말이 오고 그 뒤가 「:」(새 칸의 표제)가 아닌가. 탭은 칸 경계라서 받지 않는다.
 const YEAR_PHRASE = /^[ \u00A0]+он(?:ы[гхн]?|д|оос|оор|той|тай)?(?![\p{L}])(?![ \u00A0\t]*[:：])/iu;
-const SPLIT_HEAD = /^(\d{1,8})(?!\d)/;
+const SPLIT_HEAD = /^([ \u00A0]*)(\d{1,8})(?!\d)/;
 const hiddenAll = () => new RegExp(HIDDEN_SRC, 'gu');
-// 숨은 글자를 지우되 탭(표의 칸 경계)은 남긴다. 갈린 번호의 해 구문 검사와 가린 줄을 다시 쓸 때만 쓴다(번호 찾기는 탭까지 지운 글로 한다).
-const keepTabs = (s) => halfWidth(String(s).replace(hiddenAll(), (c) => (c === '\t' ? c : '')));
+/** 갈린 번호를 볼 줄 하나: kept는 숨은 글자를 지우되 탭(칸 경계)은 남긴 글, text는 탭까지 지운 글(번호 찾기용), at[k]는 text의 k번째 글자가 kept에 있는 자리. */
+function splitView(line) {
+  const kept = halfWidth(String(line).replace(hiddenAll(), (c) => (c === '\t' ? c : '')));
+  let text = '';
+  const at = [];
+  for (let k = 0; k < kept.length; k++) if (kept[k] !== '\t') { text += kept[k]; at.push(k); }
+  return { kept, text, at };
+}
 /** 번호를 찾아 hit(글자, 숫자, 원문 조각)로, 두 줄로 갈린 번호의 숫자 조각은 part(조각)로 바꾼다. 찾은 것이 없으면 줄을 그대로 돌려준다. */
 function maskEach(lines, hit, part) {
   const out = lines.map((line) => {
@@ -95,17 +104,22 @@ function maskEach(lines, hit, part) {
     return r === p ? String(line) : r;
   });
   for (let i = 0; i + 1 < out.length; i++) {
-    const here = halfWidth(out[i].replace(hiddenAll(), '')), next = halfWidth(out[i + 1].replace(hiddenAll(), ''));
-    const above = i > 0 ? halfWidth(out[i - 1].replace(hiddenAll(), '')) : '';
+    const h = splitView(out[i]), n = splitView(out[i + 1]), here = h.text, next = n.text;
+    const above = i > 0 ? splitView(out[i - 1]).text : '';
     const named = SPLIT_TAIL_NAMED.exec(here);
     const isNamed = Boolean(named) && namedBefore(here.slice(0, named.index), above);
     const tail = isNamed ? named : SPLIT_TAIL_BARE.exec(here), head = SPLIT_HEAD.exec(next);
-    if (!tail || !head || tail[2].length + head[1].length !== 8 || YEAR_LETTERS.test(tail[1])) continue;
-    const hereT = keepTabs(out[i]), nextT = keepTabs(out[i + 1]), sameHead = SPLIT_HEAD.exec(nextT)?.[1] === head[1];
-    if (!isNamed && sameHead && /^(?:19|20)\d{2}$/.test(head[1]) && YEAR_PHRASE.test(nextT.slice(head[1].length))) continue;
-    if (!birthLike(tail[2] + head[1])) continue;
-    if (tail[2]) { const line = hereT.endsWith(tail[2]) ? hereT : here; out[i] = line.slice(0, line.length - tail[2].length) + part(tail[2]); }
-    out[i + 1] = part(head[1]) + (sameHead ? nextT : next).slice(head[1].length);
+    if (!tail || !head || tail[2].length + head[2].length !== 8 || YEAR_LETTERS.test(tail[1])) continue;
+    // 다음 줄 숫자 조각의 kept 자리 [from, to). 그 사이에 탭이 있으면 칸을 넘어 갈린 숫자다.
+    const from = n.at[head[1].length], to = n.at[head[0].length - 1] + 1;
+    const oneCell = !n.kept.slice(from, to).includes('\t');
+    if (!isNamed && oneCell && /^(?:19|20)\d{2}$/.test(head[2]) && YEAR_PHRASE.test(n.kept.slice(to))) continue;
+    if (!birthLike(tail[2] + head[2])) continue;
+    if (tail[2]) {
+      const end = here.length - tail[3].length, s = h.at[end - tail[2].length], e = h.at[end - 1] + 1;
+      out[i] = h.kept.slice(0, s) + part(tail[2]) + h.kept.slice(e);
+    }
+    out[i + 1] = n.kept.slice(0, from) + part(head[2]) + n.kept.slice(to);
   }
   return out;
 }
