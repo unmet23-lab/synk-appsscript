@@ -419,10 +419,24 @@ test('위험 확인 필요: 알림은 만든 까닭을 지키고, 읽지 않은 
   // 학생이 고른 급함 건은 급함으로 알리고, 목록 · 할 일에서 「위험 확인 필요」보다 앞이다.
   const u = f.student(), hot = f.cases.studentCreate(u, f.urgent()).body.case;
   const items = f.cases.list(f.users.owner).items.map(row => row.id);
-  assert.ok(items.indexOf(hot.id) < items.indexOf(calm.id));
-  const todo = f.cases.today(f.users.owner);
-  assert.ok(todo.findIndex(row => row.caseId === hot.id) < todo.findIndex(row => row.caseId === calm.id));
+  assert.ok(items.indexOf(hot.id) >= 0 && items.indexOf(calm.id) >= 0 && items.indexOf(hot.id) < items.indexOf(calm.id));
+  const todo = f.cases.today(f.users.owner), at = id => todo.findIndex(row => row.caseId === id);
+  assert.ok(at(hot.id) >= 0 && at(calm.id) >= 0 && at(hot.id) < at(calm.id));
+  assert.equal(todo[at(hot.id)].urgent, true); assert.equal(todo[at(calm.id)].needsCheck, true);
   // 확인 필요 알림을 읽은 뒤 그 건이 위험으로 바뀌어도 옛 알림의 제목은 그대로다.
+  // 직원이 확인 필요 알림 번호를 받아 둔 뒤 학생이 같은 건에 급함을 보내도, 옛 번호를 읽어 새 급함 알림이 읽힘이 되지 않는다.
+  const seen = mine()[0].id;
+  const s9 = f.student(), early = f.cases.studentCreate(s9, f.teen({ note: '평범한 메모' })).body.case;
+  const earlyId = f.cases.notifications(f.users.owner).find(row => row.href.endsWith(early.id)).id;
+  f.cases.studentCreate(s9, f.urgent());
+  f.cases.readAlert(f.users.owner, earlyId);
+  const after = f.cases.notifications(f.users.owner).filter(row => row.href.endsWith(early.id));
+  assert.equal(after.length, 1); assert.notEqual(after[0].id, earlyId);
+  assert.deepEqual([after[0].title, after[0].unread], ['PATH 급함 상담', true]);
+  // 까닭 칸이 없는 옛 알림은 그 건의 지금 까닭으로 본다.
+  const legacy = f.store.get(PATH_CASE_KINDS.alerts, seen.slice('path-case:'.length));
+  const copy = { ...legacy }; delete copy.why; f.store.put(PATH_CASE_KINDS.alerts, legacy.id, copy);
+  assert.equal(mine()[0].title, 'PATH 위험 확인 필요');
   f.cases.readAlert(f.users.owner, mine()[0].id);
   const old = mine()[0].id;
   const merged = f.cases.studentCreate(s, f.urgent()).body.case;
