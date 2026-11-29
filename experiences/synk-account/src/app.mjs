@@ -3,6 +3,9 @@ import { readConfig } from './core.mjs';
 import { mountPortal } from './portal.mjs';
 import { accountLanguage, startEnglishOverlay } from './english-overlay.mjs';
 if (accountLanguage() === 'en') startEnglishOverlay();
+import { mountLobbyOrb } from './platform-lobby.mjs';
+// 플랫폼 입구에서 넘어온 양식(노랑 로비)에만 보이는 구: 적는 칸을 보고 비밀번호 칸에서 눈을 감는다. 보이고 말고는 id.css가 정한다.
+if (typeof document !== 'undefined' && document.body) mountLobbyOrb(document.body);
 import { publicLoginSettings } from './google-auth.mjs';
 async function start() {
   let raw;

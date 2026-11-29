@@ -786,3 +786,13 @@ html[data-platform-portal-boot="true"] .sid:not([data-platform-context]) .notice
 @media (max-width:600px){
   .sid.sid-platform-context.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .sid-main{padding:28px 20px 18px;border-radius:24px}
 }
+
+/* 노랑 로비의 구와 큰 낱말(src/platform-lobby.mjs의 mountLobbyOrb). 플랫폼 문맥의 양식에서만 보인다 */
+.sid .lobby-orb{display:none}
+.sid.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .lobby-orb{--s:clamp(96px,12vw,170px);display:block;position:fixed;z-index:0;right:clamp(14px,5vw,80px);bottom:calc(var(--s)*-.3);width:var(--s);height:var(--s);border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 30% 24%,rgba(255,214,170,.42) 0,rgba(255,214,170,.1) 16%,transparent 36%),radial-gradient(circle at 50% 44%,#1d1d1f 0,#0c0c0d 58%,#020202 100%);box-shadow:0 calc(var(--s)*.2) calc(var(--s)*.32) calc(var(--s)*-.18) rgba(0,0,0,.55)}
+.sid .lobby-eyes{position:absolute;left:50%;top:41%;display:flex;gap:calc(var(--s)*.1);transform:translate(calc(-50% + var(--gx,0px)),calc(-50% + var(--gy,0px)));transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.sid .lobby-eyes i{display:block;width:calc(var(--s)*.07);height:calc(var(--s)*.09);border-radius:50%;background:#FFF8E6;transition:transform .14s cubic-bezier(.2,.8,.2,1)}
+.sid .lobby-orb[data-eyes=shut] .lobby-eyes i{transform:scaleY(.12)}
+.sid.sid-platform-context[data-platform-context] .sid-main{z-index:1}
+@media (max-width:600px){.sid.sid-platform-context[data-platform-context]:not([data-platform-context="boot"]) .lobby-orb{--s:84px}}

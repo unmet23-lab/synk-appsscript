@@ -17,6 +17,7 @@ import { platformRoute, searchRoute, shortcutDestination } from './platform-home
 import { solioLegacyHash, solioPage, solioDiscoverSection, solioAccountPage, solioInsightPage } from './platform-solio.mjs';
 import { SOLIO } from '../../../desktop/renderer/solio.mjs';
 import { accountLanguage, startEnglishOverlay } from './english-overlay.mjs';
+import { mountPlatformLobby } from './platform-lobby.mjs';
 import { platformPublicEntry, platformCompanyEntry } from './platform-entry.mjs';
 import { shelfItem, shelfColumns } from './platform-shelf.mjs';
 import { PLATFORM_DOWNLOADS, DOWNLOAD_OS, DOWNLOAD_STEPS, RELEASE_PAGE, downloadHref, checksumHref, downloadSize, downloadsState, detectDownloadOS, refreshPlatformDownloads } from './platform-downloads.mjs';
@@ -369,6 +370,8 @@ portalHost=mountWebPortalHost({
   }
  },
 });
+// 웹 입구의 노랑 로비 겉과 움직임(웹에서만, platform-lobby.mjs). 입구의 흐름은 건드리지 않는다.
+mountPlatformLobby({root:$('portal-entry'),getName:()=>identity.displayName||''});
 render();
 let centralResumeInFlight=false;
 async function maybeResumeCentralBrowserAccount(accountStorage,expectedStartup=startup){

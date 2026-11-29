@@ -62,21 +62,30 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(out
         await shot(page, `둘러보기_${width}`);
       }
       await page.context().close();
-      // 입구(손님): 구 → 묻는 화면 → 초대코드
+      // 입구(손님): 첫 화면부터 노랑, 출입증이 내려온다 → 방법 고르기(젤리 홈) → 초대코드
       page = await open(browser, { width, height });
       await page.goto(origin + '/platform.html' + Q + '#home'); await page.waitForTimeout(3500);
+      check(`입구 ${width} 첫 화면이 노랑`, await page.evaluate(() => getComputedStyle(document.querySelector('#portal-entry')).backgroundColor) === 'rgb(254, 208, 39)');
+      check(`입구 ${width} 검정 구는 안 보임`, !(await page.locator('#portal-entry .circle-portal').isVisible()));
       await shot(page, `입구_첫화면_${width}`);
-      await page.mouse.click(width / 2, height / 2); await page.waitForTimeout(2500);
+      await page.locator('#portal-entry .lobby-go').waitFor({ timeout: 10000 });
       check(`입구 ${width} 가로 넘침 0`, await over(page) <= 0);
-      check(`입구 ${width} Google 단추 보임`, await page.locator('#portal-entry [data-portal-action="google"]').isVisible());
+      check(`입구 ${width} 젤리 홈에 Google이 골라짐`, await page.locator('#portal-entry [data-lobby-method="google"]').getAttribute('aria-selected') === 'true');
+      check(`입구 ${width} 원래 Google 단추는 살아 있고 감춰짐`, await page.locator('#portal-entry [data-portal-action="google"]').evaluate(node => !node.hidden && !node.getClientRects().length));
+      await page.locator('#portal-entry [data-lobby-method="email"]').click(); await page.waitForTimeout(700);
+      check(`입구 ${width} 이메일을 고르면 단추 글이 바뀜`, /이메일로 계속|Continue with email/.test(await page.locator('#portal-entry .lobby-go').innerText()));
+      await shot(page, `입구_이메일고름_${width}`);
+      await page.locator('#portal-entry [data-lobby-method="google"]').click(); await page.waitForTimeout(700);
       await shot(page, `입구_묻기_${width}`);
-      await page.locator('#portal-entry [data-portal-action="open-invite"]').click(); await page.waitForTimeout(900);
+      await page.locator('#portal-entry [data-lobby-method="code"]').click(); await page.waitForTimeout(900);
+      check(`입구 ${width} 초대코드 칸이 열림`, await page.locator('#portal-invite-input').isVisible());
+      await page.locator('#portal-invite-input').focus(); await page.waitForTimeout(400);
       check(`입구 초대코드 ${width} 가로 넘침 0`, await over(page) <= 0);
       await shot(page, `입구_초대코드_${width}`);
       await page.context().close();
       // 손님 내 홈(로그인 없이 둘러보기)
       page = await open(browser, { width, height });
-      await page.goto(origin + '/platform.html' + Q + '#home'); await page.waitForTimeout(3000); await page.mouse.click(width / 2, height / 2); await page.waitForTimeout(2200);
+      await page.goto(origin + '/platform.html' + Q + '#home'); await page.locator('#portal-entry .lobby-go').waitFor({ timeout: 15000 }); await page.waitForTimeout(1200);
       await page.locator('#portal-entry [data-portal-action="browse"]').click();
       await page.locator('#portal-entry [data-portal-purpose="home"]').waitFor({ timeout: 10000 }); await page.waitForTimeout(900);
       check(`입구 서비스 고르기 ${width} 가로 넘침 0`, await over(page) <= 0); await shot(page, `입구_서비스고르기_${width}`);
@@ -100,9 +109,34 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(out
       check(`제품 연결 ${width} 가로 넘침 0`, await over(page) <= 0); await shot(page, `제품연결_${width}`, true);
       await page.context().close();
     }
+    // 움직임 띠(1440): 들어올 때 출입증이 내려오고, 로그인해 들어갈 때 이름과 도장이 찍힌 뒤 줄이 올라간다. 낱장은 움직임/ 에 둔다(띠.py가 잇는다)
+    {
+      const seq = path.join(out, '움직임'); await fs.mkdir(seq, { recursive: true });
+      const frames = async (page, name, times) => { const t0 = Date.now(); for (const t of times) { const left = t - (Date.now() - t0); if (left > 0) await page.waitForTimeout(left); await page.screenshot({ path: path.join(seq, `${PRE}${name}_${String(t).padStart(4, '0')}.png`) }); } };
+      let page = await open(browser, {});
+      await page.goto(origin + '/platform.html' + Q + '#home'); await page.locator('#portal-entry .lobby-go').waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
+      await page.evaluate(() => { const card = document.querySelector('#portal-entry .portal-card'); card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; });
+      await frames(page, '입구_1들어옴', [80, 260, 480, 900]);
+      await page.evaluate(() => document.querySelector('#portal-entry [data-lobby-method="email"]').click());
+      await frames(page, '입구_2고름', [70, 170, 300, 620]);
+      await page.context().close();
+      page = await open(browser, { signedIn: true });
+      await page.goto(origin + '/platform.html' + Q + '#home'); await page.locator('.lobby-exit').waitFor({ state: 'attached', timeout: 20000 });
+      check('들어갈 때 인사 장이 뜸', true);
+      await frames(page, '입구_3들어감', [120, 500, 1100, 1450, 1700]);
+      await page.waitForTimeout(600); check('인사 장은 끝나면 사라짐', await page.locator('.lobby-exit').count() === 0);
+      await page.reload(); await page.locator('.deck-card[data-front]').waitFor({ timeout: 15000 }); await page.waitForTimeout(1200);
+      check('같은 탭에서 다시 열면 인사 장을 되풀이하지 않음', await page.locator('.lobby-exit').count() === 0);
+      await page.context().close();
+      page = await open(browser, { reduce: true });
+      await page.goto(origin + '/platform.html' + Q + '#home'); await page.locator('#portal-entry .lobby-go').waitFor({ timeout: 15000 }); await page.waitForTimeout(300);
+      check('움직임 줄이기: 입구에 도는 움직임 0', await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length) === 0);
+      await shot(page, '줄이기_입구_1440'); await page.context().close();
+    }
     // 움직임 줄이기: 들어온 뒤 도는 움직임이 없어야 한다
     const page = await open(browser, { signedIn: true, reduce: true });
     await page.goto(origin + '/platform.html' + Q + '#home'); await page.locator('.deck-card[data-front]').waitFor({ timeout: 15000 }); await page.waitForTimeout(400);
+    check('움직임 줄이기: 인사 장을 띄우지 않음', await page.locator('.lobby-exit').count() === 0);
     check('움직임 줄이기: 내 홈에 도는 움직임 0', await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length) === 0);
     await shot(page, '줄이기_내홈_1440'); await page.context().close();
   } finally { await browser.close(); }

@@ -697,3 +697,68 @@ body:not(.is-home) .home-orb{display:none}
   #portal-entry[data-lobby=yellow] .portal-interior::before{font-size:88px}
   #portal-entry[data-lobby=yellow] .portal-interior::after{--s:100px;right:14px}
 }
+
+/* ── 웹 입구 4단계(2026-11-29): 첫 화면부터 노랑, 젤리 홈, 눈이 움직이는 구, 들어갈 때 도장(src/platform-lobby.mjs) ── */
+body.launcher:has(>#portal-entry[data-lobby=yellow][data-portal-active="true"]:not([hidden])){background:#FED027}
+#portal-entry[data-lobby=yellow],#portal-entry[data-lobby=yellow][data-portal-active="true"]:not([hidden]){background:#FED027;color:#141414;color-scheme:light}
+html:has(>body.launcher>#portal-entry[data-lobby=yellow][data-portal-active="true"]:not([hidden])){background:#FED027;color-scheme:light}
+#portal-entry[data-lobby=yellow]:empty::after,#portal-entry[data-lobby=yellow] .portal-orb-stage,#portal-entry[data-lobby=yellow] .circle-portal{display:none!important}
+#portal-entry[data-lobby=yellow] .portal-interior::before,#portal-entry[data-lobby=yellow] .portal-interior::after{content:none}
+#portal-entry[data-lobby=yellow] .portal-interior{background:none}
+#portal-entry[data-lobby=yellow] .portal-stage{position:relative;z-index:2}
+.lobby-word{position:absolute;z-index:0;left:clamp(16px,4vw,64px);bottom:-.2em;margin:0;font:300 clamp(92px,min(22vh,20vw),200px)/1 'Solio Display',Georgia,serif;letter-spacing:-.045em;color:#141414;white-space:nowrap;pointer-events:none}
+.lobby-orb{--s:clamp(104px,14vw,196px);position:absolute;z-index:1;right:clamp(14px,6vw,92px);bottom:calc(var(--s)*-.3);width:var(--s);height:var(--s);border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 30% 24%,rgba(255,214,170,.42) 0,rgba(255,214,170,.1) 16%,transparent 36%),radial-gradient(circle at 74% 88%,rgba(255,214,170,.1),transparent 42%),radial-gradient(circle at 50% 44%,#1d1d1f 0,#0c0c0d 58%,#020202 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.05),0 calc(var(--s)*.2) calc(var(--s)*.32) calc(var(--s)*-.18) rgba(0,0,0,.55)}
+.lobby-eyes{position:absolute;left:50%;top:41%;display:flex;gap:calc(var(--s)*.1);transform:translate(calc(-50% + var(--gx,0px)),calc(-50% + var(--gy,0px)));transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.lobby-eyes i{display:block;width:calc(var(--s)*.07);height:calc(var(--s)*.09);border-radius:50%;background:#FFF8E6;box-shadow:0 0 calc(var(--s)*.05) rgba(255,244,214,.55);transition:transform .14s cubic-bezier(.2,.8,.2,1)}
+.lobby-orb[data-eyes=shut] .lobby-eyes i{transform:scaleY(.12)}
+.lobby-orb[data-eyes=work] .lobby-eyes i{transform:scaleY(.55)}
+/* 방법 고르기: 회색 홈 하나, 고른 칸만 말랑한 알약 */
+.lobby-pick[hidden],.lobby-pick [hidden]{display:none!important}
+.lobby-tabs{position:relative;isolation:isolate;display:flex;gap:2px;padding:5px;border-radius:999px;background:rgba(20,20,20,.07);box-shadow:inset 0 1px 2px rgba(17,17,19,.09),inset 0 0 0 1px rgba(17,17,19,.04)}
+#portal-entry .lobby-tabs button{position:relative;z-index:1;flex:1;min-height:40px;padding:0 6px;border-radius:999px;font-size:15px;font-weight:500;color:rgba(20,20,20,.7);white-space:nowrap;transition:color .25s var(--portal-ease)}
+#portal-entry .lobby-tabs button[aria-selected=true]{color:#141414;font-weight:700}
+.lobby-jelly{position:absolute;z-index:0;top:5px;bottom:5px;left:0;width:0;border-radius:999px;pointer-events:none;background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);box-shadow:0 1px 1px rgba(17,17,19,.07),0 10px 18px -10px rgba(17,17,19,.45),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
+#portal-entry .lobby-note{margin:16px 2px 0;font-size:15px;line-height:1.5;color:#141414}
+#portal-entry .lobby-go{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:54px;margin-top:16px;border-radius:14px;background:#141414;color:#FED027;font-size:16px;font-weight:700;transition:transform .18s var(--portal-ease),background-color .18s}
+#portal-entry .lobby-go:hover{background:#2A2A2E}
+#portal-entry .lobby-go:active{transform:scale(.98)}
+.lobby-go-arrow{transition:transform .2s var(--portal-ease)}
+.lobby-go:hover .lobby-go-arrow{transform:translateX(3px)}
+#portal-entry[data-lobby=yellow][data-portal-state=invite] .lobby-pick{margin-bottom:16px}
+/* 젤리 홈이 맡은 것은 원래 자리에서 감춘다(단추는 살아 있고 젤리 홈이 대신 누른다) */
+#portal-entry[data-lobby=yellow] [data-portal-pane=auth]>.portal-primary-btn,#portal-entry[data-lobby=yellow] [data-portal-action=email],#portal-entry[data-lobby=yellow] [data-portal-action=open-invite],#portal-entry[data-lobby=yellow] [data-portal-pane=invite] .portal-sub-row,#portal-entry[data-lobby=yellow] .portal-head-nav{display:none!important}
+#portal-entry[data-lobby=yellow] .portal-alt-list{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:0 22px;margin-top:10px;padding:0;background:none;box-shadow:none}
+#portal-entry[data-lobby=yellow] .portal-alt-row{width:auto;min-height:40px;padding:0;background:none!important;box-shadow:none!important}
+#portal-entry[data-lobby=yellow] .portal-alt-label{font-size:14px;color:rgba(20,20,20,.72)}
+#portal-entry[data-lobby=yellow] .portal-alt-cue{display:none}
+#portal-entry[data-lobby=yellow] .portal-title{margin-bottom:16px}
+/* 확인하는 동안: 작은 출입증 한 장 */
+.lobby-wait{position:absolute;z-index:2;left:50%;top:clamp(64px,15vh,150px);width:min(400px,100% - 32px);margin:0;padding:34px 26px 30px;border-radius:26px;background:rgba(255,254,250,.96);transform:translateX(-50%);box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 10px 24px -12px rgba(90,64,0,.32),0 36px 64px -36px rgba(90,64,0,.5)}
+.lobby-wait[hidden]{display:none}
+.lobby-wait p{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em;color:#141414}
+.lobby-wait::after,.lobby-exit-card::after{content:"";position:absolute;left:50%;bottom:calc(100% - 6px);width:300px;height:422px;margin-left:-150px;background:#141414;pointer-events:none;clip-path:polygon(0 0,2.4% 0,45.4% 100%,54.6% 100%,97.6% 0,100% 0,57% 100%,43% 100%)}
+.lobby-wait::before,.lobby-exit-card::before{content:"";position:absolute;z-index:1;left:50%;top:-15px;width:58px;height:30px;margin-left:-29px;border-radius:7px;background:linear-gradient(#D2CFC8,#8E8B85);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+#portal-entry[data-lobby=yellow] .portal-card::after{width:300px;height:422px;margin-left:-150px}
+/* 들어갈 때 한 번: 이름과 입장 도장 → 줄이 올라간다 */
+.lobby-exit{position:fixed;inset:0;z-index:95;pointer-events:none;overflow:hidden}
+.lobby-exit-card{position:absolute;left:50%;top:clamp(64px,15vh,150px);width:min(400px,100% - 32px);display:grid;grid-template-columns:64px minmax(0,1fr);gap:16px;align-items:center;padding:30px 26px;border-radius:26px;background:#FFFEFA;color:#141414;transform:translateX(-50%);box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 10px 24px -12px rgba(90,64,0,.32),0 36px 64px -36px rgba(90,64,0,.5);transition:transform .5s cubic-bezier(.5,0,.9,.4)}
+.lobby-exit.up .lobby-exit-card{transform:translate(-50%,-140vh)}
+.lobby-face{display:grid;place-items:center;width:64px;height:78px;border-radius:14px;background:#141414;color:#FED027}
+.lobby-face b{font-size:32px;font-weight:300;line-height:1}
+.lobby-exit-title{margin:0;font-size:23px;font-weight:700;line-height:1.25;letter-spacing:-.02em}
+.lobby-exit-sub{margin:6px 0 0;font-size:14px;color:rgba(20,20,20,.7)}
+.lobby-stamp{position:absolute;right:20px;top:-12px;padding:7px 10px;border-radius:8px;background:#141414;color:#FED027;font-size:12px;font-weight:700;letter-spacing:.06em;transform:rotate(-7deg) scale(.6);opacity:0;transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .16s}
+.lobby-exit.stamped .lobby-stamp{opacity:1;transform:rotate(-7deg) scale(1)}
+@media (prefers-reduced-motion:no-preference){
+  .lobby-wait:not([hidden]){animation:lobby-drop-x .78s cubic-bezier(.2,.8,.2,1) both}
+  .lobby-orb:not([data-eyes=shut]):not([data-eyes=work]) .lobby-eyes i{animation:orb-blink 5.6s infinite}
+}
+@keyframes lobby-drop-x{0%{transform:translate(-50%,-140%)}58%{transform:translate(-50%,0) rotate(1.5deg)}80%{transform:translate(-50%,0) rotate(-.6deg)}100%{transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:reduce){.lobby-eyes,.lobby-eyes i,.lobby-go,.lobby-go-arrow,#portal-entry .lobby-tabs button{transition:none}}
+@media (max-width:600px){
+  .lobby-word{font-size:88px}
+  .lobby-orb{--s:100px;right:14px}
+  #portal-entry .lobby-tabs button{font-size:14px}
+}

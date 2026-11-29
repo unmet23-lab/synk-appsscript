@@ -68,12 +68,12 @@
     "assets/InterTight-Medium.ttf": "04a8f56b61c7c10447693b50074c1e55290069c00509b3656ba9f91f527e36b1",
     "assets/DMMono-Medium.ttf": "fd327daf461db87b44a87def475d251bf03b997f7c07d9680592d75dbbfaad0b",
     "dist/wardrobe-three.js": "ca63e2e89a9a83c9c3ddb8641aeda6ab2aa2420e41210f1571887442ad60fe44",
-    "dist/app.js": "5a63ed31678ba8fbe1829672cee953ef208049d0cc2ffffb4ea1fa9ac7f7cd35",
-    "dist/client.js": "fcc00d965c987ec9cc4a0f4df436c192918abd953ea294c93bb472174aab4e9b",
+    "dist/app.js": "3b40de2a42398965bd783f8f8d64eae1aba78672fd71613f32c835d06d953857",
+    "dist/client.js": "ca05516bbde24d3ff25cecf89e349cfed4200449e6e039f85acdb8d231392304",
     "dist/preview.js": "17af0905b7ec312dba672e1b1d6fcde5e46d62e85aab9e5f1c05d9f52a76027e",
-    "dist/platform.js": "750754b2cd160365eab0442b3b750a951cb5203b2023c880958e9561f4cafe8f",
+    "dist/platform.js": "5b072bd01e71135367b0aa0bcdc4cfdd88df6d8b582dddc13a65c7dcf8bc82cf",
     "dist/local-world.js": "c625879cb6062ac03a5dc6d6dde0bccab15460c9b8f69a268f8a8ef8431bf75f",
     "dist/teacher.js": "f436b771b93d0a8f99ce2f64f126bca3925bdd12eae02558c75f87347828e3e1",
-    "preview.html": "ea9500408c675da2230563aede015f7e31ae7a25416f10d5ffaf22bbbd704429"
+    "preview.html": "f51583942064c2c7c630ee5b949fab1189ec4936811faeee7aa4d7bfc311065c"
   }
 }

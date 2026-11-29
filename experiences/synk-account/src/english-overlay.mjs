@@ -42,6 +42,8 @@ const WORDS = new Map(Object.entries({
   '초대코드 또는 초대 링크': 'Invite code or invite link', '코드로 입장': 'Enter with code', '전달받은 코드 또는 링크 입력': 'Enter the code or link you received', '전달받은 초대코드나 초대 링크를 입력해 주세요.': 'Enter the invite code or invite link you received.',
   '시작할 서비스 선택': 'Choose where to start', 'AI 강의': 'AI courses', '한국어 학습과 게임, TOPIK 연습': 'Korean lessons, games and TOPIK practice', '한국 유학 준비': 'Study in Korea', '플랫폼 홈으로 가기': 'Go to Platform home', '닫기': 'Close',
   '새로 로그인': 'Sign in again', '다른 계정으로 로그인': 'Use another account', '로그인 취소': 'Cancel sign-in', '저장된 로그인 다시 확인': 'Check saved sign-in again',
+  '입장 방법': 'Ways in', '초대코드': 'Invite code', 'Google 계정으로 바로 들어가요.': 'Go straight in with your Google account.', 'Google이나 이메일로 들어가요.': 'Go in with Google or email.', '이메일과 비밀번호는 다음 화면에서 적어요.': 'You enter your email and password on the next screen.',
+  '로그인을 확인하고 있어요.': 'Checking your sign-in.', '들어가고 있어요.': 'Going in.', '어서 오세요.': 'Welcome.', '내 홈으로 가요.': 'Taking you home.', '로그인 설정 확인 필요': 'Sign-in setup needed',
   // SYNK ID 양식
   'SYNK ID 처음 화면': 'SYNK ID start', '이메일로 로그인해요.': 'Sign in with email.', '이메일과 비밀번호로 로그인해요. 처음이면 아래 「가입하기」를 눌러 주세요.': 'Sign in with your email and password. New here? Choose “Sign up” below.',
   'Google로 로그인': 'Sign in with Google', '이메일로 로그인': 'Sign in with email', '지금은 Google 로그인을 쓸 수 없어요. 이메일로 로그인해 주세요.': 'Google sign-in is not available right now. Please sign in with email.',
@@ -64,6 +66,8 @@ const WORDS = new Map(Object.entries({
 const PLACE = { '웹': 'the web', 'PC 앱': 'the PC app' }, THEME = { '낮': 'light', '밤': 'dark', '기기 설정': 'system' };
 const RULES = [
   [/^(.+) 님$/, (_, name) => name],
+  [/^어서 오세요, (.+)님\.$/, (_, name) => `Welcome, ${name}.`],
+  [/^입장 (\d\d\.\d\d)$/, (_, date) => `IN ${date}`],
   [/^(웹|PC 앱)에서 열었어요 · (.+)$/, (_, where, date) => `Opened on ${PLACE[where]} · ${date}`],
   [/^화면 테마: (낮|밤|기기 설정)\. 누르면 (낮|밤|기기 설정)\(으\)로 바꿔요$/, (_, now, next) => `Theme: ${THEME[now]}. Press to switch to ${THEME[next]}`],
   [/^화면 테마: (낮|밤|기기 설정)$/, (_, now) => `Theme: ${THEME[now]}`],
