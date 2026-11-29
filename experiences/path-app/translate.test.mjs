@@ -139,6 +139,13 @@ test('약속 표: 가리기', () => {
   assert.deepEqual(serverMask(['Регистрийн дугаар: АБ0103', '2012 он: 2026']), [`Регистрийн дугаар: АБ${SERVER_TOKEN}`, `${SERVER_TOKEN} он: 2026`], '뒤 칸의 해 표제 때문에 갈린 번호를 놓치지 않는다');
   assert.deepEqual(serverMask(['등록번호는 аб0103', '1512']), [`등록번호는 аб${SERVER_TOKEN}`, SERVER_TOKEN], '한국어 조사가 붙은 등록번호 낱말');
   assert.deepEqual(serverMask(['Регистрийн', 'дугаар аб0103', '1512']), ['Регистрийн', `дугаар аб${SERVER_TOKEN}`, SERVER_TOKEN], '줄바꿈된 표제');
+  assert.deepEqual(serverMask(['Регистрийн', '(дугаар) аб0103', '1512']), ['Регистрийн', `(дугаар) аб${SERVER_TOKEN}`, SERVER_TOKEN], '괄호 안 표제 뒷말');
+  assert.deepEqual(serverMask(['Registration numbers: аб0103', '1512']), [`Registration numbers: аб${SERVER_TOKEN}`, SERVER_TOKEN], '복수형 표제 뒷말');
+  assert.deepEqual(serverMask(['АБ0103', '2012 он: 2026']), [`АБ${SERVER_TOKEN}`, `${SERVER_TOKEN} он: 2026`], '낱말 없이도 해 낱말 뒤 「:」은 새 칸 표제');
+  assert.deepEqual(serverMask(['Регистрийн дугаар: АБ0103', '2012 онд төгссөн']), [`Регистрийн дугаар: АБ${SERVER_TOKEN}`, `${SERVER_TOKEN} онд төгссөн`], '등록번호 낱말이 있으면 해 구문이어도 더 가리는 쪽');
+  for (const lines of [['Registration', 'Notes: аб0103', '1512 төгрөг'], ['Registration Notes: аб0103', '1512 төгрөг'], ['Загвар: АБ0103', '2012 онд үйлдвэрлэсэн']]) {
+    assert.deepEqual(serverMask(lines), lines, `등록번호가 아닌 칸: ${lines.join(' / ')}`);
+  }
   assert.ok(serverMask(['⟦АБ01031512⟧'])[0].includes(SERVER_TOKEN), '자리표 괄호 안의 번호');
   const split = maskLines(['Регистр: АБ01031512', 'АБ', '01031512']);
   assert.deepEqual(split.lines, [`Регистр: ${token(1)}`, 'АБ', token(2)], '갈린 조각은 한 줄짜리 같은 번호와 자리표를 함께 쓰지 않는다');

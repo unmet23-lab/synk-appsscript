@@ -62,19 +62,24 @@ const onlyLetters = (s) => s.replace(/[ .]/g, '');
 // 두 줄로 갈린 번호(표를 칸마다 줄로 복사한 글). 갈린 숫자를 이어 여덟 자이고 생년월일 꼴일 때만 가린다(금액 · 전화 조각을 번호로 읽지 않게).
 // - 등록번호 낱말(регистр · РД · RD · 등록번호 · registration, 뒤에 「дугаар · number」 한 낱말까지)이 글자 둘로 바로 이어지면(사이에 다른 낱말 없이,
 //   기호 · 순번 숫자는 된다) 글자의 대소문자와 사이 기호를 가리지 않는다(「Регистрийн дугаар №1: аб0103」 / 「1512」). 그 줄의 글자 둘 앞에 다른 낱말이
-//   없을 때(또는 「дугаар」만 있을 때)는 윗줄과 이어 읽는다(「Регистрийн дугаар」 / 「АБ 0103」 / 「1512」, 「Регистрийн」 / 「дугаар аб0103」 / 「1512」).
+//   없을 때(또는 기호와 「дугаар · number · no」 한 낱말만 있을 때)는 윗줄과 이어 읽는다(「Регистрийн дугаар」 / 「АБ 0103」 / 「1512」,
+//   「Регистрийн」 / 「(дугаар) аб0103」 / 「1512」). 「no · number」는 낱말 경계까지 본다(「Registration」 / 「Notes: аб0103」은 표제가 아니다).
 //   「등록번호는」처럼 한국어 조사가 붙어도 된다. 다른 칸(「Төлбөр нь 1203」)에는 번지지 않는다.
 // - 낱말이 없으면 대문자 글자 둘에 숫자가 바로 붙은 꼴(「АБ0103」 · 「АБ」)만 본다.
 // - 해를 뜻하는 「он」(대소문자 모두)은 번호 글자로 보지 않는다(「Төрсөн он: 2008」 / 「2026 онд」의 해 둘은 등록번호 낱말이 윗줄 · 앞 칸에 있어도
-//   가리지 않는다). 다음 줄 숫자 뒤의 낱말은 보지 않는다(「АБ0103」 / 「2012 он: 2026」의 뒤 칸 해 표제 때문에 번호를 놓치지 않게).
+//   가리지 않는다).
+// - 낱말 없이 대문자 글자 둘만 본 때는 다음 줄이 해 구문(「2012 онд үйлдвэрлэсэн」)이면 잇지 않는다. 해 낱말 뒤에 「:」이 오면 새 칸의 표제라서
+//   잇는다(「АБ0103」 / 「2012 он: 2026」). 등록번호 낱말이 있으면 해 구문이어도 더 가리는 쪽으로 잇는다.
 const SPLIT_TAIL_NAMED = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}(\\d{0,7})$`, 'u');
 const SPLIT_TAIL_BARE = new RegExp(`${RD_BEFORE}([А-ЯЁӨҮABCEHKMOPTXY]{2})(\\d{0,7})$`, 'u');
 // 글이 등록번호 낱말(+ 「дугаар · number」 한 낱말)과 글자 아닌 것으로 끝나는가.
-const RD_NAMED_END = /(?:регистр\p{L}*|registr\p{L}*|등록번호(?:는|은|가|이|란)?|(?<![\p{L}])(?:рд|rd))(?:\s+(?:дугаар|number|no)\p{L}*)?[^\p{L}]*$/iu;
-// 그 줄의 글자 둘 앞이 「дугаар」 한 낱말과 글자 아닌 것뿐인가(윗줄 표제와 이어 읽을 수 있는가).
-const NAMED_CONT = /^\s*(?:(?:дугаар|number|no)\p{L}*)?[^\p{L}]*$/iu;
+const RD_NAMED_END = /(?:регистр\p{L}*|registr\p{L}*|등록번호(?:는|은|가|이|란)?|(?<![\p{L}])(?:рд|rd))(?:[^\p{L}]+(?:дугаар\p{L}*|numbers?|nos?)(?![\p{L}]))?[^\p{L}]*$/iu;
+// 그 줄의 글자 둘 앞이 「дугаар · number · no」 한 낱말과 글자 아닌 것뿐인가(윗줄 표제와 이어 읽을 수 있는가).
+const NAMED_CONT = /^[^\p{L}]*(?:(?:дугаар\p{L}*|numbers?|nos?)(?![\p{L}]))?[^\p{L}]*$/iu;
 const namedBefore = (head, above) => RD_NAMED_END.test(head) || (NAMED_CONT.test(head) && RD_NAMED_END.test(`${above} ${head}`));
 const YEAR_LETTERS = /^он$/iu;
+// 해 꼴 숫자 뒤에 해 낱말이 오고 그 뒤가 「:」(새 칸의 표제)가 아닌가.
+const YEAR_PHRASE = /^\s*(?:он|оны|онд|оноос|онтой)(?![\p{L}])(?!\s*:)/iu;
 const SPLIT_HEAD = /^(\d{1,8})(?!\d)/;
 const hiddenAll = () => new RegExp(HIDDEN_SRC, 'gu');
 /** 번호를 찾아 hit(글자, 숫자, 원문 조각)로, 두 줄로 갈린 번호의 숫자 조각은 part(조각)로 바꾼다. 찾은 것이 없으면 줄을 그대로 돌려준다. */
@@ -89,8 +94,10 @@ function maskEach(lines, hit, part) {
     const here = halfWidth(out[i].replace(hiddenAll(), '')), next = halfWidth(out[i + 1].replace(hiddenAll(), ''));
     const above = i > 0 ? halfWidth(out[i - 1].replace(hiddenAll(), '')) : '';
     const named = SPLIT_TAIL_NAMED.exec(here);
-    const tail = named && namedBefore(here.slice(0, named.index), above) ? named : SPLIT_TAIL_BARE.exec(here), head = SPLIT_HEAD.exec(next);
+    const isNamed = Boolean(named) && namedBefore(here.slice(0, named.index), above);
+    const tail = isNamed ? named : SPLIT_TAIL_BARE.exec(here), head = SPLIT_HEAD.exec(next);
     if (!tail || !head || tail[2].length + head[1].length !== 8 || YEAR_LETTERS.test(tail[1])) continue;
+    if (!isNamed && /^(?:19|20)\d{2}$/.test(head[1]) && YEAR_PHRASE.test(next.slice(head[1].length))) continue;
     if (!birthLike(tail[2] + head[1])) continue;
     if (tail[2]) out[i] = here.slice(0, here.length - tail[2].length) + part(tail[2]);
     out[i + 1] = part(head[1]) + next.slice(head[1].length);
