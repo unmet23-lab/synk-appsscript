@@ -148,6 +148,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     catch (error) { db.exec('ROLLBACK'); throw error; }
   };
   const bridge = integration ? createCompanyIdentityBridge({ db, listUsers: integration.listUsers, listTeams: integration.listTeams, identityLinks: integration.identityLinks, ensurePublicChannels: ensureSystemChannels }) : null;
+  let directoryRevision = null;
   if (bridge) bridge.sync();
   else transaction(() => ensureSystemChannels(all('SELECT id FROM users').map(user => user.id)));
   const publicUser = user => ({ ...basicPublicUser(user), ...(bridge?.profile(user.id) || { teamId: null, teamName: null, companyRole: null }) });
@@ -469,8 +470,12 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   }
   function syncDirectory() {
     if (!bridge) return;
+    const current = integration.directoryRevision?.() ?? null;
+    if (current !== null && current === directoryRevision) return;
+    directoryRevision = null;
     const before = bridge.revision;
     bridge.sync();
+    directoryRevision = current;
     if (before !== bridge.revision) for (const client of subscribers) {
       if (!validSubscriber(client, false)) { client.res.end(); subscribers.delete(client); }
       else if (!client.res.writableEnded) client.res.write('event: update\ndata: {"type":"member"}\n\n');

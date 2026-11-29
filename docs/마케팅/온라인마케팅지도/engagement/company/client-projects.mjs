@@ -50,18 +50,31 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   function allowed(user,row){return user.role==='admin'||row.ownerId===user.id||(row.reviewerId===user.id&&user.role!=='viewer'&&user.teamId&&user.teamId===row.teamId)||(['manager','viewer'].includes(user.role)&&user.teamId&&user.teamId===row.teamId);}
   // Filter before decoding large documents. Keep the original ACL as a final
   // check, and read the current user/rows each time (including raw SQL writers).
-  const readableQuery=store.db.prepare(`SELECT body FROM documents WHERE kind='clientProjects' AND
+  const readableClause=`FROM documents WHERE kind='clientProjects' AND
     (?='admin' OR json_extract(body,'$.ownerId')=?
       OR (?=1 AND json_extract(body,'$.reviewerId')=? AND json_extract(body,'$.teamId')=?)
-      OR (?=1 AND json_extract(body,'$.teamId')=?)) ORDER BY rowid`);
-  function readableSources(user){
+      OR (?=1 AND json_extract(body,'$.teamId')=?)) ORDER BY rowid`;
+  const readableQuery=store.db.prepare('SELECT body '+readableClause);
+  // Keep the exact JSON types for the final JS permission check on old rows.
+  const revisionQuery=store.db.prepare(`SELECT id AS documentId,
+    (SELECT json_group_object(j.key,json(CASE j.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
+      WHEN 'null' THEN 'null' WHEN 'text' THEN json_quote(j.value) ELSE j.value END))
+      FROM json_each(documents.body) j WHERE j.key IN ('id','revision','ownerId','reviewerId','teamId')) AS body `+readableClause);
+  const legacyQuery=store.db.prepare("SELECT id AS documentId,body FROM documents WHERE kind='clientProjects' ORDER BY rowid");
+  function readableRows(user,query){
     user=current(user);
     // Preserve the original ACL for legacy/external documents whose field
     // types SQLite cannot bind (or would compare differently from JS).
-    if(typeof user.id!=='string'||typeof user.role!=='string'||(user.teamId!=null&&typeof user.teamId!=='string'))return store.all('clientProjects').filter(row=>allowed(user,row));
-    return readableQuery.all(user.role,user.id,Number(user.role!=='viewer'&&!!user.teamId),user.id,user.teamId??null,Number(['manager','viewer'].includes(user.role)&&!!user.teamId),user.teamId??null)
-      .map(row=>JSON.parse(row.body)).filter(row=>allowed(user,row));
+    const legacy=typeof user.id!=='string'||typeof user.role!=='string'||(user.teamId!=null&&typeof user.teamId!=='string');
+    const rows=legacy?legacyQuery.all():query.all(user.role,user.id,Number(user.role!=='viewer'&&!!user.teamId),user.id,user.teamId??null,Number(['manager','viewer'].includes(user.role)&&!!user.teamId),user.teamId??null);
+    return rows.flatMap(({body,documentId})=>{
+      const row=JSON.parse(body);
+      if(!allowed(user,row))return [];
+      return [query===revisionQuery?{id:row.id,revision:row.revision,documentId}:row];
+    });
   }
+  function readableSources(user){return readableRows(user,readableQuery);}
+  function readableRevisions(user){return readableRows(user,revisionQuery);}
   function project(user,id,write=false){user=current(user,write);const row=store.get('clientProjects',id);if(!row||!allowed(user,row))throw fail('그 프로젝트를 찾지 못했어요.',404);if(write&&user.role!=='admin'&&row.ownerId!==user.id&&!(user.role==='manager'&&user.teamId&&user.teamId===row.teamId))throw fail('이 프로젝트의 담당자나 관리자만 바꿀 수 있어요.',403);if(write&&row.stage==='archived')throw fail('보관한 프로젝트예요. 보관을 풀어야 바꿀 수 있어요.',409);return row;}
   function revision(row,input){if(input.revision!==row.revision)throw fail('그사이 다른 창이나 고객이 내용을 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409);}
   // 손님 문의(support)와 담당자 글(message)은 대화에 줄을 더하기만 하므로 판 번호를 견주지 않는다(2026-11-11 소통 설계 S3).
@@ -338,5 +351,5 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     const next=append(row,'자동 안내','pulse-auto-reply');next.history=[...next.history.slice(0,-1),{...next.history.at(-1),actorName:'자동 안내'}];
     storeRow({...next,messages:[...row.messages,message]});return {posted:true,messageId:message.id};
   });}
-  return {workspace,readableSources,searchSources,save,createFromRequest,reissueRequestInvite,retireRequest,retireRequestWithin,settleRetire,noticeRequestRetention,project,subscribeChanges,commitWorkflow:storeRow,closeout,kickoff,changes,sceneRequests,sceneRequestContext,schedule,completeFollowUp,invite,revoke,open,openVerified,checkInvite,read,session,sessionByHash,devices,addVersion,message,resolveMessage,customerAction,mediaFor,customerMedia,findImportedReceipt,importReceipt,customerSnapshot,postAutoReply};
+  return {workspace,readableSources,readableRevisions,searchSources,save,createFromRequest,reissueRequestInvite,retireRequest,retireRequestWithin,settleRetire,noticeRequestRetention,project,subscribeChanges,commitWorkflow:storeRow,closeout,kickoff,changes,sceneRequests,sceneRequestContext,schedule,completeFollowUp,invite,revoke,open,openVerified,checkInvite,read,session,sessionByHash,devices,addVersion,message,resolveMessage,customerAction,mediaFor,customerMedia,findImportedReceipt,importReceipt,customerSnapshot,postAutoReply};
 }

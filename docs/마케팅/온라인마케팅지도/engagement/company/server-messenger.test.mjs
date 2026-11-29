@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { request } from 'node:http';
 import { Readable } from 'node:stream';
+import { DatabaseSync } from 'node:sqlite';
 import { Store } from './store.mjs';
 import { createCompanyApp } from './server.mjs';
 import { createMessenger } from '../../../../../tools/company-messenger/server.mjs';
@@ -305,9 +306,19 @@ test('logout and employee deactivation revoke both mounted reads and existing SS
   for (const operation of ['logout', 'deactivate']) {
     const member = await fx.client(fx.users.member);
     await member.json('/messenger/api/bootstrap');
+    let streamResponse, endedAtResponse;
+    const observe = (req, res) => {
+      if (req.url === '/messenger/api/events') streamResponse = res;
+      else if (req.url === '/api/logout' || req.url.endsWith('/status')) {
+        res.once('finish', () => { endedAtResponse = streamResponse.writableEnded; });
+      }
+    };
+    fx.app.server.prependListener('request', observe);
     const stream = await fx.events(member);
     if (operation === 'logout') await member.json('/api/logout', { method: 'POST', body: {} });
     else await admin.json(`/api/members/${fx.users.member.id}/status`, { method: 'POST', body: { active: false } });
+    fx.app.server.removeListener('request', observe);
+    assert.equal(endedAtResponse, true, 'the revoking response must finish with the SSE stream already closed');
     const before = stream.events.length;
     await send(admin, channel.id, `revocation sentinel ${operation}`);
     await waitUntil(() => stream.ended, `${operation} must close the existing mounted event stream`);
@@ -519,6 +530,41 @@ test('unchanged roster reads perform no messenger writes while employee changes 
   assert.deepEqual(restored.channels.filter(channel => channel.kind === 'self').map(channel => channel.id), [selfId]);
   assert.equal((await admin.json('/messenger/api/bootstrap')).members.length, added.members.length);
   await stableReads();
+});
+
+test('directory checks skip unchanged rosters and recover after a rollback or external commit', async t => {
+  const fx = await fixture(t);
+  const {store, messenger} = fx.app;
+  const original = store.all.bind(store);
+  const reads = [];
+  store.all = kind => {
+    if (kind === 'users' || kind === 'teams') reads.push(kind);
+    return original(kind);
+  };
+  messenger.disconnectRevoked();
+  reads.length = 0;
+  store.put('settings', 'fixture', {name:'fixture'});
+  messenger.disconnectRevoked();
+  assert.deepEqual(reads, []);
+
+  const member = fx.users.member;
+  const readName = () => messenger.db.prepare('SELECT u.name FROM company_identity_links l JOIN users u ON u.id=l.messenger_user_id WHERE l.company_user_id=?').get(member.id).name;
+  const sql = "UPDATE documents SET body=json_set(body,'$.name',?) WHERE kind='users' AND id=?";
+  assert.throws(() => store.transaction(() => {
+    store.db.prepare(sql).run('temporary', member.id);
+    messenger.disconnectRevoked();
+    assert.equal(readName(), 'temporary');
+    throw new Error('rollback');
+  }), /rollback/);
+  messenger.disconnectRevoked();
+  assert.equal(readName(), member.name);
+  const other = new DatabaseSync(join(fx.companyDir, 'company.sqlite'));
+  try { other.prepare(sql).run('external', member.id); } finally { other.close(); }
+  messenger.disconnectRevoked();
+  assert.equal(readName(), 'external');
+  store.db.prepare(sql).run('local', member.id);
+  messenger.disconnectRevoked();
+  assert.equal(readName(), 'local');
 });
 
 test('the active employee directory exposes team roles without emails and team rooms exclude other teams and unrelated admins', async t => {

@@ -178,12 +178,11 @@ export function createClientNotificationsService({store,clientProjects,clientWor
     return true;
   }
   function receiptId(userId,eventId){return userId+'|'+eventId;}
-  function projected(user,projectId=null){
+  function projected(user,projectId=null,projects=projectId?[clientProjects.project(user,projectId)]:clientProjects.readableSources(user)){
     const result=[];
     // Re-read the actual user and current project ACL on every list/count/read.
     // Notifications need durable events, not the workspace's schedule/kickoff/
     // workflow views. These sources apply the same current project ACL once.
-    const projects=projectId?[clientProjects.project(user,projectId)]:clientProjects.readableSources(user);
     for(const source of projects){
       if(user.role==='viewer'||!source.notificationEvents?.length||source.stage==='archived'&&!source.notificationEvents.some(event=>RETENTION_TYPES.has(event.type)))continue;
       const messages=new Map(source.messages.map(message=>[message.id,message])),versions=new Map(source.versions.map(version=>[version.id,version]));
@@ -237,7 +236,12 @@ export function createClientNotificationsService({store,clientProjects,clientWor
     if(unread.length){store.transaction(()=>{for(const item of unread)store.put('clientNotificationReads',receiptId(user.id,item.id),{id:receiptId(user.id,item.id),userId:user.id,eventId:item.id,readAt:at});});notify([user.id]);}
     return {ok:true,count:unread.length,unreadCount:unreadCount(user)};
   }
-  return {list,unreadCount,read,readAll,projectNews,readProjectNews,close:()=>unsubscribe?.()};
+  function liveProject(user,projectId){
+    user=current(user);
+    const row=clientProjects.project(user,projectId);
+    return {notifications:projected(user,null,[row]),retention:row.notificationEvents?.some(event=>RETENTION_TYPES.has(event.type))===true};
+  }
+  return {list,unreadCount,read,readAll,projectNews,readProjectNews,liveProject,close:()=>unsubscribe?.()};
 }
 
 // 콘셉트·장면 알림은 처음 올린 카드(cardRevision 1)와 고친 카드를 나눠 부른다. 옛 이벤트(cardRevision 없음)는 원래 제목.

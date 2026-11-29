@@ -38,6 +38,9 @@ const INDEXED={socialPublishJobs:['postId','status','channelId']};
 // 직원 자료는 기존 kind 색인 안에서 SQLite가 소유자와 회사를 가른다. 운영 DB에 새 색인을 만들지 않는다.
 const FILTERABLE={
   ...INDEXED,
+  posts:['channelId'],
+  snapshots:['postId'],
+  channelSnapshots:['channelId'],
   companyWork:['ownerId','company'],
   staffStories:['ownerId'],
   staffStoryInquiries:['ownerId','storyId'],

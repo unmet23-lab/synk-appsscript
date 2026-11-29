@@ -147,3 +147,16 @@ test('총 반응도 미기록과 확인한 0을 구분한다', () => {
   assert.equal(zero.reactions.day.rate,null);
   assert.equal(zero.reactions.day.complete,true);
 });
+
+test('unordered and duplicate dates retain the last stored row and each metric’s own latest date', () => {
+  const data = { posts: [post('p', 'a', '2026-09-22')], channelSnapshots: [], snapshots: [
+    snap('p', '2026-09-24', 7), snap('p', '2026-09-20', 20, 8),
+    snap('p', '2026-09-23', 9, 10), snap('p', '2026-09-23', null, 0)
+  ] };
+  const full = analyze(data, catalog, options), summary = analyze(data, catalog, options, {summaryOnly:true});
+  assert.deepEqual(full.daily.map(day => [day.metrics.likes.total, day.metrics.likes.latest, day.metrics.likes.oldest,
+    day.metrics.shares.total, day.metrics.shares.latest]), [
+    [null, 20, '2026-09-20', null, 8], [null, 20, '2026-09-20', 0, 0], [7, 7, '2026-09-24', null, 0]
+  ]);
+  assert.deepEqual(summary.metrics, full.metrics);
+});
