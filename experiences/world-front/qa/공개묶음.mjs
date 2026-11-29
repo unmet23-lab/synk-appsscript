@@ -15,8 +15,8 @@ import {fileURLToPath} from 'node:url';
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args[i + 1]; };
 const END = opt('--끝', 'origin/master'), BASE = 'a9d50abdd97d649ddb2ba1906cad6451f2f29200';
-// 이 일이 마지막으로 공개한 원천(11-30 synk-policy 288a8be9, 동아리장 시우 · 대사 듣기 재생기). 그 뒤 다른 일이 앞면 파일에 먼저 공개한 변경을 지우지 않게 3방향의 바탕으로 쓴다 — 공개할 때마다 새 원천으로 고친다.
-const LAST = opt('--앞판', '642ec877e171c3a0af0a54f64f4053d172a9cc01');
+// 이 일이 마지막으로 공개한 원천(11-30 synk-policy 4518f7b, 대사 듣기 후속). 그 뒤 다른 일이 앞면 파일에 먼저 공개한 변경을 지우지 않게 3방향의 바탕으로 쓴다 — 공개할 때마다 새 원천으로 고친다.
+const LAST = opt('--앞판', '8beea3463c499545aab3447659f11a7edc586d4b');
 const OUT = path.join(ROOT, '.tmp', 'world-front-pub');
 const git = (...a) => execFileSync('git', ['-C', ROOT, '-c', 'core.autocrlf=false', ...a], {maxBuffer: 1 << 30});
 const lf = s => s.replace(/\r\n/g, '\n');
