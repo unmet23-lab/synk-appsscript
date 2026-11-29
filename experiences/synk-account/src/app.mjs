@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { readConfig } from './core.mjs';
 import { mountPortal } from './portal.mjs';
+import { accountLanguage, startEnglishOverlay } from './english-overlay.mjs';
+if (accountLanguage() === 'en') startEnglishOverlay();
 import { publicLoginSettings } from './google-auth.mjs';
 async function start() {
   let raw;

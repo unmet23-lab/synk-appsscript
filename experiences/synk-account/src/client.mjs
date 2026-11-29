@@ -1,6 +1,9 @@
 import { createAccountClient } from './generated/account-client.cjs';
 import { PRODUCTS, readConfig, beginOAuth, consumeCallback, tokenRequest } from './core.mjs';
 import { createAccountView } from './account-view.mjs';
+import { accountLanguage, startEnglishOverlay } from './english-overlay.mjs';
+// 영어 판은 플랫폼 연결 화면에만 쓴다(WORLD 연결 화면은 그대로).
+if (typeof location !== 'undefined' && (new URLSearchParams(location.search).get('product') || 'platform') === 'platform' && accountLanguage() === 'en') startEnglishOverlay();
 import { createDesktopAccountClient, createDesktopClassroomClient, authMessage } from './desktop-account.mjs';
 import { createClassroomTransport } from './classroom-client.mjs';
 import { createAccountWorkspace } from './account-classroom.mjs';

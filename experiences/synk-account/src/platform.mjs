@@ -16,12 +16,15 @@ import { ACTIVE_PLATFORM_APP_IDS } from './platform-library-data.mjs';
 import { platformRoute, searchRoute, shortcutDestination } from './platform-home.mjs';
 import { solioLegacyHash, solioPage, solioDiscoverSection, solioAccountPage, solioInsightPage } from './platform-solio.mjs';
 import { SOLIO } from '../../../desktop/renderer/solio.mjs';
+import { accountLanguage, startEnglishOverlay } from './english-overlay.mjs';
 import { platformPublicEntry, platformCompanyEntry } from './platform-entry.mjs';
 import { shelfItem, shelfColumns } from './platform-shelf.mjs';
 import { PLATFORM_DOWNLOADS, DOWNLOAD_OS, DOWNLOAD_STEPS, RELEASE_PAGE, downloadHref, checksumHref, downloadSize, downloadsState, detectDownloadOS, refreshPlatformDownloads } from './platform-downloads.mjs';
 import { mountWebPortalHost } from './platform-portal.mjs';
 import { probeCentralPlatformSession } from './platform-central-session.mjs';
 const $ = id => document.getElementById(id), root = $('page-content');
+// 영어 판: 그려진 글을 사전에 맞는 것만 영어로 바꿔 보인다(english-overlay.mjs). 한국어가 기본이다.
+const ENGLISH = accountLanguage() === 'en';if (ENGLISH) startEnglishOverlay();
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const image = (name, cls = '') => `<img${cls?` class="${cls}"`:''} src="./assets/${name}" alt="">`;
 const appById = id => APPLICATIONS.find(app => app.id === id);
@@ -190,7 +193,7 @@ function homePage() {
  const mineCount=cards.length;cards.push(deckSolio());if(mineCount<3&&!mineIds.includes('path')){const path=deckApp('path');if(path)cards.push(path);}
  cards.push(deckCard({id:'world',word:'WORLD',name:'SYNK WORLD',line:'한국어 학습',place:'휴대폰',body:worldPhoneSection({qrSrc:'./assets/world-qr.svg',openHref:platformPublicEntry('world')})}));
  const company=companySpacesSection();if(company)cards.push(deckCard({id:'company',word:'회사 공간',name:'회사 공간',line:'Workspace · PULSE',place:'배정됨',body:company}));
- const html=`<section class="hello" aria-labelledby="home-title"><p class="who">${whoLine()}</p><h1 id="home-title"><b data-deck-current></b>부터 열까요.</h1><p class="deck-hint">맨 앞 장이 지금 열 곳이에요. 다른 장을 누르면 앞으로 와요.</p></section>`+accountPanel()
+ const html=`<section class="hello" aria-labelledby="home-title"><p class="who">${whoLine()}</p><h1 id="home-title">${ENGLISH?'Open <b data-deck-current></b> first?':'<b data-deck-current></b>부터 열까요.'}</h1><p class="deck-hint">맨 앞 장이 지금 열 곳이에요. 다른 장을 누르면 앞으로 와요.</p></section>`+accountPanel()
  + `<ul class="deck${deckDealt?'':' deal'}" aria-label="내가 가는 곳" style="--n:${cards.length}">${cards.join('')}</ul><div class="home-orb" aria-hidden="true"><span><i></i><i></i></span></div>`;
  queueMicrotask(()=>deckLayout(false));return html;
 }

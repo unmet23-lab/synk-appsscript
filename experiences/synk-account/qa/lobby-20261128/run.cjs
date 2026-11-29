@@ -6,6 +6,8 @@ const path = require('node:path'), fs = require('node:fs/promises');
 const { chromium } = require(process.argv[2] || path.resolve(__dirname, '../../../../node_modules/playwright'));
 const dir = path.resolve(__dirname, '../..'), out = path.resolve(process.argv[3] || path.join(__dirname, 'out'));
 const origin = 'https://platform.example.invalid';
+// SYNK_QA_LANG=en이면 영어 판(?lang=en)을 본다. 캡처 이름 앞에 en_이 붙는다.
+const LANG = process.env.SYNK_QA_LANG === 'en' ? 'en' : 'ko', Q = LANG === 'en' ? '?lang=en' : '', PRE = LANG === 'en' ? 'en_' : '';
 const config = { version: 1, supabaseUrl: 'https://account.example.invalid', supabasePublishableKey: 'sb_publishable_synthetic', portalUrl: origin + '/index.html', learningUrl: origin + '/learning/', clients: { platform: { clientId: 'synthetic-platform', redirectUri: origin + '/client.html?product=platform' } } };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.webmanifest': 'application/manifest+json' };
 const report = { checks: [], errors: [] };
@@ -28,7 +30,7 @@ async function open(browser, { signedIn = false, width = 1440, height = 900, red
   return page;
 }
 const over = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-const shot = (page, name, full = false) => page.screenshot({ path: path.join(out, name + '.png'), fullPage: full });
+const shot = (page, name, full = false) => page.screenshot({ path: path.join(out, PRE + name + '.png'), fullPage: full });
 (async () => {
   await fs.mkdir(out, { recursive: true });
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -37,10 +39,11 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(out
       const height = width < 600 ? 844 : 900;
       // 내 홈(회원)
       let page = await open(browser, { signedIn: true, width, height });
-      await page.goto(origin + '/platform.html#home'); await page.locator('.deck-card[data-front]').waitFor({ timeout: 15000 }); await page.waitForTimeout(1500);
+      await page.goto(origin + '/platform.html' + Q + '#home'); await page.locator('.deck-card[data-front]').waitFor({ timeout: 15000 }); await page.waitForTimeout(1500);
       check(`내 홈 회원 ${width} 가로 넘침 0`, await over(page) <= 0);
+      if (LANG === 'en') check(`영어 내 홈 ${width} 남은 한글 0(이름 빼고)`, (await page.evaluate(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), left = []; for (let n; (n = w.nextNode());) { const t = n.nodeValue.trim(); if (/[가-힣]/.test(t) && n.parentElement?.getClientRects().length && !/합성 사용자|^합$/.test(t)) left.push(t); } return left; })).length === 0);
       check(`내 홈 회원 ${width} 맨 앞 장은 솔리오`, await page.locator('.deck-card[data-front]').getAttribute('data-shortcut') === 'solio');
-      check(`내 홈 회원 ${width} 인사 낱말`, (await page.locator('[data-deck-current]').innerText()) === '솔리오');
+      check(`내 홈 회원 ${width} 인사 낱말`, (await page.locator('[data-deck-current]').innerText()) === (LANG === 'en' ? 'Solio' : '솔리오'));
       await shot(page, `내홈_회원_${width}`);
       await page.locator('.deck-card[data-shortcut="path"] .deck-strip').click(); await page.waitForTimeout(900);
       check(`내 홈 ${width} PATH를 고르면 맨 앞`, await page.locator('.deck-card[data-front]').getAttribute('data-shortcut') === 'path');
@@ -61,7 +64,7 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(out
       await page.context().close();
       // 입구(손님): 구 → 묻는 화면 → 초대코드
       page = await open(browser, { width, height });
-      await page.goto(origin + '/platform.html#home'); await page.waitForTimeout(3500);
+      await page.goto(origin + '/platform.html' + Q + '#home'); await page.waitForTimeout(3500);
       await shot(page, `입구_첫화면_${width}`);
       await page.mouse.click(width / 2, height / 2); await page.waitForTimeout(2500);
       check(`입구 ${width} 가로 넘침 0`, await over(page) <= 0);
@@ -73,7 +76,7 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(out
       await page.context().close();
       // 손님 내 홈(로그인 없이 둘러보기)
       page = await open(browser, { width, height });
-      await page.goto(origin + '/platform.html#home'); await page.waitForTimeout(3000); await page.mouse.click(width / 2, height / 2); await page.waitForTimeout(2200);
+      await page.goto(origin + '/platform.html' + Q + '#home'); await page.waitForTimeout(3000); await page.mouse.click(width / 2, height / 2); await page.waitForTimeout(2200);
       await page.locator('#portal-entry [data-portal-action="browse"]').click();
       await page.locator('#portal-entry [data-portal-purpose="home"]').waitFor({ timeout: 10000 }); await page.waitForTimeout(900);
       check(`입구 서비스 고르기 ${width} 가로 넘침 0`, await over(page) <= 0); await shot(page, `입구_서비스고르기_${width}`);
@@ -85,26 +88,26 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(out
       await page.context().close();
       // SYNK ID · 제품 연결 화면
       page = await open(browser, { width, height });
-      await page.goto(origin + '/index.html'); await page.waitForTimeout(3500);
+      await page.goto(origin + '/index.html' + Q); await page.waitForTimeout(3500);
       check(`SYNK ID ${width} 가로 넘침 0`, await over(page) <= 0); await shot(page, `SYNKID_${width}`, true);
       // 플랫폼 문맥의 SYNK ID 양식(겉만): 문맥 표식을 붙여 로그인 · 가입 · 비밀번호 찾기를 본다
       for (const [name, query] of [['로그인', ''], ['가입', '?view=signup'], ['찾기', '?view=recover']]) {
-        await page.goto(origin + '/index.html' + query); await page.waitForTimeout(2500);
+        await page.goto(origin + '/index.html' + (query || '?') + (LANG === 'en' ? '&lang=en' : '')); await page.waitForTimeout(2500);
         await page.evaluate(() => { document.body.classList.add('sid-platform-context'); document.body.dataset.platformContext = 'auth'; }); await page.waitForTimeout(1100);
         check(`SYNK ID 플랫폼 문맥 ${name} ${width} 가로 넘침 0`, await over(page) <= 0); await shot(page, `SYNKID_플랫폼문맥_${name}_${width}`, true);
       }
-      await page.goto(origin + '/client.html?product=platform'); await page.waitForTimeout(2500);
+      await page.goto(origin + '/client.html?product=platform' + (LANG === 'en' ? '&lang=en' : '')); await page.waitForTimeout(2500);
       check(`제품 연결 ${width} 가로 넘침 0`, await over(page) <= 0); await shot(page, `제품연결_${width}`, true);
       await page.context().close();
     }
     // 움직임 줄이기: 들어온 뒤 도는 움직임이 없어야 한다
     const page = await open(browser, { signedIn: true, reduce: true });
-    await page.goto(origin + '/platform.html#home'); await page.locator('.deck-card[data-front]').waitFor({ timeout: 15000 }); await page.waitForTimeout(400);
+    await page.goto(origin + '/platform.html' + Q + '#home'); await page.locator('.deck-card[data-front]').waitFor({ timeout: 15000 }); await page.waitForTimeout(400);
     check('움직임 줄이기: 내 홈에 도는 움직임 0', await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length) === 0);
     await shot(page, '줄이기_내홈_1440'); await page.context().close();
   } finally { await browser.close(); }
   check('콘솔 · 쪽 오류 0', report.errors.length === 0);
-  await fs.writeFile(path.join(out, 'report.json'), JSON.stringify(report, null, 1));
+  await fs.writeFile(path.join(out, PRE + 'report.json'), JSON.stringify(report, null, 1));
   const failed = report.checks.filter(item => !item.ok);
   console.log(`${report.checks.length - failed.length}/${report.checks.length} 통과` + (report.errors.length ? `\n오류:\n${[...new Set(report.errors)].slice(0, 8).join('\n')}` : ''));
   process.exit(failed.length ? 1 : 0);
