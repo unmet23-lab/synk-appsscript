@@ -583,7 +583,7 @@ body.launcher.is-home{--paper:#FED027;--surface:rgba(20,20,20,.07);--ink:#141414
 .deck .go-link:active{transform:scale(.97)}
 .deck .go-link[aria-disabled=true]{opacity:.6}
 .deck .launch-feedback{margin-top:10px;font-size:var(--t13);color:var(--danger)}
-/* 여는 단추는 늘 한 줄이고, 여는 데 실패한 안내 문단은 단추 칸 밖(글 칸 아래 한 줄 전체)에 선다(검수 account-lobby-20261129 A1 · Fable F2) */
+/* 여는 단추는 늘 한 줄이고, 여는 데 실패한 안내 문단은 단추 칸 밖(글 칸 아래 한 줄 전체)에 선다(검수 account-lobby-20261129 A1 · 최종 F2) */
 .deck-txt>.go{display:contents}
 .deck-txt>.go>:is(.go-link,button){grid-column:2;grid-row:1/span 3;align-self:end;flex:none;white-space:nowrap}
 .deck-txt>.go>.launch-feedback{grid-column:1/-1;margin-top:12px;line-height:1.5}
@@ -766,7 +766,7 @@ html:has(>body.launcher>#portal-entry[data-lobby=yellow][data-portal-active="tru
   .lobby-orb{--s:100px;right:14px}
   #portal-entry .lobby-tabs button{font-size:14px}
 }
-/* Fable F4 · F6 · F7: 먹 단추의 화살표가 바탕에서 보이게, 제출 단추는 가운데로, 언어 고르기 */
+/* 최종 검수 F4 · F6 · F7: 먹 단추의 화살표가 바탕에서 보이게, 제출 단추는 가운데로, 언어 고르기 */
 #portal-entry[data-lobby=yellow] .portal-primary-arrow{color:#FED027}
 #portal-entry[data-lobby=yellow] .portal-submit-btn{justify-content:center}
 .lang-links{display:inline-flex;gap:10px;font-size:var(--t13,13px)}
