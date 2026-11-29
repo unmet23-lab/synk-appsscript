@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a21bdc-70f1-7d50-8b18-9e59b591b7f3"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one portrait panel with Mongle buried head-first in the chicken box and the roommate frozen in surprise.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle buries its head in the chicken box as the roommate freezes in surprise."}}
+{"type":"turn.completed","usage":{"input_tokens":51095,"cached_input_tokens":37504,"cache_write_input_tokens":0,"output_tokens":1100,"reasoning_output_tokens":0}}

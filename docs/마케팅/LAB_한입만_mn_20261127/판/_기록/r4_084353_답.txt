@@ -1,0 +1,1 @@
+The image-generation connection failed, so I couldn’t retrieve the requested image.

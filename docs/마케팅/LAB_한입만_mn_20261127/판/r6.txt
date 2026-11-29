@@ -1,0 +1,16 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+WORLD (same in every panel): a small Seoul studio room late at night, the same room as the background of the roommate reference: a single bed with a mustard-yellow felt blanket, a plain white wall, window blinds with faint blue city light, one warm desk lamp. In the middle of a plain grey felt floor mat stands a small round low wooden folding table (a Korean floor table). On the table: ONE classic Korean golden-yellow dented aluminium ramen pot with two small side handles (its lid lies flipped beside it), full of wavy golden felt noodles in orange-red felt broth with a soft yellow felt egg on top, and a pair of plain wooden chopsticks. No steam, no smoke.
+CHARACTERS (keep identical in every panel they appear in):
+- THE ROOMMATE: the needle-felted Korean young man in the roommate reference image — keep his face, short straight black wool hair with the small tuft at the crown, black bead eyes, short straight black eyebrows, small rounded nose, pink cheeks and loose mint-green felt pajamas with thin cream piping and cream buttons EXACTLY, bare felt feet. He has real little felt arms and hands. His face stays clearly visible.
+- MONGLE: the coral needle-felted wool ghost-shaped mascot in the mascot reference image — use it ONLY for its body shape, coral wool colour, fine short smooth felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, and glossy black bead eyes with NO whites. Keep its squat proportions exactly: a soft round dome about as wide as it is tall (not a tall bell). At rest Mongle has NO nose and NO mouth. Mongle has NO arms, NO legs, NO hands, NO fins and NO neck, ever — its sides are always smooth and round. It sits directly on the floor mat beside the low table, its scalloped hem resting flat, nothing showing under it.
+LAYOUT: keep the TOP 22% of the image calm and plain (soft out-of-focus wall or blinds) — titles will be added there later.
+
+Attached images in order: (1) the roommate reference (his face, hair, pajamas and build).
+
+SCENE:
+EXTREME CLOSE-UP of THE ROOMMATE's face and the pot, slightly from below: he has tipped the golden aluminium pot almost upside down over his face, drinking the very last of the orange broth, eyes squeezed shut in bliss, pink cheeks puffed. Only the bottom of the pot faces the camera. MONGLE is not in this panel.
+
+Only the characters named in this panel, nobody else. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, question marks, speech bubbles, emoji or watermarks anywhere (no writing on the pot, the box, the phone or the walls). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no sesame seeds, no bubbles in the broth). Keep open bead eyes plain glossy black with no whites.

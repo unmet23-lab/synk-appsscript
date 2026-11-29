@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a21a1d-fad2-71d1-b7d4-0a53945e2d19"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one portrait felt diorama using Mongle’s reference shape and the joyful ramen scene.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Joyful Mongle admires a brimming ramen pot in a cosy felt Seoul studio at night."}}
+{"type":"turn.completed","usage":{"input_tokens":72324,"cached_input_tokens":59392,"cache_write_input_tokens":0,"output_tokens":1155,"reasoning_output_tokens":132}}
