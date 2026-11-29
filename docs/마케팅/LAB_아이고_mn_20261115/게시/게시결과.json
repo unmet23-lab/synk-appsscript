@@ -363,7 +363,7 @@
     },
     {
       "계정": "lab-uz-instagram",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-29T13:00:00+05:00",
       "방법": "작업실",
       "작업": "6802d469ac83feaa697eac3285867e558bf1de8badc22f1191b0677f67d512aa",
@@ -373,7 +373,11 @@
       ],
       "편ID": "LAB_아이고_mn_20261115",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과 · Claude가 ego로 작업실 검토 링크 「승인하기」(11-27 18:45 회차 — 그 회차 트랙 줄 「작업실 승인 4」)",
-      "확인": "검토 화면 「승인됐어요. 남은 확인이 없으면 예약한 때에 그대로 올라가요」 · 승인됨 · 인스타그램 게시 11월 29일 (일) 오후 5:00 · SYNK LAB Uzbekistan synklab.uz · 릴스 0:11 · 글 첫 줄 「Biror joyi ogʻriganda, choʻchib ketganda yoki charchaganda …」 · 서버 상태는 내보내기 직전까지 「승인 대기」 · ego 공간 49 · 2026-11-29 13:5x KST 읽음(11-29 10:59 회차)"
+      "확인": "검토 화면 「승인됐어요. 남은 확인이 없으면 예약한 때에 그대로 올라가요」 · 승인됨 · 인스타그램 게시 11월 29일 (일) 오후 5:00 · SYNK LAB Uzbekistan synklab.uz · 릴스 0:11 · 글 첫 줄 「Biror joyi ogʻriganda, choʻchib ketganda yoki charchaganda …」 · 서버 상태는 내보내기 직전까지 「승인 대기」 · ego 공간 49 · 2026-11-29 13:5x KST 읽음(11-29 10:59 회차)",
+      "주소": "https://www.instagram.com/reel/DgUWfTzALJ1/",
+      "게시관측시각": "2026-11-29T08:01:02.000Z",
+      "플랫폼": "instagram",
+      "게시물ID": "DgUWfTzALJ1"
     },
     {
       "계정": "lab-uz-telegram",
