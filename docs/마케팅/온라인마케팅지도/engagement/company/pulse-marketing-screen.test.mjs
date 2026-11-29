@@ -241,7 +241,7 @@ test('the jump bar needs two places to go: one report alone draws none (11-18)',
   assert.doesNotMatch(legacy,/\.sx-mk-q-row>\.sr\{display:none\}|\.sx-mk-q-row>\.sr\s*[,{][^}]*display:none/);
   assert.match(read('app.mjs'),/jump\.dataset\.mkJump[^\n]*\.focus\(\{preventScroll:true\}\)/,'a jump moves focus to where it went');
   // 스크립트로만 초점을 받는 제목 · 칸 머리에는 초점 상자를 그리지 않고, 줄 단추의 테두리는 글자에 겹치지 않게 좌우 여백을 둔다(다시 검수 11-18).
-  assert.match(legacy,/:is\(\.sx-mk-top,\.sx-mk-headline,\.sx-mk-sec h2\)\[tabindex="-1"\]:focus-visible\{outline:none\}/);
+  assert.match(legacy,/:is\(\.sx-mk-top,\.sx-mk-headline,\.sx-mk-sales-h,\.sx-mk-sec h2\)\[tabindex="-1"\]:focus-visible\{outline:none\}/);
   assert.match(legacy,/\.sx-mk-jump button\{display:block;min-height:44px;padding:12px 6px 11px;/);
 });
 

@@ -66,7 +66,7 @@ export function marketingHeads(list){
 }
 // 고객 방의 입구 한 줄: 이번 달 한 장의 결론, 없으면 가장 최근 리포트의 한 문장. 아무것도 없으면 빈 글자(부르는 쪽이 「아직 잰 것이 없어요」를 쓴다).
 export function marketingLine(heads){
-  // 판매 결과(11-29)가 있으면 그 한 줄이 먼저다(「저희 영상을 보고 들어와서 산 분, 최소 N명」).
+  // 판매 결과(11-29)가 있으면 그 한 줄이 먼저다(「저희 영상 링크로 들어와서 산 분, 최소 N명」).
   const memo=heads.find(item=>item.kind==='sales'&&item.summaryLine)||heads.find(item=>item.kind==='memo'&&item.summaryLine);
   return (memo||heads.find(item=>item.summaryLine))?.summaryLine||'';
 }

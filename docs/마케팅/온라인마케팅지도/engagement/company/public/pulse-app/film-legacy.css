@@ -650,7 +650,7 @@ p.sx-receipt{display:block}
 .sx-mk-page{max-width:1480px;margin:0 auto;padding:calc(var(--sx-m) + 54px) var(--sx-m) calc(var(--sx-m) + 40px)}
 .sx-mk-top{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px 24px}
 /* 바로 가기로 뛴 뒤 스크립트로만 초점을 받는 제목과 칸 머리에는 초점 상자를 그리지 않는다 — 누르는 것처럼 보인다(다시 검수 11-18). */
-:is(.sx-mk-top,.sx-mk-headline,.sx-mk-sec h2)[tabindex="-1"]:focus-visible{outline:none}
+:is(.sx-mk-top,.sx-mk-headline,.sx-mk-sales-h,.sx-mk-sec h2)[tabindex="-1"]:focus-visible{outline:none}
 .sx-mk-kicker{margin-bottom:0}
 .sx-mk-wait{display:grid;justify-items:start;gap:12px;padding:clamp(28px,8vh,72px) 0;color:var(--sx-dim)}
 .sx-mk-wait::before{content:'';display:block;width:44px;height:1px;background:var(--sx-ink);transform-origin:left;animation:sx-load 1.4s var(--sx-io) infinite}
@@ -673,7 +673,9 @@ p.sx-receipt{display:block}
 .sx-mk-sales-main{min-width:0;display:grid;gap:0}
 .sx-mk-sales-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px 24px}
 .sx-mk-sales-h{margin-top:clamp(16px,3vh,28px);font-weight:300;font-size:var(--sx-t2);line-height:1.4;letter-spacing:-.01em;color:var(--sx-ink)}
-.sx-mk-sales-fig{display:flex;align-items:baseline;gap:14px;margin-top:10px;color:var(--sx-ink)}
+.sx-mk-sales-fig{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-top:10px;color:var(--sx-ink)}
+.sx-mk-sales-fig>span{flex:none;white-space:nowrap}
+.sx-mk-memo-pick{margin-top:clamp(20px,4.4vh,44px)}
 .sx-mk-sales-fig .sx-mk-big{font-weight:300;line-height:.92}
 .sx-mk-sales-least{font-size:15px;color:var(--sx-dim)}
 .sx-mk-sales-unit{font-family:var(--sx-serif);font-weight:300;font-size:clamp(28px,3vw,40px)}
@@ -694,7 +696,7 @@ p.sx-receipt{display:block}
 .sx-mk-sales-how li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--sx-rule)}
 .sx-mk-sales-how li .sx-body{color:var(--sx-ink)}
 .sx-mk-sales-why{margin-top:18px;padding:14px 16px;background:rgba(127,127,127,.12);color:var(--sx-ink)}
-@media (max-width:820px){.sx-mk-sales{grid-template-columns:minmax(0,1fr);gap:32px}.sx-mk-sales-fig .sx-mk-big{font-size:96px}}
+@media (max-width:820px){.sx-mk-sales{grid-template-columns:minmax(0,1fr);gap:32px}.sx-mk-sales-fig .sx-mk-big{font-size:clamp(56px,20vw,96px)}}
 .sx-mk-memo{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,31%);gap:clamp(32px,6vw,112px);align-items:start;padding:0 0 clamp(48px,9vh,96px)}
 .sx-mk-memo-main{min-width:0}
 .sx-mk-memo-when{margin-top:clamp(20px,4.4vh,44px);margin-bottom:14px}

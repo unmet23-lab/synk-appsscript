@@ -1,10 +1,15 @@
 // PULSE 고객 앱 「마케팅 성과」 칸의 저장과 꼴 검사(2026-11-16). 설계는 docs/마케팅/PULSE_마케팅성과_20261116/서버_설계.md이고, 화면과 주고받는 꼴은 같은 폴더의 계약.md에 있다.
 // 직원이 올린 리포트를 프로젝트마다 둔다. 고객은 자기 프로젝트의 리포트를 읽기만 한다. 서버는 재지 않는다.
-// 저장은 범용 표 documents의 종류 둘이다. 색인(pulseMarketingIndex)은 프로젝트마다 한 문서이고, 리포트 몸통(pulseMarketingReports)은 한 건마다 한 문서다.
+// 저장은 범용 표 documents의 종류 셋이다. 색인(pulseMarketingIndex · 판매 결과는 pulseSalesIndex)은 프로젝트마다 한 문서이고, 리포트 몸통(pulseMarketingReports)은 한 건마다 한 문서다.
 // 프로젝트 문서(clientProjects)는 건드리지 않는다. 그래서 올려도 프로젝트 판 번호(revision)가 오르지 않는다.
-// 프로젝트 문서를 지우는 운영 경로를 새로 만들면 이 두 종류도 함께 지워야 한다(README.md).
+// 프로젝트 문서를 지우는 운영 경로를 새로 만들면 이 세 종류도 함께 지워야 한다(README.md).
 export const PULSE_MARKETING_INDEX='pulseMarketingIndex';
 export const PULSE_MARKETING_REPORTS='pulseMarketingReports';
+// 판매 결과(sales, 11-29)의 머리는 따로 둔 색인(pulseSalesIndex)에 둔다. 이 종류를 모르는 옛 판으로 서버를 되돌려도
+// 옛 판이 읽는 pulseMarketingIndex에는 옛 종류만 있어 다른 리포트가 그대로 보이고, 판매 결과 문서는 남았다가 다시 올리면 돌아온다.
+export const PULSE_SALES_INDEX='pulseSalesIndex';
+const indexKind=kind=>kind==='sales'?PULSE_SALES_INDEX:PULSE_MARKETING_INDEX;
+const INDEX_OWNS={[PULSE_MARKETING_INDEX]:kind=>kind!=='sales',[PULSE_SALES_INDEX]:kind=>kind==='sales'};
 // sales(2026-11-29): 손님 판매자센터가 센 「우리 영상의 전용 주소로 들어와 결제한 분」이다. 설계는 docs/디자인/PULSE결과화면_20261128/설계.md.
 export const MARKETING_KINDS=Object.freeze(['ai-search','competitor-ads','label-review','memo','sales']);
 // reports는 한 프로젝트의 리포트 상한이고, chars는 정규화한 리포트를 JSON으로 적은 길이의 상한이다.
@@ -130,10 +135,11 @@ function memo(input){return {headline:text(input.headline,'headline',160),body:l
 // total은 영상의 전용 주소(nt_source) 줄이고 channels는 링크를 건 자리(nt_medium) 줄이다. 한 분이 두 자리로 들어와 살 수 있어
 // 산 분의 합계는 가장 큰 자리보다 작지 않고 자리들의 합보다 크지 않다. 결제된 상품 수와 금액은 자리들의 합과 같아야 한다.
 // 산 분이 0이면 상품도 금액도 0이고, 산 분이 있으면 상품은 그 수 이상이다. 금액은 원 단위 정수다.
-const SALES_MAX={count:10000000,amount:100000000000};
+const SALES_MAX={count:10000000,amount:100000000000},SALES_SOURCE=/^[a-z0-9][a-z0-9-]{0,29}$/;
 function salesFigures(value,path){
   const buyers=integer(value.buyers,path+'.buyers',0,SALES_MAX.count),items=integer(value.items,path+'.items',0,SALES_MAX.count),amount=integer(value.amount,path+'.amount',0,SALES_MAX.amount);
-  if(items<buyers||!buyers&&(items||amount))throw bad(path+'.items');
+  if(items<buyers||!buyers&&items)throw bad(path+'.items');
+  if(!buyers&&amount)throw bad(path+'.amount');
   return {buyers,items,amount};
 }
 function sales(input){
@@ -142,8 +148,11 @@ function sales(input){
   record(input.store,'store',['platform','name','path','hours']);
   if(input.store.platform!=='smartstore')throw bad('store.platform');
   const store={platform:'smartstore',name:text(input.store.name,'store.name',60),path:text(input.store.path,'store.path',80),hours:integer(input.store.hours,'store.hours',1,720)};
-  record(input.film,'film',['title','postedAt']);
-  const film={title:text(input.film.title,'film.title',60),postedAt:input.film.postedAt===null?null:day(input.film.postedAt,'film.postedAt')};
+  // 스마트스토어는 결제 전 24시간 안에 마지막으로 누른 경로로 센다(판매자 도움말). 다른 값은 화면이 틀린 기준을 안내하게 된다.
+  if(store.hours!==24)throw bad('store.hours');
+  // source는 그 영상의 전용 주소에 붙인 꼬리표(nt_source) 값이다. 영상마다 하나라 회차 이름을 이것으로 짓는다(아래 salesAgainstPeriod).
+  record(input.film,'film',['title','source','postedAt']);
+  const film={title:text(input.film.title,'film.title',60),source:pattern(input.film.source,'film.source',SALES_SOURCE),postedAt:input.film.postedAt===null?null:day(input.film.postedAt,'film.postedAt')};
   record(input.total,'total',['buyers','items','amount']);
   const total=salesFigures(input.total,'total');
   const channels=list(input.channels,'channels',1,12).map((item,i)=>{const p=`channels[${i}]`;record(item,p,['name','buyers','items','amount']);return {name:text(item.name,p+'.name',40),...salesFigures(item,p)};});
@@ -164,6 +173,22 @@ function sales(input){
   return {store,film,total,channels,brandSearch,checkedAt:time(input.checkedAt,'checkedAt')};
 }
 const BUILD={'ai-search':aiSearch,'competitor-ads':competitorAds,'label-review':labelReview,memo,sales};
+// 판매 결과를 잰 기간(measuredAt)과 맞춰 본다. 날짜는 한국 날짜로 센다(판매자센터 통계가 한국 날짜로 끊긴다).
+const kstDay=iso=>new Date(Date.parse(iso)+9*36e5).toISOString().slice(0,10);
+const dayNumber=value=>Date.parse(value+'T00:00:00Z')/864e5;
+// 판매 결과의 회차 이름은 사람이 고르지 않고 「잰 기간이 끝난 달(한국 날짜)-영상 꼬리표」로 정해진다(2026-11-pulse-yurigyeol).
+// 그래서 같은 영상의 같은 달을 다시 올리면 고친 판으로 덮이고, 다른 영상은 같은 달이어도 따로 남는다.
+export const salesRunId=report=>`${kstDay(report.measuredAt.to).slice(0,7)}-${report.film.source}`;
+function salesAgainstPeriod(report){
+  if(report.runId!==salesRunId(report))throw bad('runId');
+  // 확인한 때는 잰 기간이 끝난 뒤여야 한다(끝나기 전에 읽은 숫자는 그 기간의 숫자가 아니다).
+  if(Date.parse(report.checkedAt)<Date.parse(report.measuredAt.to))throw bad('checkedAt');
+  const before=report.brandSearch?.before;if(!before)return;
+  // 참고 숫자의 앞 기간은 영상 전이고 이번 기간과 같은 날수다. 날수가 다르면 전후를 나란히 둘 수 없다.
+  const from=kstDay(report.measuredAt.from),to=kstDay(report.measuredAt.to);
+  if(before.to>=from||report.film.postedAt&&before.to>=report.film.postedAt)throw bad('brandSearch.before.to');
+  if(dayNumber(before.to)-dayNumber(before.from)!==dayNumber(to)-dayNumber(from))throw bad('brandSearch.before');
+}
 
 // 서버가 다시 세는 값(계약.md 「서버가 다시 세는 값」). 올린 summary는 읽지 않는다.
 // 일반 칸은 branded가 false인 질문의 칸이고 브랜드 칸은 그 나머지다. avgMs는 그 서비스의 모든 칸(답 없음 포함)의 평균을 반올림한다.
@@ -201,8 +226,7 @@ export function normalizeReport(input){
   const report={kind:input.kind,version:1,runId:pattern(input.runId,'runId',RUN_ID),title:text(input.title,'title',80),measuredAt:measured(input.measuredAt),notes:lines(input.notes,'notes',0,8,300),...BUILD[input.kind](input)};
   if(report.kind==='ai-search')report.summary=aiSearchSummary(report);
   if(report.kind==='label-review')report.summary=labelSummary(report);
-  // 확인한 때는 잰 기간이 끝난 뒤여야 한다(끝나기 전에 읽은 숫자는 그 기간의 숫자가 아니다).
-  if(report.kind==='sales'&&Date.parse(report.checkedAt)<Date.parse(report.measuredAt.to))throw bad('checkedAt');
+  if(report.kind==='sales')salesAgainstPeriod(report);
   if(JSON.stringify(report).length>MARKETING_LIMITS.chars)throw fail('리포트가 너무 커요. JSON으로 30만 자 아래가 되게 줄여 주세요.',413);
   return report;
 }
@@ -211,7 +235,7 @@ export function summaryLineOf(report){
   if(report.kind==='ai-search')return `일반 질문에 받은 답 ${report.summary.general.answered}건 가운데 ${report.subject.brand} 언급 ${report.summary.general.mentioned}건`;
   if(report.kind==='competitor-ads')return `경쟁사 ${report.competitors.length}곳의 켜진 광고를 읽었어요`;
   if(report.kind==='label-review')return `${report.summary.items}편을 봤어요. 걸림 ${report.summary.hit}건, 확인 필요 ${report.summary.check}건`;
-  if(report.kind==='sales')return `저희 영상을 보고 들어와서 산 분, 최소 ${report.total.buyers}명`;
+  if(report.kind==='sales')return `저희 영상 링크로 들어와서 산 분, 최소 ${report.total.buyers}명`;
   return report.headline;
 }
 const headOf=report=>({kind:report.kind,runId:report.runId,title:report.title,measuredAt:{from:report.measuredAt.from,to:report.measuredAt.to},summaryLine:summaryLineOf(report)});
@@ -229,13 +253,21 @@ export function createPulseMarketing({store,clientProjects,features,clock=()=>ne
   const enabled=()=>features.read().marketing===true;
   // 색인 읽기. 문서가 없으면 빈 목록이다. 깨져 있으면(객체가 아니거나 heads가 배열이 아니거나 머리 하나라도 꼴이 틀리면) 닫힌 쪽으로 읽는다.
   // 읽기는 빈 목록으로, 쓰기는 409로 막는다. 읽지 못한 목록을 덮어써서 남은 리포트를 잃지 않게 한다.
-  function indexOf(projectId){
-    const doc=typeof projectId==='string'&&projectId?store.get(PULSE_MARKETING_INDEX,projectId):null;
-    if(doc==null)return {heads:[],broken:false};
-    if(!isObject(doc)||doc.projectId!==projectId||!Array.isArray(doc.heads)||!doc.heads.every(goodHead))return {heads:[],broken:true};
-    return {heads:doc.heads,broken:false};
+  // 색인은 둘이다(위 PULSE_SALES_INDEX). 한 색인에 그 색인의 종류가 아닌 머리가 있으면 그 색인을 깨진 것으로 본다.
+  function readIndex(docKind,projectId){
+    const doc=typeof projectId==='string'&&projectId?store.get(docKind,projectId):null;
+    if(doc==null)return {heads:[],broken:false,stored:0};
+    // stored: 깨진 색인이어도 들어 있는 머리 수(상한을 셀 때 깨진 쪽을 0으로 세지 않으려고).
+    if(!isObject(doc)||doc.projectId!==projectId||!Array.isArray(doc.heads)||!doc.heads.every(head=>goodHead(head)&&INDEX_OWNS[docKind](head.kind)))return {heads:[],broken:true,stored:Array.isArray(doc?.heads)?doc.heads.length:0};
+    return {heads:doc.heads,broken:false,stored:doc.heads.length};
   }
-  const writable=projectId=>{const current=indexOf(projectId);if(current.broken)throw fail('저장된 리포트 목록을 읽지 못했어요. 관리자에게 알려 주세요.',409);return current.heads;};
+  // 두 색인을 합쳐 최신이 앞에 오게 둔다. 한쪽이 깨져도 다른 쪽의 머리는 보인다.
+  function indexOf(projectId){
+    const parts=[readIndex(PULSE_MARKETING_INDEX,projectId),readIndex(PULSE_SALES_INDEX,projectId)];
+    return {heads:parts.flatMap(part=>part.heads).sort(order),broken:parts.some(part=>part.broken)};
+  }
+  // 쓰기는 그 종류의 색인 하나만 읽고 쓴다. 상한은 두 색인을 합쳐 센다.
+  const writable=(projectId,kind)=>{const docKind=indexKind(kind),current=readIndex(docKind,projectId);if(current.broken)throw fail('저장된 리포트 목록을 읽지 못했어요. 관리자에게 알려 주세요.',409);return {docKind,heads:current.heads,others:readIndex(docKind===PULSE_SALES_INDEX?PULSE_MARKETING_INDEX:PULSE_SALES_INDEX,projectId).stored};};
   const projectOf=row=>({name:row.title||'',client:row.customerName||''});
   // 그 프로젝트의 고객에게 지금 칸이 보이는가: 스위치가 켜져 있고 리포트가 한 건 이상 있을 때만 참이다.
   function visible(projectId){return enabled()&&indexOf(projectId).heads.length>0;}
@@ -273,11 +305,11 @@ export function createPulseMarketing({store,clientProjects,features,clock=()=>ne
     if(!isObject(input)||Object.keys(input).length!==1||!Object.hasOwn(input,'report'))throw fail('올릴 리포트를 확인해 주세요.');
     const report=normalizeReport(input.report),head={...headOf(report),uploadedAt:clock(),uploadedBy:user.id};
     const replaced=store.transaction(()=>{
-      const heads=writable(row.id),replaced=heads.some(sameRun(report.kind,report.runId));
-      if(!replaced&&heads.length>=MARKETING_LIMITS.reports)throw fail(`한 프로젝트에 리포트는 ${MARKETING_LIMITS.reports}건까지예요. 오래된 회차를 지운 뒤 올려 주세요.`,409);
+      const {docKind,heads,others}=writable(row.id,report.kind),replaced=heads.some(sameRun(report.kind,report.runId));
+      if(!replaced&&heads.length+others>=MARKETING_LIMITS.reports)throw fail(`한 프로젝트에 리포트는 ${MARKETING_LIMITS.reports}건까지예요. 오래된 회차를 지운 뒤 올려 주세요.`,409);
       const next=[head,...heads.filter(item=>!sameRun(report.kind,report.runId)(item))].sort(order);
       store.put(PULSE_MARKETING_REPORTS,reportId(row.id,report.kind,report.runId),{projectId:row.id,kind:report.kind,runId:report.runId,report,uploadedAt:head.uploadedAt,uploadedBy:head.uploadedBy});
-      store.put(PULSE_MARKETING_INDEX,row.id,{projectId:row.id,heads:next,updatedAt:head.uploadedAt});
+      store.put(docKind,row.id,{projectId:row.id,heads:next,updatedAt:head.uploadedAt});
       return replaced;
     });
     return {head:staffHead(head),replaced,project:projectOf(row),visible:visible(row.id)};
@@ -287,11 +319,11 @@ export function createPulseMarketing({store,clientProjects,features,clock=()=>ne
     const row=clientProjects.project(user,id,true);
     if(!isObject(input)||Object.keys(input).length!==2||!MARKETING_KINDS.includes(input.kind)||typeof input.runId!=='string'||!RUN_ID.test(input.runId))throw fail('지울 리포트를 확인해 주세요.');
     store.transaction(()=>{
-      const heads=writable(row.id),match=sameRun(input.kind,input.runId);
+      const {docKind,heads}=writable(row.id,input.kind),match=sameRun(input.kind,input.runId);
       if(!heads.some(match))throw fail('그 리포트를 찾지 못했어요. 목록을 새로 읽어 주세요.',404);
       const next=heads.filter(item=>!match(item));
       store.remove(PULSE_MARKETING_REPORTS,reportId(row.id,input.kind,input.runId));
-      if(next.length)store.put(PULSE_MARKETING_INDEX,row.id,{projectId:row.id,heads:next,updatedAt:clock()});else store.remove(PULSE_MARKETING_INDEX,row.id);
+      if(next.length)store.put(docKind,row.id,{projectId:row.id,heads:next,updatedAt:clock()});else store.remove(docKind,row.id);
     });
     return {ok:true,visible:visible(row.id)};
   }

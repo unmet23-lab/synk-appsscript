@@ -53,7 +53,7 @@ function labelReview(){
 }
 const memo=(extra={})=>base('memo',{headline:'한 문장 합성 결론',body:['첫 문단','둘째 문단'],nextActions:['다음 달 할 일'],...extra});
 // 판매 결과(11-29)의 자세한 검사는 pulse-marketing-sales.test.mjs에 있다. 여기서는 종류마다 도는 검사에 견본 하나를 싣는다.
-const sales=()=>base('sales',{store:{platform:'smartstore',name:'합성상점',path:'통계 › 방문',hours:24},film:{title:'합성 영상',postedAt:null},total:{buyers:3,items:4,amount:40000},channels:[{name:'프로필 링크',buyers:3,items:4,amount:40000}],brandSearch:null,checkedAt:'2026-11-16T00:30:00Z'});
+const sales=()=>base('sales',{runId:'2026-11-film-a',store:{platform:'smartstore',name:'합성상점',path:'통계 › 방문',hours:24},film:{title:'합성 영상',source:'film-a',postedAt:null},total:{buyers:3,items:4,amount:40000},channels:[{name:'프로필 링크',buyers:3,items:4,amount:40000}],brandSearch:null,checkedAt:'2026-11-16T00:30:00Z'});
 const SAMPLES={'ai-search':aiSearch,'competitor-ads':competitorAds,'label-review':labelReview,memo,sales};
 const refuse=(input,field,status=400)=>assert.throws(()=>normalizeReport(input),error=>error.status===status&&(field===undefined||error.field===field),`${field} 칸이 ${status}로 막혀야 한다`);
 

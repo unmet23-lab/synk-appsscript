@@ -142,22 +142,23 @@ function waitOf(entry,kind){
 // ── 판매 결과 ── 왼쪽에 큰 수와 자리별 내역, 오른쪽에 세는 법. 「최소」는 수 앞에 늘 붙는다(주소를 누르지 않고 검색해서 산 분은 들어 있지 않다).
 const stamp=iso=>{const date=new Date(iso);return Number.isFinite(date.getTime())?`${dayText(iso)} ${new Intl.DateTimeFormat(intlLocale(locale()),{hour:'numeric',minute:'2-digit'}).format(date)}`:'';};
 function salesHow(s){
-  const steps=[t('이 영상에만 쓰는 주소를 영상 옆의 링크 자리에 걸었어요.'),t('그 주소로 들어와 {hours}시간 안에 결제한 분을 가게의 판매 통계가 세요.',{hours:fmt(s.hours)}),...(s.path?[t('판매 통계의 「{path}」에서 같은 숫자를 보실 수 있어요.',{path:s.path})]:[])];
-  return `<aside class="sx-mk-sales-how" aria-labelledby="mk-sales-how-title"><p class="sx-small sx-mk-label">${esc(t('어떻게 세었나요'))}</p><h2 class="sx-serif" id="mk-sales-how-title">${esc(t('가게의 판매 통계가 세어 준 숫자를 그대로 옮겼어요'))}</h2><ol>${steps.map((text,i)=>`<li><span class="sx-no">${i+1}</span><span class="sx-body">${esc(text)}</span></li>`).join('')}</ol><p class="sx-body sx-mk-sales-why">${esc(t('왜 「최소」인가요. 영상을 보고 주소를 누르지 않고 검색해서 산 분, 정한 시간이 지나서 산 분은 이 숫자에 없어요. 실제는 이보다 많아요.'))}</p></aside>`;
+  const steps=[t('이 영상을 위해 만든 주소를 계정의 링크 자리에 걸었어요.'),t('그 주소로 들어와 {hours}시간 안에 결제한 분을 가게의 판매 통계가 세요.',{hours:fmt(s.hours),count:s.hours}),...(s.path?[t('판매 통계의 「{path}」에서 같은 숫자를 보실 수 있어요.',{path:s.path})]:[])];
+  return `<aside class="sx-mk-sales-how" aria-labelledby="mk-sales-how-title"><p class="sx-small sx-mk-label">${esc(t('어떻게 세었나요'))}</p><h2 class="sx-serif" id="mk-sales-how-title">${esc(t('가게의 판매 통계가 세어 준 숫자를 그대로 옮겼어요'))}</h2><ol>${steps.map((text,i)=>`<li><span class="sx-no">${i+1}</span><span class="sx-body">${esc(text)}</span></li>`).join('')}</ol><p class="sx-body sx-mk-sales-why">${esc(t('왜 「최소」인가요. 영상을 보고 주소를 누르지 않고 검색해서 산 분, 정한 시간이 지나서 산 분은 이 숫자에 없어요. 실제는 이보다 많을 수 있어요.'))}</p></aside>`;
 }
 function salesPart(m,head){
   const entry=m.reports[runKey('sales',head.runId)],ready=entry?.status==='ready'?salesModel(entry.report):null;
-  const picker=runPicker(m,'sales');
-  if(!ready)return `<section class="sx-mk-sales is-wait" id="mk-sales" data-room-in><div class="sx-mk-sales-main"><div class="sx-mk-sales-head"><p class="sx-small sx-mk-sales-when">${esc(head.title)}</p>${picker}</div><h1 class="sx-serif sx-mk-sales-h" data-room-title>${esc(t('저희 영상을 보고 들어와서 산 분'))}</h1>${waitOf(entry,'sales')}</div></section>`;
-  const s=ready,when=s.from||s.to?measured(s.from,s.to):'',said=t('저희 영상을 보고 들어와서 산 분은 최소 {buyers}명이에요.',{buyers:fmt(s.total.buyers),count:s.total.buyers});
+  const picker=runPicker(m,'sales'),title=t('판매 결과');
+  if(!ready)return `<section class="sx-mk-sales is-wait" id="mk-sales" data-room-in><div class="sx-mk-sales-main"><div class="sx-mk-sales-head"><p class="sx-small sx-mk-sales-when">${esc(head.title||title)}</p>${picker}</div><h1 class="sx-serif sx-mk-sales-h" data-room-title>${esc(t('저희 영상 링크로 들어와서 산 분'))}</h1>${waitOf(entry,'sales')}</div></section>`;
+  const s=ready,when=s.from||s.to?measured(s.from,s.to):'',said=t('저희 영상 링크로 들어와서 산 분은 최소 {buyers}명이에요.',{buyers:fmt(s.total.buyers),count:s.total.buyers});
   const rows=s.channels.map(item=>`<li><span>${esc(item.name)}</span><span class="sx-mk-sales-n">${esc(t('{buyers}명',{buyers:fmt(item.buyers),count:item.buyers}))}</span></li>`).join('');
   const ref=s.search?`<div class="sx-mk-sales-ref"><p class="sx-small sx-mk-label">${esc(t('참고 · 저희 덕이라고 말하지 않는 숫자'))}</p><p class="sx-body">${esc(t('가게 이름을 검색해서 산 분이 {before}명에서 {after}명이 됐어요.',{before:fmt(s.search.before),after:fmt(s.search.after)}))}</p>${s.search.from&&s.search.to?`<p class="sx-small">${esc(t('앞의 숫자는 {from}부터 {to}까지예요.',{from:plainDay(s.search.from),to:plainDay(s.search.to)}))}</p>`:''}</div>`:'';
   const film=s.film?`<p class="sx-small sx-mk-sales-film">${esc(s.postedAt?t('「{film}」 · {date}에 올림',{film:s.film,date:plainDay(s.postedAt)}):t('「{film}」',{film:s.film}))}</p>`:'';
-  return `<section class="sx-mk-sales" id="mk-sales" data-room-in><div class="sx-mk-sales-main"><div class="sx-mk-sales-head"><p class="sx-small sx-mk-sales-when">${esc(s.title||head.title)}${when?` · ${esc(when)}`:''}</p>${picker}</div><h1 class="sx-serif sx-mk-sales-h" data-room-title><span aria-hidden="true">${esc(t('저희 영상을 보고 들어와서 산 분'))}</span><span class="sr">${esc(said)}</span></h1><p class="sx-mk-sales-fig" aria-hidden="true"><span class="sx-mk-sales-least">${esc(t('최소'))}</span><b class="sx-mk-big">${esc(fmt(s.total.buyers))}</b><span class="sx-mk-sales-unit">${esc(t('명',null,'buyers'))}</span></p><p class="sx-body sx-mk-sales-sub">${esc(t('결제된 상품 {items}개 · 판매 금액 {amount}원',{items:fmt(s.total.items),amount:fmt(s.total.amount)}))}</p>${film}${rows?`<ul class="sx-mk-sales-rows" aria-label="${esc(t('링크를 건 자리마다'))}">${rows}</ul>`:''}${ref}${s.checkedAt?`<p class="sx-small sx-mk-sales-checked">${esc(t('{when}에 판매 통계에서 확인했어요.',{when:stamp(s.checkedAt)}))}</p>`:''}${notesOf(s.notes)}</div>${salesHow(s)}</section>`;
+  return `<section class="sx-mk-sales" id="mk-sales" data-room-in><div class="sx-mk-sales-main"><div class="sx-mk-sales-head"><p class="sx-small sx-mk-sales-when">${esc([s.title||head.title||title,when].filter(Boolean).join(' · '))}</p>${picker}</div><h1 class="sx-serif sx-mk-sales-h" data-room-title>${esc(t('저희 영상 링크로 들어와서 산 분'))}</h1><p class="sx-mk-sales-fig" aria-hidden="true"><span class="sx-mk-sales-least">${esc(t('최소'))}</span><b class="sx-mk-big">${esc(fmt(s.total.buyers))}</b><span class="sx-mk-sales-unit">${esc(t('명',{count:s.total.buyers},'buyers'))}</span></p><p class="sr">${esc(said)}</p><p class="sx-body sx-mk-sales-sub">${esc(s.total.buyers?t('결제된 상품 {items}개 · 판매 금액 {amount}원',{items:fmt(s.total.items),amount:fmt(s.total.amount),count:s.total.items}):t('아직 이 주소로 결제한 분이 없어요.'))}</p>${film}${rows?`<ul class="sx-mk-sales-rows" aria-label="${esc(t('링크를 건 자리마다'))}">${rows}</ul>`:''}${ref}${s.checkedAt?`<p class="sx-small sx-mk-sales-checked">${esc(t('{when}에 판매 통계에서 확인했어요.',{when:stamp(s.checkedAt)}))}</p>`:''}${notesOf(s.notes)}</div>${salesHow(s)}</section>`;
 }
 
 // ── 이번 달 한 장 ──
-function memoPart(m,sections){
+// picker: 판매 결과가 맨 앞에 서면 「이번 달 한 장」의 회차 고르기를 칸 머리 대신 이 자리 안에 둔다(판매 결과 위에 다른 칸의 고르기가 뜨지 않게).
+function memoPart(m,sections,picker=''){
   const head=m.heads.find(item=>item.kind==='memo'&&item.runId===m.picks.memo),entry=head?m.reports[runKey('memo',head.runId)]:null;
   const ready=entry?.status==='ready'?memoModel(entry.report):null;
   const toc=sections.length?`<aside class="sx-mk-toc" aria-labelledby="mk-toc-title"><h2 class="sx-small sx-mk-label" id="mk-toc-title">${esc(t('이번 회차에 잰 것'))}</h2><ol>${sections.map(({head:item},i)=>`<li><button type="button" class="sx-mk-toc-row" data-mk-jump="${esc(item.kind)}"><span class="sx-no">${pad(i+1)}</span><span class="sx-mk-toc-what"><b>${esc(item.title||t(SECTION_TITLE[item.kind]))}</b>${item.summaryLine?`<span class="sx-small">${esc(item.summaryLine)}</span>`:''}${item.to||item.from?`<span class="sx-small sx-mk-toc-when">${esc(measured(item.from,item.to))}</span>`:''}</span></button></li>`).join('')}</ol></aside>`:'';
@@ -165,7 +166,7 @@ function memoPart(m,sections){
   if(ready&&ready.headline)main=`<p class="sx-small sx-mk-memo-when">${esc(ready.title||head.title)}${ready.from||ready.to?` · ${esc(t('{when}에 잰 것',{when:measured(ready.from,ready.to)}))}`:''}</p><h1 class="sx-display sx-mk-headline" data-room-title>${esc(ready.headline)}</h1>${ready.body.length?`<div class="sx-mk-memo-body">${ready.body.map(text=>`<p class="sx-body">${esc(text)}</p>`).join('')}</div>`:''}${ready.next.length?`<div class="sx-mk-next"><h2 class="sx-small sx-mk-label">${esc(t('다음 달에 할 일'))}</h2><ol>${ready.next.map((text,i)=>`<li><span class="sx-no">${pad(i+1)}</span><span class="sx-body">${esc(text)}</span></li>`).join('')}</ol></div>`:''}${notesOf(ready.notes)}`;
   else if(head)main=`<p class="sx-small sx-mk-memo-when">${esc(head.title)}</p><h1 class="sx-display sx-mk-headline" data-room-title>${esc(head.summaryLine||t('이번 달 한 장'))}</h1>${waitOf(entry,'memo')}`;
   else main=`<h1 class="sx-display sx-mk-headline" data-room-title>${esc(t('이번 회차에 잰 것이에요'))}</h1>`;
-  return `<section class="sx-mk-memo" id="mk-memo" data-room-in><div class="sx-mk-memo-main">${main}</div>${toc}</section>`;
+  return `<section class="sx-mk-memo" id="mk-memo" data-room-in><div class="sx-mk-memo-main">${picker?`<div class="sx-mk-memo-pick">${picker}</div>`:''}${main}</div>${toc}</section>`;
 }
 
 // ── AI 검색 노출 ──
@@ -273,7 +274,7 @@ export function marketingScreen(m){
   const sections=MARKETING_ORDER.slice(1).map(kind=>({head:m.heads.find(item=>item.kind===kind&&item.runId===m.picks[kind])})).filter(item=>item.head);
   // 판매 결과가 있으면 맨 앞에 둔다. 판매 결과만 있는 프로젝트에는 「이번 달 한 장」 자리를 그리지 않는다.
   const sale=m.heads.find(item=>item.kind==='sales'&&item.runId===m.picks.sales),memoToo=!sale||sections.length>0||m.heads.some(item=>item.kind==='memo');
-  return `${HATCH}${page(`<header class="sx-mk-top" id="mk-top">${kicker}${runPicker(m,'memo')}</header>${jumpBar(m,sections,sale)}${sale?salesPart(m,sale):''}${memoToo?memoPart(m,sections):''}${sections.map((item,i)=>sectionOf(m,item,i)).join('')}${pageEnd()}`)}`;
+  return `${HATCH}${page(`<header class="sx-mk-top" id="mk-top">${kicker}${sale?'':runPicker(m,'memo')}</header>${jumpBar(m,sections,sale)}${sale?salesPart(m,sale):''}${memoToo?memoPart(m,sections,sale?runPicker(m,'memo'):''):''}${sections.map((item,i)=>sectionOf(m,item,i)).join('')}${pageEnd()}`)}`;
 }
 // 휴대폰 · 세로 화면의 바로 가기 줄(11-18): 넓은 화면은 오른쪽 「이번 회차에 잰 것」이 붙어 따라오지만, 휴대폰은 그 목록이 결론 아래로 내려가 긴 리포트에서
 // 다른 칸으로 가기 어렵다. 그래서 화면 위에 붙는 가로 한 줄을 둔다(넓은 화면에서는 숨긴다). 이동은 「이번 회차에 잰 것」과 같은 data-mk-jump다.
