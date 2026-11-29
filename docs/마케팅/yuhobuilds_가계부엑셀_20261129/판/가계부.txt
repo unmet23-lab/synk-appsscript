@@ -1,0 +1,31 @@
+Create one photorealistic smartphone photo, portrait 3:4.
+
+Scene: an ordinary Korean household budget notebook (가계부) lying open on a light wooden kitchen table, photographed from slightly above by a phone in soft evening indoor light. Only one page is in view and it fills most of the frame; the page is lined paper with thin printed columns. A blue ballpoint pen rests at the lower right edge of the page, not covering any writing. One faint brown coffee-cup ring stain sits in the top right margin, away from the writing.
+
+The page is handwritten in blue ballpoint pen by a real person: natural, slightly uneven Korean handwriting, but every character and digit clearly legible. Write EXACTLY these lines and nothing else, top to bottom, one entry per printed line:
+
+Title at the top (slightly larger): 11월 가계부
+Column headers: 날짜 | 쓴 곳 | 금액
+
+11/1   마트 장보기    32,400
+11/2   카페 라떼       4,800
+11/3   교통카드 충전  30,000
+11/4   카페 아메리카노  4,500
+11/5   배달 치킨      21,000
+11/7   카페 라떼       4,800
+11/8   다이소          7,000
+11/10  카페 케이크 세트 11,300
+11/12  시장 장보기    18,600
+11/13  카페 라떼       4,800
+11/15  배달 떡볶이    16,500
+11/16  카페 아메리카노  4,500
+11/18  약국            6,800
+11/20  카페 라떼       4,800
+11/22  카페 친구랑    13,600
+11/25  카페 라떼       4,800
+
+Rules:
+- Exactly 16 entry lines. Amounts are right-aligned in the 금액 column, with commas exactly as written. No 원 sign, no totals line, no extra notes.
+- No names, phone numbers, card numbers, logos, brand names, or English words anywhere.
+- No hands, no people, no phone screen.
+- Realistic paper texture, slight page curve near the binding, natural shadows. Not an illustration, not a font: real pen handwriting.

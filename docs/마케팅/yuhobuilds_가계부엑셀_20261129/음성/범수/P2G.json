@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "보낸 한 줄이랑 잘 찍는 법은, 게시글에 적어 뒀어요.",
+ "dur": 2.8,
+ "words": [
+  {
+   "text": "보낸",
+   "start": 0.02,
+   "end": 0.209
+  },
+  {
+   "text": "한",
+   "start": 0.249,
+   "end": 0.343
+  },
+  {
+   "text": "줄이랑",
+   "start": 0.384,
+   "end": 0.613
+  },
+  {
+   "text": "잘",
+   "start": 0.652,
+   "end": 0.76
+  },
+  {
+   "text": "찍는",
+   "start": 0.801,
+   "end": 1.016
+  },
+  {
+   "text": "법은,",
+   "start": 1.056,
+   "end": 1.285
+  },
+  {
+   "text": "게시글에",
+   "start": 1.77,
+   "end": 2.106
+  },
+  {
+   "text": "적어",
+   "start": 2.147,
+   "end": 2.308
+  },
+  {
+   "text": "뒀어요.",
+   "start": 2.349,
+   "end": 2.8
+  }
+ ],
+ "source": {
+  "key": "e8948a99023fd5d7ca1902683dd98a34",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2913,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 169
+ }
+}

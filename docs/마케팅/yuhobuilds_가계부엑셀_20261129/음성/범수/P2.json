@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "보낸 한 줄이랑 잘 찍는 법은, 댓글에 가계부 남기시면 PDF로 보내 드려요.",
+ "dur": 3.771,
+ "words": [
+  {
+   "text": "보낸",
+   "start": 0.02,
+   "end": 0.228
+  },
+  {
+   "text": "한",
+   "start": 0.265,
+   "end": 0.339
+  },
+  {
+   "text": "줄이랑",
+   "start": 0.376,
+   "end": 0.634
+  },
+  {
+   "text": "잘",
+   "start": 0.67,
+   "end": 0.817
+  },
+  {
+   "text": "찍는",
+   "start": 0.854,
+   "end": 1.076
+  },
+  {
+   "text": "법은,",
+   "start": 1.112,
+   "end": 1.357
+  },
+  {
+   "text": "댓글에",
+   "start": 1.578,
+   "end": 1.848
+  },
+  {
+   "text": "가계부",
+   "start": 1.91,
+   "end": 2.179
+  },
+  {
+   "text": "남기시면",
+   "start": 2.216,
+   "end": 2.695
+  },
+  {
+   "text": "PDF로",
+   "start": 2.78,
+   "end": 3.185
+  },
+  {
+   "text": "보내",
+   "start": 3.222,
+   "end": 3.369
+  },
+  {
+   "text": "드려요.",
+   "start": 3.406,
+   "end": 3.771
+  }
+ ],
+ "source": {
+  "key": "14b6db5957491edc55169779f826fef4",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2913,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 174
+ }
+}

@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "한 달 치를 엑셀로 옮기려면, 한 줄씩 다시 쳐야 하잖아요.",
+ "dur": 2.735,
+ "words": [
+  {
+   "text": "한",
+   "start": 0.02,
+   "end": 0.124
+  },
+  {
+   "text": "달",
+   "start": 0.163,
+   "end": 0.267
+  },
+  {
+   "text": "치를",
+   "start": 0.319,
+   "end": 0.501
+  },
+  {
+   "text": "엑셀로",
+   "start": 0.552,
+   "end": 0.851
+  },
+  {
+   "text": "옮기려면,",
+   "start": 0.89,
+   "end": 1.345
+  },
+  {
+   "text": "한",
+   "start": 1.449,
+   "end": 1.539
+  },
+  {
+   "text": "줄씩",
+   "start": 1.578,
+   "end": 1.8
+  },
+  {
+   "text": "다시",
+   "start": 1.839,
+   "end": 2.007
+  },
+  {
+   "text": "쳐야",
+   "start": 2.059,
+   "end": 2.214
+  },
+  {
+   "text": "하잖아요.",
+   "start": 2.254,
+   "end": 2.735
+  }
+ ],
+ "source": {
+  "key": "b22312de9114a0b0ba39ff0123eef31e",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2913,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 169
+ }
+}
