@@ -57,3 +57,14 @@
   .lp-say{font-size:14px;margin-top:10px}
 }
 @media (prefers-reduced-motion:reduce){.loop.ready li,.lc-win img,.lp-say{transition:none}}
+
+/* 움직임을 가볍게(11-30, 유호님 「메뉴 움직일 때 버벅이고 렉」) — 창이 넓어질 때마다 뒤의 첫 장면 그림까지 통째로 다시 그렸다.
+   메뉴를 자기 층으로 떼고(will-change), 그림은 열린 창 크기로 고정해 창 폭만 바뀌게 한다(그림을 다시 줄이고 그리지 않는다).
+   그림의 가로 자리는 object-position과 같은 뜻이다: 그림의 X% 점을 창의 X% 점에 맞춘다(--ox는 loop.js가 마크업의 object-position에서 읽는다) */
+.loop{will-change:transform;contain:layout style;container-type:inline-size}
+.lc-win{position:relative}
+.lc-win img{position:absolute;top:0;left:var(--ox,50%);width:calc((100cqw - 32px) * 2.5 / 6.5);max-width:none;transform:translateX(calc(-1 * var(--ox,50%)));will-change:transform;backface-visibility:hidden}
+.loop li>a:hover img{transform:translateX(calc(-1 * var(--ox,50%))) scale(1.05)}
+@media (max-width:900px){.lc-win img{width:calc((100cqw - 24px) * 1.9 / 5.9)}}
+/* 태블릿 폭(601~900px)은 창 높이가 88px로 고정이라 열린 창 크기 그림이 닫힌 창에서 1.9배 크게 잘렸다(11-30 검수) — 이 폭대는 예전처럼 창마다 그림을 채운다 */
+@media (min-width:601px) and (max-width:900px){.lc-win img{position:static;width:100%;height:100%;transform:none}.loop li>a:hover img{transform:scale(1.05)}}

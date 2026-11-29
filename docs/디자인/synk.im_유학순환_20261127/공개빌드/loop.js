@@ -9,6 +9,8 @@
   const q = new URLSearchParams(location.search);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches || q.has('still');
   const lis = [...nav.querySelectorAll('li')], N = lis.length, cur = +nav.dataset.cur;
+  // 창 그림의 가로 자리를 CSS(--ox)로 넘긴다 — 그림은 열린 창 크기로 고정하고 창 폭만 바뀐다(loop.css 「움직임을 가볍게」)
+  nav.querySelectorAll('.lc-win img').forEach(im => { const x = parseFloat(im.style.objectPosition); im.style.setProperty('--ox', (Number.isFinite(x) ? x : 50) + '%'); });
   const say = nav.querySelector('.lp-say'), INVITE = say.innerHTML;
   const KEY = 'synk-loop';
   let mem = {};
@@ -86,7 +88,13 @@
       if (es.some(e => e.isIntersecting)) setTimeout(run, 250);
       else { done = true; draw(END); }
     }, { threshold: 0.6 }).observe(nav);
-    Promise.all([...nav.querySelectorAll('img')].map(im => (im.decode ? im.decode().catch(() => 0) : 0))).then(go, go);
+    // 첫 바퀴는 쪽이 다 읽히고 한가해진 뒤 돈다(11-30). 큰 첫 장면 그림 풀기 · 글꼴 · 다른 스크립트와 겹쳐 돌던 첫 바퀴가 끊겼다(유호님 「버벅이고 렉」).
+    // 쪽 읽기가 길어도 3초 넘게는 기다리지 않는다
+    const loaded = new Promise(r => (document.readyState === 'complete' ? r() : addEventListener('load', r, { once: true })));
+    const decode = im => (im && im.decode ? im.decode().catch(() => 0) : 0);
+    const settled = Promise.all([loaded, document.fonts ? document.fonts.ready : 0, decode(document.querySelector('.hero-bg')), ...[...nav.querySelectorAll('img')].map(decode)])
+      .then(() => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 800 }) : setTimeout(r, 120))));
+    Promise.race([settled, new Promise(r => setTimeout(r, 3000))]).then(go, go);
   }
 
   // 마우스를 올리면 그 창이 넓어진다(잠깐 머물 때만 — 지나가는 마우스에 창이 흔들리지 않게). 줄에서 나가면 지금 쪽 창으로 돌아온다

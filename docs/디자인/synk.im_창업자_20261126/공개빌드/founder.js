@@ -28,8 +28,8 @@
   ].map(([t, ko, en, twice, c]) => ({ t, w: EN ? en : ko, k: twice ? T.twice : T.daily, c }));
   const CARDS = [
     { co: 'PULSE', c: '#99295D', hot: true, img: 'card-pulse.webp',
-      ko: ['고객 편집본', '고객이 기다려요', '카페 봄날 광고, 2차 편집본 확인', 'PULSE 광고 · 카페 봄날 사장님 · 오늘', '오늘', '사장님께 보내기'],
-      en: ['Client cut', 'The client is waiting', 'Cafe Bomnal ad: review the second cut', 'PULSE ads · Cafe Bomnal owner · Today', 'Today', 'Send to the owner'] },
+      ko: ['클라이언트 편집본', '클라이언트가 기다려요', '카페 봄날 광고, 2차 편집본 확인', 'PULSE 광고 · 카페 봄날 · 오늘', '오늘', '클라이언트와 연락'],
+      en: ['Client cut', 'The client is waiting', 'Cafe Bomnal ad: review the second cut', 'PULSE ads · Cafe Bomnal · Today', 'Today', 'Contact the client'] },
     { co: 'LAB', c: '#F96859', img: 'card-lab-1.webp',
       ko: ['메신저 할 일', '동료가 답을 기다려요', '몽골 유튜브 오후 1시 게시물 자막 확인', 'LAB 한국어 · 오늘', '오늘', '수락하기'],
       en: ['Message task', 'A teammate is waiting', 'Check captions on the 1 p.m. Mongolian YouTube post', 'LAB Korean · Today', 'Today', 'Accept'] },
