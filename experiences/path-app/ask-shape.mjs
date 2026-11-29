@@ -83,7 +83,7 @@ const PASSPORT_RE = /(?<![\p{Script=Latin}\d])(?:[A-Z]{1,2}[\p{Zs}\t\p{Pd}]?\d{7
 // [1] 낱말부터 글자 앞까지, [2] 번호 칸 표시, [3] 글자, [4] 글자 뒤 구분, [5] 첫 숫자 묶음, [6] 묶음 사이 구분, [7] 둘째 묶음.
 // 표제 뒤의 괄호 설명(「Passport (as shown on the document):」)과 「여권 번호」의 빈칸도 받는다.
 // [1] 낱말부터 글자 앞까지, [2] 글자, [3] 글자 뒤 구분, [4] 숫자 묶음들.
-const PASSPORT_LABELED_RE = /((?<![\p{L}])(?:passport|паспорт\p{L}*|(?:전자[\p{Zs}]*)?여권(?:[\p{Zs}]*번호)?)(?:[\p{Zs}\t]*\([^()\n]{0,40}\))?(?:[\p{Zs}\t]*(?:no\.?|number|дугаар\p{L}*))?(?:[\p{Zs}\t]+(?:is|are|was))?[^\p{L}\p{N}]{0,5})([A-Z]{1,2})([\p{Zs}\t\p{Pd}]|\n)?(\d+(?:[\p{Zs}\t\p{Pd}]\d+)*)/giu;
+const PASSPORT_LABELED_RE = /((?<![\p{L}])(?:passport|паспорт\p{L}*|(?:전자[\p{Zs}]*)?여권(?:[\p{Zs}]*번호)?)(?:[\p{Zs}\t]*\([^()\n\d]{0,40}\))?(?:[\p{Zs}\t]*(?:no\.?|number|дугаар\p{L}*))?(?:[\p{Zs}\t]+(?:is|are|was))?[^\p{L}\p{N}]{0,5})([A-Z]{1,2})([\p{Zs}\t\p{Pd}]|\n)?(\d+(?:[\p{Zs}\t\p{Pd}]\d+)*)/giu;
 /** 여권 낱말 뒤의 번호: 숫자 묶음을 일곱 · 여덟 자가 될 때까지 잇는다. 일곱 자를 넘긴 뒤에는 줄표로 이어진 묶음만 붙인다
  * (「E1234567-8」은 잇고 「E1234567 2 adults」의 인원수는 남긴다). 여권 낱말 뒤에서는 날짜 꼴이어도 가린다. */
 function passportAfterLabel(whole, pre, letters, gap = '', run) {
@@ -99,6 +99,7 @@ function passportAfterLabel(whole, pre, letters, gap = '', run) {
   if (digits.length < 7) return whole;
   return pre + SERVER_TOKEN + whole.slice(pre.length + letters.length + gap.length + used.length);
 }
+// 괄호 설명은 숫자가 없을 때만 건너뛴다(「passport (M123-4567) B2」의 괄호 안 번호를 가린다).
 // 여권 낱말이 없는 꼴의 날짜 예외: 앞 60자 안(문장 끝 . ! ?에서 끊긴다)에 여권 낱말이 있으면 날짜 꼴이어도 가린다(「Passport: E1234567, ab 20250315」).
 const PASSPORT_LABEL_BEFORE = /(?<![\p{L}])(?:passport|паспорт|(?:전자[\p{Zs}]*)?여권)[^.!?]{0,60}$/iu;
 const passportOrDate = (m, at, all) => (/^[a-z]{2}[\p{Zs}\t]\d{8}$/u.test(m) && dateLike(m.slice(-8)) && !PASSPORT_LABEL_BEFORE.test(all.slice(0, at)) ? m : SERVER_TOKEN);

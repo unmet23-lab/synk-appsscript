@@ -162,8 +162,8 @@ function maskEach(lines, hit, part) {
     const above = i > 0 ? views[i - 1].q : '';
     const named = (at) => namedBefore(v.q.slice(0, at), above);
     const original = (m) => v.kept.slice(m.index, m.index + m[0].length);
-    // 가릴 때마다 새 경계가 생길 수 있어(「АБ…​ВГ…​АБ…​ВГ…」) 새로 찾은 것이 없을 때까지 되풀이한다(한 번에 하나 이상 가리므로 줄 길이에서 멈춘다).
-    for (let k = 0; k < 64; k++) {
+    // 가릴 때마다 새 경계가 생길 수 있어(「АБ…​ВГ…​АБ…​ВГ…」) 새로 찾은 것이 없을 때까지 되풀이한다. 한 번에 하나 이상 가리므로 줄 길이를 넘지 않는다.
+    for (let k = 0; k <= v.q.length; k++) {
       const found = swapAll(v, candidateRe(), (m) => {
         const [, letters, sep, digits] = m, l = onlyLetters(letters), d = onlyDigits(digits);
         const glued = l === letters && d === digits, isNamed = named(m.index);
