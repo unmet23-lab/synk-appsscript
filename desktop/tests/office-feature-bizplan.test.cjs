@@ -118,12 +118,12 @@ async function setup(){
   await fs.writeFile(path.join(docs,'영수증.csv'),'월,다시 산 손님\n10월,112명\n누적 손님,300명\n2025년 매출,3억 2천만 원\n');
   const dept={id:'plan01',name:'기획부',folder:docs};
   const member='m1234567';
-  const submitted=[];
+  const submitted=[],ctl={throwSubmit:false};
   const features=createOfficeFeatures({userData,departments:async()=>[dept,{id:'dev001',name:'개발부',folder:docs}],
     pick:async({multi})=>multi?[path.join(docs,'영수증.csv')]:[path.join(docs,'사업계획서_v3.docx')],
-    tasks:{submitFeature:async(a,x)=>{submitted.push(x);return {ok:true,id:x.id};},submit:async(a,x)=>{submitted.push(x);return {ok:true,id:x.id};}}});
+    tasks:{submitFeature:async(a,x)=>{if(ctl.throwSubmit)throw new Error('업무 줄이 닫힘');submitted.push(x);return {ok:true,id:x.id};},submit:async(a,x)=>{submitted.push(x);return {ok:true,id:x.id};}}});
   const a={synk_user_id:member};
-  return {root,userData,docs,dept,member,features,a,submitted};
+  return {root,userData,docs,dept,member,features,a,submitted,ctl};
 }
 const answers={
   notes:{notes:[
@@ -1399,4 +1399,186 @@ test('GPT 검수 r3(짓기) GA5: 판 정리는 읽지 못한 판, 다른 읽기�
   assert.ok(!names.includes(name(0,'0a')+'.json')&&!names.includes(name(1,'0a')+'.json')&&names.includes(name(2,'0a')+'.json'));
   assert.ok(names.includes(r.ref+'.json'));
   assert.equal((await snapOf(s)).compose.seq,2);
+});
+
+/* ── 말로 고치기(설계 14.4 「말로 고치기의 약속(4b)」, 설계 검토 bizplan-revise-design-20261129) ── */
+const reviseTurn=(fn,seen=[])=>async(prompt,schema,opts)=>{
+  if(schema.properties.reply){seen.push({prompt,schema,opts});return fn(schema);}
+  if(schema.properties.pages)return composeAnswer(schema,fill);
+  return turnWith()(prompt,schema);
+};
+const bizDir=(s,leaf)=>path.join(s.userData,'Office',s.member,'features','bizplan',s.dept.id,leaf);
+// 확인을 거친 판의 쪽을 답 꼴로(셈 없음은 빈 셈)
+const pageOf=p=>({part:p.part,title:p.title,head:p.head,lead:p.lead,body:p.body||[],nums:(p.nums||[]).map(x=>({value:x.value,label:x.label,calc:x.calc||{a:'',op:'',b:''}})),
+  tables:p.tables||[],gaps:p.gaps||[],end:p.end,why:p.why||[],cites:p.cites||[]});
+async function composed(){
+  const s=await setup();
+  const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  await call('pick-plan');await call('pick-data');
+  await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn:turnWith()});
+  await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
+  return {s,call};
+}
+const staff=v=>schema=>({reply:'첫 쪽 큰 줄을 직원 12명으로 바꿨어요.',pages:[{...pageOf(v.pages[0]),head:'직원은 12명이에요.',cites:[{field:'head',kind:'said',n:0,quote:'직원은 12명이에요'}]}]});
+
+test('말로 고치기(4b): 손님 말을 요청 파일에 적어 그 업무 id로 맡기고, 고친 판을 남긴다. 되돌리기는 앞 판을 새 판으로', async () => {
+  const {s,call}=await composed();
+  const v1=(await snapOf(s)).compose;
+  assert.deepEqual([v1.kind,v1.canUndo,v1.reply],['compose',false,'']);
+  assert.deepEqual(await call('revise',{provider:'codex',id:v1.id,text:'  '}),{ok:false,code:'VALUE'});
+  assert.deepEqual(await call('revise',{provider:'codex',id:v1.id,text:'가'.repeat(501)}),{ok:false,code:'VALUE'});
+  assert.deepEqual(await call('revise',{provider:'codex',id:'20990101T000000Z-'+ID(9),text:'고쳐 주세요'}),{ok:false,code:'CHANGED'});
+  s.submitted.length=0;
+  const words='첫 쪽 큰 줄을 직원 수로 바꿔 주세요. 직원은 12명이에요.';
+  assert.equal((await call('revise',{provider:'codex',id:v1.id,text:words})).ok,true);
+  const tid=s.submitted[0].id;
+  assert.deepEqual([s.submitted[0].kind,s.submitted[0].others],['revise',false]);
+  const req=JSON.parse(await fs.readFile(path.join(bizDir(s,'revise'),tid+'.json'),'utf8'));
+  assert.deepEqual([req.versionId,req.text,req.part],[v1.id,words,null]);
+  const seen=[];
+  const r=await s.features.run({...spec(s),id:tid,kind:'revise'},hooks(),{providers:['codex'],turn:reviseTurn(staff(v1),seen)});
+  assert.equal(r.summary,'계획서를 고쳤습니다.');
+  assert.match(seen[0].prompt,/이번 손님 말: "첫 쪽 큰 줄을/);
+  await assert.rejects(fs.access(path.join(bizDir(s,'revise'),tid+'.json')),'요청 파일은 끝나면 지운다');
+  const v2=(await snapOf(s)).compose;
+  assert.deepEqual([v2.kind,v2.canUndo,v2.reply,v2.seq],['revise',true,'첫 쪽 큰 줄을 직원 12명으로 바꿨어요.',v1.seq+1]);
+  assert.deepEqual(v2.changed,[{part:'기',field:'head'}]);
+  assert.equal(v2.pages[0].head,'직원은 12명이에요.');
+  assert.deepEqual(v2.pages[0].cites.find(c=>c.field==='head'),{field:'head',kind:'said',n:v2.seq,quote:'직원은 12명이에요'},'이번 말의 인용은 새 판 번호로');
+  assert.ok(v2.saidAt[v2.seq]>0);
+  assert.deepEqual(v2.pages.slice(1),v1.pages.slice(1),'보내지 않은 쪽은 그대로');
+  // 숫자 확인을 못 넘은 답 글은 본체가 쓴 글로
+  s.submitted.length=0;await call('revise',{provider:'codex',id:v2.id,text:'끝 줄을 짧게 해 주세요.'});
+  await s.features.run({...spec(s),id:s.submitted[0].id,kind:'revise'},hooks(),{providers:['codex'],turn:reviseTurn(()=>({reply:'직원 15명, 매출 9억 원으로 바꿨어요.',pages:[{...pageOf(v2.pages[0]),end:'아침을 챙깁니다.'}]}))});
+  const v2b=(await snapOf(s)).compose;
+  assert.deepEqual([v2b.reply,v2b.pages[0].end],['말씀대로 1곳을 고쳤어요. 고친 칸에 「고침」을 달았어요.','아침을 챙깁니다.']);
+  // 되돌리기: 앞 판의 내용을 새 판으로. 화면이 본 판이 지금 판일 때만
+  assert.deepEqual(await call('undo',{id:v2.id}),{ok:false,code:'CHANGED'});
+  assert.equal((await call('undo',{id:v2b.id})).ok,true);
+  const v3=(await snapOf(s)).compose;
+  assert.deepEqual([v3.kind,v3.canUndo,v3.pages[0].head,v3.pages[0].end,v3.reply],['undo',true,'직원은 12명이에요.',v2.pages[0].end,v2.reply]);
+  assert.equal((await call('undo',{id:v3.id})).ok,true);
+  const v4=(await snapOf(s)).compose;
+  assert.deepEqual([v4.canUndo,v4.pages[0].head],[false,v1.pages[0].head],'첫 판까지 오면 더 되돌리지 않는다');
+  assert.deepEqual(await call('undo',{id:v4.id}),{ok:false,code:'NOT_FOUND'});
+  // 지은 뒤 회사 자료 내용이 바뀌면 먼저 다시 만들어야 한다(설계 검토 4b P1-3)
+  await fs.writeFile(path.join(s.docs,'영수증.csv'),'월,다시 산 손님\n10월,113명\n');
+  s.submitted.length=0;await call('revise',{provider:'codex',id:v4.id,text:'직원은 12명이에요.'});
+  const gone=await s.features.run({...spec(s),id:s.submitted[0].id,kind:'revise'},hooks(),{providers:['codex'],turn:reviseTurn(staff(v4))});
+  assert.deepEqual([gone.summary,gone.alert],['지은 뒤 고친 곳이나 회사 자료가 바뀌어 먼저 다시 만들어야 고칠 수 있어요.',true]);
+});
+
+test('말로 고치기(4b) P2-3 · P1-6 · P1-3: 그사이 판이 바뀌면 남기지 않고, 다시 만든 판은 지금 판을 부모로 두며, 고름이 바뀌면 고치지 않는다', async () => {
+  const {s,call}=await composed();
+  const go=async(id,fn)=>{s.submitted.length=0;assert.equal((await call('revise',{provider:'codex',id,text:'직원은 12명이에요.'})).ok,true);
+    return s.features.run({...spec(s),id:s.submitted[0].id,kind:'revise'},hooks(),{providers:['codex'],turn:reviseTurn(fn)});};
+  const v1=(await snapOf(s)).compose;
+  assert.equal((await go(v1.id,staff(v1))).summary,'계획서를 고쳤습니다.');
+  const v2=(await snapOf(s)).compose;
+  // 맡긴 뒤 되돌리기가 판을 쓰면, 고치기는 판을 남기지 않는다
+  s.submitted.length=0;await call('revise',{provider:'codex',id:v2.id,text:'직원은 12명이에요.'});const pending=s.submitted[0].id;
+  assert.equal((await call('undo',{id:v2.id})).ok,true);
+  const late=await s.features.run({...spec(s),id:pending,kind:'revise'},hooks(),{providers:['codex'],turn:reviseTurn(staff(v2))});
+  assert.equal(late.summary,'그사이 판이 바뀌었습니다. 지금 판에서 다시 말씀해 주세요.');
+  const v3=(await snapOf(s)).compose;
+  assert.equal(v3.kind,'undo');
+  // 고친 판에서 다시 만들면 부모가 지금 판이라, 되돌리기 한 번으로 고친 판이 돌아온다
+  assert.equal((await go(v3.id,staff(v3))).summary,'계획서를 고쳤습니다.');
+  await s.features.run({...spec(s),id:ID(5),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
+  const v5=(await snapOf(s)).compose;
+  assert.deepEqual([v5.kind,v5.canUndo],['compose',true]);
+  assert.equal((await call('undo',{id:v5.id})).ok,true);
+  assert.equal((await snapOf(s)).compose.pages[0].head,'직원은 12명이에요.');
+  // 손님 말 기록은 다시 만든 판과 되돌린 판으로 이어진다(설계 검토 4b P2-2)
+  const back=(await snapOf(s)).compose;
+  assert.ok(Object.keys(back.saidAt).length>=1);
+  // 지은 뒤 고름이 바뀌면 고치지 않는다
+  const keep=(await snapOf(s)).read.notes.find(n=>n.kind==='mismatch');
+  assert.equal((await call('choose',{key:keep.key,kind:'keep'})).ok,true);
+  const r=await go(back.id,staff(back));
+  assert.equal(r.summary,'지은 뒤 고친 곳이나 회사 자료가 바뀌어 먼저 다시 만들어야 고칠 수 있어요.');
+  // 기록 지우기는 고치기 요청 파일도 지운다
+  s.submitted.length=0;await call('revise',{provider:'codex',id:(await snapOf(s)).compose.id,text:'직원은 12명이에요.'});
+  assert.equal((await fs.readdir(bizDir(s,'revise'))).length,1);
+  assert.equal((await call('clear',{confirm:true})).ok,true);
+  await assert.rejects(fs.access(bizDir(s,'revise')));
+});
+
+test('말로 고치기(4b) P2-1: 되돌리기를 거듭해도 남은 스무 판 안에서 첫 판까지 간다', async () => {
+  const s=await setup();
+  const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  await call('pick-plan');await call('pick-data');
+  await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn:turnWith()});
+  const readId=(await snapOf(s)).read.id,dir=bizDir(s,'compose');
+  await fs.mkdir(dir,{recursive:true});
+  const name=k=>`20261129T0000${String(k).padStart(2,'0')}Z-${String(k).padStart(8,'0')}-1c5d-4c5e-9d7b-1a2b3c4d5e6f`;
+  for(let k=1;k<=20;k++)await fs.writeFile(path.join(dir,name(k)+'.json'),JSON.stringify({id:name(k),readId,seq:k,at:k,kind:k===1?'compose':'revise',parent:k===1?null:name(k-1),
+    use:'summary',calc:false,data:[],pages:[{part:'기',name:'왜 필요한가',title:'제목',head:'판 '+k,lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],empty:false}]}));
+  for(let i=0;i<19;i++){
+    const c=(await snapOf(s)).compose;
+    assert.equal(c.canUndo,true,'되돌리기 '+(i+1));
+    assert.equal((await call('undo',{id:c.id})).ok,true);
+  }
+  const last=(await snapOf(s)).compose;
+  assert.deepEqual([last.pages[0].head,last.canUndo],['판 1',false]);
+  assert.equal((await fs.readdir(dir)).length,20);
+});
+
+test('GPT 검수(4b) GA1 · GA5 · GA6 · GA3: 기다리는 사이 바뀐 자료, 맡기기 예외, 짓기 때부터 없던 자료, 인용하는 손님 말 기록', async () => {
+  const {s,call}=await composed();
+  const go=async(id,turn)=>{s.submitted.length=0;assert.equal((await call('revise',{provider:'codex',id,text:'직원은 12명이에요.'})).ok,true);
+    return s.features.run({...spec(s),id:s.submitted[0].id,kind:'revise'},hooks(),{providers:['codex'],turn});};
+  const v1=(await snapOf(s)).compose;
+  // GA1: AI를 기다리는 사이 회사 자료가 바뀌면 고친 판을 남기지 않는다
+  const r1=await go(v1.id,async(...a)=>{await fs.writeFile(path.join(s.docs,'영수증.csv'),'월,다시 산 손님\n10월,999명\n');return reviseTurn(staff(v1))(...a);});
+  assert.equal(r1.summary,'지은 뒤 고친 곳이나 회사 자료가 바뀌어 먼저 다시 만들어야 고칠 수 있어요.');
+  assert.equal((await snapOf(s)).compose.id,v1.id);
+  // GA6: 고른 자료를 옮긴 뒤 다시 만든 판은 그 자료 없이도 고칠 수 있다
+  await fs.rename(path.join(s.docs,'영수증.csv'),path.join(s.root,'옮김.csv'));
+  await s.features.run({...spec(s),id:ID(7),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
+  const v2=(await snapOf(s)).compose;
+  assert.equal(v2.missing,1);
+  assert.equal((await go(v2.id,reviseTurn(staff(v2)))).summary,'계획서를 고쳤습니다.');
+  // 옮긴 자료가 돌아오면 판이 기댄 입력과 달라 먼저 다시 만든다
+  await fs.rename(path.join(s.root,'옮김.csv'),path.join(s.docs,'영수증.csv'));
+  const v3=(await snapOf(s)).compose;
+  assert.equal((await go(v3.id,reviseTurn(staff(v3)))).summary,'지은 뒤 고친 곳이나 회사 자료가 바뀌어 먼저 다시 만들어야 고칠 수 있어요.');
+  // GA5: 맡기기가 예외를 던져도 손님 말이 든 요청 파일은 남지 않는다
+  s.ctl.throwSubmit=true;
+  const thrown=await call('revise',{provider:'codex',id:v3.id,text:'끝 줄을 짧게'}).catch(()=>({ok:false}));
+  assert.notEqual(thrown?.ok,true);
+  s.ctl.throwSubmit=false;
+  assert.deepEqual(await fs.readdir(bizDir(s,'revise')).catch(()=>[]),[]);
+  // GA3: 손님 말 기록은 가장 새 스무 개와, 판이 아직 인용하는 말이다
+  const log=Array.from({length:22},(_,i)=>({seq:i+1,at:i,text:'말 '+(i+1)}));
+  const kept=require('../src/office-feature-bizplan.cjs').keepSaid(log,[{cites:[{field:'nums.0',kind:'said',n:1,quote:'말 1'}]}]);
+  assert.deepEqual(kept.map(x=>x.seq),[1,...Array.from({length:20},(_,i)=>i+3)]);
+});
+
+test('GPT 검수(4b) r2 GA1 · GA6 · GA5 · GA2 · GA3: 자료는 경로마다 견주고, 기다리는 사이 새로 읽으면 남기지 않으며, 계획서가 없으면 그렇게 말한다', async () => {
+  const {s,call}=await composed();
+  const go=async(id,turn)=>{s.submitted.length=0;assert.equal((await call('revise',{provider:'codex',id,text:'직원은 12명이에요.'})).ok,true);
+    return s.features.run({...spec(s),id:s.submitted[0].id,kind:'revise'},hooks(),{providers:['codex'],turn});};
+  const REMAKE='지은 뒤 고친 곳이나 회사 자료가 바뀌어 먼저 다시 만들어야 고칠 수 있어요.';
+  // A와 B를 고르고 B가 없을 때 지은 판에서, A를 B 자리로 옮기면 못 읽은 수와 지문 모음은 같아도 다른 입력이다
+  const listPath=path.join(bizDir(s,'').replace(/[\/]$/,''),'list.json');
+  const list=JSON.parse(await fs.readFile(listPath,'utf8'));
+  const A=list.data[0].path,B=path.join(s.docs,'B.csv');
+  list.data.push({...list.data[0],path:B,name:'B.csv'});
+  await fs.writeFile(listPath,JSON.stringify(list));
+  await s.features.run({...spec(s),id:ID(7),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
+  const v1=(await snapOf(s)).compose;
+  assert.equal(v1.missing,1);
+  await fs.rename(A,B);
+  assert.equal((await go(v1.id,reviseTurn(staff(v1)))).summary,REMAKE);
+  await fs.rename(B,A);
+  // 계획서 파일을 옮기면 「찾지 못했습니다」로 말한다(다시 읽을 수 있다고 하지 않는다)
+  const planPath=path.join(s.docs,'사업계획서_v3.docx'),moved=path.join(s.root,'옮긴계획서.docx');
+  await fs.rename(planPath,moved);
+  assert.equal((await go(v1.id,reviseTurn(staff(v1)))).summary,'계획서 파일을 찾지 못했습니다.');
+  await fs.rename(moved,planPath);
+  // 기다리는 사이 계획서를 새로 읽으면 이 읽기의 판은 남기지 않는다
+  const r=await go(v1.id,async(...a)=>{await s.features.run({...spec(s),id:ID(8)},hooks(),{providers:['codex'],turn:turnWith()});return reviseTurn(staff(v1))(...a);});
+  assert.equal(r.summary,REMAKE);
+  assert.equal((await snapOf(s)).compose?.id===v1.id,false,'새 읽기에는 이 판이 지금 판이 아니다');
 });

@@ -1,7 +1,7 @@
 /* 기획부 「사업계획서」 작업 화면의 상태와 동작(사업계획서_설계.md 2, 6절).
    api: window.synkDesktop.office(featureSnapshot, featureAction). 본체가 파일을 고르고 쓰며, 이 방은 이름과 번호만 보낸다.
    한 번에 한 동작만 보낸다. 방을 닫거나 계정이 바뀌면 늦게 온 답을 버린다 */
-import { bizplanScene, nextWrite, revealPlan, scoreBoard } from './office-bizplan-model.mjs';
+import { REBUILD_ASK, bizplanScene, nextWrite, revealPlan, scoreBoard } from './office-bizplan-model.mjs';
 
 const FEATURE = 'bizplan';
 const SAY = {
@@ -9,7 +9,7 @@ const SAY = {
   DATA_FORMAT: '회사 자료는 txt, md, csv, docx, xlsx 파일을 받습니다.', DATA_COUNT: '회사 자료는 열 개까지 고를 수 있습니다.',
   PLAN_MISSING: '계획서 파일을 찾지 못했습니다. 다시 골라 주세요.', PLAN_CHANGED: '계획서가 읽은 뒤에 바뀌었습니다. 다시 읽은 뒤 저장할 수 있습니다.',
   NOTHING: '바꾼 문장이 없어 저장할 것이 없습니다.', SAVE: '저장하지 못했습니다. 원본은 그대로입니다.', CRITERIA: '평가 항목을 한 줄에 하나씩 적어 주세요.',
-  BROKEN: '목록 파일을 읽지 못했습니다. 기록 지우기를 누르면 처음부터 할 수 있습니다.', NOT_FOUND: '그 메모를 찾지 못했습니다. 화면을 다시 읽었습니다.',
+  BROKEN: '목록 파일을 읽지 못했습니다. 기록 지우기를 누르면 처음부터 할 수 있습니다.', NOT_FOUND: '그 메모를 찾지 못했습니다. 화면을 다시 읽었습니다.', CHANGED: '그사이 판이 바뀌었습니다. 지금 판에서 다시 해 주세요.',
   WRITE_EMPTY: '한 장 이상 써야 초안을 만들 수 있습니다.',
   CRITERIA_CHANGED: '평가 기준이 바뀌어 다시 읽은 뒤 심사할 수 있습니다.',
   RESCORE_OLD: '심사 기록이 예전 판이라 다시 읽은 뒤 심사할 수 있습니다.',
@@ -43,7 +43,9 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
     // 점수(14.3): reveal은 지금 트는 무대({at, step}), results는 열어 둔 점수 결과의 scores.at, scoreRow는 펼친 항목(undefined면 가장 약한 항목)
     reveal: null, results: null, scoreRow: undefined,
     // 짓기(14.4): compose는 열어 둔 지은 판의 at, composeFrom은 맡길 때의 앞 판 at(새 판이 오면 연다), whyHidden은 「설명 접기」, cites는 쪽마다 「근거 보기」
-    compose: null, composeFrom: null, whyHidden: false, cites: {} });
+    compose: null, composeFrom: null, whyHidden: false, cites: {},
+    // 말로 고치기(4b): reviseText는 새 판이 열릴 때까지 들고 있는 손님 말, revisePart는 제출본에서 고른 쪽, rebuildAsk는 고친 판에서 다시 만들 때 한 번 묻기
+    reviseText: null, revisePart: null, rebuildAsk: false });
   let st = fresh(), gen = 0, timer = null, toastTimer = null, revealTimer = null;
   const stopReveal = () => { if (revealTimer) clearTimer(revealTimer); revealTimer = null; };
   const showResults = at => { stopReveal(); st.reveal = null; st.results = at; st.scoreRow = undefined; if (st.departmentId) seen.set(st.departmentId, at); };
@@ -144,14 +146,17 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
       // 실패(알림)로 끝났고 그 뒤의 판을 읽었으면 기다림을 푼다(실패는 고칠 곳 화면과 앞 판 위에 보인다)
       if (st.composeFrom != null && !live) {
         const c = st.snap?.compose;
-        if (c && c.at > st.composeFrom) { stopReveal(); st.reveal = null; st.results = null; st.compose = c.at; st.composeFrom = null; }
-        // 판 없이 끝난 짓기(알림 · 멈춤 · 실패)는 새 판을 기다리지 않는다(Opus 대체 화면 검수 F1)
-        else if (task?.featureKind === 'compose' && !task.featureRef && !['queued', 'running', 'terminal', 'paused'].includes(task.status) && st.loadedAt >= (Number(task.updatedAt) || 0)) st.composeFrom = null;
+        // 새 판은 시각이 아니라 판 번호(seq)로 견준다. 시계가 뒤로 가도 고친 판이 열린다(설계 검토 4b P3-4)
+        if (c && (Number(c.seq) || 0) > st.composeFrom) { stopReveal(); st.reveal = null; st.results = null; st.compose = c.at; st.composeFrom = null; st.reviseText = null; st.revisePart = null; }
+        // 판 없이 끝난 짓기 · 고치기(알림 · 멈춤 · 실패)는 새 판을 기다리지 않는다(Opus 대체 화면 검수 F1). 손님 말은 칸에 남긴다
+        else if (['compose', 'revise'].includes(task?.featureKind) && !task.featureRef && !['queued', 'running', 'terminal', 'paused'].includes(task.status) && st.loadedAt >= (Number(task.updatedAt) || 0)) st.composeFrom = null;
       }
       return { departmentId: st.departmentId, ...bizplanScene(st.snap, view, st, { departments, deptName }) };
     },
     async handle(p = {}) {
       const act_ = String(p.act || ''), arg = p.arg == null ? '' : String(p.arg), fields = p.fields && typeof p.fields === 'object' ? p.fields : {};
+      // 화면은 바뀔 때마다 새로 그린다. 말로 고치기 칸에 쓰던 말은 어느 단추를 눌러도 들고 있는다(카본 4b A1)
+      if (typeof fields.revise === 'string') st.reviseText = fields.revise;
       switch (act_) {
         case 'biz-pick-plan': await act('pick-plan', {}, '계획서 파일을 골랐습니다.'); return true;
         case 'biz-pick-data': await act('pick-data', {}, '회사 자료를 더했습니다.'); return true;
@@ -186,8 +191,17 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
         case 'biz-score-skip': if (st.reveal) showResults(st.reveal.at); changed(); return true;
         /* 솔리오가 짓는 계획서(14.4): 맡기기, 지은 판 열고 닫기, 설명 접기, 쪽마다 근거, 쓰임 · 셈 설정 */
         case 'biz-compose': {
-          const s = st.snap, from = s?.compose?.at || 0;
+          const s = st.snap, from = Number(s?.compose?.seq) || 0;
           st.menu = null;
+          // 말로 고친 판에서 다시 만들면 한 번 묻는다. 새 판은 지금 판을 부모로 두어 되돌리기로 돌아올 수 있다(설계 검토 4b P1-6)
+          // 물음은 판마다 한 번이다. 새 판이 오면 다시 묻는다(카본 4b A5)
+          // 고친 내용이 없는 판으로 되돌린 판은 묻지 않는다(Opus 대체 화면 검수 4b F5)
+          const c = s?.compose, edited = c?.kind === 'revise' || c?.kind === 'undo' && Array.isArray(c.changed) && c.changed.length > 0;
+          if (edited && st.rebuildAsk !== c.id) {
+            st.live = REBUILD_ASK;
+            st.rebuildAsk = c.id; changed(); return true;
+          }
+          st.rebuildAsk = null;
           const res = await act('compose', { provider: st.provider || s?.read?.provider || 'claude' }, '계획서 짓기를 맡겼습니다.');
           if (res?.ok) st.composeFrom = from;
           else if (res?.code === 'NOT_FOUND') { st.live = '계획서를 읽은 뒤에 만들 수 있습니다.'; changed(); }
@@ -199,6 +213,27 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
           changed(); return true;
         }
         case 'biz-compose-close': st.compose = null; st.menu = null; changed(); return true;
+        /* 말로 고치기(4b): 제출본은 쪽을 고르고, 손님 말을 맡긴다. 되돌리기는 화면이 본 판을 보낸다 */
+        case 'biz-revise-part': {
+          const part = Number(arg);
+          st.revisePart = Number.isInteger(part) && st.revisePart !== part ? part : null;
+          changed(); return true;
+        }
+        case 'biz-revise': {
+          const s = st.snap, c = s?.compose, text = String(fields.revise ?? st.reviseText ?? '').trim().slice(0, 500);
+          st.reviseText = String(fields.revise ?? st.reviseText ?? '');
+          if (!c || !text) { st.live = '고칠 곳을 말씀해 주세요.'; changed(); return true; }
+          const res = await act('revise', { provider: st.provider || s?.read?.provider || 'claude', id: c.id, text, ...(c.use === 'submit' && Number.isInteger(st.revisePart) ? { part: st.revisePart } : {}) }, '계획서 고치기를 맡겼습니다.');
+          if (res?.ok) st.composeFrom = Number(c.seq) || 0;
+          return true;
+        }
+        case 'biz-undo': {
+          const c = st.snap?.compose;
+          if (!c) return true;
+          const res = await act('undo', { id: c.id }, '앞 판으로 되돌렸습니다.');
+          if (res?.ok && Number.isFinite(res.at)) { st.compose = res.at; changed(); }
+          return true;
+        }
         case 'biz-why': st.whyHidden = !st.whyHidden; changed(); return true;
         case 'biz-cites': st.cites = { ...st.cites, [arg]: !st.cites[arg] }; changed(); return true;
         case 'biz-use': {

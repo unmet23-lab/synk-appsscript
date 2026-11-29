@@ -91,7 +91,8 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
     try{
       return await f.act({store,member:a.synk_user_id,dept,action,args:args&&typeof args==='object'?args:{},io,current,
         pick,reveal,departments:()=>departments(a),
-        submitFeature:(provider,{kind='read',others=false}={})=>T()?T().submitFeature(a,{id:randomUUID(),feature,departmentId,provider,kind,others}):{ok:false,code:'NOT_AVAILABLE'},
+        // 기능이 업무 id를 먼저 정할 수 있다. 말로 고치기는 그 id로 요청 파일을 적어 둔다(사업계획서 설계 검토 4b P2-4)
+        submitFeature:(provider,{kind='read',others=false,id=null}={})=>T()?T().submitFeature(a,{id:typeof id==='string'?id:randomUUID(),feature,departmentId,provider,kind,others}):{ok:false,code:'NOT_AVAILABLE'},
         submitTask:input=>T()?T().submit(a,{...input,id:randomUUID()}):{ok:false,code:'NOT_AVAILABLE'}});
     }catch(e){return {ok:false,code:e.code||'STORAGE'};}
   }

@@ -175,19 +175,24 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     if (p.tag) hd.append(el('span', 'tag', p.tag));
     hd.append(el('span', 'nm', p.name || p.title));
     sec.append(hd);
-    if (p.name && p.title && p.title !== p.name) sec.append(el('p', 'cp-title', p.title));
+    // 말로 고친 칸에 「고침」을 단다(설계 14.4 「말로 고치기의 약속(4b)」). 글 뒤에 작게, 낭독기는 「고침」으로 읽는다
+    const mk = (node, f) => { if (p.marks.includes(f)) node.append(el('span', 'cp-mark', '고침')); return node; };
+    // 항목을 지우기만 한 목록은 고칠 항목이 없다. 쪽 머리에 하나 단다(Opus 대체 화면 검수 4b F3)
+    if (['body', 'nums', 'tables', 'gaps'].some(u => p.marks.includes(u) && !p.marks.some(m => m.startsWith(u + '.')))) hd.append(el('span', 'cp-mark', '고침'));
+    if (p.name && p.title && p.title !== p.name) sec.append(mk(el('p', 'cp-title', p.title), 'title'));
+    else if (p.marks.includes('title')) mk(hd, 'title');
     if (p.failed) { sec.append(el('p', 'cp-miss', '이 쪽은 짓지 못했습니다. 다시 만들면 이 쪽도 짓습니다.')); return sec; }
-    if (p.head) sec.append(el('h3', 'cp-head', p.head));
-    if (p.lead) sec.append(el('p', 'cp-lead', p.lead));
-    for (const b of p.body) sec.append(el('p', 'cp-body', b));
+    if (p.head) sec.append(mk(el('h3', 'cp-head', p.head), 'head'));
+    if (p.lead) sec.append(mk(el('p', 'cp-lead', p.lead), 'lead'));
+    p.body.forEach((b, i) => sec.append(mk(el('p', 'cp-body', b), 'body.' + i)));
     if (p.nums.length) {
       const g = el('div', 'cp-nums');
-      for (const n of p.nums) { const d = el('div', 'cp-num'); d.append(el('b', '', n.value), el('span', '', n.label)); if (n.calc) d.append(el('small', '', n.calc)); g.append(d); }
+      p.nums.forEach((n, i) => { const d = el('div', 'cp-num'); d.append(el('b', '', n.value), mk(el('span', '', n.label), 'nums.' + i)); if (n.calc) d.append(el('small', '', n.calc)); g.append(d); });
       sec.append(g);
     }
-    for (const t of p.tables) {
+    p.tables.forEach((t, ti) => {
       const w = el('div', 'cp-tw'), tb = el('table', 'cp-table');
-      if (t.caption) tb.append(el('caption', '', t.caption));
+      if (t.caption || p.marks.includes('tables.' + ti)) tb.append(mk(el('caption', '', t.caption), 'tables.' + ti));
       const head = el('thead'), hr = el('tr');
       for (const c of t.cols) { const th = el('th', '', c); th.scope = 'col'; hr.append(th); }
       head.append(hr);
@@ -198,10 +203,10 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
         bodyEl.append(tr);
       }
       tb.append(head, bodyEl); w.append(tb); sec.append(w);
-    }
+    });
     if (p.empty) sec.append(el('p', 'cp-miss', '이 쪽을 지을 글이 계획서에 없습니다.'));
-    for (const g of p.gaps) { const d = el('div', 'cp-gap'); d.append(el('b', '', `${g.label} · 아직 없음`)); if (g.hint) d.append(el('span', '', g.hint)); sec.append(d); }
-    if (p.end) sec.append(el('p', 'cp-end', p.end));
+    p.gaps.forEach((g, i) => { const d = el('div', 'cp-gap'); d.append(mk(el('b', '', `${g.label} · 아직 없음`), 'gaps.' + i)); if (g.hint) d.append(el('span', '', g.hint)); sec.append(d); });
+    if (p.end) sec.append(mk(el('p', 'cp-end', p.end), 'end'));
     // 근거(설계 검토 bizplan-compose-design 7): 칸마다 단 인용을 쪽 아래에 펼친다
     if (p.srcCount) {
       const b = btn(p.srcOpen ? '근거 접기' : `근거 ${p.srcCount}개 보기`, 'biz-cites', p.key, 'link cp-srcbtn');
@@ -218,7 +223,26 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
       const t = el('div', 'tx'); for (const x of p.why) t.append(el('p', '', x));
       w.append(t); sec.append(w);
     }
+    // 제출본은 쪽마다 「이 쪽 말로 고치기」. 누른 쪽이 고칠 쪽이다(설계 검토 4b P2-9)
+    if (p.reviseBtn) {
+      const b = btn(p.revising ? '고치기 닫기' : '이 쪽 말로 고치기', 'biz-revise-part', p.part, 'link cp-srcbtn');
+      b.setAttribute('aria-expanded', String(p.revising)); sec.append(b);
+    }
     return sec;
+  }
+  /* 말로 고치기 칸(4b): 한 줄 설명, 500자 칸, 고치기 */
+  function reviseBox(sc) {
+    const r = sc.compose.revise;
+    const w = el('div', 'cp-revise');
+    w.append(el('p', 'cp-rv-label', r.blocked || r.label));
+    const t = field('revise', r.text, '말로 고치기', 3, 'biz-ta cp-rv-ta'); t.maxLength = r.max;
+    // 제출본은 고른 한 쪽만 고친다. 다른 쪽을 가리키는 예를 보이지 않는다(카본 4b A3)
+    t.placeholder = sc.compose.use === 'submit' ? '예: 큰 숫자를 재구매율로 바꿔 주세요.' : '예: 셋째 쪽 큰 숫자를 재구매율로 바꿔 주세요.';
+    if (r.blocked) t.disabled = true;
+    const bar = el('div', 'bar');
+    bar.append(btn('고치기', 'biz-revise', '', 'go', !!sc.busy || !!r.blocked));
+    w.append(t, bar);
+    return w;
   }
   function composeStage(sc, root) {
     const v = sc.compose;
@@ -226,13 +250,21 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     const bar = el('div', 'cp-bar');
     // 단추 이름이 지금 할 일을 말한다(설명 접기 · 펴기). 눌림 상태는 따로 달지 않는다(카본 A3)
     const why = btn(v.why ? '설명 접기' : '설명 펴기', 'biz-why', '', 'chip');
-    bar.append(why, btn('고칠 곳 다시 보기', 'biz-compose-close', '', 'chip'), makeMenu(sc), btn('다시 만들기', 'biz-compose', '', 'chip', !!sc.busy || !sc.canCompose));
+    bar.append(why, btn('고칠 곳 다시 보기', 'biz-compose-close', '', 'chip'));
+    if (v.canUndo) bar.append(btn('되돌리기', 'biz-undo', '', 'chip', !!sc.busy));
+    bar.append(makeMenu(sc), btn('다시 만들기', 'biz-compose', '', 'chip', !!sc.busy || !sc.canCompose));
     root.append(bar);
     if (v.stale) { const w = el('div', 'cp-stale'); w.append(el('p', '', '지은 뒤 고친 곳이나 짓기 설정이 바뀌었습니다.'), btn('다시 만들기', 'biz-compose', '', 'chip', !!sc.busy || !sc.canCompose)); root.append(w); }
     for (const t of v.notes) root.append(el('p', 'cp-note', t));
     const list = el('div', 'cp-pages');
-    for (const p of v.pages) list.append(pageNode(p));
+    const submit = v.use === 'submit';
+    for (const p of v.pages) {
+      list.append(pageNode({ ...p, reviseBtn: submit && sc.canCompose && !p.failed }));
+      // 제출본은 고른 쪽 바로 아래에 칸을 연다
+      if (submit && sc.canCompose && p.revising && v.revise.show) list.append(reviseBox(sc));
+    }
     root.append(list);
+    if (!submit && sc.canCompose) root.append(reviseBox(sc));
   }
 
   /* 처음 · 실패 · 멈춤: 놓는 자리 하나 */
@@ -741,6 +773,8 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     root.append(top);
     if (sc.planChanged && sc.stage !== 'write' && sc.stage !== 'reveal') { const w = el('div', 'biz-warn'); w.append(el('p', '', '계획서가 읽은 뒤에 바뀌었습니다. 다시 읽은 뒤 저장할 수 있습니다.'), btn('다시 읽기', 'biz-start', '', 'chip', !!sc.busy)); root.append(w); }
     if (sc.notice && sc.stage === 'notes') root.append(el('p', 'biz-notice', sc.notice));
+    // 짓기의 멈춤 · 실패 알림은 고칠 곳 장을 보는 동안에도 보인다. 끝 화면은 제 자리에 그린다(4a 화면 검수 r2 FA2)
+    if (sc.stage === 'notes' && sc.sel && sc.composeFail) root.append(el('p', 'biz-notice', sc.composeFail));
 
     if (sc.stage === 'notes') notesStage(sc, root);
     else if (sc.stage === 'judging' || sc.stage === 'reveal') {
@@ -755,7 +789,7 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
       const comp = el('div', 'biz-comp');
       const r = el('div', 'biz-read');
       const many = sc.progress?.total > 1, ptitle = String(sc.progress?.title || '').replace(/^계획서 짓기 · /, '');
-      const label = sc.stage === 'composing' ? (sc.reading ? (many ? `「${ptitle}」 짓는 중` : '짓고 있습니다') : '자리를 기다리고 있습니다')
+      const label = sc.stage === 'composing' ? (sc.reading ? (sc.revising ? '고치고 있습니다' : many ? `「${ptitle}」 짓는 중` : '짓고 있습니다') : '자리를 기다리고 있습니다')
         : sc.stage === 'reading' ? (sc.progress?.title ? `「${sc.progress.title}」 읽는 중` : '읽고 있습니다') : '자리를 기다리고 있습니다';
       const line = el('div', 'line'); line.append(el('span', 'shine', label));
       if (sc.progress && (sc.stage !== 'composing' || many)) line.append(el('span', 'count', `${sc.progress.part} / ${sc.progress.total}`));
@@ -800,7 +834,7 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     placePick();
     if (liveEl.textContent !== (sc.live || '')) liveEl.textContent = sc.live || '';
     // 알림(되돌리기)과 같은 글은 화면에 두 번 보이지 않게 낭독기에만 준다
-    liveEl.classList.toggle('sr', !!sc.toast && sc.live === sc.toast.text);
+    liveEl.classList.toggle('sr', !!sc.toast && sc.live === sc.toast.text || !!sc.liveSr);
     for (const n of host.querySelectorAll('[data-biz-f]')) if (Object.hasOwn(values, n.dataset.bizF)) n.value = values[n.dataset.bizF];
     if (fkey) {
       const [k, v] = [fkey.slice(0, 2), fkey.slice(2)];

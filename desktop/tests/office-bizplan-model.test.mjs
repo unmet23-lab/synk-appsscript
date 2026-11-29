@@ -860,7 +860,9 @@ test('Opus 대체 화면 검수 F1 · F3: 짓기가 멈추거나 못 해도 고�
   assert.equal(S({ compose: composed() }, { compose: 7000 }, stop).compose.notes[0], '계획서 짓기를 멈췄습니다. 다시 만들기를 누르면 처음부터 짓습니다.');
   const b = S({}, { sel: '' }, failed);
   assert.deepEqual([b.stage, b.composeFail], ['notes', '구독 사용량이 다 차서 계획서를 짓지 못했습니다. 다시 차면 지을 수 있습니다.']);
-  assert.equal(S({}, { sel: '' }, { ...failed, reason: 'NO_ANSWER' }).composeFail, '이번에는 계획서를 짓지 못했습니다. 다시 만들기로 다시 할 수 있습니다.');
+  assert.equal(S({}, { sel: '' }, { ...failed, reason: 'NO_ANSWER' }).composeFail, '이번에는 계획서를 짓지 못했습니다. 계획서 만들기로 다시 할 수 있습니다.', '지은 판이 없으면 단추 이름은 「계획서 만들기」(r2 FA1)');
+  assert.equal(S({}, { sel: '' }, stop).composeFail, '계획서 짓기를 멈췄습니다. 계획서 만들기를 누르면 처음부터 짓습니다.');
+  assert.equal(S({ compose: composed({ failedPages: 2 }) }, { compose: 7000 }).compose.notes[0], '쪽 둘은 짓지 못했습니다. 다시 만들면 그 쪽도 짓습니다.', '쪽 번호가 없을 때의 조사(r2 FA3)');
   // 판을 남긴 성공(featureRef)의 알림은 판이 말한다. 같은 말이 두 번 서지 않는다
   const part = { id: 't9', status: 'completed', featureKind: 'compose', featureAlert: true, featureRef: '20261127T000000Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f', answer: '계획서를 네 쪽으로 만들었습니다. 회사 자료 1개는 읽지 못해 빼고 지었습니다.', updatedAt: 7005 };
   const c = S({ compose: composed({ missing: 1 }) }, { compose: 7000 }, part);
@@ -923,4 +925,111 @@ test('Opus 대체 화면 검수 F1: 짓기가 판 없이 멈추면 방은 새 �
   assert.equal(room.state().composeFrom, 0);
   room.scene({ id: 't1', status: 'interrupted', featureKind: 'compose', updatedAt: 9000 }, { departments: depts });
   assert.equal(room.state().composeFrom, null);
+});
+
+/* ── 말로 고치기(설계 14.4 「말로 고치기의 약속(4b)」) ── */
+test('말로 고치기(4b) 화면: 고친 판의 머리와 「고침」, 손님 말 근거, 되돌리기, 칸(요약본은 늘, 제출본은 고른 쪽 아래)', () => {
+  const S = (o, ui = {}, task = null) => bizplanScene(snap(o), task, { departmentId: 'plan01', ...ui }, { departments: depts });
+  const at = new Date(2026, 10, 29, 14, 5).getTime();
+  const rv = composed({ id: '20261129T050500Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f', kind: 'revise', reply: '첫 쪽 큰 줄을 직원 12명으로 바꿨어요.', canUndo: true, saidAt: { 2: at },
+    changed: [{ part: '기', field: 'head' }, { part: '승', field: 'nums' }, { part: '승', field: 'nums.0' }] });
+  rv.pages[0] = { ...rv.pages[0], head: '직원은 12명이에요.', cites: [{ field: 'head', kind: 'said', n: 2, quote: '직원은 12명이에요' }] };
+  const v = S({ compose: rv }, { compose: 7000, cites: { 기: true } });
+  assert.deepEqual(v.head, ['계획서를 고쳤습니다.', '첫 쪽 큰 줄을 직원 12명으로 바꿨어요.']);
+  assert.deepEqual([v.compose.pages[0].marks, v.compose.pages[1].marks, v.compose.canUndo], [['head'], ['nums', 'nums.0'], true]);
+  assert.deepEqual(v.compose.pages[0].srcs, [{ field: '큰 줄', quote: '직원은 12명이에요', where: '손님이 11월 29일 14:05에 한 말' }]);
+  assert.deepEqual([v.compose.revise.show, v.compose.revise.label, v.compose.revise.blocked], [true, '네 쪽 가운데 말씀하신 곳을 고칩니다.', '']);
+  // 되돌린 판
+  const un = S({ compose: composed({ kind: 'undo', canUndo: false, reply: '옛 답' }) }, { compose: 7000 });
+  assert.deepEqual([un.head, un.compose.pages[0].marks], [['앞 판으로 되돌렸습니다.', '처음 지은 판입니다.'], []]);
+  // 입력이 바뀌면 칸을 막고 까닭을 말한다
+  assert.equal(S({ compose: composed({ inputStale: true }) }, { compose: 7000 }).compose.revise.blocked, '지은 뒤 고친 곳이나 회사 자료가 바뀌어 먼저 다시 만들어야 고칠 수 있어요.');
+  // 제출본: 쪽을 고르기 전에는 칸이 없고, 고른 쪽의 번호와 제목을 말한다
+  const subPages = [1, 2].map(part => ({ part, name: '장 ' + part, title: '장 ' + part, head: '', lead: '', body: ['글 ' + part], nums: [], tables: [], gaps: [], end: '', why: [], cites: [], empty: false }));
+  const sub0 = S({ compose: composed({ use: 'submit', pages: subPages }) }, { compose: 7000 });
+  assert.equal(sub0.compose.revise.show, false);
+  const sub1 = S({ compose: composed({ use: 'submit', pages: subPages }) }, { compose: 7000, revisePart: 2 });
+  assert.deepEqual([sub1.compose.revise.show, sub1.compose.revise.label, sub1.compose.pages.map(x => x.revising)], [true, '02쪽 · 장 2를 고칩니다.', [false, true]]);
+});
+
+test('말로 고치기(4b) 화면: 고치는 동안 · 멈춤 · 실패, 사무실 줄', () => {
+  const S = (task, o = {}) => bizplanScene(snap({ compose: composed(), ...o }), task, { departmentId: 'plan01', sel: '' }, { departments: depts });
+  const run = S({ id: 't7', status: 'running', featureKind: 'revise' });
+  assert.deepEqual([run.stage, run.revising, run.head[0]], ['composing', true, '솔리오가 계획서를 고치고 있습니다.']);
+  assert.equal(S({ id: 't7', status: 'queued', featureKind: 'revise' }).head[0], '자리가 비면 계획서를 고칩니다.');
+  assert.deepEqual([S({ id: 't7', status: 'interrupted', featureKind: 'revise', updatedAt: 9000 }).composeFail, S({ id: 't7', status: 'failed', reason: 'NO_ANSWER', featureKind: 'revise', updatedAt: 9000 }).composeFail],
+    ['계획서 고치기를 멈췄습니다. 다시 말씀해 주시면 고칩니다.', '이번에는 계획서를 고치지 못했습니다. 다시 말씀해 주세요.']);
+  assert.equal(S({ id: 't7', status: 'completed', featureKind: 'revise', featureAlert: true, answer: '고칠 곳을 찾지 못해 앞 판 그대로 두었어요. 솔리오: 직원 수가 계획서에 없어요.', updatedAt: 9000 }).composeFail,
+    '고칠 곳을 찾지 못해 앞 판 그대로 두었어요. 솔리오: 직원 수가 계획서에 없어요.');
+  assert.deepEqual(bizplanLine({ status: 'running', featureKind: 'revise' }), { line: '솔리오가 계획서를 고치고 있습니다', when: '고치는 중' });
+  assert.deepEqual(bizplanLine({ status: 'completed', featureKind: 'revise', featureRef: 'v', answer: '계획서를 고쳤습니다. 1곳은 근거를 찾지 못해 앞 판 그대로 두었습니다.', featureAlert: true, updatedAt: new Date(2026, 10, 29, 9, 30).getTime() }),
+    { line: '계획서를 고쳤습니다', when: '09:30 고침', alert: true });
+  // 판을 남기지 못한 고치기는 「고침」이 아니라 열어 보게 한다(Opus 대체 화면 검수 4b F4)
+  assert.deepEqual(bizplanLine({ status: 'completed', featureKind: 'revise', answer: '이번 주 사용량을 다 써서 계획서를 고치지 못했습니다.', featureAlert: true, updatedAt: 1 }),
+    { line: '이번 주 사용량을 다 써서 계획서를 고치지 못했습니다', when: '열어 보기', alert: true });
+});
+
+test('말로 고치기(4b) 방: 손님 말을 맡기고 새 판(seq)이 오면 열며 칸을 비운다. 되돌리기 · 쪽 고르기 · 고친 판에서 다시 만들기는 한 번 묻는다', async () => {
+  const sent = [];
+  const v1 = composed({ id: '20261129T050500Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f', seq: 3, kind: 'revise', canUndo: true });
+  let now = snap({ compose: v1 });
+  const api = { featureSnapshot: async () => now, featureAction: async (f, d, action, args) => { sent.push([action, args]); return action === 'undo' ? { ok: true, at: 7100, seq: 4 } : { ok: true }; } };
+  const room = createBizplanRoom({ api, changed: () => {}, setTimer: () => 0, clearTimer: () => {}, now: () => 10_000 });
+  room.open('plan01');
+  await new Promise(r => setTimeout(r, 0));
+  await room.handle({ act: 'biz-revise', fields: { revise: '   ' } });
+  assert.equal(sent.length, 0, '빈 말은 보내지 않는다');
+  await room.handle({ act: 'biz-revise', fields: { revise: '끝 줄을 짧게 해 주세요.' } });
+  assert.deepEqual(sent.at(-1), ['revise', { provider: 'codex', id: v1.id, text: '끝 줄을 짧게 해 주세요.' }]);
+  assert.deepEqual([room.state().composeFrom, room.state().reviseText], [3, '끝 줄을 짧게 해 주세요.']);
+  // 새 판(seq 4)이 오면 연다. 시각이 앞서도 판 번호로 견준다
+  now = snap({ compose: composed({ at: 6000, seq: 4, kind: 'revise' }) });
+  const done = { id: 't1', status: 'completed', featureKind: 'revise', featureRef: '20261129T050600Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f', updatedAt: 9000 };
+  room.scene(done, { departments: depts });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(room.scene(done, { departments: depts }).stage, 'compose');
+  assert.deepEqual([room.state().compose, room.state().reviseText], [6000, null]);
+  // 되돌리기는 화면이 본 판을 보내고, 돌아온 판을 연다
+  await room.handle({ act: 'biz-undo' });
+  assert.equal(sent.at(-1)[0], 'undo');
+  assert.equal(room.state().compose, 7100);
+  // 고친 판에서 다시 만들기는 한 번 묻는다
+  sent.length = 0;
+  await room.handle({ act: 'biz-compose' });
+  assert.equal(sent.length, 0);
+  assert.match(room.state().live, /말로 고친 곳은 새 판에 들어가지 않아요/);
+  // 물음은 지은 판 맨 위 알림으로 보이고, 아래 알림 줄은 낭독기에만 준다(Opus 대체 화면 검수 4b F2)
+  const asked = bizplanScene(snap({ compose: v1 }), null, { departmentId: 'plan01', compose: v1.at, live: room.state().live }, { departments: depts });
+  assert.deepEqual([asked.stage, asked.compose.notes[0], asked.liveSr], ['compose', room.state().live, true]);
+  await room.handle({ act: 'biz-compose' });
+  assert.equal(sent.at(-1)[0], 'compose');
+  // 물음은 판마다 한 번이다. 다른 고친 판이 오면 다시 묻는다(카본 4b A5)
+  now = snap({ compose: composed({ id: '20261129T050700Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f', seq: 5, kind: 'revise' }) });
+  const done2 = { id: 't2', status: 'completed', featureKind: 'revise', featureRef: '20261129T050700Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f', updatedAt: 9500 };
+  room.scene(done2, { departments: depts });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(room.state().snap.compose.seq, 5);
+  const before = sent.length;
+  await room.handle({ act: 'biz-compose' });
+  assert.equal(sent.length, before, '새 판에서는 다시 묻는다');
+  assert.match(room.state().live, /한 번 더 누르면 다시 만들어요/);
+  // 칸에 쓰던 말은 다른 단추를 눌러도 들고 있는다(카본 4b A1)
+  await room.handle({ act: 'biz-why', fields: { revise: '쓰던 중' } });
+  assert.equal(room.state().reviseText, '쓰던 중');
+  // 제출본 쪽 고르기: 같은 쪽을 다시 누르면 닫는다. 쓰던 말은 남긴다
+  await room.handle({ act: 'biz-revise-part', arg: '2', fields: { revise: '쓰던 말' } });
+  assert.deepEqual([room.state().revisePart, room.state().reviseText], [2, '쓰던 말']);
+  await room.handle({ act: 'biz-revise-part', arg: '2' });
+  assert.equal(room.state().revisePart, null);
+});
+
+test('Opus 대체 화면 검수(4b) F5: 고친 곳이 없는 판으로 되돌린 판은 다시 만들 때 묻지 않는다', async () => {
+  const sent = [];
+  const plain = composed({ id: '20261129T050900Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f', seq: 6, kind: 'undo', changed: [] });
+  const api = { featureSnapshot: async () => snap({ compose: plain }), featureAction: async (f, d, action, args) => { sent.push([action, args]); return { ok: true }; } };
+  const room = createBizplanRoom({ api, changed: () => {}, setTimer: () => 0, clearTimer: () => {}, now: () => 10_000 });
+  room.open('plan01');
+  await new Promise(r => setTimeout(r, 0));
+  await room.handle({ act: 'biz-compose' });
+  assert.equal(sent.at(-1)?.[0], 'compose');
 });

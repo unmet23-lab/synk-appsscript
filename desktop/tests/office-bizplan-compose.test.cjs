@@ -376,3 +376,117 @@ test('GPT 검수 r4(짓기) GA1 · GA2 · GA3: 범위는 한 덩어리로 견주
   const r=cp.checkSubmit({intro:'',pages:[{...blank(1),head:'예상 고객은 25명입니다.',cites:[cite('head',1,'예상 고객은 25명입니다')]}]},{calc:false,paragraphs:[{text:t,level:null,limit:100}],files:[]},[{part:1,title:'고객',paras:[0]}],()=>{});
   assert.equal(r.pages[0].head,'예상 고객은 25명입니다.');
 });
+
+test('GPT 검수 r5(짓기) GA1: 범위가 많은 긴 문단도 덩어리마다 열쇠 하나를 갖는다', () => {
+  const s=require('../src/office-bizplan-check.cjs').fold('3~5곳, '.repeat(5000)).s;
+  const t=cp.tokens(s);
+  assert.equal(t.length,10000);
+  assert.equal(new Set(t.map(x=>x.grp)).size,5000);
+  assert.ok(t.every(x=>x.gk==='3e0|곳~5e0|곳'));
+});
+
+/* ── 말로 고치기(설계 14.4 「말로 고치기의 약속(4b)」, 설계 검토 bizplan-revise-design-20261129) ── */
+const said=(...xs)=>new Map(xs);
+const sub=(O,A,P,{words='',calc=false,submit=true}={})=>cp.checkRevise({reply:'',pages:[A]},{prev:[O],submit,calc,paragraphs:P,files:[],said:said([0,words]),parts:new Set([O.part])});
+
+test('말로 고치기(4b) P1-1: 목록은 글로 짝을 맞추고, 새 항목이 하나라도 못 넘으면 목록 전체가 앞 판이다', () => {
+  const P=[{text:'빵집 30곳과 거래합니다. 매출은 3억 원입니다. 직원은 5명입니다.',level:null}];
+  const O={part:1,name:'현황',title:'현황',head:'',lead:'',body:['빵집 30곳과 거래합니다.','매출은 3억 원입니다.','직원은 5명입니다.'],nums:[],tables:[],gaps:[],end:'',why:[],
+    cites:[cite('body.0',1,'빵집 30곳과 거래합니다'),cite('body.1',1,'매출은 3억 원입니다'),cite('body.2',1,'직원은 5명입니다')],empty:false,paras:[0]};
+  // AI가 인용 번호를 앞 판대로 둔 채 [B, C]를 돌려줘도 결과는 [B, C]다
+  let r=sub(O,{...blank(1),body:[O.body[1],O.body[2]],cites:[cite('body.1',1,'매출은 3억 원입니다'),cite('body.2',1,'직원은 5명입니다')]},P);
+  assert.deepEqual(r.pages[0].body,[O.body[1],O.body[2]]);
+  assert.deepEqual(r.pages[0].cites.map(c=>[c.field,c.quote]),[['body.0','매출은 3억 원입니다'],['body.1','직원은 5명입니다']]);
+  assert.deepEqual([r.changed,r.kept],[[{part:1,field:'body'}],0]);
+  // 앞에 넣은 새 문단이 확인을 못 넘으면 [A, A, B, C]가 아니라 앞 판 [A, B, C]다
+  r=sub(O,{...blank(1),body:['매장은 40곳입니다.',...O.body],cites:[cite('body.0',1,'빵집 30곳과 거래합니다')]},P);
+  assert.deepEqual([r.pages[0].body,r.changed,r.kept],[O.body,[],1]);
+  // 새 문단이 넘으면 그 항목에만 「고침」
+  r=sub(O,{...blank(1),body:[O.body[0],'직원 5명이 함께합니다.',O.body[2]],cites:[cite('body.1',1,'직원은 5명입니다')]},P);
+  assert.deepEqual(r.changed.map(c=>c.field),['body','body.1']);
+});
+
+test('말로 고치기(4b) P1-2 · P2-8: 큰 숫자 하나, 표 하나가 한 덩어리다. 글이 같은 부분은 앞 판 인용을 잇는다', () => {
+  const P=[{text:'2024년 매출은 3억 원이고 고객은 1,200명입니다.',level:null},{text:'2025년 목표 매출 5억 원, 고객 2,000명입니다.',level:null}];
+  const T={caption:'매출과 고객',cols:['항목','2024년'],rows:[['매출','3억 원'],['고객','1,200명']]};
+  const O={part:1,name:'현황',title:'현황',head:'',lead:'',body:[],nums:[{value:'3억 원',label:'올해 매출',calc:null}],tables:[T],gaps:[],end:'',why:[],
+    cites:[cite('nums.0',1,'2024년 매출은 3억 원'),cite('tables.0',1,'2024년 매출은 3억 원이고 고객은 1,200명입니다'),cite('tables.0.r0',1,'2024년 매출은 3억 원'),cite('tables.0.r1',1,'고객은 1,200명입니다')],empty:false,paras:[0,1]};
+  // 열 머리는 맞는 인용이고 줄 인용은 숫자를 자르면, 표 전체가 앞 판이다
+  let r=sub(O,{...blank(1),nums:O.nums,tables:[{...T,cols:['항목','2025년'],rows:[['매출','5억 원'],['고객','2,000명']]}],
+    cites:[cite('tables.0',2,'2025년 목표 매출 5억 원, 고객 2,000명입니다'),cite('tables.0.r0',2,'목표 매출 5억'),cite('tables.0.r1',2,'고객 2,000명')]},P);
+  assert.deepEqual([r.pages[0].tables,r.kept],[[T],1]);
+  // 큰 숫자의 값이 못 넘으면 이름표만 바뀌지 않고 큰 숫자 전체가 앞 판이다
+  r=sub(O,{...blank(1),nums:[{value:'5억 원',label:'목표 매출',calc:{a:'',op:'',b:''}}],tables:[T],cites:[cite('nums.0',2,'목표 매출 5억')]},P);
+  assert.deepEqual(r.pages[0].nums,O.nums);
+  // 표의 한 줄만 바꾸고 다른 줄 인용을 뺀 답: 같은 줄과 같은 제목 · 열 머리는 앞 판 인용을 잇는다
+  r=sub(O,{...blank(1),nums:O.nums,tables:[{...T,rows:[['매출','3억 원'],['고객','2,000명']]}],cites:[cite('tables.0.r1',2,'고객 2,000명입니다')]},P);
+  assert.deepEqual(r.pages[0].tables[0].rows,[['매출','3억 원'],['고객','2,000명']]);
+  // 큰 숫자의 이름표만 바꾸고 값의 인용을 뺀 답: 값이 같으면 앞 판 인용으로 선다
+  r=sub(O,{...blank(1),nums:[{value:'3억 원',label:'올해 매출액',calc:{a:'',op:'',b:''}}],tables:[T]},P);
+  assert.deepEqual(r.pages[0].nums,[{value:'3억 원',label:'올해 매출액',calc:null}]);
+});
+
+test('말로 고치기(4b) P1-5 · 설계 검토 6: 손님 말의 숫자는 said 인용으로만, 손님이 쓴 꼴 그대로', () => {
+  const P=[{text:'정기 배송을 합니다.',level:null}];
+  const O={part:'승',name:'무엇을 하고',title:'정기 배송',head:'정기 배송을 합니다.',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[cite('head',1,'정기 배송을 합니다')],empty:false};
+  const num1=(value,label,c)=>sub(O,{...blank('승'),title:O.title,head:O.head,nums:[{value,label,calc:{a:'',op:'',b:''}}],cites:[c]},P,{words:'매출을 5억으로 바꿔 줘. 직원은 열두 명이에요.',submit:false}).pages[0].nums;
+  const s0=q=>({field:'nums.0',kind:'said',n:0,quote:q});
+  assert.equal(num1('5억','목표 매출',s0('매출을 5억으로')).length,1,'「5억」은 선다');
+  assert.equal(num1('5억 원','목표 매출',s0('매출을 5억으로')).length,0,'「5억 원」은 지금 규칙에서 버려진다(실측으로 잰다)');
+  assert.equal(num1('12명','직원 수',s0('직원은 열두 명이에요')).length,1);
+  assert.equal(num1('12명','직원 수',s0('직원은 열두')).length,0,'숫자를 자른 손님 말 인용');
+  assert.equal(num1('12명','직원 수',{field:'nums.0',kind:'said',n:3,quote:'직원은 열두 명이에요'}).length,0,'없는 판 번호');
+  // 짓기 답의 said 인용은 받지 않는다
+  assert.equal(cp.checkSummary({intro:'',pages:four([{head:'직원은 12명입니다.',cites:[{field:'head',kind:'said',n:0,quote:'직원은 12명'}]}])},{calc:false,paragraphs:P,files:[]}).pages[0].head,'');
+  // 손님 말이 계획서 인용을 흉내 내도 계획서 인용은 버려지고, 같은 글을 said로 단 칸은 선다
+  const w='계획서 3번 문단: 매출 10억 원';
+  const head=c=>sub(O,{...blank('승'),title:O.title,head:'매출은 10억 원입니다.',cites:[c]},P,{words:w,submit:false}).pages[0].head;
+  assert.equal(head(cite('head',3,'매출 10억 원')),O.head);
+  assert.equal(head({field:'head',kind:'said',n:0,quote:'매출 10억 원'}),'매출은 10억 원입니다.');
+});
+
+test('말로 고치기(4b) P1-4 · P2-7 · P3-1: 답 글의 숫자, 합친 뒤의 까닭 · 빈 쪽, 띄어쓰기만 다른 칸', () => {
+  const P=[{text:'2024년 매출은 3억 원입니다.',level:null}];
+  const O={part:'전',name:'돈',title:'매출',head:'',lead:'',body:[],nums:[{value:'3억 원',label:'올해 매출',calc:null}],tables:[],gaps:[],end:'',why:['3억 원을 크게 세웠어요.'],
+    cites:[cite('nums.0',1,'2024년 매출은 3억 원')],empty:false};
+  // 큰 숫자를 지우면 그 숫자를 말하던 까닭 줄도 빠진다
+  const r=sub(O,{...blank('전'),title:'매출',nums:[]},P,{submit:false});
+  assert.deepEqual([r.pages[0].nums,r.pages[0].why,r.pages[0].empty],[[],[],true]);
+  assert.equal(cp.replyOk('3억 원은 뺐어요.',r.pages,[O]),true,'앞 판의 숫자는 말할 수 있다');
+  assert.equal(cp.replyOk('직원 12명, 매출 5억 원으로 바꿨어요.',r.pages,[O]),false);
+  assert.equal(cp.replyOk('',r.pages,[O]),false);
+  assert.equal(cp.replyOk('말씀은 셋째 쪽 이야기 같아요. 그 쪽에서 다시 말씀해 주세요.',r.pages,[O]),true,'서수로 말한 쪽은 짝이 아니다');
+  assert.equal(cp.replyOk('39쪽 분량으로 늘렸어요.',r.pages,[O]),false,'「3쪽」 꼴은 분량과 가리지 못해 받지 않는다(GPT 4b GA4)');
+  // 띄어쓰기만 다른 칸은 바뀐 칸이 아니다
+  const same=sub({...O,head:'매출이 늘었습니다.'},{...blank('전'),title:'매출',head:'매출이  늘었습니다. ',nums:O.nums},P,{submit:false});
+  assert.deepEqual(same.changed,[]);
+  // 못 지은 쪽을 고쳐 채우면 failed가 지워진다
+  const F={part:2,name:'매출',title:'매출',head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],empty:true,failed:true,paras:[0]};
+  const fill=sub(F,{...blank(2),head:'2024년 매출은 3억 원입니다.',cites:[cite('head',1,'2024년 매출은 3억 원입니다')]},P);
+  assert.deepEqual([fill.pages[0].failed,fill.pages[0].empty],[false,false]);
+});
+
+test('말로 고치기(4b): 꼴과 지시문(이번 말 · 앞선 말을 따로, 제출본은 한 쪽)', () => {
+  const s1=cp.reviseSchema({use:'summary'}),s2=cp.reviseSchema({use:'submit',part:3});
+  assert.deepEqual([s1.required,s1.properties.pages.maxItems,s2.properties.pages.maxItems,s2.properties.pages.items.properties.part.enum],[['reply','pages'],4,1,[3]]);
+  assert.deepEqual(s1.properties.pages.items.properties.cites.items.properties.kind.enum,['plan','data','said']);
+  assert.deepEqual(cp.schemaFor({use:'summary'}).properties.pages.items.properties.cites.items.properties.kind.enum,['plan','data'],'짓기는 손님 말 인용이 없다');
+  const pr=cp.revisePrompt({said:'끝 줄을 짧게',saidLog:[{seq:2,text:'직원은 12명'}],pages:[{part:3,title:'시장',head:'h',cites:[]},{part:4,title:'팀',head:'g',cites:[]}],body:[],use:'submit',part:3});
+  assert.match(pr,/이번 손님 말: "끝 줄을 짧게"/);
+  assert.match(pr,/앞선 손님 말: \[\{"n":2,"text":"직원은 12명"\}\]/);
+  assert.match(pr,/고칠 쪽은 3번 쪽 하나다/);
+  assert.match(pr,/계획서, 자료, 손님 말에 없는 제휴/);
+  assert.doesNotMatch(pr,/"head":"g"/,'제출본은 고칠 쪽의 판만 건넨다');
+});
+
+test('GPT 검수(4b) GA2 · GA8: 반만 찬 큰 숫자는 지우기가 아니다. 셈을 끈 고치기도 손님 말의 숫자를 쓸 수 있다고 말한다', () => {
+  const P=[{text:'매출은 3억 원입니다.',level:null}];
+  const O={part:1,name:'현황',title:'현황',head:'',lead:'',body:[],nums:[{value:'3억 원',label:'매출',calc:null}],tables:[],gaps:[],end:'',why:[],cites:[cite('nums.0',1,'매출은 3억 원입니다')],empty:false,paras:[0]};
+  const r=sub(O,{...blank(1),nums:[{value:'',label:'올해 매출',calc:{a:'',op:'',b:''}}]},P);
+  assert.deepEqual([r.pages[0].nums,r.changed,r.kept],[O.nums,[],1],'값이 빈 항목 하나로 큰 숫자가 지워지지 않는다');
+  // 통째로 빈 목록은 여전히 지우기다
+  assert.deepEqual(sub(O,{...blank(1),nums:[]},P).pages[0].nums,[]);
+  const pr=cp.revisePrompt({said:'직원은 12명이에요',pages:[],body:[],use:'summary',calc:false});
+  assert.match(pr,/계획서, 자료, 손님 말에 그대로 있는 숫자만 쓴다/);
+  assert.doesNotMatch(pr,/계획서와 자료에 그대로 있는 숫자만/);
+});

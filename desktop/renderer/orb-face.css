@@ -1566,6 +1566,15 @@ html[data-motion="reduced"] #portal-entry .biz-read .shine{animation:none;color:
 #portal-entry .biz-host .biz-make p{margin:0;font:400 14px/1.55 var(--orb-sans);color:var(--soft);text-wrap:balance}
 #portal-entry .biz-host .biz-make .bar{position:relative;align-self:stretch;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
 /* 위쪽에 놓인 막대의 메뉴는 아래로 연다(처음 화면의 놓는 자리 메뉴는 위로 연다) */
+/* 말로 고치기(사업계획서_설계.md 14.4 「말로 고치기의 약속(4b)」): 고친 칸의 「고침」 표시와 지은 판 아래의 고치기 칸 */
+#portal-entry .biz-host .cp-page .cp-mark{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:999px;font:500 11px/1.5 var(--orb-sans);letter-spacing:.02em;color:var(--paper);background:var(--fill2);vertical-align:middle}
+/* 「고침」은 검은 판 위라 .biz-host의 색을 쓴다. 런처의 --ink는 낮 테마에서 검정이다(Opus 대체 화면 검수 4b F1). 빈자리 · 큰 숫자 글의 span 규칙보다 앞서게 .cp-page를 더한다 */
+#portal-entry .biz-host .cp-revise{display:flex;flex-direction:column;gap:10px;width:min(760px,100%);margin:18px auto 0;padding:18px 20px;border:1px solid var(--hair);border-radius:20px;box-sizing:border-box}
+/* 제출본은 고른 쪽 바로 아래(쪽 목록 안)에 연다 */
+#portal-entry .biz-host .cp-pages .cp-revise{margin:0}
+#portal-entry .biz-host .cp-revise .cp-rv-label{margin:0;font:400 14px/1.55 var(--orb-sans);color:var(--soft)}
+#portal-entry .biz-host .cp-revise .cp-rv-ta{width:100%;min-height:84px;resize:vertical}
+#portal-entry .biz-host .cp-revise .bar{display:flex;justify-content:flex-end}
 #portal-entry .biz-host .cp-bar .biz-menu,#portal-entry .biz-host .biz-make .biz-menu{top:calc(100% + 10px);bottom:auto;text-align:left;background:rgb(38,38,36)}
 #portal-entry .biz-host .cp-bar{position:relative;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;margin:18px auto 0}
 #portal-entry .biz-host .cp-stale{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;width:min(720px,100%);margin:16px auto 0;padding:12px 16px;border:1px solid rgba(197,214,245,.35);border-radius:16px}

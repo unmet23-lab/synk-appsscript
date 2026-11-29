@@ -3,12 +3,15 @@
 
 const WORD = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
 export const countWord = n => (n > 0 && n <= 10 ? WORD[n] : n > 10 && n < 20 ? '열' + WORD[n - 10] : String(n));
-const batchim = w => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 !== 0; };
+// 끝 글자의 받침. 숫자는 읽는 소리로 본다(영 · 일 · 삼 · 육 · 칠 · 팔에 받침이 있다)
+const batchim = w => { const s = String(w), c = s.charCodeAt(s.length - 1); return /[013678]$/.test(s) || c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 !== 0; };
 export const iga = w => w + (batchim(w) ? '이' : '가');
 export const eul = w => w + (batchim(w) ? '을' : '를');
 const wa = w => w + (batchim(w) ? '과' : '와');
 export const eseo = w => w + '에';
 export const eunneun = w => w + (batchim(w) ? '은' : '는');
+// 말로 고친 판에서 「다시 만들기」를 처음 누르면 묻는 말(설계 검토 4b P1-6). 방이 알림으로 걸고, 화면은 지은 판 맨 위에 보인다(Opus 대체 화면 검수 4b F2)
+export const REBUILD_ASK = '말로 고친 곳은 새 판에 들어가지 않아요. 되돌리기로 지금 판에 돌아올 수 있어요. 한 번 더 누르면 다시 만들어요.';
 const kindLabel = { mismatch: '자료와 다른 숫자', unsupported: '근거를 찾지 못한 문장', thin: '빈약한 평가 항목', empty: '비어 있는 장' };
 
 /* 직접 쓰기의 일곱 장(사업계획서_설계.md 14.2). 본체 office-feature-bizplan.cjs CHAPTERS와 같은 차례.
@@ -412,7 +415,12 @@ function composeView(c, ui, read, settings, fail) {
   const why = ui.whyHidden !== true;
   const open = ui.cites && typeof ui.cites === 'object' ? ui.cites : {};
   const openMismatch = (read?.notes || []).filter(n => n.kind === 'mismatch' && !n.choice).length;
-  const where = x => (x.kind === 'data' ? c.data?.[x.n - 1]?.name || '회사 자료' : `계획서 ${x.n}번째 문단`);
+  // 손님 말은 판 번호가 아니라 그 말을 한 때로 보인다(설계 검토 4b P3-2)
+  const when = t => { const d = new Date(Number(t) || 0); return Number(t) ? `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : ''; };
+  const where = x => (x.kind === 'data' ? c.data?.[x.n - 1]?.name || '회사 자료' : x.kind === 'said' ? (when(c.saidAt?.[x.n]) ? `손님이 ${when(c.saidAt[x.n])}에 한 말` : '손님이 한 말') : `계획서 ${x.n}번째 문단`);
+  // 바뀐 칸에 「고침」을 단다. 고친 판에만(설계 14.4 「말로 고치기의 약속(4b)」 화면)
+  const marks = c.kind === 'revise' && Array.isArray(c.changed) ? c.changed : [];
+  const rp = submit ? ui.revisePart ?? null : null;
   const pages = (Array.isArray(c.pages) ? c.pages : []).map((p, i) => {
     const key = String(p.part);
     const cites = Array.isArray(p.cites) ? p.cites : [];
@@ -421,7 +429,8 @@ function composeView(c, ui, read, settings, fail) {
       head: p.head || '', lead: p.lead || '', body: p.body || [], end: p.end || '', gaps: p.gaps || [], why: why ? p.why || [] : [],
       nums: (p.nums || []).map(x => ({ value: x.value, label: x.label, calc: x.calc ? `셈: ${x.calc.a} ${x.calc.op === '%' ? '÷' : x.calc.op} ${x.calc.b}${x.calc.op === '%' ? ' × 100' : ''}` : '' })),
       tables: (p.tables || []).map(t => ({ caption: t.caption, cols: t.cols, rows: t.rows })),
-      failed: !!p.failed, empty: !!p.empty && !p.failed,
+      failed: !!p.failed, empty: !!p.empty && !p.failed, part: p.part, revising: submit && rp === p.part,
+      marks: marks.filter(m => m.part === p.part).map(m => m.field),
       srcCount: cites.length, srcOpen: !!open[key],
       srcs: open[key] ? cites.map(x => ({ field: fieldName(x.field), quote: x.quote, where: where(x) })) : [],
     };
@@ -429,16 +438,28 @@ function composeView(c, ui, read, settings, fail) {
   // 「1쪽」은 첫 쪽으로 읽힌다. 못 지은 쪽은 화면의 쪽 번호로, 싣지 못한 장은 개수 말로 쓴다(Opus 대체 화면 검수 F2)
   const failedNos = pages.filter(p => p.failed).map(p => p.no).join(' · ');
   const notes = [
+    ui.live === REBUILD_ASK ? REBUILD_ASK : '',
     fail,
-    c.failedPages ? `${failedNos || `쪽 ${countWord(c.failedPages)}`}${failedNos ? '쪽은' : '는'} 짓지 못했습니다. 다시 만들면 그 쪽도 짓습니다.` : '',
+    c.failedPages ? `${failedNos ? failedNos + '쪽은' : eunneun(`쪽 ${countWord(c.failedPages)}`)} 짓지 못했습니다. 다시 만들면 그 쪽도 짓습니다.` : '',
     c.cut ? `스무 쪽까지 지어 뒤쪽 장 ${eunneun(countWord(c.cut))} 싣지 못했습니다.` : '',
     c.missing ? `회사 자료 ${c.missing}개는 읽지 못해 빼고 지었습니다.` : '',
     c.dropped ? `근거를 찾지 못한 칸 ${c.dropped}개는 뺐습니다.` : '',
     openMismatch ? `아직 고르지 않은 「자료와 다른 숫자」가 ${openMismatch}개 있습니다.` : '',
   ].filter(Boolean);
-  return {
+  // 말로 고치기 칸(4b): 요약본은 네 쪽을 함께, 제출본은 「이 쪽 말로 고치기」로 고른 쪽 하나(설계 검토 4b P2-9)
+  const target = submit ? pages.find(p => p.part === rp) : null;
+  const revise = {
+    text: typeof ui.reviseText === 'string' ? ui.reviseText : '', max: 500,
+    show: !submit || !!target,
+    label: submit ? (target ? `${target.no}쪽 · ${eul(target.title)} 고칩니다.` : '') : '네 쪽 가운데 말씀하신 곳을 고칩니다.',
+    blocked: c.inputStale ? '지은 뒤 고친 곳이나 회사 자료가 바뀌어 먼저 다시 만들어야 고칠 수 있어요.' : '',
+  };
+  const head = c.kind === 'revise' ? ['계획서를 고쳤습니다.', c.reply || '말씀하신 대로 고쳤습니다.']
+    : c.kind === 'undo' ? ['앞 판으로 되돌렸습니다.', c.canUndo ? '한 번 더 되돌리면 그 앞 판으로 갑니다.' : '처음 지은 판입니다.']
     // 둘째 줄은 솔리오의 소개(intro)가 있으면 그것, 없으면 쓰임에 맞는 정해진 글. 같은 말을 두 번 보이지 않는다
-    head: ['계획서를 만들었습니다.', c.intro || (submit ? `제출본 ${pages.length}쪽을 장 차례대로 지었습니다.` : '네 쪽을 기승전결로 나눴습니다.') + (why ? ' 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.' : '')],
+    : ['계획서를 만들었습니다.', c.intro || (submit ? `제출본 ${pages.length}쪽을 장 차례대로 지었습니다.` : '네 쪽을 기승전결로 나눴습니다.') + (why ? ' 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.' : '')];
+  return {
+    head, id: c.id, kind: c.kind || 'compose', canUndo: !!c.canUndo, revise,
     stale: !!c.stale, notes, why, pages, use: c.use, calc: !!c.calc, settings,
   };
 }
@@ -467,11 +488,17 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
     others: { on: others, label: '다른 회사 심사위원도 부르기', small: provider === 'codex' ? 'Claude 심사위원 둘도 앉습니다. 켜 두는 동안 이 부서에서 심사하는 계획서는 모두 Claude를 만든 회사로도 갑니다.' : 'GPT 심사위원도 앉습니다. 켜 두는 동안 이 부서에서 심사하는 계획서는 모두 GPT를 만든 회사로도 갑니다.' },
   };
   const scoreTask = task?.featureKind === 'score';
-  const composeTask = task?.featureKind === 'compose';
+  // 말로 고치기(4b)도 짓기와 같은 기다림 · 알림 자리를 쓴다(설계 검토 4b P3-4)
+  const reviseTask = task?.featureKind === 'revise';
+  const composeTask = task?.featureKind === 'compose' || reviseTask;
   if (running) {
     const reading = task.status === 'running';
     const p = snap.progress && snap.progress.taskId === task.id ? snap.progress : null;
     // 짓는 동안(설계 14.4): 제출본은 차례를 나눠 지어 몇 번째인지 보인다
+    if (reviseTask) return {
+      ...base, stage: 'composing', revising: true, reading, progress: p, taskId: task.id,
+      head: reading ? ['솔리오가 계획서를 고치고 있습니다.', '말씀하신 대로 고칩니다. 몇 분 걸립니다.'] : ['자리가 비면 계획서를 고칩니다.', '앞에 맡긴 일이 끝나면 솔리오가 고치기 시작합니다.'],
+    };
     if (composeTask) return {
       ...base, stage: 'composing', reading, progress: p, taskId: task.id,
       head: reading ? ['솔리오가 계획서를 짓고 있습니다.', p && p.total > 1 ? `${p.total}번 가운데 ${p.part}번째 · ${String(p.title || '').replace(/^계획서 짓기 · /, '')}` : '고친 계획서와 회사 자료로 짓습니다. 몇 분 걸립니다.']
@@ -575,16 +602,18 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
   // 지은 계획서(설계 14.4). 이번 짓기가 멈췄거나 못 했으면 앞 판과 고칠 곳은 그대로 두고 그 까닭을 한 줄로 보인다(설계 검토 bizplan-compose-design 13, Opus 대체 화면 검수 F1)
   // 판을 남긴 짓기에는 featureRef가 있다. 일부 쪽이 빈 성공은 판의 알림이 말하므로 실패로 세지 않는다(F3)
   const composeOver = composeTask && !task.featureRef && !['queued', 'running', 'terminal', 'paused'].includes(task.status) && (!snap.compose || (Number(task.updatedAt) || 0) > snap.compose.at);
+  // 알림이 말하는 단추 이름은 화면의 단추와 같다. 지은 판이 없으면 「계획서 만들기」다(4a 화면 검수 r2 FA1)
+  const makeName = snap.compose ? '다시 만들기' : '계획서 만들기';
   const composeFail = !composeOver ? ''
-    : task.status === 'interrupted' ? '계획서 짓기를 멈췄습니다. 다시 만들기를 누르면 처음부터 짓습니다.'
-    : task.status === 'failed' ? (task.reason === 'LIMIT' ? '구독 사용량이 다 차서 계획서를 짓지 못했습니다. 다시 차면 지을 수 있습니다.'
-      : task.reason === 'LOGIN' ? reasonText('LOGIN', { provider: task.provider }) : '이번에는 계획서를 짓지 못했습니다. 다시 만들기로 다시 할 수 있습니다.')
+    : task.status === 'interrupted' ? (reviseTask ? '계획서 고치기를 멈췄습니다. 다시 말씀해 주시면 고칩니다.' : `계획서 짓기를 멈췄습니다. ${makeName}를 누르면 처음부터 짓습니다.`)
+    : task.status === 'failed' ? (task.reason === 'LIMIT' ? (reviseTask ? '구독 사용량이 다 차서 계획서를 고치지 못했습니다. 다시 차면 고칠 수 있습니다.' : '구독 사용량이 다 차서 계획서를 짓지 못했습니다. 다시 차면 지을 수 있습니다.')
+      : task.reason === 'LOGIN' ? reasonText('LOGIN', { provider: task.provider }) : reviseTask ? '이번에는 계획서를 고치지 못했습니다. 다시 말씀해 주세요.' : `이번에는 계획서를 짓지 못했습니다. ${makeName}로 다시 할 수 있습니다.`)
     : task.featureAlert ? String(task.answer || '') : '';
   const composeLink = snap.compose ? { stale: !!snap.compose.stale } : null;
   const canCompose = !base.planChanged && !snap.planChanged;
   if (snap.compose && ui.compose === snap.compose.at) {
     const v = composeView(snap.compose, ui, read, make, composeFail);
-    return { ...base, stage: 'compose', head: v.head, compose: v, canCompose };
+    return { ...base, stage: 'compose', head: v.head, compose: v, canCompose, liveSr: ui.live === REBUILD_ASK };
   }
   // 점수가 나오면 먼저 짧은 무대(방이 박자를 센다), 그다음 점수 결과. 「고칠 곳 n 보기」로 고칠 곳에 온다
   if (scores && ui.reveal && ui.reveal.at === scores.at) {
@@ -614,6 +643,15 @@ export function bizplanLine(task, now = Date.now()) {
   if (!task) return { line: '계획서를 넣으면 회사 자료와 견주어 고칠 곳을 짚어 드립니다', when: '시작' };
   const score = task.featureKind === 'score';
   // 짓기(14.4)는 읽기 · 심사와 따로 말한다
+  // 말로 고치기(4b)
+  if (task.featureKind === 'revise') {
+    if (task.status === 'queued') return { line: '자리가 비면 계획서를 고칩니다', when: '기다림' };
+    if (task.status === 'running') return { line: '솔리오가 계획서를 고치고 있습니다', when: '고치는 중' };
+    // 판을 남긴 고치기만 「HH:MM 고침」이다. 못 고친 끝은 열어 보게 한다(Opus 대체 화면 검수 4b F4)
+    if (task.status === 'completed') return { line: String(task.answer || '').split(/(?<=\.)\s/)[0].replace(/\.$/, ''), when: task.featureRef ? hm(task.updatedAt) + ' 고침' : '열어 보기', alert: !!task.featureAlert };
+    if (task.status === 'interrupted') return { line: '계획서 고치기를 멈췄습니다', when: '열어 보기' };
+    return { line: '이번에는 계획서를 고치지 못했습니다', when: '열어 보기' };
+  }
   if (task.featureKind === 'compose') {
     if (task.status === 'queued') return { line: '자리가 비면 계획서를 짓습니다', when: '기다림' };
     if (task.status === 'running') return { line: '솔리오가 계획서를 짓고 있습니다', when: '짓는 중' };
