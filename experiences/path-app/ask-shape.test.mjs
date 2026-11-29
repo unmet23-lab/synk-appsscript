@@ -41,6 +41,10 @@ test('번호 가리기 경계: 물어보기 경로(설계 검토 path-mask-bound
   assert.equal(hasIdNumber(twice), false);
   for (const s of ['apply by 20250315', 'Is it 20250315?', 'ok\n99112233']) assert.equal(maskAsk(s), s, `44: 영어 문장의 날짜와 줄바꿈 — ${JSON.stringify(s)}`);
   assert.equal(maskAsk('Passport M 12345678'), 'Passport ⟦R0⟧', '날짜 꼴이 아닌 여권 번호는 가린다');
+  for (const s of ['Passport M 20190512', 'Passport M\u202F12345678', 'Passport M1234 5678', 'Паспорт дугаар: E1234 567', '여권번호 M 2019 0512']) {
+    assert.ok(!/\d{3}/.test(maskAsk(s)), `여권 낱말 뒤의 번호: ${s}`);
+  }
+  assert.equal(maskAsk('By 20250315'), '⟦R0⟧', '대문자로 시작한 두 자는 날짜 예외가 아니다(더 가리는 쪽)');
 });
 test('숫자 대조: 쉼표 · 만 · сая를 같은 금액으로 세고, 0과 1은 보지 않는다', () => {
   assert.ok(numbersIn('1,600만 원').has('16000000'));
