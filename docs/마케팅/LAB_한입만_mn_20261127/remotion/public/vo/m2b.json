@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2b",
+ "text": "다… 먹었잖아…",
+ "dur": 2.922,
+ "words": [
+  {
+   "text": "다…",
+   "start": 0.15,
+   "end": 0.351
+  },
+  {
+   "text": "먹었잖아…",
+   "start": 1.479,
+   "end": 2.922
+  }
+ ],
+ "source": {
+  "key": "a4ecd0e950f6652e4d86e1dd2324c270",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1127,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "빈 냄비를 내려다보며 억울하고 서러워서, 외국인 친구가 따라 할 수 있게 한 글자씩 아주 천천히 또박또박 다시 중얼거린다.",
+   "next": "흑흑."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 552
+ }
+}

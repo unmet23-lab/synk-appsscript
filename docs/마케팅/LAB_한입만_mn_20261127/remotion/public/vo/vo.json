@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1127,
+  "lufs": -16
+ },
+ "made": "2026-11-26T23:27:41.294Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "와아~!",
+   "dur": 0.501,
+   "syllablesPerSec": 3.99,
+   "src": "m1.wav",
+   "key": "3346e8109d8f6df3e54326fe24849c1f",
+   "words": 1
+  },
+  {
+   "id": "m2",
+   "text": "다 먹었잖아!!",
+   "dur": 1.474,
+   "syllablesPerSec": 3.39,
+   "src": "m2.wav",
+   "key": "05e7e865028889143ade7f1b82e69ff2",
+   "words": 2
+  },
+  {
+   "id": "m2b",
+   "text": "다… 먹었잖아…",
+   "dur": 2.922,
+   "syllablesPerSec": 1.71,
+   "src": "m2b.wav",
+   "key": "a4ecd0e950f6652e4d86e1dd2324c270",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "한 입만 먹었는데~?",
+   "dur": 1.366,
+   "syllablesPerSec": 5.12,
+   "src": "m3.wav",
+   "key": "73d10f81f04d3e57fbe62e1d4f0c9fee",
+   "words": 3
+  },
+  {
+   "id": "f1",
+   "text": "한 입만~",
+   "dur": 1.275,
+   "src": "f1.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
+   "id": "f1b",
+   "text": "한… 입만…",
+   "dur": 1.625,
+   "src": "f1b.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
+   "id": "f2",
+   "text": "한 입만 더!",
+   "dur": 0.922,
+   "src": "f2.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
+   "id": "f3",
+   "text": "캬~!",
+   "dur": 0.75,
+   "src": "f3.wav",
+   "voice": "ElevenLabs v4 Taehyung",
+   "note": "1.91초 판을 0.75초로 다듬음(다음 줄과 겹치지 않게)"
+  },
+  {
+   "id": "f4",
+   "text": "헤헤… 미안~",
+   "dur": 2.664,
+   "src": "f4.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
+   "id": "f5",
+   "text": "자, 치킨!",
+   "dur": 1.132,
+   "src": "f5.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  }
+ ]
+}

@@ -1,0 +1,141 @@
+{
+  "_예산": 180,
+  "_배우는말": [
+    {
+      "말": "한 입만",
+      "한글": "한 입만~",
+      "읽기": "ханнимман~",
+      "뜻": "Ганцхан амсъя~",
+      "초": 3.8,
+      "칸": [
+        "r2"
+      ],
+      "음성": [
+        "f1",
+        "f1b"
+      ]
+    },
+    {
+      "말": "다 먹었잖아",
+      "한글": "다 먹었잖아!!",
+      "읽기": "та моготчана!!",
+      "뜻": "Бүгдийг нь идчихлээ шүү дээ!!",
+      "초": 4.2,
+      "칸": [
+        "r7"
+      ],
+      "음성": [
+        "m2",
+        "m2b"
+      ]
+    }
+  ],
+  "r1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "r1",
+    "key": "squashes and stretches its whole dome twice"
+  },
+  "r2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "r2",
+    "key": "rubs his pressed palms together"
+  },
+  "r3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "r3",
+    "key": "lifts the huge tangle of noodles higher and higher"
+  },
+  "r4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "r4b",
+    "key": "the felt sweat drop slides slowly down"
+  },
+  "r5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "r5",
+    "key": "tilts the whole pot up to his mouth and gulps"
+  },
+  "r6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "r6",
+    "key": "tips the pot all the way up and drains the last broth"
+  },
+  "r6p": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "r6p",
+    "key": "set it down on the tabletop with a small bump"
+  },
+  "r7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "r7",
+    "key": "bounces up and down twice in outrage"
+  },
+  "r8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "r8",
+    "key": "rubs the back of his head with a sheepish grin"
+  },
+  "r9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "r9",
+    "key": "chicken box across the table toward Mongle"
+  },
+  "r9m": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "r9m",
+    "key": "wiggles its buried dome happily from side to side"
+  },
+  "r10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "r10",
+    "key": "rocks happily from side to side"
+  }
+}

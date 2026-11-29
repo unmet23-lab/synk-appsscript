@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "와아~!",
+ "dur": 0.501,
+ "words": [
+  {
+   "text": "와아~!",
+   "start": 0.02,
+   "end": 0.501
+  }
+ ],
+ "source": {
+  "key": "3346e8109d8f6df3e54326fe24849c1f",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1127,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "밤에 막 끓인 라면 냄비 앞에서 신이 나서 두 눈이 반달이 된다.",
+   "next": "잘 먹겠습니다!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 477
+ }
+}

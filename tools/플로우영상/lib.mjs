@@ -175,6 +175,12 @@ export async function fixInput(page, round) {
   return true;
 }
 export async function front(page) { try { await page.cdp("Page.bringToFront", {}); } catch {} }
+// 깨우기(11-29): 여러 세션이 같은 ego를 쓰면 Flow 창이 가려져 그리기를 멈춘다 — 그때 「계정 세부정보」 · 「설정 트리거」를 눌러도
+// 창이 안 열렸다(e9r4~r9 · 다른 세션 z6 「계정이 아님: null」 · 「설정 창 없음」). 앞으로 가져온 뒤 8×8 캡처 한 장으로 한 번 그리게 하면 열렸다(진단 71ms).
+export async function wake(page) {
+  await front(page);
+  try { await page.cdp("Page.captureScreenshot", { format: "jpeg", quality: 10, clip: { x: 0, y: 0, width: 8, height: 8, scale: 1 } }); } catch {}
+}
 
 export async function shot(page, round, name) {
   await front(page);
@@ -283,8 +289,16 @@ export async function closeAccount(page, round) {
 // 계정 창에서 크레딧 · 메일 · 워터마크를 읽고 닫는다(읽기만). 고른 계정(V4.account)이 아니거나 띠가 보이거나 창이 안 닫히면 멈춘다.
 export async function readCredits(page, round, tag, shotName = null) {
   await unmin(page, round);
+  await wake(page); // 11-29 — 가려진 창은 계정 창을 그리지 않는다(위 wake)
   await openAccount(page, round);
-  const a = await readAccount(page);
+  let a = await readAccount(page);
+  // 메일이 안 보이면 깨워 가며 2초씩(최대 약 30초) 다시 읽고, 창이 아예 안 열렸으면(닫기 단추 0) 다시 연다(두 번까지). 읽기만 늘린 것이다.
+  for (let i = 0; i < 15 && !a.email; i++) {
+    if ((i === 3 || i === 9) && !a.closeBtn) { step(round, "계정 창 다시 엶", { i, closeBtn: a.closeBtn, dialogs: a.dialogs }); await wake(page); await openAccount(page, round); }
+    else await wake(page);
+    await page.waitForTimeout(2000);
+    a = await readAccount(page);
+  }
   if (shotName) await shot(page, round, shotName);
   const closed = await closeAccount(page, round);
   const out = { credits: num(a.credits), at: kst(), email: a.email, watermark: a.watermark ? a.watermark.ariaChecked : null, watermarkRaw: a.watermark, band: a.creditBand };
@@ -318,8 +332,10 @@ export const readSettings = (page) => page.evaluate(() => {
 export const panelOpen = (page) => page.evaluate(() => /생성 시\s*[\d,]+\s*크레딧/.test(document.body.innerText || ""));
 export async function openSettings(page) {
   if (await panelOpen(page)) return;
+  await wake(page);
   await page.click('loc=css:button[aria-label="설정 트리거"]', { label: "open generation settings" });
   await page.waitForTimeout(2500);
+  if (!(await panelOpen(page))) await wake(page);
 }
 export async function closeSettings(page) {
   if (!(await panelOpen(page))) return;

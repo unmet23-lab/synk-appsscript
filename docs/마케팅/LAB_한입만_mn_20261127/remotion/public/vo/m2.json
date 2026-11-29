@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "다 먹었잖아!!",
+ "dur": 1.474,
+ "words": [
+  {
+   "text": "다",
+   "start": 0.02,
+   "end": 0.182
+  },
+  {
+   "text": "먹었잖아!!",
+   "start": 0.324,
+   "end": 1.474
+  }
+ ],
+ "source": {
+  "key": "05e7e865028889143ade7f1b82e69ff2",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 1127,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "룸메이트가 한 입만 달라더니 내 라면을 국물까지 다 마셨다. 빈 냄비를 보고 억울해서 울먹이며 크게, 그러나 또박또박 소리친다.",
+   "next": "내 라면!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 492
+ }
+}
