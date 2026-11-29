@@ -14,8 +14,11 @@ const 편 = path.join(ROOT, '.tmp', 여 ? '꿈무대촬영시험_여_20261120' :
 const 새컷 = path.join(편, '영상');
 const 옛컷 = path.join(ROOT, '.tmp', '꿈무대영상-20261117');
 const 밖 = path.join(편, '시험판');
+// 11-29: W1 · W3도 _고름.json의 다시 구운 판을 따른다(여학생용 W1 다섯째 판)
+const 고름경로 = path.join(새컷, '_고름.json');
+const 고름 = fs.existsSync(고름경로) ? JSON.parse(fs.readFileSync(고름경로, 'utf8')) : {};
 const 다시씀 = 여
-  ? { V1d: path.join(새컷, 'W1.mp4'), V3: path.join(새컷, 'W3.mp4') }
+  ? { V1d: path.join(새컷, 고름.W1 || 'W1.mp4'), V3: path.join(새컷, 고름.W3 || 'W3.mp4') }
   : { V1d: path.join(옛컷, '드레드', '영상', 'V1d-남.mp4'), V3: path.join(옛컷, '옥상영상', 'V3-남.mp4') };
 const 자리표시 = { 친구: 다시씀.V1d, 듣는: 다시씀.V3, 감독: path.join(옛컷, '드레드', '영상', 'V4g-남.mp4') };
 // 11-23 대본 2판: N1 · N3 · N6 · N7 · N8 · N11은 빠지고 B4 · B7~B11을 새로 굽는다(시작 그림은 빠진 컷의 것을 그대로 씀).
@@ -23,10 +26,8 @@ const 새컷이름 = { N2: '친구', B4: '친구', N4: '친구', N5: '친구', B
 
 fs.mkdirSync(path.join(밖, '영상'), { recursive: true });
 const 쓴것 = [];
-for (const [이름, 원본] of Object.entries(다시씀)) { fs.copyFileSync(원본, path.join(밖, '영상', `${이름}.mp4`)); 쓴것.push(`${이름} 다시씀`); }
+for (const [이름, 원본] of Object.entries(다시씀)) { fs.copyFileSync(원본, path.join(밖, '영상', `${이름}.mp4`)); 쓴것.push(`${이름} ${path.basename(원본)}`); }
 // 11-19: 다시 구운 판을 고르면 받음 폴더의 _고름.json({"N2": "N2__2.mp4"})에 적는다. 없으면 <컷>.mp4다
-const 고름경로 = path.join(새컷, '_고름.json');
-const 고름 = fs.existsSync(고름경로) ? JSON.parse(fs.readFileSync(고름경로, 'utf8')) : {};
 for (const [이름, 갈래] of Object.entries(새컷이름)) {
   const 새 = path.join(새컷, 고름[이름] || `${이름}.mp4`);
   const 있음 = fs.existsSync(새);
