@@ -31,6 +31,17 @@ test('번호 가리기: 몽골 등록번호 · 여권번호 · 한국 등록번�
   assert.equal(MASK_TOKEN, '⟦R0⟧');
 });
 
+test('번호 가리기 경계: 물어보기 경로(설계 검토 path-mask-boundary-20261130의 21 · 40 · 43 · 44)', () => {
+  assert.equal(maskAsk(cleanText('Нэр\tАБ01010123\tУБ гэж байна')), 'Нэр ⟦R0⟧ УБ гэж байна', '21: 탭은 빈칸이 되고 붙은 번호를 가린다');
+  assert.equal(cleanText('Оноо\t72\t96'), 'Оноо 72 96', '탭은 빈칸이라 점수가 붙지 않는다');
+  assert.equal(maskAsk('РД\nУБ\n\n96031511'), 'РД\nУБ\n\n⟦R0⟧', '40: 낱말이 있으면 빈 줄을 건너뛴다');
+  const twice = maskAsk('E1234567УБ96031511 гэж бичсэн');
+  assert.equal(twice, '⟦R0⟧⟦R0⟧ гэж бичсэн', '43: 앞 번호를 가린 뒤에 보이는 번호까지 가린다');
+  assert.equal(maskAsk(twice), twice);
+  assert.equal(hasIdNumber(twice), false);
+  for (const s of ['apply by 20250315', 'Is it 20250315?', 'ok\n99112233']) assert.equal(maskAsk(s), s, `44: 영어 문장의 날짜와 줄바꿈 — ${JSON.stringify(s)}`);
+  assert.equal(maskAsk('Passport M 12345678'), 'Passport ⟦R0⟧', '날짜 꼴이 아닌 여권 번호는 가린다');
+});
 test('숫자 대조: 쉼표 · 만 · сая를 같은 금액으로 세고, 0과 1은 보지 않는다', () => {
   assert.ok(numbersIn('1,600만 원').has('16000000'));
   assert.ok(numbersIn('16 сая төгрөг').has('16000000'));

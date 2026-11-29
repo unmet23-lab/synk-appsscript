@@ -1,7 +1,7 @@
 // PATH 「물어보기」(AI 상담)와 「사람 연결」의 꼴. 순수 자료와 함수만 둔다:
 // 브라우저(앱) · SYNK-talk synk-path 번들(ask · handoff_brief) · Workspace 회사 서버(PATH 상담함)가 같은 바이트로 요청 몸 · 모델 출력 · 넘김 건을 검사한다.
 // 설계: docs/디자인/PATH_유학앱_20261120/AI상담_설계.md. 서명과 해시는 부르는 쪽이 한다(여기에는 정해진 문자열 꼴만 둔다).
-import { serverMask, SERVER_TOKEN, digitSet, numberReadings, dateParts, HIDDEN_SRC, halfWidth } from './translate-shape.mjs';
+import { serverMask, SERVER_TOKEN, digitSet, numberReadings, dateParts, dateLike, HIDDEN_SRC, halfWidth } from './translate-shape.mjs';
 import { ID_RE, MAX_TOPIK, MAX_FUNDS_WON, EDUCATION_IDS, isDay } from './study-shape.mjs';
 
 export const ASK_PROMPT_VERSION = 'path-ask-v1';
@@ -53,11 +53,12 @@ const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 // 남기지 않는 글자: 번역 초안과 같은 목록(제어 문자 · 폭 없는 글자 · 양방향 덮어쓰기 · 소프트 하이픈 · 변형 선택자 · 태그 문자 …)에서 줄바꿈만 뺀다.
 const HIDDEN_RE = new RegExp(`(?!\\n)${HIDDEN_SRC}`, 'gu');
 
-/** 글을 다듬는다: NFC, 숨은 글자 지우기, 전각 숫자 · 라틴 글자는 반각으로, 줄바꿈은 세 줄까지 연달아, 앞뒤 빈칸 지우기. */
+/** 글을 다듬는다: NFC, 탭 · 세로 탭 · 쪽 넘김은 빈칸으로(표의 칸이 붙지 않게), 숨은 글자 지우기, 전각 숫자 · 라틴 글자는 반각으로,
+ * 줄바꿈은 세 줄까지 연달아, 앞뒤 빈칸 지우기. */
 export function cleanText(text) {
   // 줄마다 앞뒤 빈칸을 먼저 지우고 빈 줄을 줄인다(두 번 다듬어도 같은 글이 되게).
   // 숨은 글자를 지운 뒤 다시 NFC로 맞춘다(글자와 결합 부호 사이에 폭 없는 글자가 끼어 있던 글 — 두 번 다듬어도 같은 글이 되게).
-  return halfWidth(String(text ?? '').normalize('NFC').replace(/\r\n?/g, '\n').replace(HIDDEN_RE, '').normalize('NFC')).replace(/[ \t]+/g, ' ')
+  return halfWidth(String(text ?? '').normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\t\v\f]/g, ' ').replace(HIDDEN_RE, '').normalize('NFC')).replace(/[ \t]+/g, ' ')
     .split('\n').map((l) => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 const goodText = (v, max, min = 1) => typeof v === 'string' && v === cleanText(v) && chars(v) >= min && chars(v) <= max;
@@ -65,14 +66,23 @@ const goodText = (v, max, min = 1) => typeof v === 'string' && v === cleanText(v
 /* ── 번호 가리기 ── 앱이 보내기 전에, SYNK-talk과 Workspace가 받은 뒤에 같은 함수로 가린다. 되돌릴 값은 두지 않는다(⟦R0⟧).
  * 몽골 주민등록번호(글자 둘 + 숫자 여덟)는 번역 초안의 검사를 그대로 쓴다.
  * 여권번호: 영문 한두 자 + 숫자 일곱 · 여덟 자(몽골 · 한국 여권, 소문자로 써도), 한국 차세대 여권(영문 + 숫자 셋 + 영문 + 숫자 넷, 예 M123A4567).
- *   앞에 라틴 글자나 숫자가 붙어 있으면 보지 않는다. 한글 · 키릴 뒤(「여권번호E12345678」)는 가린다. 뒤는 숫자만 막는다.
+ *   앞에 라틴 글자나 숫자가 붙어 있으면 보지 않는다. 한글 · 키릴 뒤(「여권번호E12345678」)는 가린다. 뒤는 숫자만 막는다. 사이 글자로 줄바꿈은 받지 않는다.
+ *   영문 한두 자와 숫자 여덟 사이에 빈칸이 있고 숫자가 날짜 꼴(19 · 20으로 시작하는 YYYYMMDD)이면 영어 문장의 날짜로 보고 그대로 둔다(「apply by 20250315」).
  * 한국 주민 · 외국인등록번호: 숫자 여섯 + (줄표) + 1~8로 시작하는 숫자 일곱. 앞뒤는 숫자만 막는다(위 첨자 숫자는 막지 않는다).
  * 줄마다 따로 본다(번호가 두 줄로 갈린 꼴은 번역 초안의 가리기가 이어 본다). */
 // 자리표 괄호 안(「⟦E1234567⟧」)도 가린다(자리표 ⟦R0⟧은 이 꼴이 아니다). 줄표는 모든 줄표 글자(비분리 하이픈 U+2011 따위)를 받는다.
-const PASSPORT_RE = /(?<![\p{Script=Latin}\d])(?:[A-Z]{1,2}[\s\p{Pd}]?\d{7,8}|[A-Z]\d{3}[A-Z]\d{4})(?!\d)/giu;
+const PASSPORT_RE = /(?<![\p{Script=Latin}\d])(?:[A-Z]{1,2}[ \u00A0\t\p{Pd}]?\d{7,8}|[A-Z]\d{3}[A-Z]\d{4})(?!\d)/giu;
+const passportOrDate = (m) => (/^[A-Z]{1,2}[ \u00A0\t]\d{8}$/i.test(m) && dateLike(m.slice(-8)) ? m : SERVER_TOKEN);
 const KR_ID_RE = /(?<!\d)\d{6}\s?\p{Pd}?\s?[1-8]\d{6}(?!\d)/gu;
+// 한 번 가린 글을 다시 가려도 같아야 한다(여권 자리표 뒤에 붙은 등록번호처럼 앞 번호를 가린 뒤에야 보이는 번호가 있다). 세 번이면 멈춘다.
 export function maskAsk(text) {
-  return serverMask(String(text ?? '').split('\n')).join('\n').replace(KR_ID_RE, SERVER_TOKEN).replace(PASSPORT_RE, SERVER_TOKEN);
+  let s = String(text ?? '');
+  for (let k = 0; k < 3; k++) {
+    const next = serverMask(s.split('\n')).join('\n').replace(KR_ID_RE, SERVER_TOKEN).replace(PASSPORT_RE, passportOrDate);
+    if (next === s) break;
+    s = next;
+  }
+  return s;
 }
 export const MASK_TOKEN = SERVER_TOKEN;
 /** 가린 뒤에도 번호 꼴이 남았는지(서버가 받은 글의 재확인). */

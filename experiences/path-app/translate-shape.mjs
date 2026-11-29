@@ -38,108 +38,164 @@ export const halfWidth = (s) => String(s).replace(/[０-９Ａ-Ｚａ-ｚ]/g, (c
 // 탭 · 세로 탭 · 쪽 넘김은 지우지 않고 빈칸으로 바꾼다(표의 칸 사이). 붙여 넣은 글과 모델 출력에 똑같이 쓴다.
 const cellSpaces = (s) => s.replace(/[\t\v\f]+/g, ' ');
 
-/* ── 등록번호 가리기 ── 덜 가리기보다 더 가리는 쪽을 고른다(설계 검토 path-shapes-company-20261130).
- * 몽골 주민등록번호(регистрийн дугаар): 글자 두 자 + 숫자 여덟 자. 키릴 대소문자와 Ө · Ү · Ё, 글자 인식이 내는 모양이 같은 라틴 글자를 받는다.
- * - 탭은 칸 경계다. 아래 두 꼴은 한 칸(탭 사이) 안에서 본다.
- * - 붙은 꼴: 글자 둘 + 글자 · 숫자 · 탭이 아닌 것 세 자까지(빈칸 · 줄표 · № · : · / · 괄호 …) + 숫자 여덟. 늘 가린다.
- * - 느슨한 꼴: 글자 사이에 빈칸 · 점 하나, 숫자 사이에 빈칸 · 줄표 하나씩(「А Б 1234 5678」). 숫자 여덟 자가 생년월일 꼴(달 01~12 · 21~32,
- *   날 01~31)일 때만 가린다.
- * - 칸을 넘는 번호: 등록번호 낱말(아래 두 줄 갈림의 낱말과 같다)이 글자 둘 바로 앞에 있을 때만 탭을 넘어 느슨한 꼴로 본다
- *   (「Регистр: АБ0101\t 0123」). 낱말이 없으면 칸을 넘어 잇지 않는다(「Нэр\tУБ\t99121234」 · 「УБ\t1205\t 1730」 · 「Бат\tУБ\t20191130」).
- * - 앞에 키릴 · 라틴 글자나 숫자가 붙어 있으면 번호로 보지 않는다. 한글 같은 다른 글자 뒤(「등록번호АБ…」)와 붙여 쓴 꼬리표 РД · RD 뒤(「РДАБ…」)는 가린다.
- * - 뒤는 숫자만 막는다. 조사 · 어미 · 글자 · 위 첨자가 붙어도 가린다(「АБ12345678로」 · 「АБ12345678¹」). 숫자가 여덟 자를 넘으면 번호가 아니다.
- * - 가리기 전에 숨은 글자를 지우고 전각 숫자를 반각으로 본다. 탭은 칸 경계라서 지우지 않는다(「Нэр\tАБ01010123\tУБ」의 번호를 가리고 탭을 남긴다).
- *   번호가 있으면 그렇게 바꾼 줄을 낸다.
- * - 번호가 두 줄로 갈린 꼴(표를 칸마다 줄로 복사한 글): 한 줄이 글자 둘(+ 숫자 몇 자)로 끝나고 다음 줄이 나머지 숫자로 시작해 숫자가 모두 여덟 자이면
- *   양쪽 숫자를 가린다. 갈린 조각은 저마다 따로 되돌린다(한 줄짜리 같은 번호와 자리표를 함께 쓰지 않는다).
+/* ── 등록번호 가리기 ── 설계 검토 path-mask-boundary-20261130(Fable 5.2)의 증거 표를 따른다. 판정은 translate.test.mjs의 「약속 표: 가리기」가
+ * 네 등급으로 고정한다. 필수 가림(어기면 번호가 샌다) · 필수 그대로(어기면 금액 · 날짜 · 해 · 점수가 사라진다) · 허용(반대 판정도 흠이 아니다) ·
+ * 한계(모양으로 못 가른다).
+ * 몽골 주민등록번호(регистрийн дугаар): 글자 두 자 + 숫자 여덟 자. 앞 여섯 자는 생년월일(2000년 뒤에 태어나면 달 + 20)이다.
+ * 키릴 대소문자와 Ө · Ү · Ё, 글자 인식이 내는 모양이 같은 라틴 글자를 받는다.
+ * - 가리기 전에 숨은 글자를 지우고 전각 숫자를 반각으로 본다. 탭 · 세로 탭 · 쪽 넘김은 빈칸으로 보고 찾는다(앱의 두 경로도 가리기 전에 빈칸으로
+ *   바꾼다). 찾은 자리만 가리므로 탭은 그대로 남는다.
+ * - 증거는 셋이다.
+ *   낱말: 등록번호 낱말(регистр… · registr… · 등록번호 · РД · PД · RD, 뒤에 「дугаар · number · no」 한 낱말까지, 또는 「дугаар」 한 낱말)이
+ *   글자 둘 바로 앞이나 윗줄 끝에 있다.
+ *   생년월일 꼴: 달 01~12 · 21~32, 날 01~31.
+ *   날짜 꼴: 19 · 20으로 시작하는 올바른 YYYYMMDD. 그 번호라면 주인이 1919~1920년생이나 2019~2020년생이라 유학 지원자가 아니다.
+ * 한 줄
+ * - 붙은 꼴(글자 둘 + 빈칸 없는 기호 셋까지 + 숫자 여덟): 늘 가린다(「АБ01010123」 · 「АБ:01010123」).
+ * - 대문자 둘 + 빈칸 + 숫자 여덟: 가린다. 낱말이 없고 날짜 꼴이면 그대로다(「Бат УБ 20191130」).
+ * - 그 밖(소문자 · 섞인 글자 + 빈칸, 띄어 쓴 글자 · 숫자): 낱말이 있거나, 생년월일 꼴이고 날짜 꼴이 아닐 때 가린다
+ *   (「нь 12000000」 · 「нь 20250301」은 그대로다).
+ * - 앞에 글자 · 숫자가 붙으면 번호로 보지 않는다. 한글 같은 다른 글자 뒤와 붙여 쓴 꼬리표 РД · PД · RD 뒤(「РДАБ…」)는 가린다.
+ *   소문자 뒤에 붙은 대문자 둘 + 숫자 여덟(생년월일 꼴)도 가린다(「НэрАБ01010123УБ」, PDF 복사가 빈칸을 떨어뜨린 꼴). 모두 대문자인 낱말 속은 그대로다.
+ * - 등록번호 낱말(「дугаар」 한 낱말은 아님) 뒤의 생년월일 꼴 숫자 여덟은 글자가 없어도 가린다(「Регистр 96031511」).
+ * - 뒤는 숫자만 막는다. 조사 · 어미 · 글자 · 위 첨자가 붙어도 가린다. 숫자가 여덟 자를 넘으면 번호가 아니다.
+ * 여러 줄(표를 칸마다 줄로 복사한 글, 대화의 줄바꿈): 한 줄이 글자 둘(+ 숫자 몇 자)로 끝나고 다음 줄이 나머지 숫자로 시작해 숫자가 모두 여덟 자이고
+ * 생년월일 꼴이면 숫자 조각을 가린다. 갈린 조각은 저마다 따로 되돌린다.
+ * - 낱말이 있으면: 글자의 대소문자와 사이 기호를 가리지 않고, 「ОН」도 번호 글자이며, 해 구문이어도 잇는다. 다음 줄 숫자 앞의 기호 셋까지,
+ *   띄어 쓴 숫자, 숫자뿐인 줄 세 줄까지, 빈 줄을 받는다(「Регистр: УБ」 / 「(9603 1511)」, 「Регистрийн дугаар」 / 「АБ」 / 「0101」 / 「0123」).
+ * - 같은 줄 앞쪽에 등록번호 낱말(「дугаар」 한 낱말은 아님)이 있고 줄 끝이 글자 둘이면, 사이에 낱말이 끼어도 다음 줄 숫자 여덟과 잇는다
+ *   (「рд нь уб」 / 「96031511」). 날짜 꼴이면 잇지 않는다.
+ * - 낱말이 없으면 다음 줄 하나만 보고 셋만 잇는다: 대문자 둘이 숫자에 붙어 줄 끝에 있는 꼴(「АБ0103」 / 「1512」, 「Утас: УБ」 / 「99112233」),
+ *   글자 둘 + 빈칸 없는 기호 + 숫자뿐인 줄(「АБ:0101」 / 「0123」), 글자 둘뿐인 줄(대문자 둘이면 기호가 붙어도 「(УБ)」 · 「УБ:」, 그 밖은 빈칸 · 줄표만
+ *   「аб」). 이은 숫자가 날짜 꼴이거나 다음 줄이 해 구문(「2012 онд …」, 해 낱말 뒤 「:」은 새 칸의 표제라 아님)이면 잇지 않고, 「он」은 번호 글자가 아니다.
  * - 자리표 괄호 ⟦ ⟧ 안에 쓴 번호도 가린다(자리표 ⟦R1⟧은 글자 둘 + 숫자 여덟 꼴이 아니라 겹치지 않는다).
  * 자리표는 언어에 매이지 않는 번호 토큰(⟦R1⟧ …)이다. ⟦R0⟧은 서버가 찾은 번호(되돌릴 값이 없다). */
 const RD_LETTER = '[А-ЯЁӨҮа-яёөүABCEHKMOPTXYaceopxy]';
+const RD_UPPER = '[А-ЯЁӨҮABCEHKMOPTXY]';
 const RD_BEFORE = '(?:(?<![\\p{Script=Cyrillic}\\p{Script=Latin}\\d])|(?<=(?<![\\p{Script=Cyrillic}\\p{Script=Latin}])(?:РД|PД|RD)))';
 const RD_SEP = '[^\\p{L}\\p{N}⟦⟧]{0,3}';
-const RD_SEP_CELL = '[^\\p{L}\\p{N}⟦⟧\\t]{0,3}';
-const RD_TIGHT = `${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP_CELL}(\\d{8})(?!\\d)`;
-const RD_LOOSE = `${RD_BEFORE}(${RD_LETTER}[ .]?${RD_LETTER})${RD_SEP_CELL}(\\d(?:[ \\u00A0\\p{Pd}]?\\d){7})(?!\\d)`;
-// 칸을 넘는 느슨한 꼴: 글자 사이 탭 하나, 숫자 사이 탭 하나(앞뒤 빈칸 둘까지)를 받는다. 등록번호 낱말이 바로 앞에 있을 때만 쓴다.
-const RD_LOOSE_CELLS = `${RD_BEFORE}(${RD_LETTER}[ .\\t]?${RD_LETTER})${RD_SEP}(\\d(?:(?:[ \\u00A0]{0,2}\\t[ \\u00A0]{0,2}|[ \\u00A0\\p{Pd}])?\\d){7})(?!\\d)`;
-const tightRe = () => new RegExp(RD_TIGHT, 'gu');
-const looseRe = () => new RegExp(RD_LOOSE, 'gu');
-const looseCellsRe = () => new RegExp(RD_LOOSE_CELLS, 'gu');
+const RD_SEP_GLUED = '[^\\p{L}\\p{N}⟦⟧\\s]{0,3}';
+// 한 줄의 후보: 글자 둘(사이 빈칸 · 점 하나) + 기호 셋까지 + 숫자 여덟(사이 빈칸 · 줄표 셋까지). 가릴지는 maskEach가 증거로 정한다.
+const RD_CANDIDATE = `${RD_BEFORE}(${RD_LETTER}[ .]?${RD_LETTER})(${RD_SEP})(\\d(?:[ \\u00A0\\p{Pd}]{0,3}\\d){7})(?!\\d)`;
+// 소문자 뒤에 붙은 대문자 둘 + 숫자 여덟.
+const RD_AFTER_LOWER = `(?<=\\p{Ll})(${RD_UPPER}{2})(\\d{8})(?!\\d)`;
+// 등록번호 낱말(「дугаар」 한 낱말은 아님)과 표제 뒷말.
+const RD_KEY = '(?:регистр\\p{L}*|registr\\p{L}*|등록번호(?:는|은|가|이|란)?|(?<![\\p{L}])(?:рд|pд|rd)(?![\\p{L}]))';
+const RD_TAIL_WORD = '(?:дугаар(?:ын|ыг|аа)?|numbers?|nos?)(?![\\p{L}])';
+const RD_HEAD_OPEN = `[ \\u00A0(\\[«"“‘']`;
+// 등록번호 낱말 + 기호 다섯까지 + 숫자 여덟(글자가 빠진 번호).
+const RD_KEY_DIGITS = `(${RD_KEY}(?:${RD_HEAD_OPEN}+${RD_TAIL_WORD})?[^\\p{L}\\p{N}⟦⟧]{0,5})(\\d{8})(?!\\d)`;
+const RD_UPPER_RE = new RegExp(`^${RD_UPPER}{2}$`, 'u');
+const candidateRe = () => new RegExp(RD_CANDIDATE, 'gu');
+const afterLowerRe = () => new RegExp(RD_AFTER_LOWER, 'gu');
+const keyDigitsRe = () => new RegExp(RD_KEY_DIGITS, 'giu');
 const birthLike = (d) => { const m = Number(d.slice(2, 4)), day = Number(d.slice(4, 6)); return ((m >= 1 && m <= 12) || (m >= 21 && m <= 32)) && day >= 1 && day <= 31; };
+/** 19 · 20으로 시작하는 올바른 YYYYMMDD(붙여 쓴 날짜)인가. */
+export const dateLike = (d) => {
+  if (!/^(?:19|20)\d{6}$/.test(d)) return false;
+  const y = Number(d.slice(0, 4)), m = Number(d.slice(4, 6)), day = Number(d.slice(6, 8));
+  return m >= 1 && m <= 12 && day >= 1 && day <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+};
 const onlyDigits = (s) => s.replace(/\D/g, '');
-const onlyLetters = (s) => s.replace(/[ .\t]/g, '');
-// 두 줄로 갈린 번호(표를 칸마다 줄로 복사한 글). 갈린 숫자를 이어 여덟 자이고 생년월일 꼴일 때만 가린다(금액 · 전화 조각을 번호로 읽지 않게).
-// - 등록번호 낱말(регистр · РД · RD · 등록번호 · registration, 뒤에 「дугаар · number」 한 낱말까지)이 글자 둘로 바로 이어지면(사이에 다른 낱말 없이,
-//   기호 · 순번 숫자는 된다) 글자의 대소문자와 사이 기호를 가리지 않는다(「Регистрийн дугаар №1: аб0103」 / 「1512」). 그 줄의 글자 둘 앞에 다른 낱말이
-//   없을 때(또는 기호와 「дугаар · number · no」 한 낱말만 있을 때)는 윗줄과 이어 읽는다(「Регистрийн дугаар」 / 「АБ 0103」 / 「1512」,
-//   「Регистрийн」 / 「(дугаар) аб0103」 / 「1512」). 「no · number」는 낱말 경계까지 본다(「Registration」 / 「Notes: аб0103」은 표제가 아니다).
-//   등록번호 낱말과 뒷말 사이에는 빈칸과 여는 괄호 · 따옴표만 받는다(「Registration: 2026-11-30」 / 「No: аб0103」은 값이 든 다른 칸이다).
-//   「등록번호는」처럼 한국어 조사가 붙어도 된다. 다른 칸(「Төлбөр нь 1203」)에는 번지지 않는다.
-// - 「дугаар」 한 낱말도 글자 둘 바로 앞에 있으면 등록번호 낱말로 본다(「Миний дугаар аб」 / 「01010123」). 사이에 다른 낱말이 끼면 아니다
-//   (「Энэ хүсэлтийн дугаар мөн үү」 / 「24061523」).
-// - 낱말이 없으면 대문자 글자 둘에 숫자가 바로 붙은 꼴(「АБ0103」 · 「АБ」)만 본다. 다만 그 줄이 글자 둘과 숫자뿐이면 대소문자와 사이 기호를
-//   가리지 않고(「аб:0101」 / 「0123」), 글자 둘뿐이면 빈칸 · 줄표만 받는다(「аб」 / 「01010123」은 잇고, 「За!」 / 「01010123」은 잇지 않는다).
-//   그 밖의 줄 끝 글자 둘은 잇지 않는다(「Төлбөр нь」 / 「20250315 өдөр」, 「Загвар: аб」 / 「01010123 / 01010124」).
-// - 해를 뜻하는 「он」(대소문자 모두)은 번호 글자로 보지 않는다(「Төрсөн он: 2008」 / 「2026 онд」의 해 둘은 등록번호 낱말이 윗줄 · 앞 칸에 있어도
-//   가리지 않는다).
-// - 낱말 없이 대문자 글자 둘만 본 때는 다음 줄이 해 구문(「2012 онд үйлдвэрлэсэн」 · 「2012 оных」)이면 잇지 않는다. 해 구문은 해 꼴 숫자 뒤에
-//   빈칸과 해 낱말(он과 그 활용)이 오는 것이다. 탭은 칸 경계라서 해 구문이 아니고(「2012\tон\t2026」), 해 낱말 뒤에 「:」이 오면 새 칸의 표제라서
-//   잇는다(「АБ0103」 / 「2012 он: 2026」). 등록번호 낱말이 있으면 해 구문이어도 더 가리는 쪽으로 잇는다.
-// - 번호는 숨은 글자와 탭을 지운 글에서 찾고, 찾은 숫자 조각은 탭을 남긴 줄의 제자리에서 가린다. 그래서 조각 밖의 탭(칸 경계)은 그대로 남는다.
-//   줄 앞뒤의 빈칸 · 탭은 조각 밖이다(「Загвар: АБ0103」 / 「\t2012 онд」의 해 구문도 본다). 숫자 조각이 탭을 사이에 두고 갈렸으면(「20\t12\tон」)
-//   해 구문으로 보지 않고 잇는다.
-const SPLIT_TAIL_NAMED = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}(\\d{0,7})([ \\u00A0]*)$`, 'u');
-const SPLIT_TAIL_BARE = new RegExp(`${RD_BEFORE}([А-ЯЁӨҮABCEHKMOPTXY]{2})(\\d{0,7})([ \\u00A0]*)$`, 'u');
-// 줄이 글자 둘과 숫자뿐인 꼴(사이 기호 셋까지), 줄이 글자 둘뿐인 꼴(뒤에 빈칸 · 줄표만).
-const SPLIT_TAIL_ALONE_DIGITS = new RegExp(`^[ \\u00A0]*(${RD_LETTER}{2})${RD_SEP}(\\d{1,7})([ \\u00A0]*)$`, 'u');
-const SPLIT_TAIL_ALONE = new RegExp(`^[ \\u00A0]*(${RD_LETTER}{2})[ \\u00A0\\p{Pd}]{0,3}()([ \\u00A0]*)$`, 'u');
-// 글이 등록번호 낱말(+ 빈칸 · 여는 괄호 뒤 「дугаар · number」 한 낱말)과 글자 아닌 것으로 끝나는가.
-const RD_NAMED_END = /(?:регистр\p{L}*|registr\p{L}*|등록번호(?:는|은|가|이|란)?|(?<![\p{L}])(?:рд|rd|дугаар\p{L}*))(?:[ \u00A0(\[«"“‘']+(?:дугаар\p{L}*|numbers?|nos?)(?![\p{L}]))?[^\p{L}]*$/iu;
-// 그 줄의 글자 둘 앞이 「дугаар · number · no」 한 낱말과 글자 아닌 것뿐인가(윗줄 표제와 이어 읽을 수 있는가).
-const NAMED_CONT = /^(?:[ \u00A0(\[«"“‘']*(?:дугаар\p{L}*|numbers?|nos?)(?![\p{L}]))?[^\p{L}]*$/iu;
+const onlyLetters = (s) => s.replace(/[ .]/g, '');
+// 글이 등록번호 낱말(또는 「дугаар」 한 낱말)과 글자 아닌 것으로 끝나는가. 등록번호 낱말과 뒷말 사이에는 빈칸 · 여는 괄호 · 따옴표만 받는다
+// (「Registration: 2026-11-30」 / 「No: аб0103」은 값이 든 다른 칸이다). 「no · number」는 낱말 경계까지 본다(「Notes」는 아니다).
+const RD_NAMED_END = new RegExp(`(?:${RD_KEY}|(?<![\\p{L}])дугаар(?:ын|ыг|аа)?)(?:${RD_HEAD_OPEN}+${RD_TAIL_WORD})?[^\\p{L}]*$`, 'iu');
+// 그 줄의 글자 둘 앞이 표제 뒷말 한 낱말과 글자 아닌 것뿐인가(윗줄 표제와 이어 읽을 수 있는가).
+const NAMED_CONT = new RegExp(`^(?:${RD_HEAD_OPEN}*${RD_TAIL_WORD})?[^\\p{L}]*$`, 'iu');
 const namedBefore = (head, above) => RD_NAMED_END.test(head) || (NAMED_CONT.test(head) && RD_NAMED_END.test(`${above} ${head}`));
+// 줄 끝의 글자 둘. 낱말이 있을 때: 대소문자 모두, 기호 셋까지, 띄어 쓴 숫자 일곱 자까지.
+const SPLIT_TAIL_NAMED = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}((?:\\d(?:[ \\u00A0\\p{Pd}]?\\d){0,6})?)([ \\u00A0]*)$`, 'u');
+// 같은 줄 앞쪽에 등록번호 낱말이 있고 줄 끝이 글자 둘인 꼴.
+const SPLIT_TAIL_KEYLINE = new RegExp(`${RD_KEY}.*?${RD_BEFORE}(${RD_LETTER}{2})()([^\\p{L}\\p{N}⟦⟧]{0,3})$`, 'iu');
+// 낱말이 없을 때: 대문자 둘이 숫자에 붙어 줄 끝, 글자 둘 + 빈칸 없는 기호 + 숫자뿐인 줄, 대문자 둘뿐인 줄(기호), 글자 둘뿐인 줄(빈칸 · 줄표).
+const SPLIT_TAIL_BARE = new RegExp(`${RD_BEFORE}(${RD_UPPER}{2})(\\d{0,7})([ \\u00A0]*)$`, 'u');
+const SPLIT_TAIL_ALONE_DIGITS = new RegExp(`^[^\\p{L}\\p{N}⟦⟧]{0,3}(${RD_LETTER}{2})${RD_SEP_GLUED}(\\d{1,7})([ \\u00A0]*)$`, 'u');
+const SPLIT_TAIL_ALONE_UPPER = new RegExp(`^[^\\p{L}\\p{N}⟦⟧]{0,3}(${RD_UPPER}{2})()([^\\p{L}\\p{N}⟦⟧]{0,3})$`, 'u');
+const SPLIT_TAIL_ALONE = new RegExp(`^[ \\u00A0]*(${RD_LETTER}{2})()([ \\u00A0\\p{Pd}]{0,3})$`, 'u');
 const YEAR_LETTERS = /^он$/iu;
-// 해 꼴 숫자 뒤에 빈칸과 해 낱말이 오고 그 뒤가 「:」(새 칸의 표제)가 아닌가. 탭은 칸 경계라서 받지 않는다.
-const YEAR_PHRASE = /^[ \u00A0]+он(?:ы[гхн]?|д|оос|оор|той|тай)?(?![\p{L}])(?![ \u00A0\t]*[:：])/iu;
-const SPLIT_HEAD = /^([ \u00A0]*)(\d{1,8})(?!\d)/;
+// 해 꼴 숫자 뒤에 빈칸과 해 낱말이 오고 그 뒤가 「:」(새 칸의 표제)가 아닌가.
+const YEAR_PHRASE = /^[ \u00A0]+он(?:ы[гхн]?|д|оос|оор|той|тай)?(?![\p{L}])(?![ \u00A0]*[:：])/iu;
+// 다음 줄의 숫자 조각. 낱말이 있으면 앞의 기호 셋까지와 띄어 쓴 숫자를 받는다.
+const HEAD_BARE = /^([ \u00A0]*)(\d{1,8})(?!\d)/;
+const HEAD_NAMED = /^([^\p{L}\p{N}⟦⟧]{0,3})(\d(?:[ \u00A0\p{Pd}]?\d){0,7})(?!\d)/u;
 const hiddenAll = () => new RegExp(HIDDEN_SRC, 'gu');
-/** 갈린 번호를 볼 줄 하나: kept는 숨은 글자를 지우되 탭(칸 경계)은 남긴 글, text는 탭까지 지운 글(번호 찾기용), at[k]는 text의 k번째 글자가 kept에 있는 자리. */
-function splitView(line) {
-  const kept = halfWidth(String(line).replace(hiddenAll(), (c) => (c === '\t' ? c : '')));
-  let text = '';
-  const at = [];
-  for (let k = 0; k < kept.length; k++) if (kept[k] !== '\t') { text += kept[k]; at.push(k); }
-  return { kept, text, at };
+/** 가리기에 쓰는 줄: kept는 숨은 글자를 지우고(탭 · 세로 탭 · 쪽 넘김은 남김) 전각을 반각으로 바꾼 글, q는 그 탭들을 빈칸으로 바꾼 같은 길이의 글. */
+function maskView(line) {
+  const kept = halfWidth(String(line).replace(hiddenAll(), (c) => (/[\t\v\f]/.test(c) ? c : '')));
+  return { kept, q: kept.replace(/[\t\v\f]/g, ' '), changed: false };
 }
-/** 번호를 찾아 hit(글자, 숫자, 원문 조각)로, 두 줄로 갈린 번호의 숫자 조각은 part(조각)로 바꾼다. 찾은 것이 없으면 줄을 그대로 돌려준다. */
-function maskEach(lines, hit, part) {
-  const out = lines.map((line) => {
-    const p = splitView(line).kept;
-    const r = p.replace(tightRe(), (whole, letters, digits) => hit(letters, digits, whole))
-      .replace(looseRe(), (whole, letters, digits) => (birthLike(onlyDigits(digits)) ? hit(onlyLetters(letters), onlyDigits(digits), whole) : whole))
-      .replace(looseCellsRe(), (whole, letters, digits, at, all) => (RD_NAMED_END.test(all.slice(0, at)) && birthLike(onlyDigits(digits))
-        ? hit(onlyLetters(letters), onlyDigits(digits), whole) : whole));
-    return r === p ? String(line) : r;
-  });
-  for (let i = 0; i + 1 < out.length; i++) {
-    const h = splitView(out[i]), n = splitView(out[i + 1]), here = h.text, next = n.text;
-    const above = i > 0 ? splitView(out[i - 1]).text : '';
-    const named = SPLIT_TAIL_NAMED.exec(here);
-    const isNamed = Boolean(named) && namedBefore(here.slice(0, named.index), above);
-    const tail = isNamed ? named : SPLIT_TAIL_BARE.exec(here) || SPLIT_TAIL_ALONE_DIGITS.exec(here) || SPLIT_TAIL_ALONE.exec(here), head = SPLIT_HEAD.exec(next);
-    if (!tail || !head || tail[2].length + head[2].length !== 8 || YEAR_LETTERS.test(tail[1])) continue;
-    // 다음 줄 숫자 조각의 kept 자리 [from, to). 그 사이에 탭이 있으면 칸을 넘어 갈린 숫자다.
-    const from = n.at[head[1].length], to = n.at[head[0].length - 1] + 1;
-    const oneCell = !n.kept.slice(from, to).includes('\t');
-    if (!isNamed && oneCell && /^(?:19|20)\d{2}$/.test(head[2]) && YEAR_PHRASE.test(n.kept.slice(to))) continue;
-    if (!birthLike(tail[2] + head[2])) continue;
-    if (tail[2]) {
-      const end = here.length - tail[3].length, s = h.at[end - tail[2].length], e = h.at[end - 1] + 1;
-      out[i] = h.kept.slice(0, s) + part(tail[2]) + h.kept.slice(e);
-    }
-    out[i + 1] = n.kept.slice(0, from) + part(head[2]) + n.kept.slice(to);
+/** v의 [s, e) 자리를 rep로 바꾼다(q와 kept 함께). */
+function swapAt(v, s, e, rep) {
+  v.q = v.q.slice(0, s) + rep + v.q.slice(e);
+  v.kept = v.kept.slice(0, s) + rep + v.kept.slice(e);
+  v.changed = true;
+}
+/** v.q에서 re를 앞에서부터 겹치지 않게 찾아, decide(m)가 [바꿀 자리의 시작 칸 수, 글]을 내면 그 자리를 바꾼다(null이면 그대로). */
+function swapAll(v, re, decide) {
+  const hits = [];
+  for (const m of v.q.matchAll(re)) {
+    const r = decide(m);
+    if (r) hits.push([m.index + r[0], m.index + m[0].length, r[1]]);
   }
-  return out;
+  for (const [s, e, rep] of hits.reverse()) swapAt(v, s, e, rep);
+}
+/** 번호를 찾아 hit(글자, 숫자, 원문 조각)로, 줄로 갈린 번호의 숫자 조각은 part(조각)로 바꾼다. 찾은 것이 없으면 줄을 그대로 돌려준다. */
+function maskEach(lines, hit, part) {
+  const views = lines.map(maskView);
+  views.forEach((v, i) => {
+    const above = i > 0 ? views[i - 1].q : '';
+    const named = (at) => namedBefore(v.q.slice(0, at), above);
+    const original = (m) => v.kept.slice(m.index, m.index + m[0].length);
+    swapAll(v, candidateRe(), (m) => {
+      const [, letters, sep, digits] = m, l = onlyLetters(letters), d = onlyDigits(digits);
+      const glued = l === letters && d === digits;
+      const take = () => [0, hit(l, d, original(m))];
+      if (glued && !/\s/u.test(sep)) return take();
+      if (glued && RD_UPPER_RE.test(l)) return named(m.index) || !dateLike(d) ? take() : null;
+      return named(m.index) || (birthLike(d) && !dateLike(d)) ? take() : null;
+    });
+    swapAll(v, afterLowerRe(), (m) => (birthLike(m[2]) ? [0, hit(m[1], m[2], original(m))] : null));
+    swapAll(v, keyDigitsRe(), (m) => (birthLike(m[2]) ? [m[1].length, hit('', m[2], m[2])] : null));
+  });
+  for (let i = 0; i + 1 < views.length; i++) {
+    const v = views[i], here = v.q, above = i > 0 ? views[i - 1].q : '';
+    let kind = 'named', tail = SPLIT_TAIL_NAMED.exec(here);
+    if (!tail || !namedBefore(here.slice(0, tail.index), above)) {
+      kind = 'keyline';
+      tail = SPLIT_TAIL_KEYLINE.exec(here);
+      if (!tail) {
+        kind = 'bare';
+        tail = SPLIT_TAIL_BARE.exec(here) || SPLIT_TAIL_ALONE_DIGITS.exec(here) || SPLIT_TAIL_ALONE_UPPER.exec(here) || SPLIT_TAIL_ALONE.exec(here);
+      }
+    }
+    if (!tail || (kind === 'bare' && YEAR_LETTERS.test(tail[1]))) continue;
+    const tailDigits = onlyDigits(tail[2]), need = 8 - tailDigits.length, pieces = [];
+    let got = 0;
+    // 다음 줄들의 숫자 조각. 낱말이 있으면 빈 줄을 건너뛰고 숫자뿐인 줄을 세 줄까지 잇는다.
+    for (let j = i + 1, seen = 0; j < views.length && got < need; j++) {
+      const q = views[j].q;
+      if (!q.trim()) { if (kind !== 'bare') continue; break; }
+      if (++seen > (kind === 'named' ? 3 : 1)) break;
+      const m = (kind === 'named' ? HEAD_NAMED : HEAD_BARE).exec(q);
+      if (!m) break;
+      const digits = onlyDigits(m[2]);
+      pieces.push({ j, from: m[1].length, to: m[1].length + m[2].length, digits });
+      got += digits.length;
+      if (got >= need || q.slice(m[0].length).trim()) break;
+    }
+    if (got !== need) continue;
+    const all = tailDigits + pieces.map((p) => p.digits).join('');
+    if (!birthLike(all)) continue;
+    if (kind !== 'named' && dateLike(all)) continue;
+    if (kind === 'bare') {
+      const p = pieces[0];
+      if (/^(?:19|20)\d{2}$/.test(p.digits) && YEAR_PHRASE.test(views[p.j].q.slice(p.to))) continue;
+    }
+    if (tailDigits) { const end = here.length - tail[3].length; swapAt(v, end - tail[2].length, end, part(tailDigits)); }
+    for (const p of pieces) swapAt(views[p.j], p.from, p.to, part(p.digits));
+  }
+  return views.map((v, i) => (v.changed ? v.kept : String(lines[i])));
 }
 const TOKEN_RE = () => /⟦R(\d{1,3})⟧/g;
 export const token = (n) => `⟦R${n}⟧`;
