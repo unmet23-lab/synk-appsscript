@@ -57,6 +57,7 @@ const { aestheticBlock } = require('./lib/미학관문.js');
 const T = require('./lib/계정시간.js');
 const { rowOf, TRIAL, WITHDRAWN } = require('./게시장부.js');
 const { bookedVersionProblem } = require('./돌림표.js');
+const 링크드인 = require('./lib/링크드인공개.js');
 
 const REPO = path.resolve(__dirname, '..');
 const argValue = (name) => { const i = process.argv.indexOf(name); return i > -1 ? process.argv[i + 1] : null; };
@@ -269,6 +270,7 @@ function collect(server, accounts, now) {
   // 판본이 돌림에 드는 조건(검수 갈래) — 걸린 판의 판본이 걸린 뒤 무효가 됐는지 볼 때 쓴다(tools/돌림표.js bookedVersionProblem)
   const rotationCfg = (readJson(path.join(ROOT, 'sns-계정.json')) || {}).labRotation || {};
   const required = Array.isArray(rotationCfg.판본검수) && rotationCfg.판본검수.length ? rotationCfg.판본검수 : ['뜻', '글자'];
+  const linkedinTargets = new Set(링크드인.대상계정(accounts).map((a) => a.key));
   for (const dir of fs.readdirSync(ROOT, { withFileTypes: true })) {
     if (!dir.isDirectory()) continue;
     const base = path.join(ROOT, dir.name, '게시');
@@ -358,6 +360,11 @@ function collect(server, accounts, now) {
         }
         if (Number.isFinite(at) && at + GRACE_MS < now && at > now - LOOKBACK_DAYS * 86400000 && !DONE.has(state) && state !== '보류') {
           warnings.push(`슬롯이 지났는데 예약도 게시도 안 됨: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name}`);
+        }
+        // 링크드인 개인 프로필 판(11-29) — 예약함(share/management)으로는 공개를 알 수 없다. 시각이 지난 판은 최근 활동의 실제 글로 닫는다.
+        // 게시결과 주소가 글 주소(feed/update/urn:li:activity:…)가 아니면 게시 성과 판정이 그 글을 편에 잇지 못한다(11-23 ~ 28 다섯 편).
+        if (linkedinTargets.has(p.계정) && DONE.has(local.상태) && Number.isFinite(at) && at + GRACE_MS < now && at > now - 링크드인.LOOKBACK_DAYS * 86400000 && !링크드인.활동번호(local)) {
+          warnings.push(`링크드인 판 시각이 지났는데 실제 글 주소가 없음: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name} — node tools/링크드인공개확인.js --실행으로 닫는다`);
         }
         // 슬롯을 놓쳐 다른 날 손으로 올린 판은 게시결과의 실제 시각으로 센다(10-27 — 10-26 22:00 간체 판이 10-27 01:14에 나갔는데 10-26 칸에 잡혀 10-27 칸이 비어 보였다).
         const posted = DONE.has(state) && !local.방법?.startsWith?.('작업실') && Number.isFinite(Date.parse(local.시각 || '')) ? local.시각 : null;
