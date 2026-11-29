@@ -110,19 +110,10 @@ function png읽기(파일) {
   return { w, h, d: out };
 }
 
-function crc32(buf) {
-  let c = ~0;
-  for (let i = 0; i < buf.length; i++) {
-    c ^= buf[i];
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-  }
-  return ~c >>> 0;
-}
-
 function 덩어리(타입, 몸) {
   const t = Buffer.from(타입, 'ascii');
   const 길이 = Buffer.alloc(4); 길이.writeUInt32BE(몸.length);
-  const c = Buffer.alloc(4); c.writeUInt32BE(crc32(Buffer.concat([t, 몸])));
+  const c = Buffer.alloc(4); c.writeUInt32BE(zlib.crc32(몸, zlib.crc32(t)));
   return Buffer.concat([길이, t, 몸, c]);
 }
 
