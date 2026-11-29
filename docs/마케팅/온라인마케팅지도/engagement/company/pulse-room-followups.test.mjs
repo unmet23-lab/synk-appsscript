@@ -21,6 +21,8 @@ test('2판 ① 후속(②에서 고침): 손님 차례에는 지난 결정 줄�
   assert.doesNotMatch(css,/\.sx-folds\{order:1\}/,'no CSS order moves the chips away from the reading order');
   const fallback='@media (max-width:820px),(max-aspect-ratio:1/1){.sx-room-hint{left:auto;right:16px;top:52px;max-width:calc(100% - 32px)}.sx-room-stage .sx-hall-tag{padding:40px 16px 14px}}';
   assert.ok(css.includes(fallback)&&css.indexOf(fallback)<css.indexOf('@container (max-width:560px){.sx-room-hint{'),'the plain media rule comes first, the container rule after it wins where it is supported');
+  // 2판 ② · ③ 카본 b C3: 폴백은 컨테이너 쿼리가 없는 브라우저에서만 걸린다(넓은 무대에 좁은 무대 배치가 남지 않게).
+  assert.ok(css.includes('@supports not (container-type:inline-size){'+fallback+'}'),'the fallback is fenced off where container queries work');
   // 작품 세 편 판 후속(11-26): 실제 인물을 바탕으로 만든 모델(M03)이 서는 무대는 「AI로 만든 가상 인물이에요」라고 쓰지 않는다.
   const {hallOne,hallView,hallModels}=await import('./public/pulse-app/hall.mjs');
   assert.match(hallOne('M03'),/<p class="sx-hall-note sx-small">실제 인물을 바탕으로 만든 AI 모델이에요<\/p>/);assert.match(hallOne('F02'),/AI로 만든 가상 인물이에요/);
@@ -74,7 +76,16 @@ test('2판 ② · ③ 카본 고침: 서랍 스크롤 · summary 초점, 컷 띠
   assert.ok(css.includes('.sx-cut:is([data-state=ok],[data-state=fix]) .sx-cut-card-at{right:40px}'));
   assert.ok(css.includes('  .sx-cut:not(.is-on) .sx-strip-state{left:9px;right:auto;top:auto;bottom:8px}'));
   // B3
-  assert.ok(src.includes("locked?(photo?t('보내 주신 표시는 그대로 남아 있어요.'):t('컷마다 보내 주신 표시는 그대로 남아 있어요.'))"));
+  // 카본 b B3: 잠긴 판의 진행 줄은 보낸 표시가 있을 때만, 「컷마다」라고 단정하지 않는다.
+  assert.ok(src.includes("locked?(d.cuts.some(cut=>cut.sent?.react)?t('보내 주신 표시는 그대로 남아 있어요.'):''):decideNote(d,photo)"));
+  assert.doesNotMatch(src,/컷마다 보내 주신 표시/);
+  // 카본 b B1 · B2 · B4 · C2
+  assert.ok(src.includes("ui.focus!==start.focus||!d.options.some(o=>o.recommended)&&!!ui.picked||")&&src.includes("if(pick){ui.picked=true;setFocus("),'with no recommendation, picking the first option still counts as a choice');
+  assert.ok(src.includes("if(key!=='dir'&&ui.view==='neither')setView('choose',{quiet:true});"),'moving to another sheet takes the direction sheet back to its cards');
+  assert.ok(src.includes("if(what==='ok'){stop();")&&src.includes("if(what==='fix'){stop();"),'a reaction stops the play-through first');
+  assert.ok(css.includes('.sx-cut:not(.is-on) .sx-cut-card{overflow:hidden}'));
+  // 카본 b C1: 옷 · 머리 줄은 제안 모델의 사진 유무로 막지 않는다 — 모델마다의 유무는 화면이 지금 모델로 가린다.
+  assert.ok(read('room-view.mjs').includes('  const looks=!!r.castingLooks&&!!d.modelId&&canPick&&!persona;'));
   // B4
   assert.ok(src.includes("'<img class=\"sx-q-fill\" data-cap alt=\"\" decoding=\"async\" data-dp-still hidden>'")&&src.includes("if(img){img.hidden=!o.src;if(o.src)img.src=o.src;else img.removeAttribute('src');}"));
   assert.ok(css.includes('.sx-dp-still>img[hidden]{display:none}'));

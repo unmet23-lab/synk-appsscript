@@ -1039,7 +1039,6 @@ export default {
   "광고가 남길 한 문장과 컷마다 들어갈 말을 글로 먼저 보내 드려요. 컷마다 「좋아요」나 「고칠 곳」을 눌러 주세요.":"We send the one line your ad leaves behind and the words for each shot in writing first. Mark each shot “Looks good” or “Change”.",
   "{cuts}컷 · {sec}초 · {round}판":{"one":"{cuts} shot · {sec} sec · v{round}","other":"{cuts} shots · {sec} sec · v{round}"},
   "고칠 곳 {n}개 보내기":"Send changes ({n})",
-  "컷마다 보내 주신 표시는 그대로 남아 있어요.":"Your marks on each shot stay as you sent them.",
   "고칠 곳":"Change",
   "고칠 곳으로 보내셨어요 · {note}":"Sent as a change · {note}",
   "좋아요로 보내셨어요":"Sent as looks good",

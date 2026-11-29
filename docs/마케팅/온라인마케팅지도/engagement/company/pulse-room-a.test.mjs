@@ -268,7 +268,7 @@ test('Carbon review fixes: the chosen-direction chips say open when the card sta
   assert.doesNotMatch(read('demo-film.mjs'),/onPaper:\(\)=>openExampleBrief/);
   // A1: 좁은 무대에서는 「사진을 누르면…」을 「AI로 만든 가상 인물이에요」 아래로 내린다. 기준은 창이 아니라 무대 폭이다(Fable F5 — 눕힌 휴대폰의 넓은 짜임도).
   // 2판 ① 후속 F3(②에서 고침): 컨테이너 쿼리 앞에 같은 규칙의 화면 폭 판을 한 번 더 둔다(pulse-room-followups 시험).
-  assert.match(read('film.css'),/\.sx-room-stage\{container-type:inline-size\}\r?\n\/\*[^\r\n]*\*\/\r?\n@media \(max-width:820px\),\(max-aspect-ratio:1\/1\)\{\.sx-room-hint\{[^}]*\}[^\r\n]*\r?\n@container \(max-width:560px\)\{\.sx-room-hint\{left:auto;right:16px;top:52px;max-width:calc\(100% - 32px\)\}\}/);
+  assert.match(read('film.css'),/\.sx-room-stage\{container-type:inline-size\}\r?\n\/\*[^\r\n]*\*\/\r?\n@supports not \(container-type:inline-size\)\{@media \(max-width:820px\),\(max-aspect-ratio:1\/1\)\{\.sx-room-hint\{[^}]*\}[^\r\n]*\r?\n@container \(max-width:560px\)\{\.sx-room-hint\{left:auto;right:16px;top:52px;max-width:calc\(100% - 32px\)\}\}/);
 });
 
 test('Fable follow-ups: a language switch redraws the stage strip, prep alerts open that section of the brief drawer, the phone head is two lines, and the main button stands on the first phone screen on your turn',()=>{

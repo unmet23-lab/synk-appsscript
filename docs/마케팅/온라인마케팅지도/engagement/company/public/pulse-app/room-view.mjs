@@ -215,7 +215,8 @@ export function directionModel(p){
   const casting=castingOf(r,p?.studio?.strategy?.data?.castingSelection),persona=['custom','persona'].includes(a.modelChoice)||casting.kind==='persona';
   // 처음 모델(2판 ②, 설계 「처음 값」): 서버에 남은 고름(castingOf — 고른 · 받아들인 모델)이 카탈로그 모델이면 그것, 없으면 제안 모델. 모델 없이 보낸 제안에는 없다.
   const startModel=d.modelId?(casting.kind==='catalog'&&modelCard(casting.modelId)?casting.modelId:d.modelId):'';
-  const looks=!!r.castingLooks&&!!d.modelId&&!!modelLooks(d.modelId)&&canPick&&!persona;
+  // 줄을 그릴 수 있는 제안인지만 본다(카본 b C1). 모델마다 옷 · 머리 사진이 있는지는 화면이 지금 모델로 가린다 — 제안 모델에 사진이 없어도 처음 모델 · 바꾼 모델에 있으면 연다.
+  const looks=!!r.castingLooks&&!!d.modelId&&canPick&&!persona;
   // 옷 · 머리의 처음 값은 처음 모델로 앞서 정한 값 — 제작 설계(castingSelection)가 그 모델이면 그 값, 아니면 의뢰 기록(같은 모델일 때만), 둘 다 아니면 맡김.
   // 1차안(draftModel)과 같은 순서라, 직원이 제작 설계에서 바꾼 옷 · 머리를 「추천대로 맡기기」가 빈 값으로 덮지 않는다(카본 C1).
   const selection=p?.studio?.strategy?.data?.castingSelection;

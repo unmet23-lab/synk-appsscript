@@ -237,7 +237,7 @@ function seedDirection(d,ui){
 }
 function dpChanged(d,ui){
   const start=dpStart(d);
-  return ui.focus!==start.focus||dpModelId(d,ui)!==start.model||!!d.looks&&(ui.outfit!==start.outfit||ui.hair!==start.hair)||String(ui.note||'').trim()!==start.note.trim();
+  return ui.focus!==start.focus||!d.options.some(o=>o.recommended)&&!!ui.picked||dpModelId(d,ui)!==start.model||!!d.looks&&(ui.outfit!==start.outfit||ui.hair!==start.hair)||String(ui.note||'').trim()!==start.note.trim();
 }
 // 제목 · 이끄는 글 · 주 단추(설계 「주 단추」 표): 처음 고름 · 추천 있음 · 바꾼 것 없음이면 「추천대로 맡기기」, 그 밖은 「이대로 정하기」 + 방향 이름.
 function dpCopy(d,ui){
@@ -263,7 +263,7 @@ function dpFolds(d,ui){
   const out=[];
   if(m)out.push(chip('model',`<img src="${esc(m.image)}" alt="" loading="lazy" decoding="async">`,t('모델'),nameOf(m.name),id!==start.model,' aria-controls="dp-hall"'));
   else if(d.persona)out.push(`<span class="sx-fold is-status is-done"><span class="sx-fold-ico">${d.persona.image?`<img src="${esc(d.persona.image)}" alt="" loading="lazy" decoding="async">`:FOLD_ICON.look}</span><span class="sx-fold-t"><small>${esc(t('인물'))}</small><span>${esc(d.persona.name)}</span></span></span>`);
-  out.push(chip('dir',o.src?`<img src="${esc(o.src)}" alt="" loading="lazy" decoding="async">`:FOLD_ICON.look,t('방향'),o.name,o.id!==start.focus,sheet('dir')));
+  out.push(chip('dir',o.src?`<img src="${esc(o.src)}" alt="" loading="lazy" decoding="async">`:FOLD_ICON.look,t('방향'),o.name,o.id!==start.focus||!d.options.some(item=>item.recommended)&&!!ui.picked,sheet('dir')));
   if(now){
     const pic=(key,label,icon)=>{const src=key==='outfit'?now.outfitSrc:'';return chip(key,src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`:icon,label,now[key+'Label']?t(now[key+'Label']):t('맡김'),now[key]!==(id===start.model?start[key]:''),sheet(key));};
     out.push(pic('outfit',t('옷'),DP_ICON.outfit),pic('hair',t('머리'),DP_ICON.hair));
@@ -371,6 +371,7 @@ export function mountDirection(root,d,{ui={},history:useHistory=true}={}){
     const box=$(`[data-dp-sheet="${CSS.escape(key)}"]`);if(!box)return;
     clearTimeout(closeTimer);stopFilm();
     host.querySelectorAll('[data-dp-sheet]').forEach(el=>{el.hidden=el!==box;});
+    if(key!=='dir'&&ui.view==='neither')setView('choose',{quiet:true});
     ui.sheet=key;host.dataset.sheet=key;expanded();modal();
     if(quiet)return;
     if(useHistory&&phone()&&!pushed()){try{history.pushState({...(history.state||{}),sxDpSheet:true},'');}catch{}}
@@ -455,7 +456,7 @@ export function mountDirection(root,d,{ui={},history:useHistory=true}={}){
     const fold=event.target.closest('[data-dp-fold]');
     if(fold){const key=fold.dataset.dpFold;if(key==='model'){toHall();return;}if(ui.sheet===key)closeSheet();else openSheet(key);return;}
     if(event.target.closest('[data-dp-close]')){closeSheet();return;}
-    const pick=event.target.closest('[data-dp-pick]');if(pick){setFocus(pick.dataset.dpPick);later(()=>closeSheet());return;}
+    const pick=event.target.closest('[data-dp-pick]');if(pick){ui.picked=true;setFocus(pick.dataset.dpPick);later(()=>closeSheet());return;}
     const look=event.target.closest('[data-dp-look-pick]');if(look){setLook(look.dataset.dpLookPick,look.dataset.value);later(()=>closeSheet());return;}
     const film=event.target.closest('[data-dp-film]');if(film){if(playing&&playing.kind===film.dataset.dpFilm&&playing.id===film.dataset.dpFor)stopFilm();else playFilm(film);return;}
     const act=event.target.closest('[data-dp-do]')?.dataset.dpDo;
@@ -832,7 +833,7 @@ export function draftView(d,{top='',head='',journal='',room=null}={}){
           ${d.note?`<figure class="sx-room-say sx-draft-note" data-room-in><blockquote class="sx-body">${esc(d.note)}</blockquote><figcaption class="sx-small"><b>${esc(room?.manager||t('담당자'))}</b></figcaption></figure>`:''}
           ${draftFolds(d,room,{script,locked})}
           ${locked?'':`<div class="sx-room-go sx-draft-go" data-room-in><button type="button" class="sx-go is-ghost" data-draft-do="send" hidden><span>${withMarks(t('고칠 곳 {n}개 보내기'),{n:'<b class="sx-no" data-count>0</b>'})}</span>${arrow}</button><button type="button" class="sx-go is-ghost" data-draft-do="approve"><span>${esc(approve)}</span>${arrow}</button></div>`}
-          <p class="sx-small sx-draft-progress" data-room-in data-decide-note>${esc(locked?(photo?t('보내 주신 표시는 그대로 남아 있어요.'):t('컷마다 보내 주신 표시는 그대로 남아 있어요.')):decideNote(d,photo))}</p>
+          <p class="sx-small sx-draft-progress" data-room-in data-decide-note>${esc(locked?(d.cuts.some(cut=>cut.sent?.react)?t('보내 주신 표시는 그대로 남아 있어요.'):''):decideNote(d,photo))}</p>
         </div>
         <div class="sx-room-side-foot"><p class="sx-small sx-draft-warn">${esc(warn)}</p>${due}</div>
       </div>
@@ -930,8 +931,8 @@ export function mountDraft(root,d,{animate=true,state:kept,at:startAt=0,onChange
     if(what==='recast')onRecast?.();
     if(locked)return;
     // 「좋아요」를 누르면 다음 컷으로 넘어간다(움직임 줄이기면 바로).
-    if(what==='ok'){state[at].react=state[at].react==='ok'?'':'ok';syncReact();if(state[at].react==='ok'&&at<d.cuts.length-1){const from=at;clearTimeout(nextTimer);nextTimer=setTimeout(()=>{if(host.isConnected)show(from+1);},reduced()?0:240);}}
-    if(what==='fix'){state[at].react=state[at].react==='fix'?'':'fix';syncReact();if(state[at].react==='fix')$('[data-comment-input]').focus();}
+    if(what==='ok'){stop();state[at].react=state[at].react==='ok'?'':'ok';syncReact();if(state[at].react==='ok'&&at<d.cuts.length-1){const from=at;clearTimeout(nextTimer);nextTimer=setTimeout(()=>{if(host.isConnected)show(from+1);},reduced()?0:240);}}
+    if(what==='fix'){stop();state[at].react=state[at].react==='fix'?'':'fix';syncReact();if(state[at].react==='fix')$('[data-comment-input]').focus();}
     if(what==='send'){
       const blank=state.findIndex(item=>item.react==='fix'&&!item.note.trim());
       if(blank>=0){stop();show(blank,{quick:true});$('[data-comment-input]').focus();return;}
