@@ -215,3 +215,65 @@ test('명령줄 --접수여유알림 · --접수준비끝: 한 통 보내고 맡
   assert.throws(() => 감시.main(['--접수준비끝', '없는id', '--보관함', 폴더]), /없습니다/);
   assert.strictEqual(fs.readdirSync(보낸곳).length, 1);
 });
+
+test('명령줄 --알림회차(AI 없는 Windows 예약): 텔레그램 두 가지를 보내고 세션 글은 남겨, 다음 매시 감시가 텔레그램 없이 세션 글만 낸다', (t) => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '공모알림회차-'));
+  const 보낸곳 = path.join(폴더, '텔레그램');
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(폴더, '신청현황.json'), JSON.stringify({ items: [{ id: 'g', name: '광명역 공모', stage: '준비 중', deadline: '2026-11-24T18:00', owner_session: B }] }));
+  fs.writeFileSync(path.join(폴더, '통합목록.json'), JSON.stringify({ items: [
+    { id: 'n', title: '국세청 장려금 숏폼 AI 공모전', calendar_20261110: { end: '2026-11-25' }, ai_video: { value: 'AI 영상' }, latest_review: { url: 'https://example.org/n' } },
+  ] }));
+  fs.writeFileSync(path.join(폴더, '공모지도.json'), JSON.stringify({ artifact_url: 'https://claude.ai/artifact/map' }));
+  const 돌림 = (...인자) => {
+    const 앞 = process.env.SYNK_TG_DRYRUN_DIR;
+    process.env.SYNK_TG_DRYRUN_DIR = 보낸곳;
+    const 찍음 = []; const 원래 = console.log; console.log = (s) => 찍음.push(String(s));
+    try { return { code: 감시.main([...인자, '--보관함', 폴더]), out: 찍음.join('\n') }; }
+    finally { console.log = 원래; if (앞 === undefined) delete process.env.SYNK_TG_DRYRUN_DIR; else process.env.SYNK_TG_DRYRUN_DIR = 앞; }
+  };
+  const 회차 = 돌림('--알림회차', '--지금', '2026-11-23T19:30:00+09:00');
+  assert.strictEqual(회차.code, 0, 회차.out);
+  const r = JSON.parse(회차.out);
+  assert.strictEqual(r.급한공고.보냄, 1);
+  assert.strictEqual(r.접수여유.보냄, 1);
+  assert.deepStrictEqual(r.접수여유.세션글대기, ['광명역 공모']);
+  assert.strictEqual(r.접수여유.세션글, undefined, 'AI 없는 회차는 세션 글을 내지 않는다');
+  assert.strictEqual(fs.readdirSync(보낸곳).length, 2);
+  const 상태 = JSON.parse(fs.readFileSync(path.join(폴더, '멈춤감시.json'), 'utf8'));
+  assert.strictEqual(상태.sessions['접수:g'].알린단계, '24시간');
+  assert.strictEqual(상태.sessions['접수:g'].세션글단계, undefined);
+  assert.match(돌림('--지금', '2026-11-23T20:10:00+09:00').out, /광명역 공모 \(24시간 알림을 세션에 아직 못 넘김\)/, '기본 출력이 매시 감시에 남은 세션 글을 알린다');
+  assert.match(돌림('--알림회차', '--지금', '2026-11-23T20:05:00+09:00').out, /"보냄":0/, '같은 단계는 다시 보내지 않는다');
+  const 매시 = JSON.parse(돌림('--접수여유알림', '--지금', '2026-11-23T20:17:00+09:00').out);
+  assert.strictEqual(매시.보냄, 0, '텔레그램은 이미 나갔다');
+  assert.deepStrictEqual(매시.세션글.map(x => x.session_id), [B]);
+  assert.match(매시.세션글[0].글, /광명역 공모/);
+  assert.deepStrictEqual(JSON.parse(돌림('--접수여유알림', '--지금', '2026-11-23T21:17:00+09:00').out).세션글, [], '넘긴 세션 글은 다시 내지 않는다');
+  assert.strictEqual(fs.readdirSync(보낸곳).length, 2);
+});
+
+test('접수 여유 세션 글 대기: 준비가 끝났거나 맡은 세션이 없거나 마감이 지났으면 빼고, 더 급한 단계가 오면 다시 낸다', () => {
+  const 지금 = new Date('2026-11-23T12:00:00+09:00');
+  const 볼 = 감시.볼것({ items: [
+    { id: 'c', name: '세라믹 공모', stage: '준비 중', deadline: '2026-11-23T17:00', owner_session: A },
+    { id: 'o', name: '주인 없는 공모', stage: '준비 중', deadline: '2026-11-23T17:00' },
+    { id: 'd', name: '끝난 공모', stage: '준비 중', deadline: '2026-11-23T17:00', owner_session: B },
+  ] }, 지금);
+  const 상태 = { sessions: { '접수:c': { 알린단계: '6시간' }, '접수:o': { 알린단계: '6시간' }, '접수:d': { 알린단계: '6시간', 준비끝: '2026-11-23T11:00:00+09:00' } } };
+  assert.deepStrictEqual(감시.세션글대기(볼, 상태, 지금).map(x => x.id), ['c']);
+  상태.sessions['접수:c'].세션글단계 = '6시간';
+  assert.strictEqual(감시.세션글대기(볼, 상태, 지금).length, 0);
+  상태.sessions['접수:c'].알린단계 = '2시간';
+  assert.deepStrictEqual(감시.세션글대기(볼, 상태, 지금).map(x => x.단계), ['2시간']);
+  assert.strictEqual(감시.세션글대기(볼, 상태, new Date('2026-11-23T17:30:00+09:00')).length, 0);
+});
+
+test('예약등록: 운영 사본의 숨김 실행기로 --알림회차를 :05 · :35에 30분마다 건다', () => {
+  const m = 감시.예약명령(new Date(2026, 10, 29, 12, 50));
+  assert.strictEqual(m.시작글, '2026-11-29 13:05');
+  assert.strictEqual(감시.예약명령(new Date(2026, 10, 29, 13, 5)).시작글, '2026-11-29 13:35', '지금 정각이면 다음 자리로');
+  assert.match(m.인자, /숨김실행\.py" --한도 600 ".*공모멈춤감시\.js" --알림회차$/);
+  assert.match(m.ps, /-RepetitionInterval \(New-TimeSpan -Minutes 30\)/);
+  assert.match(m.ps, /-TaskName 'SYNK 공모 알림'/);
+});

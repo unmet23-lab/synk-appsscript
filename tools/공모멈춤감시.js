@@ -190,6 +190,15 @@ function 급한글(목록, 지도주소 = '') {
  *   유호님 텔레그램과 맡은 세션에 단계마다 한 번씩 알린다.
  *   node tools/공모멈춤감시.js --접수여유알림        알릴 공모를 한 통으로 보내고, 맡은 세션에 보낼 글(세션글)을 낸다.
  *   node tools/공모멈춤감시.js --접수준비끝 <공고 id>  유호님 칸까지 끝나 「내」만 남았거나 유호님 손이 필요 없으면 적는다.
+ *
+ * AI 없는 알림 회차(2026-11-29, 유호님 「옮겨」):
+ *   11-27 06시부터 앱 예약이 동시 실행 상한과 월 사용 한도에 걸려 매시 감시가 이틀 넘게 돌지 못했다. 그동안 마감 24시간 안쪽
+ *   공모와 급한 공고 열두 건의 텔레그램이 나가지 않았다. 텔레그램 두 가지는 AI 판단이 필요 없으므로 Windows 예약
+ *   「SYNK 공모 알림」이 30분마다 운영 사본에서 따로 보낸다.
+ *   node tools/공모멈춤감시.js --알림회차            급한 공고와 접수 여유를 텔레그램으로만 보낸다.
+ *   node tools/공모멈춤감시.js 예약등록 [--실행]      그 Windows 예약을 건다. --실행이 없으면 미리 보기만 한다.
+ *   맡은 세션에 보내는 글은 AI가 있어야 보낼 수 있다. 그래서 이 회차는 텔레그램 단계(알린단계)만 적는다.
+ *   매시 감시가 --접수여유알림을 돌리면, 아직 세션에 넘기지 않은 단계(세션글단계)의 글을 그때 낸다.
  */
 const 접수단계 = [['24시간', 24], ['6시간', 6], ['2시간', 2]];
 const 접수순위 = 이름 => 접수단계.findIndex(([n]) => n === 이름);
@@ -206,6 +215,21 @@ function 접수여유(볼, 상태, 지금) {
     const 단계 = [...접수단계].reverse().find(([, h]) => 남은 <= h)[0];
     if (s.알린단계 && 접수순위(s.알린단계) >= 접수순위(단계)) continue;
     out.push({ ...x, 남은시간: Math.round(남은 * 10) / 10, 마감시각: new Date(끝).toISOString(), 단계 });
+  }
+  return out.sort((a, b) => a.남은시간 - b.남은시간);
+}
+
+/** 텔레그램은 나갔는데 맡은 세션에 아직 넘기지 않은 접수 여유. 맡은 세션이 없거나, 준비가 끝났거나, 마감이 지났으면 뺀다. */
+function 세션글대기(볼, 상태, 지금) {
+  const out = [];
+  for (const x of 볼) {
+    const s = 상태.sessions?.[`접수:${x.id}`] || {};
+    if (!s.알린단계 || s.준비끝 || !x.주인세션.length) continue;
+    if (s.세션글단계 && 접수순위(s.세션글단계) >= 접수순위(s.알린단계)) continue;
+    const 끝 = 마감시각(x.마감);
+    const 남은 = (끝 - +지금) / 36e5;
+    if (!(남은 > 0)) continue;
+    out.push({ ...x, 남은시간: Math.round(남은 * 10) / 10, 마감시각: new Date(끝).toISOString(), 단계: s.알린단계 });
   }
   return out.sort((a, b) => a.남은시간 - b.남은시간);
 }
@@ -242,21 +266,104 @@ function 열린목록(보관함, 지금) {
   return { 열린: 지도.열린영상(통합, 현황, 지도.오늘(지금), 지금, 자격판정), 지도주소: 설정.artifact_url || '' };
 }
 
+const 보내기 = 글 => require('./텔레그램승인.js').예약알림보내기(글, process.env, { 한도ms: 150000 });
+
+/** 바꾼 칸만 지금 파일에 다시 얹어 쓴다. 텔레그램을 보내는 몇 분 사이에 다른 회차가 같은 파일을 고쳤어도 그 칸을 지우지 않는다. */
+function 상태반영(상태경로, 고침) {
+  if (!고침.length) return;
+  const 새 = 읽기JSON(상태경로, { schema: 'synk-contest-stall-v1', sessions: {} });
+  for (const [키, 칸] of 고침) Object.assign((새.sessions ||= {})[키] ||= {}, 칸);
+  쓰기JSON(상태경로, 새);
+}
+
+function 적기(상태, 고침, 키, 칸) {
+  Object.assign(상태.sessions[키] ||= {}, 칸);
+  고침.push([키, 칸]);
+}
+
+function 급한공고보내기(보관함, 상태, 지금, 고침) {
+  const { 열린, 지도주소 } = 열린목록(보관함, 지금);
+  const 낼것 = 급한공고(열린, 상태, 지금);
+  if (!낼것.length) return { 보냄: 0 };
+  const 결과 = 보내기(급한글(낼것, 지도주소));
+  if (!결과.ok) return { 보냄: 0, 오류: 결과.error || '텔레그램을 보내지 못했다', 공고: 낼것.map(x => x.이름) };
+  for (const x of 낼것) 적기(상태, 고침, `급한공고:${x.id}`, { 알린단계: x.단계, 알린때: 지금.toISOString(), 이름: x.이름 });
+  return { 보냄: 낼것.length, method: 결과.method, 공고: 낼것.map(x => `${x.이름} (${x.단계} 안쪽)`) };
+}
+
+/**
+ * 새 단계에 든 공모를 텔레그램 한 통으로 보낸다. 세션글낼까가 참이면(매시 감시) 아직 넘기지 않은 세션 글을 내고 넘긴 단계를 적는다.
+ * 거짓이면(AI 없는 회차) 세션 글은 남겨 두고 기다리는 공모 이름만 낸다. 텔레그램이 실패해도 앞서 알린 공모의 세션 글은 낸다.
+ */
+function 접수여유보내기(볼, 상태, 지금, 고침, 세션글낼까) {
+  const 낼것 = 접수여유(볼, 상태, 지금);
+  const out = { 보냄: 0, 공모: 낼것.map(x => `${x.이름} (${x.단계} 안쪽)`) };
+  if (낼것.length) {
+    const 결과 = 보내기(접수글(낼것));
+    if (결과.ok) {
+      for (const x of 낼것) 적기(상태, 고침, `접수:${x.id}`, { 알린단계: x.단계, 알린때: 지금.toISOString(), 이름: x.이름 });
+      Object.assign(out, { 보냄: 낼것.length, method: 결과.method });
+    } else out.오류 = 결과.error || '텔레그램을 보내지 못했다';
+  }
+  const 대기 = 세션글대기(볼, 상태, 지금);
+  if (!세션글낼까) return { ...out, 세션글대기: 대기.map(x => x.이름) };
+  for (const x of 대기) 적기(상태, 고침, `접수:${x.id}`, { 세션글단계: x.단계 });
+  return { ...out, 세션글: 대기.flatMap(x => x.주인세션.map(session_id => ({ session_id, 공모: x.이름, 글: 접수세션글(x) }))) };
+}
+
+const 예약이름 = 'SYNK 공모 알림';
+const 예약간격분 = 30;
+
+/** 매시 감시(:17 앞뒤)와 겹치지 않게 :05 · :35에 돈다. 운영 사본이 있으면 그 코드를 건다(세션이 고치는 작업본을 예약이 돌리지 않게). */
+function 예약명령(지금 = new Date()) {
+  let 자리 = path.resolve(__dirname, '..');
+  try {
+    const f = require('./운영사본.js').찾기(__dirname);
+    자리 = f.운영사본 && fs.existsSync(f.운영사본) ? f.운영사본 : (f.공용작업본 || 자리);
+  } catch {}
+  const 파이썬 = path.join(process.env.LOCALAPPDATA || '', 'Python', 'pythoncore-3.14-64', 'pythonw.exe');
+  const 따옴 = s => `'${String(s).replace(/'/g, "''")}'`;
+  const 인자 = `-X utf8 -B "${path.join(자리, 'tools', '숨김실행.py')}" --한도 600 "${path.join(자리, 'tools', '공모멈춤감시.js')}" --알림회차`;
+  const 시작 = new Date(지금); 시작.setSeconds(0, 0);
+  do 시작.setMinutes(시작.getMinutes() + 1); while (시작.getMinutes() % 30 !== 5);
+  const 두 = n => String(n).padStart(2, '0');
+  const 시작글 = `${시작.getFullYear()}-${두(시작.getMonth() + 1)}-${두(시작.getDate())} ${두(시작.getHours())}:${두(시작.getMinutes())}`;
+  return {
+    자리, 파이썬, 인자, 시작글,
+    ps: [
+      `$a = New-ScheduledTaskAction -Execute ${따옴(파이썬)} -Argument ${따옴(인자)} -WorkingDirectory ${따옴(자리)}`,
+      `$t = New-ScheduledTaskTrigger -Once -At ${따옴(시작글)} -RepetitionInterval (New-TimeSpan -Minutes ${예약간격분})`,
+      '$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew -Priority 5',
+      `Register-ScheduledTask -TaskName ${따옴(예약이름)} -Action $a -Trigger $t -Settings $s -Description ${따옴('맡은 세션 없는 급한 AI 영상 공고와 마감 24 · 6 · 2시간 안쪽 접수 여유를 텔레그램으로 알린다(AI 없음). tools/공모멈춤감시.js --알림회차')} -Force | Out-Null`,
+      `(Get-ScheduledTask -TaskName ${따옴(예약이름)}).State`,
+    ].join('; '),
+  };
+}
+
+function 예약등록(실행) {
+  const m = 예약명령();
+  if (!fs.existsSync(m.파이썬)) { console.error(`pythonw를 못 찾았다: ${m.파이썬}`); return 1; }
+  if (!실행) {
+    console.log(`[미리 보기] 작업 스케줄러 「${예약이름}」 — ${m.시작글}부터 ${예약간격분}분마다 창 없이\n  ${m.파이썬} ${m.인자}\n  (작업 폴더 ${m.자리})\n--실행을 붙이면 건다.`);
+    return 0;
+  }
+  const r = require('node:child_process').spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', m.ps], { encoding: 'utf8', windowsHide: true });
+  console.log(String(r.stdout || '').trim() || String(r.stderr || '').trim());
+  return r.status === 0 ? 0 : 1;
+}
+
 function main(argv) {
+  if (argv[0] === '예약등록') return 예약등록(argv.includes('--실행'));
   const 보관함 = 값(argv, '--보관함') || 기본보관함;
   const 지금 = 값(argv, '--지금') ? new Date(값(argv, '--지금')) : new Date();
   const 상태경로 = path.join(보관함, 상태파일);
   const 상태 = 읽기JSON(상태경로, { schema: 'synk-contest-stall-v1', sessions: {} });
   if (argv.includes('--급한공고알림')) {
-    const { 열린, 지도주소 } = 열린목록(보관함, 지금);
-    const 낼것 = 급한공고(열린, 상태, 지금);
-    if (!낼것.length) { console.log(JSON.stringify({ 보냄: 0 })); return 0; }
-    const 결과 = require('./텔레그램승인.js').예약알림보내기(급한글(낼것, 지도주소), process.env, { 한도ms: 150000 });
-    if (!결과.ok) { console.log(JSON.stringify({ 보냄: 0, 오류: 결과.error || '텔레그램을 보내지 못했다', 공고: 낼것.map(x => x.이름) })); return 1; }
-    for (const x of 낼것) Object.assign(상태.sessions[`급한공고:${x.id}`] ||= {}, { 알린단계: x.단계, 알린때: 지금.toISOString(), 이름: x.이름 });
-    쓰기JSON(상태경로, 상태);
-    console.log(JSON.stringify({ 보냄: 낼것.length, method: 결과.method, 공고: 낼것.map(x => `${x.이름} (${x.단계} 안쪽)`) }, null, 1));
-    return 0;
+    const 고침 = [];
+    const r = 급한공고보내기(보관함, 상태, 지금, 고침);
+    상태반영(상태경로, 고침);
+    console.log(JSON.stringify(r));
+    return r.오류 ? 1 : 0;
   }
   const 현황 = 읽기JSON(path.join(보관함, '신청현황.json'), { items: [] });
   const 볼 = 볼것(현황, 지금);
@@ -270,15 +377,20 @@ function main(argv) {
     return 0;
   }
   if (argv.includes('--접수여유알림')) {
-    const 낼것 = 접수여유(볼, 상태, 지금);
-    if (!낼것.length) { console.log(JSON.stringify({ 보냄: 0, 세션글: [] })); return 0; }
-    const 결과 = require('./텔레그램승인.js').예약알림보내기(접수글(낼것), process.env, { 한도ms: 150000 });
-    if (!결과.ok) { console.log(JSON.stringify({ 보냄: 0, 오류: 결과.error || '텔레그램을 보내지 못했다', 공모: 낼것.map(x => x.이름) })); return 1; }
-    for (const x of 낼것) Object.assign(상태.sessions[`접수:${x.id}`] ||= {}, { 알린단계: x.단계, 알린때: 지금.toISOString(), 이름: x.이름 });
-    쓰기JSON(상태경로, 상태);
-    console.log(JSON.stringify({ 보냄: 낼것.length, method: 결과.method, 공모: 낼것.map(x => `${x.이름} (${x.단계} 안쪽)`),
-      세션글: 낼것.flatMap(x => x.주인세션.map(session_id => ({ session_id, 공모: x.이름, 글: 접수세션글(x) }))) }, null, 1));
-    return 0;
+    const 고침 = [];
+    const r = 접수여유보내기(볼, 상태, 지금, 고침, true);
+    상태반영(상태경로, 고침);
+    console.log(JSON.stringify(r));
+    return r.오류 ? 1 : 0;
+  }
+  if (argv.includes('--알림회차')) {
+    const 고침 = [];
+    let 급;
+    try { 급 = 급한공고보내기(보관함, 상태, 지금, 고침); } catch (e) { 급 = { 보냄: 0, 오류: String(e.message || e).slice(0, 300) }; }
+    const 접 = 접수여유보내기(볼, 상태, 지금, 고침, false);
+    상태반영(상태경로, 고침);
+    console.log(JSON.stringify({ 지금: 지금.toISOString(), 급한공고: 급, 접수여유: 접 }));
+    return 급.오류 || 접.오류 ? 1 : 0;
   }
   for (const [옵션, 칸] of [['--깨움', '깨운때'], ['--알림', '알린때']]) {
     if (!argv.includes(옵션)) continue;
@@ -302,8 +414,9 @@ function main(argv) {
   try { 급한 = 급한공고(열린목록(보관함, 지금).열린, 상태, 지금).map(x => `${x.이름} (${x.단계} 안쪽, ${남은글(x.남은시간)})`); }
   catch (e) { 급한공고오류 = String(e.message || e).slice(0, 300); }
   const 접수 = 접수여유(볼, 상태, 지금).map(x => `${x.이름} (${x.단계} 안쪽, ${남은글(x.남은시간)})`);
+  const 대기 = 세션글대기(볼, 상태, 지금).map(x => `${x.이름} (${x.단계} 알림을 세션에 아직 못 넘김)`);
   console.log(JSON.stringify({ 지금: 지금.toISOString(), 볼것: 볼, 볼세션: 세션들, 주인없음: 볼.filter(x => !x.주인세션.length).map(x => x.이름), 급한공고: 급한,
-    접수여유: 접수, ...(급한공고오류 && { 급한공고오류 }) }, null, 1));
+    접수여유: 접수, 세션글대기: 대기, ...(급한공고오류 && { 급한공고오류 }) }, null, 1));
   return 0;
 }
 
@@ -311,4 +424,4 @@ if (require.main === module) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exitCode = 1; }
 }
 
-module.exports = { 마감시각, 볼것, 판정, 문턱분, 급한공고, 급한글, 열린마감시각, 접수여유, 접수글, 접수세션글, main };
+module.exports = { 마감시각, 볼것, 판정, 문턱분, 급한공고, 급한글, 열린마감시각, 접수여유, 세션글대기, 접수글, 접수세션글, 예약명령, 예약이름, main };
