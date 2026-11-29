@@ -22,7 +22,8 @@
  *   잇는 법: 줄의 md 링크를 docs/_ops 자리에서 풀거나 경로를 글자로 품으면 잇고, 태그 · 제목 첫 마디가 그 곳의 이름(그 곳의 경로를 품은 행 · 줄의 첫 마디)과
  *   같거나 앞머리면 잇는다. 지금 문맥(마지막 압축 뒤 기록 끝 4MB)에 이미 있는 것은 뺀다. 압축 직후에는 새 경계 줄이 아직 기록에 없으므로 문맥을 비운 것으로 본다.
  *   글은 압축 · 이어 받기 4,000자, 새 말 1,500자까지. 넣을 것이 없으면 아무것도 내지 않는다. AI가 요약하지 않는다(트랙 · 결정 표 · git 원문 조각만).
- *   새 말(UserPromptSubmit): 10분 안에 본 적이 있으면 바로 끝난다. 그 뒤로 그 곳 · 결정 표 · 트랙이 바뀌지 않았으면 기록을 읽지 않는다.
+ *   새 말(UserPromptSubmit): 10분 안에 본 적이 있으면 바로 끝난다. 그 뒤에는 세션 색인을 갱신한다. 고친 곳이 없으면 git 없이 끝난다.
+ *   결정과 트랙은 한 배치로 읽는다. 같은 Git blob의 파싱 결과와 검증된 판의 문서 목록을 상태 폴더에서 재사용한다.
  *   말이 남은 일 · 일정 · 유호님 차례를 물으면(「나머지 작업 … 얼마나 걸릴것같아?」) 새것이 없어도 그 곳의 트랙 줄을 다시 넣는다(30분 안에 넣었으면 뺀다).
  *   운영 사본이 30분 넘게 origin을 따라가지 못했으면 그 사실 한 줄만 넣는다. 늘 끝 코드 0, git 한 번에 5초 — 이 훅 때문에 세션이 멈추지 않는다.
  *   상태 · 기록: %LOCALAPPDATA%/synk/지금상태/<session_id>.json · 기록.jsonl(훅마다 한 줄 — 걸린 ms · 넣은 수 · 실패 까닭, 14일 지난 상태는 지운다).
@@ -39,6 +40,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { 칸나누기 } = require('./lib/표.js');
+const { 기록색인읽기 } = require('./lib/지금상태기록.js');
+const { 판문서읽기 } = require('./lib/지금상태판.js');
 
 const MARK = '〔지금 상태〕';
 const TAIL_BYTES = 24 * 1024 * 1024;
@@ -55,32 +58,6 @@ const 상태폴더 = () => process.env.SYNK_지금상태폴더 || path.join(proc
 const 저장소뿌리 = () => path.resolve(process.env.SYNK_지금상태뿌리 || path.join(__dirname, '..'));
 
 // ── 세션 기록 ────────────────────────────────────────────────────────────
-
-function 끝읽기(file, bytes = TAIL_BYTES) {
-  try {
-    const size = fs.statSync(file).size;
-    const fd = fs.openSync(file, 'r');
-    try {
-      const n = Math.min(size, bytes);
-      const buf = Buffer.alloc(n);
-      fs.readSync(fd, buf, 0, n, size - n);
-      return buf.toString('utf8');
-    } finally { fs.closeSync(fd); }
-  } catch { return ''; }
-}
-
-/** 기록의 첫 시각 — 끝 24MB 앞에 세션 시작이 있을 수 있어 머리만 따로 읽는다. */
-function 첫시각(file) {
-  try {
-    const fd = fs.openSync(file, 'r');
-    try {
-      const buf = Buffer.alloc(256 * 1024);
-      const n = fs.readSync(fd, buf, 0, buf.length, 0);
-      const m = /"timestamp":"([^"]+)"/.exec(buf.toString('utf8', 0, n));
-      return m ? m[1] : null;
-    } finally { fs.closeSync(fd); }
-  } catch { return null; }
-}
 
 /** JSONL 글 → [{ o, raw }]. 잘린 첫 줄 · 그림이 든 큰 줄은 버린다. */
 function 기록풀기(text) {
@@ -187,10 +164,27 @@ function 명령경로들(명령, 바탕) {
   return { 바탕, 길들 };
 }
 
-/**
- * 도구들 → [{ 곳, 점수, 고침 }] 점수 순. 고친 흔적(Edit · Write · 바로올리기에 준 경로)이 한 번은 있어야 곳이다.
- * 점수: 고침 3점, 읽기와 그 밖의 명령 속 경로 1점. 가장 높은 곳의 10%에 못 미치면 뺀다.
- */
+function 도구경로({ 기록경로, 이름, 입력, cwd }) {
+  if (기록경로) return 기록경로;
+  let 바탕 = cwd ? 저장소안(cwd) : '';
+  let 고침 = 쓰는도구.has(이름), 경로;
+  if (고침) 경로 = [입력.file_path || 입력.notebook_path];
+  else if (읽는도구.has(이름)) 경로 = [입력.file_path || 입력.path];
+  else if (typeof 입력.command === 'string') {
+    고침 = /바로올리기\.js|내커밋\.js/.test(입력.command);
+    const r = 명령경로들(입력.command, 바탕);
+    바탕 = r.바탕;
+    경로 = r.길들;
+  } else return [];
+  const 결과 = [];
+  for (const p of 경로) {
+    const 상대 = 저장소상대(p, 바탕);
+    if (곳으로(상대)) 결과.push([상대, 고침]);
+  }
+  return 결과;
+}
+
+/** 도구가 고친 곳을 점수순으로 고른다. 쓰기는 3점, 읽기와 그 밖의 명령 속 경로는 1점이다. */
 function 곳찾기(도구들) {
   const 점수 = new Map(), 고침 = new Map(), 길점수 = new Map(), 길고침 = new Map();
   const 더 = (rel, n, 고친것) => {
@@ -199,16 +193,8 @@ function 곳찾기(도구들) {
     const 길 = rel.replace(/\/+$/, ''); 길점수.set(길, (길점수.get(길) || 0) + n);
     if (고친것) 길고침.set(길, (길고침.get(길) || 0) + 1);
   };
-  for (const { 이름, 입력, cwd } of 도구들) {
-    const 바탕 = cwd ? 저장소안(cwd) : '';
-    if (쓰는도구.has(이름)) { 더(저장소상대(입력.file_path || 입력.notebook_path, 바탕), 3, true); continue; }
-    if (읽는도구.has(이름)) { 더(저장소상대(입력.file_path || 입력.path, 바탕), 1, false); continue; }
-    if (typeof 입력.command === 'string') {
-      const 올림 = /바로올리기\.js|내커밋\.js/.test(입력.command);
-      const r = 명령경로들(입력.command, 바탕);
-      for (const w of r.길들) 더(저장소상대(w, r.바탕), 올림 ? 3 : 1, 올림);
-    }
-  }
+  for (const 도구 of 도구들)
+    for (const [길, 고친것] of 도구경로(도구)) 더(길, 고친것 ? 3 : 1, 고친것);
   const 줄 = [...점수].map(([곳, n]) => ({ 곳, 점수: n, 고침: 고침.get(곳) || 0, 길점수, 길고침 })).filter((x) => x.고침 > 0)
     .sort((a, b) => b.점수 - a.점수 || a.곳.localeCompare(b.곳, 'ko'));
   const 높 = 줄.length ? 줄[0].점수 : 0;
@@ -342,12 +328,20 @@ function 바늘(글, { 끝 = false } = {}) {
   return JSON.stringify((끝 ? g.slice(-40) : g.slice(0, 40)).join('')).slice(1, -1);
 }
 
-const 들었나 = (곳글, 조각) => !!조각 && 곳글.includes(조각);
-
 // ── git ──────────────────────────────────────────────────────────────────
 
-function git만들기(뿌리) {
-  return (args) => execFileSync('git', ['-C', 뿌리, ...args], { encoding: 'utf8', timeout: 5000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+function git만들기(뿌리, 통계 = {}) {
+  return (args, { input, encoding = 'utf8' } = {}) => {
+    try {
+      return execFileSync('git', ['-C', 뿌리, ...args], { input, encoding, timeout: 5000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'ignore'] });
+    } catch (e) {
+      if (e.code === 'ETIMEDOUT') {
+        통계.git시간초과 = (통계.git시간초과 || 0) + 1;
+        (통계.시간초과명령 ||= []).push(args[0]);
+      }
+      throw e;
+    }
+  };
 }
 
 function 판읽기(git, 판, 경로) { try { return git(['show', `${판}:${경로}`]); } catch { return ''; } }
@@ -357,7 +351,7 @@ function 그때판(git, 판, 때) {
 }
 
 function 커밋들(git, 기준, 판, 곳들) {
-  if (!곳들.length) return [];
+  if (!곳들.length || 기준 === 판) return [];
   let 글 = '';
   try { 글 = git(['log', '--format=%H%x1f%ct%x1f%s', '--no-merges', 기준 ? `${기준}..${판}` : 판, '-n', '300', '--', ...곳들]); } catch { return []; }
   return 글.split('\n').filter(Boolean).map((l) => { const [해시, ct, 제목] = l.split('\x1f'); return { 해시, 때: Number(ct) * 1000, 제목: 제목 || '' }; });
@@ -365,12 +359,32 @@ function 커밋들(git, 기준, 판, 곳들) {
 
 function 판때(git, 판) { try { return Number(git(['show', '-s', '--format=%ct', 판]).trim()) * 1000 || null; } catch { return null; } }
 
-/** 운영 사본이 origin을 마지막으로 받은 때(FETCH_HEAD) — 모르면 null. */
-function 받은때(git, 뿌리) {
+// 운영 사본은 분리된 HEAD 워크트리다. FETCH_HEAD와 HEAD는 각 워크트리에 따로 있다.
+function git폴더(뿌리) {
+  if (process.env.GIT_DIR) return path.resolve(뿌리, process.env.GIT_DIR);
+  const p = path.join(뿌리, '.git');
+  if (fs.statSync(p).isDirectory()) return p;
+  const m = /^gitdir: (.+)$/m.exec(fs.readFileSync(p, 'utf8').trim());
+  if (!m) throw new Error('git 작업 사본 경로를 읽지 못했다');
+  return path.resolve(뿌리, m[1].trim());
+}
+
+function 받은때(폴더) {
+  try { return fs.statSync(path.join(폴더, 'FETCH_HEAD')).mtimeMs; } catch { return null; }
+}
+
+function 파일판(폴더) {
+  const head = fs.readFileSync(path.join(폴더, 'HEAD'), 'utf8').trim();
+  if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(head)) return head;
+  if (!head.startsWith('ref: refs/')) return null;
+  const ref = head.slice(5);
+  let 공용 = 폴더;
+  try { 공용 = path.resolve(폴더, fs.readFileSync(path.join(폴더, 'commondir'), 'utf8').trim()); } catch { /* 기본 사본 */ }
   try {
-    const p = git(['rev-parse', '--git-path', 'FETCH_HEAD']).trim();
-    return fs.statSync(path.isAbsolute(p) ? p : path.join(뿌리, p)).mtimeMs;
-  } catch { return null; }
+    const 값 = fs.readFileSync(path.join(공용, ref), 'utf8').trim();
+    if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(값)) return 값;
+  } catch { /* packed-refs */ }
+  try { return fs.readFileSync(path.join(공용, 'packed-refs'), 'utf8').split(/\r?\n/).find(l => l.endsWith(' ' + ref))?.split(' ')[0] || null; } catch { return null; }
 }
 
 // ── 고르기 · 글 ──────────────────────────────────────────────────────────
@@ -463,13 +477,16 @@ function 밖글(밖, { 모두, 몫 }) {
  */
 function 고를것({ 방식, 세션, 곳들, 결정지금, 결정기준, 트랙지금, 트랙기준, 커밋목록, 다시 = false, 말 = '', 밖모두: 밖모두값 = null, 결정기준밖 }) {
   if (!곳들.length) return null;
-  const 결정행 = 결정들(결정지금), 트랙줄 = 트랙들(트랙지금);
+  const 결정행으로 = x => Array.isArray(x) ? x : 결정들(x);
+  const 결정행 = 결정행으로(결정지금), 트랙줄 = Array.isArray(트랙지금) ? 트랙지금 : 트랙들(트랙지금);
   const 이름표 = new Map(곳들.map((곳) => [곳, 이름모으기(곳, [...결정행, ...트랙줄])]));
-  const 기준열쇠 = new Set(결정들(결정기준).map((r) => r.열쇠));
+  const 기준열쇠 = new Set(결정행으로(결정기준).map((r) => r.열쇠));
   // 이 곳 밖의 결정은 기준이 따로일 수 있다(판단 물음 — 모두를 넣은 마지막 때). 주지 않으면 같은 기준
-  const 밖기준열쇠 = 결정기준밖 === undefined ? 기준열쇠 : new Set(결정들(결정기준밖).map((r) => r.열쇠));
-  const 기준트랙 = new Set(String(트랙기준 || '').split(/\r?\n/));
-  const 문맥에 = (글, 끝도) => 들었나(세션.문맥글, 바늘(글)) && (!끝도 || 들었나(세션.문맥글, 바늘(글, { 끝: true })));
+  const 밖기준열쇠 = 결정기준밖 === undefined ? 기준열쇠 : new Set(결정행으로(결정기준밖).map((r) => r.열쇠));
+  const 기준트랙 = new Set(Array.isArray(트랙기준) ? 트랙기준.map(r => r.줄) : String(트랙기준 || '').split(/\r?\n/));
+  const 포함 = 세션.문맥포함 || (조각 => 세션.문맥글.includes(조각));
+  const 들었나 = 조각 => !!조각 && 포함(조각);
+  const 문맥에 = (글, 끝도) => 들었나(바늘(글)) && (!끝도 || 들었나(바늘(글, { 끝: true })));
 
   const 트랙후보 = [];
   for (const r of 트랙줄) {
@@ -497,7 +514,7 @@ function 고를것({ 방식, 세션, 곳들, 결정지금, 결정기준, 트랙�
   결정후보.sort((a, b) => b.r.날.localeCompare(a.r.날) || a.r.번호 - b.r.번호);
   밖후보.sort((a, b) => (b.공통 - a.공통) || b.r.날.localeCompare(a.r.날) || a.r.번호 - b.r.번호);
 
-  const 커밋후보 = (커밋목록 || []).filter((c) => !세션.문맥글.includes(c.해시.slice(0, 9))).sort((a, b) => b.때 - a.때);
+  const 커밋후보 = (커밋목록 || []).filter((c) => !포함(c.해시.slice(0, 9))).sort((a, b) => b.때 - a.때);
   if (!트랙후보.length && !결정후보.length && !커밋후보.length && !밖후보.length) return null;
   return { 곳들, 유호님: 트랙후보.filter((x) => x.r.유호님차례), 트랙: 트랙후보.filter((x) => !x.r.유호님차례), 결정: 결정후보, 커밋: 커밋후보, 밖: 밖후보, 밖모두 };
 }
@@ -545,7 +562,14 @@ function 글만들기(고름, { 판, 판시각, 방식 = '시작' }) {
 
 function 상태길(id) { return path.join(상태폴더(), `${String(id).replace(/[^A-Za-z0-9_-]/g, '_')}.json`); }
 function 상태읽기(id) { try { return JSON.parse(fs.readFileSync(상태길(id), 'utf8')); } catch { return {}; } }
-function 상태쓰기(id, s) { try { fs.mkdirSync(상태폴더(), { recursive: true }); fs.writeFileSync(상태길(id), JSON.stringify(s)); } catch { /* 상태를 못 써도 멈추지 않는다 */ } }
+function 상태쓰기(id, s) {
+  const 파일 = 상태길(id), 임시 = 파일 + '.' + process.pid + '.tmp';
+  try {
+    fs.mkdirSync(상태폴더(), { recursive: true });
+    fs.writeFileSync(임시, JSON.stringify(s), { mode: 0o600 });
+    fs.renameSync(임시, 파일);
+  } catch { try { fs.unlinkSync(임시); } catch { /* 상태를 못 써도 멈추지 않는다 */ } }
+}
 
 /** 훅마다 한 줄 — 「돌았다」와 「넣을 것이 없었다」를 가른다(D9). 하루 한 번 14일 지난 상태 파일을 지운다. */
 function 기록남기기(줄) {
@@ -559,7 +583,7 @@ function 기록남기기(줄) {
     if (Date.now() - 앞 > 864e5) {
       fs.writeFileSync(표, '');
       for (const f of fs.readdirSync(폴더)) {
-        if (!f.endsWith('.json')) continue;
+        if (!f.endsWith('.json') && !f.startsWith('.판문서-v')) continue;
         const p = path.join(폴더, f);
         if (Date.now() - fs.statSync(p).mtimeMs > 14 * 864e5) fs.rmSync(p, { force: true });
       }
@@ -577,7 +601,7 @@ const synk세션인가 = (cwd) => 저장소안(cwd) != null;
  * 한 번 — { 글, 상태, 고름, 까닭 } (글이 없으면 null). 되짚기와 시험이 「지금」 · 기록 · 판 · 상태를 넣어 부른다.
  *   기록: [{o, raw}] (그때까지, 끝 24MB), 시작때: 세션 첫 시각, 판: 지금 판(커밋), git: git 함수, 말: 사람 말(새 말일 때).
  */
-function 한번({ 사건, source, 기록, 시작때, 지금, 판, 판시각 = null, git, 상태 = {}, 말 = '', 기록크기 = null }) {
+function 한번({ 사건, source, 기록, 시작때, 지금, 판, 판시각 = null, git, 상태 = {}, 말 = '', 기록크기 = null, 세션자료, 문서읽기 }) {
   const 방식 = 사건 === 'UserPromptSubmit' ? '말' : '시작';
   const 새상태 = { ...상태 };
   const 시작 = Date.parse(시작때 || '') || 지금;
@@ -585,28 +609,31 @@ function 한번({ 사건, source, 기록, 시작때, 지금, 판, 판시각 = nu
   const 다시 = 방식 === '말' && 남은일물음.test(String(말 || '')) && 늦음;
   // 판단을 묻는 말은 10분 간격을 기다리지 않는다(30분 안에 넣었으면 기다린다) — 그 말 바로 앞에 다른 일의 새 결정 제목이 필요하다
   const 넓게 = 방식 === '말' && 넓은물음.test(String(말 || '')) && 늦음;
-  if (방식 === '말') {
-    if (Date.parse(상태.본때 || '') > 지금 - 말간격 && !다시 && !넓게) return { 글: null, 상태: 새상태, 까닭: '간격' };
-    // 곳 · 결정 표 · 트랙이 마지막으로 본 판 뒤로 바뀌지 않았으면 기록을 읽지 않는다.
-    // 다만 그 뒤로 기록이 크게 자랐으면 세션이 다른 곳을 고치기 시작했을 수 있어 다시 읽는다(GA4)
-    const 자람 = 기록크기 == null ? 0 : Number.isFinite(상태.기록크기) ? 기록크기 - 상태.기록크기 : Infinity;
-    if (상태.본판 && Array.isArray(상태.곳들) && 상태.곳들.length && !다시 && !넓게 && 자람 <= 기록자람) {
-      let 바뀐 = 'x';
-      try { 바뀐 = git(['diff', '--name-only', `${상태.본판}..${판}`, '--', ...상태.곳들, 'docs/_ops/결정.md', 'docs/_ops/트랙.md']).trim(); } catch { 바뀐 = 'x'; }
-      if (!바뀐) { 새상태.본때 = new Date(지금).toISOString(); 새상태.본판 = 판; return { 글: null, 상태: 새상태, 까닭: '바뀐 것 없음' }; }
-    }
-  }
+  if (방식 === '말' && Date.parse(상태.본때 || '') > 지금 - 말간격 && !다시 && !넓게) return { 글: null, 상태: 새상태, 까닭: '간격' };
   새상태.본때 = new Date(지금).toISOString();
-  새상태.본판 = 판;
-  if (기록크기 != null) 새상태.기록크기 = 기록크기;
-  // 압축 직후(compact)와 첫 시작에는 새 경계 줄이 아직 기록에 없다 — 앞 문맥을 「지금 문맥」으로 보면 방금 잊은 것을 뺀다(D1)
-  const 세션 = 세션읽기(기록, { 문맥비움: 방식 === '시작' && source !== 'resume' });
+  const 세션 = 세션자료 || 세션읽기(기록, { 문맥비움: 방식 === '시작' && source !== 'resume' });
   const 찾은곳 = 곳찾기(세션.도구들);
+  if (찾은곳.length && !판) 판 = git(['rev-parse', 'HEAD']).trim();
+  새상태.본판 = 판;
+  const 자람 = 기록크기 == null ? 0 : Number.isFinite(상태.기록크기) ? 기록크기 - 상태.기록크기 : Infinity;
+  delete 새상태.보류판;
+  if (방식 === '말' && !다시 && !넓게 && 상태.본판 && 상태.곳들?.length && 자람 <= 기록자람) {
+    // 최근 24MB에서 옛 곳이 막 사라진 회차도 출력은 비어 있다. git을 띄우지 않고
+    // 그때의 diff를 다음 유효 회차로 미룬다. 중간에 바뀌었다 돌아온 판도 각각 확인한다.
+    const 판들 = [...(상태.보류판 || []), 상태.본판];
+    if (판들.at(-1) !== 판) 판들.push(판);
+    if (!찾은곳.length) {
+      if (판들.length > 1) 새상태.보류판 = 판들.slice(0, -1);
+      return { 글: null, 상태: 새상태, 까닭: 판들.length > 1 ? '곳 없음' : '바뀐 것 없음' };
+    }
+    try {
+      const 경로 = [...상태.곳들, 'docs/_ops/결정.md', 'docs/_ops/트랙.md'];
+      if (!판들.slice(1).some((끝, i) => git(['diff', '--name-only', `${판들[i]}..${끝}`, '--', ...경로]).trim()))
+        return { 글: null, 상태: 새상태, 까닭: '바뀐 것 없음' };
+    } catch { /* 비교할 수 없는 옛 판이면 다시 고른다 */ }
+  }
+  if (기록크기 != null) 새상태.기록크기 = 기록크기;
   if (!찾은곳.length) { 새상태.곳들 = []; return { 글: null, 상태: 새상태, 까닭: '곳 없음' }; }
-  const 트랙지금 = 판읽기(git, 판, 'docs/_ops/트랙.md');
-  const 트랙줄 = 트랙들(트랙지금);
-  const 곳들 = [...new Set(찾은곳.map((x) => 곳좁히기(x.곳, x.길점수, 트랙줄, x.길고침)))];
-  새상태.곳들 = 곳들;
   const 기준때 = 방식 === '말' ? (Date.parse(상태.넣은때 || '') || Date.parse(세션.지난주입 || '') || 시작) : 시작;
   const 기준 = 그때판(git, 판, new Date(기준때).toISOString());
   // 이 곳 밖의 일은 「모두」를 넣은 마지막 때(없으면 세션 시작) 뒤의 것 — 보통 말에서 공통 규칙만 넣고 지나간 다른 일의 결정도
@@ -614,14 +641,19 @@ function 한번({ 사건, source, 기록, 시작때, 지금, 판, 판시각 = nu
   const 밖모두 = 방식 === '시작' || 넓은물음.test(String(말 || ''));
   const 밖기준때 = 방식 === '말' && 밖모두 ? (Date.parse(상태.밖넣은때 || '') || 시작) : 기준때;
   const 밖기준 = 밖기준때 === 기준때 ? 기준 : 그때판(git, 판, new Date(밖기준때).toISOString());
-  const 고름 = 고를것({
-    방식, 세션, 곳들, 다시, 말, 밖모두,
+  const 문서 = 문서읽기 ? 문서읽기({ git, 판, 기준, 밖기준, 결정들, 트랙들 }) : {
     결정지금: 판읽기(git, 판, 'docs/_ops/결정.md'), 결정기준: 기준 ? 판읽기(git, 기준, 'docs/_ops/결정.md') : '',
     결정기준밖: 밖기준 === 기준 ? undefined : 밖기준 ? 판읽기(git, 밖기준, 'docs/_ops/결정.md') : '',
-    트랙지금, 트랙기준: 기준 ? 판읽기(git, 기준, 'docs/_ops/트랙.md') : '',
+    트랙지금: 판읽기(git, 판, 'docs/_ops/트랙.md'), 트랙기준: 기준 ? 판읽기(git, 기준, 'docs/_ops/트랙.md') : '',
+  };
+  const 트랙줄 = Array.isArray(문서.트랙지금) ? 문서.트랙지금 : 트랙들(문서.트랙지금);
+  const 곳들 = [...new Set(찾은곳.map((x) => 곳좁히기(x.곳, x.길점수, 트랙줄, x.길고침)))];
+  새상태.곳들 = 곳들;
+  const 고름 = 고를것({
+    방식, 세션, 곳들, 다시, 말, 밖모두, ...문서, 트랙지금: 트랙줄,
     커밋목록: 커밋들(git, 기준, 판, 곳들),
   });
-  const 글 = 고름 ? 글만들기(고름, { 판, 판시각, 방식 }) : null;
+  const 글 = 고름 ? 글만들기(고름, { 판, 판시각: 문서읽기 ? 문서.판시각 : 판시각, 방식 }) : null;
   if (!글) return { 글: null, 상태: 새상태, 까닭: '넣을 것 없음' };
   새상태.넣은때 = new Date(지금).toISOString();
   if (밖모두) 새상태.밖넣은때 = 새상태.넣은때;
@@ -639,26 +671,29 @@ function 훅(input) {
   // 새 말의 간격은 git · 기록을 읽기 전에 본다 — 대부분의 말은 node 시작만으로 끝난다
   if (사건 === 'UserPromptSubmit' && Date.parse(상태.본때 || '') > 지금 - 말간격 && !(다시 && !(Date.parse(상태.넣은때 || '') > 지금 - 다시넣기간격))) return null;
   const 뿌리 = 저장소뿌리();
-  const git = git만들기(뿌리);
-  const 줄 = { 때: new Date(지금).toISOString(), 세션: String(input.session_id).slice(0, 8), 사건, source: input.source || null };
-  let r;
+  const 줄 = { 때: new Date(지금).toISOString(), 세션: String(input.session_id).slice(0, 8), 사건, source: input.source || null, 측정판: 2 };
+  const git = git만들기(뿌리, 줄);
+  let r, 읽음;
   try {
-    const 판 = git(['rev-parse', 'HEAD']).trim();
-    const 받음 = process.env.SYNK_지금상태_받은때검사 === '0' ? null : 받은때(git, 뿌리);
+    const 폴더 = git폴더(뿌리);
+    const 받음 = 사건 === 'SessionStart' && process.env.SYNK_지금상태_받은때검사 !== '0' ? 받은때(폴더) : null;
     if (받음 && 지금 - 받음 > 낡은판 && 사건 === 'SessionStart') {
       r = { 글: `${MARK} 운영 사본이 ${한국(받음)} 뒤로 origin을 따라가지 못해 이 세션 일의 지금 기록을 넣지 못했다. 남은 일이나 유호님 차례를 말하기 전에 node tools/기록찾기.js <일 이름>으로 직접 본다.`, 상태: { ...상태, 본때: new Date(지금).toISOString() }, 까닭: '운영 사본 낡음' };
     } else {
-      let 기록크기 = null;
-      try { 기록크기 = fs.statSync(input.transcript_path).size; } catch { /* 크기를 모르면 지름길을 그대로 쓴다 */ }
-      r = 한번({ 사건, source: input.source, 기록: 기록풀기(끝읽기(input.transcript_path)), 시작때: 첫시각(input.transcript_path), 지금, 판, 판시각: 판때(git, 판), git, 상태, 말: input.prompt, 기록크기 });
+      const 색인파일 = path.join(상태폴더(), '.기록색인-' + path.basename(상태길(input.session_id)));
+      읽음 = 기록색인읽기(input.transcript_path, 색인파일, { 도구경로, 문맥비움: 사건 === 'SessionStart' && input.source !== 'resume' });
+      r = 한번({ 사건, source: input.source, 세션자료: 읽음.세션, 기록크기: 읽음.기록크기, 시작때: 읽음.시작때,
+        지금, 판: 파일판(폴더), git, 상태, 말: input.prompt,
+        문서읽기: 옵션 => 판문서읽기({ ...옵션, 상태폴더: 상태폴더(), git폴더: 폴더 }) });
     }
   } catch (e) {
     기록남기기({ ...줄, ms: Date.now() - 처음, 오류: String(e && e.message || e).slice(0, 200) });
     return null;
-  }
+  } finally { 읽음?.닫기(); }
   상태쓰기(input.session_id, r.상태);
   const 수 = r.고름 ? { 유호님: r.고름.유호님.length, 트랙: r.고름.트랙.length, 결정: r.고름.결정.length, 커밋: r.고름.커밋.length } : null;
-  기록남기기({ ...줄, ms: Date.now() - 처음, 까닭: r.까닭, 곳: (r.상태.곳들 || []).join(' · ') || null, 수, 글자: r.글 ? [...r.글].length : 0 });
+  const 곳 = r.까닭 === '곳 없음' ? null : (r.상태.곳들 || []).join(' · ') || null;
+  기록남기기({ ...줄, ms: Date.now() - 처음, 까닭: r.까닭, 곳, 수, 글자: r.글 ? [...r.글].length : 0 });
   return r.글 ? { 사건, 글: r.글 } : null;
 }
 
@@ -725,4 +760,4 @@ function main() {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { MARK, 훅, 한번, 고를것, 글만들기, 일이름, 밖글, 공통행, 세션읽기, 곳찾기, 곳좁히기, 곳으로, 저장소상대, 저장소안, 명령경로들, 기록풀기, 결정들, 트랙들, 첫마디, 이름맞음, 바늘, 줄길들, 되짚기, 남은일물음 };
+module.exports = { MARK, 훅, 한번, 고를것, 글만들기, 일이름, 밖글, 공통행, 세션읽기, 도구경로, 곳찾기, 곳좁히기, 곳으로, 저장소상대, 저장소안, 명령경로들, 기록풀기, 결정들, 트랙들, 첫마디, 이름맞음, 바늘, 줄길들, 되짚기, 남은일물음 };
