@@ -1090,7 +1090,12 @@ function startJudging() {
     st.classList.add('on'); play('chime');
     if (again) { P.mood('happy'); P.hop(); bubble('p', '✕가 줄었어요! 고친 보람이 있네요.'); }
     else { P.mood('firm'); bubble('p', `${b.weak.c.name}부터 고쳐 볼게요!`); }
-    cap(again ? `심사가 끝났습니다. ✕가 ${prevB.n.x}개에서 <b>${b.n.x}개</b>로 줄었습니다.` : `심사가 끝났습니다. 빠진 곳(✕)이 <b>${b.n.x}개</b>이고, 가장 약한 곳은 ${b.weak.c.name}입니다.`);
+    // 처음 심사의 자막은 ✕ 표시 수가 아니라 ✕가 나온 항목 수를 센다. 평가 항목은 「곳」이라 부르지 않는다(앱 자막과 같은 셈, 화면 검수 2회차 FA1 · FA2)
+    const xRows = b.rows.filter(r => r.n.x > 0).length, WORD = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+    cap(again ? `심사가 끝났습니다. ✕가 ${prevB.n.x}개에서 <b>${b.n.x}개</b>로 줄었습니다.`
+      : xRows ? `심사가 끝났습니다. ✕가 나온 항목이 <b>${WORD[xRows] || xRows}</b>이고, 가장 약한 항목은 ${b.weak.c.name}입니다.`
+      : b.weak.sev ? `심사가 끝났습니다. ✕가 나온 항목은 없고, 가장 약한 항목은 <b>${b.weak.c.name}</b>입니다.`
+      : '심사가 끝났습니다. <b>모든 항목을 갖췄습니다.</b>');
     room.querySelector('.stage-go').innerHTML = '<button class="go main" type="button" data-toresult>결과 보기</button><span class="lab">곧 결과 화면으로 넘어갑니다.</span>';
     const h1 = room.querySelector('.top .say');
     if (h1) h1.outerHTML = say('심사가 끝났습니다.', again ? '고친 곳이 표시에 들어갔습니다. 결과 화면에서 바뀐 칸을 볼 수 있어요.' : '결과 화면에서 항목별 표시와 한마디, 먼저 고칠 셋을 봅니다.', true);

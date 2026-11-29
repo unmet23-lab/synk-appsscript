@@ -3,7 +3,8 @@
  * 기획부 「사업계획서」(사업계획서_설계.md). 넣기 → 읽기 → 메모 고치기 → 새 파일로 저장.
  * 파일 읽기와 쓰기는 이 본체가 하고, AI는 tools.turn(도구 없는 차례)으로 칸만 채운다.
  * 저장 자리: features/bizplan/<부서>/list.json(손님이 고른 것), state.json(고름), reads/<시각>-<업무>.json(읽은 결과),
- *   draft.json(계획서가 없을 때 손님이 직접 쓴 일곱 장, 설계 14.2), scores/<시각>-<업무>.json(심사위원 점수, 설계 14.3)
+ *   draft.json(계획서가 없을 때 손님이 직접 쓴 일곱 장, 설계 14.2), scores/<시각>-<업무>.json(심사위원 점수, 설계 14.3),
+ *   compose/<시각>-<업무>.json(솔리오가 지은 계획서의 판, 설계 14.4 「짓기의 약속」)
  */
 const path=require('node:path');
 const {createHash,randomUUID}=require('node:crypto');
@@ -13,18 +14,23 @@ const syncOf=(io,name)=>io[name+'Sync']||fsSync[name+'Sync'];
 const ox=require('./office-ooxml.cjs');
 const ck=require('./office-bizplan-check.cjs');
 const sc=require('./office-bizplan-score.cjs');
+const cp=require('./office-bizplan-compose.cjs');
 
 const fail=(code,detail)=>Object.assign(new Error(code),{code,...(detail?{detail}:{})});
 const PLAN_EXT=new Set(['.docx','.md','.txt']);
 const DATA_EXT=new Set(['.txt','.md','.csv','.docx','.xlsx']);
 const LOCKED_EXT=new Set(['.hwp','.hwpx','.pdf','.doc','.docm']);
-const LIMIT={planBytes:10*1024*1024,planChars:200000,dataBytes:5*1024*1024,dataChars:400000,dataFiles:10,criteria:4000,userText:2000,reads:5,scores:5,writeChapter:4000};
+const LIMIT={planBytes:10*1024*1024,planChars:200000,dataBytes:5*1024*1024,dataChars:400000,dataFiles:10,criteria:4000,userText:2000,reads:5,scores:5,compose:20,writeChapter:4000};
 /* 직접 쓰기의 일곱 장(설계 14.2, 쓰기 시안의 물음과 같은 차례) */
 const CHAPTERS=['문제 인식','해결책','고객과 시장','경쟁과 차별점','비즈니스 모델','팀','실행 계획과 자금'];
 const DRAFT_TITLE='# 사업계획서 초안';
 const chapterHead=k=>`## ${String(k+1).padStart(2,'0')} ${CHAPTERS[k]}`;
 // Codex는 생각 깊이를 낮춰 부른다(11-23 실측: 같은 차례가 174초 → 68초, 답의 꼴은 같음). 한 차례 5분, 한 번 읽기 20분
 const TURN_MS=300_000,RUN_MS=20*60_000,EFFORT='low';
+// 짓기 차례는 답이 길어 따로 8분을 둔다(설계 검토 bizplan-compose-design 9)
+const COMPOSE_MS=480_000;
+// 모든 쪽에서 근거를 찾은 글이 없으면 판을 남기지 않는다(GPT 검수 GA4)
+const EMPTY_TEXT='계획서를 짓지 못했습니다. 근거를 찾은 글이 없었습니다. 다시 만들어 주세요.';
 const notesSchema=require('./office-bizplan.schema.json');
 const itemsSchemaBase=require('./office-bizplan-items.schema.json');
 const sha=buf=>createHash('sha256').update(buf).digest('hex');
@@ -125,9 +131,10 @@ function validList(v){
   return v&&typeof v==='object'&&(v.plan===null||typeof v.plan?.path==='string')&&Array.isArray(v.data)&&v.data.every(x=>typeof x?.path==='string')&&
     v.criteria&&['default','pasted'].includes(v.criteria.mode)&&typeof v.criteria.text==='string'&&(v.settings==null||typeof v.settings==='object');
 }
-/* 손님 설정(설계 14.7 유호님 답). 기본값은 추천안. others: 다른 회사 심사위원도 부르기(기본 끔). marks: 표시 방식, 세 단계 ○ △ ✕(기본) 또는 네 단계 ✓ ○ △ ✕(설계 14.3) */
-const SETTINGS={others:false,marks:3};
-const SETTING_OK={others:v=>typeof v==='boolean',marks:v=>v===3||v===4};
+/* 손님 설정(설계 14.7 유호님 답). 기본값은 추천안. others: 다른 회사 심사위원도 부르기(기본 끔). marks: 표시 방식, 세 단계 ○ △ ✕(기본) 또는 네 단계 ✓ ○ △ ✕(설계 14.3).
+   use: 지은 계획서의 쓰임, 요약본 네 쪽(기본) 또는 제출본. calc: 셈한 숫자를 큰 숫자에 넣기(기본 끔, 설계 14.4 「짓기의 약속」) */
+const SETTINGS={others:false,marks:3,use:'summary',calc:false};
+const SETTING_OK={others:v=>typeof v==='boolean',marks:v=>v===3||v===4,use:v=>v==='summary'||v==='submit',calc:v=>typeof v==='boolean'};
 /* 심사 기록의 꼴: ○ △ ✕ 표시와 그 기록이 쓴 채점표(rubric). 이 꼴이 아닌 기록(1~5점 개발판, 채점표를 남기기 전 후보)은 예전 판이다.
    두 꼴 모두 커밋 · 배포한 적 없는 작업본에서만 만들어졌다(GPT 검수 3 · 4회차 GA1, 설계 14.3) */
 const SCALE='mark3-rubric';
@@ -153,6 +160,19 @@ async function scoresFor(store,f,io,readId){
   }
   return [out[0]||null,out[1]||null];
 }
+/* 이 읽기의 지은 판(새것부터). 판은 짓기 · 말로 고치기를 함께 스무 개까지 둔다(설계 14.4) */
+async function composeHistory(store,f,io,readId){
+  let names;
+  try{names=(await io.readdir(f.compose)).filter(n=>/^\d{8}T\d{6}Z-[0-9a-f-]{36}\.json$/.test(n)).sort().reverse();}catch(e){if(e.code==='ENOENT')return [];throw e;}
+  const out=[];
+  for(const n of names){try{const r=await store.readJson(path.join(f.compose,n));if(r&&r.id===n.slice(0,-5)&&r.readId===readId&&Array.isArray(r.pages))out.push(r);}catch{}}
+  // 시계가 뒤로 가도 새 판이 앞에 서게 판 번호(seq)로 줄 세운다(GPT 검수 GA5)
+  return out.sort((a,b)=>(Number(b.seq)||0)-(Number(a.seq)||0)||(Number(b.at)||0)-(Number(a.at)||0));
+}
+/* 손님 고름의 지문. 지은 뒤 고침이나 넣은 초안을 바꿨는지 본다(설계 14.4 「짓기의 약속」 화면) */
+/* 짓기 판의 지문: 손님 고름(고침 · 넣은 초안), 쓰임, 셈, 고른 자료. 지은 뒤 이것이 바뀌었는지 본다(설계 14.4, 설계 검토 bizplan-compose-design 13) */
+const composeKey=(state,readId,list)=>{const set=settingsOf(list);return sha(Buffer.from(JSON.stringify({...(state?.readId===readId?{c:state.choices||{},d:state.drafts||{}}:{c:{},d:{}}),
+  use:set.use,calc:set.calc,data:(list?.data||[]).map(x=>x.path)}),'utf8')).slice(0,16);};
 async function loadList(store,f){
   const v=await store.readJson(f.list,{missing:emptyList()});
   if(!validList(v))throw fail('BROKEN');
@@ -206,11 +226,19 @@ async function snapshot({store,member,dept,io}){
     planChanged,
     // 이 읽기의 가장 새 심사. 경로는 없다
     scores:read?scoresView(...await scoresFor(store,f,io,read.id).catch(()=>[null,null])):null,
+    // 이 읽기의 가장 새 지은 판. 지은 뒤 고름이 바뀌었으면 stale(설계 14.4)
+    compose:read?composeView((await composeHistory(store,f,io,read.id).catch(()=>[]))[0]||null,composeKey(state,read.id,list)):null,
   };
 }
+function composeView(r,key){
+  if(!r)return null;
+  return {at:r.at,seq:r.seq,use:r.use==='submit'?'submit':'summary',calc:r.calc===true,intro:typeof r.intro==='string'?r.intro:'',pages:r.pages,cut:r.cut||0,missing:r.missing||0,
+    failedPages:r.failedPages||0,dropped:Object.values(r.dropped||{}).reduce((n,v)=>n+(Number.isInteger(v)?v:0),0),stale:r.basedOn!==key,provider:r.provider,
+    data:Array.isArray(r.data)?r.data.map(d=>({name:String(d?.name||'')})):[]};
+}
 function scoresView(r,prev=null){
-  // ○ △ ✕ 표시 기록만 보인다. 1~5점 개발판 기록은 보이지 않는다(설계 14.3 「○ △ ✕ 표시」)
-  if(!r||!Array.isArray(r.judges)||r.scale!==SCALE)return null;
+  // ○ △ ✕ 표시 기록만 보인다. 1~5점 개발판 기록과 채점표가 없는 기록은 보이지 않는다. 다시 심사의 freshRec과 같은 잣대다(설계 14.3 「○ △ ✕ 표시」, 백엔드 5회차 GA1)
+  if(!r||!Array.isArray(r.judges)||r.scale!==SCALE||!Array.isArray(r.rubric))return null;
   // 다시 심사면 앞 기록의 기준(새 점수나 이어 받은 기준)을 함께 건넨다. 화면이 나아진 칸을 셈한다.
   // 이번에 점수를 낸 심사위원이 모두 앞 기준을 가질 때만 견준다. 쉬거나 처음 낸 심사위원 때문에 평균이 오르내리지 않는다(설계 14.3)
   let before=null,prevSum=null;
@@ -222,7 +250,7 @@ function scoresView(r,prev=null){
       prevSum=sc.summary(base,r.criteria);
     }
   }
-  return {at:r.at,kind:r.kind,status:r.status,criteria:r.criteria,rubric:Array.isArray(r.rubric)?r.rubric:[],sum:sc.summary(r.judges,r.criteria),prev:before,prevSum,
+  return {at:r.at,kind:r.kind,status:r.status,criteria:r.criteria,rubric:r.rubric,sum:sc.summary(r.judges,r.criteria),prev:before,prevSum,
     judges:r.judges.map(j=>({id:j.id,name:j.name,provider:j.provider,status:j.status,reason:j.reason||null,scores:j.scores||null,line:j.line||'',reacts:j.reacts||[],actualModel:j.actualModel||''}))};
 }
 /* 심사 항목: 공고 기준을 붙여 넣었으면 그 항목(열 개까지), 아니면 여섯(설계 14.3) */
@@ -301,6 +329,13 @@ async function act(ctx){
       // 코드는 심사단의 회사를 이른다(PANEL_CLAUDE: Claude 직원으로 다시 심사)
       if(ids&&!sc.JUDGES.some(j=>j.provider===args.provider&&ids.includes(j.id)))return {ok:false,code:args.provider==='claude'?'PANEL_CODEX':'PANEL_CLAUDE'};
       return ctx.submitFeature(args.provider,{kind:'score',others:settingsOf(list).others});
+    }
+    case 'compose':{
+      // 받아들인 고침과 넣은 초안을 넣은 글로 솔리오가 계획서를 짓는다. 고른 직원의 회사로만 보낸다(설계 14.4 「짓기의 약속」)
+      if(!['claude','codex'].includes(args.provider))return {ok:false,code:'VALUE'};
+      const read=await latestRead(store,f,io);
+      if(!read||!['ok','partial'].includes(read.status))return {ok:false,code:'NOT_FOUND'};
+      return ctx.submitFeature(args.provider,{kind:'compose',others:false});
     }
     case 'setting':{
       if(!Object.hasOwn(SETTING_OK,args.name)||!SETTING_OK[args.name](args.value))return {ok:false,code:'VALUE'};
@@ -575,6 +610,7 @@ async function saveCopy({read,state,io,fallbackDir,now=Date.now(),current=()=>tr
 /* ── 읽기(설계 3.2). 영수증 {summary, ref, alert}를 돌려준다 ── */
 async function run(spec,hooks,tools){
   if(spec.kind==='score')return rescore(spec,hooks,tools);
+  if(spec.kind==='compose')return compose(spec,hooks,tools);
   const {store,io}=tools;
   const dept={id:spec.departmentId};
   const f=files(store,spec.member,dept);
@@ -800,6 +836,18 @@ async function scoreRound({spec,hooks,tools,f,readId,paragraphs,secs,planNumbers
   });
   return {record,written};
 }
+/* 받아들인 고침과 넣은 초안을 넣은 문단(다시 심사 · 짓기가 함께 쓴다). 저장과 같은 합치기를 거친다. docx에서 합칠 수 없는 고침은 저장처럼 뺀다(설계 검토 D6).
+   넣은 초안은 저장에서 새 문단이다. 문단 번호는 그대로 두고 줄마다 따로 된 조각(parts)으로 붙여, 앞 글이나 다른 줄과 걸친 인용을 받지 않는다(GPT 검수 GA8 · 2회차 GA12) */
+function fixedParagraphs(read,state,plan){
+  const planned=state.readId===read.id?plannedChanges(read,state):{changes:[],inserts:[],skipped:0};
+  const merged=mergeParagraphChanges(planned.changes,i=>plan.paragraphs[i].text,plan.kind==='docx'?(i,a,b)=>ox.canReplace(plan.doc.paragraphs[i],a,b):()=>true);
+  const texts=read.paragraphs.map(p=>p.text);
+  for(const c of merged.changes.slice().sort((x,y)=>y.from-x.from))texts[c.para]=texts[c.para].slice(0,c.from)+c.text+texts[c.para].slice(c.to);
+  const parts=texts.map(t=>[t]);
+  for(const ins of planned.inserts){if(parts[ins.after])for(const line of String(ins.text).split(/\r?\n/))if(line.trim())parts[ins.after].push(line);}
+  const paragraphs=read.paragraphs.map((p,i)=>({text:parts[i].join('\n'),parts:parts[i],level:p.heading?1:null,toc:!!p.toc,inTable:!!p.inTable}));
+  return {paragraphs,planned,merged};
+}
 /* 다시 심사(설계 14.3): 받아들인 고침과 넣은 초안을 문단에 넣어(저장과 같은 plannedChanges) 같은 심사위원에게 묻는다.
    앞 점수와 바뀐 문단을 건네고, 바뀐 문단에서 근거를 찾은 항목만 점수가 바뀐다(설계 검토 7) */
 async function rescore(spec,hooks,tools){
@@ -821,15 +869,7 @@ async function rescore(spec,hooks,tools){
   const judges=ids?sc.JUDGES.filter(j=>ids.includes(j.id)):panel(tools,spec,list);
   if(!judges.length)return no('심사위원이 앉지 못했습니다.');
   const state=await loadState(store,f);
-  const planned=state.readId===read.id?plannedChanges(read,state):{changes:[],inserts:[],skipped:0};
-  // 저장과 같은 합치기를 거친다. docx에서 합칠 수 없는 고침은 저장처럼 뺀다(설계 검토 D6)
-  const merged=mergeParagraphChanges(planned.changes,i=>plan.paragraphs[i].text,plan.kind==='docx'?(i,a,b)=>ox.canReplace(plan.doc.paragraphs[i],a,b):()=>true);
-  const texts=read.paragraphs.map(p=>p.text);
-  for(const c of merged.changes.slice().sort((x,y)=>y.from-x.from))texts[c.para]=texts[c.para].slice(0,c.from)+c.text+texts[c.para].slice(c.to);
-  // 넣은 초안은 저장에서 새 문단이다. 문단 번호는 그대로 두고 줄마다 따로 된 조각(parts)으로 붙여, 앞 글이나 다른 줄과 걸친 인용을 받지 않는다(GPT 검수 GA8 · 2회차 GA12)
-  const parts=texts.map(t=>[t]);
-  for(const ins of planned.inserts){if(parts[ins.after])for(const line of String(ins.text).split(/\r?\n/))if(line.trim())parts[ins.after].push(line);}
-  const paragraphs=read.paragraphs.map((p,i)=>({text:parts[i].join('\n'),parts:parts[i],level:p.heading?1:null,toc:!!p.toc,inTable:!!p.inTable}));
+  const {paragraphs,planned,merged}=fixedParagraphs(read,state,plan);
   const planNumbers=ck.numbers(paragraphs.map(p=>ck.ordinalFree(p.text,p.level!=null)).join('\n')).set;
   // 기준은 가장 새 기록 하나에 있다. 심사위원마다 새 점수나 이어 받은 기준(kept)이다(GPT 검수 GA4 · 2회차 GA8).
   // 바뀐 문장은 그 기준 때 본 문장 지문(seen)에 없는 문장이다(GPT 검수 GA5 · 2회차 GA9 · 설계 검토 D2)
@@ -862,6 +902,122 @@ async function rescore(spec,hooks,tools){
   if(!written)return no('기록을 지워 다시 심사를 남기지 않았습니다.');
   const s=sc.summary(record.judges,record.criteria);
   return {summary:s?`다시 심사했습니다. 지금 ${sc.tallyText(s.tally,await marksNow(store,f))}입니다.`:'이번에는 다시 심사하지 못했습니다.',alert:!s};
+}
+
+/* 짓기(설계 14.4 「짓기의 약속」): 받아들인 고침과 넣은 초안을 넣은 글, 지금 고른 회사 자료, 가장 새 심사를 건네 한 번 묻는다.
+   확인을 거친 판만 compose/에 남긴다. 답 전체를 버린 회차와 실패는 남기지 않아 앞 판이 그대로 보인다 */
+const judgedOf=rec=>{
+  if(!freshRec(rec))return null;
+  const ok=rec.judges.filter(j=>j.status==='ok'&&Array.isArray(j.scores));
+  if(!ok.length)return null;
+  const MK={1:'✕',2:'△',3:'○'};
+  return rec.criteria.map(crit=>({crit,marks:ok.map(j=>MK[j.scores.find(s=>s.crit===crit)?.score]||'').filter(Boolean),
+    why:ok.map(j=>j.scores.find(s=>s.crit===crit)).filter(s=>s&&!s.held&&typeof s.why==='string'&&!s.why.endsWith('까닭을 확인하지 못했습니다.')).map(s=>s.why)}));
+};
+async function compose(spec,hooks,tools){
+  const {store,io}=tools;
+  const f=files(store,spec.member,{id:spec.departmentId});
+  const no=summary=>({summary,alert:true});
+  const read=await latestRead(store,f,io);
+  if(!read||!['ok','partial'].includes(read.status))return no('읽은 계획서가 없어 계획서를 짓지 못했습니다.');
+  const list=await loadList(store,f).catch(()=>null);
+  if(!list?.plan||list.plan.path!==read.plan?.path)return no('계획서가 바뀌어 다시 읽은 뒤 만들 수 있습니다.');
+  let plan;
+  try{plan=await readPlan(io,read.plan.path);}catch{return no('계획서 파일을 찾지 못했습니다.');}
+  if(plan.sha256!==read.plan.sha256)return no('계획서가 바뀌어 다시 읽은 뒤 만들 수 있습니다.');
+  const {use,calc}=settingsOf(list);
+  const state=await loadState(store,f);
+  const {paragraphs}=fixedParagraphs(read,state,plan);
+  // 짓기 판의 지문: 고름, 쓰임, 셈, 고른 자료. 이것이 바뀌면 화면이 「다시 만들기」를 권한다(설계 검토 bizplan-compose-design 13)
+  const basedOn=composeKey(state,read.id,list);
+  // 회사 자료는 지금 고른 것이다. 읽지 못한 자료는 빼고 업무 답에 수를 적는다
+  const data=[];let missing=0;
+  for(const d of list.data.slice(0,LIMIT.dataFiles)){try{data.push(await readData(io,d.path));}catch{missing++;}}
+  // 손님이 「그대로 두기」한 어긋남의 자료 근거 줄은 짓기에 건네지 않는다. 손님의 고름이 말없이 뒤집히지 않게(설계 검토 10)
+  // 고름은 읽기 기록이 아니라 손님 고름(state.choices, 열쇠 「n번호」)에 있다(GPT 검수 GA1)
+  const choiceOf=i=>state.readId===read.id?state.choices?.['n'+i]:null;
+  const kept=(read.notes||[]).map((n,i)=>({n,c:choiceOf(i)})).filter(({n,c})=>n.kind==='mismatch'&&c?.kind==='keep'&&n.evidence)
+    .map(({n})=>({ev:ck.fold(n.evidence).s}));
+  // 파일이 아니라 근거 글로 가린다. 그 근거 글이 든 줄은 어느 자료에 있든 건네지 않는다(설계 검토 r3, GPT 검수 r3 GA3 · GA9)
+  const usable=cp.usableData(data,kept);
+  const pick=(text,max)=>{const ex=ck.excerpt(text,usable,max);return usable.map(u=>({...u,lines:ex.find(e=>e.번호===u.n)?.줄||[]}));};
+  const judged=judgedOf((await scoresHistory(store,f,io,read.id).catch(()=>[]))[0]||null);
+  const ask=async(prompt,schema,part,total,title)=>{
+    hooks.progress?.({part,total,title});
+    let actual='';
+    const answer=await tools.turn(prompt,schema,{provider:spec.provider,timeoutMs:COMPOSE_MS,effort:EFFORT,onInit:x=>{actual=String(x?.model||'').slice(0,80);}});
+    return {answer,actual};
+  };
+  const failText=e=>e.code==='LIMIT'?'이번 주 사용량을 다 써서 계획서를 짓지 못했습니다.':e.code==='LOGIN'?'로그인이 풀려 계획서를 짓지 못했습니다.':'이번에는 계획서를 짓지 못했습니다.';
+  let intro='',pages,dropped={},cut=0,actualModel='',failedPages=0;
+  if(use==='submit'){
+    // 제출본: 가장 높은 제목 단계의 장마다 한 쪽, 세 쪽씩 차례를 나눠 짓는다. 빠진 쪽만 「짓지 못했습니다」로 둔다(설계 검토 6 · 9)
+    const all=cp.submitPages(read.sections,i=>plan.paragraphs[i]?.level,i=>read.paragraphs[i]?.text,i=>(paragraphs[i]?.parts||[]).length>1);
+    if(!all.length)return no('계획서에 장이 없어 제출본을 짓지 못했습니다.');
+    const want=all.slice(0,cp.LIMIT.pages);cut=all.length-want.length;
+    const runs=cp.batches(want,i=>paragraphs[i]?.text.length||0);
+    const drop=w=>{dropped[w]=(dropped[w]||0)+1;};
+    const got=new Map();let stop=null;
+    for(let k=0;k<runs.length&&!stop;k++){
+      const run=runs[k],idx=run.pages.flatMap(p=>p.paras);
+      // 쪽마다 글은 1만 2천 자까지 건넨다. 넘는 장은 앞부분만 짓고, 확인도 건넨 글만 본다(GPT 검수 GA13 · r2 GA9)
+      const {body,shown,want:sentPages}=cp.submitBody(run.pages,paragraphs);
+      const files_=pick(idx.map(i=>paragraphs[i]?.text||'').join('\n'),cp.LIMIT.dataChars/2);
+      try{
+        const {answer,actual}=await ask(cp.composePrompt({body,files:files_,judged,use,calc,pages:run.pages,first:k===0}),cp.schemaFor({use,calc,parts:run.pages.map(p=>p.part)}),k+1,runs.length,'계획서 짓기 · '+run.pages[0].title);
+        actualModel=actualModel||actual;
+        const r=cp.checkSubmit(answer,{calc,paragraphs:shown,files:files_},sentPages,drop);
+        if(k===0)intro=r.intro;
+        run.pages.forEach((w,i)=>{if(r.pages[i])got.set(w.part,r.pages[i]);});
+      }catch(e){
+        if(['CANCELLED','AUTH_CHANGED'].includes(e.code))throw e;
+        // 한도 · 로그인은 남은 차례도 못 한다. 그 밖의 실패는 그 차례의 쪽만 비운다
+        if(['LIMIT','LOGIN','NO_CLI'].includes(e.code))stop=e;
+      }
+    }
+    pages=want.map(w=>got.get(w.part)||{part:w.part,name:w.title,title:w.title,head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],empty:true,failed:true});
+    failedPages=pages.filter(p=>p.failed).length;
+    if(failedPages===pages.length)return no(stop?failText(stop):'계획서를 짓지 못했습니다. 다시 만들어 주세요.');
+    if(pages.every(p=>p.empty))return no(EMPTY_TEXT);
+  }else{
+    const files_=pick(paragraphs.map(p=>p.text).join('\n'),cp.LIMIT.dataChars);
+    let answer;
+    try{({answer,actual:actualModel}=await ask(cp.composePrompt({body:sc.planBody(paragraphs,read.sections),files:files_,judged,use,calc}),cp.schemaFor({use,calc}),1,1,'계획서 짓기'));}
+    catch(e){if(['CANCELLED','AUTH_CHANGED'].includes(e.code))throw e;return no(failText(e));}
+    const r=cp.checkSummary(answer,{calc,paragraphs,files:files_});
+    if(!r)return no('계획서를 짓지 못했습니다. 다시 만들어 주세요.');
+    ({intro,pages,dropped}=r);
+    if(pages.every(p=>p.empty))return no(EMPTY_TEXT);
+  }
+  if(!await hooks.checkpoint())throw fail('CANCELLED');
+  const at=Date.now(),id=stamp(at)+'-'+spec.id;
+  const live=()=>!hooks.signal?.aborted;
+  let written=false;
+  await store.line(spec.member,async()=>{
+    // 기록 지우기가 그사이 읽기를 지웠으면 남기지 않는다(심사와 같다). 쓴 뒤의 취소는 되돌리지 않는다
+    try{await io.stat(path.join(f.reads,read.id+'.json'));}catch(e){if(e.code==='ENOENT')return;throw e;}
+    const seq=((await composeHistory(store,f,io,read.id))[0]?.seq||0)+1;
+    const record={id,taskId:spec.id,at,readId:read.id,kind:'compose',basedOn,use,calc,seq,parent:null,provider:spec.provider,model:actualModel,
+      data:data.map(d=>({name:d.name,sha256:d.sha256})),intro,pages,dropped,cut,missing,failedPages};
+    try{await store.writeJson(f.compose,id+'.json',record,live);}catch(e){if(!live())throw fail('CANCELLED');throw e;}
+    written=true;
+    // 방금 쓴 판은 정리에서 빼고 읽지 못한 판, 다른 읽기의 판(읽기 id 차례, 그 안에서 seq 차례), 지금 읽기의 판(seq 차례) 순으로 지운다.
+    // 파일 이름(시각)은 보지 않아 시계가 뒤로 가도 앞 판이 먼저 지워지지 않는다(GPT 검수 GA5 · r2 GA10 · r3 GA5)
+    const names=(await io.readdir(f.compose)).filter(n=>n.endsWith('.json')&&n!==id+'.json');
+    if(names.length>LIMIT.compose-1){
+      const meta=[];
+      for(const n of names){let r=null;try{r=await store.readJson(path.join(f.compose,n));}catch{}
+        meta.push({n,rank:!r?-1:r.readId===read.id?1:0,rid:String(r?.readId||''),seq:Number(r?.seq)||0,at:Number(r?.at)||0});}
+      meta.sort((a,b)=>a.rank-b.rank||(a.rid<b.rid?-1:a.rid>b.rid?1:0)||a.seq-b.seq||a.at-b.at);
+      for(const x of meta.slice(0,names.length-(LIMIT.compose-1)))await io.rm(path.join(f.compose,x.n),{force:true});
+    }
+  });
+  if(!written)return no('기록을 지워 지은 계획서를 남기지 않았습니다.');
+  const blank=pages.filter(p=>p.empty&&!p.failed).length;
+  // 「1쪽」은 첫 쪽으로 읽힌다. 화면과 같은 쪽 번호(01 · 02)로 적는다(Opus 대체 화면 검수 F2)
+  const nos=f=>pages.map((p,i)=>f(p)?String(i+1).padStart(2,'0'):'').filter(Boolean).join(' · ');
+  const tail=(failedPages?` ${nos(p=>p.failed)}쪽은 짓지 못했습니다.`:'')+(blank?` ${nos(p=>p.empty&&!p.failed)}쪽은 근거를 찾은 글이 없어 비었습니다.`:'')+(missing?` 회사 자료 ${missing}개는 읽지 못해 빼고 지었습니다.`:'');
+  return {summary:(use==='submit'?`제출본 ${pages.length}쪽을 만들었습니다.`:'계획서를 네 쪽으로 만들었습니다.')+tail,ref:id,alert:!!(failedPages||blank||missing)};
 }
 
 module.exports={id:'bizplan',name:'사업계획서',

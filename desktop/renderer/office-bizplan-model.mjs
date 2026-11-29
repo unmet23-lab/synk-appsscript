@@ -225,9 +225,9 @@ function revealShow(scores, read, plan, step, key, marks = 3) {
   if (totalOn) {
     if (ch) cap = [[END + ch.parts[0][0], false], ...ch.parts.slice(1)];
     else if (again) cap = [[END + '지금 ', false], [tallyText(n, marks), true], ['입니다.', false]];
-    // 자막은 ✕가 나온 항목 수를 센다. ✕ 표시 수와 섞이지 않게(Opus 대체 화면 검수 F3)
-    else if (xRows) cap = [[END + '✕가 나온 항목이 ', false], [countWord(xRows), true], [board.weak ? `이고, 가장 약한 곳은 ${board.weak}입니다.` : '입니다.', false]];
-    else if (board.weak) cap = [[END + '✕가 나온 항목은 없고, 가장 약한 곳은 ', false], [board.weak, true], ['입니다.', false]];
+    // 자막은 ✕가 나온 항목 수를 센다. ✕ 표시 수와 섞이지 않게(Opus 대체 화면 검수 F3). 평가 항목은 「곳」이라 부르지 않는다. 「고칠 곳」은 메모다(2회차 FA2)
+    else if (xRows) cap = [[END + '✕가 나온 항목이 ', false], [countWord(xRows), true], [board.weak ? `이고, 가장 약한 항목은 ${board.weak}입니다.` : '입니다.', false]];
+    else if (board.weak) cap = [[END + '✕가 나온 항목은 없고, 가장 약한 항목은 ', false], [board.weak, true], ['입니다.', false]];
     else cap = [[END, false], ['모든 항목을 갖췄습니다.', true]];
   } else if (paddles.size) cap = [['심사위원이 채점판을 듭니다.', false]];
   else if (react) { const t = secs.find(x => x.id === react.sec)?.title || ''; cap = [[t, true], [` · ${judgeOf(react.judge)?.name || ''} 심사위원이 ${react.tone === 'oh' ? '좋게 본 곳입니다.' : '걸린다고 한 곳입니다.'}`, false]]; }
@@ -394,6 +394,55 @@ function paperOf(read, notes, drafts, progress, reading, sel = null) {
 }
 
 /* 장면 */
+/* 지은 계획서(설계 14.4 「짓기의 약속」): 쪽마다 검은 판, 솔리오의 까닭, 칸마다 근거. 까닭은 「설명 접기」로, 근거는 쪽마다 「근거 보기」로 연다 */
+const fieldName = f => {
+  let m;
+  if (f === 'title') return '제목';
+  if (f === 'head') return '큰 줄';
+  if (f === 'lead') return '첫 줄';
+  if (f === 'end') return '끝 줄';
+  if ((m = /^body\.(\d+)$/.exec(f))) return `본문 ${Number(m[1]) + 1}`;
+  if ((m = /^nums\.(\d+)$/.exec(f))) return `큰 숫자 ${Number(m[1]) + 1}`;
+  if ((m = /^tables\.(\d+)\.r(\d+)$/.exec(f))) return `표 ${Number(m[1]) + 1}의 ${Number(m[2]) + 1}번째 줄`;
+  if ((m = /^tables\.(\d+)$/.exec(f))) return `표 ${Number(m[1]) + 1}`;
+  return '';
+};
+function composeView(c, ui, read, settings, fail) {
+  const submit = c.use === 'submit';
+  const why = ui.whyHidden !== true;
+  const open = ui.cites && typeof ui.cites === 'object' ? ui.cites : {};
+  const openMismatch = (read?.notes || []).filter(n => n.kind === 'mismatch' && !n.choice).length;
+  const where = x => (x.kind === 'data' ? c.data?.[x.n - 1]?.name || '회사 자료' : `계획서 ${x.n}번째 문단`);
+  const pages = (Array.isArray(c.pages) ? c.pages : []).map((p, i) => {
+    const key = String(p.part);
+    const cites = Array.isArray(p.cites) ? p.cites : [];
+    return {
+      key, no: String(i + 1).padStart(2, '0'), tag: submit ? '' : String(p.part), name: submit ? '' : p.name || '', title: p.title || p.name || '',
+      head: p.head || '', lead: p.lead || '', body: p.body || [], end: p.end || '', gaps: p.gaps || [], why: why ? p.why || [] : [],
+      nums: (p.nums || []).map(x => ({ value: x.value, label: x.label, calc: x.calc ? `셈: ${x.calc.a} ${x.calc.op === '%' ? '÷' : x.calc.op} ${x.calc.b}${x.calc.op === '%' ? ' × 100' : ''}` : '' })),
+      tables: (p.tables || []).map(t => ({ caption: t.caption, cols: t.cols, rows: t.rows })),
+      failed: !!p.failed, empty: !!p.empty && !p.failed,
+      srcCount: cites.length, srcOpen: !!open[key],
+      srcs: open[key] ? cites.map(x => ({ field: fieldName(x.field), quote: x.quote, where: where(x) })) : [],
+    };
+  });
+  // 「1쪽」은 첫 쪽으로 읽힌다. 못 지은 쪽은 화면의 쪽 번호로, 싣지 못한 장은 개수 말로 쓴다(Opus 대체 화면 검수 F2)
+  const failedNos = pages.filter(p => p.failed).map(p => p.no).join(' · ');
+  const notes = [
+    fail,
+    c.failedPages ? `${failedNos || `쪽 ${countWord(c.failedPages)}`}${failedNos ? '쪽은' : '는'} 짓지 못했습니다. 다시 만들면 그 쪽도 짓습니다.` : '',
+    c.cut ? `스무 쪽까지 지어 뒤쪽 장 ${eunneun(countWord(c.cut))} 싣지 못했습니다.` : '',
+    c.missing ? `회사 자료 ${c.missing}개는 읽지 못해 빼고 지었습니다.` : '',
+    c.dropped ? `근거를 찾지 못한 칸 ${c.dropped}개는 뺐습니다.` : '',
+    openMismatch ? `아직 고르지 않은 「자료와 다른 숫자」가 ${openMismatch}개 있습니다.` : '',
+  ].filter(Boolean);
+  return {
+    // 둘째 줄은 솔리오의 소개(intro)가 있으면 그것, 없으면 쓰임에 맞는 정해진 글. 같은 말을 두 번 보이지 않는다
+    head: ['계획서를 만들었습니다.', c.intro || (submit ? `제출본 ${pages.length}쪽을 장 차례대로 지었습니다.` : '네 쪽을 기승전결로 나눴습니다.') + (why ? ' 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.' : '')],
+    stale: !!c.stale, notes, why, pages, use: c.use, calc: !!c.calc, settings,
+  };
+}
+
 export function bizplanScene(snap, task, ui = {}, { departments = [], deptName = '기획부' } = {}) {
   const depts = departments.filter(d => d && d.id !== ui.departmentId).map(d => ({ id: d.id, name: d.name }));
   if (!snap || snap.ok === false) {
@@ -407,18 +456,27 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
   const others = snap.list?.settings?.others === true;
   // 표시 방식(설계 14.3): 고르는 동안은 방이 먼저 든 값(ui.marks), 그 밖에는 손님 설정. 기본 세 단계
   const marks = ui.marks === 3 || ui.marks === 4 ? ui.marks : snap.list?.settings?.marks === 4 ? 4 : 3;
+  // 짓기 설정(설계 14.4): 쓰임(요약본 · 제출본)과 셈한 숫자. 만들기 단추 옆 메뉴에서 고른다
+  const make = { use: snap.list?.settings?.use === 'submit' ? 'submit' : 'summary', calc: snap.list?.settings?.calc === true };
   const base = {
     back: '← 사무실', provider, privacy: privacyLine(provider, others), live: ui.live || '', busy: ui.busy || null,
     list: snap.list, broken: !!snap.broken || !!snap.draft?.broken, planChanged: !!snap.planChanged && !running && snap.read?.status !== 'failed',
     criteria: { mode: ui.criteriaMode || snap.list.criteria.mode, text: ui.criteriaText ?? snap.list.criteria.text, open: !!ui.criteriaOpen },
-    clearAsk: !!ui.clearAsk, menu: ui.menu || null, marks,
+    clearAsk: !!ui.clearAsk, menu: ui.menu || null, marks, make,
     // 손님 설정(설계 14.7): 다른 회사 심사위원도 부르기, 기본 끔
     others: { on: others, label: '다른 회사 심사위원도 부르기', small: provider === 'codex' ? 'Claude 심사위원 둘도 앉습니다. 켜 두는 동안 이 부서에서 심사하는 계획서는 모두 Claude를 만든 회사로도 갑니다.' : 'GPT 심사위원도 앉습니다. 켜 두는 동안 이 부서에서 심사하는 계획서는 모두 GPT를 만든 회사로도 갑니다.' },
   };
   const scoreTask = task?.featureKind === 'score';
+  const composeTask = task?.featureKind === 'compose';
   if (running) {
     const reading = task.status === 'running';
     const p = snap.progress && snap.progress.taskId === task.id ? snap.progress : null;
+    // 짓는 동안(설계 14.4): 제출본은 차례를 나눠 지어 몇 번째인지 보인다
+    if (composeTask) return {
+      ...base, stage: 'composing', reading, progress: p, taskId: task.id,
+      head: reading ? ['솔리오가 계획서를 짓고 있습니다.', p && p.total > 1 ? `${p.total}번 가운데 ${p.part}번째 · ${String(p.title || '').replace(/^계획서 짓기 · /, '')}` : '고친 계획서와 회사 자료로 짓습니다. 몇 분 걸립니다.']
+        : ['자리가 비면 계획서를 짓습니다.', '앞에 맡긴 일이 끝나면 솔리오가 짓기 시작합니다.'],
+    };
     // 심사 차례(14.3): 다시 심사이거나, 읽기 업무 줄이 「심사 · 이름」 차례에 왔을 때
     if (reading && (scoreTask || p?.title?.startsWith('심사 · '))) {
       const panel = scoreTask && Array.isArray(snap.scores?.judges) ? snap.scores.judges.map(j => j.id) : null;
@@ -449,12 +507,14 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
   base.writing = { written, resume, isPlan: !!dr.isPlan, edited: !!dr.isPlan && !!snap.draft?.edited, name: snap.draft?.name || '', note: editedNote(snap.draft?.name, '쓰기 화면에') };
   const taskNewer = task && read ? task.updatedAt > read.at + 1000 : !!task;
   // 읽기 업무는 읽은 기록을 먼저 쓰고 심사위원을 부른다. 심사 중에 멈추거나 못 해도 이 업무가 쓴 읽은 기록은 그대로 보인다(Opus 대체 화면 검수 P1)
-  const ownRead = !!task && !scoreTask && !!read && typeof read.id === 'string' && read.id.endsWith('-' + task.id) && ['ok', 'partial'].includes(read.status);
+  // 다시 심사와 짓기는 읽은 결과 위에서 하는 일이다. 멈추거나 못 해도 읽은 결과, 고른 것, 지은 판은 그대로 보인다(Opus 대체 화면 검수 F1)
+  const sideTask = scoreTask || composeTask;
+  const ownRead = !!task && !sideTask && !!read && typeof read.id === 'string' && read.id.endsWith('-' + task.id) && ['ok', 'partial'].includes(read.status);
   // 다시 심사가 멈추거나 못 해도 읽은 결과와 고른 것은 그대로다. 고칠 곳 화면에 한 줄로 알린다
-  if (task && taskNewer && task.status === 'interrupted' && !scoreTask && !ownRead) {
+  if (task && taskNewer && task.status === 'interrupted' && !sideTask && !ownRead) {
     return { ...base, stage: 'stopped', head: ['읽기를 멈췄습니다.', '다시 읽기를 누르면 처음부터 읽습니다.'], paper: null };
   }
-  if (task && taskNewer && task.status === 'failed' && !scoreTask && !ownRead) {
+  if (task && taskNewer && task.status === 'failed' && !sideTask && !ownRead) {
     return { ...base, stage: 'failed', head: ['이번에는 읽지 못했습니다.', reasonText(task.reason, { provider: task.provider })], paper: null };
   }
   const scores = snap.scores && Array.isArray(snap.scores.judges) ? snap.scores : null;
@@ -512,6 +572,20 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
     ...read.notes.filter(n => n.choice?.kind === 'handed').map(n => ({ text: n.quote, tag: `${eseo(depts.find(d => d.id === n.choice.departmentId)?.name || '다른 부서')} 맡김`, hand: true })),
     ...Object.entries(drafts).map(([item, d]) => ({ text: d.text, tag: `「${item}」에 넣음` })),
   ];
+  // 지은 계획서(설계 14.4). 이번 짓기가 멈췄거나 못 했으면 앞 판과 고칠 곳은 그대로 두고 그 까닭을 한 줄로 보인다(설계 검토 bizplan-compose-design 13, Opus 대체 화면 검수 F1)
+  // 판을 남긴 짓기에는 featureRef가 있다. 일부 쪽이 빈 성공은 판의 알림이 말하므로 실패로 세지 않는다(F3)
+  const composeOver = composeTask && !task.featureRef && !['queued', 'running', 'terminal', 'paused'].includes(task.status) && (!snap.compose || (Number(task.updatedAt) || 0) > snap.compose.at);
+  const composeFail = !composeOver ? ''
+    : task.status === 'interrupted' ? '계획서 짓기를 멈췄습니다. 다시 만들기를 누르면 처음부터 짓습니다.'
+    : task.status === 'failed' ? (task.reason === 'LIMIT' ? '구독 사용량이 다 차서 계획서를 짓지 못했습니다. 다시 차면 지을 수 있습니다.'
+      : task.reason === 'LOGIN' ? reasonText('LOGIN', { provider: task.provider }) : '이번에는 계획서를 짓지 못했습니다. 다시 만들기로 다시 할 수 있습니다.')
+    : task.featureAlert ? String(task.answer || '') : '';
+  const composeLink = snap.compose ? { stale: !!snap.compose.stale } : null;
+  const canCompose = !base.planChanged && !snap.planChanged;
+  if (snap.compose && ui.compose === snap.compose.at) {
+    const v = composeView(snap.compose, ui, read, make, composeFail);
+    return { ...base, stage: 'compose', head: v.head, compose: v, canCompose };
+  }
   // 점수가 나오면 먼저 짧은 무대(방이 박자를 센다), 그다음 점수 결과. 「고칠 곳 n 보기」로 고칠 곳에 온다
   if (scores && ui.reveal && ui.reveal.at === scores.at) {
     const plan = revealPlan(scores, read);
@@ -519,7 +593,8 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
   }
   if (scores && ui.results === scores.at) {
     const v = scoreView(scores, read, ui, open, all.length, marks);
-    return { ...base, stage: 'score', head: v.head, score: v };
+    // 심사 결과에서 맡긴 짓기가 실패했으면 이 화면에도 그 까닭을 보인다(카본 A1)
+    return { ...base, stage: 'score', head: v.head, score: v, composeLink, canCompose, composeFail };
   }
   return {
     ...base, stage: 'notes', head, notes: all, sel, at: Math.max(0, all.findIndex(n => n.key === sel)), open, changed, sheet: !!ui.sheet, toast: ui.toast || null, items, changes, saved: snap.saved || null,
@@ -528,6 +603,8 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
     // 점수 다시 보기와 다시 심사(14.3): 고른 고침이 있고 계획서가 그대로일 때만 다시 심사한다
     scoreLink: scores ? { tally: scores.sum ? tallyText(scoreBoard(scores, read, marks).n, marks) : '' } : null,
     rescore: changes > 0 && !base.planChanged && !snap.planChanged,
+    // 솔리오가 짓는 계획서(14.4): 만들기, 만든 판 보기, 이번 짓기의 실패
+    composeLink, canCompose, composeFail,
   };
 }
 
@@ -536,6 +613,14 @@ export function bizplanLine(task, now = Date.now()) {
   const hm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   if (!task) return { line: '계획서를 넣으면 회사 자료와 견주어 고칠 곳을 짚어 드립니다', when: '시작' };
   const score = task.featureKind === 'score';
+  // 짓기(14.4)는 읽기 · 심사와 따로 말한다
+  if (task.featureKind === 'compose') {
+    if (task.status === 'queued') return { line: '자리가 비면 계획서를 짓습니다', when: '기다림' };
+    if (task.status === 'running') return { line: '솔리오가 계획서를 짓고 있습니다', when: '짓는 중' };
+    if (task.status === 'completed') return { line: task.answer.replace(/\.$/, ''), when: hm(task.updatedAt) + ' 지음', alert: !!task.featureAlert };
+    if (task.status === 'interrupted') return { line: '계획서 짓기를 멈췄습니다', when: '열어 보기' };
+    return { line: '이번에는 계획서를 짓지 못했습니다', when: '열어 보기' };
+  }
   if (task.status === 'queued') return { line: score ? '자리가 비면 다시 심사합니다' : '자리가 비면 읽습니다', when: '기다림' };
   if (task.status === 'running') return score ? { line: '고친 계획서로 다시 심사받고 있습니다', when: '심사 중' } : { line: '계획서를 읽고 있습니다', when: '읽는 중' };
   if (task.status === 'completed') return { line: task.answer.replace(/\.$/, ''), when: hm(task.updatedAt) + (score ? ' 심사' : ' 읽음'), alert: !!task.featureAlert };

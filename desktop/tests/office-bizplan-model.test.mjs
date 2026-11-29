@@ -477,7 +477,7 @@ test('Opus 대체 다시 검수 r4: 빈 장 둘에서 건너뛰기만 눌러도 
 const CRIT = ['문제 인식', '현실성', '신뢰성', '시장성', '수익 구조', '팀 역량'];
 const marks = (pts, o = {}) => CRIT.map((crit, i) => ({ crit, score: pts[i], strong: false, why: `${crit}의 까닭입니다.`, para: 0, quote: '', ...(o[crit] || {}) }));
 const RUBRIC = [{ crit: '신뢰성', x: '숫자와 주장에 근거가 없다', t: '근거가 일부에만 있다', o: '모든 숫자에 출처나 셈이 있다', v: '출처가 공공 자료나 직접 잰 기록이다' }];
-// Opus와 Sonnet이 고르고 Sol은 한도로 쉬었다. ○ 5 · △ 4 · ✕ 3(네 단계는 ✓ 1 · ○ 4), 가장 약한 곳은 신뢰성(✕ 둘), 팀 역량은 ○와 ✕로 갈린다
+// Opus와 Sonnet이 고르고 Sol은 한도로 쉬었다. ○ 5 · △ 4 · ✕ 3(네 단계는 ✓ 1 · ○ 4), 가장 약한 항목은 신뢰성(✕ 둘), 팀 역량은 ○와 ✕로 갈린다
 const scoresOf = (o = {}) => ({
   at: 5000, kind: 'read', status: 'partial', criteria: CRIT, rubric: RUBRIC, prev: null, prevSum: null,
   sum: { tally: { v: 1, o: 4, t: 4, x: 3 }, weakest: { crit: '신뢰성', sev: 4 } },
@@ -608,7 +608,7 @@ test('점수 무대(14.3): 받은 혼잣말 셋까지, 묶음 차례로, 채점�
   assert.deepEqual(pad.show.cap, [['심사위원이 채점판을 듭니다.', false]]);
   const end = at(6);
   assert.deepEqual(end.show.total, { tally: [['o', 5], ['t', 4], ['x', 3]], small: '두 심사위원의 표시', was: '' });
-  assert.deepEqual(end.show.cap, [['심사가 끝났습니다. ✕가 나온 항목이 ', false], ['둘', true], ['이고, 가장 약한 곳은 신뢰성입니다.', false]], '✕ 표시 셋이 아니라 ✕가 나온 항목 둘(F3)');
+  assert.deepEqual(end.show.cap, [['심사가 끝났습니다. ✕가 나온 항목이 ', false], ['둘', true], ['이고, 가장 약한 항목은 신뢰성입니다.', false]], '✕ 표시 셋이 아니라 ✕가 나온 항목 둘(F3)');
   assert.equal(end.show.key, first.show.key);
   assert.equal(end.head[0], '심사위원 둘의 표시가 나왔습니다.', '쉬어 간 심사위원은 세지 않는다');
   // 네 단계
@@ -620,7 +620,7 @@ test('점수 무대(14.3): 받은 혼잣말 셋까지, 묶음 차례로, 채점�
   assert.deepEqual([again.show.total.was, again.show.presenter, again.head[0]], ['고치기 전 ○ 5 · △ 3 · ✕ 4', 'happy', '다시 심사한 표시가 나왔습니다.']);
   // 빠진 곳이 없으면
   const noX = scoresOf({ sum: { tally: { v: 0, o: 8, t: 4, x: 0 }, weakest: { crit: '현실성', sev: 2 } }, judges: scoresOf().judges.map(j => (j.scores ? { ...j, scores: marks([3, 2, 2, 3, 3, 3]) } : j)) });
-  assert.deepEqual(at(6, {}, noX).show.cap, [['심사가 끝났습니다. ✕가 나온 항목은 없고, 가장 약한 곳은 ', false], ['현실성', true], ['입니다.', false]]);
+  assert.deepEqual(at(6, {}, noX).show.cap, [['심사가 끝났습니다. ✕가 나온 항목은 없고, 가장 약한 항목은 ', false], ['현실성', true], ['입니다.', false]]);
 });
 
 test('고칠 곳(14.3): 점수 보기와, 고른 고침이 있고 계획서가 그대로일 때만 다시 심사받기', () => {
@@ -806,4 +806,121 @@ test('Opus 대체 화면 검수 P1: 심사 중에 멈추거나 못 해도 이 �
   const other = bizplanScene(snap({ read: read({ id: '20261126T000000Z-t1', at: 1000 }) }), runTask({ status: 'interrupted', updatedAt: 200000 }), {}, { departments: depts });
   assert.equal(other.stage, 'stopped');
   assert.deepEqual(bizplanLine(runTask({ status: 'interrupted' })), { line: '읽기를 멈췄습니다', when: '열어 보기' });
+});
+
+/* ── 지은 계획서(설계 14.4 「짓기의 약속」) ── */
+const composed = (o = {}) => ({ at: 7000, seq: 1, use: 'summary', calc: false, intro: '', cut: 0, missing: 0, failedPages: 0, dropped: 2, stale: false, provider: 'codex', data: [{ name: '영수증.csv' }],
+  pages: ['기', '승', '전', '결'].map((part, i) => ({ part, name: ['왜 필요한가', '무엇을 하고 지금까지 얼마나 했나', '무엇이 다르고 돈은 어떻게 남나', '누가 하고 어디까지 가나'][i], title: i === 0 ? '아침을 거르는 직장인' : '', head: i === 1 ? '10월에 다시 산 손님은 112명입니다.' : '', lead: '', body: [],
+    nums: i === 1 ? [{ value: '112명', label: '10월에 다시 산 손님', calc: null }] : i === 2 ? [{ value: '5,700원', label: '한 봉지에 남는 돈', calc: { a: '9,800원', op: '-', b: '4,100원' } }] : [],
+    tables: [], gaps: [], end: '', why: ['고친 문장을 크게 세웠어요.'], empty: i === 3,
+    cites: i === 1 ? [{ field: 'head', kind: 'plan', n: 2, quote: '10월에 다시 산 손님은 112명입니다' }, { field: 'nums.0', kind: 'data', n: 1, quote: '10월,112명' }] : [] })),
+  ...o });
+
+test('지은 계획서(14.4): 쪽마다 판, 설명 접기, 쪽마다 근거, 바뀐 고름 · 이번 실패 · 뺀 칸 알림, 만들기 · 보기 단추', () => {
+  const S = (o, ui = {}, task = null) => bizplanScene(snap(o), task, { departmentId: 'plan01', ...ui }, { departments: depts });
+  const v = S({ compose: composed() }, { compose: 7000 });
+  assert.equal(v.stage, 'compose');
+  assert.deepEqual(v.head, ['계획서를 만들었습니다.', '네 쪽을 기승전결로 나눴습니다. 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.']);
+  assert.deepEqual(v.compose.pages.map(p => [p.no, p.tag, p.title]), [['01', '기', '아침을 거르는 직장인'], ['02', '승', '무엇을 하고 지금까지 얼마나 했나'], ['03', '전', '무엇이 다르고 돈은 어떻게 남나'], ['04', '결', '누가 하고 어디까지 가나']]);
+  assert.equal(v.compose.pages[2].nums[0].calc, '셈: 9,800원 - 4,100원');
+  assert.deepEqual([v.compose.pages[3].empty, v.compose.pages[1].srcCount, v.compose.pages[1].srcs], [true, 2, []]);
+  assert.deepEqual(v.compose.notes, ['근거를 찾지 못한 칸 2개는 뺐습니다.', '아직 고르지 않은 「자료와 다른 숫자」가 1개 있습니다.']);
+  // 근거 보기 · 설명 접기 · 소개
+  const src = S({ compose: composed({ intro: '쪽마다 숫자 하나를 크게 세웠습니다.' }) }, { compose: 7000, cites: { 승: true }, whyHidden: true });
+  assert.deepEqual(src.compose.pages[1].srcs, [{ field: '큰 줄', quote: '10월에 다시 산 손님은 112명입니다', where: '계획서 2번째 문단' }, { field: '큰 숫자 1', quote: '10월,112명', where: '영수증.csv' }]);
+  assert.deepEqual([src.head[1], src.compose.why, src.compose.pages[1].why], ['쪽마다 숫자 하나를 크게 세웠습니다.', false, []]);
+  // 지은 뒤 고름이 바뀜, 이번 짓기 실패(앞 판 위에 까닭)
+  const failTask = { id: 't9', status: 'completed', featureKind: 'compose', featureAlert: true, answer: '이번 주 사용량을 다 써서 계획서를 짓지 못했습니다.', updatedAt: 9000 };
+  const stale = S({ compose: composed({ stale: true }) }, { compose: 7000 }, failTask);
+  assert.equal(stale.compose.stale, true);
+  assert.equal(stale.compose.notes[0], '이번 주 사용량을 다 써서 계획서를 짓지 못했습니다.');
+  // 심사 결과에서 맡긴 짓기가 실패하면 그 화면에도 까닭을 보인다(카본 A1)
+  const scored = bizplanScene(snap({ scores: { at: 5000, kind: 'read', status: 'ok', criteria: ['문제 인식'], rubric: [], sum: null, prev: null, prevSum: null, judges: [] } }), failTask, { departmentId: 'plan01', results: 5000 }, { departments: depts });
+  assert.deepEqual([scored.stage, scored.composeFail], ['score', '이번 주 사용량을 다 써서 계획서를 짓지 못했습니다.']);
+  // 고칠 곳 · 점수 결과에서: 만든 판이 없으면 만들기, 있으면 보기. 계획서가 바뀌었으면 만들지 않는다
+  const notes = S({}, { sel: '' });
+  assert.deepEqual([notes.stage, notes.composeLink, notes.canCompose, notes.make], ['notes', null, true, { use: 'summary', calc: false }]);
+  assert.deepEqual(S({ compose: composed({ stale: true }), list: list({ settings: { use: 'submit', calc: true } }) }, { sel: '' }).composeLink, { stale: true });
+  assert.deepEqual(S({ compose: composed(), list: list({ settings: { use: 'submit', calc: true } }) }, { sel: '' }).make, { use: 'submit', calc: true });
+  assert.equal(S({ planChanged: true }, { sel: '' }).canCompose, false);
+  // 제출본: 쪽 번호만, 짓지 못한 쪽
+  const sub = S({ compose: composed({ use: 'submit', failedPages: 1, pages: [{ part: 1, name: '지금까지 한 일', title: '지금까지 한 일', head: '', lead: '', body: ['단골 손님 300명이 매달 다시 삽니다.'], nums: [], tables: [], gaps: [], end: '', why: [], cites: [], empty: false }, { part: 2, name: '3년 뒤', title: '3년 뒤', head: '', lead: '', body: [], nums: [], tables: [], gaps: [], end: '', why: [], cites: [], empty: true, failed: true }] }) }, { compose: 7000 });
+  assert.deepEqual(sub.compose.pages.map(p => [p.tag, p.title, p.failed]), [['', '지금까지 한 일', false], ['', '3년 뒤', true]]);
+  assert.match(sub.head[1], /^제출본 2쪽을 장 차례대로 지었습니다/);
+  assert.equal(sub.compose.notes[0], '02쪽은 짓지 못했습니다. 다시 만들면 그 쪽도 짓습니다.');
+  assert.equal(S({ compose: composed({ cut: 3 }) }, { compose: 7000 }).compose.notes[0], '스무 쪽까지 지어 뒤쪽 장 셋은 싣지 못했습니다.');
+});
+
+test('Opus 대체 화면 검수 F1 · F3: 짓기가 멈추거나 못 해도 고칠 곳과 지은 판은 그대로이고 한 줄로 알린다. 판을 남긴 성공의 알림은 실패로 세지 않는다', () => {
+  const S = (o, ui, task) => bizplanScene(snap(o), task, { departmentId: 'plan01', ...ui }, { departments: depts });
+  const stop = { id: 't9', status: 'interrupted', featureKind: 'compose', updatedAt: 9000 };
+  const failed = { id: 't9', status: 'failed', reason: 'LIMIT', featureKind: 'compose', updatedAt: 9000 };
+  const a = S({ compose: composed() }, { sel: '' }, stop);
+  assert.deepEqual([a.stage, a.composeFail], ['notes', '계획서 짓기를 멈췄습니다. 다시 만들기를 누르면 처음부터 짓습니다.']);
+  assert.equal(S({ compose: composed() }, { compose: 7000 }, stop).compose.notes[0], '계획서 짓기를 멈췄습니다. 다시 만들기를 누르면 처음부터 짓습니다.');
+  const b = S({}, { sel: '' }, failed);
+  assert.deepEqual([b.stage, b.composeFail], ['notes', '구독 사용량이 다 차서 계획서를 짓지 못했습니다. 다시 차면 지을 수 있습니다.']);
+  assert.equal(S({}, { sel: '' }, { ...failed, reason: 'NO_ANSWER' }).composeFail, '이번에는 계획서를 짓지 못했습니다. 다시 만들기로 다시 할 수 있습니다.');
+  // 판을 남긴 성공(featureRef)의 알림은 판이 말한다. 같은 말이 두 번 서지 않는다
+  const part = { id: 't9', status: 'completed', featureKind: 'compose', featureAlert: true, featureRef: '20261127T000000Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f', answer: '계획서를 네 쪽으로 만들었습니다. 회사 자료 1개는 읽지 못해 빼고 지었습니다.', updatedAt: 7005 };
+  const c = S({ compose: composed({ missing: 1 }) }, { compose: 7000 }, part);
+  assert.deepEqual(c.compose.notes.slice(0, 1), ['회사 자료 1개는 읽지 못해 빼고 지었습니다.']);
+  assert.equal(S({ compose: composed({ missing: 1 }) }, { sel: '' }, part).composeFail, '');
+});
+
+test('짓는 동안(14.4)과 사무실 줄: 기다림 · 짓는 중(차례가 여럿이면 몇 번째) · 끝 · 실패', () => {
+  const S = task => bizplanScene(snap({ progress: { taskId: 't1', part: 2, total: 3, title: '계획서 짓기 · 3년 뒤' } }), task, { departmentId: 'plan01' }, { departments: depts });
+  assert.deepEqual(S({ id: 't1', status: 'queued', featureKind: 'compose' }).head, ['자리가 비면 계획서를 짓습니다.', '앞에 맡긴 일이 끝나면 솔리오가 짓기 시작합니다.']);
+  const run = S({ id: 't1', status: 'running', featureKind: 'compose' });
+  assert.deepEqual([run.stage, run.reading, run.head], ['composing', true, ['솔리오가 계획서를 짓고 있습니다.', '3번 가운데 2번째 · 3년 뒤']]);
+  assert.deepEqual(bizplanLine({ status: 'running', featureKind: 'compose' }), { line: '솔리오가 계획서를 짓고 있습니다', when: '짓는 중' });
+  assert.deepEqual(bizplanLine({ status: 'completed', featureKind: 'compose', answer: '계획서를 네 쪽으로 만들었습니다.', updatedAt: new Date(2026, 10, 27, 21, 5).getTime() }), { line: '계획서를 네 쪽으로 만들었습니다', when: '21:05 지음', alert: false });
+  assert.deepEqual(bizplanLine({ status: 'failed', featureKind: 'compose' }), { line: '이번에는 계획서를 짓지 못했습니다', when: '열어 보기' });
+});
+
+test('방(14.4): 만들기를 맡기고 새 판이 오면 연다. 설정 · 설명 접기 · 근거를 바꾸고, 지은 판이 있으면 다시 읽기를 한 번 묻는다', async () => {
+  const sent = [];
+  let now = snap({ list: list({ settings: { use: 'summary', calc: false } }) });
+  const api = { featureSnapshot: async () => now, featureAction: async (f, d, action, args) => { sent.push([action, args]); return { ok: true }; } };
+  const room = createBizplanRoom({ api, changed: () => {}, setTimer: () => 0, clearTimer: () => {}, now: () => 10_000 });
+  room.open('plan01');
+  await new Promise(r => setTimeout(r, 0));
+  await room.handle({ act: 'biz-compose' });
+  assert.deepEqual(sent.at(-1), ['compose', { provider: 'codex' }]);
+  assert.equal(room.state().composeFrom, 0);
+  // 업무가 끝나고 새 판이 오면 그 판을 연다
+  now = snap({ compose: composed() });
+  const done = { id: 't1', status: 'completed', featureKind: 'compose', featureRef: '20261127T000000Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f', updatedAt: 9000 };
+  room.scene(done, { departments: depts });
+  await new Promise(r => setTimeout(r, 0));
+  const sc = room.scene(done, { departments: depts });
+  assert.equal(sc.stage, 'compose');
+  await room.handle({ act: 'biz-why' });
+  await room.handle({ act: 'biz-cites', arg: '승' });
+  assert.deepEqual([room.state().whyHidden, room.state().cites], [true, { 승: true }]);
+  await room.handle({ act: 'biz-use', arg: 'submit' });
+  await room.handle({ act: 'biz-calc' });
+  assert.deepEqual(sent.slice(-2), [['setting', { name: 'use', value: 'submit' }], ['setting', { name: 'calc', value: true }]]);
+  await room.handle({ act: 'biz-menu', arg: 'make' });
+  assert.equal(room.state().menu, 'make');
+  await room.handle({ act: 'biz-compose-close' });
+  assert.equal(room.scene(done, { departments: depts }).stage, 'notes');
+  // 지은 판이 있으면 다시 읽기를 한 번 묻는다
+  sent.length = 0;
+  await room.handle({ act: 'biz-start' });
+  assert.equal(sent.length, 0);
+  assert.match(room.state().live, /지은 계획서가 화면에서 내려갑니다/);
+  await room.handle({ act: 'biz-start' });
+  assert.deepEqual(sent.at(-1), ['start', { provider: 'codex' }]);
+});
+
+test('Opus 대체 화면 검수 F1: 짓기가 판 없이 멈추면 방은 새 판을 기다리지 않는다', async () => {
+  const api = { featureSnapshot: async () => snap({}), featureAction: async () => ({ ok: true }) };
+  const room = createBizplanRoom({ api, changed: () => {}, setTimer: () => 0, clearTimer: () => {}, now: () => 10_000 });
+  room.open('plan01');
+  await new Promise(r => setTimeout(r, 0));
+  await room.handle({ act: 'biz-compose' });
+  assert.equal(room.state().composeFrom, 0);
+  room.scene({ id: 't1', status: 'interrupted', featureKind: 'compose', updatedAt: 9000 }, { departments: depts });
+  assert.equal(room.state().composeFrom, null);
 });

@@ -1203,7 +1203,7 @@ test('GPT 검수 GA3 · GA4: 업무 답의 표시 방식은 끝날 때 다시 �
   const raw=JSON.parse(await fs.readFile(listFile,'utf8'));
   await fs.writeFile(listFile,JSON.stringify(raw).replace(/"settings":\{/,'"settings":{"__proto__":4,"toString":3,"constructor":true,'));
   assert.match(await fs.readFile(listFile,'utf8'),/"__proto__":4/);
-  assert.deepEqual((await snapOf(s)).list.settings,{others:false,marks:4});
+  assert.deepEqual((await snapOf(s)).list.settings,{others:false,marks:4,use:'summary',calc:false});
   for(const name of ['toString','__proto__','constructor'])assert.deepEqual(await call('setting',{name,value:3}),{ok:false,code:'VALUE'},name);
 });
 
@@ -1232,11 +1232,171 @@ test('GPT 검수 2회차 GA1: 붙여 넣은 공고 기준은 기본 항목과 �
   const last=path.join(dir,(await fs.readdir(dir)).sort().at(-1));
   const rec=JSON.parse(await fs.readFile(last,'utf8'));
   assert.equal(rec.scale,'mark3-rubric');
+  assert.equal((await call('criteria',{mode:'pasted',text:six.join('\n')})).ok,true);
+  assert.notEqual((await snapOf(s)).scores,null);
+  // 꼴은 그대로 두고 채점표만 지운 기록도 결과를 보이지 않고 다시 심사를 막는다(5회차 GA1)
+  const bare={...rec};delete bare.rubric;
+  await fs.writeFile(last,JSON.stringify(bare));
+  assert.equal((await snapOf(s)).scores,null);
+  assert.deepEqual(await call('rescore',{provider:'codex'}),{ok:false,code:'RESCORE_OLD'});
   rec.scale='mark3';delete rec.rubric;
   await fs.writeFile(last,JSON.stringify(rec));
-  assert.equal((await call('criteria',{mode:'pasted',text:six.join('\n')})).ok,true);
   assert.equal((await snapOf(s)).scores,null);
   assert.deepEqual(await call('rescore',{provider:'codex'}),{ok:false,code:'RESCORE_OLD'});
   const old=await s.features.run({...spec(s),id:ID(3),kind:'score'},hooks(),{providers:['codex'],turn:async()=>{throw new Error('부르지 않는다');}});
   assert.equal(old.summary,'심사 기록이 예전 판이라 다시 읽은 뒤 심사할 수 있습니다.');
+});
+
+/* ── 짓기(설계 14.4 「짓기의 약속」) ── */
+// 쪽마다 빈 칸. 요약본은 part가 기승전결, 제출본은 쪽 번호
+const composeAnswer=(schema,fill=()=>({}))=>{
+  const part=schema.properties.pages.items.properties.part,n=schema.properties.pages.minItems;
+  const blank=p=>({part:p,title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[]});
+  const pages=(part.enum||Array.from({length:n},(_,i)=>i+1)).map(blank);
+  return {intro:'계획서를 쪽마다 한 가지 이야기로 나눴습니다.',pages:pages.map((p,i)=>({...p,...fill(i)}))};
+};
+const planCite=(field,n,quote)=>({field,kind:'plan',n,quote});
+const fill=i=>i===0?{head:'단골 손님 300명이 매달 다시 삽니다.',cites:[planCite('head',2,'단골 손님 300명이 매달 다시 삽니다')],why:['300명을 첫 줄에 세웠어요.','4,200명이라고는 쓰지 않았어요.']}
+  :i===1?{head:'손님 4,200명이 기다립니다.',nums:[{value:'112명',label:'10월에 다시 산 손님',calc:{a:'',op:'',b:''}}],cites:[planCite('head',2,'단골 손님 300명이 매달 다시 삽니다'),{field:'nums.0',kind:'data',n:1,quote:'10월,112명'}]}
+  :i===3?{nums:[{value:'5억 원',label:'3년 뒤 매출 목표',calc:{a:'',op:'',b:''}}],cites:[planCite('nums.0',5,'3년 뒤 매출 5억 원을 목표로')],gaps:[{label:'첫해 손님 수',hint:'첫해에 몇 명을 만날지 한 줄을 넣으면 채워집니다.'}]}:{};
+const composeTurn=(fn=schema=>composeAnswer(schema,fill),seen=[])=>async(prompt,schema,opts)=>{
+  if(schema.properties.pages){seen.push({prompt,schema,opts});return fn(schema);}
+  return turnWith()(prompt,schema);
+};
+
+test('짓기: 고른 직원의 회사로만 내고, 확인을 거친 판을 compose/에 남겨 화면에 보인다', async () => {
+  const s=await setup();
+  const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  assert.deepEqual(await call('compose',{provider:'codex'}),{ok:false,code:'NOT_FOUND'},'읽은 계획서가 없으면 내지 않는다');
+  await call('pick-plan');await call('pick-data');
+  await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn:turnWith()});
+  s.submitted.length=0;
+  assert.equal((await call('compose',{provider:'codex'})).ok,true);
+  assert.deepEqual([s.submitted[0].kind,s.submitted[0].others],['compose',false]);
+  assert.deepEqual(await call('compose',{provider:'gemini'}),{ok:false,code:'VALUE'});
+  const seen=[];
+  const r=await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(undefined,seen)});
+  // 이 답의 「전」 쪽은 비어 있어 업무 답이 알린다(GPT 검수 GA4)
+  assert.equal(r.summary,'계획서를 네 쪽으로 만들었습니다. 03쪽은 근거를 찾은 글이 없어 비었습니다.');
+  assert.equal(r.alert,true);
+  assert.equal(seen[0].opts.provider,'codex');
+  assert.match(seen[0].prompt,/셈하지 않는다/);
+  assert.match(seen[0].prompt,/"name":"영수증.csv"/);
+  const c=(await snapOf(s)).compose;
+  assert.deepEqual([c.seq,c.use,c.calc,c.stale],[1,'summary',false,false]);
+  assert.deepEqual(c.pages.map(p=>p.part),['기','승','전','결']);
+  assert.equal(c.pages[0].head,'단골 손님 300명이 매달 다시 삽니다.');
+  assert.deepEqual(c.pages[0].why,['300명을 첫 줄에 세웠어요.'],'쪽에 없는 4,200은 까닭에도 못 쓴다');
+  assert.equal(c.pages[1].head,'','인용에 없는 4,200명');
+  assert.deepEqual(c.pages[1].nums.map(x=>x.value),['112명'],'회사 자료 줄의 숫자');
+  assert.deepEqual(c.pages[3].nums.map(x=>x.value),['5억 원']);
+  assert.deepEqual(c.pages[3].gaps,[{label:'첫해 손님 수',hint:'첫해에 몇 명을 만날지 한 줄을 넣으면 채워집니다.'}]);
+  assert.ok(c.dropped>=2);
+  // 고침을 고르면 지은 판은 옛 고름이다
+  const fix=(await snapOf(s)).read.notes.find(n=>n.fix);
+  await call('choose',{key:fix.key,kind:'fix'});
+  assert.equal((await snapOf(s)).compose.stale,true);
+  // 다시 지으면 고친 글로 짓는다: 고친 문장이 지시문에 들고, 고치기 전 문장의 인용은 버린다
+  const seen2=[];
+  await s.features.run({...spec(s),id:ID(3),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(undefined,seen2)});
+  assert.match(seen2[0].prompt,/10월에 다시 산 손님은 112명입니다/);
+  const c2=(await snapOf(s)).compose;
+  assert.deepEqual([c2.seq,c2.stale,c2.pages[0].head],[2,false,'']);
+});
+
+test('짓기: 쪽 수가 틀린 답 · 한도는 판을 남기지 않아 앞 판이 그대로 보이고, 기록 지우기는 지은 판도 지운다', async () => {
+  const s=await setup();
+  const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  await call('pick-plan');await call('pick-data');
+  await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn:turnWith()});
+  await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
+  const three=await s.features.run({...spec(s),id:ID(3),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(schema=>{const a=composeAnswer(schema,fill);a.pages.pop();return a;})});
+  assert.deepEqual([three.summary,three.alert],['계획서를 짓지 못했습니다. 다시 만들어 주세요.',true]);
+  const limit=await s.features.run({...spec(s),id:ID(4),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(()=>{throw Object.assign(new Error('한도'),{code:'LIMIT'});})});
+  assert.equal(limit.summary,'이번 주 사용량을 다 써서 계획서를 짓지 못했습니다.');
+  assert.equal((await snapOf(s)).compose.seq,1);
+  const dir=path.join(s.userData,'Office',s.member,'features','bizplan',s.dept.id,'compose');
+  assert.equal((await fs.readdir(dir)).length,1);
+  assert.equal((await call('clear',{confirm:true})).ok,true);
+  await assert.rejects(fs.readdir(dir),{code:'ENOENT'});
+});
+
+test('짓기 설정: 제출본은 읽은 묶음마다 한 쪽에 묶음 제목, 셈을 켜면 큰 숫자에 한 번 셈을 받는다. 다른 값은 받지 않는다', async () => {
+  const s=await setup();
+  const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  await call('pick-plan');await call('pick-data');
+  await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn:turnWith()});
+  for(const [name,value] of [['use','full'],['use',true],['calc','yes'],['calc',1]])assert.deepEqual(await call('setting',{name,value}),{ok:false,code:'VALUE'},name+value);
+  assert.equal((await call('setting',{name:'use',value:'submit'})).ok,true);
+  assert.equal((await call('setting',{name:'calc',value:true})).ok,true);
+  assert.deepEqual((await snapOf(s)).list.settings,{others:false,marks:3,use:'submit',calc:true});
+  const seen=[];
+  const sub=schema=>composeAnswer(schema,i=>i===1?{body:['3년 뒤 매출 5억 원을 목표로 합니다.'],nums:[{value:'4억 7천만 원',label:'목표와 지금 매출의 차이',calc:{a:'5억 원',op:'-',b:'3천만 원'}}],
+    cites:[planCite('body.0',5,'3년 뒤 매출 5억 원을 목표로'),planCite('nums.0',5,'3년 뒤 매출 5억 원을 목표로')]}:{});
+  const r=await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(sub,seen)});
+  assert.equal(r.summary,'제출본 2쪽을 만들었습니다. 01쪽은 근거를 찾은 글이 없어 비었습니다.');
+  assert.match(seen[0].prompt,/제출본이다/);
+  assert.deepEqual(seen[0].schema.properties.pages.items.properties.nums.items.properties.calc.properties.op.enum,['','+','-','×','÷','%']);
+  const c=(await snapOf(s)).compose;
+  assert.deepEqual(c.pages.map(p=>p.title),['지금까지 한 일','3년 뒤']);
+  assert.deepEqual(c.pages[1].body,['3년 뒤 매출 5억 원을 목표로 합니다.']);
+  assert.deepEqual(c.pages[1].nums,[],'인용에 없는 3천만 원으로 셈한 값은 버린다');
+  assert.deepEqual([c.use,c.calc],['submit',true]);
+});
+
+test('GPT 검수(짓기) GA1 · GA4 · GA5: 「그대로 두기」한 어긋남의 자료 줄은 건네지 않고, 모든 쪽이 비면 판을 남기지 않으며, 시계가 뒤로 가도 새 판이 남고 앞에 선다', async () => {
+  const s=await setup();
+  const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  await call('pick-plan');await call('pick-data');
+  await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn:turnWith()});
+  // GA1: 메모 n0(300명 ↔ 자료 「10월,112명」)를 그대로 두면 그 자료 줄은 지시문에도, 인용에도 없다
+  const keep=(await snapOf(s)).read.notes.find(n=>n.kind==='mismatch'&&n.evidence==='10월,112명');
+  assert.equal((await call('choose',{key:keep.key,kind:'keep'})).ok,true);
+  const seen=[];
+  await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(undefined,seen)});
+  assert.doesNotMatch(seen[0].prompt,/10월,112명/);
+  assert.deepEqual((await snapOf(s)).compose.pages[1].nums,[],'두기로 한 자료 줄의 112명은 쓸 수 없다');
+  // GA4: 모든 쪽에서 근거를 찾은 글이 없으면 판을 남기지 않는다
+  const empty=await s.features.run({...spec(s),id:ID(3),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(schema=>composeAnswer(schema,()=>({head:'근거 없는 큰 줄 4,200명'})))});
+  assert.deepEqual([empty.summary,empty.alert],['계획서를 짓지 못했습니다. 근거를 찾은 글이 없었습니다. 다시 만들어 주세요.',true]);
+  assert.equal((await snapOf(s)).compose.seq,1);
+  // GA5: 이름(시각)이 더 늦은 앞 판 스무 개가 있어도 새 판은 지워지지 않고 앞에 선다
+  const dir=path.join(s.userData,'Office',s.member,'features','bizplan',s.dept.id,'compose');
+  const readId=(await snapOf(s)).read.id;
+  for(let k=0;k<20;k++){const id=`2999123${k%10}T00000${k%10}Z-${String(k).padStart(8,'0')}-1c5d-4c5e-9d7b-1a2b3c4d5e6f`;await fs.writeFile(path.join(dir,id+'.json'),JSON.stringify({id,readId,seq:k+2,at:1,pages:[]}));}
+  const r=await s.features.run({...spec(s),id:ID(4),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
+  assert.match(r.summary,/^계획서를 네 쪽으로 만들었습니다/);
+  const names=await fs.readdir(dir);
+  assert.equal(names.length,20);
+  assert.ok(names.includes(r.ref+'.json'),'방금 쓴 판은 남는다');
+  assert.equal((await snapOf(s)).compose.seq,22);
+  // GPT 검수 r2 GA10: 한 번 더 지어도 바로 앞 판(22)은 남고, 판 번호가 낮은 판부터 지운다
+  const r2=await s.features.run({...spec(s),id:ID(5),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
+  const names2=await fs.readdir(dir);
+  assert.equal(names2.length,20);
+  assert.ok(names2.includes(r.ref+'.json')&&names2.includes(r2.ref+'.json'),'앞 판과 새 판이 모두 남는다');
+  assert.equal((await snapOf(s)).compose.seq,23);
+});
+
+test('GPT 검수 r3(짓기) GA5: 판 정리는 읽지 못한 판, 다른 읽기의 판(읽기 차례), 지금 읽기의 판 순으로 지운다', async () => {
+  const s=await setup();
+  const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  await call('pick-plan');await call('pick-data');
+  await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn:turnWith()});
+  const dir=path.join(s.userData,'Office',s.member,'features','bizplan',s.dept.id,'compose');
+  await fs.mkdir(dir,{recursive:true});
+  const name=(k,tag)=>`2999123${k%10}T00000${k%10}Z-${String(k).padStart(8,'0')}-1c5d-4c5e-9d7b-1a2b3c4d5e${tag}`;
+  // A 읽기 19판, B 읽기 1판, 읽지 못한 판 하나
+  for(let k=0;k<19;k++)await fs.writeFile(path.join(dir,name(k,'0a')+'.json'),JSON.stringify({id:name(k,'0a'),readId:'20000101T000000Z-a',seq:k+1,at:1,pages:[]}));
+  await fs.writeFile(path.join(dir,name(30,'0b')+'.json'),JSON.stringify({id:name(30,'0b'),readId:'20000102T000000Z-b',seq:1,at:1,pages:[]}));
+  await fs.writeFile(path.join(dir,name(40,'0c')+'.json'),'{깨진');
+  await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
+  const r=await s.features.run({...spec(s),id:ID(3),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
+  const names=await fs.readdir(dir);
+  assert.equal(names.length,20);
+  assert.ok(!names.includes(name(40,'0c')+'.json'),'읽지 못한 판이 먼저 지워진다');
+  assert.ok(names.includes(name(30,'0b')+'.json'),'B 읽기의 판은 A 읽기의 판보다 늦게 지워진다');
+  assert.ok(!names.includes(name(0,'0a')+'.json')&&!names.includes(name(1,'0a')+'.json')&&names.includes(name(2,'0a')+'.json'));
+  assert.ok(names.includes(r.ref+'.json'));
+  assert.equal((await snapOf(s)).compose.seq,2);
 });

@@ -41,7 +41,9 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
     ask: null, answers: {}, provider: null, criteriaOpen: false, criteriaMode: null, criteriaText: null, clearAsk: false, loadedAt: 0, sig: '',
     menu: null, sheet: false, toast: null, write: null, writeText: {}, writeSeen: [],
     // 점수(14.3): reveal은 지금 트는 무대({at, step}), results는 열어 둔 점수 결과의 scores.at, scoreRow는 펼친 항목(undefined면 가장 약한 항목)
-    reveal: null, results: null, scoreRow: undefined });
+    reveal: null, results: null, scoreRow: undefined,
+    // 짓기(14.4): compose는 열어 둔 지은 판의 at, composeFrom은 맡길 때의 앞 판 at(새 판이 오면 연다), whyHidden은 「설명 접기」, cites는 쪽마다 「근거 보기」
+    compose: null, composeFrom: null, whyHidden: false, cites: {} });
   let st = fresh(), gen = 0, timer = null, toastTimer = null, revealTimer = null;
   const stopReveal = () => { if (revealTimer) clearTimer(revealTimer); revealTimer = null; };
   const showResults = at => { stopReveal(); st.reveal = null; st.results = at; st.scoreRow = undefined; if (st.departmentId) seen.set(st.departmentId, at); };
@@ -85,7 +87,7 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
     if ((st.snap.read?.id ?? null) !== before) {
       if (toastTimer) clearTimer(toastTimer);
       toastTimer = null;
-      Object.assign(st, { sel: null, edit: null, editText: null, hand: null, ask: null, answers: {}, sheet: false, toast: null });
+      Object.assign(st, { sel: null, edit: null, editText: null, hand: null, ask: null, answers: {}, sheet: false, toast: null, compose: null, composeFrom: null, cites: {} });
     }
     st.loadedAt = now();
     changed();
@@ -138,6 +140,14 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
       // 업무가 끝난 첫 판은 끝난 뒤의 기록을 읽을 때까지 앞 판(심사 무대)을 그대로 둔다. 옛 기록으로 다른 화면이 잠깐 서지 않게(카본 A2)
       const view = !live && task && st.lastLive?.id === task.id && !(st.loadedAt >= (Number(task.updatedAt) || 0)) && now() - (Number(task.updatedAt) || 0) < 4000 ? st.lastLive : task;
       maybeReveal(view);
+      // 맡긴 짓기가 끝나 새 판이 오면 그 판을 연다. 끝났다는 줄이 새 판보다 먼저 와도 기다린다.
+      // 실패(알림)로 끝났고 그 뒤의 판을 읽었으면 기다림을 푼다(실패는 고칠 곳 화면과 앞 판 위에 보인다)
+      if (st.composeFrom != null && !live) {
+        const c = st.snap?.compose;
+        if (c && c.at > st.composeFrom) { stopReveal(); st.reveal = null; st.results = null; st.compose = c.at; st.composeFrom = null; }
+        // 판 없이 끝난 짓기(알림 · 멈춤 · 실패)는 새 판을 기다리지 않는다(Opus 대체 화면 검수 F1)
+        else if (task?.featureKind === 'compose' && !task.featureRef && !['queued', 'running', 'terminal', 'paused'].includes(task.status) && st.loadedAt >= (Number(task.updatedAt) || 0)) st.composeFrom = null;
+      }
       return { departmentId: st.departmentId, ...bizplanScene(st.snap, view, st, { departments, deptName }) };
     },
     async handle(p = {}) {
@@ -174,10 +184,33 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
         }
         /* 점수(14.3): 무대 건너뛰기, 결과 열고 닫기, 항목 펼치기, 다시 심사 */
         case 'biz-score-skip': if (st.reveal) showResults(st.reveal.at); changed(); return true;
+        /* 솔리오가 짓는 계획서(14.4): 맡기기, 지은 판 열고 닫기, 설명 접기, 쪽마다 근거, 쓰임 · 셈 설정 */
+        case 'biz-compose': {
+          const s = st.snap, from = s?.compose?.at || 0;
+          st.menu = null;
+          const res = await act('compose', { provider: st.provider || s?.read?.provider || 'claude' }, '계획서 짓기를 맡겼습니다.');
+          if (res?.ok) st.composeFrom = from;
+          else if (res?.code === 'NOT_FOUND') { st.live = '계획서를 읽은 뒤에 만들 수 있습니다.'; changed(); }
+          return true;
+        }
+        case 'biz-compose-open': {
+          const at = st.snap?.compose?.at;
+          if (Number.isFinite(at)) { stopReveal(); st.reveal = null; st.results = null; st.compose = at; st.menu = null; st.sheet = false; }
+          changed(); return true;
+        }
+        case 'biz-compose-close': st.compose = null; st.menu = null; changed(); return true;
+        case 'biz-why': st.whyHidden = !st.whyHidden; changed(); return true;
+        case 'biz-cites': st.cites = { ...st.cites, [arg]: !st.cites[arg] }; changed(); return true;
+        case 'biz-use': {
+          const value = arg === 'submit' ? 'submit' : 'summary';
+          if ((st.snap?.list?.settings?.use === 'submit' ? 'submit' : 'summary') === value) return true;
+          await act('setting', { name: 'use', value }); return true;
+        }
+        case 'biz-calc': await act('setting', { name: 'calc', value: st.snap?.list?.settings?.calc !== true }); return true;
         case 'biz-score-open': {
           const at = st.snap?.scores?.at;
           // 결과를 본 것으로 적는다. 닫은 뒤 같은 점수의 무대를 다시 틀지 않는다(카본 A1)
-          if (Number.isFinite(at)) { showResults(at); st.menu = null; st.sheet = false; }
+          if (Number.isFinite(at)) { showResults(at); st.menu = null; st.sheet = false; st.compose = null; }
           changed(); return true;
         }
         case 'biz-score-close': stopReveal(); st.reveal = null; st.results = null; changed(); return true;
@@ -193,9 +226,12 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
         }
         case 'biz-start': {
           st.write = null; st.writeText = {};
-          const s = st.snap, unsaved = s?.read?.notes?.some(n => n.choice && n.choice.kind !== 'handed') && !s.saved;
-          // 저장 안 한 고름이 있으면 한 번 묻고, 두 번째 누름은 다시 읽는다(코드 검수 P1-2)
-          if (unsaved && arg !== 'yes' && !st.startAsk) { st.live = '고른 것이 아직 저장되지 않았습니다. 다시 읽으면 사라집니다. 한 번 더 누르면 다시 읽습니다.'; st.startAsk = true; changed(); return true; }
+          const s = st.snap, unsaved = s?.read?.notes?.some(n => n.choice && n.choice.kind !== 'handed') && !s.saved, built = !!s?.compose;
+          // 저장 안 한 고름이나 지은 계획서가 있으면 한 번 묻고, 두 번째 누름은 다시 읽는다(코드 검수 P1-2, 짓기 설계 검토 13)
+          if ((unsaved || built) && arg !== 'yes' && !st.startAsk) {
+            st.live = (unsaved && built ? '고른 것이 아직 저장되지 않았고, 지은 계획서도 화면에서 내려갑니다.' : unsaved ? '고른 것이 아직 저장되지 않았습니다. 다시 읽으면 사라집니다.' : '다시 읽으면 지은 계획서가 화면에서 내려갑니다.') + ' 한 번 더 누르면 다시 읽습니다.';
+            st.startAsk = true; changed(); return true;
+          }
           st.startAsk = false;
           // 붙여 넣고 저장하지 않은 평가 항목이 있으면 먼저 저장한다(코드 검수 P2-6)
           if (st.criteriaMode === 'pasted' && typeof fields.criteria === 'string' && fields.criteria.trim() !== (s?.list?.criteria?.text || '').trim()) {
@@ -270,7 +306,7 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
         }
         case 'biz-reveal': await act('reveal', {}); return true;
         /* 한 장씩 보기(14.1): 알약 메뉴, 전체 보기, 앞뒤 장 */
-        case 'biz-menu': st.menu = st.menu === arg ? null : (['crit', 'staff'].includes(arg) ? arg : null); changed(); return true;
+        case 'biz-menu': st.menu = st.menu === arg ? null : (['crit', 'staff', 'make'].includes(arg) ? arg : null); changed(); return true;
         case 'biz-sheet': st.sheet = !st.sheet; changed(); return true;
         case 'biz-go': if (st.busy) return true; st.sel = arg; st.sheet = false; st.edit = null; st.hand = null; st.ask = null; changed(); return true;
         /* 직접 쓰기(사업계획서_설계.md 14.2). 쓰는 칸 이름은 장마다 다르다(answer-<장>) */

@@ -62,6 +62,7 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     svg.append(p); return svg;
   };
   let lastKey = '';
+  let lastMenu = null;
   /* 다음으로 갈 장(끝은 '').
      아직 고르지 않은 장: 차례상 뒤의 고칠 곳, 없으면 끝. 앞으로 돌아가 서로 오가지 않는다(Opus 대체 검수 F2).
      고른 장: 남은 고칠 곳이 먼저, 없으면 차례대로 다음 장(다 고른 뒤 다시 볼 때), 마지막이면 끝 */
@@ -142,6 +143,97 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     o.append(t, tg);
     return [el('hr', 'sep'), o];
   };
+
+  /* 짓기 설정(설계 14.4 「짓기의 약속」): 쓰임 메뉴와 그 아래 셈한 숫자 켜고 끄기. 만들기 단추 옆에 둔다 */
+  const calcSwitch = sc => {
+    const o = btn('', 'biz-calc', '', 'opt switch', false); o.setAttribute('role', 'menuitemcheckbox'); o.setAttribute('aria-checked', String(!!sc.make?.calc));
+    const t = el('span', 'tx'); t.append(el('b', '', '셈한 숫자 넣기'), el('small', '', '자료의 두 숫자로 셈한 값을 큰 숫자에 넣고, 셈을 옆에 적습니다'));
+    const tg = el('i', 'tg'); tg.setAttribute('aria-hidden', 'true');
+    o.append(t, tg);
+    return [el('hr', 'sep'), o];
+  };
+  const makeMenu = sc => menu('make', sc.make?.use === 'submit' ? '제출본' : '요약본',
+    [['요약본', 'summary', sc.make?.use !== 'submit', '발표 · 첫인상용 네 쪽, 기승전결'], ['제출본', 'submit', sc.make?.use === 'submit', '계획서의 장 차례대로 한 쪽씩']], 'biz-use', sc, () => calcSwitch(sc));
+  /* 고칠 곳 끝 화면의 만들기 줄: 한 줄 설명, 설정, 만들기.
+     흰 알약은 지금 할 일 하나다. 저장할 고침이 남아 있으면 「저장」이, 저장한 뒤에는 「계획서 만들기」가 흰 알약이다(Opus 대체 화면 검수 F5) */
+  const makeGo = sc => !sc.composeLink && !(sc.changes && !sc.saved);
+  const makeBlock = sc => {
+    const w = el('div', 'biz-make');
+    w.append(el('p', '', sc.composeLink ? '고친 곳을 넣어 계획서를 다시 지을 수 있습니다.' : '고친 계획서로 솔리오가 심사위원이 한눈에 읽는 계획서를 짓습니다.'));
+    const bar = el('div', 'bar');
+    bar.append(makeMenu(sc), btn(sc.composeLink ? '다시 만들기' : '계획서 만들기', 'biz-compose', '', makeGo(sc) ? 'go' : 'chip', !!sc.busy));
+    w.append(bar);
+    return w;
+  };
+
+  /* 지은 계획서(14.4): 쪽마다 검은 판. 쪽 번호와 쪽 이름, 큰 줄, 첫 줄, 본문, 큰 숫자, 표, 빈자리, 끝 줄, 근거, 솔리오의 까닭 */
+  function pageNode(p) {
+    const sec = el('section', 'cp-page' + (p.failed ? ' failed' : ''));
+    sec.setAttribute('aria-label', `${p.no}쪽 ${p.title}`);
+    const hd = el('div', 'cp-hd');
+    hd.append(el('span', 'no', p.no));
+    if (p.tag) hd.append(el('span', 'tag', p.tag));
+    hd.append(el('span', 'nm', p.name || p.title));
+    sec.append(hd);
+    if (p.name && p.title && p.title !== p.name) sec.append(el('p', 'cp-title', p.title));
+    if (p.failed) { sec.append(el('p', 'cp-miss', '이 쪽은 짓지 못했습니다. 다시 만들면 이 쪽도 짓습니다.')); return sec; }
+    if (p.head) sec.append(el('h3', 'cp-head', p.head));
+    if (p.lead) sec.append(el('p', 'cp-lead', p.lead));
+    for (const b of p.body) sec.append(el('p', 'cp-body', b));
+    if (p.nums.length) {
+      const g = el('div', 'cp-nums');
+      for (const n of p.nums) { const d = el('div', 'cp-num'); d.append(el('b', '', n.value), el('span', '', n.label)); if (n.calc) d.append(el('small', '', n.calc)); g.append(d); }
+      sec.append(g);
+    }
+    for (const t of p.tables) {
+      const w = el('div', 'cp-tw'), tb = el('table', 'cp-table');
+      if (t.caption) tb.append(el('caption', '', t.caption));
+      const head = el('thead'), hr = el('tr');
+      for (const c of t.cols) { const th = el('th', '', c); th.scope = 'col'; hr.append(th); }
+      head.append(hr);
+      const bodyEl = el('tbody');
+      for (const r of t.rows) {
+        const tr = el('tr');
+        r.forEach((c, i) => { const cell = el(i === 0 ? 'th' : 'td', '', c || '—'); if (i === 0) cell.scope = 'row'; tr.append(cell); });
+        bodyEl.append(tr);
+      }
+      tb.append(head, bodyEl); w.append(tb); sec.append(w);
+    }
+    if (p.empty) sec.append(el('p', 'cp-miss', '이 쪽을 지을 글이 계획서에 없습니다.'));
+    for (const g of p.gaps) { const d = el('div', 'cp-gap'); d.append(el('b', '', `${g.label} · 아직 없음`)); if (g.hint) d.append(el('span', '', g.hint)); sec.append(d); }
+    if (p.end) sec.append(el('p', 'cp-end', p.end));
+    // 근거(설계 검토 bizplan-compose-design 7): 칸마다 단 인용을 쪽 아래에 펼친다
+    if (p.srcCount) {
+      const b = btn(p.srcOpen ? '근거 접기' : `근거 ${p.srcCount}개 보기`, 'biz-cites', p.key, 'link cp-srcbtn');
+      b.setAttribute('aria-expanded', String(p.srcOpen));
+      sec.append(b);
+      if (p.srcOpen) {
+        const ul = el('ul', 'cp-src');
+        for (const x of p.srcs) { const li = el('li'); li.append(el('b', '', x.field), el('q', '', x.quote), el('small', '', x.where)); ul.append(li); }
+        sec.append(ul);
+      }
+    }
+    if (p.why.length) {
+      const w = el('div', 'cp-why'); w.append(sprite('happy', 'biz-sprite'));
+      const t = el('div', 'tx'); for (const x of p.why) t.append(el('p', '', x));
+      w.append(t); sec.append(w);
+    }
+    return sec;
+  }
+  function composeStage(sc, root) {
+    const v = sc.compose;
+    root.append(say(sc));
+    const bar = el('div', 'cp-bar');
+    // 단추 이름이 지금 할 일을 말한다(설명 접기 · 펴기). 눌림 상태는 따로 달지 않는다(카본 A3)
+    const why = btn(v.why ? '설명 접기' : '설명 펴기', 'biz-why', '', 'chip');
+    bar.append(why, btn('고칠 곳 다시 보기', 'biz-compose-close', '', 'chip'), makeMenu(sc), btn('다시 만들기', 'biz-compose', '', 'chip', !!sc.busy || !sc.canCompose));
+    root.append(bar);
+    if (v.stale) { const w = el('div', 'cp-stale'); w.append(el('p', '', '지은 뒤 고친 곳이나 짓기 설정이 바뀌었습니다.'), btn('다시 만들기', 'biz-compose', '', 'chip', !!sc.busy || !sc.canCompose)); root.append(w); }
+    for (const t of v.notes) root.append(el('p', 'cp-note', t));
+    const list = el('div', 'cp-pages');
+    for (const p of v.pages) list.append(pageNode(p));
+    root.append(list);
+  }
 
   /* 처음 · 실패 · 멈춤: 놓는 자리 하나 */
   function composer(sc) {
@@ -281,6 +373,7 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
       });
       steps.append(segs, el('span', 'count', `${sc.at + 1} / ${sc.notes.length}`));
       if (sc.scoreLink) steps.append(btn('심사 결과 보기', 'biz-score-open', '', 'chip'));
+      if (sc.composeLink) steps.append(btn('만든 계획서 보기', 'biz-compose-open', '', 'chip'));
       steps.append(btn('전체 보기', 'biz-sheet', '', 'chip'));
       root.append(steps, card(selCard, sc));
       return;
@@ -292,6 +385,12 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
       line.append(btn('심사 결과 보기', 'biz-score-open', '', 'link'));
       root.append(line);
     }
+    if (sc.composeLink) {
+      const line = el('p', 'biz-scoreline');
+      line.append(el('span', '', sc.composeLink.stale ? '만든 계획서 · 그 뒤로 고친 곳이나 짓기 설정이 바뀌었습니다' : '만든 계획서가 있습니다'), btn('만든 계획서 보기', 'biz-compose-open', '', 'link'));
+      root.append(line);
+    }
+    if (sc.composeFail) root.append(el('p', 'biz-notice', sc.composeFail));
     const comp = el('div', 'biz-comp done');
     const bar = el('div', 'biz-bar');
     const f = el('div', 'file bare'); f.append(icon('plan'));
@@ -304,9 +403,10 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     // 고른 고침을 넣은 판으로 같은 심사위원에게 다시 묻는다(14.3). 계획서가 바뀌었으면 다시 읽어야 한다
     if (sc.rescore) bar.append(btn('다시 심사받기', 'biz-rescore', '', 'chip', !!sc.busy));
     bar.append(btn('다시 읽기', 'biz-start', '', 'chip', !!sc.busy));
-    if (sc.saved) bar.append(btn('폴더에서 보기', 'biz-reveal', '', 'go', !!sc.busy));
+    if (sc.saved) bar.append(btn('폴더에서 보기', 'biz-reveal', '', sc.canCompose && makeGo(sc) ? 'chip' : 'go', !!sc.busy));
     else bar.append(btn('저장', 'biz-save', '', 'go', !sc.changes || !!sc.busy || sc.planChanged));
     comp.append(bar); root.append(comp);
+    if (sc.canCompose) root.append(makeBlock(sc));
     if (sc.changed?.length) {
       const ul = el('ul', 'biz-diffs');
       for (const c of sc.changed) { const li = el('li', c.hand ? 'hand' : ''); li.append(el('span', '', c.text)); if (c.tag) li.append(el('small', '', c.tag)); ul.append(li); }
@@ -583,7 +683,11 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
       ul.append(li);
     }
     root.append(ul);
+    if (sc.composeFail) root.append(el('p', 'biz-notice', sc.composeFail));
     const go = el('div', 'res-go'); go.append(btn(v.go, 'biz-score-close', '', 'go'));
+    // 고친 계획서로 짓기(14.4). 이미 지었으면 그 판을 연다
+    if (sc.composeLink) go.append(btn('만든 계획서 보기', 'biz-compose-open', '', 'chip'));
+    else if (sc.canCompose) go.append(btn('계획서 만들기', 'biz-compose', '', 'chip', !!sc.busy));
     root.append(go, el('p', 'biz-fine', v.fine));
   }
 
@@ -644,15 +748,20 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
       root.append(...show.parts);
       patchShow(show, sc);
     } else if (sc.stage === 'score') scoreStage(sc, root);
-    else if (sc.stage === 'reading' || sc.stage === 'waiting') {
-      root.append(say(sc), hero(sc.stage === 'reading' ? 'read' : 'sleepy'));
+    else if (sc.stage === 'compose') composeStage(sc, root);
+    else if (sc.stage === 'reading' || sc.stage === 'waiting' || sc.stage === 'composing') {
+      const on = sc.stage === 'reading' || sc.stage === 'composing' && sc.reading;
+      root.append(say(sc), hero(on ? 'read' : 'sleepy'));
       const comp = el('div', 'biz-comp');
       const r = el('div', 'biz-read');
-      const line = el('div', 'line'); line.append(el('span', 'shine', sc.stage === 'reading' ? (sc.progress?.title ? `「${sc.progress.title}」 읽는 중` : '읽고 있습니다') : '자리를 기다리고 있습니다'));
-      if (sc.progress) line.append(el('span', 'count', `${sc.progress.part} / ${sc.progress.total}`));
+      const many = sc.progress?.total > 1, ptitle = String(sc.progress?.title || '').replace(/^계획서 짓기 · /, '');
+      const label = sc.stage === 'composing' ? (sc.reading ? (many ? `「${ptitle}」 짓는 중` : '짓고 있습니다') : '자리를 기다리고 있습니다')
+        : sc.stage === 'reading' ? (sc.progress?.title ? `「${sc.progress.title}」 읽는 중` : '읽고 있습니다') : '자리를 기다리고 있습니다';
+      const line = el('div', 'line'); line.append(el('span', 'shine', label));
+      if (sc.progress && (sc.stage !== 'composing' || many)) line.append(el('span', 'count', `${sc.progress.part} / ${sc.progress.total}`));
       r.append(line);
       if (sc.taskId) r.append(btn('멈추기', 'biz-cancel', sc.taskId, 'chip', !!sc.busy));
-      if (sc.progress?.total) { const segs = el('div', 'segs'); for (let i = 1; i <= sc.progress.total; i++) segs.append(el('i', i < sc.progress.part ? 'full' : i === sc.progress.part ? 'on' : '')); r.append(segs); }
+      if (sc.progress?.total && (sc.stage !== 'composing' || many)) { const segs = el('div', 'segs'); for (let i = 1; i <= sc.progress.total; i++) segs.append(el('i', i < sc.progress.part ? 'full' : i === sc.progress.part ? 'on' : '')); r.append(segs); }
       comp.append(r); root.append(comp, el('p', 'biz-foot', '다른 일을 하셔도 됩니다. 끝나면 사무실 맨 위 문장과 이 화면이 알려 드립니다.'));
     } else if (sc.stage === 'write') {
       writeStage(sc, root);
@@ -676,9 +785,9 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     } else {
       root.append(say(sc));
     }
-    if (!['loading', 'reading', 'waiting', 'write', 'judging', 'reveal', 'score'].includes(sc.stage) && (sc.stage !== 'start' || sc.broken) && !(sc.stage === 'notes' && !sc.broken && sc.notes.some(n => n.sel) && sc.notes.some(n => n.state === 'open'))) {
+    if (!['loading', 'reading', 'waiting', 'composing', 'compose', 'write', 'judging', 'reveal', 'score'].includes(sc.stage) && (sc.stage !== 'start' || sc.broken) && !(sc.stage === 'notes' && !sc.broken && sc.notes.some(n => n.sel) && sc.notes.some(n => n.state === 'open'))) {
       const c = el('div', 'biz-clear');
-      if (sc.clearAsk) c.append(el('p', '', '읽은 결과, 고른 것, 쓰던 초안을 지웁니다. 만든 초안 파일과 계획서 · 회사 자료 파일은 그대로 둡니다.'), btn('지우기', 'biz-clear', '', 'chip', !!sc.busy), btn('그만두기', 'biz-clear-ask', '', 'link'));
+      if (sc.clearAsk) c.append(el('p', '', '읽은 결과, 고른 것, 쓰던 초안, 지은 계획서를 지웁니다. 만든 초안 파일과 계획서 · 회사 자료 파일은 그대로 둡니다.'), btn('지우기', 'biz-clear', '', 'chip', !!sc.busy), btn('그만두기', 'biz-clear-ask', '', 'link'));
       else c.append(btn('기록 지우기', 'biz-clear-ask', '', 'link'));
       root.append(c);
     }
@@ -701,6 +810,11 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
       else (host.querySelector('.biz-card .go:not([disabled])') || host.querySelector('.biz-card .opts .opt') || host.querySelector('[data-biz-head]') || host.querySelector('.biz-card'))?.focus({ preventScroll: true });
     }
     syncWrite();
+    // 아래로 여는 메뉴(만들기 줄 · 지은 판 막대)는 열 때 보이는 자리로 옮긴다(Opus 대체 화면 검수 F4)
+    if ((sc.menu || null) !== lastMenu) {
+      lastMenu = sc.menu || null;
+      if (lastMenu) host.querySelector('.biz-make .biz-menu, .cp-bar .biz-menu')?.scrollIntoView?.({ block: 'nearest' });
+    }
     if (!hadEdit && sc.stage === 'notes' && sc.notes.find(n => n.sel)?.editing) host.querySelector('[data-biz-f="edit"]')?.focus({ preventScroll: true });
     if (sc.stage === 'notes' && sc.sheet && !host.querySelector('.biz-sheet')?.contains(doc.activeElement)) host.querySelector('.biz-sheet .row, .biz-sheet button')?.focus({ preventScroll: true });
     const k2 = sc.stage + ':' + (sc.stage === 'write' ? sc.q : sc.sel || '');
