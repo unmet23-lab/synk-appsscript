@@ -2,8 +2,12 @@
 
 쓰임: python 짓기.py <공개본 폴더> <시안 폴더> <출력 폴더>
   공개본 폴더: index.html · en.html (지금 공개본. 질문창 · 소식 · PC 앱 받기 조각을 여기서 옮긴다)
+    옛 홈(11-27 전)과 이 스크립트가 지은 새 홈 모두 받는다. 새 홈이면 아래 고침(창 안 스크롤 · 화성 줄 · 솔리오 안내 줄 · 방문 집계 줄)이
+    이미 되어 있으니 건너뛴다. 다른 세션이 라이브에서 바꾼 조각(PC 앱 판번호, 기준일)은 그대로 옮긴다.
   시안 폴더: a/town-port.webp · a/hall-front-port.webp · a/opalin-port.mp4 · a/opalin-port.webp · f/mono.woff2
   광고 칸 영상과 포스터는 이 폴더의 광고칸_오팔린.py가 시안 폴더에 만든다(OPALIN 「시스루」 2분 16.67초~2분 24.43초).
+  묻기 창의 사업 고르기(젤리 오브제)는 시안 폴더의 a/jelly/(base.webp · <사업>.mp4 · <사업>.webp · 판.json)다.
+  ../질문창_20261126/젤리오브제/의 블렌더/젤리오브제.py가 굽고 다듬기.py가 만든다.
   묻기 창 자료는 이 폴더의 묻기_ko.json · 묻기_en.json, 명조는 PULSE 고객 앱의 NotoSerifKR-300과 브랜드 폰트의 Noto Serif Display Light다.
   출력 폴더: index.html · en/index.html · assets/v12/…  (og 그림은 og.mjs가 뒤에 넣고 다시 짓는다)
 """
@@ -16,6 +20,7 @@ HERE = Path(__file__).parent
 V = OUT / 'assets/v12'
 (V / 'home').mkdir(parents=True, exist_ok=True)
 (V / 'og').mkdir(exist_ok=True)
+(V / 'jelly').mkdir(exist_ok=True)
 (OUT / 'en').mkdir(exist_ok=True)
 
 
@@ -33,6 +38,12 @@ HALL = put(DRAFT / 'a/hall-front-port.webp', 'home/hall.webp')
 FILM = put(DRAFT / 'a/opalin-port.mp4', 'home/opalin.mp4')
 POSTER = put(DRAFT / 'a/opalin-port.webp', 'home/opalin.webp')
 MONO = put(DRAFT / 'f/mono.woff2', 'dm-mono-500.woff2')
+# 묻기 창 사업 고르기: 젤리 오브제 넷(바탕 한 장 + 누르면 그 오브제가 제 일을 하는 2.8초 영상과 끝 모습)
+JK = ['study', 'ai', 'ads', 'company']
+JP = json.loads((DRAFT / 'a/jelly/판.json').read_text('utf8'))
+JBASE = put(DRAFT / 'a/jelly/base.webp', 'jelly/base.webp')
+JVID = {k: put(DRAFT / f'a/jelly/{k}.mp4', f'jelly/{k}.mp4') for k in JK}
+JEND = {k: put(DRAFT / f'a/jelly/{k}.webp', f'jelly/{k}.webp') for k in JK}
 REPO = HERE.parents[3]
 SERIF = put(REPO / 'docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/NotoSerifKR-300.woff2', 'serif-ko.woff2')
 SERIFL = put(REPO / 'docs/브랜드_폰트/NotoSerifDisplay/NotoSerifDisplay-Light-latin.woff2', 'serif-latin.woff2')
@@ -77,6 +88,7 @@ L = {
         pf=('한국어 연습과 솔리오를 계정 하나로 씁니다.', '혼자 일하는 사람의 AI 업무 앱 솔리오와 한국어 연습이 이 앱에 들어 있습니다.'),
         ask=('묻기', '무엇이든<br>물어보세요'), now=('소식', '최근에<br>새로 연 것'),
         st=('자주 묻는 질문', '어느 사업이 궁금하세요'), ph='질문을 적거나 위에서 고르세요', qlabel='질문', sendl='묻기',
+        jl=('한국 유학', 'AI 강의', '광고', '회사'), jall='전체',
     ),
     'en': dict(
         src='en.html', url='https://synk.im/en/', base='/en', html='<html lang="en">', home='SYNK home', langs='Language',
@@ -96,10 +108,35 @@ L = {
         pf=('Korean practice and SOLIO on one account.', 'SOLIO, the AI work app for people who work alone, and Korean practice are both in this app.'),
         ask=('Ask', 'Ask us<br>anything'), now=('News', 'What’s<br>new'),
         st=('Common questions', 'Which part are you curious about?'), ph='Type a question or pick one above', qlabel='Question', sendl='Ask',
+        jl=('Study in Korea', 'AI training', 'Advertising', 'Company'), jall='All',
     ),
 }
 PINS = [(19.5, 59.4, 'korean'), (32.1, 44.7, 'classroom'), (63.5, 41.2, 'study-abroad'), (86, 51.4, 'job'), (75.6, 62.9, 'community')]
 anchors = lambda ids: ''.join(f'<span id="{i}" class="anchor" aria-hidden="true"></span>' for i in ids.split())
+
+
+def jelly(s):
+    """묻기 창의 사업 고르기. 바탕 그림 위에, 오브제마다 그 오브제가 움직이는 자리만 한 영상(누르면 home.js가 한 번 튼다)과
+    나머지를 어둡게 덮는 막과 누르는 단추를 겹친다. 자리 · 가림 값은 다듬기.py의 판.json(px)이다."""
+    W, H = JP['w'], JP['h']
+    pct = lambda v, t: f'{v / t * 100:.3f}%'
+    label_y = max(r[3] for r in JP['obj'].values()) + 0.035 * H   # 이름은 오브제 아래 한 줄에 맞춘다
+    art = [f'<img class="st-jl-base" src="{JBASE}" width="{W}" height="{H}" alt="" loading="lazy" decoding="async">']   # 양옆을 스미게 하는 가림은 그림 겹에만 건다
+    parts = []
+    for k in JK:
+        r0, r1 = JP['clip'][k]; rw = r1 - r0; a, b, c, d = JP['mask'][k]
+        mk = f'linear-gradient(90deg,transparent {pct(a, rw)},#000 {pct(b, rw)},#000 {pct(c, rw)},transparent {pct(d, rw)})'
+        art.append(f'<div class="st-jl-col" data-k="{k}" style="left:{pct(r0, W)};width:{pct(rw, W)};-webkit-mask:{mk};mask:{mk}">'
+                     f'<video src="{JVID[k]}" muted playsinline preload="none"></video><img src="{JEND[k]}" alt="" loading="lazy" decoding="async"></div>')
+        ox0, oy0, ox1, oy1 = JP['obj'][k]; g = 6
+        art.append(f'<i class="st-jl-dim" data-k="{k}" style="left:{pct(ox0 - g, W)};top:{pct(oy0 - g, H)};width:{pct(ox1 - ox0 + 2 * g, W)};height:{pct(oy1 - oy0 + 2 * g, H)}"></i>')
+    for k, n in zip(JK, s['jl']):
+        ox0, oy0, ox1, oy1 = JP['obj'][k]; pad = 0.012 * W
+        bx0, by0, bx1, by1 = ox0 - pad, oy0 - pad, ox1 + pad, oy1 + pad
+        parts.append(f'<button type="button" class="st-jl-obj" data-k="{k}" aria-pressed="false" style="left:{pct(bx0, W)};top:{pct(by0, H)};'
+                     f'width:{pct(bx1 - bx0, W)};height:{pct(by1 - by0, H)}"><span class="st-bn" style="top:{(label_y - by0) / (by1 - by0) * 100:.2f}%">{n}</span></button>')
+    return (f'<div class="st-jl" role="group" aria-label="{s["st"][1]}"><div class="st-jl-stage"><div class="st-jl-art">' + ''.join(art) + '</div>' + ''.join(parts) + '</div>'
+            f'<button type="button" class="st-ball" data-k="all" aria-pressed="true">{s["jall"]}</button></div>')
 
 
 def page(k):
@@ -115,32 +152,37 @@ def page(k):
     social = one(head, r'<script type="module" src="/social-conversion\.js\?v=[0-9a-f]+"></script>')
     moved = one(head, r"<script>\(\(\)=>\{const a=document\.documentElement\.lang.*?</script>")
     # 열린 창 안은 home.js가 맨 위에 맞춘다. 주소 자리 맞추기가 창 안을 다시 끌어올리지 않게 한다
-    assert moved.count('if(el)el.scrollIntoView') == 1
-    moved = moved.replace('if(el)el.scrollIntoView', "if(el&&!el.closest('dialog'))el.scrollIntoView")
+    if "if(el&&!el.closest('dialog'))el.scrollIntoView" not in moved:
+        assert moved.count('if(el)el.scrollIntoView') == 1
+        moved = moved.replace('if(el)el.scrollIntoView', "if(el&&!el.closest('dialog'))el.scrollIntoView")
     site = one(head, r'<script type="module" src="/assets/v10/site\.js\?v=[0-9a-f]+"></script>')
     links = one(t, r'<div class="ask-links">.*?</div>')
     lead = one(t, r'<h2 id="ask-t">.*?</h2>\s*<p>(.*?)</p>')
-    main = one(t, r'<div class="ask-main" id="questions".*?\n    </div>')
-    note = one(main, r'<p class="ask-note">(.*?)</p>')
+    if '<p class="ask-note">' in t:
+        main = one(t, r'<div class="ask-main" id="questions".*?\n    </div>')
+        note = one(main, r'<p class="ask-note">(.*?)</p>')
+    else:
+        note = one(t, r'<p class="st-note">(.*?)</p>')
     news = one(t, r'<div class="news" id="now">.*?</details>\s*</div>')
     # 10월 22일 공모전 출품 줄은 홈 작품에서 내린 작품이라 뺀다
     news, n = re.subn(r'<li><a href="[^"]*"><time datetime="2026-10-22">2026\.10\.22</time><span class="who">[^<]*</span><b>[^<]*(?:1억 년의 빛|100 Million Years|Hwaseong)[^<]*</b><span class="arr" aria-hidden="true">→</span></a></li>', '', news)
-    assert n == 1, ('화성 줄', n)
+    assert n == 1 or (n == 0 and not re.search('1억 년의 빛|100 Million Years|Hwaseong', news)), ('화성 줄', n)
     past = news[news.index('<details>'):].count('<li>')
     news, n = re.subn(r'(<summary>[^<]*<span>)\d+(</span></summary>)', rf'\g<1>{past}\g<2>', news)
     assert n == 1, ('지난 소식 수', n)
     pf = one(t, r'<section class="pf" id="platform".*?</section>')
     # 창의 이름은 dialog가 말한다. 안쪽 구역에 같은 이름을 또 붙이지 않는다
     pf = pf.replace(' aria-labelledby="pf-t"', '', 1)
-    assert pf.count(s['pf'][0]) == 1, '솔리오 안내 줄'
-    pf = pf.replace(*s['pf'])
+    if pf.count(s['pf'][1]) != 1:
+        assert pf.count(s['pf'][0]) == 1, '솔리오 안내 줄'
+        pf = pf.replace(*s['pf'])
     doc = one(t, r'<dialog class="doc-dialog" id="doc-dialog".*?</dialog>')
     toast = one(t, r'<div class="toast" id="toast"[^>]*></div>')
     client = one(t, r'<script defer src="/desktop/releases/client\.js\?v=[0-9a-f]+"></script>')
     bottom = one(t, r'<div class="foot-bottom">.*?</div>')
     # 바닥의 방문 집계 안내 한 줄은 뺀다(유호님 11-27 「이 내용도 삭제해」). 집계 스크립트와 개인정보처리방침의 설명은 그대로다
     bottom, n = re.subn(r'<span>[^<]*<a href="/privacy/#visitor-stats(?:-en)?">[^<]*</a></span>', '', bottom)
-    assert n == 1, '방문 집계 안내 줄'
+    assert n == 1 or (n == 0 and 'visitor-stats' not in bottom), '방문 집계 안내 줄'
     og = V / f'og/home-{k}.jpg'
     ogurl = f'https://synk.im/assets/v12/og/home-{k}.jpg' + (f'?v={sha(og)}' if og.exists() else '')
     x = f'<p class="sheet-x"><button type="button" data-close aria-label="{s["close"]}"></button></p>'
@@ -208,7 +250,7 @@ def page(k):
       <div class="st-pick">
         <div class="st-t"><h2 id="ask-t">{s['askgo']}</h2> <p>{lead}</p></div>
         <div class="st-main"><p class="st-k" id="st-k" aria-live="polite">{s['st'][0]}</p><ul class="st-qs" id="st-qs" role="listbox" aria-labelledby="st-k"></ul></div>
-        <aside class="st-side"><p class="st-k">{s['st'][1]}</p><ul class="st-scopes" aria-label="{s['st'][1]}"></ul><div class="st-mail">{links}<p class="st-note">{note}</p></div></aside>
+        <aside class="st-side"><p class="st-k">{s['st'][1]}</p>{jelly(s)}<div class="st-mail">{links}<p class="st-note">{note}</p></div></aside>
       </div>
       <article class="st-art" hidden aria-live="polite"></article>
     </div>

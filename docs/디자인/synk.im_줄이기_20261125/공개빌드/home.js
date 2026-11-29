@@ -115,6 +115,20 @@ if (stage) {
         missT: '공개한 안내에서 이 질문에 맞는 답을 찾지 못했어요.', missB: '한국 유학, AI 강의, 광고, 회사 가운데 궁금한 쪽을 골라 다시 물어보시거나, hello@synk.im으로 메일을 보내 주세요.', missSrc: '공개한 안내에 없는 질문', missIn: n => `${n} 안내에서는 이 질문에 맞는 답을 찾지 못했어요.`, missInB: '「전체」를 골라 다시 물어보시거나, hello@synk.im으로 메일을 보내 주세요.',
         ph: '질문을 적거나 위에서 고르세요', ph2: '이어서 물어보세요', fail: '질문을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.', mail: '메일 보내기' };
   const pick = $('.st-pick', stage), art = $('.st-art', stage), list = $('.st-qs', stage), label = $('.st-main>.st-k', stage), scopesEl = $('.st-scopes', stage);
+  /* 사업 고르기 젤리 오브제: 고르면 그 오브제가 제 일을 한 번 하고(2.8초) 끝 모습에서 멈추고, 나머지는 어둡게 물러난다.
+     움직임 줄이기면 영상을 틀지 않고 끝 모습만 보인다(home.css) */
+  const jl = $('.st-jl', stage), jlObjs = jl ? $$('.st-jl-obj', jl) : [], jlAll = jl && $('.st-ball', jl);
+  let jlShown = 'all';
+  const jlPlay = k => { const v = jl && $(`.st-jl-col[data-k="${k}"] video`, jl); if (!v || calm) return; v.currentTime = 0; v.play().catch(() => {}); };
+  const jlSync = k => {
+    if (!jl) return;
+    jlObjs.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
+    jlAll.setAttribute('aria-pressed', String(k === 'all'));
+    if (k === jlShown) return;
+    $$('.st-jl-col', jl).forEach(c => c.classList.toggle('on', c.dataset.k === k));
+    $$('.st-jl-dim', jl).forEach(d => d.classList.toggle('on', k !== 'all' && d.dataset.k !== k));
+    jlShown = k; if (k !== 'all') jlPlay(k);
+  };
   const form = $('.st-dock', stage), input = $('#st-in', stage), send = $('.st-send', stage), toastEl = $('#toast');
   const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x !== undefined) n.textContent = x; return n; };
   let ready = null, data = null, recs = null, scope = 'all', items = [], active = -1, keyed = false, toastTimer;
@@ -174,13 +188,15 @@ if (stage) {
   }
 
   function load() {
+    jlWarm();
     ready ??= fetch(stage.dataset.src).then(r => { if (!r.ok) throw new Error('ask'); return r.json(); }).then(j => {
       if (!j || !Array.isArray(j.records) || !Array.isArray(j.scopes)) throw new Error('ask');
       data = j; recs = new Map(j.records.map(r => [r.id, r]));
       for (const x of j.scopes) x._m = (x.mark || []).map(key);
       for (const r of j.records) { r._k = r.k.map(key); r._t = new Set([r.t, ...r.q].flatMap(words)); r._g = [r.t, ...r.q].map(grams); }
       const shown = j.records.filter(r => r.id !== 'company-biz'), n = { all: shown.length }; for (const r of shown) n[r.s] = (n[r.s] || 0) + 1;
-      scopesEl.replaceChildren(...[{ id: 'all', name: S.all }, ...j.scopes].map(x => {
+      for (const b of jlObjs) { const x = j.scopes.find(y => y.id === b.dataset.k), c = n[b.dataset.k] || 0; if (x) b.setAttribute('aria-label', en ? `${x.name}, ${c} questions` : `${x.name}, 질문 ${c}개`); }
+      if (scopesEl) scopesEl.replaceChildren(...[{ id: 'all', name: S.all }, ...j.scopes].map(x => {
         const li = el('li'), b = el('button', 'st-sc'); b.type = 'button'; b.dataset.k = x.id; b.setAttribute('aria-pressed', String(x.id === scope));
         const c = n[x.id] || 0;
         b.append(el('span', '', x.name), el('span', 'st-scc', String(c)));
@@ -195,6 +211,15 @@ if (stage) {
   /* 창을 새로 열면 질문 목록으로 돌아가고, 마우스 · 자판이면 입력칸에 선다(휴대폰은 자판이 목록을 덮어 서지 않는다) */
   stage.toList = () => { if (!data) return; input.value = ''; send.disabled = true; input.placeholder = S.ph; setScope('all'); $('.st-stage', stage).scrollTop = 0; };
   stage.load = () => load().then(() => { stage.toList(); if (fine()) input.focus({ preventScroll: true }); }).catch(() => say(S.fail));
+  /* 젤리 영상은 창을 처음 열 때 받기 시작한다(홈을 여는 것만으로는 받지 않는다) */
+  const jlWarm = () => { if (!jl || calm) return; for (const v of $$('video', jl)) if (v.preload === 'none') { v.preload = 'auto'; v.load(); } };
+  jlObjs.forEach(b => b.addEventListener('click', e => {
+    if (!data) return;
+    const k = b.dataset.k;
+    if (k === scope) jlPlay(k);
+    setScope(k); if (fine() && e.detail > 0) input.focus({ preventScroll: true });
+  }));
+  jlAll?.addEventListener('click', e => { if (!data) return; setScope('all'); if (fine() && e.detail > 0) input.focus({ preventScroll: true }); });
   const scopeName = id => data.scopes.find(x => x.id === id)?.name || '';
 
   function show(xs, k) {
@@ -219,7 +244,8 @@ if (stage) {
   function toPick() { if (!art.hidden) { art.hidden = true; pick.hidden = false; input.placeholder = S.ph; } }
   function setScope(k) {
     scope = k;
-    $$('.st-sc', scopesEl).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
+    if (scopesEl) $$('.st-sc', scopesEl).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
+    jlSync(k);
     toPick();
     if (input.value.trim()) { suggest(); return; }
     const xs = k === 'all' ? data.starters.map(id => recs.get(id)).filter(Boolean) : [...recs.values()].filter(r => r.s === k && r.id !== 'company-biz');
@@ -246,7 +272,7 @@ if (stage) {
     input.value = ''; send.disabled = true; input.placeholder = S.ph2;
     pick.hidden = true; art.hidden = false; art.replaceChildren(); mark(-1);
     const back = el('button', 'st-back', S.back); back.type = 'button';
-    back.addEventListener('click', () => { input.placeholder = S.ph; setScope(scope); mark(-1); if (fine()) input.focus({ preventScroll: true }); else $('.st-sc[aria-pressed="true"]', scopesEl)?.focus({ preventScroll: true }); });
+    back.addEventListener('click', () => { input.placeholder = S.ph; setScope(scope); mark(-1); if (fine()) input.focus({ preventScroll: true }); else (jl ? $('[aria-pressed="true"]', jl) : $('.st-sc[aria-pressed="true"]', scopesEl))?.focus({ preventScroll: true }); });
     const h = el('h3', 'st-asked', r ? r.t : q), lead = el('p', 'st-lead'), grid = el('div', 'st-grid'), text = el('div', 'st-text'), side = el('aside', 'st-aside');
     const paras = r ? r.a : scope === 'all' ? [S.missT, S.missB] : [S.missIn(scopeName(scope)), S.missInB];
     String(paras[0]).split(/(\s+)/).forEach((w, i) => { if (/^\s+$/.test(w)) lead.append(w); else { const s = el('span', 'w', w); s.style.animationDelay = calm ? '0ms' : Math.min(i * 7, 600) + 'ms'; lead.append(s); } });
