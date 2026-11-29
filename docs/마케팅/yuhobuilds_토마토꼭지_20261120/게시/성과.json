@@ -87,6 +87,19 @@
         }
       },
       {
+        "계정": "yuhobuilds-linkedin",
+        "채널": "링크드인 @yuhobuilds",
+        "주소": "https://www.linkedin.com/feed/update/urn:li:activity:7530964248097824768/",
+        "형식": "linkedin-post",
+        "게시": "2026-11-24T12:03:15.296Z",
+        "훅": null,
+        "역할": "유입",
+        "시점": {},
+        "화면필요": [
+          "조회"
+        ]
+      },
+      {
         "계정": "yuhobuilds-threads",
         "채널": "스레드 @yuhobuilds",
         "주소": "https://www.threads.com/@yuhobuilds/post/DgH6BVmEf9h",
@@ -223,6 +236,11 @@
               "views": 2363,
               "likes": 13,
               "comments": 3,
+              "shares": 0,
+              "averageWatchSeconds": 28,
+              "averageViewPct": 78.06,
+              "subscribersGained": 0,
+              "subscribersLost": 0,
               "stayedToWatchPct": 65.8
             },
             "평소대비": {
@@ -235,6 +253,11 @@
               "조회": "상위 25% · 28편",
               "좋아요": "상위 25% · 28편",
               "댓글": "보통 · 28편",
+              "공유": "보통 · 28편",
+              "평균 시청": "상위 25% · 28편",
+              "평균 조회율": "상위 25% · 28편",
+              "구독 증가": "보통 · 28편",
+              "구독 취소": "보통 · 28편",
               "본 비율": "상위 25% · 25편"
             },
             "판정": "상위 25%",

@@ -47,6 +47,28 @@
         "화면필요": []
       },
       {
+        "계정": "yuhobuilds-linkedin",
+        "채널": "링크드인 @yuhobuilds",
+        "주소": "https://www.linkedin.com/feed/update/urn:li:activity:7532051267695620096/",
+        "형식": "linkedin-post",
+        "게시": "2026-11-27T12:02:40.964Z",
+        "훅": null,
+        "역할": "유입",
+        "시점": {},
+        "화면필요": []
+      },
+      {
+        "계정": "yuhobuilds-threads",
+        "채널": "스레드 @yuhobuilds",
+        "주소": "https://www.threads.com/@yuhobuilds/post/DgQGdRUkcfK",
+        "형식": "threads-post",
+        "게시": "2026-11-27T16:24:27.000Z",
+        "훅": null,
+        "역할": "유입",
+        "시점": {},
+        "화면필요": []
+      },
+      {
         "계정": "shift-tistory",
         "채널": "티스토리 @yuhobuilds.tistory.com",
         "주소": "https://yuhobuilds.tistory.com/36",

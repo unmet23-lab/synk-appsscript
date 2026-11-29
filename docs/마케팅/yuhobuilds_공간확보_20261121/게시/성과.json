@@ -81,6 +81,38 @@
         ]
       },
       {
+        "계정": "yuhobuilds-linkedin",
+        "채널": "링크드인 @yuhobuilds",
+        "주소": "https://www.linkedin.com/feed/update/urn:li:activity:7532413256708239360/",
+        "형식": "linkedin-post",
+        "게시": "2026-11-28T12:01:05.870Z",
+        "훅": null,
+        "역할": "유입",
+        "시점": {
+          "24시간": {
+            "관측": "2026-11-29T12:42:31.349Z",
+            "지표": {
+              "views": 2,
+              "likes": 0,
+              "comments": 0,
+              "shares": 0,
+              "saves": 0
+            },
+            "평소대비": {
+              "배수": null,
+              "중앙값": null,
+              "편수": 0,
+              "기준": "앞선 편 같은 나이"
+            },
+            "위치": {},
+            "판정": "자료 부족",
+            "다음": null,
+            "까닭": "견줄 이전 편이 모자란다(공유 0편 · 저장 0편 — 4편부터)"
+          }
+        },
+        "화면필요": []
+      },
+      {
         "계정": "yuhobuilds-threads",
         "채널": "스레드 @yuhobuilds",
         "주소": "https://www.threads.com/@yuhobuilds/post/DgKezUPEURB",

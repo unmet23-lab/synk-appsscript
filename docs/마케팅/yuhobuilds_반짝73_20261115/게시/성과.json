@@ -20,6 +20,19 @@
         ]
       },
       {
+        "계정": "yuhobuilds-linkedin",
+        "채널": "링크드인 @yuhobuilds",
+        "주소": "https://www.linkedin.com/feed/update/urn:li:activity:7531325917860728832/",
+        "형식": "linkedin-post",
+        "게시": "2026-11-25T12:00:24.087Z",
+        "훅": null,
+        "역할": "유입",
+        "시점": {},
+        "화면필요": [
+          "조회"
+        ]
+      },
+      {
         "계정": "yuhobuilds-threads",
         "채널": "스레드 @yuhobuilds",
         "주소": "https://www.threads.com/@yuhobuilds/post/Df7CC7CkTuU",
