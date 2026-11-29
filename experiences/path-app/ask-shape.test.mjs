@@ -51,7 +51,13 @@ test('번호 가리기 경계: 물어보기 경로(설계 검토 path-mask-bound
   assert.equal(maskAsk('Passport M12345678. Please apply by 20250315'), 'Passport ⟦R0⟧. Please apply by 20250315', '여권 낱말의 범위는 문장 끝에서 끊긴다');
   assert.equal(maskAsk('여권번호: M\n12345678 2명'), '여권번호: ⟦R0⟧ 2명', '첫 묶음이 여덟 자이면 거기서 끝낸다');
   assert.equal(maskAsk('Passport E1234567 2 adults'), 'Passport ⟦R0⟧ 2 adults', '첫 묶음이 일곱 자이면 다음 칸 숫자를 남긴다');
-  assert.equal(maskAsk('Please renew your passport\nby 20250315'), 'Please renew your passport\nby 20250315', '번호 칸 표시 없는 영어 문장의 기한');
+  assert.equal(maskAsk('Please renew your passport\nby 20250315'), 'Please renew your passport\n⟦R0⟧', '여권 낱말 뒤는 날짜 꼴이어도 가린다(더 가리는 쪽)');
+  for (const [s, want] of [['전자여권번호: M\n12345678', '전자여권번호: ⟦R0⟧'], ['Passport M12 34 5678', 'Passport ⟦R0⟧'], ['Passport E1234567-8', 'Passport ⟦R0⟧'],
+    ['여권\nab 20250315', '여권\n⟦R0⟧'], ['Passport: E1234567, ab 20250315', 'Passport: ⟦R0⟧, ⟦R0⟧'], ['여권  번호: M\n12345678', '여권  번호: ⟦R0⟧'],
+    ['Passport (as shown on the document)\nab 20250315', 'Passport (as shown on the document)\n⟦R0⟧'], ['여권번호: M1234567 1부', '여권번호: ⟦R0⟧ 1부']]) {
+    assert.equal(maskAsk(s), want, `여권 낱말 뒤의 번호: ${JSON.stringify(s)}`);
+  }
+  assert.ok(!/1234567/.test(maskAsk('900101 1 900101-1234567')), '줄표가 있는 온전한 주민번호를 먼저'); // 공개허용: 지어낸 시험 번호(가리기 시험)
   assert.equal(maskAsk('Passport no. is ab 20250315'), 'Passport no. is ⟦R0⟧', '번호 칸 표시가 있으면 날짜 꼴이어도 가린다');
   assert.equal(maskAsk('여권 번호: M\n12345678'), '여권 번호: ⟦R0⟧', '띄어 쓴 여권 번호 표제');
   assert.equal(maskAsk('Passport (as shown on the document): ab 20250315'), 'Passport (as shown on the document): ⟦R0⟧', '표제 뒤의 괄호 설명');

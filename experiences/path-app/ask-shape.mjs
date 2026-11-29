@@ -68,11 +68,11 @@ const goodText = (v, max, min = 1) => typeof v === 'string' && v === cleanText(v
  * 여권번호: 영문 한두 자 + 숫자 일곱 · 여덟 자(몽골 · 한국 여권, 소문자로 써도), 한국 차세대 여권(영문 + 숫자 셋 + 영문 + 숫자 넷, 예 M123A4567).
  *   앞에 라틴 글자나 숫자가 붙어 있으면 보지 않는다. 한글 · 키릴 뒤(「여권번호E12345678」)는 가린다. 뒤는 숫자만 막는다. 사이 글자로 줄바꿈은 받지 않는다.
  *   사이 빈칸은 모든 가로 공백(좁은 줄바꿈 방지 공백 U+202F 포함)을 받는다.
- *   여권 낱말(passport · паспорт · 여권 · 여권번호, 앞에 글자가 붙으면 낱말이 아니다 「참여권」) 뒤는 passportAfterLabel이 읽는다:
+ *   여권 낱말(passport · паспорт · 여권 · 여권 번호 · 전자여권번호, 앞에 글자가 붙으면 낱말이 아니다 「참여권」) 뒤는 passportAfterLabel이 읽는다:
  *   번호 칸 표시(no · number · дугаар · 번호 · 쌍점)와 낱말 하나(is · are · was)를 건너뛰고, 줄을 넘은 번호(「여권번호: M」 / 「12345678」)와
  *   숫자 묶음 둘(「Passport M1234 5678」)을 받는다. 첫 묶음이 일곱 · 여덟 자이면 거기서 끝내 다음 칸 숫자(「E1234567 2 adults」의 인원수)를 남긴다.
- *   번호 칸 표시 없이 영문 소문자 두 자 + 날짜 꼴(19 · 20으로 시작하는 YYYYMMDD)이면 영어 문장의 기한으로 보고 남긴다
- *   (「renew your passport」 / 「by 20250315」). 번호 칸 표시가 있으면 날짜 꼴이어도 가린다(「Passport no. is ab 20250315」).
+ *   여권 낱말 뒤에서는 날짜 꼴이어도 가린다(「Passport no. is ab 20250315」, 「renew your passport」 / 「by 20250315」의 기한도 가려진다 — 더 가리는 쪽,
+ *   유호님 11-30 「새는 것만 고치기」).
  *   여권 낱말이 없을 때도 영문 소문자 두 자 + 빈칸 + 날짜 꼴은 남긴다(「apply by 20250315」). 이때 같은 줄 앞 24자 안에 여권 낱말이 있으면
  *   (자리표 · 문장 끝에서 끊긴다, 「no.」의 점은 끊지 않는다) 가린다.
  * 한국 주민 · 외국인등록번호: 숫자 여섯 + (줄표) + 1~8로 시작하는 숫자 일곱. 앞뒤는 숫자만 막는다(위 첨자 숫자는 막지 않는다). 뒷자리 일곱 사이
@@ -82,26 +82,34 @@ const goodText = (v, max, min = 1) => typeof v === 'string' && v === cleanText(v
 const PASSPORT_RE = /(?<![\p{Script=Latin}\d])(?:[A-Z]{1,2}[\p{Zs}\t\p{Pd}]?\d{7,8}|[A-Z]\d{3}[A-Z]\d{4})(?!\d)/giu;
 // [1] 낱말부터 글자 앞까지, [2] 번호 칸 표시, [3] 글자, [4] 글자 뒤 구분, [5] 첫 숫자 묶음, [6] 묶음 사이 구분, [7] 둘째 묶음.
 // 표제 뒤의 괄호 설명(「Passport (as shown on the document):」)과 「여권 번호」의 빈칸도 받는다.
-const PASSPORT_LABELED_RE = /((?<![\p{L}])(?:passport|паспорт\p{L}*|여권(?:[\p{Zs}]?번호)?)(?:[\p{Zs}\t]*\([^()\n]{0,40}\))?((?:[\p{Zs}\t]*(?:no\.?|number|дугаар\p{L}*))?)(?:[\p{Zs}\t]+(?:is|are|was))?[^\p{L}\p{N}]{0,5})([A-Z]{1,2})([\p{Zs}\t\p{Pd}]|\n)?(\d{1,8})(?:([\p{Zs}\t\p{Pd}])(\d{1,8}))?(?!\d)/giu;
-function passportAfterLabel(whole, pre, marker, letters, gap = '', first, mid, second) {
-  let digits = first, used = letters + gap + first;
-  if (![7, 8].includes(first.length)) {
-    if (!second || ![7, 8].includes(first.length + second.length)) return whole;
-    digits = first + second;
-    used += mid + second;
+// [1] 낱말부터 글자 앞까지, [2] 글자, [3] 글자 뒤 구분, [4] 숫자 묶음들.
+const PASSPORT_LABELED_RE = /((?<![\p{L}])(?:passport|паспорт\p{L}*|(?:전자[\p{Zs}]*)?여권(?:[\p{Zs}]*번호)?)(?:[\p{Zs}\t]*\([^()\n]{0,40}\))?(?:[\p{Zs}\t]*(?:no\.?|number|дугаар\p{L}*))?(?:[\p{Zs}\t]+(?:is|are|was))?[^\p{L}\p{N}]{0,5})([A-Z]{1,2})([\p{Zs}\t\p{Pd}]|\n)?(\d+(?:[\p{Zs}\t\p{Pd}]\d+)*)/giu;
+/** 여권 낱말 뒤의 번호: 숫자 묶음을 일곱 · 여덟 자가 될 때까지 잇는다. 일곱 자를 넘긴 뒤에는 줄표로 이어진 묶음만 붙인다
+ * (「E1234567-8」은 잇고 「E1234567 2 adults」의 인원수는 남긴다). 여권 낱말 뒤에서는 날짜 꼴이어도 가린다. */
+function passportAfterLabel(whole, pre, letters, gap = '', run) {
+  const parts = run.split(/([\p{Zs}\t\p{Pd}])/u);
+  let digits = '', used = '';
+  for (let k = 0; k < parts.length; k += 2) {
+    const group = parts[k], sep = k > 0 ? parts[k - 1] : '';
+    if (digits.length + group.length > 8 || (digits.length >= 7 && !/\p{Pd}/u.test(sep))) break;
+    digits += group;
+    used += sep + group;
+    if (digits.length === 8) break;
   }
-  const field = Boolean(marker) || /번호|[:№#=]/u.test(pre);
-  if (!field && /^[a-z]{2}$/.test(letters) && digits.length === 8 && dateLike(digits)) return whole;
-  return pre + SERVER_TOKEN + whole.slice(pre.length + used.length);
+  if (digits.length < 7) return whole;
+  return pre + SERVER_TOKEN + whole.slice(pre.length + letters.length + gap.length + used.length);
 }
-const PASSPORT_LABEL_BEFORE = /(?<![\p{L}])(?:passport|паспорт|여권)(?:[\p{Zs}\t]*\([^()\n]{0,40}\))?(?:[\p{Zs}\t]*no\.)?[^\n.!?⟦]{0,24}$/iu;
+// 여권 낱말이 없는 꼴의 날짜 예외: 앞 60자 안(문장 끝 . ! ?에서 끊긴다)에 여권 낱말이 있으면 날짜 꼴이어도 가린다(「Passport: E1234567, ab 20250315」).
+const PASSPORT_LABEL_BEFORE = /(?<![\p{L}])(?:passport|паспорт|(?:전자[\p{Zs}]*)?여권)[^.!?]{0,60}$/iu;
 const passportOrDate = (m, at, all) => (/^[a-z]{2}[\p{Zs}\t]\d{8}$/u.test(m) && dateLike(m.slice(-8)) && !PASSPORT_LABEL_BEFORE.test(all.slice(0, at)) ? m : SERVER_TOKEN);
+// 줄표가 있는 온전한 꼴을 먼저 가린다(「900101 1 900101-1234567」에서 앞 칸들이 뒤 번호의 앞자리를 가져가지 않게).
+const KR_ID_FULL_RE = /(?<!\d)\d{6}[\p{Zs}]?\p{Pd}[\p{Zs}]?[1-8]\d{6}(?!\d)/gu;
 const KR_ID_RE = /(?<!\d)\d{6}\s?\p{Pd}?\s?[1-8](?:[\p{Zs}\t]?\d){6}(?!\d)/gu;
 // 한 번 가린 글을 다시 가려도 같아야 한다(여권 자리표 뒤에 붙은 등록번호처럼 앞 번호를 가린 뒤에야 보이는 번호가 있다). 세 번이면 멈춘다.
 export function maskAsk(text) {
   let s = String(text ?? '');
   for (let k = 0; k < 3; k++) {
-    const next = serverMask(s.split('\n')).join('\n').replace(KR_ID_RE, SERVER_TOKEN)
+    const next = serverMask(s.split('\n')).join('\n').replace(KR_ID_FULL_RE, SERVER_TOKEN).replace(KR_ID_RE, SERVER_TOKEN)
       .replace(PASSPORT_LABELED_RE, passportAfterLabel).replace(PASSPORT_RE, passportOrDate);
     if (next === s) break;
     s = next;
