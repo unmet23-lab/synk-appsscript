@@ -294,7 +294,7 @@ function main(argv) {
     let 받음 = null;
     // 한 계정이 「비정상적인 활동」이나 바닥으로 막히면 다른 계정으로 한 번 더 낸다(--계정을 준 때는 넘기지 않는다)
     while (!받음 && 쓴.length < 계정들.length) {
-      const 골라 = 고른계정 ? { 계정: 쓴.length ? null : 고른계정, 까닭: '' } : 계정고르기(값);
+      const 골라 = 고른계정 ? (쓴.length ? { 계정: null, 까닭: '' } : 계정고르기(값, Date.now(), 상태읽기(), 고른계정)) : 계정고르기(값);
       if (!골라.계정 || 쓴.includes(골라.계정)) { if (!쓴.length) console.log(`  ✗ ${id} 낼 Flow 계정이 없음 — ${골라.까닭}`); break; }
       쓴.push(골라.계정);
       if (!준비됨(편, 골라.계정, 계획, [id]) && !준비하기(편, 골라.계정, 본)) { console.log(`  ✗ ${id} ${골라.계정} 준비 실패`); continue; }
@@ -373,10 +373,11 @@ function 상태적기(계정, 줄, now = Date.now()) {
   상태쓰기(상태);
 }
 const kst날 = (t) => new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
-/** 샷 값이 「값」일 때 낼 계정과 까닭. 두 계정 다 안 되면 계정 null */
-function 계정고르기(값, now = Date.now(), 상태 = 상태읽기()) {
+/** 샷 값이 「값」일 때 낼 계정과 까닭. 두 계정 다 안 되면 계정 null. 고정을 주면(--계정) 그 계정만 같은 잣대로 본다 —
+ *  11-29 M75: --계정 unmet23으로 여섯 샷을 내다 넷째 샷에서 그날 둘째 「비정상적인 활동」이 났는데, 고정 계정은 잣대를 안 거쳐 다섯째 샷 준비로 넘어갔다 */
+function 계정고르기(값, now = Date.now(), 상태 = 상태읽기(), 고정 = null) {
   const 까닭 = [];
-  const 후보 = 계정들.filter((계정) => {
+  const 후보 = (고정 ? [고정] : 계정들).filter((계정) => {
     const a = 상태[계정] || {}, 경고 = (a.경고 || []).filter((t) => t <= now);
     if (경고.some((t) => now - t < 경고쉼)) { 까닭.push(`${계정} 3시간 안에 「비정상적인 활동」`); return false; }
     if (경고.filter((t) => kst날(t) === kst날(now)).length >= 2) { 까닭.push(`${계정} 오늘 「비정상적인 활동」 두 번 — 오늘은 접음`); return false; }
