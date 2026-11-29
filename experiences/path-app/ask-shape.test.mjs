@@ -4,7 +4,7 @@ import {
   maskAsk, hasIdNumber, numbersIn, strayNumbers, checkProfile, validateAskRequest, checkAskOutput, settleAnswer,
   checkVetOutput, unknownCount, answerSigPayload, checkBriefOutput, validateBriefRequest, checkEdits, ticketPayload, checkTicket,
   briefHashInput, validateCaseRequest, cleanText, ASK_CONSENT_VERSION, CASE_CONSENT_VERSION, MASK_TOKEN,
-  validateBriefEditRequest, checkBriefEditOutput, validateAskReply
+  validateBriefEditRequest, checkBriefEditOutput, validateAskReply, profileText
 } from './ask-shape.mjs';
 
 const UUID = '6f1c2a7e-3b4d-4c5e-8f90-1a2b3c4d5e6f';
@@ -72,7 +72,8 @@ test('서버 검사: 사실 답은 아는 근거가 있어야 하고 모르는 i
 test('서버 검사: 근거에 없는 숫자는 막고, 질문 · 조건의 숫자는 되풀이해도 된다', () => {
   assert.equal(settle({ answer: '전북대 학부는 TOPIK 4급이 필요해요.' }).blocked, 'stray_number');
   assert.equal(settle({ answer: '학생님은 5급이니 전북대 학부 조건(TOPIK 3급)을 넘어요.' }, { profile: { topik: 5 } }).blocked, null);
-  assert.equal(settle({ answer: '등록금은 한 학기 234만 5천 원이 아니라 2,345,000원이에요.' }).blocked, 'stray_number');
+  assert.equal(settle({ answer: '등록금은 한 학기 234만 5천 원(2,345,000원)이에요.' }).blocked, null, '「234만 5천 원」 = 2,345,000');
+  assert.equal(settle({ answer: '등록금은 한 학기 235만 원이에요.' }).blocked, 'stray_number');
 });
 
 test('서버 검사: 물을 곳 · 앱 도움말 · 급함 · 번호', () => {
@@ -244,7 +245,7 @@ test('건 만들기: 넘김 · 급함 · 14~17세 셋만 받고, 다시 다듬�
 });
 
 test('글 다듬기는 두 번 해도 같다', () => {
-  const s = '  안녕​하세요\r\n\r\n\r\n\r\n둘째 줄   ';
+  const s = '  안녕\u200B하세요\r\n\r\n\r\n\r\n둘째 줄   ';
   assert.equal(cleanText(cleanText(s)), cleanText(s));
   assert.equal(cleanText(s), '안녕하세요\n\n둘째 줄');
 });
@@ -297,6 +298,8 @@ test('번호 가리기: 한글 뒤에 붙은 번호 · 여러 줄 · 숨은 글�
   assert.equal(hasIdNumber('Регистрийн дугаар УК\n96031511 гэсэн'), true, '두 줄로 갈린 번호'); // 공개허용: 지어낸 시험 번호(가리기 시험)
   assert.equal(cleanText('АБ１２\u00AD３４５６７８ \u{E0041}'), 'АБ12345678', '숨은 글자를 지우고 전각 숫자는 반각으로'); // 공개허용: 지어낸 시험 번호(가리기 시험)
   assert.equal(hasIdNumber('TOPIK 3급, 2027년 3월, 1,600만 원'), false);
+  assert.equal(maskAsk('여권번호는 ⟦M123A4567⟧예요. 외국인등록번호 010315\u20115234567').includes('4567'), false, '자리표 괄호 안 · 비분리 하이픈'); // 공개허용: 지어낸 시험 번호(가리기 시험)
+  assert.equal(cleanText(cleanText('Е\u200B\u0308')), cleanText('Е\u200B\u0308'), '두 번 다듬어도 같다');
 });
 
 test('숫자 읽기: 금액 단위 · 시각 · 「만」(오직)', () => {
@@ -311,6 +314,10 @@ test('숫자 읽기: 금액 단위 · 시각 · 「만」(오직)', () => {
   assert.deepEqual([...numbersIn('TOPIK 3만 있어도 되나요')], ['3'], '「만」 뒤에 금액 낱말이 없으면 「오직」');
   assert.deepEqual([...numbersIn('월 50만')], ['500000'], '글 끝의 「만」은 단위');
   assert.deepEqual(strayNumbers('5 000 000 투그릭이 필요해요', ['재정 증명은 5,000,000투그릭이다']), [], '빈칸 천 단위의 이어 읽기');
+  assert.deepEqual(strayNumbers('마감은 오후 2시 30분입니다.', ['Deadline 2:30 p.m.']), [], '2:30 p.m. = 14시 30분');
+  assert.deepEqual(strayNumbers('마감은 낮 12시입니다.', ['Deadline 12 a.m.']), ['12'], '12 a.m. = 0시');
+  assert.deepEqual(strayNumbers('825,000원입니다', ['82만 5천 원']), [], '82만 5천 원');
+  assert.deepEqual(strayNumbers('비용은 4,100원입니다.', [profileText({ topik: 4, gradePct: 100 })]), ['4100'], '조건 값끼리 천 단위로 잇지 않는다');
 });
 
 test('고친 줄 옮기기: 학생이 고칠 수 없는 차이는 막지 않고, 양쪽 숫자가 서로 다를 때만 막는다', () => {
@@ -324,11 +331,17 @@ test('고친 줄 옮기기: 학생이 고칠 수 없는 차이는 막지 않고,
   pass('6.10-нд ирнэ', '6월 10일에 갑니다');
   pass('7th of March', '3월 7일');
   pass('TOPIK II-д тэнцсэн', 'TOPIK II에 합격했습니다');
-  pass('TOPIK II-д тэнцсэн', 'TOPIK Ⅱ에 합격했습니다');
+  pass('TOPIK II-д тэнцсэн', 'TOPIK \u2161에 합격했습니다');
   pass('5 000 000 төгрөг байгаа', '500만 투그릭이 있습니다');
   pass('2 сая 500 мянган төгрөг', '250만 투그릭');
   pass('TOPIK 3 байхад болох уу', 'TOPIK 3만 있어도 되나요');
   pass('For SNU I need TOPIK 4', '서울대는 TOPIK 4가 필요합니다');
+  pass("I'm asking about TOPIK. I've taken it twice.", 'TOPIK을 문의합니다. 저는 2번 응시했습니다.');
+  pass('I can visit on March 7 or on the ninth.', '3월 7일이나 3월 9일에 방문할 수 있습니다.');
+  pass('Sep. 7 for 3 visits', '9월 7일에 세 번 방문');
+  pass('My GPA is 3.50.', '평점은 3.5입니다.');
+  pass('I only want TOPIK 3.', 'TOPIK 3만 원합니다.');
+  stop('I can visit on March 7.', '3월 8일에 방문할 수 있습니다.');
   stop('Математик 85', '수학 58');
   stop('TOPIK 3 байгаа', 'TOPIK 4가 있습니다');
   stop('5 000 000 төгрөг', '50만 투그릭');

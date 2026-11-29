@@ -24,7 +24,8 @@ test('가리기: 같은 번호는 같은 토큰, 빈칸 · 소문자 · Ө · �
 test('가리기: 낱말 속 우연한 일치와 이미 가린 토큰은 건드리지 않는다', () => {
   assert.deepEqual(maskLines(['АБВУБ01234567', 'УБ012345678']).lines, ['АБВУБ01234567', 'УБ012345678']);
   assert.deepEqual(serverMask([`${token(1)} ба УБ01234567`]), [`${token(1)} ба ${SERVER_TOKEN}`]);
-  assert.ok(sameTokens(`${token(2)} a ${token(1)}`, `${token(1)} ${token(2)}`));
+  assert.ok(sameTokens(`${token(1)} a ${token(2)}`, `${token(1)} ${token(2)}`));
+  assert.ok(!sameTokens(`${token(2)} a ${token(1)}`, `${token(1)} ${token(2)}`), '차례가 바뀌면 같지 않다(지나치게 막는 쪽)');
   assert.ok(!sameTokens(`${token(1)}`, 'none'));
   assert.deepEqual(tokensOf(`x ${token(3)} ${token(1)}`), [token(1), token(3)]);
 });
@@ -50,7 +51,7 @@ const MASK_HIDE = [ // 가려야 하는 꼴(개인정보: 놓침 없음). 서버
   ['붙여 쓴 번호', 'УБ01234567'], ['줄표 양옆 빈칸', 'РД: АБ - 12345678'], ['다른 줄표', 'АБ–12345678'], ['빼기 기호', 'АБ−12345678'], ['전각 줄표', 'АБ－12345678'],
   ['№', 'АБ№12345678'], ['쌍점', 'АБ:12345678'], ['점', 'АБ.12345678'], ['빗금', 'АБ/12345678'], ['밑줄', 'АБ_12345678'], ['괄호', 'АБ (12345678)'],
   ['한글 뒤에 붙음', '등록번호АБ12345678입니다'], ['붙여 쓴 꼬리표', 'РДАБ12345678'], ['뒤에 조사', 'АБ12345678로'], ['뒤에 어미', 'АБ12345678тай'], ['뒤에 글자', 'AB12345678C'],
-  ['위 첨자 뒤', 'АБ12345678¹'], ['위 첨자 앞', '¹АБ12345678'], ['소프트 하이픈', 'АБ12­345678'], ['결합 연결자', 'АБ12͏345678'], ['변형 선택자', 'АБ1234️5678'],
+  ['위 첨자 뒤', 'АБ12345678¹'], ['위 첨자 앞', '¹АБ12345678'], ['소프트 하이픈', 'АБ12\u00AD345678'], ['결합 연결자', 'АБ12\u034F345678'], ['변형 선택자', 'АБ1234\uFE0F5678'],
   ['태그 문자', 'АБ12\u{E0020}345678'], ['전각 숫자', 'АБ１２３４５６７８'], ['띄어 쓴 생년월일 번호', 'У К 9 6 0 3 1 5 1 1'], ['넷씩 띄운 생년월일 번호', 'АБ 9603 1511'],
   ['2000년 뒤 출생', 'АБ 0423 1511'], ['라틴 섞임', 'YБ11223344']
 ];
@@ -77,14 +78,19 @@ const NUMBERS = [ // [원문, 초안, 같은가, 갈래, 까닭]
   ['арван хоёрдугаар анги', '12학년', true, '놓침 없음', '몽골어 서수'],
   ['XII анги', '12학년', true, '놓침 없음', '로마 숫자'],
   ['ХII анги', '12학년', true, '놓침 없음', '키릴 Х로 시작한 로마 숫자'],
-  ['TOPIK II түвшин', 'TOPIK Ⅱ 합격', true, '놓침 없음', '로마 숫자 글자'],
+  ['TOPIK II түвшин', 'TOPIK \u2161 합격', true, '놓침 없음', '로마 숫자 글자'],
   ['TOPIK II түвшин', 'TOPIK II에 합격', true, '놓침 없음', '뒤에 한글 조사'],
   ['TOPIK I passed', 'TOPIK에 합격했습니다', false, '놓침 없음', '서류에서 혼자 선 I는 늘 숫자'],
+  ['Төгссөн огноо: 2026.03.07', '졸업일: 2026년 7월 3일', false, '놓침 없음', '달 · 날이 바뀐 날짜'],
+  ['07.03.2026', '2026년 3월 7일', true, '놓침 없음', '날.달.해'],
+  ['Онооны зөрүү: −3.5', '점수 차이: +3.5', false, '놓침 없음', '빼기 부호'],
+  ['D-2 виз', 'D-2 비자', true, '놓침 없음', '글자 뒤의 줄표는 부호가 아니다'],
+  ['Х анги', '학년', false, '놓침 없음', '혼자 선 키릴 Х + 학년 낱말은 10'],
+  ['Х анги', '10학년', true, '놓침 없음', '혼자 선 키릴 Х + 학년 낱말은 10'],
   ['Дүн 3.00', '평점 3.0', false, '지나친 알림', '소수부 끝 0을 지우지 않는다'],
   ['6.10', '6월 10일', false, '지나친 알림', '해 없는 달.날은 소수로 읽는다'],
   ['6.10', '6.1', false, '지나친 알림', '날짜일 수도 소수일 수도 있다'],
   ['90 100', '90,100', true, '한계', '쉼표 천 단위로 읽힌다'],
-  ['2024.03.07', '2024년 7월 3일', true, '한계', '날짜 조각의 차례는 보지 않는다'],
   ['Дүн 2024.5', '점수 2024.05', true, '한계', '1900~2099의 소수는 해.달로 읽힌다'],
   ['Утас 0011234', '전화 11234', true, '한계', '앞 0은 지운다']
 ];
@@ -92,6 +98,7 @@ const TALK_I = [ // 대화 글의 혼자 선 I [글, 읽는 숫자, 갈래]
   ['I have TOPIK 3', ['3'], '놓침 없음'], ["I've passed TOPIK 3", ['3'], '놓침 없음'], ['what should I do', [], '놓침 없음'],
   ['TOPIK I에 합격', ['1'], '놓침 없음'], ['Topik I өгсөн', ['1'], '놓침 없음'], ['Level I’s minimum', ['1'], '놓침 없음'], ['I-р курс', ['1'], '놓침 없음'],
   ['I курс, анги I, II улирал', ['1', '2'], '놓침 없음'], ['vi', [], '놓침 없음'],
+  ["I'm asking about TOPIK. I've taken it twice.", [], '놓침 없음'], ["For TOPIK I've taken 3", ['3'], '놓침 없음'],
   ['For TOPIK I took 3', ['1', '3'], '지나친 알림'], ['KAIST I want', ['1'], '지나친 알림']
 ];
 
@@ -102,10 +109,21 @@ test('약속 표: 가리기', () => {
   }
   for (const [why, line] of MASK_KEEP) assert.deepEqual(serverMask([line]), [line], `가리지 않는다: ${why}`);
   assert.deepEqual(serverMask(['Регистрийн дугаар УК', '96031511 гэсэн']), ['Регистрийн дугаар УК', `${SERVER_TOKEN} гэсэн`], '두 줄로 갈린 번호');
+  assert.deepEqual(serverMask(['Регистрийн дугаар РДАБ', '01031512']), ['Регистрийн дугаар РДАБ', SERVER_TOKEN], '꼬리표 뒤 글자 둘 + 다음 줄 숫자');
+  assert.deepEqual(serverMask(['АБ0103', '1512 гэж']), [`АБ${SERVER_TOKEN}`, `${SERVER_TOKEN} гэж`], '숫자가 두 줄로 갈림');
+  assert.ok(serverMask(['⟦АБ01031512⟧'])[0].includes(SERVER_TOKEN), '자리표 괄호 안의 번호');
+  const split = maskLines(['Регистр: АБ01031512', 'АБ', '01031512']);
+  assert.deepEqual(split.lines, [`Регистр: ${token(1)}`, 'АБ', token(2)], '갈린 조각은 한 줄짜리 같은 번호와 자리표를 함께 쓰지 않는다');
+  assert.equal(restoreTokens(split.lines[2], split.slots, '[가림]'), '01031512');
   const { lines, slots } = maskLines(['Сурагч АБ12345678', `Багш ${token(1)}`, 'дахин аб-12345678']);
   assert.deepEqual(lines, [`Сурагч ${token(1)}`, 'Багш [R1]', `дахин ${token(1)}`], '학생이 쓴 자리표 꼴은 보통 대괄호, 같은 번호는 같은 자리표');
   assert.equal(restoreTokens(lines[1], slots, '[가림]'), 'Багш [R1]', '다른 줄의 번호로 되돌려지지 않는다');
   assert.deepEqual(maskLines(['РД: АБ - 12345678']).slots, ['АБ - 12345678'], '자리표는 원문 그대로의 값으로 되돌린다');
+});
+
+test('자리표의 차례: 두 사람의 번호가 뒤바뀐 줄은 같다고 보지 않는다', () => {
+  assert.ok(!sameTokens(`Оюутан ${token(1)}, асран хамгаалагч ${token(2)}`, `학생 ${token(2)}, 보호자 ${token(1)}`));
+  assert.ok(sameTokens(`Оюутан ${token(1)}, асран хамгаалагч ${token(2)}`, `학생 ${token(1)}, 보호자 ${token(2)}`));
 });
 
 test('약속 표: 숫자 대조(번역 초안)', () => {
@@ -122,7 +140,7 @@ test('괄호 속 키릴 원문을 역번역 전에 뺀다', () => {
 });
 
 test('붙여 넣기: 빈 줄 · 공백 정리, 한도와 언어', () => {
-  const ok = splitPasted('  Овог нэр:   Батын Тэмүүлэн \r\n\r\n Математик​ 85 \n');
+  const ok = splitPasted('  Овог нэр:   Батын Тэмүүлэн \r\n\r\n Математик\u200B 85 \n');
   assert.equal(ok.error, null);
   assert.deepEqual(ok.lines, ['Овог нэр: Батын Тэмүүлэн', 'Математик 85']);
   assert.equal(splitPasted('   ').error, 'empty');
@@ -148,7 +166,7 @@ test('요청 몸: 정한 꼴만, 동의 · 나이 · 보호자', () => {
   bad({ consent: { ...consent, guardian: true } });
   bad({ consent: { ...consent, v: 2 } });
   bad({ lines: [' Математик 85 ', 'Физик 90 ба бусад'] });
-  bad({ lines: ['Математик‮ 85 бусад хичээл'] });
+  bad({ lines: ['Математик\u202E 85 бусад хичээл'] });
   bad({ lines: ['Монгол'] });
   bad({ lines: ['Graduation certificate of the school'] }, 'NOT_MONGOLIAN');
   bad({ lines: Array.from({ length: 11 }, () => 'Монгол хэл ба уран зохиол '.repeat(14).trim()) });
@@ -168,7 +186,7 @@ test('모델 출력 검사: 줄 수 · 차례 · 길이 · 값', () => {
   assert.equal(checkTranslationOutput({ lines: ok.lines.map((l) => ({ ...l, flag: 'verified' })) }, SRC), null);
   assert.deepEqual(checkTranslationOutput({ lines: [{ i: 0, ko: '수학\t72\t96\tA', flag: 'none' }] }, ['Математик 72 96 А']), [{ i: 0, ko: '수학 72 96 A', flag: 'none' }], '모델 출력의 탭은 빈칸');
   assert.deepEqual(checkBackOutput({ lines: [{ i: 0, mn: 'Математик\t72\t96' }] }, ['수학 72 96']), [{ i: 0, mn: 'Математик 72 96' }]);
-  assert.equal(splitPasted('Төгссөн он: 2026, Е​̈ үсэг\tбүхий нэр').lines[0], 'Төгссөн он: 2026, Ё үсэг бүхий нэр', '숨은 글자를 지운 뒤 NFC');
+  assert.equal(splitPasted('Төгссөн он: 2026, Е\u200B̈ үсэг\tбүхий нэр').lines[0], 'Төгссөн он: 2026, Ё үсэг бүхий нэр', '숨은 글자를 지운 뒤 NFC');
   assert.equal(checkTranslationOutput({ lines: ok.lines.map((l) => ({ ...l, extra: 1 })) }, SRC), null);
   assert.equal(checkBackOutput({ lines: [{ i: 0, mn: 'Тест' }] }, ['테스트']).length, 1);
   assert.equal(checkBackOutput({ lines: [{ i: 0, mn: '' }] }, ['테스트']), null);

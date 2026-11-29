@@ -45,10 +45,12 @@ const cellSpaces = (s) => s.replace(/[\t\v\f]+/g, ' ');
  * - 앞에 키릴 · 라틴 글자나 숫자가 붙어 있으면 번호로 보지 않는다. 한글 같은 다른 글자 뒤(「등록번호АБ…」)와 붙여 쓴 꼬리표 РД · RD 뒤(「РДАБ…」)는 가린다.
  * - 뒤는 숫자만 막는다. 조사 · 어미 · 글자 · 위 첨자가 붙어도 가린다(「АБ12345678로」 · 「АБ12345678¹」). 숫자가 여덟 자를 넘으면 번호가 아니다.
  * - 가리기 전에 숨은 글자를 지우고 전각 숫자를 반각으로 본다. 번호가 있으면 그렇게 바꾼 줄을 낸다.
- * - 한 줄이 혼자 선 글자 둘로 끝나고 다음 줄이 숫자 여덟 자로 시작하면(표를 칸마다 줄로 복사한 글) 다음 줄의 숫자를 가린다.
+ * - 번호가 두 줄로 갈린 꼴(표를 칸마다 줄로 복사한 글): 한 줄이 글자 둘(+ 숫자 몇 자)로 끝나고 다음 줄이 나머지 숫자로 시작해 숫자가 모두 여덟 자이면
+ *   양쪽 숫자를 가린다. 갈린 조각은 저마다 따로 되돌린다(한 줄짜리 같은 번호와 자리표를 함께 쓰지 않는다).
+ * - 자리표 괄호 ⟦ ⟧ 안에 쓴 번호도 가린다(자리표 ⟦R1⟧은 글자 둘 + 숫자 여덟 꼴이 아니라 겹치지 않는다).
  * 자리표는 언어에 매이지 않는 번호 토큰(⟦R1⟧ …)이다. ⟦R0⟧은 서버가 찾은 번호(되돌릴 값이 없다). */
 const RD_LETTER = '[А-ЯЁӨҮа-яёөүABCEHKMOPTXYaceopxy]';
-const RD_BEFORE = '(?:(?<![\\p{Script=Cyrillic}\\p{Script=Latin}\\d⟦])|(?<=(?<![\\p{Script=Cyrillic}\\p{Script=Latin}])(?:РД|PД|RD)))';
+const RD_BEFORE = '(?:(?<![\\p{Script=Cyrillic}\\p{Script=Latin}\\d])|(?<=(?<![\\p{Script=Cyrillic}\\p{Script=Latin}])(?:РД|PД|RD)))';
 const RD_SEP = '[^\\p{L}\\p{N}⟦⟧]{0,3}';
 const RD_TIGHT = `${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}(\\d{8})(?!\\d)`;
 const RD_LOOSE = `${RD_BEFORE}(${RD_LETTER}[ .]?${RD_LETTER})${RD_SEP}(\\d(?:[ \\u00A0\\p{Pd}]?\\d){7})(?!\\d)`;
@@ -57,11 +59,11 @@ const looseRe = () => new RegExp(RD_LOOSE, 'gu');
 const birthLike = (d) => { const m = Number(d.slice(2, 4)), day = Number(d.slice(4, 6)); return ((m >= 1 && m <= 12) || (m >= 21 && m <= 32)) && day >= 1 && day <= 31; };
 const onlyDigits = (s) => s.replace(/\D/g, '');
 const onlyLetters = (s) => s.replace(/[ .]/g, '');
-const TAIL_LETTERS = new RegExp(`(?<![\\p{Script=Cyrillic}\\p{Script=Latin}\\d])(${RD_LETTER}{2})$`, 'u');
-const HEAD_DIGITS = /^(\d{8})(?!\d)/;
+const SPLIT_TAIL = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}(\\d{0,7})$`, 'u');
+const SPLIT_HEAD = /^(\d{1,8})(?!\d)/;
 const hiddenAll = () => new RegExp(HIDDEN_SRC, 'gu');
-/** 번호를 찾아 hit(글자, 숫자, 원문 조각)로 바꾼다. 찾은 것이 없으면 줄을 그대로 돌려준다. */
-function maskEach(lines, hit) {
+/** 번호를 찾아 hit(글자, 숫자, 원문 조각)로, 두 줄로 갈린 번호의 숫자 조각은 part(조각)로 바꾼다. 찾은 것이 없으면 줄을 그대로 돌려준다. */
+function maskEach(lines, hit, part) {
   const out = lines.map((line) => {
     const p = halfWidth(String(line).replace(hiddenAll(), ''));
     const r = p.replace(tightRe(), (whole, letters, digits) => hit(letters, digits, whole))
@@ -69,8 +71,11 @@ function maskEach(lines, hit) {
     return r === p ? String(line) : r;
   });
   for (let i = 0; i + 1 < out.length; i++) {
-    const tail = TAIL_LETTERS.exec(out[i]), head = HEAD_DIGITS.exec(out[i + 1]);
-    if (tail && head) out[i + 1] = hit(tail[1], head[1], head[1]) + out[i + 1].slice(head[1].length);
+    const next = halfWidth(out[i + 1].replace(hiddenAll(), ''));
+    const tail = SPLIT_TAIL.exec(out[i]), head = SPLIT_HEAD.exec(next);
+    if (!tail || !head || tail[2].length + head[1].length !== 8) continue;
+    if (tail[2]) out[i] = out[i].slice(0, out[i].length - tail[2].length) + part(tail[2]);
+    out[i + 1] = part(head[1]) + next.slice(head[1].length);
   }
   return out;
 }
@@ -91,14 +96,17 @@ export function maskLines(lines) {
     let n = keys.indexOf(key) + 1;
     if (!n) { keys.push(key); slots.push(whole); n = keys.length; }
     return token(n);
-  });
+  }, (piece) => { keys.push(null); slots.push(piece); return token(keys.length); });
   return { lines: masked, slots };
 }
 /** 서버의 다시 가리기: 앱이 놓친 번호를 ⟦R0⟧로 바꾼다. */
-export const serverMask = (lines) => maskEach(lines, () => SERVER_TOKEN);
-/** 줄 안의 토큰 모음(정렬). 모델 출력의 줄과 원문 줄을 견준다. */
+export const serverMask = (lines) => maskEach(lines, () => SERVER_TOKEN, () => SERVER_TOKEN);
+/** 줄 안의 토큰 모음(정렬). */
 export const tokensOf = (text) => [...String(text ?? '').matchAll(TOKEN_RE())].map((m) => m[0]).sort();
-export const sameTokens = (a, b) => { const x = tokensOf(a), y = tokensOf(b); return x.length === y.length && x.every((t, i) => t === y[i]); };
+/** 모델 출력의 줄과 원문 줄의 토큰이 같은 차례로 같은가. 두 사람의 번호가 뒤바뀐 줄(「학생 ⟦R2⟧, 보호자 ⟦R1⟧」)은 되돌리지 않는다.
+ * 옮기며 차례가 바뀐 줄도 되돌리지 않고 「가린 번호」로 보인다(지나치게 막는 쪽). */
+const tokenRow = (text) => [...String(text ?? '').matchAll(TOKEN_RE())].map((m) => m[0]);
+export const sameTokens = (a, b) => { const x = tokenRow(a), y = tokenRow(b); return x.length === y.length && x.every((t, i) => t === y[i]); };
 /** 토큰을 원래 값으로 되돌린다. ⟦R0⟧과 모르는 번호는 hidden(화면 언어의 「가린 번호」)으로 둔다. */
 export function restoreTokens(text, slots, hidden) {
   return String(text ?? '').replace(TOKEN_RE(), (whole, n) => {
@@ -127,21 +135,26 @@ const ROMAN_ALT = 'XII|XI|IX|X|VIII|VII|VI|IV|V|III|II|I';
 // 뒤의 한글 조사 · 키릴 어미는 막지 않는다(「TOPIK II에」, 「II-р」).
 const ROMAN_RE = new RegExp(`(?<![\\p{Script=Latin}\\p{Script=Cyrillic}\\p{N}])(${ROMAN_ALT})(?![\\p{Script=Latin}\\p{N}])`, 'gu');
 const ROMAN_WORD = new RegExp(`^(?:${ROMAN_ALT})$`);
-// 로마 숫자 글자(Ⅰ~Ⅻ, ⅰ~ⅻ)는 라틴 글자로, 로마 숫자 첫 글자로 쓴 키릴 Х(「ХII анги」)는 라틴 X로 맞춘다.
-const romanLetters = (s) => s.replace(/[Ⅰ-Ⅻⅰ-ⅻ]/g, (c) => ROMAN_NAMES[(c.charCodeAt(0) - 0x2160) % 16])
-  .replace(/(?<![\p{L}\p{N}])Х(?=[IVX]{1,3}(?![\p{Script=Latin}\p{N}]))/gu, 'X');
+// 로마 숫자 글자(\u2160~\u216B, \u2170~\u217B)는 라틴 글자로, 로마 숫자 첫 글자로 쓴 키릴 Х(「ХII анги」)는 라틴 X로 맞춘다.
+const romanLetters = (s) => s.replace(/[\u2160-\u216B\u2170-\u217B]/g, (c) => ROMAN_NAMES[(c.charCodeAt(0) - 0x2160) % 16])
+  .replace(/(?<![\p{L}\p{N}])Х(?=[IVX]{1,3}(?![\p{Script=Latin}\p{N}]))/gu, 'X')
+  // 혼자 선 키릴 Х 뒤에 학년 · 과정 낱말이 오면 10이다(「Х анги」 = 10학년).
+  .replace(/(?<![\p{L}\p{N}])Х(?=\s*(?:-\s*р\s*)?(?:анги|курс))/gu, 'X');
 // 혼자 선 「I」: 서류에서는 늘 숫자다(번역 원문은 몽골어 서류라 영어의 「나」가 나올 자리가 없다).
 // 대화에서는 아래일 때만 숫자다. 그 밖(「I have」 · 「I've」 · 「what should I do」)은 영어의 「나」로 보고 세지 않는다.
 // - 앞 낱말이 키릴 · 한글 · 숫자로 끝나거나, 대문자로만 된 라틴 낱말(TOPIK)이거나, 열쇠 낱말(level · grade …)이다.
 // - 뒤 낱말이 키릴 · 한글 · 숫자로 시작하거나 다른 로마 숫자다.
+// 앞 낱말은 문장을 넘어 보지 않는다(「… about TOPIK. I've …」). 뒤에 축약(I'm · I've · I'll · I'd)이 오면 서류에서도 「나」다.
 const KEY_WORDS = new Set(['topik', 'level', 'grade', 'class', 'type', 'part', 'stage', 'year', 'semester', 'term', 'course']);
+const CONTRACTION = /^['’](?:m|ve|ll|d)(?![\p{L}])/iu;
 function talkNumeral(head, tail) {
-  const prev = /([\p{L}\p{N}]+)[\s\-–.:(]*$/u.exec(head)?.[1] || '';
+  const prev = /([\p{L}\p{N}]+)[\s\-–:(]*$/u.exec(head)?.[1] || '';
   const next = /^[\s\-–.:)]*([\p{L}\p{N}]+)/u.exec(tail)?.[1] || '';
   if (/[\p{Script=Cyrillic}\p{Script=Hangul}\p{N}]$/u.test(prev) || /^[A-Z]{2,}$/.test(prev) || KEY_WORDS.has(prev.toLowerCase())) return true;
   return /^[\p{Script=Cyrillic}\p{Script=Hangul}\p{N}]/u.test(next) || ROMAN_WORD.test(next);
 }
-const romanize = (s, doc) => s.replace(ROMAN_RE, (m, r, at, all) => (m === 'I' && !doc && !talkNumeral(all.slice(0, at), all.slice(at + 1)) ? m : ` ${ROMAN[m]} `));
+const pronounI = (head, tail, doc) => CONTRACTION.test(tail) || (!doc && !talkNumeral(head, tail));
+const romanize = (s, doc) => s.replace(ROMAN_RE, (m, r, at, all) => (m === 'I' && pronounI(all.slice(0, at), all.slice(at + 1), doc) ? m : ` ${ROMAN[m]} `));
 function numberize(text, doc) {
   let s = romanize(romanLetters(halfWidth(String(text ?? '').replace(TOKEN_RE(), ' '))), doc).toLowerCase();
   // 「хорин гуравдугаар」(스물셋째)처럼 십 단위 + 서수를 먼저 합친다. 그 밖의 수 낱말은 숫자 대조에서 보지 않는다.
@@ -171,14 +184,15 @@ function readRun(run) {
   if (!run.includes('.') && parts.length > 2) return parts.map(noLead);
   return [[noLead(parts[0]), ...parts.slice(1)].join('.')];
 }
-const runsOf = (s) => [...s.matchAll(/\d+(?:[.,]\d+)*/g)].flatMap(([run]) => readRun(run));
+// 서류에서는 수 앞의 빼기 부호(− · -)도 센다(「−3.5」 ≠ 「+3.5」). 부호 앞이 글자 · 숫자이면(「D-2」, 「2024-06」) 부호가 아니다.
+const runsOf = (s, doc) => [...s.matchAll(/((?<![\p{L}\p{N}])[−-])?(\d+(?:[.,]\d+)*)/gu)].flatMap(([, sign, run]) => readRun(run).map((n) => (doc && sign ? `-${n}` : n)));
 // 빈칸 · 작은따옴표로 묶은 천 단위(「5 000 000」, 「1'000」)는 이어 읽기를 하나 더 만든다. 따로 읽기와 이어 읽기 가운데 하나가 맞으면 같다.
-const SPACED_THOUSANDS = /(?<![\d.,])\d{1,3}(?:[   '’]\d{3})+(?![\d.,]|[   '’]\d)/g;
+const SPACED_THOUSANDS = /(?<![\d.,])\d{1,3}(?:[ \u00A0\u202F'’]\d{3})+(?![\d.,]|[ \u00A0\u202F'’]\d)/g;
 /** 글의 숫자 읽기들: [따로 읽기] 또는 [따로 읽기, 이어 읽기]. doc이면 서류(혼자 선 I는 늘 숫자). */
-export function numberReadings(text, { doc = false } = {}) {
-  const s = numberize(text, doc);
-  const joined = s.replace(SPACED_THOUSANDS, (m) => m.replace(/[   '’]/g, ''));
-  return joined === s ? [runsOf(s)] : [runsOf(s), runsOf(joined)];
+export function numberReadings(text, { doc = false } = {}) { return readingsOfPlain(numberize(text, doc), doc); }
+function readingsOfPlain(s, doc) {
+  const joined = s.replace(SPACED_THOUSANDS, (m) => m.replace(/[ \u00A0\u202F'’]/g, ''));
+  return joined === s ? [runsOf(s, doc)] : [runsOf(s, doc), runsOf(joined, doc)];
 }
 /** 대화 글의 숫자 모음(두 읽기를 합친 것). */
 export function digitSet(text) {
@@ -186,10 +200,41 @@ export function digitSet(text) {
 }
 const tally = (list) => list.reduce((m, d) => m.set(d, (m.get(d) || 0) + 1), new Map());
 const sameTally = (x, y) => { const a = tally(x), b = tally(y); return a.size === b.size && [...a].every(([d, n]) => b.get(d) === n); };
-/** 번역 초안의 줄: 원문과 초안의 숫자가 개수까지 같은가(두 읽기 가운데 같은 쪽끼리 하나가 맞으면 같다). */
+/** 번역 초안의 줄: 원문과 초안의 숫자가 개수까지 같은가(두 읽기 가운데 같은 쪽끼리 하나가 맞으면 같다).
+ * 양쪽에서 날짜를 읽었으면 달 · 날 목록이 같아야 하고(달 · 날이 바뀐 초안을 잡는다), 해와 남은 숫자를 맞댄다.
+ * 한쪽만 날짜를 읽었으면 날짜를 빼지 않고 숫자 전체를 맞댄다. */
 export function sameNumbers(source, draft) {
-  const a = numberReadings(source, { doc: true }), b = numberReadings(draft, { doc: true });
+  const sa = numberize(source, true), sb = numberize(draft, true);
+  const pa = dateParts(sa), pb = dateParts(sb), both = pa.dates.length > 0 && pb.dates.length > 0;
+  if (both && [...pa.dates].sort().join(',') !== [...pb.dates].sort().join(',')) return false;
+  const a = readingsOfPlain(both ? pa.rest : sa, true), b = readingsOfPlain(both ? pb.rest : sb, true);
   return sameTally(a[0], b[0]) || sameTally(a.at(-1), b.at(-1));
+}
+
+/* 날짜 읽기: 달 · 날(MM-DD) 목록. 숫자 모음만 보면 3월 7일과 7월 3일이 같아 보인다. 해는 남은 숫자로 맞댄다.
+ * 번역 초안(서류)과 물어보기의 고친 줄 옮기기가 같은 읽기를 쓴다.
+ * 2027-03-07 · 2027.3.7, 07.03.2027(날.달.해, 점만 — 빗금은 달 · 날 차례가 나라마다 달라 날짜로 읽지 않는다), 3월 7일,
+ * 3-р сарын 7 · 3 сарын 7, March 7 · 7 March · Mar. 7 · Sept 7(영어 달 이름과 줄임). */
+const pad2 = (n) => String(n).padStart(2, '0');
+const MON_EN = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
+const MON_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const monIdx = (w) => MON_KEYS.indexOf(String(w).slice(0, 3).toLowerCase()) + 1;
+/** 달 · 날을 글 순서 목록으로 읽고, 읽은 달 · 날 숫자를 지운 글을 함께 돌려준다(해는 남긴다). */
+export function dateParts(text) {
+  let s = String(text ?? '');
+  const found = [];
+  const add = (at, m, d) => { m = Number(m); d = Number(d); if (m >= 1 && m <= 12 && d >= 1 && d <= 31) { found.push({ at, v: `${pad2(m)}-${pad2(d)}` }); return true; } return false; };
+  const take = (re, pick) => { s = s.replace(re, (...g) => { const at = g.at(-2); return add(at, ...pick(g)) ? ' '.repeat(g[0].length) : g[0]; }); };
+  take(/(?<=\d{4})[-./](\d{1,2})[-./](\d{1,2})(?!\d)/g, (g) => [g[1], g[2]]);
+  take(/(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?=(?:19|20)\d{2}(?!\d))/g, (g) => [g[2], g[1]]);
+  take(/(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일/g, (g) => [g[1], g[2]]);
+  take(/(?<!\d)(\d{1,2})(?:\s*-?\s*р)?\s*сарын\s*(\d{1,2})(?!\d)/giu, (g) => [g[1], g[2]]);
+  // 영어 날짜 뒤의 「, 2027」은 해로 떼어 따로 둔다(뒤의 「,500」과 한 수로 읽지 않게). 해는 남은 숫자로 맞댄다.
+  s = s.replace(new RegExp(`\\b${MON_EN}(\\s+\\d{1,2}(?:st|nd|rd|th)?),\\s*((?:19|20)\\d{2})(?=[,\\s]|\\.(?!\\d)|$)`, 'gi'), (all, m, d, y) => `${m}${d} ${y} `);
+  s = s.replace(new RegExp(`(?<!\\d)(\\d{1,2}(?:st|nd|rd|th)?(?:\\s+of)?\\s+${MON_EN})\\s+((?:19|20)\\d{2})(?=[,\\s]|\\.(?!\\d)|$)`, 'gi'), (all, dm, mm, y) => `${dm} ${y} `);
+  take(new RegExp(`\\b${MON_EN}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)`, 'gi'), (g) => [monIdx(g[1]), g[2]]);
+  take(new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+of)?\\s+${MON_EN}(?![a-z])`, 'gi'), (g) => [monIdx(g[2]), g[1]]);
+  return { dates: found.sort((p, q) => p.at - q.at).map((x) => x.v), rest: s };
 }
 
 /** 역번역 전에 초안에서 괄호 속 키릴 원문(이름 원문 같은)을 뺀다 — 제미나이가 베껴 이름이 「같음」으로 보이지 않게. */
