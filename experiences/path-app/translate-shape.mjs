@@ -59,11 +59,16 @@ const looseRe = () => new RegExp(RD_LOOSE, 'gu');
 const birthLike = (d) => { const m = Number(d.slice(2, 4)), day = Number(d.slice(4, 6)); return ((m >= 1 && m <= 12) || (m >= 21 && m <= 32)) && day >= 1 && day <= 31; };
 const onlyDigits = (s) => s.replace(/\D/g, '');
 const onlyLetters = (s) => s.replace(/[ .]/g, '');
-// 두 줄로 갈린 번호: 앞 줄에 등록번호 낱말(регистр · РД · RD · 등록번호 · registration)이 있으면 글자의 대소문자와 사이 기호를 가리지 않는다.
-// 없으면 대문자 글자 둘에 숫자가 바로 붙은 꼴(「АБ0103」 · 「АБ」)만 본다 — 「ТӨРСӨН ОН: 2008」 · 「2026 онд」 같은 해 둘을 번호로 읽지 않게.
+// 두 줄로 갈린 번호: 등록번호 낱말(регистр · РД · RD · 등록번호 · registration)이 글자 둘 바로 앞에 있으면(사이에 숫자가 없을 때) 또는 그 윗줄이
+// 그 낱말로 끝나면(「Регистрийн дугаар」 / 「АБ 0103」 / 「1512」) 글자의 대소문자와 사이 기호를 가리지 않는다.
+// 아니면 대문자 글자 둘에 숫자가 바로 붙은 꼴(「АБ0103」 · 「АБ」)만 본다 — 「ТӨРСӨН ОН: 2008」 · 「2026 онд」 같은 해 둘을 번호로 읽지 않고,
+// 같은 줄 앞쪽의 다른 칸(「Регистрийн дугаар: АБ01031512, Төрсөн он: 2008」)이 뒤 칸을 번호로 만들지 않는다.
 const SPLIT_TAIL_NAMED = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}(\\d{0,7})$`, 'u');
 const SPLIT_TAIL_BARE = new RegExp(`${RD_BEFORE}([А-ЯЁӨҮABCEHKMOPTXY]{2})(\\d{0,7})$`, 'u');
-const RD_NAMED = /регистр|registr|등록번호|(?<![\p{L}])(?:рд|rd)/iu;
+const RD_NAMED_SRC = '(?:регистр|registr|등록번호|(?<![\\p{L}])(?:рд|rd))';
+// 글 끝이 등록번호 낱말 + 숫자 없는 글인가. 글자 둘 앞(head)에 쓰거나, head에 글자가 없을 때 윗줄(above)에 쓴다.
+const RD_NAMED_END = new RegExp(`${RD_NAMED_SRC}[^\\d]*$`, 'iu');
+const namedBefore = (head, above) => RD_NAMED_END.test(head) || (!/\p{L}/u.test(head) && RD_NAMED_END.test(above));
 const SPLIT_HEAD = /^(\d{1,8})(?!\d)/;
 const hiddenAll = () => new RegExp(HIDDEN_SRC, 'gu');
 /** 번호를 찾아 hit(글자, 숫자, 원문 조각)로, 두 줄로 갈린 번호의 숫자 조각은 part(조각)로 바꾼다. 찾은 것이 없으면 줄을 그대로 돌려준다. */
@@ -76,7 +81,9 @@ function maskEach(lines, hit, part) {
   });
   for (let i = 0; i + 1 < out.length; i++) {
     const here = halfWidth(out[i].replace(hiddenAll(), '')), next = halfWidth(out[i + 1].replace(hiddenAll(), ''));
-    const tail = (RD_NAMED.test(here) ? SPLIT_TAIL_NAMED : SPLIT_TAIL_BARE).exec(here), head = SPLIT_HEAD.exec(next);
+    const named = SPLIT_TAIL_NAMED.exec(here);
+    const above = i > 0 ? halfWidth(out[i - 1].replace(hiddenAll(), '')) : '';
+    const tail = named && namedBefore(here.slice(0, named.index), above) ? named : SPLIT_TAIL_BARE.exec(here), head = SPLIT_HEAD.exec(next);
     if (!tail || !head || tail[2].length + head[1].length !== 8) continue;
     if (tail[2]) out[i] = here.slice(0, here.length - tail[2].length) + part(tail[2]);
     out[i + 1] = part(head[1]) + next.slice(head[1].length);
