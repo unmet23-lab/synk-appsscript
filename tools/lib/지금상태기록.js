@@ -8,6 +8,8 @@ const 기록한도 = 24 * 1024 * 1024;
 const 문맥한도 = 4 * 1024 * 1024; // 기존 세션읽기는 raw.length(UTF-16)로 센다.
 const 큰줄 = 300 * 1024;
 const 머리한도 = 256 * 1024;
+// 로컬 파일시스템의 시각 눈금(거친 볼륨의 2초 포함)이 닫힌 뒤 확인한 크기·mtime·ctime은 이후 덮어쓰기와 구분된다.
+const 시각여유 = 5000;
 const 해시 = (자료) => createHash('sha256').update(자료).digest('hex');
 let 해석기판;
 function 현재형식() {
@@ -48,11 +50,17 @@ function 캐시쓰기(파일, 색인) {
   finally { try { fs.unlinkSync(임시); } catch { /* 이미 옮김 */ } }
 }
 
-// 덧붙이는 JSONL의 파일 식별자와 이전 끝 양쪽의 내용 지문을 확인한다.
-// 같은 길이에서 수정 시각이 바뀌거나 교체·축소됐으면 기존 줄과 검색 결과를 모두 버린다.
+// 덧붙인 JSONL은 이전 양 끝의 내용 지문을 확인하고 새 바이트부터 읽는다.
 function 지문(fd, 크기) {
   const n = Math.min(256, 크기);
   return 해시(Buffer.concat([읽기(fd, 0, n), 읽기(fd, 크기 - n, n)]));
+}
+
+// 크기가 그대로면 덧붙임과 달리 중간 줄이 바뀌었을 수 있다. 훅이 쓰는 시작 시각 구간과 끝 24MB를 함께 확인한다.
+function 입력지문(fd, 창, 끝) {
+  const hash = createHash('sha256');
+  if (창 > 0) hash.update(읽기(fd, 0, Math.min(창, 머리한도)));
+  return hash.update(끝).digest('hex');
 }
 
 function 시각키(stat) { return [stat.mtimeNs, stat.ctimeNs].join('/'); }
@@ -84,17 +92,30 @@ function 기록준비(fd, 파일, stat, 이전, 도구경로) {
   const 크기 = Number(stat.size);
   const 키 = [path.resolve(파일), stat.dev, stat.ino, stat.birthtimeNs].join('|');
   const 창 = Math.max(0, 크기 - 기록한도);
+  const 최근시각 = stat.mtimeNs > stat.ctimeNs ? stat.mtimeNs : stat.ctimeNs;
+  const 시각확정 = Date.now() - Number(최근시각 / 1000000n) > 시각여유;
   let 재사용 = 이전?.형식 === 형식 && 이전.키 === 키 && 이전.크기 >= 창 && 이전.크기 <= 크기;
-  if (재사용 && 이전.크기 === 크기) 재사용 = 이전.수정 === 시각키(stat);
-  else if (재사용) 재사용 = 이전.지문 === 지문(fd, 이전.크기);
-  if (재사용 && 이전.크기 === 크기) return { 색인: 이전, 바뀜: false };
+  let 전체창, 확인한지문;
+  if (재사용 && 이전.크기 === 크기) {
+    // 같은 파일시스템 시각 눈금 안에서 동일 길이로 덮어쓸 수 있어 크기와 두 시각만으로는 구별할 수 없다.
+    if (이전.수정 === 시각키(stat)) {
+      if (이전.시각확정 && 시각확정) return { 색인: 이전, 바뀜: false };
+      if (이전.입력지문) {
+        전체창 = 읽기(fd, 창, 크기 - 창);
+        확인한지문 = 입력지문(fd, 창, 전체창);
+        if (이전.입력지문 === 확인한지문)
+          return { 색인: { ...이전, 시각확정 }, 바뀜: 이전.시각확정 !== 시각확정, 새부분: 전체창, 시작: 창 };
+      }
+    }
+    재사용 = false;
+  } else if (재사용) 재사용 = 이전.지문 === 지문(fd, 이전.크기);
 
   // 마지막 줄에 LF가 없었으면 그 줄만 다시 해석한다. 거대한 미완성 줄은 다음 LF까지 건너뛴다.
   const 미완 = 재사용 ? Math.max(창, 이전.다음) : 창;
   const 긴미완 = 재사용 && 이전.크기 - 미완 > 큰줄 * 4;
   const 시작 = 긴미완 ? 이전.크기 : 미완;
   const 행들 = 재사용 ? 이전.행들.filter(행 => 행[0] >= 창 && 행[0] < 미완) : [];
-  const 새부분 = 읽기(fd, 시작, 크기 - 시작);
+  const 새부분 = 전체창 || 읽기(fd, 시작, 크기 - 시작);
   let 다음 = 미완;
   let i = 0;
   while (i < 새부분.length) {
@@ -123,7 +144,9 @@ function 기록준비(fd, 파일, stat, 이전, 도구경로) {
     const 머리 = 시작 === 0 ? 새부분.subarray(0, n) : 읽기(fd, 0, n);
     시작때 = /"timestamp":"([^"]+)"/.exec(머리.toString('utf8'))?.[1] || null;
   }
-  const 색인 = { 형식, 키, 수정: 시각키(stat), 지문: 지문(fd, 크기), 크기, 다음, 시작때, 행들, 검색: 재사용 ? 이전.검색 : {} };
+  const 색인 = { 형식, 키, 수정: 시각키(stat), 시각확정, 지문: 지문(fd, 크기), 크기, 다음, 시작때, 행들, 검색: 재사용 ? 이전.검색 : {} };
+  // 덧붙인 회차에는 이전 24MB를 읽지 않는다. 다음에 크기가 그대로면 한 번 다시 해석해 이 지문도 만든다.
+  if (!재사용 && !시각확정) 색인.입력지문 = 확인한지문 || 입력지문(fd, 창, 새부분);
   return { 색인, 바뀜: true, 새부분, 시작 };
 }
 

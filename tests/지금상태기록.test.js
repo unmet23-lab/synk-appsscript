@@ -91,6 +91,50 @@ test('같은 길이 덮어쓰기, 파일 교체, 축소, 망가진 캐시 뒤에
   검산(바늘들);
 });
 
+test('같은 시각 눈금의 동일 크기 재작성은 가운데까지 확인하고 시각 확정 뒤에는 원본을 다시 읽지 않는다', t => {
+  const { 파일, 검산, 읽기 } = 시험환경(t);
+  const 수정시각 = 1800000000000;
+  let 현재시각 = 수정시각;
+  t.mock.method(Date, 'now', () => 현재시각);
+  const fstat = fs.fstatSync;
+  t.mock.method(fs, 'fstatSync', function (...args) {
+    const s = fstat.apply(this, args);
+    // 한 파일시스템 시각 눈금 안에서 두 쓰기가 끝난 상황을 모든 운영체제에서 재현한다.
+    s.mtimeNs = s.ctimeNs = BigInt(수정시각) * 1000000n;
+    return s;
+  });
+  const 여백 = 물음('x'.repeat(1024));
+  const 본문 = 길 => [여백, 쓰기(길), 여백, ''].join('\n');
+  const 바늘들 = ['tools/a.js', 'tools/b.js', 'tools/c.js', 'tools/d.js'];
+  fs.writeFileSync(파일, 본문('tools/a.js'));
+  검산(바늘들);
+  fs.writeFileSync(파일, 본문('tools/b.js'));
+  검산(바늘들);
+  fs.appendFileSync(파일, 여백 + '\n');
+  검산(바늘들);
+  fs.writeFileSync(파일, 본문('tools/c.js') + 여백 + '\n');
+  검산(바늘들);
+  // 눈금 안의 마지막 덮어쓰기를 다음 훅이 한참 뒤에 처음 본다.
+  fs.writeFileSync(파일, 본문('tools/d.js') + 여백 + '\n');
+  현재시각 += 10000;
+  검산(바늘들);
+  const 원본 = fs.statSync(파일, { bigint: true });
+  let 읽은양 = 0;
+  const read = fs.readSync;
+  t.mock.method(fs, 'readSync', function (fd, ...args) {
+    const n = read.call(this, fd, ...args);
+    const s = fstat(fd, { bigint: true });
+    if (s.ino === 원본.ino && s.dev === 원본.dev) 읽은양 += n;
+    return n;
+  });
+  const 다시 = 읽기();
+  try {
+    assert.equal(다시.세션.문맥포함('tools/d.js'), true);
+    assert.equal(다시.세션.문맥포함('tools/c.js'), false);
+    assert.equal(읽은양, 0);
+  } finally { 다시.닫기(); }
+});
+
 test('24MB 경계 앞 도구는 빠지고 그 경계가 유효한 JSON으로 시작하는 경우도 원본 그대로 읽는다', t => {
   const { 파일, 검산 } = 시험환경(t);
   const 내부 = 물음('맨앞 바늘');
