@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "손으로 쓴 가계부 한 쪽이, 막대그래프까지 든 엑셀 파일이 됐어요.",
+ "dur": 3.362,
+ "words": [
+  {
+   "text": "손으로",
+   "start": 0.03,
+   "end": 0.275
+  },
+  {
+   "text": "쓴",
+   "start": 0.33,
+   "end": 0.452
+  },
+  {
+   "text": "가계부",
+   "start": 0.507,
+   "end": 0.793
+  },
+  {
+   "text": "한",
+   "start": 0.834,
+   "end": 0.902
+  },
+  {
+   "text": "쪽이,",
+   "start": 0.943,
+   "end": 1.134
+  },
+  {
+   "text": "막대그래프까지",
+   "start": 1.542,
+   "end": 2.223
+  },
+  {
+   "text": "든",
+   "start": 2.264,
+   "end": 2.386
+  },
+  {
+   "text": "엑셀",
+   "start": 2.441,
+   "end": 2.618
+  },
+  {
+   "text": "파일이",
+   "start": 2.673,
+   "end": 2.89
+  },
+  {
+   "text": "됐어요.",
+   "start": 2.931,
+   "end": 3.362
+  }
+ ],
+ "source": {
+  "key": "c8e9b299579c252d377d739fce04ecc1",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2913,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 153
+ }
+}

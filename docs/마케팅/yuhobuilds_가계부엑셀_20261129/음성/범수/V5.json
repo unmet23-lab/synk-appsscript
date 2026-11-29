@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "근데 막대그래프를 보니까… 카페에 쓴 돈이, 장 본 돈보다 많더라고요.",
+ "dur": 3.929,
+ "words": [
+  {
+   "text": "근데",
+   "start": 0.04,
+   "end": 0.234
+  },
+  {
+   "text": "막대그래프를",
+   "start": 0.279,
+   "end": 0.876
+  },
+  {
+   "text": "보니까…",
+   "start": 0.921,
+   "end": 1.175
+  },
+  {
+   "text": "카페에",
+   "start": 1.593,
+   "end": 1.877
+  },
+  {
+   "text": "쓴",
+   "start": 1.937,
+   "end": 2.056
+  },
+  {
+   "text": "돈이,",
+   "start": 2.101,
+   "end": 2.296
+  },
+  {
+   "text": "장",
+   "start": 2.594,
+   "end": 2.744
+  },
+  {
+   "text": "본",
+   "start": 2.788,
+   "end": 2.908
+  },
+  {
+   "text": "돈보다",
+   "start": 2.953,
+   "end": 3.237
+  },
+  {
+   "text": "많더라고요.",
+   "start": 3.281,
+   "end": 3.929
+  }
+ ],
+ "source": {
+  "key": "36dd84a3cd921c56d32954a64327caae",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2913,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 137
+ }
+}

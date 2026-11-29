@@ -190,16 +190,21 @@ async function buildPage(name) {
   const raw = JSON.parse(fs.readFileSync(path.join(src, '프롬프트.json'), 'utf8'));
   const problems = checkPrompts(raw, { repo: REPO });
   if (problems.length) throw new Error(`${name}: 항목 검사에서 ${problems.length}곳이 걸렸어요.\n- ${problems.join('\n- ')}`);
-  // 한 번 공개한 id는 영상 설명·댓글이 가리키므로 빠지면 멈춘다(공개본을 못 읽으면 경고만).
+  // 한 번 공개한 id는 영상 설명·댓글이 가리키므로 빠지면 멈춘다(공개본을 못 읽으면 경고만). 자료 PDF 주소(pdf/<id>.pdf)도 DM이 가리키니 같이 본다.
+  let livePdf = [];
   try {
     const r = await fetch(`https://synk.im/${page.out}/`, { signal: AbortSignal.timeout(15000) });
     if (r.status === 200) {
-      const live = [...(await r.text()).matchAll(/<article class="item" id="([a-z0-9-]+)"/g)].map(m => m[1]);
+      const html = await r.text();
+      const live = [...html.matchAll(/<article class="item" id="([a-z0-9-]+)"/g)].map(m => m[1]);
       const gone = live.filter(id => !raw.항목.some(it => it.id === id));
       if (gone.length) throw new Error(`${name}: 공개본에 있던 항목 ${gone.join(', ')}이 프롬프트.json에서 빠졌어요 — 영상 설명이 가리키는 주소라 id를 지우거나 바꾸지 않아요.`);
+      livePdf = [...html.matchAll(/href="pdf\/([a-z0-9-]+)\.pdf"/g)].map(m => m[1]);
     }
   } catch (error) { if (/빠졌어요/.test(error.message)) throw error; console.warn(`  공개본 id 대조를 건너뜀(${error.message})`); }
   const data = withEpisodes(raw, REPO);
+  const pdfGone = livePdf.filter(id => !data.항목.some(it => it.id === id && it.자료PDF));
+  if (pdfGone.length) throw new Error(`${name}: 공개본에 있던 자료 PDF(pdf/${pdfGone.join('.pdf, pdf/')}.pdf)를 이 빌드가 싣지 못해요 — 편 게시/의 자료_*.pdf가 있는 사본에서 빌드해요(DM이 가리키는 주소).`);
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(path.join(out, 'assets'), { recursive: true });
   const links = {};
@@ -209,6 +214,8 @@ async function buildPage(name) {
     for (const l of linksOf(REPO, it.편)) if (!l.check || await opens(l.href)) links[it.id].push({ href: l.href, label: l.label });
   }
   fs.writeFileSync(path.join(out, 'index.html'), renderPage(data, { links }));
+  // 편의 자료 PDF(완전 초보 개편 11-27)는 바이트 그대로 pdf/<id>.pdf로 — 항목의 「PDF로 받기」가 가리킨다.
+  for (const it of data.항목) if (it.자료PDF) { fs.mkdirSync(path.join(out, 'pdf'), { recursive: true }); fs.copyFileSync(it.자료PDF, path.join(out, 'pdf', `${it.id}.pdf`)); }
   for (const f of page.assets) fs.copyFileSync(path.join(HERE, 'assets', f), path.join(out, 'assets', f));
   const og = path.join(src, 'og.html');
   const font = subsetFont([path.join(out, 'index.html'), og], path.join(out, 'assets/SUIT-subset.woff2'));

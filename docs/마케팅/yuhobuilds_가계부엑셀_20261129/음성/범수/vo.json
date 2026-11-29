@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 2913,
+  "lufs": -17
+ },
+ "made": "2026-11-29T11:17:41.081Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "손으로 쓴 가계부 한 쪽이, 막대그래프까지 든 엑셀 파일이 됐어요.",
+   "dur": 3.362,
+   "syllablesPerSec": 7.73,
+   "src": "P1.wav",
+   "key": "c8e9b299579c252d377d739fce04ecc1",
+   "words": 10
+  },
+  {
+   "id": "V2",
+   "text": "한 달 치를 엑셀로 옮기려면, 한 줄씩 다시 쳐야 하잖아요.",
+   "dur": 2.735,
+   "syllablesPerSec": 8.04,
+   "src": "V2.wav",
+   "key": "b22312de9114a0b0ba39ff0123eef31e",
+   "words": 10
+  },
+  {
+   "id": "V3",
+   "text": "그래서 클로드에 사진을 올리고, 이 한 줄만 보냈어요.",
+   "dur": 2.603,
+   "syllablesPerSec": 8.07,
+   "src": "V3.wav",
+   "key": "e171e8fb986388343330b44f1b8900c6",
+   "words": 8
+  },
+  {
+   "id": "V4",
+   "text": "30초쯤 뒤에, 열여섯 줄이 한 칸도 안 틀리고 표로 들어왔어요.",
+   "dur": 3.528,
+   "syllablesPerSec": 6.52,
+   "src": "V4.wav",
+   "key": "52565dfd0e3e07ec2f6f0758658cdabf",
+   "words": 10
+  },
+  {
+   "id": "V5",
+   "text": "근데 막대그래프를 보니까… 카페에 쓴 돈이, 장 본 돈보다 많더라고요.",
+   "dur": 3.929,
+   "syllablesPerSec": 6.87,
+   "src": "V5.wav",
+   "key": "36dd84a3cd921c56d32954a64327caae",
+   "words": 10
+  },
+  {
+   "id": "V6",
+   "text": "이번 달은… 카페부터 줄여 볼게요.",
+   "dur": 2.008,
+   "syllablesPerSec": 6.47,
+   "src": "V6.wav",
+   "key": "0b99e624d51389569a94595df1b348b4",
+   "words": 5
+  },
+  {
+   "id": "P2",
+   "text": "보낸 한 줄이랑 잘 찍는 법은, 댓글에 가계부 남기시면 PDF로 보내 드려요.",
+   "dur": 3.771,
+   "syllablesPerSec": 7.16,
+   "src": "P2.wav",
+   "key": "14b6db5957491edc55169779f826fef4",
+   "words": 12
+  },
+  {
+   "id": "P2G",
+   "text": "보낸 한 줄이랑 잘 찍는 법은, 게시글에 적어 뒀어요.",
+   "dur": 2.8,
+   "syllablesPerSec": 7.14,
+   "src": "P2G.wav",
+   "key": "e8948a99023fd5d7ca1902683dd98a34",
+   "words": 9
+  }
+ ]
+}

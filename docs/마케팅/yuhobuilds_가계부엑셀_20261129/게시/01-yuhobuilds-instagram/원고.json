@@ -1,0 +1,29 @@
+{
+  "id": "01-yuhobuilds-instagram",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 영상은 최종.mp4(자료 안내 말 「보낸 한 줄이랑 잘 찍는 법은, 댓글에 가계부 남기시면 PDF로 보내 드려요」). 키워드 DM 「가계부」는 PDF 주소(synk.im/prompts/pdf/handwritten-budget-excel.pdf)와 항목 주소를 보낸다. 등록은 게시 뒤다.",
+  "platform": "instagram",
+  "account": "@yuhobuilds",
+  "format": "reels",
+  "caption": "손으로 쓴 가계부 한 쪽, 사진 한 장이면 엑셀 파일이 돼요 👇\n\n11월 가계부 한 쪽(16줄)을 찍어 클로드에 올리고 이 한 줄만 보냈어요.\n「이 가계부 사진을 엑셀 파일로 만들어 줘. 날짜, 쓴 곳, 금액, 갈래로 나누고 갈래별 합계를 막대그래프로 넣어 줘.」\n\n30초쯤 뒤 표와 갈래별 막대그래프가 든 엑셀 파일이 왔어요. 16줄을 사진과 한 줄씩 맞춰 보니 틀린 칸이 없었어요. 그런데 그래프를 보니 카페에 9번 쓴 돈(57,900원)이 장보기 2번(51,000원)보다 많더라고요.\n\n찍기 전에\n· 한 쪽씩, 위에서 반듯하게 찍어요\n· 카드 번호 · 계좌 · 이름이 적힌 칸은 가리고 찍어요\n\n먼저 알아 둘 것\n· 2026년 11월 29일, 클로드 웹에서 같은 사진으로 세 번 해 봤어요. 세 번 모두 16건 · 합계 190,200원이었고 29~35초 걸렸어요. 저희는 유료 계정으로 했어요\n· 클로드 도움말을 보면 무료 요금제도 파일 만들기가 되고 기본으로 켜져 있어요. 안 보이면 설정 › 기능에서 「코드 실행 및 파일 생성」을 켜요\n· 영상 속 가계부는 저희가 꾸민 예시예요\n\n댓글에 「가계부」라고 남겨 주세요. 보낸 한 줄, 가계부 사진 잘 찍는 법, 받은 표에서 확인할 것을 PDF로 DM 보내 드려요.\n\n#클로드 #가계부 #엑셀 #AI활용 #가계부쓰기",
+  "dm": {
+    "account_id": "17841431575383549",
+    "title": "손글씨 가계부를 엑셀 파일로 바꾸는 자료",
+    "keyword": "가계부",
+    "message": "「가계부」 남겨 주셔서 고마워요! 손글씨 가계부를 엑셀 파일로 바꾸는 자료예요.\nPDF(보낸 한 줄 · 가계부 사진 잘 찍는 법 · 받은 표에서 확인할 것): https://synk.im/prompts/pdf/handwritten-budget-excel.pdf\n복사해 쓸 한 줄: https://synk.im/prompts/#handwritten-budget-excel\n자동으로 보낸 메시지예요. 그만 받으려면 '중단'이라고 보내 주세요.",
+    "duration_mode": "evergreen",
+    "ends_at": null,
+    "resource": {
+      "kind": "url",
+      "folder_id": "1a_7-bLI1v0r9kFnMFe8yRUiZJrDvLjfo",
+      "library_root": "1aavZGSCHjV1dOgM_z5NUgq2V_rMQJkph",
+      "url": "https://synk.im/prompts/"
+    },
+    "opening_mode": "resource",
+    "public_reply_text": "DM으로 자료 보내 드렸어요 🙌 안 보이면 메시지 요청함을 확인해 주세요!"
+  }
+}

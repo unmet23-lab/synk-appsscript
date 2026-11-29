@@ -198,6 +198,26 @@ test('게시결과.json — 게시됨은 그대로, 예약됨이면서 시각이
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('11-29 완전 초보 개편 — 편 게시/의 자료 PDF가 하나면 항목에 내려받기를 단다(없으면 달지 않고 둘이면 멈춘다)', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '프롬프트모음-자료-'));
+  try {
+    const dir = path.join(root, 'docs', '마케팅', '편', '게시');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '준비.json'), JSON.stringify({ 슬롯: '2026-10-24', 제목: '42초 쇼츠 — 부제' }));
+    const raw = { 항목: [item()] };
+    assert.equal(page.withEpisodes(raw, root).항목[0].자료PDF, undefined, 'PDF가 없으면 칸을 달지 않는다');
+    fs.writeFileSync(path.join(dir, '자료_멈춘시간.pdf'), '%PDF-1.4');
+    const one = page.withEpisodes(raw, root);
+    assert.equal(one.항목[0].자료PDF, path.join(dir, '자료_멈춘시간.pdf'));
+    const html = page.renderPage(one, { links: {}, now: Date.parse('2026-10-24T09:00+09:00') });
+    assert.match(html, /id="still-time"[^]*?<a class="tool pdf" href="pdf\/still-time\.pdf" download="still-time\.pdf"><b>PDF로 받기<\/b>/);
+    assert.ok(!html.includes(dir), '내 컴퓨터 경로를 그리지 않는다');
+    fs.writeFileSync(path.join(dir, '자료_다른판.pdf'), '%PDF-1.4');
+    assert.throws(() => page.pdfOf(root, '편'), /자료 PDF가 2개/, '둘이면 어느 것인지 몰라 멈춘다(조용히 빠지면 공개한 PDF 주소가 사라진다)');
+    assert.equal(page.pdfOf(root, '없는편'), null);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('11-10 보류 편 — 슬롯 대신 만든 날, 영상 제목 · 곧 나올 영상 · 영상 주소 없이 「영상 없이 공개」로 그린다', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), '프롬프트모음-보류-'));
   try {

@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "30초쯤 뒤에, 열여섯 줄이 한 칸도 안 틀리고 표로 들어왔어요.",
+ "dur": 3.528,
+ "words": [
+  {
+   "text": "30초쯤",
+   "start": 0.02,
+   "end": 0.498
+  },
+  {
+   "text": "뒤에,",
+   "start": 0.541,
+   "end": 0.715
+  },
+  {
+   "text": "열여섯",
+   "start": 1.208,
+   "end": 1.498
+  },
+  {
+   "text": "줄이",
+   "start": 1.541,
+   "end": 1.671
+  },
+  {
+   "text": "한",
+   "start": 1.714,
+   "end": 1.816
+  },
+  {
+   "text": "칸도",
+   "start": 1.86,
+   "end": 2.048
+  },
+  {
+   "text": "안",
+   "start": 2.091,
+   "end": 2.15
+  },
+  {
+   "text": "틀리고",
+   "start": 2.193,
+   "end": 2.482
+  },
+  {
+   "text": "표로",
+   "start": 2.714,
+   "end": 2.874
+  },
+  {
+   "text": "들어왔어요.",
+   "start": 2.917,
+   "end": 3.528
+  }
+ ],
+ "source": {
+  "key": "52565dfd0e3e07ec2f6f0758658cdabf",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2913,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 165
+ }
+}

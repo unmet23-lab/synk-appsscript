@@ -72,9 +72,25 @@ function episodeOf(repo, episode) {
   } catch { return { 날짜: null, 제목: null }; }
 }
 
-// 빌드가 쓰는 항목: 프롬프트.json 항목에 편의 날짜·영상 제목(보류 편이면 영상없음)을 붙인다.
+// 완전 초보 개편(11-27 「PDF는 synk.im/prompts 항목에 내려받기로 단다」) — 편 게시/의 자료 PDF(tools/자료PDF.js가 구운 자료_<편이름>.pdf)가
+// 하나면 그 경로를 돌려준다. 빌드가 dist/prompts/pdf/<id>.pdf로 옮기고 항목에 내려받기 줄을 그린다. 없으면 달지 않고,
+// 둘 이상이면 어느 것인지 몰라 멈춘다(검수 y91-prompts-1129 Fable P2 — 조용히 빠지면 공개한 PDF 주소가 사라진다).
+function pdfOf(repo, episode) {
+  const dir = path.join(repo, 'docs', '마케팅', episode, '게시');
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((f) => /^자료_.+\.pdf$/i.test(f)); } catch { return null; }
+  if (names.length > 1) throw new Error(`${episode}/게시/에 자료 PDF가 ${names.length}개다(${names.join(', ')}) — 하나만 둔다`);
+  return names.length === 1 ? path.join(dir, names[0]) : null;
+}
+const pdfHref = (it) => `pdf/${it.id}.pdf`;
+
+// 빌드가 쓰는 항목: 프롬프트.json 항목에 편의 날짜·영상 제목(보류 편이면 영상없음)과 자료 PDF 경로를 붙인다.
 function withEpisodes(data, repo) {
-  return { ...data, 항목: data.항목.map((it) => { const ep = episodeOf(repo, it.편); return { ...it, 날짜: ep.날짜, 영상제목: it.영상제목 || ep.제목, ...(ep.영상없음 ? { 영상없음: true } : {}) }; }) };
+  return { ...data, 항목: data.항목.map((it) => {
+    const ep = episodeOf(repo, it.편);
+    const pdf = pdfOf(repo, it.편);
+    return { ...it, 날짜: ep.날짜, 영상제목: it.영상제목 || ep.제목, ...(ep.영상없음 ? { 영상없음: true } : {}), ...(pdf ? { 자료PDF: pdf } : {}) };
+  }) };
 }
 
 function checkPrompts(data, { repo } = {}) {
@@ -216,7 +232,8 @@ function renderItem(it, links, soon) {
     + `<header class="item-head"><p class="meta"><span>${dotDate(it.날짜)}</span><span class="tag">${esc(kindLabel(it))}</span><span class="tag soon"${soon ? '' : ' hidden'}>곧 나올 영상</span></p>`
     + `<h2 id="${it.id}-t"><a href="#${it.id}">${esc(it.제목)}</a></h2>${it.영상없음 ? '' : `<p class="video">영상 「${esc(it.영상제목)}」</p>`}`
     + `<p class="desc">${esc(it.설명)}</p>${it.왜 ? `<p class="why"><b>왜 되나</b> ${withLinks(it.왜)}</p>` : ''}`
-    + (it.도구 ? `<a class="tool" href="${esc(it.도구.주소)}"><b>코딩 없이 쓰려면</b><span>${esc(it.도구.글)}</span><i aria-hidden="true">→</i></a>` : '') + '</header>'
+    + (it.도구 ? `<a class="tool" href="${esc(it.도구.주소)}"><b>코딩 없이 쓰려면</b><span>${esc(it.도구.글)}</span><i aria-hidden="true">→</i></a>` : '')
+    + (it.자료PDF ? `<a class="tool pdf" href="${pdfHref(it)}" download="${it.id}.pdf"><b>PDF로 받기</b><span>결과 전후 · 따라 할 차례 · 복사할 프롬프트</span><i aria-hidden="true">→</i></a>` : '') + '</header>'
     + fill + it.블록.map((b, j) => renderBlock(it, b, j)).join('')
     + `<p class="tried"><b>직접 돌려 봤어요</b> ${withLinks(it.확인)}</p><p class="src">${src}</p></article>`;
 }
@@ -462,4 +479,4 @@ ${upcoming.map((it) => renderItem(it, links[it.id] || [], true)).join('\n')}
 `;
 }
 
-module.exports = { checkPrompts, linksOf, episodeOf, withEpisodes, renderPage, blanksOf, SITE };
+module.exports = { checkPrompts, linksOf, episodeOf, pdfOf, pdfHref, withEpisodes, renderPage, blanksOf, SITE };
