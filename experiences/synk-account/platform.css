@@ -527,3 +527,173 @@ body.launcher > #portal-entry {
 #portal-entry .portal-inline-error[data-notice-kind="cancelled"] {
   color: var(--portal-ink-muted);
 }
+
+/* ── 내 홈 「노랑 로비 · 카드 한 벌」(2026-11-28 유호님 「가 노랑 로비」, 시안 docs/디자인/synk.im_내홈_로그인_20261127) ──
+   솔리오 PC 로비(desktop/renderer/solio-lobby.css)의 결을 잇는다. 내 홈에서만 바탕이 노랑이고 테마(낮 · 밤)와 무관하다.
+   글자: 인사 = 300 + 굵은 낱말 800 / 장 이름 = 800 / 번호 = DM Mono
+   색: 노랑 = 바탕 / 흰 종이 = 장 / 먹 면 = 맨 앞 장의 여는 단추 하나 / 작은 색 타일 = 어느 앱인지 / 흐린 먹 = 물러설 말
+   움직임: 들어올 때 한 번 장이 꽂히고, 고른 장이 앞으로 온다. 움직임 줄이기면 없다 */
+body.launcher.is-home{--paper:#FED027;--surface:rgba(20,20,20,.07);--ink:#141414;--ink-2:rgba(20,20,20,.8);--ink-3:rgba(20,20,20,.7);--ink-soft:rgba(20,20,20,.62);--line:rgba(20,20,20,.14);--line-2:rgba(20,20,20,.3);--underline:rgba(20,20,20,.42);--hover:rgba(20,20,20,.08);--ink-hover:#2A2A2E;--bar:rgba(254,208,39,.9);--tab:rgba(250,244,222,.94);--bg:var(--paper);--panel:var(--paper);--on-ink:#FED027;--lobby-paper:#FFFEFA;--lobby-ease:cubic-bezier(.2,.8,.2,1);color-scheme:light;overflow-x:hidden}
+/* 위 메뉴의 젤리 알약(모든 화면): 테두리 알약 줄 대신 홈 하나에 알약 하나 */
+.main-nav{position:relative;isolation:isolate;gap:2px;padding:4px;border-radius:999px;background:var(--hover);box-shadow:inset 0 1px 2px rgba(17,17,19,.06)}
+.main-nav a{z-index:1;height:36px}
+.main-nav a[aria-current]::after{display:none}
+.nav-jelly{position:absolute;z-index:0;top:4px;bottom:4px;left:0;width:0;border-radius:999px;pointer-events:none;background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);box-shadow:0 1px 1px rgba(17,17,19,.07),0 10px 18px -10px rgba(17,17,19,.45),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
+.nav-jelly[hidden]{display:none}
+.main-nav:has(.nav-jelly:not([hidden])) a[aria-current]{color:#141414}
+.is-home #page-content{display:grid;grid-template-columns:minmax(280px,420px) minmax(0,680px);justify-content:space-between;align-items:start;gap:28px 48px;padding-top:28px}
+.is-home #page-content{position:relative}
+.is-home .hello{padding:16px 0 0}
+.is-home .hello .who{font-size:var(--t15);font-weight:600}
+.is-home .hello h1{margin-top:14px;font-size:clamp(2.125rem,3.6vw,3.125rem);font-weight:300;line-height:1.24;letter-spacing:-.03em}
+.is-home .hello h1 b{display:inline-block;font-weight:700}
+.deck-hint{margin-top:18px;max-width:22em;font-size:var(--t15);line-height:1.6;color:var(--ink-3)}
+.is-home .account-panel{grid-column:1}
+.deck{--strip:52px;--inset:13px;--front:424px;grid-column:2;grid-row:1/span 3;position:relative;margin:0;padding:0;list-style:none;height:calc(var(--strip)*(var(--n) - 1) + var(--front))}
+.deck-card{position:absolute;top:calc((var(--n) - 1 - var(--r,0))*var(--strip));left:calc(var(--r,0)*var(--inset));right:calc(var(--r,0)*var(--inset));height:var(--front);display:flex;flex-direction:column;border-radius:24px;background:#FBF4DC;color:#141414;overflow:hidden;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.06),0 14px 30px -18px rgba(90,64,0,.5);transition:top .44s var(--lobby-ease),left .44s var(--lobby-ease),right .44s var(--lobby-ease),background-color .3s}
+.deck-card[data-front]{background:var(--lobby-paper);box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 10px 24px -12px rgba(90,64,0,.32),0 40px 70px -36px rgba(90,64,0,.55)}
+.deck-strip{flex:none;display:flex;align-items:center;gap:11px;width:100%;height:var(--strip);padding:0 20px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.deck-card[data-front] .deck-strip{cursor:default;border-bottom:1px solid rgba(20,20,20,.08)}
+.deck-strip:focus-visible{outline:2px solid #141414;outline-offset:-4px;border-radius:24px}
+.deck-no{width:18px;font-family:var(--mono);font-size:.75rem;font-weight:500;color:rgba(20,20,20,.62)}
+.deck-tile{flex:none;width:20px;height:20px;border-radius:6px;background:var(--c)}
+.deck-name{flex:1;min-width:0;font-size:.875rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:transform .2s var(--ease)}
+.deck-line{font-weight:500;color:rgba(20,20,20,.66)}
+.deck-place{font-size:.8125rem;font-weight:500;color:rgba(20,20,20,.66);white-space:nowrap}
+.deck-card:not([data-front]) .deck-strip:hover .deck-name{transform:translateX(3px)}
+.deck-body{flex:1;min-height:0;display:grid;grid-template-rows:196px minmax(0,1fr);opacity:0;transition:opacity .2s}
+.deck-card[data-front] .deck-body{opacity:1;transition:opacity .3s .16s}
+.deck-pic{position:relative;display:block;overflow:hidden;background:#000}
+.deck-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.deck-card[data-shortcut=path] .deck-pic{background:#F3F4F6}
+.deck-card[data-shortcut=path] .deck-pic img{object-position:50% 38%}
+.deck-pic.felt{background:#F3F3F4}
+.deck-pic.felt img{inset:8% 0;width:100%;height:84%;object-fit:contain}
+.deck-txt{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;align-items:end;column-gap:20px;min-width:0;padding:20px 28px 22px}
+.deck-txt>*{grid-column:1}
+.deck-txt>.go{grid-column:2;grid-row:1/span 3;align-self:end}
+.deck-st{display:flex;align-items:center;gap:8px;font-size:.8125rem;font-weight:600;line-height:1.3}
+.deck-st::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.deck-txt h2{margin-top:10px;font-size:1.75rem;font-weight:700;line-height:1.2;letter-spacing:-.025em}
+.deck-desc{margin-top:6px;font-size:var(--t15);line-height:1.6;color:rgba(20,20,20,.7)}
+.deck .go{margin:0;padding:0}
+.deck .go-link{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 22px;border:0;border-radius:14px;background:#141414;color:#FED027;font:inherit;font-size:var(--t15);font-weight:700;text-decoration:none;cursor:pointer;transition:transform .18s var(--ease),background-color .18s}
+.deck .go-link:hover{background:#2A2A2E}
+.deck .go-link:active{transform:scale(.97)}
+.deck .go-link[aria-disabled=true]{opacity:.6}
+.deck .launch-feedback{margin-top:10px;font-size:var(--t13);color:var(--danger)}
+/* WORLD 휴대폰 칸과 회사 공간은 장 안에서 종이 위에 선다 */
+.deck .deck-body:has(>.world-phone),.deck .deck-body:has(>.company-spaces){display:block;overflow:auto}
+.deck .world-phone{margin:0;padding:26px 28px;border:0;gap:24px;height:100%;align-items:center}
+.deck .world-phone h2{font-size:1.5rem;font-weight:700;letter-spacing:-.02em}
+.deck .world-phone-copy p{color:rgba(20,20,20,.7)}
+.deck .world-phone-url .latin{color:#141414}
+.deck .world-phone-open{display:inline-flex;align-items:center;min-height:48px;margin-top:16px;padding:0 22px;border-radius:14px;background:#141414;color:#FED027;font-weight:700;text-decoration:none}
+.deck .world-phone-qr{border-color:rgba(20,20,20,.12)}
+.deck .company-spaces{margin:0;padding:22px 28px;border:0}
+.deck .company-spaces .block-head{margin:0 0 6px;padding:0;border:0}
+/* 구: 새틴 검정, 점 눈 둘. 몸은 가만히 있고 눈만 깜빡인다 */
+.home-orb{--s:clamp(104px,10vw,148px);grid-column:1;position:relative;margin-top:8px;width:var(--s);height:var(--s);border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 30% 24%,rgba(255,214,170,.42) 0,rgba(255,214,170,.1) 16%,transparent 36%),radial-gradient(circle at 74% 88%,rgba(255,214,170,.1),transparent 42%),radial-gradient(circle at 50% 44%,#1d1d1f 0,#0c0c0d 58%,#020202 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.05),0 calc(var(--s)*.2) calc(var(--s)*.32) calc(var(--s)*-.18) rgba(0,0,0,.55)}
+.home-orb span{position:absolute;left:50%;top:41%;display:flex;gap:calc(var(--s)*.1);transform:translate(-50%,-50%);transition:transform .28s var(--lobby-ease)}
+.home-orb.look span{transform:translate(calc(-50% - var(--s)*.06),calc(-50% - var(--s)*.05))}
+.home-orb i{display:block;width:calc(var(--s)*.07);height:calc(var(--s)*.09);border-radius:50%;background:#FFF8E6;box-shadow:0 0 calc(var(--s)*.05) rgba(255,244,214,.55)}
+body:not(.is-home) .home-orb{display:none}
+@media (prefers-reduced-motion:no-preference){
+  .deck.deal .deck-card{animation:deck-deal .46s var(--lobby-ease) both;animation-delay:calc((var(--n) - 1 - var(--r,0))*70ms + 80ms)}
+  .deck-card.pop{animation:deck-pop .46s var(--lobby-ease)}
+  .is-home .hello h1 b.pop{animation:deck-word .26s var(--ease)}
+  .home-orb i{animation:orb-blink 5.6s infinite}
+}
+@keyframes deck-deal{from{opacity:0;transform:translateY(46px)}35%{opacity:1}}
+@keyframes deck-pop{0%{transform:none}32%{transform:translateY(-16px)}100%{transform:none}}
+@keyframes deck-word{from{opacity:0;transform:translateY(8px)}}
+@keyframes orb-blink{0%,96.5%,100%{transform:none}98%{transform:scaleY(.12)}}
+@media (prefers-reduced-motion:reduce){.deck-card,.deck-body,.home-orb span{transition:none}}
+@media (max-width:1080px){
+  .is-home #page-content{grid-template-columns:minmax(0,1fr);gap:22px}
+  .deck{grid-column:1;grid-row:auto}
+  .home-orb{display:none}
+  .deck-hint{max-width:none}
+}
+@media (max-width:640px){
+  .is-home #page-content{padding-top:8px}
+  .is-home .hello{padding-right:76px}
+  .is-home .hello h1{font-size:1.9375rem}
+  .deck-hint{margin-top:10px;font-size:.875rem}
+  .deck{--strip:46px;--inset:7px;--front:440px}
+  .deck-card{border-radius:22px}
+  .deck-strip{padding:0 14px;gap:9px}
+  .deck-body{grid-template-rows:150px minmax(0,1fr)}
+  .deck-txt{grid-template-columns:minmax(0,1fr)}
+  .deck-txt>.go{grid-column:1;grid-row:auto;margin-top:14px}
+  .deck-txt{padding:16px 18px}
+  .deck-txt h2{margin-top:10px;font-size:1.5rem}
+  .deck-desc{margin-top:6px;font-size:.875rem}
+  .deck .go-link{width:100%;justify-content:center}
+  .deck .world-phone{padding:20px 18px}
+  .home-orb{--s:64px;display:block;position:absolute;right:var(--gutter,16px);top:14px;margin:0}
+}
+
+/* ── 웹 입구 「목에 거는 출입증」(2026-11-28 유호님 「가 노랑 로비」) ──
+   함께 쓰는 입구 뼈대(desktop/renderer/portal-entry.mjs · portal-entry.css)는 그대로 두고, 웹 쪽(platform.html의 data-lobby="yellow")에서만 겉을 입힌다.
+   단추 · 칸 · 흐름은 그대로다. 처음의 검정 구 화면도 그대로이고, 묻는 화면부터 노랑 위에 선다(PC 솔리오 로비와 같은 결).
+   색: 노랑 = 바탕 / 흰 종이 = 출입증 / 먹 면 = 먼저 누를 단추 하나 / 흐린 먹 = 물러설 말 */
+@font-face{font-family:'Solio Display';src:url('./assets/NotoSerifDisplay-Light-latin.woff2') format('woff2');font-weight:300;font-display:swap;unicode-range:U+0000-00FF}
+#portal-entry[data-lobby=yellow]{--portal-ink:#141414;--portal-ink-muted:rgba(20,20,20,.72);--portal-ink-subtle:rgba(20,20,20,.64);--portal-line:rgba(20,20,20,.12);--portal-line-strong:rgba(20,20,20,.4);--portal-error:#B3261E;--lobby-lan:clamp(64px,15vh,150px)}
+#portal-entry[data-lobby=yellow] .portal-interior{position:relative;place-items:start center;padding-top:0;padding-bottom:clamp(120px,24vh,230px);background:#FED027;color:#141414;color-scheme:light;overflow:hidden auto}
+#portal-entry[data-lobby=yellow] .portal-interior::before{content:"Hello";position:absolute;left:clamp(16px,4vw,64px);bottom:-.2em;font:300 clamp(92px,min(22vh,20vw),200px)/1 'Solio Display',Georgia,serif;letter-spacing:-.045em;color:#141414;white-space:nowrap;pointer-events:none}
+#portal-entry[data-lobby=yellow] .portal-interior::after{content:"";--s:clamp(104px,14vw,196px);position:absolute;right:clamp(14px,6vw,92px);bottom:calc(var(--s)*-.3);width:var(--s);height:var(--s);border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 43% 41%,#FFF8E6 0 3.1%,transparent 3.6%),radial-gradient(circle at 57% 41%,#FFF8E6 0 3.1%,transparent 3.6%),radial-gradient(circle at 30% 24%,rgba(255,214,170,.42) 0,rgba(255,214,170,.1) 16%,transparent 36%),radial-gradient(circle at 50% 44%,#1d1d1f 0,#0c0c0d 58%,#020202 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.05),0 calc(var(--s)*.2) calc(var(--s)*.32) calc(var(--s)*-.18) rgba(0,0,0,.55)}
+#portal-entry[data-lobby=yellow] .portal-card,#portal-entry[data-lobby=yellow][data-portal-mode="purpose"] .portal-card{position:relative;z-index:1;max-width:400px;margin-top:var(--lobby-lan);padding:30px 26px 22px;border-radius:26px;background:rgba(255,254,250,.96);transform-origin:50% -60vh;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 10px 24px -12px rgba(90,64,0,.32),0 36px 64px -36px rgba(90,64,0,.5)}
+#portal-entry[data-lobby=yellow][data-portal-mode="purpose"] .portal-card{max-width:440px}
+/* 목줄 두 가닥과 집게 */
+#portal-entry[data-lobby=yellow] .portal-card::after{content:"";position:absolute;left:50%;bottom:calc(100% - 6px);width:640px;height:900px;margin-left:-320px;background:#141414;pointer-events:none;clip-path:polygon(0 0,2.4% 0,45.4% 100%,54.6% 100%,97.6% 0,100% 0,57% 100%,43% 100%)}
+#portal-entry[data-lobby=yellow] .portal-card::before{content:"";position:absolute;z-index:1;left:50%;top:-15px;width:58px;height:30px;margin-left:-29px;border-radius:7px;background:linear-gradient(#D2CFC8,#8E8B85);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+#portal-entry[data-lobby=yellow] .portal-head-nav{margin-bottom:10px}
+#portal-entry[data-lobby=yellow] .portal-back-btn{color:rgba(20,20,20,.7)}
+#portal-entry[data-lobby=yellow] .portal-back-btn:hover,#portal-entry[data-lobby=yellow] .portal-back-btn:focus-visible{color:#141414}
+#portal-entry[data-lobby=yellow] .portal-title,#portal-entry[data-lobby=yellow][data-portal-mode="purpose"] .portal-title{margin-bottom:18px;font-size:25px;font-weight:700;letter-spacing:-.02em;line-height:1.25;color:#141414}
+#portal-entry[data-lobby=yellow] .portal-lead{margin-top:-8px;margin-bottom:16px}
+#portal-entry[data-lobby=yellow] .portal-mono-tag{display:none}
+#portal-entry[data-lobby=yellow] .portal-primary-btn{min-height:54px;border-radius:14px;background:#141414;color:#FED027;font-size:16px;font-weight:700}
+#portal-entry[data-lobby=yellow] .portal-primary-btn:hover:not(:disabled){background:#2A2A2E;transform:none}
+#portal-entry[data-lobby=yellow] .portal-primary-btn:active:not(:disabled){transform:scale(.98)}
+#portal-entry[data-lobby=yellow] .portal-secondary-btn{border-radius:14px;border-color:rgba(20,20,20,.3);color:#141414}
+#portal-entry[data-lobby=yellow] .portal-secondary-btn:hover:not(:disabled){border-color:#141414;background:rgba(20,20,20,.05)}
+/* 다른 방법: 줄 목록 대신 회색 홈 하나. 가리킨 칸만 흰 알약으로 뜬다 */
+#portal-entry[data-lobby=yellow] .portal-alt-list{margin-top:12px;padding:5px;border:0;border-radius:18px;background:rgba(20,20,20,.06);box-shadow:inset 0 1px 2px rgba(17,17,19,.08)}
+#portal-entry[data-lobby=yellow] .portal-alt-row{min-height:46px;padding:0 14px;border:0;border-radius:13px;transition:background-color .18s var(--portal-ease),box-shadow .18s var(--portal-ease)}
+#portal-entry[data-lobby=yellow] .portal-alt-row::after{display:none}
+#portal-entry[data-lobby=yellow] .portal-alt-row:hover,#portal-entry[data-lobby=yellow] .portal-alt-row:focus-visible{background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);box-shadow:0 1px 1px rgba(17,17,19,.07),0 10px 18px -10px rgba(17,17,19,.45),inset 0 1px 0 #fff}
+#portal-entry[data-lobby=yellow] .portal-alt-label{font-size:15px;font-weight:600;color:#141414}
+#portal-entry[data-lobby=yellow] .portal-alt-row:is(:hover,:focus-visible) :is(.portal-alt-label,.portal-alt-cue,.portal-alt-arrow){color:#141414}
+#portal-entry[data-lobby=yellow] .portal-alt-cue,#portal-entry[data-lobby=yellow] .portal-alt-arrow{color:rgba(20,20,20,.6)}
+#portal-entry[data-lobby=yellow] .portal-field-label{color:rgba(20,20,20,.72)}
+#portal-entry[data-lobby=yellow] .portal-input{min-height:50px;padding:0 14px;border:0;border-radius:14px;background:rgba(20,20,20,.06);box-shadow:inset 0 1px 2px rgba(17,17,19,.08);color:#141414}
+#portal-entry[data-lobby=yellow] .portal-input::placeholder{color:rgba(20,20,20,.4)}
+#portal-entry[data-lobby=yellow] .portal-input:focus,#portal-entry[data-lobby=yellow] .portal-input:focus-visible{background:#fff;box-shadow:inset 0 0 0 1.5px #141414;outline:0}
+#portal-entry[data-lobby=yellow] .portal-quiet-btn{color:rgba(20,20,20,.72)}
+#portal-entry[data-lobby=yellow] .portal-quiet-btn:hover,#portal-entry[data-lobby=yellow] .portal-quiet-btn:focus-visible{color:#141414}
+#portal-entry[data-lobby=yellow] .portal-status-text,#portal-entry[data-lobby=yellow] .portal-inline-status{color:rgba(20,20,20,.78)}
+#portal-entry[data-lobby=yellow] .portal-purpose-choice{color:#141414}
+#portal-entry[data-lobby=yellow] .portal-purpose-name{color:#141414;font-size:22px;font-weight:700}
+#portal-entry[data-lobby=yellow] .portal-purpose-meta,#portal-entry[data-lobby=yellow] .portal-purpose-index{color:rgba(20,20,20,.66)}
+#portal-entry[data-lobby=yellow] .portal-purpose-arrow{border-color:rgba(20,20,20,.3);color:#141414}
+#portal-entry[data-lobby=yellow] .portal-interior :is(button,input,a):focus-visible{outline-color:#141414}
+@media (prefers-reduced-motion:no-preference){
+  /* 들어올 때 한 번: 출입증이 줄에 매달려 내려와 1.5° 안쪽으로 한 번 흔들리고 선다 */
+  #portal-entry[data-lobby=yellow] .portal-interior:not([hidden]) .portal-card{animation:lobby-drop .78s cubic-bezier(.2,.8,.2,1) both}
+}
+@keyframes lobby-drop{0%{transform:translateY(-105%)}58%{transform:translateY(0) rotate(1.5deg)}80%{transform:rotate(-.6deg)}100%{transform:none}}
+@media (max-width:600px){
+  #portal-entry[data-lobby=yellow] .portal-interior{padding-left:16px;padding-right:16px;padding-bottom:150px}
+  #portal-entry[data-lobby=yellow] .portal-card{padding:28px 20px 18px;border-radius:24px}
+  #portal-entry[data-lobby=yellow] .portal-title{font-size:22px}
+  #portal-entry[data-lobby=yellow] .portal-interior::before{font-size:88px}
+  #portal-entry[data-lobby=yellow] .portal-interior::after{--s:100px;right:14px}
+}

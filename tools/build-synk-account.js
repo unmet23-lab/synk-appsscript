@@ -48,6 +48,9 @@ for (const file of ['SYNKSans-ui.woff2', 'SYNKSans-rest.woff2', 'SYNKArrow.woff2
 // 플랫폼 카드(235px)·상세(453px)에는 800px 사본이면 고해상도 화면에서도 같아 보인다(168KB→99KB).
 // PATH 칸(2026-11-26): 공개된 PATH 앱 첫 화면의 「줄에 매단 카드 세 장」을 배경 없이 뜬 그림(qa/path-app-entry-20261126/shoot-cards.mjs).
 output('assets/path-app-cards.webp', fs.readFileSync(path.join(sourceRoot, 'docs/디자인/플랫폼_시그널/웹그림/path-app-cards.webp')));
+// 내 홈 카드 한 벌(2026-11-28): 공개된 화면에서 뜬 그림 둘(솔리오 사무실 바닥, PATH 첫 화면의 카드)과 입구의 라틴 세리프 한 낱말 글꼴(PC 로비와 같은 파일).
+for (const file of ['home-solio.webp', 'home-path.webp']) output(`assets/${file}`, fs.readFileSync(path.join(sourceRoot, 'docs/디자인/플랫폼_시그널/웹그림', file)));
+output('assets/NotoSerifDisplay-Light-latin.woff2', fs.readFileSync(path.join(sourceRoot, 'desktop/assets/launcher/NotoSerifDisplay-Light-latin.woff2')));
 output('assets/path-vr-felt.webp', fs.readFileSync(path.join(sourceRoot, 'experiences/path-vr/assets/path-vr-felt-800.webp')));
 // A 진열대(2026-11-08): 선반의 WORLD 물건은 크림 한 색 펠트 「안녕」(시안 원본에서 받침 아래 청금석 기운만 회색으로 지운 웹그림 판),
 // Workspace는 PC 런처와 같은 펠트 노트북, 앱 소개의 WORLD 그림은 서울행 장면 셋(PC 런처와 같은 원본).

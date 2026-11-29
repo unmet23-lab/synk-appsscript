@@ -14,7 +14,8 @@ import { bindMemberUnderstandingEditor, captureMemberUnderstandingFocus } from '
 import { mountPlatformLibrary } from './platform-library-view.mjs';
 import { ACTIVE_PLATFORM_APP_IDS } from './platform-library-data.mjs';
 import { platformRoute, searchRoute, shortcutDestination } from './platform-home.mjs';
-import { solioLegacyHash, solioPage, solioHomeItem, solioDiscoverSection, solioAccountPage, solioInsightPage } from './platform-solio.mjs';
+import { solioLegacyHash, solioPage, solioDiscoverSection, solioAccountPage, solioInsightPage } from './platform-solio.mjs';
+import { SOLIO } from '../../../desktop/renderer/solio.mjs';
 import { platformPublicEntry, platformCompanyEntry } from './platform-entry.mjs';
 import { shelfItem, shelfColumns } from './platform-shelf.mjs';
 import { PLATFORM_DOWNLOADS, DOWNLOAD_OS, DOWNLOAD_STEPS, RELEASE_PAGE, downloadHref, checksumHref, downloadSize, downloadsState, detectDownloadOS, refreshPlatformDownloads } from './platform-downloads.mjs';
@@ -143,17 +144,6 @@ function openAction(id, recent, cls) {
  if(!destination)return null;
  return destination.kind==='client'?button(destination.label,'launch',entryId,cls):`<a href="${esc(destination.href)}" ${destination.kind==='web'?`data-web="${entryId}" target="_blank" rel="noopener noreferrer"`:''} class="${cls}">${destination.label}</a>`;
 }
-// 내 홈 선반 칸: 첫 칸(1.7배)은 이어서 열 앱. 칸을 누르면 소개, 아래 「여는 길」은 바로 연다.
-function homeItem(id, big) {
- const state=library.read(), recent=state.recent.find(item=>item.id===id), item=itemById(id);
- if(id==='solio')return solioHomeItem(big);
- if(!item)return '';
- const action=openAction(id,recent,'go-link');if(action===null)return '';
- const error=launches.get(id)==='error', benefit=item.kind==='benefit';
- const meta=recent?opened(recent):benefit?item.statusLabel:`${status(item)}${state.favorites.includes(id)?' · 즐겨찾는 앱':''}`;
- return shelfItem({ href:libraryItemRoute(id), image:`./assets/${item.image}`, name:item.name, heading:'h2', desc:benefit?item.headline:big?item.description:item.subtitle, meta, dot:!recent&&!benefit&&ready(item), big, cls:'home-item', attrs:`data-shortcut="${id}"`,
-  after:`<div class="go">${action}${error?'<p class="launch-feedback" role="status">앱을 열지 못했어요. 다시 누르거나 <a href="#downloads">다운로드 화면</a>에서 설치 상태를 봐 주세요.</p>':''}</div>` });
-}
 // 둘러보기 「최근에 연 앱」의 1px 줄 하나(내 홈에서는 11-08 맹검 뒤 뺐다): 이름 → 열어 본 때 → 바로 여는 길.
 function recentRow(id, tag, recent) {
  const item=itemById(id);if(!item)return '';
@@ -174,20 +164,60 @@ function whoLine() {
  if (identity.status === 'signed-out') return '<a href="./client.html?product=platform" data-action="open-portal-auth">SYNK ID로 로그인</a>';
  return 'SYNK 플랫폼';
 }
-function homePage() {
- // WORLD는 선반에 두지 않고(이 기기에 남은 최근 · 즐겨찾기 기록도) 선반 아래 휴대폰 칸으로 안내한다(2026-11-11).
- const raw=library.read(), state={...raw,recent:raw.recent.filter(item=>listedItem(item.id)),favorites:raw.favorites.filter(listedItem)}, hasShortcuts=state.recent.length||state.favorites.length;
- const mineIds=[...new Set([...state.recent.map(item=>item.id),...state.favorites])];
- // 회사 공간 칸은 배정된 계정에만, 선반 아래에 둔다(유호님 11-21 「배정된 계정에만 링크」).
- // 솔리오 칸: 내 앱(최근 · 즐겨찾기, 셋까지) 뒤, PATH 앞. 처음 온 사람은 솔리오가 큰 첫 칸이고 PATH가 다음 칸이다.
- const mine=[];for(const id of mineIds){if(mine.length===3)break;const html=homeItem(id,!mine.length);if(html)mine.push(html);}
- const shelfItems=[...mine,solioHomeItem(!mine.length)];if(shelfItems.length<4&&!mineIds.includes('path')){const path=homeItem('path',false);if(path)shelfItems.push(path);}
- // 두 줄 인사(시안 A): 최근에 연 앱이 있으면 그 앱을 이어서 열자고, 없으면(손님 포함) 한 ID로 여는 곳이라고. 상대 날짜는 넣지 않는다.
- const last=itemById(state.recent[0]?.id), title=last?`최근에 연 ${esc(last.name.replace(/^SYNK /,''))},<br><span>이어서 열까요?</span>`:'SYNK 앱과 솔리오,<br><span>한 ID로 열어요.</span>';
- return `<section class="hello" aria-labelledby="home-title"><p class="who">${whoLine()}</p><h1 id="home-title">${title}</h1></section>`+accountPanel()
- + `<ul class="shelf home-shelf count-${shelfItems.length}" aria-label="내 앱과 솔리오">${shelfItems.join('')}</ul>${hasShortcuts?'':'<p class="shelf-note">솔리오 소개와 웹에서 여는 PATH를 먼저 두었어요.</p>'}`+companySpacesSection()
- + worldPhoneSection({qrSrc:'./assets/world-qr.svg',openHref:platformPublicEntry('world')});
+// 내 홈 「카드 한 벌」(유호님 2026-11-28 「가 노랑 로비」): 가는 곳이 카드로 꽂혀 있고 맨 앞 장이 지금 열 곳이다. 뒤 장의 머리를 누르면 앞으로 온다.
+// 꽂히는 것은 전과 같다(내 앱 셋까지 · 솔리오 · PATH). WORLD 휴대폰 칸과 회사 공간(배정된 계정에만)도 한 장씩이다. 여는 길(openAction) · 계정 확인 · 주소는 그대로다.
+let deckFront=null, deckDealt=false;
+const DECK_ART={solio:'home-solio.webp',path:'home-path.webp'}, DECK_TILE={solio:'#141414',path:'#3F7D58',world:'#F0604F',messenger:'#3E6BD6',company:'#3E6BD6'};
+function deckCard({id,word,name,line,place,body}){return `<li class="deck-card" data-shortcut="${id}" data-deck-word="${esc(word)}" style="--c:${DECK_TILE[id]||'#8E8B85'}"><button type="button" class="deck-strip" data-action="deck-front" data-id="${id}"><span class="deck-no" aria-hidden="true"></span><span class="deck-tile" aria-hidden="true"></span><span class="deck-name">${name}${line?` <span class="deck-line">· ${line}</span>`:''}</span><span class="deck-place">${place}</span></button><div class="deck-body">${body}</div></li>`;}
+function deckApp(id) {
+ const state=library.read(), recent=state.recent.find(item=>item.id===id), item=itemById(id);if(!item)return '';
+ const action=openAction(id,recent,'go-link');if(action===null)return '';
+ const error=launches.get(id)==='error', benefit=item.kind==='benefit', art=DECK_ART[id];
+ const meta=recent?opened(recent):benefit?item.statusLabel:`${status(item)}${state.favorites.includes(id)?' · 즐겨찾는 앱':''}`;
+ return deckCard({id,word:item.name.replace(/^SYNK /,''),name:esc(item.name),line:esc(kindLabel(item)),place:esc(benefit?item.statusLabel:status(item)),
+  body:`<a class="deck-pic${art?'':' felt'}" href="${libraryItemRoute(id)}" aria-label="${esc(item.name)} 소개"><img src="./assets/${art||item.image}" alt=""></a><div class="deck-txt"><p class="deck-st">${meta}</p><h2>${esc(item.name)}</h2><p class="deck-desc">${benefit?item.headline:item.subtitle}</p><div class="go">${action}${error?'<p class="launch-feedback" role="status">앱을 열지 못했어요. 다시 누르거나 <a href="#downloads">다운로드 화면</a>에서 설치 상태를 봐 주세요.</p>':''}</div></div>`});
 }
+function deckSolio() {
+ return deckCard({id:'solio',word:SOLIO.menu,name:SOLIO.menu,line:'업무',place:'PC 앱 · 웹',
+  body:`<a class="deck-pic" href="#solio" aria-label="${SOLIO.menu} 소개"><img src="./assets/${DECK_ART.solio}" alt=""></a><div class="deck-txt"><p class="deck-st">${SOLIO.tagline}</p><h2>${SOLIO.menu}</h2><p class="deck-desc">${SOLIO.homeLine}</p><div class="go"><a class="go-link" href="#solio">솔리오 보기 →</a></div></div>`});
+}
+function homePage() {
+ // WORLD는 앱 목록에 두지 않고(이 기기에 남은 최근 · 즐겨찾기 기록도) 휴대폰으로 넘어가는 한 장으로 둔다(2026-11-11).
+ const raw=library.read(), state={...raw,recent:raw.recent.filter(item=>listedItem(item.id)),favorites:raw.favorites.filter(listedItem)};
+ const mineIds=[...new Set([...state.recent.map(item=>item.id),...state.favorites])];
+ // 내 앱(최근 · 즐겨찾기, 셋까지) → 솔리오 → PATH → WORLD → 회사 공간(배정된 계정에만, 유호님 11-21 「배정된 계정에만 링크」).
+ const cards=[];for(const id of mineIds){if(cards.length===3)break;const html=deckApp(id);if(html)cards.push(html);}
+ const mineCount=cards.length;cards.push(deckSolio());if(mineCount<3&&!mineIds.includes('path')){const path=deckApp('path');if(path)cards.push(path);}
+ cards.push(deckCard({id:'world',word:'WORLD',name:'SYNK WORLD',line:'한국어 학습',place:'휴대폰',body:worldPhoneSection({qrSrc:'./assets/world-qr.svg',openHref:platformPublicEntry('world')})}));
+ const company=companySpacesSection();if(company)cards.push(deckCard({id:'company',word:'회사 공간',name:'회사 공간',line:'Workspace · PULSE',place:'배정됨',body:company}));
+ const html=`<section class="hello" aria-labelledby="home-title"><p class="who">${whoLine()}</p><h1 id="home-title"><b data-deck-current></b>부터 열까요.</h1><p class="deck-hint">맨 앞 장이 지금 열 곳이에요. 다른 장을 누르면 앞으로 와요.</p></section>`+accountPanel()
+ + `<ul class="deck${deckDealt?'':' deal'}" aria-label="내가 가는 곳" style="--n:${cards.length}">${cards.join('')}</ul><div class="home-orb" aria-hidden="true"><span><i></i><i></i></span></div>`;
+ queueMicrotask(()=>deckLayout(false));return html;
+}
+// 장의 차례를 매긴다: 고른 장(없으면 첫 장)이 맨 앞, 나머지는 놓인 순서대로 뒤에 꽂힌다. 뒤 장의 안쪽은 누를 수 없다.
+function deckLayout(picked) {
+ const deck=root.querySelector('.deck');if(!deck)return;
+ const cards=[...deck.children], front=cards.find(card=>card.dataset.shortcut===deckFront)||cards[0];if(!front)return;
+ [front,...cards.filter(card=>card!==front)].forEach((card,rank,order)=>{card.style.setProperty('--r',rank);card.style.zIndex=String(order.length-rank);card.toggleAttribute('data-front',rank===0);
+  card.querySelector('.deck-no').textContent=String(rank+1).padStart(2,'0');card.querySelector('.deck-strip').setAttribute('aria-expanded',String(rank===0));card.querySelector('.deck-body').inert=rank!==0;});
+ const word=root.querySelector('[data-deck-current]');if(word)word.textContent=front.dataset.deckWord;
+ if(picked){for(const node of [word,front]){if(!node)continue;node.classList.remove('pop');void node.offsetWidth;node.classList.add('pop');}const orb=root.querySelector('.home-orb');if(orb){orb.classList.add('look');setTimeout(()=>orb.classList.remove('look'),1100);}}
+ if(!portalHost?.isActive())deckDealt=true;
+}
+// 위 메뉴의 젤리 알약: 회색 홈 하나 안에서 지금 화면의 칸으로 옮겨 간다(앞쪽 끝이 먼저 닿는다). 움직임 줄이기면 바로 옮긴다.
+let navJellyAt=null;
+function navJelly() {
+ const nav=document.querySelector('.main-nav');if(!nav)return;
+ let jelly=nav.querySelector('.nav-jelly');if(!jelly){jelly=document.createElement('span');jelly.className='nav-jelly';jelly.setAttribute('aria-hidden','true');nav.prepend(jelly);}
+ const current=nav.querySelector('a[aria-current]');if(!current||!current.offsetWidth){jelly.hidden=true;navJellyAt=null;return;}
+ const to={x:current.offsetLeft,w:current.offsetWidth}, at=navJellyAt;jelly.hidden=false;
+ if(at&&(at.x!==to.x||at.w!==to.w)&&jelly.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  const right=to.x>at.x, mix=(a,b,t)=>a+(b-a)*t, l=mix(at.x,to.x,right?.22:.78), r=mix(at.x+at.w,to.x+to.w,right?.78:.22);
+  jelly.animate([{transform:`translateX(${at.x}px) scaleY(1)`,width:at.w+'px'},{transform:`translateX(${l}px) scaleY(.88)`,width:(r-l)+'px',offset:.45},{transform:`translateX(${to.x}px) scaleY(1.05)`,width:to.w+'px',offset:.78},{transform:`translateX(${to.x}px) scaleY(1)`,width:to.w+'px'}],{duration:480,easing:'cubic-bezier(.3,.7,.25,1)'});
+ }
+ jelly.style.transform=`translateX(${to.x}px)`;jelly.style.width=to.w+'px';navJellyAt=to;
+}
+addEventListener('resize',()=>{navJellyAt=null;navJelly();});document.fonts?.ready.then(()=>{navJellyAt=null;navJelly();});
 // 옛 주소 #app/world(새소식 · 즐겨찾기 · 북마크)는 앱 소개 대신 같은 휴대폰 칸을 보인다.
 function worldPhonePage() { return crumb('SYNK WORLD')+worldPhoneSection({qrSrc:'./assets/world-qr.svg',openHref:platformPublicEntry('world')}); }
 function discover() {
@@ -239,7 +269,7 @@ function settings() { const state=library.read(), theme=document.documentElement
  +`<section class="content-panel"><h2>이 기기에 저장한 것</h2><p>이 기기의 바로가기, 컬렉션, 화면 설정이에요. 계정에 저장한 즐겨찾기와 최근 기록, 메모는 맨 위 계정 라이브러리에서 지울 수 있어요.</p><div class="actions">${button('설정 파일로 받기','export')}${button('이 기기 설정 지우기','reset-confirm','','plain danger')}</div></section><section class="content-panel"><h2>SYNK ID와 앱 기록</h2><p>회사 대화와 자료, WORLD 학습 기록은 앱마다 따로 저장하고 서로 섞지 않아요.</p><a class="link" href="./client.html?product=platform">SYNK ID 관리 ↗</a></section>`; }
 function help() { return heading('SYNK를 시작하는 방법')+`<ol class="help-rows"><li><h2>1. SYNK PC 앱을 설치해요.</h2><p>Windows와 Mac에서 써요. 다운로드 화면에서 내 기기에 맞는 파일을 받아 설치해요. 웹에서만 쓸 거라면 설치하지 않아도 돼요.</p></li><li><h2>2. Workspace는 브라우저에서 열어요.</h2><p>Workspace는 회사에서 안내받은 Workspace 주소로 브라우저에서 열어요. 회사 초대를 받은 계정이면 SYNK PC 앱 안에서도 열 수 있어요. 한국어 공부 앱 WORLD는 설치 없이 휴대폰 브라우저에서 열려요. 주소는 synk.im/world예요.</p></li><li><h2>3. SYNK ID 하나로 로그인해요.</h2><p>앱마다 같은 SYNK ID로 로그인해요. 「학습 기록 연결」은 계정 화면에서 켜고 꺼요. Workspace는 회사 초대를 받은 계정만 들어갈 수 있어요.</p></li><li><h2>라이브러리에 담으면 쓸 수 있게 되나요?</h2><p>아니요. 라이브러리는 바로가기를 모아 두는 곳이에요. 설치나 이용 권한은 그대로예요.</p></li><li><h2>지금 웹에서 쓸 수 있는 것은요?</h2><p>WORLD(휴대폰 브라우저가 가장 편해요), PATH, 플레저는 웹에서 바로 열려요. 내 성향은 로그인한 뒤 「내 계정 → 맞춤 정보」에서 보고, 솔리오의 AI 구독 관리는 PC 앱에서 써요.</p></li><li><h2>솔리오는 무엇인가요?</h2><p>AI 1인기업을 위한 통합 업무 앱 SYNK SOLIO예요. 지금은 AI 구독 관리를 PC 앱에서 회원 무료로 쓰고, 백업·복구는 준비하고 있어요. 위 메뉴 「솔리오」에서 봐요.</p></li></ol><div class="help-foot"><a href="#downloads" class="sb-btn">PC 앱 받기</a></div>`; }
 const MORE_PAGES = ['updates','downloads','settings','help','benefits'];
-function render() { const portalActive=portalHost?.isActive()===true;const restoreInsightFocus=captureMemberUnderstandingFocus(root);memberActivity.read();memberInsight.setVisible(!portalActive&&pageActive&&!document.hidden&&route().page==='account'&&route().id==='insight');const active = !portalActive && root.contains(document.activeElement) ? document.activeElement : null;const focus = active ? ['id','data-action','data-insight-action','data-insight-target','data-id','data-collection','data-setting','href','data-web'].map(key=>[key,active.getAttribute(key)]).filter(([,value])=>value!==null) : [];const {page,id}=route(), state=library.read();document.title=page==='home'?'SYNK 플랫폼':`${labels[page]} · SYNK 플랫폼`;const count=$('library-count'),savedListed=state.saved.filter(listedItem).length;count.textContent=savedListed;count.hidden=!savedListed;document.body.classList.toggle('compact-cards',state.compact);document.querySelectorAll('[data-route]').forEach(node=>{ if(node.dataset.route===page)node.setAttribute('aria-current','page');else node.removeAttribute('aria-current'); });$('more-toggle')?.classList.toggle('is-current',MORE_PAGES.includes(page));root.innerHTML=page==='home'?homePage():page==='solio'?solioPage(id):page==='account'?(id==='insight'?solioInsightPage(memberInsight.read(),{signedIn:signedIn()}):solioAccountPage(solioAccountState())):page==='benefits'?(id?benefitDetail(id,location.href,{library:state,insight:memberInsight.read(),signedIn:signedIn()}):benefitsPage({signedIn:signedIn()})):page==='discover'?discover():page==='library'?libraryPage():page==='app'?appPage(id):page==='downloads'?downloads():page==='settings'?settings():page==='updates'?heading('새소식','앱과 솔리오 · 회원 혜택에서 바뀐 점을 날짜와 함께 적어 둬요.')+newsCards():help();for(const link of root.querySelectorAll('[data-web]'))updateWebLink(link);if(!portalActive&&focus.length){const next=[...root.querySelectorAll('a,button,input,select')].find(node=>focus.every(([key,value])=>node.getAttribute(key)===value));next?.focus({preventScroll:true});}if(!portalActive)restoreInsightFocus(); }
+function render() { const portalActive=portalHost?.isActive()===true;const restoreInsightFocus=captureMemberUnderstandingFocus(root);memberActivity.read();memberInsight.setVisible(!portalActive&&pageActive&&!document.hidden&&route().page==='account'&&route().id==='insight');const active = !portalActive && root.contains(document.activeElement) ? document.activeElement : null;const focus = active ? ['id','data-action','data-insight-action','data-insight-target','data-id','data-collection','data-setting','href','data-web'].map(key=>[key,active.getAttribute(key)]).filter(([,value])=>value!==null) : [];const {page,id}=route(), state=library.read();document.title=page==='home'?'SYNK 플랫폼':`${labels[page]} · SYNK 플랫폼`;const count=$('library-count'),savedListed=state.saved.filter(listedItem).length;count.textContent=savedListed;count.hidden=!savedListed;document.body.classList.toggle('compact-cards',state.compact);document.querySelectorAll('[data-route]').forEach(node=>{ if(node.dataset.route===page)node.setAttribute('aria-current','page');else node.removeAttribute('aria-current'); });document.body.classList.toggle('is-home',page==='home');navJelly();$('more-toggle')?.classList.toggle('is-current',MORE_PAGES.includes(page));root.innerHTML=page==='home'?homePage():page==='solio'?solioPage(id):page==='account'?(id==='insight'?solioInsightPage(memberInsight.read(),{signedIn:signedIn()}):solioAccountPage(solioAccountState())):page==='benefits'?(id?benefitDetail(id,location.href,{library:state,insight:memberInsight.read(),signedIn:signedIn()}):benefitsPage({signedIn:signedIn()})):page==='discover'?discover():page==='library'?libraryPage():page==='app'?appPage(id):page==='downloads'?downloads():page==='settings'?settings():page==='updates'?heading('새소식','앱과 솔리오 · 회원 혜택에서 바뀐 점을 날짜와 함께 적어 둬요.')+newsCards():help();for(const link of root.querySelectorAll('[data-web]'))updateWebLink(link);if(!portalActive&&focus.length){const next=[...root.querySelectorAll('a,button,input,select')].find(node=>focus.every(([key,value])=>node.getAttribute(key)===value));next?.focus({preventScroll:true});}if(!portalActive)restoreInsightFocus(); }
 // 좁은 창 아래 탭 막대의 「더 보기」: 새소식 · 다운로드 · 설정 · 도움말 · SYNK ID 관리.
 const moreToggle=$('more-toggle'), moreMenu=$('more-menu');
 function setMore(open){if(!moreToggle||!moreMenu||(open&&portalHost?.isActive()))return;moreMenu.hidden=!open;moreToggle.setAttribute('aria-expanded',String(open));if(open)moreMenu.querySelector('a')?.focus({preventScroll:true});}
@@ -278,6 +308,7 @@ root.addEventListener('click',async event=>{
  const guestSignInLink=event.target.closest('.solio-account a.sb-btn:not(.soft)[href="./client.html?product=platform"], a[data-action="open-portal-auth"]');
  if(guestSignInLink&&!signedIn()&&typeof window.synkDesktop?.authStatus!=='function'&&event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&portalHost?.openAuth(guestSignInLink)){event.preventDefault();return;}
  const control=event.target.closest('[data-action]');if(!control)return;const {action,id}=control.dataset;
+ if(action==='deck-front'){if(control.closest('.deck-card')?.hasAttribute('data-front'))return;deckFront=id;deckLayout(true);return;}
  if(action==='scroll-benefits')document.getElementById('benefit-collection')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   else if(action==='retry-account')await refreshBrowserAccount();
  else if(['save','favorite'].includes(action)){const before=library.read(),had=(action==='save'?before.saved:before.favorites).includes(id);if(dispatch({type:action,id}))notice(action==='save'?(had?'라이브러리에서 뺐어요.':'라이브러리에 담았어요.'):route().page==='benefits'?(had?'홈 고정을 풀었어요.':'홈에 고정했어요. 내 홈 선반에 나와요.'):(had?'즐겨찾기에서 뺐어요.':'즐겨찾기에 넣었어요.'));}

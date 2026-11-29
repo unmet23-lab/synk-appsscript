@@ -55,11 +55,11 @@ test('home and discover: SOLIO has one home cell, and search finds the moved pla
   assert.match(solioDiscoverSection('성향'), /href="#account\/insight">내 성향</);
   assert.match(solioDiscoverSection('경조사'), /href="#benefits\/care">플레저</);
   assert.match(solioDiscoverSection('<img src=x onerror=1>'), /검색어에 맞는 솔리오 · 회원 혜택이 없어요/);
-  // 웹 홈: 최근 · 즐겨찾기(셋까지) → 솔리오 → PATH, 손님 · 처음 문구는 「SYNK 앱과 솔리오」.
+  // 웹 홈(카드 한 벌, 2026-11-28): 최근 · 즐겨찾기(셋까지) → 솔리오 → PATH → WORLD → 회사 공간. 인사 문장은 맨 앞 장의 이름을 부른다.
   const platform = source('../src/platform.mjs');
-  assert.match(platform, /const shelfItems=\[\.\.\.mine,solioHomeItem\(!mine\.length\)\];/);
-  assert.match(platform, /'SYNK 앱과 솔리오,<br><span>한 ID로 열어요\.<\/span>'/);
-  assert.match(platform, /<p class="shelf-note">솔리오 소개와 웹에서 여는 PATH를 먼저 두었어요\.<\/p>/);
+  assert.match(platform, /cards\.push\(deckSolio\(\)\);if\(mineCount<3&&!mineIds\.includes\('path'\)\)/);
+  assert.match(platform, /<b data-deck-current><\/b>부터 열까요\./);
+  assert.match(platform, /맨 앞 장이 지금 열 곳이에요\. 다른 장을 누르면 앞으로 와요\./);
   assert.doesNotMatch(platform, /'insight','subscriptions'\]|세 가지 회원 혜택|설치 없이 열 수 있는 것부터 모았어요/);
 });
 
