@@ -319,6 +319,9 @@ test('숫자 읽기: 금액 단위 · 시각 · 「만」(오직)', () => {
   assert.deepEqual(strayNumbers('825,000원입니다', ['82만 5천 원']), [], '82만 5천 원');
   assert.deepEqual(strayNumbers('82만 5백 원', ['820,500원']), [], '82만 5백 원');
   assert.deepEqual(strayNumbers('82만 500명', ['820,500 хүн']), [], '82만 500명');
+  assert.deepEqual(strayNumbers('비용은 1,5만 원입니다.', ['15,000원']), [], '소수 쉼표 1,5만');
+  assert.deepEqual(strayNumbers('접수비와 발급비는 각각\n3만\n4만 원입니다.', ['접수비 30,000원, 발급비 40,000원']), [], '금액은 줄을 넘지 않는다');
+  assert.deepEqual(strayNumbers('3만 4만 원', ['30,000원 40,000원']), [], '같은 단위가 다시 나오면 다음 금액');
   assert.deepEqual(strayNumbers('2천 3백만 원', ['23,000,000원']), [], '2천 3백만 원');
   assert.deepEqual(strayNumbers('1억 2천만 원', ['120,000,000원']), [], '1억 2천만 원');
   assert.deepEqual(strayNumbers('접수비 3만 원하고 발급비 4만 원이 듭니다.', ['접수비 30,000원, 발급비 40,000원']), [], '「원하고」는 원 + 하고');
@@ -351,6 +354,7 @@ test('고친 줄 옮기기: 학생이 고칠 수 없는 차이는 막지 않고,
   stop('My interview is on March 7 and my document deadline is on March 7.', '면접은 3월 7일이고 서류 마감은 3월 9일입니다.');
   pass('Төлбөр 5 500 вон', '비용은 5천 500원입니다.');
   pass('I only want TOPIK 3.', 'TOPIK 3만 원한다.');
+  pass("Since I only want TOPIK 3, I don't need a higher level.", 'TOPIK 3만 원하므로 더 높은 급수는 필요 없습니다.');
   stop('Математик 85', '수학 58');
   stop('TOPIK 3 байгаа', 'TOPIK 4가 있습니다');
   stop('5 000 000 төгрөг', '50만 투그릭');

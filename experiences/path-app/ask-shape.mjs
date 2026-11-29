@@ -87,26 +87,38 @@ export const hasIdNumber = (text) => maskAsk(text) !== String(text ?? '');
  * 단위 앞의 소수는 점 · 쉼표 둘 다 받는다(「1,5 сая」 = 150만). 「2 сая 500 мянга」는 한 수다.
  * 한국어 금액은 억 · 만 · 천 · 백 · 십을 차례로 읽어 한 수로 센다(「1억 2천만」, 「82만 5천 원」, 「5천 500원」, 「2천 3백만」).
  *   단위 하나뿐인 금액(「3만」, 「5백」)은 뒤에 금액 · 사람 낱말, 조사, 숫자, 문장 부호, 글 끝이 올 때만 단위다(「TOPIK 3만 있어도」의 「만」은 「오직」).
- *   「원」 뒤에 「합 · 한 · 해 · 했 · 하는 · 하면 …」이 붙으면 「원하다」다(「3만 원합니다」). 「원하고」는 「원 + 하고」로 읽는다.
+ *   「원」 뒤에 「하 · 합 · 한 · 해 · 했 · 할 · 함」이 붙으면 「원하다」다(「3만 원합니다」 · 「원하므로」). 「원하고」만 「원 + 하고」로 읽는다.
+ *   금액은 줄을 넘지 않는다. 같거나 더 큰 단위가 다시 나오면 다음 금액이다(「3만 4만 원」은 두 금액).
  * 시각은 시로 읽는다: 「14:00」 = 14, 「14:30」 = 14 30, 「오후 2시」 = 14시, 「2 pm」 = 14. */
-const MAN_OK = /^\s*(?:원(?!합|한|해|했|하는|하면|하지|하시|하셨|하여|함|할)|명|개|건|투그릭|달러|위안|엔|₩|₮|\$|이상|이하|미만|초과|정도|가량|쯤|넘|이|을|를|은|는|의|에|도|씩|\d|[.,!?)\]]|$)/u;
+const MAN_OK = /^\s*(?:원(?!하(?!고)|합|한|해|했|할|함)|명|개|건|투그릭|달러|위안|엔|₩|₮|\$|이상|이하|미만|초과|정도|가량|쯤|넘|이|을|를|은|는|의|에|도|씩|\d|[.,!?)\]]|$)/u;
 const UNIT = [['сая', 1e6], ['мянга', 1e3], ['million', 1e6], ['thousand', 1e3]];
 const KO_SMALL = { 천: 1e3, 백: 1e2, 십: 10 };
-const KO_AMOUNT = /(?<![\d.])((?:\d+(?:\.\d+)?\s*(?:억|천만|백만|십만|만|천|백|십)\s*)+)(?:(\d{1,4})(?=\s*(?:원|명|투그릭|달러|위안|엔)))?/g;
-/** 「82만 5천」 → 825000. 작은 단위(천 · 백 · 십)는 모아 두었다가 큰 단위(만 · 억)에 곱한다. 「천만 · 백만 · 십만」은 작은 단위 + 만이다. */
-function koAmount(expr, trail) {
-  let total = 0, cur = 0;
-  for (const [, n, u] of expr.matchAll(/(\d+(?:\.\d+)?)\s*(억|천만|백만|십만|만|천|백|십)/g)) {
-    const v = Number(n);
+const NUM = '(\\d+(?:[.,]\\d+)?)';
+const num = (n) => Number(String(n).replace(',', '.'));
+const KO_PART = /(\d+(?:[.,]\d+)?)[ \t]*(억|천만|백만|십만|만|천|백|십)/g;
+const KO_AMOUNT = /(?<![\d.,])((?:\d+(?:[.,]\d+)?[ \t]*(?:억|천만|백만|십만|만|천|백|십)[ \t]*)+)(?:(\d{1,4})(?=[ \t]*(?:원|명|투그릭|달러|위안|엔)))?/g;
+const KO_RANK = { 억: 5, 천만: 4, 백만: 4, 십만: 4, 만: 4, 천: 3, 백: 2, 십: 1 };
+/** 「82만 5천」 → [825000], 「3만 4만」 → [30000, 40000]. 작은 단위(천 · 백 · 십)는 모아 두었다가 큰 단위(만 · 억)에 곱한다.
+ * 「천만 · 백만 · 십만」은 작은 단위 + 만이다. 같거나 더 큰 단위가 다시 나오면 다음 금액이다. */
+function koAmounts(expr, trail) {
+  const out = [];
+  let total = 0, cur = 0, last = 9, open = false;
+  const close = () => { if (open) out.push(Math.round(total + cur)); total = 0; cur = 0; open = false; };
+  for (const [, n, u] of expr.matchAll(KO_PART)) {
+    // 「천만 · 백만 · 십만」은 앞에 작은 단위가 모여 있으면 그 작은 단위(천 · 백 · 십)로 차례를 본다(「2천 3백만」은 한 금액).
+    const rank = u.length === 2 && last <= 3 ? KO_RANK[u[0]] : KO_RANK[u];
+    if (rank >= last) close();
+    const v = num(n);
     if (KO_SMALL[u]) cur += v * KO_SMALL[u];
     else if (u === '만') { total += (cur + v) * 1e4; cur = 0; }
     else if (u === '억') { total += (cur + v) * 1e8; cur = 0; }
     else { total += (cur + v * KO_SMALL[u[0]]) * 1e4; cur = 0; }
+    last = KO_RANK[u]; open = true;
   }
-  return Math.round(total + cur + (trail ? Number(trail) : 0));
+  if (trail) cur += Number(trail);
+  close();
+  return out;
 }
-const NUM = '(\\d+(?:[.,]\\d+)?)';
-const num = (n) => Number(String(n).replace(',', '.'));
 function expandUnits(text) {
   let s = String(text ?? '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
   // 시각: 24시로 읽는다. 「오전 · 오후 N시」, 「N(:MM) am · pm」(12 am = 0시, 12 pm = 12시), 「HH:MM」. 분이 00이면 시만, 아니면 시와 분.
@@ -117,9 +129,9 @@ function expandUnits(text) {
   s = s.replace(/(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])/g, (m, h, mm) => hm(Number(h), mm));
   // 한국어 금액을 한 수로 읽는다(뒤 단위를 따로 세면 「82만 원」이 근거에 있는 것처럼 보인다).
   s = s.replace(KO_AMOUNT, (m, expr, trail, at, all) => {
-    const parts = [...expr.matchAll(/(\d+(?:\.\d+)?)\s*(억|천만|백만|십만|만|천|백|십)/g)];
+    const parts = [...expr.matchAll(KO_PART)];
     if (parts.length === 1 && !trail && parts[0][2] !== '억' && !MAN_OK.test(all.slice(at + m.length))) return m;
-    return ` ${koAmount(expr, trail)} `;
+    return ` ${koAmounts(expr, trail).join(' ')} `;
   });
   // 몽골 금액: 「2 сая 500 мянга(н)」.
   s = s.replace(new RegExp(`(?<![\\d.,])${NUM}\\s*сая\\s*${NUM}\\s*мянга`, 'giu'), (m, a, b) => ` ${Math.round(num(a) * 1e6 + num(b) * 1e3)} `);
