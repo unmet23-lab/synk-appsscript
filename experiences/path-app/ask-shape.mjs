@@ -74,7 +74,8 @@ const goodText = (v, max, min = 1) => typeof v === 'string' && v === cleanText(v
  * 줄마다 따로 본다(번호가 두 줄로 갈린 꼴은 번역 초안의 가리기가 이어 본다). */
 // 자리표 괄호 안(「⟦E1234567⟧」)도 가린다(자리표 ⟦R0⟧은 이 꼴이 아니다). 줄표는 모든 줄표 글자(비분리 하이픈 U+2011 따위)를 받는다.
 const PASSPORT_RE = /(?<![\p{Script=Latin}\d])(?:[A-Z]{1,2}[\p{Zs}\t\p{Pd}]?\d{7,8}|[A-Z]\d{3}[A-Z]\d{4})(?!\d)/giu;
-const PASSPORT_LABELED_RE = /((?:passport|паспорт\p{L}*|여권(?:번호)?)(?:[\p{Zs}\t]*(?:no\.?|number|дугаар\p{L}*))?[^\p{L}\p{N}\n]{0,5})([A-Z]{1,2}[\p{Zs}\t\p{Pd}]?\d(?:[\p{Zs}\t\p{Pd}]?\d){6,7})(?!\d)/giu;
+// 여권 낱말이 있으면 줄을 넘어 이어진 번호도 받는다(「여권번호: M」 / 「12345678」, 「여권번호:」 / 「M12345678」).
+const PASSPORT_LABELED_RE = /((?:passport|паспорт\p{L}*|여권(?:번호)?)(?:[\p{Zs}\t]*(?:no\.?|number|дугаар\p{L}*))?[^\p{L}\p{N}]{0,5})([A-Z]{1,2}(?:[\p{Zs}\t\p{Pd}]|\n)?\d(?:[\p{Zs}\t\p{Pd}]?\d){6,7})(?!\d)/giu;
 const PASSPORT_LABEL_BEFORE = /(?:passport|паспорт|여권)[^\n]{0,24}$/iu;
 const passportOrDate = (m, at, all) => (/^[a-z]{2}[\p{Zs}\t]\d{8}$/u.test(m) && dateLike(m.slice(-8)) && !PASSPORT_LABEL_BEFORE.test(all.slice(0, at)) ? m : SERVER_TOKEN);
 const KR_ID_RE = /(?<!\d)\d{6}\s?\p{Pd}?\s?[1-8]\d{6}(?!\d)/gu;

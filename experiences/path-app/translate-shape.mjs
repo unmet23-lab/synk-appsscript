@@ -107,7 +107,8 @@ const namedBefore = (head, above) => RD_NAMED_END.test(head) || (NAMED_CONT.test
 // 줄 끝의 글자 둘. 낱말이 있을 때: 대소문자 모두, 기호 셋까지, 띄어 쓴 숫자 일곱 자까지.
 const SPLIT_TAIL_NAMED = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}((?:\\d(?:[ \\u00A0\\p{Pd}]?\\d){0,6})?)([ \\u00A0]*)$`, 'u');
 // 같은 줄 앞쪽에 등록번호 낱말이 있고 줄 끝이 글자 둘인 꼴.
-const SPLIT_TAIL_KEYLINE = new RegExp(`${RD_KEY}.*?${RD_BEFORE}(${RD_LETTER}{2})()([^\\p{L}\\p{N}⟦⟧]{0,3})$`, 'iu');
+// 낱말과 줄 끝 글자 둘 사이에 필드 경계(쉼표 · 쌍반점 · 세로줄)가 있으면 다른 칸이라 잇지 않는다(「Регистрийн дугаар: —, Сургалтын төлбөр нь」).
+const SPLIT_TAIL_KEYLINE = new RegExp(`${RD_KEY}[^,;|]*?${RD_BEFORE}(${RD_LETTER}{2})()([^\\p{L}\\p{N}⟦⟧]{0,3})$`, 'iu');
 // 낱말이 없을 때: 대문자 둘이 숫자에 붙어 줄 끝, 글자 둘 + 빈칸 없는 기호 + 숫자뿐인 줄, 대문자 둘뿐인 줄(기호), 글자 둘뿐인 줄(빈칸 · 줄표).
 const SPLIT_TAIL_BARE = new RegExp(`${RD_BEFORE}(${RD_UPPER}{2})(\\d{0,7})([ \\u00A0]*)$`, 'u');
 const SPLIT_TAIL_ALONE_DIGITS = new RegExp(`^[^\\p{L}\\p{N}⟦⟧]{0,3}(${RD_LETTER}{2})${RD_SEP_GLUED}(\\d{1,7})([ \\u00A0]*)$`, 'u');
@@ -120,10 +121,16 @@ const YEAR_PHRASE = /^[ \u00A0]+он(?:ы[гхн]?|д|оос|оор|той|та�
 const HEAD_BARE = /^([ \u00A0]*)(\d{1,8})(?!\d)/;
 const HEAD_NAMED = /^([^\p{L}\p{N}⟦⟧]{0,3})(\d(?:[ \u00A0\p{Pd}]?\d){0,7})(?!\d)/u;
 const hiddenAll = () => new RegExp(HIDDEN_SRC, 'gu');
-/** 가리기에 쓰는 줄: kept는 숨은 글자를 지우고(탭 · 세로 탭 · 쪽 넘김은 남김) 전각을 반각으로 바꾼 글, q는 그 탭들을 빈칸으로 바꾼 같은 길이의 글. */
+/** 띄어 쓴 숫자 raw에서 앞의 n자리만 읽는다. n자리째 바로 뒤가 숫자이면(이어 쓴 숫자의 가운데) 자르지 않고 null, n자리보다 짧으면 그대로. */
+const fitDigits = (raw, n) => {
+  for (let k = 0, c = 0; k < raw.length; k++) if (/\d/.test(raw[k]) && ++c === n) return /\d/.test(raw[k + 1] ?? '') ? null : raw.slice(0, k + 1);
+  return raw;
+};
+/** 가리기에 쓰는 줄: kept는 숨은 글자를 지우고(탭 · 세로 탭 · 쪽 넘김은 남김) 전각을 반각으로 바꾼 글, q는 그 탭들과 모든 가로 공백(U+00A0 · U+202F …)을
+ * 빈칸으로 바꾼 같은 길이의 글. */
 function maskView(line) {
   const kept = halfWidth(String(line).replace(hiddenAll(), (c) => (/[\t\v\f]/.test(c) ? c : '')));
-  return { kept, q: kept.replace(/[\t\v\f]/g, ' '), changed: false };
+  return { kept, q: kept.replace(/[\t\v\f\p{Zs}]/gu, ' '), changed: false };
 }
 /** v의 [s, e) 자리를 rep로 바꾼다(q와 kept 함께). */
 function swapAt(v, s, e, rep) {
@@ -156,7 +163,8 @@ function maskEach(lines, hit, part) {
       return named(m.index) || (birthLike(d) && !dateLike(d)) ? take() : null;
     });
     swapAll(v, afterLowerRe(), (m) => (birthLike(m[2]) ? [0, hit(m[1], m[2], original(m))] : null));
-    swapAll(v, keyDigitsRe(), (m) => (birthLike(m[2]) ? [m[1].length, hit('', m[2], m[2])] : null));
+    // 글자 없는 숫자는 날짜 꼴이면 남긴다(「Registration 20250315–20250415」).
+    swapAll(v, keyDigitsRe(), (m) => (birthLike(m[2]) && !dateLike(m[2]) ? [m[1].length, hit('', m[2], m[2])] : null));
   });
   for (let i = 0; i + 1 < views.length; i++) {
     const v = views[i], here = v.q, above = i > 0 ? views[i - 1].q : '';
@@ -178,11 +186,13 @@ function maskEach(lines, hit, part) {
       if (!q.trim()) { if (kind !== 'bare') continue; break; }
       if (++seen > (kind === 'named' ? 3 : 1)) break;
       const m = (kind === 'named' ? HEAD_NAMED : HEAD_BARE).exec(q);
-      if (!m) break;
-      const digits = onlyDigits(m[2]);
-      pieces.push({ j, from: m[1].length, to: m[1].length + m[2].length, digits });
+      // 낱말이 있을 때 띄어 쓴 숫자는 남은 자릿수만큼만 읽는다(뒤의 다른 숫자 칸 「1511 1500 төгрөг」을 붙이지 않게).
+      const raw = !m ? null : kind === 'named' ? fitDigits(m[2], need - got) : m[2];
+      if (!raw) break;
+      const to = m[1].length + raw.length, digits = onlyDigits(raw);
+      pieces.push({ j, from: m[1].length, to, digits });
       got += digits.length;
-      if (got >= need || q.slice(m[0].length).trim()) break;
+      if (got >= need || q.slice(to).trim()) break;
     }
     if (got !== need) continue;
     const all = tailDigits + pieces.map((p) => p.digits).join('');
@@ -192,8 +202,9 @@ function maskEach(lines, hit, part) {
       const p = pieces[0];
       if (/^(?:19|20)\d{2}$/.test(p.digits) && YEAR_PHRASE.test(views[p.j].q.slice(p.to))) continue;
     }
-    if (tailDigits) { const end = here.length - tail[3].length; swapAt(v, end - tail[2].length, end, part(tailDigits)); }
-    for (const p of pieces) swapAt(views[p.j], p.from, p.to, part(p.digits));
+    // 되돌릴 값은 원문에 쓴 그대로의 조각이다(「9603-1511」의 줄표).
+    if (tailDigits) { const end = here.length - tail[3].length, at = end - tail[2].length; swapAt(v, at, end, part(v.kept.slice(at, end))); }
+    for (const p of pieces) swapAt(views[p.j], p.from, p.to, part(views[p.j].kept.slice(p.from, p.to)));
   }
   return views.map((v, i) => (v.changed ? v.kept : String(lines[i])));
 }
