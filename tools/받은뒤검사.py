@@ -284,57 +284,33 @@ def 덩이모으기(구간, 끝):
     return 덩이
 
 
+_읽기 = None
+
+
+def 컷표읽기():
+    """tools/lib/컷표읽기.py — 읽은 표(사람 · 판 · 창)를 네 도구가 한 곳에서 받는다. -I로 돌 때도 되게 경로로 불러온다."""
+    global _읽기
+    if _읽기 is None:
+        spec = importlib.util.spec_from_file_location("컷표읽기", str(HERE / "lib" / "컷표읽기.py"))
+        _읽기 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_읽기)
+    return _읽기
+
+
 def 편비율값(글):
-    """편.비율 글 → 가로 / 세로 몫 | None — 「3.8:1(2000×550)」처럼 소수 · 덧붙인 글이 있어도 읽는다(a:b가 먼저, 없으면 가로×세로)"""
-    s = str(글 or "")
-    m = re.search(r"(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)", s) or re.search(r"(\d+)\s*[×xX]\s*(\d+)", s)
-    if not m or not float(m.group(2)):
-        return None
-    v = float(m.group(1)) / float(m.group(2))
-    return v if v > 0 else None
-
-
-def 창읽기(v):
-    """컷표 컷 줄의 「창」 → {"가로": [처음, 끝], "세로": [처음, 끝], "배율": 수} | None(칸 없음) | 글(읽지 못한 까닭).
-    가로 · 세로는 창 가운데가 판의 어디인가(0~1, 하나면 컷 내내 그 자리, [처음, 끝]이면 쓰는 구간 동안 곧게 옮김 — 빠진 쪽은 0.5).
-    배율은 편 비율의 가장 큰 창보다 몇 배 가까운가(1 이상, [처음, 끝]이면 작은 값 — 보이는 것을 다 담는 넓은 창)."""
-    if v is None:
-        return None
-    if not isinstance(v, dict) or not v:
-        return "{\"세로\": 0.62}처럼 적는 사전이 아니다"
-    모르는 = [k for k in v if k not in ("가로", "세로", "배율")]
-    if 모르는:
-        return f"모르는 칸 {' · '.join(map(str, 모르는))}(가로 · 세로 · 배율만 읽는다)"
-    수 = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)   # noqa: E731
-    out = {}
-    for 쪽 in ("가로", "세로"):
-        x = v.get(쪽, 0.5)
-        x = [x, x] if 수(x) else x
-        if not (isinstance(x, list) and len(x) == 2 and all(수(t) and 0 <= t <= 1 for t in x)):
-            return f"「{쪽}」는 0~1 사이 수 하나나 [처음, 끝]이다"
-        out[쪽] = [float(x[0]), float(x[1])]
-    배 = v.get("배율", 1)
-    배 = [배, 배] if 수(배) else 배
-    if not (isinstance(배, list) and len(배) == 2 and all(수(t) and t >= 1 for t in 배)):
-        return "「배율」은 1 이상 수 하나나 [처음, 끝]이다"
-    out["배율"] = float(min(배))
-    return out
+    """편.비율 글 → 가로 / 세로 몫 | None(tools/lib/컷표읽기.py 편비율값)"""
+    return 컷표읽기().편비율값(글)
 
 
 def 창거르개(창, 판가로, 판세로, 편몫, a, b):
     """창 → (ffmpeg crop 거르개, 자른 가로, 자른 세로). 창 크기는 판에 들어가는 편 비율의 가장 큰 창을 배율로 나눈 것이고,
     가운데는 쓰는 구간 [a, b]초 동안 처음에서 끝으로 곧게 옮긴다(t는 판 안의 초). 창이 판 밖으로 나가지 않게 자른다."""
-    if 편몫 >= 판가로 / 판세로:
-        cw, ch = 판가로, 판가로 / 편몫
-    else:
-        cw, ch = 판세로 * 편몫, 판세로
-    cw = max(16, int(cw / 창["배율"]) // 2 * 2)
-    ch = max(16, int(ch / 창["배율"]) // 2 * 2)
+    cw, ch = 컷표읽기().창크기(창, 판가로, 판세로, 편몫)   # T28의 자를 상자와 같은 셈
 
     def 식(c, 전체, 크기):
         c0, c1 = c
         if abs(c1 - c0) < 1e-9 or b <= a:
-            return f"{min(max(c0 * 전체 - 크기 / 2, 0), 전체 - 크기):.2f}"
+            return f"{컷표읽기().창자리(c, 전체, 크기):.2f}"
         return f"'clip(({c0:g}+({c1 - c0:g})*clip((t-{a:g})/{b - a:g},0,1))*{전체}-{크기 / 2:g},0,{전체 - 크기})'"
     return f"crop={cw}:{ch}:{식(창['가로'], 판가로, cw)}:{식(창['세로'], 판세로, ch)}", cw, ch
 
@@ -464,13 +440,13 @@ def 판표(seq, 꾸러미):
 
 
 def 줄의판(d):
-    """컷표 줄이 쓰는 받은 파일 이름(확장자 없이) — 「판」 칸이 있으면 그 값(대안 판 C2b · 다시 낸 파일 C1__2), 없으면 컷 이름"""
-    return d["판"].strip() if isinstance(d.get("판"), str) and d["판"].strip() else d["cut"]
+    """컷표 줄이 쓰는 받은 파일 이름(확장자 없이) — 「판」 칸이 있으면 그 값(대안 판 C2b · 다시 낸 파일 C1__2), 없으면 컷 이름(읽은 표의 판파일)"""
+    return 컷표읽기().판파일(d)
 
 
 def 판기준이름(이름):
-    """받은 파일 이름 → 판 id — 다시 낸 파일의 꼬리(__2)를 뗀다"""
-    return re.sub(r"__\d+$", "", 이름)
+    """받은 파일 이름 → 판 id — 다시 낸 파일의 꼬리(__2)를 뗀다(읽은 표의 판기준이름)"""
+    return 컷표읽기().판기준이름(이름)
 
 
 def 판의줄(seq, 판):
@@ -485,8 +461,8 @@ def 구간모으기(rows):
         a, b = d.get("in"), d.get("out")
         if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b)) and b > a >= 0:
             k = (float(a), float(b))
-            인물 = d.get("인물")   # 목록이 아니게 깨진 칸("수아" · {"수아": 1})은 사람이 있는 것으로 본다 — 사람 검사를 건너뛰는 쪽으로 읽지 않는다
-            구간[k] = 구간.get(k, False) or (bool(글목록(인물)) if isinstance(인물, list) or 인물 is None else True)
+            # 그 판에 보이는 사람(읽은 표의 「컷」 사람 — 인물 ∪ 그림인물 ∪ 끝그림인물). 깨진 칸("수아" · {"수아": 1})은 사람이 있는 것으로 본다
+            구간[k] = 구간.get(k, False) or 컷표읽기().사람있음(d, "컷")
         elif d["cut"] not in 못읽은:
             못읽은.append(d["cut"])
     return [[a, b, 사람] for (a, b), 사람 in sorted(구간.items())], 못읽은
@@ -574,7 +550,7 @@ def 눈하나(편, 컷표, 받음, 일):
           "--컷표", str(컷표), "--컷들", d["cut"]]
     if 일["앞영상"]:
         명령 += ["--앞받은영상", str(일["앞영상"])]
-    if 글목록(d.get("인물")):
+    if 컷표읽기().사람있음(d, "컷"):
         명령.append("--사람")
     r = {"컷": d["cut"], "구간": [a, b], "앞컷": 일["앞컷"], "앞영상": 일["앞영상"].name if 일["앞영상"] else None, "다시": {}, "흠": {}}
     try:
@@ -649,14 +625,10 @@ def 무리구간들(rows):
 
 
 def _둘레창상자(창, a, b, t, W, H, 편몫):
-    """창(창읽기 꼴) → t초의 자를 자리 (x, y, 가로, 세로) — 받은뒤검사의 창거르개와 같은 셈(편 비율의 가장 큰 창 ÷ 배율, 가운데를 쓰는 구간 동안 곧게 옮김)"""
-    cw, ch = (W, W / 편몫) if 편몫 >= W / H else (H * 편몫, H)
-    cw, ch = max(16, int(cw / 창["배율"])), max(16, int(ch / 창["배율"]))
+    """창(창읽기 꼴) → t초의 자를 자리 (x, y, 가로, 세로) — 창거르개 · T28과 같은 셈(tools/lib/컷표읽기.py 창상자: 편 비율의 가장 큰 창 ÷ 배율, 가운데를 쓰는 구간 동안 곧게 옮김)"""
     k = 0.0 if b <= a else min(max((t - a) / (b - a), 0.0), 1.0)
-
-    def 자리(c, 전체, 크기):
-        return int(min(max((c[0] + (c[1] - c[0]) * k) * 전체 - 크기 / 2, 0), 전체 - 크기))
-    return 자리(창["가로"], W, cw), 자리(창["세로"], H, ch), cw, ch
+    x, y, cw, ch = 컷표읽기().창상자(창, W, H, 편몫, k)
+    return int(x), int(y), cw, ch
 
 
 def 둘레재기(mp4, 구간, 영상초, 편몫=None):
@@ -789,7 +761,7 @@ def 한파일(mp4, 판, rows, 편비율, 흐름=True):
         if 본["초"] + 0.05 < 끝:
             r["걸림"].append(f"받은 판의 영상이 {본['초']}초인데 쓰는 구간이 {끝:g}초까지다 — 편집에서 이 컷이 {round(끝 - 본['초'], 2)}초 모자란다(판 길이를 늘려 다시 내거나 쓰는 구간을 고친다)")
     # 컷표 「창」 — 편집이 판의 한 자리만 잘라 쓰는 컷(서울로 2000×550 ← 1280×720). 이 판을 쓰는 줄이 모두 창을 적었으면 판 비율은 편 비율과 달라도 된다
-    창들 = [(d, 창읽기(d.get("창"))) for d in rows]
+    창들 = [(d, 컷표읽기().창읽기(d.get("창"))) for d in rows]
     모두창 = bool(rows) and all(isinstance(c, dict) for _, c in 창들)
     m = re.fullmatch(r"\s*(\d+)\s*:\s*(\d+)\s*", str(편비율 or ""))
     if m and 본["가로"] and 본["세로"] and not 모두창:
@@ -822,7 +794,7 @@ def 한파일(mp4, 판, rows, 편비율, 흐름=True):
             r["사람구간"] = 잰
     무리구간 = []
     for 컷, a, b, 창 in 무리구간들(rows) if 잴만함 else []:
-        c = 창읽기(창)
+        c = 컷표읽기().창읽기(창)
         if isinstance(c, str) or (c and not 편비율값(편비율)):
             까닭 = f"「창」을 읽지 못했다({c})" if isinstance(c, str) else f"편.비율({편비율})을 읽지 못해 「창」으로 자를 수 없다"
             r["확인"].append(f"둘레못잼: {컷} — {까닭}. 쓰는 창 안의 1/8초 띠에서 둘레 무리가 저마다 움직이는지 눈으로 본다")

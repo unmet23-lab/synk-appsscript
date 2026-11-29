@@ -225,6 +225,20 @@ def 판기준이름(값):
     return re.sub(r"__\d+$", "", 값.strip()) if isinstance(값, str) else None
 
 
+_읽기 = None
+
+
+def 컷표읽기():
+    """tools/lib/컷표읽기.py — 읽은 표(굽는 시작 그림 · 사람)를 네 도구가 한 곳에서 받는다. -I로 돌 때도 되게 경로로 불러온다."""
+    global _읽기
+    if _읽기 is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("컷표읽기", str(Path(__file__).resolve().parent / "lib" / "컷표읽기.py"))
+        _읽기 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_읽기)
+    return _읽기
+
+
 def 대안의컷(이름, 컷들):
     """컷 이름 + 소문자 · 숫자 꼬리 → 그 컷(가장 긴 이름부터). 아니면 None"""
     for c in sorted(컷들, key=len, reverse=True):
@@ -242,6 +256,7 @@ def 판모으기(편, seq, 지시문폴더, 고른):
     for d in det:
         컷줄들.setdefault(d["cut"], []).append(d)   # 같은 컷이 둘째 토막으로 또 나오면 그 줄들도 함께 본다(길이가 모든 쓰는 구간을 덮게)
     장면표 = seq.get("장면") if isinstance(seq.get("장면"), dict) else {}
+    k = 컷표읽기(); 읽은 = k.열기(seq, 편)   # 굽는 시작 그림은 읽은 표의 구울그림(판 주인 컷의 콘티 그림 — 관문 판 도구가 여는 그림 · T28이 재는 그림과 같다)
     비율 = (seq.get("편") or {}).get("비율") if isinstance(seq.get("편"), dict) else None
     if not isinstance(비율, str) or not re.fullmatch(r"\d+:\d+", 비율.strip()):
         걸림.append(("표", f"컷표 「편.비율」이 {비율!r}다 — 9:16 · 16:9처럼 적는다"))
@@ -305,7 +320,11 @@ def 판모으기(편, seq, 지시문폴더, 고른):
 
         def 값(k):
             return 덮음[k] if k in 덮음 else next((r[k] for r in rows if k in r), None)
-        시작 = 목록으로(값("시작그림"))[:1] if not 소리만 else []
+        if 소리만: 시작 = []
+        elif "시작그림" in 덮음: 시작 = 목록으로(덮음["시작그림"])[:1]   # _판.json 덮음은 이 도구만 얹는다
+        else:   # 판 주인 컷의 콘티 그림 — 칸에 적은 그림만 굽는다(폴더에서 찾은 그림은 굽지 않는다)
+            g = 읽은.구울그림(이름 if 이름 in 컷줄들 else 잇는컷[0], 잇는컷[0])
+            시작 = [g.글] if g.어디서 == "칸" else []
         끝 = 목록으로(값("끝그림"))[:1] if not 소리만 else []
         참고 = 목록으로(값("참고그림")) if not 소리만 else []
         목소리 = 목록으로(값("목소리견본"))
@@ -315,7 +334,7 @@ def 판모으기(편, seq, 지시문폴더, 고른):
 
         def 담기(목록, 이름틀, 꼴):
             for n, 길 in enumerate(목록, 1):
-                원 = Path(길) if os.path.isabs(길) else 편 / 길
+                원 = k.그림경로(길, 편)   # ~ · 절대 경로 · 편 폴더 기준(읽은 표와 같은 풀이)
                 끝꼴 = 원.suffix.lower()
                 if 끝꼴 not in 꼴:
                     걸림.append((이름, f"{길} — {' · '.join(꼴)} 파일이 아니다"))
@@ -349,7 +368,8 @@ def 판모으기(편, seq, 지시문폴더, 고른):
             걸림.append((이름, f"_판.json 「판 수」가 {판수!r}다 — 1~9 사이 정수"))
             판수 = 1
         번호 = (900 + len([p for p in 판들 if p["소리만"]]) + 1) if 소리만 else 컷차례.index(잇는컷[0]) + 1
-        인물 = list(dict.fromkeys(x for r in rows if isinstance(r.get("인물"), list) for x in 목록으로(r["인물"]))) if any(isinstance(r.get("인물"), list) for r in rows) else None
+        사람들 = [k.사람(r, "컷") for r in rows]   # 그 판에 보이는 사람(읽은 표 — 인물 ∪ 그림인물 ∪ 끝그림인물). 깨진 칸은 빼고, 목록이 하나도 없으면 모름
+        인물 = list(dict.fromkeys(x for v in 사람들 if v is not None for x in v)) if any(isinstance(r.get(칸), list) for r in rows for 칸 in ("인물", "그림인물", "끝그림인물")) else None
         return {"id": 이름, "폴더": f"{번호:03d}_{이름}", "길이": 길이, "비율": 비율, "소리": 소리, "글": 글, "파일들": 파일들, "빠짐": 빠짐,
                 "실내": 실내, "인물": 인물, "소리만": 소리만, "대안": 대안, "컷": 잇는컷,
                 "쓰는초": [round(b - a, 3) for a, b in 쓰는구간들(rows)], "판수": 판수, "컷번호": 번호}

@@ -13,10 +13,18 @@
 #   - 목록으로 적은 원고 줄은 [컷 이름, (초 …), 원고 글] 차례다 — 첫 자리와 끝 자리가 글이 아니면 걸림이고 그 줄을 뺀다.
 #   - 뜻이 있는 빈 목록은 그대로 둔다: 「인물」: [] (사람 없는 컷) · 「그림인물」: [] (시작 그림에 사람이 없다) · 맨 위 「소품」: [] · 「사건」: [] · 「소리사건」: [] · 「글자」: [].
 #   - 뼈대 탈(표가 객체가 아님 · 「틀」이 수가 아님 · detail이 목록이 아님 · 줄이 객체가 아님 · cut이 글이 아님)은 따로 낸다 — 그런 표에는 값 검사를 돌리지 않는다.
-# 표준 라이브러리만 쓴다(그림 라이브러리 없이 도는 도구가 부른다). 불러오는 법은 tools/컷연속성검사.py의 컷표읽기().
+#
+# 읽은 표(2026-11-29 · 설계 검토의 둘째 변경)는 아래 「읽은 표」 절이다. 사람 · 시작 그림 · 판 · 토막 · 창 · 편 날짜를 네 도구(컷연속성검사 · 영상관문판 ·
+#   받은뒤검사 · 꾸러미만들기)가 여기서 받는다. 편 폴더와 그림 폴더는 열기()에서 한 번만 받는다.
+# 표준 라이브러리만 쓴다(그림 라이브러리 없이 도는 도구가 부른다). 불러오는 법은 tools/컷연속성검사.py의 컷표읽기() — -I로 돌 때는 경로로 불러온다.
+import hashlib
 import math
+import os
+import re
+from collections import namedtuple
+from pathlib import Path
 
-글, 수, 참거짓, 목록, 객체, 글들, 빈목록, 거짓 = "글", "수", "true · false", "목록", "객체", "글 목록", "빈 목록", "false"
+글, 수, 참거짓, 목록, 객체, 글들, 빈목록, 거짓, 참수 = "글", "수", "true · false", "목록", "객체", "글 목록", "빈 목록", "false", "수(따옴표 없이)"
 
 _글 = (글,)
 _수 = (수,)
@@ -69,7 +77,8 @@ _객체 = (객체,)
     "detail[].소품": _표, "detail[].소품.*": _글, "detail[].소품행동": _표, "detail[].소품행동.*": _글, "detail[].끝소품": _표, "detail[].끝소품.*": _글,
     "detail[].시작그림": _글이나글들, "detail[].끝그림": _글이나글들, "detail[].참고그림": _글이나글들, "detail[].목소리견본": _글이나글들,
     "detail[].앵글": _객체, "detail[].앵글.크기": _글, "detail[].앵글.높이": _글, "detail[].앵글.방향": _글, "detail[].앵글.렌즈": _수, "detail[].앵글.기법": _글이나글들, "detail[].앵글.까닭": _글,
-    "detail[].창": _객체,                                  # 창 안의 값(가로 · 세로 · 배율)은 받은 뒤 검사의 창읽기가 읽는다
+    "detail[].창": _객체,                                  # 창 안의 값은 아래 창읽기()가 읽는다 — 받은 뒤 검사와 같은 값을 보게 숫자 글을 수로 바꾸지 않는다(참수)
+    **{f"detail[].창.{칸}{끝}": 꼴 for 칸 in ("가로", "세로", "배율") for 끝, 꼴 in (("", (참수, 목록)), ("[]", (참수,)))},
 }
 
 
@@ -93,6 +102,7 @@ _맞나 = {
     글들: lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v),
     빈목록: lambda v: isinstance(v, list) and not v,
     거짓: lambda v: v is False,
+    참수: lambda v: not isinstance(v, (bool, str)) and _수인가(v),
 }
 
 
@@ -248,3 +258,341 @@ def 꼴검사(seq, 비움=False):
             if isinstance(그릇, dict): 그릇.pop(열쇠, None)
             elif isinstance(그릇, list) and 열쇠 < len(그릇): del 그릇[열쇠]
     return out
+
+
+
+# ───────── 읽은 표 — 네 도구가 컷표의 헷갈린 값을 한 곳에서 받는다(2026-11-29 · 설계 검토의 둘째 변경) ─────────
+# 왜: 사람 · 시작 그림 · 창 · 토막을 도구마다 따로 흉내 내 읽어, 같은 컷표에서 재는 그림(T28) · 검수자가 보는 그림(영상관문판) · 굽는 그림(꾸러미만들기)이 갈렸다
+#   (11-20 GPT 검수의 T28 · T29 지적 일곱 — 빈 「시작그림」 칸, 토막마다 다른 그림, 「그림인물」에만 있는 사람, 자르지 않는 창, 경로만 다른 같은 그림 …).
+#   같은 함수를 넷이 불러도 줄과 폴더를 달리 넘기면 답이 갈리므로, 편 폴더와 그림 폴더를 한 번만 받아 연 「읽은 표」에서 받는다.
+# 정의
+#   판(줄)       「판」이 비지 않은 글이면 그 값에서 다시 낸 꼬리(__n)를 뗀 것, 아니면 컷 이름. 판파일(줄)은 꼬리를 떼지 않은 받은 파일 이름이다.
+#   판주인(판)   그 판을 쓰는 컷 가운데 이름이 판과 같은 컷, 없으면 표에서 맨 앞 컷.
+#   사람(줄, 어느) 「컷」은 인물 ∪ 그림인물 ∪ 끝그림인물. 「시작」은 그림인물이 목록이면 그것(빈 목록은 사람 없음), 아니면 인물. 「끝」도 같다.
+#                칸이 목록이 아니게 깨졌으면 None(모름)이다 — 부르는 쪽은 모름을 사람 있음으로 읽는다.
+#   콘티그림(컷) 그 컷의 줄들에서 비지 않은 「시작그림」 첫 장(~는 홈 폴더, 상대 경로는 편 폴더 기준). 적힌 파일이 없으면 다른 그림으로 넘어가지 않는다.
+#                칸이 비면 그림 폴더의 <컷>, 파일 이름으로 바꾼 컷, <컷>_… · <컷>-… 가운데 가장 새 판 차례.
+#   구울그림(판) 판 주인 컷의 콘티 그림. 「어디서」가 「칸」일 때만 구울 수 있다(꾸러미만들기 — _판.json 덮음은 꾸러미만들기만 얹는다).
+#   창(줄)       None(창 없음) · 읽은 창 · 못 읽은 까닭(글). 창크기()는 받은 뒤 검사의 crop과 T28의 자를 상자가 같이 쓴다.
+#   토막         같은 컷 이름의 줄들. 「C2#2」는 C2의 둘째 토막이고, 번호 읽기는 가리킨토막() 한 곳이다.
+# 불변식(불변식() — 컷연속성검사가 「틀」 항목으로 낸다)
+#   「그림인물」 · 「끝그림인물」 ⊆ 「인물」 — 「인물」은 그 판에 한 번이라도 보이는 사람 모두다.
+#   같은 컷 이름이고 같은 판인 줄들의 비지 않은 「시작그림」 첫 장은 같은 그림이다(빈 줄은 물려받는다). 다른 컷의 판을 나눠 쓰는 컷(같은판)은 제 콘티 그림을 따로 적어도 된다.
+#   불변식이 깨진 표에서도 답은 낸다 — 사람은 합집합, 콘티 그림은 표 순서로 맨 앞 값이다.
+
+그림확장자 = (".png", ".jpg", ".jpeg", ".webp")
+그림 = namedtuple("그림", "경로 어디서 탈 글")   # 경로: 읽을 파일(Path) | None · 어디서: "칸" · "폴더" · "새판" | None · 탈: 알릴 글 | None · 글: 칸에 적힌 글(폴더 그림은 파일 이름)
+없는그림 = 그림(None, None, None, None)
+
+
+def 편날짜(seq, 폴더=None):
+    """컷표의 편 날짜(YYYYMMDD) — 편 폴더(컷표가 든 폴더와 그 위 두 층) 이름 끝의 _YYYYMMDD, 없으면 「편.만든날」(YYYY-MM-DD · YYYYMMDD). 못 읽으면 None"""
+    if 폴더 is not None:
+        d = Path(폴더)
+        for _ in range(3):
+            if d.name == "마케팅": break
+            m = re.search(r"_(\d{8})$", d.name)
+            if m: return m.group(1)
+            if d.parent == d: break
+            d = d.parent
+    편 = seq.get("편") if isinstance(seq, dict) and isinstance(seq.get("편"), dict) else {}
+    m = re.fullmatch(r"\s*(\d{4})-?(\d{2})-?(\d{2})\s*", str(편.get("만든날") or ""))
+    return "".join(m.groups()) if m else None
+
+
+def 파일이름(이름):
+    """컷 이름을 파일 이름에 쓸 수 있게(윈도에서 못 쓰는 글자 · 빈칸 → _) — 관문 판 도구가 그림 · 판 이름을 짓는 셈과 같다"""
+    return re.sub(r'[\\/:*?"<>|\s]', "_", str(이름))
+
+
+def 그림글들(줄, 칸="시작그림"):
+    """컷 줄의 그림 칸(글 하나 · 목록) → 비지 않은 글 목록(앞뒤 빈칸은 뗀다)"""
+    v = 줄.get(칸) if isinstance(줄, dict) else None
+    if isinstance(v, str): v = [v]
+    return [x.strip() for x in v if isinstance(x, str) and x.strip()] if isinstance(v, list) else []
+
+
+def 그림경로(글, 편=None):
+    """칸에 적힌 그림 글 → Path. ~는 홈 폴더, 절대 경로는 그대로, 상대 경로는 편 폴더 기준 — 편을 모르는 상대 경로는 None."""
+    q = Path(os.path.expanduser(str(글).strip()))
+    if q.is_absolute(): return q
+    return Path(편) / q if 편 is not None else None
+
+
+def 파일지문(p):
+    """파일 내용의 sha1(못 읽으면 None) — 이름이 달라도 같은 그림인지 본다"""
+    try:
+        h = hashlib.sha1()
+        with open(p, "rb") as f:
+            for 덩이 in iter(lambda: f.read(1 << 20), b""): h.update(덩이)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def 그림열쇠(글, 편=None):
+    """칸에 적힌 그림 글 → 두 그림이 같은지 견줄 열쇠. 읽을 수 있는 파일이면 내용 지문, 아니면 풀어 쓴 경로,
+    편을 모르는 상대 경로는 역슬래시 · 앞의 ./ · 대소문자만 맞춘 글이다(그때는 같은 그림이어도 다르게 볼 수 있다 — 걸림 쪽으로 기운다)."""
+    p = 그림경로(글, 편)
+    if p is not None:
+        지문 = 파일지문(p) if p.is_file() else None
+        return ("지문", 지문) if 지문 else ("경로", os.path.normcase(os.path.abspath(str(p))))
+    return ("글", re.sub(r"^(?:\./)+", "", str(글).strip().replace("\\", "/")).lower())
+
+
+def 폴더그림(곳, 컷):
+    """그림 폴더에서 컷의 그림 → 그림. <컷>.png|jpg|jpeg|webp(컷 이름 그대로 · 파일 이름으로 바꾼 것), 없으면 <컷>_… · <컷>-… 가운데 가장 새 판."""
+    if not 곳: return 없는그림
+    곳 = Path(곳)
+    if not 곳.is_dir(): return 없는그림
+    이름 = 파일이름(컷)
+    for e in 그림확장자:
+        for 후보 in (곳 / f"{컷}{e}", 곳 / f"{이름}{e}"):
+            if 후보.is_file(): return 그림(후보, "폴더", None, 후보.name)
+    판들 = sorted([x for x in 곳.iterdir() if x.suffix.lower() in 그림확장자 and x.is_file() and re.match(rf"^{re.escape(이름)}[_\-].+", x.stem)],
+                key=lambda x: x.stat().st_mtime)
+    if 판들:
+        return 그림(판들[-1], "새판", f"{컷}: 정확한 이름(<컷>.png|jpg)이 없어 가장 새 판 {판들[-1].name}을 씀 — {len(판들)}판", 판들[-1].name)
+    return 없는그림
+
+
+def 판파일(줄):
+    """컷 줄이 쓰는 받은 파일 이름(확장자 없이) — 「판」이 비지 않은 글이면 그 값(대안 판 C2b · 다시 낸 파일 C1__2), 아니면 컷 이름"""
+    if not isinstance(줄, dict): return ""
+    v = 줄.get("판")
+    return v.strip() if isinstance(v, str) and v.strip() else str(줄.get("cut"))
+
+
+def 판기준이름(이름):
+    """받은 파일 이름 → 판 id(다시 낸 파일의 꼬리 __2를 뗀다)"""
+    return re.sub(r"__\d+$", "", str(이름).strip())
+
+
+def 판(줄):
+    """컷 줄의 판 id — 판파일()에서 다시 낸 꼬리를 뗀 것"""
+    return 판기준이름(판파일(줄))
+
+
+_사람칸 = ("인물", "그림인물", "끝그림인물")
+
+
+def _이름들(v):
+    return list(dict.fromkeys(x.strip() for x in v if isinstance(x, str) and x.strip()))
+
+
+def _사람칸값(줄, 칸):
+    """한 사람 칸 → 이름 목록(칸이 없으면 []) | None(목록이 아니게 깨짐)"""
+    v = 줄.get(칸)
+    if v is None: return []
+    return _이름들(v) if isinstance(v, list) else None
+
+
+def 사람(줄, 어느="컷"):
+    """컷 줄에 나오는 사람 → 이름 목록 | None(모름 — 칸이 깨졌다. 부르는 쪽은 사람 있음으로 읽는다).
+    어느: 「컷」(그 판에 보이는 사람 모두 — 인물 ∪ 그림인물 ∪ 끝그림인물) · 「시작」(시작 그림) · 「끝」(끝 그림)."""
+    if not isinstance(줄, dict): return None
+    if 어느 == "컷":
+        out = []
+        for 칸 in _사람칸:
+            v = _사람칸값(줄, 칸)
+            if v is None: return None
+            out += [x for x in v if x not in out]
+        return out
+    칸 = {"시작": "그림인물", "끝": "끝그림인물"}[어느]
+    v = 줄.get(칸)
+    if isinstance(v, list): return _이름들(v)          # 빈 목록은 「그 그림에 사람이 없다」
+    if v is not None: return None
+    return _사람칸값(줄, "인물")
+
+
+def 사람있음(줄, 어느="컷"):
+    """그 줄(그림)에 사람이 나오나 — 모름(깨진 칸)은 나오는 것으로 본다"""
+    v = 사람(줄, 어느)
+    return v is None or bool(v)
+
+
+def 창읽기(v):
+    """컷 줄의 「창」 → {"가로": [처음, 끝], "세로": [처음, 끝], "배율": 수} | None(칸 없음) | 글(읽지 못한 까닭).
+    가로 · 세로는 창 가운데가 판의 어디인가(0~1, 하나면 컷 내내 그 자리, [처음, 끝]이면 쓰는 구간 동안 곧게 옮김 — 빠진 쪽은 0.5).
+    배율은 편 비율의 가장 큰 창보다 몇 배 가까운가(1 이상, [처음, 끝]이면 작은 값 — 보이는 것을 다 담는 넓은 창)."""
+    if v is None:
+        return None
+    if not isinstance(v, dict) or not v:
+        return "{\"세로\": 0.62}처럼 적는 사전이 아니다"
+    모르는 = [k for k in v if k not in ("가로", "세로", "배율")]
+    if 모르는:
+        return f"모르는 칸 {' · '.join(map(str, 모르는))}(가로 · 세로 · 배율만 읽는다)"
+    수값 = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)   # noqa: E731
+    out = {}
+    for 쪽 in ("가로", "세로"):
+        x = v.get(쪽, 0.5)
+        x = [x, x] if 수값(x) else x
+        if not (isinstance(x, list) and len(x) == 2 and all(수값(t) and 0 <= t <= 1 for t in x)):
+            return f"「{쪽}」는 0~1 사이 수 하나나 [처음, 끝]이다"
+        out[쪽] = [float(x[0]), float(x[1])]
+    배 = v.get("배율", 1)
+    배 = [배, 배] if 수값(배) else 배
+    if not (isinstance(배, list) and len(배) == 2 and all(수값(t) and t >= 1 for t in 배)):
+        return "「배율」은 1 이상 수 하나나 [처음, 끝]이다"
+    out["배율"] = float(min(배))
+    return out
+
+
+def 편비율값(글):
+    """편.비율 글 → 가로 / 세로 몫 | None — 「3.8:1(2000×550)」처럼 소수 · 덧붙인 글이 있어도 읽는다(a:b가 먼저, 없으면 가로×세로)"""
+    s = str(글 or "")
+    m = re.search(r"(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)", s) or re.search(r"(\d+)\s*[×xX]\s*(\d+)", s)
+    if not m or not float(m.group(2)):
+        return None
+    v = float(m.group(1)) / float(m.group(2))
+    return v if v > 0 else None
+
+
+def 창크기(창, 판가로, 판세로, 편몫):
+    """읽은 창 → (자른 가로, 자른 세로) px. 판에 들어가는 편 비율의 가장 큰 창을 배율로 나눈 것이다(짝수로 내림 · 16px 아래로는 줄이지 않는다).
+    받은 뒤 검사의 crop · 둘레 재기와 T28의 자를 상자가 이 셈 하나를 쓴다."""
+    if 편몫 >= 판가로 / 판세로:
+        cw, ch = 판가로, 판가로 / 편몫
+    else:
+        cw, ch = 판세로 * 편몫, 판세로
+    return max(16, int(cw / 창["배율"]) // 2 * 2), max(16, int(ch / 창["배율"]) // 2 * 2)
+
+
+def 창자리(c, 전체, 크기, k=0.0):
+    """창 가운데 [처음, 끝] → 쓰는 구간의 k(0~1) 자리에서 자를 왼쪽(위) 끝 px — 판 밖으로 나가지 않게 자른다"""
+    return min(max((c[0] + (c[1] - c[0]) * k) * 전체 - 크기 / 2, 0), 전체 - 크기)
+
+
+def 창상자(창, 판가로, 판세로, 편몫, k=0.0):
+    """읽은 창 → 쓰는 구간의 k 자리에서 자를 상자 (x, y, 가로, 세로) px"""
+    cw, ch = 창크기(창, 판가로, 판세로, 편몫)
+    return 창자리(창["가로"], 판가로, cw, k), 창자리(창["세로"], 판세로, ch, k), cw, ch
+
+
+def 창고정(창):
+    """읽은 창의 자리가 쓰는 구간 내내 같은가(처음 = 끝)"""
+    return 창["가로"][0] == 창["가로"][1] and 창["세로"][0] == 창["세로"][1]
+
+
+def 열기(seq, 편=None, 그림폴더=None):
+    """컷표 → 읽은 표. 편: 컷표가 든 편 폴더(편 날짜 · 칸에 적힌 상대 경로) · 그림폴더: 칸이 빈 컷의 그림을 찾을 폴더(관문 판 도구는 <편>/정지가 기본).
+    값 검사는 폴더를 따로 받지 않고 이 표에서 받는다."""
+    return 읽은표(seq, 편, 그림폴더)
+
+
+class 읽은표:
+    def __init__(self, seq, 편=None, 그림폴더=None):
+        self.seq = seq if isinstance(seq, dict) else {}
+        self.편 = Path(편) if 편 is not None else None
+        self.그림폴더 = Path(그림폴더) if 그림폴더 else None
+        det = self.seq.get("detail")
+        self.줄들 = [d for d in det if isinstance(d, dict) and isinstance(d.get("cut"), str) and d.get("cut").strip()] if isinstance(det, list) else []
+        self._토막 = {}
+        for d in self.줄들: self._토막.setdefault(d.get("cut"), []).append(d)
+        self.컷들 = list(self._토막)
+        self._몇째 = {id(d): n for 줄들 in self._토막.values() for n, d in enumerate(줄들, 1)}
+        self._주인 = {}
+        for c in self.컷들:
+            for d in self._토막[c]:
+                쓴 = self._주인.setdefault(판(d), [])
+                if c not in 쓴: 쓴.append(c)
+        self._콘티 = {}
+        self.편날짜 = 편날짜(self.seq, self.편)
+        편표 = self.seq.get("편") if isinstance(self.seq.get("편"), dict) else {}
+        self.편몫 = 편비율값(편표.get("비율")) if isinstance(편표.get("비율"), str) else None
+
+    # 토막
+    def 토막(self, 컷):
+        return list(self._토막.get(컷) or [])
+
+    def 몇째(self, 줄):
+        """그 줄이 그 컷의 몇째 토막인가(1부터) — 표에 없는 줄이면 None"""
+        return self._몇째.get(id(줄))
+
+    def 가리킨토막(self, 글):
+        """「C2」 · 「C2#2」 → (컷, 몇째, 줄 | None, 탈 | None). 「C2」는 첫 토막이다. 번호가 1부터 세는 정수가 아니거나 그 토막이 없으면 줄은 None이고 탈에 까닭."""
+        s = str(글).strip(); 이름, 샵, 번 = s.partition("#"); 이름 = 이름.strip()
+        n = 1
+        if 샵:
+            번 = 번.strip()
+            if not (번.isascii() and 번.isdigit()) or int(번) < 1:
+                return 이름, None, None, f"「{s}」의 토막 번호는 1부터 세는 정수다(「{이름}#2」는 둘째 토막)"
+            n = int(번)
+        줄들 = self._토막.get(이름) or []
+        if not 줄들: return 이름, n, None, f"컷 {이름}이 컷표에 없다"
+        if n > len(줄들): return 이름, n, None, f"컷 {이름}은 토막이 {len(줄들)}개다 — {n}번째 토막이 없다"
+        return 이름, n, 줄들[n - 1], None
+
+    # 판
+    판 = staticmethod(판)
+    판파일 = staticmethod(판파일)
+
+    def 판주인(self, 판값):
+        """그 판을 쓰는 컷 가운데 이름이 판과 같은 컷, 없으면 표에서 맨 앞 컷 | None(그 판을 쓰는 컷이 없다)"""
+        쓰는 = self._주인.get(판값) or []
+        return 판값 if 판값 in 쓰는 else (쓰는[0] if 쓰는 else None)
+
+    # 사람
+    사람 = staticmethod(사람)
+    사람있음 = staticmethod(사람있음)
+
+    # 그림
+    def 콘티그림(self, 컷):
+        """그 컷의 콘티 그림 → 그림(경로, 어디서, 탈, 글) — 머리말의 정의"""
+        if 컷 not in self._콘티: self._콘티[컷] = self._콘티찾기(컷)
+        return self._콘티[컷]
+
+    def _콘티찾기(self, 컷):
+        for d in self._토막.get(컷) or []:
+            글들 = 그림글들(d)
+            if not 글들: continue
+            v = 글들[0]; p = 그림경로(v, self.편)
+            if p is None: return 그림(None, "칸", f"{컷}: 편 폴더를 몰라 「시작그림」 칸의 파일을 찾지 못했다 — {v}", v)
+            if p.is_file(): return 그림(p.resolve(), "칸", None, v)
+            return 그림(None, "칸", f"{컷}: 「시작그림」 칸의 파일이 없다 — {v}", v)
+        return 폴더그림(self.그림폴더, 컷)
+
+    def 구울그림(self, 판값, 컷=None):
+        """그 판으로 구울 시작 그림 — 판 주인 컷의 콘티 그림(판을 쓰는 컷이 없으면 컷). 「어디서」가 「칸」일 때만 구울 수 있다."""
+        주인 = self.판주인(판값) or 컷
+        return self.콘티그림(주인) if 주인 else 없는그림
+
+    def 그림열쇠(self, 컷):
+        """그 컷의 콘티 그림이 다른 컷의 것과 같은지 견줄 열쇠 | None(그림이 없다) — 파일이 있으면 내용 지문"""
+        g = self.콘티그림(컷)
+        if g.경로 is not None:
+            지문 = 파일지문(g.경로)
+            return ("지문", 지문) if 지문 else ("경로", os.path.normcase(str(g.경로)))
+        return 그림열쇠(g.글, self.편) if g.어디서 == "칸" else None
+
+    # 창
+    def 창(self, 줄):
+        return 창읽기(줄.get("창")) if isinstance(줄, dict) else None
+
+    # 불변식
+    def 불변식(self):
+        """→ [(어디, 글)] — 머리말의 불변식 둘. 등급(새 편 걸림 · 앞선 편 주의)은 부르는 쪽이 정한다."""
+        out = []
+        for d in self.줄들:
+            인 = _사람칸값(d, "인물")
+            if 인 is None: continue
+            for 칸, 무엇 in (("그림인물", "시작 그림"), ("끝그림인물", "끝 그림")):
+                v = d.get(칸)
+                밖 = [n for n in _이름들(v) if n not in 인] if isinstance(v, list) else []
+                if 밖:
+                    out.append((d.get("cut"), f"「{칸}」의 {' · '.join(밖)}은 「인물」에 없다 — 「인물」은 그 판에 한 번이라도 보이는 사람 모두다. "
+                                             f"{무엇}에 나오는 사람도 「인물」에 적는다(사람 수 · 감정 자리 얼굴은 「인물」과 그림 칸을 합쳐 센다)"))
+        for 컷, 줄들 in self._토막.items():
+            if len(줄들) < 2: continue
+            판별 = {}
+            for d in 줄들:
+                글들 = 그림글들(d)
+                if 글들: 판별.setdefault(판(d), []).append((self._몇째[id(d)], 글들[0]))
+            for 적힘 in 판별.values():
+                열쇠 = {}
+                for n, v in 적힘: 열쇠.setdefault(그림열쇠(v, self.편), []).append((n, v))
+                if len(열쇠) > 1:
+                    out.append((컷, f"같은 컷 {컷}의 토막이 「시작그림」을 달리 적었다({' · '.join(f'{n}번째 토막 {v}' for n, v in 적힘)}) — 한 컷 한 판의 시작 그림은 하나다"
+                                   f"(빈 토막은 앞 토막의 그림을 물려받는다). 굽는 그림 · 관문이 여는 그림 · 얼굴 폭을 재는 그림이 갈린다. "
+                                   f"둘째 샷의 콘티 그림은 「참고그림」에 적거나 컷 이름을 나눈다"))
+        return out

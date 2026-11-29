@@ -4,7 +4,8 @@
 #   매번 달라져서, 판과 숫자는 이 도구가 정한 꼴로 만들고 검수자는 읽기만 한다. 판은 Claude가 그림을 줄이는 크기(긴 변 1568 · 약 115만 화소)
 #   안으로 만들어 보내도 더 줄지 않게 한다. 기계 숫자는 거르기용이다 — 판정은 검수자 눈이 한다.
 #
-#   시작 그림은 컷표 그 컷의 「시작그림」 칸(편 폴더 기준)을 먼저, 칸이 비면 <정지 폴더>/<컷>.png|jpg를 쓴다. 맨 위 「소품」 줄의 기준그림(탈것 · 되풀이 소품)도 기준으로 싣는다.
+#   시작 그림은 읽은 표(tools/lib/컷표읽기.py)의 콘티 그림이다 — 그 컷 「시작그림」 칸의 첫 장(~ · 절대 경로 · 편 폴더 기준)을 먼저, 칸이 비면 <정지 폴더>/<컷>.png|jpg를 쓴다.
+#   T28(얼굴 폭) · 꾸러미(굽는 그림)도 같은 곳에서 받는다. 같은 컷 이름의 줄(토막)이 여럿이면 컷 목록에 한 번 싣고 「못함」에 적는다. 맨 위 「소품」 줄의 기준그림(탈것 · 되풀이 소품)도 기준으로 싣는다.
 #   python -I -X utf8 tools/영상관문판.py <컷표.json> --관문 굽기전 [--그림 <정지 폴더>] [--그림지시문 <폴더>] [--꾸러미 <폴더>] [--출력 <폴더>] [--컷 C3,C7]
 #   python -I -X utf8 tools/영상관문판.py <컷표.json> --관문 마감 --최종 <최종.mp4> [--원본 <원본.mp4>] [--그림 <정지 폴더>] [--출력 <폴더>] [--컷 C3,C7]
 #
@@ -58,6 +59,18 @@ except ImportError as e:
 사람움직임도구 = 굽기폴더 / "시댄스무제한" / "사람움직임.py"
 끝판도구 = 굽기폴더 / "video" / "끝판검사.py"
 연속성도구 = 뿌리 / "tools" / "컷연속성검사.py"
+_읽기 = None
+
+
+def 컷표읽기():
+    """tools/lib/컷표읽기.py — 읽은 표(사람 · 시작 그림 · 판 · 토막)를 네 도구가 한 곳에서 받는다. -I로 돌 때도 되게 경로로 불러온다."""
+    global _읽기
+    if _읽기 is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("컷표읽기", str(뿌리 / "tools" / "lib" / "컷표읽기.py"))
+        _읽기 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_읽기)
+    return _읽기
 최종본도구 = 뿌리 / "tools" / "최종본검사.py"
 # 최종본검사는 「--컷표」로 부른다 — 항목(기본+흐름: 굳음 · 같은판 · 되풀이 · 끝 · 화소 · 조용 · 멈춤 · 첫머리 · 흐름)과 컷초를 그 도구가 컷표에서 정해,
 #   편집 단계(synk-video 6단계)에서 같은 명령으로 잰 결과를 .tmp/최종본검사캐시에서 다시 쓴다(11-23 — 한 영상을 두 번 재지 않는다. 그 전 이 판의 항목에는
@@ -319,7 +332,7 @@ def 컷시간(표):
 
 
 def 고른컷(표, 컷인자):
-    컷들 = [str(x.get("cut")) for x in 표.get("detail") or []]
+    컷들 = 컷표읽기().열기(표).컷들   # 겹치지 않게 · 표 순서(같은 컷의 토막은 한 번)
     if not 컷인자:
         return 컷들, []
     원함 = [c.strip() for c in 컷인자.split(",") if c.strip()]
@@ -332,28 +345,10 @@ def 고른컷(표, 컷인자):
     return [c for c in 컷들 if c in 고름], 없음
 
 
-def 시작그림찾기(폴더, 컷, 줄=None, 편=None):
-    """컷표 그 컷의 「시작그림」 칸(편 폴더 기준 · 목록이면 첫 장)을 먼저, 없으면 <정지 폴더>/<컷>.png|jpg …"""
-    값 = (줄 or {}).get("시작그림")
-    for v in ([값] if isinstance(값, str) else 값 if isinstance(값, list) else []):
-        if isinstance(v, str) and v.strip():
-            p = Path(os.path.expanduser(v.strip()))
-            p = p if p.is_absolute() else (편 / p if 편 else p)
-            if p.is_file():
-                return p.resolve(), None
-            return None, f"{컷}: 「시작그림」 칸의 파일이 없다 — {v}"
-    if not 폴더 or not 폴더.is_dir():
-        return None, None
-    이름 = 파일이름(컷)
-    for e in 그림확장자:
-        for 후보 in (폴더 / f"{컷}{e}", 폴더 / f"{이름}{e}"):
-            if 후보.exists():
-                return 후보, None
-    판들 = sorted([p for p in 폴더.iterdir() if p.suffix.lower() in 그림확장자 and re.match(rf"^{re.escape(이름)}[_\-].+", p.stem)],
-                key=lambda p: p.stat().st_mtime)
-    if 판들:
-        return 판들[-1], f"{컷}: 정확한 이름(<컷>.png|jpg)이 없어 가장 새 판 {판들[-1].name}을 씀 — {len(판들)}판"
-    return None, None
+def 시작그림(읽은, 컷):
+    """그 컷의 시작 그림 → (경로 | None, 알림 | None) — 읽은 표의 콘티 그림(T28이 재는 그림 · 꾸러미가 굽는 그림과 같은 곳에서 고른다)"""
+    g = 읽은.콘티그림(컷)
+    return g.경로, g.탈
 
 
 def 최종본받기(일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목록, 편항목, 도구, 못함):
@@ -475,10 +470,25 @@ def main(argv):
                                         stdout=나감, stderr=오류)
         except OSError as e:
             못함.append(f"최종본검사를 못 띄움: {e}")
-    줄 = {str(x.get("cut")): x for x in detail}
+    k = 컷표읽기()
+    정지 = Path(o.그림).resolve() if o.그림 else 편 / "정지"
+    읽은 = k.열기(표, 편, 정지)   # 편 폴더 · 그림 폴더는 여기서 한 번 — 컷연속성검사(T28)는 같은 정지 폴더를 --그림으로 받는다
+    줄 = {c: 읽은.토막(c)[0] for c in 읽은.컷들}   # 컷의 장면 · 시각은 첫 토막에서
     순서 = [str(x.get("cut")) for x in detail]
+    for c in 읽은.컷들:
+        if len(읽은.토막(c)) > 1:
+            못함.append(f"{c}: 컷표에 같은 컷 이름의 줄(토막)이 {len(읽은.토막(c))}개다 — 컷 목록에는 한 번 싣고 시작 그림은 그 컷의 콘티 그림 하나다(토막별 띠는 아직 없다 — 첫 토막 시각으로 판을 짓는다)")
+
+    def 사람들(c, 어느="컷"):
+        """그 컷에 나오는 사람(모든 토막 · 읽은 표) → (이름들, 모름)"""
+        out, 모름 = [], False
+        for d in 읽은.토막(c):
+            v = k.사람(d, 어느)
+            if v is None: 모름 = True
+            else: out += [n for n in v if n not in out]
+        return out, 모름
     장면표, 인물표 = 표.get("장면") or {}, 표.get("인물") or {}
-    시간대 = {c: (장면표.get(줄[c].get("장면")) or {}).get("시간대") or 줄[c].get("장면") for c in 순서}
+    시간대 = {c: ((장면표.get(줄[c].get("장면")) if isinstance(줄[c].get("장면"), str) else None) or {}).get("시간대") or 줄[c].get("장면") for c in 줄}
     얼굴 = 얼굴찾개()
     if 얼굴.까닭:
         못함.append(얼굴.까닭)
@@ -502,7 +512,7 @@ def main(argv):
         if 종류 == "소품":
             쓰는 = {n for c in 컷들 for n in 나온소품(c)} | ({k for k, v in 소품표.items() if isinstance(v, dict) and v.get("종류") == "탈것"})
         else:
-            쓰는 = {n for c in 컷들 for n in ([줄[c].get("장면")] if 종류 == "장면" else (줄[c].get("인물") or [])) if n}
+            쓰는 = {n for c in 컷들 for n in ([줄[c].get("장면")] if 종류 == "장면" else 사람들(c)[0]) if isinstance(n, str) and n}
         for 이름, v in 표들.items():
             if 이름 not in 쓰는 or not isinstance(v, dict) or not v.get("기준그림"):
                 continue
@@ -523,11 +533,10 @@ def main(argv):
 
     with ThreadPoolExecutor(max_workers=8) as 일꾼:
         if o.관문 == "굽기전":
-            정지 = Path(o.그림).resolve() if o.그림 else 편 / "정지"
             if not 정지.is_dir():
                 못함.append(f"시작 그림 폴더가 없다: {정지}")
             for c in 컷들:
-                p, 알림 = 시작그림찾기(정지, c, 줄[c], 편)
+                p, 알림 = 시작그림(읽은, c)
                 if 알림:
                     못함.append(알림)
                 그림들 = []
@@ -546,7 +555,7 @@ def main(argv):
                         못함.append(f"{c}: 시작 그림을 못 엶 — {e}")
                 else:
                     못함.append(f"{c}: 시작 그림 없음({정지})")
-                컷목록.append({"cut": c, "장면": str(줄[c].get("장면") or ""), "인물": list(줄[c].get("인물") or []), "소품": 나온소품(c), "그림": 그림들, "움직임": ""})
+                컷목록.append({"cut": c, "장면": str(줄[c].get("장면") or ""), "인물": 사람들(c)[0], "소품": 나온소품(c), "그림": 그림들, "움직임": ""})
         else:
             w, h, fps, 길이 = 영상정보(최종)
             if not (w and h and 길이):
@@ -556,13 +565,14 @@ def main(argv):
                 return 1
             크기 = 뽑을크기(w, h)
             비 = 크기[0] / 크기[1]
-            시간 = dict(zip(순서, 컷시간(표)))
+            시간 = {}
+            for c, tt in zip(순서, 컷시간(표)): 시간.setdefault(c, tt)   # 같은 컷의 토막은 첫 토막 시각
             원본정보 = 영상정보(Path(o.원본)) if o.원본 and Path(o.원본).exists() else None
             if o.원본 and not 원본정보:
                 못함.append(f"원본 영상을 못 읽음: {o.원본}")
             for c in 컷들:
                 t, dur = 시간.get(c, (None, None))
-                항목 = {"cut": c, "장면": str(줄[c].get("장면") or ""), "인물": list(줄[c].get("인물") or []), "소품": 나온소품(c), "그림": [], "움직임": ""}
+                항목 = {"cut": c, "장면": str(줄[c].get("장면") or ""), "인물": 사람들(c)[0], "소품": 나온소품(c), "그림": [], "움직임": ""}
                 컷목록.append(항목)
                 if t is None or not dur or dur <= 0 or t >= 길이:
                     못함.append(f"{c}: 컷표의 시각(t · dur)을 못 정함 — 띠를 못 만듦")
@@ -574,7 +584,7 @@ def main(argv):
                 대표[c] = 띠[4] if 띠[4] is not None else next((x for x in 띠 if x is not None), None)
                 첫장[c] = 한장(최종, t + min(dur / 3, max(0.2, dur * 0.1)), *크기)  # 컷 경계 바로 뒤는 컷표 시각이 조금 어긋나면 앞 컷이 잡힌다(11-12 실측 C2)
                 얼굴재료[c] = [(띠[i], f"{c} {띠시각[i]:.1f}s") for i in (1, 4, 6) if 띠[i] is not None]
-                if 줄[c].get("인물"):
+                if any(k.사람있음(d, "컷") for d in 읽은.토막(c)):
                     가운데 = t + dur / 2
                     움시각 = [min(t + dur - 0.02, max(t + 0.02, 가운데 - 0.4375 + i * 0.125)) for i in range(8)]
                     항목["움직임"] = 저장(판짜기(여러장(최종, 움시각, 크기, 일꾼), [f"{c}  {s:.3f}s" for s in 움시각], 비), 출력 / f"움직임_{파일이름(c)}.jpg")
@@ -606,7 +616,9 @@ def main(argv):
         배역칸 = {이름[len("__기준__"):]: list(v) for 이름, v in 얼굴재료.items() if 이름.startswith("__기준__")}
         여럿 = []
         for c in 컷들:
-            사람 = list(줄[c].get("인물") or [])
+            # 굽기전은 시작 그림의 사람(「그림인물」), 마감은 그 판에 보이는 사람 — 읽은 표. 깨진 칸(모름)은 사람이 있는 것으로 보고 이름 없이 센다
+            사람, 모름 = 사람들(c, "시작" if o.관문 == "굽기전" else "컷")
+            if 모름 and not 사람: 사람 = ["?", "?"]
             수 = []
             for g, 꼬리 in 얼굴재료.get(c, []):
                 상자 = 얼굴.찾기(g)
@@ -630,10 +642,9 @@ def main(argv):
             판["얼굴"] += 나눠짜기(여럿, 얼굴칸, "얼굴_여럿", 출력, 1.0)
 
     if o.관문 == "마감":
-        정지 = Path(o.그림).resolve() if o.그림 else 편 / "정지"
-        if 정지.is_dir() or any(줄[c].get("시작그림") for c in 컷들):
+        if 정지.is_dir() or any(읽은.콘티그림(c).어디서 == "칸" for c in 컷들):
             for c in 컷들:
-                p, _ = 시작그림찾기(정지, c, 줄[c], 편)
+                p, _ = 시작그림(읽은, c)
                 if p:
                     숫자[c]["엔진흔적"] = 엔진흔적(p)
 
@@ -676,7 +687,6 @@ def main(argv):
     연속성출력 = 출력 / "연속성"
     if o.관문 == "굽기전":
         명령 = [sys.executable, "-I", "-X", "utf8", 연속성도구, 컷표]
-        정지 = Path(o.그림).resolve() if o.그림 else 편 / "정지"
         그림지시문 = Path(o.그림지시문).resolve() if o.그림지시문 else 편 / "이미지지시문"
         꾸러미 = Path(o.꾸러미).resolve() if o.꾸러미 else 편 / "꾸러미"
         if 정지.is_dir():
@@ -717,8 +727,9 @@ def main(argv):
         코드, 나옴, 오류 = 돌리기([sys.executable, "-X", "utf8", 끝판도구, 최종], 600)
         도구.append({"이름": "끝판검사", "끝코드": 코드, "요약": ("⚠ 끝에 납작한 판 — 끝 판을 눈으로" if "⚠" in 나옴 else "끝에 납작한 판 없음") if 코드 is not None else f"못 돌림 {오류[:160]}"})
         _, _, fps, _ = 영상정보(최종)
-        시간 = dict(zip(순서, 컷시간(표)))
-        사람컷 = [c for c in 컷들 if 줄[c].get("인물") and 시간.get(c, (None, None))[0] is not None and (시간[c][1] or 0) > 0.3]
+        시간 = {}
+        for c, tt in zip(순서, 컷시간(표)): 시간.setdefault(c, tt)
+        사람컷 = [c for c in 컷들 if any(k.사람있음(d, "컷") for d in 읽은.토막(c)) and 시간.get(c, (None, None))[0] is not None and (시간[c][1] or 0) > 0.3]
 
         def 움직임재기(c):
             t, dur = 시간[c]

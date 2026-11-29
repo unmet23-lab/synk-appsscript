@@ -2759,7 +2759,7 @@ import sys, json, importlib.util
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 틀 = json.load(open(sys.argv[2], encoding="utf-8"))
-print(json.dumps({"판정": [m.감정자리판정(*x)[0] for x in json.loads(sys.argv[3])], "자리": sorted(m.감정자리컷(틀)), "선": m.감정자리아래선}, ensure_ascii=False))
+print(json.dumps({"판정": [m.감정자리판정(*x, 사람수=1)[0] for x in json.loads(sys.argv[3])], "자리": sorted(m.감정자리컷(틀)), "선": m.감정자리아래선}, ensure_ascii=False))
 `;
   const 물음 = [[8.6, false, true], [8.6, false, false], [28, false, true], [25, false, true], [23, true, true], [28, true, true], [40, true, true], [null, false, true], [null, true, false]];
   const 답 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 읽기, 도구, 틀경로, JSON.stringify(물음)], { encoding: 'utf8' });
@@ -2779,9 +2779,10 @@ print(json.dumps({"판정": [m.감정자리판정(*x)[0] for x in json.loads(sys
     return { 코드: r.코드, 줄: r.항목들.filter((x) => x.항목 === '얼굴') };
   };
   const 새 = 돌('라면_20261120', true); const 옛 = 돌('라면_20261119', true); const 표만 = 돌('라면_20261120', false);
-  for (const x of [새, 표만]) { assert.equal(x.줄.length, 1, JSON.stringify(x.줄)); assert.equal(x.줄[0].등급, '확인'); assert.equal(x.코드, 2); }   // 감정 자리는 C2 · C3인데 C3은 손이라 재지 않는다. 표만 돌려도 시작그림 파일이 있으면 잰다
-  assert.equal(옛.줄.length, 1); assert.equal(옛.줄[0].등급, '알림'); assert.equal(옛.코드, 0);
-  assert.ok(['C2', '표'].includes(새.줄[0].컷), JSON.stringify(새.줄));
+  // 감정 자리는 C2 · C3인데 C3은 손이라 재지 않고 그 까닭을 알림 한 줄로 남긴다(면제의 흔적 — 11-29 설계 검토). 표만 돌려도 시작그림 파일이 있으면 잰다
+  for (const x of [새, 표만]) { assert.deepEqual(x.줄.map((y) => [y.컷, y.등급]), [['C2', '확인'], ['C3', '알림']], JSON.stringify(x.줄)); assert.equal(x.코드, 2); }
+  assert.deepEqual(옛.줄.map((y) => [y.컷, y.등급]), [['C2', '알림'], ['C3', '알림']]); assert.equal(옛.코드, 0);
+  assert.match(새.줄[1].글, /「감정부위」에 「손」를 적어 얼굴 폭을 재지 않았다/);
 });
 
 // ───────── T28 · T29 GPT 검수(영상감정앵글검사-20261120) 지적 GA1~GA7 · GA9 — 지적마다 고치기 전에 깨지는 판 ─────────
@@ -2816,7 +2817,7 @@ test('T28 · T29 검수 지적(표) — GA2 같은판은 바로 앞 컷과 판�
   assert.ok(걸(r.까닭_빈객체).some((g) => /^C1: 「앵글\.까닭」 칸이 비었다/.test(g)), `GA6: ${JSON.stringify(걸(r.까닭_빈객체))}`);
 });
 
-test('T28 검수 지적(그림) — GA1 시작그림을 먼저 잰다, GA3 얼굴이 여럿이고 작은 얼굴이 있으면 확인, GA4 빈 창은 창이 아니다, GA5 손 풀이는 재지 않는다, GA7 --항목 얼굴을 밝히면 --받음과 함께도 잰다, GA9 잰 값은 소수 한 자리', { skip: !파이썬 && '파이썬 없음' }, () => {
+test('T28 검수 지적(그림) — GA1 시작그림을 먼저 잰다, GA3 얼굴이 여럿이면 확인, GA4 창이 있어도 건너뛰지 않는다, GA5 손 풀이는 재지 않는다, GA7 --항목 얼굴을 밝히면 --받음과 함께도 잰다, GA9 잰 값은 소수 한 자리', { skip: !파이썬 && '파이썬 없음' }, () => {
   const dir = 임시(); const 편 = path.join(dir, '라면_20261120'); fs.mkdirSync(path.join(편, '정지'), { recursive: true }); fs.mkdirSync(path.join(편, '받음'));
   for (const n of ['C2.png', 'C2_승인.png', 'C3.png']) fs.writeFileSync(path.join(편, '정지', n), 'x');   // 고르기만 본다(재지 않는다)
   const 읽기 = String.raw`
@@ -2825,9 +2826,9 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 틀 = json.load(open(sys.argv[2], encoding="utf-8")); 편 = Path(sys.argv[3])
-def 고른(고침, 그림=True):
-    s = copy.deepcopy(틀); c = {d["cut"]: d for d in s["detail"]}; 고침(c)
-    return {cut: p.name for cut, p in m.감정자리대상(s, 편 / "정지" if 그림 else None, 편)[0]}
+def 고른(고침, 그림=True):   # 얼굴 폭을 잴 토막의 그림 — 읽은 표의 콘티 그림(감정부위가 몸 갈래인 토막은 재지 않는다)
+    s = copy.deepcopy(틀); c = {d["cut"]: d for d in s["detail"]}; 고침(c); t = m.열기(s, 편, 편 / "정지" if 그림 else None)
+    return {cut: t.콘티그림(cut).경로.name for cut, d, n, 여럿 in m.감정토막들(t) if m.감정부위(d) != "몸" and t.콘티그림(cut).경로}
 def 승인(c): c["C2"]["시작그림"] = "정지/C2_승인.png"
 def 창(v):
     def f(c): c["C2"]["창"] = v
@@ -2839,8 +2840,8 @@ print(json.dumps({
     "GA1": [고른(승인), 고른(승인, 그림=False), 고른(lambda c: None)],
     "GA4": [고른(창(None)), 고른(창({})), 고른(창("")), 고른(창({"세로": 0.62}))],
     "GA5": [고른(부위("손")), 고른(부위("손 — 입가를 가린다")), 고른(부위("입가를 가린 손")), 고른(부위("눈"))],
-    "GA3": [m.감정자리판정(x, True, True) for x in ([40.0, 10.0], [40.0, 38.0], [10.0, 8.0], 40.0, None, [])],
-    "GA3옛": m.감정자리판정([40.0, 10.0], True, False)[0],
+    "GA3": [m.감정자리판정(x, True, True, 1) for x in ([40.0, 10.0], [40.0, 38.0], [10.0, 8.0], 40.0, None, [])],
+    "GA3옛": m.감정자리판정([40.0, 10.0], True, False, 1)[0],
     "GA9": [m.감정자리판정(179 / 720 * 100, False, True), m.감정자리판정(24.96, False, True)],
 }, ensure_ascii=False))
 `;
@@ -2849,12 +2850,12 @@ print(json.dumps({
   const 값 = JSON.parse(답.stdout);
   // GA1 — 컷표의 시작그림(관문이 여는 그림)이 --그림 폴더의 <컷>.png보다 먼저다
   assert.deepEqual(값.GA1, [{ C2: 'C2_승인.png' }, { C2: 'C2_승인.png' }, { C2: 'C2.png' }]);
-  // GA4 — "창": null · {} · ""는 창이 없는 것, 값이 있는 창만 잘라 쓰는 컷이다
-  assert.deepEqual(값.GA4, [{ C2: 'C2.png' }, { C2: 'C2.png' }, { C2: 'C2.png' }, {}]);
+  // GA4 — 창이 있어도 건너뛰지 않는다(11-29 설계 검토 — 창이 있으면 자른 상자 안에서 잰다, tests/컷표읽기_읽은표.test.js 25)
+  assert.deepEqual(값.GA4, [{ C2: 'C2.png' }, { C2: 'C2.png' }, { C2: 'C2.png' }, { C2: 'C2.png' }]);
   // GA5 — 손(풀이를 붙여도)은 재지 않고, 정한 낱말이 아니면 잰다(표 검사가 건다), 눈은 얼굴이라 잰다
   assert.deepEqual(값.GA5, [{ C2: 'C2.png' }, { C2: 'C2.png' }, { C2: 'C2.png', C3: 'C3.png' }, { C2: 'C2.png', C3: 'C3.png' }]);
-  // GA3 — 얼굴이 둘이고 하나가 아래선에 못 미치면 통과가 아니라 확인, 잰 폭을 모두 적는다
-  assert.deepEqual(값.GA3.map((x) => x[0]), ['확인', '통과', '걸림', '통과', '확인', '확인']);
+  // GA3 — 얼굴이 둘이면 통과가 아니라 확인(통과는 허용 목록 — 얼굴이 하나일 때만), 잰 폭을 모두 적는다
+  assert.deepEqual(값.GA3.map((x) => x[0]), ['확인', '확인', '걸림', '통과', '확인', '확인']);
   assert.match(값.GA3[0][1], /얼굴이 2개 잡혔다\(40\.0% · 10\.0%\).*아래선 35%에 못 미치는 얼굴이 있다/);
   assert.match(값.GA3[2][1], /10\.0% · 8\.0%/);
   assert.equal(값.GA3옛, '알림');
@@ -2870,11 +2871,11 @@ print(json.dumps({
   const 표 = 쓰기(편, '컷표.json', JSON.stringify(틀읽기()));
   const r = 돌리기([표, '--그림', path.join(편, '정지'), '--받음', path.join(편, '받음'), '--항목', '얼굴', '--출력', path.join(dir, '검사')]);
   const 줄 = r.항목들.filter((x) => x.항목 === '얼굴');
-  assert.equal(줄.length, 1, `GA7: ${JSON.stringify(r.항목들)}`); assert.equal(줄[0].등급, '확인'); assert.equal(r.코드, 2);
+  assert.deepEqual(줄.map((x) => [x.컷, x.등급]), [['C2', '확인'], ['C3', '알림']], `GA7: ${JSON.stringify(r.항목들)}`); assert.equal(r.코드, 2);
 });
 
 // ───────── T28 · T29 다시 검수(영상감정앵글검사-20261120-다시1) 지적 GA1~GA8 — 지적마다 고치기 전에 깨지는 판 ─────────
-test('T28 · T29 다시 검수 지적 — 시작그림 경로는 관문 판 도구와 같게 푼다(절대 경로 · ~), 한 판은 첫 시작그림으로만, 토막마다 창을 본다, 못 읽는 창은 창이 아니다, 반올림해 넘기지 않는다, 사람 수보다 얼굴이 적으면 확인, 칸은 글로만', { skip: !파이썬 && '파이썬 없음' }, async () => {
+test('T28 · T29 다시 검수 지적 — 시작그림 경로는 관문 판 도구와 같게 푼다(절대 경로 · ~), 한 판은 첫 시작그림으로만, 창이 있어도 토막마다 잰다, 반올림해 넘기지 않는다, 사람 수와 얼굴 수가 다르면 확인, 칸은 글로만', { skip: !파이썬 && '파이썬 없음' }, async () => {
   const dir = 임시(); const 편 = path.join(dir, '라면_20261120'); fs.mkdirSync(path.join(편, '정지'), { recursive: true });
   for (const n of ['C1.png', 'C2.png', 'C2_승인.png', 'C3.png', 'C3_끝.png']) fs.writeFileSync(path.join(편, '정지', n), n);
   const 읽기 = String.raw`
@@ -2886,7 +2887,12 @@ spec = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.u
 def 표(고침):
     s = copy.deepcopy(틀); c = {d["cut"]: d for d in s["detail"]}; 고침(c, s); return s
 def 앵글걸림(고침): return [w for g, w, t in m.앵글검사(표(고침), 편) if g == "걸림" and "앵글이 앞 컷" in t]
-def 고른(고침): return {cut: p.name for cut, p in m.감정자리대상(표(고침), 편 / "정지", 편)[0]}
+def 고른(고침):
+    t = m.열기(표(고침), 편, 편 / "정지")
+    return {cut: t.콘티그림(cut).경로.name for cut, d, n, 여럿 in m.감정토막들(t) if m.감정부위(d) != "몸" and t.콘티그림(cut).경로}
+def 없는(고침):
+    t = m.열기(표(고침), 편, 편 / "정지")
+    return [cut for cut, d, n, 여럿 in m.감정토막들(t) if m.감정부위(d) != "몸" and t.콘티그림(cut).경로 is None]
 같은 = {"크기": "클로즈", "높이": "눈높이", "방향": "정면"}
 def ga1(c, s):   # C1과 C2가 같은 파일을 상대 · 절대 경로로 적고 C2에 같은판 까닭
     c["C2"]["시작그림"] = str(편 / "정지" / "C1.png"); c["C2"]["같은판"] = "한 방을 둘로 자른 컷"; c["C1"]["앵글"].update(같은); c["C2"]["앵글"].update(같은)
@@ -2903,9 +2909,9 @@ def ga8a(c, s): c["C2"]["감정자리"] = ["수아 — 놀람"]; s["사건"][0][
 def ga8b(c, s): c["C1"]["앵글"]["까닭"] = {"사유": "수아의 눈높이"}
 print(json.dumps({
     "GA1": 앵글걸림(ga1), "GA5": 앵글걸림(ga5),
-    "GA2": 고른(ga2), "GA4": [고른(ga4), m.감정자리대상(표(ga4), 편 / "정지", 편)[1]],
+    "GA2": 고른(ga2), "GA4": [고른(ga4), 없는(ga4)],
     "GA7": [고른(ga7({"세로": None})), 고른(ga7({"모름": 1})), 고른(ga7({"세로": [0.4, 0.6], "배율": 1.2}))],
-    "GA3": [m.감정자리판정(151 / 432 * 100, True, True), m.감정자리판정(35.0, True, True)],
+    "GA3": [m.감정자리판정(151 / 432 * 100, True, True, 1), m.감정자리판정(35.0, True, True, 1)],
     "GA6": [m.감정자리판정([40.0], True, True, 사람수=2), m.감정자리판정([40.0, 38.0], True, True, 사람수=2), m.감정자리판정([40.0], True, True, 사람수=1), m.감정자리판정([40.0], True, False, 사람수=2)],
     "GA8": [[t[:40] for g, w, t in m.감정자리검사(표(ga8a), 편) if g == "걸림"], [w for g, w, t in m.앵글검사(표(ga8b), 편) if g == "걸림" and "까닭" in t]],
 }, ensure_ascii=False))
@@ -2921,93 +2927,87 @@ print(json.dumps({
   assert.deepEqual(값.GA2, { C2: 'C2.png' }, 'GA2');
   // GA4 — 시작그림 칸에 적힌 파일이 없으면 「그림 없음」이다(--그림 폴더의 다른 그림을 대신 재지 않는다 — 관문 판 도구와 같다)
   assert.deepEqual(값.GA4, [{}, ['C2']], 'GA4');
-  // GA7 — 받은 뒤 검사가 못 읽는 창({"세로": null} · 모르는 칸)은 창이 아니라 잰다, 읽을 수 있는 창만 뺀다
-  assert.deepEqual(값.GA7, [{ C2: 'C2.png' }, { C2: 'C2.png' }, {}], 'GA7');
+  // GA7 — 창은 못 읽어도 · 읽어도 건너뛰지 않는다(11-29 설계 검토 — 못 읽는 창 · 옮기는 창은 그림 전체로 재고 통과를 내지 않는다)
+  assert.deepEqual(값.GA7, [{ C2: 'C2.png' }, { C2: 'C2.png' }, { C2: 'C2.png' }], 'GA7');
   // GA3 — 34.954%는 35%에 못 미친다(35.0%로 올려 통과시키지 않는다), 적는 값도 35 아래로 보인다
   assert.equal(값.GA3[0][0], '걸림'); assert.match(값.GA3[0][1], /얼굴 폭이 그림 폭의 34\.95%다/); assert.equal(값.GA3[1][0], '통과');
-  // GA6 — 컷표의 사람 수보다 잡힌 얼굴이 적으면 통과가 아니라 확인(감정을 맡은 얼굴이 안 잡혔을 수 있다), 앞선 편은 알림
-  assert.deepEqual(값.GA6.map((x) => x[0]), ['확인', '통과', '통과', '알림']);
+  // GA6 — 사람이 둘이면 얼굴이 몇 개 잡혀도 통과가 아니라 확인(감정을 맡은 얼굴이 어느 것인지 기계가 모른다), 앞선 편은 알림
+  assert.deepEqual(값.GA6.map((x) => x[0]), ['확인', '확인', '통과', '알림']);
   assert.match(값.GA6[0][1], /사람은 2명인데 얼굴은 1개만 잡혔다\(40\.0%\)/);
   // GA8 — 감정자리와 앵글.까닭은 글이다(글이 든 배열 · 객체도 칸을 채운 것이 아니다)
   assert.match(값.GA8[0][0] || '', /^사람이 나오는 편인데 감정 자리가 하나도 없다/); assert.deepEqual(값.GA8[1], ['C1']);
 });
 
-// ───────── T28 — 다른 도구와 같은 풀이인지 그 도구의 원문과 견주고(시작그림 고르기 · 창 읽기), 감정 자리를 토막 단위로 본다 ─────────
-test('T28 — 관문 판 도구 · 받은 뒤 검사의 원문과 견준다(시작그림 고르기 · 창 읽기), 감정 자리는 토막 단위, 글이 아닌 감정자리는 걸림, 얼굴 수가 사람 수와 다르면 확인', { skip: !파이썬 && '파이썬 없음' }, async () => {
+// ───────── T28 — 시작 그림 고르기 · 창 읽기는 읽은 표 한 곳이다(11-29 설계 검토의 둘째 변경 — 도구마다 원문을 견주던 시험은 원문이 하나가 되어 지웠다) ─────────
+test('T28 — 읽은 표의 콘티 그림(열다섯 경우) · 창 읽기, 감정 자리는 토막 단위, 글이 아닌 감정자리는 걸림, 얼굴이 하나가 아니면 확인', { skip: !파이썬 && '파이썬 없음' }, async () => {
   const dir = 임시(); const 편 = path.join(dir, '라면_20261120');
   for (const [폴더, 이름들] of [['정지', ['C1.png', 'C2.png', 'C2_승인.png', 'C3.png', 'C3_끝.png']], ['그림', ['C5_v1.png', 'C5_v2.png', 'C_6.png', 'C7.jpg', 'C7.png']]]) {
     fs.mkdirSync(path.join(편, 폴더), { recursive: true });
     for (const n of 이름들) fs.writeFileSync(path.join(편, 폴더, n), n);
   }
   const 읽기 = String.raw`
-import sys, json, copy, os, re, ast, math, importlib.util
+import sys, json, copy, os, importlib.util
 from pathlib import Path
 sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+spec = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); k = m.컷표읽기()
 틀 = json.load(open(sys.argv[2], encoding="utf-8")); 편 = Path(sys.argv[3]); 틀["편"]["만든날"] = "2026-11-20"
-def 떼기(파일, 이름들):   # 그 도구를 불러오지 않고(그림 라이브러리 없이도 돌게) 원문에서 함수만 떼어 돌린다
-    마당 = {"Path": Path, "os": os, "re": re, "math": math}
-    for 마디 in ast.parse(Path(파일).read_text(encoding="utf-8")).body:
-        if (isinstance(마디, ast.FunctionDef) and 마디.name in 이름들) or (isinstance(마디, ast.Assign) and any(isinstance(x, ast.Name) and x.id in 이름들 for x in 마디.targets)):
-            exec(compile(ast.Module([마디], []), str(파일), "exec"), 마당)
-    return 마당
-관문 = 떼기(sys.argv[4], {"시작그림찾기", "파일이름", "그림확장자"}); 받은뒤 = 떼기(sys.argv[5], {"창읽기"})
 정지 = 편 / "정지"; 그림 = 편 / "그림"
 os.utime(그림 / "C5_v1.png", (1e9, 1e9)); os.utime(그림 / "C5_v2.png", (1.5e9, 1.5e9))
 경우 = [("C2", {"시작그림": "정지/C2_승인.png"}, 정지), ("C2", {"시작그림": str(정지 / "C1.png")}, 정지), ("C2", {"시작그림": "~/synk-없는-폴더/C2.png"}, 정지),
         ("C2", {"시작그림": ["정지/C3.png", "정지/C3_끝.png"]}, 정지), ("C2", {"시작그림": ["", " 정지/C3.png "]}, 정지), ("C2", {"시작그림": "정지/없는.png"}, 정지),
         ("C2", {}, 정지), ("C2", {"시작그림": 7}, 정지), ("C2", {"시작그림": ""}, 정지), ("C5", {}, 그림), ("C 6", {}, 그림), ("C7", {}, 그림), ("C9", {}, 그림),
         ("C2", {}, None), ("C2", {}, 편 / "없는폴더")]
-열쇠 = lambda q: None if q is None else os.path.normcase(str(Path(q).resolve()))
-둘 = [(관문["시작그림찾기"](폴더, 컷, 줄, 편)[0], m.감정자리그림(dict(줄, cut=컷), 폴더, 편)[0]) for 컷, 줄, 폴더 in 경우]
+고름 = [k.열기({"detail": [dict(줄, cut=컷)]}, 편, 폴더).콘티그림(컷) for 컷, 줄, 폴더 in 경우]
 창들 = [None, {}, "", {"세로": 0.62}, {"세로": None}, {"모름": 1}, {"세로": [0.4, 0.6], "배율": 1.2}, {"배율": 0.5}, {"가로": True}, {"세로": "0.6"}, {"세로": [0.4]}, {"세로": 1.5},
        {"배율": [1, 2]}, {"배율": float("inf")}, [0.5], 0.62, {"가로": 0.1, "세로": 0.9, "배율": 3}, {"가로": [0, 1]}, {"배율": 1}, {"세로": [0.4, None]}, {"배율": [1, 0.5]}]
 def 표(고침):
     s = copy.deepcopy(틀); c = {d["cut"]: d for d in s["detail"]}; 고침(c, s); return s
-def 고른(고침): return {cut: q.name for cut, q in m.감정자리대상(표(고침), 정지, 편)[0]}
+def 토막들(고침):   # 감정 토막 → [(컷, 몇째)] — 창이 있어도 빠지지 않는다
+    t = m.열기(표(고침), 편, 정지); return [[cut, n] for cut, d, n, 여럿 in m.감정토막들(t) if m.감정부위(d) != "몸"]
 def 둘로(c, s, 첫, 둘째고침):   # C2를 두 토막으로 쓴다 — 토막마다 따로 고친다
     i = s["detail"].index(c["C2"]); 둘째 = copy.deepcopy(c["C2"]); 첫(c["C2"]); 둘째고침(둘째); s["detail"].insert(i + 1, 둘째)
 창 = {"세로": 0.62}
 def 자리뺌(d): d.pop("감정자리")
 def 창줌(d): d["창"] = 창
 def 자리빼고창(d): d.pop("감정자리"); d["창"] = 창
-def h3a(c, s): s["사건"][0]["압축"] = True; 둘로(c, s, 자리뺌, 창줌)          # 감정 자리를 적은 둘째 토막만 창으로 잘라 쓴다(첫 토막은 감정 자리가 아니다)
+def h3a(c, s): s["사건"][0]["압축"] = True; 둘로(c, s, 자리뺌, 창줌)          # 감정 자리를 적은 둘째 토막만 창으로 잘라 쓴다
 def h3b(c, s): s["사건"][0]["감정"] = "C2#2"; 둘로(c, s, 자리뺌, 자리빼고창)    # 사건 표가 둘째 토막을 가리키고 그 토막만 창
 def h3c(c, s): s["사건"][0]["감정"] = "C2#2"; 둘로(c, s, 자리빼고창, 자리뺌)    # 사건 표가 둘째 토막을 가리키고 첫 토막만 창
-def h3d(c, s): 둘로(c, s, 창줌, lambda d: d.update(인물=d["인물"] + ["엄마"]))   # 첫 토막은 창, 재는 둘째 토막에 사람이 둘
+def h3d(c, s): 둘로(c, s, 창줌, lambda d: d.update(인물=d["인물"] + ["엄마"]))   # 첫 토막은 창, 둘째 토막에 사람이 둘
 def h3e(c, s): 둘로(c, s, lambda d: None, lambda d: d.update(감정부위="입가를 가린 손"))
 def h3f(c, s): 둘로(c, s, lambda d: (d.pop("감정자리"), d.update(인물=[])), 자리뺌)   # 사건 표가 가리키는 첫 토막에 사람이 없다 — 그 컷의 사람 토막을 잰다
 def h4(c, s): c["C2"]["감정자리"] = ["수아 — 놀람"]                             # 사건 표가 C2를 가리켜 감정 자리는 있다 — 그래도 칸은 글이어야 한다
+t3d = m.열기(표(h3d), 편, 정지)
 print(json.dumps({
-    "H1": [i for i, (a, b) in enumerate(둘) if 열쇠(a) != 열쇠(b)], "H1관문": [a.name if a else None for a, b in 둘],
-    "H2": [i for i, v in enumerate(창들) if isinstance(받은뒤["창읽기"](v), dict) != m._창있음(v)], "H2수": sum(isinstance(받은뒤["창읽기"](v), dict) for v in 창들),
-    "H3": [고른(h3a), 고른(h3b), 고른(h3c), m._감정잴토막(표(h3d))["C2"]["인물"], [w for g, w, t in m.감정자리검사(표(h3e), 편) if g == "걸림" and "정한 낱말이 아니다" in t], 고른(h3f)],
+    "H1": [g.경로.name if g.경로 else None for g in 고름], "H1어디": [g.어디서 for g in 고름],
+    "H2수": sum(isinstance(k.창읽기(v), dict) for v in 창들),
+    "H3": [토막들(h3a), 토막들(h3b), 토막들(h3c), [k.사람(d, "컷") for cut, d, n, 여럿 in m.감정토막들(t3d) if cut == "C2"],
+           [w for g, w, t in m.감정자리검사(표(h3e), 편) if g == "걸림" and "정한 낱말이 아니다" in t], 토막들(h3f)],
     "H4": [[w, t[:14]] for g, w, t in m.감정자리검사(표(h4), 편) if g == "걸림"],
-    "H5": [m.감정자리판정(24.99996, False, True), m.감정자리판정(34.9999, True, True), m.감정자리판정(25.0, False, True)],
+    "H5": [m.감정자리판정(24.99996, False, True, 1), m.감정자리판정(34.9999, True, True, 1), m.감정자리판정(25.0, False, True, 1)],
     "H6": [m.감정자리판정([40.0, 38.0], True, True, 사람수=1), m.감정자리판정([40.0, 38.0], True, True, 사람수=2), m.감정자리판정([40.0, 38.0], True, True)],
 }, ensure_ascii=False))
 `;
-  const 도구폴더 = path.dirname(도구);
-  const 답 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 읽기, 도구, 틀경로, 편, path.join(도구폴더, '영상관문판.py'), path.join(도구폴더, '받은뒤검사.py')], { encoding: 'utf8' });
+  const 답 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 읽기, 도구, 틀경로, 편], { encoding: 'utf8' });
   assert.equal(답.status, 0, 답.stderr);
   const 값 = JSON.parse(답.stdout);
-  // 시작그림 고르기 — 굽기 전 관문의 판 도구(tools/영상관문판.py 시작그림찾기)가 여는 그림과 열다섯 경우 모두 같다(칸의 첫 장 · 절대 경로 · ~ · 없는 파일 · 칸이 빈 컷의 <컷>.png · 파일 이름으로 바꾼 컷 · 가장 새 판)
-  assert.deepEqual(값.H1, [], `관문 판 도구와 다른 경우: ${값.H1}`);
-  assert.deepEqual(값.H1관문, ['C2_승인.png', 'C1.png', null, 'C3.png', 'C3.png', null, 'C2.png', 'C2.png', 'C2.png', 'C5_v2.png', 'C_6.png', 'C7.png', null, null, null]);
-  // 창 읽기 — 받은 뒤 검사(tools/받은뒤검사.py 창읽기)가 창으로 읽는 값만 T28도 창으로 본다
-  assert.deepEqual(값.H2, [], `받은 뒤 검사와 다른 창: ${값.H2}`); assert.equal(값.H2수, 6);
-  // 감정 자리는 토막 단위 — 감정 토막이 창으로 잘라 쓰면 재지 않고(다른 토막이 안 잘라도), 감정 토막이 안 자르면 잰다. 사건 표의 「C2#2」는 둘째 토막이다
-  assert.deepEqual(값.H3.slice(0, 3), [{}, {}, { C2: 'C2.png' }]);
-  assert.deepEqual(값.H3[3], ['수아', '엄마'], '사람 수는 재는 토막에서 센다');
+  // 콘티 그림 — 칸의 첫 장 · 절대 경로 · ~ · 없는 파일(다른 그림으로 넘어가지 않는다) · 칸이 빈 컷의 <컷>.png · 파일 이름으로 바꾼 컷 · 가장 새 판. 관문 판 도구 · 꾸러미 · T28이 이 한 곳에서 받는다
+  assert.deepEqual(값.H1, ['C2_승인.png', 'C1.png', null, 'C3.png', 'C3.png', null, 'C2.png', 'C2.png', 'C2.png', 'C5_v2.png', 'C_6.png', 'C7.png', null, null, null]);
+  assert.deepEqual(값.H1어디, ['칸', '칸', '칸', '칸', '칸', '칸', '폴더', '폴더', '폴더', '새판', '폴더', '폴더', null, null, null]);
+  // 창 읽기 — 받은 뒤 검사와 같은 함수(tools/lib/컷표읽기.py 창읽기)
+  assert.equal(값.H2수, 6);
+  // 감정 자리는 토막 단위 — 창으로 잘라 쓰는 토막도 잰다(자른 상자 안에서). 사건 표의 「C2#2」는 둘째 토막이다
+  assert.deepEqual(값.H3.slice(0, 3), [[['C2', 2]], [['C2', 2]], [['C2', 2]]]);
+  assert.deepEqual(값.H3[3], [['수아'], ['수아', '엄마']], '사람 수는 토막마다 센다');
   assert.deepEqual(값.H3[4], ['C2'], '둘째 감정 토막의 감정부위도 본다');
-  assert.deepEqual(값.H3[5], { C2: 'C2.png' }, '가리킨 토막에 사람이 없으면 그 컷의 사람 토막을 잰다(조용히 빠지지 않는다)');
+  assert.deepEqual(값.H3[5], [['C2', 2]], '가리킨 토막에 사람이 없으면 그 컷의 사람 토막을 잰다(조용히 빠지지 않는다)');
   // 글이 아닌 감정자리는 다른 감정 자리가 있어도 걸림
   assert.deepEqual(값.H4, [['C2', '「감정자리」는 글로 적는다']]);
   // 아래선에 아주 조금 못 미치는 값 — 걸림이고, 적은 값이 아래선으로 올라가 보이지 않는다
   assert.equal(값.H5[0][0], '걸림'); assert.match(값.H5[0][1], /얼굴 폭이 그림 폭의 24\.9%다/);
   assert.equal(값.H5[1][0], '걸림'); assert.match(값.H5[1][1], /얼굴 폭이 그림 폭의 34\.9999%다/); assert.equal(값.H5[2][0], '통과');
-  // 잡힌 얼굴이 사람 수보다 많아도 확인(적을 때와 같다 — 어느 얼굴이 감정을 맡았는지 눈이 본다), 사람 수를 모르면 통과
-  assert.deepEqual(값.H6.map((x) => x[0]), ['확인', '통과', '통과']);
+  // 통과는 허용 목록 — 얼굴이 둘이면 사람 수와 같아도 · 모르면 확인
+  assert.deepEqual(값.H6.map((x) => x[0]), ['확인', '확인', '확인']);
   assert.match(값.H6[0][1], /사람은 1명인데 얼굴은 2개가 잡혔다\(40\.0% · 38\.0%\)/);
 });
 

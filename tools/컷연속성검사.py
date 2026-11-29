@@ -1083,9 +1083,10 @@ def 화면밖소품동작(seq, 폴더=None):
     return out
 
 
-def 관문결과검사(seq, 표경로, 컷들, 판수):
+def 관문결과검사(seq, 표경로, 컷들, 판수, 그림폴더=None):
     """광고 · 공모전 · 포트폴리오 편(편.분야)의 판을 내기 전에 굽기 전 검수(/굽기전검수) 결과가 그 컷을 「그대로」로 봤는지 → [(등급, 글)].
-    결과는 <편>/검수/굽기전_*/결과.json(나중 결과가 앞 결과를 덮는다 · 「다시」 포함). 검수 뒤에 그 컷의 시작 그림이 바뀌었으면 본 것이 아니다.
+    결과는 <편>/검수/굽기전_*/결과.json(나중 결과가 앞 결과를 덮는다 · 「다시」 포함). 검수 뒤에 그 컷의 시작 그림이 바뀌었으면 본 것이 아니다 —
+    그 그림은 관문 판 도구가 연 그림이다(읽은 표의 콘티 그림 · 칸이 비면 그림폴더, 기본은 관문 판 도구와 같은 <편>/정지).
     판 둘 이하(첫 시험 · 다시 낸 한두 판)는 주의, 셋부터 걸림(편 날짜 문은 _경계등급)."""
     편 = seq.get("편") if isinstance(seq.get("편"), dict) else {}
     폴더 = Path(표경로).resolve().parent
@@ -1105,16 +1106,15 @@ def 관문결과검사(seq, 표경로, 컷들, 판수):
         for x in r.get("컷별") or []:
             if isinstance(x, dict) and x.get("cut"):
                 판정[x["cut"]] = str(x.get("판정") or ""); 때[x["cut"]] = f.stat().st_mtime
-    det = {d.get("cut"): d for d in seq.get("detail") or [] if isinstance(d, dict)}
+    읽은 = 열기(seq, 폴더, 그림폴더 or 폴더 / "정지")
     못봄, 고칠것, 바뀜 = [], [], []
     for c in 컷들:
         if c not in 판정:
             못봄.append(c); continue
         if 판정[c] != "그대로":
             고칠것.append(f"{c}({판정[c]})"); continue
-        그림 = str((det.get(c) or {}).get("시작그림") or "")
-        p = Path(그림) if 그림 and Path(그림).is_absolute() else 폴더 / 그림
-        if 그림 and p.exists() and p.stat().st_mtime > 때[c]:
+        p = 읽은.콘티그림(c).경로
+        if p is not None and p.stat().st_mtime > 때[c]:
             바뀜.append(c)
     if not (못봄 or 고칠것 or 바뀜): return []
     등급 = "주의" if 판수 <= 2 else _경계등급(seq, 폴더)
@@ -1167,16 +1167,15 @@ def 지시문검수결과검사(seq, 폴더, 판들):
     elif 날 is not None: 등급 = "주의"   # 11-24까지 시작해 진행 중인 편 — 막지 않고 알린다
     else: return []   # 날짜를 못 읽는 편(편 폴더 이름 끝 _YYYYMMDD도 「편.만든날」도 없는 옛 편 · 시험 표)은 보지 않는다
     기록 = 지시문검수기록(폴더)
-    det = {d.get("cut"): d for d in seq.get("detail") or [] if isinstance(d, dict)}
+    k = 컷표읽기(); 읽은 = 열기(seq, 폴더)
 
     def 바뀐그림(컷들, 때):
         out = []
         for c in 컷들:
-            for 칸 in ("시작그림", "끝그림"):
-                v = (det.get(c) or {}).get(칸)
-                if 빈칸(v): continue
-                p = Path(str(v)); p = p if p.is_absolute() else Path(폴더) / p
-                if p.is_file() and p.stat().st_mtime > 때: out.append(f"{c} {칸}")
+            for 칸 in ("시작그림", "끝그림"):   # 그 컷의 모든 토막 · 목록의 모든 장(읽은 표의 그림경로 — ~ · 절대 경로 · 편 폴더 기준)
+                for v in dict.fromkeys(v for d in 읽은.토막(c) for v in k.그림글들(d, 칸)):
+                    p = k.그림경로(v, 폴더)
+                    if p is not None and p.is_file() and p.stat().st_mtime > 때: out.append(f"{c} {칸}"); break
         return out
     out = []
     for 이름, 글, 컷들 in 판들:
@@ -1214,9 +1213,9 @@ def 판정보(판, seq=None):
     컷들 = (판의컷(seq, 판id, 판.get("컷")) or (판의컷(seq, 폴더) if 폴더 else [])) if seq else []
     인물 = 판.get("인물") if isinstance(판.get("인물"), list) else None
     실내컷 = {d["cut"] for d in (seq or {}).get("detail", []) if d.get("실내")}
-    if 컷들 and 틀둘(seq):
-        목록 = [d.get("인물") for d in seq.get("detail") or [] if d.get("cut") in 컷들]
-        if 목록 and all(isinstance(x, list) for x in 목록): 인물 = list(dict.fromkeys(n for x in 목록 for n in x if isinstance(n, str)))
+    if 컷들 and 틀둘(seq):   # 그 판에 보이는 사람 — 읽은 표의 「컷」 사람(인물 ∪ 그림인물 ∪ 끝그림인물). 깨진 칸이 있으면 모름(글에서 짐작)
+        목록 = [컷표읽기().사람(d, "컷") for d in seq.get("detail") or [] if isinstance(d, dict) and d.get("cut") in 컷들]
+        if 목록 and all(isinstance(x, list) for x in 목록): 인물 = list(dict.fromkeys(n for x in 목록 for n in x))
     실내 = True if (판.get("실내") is True or any(c in 실내컷 for c in 컷들)) else (False if 판.get("실내") is False else None)
     박자최소 = 2 if (컷들 and 틀둘(seq) and 인물) else 1   # 컷표에 이어진 사람 판 — 표의 「연기」 박자(둘 이상)가 ACTION에 옮겨졌는지
     return dict(컷들=컷들, 인물=인물, 소리만=소리만, 실내=실내, 프리비즈=bool(re.match(r"pv[\d-]", str(판id or ""))), 박자최소=박자최소)
@@ -1329,13 +1328,14 @@ def 사건표검사(seq, r):
         r.더함("사건", "표", "확인", "사건 표가 없다 — 사건(처음 하는 일 · 망설임 · 놀람 · 건넴 · 발견)마다 넓게 · 감정 · 행동 · 결과 컷을 적는다(없으면 사건: [] · 점검표 33)"); return
     if not isinstance(사건들, list):   # 꼴 관문 없이 도는 실행(--항목 사건)에서도 말없이 지나가지 않는다(11-21 GPT 다시 검수 GA3)
         r.더함("사건", "표", "걸림", f"「사건」은 목록으로 적는다 — 지금은 {컷표읽기().꼴이름(사건들)}이다(없으면 사건: [])"); return
-    시각, 적힌 = {}, {}   # 「A11」은 첫 토막, 「A11#2」는 둘째 토막. 시각은 수로 읽은 값(못 읽으면 None), 적힌은 표에 적힌 그대로(보이는 글)
-    for d in det:
-        if not isinstance(d, dict) or not isinstance(d.get("cut"), str): continue
-        n = sum(1 for k in 시각 if k.startswith(d["cut"] + "#")) + 1
-        t = 유한수(d.get("t"))   # 숫자를 적은 글도 수로 견준다 — 날것을 견주면 글 순서로 정렬하거나 죽는다(11-21 GPT 검수 GA4 · GA5)
-        for k in (d["cut"], f"{d['cut']}#{n}"):
-            if k not in 시각: 시각[k] = t; 적힌[k] = d.get("t")
+    읽은 = 열기(seq)   # 「A11」은 첫 토막, 「A11#2」는 둘째 토막 — 토막 번호는 읽은 표의 가리킨토막() 한 곳에서 읽는다(T28 · 소리 반응과 같은 토막)
+    시각, 적힌 = {}, {}   # 시각은 수로 읽은 값(못 읽으면 None), 적힌은 표에 적힌 그대로(보이는 글). 가리킨 토막이 없으면 열쇠가 없다
+    for ev in 사건들:
+        for k in ("넓게", "감정", "행동", "결과"):
+            v = ev.get(k) if isinstance(ev, dict) else None
+            if not (isinstance(v, str) and v) or v in 시각: continue
+            _컷, _n, d, _탈 = 읽은.가리킨토막(v)
+            if d is not None: 시각[v] = 유한수(d.get("t")); 적힌[v] = d.get("t")   # 숫자를 적은 글도 수로 견준다 — 날것을 견주면 글 순서로 정렬하거나 죽는다(11-21 GPT 검수 GA4 · GA5)
     for i, ev in enumerate(사건들):
         if not isinstance(ev, dict):   # 틀린 줄은 걸림으로 남기고 읽을 수 있는 줄은 계속 본다
             r.더함("사건", "표", "걸림", f"사건 {i + 1}번째 줄이 객체({{\"이름\": …}})가 아니다 — 지금은 {컷표읽기().꼴이름(ev)}이다"); continue
@@ -1382,16 +1382,20 @@ def 반응시각(seq, ev):
     if ev.get("반응t") is not None:   # 적어 둔 값은 그대로 읽는다 — 읽을 수 없으면 반응 컷으로 바꿔 읽지 않고 걸림이다(11-21 GPT 다시 검수 GA2)
         rt = 유한수(ev.get("반응t"))
         return (rt, f"{ev['반응t']}s") if rt is not None else (None, "「반응t」를 읽을 수 없다 — 초(수)로 적는다")
-    cut = ev.get("반응"); n = 1
+    글 = str(ev.get("반응"))
     if ev.get("반응번째") is not None:   # 안 적었을 때만 첫 토막이다. 적었으면 1부터 세는 정수이고 그 토막이 있어야 한다
         x = 유한수(ev.get("반응번째"))
         if x is None or x < 1 or x != int(x): return None, f"「반응번째」는 1부터 세는 정수로 적는다 — 지금은 {ev.get('반응번째')!r}"
-        n = int(x)
-    tokes = [d for d in seq.get("detail") or [] if isinstance(d, dict) and d.get("cut") == cut]
-    if not tokes or n > len(tokes): return None, f"컷 {cut} 없음" + (f"(토막 {len(tokes)}개 — {n}번째 토막이 없다)" if tokes else "")
-    t = 유한수(tokes[n - 1].get("t"))
+        이름, 샵, 번 = 글.partition("#")
+        if 샵 and 번.strip() != str(int(x)): return None, f"「반응」 {글}과 「반응번째」 {int(x)}가 서로 다른 토막을 가리킨다 — 하나만 적는다"
+        글 = f"{이름.strip()}#{int(x)}"
+    cut, n, d, 탈 = 열기(seq).가리킨토막(글)   # 「C2#2」는 둘째 토막 — 사건 표 · T28과 같은 곳에서 읽는다
+    if d is None:
+        토막수 = len(열기(seq).토막(cut))
+        return None, f"컷 {cut} 없음" + (f"(토막 {토막수}개 — {n}번째 토막이 없다)" if 토막수 and n else f"({탈})" if 토막수 else "")
+    t = 유한수(d.get("t"))
     if t is None: return None, f"컷 {cut}의 「t」(시작 시각)를 읽을 수 없다"
-    return t, f"{cut} 시작 {tokes[n - 1]['t']}s"
+    return t, f"{cut} 시작 {d.get('t')}s"
 
 
 def 소리표검사(seq, r, 간격=(0.6, 1.0), 영상=None):
@@ -1548,18 +1552,13 @@ def 얹었나(법, 엄격=False, 말=None):
 
 
 def 편날짜(seq, 폴더=None):
-    """컷표의 편 날짜(YYYYMMDD) — 편 폴더(컷표가 든 폴더와 그 위 두 층) 이름 끝의 _YYYYMMDD, 없으면 「편.만든날」(YYYY-MM-DD · YYYYMMDD). 못 읽으면 None"""
-    if 폴더 is not None:
-        d = Path(폴더)
-        for _ in range(3):
-            if d.name == "마케팅": break
-            m = re.search(r"_(\d{8})$", d.name)
-            if m: return m.group(1)
-            if d.parent == d: break
-            d = d.parent
-    편 = seq.get("편") if isinstance(seq.get("편"), dict) else {}
-    m = re.fullmatch(r"\s*(\d{4})-?(\d{2})-?(\d{2})\s*", str(편.get("만든날") or ""))
-    return "".join(m.groups()) if m else None
+    """컷표의 편 날짜(YYYYMMDD) — tools/lib/컷표읽기.py의 편날짜(편 폴더 이름 끝 _YYYYMMDD, 없으면 「편.만든날」). 못 읽으면 None"""
+    return 컷표읽기().편날짜(seq, 폴더)
+
+
+def 열기(seq, 폴더=None, 그림폴더=None):
+    """읽은 표(tools/lib/컷표읽기.py 열기) — 사람 · 시작 그림 · 판 · 토막 · 창을 네 도구가 이 한 곳에서 받는다(11-29 설계 검토의 둘째 변경)"""
+    return 컷표읽기().열기(seq, 폴더, 그림폴더)
 
 
 def _파일내용열쇠(p):
@@ -2177,36 +2176,6 @@ def _글있음(v):
     return isinstance(v, str) and bool(v.strip())
 
 
-def 시작그림경로(d, 폴더=None):
-    """컷의 「시작그림」 칸이 가리키는 파일 → (경로 | None, 칸에 적혔나). 굽기 전 관문의 판 도구(tools/영상관문판.py 시작그림찾기)와 같은 풀이다 —
-    목록이면 첫 장, ~는 홈 폴더, 상대 경로는 편 폴더 기준. 칸에 적었는데 그 파일이 없으면 (None, True)이고 다른 그림으로 넘어가지 않는다."""
-    import os
-    for v in 시작그림들(d)[:1]:
-        q = Path(os.path.expanduser(v)); q = q if q.is_absolute() or 폴더 is None else Path(폴더) / q
-        return (q.resolve() if q.is_file() else None), True
-    return None, False
-
-
-def _시작그림열쇠(d, 폴더=None):
-    """두 컷이 같은 시작 그림을 쓰는지 견줄 열쇠 — 첫 장만 보고, 경로를 풀어 견준다(「정지/C1.png」와 그 절대 경로는 같은 그림이다). 칸이 비면 None."""
-    import os
-    for v in 시작그림들(d)[:1]:
-        q = Path(os.path.expanduser(v))
-        if q.is_absolute() or 폴더 is not None: return os.path.normcase(str((q if q.is_absolute() else Path(폴더) / q).resolve()))
-        return _그림열쇠(v)
-    return None
-
-
-def _창있음(v):
-    """컷의 「창」이 읽을 수 있는 창인가 — tools/받은뒤검사.py가 읽는 꼴만 창이다: 비지 않은 객체, 칸은 가로 · 세로 · 배율뿐,
-    가로 · 세로는 0~1의 수 하나나 [처음, 끝], 배율은 1 이상의 수 하나나 [처음, 끝]. null · {} · {"세로": null} · 모르는 칸은 창이 아니다."""
-    import math
-    if not isinstance(v, dict) or not v or any(k not in ("가로", "세로", "배율") for k in v): return False
-    수 = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
-    둘 = lambda x, 맞나: 맞나(x) if 수(x) else isinstance(x, list) and len(x) == 2 and all(수(y) and 맞나(y) for y in x)
-    return all(둘(v.get(k, 0.5), lambda y: 0 <= y <= 1) for k in ("가로", "세로")) and 둘(v.get("배율", 1), lambda y: y >= 1)
-
-
 def 감정부위(d):
     """컷의 「감정부위」 → "얼굴" | "몸" | None(정한 낱말이 아님). 비었으면 얼굴. 맨 앞 낱말이 정한 낱말과 꼭 같아야 한다 —
     「손 — 입가를 가린다」는 손이고, 「입가를 가린 손」은 정한 낱말이 아니다(글 속 낱말을 찾아 가르지 않는다 · 11-20 GPT 검수 GA5)."""
@@ -2218,47 +2187,41 @@ def 감정부위(d):
 
 
 def _사람컷(seq):
-    return [d for d in seq.get("detail") or [] if isinstance(d, dict) and isinstance(d.get("인물"), list) and any(isinstance(n, str) and n.strip() for n in d["인물"])]
+    """사람이 나오는 컷 줄 — 읽은 표의 「컷」 사람(인물 ∪ 그림인물 ∪ 끝그림인물 · 깨진 칸은 사람 있음)으로 가른다"""
+    k = 컷표읽기()
+    return [d for d in seq.get("detail") or [] if isinstance(d, dict) and k.사람있음(d, "컷")]
+
+
+def _감정가리킴(seq):
+    """사건 표의 「감정」(압축 사건은 뺌) → [(사건 이름, 적은 글)]"""
+    return [(한칸(ev.get("이름") or "?")[:16], ev["감정"].strip()) for ev in (seq.get("사건") if isinstance(seq.get("사건"), list) else [])
+            if isinstance(ev, dict) and ev.get("압축") is not True and isinstance(ev.get("감정"), str) and ev["감정"].strip()]
 
 
 def 감정자리컷(seq):
     """감정 자리 → {컷 이름: 무엇}. 사건 표의 「감정」 컷(「A11#2」는 A11 · 압축 사건은 뺌)과 컷에 「감정자리」를 적은 컷."""
-    out = {}
-    for ev in seq.get("사건") if isinstance(seq.get("사건"), list) else []:
-        if isinstance(ev, dict) and ev.get("압축") is not True and isinstance(ev.get("감정"), str) and ev["감정"].strip():
-            out.setdefault(ev["감정"].split("#")[0].strip(), f"사건 「{한칸(ev.get('이름') or '?')[:16]}」의 감정 컷")
+    out = {}; 읽은 = 열기(seq)
+    for 이름, 글 in _감정가리킴(seq): out.setdefault(읽은.가리킨토막(글)[0], f"사건 「{이름}」의 감정 컷")
     for d in seq.get("detail") or []:
         if isinstance(d, dict) and _글있음(d.get("감정자리")): out[str(d.get("cut"))] = 한칸(d["감정자리"])[:30]
     return out
 
 
-def _감정토막(seq):
+def _감정토막(seq, 읽은=None):
     """감정 자리인 토막 → {컷: [그 컷의 감정 토막 줄, …]}(컷표 순서 · 사람이 나오는 토막만). 「감정자리」를 적은 토막과 사건 표의 「감정」이 가리키는 토막이다 —
-    「A11」은 첫 토막, 「A11#2」는 둘째 토막. 사건 표가 없는 토막 번호나 사람이 없는 토막을 가리키면 그 컷의 사람 토막을 다 본다."""
-    자리 = 감정자리컷(seq); 가리킴 = {}
-    for ev in seq.get("사건") if isinstance(seq.get("사건"), list) else []:
-        if isinstance(ev, dict) and ev.get("압축") is not True and isinstance(ev.get("감정"), str) and ev["감정"].strip():
-            이름, _, 번 = ev["감정"].partition("#")
-            가리킴.setdefault(이름.strip(), set()).add(int(번) if 번.strip().isdecimal() else 1)
-    토막 = {}
-    for d in seq.get("detail") or []:
-        if isinstance(d, dict): 토막.setdefault(str(d.get("cut")), []).append(d)
-    사람 = {id(d) for d in _사람컷(seq)}; out = {}
-    for cut, 줄들 in 토막.items():
-        if cut not in 자리: continue
-        고름 = [d for n, d in enumerate(줄들, 1) if _글있음(d.get("감정자리")) or n in 가리킴.get(cut, ())]
-        고름 = [d for d in (고름 or 줄들) if id(d) in 사람] or [d for d in 줄들 if id(d) in 사람]   # 가리킨 토막에 사람이 없으면 그 컷의 사람 토막을 본다
-        if 고름: out[cut] = 고름
-    return out
-
-
-def _감정잴토막(seq):
-    """얼굴 폭을 잴 토막 → {컷: 토막 줄}. 그 컷의 감정 토막 가운데 읽을 수 있는 「창」으로 잘라 쓰지 않고(_창있음) 「감정부위」가 몸 갈래가 아닌 첫 토막.
-    그런 토막이 없는 컷은 재지 않는다(감정 토막이 잘라 쓰는 토막뿐이면 옆 토막이 안 잘라도 재지 않는다)."""
+    토막 번호는 읽은 표의 가리킨토막()이 읽는다(「A11」은 첫 토막, 「A11#2」는 둘째 토막 · 없는 번호는 사건 표 검사가 건다).
+    가리킨 토막이 없거나 사람이 없는 토막을 가리키면 그 컷의 사람 토막을 다 본다(조용히 빠지지 않는다)."""
+    읽은 = 읽은 or 열기(seq); 자리 = 감정자리컷(seq); 가리킴 = {}
+    for _이름, 글 in _감정가리킴(seq):
+        cut, _n, d, _탈 = 읽은.가리킨토막(글)
+        가리킴.setdefault(cut, set()).add(id(d) if d is not None else None)
     out = {}
-    for cut, 줄들 in _감정토막(seq).items():
-        for d in 줄들:
-            if not _창있음(d.get("창")) and 감정부위(d) != "몸": out[cut] = d; break
+    for cut in 읽은.컷들:
+        if cut not in 자리: continue
+        줄들 = 읽은.토막(cut)
+        고름 = [d for d in 줄들 if _글있음(d.get("감정자리")) or id(d) in 가리킴.get(cut, ())]
+        고름 = [d for d in (고름 or 줄들) if 읽은.사람있음(d, "컷")] or [d for d in 줄들 if 읽은.사람있음(d, "컷")]   # 가리킨 토막에 사람이 없으면 그 컷의 사람 토막을 본다
+        if 고름: out[cut] = 고름
     return out
 
 
@@ -2295,11 +2258,13 @@ def _앵글값(d):
     return (tuple(값) if len(값) == 3 else None), 빠짐, 밖
 
 
-def 앵글검사(seq, 폴더=None):
-    """T29 — 컷마다 「앵글」(크기 · 높이 · 방향 · 까닭)을 적고, 이웃 컷과 세 칸이 모두 같으면 걸림(50) → [(등급, 어디, 글)]. 까닭과 낱말은 위 머리말."""
+def 앵글검사(seq, 폴더=None, 그림폴더=None, 읽은=None):
+    """T29 — 컷마다 「앵글」(크기 · 높이 · 방향 · 까닭)을 적고, 이웃 컷과 세 칸이 모두 같으면 걸림(50) → [(등급, 어디, 글)]. 까닭과 낱말은 위 머리말.
+    한 판은 읽은 표에서 본다(판이 같거나 콘티 그림이 같다 — 파일 지문). 틀검사가 편 폴더 · 그림 폴더로 연 표를 넘긴다(관문 판 도구가 여는 그림과 같은 그림)."""
     det = [d for d in seq.get("detail") or [] if isinstance(d, dict)]
     if not det: return []
-    날짜 = 편날짜(seq, 폴더); 센 = "걸림" if (날짜 and 날짜 >= 감정앵글부터) else "주의"
+    읽은 = 읽은 or 열기(seq, 폴더, 그림폴더)
+    날짜 = 읽은.편날짜; 센 = "걸림" if (날짜 and 날짜 >= 감정앵글부터) else "주의"
     낱말글 = " / ".join(f"{k}: {' · '.join(v)}" for k, v in 앵글낱말.items())
     읽음 = [_앵글값(d) for d in det]; out = []
     없는 = [d.get("cut", "?") for d, (값, 빠짐, 밖) in zip(det, 읽음) if 빠짐]
@@ -2311,26 +2276,40 @@ def 앵글검사(seq, 폴더=None):
         for k, 글 in 밖: out.append((센, cut, f"「앵글.{k}」의 「{글}」은 정한 낱말이 아니다 — {' · '.join(앵글낱말[k])} 가운데 하나로 시작한다(뒤에 풀이를 붙여도 된다)(50)"))
         if 값 is not None and not _글있음((d.get("앵글") or {}).get("까닭")):
             out.append((센, cut, "「앵글.까닭」 칸이 비었다 — 왜 이 크기 · 높이 · 방향인지 한 줄로 적는다(누구의 눈으로 보나 · 앞뒤 컷과 무엇을 잇나 · 그 순간 무엇을 크게 보이나)(50)"))
-    판 = lambda d: d["판"].strip() if isinstance(d.get("판"), str) and d["판"].strip() else str(d.get("cut"))
-    한판 = lambda a, b: 판(a) == 판(b) or (_시작그림열쇠(a, 폴더) is not None and _시작그림열쇠(a, 폴더) == _시작그림열쇠(b, 폴더))
-    # 이어 찍은 컷이거나, 「같은판」을 밝힌 컷이 바로 앞 컷과 한 판(같은 「판」 · 같은 첫 시작 그림 — 관문 판 도구가 여는 그림)을 나눠 쓸 때만 뺀다 — 떨어진 컷과 판을 나누는 것은 이웃 비교를 건너뛸 까닭이 아니다(GA2)
+    판 = 읽은.판
+    def 한판(a, b):
+        if 판(a) == 판(b): return True
+        if not (isinstance(a.get("cut"), str) and isinstance(b.get("cut"), str)): return False
+        ka, kb = 읽은.그림열쇠(a["cut"]), 읽은.그림열쇠(b["cut"])
+        return ka is not None and ka == kb   # 폴더를 모르는 실행은 글 열쇠로 견준다 — 같은 그림이어도 다르게 보면 걸림 쪽이다
+    # 이어 찍은 컷이거나, 「같은판」을 밝힌 컷이 바로 앞 컷과 한 판(같은 판 · 같은 콘티 그림 — 관문 판 도구가 여는 그림)을 나눠 쓸 때만 뺀다 — 떨어진 컷과 판을 나누는 것은 이웃 비교를 건너뛸 까닭이 아니다(GA2)
     이어 = lambda 앞, d: d.get("이어찍기") is True or (같은판밝힘(d) and 한판(앞, d))
+    # 같은 컷의 이은 토막은 한 컷이다 — 컷 덩이(첫 줄 · 끝 줄 · 첫 값 · 끝 값)로 이웃을 견주고 비율을 센다(11-20 GPT 검수 다시2 GA1 · 타당성 다시1 GA8)
+    덩이 = []
+    for d, 값 in zip(det, (x[0] for x in 읽음)):
+        if 덩이 and 덩이[-1]["컷"] == d.get("cut"): 덩이[-1].update(끝줄=d, 끝값=값 if 값 is not None else 덩이[-1]["끝값"]); 덩이[-1]["값들"].append(값)
+        else: 덩이.append({"컷": d.get("cut"), "첫줄": d, "끝줄": d, "첫값": 값, "끝값": 값, "값들": [값]})
+    for x in 덩이:
+        if x["첫값"] is None: x["첫값"] = next((v for v in x["값들"] if v is not None), None)
     둘같음 = []
-    for i in range(1, len(det)):
-        a, b = 읽음[i - 1][0], 읽음[i][0]
-        if a is None or b is None or 이어(det[i - 1], det[i]) or det[i].get("cut") == det[i - 1].get("cut"): continue
+    for i in range(1, len(덩이)):
+        앞, 뒤 = 덩이[i - 1], 덩이[i]; a, b = 앞["끝값"], 뒤["첫값"]
+        if a is None or b is None or 이어(앞["끝줄"], 뒤["첫줄"]): continue
         if a == b:
-            out.append((센, det[i].get("cut", "?"), f"앵글이 앞 컷 {det[i - 1].get('cut')}과 크기 · 높이 · 방향 모두 같다({' · '.join(b)}) — 셋 가운데 적어도 하나를 그 순간에 맞게 바꾼다"
+            out.append((센, 뒤["컷"] or "?", f"앵글이 앞 컷 {앞['컷']}과 크기 · 높이 · 방향 모두 같다({' · '.join(b)}) — 셋 가운데 적어도 하나를 그 순간에 맞게 바꾼다"
                         f"(맞받는 두 사람은 로우 · 하이로, 보는 것과 보는 얼굴은 물건 너머로, 힘을 쓰는 순간은 아래에서). 이어 찍은 컷이면 이어찍기: true(50)"))
-        elif i >= 2 and 읽음[i - 2][0] is not None and not 이어(det[i - 2], det[i - 1]):
-            c = 읽음[i - 2][0]; 같은칸 = [k for n, k in enumerate(("크기", "높이", "방향")) if a[n] == b[n] == c[n]]
-            if len(같은칸) == 2: 둘같음.append((det[i - 2].get("cut"), det[i].get("cut"), 같은칸))
+        elif i >= 2 and 덩이[i - 2]["끝값"] is not None and 앞["첫값"] is not None and not 이어(덩이[i - 2]["끝줄"], 앞["첫줄"]):
+            c, a0 = 덩이[i - 2]["끝값"], 앞["첫값"]
+            같은칸 = [k for n, k in enumerate(("크기", "높이", "방향")) if c[n] == a0[n] and a[n] == b[n] and a0[n] == a[n]]
+            if len(같은칸) == 2: 둘같음.append((덩이[i - 2]["컷"], 뒤["컷"], 같은칸))
     if 둘같음:
         x = 둘같음[0]
         out.append(("주의", "표", f"세 컷이 잇달아 같은 두 칸을 쓴다 — {x[0]}~{x[1]}({' · '.join(x[2])}){f' 외 {len(둘같음) - 1}곳' if len(둘같음) > 1 else ''}. 한 칸만 바꾼 앵글이 이어지면 같은 그림으로 읽힌다(50)"))
-    if 날짜 and 날짜 >= 감정앵글부터:   # 뻔한 구도 비율(33) — 주의만. 까닭과 출발값은 위 머리말
-        사람id = {id(d) for d in _사람컷(seq)}
-        사람 = [(d.get("cut", "?"), 값) for d, (값, _빠짐, _밖) in zip(det, 읽음) if id(d) in 사람id and 값 is not None]
+    if 날짜 and 날짜 >= 감정앵글부터:   # 뻔한 구도 비율(33) — 주의만. 까닭과 출발값은 위 머리말. 컷마다 한 번 센다(토막이 여럿이어도)
+        사람id = {id(d) for d in _사람컷(seq)}; 컷값 = {}
+        for d, (값, _빠짐, _밖) in zip(det, 읽음):
+            if id(d) in 사람id and 값 is not None: 컷값.setdefault(d.get("cut", "?"), []).append(값)
+        사람 = [(c, 뻔한앵글 if 뻔한앵글 in 값들 else 값들[0]) for c, 값들 in 컷값.items()]
         뻔 = [c for c, 값 in 사람 if 값 == 뻔한앵글]
         if len(사람) >= 3 and len(뻔) >= 2 and len(뻔) * 3 > len(사람):
             out.append(("주의", "표", f"사람 컷 {len(사람)}개 가운데 {len(뻔)}개({' · '.join(map(str, 뻔[:6]))}{' …' if len(뻔) > 6 else ''})가 허리 위 · 눈높이 · 정면이다 — 3분의 1을 넘는다. "
@@ -2590,16 +2569,21 @@ def 렌즈지시문검사(seq, d, cut, 원문, 폴더=None):
     return []
 
 
-def 감정자리판정(잰, 세로, 새편, 사람수=None):
+def 감정자리판정(잰, 세로, 새편, 사람수=None, 막음=()):
     """T28(그림) — 감정 자리 시작 그림에서 잡힌 얼굴 폭들(% — 수 하나 · 목록, 못 찾았으면 None · 빈 목록) → (등급, 글).
-    새편: 편 날짜가 감정앵글부터 이후인가(앞선 편은 걸림 → 주의, 확인 → 알림). 사람수: 컷표가 그 컷에 적은 사람 수(모르면 None).
+    새편: 편 날짜가 감정앵글부터 이후인가(앞선 편은 걸림 → 주의, 확인 → 알림). 사람수: 그 토막의 사람 수(읽은 표의 「컷」 사람 — 모르면 None).
+    막음: 통과로 두지 못하는 까닭들(감정자리항목()이 정한다 — 판을 나눠 쓰는 컷 · 옮기는 창 · 못 읽은 창 · 시작 그림의 사람이 다름 …).
     잰 값 그대로 아래선과 견준다 — 반올림해 넘기지 않는다(34.954%는 35%에 못 미친다). 적을 때는 소수 한 자리, 그 자리에서 판정과 어긋나 보이면 자릿수를 늘린다.
-    가장 큰 얼굴도 아래선에 못 미치면 걸림. 얼굴이 여럿이고 못 미치는 얼굴이 섞였거나, 잡힌 얼굴 수가 사람 수와 다르면 확인 —
-    감정을 맡은 얼굴이 어느 것인지, 안 잡힌 얼굴이 그 얼굴인지는 눈이 본다."""
+    가장 큰 얼굴도 아래선에 못 미치면 걸림. 통과는 허용 목록이다(11-29 설계 검토 지침 6) — 사람이 한 명이고, 얼굴이 하나 잡혔고, 그 폭이 아래선 이상이고,
+    막음이 없을 때만 통과다. 나머지는 모두 확인 — 감정을 맡은 얼굴이 어느 것인지, 안 잡힌 얼굴이 그 얼굴인지는 눈이 본다."""
     쪽 = "세로" if 세로 else "가로"; 선 = 감정자리아래선[쪽]; 무름 = "확인" if 새편 else "알림"
     폭들 = sorted((float(x) for x in (잰 if isinstance(잰, (list, tuple)) else [] if 잰 is None else [잰])), reverse=True)
+    막음 = list(막음)
+    if not isinstance(사람수, int) or isinstance(사람수, bool): 막음.insert(0, "컷표에서 이 토막의 사람 수를 못 읽었다")
+    elif 사람수 != 1: 막음.insert(0, f"이 토막의 사람은 {사람수}명이다 — 감정을 맡은 얼굴이 어느 것인지 기계가 모른다")
     if not 폭들:
-        return 무름, "감정 자리인데 얼굴을 못 찾았다 — 얼굴이 아주 작거나 돌아선 그림인지 눈으로 본다. 손 · 숨으로 보이는 자리면 컷에 「감정부위」를 적는다(33)"
+        return 무름, ("감정 자리인데 얼굴을 못 찾았다 — 얼굴이 아주 작거나 돌아선 그림인지 눈으로 본다. 손 · 숨으로 보이는 자리면 컷에 「감정부위」를 적는다(33)"
+                    + (f" · {' / '.join(막음)}" if 막음 else ""))
     def 한(w):
         for 자리 in (1, 2, 3, 4):
             s = f"{w:.{자리}f}"
@@ -2609,15 +2593,15 @@ def 감정자리판정(잰, 세로, 새편, 사람수=None):
     if 폭들[0] < 선:
         return ("걸림" if 새편 else "주의"), (f"감정 자리인데 얼굴 폭이 그림 폭의 {적음}다 — {쪽} 그림의 아래선 {선:g}%에 못 미쳐 표정이 안 읽힌다. 그림 엔진은 미디엄을 주문해도 넓게 그린다 — "
                                          f"이미지 지시문 FRAME 줄에 어디서 자르는지와 얼굴 폭을 적어 다시 굽거나 가깝게 잘라 쓴다(33)")
-    if 폭들[-1] < 선:
-        return 무름, (f"감정 자리에 얼굴이 {len(폭들)}개 잡혔다({적음}) — {쪽} 그림의 아래선 {선:g}%에 못 미치는 얼굴이 있다. 감정을 맡은 인물의 얼굴이 어느 것인지 눈으로 보고, "
-                    f"그 얼굴이 작으면 다시 굽는다(33)")
-    if isinstance(사람수, int) and not isinstance(사람수, bool) and len(폭들) < 사람수:
-        return 무름, (f"감정 자리 컷의 사람은 {사람수}명인데 얼굴은 {len(폭들)}개만 잡혔다({적음}) — 안 잡힌 얼굴이 감정을 맡은 인물의 얼굴인지 눈으로 보고, "
+    if len(폭들) > 1 and 폭들[-1] < 선:
+        막음.insert(0, f"감정 자리에 얼굴이 {len(폭들)}개 잡혔다({적음}) — {쪽} 그림의 아래선 {선:g}%에 못 미치는 얼굴이 있다")
+    elif len(폭들) > 1:
+        막음.insert(0, f"감정 자리에 얼굴이 {len(폭들)}개 잡혔다({적음})")
+    if isinstance(사람수, int) and not isinstance(사람수, bool) and len(폭들) != 사람수:
+        막음.append(f"사람은 {사람수}명인데 얼굴은 {len(폭들)}개{'만' if len(폭들) < 사람수 else '가'} 잡혔다({적음})")
+    if 막음:
+        return 무름, (f"감정 자리 얼굴 폭 {적음} — 통과로 두지 않는다: {' / '.join(dict.fromkeys(막음))}. 감정을 맡은 인물의 얼굴이 어느 것인지 눈으로 보고, "
                     f"그 얼굴이 작거나 가렸으면 다시 굽는다(33)")
-    if isinstance(사람수, int) and not isinstance(사람수, bool) and len(폭들) > 사람수:
-        return 무름, (f"감정 자리 컷의 사람은 {사람수}명인데 얼굴은 {len(폭들)}개가 잡혔다({적음}) — 감정을 맡은 인물의 얼굴이 어느 것인지 눈으로 보고, "
-                    f"그 얼굴이 작으면 다시 굽는다(33)")
     return "통과", f"감정 자리 얼굴 폭 {적음} — {쪽} 그림의 아래선 {선:g}% 이상"
 
 
@@ -2824,12 +2808,11 @@ def _둘레등급(seq, 폴더=None):
 
 
 def _칸그림경로(v, 폴더=None):
-    """「끝그림」 같은 그림 칸(글 · 목록의 첫 장) → (경로 | None, 칸에 적혔나). 상대 경로는 편 폴더 기준이다(시작그림경로와 같은 풀이)."""
-    import os
+    """「끝그림」 같은 그림 칸(글 · 목록의 첫 장) → (경로 | None, 칸에 적혔나). 상대 경로는 편 폴더 기준이다(읽은 표의 그림경로와 같은 풀이)."""
     if isinstance(v, list): v = next((x for x in v if isinstance(x, str) and x.strip()), None)
     if not (isinstance(v, str) and v.strip()): return None, False
-    q = Path(os.path.expanduser(v.strip())); q = q if q.is_absolute() or 폴더 is None else Path(폴더) / q
-    return (q.resolve() if q.is_file() else None), True
+    q = 컷표읽기().그림경로(v, 폴더)   # 읽은 표의 그림경로와 같은 풀이(~ · 절대 경로 · 편 폴더 기준 — 편을 모르는 상대 경로는 못 찾음)
+    return (q.resolve() if q is not None and q.is_file() else None), True
 
 
 def 둘레검사(seq, 폴더=None):
@@ -3003,15 +2986,8 @@ def 원고시험검사(seq, 폴더=None):
 
 
 def _파일지문(p):
-    """파일 내용의 sha1(못 읽으면 None) — 이름이 달라도 같은 그림인지 본다"""
-    import hashlib
-    try:
-        h = hashlib.sha1()
-        with open(p, "rb") as f:
-            for 덩이 in iter(lambda: f.read(1 << 20), b""): h.update(덩이)
-        return h.hexdigest()
-    except OSError:
-        return None
+    """파일 내용의 sha1(못 읽으면 None) — 이름이 달라도 같은 그림인지 본다(tools/lib/컷표읽기.py 파일지문)"""
+    return 컷표읽기().파일지문(p)
 
 
 def _그림열쇠(v):
@@ -3049,30 +3025,31 @@ def 옛틀잇단같은판(seq):
     return out
 
 
-def 시작그림검사(seq, 폴더=None, 그림폴더=None):
+def 시작그림검사(seq, 폴더=None, 그림폴더=None, 읽은=None):
     """T17 — 서로 다른 두 컷이 같은 시작 그림 · 같은 받은 영상(판)을 쓰나(50) → [(등급, 컷, 글)].
-    폴더(컷표가 있는 편 폴더)를 알면 칸에 적힌 파일을 읽어 이름이 달라도 같은 파일인지까지 보고, 그림폴더(--그림)를 주면 칸이 빈 컷은 <그림폴더>/<컷>.png로 견준다.
+    폴더(컷표가 있는 편 폴더)를 알면 칸에 적힌 파일을 읽어 이름이 달라도 같은 파일인지까지 보고(~ · 절대 경로는 폴더 없이도 읽는다 — 읽은 표의 그림경로),
+    그림폴더(--그림)를 주면 칸이 빈 컷은 관문 판 도구가 여는 폴더 그림(<컷> · 파일 이름으로 바꾼 컷 · 가장 새 판)으로 견준다.
     같은 묶음에서 같은판으로 밝히지 않은 컷이 둘 이상이면 둘째부터 걸린다(누가 원래 컷인지는 묻지 않는다)."""
-    det = [d for d in seq.get("detail") or [] if isinstance(d, dict)]
-    컷들 = list(dict.fromkeys(d.get("cut") for d in det if isinstance(d.get("cut"), str) and d.get("cut")))
-    줄 = {c: [d for d in det if d.get("cut") == c] for c in 컷들}
+    k = 컷표읽기(); 읽은 = 읽은 or 열기(seq, 폴더, 그림폴더)
+    컷들 = 읽은.컷들
+    줄 = {c: 읽은.토막(c) for c in 컷들}
     밝힘 = {c: any(같은판밝힘(d) for d in 줄[c]) for c in 컷들}
     그림묶음, 판묶음, 빈 = {}, {}, []
     for c in 컷들:
         값 = list(dict.fromkeys(v for d in 줄[c] for v in 시작그림들(d)))
         후보 = []
         for v in 값:
-            p = Path(v); p = p if p.is_absolute() or not 폴더 else Path(폴더) / p
-            후보.append((p if (폴더 or p.is_absolute()) and p.is_file() else None, v))
+            p = k.그림경로(v, 읽은.편)
+            후보.append((p if p is not None and p.is_file() else None, v))
         if not 값:
             if not 밝힘[c]: 빈.append(c)
-            f = 정지그림(그림폴더, c) if 그림폴더 else None
-            if f: 후보.append((f, f.name))
+            g = 읽은.콘티그림(c)
+            if g.경로 is not None: 후보.append((g.경로, g.경로.name))
         for f, 이름 in 후보:
             지문 = _파일지문(f) if f else None
             쓴 = 그림묶음.setdefault(("지문", 지문) if 지문 else ("이름", _그림열쇠(이름)), [])
             if not any(x[0] == c for x in 쓴): 쓴.append((c, 이름))   # 한 컷이 같은 그림을 두 번 적어도(첫 장 · 끝 장) 제 자신과 겹치는 것은 아니다
-        판 = next((d["판"].strip() for d in 줄[c] if isinstance(d.get("판"), str) and d["판"].strip()), c)
+        판 = next((읽은.판(d) for d in 줄[c] if 읽은.판(d) != c), c)
         판묶음.setdefault(판, []).append((c, 판))
     까닭 = {}
     for 묶음, 무엇 in ((그림묶음, "시작 그림"), (판묶음, "받은 영상(판)")):
@@ -3123,7 +3100,10 @@ def 틀검사(seq, r, 폴더=None, 그림폴더=None, 영상=None):
     영상: --영상(편집 · 마감 관문판) — 글자 시안(T19)이 없으면 주의가 아니라 걸림이다."""
     def 걸림(컷, 글): r.더함("틀", 컷, "걸림", 글)
     def 주의(컷, 글): r.더함("틀", 컷, "주의", 글)
+    읽은 = 열기(seq, 폴더, 그림폴더)   # 편 폴더 · 그림 폴더는 여기서 한 번 받는다 — T17 · T29가 같은 표를 본다(11-29 설계 검토의 둘째 변경)
     전 = len(r.항목들)
+    # 읽은 표의 불변식 둘(그림인물 ⊆ 인물 · 같은 컷 한 판의 시작그림) — 새 편은 걸림, 앞선 편은 주의(11-29 설계 검토 지침 4)
+    for 어디, 글 in 읽은.불변식(): (걸림 if (읽은.편날짜 and 읽은.편날짜 >= 읽기불변식부터) else 주의)(어디, 글)
     det = seq.get("detail") or []
     장면표 = seq.get("장면") if isinstance(seq.get("장면"), dict) else {}
     인물표 = seq.get("인물") if isinstance(seq.get("인물"), dict) else {}
@@ -3208,7 +3188,7 @@ def 틀검사(seq, r, 폴더=None, 그림폴더=None, 영상=None):
     # T17 같은 시작 그림 · 같은 받은 영상을 두 컷이 쓴다(50) / T18 되풀이해 나오는 탈것 · 소품 한 줄(51) / T20 사람과 탈것이 한 컷이면 인물 키(63) / T25 탈것 둘 이상이면 장면 차간격(63) / T26 말자막 크기(4)
     # T21 내레이션 · 대사 원고는 맥락 없는 눈이 줄마다 「바로」로 판정한 기록이 지금 글 그대로 있어야 한다(64)
     # T22 한 편에 색감 하나(51) · T23 같은 분야 최상급 실제 광고 둘(3) · T24 감정흐름 — 희노애락의 굴곡과 세기(14)
-    for 등급, 어디, 글 in 시작그림검사(seq, 폴더, 그림폴더) + 소품줄검사(seq) + 인물키검사(seq, 폴더) + 원고시험검사(seq, 폴더) + 색감검사(seq, 폴더) + 최상급검사(seq) + 감정흐름검사(seq, 폴더): (걸림 if 등급 == "걸림" else 주의)(어디, 글)
+    for 등급, 어디, 글 in 시작그림검사(seq, 폴더, 그림폴더, 읽은=읽은) + 소품줄검사(seq) + 인물키검사(seq, 폴더) + 원고시험검사(seq, 폴더) + 색감검사(seq, 폴더) + 최상급검사(seq) + 감정흐름검사(seq, 폴더): (걸림 if 등급 == "걸림" else 주의)(어디, 글)
     for 등급, 어디, 글 in 차간격검사(seq, 폴더) + 자막크기검사(seq, 폴더) + 타당성검사(seq, 폴더): (걸림 if 등급 == "걸림" else 주의)(어디, 글)   # T25 · T26(11-18 YOUTH UP 「잠깐」)
     # T7 기승전결
     rows = [row for row in (seq.get("seq") or []) if isinstance(row, (list, tuple)) and row]
@@ -3218,7 +3198,7 @@ def 틀검사(seq, r, 폴더=None, 그림폴더=None, 영상=None):
     # T28 감정 자리가 있나(33 — 얼굴 폭은 항목 「얼굴」이 그림에서 잰다) · T29 컷마다 앵글 세 칸과 까닭, 이웃 컷과 모두 같으면 걸림(50)
     # T30 시늉에 맡긴 뜻은 같은 컷의 말이나 진짜 소품이 받친다(29 · 11-20)
     # T31 둘레에 무리가 있는 컷은 「둘레」 칸 · 끝 그림의 둘레 자리를 본다(26 · 11-21)
-    for 등급, 어디, 글 in 감정자리검사(seq, 폴더) + 앵글검사(seq, 폴더) + 시늉검사(seq, 폴더) + 둘레검사(seq, 폴더): (걸림 if 등급 == "걸림" else 주의)(어디, 글)
+    for 등급, 어디, 글 in 감정자리검사(seq, 폴더) + 앵글검사(seq, 폴더, 그림폴더, 읽은=읽은) + 시늉검사(seq, 폴더) + 둘레검사(seq, 폴더): (걸림 if 등급 == "걸림" else 주의)(어디, 글)
     # T8 끝
     끝 = seq.get("끝")
     if not isinstance(끝, dict): 걸림("끝", "「끝」 표가 없다 — 끝 컷 · 가장 센 그림 · 제품(브랜드)이 보이는지 · 로고 멈춤 초를 적는다(2 · 45 · 53)")
@@ -3320,6 +3300,9 @@ def 틀검사(seq, r, 폴더=None, 그림폴더=None, 영상=None):
 _컷표읽기 = None
 
 
+읽기불변식부터 = "20261129"   # 불변식 둘을 걸림으로 내는 편 날짜(이 변경을 올린 날) — 앞선 편은 주의만(진행 중인 편의 판을 막지 않는다)
+
+
 def 컷표읽기():
     """tools/lib/컷표읽기.py — 칸 사전과 꼴 관문. -I로 돌 때는 import가 안 돼 경로로 불러온다(검사이력과 같은 방식)."""
     global _컷표읽기
@@ -3398,7 +3381,7 @@ def 빛대조(seq, 컷들, 글):
             out.append(("걸림", f"장면의 빛 문장이 표와 다르다 — 표의 빛 줄을 그대로 쓴다(51): 장면 「{이름}」 「{한칸(빛)[:70]}」"))
         # (60) 사람이 나오는 판 · 앞빛 이름을 고르지 않은 장면 — 표의 빛 줄 밖에 앞에서 고르게 비추는 빛을 따로 적으면 표의 빛 이름과 어긋난다
         표, _ = 빛이름표(); 이름들 = 빛이름들(장면)
-        사람 = any(isinstance(x.get("인물"), list) and x["인물"] for x in det if x.get("cut") in 컷들 and x.get("장면") == 이름)
+        사람 = any(컷표읽기().사람있음(x, "컷") for x in det if isinstance(x, dict) and x.get("cut") in 컷들 and x.get("장면") == 이름)
         if 표 and 사람 and 이름들 and not any(n.lower() in 표["앞빛허용"] for n in 이름들):
             나머지 = re.sub(r"\s+".join(re.escape(w) for w in 한칸(빛).split()), " ", str(글))   # 표의 빛 줄(공백 · 줄바꿈만 다른 꼴까지)을 걷고 본다
             m = next((x for x in _앞빛_글.finditer(나머지) if not _크로마뒤.match(나머지[x.end():])), None)
@@ -3547,8 +3530,7 @@ def 그림지시문항목(seq, r, 경로들, 폴더=None):
         if isinstance(seq.get("세트"), str) and not 빈칸(seq.get("세트")) and not any(한칸(seq["세트"]) in 한칸(t) for l, t in 칸들(원문) if l == "PALETTE"): 빠짐.append("「세트」(PALETTE 줄)")
         맨얼굴 = d.get("그림단계") == "맨얼굴"   # 칠한 얼굴을 두 단계로 굽는 컷 — 1단계 판은 인물의 「맨얼굴묘사」로 견주고, 칠은 편 공통 편집 지시문(_로 시작하는 파일)이 맡는다
         # 그 그림에 실제로 나오는 사람 — 컷 도중에 들어오는 사람은 시작 그림에 없다(「그림인물」), 끝 그림은 「끝그림인물」. 없으면 컷의 「인물」
-        칸 = "끝그림인물" if cut.endswith("_끝") else ("그림인물" if not cut.endswith("_가운데") else None)
-        사람들 = d.get(칸) if 칸 and isinstance(d.get(칸), list) else d.get("인물")
+        사람들 = d.get("인물") if cut.endswith("_가운데") else 컷표읽기().사람(d, "끝" if cut.endswith("_끝") else "시작")   # 읽은 표 — 「그림인물」: []은 그 그림에 사람이 없다
         for 누구 in (사람들 if isinstance(사람들, list) else []):
             p = 인물표.get(누구) if isinstance(누구, str) else None
             for k in ("묘사", "옷"):
@@ -3721,15 +3703,16 @@ def 지도그림(rgb, 대조, 지도, out):
     im.crop((int(w * max(0, fx0 - 0.07)), int(h * max(0, fy0 - 0.03)), int(w * min(1, fx1 + 0.02)), int(h * min(1, fy1 + 0.06)))).save(out, quality=90)
 
 
-def 정지그림(그림폴더, cut):
-    for ext in ("png", "jpg", "jpeg", "webp"):
-        p = Path(그림폴더) / f"{cut}.{ext}"
-        if p.exists(): return p
-    return None
+def 잴콘티그림(읽은, cut):
+    """이미지 콘티 단계(--그림)에서 그 컷을 잴 그림 → (경로 | None, 못 찾은 까닭) — 읽은 표의 콘티 그림(칸에 적은 그림이 먼저, 비면 그림 폴더 ·
+    관문 판 도구가 여는 그림과 같다). 칸에 적은 파일이 없으면 폴더의 다른 그림을 대신 재지 않는다."""
+    g = 읽은.콘티그림(cut)
+    if g.경로 is not None: return g.경로, None
+    return None, g.탈 or f"정지 그림 없음: {읽은.그림폴더}/{cut}.png"
 
 
-def 지도항목(seq, r, 지도, 출력, 그림폴더=None, 영상=None, 받음=None, 앞=""):
-    det = seq.get("detail", []); 본것 = 0
+def 지도항목(seq, r, 지도, 출력, 그림폴더=None, 영상=None, 받음=None, 앞="", 폴더=None):
+    det = seq.get("detail", []); 본것 = 0; 읽은 = 열기(seq, 폴더, 그림폴더)
     for d in det:
         st = d.get("상태")
         if not st: continue
@@ -3739,12 +3722,12 @@ def 지도항목(seq, r, 지도, 출력, 그림폴더=None, 영상=None, 받음=
             if 영상 is not None:
                 t = 컷시각(d, "t") + min(0.4, 컷시각(d, "dur") / 2); rgb = 한장(영상, t); 어디 = f"최종 {t:.1f}s"
             elif 받음 is not None:
-                clip = Path(받음) / f"{앞}{d.get('판', cut)}.mp4"
+                clip = Path(받음) / f"{앞}{컷표읽기().판파일(d)}.mp4"
                 if not clip.exists(): r.더함("지도", cut, "확인", f"받은 판 없음: {clip.name}"); continue
                 t = 컷시각(d, "in", 0.0) + min(0.4, 컷시각(d, "dur") / 2); rgb = 한장(clip, t); 어디 = f"{clip.name} {t:.1f}s"
             else:
-                p = 정지그림(그림폴더, cut)
-                if not p: r.더함("지도", cut, "확인", f"정지 그림 없음: {그림폴더}/{cut}.png"); continue
+                p, 탈 = 잴콘티그림(읽은, cut)
+                if not p: r.더함("지도", cut, "확인", 탈); continue
                 rgb = 그림읽기(p); 어디 = p.name
             대조 = 지도대조(rgb, 지도, st, d.get("가림"))
         except Exception as e:
@@ -3823,7 +3806,7 @@ def 고요항목(seq, r, 지도, 영상=None, 받음=None, 앞=""):
             except ValueError as e: r.더함("고요", cut, "확인", f"컷 줄의 시각을 읽을 수 없어 못 쟀다 — {e}"); continue
             src, t0, t1, 어디 = 영상, t + 0.08, t + dur - 0.08, f"최종 {t + 0.08:.2f}~{t + dur - 0.08:.2f}s"
         elif 받음 is not None:
-            src = Path(받음) / f"{앞}{d.get('판', cut)}.mp4"
+            src = Path(받음) / f"{앞}{컷표읽기().판파일(d)}.mp4"
             if not src.exists(): r.더함("고요", cut, "확인", f"받은 판 없음: {src.name}"); continue
             본것 += 1
             try: t0, t1 = 컷구간(d)
@@ -3893,8 +3876,8 @@ def 점시트(rgb, 고립, out, n=12):
     sheet.save(out, quality=90)
 
 
-def 점항목(seq, r, 출력, 그림폴더=None, 영상=None, 받음=None, 앞=""):
-    det = seq.get("detail", []); 제외 = seq.get("점제외", []); 위까지 = seq.get("점위까지"); 공중 = seq.get("공중"); 본것 = 0; 시트수 = 0
+def 점항목(seq, r, 출력, 그림폴더=None, 영상=None, 받음=None, 앞="", 폴더=None):
+    읽은 = 열기(seq, 폴더, 그림폴더); det = seq.get("detail", []); 제외 = seq.get("점제외", []); 위까지 = seq.get("점위까지"); 공중 = seq.get("공중"); 본것 = 0; 시트수 = 0
     for d in det:
         if not d.get("실내"): continue
         cut = d["cut"]; 장들 = []
@@ -3902,13 +3885,13 @@ def 점항목(seq, r, 출력, 그림폴더=None, 영상=None, 받음=None, 앞="
             if 영상 is not None:
                 for lab, t in (("첫", 컷시각(d, "t") + 0.1), ("끝", 컷시각(d, "t") + 컷시각(d, "dur") - 0.1)): 장들.append((f"최종 {t:.1f}s({lab})", 한장(영상, t)))
             elif 받음 is not None:
-                clip = Path(받음) / f"{앞}{d.get('판', cut)}.mp4"
+                clip = Path(받음) / f"{앞}{컷표읽기().판파일(d)}.mp4"
                 if not clip.exists(): r.더함("점", cut, "확인", f"받은 판 없음: {clip.name}"); continue
                 a, b = 컷구간(d)
                 for lab, t in (("첫", a + 0.1), ("끝", b - 0.1)): 장들.append((f"{clip.name} {t:.1f}s({lab})", 한장(clip, t)))
             else:
-                p = 정지그림(그림폴더, cut)
-                if not p: r.더함("점", cut, "확인", f"정지 그림 없음: {그림폴더}/{cut}.png"); continue
+                p, 탈 = 잴콘티그림(읽은, cut)
+                if not p: r.더함("점", cut, "확인", 탈); continue
                 장들.append((p.name, 그림읽기(p)))
         except Exception as e:
             r.더함("점", cut, "확인", f"프레임 못 읽음 — {e}"); continue
@@ -3940,8 +3923,9 @@ def _얼굴검출기():
     return _검출기
 
 
-def 얼굴상자들(rgb, 긴변=720):
-    """잡힌 얼굴 상자 [(x0, y0, x1, y1) …](넓이 큰 차례)와 긴 변을 720으로 맞춘 그림(RGB) — 얼굴이 없으면 ([], 그림)."""
+def 얼굴상자들(rgb, 긴변=720, 소수=False):
+    """잡힌 얼굴 상자 [(x0, y0, x1, y1) …](넓이 큰 차례)와 긴 변을 720으로 맞춘 그림(RGB) — 얼굴이 없으면 ([], 그림).
+    소수=True면 검출기가 낸 소수 좌표 그대로(그림 안으로만 자른다) — 폭을 견줄 때 쓴다(정수로 자르면 폭이 1px 늘어 아래선을 넘을 수 있다)."""
     import cv2
     np = _np(); h, w = rgb.shape[:2]; s = 긴변 / max(h, w)
     W, H = int(round(w * s / 2) * 2), int(round(h * s / 2) * 2)
@@ -3949,7 +3933,9 @@ def 얼굴상자들(rgb, 긴변=720):
     검출 = _얼굴검출기(); 검출.setInputSize((W, H))
     _, 얼굴들 = 검출.detect(np.ascontiguousarray(rgb[:, :, ::-1]))
     if 얼굴들 is None or not len(얼굴들): return [], rgb
-    return [(int(max(0, x)), int(max(0, y)), int(min(W, x + fw)), int(min(H, y + fh))) for x, y, fw, fh in (f[:4] for f in sorted(얼굴들, key=lambda f: f[2] * f[3], reverse=True))], rgb
+    차례 = [tuple(float(v) for v in f[:4]) for f in sorted(얼굴들, key=lambda f: f[2] * f[3], reverse=True)]
+    if 소수: return [(max(0.0, x), max(0.0, y), min(float(W), x + fw), min(float(H), y + fh)) for x, y, fw, fh in 차례], rgb
+    return [(int(max(0, x)), int(max(0, y)), int(min(W, x + fw)), int(min(H, y + fh))) for x, y, fw, fh in 차례], rgb
 
 
 def 얼굴상자(rgb, 긴변=720):
@@ -3978,11 +3964,12 @@ def 얼굴빛값(rgb, 상자):
     return {"좌우": round(좌우, 3), "위아래": round(위아래, 3), "색": round(색, 1), "역광": 역광}
 
 
-def 빛항목(seq, r, 그림폴더=None, 영상=None, 받음=None, 앞=""):
+def 빛항목(seq, r, 그림폴더=None, 영상=None, 받음=None, 앞="", 폴더=None):
     """틀 2 — 사람 컷의 정지 그림 · 받은 판 · 최종 판에서 가장 큰 얼굴의 빛을 재어 그 장면의 빛 이름과 견준다(60). 판정은 빛판정()."""
     if not 틀둘(seq): return
-    det = seq.get("detail", []); 장면표 = seq.get("장면") if isinstance(seq.get("장면"), dict) else {}
-    대상 = [d for d in det if isinstance(d.get("인물"), list) and d["인물"] and isinstance(d.get("장면"), str) and 빛이름들(장면표.get(d["장면"]))]
+    det = seq.get("detail", []); 장면표 = seq.get("장면") if isinstance(seq.get("장면"), dict) else {}; 읽은 = 열기(seq, 폴더, 그림폴더)
+    어느 = "컷" if (영상 is not None or 받음 is not None) else "시작"   # 영상 · 받은 판은 그 판에 보이는 사람, 정지 그림은 시작 그림의 사람(읽은 표)
+    대상 = [d for d in det if 읽은.사람있음(d, 어느) and isinstance(d.get("장면"), str) and 빛이름들(장면표.get(d["장면"]))]
     if not 대상: return
     표, 까닭 = 빛이름표()
     if 표 is None: r.더함("빛", "표", "확인", f"빛 이름 표를 못 읽어 얼굴 빛을 못 쟀다 — {까닭}"); return
@@ -3994,12 +3981,12 @@ def 빛항목(seq, r, 그림폴더=None, 영상=None, 받음=None, 앞=""):
             if 영상 is not None:
                 t = 컷시각(d, "t") + 컷시각(d, "dur") / 2; rgb = 한장(영상, t); 어디 = f"최종 {t:.1f}s"
             elif 받음 is not None:
-                clip = Path(받음) / f"{앞}{d.get('판', cut)}.mp4"
+                clip = Path(받음) / f"{앞}{컷표읽기().판파일(d)}.mp4"
                 if not clip.exists(): r.더함("빛", cut, "확인", f"받은 판 없음: {clip.name}"); continue
                 a, b = 컷구간(d); t = (a + b) / 2; rgb = 한장(clip, t); 어디 = f"{clip.name} {t:.1f}s"
             else:
-                p = 정지그림(그림폴더, cut)
-                if not p: r.더함("빛", cut, "확인", f"정지 그림 없음: {그림폴더}/{cut}.png"); continue
+                p, 탈 = 잴콘티그림(읽은, cut)
+                if not p: r.더함("빛", cut, "확인", 탈); continue
                 rgb = 그림읽기(p); 어디 = p.name
             상자, 줄인 = 얼굴상자(rgb)
         except Exception as e:
@@ -4011,54 +3998,66 @@ def 빛항목(seq, r, 그림폴더=None, 영상=None, 받음=None, 앞=""):
         r.더함("빛", cut, 등급, f"{글} · {어디}", **값)
 
 
-def 감정자리그림(d, 그림폴더=None, 폴더=None):
-    """그 토막에서 잴 그림 → (경로 | None, 「시작그림」 칸에 적혔나). 굽기 전 관문의 판 도구(tools/영상관문판.py 시작그림찾기)가 여는 그림과 같다 —
-    칸에 적은 파일(시작그림경로 · 그 파일이 없으면 다른 그림으로 넘어가지 않는다), 칸이 비었으면 그림 폴더의 <컷>.png|jpg|jpeg|webp(컷 이름 그대로 · 파일 이름으로 바꾼 것),
-    그것도 없으면 <컷>_… · <컷>-… 가운데 가장 새 판. 두 도구가 같은 그림을 고르는지는 tests/컷연속성검사.test.js가 판 도구의 원문과 견준다."""
-    q, 적힘 = 시작그림경로(d, 폴더)
-    if q is not None or 적힘: return q, 적힘
-    곳 = Path(그림폴더) if 그림폴더 else None
-    if 곳 is None or not 곳.is_dir(): return None, False
-    cut = str(d.get("cut")); 이름 = re.sub(r'[\\/:*?"<>|\s]', "_", cut); 확장자 = (".png", ".jpg", ".jpeg", ".webp")
-    for e in 확장자:
-        for 후보 in (곳 / f"{cut}{e}", 곳 / f"{이름}{e}"):
-            if 후보.exists(): return 후보, False
-    판들 = sorted([x for x in 곳.iterdir() if x.suffix.lower() in 확장자 and re.match(rf"^{re.escape(이름)}[_\-].+", x.stem)], key=lambda x: x.stat().st_mtime)
-    return (판들[-1] if 판들 else None), False
+def 감정토막들(읽은):
+    """T28 — 얼굴 폭을 볼 감정 토막 → [(컷, 줄, 몇째, 토막이 여럿인가)](컷표 순서). 어느 토막이 감정 자리인지는 _감정토막()."""
+    return [(cut, d, 읽은.몇째(d), len(읽은.토막(cut)) > 1) for cut, 줄들 in _감정토막(읽은.seq, 읽은).items() for d in 줄들]
 
 
-def 감정자리대상(seq, 그림폴더=None, 폴더=None):
-    """T28 — 얼굴 폭을 잴 감정 자리 컷과 그 그림 → ([(컷, 그림 경로)], [그림이 아직 없는 컷]). 어느 토막을 재는지는 _감정잴토막(), 어느 그림인지는 감정자리그림()."""
-    대상 = []; 없는 = []
-    for cut, d in _감정잴토막(seq).items():
-        q, _ = 감정자리그림(d, 그림폴더, 폴더)
-        if q is None: 없는.append(cut)
-        else: 대상.append((cut, q))
-    return 대상, 없는
+def 감정상자(읽은, d, 원가로, 원세로):
+    """T28 — 그 토막에서 얼굴 폭을 잴 상자 (x0, y0, x1, y1)(원래 그림의 px)와 통과로 두지 못하는 까닭들.
+    창이 없으면 그림 전체. 창이 있고 자리가 고정이며 창 · 편 비율을 읽었으면 받은 뒤 검사가 자르는 상자(tools/lib/컷표읽기.py 창상자 — 같은 셈)다.
+    창을 못 읽었거나 옮기는 창이거나 편 비율을 못 읽으면 그림 전체로 재고 통과를 막는다(11-29 설계 검토 지침 6)."""
+    창 = 읽은.창(d); 전체 = (0.0, 0.0, float(원가로), float(원세로))
+    if 창 is None: return 전체, []
+    if isinstance(창, str): return 전체, [f"「창」을 못 읽어({창}) 그림 전체로 쟀다"]
+    if not 컷표읽기().창고정(창): return 전체, ["창이 쓰는 구간 동안 옮겨 간다 — 시작 그림 한 장으로는 끝 자리의 얼굴을 모른다(그림 전체로 쟀다)"]
+    if 읽은.편몫 is None: return 전체, ["「편.비율」을 못 읽어 자를 창의 크기를 모른다(그림 전체로 쟀다)"]
+    x, y, cw, ch = 컷표읽기().창상자(창, 원가로, 원세로, 읽은.편몫)
+    return (float(x), float(y), float(x + cw), float(y + ch)), []
 
 
 def 감정자리항목(seq, r, 그림폴더=None, 폴더=None):
-    """T28(그림 · 항목 「얼굴」) — 감정 자리 컷의 시작 그림에서 잡힌 얼굴마다 폭 ÷ 그림 폭을 재어 아래선과 견준다(33). 고르기는 감정자리대상(), 판정은 감정자리판정().
-    그림이 아직 없는 컷은 --그림을 준 때만 알린다(콘티 단계의 표 검사는 조용하다)."""
+    """T28(그림 · 항목 「얼굴」) — 감정 토막마다 그 컷의 콘티 그림(읽은 표 — 관문 판 도구가 여는 그림 · 꾸러미가 굽는 그림)에서 얼굴 폭 ÷ 자를 상자 폭을 잰다(33).
+    감정 토막마다 이 항목 줄이 꼭 하나 나온다 — 감정부위가 몸 갈래면 재지 않았다는 알림, 그림이 없으면 알림(--그림을 준 때만 · 콘티 단계의 표 검사는 조용하다).
+    얼굴 상자는 소수 좌표로 잰다(정수로 자르면 24.93%가 25%로 올라 통과한다 — 11-20 GPT 검수 다시1 GA6). 판정은 감정자리판정()(통과는 허용 목록)."""
     if not 틀둘(seq): return
-    자리 = 감정자리컷(seq); 잴 = _감정잴토막(seq); 대상, 없는 = 감정자리대상(seq, 그림폴더, 폴더)
-    if 그림폴더:
-        for cut in 없는:
-            적힘 = 시작그림경로(잴[cut], 폴더)[1]
-            r.더함("얼굴", cut, "알림", f"감정 자리({자리[cut]})의 시작 그림이 {'「시작그림」 칸에 적힌 자리에 없다' if 적힘 else '아직 없다'} — 굽고 나서 얼굴 폭을 잰다")
-    if not 대상: return
-    날짜 = 편날짜(seq, 폴더); 새편 = bool(날짜 and 날짜 >= 감정앵글부터)
-    try: _얼굴검출기()
-    except Exception as e: r.더함("얼굴", "표", "확인" if 새편 else "알림", f"얼굴 검출기를 못 불러 감정 자리 {len(대상)}컷의 얼굴 폭을 못 쟀다 — {e}"); return
+    읽은 = 열기(seq, 폴더, 그림폴더); 자리 = 감정자리컷(seq); 토막들 = 감정토막들(읽은)
+    if not 토막들: return
+    새편 = bool(읽은.편날짜 and 읽은.편날짜 >= 감정앵글부터); 무름 = "확인" if 새편 else "알림"
+    검출기 = {}   # 잴 그림이 있을 때만 검출기를 부른다(한 번)
     내림 = lambda w: int(w * 100) / 100   # 적는 값은 내려 적는다 — 아래선에 못 미친 값이 아래선으로 올라가 보이지 않게
-    for cut, p in 대상:
-        try: 상자들, 줄인 = 얼굴상자들(그림읽기(p))
-        except Exception as e: r.더함("얼굴", cut, "확인" if 새편 else "알림", f"감정 자리의 얼굴 폭을 못 쟀다 — {e}"); continue
-        H, W = 줄인.shape[:2]; 폭들 = [(x1 - x0) / W * 100 for x0, _, x1, _ in 상자들]   # 반올림하지 않은 값으로 견준다
-        d = 잴[cut]; 사람 = d.get("그림인물") if isinstance(d.get("그림인물"), list) else d.get("인물")   # 재는 토막의 시작 그림에 나오는 사람
-        사람수 = len([n for n in 사람 if isinstance(n, str) and n.strip()]) if isinstance(사람, list) else None
-        등급, 글 = 감정자리판정(폭들, H > W, 새편, 사람수)
-        r.더함("얼굴", cut, 등급, f"{글} · {p.name}", **({"얼굴폭": 내림(max(폭들)), "얼굴폭들": [내림(w) for w in 폭들]} if 폭들 else {}))
+    for cut, d, n, 여럿 in 토막들:
+        앞 = f"{n}번째 토막 — " if 여럿 else ""
+        g = 읽은.콘티그림(cut)
+        if 감정부위(d) == "몸":   # 면제는 흔적을 남긴다 — 잴 그림이 있거나 --그림을 준 실행이면 재지 않은 까닭을 한 줄 낸다
+            if g.경로 is not None or 그림폴더:
+                r.더함("얼굴", cut, "알림", f"{앞}감정 자리({자리[cut]})는 「감정부위」에 「{한칸(d.get('감정부위'))[:16]}」를 적어 얼굴 폭을 재지 않았다 — 손 · 몸으로 보이는지는 관문의 눈이 본다")
+            continue
+        if g.경로 is None:
+            if 그림폴더: r.더함("얼굴", cut, "알림", f"{앞}감정 자리({자리[cut]})의 시작 그림이 {'「시작그림」 칸에 적힌 자리에 없다' if g.어디서 == '칸' else '아직 없다'} — 굽고 나서 얼굴 폭을 잰다")
+            continue
+        if "탈" not in 검출기:
+            try: _얼굴검출기(); 검출기["탈"] = None
+            except Exception as e: 검출기["탈"] = str(e)
+        if 검출기["탈"]: r.더함("얼굴", cut, 무름, f"{앞}얼굴 검출기를 못 불러 감정 자리의 얼굴 폭을 못 쟀다 — {검출기['탈']}"); continue
+        try:
+            rgb = 그림읽기(g.경로); 상자들, 줄인 = 얼굴상자들(rgb, 소수=True)
+        except Exception as e: r.더함("얼굴", cut, 무름, f"{앞}감정 자리의 얼굴 폭을 못 쟀다 — {e}"); continue
+        H0, W0 = rgb.shape[:2]; H, W = 줄인.shape[:2]; sx, sy = W / W0, H / H0
+        (x0, y0, x1, y1), 막음 = 감정상자(읽은, d, W0, H0)
+        bx0, by0, bx1, by1 = x0 * sx, y0 * sy, x1 * sx, y1 * sy; bw = bx1 - bx0
+        안 = [f for f in 상자들 if bx0 <= (f[0] + f[2]) / 2 <= bx1 and by0 <= (f[1] + f[3]) / 2 <= by1]
+        if len(안) < len(상자들): 막음.append(f"얼굴 {len(상자들) - len(안)}개가 자르는 창 밖에 있다")
+        폭들 = [(min(f[2], bx1) - max(f[0], bx0)) / bw * 100 for f in 안]   # 반올림하지 않은 값으로 견준다
+        사람컷, 사람시작 = 읽은.사람(d, "컷"), 읽은.사람(d, "시작")
+        사람수 = len(사람컷) if isinstance(사람컷, list) else None
+        if 사람수 == 1 and 사람시작 != 사람컷:
+            막음.append("시작 그림에 나오는 사람(「그림인물」)이 감정 토막의 사람과 다르다" if 사람시작 else "시작 그림에 사람이 없다고 적었다(「그림인물」: [])")
+        주인 = 읽은.판주인(읽은.판(d))
+        if 주인 != cut: 막음.append(f"이 토막은 컷 {주인}의 판({읽은.판(d)})을 이어 쓴다 — 잰 그림이 굽는 첫 장이 아니다")
+        등급, 글 = 감정자리판정(폭들, (by1 - by0) > bw, 새편, 사람수, 막음)
+        r.더함("얼굴", cut, 등급, f"{앞}{글} · {g.경로.name}", 그림=str(g.경로), 상자=[round(x0, 2), round(y0, 2), round(x1 - x0, 2), round(y1 - y0, 2)],
+               **({"얼굴폭": 내림(max(폭들)), "얼굴폭들": [내림(w) for w in 폭들]} if 폭들 else {}))
 
 
 def 색감잰값(rgb):
@@ -4099,29 +4098,29 @@ def 색감항목(seq, r, 그림폴더=None, 영상=None, 받음=None, 앞="", �
     받은 영상이 시작 그림의 색감에서 크게 벗어난 컷을 「확인」으로 낸다(T22 · 51). 문턱은 잠정이다(위 색감튐 · 색감벗어남)."""
     if not 틀둘(seq): return
     np = _np(); det = [d for d in seq.get("detail", []) if isinstance(d, dict) and d.get("cut")]
-    줄 = 고른색감(seq); 잰 = {}
+    줄 = 고른색감(seq); 잰 = {}; 읽은 = 열기(seq, 폴더, 그림폴더)
     for d in det:
         cut = d["cut"]
         try:
             if 영상 is not None:
                 t = 컷시각(d, "t") + 컷시각(d, "dur") / 2; rgb = 한장(영상, t); 어디 = f"최종 {t:.1f}s"
             elif 받음 is not None:
-                clip = Path(받음) / f"{앞}{d.get('판', cut)}.mp4"
+                clip = Path(받음) / f"{앞}{컷표읽기().판파일(d)}.mp4"
                 if not clip.exists(): r.더함("색감", cut, "확인", f"받은 판 없음: {clip.name}"); continue
                 a, b = 컷구간(d); t = (a + b) / 2; rgb = 한장(clip, t); 어디 = f"{clip.name} {t:.1f}s"
             else:
-                p = 정지그림(그림폴더, cut)
-                if not p: r.더함("색감", cut, "확인", f"정지 그림 없음: {그림폴더}/{cut}.png"); continue
+                p, 탈 = 잴콘티그림(읽은, cut)
+                if not p: r.더함("색감", cut, "확인", 탈); continue
                 rgb = 그림읽기(p); 어디 = p.name
             값 = 색감잰값(rgb)
         except Exception as e:
             r.더함("색감", cut, "확인", f"색감 값을 못 쟀다 — {e}"); continue
         잰[cut] = 값
         r.더함("색감", cut, "알림", " · ".join(f"{k} {v:g}" for k, v in 값.items()) + f" · {어디}", **값)
-        # 받은 영상 ↔ 그 컷의 시작 그림(컷표 「시작그림」, 편 폴더 기준)
-        if 받음 is not None and 폴더 is not None and not 빈칸(d.get("시작그림")):
-            sp = Path(폴더) / str(d["시작그림"])
-            if sp.exists():
+        # 받은 영상 ↔ 그 컷의 시작 그림(읽은 표의 콘티 그림 — 칸에 적은 그림 · 목록이면 첫 장 · ~)
+        if 받음 is not None and 폴더 is not None:
+            sp = 읽은.콘티그림(cut).경로
+            if sp is not None:
                 try:
                     차 = 색감차(값, 색감잰값(그림읽기(sp)), 색감벗어남)
                     if 차: r.더함("색감", cut, "확인", f"받은 영상이 시작 그림({sp.name})의 색감에서 벗어났다 — {' · '.join(차)}. 영상 지시문 LOOK 줄"
@@ -4233,12 +4232,12 @@ def main(argv):
     if "그림지시문" in 항목 and o.get("그림지시문"): 그림지시문항목(seq, r, o["그림지시문"], 폴더=seq_path.parent)
     매체 = 영상 or 받음 or 그림
     if 매체:   # 컷 줄의 시각(t · dur · in · out)은 재는 자리마다 컷시각() · 컷구간()으로 읽는다 — 못 읽으면 그 컷만 「확인」으로 낸다(날것으로 셈하지 않는다)
-        if "점" in 항목: 점항목(seq, r, 출력, 그림, 영상, 받음, o["앞"])
+        if "점" in 항목: 점항목(seq, r, 출력, 그림, 영상, 받음, o["앞"], 폴더=seq_path.parent)
         if "지도" in 항목:
-            if 지도: 지도항목(seq, r, 지도, 출력, 그림, 영상, 받음, o["앞"])
+            if 지도: 지도항목(seq, r, 지도, 출력, 그림, 영상, 받음, o["앞"], 폴더=seq_path.parent)
             else: r.더함("지도", "표", "확인", "소품 지도가 없다(--지도 · 컷순서 「지도」) — 쌓이는 소품이 있는 편이면 첫 콘티에서 지도를 만든다(점검표 39)")
         if "고요" in 항목 and (영상 or 받음): 고요항목(seq, r, 지도, 영상, 받음, o["앞"])
-        if "빛" in 항목: 빛항목(seq, r, 그림, 영상, 받음, o["앞"])
+        if "빛" in 항목: 빛항목(seq, r, 그림, 영상, 받음, o["앞"], 폴더=seq_path.parent)
         if "색감" in 항목: 색감항목(seq, r, 그림, 영상, 받음, o["앞"], 폴더=seq_path.parent)
     # T28 — 표만 돌려도 시작 그림 파일이 있으면 잰다. --영상 · --받음과 함께는 --항목에 얼굴을 밝혔을 때만(기본 실행의 편집 단계에 시작 그림 판정을 끼우지 않는다 — GA7)
     if "얼굴" in 항목 and ("얼굴" in (o["항목"] or []) or not (영상 or 받음)): 감정자리항목(seq, r, 그림, 폴더=seq_path.parent)
