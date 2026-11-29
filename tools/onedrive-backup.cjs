@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
+const { runWindowsHelper } = require('./lib/windows-helper.cjs');
 const policy = require('./이어하기꾸러미.js');
 const readCache = require('./onedrive-read-cache.cjs');
 const { preserveSafeMarkdown } = require('./onedrive-safe-markdown.cjs');
@@ -153,14 +154,27 @@ function ensureIdentities(file, group, cache) {
   }
   return writeChangedIndex(file, { files: identities }, { cache, tags: { ensured: wanted } });
 }
-// 작업트리 나열(파일을 열지 않음)을 pwsh로 한다. 부르는 동안은 heartbeat를 쓸 수 없어, 부하 속에서 한 번에 다 넘기면
+// 작업트리를 나열하는 동안은 heartbeat를 쓸 수 없어, 부하 속에서 한 번에 다 넘기면
 // 영수증이 수십 분 멈췄다(10-20 12:01 실행은 나열만 47분, 통합 감시는 15분 멈춤을 실행 중단으로 본다). 그래서 묶음으로 나눠
 // 부르고 묶음마다 onProgress를 부른다. 빨리 끝난 묶음 뒤에는 묶음을 두 배로 키워 pwsh 시작 비용을 줄이고, 느리면 작게 되돌린다.
 // 실패한 묶음의 작업트리만 예전처럼 걷고 git을 돌린다(다른 묶음의 나열은 그대로 쓴다).
 const SCAN_BATCH_MIN = 4, SCAN_BATCH_MAX = 64, SCAN_FAST_MS = 20 * 1000;
+function validNativeScan(row, root) {
+  if (row?.root !== root || typeof row.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(row.fingerprint)) return false;
+  if (!Number.isSafeInteger(row.files) || !Array.isArray(row.md) || row.files < row.md.length) return false;
+  return row.md.every(relative => typeof relative === 'string' && /\.md$/i.test(relative) &&
+    !/[\\:\x00-\x1f]/.test(relative) && relative.split('/').every(part => part && part !== '.' && part !== '..'));
+}
 function runWorktreeScan(roots) {
+  const request = { roots, skip: policy.GENERATED_DIRECTORY.source };
+  const maxBuffer = 256 << 20;
+  try {
+    // Large batches use the scheduled backup's overall deadline, as the PowerShell scan does.
+    const rows = runWindowsHelper('worktree-scan', request, { timeout: 0, maxBuffer });
+    if (Array.isArray(rows) && rows.length === roots.length && rows.every((row, i) => validNativeScan(row, roots[i]))) return rows;
+  } catch { /* 설치 전이거나 나열이 실패하면 같은 묶음을 기존 PowerShell로 다시 읽는다. */ }
   const output = execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-File', path.join(__dirname, 'onedrive-worktree-scan.ps1')],
-    { input: JSON.stringify({ roots, skip: policy.GENERATED_DIRECTORY.source }), encoding: 'utf8', windowsHide: true, maxBuffer: 256 << 20 });
+    { input: JSON.stringify(request), encoding: 'utf8', windowsHide: true, maxBuffer });
   return JSON.parse(output.replace(/^\uFEFF/, ''));
 }
 function scanWorktrees(trees, { onProgress = () => {}, runScan = runWorktreeScan, clock = Date.now } = {}) {

@@ -24,6 +24,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { ocrFolder: 글자인식 } = require('./글자인식.js');
 const 프로필 = require('./현지화프로필.js');
 const 판본글 = require('./판본글.js');
 
@@ -558,15 +559,6 @@ function 차이덩어리(a, 기준들, { 문턱 = 48, 팽창 = 3, 최소 = 60, �
     out.push({ x0: x0 * 2, y0: y0 * 2, x1: (x1 + 1) * 2, y1: (y1 + 1) * 2, px });
   }
   return out.filter((r) => r.px >= 최소 && r.x1 - r.x0 >= 12 && r.y1 - r.y0 >= 12);
-}
-
-function 글자인식(dir) {
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, '글자인식.ps1'), '-Dir', dir],
-    { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: 600000 });
-  if (r.error) throw r.error;
-  if (r.status !== 0) throw new Error(String(r.stderr || '').trim().slice(0, 300) || `종료 코드 ${r.status}`);
-  const text = String(r.stdout || '').replace(/^﻿/, '').trim();
-  return text ? [].concat(JSON.parse(text)) : [];
 }
 
 /** OCR 그림 하나 → 1080×1920 좌표 줄 상자(9px 아래 · 한 글자 줄은 무늬로 본다) */

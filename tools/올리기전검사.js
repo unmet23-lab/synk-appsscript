@@ -9,7 +9,7 @@
  *   ② 정지 구간(tools/정지구간.js) — 거의 멈춘 시간 15% 이하, 끝 화면 말고 1.5초 넘는 정지 없음
  *   ③ 끝 화면 길이 — 마지막 컷부터 끝까지 2.5~6초(v2 §2-4 「끝 화면은 4초 안팎」)
  *   ④ 음량 — 공용 기준(tools/음량마감.mjs DEFAULTS) −14.5 LUFS ±0.5 · 최대 −1.2 dBFS
- *   ⑤ 글자·안전 영역 — 영상 0.5초마다와 표지를 윈도우 글자 인식(tools/lib/글자인식.ps1)으로 읽어, SNS 키트 cover916 안전 영역
+ *   ⑤ 글자·안전 영역 — 영상 0.5초마다와 표지를 윈도우 글자 인식(tools/lib/글자인식.js)으로 읽어, SNS 키트 cover916 안전 영역
  *      (1080×1920 기준 x 65~920 · y 269~1428, 키트를 따른 Remotion 편과 같은 값)과 작은 글자를 본다(tools/SNS키트굽기.js의 기준).
  *      준비.json에 「키트원고」(SNS 키트 원고 HTML)가 있으면 tools/SNS키트굽기.js 검사를 그대로 돌린다.
  *   ⑥ 게시글 규칙(tools/lib/게시글규칙.js) — 첫 125자 훅, 인스타 해시태그 5개, 상대 날짜·내부 번호·도구 이름, 플랫폼 한도,
@@ -87,6 +87,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { ocrFolder } = require('./lib/글자인식.js');
 const { pathToFileURL } = require('node:url');
 const 묶음 = require('./lib/게시묶음.js');
 const 같은묶음 = require('./lib/같은언어묶음.js');
@@ -133,15 +134,6 @@ function norm(text) {
 }
 
 // ── 글자 인식 ──
-function ocrFolder(dir) {
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'lib', '글자인식.ps1'), '-Dir', dir],
-    { encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: 600000 });
-  if (r.error) throw r.error;
-  if (r.status !== 0) throw new Error(String(r.stderr || '').trim().slice(0, 300) || `종료 코드 ${r.status}`);
-  const text = String(r.stdout || '').replace(/^\uFEFF/, '').trim();
-  return text ? [].concat(JSON.parse(text)) : [];
-}
-
 // 한국어 엔진이 무늬·그림을 글자로 잘못 읽으면 드문 한자가 섞인 줄이 나온다. 중국어·일본어판이 아니면 그런 줄은 뺀다.
 function looksLikeText(text, allowHan) {
   const chars = [...String(text).replace(/\s/g, '')];

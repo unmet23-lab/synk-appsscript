@@ -28,6 +28,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { ocrFolder } = require('./lib/글자인식.js');
 const 묶음 = require('./lib/게시묶음.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { rowOf } = require('./게시장부.js');
@@ -232,15 +233,6 @@ function stageOf(file, read = { duration, thumb }) {
   return { dur, first: read.thumb(file, Math.min(greet + EDGE, Math.max(0, dur - EDGE))), last: read.thumb(file, dur - EDGE), ...(greet ? { greet } : {}) };
 }
 
-function ocrFolder(dir) {
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'lib', '글자인식.ps1'), '-Dir', dir],
-    { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 300000 });
-  if (r.error) throw r.error;
-  if (r.status !== 0) throw new Error(String(r.stderr || '').trim().slice(0, 300) || `종료 코드 ${r.status}`);
-  const text = String(r.stdout || '').replace(/^﻿/, '').trim();
-  return text ? [].concat(JSON.parse(text)) : [];
-}
-
 // 영상들의 끝 장면 화면 글 → Map(영상 경로 → [끝 줄]). 끝 0.3초 앞과 끝 7초 앞 장면 둘을 한 폴더에서 한 번에 읽는다.
 function screenEndings(files, work) {
   const dir = path.join(work, '끝장면');
@@ -253,7 +245,7 @@ function screenEndings(files, work) {
     if (stillFrame(file, dur - EDGE, path.join(dir, `${tag}_end.png`))) names.set(file, tag);
     stillFrame(file, dur > PRE_GAP + 1 ? dur - PRE_GAP : Math.min(1, dur / 2), path.join(dir, `${tag}_pre.png`));
   });
-  const byName = new Map(ocrFolder(dir).map((image) => [path.basename(String(image.name || image.file || '')), linesOfImage(image)]));
+  const byName = new Map(ocrFolder(dir, { timeout: 300000, maxBuffer: 64 * 1024 * 1024 }).map((image) => [path.basename(String(image.name || image.file || '')), linesOfImage(image)]));
   const out = new Map();
   for (const [file, tag] of names) out.set(file, screenEnding(byName.get(`${tag}_end.png`) || [], byName.get(`${tag}_pre.png`) || []));
   return out;

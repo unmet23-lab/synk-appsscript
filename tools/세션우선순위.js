@@ -28,6 +28,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync, spawn } = require('child_process');
+const { runWindowsHelper } = require('./lib/windows-helper.cjs');
 
 const 낮춤 = os.constants.priority.PRIORITY_BELOW_NORMAL; // Windows BELOW_NORMAL_PRIORITY_CLASS
 const 보통 = os.constants.priority.PRIORITY_NORMAL;
@@ -111,8 +112,14 @@ function 표읽기() {
   return 파워셸('Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath | ConvertTo-Json -Compress', 120000);
 }
 
-/** 시작 pid에서 조상 쪽으로 몇 칸만(훅). 전체 표 대신 pid로 하나씩 찾아 빠르다. 세션을 만나면 멈춘다. */
+/** 훅에서는 시작 pid를 포함해 여덟 칸까지 읽는다. 도우미가 없으면 CIM으로 한 칸씩 찾는다. */
 function 조상읽기(시작) {
+  try {
+    const 행들 = runWindowsHelper('ancestors', { pid: 시작 }, { timeout: 5000 });
+    if (Array.isArray(행들) && 행들[0]?.ProcessId === 시작 && 행들.length <= 8
+        && 행들.every((행) => 행 && Number.isInteger(행.ProcessId) && Number.isInteger(행.ParentProcessId)
+          && typeof 행.Name === 'string' && (행.ExecutablePath === null || typeof 행.ExecutablePath === 'string'))) return 행들;
+  } catch { /* 아래의 PowerShell로 이어 간다 */ }
   const 명령 = `$r=@(); $id=${Number(시작)}; for ($i=0; $i -lt 8 -and $id; $i++) { `
     + `$p=Get-CimInstance Win32_Process -Filter "ProcessId=$id" -Property ProcessId,ParentProcessId,Name,ExecutablePath; if (-not $p) { break }; `
     + `$r += ($p | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath); `
@@ -162,10 +169,21 @@ function grep끄기(행들) {
 
 /** 디스크 우선순위를 낮출 pid는 「보통」→「낮음」, 되돌릴 pid는 「낮음」→「보통」. 덧붙여 grep 행들을 돌려준다(PowerShell 한 번). */
 function 디스크맞추기(낮출, 되돌릴 = []) {
-  const 목록 = (값) => [...new Set(값)].filter((p) => Number.isInteger(p) && p > 0).join(',') || '0';
+  const 목록 = (값) => [...new Set(값)].filter((p) => Number.isInteger(p) && p > 0);
+  const low = 목록(낮출);
+  const normal = 목록(되돌릴);
+  let 도우미;
+  try {
+    도우미 = runWindowsHelper('io-priority', { low, normal }, { timeout: 30000 });
+  } catch { /* 아래의 PowerShell로 이어 간다 */ }
+  if (도우미 && Number.isInteger(도우미.n) && Number.isInteger(도우미.u)) {
+    let grep = [];
+    try { grep = 파워셸(grep읽기 + 'ConvertTo-Json -InputObject $g -Compress -Depth 4', 120000); } catch { /* 등급은 이미 맞췄다 */ }
+    return { 낮춤: 도우미.n, 되돌림: 도우미.u, grep };
+  }
   const 명령 = 디스크준비
-    + `$n=0; foreach ($p in @(${목록(낮출)})) { if ($p -gt 0 -and [SynkIo2]::Low($p)) { $n++ } }; `
-    + `$u=0; foreach ($p in @(${목록(되돌릴)})) { if ($p -gt 0 -and [SynkIo2]::Normal($p)) { $u++ } }; `
+    + `$n=0; foreach ($p in @(${low.join(',') || '0'})) { if ($p -gt 0 -and [SynkIo2]::Low($p)) { $n++ } }; `
+    + `$u=0; foreach ($p in @(${normal.join(',') || '0'})) { if ($p -gt 0 -and [SynkIo2]::Normal($p)) { $u++ } }; `
     + grep읽기
     + 'ConvertTo-Json -InputObject @(@{ n = $n; u = $u; grep = $g }) -Compress -Depth 4';
   const [결과] = 파워셸(명령, 120000);
