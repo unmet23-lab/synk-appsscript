@@ -1,0 +1,215 @@
+{
+ "때": "2026-11-29T23:10:17+09:00",
+ "편": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_영어시험_20261117\\04_광고주의수정요청",
+ "컷표": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_영어시험_20261117\\04_광고주의수정요청\\컷표.json",
+ "꾸러미": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_영어시험_20261117\\04_광고주의수정요청\\꾸러미",
+ "검수자": {
+  "모델": "claude-fable-5-2"
+ },
+ "판": {
+  "C1": {
+   "컷들": [
+    "C1"
+   ],
+   "지문": "aa4c1fafebfb57a9",
+   "판정": "고침",
+   "흠": [
+    "지1",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "흠": "지1",
+     "무엇": "첫 1초 남짓 사람의 박자가 없다. 슬레이트는 「perfectly steady」이고 하린은 초 없이 「she breathes and blinks」뿐이라 첫 장이 정지 화면처럼 굳고, 첫 움직임인 딱(1.0초)이 늦으면 뒤 박자가 모두 밀린다. ACTION의 「From 0.0 s to …the crew member's hands hold」 문장 앞에 넣는다",
+     "고칠문장": "ACTION: At about 0.4 s she blinks once and her shoulders rise a little with one breath in."
+    },
+    {
+     "흠": "지16",
+     "무엇": "PHYSICS 「the slate moves only in the crew member's hands and keeps its look exactly as in the first frame」가 ACTION의 막대를 쳐서 닫는 박자와 부딪친다. 첫 장의 슬레이트는 막대가 들려 있다. 이 문장을 바꾼다",
+     "고칠문장": "PHYSICS: the slate moves only in the crew member's hands; the striped clapper stick closes once at the clap and stays closed, and everything else on the slate keeps its look exactly as in the first frame."
+    }
+   ]
+  },
+  "C2": {
+   "컷들": [
+    "C2"
+   ],
+   "지문": "570a358786db2daf",
+   "판정": "고침",
+   "흠": [
+    "지1",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "흠": "지1",
+     "무엇": "첫 1초 남짓 사람의 박자가 없다. 슬레이트는 「perfectly steady」이고 하린은 초 없이 「she breathes and blinks」뿐이라 첫 장이 정지 화면처럼 굳고, 첫 움직임인 딱(1.0초)이 늦으면 뒤 박자가 모두 밀린다. ACTION의 「From 0.0 s to …the crew member's hands hold」 문장 앞에 넣는다",
+     "고칠문장": "ACTION: At about 0.4 s she blinks once and her shoulders rise a little with one breath in."
+    },
+    {
+     "흠": "지16",
+     "무엇": "PHYSICS 「the slate moves only in the crew member's hands and keeps its look exactly as in the first frame」가 ACTION의 막대를 쳐서 닫는 박자와 부딪친다. 첫 장의 슬레이트는 막대가 들려 있다. 이 문장을 바꾼다",
+     "고칠문장": "PHYSICS: the slate moves only in the crew member's hands; the striped clapper stick closes once at the clap and stays closed, and everything else on the slate keeps its look exactly as in the first frame."
+    }
+   ]
+  },
+  "C3": {
+   "컷들": [
+    "C3"
+   ],
+   "지문": "51862d060f6a0605",
+   "판정": "고침",
+   "흠": [
+    "지1",
+    "지3",
+    "지9",
+    "지14",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "흠": "지1",
+     "무엇": "첫 1초 남짓 사람의 박자가 없다. 슬레이트는 「perfectly steady」이고 하린은 초 없이 「she breathes and blinks」뿐이라 첫 장이 정지 화면처럼 굳고, 첫 움직임인 딱(1.0초)이 늦으면 뒤 박자가 모두 밀린다. ACTION의 「From 0.0 s to …the crew member's hands hold」 문장 앞에 넣는다",
+     "고칠문장": "ACTION: At about 0.4 s she blinks once and her shoulders rise a little with one breath in."
+    },
+    {
+     "흠": "지3",
+     "무엇": "슬레이트가 빠진 뒤 3.5초 안에 눈 굴림 · 손 들기와 「I...」 · 「...love it?」과 고개 · 어깨 · 손 흔들기 두 번 · 손 내리며 다시 살피기까지 다섯 박자다(지14). 마지막 박자 「At about 4.7 s she lowers her right hand」가 쓰는 끝 5.2초보다 0.5초 앞이라 늦으면 잘린다. 마지막 박자를 손 흔들기에 붙여 하나로 줄인다. 컷표 C3 연기의 3.9초 · 4.7초 줄도 바꾼다(4.7초 줄을 없애고 3.9초 줄에 합침)",
+     "고칠문장": "ACTION: At about 3.9 s she turns her raised right hand palm-down and tilts it from side to side twice, small — a \"so-so\" gesture — while her eyes go once more toward the right of the frame, to the legal team; her hand stays up at chest height to the last frame."
+    },
+    {
+     "흠": "지9",
+     "무엇": "「open palm facing the lens」만 적어 손가락과 높이가 없다. 얼굴 앞으로 올라오면 「그만」이나 인사로 읽힌다. 「At about 2.2 s she raises her right hand」 문장을 바꾼다",
+     "고칠문장": "ACTION: At about 2.2 s she raises her right hand (the hand at the left of the frame) to chest height, below her chin and beside her body, fingers together pointing up and the thumb visible beside them, the open palm facing the lens — a small \"hold on\" hand that never covers her face — says in English \"I...\" and pauses."
+    },
+    {
+     "흠": "지16",
+     "무엇": "PHYSICS 「the slate moves only in the crew member's hands and keeps its look exactly as in the first frame」가 ACTION의 막대를 쳐서 닫는 박자와 부딪친다. 첫 장의 슬레이트는 막대가 들려 있다. 이 문장을 바꾼다",
+     "고칠문장": "PHYSICS: the slate moves only in the crew member's hands; the striped clapper stick closes once at the clap and stays closed, and everything else on the slate keeps its look exactly as in the first frame."
+    }
+   ]
+  },
+  "C4": {
+   "컷들": [
+    "C4"
+   ],
+   "지문": "69030c45d71f97fe",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지21",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "흠": "지3",
+     "무엇": "대사 「I. Love. It.」이 2.8초에 시작해 마디 사이를 쉬면 4.8초쯤 끝나는데 반미소 박자가 4.4초라 말하는 입과 겹치고, 쓰는 끝 5.2초까지 0.8초뿐이다. 「At about 4.4 s one corner of her mouth」 문장을 바꾼다. 컷표 C4 연기 4.4초 줄을 5.0초로, out을 5.8로, 판 길이를 7초로도 바꾼다",
+     "고칠문장": "ACTION: At about 5.0 s, after the last word is finished and her lips have closed, one corner of her mouth slowly lifts into a half-smile; she keeps looking down at the lens and breathes out slowly."
+    },
+    {
+     "흠": "지21",
+     "무엇": "얼굴이 화면을 채우는 클로즈인데 깜빡임이 「she breathes and blinks」로만 있고, 다가감이 0~6.0초 내내 이어져 반미소와 겹친다. ACTION에 깜빡임 문장을 넣고 CAMERA의 Speed · End 문장을 바꾼다(「Speed — slow and even from 0 s to 6.0 s」). 컷표 C4 카메라도 「0~4.4s 다가감 5% → 끝까지 머묾」으로 바꾼다",
+     "고칠문장": "ACTION: She blinks once at about 0.4 s; from 1.5 s her eyelids stay half-lowered and she blinks only once more, slowly, at about 4.6 s.\nCAMERA: Speed — slow and even from 0 s to 4.4 s, about 5% tighter by 4.4 s, then the camera holds that closer framing to the last frame. End — the same angle, about 5% tighter than the first frame, reached at 4.4 s and unchanged after that."
+    },
+    {
+     "흠": "지16",
+     "무엇": "PHYSICS 「the slate moves only in the crew member's hands and keeps its look exactly as in the first frame」가 ACTION의 막대를 쳐서 닫는 박자와 부딪친다. 첫 장의 슬레이트는 막대가 들려 있다. 이 문장을 바꾼다",
+     "고칠문장": "PHYSICS: the slate moves only in the crew member's hands; the striped clapper stick closes once at the clap and stays closed, and everything else on the slate keeps its look exactly as in the first frame."
+    }
+   ]
+  },
+  "C5": {
+   "컷들": [
+    "C5"
+   ],
+   "지문": "faf296ef28b2295d",
+   "판정": "고침",
+   "흠": [
+    "지1",
+    "지3",
+    "지4",
+    "지21",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "흠": "지1",
+     "무엇": "첫 1초 남짓 사람의 박자가 없다. 슬레이트는 「perfectly steady」이고 하린은 초 없이 「she breathes and blinks」뿐이라 첫 장이 정지 화면처럼 굳고, 첫 움직임인 딱(1.2초)이 늦으면 뒤 박자가 모두 밀린다. ACTION의 「From 0.0 s to …the crew member's hands hold」 문장 앞에 넣는다",
+     "고칠문장": "ACTION: At about 0.4 s she blinks once and her shoulders rise a little with one breath in."
+    },
+    {
+     "흠": "지4",
+     "무엇": "끝 박자에서 눈이 렌즈를 똑바로 보는데 뒤 컷 C6의 시작 그림과 지시문은 눈이 렌즈 바로 왼쪽(화면 왼쪽)이다. 컷에서 시선이 순간이동한다. 「At about 4.2 s, still looking into the lens」 문장을 바꾼다. 컷표 C5 연기 끝 줄도 바꾼다",
+     "고칠문장": "ACTION: At about 3.9 s she takes a short breath in, her lips just part, and her eyes go back from the lens to the spot just left of the lens (the left of the frame) — she is about to start her line."
+    },
+    {
+     "흠": "지3",
+     "무엇": "마지막 박자(입술이 벌어지는 들숨)가 4.2초인데 쓰는 끝이 4.6초, 판이 5초다. 0.7~1.5초 늦으면 판 밖이고 C6의 첫 장(들숨 한가운데)과 이어지지 않는다. 쓰는 초 4.6 + 0.8초도 5초를 넘는다. 위 지4 문장대로 3.9초로 당기고 컷표 C5 판 길이를 6초로 바꾼다(CAMERA의 「to 5.0 s」 · 「at 5.0 s」는 「to the last frame」으로)",
+     "고칠문장": "CAMERA: Speed — a slow, even push-in from 1.7 s to 3.0 s, about 12% tighter by 3.0 s, then the camera holds that closer framing to the last frame. End — the same angle, about 12% tighter than the first frame, her face larger in the frame, unchanged from 3.0 s to the last frame."
+    },
+    {
+     "흠": "지21",
+     "무엇": "다가감이 1.7~4.4초라 3.2초의 느린 눈 감음과 끝 들숨이 카메라가 움직이는 동안 일어난다. 위 CAMERA 문장처럼 다가감을 3.0초에 멎게 한다. 컷표 C5 카메라도 「1.7~3.0s 다가감 12% → 끝까지 머묾」으로 바꾼다. 깜빡임 수 문장을 ACTION 끝에 넣는다",
+     "고칠문장": "ACTION: Between 1.8 s and the last frame the slow closing of her eyes at 3.2 s is her only blink."
+    },
+    {
+     "흠": "지16",
+     "무엇": "PHYSICS 「the slate moves only in the crew member's hands and keeps its look exactly as in the first frame」가 ACTION의 막대를 쳐서 닫는 박자와 부딪친다. 첫 장의 슬레이트는 막대가 들려 있다. 이 문장을 바꾼다",
+     "고칠문장": "PHYSICS: the slate moves only in the crew member's hands; the striped clapper stick closes once at the clap and stays closed, and everything else on the slate keeps its look exactly as in the first frame."
+    }
+   ]
+  },
+  "C6": {
+   "컷들": [
+    "C6"
+   ],
+   "지문": "e055e3a4e9d85821",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지15"
+   ],
+   "고칠것": [
+    {
+     "흠": "지3",
+     "무엇": "하린의 「I love it!」(0.7초)과 화면 밖 남자의 「Love it.」(1.8초) 사이가 1.1초다. 하린 대사가 0.7~1.5초 늦으면 두 목소리가 겹치고 남자 말에 하린 입이 움직인다(지15). 끝 박자 3.4초도 쓰는 끝 4.2초보다 0.8초 앞이고, 그 눈 돌림이 C7 첫 장(화면 오른쪽을 보는 얼굴)으로 이어진다. 「At about 1.8 s」 · 「At about 2.5 s」 · 「At about 3.4 s」 세 박자의 초를 바꾼다(SOUND의 1.8 s · 3.4 s도 같이). 컷표 C6 연기 세 줄을 2.4 · 3.1 · 3.9초로, out을 4.9로, 판 길이를 6초로도 바꾼다",
+     "고칠문장": "ACTION: At about 2.4 s, after her line is finished and while her mouth is held in the open smile, a man's voice from off-screen behind the camera, at the right of the frame, says \"Love it.\" — Harin does not say these words; her lips do not move while he speaks. At about 3.1 s her smile switches off all at once: the corners of her mouth drop and her eyes go flat and tired, while both fists are still up at shoulder height. At about 3.9 s, with no trace of a smile, she turns her eyes toward the right of the frame (the client behind the camera), slowly lowers both fists down out of the frame, and breathes out through her nose."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "화면에 없는 둘째 사람의 목소리를 한 판에서 함께 굽는다. 모델이 남자 목소리를 안 내거나 하린 목소리로 내거나 하린 입이 따라 움직일 수 있다. 지15는 화면 안 두 사람만 다룬다. 480p 한 판으로 먼저 보고, 안 되면 남자 대사를 판에서 빼고 편집에서 얹는다 — 그때 바꿀 문장이다",
+     "고칠문장": "SOUND: her quick breath in, her voice saying \"I love it!\" at 0.7 s, then only quiet room tone, then her long breath out through the nose at 3.9 s — no music, no narration, no other voices, no sound effects."
+    }
+   ]
+  },
+  "C7": {
+   "컷들": [
+    "C7"
+   ],
+   "지문": "edf1ce99c37d3b3a",
+   "판정": "고침",
+   "흠": [
+    "지1",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "흠": "지1",
+     "무엇": "첫 1초 남짓 사람의 박자가 없다. 슬레이트는 「perfectly steady」이고 하린은 초 없이 「she breathes and blinks」뿐이라 첫 장이 정지 화면처럼 굳고, 첫 움직임인 딱(1.2초)이 늦으면 뒤 박자가 모두 밀린다. ACTION의 「From 0.0 s to …the crew member's hands hold」 문장 앞에 넣는다",
+     "고칠문장": "ACTION: At about 0.5 s Harin breathes out through her nose and her shoulders sink a little, her eyes still toward the right of the frame."
+    },
+    {
+     "흠": "지16",
+     "무엇": "PHYSICS 「the slate moves only in the crew member's hands and keeps its look exactly as in the first frame」가 ACTION의 막대를 쳐서 닫는 박자와 부딪친다. 첫 장의 슬레이트는 막대가 들려 있다. 이 문장을 바꾼다",
+     "고칠문장": "PHYSICS: the slate moves only in the crew member's hands; the striped clapper stick closes once at the clap and stays closed, and everything else on the slate keeps its look exactly as in the first frame."
+    }
+   ]
+  }
+ },
+ "건너뜀": [],
+ "요약": {
+  "고침": 7,
+  "새흠": 1
+ }
+}
