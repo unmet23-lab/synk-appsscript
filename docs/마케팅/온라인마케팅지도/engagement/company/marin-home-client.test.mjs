@@ -913,6 +913,9 @@ test('11-30 PC 앱 창에 초점이 없으면 내 차례를 읽지 않아 「못
   const paint=f.context.workspaceTurnPaint;let paints=0;f.context.workspaceTurnPaint=()=>{paints++;};f.state.tab='settings';
   focus();
   assert.equal(paints,1,'창에 돌아오면 응답을 기다리지 않고 한 번 그린다');assert.equal(f.run('wsWaitText()'),'잠시만 기다려 주세요.');
+  // 숨김에서 다시 보일 때도 같다 — 초점이 먼저 와 focus 처리기가 건너뛰었거나 초점을 지닌 채 숨김만 풀린 때(검수 follow A1).
+  for(const {handler} of f.handlers.filter(row=>row.type==='visibilitychange'))handler({type:'visibilitychange'});
+  assert.equal(paints,2,'다시 보이면 응답을 기다리지 않고 한 번 그린다');
   f.context.workspaceTurnPaint=paint;await tick();
   assert.equal(clientReads().length,1,'창에 돌아오면 고객 일을 읽는다');
   assert.ok(reads.includes('/messenger/api/workday'),'메신저 할 일을 읽는다');

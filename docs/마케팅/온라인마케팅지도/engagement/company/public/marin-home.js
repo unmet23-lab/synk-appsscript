@@ -816,7 +816,8 @@ document.addEventListener('click',event=>{
   if(action==='ws-chat-changes-confirm'){const item=wsFindItem(target.dataset.key);if(item?.kind==='chat')void wsChatPatch(item,'changes');return;}
   if(action==='ws-client-open'){const item=wsFindItem(target.dataset.key);if(!item?.data?.href)return;if(typeof openClientWorkflowLink==='function')void Promise.resolve(openClientWorkflowLink(item.data.href)).catch(error=>notify(error.message));else location.assign(item.data.href);}
 });
-document.addEventListener('visibilitychange',()=>{if(typeof state!=='undefined'&&!document.hidden&&state.user)workspaceTurnEnsure();});
+// 다시 보일 때도 읽기를 시작한 뒤 한 번 그린다 — 초점이 먼저 와서 focus 처리기가 숨김 때문에 건너뛰었거나, 초점을 지닌 채 숨김만 풀린 때(검수 ws-turn-away-follow A1).
+document.addEventListener('visibilitychange',()=>{if(typeof state!=='undefined'&&!document.hidden&&state.user){workspaceTurnEnsure();workspaceTurnPaint();}});
 // PC 앱 창에 돌아오면 창 밖에서 쉰 읽기를 한다(60초 넘은 무리만). 이때 SYNK ID 다시 확인이 먼저 끝나고 읽는다(ensureNativeSynkCompanySession).
 // 읽기를 시작한 뒤 한 번 다시 그려, 「이 창을 한 번 누르면 불러와요」가 첫 응답까지 남지 않게 한다(검수 ws-turn-away-20261130-2 Fable F3).
 window.addEventListener('focus',()=>{if(typeof state!=='undefined'&&state.user&&!document.hidden){workspaceTurnEnsure();workspaceTurnPaint();}});
