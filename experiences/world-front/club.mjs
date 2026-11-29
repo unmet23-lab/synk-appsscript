@@ -564,7 +564,7 @@ const CSS = `
 .cl-th{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:12px 16px 18px;display:flex;flex-direction:column;gap:8px;-webkit-mask-image:linear-gradient(transparent 0,#000 14px);mask-image:linear-gradient(transparent 0,#000 14px)}
 .cl-th>*{flex-shrink:0}.cl-th::-webkit-scrollbar{display:none}
 .cl-who{align-self:stretch;margin:4px 0 10px;border-radius:22px;overflow:hidden;background:#fffdf8;box-shadow:0 1px 0 rgba(23,22,15,.04),0 10px 24px rgba(23,22,15,.06)}
-.cl-who .cv{height:210px;background:#ccc center 30%/cover no-repeat}.cl-who .tx{padding:12px 16px 14px}.cl-who b{display:block;font-size:19px;font-weight:850}.cl-who span{display:block;margin-top:2px;font-size:13.5px;font-weight:650;color:rgba(23,22,15,.66)}
+.cl-who .cv{aspect-ratio:16/9;min-height:210px;background:#ccc center 25%/cover no-repeat}.cl-who .tx{padding:12px 16px 14px}.cl-who b{display:block;font-size:19px;font-weight:850}.cl-who span{display:block;margin-top:2px;font-size:13.5px;font-weight:650;color:rgba(23,22,15,.66)}
 .cl-m{display:flex;gap:8px;align-items:flex-start;max-width:88%}.cl-m .cl-av{width:30px;height:30px}.cl-m.cont .cl-av{visibility:hidden}.cl-msg.solo .cl-m .cl-av{display:none}
 .cl-b{padding:10px 14px;border-radius:20px 20px 20px 6px;background:#fffdf8;box-shadow:0 1px 0 rgba(23,22,15,.04),0 6px 16px rgba(23,22,15,.05);font-size:16px;line-height:1.45;font-weight:600}
 .cl-me{align-self:flex-end;max-width:80%;padding:10px 14px;border-radius:20px 20px 6px 20px;background:#1d2547;color:#f5f6fb;font-size:16px;line-height:1.45;font-weight:650}.cl-me .mean{color:rgba(245,246,251,.72)}
