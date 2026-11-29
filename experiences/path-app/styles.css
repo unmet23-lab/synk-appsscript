@@ -248,6 +248,7 @@ button.pass:hover{transform:translateY(-3px)}
 .row:hover .row-go{border-color:var(--ink);background:var(--ink);color:#fff;transform:translateX(2px)}
 .off{display:flex;gap:12px;align-items:flex-start;margin:16px 0 0;font-size:14.5px;line-height:1.6;color:var(--ink-2)}
 .off i{flex:none;width:8px;height:8px;margin-top:8px;border-radius:50%;background:var(--gray-2);box-shadow:0 0 0 4px #f0f2f4}
+.fresh{margin:14px 0 0;font-size:13px;line-height:1.6;color:var(--gray)}
 
 /* ── 일반 쪽(찾기 · 자세히 · 내 준비 · 도움 · 내 정보) ── */
 .content{width:100%;max-width:1080px;margin:0 auto;padding:56px 40px 120px}

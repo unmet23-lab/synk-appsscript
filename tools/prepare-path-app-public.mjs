@@ -4,9 +4,12 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { readConfig, isLoopback } from '../experiences/synk-account/src/core.mjs';
-import { PROGRAMS, IMAGE_IDS, programsFor } from '../experiences/path-app/study-data.mjs';
+import { PROGRAMS, RULES, IMAGE_IDS, programsFor } from '../experiences/path-app/study-data.mjs';
 import { CHANNELS, POSTS, allPosts, validateChannelData } from '../experiences/path-app/channel-data.mjs';
 import { PROGRAM_DOCS, VISA_DOCS, validateDocsData } from '../experiences/path-app/docs-data.mjs';
+import { OFFICIAL_LINKS } from '../experiences/path-app/content.mjs';
+import { 글에서읽기, 공개본글 } from './path유학자료만료.mjs';
+import { 항목목록 } from './path자료/원문대조.mjs';
 import { WORKSPACE_ORIGIN } from '../experiences/path-app/ask-flow.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,6 +55,18 @@ export function checkChannelData(posts = POSTS, programs = PROGRAMS) {
   return validateChannelData(CHANNELS, allPosts(shown, posts), shown.map((p) => p.id));
 }
 
+/**
+ * 뒷걸음 검사(2026-11-27, 자료갱신 설계 검토 D4): 자료를 하루 두 번 고치므로, 옛 작업본에서 지은 묶음이 공개본의 새 확인일을 되돌리지 않게 한다.
+ * 공개본 app.mjs의 글에서 항목마다 checkedAt을 읽어(만료 감시와 같은 글 읽기), 새 자료의 값이 그보다 앞이면 멈춘다.
+ * 공개본에 없는 항목(새 항목)과 공개본에서 못 읽은 항목은 견주지 않는다.
+ */
+export function checkNoRegression(publicAppText, items = 항목목록({ RULES, PROGRAMS, POSTS, PROGRAM_DOCS, VISA_DOCS, OFFICIAL_LINKS })) {
+  const shown = 글에서읽기(publicAppText, items.map(item => item.id));
+  const back = items.filter(item => { const live = shown.get(item.id)?.checkedAt; return live && item.checkedAt < live; });
+  if (back.length) throw Error('PATH data would move checked dates backwards (rebuild from the latest origin): ' + back.map(item => `${item.id} ${item.checkedAt} < ${shown.get(item.id).checkedAt}`).join(', '));
+  return { compared: [...shown.values()].filter(value => value.checkedAt).length };
+}
+
 export function validatePathConfig(raw, { targetUrl = PATH_PUBLIC_URL, local = false } = {}) {
   if (local ? !LOCAL_URLS.has(targetUrl) : targetUrl !== PATH_PUBLIC_URL) throw Error('PATH requires its exact registered callback URL.');
   const checked = readConfig(raw, targetUrl), client = checked.clients['path-app'];
@@ -75,9 +90,10 @@ export function validatePathConfig(raw, { targetUrl = PATH_PUBLIC_URL, local = f
     authorizationClients: [{ product: 'platform', clientId: client.clientId, redirectUris: [targetUrl] }] };
 }
 
-export function pathContentSecurityPolicy(config) {
+export function pathContentSecurityPolicy(config, { workspace = true } = {}) {
   // Workspace(회사 서버)는 「사람에게 연결」 · 「내 상담」의 학생 경로다(AI상담_설계.md 「구조와 보안」). 계정이 있는 판에만 연다.
-  const connections = config ? `'self' ${[...new Set([new URL(config.supabaseUrl).origin, new URL(config.accountApiUrl).origin, new URL(WORKSPACE_ORIGIN).origin])].join(' ')}` : "'none'";
+  // 물어보기 모듈이 묶음에 들지 않은 판(tools/path자료/공개판짓기.mjs로 지은 자료 회차)은 Workspace를 열지 않는다(2026-11-28).
+  const connections = config ? `'self' ${[...new Set([new URL(config.supabaseUrl).origin, new URL(config.accountApiUrl).origin, ...(workspace ? [new URL(WORKSPACE_ORIGIN).origin] : [])])].join(' ')}` : "'none'";
   return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ${connections}; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'`;
 }
 
@@ -147,7 +163,7 @@ function publicCss(css, files) {
   return css;
 }
 
-function publicHtml(html, files, config) {
+function publicHtml(html, files, config, { workspace = true } = {}) {
   if (!html.includes('<meta charset="utf-8">') || /<(?:base|style|iframe|object)\b|\b(?:style|on[a-z]+)\s*=|http-equiv=["']Content-Security-Policy/i.test(html)) throw Error('Unexpected inline HTML or public policy.');
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   if (scripts.length !== 1 || scripts[0][2].trim() || !/\btype="module"/.test(scripts[0][1]) || !/\bsrc="(?:\.\/)?app\.mjs"/.test(scripts[0][1])) throw Error('PATH must have one app.mjs module entry.');
@@ -159,13 +175,15 @@ function publicHtml(html, files, config) {
       return `${name}="./${file}${token}"`;
     });
   });
-  return html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta name="synk-path-runtime" content="public-web">\n<meta name="referrer" content="no-referrer">\n<meta http-equiv="Content-Security-Policy" content="${pathContentSecurityPolicy(config)}">`);
+  return html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta name="synk-path-runtime" content="public-web">\n<meta name="referrer" content="no-referrer">\n<meta http-equiv="Content-Security-Policy" content="${pathContentSecurityPolicy(config, { workspace })}">`);
 }
 
 /** Produce a new isolated candidate only. Registration and deployment are separate. */
-export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLIC_URL, root = ROOT } = {}) {
+export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLIC_URL, root = ROOT, publicApp } = {}) {
   checkChannelData();
   checkDocsData();
+  // 문자열을 주면 뒷걸음 검사를 한다. 명령줄은 늘 공개본을 받아 준다(아래). 시험만 비워 둔다.
+  const regression = typeof publicApp === 'string' ? checkNoRegression(publicApp) : null;
   const publicConfig = validatePathConfig(config, { targetUrl });
   const workspace = await fs.realpath(root), output = await destination(out, workspace);
   const compiled = await bundlePathApp({ root: workspace }), sources = compiled.sources, files = new Map([['app.mjs', compiled.bytes]]);
@@ -175,13 +193,14 @@ export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLI
   files.set('styles.css', publicCss(css, files));
   files.set('config.json', JSON.stringify(publicConfig, null, 2) + '\n');
   const html = (await readCanonical(path.join(workspace, APP, 'index.html'), workspace, sources)).toString('utf8');
-  files.set('index.html', publicHtml(html, files, publicConfig));
+  files.set('index.html', publicHtml(html, files, publicConfig, { workspace: sources.has(APP + '/ask-flow.mjs') }));
   for (const [name, hash] of sources) if (sha(await fs.readFile(path.join(workspace, name))) !== hash) throw Error('Source changed during build: ' + name);
   const manifest = { version: 1, product: 'path-app', targetUrl, configFile: 'config.json',
     builder: { file: 'tools/prepare-path-app-public.mjs', sha256: sha(await fs.readFile(fileURLToPath(import.meta.url))), esbuildVersion: compiled.esbuildVersion },
     sourceFiles: [...sources].sort(([a], [b]) => a.localeCompare(b)).map(([file, sha256]) => ({ file, sha256 })),
     files: [...files].map(([name, bytes]) => ({ name, bytes: Buffer.byteLength(bytes), sha256: sha(bytes) })),
     transformations: ['bundle complete PATH and canonical account module graph', 'relative approved font assets', 'self-only script and style CSP, configured account origins', 'entry cache tokens'],
+    regression: regression ? { checkedAgainst: PATH_PUBLIC_URL + 'app.mjs', compared: regression.compared } : { skipped: process.env.SYNK_PATH_REGRESSION_SKIP || 'not requested' },
     limitations: { registrationVerified: false, realLoginVerified: false, browserVerified: false, deployed: false } };
   files.set('build-manifest.json', JSON.stringify(manifest, null, 2) + '\n');
   await destination(output, workspace); await fs.mkdir(path.dirname(output), { recursive: true });
@@ -193,6 +212,9 @@ export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLI
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [out, configFile, ...extra] = process.argv.slice(2);
   if (!out || !configFile || extra.length) throw Error('Usage: node tools/prepare-path-app-public.mjs <new-workspace-.tmp-output> <explicit-public-config.json>');
-  const { manifest, ...result } = await preparePathAppPublic({ out, config: JSON.parse(await fs.readFile(configFile, 'utf8')) });
+  // 뒷걸음 검사는 지금 공개본을 받아 한다. 받지 못하면 멈춘다. 일부러 되돌릴 때만 SYNK_PATH_REGRESSION_SKIP=<까닭>.
+  const skip = process.env.SYNK_PATH_REGRESSION_SKIP;
+  const publicApp = skip ? undefined : await 공개본글();
+  const { manifest, ...result } = await preparePathAppPublic({ out, config: JSON.parse(await fs.readFile(configFile, 'utf8')), publicApp });
   console.log(JSON.stringify(result, null, 2));
 }

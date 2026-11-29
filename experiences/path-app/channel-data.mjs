@@ -18,11 +18,13 @@ export const CHANNELS = Object.freeze([
   { id: 'visa', tone: 'ink', name: L('비자와 서류', 'Visas and documents'), sub: L('유학 비자, 잔고 증명, 서류 확인', 'Student visas, proof of funds and document checks') },
   { id: 'scholarship', tone: 'meadow', name: L('장학금', 'Scholarships'), sub: L('정부 장학금, 대학 장학금, 모집 시기', 'Government and university scholarships and when they open') },
   { id: 'scam', tone: 'coral', name: L('사기 주의', 'Scam alerts'), sub: L('가짜 유학원 가리는 법, 공식 창구', 'Spotting fake agencies and finding the official desks') },
-  { id: 'univ', tone: 'lapis', name: L('대학 소식', 'University news'), sub: L('공개 모집 요강의 접수 일정', 'Application dates from published admissions guides') }
+  { id: 'univ', tone: 'lapis', name: L('대학 소식', 'University news'), sub: L('공개 모집 요강의 접수 일정', 'Application dates from published admissions guides') },
+  // 취업(2026-11-27): 유학생 · 졸업생이 일할 수 있는 규칙과 공식 행사. 개별 채용 공고는 싣지 않는다(공고 연동은 법 확인 전 끔, 결정 11-10 BM v1.16 ⑤).
+  { id: 'jobs', tone: 'meadow', name: L('취업', 'Jobs'), sub: L('유학생 · 졸업생이 일할 수 있는 규칙', 'Work rules for students and graduates') }
 ].map(Object.freeze));
 
-/** 글이 모이기 전인 채널. 목록에 한 줄로만 둔다. */
-export const COLLECTING = Object.freeze([L('한국 생활', 'Life in Korea'), L('취업', 'Jobs'), L('선배 이야기', 'Stories from seniors'), L('부모님 방', 'For parents')]);
+/** 글이 모이기 전인 채널. 목록에 한 줄로만 둔다. channel이 있는 것은 그 채널에 글이 생기면 화면이 목록에서 뺀다. */
+export const COLLECTING = Object.freeze([L('한국 생활', 'Life in Korea'), Object.freeze({ channel: 'jobs', ko: '취업', en: 'Jobs' }), L('선배 이야기', 'Stories from seniors'), L('부모님 방', 'For parents')]);
 
 /**
  * 손으로 적는 글. 사실과 날은 공식 쪽에서 직접 읽은 것만 쓴다(2026-11-21 확인).
@@ -36,11 +38,11 @@ export const POSTS = Object.freeze([
     title: L('몽골에서 본 하반기 TOPIK 성적은 12월에 나와요', 'Scores from the autumn TOPIK tests in Mongolia come out in December'),
     points: [
       L('PBT 제108회(10월 18일 시험) 성적은 12월 10일, 제109회(11월 15일 시험) 성적은 12월 22일에 나와요.', 'PBT round 108 (tested Oct 18) results come out on Dec 10, and round 109 (tested Nov 15) on Dec 22.'),
-      L('IBT 제16회는 11월 28일 몽골국립대학교에서 치르고 성적은 12월 18일에 나와요. 이 회차 접수는 끝났어요.', 'IBT round 16 is held at the National University of Mongolia on Nov 28, with results on Dec 18. Registration for it has closed.'),
+      L('IBT 제16회 시험일은 11월 28일(몽골국립대학교)이고 성적은 12월 18일에 나와요. 이 회차 접수는 9월에 끝났어요.', 'IBT round 16 is on Nov 28 at the National University of Mongolia, with results on Dec 18. Registration for it closed in September.'),
       L('TOPIK 성적은 성적 발표일로부터 2년 동안 유효해요.', 'TOPIK scores are valid for two years from the results date.')
     ],
     source: { title: L('TOPIK 누리집 시험 일정', 'TOPIK official test schedule'), url: 'https://www.topik.go.kr/TWGUID/TWGUID0020.do?searchGubun=ALL' },
-    checkedAt: '2026-11-21', postedAt: '2026-11-21',
+    checkedAt: '2026-11-29', postedAt: '2026-11-21',
     dates: [
       { id: 'topik-ibt16-exam-mn', kind: 'exam', start: '2026-11-28', label: L('IBT 제16회 시험(몽골)', 'IBT round 16 test (Mongolia)'), url: 'https://topik.mn/ibt/Home/Content/3' },
       { id: 'topik-pbt108-result', kind: 'result', start: '2026-12-10', label: L('PBT 제108회 성적 발표', 'PBT round 108 results') },
@@ -58,7 +60,7 @@ export const POSTS = Object.freeze([
       L('몽골 접수 기간은 한국 국내와 달라요. 2026년 제109회는 몽골 접수가 8월 17~21일, 국내 접수가 9월 1~7일이었어요. 몽골에서는 topik.mn에서 접수해요.', 'Registration in Mongolia runs on different dates from Korea. For round 109 in 2026, Mongolia took registrations Aug 17–21 while Korea took them Sep 1–7. In Mongolia you register at topik.mn.')
     ],
     source: { title: L('TOPIK 누리집 「2027년 한국어능력시험 시행계획 공고」', 'TOPIK site: 2027 TOPIK administration plan'), url: 'https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003' },
-    checkedAt: '2026-11-21', postedAt: '2026-11-21', dates: [],
+    checkedAt: '2026-11-29', postedAt: '2026-11-21', dates: [],
     forYou: null, action: { label: L('몽골 TOPIK 접수처(topik.mn)', 'TOPIK registration in Mongolia (topik.mn)'), url: 'https://topik.mn/' }
   },
   {
@@ -66,13 +68,13 @@ export const POSTS = Object.freeze([
     title: L('유학 비자 잔고 증명, 얼마를 얼마 동안', 'Proof of funds for a student visa: how much, and for how long'),
     points: [
       L('유학(D-2)과 어학연수(D-4) 비자를 신청할 때 은행 잔고 증명이 필요해요. 금액은 비자 종류와 대학이 수도권인지에 따라 달라요.', 'Student (D-2) and language training (D-4) visas need proof of funds. The amount depends on the visa and on whether the school is in the Seoul area.'),
-      L('몽골에서 신청할 때는 예치(잔고) 증명서와 본인이나 부모의 몽골 은행 계좌 거래내역서를 내요. 언제 발급받는지와 얼마 동안 유지하는지에도 조건이 있어요.', 'In Mongolia you submit a deposit (balance) certificate and the statement of your own or a parent’s Mongolian bank account. There are rules on when it is issued and how long the money is kept.'),
-      L('법무부가 TOPIK 4급이 있으면 이 증명을 면제하는 계획을 발표했지만 시행일은 정해지지 않았어요. 지금은 증명이 필요해요.', 'The Ministry of Justice has announced a plan to waive this proof for TOPIK level 4, but no start date has been set. For now the proof is required.')
+      L('몽골에서 신청할 때는 예치증명서와 함께, 유학(D-2)은 본인이나 부모의 몽골 은행 계좌 거래내역서를, 어학연수(D-4)는 본인이나 부모의 몽골 은행잔고증명서를 내요. 언제 발급받는지와 얼마 동안 유지하는지에도 조건이 있어요.', 'In Mongolia you submit a deposit certificate plus, for a student (D-2) visa, the statement of your own or a parent’s Mongolian bank account, or, for language training (D-4), a Mongolian bank balance certificate. There are rules on when it is issued and how long the money is kept.'),
+      L('법무부가 2026-10-07에 TOPIK 4급(또는 사회통합프로그램 4단계)이 있으면 이 증명을 면제하는 계획을 발표했어요. 계획표에는 2026년 하반기로 적혀 있지만 시행 공지는 아직 없어요. 지금은 증명이 필요해요.', 'On 2026-10-07 the Ministry of Justice announced a plan to waive this proof for TOPIK level 4 (or KIIP level 4). The plan says the second half of 2026, but no start has been announced yet. For now the proof is required.')
     ],
-    // KVAC에서 읽은 사실은 출처 줄(법무부)과 따로 날짜와 함께 적는다.
-    note: L('KVAC 몽골 유학(D-2) 서류 목록 7번 칸(2026-11-22 확인): 예치증명서와 본인 또는 부모의 몽골 은행 계좌 거래내역서. 같은 칸에 「우수 인증 대학은 해당되지 않음」이라고 적혀 있어요. 내 학교가 해당되는지는 아래 KVAC 서류 목록에서 확인하세요.', 'KVAC Mongolia student visa (D-2) list, item 7 (checked 2026-11-22): a deposit certificate and the transaction statement of your own or a parent’s Mongolian bank account. The same item says it does not apply to top-certified universities. Check whether your school counts in the KVAC list below.'),
+    // KVAC에서 읽은 사실은 출처 줄(법무부)과 따로 적는다. 원문장부에 KVAC 두 쪽을 함께 걸어 두어 이 글의 확인일이 두 목록까지 덮는다(2026-11-28 검수 B3).
+    note: L('KVAC 몽골 유학(D-2) 서류 목록 7번 칸: 예치증명서와 본인 또는 부모의 몽골 은행 계좌 거래내역서. 같은 칸에 「우수 인증 대학은 해당되지 않음」이라고 적혀 있어요. 어학연수(D-4) 서류 목록에는 본인 또는 부모의 몽골 은행잔고증명서가 적혀 있어요. 두 목록도 이 글의 확인일에 함께 확인했어요. 내 학교가 해당되는지는 아래 KVAC 서류 목록에서 확인하세요.', 'KVAC Mongolia student visa (D-2) list, item 7: a deposit certificate and the transaction statement of your own or a parent’s Mongolian bank account. The same item says it does not apply to top-certified universities. The language training (D-4) list asks for a Mongolian bank balance certificate in your own or a parent’s name. Both lists were checked on this post’s check date. Check whether your school counts in the KVAC list below.'),
     source: { title: L('법무부 2026-10-07 보도자료(별첨의 현행 기준)', 'Ministry of Justice press release, 2026-10-07 (current rules in the annex)'), url: 'https://www.moj.go.kr/bbs/moj/182/611170/artclView.do' },
-    checkedAt: '2026-11-21', postedAt: '2026-11-21', dates: [],
+    checkedAt: '2026-11-29', postedAt: '2026-11-21', dates: [],
     forYou: 'finance', action: { label: L('KVAC 유학 비자 서류 목록', 'KVAC student visa document list'), url: KVAC_D2 }
   },
   {
@@ -84,7 +86,7 @@ export const POSTS = Object.freeze([
       L('몽골어 서류에는 번역본과 번역자 신분증 사본, 「번역자 확인서」를 함께 내요. 심사는 20일 걸리고, KVAC에 본인이 직접 접수할 수 있어요.', 'Mongolian-language documents need a translation, a copy of the translator’s ID and a translator’s confirmation form. Review takes 20 days, and you can apply at KVAC yourself.')
     ],
     source: { title: L('KVAC 몽골 「유학(D-2-1~D-2-4)」 서류 목록', 'KVAC Mongolia: Study visa (D-2-1 to D-2-4) documents'), url: KVAC_D2 },
-    checkedAt: '2026-11-21', postedAt: '2026-11-21', dates: [],
+    checkedAt: '2026-11-29', postedAt: '2026-11-21', dates: [],
     forYou: null, action: { label: L('KVAC 유학 비자 서류 목록', 'KVAC student visa document list'), url: KVAC_D2 }
   },
   {
@@ -96,7 +98,7 @@ export const POSTS = Object.freeze([
       L('장학생은 한국어연수 1년과 학위 과정 동안 등록금(학기당 500만 원 한도), 왕복 항공료, 학업장려금(학위 기간 한 해 1,440만 원)을 받아요. 최종 합격 발표는 2027년 1월 7일 예정이에요.', 'Scholars get one year of Korean training plus the degree, with tuition (up to ₩5,000,000 a semester), round-trip airfare and a stipend (₩14,400,000 a year during the degree). Final results are planned for Jan 7, 2027.')
     ],
     source: { title: L('주몽골 한국대사관 「2027 정부초청 외국인(몽골국적) 학부 장학생 모집」', 'Korean Embassy in Mongolia: 2027 GKS undergraduate call'), url: 'https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339551' },
-    checkedAt: '2026-11-21', postedAt: '2026-11-21',
+    checkedAt: '2026-11-29', postedAt: '2026-11-21',
     dates: [{ id: 'gks-2027-u-final', kind: 'result', start: '2027-01-07', label: L('GKS 학부 최종 합격 발표(예정)', 'GKS undergraduate final results (planned)') }],
     forYou: 'gksGrade', criteria: { gradePct: 80, of: L('고등학교 전 학년 성적', 'all high school years'), other: L('또는 석차 상위 20% 안, 또는 CGPA 2.64/4.0 이상', 'or the top 20% of your class, or a CGPA of 2.64/4.0 or higher') },
     action: null
@@ -105,23 +107,23 @@ export const POSTS = Object.freeze([
     id: 'gks-2027-g', channel: 'scholarship', status: 'official',
     title: L('2027 GKS 대학원 장학생은 아직 공고 전이에요', '2027 GKS graduate scholarships have not been announced yet'),
     points: [
-      L('2027 대학원 장학생 요강은 2026년 11월 21일 현재 Study in Korea에 올라오지 않았어요. 2026년에는 2월 2일에 요강이 올라왔어요.', 'As of Nov 21, 2026 the 2027 graduate guidelines are not on Study in Korea. In 2026 they were posted on Feb 2.'),
+      L('2027 대학원 장학생 요강은 아직 Study in Korea에 올라오지 않았어요. 2026년에는 2월 2일에 요강이 올라왔어요.', 'The 2027 graduate guidelines are not on Study in Korea yet. In 2026 they were posted on Feb 2.'),
       L('2026년 몽골 대사관 전형은 2월 12~25일에 접수했고 일반과정 13명을 뽑았어요.', 'In 2026 the Mongolia embassy track took applications Feb 12–25 and selected 13 students for the general program.'),
       L('2026년 기준 지원 조건은 40세 미만, 학사 또는 석사 졸업, 직전 과정 평균 80% 이상이에요. 2027년 요강이 나오면 다시 확인하세요.', 'The 2026 requirements were: under 40, a bachelor’s or master’s degree, and an average of 80% or higher in your last program. Check again when the 2027 guidelines come out.')
     ],
     source: { title: L('Study in Korea 「정부초청 장학금」 안내', 'Study in Korea: Government scholarships'), url: 'https://www.studyinkorea.go.kr/ko/plan/scholarship.do' },
-    checkedAt: '2026-11-21', postedAt: '2026-11-21', dates: [], forYou: null, action: null
+    checkedAt: '2026-11-29', postedAt: '2026-11-21', dates: [], forYou: null, action: null
   },
   {
     id: 'scam-visa-guarantee', channel: 'scam', status: 'official',
     title: L('「비자를 받아 준다」는 말은 믿지 마세요', 'Do not trust anyone who promises you a visa'),
     points: [
       L('비자는 대사관이 심사해서 내줘요. KVAC는 어떤 개인이나 제3자도 비자 발급을 보장할 수 없다고 공지했어요(2026-01-23).', 'Visas are reviewed and issued by the embassy. KVAC has announced that no individual or third party can guarantee a visa (2026-01-23).'),
-      L('KVAC 예약은 무료이고 이메일과 전화로만 받아요. 비자 수수료와 서비스 수수료는 신청할 때 KVAC에서 내고 영수증을 받아요.', 'KVAC appointments are free and taken only by email and phone. Visa and service fees are paid at KVAC when you apply, and you get a receipt.'),
+      L('KVAC 예약은 무료이고 이메일과 전화로만 받아요. 비자 수수료와 서비스 수수료는 신청할 때 KVAC에서 내요.', 'KVAC appointments are free and taken only by email and phone. Visa and service fees are paid at KVAC when you apply.'),
       L('대사관은 정해진 수수료보다 많은 돈을 요구하면 사기라고 경고했어요(2026-02-06 취업비자 안내). 의심스러우면 대사관이나 KVAC에 알리세요.', 'The embassy has warned that asking for more than the set fee is a scam (2026-02-06, work visa notice). If something seems wrong, tell the embassy or KVAC.')
     ],
     source: { title: L('KVAC 몽골 「Important Notices」', 'KVAC Mongolia: Important Notices'), url: 'https://www.visaforkorea.mn/important-notices' },
-    checkedAt: '2026-11-21', postedAt: '2026-11-21', dates: [],
+    checkedAt: '2026-11-29', postedAt: '2026-11-21', dates: [],
     forYou: null, action: { label: L('KVAC 공식 누리집', 'KVAC official site'), url: 'https://www.visaforkorea.mn/' }
   },
   {
@@ -133,7 +135,7 @@ export const POSTS = Object.freeze([
       L('KVAC도 학생비자를 신청하기 전에 Study in Korea의 인증 대학 명단에서 학교를 확인하라고 안내해요.', 'KVAC also tells students to check the school against the certified list on Study in Korea before applying for a student visa.')
     ],
     source: { title: L('법무부 · 교육부 「2025년 교육국제화역량 인증 결과」 보도자료(2026-02-12)', 'Ministries of Justice and Education: 2025 certification results (2026-02-12)'), url: 'https://www.moj.go.kr/bbs/moj/182/603491/artclView.do' },
-    checkedAt: '2026-11-21', postedAt: '2026-11-21', dates: [],
+    checkedAt: '2026-11-29', postedAt: '2026-11-21', dates: [],
     forYou: null, action: { label: L('Study in Korea 인증 대학 명단', 'Study in Korea certified list'), url: 'https://www.studyinkorea.go.kr/ko/plan/certifiedUniversity.do' }
   },
   {
@@ -145,7 +147,44 @@ export const POSTS = Object.freeze([
       L('법무부는 도입 이유로 유학원의 과도한 수수료, 부정확한 정보, 허위 서류 작성을 들었어요. 시행 전인 지금은 대학 요강과 KVAC 안내를 직접 확인하세요.', 'The ministry cited excessive agency fees, inaccurate information and false documents. Until it starts, check university guides and KVAC notices yourself.')
     ],
     source: { title: L('법무부 2026-10-07 보도자료', 'Ministry of Justice press release, 2026-10-07'), url: 'https://www.moj.go.kr/bbs/moj/182/611170/artclView.do' },
-    checkedAt: '2026-11-21', postedAt: '2026-11-21', dates: [], forYou: null, action: null
+    checkedAt: '2026-11-29', postedAt: '2026-11-21', dates: [], forYou: null, action: null
+  },
+  // 취업 채널 첫 글(2026-11-27, 자료갱신 설계): 하이코리아 체류민원 자격별 안내 매뉴얼(2026-11-16 판) · Study in Korea 시간제 취업 안내에서 직접 읽었다.
+  // 개별 채용 공고는 싣지 않는다(결정 11-10 BM v1.16 ⑤).
+  {
+    id: 'jobs-parttime-d2-d4', channel: 'jobs', status: 'official',
+    title: L('아르바이트는 허가부터: 유학생 · 어학연수생이 한 주에 일할 수 있는 시간', 'Part-time work starts with a permit: weekly hours for students and language trainees'),
+    points: [
+      L('유학(D-2) · 어학연수(D-4) 학생은 아르바이트를 시작하기 전에 시간제 취업 허가를 받아야 해요. 근로계약서와 대학 유학생 담당자의 확인서를 갖춰 온라인이나 방문으로 신청해요. 허가 없이 일하면 법에 따라 처벌받아요. 건설업에서 허가 없이 일하다 걸리면 처음이라도 한국을 떠나야 해요.',
+        'D-2 and D-4 students need a part-time work permit before starting a job. Apply online or in person with a work contract and a form from your school’s international office. Working without a permit is punished. If caught in construction work without one, you must leave Korea, even the first time.'),
+      L('학위과정 학생은 한국어 기준을 채우면 학기 중 주중에 전문학사 · 학사 25시간, 석 · 박사 30시간까지 일할 수 있어요. 이때 주말 · 방학에는 시간 제한이 없어요. 기준을 못 채우면 10시간(석 · 박사 15시간)이에요. 기준은 전문학사 · 학사 1~2학년 TOPIK 3급, 학사 3~4학년 · 석 · 박사 TOPIK 4급 등이에요.',
+        'Degree students meeting the Korean requirement may work 25 hours a week on weekdays in term (graduate: 30), unlimited on weekends and vacations. Otherwise 10 hours (graduate: 15). Requirement: TOPIK 3 for associate and bachelor’s years 1–2, TOPIK 4 for years 3–4 and graduate, or equivalent.'),
+      L('어학연수생은 자격을 받은 날(비자로 들어왔으면 입국일)부터 6개월이 지나야 신청할 수 있어요. TOPIK 2급 등 기준을 채우면 주 20시간, 못 채우면 10시간이에요. 일을 구하기 전에 학교 유학생 담당자와 하이코리아(1345)에 본인 조건을 확인하세요.',
+        'Language trainees can apply 6 months after getting their status (or after entry, if they came on a visa). With TOPIK 2 or equivalent they can work 20 hours a week; otherwise 10. Before looking for work, check your case with your school’s international office and HiKorea (1345).')
+    ],
+    note: L('하이코리아 체류 매뉴얼(2026-11-16 판)에는 더 자세한 기준이 있어요. 허가 없이 일하다 두 번째로 걸리면 강제퇴거돼요. 건설업 · 배달업 · 유흥업에서 걸리면 횟수와 상관없이 원칙적으로 강제퇴거나 출국명령을 받아요. 배달 라이더 · 택배 기사 · 대리기사 일은 허가되지 않고, 제조업은 한국어 4급 이상일 때만 돼요. 일하는 곳이 바뀌면 미리 새로 허가를 받아야 해요. 한국어 기준을 채운 인증대학 재학생과 성적 · 한국어 우수자는 주중 5시간을 더 받아요. 법무부가 2026-10-07에 발표한 허가 기준 변경 계획은 이 매뉴얼에 아직 들어 있지 않아요.',
+      'The HiKorea stay manual (Nov 16, 2026) has more detail. A second catch for working without a permit means deportation. A catch in construction, delivery or adult entertainment means deportation or an order to leave in principle, even the first time. Delivery rider, courier and designated driver jobs are not allowed; factory work needs Korean level 4. If you change workplaces, get a new permit first. Certified-university students and top performers who meet the Korean requirement get 5 more weekday hours. The changes the Ministry of Justice planned on 2026-10-07 are not in the manual yet.'),
+    source: { title: L('Study in Korea 「거주 자격 및 체류 기간」 시간제 취업 안내', 'Study in Korea: Residence status and period of stay (part-time work)'), url: 'https://www.studyinkorea.go.kr/ko/life/residenceAndStayInfo.do' },
+    checkedAt: '2026-11-29', postedAt: '2026-11-27', dates: [],
+    // 설명 칸은 하이코리아 매뉴얼에서 왔다. 단추로 그 공지에 가게 한다(2026-11-29 최종 검수 F4).
+    forYou: null, action: { label: L('하이코리아 체류 매뉴얼 공지(2026-11-16 판)', 'HiKorea stay manual notice (Nov 16, 2026 edition)'), url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1' }
+  },
+  {
+    id: 'jobs-jobseeker-d10', channel: 'jobs', status: 'official',
+    title: L('졸업 뒤 한국에서 일자리를 찾을 때: 구직(D-10) 자격', 'Looking for work in Korea after graduation: job-seeker status (D-10)'),
+    points: [
+      L('한국 대학에서 유학(D-2)으로 전문학사 이상 학위를 받으면 구직(D-10-1) 자격으로 바꿔 일자리를 찾을 수 있어요. 졸업 뒤 처음 바꿀 때는 점수제 심사 없이 1년을 받을 수 있어요. 졸업 뒤 출국했어도 졸업일로부터 1년 안에 구직 비자를 받으면 같은 특례를 받아요.',
+        'With an associate degree or higher earned on D-2 at a Korean university, you can switch to job-seeker status (D-10-1). Your first switch after graduation can give 1 year with no points test. If you left Korea, the same rule applies when you get a job-seeker visa within 1 year of graduating.'),
+      L('1년 뒤 연장할 때는 점수제를 적용해요. 졸업 3년 안이고 유효한 TOPIK 4급 이상(또는 사회통합프로그램 4단계 중간평가 합격)이 있으면 점수제 없이 연장할 수 있어요. 이때 구직 자격으로 머무는 기간은 모두 합해 최대 3년이고, 한 번에 1년씩 받아요.',
+        'Extensions after the first year use the points test. If you are within 3 years of graduating and hold a valid TOPIK level 4 or higher (or passed the KIIP level 4 midterm test), you can extend without it. You can then stay on job-seeker status for up to 3 years in total, 1 year at a time.'),
+      L('구직 자격으로는 구직활동과 「정식 취업 전에 연수비를 받고 행하는 단기 인턴과정」을 할 수 있어요. 인턴은 교수(E-1)~특정활동(E-7)에 해당하는 분야여야 하고, 시작한 날부터 15일 안에 출입국 · 외국인관서에 신고해요. 같은 회사에서 하는 인턴은 모두 합해 1년까지예요.',
+        'On job-seeker status you may look for work and do “a short internship, paid a training allowance, before formal employment”. Internships must be in E-1 to E-7 fields, and you report one to immigration within 15 days of starting. Internships at one company are capped at 1 year in total.')
+    ],
+    note: L('졸업 3년 안이고 TOPIK 4급 이상이나 사회통합프로그램 4단계 이상을 이수했으며 전문 취업 자격(E-1~E-7)으로 머문 적이 없다면 시간제 취업 허가를 받아 아르바이트를 할 수 있어요. 주중 25시간(사회통합프로그램 5단계 이상은 30시간)까지 일할 수 있고, 주말 · 공휴일에는 시간 제한이 없어요. 제조업은 사회통합프로그램 4단계 이상만 돼요. 허가 수수료는 12만 원이에요. 허가 전에 일하면 구직자와 고용주 모두 처벌될 수 있어요. 점수제로 연장하면 점수에 따라 상한이 1년 또는 3년이에요. Study in Korea 안내에는 옛 기준(한 번에 6개월씩 최대 2년, 한 회사 인턴 6개월)이 남아 있어요. 본인 상황은 하이코리아(1345)나 출입국 · 외국인청에 확인하세요.',
+      'Within 3 years of graduating, with TOPIK 4 or KIIP level 4 and no past stay on E-1 to E-7 work status, you can get a part-time work permit. You may work up to 25 weekday hours (30 with KIIP level 5), with no limit on weekends and public holidays. Factory work needs KIIP level 4. The permit fee is ₩120,000. Working before the permit can get you and the employer punished. Under the points test, the cap is 1 or 3 years by score. Study in Korea still lists older limits (6 months at a time, 2 years max, 6-month internships). Check your own case with HiKorea (1345) or your immigration office.'),
+    source: { title: L('하이코리아 「체류자격별 통합 안내 매뉴얼」(2026-11-16 체류민원 매뉴얼)', 'HiKorea: Stay manual by status (Nov 16, 2026 edition)'), url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1' },
+    checkedAt: '2026-11-29', postedAt: '2026-11-27', dates: [],
+    forYou: null, action: { label: L('하이코리아 전자민원 안내', 'HiKorea e-applications'), url: 'https://www.hikorea.go.kr/cvlappl/CvlapplInfoPageR.pt' }
   }
 ].map((p) => freezePost(p)));
 
@@ -174,7 +213,8 @@ export function univPosts(programs) {
       id: 'univ-' + p.id, channel: 'univ', status: 'official',
       title: L(`${p.name.ko}${ug ? ' 학부' : ''}${p.term ? ` ${p.term.ko}` : ''} 원서 접수`, `${p.name.en}${ug ? ' undergraduate' : ''}${p.term ? `, ${p.term.en}` : ''}: applications`),
       points: [roundsText, korean, L('대학이 공개한 모집 요강에서 옮겼어요. SYNK와 협약한 대학은 아니에요.', 'Taken from the university’s published admissions guide. Not a SYNK partner university.')],
-      source: p.source, checkedAt: p.checkedAt, postedAt: p.checkedAt,
+      // 새 글 판단은 요강을 실은 날로 한다. 확인일(checkedAt)은 하루 두 번 오르므로 쓰지 않는다(자료갱신 설계 검토 D3).
+      source: p.source, checkedAt: p.checkedAt, postedAt: p.postedAt,
       // 원서 차수에 서류 기한(3단계 docs-data)을 더해 날짜순으로 둔다. 서류 기한의 id는 그 차수에 매달려 있다.
       dates: [...rounds.map((r, i) => ({ id: `univ-${p.id}-${r[0]}`, kind: 'apply', start: r[0], end: r[1], label: many ? L(`${i + 1}차 원서 접수`, `Round ${i + 1} applications`) : L('원서 접수', 'Applications'), who })),
         ...deadlineDates(p.id).map((d) => ({ ...d, who }))].sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)),

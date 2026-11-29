@@ -156,3 +156,15 @@ test('docs data for 「내 길」 is checked before any public bundle is made', 
   assert.throws(() => checkDocsData({ ...PROGRAM_DOCS, 'jbnu-ug': { ...ug, docs: [...ug.docs, ug.docs[0]] } }), /Invalid docs data/, 'duplicate doc ids');
   assert.throws(() => checkDocsData(PROGRAM_DOCS, { ...VISA_DOCS, 'D-2': { ...VISA_DOCS['D-2'], docs: [] } }), /Invalid docs data/);
 });
+
+test('뒷걸음 검사: 공개본보다 이른 확인일로 지은 묶음은 멈추고, 같거나 늦으면 통과한다(자료갱신 설계 검토 D4)', async () => {
+  const { checkNoRegression } = await import('../tools/prepare-path-app-public.mjs');
+  const items = [{ id: 'finance-d2-local', checkedAt: '2026-11-27' }, { id: 'work24', checkedAt: '2026-11-27' }, { id: 'new-item', checkedAt: '2026-11-27' }];
+  // esbuild 묶음은 따옴표를 큰따옴표로 바꾼다
+  const live = (a, b) => `const R = [{ id: "finance-d2-local", kind: "finance", checkedAt: "${a}" }];\nconst L = [{ id: "work24", url: "https://www.work24.go.kr/", checkedAt: "${b}" }];`;
+  assert.deepEqual(checkNoRegression(live('2026-11-27', '2026-11-21'), items), { compared: 2 });
+  assert.throws(() => checkNoRegression(live('2026-11-28', '2026-11-21'), items), /backwards.*finance-d2-local 2026-11-27 < 2026-11-28/);
+  assert.deepEqual(checkNoRegression('nothing here', items), { compared: 0 }, '공개본에 없는 항목은 견주지 않는다');
+  const now = checkNoRegression(live('2026-01-01', '2026-01-01'));
+  assert.ok(now.compared >= 2, '기본 항목 목록은 지금 자료 전체(공식 안내 포함)');
+});

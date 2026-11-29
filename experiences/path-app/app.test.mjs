@@ -24,6 +24,7 @@ import * as translateShape from './translate-shape.mjs';
 import * as docCheck from './doc-check.mjs';
 import * as docCheckUi from './doc-check-ui.mjs';
 import * as interviewShape from './interview-shape.mjs';
+import * as freshness from './freshness.mjs';
 import { createAskController } from './ask-app.mjs';
 
 // The real app runs unchanged apart from its static ESM imports. This small DOM
@@ -227,7 +228,7 @@ async function boot(t, { translateServer = null, failRead = false, failWrite = f
     TRANSLATE_CONSENT_VERSION: translateShape.TRANSLATE_CONSENT_VERSION, crypto: globalThis.crypto,
     docCheckItems: docCheck.docCheckItems, docCheckRows: docCheck.docCheckRows, validateDocCheckRequest: docCheck.validateDocCheckRequest, validateDocCheckReply: docCheck.validateDocCheckReply, DOC_CHECK_CONSENT_VERSION: docCheck.DOC_CHECK_CONSENT_VERSION,
     createAskController,
-    renderDocCheck: docCheckUi.renderDocCheck, dcCanSend: docCheckUi.dcCanSend, dcMarkKey: docCheckUi.dcMarkKey, DC_ERROR_TEXT: docCheckUi.DC_ERROR_TEXT, INTERVIEW_PROGRAMS: interviewShape.INTERVIEW_PROGRAMS,
+    renderDocCheck: docCheckUi.renderDocCheck, dcCanSend: docCheckUi.dcCanSend, dcMarkKey: docCheckUi.dcMarkKey, DC_ERROR_TEXT: docCheckUi.DC_ERROR_TEXT, INTERVIEW_PROGRAMS: interviewShape.INTERVIEW_PROGRAMS, freshText: freshness.freshText,
     location: { assign: to => { visits.push(to); } },
     createPathSession: options => {
       sessionOptions = options;
@@ -646,7 +647,7 @@ test('편집이 막힌 계정에서도 내 조건은 쓸 수 있고, 저장이 �
 test('실제 과정이 있으면 공개판에도 대학 탭이 나오고 예시는 어디에도 나오지 않는다', async t => {
   const real = { ...studyData.PROGRAMS.find(program => program.example), id: 'test-ug', example: false, partner: false, image: null,
     name: { ko: '시험대학교', en: 'Test University' }, costs: { tuition: 4000000, dorm: null, living: null },
-    source: { title: { ko: '시험대학교 모집 요강', en: 'Test University admissions guide' }, url: 'https://example.ac.kr/guide.pdf' }, checkedAt: '2026-11-21' };
+    source: { title: { ko: '시험대학교 모집 요강', en: 'Test University admissions guide' }, url: 'https://example.ac.kr/guide.pdf' }, checkedAt: '2026-11-21', postedAt: '2026-11-21' };
   for (const publicWeb of [true, false]) {
     const app = await boot(t, { raw: studyGoalDocument(), publicWeb, programs: [...studyData.PROGRAMS.filter(program => program.example), real] });
     assert.equal(app.root.querySelector('nav.tabs').querySelectorAll('button').length, 7, 'publicWeb=' + publicWeb);

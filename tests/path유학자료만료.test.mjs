@@ -11,6 +11,7 @@ import * as 만료 from '../tools/path유학자료만료.mjs';
 import { POSTS, STALE_DAYS, isStalePost } from '../experiences/path-app/channel-data.mjs';
 import { RULES, PROGRAMS, staleItems } from '../experiences/path-app/study-data.mjs';
 import { PROGRAM_DOCS, VISA_DOCS } from '../experiences/path-app/docs-data.mjs';
+import { 날더하기, 날차이 } from '../tools/path자료만료.mjs';
 
 const require = createRequire(import.meta.url);
 const 뿌리 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -112,7 +113,7 @@ test('글 읽기: id가 두 번 나오면 그 항목은 못 읽은 것으로 둔
 
 test('만료확인: 공개본이 기준이고, 저장소만 고쳐졌으면 공개 대기 · 공개본을 못 받으면 저장소로 잰다', async () => {
   // 공개본의 전북대 학부가 옛 확인일을 갖고 있다(저장소만 고쳐진 회차).
-  const 옛공개 = 가짜공개본((s) => s.replace(/(id: 'jbnu-ug'[\s\S]*?checkedAt: )'2026-11-21'/, "$1'2026-09-01'"));
+  const 옛공개 = 가짜공개본((s) => s.replace(/(id: 'jbnu-ug'[\s\S]*?checkedAt: )'\d{4}-\d{2}-\d{2}'/, "$1'2026-09-01'"));
   const r = await 만료.만료확인({ 뿌리들: [뿌리], 오늘: '2026-11-22', fetch: 옛공개.fetch, 지금: 1 });
   assert.match(옛공개.받은[0], /^https:\/\/synk\.im\/path\/app\/app\.mjs\?check=1$/);
   const 확인 = r.줄들.find((x) => x.id === 'jbnu-ug' && x.검사 === '확인일');
@@ -156,17 +157,32 @@ test('사전 확인: 지난 접수 차수를 한 번 알리고, 같은 날 다�
 });
 
 test('지난 날을 넣으면 확인일이 문턱 안인 자료가 새로 걸려 알린다 · 같은 날 확인한 자료는 한 줄로 묶는다', async () => {
+  // 자료의 확인일은 하루 두 번 오른다(2026-11-27 자료갱신). 기대값은 지금 자료에서 센다.
+  const 마지막날더함 = 만료.마지막날더함, 문턱 = 만료.기본문턱;
+  const 이른 = 목록.map((x) => x.checkedAt).sort()[0];
+  const 둘째날 = 날더하기(이른, 80);
+  const 확인걸림 = 목록.filter((x) => 날차이(날더하기(x.checkedAt, 마지막날더함[x.종류]), 둘째날) <= 문턱);
+  const 접수걸림 = (날) => 목록.filter((x) => x.종류 === '과정' && x.접수끝 && 날차이(x.접수끝, 날) <= 문턱);
+  const 첫걸림 = 접수걸림('2026-11-22').length;
+  const 모두 = 확인걸림.length + 접수걸림(둘째날).length;
   const t = 방만들기();
   try {
     await t.돌기('2026-11-22');
-    await t.돌기('2027-02-10');
+    await t.돌기(둘째날);
     assert.equal(t.알림.length, 2);
     const 글 = t.알림[1];
-    assert.match(글, /새로 32건 생겼어요\(오늘 2027-02-10, 문턱 14일\)\. 지금 걸린 항목은 모두 33건이에요\./);
-    assert.match(글, /2026-11-21에 확인한 자료 21건\(글 9 · 규칙 7 · 과정 5\): 2027-02-18이 지나면 앱이 「다시 확인하세요」를 띄워요\(8일 남음\)/);
-    assert.match(글, /2026-11-22에 확인한 자료 7건\(서류 7\): 2027-02-20이 지나면 앱이 「다시 확인하세요」를 띄워요\(10일 남음\)/);
+    assert.ok(글.includes(`새로 ${모두 - 첫걸림}건 생겼어요(오늘 ${둘째날}, 문턱 ${문턱}일).${모두 > 모두 - 첫걸림 ? ` 지금 걸린 항목은 모두 ${모두}건이에요.` : ''}`), '머리 줄');
+    // 같은 날 확인한 자료는 한 줄로 묶고, 그 줄의 날은 그 묶음에서 가장 먼저 닿는 마지막 날이다
+    const 묶음 = new Map();
+    for (const x of 확인걸림) 묶음.set(x.checkedAt, [...(묶음.get(x.checkedAt) || []), x]);
+    for (const [날, xs] of 묶음) {
+      if (xs.length < 2) continue;
+      const 먼저 = xs.map((x) => 날더하기(x.checkedAt, 마지막날더함[x.종류])).sort()[0];
+      const 셈 = ['글', '규칙', '과정', '서류'].map((k) => [k, xs.filter((x) => x.종류 === k).length]).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(' · ');
+      assert.ok(글.includes(`${날}에 확인한 자료 ${xs.length}건(${셈}): ${먼저}이 지나면 앱이 「다시 확인하세요」를 띄워요(${날차이(먼저, 둘째날)}일 남음)`), `${날} 묶음 줄`);
+    }
     assert.doesNotMatch(글, /jbnu-ug\): 마지막 접수/, '이미 알린 항목은 다시 싣지 않는다');
-    assert.equal(t.기록().걸림.length, 33);
+    assert.equal(t.기록().걸림.length, 모두);
   } finally { t.지우기(); }
 });
 

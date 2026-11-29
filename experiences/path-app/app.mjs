@@ -17,6 +17,7 @@ import { splitPasted, maskLines, validateTranslateRequest, validateTranslateRepl
 import { docCheckItems, docCheckRows, validateDocCheckRequest, validateDocCheckReply, DOC_CHECK_CONSENT_VERSION } from './doc-check.mjs';
 import { renderDocCheck, dcCanSend, dcMarkKey, DC_ERROR_TEXT } from './doc-check-ui.mjs';
 import { INTERVIEW_PROGRAMS } from './interview-shape.mjs';
+import { freshText } from './freshness.mjs';
 import { createAskController } from './ask-app.mjs';
 import { renderUniv, renderUnivDetail, renderUnivCompare, renderCond, renderCondResult, renderStudyEntry, studyCountSay, condHint, STUDY_FILTERS, GRADE_MAX, FUNDS_MAX_MAN } from './study-ui.mjs';
 
@@ -479,7 +480,11 @@ ${stamps(st, g.steps.map(pick))}${card}${g.id === 'study' && STUDY_ON ? renderSt
 
 function officialList(goal) {
   const list = OFFICIAL_LINKS.filter((l) => goal === 'all' || l.goal === goal || l.goal === null);
-  return `<ul class="rows">${list.map((l) => `<li><a class="row" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer"><span><b><span class="badge official">${t('officialBadge')}</span>${esc(pick(l.title))}</b><small>${esc(pick(l.summary))} · ${t('checked')} ${esc(l.checkedAt)}</small></span><span class="row-go" aria-hidden="true">${ICON.out}</span><span class="sr-only"> (${t('openNew')})</span></a></li>`).join('')}</ul>`;
+  return `<ul class="rows">${list.map((l) => `<li><a class="row" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer"><span><b><span class="badge official">${t('officialBadge')}</span>${esc(pick(l.title))}</b><small>${esc(pick(l.summary))} · ${t('checked')} ${esc(l.checkedAt)}</small></span><span class="row-go" aria-hidden="true">${ICON.out}</span><span class="sr-only"> (${t('openNew')})</span></a></li>`).join('')}</ul>${freshHome(list)}`;
+}
+function freshHome(items) {
+  const f = freshText(items, new Date());
+  return f ? `<p class="fresh">${esc(pick(f))}</p>` : '';
 }
 const toolRows = () => `<ul class="rows">${EXISTING_TOOLS.map((x) => `<li><a class="row" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer"><span><b>${esc(pick(x.title))}</b><small>${esc(pick(x.summary))}</small></span><span class="row-go" aria-hidden="true">${ICON.out}</span><span class="sr-only"> (${t('openNew')})</span></a></li>`).join('')}</ul>`;
 

@@ -73,17 +73,23 @@ test('예시 과정은 싣지 않는다', () => {
 test('확인한 지 90일이 지나면 빼서 stale에 둔다. 도움말은 늘 싣는다', () => {
   assert.deepEqual(built.stale, []);
   assert.equal(items.length, allAskSources().length);
-  // 지금 자료는 2026-11-21 · 22에 확인했다. 2027-02-20 00:00(UTC)에는 11-21 항목만 90일을 넘는다(study-data staleItems와 같은 셈).
-  const later = buildAskSources(new Date('2027-02-20T00:00:00Z'));
-  assert.ok(later.stale.includes('rule-finance-d2-local'));
-  assert.ok(later.stale.includes('prog-jbnu-ug'));
-  assert.ok(!later.stale.includes('docs-jbnu-ug'), '11-22 확인 항목은 아직 남는다');
-  const far = buildAskSources(new Date('2027-06-01T00:00:00Z'));
+  // 확인일은 하루 두 번 오른다(2026-11-27 PATH 자료갱신). 경계는 고정 날짜가 아니라 지금 자료의 확인일에서 센다(study-data staleItems와 같은 셈).
+  const dated = allAskSources().filter((i) => i.checked);
+  const at = (d, days, ms = 0) => new Date(Date.parse(d + 'T00:00:00Z') + days * 86400000 + ms);
+  const checks = dated.map((i) => i.checked).sort();
+  const oldest = checks[0], newest = checks[checks.length - 1];
+  assert.deepEqual(buildAskSources(at(oldest, 90)).stale, [], '꼭 90일째는 아직 남는다');
+  const later = buildAskSources(at(oldest, 90, 60000));
+  assert.deepEqual([...later.stale].sort(), dated.filter((i) => i.checked === oldest).map((i) => i.id).sort(), '가장 이른 확인일의 항목만 빠진다');
+  assert.ok(dated.filter((i) => i.checked > oldest).every((i) => !later.stale.includes(i.id)), '하루라도 늦게 확인한 항목은 남는다');
+  const far = buildAskSources(at(newest, 91));
   assert.deepEqual(far.items.map((i) => i.kind), ASK_HELP.map(() => 'help'));
   assert.equal(far.stale.length + far.items.length, allAskSources().length);
   assert.notEqual(far.version, built.version);
   // days를 바꿀 수 있다.
-  assert.ok(buildAskSources(NOW, { days: 3 }).stale.includes('rule-finance-d2-local'));
+  const rule = dated.find((i) => i.id === 'rule-finance-d2-local');
+  assert.ok(buildAskSources(at(rule.checked, 4), { days: 3 }).stale.includes('rule-finance-d2-local'));
+  assert.ok(!buildAskSources(at(rule.checked, 3), { days: 3 }).stale.includes('rule-finance-d2-local'));
 });
 
 test('askSourceText와 version은 같은 입력에 같은 값이다', () => {

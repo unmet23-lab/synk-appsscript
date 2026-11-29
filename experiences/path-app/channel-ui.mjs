@@ -1,5 +1,6 @@
 // PATH 「채널」 화면. 상태를 받아 HTML 글을 내는 순수 함수만 둔다(창, DOM, 저장소를 쓰지 않는다).
 // 결: 시안 2판(2026-11-21)의 채널 · 채널 글. 색은 .sx 아래에서만 쓰고, 공개 CSP(style-src 'self')라 인라인 스타일을 쓰지 않는다.
+import { freshText } from './freshness.mjs';
 import { CHANNELS, COLLECTING, monthDay, dateStatus, upcomingDates, featuredPost, latestPosts, nextDate, isStalePost, isNewPost, postById, dueDay, endDay } from './channel-data.mjs';
 import { financeRule, programById, proofRule, announcedRules } from './study-data.mjs';
 import { matchProgram } from './match.mjs';
@@ -16,7 +17,8 @@ const ICON = {
   visa: svg('<path d="M6 3h6l3 3v11H6z"/><path d="M12 3v3h3M8.5 10h4M8.5 13h4"/>'),
   scholarship: svg('<path d="M10 3.5l1.9 4 4.3.5-3.2 2.9.9 4.3L10 13.1l-3.9 2.1.9-4.3L3.8 8l4.3-.5z"/>'),
   scam: svg('<path d="M10 3.5 17 16H3z"/><path d="M10 8.5v3.5M10 14.2v.1"/>'),
-  univ: svg('<path d="M2.5 8 10 4.5 17.5 8 10 11.5z"/><path d="M5.5 9.5v4c1.2 1.2 2.7 1.8 4.5 1.8s3.3-.6 4.5-1.8v-4"/>')
+  univ: svg('<path d="M2.5 8 10 4.5 17.5 8 10 11.5z"/><path d="M5.5 9.5v4c1.2 1.2 2.7 1.8 4.5 1.8s3.3-.6 4.5-1.8v-4"/>'),
+  jobs: svg('<path d="M3.5 7h13v9h-13z"/><path d="M7.5 7V5h5v2M3.5 11h13"/>')
 };
 const ON = svg('<path d="m5 10.4 3.2 3.1L15 6.6"/>');
 const CAL = svg('<rect x="3.5" y="4.5" width="13" height="12" rx="2"/><path d="M3.5 8.5h13M7 3v3M13 3v3"/>');
@@ -186,10 +188,16 @@ ${list.length ? `<ul class="sx-postlist">${rows}</ul>` : `<p class="sx-note">${T
     const fresh = list.filter((p) => isNewPost(p, T.now)).length;
     return `<li class="sx-chrow"><button type="button" class="sx-ch" data-action="channelOpen" data-id="${esc(c.id)}"><span class="sx-ic is-${esc(c.tone)}">${ICON[c.id]}</span><span class="sx-ch-main"><b>${esc(T.pick(c.name))}</b><small>${esc(T.pick(c.sub))} · ${T.L(`글 ${list.length}개`, `${list.length} post${list.length === 1 ? '' : 's'}`)}${fresh ? T.L(` · 새 글 ${fresh}`, ` · ${fresh} new`) : ''}</small></span></button>${showButton(c, off, T)}</li>`;
   }).join('');
-  return `<div class="sx sx-wide"><header class="sx-head"><h1 class="sx-title page-title" tabindex="-1">${T.L('채널', 'News')}</h1><p class="sx-lead">${T.L('한국 유학 소식을 주제별로 모았어요. 모든 글에 공식 출처와 확인한 날이 붙어 있어요.', 'Study-in-Korea news by topic. Every post shows its official source and the date we checked it.')}</p></header>
+  return `<div class="sx sx-wide"><header class="sx-head"><h1 class="sx-title page-title" tabindex="-1">${T.L('채널', 'News')}</h1><p class="sx-lead">${T.L('한국 유학 소식을 주제별로 모았어요. 모든 글에 공식 출처와 확인한 날이 붙어 있어요.', 'Study-in-Korea news by topic. Every post shows its official source and the date we checked it.')}</p>${freshLine(T.posts, T)}</header>
 ${hero}
 <h2 class="sx-h">${T.L('채널', 'Channels')}</h2><ul class="sx-chlist">${rows}</ul>
-<p class="sx-fine">${T.L('글을 모으는 중:', 'Collecting posts:')} ${COLLECTING.map((x) => esc(T.pick(x))).join(', ')}</p></div>`;
+<p class="sx-fine">${T.L('글을 모으는 중:', 'Collecting posts:')} ${COLLECTING.filter((x) => !x.channel || !T.posts.some((p) => p.channel === x.channel)).map((x) => esc(T.pick(x))).join(', ')}</p></div>`;
+}
+
+/** 이 화면 자료를 공식 안내와 마지막으로 대조한 날(freshness.mjs). */
+function freshLine(items, T) {
+  const f = freshText(items, T.now);
+  return f ? `<p class="sx-fine sx-fresh">${esc(T.pick(f))}</p>` : '';
 }
 
 function showButton(c, off, T) {

@@ -51,8 +51,10 @@ test('검사는 출처 없는 규칙 · 출처 없는 실제 과정 · 인증 �
   bad((r) => { delete r[0].inCurrentGuide; });
   bad((r, p) => { p[0].scholarship = [{ topik: 2, tuitionRate: 0.2 }, { topik: 3, tuitionRate: 0.3 }]; });
   const real = clone(programs);
-  real[0].example = false; real[0].source = { title: { ko: '모집 요강', en: 'Admissions guide' }, url: 'https://example.ac.kr/guide' }; real[0].checkedAt = '2026-11-20';
+  real[0].example = false; real[0].source = { title: { ko: '모집 요강', en: 'Admissions guide' }, url: 'https://example.ac.kr/guide' }; real[0].checkedAt = '2026-11-20'; real[0].postedAt = '2026-11-20';
   assert.equal(validateStudyData(rules, real), true);
+  delete real[0].postedAt;
+  assert.throws(() => validateStudyData(rules, real), /needs postedAt/, '실제 과정은 처음 실은 날이 있어야 한다(대학 소식 「새 글」 기준)');
 });
 
 test('계획 발표 규칙은 대조에 쓰이지 않고 따로 꺼낸다', () => {
@@ -288,7 +290,7 @@ test('화면: 예시만 있는 동안 「대학 N곳」이라고 세지 않고 �
 test('화면: 대학 자세히는 조건 넷, 출처, 계획 발표, 장학금 뺀 값을 보인다', () => {
   const p = setField(setField(setField(setField(createProfile(), 'gradePct', 80), 'topik', 3), 'fundsWon', 10000000), 'education', 'graduated');
   const html = renderUnivDetail(view(p, { programId: A.id })), text = textOf(html);
-  for (const want of ['학력', '성적', '한국어', '재정', '은행 잔고 1,600만 원', '600만 원이 더 필요해요', '법무부 2026-10-07 보도자료', '2023-07-03 시행 · 확인 2026-11-21', '14일 안에 발급', '30일 이상 유지', '계획 발표', '1,228만 원', '4급이면 내가 낼 돈이 1,100만 원으로 줄어요', 'D-61']) assert.ok(text.includes(want), want);
+  for (const want of ['학력', '성적', '한국어', '재정', '은행 잔고 1,600만 원', '600만 원이 더 필요해요', '법무부 2026-10-07 보도자료', `2023-07-03 시행 · 확인 ${RULES.find((r) => r.id === 'finance-d2-local').checkedAt}`, '14일 안에 발급', '30일 이상 유지', '계획 발표', '1,228만 원', '4급이면 내가 낼 돈이 1,100만 원으로 줄어요', 'D-61']) assert.ok(text.includes(want), want);
   assert.match(html, /href="https:\/\/www\.moj\.go\.kr\/[^"]+" target="_blank" rel="noopener noreferrer"/);
   assert.match(textOf(renderUnivDetail(view(p, { programId: B.id }))), /주몽골대사관 비자신청센터 어학연수\(D-4-1\) 안내/);
   const loose = textOf(renderUnivDetail(view(p, { programId: A.id, rules: LOOSE })));
@@ -342,7 +344,7 @@ const realUg = { ...A, id: 'test-ug', example: false, partner: false, name: { ko
   costs: { tuition: 4000000, dorm: null, living: null }, costsNote: { ko: '인문 · 사회 계열 두 학기 기준이에요.', en: 'Two semesters, humanities and social sciences.' },
   scholarship: [{ topik: 3, tuitionRate: 0.3 }, { topik: 4, tuitionRate: 0.5 }], scholarshipTerms: 1,
   scholarshipNote: { ko: '입학한 첫 학기에만 줘요.', en: 'First semester only.' },
-  applyOpens: '2026-11-02', applyCloses: '2026-12-11', source: SRC, checkedAt: '2026-11-21' };
+  applyOpens: '2026-11-02', applyCloses: '2026-12-11', source: SRC, checkedAt: '2026-11-21', postedAt: '2026-11-21' };
 
 test('실제 과정: 출처와 확인한 날이 있고, 지어낸 그림을 쓰지 않으며, 모르는 비용은 비워 둔다', () => {
   assert.equal(validateStudyData(RULES, [realUg]), true);

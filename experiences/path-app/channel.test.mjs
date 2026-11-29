@@ -157,9 +157,11 @@ test('채널 글: 넣기 단추는 aria-pressed와 날 이름을 갖고, 지난 
   const after = renderPost(view(createProfile(), { postId: post.id, now: new Date('2026-12-20T12:00:00+09:00') }));
   assert.doesNotMatch(after, /data-action="dateToggle" data-id="topik-pbt108-result"/, '지난 날에는 넣기 단추가 없다');
   assert.match(after, /data-action="dateToggle" data-id="topik-pbt109-result"/);
-  assert.doesNotMatch(textOf(renderPost(view(createProfile(), { postId: post.id, now: new Date('2027-02-19T12:00:00+09:00') }))), /90일이 지났어요/);
-  assert.match(textOf(renderPost(view(createProfile(), { postId: post.id, now: new Date('2027-02-20T12:00:00+09:00') }))), /확인한 지 90일이 지났어요/);
-  assert.equal(isStalePost(post, new Date('2026-11-21T00:00:00+09:00').getTime() + 400 * 86400000), true);
+  // 확인일은 하루 두 번 오르므로(2026-11-27 자료갱신) 90일 경계를 그 글의 확인일에서 센다: 확인일 + 90일째 정오는 아직, 91일째 정오는 지남
+  const noon = (days) => new Date(Date.parse(post.checkedAt + 'T12:00:00+09:00') + days * 86400000);
+  assert.doesNotMatch(textOf(renderPost(view(createProfile(), { postId: post.id, now: noon(90) }))), /90일이 지났어요/);
+  assert.match(textOf(renderPost(view(createProfile(), { postId: post.id, now: noon(91) }))), /확인한 지 90일이 지났어요/);
+  assert.equal(isStalePost(post, noon(400).getTime()), true);
   assert.equal(validateChannelData(CHANNELS, ALL, IDS), true, '검사는 날짜가 지나도 깨지지 않는다');
   assert.match(textOf(renderPost(view(createProfile(), { postId: 'scam-agency-registration' }))), /계획 발표 · 시행일 미정/);
   const action = renderPost(view(createProfile(), { postId: 'scam-check-university' }));
@@ -186,7 +188,9 @@ test('채널 글: 넣기 단추는 aria-pressed와 날 이름을 갖고, 지난 
   assert.doesNotMatch(textOf(noCond), /넣으면 나란히/);
   const funds = renderPost(view(createProfile(), { postId: 'visa-funds-proof' }));
   assert.match(funds, /data-page="cond"/);
-  assert.match(textOf(funds), /KVAC 몽골 유학\(D-2\) 서류 목록 7번 칸\(2026-11-22 확인\)/, 'KVAC에서 읽은 사실은 날짜와 함께(페이블 FA2)');
+  assert.match(textOf(funds), /KVAC 몽골 유학\(D-2\) 서류 목록 7번 칸:/, 'KVAC에서 읽은 사실은 출처 줄과 따로(페이블 FA2)');
+  assert.match(textOf(funds), /두 목록도 이 글의 확인일에 함께 확인했어요/, '확인일이 KVAC 목록까지 덮는다(카본 B3) — 본문에 옛 확인일을 박지 않는다');
+  assert.doesNotMatch(textOf(funds), /\d{4}-\d{2}-\d{2} 확인/);
   assert.match(funds, /class="sx-cta" href="https:\/\/www\.visaforkorea\.mn\/ko\/study-visa-d-2-1d-2-4"/);
   assert.match(textOf(renderPost(view(createProfile(), { postId: 'gks-2027-u' }))), /지방 대학에만 지원하는 R-GKS 전형 2명/);
   assert.match(textOf(renderPost(view(createProfile(), { postId: 'no-such' }))), /글을 찾지 못했어요/);
@@ -226,7 +230,11 @@ test('채널 화면: 맨 위 글은 가장 가까운 날, 채널마다 「오늘
   assert.equal(featuredPost(ALL, NOW).id, 'univ-wku-ug', '11-23에 열리는 원광대 1차가 가장 가깝다');
   const html = renderChannels(view(createProfile())), text = textOf(html);
   assert.match(html, /aria-pressed="true" data-action="channelShow" data-id="scam"><span class="sx-on">[\s\S]*?<\/span>오늘 화면에 보이기<span class="sr-only"> 사기 주의<\/span>/);
-  assert.match(text, /글을 모으는 중: 한국 생활, 취업, 선배 이야기, 부모님 방/);
+  // 취업 채널(2026-11-27)은 글이 생겨 채널 목록에 나오고 「글을 모으는 중」에서 빠진다
+  assert.match(text, /글을 모으는 중: 한국 생활, 선배 이야기, 부모님 방/);
+  assert.match(html, /data-action="channelOpen" data-id="jobs"/);
+  const noJobs = textOf(renderChannels(view(createProfile(), { posts: ALL.filter((p) => p.channel !== 'jobs') })));
+  assert.match(noJobs, /글을 모으는 중: 한국 생활, 취업, 선배 이야기, 부모님 방/, '취업 글이 없으면 모으는 중 목록에 남는다');
   assert.doesNotMatch(html, /<button[^>]*class="sx-ch"[^>]*>(?:(?!<\/button>).)*<button/s, '줄 단추 안에 다른 단추를 넣지 않는다');
   const off = renderChannels(view({ ...createProfile(), channelsOff: ['scam'] }));
   assert.match(off, /aria-pressed="false" data-action="channelShow" data-id="scam"/);

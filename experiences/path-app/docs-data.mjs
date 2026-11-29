@@ -18,9 +18,9 @@ const only = (ko, en) => freeze({ cond: L(ko, en) });
 const JBNU_UG = freeze({
   source: freeze({ title: L('전북대학교 2027학년도 전기 학부 외국인특별전형 모집요강', 'Jeonbuk National University, Spring 2027 undergraduate international admissions guide'), url: 'https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do' }),
   id: 'docs-jbnu-ug',
-  checkedAt: '2026-11-22',
+  checkedAt: '2026-11-29',
   term: L('2027학년도 전기 요강 기준', 'Based on the Spring 2027 guide'),
-  ask: L('전북대 국제협력과(admissionu@jbnu.ac.kr, 요강 10쪽)', 'JBNU Office of International Affairs (admissionu@jbnu.ac.kr, guide p. 10)'), // 공개허용: 대학이 공개 요강에 적은 입학 업무 연락처
+  ask: L('전북대 국제협력과(admissionu@jbnu.ac.kr, 요강 15쪽)', 'JBNU Office of International Affairs (admissionu@jbnu.ac.kr, guide p. 15)'), // 공개허용: 대학이 공개 요강에 적은 입학 업무 연락처
   how: L('UWAY에서 온라인으로 접수하고(성적증명서와 사진 파일을 올려요), 서류는 우편이나 방문으로 국제협력과에 내요. 전형료는 80,000원이에요.', 'Apply online on UWAY (you upload your transcript and photo), then send the documents to the Office of International Affairs by post or in person. The application fee is ₩80,000.'),
   rules: [
     L('원본을 내는 것이 원칙이에요. 원본을 다시 받을 수 없으면 발급기관의 원본대조필 사본이나 공증본 원본을 내요.', 'Originals are the rule. If you cannot get another original, submit a copy certified by the issuing office or a notarized copy.'),
@@ -63,7 +63,7 @@ const JBNU_UG = freeze({
 const JBNU_LANG = freeze({
   source: freeze({ title: L('전북대학교 한국어학당 입학신청 · 제출서류', 'Jeonbuk National University Korean Language Institute: application and documents'), url: 'https://wz3.jbnu.ac.kr/lec_korean/10899/subview.do' }),
   id: 'docs-jbnu-lang',
-  checkedAt: '2026-11-22',
+  checkedAt: '2026-11-29',
   term: L('2027 봄학기 접수 기준(학당 누리집)', 'Based on the spring 2027 intake (institute pages)'),
   how: L('온라인으로 접수하고 서류는 스캔해서 올려요. 전형료는 70,000원이에요(2027년 봄학기부터 오른 금액). 낸 서류와 전형료는 돌려주지 않아요.', 'Apply online and upload scanned documents. The application fee is ₩70,000 (raised from spring 2027). Documents and the fee are not returned.'),
   rules: [L('모든 서류에 국문이나 영문 번역본, 또는 공증본을 붙여요. 번역본이면 번역자 확인서를 더 내요.', 'Attach a Korean or English translation, or a notarized copy, to every document. With a translation, add the translator confirmation form.')],
@@ -86,12 +86,12 @@ const JBNU_LANG = freeze({
 const WKU_UG = freeze({
   source: freeze({ title: L('원광대학교 2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강(안)', 'Wonkwang University, Spring 2027 undergraduate international admissions guide (draft)'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786' }),
   id: 'docs-wku-ug',
-  checkedAt: '2026-11-22',
+  checkedAt: '2026-11-29',
   term: L('2027학년도 1학기 요강 기준', 'Based on the Spring 2027 guide'),
   ask: L('원광대 국제교류과(063-850-5843, 요강 문의처)', 'Wonkwang University Office of International Affairs (+82-63-850-5843, from the guide)'),
-  how: L('방문이나 우편으로 국제교류과에 내요. 온라인 접수는 없어요. 전형료는 100,000원이고 돌려주지 않아요.', 'Submit in person or by post to the Office of International Affairs. There is no online application. The fee is ₩100,000 and is not refunded.'),
+  how: L('요강에 적힌 접수 방법은 국제교류과 방문과 우편이에요. 전형료는 100,000원이고 돌려주지 않아요.', 'The guide lists two ways to submit: in person or by post to the Office of International Affairs. The fee is ₩100,000 and is not refunded.'),
   status: L('요강 파일 이름에 「(안)」이 붙어 있어 바뀔 수 있어요.', 'The guide file is marked as a draft, so it may change.'),
-  rules: [L('서류는 한국어나 영어만 받아요. 다른 언어면 번역본에 번역자 확인서와 번역자 신분증 사본을 붙여요. 번역 공증은 요구하지 않아요.', 'Only Korean or English documents are accepted. Other languages need a translation with the translator confirmation form and a copy of the translator’s ID. Notarization is not required.')],
+  rules: [L('서류는 한국어나 영어만 받아요. 다른 언어면 번역본에 번역자 확인서와 번역자 신분증 사본을 붙여요. 요강에는 번역 공증 이야기가 없어요.', 'Only Korean or English documents are accepted. Other languages need a translation with the translator confirmation form and a copy of the translator’s ID. The guide says nothing about notarizing the translation.')],
   unclear: [],
   docs: [
     doc('wku-ug-forms', 'apply', L('입학원서 · 개인정보 수집 및 이용 동의서(대학 서식)', 'Application form and privacy consent (university forms)')),
@@ -122,7 +122,7 @@ const WKU_UG = freeze({
 const WKU_LANG = freeze({
   source: freeze({ title: L('2026 원광대학교 한국문화교육센터 모집요강', 'Wonkwang University Korean Culture Education Center admissions guide, 2026'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060' }),
   id: 'docs-wku-lang',
-  checkedAt: '2026-11-22',
+  checkedAt: '2026-11-29',
   term: L('2026학년도 요강의 2027 봄학기 일정', 'Spring 2027 dates from the 2026 guide'),
   ask: L('원광대 한국문화교육센터(063-850-5504, 요강 문의처)', 'Wonkwang University Korean Culture Education Center (+82-63-850-5504, from the guide)'),
   how: L('원본과 사본을 나눠 우편이나 방문으로 내요. 전형료 · 교재비는 100,000원이고 처음 입학할 때 한 번 내요.', 'Submit originals and copies by post or in person. The application and textbook fee of ₩100,000 is paid once, at first entry.'),
@@ -147,14 +147,14 @@ const WKU_LANG = freeze({
 const JJ_UG = freeze({
   source: freeze({ title: L('2027학년도 전주대학교 전기 외국인 신 · 편입학 특별전형 모집요강', 'Jeonju University, Spring 2027 international admissions guide'), url: 'https://www.jj.ac.kr/global/admission/guidelines.do' }),
   id: 'docs-jj-ug',
-  checkedAt: '2026-11-22',
+  checkedAt: '2026-11-29',
   term: L('2027학년도 전기 요강 기준', 'Based on the Spring 2027 guide'),
-  how: L('oia.jj.ac.kr에서 온라인 원서를 내고 서류와 면접 동영상을 올린 뒤, 서류는 방문 · 택배 · 우편으로 기한까지 국제교육관에 도착하게 보내요. 이메일로는 받지 않아요. 전형료는 120,000원이에요.', 'Apply online at oia.jj.ac.kr and upload the documents and interview video, then send the documents in person, by courier or by post so they arrive at the International Education Center by the deadline. Email is not accepted. The fee is ₩120,000.'),
+  how: L('oia.jj.ac.kr에서 온라인 원서를 내고 서류와 면접 동영상을 올린 뒤, 서류는 기한까지 국제교육관에 도착하게 보내요. 이메일로는 받지 않아요. 전형료는 120,000원이에요.', 'Apply online at oia.jj.ac.kr and upload the documents and interview video, then send the documents so they arrive at the International Education Center by the deadline. Email is not accepted. The fee is ₩120,000.'),
   rules: [
     L('입학원서를 포함한 모든 서류는 원본, 또는 번역공증과 영사인증 · 아포스티유를 받은 것으로 내요.', 'All documents, including the application form, must be originals or translated, notarized and apostilled (or consular-confirmed).'),
     L('원서 사진은 최근 3개월 안에 찍은 3 × 4cm 컬러사진을 스캔해 올려요.', 'For the photo, upload a scan of a 3 × 4 cm colour photo taken within the last 3 months.')
   ],
-  unclear: [],
+  unclear: [L('제출 방법이 요강 두 곳에서 달라요. 일정표(13쪽)는 방문 · 택배 · 우편, 지원자 유의사항(27쪽)은 방문이나 우편만이라고 적어요. 택배로 보내기 전에 국제처에 먼저 물어보세요.', 'The guide gives two answers on how to send the documents. The schedule (p. 13) says in person, by courier or by post; the applicant notes (p. 27) say in person or by post only. Ask the Office of International Affairs before using a courier.')],
   docs: [
     doc('jj-ug-form', 'apply', L('입학원서', 'Application form'), { note: L('인터넷 접수 뒤 출력해 원본 1부를 내요.', 'Print after online application and submit one original.') }),
     doc('jj-ug-passports', 'apply', L('지원자와 부모 여권 사본', 'Passport copies for you and your parents'), { when: L('입학 예정일에 유효한 여권', 'Valid on the planned entry date') }),
@@ -170,7 +170,7 @@ const JJ_UG = freeze({
     doc('jj-ug-language', 'apply', L('어학능력 입증서류', 'Language proof'), { when: L('원서 접수 시작일에 유효한 것', 'Valid on the first day of applications'), note: L('한국어 트랙은 TOPIK 2급 이상, 세종학당 초급2 이상(온라인 세종학당은 안 됨), 사회통합프로그램 2단계 같은 조건이에요.', 'The Korean track needs TOPIK level 2 or higher, King Sejong Institute Beginner 2 or higher (not online), Social Integration Program level 2 or similar.') }),
     doc('jj-ug-arc', 'apply', L('외국인등록증 사본(앞 · 뒷면)', 'Alien registration card copy (front and back)'), { only: only('해당하는 사람만(한국에 살고 있는 사람)', 'Only if it applies to you (living in Korea)') }),
     doc('jj-ug-video', 'apply', L('면접 동영상', 'Interview video'), { note: L('3분 안, 100MB 이하로 원서 접수 기간에 올려요. 한국어 트랙은 한국어로 답해요.', 'Up to 3 minutes and 100 MB, uploaded during the application period. Korean-track applicants answer in Korean.') }),
-    doc('jj-ug-bank', 'admitted', L('재정능력 입증서류', 'Proof of funds'), { when: L('원서 접수 뒤에 발급된 것만', 'Issued after you applied'), note: L('원본 1부예요. 최종 합격자만 내요. 본인이나 부모 명의로 1,600만 원(13,000달러) 이상이에요. 기한은 대학이 따로 알려요. 비자 묶음의 예치증명서와는 명의 · 기한 · 부수가 다를 수 있어요.', 'One original, final admits only, in your own or a parent’s name, ₩16,000,000 (USD 13,000) or more. The university sets the deadline separately. Owner, validity and copies can differ from the visa deposit certificate.') })
+    doc('jj-ug-bank', 'admitted', L('재정능력 입증서류', 'Proof of funds'), { when: L('원서 접수 뒤에 발급된 것만', 'Issued after you applied'), note: L('원본 1부예요. 최종 합격자만 내요. 본인이나 부모 명의로 1,600만 원(13,000달러) 이상이에요. 기한은 대학이 따로 알려요. 영어 · 중국어가 아닌 말로 발급된 잔고증명서는 원본과 번역공증 원본을 함께 내요. 비자 묶음의 예치증명서와는 명의 · 기한 · 부수가 다를 수 있어요.', 'One original, final admits only, in your own or a parent’s name, ₩16,000,000 (USD 13,000) or more. The university sets the deadline separately. A balance certificate issued in a language other than English or Chinese needs the original and a notarized translation. Owner, validity and copies can differ from the visa deposit certificate.') })
   ],
   deadlines: [
     freeze({ round: '2026-12-01', key: 'docs', start: '2026-12-18', label: L('2차 서류 도착 기한(2차 원서를 낸 사람만 · 대학 도착 기준)', 'Round 2 documents must arrive (round 2 applicants only, arrival at the university)') }),
@@ -184,6 +184,7 @@ export const PROGRAM_DOCS = freeze({ 'jbnu-ug': JBNU_UG, 'jbnu-lang': JBNU_LANG,
 
 const SPONSOR_CHECK = L('KVAC 누리집에 「우수 인증 대학은 해당되지 않음」이라고 적혀 있어요. 97만 원이 한 달 소득인지 다른 기준인지도 문장만으로는 확실하지 않아요. 둘 다 KVAC에 물어보세요.', 'KVAC says this does not apply to top-certified universities. The text also does not make clear whether ₩970,000 is a monthly income or another measure. Ask KVAC about both.');
 const EXEMPT = L('KVAC 누리집에 「우수 인증 대학은 해당되지 않음」이라고 적혀 있어요. 내 대학이 해당되는지는 KVAC에 물어보세요.', 'KVAC says this does not apply to top-certified universities. Ask KVAC whether your university counts.');
+const EXEMPT_D4 = L('KVAC 누리집에 「* 우수인증대학 제외」라고 적혀 있어요. 내 대학이 해당되는지는 KVAC에 물어보세요.', 'KVAC says this does not apply to top-certified universities. Ask KVAC whether your university counts.');
 const visaCommon = (p, src) => [
   doc(`${p}-form`, 'visa', L('사증발급신청서(비자 신청서)', 'Visa application form')),
   doc(`${p}-photo`, 'visa', L('컬러사진(3.5 × 4.5cm)', 'Colour photo (3.5 × 4.5 cm)'), { when: L('최근 6개월 안에 찍은 것', 'Taken within the last 6 months'), note: L('흰색이나 황백색 배경, 정면, 선글라스 · 모자 없이 눈과 귀가 보여야 해요.', 'White or off-white background, facing forward, no sunglasses or hat, eyes and ears visible.') }),
@@ -197,14 +198,14 @@ const visaTail = (p) => [
   doc(`${p}-civil`, 'visa', L('혼인관계증명서(만 19세 미만은 출생등록증명서)', 'Marriage record (under 19: birth registration certificate)'), { from: L('E-Mongolia에서 외국어로 발급해요.', 'Issued in a foreign language from E-Mongolia.') }),
   doc(`${p}-birth`, 'visa', L('출생증명서', 'Birth certificate')),
   doc(`${p}-crime`, 'visa', L('범죄경력증명서', 'Criminal record certificate'), { from: L('E-Mongolia에서 외국어로 발급해요.', 'Issued in a foreign language from E-Mongolia.'), only: only('만 18세 이상이고 처음 신청하는 사람만', 'Only if you are 18 or older and applying for the first time') }),
-  doc(`${p}-tb`, 'visa', L('결핵진단서', 'Tuberculosis test certificate'), { note: L('KVAC가 지정한 기관에서 받아요. 지정기관 목록 링크는 KVAC 누리집에서 열리지 않아 KVAC에 물어보세요.', 'From a KVAC-designated clinic. The list link on the KVAC page does not open, so ask KVAC.') }),
-  doc(`${p}-school`, 'visa', L('최종학교 졸업 · 성적증명서 원본(아포스티유)', 'Original graduation certificate and transcript (apostille)'), { note: L('아포스티유를 받은 학력 서류, 또는 영사확인을 받은 서류예요.', 'Apostilled education documents, or documents with consular confirmation.') }),
+  doc(`${p}-tb`, 'visa', L('결핵진단서', 'Tuberculosis test certificate'), { note: L('주몽골 대한민국 대사관이 지정한 병원에서 받아요. 지정병원 목록은 KVAC 누리집 「Important Notices」에 있고, 비자 신청일 전 3개월 안에 발급된 것만 받아요.', 'From a clinic designated by the Korean Embassy in Mongolia. The list is under “Important Notices” on the KVAC site, and only certificates issued within 3 months before you apply are accepted.') }),
+  doc(`${p}-school`, 'visa', L('최종학교 졸업 · 성적증명서 원본(아포스티유)', 'Original graduation certificate and transcript (apostille)'), { note: L('아포스티유를 받은 학력 서류, 또는 영사확인을 받은 서류예요. KVAC 누리집에는 「한∙몽 졸업자의 경우 원본 가능」이라고도 적혀 있어요. 누구를 말하는지 문구가 분명하지 않으니 원본으로 내려면 KVAC에 먼저 물어보세요.', 'Apostilled education documents, or documents with consular confirmation. The KVAC page also says 「한∙몽 졸업자의 경우 원본 가능」 (originals allowed for “Korea–Mongolia graduates”). It is unclear who this covers, so ask KVAC before submitting originals.') }),
   doc(`${p}-language`, 'visa', L('어학능력 입증서류', 'Language proof'), { only: only('어학능력 요건이 있는 대학에 가는 사람만', 'Only if your university has a language requirement') })
 ];
 
 export const VISA_DOCS = freeze({
   'D-2': freeze({
-    id: 'docs-visa-d2', name: L('유학(D-2)', 'Student (D-2)'), source: KVAC_D2, checkedAt: '2026-11-22',
+    id: 'docs-visa-d2', name: L('유학(D-2)', 'Student (D-2)'), source: KVAC_D2, checkedAt: '2026-11-29',
     rules: [L('몽골어 서류는 번역본 원본에 번역자 신분증 사본과 번역자 확인서를 붙여요. 신청은 비자신청센터(KVAC)나 공인대행법인에 본인이 직접 가는 것이 원칙이에요.', 'Mongolian documents need an original translation with the translator’s ID copy and the translator confirmation form. You apply in person at the visa center (KVAC) or an authorized agency as a rule.')],
     docs: [
       ...visaCommon('visa-d2'),
@@ -213,12 +214,12 @@ export const VISA_DOCS = freeze({
     ]
   }),
   'D-4-1': freeze({
-    id: 'docs-visa-d4-1', name: L('어학연수(D-4-1)', 'Language trainee (D-4-1)'), source: KVAC_D4, checkedAt: '2026-11-22',
+    id: 'docs-visa-d4-1', name: L('어학연수(D-4-1)', 'Language trainee (D-4-1)'), source: KVAC_D4, checkedAt: '2026-11-29',
     rules: [L('몽골어 서류는 번역본 원본에 번역자 신분증 사본과 번역자 확인서를 붙여요. 신청은 비자신청센터(KVAC)나 공인대행법인에 본인이 직접 가는 것이 원칙이에요.', 'Mongolian documents need an original translation with the translator’s ID copy and the translator confirmation form. You apply in person at the visa center (KVAC) or an authorized agency as a rule.')],
     docs: [
       ...visaCommon('visa-d4'),
       doc('visa-d4-plan', 'visa', L('연수계획서와 연수과정 운영 현황', 'Training plan and program overview'), { from: L('대학이 준비해요.', 'Prepared by the university.') }),
-      doc('visa-d4-deposit', 'visa', L('예치증명서와 몽골 은행잔고증명서', 'Deposit certificate and Mongolian bank balance certificate'), { when: L('비자 신청일 기준 2주 안에 발급, 같은 금액을 30일 이상 유지', 'Issued within 2 weeks of the visa application; keep the amount for at least 30 days'), note: L('수도권 대학 1,000만 원, 비수도권 대학 800만 원 이상이에요. KVAC 누리집의 문장이 「800만원 이상(비」에서 끊겨 있어요. 대학에 내는 잔고 증명과는 명의 · 기한 · 부수가 다를 수 있어요.', '₩10,000,000 for Seoul-area universities, ₩8,000,000 elsewhere. The KVAC sentence is cut off after “₩8,000,000 or more (non-”. Owner, validity and copies can differ from the bank certificate the university asks for.'), unclear: EXEMPT }),
+      doc('visa-d4-deposit', 'visa', L('예치증명서와 몽골 은행잔고증명서', 'Deposit certificate and Mongolian bank balance certificate'), { when: L('비자 신청일 기준 2주 안에 발급, 같은 금액을 30일 이상 유지', 'Issued within 2 weeks of the visa application; keep the amount for at least 30 days'), note: L('수도권 대학 1,000만 원, 비수도권 대학 800만 원 이상이에요. KVAC 누리집의 문장이 「800만원 이상(비」에서 끊겨 있어요. 대학에 내는 잔고 증명과는 명의 · 기한 · 부수가 다를 수 있어요.', '₩10,000,000 for Seoul-area universities, ₩8,000,000 elsewhere. The KVAC sentence is cut off after “₩8,000,000 or more (non-”. Owner, validity and copies can differ from the bank certificate the university asks for.'), unclear: EXEMPT_D4 }),
       ...visaTail('visa-d4')
     ]
   })

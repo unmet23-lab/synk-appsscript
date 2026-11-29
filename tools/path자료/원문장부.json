@@ -1,0 +1,708 @@
+{
+ "판": 1,
+ "출처": {
+  "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "6d4df0f3904b49aa2a7be20d7f6ef9a3e2954cb5d916440bb7fed8c099ef6126",
+   "첨부": {
+    "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/359967/download.do": "1552b9190486d75dd0848f746df4789a2f1de442548145d97d029520c0424410",
+    "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/359968/download.do": "b02f30d383344622bc4ccf94745e08dc89e7125f7c7c5edf449b5238608ee636",
+    "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/359969/download.do": "8bbd11036d9a8fab8f287d8e741b7823c6ca83f5d8057463f93f3553bdafcdbf",
+    "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/359970/download.do": "3e138da956402f43b12fc19fdc1a45ca8521596b3669e3aab1a9e6e80d8dff0c",
+    "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/359971/download.do": "b8382c4c1c92f7a11226dbd547722c52958f3c8063804bed14349b4591c4fa45",
+    "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/359972/download.do": "ce79b289ebdf28825d12dbd5c643c67dd6c43598184f010823463ff671d58ea9"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "684d3f8c73074aea08f7cd07351ef05bd34e0c79bce834911a3ce2691c3243d9",
+   "첨부": {
+    "https://ipsi.wku.ac.kr/file/download.do?sfn=20241022014140551_1.+Application+for+Admission.docx&ofn=1.+Application+for+Admission.docx": "f1e0aacbae9f830c2ca977f1e4a78c32848b8d9d8e31dae30447775772cf611b",
+    "https://ipsi.wku.ac.kr/file/download.do?sfn=20241022014140581_3.+Translator+Confirmation+Letter.docx&ofn=3.+Translator+Confirmation+Letter.docx": "c0acc7ef272256462f98b3f96616323c48b3477f1289ff6c0d9b6ab524c4f5e1",
+    "https://ipsi.wku.ac.kr/file/download.do?sfn=20260323014403777_(%ed%95%9c%ea%b8%80)+26%ed%95%99%eb%85%84%eb%8f%84+%ed%95%9c%ea%b5%ad%eb%ac%b8%ed%99%94%ea%b5%90%ec%9c%a1%ec%84%bc%ed%84%b0+%eb%aa%a8%ec%a7%91%ec%9a%94%ea%b0%95_260319.pdf&ofn=(%ed%95%9c%ea%b8%80)+26%ed%95%99%eb%85%84%eb%8f%84+%ed%95%9c%ea%b5%ad%eb%ac%b8%ed%99%94%ea%b5%90%ec%9c%a1%ec%84%bc%ed%84%b0+%eb%aa%a8%ec%a7%91%ec%9a%94%ea%b0%95_260319.pdf": "37d0ca79236a76be8d254bf0ef0b9827f97bc361435bc511b78557562a0a84b9"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "c40f96bc356c462953adb72140e3290cbcbb1b2ae3699c1b0bc3ead790abc0cd",
+   "첨부": {
+    "https://ipsi.wku.ac.kr/file/download.do?sfn=20261110073035343_(KOR)2027%ed%95%99%eb%85%84%eb%8f%84+1%ed%95%99%ea%b8%b0(3%ec%9b%94)+%ec%99%b8%ea%b5%ad%ec%9d%b8+%ed%95%99%eb%b6%80+%ec%8b%a0(%ed%8e%b8)%ec%9e%85%ed%95%99+%eb%aa%a8%ec%a7%91%ec%9a%94%ea%b0%95(%ec%95%88).pdf&ofn=(KOR)2027%ed%95%99%eb%85%84%eb%8f%84+1%ed%95%99%ea%b8%b0(3%ec%9b%94)+%ec%99%b8%ea%b5%ad%ec%9d%b8+%ed%95%99%eb%b6%80+%ec%8b%a0(%ed%8e%b8)%ec%9e%85%ed%95%99+%eb%aa%a8%ec%a7%91%ec%9a%94%ea%b0%95(%ec%95%88).pdf": "9a9a555d7dad66ef98af61c137d2470d20a62bacb60f8a631c6f477f345f09af",
+    "https://ipsi.wku.ac.kr/file/download.do?sfn=20261110073035351_1.+%ec%9e%85%ed%95%99%ec%a7%80%ec%9b%90%ec%84%9c_Application+form.docx&ofn=1.+%ec%9e%85%ed%95%99%ec%a7%80%ec%9b%90%ec%84%9c_Application+form.docx": "b5e61d85d4f6ffca5e64ac8cab4b811daa9e1085f1418e5d3bc8c25506c09247",
+    "https://ipsi.wku.ac.kr/file/download.do?sfn=20261110073035354_2.+%ea%b0%9c%ec%9d%b8%ec%a0%95%eb%b3%b4+%ec%88%98%ec%a7%91+%eb%b0%8f+%ec%9d%b4%ec%9a%a9%ec%97%90+%eb%8c%80%ed%95%9c+%eb%8f%99%ec%9d%98%ec%84%9c_Consent+to+collection+and+Use+of+Personal+Information.docx&ofn=2.+%ea%b0%9c%ec%9d%b8%ec%a0%95%eb%b3%b4+%ec%88%98%ec%a7%91+%eb%b0%8f+%ec%9d%b4%ec%9a%a9%ec%97%90+%eb%8c%80%ed%95%9c+%eb%8f%99%ec%9d%98%ec%84%9c_Consent+to+collection+and+Use+of+Personal+Information.docx": "d0ac4d0c67d218fcbd899c0ba7a21a59573c5a1b0db26c85200c36da3279364b",
+    "https://ipsi.wku.ac.kr/file/download.do?sfn=20261110073035357_3.+%eb%b2%88%ec%97%ad%ec%9e%90%ed%99%95%ec%9d%b8%ec%84%9c_Translator+confirmation.docx&ofn=3.+%eb%b2%88%ec%97%ad%ec%9e%90%ed%99%95%ec%9d%b8%ec%84%9c_Translator+confirmation.docx": "23f051aceccfabe008f005f3a5a1789c302266c390ad7a27af9938ccf6fcc11c"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339487": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "386350232cc2662aaf6936ceb889c159ad5508015b62db76e634ff06758a1368",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339489": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "adea31b74a1ffae213e42c1c36f44962fd58f0406ab031bd0ce176407c4dd074",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339551": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "2aa1da660773273e8912587c1106be8df02f238d26bf64cb2d9f65aa33b92613",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://topik.mn/Home/Content/3": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "6023207c92f5fa1317c3166779936e813ea59308b9dda635dbce2027ba316192",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://topik.mn/ibt/Home/Content/3": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "f0448c81214038592fd0b66e82e4fb9c74c05ff00f8b298fb57005ab46456199",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.hikorea.go.kr/": {
+   "꼴": "첫화면",
+   "제목": "하이코리아",
+   "받기": "브라우저",
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "eb6e6de29721b4cdbdd83d77121ecd1ed876976d821ca33e44b54375473ea566",
+   "첨부": {
+    "http://www.hancom.co.kr/downLoad.downPU.do?mcd=001": "93fdfdb22b85a64ef148c1df9e75ccf6a4a7136265606b39cfbe6fc0d584e28a"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.jj.ac.kr/global/admission/guidelines.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "97a0cbc332adf5acfcbf7dfd3bfaa7deec1ec118d4525b540139f683aa4f8d7f",
+   "첨부": {
+    "https://www.jj.ac.kr/cms/etcResourceDown.do?site=%24cms%24OYGw9gRghiQ&key=%24cms%24BSHVXLa1gtowlABATABjgdhoEAnAMdTQHmNkB7jMgnUuAjPWoKhrMgFV2CLk4CljgqDUB0ADgCYBmQA": "73f70af37e86c390d37dbdcd3510577145e772435d87f91de21971cb514261f2",
+    "https://www.jj.ac.kr/cms/etcResourceDown.do?site=%24cms%24OYGw9gRghiQ&key=%24cms%24BSQDHC2jCUAEBMAMMDsVAgE4BjqqA8xwtrWA9xqgnUuAjPSoKhrUgFV2CLk4CljgqDUB0ADgCYBmQA": "f9eb6542a609608c83cac76eba9011f751989b298f432dec783c3e48b4f0e0eb",
+    "https://www.jj.ac.kr/cms/etcResourceDown.do?site=%24cms%24OYGw9gRghiQ&key=%24cms%24BSREnLa1gtowlABATABjgdhoEAnAMdTQHmNkB7jMgnUuAjPWoKhrMgFV2CLk4CljgqDUB0ADgCYBmQA": "352e7c6992b14a8cc5e1a58d7cfa83a46bc88c4a82987d2bfc04fc28554ede56",
+    "https://www.jj.ac.kr/cms/etcResourceDown.do?site=%24cms%24OYGw9gRghiQ&key=%24cms%24BSAp7B1LgVDYLaMJQAQCYAMCDsdAgE4Bjq6A8xwtrWAe43IJ1LgIz0aCoa3IBVdgi5OApY4Kg1AdAA4AmAZkA": "4a03b673a77ae525a988fc37c9b2b6bb60cba5798524fdfe496bd137a1d7b0d6"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.jj.ac.kr/global/campus/dormitory.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "eefaa63528247d486825661fffef09d5849dedd860d350e45c16b7f857f6b2d9",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.moj.go.kr/bbs/moj/182/572323/artclView.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "6e75bed73c6ee373797c7970ffbfd03c383ec3d28736c12b846290600395d709",
+   "첨부": {
+    "https://www.moj.go.kr/bbs/moj/182/455427/download.do": "0b922d64a68541eaf94e1ba24550cef1b4b6b26d3d93efd7ab0785e6a8b1e3fc",
+    "https://www.moj.go.kr/bbs/moj/182/455428/download.do": "54fe4e763e299b5f0e16987a85a51a1330a8d310693c1ea0f9fdc05d4e28a078"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.moj.go.kr/bbs/moj/182/603491/artclView.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "382e6f442effd45c9d2be5b136e77f7a98e18f52162f595648ea5db58a8d1438",
+   "첨부": {
+    "https://www.moj.go.kr/bbs/moj/182/490757/download.do": "5e1b2c7aaa0ec61890fcb2062ff50b7d145749e4e440b4d785355f5d5dda531d",
+    "https://www.moj.go.kr/bbs/moj/182/490758/download.do": "07a236cb26c8d874e5bbbf5c199699ce31a1bedd594bec6164d06b9a4b0af4b7"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.moj.go.kr/bbs/moj/182/611170/artclView.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "5abad05e253758b00c310ff0b0913d9ee11913adc090bc8ff1a566701d08458f",
+   "첨부": {
+    "https://www.moj.go.kr/bbs/moj/182/500463/download.do": "44b1d4f8c77baa2aaf429d2d35e375983518e232ad885d34b0471f065bc6d587",
+    "https://www.moj.go.kr/bbs/moj/182/500464/download.do": "b36287557f406eefa2aa0e196fa39121213f052b6f4aa186c513ed6342a7de51",
+    "https://www.moj.go.kr/bbs/moj/182/500465/download.do": "b655913a23e57e462e62dbaf228e286dfe016d76ea40f0f0971ef6372bcc6537",
+    "https://www.moj.go.kr/bbs/moj/182/500466/download.do": "bbd315b39c18a79a9a53dce3684ec42173a31614006e0ae00645fc9359ce3229"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.studyinkorea.go.kr/": {
+   "꼴": "첫화면",
+   "제목": "한국유학종합시스템",
+   "받기": "fetch",
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.studyinkorea.go.kr/ko/life/residenceAndStayInfo.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "ed7a0051c1762745cac646d50bf7b9e9d93582a9c82ac3e40d5ef0228c1bd7b6",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4522&bbsId=BBSMSTR_000000000461&boardSort=3": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "0e185256ed0688dfd6ae70702a46586451e14d917d0df5aa30e533b91c754a5c",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.studyinkorea.go.kr/ko/plan/scholarship.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "2700f10248e1955c072bf2f31531d21d5c94b31d52afe8be8a65a3a391b73827",
+   "첨부": {
+    "https://www.studyinkorea.go.kr/public/v3/download/gks_undergraduate_user_guide.pdf": "c3d08641969b9adcb99a7e8bcff0848f4cf41c569c1c9e7d6be12dfcab11b7df",
+    "https://www.studyinkorea.go.kr/file/srcFileDown.do?filename=FILE_202603160331261960.pdf&orgfilename=2026%EB%85%84%20%EC%A0%95%EB%B6%80%EC%B4%88%EC%B2%AD%EC%99%B8%EA%B5%AD%EC%9D%B8%EC%9E%A5%ED%95%99%EC%83%9D%20%EC%9A%B0%EC%88%98%EA%B5%90%ED%99%98%ED%95%99%EC%83%9D%20%EC%A7%80%EC%9B%90%EC%82%AC%EC%97%85%20%EC%88%98%ED%95%99%EB%8C%80%ED%95%99%20%EB%AA%85%EB%8B%A8.pdf&fileStorePath=fileStorePath": "c9c8c343f55cd710edac7f6c09cc922d569af354ac58776e712fdc36a394fe83"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.topik.go.kr/TWGUID/TWGUID0020.do?searchGubun=ALL": {
+   "꼴": "글",
+   "받기": "브라우저",
+   "본문해시": "ae4602018698f259e470e5338a1fb0c97dc4b53b4341c39782d3a18edf92d081",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003": {
+   "꼴": "글",
+   "받기": "브라우저",
+   "본문해시": "73e75e749ea79d5fbd7bd5a67e748d8698f01c0979ce4e1233a6d20df69d5933",
+   "첨부": {},
+   "첨부제외": [
+    "https://www.topik.go.kr/topik/cm/comm/download.do?atchFileId=e6DgXGmnqLQKjECulx2ykAb3t6tfTndmFMBhl%2FUyf9A%3D&fileSn=1"
+   ],
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140008": {
+   "꼴": "글",
+   "받기": "브라우저",
+   "본문해시": "543319d739979aa5024d05e7d5dc539e5a7c7350645aee399fdfc348de8de9ed",
+   "첨부": {},
+   "첨부제외": [
+    "https://www.topik.go.kr/topik/cm/comm/download.do?atchFileId=e6DgXGmnqLQKjECulx2ykMwLccn4iKzp8iZccGy3EzY%3D&fileSn=1",
+    "https://www.topik.go.kr/topik/cm/comm/download.do?atchFileId=e6DgXGmnqLQKjECulx2ykMwLccn4iKzp8iZccGy3EzY%3D&fileSn=2",
+    "https://www.topik.go.kr/topik/cm/comm/download.do?atchFileId=e6DgXGmnqLQKjECulx2ykMwLccn4iKzp8iZccGy3EzY%3D&fileSn=3"
+   ],
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.visaforkorea.mn/": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "5014104341ae95568c3b3adf06870a14c0cc6ebea07127cabb1c51427a28f7ab",
+   "첨부": {
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/instructions/document/Visa%20Free%20Countries.pdf": "6fb14cd5d6bf6d1ccbb0e3499ca3266eee79a0f41309187e594aa67305c9cf2c",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/korea-visa-application-center-kvac-2025-info-sheet-compressed.pdf": "92e9466adadb23ef723b35b162f12a34b386cc0e6d7fd282f8e593da0537021e"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.visaforkorea.mn/important-notices": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "a3df5c6366045db570d121a462034438aff230c8e8d8257cccd7ad3e18e9796e",
+   "첨부": {
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/11%20KVACUB%20-%20Request%20for%20Refund%20Template_2.pdf": "7379719a2ada82b9a2bf171e0c6aaaa3969b6e0deacf73823d09584e15dc320e",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/%EA%B2%B0%ED%95%B5%EC%A7%84%EB%8B%A8%EC%84%9C%20%EC%96%91%EC%8B%9D.pdf": "6d89e1fbab8980d8a1202944a7f7f4f57887d0c736634ead4c4b8d872eac93b2",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/%EA%B2%B0%ED%95%B5%EC%A7%84%EB%8B%A8%20%EC%A0%88%EC%B0%A8%EB%8F%84%28Korea%20Pre-entry%20tuberculosis%20screening%20algorithm%29%20%283%29.pdf": "f9fecbbd91024a6a081c54dea7167085e1470e5c55459de6c4a5d904fb3fca37"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.visaforkorea.mn/ko/korean-language-trainee-d-4-1": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "5c2a0cbc8762258aa0f4c3adb735471462845e86f59658d646056f99bc90c91b",
+   "첨부": {
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/%EC%82%AC%EC%A6%9D%EB%B0%9C%EA%B8%89%EC%8B%A0%EC%B2%AD%EC%84%9C%20260326_6.pdf": "b9e4c9d14d6c91c32f9f0c7b2bb624e8e32006f97b6c28fa8b5e7b74d453187c",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/Application%20guideline%20Korean%20260402.pdf": "a486b3dc6081c75531486dec94a4c88b06f415f5be2231e9a0d9cf2e2c14e452",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/instructions/homepage/download%20forms/3-02%20D-2%2C%20D-4%20%EC%9E%90%EA%B8%B0%EC%86%8C%EA%B0%9C%EC%84%9C%20Self-Introduction%20Form.pdf": "da8b4547193864ac98c8aa02d9b699b25bba96658bbaa2305117b67a0459f26f",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/2026-10/tb.pdf": "0f5633fad363f444d56826cc336d2f66d9a3bf54ebc2115929de7455e27db9cf",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/%EB%B2%88%EC%97%AD%EC%9E%90%20%ED%99%95%EC%9D%B8%EC%84%9C_1.pdf": "92f7afbccfb18ce57ec1c57fa15c7d1277cb2f195fa83cc7f257d7a9d177baaa"
+   },
+   "첨부제외": [
+    "https://www.visaforkorea.mn/ko/%EB%B2%88%EC%97%AD%EC%9E%90%20%ED%99%95%EC%9D%B8%EC%84%9C_1.pdf"
+   ],
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.visaforkorea.mn/ko/study-visa-d-2-1d-2-4": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "7165c79d26dd7ac5b286c7d98b747de1db58ddcd28eb9a5de75b306ac2f2104d",
+   "첨부": {
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/%EC%82%AC%EC%A6%9D%EB%B0%9C%EA%B8%89%EC%8B%A0%EC%B2%AD%EC%84%9C%20260326_6.pdf": "b9e4c9d14d6c91c32f9f0c7b2bb624e8e32006f97b6c28fa8b5e7b74d453187c",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/Application%20guideline%20Korean%20260402.pdf": "a486b3dc6081c75531486dec94a4c88b06f415f5be2231e9a0d9cf2e2c14e452",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/instructions/homepage/download%20forms/3-02%20D-2%2C%20D-4%20%EC%9E%90%EA%B8%B0%EC%86%8C%EA%B0%9C%EC%84%9C%20Self-Introduction%20Form.pdf": "da8b4547193864ac98c8aa02d9b699b25bba96658bbaa2305117b67a0459f26f",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/2026-10/tb.pdf": "0f5633fad363f444d56826cc336d2f66d9a3bf54ebc2115929de7455e27db9cf",
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/%EB%B2%88%EC%97%AD%EC%9E%90%20%ED%99%95%EC%9D%B8%EC%84%9C_1.pdf": "92f7afbccfb18ce57ec1c57fa15c7d1277cb2f195fa83cc7f257d7a9d177baaa"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.visaforkorea.mn/service-fees": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "87219ced85d7dd33d766b9266a95cd823b546e76bd00893ade4a8a42e6dadc42",
+   "첨부": {
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/inline-files/11%20KVACUB%20-%20Request%20for%20Refund%20Template_2.pdf": "7379719a2ada82b9a2bf171e0c6aaaa3969b6e0deacf73823d09584e15dc320e"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.visaforkorea.mn/visa-fee-0": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "238b832f5c3472fffbb0702c9e59612248002cc3759eea898fbd28fad33addec",
+   "첨부": {
+    "https://www.visaforkorea.mn/sites/g/files/tmzbdl2131/files/instructions/document/Visa_Fee_by_Nationality-English-0110.pdf": "28090bf3ba7e1eabb40d065f4ddaea2c2bcb73b0ce4d7f7c7720f4c8da0f4610"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://www.work24.go.kr/": {
+   "꼴": "첫화면",
+   "제목": "고용24",
+   "받기": "fetch",
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://wz3.jbnu.ac.kr/bbs/lec_korean/1603/400331/artclView.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "dcf992ac0a057026fc797b1e8cdcf1812c1679e51bfdc95788011a5d2c3e22a2",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://wz3.jbnu.ac.kr/lec_korean/10877/subview.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "3378ba927d1a5e8dc5c1ccaafeffd8eda64666be905dccff88df65bb4a04d39d",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://wz3.jbnu.ac.kr/lec_korean/10899/subview.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "9b3c172fa87c1f274ae0fc77aae6f65e6e70af7223d20c48ec1c032329e754cc",
+   "첨부": {
+    "https://wz3.jbnu.ac.kr/sites/lec_korean/images/translation1-1.pdf": "71e3e3c051fef24d1ea0b800f40c13b413a194818fb809e5fc599b59bfd35a61"
+   },
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://wz3.jbnu.ac.kr/lec_korean/10901/subview.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "ea93a3f6659fe8167016441eedc43b09eec372b763e62ed390ffcbc60b7f58eb",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  },
+  "https://wz3.jbnu.ac.kr/lec_korean/10927/subview.do": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "27ea2f2f3746856b0457b20188f22a6249f5ad2eb85b630dcadffd76a97032c0",
+   "첨부": {},
+   "확정": "2026-11-29T02:03:11.112Z"
+  }
+ },
+ "항목": {
+  "docs-jbnu-lang": {
+   "출처": [
+    "https://wz3.jbnu.ac.kr/lec_korean/10899/subview.do",
+    "https://wz3.jbnu.ac.kr/bbs/lec_korean/1603/400331/artclView.do"
+   ],
+   "닻": [
+    "최종학력 학교 졸업증명서 원본(중국)",
+    "- 8,000,000원 이상 예치",
+    "- 신청일 기준 30일 이내에 발급받은 서류만 인정됨",
+    "※ 온라인 접수 시 아래 서류를 스캔하여 업로드해야 합니다.",
+    "※ 제출한 서류와 전형료는 반환되지 않습니다.",
+    "번역자 확인서 다운로드(PDF)",
+    "전북대학교 한국어학당 한국어 연수과정 등록금 및 전형료 인상 안내",
+    "70,000원"
+   ]
+  },
+  "docs-jbnu-ug": {
+   "출처": [
+    "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do"
+   ],
+   "닻": [
+    "2027학년도 전기 학부 외국인특별전형 모집요강.pdf",
+    "국제협력과 학부 입시 담당 063-270-4653 admissionu@jbnu.ac.kr",
+    "■ 서류 제출 방법 : 우편발송 또는 국제협력과 방문 제출",
+    "[서식 1] 번역자확인서.docx"
+   ]
+  },
+  "docs-jj-ug": {
+   "출처": [
+    "https://www.jj.ac.kr/global/admission/guidelines.do"
+   ],
+   "닻": [
+    "Application fee: KRW 120,000",
+    "Online Application: https://oia.jj.ac.kr",
+    "Submission methods: In person, courier, or postal mail",
+    "Dec. 18 (Fri.), 2026",
+    "Submission deadline will be announced later."
+   ]
+  },
+  "docs-visa-d2": {
+   "출처": [
+    "https://www.visaforkorea.mn/ko/study-visa-d-2-1d-2-4",
+    "https://www.visaforkorea.mn/important-notices"
+   ],
+   "닻": [
+    "유학 (D-2-1 ~ D-2-4)",
+    "최근 6개월 이내 촬영한 3.5x4.5cm 컬러사진",
+    "예치증명서 발급일 기준 2,000만원 이상(수도권), 1,600만원 이상(비수도권)",
+    "재정능력 총액이 한화 97만원(250만 투그릭) 이상이어야 함",
+    "만 18세 이상, 최초 신청자에 한함",
+    "* 어학능력 요건 요구 대상 대학인 경우에만 해당, ‘23. 7. 3부터 적용",
+    "The hospitals below are designated by the Embassy of the Republic of Korea to issue Tuberculosis (TB) Test Reports",
+    "within the last three months prior to the date of application"
+   ]
+  },
+  "docs-visa-d4-1": {
+   "출처": [
+    "https://www.visaforkorea.mn/ko/korean-language-trainee-d-4-1",
+    "https://www.visaforkorea.mn/important-notices"
+   ],
+   "닻": [
+    "어학연수 (D-4-1)",
+    "연수계획서 ( 강의시간표 , 강사 구성표 ), 연수과정 운영 현황",
+    "예치증명서 발급일 기준 1,000 만원 이상 ( 수도권 ), 800 만원 이상 ( 비",
+    "사증신청일 기준 2 주 이내 발급",
+    "만 18 세 이상 , 최초 신청자에 한함",
+    "* 우수인증대학 제외",
+    "The hospitals below are designated by the Embassy of the Republic of Korea to issue Tuberculosis (TB) Test Reports",
+    "within the last three months prior to the date of application"
+   ]
+  },
+  "docs-wku-lang": {
+   "출처": [
+    "https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060"
+   ],
+   "닻": [
+    "(KOR) 2026 원광대학교 한국문화교육센터 모집요강",
+    "(한글) 26학년도 한국문화교육센터 모집요강_260319.pdf",
+    "(1842354 Bytes)",
+    "1. Application for Admission.docx",
+    "3. Translator Confirmation Letter.docx"
+   ]
+  },
+  "docs-wku-ug": {
+   "출처": [
+    "https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786"
+   ],
+   "닻": [
+    "(KOR) 2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강",
+    "(KOR)2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강(안).pdf",
+    "(390951 Bytes)",
+    "1. 입학지원서_Application form.docx",
+    "3. 번역자확인서_Translator confirmation.docx"
+   ]
+  },
+  "finance-d2-local": {
+   "출처": [
+    "https://www.moj.go.kr/bbs/moj/182/611170/artclView.do",
+    "https://www.moj.go.kr/bbs/moj/182/572323/artclView.do"
+   ],
+   "닻": [
+    "(별첨1) 외국인 유학생 비자 제도개선 추진 전략(안).hwpx",
+    "‘유치’에서 ‘성장’으로 비자정책 전환 모색",
+    "2026.10.07",
+    "- 지방대학 유학생 재정능력 심사 기준 완화, 외국인 근로자의 학업 병행 허용",
+    "유학생 비자제도 개선 방안을 마련하여 시행합니다. (’23.7.3.)"
+   ]
+  },
+  "finance-d2-metro": {
+   "출처": [
+    "https://www.moj.go.kr/bbs/moj/182/611170/artclView.do",
+    "https://www.moj.go.kr/bbs/moj/182/572323/artclView.do"
+   ],
+   "닻": [
+    "(별첨1) 외국인 유학생 비자 제도개선 추진 전략(안).hwpx",
+    "법무부, 외국인 유학생 40만명 시대를 대비하여 ‘유치’ 에서 ‘성장’ 으로 비자정책 전환 모색",
+    "2026.10.07",
+    "유학생 비자제도 개선 방안을 마련하여 시행합니다. (’23.7.3.)"
+   ]
+  },
+  "finance-d4-local": {
+   "출처": [
+    "https://www.visaforkorea.mn/ko/korean-language-trainee-d-4-1",
+    "https://www.moj.go.kr/bbs/moj/182/572323/artclView.do"
+   ],
+   "닻": [
+    "어학연수 (D-4-1)",
+    "800 만원 이상 ( 비",
+    "예치증명서 발급일 기준 1,000 만원 이상 ( 수도권 ), 800 만원 이상 ( 비",
+    "- 지방대학 유학생 재정능력 심사 기준 완화, 외국인 근로자의 학업 병행 허용",
+    "유학생 비자제도 개선 방안을 마련하여 시행합니다. (’23.7.3.)"
+   ]
+  },
+  "finance-d4-metro": {
+   "출처": [
+    "https://www.visaforkorea.mn/ko/korean-language-trainee-d-4-1",
+    "https://www.moj.go.kr/bbs/moj/182/572323/artclView.do"
+   ],
+   "닻": [
+    "어학연수 (D-4-1)",
+    "1,000 만원 이상 ( 수도권 )",
+    "예치증명서 발급일 기준 1,000 만원 이상 ( 수도권 ), 800 만원 이상 ( 비",
+    "유학생 비자제도 개선 방안을 마련하여 시행합니다. (’23.7.3.)"
+   ]
+  },
+  "finance-proof-mn-d2": {
+   "출처": [
+    "https://www.visaforkorea.mn/ko/study-visa-d-2-1d-2-4"
+   ],
+   "닻": [
+    "본인 또는 부모의 몽골 내 은행계좌 거래내역서",
+    "비자 신청일 기준 14일 이내에 발급된 서류 제출해야 함.",
+    "상당액을 반드시 30일 이상 유지해야 함."
+   ]
+  },
+  "finance-proof-mn-d4": {
+   "출처": [
+    "https://www.visaforkorea.mn/ko/korean-language-trainee-d-4-1"
+   ],
+   "닻": [
+    "본인 또는 부모의 몽골 은행잔고증명서",
+    "사증신청일 기준 2 주 이내 발급",
+    "상당액을 반드시 30 일 이상 유지해야 함"
+   ]
+  },
+  "finance-topik4-waiver": {
+   "출처": [
+    "https://www.moj.go.kr/bbs/moj/182/611170/artclView.do"
+   ],
+   "닻": [
+    "(별첨1) 외국인 유학생 비자 제도개선 추진 전략(안).hwpx",
+    "(별첨2) 외국인 유학생 비자제도 개선 보도자료 Q&A.hwpx",
+    "2026.10.07"
+   ]
+  },
+  "gks-2027-g": {
+   "출처": [
+    "https://www.studyinkorea.go.kr/ko/plan/scholarship.do",
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339487"
+   ],
+   "닻": [
+    "나이: 40세 미만",
+    "학력: 학사 또는 석사 졸업",
+    "성적: 직전 교육과정 전 학년 누계 평점 평균이 80% 이상인 자",
+    "국적: 본인 및 부모 모두 한국 이외의 국적 소유",
+    "2026년도 정부초청 외국인(몽골국적) 대학원 장학생 모집 안내"
+   ]
+  },
+  "gks-2027-u": {
+   "출처": [
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339551",
+    "https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4522&bbsId=BBSMSTR_000000000461&boardSort=3"
+   ],
+   "닻": [
+    "2027 정부초청 외국인(몽골국적) 학부 장학생(GKS-U) 모집",
+    "몽골 : 4명/일반전형 2명, R-GKS전형 2명",
+    "9.15.(화) 11:00 ~ 9.30.(수) 18:00 (한국시간 기준)",
+    "2027 GKS-U Application Guidlines (English).pdf",
+    "2027 Global Korea Scholarship for Undergraduate Degrees / 2027년 정부초청 외국인 학부 장학생 모집 요강"
+   ]
+  },
+  "jbnu-lang": {
+   "출처": [
+    "https://wz3.jbnu.ac.kr/lec_korean/10877/subview.do",
+    "https://wz3.jbnu.ac.kr/bbs/lec_korean/1603/400331/artclView.do",
+    "https://wz3.jbnu.ac.kr/lec_korean/10927/subview.do",
+    "https://wz3.jbnu.ac.kr/lec_korean/10901/subview.do"
+   ],
+   "닻": [
+    "2026. 11. 30.(월)~12. 25.(금)",
+    "12 . 11. (금 )",
+    "12 . 25. (금 )",
+    "2027. 3. 2.(화)~5. 12.(수)",
+    "1년에 봄, 여름, 가을, 겨울 4학기로 운영되며",
+    "전북대학교 한국어학당 한국어 연수과정 등록금 및 전형료 인상 안내",
+    "1,400,000원",
+    "70,000원",
+    "약 1,000,000원 (1학기)",
+    "전북대학교 한국어 연수과정 입학허가 후 2개학기 이상 등록 시 한국어연수비자(D-4)를 신청할 수 있습니다."
+   ]
+  },
+  "jbnu-ug": {
+   "출처": [
+    "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do"
+   ],
+   "닻": [
+    "2027학년도 전기 학부 외국인특별전형 모집요강.pdf",
+    "2027학년도 전기 학부 외국인 특별전형 모집요강 안내",
+    "26. 9. 21. (월 ) 09:00 am ~ 10. 2. (금 ) 17:00 pm KST",
+    "26. 11. 9. (월 ) 09:00 am ~ 11. 20. (금 ) 17:00 pm KST"
+   ]
+  },
+  "jj-ug": {
+   "출처": [
+    "https://www.jj.ac.kr/global/admission/guidelines.do",
+    "https://www.jj.ac.kr/global/campus/dormitory.do"
+   ],
+   "닻": [
+    "– Oct. 21 (Wed.), 2026",
+    "Dec. 1 (Tue.)",
+    "– Dec. 11 (Fri.), 2026",
+    "Jan. 4 (Mon.)",
+    "– Jan. 13 (Wed.), 2027",
+    "Mar. 2 (Tue.), 2027",
+    "KRW 869,000",
+    "does not include food expenses"
+   ]
+  },
+  "jobs-jobseeker-d10": {
+   "출처": [
+    "https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1"
+   ],
+   "닻": [
+    "체류자격별 통합 안내 매뉴얼(최신)",
+    "261116 체류민원 자격별 안내 매뉴얼.hwp",
+    "체류자격별 통합 안내 매뉴얼은 지침 변경 시 수정하여 등재하고 있으나"
+   ]
+  },
+  "jobs-parttime-d2-d4": {
+   "출처": [
+    "https://www.studyinkorea.go.kr/ko/life/residenceAndStayInfo.do",
+    "https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1"
+   ],
+   "닻": [
+    "자격 변경일(사증 소지자는 입국일)로부터 6개월이 경과 된 사람",
+    "별지 서식, 대학 유학생 담당자가 작성",
+    "허가를 받았으나 허가 조건을 위반한 경우, 법에 따라 처벌",
+    "적발 횟수와 무관하게 예외 없이 출국 명령",
+    "261116 체류민원 자격별 안내 매뉴얼.hwp"
+   ]
+  },
+  "scam-agency-registration": {
+   "출처": [
+    "https://www.moj.go.kr/bbs/moj/182/611170/artclView.do"
+   ],
+   "닻": [
+    "(별첨2) 외국인 유학생 비자제도 개선 보도자료 Q&A.hwpx",
+    "(별첨1) 외국인 유학생 비자 제도개선 추진 전략(안).hwpx",
+    "2026.10.07"
+   ]
+  },
+  "scam-check-university": {
+   "출처": [
+    "https://www.moj.go.kr/bbs/moj/182/603491/artclView.do",
+    "https://www.visaforkorea.mn/important-notices"
+   ],
+   "닻": [
+    "「교육국제화역량 인증대학 및 유학생 유치‧관리 실태조사」 결과 발표",
+    "인증대학 181개교(전년 대비 23개교 증가), 비자정밀 심사대학 16개교 확정",
+    "2026.02.12",
+    "from the International Education Quality Assurance System on the Study in Korea website"
+   ]
+  },
+  "scam-visa-guarantee": {
+   "출처": [
+    "https://www.visaforkorea.mn/important-notices",
+    "https://www.visaforkorea.mn/",
+    "https://www.visaforkorea.mn/service-fees",
+    "https://www.visaforkorea.mn/visa-fee-0",
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339489"
+   ],
+   "닻": [
+    "/Notice Date: 23 January 2026/",
+    "no individual or third party can guarantee",
+    "2026.02.09. Notice on Visa Fraud Prevention",
+    "exceeding this amount is 100% fraudulent",
+    "Making an appointment with the KVAC is free of charge",
+    "kvacmninfo@iom.int",
+    "Payment of the KVAC Service Fee is made at KVAC upon submission of the application.",
+    "The Korea Visa Application Center (KVAC) is authorized to collect the visa fees on behalf of the Embassy",
+    "사증(비자) 발급 관련 사기 피해 주의 안내"
+   ]
+  },
+  "topik-2027-plan": {
+   "출처": [
+    "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003",
+    "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140008"
+   ],
+   "닻": [
+    "2027년 한국어능력시험(TOPIK) 시행계획 공고",
+    "작성일 : 2026.11.11",
+    "2027년 한국어능력시험(TOPIK) 시행계획 공고문.pdf",
+    "2026.11.6.",
+    "[국외] 2027년 한국어능력시험(PBT) 시행 일정 공고 및 신규 시행기관 지정 신청 안내",
+    "‘27.1월 중 홈페이지 공지 예정입니다"
+   ]
+  },
+  "topik-mn-2026-results": {
+   "출처": [
+    "https://www.topik.go.kr/TWGUID/TWGUID0020.do?searchGubun=ALL",
+    "https://topik.mn/Home/Content/3",
+    "https://topik.mn/ibt/Home/Content/3"
+   ],
+   "닻": [
+    "11.28 (토) - 11.28 (토) TOPIK I",
+    "12.18 (금) 15:00",
+    "12.10 (목) 15:00",
+    "12.22 (화) 15:00",
+    "10.18 (일) 10.17 (토) 10.18 (일) TOPIK I",
+    "11.15 (일) - 11.15 (일) TOPIK I",
+    "2026.12.10 (Пүрэв)",
+    "2026.12.22 (Мягмар)"
+   ]
+  },
+  "visa-docs-mn": {
+   "출처": [
+    "https://www.visaforkorea.mn/ko/study-visa-d-2-1d-2-4",
+    "https://www.visaforkorea.mn/important-notices"
+   ],
+   "닻": [
+    "아포스티유(Apostille) 확인 받은 학위(학력) 등 입증서류",
+    "한∙몽 졸업자의 경우 원본 가능",
+    "몽골어로 작성된 서류는 번역본을 함께 제출해야 합니다.",
+    "사증 신청은 원칙적으로 본인이 직접 비자신청센터",
+    "당관 지정기관 목록 보기",
+    "Designated Hospitals for Tuberculosis (TB) Test Reports"
+   ]
+  },
+  "visa-funds-proof": {
+   "출처": [
+    "https://www.moj.go.kr/bbs/moj/182/611170/artclView.do",
+    "https://www.visaforkorea.mn/ko/study-visa-d-2-1d-2-4",
+    "https://www.visaforkorea.mn/ko/korean-language-trainee-d-4-1"
+   ],
+   "닻": [
+    "(별첨1) 외국인 유학생 비자 제도개선 추진 전략(안).hwpx",
+    "‘유치’에서 ‘성장’으로 비자정책 전환 모색",
+    "2026.10.07",
+    "본인 또는 부모의 몽골 내 은행계좌 거래내역서",
+    "본인 또는 부모의 몽골 은행잔고증명서"
+   ]
+  },
+  "wku-lang": {
+   "출처": [
+    "https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060"
+   ],
+   "닻": [
+    "(KOR) 2026 원광대학교 한국문화교육센터 모집요강",
+    "(한글) 26학년도 한국문화교육센터 모집요강_260319.pdf",
+    "(1842354 Bytes)"
+   ]
+  },
+  "wku-ug": {
+   "출처": [
+    "https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786"
+   ],
+   "닻": [
+    "(KOR) 2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강",
+    "(KOR)2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강(안).pdf",
+    "(390951 Bytes)"
+   ]
+  }
+ },
+ "감시": {}
+}

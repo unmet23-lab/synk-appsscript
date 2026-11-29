@@ -1,0 +1,211 @@
+// PATH 자료 원문 대조 도구 시험(2026-11-27). 망을 쓰지 않는다 — fetch와 브라우저는 시험이 넣는다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const 저장소 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const 임시뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'path자료-'));
+process.env.SYNK_PATH_REFRESH_ROOT = path.join(임시뿌리, 'refresh');
+const 도구 = await import('../tools/path자료/원문대조.mjs');
+const { 본문뽑기, 껍데기인가, 줄차이, 항목판정, checkedAt자리, 확인일고친글, 확정, 장부글, 빈장부, 출처대조, 항목목록 } = 도구;
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+test('본문 뽑기 — 스크립트 · 스타일 · 주석을 버리고 블록마다 줄을 나누며 첨부 링크를 절대 주소로 모은다', () => {
+  const html = `<html><head><title>모집 &amp; 요강</title><style>.a{}</style><script>var x = '숨은 글';</script></head><body>
+<!-- 주석 --><div>등록금 <b>2,016,000원</b></div><p>접수 2026-12-01 ~ 2026-12-05</p><br>조회 1,234
+<a href="/bbs/x/download.do?id=1">요강.pdf</a> <a href="https://www.youtube.com/watch?v=1">영상</a> <a href="guide.hwp;jsessionid=AB12">한글</a> <a href="#top">위로</a></body></html>`;
+  const r = 본문뽑기(html, 'https://univ.ac.kr/bbs/view.do');
+  assert.equal(r.제목, '모집 & 요강');
+  assert.ok(r.줄들.includes('등록금 2,016,000원'));
+  assert.ok(r.줄들.includes('접수 2026-12-01 ~ 2026-12-05'));
+  assert.ok(!r.줄들.some((l) => /숨은 글|주석|\.a\{\}/.test(l)), '스크립트 · 스타일 · 주석은 본문이 아니다');
+  assert.ok(!r.줄들.includes('조회 1,234'), '조회수 줄은 값과 무관하게 바뀌어 뺀다');
+  assert.deepEqual(r.첨부, ['https://univ.ac.kr/bbs/x/download.do?id=1', 'https://univ.ac.kr/bbs/guide.hwp']);
+});
+
+test('껍데기 — 글이 거의 없는 쪽, 로봇 확인, 첫 화면으로 넘어간 쪽은 같음으로 치지 않는다', () => {
+  const 긴글 = { 줄들: ['가'.repeat(400)] };
+  assert.equal(껍데기인가(긴글, 'https://a.kr/view.do?id=1', 'https://a.kr/view.do?id=1'), '');
+  assert.match(껍데기인가({ 줄들: ['TOPIK 한국어능력시험'] }, 'https://a.kr/view.do'), /거의 없다/);
+  assert.match(껍데기인가({ 줄들: ['로봇이 아닙니다 확인', '가'.repeat(400)] }, 'https://a.kr/view.do'), /로봇/);
+  assert.match(껍데기인가(긴글, 'https://a.kr/TWINFO/view.do', 'https://a.kr/index.html'), /첫 화면/);
+});
+
+test('줄 차이 — 여러 번 나온 줄은 수로 센다', () => {
+  const d = 줄차이(['가', '나', '나', '다'], ['가', '나', '라', '라']);
+  assert.deepEqual(d.빠짐.sort(), ['나', '다']);
+  assert.deepEqual(d.더함, ['라', '라']);
+  assert.equal(d.빠진수, 2);
+});
+
+const 항목 = (x) => ({ id: 'p1', 종류: '과정', 파일: 'study-data.mjs', 주소: 'https://u.kr/g', checkedAt: '2026-11-21', ...x });
+const 출처결과 = (x = {}) => new Map([['https://u.kr/g', { 받음: 'fetch', 껍데기: '', 제목: '요강', 줄들: ['등록금 2,016,000원', '2027학년도 전기 모집요강'], 첨부: { 'https://u.kr/f.pdf': 'aa' }, 첨부바뀜: [], ...x }]]);
+const 장부 = (x = {}) => ({ ...빈장부(), 출처: { 'https://u.kr/g': { 꼴: '글', 본문해시: 'h', 첨부: { 'https://u.kr/f.pdf': 'aa' } } }, 항목: { p1: { 출처: ['https://u.kr/g'], 닻: ['2,016,000원', '2027학년도 전기'] } }, ...x });
+
+test('항목 판정 — 닻이 다 있고 첨부가 같고 감시 쪽이 그대로일 때만 같음', () => {
+  assert.deepEqual(항목판정(항목(), 장부(), 출처결과()), { 같음: true });
+  assert.match(항목판정(항목(), 장부(), 출처결과({ 줄들: ['등록금 2,100,000원', '2027학년도 전기 모집요강'] })).까닭.join(' '), /닻 없음: 「2,016,000원」/);
+  assert.match(항목판정(항목(), 장부(), 출처결과({ 첨부바뀜: ['첨부 바뀜 https://u.kr/f.pdf'] })).까닭.join(' '), /첨부 바뀜/);
+  assert.match(항목판정(항목(), 장부(), 출처결과({ 껍데기: '본문이 거의 없다' })).까닭.join(' '), /껍데기/);
+  assert.match(항목판정(항목(), 장부(), new Map()).까닭.join(' '), /못 받음/);
+  assert.match(항목판정(항목(), 빈장부(), 출처결과()).까닭.join(' '), /장부에 없음/);
+  assert.match(항목판정(항목({ 때글: true }), 장부(), 출처결과()).까닭.join(' '), /때에 매인/);
+  const 감시 = 장부({ 감시: { 'https://u.kr/list': { 막는항목: ['p1'], 본문해시: 'old' } } });
+  assert.match(항목판정(항목(), 감시, 출처결과(), new Map([['https://u.kr/list', { 받음: 'fetch', 본문해시: 'new' }]])).까닭.join(' '), /감시 쪽 바뀜/);
+  assert.deepEqual(항목판정(항목(), 감시, 출처결과(), new Map([['https://u.kr/list', { 받음: 'fetch', 본문해시: 'old' }]])), { 같음: true });
+  // 보조 출처가 하나라도 못 받으면 같음이 아니다(D10)
+  const 둘 = 장부({ 항목: { p1: { 출처: ['https://u.kr/g', 'https://moj.kr/x'], 닻: ['2,016,000원'] } } });
+  assert.match(항목판정(항목(), 둘, 출처결과()).까닭.join(' '), /못 받음 https:\/\/moj\.kr\/x/);
+});
+
+test('첫 화면 안내 — 응답과 제목만 본다', () => {
+  const x = 항목({ id: 'work24', 종류: '안내', 파일: 'content.mjs', 주소: 'https://w.kr/', 첫화면: true });
+  const 결과 = (제목) => new Map([['https://w.kr/', { 받음: 'fetch', 껍데기: '', 제목, 줄들: ['아무 글'], 첨부: {}, 첨부바뀜: [] }]]);
+  const 장 = { ...빈장부(), 출처: { 'https://w.kr/': { 꼴: '첫화면', 제목: '고용24' } } };
+  assert.deepEqual(항목판정(x, 장, 결과('고용24 - 일자리')), { 같음: true });
+  assert.match(항목판정(x, 장, 결과('점검 중')).까닭.join(' '), /제목이 다름/);
+  assert.match(항목판정(x, 빈장부(), 결과('고용24')).까닭.join(' '), /기준 없음/);
+});
+
+test('출처 대조 — 껍데기면 브라우저로 다시 받고, 첨부 바이트가 바뀌면 알린다', async () => {
+  const 쪽 = '<title>요강</title><div>' + '본문 '.repeat(100) + '</div><a href="/f.pdf">요강</a>';
+  const 가짜fetch = (몸들) => async (u) => {
+    const 몸 = 몸들[u];
+    if (몸 === undefined) throw new Error('없는 주소 ' + u);
+    return new Response(몸, { status: 200, headers: { 'content-type': u.endsWith('.pdf') ? 'application/pdf' : 'text/html; charset=utf-8' } });
+  };
+  const 기준 = { 첨부: { 'https://u.kr/f.pdf': sha('옛 파일') } };
+  const r = await 출처대조('https://u.kr/g', 기준, { fetch: 가짜fetch({ 'https://u.kr/g': 쪽, 'https://u.kr/f.pdf': '새 파일' }) });
+  assert.equal(r.받음, 'fetch');
+  assert.deepEqual(r.첨부바뀜, ['첨부 바뀜 https://u.kr/f.pdf']);
+  const 껍 = await 출처대조('https://u.kr/g', null, { fetch: 가짜fetch({ 'https://u.kr/g': '<title>T</title>' }), 브라우저: async () => ({ 제목: '요강', 글: '본문 '.repeat(200), 최종주소: 'https://u.kr/g', 링크들: [] }) });
+  assert.equal(껍.받음, '브라우저');
+  assert.equal(껍.껍데기, '');
+  // 쿠키를 심고 같은 주소로 307을 주는 쪽(법무부 첨부)을 따라간다
+  let 본쿠키 = '';
+  const 쿠키fetch = async (u, init) => {
+    if (u.endsWith('.pdf')) {
+      if (!init.headers.cookie) return new Response('', { status: 307, headers: { location: u, 'set-cookie': 'TMOSH=abc; path=/' } });
+      본쿠키 = init.headers.cookie;
+      return new Response('파일', { status: 200, headers: { 'content-type': 'application/pdf' } });
+    }
+    return new Response(쪽, { status: 200, headers: { 'content-type': 'text/html' } });
+  };
+  const 쿠 = await 출처대조('https://u.kr/g', null, { fetch: 쿠키fetch });
+  assert.equal(쿠.첨부['https://u.kr/f.pdf'], sha('파일'));
+  assert.equal(본쿠키, 'TMOSH=abc');
+});
+
+test('확인일 자리 — 항목 몸 안의 첫 checkedAt만, id가 없거나 둘이면 null', () => {
+  const 글 = `const A = [\n  { id: 'a', checkedAt: '2026-11-21', postedAt: '2026-11-21' },\n  { id: 'b', note: 'x', checkedAt: "2026-11-20" },\n];\nconst C = { id: 'c', checkedAt: '2026-11-22' };`;
+  const 모든 = ['a', 'b', 'c'];
+  assert.equal(checkedAt자리(글, 'b', 모든).날, '2026-11-20');
+  assert.equal(checkedAt자리(글, 'z', 모든), null);
+  assert.equal(checkedAt자리(`${글}\n{ id: 'a' }`, 'a', 모든), null);
+  const r = 확인일고친글(글, ['a', 'b'], '2026-11-27', 모든);
+  assert.match(r.글, /id: 'a', checkedAt: '2026-11-27', postedAt: '2026-11-21'/, 'postedAt은 그대로');
+  assert.match(r.글, /checkedAt: "2026-11-27"/);
+  assert.match(r.글, /id: 'c', checkedAt: '2026-11-22'/, '고르지 않은 항목은 그대로');
+  assert.deepEqual(확인일고친글(r.글, ['a'], '2026-11-27', 모든).바뀐, [], '같은 날 두 번 고쳐도 그대로');
+  assert.deepEqual(확인일고친글(글, ['c'], '2026-11-21', 모든).바뀐, [], '앞 날짜로 되돌리지 않는다');
+  assert.throws(() => 확인일고친글(글, ['z'], '2026-11-27', 모든), /자리를 못 찾았다/);
+});
+
+test('지금 자료 — 모든 항목의 checkedAt 자리를 찾을 수 있다(자료 글 꼴이 바뀌면 여기서 깨진다)', async () => {
+  const 항목들 = await 도구.저장소항목();
+  assert.ok(항목들.length >= 30, `항목 ${항목들.length}개`);
+  const 모든 = 항목들.map((x) => x.id);
+  for (const x of 항목들) {
+    const 글 = fs.readFileSync(path.join(저장소, 'experiences/path-app', x.파일), 'utf8');
+    const z = checkedAt자리(글, x.id, 모든);
+    assert.ok(z, `${x.파일} ${x.id}`);
+    assert.equal(z.날, x.checkedAt, `${x.id}: 글로 찾은 날이 모듈 값과 같다`);
+  }
+  assert.ok(항목들.some((x) => x.첫화면 && x.id === 'work24'), '공식 안내 세 줄(content.mjs)도 든다');
+  assert.ok(!항목들.some((x) => x.id.startsWith('univ-')), '대학 소식 글은 과정에서 만들어 따로 세지 않는다');
+});
+
+test('항목 목록 — 예시 과정과 그 서류는 빼고, 때에 매인 글을 표시한다', () => {
+  const xs = 항목목록({
+    PROGRAMS: [{ id: 'ex', example: true, source: null, checkedAt: null }, { id: 'real', example: false, source: { url: 'https://u.kr' }, checkedAt: '2026-11-21' }],
+    PROGRAM_DOCS: { ex: { id: 'docs-ex', source: { url: 'https://u.kr' }, checkedAt: '2026-11-22' }, real: { id: 'docs-real', source: { url: 'https://u.kr' }, checkedAt: '2026-11-22' } },
+    POSTS: [{ id: 'p', source: { url: 'https://t.kr' }, checkedAt: '2026-11-21', title: { ko: '몽골 회차는 아직 공지되지 않았어요', en: '' }, points: [] }],
+  });
+  assert.deepEqual(xs.map((x) => x.id), ['real', 'p', 'docs-real']);
+  assert.equal(xs.find((x) => x.id === 'p').때글, true);
+});
+
+// ── 확정: 임시 작업본에 자료 넷을 복사해 진짜로 고쳐 본다 ──
+
+function 임시작업본() {
+  const 뿌리 = fs.mkdtempSync(path.join(임시뿌리, 'repo-'));
+  const 앱 = path.join(뿌리, 'experiences', 'path-app');
+  fs.mkdirSync(앱, { recursive: true });
+  for (const f of fs.readdirSync(path.join(저장소, 'experiences/path-app'))) if (/^[a-z][\w-]*\.mjs$/.test(f) && !f.endsWith('.test.mjs')) fs.copyFileSync(path.join(저장소, 'experiences/path-app', f), path.join(앱, f));
+  return 뿌리;
+}
+
+test('확정 — 같음과 판단 항목만 그날로 고치고, 출처 기준은 쓰는 항목이 다 확정될 때만 올린다', async () => {
+  const 뿌리 = 임시작업본();
+  const 항목들 = await 도구.저장소항목(뿌리);
+  const moj = 'https://www.moj.go.kr/bbs/moj/182/611170/artclView.do';
+  const mojItems = 항목들.filter((x) => x.주소 === moj).map((x) => x.id);
+  assert.ok(mojItems.length >= 3, '법무부 보도자료는 여러 항목이 함께 쓴다');
+  const 원문 = path.join(process.env.SYNK_PATH_REFRESH_ROOT, '원문');
+  fs.mkdirSync(원문, { recursive: true });
+  const 열쇠 = (u) => sha(u).slice(0, 16);
+  fs.writeFileSync(path.join(원문, `${열쇠(moj)}.txt`), `${moj}\n유학생 재정능력 기준\n1,600만원\n`);
+  const 고용 = 'https://www.work24.go.kr/';
+  const 장 = 빈장부();
+  const 받은 = {
+    때: new Date('2026-12-05T05:20:00+09:00').toISOString(), 장부해시: sha(장부글(장)),
+    판정: 항목들.map((x) => ({ id: x.id, 같음: false, 까닭: ['처음'] })),
+    출처: { [moj]: { 열쇠: 열쇠(moj), 받음: 'fetch', 껍데기: '', 제목: '법무부', 본문해시: 'h1', 첨부: { 'https://www.moj.go.kr/a.pdf': 'aa' } }, [고용]: { 열쇠: 열쇠(고용), 받음: 'fetch', 껍데기: '', 제목: '고용24', 본문해시: 'h2', 첨부: {} } },
+  };
+  const 판단파일 = path.join(뿌리, '판단.json');
+  const 장부파일 = path.join(뿌리, '원문장부.json');
+  const 지금 = Date.parse('2026-12-05T05:40:00+09:00');
+  // 법무부를 쓰는 항목 가운데 하나만 판단 → 그 항목 확인일은 오르고, 출처 기준은 미룬다
+  fs.writeFileSync(판단파일, JSON.stringify({ 항목: { [mojItems[0]]: { 닻: ['1,600만원'] }, work24: { 제목: '고용24' } } }));
+  const 앞 = await 확정({ 판단: 판단파일, 장부파일 }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금, 쓰기: false });
+  assert.equal(앞.미리보기, true);
+  assert.equal(fs.readFileSync(path.join(뿌리, 'experiences/path-app/content.mjs'), 'utf8').includes("checkedAt: '2026-12-05'"), false, '미리 보기는 쓰지 않는다');
+  const r = await 확정({ 판단: 판단파일, 장부파일 }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금, 쓰기: true });
+  assert.deepEqual(r.확정, [mojItems[0], 'work24'].sort());
+  assert.ok(r.미룬출처.includes(moj), '쓰는 항목이 다 확정되지 않은 출처는 기준을 올리지 않는다');
+  // 모듈은 이 프로세스에 이미 읽혀 있어 글로 읽는다(도구는 새 프로세스로 다시 읽어 대조했다)
+  const 모든 = 항목들.map((x) => x.id);
+  const 날 = (파일, id) => checkedAt자리(fs.readFileSync(path.join(뿌리, 'experiences/path-app', 파일), 'utf8'), id, 모든).날;
+  assert.equal(날(항목들.find((x) => x.id === mojItems[0]).파일, mojItems[0]), '2026-12-05');
+  const 둘째 = 항목들.find((x) => x.id === mojItems[1]);
+  assert.equal(날(둘째.파일, 둘째.id), 둘째.checkedAt, '판단하지 않은 같은 출처 항목은 그대로');
+  assert.equal(날('content.mjs', 'work24'), '2026-12-05');
+  assert.equal(날('content.mjs', 'hikorea'), 항목들.find((x) => x.id === 'hikorea').checkedAt, '확정하지 않은 안내는 그대로');
+  const 새장부 = JSON.parse(fs.readFileSync(장부파일, 'utf8'));
+  assert.deepEqual(새장부.항목[mojItems[0]].닻, ['1,600만원']);
+  assert.equal(새장부.출처[moj], undefined);
+  assert.equal(새장부.출처[고용].제목, '고용24');
+  // 대학 소식 글의 새 글 기준(postedAt)은 확인일을 따라가지 않는다(D3)
+  const 채널 = fs.readFileSync(path.join(뿌리, 'experiences/path-app/channel-data.mjs'), 'utf8');
+  assert.match(채널, /postedAt: p\.postedAt/);
+});
+
+test('확정 — 받은 본문에 없는 닻 · 이번에 못 받은 출처 · 받기 뒤 바뀐 장부는 멈춘다', async () => {
+  const 뿌리 = 임시작업본();
+  const moj = 'https://www.moj.go.kr/bbs/moj/182/611170/artclView.do';
+  const 항목들 = await 도구.저장소항목(뿌리);
+  const id = 항목들.find((x) => x.주소 === moj).id;
+  const 장 = 빈장부();
+  const 받은 = { 때: new Date(Date.parse('2026-11-27T05:20:00+09:00')).toISOString(), 장부해시: sha(장부글(장)), 판정: [], 출처: { [moj]: { 열쇠: sha(moj).slice(0, 16), 받음: 'fetch', 껍데기: '', 제목: '법무부', 본문해시: 'h', 첨부: {} } } };
+  const 지금 = Date.parse('2026-11-27T05:40:00+09:00');
+  const 판단 = (o) => { const f = path.join(뿌리, `판단-${Math.random()}.json`); fs.writeFileSync(f, JSON.stringify(o)); return f; };
+  await assert.rejects(확정({ 판단: 판단({ 항목: { [id]: { 닻: ['없는 글자'] } } }) }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금 }), /없는 닻/);
+  await assert.rejects(확정({ 판단: 판단({ 항목: { [id]: { 닻: ['x'], 출처: [moj, 'https://other.kr/'] } } }) }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금 }), /받지 못했다/);
+  await assert.rejects(확정({ 같음: true }, { 장부: { ...장, 판: 2 }, 받은, 뿌리폴더: 뿌리, 지금 }), /장부가 바뀌었다/);
+  await assert.rejects(확정({ 같음: true }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금: 지금 + 9 * 3600_000 }), /다시 받기/);
+  await assert.rejects(확정({ 같음: true }, { 장부: 장, 받은: null, 뿌리폴더: 뿌리, 지금 }), /받기 결과가 없다/);
+});

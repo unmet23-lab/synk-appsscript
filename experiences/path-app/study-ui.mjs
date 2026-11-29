@@ -4,6 +4,7 @@
 import { RULES, PROGRAMS, announcedRules, applyWindow, programById, proofRule, rulesAt } from './study-data.mjs';
 import { matchProgram, programCost, countFit, countNeeds, readyToCount, routes } from './match.mjs';
 import { isEmptyProfile, MAX_COMPARE } from './study-profile.mjs';
+import { freshText } from './freshness.mjs';
 
 export const STUDY_FILTERS = Object.freeze(['all', 'fit', 'language', 'undergraduate']);
 export const GRADE_MAX = 100;
@@ -143,6 +144,12 @@ function countCard(T) {
   return `<section class="sx-card lapis"><p class="sx-k">${T.L('지금 조건으로', 'With your conditions now')}</p><p class="sx-big"><b>${n}</b><span>${esc(T.fitText(n))}</span></p><p>${T.L('넣은 조건 가운데 모자란 것이 없는 과정을 셌어요.', 'Counted programs where none of the conditions you entered fall short.')}${uncheckedNote(T) ? ` ${esc(uncheckedNote(T))}` : ''}</p><button type="button" class="sx-btn2" data-action="nav" data-page="cond">${T.L('내 조건 바꿔 보기', 'Change my conditions')}</button></section>`;
 }
 
+/** 이 화면 자료를 공식 안내와 마지막으로 대조한 날(freshness.mjs). */
+function freshLine(items, T) {
+  const f = freshText(items, T.now);
+  return f ? `<p class="sx-fine sx-fresh">${esc(T.pick(f))}</p>` : '';
+}
+
 export function renderUniv(view) {
   const T = ctx(view), profile = T.profile, empty = isEmptyProfile(profile);
   const f = STUDY_FILTERS.includes(view.filter) ? view.filter : 'all';
@@ -155,7 +162,7 @@ export function renderUniv(view) {
     : T.anyPartner ? T.L('협력 대학', 'Partner universities') : `${T.L('협력 대학', 'Partner universities')} <span class="sx-tag wait">${T.L('준비 중', 'Coming soon')}</span>`;
   const leadText = T.allExample ? T.L('협력 대학은 준비 중이에요. 지금 보이는 과정은 화면을 미리 보이려고 넣은 예시이고, 실제 대학이 아니에요.', 'Partner universities are being prepared. The programs below are examples to preview the screen, not real universities.')
     : openGuide ? T.L('대학이 공개한 모집 요강에서 옮긴 정보예요. SYNK와 협약한 대학은 아직 없어요. 지원하기 전에 대학 원문을 꼭 확인하세요.', 'This information is taken from each university’s published admissions guide. SYNK has no partner universities yet. Always check the university’s original guide before applying.') : '';
-  const head = `<header class="sx-head"><p class="sx-kicker">${kicker}</p><h1 class="sx-title page-title" tabindex="-1">${T.L('내 조건으로 갈 수 있는 대학', 'Schools that fit your conditions')}</h1>${leadText ? `<p class="sx-lead">${leadText}</p>` : ''}</header>`;
+  const head = `<header class="sx-head"><p class="sx-kicker">${kicker}</p><h1 class="sx-title page-title" tabindex="-1">${T.L('내 조건으로 갈 수 있는 대학', 'Schools that fit your conditions')}</h1>${leadText ? `<p class="sx-lead">${leadText}</p>` : ''}${T.allExample ? '' : freshLine([...T.programs.filter((p) => !p.example), ...T.rules], T)}</header>`;
   if (!T.programs.length) return `<div class="sx sx-wide">${head}<section class="sx-card"><h2>${T.L('협력 대학을 준비하고 있어요.', 'Partner universities are being prepared.')}</h2><p>${T.L('준비되면 여기에서 조건과 비용을 맞춰 볼 수 있어요.', 'Once ready, you can compare conditions and costs here.')}</p></section></div>`;
   const cards = list.map((p) => {
     const m = matchProgram(profile, p, T.rules), on = profile.compare.includes(p.id), full = profile.compare.length >= MAX_COMPARE && !on;

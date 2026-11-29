@@ -148,7 +148,7 @@ export const OFFICIAL_LINKS = [
     summary: { ko: '한국 유학 공식 안내 사이트입니다. 세부 조건은 원문에서 직접 확인하세요.', en: 'Official guide to studying in Korea. Check details on the original site.' },
     source: 'official',
     url: 'https://www.studyinkorea.go.kr/',
-    checkedAt: '2026-11-09',
+    checkedAt: '2026-11-29',
     summaryOnly: true
   },
   {
@@ -158,7 +158,7 @@ export const OFFICIAL_LINKS = [
     summary: { ko: '고용·채용 관련 공공 서비스입니다. PATH와 연동되어 있지 않습니다.', en: 'Public employment service. Not connected to PATH.' },
     source: 'official',
     url: 'https://www.work24.go.kr/',
-    checkedAt: '2026-11-09',
+    checkedAt: '2026-11-29',
     summaryOnly: true
   },
   {
@@ -168,7 +168,7 @@ export const OFFICIAL_LINKS = [
     summary: { ko: '외국인 체류 관련 공공 안내입니다. 본인 상황은 원문과 공식 문의로 확인하세요.', en: 'Public information on stay in Korea for foreign nationals. Confirm your case via the original source and official inquiry.' },
     source: 'official',
     url: 'https://www.hikorea.go.kr/',
-    checkedAt: '2026-11-09',
+    checkedAt: '2026-11-29',
     summaryOnly: true
   }
 ];
