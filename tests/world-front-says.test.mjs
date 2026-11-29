@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {SAY} from '../experiences/world-front/says.mjs';
-import {makeSayPlayer, WAIT_MS} from '../experiences/world-front/say-player.mjs';
+import {makeSayPlayer, WAIT_MS, afterSay} from '../experiences/world-front/say-player.mjs';
 import {itemOf} from '../experiences/synk-world-app/world-front-entry.mjs';
 import {LESSONS} from '../experiences/synk-world-app/life-content.mjs';
 
@@ -102,6 +102,36 @@ test('대사 듣기 — 재생 중 기기가 멈추면(전화 · 이어폰 뺌) 
   assert.deepEqual(s.ends, [], 'stop은 알리지 않는다');
 });
 
+test('대사 듣기 — 받다가 멎었다 이어지면 그 자리의 남은 길이 + 8초로 다시 잰다', async () => {
+  // 검수 front-pub-20261130 F2: playing이 늘 0초에서만 오면 「- el.currentTime」을 지워도 통과했다
+  const r = rig(); r.play('a.mp3'); r.el().start(2); r.run(1500);
+  r.el().currentTime = 1.5; r.el().fire('playing'); r.run(500 + WAIT_MS - 1);
+  assert.deepEqual(r.ends, [], '남은 0.5초 + 8초 전에는 끊지 않는다');
+  r.run(1); assert.deepEqual(r.ends, ['a.mp3:fail'], '처음부터 다시 잰 2초 + 8초까지 기다리지 않는다');
+});
+
+test('대사 듣기 — 끝난 말을 기기가 되살리면 바로 다시 멈추고 알리지 않는다', async () => {
+  // 검수 front-pub-20261130 F3: 기기 멈춤 뒤 전화가 끝나거나 이어폰 단추로 되살아나면 불 없이 소리만 났다
+  const r = rig(); r.play('a.mp3'); r.el().start(3); r.run(1000); r.el().paused = true; r.el().fire('pause'); r.run(10);
+  const before = r.el().pauses; r.el().paused = false; r.el().fire('playing'); r.run(60000);
+  assert.equal(r.el().pauses, before + 1, '되살아난 소리를 멈춘다');
+  assert.deepEqual(r.ends, ['a.mp3:stopped']);
+  // 못 받음으로 알린 뒤 늦게 시작해도 소리를 내지 않는다
+  const s = rig(); s.play('b.mp3'); s.run(WAIT_MS); const p0 = s.el().pauses; s.el().start(2); s.run(60000);
+  assert.ok(s.el().pauses > p0, '알린 뒤 시작한 소리는 멈춘다');
+  assert.deepEqual(s.ends, ['b.mp3:fail']);
+});
+
+test('대사 듣기 — 끝난 뒤 화면이 할 일: 「모두 듣기」는 끝까지 들었을 때만 다음 말로', () => {
+  // 검수 front-say-20261129 F1: app.mjs에서 「how === 'done' &&」를 지워도 시험이 통과했다
+  assert.equal(afterSay('done', true), 'next');
+  assert.equal(afterSay('done', false), 'off');
+  assert.equal(afterSay('fail', true), 'warn', '못 받으면 다음 말로 가지 않고 알린다');
+  assert.equal(afterSay('fail', false), 'warn');
+  assert.equal(afterSay('stopped', true), 'off', '기기가 멈추면 다음 말로 가지 않고 조용히 끈다');
+  assert.equal(afterSay('stopped', false), 'off');
+});
+
 test('대사 듣기 — 재생이 막히면(play 거부) fail', async () => {
   const r = rig(); r.play('x', 'warm'); r.el().fire('error'); r.el().reject = true; r.play('a.mp3'); await tick(); r.run(60000);
   assert.deepEqual(r.ends, ['warm:fail', 'a.mp3:fail']);
@@ -111,7 +141,9 @@ test('앞면 speakKo는 fail에만 알리고, 그 글은 영어 · 몽골어 표
   const src = fs.readFileSync(new URL('app.mjs', FRONT), 'utf8'), line = '소리를 불러오지 못했어요. 다시 눌러 주세요.';
   const speak = src.slice(src.indexOf('function speakKo('), src.indexOf('\n}\n', src.indexOf('function speakKo(')));
   assert.ok(speak.includes('SAYER.play('), 'say-player로 튼다');
-  assert.ok(speak.includes(`if (how === 'fail') toast(ui('${line}'));`), 'fail일 때만 알림');
+  assert.ok(speak.includes('const next = afterSay(how, !!done);'), '끝난 뒤 할 일은 afterSay가 정한다');
+  assert.ok(speak.includes("if (next === 'next') { done(); return; }"), '다음 말로는 next일 때만');
+  assert.ok(speak.includes(`if (next === 'warn') toast(ui('${line}'));`), 'warn일 때만 알림');
   const {T} = await import('../experiences/world-front/strings.mjs');
   for (const lang of ['en', 'mn']) assert.ok(T[lang][line], `${lang} 번역`);
 });

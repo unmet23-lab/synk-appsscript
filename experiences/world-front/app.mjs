@@ -4,7 +4,7 @@
 import {T} from './strings.mjs';
 import {mountClub, mountTutorDay, mountNote, tutorLabel, tutorFace} from './club.mjs';
 import {SAY} from './says.mjs';
-import {makeSayPlayer} from './say-player.mjs';
+import {makeSayPlayer, afterSay} from './say-player.mjs';
 
 const SND = '../seoul-arrival/assets/snd/';        // 방 소리 · 초침 · 새벽(서울행과 같은 파일)
 const NOTE = '../seoul-arrival/assets/img/note1.webp';   // 엄마 쪽지(서울행과 같은 파일)
@@ -726,9 +726,10 @@ function speakKo(t, b, done) {
   // 못 받으면(404 · 망 끊김 · 받다가 멎음) 조용히 꺼지지 않고 한 줄로 알린다. 기기가 멈추면(전화 · 이어폰 뺌) 알림 없이 끈다(검수 world-front-voice-20261126 F2 · front-fix3-20261127 P3)
   SAYER.play(f, how => {
     b.classList.remove('on');
-    if (how === 'done' && done) { done(); return; }
+    const next = afterSay(how, !!done);   // 「모두 듣기」는 끝까지 들었을 때만 다음 말로 간다(fail · stopped는 칩을 끈다)
+    if (next === 'next') { done(); return; }
     sayAllOff();
-    if (how === 'fail') toast(ui('소리를 불러오지 못했어요. 다시 눌러 주세요.'));
+    if (next === 'warn') toast(ui('소리를 불러오지 못했어요. 다시 눌러 주세요.'));
   });
 }
 // 10e: 기록 판 — 닫으면 연 단추로 초점을 돌려준다
