@@ -219,12 +219,15 @@ test('18 · 19 관문결과검사 · 매체 항목 — 목록 · ~ · 빈 칸(�
   const 결과 = path.join(편, '검수', '굽기전_20261129-0900'); fs.mkdirSync(결과, { recursive: true });
   fs.writeFileSync(path.join(결과, '결과.json'), JSON.stringify({ 컷별: ['C1', 'C2', 'C3', 'C4'].map((cut) => ({ cut, 판정: '그대로' })) }));
   const 옛 = new Date(Date.now() - 3600e3); fs.utimesSync(path.join(결과, '결과.json'), 옛, 옛);
+  const 더옛 = new Date(Date.now() - 7200e3); for (const n of ['C1.png', 'C2.png', 'C3.png', 'C4.png']) fs.utimesSync(path.join(편, '정지', n), 더옛, 더옛);   // 승인본(C1_승인.png)만 검수 뒤에 바뀌었다 — 그것을 골라야 잡힌다
   const 값 = 파(String.raw`
 os.environ["USERPROFILE"] = str(Path(편).parent); os.environ["HOME"] = str(Path(편).parent)
 표경로 = Path(편) / "컷표.json"
 def 관문(고침): s = 표(고침); s["편"]["분야"] = "광고"; return [g for 등급, g in m.관문결과검사(s, 표경로, ["C1", "C2", "C3", "C4"], 5)]
 그대로 = 관문(lambda c, s: None)
 목록 = 관문(lambda c, s: c["C1"].update(시작그림=["정지/C1_승인.png", "정지/없음.png"]))
+기본 = 관문(lambda c, s: c["C1"].update(시작그림="정지/C1.png"))   # 검수보다 오래된 그림 — 잡히지 않아야 한다(경로를 바로 골랐는지)
+옮김 = 관문(lambda c, s: c["C1"].update(시작그림="정지/옮긴.png"))   # 적힌 파일이 사라졌다(GB4)
 물결 = 관문(lambda c, s: c["C1"].update(시작그림="~/" + Path(편).name + "/정지/C1_승인.png"))
 빈 = 관문(lambda c, s: c["C1"].update(시작그림=""))
 class 표식(Exception): pass
@@ -239,10 +242,12 @@ for 항목 in ("빛", "색감", "점", "지도"):
     elif 항목 == "점": m.점항목(s, r, Path(편) / "검사", Path(편) / "정지", 폴더=Path(편))
     else: m.지도항목(s, r, {}, Path(편) / "검사", Path(편) / "정지", 폴더=Path(편))
     재[항목] = 읽힌[:1]
-print(json.dumps({"그대로": 그대로, "목록": 목록, "물결": 물결, "빈": 빈, "재": 재}, ensure_ascii=False))
+print(json.dumps({"그대로": 그대로, "목록": 목록, "물결": 물결, "빈": 빈, "기본": 기본, "옮김": 옮김, "재": 재}, ensure_ascii=False))
 `, 편);
-  // 검수 결과보다 정지 그림들이 새로 만들어졌다 — 칸이 가리키는 그림이 바뀐 컷을 잡는다
-  for (const k of ['그대로', '목록', '물결', '빈']) { assert.equal(값[k].length, 1, k); assert.match(값[k][0], /검수 뒤에 시작 그림이 바뀐 컷 C1/, k); }
+  // 승인본만 검수 뒤에 바뀌었다 — 칸이 가리키는 그림(목록의 첫 장 · ~)이 그것이면 잡고, 기본 C1.png를 가리키면 잡지 않는다. 빈 칸은 관문이 여는 폴더 그림이다
+  for (const k of ['목록', '물결']) { assert.equal(값[k].length, 1, k); assert.match(값[k][0], /검수 뒤에 시작 그림이 바뀐 컷 C1/, k); }
+  for (const k of ['그대로', '기본', '빈']) assert.deepEqual(값[k], [], k);
+  assert.equal(값.옮김.length, 1); assert.match(값.옮김[0], /검수 뒤에 시작 그림이 바뀐 컷 C1/, '적힌 파일이 사라진 것도 검수가 본 그림이 아니다(GB4)');
   assert.deepEqual(값.재, { 빛: ['C1_승인.png'], 색감: ['C1_승인.png'], 점: ['C1_승인.png'], 지도: ['C1_승인.png'] });
 });
 
@@ -277,7 +282,7 @@ def 이어짐(c, s):   # C1(두 토막) · C2가 높이 · 방향을 함께 쓰�
 print(json.dumps({"사건": 사건, "소리": 소리, "감정": 감정, "셋": 셋, "비율": 주의(표(비율)), "이어짐": 주의(표(이어짐))}, ensure_ascii=False))
 `, 편);
   assert.deepEqual(값.사건.map((x) => x[0]), ['통과']); assert.match(값.사건[0][1], /감정 C2#2/);
-  assert.ok(값.소리.length >= 1 && 값.소리.every((x) => !/없음|읽을 수 없다/.test(x[1])), JSON.stringify(값.소리));
+  assert.deepEqual(값.소리.map((x) => x[0]), ['통과'], JSON.stringify(값.소리)); assert.match(값.소리[0][1], /반응 C2 시작 5\.0s/, '반응번째 2는 둘째 토막(t 5.0)이다');
   assert.deepEqual(값.감정, [2], 'T28은 사건 표가 가리킨 둘째 토막을 본다');
   assert.equal(값.셋.length, 1, `없는 토막 번호는 걸림 한 줄: ${JSON.stringify(값.셋)}`);
   assert.deepEqual(값.비율, [], '다시2 GA1 · 타당성 다시1 GA8 — 한 컷의 두 토막은 한 컷');
@@ -298,7 +303,7 @@ for 이름, 창 in (("읽는", {"세로": 0.62}), ("못읽는", {"모름": 1}), 
             둘로(c, s, lambda d: d.update(창=창), lambda d: d.update(감정부위=부위))
             c["C4"].update(감정자리="수아 — 둘이 된 그릇", 인물=["수아"], 시작그림="정지/없는.png")
         s = 표(고침); t = k.열기(s, 편, 정지)
-        수[f"{이름}/{부위}"] = [len(m.감정토막들(t)), len(얼굴(s, 편, 정지))]
+        수[f"{이름}/{부위}"] = [sorted([c, n] for c, d, n, 여럿 in m.감정토막들(t)), sorted([x["컷"], int(x["글"].split("번째 토막")[0]) if "번째 토막" in x["글"] else 1] for x in 얼굴(s, 편, 정지))]
 # 25 — 9:16 편, 432×768 그림: {"배율": 1}은 창 없음과 같은 판정. 가로 그림(1280×720)의 {"가로": 0.5}는 자른 상자 폭(404px)으로 잰다
 얼굴표["C2.png"] = (432, 768, [가운데얼굴(432, 768, 0.2 * 432)])
 얼굴표["C2_큰.png"] = (432, 768, [가운데얼굴(432, 768, 0.4 * 432)])
@@ -335,7 +340,7 @@ spec2 = importlib.util.spec_from_file_location("받은뒤", str(Path(sys.argv[1]
 print(json.dumps({"수": 수, "창": 창표, "crop": [cw, ch], "창상자": list(k.창상자(창, 1280, 720, 2000 / 550)[2:]), "T28상자": 상자[2:], "ga3": ga3줄, "ga5": ga5줄}, ensure_ascii=False))
 `, 편);
   // 24 — 감정 토막 수 = 얼굴 줄 수
-  for (const [k, [토막, 줄]] of Object.entries(값.수)) assert.equal(줄, 토막, `${k}: 토막 ${토막} · 얼굴 줄 ${줄}`);
+  for (const [k, [토막, 줄]] of Object.entries(값.수)) { assert.deepEqual(줄, 토막, `${k}: 토막 ${JSON.stringify(토막)} · 얼굴 줄 ${JSON.stringify(줄)}`); assert.equal(토막.length, 4, k); }
   // 25 — 창과 얼굴 폭
   const c = 값.창;
   assert.equal(c.없음20[0], '걸림'); assert.equal(c.배율1_20[0], '걸림', '다시2 GA5 — {"배율": 1}도 잰다');
@@ -367,4 +372,68 @@ rgb = np.zeros((405, 720, 3), dtype=np.uint8)
 print(json.dumps({"폭": 폭, "정수폭": (정수[0][2] - 정수[0][0]) / 720 * 100, "판정": m2.감정자리판정([폭], False, True, 1)[0]}))
 `);
   assert.ok(값.폭 < 25 && 값.폭 > 24.9, `소수 폭 ${값.폭}`); assert.equal(값.정수폭, 25); assert.equal(값.판정, '걸림');
+});
+
+// ───────── GPT 검수 영상읽은표-20261129 — 한 컷이 판을 둘 쓰는 토막 · 다가가는 창 · 짝수 crop · 없는 파일 열쇠 · 옮긴 그림 · 사람 없는 토막을 가리킨 사건 ─────────
+test('GPT 검수 영상읽은표-20261129 — 지적마다 고치기 전에 깨지는 판(GA1 · GA2 · GA3 · GA4 · GA5 · GB1 · GB2 · GB3 · GB5 · GB6 · GB7 · GB8)', 건너뜀, () => {
+  const 편 = 편폴더(['C1.png', 'C2.png', 'A.png', 'B.png', 'C3.png', 'C4.png']);
+  const 값 = 파(String.raw`
+정지 = Path(편) / "정지"
+def 둘판(c, s, 둘째={}):   # C2의 첫 토막은 판 C2 · A.png, 둘째 토막은 판 C2b · B.png
+    i = s["detail"].index(c["C2"]); d = copy.deepcopy(c["C2"]); c["C2"]["시작그림"] = "정지/A.png"; d.update(판="C2b", 시작그림="정지/B.png", **둘째); s["detail"].insert(i + 1, d)
+t = k.열기(표(둘판), 편, 정지)
+# GA1 — 대안 판 C2b로 굽는 그림은 B.png, 판 C2는 A.png
+ga1 = [t.구울그림("C2b", "C2").글, t.구울그림("C2", "C2").글, [t.토막그림(d).글 for d in t.토막("C2")]]
+# GA2 — 관문이 연 그림을 적은 토막의 시작 그림 사람
+def 사람판(c, s):
+    i = s["detail"].index(c["C2"]); d = copy.deepcopy(c["C2"]); c["C2"].update(인물=["수아", "엄마"], 그림인물=["수아"]); d.update(인물=["수아", "엄마"], 시작그림=""); s["detail"].insert(i + 1, d)
+t2 = k.열기(표(사람판), 편, 정지); ga2 = k.사람(t2.콘티줄("C2"), "시작")
+# GA3 · GA4
+ga3 = [k.창고정(k.창읽기({"배율": [1, 2]})), k.창고정(k.창읽기({"배율": 2})), k.창고정(k.창읽기({"가로": 0.4}))]
+ga4 = k.창상자(k.창읽기({"가로": 0.50390625}), 1280, 720, 9 / 16)
+# GA5 — 편을 아는데 두 컷이 같은 없는 파일을 적으면 같은 그림이라 하지 않는다(T29 예외 없음)
+같은 = {"크기": "클로즈", "높이": "눈높이", "방향": "정면"}
+def 없는(c, s): c["C1"]["시작그림"] = c["C2"]["시작그림"] = "정지/없는.png"; c["C2"]["같은판"] = "한 방"; c["C1"]["앵글"].update(같은); c["C2"]["앵글"].update(같은)
+ga5 = [x[1] for x in 줄들(표(없는), 편, 정지) if x[2] == "걸림" and "앵글이 앞 컷" in x[3]]
+# GB1 — 판이 다른 두 감정 토막은 각자의 그림을 잰다
+얼굴표["A.png"] = (720, 1280, [가운데얼굴(720, 1280, 0.2 * 720)]); 얼굴표["B.png"] = (720, 1280, [가운데얼굴(720, 1280, 0.45 * 720)])
+gb1 = [[Path(x["값"]["그림"]).name, x["등급"]] for x in 얼굴(표(둘판), 편, 정지) if x["컷"] == "C2"]
+# GB2 — 다가가는 창을 그림 전체로 재 아래선에 못 미치면 걸림이 아니라 확인
+def 줌(c, s): c["C2"].update(시작그림="정지/A.png", 창={"배율": [2, 2.2]}); c["C3"].pop("감정자리")
+gb2 = [x["등급"] for x in 얼굴(표(줌), 편, 정지) if x["컷"] == "C2"]
+# GB3 — C1의 둘째 토막이 판 P2, C2는 판 C1 — T17은 나눠 쓰는 판 C1을 잡는다
+def 나눔(c, s):
+    i = s["detail"].index(c["C1"]); d = copy.deepcopy(c["C1"]); d["판"] = "P2"; s["detail"].insert(i + 1, d); c["C2"]["판"] = "C1"
+gb3 = [x[1] for x in 줄들(표(나눔), 편, 정지) if x[2] == "걸림" and "같은 받은 영상(판)" in x[3]]
+# GB5 — C1 · C2#1이 A.png(판 C2를 C1이 나눠 씀이 아니라 같은 그림), C2#2 · C3이 B.png. 경계마다 그 토막의 그림으로 견준다
+def 경계(c, s):
+    c["C1"]["시작그림"] = "정지/A.png"; 둘판(c, s); c["C3"]["시작그림"] = "정지/B.png"
+    for x in ("C1", "C2", "C3"): c[x]["앵글"].update(같은)
+    c["C2"]["같은판"] = "C1과 한 그림"; c["C3"]["같은판"] = "C2 둘째 토막과 한 그림"
+    s["detail"][s["detail"].index(c["C2"]) + 1]["앵글"].update(같은)
+gb5 = [x[1] for x in 줄들(표(경계), 편, 정지) if x[2] == "걸림" and "앵글이 앞 컷" in x[3]]
+# GB6 — 사건이 사람 없는 C2#1을 가리키고 C2#2에 감정자리, C2#3에도 사람 → #2 · #3을 다 본다
+def 셋(c, s):
+    i = s["detail"].index(c["C2"]); 둘 = copy.deepcopy(c["C2"]); 셋째 = copy.deepcopy(c["C2"]); 셋째.pop("감정자리")
+    c["C2"].update(인물=[]); c["C2"].pop("감정자리"); s["detail"][i + 1:i + 1] = [둘, 셋째]
+t6 = k.열기(표(셋), 편, 정지); gb6 = [n for cut, d, n, 여럿 in m.감정토막들(t6) if cut == "C2"]
+# GB7 — 받은 영상 색감 기준은 토막의 판 그림
+gb7 = [t.토막그림(d).글 for d in t.토막("C2")]
+# GB8 — 토막마다 그 토막의 감정자리 글을 쓴다
+def 설명(c, s): 둘판(c, s, {"감정자리": "수아 — 안도", "감정부위": "손"}); c["C2"].update(감정자리="수아 — 망설임", 감정부위="손")
+gb8 = [x["글"][:30] for x in 얼굴(표(설명), 편, 정지) if x["컷"] == "C2"]
+print(json.dumps({"ga1": ga1, "ga2": ga2, "ga3": ga3, "ga4": list(ga4), "ga5": ga5, "gb1": gb1, "gb2": gb2, "gb3": gb3, "gb5": gb5, "gb6": gb6, "gb7": gb7, "gb8": gb8}, ensure_ascii=False))
+`, 편);
+  assert.deepEqual(값.ga1, ['정지/B.png', '정지/A.png', ['정지/A.png', '정지/B.png']], 'GA1 — 판마다 그 판 토막의 그림');
+  assert.deepEqual(값.ga2, ['수아'], 'GA2 — 관문이 연 그림을 적은 토막의 그림인물');
+  assert.deepEqual(값.ga3, [false, true, true], 'GA3 — 다가가는 창은 고정이 아니다');
+  assert.equal(값.ga4[0] % 2, 0, `GA4 — 자를 왼쪽 끝은 짝수 px(FFmpeg 4:2:0 crop과 같은 자리): ${값.ga4}`);
+  assert.deepEqual(값.ga5, ['C2'], 'GA5 — 없는 파일을 같은 글로 적어도 같은 그림이 아니다');
+  assert.deepEqual(값.gb1, [['A.png', '걸림'], ['B.png', '통과']], 'GB1 — 판이 다른 토막은 각자의 그림');
+  assert.deepEqual(값.gb2, ['확인'], 'GB2 — 다가가는 창을 전체로 쟀으면 걸림이 아니다');
+  assert.ok(값.gb3.includes('C2'), `GB3 — 둘째 토막의 판까지 본다: ${JSON.stringify(값.gb3)}`);
+  assert.deepEqual(값.gb5, [], 'GB5 — 경계마다 그 토막의 그림으로 같은 그림인지 본다');
+  assert.deepEqual(값.gb6, [2, 3], 'GB6 — 사람 없는 토막을 가리키면 사람 토막을 다 본다');
+  assert.deepEqual(값.gb7, ['정지/A.png', '정지/B.png']);
+  assert.ok(값.gb8[0].includes('망설임') && 값.gb8[1].includes('안도'), `GB8: ${JSON.stringify(값.gb8)}`);
 });
