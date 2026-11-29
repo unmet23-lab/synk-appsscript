@@ -18486,10 +18486,12 @@ function revealOtherNotes(content, button, { doc: doc2 = document, open = (n2) =
   const opened = [...content.querySelectorAll(".life-choice:not(.is-correct) .life-choice-note[hidden]")];
   opened.forEach(open);
   const next = content.querySelector("[data-life-question-next]");
+  let copy3 = null;
   if (next && opened.length) {
-    const copy3 = doc2.createElement("span");
+    copy3 = doc2.createElement("span");
     copy3.className = "life-sr";
     copy3.id = "life-other-notes-copy";
+    copy3.tabIndex = -1;
     opened.forEach((n2, i) => {
       const word = doc2.createElement("span");
       word.lang = "ko";
@@ -18499,11 +18501,10 @@ function revealOtherNotes(content, button, { doc: doc2 = document, open = (n2) =
       note2.textContent = n2.textContent;
       copy3.append(...i ? [" "] : [], word, /[.?!]$/.test(word.textContent) ? " " : ": ", note2);
     });
-    next.after(copy3);
-    next.setAttribute("aria-describedby", copy3.id);
+    next.before(copy3);
   }
   button.remove();
-  next?.focus({ preventScroll: true });
+  (copy3 || next)?.focus({ preventScroll: true });
   return opened.length;
 }
 var friends = { mongle: { name: "\uBABD\uAE00", file: "friend-mongle.webp", cut: "mongle" }, kkamong: { name: "\uAE4C\uBABD", file: "friend-kkamong.webp", cut: "kkamong" }, marine: { name: "\uB9C8\uB9B0", file: "friend-marine.webp", cut: "marin" } };

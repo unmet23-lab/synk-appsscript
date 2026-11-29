@@ -1380,37 +1380,40 @@ test('새 길 생활 화면 원문 — 「내일쯤」은 달력의 다음 날, 
   assert.match(source, /find\(a=>a\.name\.startsWith\('data-life-'\)\|\|a\.name==='data-view'\)/);
 });
 
-// 「다른 보기는 언제 쓰나요?」(인사 팩 검수 world-life2-20261123 카본 A1 · B1 → world-life2-ui-20261127): 단추가 스스로 지워져도 초점이 「다음」으로 가고,
-// 막힌 보기 단추 안에 연 쓰임 줄은 「보기 글 + 쓰임 줄」 사본으로 「다음」의 설명이 된다(판정 띠 role=status에는 덧붙이지 않는다).
-test('「다른 보기」를 누르면 쓰임 줄을 열고, 사본을 「다음」의 설명으로 이은 뒤 단추를 지우고 초점을 「다음」으로 옮긴다', async () => {
+// 「다른 보기는 언제 쓰나요?」(인사 팩 검수 world-life2-20261123 카본 A1 · B1 → world-life2-ui-20261127 → 11-29 NVDA 들어 보기): 단추가 스스로 지워지면
+// 막힌 보기 단추 안에 연 쓰임 줄을 「보기 글 + 쓰임 줄」 사본으로 「다음」 바로 앞에 두고 초점을 사본으로 옮긴다. 설명(aria-describedby)으로 이으면
+// 한 문자열이 되어 언어별 목소리로 읽히지 않는다(world-life2-ui-20261127b FA1). 판정 띠 role=status에는 덧붙이지 않는다.
+test('「다른 보기」를 누르면 쓰임 줄을 열고, 사본을 「다음」 앞에 둔 뒤 단추를 지우고 초점을 사본으로 옮긴다', async () => {
   const { revealOtherNotes } = await import('../life-ui.mjs');
-  const element = () => ({ textContent: '', lang: '', id: '', className: '', parts: [], append(...items) { for (const item of items) { this.parts.push(item); this.textContent += typeof item === 'string' ? item : item.textContent; } } });
+  const log = [];
+  const element = () => ({ textContent: '', lang: '', id: '', className: '', tabIndex: 0, parts: [], append(...items) { for (const item of items) { this.parts.push(item); this.textContent += typeof item === 'string' ? item : item.textContent; } }, focus(options) { log.push(['focus-copy', options]); } });
   const note = (word, text, lang) => ({ hidden: true, lang, textContent: text, closest: sel => (sel === '.life-choice' ? { querySelector: s => (s === '.life-choice-copy>[lang="ko"]' ? { textContent: word } : null) } : null) });
   const run = notes => {
-    const log = [];
-    const next = { attrs: {}, after: el => log.push(['after', el]), setAttribute(key, value) { this.attrs[key] = value; }, focus: options => log.push(['focus', options]) };
+    log.length = 0;
+    const next = { attrs: {}, before: el => log.push(['before', el]), after: el => log.push(['after', el]), setAttribute(key, value) { this.attrs[key] = value; }, focus: options => log.push(['focus-next', options]) };
     const content = {
       querySelectorAll: sel => (sel === '.life-choice:not(.is-correct) .life-choice-note[hidden]' ? notes : []),
       querySelector: sel => (sel === '[data-life-question-next]' ? next : null),
     };
     const count = revealOtherNotes(content, { remove: () => log.push(['remove']) }, { doc: { createElement: element } });
-    return { count, log, next, copy: log.find(([kind]) => kind === 'after')?.[1] };
+    return { count, kinds: log.map(([kind]) => kind), next, copy: log.find(([kind]) => kind === 'before')?.[1] };
   };
   const ko = [note('밖으로 가져갈게요.', '음료를 가지고 밖으로 나가겠다는 말이에요.', 'ko'), note('학교 뒤', '학교의 뒤쪽이에요.', 'ko')];
   const opened = run(ko);
   assert.equal(opened.count, 2);
   assert.ok(ko.every(n => n.hidden === false), '숨긴 쓰임 줄을 연다');
   assert.equal(opened.copy.className, 'life-sr');
-  assert.equal(opened.next.attrs['aria-describedby'], opened.copy.id, '사본은 「다음」의 설명');
+  assert.equal(opened.copy.tabIndex, -1, '사본은 초점을 받을 수 있지만 Tab 순서에는 없다');
+  assert.equal(opened.next.attrs['aria-describedby'], undefined, '「다음」의 설명으로 잇지 않는다');
   assert.equal(opened.copy.textContent, '밖으로 가져갈게요. 음료를 가지고 밖으로 나가겠다는 말이에요. 학교 뒤: 학교의 뒤쪽이에요.', '마침표로 끝난 보기 뒤는 빈칸, 아니면 「: 」');
-  assert.deepEqual(opened.log.map(([kind]) => kind), ['after', 'remove', 'focus'], '단추를 지운 뒤 초점은 「다음」');
-  // 몽골어 화면: 보기 글은 한국어, 쓰임 줄은 화면 언어로 표시한다.
+  assert.deepEqual(opened.kinds, ['before', 'remove', 'focus-copy'], '사본을 「다음」 앞에 두고, 단추를 지운 뒤 초점은 사본');
+  // 몽골어 화면: 보기 글은 한국어, 쓰임 줄은 화면 언어로 표시한다. 사본에 초점이 가면 읽기 프로그램이 이 언어대로 목소리를 바꾼다.
   const mn = run([note('네', 'Тийм гэсэн үг.', 'mn')]);
   assert.deepEqual(mn.copy.parts.filter(part => typeof part !== 'string').map(part => part.lang), ['ko', 'mn']);
   assert.equal(mn.copy.textContent, '네: Тийм гэсэн үг.');
-  // 열 쓰임 줄이 없으면 사본 없이 단추만 지우고 초점을 옮긴다.
+  // 열 쓰임 줄이 없으면 사본 없이 단추만 지우고 초점을 「다음」으로 옮긴다.
   const none = run([]);
-  assert.deepEqual(none.log.map(([kind]) => kind), ['remove', 'focus']);
+  assert.deepEqual(none.kinds, ['remove', 'focus-next']);
   assert.equal(none.next.attrs['aria-describedby'], undefined);
 });
 

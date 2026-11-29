@@ -40,17 +40,20 @@ export function reviewListShape(items){
  return {origin:sameOrigin?items[0].origin:'',rows:items.map(i=>({...i,origin:sameOrigin?'':i.origin,scenes:sameScenes?1:i.scenes}))};
 }
 // 「다른 보기는 언제 쓰나요?」를 누른 뒤(인사 팩 검수 world-life2-20261123 카본 A1 · B1): 숨긴 쓰임 줄을 열고 단추는 지운다.
-// 연 쓰임 줄은 막힌 보기 단추 안이라 읽기 프로그램이 지나치기 쉽다. 그래서 「보기 글 + 쓰임 줄」 사본을 「다음」 단추의 설명(aria-describedby)으로 잇고
-// 초점을 「다음」으로 옮긴다. 판정 띠(role=status)에 덧붙이면 띠 전체가 다시 읽힐 수 있어 띠 밖에 둔다(world-life2-ui-20261127).
+// 연 쓰임 줄은 막힌 보기 단추 안이라 읽기 프로그램이 지나치기 쉽다. 그래서 「보기 글 + 쓰임 줄」 사본을 「다음」 바로 앞에 두고 초점을 사본으로 옮긴다.
+// 다음 Tab은 「다음」이다. 「다음」의 설명(aria-describedby)으로 이으면 설명이 한 문자열이 되어, 11-29 NVDA로 들어 보니 몽골어 쓰임 줄까지
+// NVDA 화면 언어 목소리 하나로 읽혔다. 사본에 초점을 두면 보기 글은 한국어, 쓰임 줄은 화면 언어로 한 번만 읽혔다(world-life2-ui-20261127b FA1).
+// 판정 띠(role=status)에 덧붙이면 띠 전체가 다시 읽힐 수 있어 띠 밖에 둔다(world-life2-ui-20261127).
 export function revealOtherNotes(content,button,{doc=document,open=n=>{n.hidden=false;}}={}){
  const opened=[...content.querySelectorAll('.life-choice:not(.is-correct) .life-choice-note[hidden]')];opened.forEach(open);
  const next=content.querySelector('[data-life-question-next]');
+ let copy=null;
  if(next&&opened.length){
-  const copy=doc.createElement('span');copy.className='life-sr';copy.id='life-other-notes-copy';
+  copy=doc.createElement('span');copy.className='life-sr';copy.id='life-other-notes-copy';copy.tabIndex=-1;
   opened.forEach((n,i)=>{const word=doc.createElement('span');word.lang='ko';word.textContent=n.closest('.life-choice')?.querySelector('.life-choice-copy>[lang="ko"]')?.textContent||'';const note=doc.createElement('span');note.lang=n.lang;note.textContent=n.textContent;copy.append(...(i?[' ']:[]),word,/[.?!]$/.test(word.textContent)?' ':': ',note);});
-  next.after(copy);next.setAttribute('aria-describedby',copy.id);
+  next.before(copy);
  }
- button.remove();next?.focus({preventScroll:true});
+ button.remove();(copy||next)?.focus({preventScroll:true});
  return opened.length;
 }
 // 세 친구: 카페 장면은 방 사진 속 작은 친구(home/friend-*), 이야기 무대는 정본 컷(assets/tutors).
