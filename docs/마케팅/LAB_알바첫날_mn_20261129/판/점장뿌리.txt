@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+WORLD (same in every panel): a small Korean neighbourhood convenience store, all needle-felt. A warm-lit felt counter with a chunky felt cash register and a dark felt hand-held barcode scanner on a short cord, felt shelves of colourful plain felt snack packets and drink bottles (all blank, no writing), a felt coffee machine, a tall glass front door. At night the street outside the glass door is dark blue with soft warm blurred lights; at dawn it is pale pink-and-blue.
+
+No attached images.
+
+SCENE:
+ROOT PORTRAIT of THE MANAGER alone: a needle-felted Korean convenience-store manager doll in his forties, medium close-up from the chest up, facing the camera straight on at eye level, face big and sharp in the centre, standing behind the felt counter of the store at night with the shelves softly blurred behind him. Round friendly face, black bead eyes, thick short black felt eyebrows, short neat black wool hair, a mustard-yellow felt staff vest over a white felt shirt, a plain blank cream felt name badge on the vest (no letters). No glasses. A cheerful closed-mouth smile. His little felt hands rest on the counter at the bottom edge.
+
+Only the characters named in this panel, nobody else. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, price tags, barcodes, question marks, speech bubbles, emoji or watermarks anywhere (no writing on the shelves, the packets, the register, the name badge, the door or the walls). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no glasses, no round holes, no cup tops seen from above). Keep open bead eyes plain glossy black with no whites.
+

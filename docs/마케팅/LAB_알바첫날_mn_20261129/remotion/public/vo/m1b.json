@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1b",
+ "text": "잘… 부탁드립니다!",
+ "dur": 2.19,
+ "words": [
+  {
+   "text": "잘…",
+   "start": 0.02,
+   "end": 0.456
+  },
+  {
+   "text": "부탁드립니다!",
+   "start": 0.979,
+   "end": 2.19
+  }
+ ],
+ "source": {
+  "key": "385b87fba36eb43fe716e24c976f45fe",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1129,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "몽글이 한 번 더 고개를 숙이며 천천히 또박또박 말한다.",
+   "next": ""
+  },
+  "speed": 0.92,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 515
+ }
+}

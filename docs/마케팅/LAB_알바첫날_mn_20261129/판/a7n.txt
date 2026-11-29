@@ -1,0 +1,17 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+WORLD (same in every panel): a small Korean neighbourhood convenience store, all needle-felt. A warm-lit felt counter with a chunky felt cash register and a dark felt hand-held barcode scanner on a short cord, felt shelves of colourful plain felt snack packets and drink bottles (all blank, no writing), a felt coffee machine, a tall glass front door. At night the street outside the glass door is dark blue with soft warm blurred lights; at dawn it is pale pink-and-blue.
+CHARACTERS (keep identical in every panel they appear in):
+- THE MANAGER: the needle-felted Korean convenience-store manager in the manager reference image — keep his round friendly face, black bead eyes, thick short black felt eyebrows, short neat black wool hair, mustard-yellow felt staff vest over a white felt shirt and a plain blank cream name badge (no letters) EXACTLY. No glasses. He has real little felt arms and hands. His face must stay clearly visible.
+- MONGLE: the coral needle-felted wool ghost-shaped mascot in the mascot reference image — use it ONLY for its body shape, coral wool colour, fine short smooth felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, and glossy black bead eyes with NO whites. Keep its squat soft dome shape. At rest Mongle has NO nose and NO mouth. Mongle has NO arms, NO legs, NO hands and NO neck, ever. It wears nothing.
+LAYOUT: keep the TOP 22% of the image calm and plain (soft out-of-focus ceiling lights or shelves) — titles will be added there later.
+
+Attached images in order: (1) the manager reference (his face, eyebrows, hair, vest, badge and build), (2) the mascot reference (body shape, wool, hem stitch and bead eyes only).
+
+SCENE:
+WIDE shot from a LOW angle at counter height at night: THE MANAGER in a big exaggerated slow-motion pose behind the counter — he raises the dark felt barcode scanner high above a plain blank felt snack packet lying on the counter, his mouth wide open in a big slow round shape as if stretching one word very long, eyebrows high, eyes wide. MONGLE beside him on the left, smaller, stares up at him blankly, frozen — its two glossy black bead eyes wide open and perfectly round, face at rest with NO mouth, NOT smiling, one small felt sweat drop. Shelves behind.
+
+Only the characters named in this panel, nobody else. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, price tags, barcodes, question marks, speech bubbles, emoji or watermarks anywhere (no writing on the shelves, the packets, the register, the name badge, the door or the walls). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no glasses, no round holes, no cup tops seen from above). Keep open bead eyes plain glossy black with no whites.
+

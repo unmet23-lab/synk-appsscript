@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a22626-a1a7-7082-b5dc-f26b19ac2280"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll generate one felt-diorama panel, keeping Mongle’s worried expression and the top area clear for a title.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"An embarrassed Mongle leans toward the manager’s scanner in a warmly lit felt convenience store."}}
+{"type":"turn.completed","usage":{"input_tokens":180518,"cached_input_tokens":145536,"cache_write_input_tokens":0,"output_tokens":1767,"reasoning_output_tokens":297}}

@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "j5",
+ "text": "내애… 이일… 봐아… 요오…",
+ "dur": 3.635,
+ "words": [
+  {
+   "text": "내애…",
+   "start": 0.02,
+   "end": 0.614
+  },
+  {
+   "text": "이일…",
+   "start": 0.963,
+   "end": 1.225
+  },
+  {
+   "text": "봐아…",
+   "start": 1.365,
+   "end": 2.221
+  },
+  {
+   "text": "요오…",
+   "start": 2.605,
+   "end": 3.635
+  }
+ ],
+ "source": {
+  "key": "b298061bd4e9aeadef12fe5554a8b48c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1129,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "점장님이 웃음을 참으며 슬로모션처럼 한 글자씩 아주아주 길게 늘여서 다시 인사한다.",
+   "next": ""
+  },
+  "speed": 1.15,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 241
+ }
+}

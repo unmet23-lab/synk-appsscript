@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3",
+ "text": "먼저 가 보겠습니다!",
+ "dur": 2.324,
+ "words": [
+  {
+   "text": "먼저",
+   "start": 0.02,
+   "end": 0.523
+  },
+  {
+   "text": "가",
+   "start": 0.606,
+   "end": 0.802
+  },
+  {
+   "text": "보겠습니다!",
+   "start": 0.885,
+   "end": 2.324
+  }
+ ],
+ "source": {
+  "key": "c9b7e3ed179000588e336ed3986341ae",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1129,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "새벽 여섯 시, 첫 근무를 마친 몽글이 편의점 문 앞에서 점장님께 고개를 숙이며 밝고 공손하게 천천히 인사한다.",
+   "next": ""
+  },
+  "speed": 0.72,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 507
+ }
+}

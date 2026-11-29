@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5",
+ "text": "아~ 네!",
+ "dur": 0.834,
+ "words": [
+  {
+   "text": "아~",
+   "start": 0.02,
+   "end": 0.508
+  },
+  {
+   "text": "네!",
+   "start": 0.894,
+   "end": 0.834
+  }
+ ],
+ "source": {
+  "key": "06a1201a07cf9032929e15b14ea3008f",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1129,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "드디어 알아들은 몽글이 환하게 웃으며 대답한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 516
+ }
+}

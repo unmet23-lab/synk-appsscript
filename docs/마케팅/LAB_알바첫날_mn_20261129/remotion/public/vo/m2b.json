@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2b",
+ "text": "다시… 한번…",
+ "dur": 1.827,
+ "words": [
+  {
+   "text": "다시…",
+   "start": 0.23,
+   "end": 0.632
+  },
+  {
+   "text": "한번…",
+   "start": 1.147,
+   "end": 1.827
+  }
+ ],
+ "source": {
+  "key": "c4752ec202e0995594cefa321165cf1c",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1129,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "몽글이 눈을 질끈 감고 미안해하며 한 번 더 작게, 천천히 부탁한다.",
+   "next": "말씀해 주세요."
+  },
+  "speed": 0.9,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 413
+ }
+}

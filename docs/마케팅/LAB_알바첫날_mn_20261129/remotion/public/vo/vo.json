@@ -1,0 +1,138 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.75,
+  "seed": 1129,
+  "lufs": -16
+ },
+ "made": "2026-11-29T09:07:53.524Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "잘 부탁드립니다!",
+   "dur": 2.053,
+   "syllablesPerSec": 3.41,
+   "src": "m1.wav",
+   "key": "c1f6107e54a7d4d18cb0beeeff4bf60d",
+   "words": 2
+  },
+  {
+   "id": "m1b",
+   "text": "잘… 부탁드립니다!",
+   "dur": 2.19,
+   "syllablesPerSec": 3.2,
+   "src": "m1b.wav",
+   "key": "385b87fba36eb43fe716e24c976f45fe",
+   "words": 2
+  },
+  {
+   "id": "j1",
+   "text": "바코드 찍고 봉투 물어보고 영수증 드리고!",
+   "dur": 1.948,
+   "syllablesPerSec": 8.73,
+   "src": "j1.wav",
+   "key": "f0a7354a3bec32408cac561aa44f2c25",
+   "words": 6
+  },
+  {
+   "id": "m2",
+   "text": "다시 한번 말씀해 주세요.",
+   "dur": 3.101,
+   "syllablesPerSec": 3.22,
+   "src": "m2.wav",
+   "key": "333029d74fcce27355e9d7d9a62d09d8",
+   "words": 4
+  },
+  {
+   "id": "j2",
+   "text": "바코드… 찍고… 봉투…",
+   "dur": 2.452,
+   "syllablesPerSec": 2.85,
+   "src": "j2.wav",
+   "key": "fd8af7313d5fdd7366a19dafbace8b1e",
+   "words": 3
+  },
+  {
+   "id": "m2b",
+   "text": "다시… 한번…",
+   "dur": 1.827,
+   "syllablesPerSec": 2.19,
+   "src": "m2b.wav",
+   "key": "c4752ec202e0995594cefa321165cf1c",
+   "words": 2
+  },
+  {
+   "id": "j3",
+   "text": "바아… 코오… 드으…",
+   "dur": 2.326,
+   "syllablesPerSec": 2.58,
+   "src": "j3.wav",
+   "key": "9caf29aade8497c86bf0e4ed0f8df094",
+   "words": 3
+  },
+  {
+   "id": "m5",
+   "text": "아~ 네!",
+   "dur": 0.834,
+   "syllablesPerSec": 2.4,
+   "src": "m5.wav",
+   "key": "06a1201a07cf9032929e15b14ea3008f",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "먼저 가 보겠습니다!",
+   "dur": 2.324,
+   "syllablesPerSec": 3.44,
+   "src": "m3.wav",
+   "key": "c9b7e3ed179000588e336ed3986341ae",
+   "words": 3
+  },
+  {
+   "id": "m3b",
+   "text": "먼저… 가 보겠습니다!",
+   "dur": 2.873,
+   "syllablesPerSec": 2.78,
+   "src": "m3b.wav",
+   "key": "814caa76fcb4bf812cdad7f1c005d14f",
+   "words": 3
+  },
+  {
+   "id": "j4",
+   "text": "그래요, 내일 봐요~",
+   "dur": 1.57,
+   "syllablesPerSec": 4.46,
+   "src": "j4.wav",
+   "key": "407da2b6df37feedf01e43cedd4cefee",
+   "words": 3
+  },
+  {
+   "id": "m4",
+   "text": "다시 한번 말씀해 주세요?",
+   "dur": 1.546,
+   "syllablesPerSec": 6.47,
+   "src": "m4.wav",
+   "key": "48e4a59394efd1759cf986f5a28106e3",
+   "words": 4
+  },
+  {
+   "id": "j5",
+   "text": "내애… 이일… 봐아… 요오…",
+   "dur": 3.635,
+   "syllablesPerSec": 2.2,
+   "src": "j5.wav",
+   "key": "b298061bd4e9aeadef12fe5554a8b48c",
+   "words": 4
+  }
+ ]
+}

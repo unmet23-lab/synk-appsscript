@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a22623-79d0-7c00-bd43-50b8134c320b"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt-diorama panel with the exaggerated scanner pose and a calm space at the top for a title."}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"The felt manager dramatically raises his scanner while delighted Mongle watches in the cosy nighttime store."}}
+{"type":"turn.completed","usage":{"input_tokens":149494,"cached_input_tokens":132608,"cache_write_input_tokens":0,"output_tokens":1645,"reasoning_output_tokens":345}}

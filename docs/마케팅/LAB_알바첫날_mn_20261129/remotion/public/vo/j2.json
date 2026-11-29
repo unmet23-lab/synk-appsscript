@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "j2",
+ "text": "바코드… 찍고… 봉투…",
+ "dur": 2.452,
+ "words": [
+  {
+   "text": "바코드…",
+   "start": 0.02,
+   "end": 0.423
+  },
+  {
+   "text": "찍고…",
+   "start": 0.775,
+   "end": 1.144
+  },
+  {
+   "text": "봉투…",
+   "start": 1.547,
+   "end": 2.452
+  }
+ ],
+ "source": {
+  "key": "fd8af7313d5fdd7366a19dafbace8b1e",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1129,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "점장님이 웃으며 아까보다 훨씬 천천히, 끊어서 다시 설명한다.",
+   "next": ""
+  },
+  "speed": 1.2,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 196
+ }
+}

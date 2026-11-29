@@ -1,0 +1,67 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "j1",
+ "text": "바코드 찍고 봉투 물어보고 영수증 드리고!",
+ "dur": 1.948,
+ "words": [
+  {
+   "text": "바코드",
+   "start": 0.02,
+   "end": 0.272
+  },
+  {
+   "text": "찍고",
+   "start": 0.309,
+   "end": 0.473
+  },
+  {
+   "text": "봉투",
+   "start": 0.775,
+   "end": 0.964
+  },
+  {
+   "text": "물어보고",
+   "start": 1.001,
+   "end": 1.24
+  },
+  {
+   "text": "영수증",
+   "start": 1.354,
+   "end": 1.58
+  },
+  {
+   "text": "드리고!",
+   "start": 1.618,
+   "end": 1.948
+  }
+ ],
+ "source": {
+  "key": "f0a7354a3bec32408cac561aa44f2c25",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1129,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "바쁜 편의점 점장님이 새 알바생에게 할 일을 숨도 안 쉬고 엄청 빠르게 쏟아낸다.",
+   "next": "알겠죠?"
+  },
+  "speed": 1.6,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}

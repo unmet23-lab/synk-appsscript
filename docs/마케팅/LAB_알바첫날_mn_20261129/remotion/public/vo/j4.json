@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "j4",
+ "text": "그래요, 내일 봐요~",
+ "dur": 1.57,
+ "words": [
+  {
+   "text": "그래요,",
+   "start": 0.02,
+   "end": 0.322
+  },
+  {
+   "text": "내일",
+   "start": 0.745,
+   "end": 0.926
+  },
+  {
+   "text": "봐요~",
+   "start": 0.986,
+   "end": 1.57
+  }
+ ],
+ "source": {
+  "key": "407da2b6df37feedf01e43cedd4cefee",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1129,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "점장님이 계산대 뒤에서 손을 흔들며 밝고 다정하게 인사한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 146
+ }
+}

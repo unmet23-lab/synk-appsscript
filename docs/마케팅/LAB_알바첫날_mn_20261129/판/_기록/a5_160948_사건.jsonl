@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a22623-79d3-7e91-adb6-7796bbbd987d"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt-diorama panel, keeping the manager consistent with the reference and Mongle blurred in the foreground."}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"The patient felt manager demonstrates the scanner and blank snack packet to Mongle in the cosy nighttime store."}}
+{"type":"turn.completed","usage":{"input_tokens":118395,"cached_input_tokens":101504,"cache_write_input_tokens":0,"output_tokens":1342,"reasoning_output_tokens":68}}

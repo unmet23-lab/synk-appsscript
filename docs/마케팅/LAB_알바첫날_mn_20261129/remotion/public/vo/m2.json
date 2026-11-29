@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "다시 한번 말씀해 주세요.",
+ "dur": 3.101,
+ "words": [
+  {
+   "text": "다시",
+   "start": 0.02,
+   "end": 0.582
+  },
+  {
+   "text": "한번",
+   "start": 0.671,
+   "end": 1.116
+  },
+  {
+   "text": "말씀해",
+   "start": 1.205,
+   "end": 1.976
+  },
+  {
+   "text": "주세요.",
+   "start": 2.064,
+   "end": 3.101
+  }
+ ],
+ "source": {
+  "key": "333029d74fcce27355e9d7d9a62d09d8",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1129,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "하나도 못 알아들은 몽글이 땀을 흘리며 조심스럽고 공손하게, 천천히 부탁한다. 소리치지 않는다.",
+   "next": ""
+  },
+  "speed": 0.68,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 445
+ }
+}

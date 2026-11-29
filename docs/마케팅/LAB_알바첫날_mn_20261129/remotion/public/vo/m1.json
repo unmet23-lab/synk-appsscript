@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "잘 부탁드립니다!",
+ "dur": 2.053,
+ "words": [
+  {
+   "text": "잘",
+   "start": 0.02,
+   "end": 0.353
+  },
+  {
+   "text": "부탁드립니다!",
+   "start": 0.466,
+   "end": 2.053
+  }
+ ],
+ "source": {
+  "key": "c1f6107e54a7d4d18cb0beeeff4bf60d",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1129,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "편의점 알바 첫날, 몽글이 점장님 앞에서 허리를 깊이 숙이며 또박또박 공손하게 인사한다. 소리치지 않고 밝고 차분하게 말한다.",
+   "next": "열심히 하겠습니다."
+  },
+  "speed": 0.72,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 500
+ }
+}
