@@ -320,10 +320,22 @@ async function wsLoadClients(){
   }catch(error){if(error?.code==='SESSION_CHANGED'||request!==slot.request||state.user?.id!==userId)return;slot.status=error?.status===403?'hidden':'failed';slot.data=null;}
   finally{if(request===slot.request){slot.loading=false;slot.at=Date.now();workspaceTurnPaint();}}
 }
-// 화면을 열 때 · 창이 다시 보일 때 · 동작 뒤 · 60초 넘는 주기로만 읽는다. 무거운 SNS 자료는 사무실 · 받은편지함에서만, SNS 화면과 같은 snsSimple 한 벌을 쓴다.
+// PC 앱에서 창을 떠나 있으면 SYNK ID 다시 확인이 창으로 돌아올 때까지 미뤄진다(synk-id.js의 blur 처리와 갱신 조건).
+// 그사이 api()로 하는 읽기는 서버에 묻기 전에 SYNK_RECOVERY_REQUIRED로 막혀 「못 불러왔어요」가 된다(11-30 공유하신 게시물 · PULSE 고객 일).
+// 그래서 창 밖에서는 읽지 않고 받은 목록을 그대로 두며, 창에 돌아오면 바로 읽는다. 메신저 할 일도 같이 쉬어 무리끼리 읽은 때가 어긋나지 않게 한다.
+// 창 안의 메신저 틀을 누른 것은 문서가 초점을 지니므로(hasFocus 참) 떠난 것으로 치지 않는다. 브라우저에서는 이 확인이 없어 그대로 읽는다.
+function wsTurnAway(){
+  return typeof getSynkDesktopBridge==='function'&&Boolean(getSynkDesktopBridge())&&typeof document!=='undefined'&&typeof document.hasFocus==='function'&&!document.hasFocus();
+}
+function wsTurnTimerStart(){
+  if(!workspaceTurn.timer&&typeof setInterval==='function'){workspaceTurn.timer=setInterval(()=>{if(typeof state!=='undefined'&&state.user&&typeof document!=='undefined'&&!document.hidden)workspaceTurnEnsure();},WS_TURN_STALE+5000);workspaceTurn.timer?.unref?.();}
+}
+// 화면을 열 때 · 창이 다시 보일 때 · 창에 돌아올 때 · 동작 뒤 · 60초 넘는 주기로만 읽는다. 무거운 SNS 자료는 사무실 · 받은편지함에서만, SNS 화면과 같은 snsSimple 한 벌을 쓴다.
 function workspaceTurnEnsure({force=false}={}){
   if(!state.user||wsDemo())return;
   wsTurnIdentity();
+  wsTurnTimerStart();
+  if(wsTurnAway())return;
   const now=Date.now(),stale=at=>force||!at||now-at>WS_TURN_STALE;
   if(wsCan('messenger')&&!workspaceTurn.messenger.loading&&stale(workspaceTurn.messenger.at))void wsLoadMessenger();
   if(wsCan('clients')&&!workspaceTurn.clients.loading&&stale(workspaceTurn.clients.at))void wsLoadClients();
@@ -334,7 +346,6 @@ function workspaceTurnEnsure({force=false}={}){
     if(wsCan('sns')&&typeof snsSimpleLoad==='function'){if(typeof snsSimpleIdentity==='function')snsSimpleIdentity();if(!snsSimple.loading&&(force||!snsSimple.attempted||now-snsSimple.attemptedAt>WS_TURN_STALE))void snsSimpleLoad();}
     if(force&&typeof wa!=='undefined'&&typeof waSyncMine==='function'&&wsCan('schedule')){wa.mineNeedsRefresh=true;waSyncMine();}
   }
-  if(!workspaceTurn.timer&&typeof setInterval==='function'){workspaceTurn.timer=setInterval(()=>{if(typeof state!=='undefined'&&state.user&&typeof document!=='undefined'&&!document.hidden)workspaceTurnEnsure();},WS_TURN_STALE+5000);workspaceTurn.timer?.unref?.();}
 }
 function wsKstDate(offsetDays=0){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+offsetDays*86400000));}
 
@@ -801,6 +812,8 @@ document.addEventListener('click',event=>{
   if(action==='ws-client-open'){const item=wsFindItem(target.dataset.key);if(!item?.data?.href)return;if(typeof openClientWorkflowLink==='function')void Promise.resolve(openClientWorkflowLink(item.data.href)).catch(error=>notify(error.message));else location.assign(item.data.href);}
 });
 document.addEventListener('visibilitychange',()=>{if(typeof state!=='undefined'&&!document.hidden&&state.user)workspaceTurnEnsure();});
+// PC 앱 창에 돌아오면 창 밖에서 쉰 읽기를 한다(60초 넘은 무리만). 이때 SYNK ID 다시 확인이 먼저 끝나고 읽는다(ensureNativeSynkCompanySession).
+window.addEventListener('focus',()=>{if(typeof state!=='undefined'&&state.user&&!document.hidden)workspaceTurnEnsure();});
 // 첫 화면: 받은편지함이 열려 있으면(?section=inbox) 받은편지함, 아니면 사무실.
 function marinHomePage(){
   ensureMarinSession();ensureMarinNextSession();

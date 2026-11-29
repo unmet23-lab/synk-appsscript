@@ -872,6 +872,53 @@ test('a 403 hides that group, while 5xx, network failures and messenger 401 show
   assert.equal(plain(shift.run('workspaceTurnModel()')).groups.clients,'hidden');
 });
 
+// 11-30: PC 앱 창을 떠나 있으면 SYNK ID 다시 확인이 미뤄져 api() 읽기가 서버에 묻기 전에 막힌다. 창 밖에서는 읽지 않고 돌아오면 읽는다.
+function awayFixture({desktop=true}={}){
+  const {f,today,day}=turnFixture();
+  // shellFixture는 workspaceTurnEnsure를 비워 둔다 — 이 시험은 진짜 함수(창 밖 확인 포함)를 다시 올린다.
+  f.run(homeSource.slice(homeSource.indexOf('function wsTurnAway('),homeSource.indexOf('function wsKstDate(')));
+  let focused=false;const reads=[];
+  if(desktop)f.context.getSynkDesktopBridge=()=>({companyRequest(){}});
+  f.document.hasFocus=()=>focused;
+  f.context.setInterval=()=>'turn-timer';
+  f.context.tipSharesLoad=async()=>{reads.push('tips');};
+  f.context.fetch=async url=>{reads.push(url);return {ok:true,status:200,json:async()=>workdayReply(today,day)};};
+  f.run('tipShares.loadedAt=0;tipShares.triedAt=0');
+  const clientReads=()=>f.requests.filter(row=>row.path==='/api/client-workflow');
+  const focus=()=>{focused=true;for(const {handler} of f.windowHandlers.filter(row=>row.type==='focus'))handler({type:'focus'});};
+  return {f,today,day,reads,clientReads,focus,leave:()=>{focused=false;}};
+}
+test('11-30 PC 앱 창에 초점이 없으면 내 차례를 읽지 않아 「못 불러왔어요」가 생기지 않고, 창에 돌아오면 바로 읽는다',async()=>{
+  const {f,today,reads,clientReads,focus}=awayFixture();
+  f.run('workspaceTurnEnsure()');await tick();
+  assert.equal(clientReads().length,0,'창 밖에서는 PULSE 고객 일을 읽지 않는다');
+  assert.deepEqual(reads,[],'메신저 할 일 · 공유하신 게시물도 읽지 않는다');
+  const away=plain(f.run('workspaceTurnModel()'));
+  assert.notEqual(away.groups.clients,'failed','읽지 않은 무리를 못 불러옴으로 보이지 않는다');
+  assert.notEqual(away.groups.messenger,'failed');
+  assert.equal(f.run('workspaceTurn.timer'),'turn-timer','주기 읽기는 걸어 둔다(돌아온 뒤 이어 간다)');
+  focus();await tick();
+  assert.equal(clientReads().length,1,'창에 돌아오면 고객 일을 읽는다');
+  assert.ok(reads.includes('/messenger/api/workday'),'메신저 할 일을 읽는다');
+  assert.ok(reads.includes('tips'),'공유하신 게시물을 읽는다');
+  clientReads()[0].resolve({items:[{id:'c1',group:'review',reviewerId:f.state.user.id,title:'편집본 확인',dueDate:today}]});await tick();await tick();
+  assert.equal(plain(f.run('workspaceTurnModel()')).groups.clients,'ready');
+});
+test('11-30 창 밖에서는 받은 목록을 그대로 두고, 브라우저(PC 앱 아님)는 초점과 상관없이 전처럼 읽는다',async()=>{
+  const {f,today,clientReads,focus,leave}=awayFixture();
+  focus();await tick();
+  clientReads()[0].resolve({items:[{id:'c1',group:'review',reviewerId:f.state.user.id,title:'편집본 확인',dueDate:today}]});await tick();await tick();
+  leave();f.run('workspaceTurn.clients.at=1;workspaceTurn.messenger.at=1');
+  f.run('workspaceTurnEnsure()');await tick();
+  assert.equal(clientReads().length,1,'60초가 지나도 창 밖에서는 다시 읽지 않는다');
+  const kept=plain(f.run('workspaceTurnModel()'));
+  assert.equal(kept.groups.clients,'ready');assert.ok(kept.items.some(item=>item.key==='client:c1'),'받은 고객 일이 그대로 보인다');
+  const web=awayFixture({desktop:false});
+  web.f.run('workspaceTurnEnsure()');await tick();
+  assert.equal(web.clientReads().length,1,'브라우저는 초점이 없어도 읽는다');
+  assert.ok(web.reads.includes('/messenger/api/workday'));
+});
+
 async function rankedFixture(){
   const {f,today,day}=turnFixture();
   f.context.fetch=async()=>({ok:true,status:200,json:async()=>workdayReply(today,day)});
