@@ -80,6 +80,15 @@ test('설계 관문: 이름이 달라도 같은 파일이 72시간 안에 3회�
   assert.deepEqual(p.목록.설계검토.걸린곳.map(x => x.경로), ['src/p.js']); assert.equal(p.목록.설계검토.sha256.length, 64);
   회차('server-c13', 1, [{ 등급: 'P1', 위치: 'src/p.js:9', 처리: '재현 안 됨' }]);
   assert.deepEqual(api.연속지적찾기(뿌리, ['src/p.js']), [], '재현 안 된 회차가 끼면 연속이 끊긴다');
+  // 한계로 닫은 P1은 지금의 한계 승인 기록이 받칠 때만 연속을 끊는다 — 기록이 없어지면 다시 센다
+  const 기록 = path.join(r.뿌리, '한계승인.json');
+  fs.writeFileSync(기록, JSON.stringify({ 종류: 'synk-review-limit-approval/v1', 사슬: 'r3', 말씀: 'Close as limits', 날짜: '2026-11-30', 범위: '숫자 읽기', 지적: { 'r3:GPT:GA1': '숫자 읽기' } }));
+  회차('r1', 5, [{ 등급: 'P1', 위치: 'src/r.js:1', 처리: '반영' }], { 경로: 'src/r.js' });
+  회차('r2', 4, [{ 등급: 'P1', 위치: 'src/r.js:2', 처리: '반영' }], { 경로: 'src/r.js' });
+  회차('r3', 3, [{ 번호: 'GA1', 출처: 'GPT', 등급: 'P1', 위치: 'src/r.js:3', 처리: '한계로 닫음', 승인: { 파일: 기록 } }], { 경로: 'src/r.js' });
+  assert.deepEqual(api.연속지적찾기(뿌리, ['src/r.js']), [], '기록이 받치는 한계는 연속을 끊는다');
+  fs.rmSync(기록);
+  assert.deepEqual(api.연속지적찾기(뿌리, ['src/r.js']), [{ 경로: 'src/r.js', 회차들: ['r1', 'r2', 'r3'] }], '기록이 없으면 한계 처리는 열린 P1로 센다')
   // 경로가 온전히 맞아야 센다 — backup/src/a.js 지적은 src/a.js 지적이 아니다
   for (const [이름, 위치] of [['b1', 'backup/src/a.js:1'], ['b2', 'src/a.js.map:1'], ['b3', 'backup/src/a.js:2']]) 회차(이름, 3, [{ 등급: 'P1', 위치, 처리: '반영' }], { 경로: 'src/a.js' });
   assert.deepEqual(api.연속지적찾기(뿌리, ['src/a.js']), []);
