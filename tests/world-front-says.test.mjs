@@ -104,10 +104,11 @@ test('대사 듣기 — 재생 중 기기가 멈추면(전화 · 이어폰 뺌) 
 
 test('대사 듣기 — 받다가 멎었다 이어지면 그 자리의 남은 길이 + 8초로 다시 잰다', async () => {
   // 검수 front-pub-20261130 F2: playing이 늘 0초에서만 오면 「- el.currentTime」을 지워도 통과했다
-  const r = rig(); r.play('a.mp3'); r.el().start(2); r.run(1500);
+  // 1.5초 재생 뒤 3초 멎었다가(4.5초째) 이어진다. 첫 마감(0 + 2 + 8 = 10초)과 다시 잰 마감(4.5 + 0.5 + 8 = 13초)이 달라야 다시 걸기를 잰다(검수 front-say3-20261130 A1)
+  const r = rig(); r.play('a.mp3'); r.el().start(2); r.run(1500); r.run(3000);
   r.el().currentTime = 1.5; r.el().fire('playing'); r.run(500 + WAIT_MS - 1);
-  assert.deepEqual(r.ends, [], '남은 0.5초 + 8초 전에는 끊지 않는다');
-  r.run(1); assert.deepEqual(r.ends, ['a.mp3:fail'], '처음부터 다시 잰 2초 + 8초까지 기다리지 않는다');
+  assert.deepEqual(r.ends, [], '첫 마감(10초)에 끊지 않고, 남은 0.5초 + 8초 전에도 끊지 않는다');
+  r.run(1); assert.deepEqual(r.ends, ['a.mp3:fail'], '처음부터 다시 잰 2초 + 8초(14.5초)까지 기다리지 않는다');
 });
 
 test('대사 듣기 — 끝난 말을 기기가 되살리면 바로 다시 멈추고 알리지 않는다', async () => {
