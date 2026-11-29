@@ -331,6 +331,244 @@ test('갱신: 처음 쓰는 기록(미추적 새 파일)도 못 올렸으면 다
   assert.deepEqual(판.상태().unpushed, []);
 });
 
+const 묶음글 = (줄) => `<!-- 게시성과:시작 — tools/게시성과.js가 다시 쓴다. 손으로 고치지 않는다 -->\n${줄}\n<!-- 게시성과:끝 -->\n`;
+const JSON줄 = (v) => `${JSON.stringify(v, null, 2)}\n`;
+const 판정판 = (관측72, 읽은때) => ({ 설명: 's', 판: [{ 계정: 'a', 주소: 'u', 시점: { '24시간': { 관측: '2026-11-27T01:00:00Z' }, ...(관측72 ? { '72시간': { 관측: 관측72 } } : {}) }, ...(읽은때 ? { 화면: { 읽은때 } } : {}) }] });
+const 편기록 = {
+  'docs/마케팅/편/게시/게시결과.json': JSON줄({ 판: [{ 계정: 'lab-uz-instagram', 시각: 't1', 상태: '예약됨' }] }),
+  'docs/마케팅/편/게시/성과.json': JSON줄({ 자동판정: 판정판() }),
+  'docs/마케팅/편/기획.md': `# 편\n\n${묶음글('- 판정 1')}`,
+};
+
+test('갱신: 기록 겹침(게시결과 칸 · 판정 파생물)은 모양대로 합쳐 따라가고, 합친 기록은 다음 회차가 올린다(11-29 47시간 멈춤)', async (t) => {
+  const 판 = 새판(t, 편기록);
+  await 판.만들기();
+  const 헤르메스 = () => ({ 결과: '맞음' });
+  // 운영 사본 판정 · 게시 회차가 쓴 기록 — 올리지 못한 채 남았다
+  판.운영.쓰기('docs/마케팅/편/게시/게시결과.json', JSON줄({ 판: [{ 계정: 'lab-uz-instagram', 시각: 't1', 상태: '게시됨', 확인: '운영 사본 회차' }] }));
+  판.운영.쓰기('docs/마케팅/편/게시/성과.json', JSON줄({ 자동판정: 판정판('2026-11-29T01:00:00Z', '2026-11-29T02:00:00Z') }));
+  판.운영.쓰기('docs/마케팅/편/기획.md', `# 편\n\n${묶음글('- 판정 3')}`);
+  for (const p of Object.keys(편기록)) 오래전(path.join(판.운영.폴더, p));
+  // 그사이 다른 작업본이 같은 파일을 올렸다
+  const O = 판.남push({
+    'docs/마케팅/편/게시/게시결과.json': JSON줄({ 판: [{ 계정: 'lab-uz-instagram', 시각: 't1', 상태: '예약됨', 기록시각: 'x' }, { 계정: 'lab-jp-instagram', 시각: 't2', 상태: '승인 대기' }] }),
+    'docs/마케팅/편/게시/성과.json': JSON줄({ 자동판정: 판정판(null, '2026-11-28T00:00:00Z') }),
+    'docs/마케팅/편/기획.md': `# 편 (origin 고침)\n\n${묶음글('- 판정 2')}`,
+    'tools/b.js': '2\n',
+  });
+  const r = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.equal(r.결과, '따라감', JSON.stringify(r));
+  assert.equal(판.운영.머리(), O, '코드는 origin을 따라간다');
+  assert.equal(판.운영.읽기('tools/b.js'), '2\n');
+  const 합친결과 = { 판: [{ 계정: 'lab-uz-instagram', 시각: 't1', 상태: '게시됨', 기록시각: 'x', 확인: '운영 사본 회차' }, { 계정: 'lab-jp-instagram', 시각: 't2', 상태: '승인 대기' }] };
+  assert.equal(판.운영.읽기('docs/마케팅/편/게시/게시결과.json'), JSON줄(합친결과));
+  assert.equal(판.운영.읽기('docs/마케팅/편/게시/성과.json'), JSON줄({ 자동판정: 판정판('2026-11-29T01:00:00Z', '2026-11-29T02:00:00Z') }), 'origin 판을 모두 담고 늦은 운영 사본 판정');
+  assert.equal(판.운영.읽기('docs/마케팅/편/기획.md'), `# 편 (origin 고침)\n\n${묶음글('- 판정 3')}`, '묶음 밖은 origin 고침 · 묶음은 성과.json이 고른 쪽');
+  const 남은 = 도구.남은장부읽기(판.상태폴더);
+  assert.deepEqual(Object.keys(남은).sort(), Object.keys(편기록).sort());
+  assert.match(남은['docs/마케팅/편/기획.md'].이유, /합친 기록/);
+  // 다음 회차가 합친 기록을 올린다
+  const r2 = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.equal(r2.장부.결과, '올림', JSON.stringify(r2));
+  assert.equal(판.원격파일('docs/마케팅/편/게시/게시결과.json'), JSON줄(합친결과));
+  assert.equal(판.원격파일('docs/마케팅/편/기획.md'), `# 편 (origin 고침)\n\n${묶음글('- 판정 3')}`);
+  assert.equal(판.운영.머리(), 판.원격머리());
+  assert.deepEqual(판.운영.상태(), []);
+  assert.deepEqual(도구.남은장부읽기(판.상태폴더), {});
+});
+
+test('갱신: 합치는 규칙이 없는 기록이나 규칙으로도 못 합친 기록이 겹치면 전처럼 아무것도 옮기지 않고 멈춘다', async (t) => {
+  const 판 = 새판(t, { ...편기록, 'docs/마케팅/편/게시/작업실.json': JSON줄({ 등록: 'r1', 상태: 'a' }) });
+  await 판.만들기();
+  const 헤르메스 = () => ({ 결과: '맞음' });
+  const B = 판.운영.머리();
+  판.운영.쓰기('docs/마케팅/편/게시/작업실.json', JSON줄({ 등록: 'r1', 상태: 'b' }));
+  판.운영.쓰기('docs/마케팅/편/게시/게시결과.json', JSON줄({ 판: [{ 계정: 'lab-uz-instagram', 시각: 't1', 상태: '예약됨', 주소: 'u1' }] }));
+  for (const p of ['docs/마케팅/편/게시/작업실.json', 'docs/마케팅/편/게시/게시결과.json']) 오래전(path.join(판.운영.폴더, p));
+  판.남push({
+    'docs/마케팅/편/게시/작업실.json': JSON줄({ 등록: 'r1', 상태: 'c' }),
+    'docs/마케팅/편/게시/게시결과.json': JSON줄({ 판: [{ 계정: 'lab-uz-instagram', 시각: 't1', 상태: '예약됨', 주소: 'u2' }] }),
+  });
+  const r = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.equal(판.상태().reasonKey, '따라가기');
+  assert.deepEqual([...판.상태().paths].sort(), ['docs/마케팅/편/게시/게시결과.json', 'docs/마케팅/편/게시/작업실.json']);
+  assert.equal(판.운영.머리(), B);
+  assert.match(판.운영.읽기('docs/마케팅/편/게시/작업실.json'), /"상태": "b"/, '작업본 바이트는 그대로');
+});
+
+test('갱신: 남은 기록 가운데 몇 경로만 origin 위에 못 얹으면 그 경로는 남기고 나머지를 올린다', async (t) => {
+  const 판 = 새판(t, { 'docs/_ops/표.json': JSON줄({ 값: 1 }) });
+  await 판.만들기();
+  const 헤르메스 = () => ({ 결과: '맞음' });
+  판.운영.쓰기('docs/_ops/표.json', JSON줄({ 값: 2 }));
+  fs.appendFileSync(path.join(판.운영.폴더, 'docs/_ops/장부.jsonl'), '{"n":2}\n');
+  도구.남은장부적기(['docs/_ops/표.json', 'docs/_ops/장부.jsonl'], { 결과: '멈춤', 이유: '오프라인' }, 판.상태폴더);
+  판.남push({ 'docs/_ops/표.json': JSON줄({ 값: 3 }) });
+  const r = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.equal(판.원격파일('docs/_ops/장부.jsonl'), '{"n":1}\n{"n":2}\n', '겹치지 않은 기록은 올라간다');
+  assert.equal(판.원격파일('docs/_ops/표.json'), JSON줄({ 값: 3 }));
+  const 남은 = 도구.남은장부읽기(판.상태폴더);
+  assert.deepEqual(Object.keys(남은), ['docs/_ops/표.json']);
+  assert.match(남은['docs/_ops/표.json'].이유, /얹지 못한/);
+  assert.equal(r.결과, '멈춤', '표.json은 규칙이 없어 따라가기는 전처럼 멈춘다');
+  assert.equal(판.운영.읽기('docs/_ops/표.json'), JSON줄({ 값: 2 }));
+});
+
+test('갱신: 양쪽이 새로 만든 게시결과(편의 첫 게시)도 빈 바탕으로 합쳐 따라간다', async (t) => {
+  const 판 = 새판(t);
+  await 판.만들기();
+  const 헤르메스 = () => ({ 결과: '맞음' });
+  const p = 'docs/마케팅/새편/게시/게시결과.json';
+  판.운영.쓰기(p, JSON줄({ 판: [{ 계정: 'a', 시각: 't1', 상태: '예약됨' }] }));
+  오래전(path.join(판.운영.폴더, p));
+  const O = 판.남push({ [p]: JSON줄({ 판: [{ 계정: 'b', 시각: 't2', 상태: '게시됨' }] }), 'tools/b.js': '2\n' });
+  const r = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.equal(r.결과, '따라감', JSON.stringify(r));
+  assert.equal(판.운영.머리(), O);
+  assert.deepEqual(JSON.parse(판.운영.읽기(p)).판.map((x) => x.계정), ['a', 'b'], '앞 줄이 없는 운영 사본 줄은 맨 앞에 선다');
+  assert.ok(도구.남은장부읽기(판.상태폴더)[p]);
+});
+
+test('갱신: 따라가기가 합친 판을 쓰기 직전에 도구가 같은 기록을 다시 쓰면 덮지도 다시 합치지도 않고, 합친 판을 두고 사람이 풀 때까지 멈춤으로 남긴다', async (t) => {
+  const 판 = 새판(t, 편기록);
+  await 판.만들기();
+  const 헤르메스 = () => ({ 결과: '맞음' });
+  const p = 'docs/마케팅/편/게시/게시결과.json';
+  const 줄a = { 계정: 'lab-uz-instagram', 시각: 't1', 상태: '예약됨' };
+  판.운영.쓰기(p, JSON줄({ 판: [{ ...줄a, 상태: '게시됨', 주소: 'https://x/1' }] }));
+  오래전(path.join(판.운영.폴더, p));
+  판.남push({ [p]: JSON줄({ 판: [{ ...줄a, 기록시각: 'x' }] }) });
+  // 쓰기 직전의 틈: 도구가 같은 기록에 새 줄을 더해 다시 쓴다(어느 판을 읽고 썼는지 갱신은 모른다 — GPT 검수 GA1)
+  const 끼어듦 = { 따라가기쓰기직전: () => {
+    const 파일 = path.join(판.운영.폴더, p);
+    const 값 = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    값.판.push({ 계정: 'lab-mn', 시각: 't3', 상태: '예약됨' });
+    fs.writeFileSync(파일, JSON줄(값));
+  } };
+  const r = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스, 시험고리: 끼어듦 });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.equal(판.상태().reasonKey, '합친 기록 보류');
+  assert.equal(판.운영.머리(), 판.원격머리(), '따라가기는 된 채로');
+  assert.match(판.운영.읽기(p), /lab-mn/, '도구가 쓴 판은 덮지 않는다');
+  const 보류 = 도구.합친기록보류읽기(판.상태폴더);
+  assert.deepEqual(Object.keys(보류), [p]);
+  const 보관 = JSON.parse(fs.readFileSync(보류[p].자리, 'utf8'));
+  assert.deepEqual(보관, { 판: [{ ...줄a, 상태: '게시됨', 기록시각: 'x', 주소: 'https://x/1' }] }, '운영 사본 줄은 합친 판 보관에 남는다');
+  assert.equal(fs.existsSync(path.join(판.상태폴더, '합친기록대기.json')), false, '대기 목록은 비운다');
+  // 사람이 풀 때까지 이어서 멈춤 — 손으로 고치다 깨진 json도 풀린 것으로 보지 않는다(GPT 검수 GA8)
+  const r2 = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.equal(r2.결과, '멈춤');
+  fs.writeFileSync(path.join(판.상태폴더, '합친기록보류.json'), '{"paths": {,}}');
+  const r3 = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.equal(r3.결과, '멈춤', '깨진 보류 목록');
+  assert.equal(판.상태().reasonKey, '합친 기록 보류');
+  fs.writeFileSync(path.join(판.상태폴더, '합친기록보류.json'), JSON.stringify({ paths: {} }));
+  const r4 = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.notEqual(r4.결과, '멈춤', JSON.stringify(r4));
+});
+
+/** 겹친 게시결과 하나를 만든 판 — 운영 사본 판(게시됨 · 주소)과 origin 판(기록시각)이 같은 줄을 고쳤다 */
+async function 겹친게시결과판(t) {
+  const 판 = 새판(t, 편기록);
+  await 판.만들기();
+  const p = 'docs/마케팅/편/게시/게시결과.json';
+  const 줄a = { 계정: 'lab-uz-instagram', 시각: 't1', 상태: '예약됨' };
+  판.운영.쓰기(p, JSON줄({ 판: [{ ...줄a, 상태: '게시됨', 주소: 'https://x/1' }] }));
+  오래전(path.join(판.운영.폴더, p));
+  const B = 판.운영.머리();
+  const O = 판.남push({ [p]: JSON줄({ 판: [{ ...줄a, 기록시각: 'x' }] }) });
+  return { 판, p, 줄a, B, O, 원래: JSON줄({ 판: [{ ...줄a, 상태: '게시됨', 주소: 'https://x/1' }] }), 합친: JSON줄({ 판: [{ ...줄a, 상태: '게시됨', 기록시각: 'x', 주소: 'https://x/1' }] }) };
+}
+
+for (const [이름, 고리, HEAD는] of [
+  ['HEAD를 옮긴 뒤 합친 판을 쓰기 전에', '따라가기쓰기직전', 'T'],
+  ['작업본을 origin 판으로 옮긴 뒤 HEAD를 옮기기 전에', '가지옮기기직전', 'B'],
+]) {
+  test(`갱신: ${이름} 끊기면 다음 회차는 아무것도 다시 쓰지 않고, 합친 판과 원래 판을 보류에 두고 멈춤으로 남긴다`, async (t) => {
+    const { 판, p, B, O, 원래, 합친 } = await 겹친게시결과판(t);
+    const 헤르메스 = () => ({ 결과: '맞음' });
+    const r = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스, 시험고리: { [고리]: () => { throw new Error('시험: 여기서 끊김'); } } });
+    assert.equal(r.결과, '실패', JSON.stringify(r));
+    assert.equal(판.운영.머리(), HEAD는 === 'T' ? O : B);
+    const 대기 = JSON.parse(fs.readFileSync(path.join(판.상태폴더, '합친기록대기.json'), 'utf8')).paths[p];
+    assert.ok(대기 && 대기.sha && 대기.전sha && 대기.B === B && 대기.T === O, '바탕 판으로 돌리기 전에 적었다');
+    const 끊긴뒤 = 판.운영.읽기(p);
+    const r2 = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+    assert.equal(r2.결과, '멈춤', JSON.stringify(r2));
+    assert.equal(판.상태().reasonKey, '합친 기록 보류');
+    assert.equal(판.운영.읽기(p), 끊긴뒤, '작업본은 다시 쓰지 않는다');
+    const 보류 = 도구.합친기록보류읽기(판.상태폴더)[p];
+    assert.equal(fs.readFileSync(보류.자리, 'utf8'), 합친, '합친 판이 보류에 있다');
+    assert.equal(fs.readFileSync(보류.원래자리, 'utf8'), 원래, '운영 사본의 원래 판도 보류에 있다');
+    assert.equal(fs.existsSync(path.join(판.상태폴더, '합친기록대기.json')), false, '보류에 적은 뒤 대기 목록에서 뺀다');
+    assert.equal(판.원격파일(p), JSON줄({ 판: [{ 계정: 'lab-uz-instagram', 시각: 't1', 상태: '예약됨', 기록시각: 'x' }] }), 'origin 판은 그대로');
+  });
+}
+
+test('따라가기: 합친 기록을 대기 목록에 먼저 적지 못하면 작업본 · HEAD를 하나도 옮기지 않는다(셋째 GPT 검수 GA7)', async (t) => {
+  const { 판, p, B, 원래 } = await 겹친게시결과판(t);
+  const 코어 = require(path.join(REPO, 'tools', 'lib', 'git-publish-core.cjs'));
+  const 합 = require(path.join(REPO, 'tools', '운영사본', '기록합치기.js'));
+  const r = await 코어.따라가기({ 저장소: 판.운영.폴더, 실행: true, 기록합치기: 합.합치기, 합친경로먼저: () => { throw new Error('디스크 가득'); } });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.match(r.이유, /대기 목록에 먼저 적지 못해/);
+  assert.equal(판.운영.머리(), B);
+  assert.equal(판.운영.읽기(p), 원래);
+});
+
+test('갱신: 대기 목록 json이 깨졌으면 고치지도 옮기지도 않고 실패로 남긴다 — 고치면 다음 회차가 잇는다', async (t) => {
+  const { 판, p, B, 원래 } = await 겹친게시결과판(t);
+  const 헤르메스 = () => ({ 결과: '맞음' });
+  fs.mkdirSync(판.상태폴더, { recursive: true });
+  fs.writeFileSync(path.join(판.상태폴더, '합친기록대기.json'), '{"paths": "손상"}');
+  const r = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.equal(r.결과, '실패', JSON.stringify(r));
+  assert.match(판.상태().reason, /합친기록대기\.json/);
+  assert.equal(판.운영.머리(), B);
+  assert.equal(판.운영.읽기(p), 원래);
+  assert.equal(fs.readFileSync(path.join(판.상태폴더, '합친기록대기.json'), 'utf8'), '{"paths": "손상"}', '깨진 파일을 건드리지 않는다');
+  fs.rmSync(path.join(판.상태폴더, '합친기록대기.json'));
+  const r2 = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.equal(r2.결과, '따라감', JSON.stringify(r2));
+});
+
+test('갱신: 꼴이 틀린 대기 항목은 그 값을 그대로 보류에 싣고 대기 목록에서 뺀다 — sha를 잃지 않는다(넷째 GPT 검수 GA1)', async (t) => {
+  const 판 = 새판(t);
+  await 판.만들기();
+  const 헤르메스 = () => ({ 결과: '맞음' });
+  const p = 'docs/마케팅/편/게시/게시결과.json';
+  const 틀린 = [{ sha: 'a'.repeat(40), 전sha: 'b'.repeat(40), B: 'c', T: 'd' }];
+  fs.mkdirSync(판.상태폴더, { recursive: true });
+  fs.writeFileSync(path.join(판.상태폴더, '합친기록대기.json'), JSON.stringify({ paths: { [p]: 틀린 } }));
+  const r = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.equal(판.상태().reasonKey, '합친 기록 보류');
+  assert.deepEqual(도구.합친기록보류읽기(판.상태폴더)[p].대기항목, 틀린);
+  assert.equal(fs.existsSync(path.join(판.상태폴더, '합친기록대기.json')), false);
+  // 같은 경로를 다시 보류해도 앞 항목은 칸 하나 빼지 않고 앞판들에 남는다(다섯째 GPT 검수 GA1)
+  const 틀린2 = [{ sha: 'e'.repeat(40), 전sha: 'f'.repeat(40) }];
+  fs.writeFileSync(path.join(판.상태폴더, '합친기록대기.json'), JSON.stringify({ paths: { [p]: 틀린2 } }));
+  await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  const 둘째 = 도구.합친기록보류읽기(판.상태폴더)[p];
+  assert.deepEqual(둘째.대기항목, 틀린2);
+  assert.equal(둘째.앞판들.length, 1);
+  assert.deepEqual(둘째.앞판들[0].대기항목, 틀린);
+});
+
+test('push 거절 가운데 남이 먼저 올린 것(GitHub의 cannot lock ref 포함)만 다시 쌓고, 멈출 때는 거절 줄을 이유에 남긴다', () => {
+  const 코어 = require(path.join(REPO, 'tools', 'lib', 'git-publish-core.cjs'));
+  const 원격거절 = 'To github.com:o/r.git\n!\t1917ffa5a:refs/heads/master\t[remote rejected] (cannot lock ref \'refs/heads/master\': is at a1d71652a but expected 7a75b581f)\nDone\n\nerror: failed to push some refs to \'github.com:o/r.git\'';
+  assert.equal(코어.다시할거절(원격거절), true);
+  assert.equal(코어.다시할거절('!\tx:refs/heads/master\t[rejected] (fetch first)\nDone'), true);
+  const 규칙 = 'remote: error: GH013: Repository rule violations found for refs/heads/master.\nTo github.com:o/r.git\n!\tx:refs/heads/master\t[remote rejected] (push declined due to repository rule violations)\nDone\n\nerror: failed to push some refs';
+  assert.equal(코어.다시할거절(규칙), false);
+  const 글 = 코어.거절글(규칙);
+  assert.match(글, /GH013/);
+  assert.match(글, /push declined due to repository rule violations/);
+  assert.match(코어.거절글(원격거절), /cannot lock ref/);
+});
+
 test('갱신: 저장소가 core.autocrlf=true여도 운영 사본은 바이트 그대로 꺼내 CRLF가 든 커밋을 유령 수정 없이 따라간다', async (t) => {
   const 판 = 새판(t);
   await 판.만들기();

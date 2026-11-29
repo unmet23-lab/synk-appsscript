@@ -581,8 +581,13 @@ function 따라가기한경로(c, { p, B, T, 상태, bh, th, 옛, 바탕sha, 바
     if (!바탕sha) {
       // 바탕에 없던 파일이 작업본에 있다(미추적·새 파일). 줄끝만 다르면(작업본 LF · 체크아웃 CRLF) git add가 만들 blob이
       // origin 판과 같으니 같은 파일이다 — 백업 뒤 체크아웃 판으로 바뀐다(10-21, 미추적 끝난 작업물을 올렸을 때 공용 작업본이 못 따라가던 일).
-      if (th && (W.equals(꺼낸바이트(c, th.sha, p)) || 깨끗한sha(c, p, W) === th.sha)) 고침항(th.sha, '이미 같음');
-      else 걸림.push({ 경로: p, 이유: th ? 'origin이 새로 넣는 파일과 다른 파일이 작업본에 있다' : '바탕에 없는 파일이다' });
+      if (th && (W.equals(꺼낸바이트(c, th.sha, p)) || 깨끗한sha(c, p, W) === th.sha)) { 고침항(th.sha, '이미 같음'); return; }
+      const 이유 = th ? 'origin이 새로 넣는 파일과 다른 파일이 작업본에 있다' : '바탕에 없는 파일이다';
+      // 양쪽이 새로 만든 기록(편의 첫 게시결과 · 첫 판정)도 기록 합치기가 빈 바탕으로 합친다(Fable 설계 검토 P1-1)
+      const r = th ? 기록합쳐보기(c, p, { B: 바탕커밋, T, 바탕바이트: null, W, Tsha: th.sha }) : null;
+      if (!r) 걸림.push({ 경로: p, 이유 });
+      else if (r.문제) 걸림.push({ 경로: p, 이유: `${이유} · 기록 합치기도 못 했다 — ${r.문제}` });
+      else 고침항(블롭쓰기(git, c.저장, r.버퍼), `기록 합침 — ${r.방법}`);
       return;
     }
     const 바탕바이트 = 블롭(git, c.저장, 바탕sha);
@@ -604,14 +609,63 @@ function 따라가기한경로(c, { p, B, T, 상태, bh, th, 옛, 바탕sha, 바
     if (c.공용 && Math.max(줄수세기(W), 줄수세기(블롭(git, c.저장, th.sha))) > 합칠줄한도) { 걸림.push({ 경로: p, 이유: `${합칠줄한도}줄이 넘는 파일이라 합쳐 보지 않는다 — 생성물이면 그 세션이 다시 만들어 올린다` }); return; }
     // 작업본이 B보다 새 origin 판 위에 다시 짜였으면(공용 작업본에서 세션이 최신 판에 제 줄을 얹은 경우) 그 판을 바탕으로 3방향.
     // 바탕은 「B + 작업본이 이미 받은 origin 고침」으로 맞춘다(받은것만바탕).
+    // 줄 단위로 못 합친 파일은 부른 쪽이 준 기록 합치기(운영 사본 갱신 — tools/운영사본/기록합치기.js)가 그 기록의 모양대로 합친다(11-29).
+    // 규칙이 없는 파일이면 지금처럼 걸림이다. 합친 판도 아래 실행이 「그사이 바뀌지 않았을 때만 쓴다」를 그대로 지킨다.
+    const 막힘 = (이유) => {
+      const r = 기록합쳐보기(c, p, { B: 바탕커밋, T, 바탕바이트, W, Tsha: th.sha });
+      if (!r) { 걸림.push({ 경로: p, 이유 }); return; }
+      if (r.문제) { 걸림.push({ 경로: p, 이유: `${이유} · 기록 합치기도 못 했다 — ${r.문제}` }); return; }
+      고침항(블롭쓰기(git, c.저장, r.버퍼), `기록 합침 — ${r.방법}`);
+    };
     const 판들 = origin판들(c, 바탕커밋, T, p);
     const K = 바탕들.has(p) ? 바탕sha : 가까운바탕(c, 판들, 바탕sha, 글로(W));
     const 바탕 = 받은것만바탕(c, { 경로: p, 판들, K, 바탕sha, 바탕바이트, W, Tsha: th.sha });
-    if (바탕.문제) { 걸림.push({ 경로: p, 이유: 바탕.문제 }); return; }
+    if (바탕.문제) { 막힘(바탕.문제); return; }
     if (내sha === 바탕) { 고침항(th.sha, '새 판'); return; }
     const m = 세판합치기(git, c.저장, p, th.sha, 바탕, 내sha);
-    if (m.문제) { 걸림.push({ 경로: p, 이유: m.문제 }); return; }
+    if (m.문제) { 막힘(m.문제); return; }
     고침항(블롭쓰기(git, c.저장, m.버퍼), m.방법);
+  }
+}
+
+/**
+ * push 거절 가운데 origin을 다시 받아 쌓으면 되는 것 — 그사이 남이 먼저 올렸다. 그 밖(규칙 위반 · 권한)은 다시 해도 같다.
+ * GitHub은 같은 때 들어온 두 push 가운데 늦은 쪽을 「[remote rejected] … (cannot lock ref …)」로도 거절한다. 11-29 22:52 운영 사본의 남은 기록 79개가
+ * 둘째 쌓기에서 힌트 없는 거절로 멈춘 것을 이 꼴로 본다(그때 이유에는 끝 세 줄만 남아 거절 줄을 직접 보지 못했다).
+ */
+function 다시할거절(출력) {
+  return /non-fast-forward|fetch first|\[rejected\]|stale info/.test(출력)
+    || /\[remote rejected\][^\n]*\((cannot lock ref|failed to update ref|incorrect old value|failed to lock)/i.test(출력);
+}
+
+/** 거절 까닭이 보이는 줄(--porcelain의 「!」 줄 · remote: error · error:)을 앞에, 끝 세 줄을 뒤에 — 끝 세 줄만으로는 어느 거절인지 몰랐다(11-29) */
+function 거절글(출력) {
+  const 줄 = 출력.split('\n').map((l) => l.trim());
+  const 까닭 = 줄.filter((l) => /^!\s|\[(remote )?rejected\]|^remote: (error|fatal)|GH\d{3}/.test(l)).slice(0, 4);
+  return [...new Set([...까닭, ...출력.trim().split('\n').slice(-3)])].join(' / ');
+}
+
+/**
+ * 따라가기에 기록 합치기(옵션.기록합치기)를 준 경우에만 — 경로의 바탕(B 판) · 작업본 · origin(T 판)을 넘긴다. 형제(같은 편의 다른 경로)도 같은 셋으로 읽게 한다.
+ * → null(규칙 없음 · 합치기 없음) | {버퍼, 방법} | {문제}
+ */
+function 기록합쳐보기(c, p, { B, T, 바탕바이트, W, Tsha }) {
+  if (typeof c.기록합치기 !== 'function') return null;
+  const 판읽기 = (커밋, q) => { const h = 트리항목들(c.git, 커밋, [q]).get(q); return h ? 블롭(c.git, c.저장, h.sha) : null; };
+  const 형제 = (q) => {
+    try {
+      const 있음 = 파일읽기(path.join(c.저장소, q));
+      return { 바탕: 판읽기(B, q), 내: 있음.바이트 || null, 원격: 판읽기(T, q) };
+    } catch (_) { return null; }
+  };
+  try {
+    const r = c.기록합치기(p, { 바탕: 바탕바이트, 내: W, 원격: 블롭(c.git, c.저장, Tsha) }, { 형제 });
+    if (!r) return null;
+    if (r.문제 || !Buffer.isBuffer(r.버퍼)) return { 문제: String(r.문제 || '합친 판이 없다') };
+    return { 버퍼: r.버퍼, 방법: String(r.방법 || '모양대로') };
+  } catch (e) {
+    // 빈 메시지로 던져도 걸림으로 남긴다(GPT 검수 GA6)
+    return { 문제: `기록 합치기가 던졌다${e && e.message ? ` — ${e.message}` : ''}` };
   }
 }
 
@@ -1161,6 +1215,16 @@ function 따라가기실행(c, 계획) {
     });
     fs.writeFileSync(path.join(백업, '목록.json'), `${JSON.stringify({ B, T, 가지: c.가지, 경로: 목록 }, null, 2)}\n`);
   }
+  // 기록 합침 경로는 작업본을 바탕 판으로 돌리기 전에 부른 쪽에 알린다 — 합친 판 · 원래 작업본 판의 blob과 B · T를 넘겨, 어디서 끊겨도 다음 회차가
+  // 그 경로를 보류로 넘길 수 있게(Fable 설계 검토 P2-2 · GPT 검수 GA2 · 다시 검수 GA6). 적지 못하면 아무것도 옮기지 않는다(셋째 검수 GA7)
+  const 합친항목 = 계획.고침.filter((x) => /^기록 합침/.test(x.방법 || ''));
+  if (합친항목.length && typeof c.합친경로먼저 === 'function') {
+    try {
+      c.합친경로먼저(합친항목.map((x) => ({ 경로: x.경로, sha: x.sha, 전sha: x.전 === null ? null : 블롭쓰기(git, c.저장, x.전) })), { B, T });
+    } catch (e) {
+      return { 결과: '멈춤', 이유: `합친 기록을 대기 목록에 먼저 적지 못해 옮기지 않았다 — ${(e && e.message) || e}`, 백업 };
+    }
+  }
   // 고치는 파일을 B 판으로(추적 파일은 checkout, 바탕에 없는 파일은 치운다)
   const B에있는 = 계획.고침.filter((x) => x.B있음).map((x) => x.경로);
   const B에없는 = 계획.고침.filter((x) => !x.B있음).map((x) => x.경로);
@@ -1249,6 +1313,8 @@ function 따라가기실행(c, 계획) {
     결과: '따라감', B, T, 경로: 계획.경로.length, 새판: 계획.새판.length,
     고침: 계획.고침.map((x) => ({ 경로: x.경로, 방법: x.방법 })), ...(비킬파일.length ? { 지킨파일: 비킬파일.map((v) => v.경로) } : {}),
     ...(백업목록.length ? { 백업 } : {}),
+    // 합친 판의 blob — 부른 쪽이 작업본이 그 판인지(그사이 남이 써서 못 썼는지) 보고 다시 합친다
+    ...(합친항목.length ? { 기록합침: 합친항목.map((x) => ({ 경로: x.경로, sha: x.sha })) } : {}),
   };
   if (주의.length) r.주의 = 주의.join(' / ');
   return r;
@@ -1736,8 +1802,8 @@ async function 올리기(옵션 = {}) {
       const p = git.돌리기(['push', '--porcelain', c.원격, `${계획.머리}:refs/heads/${c.원격가지}`], { 허용: null });
       const 출력 = `${p.stdout}\n${p.stderr}`;
       if (p.status !== 0) {
-        if (/non-fast-forward|fetch first|\[rejected\]|stale info/.test(출력) && 차례 < 다시한도) continue;
-        return { 결과: '멈춤', 이유: `push가 거절됐다 — ${출력.trim().split('\n').slice(-3).join(' / ')}`, ...요약 };
+        if (다시할거절(출력) && 차례 < 다시한도) continue;
+        return { 결과: '멈춤', 이유: `push가 거절됐다 — ${거절글(출력)}`, ...요약 };
       }
       // 여기부터는 push가 끝난 뒤다. 따라가기가 막혀도 결과는 「올림」이다.
       const r = { 결과: '올림', ...요약 };
@@ -1798,11 +1864,17 @@ function 줄수(git, 앞, 뒤) {
   return 수;
 }
 
-/** 옵션: 저장소 · 실행 → push 없이 이 작업본을 origin 최신으로 옮긴다. */
+/**
+ * 옵션: 저장소 · 실행 → push 없이 이 작업본을 origin 최신으로 옮긴다.
+ * 기록합치기(경로, {바탕, 내, 원격}, {형제}) — 줄 단위로 못 합친 파일을 부른 쪽 규칙으로 합친다(운영 사본 갱신만 준다). 결과의 고침[]에 방법 「기록 합침 — …」으로,
+ * 기록합침[]에 {경로, sha(합친 판 blob)}로 남는다. 합친경로먼저([{경로, sha, 전sha}], {B, T}) — 작업본을 바탕 판으로 돌리기 전에 부른다(비공용 실행만). sha = 합친 판, 전sha = 원래 작업본 판의 blob.
+ */
 async function 따라가기(옵션 = {}) {
   try {
     const c = 맥락(옵션);
     c.저장 = new Map();
+    c.기록합치기 = typeof 옵션.기록합치기 === 'function' ? 옵션.기록합치기 : null;
+    c.합친경로먼저 = typeof 옵션.합친경로먼저 === 'function' ? 옵션.합친경로먼저 : null;
     진행중작업(c);
     const O = 받기(c);
     const B = 머리(c);
@@ -1890,4 +1962,4 @@ async function 가볍게(옵션 = {}) {
 // ── 명령줄 ──────────────────────────────────────────────────────────────────
 
 
-module.exports = { 따라가기잠금, 올리기, 따라가기, 가볍게, D세션사본인가, 가볍게뺄, 가볍게미디어, 가볍게가린자리, 좋은결과, 따라가기계획, 따라가기실행, 공용따라가기, 상태읽기, 맥락, origin판들, 가까운바탕, 받은것만바탕, 꺼낸바이트, 꺼낸바이트미리 };
+module.exports = { 따라가기잠금, 올리기, 따라가기, 가볍게, D세션사본인가, 가볍게뺄, 가볍게미디어, 가볍게가린자리, 좋은결과, 따라가기계획, 따라가기실행, 공용따라가기, 상태읽기, 맥락, origin판들, 가까운바탕, 받은것만바탕, 꺼낸바이트, 꺼낸바이트미리, 다시할거절, 거절글 };
