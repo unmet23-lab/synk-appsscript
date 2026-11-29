@@ -619,6 +619,8 @@ async function takeDlLock(page, round, id) {
 const dropDlLock = () => { try { if (fs.readFileSync(DL_LOCK, "utf8").startsWith("labvt ")) fs.unlinkSync(DL_LOCK); } catch {} };
 // 사용자 다운로드 폴더의 mp4(이름 · 경로 · 크기 · 수정 시각) — 받기 사건이 안 올 때 찾는다
 const DOWNLOADS = (process.env.USERPROFILE || "C:/Users/q1212").split("\\").join("/") + "/Downloads/";
+// 받은 판 파일 이름의 둘째 글자부터(_a 다음). 11-30: 「bcdefgh」까지만 두어 아홉째 판(E53 e9r16)이 「이미 있는 파일 e9_h」로 버려졌다 — z까지 둔다
+const 판글자 = "bcdefghijklmnopqrstuvwxyz";
 function downloadsMp4() {
   try {
     return fs.readdirSync(DOWNLOADS).filter((n) => /\.mp4$/i.test(n)).map((n) => {
@@ -676,7 +678,7 @@ async function downloadRowInner(page, round, id, key) {
   if (먼저 && 먼저.폴더) {
     const f = 먼저.폴더;
     let dest = OUT + id + "_a.mp4";
-    for (const L of "bcdefgh") { if (!fs.existsSync(dest)) break; dest = OUT + id + "_" + L + ".mp4"; }
+    for (const L of 판글자) { if (!fs.existsSync(dest)) break; dest = OUT + id + "_" + L + ".mp4"; }
     if (fs.existsSync(dest)) return { err: "이미 있는 파일 " + dest, name: f.name };
     fs.copyFileSync(f.path, dest);
     if (!magicOk(dest, false)) { fs.unlinkSync(dest); return { err: "다운로드 폴더 파일 머리가 mp4가 아님", name: f.name }; }
@@ -689,7 +691,7 @@ async function downloadRowInner(page, round, id, key) {
   const name = d.suggestedFilename();
   const zip = /\.zip$/i.test(name);
   let dest = zip ? FLOW + "zip/" + id + "_줄.zip" : OUT + id + "_a.mp4";
-  for (const L of "bcdefgh") { if (zip || !fs.existsSync(dest)) break; dest = OUT + id + "_" + L + ".mp4"; }   // 11-23: 세 번째 판부터 _c · _d
+  for (const L of 판글자) { if (zip || !fs.existsSync(dest)) break; dest = OUT + id + "_" + L + ".mp4"; }   // 11-23: 세 번째 판부터 _c · _d
   if (fs.existsSync(dest)) return { err: "이미 있는 파일 " + dest, name };
   await d.saveAs(dest);
   if (!magicOk(dest, zip)) {
