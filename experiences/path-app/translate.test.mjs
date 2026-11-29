@@ -43,6 +43,26 @@ test('숫자 대조: 앞의 0, 몽골어 서수, 로마 숫자, 차례를 견딘
   assert.deepEqual([...digitSet(`${token(1)} 7`)], ['7'], '토큰 번호는 세지 않는다');
 });
 
+test('가리기: 줄표 양옆의 빈칸, 번호 뒤에 붙은 글자, 학생 글에 이미 있던 자리표', () => {
+  assert.deepEqual(serverMask(['РД: АБ - 12345678', 'АБ – 12345678', 'уб —01234567']), [`РД: ${SERVER_TOKEN}`, SERVER_TOKEN, SERVER_TOKEN]);
+  assert.deepEqual(maskLines(['РД: АБ - 12345678']).slots, ['АБ - 12345678'], '앱의 가리기도 같은 꼴을 찾는다');
+  assert.deepEqual(serverMask(['AB12345678C', 'АБ12345678Г']), ['AB12345678C', 'АБ12345678Г'], '번호 뒤에 글자가 붙으면 번호가 아니다');
+  const { lines, slots } = maskLines(['Сурагч АБ12345678', `Багш ${token(1)}`]);
+  assert.deepEqual(lines, [`Сурагч ${token(1)}`, 'Багш [R1]'], '학생이 쓴 자리표 꼴은 보통 대괄호가 된다');
+  assert.equal(restoreTokens(lines[1], slots, '[가림]'), 'Багш [R1]', '다른 줄의 번호로 되돌려지지 않는다');
+});
+
+test('숫자 대조: 소수의 0, 같은 숫자의 개수, 영어의 「I」', () => {
+  assert.ok(!sameNumbers('Дүн 3.05', '평점 3.5'), '3.05와 3.5는 다르다');
+  assert.ok(sameNumbers('Дүн 3,05', '평점 3.05'), '소수 쉼표와 점은 같다');
+  assert.ok(sameNumbers('2026.06 сар', '2026년 6월'), '해 + 달은 날짜');
+  assert.ok(!sameNumbers('Математик 85 90 90', '수학 85 85 90'), '같은 숫자의 개수도 본다');
+  assert.ok(sameNumbers('85 90 90', '90 85 90'), '차례는 보지 않는다');
+  assert.deepEqual([...digitSet('I have TOPIK 3')], ['3'], '영어의 「I」는 숫자가 아니다');
+  assert.deepEqual([...digitSet('I курс, II улирал')], ['1', '2'], '키릴 낱말 앞의 로마 숫자는 센다');
+  assert.deepEqual([...digitSet('vi')], [], '소문자 라틴 글자는 로마 숫자로 보지 않는다');
+});
+
 test('괄호 속 키릴 원문을 역번역 전에 뺀다', () => {
   assert.equal(stripOriginals('성명: 바타인 테무렌(Батын Тэмүүлэн)'), '성명: 바타인 테무렌');
   assert.equal(stripOriginals('수학 (기초)'), '수학 (기초)');
