@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 2911,
+  "lufs": -17
+ },
+ "made": "2026-11-29T04:56:35.793Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "사진 한 장 올렸더니, 손가락으로 돌려 보는 3D가 됐어요.",
+   "dur": 2.949,
+   "syllablesPerSec": 7.12,
+   "src": "P1.wav",
+   "key": "bd9416f0ea7857f0f98648847c527803",
+   "words": 9
+  },
+  {
+   "id": "V2",
+   "text": "마이크로소프트가 무료로 푼 도구예요. 설치도 없어요.",
+   "dur": 2.556,
+   "syllablesPerSec": 8.61,
+   "src": "V2.wav",
+   "key": "828ee0ff68f1731a5affb9bd7284bfec",
+   "words": 6
+  },
+  {
+   "id": "V3",
+   "text": "사진을 올리고 제너레이트만 누르면, 2분쯤 뒤에 나와요.",
+   "dur": 2.879,
+   "syllablesPerSec": 7.64,
+   "src": "V3.wav",
+   "key": "059f897629c24ae43de3181dc42495b1",
+   "words": 7
+  },
+  {
+   "id": "V4",
+   "text": "돌려 보고, 보는 방식을 바꾸고, 3D 파일로 받아요.",
+   "dur": 3.028,
+   "syllablesPerSec": 5.94,
+   "src": "V4.wav",
+   "key": "0d4dd9fad4cb0eb1d4f2e4dc9e434e65",
+   "words": 8
+  },
+  {
+   "id": "V5",
+   "text": "근데 뒤통수에도 눈이… 사진에 없는 뒤쪽은, AI가 짐작하거든요.",
+   "dur": 4.106,
+   "syllablesPerSec": 5.85,
+   "src": "V5.wav",
+   "key": "8ef231551ef05af64f40fb278296e3af",
+   "words": 8
+  },
+  {
+   "id": "P2",
+   "text": "잘 되는 사진 찍는 법까지, 댓글에 3D 남기시면 보내 드려요.",
+   "dur": 3.083,
+   "syllablesPerSec": 7.14,
+   "src": "P2.wav",
+   "key": "57b8b42feca4c3b80a35b2a7b2cf6d0b",
+   "words": 10
+  },
+  {
+   "id": "P2G",
+   "text": "잘 되는 사진 찍는 법까지, 게시글에 적어 뒀어요.",
+   "dur": 2.565,
+   "syllablesPerSec": 7.41,
+   "src": "P2G.wav",
+   "key": "91c7087725c010acb5c6eb7a5b3137cf",
+   "words": 8
+  }
+ ]
+}

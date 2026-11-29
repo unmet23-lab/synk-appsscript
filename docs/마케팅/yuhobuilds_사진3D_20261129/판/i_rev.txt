@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a needle-felt miniature diorama photo, portrait 9:16, a bright calm daytime corner by a window, soft white daylight coming from the LEFT, a plain matte light-grey felt table top and a plain off-white felt wall, gentle depth of field, handmade felt-and-wool textures everywhere (copy only the craft style and miniature scale of the felt reference photo — NOT its place, NOT its people, NOT its colours).
+
+Attached images in order: (1) mascot reference, (2) felt craft-style reference.
+
+SCENE: close shot at table height, Mongle seen from the front, a small open felt laptop seen from behind on the left.
+- The TOP 28% of the image is plain, soft, out-of-focus off-white felt wall with nothing on it — keep it empty for titles.
+- The light-grey felt table top runs across the image from 58% of the image height down to the bottom edge.
+- On the left, a small open felt laptop seen from behind at an angle, so we see only the back of its lid; a soft pale glow from its screen spills onto the table and onto Mongle. We never see the screen itself.
+- MONGLE: a small coral-pink felt blob mascot — use the mascot reference ONLY for its body shape, coral wool colour, fine short felted fuzz, scalloped bottom hem with one thin continuous cream running stitch and glossy black bead eyes (no white sclera). Mongle has NO arms, NO legs, NO hands, NO neck, ever — its head and body are one soft dome. Mongle sits on the table RIGHT of centre, centred at 62% of the image width, about 32% of the image width wide, facing the camera and the laptop screen, its two round glossy black bead eyes a little bigger and rounder than usual, surprised, a very small round felt mouth open in a little 'o'.
+
+Exactly ONE Mongle, nobody else. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, icons, charts or watermarks anywhere. No real brand, no logos. No spirals, no mesh, no grids of dots, no rings or holes patterns, no polka dots, no perforations.

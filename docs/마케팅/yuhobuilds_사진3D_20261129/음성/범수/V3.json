@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "사진을 올리고 제너레이트만 누르면, 2분쯤 뒤에 나와요.",
+ "dur": 2.879,
+ "words": [
+  {
+   "text": "사진을",
+   "start": 0.02,
+   "end": 0.352
+  },
+  {
+   "text": "올리고",
+   "start": 0.396,
+   "end": 0.626
+  },
+  {
+   "text": "제너레이트만",
+   "start": 0.843,
+   "end": 1.377
+  },
+  {
+   "text": "누르면,",
+   "start": 1.421,
+   "end": 1.724
+  },
+  {
+   "text": "2분쯤",
+   "start": 1.955,
+   "end": 2.258
+  },
+  {
+   "text": "뒤에",
+   "start": 2.301,
+   "end": 2.417
+  },
+  {
+   "text": "나와요.",
+   "start": 2.461,
+   "end": 2.879
+  }
+ ],
+ "source": {
+  "key": "059f897629c24ae43de3181dc42495b1",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2911,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 171
+ }
+}

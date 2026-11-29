@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "마이크로소프트가 무료로 푼 도구예요. 설치도 없어요.",
+ "dur": 2.556,
+ "words": [
+  {
+   "text": "마이크로소프트가",
+   "start": 0.01,
+   "end": 0.689
+  },
+  {
+   "text": "무료로",
+   "start": 0.731,
+   "end": 0.943
+  },
+  {
+   "text": "푼",
+   "start": 0.986,
+   "end": 1.1
+  },
+  {
+   "text": "도구예요.",
+   "start": 1.141,
+   "end": 1.454
+  },
+  {
+   "text": "설치도",
+   "start": 1.906,
+   "end": 2.147
+  },
+  {
+   "text": "없어요.",
+   "start": 2.19,
+   "end": 2.556
+  }
+ ],
+ "source": {
+  "key": "828ee0ff68f1731a5affb9bd7284bfec",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2911,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 155
+ }
+}

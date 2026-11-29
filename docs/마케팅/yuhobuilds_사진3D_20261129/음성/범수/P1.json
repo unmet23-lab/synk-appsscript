@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "사진 한 장 올렸더니, 손가락으로 돌려 보는 3D가 됐어요.",
+ "dur": 2.949,
+ "words": [
+  {
+   "text": "사진",
+   "start": 0.02,
+   "end": 0.231
+  },
+  {
+   "text": "한",
+   "start": 0.268,
+   "end": 0.33
+  },
+  {
+   "text": "장",
+   "start": 0.367,
+   "end": 0.478
+  },
+  {
+   "text": "올렸더니,",
+   "start": 0.515,
+   "end": 0.888
+  },
+  {
+   "text": "손가락으로",
+   "start": 1.234,
+   "end": 1.68
+  },
+  {
+   "text": "돌려",
+   "start": 1.717,
+   "end": 1.927
+  },
+  {
+   "text": "보는",
+   "start": 1.964,
+   "end": 2.126
+  },
+  {
+   "text": "3D가",
+   "start": 2.163,
+   "end": 2.46
+  },
+  {
+   "text": "됐어요.",
+   "start": 2.497,
+   "end": 2.949
+  }
+ ],
+ "source": {
+  "key": "bd9416f0ea7857f0f98648847c527803",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2911,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 173
+ }
+}

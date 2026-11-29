@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "잘 되는 사진 찍는 법까지, 댓글에 3D 남기시면 보내 드려요.",
+ "dur": 3.083,
+ "words": [
+  {
+   "text": "잘",
+   "start": 0.02,
+   "end": 0.176
+  },
+  {
+   "text": "되는",
+   "start": 0.212,
+   "end": 0.367
+  },
+  {
+   "text": "사진",
+   "start": 0.402,
+   "end": 0.594
+  },
+  {
+   "text": "찍는",
+   "start": 0.63,
+   "end": 0.834
+  },
+  {
+   "text": "법까지,",
+   "start": 0.869,
+   "end": 1.192
+  },
+  {
+   "text": "댓글에",
+   "start": 1.503,
+   "end": 1.778
+  },
+  {
+   "text": "3D",
+   "start": 1.814,
+   "end": 2.078
+  },
+  {
+   "text": "남기시면",
+   "start": 2.114,
+   "end": 2.521
+  },
+  {
+   "text": "보내",
+   "start": 2.556,
+   "end": 2.689
+  },
+  {
+   "text": "드려요.",
+   "start": 2.724,
+   "end": 3.083
+  }
+ ],
+ "source": {
+  "key": "57b8b42feca4c3b80a35b2a7b2cf6d0b",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2911,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 169
+ }
+}
