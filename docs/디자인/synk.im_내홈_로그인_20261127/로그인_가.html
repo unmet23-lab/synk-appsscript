@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>로그인 가 · 노랑 사원증 — synk.im 시안</title>
+<link rel="stylesheet" href="공통.css">
+<style>
+/* 로그인 가 「목에 거는 출입증」 — 솔리오 PC 로비(11-26 승인)의 노랑 · 사원증 결을 웹 로그인에 잇는다
+   글자: 라틴 한 낱말 = Noto Serif Display 300 / 한글 = SUIT / 꼬리표 = Inter Tight 대문자
+   색: 노랑 = 바탕 / 먹 면 = 지금 누를 단추 하나 / 흰 종이 = 출입증 / 흐린 먹 = 물러설 말 */
+:root{--y:#FED027;--ink:#141414;--mute:rgba(20,20,20,.68);--paper:rgba(255,254,250,.95);--well:rgba(20,20,20,.06);--lan:clamp(84px,19vh,190px)}
+body{background:var(--y);color:var(--ink);position:relative;min-height:100vh;min-height:100dvh;overflow:hidden auto}
+.top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:18px clamp(20px,3vw,40px);z-index:3}
+.stage{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;padding:0 16px clamp(150px,27vh,250px)}
+.hang{position:relative;width:min(400px,100%);padding-top:var(--lan);transform-origin:50% -60vh}
+.lanyard{position:absolute;left:50%;top:0;width:2px;height:var(--lan);pointer-events:none}
+.lanyard i{position:absolute;bottom:2px;width:15px;height:150vh;background:var(--ink);border-radius:2px;transform-origin:50% 100%}
+.lanyard i:first-child{left:-26px;transform:rotate(-17deg)}
+.lanyard i:last-child{left:11px;transform:rotate(17deg)}
+.badge{position:relative;display:block;background:var(--paper);border-radius:26px;padding:26px 26px 16px;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 10px 24px -12px rgba(90,64,0,.32),0 36px 64px -36px rgba(90,64,0,.5)}
+.clip{position:absolute;left:50%;top:-15px;width:58px;height:30px;transform:translateX(-50%);border-radius:7px;background:linear-gradient(#D2CFC8,#8E8B85);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+.bh,.bf{display:flex;justify-content:space-between;align-items:center;color:var(--mute)}
+.bh .logo{width:50px;color:var(--ink);margin:-8px 0 -8px -4px}
+.id{display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;align-items:center;margin:18px 0 20px}
+.face{position:relative;width:72px;height:88px;border-radius:14px;background:var(--ink);overflow:hidden;display:grid;place-items:center}
+.face::before{content:"";position:absolute;left:50%;top:40%;width:26px;height:26px;margin:-13px;border-radius:50%;background:rgba(255,255,255,.16);transition:opacity .2s}
+.face::after{content:"";position:absolute;left:50%;bottom:0;width:52px;height:26px;margin-left:-26px;border-radius:26px 26px 0 0;background:rgba(255,255,255,.16);transition:opacity .2s}
+.face b{position:relative;font:300 38px/1 var(--sans);color:var(--y);opacity:0;transform:scale(.7);transition:opacity .18s,transform .24s var(--ease)}
+.face.has::before,.face.has::after{opacity:0}
+.face.has b{opacity:1;transform:none}
+h1{margin:0;font:700 25px/1.25 var(--sans);letter-spacing:-.02em}
+.sub{margin:6px 0 0;font:500 14px/1.45 var(--sans);color:var(--mute)}
+.sub .k{display:inline-block;margin-right:6px;padding:4px 7px;border-radius:6px;background:var(--ink);color:var(--y);font-size:10px;letter-spacing:.08em;vertical-align:1px}
+.jt{display:flex;width:100%}
+.jt button{flex:1;padding:12px 6px;text-align:center}
+.panels{position:relative;overflow:hidden;transition:height .26s var(--ease)}
+.panel{padding:16px 0 4px}
+.panel[hidden]{display:none}
+.panel.in{animation:pin .22s var(--ease) both}
+@keyframes pin{from{opacity:0;transform:translateY(6px)}}
+.note{margin:0;font:500 15px/1.5 var(--sans);color:var(--ink)}
+.f{display:block;margin-top:10px}
+.f:first-child{margin-top:0}
+.f>span{display:block;font:600 12px/1 var(--sans);color:var(--mute);margin:0 0 7px 2px}
+.well{display:flex;align-items:center;border-radius:14px;background:var(--well);box-shadow:inset 0 1px 2px rgba(17,17,19,.08);transition:box-shadow .18s var(--ease),background-color .18s}
+.well:focus-within{background:#fff;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.well input{flex:1;min-width:0;border:0;background:none;outline:0;padding:14px 14px;font:500 16px/1.2 var(--sans);border-radius:14px}
+.well input::placeholder{color:rgba(20,20,20,.38)}
+.well button{flex:none;padding:8px 12px;margin-right:4px;font:600 13px/1 var(--sans);color:var(--mute);border-radius:10px}
+.f.err .well{box-shadow:inset 0 0 0 1.5px #B3261E;background:#fff}
+.f em{display:none;font:500 13px/1.3 var(--sans);font-style:normal;color:#B3261E;margin:6px 0 0 2px}
+.f.err em{display:block}
+.forgot{display:inline-block;margin:10px 0 0 2px;font:600 13px/1 var(--sans);color:var(--mute)}
+.forgot:hover{color:var(--ink)}
+.bf{margin-top:14px;padding-top:12px;border-top:1px solid rgba(20,20,20,.1)}
+.stamp{position:absolute;right:22px;top:58px;padding:7px 10px;border-radius:8px;background:var(--ink);color:var(--y);font:700 12px/1 var(--lat),var(--sans);letter-spacing:.06em;transform:rotate(-7deg) scale(.6);opacity:0;transition:transform .28s var(--ease),opacity .16s}
+.stamp.on{opacity:1;transform:rotate(-7deg) scale(1)}
+.go{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;width:min(400px,100%);margin-top:22px}
+.primary{display:inline-flex;align-items:center;gap:12px;padding:16px 24px;border-radius:14px;background:var(--ink);color:var(--y);font:700 16px/1 var(--sans);transition:transform .18s var(--ease),background-color .18s}
+.primary svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s var(--ease)}
+.primary:hover svg{transform:translateX(3px)}
+.primary:active{transform:scale(.97)}
+.primary[disabled]{background:rgba(20,20,20,.82);cursor:default}
+.primary[disabled] svg{display:none}
+.go a,.go .tx{font:600 14px/1 var(--sans);color:var(--mute);padding:8px 0}
+.go a:hover,.go .tx:hover{color:var(--ink)}
+.word{position:absolute;left:clamp(16px,4vw,64px);bottom:-.2em;margin:0;z-index:0;font:300 clamp(96px,min(23vh,21vw),214px)/1 var(--serif);letter-spacing:-.045em;white-space:nowrap;pointer-events:none}
+.orb{--s:clamp(118px,15vw,206px);--hl:255,214,170;position:absolute;right:clamp(14px,6.5vw,96px);bottom:calc(var(--s)*-.3);z-index:1}
+/* 들어올 때 한 번: 출입증이 줄에 매달려 내려와 선다(2° 안쪽으로 한 번 흔들리고 멈춘다) */
+html:not(.still) .hang.drop{animation:drop .78s var(--face) both}
+@keyframes drop{0%{transform:translateY(-105%)}58%{transform:translateY(0) rotate(1.5deg)}80%{transform:rotate(-.6deg)}100%{transform:none}}
+html:not(.still) .go.drop{animation:rise .4s .46s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.hang.up{transition:transform .5s cubic-bezier(.5,0,.9,.4);transform:translateY(-130%)}
+.go.out{transition:opacity .2s;opacity:0}
+@media (max-width:600px){
+  .top{padding:14px 16px}
+  .badge{padding:24px 20px 14px;border-radius:24px}
+  .id{grid-template-columns:60px minmax(0,1fr);gap:14px}
+  .face{width:60px;height:74px}
+  h1{font-size:22px}
+  .jt button{font-size:14px;padding:12px 4px}
+  .stage{padding-bottom:150px}
+  .go{justify-content:center;gap:4px 22px}
+  .primary{width:100%;justify-content:center}
+  .word{font-size:92px}
+  .orb{--s:104px;right:14px}
+}
+</style>
+</head>
+<body>
+<header class="top"><a class="logo" href="https://synk.im/" aria-label="SYNK 홈"></a></header>
+<main class="stage">
+  <div class="hang drop" id="hang">
+    <div class="lanyard" aria-hidden="true"><i></i><i></i></div>
+    <form class="badge" id="badge" novalidate>
+      <span class="clip" aria-hidden="true"></span>
+      <span class="stamp" id="stamp" aria-hidden="true">입장 11.27</span>
+      <div class="bh"><span class="logo" aria-hidden="true"></span><span class="k">SYNK ID</span></div>
+      <div class="id">
+        <div class="face" id="face" aria-hidden="true"><b id="initial"></b></div>
+        <div><h1 id="title">SYNK에 들어가요.</h1><p class="sub" id="sub">한 ID로 솔리오, PATH, WORLD가 열려요.</p></div>
+      </div>
+      <div class="jt" id="methods" role="tablist" aria-label="들어가는 방법">
+        <button type="button" role="tab" data-v="google" aria-selected="true">Google</button>
+        <button type="button" role="tab" data-v="email" aria-selected="false">이메일</button>
+        <button type="button" role="tab" data-v="code" aria-selected="false">초대코드</button>
+      </div>
+      <div class="panels" id="panels">
+        <div class="panel" data-p="google"><p class="note" id="g-note">Google 계정으로 바로 들어가요.</p></div>
+        <div class="panel" data-p="email" hidden>
+          <label class="f" id="f-mail"><span>이메일</span><span class="well"><input id="mail" type="email" autocomplete="username" placeholder="name@example.com"></span><em>이메일을 적어 주세요.</em></label>
+          <label class="f" id="f-pw"><span>비밀번호</span><span class="well"><input id="pw" type="password" autocomplete="current-password"><button type="button" id="peek" aria-pressed="false">보기</button></span><em>비밀번호를 적어 주세요.</em></label>
+          <a class="forgot" href="#" id="forgot">비밀번호를 잊었어요</a>
+        </div>
+        <div class="panel" data-p="code" hidden>
+          <label class="f" id="f-code"><span>초대코드</span><span class="well"><input id="code" type="text" autocomplete="off" placeholder="받은 코드나 링크"></span><em>코드를 적어 주세요.</em></label>
+        </div>
+      </div>
+      <div class="bf"><span class="k">SYNK Platform</span><span class="k">2026</span></div>
+    </form>
+  </div>
+  <div class="go drop" id="gobar">
+    <button class="primary" id="go" type="submit" form="badge"><span id="go-t">Google로 계속</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></button>
+    <button class="tx" type="button" id="join">가입하기</button>
+    <a href="내홈_가.html?guest">로그인 없이 둘러보기</a>
+  </div>
+</main>
+<p class="word" aria-hidden="true">Hello</p>
+<div class="orb" id="orb" aria-hidden="true"></div>
+<nav class="mock" aria-label="시안 조작"><b>로그인 가</b><button type="button" id="m-replay">처음부터</button><button type="button" id="m-who">다시 온 사람</button><a href="로그인_나.html">나 판</a><a href="내홈_가.html">내 홈</a></nav>
+<script src="공통.js"></script>
+<script>
+const face=orbFace($('#orb')),panels=$('#panels'),go=$('#go'),goT=$('#go-t'),title=$('#title'),sub=$('#sub');
+let method='google',mode='in',back=Q.has('back');
+const LABEL={in:{google:'Google로 계속',email:'로그인',code:'코드로 입장'},up:{google:'Google로 가입',email:'이메일로 가입',code:'코드로 입장'}};
+const paint=()=>{
+  goT.textContent=LABEL[mode][method];
+  $('#join').textContent=mode==='in'?'가입하기':'이미 계정이 있어요';
+  $('#forgot').hidden=mode==='up';
+  $('#pw').autocomplete=mode==='in'?'current-password':'new-password';
+  $('#g-note').textContent=mode==='in'?'Google 계정으로 바로 들어가요.':'Google 계정으로 바로 만들어요.';
+  if(mode==='up'){title.textContent='SYNK ID를 만들어요.';sub.textContent='1분이면 끝나요.';}
+  else if(back){title.textContent='다시 오셨네요.';sub.innerHTML='<span class="k">최근</span>지난번엔 Google로 들어왔어요.';}
+  else{title.textContent='SYNK에 들어가요.';sub.textContent='한 ID로 솔리오, PATH, WORLD가 열려요.';}
+  setInitial(back&&mode==='in'?'유':($('#mail').value.trim()[0]||''));
+  $('#m-who').textContent=back?'처음 온 사람':'다시 온 사람';
+};
+function setInitial(c){$('#initial').textContent=c?c.toUpperCase():$('#initial').textContent;$('#face').classList.toggle('has',!!c);}
+// 고를 때: 젤리가 옮겨 가고, 칸이 그 방법의 높이로 바뀌고, 단추 글이 따라 바뀐다
+function show(v,focus){
+  const from=panels.offsetHeight;method=v;
+  $$('.panel',panels).forEach(p=>{const on=p.dataset.p===v;p.hidden=!on;p.classList.toggle('in',on);});
+  panels.style.height='auto';const to=panels.offsetHeight;
+  if(!STILL&&from!==to){panels.style.height=from+'px';panels.offsetHeight;panels.style.height=to+'px';setTimeout(()=>{panels.style.height='auto';},280);}
+  paint();
+  const first=$('.panel:not([hidden]) input',panels);if(first&&focus)first.focus({preventScroll:true});
+}
+jelly($('#methods'),v=>show(v,matchMedia('(hover:hover)').matches));
+// 눈은 지금 적는 칸을 본다. 비밀번호를 적는 동안에는 감는다
+$$('input',panels).forEach(i=>{
+  i.addEventListener('focus',()=>{face.look(i);face.eyes(i.type==='password'?'shut':'idle');});
+  i.addEventListener('blur',()=>{face.look(null);face.eyes('idle');});
+  i.addEventListener('input',()=>i.closest('.f').classList.remove('err'));
+});
+$('#mail').addEventListener('input',e=>{if(!(back&&mode==='in'))setInitial(e.target.value.trim()[0]||'');});
+$('#peek').addEventListener('click',()=>{const p=$('#pw'),sh=p.type==='password';p.type=sh?'text':'password';$('#peek').textContent=sh?'가리기':'보기';$('#peek').setAttribute('aria-pressed',String(sh));if(document.activeElement===p)face.eyes(sh?'idle':'shut');});
+$('#join').addEventListener('click',()=>{mode=mode==='in'?'up':'in';paint();});
+$('#forgot').addEventListener('click',e=>{e.preventDefault();sub.textContent='적은 이메일로 재설정 링크를 보내요.';$('#mail').focus();});
+$('#m-who').addEventListener('click',()=>{back=!back;paint();});
+$('#m-replay').addEventListener('click',()=>{location.replace(location.pathname+(back?'?back':''));});
+$('#badge').addEventListener('submit',async e=>{
+  e.preventDefault();if(go.disabled)return;
+  let bad=null;const need=(id,f)=>{const el=$(id),miss=!el.value.trim();$(f).classList.toggle('err',miss);if(miss&&!bad)bad=el;};
+  if(method==='email'){need('#mail','#f-mail');need('#pw','#f-pw');}
+  if(method==='code')need('#code','#f-code');
+  if(bad){bad.focus();return;}
+  const name=method==='email'?$('#mail').value.trim().split('@')[0].slice(0,12):'유호';
+  go.disabled=true;goT.textContent='확인하는 중';face.look(null);face.eyes('work');document.activeElement.blur?.();
+  await wait(900);
+  // 상태가 바뀔 때: 출입증에 이름이 적히고 입장 도장이 찍힌다 → 줄이 올라가며 내 홈으로
+  title.textContent=`어서 오세요, ${name}님.`;sub.textContent='내 홈으로 가요.';setInitial(name[0]);$('#stamp').classList.add('on');face.eyes('smile');goT.textContent='들어가는 중';
+  await wait(820);
+  $('#gobar').classList.add('out');$('#hang').classList.remove('drop');$('#hang').offsetHeight;$('#hang').classList.add('up');
+  await wait(460);
+  if(!Q.has('stay'))location.href='내홈_가.html?from=login&name='+encodeURIComponent(name)+(Q.has('shot')?'&shot':'');
+});
+paint();
+</script>
+</body>
+</html>

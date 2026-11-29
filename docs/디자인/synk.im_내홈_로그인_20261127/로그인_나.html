@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>로그인 나 · 검정 방 — synk.im 시안</title>
+<link rel="stylesheet" href="공통.css">
+<style>
+/* 로그인 나 「구가 맞는다」 — 솔리오 검정 방(사무실 · 심사 무대)의 결. 구 하나가 맞고, 들어가면 그 구가 머리 막대 자리로 간다
+   글자: 한 문장 = SUIT 300 / 칸 글 = Inter Tight · SUIT 500 / 꼬리표 = Inter Tight 대문자
+   색: 검정 = 바탕 / 흰 알약 = 지금 누를 단추 하나 / 흰 글 = 문장 / 흐린 흰 = 물러설 말 / 눈의 따뜻한 빛 = 구가 살아 있음 */
+:root{--bg:#050506;--fg:#F4F2EC;--mute:rgba(244,242,236,.66);--well:rgba(255,255,255,.07)}
+body{background:radial-gradient(120% 70% at 50% -12%,rgba(255,255,255,.085),transparent 62%),var(--bg);color:var(--fg);min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;padding:18px clamp(20px,3vw,40px);height:72px}
+.top .slot{width:0;height:36px;transition:width .5s var(--face)}
+.top.made .slot{width:48px}
+.top .logo{width:54px}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 16px 56px;text-align:center}
+.orbwrap{position:relative;display:grid;place-items:center;margin-bottom:30px}
+.orbwrap::after{content:"";position:absolute;left:50%;bottom:-22px;width:150px;height:18px;margin-left:-75px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.1),transparent);transition:opacity .3s}
+.orb{--s:clamp(132px,19vh,172px);z-index:20}
+.orb::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 210deg,transparent 0 72%,rgba(255,255,255,.5) 84%,transparent 96%);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 2px),#000 calc(100% - 1px));mask:radial-gradient(closest-side,transparent calc(100% - 2px),#000 calc(100% - 1px));opacity:.55}
+h1{margin:0;font:300 clamp(30px,4.4vh,42px)/1.25 var(--sans);letter-spacing:-.03em}
+h1.swap{animation:swap .3s var(--ease)}
+@keyframes swap{from{opacity:0;transform:translateY(8px)}}
+.sub{margin:12px 0 0;font:500 16px/1.5 var(--sans);color:var(--mute)}
+.sub .k{display:inline-block;margin-right:8px;padding:4px 7px;border-radius:6px;background:var(--fg);color:#0b0b0c;font-size:10px;letter-spacing:.08em;vertical-align:1px}
+form{width:min(380px,100%);margin-top:30px;text-align:left}
+.jt{display:flex;width:100%}
+.jt button{flex:1;padding:12px 6px;text-align:center}
+.panels{position:relative;overflow:hidden;transition:height .26s var(--ease)}
+.panel{padding:14px 0 2px}
+.panel[hidden]{display:none}
+.panel.in{animation:pin .22s var(--ease) both}
+@keyframes pin{from{opacity:0;transform:translateY(6px)}}
+.note{margin:0;padding:2px 2px 0;font:500 15px/1.5 var(--sans);color:var(--mute);text-align:center}
+.f{display:block;margin-top:10px}
+.f:first-child{margin-top:0}
+.f>span:first-child{display:block;font:600 12px/1 var(--sans);color:var(--mute);margin:0 0 7px 2px}
+.well{display:flex;align-items:center;border-radius:14px;background:var(--well);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);transition:box-shadow .18s var(--ease),background-color .18s}
+.well:focus-within{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1.5px var(--fg)}
+.well input{flex:1;min-width:0;border:0;background:none;outline:0;padding:14px;font:500 16px/1.2 var(--sans);color:var(--fg);border-radius:14px}
+.well input::placeholder{color:rgba(244,242,236,.34)}
+.well button{flex:none;padding:8px 12px;margin-right:4px;font:600 13px/1 var(--sans);color:var(--mute);border-radius:10px}
+.f.err .well{box-shadow:inset 0 0 0 1.5px #FF8A7A}
+.f em{display:none;font:500 13px/1.3 var(--sans);font-style:normal;color:#FF8A7A;margin:6px 0 0 2px}
+.f.err em{display:block}
+.forgot{display:inline-block;margin:10px 0 0 2px;font:600 13px/1 var(--sans);color:var(--mute)}
+.forgot:hover{color:var(--fg)}
+.primary{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:14px;padding:17px 24px;border-radius:999px;background:var(--fg);color:#0b0b0c;font:700 16px/1 var(--sans);transition:transform .18s var(--ease),background-color .18s}
+.primary svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s var(--ease)}
+.primary:hover svg{transform:translateX(3px)}
+.primary:active{transform:scale(.98)}
+.primary[disabled]{background:rgba(244,242,236,.8);cursor:default}
+.primary[disabled] svg{display:none}
+.alt{display:flex;justify-content:center;gap:22px;margin-top:16px}
+.alt a,.alt button{font:600 14px/1 var(--sans);color:var(--mute);padding:8px 0}
+.alt a:hover,.alt button:hover{color:var(--fg)}
+/* 들어올 때 한 번: 구가 어둠에서 떠오르고 가장자리 빛이 한 번 돈 뒤 눈을 뜬다. 글과 칸은 그 뒤에 선다 */
+html:not(.still) .wake .orb{animation:up .7s var(--face) both}
+html:not(.still) .wake .orb::before{animation:sweep 1s .1s var(--face) both}
+@keyframes up{from{opacity:0;transform:scale(.94)}}
+@keyframes sweep{from{transform:rotate(-200deg);opacity:0}}
+html:not(.still) .wake h1,html:not(.still) .wake .sub,html:not(.still) .wake form{animation:rise .42s var(--ease) both}
+html:not(.still) .wake h1{animation-delay:.42s}
+html:not(.still) .wake .sub{animation-delay:.5s}
+html:not(.still) .wake form{animation-delay:.58s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+/* 들어갈 때 한 번: 칸이 물러나고 구가 머리 막대 자리로 간다 */
+.leave form,.leave .sub{transition:opacity .22s;opacity:0;pointer-events:none}
+.leave .orbwrap::after{opacity:0}
+.orb.fly{transition:transform .64s var(--face)}
+@media (max-width:600px){
+  .top{padding:14px 16px;height:64px}
+  main{justify-content:flex-start;padding-top:22px}
+  .orbwrap{margin-bottom:24px}
+  .orb{--s:124px}
+  h1{font-size:29px}
+  .sub{font-size:15px}
+  form{margin-top:24px}
+  .jt button{font-size:14px}
+}
+</style>
+</head>
+<body>
+<header class="top" id="top"><span class="slot" aria-hidden="true"></span><a class="logo" id="logo" href="https://synk.im/" aria-label="SYNK 홈"></a></header>
+<main class="wake" id="main">
+  <div class="orbwrap"><div class="orb" id="orb" data-eyes="shut" aria-hidden="true"></div></div>
+  <h1 id="title">SYNK에 들어가요.</h1>
+  <p class="sub" id="sub">한 ID로 솔리오, PATH, WORLD가 열려요.</p>
+  <form id="form" novalidate>
+    <div class="jt dark" id="methods" role="tablist" aria-label="들어가는 방법">
+      <button type="button" role="tab" data-v="google" aria-selected="true">Google</button>
+      <button type="button" role="tab" data-v="email" aria-selected="false">이메일</button>
+      <button type="button" role="tab" data-v="code" aria-selected="false">초대코드</button>
+    </div>
+    <div class="panels" id="panels">
+      <div class="panel" data-p="google"><p class="note" id="g-note">Google 계정으로 바로 들어가요.</p></div>
+      <div class="panel" data-p="email" hidden>
+        <label class="f" id="f-mail"><span>이메일</span><span class="well"><input id="mail" type="email" autocomplete="username" placeholder="name@example.com"></span><em>이메일을 적어 주세요.</em></label>
+        <label class="f" id="f-pw"><span>비밀번호</span><span class="well"><input id="pw" type="password" autocomplete="current-password"><button type="button" id="peek" aria-pressed="false">보기</button></span><em>비밀번호를 적어 주세요.</em></label>
+        <a class="forgot" href="#" id="forgot">비밀번호를 잊었어요</a>
+      </div>
+      <div class="panel" data-p="code" hidden>
+        <label class="f" id="f-code"><span>초대코드</span><span class="well"><input id="code" type="text" autocomplete="off" placeholder="받은 코드나 링크"></span><em>코드를 적어 주세요.</em></label>
+      </div>
+    </div>
+    <button class="primary" id="go" type="submit"><span id="go-t">Google로 계속</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></button>
+    <div class="alt"><button type="button" id="join">가입하기</button><a href="내홈_나.html?guest">로그인 없이 둘러보기</a></div>
+  </form>
+</main>
+<nav class="mock" aria-label="시안 조작"><b>로그인 나</b><button type="button" id="m-replay">처음부터</button><button type="button" id="m-who">다시 온 사람</button><a href="로그인_가.html">가 판</a><a href="내홈_나.html">내 홈</a></nav>
+<script src="공통.js"></script>
+<script>
+const orb=$('#orb'),face=orbFace(orb),panels=$('#panels'),go=$('#go'),goT=$('#go-t'),title=$('#title'),sub=$('#sub');
+let method='google',mode='in',back=Q.has('back');
+const LABEL={in:{google:'Google로 계속',email:'로그인',code:'코드로 입장'},up:{google:'Google로 가입',email:'이메일로 가입',code:'코드로 입장'}};
+const say=t=>{if(title.textContent===t)return;title.textContent=t;title.classList.remove('swap');title.offsetWidth;title.classList.add('swap');};
+const paint=()=>{
+  goT.textContent=LABEL[mode][method];
+  $('#join').textContent=mode==='in'?'가입하기':'이미 계정이 있어요';
+  $('#forgot').hidden=mode==='up';
+  $('#pw').autocomplete=mode==='in'?'current-password':'new-password';
+  $('#g-note').textContent=mode==='in'?'Google 계정으로 바로 들어가요.':'Google 계정으로 바로 만들어요.';
+  if(mode==='up'){say('SYNK ID를 만들어요.');sub.textContent='1분이면 끝나요.';}
+  else if(back){say('다시 오셨네요, 유호님.');sub.innerHTML='<span class="k">최근</span>지난번엔 Google로 들어왔어요.';}
+  else{say('SYNK에 들어가요.');sub.textContent='한 ID로 솔리오, PATH, WORLD가 열려요.';}
+  $('#m-who').textContent=back?'처음 온 사람':'다시 온 사람';
+};
+function show(v,focus){
+  const from=panels.offsetHeight;method=v;
+  $$('.panel',panels).forEach(p=>{const on=p.dataset.p===v;p.hidden=!on;p.classList.toggle('in',on);});
+  panels.style.height='auto';const to=panels.offsetHeight;
+  if(!STILL&&from!==to){panels.style.height=from+'px';panels.offsetHeight;panels.style.height=to+'px';setTimeout(()=>{panels.style.height='auto';},280);}
+  paint();
+  const first=$('.panel:not([hidden]) input',panels);if(first&&focus)first.focus({preventScroll:true});
+}
+jelly($('#methods'),v=>show(v,matchMedia('(hover:hover)').matches));
+$$('input',panels).forEach(i=>{
+  i.addEventListener('focus',()=>{face.look(i);face.eyes(i.type==='password'?'shut':'idle');});
+  i.addEventListener('blur',()=>{face.look(null);face.eyes('idle');});
+  i.addEventListener('input',()=>i.closest('.f').classList.remove('err'));
+});
+$('#peek').addEventListener('click',()=>{const p=$('#pw'),sh=p.type==='password';p.type=sh?'text':'password';$('#peek').textContent=sh?'가리기':'보기';$('#peek').setAttribute('aria-pressed',String(sh));if(document.activeElement===p)face.eyes(sh?'idle':'shut');});
+$('#join').addEventListener('click',()=>{mode=mode==='in'?'up':'in';paint();});
+$('#forgot').addEventListener('click',e=>{e.preventDefault();sub.textContent='적은 이메일로 재설정 링크를 보내요.';$('#mail').focus();});
+$('#m-who').addEventListener('click',()=>{back=!back;paint();});
+$('#m-replay').addEventListener('click',()=>{location.replace(location.pathname+(back?'?back':''));});
+$('#form').addEventListener('submit',async e=>{
+  e.preventDefault();if(go.disabled)return;
+  let bad=null;const need=(id,f)=>{const el=$(id),miss=!el.value.trim();$(f).classList.toggle('err',miss);if(miss&&!bad)bad=el;};
+  if(method==='email'){need('#mail','#f-mail');need('#pw','#f-pw');}
+  if(method==='code')need('#code','#f-code');
+  if(bad){bad.focus();face.glance(bad);return;}
+  const name=method==='email'?$('#mail').value.trim().split('@')[0].slice(0,12):'유호';
+  go.disabled=true;goT.textContent='확인하는 중';face.look(null);face.eyes('work');document.activeElement.blur?.();
+  await wait(900);
+  title.classList.remove('swap');title.textContent=`어서 오세요, ${name}님.`;face.eyes('smile');$('#main').classList.remove('wake');$('#main').classList.add('leave');
+  await wait(700);
+  // 구가 머리 막대의 제자리(로고 왼쪽 36px)로 간다 → 내 홈에서 그 자리의 구가 메뉴의 닻이다
+  const l=$('#logo').getBoundingClientRect(),o=orb.getBoundingClientRect(),k=36/o.width;
+  $('#top').classList.add('made');orb.classList.add('fly');face.eyes('idle');title.style.transition='opacity .3s .2s';title.style.opacity='0';
+  orb.style.transform=`translate(${l.left+18-(o.left+o.width/2)}px,${l.top+l.height/2-(o.top+o.height/2)}px) scale(${k})`;
+  await wait(760);
+  if(!Q.has('stay'))location.href='내홈_나.html?from=login&name='+encodeURIComponent(name)+(Q.has('shot')?'&shot':'');
+});
+paint();
+setTimeout(()=>face.eyes('idle'),STILL?0:620);
+</script>
+</body>
+</html>

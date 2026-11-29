@@ -1,0 +1,56 @@
+/* synk.im 내 홈 · 로그인 시안(2026-11-27) 공통: 글꼴 · 구 · 젤리 홈 · 시안 막대
+   잰 값 — 조작 0.18~0.24s cubic-bezier(.22,1,.36,1)(portal-entry.css), 구 얼굴 cubic-bezier(.2,.8,.2,1)(orb-face.css),
+   젤리 480ms cubic-bezier(.3,.7,.25,1) 앞쪽 끝 먼저(AI강의 솔리오 단락 짓기.py) */
+@font-face{font-family:'SUIT';src:url('../../../desktop/assets/launcher/SUIT.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url('../../../desktop/assets/launcher/InterTight.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'DM Mono';src:url('../../../desktop/assets/launcher/DMMono.ttf') format('truetype');font-weight:400 500;font-display:swap}
+@font-face{font-family:'Solio Display';src:url('../../../desktop/assets/launcher/NotoSerifDisplay-Light-latin.woff2') format('woff2');font-weight:300;font-display:swap}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+:root{--ease:cubic-bezier(.22,1,.36,1);--face:cubic-bezier(.2,.8,.2,1);--sans:'SUIT','Inter Tight',system-ui,sans-serif;--lat:'Inter Tight','SUIT',sans-serif;--mono:'DM Mono',ui-monospace,monospace;--serif:'Solio Display',Georgia,serif}
+body{font-family:var(--sans);word-break:keep-all;overflow-wrap:break-word;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.logo{display:inline-block;width:58px;line-height:0}
+.logo svg{display:block;width:100%;height:auto;fill:currentColor}
+.k{font:700 11px/1 var(--lat);letter-spacing:.16em;text-transform:uppercase}
+
+/* ── 구: 새틴 검정, 작은 둥근 점 눈 둘. 몸은 가만히 있고 눈만 움직인다 ── */
+.orb{--s:160px;--hl:255,255,255;position:relative;flex:none;width:var(--s);height:var(--s);border-radius:50%;
+  background:radial-gradient(circle at 30% 24%,rgba(var(--hl),.42) 0,rgba(var(--hl),.1) 16%,transparent 36%),
+    radial-gradient(circle at 74% 88%,rgba(var(--hl),.1),transparent 42%),
+    radial-gradient(circle at 50% 44%,#1d1d1f 0,#0c0c0d 58%,#020202 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.05),0 calc(var(--s)*.2) calc(var(--s)*.32) calc(var(--s)*-.18) rgba(0,0,0,.55)}
+.orb .eyes{position:absolute;left:50%;top:41%;display:flex;gap:calc(var(--s)*.1);transform:translate(calc(-50% + var(--gx,0px)),calc(-50% + var(--gy,0px)));transition:transform .28s var(--face)}
+.orb .eyes i{display:block;width:calc(var(--s)*.07);height:calc(var(--s)*.09);min-width:3px;min-height:4px;border-radius:50%;background:#FFF8E6;box-shadow:0 0 calc(var(--s)*.05) rgba(255,244,214,.55);transition:transform .14s var(--face),border-radius .14s}
+.orb[data-eyes="shut"] .eyes i,.orb.blink .eyes i{transform:scaleY(.12)}
+.orb[data-eyes="smile"] .eyes i{transform:scaleY(.5) translateY(-10%);border-radius:50% 50% 12% 12%/90% 90% 10% 10%}
+.orb[data-eyes="work"] .eyes i{transform:scaleY(.55)}
+.orb[data-eyes="off"] .eyes{opacity:0}
+
+/* ── 젤리 홈: 회색 홈 하나, 고른 칸만 말랑한 알약 ── */
+.jt{position:relative;isolation:isolate;display:inline-flex;gap:2px;max-width:100%;padding:5px;border-radius:999px;background:var(--jt-track,#ebe9e4);box-shadow:inset 0 1px 2px rgba(17,17,19,.09),inset 0 0 0 1px rgba(17,17,19,.04)}
+.jt button,.jt a{position:relative;z-index:1;flex:none;font-size:15px;font-weight:500;line-height:1;padding:12px 18px;border-radius:999px;color:var(--jt-ink,#56565c);transition:color .25s var(--ease);white-space:nowrap}
+.jt [aria-selected="true"],.jt [aria-current="page"]{color:var(--jt-on,#141414);font-weight:650}
+.jt .jelly{position:absolute;z-index:0;top:5px;bottom:5px;left:0;width:0;border-radius:999px;pointer-events:none;
+  background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);
+  box-shadow:0 1px 1px rgba(17,17,19,.07),0 10px 18px -10px rgba(17,17,19,.45),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
+.jt .jelly::before{content:"";position:absolute;left:10px;right:10px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+.jt.dark{--jt-track:rgba(255,255,255,.07);--jt-ink:rgba(255,255,255,.62);--jt-on:#0b0b0c;box-shadow:inset 0 1px 2px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.06)}
+.jt.dark .jelly{box-shadow:0 10px 22px -10px rgba(0,0,0,.9),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.1)}
+.jt.onyellow{--jt-track:rgba(20,20,20,.09);--jt-ink:rgba(20,20,20,.7)}
+
+/* ── 시안 막대(디자인의 일부가 아님) ── */
+.mock{position:fixed;left:12px;bottom:12px;z-index:90;display:flex;gap:2px;padding:4px;border-radius:999px;background:rgba(20,20,20,.86);color:#fff;font:500 12px/1 var(--sans);box-shadow:0 8px 24px -10px rgba(0,0,0,.6);opacity:.38;transition:opacity .2s}
+.mock:hover,.mock:focus-within{opacity:1}
+.mock a,.mock button{padding:8px 11px;border-radius:999px;color:rgba(255,255,255,.82)}
+.mock a:hover,.mock button:hover{background:rgba(255,255,255,.14);color:#fff}
+.mock b{padding:8px 6px 8px 11px;font-weight:700;color:#FED027}
+body.shot .mock{display:none}
+@media (max-width:600px){.mock{position:static;margin:28px auto 14px;width:max-content;max-width:calc(100% - 16px);overflow-x:auto;opacity:.75}}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.001ms!important;animation-duration:.001ms!important;animation-delay:0s!important;animation-iteration-count:1!important}}

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>내 홈 가 · 노랑 카드 한 벌 — synk.im 시안</title>
+<link rel="stylesheet" href="공통.css">
+<style>
+/* 내 홈 가 「카드 한 벌」 — 내 홈은 내가 가는 곳들이 꽂힌 카드 한 벌이고, 맨 앞 장이 지금 열 곳이다
+   강조 순위: ① 맨 앞 장(그림 + 이름) ② 인사 문장의 굵은 낱말 · 먹 단추 ③ 뒤에 꽂힌 장의 머리. 나머지는 물러선다
+   글자: 인사 = SUIT 300 + 굵은 낱말 800 / 장 이름 = SUIT 700 / 꼬리표 = Inter Tight 대문자 / 번호 = DM Mono
+   색: 노랑 = 바탕 / 흰 종이 = 장 / 먹 면 = 지금 누를 단추 하나 / 작은 색 타일 = 어느 앱인지 / 흐린 먹 = 물러설 말 */
+:root{--y:#FED027;--ink:#141414;--mute:rgba(20,20,20,.68);--paper:#FFFEFA;--strip:52px;--inset:13px}
+body{background:var(--y);color:var(--ink);min-height:100vh;min-height:100dvh;position:relative;overflow-x:hidden}
+.top{display:flex;align-items:center;gap:22px;padding:14px clamp(20px,3vw,40px);position:relative;z-index:5}
+.top .logo{width:54px;margin-right:4px}
+.top .jt{margin-right:auto}
+.top .jt a{font-size:14px;padding:10px 15px}
+.who{position:relative}
+.chip{display:inline-flex;align-items:center;gap:9px;padding:5px 14px 5px 5px;border-radius:999px;background:var(--paper);font:600 14px/1 var(--sans);box-shadow:0 6px 16px -10px rgba(90,64,0,.5)}
+.chip i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--y);font:600 13px/1 var(--sans);font-style:normal}
+.chip.in{padding:10px 16px}
+.menu{position:absolute;right:0;top:calc(100% + 8px);width:210px;padding:8px;border-radius:18px;background:var(--paper);box-shadow:0 0 0 .5px rgba(0,0,0,.06),0 24px 48px -20px rgba(90,64,0,.55);transform-origin:100% 0;transition:opacity .16s,transform .2s var(--ease)}
+.menu[hidden]{display:block;opacity:0;transform:scale(.96) translateY(-4px);pointer-events:none;visibility:hidden}
+.menu a{display:block;padding:11px 12px;border-radius:11px;font:500 15px/1 var(--sans)}
+.menu a:hover{background:rgba(20,20,20,.06)}
+.menu hr{border:0;border-top:1px solid rgba(20,20,20,.1);margin:6px 4px}
+main{position:relative;z-index:2;display:grid;grid-template-columns:minmax(300px,440px) minmax(0,680px);justify-content:space-between;gap:40px;padding:26px clamp(20px,4vw,56px) 40px;max-width:1340px;margin:0 auto}
+.say{display:flex;flex-direction:column;min-height:560px}
+.date{color:var(--mute);margin:10px 0 26px}
+h1{margin:0;font:300 clamp(34px,3.6vw,50px)/1.24 var(--sans);letter-spacing:-.03em}
+h1 b{display:inline-block;font-weight:800}
+h1 b.swap{animation:swap .26s var(--ease)}
+@keyframes swap{from{opacity:0;transform:translateY(8px)}}
+.hint{margin:18px 0 0;max-width:22em;font:500 15px/1.6 var(--sans);color:var(--mute)}
+.primary{align-self:flex-start;margin-top:auto;display:inline-flex;align-items:center;gap:12px;padding:17px 24px;border-radius:14px;background:var(--ink);color:var(--y);font:700 16px/1 var(--sans);transition:transform .18s var(--ease)}
+.primary svg,.more svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s var(--ease)}
+.primary:hover svg{transform:translateX(3px)}
+.primary:active{transform:scale(.97)}
+/* 카드 한 벌: 뒤 장은 머리만 보이고, 누른 장이 맨 앞으로 내려온다 */
+.deck{position:relative;height:calc(var(--strip)*(var(--n) - 1) + 424px)}
+.card{position:absolute;top:calc((var(--n) - 1 - var(--r))*var(--strip));left:calc(var(--r)*var(--inset));right:calc(var(--r)*var(--inset));height:424px;display:flex;flex-direction:column;border-radius:24px;background:#FBF4DC;overflow:hidden;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.06),0 -1px 0 rgba(255,255,255,.6) inset,0 14px 30px -18px rgba(90,64,0,.5);
+  transition:top .44s var(--face),left .44s var(--face),right .44s var(--face),background-color .3s}
+.card[data-front]{background:var(--paper);box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 10px 24px -12px rgba(90,64,0,.32),0 40px 70px -36px rgba(90,64,0,.55)}
+.strip{flex:none;display:flex;align-items:center;gap:11px;width:100%;height:var(--strip);padding:0 20px;text-align:left}
+.card[data-front] .strip{cursor:default;border-bottom:1px solid rgba(20,20,20,.08)}
+.strip .no{font:500 12px/1 var(--mono);color:var(--mute);width:18px}
+.tile{flex:none;width:20px;height:20px;border-radius:6px;background:var(--c)}
+.strip .k{color:var(--mute);min-width:74px}
+.strip .t{flex:1;min-width:0;font:600 14px/1 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip .p{font:500 13px/1 var(--sans);color:var(--mute);white-space:nowrap}
+.card:not([data-front]) .strip:hover .t{transform:translateX(3px)}
+.strip .t{transition:transform .2s var(--ease)}
+.body{flex:1;min-height:0;display:grid;grid-template-columns:46% minmax(0,1fr);opacity:0;transition:opacity .2s}
+.card[data-front] .body{opacity:1;transition:opacity .3s .16s}
+.pic{position:relative;overflow:hidden;background:#111}
+.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--pos,50% 50%);transition:opacity .3s}
+.pic .qr{object-fit:contain;background:#fff;padding:22px;opacity:0}
+.card.qr .pic .qr{opacity:1}
+.pic.none{display:grid;place-items:center;background:var(--ink);color:var(--y)}
+.pic.none b{font:300 96px/1 var(--lat)}
+.pic.none span{position:absolute;left:20px;bottom:18px;color:rgba(255,255,255,.7)}
+.txt{display:flex;flex-direction:column;padding:26px 28px 22px}
+.st{display:flex;align-items:center;gap:8px;font:600 13px/1 var(--sans)}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+.txt h2{margin:16px 0 0;font:800 30px/1.2 var(--sans);letter-spacing:-.025em}
+.txt p{margin:10px 0 0;font:500 15px/1.6 var(--sans);color:var(--mute)}
+.acts{margin-top:auto;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+.more{display:inline-flex;align-items:center;gap:6px;padding:8px 0;font:600 14px/1 var(--sans)}
+.more:hover svg{transform:translateX(3px)}
+.pin{margin-left:auto;padding:8px 12px;border-radius:999px;font:600 12px/1 var(--sans);color:var(--mute);background:rgba(20,20,20,.06);transition:background-color .18s,color .18s}
+.pin[aria-pressed="true"]{background:var(--ink);color:var(--y)}
+.orb{--s:clamp(120px,14vw,200px);--hl:255,214,170;position:fixed;right:clamp(10px,3vw,48px);bottom:calc(var(--s)*-.32);z-index:3;pointer-events:none}
+.stub{display:none;grid-column:1/-1;min-height:420px;place-content:center;justify-items:center;gap:22px;text-align:center}
+.stub p{margin:0;font:300 34px/1.3 var(--sans);letter-spacing:-.02em}
+main[data-view="stub"]>.say,main[data-view="stub"]>.deck{display:none}
+main[data-view="stub"]>.stub{display:grid}
+.stub .primary{align-self:auto;margin:0}
+.tabbar{display:none}
+/* 들어올 때 한 번: 장이 뒤에서부터 한 장씩 꽂힌다 */
+html:not(.still) .deal .card{animation:deal .46s var(--face) both;animation-delay:calc((var(--n) - 1 - var(--r))*70ms + 80ms)}
+@keyframes deal{from{opacity:0;transform:translateY(46px)}35%{opacity:1}}
+/* 고를 때: 누른 장이 살짝 들렸다가 맨 앞으로 내려앉는다 */
+html:not(.still) .card.pop{animation:pop .46s var(--face)}
+@keyframes pop{0%{transform:none}32%{transform:translateY(-16px)}100%{transform:none}}
+html:not(.still) .say>*{animation:rise .42s var(--ease) both}
+html:not(.still) .say>:nth-child(2){animation-delay:.06s}
+html:not(.still) .say>:nth-child(3){animation-delay:.12s}
+html:not(.still) .say>:nth-child(4){animation-delay:.3s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@media (max-width:1040px){
+  main{grid-template-columns:1fr;gap:26px}
+  .say{min-height:0}
+  .primary{margin-top:22px}
+  .top .jt{display:none}
+  .top .logo{margin-right:auto}
+}
+@media (max-width:600px){
+  :root{--strip:46px;--inset:7px}
+  .top{padding:12px 16px}
+  main{padding:8px 16px 28px}
+  .date{margin:6px 0 14px}
+  h1{font-size:31px;padding-right:76px}
+  .hint{font-size:14px;margin-top:10px}
+  .say .primary{display:none}
+  .deck{height:calc(var(--strip)*(var(--n) - 1) + 432px)}
+  .card{height:432px;border-radius:22px}
+  .strip{padding:0 14px;gap:9px}
+  .strip .k{display:none}
+  .body{grid-template-columns:1fr;grid-template-rows:150px minmax(0,1fr)}
+  .txt{padding:16px 18px 14px}
+  .txt h2{font-size:24px;margin-top:10px}
+  .txt p{font-size:14px;margin-top:6px}
+  .orb{--s:64px;position:absolute;right:16px;top:74px;bottom:auto}
+  .m-go{display:flex!important}
+  body{padding-bottom:84px}
+  .tabbar{display:flex;position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:8;background:rgba(244,240,226,.92);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 14px 30px -12px rgba(90,64,0,.55)}
+  .tabbar a{flex:1;text-align:center;font-size:13px;padding:13px 2px}
+  .stub p{font-size:24px}
+}
+.m-go{display:none;margin-top:14px;width:100%;justify-content:center}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#home" aria-label="SYNK 플랫폼 홈"></a>
+  <nav class="jt onyellow" id="nav" data-attr="aria-current" aria-label="플랫폼 메뉴">
+    <a href="#home" data-v="home" aria-current="page">내 홈</a><a href="#discover" data-v="discover">둘러보기</a><a href="#solio" data-v="solio">솔리오</a><a href="#library" data-v="library">내 라이브러리</a><a href="#updates" data-v="updates">새소식</a><a href="#downloads" data-v="downloads">다운로드</a>
+  </nav>
+  <div class="who" id="who">
+    <button class="chip" id="chip" type="button" aria-haspopup="true" aria-expanded="false"><i id="chip-i">유</i><span id="chip-n">유호</span></button>
+    <div class="menu" id="menu" hidden><a href="#account">내 계정</a><a href="#benefits">회원 혜택</a><a href="#settings">설정</a><hr><a href="로그인_가.html?back">로그아웃</a></div>
+  </div>
+</header>
+<main id="main" data-view="home">
+  <section class="say">
+    <p class="k date" id="date">11월 27일 금요일</p>
+    <h1 id="hello"><span id="hi">유호님,</span><br><b id="hw">솔리오</b>부터 <span id="hv">열까요.</span></h1>
+    <p class="hint">맨 앞 장이 지금 열 곳이에요. 다른 장을 누르면 앞으로 와요.</p>
+    <button class="primary" type="button" data-go><span data-go-t>솔리오 보기</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></button>
+  </section>
+  <section class="deck deal" id="deck" aria-label="내가 가는 곳"></section>
+  <button class="primary m-go" type="button" data-go><span data-go-t>솔리오 보기</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></button>
+  <section class="stub"><p id="stub-t"></p><button class="primary" type="button" id="stub-home">내 홈으로</button></section>
+</main>
+<div class="orb" id="orb" aria-hidden="true"></div>
+<nav class="jt tabbar" id="tabbar" data-attr="aria-current" aria-label="플랫폼 메뉴(아래)">
+  <a href="#home" data-v="home" aria-current="page">내 홈</a><a href="#discover" data-v="discover">둘러보기</a><a href="#solio" data-v="solio">솔리오</a><a href="#library" data-v="library">라이브러리</a><a href="#more" data-v="more">더 보기</a>
+</nav>
+<nav class="mock" aria-label="시안 조작"><b>내 홈 가</b><button type="button" id="m-replay">처음부터</button><button type="button" id="m-guest">손님으로</button><a href="내홈_나.html">나 판</a><a href="로그인_가.html">로그인</a></nav>
+<script src="공통.js"></script>
+<script>
+const PHONE=matchMedia('(max-width:600px)').matches; // 휴대폰에서는 「휴대폰으로 보내기」가 필요 없다
+const guest=Q.has('guest'),name=(Q.get('name')||'유호').slice(0,12);
+const APPS=[
+ {id:'solio',k:'Solio',c:'#141414',t:'솔리오',line:'혼자 하는 사업의 도구를 한곳에',p:'PC 앱',st:'PC 앱과 웹',h:'솔리오',d:'혼자 하는 사업에 필요한 도구를 한곳에 모아요.',go:'솔리오 보기',more:'PC 앱 받기',img:'그림/solio_scene.jpg',pos:'42% 50%',word:'솔리오'},
+ {id:'path',k:'Path',c:'#3F7D58',t:'SYNK PATH',line:'한국 유학 준비',p:'웹',st:'웹에서 열림',h:'SYNK PATH',d:'대학 비교부터 서류, 면접까지 챙기는 한국 유학 준비 앱이에요.',go:'PATH 열기',img:'그림/path.jpg',pos:'50% 22%',word:'PATH'},
+ {id:'world',k:'World',c:'#F0604F',t:'SYNK WORLD',line:'한국어 공부',p:'휴대폰',st:'휴대폰에서',h:'SYNK WORLD',d:'한국어 공부 앱이에요. 설치 없이 휴대폰 브라우저에서 열려요.',go:'이 브라우저로 열기',more:PHONE?null:'휴대폰으로 보내기',img:'그림/world.jpg',pos:'62% 40%',qr:1,word:'WORLD'},
+ {id:'work',k:'Company',c:'#3E6BD6',t:'회사 공간',line:'Workspace · PULSE',p:'배정됨',st:'배정된 계정에만 보여요',h:'회사 공간',d:'Workspace와 PULSE로 바로 가요.',go:'Workspace 열기',more:'PULSE 열기',img:'그림/work.jpg',pos:'60% 50%',member:1,word:'회사 공간'},
+ {id:'lib',k:'Library',c:'#8E8B85',t:'내 라이브러리',line:'즐겨찾기와 메모',p:'연결 전',st:'연결 전',h:'내 라이브러리',d:'즐겨찾기와 할 일 메모를 계정에 저장해요. 다른 기기에서도 보여요.',go:'계정 라이브러리 연결',word:'라이브러리',member:1},
+].filter(a=>!guest||!a.member);
+let order=APPS.map(a=>a.id),pinned=null;
+const deck=$('#deck'),face=orbFace($('#orb')),by=id=>APPS.find(a=>a.id===id);
+deck.style.setProperty('--n',APPS.length);
+const arrow='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>';
+APPS.forEach(a=>{
+  const el=document.createElement('article');el.className='card';el.id='c-'+a.id;el.style.setProperty('--c',a.c);
+  el.innerHTML=`<button class="strip" type="button"><span class="no"></span><span class="tile"></span><span class="k">${a.k}</span><span class="t">${a.t} <span style="font-weight:500;color:var(--mute)">· ${a.line}</span></span><span class="p">${a.p}</span></button>
+  <div class="body">${a.img?`<div class="pic" style="--pos:${a.pos}"><img src="${a.img}" alt="">${a.qr?'<img class="qr" src="그림/world-qr.svg" alt="synk.im/world 로 가는 QR">':''}</div>`:'<div class="pic none"><b>0</b><span class="k">저장한 것</span></div>'}
+  <div class="txt"><span class="st">${a.st}</span><h2>${a.h}</h2><p>${a.d}</p>
+  <div class="acts">${a.more?`<button class="more" type="button" data-more>${a.more}${arrow}</button>`:''}<button class="pin" type="button" aria-pressed="false">맨 앞에 고정</button></div></div></div>`;
+  deck.append(el);
+  $('.strip',el).addEventListener('click',()=>pick(a.id));
+  $('.pin',el).addEventListener('click',e=>{pinned=pinned===a.id?null:a.id;$$('.pin').forEach(b=>{const on=b.closest('.card').id==='c-'+pinned;b.setAttribute('aria-pressed',String(on));b.textContent=on?'맨 앞에 고정됨':'맨 앞에 고정';});});
+  const m=$('[data-more]',el);if(m)m.addEventListener('click',()=>{
+    if(a.qr){const on=el.classList.toggle('qr');m.firstChild.textContent=on?'그림으로 돌아가기':a.more;$('.st',el).textContent=on?'휴대폰 카메라로 찍어 주세요':a.st;}
+    else opened(a,m.firstChild.textContent.trim());
+  });
+});
+function layout(){
+  order.forEach((id,r)=>{const el=$('#c-'+id);el.style.setProperty('--r',r);el.style.zIndex=String(APPS.length-r);el.toggleAttribute('data-front',r===0);
+    $('.no',el).textContent=String(r+1).padStart(2,'0');$('.strip',el).setAttribute('aria-label',r===0?`${by(id).t}, 맨 앞`:`${by(id).t} 앞으로 가져오기`);
+    $$('.body button,.body a',el).forEach(b=>b.tabIndex=r===0?0:-1);});
+  const a=by(order[0]);$$('[data-go-t]').forEach(e=>e.textContent=a.linked?'라이브러리 열기':a.go);
+}
+// 고를 때: 누른 장이 맨 앞으로 오고, 인사 문장의 낱말과 먹 단추가 그 장을 따라 바뀐다. 구의 눈이 그 장을 본다
+function pick(id){
+  if(order[0]===id)return;order=[id,...order.filter(x=>x!==id)];layout();
+  const c=$('#c-'+id);c.classList.remove('pop');c.offsetWidth;c.classList.add('pop');
+  const w=$('#hw');w.textContent=by(id).word;w.classList.remove('swap');w.offsetWidth;w.classList.add('swap');
+  face.glance($('#c-'+id),1100);
+}
+async function opened(a,label){
+  const el=$('#c-'+a.id),st=$('.st',el),keep=st.textContent;face.eyes('smile');
+  if(a.id==='lib'&&!a.linked){a.linked=true;a.st='연결됨';st.textContent='연결됨';$('.strip .p',el).textContent='연결됨';layout();}
+  else st.textContent=`「${label}」 새 창에서 열렸어요`;
+  await wait(1500);face.eyes('idle');if(st.textContent.startsWith('「'))st.textContent=keep;
+}
+$$('[data-go]').forEach(b=>b.addEventListener('click',()=>{const a=by(order[0]);opened(a,a.go);}));
+// 메뉴 줄: 이 시안은 내 홈만 지었다
+const LABELS={discover:'둘러보기',solio:'솔리오',library:'내 라이브러리',updates:'새소식',downloads:'다운로드',more:'더 보기'};
+const view=v=>{$('#main').dataset.view=v==='home'?'home':'stub';if(v!=='home')$('#stub-t').textContent=`「${LABELS[v]}」는 이 시안에 짓지 않았어요.`;nav.pick(v==='more'?'home':v);tab.pick(v==='downloads'||v==='updates'?'more':v);if(v==='home')nav.fit();};
+const nav=jelly($('#nav'),view),tab=jelly($('#tabbar'),view);
+$('#stub-home').addEventListener('click',()=>view('home'));
+// 계정 알약
+const menu=$('#menu'),chip=$('#chip');
+if(guest){chip.outerHTML='<a class="chip in" href="로그인_가.html">로그인</a>';$('#hi').textContent='처음 오셨네요.';$('#hv').textContent='볼까요.';$('#m-guest').textContent='회원으로';}
+else{$('#chip-n').textContent=name;$('#chip-i').textContent=name[0].toUpperCase();$('#hi').textContent=name+'님,';
+  chip.addEventListener('click',e=>{e.stopPropagation();const open=menu.hidden;menu.hidden=!open;chip.setAttribute('aria-expanded',String(open));});
+  addEventListener('click',e=>{if(!menu.hidden&&!menu.contains(e.target)){menu.hidden=true;chip.setAttribute('aria-expanded','false');}});
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){menu.hidden=true;chip.focus();}});}
+$('#m-guest').addEventListener('click',()=>{location.href=guest?'내홈_가.html':'내홈_가.html?guest';});
+$('#m-replay').addEventListener('click',()=>location.reload());
+const d=new Date(2026,10,27);$('#date').textContent=`${d.getMonth()+1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;
+layout();
+setTimeout(()=>deck.classList.remove('deal'),STILL?0:1100);
+</script>
+</body>
+</html>
