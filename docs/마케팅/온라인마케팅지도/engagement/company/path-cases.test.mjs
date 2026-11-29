@@ -406,14 +406,15 @@ test('검수 고침(11-27 ws-d): 한도 찬 건의 급함 글 · 상태의 허�
   assert.equal(f.store.count(PATH_CASE_KINDS.views), views + 1);
 });
 
-test('위험 확인 필요: 알림은 만든 까닭을 지키고, 읽지 않은 같은 건 알림은 쌓지 않으며, 급함 알림이 먼저다. 목록 · 할 일에서 급함과 나뉜다', async t => {
+test('위험 확인 필요: 알림은 일마다 하나이고 만든 까닭을 지키며, 읽지 않은 급함 알림이 먼저다. 목록 · 할 일에서 급함과 나뉜다', async t => {
   // 번역기가 없다(모델이 못 본다): 메모 · 글은 「위험 확인 필요」로 올라간다.
   const f = fixture(t), s = f.student();
   const calm = f.cases.studentCreate(s, f.teen({ note: '서류를 다 냈어요' })).body.case;
   for (let i = 0; i < 3; i++) f.cases.studentMessage(s, calm.id, { request_id: randomUUID(), text: '감사합니다 ' + i });
   const mine = () => f.cases.notifications(f.users.owner).filter(row => row.href.endsWith(calm.id));
-  assert.equal(mine().length, 1, '읽지 않은 같은 건 알림은 하나로 둔다');
-  assert.equal(mine()[0].title, 'PATH 위험 확인 필요');
+  assert.equal(mine().length, 4, '메모 하나와 글 셋 — 알림은 일마다 하나');
+  assert.ok(mine().every(row => row.title === 'PATH 위험 확인 필요' && row.unread));
+  assert.equal(new Set(mine().map(row => row.id)).size, 4);
   const listed = f.cases.list(f.users.owner).items.find(row => row.id === calm.id);
   assert.deepEqual([listed.urgent, listed.needsCheck, listed.urgentWhy], [false, true, 'unchecked']);
   // 학생이 고른 급함 건은 급함으로 알리고, 목록 · 할 일에서 「위험 확인 필요」보다 앞이다.
@@ -423,32 +424,24 @@ test('위험 확인 필요: 알림은 만든 까닭을 지키고, 읽지 않은 
   const todo = f.cases.today(f.users.owner), at = id => todo.findIndex(row => row.caseId === id);
   assert.ok(at(hot.id) >= 0 && at(calm.id) >= 0 && at(hot.id) < at(calm.id));
   assert.equal(todo[at(hot.id)].urgent, true); assert.equal(todo[at(calm.id)].needsCheck, true);
-  // 확인 필요 알림을 읽은 뒤 그 건이 위험으로 바뀌어도 옛 알림의 제목은 그대로다.
-  // 직원이 확인 필요 알림 번호를 받아 둔 뒤 학생이 같은 건에 급함을 보내도, 옛 번호를 읽어 새 급함 알림이 읽힘이 되지 않는다.
-  const seen = mine()[0].id;
-  const s9 = f.student(), early = f.cases.studentCreate(s9, f.teen({ note: '평범한 메모' })).body.case;
-  const earlyId = f.cases.notifications(f.users.owner).find(row => row.href.endsWith(early.id)).id;
-  f.cases.studentCreate(s9, f.urgent());
-  f.cases.readAlert(f.users.owner, earlyId);
-  const after = f.cases.notifications(f.users.owner).filter(row => row.href.endsWith(early.id));
-  assert.equal(after.length, 1); assert.notEqual(after[0].id, earlyId);
-  assert.deepEqual([after[0].title, after[0].unread], ['PATH 급함 상담', true]);
-  // 까닭 칸이 없는 옛 알림은 그 건의 지금 까닭으로 본다.
-  const legacy = f.store.get(PATH_CASE_KINDS.alerts, seen.slice('path-case:'.length));
-  const copy = { ...legacy }; delete copy.why; f.store.put(PATH_CASE_KINDS.alerts, legacy.id, copy);
-  assert.equal(mine()[0].title, 'PATH 위험 확인 필요');
-  f.cases.readAlert(f.users.owner, mine()[0].id);
-  const old = mine()[0].id;
+  // 직원이 받아 둔 확인 필요 알림을 읽어도, 그 뒤에 온 급함 알림은 따로 읽지 않은 채 남는다. 옛 알림의 제목도 그대로다.
+  const seen = mine().map(row => row.id);
   const merged = f.cases.studentCreate(s, f.urgent()).body.case;
   assert.equal(merged.id, calm.id);
   assert.equal(f.cases.list(f.users.owner).items.find(row => row.id === calm.id).urgentWhy, 'danger');
-  assert.equal(mine().find(row => row.id === old).title, 'PATH 위험 확인 필요');
-  assert.equal(mine().find(row => row.id !== old).title, 'PATH 급함 상담');
+  for (const id of seen) f.cases.readAlert(f.users.owner, id);
+  assert.ok(mine().filter(row => seen.includes(row.id)).every(row => row.title === 'PATH 위험 확인 필요' && !row.unread));
+  const fresh = mine().filter(row => !seen.includes(row.id));
+  assert.equal(fresh.length, 1); assert.deepEqual([fresh[0].title, fresh[0].unread], ['PATH 급함 상담', true]);
+  // 까닭 칸이 없는 옛 알림은 급함이다(그때는 모든 알림이 급함 알림이었다). 건의 까닭을 읽지 않는다.
+  const legacy = f.store.get(PATH_CASE_KINDS.alerts, seen[0].slice('path-case:'.length));
+  const copy = { ...legacy }; delete copy.why; f.store.put(PATH_CASE_KINDS.alerts, legacy.id, copy);
+  assert.equal(mine().find(row => row.id === seen[0]).title, 'PATH 급함 상담');
   // 「위험 확인 필요」 알림이 55개 쌓여도 읽지 않은 급함 알림은 50개 안에 남는다.
   for (let i = 0; i < 55; i++) { const w = f.student(); f.cases.studentCreate(w, f.teen({ note: '평범한 메모 ' + i })); }
   const top = f.cases.notifications(f.users.owner);
   assert.equal(top.length, 50);
-  assert.ok(top.some(row => row.href.endsWith(hot.id) && row.title === 'PATH 급함 상담'));
+  assert.ok(top.some(row => row.href.endsWith(hot.id) && row.title === 'PATH 급함 상담' && row.unread));
   assert.ok(top.some(row => row.href.endsWith(calm.id) && row.title === 'PATH 급함 상담' && row.unread));
 });
 

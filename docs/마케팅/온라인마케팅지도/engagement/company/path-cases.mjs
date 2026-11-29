@@ -127,21 +127,14 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     const urgentWhy = why === 'danger' || (row.urgent && row.urgentWhy !== 'unchecked') ? 'danger' : 'unchecked';
     return { row: { ...row, urgent: true, urgentAt: at, urgentWhy }, target };
   }
-  // 알림마다 그 알림을 만든 까닭을 둔다(뒤에 건의 까닭이 바뀌어도 옛 알림의 제목은 그대로다).
-  // 같은 사람에게 아직 읽지 않은 같은 건의 알림이 있으면 그 알림은 「뒤 알림으로 바뀜」(superseded)으로 닫고 새 번호로 하나를 만든다.
-  // 알림 번호를 다시 쓰지 않으므로, 직원이 먼저 받아 둔 옛 번호를 읽어도 새 알림은 읽지 않은 채 남는다. 까닭은 둘 중 높은 쪽(위험 > 확인 필요)이다.
+  // 알림 하나는 일 하나다. 만든 때의 까닭을 두고, 다른 알림과 합치거나 바꾸지 않는다(번호 · 까닭 · 읽음이 알림마다 따로다).
+  // 「위험 확인 필요」 알림이 많아도 읽지 않은 급함 알림은 목록 앞에 둔다(notifications). 알림은 건을 지울 때 함께 지운다.
   function putAlert(userId, caseId, why, at) {
-    let next = why;
-    for (const left of store.all(K.alerts)) {
-      if (left.caseId !== caseId || left.userId !== userId || left.readAt) continue;
-      if (alertWhy(left) === 'danger') next = 'danger';
-      store.put(K.alerts, left.id, { ...left, why: alertWhy(left), readAt: at, superseded: true });
-    }
-    const id = randomUUID(); store.put(K.alerts, id, { id, userId, caseId, why: next, createdAt: at, readAt: null });
+    const id = randomUUID(); store.put(K.alerts, id, { id, userId, caseId, why, createdAt: at, readAt: null });
   }
   const whyOf = row => (row?.urgent ? (row.urgentWhy === 'unchecked' ? 'unchecked' : 'danger') : null);
-  // 까닭 칸이 없는 알림(이 칸 앞에 만든 줄)은 그 건의 지금 까닭으로 본다. 건이 없거나 급함이 아니면 급함으로 본다(덜 알리는 쪽으로 틀리지 않게).
-  const alertWhy = row => (row.why === 'danger' || row.why === 'unchecked' ? row.why : whyOf(store.get(K.cases, row.caseId)) || 'danger');
+  // 까닭 칸이 없는 알림(이 칸 앞에 만든 줄)은 급함이다. 그때는 모든 알림이 급함 알림이었다. 건의 지금 까닭을 읽지 않는다(제목이 뒤에 바뀌지 않게).
+  const alertWhy = row => (row.why === 'unchecked' ? 'unchecked' : 'danger');
   const whyRank = why => (why === 'danger' ? 2 : why === 'unchecked' ? 1 : 0);
   const alertTitle = why => (why === 'unchecked' ? 'PATH 위험 확인 필요' : 'PATH 급함 상담');
   function notifications(actor) {
@@ -151,22 +144,20 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     const who = { user, role: roleOf(user), all: roleOf(user) !== 'counselor' };
     // 읽지 않은 급함 알림이 「위험 확인 필요」 알림에 밀려 50개 밖으로 빠지지 않게 먼저 둔다.
     const first = row => Number(!row.readAt && alertWhy(row) === 'danger');
-    // 뒤 알림으로 바뀐 알림(superseded)은 목록에 보이지 않는다.
-    return store.all(K.alerts).filter(row => { if (row.userId !== user.id || row.superseded) return false; const c = store.get(K.cases, row.caseId); return Boolean(c && visibleTo(who, c)); }).sort((a, b) => first(b) - first(a) || b.createdAt.localeCompare(a.createdAt)).slice(0, 50)
+    return store.all(K.alerts).filter(row => { if (row.userId !== user.id) return false; const c = store.get(K.cases, row.caseId); return Boolean(c && visibleTo(who, c)); }).sort((a, b) => first(b) - first(a) || b.createdAt.localeCompare(a.createdAt)).slice(0, 50)
       .map(row => ({ id: ALERT_PREFIX + row.id, kind: 'path_case_urgent', title: alertTitle(alertWhy(row)), text: '', body: '', createdAt: row.createdAt, readAt: row.readAt, unread: !row.readAt, href: pathCaseHref(row.caseId), message: null }));
   }
   function readAlert(actor, id) {
     const user = live(actor?.id); if (!user) throw fail(401, 'CASE_AUTH', '먼저 로그인해 주세요.');
     const key = typeof id === 'string' && id.startsWith(ALERT_PREFIX) ? id.slice(ALERT_PREFIX.length) : '', row = key && store.get(K.alerts, key);
     if (!row || row.userId !== user.id) throw fail(404, 'CASE_ALERT', '알림을 찾을 수 없습니다.');
-    // 읽을 때 까늭을 굳혀 둔다(까늭 칸이 없던 옛 알림도 뒤에 건의 까늭이 바뀌어 제목이 바뀌지 않게).
-    if (!row.readAt) store.put(K.alerts, key, { ...row, why: alertWhy(row), readAt: now() });
+    if (!row.readAt) store.put(K.alerts, key, { ...row, readAt: now() });
     return { ok: true, id, unreadCount: notifications(user).filter(item => item.unread).length };
   }
   function readAllAlerts(actor) {
     const user = live(actor?.id); if (!user) return { ok: true, count: 0 };
     const rows = store.all(K.alerts).filter(row => row.userId === user.id && !row.readAt), at = now();
-    if (rows.length) store.transaction(() => { for (const row of rows) store.put(K.alerts, row.id, { ...row, why: alertWhy(row), readAt: at }); });
+    if (rows.length) store.transaction(() => { for (const row of rows) store.put(K.alerts, row.id, { ...row, readAt: at }); });
     return { ok: true, count: rows.length };
   }
 
@@ -438,7 +429,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       const current = staffCase(who, id);
       // 연 기록(누가 언제)은 건 밖에 남긴다.
       const viewId = randomUUID(); store.put(K.views, viewId, { id: viewId, caseId: current.id, userId: who.user.id, at });
-      for (const alert of store.all(K.alerts)) if (alert.caseId === current.id && alert.userId === who.user.id && !alert.readAt) store.put(K.alerts, alert.id, { ...alert, why: alertWhy(alert), readAt: at });
+      for (const alert of store.all(K.alerts)) if (alert.caseId === current.id && alert.userId === who.user.id && !alert.readAt) store.put(K.alerts, alert.id, { ...alert, readAt: at });
       if (current.status !== 'new') return current;
       const next = { ...current, status: 'reviewing', revision: current.revision + 1, updatedAt: at };
       store.put(K.cases, current.id, next); return next;
