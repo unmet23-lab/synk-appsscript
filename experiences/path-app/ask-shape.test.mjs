@@ -55,7 +55,9 @@ test('번호 가리기 경계: 물어보기 경로(설계 검토 path-mask-bound
   for (const [s, want] of [['전자여권번호: M\n12345678', '전자여권번호: ⟦R0⟧'], ['Passport M12 34 5678', 'Passport ⟦R0⟧'], ['Passport E1234567-8', 'Passport ⟦R0⟧'],
     ['여권\nab 20250315', '여권\n⟦R0⟧'], ['Passport: E1234567, ab 20250315', 'Passport: ⟦R0⟧, ⟦R0⟧'], ['여권  번호: M\n12345678', '여권  번호: ⟦R0⟧'],
     ['Passport (as shown on the document)\nab 20250315', 'Passport (as shown on the document)\n⟦R0⟧'], ['여권번호: M1234567 1부', '여권번호: ⟦R0⟧ 1부'],
-    ['passport (M123-4567) B2', 'passport (⟦R0⟧) B2'], ['passport ab2024-0101', 'passport ⟦R0⟧'], ['passport no. M1234567-8', 'passport no. ⟦R0⟧']]) {
+    ['passport (M123-4567) B2', 'passport (⟦R0⟧) B2'], ['passport ab2024-0101', 'passport ⟦R0⟧'], ['passport no. M1234567-8', 'passport no. ⟦R0⟧'],
+    ['Passport ab 2025 0315', 'Passport ⟦R0⟧'], ['Passport (old passport M1234 5678): E12345678', 'Passport (old passport ⟦R0⟧): ⟦R0⟧'],
+    ['Passport (adults): E12345678 ab 20250315', 'Passport (adults): ⟦R0⟧ ⟦R0⟧']]) {
     assert.equal(maskAsk(s), want, `여권 낱말 뒤의 번호: ${JSON.stringify(s)}`);
   }
   assert.ok(!/1234567/.test(maskAsk('900101 1 900101-1234567')), '줄표가 있는 온전한 주민번호를 먼저'); // 공개허용: 지어낸 시험 번호(가리기 시험)
