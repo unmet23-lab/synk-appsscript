@@ -6,7 +6,7 @@ import { createChannelsRoutes } from './routes/channels.mjs';
 import { createMessagesRoutes, messageReadMarker } from './routes/messages.mjs';
 import { createFilesRoutes } from './routes/files.mjs';
 import { createEventsRoutes } from './routes/events.mjs';
-import { initializeMessengerBaseSchema, initializeCollaborationSchema } from './messenger-schema.mjs';
+import { createQueries, initializeMessengerBaseSchema, initializeCollaborationSchema } from './messenger-schema.mjs';
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, createHash, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { createDriveStorage } from './drive-storage.mjs';
 import { createCompanyIdentityBridge } from './company-integration.mjs';
-import { createCollaborationService } from './collaboration-service.mjs';
+import { createMessagePageReader, formatBaseMessage, createCollaborationService } from './collaboration-service.mjs';
 import { createDirectTaskService } from './direct-task-service.mjs';
 import { resolvePlatformUrl } from './platform-navigation.mjs';
 import { voiceOptionsFromEnv } from './voice-livekit.mjs';
@@ -141,9 +141,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   const drive = driveStorage ?? createDriveStorage({ dataDir });
   const db = new DatabaseSync(path.join(dataDir, 'messenger.sqlite'));
   initializeMessengerBaseSchema(db, { teamDescription: TEAM_CHANNEL_DESCRIPTION, legacyTeamDescription: LEGACY_TEAM_CHANNEL_DESCRIPTION });
-  const one = (sql, ...args) => db.prepare(sql).get(...args);
-  const all = (sql, ...args) => db.prepare(sql).all(...args);
-  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  const { one, all, run } = createQueries(db);
   const transaction = fn => {
     db.exec('BEGIN IMMEDIATE');
     try { const result = fn(); db.exec('COMMIT'); return result; }
@@ -155,7 +153,18 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   const publicUser = user => ({ ...basicPublicUser(user), ...(bridge?.profile(user.id) || { teamId: null, teamName: null, companyRole: null }) });
   const workspaceName = () => integration?.workspaceName?.() || one("SELECT value FROM settings WHERE key='workspace_name'")?.value || 'SYNK';
   const hasSetup = () => Boolean(one('SELECT id FROM users LIMIT 1'));
-  const members = () => (bridge ? bridge.members() : all('SELECT * FROM users ORDER BY created_at,id')).map(publicUser);
+  let rosterRead = null;
+  function members() {
+    if (rosterRead?.people && rosterRead.revision === bridge?.revision) return rosterRead.people;
+    const people = (bridge ? bridge.members() : all('SELECT * FROM users ORDER BY created_at,id')).map(publicUser);
+    if (rosterRead) Object.assign(rosterRead, { people, revision: bridge?.revision });
+    return people;
+  }
+  function withMemberSnapshot(read) {
+    if (rosterRead) return read();
+    rosterRead = {};
+    try { return read(); } finally { rosterRead = null; }
+  }
   const subscribers = new Set();
   const authAttempts = new Map();
   let listeningPort = port;
@@ -166,7 +175,8 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   const activeDownloads = new Set();
   const activeUploadRequests = new Set();
   initializeCollaborationSchema(db);
-  const collaboration = createCollaborationService({ db, assert, textField, now, transaction, members, requireChannel, requireMessage, requirePosting, messageShape: baseMessageShape, publish, fileTypeSql: FILE_TYPE_SQL, integrated: Boolean(integration), origin: () => integration?.origin || `http://${host}:${listeningPort}`, resolveLink: resolveWorkspaceLink, backgroundJobsEnabled, workNotificationsEnabled,
+  const readMessagePage = createMessagePageReader({ all, assert, members, publicUser, fileShape, membershipVisible, roleCanPost, integrated: Boolean(bridge) });
+  const collaboration = createCollaborationService({ db, assert, textField, now, transaction, members, withMemberSnapshot, authorizedChannelIds, readMessagePage, requireChannel, requireMessage, requirePosting, messageShape: baseMessageShape, publish, fileTypeSql: FILE_TYPE_SQL, integrated: Boolean(integration), origin: () => integration?.origin || `http://${host}:${listeningPort}`, resolveLink: resolveWorkspaceLink, backgroundJobsEnabled, workNotificationsEnabled,
     externalNotifications: integration?.notifications ? {
       list: userId => integration.notifications.list(bridge.companyUserId(userId)),
       read: (userId, notificationId) => integration.notifications.read(bridge.companyUserId(userId), notificationId),
@@ -308,13 +318,24 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     run('INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,?)', hash(raw), userId, new Date(Date.now() + SESSION_MS).toISOString());
     res.setHeader('Set-Cookie', `synk_messenger_session=${raw}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_MS / 1000}`);
   }
+  function membershipVisible(channel, userId) {
+    return Boolean(channel && !channel.deleted_at && (channel.scope !== 'team' || bridge?.inTeam(channel.team_id, userId)));
+  }
+  function authorizedChannelIds(userId, candidateIds) {
+    if (!candidateIds.length || !members().some(user => user.id === userId)) return new Set();
+    const rows = all('SELECT c.* FROM channels c JOIN memberships m ON m.channel_id=c.id WHERE m.user_id=? AND c.id IN (SELECT value FROM json_each(?))', userId, JSON.stringify(candidateIds));
+    return new Set(rows.filter(channel => membershipVisible(channel, userId)).map(channel => channel.id));
+  }
   function requireChannel(userId, channelId) {
     const channel = one('SELECT c.* FROM channels c JOIN memberships m ON m.channel_id=c.id WHERE c.id=? AND m.user_id=?', channelId, userId);
-    assert(channel && !channel.deleted_at && (channel.scope !== 'team' || bridge?.inTeam(channel.team_id, userId)), 404, '대화방을 찾지 못했어요. 대화 목록을 새로 불러와 주세요.');
+    assert(membershipVisible(channel, userId), 404, '대화방을 찾지 못했어요. 대화 목록을 새로 불러와 주세요.');
     return channel;
   }
   function canPostInChannel(channel, userId) {
     const role = bridge ? bridge.profile(userId).companyRole : one('SELECT role FROM users WHERE id=?', userId)?.role;
+    return roleCanPost(channel, role);
+  }
+  function roleCanPost(channel, role) {
     if (!role || role === 'viewer' || channel.deleted_at) return false;
     return channel.system_key !== 'announcements' || role === (bridge ? 'admin' : 'owner');
   }
@@ -418,9 +439,15 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   function baseMessageShape(m, userId) {
     const reactions = all('SELECT emoji,COUNT(*) AS count,MAX(CASE WHEN user_id=? THEN 1 ELSE 0 END) AS mine FROM reactions WHERE message_id=? GROUP BY emoji ORDER BY emoji', userId, m.id).map(r => ({ emoji: r.emoji, count: r.count, mine: Boolean(r.mine) }));
     const parent = m.reply_to_id ? one('SELECT * FROM messages WHERE id=? AND channel_id=?', m.reply_to_id, m.channel_id) : null;
-    const replyTo = !m.reply_to_id ? null : { id: String(m.reply_to_id), body: parent?.body || '', user: parent ? publicUser(one('SELECT * FROM users WHERE id=?', parent.user_id)) : null, files: parent ? all('SELECT * FROM files WHERE message_id=? ORDER BY created_at,id', parent.id).map(fileShape) : [], deleted: !parent };
     const pin = one('SELECT * FROM message_pins WHERE message_id=?', m.id);
-    return { id: String(m.id), channelId: m.channel_id, body: m.body, user: publicUser(one('SELECT * FROM users WHERE id=?', m.user_id)), files: all('SELECT * FROM files WHERE message_id=? ORDER BY created_at,id', m.id).map(fileShape), createdAt: m.created_at, editedAt: m.edited_at, reactions, replyToId: m.reply_to_id ? String(m.reply_to_id) : null, replyTo, replyCount: one('SELECT COUNT(*) AS n FROM messages WHERE reply_to_id=? AND channel_id=?', m.id, m.channel_id).n, pinned: Boolean(pin), pinnedAt: pin?.created_at || null, pinnedBy: pin ? publicUser(one('SELECT * FROM users WHERE id=?', pin.user_id)) : null };
+    return formatBaseMessage(m, {
+      user: publicUser(one('SELECT * FROM users WHERE id=?', m.user_id)),
+      files: all('SELECT * FROM files WHERE message_id=? ORDER BY created_at,id', m.id).map(fileShape), reactions, parent,
+      parentUser: parent ? publicUser(one('SELECT * FROM users WHERE id=?', parent.user_id)) : null,
+      parentFiles: parent ? all('SELECT * FROM files WHERE message_id=? ORDER BY created_at,id', parent.id).map(fileShape) : [],
+      replyCount: one('SELECT COUNT(*) AS n FROM messages WHERE reply_to_id=? AND channel_id=?', m.id, m.channel_id).n,
+      pin, pinnedBy: pin ? publicUser(one('SELECT * FROM users WHERE id=?', pin.user_id)) : null,
+    });
   }
   function requireMessage(id, userId) {
     const m = /^\d+$/.test(id) ? one('SELECT * FROM messages WHERE id=?', id) : null;
