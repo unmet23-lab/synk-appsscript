@@ -60,6 +60,9 @@ const bundle = (code, globalName) => esbuild.buildSync({ stdin: { contents: code
   const hostN = cut(N, 'portalHost=mountWebPortalHost(', mount), hostStart = once(before, 'portalHost=mountWebPortalHost(');
   assert.equal(before.slice(hostStart, hostStart + hostN.length), hostN, '입구를 세우는 문장이 공개본과 다름');
   put(hostN, mount, 'after');
+  // 홈 고정 알림의 옛 이름 「선반」(검수 account-lobby-20261129 A3)
+  put('"홈에 고정했어요. 내 홈 선반에 나와요.":had', '"홈에 고정했어요. 내 홈 카드에 나와요.":had', 'replace');
+  put('<p>고정하면 내 홈 선반에 나와요.', '<p>고정하면 내 홈 카드에 나와요.', 'replace');
   let text = before;
   for (const [a, b] of steps) { once(text, a); text = text.replace(a, () => b); }
   let back = text;

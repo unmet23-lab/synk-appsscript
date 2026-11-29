@@ -27,6 +27,8 @@ test('words: only known screen text changes; names and unknown text stay as writ
   assert.equal(englishFor('웹에서 열었어요 · 2026. 11. 28.'), 'Opened on the web · 2026. 11. 28.');
   assert.equal(englishFor('화면 테마: 낮. 누르면 밤(으)로 바꿔요'), 'Theme: light. Press to switch to dark');
   assert.equal(englishFor('둘러보기 · SYNK 플랫폼'), 'Discover · SYNK Platform');
+  assert.equal(englishFor('웹에서 열림 · 즐겨찾는 앱'), 'Opens on the web · Favorite');
+  assert.equal(englishFor('에 있어요.'), ' for details.');
   assert.equal(englishFor('합성 사용자'), null);
   assert.equal(englishFor('사전에 없는 안내예요.'), null);
   assert.equal(englishFor('Already English'), null);

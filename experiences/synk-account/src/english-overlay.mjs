@@ -27,7 +27,7 @@ const WORDS = new Map(Object.entries({
   '로그인하면 즐겨찾기와 할 일 메모를 계정에 저장해 다른 기기에서도 봐요.': 'Sign in to keep favorites and to-do notes in your account and see them on other devices.',
   '「계정 라이브러리 연결」을 누르면 즐겨찾기와 할 일 메모를 계정에 저장해 다른 기기에서도 봐요.': 'Connect the account library to keep favorites and to-do notes in your account and see them on other devices.',
   // 내 홈 카드 한 벌
-  '맨 앞 장이 지금 열 곳이에요. 다른 장을 누르면 앞으로 와요.': 'The front card is where you go next. Tap another card to bring it forward.', '내가 가는 곳': 'My places',
+  '맨 앞 장이 지금 열 곳이에요. 다른 장을 누르면 앞으로 와요.': 'The front card is where you go next. Tap another card to bring it forward.', '내가 가는 곳': 'My places', '홈에 고정했어요. 내 홈 카드에 나와요.': 'Pinned. It shows on your Home cards.',
   '로그인 상태를 확인하고 있어요.': 'Checking your sign-in.', '로그인 상태를 못 불러왔어요': 'Could not load your sign-in', '다시 시도': 'Try again',
   '· 업무': '· Work', '· 한국 유학 준비': '· Study in Korea', '· 한국어 학습': '· Learn Korean', '· 업무 · 대화': '· Work and chat', '· 회원 혜택': '· Member benefit', '· Workspace · PULSE': '· Workspace · PULSE',
   'PC 앱 · 웹': 'PC app · Web', '웹에서 열림': 'Opens on the web', '휴대폰': 'Phone', '설치됨': 'Installed', '설치 안 됨': 'Not installed', '웹 · PC 앱': 'Web · PC app', '배정됨': 'Assigned', '회사 공간': 'Company space',
@@ -55,7 +55,7 @@ const WORDS = new Map(Object.entries({
   '학습 기록 저장 안내': 'About saving learning records',
   '저장하면 연습 기록, 직접 고른 도움 방식과 화면 설정, 게임마다 맞춰진 난도가 계정에 남아 어느 기기와 SYNK 앱에서든 이어져요. 나이·성별이나 성격은 짐작해 저장하지 않아요. 계정 화면에서 언제든 끄고, 내려받고, 삭제를 요청할 수 있어요.': 'When saved, your practice records, the help style and display settings you chose, and the difficulty tuned for each game stay in your account and carry over to any device and SYNK app. We do not guess or store your age, gender or personality. You can turn it off, download it or ask for deletion from the account screen at any time.',
   '가입하면 이메일과 비밀번호(암호화해 보관)를 로그인과 SYNK 서비스 제공에 쓰고, 계정 삭제 요청을 처리할 때까지 보관해요. 자세한 내용은': 'When you sign up, your email and password (stored encrypted) are used for sign-in and SYNK services and kept until your account deletion request is handled. See the',
-  '에 있어요.': 'for details.', '이미 계정이 있나요?': 'Already have an account?', '로그인하기': 'Sign in',
+  '에 있어요.': ' for details.', '이미 계정이 있나요?': 'Already have an account?', '로그인하기': 'Sign in',
   '비밀번호를 다시 정해요.': 'Reset your password.', '가입한 이메일로 새 비밀번호를 정하는 링크를 보내 드려요. Google로 가입했다면 비밀번호가 필요 없어요 — 아래 「로그인하기」로 돌아가 「Google로 로그인」을 눌러 주세요.': 'We will send a link to set a new password to the email you signed up with. If you signed up with Google you do not need a password — go back to “Sign in” below and choose “Sign in with Google”.',
   '재설정 메일 보내기': 'Send reset email', '비밀번호가 생각났나요?': 'Remembered your password?',
   // 제품 연결 화면
@@ -66,6 +66,7 @@ const WORDS = new Map(Object.entries({
 const PLACE = { '웹': 'the web', 'PC 앱': 'the PC app' }, THEME = { '낮': 'light', '밤': 'dark', '기기 설정': 'system' };
 const RULES = [
   [/^(.+) 님$/, (_, name) => name],
+  [/^(.+) · 즐겨찾는 앱$/, (_, state) => `${WORDS.get(state) || state} · Favorite`],
   [/^어서 오세요, (.+)님\.$/, (_, name) => `Welcome, ${name}.`],
   [/^입장 (\d\d\.\d\d)$/, (_, date) => `IN ${date}`],
   [/^(웹|PC 앱)에서 열었어요 · (.+)$/, (_, where, date) => `Opened on ${PLACE[where]} · ${date}`],

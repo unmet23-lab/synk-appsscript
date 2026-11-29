@@ -315,7 +315,7 @@ root.addEventListener('click',async event=>{
  if(action==='deck-front'){if(control.closest('.deck-card')?.hasAttribute('data-front'))return;deckFront=id;deckLayout(true);return;}
  if(action==='scroll-benefits')document.getElementById('benefit-collection')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   else if(action==='retry-account')await refreshBrowserAccount();
- else if(['save','favorite'].includes(action)){const before=library.read(),had=(action==='save'?before.saved:before.favorites).includes(id);if(dispatch({type:action,id}))notice(action==='save'?(had?'라이브러리에서 뺐어요.':'라이브러리에 담았어요.'):route().page==='benefits'?(had?'홈 고정을 풀었어요.':'홈에 고정했어요. 내 홈 선반에 나와요.'):(had?'즐겨찾기에서 뺐어요.':'즐겨찾기에 넣었어요.'));}
+ else if(['save','favorite'].includes(action)){const before=library.read(),had=(action==='save'?before.saved:before.favorites).includes(id);if(dispatch({type:action,id}))notice(action==='save'?(had?'라이브러리에서 뺐어요.':'라이브러리에 담았어요.'):route().page==='benefits'?(had?'홈 고정을 풀었어요.':'홈에 고정했어요. 내 홈 카드에 나와요.'):(had?'즐겨찾기에서 뺐어요.':'즐겨찾기에 넣었어요.'));}
  else if(action==='filter'){category=id;render();}
  else if(action==='collection-filter'){collection=id;render();}
  else if(action==='clear-search'){query='';category='all';collection='all';$('platform-search').value='';location.hash=searchRoute(route().page,'');render();}

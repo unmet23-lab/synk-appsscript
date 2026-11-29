@@ -583,6 +583,9 @@ body.launcher.is-home{--paper:#FED027;--surface:rgba(20,20,20,.07);--ink:#141414
 .deck .go-link:active{transform:scale(.97)}
 .deck .go-link[aria-disabled=true]{opacity:.6}
 .deck .launch-feedback{margin-top:10px;font-size:var(--t13);color:var(--danger)}
+/* 여는 데 실패한 안내 문단이 단추 칸을 넓혀 글 칸을 밀지 않게 한다(검수 account-lobby-20261129 A1) */
+.deck-txt>.go{max-width:min(46%,280px)}
+.deck .launch-feedback{line-height:1.5;text-wrap:pretty}
 /* WORLD 휴대폰 칸과 회사 공간은 장 안에서 종이 위에 선다 */
 .deck .deck-body:has(>.world-phone),.deck .deck-body:has(>.company-spaces){display:block;overflow:auto}
 .deck .world-phone{margin:0;padding:26px 28px;border:0;gap:24px;height:100%;align-items:center}
@@ -628,7 +631,7 @@ body:not(.is-home) .home-orb{display:none}
   .deck-strip{padding:0 14px;gap:9px}
   .deck-body{grid-template-rows:150px minmax(0,1fr)}
   .deck-txt{grid-template-columns:minmax(0,1fr)}
-  .deck-txt>.go{grid-column:1;grid-row:auto;margin-top:14px}
+  .deck-txt>.go{grid-column:1;grid-row:auto;margin-top:14px;max-width:none}
   .deck-txt{padding:16px 18px}
   .deck-txt h2{margin-top:10px;font-size:1.5rem}
   .deck-desc{margin-top:6px;font-size:.875rem}

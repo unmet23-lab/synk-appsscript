@@ -85,7 +85,7 @@ test('benefit detail reflects device save and favorite state without creating a 
   const library = normalizeLibrary({ saved: ['care'], favorites: ['care'] });
   const before = structuredClone(library), html = benefitDetail('care', 'http://localhost/', { library });
   assert.match(html, /data-action="save" data-id="care" aria-pressed="true"/);
-  assert.match(html, /data-action="favorite" data-id="care" aria-pressed="true">★ 홈에 고정됨</);assert.match(html, /고정하면 내 홈 선반에 나와요/);
+  assert.match(html, /data-action="favorite" data-id="care" aria-pressed="true">★ 홈에 고정됨</);assert.match(html, /고정하면 내 홈 카드에 나와요/);
   assert.match(html, /이 기기에 바로가기만 저장/);assert.doesNotMatch(html, /data-action="launch"/);
   assert.deepEqual(library, before);assert.deepEqual(library.recent, []);
   assert.match(benefitDetail('care', 'http://localhost/', { library: normalizeLibrary() }), /data-action="save" data-id="care" aria-pressed="false"/);
