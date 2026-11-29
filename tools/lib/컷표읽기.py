@@ -580,13 +580,11 @@ class 읽은표:
         return self.콘티그림(주인, 판값) if 주인 else 없는그림
 
     def 그림열쇠(self, 컷, 판값=None):
-        """그 컷 그 판의 콘티 그림이 다른 것과 같은지 견줄 열쇠 | None(모른다 — 그림이 없거나 적힌 파일이 없다). 파일이 있으면 내용 지문.
-        편 폴더를 모르는 실행만 적힌 글로 견준다. 편을 아는데 적힌 파일이 없으면 같은 글이어도 같은 그림이라 하지 않는다(GA5 — 걸림 쪽)."""
+        """그 컷 그 판의 콘티 그림이 다른 것과 같은지 견줄 열쇠 | None(모른다). 읽은 파일의 내용 지문만 열쇠다 —
+        그림이 없거나, 적힌 파일이 없거나, 편 폴더를 몰라 찾지 못했거나, 읽지 못하면 같은 글이어도 같은 그림이라 하지 않는다(걸림 쪽 · GA5 · 다시1 GA4)."""
         g = self.콘티그림(컷, 판값)
-        if g.경로 is not None:
-            지문 = 파일지문(g.경로)
-            return ("지문", 지문) if 지문 else ("경로", os.path.normcase(str(g.경로)))
-        return 그림열쇠(g.글, None) if g.어디서 == "칸" and self.편 is None else None
+        지문 = 파일지문(g.경로) if g.경로 is not None else None
+        return ("지문", 지문) if 지문 else None
 
     def 토막열쇠(self, 줄):
         return self.그림열쇠(줄.get("cut"), 판(줄))

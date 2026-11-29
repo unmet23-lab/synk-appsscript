@@ -1113,9 +1113,10 @@ def 관문결과검사(seq, 표경로, 컷들, 판수, 그림폴더=None):
             못봄.append(c); continue
         if 판정[c] != "그대로":
             고칠것.append(f"{c}({판정[c]})"); continue
-        g = 읽은.콘티그림(c)
-        if (g.경로 is not None and g.경로.stat().st_mtime > 때[c]) or (g.경로 is None and g.어디서 == "칸"):   # 적힌 파일을 옮기거나 지운 것도 검수가 본 그림이 아니다(GB4)
-            바뀜.append(c)
+        for 판값 in dict.fromkeys(읽은.판(d) for d in 읽은.토막(c)):   # 한 컷이 판을 둘 쓰면 판마다 그 판의 그림을 본다(다시1 GA1 · GA5)
+            g = 읽은.콘티그림(c, 판값)
+            if (g.경로 is not None and g.경로.stat().st_mtime > 때[c]) or (g.경로 is None and g.어디서 == "칸"):   # 적힌 파일을 옮기거나 지운 것도 검수가 본 그림이 아니다(GB4)
+                바뀜.append(c); break
     if not (못봄 or 고칠것 or 바뀜): return []
     등급 = "주의" if 판수 <= 2 else _경계등급(seq, 폴더)
     말 = []
@@ -2223,7 +2224,7 @@ def _감정토막(seq, 읽은=None):
         고름 = [d for d in 줄들 if _글있음(d.get("감정자리")) or id(d) in 가리킨]
         빈가리킴 = None in 가리킨 or any(id(d) in 가리킨 and not 읽은.사람있음(d, "컷") for d in 줄들)
         if 빈가리킴 or not 고름: 고름 = 줄들   # 가리킨 토막이 없거나 사람이 없으면 그 컷의 사람 토막을 다 본다(다른 토막에 감정자리가 있어도 — GB6)
-        고름 = [d for d in 고름 if 읽은.사람있음(d, "컷")]
+        고름 = [d for d in 고름 if 읽은.사람있음(d, "컷")] or [d for d in 줄들 if 읽은.사람있음(d, "컷")]   # 고른 토막에 사람이 없으면 그 컷의 사람 토막(다시1 GA2)
         if 고름: out[cut] = 고름
     return out
 

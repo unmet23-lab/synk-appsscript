@@ -437,3 +437,39 @@ print(json.dumps({"ga1": ga1, "ga2": ga2, "ga3": ga3, "ga4": list(ga4), "ga5": g
   assert.deepEqual(값.gb7, ['정지/A.png', '정지/B.png']);
   assert.ok(값.gb8[0].includes('망설임') && 값.gb8[1].includes('안도'), `GB8: ${JSON.stringify(값.gb8)}`);
 });
+
+test('GPT 다시 검수 영상읽은표-20261129-다시1 — 관문결과검사는 판마다, 사람 없는 토막에만 감정자리를 적어도 사람 토막을 재고, 폴더를 모르면 글 열쇠로 같은 그림이라 하지 않고, 받은 영상 색감은 토막의 판 그림과 견준다', 건너뜀, () => {
+  const 편 = 편폴더(['C1.png', 'C2.png', 'A.png', 'B.png', 'C3.png', 'C4.png']);
+  const 결과 = path.join(편, '검수', '굽기전_20261130-0100'); fs.mkdirSync(결과, { recursive: true });
+  fs.writeFileSync(path.join(결과, '결과.json'), JSON.stringify({ 컷별: ['C1', 'C2', 'C3', 'C4'].map((cut) => ({ cut, 판정: '그대로' })) }));
+  const 옛 = new Date(Date.now() - 3600e3); const 더옛 = new Date(Date.now() - 7200e3);
+  fs.utimesSync(path.join(결과, '결과.json'), 옛, 옛);
+  for (const n of ['C1.png', 'C2.png', 'A.png', 'C3.png', 'C4.png']) fs.utimesSync(path.join(편, '정지', n), 더옛, 더옛);   // B.png만 검수 뒤에 바뀌었다
+  const 받음 = path.join(편, '받음'); fs.mkdirSync(받음); for (const n of ['C1', 'C2', 'C2b', 'C3', 'C4']) fs.writeFileSync(path.join(받음, `${n}.mp4`), '');
+  const 값 = 파(String.raw`
+정지 = Path(편) / "정지"; 받음 = sys.argv[4]
+def 둘판(c, s):   # C2 첫 토막은 칸이 비고(폴더 C2.png), 둘째 토막만 판 C2b · B.png
+    i = s["detail"].index(c["C2"]); d = copy.deepcopy(c["C2"]); c["C2"]["시작그림"] = ""; d.update(판="C2b", 시작그림="정지/B.png"); s["detail"].insert(i + 1, d)
+s = 표(둘판); s["편"]["분야"] = "광고"
+ga1 = [g for 등급, g in m.관문결과검사(s, Path(편) / "컷표.json", ["C1", "C2", "C3", "C4"], 5)]
+def 사람없음(c, s):
+    i = s["detail"].index(c["C2"]); d = copy.deepcopy(c["C2"]); d.pop("감정자리"); c["C2"]["인물"] = []; s["detail"].insert(i + 1, d); s["사건"][0]["감정"] = "C1"
+t = k.열기(표(사람없음), 편, 정지); ga2 = [[c, n] for c, d, n, 여럿 in m.감정토막들(t) if c == "C2"]
+같은 = {"크기": "클로즈", "높이": "눈높이", "방향": "정면"}
+def 같은글(c, s): c["C1"]["시작그림"] = c["C2"]["시작그림"] = "정지/없는.png"; c["C2"]["같은판"] = "한 방"; c["C1"]["앵글"].update(같은); c["C2"]["앵글"].update(같은)
+ga4 = [w for g, w, t2 in m.앵글검사(표(같은글)) if g == "걸림" and "앵글이 앞 컷" in t2]
+class 그림판:
+    def __init__(self, 이름): self.이름 = 이름
+읽힌.clear(); m.그림읽기 = lambda p: (읽힌.append(Path(p).name), 그림판(Path(p).name))[1]; m.한장 = lambda clip, t: 그림판(Path(clip).name)
+m.색감잰값 = lambda rgb: dict(검정=0.0, 밝음=50.0, 대비=50.0, 채도=10.0, 따뜻함=0.0, 나눔=0.0) if rgb.이름 != "B.png" else dict(검정=0.0, 밝음=90.0, 대비=50.0, 채도=10.0, 따뜻함=0.0, 나눔=0.0)
+def 판둘(c, s): 둘판(c, s); c["C2"]["시작그림"] = "정지/A.png"
+r = m.결과(); m.색감항목(표(판둘), r, None, None, 받음, "", 폴더=Path(편))
+ga3 = [읽힌[:], [x["컷"] for x in r.항목들 if x["등급"] == "확인" and "시작 그림" in x["글"]]]
+print(json.dumps({"ga1": ga1, "ga2": ga2, "ga4": ga4, "ga3": ga3}, ensure_ascii=False))
+`, 편, 받음);
+  assert.equal(값.ga1.length, 1); assert.match(값.ga1[0], /검수 뒤에 시작 그림이 바뀐 컷 C2/, '다시1 GA1 · GA5 — 둘째 판의 그림까지 본다');
+  assert.deepEqual(값.ga2, [['C2', 2]], '다시1 GA2 — 감정자리 토막에 사람이 없으면 그 컷의 사람 토막');
+  assert.deepEqual(값.ga4, ['C2'], '다시1 GA4 — 폴더를 모르면 같은 글이어도 같은 그림이 아니다');
+  assert.ok(값.ga3[0].includes('A.png') && 값.ga3[0].includes('B.png'), `다시1 GA3 — 받은 영상 색감 기준은 판마다: ${JSON.stringify(값.ga3)}`);
+  assert.deepEqual(값.ga3[1], ['C2'], '둘째 판(B.png와 다른 색)만 벗어남 확인');
+});
