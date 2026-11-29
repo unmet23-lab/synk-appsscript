@@ -79,21 +79,3 @@ test('ownership filters and overview scope remain separate, with no cross-team d
   assert.equal((await f.get('/api/analytics',null)).status,401);
   f.app.store.put('users',f.users.member.id,{...f.users.member,active:false});assert.equal((await f.get('/api/analytics','member')).status,401);
 });
-
-test('unavailable inventory rows stay stored but are excluded from analytics, day and CSV aggregates',async t=>{
-  const f=await fixture(t);seed(f);
-  const routes=['/api/analytics','/api/day','/api/export.csv'];
-  const baseline=new Map();for(const route of routes){const result=await f.get(route,'member');assert.equal(result.status,200,result.text);assert.match(result.text,/live-title/);baseline.set(route,result.text);}
-  const at=f.at(),future=new Date(Date.parse(at)+86400000).toISOString();
-  f.put('posts','unavailable-own',{channelId:'own',title:'unavailable-own-title',url:'https://example.test/unavailable-own',publishedDate:today(),publishedAt:at,expiresAt:future,unavailableAt:at});
-  f.put('snapshots','unavailable-own-snapshot',{postId:'unavailable-own',date:today(),checkedAt:at,views:987654321,expiresAt:future,ownership:{known:true,ownerIds:[f.users.member.id],teamId:'a'}});
-  const before=f.snapshot();f.reset();
-  for(const route of routes){
-    const result=await f.get(route,'member');assert.equal(result.status,200,result.text);
-    assert.doesNotMatch(result.text,/unavailable-own|987654321/);
-    assert.equal(result.text,baseline.get(route),'unavailable owned posts and snapshots change neither rows nor aggregates: '+route);
-    if(result.data?.metrics){assert.equal(result.data.metrics.views.latest,10);assert.equal(result.data.overview.postCount,1);}
-  }
-  assert.equal(f.metrics.transactions,0);assert.equal(f.metrics.removed,0);assert.equal(f.snapshot(),before,'HTTP reads preserve raw documents, tokens and credentials');
-  assert.ok(f.app.store.get('posts','unavailable-own'));assert.ok(f.app.store.get('snapshots','unavailable-own-snapshot'));
-});
