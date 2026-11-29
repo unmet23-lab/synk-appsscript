@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>{{제목}}</title>
+<!-- 큰 숫자는 Inter Tight: DM Mono의 0에는 빗금이 있어 「4Ø」로 읽힌다.
+     초보용 자료 한 장의 틀. tools/자료PDF.js가 글꼴 · 쪽을 채워 Chrome으로 PDF를 굽는다.
+     쪽은 540×960 CSS px(9:16). 휴대폰 화면 비율이라 폭에 맞춰 열면 쪽 하나가 화면 하나다.
+     첫 장 PNG는 2배로 찍어 1080×1920(인스타 스토리 규격)이 된다.
+     글자 역할: 제목 SUIT 800 · 본문 SUIT 500~600 · 숫자와 단계 번호 DM Mono · 프롬프트 DM Mono(한글은 SUIT) · 채널 이름과 주소 Inter Tight.
+     색 역할: 채널 면 하나(표지 · 끝 띠) · 표시 색 하나(누를 곳 상자 · 화살표 · 단계 번호) · 먹과 흰색. 밑줄 · 형광펜 · 점 무늬는 쓰지 않는다. -->
+<!--글꼴--><style data-틀-글꼴>/* 틀을 바로 열어 볼 때 쓰는 정본 SUIT. 굽기는 이 블록을 통째로 data URI 글꼴(SUIT · DM Mono · Inter Tight)로 바꾼다 */
+@font-face{font-family:'SUIT Variable';font-weight:100 900;font-display:swap;src:url('../../../브랜드_폰트/SUIT/SUIT-Variable.woff2') format('woff2-variations');}</style><!--/글꼴-->
+<style>
+@page { size: 540px 960px; margin: 0; }
+:root {
+  --ink: #0A0A0A; --ink-2: #33363D; --line: #D9DCE3; --paper: #FFFFFF; --well: #F2F3F5;
+  --f-text: 'Inter Tight', 'SUIT Variable', 'Malgun Gothic', sans-serif;
+  --f-ko: 'SUIT Variable', 'Malgun Gothic', sans-serif;
+  --f-mono: 'DM Mono', 'SUIT Variable', 'Malgun Gothic', monospace;
+  /* 프롬프트: 라틴 글자 · 숫자 · 기호는 DM Mono, 한글 · 빈칸 · 문장부호는 SUIT. DM Mono의 넓은 빈칸이 한글 사이에 끼면 글이 띄엄띄엄 보인다 */
+  --f-prompt: 'Prompt Mono', 'SUIT Variable', 'Malgun Gothic', monospace;
+  --f-latin: 'Inter Tight', 'SUIT Variable', sans-serif;
+}
+/* synkbrief — 청금석 면 · 흰 글자(SNS 키트 §4 brief) */
+body[data-channel="synkbrief"] {
+  --field: #3D6BC9; --on-field: #FFFFFF; --field-soft: #C5D6F5;
+  --deep: #24448C; --mark: #3D6BC9; --mark-edge: #FFFFFF;
+  --tag-bg: #3D6BC9; --tag-ink: #FFFFFF; --win-bar: #C5D6F5; --win-ink: #0A0A0A;
+  --num: #FFFFFF; --unit: #C5D6F5;
+  --end-bg: #FFFFFF; --end-ink: #0A0A0A; --end-acc: #24448C; --end-rule: #0A0A0A;
+}
+/* yuhobuilds — 검정 면 · 흰 글자 · 버터 강조(SNS 키트 §4 builds) */
+body[data-channel="yuhobuilds"] {
+  --field: #0A0A0A; --on-field: #FFFFFF; --field-soft: #FFEBB0;
+  --deep: #7E5A10; --mark: #F5C445; --mark-edge: #0A0A0A;
+  --tag-bg: #F5C445; --tag-ink: #0A0A0A; --win-bar: #F5C445; --win-ink: #0A0A0A;
+  --num: #F5C445; --unit: #FFFFFF;
+  --end-bg: #0A0A0A; --end-ink: #FFFFFF; --end-acc: #F5C445; --end-rule: #0A0A0A;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #E7E8EC; }
+body { font-family: var(--f-text); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.pg {
+  position: relative; width: 540px; height: 960px; overflow: hidden;
+  padding: 30px 30px 30px; display: flex; flex-direction: column;
+  background: var(--paper); page-break-after: always; break-after: page;
+}
+.pg > * { flex-shrink: 0; } /* 줄어들어 글이 몰래 잘리지 않게. 넘치면 쪽 검사가 잡는다 */
+.end-only .tries { margin-top: 6px; }
+.pg:last-child { page-break-after: auto; break-after: auto; }
+@media screen { .pg { margin: 0 auto 24px; } }
+
+/* 머리줄 */
+.head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; }
+.chan { font-family: var(--f-latin); font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+.paper .chan { color: var(--deep); }
+.count { font-family: var(--f-ko); font-weight: 700; font-size: 15px; color: var(--ink-2); }
+.count .n, .n { font-family: var(--f-mono); font-weight: 500; letter-spacing: 0.02em; }
+.sample { position: absolute; top: 0; right: 30px; background: #0A0A0A; color: #FFFFFF;
+  font-family: var(--f-ko); font-weight: 700; font-size: 12px; padding: 5px 10px 6px; border-radius: 0 0 6px 6px; }
+body[data-channel="yuhobuilds"] .cover .sample { background: #FFFFFF; color: #0A0A0A; }
+
+/* 표지: 결과 전후 */
+.cover { background: var(--field); color: var(--on-field); }
+.cover .chan { color: var(--on-field); }
+.cover .count { color: var(--field-soft); }
+.title { font-family: var(--f-text); font-weight: 800; font-size: 34px; line-height: 1.22; letter-spacing: -0.025em; margin: 6px 0 8px; word-break: keep-all; }
+.tool { font-family: var(--f-text); font-weight: 600; font-size: 17px; color: var(--field-soft); margin: 0 0 18px; }
+.pair { display: flex; gap: 16px; }
+.pair figure { margin: 0; flex: 1 1 0; min-width: 0; }
+.ba-tag { display: inline-block; font-family: var(--f-ko); font-weight: 800; font-size: 15px; padding: 3px 9px 4px; border-radius: 5px; margin-bottom: 8px;
+  border: 1.5px solid var(--field-soft); color: var(--field-soft); }
+.ba-tag.after { background: var(--on-field); color: var(--field); border-color: var(--on-field); }
+.ba-frame { background: var(--well); border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.ba-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pair figcaption { font-family: var(--f-text); font-weight: 600; font-size: 16px; line-height: 1.35; margin-top: 8px; word-break: keep-all; }
+.same { font-family: var(--f-text); font-weight: 600; font-size: 15px; color: var(--field-soft); margin: 0 0 10px; }
+.big { margin-top: auto; display: flex; align-items: flex-end; gap: 14px; border-top: 1.5px solid var(--field-soft); padding-top: 14px; }
+.big .val { font-family: var(--f-latin); font-weight: 600; font-size: 88px; line-height: 0.9; color: var(--num); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.big .unit { font-family: var(--f-ko); font-weight: 800; font-size: 30px; color: var(--unit); margin-left: 2px; }
+.big .what { font-family: var(--f-text); font-weight: 600; font-size: 17px; line-height: 1.35; padding-bottom: 4px; word-break: keep-all; }
+.need { font-family: var(--f-text); font-weight: 500; font-size: 15px; margin: 14px 0 0; color: var(--on-field); }
+.need b { font-weight: 800; margin-right: 6px; }
+
+/* 쪽 제목 */
+.h2 { font-family: var(--f-text); font-weight: 800; font-size: 28px; letter-spacing: -0.02em; margin: 0 0 18px; }
+.lead { font-family: var(--f-text); font-weight: 500; font-size: 16px; line-height: 1.5; color: var(--ink-2); margin: -8px 0 18px; }
+
+/* 단계 */
+.steps { display: flex; gap: 20px; flex: 1 1 auto; min-height: 0; }
+.steps.col { flex-direction: column; }
+.step { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.step.side { flex-direction: row; gap: 20px; align-items: flex-start; }
+.step.side .say { padding-top: 4px; }
+.step .no { display: inline-block; align-self: flex-start; background: var(--tag-bg); color: var(--tag-ink); font-family: var(--f-mono); font-weight: 500; font-size: 18px;
+  padding: 3px 8px 4px; border-radius: 5px; margin-bottom: 10px; letter-spacing: 0.02em; }
+.shot { position: relative; border: 1.5px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--well); flex: 0 0 auto; }
+.shot img { display: block; width: 100%; height: 100%; }
+.say { font-family: var(--f-text); font-weight: 600; font-size: 19px; line-height: 1.45; margin: 12px 0 0; word-break: keep-all; color: var(--ink); }
+.step.side .say { font-size: 22px; margin-top: 10px; }
+.mk-box { position: absolute; border: 3.5px solid var(--mark); border-radius: 7px; box-shadow: 0 0 0 2px var(--mark-edge); }
+.mk-arrow { position: absolute; width: 48px; height: 48px; overflow: visible; }
+
+/* 도구 칸(yuhobuilds 도구 소개 편) */
+.rows { margin: 0; }
+.row { border-top: 1.5px solid var(--line); padding: 14px 0 16px; }
+.row dt { font-family: var(--f-ko); font-weight: 800; font-size: 15px; color: var(--deep); margin-bottom: 6px; }
+.row dd { margin: 0; font-family: var(--f-text); font-weight: 600; font-size: 18px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.row dd .url { font-family: var(--f-latin); font-weight: 600; }
+
+/* 프롬프트 창 */
+.win { border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
+.win-bar { background: var(--win-bar); color: var(--win-ink); border-bottom: 2px solid var(--ink); padding: 7px 14px 8px;
+  font-family: var(--f-ko); font-weight: 800; font-size: 14px; }
+.prompt { margin: 0; padding: 14px 16px 16px; background: #FFFFFF; color: var(--ink);
+  font-family: var(--f-prompt); font-weight: 400; font-size: 17px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal;
+  -webkit-user-select: text; user-select: text; }
+.swap { font-family: var(--f-text); font-weight: 500; font-size: 16px; line-height: 1.5; margin: -4px 0 16px; word-break: keep-all; }
+.swap b { font-family: var(--f-ko); font-weight: 800; color: var(--deep); margin-right: 6px; }
+.tries { border-left: 4px solid var(--mark); padding: 4px 0 4px 14px; margin: 4px 0 0; }
+.tries p { margin: 0; font-family: var(--f-text); font-weight: 700; font-size: 18px; line-height: 1.45; word-break: keep-all; }
+.tries .memo { font-weight: 500; font-size: 15.5px; color: var(--ink-2); margin-top: 4px; }
+
+/* 끝 띠 */
+.end { margin: auto -30px -30px; padding: 22px 30px 26px; background: var(--end-bg); color: var(--end-ink); border-top: 2px solid var(--end-rule); }
+.end .more { font-family: var(--f-text); font-weight: 700; font-size: 20px; margin: 0 0 14px; }
+.end .more .url { font-family: var(--f-latin); font-weight: 700; color: var(--end-acc); }
+.end .sign { display: flex; align-items: center; justify-content: space-between; }
+.end .sign img { height: 30px; width: auto; display: block; }
+.end .sign .chan { color: var(--end-ink); }
+</style>
+</head>
+<body data-channel="{{채널}}">
+<!--쪽들-->
+<script>
+/* 굽기 전에 Chrome 안에서 부른다: 프롬프트 쪽이 넘치면 끝 띠를 새 쪽으로 옮기고, 쪽마다 넘침 · 깨진 그림 · 서체를 잰다. */
+window.자료맞추기 = async function () {
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+  const 넘침 = (pg) => {
+    const pr = pg.getBoundingClientRect(); const 안 = [];
+    pg.querySelectorAll('*').forEach(e => {
+      const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return;
+      const 끝띠 = e.closest('.end');
+      const 아래 = 끝띠 ? pr.bottom + 0.5 : pr.bottom - 24;
+      if (r.bottom > 아래 || r.right > pr.right + 0.5 || r.left < pr.left - 0.5) 안.push(e);
+    });
+    return 안;
+  };
+  // 끝 띠가 비좁으면 새 쪽으로
+  const 끝 = document.querySelector('.end');
+  if (끝) {
+    const pg = 끝.closest('.pg');
+    const 위것 = [...pg.children].filter(c => c !== 끝 && !c.classList.contains('sample'));
+    const 끝위 = 끝.getBoundingClientRect().top;
+    const 겹침 = 위것.some(c => c.getBoundingClientRect().bottom > 끝위 - 12) || 넘침(pg).length;
+    if (겹침) {
+      const 새 = document.createElement('section');
+      새.className = 'pg paper end-only';
+      const 머리 = pg.querySelector('.head'); if (머리) 새.appendChild(머리.cloneNode(true));
+      const 표 = pg.querySelector('.sample'); if (표) 새.appendChild(표.cloneNode(true));
+      const 시도 = pg.querySelector('.tries'); if (시도) 새.appendChild(시도); // 몇 번 만에 나왔는지는 끝 띠와 함께 옮긴다
+      새.appendChild(끝);
+      pg.after(새);
+    }
+  }
+  const 쪽들 = [...document.querySelectorAll('.pg')];
+  const 문제 = [];
+  쪽들.forEach((pg, i) => {
+    const 밖 = 넘침(pg);
+    const 글 = 밖.filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
+      .map(e => e.textContent.trim().slice(0, 24));
+    if (밖.length) 문제.push(`${i + 1}쪽 넘침: ${글.length ? 글.slice(0, 3).join(' / ') : 밖.length + '개 요소'}`);
+    pg.querySelectorAll('.win, .prompt, .say, .title, .ba-frame, .shot').forEach(e => {
+      if (e.scrollHeight > e.clientHeight + 2 && getComputedStyle(e).overflow !== 'visible') 문제.push(`${i + 1}쪽 잘림: ${e.textContent.trim().slice(0, 24)}`);
+    });
+    pg.querySelectorAll('img').forEach(im => { if (!im.naturalWidth) 문제.push(`${i + 1}쪽 깨진 그림: ${im.getAttribute('src').slice(-60)}`); });
+    const 제목 = pg.querySelector('.title');
+    if (제목) { const 줄 = Math.round(제목.getBoundingClientRect().height / parseFloat(getComputedStyle(제목).lineHeight)); if (줄 > 2) 문제.push(`제목이 ${줄}줄(두 줄까지)`); }
+  });
+  const 로드됨 = [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, '')))];
+  ['SUIT Variable', 'DM Mono', 'Inter Tight'].forEach(f => { if (!로드됨.includes(f)) 문제.push('로드 안 된 서체: ' + f); });
+  const 위치 = 쪽들.map(pg => { const r = pg.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; });
+  return { 쪽수: 쪽들.length, 문제, 로드됨, 위치 };
+};
+</script>
+</body>
+</html>

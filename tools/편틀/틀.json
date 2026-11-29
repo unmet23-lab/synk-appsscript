@@ -7,7 +7,10 @@
     "tsconfig.json",
     "eslint.config.mjs",
     "src/index.ts",
-    "src/lib/fonts.ts"
+    "src/lib/fonts.ts",
+    "src/lib/Ending.tsx",
+    "public/ending/synkbrief.wav",
+    "public/ending/yuhobuilds.wav"
   ],
   "글꼴": {
     "public/fonts/SUIT-Variable.woff2": "docs/브랜드_폰트/SUIT/SUIT-Variable.woff2",
@@ -25,6 +28,11 @@
   "적용": {
     "synkbrief": "20261115",
     "LAB": "20261116"
+  },
+  "더함": {
+    "src/lib/Ending.tsx": "20261201",
+    "public/ending/synkbrief.wav": "20261201",
+    "public/ending/yuhobuilds.wav": "20261201"
   },
   "예외": {},
   "다른틀": {

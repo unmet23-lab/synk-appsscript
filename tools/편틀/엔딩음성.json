@@ -1,0 +1,11 @@
+{
+  "note": "synkbrief · yuhobuilds 고정 엔딩 말(2026-11-27, 유호님 「마지막에는 ai활용은 이곳에서 같은 느낌의 엔딩」 · 시안 승인 「시안대로 바꿔」). 두 채널 진행 목소리와 같은 범수(ssfm-v30 · 1.12배 · −17 LUFS). 굽기: node tools/나레이션굽기.mjs tools/편틀/엔딩음성.json --굽기 → .tmp/편틀_엔딩음성/<id>.wav 를 tools/편틀/public/ending/<id>.wav 로 옮긴다. 화면 글은 영문 계정 이름, 읽는 글은 한글 소리.",
+  "voice": { "id": "tc_5c3c52cb5827e00008dd7f3b", "name": "범수" },
+  "defaults": { "model": "ssfm-v30", "lang": "ko", "emotion": "normal", "intensity": 1, "tempo": 1.12, "seed": 1201, "lufs": -17 },
+  "out": "../../.tmp/편틀_엔딩음성",
+  "trim": "both",
+  "lines": [
+    { "id": "synkbrief", "text": "AI 활용은, 싱크브리프에서.", "show": "AI 활용은, synkbrief에서" },
+    { "id": "yuhobuilds", "text": "AI로 만드는 건, 유호빌즈에서.", "speed": 1.1, "show": "AI로 만드는 건, yuhobuilds에서" }
+  ]
+}

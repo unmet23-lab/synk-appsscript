@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<rect width="390" height="844" fill="#EEF0F3"/>
+<line x1="0" y1="0" x2="390" y2="844" stroke="#D3D7DF" stroke-width="2"/><line x1="390" y1="0" x2="0" y2="844" stroke="#D3D7DF" stroke-width="2"/>
+<rect x="0" y="0" width="390" height="64" fill="#E2E5EB"/>
+<rect x="16" y="560" width="220" height="190" rx="12" fill="#FFFFFF" stroke="#C3C8D2" stroke-width="2"/><rect x="30" y="580" width="190" height="40" rx="6" fill="#E2E5EB"/><text x="125" y="607" font-family="Malgun Gothic, sans-serif" font-size="18" font-weight="700" fill="#3a3f4b" text-anchor="middle">카메라</text><rect x="30" y="632" width="190" height="40" rx="6" fill="#F4F5F8"/><text x="125" y="659" font-family="Malgun Gothic, sans-serif" font-size="18" font-weight="500" fill="#5b6070" text-anchor="middle">사진</text><rect x="30" y="684" width="190" height="40" rx="6" fill="#F4F5F8"/><text x="125" y="711" font-family="Malgun Gothic, sans-serif" font-size="18" font-weight="500" fill="#5b6070" text-anchor="middle">파일</text><rect x="16" y="764" width="358" height="56" rx="12" fill="#FFFFFF" stroke="#C3C8D2" stroke-width="2"/><rect x="26" y="772" width="40" height="40" rx="8" fill="#E2E5EB"/><path d="M46 782v20M36 792h20" stroke="#3a3f4b" stroke-width="3"/><rect x="324" y="772" width="40" height="40" rx="8" fill="#3a3f4b"/><path d="M344 802v-20M335 790l9-9 9 9" stroke="#fff" stroke-width="3" fill="none"/>
+<rect x="45" y="330" width="300" height="150" rx="10" fill="#FFFFFF" stroke="#C3C8D2" stroke-width="2"/>
+<text x="195" y="385" font-family="Malgun Gothic, sans-serif" font-size="34" font-weight="800" fill="#3a3f4b" text-anchor="middle">자리 그림</text>
+<text x="195" y="425" font-family="Malgun Gothic, sans-serif" font-size="22" font-weight="600" fill="#5b6070" text-anchor="middle">「+」를 누른 뒤 메뉴</text>
+<text x="195" y="455" font-family="Malgun Gothic, sans-serif" font-size="18" font-weight="500" fill="#7a8090" text-anchor="middle">실제 편: 앱 화면 캡처</text>
+</svg>
