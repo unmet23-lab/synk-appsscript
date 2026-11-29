@@ -20,7 +20,7 @@ const 받은샷 = new Set(getStaticFiles().map((f) => f.name));
 const CutLayer: React.FC<{ c: Cut }> = ({ c }) => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
-  const z = (c.zoom ?? 1) * interpolate(t, [0, c.len], [1, 1.12], { ...clamp, easing: Easing.inOut(Easing.quad) });
+  const z = (c.zoom ?? 1) * interpolate(t, [0, c.len], [1, 1 + (c.push ?? 0.12)], { ...clamp, easing: Easing.inOut(Easing.quad) });
   const sk = c.shake != null ? c.shake - c.at : null;
   const dx = sk != null && t >= sk && t < sk + 0.4 ? Math.sin(t * 70) * 9 * (1 - (t - sk) / 0.4) : 0;
   return (
@@ -49,7 +49,7 @@ const Head: React.FC = () => {
   const frame = useCurrentFrame();
   if (frame < fr(HEAD.at) || frame >= fr(HEAD.to)) return null;
   const p = pop(frame, HEAD.at);
-  const p3 = pop(frame, HEAD.at + 0.45);
+  const p3 = pop(frame, HEAD.at); // 11-29: 셋째 줄도 함께 띄운다 — 0.45초 늦게 뜨면 1.4초만 보여 읽기에 모자람(화면글검사)
   const o = interpolate(frame, [fr(HEAD.to) - 5, fr(HEAD.to)], [1, 0], clamp);
   return (
     <div style={{ position: 'absolute', left: 60, right: 60, top: 270, textAlign: 'center', opacity: o, transform: `scale(${0.9 + 0.1 * p})` }}>
@@ -63,13 +63,13 @@ const Head: React.FC = () => {
 };
 
 // 위 한 줄 — 짙은 띠(어디 · 무슨 일인지 칸 사이를 잇는다)
-const Band: React.FC<{ b: { at: number; to: number; t: string; top?: number } }> = ({ b }) => {
+const Band: React.FC<{ b: { at: number; to: number; t: string; top?: number; safe?: boolean } }> = ({ b }) => {
   const frame = useCurrentFrame();
   if (frame < fr(b.at) || frame >= fr(b.to)) return null;
   const p = pop(frame, b.at);
   return (
-    <div style={{ position: 'absolute', left: 0, right: 0, top: b.top ?? 285, textAlign: 'center', opacity: Math.min(1, p * 1.5), transform: `translateY(${(1 - p) * -12}px)` }}>
-      <div style={{ display: 'inline-block', background: 'rgba(28,24,40,0.86)', border: '4px solid #FFF8EC', borderRadius: 22, padding: '10px 30px 14px', fontFamily: EN, fontWeight: 800, fontSize: 54, color: '#FFF8EC', lineHeight: 1.2, whiteSpace: 'nowrap' }}>{b.t}</div>
+    <div style={{ position: 'absolute', left: b.safe ? 65 : 0, right: b.safe ? 160 : 0, top: b.top ?? 285, textAlign: 'center', opacity: Math.min(1, p * 1.5), transform: `translateY(${(1 - p) * -12}px)` }}>
+      <div style={{ display: 'inline-block', background: 'rgba(28,24,40,0.86)', border: '4px solid #FFF8EC', borderRadius: 22, padding: '10px 30px 14px', fontFamily: EN, fontWeight: 800, fontSize: b.safe ? 48 : 54, color: '#FFF8EC', lineHeight: 1.2, whiteSpace: 'nowrap' }}>{b.t}</div>
     </div>
   );
 };
@@ -81,7 +81,8 @@ const End: React.FC = () => {
   return (
     <div style={{ position: 'absolute', left: 50, right: 165, top: 330, textAlign: 'center', transform: `scale(${0.85 + 0.15 * p})`, opacity: Math.min(1, p * 1.5) }}>
       <div style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 34, padding: '16px 30px 20px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)' }}>
-        <div style={{ fontFamily: EN, fontWeight: 900, fontSize: 60, color: INK, lineHeight: 1.16, whiteSpace: 'nowrap' }}>{END.l2 ? `${END.l1} ${END.l2}` : END.l1}</div>
+        <div style={{ fontFamily: EN, fontWeight: 900, fontSize: 60, color: INK, lineHeight: 1.16, whiteSpace: 'nowrap' }}>{END.l1}</div>
+        {END.l2 ? <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 44, color: '#2F4BA0', lineHeight: 1.25, marginTop: 6, whiteSpace: 'nowrap' }}>{END.l2}</div> : null}
       </div>
     </div>
   );

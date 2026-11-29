@@ -1,0 +1,16 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+WORLD (same in every panel): late at night at the end of a Korean city bus line, a quiet grassy hillside on the edge of the city, under a deep navy night sky with ONE broad soft milky-way band of pale felt and a FEW big clear felt stars (no dense specks). Match the felt look, colours and light of the attached reference panel exactly.
+
+Attached images in order: (1) a panel from the same short (felt bus, driver, wooden bus-stop post, grass, night sky) — match its world, felt texture and warm-vs-navy light.
+
+SCENE:
+A felt Korean road direction sign standing alone at the dark roadside, seen from a slightly low angle, lit warmly from the lower left by the bus headlights. It is the classic Korean blue road sign shape: a rectangular blue felt board with a thin white felt border on two grey felt posts, made of felt and wool like everything else. On the sign, in big clean white felt letters, exactly this text and nothing else:
+- top line, very large: 파주
+- under it, smaller: Paju
+- bottom line, medium: ↑ 서울 Seoul
+The Korean letters must be correct and crisp: 파주 and 서울. The sign fills the middle of the image, from about 25% to 62% of the height, centred. Behind it the dark grassy hill and the navy sky with the milky-way band. The bottom 35% of the image is calm dark grass and the edge of a dark road, plain. Keep the TOP 22% calm and plain (soft out-of-focus night sky).
+
+No characters in this panel. Everything is needle-felt and wool craft, no glossy realistic surfaces. No other text, letters, numbers or symbols anywhere besides the sign text above. No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no star-field of tiny dots).
