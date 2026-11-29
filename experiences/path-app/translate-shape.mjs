@@ -29,20 +29,51 @@ const fault = (code) => Object.assign(new Error(code), { code });
 const plain = (v) => { if (v === null || typeof v !== 'object' || Array.isArray(v)) return false; const p = Object.getPrototypeOf(v); return p === null || Object.getPrototypeOf(p) === null; };
 const exactKeys = (v, keys) => plain(v) && Object.keys(v).length === keys.length && keys.every((k) => Object.hasOwn(v, k));
 const chars = (s) => [...s].length;
-// 줄에 남기지 않는 글자: 제어 문자, 폭 없는 글자, 양방향 덮어쓰기. 화면에 안 보이는 글자로 지시를 숨기지 못하게 한다.
-const HIDDEN_SRC = '[\\u0000-\\u001F\\u007F-\\u009F\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF]';
-const hasHidden = (s) => new RegExp(HIDDEN_SRC).test(s);
+// 줄에 남기지 않는 글자: 제어 문자, 폭 없는 글자, 양방향 덮어쓰기, 소프트 하이픈 · 결합 연결자 · 변형 선택자 · 채움 글자 · 태그 문자.
+// 화면에 안 보이는 글자로 지시를 숨기거나 번호를 쪼개 가리기를 피하지 못하게 한다(u 플래그로 쓴다).
+export const HIDDEN_SRC = '[\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u034F\\u061C\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\u{E0000}-\\u{E0FFF}]';
+const hasHidden = (s) => new RegExp(HIDDEN_SRC, 'u').test(s);
+/** 전각 숫자 · 라틴 글자를 반각으로(「АБ１２３４５６７８」). 위 첨자 같은 다른 숫자 꼴은 바꾸지 않는다. */
+export const halfWidth = (s) => String(s).replace(/[０-９Ａ-Ｚａ-ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
 // 탭 · 세로 탭 · 쪽 넘김은 지우지 않고 빈칸으로 바꾼다(표의 칸 사이). 붙여 넣은 글과 모델 출력에 똑같이 쓴다.
 const cellSpaces = (s) => s.replace(/[\t\v\f]+/g, ' ');
 
-/* ── 등록번호 가리기 ──
- * 몽골 주민등록번호(регистрийн дугаар): 글자 두 자 + 숫자 여덟 자. 키릴 대소문자와 Ө · Ү · Ё, 글자 인식이 내는 모양이 같은 라틴 글자,
- * 글자와 숫자 사이의 빈칸 · 줄표(양옆 빈칸 세 자까지, 「АБ - 12345678」)를 받는다. 앞이 다른 글자나 숫자에 붙어 있거나 숫자가 여덟 자를 넘으면 번호로 보지 않는다.
- * 뒤에 붙은 글자는 막지 않는다(「АБ12345678로」 · 「АБ12345678тай」 같은 조사 · 어미). 덜 가리기보다 더 가리는 쪽을 고른다.
+/* ── 등록번호 가리기 ── 덜 가리기보다 더 가리는 쪽을 고른다(설계 검토 path-shapes-company-20261130).
+ * 몽골 주민등록번호(регистрийн дугаар): 글자 두 자 + 숫자 여덟 자. 키릴 대소문자와 Ө · Ү · Ё, 글자 인식이 내는 모양이 같은 라틴 글자를 받는다.
+ * - 붙은 꼴: 글자 둘 + 글자 · 숫자가 아닌 것 세 자까지(빈칸 · 줄표 · № · : · / · 괄호 …) + 숫자 여덟. 늘 가린다.
+ * - 느슨한 꼴: 글자 사이에 빈칸 · 점 하나, 숫자 사이에 빈칸 · 줄표 하나씩(「А Б 1234 5678」). 숫자 여덟 자가 생년월일 꼴(달 01~12 · 21~32, 날 01~31)일 때만 가린다.
+ * - 앞에 키릴 · 라틴 글자나 숫자가 붙어 있으면 번호로 보지 않는다. 한글 같은 다른 글자 뒤(「등록번호АБ…」)와 붙여 쓴 꼬리표 РД · RD 뒤(「РДАБ…」)는 가린다.
+ * - 뒤는 숫자만 막는다. 조사 · 어미 · 글자 · 위 첨자가 붙어도 가린다(「АБ12345678로」 · 「АБ12345678¹」). 숫자가 여덟 자를 넘으면 번호가 아니다.
+ * - 가리기 전에 숨은 글자를 지우고 전각 숫자를 반각으로 본다. 번호가 있으면 그렇게 바꾼 줄을 낸다.
+ * - 한 줄이 혼자 선 글자 둘로 끝나고 다음 줄이 숫자 여덟 자로 시작하면(표를 칸마다 줄로 복사한 글) 다음 줄의 숫자를 가린다.
  * 자리표는 언어에 매이지 않는 번호 토큰(⟦R1⟧ …)이다. ⟦R0⟧은 서버가 찾은 번호(되돌릴 값이 없다). */
 const RD_LETTER = '[А-ЯЁӨҮа-яёөүABCEHKMOPTXYaceopxy]';
-const RD_SRC = `(?<![\\p{L}\\p{N}⟦])(${RD_LETTER}{2})(?:\\s{0,3}[-‐‑–—]\\s{0,3}|\\s{1,3})?(\\d{8})(?![\\p{N}⟧])`;
-const rdRe = () => new RegExp(RD_SRC, 'gu');
+const RD_BEFORE = '(?:(?<![\\p{Script=Cyrillic}\\p{Script=Latin}\\d⟦])|(?<=(?<![\\p{Script=Cyrillic}\\p{Script=Latin}])(?:РД|PД|RD)))';
+const RD_SEP = '[^\\p{L}\\p{N}⟦⟧]{0,3}';
+const RD_TIGHT = `${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}(\\d{8})(?!\\d)`;
+const RD_LOOSE = `${RD_BEFORE}(${RD_LETTER}[ .]?${RD_LETTER})${RD_SEP}(\\d(?:[ \\u00A0\\p{Pd}]?\\d){7})(?!\\d)`;
+const tightRe = () => new RegExp(RD_TIGHT, 'gu');
+const looseRe = () => new RegExp(RD_LOOSE, 'gu');
+const birthLike = (d) => { const m = Number(d.slice(2, 4)), day = Number(d.slice(4, 6)); return ((m >= 1 && m <= 12) || (m >= 21 && m <= 32)) && day >= 1 && day <= 31; };
+const onlyDigits = (s) => s.replace(/\D/g, '');
+const onlyLetters = (s) => s.replace(/[ .]/g, '');
+const TAIL_LETTERS = new RegExp(`(?<![\\p{Script=Cyrillic}\\p{Script=Latin}\\d])(${RD_LETTER}{2})$`, 'u');
+const HEAD_DIGITS = /^(\d{8})(?!\d)/;
+const hiddenAll = () => new RegExp(HIDDEN_SRC, 'gu');
+/** 번호를 찾아 hit(글자, 숫자, 원문 조각)로 바꾼다. 찾은 것이 없으면 줄을 그대로 돌려준다. */
+function maskEach(lines, hit) {
+  const out = lines.map((line) => {
+    const p = halfWidth(String(line).replace(hiddenAll(), ''));
+    const r = p.replace(tightRe(), (whole, letters, digits) => hit(letters, digits, whole))
+      .replace(looseRe(), (whole, letters, digits) => (birthLike(onlyDigits(digits)) ? hit(onlyLetters(letters), onlyDigits(digits), whole) : whole));
+    return r === p ? String(line) : r;
+  });
+  for (let i = 0; i + 1 < out.length; i++) {
+    const tail = TAIL_LETTERS.exec(out[i]), head = HEAD_DIGITS.exec(out[i + 1]);
+    if (tail && head) out[i + 1] = hit(tail[1], head[1], head[1]) + out[i + 1].slice(head[1].length);
+  }
+  return out;
+}
 const TOKEN_RE = () => /⟦R(\d{1,3})⟧/g;
 export const token = (n) => `⟦R${n}⟧`;
 export const SERVER_TOKEN = token(0);
@@ -55,16 +86,16 @@ const plainBrackets = (line) => String(line).replace(/⟦/g, '[').replace(/⟧/g
 /** 보내기 전에 등록번호를 ⟦R1⟧, ⟦R2⟧ … 로 바꾼다. 같은 번호는 같은 토큰이다. slots[n-1]이 원문에 적힌 그대로의 값이다. */
 export function maskLines(lines) {
   const keys = [], slots = [];
-  const masked = lines.map((line) => plainBrackets(line).replace(rdRe(), (whole, letters, digits) => {
+  const masked = maskEach(lines.map(plainBrackets), (letters, digits, whole) => {
     const key = canonRd(letters, digits);
     let n = keys.indexOf(key) + 1;
     if (!n) { keys.push(key); slots.push(whole); n = keys.length; }
     return token(n);
-  }));
+  });
   return { lines: masked, slots };
 }
 /** 서버의 다시 가리기: 앱이 놓친 번호를 ⟦R0⟧로 바꾼다. */
-export const serverMask = (lines) => lines.map((line) => line.replace(rdRe(), SERVER_TOKEN));
+export const serverMask = (lines) => maskEach(lines, () => SERVER_TOKEN);
 /** 줄 안의 토큰 모음(정렬). 모델 출력의 줄과 원문 줄을 견준다. */
 export const tokensOf = (text) => [...String(text ?? '').matchAll(TOKEN_RE())].map((m) => m[0]).sort();
 export const sameTokens = (a, b) => { const x = tokensOf(a), y = tokensOf(b); return x.length === y.length && x.every((t, i) => t === y[i]); };
@@ -76,8 +107,12 @@ export function restoreTokens(text, slots, hidden) {
   });
 }
 
-/* ── 숫자 대조 ── 원문의 몽골어 서수 · 로마 숫자를 숫자로 바꾼 뒤, 두 줄의 숫자가 같은지 본다(차례와 정수 앞의 0은 보지 않는다).
- * 소수는 한 수로 센다(3.05와 3.5는 다르고, 3.00과 3.0과 3은 같다). 번역 초안은 같은 숫자가 몇 번 나오는지까지 본다(85 90 90 ≠ 85 85 90). */
+/* ── 숫자 대조 ── 원문의 몽골어 서수 · 로마 숫자를 숫자로 바꾼 뒤, 두 글의 숫자가 같은지 본다.
+ * 약속(설계 검토 path-shapes-company-20261130): 알아보는 꼴에서는 바뀐 숫자를 놓치지 않는다. 글자만으로 못 가르는 꼴은 한계로 적고
+ * 모델 대조(번역 초안의 역번역 대조, 물어보기의 VET_EDIT)에 맡긴다. 쓰는 곳마다 어느 쪽으로 틀릴지가 다르다.
+ * - 번역 초안(`sameNumbers`, 서류): 다르면 줄에 경고만 붙는다. 지나치게 알리는 쪽을 받아들인다. 같은 숫자의 개수까지 본다.
+ * - 물어보기(`digitSet` · `numberReadings`, 대화): 학생 글을 막는 곳이 있다. 막는 규칙은 ask-shape.mjs가 따로 정한다.
+ * 꼴마다 읽는 값과 「놓침 없음 / 지나친 알림 / 한계」는 translate.test.mjs의 약속 표가 고정한다. */
 const MN_UNIT_ORDINALS = [
   ['нэгдүгээр', 1], ['хоёрдугаар', 2], ['гуравдугаар', 3], ['дөрөвдүгээр', 4], ['тавдугаар', 5], ['зургаадугаар', 6], ['зургадугаар', 6],
   ['долоодугаар', 7], ['долдугаар', 7], ['наймдугаар', 8], ['есдүгээр', 9]
@@ -86,40 +121,75 @@ const MN_TENS = { арван: 10, хорин: 20, гучин: 30, дөчин: 40
 const MN_TEN_ORDINALS = [['аравдугаар', 10], ['хорьдугаар', 20], ['гучдугаар', 30]];
 const MN_COMPOUND_RE = new RegExp(`(${Object.keys(MN_TENS).join('|')})\\s+(${MN_UNIT_ORDINALS.map(([w]) => w).join('|')})`, 'gu');
 const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 };
-// 로마 숫자는 대문자로 쓴 것만 센다. 혼자 선 「I」는 영어의 「나」일 수 있다.
-// 앞이 키릴 낱말이나 대문자 낱말(「TOPIK I」, 「анги I」)이면 숫자다. 그렇지 않고 뒤에 아포스트로피나 라틴 낱말이 오면(「I have」, 「I've」) 「나」로 보고 세지 않는다.
-const ROMAN_RE = /(?<![\p{L}\p{N}])(XII|XI|IX|X|VIII|VII|VI|IV|V|III|II|I)(?![\p{L}\p{N}])/gu;
-const numeralBefore = (head) => /(?:\p{Script=Cyrillic}|(?<!\p{L})[A-Z]{2,})\s+$/u.test(head);
-const pronounAfter = (tail) => /^(?:['’]|\s+\p{Script=Latin})/u.test(tail);
-const romanize = (s) => s.replace(ROMAN_RE, (m, r, at, all) => (m === 'I' && !numeralBefore(all.slice(0, at)) && pronounAfter(all.slice(at + 1)) ? m : ` ${ROMAN[m]} `));
-function numberize(text) {
-  let s = romanize(String(text ?? '').replace(TOKEN_RE(), ' ')).toLowerCase();
+const ROMAN_NAMES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const ROMAN_ALT = 'XII|XI|IX|X|VIII|VII|VI|IV|V|III|II|I';
+// 로마 숫자는 대문자만 센다. 앞에 라틴 · 키릴 글자나 숫자가 붙어 있으면, 뒤에 라틴 글자나 숫자가 붙어 있으면 로마 숫자가 아니다.
+// 뒤의 한글 조사 · 키릴 어미는 막지 않는다(「TOPIK II에」, 「II-р」).
+const ROMAN_RE = new RegExp(`(?<![\\p{Script=Latin}\\p{Script=Cyrillic}\\p{N}])(${ROMAN_ALT})(?![\\p{Script=Latin}\\p{N}])`, 'gu');
+const ROMAN_WORD = new RegExp(`^(?:${ROMAN_ALT})$`);
+// 로마 숫자 글자(Ⅰ~Ⅻ, ⅰ~ⅻ)는 라틴 글자로, 로마 숫자 첫 글자로 쓴 키릴 Х(「ХII анги」)는 라틴 X로 맞춘다.
+const romanLetters = (s) => s.replace(/[Ⅰ-Ⅻⅰ-ⅻ]/g, (c) => ROMAN_NAMES[(c.charCodeAt(0) - 0x2160) % 16])
+  .replace(/(?<![\p{L}\p{N}])Х(?=[IVX]{1,3}(?![\p{Script=Latin}\p{N}]))/gu, 'X');
+// 혼자 선 「I」: 서류에서는 늘 숫자다(번역 원문은 몽골어 서류라 영어의 「나」가 나올 자리가 없다).
+// 대화에서는 아래일 때만 숫자다. 그 밖(「I have」 · 「I've」 · 「what should I do」)은 영어의 「나」로 보고 세지 않는다.
+// - 앞 낱말이 키릴 · 한글 · 숫자로 끝나거나, 대문자로만 된 라틴 낱말(TOPIK)이거나, 열쇠 낱말(level · grade …)이다.
+// - 뒤 낱말이 키릴 · 한글 · 숫자로 시작하거나 다른 로마 숫자다.
+const KEY_WORDS = new Set(['topik', 'level', 'grade', 'class', 'type', 'part', 'stage', 'year', 'semester', 'term', 'course']);
+function talkNumeral(head, tail) {
+  const prev = /([\p{L}\p{N}]+)[\s\-–.:(]*$/u.exec(head)?.[1] || '';
+  const next = /^[\s\-–.:)]*([\p{L}\p{N}]+)/u.exec(tail)?.[1] || '';
+  if (/[\p{Script=Cyrillic}\p{Script=Hangul}\p{N}]$/u.test(prev) || /^[A-Z]{2,}$/.test(prev) || KEY_WORDS.has(prev.toLowerCase())) return true;
+  return /^[\p{Script=Cyrillic}\p{Script=Hangul}\p{N}]/u.test(next) || ROMAN_WORD.test(next);
+}
+const romanize = (s, doc) => s.replace(ROMAN_RE, (m, r, at, all) => (m === 'I' && !doc && !talkNumeral(all.slice(0, at), all.slice(at + 1)) ? m : ` ${ROMAN[m]} `));
+function numberize(text, doc) {
+  let s = romanize(romanLetters(halfWidth(String(text ?? '').replace(TOKEN_RE(), ' '))), doc).toLowerCase();
   // 「хорин гуравдугаар」(스물셋째)처럼 십 단위 + 서수를 먼저 합친다. 그 밖의 수 낱말은 숫자 대조에서 보지 않는다.
   s = s.replace(MN_COMPOUND_RE, (m, tens, unit) => ` ${MN_TENS[tens] + MN_UNIT_ORDINALS.find(([w]) => w === unit)[1]} `);
   for (const [word, n] of [...MN_TEN_ORDINALS, ...MN_UNIT_ORDINALS]) s = s.split(word).join(` ${n} `);
   return s;
 }
-// 숫자들. 점이나 쉼표로 이은 숫자 줄을 이렇게 읽는다.
-// - 쉼표 뒤가 모두 세 자리면 천 단위다(「1,000,000」 = 1000000).
-// - 세 조각 넘게 이은 것과 「2024.06」(해 + 달)은 날짜다. 조각마다 따로 센다(번역의 「2024년 6월 15일」과 같게).
-// - 그 밖의 두 조각(「3.05」 · 「3,05」)은 소수 한 수다. 소수부 끝의 0은 지운다.
+// 숫자 줄(점 · 쉼표로 이은 숫자)을 이 차례로 읽는다.
+// 1. 점 · 쉼표가 없으면 앞 0을 지운 한 수.
+// 2. 날짜 꼴(해.달[.날], 날.달.해)이면 조각마다 앞 0을 지운 수들(번역의 「2024년 6월 15일」과 같게).
+// 3. 점과 쉼표가 섞였으면 천 단위 + 소수(「1,234.5」) 한 수, 아니면 쉼표에서 나눠 조각마다 다시 읽는다(「3.05,4.5」).
+// 4. 쉼표만 있고 뒤 조각이 모두 세 자리면 천 단위로 이은 한 수(「1,000,000」).
+// 5. 쉼표만 둘 넘게 있으면 목록(「85,90,95」).
+// 6. 그 밖은 쓴 그대로 한 수: 쉼표를 점으로, 맨 앞 조각의 앞 0만 지운다. 소수부 끝 0은 지우지 않는다(3.00 ≠ 3.0 — 지나치게 알리는 쪽).
 const noLead = (d) => d.replace(/^0+(?=\d)/, '');
-const yearMonth = ([y, m]) => /^(?:19|20)\d{2}$/.test(y) && /^(?:0?[1-9]|1[0-2])$/.test(m);
-const decimal = (int, frac) => { const f = frac.replace(/0+$/, ''); return f ? `${noLead(int)}.${f}` : noLead(int); };
-const digitList = (text) => [...numberize(text).matchAll(/\d+(?:[.,]\d+)*/g)].flatMap(([run]) => {
+const YMD = /^(?:19|20)\d{2}\.(?:0?[1-9]|1[0-2])(?:\.(?:0?[1-9]|[12]\d|3[01]))?$/;
+const DMY = /^(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:19|20)\d{2}$/;
+function readRun(run) {
+  if (!/[.,]/.test(run)) return [noLead(run)];
+  if (YMD.test(run) || DMY.test(run)) return run.split('.').map(noLead);
+  if (run.includes('.') && run.includes(',')) {
+    const m = /^(\d{1,3}(?:,\d{3})+)(\.\d+)$/.exec(run);
+    return m ? [noLead(m[1].replace(/,/g, '')) + m[2]] : run.split(',').flatMap(readRun);
+  }
+  if (/^\d{1,3}(?:,\d{3})+$/.test(run)) return [noLead(run.replace(/,/g, ''))];
   const parts = run.split(/[.,]/);
-  if (parts.length === 1) return [noLead(run)];
-  if (!run.includes('.') && parts.slice(1).every((p) => p.length === 3)) return [noLead(parts.join(''))];
-  if (parts.length > 2 || yearMonth(parts)) return parts.map(noLead);
-  return [decimal(parts[0], parts[1])];
-});
+  if (!run.includes('.') && parts.length > 2) return parts.map(noLead);
+  return [[noLead(parts[0]), ...parts.slice(1)].join('.')];
+}
+const runsOf = (s) => [...s.matchAll(/\d+(?:[.,]\d+)*/g)].flatMap(([run]) => readRun(run));
+// 빈칸 · 작은따옴표로 묶은 천 단위(「5 000 000」, 「1'000」)는 이어 읽기를 하나 더 만든다. 따로 읽기와 이어 읽기 가운데 하나가 맞으면 같다.
+const SPACED_THOUSANDS = /(?<![\d.,])\d{1,3}(?:[   '’]\d{3})+(?![\d.,]|[   '’]\d)/g;
+/** 글의 숫자 읽기들: [따로 읽기] 또는 [따로 읽기, 이어 읽기]. doc이면 서류(혼자 선 I는 늘 숫자). */
+export function numberReadings(text, { doc = false } = {}) {
+  const s = numberize(text, doc);
+  const joined = s.replace(SPACED_THOUSANDS, (m) => m.replace(/[   '’]/g, ''));
+  return joined === s ? [runsOf(s)] : [runsOf(s), runsOf(joined)];
+}
+/** 대화 글의 숫자 모음(두 읽기를 합친 것). */
 export function digitSet(text) {
-  return new Set(digitList(text));
+  return new Set(numberReadings(text).flat());
 }
 const tally = (list) => list.reduce((m, d) => m.set(d, (m.get(d) || 0) + 1), new Map());
+const sameTally = (x, y) => { const a = tally(x), b = tally(y); return a.size === b.size && [...a].every(([d, n]) => b.get(d) === n); };
+/** 번역 초안의 줄: 원문과 초안의 숫자가 개수까지 같은가(두 읽기 가운데 같은 쪽끼리 하나가 맞으면 같다). */
 export function sameNumbers(source, draft) {
-  const a = tally(digitList(source)), b = tally(digitList(draft));
-  return a.size === b.size && [...a].every(([d, n]) => b.get(d) === n);
+  const a = numberReadings(source, { doc: true }), b = numberReadings(draft, { doc: true });
+  return sameTally(a[0], b[0]) || sameTally(a.at(-1), b.at(-1));
 }
 
 /** 역번역 전에 초안에서 괄호 속 키릴 원문(이름 원문 같은)을 뺀다 — 제미나이가 베껴 이름이 「같음」으로 보이지 않게. */
@@ -131,7 +201,8 @@ export function splitPasted(text) {
   const raw = String(text ?? '').normalize('NFC').replace(/\r\n?/g, '\n');
   // 탭 · 세로 탭 · 쪽 넘김은 칸 사이 빈칸이다(성적표 표를 복사하면 칸이 탭으로 온다). 지우면 「72」와 「96」이 「7296」으로 붙는다.
   // 숨은 글자를 지운 뒤 다시 NFC로 맞춘다(글자와 결합 부호 사이에 폭 없는 글자가 끼어 있던 PDF 글).
-  const lines = raw.split('\n').map((l) => cellSpaces(l).replace(new RegExp(HIDDEN_SRC, 'g'), '').replace(/\s+/g, ' ').trim().normalize('NFC')).filter(Boolean);
+  // 전각 숫자 · 라틴 글자는 반각으로 바꾼다(가리기와 숫자 대조가 같은 꼴을 보게).
+  const lines = raw.split('\n').map((l) => halfWidth(cellSpaces(l).replace(hiddenAll(), '')).replace(/\s+/g, ' ').trim().normalize('NFC')).filter(Boolean);
   if (!lines.length) return { error: 'empty', lines: [] };
   if (lines.length > MAX_LINES) return { error: 'lines', lines };
   // 길이와 언어는 서버가 받는 꼴(등록번호를 가린 줄)로 잰다. 여기서 통과한 글이 서버에서 400이 되지 않게.
@@ -156,7 +227,7 @@ export function checkLines(lines, bad) {
   if (!Array.isArray(lines) || !lines.length || lines.length > MAX_LINES) bad();
   let total = 0;
   for (const line of lines) {
-    if (typeof line !== 'string' || !line || line !== line.trim() || line !== line.normalize('NFC') || /\s{2,}|\n/.test(line) || hasHidden(line)) bad();
+    if (typeof line !== 'string' || !line || line !== line.trim() || line !== line.normalize('NFC') || line !== halfWidth(line) || /\s{2,}|\n/.test(line) || hasHidden(line)) bad();
     const n = chars(line);
     if (n > MAX_LINE_CHARS) bad();
     total += n;

@@ -1,7 +1,7 @@
 // PATH 「물어보기」(AI 상담)와 「사람 연결」의 꼴. 순수 자료와 함수만 둔다:
 // 브라우저(앱) · SYNK-talk synk-path 번들(ask · handoff_brief) · Workspace 회사 서버(PATH 상담함)가 같은 바이트로 요청 몸 · 모델 출력 · 넘김 건을 검사한다.
 // 설계: docs/디자인/PATH_유학앱_20261120/AI상담_설계.md. 서명과 해시는 부르는 쪽이 한다(여기에는 정해진 문자열 꼴만 둔다).
-import { serverMask, SERVER_TOKEN, digitSet } from './translate-shape.mjs';
+import { serverMask, SERVER_TOKEN, digitSet, numberReadings, HIDDEN_SRC, halfWidth } from './translate-shape.mjs';
 import { ID_RE, MAX_TOPIK, MAX_FUNDS_WON, EDUCATION_IDS, isDay } from './study-shape.mjs';
 
 export const ASK_PROMPT_VERSION = 'path-ask-v1';
@@ -50,25 +50,27 @@ const exactKeys = (v, keys) => plain(v) && Object.keys(v).length === keys.length
 const someKeys = (v, required, optional = []) => plain(v) && required.every((k) => Object.hasOwn(v, k)) && Object.keys(v).every((k) => required.includes(k) || optional.includes(k));
 const chars = (s) => [...s].length;
 const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-// 남기지 않는 글자: 제어 문자(줄바꿈 제외), 폭 없는 글자, 양방향 덮어쓰기.
-const HIDDEN_RE = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁩﻿]/g;
+// 남기지 않는 글자: 번역 초안과 같은 목록(제어 문자 · 폭 없는 글자 · 양방향 덮어쓰기 · 소프트 하이픈 · 변형 선택자 · 태그 문자 …)에서 줄바꿈만 뺀다.
+const HIDDEN_RE = new RegExp(`(?!\\n)${HIDDEN_SRC}`, 'gu');
 
-/** 글을 다듬는다: NFC, 숨은 글자 지우기, 줄바꿈은 세 줄까지 연달아, 앞뒤 빈칸 지우기. */
+/** 글을 다듬는다: NFC, 숨은 글자 지우기, 전각 숫자 · 라틴 글자는 반각으로, 줄바꿈은 세 줄까지 연달아, 앞뒤 빈칸 지우기. */
 export function cleanText(text) {
   // 줄마다 앞뒤 빈칸을 먼저 지우고 빈 줄을 줄인다(두 번 다듬어도 같은 글이 되게).
-  return String(text ?? '').normalize('NFC').replace(/\r\n?/g, '\n').replace(HIDDEN_RE, '').replace(/[ \t]+/g, ' ')
+  return halfWidth(String(text ?? '').normalize('NFC').replace(/\r\n?/g, '\n').replace(HIDDEN_RE, '')).replace(/[ \t]+/g, ' ')
     .split('\n').map((l) => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 const goodText = (v, max, min = 1) => typeof v === 'string' && v === cleanText(v) && chars(v) >= min && chars(v) <= max;
 
 /* ── 번호 가리기 ── 앱이 보내기 전에, SYNK-talk과 Workspace가 받은 뒤에 같은 함수로 가린다. 되돌릴 값은 두지 않는다(⟦R0⟧).
  * 몽골 주민등록번호(글자 둘 + 숫자 여덟)는 번역 초안의 검사를 그대로 쓴다.
- * 여권번호: 영문 한두 자 + 숫자 일곱 · 여덟 자(몽골 · 한국 여권, 소문자로 써도), 한국 차세대 여권(영문 + 숫자 셋 + 영문 + 숫자 넷, 예 M123A4567). 앞뒤가 글자나 숫자에 붙어 있으면 보지 않는다.
- * 한국 주민 · 외국인등록번호: 숫자 여섯 + (줄표) + 1~8로 시작하는 숫자 일곱. */
-const PASSPORT_RE = /(?<![\p{L}\p{N}⟦])(?:[A-Z]{1,2}[\s-]?\d{7,8}|[A-Z]\d{3}[A-Z]\d{4})(?![\p{N}⟧])/giu;
-const KR_ID_RE = /(?<![\p{N}⟦])\d{6}\s?[-–]?\s?[1-8]\d{6}(?![\p{N}⟧])/gu;
+ * 여권번호: 영문 한두 자 + 숫자 일곱 · 여덟 자(몽골 · 한국 여권, 소문자로 써도), 한국 차세대 여권(영문 + 숫자 셋 + 영문 + 숫자 넷, 예 M123A4567).
+ *   앞에 라틴 글자나 숫자가 붙어 있으면 보지 않는다. 한글 · 키릴 뒤(「여권번호E12345678」)는 가린다. 뒤는 숫자만 막는다.
+ * 한국 주민 · 외국인등록번호: 숫자 여섯 + (줄표) + 1~8로 시작하는 숫자 일곱. 앞뒤는 숫자만 막는다(위 첨자 숫자는 막지 않는다).
+ * 줄마다 따로 본다(번호가 두 줄로 갈린 꼴은 번역 초안의 가리기가 이어 본다). */
+const PASSPORT_RE = /(?<![\p{Script=Latin}\d⟦])(?:[A-Z]{1,2}[\s-]?\d{7,8}|[A-Z]\d{3}[A-Z]\d{4})(?![\d⟧])/giu;
+const KR_ID_RE = /(?<![\d⟦])\d{6}\s?[-–]?\s?[1-8]\d{6}(?![\d⟧])/gu;
 export function maskAsk(text) {
-  return serverMask([String(text ?? '')])[0].replace(KR_ID_RE, SERVER_TOKEN).replace(PASSPORT_RE, SERVER_TOKEN);
+  return serverMask(String(text ?? '').split('\n')).join('\n').replace(KR_ID_RE, SERVER_TOKEN).replace(PASSPORT_RE, SERVER_TOKEN);
 }
 export const MASK_TOKEN = SERVER_TOKEN;
 /** 가린 뒤에도 번호 꼴이 남았는지(서버가 받은 글의 재확인). */
@@ -79,24 +81,51 @@ export const hasIdNumber = (text) => maskAsk(text) !== String(text ?? '');
  * Workspace는 그 글을 「위험 확인 필요」로 올려 사람이 읽는다. */
 
 /* ── 숫자 대조 ── 답 속 숫자가 근거(인용 항목의 글) · 질문 · 학생 조건에 있는지 본다. 0과 1은 보지 않는다(「한 번」 · 「1년」 따위).
- * 천 단위 쉼표를 지우고, 만 · 억 · сая(백만) · мянга(천) · million · thousand를 곱해 같은 금액을 같은 숫자로 센다. */
-const UNIT = [['억', 1e8], ['만', 1e4], ['сая', 1e6], ['мянга', 1e3], ['million', 1e6], ['thousand', 1e3]];
+ * 천 단위 쉼표를 지우고, 억 · 천만 · 백만 · 십만 · 만 · сая(백만) · мянга(천) · million · thousand를 곱해 같은 금액을 같은 숫자로 센다.
+ * 단위 앞의 소수는 점 · 쉼표 둘 다 받는다(「1,5 сая」 = 150만). 「2 сая 500 мянга」는 한 수다.
+ * 「만」 갈래(천만 · 백만 · 십만 · 만)는 뒤에 금액 · 사람 낱말, 조사, 숫자, 문장 부호, 글 끝이 올 때만 단위다(「TOPIK 3만 있어도」의 「만」은 「오직」).
+ * 시각은 시로 읽는다: 「14:00」 = 14, 「14:30」 = 14 30, 「오후 2시」 = 14시, 「2 pm」 = 14. */
+const MAN_AFTER = '(?=\\s*(?:원|명|개|건|투그릭|달러|위안|엔|₩|₮|\\$|이상|이하|미만|초과|정도|가량|쯤|넘|이|을|를|은|는|의|에|도|씩|\\d|[.,!?)\\]]|$))';
+const UNIT = [['억', 1e8, ''], ['천만', 1e7, MAN_AFTER], ['백만', 1e6, MAN_AFTER], ['십만', 1e5, MAN_AFTER], ['만', 1e4, MAN_AFTER],
+  ['сая', 1e6, ''], ['мянга', 1e3, ''], ['million', 1e6, ''], ['thousand', 1e3, '']];
+const NUM = '(\\d+(?:[.,]\\d+)?)';
+const num = (n) => Number(String(n).replace(',', '.'));
+const KO_MAN = { 천: 1000, 백: 100, 십: 10 };
 function expandUnits(text) {
   let s = String(text ?? '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
-  // 한국어 금액을 한 수로 읽는다: 「1억 2000만」, 「82만 500원」(뒤 단위를 따로 세면 「82만 원」이 근거에 있는 것처럼 보인다).
-  s = s.replace(/(?<![\d.])(\d+(?:\.\d+)?)\s*억\s*(\d+)\s*만(?:\s*(\d{1,4})(?=\s*원))?/g, (m, a, b, c) => ` ${Math.round(Number(a) * 1e8) + Number(b) * 1e4 + (c ? Number(c) : 0)} `);
+  // 시각: 「오전 · 오후 N시」, 「N am · pm」, 「HH:MM」(분이 00이면 시만).
+  s = s.replace(/(오전|오후)\s*(\d{1,2})\s*시/g, (m, ap, h) => ` ${ap === '오후' && Number(h) < 12 ? Number(h) + 12 : Number(h)}시`);
+  s = s.replace(/(?<![\d:])(\d{1,2})\s*([ap])\.?m\.?(?![\p{L}])/giu, (m, h, ap) => ` ${ap.toLowerCase() === 'p' && Number(h) < 12 ? Number(h) + 12 : Number(h)} `);
+  s = s.replace(/(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])/g, (m, h, mm) => (mm === '00' ? ` ${Number(h)} ` : ` ${Number(h)} ${Number(mm)} `));
+  // 한국어 금액을 한 수로 읽는다: 「1억 2000만」 · 「1억 2천만」, 「82만 500원」(뒤 단위를 따로 세면 「82만 원」이 근거에 있는 것처럼 보인다).
+  s = s.replace(/(?<![\d.])(\d+(?:\.\d+)?)\s*억\s*(\d+)\s*(천|백|십)?\s*만(?:\s*(\d{1,4})(?=\s*원))?/g,
+    (m, a, b, k, c) => ` ${Math.round(Number(a) * 1e8) + Number(b) * (k ? KO_MAN[k] : 1) * 1e4 + (c ? Number(c) : 0)} `);
   s = s.replace(/(?<![\d.])(\d+)\s*만\s*(\d{1,4})(?=\s*원)/g, (m, a, b) => ` ${Number(a) * 1e4 + Number(b)} `);
-  for (const [word, mult] of UNIT) {
-    s = s.replace(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*${word}`, 'giu'), (m, n) => ` ${Math.round(Number(n) * mult)} `);
+  // 몽골 금액: 「2 сая 500 мянга(н)」.
+  s = s.replace(new RegExp(`(?<![\\d.,])${NUM}\\s*сая\\s*${NUM}\\s*мянга`, 'giu'), (m, a, b) => ` ${Math.round(num(a) * 1e6 + num(b) * 1e3)} `);
+  for (const [word, mult, after] of UNIT) {
+    s = s.replace(new RegExp(`(?<![\\d.,])${NUM}\\s*${word}${after}`, 'giu'), (m, n) => ` ${Math.round(num(n) * mult)} `);
   }
   return s;
 }
+/** 대화 글의 숫자 읽기들(단위를 푼 뒤, 번역 꼴의 따로 읽기 · 이어 읽기). */
+const readingsIn = (text) => numberReadings(expandUnits(text));
 export function numbersIn(text) { return digitSet(expandUnits(text)); }
-/** 답에만 있는 숫자들(0 · 1 제외). 비어 있어야 통과다. */
+/** 답에만 있는 숫자들(0 · 1 제외). 비어 있어야 통과다. 답의 두 읽기 가운데 덜 걸리는 쪽으로 본다. */
 export function strayNumbers(answer, allowedTexts) {
   const allowed = new Set();
   for (const t of allowedTexts) for (const n of numbersIn(t)) allowed.add(n);
-  return [...numbersIn(answer)].filter((n) => n !== '0' && n !== '1' && !allowed.has(n));
+  const strays = readingsIn(answer).map((r) => [...new Set(r)].filter((n) => n !== '0' && n !== '1' && !allowed.has(n)));
+  return strays.reduce((a, b) => (b.length < a.length ? b : a));
+}
+/* 고친 줄 옮기기의 숫자 거절: 양쪽 모두 숫자로 쓴 수가 서로 다를 때만 막는다(설계 검토 path-shapes-company-20261130 지적 3).
+ * 학생은 모델이 한국어로 어떻게 옮길지 고칠 수 없다. 한쪽에만 있는 숫자(「хоёр жил」 ↔ 「2년」, 「3 удаа」 ↔ 「세 번」, 「September」 ↔ 「9월」)는
+ * 막지 않고 모델 검사(VET_EDIT)에 맡긴다. 수를 조각(정수 부분)으로 견주므로 「6.10」 ↔ 「6월 10일」은 같고, 「3.05」 ↔ 「3.5」는 여기서 막지 않는다(한계). */
+const atomsOf = (list) => new Set(list.flatMap((t) => t.split('.').map((d) => d.replace(/^0+(?=\d)/, ''))));
+function numbersConflict(source, ko) {
+  const a = readingsIn(source).map(atomsOf), b = readingsIn(ko).map(atomsOf);
+  const clash = (x, y) => [...x].some((n) => !y.has(n)) && [...y].some((n) => !x.has(n));
+  return a.every((x) => b.every((y) => clash(x, y)));
 }
 
 /* ── 학생 조건의 사본 ── 학생이 「내 조건도 함께 보내기」를 켰을 때만 간다. study-shape의 칸 범위를 쓰되 고른 칸만 있어도 받는다. */
@@ -340,18 +369,17 @@ function dateParts(text) {
   take(new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?\\s+(${mon})\\b`, 'gi'), (g) => [monIdx(g[2]), g[1]]);
   return { dates: found.sort((p, q) => p.at - q.at).map((x) => x.v), rest: s };
 }
-/** 옮긴 줄: 줄 수가 같고, 숫자가 원문과 같아야 한다(바뀌면 거절). 양쪽에서 날짜를 읽을 수 있으면 달 · 날 목록이 같고 해는 남은 숫자로 맞댄다(두 날짜의 해 바꿈은 모델 검사가 본다). */
+/** 옮긴 줄: 줄 수가 같고, 원문과 옮긴 글이 서로 다른 숫자를 쓰지 않아야 한다(그러면 거절, numbersConflict). 양쪽에서 날짜를 읽을 수 있으면 달 · 날 목록이 같고 해는 남은 숫자로 맞댄다(두 날짜의 해 바꿈은 모델 검사가 본다). */
 export function checkBriefEditOutput(out, edits) {
   if (!exactKeys(out, ['texts']) || !Array.isArray(out.texts) || out.texts.length !== edits.length) throw fault('BRIEF_BAD_OUTPUT');
   return edits.map((e, i) => {
     const ko = typeof out.texts[i] === 'string' ? cleanText(out.texts[i]) : '';
     if (!ko || chars(ko) > MAX_BRIEF_LINE * 2) throw fault('BRIEF_BAD_OUTPUT');
     // 양쪽에서 날짜를 읽었으면 달 · 날 목록이 그대로 같아야 하고(빠짐 · 더함 · 달 · 날 바뀜 거절), 해를 포함한 남은 숫자를 맞댄다.
-    // 한쪽만 날짜를 읽었으면(꼴이 달라) 날짜를 빼지 않고 숫자 전체를 맞댄다. 걸리면 학생에게 다시 쓰게 한다(지나치게 막는 쪽).
+    // 한쪽만 날짜를 읽었으면(꼴이 달라) 날짜를 빼지 않고 숫자 전체를 맞댄다. 양쪽 숫자가 서로 다를 때만 학생에게 다시 쓰게 한다(numbersConflict).
     const pa = dateParts(e.text), pb = dateParts(ko), both = pa.dates.length > 0 && pb.dates.length > 0;
     if (both && [...pa.dates].sort().join(',') !== [...pb.dates].sort().join(',')) throw fault('BRIEF_NUMBERS_CHANGED');
-    const a = [...numbersIn(both ? pa.rest : e.text)].sort().join(','), b = [...numbersIn(both ? pb.rest : ko)].sort().join(',');
-    if (a !== b) throw fault('BRIEF_NUMBERS_CHANGED');
+    if (numbersConflict(both ? pa.rest : e.text, both ? pb.rest : ko)) throw fault('BRIEF_NUMBERS_CHANGED');
     return { ...e, text_ko: maskAsk(ko) };
   });
 }

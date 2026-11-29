@@ -287,3 +287,49 @@ test('서버 답: 전체가 쉬는 paused도 다시 여는 때를 준다', () =>
   assert.equal(validateAskReply({ status: 'paused', reopens_at: 1764288000000 }).status, 'paused');
   assert.throws(() => validateAskReply({ status: 'paused' }), { code: 'ASK_BAD_REPLY' });
 });
+
+/* 설계 검토 path-shapes-company-20261130: 가리기는 더 가리는 쪽, 고친 줄 옮기기는 양쪽 숫자가 서로 다를 때만 거절 */
+test('번호 가리기: 한글 뒤에 붙은 번호 · 여러 줄 · 숨은 글자 · 전각 숫자', () => {
+  const s = '등록번호АБ12345678입니다\n여권번호E12345678도요\n외국인등록번호 990101-5123456¹'; // 공개허용: 지어낸 시험 번호(가리기 시험)
+  const m = maskAsk(s);
+  assert.equal((m.match(/⟦R0⟧/g) || []).length, 3, m);
+  assert.equal(maskAsk(m), m);
+  assert.equal(hasIdNumber('Регистрийн дугаар УК\n96031511 гэсэн'), true, '두 줄로 갈린 번호'); // 공개허용: 지어낸 시험 번호(가리기 시험)
+  assert.equal(cleanText('АБ１２\u00AD３４５６７８ \u{E0041}'), 'АБ12345678', '숨은 글자를 지우고 전각 숫자는 반각으로'); // 공개허용: 지어낸 시험 번호(가리기 시험)
+  assert.equal(hasIdNumber('TOPIK 3급, 2027년 3월, 1,600만 원'), false);
+});
+
+test('숫자 읽기: 금액 단위 · 시각 · 「만」(오직)', () => {
+  const same = (a, b) => assert.deepEqual([...numbersIn(a)].sort(), [...numbersIn(b)].sort(), `${a} | ${b}`);
+  same('2 сая 500 мянган төгрөг', '250만 투그릭');
+  same('1,5 сая төгрөг', '150만 투그릭');
+  same('30 сая төгрөг', '3천만 투그릭');
+  same('120 сая', '1억 2천만 원');
+  same('14:00 цагт', '오후 2시에');
+  same('09:00 цагт', '9시에');
+  same('2 pm', '14시');
+  assert.deepEqual([...numbersIn('TOPIK 3만 있어도 되나요')], ['3'], '「만」 뒤에 금액 낱말이 없으면 「오직」');
+  assert.deepEqual([...numbersIn('월 50만')], ['500000'], '글 끝의 「만」은 단위');
+  assert.deepEqual(strayNumbers('5 000 000 투그릭이 필요해요', ['재정 증명은 5,000,000투그릭이다']), [], '빈칸 천 단위의 이어 읽기');
+});
+
+test('고친 줄 옮기기: 학생이 고칠 수 없는 차이는 막지 않고, 양쪽 숫자가 서로 다를 때만 막는다', () => {
+  const edit = (text) => validateBriefEditRequest({ request_id: UUID, lang: 'mn', age: 'adult', consent: ASK_CONSENT_VERSION, edits: [{ field: 'task', index: 0, text }] }).edits;
+  const pass = (src, ko) => assert.equal(checkBriefEditOutput({ texts: [ko] }, edit(src))[0].text_ko, ko, `${src} | ${ko}`);
+  const stop = (src, ko) => assert.throws(() => checkBriefEditOutput({ texts: [ko] }, edit(src)), { code: 'BRIEF_NUMBERS_CHANGED' }, `${src} | ${ko}`);
+  pass('хоёр жил суралцсан', '2년 공부했습니다');
+  pass('3 удаа өгсөн', '세 번 봤습니다');
+  pass('I will arrive in September', '9월에 도착합니다');
+  pass('14:00 цагт ирнэ', '오후 2시에 옵니다');
+  pass('6.10-нд ирнэ', '6월 10일에 갑니다');
+  pass('7th of March', '3월 7일');
+  pass('TOPIK II-д тэнцсэн', 'TOPIK II에 합격했습니다');
+  pass('TOPIK II-д тэнцсэн', 'TOPIK Ⅱ에 합격했습니다');
+  pass('5 000 000 төгрөг байгаа', '500만 투그릭이 있습니다');
+  pass('2 сая 500 мянган төгрөг', '250만 투그릭');
+  pass('TOPIK 3 байхад болох уу', 'TOPIK 3만 있어도 되나요');
+  pass('For SNU I need TOPIK 4', '서울대는 TOPIK 4가 필요합니다');
+  stop('Математик 85', '수학 58');
+  stop('TOPIK 3 байгаа', 'TOPIK 4가 있습니다');
+  stop('5 000 000 төгрөг', '50만 투그릭');
+});
