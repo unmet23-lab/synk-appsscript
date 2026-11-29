@@ -964,7 +964,7 @@ html.sx .sx-offer strong{font-weight:600;font-size:15px;color:var(--sx-ink)}
 .sx-draft-decide .sx-go{width:100%}
 .sx-draft-decide .sx-go.is-solid{background:#fff;color:#000}
 .sx-draft-decide .sx-go[hidden]{display:none}
-.sx-draft-decide .sx-go b{font-weight:600;color:inherit}
+.sx-draft-decide .sx-go b,.sx-draft-go .sx-go b{font-weight:600;color:inherit}
 .sx-draft-cast{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:auto}
 .sx-draft-cast img{width:64px;height:86px;object-fit:cover}
 .sx-draft-cast img.is-outfit{object-fit:contain;background:#000}
@@ -1464,7 +1464,7 @@ html[lang="en"] .sx-kv.is-tight>div{grid-template-columns:96px minmax(0,1fr)}
 html[lang="en"] .sx-q-line{grid-template-columns:100px minmax(0,1fr)}
 /* 판 4(11-10): 결제 안내 카드 · 끝맺음 · 다시 열기 판(메일 코드) · 의뢰서 동의 작은 글 · 제작 시작 동의 체크 */
 .sx-pay,.sx-done{display:grid;gap:12px;padding-top:14px;border-top:1px solid var(--sx-rule);max-width:34em}
-.sx-pay-terms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+.sx-pay-terms{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));column-gap:clamp(16px,2vw,28px);margin:0}
 .sx-pay-terms div{min-width:0}
 .sx-pay-terms dt{color:var(--sx-faint)}
 .sx-pay-terms dd{margin:1px 0 0;font-size:clamp(18px,1.55vw,24px);line-height:1.25;white-space:nowrap}

@@ -907,7 +907,8 @@ export function mountDraft(root,d,{animate=true,state:kept,at:startAt=0,onChange
     host.querySelectorAll('.sx-react').forEach(el=>{const on=el.dataset.draftDo===s.react;el.classList.toggle('is-on',on);el.setAttribute('aria-pressed',on?'true':'false');});
     // 강조(설계 「주 단추」): 다 보기 전에는 무대의 「좋아요」가 면 단추(아직 반응이 없는 컷에서), 다 보면 왼쪽 판 주 단추가 면 단추.
     $('[data-draft-do="ok"]').classList.toggle('is-main',!all&&!s.react);
-    const box=$('[data-comment]'),input=$('[data-comment-input]');box.hidden=s.react!=='fix';if(input.value!==s.note)input.value=s.note;
+    const box=$('[data-comment]'),input=$('[data-comment-input]'),wasHidden=box.hidden;box.hidden=s.react!=='fix';if(input.value!==s.note)input.value=s.note;
+    if(wasHidden!==box.hidden&&track){track.classList.add('is-still');place();void track.offsetWidth;track.classList.remove('is-still');}
     const send=$('[data-draft-do="send"]'),approve=$('[data-draft-do="approve"]');
     $('[data-count]').textContent=fixes.length;send.hidden=!fixes.length;approve.hidden=!!fixes.length;
     for(const go of [send,approve]){go.classList.toggle('is-solid',all);go.classList.toggle('is-ghost',!all);}

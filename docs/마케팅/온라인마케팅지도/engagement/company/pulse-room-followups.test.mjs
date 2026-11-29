@@ -86,6 +86,10 @@ test('2판 ② · ③ 카본 고침: 서랍 스크롤 · summary 초점, 컷 띠
   assert.ok(css.includes('.sx-cut:not(.is-on) .sx-cut-card{overflow:hidden}'));
   // 카본 b C1: 옷 · 머리 줄은 제안 모델의 사진 유무로 막지 않는다 — 모델마다의 유무는 화면이 지금 모델로 가린다.
   assert.ok(read('room-view.mjs').includes('  const looks=!!r.castingLooks&&!!d.modelId&&canPick&&!persona;'));
+  // Fable F1 · F2 · F3(최종 검수 pulse-room-pan2-20261129-b)
+  assert.ok(css.includes('.sx-draft-decide .sx-go b,.sx-draft-go .sx-go b{font-weight:600;color:inherit}'),'the count keeps the button text colour on the solid send button');
+  assert.ok(src.includes("wasHidden=box.hidden;box.hidden=s.react!=='fix';")&&src.includes("if(wasHidden!==box.hidden&&track){track.classList.add('is-still');place();"),'opening or closing the note box re-places the strip, so the chosen cut is not cropped');
+  assert.ok(css.includes('.sx-pay-terms{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));column-gap:clamp(16px,2vw,28px);margin:0}'),'a long English price does not run over the next column');
   // B4
   assert.ok(src.includes("'<img class=\"sx-q-fill\" data-cap alt=\"\" decoding=\"async\" data-dp-still hidden>'")&&src.includes("if(img){img.hidden=!o.src;if(o.src)img.src=o.src;else img.removeAttribute('src');}"));
   assert.ok(css.includes('.sx-dp-still>img[hidden]{display:none}'));
