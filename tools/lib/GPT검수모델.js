@@ -10,6 +10,7 @@
  * - tools/검수묶음.mjs GPT — 백엔드 검수와 시간 초과 대체 모델
  * - tools/lib/그림눈.js GPT묻기 — 그림검사 · 미학맹검의 GPT 눈
  * - tools/뜻검사.js — gpt 시험관을 부르는 안내 줄
+ * - tools/path자료/GPT조사.js — PATH 자료 조사(11-30 유호님 「gpt는 6.2 sol max 로 돌리면 될것같아」)
  * 모두 codex exec에 -m과 -c model_reasoning_effort로 넘긴다. 넘기지 않으면 계정 폴더의 옛 설정을 탄다.
  * 낯선 사람 이해 시험의 GPT 시험관(tools/GPT시험관.mjs)은 검수자가 아니라 처음 보는 시청자 역할이라 이 값을 쓰지 않는다.
  */
