@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "이 의자 사진에, 우리 집 주소가 들어 있었어요.",
+ "dur": 2.461,
+ "words": [
+  {
+   "text": "이",
+   "start": 0.02,
+   "end": 0.036
+  },
+  {
+   "text": "의자",
+   "start": 0.16,
+   "end": 0.315
+  },
+  {
+   "text": "사진에,",
+   "start": 0.362,
+   "end": 0.672
+  },
+  {
+   "text": "우리",
+   "start": 1.06,
+   "end": 1.185
+  },
+  {
+   "text": "집",
+   "start": 1.231,
+   "end": 1.309
+  },
+  {
+   "text": "주소가",
+   "start": 1.356,
+   "end": 1.619
+  },
+  {
+   "text": "들어",
+   "start": 1.666,
+   "end": 1.79
+  },
+  {
+   "text": "있었어요.",
+   "start": 1.837,
+   "end": 2.458
+  }
+ ],
+ "source": {
+  "key": "6125f106b9e588e408df26450de6eef1",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 130
+ }
+}

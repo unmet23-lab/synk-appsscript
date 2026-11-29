@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "그래서 글자만 가렸더니, 창밖이 아직 남았대요.",
+ "dur": 2.413,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.244
+  },
+  {
+   "text": "글자만",
+   "start": 0.296,
+   "end": 0.652
+  },
+  {
+   "text": "가렸더니,",
+   "start": 0.691,
+   "end": 1.073
+  },
+  {
+   "text": "창밖이",
+   "start": 1.296,
+   "end": 1.612
+  },
+  {
+   "text": "아직",
+   "start": 1.652,
+   "end": 1.783
+  },
+  {
+   "text": "남았대요.",
+   "start": 1.823,
+   "end": 2.413
+  }
+ ],
+ "source": {
+  "key": "3a9b302197402f8bcca0862ebf5acabe",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 159
+ }
+}

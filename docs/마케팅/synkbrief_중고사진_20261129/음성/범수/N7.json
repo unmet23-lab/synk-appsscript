@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "커튼 치고 다시 찍으니까, 위험 높음 세 곳이 하나도 안 남았어요.",
+ "dur": 3.529,
+ "words": [
+  {
+   "text": "커튼",
+   "start": 0.02,
+   "end": 0.244
+  },
+  {
+   "text": "치고",
+   "start": 0.289,
+   "end": 0.468
+  },
+  {
+   "text": "다시",
+   "start": 0.513,
+   "end": 0.692
+  },
+  {
+   "text": "찍으니까,",
+   "start": 0.737,
+   "end": 1.111
+  },
+  {
+   "text": "위험",
+   "start": 1.693,
+   "end": 1.858
+  },
+  {
+   "text": "높음",
+   "start": 1.918,
+   "end": 2.157
+  },
+  {
+   "text": "세",
+   "start": 2.216,
+   "end": 2.291
+  },
+  {
+   "text": "곳이",
+   "start": 2.336,
+   "end": 2.5
+  },
+  {
+   "text": "하나도",
+   "start": 2.545,
+   "end": 2.784
+  },
+  {
+   "text": "안",
+   "start": 2.844,
+   "end": 2.904
+  },
+  {
+   "text": "남았어요.",
+   "start": 2.949,
+   "end": 3.529
+  }
+ ],
+ "source": {
+  "key": "8d8120f625e902dcb2bbf869f82e99a0",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 153
+ }
+}

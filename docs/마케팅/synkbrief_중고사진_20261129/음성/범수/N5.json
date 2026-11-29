@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "의자 팔려다가, 집 주소까지 올릴 뻔했어요.",
+ "dur": 2.355,
+ "words": [
+  {
+   "text": "의자",
+   "start": 0.03,
+   "end": 0.211
+  },
+  {
+   "text": "팔려다가,",
+   "start": 0.271,
+   "end": 0.723
+  },
+  {
+   "text": "집",
+   "start": 0.964,
+   "end": 1.069
+  },
+  {
+   "text": "주소까지",
+   "start": 1.115,
+   "end": 1.491
+  },
+  {
+   "text": "올릴",
+   "start": 1.566,
+   "end": 1.702
+  },
+  {
+   "text": "뻔했어요.",
+   "start": 1.747,
+   "end": 2.355
+  }
+ ],
+ "source": {
+  "key": "417acb02669180b5120aed0e7f3f2d90",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 166
+ }
+}

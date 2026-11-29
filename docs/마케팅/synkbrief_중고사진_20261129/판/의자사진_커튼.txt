@@ -1,0 +1,10 @@
+Generate one image. Portrait 2:3 (1024x1536).
+
+Image 1 is an ordinary smartphone photo of a used wooden chair for sale. Make the same photo, taken one minute later by the same person from exactly the same spot, with the same framing, the same lens, the same chair in exactly the same position, and the same afternoon light direction. It must still look like a real, slightly imperfect phone camera photo.
+
+Only these three things change:
+1. The sheer white curtain is now drawn closed across the whole window. Nothing outside can be seen through it — no building, no sign, no tree, no street — only soft, bright, diffused daylight glowing through the white fabric with gentle vertical folds.
+2. The brown cardboard delivery box on the right is gone. That spot shows only the bare wooden floor and the white wall.
+3. The small round white side table on the left stays, but nothing is on it (no envelope, no paper).
+
+Everything else stays identical: the chair's shape, light oak color, woven rattan seat, the floor boards, the wall, the camera angle. No text, letters or numbers anywhere in the image. No people, no hands, no watermark.

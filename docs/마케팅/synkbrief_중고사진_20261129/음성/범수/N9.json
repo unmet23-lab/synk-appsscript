@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N9",
+ "text": "물어본 한 줄은 영상 아래 글에 그대로 있어요.",
+ "dur": 2.223,
+ "words": [
+  {
+   "text": "물어본",
+   "start": 0.01,
+   "end": 0.28
+  },
+  {
+   "text": "한",
+   "start": 0.318,
+   "end": 0.395
+  },
+  {
+   "text": "줄은",
+   "start": 0.434,
+   "end": 0.626
+  },
+  {
+   "text": "영상",
+   "start": 0.677,
+   "end": 0.972
+  },
+  {
+   "text": "아래",
+   "start": 1.011,
+   "end": 1.126
+  },
+  {
+   "text": "글에",
+   "start": 1.19,
+   "end": 1.357
+  },
+  {
+   "text": "그대로",
+   "start": 1.46,
+   "end": 1.703
+  },
+  {
+   "text": "있어요.",
+   "start": 1.742,
+   "end": 2.223
+  }
+ ],
+ "source": {
+  "key": "059a3f0bcd1bedfd23b465c689ddd979",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 144
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "택배 송장, 관리비 고지서, 창밖 약국 간판까지 세 곳.",
+ "dur": 3.484,
+ "words": [
+  {
+   "text": "택배",
+   "start": 0.02,
+   "end": 0.261
+  },
+  {
+   "text": "송장,",
+   "start": 0.321,
+   "end": 0.722
+  },
+  {
+   "text": "관리비",
+   "start": 0.943,
+   "end": 1.304
+  },
+  {
+   "text": "고지서,",
+   "start": 1.364,
+   "end": 1.685
+  },
+  {
+   "text": "창밖",
+   "start": 2.006,
+   "end": 2.327
+  },
+  {
+   "text": "약국",
+   "start": 2.388,
+   "end": 2.588
+  },
+  {
+   "text": "간판까지",
+   "start": 2.648,
+   "end": 3.11
+  },
+  {
+   "text": "세",
+   "start": 3.17,
+   "end": 3.25
+  },
+  {
+   "text": "곳.",
+   "start": 3.311,
+   "end": 3.484
+  }
+ ],
+ "source": {
+  "key": "6dc466940ded5c335105ed48b3d6af43",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 160
+ }
+}

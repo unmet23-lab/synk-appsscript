@@ -1,0 +1,111 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1130,
+  "lufs": -17
+ },
+ "made": "2026-11-29T08:53:31.415Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "이 의자 사진에, 우리 집 주소가 들어 있었어요.",
+   "dur": 2.461,
+   "syllablesPerSec": 7.31,
+   "src": "N1.wav",
+   "key": "6125f106b9e588e408df26450de6eef1",
+   "words": 8
+  },
+  {
+   "id": "N2",
+   "text": "ChatGPT한테 사진 주고, 이렇게만 물었어요.",
+   "dur": 2.483,
+   "syllablesPerSec": 5.64,
+   "src": "N2.wav",
+   "key": "7ec4d8d7879f470fce263531cb0ecc6f",
+   "words": 5
+  },
+  {
+   "id": "N3",
+   "text": "이 사진에서 우리 집을 알 수 있는 단서를 찾아 줘.",
+   "dur": 2.357,
+   "syllablesPerSec": 8.06,
+   "src": "N3.wav",
+   "key": "4351dbe1aff3c8b9d01255d7106e8ed5",
+   "words": 10
+  },
+  {
+   "id": "N3b",
+   "text": "답은 첫 줄부터 이랬어요.",
+   "dur": 1.364,
+   "syllablesPerSec": 7.33,
+   "src": "N3b.wav",
+   "key": "d693635c85dda57ec8820819bc2034ad",
+   "words": 4
+  },
+  {
+   "id": "N4",
+   "text": "택배 송장, 관리비 고지서, 창밖 약국 간판까지 세 곳.",
+   "dur": 3.484,
+   "syllablesPerSec": 5.74,
+   "src": "N4.wav",
+   "key": "6dc466940ded5c335105ed48b3d6af43",
+   "words": 9
+  },
+  {
+   "id": "N5",
+   "text": "의자 팔려다가, 집 주소까지 올릴 뻔했어요.",
+   "dur": 2.355,
+   "syllablesPerSec": 7.22,
+   "src": "N5.wav",
+   "key": "417acb02669180b5120aed0e7f3f2d90",
+   "words": 6
+  },
+  {
+   "id": "N6",
+   "text": "그래서 글자만 가렸더니, 창밖이 아직 남았대요.",
+   "dur": 2.413,
+   "syllablesPerSec": 7.87,
+   "src": "N6.wav",
+   "key": "3a9b302197402f8bcca0862ebf5acabe",
+   "words": 6
+  },
+  {
+   "id": "N7",
+   "text": "커튼 치고 다시 찍으니까, 위험 높음 세 곳이 하나도 안 남았어요.",
+   "dur": 3.529,
+   "syllablesPerSec": 7.08,
+   "src": "N7.wav",
+   "key": "8d8120f625e902dcb2bbf869f82e99a0",
+   "words": 11
+  },
+  {
+   "id": "N8",
+   "text": "의자는 팔아도, 주소는 팔지 마세요.",
+   "dur": 2.281,
+   "syllablesPerSec": 6.14,
+   "src": "N8.wav",
+   "key": "55746108ecef148b08bf1fa6f4b86c09",
+   "words": 5
+  },
+  {
+   "id": "N9",
+   "text": "물어본 한 줄은 영상 아래 글에 그대로 있어요.",
+   "dur": 2.223,
+   "syllablesPerSec": 8.1,
+   "src": "N9.wav",
+   "key": "059a3f0bcd1bedfd23b465c689ddd979",
+   "words": 8
+  }
+ ]
+}

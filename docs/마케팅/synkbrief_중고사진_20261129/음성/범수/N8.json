@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N8",
+ "text": "의자는 팔아도, 주소는 팔지 마세요.",
+ "dur": 2.281,
+ "words": [
+  {
+   "text": "의자는",
+   "start": 0.03,
+   "end": 0.333
+  },
+  {
+   "text": "팔아도,",
+   "start": 0.394,
+   "end": 0.697
+  },
+  {
+   "text": "주소는",
+   "start": 1.181,
+   "end": 1.484
+  },
+  {
+   "text": "팔지",
+   "start": 1.544,
+   "end": 1.706
+  },
+  {
+   "text": "마세요.",
+   "start": 1.766,
+   "end": 2.281
+  }
+ ],
+ "source": {
+  "key": "55746108ecef148b08bf1fa6f4b86c09",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 139
+ }
+}

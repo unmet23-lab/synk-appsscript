@@ -1,0 +1,14 @@
+Generate one image. Portrait 2:3 (1024x1536).
+
+A realistic, ordinary smartphone photo that a regular person took to sell a used wooden chair on a secondhand marketplace app. It must look like a real phone camera photo, not a render and not an ad: slight wide-angle, natural soft afternoon daylight from the window, mild phone-camera noise, true white balance, a little imperfect framing.
+
+Place: a clean, tidy Korean apartment living room corner in early December. Light wooden floor, plain white wall, sheer white curtain pulled to one side. Nothing messy.
+
+Subject: one simple light-oak wooden dining chair with a woven rattan seat, in the center of the frame, the whole chair visible, shot from standing height a little above.
+
+Three small, natural details that a casual viewer would not notice, but that are clearly readable when the photo is zoomed in. Use exactly this Korean text, printed cleanly, no extra letters:
+1. Behind the chair is a large window. Through the glass, across a narrow street, is a low two-story shop building. On it, a green pharmacy sign that reads exactly 「하늘숲약국」, and under it a smaller white sign that reads exactly 「솔빛상가」. The signs sit in the upper-left area of the window, small (about 8% of the image width) but sharp.
+2. On the floor to the right of the chair, a closed brown cardboard delivery box, with a white thermal-printed shipping label stuck flat on the side that faces the camera. The label has three short black lines of text: 「받는 분 김*연」, 「별빛시 솔빛로 27」, 「하늘숲아파트 203동 1104호」. The label is about 14% of the image width, flat, facing the camera, in focus.
+3. On a small round white side table at the left edge of the frame, a white envelope lying flat, face up, printed with 「하늘숲아파트 관리비 고지서」 and under it 「203동 1104호」.
+
+No people, no hands, no pets, no faces, no reflections of a person. No watermark, no app interface, no logo, no other text anywhere except the signs, the label and the envelope above. Keep the chair the clear main subject.

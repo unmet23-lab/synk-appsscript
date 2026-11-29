@@ -1,0 +1,14 @@
+{
+  "모델": "B76 중고거래 사진 — 첫 칸: 팔려고 찍기 직전의 거실 창가 의자(제작 절차 daily-omni-20261126). 두 판(o1 · o2)을 굽고 고른다",
+  "공통": "One continuous shot, no cuts. Photorealistic, exactly like the start frame: an ordinary smartphone photo of a living-room corner with a light oak chair by a large window. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake, no handheld drift. The chair does not move at all. Keep the same afternoon daylight, colours, wooden floor, round white side table, cardboard box, window frame and the building across the street to the last frame. Every sign, label and printed paper keeps exactly the same letters, size and position as in the start frame; nothing is rewritten, blurred or replaced. No person, no hand, no face, no pet ever comes into the frame. Nothing new appears that is not in the start frame. No added text, no captions, no logos. No flash of light, no speed lines, no cartoon effects, no smoke. No sound.",
+  "클립": [
+    {
+      "id": "o1",
+      "prompt": "A quiet afternoon in a tidy apartment living room, a light oak chair with a woven seat stands by the window, as in the start frame. ACTION: from 0 to 1.0 s everything is still; from 1.0 s to 2.5 s the sheer curtain on the right breathes gently inward and back, its folds swaying a little; from 1.5 s to 3.0 s outside the window the thin bare branches of the tree sway slightly in the wind; from 2.5 s to the end the daylight on the floor brightens very slightly as a cloud passes, then everything settles and stays still. The chair, the box, the table and the sign across the street do not move."
+    },
+    {
+      "id": "o2",
+      "prompt": "Living-room corner in early December daylight, a wooden chair by a big window with a sheer white curtain, as in the start frame. ACTION: from 0 to 0.8 s the room is still; from 0.8 s to 2.2 s a soft draft lifts the hem of the white curtain a few centimetres and lets it fall back; from 1.2 s to 3.2 s two or three dry leaves on the bare branches outside flutter; from 3.2 s to the end the room is calm and completely still again. The chair, the cardboard box, the round side table and the pharmacy sign across the street stay exactly where they are."
+    }
+  ]
+}
