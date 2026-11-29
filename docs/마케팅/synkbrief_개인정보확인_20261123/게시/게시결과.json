@@ -24,7 +24,7 @@
       "작업": "09fd79f7e49f55f6c5aff67f9e0539eb9948aa555e7525f9aa89d67d4b1ce3a6",
       "지문": "0aa21f8fd4465f8c29f6ed16a48e9805a97dee39cd71ba4f77a11cfbe4986dc5",
       "후속": [
-        "고정 댓글은 게시 뒤 손으로(API에 고정 기능 없음)",
+        "고정 댓글 달고 고정함(11-28 01:38 KST · 11-27 스레드 회차가 늦게 떠서 · ego Profile 7 · 활성 채널을 같은 계정 안에서 SYNK LAB에서 SYNK 브리핑으로 바꾸고 댓글 칸 프로필 「SYNK 브리핑」 확인 · 「@synkbrief님이 고정함」 · 글이 원고 pinnedComment와 같음 · 끝에 활성 채널 SYNK LAB으로 되돌림 · 기록 C:/Users/q1212/ego/pin-20261127-21h/pin-9HaTBD6QU7w.log)",
         "유튜브 표지 그림은 서버가 못 올린다 — 첫 화면이 표지"
       ],
       "편ID": "synkbrief_개인정보확인_20261123",
@@ -45,17 +45,17 @@
       "확인": "로그인 없는 RSS(rss.blog.naver.com/synkshift.xml) 둘째 글 · pubDate Fri, 27 Nov 2026 21:10:00 +0900 · 제목 「인터넷에 드러난 내 정보, ChatGPT로 찾고 지우는 법 — 이름과 아이디만 넣었어요」 · 2026-11-29 13:4x KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-24 14시 회차) · 최종 확인 「작은 흠 — 등록 가능」",
       "후속": [
-        "쇼츠 공개 뒤 영상 칸 넣기(〔유튜브 쇼츠〕 자리를 빼고 걸었다)"
+        "쇼츠 영상 칸 넣고 수정 발행함(11-29 11:15 KST · 11-27 스레드 회차가 PC 잠듦으로 끊겼다 깨어나서 · Aside 기본 프로필 u0 · 첫 문단 「…요청문만 적었어요.」 뒤, 「결론부터 말하면」 앞에 9HaTBD6QU7w · dry 뒤 go · 발행 창 카테고리 작업 기록 · 전체공개 · 태그 7 그대로 · 로그인 없이 공개 글 영상 칸 1 · 남은 〔〕 0 · 소제목 7 · 그림 3 · 인용 1 · 구분선 그대로 · 제목 그대로 · C:/Users/q1212/aside/shorts-slot-20261127-21h/)"
       ],
       "게시물ID": "224489967566"
     },
     {
       "계정": "synkbrief-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-27T21:00:00+09:00",
       "주소": "https://www.tiktok.com/@synkbrief/video/7711612189194456338",
       "방법": "ego-browser · Profile 10(TikTok synkbrief) · 공간 「게시 1124-1400 tiktok synkbrief」(264) · TikTok Studio 업로드(영상 docs/마케팅/synkbrief_개인정보확인_20261123/최종.mp4, 판 영상) · 표지 그림 올림(판 표지와 회색 차이 1.9) · 캡션 03-synkbrief-tiktok/원고.json caption 그대로, 넣기 insertText(클립보드 안 씀) · AI 표시 켬 · 스크립트 C:/Users/q1212/ego/publish-20261124-1400/tiktok/run-sb-1127-21.mjs",
-      "확인": "TikTok Studio 콘텐츠 목록(@synkbrief) 줄 「Nov 27, 9:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「제 이름과 SNS 아이디만 ChatGPT에 주고, 인터넷에 드러난 제 정보를 찾아 달라고 했어요.」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Nov 27, 2026 21:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 켬",
+      "확인": "로그인 없이 영상 쪽 statusCode 0 · createTime 2026-11-27 21:00 KST · 2026-11-29 18:56 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-24 14시 회차) · 최종 확인 「작은 흠 — 등록 가능」",
       "게시물ID": "7711612189194456338"
     }

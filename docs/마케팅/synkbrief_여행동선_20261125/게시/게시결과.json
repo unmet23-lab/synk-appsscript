@@ -1,0 +1,26 @@
+{
+  "판": [
+    {
+      "계정": "shift-naverblog",
+      "상태": "예약됨",
+      "시각": "2026-11-30T21:10:00+09:00",
+      "주소": "https://blog.naver.com/synkshift",
+      "방법": "Aside 기본 프로필(Default, u0:aec20a23…) 예약 발행 — aside mcp 상주 실행기(mcpd.cjs · send.cjs), 11-26 nv-gen.cjs 사본(워크트리만 vibrant-mendel로 · 〔그림 N〕의 N이 본문 차례와 달라도 0N_ 파일로 고르게 고침) dry 23단계 → 표 뒤 그림 자리에 남은 빈 글 칸은 empty-fix-del2.js(11-22 사본)로 지움 → 목록 바로 뒤 소제목 「지킬 것」은 head-fix.js(좌표 클릭)로 바꿈 → confirm.js(창 안 「발행」 한 번) · 확인 res-list2.js · C:/Users/q1212/ego/publish-20261129-1846/blog/ (단계 파일 nv-여행동선_20261125-dry/)",
+      "확인": "건 뒤 19:05 synkshift 글쓰기 화면 「예약 발행 3건 · 저장 0」 목록: 「가고 싶은 곳이 너무 많을 때, ChatGPT로 날짜별 여행 동선 짜는 한 줄 — 카카오맵으로 다시 재 봤어요 2026.11.30 21:10」(다른 줄은 12.01 21:10 강아지카드 · 11.29 21:10 공부하기 그대로). 걸기 전 19:00 목록은 2건(11.29 · 12.01 각 21:10)이라 11-30 21:10 칸이 비어 있었고 같은 제목도 없었다. 계정: MyBlog 넘김 → blog.naver.com/synkshift, 탭 제목 「SYNK 브리핑 · AI 때문에 벌어진 일」, 글쓰기 주소 blog.naver.com/synkshift?Redirect=Write. 누르기 전 점검: 제목 원고 그대로 · 소제목 8/8 · 그림 4/4(원고 차례 01_날짜별동선지도 · 02_뺀세곳 · 04_지도로도보여줘 · 03_카카오맵21분, 저장소 파일과 크기 같음) · 그림 설명 4/4(원고의 *설명* 글) · 인용 1(붙여 넣는 글) · 표 2 · 짜임 image,sectionTitle,quotation,sectionTitle,sectionTitle,table,image,sectionTitle,image,sectionTitle,sectionTitle,table,image,sectionTitle,sectionTitle(원고와 같음) · 본문 글이 원고와 같음(공백 뺀 2050자, 글자 단위 대조) · 남은 〔〕 0 · 빈 문단 0 · 카테고리 작업 기록(원고 「지난 synkbrief 활용 글과 같은 곳」) · 전체공개 · 댓글 허용 · 공지 아님 · 태그 0(원고에 태그 칸 없음) · 예약 2026. 11. 30 21:10. 쇼츠 칸 뺌(〔유튜브 쇼츠〕 자리는 첫 문단 「…결과를 확인한 것만 적었어요.」 뒤 · 그림 1 앞). 원고 머리말(> 줄)은 넣지 않았다. 누른 뒤 탭 주소가 blog.naver.com/synkshift로 넘어갔고 목록에 한 줄만 생겼다. 예약 글이라 글 번호는 발행 시각 전까지 나오지 않는다.",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-29 18:46 회차 — 모아보기 24장 · 음량 −14.5~−14.7 LUFS · 무음 없음 · 글과 영상 맞음 · 링크 200 · SNS 두 브랜드는 최종 확인 「작은 흠 — 등록 가능」)",
+      "후속": [
+        "쇼츠 공개 뒤 영상 칸 넣기"
+      ]
+    },
+    {
+      "계정": "synkbrief-tiktok",
+      "상태": "예약됨",
+      "시각": "2026-11-29T21:00:00+09:00",
+      "주소": "https://www.tiktok.com/@synkbrief/video/7713533378770898184",
+      "방법": "ego-browser · Profile 10(TikTok synkbrief) · 공간 「게시 1129-1846 tiktok synkbrief」(85) · TikTok Studio 업로드(영상 docs/마케팅/synkbrief_여행동선_20261125/최종.mp4, 판 영상) · 표지 그림 올림(판 표지와 회색 차이 2) · 캡션 03-synkbrief-tiktok/원고.json caption 그대로, 넣기 insertText(클립보드 안 씀) · AI 표시 켬 · 스크립트 C:/Users/q1212/ego/publish-20261129-1846/tiktok/run-sb-1129-21.mjs",
+      "확인": "TikTok Studio 콘텐츠 목록(@synkbrief) 줄 「Nov 29, 9:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「가고 싶은 곳 열두 곳을 ChatGPT에 붙이고 한 줄만 더했더니, 날짜별 동선이 지도로 나왔어요.」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Nov 29, 2026 21:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 켬",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-29 18:46 회차 — 모아보기 24장 · 음량 −14.5~−14.7 LUFS · 무음 없음 · 글과 영상 맞음 · 링크 200 · SNS 두 브랜드는 최종 확인 「작은 흠 — 등록 가능」)",
+      "게시물ID": "7713533378770898184"
+    }
+  ]
+}

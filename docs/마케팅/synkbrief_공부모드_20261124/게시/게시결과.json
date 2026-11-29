@@ -20,7 +20,7 @@
       "작업": "f5042638017a54605b7b775ca7db679043878bebdbba5346ef6eb228e721f8ea",
       "지문": "dfe761f839770470f7bcb3a9a84ce86547fcc232b41c36396b62654d49de778c",
       "후속": [
-        "고정 댓글은 게시 뒤 손으로(API에 고정 기능 없음)",
+        "고정 댓글 달고 고정함(11-29 오늘 편 게시 18:46 회차 · yCw8gAH5eeo 시청 화면: 처음 댓글 0개 · 활성 채널 SYNK LAB Mongolia였음 → 같은 Google 계정 안 channel_switcher 목록(20줄)에서 @synkbrief 줄을 45초 뒤 마우스로 골라 댓글 칸 프로필 「SYNK 브리핑」 확인 → 원고 pinnedComment를 insertText로 넣고 글 일치 확인 → 달기 → 메뉴 「고정」 → 확인 「고정」 · 19:08에 새로 불러 댓글 1개 · 첫 댓글 작성자 /@synkbrief · 「@synkbrief님이 고정함」 · 글 전체 일치(공백 · U+FE0F 뺌) · 2026-11-29 19:0x 한국 시각 · ego Profile 7 공간 88 「게시 1129-1846 verify P7」 · 끝에 활성 채널 SYNK LAB Mongolia | Хөгжилтэй солонгос хэл로 되돌림(댓글 칸 프로필로 확인) · 기록 C:/Users/q1212/ego/publish-20261129-1846/verify/pin-yCw8gAH5eeo.log)",
         "유튜브 표지 그림은 서버가 못 올린다 — 첫 화면이 표지"
       ],
       "편ID": "synkbrief_공부모드_20261124",

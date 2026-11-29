@@ -1,0 +1,26 @@
+{
+  "판": [
+    {
+      "계정": "shift-naverblog",
+      "상태": "예약됨",
+      "시각": "2026-12-02T21:10:00+09:00",
+      "주소": "https://blog.naver.com/synkshift",
+      "방법": "Aside 기본 프로필(Default, u0:aec20a23…) 예약 발행 — aside mcp 상주 실행기(mcpd.cjs · send.cjs), nv-gen.cjs(11-26 사본, 워크트리 vibrant-mendel) dry 24단계 → 인용 뒤 그림 자리에 남은 빈 글 칸은 empty-fix-del2.js로 지움 → 소제목 「지킬 것」은 head-fix.js(좌표 클릭)로 바꿈 → confirm.js(창 안 「발행」 한 번) · 확인 res-list2.js · C:/Users/q1212/ego/publish-20261129-1846/blog/ (단계 파일 nv-교재퀴즈_20261127-dry/)",
+      "확인": "건 뒤 19:12 synkshift 글쓰기 화면 「예약 발행 4건 · 저장 0」 목록 맨 위: 「교재 사진 한 장으로 퀴즈 다섯 문제 만들기 — ChatGPT에 붙인 한 줄과 받은 퀴즈 2026.12.02 21:10」(다른 줄은 12.01 · 11.30 · 11.29 각 21:10 그대로). 걸기 전 목록(19:00 2건 · 19:05 3건)에 12-02 21:10 칸이 비어 있었고 같은 제목도 없었다. 계정: MyBlog 넘김 → blog.naver.com/synkshift, 탭 제목 「SYNK 브리핑 · AI 때문에 벌어진 일」, 글쓰기 주소 blog.naver.com/synkshift?Redirect=Write. 누르기 전 점검: 제목 원고 그대로 · 소제목 8/8 · 그림 5/5(01_공부쪽 ~ 05_다시, 저장소 파일과 크기 같음) · 그림 설명 5/5(원고의 *설명* 글) · 인용 2(붙이는 한 줄 · 틀린 문제만 다시 내 줘.) · 표 1 · 번호 목록 1(5줄) · 짜임 image,sectionTitle,quotation,image,sectionTitle,image,image,sectionTitle,quotation,image,sectionTitle,table,sectionTitle,sectionTitle,sectionTitle,sectionTitle(원고와 같음) · 본문 글이 원고와 같음(공백 뺀 1192자, 글자 단위 대조) · 남은 〔〕 0 · 빈 문단 0 · 카테고리 작업 기록(원고 「지난 synkbrief 활용 글과 같은 곳」) · 전체공개 · 댓글 허용 · 공지 아님 · 태그 0(원고에 태그 칸 없음) · 예약 2026. 12. 02 21:10(달력을 「다음 달」로 12월로 넘겨 2일 고름). 쇼츠 칸 뺌(〔유튜브 쇼츠〕 자리는 첫 문단 「…받은 결과만 적었어요.」 뒤 · 그림 1 앞). 원고 머리말(> 줄)은 넣지 않았다. 누른 뒤 탭 주소가 blog.naver.com/synkshift로 넘어갔고 목록에 한 줄만 생겼다. 예약 글이라 글 번호는 발행 시각 전까지 나오지 않는다.",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-29 18:46 회차 — 모아보기 24장 · 음량 −14.5~−14.7 LUFS · 무음 없음 · 글과 영상 맞음 · 링크 200 · SNS 두 브랜드는 최종 확인 「작은 흠 — 등록 가능」)",
+      "후속": [
+        "쇼츠 공개 뒤 영상 칸 넣기"
+      ]
+    },
+    {
+      "계정": "synkbrief-tiktok",
+      "상태": "예약됨",
+      "시각": "2026-12-01T21:00:00+09:00",
+      "주소": "https://www.tiktok.com/@synkbrief/video/7713537304626760967",
+      "방법": "ego-browser · Profile 10(TikTok synkbrief) · 공간 「게시 1129-1846 tiktok synkbrief」(85) · TikTok Studio 업로드(영상 docs/마케팅/synkbrief_교재퀴즈_20261127/최종.mp4, 판 영상) · 표지 그림 올림(판 표지와 회색 차이 2.3) · 캡션 03-synkbrief-tiktok/원고.json caption 그대로, 넣기 insertText(클립보드 안 씀) · AI 표시 켬 · 스크립트 C:/Users/q1212/ego/publish-20261129-1846/tiktok/run-sb-1201-21.mjs",
+      "확인": "TikTok Studio 콘텐츠 목록(@synkbrief) 줄 「Dec 1, 9:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「공부한 쪽 사진 한 장을 ChatGPT에 올리고 한 줄을 붙였더니, 눌러서 푸는 퀴즈 다섯 문제가 나왔어요.」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Dec 1, 2026 21:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 켬",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-29 18:46 회차 — 모아보기 24장 · 음량 −14.5~−14.7 LUFS · 무음 없음 · 글과 영상 맞음 · 링크 200 · SNS 두 브랜드는 최종 확인 「작은 흠 — 등록 가능」)",
+      "게시물ID": "7713537304626760967"
+    }
+  ]
+}
