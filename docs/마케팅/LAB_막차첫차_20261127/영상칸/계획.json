@@ -100,7 +100,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "e8",
-    "key": "the glass screen doors and the train doors slide fully open"
+    "key": "the carriage behind them is packed with sleepy passengers"
   },
   "e9": {
     "model": "Omni 1.2 Flash",
@@ -109,7 +109,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "e9",
-    "key": "springs forward in one small hop across the gap"
+    "key": "yawn widely and lift their heads"
   },
   "e9p": {
     "model": "Omni 1.2 Flash",
