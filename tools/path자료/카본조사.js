@@ -10,7 +10,8 @@
  *
  * 회차 키는 「<갈래>-<회차>」(예: 대학-05), 결과는 <공용 작업본>/.tmp/path자료/<날짜>/카본조사_<갈래>-<회차>.md, 보낸목록은 같은 뿌리의
  * 카본조사_보낸목록.jsonl. 지시문은 tools/path자료/지시문/<갈래>.md에 지금 앱 값(현재자료.mjs)을 넣어 채운다.
- * Gemini 줄은 SYNK_PATH_GEMINI_LINE(기본 a). 한 계정에서 도는 대화 넷 한도는 수요 스캔 보낸목록과 함께 센다.
+ * Gemini 줄은 SYNK_PATH_GEMINI_LINE(기본 d = synk.yuh). 카본 딥리서치는 몇 시간 돌아서, 수요 스캔의 a 줄(77yuhbs)과 같은 계정을 쓰면
+ * 새벽 네 편이 그 계정의 도는 대화 넷을 채워 수요 스캔 08 · 20 회차를 막는다(11-30). 도는 대화는 계정마다 세고, 같은 계정이면 수요 스캔 보낸목록과 함께 센다.
  * 끝 코드는 카본조사.js와 같다(0 됨 · 1 오류 · 2 쓰는 법 · 3 막힘 · 4 아직 · 5 차례 바쁨).
  */
 const path = require('node:path');
@@ -29,7 +30,7 @@ function PATH설정(갈래, 현재자료) {
   return {
     이름: `PATH ${갈래} 조사`, 머리: 'pathcarbon', 공간: 'synk-path-carbon-p7', 뿌리,
     틀경로: path.join(__dirname, '지시문', `${갈래}.md`), 회차시, 기간시간: 12,
-    줄: process.env.SYNK_PATH_GEMINI_LINE || 'a', 값: { 현재자료 }, 함께셀목록: () => [수요보낸목록()],
+    줄: process.env.SYNK_PATH_GEMINI_LINE || 'd', 값: { 현재자료 }, 함께셀목록: () => [수요보낸목록()],
   };
 }
 
