@@ -34,7 +34,9 @@ let nextPort = 5200 + Math.floor(Math.random() * 300);
 async function run(name, {status = READY, delay = 0, reject = false, guest = false} = {}) {
   console.log(`── ${name}`);
   const PORT = nextPort++, base = `http://127.0.0.1:${PORT}`;
-  const server = spawn(process.execPath, [path.join(ROOT, 'experiences/seoul-arrival/qa/서버.mjs'), String(PORT)], {env: {...process.env, SYNK_WORLD_DATA_DIR: path.join(OUT, `db-${PORT}`)}, stdio: 'ignore'});
+  // 기록 폴더는 포트 이름이라 앞선 실행과 같은 포트면 지난 계정 기록이 남는다 — 빈 폴더로 시작하고 끝나면 지운다
+  const db = path.join(OUT, `db-${PORT}`); fs.rmSync(db, {recursive: true, force: true});
+  const server = spawn(process.execPath, [path.join(ROOT, 'experiences/seoul-arrival/qa/서버.mjs'), String(PORT)], {env: {...process.env, SYNK_WORLD_DATA_DIR: db}, stdio: 'ignore'});
   try {
     for (let i = 0; i < 120; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch {} await sleep(500); }
     const context = await browser.newContext({viewport: {width: W, height: H}, deviceScaleFactor: SHOTS ? 2 : 1, hasTouch: W < 700, locale: 'ko-KR'});
@@ -73,17 +75,26 @@ async function run(name, {status = READY, delay = 0, reject = false, guest = fal
     }
     await until('타이틀', () => page.evaluate(() => window.__synkOpening?.stage?.() === 'title'));
     await sleep(800);
-    await page.mouse.click(W / 2, H * .55);
-    if (!guest) {
-      const move = await until('「계정으로 옮기기」 질문', () => page.$('#world-panel[open] [data-world="seoul-move"][data-choice="yes"]'), 20000);
-      if (move) { await sleep(500); await move.click(); }
+    // 타이틀을 눌러도 바로 안 넘어가는 때가 있다(바쁜 PC). 타이틀에 머무는 동안 3초마다 다시 누르고, 옮기기 질문이나 앞면 틀이 뜰 때까지 본다.
+    const MOVE = '#world-panel[open] [data-world="seoul-move"][data-choice="yes"]';
+    let moved = guest, lastClick = 0;
+    for (const t1 = Date.now(); Date.now() - t1 < 40000; await sleep(300)) {
+      if (!guest && await page.$(MOVE)) { await sleep(500); await page.click(MOVE); moved = true; break; }
+      if (await page.evaluate(() => !!document.querySelector('#front-layer')?.open)) break;
+      if (Date.now() - lastClick > 3000 && await page.evaluate(() => window.__synkOpening?.stage?.() === 'title').catch(() => false)) { await page.mouse.click(W / 2, H * .55); lastClick = Date.now(); }
     }
+    if (!guest) check(moved, `${name}: 손님 기록을 계정으로 옮김`);
     check(patched, `${name}: 가짜 status를 앱에 물림`);
     await until('앞면 틀', async () => (await page.evaluate(() => !!document.querySelector('#front-layer')?.open)) && F(), 25000);
-    await until('첫날 끝 화면', () => F().evaluate(() => !!document.querySelector('.view.night .me-tag')), 20000);
+    if (!await until('첫날 끝 화면', () => F().evaluate(() => !!document.querySelector('.view.night .me-tag')), 40000)) {
+      // 다른 화면이 떴으면 무엇이었는지 남긴다
+      const seen = await F()?.evaluate(() => ({view: document.querySelector('.view')?.className || '(없음)', text: (document.querySelector('.view')?.innerText || '').slice(0, 80)})).catch(e => ({view: String(e).slice(0, 80)}));
+      console.log(`  ${name}: 그때 화면 — ${JSON.stringify(seen)}`);
+      await page.screenshot({path: path.join(OUT, `${name}-실패.png`)}).catch(() => {});
+    }
     const t0 = Date.now(), first = await faceStyle();
     return {page, context, errors, first, t0, faceStyle, calls, until, photoHits: () => photoHits, F,
-      async end() { check(!errors.length, `${name}: 콘솔 · 페이지 오류 0`, errors.slice(0, 3).join(' | ')); await context.close(); server.kill(); }};
+      async end() { check(!errors.length, `${name}: 콘솔 · 페이지 오류 0`, errors.slice(0, 3).join(' | ')); await context.close(); server.kill(); await sleep(300); fs.rmSync(db, {recursive: true, force: true}); }};
   } catch (error) { check(false, `${name}: 실행`, String(error).slice(0, 200)); server.kill(); return null; }
   finally { process.once('exit', () => { try { server.kill(); } catch {} }); }
 }
@@ -97,10 +108,11 @@ let answerMs = 0;
     check(!!s && /background-size:\s*226\.24% auto/.test(s) && /background-position:\s*50\.00% 30\.05%/.test(s), '얼굴 원을 얼굴 자리로 자름', s || '');
     check((await c.calls()) === 1, '처음 그릴 때 status를 한 번만 물음', String(await c.calls()));
     // 한글 질문에 답하면 앞면이 state를 다시 짓는다 — 4분 안이라 다시 묻지 않고 같은 사진을 쓴다
+    // 앞면이 들어온 직후 한 번 더 그려지면 잡아 둔 단추가 떨어진다 — 누를 때마다 선택자로 다시 찾는다
     const reads = await c.F().$('[data-hangul="reads"]');
     if (reads) {
       const t = Date.now();
-      await reads.click();
+      await c.F().click('[data-hangul="reads"]');
       await c.until('한글 답 뒤 다시 그림', () => c.F().evaluate(() => !document.querySelector('[data-hangul]')), 8000);
       answerMs = Date.now() - t;   // 기다림 없이 한글 답을 넘기는 데 드는 시간(틀의 움직임 포함) — 늦은 status 경우와 견준다
       await sleep(600);
