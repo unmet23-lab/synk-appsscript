@@ -6,7 +6,8 @@ import numpy as np
 
 sys.stdout.reconfigure(encoding='utf-8')
 OUT = Path(__file__).parent / '시안'
-REPO = Path(r'C:/Users/q1212/Documents/SYNK-appsscript')
+OUT.mkdir(parents=True, exist_ok=True)
+REPO = Path(__file__).resolve().parents[3]
 N = 1024
 
 
