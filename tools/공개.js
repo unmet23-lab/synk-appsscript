@@ -2202,10 +2202,15 @@ async function 기준(옵션 = {}) {
       if (옵션.전부 && 없어짐.has(`${쪽}|${기기}`) && !흔들림.has(`${쪽}|${기기}`)) { 지움.push(`${기준폴더}/${x.file}`); continue; }
       (새.shots[쪽] = 새.shots[쪽] || {})[기기] = x;
     }
+    // 거의 같음(visual.near, 11-21)으로 안정한 그림은 잇단 두 장만 같았다. 조금씩 계속 그려지는 쪽이면 그리다 만 그림일 수 있어
+    // 미리 보기에서 열어 볼 그림으로 알린다(막지 않는다, 11-29). 견줌 결과를 못 받았으면 거의 같음인지 모른다고 알린다.
+    const 거의 = new Set(목록칸(견줌 && 견줌.near).filter((x) => x && typeof x === 'object').map((x) => `${x.route}|${x.device}`));
+    const 거의같음 = [];
     const 항목 = [];
     for (const 쪽 of 대상) for (const [기기, x] of Object.entries(런.shots[쪽])) {
       (새.shots[쪽] = 새.shots[쪽] || {})[기기] = { ...x, run: 런.run };
       항목.push(`${기준폴더}/${x.file}=${path.join(사진, ...x.file.split('/'))}`);
+      if (거의.has(`${쪽}|${기기}`)) 거의같음.push({ route: 쪽, device: 기기, file: x.file });
     }
     새.shots = 정렬객체(Object.fromEntries(Object.entries(새.shots).map(([k, v]) => [k, 정렬객체(v)])));
     const 새axe = { ...옛axe };
@@ -2225,7 +2230,7 @@ async function 기준(옵션 = {}) {
     fs.writeFileSync(path.join(새방, 'axe.json'), `${JSON.stringify(정렬객체(새axe), null, 1)}\n`);
     항목.push(`${기준폴더}/manifest.json=${path.join(새방, 'manifest.json')}`, `${기준폴더}/axe.json=${path.join(새방, 'axe.json')}`);
     const r = await 올리기({ ...옵션, 항목, 지움, 기준: 커밋 || undefined, 전부: false, 원본: undefined, 공개폴더: undefined });
-    return { ...r, 기준갱신: { ...요약, 쪽: 대상, 지운쪽: 지움.length, axe못돎 } };
+    return { ...r, 기준갱신: { ...요약, 쪽: 대상, 지운쪽: 지움.length, axe못돎, 거의같음, 거의같음모름: !견줌 } };
   } finally {
     fs.rmSync(방, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -2493,6 +2498,20 @@ function 점검세부글(s) {
   return 줄;
 }
 
+/** 기준 미리 보기의 거의 같음 알림(11-29) — 올릴 그림 가운데 거의 같음으로 안정한 것과 열어 볼 자리. 막지 않는다. */
+function 거의같음글(r, g) {
+  const 갱신 = r.기준갱신;
+  if (!갱신) return [];
+  if (갱신.거의같음모름) return ['  그 회차의 견줌 결과(site-check-result)를 못 받아 거의 같음으로 안정한 그림인지 모른다 — 올리기 전에 그림을 열어 끝까지 그려졌는지 본다'];
+  const 거의 = 목록칸(갱신.거의같음);
+  if (!거의.length) return [];
+  const 줄 = [`  거의 같음으로 안정한 그림 ${거의.length}장 — 그리다 만 그림일 수 있다. 올리기 전에 열어 끝까지 그려졌는지 본다`];
+  // 열어 볼 그림이라 줄이지 않고 다 적는다(GPT GA1, 11-29)
+  for (const x of 거의) 줄.push(`    ${쪽이름(x)}: ${r.후보폴더 ? path.join(r.후보폴더, ...기준폴더.split('/'), ...String(x.file).split('/')) : x.file}`);
+  if (!r.후보폴더) 줄.push(`    그림 받기: gh run download ${g.실행} -R ${기본저장소이름} -n site-check-shots -D <폴더>`);
+  return 줄;
+}
+
 function 기준글(r, argv) {
   const g = r.기준갱신 || r;
   const 머리 = g.실행 ? `기준 이미지 — 배포 점검 ${g.실행}${g.커밋 ? ` (공개 커밋 ${짧게(g.커밋)})` : ''}의 캡처` : null;
@@ -2501,7 +2520,8 @@ function 기준글(r, argv) {
     const 새argv = argv && g.실행 && !argv.includes('--점검') ? [...argv, '--점검', String(g.실행)] : argv;
     const 못돎 = 목록칸(r.기준갱신 && r.기준갱신.axe못돎);
     return [머리, `${r.기준갱신 ? `올릴 쪽 ${r.기준갱신.쪽.length}개${r.기준갱신.지운쪽 ? ` · 지울 그림 ${r.기준갱신.지운쪽}개` : ''}` : ''}`,
-      못돎.length ? `  axe가 안 돈 쪽 ${못돎.length}개는 접근성 기준을 옛것으로 둔다: ${못돎.slice(0, 6).join(', ')}` : '', 올리기글(r, 새argv)].filter(Boolean).join('\n');
+      못돎.length ? `  axe가 안 돈 쪽 ${못돎.length}개는 접근성 기준을 옛것으로 둔다: ${못돎.slice(0, 6).join(', ')}` : '',
+      ...거의같음글(r, g), 올리기글(r, 새argv)].filter(Boolean).join('\n');
   }
   const 줄 = [머리, '[고를 것] 기준으로 올릴 쪽을 고른다 — 의도한 변경이 있는 쪽만(그 밖의 차이는 회귀일 수 있다)'];
   const v = r.견줌;
@@ -2511,6 +2531,7 @@ function 기준글(r, argv) {
     for (const x of 목록칸(v.changed)) 줄.push(`  달라짐 ${쪽이름(x)} ${Number(x.percent).toFixed(2)}%${x.rows ? ` (위에서 ${x.rows[0]}~${x.rows[1]}px)` : ''}`);
     if (목록칸(v.missing).length) 줄.push(`  기준 없음: ${목록칸(v.missing).map(쪽이름).join(', ')}`);
     if (목록칸(v.unstable).length) 줄.push(`  흔들림(기준으로 못 올림): ${목록칸(v.unstable).map(쪽이름).join(', ')}`);
+    if (목록칸(v.near).length) 줄.push(`  거의 같음으로 안정(고르면 올리기 전에 그림을 열어 끝까지 그려졌는지 본다): ${목록칸(v.near).map(쪽이름).join(', ')}`);
   }
   줄.push(`  찍힌 쪽 ${목록칸(r.쪽).length}개: ${목록칸(r.쪽).join(' ')}`);
   줄.push(`  예: node tools/공개.js 기준 --점검 ${r.실행} lab/ home   (앞 /는 없어도 된다 · 첫 쪽은 home · 처음 한 번: node tools/공개.js 기준 --점검 ${r.실행} --전부)`);

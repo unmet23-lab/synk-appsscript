@@ -2064,7 +2064,7 @@ test('기준: 쪽을 안 고르면 달라진 쪽만 보이고, 고른 쪽만 옛
       'baseline-before.json': JSON.stringify(옛목록), 'baseline-axe-before.json': JSON.stringify({ '/|desktop': { region: { impact: 'moderate', count: 1 } } }),
       'desktop/home.jpg': '새 첫 쪽', 'mobile/home.jpg': '새 첫 쪽 휴대폰', 'desktop/lab.jpg': '새 랩' },
     'site-check-result': { 'result.json': JSON.stringify(견줌결과({ changed: [{ route: '/', device: 'desktop', percent: 2.5 }], missing: [{ route: '/', device: 'mobile' }, { route: '/lab/', device: 'desktop' }],
-      removed: [{ route: '/gone/', device: 'desktop' }] })) },
+      removed: [{ route: '/gone/', device: 'desktop' }], near: [{ route: '/', device: 'mobile' }] })) },
   };
   const gh = () => 가짜gh(() => [실행(78, 'x', 'completed', 'cancelled'), 실행(77, 커밋, 'completed', 'success')], { 아티팩트 });
 
@@ -2073,6 +2073,7 @@ test('기준: 쪽을 안 고르면 달라진 쪽만 보이고, 고른 쪽만 옛
   assert.equal(고를.실행, 77, '취소된 회차는 건너뛴다');
   assert.deepEqual(고를.쪽, ['/', '/lab/']);
   assert.match(속.기준글(고를, ['기준']), /달라짐 \/ 컴퓨터 2\.50%[\s\S]*node tools\/공개\.js 기준 --점검 77 lab\/ home/);
+  assert.match(속.기준글(고를, ['기준']), /거의 같음으로 안정\(고르면 올리기 전에 그림을 열어 끝까지 그려졌는지 본다\): \/ 휴대폰/, '거의 같음으로 안정한 쪽을 고를 것 목록에 보인다(11-29)');
   // Git Bash가 바꿔 넘긴 쪽 경로(/lab/ → C:/Program Files/Git/lab/)를 되살리고, 앞 / 없는 쪽·home도 받는다
   const 되살리기 = (p) => 속.쪽되살리기(p, 'C:/Program Files/Git');
   assert.deepEqual(['C:/Program Files/Git/lab/topik4/', 'C:/Program Files/Git/', 'lab/topik4', 'home', '/en/'].map(되살리기), ['/lab/topik4/', '/', '/lab/topik4/', '/', '/en/']);
@@ -2091,6 +2092,20 @@ test('기준: 쪽을 안 고르면 달라진 쪽만 보이고, 고른 쪽만 옛
   assert.deepEqual(미리.기준갱신.axe못돎, ['/|mobile'], '그 회차 axe에 열쇠가 없는 쪽은 옛 접근성 기준을 둔다(Fable F3)');
   const 미리글 = 속.기준글(미리, ['기준', '/']);
   assert.match(미리글, /axe가 안 돈 쪽 1개는 접근성 기준을 옛것으로 둔다: \/\|mobile/);
+  // 거의 같음으로 안정한 그림은 막지 않고 열어 볼 그림으로 알린다(11-29) — 후보 폴더가 없으면 아티팩트 받는 명령을
+  assert.deepEqual(미리.기준갱신.거의같음, [{ route: '/', device: 'mobile', file: 'mobile/home.jpg' }]);
+  assert.match(미리글, /거의 같음으로 안정한 그림 1장 — 그리다 만 그림일 수 있다[^\n]*\n {4}\/ 휴대폰: mobile\/home\.jpg\n {4}그림 받기: gh run download 77 -R unmet23-lab\/synk-policy -n site-check-shots -D <폴더>/);
+  assert.equal(미리.결과, '미리 보기', '거의 같음은 막지 않는다');
+  const 랩미리 = await 도구.기준(공.옵션({ gh: gh(), 항목: ['/lab/'] }));
+  assert.deepEqual(랩미리.기준갱신.거의같음, [], '고르지 않은 쪽의 거의 같음은 알리지 않는다');
+  assert.ok(!/거의 같음/.test(속.기준글(랩미리, ['기준', '/lab/'])));
+  const 후보방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-baseline-near-'));
+  t.after(() => fs.rmSync(후보방, { recursive: true, force: true }));
+  const 후보미리 = await 도구.기준(공.옵션({ gh: gh(), 항목: ['/'], 후보폴더: path.join(후보방, '후보') }));
+  const 후보그림 = path.join(후보방, '후보', '.github', 'site-check', 'baseline', 'mobile', 'home.jpg');
+  assert.equal(fs.readFileSync(후보그림, 'utf8'), '새 첫 쪽 휴대폰');
+  assert.ok(속.기준글(후보미리, ['기준', '/']).includes(`/ 휴대폰: ${후보그림}`), '후보 폴더가 있으면 거기 쓴 그림 자리를 보인다');
+  assert.ok(!/그림 받기/.test(속.기준글(후보미리, ['기준', '/'])));
   assert.match(미리글, /git diff --quiet origin\/master -- tools\/공개\.js && node tools\/공개\.js 기준 \/ --점검 77 -m '<메시지>' --검수 <이름> --실행 --계획 [0-9a-f]+/, '올리는 명령이 같은 회차와 검수 증거를 잡고, 판정기 상시 허락 꼴 그대로다');
   const 메시지준글 = 속.기준글(미리, ['기준', '/', '-m', '한 번에 올림', '--후보폴더', 'x']);
   assert.match(메시지준글, / 기준 \/ --점검 77 -m '<메시지>' --검수 <이름> --실행/, '미리 보기에 준 메시지 · 후보 폴더는 다시 찍지 않는다(허용 줄은 작은따옴표 글자 그대로만 덮는다)');
@@ -2126,6 +2141,23 @@ test('배포 점검 결과·기준: 칸이 빠진 결과 JSON도 출력이 터�
   const 견줌없음 = await 도구.기준(공.옵션({ gh: 가짜gh(회차, { 아티팩트: { 'site-check-shots': { 'manifest.json': JSON.stringify(이번), 'baseline-before.json': JSON.stringify({ shots: { '/': { desktop: { file: 'desktop/home.jpg' } } } }), 'desktop/home.jpg': '새' } } }), 전부: true }));
   assert.equal(견줌없음.결과, '멈춤');
   assert.match(견줌없음.이유, /견줌 결과\(site-check-result\)를 못 받아/);
+  // 쪽을 고르면 견줌 결과 없이도 올릴 수 있다 — 거의 같음인지 모른다고 알린다(11-29)
+  const 견줌없이고름 = await 도구.기준(공.옵션({ gh: 가짜gh(회차, { 아티팩트: { 'site-check-shots': { 'manifest.json': JSON.stringify(이번), 'desktop/home.jpg': '새' } } }), 항목: ['/'] }));
+  assert.equal(견줌없이고름.결과, '미리 보기', JSON.stringify(견줌없이고름.걸림));
+  assert.match(속.기준글(견줌없이고름, ['기준', '/']), /견줌 결과\(site-check-result\)를 못 받아 거의 같음으로 안정한 그림인지 모른다/);
+  // near 칸이 배열이 아니거나 빈 자리가 섞여도 미리 보기가 멈추지 않는다(GPT GA2)
+  for (const near of [{}, [null, 3, { route: '/', device: 'desktop' }]]) {
+    const 깨진near = await 도구.기준(공.옵션({ gh: 가짜gh(회차, { 아티팩트: { 'site-check-shots': { 'manifest.json': JSON.stringify(이번), 'desktop/home.jpg': '새' },
+      'site-check-result': { 'result.json': JSON.stringify(견줌결과({ near })) } } }), 항목: ['/'] }));
+    assert.equal(깨진near.결과, '미리 보기', JSON.stringify(near));
+    assert.deepEqual(깨진near.기준갱신.거의같음, Array.isArray(near) ? [{ route: '/', device: 'desktop', file: 'desktop/home.jpg' }] : []);
+  }
+  // 거의 같음 그림은 줄이지 않고 다 적는다(GPT GA1)
+  const 아홉 = Array.from({ length: 9 }, (_, i) => ({ route: `/p${i}/`, device: 'desktop', file: `desktop/p${i}.jpg` }));
+  const 아홉글 = 속.기준글({ 결과: '미리 보기', 기준갱신: { 실행: 5, 쪽: 아홉.map((x) => x.route), 거의같음: 아홉 } }, ['기준']);
+  assert.match(아홉글, /거의 같음으로 안정한 그림 9장/);
+  assert.match(아홉글, /\/p8\/ 컴퓨터: desktop\/p8\.jpg/);
+  assert.ok(!/… 외/.test(아홉글));
   // 캡처를 못 받으면 gh 오류를 까닭으로 보인다(10-31 — 있는 아티팩트를 못 받았는데 「없다」로만 나왔다)
   const 못받음 = await 도구.기준(공.옵션({ gh: 가짜gh(회차) }));
   assert.equal(못받음.결과, '멈춤');
