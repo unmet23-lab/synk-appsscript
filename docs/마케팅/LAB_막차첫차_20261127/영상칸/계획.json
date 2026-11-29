@@ -1,0 +1,132 @@
+{
+  "_예산": 180,
+  "_배우는말": [
+    {
+      "말": "막차",
+      "한글": "막차",
+      "읽기": "mak-cha",
+      "뜻": "the last train",
+      "초": 3.8,
+      "칸": [
+        "e4"
+      ],
+      "음성": [
+        "m3",
+        "m3b"
+      ]
+    },
+    {
+      "말": "첫차",
+      "한글": "첫차",
+      "읽기": "cheot-cha",
+      "뜻": "the first train",
+      "초": 4.0,
+      "칸": [
+        "e7"
+      ],
+      "음성": [
+        "m5",
+        "m5b"
+      ]
+    }
+  ],
+  "e1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "e1",
+    "key": "hops down the last three steps in a hurry"
+  },
+  "e2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "e2",
+    "key": "the glass screen doors slide shut"
+  },
+  "e3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "e3",
+    "key": "glides away to the right, faster and faster"
+  },
+  "e4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "e4",
+    "key": "sits alone on the long wooden bench"
+  },
+  "e5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "e5",
+    "key": "wiggles happily on its felt mat"
+  },
+  "e6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "e6",
+    "key": "its dome rises and falls slowly"
+  },
+  "e7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "e7",
+    "key": "bounces twice on the spot with excitement"
+  },
+  "e8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "e8",
+    "key": "the glass screen doors and the train doors slide fully open"
+  },
+  "e9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "e9",
+    "key": "springs forward in one small hop across the gap"
+  },
+  "e9p": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "e9p",
+    "key": "hops up onto the bench into the gap and settles between them"
+  },
+  "e10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "e10",
+    "key": "sway gently together with the moving train"
+  }
+}

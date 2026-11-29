@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6",
+ "text": "어…?",
+ "dur": 0.434,
+ "words": [
+  {
+   "text": "어…?",
+   "start": 0.02,
+   "end": 0.06
+  }
+ ],
+ "source": {
+  "key": "40de26deeda83f71a768fca26019bc76",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1127,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "첫차 문이 열리자 안에 양머리를 한 사람들이 가득해서 어리둥절하게.",
+   "next": "다들 찜질방에서?"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

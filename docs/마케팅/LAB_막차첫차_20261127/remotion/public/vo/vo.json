@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 5501,
+  "lufs": -16
+ },
+ "made": "2026-11-26T23:14:59.599Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "어, 어?",
+   "dur": 0.852,
+   "syllablesPerSec": 2.35,
+   "src": "m1.wav",
+   "key": "18ec3ed05d26f23f29f70b1075189e4e",
+   "words": 2
+  },
+  {
+   "id": "m2",
+   "text": "안 돼…",
+   "dur": 1.094,
+   "syllablesPerSec": 1.83,
+   "src": "m2.wav",
+   "key": "8ddedce09a853a3fb97cdd8f60526712",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "막차…",
+   "dur": 0.639,
+   "syllablesPerSec": 3.13,
+   "src": "m3.wav",
+   "key": "1f8ccb370cdca4c6f9e7396d832f2c8a",
+   "words": 1
+  },
+  {
+   "id": "m3b",
+   "text": "막… 차…",
+   "dur": 1.831,
+   "syllablesPerSec": 1.09,
+   "src": "m3b.wav",
+   "key": "a795ea4ab83a778eaf2b6d997e0cb128",
+   "words": 2
+  },
+  {
+   "id": "m4",
+   "text": "헤헤~",
+   "dur": 0.856,
+   "syllablesPerSec": 2.34,
+   "src": "m4.wav",
+   "key": "761d13b28a3a5ca029c2510c694d236c",
+   "words": 1
+  },
+  {
+   "id": "m5",
+   "text": "첫차!",
+   "dur": 0.649,
+   "syllablesPerSec": 3.08,
+   "src": "m5.wav",
+   "key": "3268be32c42fb802a48a31da9c969f87",
+   "words": 1
+  },
+  {
+   "id": "m5b",
+   "text": "첫… 차.",
+   "dur": 1.231,
+   "syllablesPerSec": 1.62,
+   "src": "m5b.wav",
+   "key": "24de8a571c8ec06436f1d303c6d70f08",
+   "words": 2
+  },
+  {
+   "id": "m6",
+   "text": "어…?",
+   "dur": 0.434,
+   "syllablesPerSec": 2.3,
+   "src": "m6.wav",
+   "key": "40de26deeda83f71a768fca26019bc76",
+   "words": 1
+  }
+ ]
+}

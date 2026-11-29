@@ -1,0 +1,20 @@
+{
+  "id": "01-youtube-en",
+  "brand": "LAB",
+  "platform": "youtube",
+  "account": "@synklabusa",
+  "format": "shorts",
+  "language": "en",
+  "audioLanguage": "ko",
+  "title": "막차 vs 첫차 — missed the last train in Seoul? 🚇 #learnkorean",
+  "caption": "막차 (mak-cha) = the last train 🚇\n첫차 (cheot-cha) = the first train 🌅\nMiss 막차 in Seoul, and many people wait for 첫차 at a 24-hour sauna (찜질방) — sheep-head towels and all 🐑\n\nWords in this video:\n막차 (mak-cha) = the last train or bus of the night\n첫차 (cheot-cha) = the first train or bus of the morning\n안 돼 (an dwae) = No! / It can't be!\n찜질방 (jjim-jil-bang) = a Korean 24-hour sauna\n\nTip: train times differ by line, so check the last train before you go out late.\n\nSYNK LAB\n#learnkorean #studykorean #koreanwords #koreanlanguage",
+  "pinnedComment": "막차 or 첫차 — which one have you missed? 🚇👇",
+  "alt": [
+    "A needle-felt miniature Seoul subway platform just before midnight. The coral felt mascot Mongle, with no arms or legs, bounces down the stairs toward a train with open doors (POV: 11:59 PM in Seoul). The glass screen doors close in front of it (어, 어? Wait— what?!) and the silver train with a green stripe pulls away (안 돼… Nooo…). Alone on a bench on the empty platform, Mongle sighs: 막차 (mak-cha) = the last train. Plan B: a 24-hour Korean sauna — Mongle relaxes on a mat wearing a pink sheep-head towel among sleeping guests in orange sauna clothes, then wakes with an alarm at 5:20 AM. At 5:30 AM it waits proudly at the front of the line: 첫차 (cheot-cha) = the first train. The doors open and the carriage is packed with sleepy passengers in the same orange clothes and sheep-head towels — everyone missed 막차. Mongle squeezes in and dozes off with them."
+  ],
+  "madeForKids": false,
+  "alteredContent": false,
+  "category": "Education",
+  "_비고": "video.mp4 = e53 최종본(음량마감). 표지 cover.png = 양머리 손님이 가득한 첫차 칸 위 머리 글. 어린이 전용 아님. 합성 표시: 켜지 않음 — 펠트 미니어처 그림 · 영상은 GPT 이미지와 Flow로 만든 꾸민 장면이고 실제 사람 · 사건을 흉내 내지 않으며, 목소리는 특정인이 아닌 TTS.",
+  "version": "e53-en-v1"
+}

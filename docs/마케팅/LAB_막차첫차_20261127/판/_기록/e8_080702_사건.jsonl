@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a21a1c-c70e-7f90-a333-6531d11b7aec"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one portrait felt-diorama image, matching Mongle’s shape and keeping the top clear for your title.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle eagerly leans toward the opening first-train doors in a cosy felt subway diorama."}}
+{"type":"turn.completed","usage":{"input_tokens":120795,"cached_input_tokens":110336,"cache_write_input_tokens":0,"output_tokens":1492,"reasoning_output_tokens":106}}

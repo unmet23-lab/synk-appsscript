@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "헤헤~",
+ "dur": 0.856,
+ "words": [
+  {
+   "text": "헤헤~",
+   "start": 0.03,
+   "end": 0.763
+  }
+ ],
+ "source": {
+  "key": "761d13b28a3a5ca029c2510c694d236c",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1127,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "따뜻한 찜질방에서 양머리를 하고 누우니 너무 좋아서 행복하게 웃는다.",
+   "next": "따뜻하다."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 470
+ }
+}

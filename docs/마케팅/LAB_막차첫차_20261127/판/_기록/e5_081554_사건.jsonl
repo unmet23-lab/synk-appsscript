@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a21a24-ee27-7680-897c-202cd5132b8c"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one image with a warm felt sauna scene, keeping Mongle’s squat shape and the top area clear.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle beams beside roasted eggs and rice drink in a cosy, wool-crafted jjimjilbang."}}
+{"type":"turn.completed","usage":{"input_tokens":80787,"cached_input_tokens":66432,"cache_write_input_tokens":0,"output_tokens":1032,"reasoning_output_tokens":74}}
