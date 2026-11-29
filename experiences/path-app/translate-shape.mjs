@@ -177,7 +177,7 @@ function maskEach(lines, hit, part) {
         // 글자 없는 숫자는 날짜 꼴이면 남긴다(「Registration 20250315–20250415」).
         // 글자 없는 숫자는 날짜 구간(줄표 · 물결 뒤에 날짜 하나 더)일 때만 남긴다(「Registration 20250315–20250415」). 「Регистрийн дугаар: 20250315」 ·
         // 「… 20250315 — баталгаажсан」은 가린다.
-        + swapAll(v, keyDigitsRe(), (m) => (birthLike(m[2]) && !(dateLike(m[2]) && /^[ \u00A0]*[\p{Pd}~][ \u00A0]*\d{8}(?!\d)/u.test(v.q.slice(m.index + m[0].length)))
+        + swapAll(v, keyDigitsRe(), (m) => (birthLike(m[2]) && !(dateLike(m[2]) && dateLike(/^[ \u00A0]*[\p{Pd}~][ \u00A0]*(\d{8})(?!\d)/u.exec(v.q.slice(m.index + m[0].length))?.[1] ?? ''))
           ? [m[1].length, hit('', m[2], m[2])] : null));
       if (!found) break;
     }
