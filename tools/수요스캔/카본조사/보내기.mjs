@@ -1,6 +1,6 @@
 // 카본 조사 보내기 — ego 페이지 스크립트(2026-11-27). tools/수요스캔/카본조사.js가 globalThis.JOB과 판단 함수(카본인가 · 수준순위 · 가장높은수준 ·
 // 카본모드맞나 — tools/아르곤웹.js와 같은 것)를 앞에 붙여 `ego-browser nodejs` 표준 입력으로 돌린다. 부르는 쪽이 공용 차례 a 줄을 쥐고 있다.
-//   JOB = { u, account, space, profile, prompt(한 줄), mark(보냄 표시 경로), shots, piece }
+//   JOB = { u, account, space, profile, prompt(한 줄), mark(보냄 표시 경로), shots, piece, level(사고 수준 이름 — 빈 글이면 가장 높은 단계) }
 // 한 번에 새 대화 하나: 첫 화면 → 계정 확인 → 카본 + 사고 수준 가장 높은 단계 → 「업로드 및 도구」의 딥리서치 → 지시문 → 모드 칸 · 딥리서치 칩 확인 →
 // 보냄 표시를 쓰고 실제 클릭 → 대화 주소 · 보낸 글 확인 → 연구 계획의 「연구 시작」을 표식을 달자마자 실제 클릭 → 진행 표시 확인 → 탭을 닫고 끝.
 // 선례: ego/argon-dr-trial-20261102/dr_send.mjs(11-02 수요 스캔 딥리서치 시험) · tools/아르곤웹.mjs 「모드 고르기」. 함정: docs/현장노트/gemini_사진.md 「딥리서치」.
@@ -154,7 +154,8 @@ try {
         await page.click('loc=css:[data-synk="think"]', { timeout: 15000, label: "open thinking submenu" });
         await page.waitForTimeout(1300);
         const 글들 = await 단계글들();
-        const 높은 = 가장높은수준(글들);
+        // JOB의 level 칸에 이름이 있으면 그 단계, 비었으면 가장 높은 단계(11-30 PATH 「보통」 시험)
+        const 높은 = J.level ? (글들.map((g, 차례) => ({ 글: g.trim().split(/\r?\n/)[0].trim(), 순위: 수준순위(g), 차례 })).find((x) => x.순위 >= 0 && x.글 === J.level) || null) : 가장높은수준(글들);
         log({ step: "levels", 단계: 글들.filter((g) => 수준순위(g) >= 0).map((g) => g.split(/\r?\n/)[0].trim()), 고름: 높은 ? 높은.글 : null });
         if (높은) {
           고른수준 = 높은;
@@ -167,7 +168,7 @@ try {
     await openTools();
   };
   await chooseCarbon();
-  if (!OK(s.mode)) await fail(`모드가 카본 · 가장 높은 단계(${고른수준 ? 고른수준.글 : "단계를 못 읽음"})가 아님: ${s.mode}`);
+  if (!OK(s.mode)) await fail(`모드가 카본 · ${J.level || "가장 높은 단계"}(${고른수준 ? 고른수준.글 : "단계를 못 읽음"})가 아님: ${s.mode}`);
   log({ step: "모드", mode: s.mode, level: 고른수준.글, rank: 고른수준.순위 });
 
   // 딥리서치 — 「업로드 및 도구」 메뉴에 바로 있거나 「도구 더보기」 하위 메뉴에 있다(10-26). 메뉴 항목은 가장 안쪽 글 요소를 실제 클릭, 안 되면 문서 쪽 click
