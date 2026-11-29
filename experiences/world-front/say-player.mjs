@@ -1,7 +1,7 @@
 // 10o: 대사 듣기 재생기 — 구운 녹음(assets/say) 하나를 돌려 쓴다. 누른 뒤 이어 트는 둘째 말도 휴대폰에서 막히지 않게 Audio 하나를 다시 쓴다.
 // 화면(말풍선 불 · 「모두 듣기」 칩 · 알림)은 부르는 쪽(app.mjs speakKo)이 맡고, 여기는 언제 끝났는지만 알린다. 시험은 가짜 Audio와 가짜 타이머로 돌린다.
 // 끝 = 'done'(끝까지 들음) · 'fail'(못 받음 — 404 · 망 끊김 · 받다가 멎음) · 'stopped'(기기가 멈춤 — 전화 · 이어폰 뺌, 알림 없이 끝).
-// 받기 전에는 8초, 재생이 시작되면 남은 길이 + 8초 안에 끝나지 않으면 'fail'로 본다(검수 world-front-voice-20261126 F2 · front-fix3-20261127 Fable P2 · P3).
+// 받기 전에는 8초, 재생이 시작되면 남은 길이 + 8초 안에 끝나지 않으면 'fail'로 본다(검수 world-front-voice-20261126 F2 · front-fix3-20261127 P2 · P3).
 export const WAIT_MS = 8000;
 
 export function makeSayPlayer({newAudio = () => new Audio(), setT = setTimeout, clearT = clearTimeout} = {}) {

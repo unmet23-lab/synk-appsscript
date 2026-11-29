@@ -89,9 +89,10 @@ const write = (dir, rel, text) => { const f = path.join(OUT, dir, 'world', rel);
 // 그래서 앞면 갈고리 아홉 군데를 「공개본의 이 글 → 이렇게」 표로 하나씩 얹는다. 글마다 공개본에 꼭 한 번 있어야 하고, 아니면 멈춘다.
 function shellRecipe(pub) {
   const endText = lf(git('show', `${END}:experiences/synk-world-app/app-shell.mjs`).toString());
-  const s0 = endText.indexOf('// 첫날 끝 · 맞춤 앞면(1차, 결정 11-19)'), s1 = endText.indexOf("note:t('goal.consent.note')};}});", s0);
+  // 묶음 끝은 createFrontEntry 부름이 닫히는 「}});」다. goalConsent 뒤에 줄이 붙어도(11-27 me2Photo, 95fcef5ab) 따라간다
+  const s0 = endText.indexOf('// 첫날 끝 · 맞춤 앞면(1차, 결정 11-19)'), g = endText.indexOf("note:t('goal.consent.note')", s0), s1 = g < 0 ? -1 : endText.indexOf('}});\n', g);
   if (s0 < 0 || s1 < 0) throw Error('app-shell.mjs: 끝 판에서 앞면 다리 묶음을 못 찾음');
-  const block = endText.slice(s0, s1 + "note:t('goal.consent.note')};}});".length)
+  const block = endText.slice(s0, s1 + '}});'.length)
     .replace("newEngine:owner=>atlasNextOn&&(owner!=='guest'||atlasNextGuestOn),", /atlasNextOn/.test(pub) ? '$&' : 'newEngine:()=>false,');   // Atlas ③(11-25) 전 공개본에는 새 엔진(atlasNext)이 없다
   const onEnter = "   if(entryGate.state().phase!=='ready'||identity.owner!==(client.snapshot?.accountId||'guest')||identity.generation!==client.generation)return;\n";
   const h0 = endText.indexOf('   // 앞면 학생은 앞면이 홈이다'), h1 = endText.indexOf("openReminderLink();});return;}\n", h0);
