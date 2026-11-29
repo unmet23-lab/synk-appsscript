@@ -9,8 +9,9 @@ const A = new URL('./assets/club/', import.meta.url).href;
 const PH = new URL('./assets/ph/', import.meta.url).href;   // 오늘 할 일 사진(앞면 app.mjs의 assets/ph와 같은 자리)
 export const CLUB_TUTORS = Object.freeze(['seoha', 'taeo', 'yuna']);
 // 얼굴 동그라미: 사진에서 얼굴 가운데 · 얼굴 폭을 재어 얼굴이 지름의 2/3쯤 차게(배경 위치 = (가운데 × 크기 − 0.5) / (크기 − 1))
-const FACE = {head: ['57% 25%', '230%'], seoha: ['50% 24%', '280%'], taeo: ['61% 20%', '340%'], yuna: ['53% 24%', '340%']};
-const NAME = {head: {ko: '민우', en: 'Minu', mn: 'Мину'}, seoha: {ko: '서하', en: 'Seoha', mn: 'Сөха'}, taeo: {ko: '태오', en: 'Taeo', mn: 'Тэо'}, yuna: {ko: '유나', en: 'Yuna', mn: 'Юна'}};
+const FACE = {head: ['45% 29%', '230%'], seoha: ['50% 24%', '280%'], taeo: ['61% 20%', '340%'], yuna: ['53% 24%', '340%']};
+// 동아리장: 얼굴 「가 · 펌 머리」 1번, 이름 시우(유호님 11-29 「추천대로 해」, qa/동아리장후보_20261126)
+const NAME = {head: {ko: '시우', en: 'Siwoo', mn: 'Шиү'}, seoha: {ko: '서하', en: 'Seoha', mn: 'Сөха'}, taeo: {ko: '태오', en: 'Taeo', mn: 'Тэо'}, yuna: {ko: '유나', en: 'Yuna', mn: 'Юна'}};
 // 맞춤 화면의 말하는 사람: 서하는 학생이 부르는 말(누나 · 언니 · 선배) 그대로, 태오 · 유나는 선배
 export const tutorLabel = (t, call = '') => t === 'seoha' || !CLUB_TUTORS.includes(t) ? '서하' + (call ? ' ' + call : '') : `${NAME[t].ko} 선배`;
 export const tutorFace = t => FACE[t] ? {url: `${A}${t}.webp`, pos: FACE[t][0], size: FACE[t][1]} : null;
@@ -67,7 +68,7 @@ const UI = {
 };
 // 사람이 하는 말 — 한국어 그대로 보이고, 영어 · 몽골어 화면에서는 아래에 뜻이 붙는다
 const S = {
-  m1: {ko: '안녕, 나는 한국어 동아리장 민우야.', en: 'Hi, I’m Minu, president of the Korean language club.', mn: 'Сайн уу, би солонгос хэлний клубийн тэргүүн Мину байна.'},
+  m1: {ko: '안녕, 나는 한국어 동아리장 시우야.', en: 'Hi, I’m Siwoo, president of the Korean language club.', mn: 'Сайн уу, би солонгос хэлний клубийн тэргүүн Шиү байна.'},
   m2: {ko: '혹시 한국어 잘해?', en: 'Do you speak Korean well, by any chance?', mn: 'Чи солонгосоор сайн ярьдаг уу?'},
   r_some: {ko: '조금 해요', en: 'A little', mn: 'Жаахан'},
   r_none: {ko: '아직 한글도 몰라요', en: 'I can’t even read Hangul yet', mn: 'Солонгос үсэг ч одоохондоо мэдэхгүй'},
@@ -94,7 +95,7 @@ const S = {
 };
 // 알림 글(다리가 code · slots만 주고 글은 여기서 세 언어로 짓는다 — 팬 세션과 맞춘 알림 꼴)
 const NOTE = {
-  'club.hello': {ko: '안녕, 나는 한국어 동아리장 민우야. 혹시 한국어 잘해?', en: 'Hi, I’m Minu, president of the Korean language club. Do you speak Korean well?', mn: 'Сайн уу, би солонгос хэлний клубийн тэргүүн Мину байна. Чи солонгосоор сайн ярьдаг уу?'},
+  'club.hello': {ko: '안녕, 나는 한국어 동아리장 시우야. 혹시 한국어 잘해?', en: 'Hi, I’m Siwoo, president of the Korean language club. Do you speak Korean well?', mn: 'Сайн уу, би солонгос хэлний клубийн тэргүүн Шиү байна. Чи солонгосоор сайн ярьдаг уу?'},
   'tutor.review.hangul': {ko: '어제 한글을 처음 만났죠? 오늘은 「택시」 한 장만 같이 읽어 봐요.', en: 'You met Hangul yesterday. Let’s read just one word today: 택시.', mn: 'Өчигдөр солонгос үсэгтэй анх танилцсан биз дээ? Өнөөдөр «택시» гэдэг ганц үгийг хамт уншаад үзье.'},
   'tutor.review.skill': {ko: '지난번 「{skill}」에서 하나 놓쳤죠? 오늘 같은 종류로 짧게 연습해 봐요.', en: 'Last time you missed one question in {skillUi}. Let’s do a short practice of the same kind today.', mn: 'Өмнөх удаа «{skillUi}» хэсэгт нэг асуулт алдсан биз дээ? Өнөөдөр ижил төрлийн богино дасгал хийгээд үзье.'},
   'tutor.level': {ko: '지금은 어디쯤인지 같이 볼까요?', en: 'Shall we see where you are now?', mn: 'Одоогийн түвшнийг тань хамт харах уу?'},
