@@ -572,7 +572,7 @@ body.launcher.is-home{--paper:#FED027;--surface:rgba(20,20,20,.07);--ink:#141414
 .deck-pic.felt img{inset:8% 0;width:100%;height:84%;object-fit:contain}
 .deck-txt{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;align-items:end;column-gap:20px;min-width:0;padding:20px 28px 22px}
 .deck-txt>*{grid-column:1}
-.deck-txt>.go{grid-column:2;grid-row:1/span 3;align-self:end}
+
 .deck-st{display:flex;align-items:center;gap:8px;font-size:.8125rem;font-weight:600;line-height:1.3}
 .deck-st::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
 .deck-txt h2{margin-top:10px;font-size:1.75rem;font-weight:700;line-height:1.2;letter-spacing:-.025em}
@@ -583,9 +583,10 @@ body.launcher.is-home{--paper:#FED027;--surface:rgba(20,20,20,.07);--ink:#141414
 .deck .go-link:active{transform:scale(.97)}
 .deck .go-link[aria-disabled=true]{opacity:.6}
 .deck .launch-feedback{margin-top:10px;font-size:var(--t13);color:var(--danger)}
-/* 여는 데 실패한 안내 문단이 단추 칸을 넓혀 글 칸을 밀지 않게 한다(검수 account-lobby-20261129 A1) */
-.deck-txt>.go{max-width:min(46%,280px)}
-.deck .launch-feedback{line-height:1.5;text-wrap:pretty}
+/* 여는 단추는 늘 한 줄이고, 여는 데 실패한 안내 문단은 단추 칸 밖(글 칸 아래 한 줄 전체)에 선다(검수 account-lobby-20261129 A1 · Fable F2) */
+.deck-txt>.go{display:contents}
+.deck-txt>.go>:is(.go-link,button){grid-column:2;grid-row:1/span 3;align-self:end;flex:none;white-space:nowrap}
+.deck-txt>.go>.launch-feedback{grid-column:1/-1;margin-top:12px;line-height:1.5}
 /* WORLD 휴대폰 칸과 회사 공간은 장 안에서 종이 위에 선다 */
 .deck .deck-body:has(>.world-phone),.deck .deck-body:has(>.company-spaces){display:block;overflow:auto}
 .deck .world-phone{margin:0;padding:26px 28px;border:0;gap:24px;height:100%;align-items:center}
@@ -626,12 +627,12 @@ body:not(.is-home) .home-orb{display:none}
   .is-home .hello{padding-right:76px}
   .is-home .hello h1{font-size:1.9375rem}
   .deck-hint{margin-top:10px;font-size:.875rem}
-  .deck{--strip:46px;--inset:7px;--front:440px}
+  .deck{--strip:46px;--inset:7px;--front:470px}
   .deck-card{border-radius:22px}
   .deck-strip{padding:0 14px;gap:9px}
   .deck-body{grid-template-rows:150px minmax(0,1fr)}
   .deck-txt{grid-template-columns:minmax(0,1fr)}
-  .deck-txt>.go{grid-column:1;grid-row:auto;margin-top:14px;max-width:none}
+  .deck-txt>.go>:is(.go-link,button){grid-column:1;grid-row:auto;margin-top:14px}
   .deck-txt{padding:16px 18px}
   .deck-txt h2{margin-top:10px;font-size:1.5rem}
   .deck-desc{margin-top:6px;font-size:.875rem}
@@ -705,7 +706,7 @@ body:not(.is-home) .home-orb{display:none}
 body.launcher:has(>#portal-entry[data-lobby=yellow][data-portal-active="true"]:not([hidden])){background:#FED027}
 #portal-entry[data-lobby=yellow],#portal-entry[data-lobby=yellow][data-portal-active="true"]:not([hidden]){background:#FED027;color:#141414;color-scheme:light}
 html:has(>body.launcher>#portal-entry[data-lobby=yellow][data-portal-active="true"]:not([hidden])){background:#FED027;color-scheme:light}
-#portal-entry[data-lobby=yellow]:empty::after,#portal-entry[data-lobby=yellow] .portal-orb-stage,#portal-entry[data-lobby=yellow] .circle-portal{display:none!important}
+#portal-entry[data-lobby=yellow]:empty::after,#portal-entry[data-lobby=yellow][data-lobby-ready] .portal-orb-stage,#portal-entry[data-lobby=yellow][data-lobby-ready] .circle-portal{display:none!important}
 #portal-entry[data-lobby=yellow] .portal-interior::before,#portal-entry[data-lobby=yellow] .portal-interior::after{content:none}
 #portal-entry[data-lobby=yellow] .portal-interior{background:none}
 #portal-entry[data-lobby=yellow] .portal-stage{position:relative;z-index:2}
@@ -731,11 +732,11 @@ html:has(>body.launcher>#portal-entry[data-lobby=yellow][data-portal-active="tru
 .lobby-go:hover .lobby-go-arrow{transform:translateX(3px)}
 #portal-entry[data-lobby=yellow][data-portal-state=invite] .lobby-pick{margin-bottom:16px}
 /* 젤리 홈이 맡은 것은 원래 자리에서 감춘다(단추는 살아 있고 젤리 홈이 대신 누른다) */
-#portal-entry[data-lobby=yellow] [data-portal-pane=auth]>.portal-primary-btn,#portal-entry[data-lobby=yellow] [data-portal-action=email],#portal-entry[data-lobby=yellow] [data-portal-action=open-invite],#portal-entry[data-lobby=yellow] [data-portal-pane=invite] .portal-sub-row,#portal-entry[data-lobby=yellow] .portal-head-nav{display:none!important}
-#portal-entry[data-lobby=yellow] .portal-alt-list{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:0 22px;margin-top:10px;padding:0;background:none;box-shadow:none}
-#portal-entry[data-lobby=yellow] .portal-alt-row{width:auto;min-height:40px;padding:0;background:none!important;box-shadow:none!important}
-#portal-entry[data-lobby=yellow] .portal-alt-label{font-size:14px;color:rgba(20,20,20,.72)}
-#portal-entry[data-lobby=yellow] .portal-alt-cue{display:none}
+#portal-entry[data-lobby=yellow][data-lobby-ready] [data-portal-pane=auth]>.portal-primary-btn,#portal-entry[data-lobby=yellow][data-lobby-ready] [data-portal-action=email],#portal-entry[data-lobby=yellow][data-lobby-ready] [data-portal-action=open-invite],#portal-entry[data-lobby=yellow][data-lobby-ready] [data-portal-pane=invite] .portal-sub-row,#portal-entry[data-lobby=yellow][data-lobby-ready] .portal-head-nav{display:none!important}
+#portal-entry[data-lobby=yellow][data-lobby-ready] .portal-alt-list{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:0 22px;margin-top:10px;padding:0;background:none;box-shadow:none}
+#portal-entry[data-lobby=yellow][data-lobby-ready] .portal-alt-row{width:auto;min-height:40px;padding:0;background:none!important;box-shadow:none!important}
+#portal-entry[data-lobby=yellow][data-lobby-ready] .portal-alt-label{font-size:14px;color:rgba(20,20,20,.72)}
+#portal-entry[data-lobby=yellow][data-lobby-ready] .portal-alt-cue{display:none}
 #portal-entry[data-lobby=yellow] .portal-title{margin-bottom:16px}
 /* 확인하는 동안: 작은 출입증 한 장 */
 .lobby-wait{position:absolute;z-index:2;left:50%;top:clamp(64px,15vh,150px);width:min(400px,100% - 32px);margin:0;padding:34px 26px 30px;border-radius:26px;background:rgba(255,254,250,.96);transform:translateX(-50%);box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 10px 24px -12px rgba(90,64,0,.32),0 36px 64px -36px rgba(90,64,0,.5)}
@@ -765,3 +766,11 @@ html:has(>body.launcher>#portal-entry[data-lobby=yellow][data-portal-active="tru
   .lobby-orb{--s:100px;right:14px}
   #portal-entry .lobby-tabs button{font-size:14px}
 }
+/* Fable F4 · F6 · F7: 먹 단추의 화살표가 바탕에서 보이게, 제출 단추는 가운데로, 언어 고르기 */
+#portal-entry[data-lobby=yellow] .portal-primary-arrow{color:#FED027}
+#portal-entry[data-lobby=yellow] .portal-submit-btn{justify-content:center}
+.lang-links{display:inline-flex;gap:10px;font-size:var(--t13,13px)}
+.lang-links a{color:inherit;opacity:.72;text-decoration:none}
+.lang-links a[aria-current]{opacity:1;font-weight:700}
+.lang-links a:hover{opacity:1}
+#portal-entry>.lang-links{position:absolute;z-index:3;right:clamp(16px,3vw,40px);top:18px;color:#141414}

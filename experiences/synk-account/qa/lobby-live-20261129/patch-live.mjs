@@ -36,18 +36,19 @@ const bundle = (code, globalName) => esbuild.buildSync({ stdin: { contents: code
     assert.ok(before.includes(cut(N, from, to)), `공개본과 이름이 다른 자리: ${from}`);
   }
   const NAME = 'SYNK_ACCOUNT_LOBBY_20261129';
-  for (const name of [NAME, 'accountLanguage', 'startEnglishOverlay', 'mountPlatformLobby', 'ENGLISH', 'deckFront', 'deckDealt', 'DECK_ART', 'DECK_TILE', 'deckCard', 'deckApp', 'deckSolio', 'deckLayout', 'navJelly', 'navJellyAt'])
+  for (const name of [NAME, 'accountLanguage', 'startEnglishOverlay', 'mountLanguageLinks', 'mountPlatformLobby', 'ENGLISH', 'deckFront', 'deckDealt', 'DECK_ART', 'DECK_TILE', 'deckCard', 'deckApp', 'deckSolio', 'deckLayout', 'navJelly', 'navJellyAt'])
     assert.ok(!new RegExp(`(?<![\\w$.])${name}(?![\\w$])`).test(before), `공개본에 이미 있는 이름: ${name}`);
-  const modules = bundle("export { accountLanguage, startEnglishOverlay } from './english-overlay.mjs';\nexport { mountPlatformLobby } from './platform-lobby.mjs';\n", NAME);
+  const modules = bundle("export { accountLanguage, startEnglishOverlay, mountLanguageLinks } from './english-overlay.mjs';\nexport { mountPlatformLobby } from './platform-lobby.mjs';\n", NAME);
   assert.ok(modules.startsWith(`var ${NAME}=`) && modules.endsWith('})();'));
-  const head = `${modules}var{accountLanguage,startEnglishOverlay,mountPlatformLobby}=${NAME};`;
+  const head = `${modules}var{accountLanguage,startEnglishOverlay,mountLanguageLinks,mountPlatformLobby}=${NAME};`;
   const english = cut(N, 'var ENGLISH=accountLanguage()==="en";', 'var esc');
   assert.equal(english, 'var ENGLISH=accountLanguage()==="en";if(ENGLISH)startEnglishOverlay();');
   const deck = cut(N, 'var deckFront=null;', 'function worldPhonePage(');
   const homeOld = cut(before, 'function homePage(', 'function worldPhonePage(');
   const hook = 'document.body.classList.toggle("is-home",page==="home");navJelly();';
-  once(N, hook); once(N, 'mountPlatformLobby({root:$("portal-entry"),getName:()=>identity.displayName||""});');
-  const mount = 'mountPlatformLobby({root:$("portal-entry"),getName:()=>identity.displayName||""});';
+  once(N, hook);
+  const mount = cut(N, 'mountPlatformLobby({root:$("portal-entry")', 'var ');
+  assert.ok(mount.endsWith(');') && mount.includes('mountLanguageLinks(['), '입구 뒤에 붙는 두 문장');
   const steps = [];
   const put = (anchor, add, where) => { steps.push(where === 'replace' ? [anchor, add] : where === 'after' ? [anchor, anchor + add] : [anchor, add + anchor]); };
   put('root=$("page-content");', head + english, 'after');

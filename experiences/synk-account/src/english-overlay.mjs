@@ -16,6 +16,21 @@ export function accountLanguage(win = globalThis) {
   return 'ko';
 }
 
+// 언어 고르기(「한국어 / English」): 지금 주소에 ?lang=만 바꿔 다시 연다. 고름은 이 브라우저에 남아 SYNK ID 화면에도 이어진다.
+export function mountLanguageLinks(hosts, { doc = globalThis.document, win = globalThis } = {}) {
+  const now = accountLanguage(win);
+  for (const host of hosts) {
+    if (!host || host.querySelector(':scope > .lang-links')) continue;
+    const nav = doc.createElement('nav'); nav.className = 'lang-links'; nav.setAttribute('aria-label', 'Language'); nav.setAttribute('data-keep-language', '');
+    for (const [code, label] of [['ko', '한국어'], ['en', 'English']]) {
+      const link = doc.createElement('a'), url = new URL(win.location.href); url.searchParams.set('lang', code);
+      link.href = url.pathname + url.search + url.hash; link.lang = code; link.hreflang = code; link.textContent = label; if (code === now) link.setAttribute('aria-current', 'true');
+      nav.append(link);
+    }
+    host.append(nav);
+  }
+}
+
 const WORDS = new Map(Object.entries({
   // 머리 막대 · 아래 막대 · 꼬리
   '본문으로 건너뛰기': 'Skip to content', '내 홈': 'Home', '둘러보기': 'Discover', '솔리오': 'Solio', '내 라이브러리': 'My library', '라이브러리': 'Library', '새소식': 'News', '다운로드': 'Downloads', '더 보기': 'More',
@@ -42,7 +57,7 @@ const WORDS = new Map(Object.entries({
   '초대코드 또는 초대 링크': 'Invite code or invite link', '코드로 입장': 'Enter with code', '전달받은 코드 또는 링크 입력': 'Enter the code or link you received', '전달받은 초대코드나 초대 링크를 입력해 주세요.': 'Enter the invite code or invite link you received.',
   '시작할 서비스 선택': 'Choose where to start', 'AI 강의': 'AI courses', '한국어 학습과 게임, TOPIK 연습': 'Korean lessons, games and TOPIK practice', '한국 유학 준비': 'Study in Korea', '플랫폼 홈으로 가기': 'Go to Platform home', '닫기': 'Close',
   '새로 로그인': 'Sign in again', '다른 계정으로 로그인': 'Use another account', '로그인 취소': 'Cancel sign-in', '저장된 로그인 다시 확인': 'Check saved sign-in again',
-  '입장 방법': 'Ways in', '초대코드': 'Invite code', 'Google 계정으로 바로 들어가요.': 'Go straight in with your Google account.', 'Google이나 이메일로 들어가요.': 'Go in with Google or email.', '이메일과 비밀번호는 다음 화면에서 적어요.': 'You enter your email and password on the next screen.',
+  '입장 방법': 'Ways in', '초대코드': 'Invite code', 'Google 계정으로 바로 들어가요.': 'Go straight in with your Google account.', 'Google이나 이메일로 들어가요.': 'Go in with Google or email.', '이메일과 비밀번호는 다음 화면에서 적어요.': 'You enter your email and password on the next screen.', '받은 초대코드나 링크로 들어가요.': 'Go in with the invite code or link you received.',
   '로그인을 확인하고 있어요.': 'Checking your sign-in.', '들어가고 있어요.': 'Going in.', '어서 오세요.': 'Welcome.', '내 홈으로 가요.': 'Taking you home.', '로그인 설정 확인 필요': 'Sign-in setup needed',
   // SYNK ID 양식
   'SYNK ID 처음 화면': 'SYNK ID start', '이메일로 로그인해요.': 'Sign in with email.', '이메일과 비밀번호로 로그인해요. 처음이면 아래 「가입하기」를 눌러 주세요.': 'Sign in with your email and password. New here? Choose “Sign up” below.',

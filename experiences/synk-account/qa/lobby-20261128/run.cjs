@@ -45,7 +45,7 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(out
       let page = await open(browser, { signedIn: true, width, height });
       await page.goto(origin + A + '/platform.html' + Q + '#home'); await page.locator('.deck-card[data-front]').waitFor({ timeout: 15000 }); await page.waitForTimeout(1500);
       check(`내 홈 회원 ${width} 가로 넘침 0`, await over(page) <= 0);
-      if (LANG === 'en') check(`영어 내 홈 ${width} 남은 한글 0(이름 빼고)`, (await page.evaluate(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), left = []; for (let n; (n = w.nextNode());) { const t = n.nodeValue.trim(); if (/[가-힣]/.test(t) && n.parentElement?.getClientRects().length && !/합성 사용자|^합$/.test(t)) left.push(t); } return left; })).length === 0);
+      if (LANG === 'en') check(`영어 내 홈 ${width} 남은 한글 0(이름 빼고)`, (await page.evaluate(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), left = []; for (let n; (n = w.nextNode());) { const t = n.nodeValue.trim(); if (/[가-힣]/.test(t) && n.parentElement?.getClientRects().length && !/합성 사용자|^합$|^한국어$/.test(t)) left.push(t); } return left; })).length === 0);
       check(`내 홈 회원 ${width} 맨 앞 장은 솔리오`, await page.locator('.deck-card[data-front]').getAttribute('data-shortcut') === 'solio');
       check(`내 홈 회원 ${width} 인사 낱말`, (await page.locator('[data-deck-current]').innerText()) === (LANG === 'en' ? 'Solio' : '솔리오'));
       await shot(page, `내홈_회원_${width}`);
@@ -136,6 +136,68 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(out
       await page.goto(origin + A + '/platform.html' + Q + '#home'); await page.locator('#portal-entry .lobby-go').waitFor({ timeout: 15000 }); await page.waitForTimeout(300);
       check('움직임 줄이기: 입구에 도는 움직임 0', await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length) === 0);
       await shot(page, '줄이기_입구_1440'); await page.context().close();
+    }
+    // 키보드(검수 Fable F1): 원래 단추를 감춰도 초점이 보이는 칸에 서고 Tab이 돈다. 움직임 줄이기에서도 같다
+    for (const reduce of [false, true]) {
+      const tag = reduce ? '키보드(움직임 줄이기)' : '키보드';
+      const page = await open(browser, { reduce });
+      await page.goto(origin + A + '/platform.html' + Q + '#home'); await page.locator('#portal-entry .lobby-go').waitFor({ timeout: 15000 }); await page.waitForTimeout(1500);
+      const at = () => page.evaluate(() => { const el = document.activeElement, root = document.querySelector('#portal-entry'); return { key: el ? (el.dataset.lobbyMethod || el.dataset.portalAction || el.id || el.lang || el.className || el.tagName) : '', shown: !!el && el !== root && root.contains(el) && el.getClientRects().length > 0, lobby: !!el?.closest?.('.lobby-pick') }; });
+      const first = await at(); let last = first.key, moved = true, shown = true; const walk = [first.key];
+      check(`${tag} 처음 초점이 젤리 홈이나 먹 단추`, first.shown && first.lobby);
+      for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); const now = await at(); moved = moved && now.key !== last; shown = shown && now.shown; last = now.key; walk.push(now.key); }
+      check(`${tag} Tab 네 번이 보이는 칸으로 옮김`, moved && shown);
+      let round = false; for (let i = 0; i < 12 && !round; i++) { await page.keyboard.press('Tab'); const now = await at(); moved = moved && now.key !== last; shown = shown && now.shown; last = now.key; walk.push(now.key); round = now.key === first.key; }
+      check(`${tag} 끝에서 Tab이 맨 앞으로 돌아옴`, round && moved && shown);
+      await page.keyboard.press('Shift+Tab'); const back = await at(); check(`${tag} Shift+Tab도 보이는 칸으로`, back.shown && back.key !== first.key);
+      await page.locator('#portal-entry [data-lobby-method="code"]').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(700);
+      const invite = await at(); check(`${tag} 초대코드 칸에 초점`, invite.shown && invite.key === 'portal-invite-input');
+      let inside = true, prev = invite.key, turned = true; for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); const now = await at(); inside = inside && now.shown; turned = turned && now.key !== prev; prev = now.key; }
+      check(`${tag} 초대코드 화면에서도 Tab이 돎`, inside && turned);
+      await page.keyboard.press('Escape'); await page.waitForTimeout(700);
+      const after = await at(); check(`${tag} Esc로 돌아오면 초점이 젤리 홈에`, (await page.evaluate(() => document.querySelector('#portal-entry').dataset.portalState)) === 'auth' && after.shown && after.lobby);
+      await page.keyboard.press('Tab'); const next = await at(); check(`${tag} Esc 뒤 Tab이 먹음`, next.shown && next.key !== after.key);
+      console.log(tag, walk.join(' → '), '| Esc 뒤', after.key, '→', next.key);
+      if (!reduce) {
+        // 로그인 설정을 못 읽어 초대코드만 남은 상태를 흉내: 먹 단추에 글이 남는다(F5). 화살표는 먹 바탕에서 노랑이다(F6)
+        await page.evaluate(() => { for (const action of ['google', 'signin', 'email']) { const el = document.querySelector(`#portal-entry [data-portal-action="${action}"]`); if (el) el.hidden = true; } }); await page.waitForTimeout(300);
+        check('초대코드만 남아도 먹 단추에 글이 있음', (await page.locator('#portal-entry .lobby-go span').first().innerText()).trim().length > 0);
+        check('먹 단추 화살표가 노랑', await page.evaluate(() => getComputedStyle(document.querySelector('#portal-entry [data-portal-pane="invite"] .portal-primary-arrow')).color) === 'rgb(254, 208, 39)');
+        check('입구에 언어 고르기', await page.locator('#portal-entry > .lang-links a').count() === 2 && (await page.locator('#portal-entry > .lang-links a[aria-current]').getAttribute('lang')) === LANG);
+        check('언어 고르기는 지금 주소에 lang만 바꿈', /platform\.html\?lang=ko#home$/.test(await page.locator('#portal-entry > .lang-links a[lang="ko"]').getAttribute('href')));
+      }
+      await page.context().close();
+      if (!reduce) {
+        // 먹 단추는 원래 Google 단추를 누른다: 로그인 주소로 떠난다(주소 · 값은 바꾸지 않았다)
+        const page = await open(browser, {});
+        await page.goto(origin + A + '/platform.html' + Q + '#home'); await page.locator('#portal-entry .lobby-go').waitFor({ timeout: 15000 }); await page.waitForTimeout(1500);
+        const leave = page.waitForRequest(request => request.isNavigationRequest() && !request.url().includes('platform.html'), { timeout: 8000 }).catch(() => null);
+        await page.locator('#portal-entry .lobby-go').focus(); await page.keyboard.press('Enter');
+        const request = await leave, url = request ? new URL(request.url()) : null;
+        check('Google 먹 단추가 SYNK ID 로그인으로 보냄', !!url && url.searchParams.get('client_id') === 'synthetic-platform' && url.searchParams.get('redirect_uri') === config.clients.platform.redirectUri);
+        if (url) console.log('Google 먹 단추 →', url.origin + url.pathname, [...url.searchParams.keys()].join(','));
+        await page.context().close();
+      }
+    }
+    // 여는 단추(검수 Fable F2): 늘 한 줄이고, 실패 안내는 글 아래 한 줄 전체에 선다
+    for (const width of [1440, 1200, 390]) {
+      const page = await open(browser, { signedIn: true, width, height: width < 600 ? 844 : 900 });
+      await page.goto(origin + A + '/platform.html' + Q + '#home'); await page.locator('.deck-card[data-front]').waitFor({ timeout: 15000 }); await page.waitForTimeout(2300);
+      const measure = () => page.evaluate(() => { const card = document.querySelector('.deck-card[data-front]'), box = el => { const r = el?.getBoundingClientRect(); return r ? { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) } : null; }; return { card: box(card), txt: box(card.querySelector('.deck-txt')), go: box(card.querySelector('.go>:is(.go-link,button)')), desc: box(card.querySelector('.deck-desc')), note: box(card.querySelector('.launch-feedback')) }; });
+      const solio = await measure(); check(`여는 단추 ${width} 솔리오 한 줄`, solio.go.h <= 56);
+      await page.locator('.deck-card[data-shortcut="path"] .deck-strip').click(); await page.waitForTimeout(900);
+      const plain = await measure(); check(`여는 단추 ${width} PATH 한 줄`, plain.go.h <= 56);
+      await page.evaluate(() => document.querySelector('.deck-card[data-front] .go').insertAdjacentHTML('beforeend', '<p class="launch-feedback" role="status">앱을 열지 못했어요. 다시 누르거나 <a href="#downloads">다운로드 화면</a>에서 설치 상태를 봐 주세요.</p>')); await page.waitForTimeout(300);
+      const fail = await measure();
+      check(`실패 안내 ${width} 단추는 그대로 한 줄`, fail.go.h <= 56 && fail.go.w === plain.go.w);
+      check(`실패 안내 ${width} 글 칸을 밀지 않음`, fail.desc.w === plain.desc.w);
+      check(`실패 안내 ${width} 글 아래 한 줄 전체`, fail.note.t >= fail.desc.b && fail.note.t >= fail.go.b - 1 && fail.note.l === fail.desc.l && fail.note.r === fail.go.r);
+      check(`실패 안내 ${width} 장 안에 다 보임`, fail.note.b <= fail.card.b && fail.note.r <= fail.card.r);
+      check(`실패 안내 ${width} 가로 넘침 0`, await over(page) <= 0);
+      console.log(`여는 단추 ${width}: 솔리오 ${solio.go.w}x${solio.go.h} · PATH ${plain.go.w}x${plain.go.h} · 실패 안내 ${fail.note.w}x${fail.note.h}(장 아래까지 ${fail.card.b - fail.note.b})`);
+      await shot(page, `내홈_실패안내_${width}`);
+      if (width === 1440) check('내 홈 꼬리에 언어 고르기', await page.locator('.launcher-footer > .lang-links a').count() === 2);
+      await page.context().close();
     }
     // 움직임 줄이기: 들어온 뒤 도는 움직임이 없어야 한다
     const page = await open(browser, { signedIn: true, reduce: true });

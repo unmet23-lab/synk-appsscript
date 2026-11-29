@@ -16,7 +16,7 @@ import { ACTIVE_PLATFORM_APP_IDS } from './platform-library-data.mjs';
 import { platformRoute, searchRoute, shortcutDestination } from './platform-home.mjs';
 import { solioLegacyHash, solioPage, solioDiscoverSection, solioAccountPage, solioInsightPage } from './platform-solio.mjs';
 import { SOLIO } from '../../../desktop/renderer/solio.mjs';
-import { accountLanguage, startEnglishOverlay } from './english-overlay.mjs';
+import { accountLanguage, startEnglishOverlay, mountLanguageLinks } from './english-overlay.mjs';
 import { mountPlatformLobby } from './platform-lobby.mjs';
 import { platformPublicEntry, platformCompanyEntry } from './platform-entry.mjs';
 import { shelfItem, shelfColumns } from './platform-shelf.mjs';
@@ -371,7 +371,7 @@ portalHost=mountWebPortalHost({
  },
 });
 // 웹 입구의 노랑 로비 겉과 움직임(웹에서만, platform-lobby.mjs). 입구의 흐름은 건드리지 않는다.
-mountPlatformLobby({root:$('portal-entry'),getName:()=>identity.displayName||''});
+mountPlatformLobby({root:$('portal-entry'),getName:()=>identity.displayName||''});mountLanguageLinks([document.querySelector('.launcher-footer'),$('portal-entry')?.dataset.lobbyReady==='true'?$('portal-entry'):null]);
 render();
 let centralResumeInFlight=false;
 async function maybeResumeCentralBrowserAccount(accountStorage,expectedStartup=startup){

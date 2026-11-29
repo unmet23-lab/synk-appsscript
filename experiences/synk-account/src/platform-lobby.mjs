@@ -34,7 +34,7 @@ const METHODS = [
   { id: 'google', tab: 'Google', note: 'Google 계정으로 바로 들어가요.', go: 'Google로 계속', action: 'google' },
   { id: 'signin', tab: '로그인', note: 'Google이나 이메일로 들어가요.', go: '로그인', action: 'signin' },
   { id: 'email', tab: '이메일', note: '이메일과 비밀번호는 다음 화면에서 적어요.', go: '이메일로 계속', action: 'email' },
-  { id: 'code', tab: '초대코드', action: 'open-invite' },
+  { id: 'code', tab: '초대코드', note: '받은 초대코드나 링크로 들어가요.', go: '초대코드로 입장', action: 'open-invite' },
 ];
 const GREETED = 'synk.lobby.greeted';
 
@@ -52,11 +52,22 @@ export function mountPlatformLobby({ root, getName = () => '', doc = globalThis.
 
   // 방법 고르기: 젤리 홈 하나 + 먹 단추 하나
   const pick = doc.createElement('div'); pick.className = 'lobby-pick';
-  pick.innerHTML = `<div class="lobby-tabs" role="tablist" aria-label="입장 방법"><span class="lobby-jelly" aria-hidden="true"></span>${METHODS.map(method => `<button type="button" role="tab" data-lobby-method="${method.id}" aria-selected="false" tabindex="-1">${method.tab}</button>`).join('')}</div><p class="lobby-note" data-lobby-note></p><button type="button" class="lobby-go" data-lobby-go><span></span><span class="lobby-go-arrow" aria-hidden="true">→</span></button>`;
+  pick.innerHTML = `<div class="lobby-tabs" role="tablist" aria-label="입장 방법"><span class="lobby-jelly" aria-hidden="true"></span>${METHODS.map(method => `<button type="button" role="tab" data-lobby-method="${method.id}" aria-selected="false">${method.tab}</button>`).join('')}</div><p class="lobby-note" data-lobby-note></p><button type="button" class="lobby-go" data-lobby-go><span></span><span class="lobby-go-arrow" aria-hidden="true">→</span></button>`;
   card.insertBefore(pick, authPane);
   const tabsEl = pick.querySelector('.lobby-tabs'), jelly = pick.querySelector('.lobby-jelly'), note = pick.querySelector('[data-lobby-note]'), go = pick.querySelector('[data-lobby-go]');
   const tabOf = id => pick.querySelector(`[data-lobby-method="${id}"]`);
   let chosen = null, jellyAt = null, lastPhase = null, wasActive = null;
+  // 젤리 홈이 맡은 원래 단추는 화면에서 감추고(CSS), 함께 쓰는 입구가 초점 대상 · Tab 가두기에서도 빼도록 aria-hidden과 tabindex=-1을 준다.
+  // 입구는 hidden · aria-hidden만 보고 「보이는 단추」를 고른다. 단추 자체는 살아 있어 .click()으로 그대로 눌린다.
+  const shelved = [button('google'), button('signin'), button('email'), button('open-invite'), find('.portal-head-nav'), find('[data-portal-pane="invite"] .portal-sub-row')].filter(Boolean);
+  for (const el of shelved) { el.setAttribute('aria-hidden', 'true'); for (const target of el.matches('button') ? [el] : el.querySelectorAll('button')) target.tabIndex = -1; }
+  // 초점: 묻는 화면에서는 고른 칸, 초대코드 화면에서는 적는 칸. 입구가 감춘 단추에 주려다 놓친 초점을 여기서 세운다
+  const settleFocus = () => {
+    if (root.dataset.portalActive !== 'true' || doc.hidden) return;
+    const phase = root.dataset.portalState, now = doc.activeElement;
+    if (phase === 'auth') { if (!pick.contains(now)) (tabOf(chosen) || go).focus({ preventScroll: true }); }
+    else if (phase === 'invite') { if (!(now && root.contains(now) && now.getClientRects().length)) inviteInput?.focus({ preventScroll: true }); }
+  };
   const usable = method => { const target = button(method.action); return !!target && !target.hidden; };
   const place = move => {
     const tab = chosen && tabOf(chosen); if (!tab || !tab.offsetWidth) { jellyAt = null; return; }
@@ -74,7 +85,7 @@ export function mountPlatformLobby({ root, getName = () => '', doc = globalThis.
     if (pick.hidden) return;
     if (phase === 'invite') chosen = 'code';
     else if (!open.some(method => method.id === chosen) || chosen === 'code') chosen = open[0].id;
-    for (const method of METHODS) { const on = method.id === chosen, tab = tabOf(method.id); tab.setAttribute('aria-selected', String(on)); tab.tabIndex = on ? 0 : -1; }
+    for (const method of METHODS) { const on = method.id === chosen, tab = tabOf(method.id); tab.setAttribute('aria-selected', String(on)); }
     const method = METHODS.find(item => item.id === chosen), inline = phase === 'auth';
     note.hidden = go.hidden = !inline;
     if (inline) { note.textContent = method.note; go.firstElementChild.textContent = method.go; }
@@ -92,7 +103,7 @@ export function mountPlatformLobby({ root, getName = () => '', doc = globalThis.
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0; if (!step) return;
     const tabs = [...tabsEl.querySelectorAll('[data-lobby-method]:not([hidden])')], index = tabs.indexOf(doc.activeElement); if (index < 0) return;
     event.preventDefault(); const next = tabs[(index + step + tabs.length) % tabs.length]; choose(next.dataset.lobbyMethod);
-    win.setTimeout(() => (tabOf(root.dataset.portalState === 'invite' ? 'code' : next.dataset.lobbyMethod) || next).focus(), 0);
+    if (next.dataset.lobbyMethod !== 'code') next.focus();
   });
   go.addEventListener('click', () => { const method = METHODS.find(item => item.id === chosen); if (method) button(method.action)?.click(); });
   win.addEventListener('resize', () => { jellyAt = null; place(false); });
@@ -123,11 +134,14 @@ export function mountPlatformLobby({ root, getName = () => '', doc = globalThis.
     orb?.eyes(holding ? 'work' : '');
     if (wasActive === true && !active && phase === 'entered' && root.dataset.portalAuthStatus === 'signed-in') greet();
     paint(lastPhase === phase);
+    if (active && phase !== lastPhase && (phase === 'auth' || phase === 'invite')) win.setTimeout(settleFocus, 0);
     lastPhase = phase; wasActive = active;
   };
   new win.MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-portal-state', 'data-portal-active', 'data-portal-auth-status', 'hidden'] });
   new win.MutationObserver(() => paint(false)).observe(authPane, { attributes: true, attributeFilter: ['hidden'], subtree: true });
   if (inviteInput) inviteInput.addEventListener('focus', () => orb?.look(inviteInput));
+  // 다 선 뒤에만 원래 단추를 감춘다(CSS가 이 표식을 본다). 이 모듈이 서지 못하면 원래 입구가 그대로 보인다
+  root.dataset.lobbyReady = 'true';
   sync();
   return { refresh: sync };
 }
