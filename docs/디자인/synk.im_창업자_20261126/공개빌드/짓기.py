@@ -84,12 +84,12 @@ META = {
     'ko': dict(
         title='창업자 · SYNK가 일하는 방식 — SYNK',
         desc='SYNK는 콘텐츠 제작과 게시, 검수, 백업, 고장 고치기까지 AI 시스템이 맡는 회사입니다. 창업자 양유호가 설계한 SYNK의 하루와 직원 앱을 소개합니다.',
-        og='노란 바탕에 걸린 목걸이 사원증(양유호 · 창업자 · 시스템 설계)과 제목 「사업의 모든 일을 기술로 바꿉니다」 — SYNK 창업자 쪽 첫 화면',
+        og='노란 바탕에 걸린 목걸이 사원증(양유호 · 창업자 · 시스템 설계)과 제목 「AI 자동화, 어디까지 가능할까요?」 — SYNK 창업자 쪽 첫 화면',
         url='https://synk.im/founder/', other='/en/founder/', other_lang='en', other_label='EN'),
     'en': dict(
         title='Founder · How SYNK works — SYNK',
         desc='At SYNK, AI systems handle content production and posting, reviews, backups and fixes. See a day at SYNK and the staff app built by founder Yuho Yang.',
-        og='A staff ID badge on a lanyard (Yuho Yang · Founder · Systems design) on a yellow background, with the headline “Rebuilding every job with technology” — the first screen of the SYNK founder page',
+        og='A staff ID badge on a lanyard (Yuho Yang · Founder · Systems design) on a yellow background, with the headline “How far can AI automation go?” — the first screen of the SYNK founder page',
         url='https://synk.im/en/founder/', other='/founder/', other_lang='ko', other_label='KR'),
 }
 
@@ -106,7 +106,13 @@ for k, p in (('ko', 'ai/index.html'), ('en', 'en/ai/index.html')):
     nav = re.sub(r'<a class="lang" href="[^"]*" hreflang="[a-z]+">', f'<a class="lang" href="{META[k]["other"]}" hreflang="{META[k]["other_lang"]}">', nav, count=1)
     assert nav.count('data-g="co"') == 1
     nav = nav.replace('data-g="co" ', 'data-g="co" aria-current="true" ', 1)
+    # 윗줄 「한국어와 유학」이 홈(/#road)으로 가던 것을 유학 쪽으로(유호님 11-28 「메인화면으로 가지거든? 이거 버그야」)
+    nav = nav.replace('href="/#road"', 'href="/study-abroad/"').replace('href="/en/#road"', 'href="/en/study-abroad/"')
+    assert ('href="/en/study-abroad/"' if k == 'en' else 'href="/study-abroad/"') in nav and '#road"' not in nav, k
     foot = one(pg, r'(<footer class="foot">.*?</footer>)')
+    # 바닥의 방문 집계 안내 줄은 뺀다(유호님 11-27 「이 내용도 삭제해」). 집계와 개인정보처리방침의 설명은 그대로다
+    foot, n = re.subn(r'<span class="foot-note">.*?</a></span>', '', foot)
+    assert n in (0, 1) and 'foot-note' not in foot, n  # /ai/가 먼저 뺐으면 0이다
     me = META[k]['url'].replace('https://synk.im', '')
     assert foot.count(f'<a href="{me}">') == 1, foot
     foot = foot.replace(f'<a href="{me}">', f'<a href="{me}" aria-current="page">', 1)

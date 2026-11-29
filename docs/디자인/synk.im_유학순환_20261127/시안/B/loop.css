@@ -1,0 +1,30 @@
+/* 시안 B · 다섯 모습
+   한 사람의 다섯 단계 모습이 나란히 서 있고, 이름은 회색 홈 하나 안에 있다. 지금 쪽 이름 밑에만 말랑한 흰 젤리 알약이 있다
+   (11-27 솔리오 단락에서 「굿 훨씬 낫다」를 받은 젤리 홈 값 그대로). 처음 들어오면 젤리가 지금 쪽에서 출발해 한 바퀴 돌고,
+   젤리가 닿는 사람마다 한 번 살짝 뛰어오른다. 사람 그림은 synk.im 홈 「한 사람의 길」의 그림띠(walk.webp)에서 서 있는 칸만 쓴다. */
+.loop-b{--col:clamp(60px,calc((var(--loop-max) - 10px) / 5),96px);--fig:calc(var(--col) * 1.1)}
+.lb-row{position:relative;display:inline-block;padding:0 5px 5px}
+.loop-b ol{position:relative;z-index:1;display:grid;grid-template-columns:repeat(5,var(--col))}
+.loop-b li{min-width:0}
+.loop-b li>a{display:flex;flex-direction:column;align-items:center}
+.lb-fig{position:relative;display:block;width:calc(var(--fig) * .8413);height:var(--fig);margin-bottom:5px;transform-origin:50% 100%;transition:transform .3s var(--ease)}
+.lb-fig i{position:absolute;inset:0;background-image:url(https://synk.im/assets/v11/walk.webp);background-size:1600% 100%;background-repeat:no-repeat}
+.loop-b li b{display:flex;align-items:center;justify-content:center;height:44px;padding:0 4px;font:600 clamp(13px,1.1vw,15px)/1.1 var(--sans);letter-spacing:-.01em;white-space:nowrap;text-align:center;transition:color .2s}
+.loop-b li.now b{font-weight:800}
+.loop-b li>a:hover .lb-fig,.loop-b li>a:focus-visible .lb-fig{transform:translateY(-4px) scale(1.04)}
+.loop-b li>a:hover b{font-weight:800}
+
+/* 회색 홈과 젤리(값은 솔리오 단락의 .tour-tabs · .jelly) */
+.lb-groove{position:absolute;z-index:0;left:0;right:0;bottom:0;height:54px;border-radius:999px;overflow:hidden;background:#ebe9e4;box-shadow:inset 0 1px 2px rgba(17,17,19,.09),inset 0 0 0 1px rgba(17,17,19,.04)}
+.lb-jelly{position:absolute;top:5px;bottom:5px;left:0;width:var(--col);border-radius:999px;pointer-events:none;
+  background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);
+  box-shadow:0 1px 1px rgba(17,17,19,.07),0 10px 18px -10px rgba(17,17,19,.45),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
+.lb-jelly::before{content:"";position:absolute;left:10px;right:10px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+
+@media (max-width:900px){
+  .loop-b{--col:calc((100vw - 2 * var(--gut) - 10px) / 5);--fig:calc(var(--col) * 1.02)}
+  .lb-row{display:block}
+  .loop-b li b{font-size:14px}
+  .loop-b[data-lang="en"] li b{font-size:12px;white-space:normal;line-height:1.08}
+}
+@media (prefers-reduced-motion:reduce){.lb-fig,.loop-b b{transition:none}}

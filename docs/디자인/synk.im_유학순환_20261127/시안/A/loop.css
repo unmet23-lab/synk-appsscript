@@ -1,0 +1,33 @@
+/* 시안 A · 걷는 한 사람
+   선 하나 위에 정거장 다섯. 한 사람이 지금 쪽에서 출발해 한 바퀴 걷고, 설 때마다 그곳의 모습(옷 · 머리 · 소품 · 나이)으로 바뀐 뒤
+   지금 쪽에 돌아와 멈춘다. 사람 그림은 synk.im 홈 「한 사람의 길」의 그림띠(walk.webp, 16칸)를 그대로 쓴다. */
+.loop-a{width:min(500px,var(--loop-max));--sh:clamp(108px,15.5svh,146px);--fig:clamp(92px,14svh,132px)}
+.loop-a ol{position:relative;z-index:2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.loop-a li{display:flex;justify-content:center;min-width:0}
+.loop-a li>a{display:flex;flex-direction:column;align-items:center;gap:5px;padding-top:var(--sh);min-width:0;text-align:center}
+.loop-a .dot{width:7px;height:7px;border-radius:50%;background:var(--ink);opacity:.34;margin:-3.5px 0 6px;transition:transform .25s var(--ease),opacity .25s}
+.loop-a li b{font:600 clamp(14px,1.25vw,17px)/1.2 var(--sans);letter-spacing:-.01em;white-space:nowrap;transition:font-weight .2s}
+.loop-a li small{font:500 13px/1.2 var(--sans);color:var(--cap);white-space:nowrap}
+.loop-a li.now b,.loop-a li.here b{font-weight:800}
+.loop-a li.now .dot,.loop-a li.here .dot{opacity:1;transform:scale(1.35)}
+.loop-a li.now small{color:var(--acc);font-weight:700}
+.loop-a li>a:hover .dot,.loop-a li>a:focus-visible .dot{opacity:1;transform:scale(1.35)}
+.loop-a li>a:hover b{font-weight:800}
+
+/* 사람이 서는 무대: 정거장 이름 위의 띠. 선은 첫 정거장 앞과 끝 정거장 뒤로 조금 더 가서 옅어진다(길이 이어진다) */
+.la-stage{position:absolute;z-index:1;left:0;right:0;top:0;height:var(--sh);pointer-events:none}
+.la-line{position:absolute;left:calc(10% - 34px);right:calc(10% - 34px);bottom:0;height:1.5px;transform:translateY(50%);
+  background:linear-gradient(90deg,transparent,rgba(29,29,31,.3) 34px,rgba(29,29,31,.3) calc(100% - 34px),transparent)}
+.la-me{position:absolute;left:0;bottom:-1px;width:calc(var(--fig) * .8413);height:var(--fig);will-change:transform,opacity}
+.la-me i{position:absolute;inset:0;background:url(https://synk.im/assets/v11/walk.webp) 0 0/1600% 100% no-repeat}
+.la-me i+i{opacity:0}
+
+@media (max-width:900px){
+  .loop-a{width:auto;--sh:76px;--fig:66px}
+  .loop-a li b{font-size:14px}
+  .loop-a li small{display:none}
+  .loop-a li.now small{display:block;font-size:11.5px;margin-top:1px}
+  .la-line{left:calc(10% - 18px);right:calc(10% - 18px);background:linear-gradient(90deg,transparent,rgba(29,29,31,.3) 18px,rgba(29,29,31,.3) calc(100% - 18px),transparent)}
+}
+@media (max-width:900px) and (max-width:420px){.loop-a[data-lang="en"] li b{font-size:12.5px;white-space:normal;line-height:1.15}}
+@media (prefers-reduced-motion:reduce){.loop-a .dot,.loop-a b{transition:none}}

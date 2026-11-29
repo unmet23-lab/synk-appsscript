@@ -1,0 +1,27 @@
+/* 세 판이 함께 쓰는 자리와 아래 한 줄(다음 정거장 링크). 값은 공개본 detail.css의 토큰(--ink · --cap · --acc · --wide · --gut · --ease · --sans)을 쓴다 */
+.loop{position:absolute;z-index:5;left:var(--wide);top:var(--loop-top,84px);color:var(--ink);font-family:var(--sans);
+  /* 메뉴가 쓸 수 있는 폭: 첫 장면 그림 속 학생의 든 손(그림 폭의 43%) 앞에서 멈춘다. 그림은 화면을 덮고(cover) 64% 자리에 맞춰지므로
+     넓은 창에서는 화면 폭의 43%, 좁고 높은 창에서는 64vw - 0.21 × 1.5 × 높이에 손이 온다 */
+  --loop-max:calc(min(41vw, 61vw - 31.5svh) - var(--wide) - 12px)}
+.loop ol{list-style:none;margin:0;padding:0}
+.loop a{-webkit-tap-highlight-color:transparent}
+.loop a:focus-visible{outline:2px solid var(--ink);outline-offset:4px;border-radius:10px}
+
+/* 아래 한 줄: 처음에는 다음 정거장으로 가는 링크, 정거장에 마우스를 올리면 그곳의 한 줄 */
+.lp-say{margin:16px 0 0;min-height:28px;font:500 15px/1.45 var(--sans);letter-spacing:-.01em;transition:opacity .2s}
+.lp-say.swap{opacity:0}
+.lp-say b{font-weight:800}
+.lp-next{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;row-gap:2px}
+.lp-next .k{font:700 13px/1 var(--sans);color:var(--cap)}
+.lp-next .arr{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;font:600 13px/1 var(--sans);transition:transform .25s var(--ease)}
+.lp-next:hover .arr,.lp-next:focus-visible .arr{transform:translateX(4px)}
+.lp-peek .k{font:700 13px/1 var(--sans);color:var(--cap);margin-right:8px}
+
+/* 창이 낮으면 쪽 머리 글(둘째 · 교실 · 첫 문단)이 메뉴와 겹치지 않게 그만큼 내린다. 쪽 머리는 그대로 아래에 붙어 있고, 모자라면 첫 화면이 조금 길어진다 */
+@media (min-width:901px){.hero .hero-say{padding-top:max(clamp(150px,22svh,220px),var(--loop-room,0px))}}
+
+@media (max-width:900px){
+  .loop{position:relative;left:auto;top:auto;order:-1;margin:68px var(--gut) -44px}
+  .lp-say{font-size:14px;margin-top:10px}
+}
+@media (prefers-reduced-motion:reduce){.lp-say{transition:none}}
