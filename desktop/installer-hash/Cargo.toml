@@ -1,0 +1,18 @@
+[package]
+name = "solio-install-blake2b"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+blake2 = { version = "=0.10.6", default-features = false }
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+lto = true
+codegen-units = 1
+strip = true

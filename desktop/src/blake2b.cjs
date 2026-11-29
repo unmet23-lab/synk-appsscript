@@ -1,6 +1,6 @@
 'use strict';
-// BLAKE2b-512(RFC 7693)를 OpenSSL 없이 셈한다(2026-11-23).
-// Electron은 BoringSSL을 써서 crypto.createHash('blake2b512')가 「Digest method not supported」를 던진다.
+// Electron의 BoringSSL에는 BLAKE2b-512가 없어 설치 파일은 Rust/WASM으로 검증한다.
+// 커널을 사용할 수 없으면 같은 RFC 7693 계산을 아래 JS 구현으로 수행한다.
 // minisign(Tauri 업데이터 서명)은 파일의 BLAKE2b-512에 서명하므로, 솔리오 백업 방(solio-backup.cjs)이 받은 엔진 설치 파일을
 // 확인하려면 이 셈이 본체 프로세스 안에서 돌아야 한다. 열쇠 없이 64바이트 결과만 낸다.
 // 64비트 낱말 하나를 Uint32Array의 두 칸(낮은 쪽, 높은 쪽)에 둔다. 시험: desktop/tests/blake2b.test.cjs(Node의 OpenSSL 값과 견줌),
@@ -82,7 +82,7 @@ function compress(state, buf, off, count, last) {
 }
 
 /* crypto.createHash와 같은 꼴로 쓴다: update(조각)를 몇 번이고 부르고 digest()를 한 번 부른다 */
-function createBlake2b512() {
+function createJsBlake2b512() {
   const h = new Uint32Array(IV);
   // 매개변수 블록의 첫 낱말: 결과 길이 64, 열쇠 길이 0, fanout 1, depth 1
   h[0] ^= 0x01010000 ^ OUT;
@@ -115,6 +115,56 @@ function createBlake2b512() {
       const out = Buffer.alloc(OUT);
       for (let i = 0; i < 16; i++) out.writeUInt32LE(h[i], i * 4);
       return encoding ? out.toString(encoding) : out;
+    },
+  };
+}
+
+// The installer verifier calls this lazily. Each digest owns its WASM memory,
+// so interleaved reads cannot consume another verification's state.
+const KERNEL_SHA256 = '0f647522cb1d8ba3110794c4486afa0df5a611dd05893ddab1a86454ac961520';
+const INPUT_BYTES = 65536;
+let kernel;
+
+function createBlake2b512() {
+  if (kernel === undefined) {
+    try {
+      const file = require('node:path').join(__dirname, 'native', 'solio-install-blake2b.wasm');
+      const bytes = require('node:fs').readFileSync(file);
+      const sha = require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+      kernel = sha === KERNEL_SHA256 ? new WebAssembly.Module(bytes) : null;
+    } catch {
+      kernel = null;
+    }
+  }
+  if (!kernel) return createJsBlake2b512();
+
+  let instance;
+  try {
+    instance = new WebAssembly.Instance(kernel);
+  } catch {
+    return createJsBlake2b512();
+  }
+  const { memory, input, update, finish } = instance.exports;
+  const buffer = new Uint8Array(memory.buffer, input(), INPUT_BYTES);
+  let done = false;
+  return {
+    update(data) {
+      if (done) throw Error('BLAKE2b digest already called');
+      if (typeof data === 'string') data = Buffer.from(data, 'utf8');
+      if (!(data instanceof Uint8Array)) throw TypeError('BLAKE2b update takes bytes');
+      for (let at = 0; at < data.length; at += INPUT_BYTES) {
+        const piece = data.subarray(at, at + INPUT_BYTES);
+        buffer.set(piece);
+        update(piece.length);
+      }
+      return this;
+    },
+    digest(encoding) {
+      if (done) throw Error('BLAKE2b digest already called');
+      done = true;
+      finish();
+      const result = Buffer.from(buffer.subarray(0, OUT));
+      return encoding ? result.toString(encoding) : result;
     },
   };
 }
