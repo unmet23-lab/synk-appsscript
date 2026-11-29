@@ -278,7 +278,7 @@ function dpStage(d,ui){
   if(!d.noModel){const ids=dpCandidates(d);if(ids.length)return `<div class="sx-dp-hall" id="dp-hall">${hallView(hallModels(ids),{start:dpModelId(d,ui),key:`dp:${ids.join(',')}`,hold:false,label:t('모델 고르기')})}</div><p class="sx-small sx-room-hint" data-dp-hint>${esc(dpModelId(d,ui)!==(d.model?.id||'')?t('이 모델로 바꿔 장면 이미지에서 보여 드려요.'):t('띠를 누르면 그 사람으로 바뀌어요'))}</p>`;}
   if(d.persona?.image)return `<img class="sx-q-fill" src="${esc(d.persona.image)}" data-cap alt="" decoding="async"><p class="sx-small sx-room-cap">${esc(d.persona.name)}</p>`;
   const o=focusOf(d,ui);
-  return `<div class="sx-dp-still" data-dp-frame="${esc(o.id)}" data-dp-stage-frame>${o.src?`<img class="sx-q-fill" src="${esc(o.src)}" data-cap alt="" decoding="async" data-dp-still>`:''}<p class="sx-small sx-room-cap" data-dp-still-name><span class="sx-no">${esc(o.no)}</span> ${esc(o.name)}</p></div><div class="sx-dp-stage-acts" data-dp-stage-acts>${dpFilmButtons(o)}</div>`;
+  return `<div class="sx-dp-still" data-dp-frame="${esc(o.id)}" data-dp-stage-frame>${o.src?`<img class="sx-q-fill" src="${esc(o.src)}" data-cap alt="" decoding="async" data-dp-still>`:'<img class="sx-q-fill" data-cap alt="" decoding="async" data-dp-still hidden>'}<p class="sx-small sx-room-cap" data-dp-still-name><span class="sx-no">${esc(o.no)}</span> ${esc(o.name)}</p></div><div class="sx-dp-stage-acts" data-dp-stage-acts>${dpFilmButtons(o)}</div>`;
 }
 // 방향 판의 카드: 그림 · 이름 · 문장 · 흐름 · 왜 · 견본 · 「추천」 또는 「다른 안」(추천이 없는 제안은 번호만). 「이 안으로」를 누르면 그 안으로 보고 판이 닫힌다.
 function dpCard(d,o,ui){
@@ -406,7 +406,7 @@ export function mountDirection(root,d,{ui={},history:useHistory=true}={}){
     stopFilm();ui.focus=id;
     host.querySelectorAll('[data-dp-card]').forEach(card=>{const on=card.dataset.dpCard===id,go=card.querySelector('[data-dp-pick]');card.classList.toggle('is-on',on);if(go){go.classList.toggle('is-solid',on);go.setAttribute('aria-pressed',on?'true':'false');go.innerHTML=dpPickLabel(on);}});
     const frame=$('[data-dp-stage-frame]');
-    if(frame){const o=focusOf(d,ui);frame.dataset.dpFrame=o.id;const img=frame.querySelector('[data-dp-still]');if(img&&o.src)img.src=o.src;const name=frame.querySelector('[data-dp-still-name]');if(name)name.innerHTML=`<span class="sx-no">${esc(o.no)}</span> ${esc(o.name)}`;const acts=$('[data-dp-stage-acts]');if(acts)acts.innerHTML=dpFilmButtons(o);if(!reduced()&&img)play(img,[{opacity:.4},{opacity:1}],{duration:320});}
+    if(frame){const o=focusOf(d,ui);frame.dataset.dpFrame=o.id;const img=frame.querySelector('[data-dp-still]');if(img){img.hidden=!o.src;if(o.src)img.src=o.src;else img.removeAttribute('src');}const name=frame.querySelector('[data-dp-still-name]');if(name)name.innerHTML=`<span class="sx-no">${esc(o.no)}</span> ${esc(o.name)}`;const acts=$('[data-dp-stage-acts]');if(acts)acts.innerHTML=dpFilmButtons(o);if(!reduced()&&img)play(img,[{opacity:.4},{opacity:1}],{duration:320});}
     sync();
   }
   // 모델: 바뀌면 옛 모델의 옷 · 머리는 그 모델 몫으로 접어 두고, 바뀐 모델은 그 모델에서 고르던 값(처음이면 맡김 —
@@ -415,6 +415,7 @@ export function mountDirection(root,d,{ui={},history:useHistory=true}={}){
     if(!ids.includes(id))return;
     const was=lookModel(d,ui);ui.modelId=id===d.model?.id?'':id;const now=lookModel(d,ui);
     if(d.looks&&now!==was){ui.picks={...ui.picks,[was]:{outfit:ui.outfit,hair:ui.hair}};const back=ui.picks[now]||(now===dpStart(d).model?d.look:null);ui.outfit=back?.outfit||'';ui.hair=back?.hair||'';drawLooks();}
+    if(['outfit','hair'].includes(ui.sheet)&&!modelLooks(now))closeSheet({focus:false});
     sync();
   }
   function drawLooks(){for(const key of ['outfit','hair']){const body=$(`[data-dp-sheet="${key}"] [data-dp-sheet-body]`);if(body)body.innerHTML=dpLookPicks(d,ui,key);}bindPics();}
@@ -805,7 +806,7 @@ function draftFolds(d,room,{script,locked}){
 // 컷 띠의 한 칸: 그림이 있으면 그림, 글 콘티는 글 카드(컷 번호 · 초 · 화면 내용 · 말 · 화면 글자). 컷마다 반응 표시(data-state)는 mountDraft가 단다.
 function draftCut(cut,i,{photo,sent}){
   const card=`<span class="sx-cut-card"><span class="sx-no sx-cut-card-at">${esc(t('{sec}초',{sec:Number(cut.seconds).toFixed(cut.seconds%1?1:0)}))}</span><span class="sx-serif sx-cut-card-what">${esc(cut.what)}</span>${cut.say?`<span class="sx-cut-card-line"><b>${esc(t('말',null,'cut'))}</b> ${esc(cut.say)}</span>`:''}${cut.text?`<span class="sx-cut-card-line"><b>${esc(t('화면 글자'))}</b> ${esc(cut.text)}</span>`:''}</span>`;
-  return `<button type="button" class="sx-strip-cut sx-cut${i===0?' is-on':''}" role="option" aria-selected="${i===0?'true':'false'}" aria-label="${esc(cutName(i,cut,sent,photo))}" data-cut="${i}" data-w="${cut.seconds}"${sent?` data-state="${esc(sent)}"`:''}>${cut.src?`<img src="${esc(cut.src)}" alt="" loading="lazy" decoding="async">`:card}<span class="sx-no sx-strip-no">${pad(i+1)}</span><i class="sx-strip-state" aria-hidden="true"></i></button>`;
+  return `<button type="button" class="sx-strip-cut sx-cut${i===0?' is-on':''}" role="option" aria-selected="${i===0?'true':'false'}" aria-label="${esc(cutName(i,cut,sent,photo))}" tabindex="${i===0?'0':'-1'}" data-cut="${i}" data-w="${cut.seconds}"${sent?` data-state="${esc(sent)}"`:''}>${cut.src?`<img src="${esc(cut.src)}" alt="" loading="lazy" decoding="async">`:card}<span class="sx-no sx-strip-no">${pad(i+1)}</span><i class="sx-strip-state" aria-hidden="true"></i></button>`;
 }
 // room: 그 방의 화면 자료(views.mjs roomInfo — 차례 · 고른 방향 · 결제 · 받으실 날 · 담당자). 예시는 없다(그때 잠긴 판의 차례는 저희 차례).
 export function draftView(d,{top='',head='',journal='',room=null}={}){
@@ -831,7 +832,7 @@ export function draftView(d,{top='',head='',journal='',room=null}={}){
           ${d.note?`<figure class="sx-room-say sx-draft-note" data-room-in><blockquote class="sx-body">${esc(d.note)}</blockquote><figcaption class="sx-small"><b>${esc(room?.manager||t('담당자'))}</b></figcaption></figure>`:''}
           ${draftFolds(d,room,{script,locked})}
           ${locked?'':`<div class="sx-room-go sx-draft-go" data-room-in><button type="button" class="sx-go is-ghost" data-draft-do="send" hidden><span>${withMarks(t('고칠 곳 {n}개 보내기'),{n:'<b class="sx-no" data-count>0</b>'})}</span>${arrow}</button><button type="button" class="sx-go is-ghost" data-draft-do="approve"><span>${esc(approve)}</span>${arrow}</button></div>`}
-          <p class="sx-small sx-draft-progress" data-room-in data-decide-note>${esc(locked?t('컷마다 보내 주신 표시는 그대로 남아 있어요.'):decideNote(d,photo))}</p>
+          <p class="sx-small sx-draft-progress" data-room-in data-decide-note>${esc(locked?(photo?t('보내 주신 표시는 그대로 남아 있어요.'):t('컷마다 보내 주신 표시는 그대로 남아 있어요.')):decideNote(d,photo))}</p>
         </div>
         <div class="sx-room-side-foot"><p class="sx-small sx-draft-warn">${esc(warn)}</p>${due}</div>
       </div>
@@ -875,17 +876,22 @@ export function mountDraft(root,d,{animate=true,state:kept,at:startAt=0,onChange
     if(script){cw=Math.max(200,Math.min(ph?room:520,room));ch=ph?Math.min(Math.max(300,innerHeight*.46),460):Math.min(hall.clientHeight,560);}
     else if(ph){cw=Math.max(160,room);ch=cw/ratio;const most=innerHeight*.46;if(ch>most){ch=most;cw=ch*ratio;}}
     else{ch=hall.clientHeight;cw=ch*ratio;if(cw>room){cw=room;ch=cw/ratio;}}
+    if(hall.scrollLeft)hall.scrollLeft=0;
     hall.style.setProperty('--cut-w',`${Math.round(cw)}px`);hall.style.setProperty('--cut-h',`${Math.round(ch)}px`);hall.style.setProperty('--cut-w0',`${w0}px`);
     track.style.transform=`translateX(${lead+(at?w0+gap:0)-at*(w0+gap)}px)`;
   }
   cuts.forEach((el,i)=>{el.style.setProperty('--w',String(d.cuts[i].seconds));});
+  // 띠는 translateX로만 옮긴다. 가장자리 컷을 누르거나 초점이 가며 브라우저가 상자를 굴리면 곧바로 되돌린다.
+  hall?.addEventListener('scroll',()=>{if(hall.scrollLeft)hall.scrollLeft=0;},{passive:true});
   if(animate)riseAll(cuts,{start:200,gap:30,y:10});
   const startOf=index=>d.cuts.slice(0,index).reduce((sum,cut)=>sum+cut.seconds,0);
   function moveHead(seconds){$('[data-head]')?.style.setProperty('--x',String(total?seconds/total:0));}
   function show(index,{quick=false}={}){
     clearTimeout(nextTimer);at=index;const cut=d.cuts[index];
     $('[data-cut-no]').textContent=pad(index+1);const sec=$('[data-cut-sec]');if(sec)sec.textContent=secs(cut.seconds);$('[data-cut-what]').textContent=cut.what;const say=$('[data-cut-say]');if(say)say.textContent=cut.say||t('없음');$('[data-cut-text]').textContent=cut.text||t('없음');const tc=$('[data-tc]');if(tc)tc.textContent=moment(startOf(index));
-    cuts.forEach((el,i)=>{el.classList.toggle('is-on',i===index);el.setAttribute('aria-selected',i===index?'true':'false');});
+    const held=cuts.includes(document.activeElement);
+    cuts.forEach((el,i)=>{el.classList.toggle('is-on',i===index);el.setAttribute('aria-selected',i===index?'true':'false');el.tabIndex=i===index?0:-1;});
+    if(held&&document.activeElement!==cuts[index])cuts[index].focus({preventScroll:true});
     if(quick||reduced())track?.classList.add('is-still');place();if(track?.classList.contains('is-still')){void track.offsetWidth;track.classList.remove('is-still');}
     if(!playing)moveHead(startOf(index));
     syncReact();

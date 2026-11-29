@@ -58,7 +58,7 @@ export const openRequest=item=>!!item&&PEOPLE_STEPS.includes(item.status)&&item.
 export const peopleRequests=p=>(Array.isArray(p?.studio?.people?.requests)?p.studio.people.requests:[]).filter(item=>item&&typeof item==='object'&&typeof item.id==='string'&&(PEOPLE_STEPS.includes(item.status)||item.status==='closed'));
 // 마케팅 성과(11-16 계약): GET /pulse/api/marketing의 reports를 화면이 믿는 꼴로만 남긴다(최신 회차가 앞). 종류마다 앞의 것이 그 종류의 최신이다.
 // 문자열은 평문이고 화면은 esc로만 넣는다. 꼴이 어긋난 줄은 버린다.
-const MARKETING_KIND_IDS=['memo','ai-search','competitor-ads','label-review'];
+const MARKETING_KIND_IDS=['memo','ai-search','competitor-ads','label-review','sales'];
 const plainText=(value,max)=>typeof value==='string'?value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').trim().slice(0,max):'';
 export function marketingHeads(list){
   const seen=new Set();
@@ -66,7 +66,8 @@ export function marketingHeads(list){
 }
 // 고객 방의 입구 한 줄: 이번 달 한 장의 결론, 없으면 가장 최근 리포트의 한 문장. 아무것도 없으면 빈 글자(부르는 쪽이 「아직 잰 것이 없어요」를 쓴다).
 export function marketingLine(heads){
-  const memo=heads.find(item=>item.kind==='memo'&&item.summaryLine);
+  // 판매 결과(11-29)가 있으면 그 한 줄이 먼저다(「저희 영상을 보고 들어와서 산 분, 최소 N명」).
+  const memo=heads.find(item=>item.kind==='sales'&&item.summaryLine)||heads.find(item=>item.kind==='memo'&&item.summaryLine);
   return (memo||heads.find(item=>item.summaryLine))?.summaryLine||'';
 }
 // 알림을 누르면 의뢰 흐름 손님이 갈 화면. 대화(담당자 답 · 자동 안내 · 프로젝트 답변)는 화면을 옮기지 않고 지금 화면의 일지 그 줄로(tab ''),
@@ -215,8 +216,10 @@ export function directionModel(p){
   // 처음 모델(2판 ②, 설계 「처음 값」): 서버에 남은 고름(castingOf — 고른 · 받아들인 모델)이 카탈로그 모델이면 그것, 없으면 제안 모델. 모델 없이 보낸 제안에는 없다.
   const startModel=d.modelId?(casting.kind==='catalog'&&modelCard(casting.modelId)?casting.modelId:d.modelId):'';
   const looks=!!r.castingLooks&&!!d.modelId&&!!modelLooks(d.modelId)&&canPick&&!persona;
-  // 옷 · 머리의 처음 값은 처음 모델로 앞서 고른 값(의뢰 기록 — 같은 모델일 때만). 다른 모델이면 맡김.
-  const look=looks&&a.models?.[0]===startModel&&modelLooks(startModel)?lookOf(startModel,a):lookOf('');
+  // 옷 · 머리의 처음 값은 처음 모델로 앞서 정한 값 — 제작 설계(castingSelection)가 그 모델이면 그 값, 아니면 의뢰 기록(같은 모델일 때만), 둘 다 아니면 맡김.
+  // 1차안(draftModel)과 같은 순서라, 직원이 제작 설계에서 바꾼 옷 · 머리를 「추천대로 맡기기」가 빈 값으로 덮지 않는다(카본 C1).
+  const selection=p?.studio?.strategy?.data?.castingSelection;
+  const look=looks&&modelLooks(startModel)?lookOf(startModel,selection?.modelId===startModel?selection:a.models?.[0]===startModel?a:{}):lookOf('');
   const picked=d.modelId&&d.look&&modelLooks(d.modelId)?lookOf(d.modelId,d.look):null;
   return {round:d.round,status:d.status,lead:d.lead||'',options,chosen,note:d.answer||'',model:d.modelId?modelCard(d.modelId):null,noModel:!d.modelId,kind:a.kind||'',
     // 자리가 모자란 때 보낸 제안(seat 'queue', 운영 조각 6-B)은 날짜 없이 「결제한 날부터 N일」 — 보내는 순간의 상태로 굳힌 값만 읽는다.

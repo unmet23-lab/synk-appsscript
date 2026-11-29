@@ -1045,6 +1045,7 @@ export default {
   "좋아요로 보내셨어요":"Sent as looks good",
   "실제 인물을 바탕으로 만든 AI 모델이에요":"An AI model based on a real person",
   "보내 주신 자료예요":"From the files you sent",
+  "보내 주신 표시는 그대로 남아 있어요.":"Your marks stay as you sent them.",
   "이 방향으로 정했어요":"Direction chosen",
   "담당자가 직접 연락드려요":"Your producer will be in touch",
   "주신 말씀을 들고 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.":"Your producer will reach out with your note and settle it with you. Once it’s settled, we’ll send the script.",

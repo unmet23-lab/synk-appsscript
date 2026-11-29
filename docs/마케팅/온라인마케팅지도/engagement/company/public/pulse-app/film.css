@@ -2254,6 +2254,9 @@ html.has-dp-sheet{overflow:hidden}
 .sx-cut.is-on .sx-cut-card{box-shadow:inset 0 0 0 1px rgba(244,241,234,.62)}
 .sx-cut:not(.is-on) .sx-cut-card>*{visibility:hidden}
 .sx-cut-card-at{position:absolute;right:14px;top:10px;color:var(--sx-faint)}
+/* 반응 배지가 선 글 콘티 카드는 초 표시를 배지 왼쪽으로(카본 B2). */
+.sx-cut:is([data-state=ok],[data-state=fix]) .sx-cut-card-at{right:40px}
+.sx-dp-still>img[hidden]{display:none}
 .sx-cut-card-what{font-size:var(--sx-t2);line-height:1.4;color:var(--sx-ink)}
 .sx-cut-card-line{font-size:15px;line-height:1.6;color:var(--sx-dim)}
 .sx-cut-card-line b{margin-right:6px;font-weight:600;color:var(--sx-ink)}
@@ -2293,4 +2296,6 @@ html.has-dp-sheet{overflow:hidden}
   .sx-cut-info{order:-1;grid-template-columns:minmax(0,1fr);padding:14px var(--sx-m) 18px}
   .sx-draft .sx-react{flex:1 1 0;justify-content:center}
   .sx-cut-card{padding:40px 16px 16px}
+  /* 휴대폰의 좁은 컷(폭 40px)은 반응 배지를 번호 아래 끝에 둔다(카본 B2). */
+  .sx-cut:not(.is-on) .sx-strip-state{left:9px;right:auto;top:auto;bottom:8px}
 }

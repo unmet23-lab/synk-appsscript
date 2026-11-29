@@ -225,7 +225,7 @@ test('the room sends both fields with the accept only when the row is drawn, and
   const en=read('i18n/en.mjs');
   for(const key of ['제품에 맞춰 골라 드려요','고른 옷 · 머리는 사진에서 이 모습 그대로 맞춰요.','모델 {name}{ro} 정했어요 · {look}','모델을 정했어요. 첫 장을 준비해 보내 드릴게요.'])assert.ok(en.includes(`"${key}":`),key);
   // 옷 · 머리 칸에 둔 자판 초점은 실시간 다시 그리기 뒤 같은 칸으로 돌아간다(F4).
-  assert.match(app,/look:previousFocus\.dataset\.roomLookPick\?previousFocus\.dataset\.roomLookPick\+':'\+previousFocus\.dataset\.value:''\}:null;/);
+  assert.match(app,/look:previousFocus\.dataset\.roomLookPick\?previousFocus\.dataset\.roomLookPick\+':'\+previousFocus\.dataset\.value:'',summary:previousFocus\.matches\?\.\('summary'\)/);
   assert.match(app,/focusKey\.look\?node\.dataset\.roomLookPick\+':'\+node\.dataset\.value===focusKey\.look:focusKey\.room\?/);
   // 2판 ①: 「다른 모델 보기」 벽은 무대의 모델 복도가 되어 굴려 보일 칸이 없다. 복도에서 가운데로 데려온 모델은 ui.pick에만 두고 보내지 않는다 — 보내는 것은 왼쪽 판 주 단추다.
   assert.doesNotMatch(views,/model-others|const frame=box\.closest/);
@@ -365,4 +365,12 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   const en=read('i18n/en.mjs');
   for(const key of ['첫 장이 도착했어요','첫 장 보기','사진이 도착했어요','사진 보기','{n}번째 장','{total}장 중 {count}장을 확인하셨어요.','첫 장 · {round}판 · {count}장','이 첫 장대로 진행','사진 목록','아직 확인하지 않은 {count}장도 이대로 진행해요.'])assert.ok(en.includes(`'${key}':`)||en.includes(`"${key}":`),key);
   assert.ok(en.includes('[`stage${C}사진 · 납품`]:'));
+});
+test('카본 C1(2판 ②): 제작 설계가 처음 모델의 옷 · 머리를 쥐고 있으면 방향 화면은 그 값에서 시작한다 — 의뢰 기록보다 먼저, 1차안과 같은 순서',()=>{
+  const staffSet={direction:open(),answers:{models:['F02'],outfit:'',hair:''},casting:{modelId:'F02',outfit:'look-2',hair:''}};
+  assert.equal(directionModel(project(staffSet)).look.outfit,'look-2');
+  assert.match(view(staffSet),/name="outfit" value="look-2"><input type="hidden" name="hair" value="">/,'「추천대로 맡기기」 sends what the producer set, not an empty pick');
+  // 제작 설계가 다른 모델이면 의뢰 기록(같은 모델일 때)으로 내려간다.
+  const other={direction:open(),answers:{models:['F02'],outfit:'look-2',hair:''},casting:{modelId:'M06',outfit:'',hair:''}};
+  assert.equal(directionModel(project(other)).startModel,'M06');
 });

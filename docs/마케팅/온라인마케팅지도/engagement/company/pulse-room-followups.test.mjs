@@ -57,3 +57,27 @@ test('사진 상품 접수증: 「사람 없이 제품만」이면 첫 장도 �
   // 다국어 판 2: 조각을 잇지 않고 문장 하나씩(번역 틀의 키).
   assert.ok(read('request-flow.mjs').includes("a.modelChoice==='none'?k('제품만 담은 첫 장으로 방향을 맞춰요. 의견을 주시면 그 결로 나머지를 만들어요.'):k('모델이 제품을 든 첫 장으로 방향을 맞춰요. 의견을 주시면 그 결로 나머지를 만들어요.')"));
 });
+test('2판 ② · ③ 카본 고침: 서랍 스크롤 · summary 초점, 컷 띠의 탭 차례 · 굴림, 배지 자리, 사진 첫 장 말, 그림 없는 안, 옷 · 머리 없는 모델',async()=>{
+  const app=read('app.mjs'),src=read('film-views.mjs'),css=read('film.css');
+  // A1 · A2
+  assert.ok(app.includes("if(briefDetails.includes(index))node.open=true;const briefBox=briefHost?.querySelector('[data-brief]');if(briefBox&&briefTop)briefBox.scrollTop=briefTop;"),'the scroll is set again after the drawer sections reopen');
+  assert.ok(app.includes("summary:previousFocus.matches?.('summary')?")&&app.includes('else if(summaryNode)summaryNode.focus({preventScroll:true});'),'focus on a section head comes back to the same head');
+  // B1
+  assert.ok(src.includes("tabindex=\"${i===0?'0':'-1'}\" data-cut=\"${i}\""),'only the chosen cut is in the tab order');
+  assert.ok(src.includes("el.tabIndex=i===index?0:-1;")&&src.includes("if(held&&document.activeElement!==cuts[index])cuts[index].focus({preventScroll:true});"));
+  assert.ok(src.includes("hall?.addEventListener('scroll',()=>{if(hall.scrollLeft)hall.scrollLeft=0;},{passive:true});")&&src.includes('if(hall.scrollLeft)hall.scrollLeft=0;'));
+  const {draftView}=await import('./public/pulse-app/film-views.mjs');
+  const cut=(id,what)=>({id,what,say:'',text:'',seconds:2,src:''});
+  const html=draftView({round:1,kind:'script',ratio:'9:16',oneLine:'한 문장',note:'',cuts:[cut('a','하나'),cut('b','둘')],model:null,look:null});
+  assert.match(html,/aria-selected="true" aria-label="[^"]+" tabindex="0" data-cut="0"/);assert.match(html,/aria-selected="false" aria-label="[^"]+" tabindex="-1" data-cut="1"/);
+  // B2
+  assert.ok(css.includes('.sx-cut:is([data-state=ok],[data-state=fix]) .sx-cut-card-at{right:40px}'));
+  assert.ok(css.includes('  .sx-cut:not(.is-on) .sx-strip-state{left:9px;right:auto;top:auto;bottom:8px}'));
+  // B3
+  assert.ok(src.includes("locked?(photo?t('보내 주신 표시는 그대로 남아 있어요.'):t('컷마다 보내 주신 표시는 그대로 남아 있어요.'))"));
+  // B4
+  assert.ok(src.includes("'<img class=\"sx-q-fill\" data-cap alt=\"\" decoding=\"async\" data-dp-still hidden>'")&&src.includes("if(img){img.hidden=!o.src;if(o.src)img.src=o.src;else img.removeAttribute('src');}"));
+  assert.ok(css.includes('.sx-dp-still>img[hidden]{display:none}'));
+  // B5
+  assert.ok(src.includes("if(['outfit','hair'].includes(ui.sheet)&&!modelLooks(now))closeSheet({focus:false});"));
+});
