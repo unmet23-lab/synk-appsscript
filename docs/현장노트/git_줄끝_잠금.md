@@ -851,6 +851,7 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 원인: 저장 용량 검사는 바탕에서 닿는 모든 객체를 `rev-list --objects --missing=print`로 센다(약 27만 개). 검사의 git 호출 제한은 120초다. 앱 재시작 직후처럼 여러 세션이 디스크를 쓸 때 이 rev-list가 5분 54초 걸려 제한을 넘겼고, 시간 초과로 끊기면 사유가 비어 나온다.
 - 고침: `git rev-list --objects --no-object-names --missing=print origin/master | wc -l`을 제한 없이 한 번 돌려 팩 색인을 캐시에 올린다. 곧바로 다시 돌린 저장 용량 검사는 30초에 통과했다. 그사이 origin이 움직였으면 바탕부터 다시 만든다.
 - 다시 확인: `node tools/git-storage-check.cjs --base <바탕> --head <커밋>`이 「PASS」를 찍는다(이번에는 `065c5790e`).
+- 11-30에는 같은 커밋과 연속된 바탕 네 개에서 각각 전후 시간을 쟀다. 객체 목록을 보관한 후보는 같은 바탕에서 12.68초에서 11.90초로 줄었지만, 연속 바탕에서는 10.25초에서 17.71초로 늘었다. 별도 목록은 보관하지 않고, 바뀐 글의 내용만 묶어서 읽는다.
 
 ### 흔한 파일 이름(`account.cjs`)을 고치면 관련 시험이 이름만 같은 남의 시험 190개를 골라 15분을 넘기고, 그 시험이 남긴 QA 기록을 다음 `--모두`가 싣는다 (2026-11-17 Claude)
 - 증상: 업무 백업 `engine/src/account.cjs`를 고친 `--실행`이 관련 시험 215개로 900초를 넘겨 「16개 깨짐 · 끝까지 못 봄」으로 멈췄다. 그 가운데 190개는 「글에 이름: account.cjs」로만 골린 desktop · synk-account · synk-world-app · tests/atlas-dating 따위의 시험이었다. 멈춘 뒤 작업본에는 `experiences/synk-world-app/qa/classroom-*/result.json` 둘이 시각과 합성 요청 번호만 바뀐 채 남았고, 다음 `--모두 --실행`이 그 둘을 함께 올렸다(ecbb3f91d).

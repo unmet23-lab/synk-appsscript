@@ -318,6 +318,27 @@ test('a missing staged Git blob is an inspection failure, never a pass', async t
   await assert.rejects(f.check(), /Missing or invalid Git object/);
 });
 
+test('batch text inspection preserves byte boundaries, alias-specific policy and exact exceptions', async t => {
+  const marked = Buffer.from('prefix\0line\n<!-- synk:private -->\n');
+  const f = fixture(t, { maxBlobBytes: 64, exceptions: [{ path:'second.txt', sha256:crypto.createHash('sha256').update(marked).digest('hex'), reason:'test fixture' }] });
+  f.write('first.md', marked);
+  f.write('second.txt', marked);
+  f.write('docs/_ops/NEXT/shared.html', marked);
+  f.write('plain.txt', 'content\n' + '0'.repeat(40) + ' blob 2\nxx\n');
+  f.write('empty.txt', '');
+  f.write('other.bin', marked);
+  f.git(['add','--all']);
+  const result = await f.check();
+  assert.deepEqual(result.violations.map(v => [v.path,v.code]), [
+    ['docs/_ops/NEXT/shared.html','internal-source-path'],
+    ['first.md','internal-source-declaration'], ['second.txt','internal-source-declaration'],
+  ]);
+  f.write('second.txt', 'X'.repeat(65));
+  f.git(['add', '--', 'second.txt']);
+  const changed = await f.check();
+  assert.ok(changed.violations.some(v => v.path === 'second.txt' && v.code === 'blob-bytes'));
+});
+
 test('CLI exits distinctly for violations and invalid requests', t => {
   const f = fixture(t);
   f.write('qa/image.png', 'capture');

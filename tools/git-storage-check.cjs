@@ -13,12 +13,15 @@ const POLICY_PATH = 'tools/git-storage-policy.json';
 const MAX_OUTPUT = 128 * 1024 * 1024;
 const OID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const ZERO_OID = /^0+$/;
+const BATCH_BYTES = 8 * 1024 * 1024;
 // Internal-only sources cannot be republished, even under a new filename.
 // This prevents new exposure; historical copies require separate remediation.
 const INTERNAL_PREFIXES = ['docs/_ops/NEXT/'];
+const textPath = file => /\.(?:md|txt|html?)$/i.test(file);
+const internalPath = file => INTERNAL_PREFIXES.some(prefix => file.toLowerCase().startsWith(prefix.toLowerCase()));
 function privateSourceReason(file, bytes) {
-  if (INTERNAL_PREFIXES.some(prefix => file.toLowerCase().startsWith(prefix.toLowerCase()))) return 'internal-source-path';
-  if (!/\.(?:md|txt|html?)$/i.test(file) || !bytes) return null;
+  if (internalPath(file)) return 'internal-source-path';
+  if (!textPath(file) || !bytes) return null;
   // Windows editors may save a marked document as UTF-16. Keep the marker
   // effective after that encoding-only change as well.
   const text = bytes[0] === 0xff && bytes[1] === 0xfe ? bytes.subarray(2).toString('utf16le')
@@ -254,6 +257,47 @@ function objectInfo(git, ids) {
   return result;
 }
 
+// Keep only the declaration result per object. Different aliases still undergo
+// their own path and exception checks. Large texts retain the original limit.
+function textDeclarations(git, changes, info) {
+  const samples = new Map(), reasons = new Map();
+  for (const row of changes) {
+    if (textPath(row.path) && (!samples.has(row.oid) || !internalPath(row.path))) samples.set(row.oid, row.path);
+  }
+  let group = [], total = 0;
+  function inspect(oid, data) {
+    reasons.set(oid, privateSourceReason(samples.get(oid), data));
+  }
+  function flush() {
+    if (!group.length) return;
+    if (group.length === 1) {
+      inspect(group[0], git(['cat-file', 'blob', group[0]]));
+    } else {
+      const output = git(['cat-file', '--batch'], Buffer.from(group.join('\n') + '\n'));
+      let offset = 0;
+      for (const oid of group) {
+        const size = info.get(oid).bytes, end = output.indexOf(10, offset);
+        if (end < 0 || output.toString('ascii', offset, end) !== oid + ' blob ' + size
+          || output[end + 1 + size] !== 10) throw new Error('Invalid Git blob batch response: ' + oid);
+        inspect(oid, output.subarray(end + 1, end + 1 + size));
+        offset = end + 2 + size;
+      }
+      if (offset !== output.length) throw new Error('Unexpected trailing Git blob batch data');
+    }
+    group = []; total = 0;
+  }
+  for (const oid of samples.keys()) {
+    const item = info.get(oid);
+    if (item?.type !== 'blob') throw new Error('Changed file has no readable blob: ' + samples.get(oid));
+    const framedSize = item.bytes + 128;
+    if (total + framedSize > BATCH_BYTES) flush();
+    group.push(oid); total += framedSize;
+    if (total >= BATCH_BYTES) flush();
+  }
+  flush();
+  return reasons;
+}
+
 function generatedKind(name, policy) {
   const lower = name.toLowerCase();
   const directories = lower.split('/').slice(0, -1);
@@ -311,6 +355,7 @@ async function checkRepository(options, repo = process.cwd(), env = process.env)
     exceptions.get(entry.path).add(entry.sha256);
   }
   const hashes = new Map(), pathsByOid = new Map(), exemptPaths = new Set(), violations = [];
+  const declarations = textDeclarations(git, changes, info);
   for (const row of changes) {
     const item = info.get(row.oid);
     if (!item || item.type !== 'blob') throw new Error(`Changed file has no readable blob: ${row.path}`);
@@ -319,8 +364,7 @@ async function checkRepository(options, repo = process.cwd(), env = process.env)
     // A historical large blob copied to a new path is not a new storage blob,
     // but is a new publication. Do not skip its content on the storage limit.
     // cat-file fails closed if the inspection exceeds MAX_OUTPUT.
-    const privateReason = privateSourceReason(row.path,
-      /\.(?:md|txt|html?)$/i.test(row.path) ? git(['cat-file', 'blob', row.oid]) : null);
+    const privateReason = internalPath(row.path) ? 'internal-source-path' : textPath(row.path) && declarations.get(row.oid);
     if (privateReason) violations.push({ code: privateReason, path: row.path, oid: row.oid, bytes: item.bytes,
       message: 'Internal-only source must stay outside public Git history. Preserve it in private storage.' });
     if (exceptions.has(row.path)) {
