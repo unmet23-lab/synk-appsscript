@@ -426,6 +426,12 @@ test('위험 확인 필요: 알림은 일마다 하나이고 만든 까닭을 �
   assert.equal(todo[at(hot.id)].urgent, true); assert.equal(todo[at(calm.id)].needsCheck, true);
   // 직원이 받아 둔 확인 필요 알림을 읽어도, 그 뒤에 온 급함 알림은 따로 읽지 않은 채 남는다. 옛 알림의 제목도 그대로다.
   const seen = mine().map(row => row.id);
+  // 까닭 칸이 없는 옛 알림은 급함이다(그때는 모든 알림이 급함 알림이었다). 건이 아직 「위험 확인 필요」일 때 봐서, 건의 까닭을 읽지 않는지 확인한다.
+  const legacy = f.store.get(PATH_CASE_KINDS.alerts, seen[0].slice('path-case:'.length));
+  const copy = { ...legacy }; delete copy.why; f.store.put(PATH_CASE_KINDS.alerts, legacy.id, copy);
+  assert.equal(f.cases.list(f.users.owner).items.find(row => row.id === calm.id).urgentWhy, 'unchecked');
+  assert.equal(mine().find(row => row.id === seen[0]).title, 'PATH 급함 상담');
+  f.store.put(PATH_CASE_KINDS.alerts, legacy.id, legacy);
   const merged = f.cases.studentCreate(s, f.urgent()).body.case;
   assert.equal(merged.id, calm.id);
   assert.equal(f.cases.list(f.users.owner).items.find(row => row.id === calm.id).urgentWhy, 'danger');
@@ -433,14 +439,13 @@ test('위험 확인 필요: 알림은 일마다 하나이고 만든 까닭을 �
   assert.ok(mine().filter(row => seen.includes(row.id)).every(row => row.title === 'PATH 위험 확인 필요' && !row.unread));
   const fresh = mine().filter(row => !seen.includes(row.id));
   assert.equal(fresh.length, 1); assert.deepEqual([fresh[0].title, fresh[0].unread], ['PATH 급함 상담', true]);
-  // 까닭 칸이 없는 옛 알림은 급함이다(그때는 모든 알림이 급함 알림이었다). 건의 까닭을 읽지 않는다.
-  const legacy = f.store.get(PATH_CASE_KINDS.alerts, seen[0].slice('path-case:'.length));
-  const copy = { ...legacy }; delete copy.why; f.store.put(PATH_CASE_KINDS.alerts, legacy.id, copy);
-  assert.equal(mine().find(row => row.id === seen[0]).title, 'PATH 급함 상담');
   // 「위험 확인 필요」 알림이 55개 쌓여도 읽지 않은 급함 알림은 50개 안에 남는다.
   for (let i = 0; i < 55; i++) { const w = f.student(); f.cases.studentCreate(w, f.teen({ note: '평범한 메모 ' + i })); }
-  const top = f.cases.notifications(f.users.owner);
-  assert.equal(top.length, 50);
+  const top = f.cases.notifications(f.users.owner), unread = top.filter(row => row.unread);
+  assert.ok(unread.length > 50, '읽지 않은 알림은 50개를 넘어도 모두 남는다');
+  assert.equal(top.length, unread.length, '읽은 알림은 50개를 넘으면 더하지 않는다');
+  assert.ok(top.findIndex(row => !row.unread) === -1 || top.findIndex(row => !row.unread) >= unread.length);
+  assert.equal(top[0].title, 'PATH 급함 상담');
   assert.ok(top.some(row => row.href.endsWith(hot.id) && row.title === 'PATH 급함 상담' && row.unread));
   assert.ok(top.some(row => row.href.endsWith(calm.id) && row.title === 'PATH 급함 상담' && row.unread));
 });

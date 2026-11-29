@@ -142,9 +142,12 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     if (!user || !roleOf(user)) return [];
     // 지금 볼 수 있는 건의 알림만 보인다(담당이 바뀌었거나 숨긴 건은 뺀다).
     const who = { user, role: roleOf(user), all: roleOf(user) !== 'counselor' };
-    // 읽지 않은 급함 알림이 「위험 확인 필요」 알림에 밀려 50개 밖으로 빠지지 않게 먼저 둔다.
-    const first = row => Number(!row.readAt && alertWhy(row) === 'danger');
-    return store.all(K.alerts).filter(row => { if (row.userId !== user.id) return false; const c = store.get(K.cases, row.caseId); return Boolean(c && visibleTo(who, c)); }).sort((a, b) => first(b) - first(a) || b.createdAt.localeCompare(a.createdAt)).slice(0, 50)
+    // 읽지 않은 알림은 모두 보인다(급함 → 위험 확인 필요 순서). 읽은 알림은 합쳐 50개가 될 때까지만 더한다.
+    // 그래서 알림이 많아도 읽지 않은 알림은 목록과 읽지 않은 수에서 빠지지 않는다.
+    const rank = row => (row.readAt ? 0 : alertWhy(row) === 'danger' ? 2 : 1);
+    const rows = store.all(K.alerts).filter(row => { if (row.userId !== user.id) return false; const c = store.get(K.cases, row.caseId); return Boolean(c && visibleTo(who, c)); }).sort((a, b) => rank(b) - rank(a) || b.createdAt.localeCompare(a.createdAt));
+    const unread = rows.filter(row => !row.readAt).length;
+    return rows.slice(0, Math.max(50, unread))
       .map(row => ({ id: ALERT_PREFIX + row.id, kind: 'path_case_urgent', title: alertTitle(alertWhy(row)), text: '', body: '', createdAt: row.createdAt, readAt: row.readAt, unread: !row.readAt, href: pathCaseHref(row.caseId), message: null }));
   }
   function readAlert(actor, id) {
