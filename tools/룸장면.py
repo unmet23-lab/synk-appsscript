@@ -707,7 +707,9 @@ def 결층(경로, 그레인=0.014):
         import numpy as np
         img = bpy.data.images.load(경로)
         w, h = img.size
-        px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+        buf = np.empty(h * w * 4, dtype=np.float32)
+        img.pixels.foreach_get(buf)
+        px = buf.reshape(h, w, 4)
         보임 = (px[:, :, 3:4] > 0.02).astype(np.float32)
         rgb = px[:, :, 0:3]
         if 켬("결"):
@@ -722,7 +724,7 @@ def 결층(경로, 그레인=0.014):
         g = rng2.normal(0.0, 그레인, size=(h, w, 1)).astype(np.float32)
         rgb = np.clip(rgb + g * 보임, 0.0, 1.0)
         px[:, :, 0:3] = rgb
-        img.pixels = px.reshape(-1).tolist()
+        img.pixels.foreach_set(buf)
         img.filepath_raw = 경로; img.file_format = 'PNG'; img.save()
         # 알파 실측 — 안개가 알파를 얼마나 오염시켰는지는 «재야» 안다(추정 금지).
         덮 = float((px[:, :, 3] > 0.02).mean())
