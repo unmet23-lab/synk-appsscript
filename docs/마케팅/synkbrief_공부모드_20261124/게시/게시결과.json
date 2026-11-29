@@ -34,11 +34,11 @@
     },
     {
       "계정": "synkbrief-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-28T21:00:00+09:00",
       "주소": "https://www.tiktok.com/@synkbrief/video/7711612848534867207",
       "방법": "ego-browser · Profile 10(TikTok synkbrief) · 공간 「게시 1124-1400 tiktok synkbrief」(264) · TikTok Studio 업로드(영상 docs/마케팅/synkbrief_공부모드_20261124/최종.mp4, 판 영상) · 표지 그림 올림(판 표지와 회색 차이 1.1) · 캡션 03-synkbrief-tiktok/원고.json caption 그대로, 넣기 insertText(클립보드 안 씀) · AI 표시 켬 · 스크립트 C:/Users/q1212/ego/publish-20261124-1400/tiktok/run-sb-1128-21.mjs",
-      "확인": "TikTok Studio 콘텐츠 목록(@synkbrief) 줄 「Nov 28, 9:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「아이가 「그냥 답만 알려 줘」라고 하면, ChatGPT 공부하기를 켜 둔 채로도 답을 바로 줬어요.」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Nov 28, 2026 21:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 켬",
+      "확인": "로그인 없이 영상 쪽 statusCode 0 · createTime 2026-11-28 21:00 KST · 2026-11-29 13:30 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-24 14시 회차) · 최종 확인 「작은 흠 — 등록 가능」",
       "게시물ID": "7711612848534867207"
     },

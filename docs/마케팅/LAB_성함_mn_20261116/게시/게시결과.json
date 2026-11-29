@@ -86,14 +86,14 @@
     },
     {
       "계정": "lab-vn-youtube",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-28T13:00:00+07:00",
       "지문": "fd1d632d84382117a8a5256ede5095ff18e10da9c02d632d93d5b2c76217f308",
       "게시글지문": "72e1d0dd1b6389a411ef2d4dd93434d30fad3e69689cdf15dc087a4467a3084b",
       "방법": "ego",
       "게시물ID": "2tAHoc_NH0I",
       "주소": "https://youtube.com/shorts/2tAHoc_NH0I",
-      "확인": "예약 한국 시각 2026-11-28 15:00 = 현지 13:00 · Hỏi tên người lớn bằng tiếng Hàn ☕ Gọi tên trống không là bị phun cà phê 😂 #hoctienghan · 쇼츠 목록(SYNK LAB Vietnam | Tiếng Hàn thật vui): 「Hỏi tên người lớn bằng tiếng Hàn ☕ Gọi tên trống không là bị phun cà phê 😂 #hoctienghan」 · 예약됨 · 2026. 11. 28. 예약 날짜 · 예약 창 2026. 11. 28. 오후 3:00 현지 시간대(GMT+0900)로 기본 설정됨 · 제목 및 설명 언어: 베트남어로 저장됨 · 동영상 언어: 베트남어 · 로그인 없이 oEmbed 403(공개 전) · 고정 댓글은 지금 달지 않음(공개 뒤 따로)",
+      "확인": "로그인 없이 oEmbed 200 · 채널 「SYNK LAB Vietnam | Tiếng Hàn thật vui」 · 제목 「Hỏi tên người lớn bằng tiếng Hàn ☕ Gọi tên trống không là bị phun cà phê 😂 #hoctienghan」 · 2026-11-29 13:30 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-27 18:45 회차 — 띠 8장 · 모아보기 24장 · 음량 −14.5~−14.8 LUFS · 무음 없음 · 글과 영상 맞음)",
       "기록시각": "2026-11-27T16:31:02.785Z"
     },
@@ -125,14 +125,14 @@
     },
     {
       "계정": "lab-vn-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-28T13:00:00+07:00",
       "지문": "fd1d632d84382117a8a5256ede5095ff18e10da9c02d632d93d5b2c76217f308",
       "게시글지문": "f026b3075da0eaf5ac6a7b302e892cd45a14888abac6852cef26584fa9a50071",
       "방법": "ego",
       "게시물ID": "7712834249988033798",
       "주소": "https://www.tiktok.com/@synklab.vn/video/7712834249988033798",
-      "확인": "TikTok Studio 콘텐츠 목록(@synklab.vn) 줄 「Nov 28, 3:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「Gọi người lớn bằng tên trống không ở Hàn là dễ bị phun cà phê lắm 😂」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Nov 28, 2026 15:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 끔",
+      "확인": "로그인 없이 영상 쪽 statusCode 0 · createTime 2026-11-28 15:00 KST · 2026-11-29 13:30 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-27 18:45 회차 — 띠 8장 · 모아보기 24장 · 음량 −14.5~−14.8 LUFS · 무음 없음 · 글과 영상 맞음)",
       "기록시각": "2026-11-27T13:38:59.222Z"
     },

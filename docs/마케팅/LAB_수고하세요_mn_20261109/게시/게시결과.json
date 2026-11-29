@@ -325,14 +325,14 @@
     },
     {
       "계정": "lab-mx-youtube",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-27T13:00:00-06:00",
       "지문": "464c0cbaf5b0b79b8baf2facc19b6604fcc7b195aae91372be3fc233d7605c11",
       "게시글지문": "2e750bc4e3cc7d6dd24b02955d9df1317d6059ab19e038e85b5a1d77ee3cb091",
       "방법": "ego",
       "게시물ID": "TWRFrdcLoDs",
       "주소": "https://youtube.com/shorts/TWRFrdcLoDs",
-      "확인": "예약 한국 시각 2026-11-28 04:00 = 현지 13:00 · ¿Le puedes decir “수고하세요” a tu maestro? 🥶 #aprendecoreano · 쇼츠 목록(SYNK LAB México | Coreano divertido): 「¿Le puedes decir “수고하세요” a tu maestro? 🥶 #aprendecoreano」 · 예약됨 · 2026. 11. 28. 예약 날짜 · 예약 창 2026. 11. 28. 오전 4:00 현지 시간대(GMT+0900)로 기본 설정됨 · 제목 및 설명 언어: 스페인어로 저장됨 · 동영상 언어: 스페인어 · 고정 댓글은 지금 달지 않음(공개 뒤 따로)",
+      "확인": "로그인 없이 oEmbed 200 · 채널 「SYNK LAB México | Coreano divertido」 · 제목 「¿Le puedes decir “수고하세요” a tu maestro? 🥶 #aprendecoreano」 · 2026-11-29 13:30 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-26 14시 회차)",
       "기록시각": "2026-11-26T06:05:00.134Z"
     },
@@ -364,14 +364,14 @@
     },
     {
       "계정": "lab-mx-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-27T13:00:00-06:00",
       "지문": "464c0cbaf5b0b79b8baf2facc19b6604fcc7b195aae91372be3fc233d7605c11",
       "게시글지문": "5c09cb8c50333b84ab202ddd062b18b3824706fcbba834b86005198efd41edfe",
       "방법": "ego",
       "게시물ID": "7712349457941056775",
       "주소": "https://www.tiktok.com/@synklab.mx/video/7712349457941056775",
-      "확인": "TikTok Studio 콘텐츠 목록(@synklab.mx) 줄 「Nov 28, 4:00 AM (GMT+9) Seoul Everyone」 · 글 첫 줄 「수고하세요 (sugohaseyo) significa, palabra por palabra, “trabaje bien”. Con amigos y compañeros no hay problema, pero a un ma」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Nov 28, 2026 04:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 끔",
+      "확인": "로그인 없이 영상 쪽 statusCode 0 · createTime 2026-11-28 04:00 KST · 2026-11-29 13:30 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-26 14시 회차)",
       "기록시각": "2026-11-26T06:05:00.651Z"
     },

@@ -38,15 +38,16 @@
     },
     {
       "계정": "shift-naverblog",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-27T21:10:00+09:00",
-      "주소": "https://blog.naver.com/synkshift",
+      "주소": "https://blog.naver.com/synkshift/224489967566",
       "방법": "Aside 기본 프로필(Default, u0:aec20a23…) 예약 발행 — aside mcp 상주 실행기(mcpd.cjs · send.cjs), 11-23 nv-gen.cjs 사본(워크트리만 relaxed-bell로) dry 20단계(소제목 「1단계. 찾기」는 첫 훑기에서 안 바뀌고 둘째 훑기에서 바뀜) → confirm.js(창 안 「발행」 한 번) · 확인 res-list2.js · C:/Users/q1212/ego/publish-20261124-1400/blog/ (단계 파일 nv-개인정보확인_20261123-dry/)",
-      "확인": "건 뒤 14:52 synkshift 글쓰기 화면 「예약 발행 5건 · 저장 0」 목록: 「인터넷에 드러난 내 정보, ChatGPT로 찾고 지우는 법 — 이름과 아이디만 넣었어요 2026.11.27 21:10」. 걸기 전 14:48 목록은 4건(11-24 · 11-25 · 11-26 · 11-28 각 21:10)이라 11-27 칸이 비어 있었고 같은 제목도 없었다. 계정: MyBlog 넘김 → blog.naver.com/synkshift, 탭 제목 「SYNK 브리핑 · AI 때문에 벌어진 일」, 글쓰기 주소 blog.naver.com/synkshift?Redirect=Write. 누르기 전 점검: 제목 원고 그대로 · 소제목 7/7 · 그림 3/3(01~03, 저장소 파일과 크기 같음) · 그림 설명 3/3(원고의 *설명* 글) · 인용 1(요청문) · 짜임 image,sectionTitle,sectionTitle,quotation,image,sectionTitle,sectionTitle,sectionTitle,image,sectionTitle,sectionTitle,horizontalLine(원고와 같음) · 본문 글이 원고와 같음(공백 뺀 3000자, 글자 단위 대조) · 남은 〔〕 0 · 빈 문단 0 · 카테고리 작업 기록(원고 「지난 synkbrief 활용 글과 같은 곳」) · 전체공개 · 댓글 허용 · 공지 아님 · 태그 7/7(원고 순서 그대로) · 예약 2026. 11. 27 21:10(달력에서 27일 고름). 쇼츠 칸 뺌(〔유튜브 쇼츠〕 자리는 첫 문단 「…결과를 확인한 요청문만 적었어요.」 뒤 · 「결론부터 말하면…」 앞). 원고 머리말(> 줄)은 넣지 않았고, 본문 끝 「---」 아래 「확인한 곳(읽은 날 2026-11-23)」 목록은 원고 본문이라 구분선 뒤에 넣었다. 누른 뒤 탭 주소가 blog.naver.com/synkshift로 넘어갔고 목록에 한 줄만 생겼다. 예약 글이라 글 번호는 발행 시각 전까지 나오지 않는다.",
+      "확인": "로그인 없는 RSS(rss.blog.naver.com/synkshift.xml) 둘째 글 · pubDate Fri, 27 Nov 2026 21:10:00 +0900 · 제목 「인터넷에 드러난 내 정보, ChatGPT로 찾고 지우는 법 — 이름과 아이디만 넣었어요」 · 2026-11-29 13:4x KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-24 14시 회차) · 최종 확인 「작은 흠 — 등록 가능」",
       "후속": [
         "쇼츠 공개 뒤 영상 칸 넣기(〔유튜브 쇼츠〕 자리를 빼고 걸었다)"
-      ]
+      ],
+      "게시물ID": "224489967566"
     },
     {
       "계정": "synkbrief-tiktok",
