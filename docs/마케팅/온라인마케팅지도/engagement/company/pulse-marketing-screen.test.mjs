@@ -54,7 +54,7 @@ const ready=(list=heads)=>{const h=marketingHeads(list),picks={},reports={};for(
 const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
 
 test('api: the two contract GETs go through request() with a checked kind and run, and refuse anything else without calling the server',async()=>{
-  assert.deepEqual([...MARKETING_KINDS],['memo','ai-search','competitor-ads','label-review']);
+  assert.deepEqual([...MARKETING_KINDS],['memo','ai-search','competitor-ads','label-review','sales']);
   for(const ok of ['20261116-1','2026-11','r_1.2'])assert.equal(marketingRunOk(ok),true,ok);
   for(const bad of ['','../x','a b','x'.repeat(41),'-lead',null,7])assert.equal(marketingRunOk(bad),false,String(bad));
   const calls=[],real=globalThis.fetch;
@@ -69,7 +69,7 @@ test('api: the two contract GETs go through request() with a checked kind and ru
 });
 
 test('report heads keep only well-formed rows in server order, and the room line prefers this month\'s conclusion',()=>{
-  const list=marketingHeads([...heads,{kind:'memo',runId:'2026-11',title:'겹침'},{kind:'sales',runId:'x'},{kind:'memo',runId:'bad id'},null,{kind:'ai-search',runId:'20261109-1',title:'앞 회차',summaryLine:'옛 줄'}]);
+  const list=marketingHeads([...heads,{kind:'memo',runId:'2026-11',title:'겹침'},{kind:'nope',runId:'x'},{kind:'memo',runId:'bad id'},null,{kind:'ai-search',runId:'20261109-1',title:'앞 회차',summaryLine:'옛 줄'}]);
   assert.deepEqual(list.map(item=>item.kind+':'+item.runId),['ai-search:20261116-1','competitor-ads:20261116-1','label-review:20261116-1','memo:2026-11','ai-search:20261109-1']);
   assert.equal(marketingLine(list),'합성 브랜드는 이름 없는 질문에서 한 번 나왔습니다.');
   assert.equal(marketingLine(list.filter(item=>item.kind!=='memo')),'일반 질문 6건 가운데 언급 1건');

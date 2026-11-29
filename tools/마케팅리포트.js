@@ -40,7 +40,7 @@ const 몸통한도 = Object.freeze({ 바이트: 900000, 글자: 300000 });
 // 두 실행이 같은 목록을 읽고 차례로 올리면 --덮어쓰기 없이도 덮인다. 이름 붙은 파이프(Windows)와 추상 소켓(Linux)은
 // 한 프로세스만 들을 수 있고 프로세스가 죽으면 운영체제가 풀어 주므로 낡은 잠금이 남지 않는다.
 const 쓰기잠금이름 = 'synk-marketing-report-write';
-const 종류이름 = { 'ai-search': 'AI 검색', 'competitor-ads': '경쟁사 광고', 'label-review': '표기 검수', memo: '메모' };
+const 종류이름 = { 'ai-search': 'AI 검색', 'competitor-ads': '경쟁사 광고', 'label-review': '표기 검수', memo: '메모', sales: '판매 결과' };
 
 const 문제 = (끝코드, 글) => Object.assign(new Error(글), { 끝코드 });
 const 열쇠 = (r) => `${r.kind}:${r.runId}`;

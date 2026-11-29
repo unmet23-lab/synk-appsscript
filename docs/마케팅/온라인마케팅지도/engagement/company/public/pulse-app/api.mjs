@@ -35,7 +35,7 @@ export async function request(path,{body,csrf='',staff=false,member=false,file,h
 }
 // 마케팅 성과(11-16 계약 docs/마케팅/PULSE_마케팅성과_20261116/계약.md): 직원이 올린 리포트를 고객이 읽기만 한다. 두 GET 모두 고객 세션 쿠키로 그 프로젝트 하나만 본다.
 // 스위치(features.marketing)가 꺼져 있으면 서버가 404를 낸다. 종류는 넷이고, 회차 이름은 서버가 정한 짧은 글자(20261116-1 · 2026-11)라 꼴이 다르면 부르지 않는다.
-export const MARKETING_KINDS=Object.freeze(['memo','ai-search','competitor-ads','label-review']);
+export const MARKETING_KINDS=Object.freeze(['memo','ai-search','competitor-ads','label-review','sales']);
 export const marketingRunOk=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(value);
 export const marketingList=({signal}={})=>request('/pulse/api/marketing',{signal});
 // 인플루언서 광고 창(11-21 조각 ①): 고를 수 있는 채널 목록. 스위치가 꺼졌거나 고를 채널이 없으면 서버가 404를 낸다.

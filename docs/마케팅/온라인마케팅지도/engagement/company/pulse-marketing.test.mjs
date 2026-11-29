@@ -52,13 +52,15 @@ function labelReview(){
     summary:{items:0,hit:9,check:9,norecord:9,unread:9}});
 }
 const memo=(extra={})=>base('memo',{headline:'한 문장 합성 결론',body:['첫 문단','둘째 문단'],nextActions:['다음 달 할 일'],...extra});
-const SAMPLES={'ai-search':aiSearch,'competitor-ads':competitorAds,'label-review':labelReview,memo};
+// 판매 결과(11-29)의 자세한 검사는 pulse-marketing-sales.test.mjs에 있다. 여기서는 종류마다 도는 검사에 견본 하나를 싣는다.
+const sales=()=>base('sales',{store:{platform:'smartstore',name:'합성상점',path:'통계 › 방문',hours:24},film:{title:'합성 영상',postedAt:null},total:{buyers:3,items:4,amount:40000},channels:[{name:'프로필 링크',buyers:3,items:4,amount:40000}],brandSearch:null,checkedAt:'2026-11-16T00:30:00Z'});
+const SAMPLES={'ai-search':aiSearch,'competitor-ads':competitorAds,'label-review':labelReview,memo,sales};
 const refuse=(input,field,status=400)=>assert.throws(()=>normalizeReport(input),error=>error.status===status&&(field===undefined||error.field===field),`${field} 칸이 ${status}로 막혀야 한다`);
 
 // ── 1. 꼴 검사 ──
 test('꼴 검사: 종류마다 맞는 견본은 통과하고, 모르는 칸 · 막는 문자 · 길이 · 꼴 · 겹침 · 어긋난 값은 400이다',()=>{
   for(const kind of MARKETING_KINDS){const report=normalizeReport(SAMPLES[kind]());assert.equal(report.kind,kind);assert.equal(report.version,1);}
-  assert.deepEqual(MARKETING_KINDS,['ai-search','competitor-ads','label-review','memo']);
+  assert.deepEqual(MARKETING_KINDS,['ai-search','competitor-ads','label-review','memo','sales']);
   // 모르는 칸(맨 위와 안쪽), 빠진 칸
   refuse({...memo(),extra:1},'extra');
   refuse(edit(aiSearch(),r=>{r.cells[0].rank=1;}),'cells[0].rank');

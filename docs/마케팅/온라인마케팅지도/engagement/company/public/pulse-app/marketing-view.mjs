@@ -33,6 +33,17 @@ export function memoModel(report){
   return {...common(report),headline:str(report?.headline,300),body:list(report?.body).map(text=>str(text,1600)).filter(Boolean).slice(0,8),next:list(report?.nextActions).map(text=>str(text,300)).filter(Boolean).slice(0,3)};
 }
 
+// 판매 결과(11-29, docs/디자인/PULSE결과화면_20261128/설계.md): 손님 가게의 판매 통계가 세어 준 「전용 주소로 들어와 결제한 분」을 그대로 보인다.
+// 판매처 이름과 통계 메뉴 길은 리포트(store.path · store.hours)로 받고 이 파일에는 적지 않는다. 화면은 더하거나 나누지 않는다. 큰 수는 total.buyers 하나이고, 자리(channels)는 받은 차례대로 둔다. 매출 · 순위 · 비율을 약속하는 글을 쓰지 않는다.
+const whole=value=>Number.isSafeInteger(value)&&value>=0?value:0;
+export function salesModel(report){
+  const figures=item=>({buyers:whole(item?.buyers),items:whole(item?.items),amount:whole(item?.amount)});
+  const seen=new Set();
+  const channels=list(report?.channels).filter(item=>item&&typeof item==='object').map(item=>({name:str(item.name,60),...figures(item)})).filter(item=>item.name&&!seen.has(item.name)&&seen.add(item.name)).slice(0,12);
+  const search=report?.brandSearch&&typeof report.brandSearch==='object'?{before:whole(report.brandSearch.before?.buyers),after:whole(report.brandSearch.after?.buyers),from:dateOk(report.brandSearch.before?.from),to:dateOk(report.brandSearch.before?.to)}:null;
+  return {...common(report),store:str(report?.store?.name,80),film:str(report?.film?.title,80),postedAt:dateOk(report?.film?.postedAt),path:str(report?.store?.path,120),hours:whole(report?.store?.hours)||24,total:figures(report?.total),channels,search,checkedAt:isoOk(report?.checkedAt)};
+}
+
 // AI 검색: 수는 모두 칸(cells)에서 센다 — 표와 큰 수가 늘 같은 칸에서 나온다. 답을 받지 못한 칸(answered false)은 분모에서 뺀다.
 // 브랜드 이름이 든 질문(branded)은 따로 센다. 순위는 재지 않고 보이지 않는다.
 export function aiSearchModel(report){
@@ -126,6 +137,23 @@ function waitOf(entry,kind){
   if(entry.status==='error')return `<p class="sx-small sx-mk-fail" role="alert">${esc(t('이 리포트를 불러오지 못했어요.'))} <button type="button" class="sx-link" data-mk-do="retry" data-kind="${esc(kind)}">${esc(t('다시 불러오기'))}</button></p>`;
   if(entry.status==='missing')return `<p class="sx-small sx-mk-fail">${esc(t('이 회차의 리포트를 찾지 못했어요.'))}</p>`;
   return '';
+}
+
+// ── 판매 결과 ── 왼쪽에 큰 수와 자리별 내역, 오른쪽에 세는 법. 「최소」는 수 앞에 늘 붙는다(주소를 누르지 않고 검색해서 산 분은 들어 있지 않다).
+const stamp=iso=>{const date=new Date(iso);return Number.isFinite(date.getTime())?`${dayText(iso)} ${new Intl.DateTimeFormat(intlLocale(locale()),{hour:'numeric',minute:'2-digit'}).format(date)}`:'';};
+function salesHow(s){
+  const steps=[t('이 영상에만 쓰는 주소를 영상 옆의 링크 자리에 걸었어요.'),t('그 주소로 들어와 {hours}시간 안에 결제한 분을 가게의 판매 통계가 세요.',{hours:fmt(s.hours)}),...(s.path?[t('판매 통계의 「{path}」에서 같은 숫자를 보실 수 있어요.',{path:s.path})]:[])];
+  return `<aside class="sx-mk-sales-how" aria-labelledby="mk-sales-how-title"><p class="sx-small sx-mk-label">${esc(t('어떻게 세었나요'))}</p><h2 class="sx-serif" id="mk-sales-how-title">${esc(t('가게의 판매 통계가 세어 준 숫자를 그대로 옮겼어요'))}</h2><ol>${steps.map((text,i)=>`<li><span class="sx-no">${i+1}</span><span class="sx-body">${esc(text)}</span></li>`).join('')}</ol><p class="sx-body sx-mk-sales-why">${esc(t('왜 「최소」인가요. 영상을 보고 주소를 누르지 않고 검색해서 산 분, 정한 시간이 지나서 산 분은 이 숫자에 없어요. 실제는 이보다 많아요.'))}</p></aside>`;
+}
+function salesPart(m,head){
+  const entry=m.reports[runKey('sales',head.runId)],ready=entry?.status==='ready'?salesModel(entry.report):null;
+  const picker=runPicker(m,'sales');
+  if(!ready)return `<section class="sx-mk-sales is-wait" id="mk-sales" data-room-in><div class="sx-mk-sales-main"><div class="sx-mk-sales-head"><p class="sx-small sx-mk-sales-when">${esc(head.title)}</p>${picker}</div><h1 class="sx-serif sx-mk-sales-h" data-room-title>${esc(t('저희 영상을 보고 들어와서 산 분'))}</h1>${waitOf(entry,'sales')}</div></section>`;
+  const s=ready,when=s.from||s.to?measured(s.from,s.to):'',said=t('저희 영상을 보고 들어와서 산 분은 최소 {buyers}명이에요.',{buyers:fmt(s.total.buyers),count:s.total.buyers});
+  const rows=s.channels.map(item=>`<li><span>${esc(item.name)}</span><span class="sx-mk-sales-n">${esc(t('{buyers}명',{buyers:fmt(item.buyers),count:item.buyers}))}</span></li>`).join('');
+  const ref=s.search?`<div class="sx-mk-sales-ref"><p class="sx-small sx-mk-label">${esc(t('참고 · 저희 덕이라고 말하지 않는 숫자'))}</p><p class="sx-body">${esc(t('가게 이름을 검색해서 산 분이 {before}명에서 {after}명이 됐어요.',{before:fmt(s.search.before),after:fmt(s.search.after)}))}</p>${s.search.from&&s.search.to?`<p class="sx-small">${esc(t('앞의 숫자는 {from}부터 {to}까지예요.',{from:plainDay(s.search.from),to:plainDay(s.search.to)}))}</p>`:''}</div>`:'';
+  const film=s.film?`<p class="sx-small sx-mk-sales-film">${esc(s.postedAt?t('「{film}」 · {date}에 올림',{film:s.film,date:plainDay(s.postedAt)}):t('「{film}」',{film:s.film}))}</p>`:'';
+  return `<section class="sx-mk-sales" id="mk-sales" data-room-in><div class="sx-mk-sales-main"><div class="sx-mk-sales-head"><p class="sx-small sx-mk-sales-when">${esc(s.title||head.title)}${when?` · ${esc(when)}`:''}</p>${picker}</div><h1 class="sx-serif sx-mk-sales-h" data-room-title><span aria-hidden="true">${esc(t('저희 영상을 보고 들어와서 산 분'))}</span><span class="sr">${esc(said)}</span></h1><p class="sx-mk-sales-fig" aria-hidden="true"><span class="sx-mk-sales-least">${esc(t('최소'))}</span><b class="sx-mk-big">${esc(fmt(s.total.buyers))}</b><span class="sx-mk-sales-unit">${esc(t('명',null,'buyers'))}</span></p><p class="sx-body sx-mk-sales-sub">${esc(t('결제된 상품 {items}개 · 판매 금액 {amount}원',{items:fmt(s.total.items),amount:fmt(s.total.amount)}))}</p>${film}${rows?`<ul class="sx-mk-sales-rows" aria-label="${esc(t('링크를 건 자리마다'))}">${rows}</ul>`:''}${ref}${s.checkedAt?`<p class="sx-small sx-mk-sales-checked">${esc(t('{when}에 판매 통계에서 확인했어요.',{when:stamp(s.checkedAt)}))}</p>`:''}${notesOf(s.notes)}</div>${salesHow(s)}</section>`;
 }
 
 // ── 이번 달 한 장 ──
@@ -243,12 +271,14 @@ export function marketingScreen(m){
   if(m.status==='error')return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(t('리포트를 불러오지 못했어요'))}</h1><p class="sx-body sx-mk-lead">${esc(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><div class="sx-mk-act"><button type="button" class="sx-go is-solid" data-mk-do="retry"><span>${esc(t('다시 불러오기'))}</span>${arrow}</button></div>`);
   if(!m.heads.length)return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(t('아직 잰 것이 없어요'))}</h1><p class="sx-body sx-mk-lead">${esc(t('첫 회차를 재면 이번 달 한 장과 함께 AI 검색 노출, 경쟁사 광고, 표기와 규제 검수 리포트가 여기에 올라와요.'))}</p><div class="sx-mk-act"><button type="button" class="sx-go" data-room-go="room"><span>${esc(t('고객 방으로'))}</span>${arrow}</button></div>`);
   const sections=MARKETING_ORDER.slice(1).map(kind=>({head:m.heads.find(item=>item.kind===kind&&item.runId===m.picks[kind])})).filter(item=>item.head);
-  return `${HATCH}${page(`<header class="sx-mk-top" id="mk-top">${kicker}${runPicker(m,'memo')}</header>${jumpBar(m,sections)}${memoPart(m,sections)}${sections.map((item,i)=>sectionOf(m,item,i)).join('')}${pageEnd()}`)}`;
+  // 판매 결과가 있으면 맨 앞에 둔다. 판매 결과만 있는 프로젝트에는 「이번 달 한 장」 자리를 그리지 않는다.
+  const sale=m.heads.find(item=>item.kind==='sales'&&item.runId===m.picks.sales),memoToo=!sale||sections.length>0||m.heads.some(item=>item.kind==='memo');
+  return `${HATCH}${page(`<header class="sx-mk-top" id="mk-top">${kicker}${runPicker(m,'memo')}</header>${jumpBar(m,sections,sale)}${sale?salesPart(m,sale):''}${memoToo?memoPart(m,sections):''}${sections.map((item,i)=>sectionOf(m,item,i)).join('')}${pageEnd()}`)}`;
 }
 // 휴대폰 · 세로 화면의 바로 가기 줄(11-18): 넓은 화면은 오른쪽 「이번 회차에 잰 것」이 붙어 따라오지만, 휴대폰은 그 목록이 결론 아래로 내려가 긴 리포트에서
 // 다른 칸으로 가기 어렵다. 그래서 화면 위에 붙는 가로 한 줄을 둔다(넓은 화면에서는 숨긴다). 이동은 「이번 회차에 잰 것」과 같은 data-mk-jump다.
-function jumpBar(m,sections){
-  const items=[...(m.heads.some(item=>item.kind==='memo')?[['memo',t('이번 달 한 장')]]:[]),...sections.map(({head})=>[head.kind,t(SECTION_TITLE[head.kind])])];
+function jumpBar(m,sections,sale){
+  const items=[...(sale?[['sales',t('판매 결과')]]:[]),...(m.heads.some(item=>item.kind==='memo')?[['memo',t('이번 달 한 장')]]:[]),...sections.map(({head})=>[head.kind,t(SECTION_TITLE[head.kind])])];
   if(items.length<2)return '';
   return `<nav class="sx-mk-jump" aria-label="${esc(t('리포트로 바로 가기'))}"><ol>${items.map(([kind,label])=>`<li><button type="button" data-mk-jump="${esc(kind)}">${esc(label)}</button></li>`).join('')}</ol></nav>`;
 }
