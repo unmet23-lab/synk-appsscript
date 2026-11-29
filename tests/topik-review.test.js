@@ -77,10 +77,10 @@ test('아르곤: 문항을 묶어 차례로 부르고, 목록 끝을 못 본 답
       return { text: JSON.stringify({ seen: refs, items: refs.map(ref => ({ ref, ...review('pass'), backTranslation: { en: '', mn: '' }, translation_match: { ok: true, note: '' } })) }), selectedModel: 'gemini-4-argon-high' };
     };
     const quiet = () => {};
-    let state = await runArgon(packet(units), dir, { groupSize: 2, call, log: quiet });
+    let state = await runArgon(packet(units), dir, { groupSize: 2, parallel: 1, call, log: quiet });
     assert.deepEqual(Object.keys(state.results).sort(), ['u003']);
     assert.match(state.calls[0].error, /잘림/);
-    state = await runArgon(packet(units), dir, { groupSize: 2, call, log: quiet });
+    state = await runArgon(packet(units), dir, { groupSize: 2, parallel: 1, call, log: quiet });
     assert.deepEqual(Object.keys(state.results).sort(), ['u001', 'u002', 'u003']);
     assert.equal(prompts.length, 3);
     const { marker, prompt } = argonPrompt(units, { text: '기준', sha: 'x' });
@@ -107,6 +107,40 @@ test('아르곤: --동시 값만큼 묶음을 함께 보내고 결과를 모두 
     assert.equal(state.calls.length, 5);
     const saved = JSON.parse(fs.readFileSync(path.join(dir, 'argon.json'), 'utf8'));
     assert.equal(Object.keys(saved.results).length, 5);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('아르곤: --동시가 없으면 묶음 셋을 함께 보내고, 한 묶음이 실패해도 나머지를 받은 뒤 빠진 문항을 알리며, 다시 부르면 그것만 보낸다', async () => {
+  const { runArgon } = await tool();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'topik-review-'));
+  try {
+    const units = ['u001', 'u002', 'u003', 'u004', 'u005', 'u006', 'u007', 'u008'].map(ref => ({ ref, view: view() }));
+    let open = 0, most = 0, failOn = 'u003';
+    const sent = [];
+    const call = async ({ prompt }) => {
+      const refs = [...prompt.matchAll(/## ref (u\d{3})/g)].map(m => m[1]);
+      sent.push(refs.join(','));
+      open += 1; most = Math.max(most, open);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      open -= 1;
+      if (refs.includes(failOn)) throw new Error('구독 통로 실패(종료 2)');
+      return { text: JSON.stringify({ seen: refs, items: refs.map(ref => ({ ref, ...review('pass'), backTranslation: { en: '', mn: '' }, translation_match: { ok: true, note: '' } })) }), selectedModel: 'gemini-4-carbon-high' };
+    };
+    const logs = [];
+    let state = await runArgon(packet(units), dir, { groupSize: 2, call, log: line => logs.push(line) });
+    assert.equal(most, 3, '기본 동시 수는 3');
+    assert.deepEqual(Object.keys(state.results).sort(), ['u001', 'u002', 'u005', 'u006', 'u007', 'u008']);
+    assert.equal(state.calls.filter(c => c.error).length, 1);
+    assert.match(state.calls.find(c => c.error).error, /통로 실패/);
+    assert.match(logs.at(-1), /빠진 문항 2: u003,u004/);
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, 'argon.json'), 'utf8'));
+    assert.equal(Object.keys(saved.results).length, 6, '실패한 묶음 뒤에도 받은 결과는 파일에 남는다');
+    assert.deepEqual(fs.readdirSync(dir).filter(f => f.endsWith('.tmp')), [], '임시 파일은 바꿔 끼운 뒤 남지 않는다');
+    failOn = null; sent.length = 0; logs.length = 0;
+    state = await runArgon(packet(units), dir, { groupSize: 2, call, log: line => logs.push(line) });
+    assert.deepEqual(sent, ['u003,u004'], '이미 받은 문항은 다시 보내지 않는다');
+    assert.equal(Object.keys(state.results).length, 8);
+    assert.ok(!logs.some(line => /빠진 문항/.test(line)));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

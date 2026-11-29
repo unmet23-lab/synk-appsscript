@@ -41,7 +41,12 @@ export function grammarNotes(root = REPO_ROOT) {
   return new Map(
     points.map(point => [
       `ko.grammar.${point[at('id')]}`,
-      [`${point[at('level')]}급 ${point[at('category')]}`, point[at('meaning')]]
+      [
+        [point[at('level')] && `${point[at('level')]}급`, point[at('category')]]
+          .filter(Boolean)
+          .join(' '),
+        point[at('meaning')],
+      ]
         .filter(Boolean)
         .join(' · '),
     ]),

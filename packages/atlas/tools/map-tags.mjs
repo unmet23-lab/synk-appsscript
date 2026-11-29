@@ -61,10 +61,11 @@ async function assertFresh(packet) {
 export const wordName = (label, pos, sense) => `${label}(${pos}${sense ? ` · ${sense}` : ''})`;
 
 // 3~4급 문형은 이름 뒤에 갈래와 뜻을 붙인다(「ko.grammar.S452 -는다거나2 (4급 표현 · 선택)」) — 이름이 같은 문형을 가르려고.
+// 원천에 뜻 · 갈래가 없는 문형(1~2급)은 이름만 싣는다.
 export function catalogText(units, words, notes = grammarNotes()) {
   const grammar = units
     .filter(([, kind]) => kind === 'grammar')
-    .map(([id, , label]) => `${id} ${label}${notes.has(id) ? ` (${notes.get(id)})` : ''}`);
+    .map(([id, , label]) => `${id} ${label}${notes.get(id) ? ` (${notes.get(id)})` : ''}`);
   const life = units.filter(([, kind]) => kind === 'life').map(([id, , label]) => `${id} ${label}`);
   const word = words.map(
     ([id, label, pos, , sense]) => `ko.word.${id} ${wordName(label, pos, sense)}`,

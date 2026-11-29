@@ -24,7 +24,13 @@ import {
   loadTags,
   nextEdition,
 } from '../../tools/map-build.mjs';
-import { agreementOf, argonGroup, lineFor, packetDrift } from '../../tools/map-tags.mjs';
+import {
+  agreementOf,
+  argonGroup,
+  catalogText,
+  lineFor,
+  packetDrift,
+} from '../../tools/map-tags.mjs';
 import { openMap } from '../../src/map/index.mjs';
 import {
   banksOf,
@@ -34,7 +40,12 @@ import {
   SLICE_WORDS_MAX,
   sliceOf,
 } from '../../tools/map-ship.mjs';
-import { HANGUL_TYPES, REPO_ROOT, readSliceSources } from '../../tools/map-sources.mjs';
+import {
+  grammarNotes,
+  HANGUL_TYPES,
+  REPO_ROOT,
+  readSliceSources,
+} from '../../tools/map-sources.mjs';
 import { tempDir } from '../support/temp.mjs';
 
 const STATE = { commit: 'b'.repeat(40), dirty: false };
@@ -175,6 +186,35 @@ test('태그 판정 — 둘이 일치해도 지도 밖 단위면 판정으로 �
   };
   assert.equal(agreementOf(fixed, known).verdict, 'fixed');
   assert.equal(agreementOf({ ...fixed, second: { verdict: 'pass', units: [] } }, known), null);
+});
+
+test('태그 단위 목록 — 이름이 같은 문형은 원천의 급 · 갈래 · 뜻으로 가르고, 뜻 칸이 없는 문형은 이름만 싣는다', () => {
+  const notes = grammarNotes();
+  const units = [
+    ['ko.grammar.G201', 'grammar', '이/가', 1],
+    ['ko.grammar.S313', 'grammar', '-는다거나1', 3],
+    ['ko.grammar.S452', 'grammar', '-는다거나2', 4],
+    ['ko.grammar.S427', 'grammar', '-던데1', 4],
+    ['ko.grammar.S331', 'grammar', '-던데2', 3],
+    ['ko.life.x', 'life', '안녕하세요', null],
+  ];
+  const lines = catalogText(units, []).split('\n');
+  assert.ok(lines.includes('ko.grammar.S313 -는다거나1 (3급 연결어미 · 나열)'));
+  assert.ok(lines.includes('ko.grammar.S452 -는다거나2 (4급 표현 · 선택)'));
+  assert.ok(lines.includes('ko.grammar.S427 -던데1 (4급 연결어미 · 대립, 배경)'));
+  assert.ok(lines.includes('ko.grammar.S331 -던데2 (3급 종결어미 · 감탄)'));
+  assert.ok(lines.includes('ko.grammar.G201 이/가'), '1~2급 문형은 이름만');
+  assert.ok(lines.includes('ko.life.x 안녕하세요'), '생활 표현 줄은 그대로');
+  // 원천의 3~4급 문형은 모두 급과 갈래를 갖고, 빈 칸이 글로 새지 않는다.
+  assert.ok(notes.size > 100);
+  for (const note of notes.values()) assert.match(note, /^[34]급 \S/);
+  assert.ok(![...notes.values()].some(note => /undefined|null/.test(note)));
+  const blank = catalogText(
+    [['ko.grammar.S999', 'grammar', '-가', 4]],
+    [],
+    new Map([['ko.grammar.S999', '']]),
+  );
+  assert.ok(blank.split('\n').includes('ko.grammar.S999 -가'), '빈 뜻은 빈 괄호를 남기지 않는다');
 });
 
 test('태그 검수 관문 — 끝 표식 없는 답은 저장하지 않고, 1차 · 2차 없이 판정만으로 줄을 쓰지 않고, 준비 뒤 바뀐 기준 글 · 단위 목록은 멈춘다(GPT 보충 검수 GB1~GB3)', async () => {
