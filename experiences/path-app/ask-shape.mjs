@@ -85,14 +85,28 @@ export const hasIdNumber = (text) => maskAsk(text) !== String(text ?? '');
 /* ── 숫자 대조 ── 답 속 숫자가 근거(인용 항목의 글) · 질문 · 학생 조건에 있는지 본다. 0과 1은 보지 않는다(「한 번」 · 「1년」 따위).
  * 천 단위 쉼표를 지우고, 억 · 천만 · 백만 · 십만 · 만 · сая(백만) · мянга(천) · million · thousand를 곱해 같은 금액을 같은 숫자로 센다.
  * 단위 앞의 소수는 점 · 쉼표 둘 다 받는다(「1,5 сая」 = 150만). 「2 сая 500 мянга」는 한 수다.
- * 「만」 갈래(천만 · 백만 · 십만 · 만)는 뒤에 금액 · 사람 낱말, 조사, 숫자, 문장 부호, 글 끝이 올 때만 단위다(「TOPIK 3만 있어도」의 「만」은 「오직」).
+ * 한국어 금액은 억 · 만 · 천 · 백 · 십을 차례로 읽어 한 수로 센다(「1억 2천만」, 「82만 5천 원」, 「5천 500원」, 「2천 3백만」).
+ *   단위 하나뿐인 금액(「3만」, 「5백」)은 뒤에 금액 · 사람 낱말, 조사, 숫자, 문장 부호, 글 끝이 올 때만 단위다(「TOPIK 3만 있어도」의 「만」은 「오직」).
+ *   「원」 뒤에 「합 · 한 · 해 · 했 · 하는 · 하면 …」이 붙으면 「원하다」다(「3만 원합니다」). 「원하고」는 「원 + 하고」로 읽는다.
  * 시각은 시로 읽는다: 「14:00」 = 14, 「14:30」 = 14 30, 「오후 2시」 = 14시, 「2 pm」 = 14. */
-const MAN_AFTER = '(?=\\s*(?:원(?!하|합|해|했)|명|개|건|투그릭|달러|위안|엔|₩|₮|\\$|이상|이하|미만|초과|정도|가량|쯤|넘|이|을|를|은|는|의|에|도|씩|\\d|[.,!?)\\]]|$))';
-const UNIT = [['억', 1e8, ''], ['천만', 1e7, MAN_AFTER], ['백만', 1e6, MAN_AFTER], ['십만', 1e5, MAN_AFTER], ['만', 1e4, MAN_AFTER], ['천', 1e3, MAN_AFTER],
-  ['сая', 1e6, ''], ['мянга', 1e3, ''], ['million', 1e6, ''], ['thousand', 1e3, '']];
+const MAN_OK = /^\s*(?:원(?!합|한|해|했|하는|하면|하지|하시|하셨|하여|함|할)|명|개|건|투그릭|달러|위안|엔|₩|₮|\$|이상|이하|미만|초과|정도|가량|쯤|넘|이|을|를|은|는|의|에|도|씩|\d|[.,!?)\]]|$)/u;
+const UNIT = [['сая', 1e6], ['мянга', 1e3], ['million', 1e6], ['thousand', 1e3]];
+const KO_SMALL = { 천: 1e3, 백: 1e2, 십: 10 };
+const KO_AMOUNT = /(?<![\d.])((?:\d+(?:\.\d+)?\s*(?:억|천만|백만|십만|만|천|백|십)\s*)+)(?:(\d{1,4})(?=\s*(?:원|명|투그릭|달러|위안|엔)))?/g;
+/** 「82만 5천」 → 825000. 작은 단위(천 · 백 · 십)는 모아 두었다가 큰 단위(만 · 억)에 곱한다. 「천만 · 백만 · 십만」은 작은 단위 + 만이다. */
+function koAmount(expr, trail) {
+  let total = 0, cur = 0;
+  for (const [, n, u] of expr.matchAll(/(\d+(?:\.\d+)?)\s*(억|천만|백만|십만|만|천|백|십)/g)) {
+    const v = Number(n);
+    if (KO_SMALL[u]) cur += v * KO_SMALL[u];
+    else if (u === '만') { total += (cur + v) * 1e4; cur = 0; }
+    else if (u === '억') { total += (cur + v) * 1e8; cur = 0; }
+    else { total += (cur + v * KO_SMALL[u[0]]) * 1e4; cur = 0; }
+  }
+  return Math.round(total + cur + (trail ? Number(trail) : 0));
+}
 const NUM = '(\\d+(?:[.,]\\d+)?)';
 const num = (n) => Number(String(n).replace(',', '.'));
-const KO_MAN = { 천: 1000, 백: 100, 십: 10 };
 function expandUnits(text) {
   let s = String(text ?? '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
   // 시각: 24시로 읽는다. 「오전 · 오후 N시」, 「N(:MM) am · pm」(12 am = 0시, 12 pm = 12시), 「HH:MM」. 분이 00이면 시만, 아니면 시와 분.
@@ -101,16 +115,16 @@ function expandUnits(text) {
   s = s.replace(/(오전|오후)\s*(\d{1,2})\s*시/g, (m, ap, h) => ` ${h24(h, ap === '오후' ? 'p' : 'a')}시`);
   s = s.replace(/(?<![\d:])(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s?m\.?(?![\p{L}])/giu, (m, h, mm, ap) => hm(h24(h, ap.toLowerCase()), mm));
   s = s.replace(/(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])/g, (m, h, mm) => hm(Number(h), mm));
-  // 한국어 금액을 한 수로 읽는다: 「1억 2000만」 · 「1억 2천만」, 「82만 500원」(뒤 단위를 따로 세면 「82만 원」이 근거에 있는 것처럼 보인다).
-  s = s.replace(/(?<![\d.])(\d+(?:\.\d+)?)\s*억\s*(\d+)\s*(천|백|십)?\s*만(?:\s*(\d{1,4})(?=\s*원))?/g,
-    (m, a, b, k, c) => ` ${Math.round(Number(a) * 1e8) + Number(b) * (k ? KO_MAN[k] : 1) * 1e4 + (c ? Number(c) : 0)} `);
-  s = s.replace(/(?<![\d.])(\d+)\s*만\s*(\d{1,4})(?=\s*원)/g, (m, a, b) => ` ${Number(a) * 1e4 + Number(b)} `);
-  // 「82만 5천 원」 = 825000.
-  s = s.replace(/(?<![\d.])(\d+)\s*만\s*(\d)\s*천(?=\s*원)/g, (m, a, b) => ` ${Number(a) * 1e4 + Number(b) * 1e3} `);
+  // 한국어 금액을 한 수로 읽는다(뒤 단위를 따로 세면 「82만 원」이 근거에 있는 것처럼 보인다).
+  s = s.replace(KO_AMOUNT, (m, expr, trail, at, all) => {
+    const parts = [...expr.matchAll(/(\d+(?:\.\d+)?)\s*(억|천만|백만|십만|만|천|백|십)/g)];
+    if (parts.length === 1 && !trail && parts[0][2] !== '억' && !MAN_OK.test(all.slice(at + m.length))) return m;
+    return ` ${koAmount(expr, trail)} `;
+  });
   // 몽골 금액: 「2 сая 500 мянга(н)」.
   s = s.replace(new RegExp(`(?<![\\d.,])${NUM}\\s*сая\\s*${NUM}\\s*мянга`, 'giu'), (m, a, b) => ` ${Math.round(num(a) * 1e6 + num(b) * 1e3)} `);
-  for (const [word, mult, after] of UNIT) {
-    s = s.replace(new RegExp(`(?<![\\d.,])${NUM}\\s*${word}${after}`, 'giu'), (m, n) => ` ${Math.round(num(n) * mult)} `);
+  for (const [word, mult] of UNIT) {
+    s = s.replace(new RegExp(`(?<![\\d.,])${NUM}\\s*${word}`, 'giu'), (m, n) => ` ${Math.round(num(n) * mult)} `);
   }
   return s;
 }
@@ -373,7 +387,9 @@ export function checkBriefEditOutput(out, edits) {
     const pa = dateParts(e.text), pb = dateParts(ko), both = pa.dates.length > 0 && pb.dates.length > 0;
     // 날짜: 원문의 날짜가 옮긴 글에 없으면 막는다(한국어는 날짜를 늘 숫자로 쓰니 빠지거나 바뀐 것이다). 옮긴 글에만 있는 날짜는 막지 않는다
     // (「March 7 or on the ninth」 ↔ 「3월 7일이나 3월 9일」 — 원문이 날짜를 낱말로 썼다).
-    if (both && pa.dates.some((d) => !pb.dates.includes(d))) throw fault('BRIEF_NUMBERS_CHANGED');
+    // 같은 날짜가 여러 번 나오면 그 수만큼 있어야 한다(「면접 3월 7일, 마감 3월 7일」 ↔ 「면접 3월 7일, 마감 3월 9일」).
+    const count = (list, d) => list.filter((x) => x === d).length;
+    if (both && pa.dates.some((d) => count(pa.dates, d) > count(pb.dates, d))) throw fault('BRIEF_NUMBERS_CHANGED');
     if (numbersConflict(both ? pa.rest : e.text, both ? pb.rest : ko)) throw fault('BRIEF_NUMBERS_CHANGED');
     return { ...e, text_ko: maskAsk(ko) };
   });

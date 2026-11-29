@@ -59,7 +59,8 @@ const looseRe = () => new RegExp(RD_LOOSE, 'gu');
 const birthLike = (d) => { const m = Number(d.slice(2, 4)), day = Number(d.slice(4, 6)); return ((m >= 1 && m <= 12) || (m >= 21 && m <= 32)) && day >= 1 && day <= 31; };
 const onlyDigits = (s) => s.replace(/\D/g, '');
 const onlyLetters = (s) => s.replace(/[ .]/g, '');
-const SPLIT_TAIL = new RegExp(`${RD_BEFORE}(${RD_LETTER}{2})${RD_SEP}(\\d{0,7})$`, 'u');
+// 두 줄로 갈린 번호는 대문자 글자 둘만 본다(「он: 2008」 · 「2026 онд」 같은 해 둘을 번호로 읽지 않게). 서류의 등록번호는 대문자로 적는다.
+const SPLIT_TAIL = new RegExp(`${RD_BEFORE}([А-ЯЁӨҮABCEHKMOPTXY]{2})${RD_SEP}(\\d{0,7})$`, 'u');
 const SPLIT_HEAD = /^(\d{1,8})(?!\d)/;
 const hiddenAll = () => new RegExp(HIDDEN_SRC, 'gu');
 /** 번호를 찾아 hit(글자, 숫자, 원문 조각)로, 두 줄로 갈린 번호의 숫자 조각은 part(조각)로 바꾼다. 찾은 것이 없으면 줄을 그대로 돌려준다. */
@@ -71,10 +72,10 @@ function maskEach(lines, hit, part) {
     return r === p ? String(line) : r;
   });
   for (let i = 0; i + 1 < out.length; i++) {
-    const next = halfWidth(out[i + 1].replace(hiddenAll(), ''));
-    const tail = SPLIT_TAIL.exec(out[i]), head = SPLIT_HEAD.exec(next);
+    const here = halfWidth(out[i].replace(hiddenAll(), '')), next = halfWidth(out[i + 1].replace(hiddenAll(), ''));
+    const tail = SPLIT_TAIL.exec(here), head = SPLIT_HEAD.exec(next);
     if (!tail || !head || tail[2].length + head[1].length !== 8) continue;
-    if (tail[2]) out[i] = out[i].slice(0, out[i].length - tail[2].length) + part(tail[2]);
+    if (tail[2]) out[i] = here.slice(0, here.length - tail[2].length) + part(tail[2]);
     out[i + 1] = part(head[1]) + next.slice(head[1].length);
   }
   return out;
@@ -138,8 +139,9 @@ const ROMAN_WORD = new RegExp(`^(?:${ROMAN_ALT})$`);
 // 로마 숫자 글자(\u2160~\u216B, \u2170~\u217B)는 라틴 글자로, 로마 숫자 첫 글자로 쓴 키릴 Х(「ХII анги」)는 라틴 X로 맞춘다.
 const romanLetters = (s) => s.replace(/[\u2160-\u216B\u2170-\u217B]/g, (c) => ROMAN_NAMES[(c.charCodeAt(0) - 0x2160) % 16])
   .replace(/(?<![\p{L}\p{N}])Х(?=[IVX]{1,3}(?![\p{Script=Latin}\p{N}]))/gu, 'X')
-  // 혼자 선 키릴 Х 뒤에 학년 · 과정 낱말이 오면 10이다(「Х анги」 = 10학년).
-  .replace(/(?<![\p{L}\p{N}])Х(?=\s*(?:-\s*р\s*)?(?:анги|курс))/gu, 'X');
+  // 혼자 선 키릴 Х 뒤에 빈칸을 두고 학년 · 과정 낱말이 오면 10이다(「Х анги」 · 「Х АНГИ」 = 10학년, 「Ханги」는 지명).
+  .replace(/(?<![\p{L}\p{N}])Х(?=(?:-р)?\s+(?:[аА][нН][гГ][иИ]|[кК][уУ][рР][сС])(?![\p{L}]|[йЙ][нН]))/gu, 'X')
+  .replace(/(?<![\p{L}\p{N}])Х(?=(?:-р)?\s+[аА][нН][гГ][иИ][йЙ][нН](?![\p{L}]))/gu, 'X');
 // 혼자 선 「I」: 서류에서는 늘 숫자다(번역 원문은 몽골어 서류라 영어의 「나」가 나올 자리가 없다).
 // 대화에서는 아래일 때만 숫자다. 그 밖(「I have」 · 「I've」 · 「what should I do」)은 영어의 「나」로 보고 세지 않는다.
 // - 앞 낱말이 키릴 · 한글 · 숫자로 끝나거나, 대문자로만 된 라틴 낱말(TOPIK)이거나, 열쇠 낱말(level · grade …)이다.
@@ -184,8 +186,13 @@ function readRun(run) {
   if (!run.includes('.') && parts.length > 2) return parts.map(noLead);
   return [[noLead(parts[0]), ...parts.slice(1)].join('.')];
 }
-// 서류에서는 수 앞의 빼기 부호(− · -)도 센다(「−3.5」 ≠ 「+3.5」). 부호 앞이 글자 · 숫자이면(「D-2」, 「2024-06」) 부호가 아니다.
-const runsOf = (s, doc) => [...s.matchAll(/((?<![\p{L}\p{N}])[−-])?(\d+(?:[.,]\d+)*)/gu)].flatMap(([, sign, run]) => readRun(run).map((n) => (doc && sign ? `-${n}` : n)));
+// 서류에서는 수 앞의 빼기 부호도 센다(「−3.5」 ≠ 「+3.5」). 앞의 빈칸을 건너뛴 글자가 숫자이면(「2026 -2026」 같은 범위) 부호가 아니다.
+// 빼기 기호 −(U+2212)는 글자에 붙어도 부호다(「зөрүү−3.5」). 줄표 -는 앞이 글 머리 · 빈칸 · 괄호 · 쌍점 · 등호일 때만 부호다(「D-2」는 아니다).
+const SIGNED_RE = /(?<sign>−|(?<=^|[\s(:=（])-)?(?<run>\d+(?:[.,]\d+)*)/gu;
+const runsOf = (s, doc) => [...s.matchAll(SIGNED_RE)].flatMap((m) => {
+  const sign = m.groups.sign && !/\d\s*$/.test(s.slice(0, m.index)) ? '-' : '';
+  return readRun(m.groups.run).map((n) => (doc && sign ? `-${n}` : n));
+});
 // 빈칸 · 작은따옴표로 묶은 천 단위(「5 000 000」, 「1'000」)는 이어 읽기를 하나 더 만든다. 따로 읽기와 이어 읽기 가운데 하나가 맞으면 같다.
 const SPACED_THOUSANDS = /(?<![\d.,])\d{1,3}(?:[ \u00A0\u202F'’]\d{3})+(?![\d.,]|[ \u00A0\u202F'’]\d)/g;
 /** 글의 숫자 읽기들: [따로 읽기] 또는 [따로 읽기, 이어 읽기]. doc이면 서류(혼자 선 I는 늘 숫자). */
@@ -228,6 +235,8 @@ export function dateParts(text) {
   take(/(?<=\d{4})[-./](\d{1,2})[-./](\d{1,2})(?!\d)/g, (g) => [g[1], g[2]]);
   take(/(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?=(?:19|20)\d{2}(?!\d))/g, (g) => [g[2], g[1]]);
   take(/(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일/g, (g) => [g[1], g[2]]);
+  // 「9월 10~11일」 · 「9월 10-11일」은 시작 날을 날짜로, 끝 날은 남은 숫자로 둔다(「9 сарын 10–11」과 같게).
+  take(/(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})(?=\s*[~～–—-]\s*\d{1,2}\s*일)/g, (g) => [g[1], g[2]]);
   take(/(?<!\d)(\d{1,2})(?:\s*-?\s*р)?\s*сарын\s*(\d{1,2})(?!\d)/giu, (g) => [g[1], g[2]]);
   // 영어 날짜 뒤의 「, 2027」은 해로 떼어 따로 둔다(뒤의 「,500」과 한 수로 읽지 않게). 해는 남은 숫자로 맞댄다.
   s = s.replace(new RegExp(`\\b${MON_EN}(\\s+\\d{1,2}(?:st|nd|rd|th)?),\\s*((?:19|20)\\d{2})(?=[,\\s]|\\.(?!\\d)|$)`, 'gi'), (all, m, d, y) => `${m}${d} ${y} `);

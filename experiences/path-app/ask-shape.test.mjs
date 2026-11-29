@@ -317,6 +317,12 @@ test('숫자 읽기: 금액 단위 · 시각 · 「만」(오직)', () => {
   assert.deepEqual(strayNumbers('마감은 오후 2시 30분입니다.', ['Deadline 2:30 p.m.']), [], '2:30 p.m. = 14시 30분');
   assert.deepEqual(strayNumbers('마감은 낮 12시입니다.', ['Deadline 12 a.m.']), ['12'], '12 a.m. = 0시');
   assert.deepEqual(strayNumbers('825,000원입니다', ['82만 5천 원']), [], '82만 5천 원');
+  assert.deepEqual(strayNumbers('82만 5백 원', ['820,500원']), [], '82만 5백 원');
+  assert.deepEqual(strayNumbers('82만 500명', ['820,500 хүн']), [], '82만 500명');
+  assert.deepEqual(strayNumbers('2천 3백만 원', ['23,000,000원']), [], '2천 3백만 원');
+  assert.deepEqual(strayNumbers('1억 2천만 원', ['120,000,000원']), [], '1억 2천만 원');
+  assert.deepEqual(strayNumbers('접수비 3만 원하고 발급비 4만 원이 듭니다.', ['접수비 30,000원, 발급비 40,000원']), [], '「원하고」는 원 + 하고');
+  assert.equal(maskAsk('Төрсөн он: 2008\n2026 онд төгссөн'), 'Төрсөн он: 2008\n2026 онд төгссөн', '두 줄의 해는 번호가 아니다');
   assert.deepEqual(strayNumbers('비용은 4,100원입니다.', [profileText({ topik: 4, gradePct: 100 })]), ['4100'], '조건 값끼리 천 단위로 잇지 않는다');
 });
 
@@ -342,6 +348,9 @@ test('고친 줄 옮기기: 학생이 고칠 수 없는 차이는 막지 않고,
   pass('My GPA is 3.50.', '평점은 3.5입니다.');
   pass('I only want TOPIK 3.', 'TOPIK 3만 원합니다.');
   stop('I can visit on March 7.', '3월 8일에 방문할 수 있습니다.');
+  stop('My interview is on March 7 and my document deadline is on March 7.', '면접은 3월 7일이고 서류 마감은 3월 9일입니다.');
+  pass('Төлбөр 5 500 вон', '비용은 5천 500원입니다.');
+  pass('I only want TOPIK 3.', 'TOPIK 3만 원한다.');
   stop('Математик 85', '수학 58');
   stop('TOPIK 3 байгаа', 'TOPIK 4가 있습니다');
   stop('5 000 000 төгрөг', '50만 투그릭');
