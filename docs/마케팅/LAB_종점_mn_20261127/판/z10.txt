@@ -1,0 +1,17 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+WORLD (same in every panel): late at night on a Korean city bus line. The bus is a felt city bus: inside, rows of navy-blue felt seats, mustard-yellow felt grab poles, a pale cream felt ceiling with warm soft lights, big dark windows. Outside, at the end of the line, a quiet grassy hillside on the edge of the city with one simple wooden bus-stop post and a small felt bench, under a deep navy night sky with ONE broad soft milky-way band of pale felt and a FEW big clear felt stars (no dense specks).
+CHARACTERS (keep identical in every panel they appear in):
+- THE DRIVER: the needle-felted Korean bus driver in the driver reference image — keep his face, black bead eyes, kind crinkly smile lines, small neat grey felt moustache, short grey hair, navy felt cap with a thin gold band, navy felt vest over a light-blue shirt with a plain dark tie EXACTLY. He has real little felt arms and hands. His face must stay clearly visible.
+- MONGLE: the coral needle-felted wool ghost-shaped mascot in the mascot reference image — use it ONLY for its body shape, coral wool colour, fine short smooth felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, and glossy black bead eyes with NO whites. Keep its squat soft dome shape. At rest Mongle has NO nose and NO mouth. Mongle has NO arms, NO legs, NO hands and NO neck, ever. It wears nothing.
+LAYOUT: keep the TOP 22% of the image calm and plain (soft out-of-focus ceiling or night sky) — titles will be added there later.
+
+Attached images in order: (1) the mascot reference (body shape, wool, hem stitch and bead eyes only).
+
+SCENE:
+EXTREME CLOSE-UP of MONGLE's face from a slightly HIGH angle, filling the frame, standing on the dark grass at night: frozen in shock — its two black bead eyes huge and perfectly round, a tiny round open felt mouth, one felt sweat drop on its side, its coral dome stiff. The background is soft dark grass and night, a faint glow of the bus door light from the right.
+
+Only the characters named in this panel, nobody else. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, route numbers, question marks, speech bubbles, emoji or watermarks anywhere (no writing on the bus, the signs, the stop post, the phone or the walls). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no star-field of tiny dots, no bubbles, no round holes in grab handles — use plain straight felt straps). Keep open bead eyes plain glossy black with no whites.
+

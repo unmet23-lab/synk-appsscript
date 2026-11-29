@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "d1b",
+ "text": "종점이에요~",
+ "dur": 1.459,
+ "words": [
+  {
+   "text": "종점이에요~",
+   "start": 0.02,
+   "end": 1.459
+  }
+ ],
+ "source": {
+  "key": "ec27436356b96cc197b8b7e1e81ba86c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1127,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "손님이 안 깨자 기사님이 한 번 더, 조금 더 천천히 부드럽게 말한다.",
+   "next": ""
+  },
+  "speed": 0.85,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 181
+ }
+}

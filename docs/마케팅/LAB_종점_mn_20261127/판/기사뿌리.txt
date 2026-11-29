@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+WORLD (same in every panel): late at night on a Korean city bus line. The bus is a felt city bus: inside, rows of navy-blue felt seats, mustard-yellow felt grab poles, a pale cream felt ceiling with warm soft lights, big dark windows. Outside, at the end of the line, a quiet grassy hillside on the edge of the city with one simple wooden bus-stop post and a small felt bench, under a deep navy night sky with ONE broad soft milky-way band of pale felt and a FEW big clear felt stars (no dense specks).
+
+No attached images.
+
+SCENE:
+ROOT PORTRAIT of THE DRIVER alone: a needle-felted Korean city-bus driver doll in his fifties, medium close-up from the chest up, facing the camera straight on at eye level, face big and sharp in the centre, sitting in the driver's seat of the felt bus with the big dark windscreen softly blurred behind him. Round friendly face, black bead eyes, kind crinkly smile lines, a small neat grey felt moustache, short grey wool hair under a navy felt cap with a thin gold band (no badge, no letters), navy felt vest over a light-blue felt shirt with a plain dark tie. A gentle closed-mouth smile. Real little felt arms and hands resting on a dark felt steering wheel at the bottom edge.
+
+Only the characters named in this panel, nobody else. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, route numbers, question marks, speech bubbles, emoji or watermarks anywhere (no writing on the bus, the signs, the stop post, the phone or the walls). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no star-field of tiny dots, no bubbles, no round holes in grab handles — use plain straight felt straps). Keep open bead eyes plain glossy black with no whites.
+

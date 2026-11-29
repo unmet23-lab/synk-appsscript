@@ -14,6 +14,7 @@ try {
   const page = pages.length ? pages[pages.length - 1] : task.page("p1");
   L.step(R, "작업 공간", { spaceId: task.spaceId || task.id, pages: pages.map((p) => p.label) });
   await L.unmin(page, R);
+  await L.fixInput(page, R);
   res._projects = res._projects || {};
   if (!res._projects[PJ]) {
     await page.goto(L.FLOW_HOME);

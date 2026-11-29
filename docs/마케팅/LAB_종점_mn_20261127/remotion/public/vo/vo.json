@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1127,
+  "lufs": -16
+ },
+ "made": "2026-11-27T14:00:32.129Z",
+ "lines": [
+  {
+   "id": "d1",
+   "text": "손님, 종점이에요~",
+   "dur": 2.004,
+   "syllablesPerSec": 3.49,
+   "src": "d1.wav",
+   "key": "b8a31e5acae7377ebae4f67a01b05388",
+   "words": 2
+  },
+  {
+   "id": "d1b",
+   "text": "종점이에요~",
+   "dur": 1.459,
+   "syllablesPerSec": 3.43,
+   "src": "d1b.wav",
+   "key": "ec27436356b96cc197b8b7e1e81ba86c",
+   "words": 1
+  },
+  {
+   "id": "m1",
+   "text": "몽골!!!",
+   "dur": 0.715,
+   "syllablesPerSec": 2.8,
+   "src": "m1.wav",
+   "key": "fcb588d0fd5b41152ed3f04c7901190b",
+   "words": 1
+  },
+  {
+   "id": "m2",
+   "text": "여기가 어디예요?",
+   "dur": 2.1,
+   "syllablesPerSec": 3.33,
+   "src": "m2.wav",
+   "key": "308e76d2b7153b9879d07d8a1c038449",
+   "words": 2
+  },
+  {
+   "id": "m2b",
+   "text": "여기가… 어디예요?",
+   "dur": 2.019,
+   "syllablesPerSec": 3.47,
+   "src": "m2b.wav",
+   "key": "4a490cca81e61530bf7e914d7d36dd1c",
+   "words": 2
+  },
+  {
+   "id": "d2",
+   "text": "여기… 파주예요.",
+   "dur": 1.465,
+   "syllablesPerSec": 4.1,
+   "src": "d2.wav",
+   "key": "79800e8d06e99a298d030d0f491e496d",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "첫차… 몇 시예요?",
+   "dur": 1.726,
+   "syllablesPerSec": 3.48,
+   "src": "m3.wav",
+   "key": "0db7ee2c22d5b8baefa93d79aaef068c",
+   "words": 3
+  },
+  {
+   "id": "m3b",
+   "text": "첫차 몇 시예요…?",
+   "dur": 1.73,
+   "syllablesPerSec": 3.47,
+   "src": "m3b.wav",
+   "key": "937f6a11925bd6a54753018289310c0d",
+   "words": 3
+  }
+ ]
+}

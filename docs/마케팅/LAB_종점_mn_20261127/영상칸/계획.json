@@ -1,0 +1,146 @@
+{
+  "_예산": 360,
+  "z1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "z1",
+    "key": "nods its dome slowly forward once"
+  },
+  "z2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "z2",
+    "key": "sinks a little lower against the window glass"
+  },
+  "z3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "z3",
+    "key": "walks slowly down the aisle toward the camera"
+  },
+  "z4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "z4",
+    "key": "cups his hand beside his mouth and calls softly twice"
+  },
+  "z5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "z5",
+    "key": "both bead eyes pop open wide"
+  },
+  "z6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "z6",
+    "key": "bounces twice on the seat with joy"
+  },
+  "z7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "z7",
+    "key": "tumbles sideways and rolls over once on the soft grass"
+  },
+  "z8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "z8",
+    "key": "leans its round dome forward toward the driver"
+  },
+  "z9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "z9",
+    "key": "points his thumb back over his shoulder"
+  },
+  "z10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "z10",
+    "key": "stays frozen stiff, the sweat drop slides down"
+  },
+  "z11": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "z11",
+    "key": "the mom on the phone screen smiles and nods"
+  },
+  "_배우는말": [
+    {
+      "말": "종점이에요",
+      "한글": "손님, 종점이에요~",
+      "읽기": "сонним, жонжөмиэё~",
+      "뜻": "Зорчигч оо, эцсийн буудал!",
+      "초": 4.4,
+      "칸": [
+        "z4"
+      ],
+      "음성": [
+        "d1",
+        "d1b"
+      ]
+    },
+    {
+      "말": "어디예요",
+      "한글": "여기가 어디예요?",
+      "읽기": "ёгига өдиэё?",
+      "뜻": "Энэ хаана вэ?",
+      "초": 4.2,
+      "칸": [
+        "z8"
+      ],
+      "음성": [
+        "m2",
+        "m2b"
+      ]
+    },
+    {
+      "말": "첫차",
+      "한글": "첫차… 몇 시예요?",
+      "읽기": "чөтча… мётсиэё?",
+      "뜻": "Эхний автобус хэдэн цагт вэ?",
+      "초": 4.2,
+      "칸": [
+        "z10"
+      ],
+      "음성": [
+        "m3",
+        "m3b"
+      ]
+    }
+  ]
+}

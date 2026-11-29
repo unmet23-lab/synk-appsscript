@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "몽골!!!",
+ "dur": 0.715,
+ "words": [
+  {
+   "text": "몽골!!!",
+   "start": 0.02,
+   "end": 0.715
+  }
+ ],
+ "source": {
+  "key": "fcb588d0fd5b41152ed3f04c7901190b",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1127,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "잠에서 깬 몽글이 창밖을 보니 넓은 풀밭 위로 은하수가 펼쳐져 있다. 고향 몽골인 줄 알고 너무 기뻐서 환하게 소리친다.",
+   "next": "와아!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 499
+ }
+}

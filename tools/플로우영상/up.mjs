@@ -14,6 +14,7 @@ if (!L.takeLock(R)) {
     const pages = await task.pages();
     const page = pages[pages.length - 1];
     await L.unmin(page, R);
+    await L.fixInput(page, R);
     try { await page.goto(res._projects[PJ]); } catch (e) { L.step(R, "goto 느림", { e: String(e).slice(0, 100) }); }
     for (let i = 0; i < 20; i++) {
       const ready = await page.evaluate(() => !!document.querySelector("[role=textbox], [contenteditable=true]") && !!document.querySelector('button[aria-label="설정 트리거"]'));

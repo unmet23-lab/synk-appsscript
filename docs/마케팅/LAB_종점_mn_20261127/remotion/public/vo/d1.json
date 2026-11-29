@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "d1",
+ "text": "손님, 종점이에요~",
+ "dur": 2.004,
+ "words": [
+  {
+   "text": "손님,",
+   "start": 0.02,
+   "end": 0.461
+  },
+  {
+   "text": "종점이에요~",
+   "start": 0.747,
+   "end": 2.004
+  }
+ ],
+ "source": {
+  "key": "b8a31e5acae7377ebae4f67a01b05388",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1127,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "늦은 밤 마지막 정류장에 버스가 섰다. 버스 기사님이 뒷자리에서 잠든 손님 곁으로 다가와 살짝 웃으며 다정하고 천천히 깨운다.",
+   "next": "일어나세요~"
+  },
+  "speed": 0.78,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 186
+ }
+}

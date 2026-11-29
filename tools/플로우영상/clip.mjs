@@ -43,6 +43,7 @@ if (!plan) {
     const pages = await task.pages();
     const page = pages.length ? pages[pages.length - 1] : task.page("p1");
     await L.unmin(page, R);
+    await L.fixInput(page, R);
     const PROJ = (res._projects || {})[L.projKey(plan.proj)];
     if (!PROJ) throw new Error("멈춤 — 프로젝트 주소 기록 없음");
     // 10-28 E08x: 올리기 라운드 바로 뒤 같은 주소에서 「시작」을 누르면 검색칸 없는 그림 목록 창이 떴다 — 주소가 같아도 늘 새로 읽는다

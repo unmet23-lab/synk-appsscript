@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "여기가 어디예요?",
+ "dur": 2.1,
+ "words": [
+  {
+   "text": "여기가",
+   "start": 0.16,
+   "end": 0.713
+  },
+  {
+   "text": "어디예요?",
+   "start": 0.866,
+   "end": 2.096
+  }
+ ],
+ "source": {
+  "key": "308e76d2b7153b9879d07d8a1c038449",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 2271,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "풀밭을 구르던 몽글이 기사님 앞으로 와서, 몽골이라는 대답을 기대하며 낮고 차분한 목소리로 천천히 묻는다. 들뜨거나 소리치지 않는다.",
+   "next": "몽골이죠?"
+  },
+  "speed": 0.66,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 420
+ }
+}

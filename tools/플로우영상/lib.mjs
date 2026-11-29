@@ -109,6 +109,71 @@ export async function unmin(page, round) {
     return null;
   }
 }
+// ── 숨은 창 누름(11-29 M79): ego 창이 모두 숨김(vis=False)이면 ego의 page.click · mouse.click이 페이지에 닿지 않는다(오류도 없음 — 현장 노트 브라우저_게시 「ego 작업 창이 모두 숨김」).
+// CDP Input.dispatchMouseEvent는 숨은 창에서도 닿고 신뢰된 누름(isTrusted)으로 들어간다. 페이지 안 el.click()(신뢰 안 됨)은 쓰지 않는다 — Flow에 reCAPTCHA가 있다.
+// 라운드 머리에서 한 번 재서(누름을 window 캡처에서 막고 잰다) 숨김일 때만 이 페이지의 click · mouse.click · mouse.move를 바꾼다.
+const cdpMouse = async (page, type, x, y) => page.cdp("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1 });
+async function cdpClickAt(page, x, y) {
+  await cdpMouse(page, "mouseMoved", x, y);
+  await page.waitForTimeout(60);
+  await cdpMouse(page, "mousePressed", x, y);
+  await page.waitForTimeout(40);
+  await cdpMouse(page, "mouseReleased", x, y);
+}
+// ego 고르개(loc=css: · css=…:has-text("…") · xpath= · 그냥 css)를 페이지 안에서 하나로 좁혀 가운데 좌표를 돌려준다
+const locate = (page, sel) => page.evaluate((sel) => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  let els = [];
+  if (sel.startsWith("xpath=")) {
+    const q = document.evaluate(sel.slice(6), document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    for (let i = 0; i < q.snapshotLength; i++) els.push(q.snapshotItem(i));
+  } else {
+    let css = sel.startsWith("loc=css:") ? sel.slice(8) : sel.startsWith("css=") ? sel.slice(4) : sel;
+    let text = null;
+    const m = css.match(/^(.*):has-text\((["'])(.*)\2\)$/);
+    if (m) { css = m[1]; text = m[3]; }
+    els = [...document.querySelectorAll(css)];
+    if (text != null) els = els.filter((e) => (e.innerText || e.textContent || "").includes(text));
+  }
+  els = els.filter((e) => e instanceof Element && vis(e));
+  if (els.length !== 1) return { n: els.length };
+  const el = els[0];
+  let r = el.getBoundingClientRect();
+  if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) { el.scrollIntoView({ block: "center", inline: "center" }); r = el.getBoundingClientRect(); }
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const hit = document.elementFromPoint(x, y);
+  const ok = !!hit && (hit === el || el.contains(hit) || hit.contains(el));
+  return { n: 1, x, y, ok, hit: hit ? (hit.getAttribute("aria-label") || hit.tagName) : null };
+}, sel);
+export async function probeHidden(page) {
+  await page.evaluate(() => {
+    window.__synkHits = [];
+    window.__synkBlock = (e) => { window.__synkHits.push(e.type); e.preventDefault(); e.stopImmediatePropagation(); };
+    for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) window.addEventListener(t, window.__synkBlock, true);
+  });
+  try { await page.mouse.click(8, Math.max(8, (await page.evaluate(() => innerHeight)) - 8), { label: "check click reaches page" }); } catch {}
+  await page.waitForTimeout(600);
+  return page.evaluate(() => {
+    const n = window.__synkHits.length;
+    for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) window.removeEventListener(t, window.__synkBlock, true);
+    return n === 0;
+  });
+}
+export async function fixInput(page, round) {
+  const hidden = await probeHidden(page);
+  step(round, "누름 길", { hidden, way: hidden ? "CDP Input" : "ego" });
+  if (!hidden) return false;
+  page.mouse.click = async (x, y) => cdpClickAt(page, x, y);
+  page.mouse.move = async (x, y) => cdpMouse(page, "mouseMoved", x, y);
+  page.click = async (sel) => {
+    let r = { n: 0 };
+    for (let i = 0; i < 20; i++) { r = await locate(page, sel); if (r.n === 1) break; await page.waitForTimeout(500); }
+    if (r.n !== 1) throw new Error("page.click(CDP) — " + sel + " 이 " + r.n + "개");
+    if (!r.ok) throw new Error("page.click(CDP) — " + sel + " 자리를 다른 것이 덮음: " + r.hit);
+    await cdpClickAt(page, r.x, r.y);
+  };
+  return true;
+}
 export async function front(page) { try { await page.cdp("Page.bringToFront", {}); } catch {} }
 
 export async function shot(page, round, name) {

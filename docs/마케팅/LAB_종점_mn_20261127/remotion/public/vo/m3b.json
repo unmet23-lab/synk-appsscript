@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3b",
+ "text": "첫차 몇 시예요…?",
+ "dur": 1.73,
+ "words": [
+  {
+   "text": "첫차",
+   "start": 0.09,
+   "end": 0.452
+  },
+  {
+   "text": "몇",
+   "start": 0.528,
+   "end": 0.735
+  },
+  {
+   "text": "시예요…?",
+   "start": 0.813,
+   "end": 1.73
+  }
+ ],
+ "source": {
+  "key": "937f6a11925bd6a54753018289310c0d",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1127,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "몽글이 울먹이며 한 번 더 천천히 되묻는다.",
+   "next": ""
+  },
+  "speed": 0.78,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 497
+ }
+}

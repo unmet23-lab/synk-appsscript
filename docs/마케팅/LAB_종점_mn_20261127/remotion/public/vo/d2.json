@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "d2",
+ "text": "여기… 파주예요.",
+ "dur": 1.465,
+ "words": [
+  {
+   "text": "여기…",
+   "start": 0.03,
+   "end": 0.272
+  },
+  {
+   "text": "파주예요.",
+   "start": 0.554,
+   "end": 1.465
+  }
+ ],
+ "source": {
+  "key": "79800e8d06e99a298d030d0f491e496d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1127,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "기사님이 조금 미안한 표정으로 머리를 긁으며 담담하게 말한다.",
+   "next": "서울 옆이에요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 209
+ }
+}
