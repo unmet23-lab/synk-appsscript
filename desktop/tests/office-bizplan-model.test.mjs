@@ -839,9 +839,9 @@ test('지은 계획서(14.4): 쪽마다 판, 설명 접기, 쪽마다 근거, �
   assert.deepEqual([scored.stage, scored.composeFail], ['score', '이번 주 사용량을 다 써서 계획서를 짓지 못했습니다.']);
   // 고칠 곳 · 점수 결과에서: 만든 판이 없으면 만들기, 있으면 보기. 계획서가 바뀌었으면 만들지 않는다
   const notes = S({}, { sel: '' });
-  assert.deepEqual([notes.stage, notes.composeLink, notes.canCompose, notes.make], ['notes', null, true, { use: 'summary', calc: false }]);
+  assert.deepEqual([notes.stage, notes.composeLink, notes.canCompose, notes.make], ['notes', null, true, { use: 'summary', calc: false, paper: 'white' }]);
   assert.deepEqual(S({ compose: composed({ stale: true }), list: list({ settings: { use: 'submit', calc: true } }) }, { sel: '' }).composeLink, { stale: true });
-  assert.deepEqual(S({ compose: composed(), list: list({ settings: { use: 'submit', calc: true } }) }, { sel: '' }).make, { use: 'submit', calc: true });
+  assert.deepEqual(S({ compose: composed(), list: list({ settings: { use: 'submit', calc: true } }) }, { sel: '' }).make, { use: 'submit', calc: true, paper: 'white' });
   assert.equal(S({ planChanged: true }, { sel: '' }).canCompose, false);
   // 제출본: 쪽 번호만, 짓지 못한 쪽
   const sub = S({ compose: composed({ use: 'submit', failedPages: 1, pages: [{ part: 1, name: '지금까지 한 일', title: '지금까지 한 일', head: '', lead: '', body: ['단골 손님 300명이 매달 다시 삽니다.'], nums: [], tables: [], gaps: [], end: '', why: [], cites: [], empty: false }, { part: 2, name: '3년 뒤', title: '3년 뒤', head: '', lead: '', body: [], nums: [], tables: [], gaps: [], end: '', why: [], cites: [], empty: true, failed: true }] }) }, { compose: 7000 });
@@ -1032,4 +1032,45 @@ test('Opus 대체 화면 검수(4b) F5: 고친 곳이 없는 판으로 되돌린
   await new Promise(r => setTimeout(r, 0));
   await room.handle({ act: 'biz-compose' });
   assert.equal(sent.at(-1)?.[0], 'compose');
+});
+
+/* ── Word로 저장(설계 14.4 「내보내기의 약속(4c)」) ── */
+test('Word로 저장(4c) 화면: 바탕은 손님 설정(흰 종이 기본), 이 판을 저장한 기록만 위에 보이고 아래 알림은 낭독기에만', () => {
+  const S = (o, ui = {}) => bizplanScene(snap(o), null, { departmentId: 'plan01', compose: 7000, ...ui }, { departments: depts });
+  const v = composed({ id: '20261130T010000Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f' });
+  assert.equal(S({ compose: v }).make.paper, 'white');
+  assert.equal(S({ compose: v, list: list({ settings: { paper: 'dark' } }) }).make.paper, 'dark');
+  const saved = S({ compose: v, exported: { name: '사업계획서_v3_솔리오완성_20261130-1000.docx', at: 1, versionId: v.id, skipped: 1 } }, { live: 'Word 파일로 저장했습니다.' });
+  assert.deepEqual(saved.compose.exported, { text: 'Word 파일로 저장했습니다. 사업계획서_v3_솔리오완성_20261130-1000.docx', skipped: '01 · 04쪽은 빼고 저장했습니다.' }, '뺀 쪽은 화면의 쪽 번호로');
+  assert.equal(saved.liveSr, true);
+  // 다른 판을 저장한 기록은 보이지 않는다
+  const other = S({ compose: v, exported: { name: 'x.docx', at: 1, versionId: 'other', skipped: 0 } }, { live: 'Word 파일로 저장했습니다.' });
+  assert.deepEqual([other.compose.exported, other.liveSr], [null, false]);
+});
+
+test('Word로 저장(4c) 방: 바탕을 고르면 설정만 바꾸고, 저장은 화면이 본 판을 보낸다', async () => {
+  const sent = [];
+  const v = composed({ id: '20261130T010000Z-00000000-1c5d-4c5e-9d7b-1a2b3c4d5e6f', seq: 2 });
+  const api = { featureSnapshot: async () => snap({ compose: v }), featureAction: async (f, d, action, args) => { sent.push([action, args]); return action === 'export' ? { ok: true, name: 'a.docx', skipped: 0 } : { ok: true }; } };
+  const room = createBizplanRoom({ api, changed: () => {}, setTimer: () => 0, clearTimer: () => {}, now: () => 10_000 });
+  room.open('plan01');
+  await new Promise(r => setTimeout(r, 0));
+  // 메뉴가 열린다(Opus 대체 화면 검수 4c F1)
+  await room.handle({ act: 'biz-menu', arg: 'export' });
+  assert.equal(room.state().menu, 'export');
+  await room.handle({ act: 'biz-paper', arg: 'white' });
+  assert.equal(sent.length, 0, '이미 흰 종이면 보내지 않는다');
+  await room.handle({ act: 'biz-paper', arg: 'dark' });
+  assert.deepEqual(sent.at(-1), ['setting', { name: 'paper', value: 'dark' }]);
+  await room.handle({ act: 'biz-export' });
+  assert.deepEqual(sent.at(-1), ['export', { id: v.id }]);
+  assert.equal(room.state().live, 'Word 파일로 저장했습니다.');
+  await room.handle({ act: 'biz-reveal-export' });
+  assert.deepEqual(sent.at(-1), ['reveal-export', {}]);
+  // 못 저장한 까닭은 막대 아래 자리에 보인다(F2 · F6)
+  api.featureAction = async (f, d, action) => (action === 'export' ? { ok: false, code: 'NOT_FOUND' } : { ok: true });
+  await room.handle({ act: 'biz-export' });
+  assert.deepEqual([room.state().exportNote, room.state().live], ['계획서를 읽은 뒤 저장할 수 있습니다.', '계획서를 읽은 뒤 저장할 수 있습니다.']);
+  const sc = bizplanScene(snap({ compose: v }), null, { departmentId: 'plan01', compose: v.at, exportNote: room.state().exportNote, live: room.state().live }, { departments: depts });
+  assert.deepEqual([sc.compose.exportNote, sc.liveSr], ['계획서를 읽은 뒤 저장할 수 있습니다.', true]);
 });

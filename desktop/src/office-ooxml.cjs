@@ -109,6 +109,15 @@ function writeZip(zip,replace){
   return Buffer.concat([...parts,cd,end]);
 }
 
+/* 새 ZIP을 짓는다(계획서 내보내기, 사업계획서_설계.md 14.4 「내보내기의 약속(4c)」). files: [[이름, 글]].
+   항목 시각은 이 PC의 시각(DOS 꼴)이고 이름에는 UTF-8 표시를 단다 */
+function newZip(files,{date=new Date()}={}){
+  const y=Math.min(Math.max(date.getFullYear(),1980),2107);
+  const dosDate=((y-1980)<<9)|((date.getMonth()+1)<<5)|date.getDate(),dosTime=(date.getHours()<<11)|(date.getMinutes()<<5)|(date.getSeconds()>>1);
+  const entries=files.map(([name])=>({name,flags:0,time:dosTime,date:dosDate,needed:20,madeBy:20}));
+  return writeZip({entries},new Map(files));
+}
+
 /* ── XML 조각 ── */
 const ENT={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};
 function decode(s){
@@ -430,4 +439,4 @@ function xlsxLines(buf,{maxLines=20000}={}){
   return lines;
 }
 
-module.exports={readZip,writeZip,crc32,docxDocument,docxParagraphs,docxApply,canReplace,wellFormed,xlsxLines,decode,escape,clean,LIMITS};
+module.exports={readZip,writeZip,newZip,crc32,docxDocument,docxParagraphs,docxApply,canReplace,wellFormed,xlsxLines,decode,escape,clean,LIMITS};

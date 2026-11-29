@@ -1,7 +1,7 @@
 /* 기획부 「사업계획서」 작업 화면의 상태와 동작(사업계획서_설계.md 2, 6절).
    api: window.synkDesktop.office(featureSnapshot, featureAction). 본체가 파일을 고르고 쓰며, 이 방은 이름과 번호만 보낸다.
    한 번에 한 동작만 보낸다. 방을 닫거나 계정이 바뀌면 늦게 온 답을 버린다 */
-import { REBUILD_ASK, bizplanScene, nextWrite, revealPlan, scoreBoard } from './office-bizplan-model.mjs';
+import { EXPORTED_TEXT, REBUILD_ASK, bizplanScene, nextWrite, revealPlan, scoreBoard } from './office-bizplan-model.mjs';
 
 const FEATURE = 'bizplan';
 const SAY = {
@@ -10,7 +10,7 @@ const SAY = {
   PLAN_MISSING: '계획서 파일을 찾지 못했습니다. 다시 골라 주세요.', PLAN_CHANGED: '계획서가 읽은 뒤에 바뀌었습니다. 다시 읽은 뒤 저장할 수 있습니다.',
   NOTHING: '바꾼 문장이 없어 저장할 것이 없습니다.', SAVE: '저장하지 못했습니다. 원본은 그대로입니다.', CRITERIA: '평가 항목을 한 줄에 하나씩 적어 주세요.',
   BROKEN: '목록 파일을 읽지 못했습니다. 기록 지우기를 누르면 처음부터 할 수 있습니다.', NOT_FOUND: '그 메모를 찾지 못했습니다. 화면을 다시 읽었습니다.', CHANGED: '그사이 판이 바뀌었습니다. 지금 판에서 다시 해 주세요.',
-  WRITE_EMPTY: '한 장 이상 써야 초안을 만들 수 있습니다.',
+  WRITE_EMPTY: '한 장 이상 써야 초안을 만들 수 있습니다.', EMPTY_PAGES: '저장할 쪽이 없습니다. 다시 만든 뒤 저장할 수 있습니다.',
   CRITERIA_CHANGED: '평가 기준이 바뀌어 다시 읽은 뒤 심사할 수 있습니다.',
   RESCORE_OLD: '심사 기록이 예전 판이라 다시 읽은 뒤 심사할 수 있습니다.',
   PANEL_CLAUDE: '처음 심사한 심사위원은 Claude 직원으로 다시 심사합니다. 직원을 Claude로 바꿔 주세요.',
@@ -242,6 +242,22 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
           await act('setting', { name: 'use', value }); return true;
         }
         case 'biz-calc': await act('setting', { name: 'calc', value: st.snap?.list?.settings?.calc !== true }); return true;
+        /* Word로 저장(4c): 바탕을 고르고(메뉴는 열어 둔다) 화면이 본 판을 저장한다 */
+        case 'biz-paper': {
+          const value = arg === 'dark' ? 'dark' : 'white';
+          if ((st.snap?.list?.settings?.paper === 'dark' ? 'dark' : 'white') === value) return true;
+          await act('setting', { name: 'paper', value }); return true;
+        }
+        case 'biz-export': {
+          const c = st.snap?.compose;
+          if (!c) return true;
+          st.menu = null; st.exportNote = null;
+          const res = await act('export', { id: c.id }, EXPORTED_TEXT);
+          // 못 저장한 까닭은 막대 아래 자리에 보인다. 화면 맨 아래 알림 줄은 길게 내려가야 보인다(Opus 대체 화면 검수 4c F2 · F6)
+          if (res && res.ok === false) { if (res.code === 'NOT_FOUND') st.live = '계획서를 읽은 뒤 저장할 수 있습니다.'; st.exportNote = st.live || null; changed(); }
+          return true;
+        }
+        case 'biz-reveal-export': await act('reveal-export', {}); return true;
         case 'biz-score-open': {
           const at = st.snap?.scores?.at;
           // 결과를 본 것으로 적는다. 닫은 뒤 같은 점수의 무대를 다시 틀지 않는다(카본 A1)
@@ -341,7 +357,7 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
         }
         case 'biz-reveal': await act('reveal', {}); return true;
         /* 한 장씩 보기(14.1): 알약 메뉴, 전체 보기, 앞뒤 장 */
-        case 'biz-menu': st.menu = st.menu === arg ? null : (['crit', 'staff', 'make'].includes(arg) ? arg : null); changed(); return true;
+        case 'biz-menu': st.menu = st.menu === arg ? null : (['crit', 'staff', 'make', 'export'].includes(arg) ? arg : null); changed(); return true;
         case 'biz-sheet': st.sheet = !st.sheet; changed(); return true;
         case 'biz-go': if (st.busy) return true; st.sel = arg; st.sheet = false; st.edit = null; st.hand = null; st.ask = null; changed(); return true;
         /* 직접 쓰기(사업계획서_설계.md 14.2). 쓰는 칸 이름은 장마다 다르다(answer-<장>) */

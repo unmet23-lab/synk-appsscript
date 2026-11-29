@@ -11,6 +11,8 @@ const wa = w => w + (batchim(w) ? '과' : '와');
 export const eseo = w => w + '에';
 export const eunneun = w => w + (batchim(w) ? '은' : '는');
 // 말로 고친 판에서 「다시 만들기」를 처음 누르면 묻는 말(설계 검토 4b P1-6). 방이 알림으로 걸고, 화면은 지은 판 맨 위에 보인다(Opus 대체 화면 검수 4b F2)
+// Word로 저장한 뒤의 알림 첫머리(설계 14.4 「내보내기의 약속(4c)」). 화면 위 줄이 이 글로 시작하면 아래 알림 줄은 낭독기에만 준다
+export const EXPORTED_TEXT = 'Word 파일로 저장했습니다.';
 export const REBUILD_ASK = '말로 고친 곳은 새 판에 들어가지 않아요. 되돌리기로 지금 판에 돌아올 수 있어요. 한 번 더 누르면 다시 만들어요.';
 const kindLabel = { mismatch: '자료와 다른 숫자', unsupported: '근거를 찾지 못한 문장', thin: '빈약한 평가 항목', empty: '비어 있는 장' };
 
@@ -410,7 +412,9 @@ const fieldName = f => {
   if ((m = /^tables\.(\d+)$/.exec(f))) return `표 ${Number(m[1]) + 1}`;
   return '';
 };
-function composeView(c, ui, read, settings, fail) {
+/* Word 파일에서 빼는 쪽: 짓지 못한 쪽, 빈 쪽, 큰 줄 · 첫 줄 · 본문 · 큰 숫자 · 표가 없는 쪽(office-bizplan-docx.cjs와 같은 잣대) */
+const leftOut = p => !!(p.failed || p.empty || !(p.head || p.lead || (p.body || []).length || (p.nums || []).length || (p.tables || []).length));
+function composeView(c, ui, read, settings, fail, exported = null) {
   const submit = c.use === 'submit';
   const why = ui.whyHidden !== true;
   const open = ui.cites && typeof ui.cites === 'object' ? ui.cites : {};
@@ -461,6 +465,11 @@ function composeView(c, ui, read, settings, fail) {
   return {
     head, id: c.id, kind: c.kind || 'compose', canUndo: !!c.canUndo, revise,
     stale: !!c.stale, notes, why, pages, use: c.use, calc: !!c.calc, settings,
+    // 이 판을 Word로 저장했으면 위에 이름을 보인다. 다른 판을 저장한 기록은 보이지 않는다
+    // 뺀 쪽은 화면의 쪽 번호로 말한다. 저장한 판이 이 판이라 같은 쪽을 센다(Opus 대체 화면 검수 4c F4)
+    exported: exported && exported.versionId === c.id
+      ? { text: `${EXPORTED_TEXT} ${exported.name}`, skipped: exported.skipped ? `${pages.filter((p, i) => leftOut(c.pages[i] || {})).map(p => p.no).join(' · ')}쪽은 빼고 저장했습니다.` : '' } : null,
+    exportNote: typeof ui.exportNote === 'string' ? ui.exportNote : '',
   };
 }
 
@@ -478,7 +487,7 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
   // 표시 방식(설계 14.3): 고르는 동안은 방이 먼저 든 값(ui.marks), 그 밖에는 손님 설정. 기본 세 단계
   const marks = ui.marks === 3 || ui.marks === 4 ? ui.marks : snap.list?.settings?.marks === 4 ? 4 : 3;
   // 짓기 설정(설계 14.4): 쓰임(요약본 · 제출본)과 셈한 숫자. 만들기 단추 옆 메뉴에서 고른다
-  const make = { use: snap.list?.settings?.use === 'submit' ? 'submit' : 'summary', calc: snap.list?.settings?.calc === true };
+  const make = { use: snap.list?.settings?.use === 'submit' ? 'submit' : 'summary', calc: snap.list?.settings?.calc === true, paper: snap.list?.settings?.paper === 'dark' ? 'dark' : 'white' };
   const base = {
     back: '← 사무실', provider, privacy: privacyLine(provider, others), live: ui.live || '', busy: ui.busy || null,
     list: snap.list, broken: !!snap.broken || !!snap.draft?.broken, planChanged: !!snap.planChanged && !running && snap.read?.status !== 'failed',
@@ -612,8 +621,8 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
   const composeLink = snap.compose ? { stale: !!snap.compose.stale } : null;
   const canCompose = !base.planChanged && !snap.planChanged;
   if (snap.compose && ui.compose === snap.compose.at) {
-    const v = composeView(snap.compose, ui, read, make, composeFail);
-    return { ...base, stage: 'compose', head: v.head, compose: v, canCompose, liveSr: ui.live === REBUILD_ASK };
+    const v = composeView(snap.compose, ui, read, make, composeFail, snap.exported || null);
+    return { ...base, stage: 'compose', head: v.head, compose: v, canCompose, liveSr: ui.live === REBUILD_ASK || ui.live === EXPORTED_TEXT && !!v.exported || !!v.exportNote && ui.live === v.exportNote };
   }
   // 점수가 나오면 먼저 짧은 무대(방이 박자를 센다), 그다음 점수 결과. 「고칠 곳 n 보기」로 고칠 곳에 온다
   if (scores && ui.reveal && ui.reveal.at === scores.at) {

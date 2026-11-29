@@ -118,12 +118,12 @@ async function setup(){
   await fs.writeFile(path.join(docs,'영수증.csv'),'월,다시 산 손님\n10월,112명\n누적 손님,300명\n2025년 매출,3억 2천만 원\n');
   const dept={id:'plan01',name:'기획부',folder:docs};
   const member='m1234567';
-  const submitted=[],ctl={throwSubmit:false};
+  const submitted=[],ctl={throwSubmit:false},revealed=[];
   const features=createOfficeFeatures({userData,departments:async()=>[dept,{id:'dev001',name:'개발부',folder:docs}],
-    pick:async({multi})=>multi?[path.join(docs,'영수증.csv')]:[path.join(docs,'사업계획서_v3.docx')],
+    pick:async({multi})=>multi?[path.join(docs,'영수증.csv')]:[path.join(docs,'사업계획서_v3.docx')],reveal:async p=>{revealed.push(p);return {ok:true};},
     tasks:{submitFeature:async(a,x)=>{if(ctl.throwSubmit)throw new Error('업무 줄이 닫힘');submitted.push(x);return {ok:true,id:x.id};},submit:async(a,x)=>{submitted.push(x);return {ok:true,id:x.id};}}});
   const a={synk_user_id:member};
-  return {root,userData,docs,dept,member,features,a,submitted,ctl};
+  return {root,userData,docs,dept,member,features,a,submitted,ctl,revealed};
 }
 const answers={
   notes:{notes:[
@@ -1203,7 +1203,7 @@ test('GPT 검수 GA3 · GA4: 업무 답의 표시 방식은 끝날 때 다시 �
   const raw=JSON.parse(await fs.readFile(listFile,'utf8'));
   await fs.writeFile(listFile,JSON.stringify(raw).replace(/"settings":\{/,'"settings":{"__proto__":4,"toString":3,"constructor":true,'));
   assert.match(await fs.readFile(listFile,'utf8'),/"__proto__":4/);
-  assert.deepEqual((await snapOf(s)).list.settings,{others:false,marks:4,use:'summary',calc:false});
+  assert.deepEqual((await snapOf(s)).list.settings,{others:false,marks:4,use:'summary',calc:false,paper:'white'});
   for(const name of ['toString','__proto__','constructor'])assert.deepEqual(await call('setting',{name,value:3}),{ok:false,code:'VALUE'},name);
 });
 
@@ -1329,7 +1329,7 @@ test('짓기 설정: 제출본은 읽은 묶음마다 한 쪽에 묶음 제목, 
   for(const [name,value] of [['use','full'],['use',true],['calc','yes'],['calc',1]])assert.deepEqual(await call('setting',{name,value}),{ok:false,code:'VALUE'},name+value);
   assert.equal((await call('setting',{name:'use',value:'submit'})).ok,true);
   assert.equal((await call('setting',{name:'calc',value:true})).ok,true);
-  assert.deepEqual((await snapOf(s)).list.settings,{others:false,marks:3,use:'submit',calc:true});
+  assert.deepEqual((await snapOf(s)).list.settings,{others:false,marks:3,use:'submit',calc:true,paper:'white'});
   const seen=[];
   const sub=schema=>composeAnswer(schema,i=>i===1?{body:['3년 뒤 매출 5억 원을 목표로 합니다.'],nums:[{value:'4억 7천만 원',label:'목표와 지금 매출의 차이',calc:{a:'5억 원',op:'-',b:'3천만 원'}}],
     cites:[planCite('body.0',5,'3년 뒤 매출 5억 원을 목표로'),planCite('nums.0',5,'3년 뒤 매출 5억 원을 목표로')]}:{});
@@ -1581,4 +1581,43 @@ test('GPT 검수(4b) r2 GA1 · GA6 · GA5 · GA2 · GA3: 자료는 경로마다 
   const r=await go(v1.id,async(...a)=>{await s.features.run({...spec(s),id:ID(8)},hooks(),{providers:['codex'],turn:turnWith()});return reviseTurn(staff(v1))(...a);});
   assert.equal(r.summary,REMAKE);
   assert.equal((await snapOf(s)).compose?.id===v1.id,false,'새 읽기에는 이 판이 지금 판이 아니다');
+});
+
+/* ── Word로 저장(설계 14.4 「내보내기의 약속(4c)」) ── */
+test('Word로 저장(4c): 지은 판을 원본 옆 새 이름의 .docx로 쓰고 다시 열어 같은 글이다. 화면이 본 판이 아니면 쓰지 않으며 바탕은 손님 설정이다', async () => {
+  const {s,call}=await composed();
+  const planPath=path.join(s.docs,'사업계획서_v3.docx'),planBefore=await fs.readFile(planPath);
+  const v1=(await snapOf(s)).compose;
+  assert.deepEqual(await call('export',{id:'20990101T000000Z-'+ID(9)}),{ok:false,code:'CHANGED'});
+  assert.deepEqual(await call('export',{}),{ok:false,code:'VALUE'});
+  const r=await call('export',{id:v1.id});
+  assert.equal(r.ok,true);
+  assert.match(r.name,/^사업계획서_v3_솔리오완성_\d{8}-\d{4}\.docx$/);
+  const doc=ox.docxDocument(await fs.readFile(path.join(s.docs,r.name)));
+  assert.ok(doc.paragraphs.some(p=>p.text===v1.pages[0].head),'큰 줄이 실린다');
+  assert.ok(!doc.paragraphs.some(p=>(v1.pages[0].why||[]).includes(p.text)),'까닭은 싣지 않는다');
+  assert.doesNotMatch(doc.xml,/<w:background/);
+  assert.deepEqual(await fs.readFile(planPath),planBefore,'원본은 그대로');
+  assert.deepEqual((await fs.readdir(s.docs)).filter(n=>n.startsWith('.solio-')),[],'임시 파일은 남지 않는다');
+  const sn=await snapOf(s);
+  const bare=v1.pages.filter(p=>p.failed||p.empty||!(p.head||p.lead||(p.body||[]).length||(p.nums||[]).length||(p.tables||[]).length)).length;
+  assert.ok(bare>=1,'시험 판에는 빈 쪽이 하나 있다');
+  assert.equal(r.skipped,bare,'짓지 못한 쪽과 빈 쪽은 빼고 그 수를 알린다');
+  assert.deepEqual([sn.exported.name,sn.exported.versionId,sn.exported.skipped,'path' in sn.exported],[r.name,v1.id,bare,false],'경로는 화면에 보내지 않는다');
+  assert.equal(sn.list.settings.paper,'white','기본은 흰 종이');
+  // 어두운 바탕. 같은 이름이 있으면 덮지 않고 새 이름이다
+  assert.deepEqual(await call('setting',{name:'paper',value:'pink'}),{ok:false,code:'VALUE'});
+  assert.equal((await call('setting',{name:'paper',value:'dark'})).ok,true);
+  const first=await fs.readFile(path.join(s.docs,r.name));
+  const r2=await call('export',{id:v1.id});
+  assert.notEqual(r2.name,r.name);
+  // 같은 분에 저장하면 「-2」를 붙인다. 앞 파일은 그대로다(GPT 4c GA4)
+  if(r2.name.slice(0,-'.docx'.length).startsWith(r.name.slice(0,-'.docx'.length)))assert.equal(r2.name,r.name.replace(/\.docx$/,'-2.docx'));
+  assert.deepEqual(await fs.readFile(path.join(s.docs,r.name)),first);
+  assert.match(ox.docxDocument(await fs.readFile(path.join(s.docs,r2.name))).xml,/<w:background w:color="0B0B0C"\/>/);
+  // 바탕은 짓기 열쇠가 아니다. 지은 판이 「바뀌었습니다」가 되지 않는다
+  assert.equal((await snapOf(s)).compose.stale,false);
+  // 폴더에서 보기는 저장한 파일을 연다
+  assert.deepEqual(await call('reveal-export'),{ok:true});
+  assert.deepEqual(s.revealed.at(-1),path.join(s.docs,r2.name),'마지막에 저장한 파일을 연다(GPT 4c GA5)');
 });

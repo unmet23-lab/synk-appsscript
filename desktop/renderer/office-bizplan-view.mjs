@@ -152,6 +152,10 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     o.append(t, tg);
     return [el('hr', 'sep'), o];
   };
+  /* Word로 저장(설계 14.4 「내보내기의 약속(4c)」): 바탕은 손님 설정이고 흰 종이가 기본이다. 고른 바탕으로 저장한다 */
+  const exportMenu = sc => menu('export', 'Word로 저장',
+    [['흰 종이', 'white', sc.make?.paper !== 'dark', '제출 양식처럼 흰 바탕에 검은 글'], ['어두운 바탕', 'dark', sc.make?.paper === 'dark', '앱처럼 검은 바탕에 밝은 글. 인쇄하면 바탕이 빠져 글이 거의 보이지 않습니다. 제출용은 흰 종이로 저장해 주세요']],
+    'biz-paper', sc, () => { const b = btn('이 바탕으로 저장', 'biz-export', '', 'opt save', !!sc.busy); b.setAttribute('role', 'menuitem'); return [el('hr', 'sep'), b]; });
   const makeMenu = sc => menu('make', sc.make?.use === 'submit' ? '제출본' : '요약본',
     [['요약본', 'summary', sc.make?.use !== 'submit', '발표 · 첫인상용 네 쪽, 기승전결'], ['제출본', 'submit', sc.make?.use === 'submit', '계획서의 장 차례대로 한 쪽씩']], 'biz-use', sc, () => calcSwitch(sc));
   /* 고칠 곳 끝 화면의 만들기 줄: 한 줄 설명, 설정, 만들기.
@@ -252,8 +256,15 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     const why = btn(v.why ? '설명 접기' : '설명 펴기', 'biz-why', '', 'chip');
     bar.append(why, btn('고칠 곳 다시 보기', 'biz-compose-close', '', 'chip'));
     if (v.canUndo) bar.append(btn('되돌리기', 'biz-undo', '', 'chip', !!sc.busy));
-    bar.append(makeMenu(sc), btn('다시 만들기', 'biz-compose', '', 'chip', !!sc.busy || !sc.canCompose));
+    bar.append(makeMenu(sc), btn('다시 만들기', 'biz-compose', '', 'chip', !!sc.busy || !sc.canCompose), exportMenu(sc));
     root.append(bar);
+    // 못 저장한 까닭, 이 판을 저장했으면 이름과 「폴더에서 보기」
+    if (v.exportNote) { const w = el('div', 'cp-saved'); w.append(el('p', '', v.exportNote)); root.append(w); }
+    if (v.exported) {
+      const w = el('div', 'cp-saved'); const t = el('p', '', v.exported.text);
+      if (v.exported.skipped) t.append(el('small', '', v.exported.skipped));
+      w.append(t, btn('폴더에서 보기', 'biz-reveal-export', '', 'chip', !!sc.busy)); root.append(w);
+    }
     if (v.stale) { const w = el('div', 'cp-stale'); w.append(el('p', '', '지은 뒤 고친 곳이나 짓기 설정이 바뀌었습니다.'), btn('다시 만들기', 'biz-compose', '', 'chip', !!sc.busy || !sc.canCompose)); root.append(w); }
     for (const t of v.notes) root.append(el('p', 'cp-note', t));
     const list = el('div', 'cp-pages');

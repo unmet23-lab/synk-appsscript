@@ -15,6 +15,7 @@ const ox=require('./office-ooxml.cjs');
 const ck=require('./office-bizplan-check.cjs');
 const sc=require('./office-bizplan-score.cjs');
 const cp=require('./office-bizplan-compose.cjs');
+const docx=require('./office-bizplan-docx.cjs');
 
 const fail=(code,detail)=>Object.assign(new Error(code),{code,...(detail?{detail}:{})});
 const PLAN_EXT=new Set(['.docx','.md','.txt']);
@@ -133,8 +134,9 @@ function validList(v){
 }
 /* 손님 설정(설계 14.7 유호님 답). 기본값은 추천안. others: 다른 회사 심사위원도 부르기(기본 끔). marks: 표시 방식, 세 단계 ○ △ ✕(기본) 또는 네 단계 ✓ ○ △ ✕(설계 14.3).
    use: 지은 계획서의 쓰임, 요약본 네 쪽(기본) 또는 제출본. calc: 셈한 숫자를 큰 숫자에 넣기(기본 끔, 설계 14.4 「짓기의 약속」) */
-const SETTINGS={others:false,marks:3,use:'summary',calc:false};
-const SETTING_OK={others:v=>typeof v==='boolean',marks:v=>v===3||v===4,use:v=>v==='summary'||v==='submit',calc:v=>typeof v==='boolean'};
+// paper: 내보내는 Word 파일의 바탕(설계 14.7, 4c). 짓기 열쇠와 입력 열쇠에 넣지 않는다
+const SETTINGS={others:false,marks:3,use:'summary',calc:false,paper:'white'};
+const SETTING_OK={others:v=>typeof v==='boolean',marks:v=>v===3||v===4,use:v=>v==='summary'||v==='submit',calc:v=>typeof v==='boolean',paper:v=>v==='white'||v==='dark'};
 /* 심사 기록의 꼴: ○ △ ✕ 표시와 그 기록이 쓴 채점표(rubric). 이 꼴이 아닌 기록(1~5점 개발판, 채점표를 남기기 전 후보)은 예전 판이다.
    두 꼴 모두 커밋 · 배포한 적 없는 작업본에서만 만들어졌다(GPT 검수 3 · 4회차 GA1, 설계 14.3) */
 const SCALE='mark3-rubric';
@@ -241,6 +243,8 @@ async function snapshot({store,member,dept,io}){
       notes:read.notes.map((n,i)=>({...n,key:'n'+i,sourceName:n.source?read.data[n.source-1]?.name||'':'',handoff:n.kind==='unsupported'?ck.handoffText(n):'',choice:own?state.choices?.['n'+i]||null:null}))}:null,
     drafts:own?state.drafts||{}:{},
     saved:own&&state.saved?{name:state.saved.name,at:state.saved.at,skipped:state.saved.skipped||0}:null,
+    // 내보낸 Word 파일(4c). 화면은 같은 판일 때만 보인다. 경로는 본체에만 둔다
+    exported:state.exported?{name:state.exported.name,at:state.exported.at,versionId:state.exported.versionId,skipped:state.exported.skipped||0}:null,
     draft:{chapters:draft.chapters,skipped:draft.skipped,at:draft.at,name:draft.file?path.basename(draft.file.path):null,isPlan:!!draft.file&&!!list.plan&&draft.file.path===list.plan.path,broken:draftBroken,unread:draftUnread,edited:draftEdited},
     planChanged,
     // 이 읽기의 가장 새 심사. 경로는 없다
@@ -450,6 +454,35 @@ async function act(ctx){
         // 경로는 본체에만 둔다. 화면에는 이름과 뺀 수만 보낸다(코드 검수 P3-15)
         return {ok:true,name:res.name,skipped:res.skipped};
       });
+    case 'export':{
+      // 지은 판을 Word 파일로 짓는다(설계 14.4 「내보내기의 약속(4c)」). AI를 부르지 않는다. 화면이 본 판이 지금 판일 때만
+      if(typeof args.id!=='string')return {ok:false,code:'VALUE'};
+      return store.line(member,async()=>{
+        const read=await latestRead(store,f,io);
+        if(!read||!['ok','partial'].includes(read.status))return {ok:false,code:'NOT_FOUND'};
+        const cur=(await composeHistory(store,f,io,read.id))[0]||null;
+        if(!cur||cur.id!==args.id)return {ok:false,code:'CHANGED'};
+        const {paper}=settingsOf(await loadList(store,f).catch(()=>null));
+        let built;
+        try{built=docx.buildDocx(cur.pages,{use:cur.use,paper});}catch{return {ok:false,code:'SAVE'};}
+        if(!built.shown)return {ok:false,code:'EMPTY_PAGES'};
+        // 지은 바이트를 다시 풀어 XML이 바르고 문단 글이 지은 글과 차례까지 같은지 본다
+        try{
+          const again=ox.docxDocument(built.buf);
+          if(!ox.wellFormed(again.xml)||JSON.stringify(again.paragraphs.map(p=>p.text))!==JSON.stringify(built.texts))return {ok:false,code:'SAVE'};
+        }catch{return {ok:false,code:'SAVE'};}
+        const res=await writeBeside(io,read.plan.path,dept.folder,'_솔리오완성_','.docx',built.buf,current);
+        if(!res.ok)return res;
+        // 파일은 이미 섰다. 기록을 남기지 못해도 저장한 이름은 알린다(「폴더에서 보기」만 못 한다, GPT 4c GA3)
+        try{const state=await loadState(store,f);await saveState({...state,exported:{name:res.name,path:res.path,at:Date.now(),versionId:cur.id,skipped:built.skipped}});}catch{}
+        return {ok:true,name:res.name,skipped:built.skipped};
+      });
+    }
+    case 'reveal-export':{
+      const state=await loadState(store,f);
+      if(!state.exported?.path)return {ok:false,code:'NOT_FOUND'};
+      return ctx.reveal?ctx.reveal(state.exported.path):{ok:false,code:'NOT_AVAILABLE'};
+    }
     case 'reveal':{
       const state=await loadState(store,f);
       if(!state.saved?.path)return {ok:false,code:'NOT_FOUND'};
@@ -653,17 +686,25 @@ async function saveCopy({read,state,io,fallbackDir,now=Date.now(),current=()=>tr
     for(const e of edits)raw=raw.slice(0,e.at)+e.text+raw.slice(e.end);
     out=Buffer.from(raw,'utf8');
   }
-  // 파일 이름의 시각은 이 PC의 시각으로 쓴다. 세계 표준시로 찍혀 아홉 시간 어긋나던 것(11-23 앱 창 확인)
+  const res=await writeBeside(io,read.plan.path,fallbackDir,'_솔리오고침_',path.extname(read.plan.path),out,current,now);
+  return res.ok?{...res,skipped}:res;
+}
+/* 원본 옆에 새 이름으로 쓴다. 임시 이름으로 쓰고 하드 링크로 이름을 붙인다. 원본 폴더에 쓸 수 없거나 없으면 부서 폴더다.
+   이름은 <원래 이름><tag><YYYYMMDD-HHmm><ext>이고, 파일 이름의 시각은 이 PC의 시각이다(세계 표준시로 찍혀 아홉 시간 어긋나던 것, 11-23 앱 창 확인) */
+async function writeBeside(io,planPath,fallbackDir,tag,ext,out,current=()=>true,now=Date.now()){
   const t=new Date(now),two=n=>String(n).padStart(2,'0');
-  const ext=path.extname(read.plan.path),base=path.basename(read.plan.path,ext)+'_솔리오고침_'+t.getFullYear()+two(t.getMonth()+1)+two(t.getDate())+'-'+two(t.getHours())+two(t.getMinutes());
-  for(const dir of [path.dirname(read.plan.path),fallbackDir].filter(Boolean)){
+  const base=path.basename(planPath,path.extname(planPath))+tag+t.getFullYear()+two(t.getMonth()+1)+two(t.getDate())+'-'+two(t.getHours())+two(t.getMinutes());
+  for(const dir of [path.dirname(planPath),fallbackDir].filter(Boolean)){
     const temp=path.join(dir,'.solio-'+randomUUID()+'.tmp');
     try{
       const handle=await io.open(temp,'wx',0o600);
       try{await handle.writeFile(out);await handle.sync();}finally{await handle.close();}
       const done=await linkUnique(io,temp,dir,base,ext,current);
-      return {ok:true,...done,skipped};
-    }catch(e){if(e.code==='AUTH_CHANGED')return {ok:false,code:'AUTH_CHANGED'};if(!['EACCES','EPERM','EROFS'].includes(e.code))return {ok:false,code:'SAVE'};}
+      return {ok:true,...done};
+    }catch(e){
+      // 원본 폴더에서 어떤 까닭으로든 쓰지 못하면(권한, 없는 폴더, 하드 링크와 복사를 못 하는 USB 등) 부서 폴더로 넘어간다(GPT 4c GA2)
+      if(e.code==='AUTH_CHANGED')return {ok:false,code:'AUTH_CHANGED'};
+    }
     finally{await io.rm(temp,{force:true}).catch(()=>{});}
   }
   return {ok:false,code:'SAVE'};
