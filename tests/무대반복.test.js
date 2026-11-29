@@ -437,3 +437,14 @@ test('⑯ 돌림 판 끝 줄 「같음」 — 게시결과로 세 갈래(나간 
     assert.deepEqual(m.findings.filter((f) => f.code === 'ending-similar').map((f) => f.where), ['lab-ru-rutube · lab-kz-tiktok']);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('고정 엔딩(11-27 완전 초보 개편)은 끝 줄 겹침으로 세지 않고 그 앞 한마디만 견준다', () => {
+  const r = require('../tools/무대반복.js');
+  assert.equal(r.isFixedEnding('AI 활용은, synkbrief에서'), true);
+  assert.equal(r.isFixedEnding('AI로 만드는 건, yuhobuilds에서'), true);
+  assert.equal(r.isFixedEnding('사진 한 장이면 퀴즈 다섯 문제'), false);
+  const same = r.closestEnding(['AI 활용은, synkbrief에서'], ['AI 활용은, synkbrief에서']);
+  assert.equal(same.score, 0);
+  const real = r.closestEnding(['AI 활용은, synkbrief에서', '그대로 붙여 쓸 요청문은 캡션에 있어요'], ['AI 활용은, synkbrief에서', '그대로 붙여 쓸 요청문은 캡션에 있어요']);
+  assert.equal(real.score, 1);
+});

@@ -156,8 +156,18 @@ function versionTextFile(bundle, raw) {
 }
 
 // 우리 끝 줄 목록과 지난 편 끝 줄 목록에서 가장 닮은 한 쌍
+// 고정 엔딩(11-27 완전 초보 개편 — 12-01 칸부터 synkbrief · yuhobuilds 모든 편의 마지막 2초가 같은 말이다)은 일부러 같으니 견주지 않는다.
+// 그 앞의 마지막 한마디만 지난 두 편과 견준다(제작 절차 「완전 초보 개편」). 끝 0.3초 앞 화면이 엔딩뿐이면 화면 쪽 끝 줄은 비고,
+// 나레이션 마지막 줄 · 준비.json 「끝줄」로 본다.
+const FIXED_ENDINGS = ['AI 활용은, synkbrief에서', 'AI로 만드는 건, yuhobuilds에서'];
+function isFixedEnding(text) {
+  return FIXED_ENDINGS.some((f) => similar(f, text) >= LINE_SAME);
+}
+
 function closestEnding(ours, theirs) {
   let best = { score: 0, ours: null, theirs: null };
+  ours = [].concat(ours || []).filter((t) => !isFixedEnding(t));
+  theirs = [].concat(theirs || []).filter((t) => !isFixedEnding(t));
   for (const a of ours) for (const b of theirs) {
     const score = similar(a, b);
     if (score > best.score) best = { score, ours: a, theirs: b };
@@ -481,4 +491,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { stageOf, greetSec, repeatFindings, previousOf, episodes, stageVerdict, similar, core, screenEnding, narrationEnding, closestEnding, versionEnding, versionTextFile, linesOfImage, mad, STAGE_SAME, LINE_SAME, LINE_NEAR };
+module.exports = { isFixedEnding, FIXED_ENDINGS, stageOf, greetSec, repeatFindings, previousOf, episodes, stageVerdict, similar, core, screenEnding, narrationEnding, closestEnding, versionEnding, versionTextFile, linesOfImage, mad, STAGE_SAME, LINE_SAME, LINE_NEAR };
