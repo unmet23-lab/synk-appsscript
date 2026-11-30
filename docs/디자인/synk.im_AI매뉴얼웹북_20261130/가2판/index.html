@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 매뉴얼 구매자 안내 · 가 2판</title>
+<style>
+/*FONTS*/
+/* 가 「띠지」 2판(2026-11-30). 책은 블렌더로 구운 사진이고, 매주 바뀌는 것은 띠지 사진 한 장이다.
+   글자 역할표
+   · 판결 제목(쪽에 하나) — 명조 500 · 60/34px · 자간 -0.035em · 행간 1.16
+   · 구역 제목 — 명조 500 · 36/27px · -0.03em · 1.25
+   · 항목 제목 — SUIT 700 · 22/20px · -0.02em · 1.4
+   · 본문 — SUIT 400 · 18/17px · -0.01em · 1.75
+   · 머리 줄(호수 · 날짜 · 항목 이름) — SUIT 600 · 15px
+   · 열람 코드 값만 DM Mono. 고정폭 꼬리표 · 대괄호 · 자간 넓힌 작은 글 · 제목 속 색 낱말은 쓰지 않는다.
+   색 역할표: 먹(글) · 종이(읽는 면) · 책 천의 초록(구역 바탕) · 판결 색(띠지와 지난 띠지 견본에만) */
+:root{--ink:#1D1C17;--ink2:rgba(29,28,23,.76);--ink3:rgba(29,28,23,.6);--paper:#EFE8D8;--paper2:rgba(239,232,216,.8);--paper3:rgba(239,232,216,.6);
+  --cloth:#2B3428;--cloth2:#242C21;--line:rgba(239,232,216,.16);--linen:#D9CDB7;
+  --serif:'SYNK Serif','Noto Serif KR',serif;--sans:'SYNK Sans',system-ui,sans-serif;--mono:'SYNK Mono',ui-monospace,monospace;--ease:cubic-bezier(.2,.7,.2,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d7d2c8;font-family:var(--sans);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+
+/* 보는 띠(시안 고르기용 — 화면 밖) */
+.rv{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 16px;background:#16161a;color:#e8e6e1;font:500 13px/1 var(--sans)}
+.rv b{font-weight:700;margin-right:4px}
+.rv .g{display:flex;gap:4px}
+.rv button{padding:7px 11px;border-radius:6px;background:#2a2a30;color:#c9c7c1}
+.rv button[aria-pressed="true"]{background:#e8e6e1;color:#16161a}
+.rv small{color:#8d8b86;font-size:12px}
+.frame{margin:0 auto;transition:max-width .3s}
+.frame.phone{max-width:390px;margin:24px auto;box-shadow:0 30px 80px -30px rgba(0,0,0,.5);border-radius:28px;overflow:hidden}
+.stage{container-type:inline-size;background:var(--cloth)}
+
+/* ── 첫 화면: 사진이 곧 바탕. 오른쪽 리넨 자리에 글이 앉는다 ── */
+.hero{position:relative;width:100%;height:clamp(620px,56.25cqi,940px);overflow:hidden;background:var(--linen);color:var(--ink)}
+.hero .ph{position:absolute;inset:0}
+.hero .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:30% 50%}
+.hero .ph .tall{display:none}
+.hero .band{opacity:0}
+.hero .band.on{opacity:1}
+/* 띠지가 책등(왼쪽)부터 앞표지 끝까지 감긴다. 걷히는 구간은 사진 속 책의 폭(가로 판 18~56% · 세로 판 6~94%)만 */
+.hero .band.wrap{animation:wrap 1.1s cubic-bezier(.45,.05,.25,1) both}
+.hero .band.tall.wrap{animation-name:wrap-tall}
+@keyframes wrap{from{clip-path:inset(0 82% 0 0)}to{clip-path:inset(0 44% 0 0)}}
+@keyframes wrap-tall{from{clip-path:inset(0 94% 0 0)}to{clip-path:inset(0 6% 0 0)}}
+.hero .band.swap{transition:opacity .5s var(--ease)}
+.top{position:absolute;z-index:2;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:30px clamp(22px,4cqi,60px)}
+.top .mark{font:800 21px/1 var(--sans);letter-spacing:-.03em}
+.top span{font:600 14px/1 var(--sans);color:var(--ink2)}
+.say{position:absolute;z-index:2;left:calc(54% + 44px);right:clamp(28px,5cqi,80px);top:50%;transform:translateY(-46%)}
+.kick{font:600 15px/1.4 var(--sans);color:var(--ink2);letter-spacing:-.005em}
+.say h1{margin-top:18px;font:500 clamp(40px,3.9cqi,56px)/1.17 var(--serif);letter-spacing:-.035em;text-wrap:balance;word-break:keep-all}
+.say p{margin-top:22px;max-width:25em;font:400 18px/1.75 var(--sans);letter-spacing:-.01em;color:var(--ink2);text-wrap:pretty;word-break:keep-all}
+.say .next{display:inline-flex;align-items:center;gap:12px;margin-top:32px;height:54px;padding:0 24px;border-radius:8px;background:var(--ink);color:var(--paper);font:700 16px/1 var(--sans);text-decoration:none;transition:transform .2s var(--ease)}
+.say .next:hover{transform:translateY(-1px)}
+.say .next svg{width:14px;height:14px}
+.fade-in{animation:rise .7s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* 열람 코드 */
+.code{margin-top:32px;max-width:470px}
+.code label{display:block;font:700 15px/1 var(--sans);margin-bottom:12px}
+.code .row{display:flex;gap:8px}
+.code input{flex:1;min-width:0;height:60px;padding:0 18px;border-radius:8px;border:1px solid rgba(29,28,23,.22);background:rgba(250,246,238,.72);font:500 20px/1 var(--mono);letter-spacing:.06em;color:var(--ink);outline:none;transition:border-color .2s,background .2s}
+.code input::placeholder{font:500 17px/1 var(--sans);letter-spacing:-.01em;color:rgba(29,28,23,.45)}
+.code input:focus{border-color:var(--ink);background:#faf6ee}
+.code button{height:60px;padding:0 30px;border-radius:8px;background:var(--ink);color:var(--paper);font:700 17px/1 var(--sans)}
+.code .hint{margin-top:12px;font:500 14px/1.5 var(--sans);color:var(--ink3)}
+
+/* ── 책 천 구역 ── */
+.sec{padding:clamp(64px,8cqi,112px) clamp(22px,4cqi,60px);color:var(--paper)}
+.sec+.sec{padding-top:0}
+.sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:20px;padding-bottom:26px;border-bottom:1px solid var(--line)}
+.sec-h h2{font:500 clamp(27px,2.6cqi,36px)/1.25 var(--serif);letter-spacing:-.03em}
+.sec-h span{font:600 15px/1 var(--sans);color:var(--paper3);white-space:nowrap}
+.todo{display:grid;grid-template-columns:1fr 1.15fr;gap:0 clamp(32px,5cqi,80px);padding-top:36px}
+.todo .lb{font:600 15px/1.4 var(--sans);color:var(--paper3)}
+.todo h3{margin-top:12px;font:700 22px/1.4 var(--sans);letter-spacing:-.02em}
+.todo p{margin-top:12px;font:400 17px/1.75 var(--sans);letter-spacing:-.01em;color:var(--paper2);word-break:keep-all}
+.sheet{margin-top:20px;padding:22px 24px;border-radius:6px;background:var(--paper);color:var(--ink);font:400 16px/1.8 var(--sans);white-space:pre-wrap;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 18px 30px -24px rgba(0,0,0,.6)}
+.cp{display:inline-flex;align-items:center;gap:8px;margin-top:14px;height:46px;padding:0 18px;border-radius:8px;background:rgba(239,232,216,.1);color:var(--paper);font:700 15px/1 var(--sans);transition:background .2s}
+.cp:hover{background:rgba(239,232,216,.18)}
+.cp svg{width:15px;height:15px}
+.past{list-style:none}
+.past li{display:grid;grid-template-columns:88px 96px 1fr auto;gap:28px;align-items:center;padding:18px 0;border-bottom:1px solid var(--line)}
+.thumb{width:88px;height:88px;border-radius:6px;overflow:hidden;background:var(--linen)}
+.thumb img{width:100%;height:100%;object-fit:cover;object-position:52% 58%;transform:scale(1.55)}
+.past .d{font:600 15px/1.4 var(--sans);color:var(--paper3);font-variant-numeric:tabular-nums}
+.past b{font:500 22px/1.4 var(--serif);letter-spacing:-.025em;font-weight:500}
+.past .v{font:600 15px/1 var(--sans);color:var(--paper2);white-space:nowrap}
+.foot{display:flex;justify-content:space-between;gap:16px;padding:30px clamp(22px,4cqi,60px) 36px;background:var(--cloth2);color:var(--paper3);font:500 14px/1.5 var(--sans)}
+
+/* ── 휴대폰 폭: 세로 사진이 위, 글은 그 아래 리넨 면에 ── */
+/* 1100px 아래: 사진이 위, 글은 그 아래 리넨 면에. 600px 아래는 세로 사진 */
+@container (max-width:1099px){
+  .hero{height:auto;display:flex;flex-direction:column}
+  .hero .ph{position:relative;inset:auto;aspect-ratio:3/2;flex:none}
+  .hero .ph img{object-position:22% 50%}
+  .hero .ph::after{content:"";position:absolute;left:0;right:0;bottom:0;height:22%;background:linear-gradient(to bottom,rgba(217,205,183,0),var(--linen))}
+  .say{position:relative;left:auto;right:auto;top:auto;transform:none;max-width:720px;padding:0 clamp(22px,5cqi,48px) 52px;margin-top:-12px}
+}
+@container (max-width:599px){
+  .hero .ph{aspect-ratio:1/1.04}   /* 세로 사진의 아래 바닥을 잘라 글을 책 가까이 올린다 */
+  .hero .ph .wide{display:none}.hero .ph .tall{display:block}
+  .hero .ph img{object-position:50% 40%}
+  .hero .ph::after{height:12%}
+  .say{padding:0 22px 44px}
+  .say h1{font-size:34px;margin-top:14px}
+  .say p{font-size:17px;margin-top:16px}
+}
+@container (max-width:759px){
+  .top{padding:20px 22px}.top span{font-size:13px}
+  .code .row{flex-direction:column}.code input{flex:none;width:100%;height:58px}.code button{width:100%;height:58px}
+  .sec-h{flex-direction:column;align-items:flex-start;gap:10px}
+  .todo{grid-template-columns:1fr;gap:44px}
+  .todo h3{font-size:20px}
+  .past li{grid-template-columns:64px 1fr;gap:4px 16px;padding:16px 0}
+  .thumb{width:64px;height:64px;grid-row:span 2}
+  .past b{font-size:19px;grid-column:2}
+  .past .v{display:none}
+  .foot{flex-direction:column}
+}
+@media (prefers-reduced-motion:reduce){.hero .band.wrap,.fade-in{animation:none}}
+</style>
+</head>
+<body>
+<div class="rv" role="toolbar" aria-label="시안 보기">
+  <span><b>가 2판</b></span>
+  <span class="g" id="pick-s"><button data-s="gate">코드 넣기 전</button><button data-s="open">이번 주</button></span>
+  <span class="g" id="pick-l"><button data-l="watch">지켜보세요</button><button data-l="change">바꾸세요</button><button data-l="keep">그대로 두세요</button></span>
+  <span class="g" id="pick-w"><button data-w="wide">넓게</button><button data-w="phone">휴대폰 390</button></span>
+  <small>글은 시험 자료 · 표지는 실제 표지를 받기 전의 자리 그림</small>
+</div>
+<div class="frame" id="frame"><div class="stage" id="stage"></div></div>
+<!--IMGS-->
+<script>
+{
+const IMG = window.IMGS || {};
+const pic = (shape, key) => IMG[`${shape}_${key}`] || `그림/${shape}_${key}.webp`;
+const BOOK = '실전 AI & 바이브 코딩 매뉴얼';
+const COLOR = { watch: '#F3C443', change: '#EE5A40', keep: '#5FA640' };
+const LABEL = { watch: '지켜보세요', change: '바꾸세요', keep: '그대로 두세요' };
+const NOW = {
+  watch: { head: '쓰던 AI 구독은 한 주 더 지켜보세요.', body: '요금표만 바뀌었고 쓰는 방법은 그대로입니다. 결제일이 다음 주라 지금 바꿀 까닭이 없습니다.' },
+  change: { head: '작업 폴더 규칙 파일을 새 판으로 바꾸세요.', body: '규칙 파일을 읽는 방식이 바뀌어 옛 판은 다음 주부터 일부가 무시됩니다. 스타터 킷의 새 판으로 바꾸는 데 5분이면 됩니다.' },
+  keep: { head: '이번 주는 작업실을 그대로 두세요.', body: '이번 주에는 바꿀 만한 변화가 없습니다. 책 3장의 순서대로 하던 일을 이어 가시면 됩니다.' },
+};
+const WEEK = { date: '12월 21일 월요일', no: 3,
+  waste: { name: '글자 수 늘려 주는 래퍼 서비스', why: '쓰고 있는 채팅 서비스의 긴 글 기능을 다시 파는 것입니다. 책 5장의 긴 글 지시문을 그대로 쓰세요.' },
+  recipe: { title: '상세페이지 첫 화면 세 줄 뽑기', when: '판매 쪽 첫 화면 글이 길어질 때', prompt: '아래 상품 설명을 읽고 첫 화면에 둘 세 줄을 써 줘.\n1. 누가 사는지\n2. 사면 무엇이 달라지는지\n3. 지금 사야 하는 까닭' } };
+const PAST = [
+  { date: '12월 14일', no: 2, light: 'change', head: '작업 폴더 규칙 파일을 새 판으로 바꾸세요.' },
+  { date: '12월 7일', no: 1, light: 'keep', head: '이번 주는 작업실을 그대로 두세요.' },
+];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const COPY = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.2" y="5.2" width="8.3" height="8.3" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.8 3.4V3.2c0-.9-.7-1.6-1.6-1.6H4.2c-.9 0-1.6.7-1.6 1.6v5c0 .9.7 1.6 1.6 1.6h.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+const state = { s: 'open', l: 'watch', w: 'wide' };
+let prev = null;
+
+function hero() {
+  const open = state.s === 'open', L = state.l;
+  const alt = open ? `『${BOOK}』 책 사진. 이번 주 안내: ${LABEL[L]}` : `『${BOOK}』 책 사진`;
+  const bands = Object.keys(COLOR).map(k => `<img class="band wide${open && k === L ? ' on' : ''}" data-k="${k}" src="${pic('wide', 'band_' + k)}" alt=""><img class="band tall${open && k === L ? ' on' : ''}" data-k="${k}" src="${pic('tall', 'band_' + k)}" alt="">`).join('');
+  const say = open
+    ? `<p class="kick">${WEEK.date} · 이번 주 안내</p><h1>${esc(NOW[L].head)}</h1><p>${esc(NOW[L].body)}</p><a class="next" href="#todo">이번 주에 할 일 두 가지 ${ARROW}</a>`
+    : `<p class="kick">『${BOOK}』 구매자 전용</p><h1>AI 도구, 이번 주에<br>바꿀 것만 알려 드려요.</h1><p>책을 산 분께 매주 월요일 아침, 바꿀 것과 그대로 둘 것을 한 줄로 알려 드립니다.</p>
+       <form class="code" onsubmit="return false"><label for="code">열람 코드</label><div class="row"><input id="code" placeholder="책 부록 2에 있는 12자리" autocomplete="off" spellcheck="false"><button type="button" data-open>열기</button></div><p class="hint">0 · O · 1 · I · L은 쓰지 않아요.</p></form>`;
+  return `<header class="hero"><div class="ph" role="img" aria-label="${esc(alt)}"><img class="wide" src="${pic('wide', 'base')}" alt=""><img class="tall" src="${pic('tall', 'base')}" alt="">${bands}</div>
+    <div class="top"><span class="mark">synk</span><span>구매자 전용</span></div>
+    <div class="say">${say}</div></header>`;
+}
+
+function body() {
+  if (state.s !== 'open') return '';
+  return `<section class="sec" id="todo"><div class="sec-h"><h2>이번 주에 할 일 두 가지</h2><span>${WEEK.date} 안내</span></div>
+      <div class="todo"><div><p class="lb">결제하지 않아도 되는 것</p><h3>${esc(WEEK.waste.name)}</h3><p>${esc(WEEK.waste.why)}</p></div>
+      <div><p class="lb">AI에 붙여 넣는 지시문 · ${esc(WEEK.recipe.when)}</p><h3>${esc(WEEK.recipe.title)}</h3><div class="sheet">${esc(WEEK.recipe.prompt)}</div><button class="cp" data-copy="${esc(WEEK.recipe.prompt)}">${COPY}<span>지시문 복사</span></button></div></div></section>
+    <section class="sec"><div class="sec-h"><h2>지난 안내</h2><span>매주 월요일 아침에 새로 올라옵니다</span></div>
+      <ul class="past">${PAST.map(w => `<li><span class="thumb" aria-hidden="true"><img src="${pic('tall', 'band_' + w.light)}" alt="" loading="lazy"></span><span class="d">${w.date}</span><b>${esc(w.head)}</b><span class="v">${LABEL[w.light]}</span></li>`).join('')}</ul></section>`;
+}
+
+function render() {
+  const stage = document.getElementById('stage');
+  document.getElementById('frame').classList.toggle('phone', state.w === 'phone');
+  const wrap = prev && prev.s === 'gate' && state.s === 'open';
+  const swap = prev && prev.s === 'open' && state.s === 'open' && prev.l !== state.l;
+  if (swap) {   // 판결만 바뀌면 띠지 사진만 갈아 끼운다
+    stage.querySelectorAll('.band').forEach(b => { b.classList.add('swap'); b.classList.toggle('on', b.dataset.k === state.l); });
+    const say = stage.querySelector('.say'); say.querySelector('h1').textContent = NOW[state.l].head; say.querySelector('h1+p').textContent = NOW[state.l].body;
+    say.classList.remove('fade-in'); void say.offsetWidth; say.classList.add('fade-in');
+  } else {
+    stage.innerHTML = hero() + body() + `<footer class="foot"><span>© 2026 SYNK</span><span>개인정보처리방침 · 이용약관</span></footer>`;
+    if (wrap) { stage.querySelectorAll('.band.on').forEach(b => { b.classList.add('wrap'); b.addEventListener('animationend', () => b.classList.remove('wrap'), { once: true }); }); stage.querySelector('.say').classList.add('fade-in'); }
+  }
+  for (const [id, key] of [['pick-s', 's'], ['pick-l', 'l'], ['pick-w', 'w']])
+    document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[key] === state[key])));
+  prev = { ...state };
+}
+function set(p) { Object.assign(state, p); render(); }
+for (const [id, key] of [['pick-s', 's'], ['pick-l', 'l'], ['pick-w', 'w']])
+  document.getElementById(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) set({ [key]: b.dataset[key] }); });
+document.getElementById('stage').addEventListener('click', e => {
+  if (e.target.closest('[data-open]')) { set({ s: 'open' }); return; }
+  const c = e.target.closest('[data-copy]');
+  if (c) { const t = c.querySelector('span'); navigator.clipboard?.writeText(c.dataset.copy).catch(() => {}); t.textContent = '복사했어요'; setTimeout(() => { t.textContent = '지시문 복사'; }, 1800); }
+});
+const q = new URLSearchParams(location.search);
+if (q.get('s')) state.s = q.get('s'); if (q.get('l')) state.l = q.get('l'); if (q.get('w')) state.w = q.get('w');
+render();
+}
+</script>
+</body>
+</html>
