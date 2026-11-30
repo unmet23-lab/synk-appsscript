@@ -146,7 +146,7 @@ async function gatherEarlier(wanted, manifest, seen) {
     if (!taken.has(k) && !manifest.nodes.has(k)) { taken.add(k); extra.push({ selector: got.e.selector, name: got.node.name, size: got.node.size, backupAt: got.e.at }); }
     return true;
   };
-  for (const rel of paths) {
+  for (const [position, rel] of paths.entries()) {
     const k = rel.toLowerCase();
     if (manifest.nodes.get(k)?.type === 'file') continue;
     const kind = (await first(rel))?.node.type;
@@ -159,7 +159,7 @@ async function gatherEarlier(wanted, manifest, seen) {
         if (!knows(e, rel) && !unreadUnder(e.only, rel)) continue;
         const h = await had(e);
         let candidates;
-        if (folderKeys.size === 1) {
+        if (folderKeys.size === 1 || (position === paths.length - 1 && !indexes.has(h))) {
           candidates = h.nodes.values();
         } else {
           requested ??= new Set(paths.map(name => name.toLowerCase()));
