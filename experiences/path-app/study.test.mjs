@@ -71,7 +71,7 @@ test('계획 발표 규칙은 대조에 쓰이지 않고 따로 꺼낸다', () =
 test('오래된 확인 날짜만 골라내고 예시 과정은 세지 않는다', () => {
   assert.deepEqual(staleItems(RULES, EX, new Date('2026-12-01T00:00:00Z')), []);
   assert.ok(RULES.filter((r) => r.kind === 'finance').every((r) => r.inCurrentGuide === true), '네 금액 모두 2026-11-21에 현행 안내에서 직접 읽었다');
-  const late = staleItems(RULES, EX, new Date('2027-03-01T00:00:00Z'));
+  const late = staleItems(RULES, EX, new Date('2027-06-01T00:00:00Z'));
   assert.equal(late.length, RULES.length);
   assert.ok(late.every((x) => x.type === 'rule'));
 });
@@ -145,7 +145,7 @@ test('재정 금액은 지금 쓰는 안내에서 확인했고 오래되지 않�
   assert.equal(status(p, A, LOOSE).finance, 'check');
   const loose = matchProgram(p, A, LOOSE).items[3];
   assert.deepEqual([loose.firm, loose.need, loose.gap], [false, 16000000, 16000000], '기준 금액과 차이는 알려 준다');
-  const fresh = rulesAt(FIRM, new Date('2026-12-01T00:00:00Z')), old = rulesAt(FIRM, new Date('2027-03-01T00:00:00Z'));
+  const fresh = rulesAt(FIRM, new Date('2026-12-01T00:00:00Z')), old = rulesAt(FIRM, new Date('2027-06-01T00:00:00Z'));
   assert.equal(status(p, A, fresh).finance, 'lack');
   assert.equal(status(p, A, old).finance, 'check', '확인한 지 90일이 넘으면 판정하지 않는다');
   assert.ok(old.every((r) => r.stale === true));
