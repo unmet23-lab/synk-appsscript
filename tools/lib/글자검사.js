@@ -25,6 +25,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { ocrFolder: 글자인식 } = require('./글자인식.js');
+const 기준캐시 = require('./기준프레임캐시.js');
 const 프로필 = require('./현지화프로필.js');
 const 판본글 = require('./판본글.js');
 
@@ -502,11 +503,24 @@ function 밀기필터(밀림 = 0) {
 const 표본필터 = (밀림 = 0) => `${밀기필터(밀림)}fps=${1 / 간격}${밀림 > 0 ? ':start_time=0' : ''}`;
 
 /** 회색 반쪽 해상도 프레임(0.5초마다) — 밀림(초)을 주면 그만큼 시간축을 민 프레임 */
-function 회색프레임(video, 밀림 = 0) {
-  const r = ffmpeg(['-i', video, '-vf', `${표본필터(밀림)},scale=${반폭}:${반높이}:flags=area,format=gray`, '-f', 'rawvideo', '-'], '회색 프레임');
+function 영상읽기(video, 대상, 핸들, 실행) {
+  if (대상?.[핸들] !== undefined && !대상.경로만) {
+    try { return 실행('fd:', { stdio: [대상[핸들], 'pipe', 'pipe'] }); }
+    catch { 대상.경로만 = true; } // fd 입력을 못 여는 ffmpeg는 원래 경로에서 검사한다.
+  }
+  return 실행(video, {});
+}
+
+function 회색프레임(video, 밀림 = 0, 대상) {
+  const r = 영상읽기(video, 대상, 'grayFd', (입력, 설정) =>
+    ffmpeg(['-i', 입력, '-vf', `${표본필터(밀림)},scale=${반폭}:${반높이}:flags=area,format=gray`, '-f', 'rawvideo', '-'], '회색 프레임', 설정));
+  return 회색표본(r.stdout);
+}
+
+function 회색표본(raw) {
   const 크기 = 반폭 * 반높이;
-  const n = Math.floor(r.stdout.length / 크기);
-  return { n, at: (i) => r.stdout.subarray(i * 크기, (i + 1) * 크기) };
+  const n = Math.floor(raw.length / 크기);
+  return { raw, n, at: (i) => raw.subarray(i * 크기, (i + 1) * 크기) };
 }
 
 /** 차이 덩어리 — 판본 프레임 a가 기준 프레임들과 모두 다른 화소(문턱 48)를 3칸 팽창해 이은 덩어리. 1080×1920 좌표.
@@ -719,43 +733,87 @@ function 기준상자모으기(읽은들, i) {
  *  기준밀림[k](초) — 기준 판 k를 시간축에서 미는 값(이 판의 인사 길이 − 기준 판의 인사 길이, 렌더.json 「인사초」). 안 밀면 인사가 있는 판은
  *  모든 프레임이 인사 길이만큼 어긋난 기준 프레임과 견줘져, 정본의 그림을 글로 읽은 OCR 헛글이 「정본과 같은 화소」로 내려가지 못한다(11-12 「미안 · 죄송합니다」
  *  영어권 넷 ← 몽골판: 5.5~10초 몽글 몸 · 원두 분쇄기가 실행마다 다른 판본에서 「단추가림」 고칠 것). */
-function 프레임검사({ 영상, 기준 = [], 기준밀림 = [], 인사초 = 0, 언어p, 플랫폼 = null, 밖 }) {
+function 프레임검사(옵션) {
+  try { return 프레임검사한번(옵션); } catch (e) {
+    if (e.code !== 'SYNK_REFERENCE_CHANGED') throw e;
+    return 프레임검사한번(옵션);
+  }
+}
+
+function 프레임검사한번({ 영상, 기준 = [], 기준밀림 = [], 인사초 = 0, 언어p, 플랫폼 = null, 밖 }) {
   fs.mkdirSync(밖, { recursive: true });
   for (const f of fs.readdirSync(밖)) if (/^좁은여백_/.test(f)) fs.rmSync(path.join(밖, f), { force: true });
   const 정보 = 길이(영상);
   const out = [];
   if (정보.폭 && (정보.폭 !== 1080 || 정보.높이 !== 1920)) out.push(찾음(확인, '해상도', `영상이 ${정보.폭}×${정보.높이}다 — 안전 영역은 1080×1920 기준으로 늘려 본다`));
   const 판 = 회색프레임(영상);
-  const 기준들 = 기준.map((v, k) => ({ 파일: v, 밀림: Number(기준밀림[k]) || 0, f: 회색프레임(v, Number(기준밀림[k]) || 0) }));
-  for (const b of 기준들) if (Math.abs(b.f.n - 판.n) > 1) out.push(찾음(확인, '기준길이', `기준 영상 ${path.basename(b.파일)}의 길이가 다르다(프레임 ${b.f.n} ↔ ${판.n}) — 같은 정본에서 렌더한 판이 아니면 차이가 엉뚱하게 잡힌다`));
-  const n = Math.min(판.n, ...기준들.map((b) => b.f.n));
   // OCR — 판본(믿을 만한 언어만) · 기준(모든 기준 판, 넘은 자리 가르기용). 첫째 기준만 읽으면 틀이 다른 판이 첫째일 때(화날때 영어 판본의
   // 기본 기준은 MN + BR — 몽골판은 첫 화면 꼴이 다르다) 같은 틀 둘째 기준에 있는 정본 글 자리(한글 딱지 · 게이지 이름표 · 말풍선 끝)를 못 덮는다(11-11).
   const ocr방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-글자검사-ocr-'));
-  let 판OCR = null, 기준OCR = null;
+  const 지문 = 기준.length ? 기준캐시.도구지문() : null;
+  const 프레임크기 = 반폭 * 반높이;
+  const 원본들 = [], 열린기준 = [], 보관할것 = [];
+  const 기준확인 = () => {
+    for (const [k, 원본] of 원본들.entries()) {
+      if (!기준캐시.같은원본(원본, 열린기준[k])) throw 기준캐시.변경오류(원본.입력);
+    }
+  };
+  let 기준들, 판OCR = null, 기준OCR = null;
   try {
-    const 뽑기 = (video, sub, 밀림 = 0) => {
-      const d = path.join(ocr방, sub);
-      fs.mkdirSync(d, { recursive: true });
-      ffmpeg(['-i', video, '-vf', 표본필터(밀림), '-q:v', '3', path.join(d, 'f%04d.jpg')], `${sub} 프레임`);
-      return 글자인식(d).sort((a, b) => a.name.localeCompare(b.name)).map(OCR상자);
+    for (const 파일 of 기준) 원본들.push(기준캐시.원본기록(파일));
+    기준들 = 기준.map((파일, k) => {
+      const 밀림 = Number(기준밀림[k]) || 0;
+      const 캐시 = 기준캐시.준비(파일, 표본필터(밀림), 지문, 프레임크기, undefined, 원본들[k]);
+      열린기준.push(캐시);
+      const f = 캐시.기록 ? 회색표본(캐시.기록.gray) : 회색프레임(파일, 밀림, 캐시);
+      return { 파일, 밀림, 캐시, f };
+    });
+    for (const b of 기준들) if (Math.abs(b.f.n - 판.n) > 1) out.push(찾음(확인, '기준길이', `기준 영상 ${path.basename(b.파일)}의 길이가 다르다(프레임 ${b.f.n} ↔ ${판.n}) — 같은 정본에서 렌더한 판이 아니면 차이가 엉뚱하게 잡힌다`));
+    const 뽑기 = (video, sub, 밀림 = 0, 대상) => {
+      const d = 영상읽기(video, 대상, 'ocrFd', (입력, 설정) => {
+        const 방 = path.join(ocr방, 대상?.경로만 ? '경로' : '', sub);
+        fs.mkdirSync(방, { recursive: true });
+        try {
+          ffmpeg(['-i', 입력, '-vf', 표본필터(밀림), '-q:v', '3', path.join(방, 'f%04d.jpg')], `${sub} 프레임`, 설정);
+        } catch (e) {
+          if (입력 === 'fd:') fs.rmSync(방, { recursive: true, force: true });
+          throw e;
+        }
+        return 방;
+      });
+      const 그림 = 글자인식(d).sort((a, b) => a.name.localeCompare(b.name));
+      const 연속 = 그림.every((g, i) => g.name === `f${String(i + 1).padStart(4, '0')}.jpg`);
+      return { 상자: 그림.map(OCR상자), 연속 };
     };
     if (!언어p || 언어p.글자인식?.쓸만함 !== false) {
-      try { 판OCR = 뽑기(영상, '판'); } catch (e) { out.push(찾음(확인, '글자인식실패', `판본 글자 인식 실패(${e.message})`)); }
+      try { 판OCR = 뽑기(영상, '판').상자; } catch (e) { out.push(찾음(확인, '글자인식실패', `판본 글자 인식 실패(${e.message})`)); }
     }
     if (기준들.length) {
       const 읽은들 = 기준들.map((b, k) => {
-        try { return 뽑기(b.파일, `기준${k}`, b.밀림); } catch (e) {
+        if (b.캐시.기록) return b.캐시.기록.ocr;
+        try {
+          const 결과 = 뽑기(b.파일, `기준${k}`, b.밀림, b.캐시);
+          if (결과.연속 && b.캐시.file && !b.캐시.경로만) 보관할것.push({ b, 상자: 결과.상자 });
+          return 결과.상자;
+        } catch (e) {
           out.push(찾음(확인, '글자인식실패', `기준 판 ${path.basename(path.dirname(b.파일))}/${path.basename(b.파일)} 글자 인식 실패(${e.message}) — 넘은 자리를 그 기준 판 글과 가르지 못한다`));
           return null;
         }
       });
+      // 같은 파일에 제자리 덮어쓰기가 일어나면 열린 두 핸들에서도 읽은 내용이
+      // 달라질 수 있다. 앞 회색 표본·OCR·길이 주의를 전부 버리고 한 번 다시 잰다.
+      기준확인();
       if (읽은들.some(Boolean)) 기준OCR = 읽은들;
     }
+  } catch (e) {
+    if (e.code !== 'SYNK_REFERENCE_CHANGED') 기준확인(); // 디코딩 도중 원본이 교체됐으면 같은 재시도로 보낸다.
+    throw e;
   } finally {
+    for (const 대상 of 열린기준) 기준캐시.닫기(대상);
     try { fs.rmSync(ocr방, { recursive: true, force: true }); } catch { /* 청소 실패는 결과와 무관 */ }
   }
   const 프레임들 = [];
+  const n = Math.min(판.n, ...기준들.map((b) => b.f.n));
   for (let i = 0; i < n; i += 1) {
     const j = i > 0 ? i - 1 : Math.min(i + 1, n - 1);
     const 덩어리 = 기준들.length
@@ -791,6 +849,10 @@ function 프레임검사({ 영상, 기준 = [], 기준밀림 = [], 인사초 = 0
     }
   });
   if (그림.length) out.push(찾음(확인, '좁은여백', `여백이 가장 좁은 장면 ${그림.length}장(${그림.map((g) => `${g.초}초 ${g.자리} ${g.여백}px`).join(' · ')})을 원본 해상도로 잘라 두었다 — 눈으로 본다(${path.relative(REPO, 밖).split(path.sep).join('/')})`));
+  // 실제 검사와 그림을 먼저 끝낸 뒤, 같은 도구로 얻은 기준만 다음 실행에 남긴다.
+  if (보관할것.length && 기준캐시.도구지문() === 지문) {
+    for (const { b, 상자 } of 보관할것) 기준캐시.저장(b.캐시, b.f.raw, 상자, 프레임크기);
+  }
   return { 찾음: out, 좁은: 그림, 프레임수: n, OCR: { 판본: Boolean(판OCR), 기준: Boolean(기준OCR) } };
 }
 
