@@ -47,6 +47,17 @@
         "화면필요": []
       },
       {
+        "계정": "yuhobuilds-threads",
+        "채널": "스레드 @yuhobuilds",
+        "주소": "https://www.threads.com/@yuhobuilds/post/DgU957MkVzf",
+        "형식": "threads-post",
+        "게시": "2026-11-29T13:45:23.000Z",
+        "훅": null,
+        "역할": "권위",
+        "시점": {},
+        "화면필요": []
+      },
+      {
         "계정": "shift-tistory",
         "채널": "티스토리 @yuhobuilds.tistory.com",
         "주소": "https://yuhobuilds.tistory.com/37",
