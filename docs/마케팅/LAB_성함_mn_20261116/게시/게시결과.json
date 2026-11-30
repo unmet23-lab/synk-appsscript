@@ -99,16 +99,16 @@
     },
     {
       "계정": "lab-ph-youtube",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-30T13:00:00+08:00",
       "지문": "a928a0db9e50d3544c50052f7ed9af4f3479281f7fa52b0398bdc147e7c88c7b",
       "게시글지문": "2098d5be5b24c90e2530dca164d8f0436949e1e67e931dc77cf5720cef0dfe91",
       "방법": "ego",
       "게시물ID": "aEBtL5JeNtA",
       "주소": "https://youtube.com/shorts/aEBtL5JeNtA",
-      "확인": "예약 한국 시각 2026-11-30 14:00 = 현지 13:00 · Pangalan ni Lolo sa Korean ☕ Tinawag ni Mongle sa pangalan lang, nabugahan ng kape 😂 #learnkorean · 쇼츠 목록(SYNK LAB Philippines | Korean Made Fun): 「Pangalan ni Lolo sa Korean ☕ Tinawag ni Mongle sa pangalan lang, nabugahan ng kape 😂 #learnkorean」 · 예약됨 · 2026. 11. 30. 예약 날짜 · 예약 창 2026. 11. 30. 오후 2:00 현지 시간대(GMT+0900)로 기본 설정됨 · 제목 및 설명 언어: 필리핀어로 저장됨 · 동영상 언어: 필리핀어 · 로그인 없이 oEmbed 403(공개 전) · 고정 댓글은 지금 달지 않음(공개 뒤 따로)",
+      "확인": "로그인 없이 oEmbed 200 · 채널 「SYNK LAB Philippines | Korean Made Fun」 · 제목 「Pangalan ni Lolo sa Korean ☕ Tinawag ni Mongle sa pangalan lang, nabugahan ng kape 😂 #learnkorean」 · 2026-11-30 15:48 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-27 18:45 회차 — 띠 8장 · 모아보기 24장 · 음량 −14.5~−14.8 LUFS · 무음 없음 · 글과 영상 맞음)",
-      "기록시각": "2026-11-27T16:31:21.759Z"
+      "기록시각": "2026-11-30T06:49:16.162Z"
     },
     {
       "계정": "lab-th-youtube",
@@ -138,16 +138,16 @@
     },
     {
       "계정": "lab-th-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-30T13:00:00+07:00",
       "지문": "3d61fec2d34ebc61417a6085bdb2e1061a701a1fb7f8321fc5f319cabd244c9a",
       "게시글지문": "5d7dc85b04693d767b890c108f5537611947ae69ef3cb37ebd07cb0e0dd07dca",
       "방법": "ego",
       "게시물ID": "7712839855532674310",
       "주소": "https://www.tiktok.com/@synklab.th/video/7712839855532674310",
-      "확인": "TikTok Studio 콘텐츠 목록(@synklab.th) 줄 「Nov 30, 3:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「เรียกผู้ใหญ่ด้วยชื่อเฉยๆ ที่เกาหลี ระวังโดนพ่นกาแฟใส่ 😂」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Nov 30, 2026 15:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 끔",
+      "확인": "로그인 없이 영상 쪽 statusCode 0 · createTime 2026-11-30 15:00 KST · 2026-11-30 15:48 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-27 18:45 회차 — 띠 8장 · 모아보기 24장 · 음량 −14.5~−14.8 LUFS · 무음 없음 · 글과 영상 맞음)",
-      "기록시각": "2026-11-27T13:39:02.296Z"
+      "기록시각": "2026-11-30T06:49:16.646Z"
     },
     {
       "계정": "lab-np-facebook",

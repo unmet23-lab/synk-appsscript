@@ -115,16 +115,16 @@
     },
     {
       "계정": "lab-id-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-30T13:00:00+07:00",
       "지문": "fbb39fb75a902181fb3c8e942b9f322244b6cfaaddf9686f6a9be62230ee92d6",
       "게시글지문": "2fc0df3891ac2f3e337aedabba7d0f982b826b381120f17626527dff8a10c0dd",
       "방법": "ego",
       "게시물ID": "7712839151946632449",
       "주소": "https://www.tiktok.com/@synklab.id/video/7712839151946632449",
-      "확인": "TikTok Studio 콘텐츠 목록(@synklab.id) 줄 「Nov 30, 3:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「내립시다! (nae-rip-si-da) kedengarannya kayak “ayo turun bareng”, tapi di kereta yang sesak artinya “saya mau turun, numpang」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Nov 30, 2026 15:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 끔",
+      "확인": "로그인 없이 영상 쪽 statusCode 0 · createTime 2026-11-30 15:00 KST · 2026-11-30 15:48 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-27 18:45 회차 — 띠 8장 · 모아보기 24장 · 음량 −14.5~−14.8 LUFS · 무음 없음 · 글과 영상 맞음)",
-      "기록시각": "2026-11-27T13:39:01.872Z"
+      "기록시각": "2026-11-30T06:49:14.785Z"
     },
     {
       "계정": "lab-th-tiktok",
