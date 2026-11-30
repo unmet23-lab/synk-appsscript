@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 244,
+  "expectedCount": 245,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -1956,6 +1956,14 @@
       "name": "$ending answers only after the setup pass going now ends, and that pass leaves the request (Fable 설계 검토 끝의setup요청 D2)",
       "group": "솔리오 하나로 — 끝나는 호스트의 워커(실제 restic)",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S245",
+      "file": "tests/기준프레임캐시.test.js",
+      "name": "한국어 OCR이 설치된 Windows의 실제 도구 지문으로 저장하고, 실행 중 소스 교체를 감지한다",
+      "group": "ffmpeg와 Windows OCR",
+      "route": "local",
       "profile": "default"
     }
   ]

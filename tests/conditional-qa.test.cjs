@@ -17,8 +17,8 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 244);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 143, linux: 16, local: 85 });
+  assert.equal(check(root), 245);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 143, linux: 16, local: 86 });
 });
 test('the temp-folder cleanup Windows cases (robocopy, junctions) are exactly the skip-marked tests in their source', () => {
   // 11-10 `171259080` added five Windows-only tests without registering them; Linux skipped them and syntax-check stayed red for 31 runs.
@@ -91,6 +91,9 @@ test('the text checker conditional cases keep their localization inputs and have
   const skipping = [...source.matchAll(/^test\('([^']+)', \{ skip:/gm)].map(match => match[1]);
   assert.deepEqual(rows.map(row => row.name).sort(), skipping.sort());
   for (const row of rows) assert.deepEqual([row.route, row.profile, row.file], ['local', 'default', 'tests/글자검사.test.js']);
+  const frameCache = manifest.cases.find(row => row.id === 'S245');
+  assert.deepEqual([frameCache.route, frameCache.profile, frameCache.file], ['local', 'default', 'tests/기준프레임캐시.test.js']);
+  assert.ok(fs.readFileSync(path.join(root, frameCache.file), 'utf8').includes(`test('${frameCache.name}'`));
   const { outsideTestedTree } = require('../tools/conditional-qa/tested-tree.cjs');
   assert.equal(outsideTestedTree('docs/마케팅/현지화/언어프로필.json'), false);
   assert.equal(outsideTestedTree('docs/브랜드_폰트/InterTight/InterTight-Bold.ttf'), false);
