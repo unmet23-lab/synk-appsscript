@@ -9,6 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { inside } = require('./security.cjs');
 
 const ORIGIN = 'workbackup-ui://app';
 const MANIFEST_MAX = 16 * 1024 * 1024;
@@ -34,6 +35,7 @@ function uiName(key) {
 }
 /* 내줄 꼴(MIME 표)이 있는 확장자인가 */
 const served = name => Object.hasOwn(MIME, path.posix.extname(name).toLowerCase());
+const sameEntry = (a, b) => a.ino !== 0n && a.ino === b.ino && a.dev === b.dev;
 
 /* 주소의 길을 목록 이름으로. workbackup-ui://app/ 밖, 이상한 인코딩 · 넘기 · 역사선이면 null */
 function requestName(url) {
@@ -51,13 +53,11 @@ function requestName(url) {
 
 /* 설치 폴더의 표식이 30분 안에 생긴 것인가 */
 async function installing(location, fsImpl, now) {
-  try { const stat = await fsImpl.stat(path.win32.join(location, INSTALLING)); return now() - stat.mtimeMs < INSTALLING_FOR; }
+  try { const stat = await fsImpl.stat(path.join(location, INSTALLING)); return now() - stat.mtimeMs < INSTALLING_FOR; }
   catch { return false; }
 }
 
-const insideOf = (child, root) => { const c = path.win32.resolve(child).toLowerCase(), r = path.win32.resolve(root).toLowerCase().replace(/\\+$/, ''); return c.startsWith(r + '\\'); };
-
-function createWorkbackupUi({ fsImpl = fs.promises, now = Date.now, join = path.win32.join } = {}) {
+function createWorkbackupUi({ fsImpl = fs.promises, now = Date.now, join = path.join } = {}) {
   /* 지금 실은 목록 하나. load가 바꾼다. 세대가 다른(늦게 끝난 앞) 읽기는 목록을 바꾸지 않는다(GPT workbackup-solio-one-be-20261127 A7) */
   let loaded = null, generation = 0;
 
@@ -74,14 +74,26 @@ function createWorkbackupUi({ fsImpl = fs.promises, now = Date.now, join = path.
 
   /* 목록 하나를 읽어 내줄 꼴로. 상태 낱말이나 { location, root, version, files } */
   async function readSet(location, version) {
-    if (typeof location !== 'string' || !path.win32.isAbsolute(location) || typeof version !== 'string' || !VERSION.test(version)) return 'invalid';
+    if (typeof location !== 'string' || !path.isAbsolute(location) || typeof version !== 'string' || !VERSION.test(version)) return 'invalid';
     if (await installing(location, fsImpl, now)) return 'installing';
-    const file = join(location, 'resources', 'manifest.json');
-    let value;
+    let value, root, rootStat, installRoot;
     try {
-      const stat = await fsImpl.lstat(file);
+      installRoot = await fsImpl.realpath(location);
+      const resources = join(installRoot, 'resources');
+      const resourcesStat = await fsImpl.lstat(resources);
+      if (!resourcesStat.isDirectory() || resourcesStat.isSymbolicLink()) return 'invalid';
+      const file = join(resources, 'manifest.json');
+      root = join(resources, 'ui');
+      const [stat, uiStat] = await Promise.all([fsImpl.lstat(file, { bigint: true }), fsImpl.lstat(root, { bigint: true })]);
       if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MANIFEST_MAX) return 'invalid';
-      value = JSON.parse(String(await fsImpl.readFile(file, 'utf8')).replace(/^﻿/, ''));
+      if (!uiStat.isDirectory() || uiStat.isSymbolicLink() || uiStat.ino === 0n) return 'invalid';
+      const [manifestPath, uiPath] = await Promise.all([fsImpl.realpath(file), fsImpl.realpath(root)]);
+      if (path.relative(file, manifestPath) !== '' || path.relative(root, uiPath) !== '') return 'invalid';
+      if (manifestPath !== file && !sameEntry(stat, await fsImpl.lstat(manifestPath, { bigint: true }))) return 'invalid';
+      if (uiPath !== root && !sameEntry(uiStat, await fsImpl.lstat(uiPath, { bigint: true }))) return 'invalid';
+      root = uiPath;
+      rootStat = uiStat;
+      value = JSON.parse(String(await fsImpl.readFile(manifestPath, 'utf8')).replace(/^﻿/, ''));
     } catch (error) { return error?.code === 'ENOENT' ? 'missing' : 'invalid'; }
     if (!isPlain(value) || !isPlain(value.files)) return 'invalid';
     if (value.appVersion !== version) return 'version';
@@ -94,13 +106,13 @@ function createWorkbackupUi({ fsImpl = fs.promises, now = Date.now, join = path.
       if (served(name)) files.set(name, { size: entry.size, sha256: entry.sha256 });
     }
     if (!files.has('index.html')) return 'invalid';
-    return { location, root: join(location, 'resources', 'ui'), version, files };
+    return { location: installRoot, root, rootStat, version, files };
   }
 
   /* 주소 하나에 답한다. { status, mime, body }. 목록 밖 · 해시 다름 · 표식 · 넘기는 404 · 503이다 */
   async function respond(url) {
-    const miss = status => ({ status, mime: 'text/plain; charset=utf-8', body: Buffer.alloc(0) });
     const set = loaded;
+    const miss = status => ({ status: loaded === set ? status : 503, mime: 'text/plain; charset=utf-8', body: Buffer.alloc(0) });
     if (!set) return miss(503);
     const name = requestName(url);
     if (!name || !set.files.has(name)) return miss(404);
@@ -110,9 +122,15 @@ function createWorkbackupUi({ fsImpl = fs.promises, now = Date.now, join = path.
       const stat = await fsImpl.lstat(file);
       if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== entry.size) return miss(404);
       // 실제 경로가 화면 폴더 안이어야 한다(연결점을 따라 다른 곳으로 나가지 않는다)
-      const [real, realRoot] = await Promise.all([fsImpl.realpath(file), fsImpl.realpath(set.root)]);
-      if (!insideOf(real, realRoot)) return miss(404);
-      const body = await fsImpl.readFile(file);
+      const real = await fsImpl.realpath(file);
+      if (!inside(set.root, real)) return miss(404);
+      // 실제 파일 경로로부터 UI 폴더를 찾는다. Windows에서 철자가 같은 경로라도 서로 다른 폴더일 수 있다.
+      let ancestor = real;
+      for (const part of path.relative(set.root, real).split(path.sep)) ancestor = path.dirname(ancestor);
+      const actualRoot = await fsImpl.lstat(ancestor, { bigint: true });
+      if (!actualRoot.isDirectory() || !sameEntry(set.rootStat, actualRoot)) return miss(404);
+      const body = await fsImpl.readFile(real);
+      if (loaded !== set) return miss(503);
       if (body.length !== entry.size || crypto.createHash('sha256').update(body).digest('hex') !== entry.sha256) return miss(404);
       return { status: 200, mime: MIME[path.posix.extname(name).toLowerCase()], body };
     } catch { return miss(404); }

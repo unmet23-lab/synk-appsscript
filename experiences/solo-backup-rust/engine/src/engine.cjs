@@ -65,7 +65,16 @@ function checkList(list) {
   return list;
 }
 /** `rel` (inside a folder, forward slashes) is one of `blind` (lower-cased) or under one of them. */
-const covered = (blind, rel) => { if (blind.has('')) return true; const parts = rel.toLowerCase().split('/'); for (let i = 1; i <= parts.length; i++) if (blind.has(parts.slice(0, i).join('/'))) return true; return false; };
+const covered = (blind, rel) => {
+  if (!blind.size) return false;
+  if (blind.has('')) return true;
+  const key = rel.toLowerCase();
+  if (blind.has(key)) return true;
+  for (let slash = key.indexOf('/'); slash !== -1; slash = key.indexOf('/', slash + 1)) {
+    if (blind.has(key.slice(0, slash))) return true;
+  }
+  return false;
+};
 /** Something under `rel` is in `blind`. */
 const unreadUnder = (blind, rel) => { const k = rel.toLowerCase() + '/'; for (const b of blind) if (b.startsWith(k)) return true; return false; };
 /** A snapshot whose folder list a restore can follow: 1 to 30 plain Windows folders. */
@@ -156,9 +165,10 @@ async function gatherEarlier(wanted, manifest, seen) {
     }
   }
   const first = async rel => {
+    const key = rel.toLowerCase();
     for (const e of seen) {
       if (!knows(e, rel)) continue;
-      const node = (await had(e)).nodes.get(rel.toLowerCase());
+      const node = (e.had ?? await had(e)).nodes.get(key);
       if (node) return { e, node };
       if (could(e, rel)) return null;
     }
@@ -213,11 +223,14 @@ async function gatherEarlier(wanted, manifest, seen) {
         indexes.set(h, groups);
       }
       const candidates = groups ? (groups.get(requestedParent(k, requested) ?? k) ?? []) : h.nodes.values();
+      const last = i === sources.length - 1;
+      if (last) {
+        for (const name of files) take(name, await first(name));
+      }
       for (const node of candidates) {
-        if (node.type !== 'file' || !node.name.toLowerCase().startsWith(prefix) || files.has(node.name)) continue;
-        // A listing has one node per path. Only remember names that another listing could repeat.
-        if (i + 1 < sources.length) files.add(node.name);
-        take(node.name, await first(node.name));
+        if (node.type !== 'file' || !node.name.toLowerCase().startsWith(prefix)) continue;
+        if (!last) files.add(node.name);
+        else if (!files.has(node.name)) take(node.name, await first(node.name));
       }
     }
   }

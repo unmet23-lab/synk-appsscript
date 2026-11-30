@@ -524,20 +524,30 @@ test('작업 읽기는 최신부터 상한까지 · 시간 한도 안에서만 �
   assert.equal(느림.부름.filter((c) => c.includes('--json jobs')).length, 2, '마감이 지나면 더 부르지 않는다');
 });
 
-test('실행기.여럿 — 명령 여럿을 동시에 돌려 sh와 같은 꼴로 돌려준다(성공 · 종료 코드 · 없는 명령 · 명령 한도 · 전체 한도)', () => {
+test('실행기.여럿 — 명령 여럿을 동시에 돌려 sh와 같은 꼴로 돌려준다(성공 · 종료 코드 · 없는 명령 · 명령 한도 · 전체 한도)', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-parallel-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const sh = ci.실행기(os.tmpdir());
+  const first = path.join(dir, 'first'), second = path.join(dir, 'second');
   const node = process.execPath;
-  const t0 = Date.now();
+  // Both children must start before either can finish, even if starting Node is slow.
+  const waitForPeer = `
+    const fs = require('node:fs');
+    const [mine, peer, output] = process.argv.slice(1);
+    fs.writeFileSync(mine, '');
+    const timer = setInterval(() => {
+      if (fs.existsSync(peer)) { clearInterval(timer); process.stdout.write(output); }
+    }, 20);
+  `;
   const rs = sh.여럿([
-    [node, ['-e', 'setTimeout(() => process.stdout.write("하나"), 400)']],
-    [node, ['-e', 'setTimeout(() => process.stdout.write("둘"), 400)']],
+    [node, ['-e', waitForPeer, first, second, '하나']],
+    [node, ['-e', waitForPeer, second, first, '둘']],
     [node, ['-e', 'process.stderr.write("망가짐\\n둘째 줄"); process.exit(3)']],
     ['synk-없는-명령-xyz', []],
-    [node, ['-e', 'setTimeout(() => {}, 8000)']],
-  ], { timeout: 1500, 전체ms: 20000 });
+  ], { timeout: 15000, 전체ms: 30000 });
   assert.deepEqual(rs.slice(0, 3), [{ ok: true, out: '하나' }, { ok: true, out: '둘' }, { ok: false, 사유: '망가짐' }]);
   assert.match(rs[3].사유, /^synk-없는-명령-xyz 실행 불가 \(ENOENT\)$/);
-  assert.match(rs[4].사유, /실행 불가 \(ETIMEDOUT\)$/);
-  assert.ok(Date.now() - t0 < 7000, '명령 한도에서 끊는다(8초 잠을 기다리지 않는다 — 바쁜 PC를 생각해 넉넉히)');
+  const [slow] = sh.여럿([[node, ['-e', 'setTimeout(() => {}, 10000)']]], { timeout: 250, 전체ms: 20000 });
+  assert.match(slow.사유, /실행 불가 \(ETIMEDOUT\)$/);
   assert.deepEqual(sh.여럿([[node, ['-e', 'setTimeout(() => {}, 3000)']]], { timeout: 20000, 전체ms: 500 }), [{ ok: false, 사유: '시간 한도' }]);
 });

@@ -117,17 +117,19 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - name: install media test dependencies
+      - name: install media and XLSX test dependencies
         run: |
           bash tools/ci-install-ffmpeg.sh
-          requirements="$RUNNER_TEMP/syntax-media-requirements.txt"
+          requirements="$RUNNER_TEMP/syntax-requirements.txt"
           cat > "$requirements" <<'EOF'
           numpy==2.5.2 --hash=sha256:318b9a4c845dbea06708a29c84ee429cc3065048db34cdb799047643492050ee
           pillow==12.3.0 --hash=sha256:251bf95b67017e27b13d82f5b326234ca62d70f9cf4c2b9032de2358a3b12c7b
           opencv-python-headless==5.0.0.93 --hash=sha256:ed709fdf9aa0bd1f2ed8549e71d19449b03a675bb581eb292285f6861953be37 --hash=sha256:09a872a157c1376ab922a69bbf22f9a95bcc7b658a9d8b436a60212b02b2eeb4
+          openpyxl==3.1.5 --hash=sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2
+          et-xmlfile==2.0.0 --hash=sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa
           EOF
           python -m pip install --disable-pip-version-check --no-input --only-binary=:all: --require-hashes -r "$requirements"
-          python -I -X utf8 -c "import numpy, PIL, cv2; print(numpy.__version__, PIL.__version__, cv2.__version__)"
+          python -I -X utf8 -c "import numpy, PIL, cv2, openpyxl; print(numpy.__version__, PIL.__version__, cv2.__version__, openpyxl.__version__)"
       - name: check new Git storage payloads
         env:
           STORAGE_BEFORE: ${{ github.event.before }}

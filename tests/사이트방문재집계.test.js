@@ -200,7 +200,7 @@ test('Windows에서 오래된 표시를 인수한 뒤 구판의 덮어쓰기와 
   assert.equal(JSON.parse(fs.readFileSync(자리)).시작,'1970-01-01T00:00:00.000Z');
 });
 
-test('구판이 하드링크 경쟁 직후 끝나 표시가 사라지면 빈 자리를 다시 선점한다', { skip: process.platform !== 'win32' }, async t => {
+test('구판이 하드링크 경쟁 직후 끝나 표시가 사라지면 빈 자리를 다시 선점한다', async t => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
   const { 표시차지 } = require('../tools/사이트방문/모으기.js');
   const d=fs.mkdtempSync(path.join(os.tmpdir(),'synk-visit-exit-'));

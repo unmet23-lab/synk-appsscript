@@ -88,16 +88,105 @@ test('the list is read again on every load: another version, a broken list or a 
   assert.equal(await s.load('relative', '0.8.0'), 'invalid');
 });
 
-test('a file reached through a junction is not served', { skip: process.platform !== 'win32' }, async () => {
+test('the manifest and UI root must resolve to their locations within the installation', async () => {
+  const { loc } = install();
+  const base = await fs.promises.realpath(loc);
+  for (const name of ['manifest.json', 'ui']) {
+    const expected = path.join(base, 'resources', name);
+    let reads = 0;
+    const fsImpl = { ...fs.promises,
+      realpath: async file => file === expected ? path.join(base, 'other', name) : fs.promises.realpath(file),
+      readFile: (...args) => { reads++; return fs.promises.readFile(...args); },
+    };
+    const ui = U.createWorkbackupUi({ fsImpl });
+    assert.equal(await ui.load(loc, '0.8.0'), 'invalid', name);
+    assert.equal(reads, 0, 'check both locations before trusting the manifest');
+    assert.equal((await ui.respond('workbackup-ui://app/')).status, 503);
+  }
+});
+
+test('the packaged resources and UI folders must be ordinary directories', async () => {
+  const { loc } = install();
+  const resources = path.join(await fs.promises.realpath(loc), 'resources');
+  for (const linked of [resources, path.join(resources, 'ui')]) {
+    let reads = 0;
+    const ui = U.createWorkbackupUi({ fsImpl: { ...fs.promises,
+      lstat: async (file, options) => {
+        const stat = await fs.promises.lstat(file, options);
+        if (file === linked) stat.isSymbolicLink = () => true;
+        return stat;
+      },
+      readFile: (...args) => { reads++; return fs.promises.readFile(...args); },
+    } });
+    assert.equal(await ui.load(loc, '0.8.0'), 'invalid');
+    assert.equal(reads, 0);
+  }
+});
+
+test('the registered installation can use an alias and listed files can use directories inside the loaded UI', async () => {
+  const { loc, ui } = install(), alias = path.join(temp(), 'Installed');
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  fs.symlinkSync(loc, alias, linkType);
+  fs.renameSync(path.join(ui, 'fonts'), path.join(ui, 'typefaces'));
+  fs.symlinkSync(path.join(ui, 'typefaces'), path.join(ui, 'fonts'), linkType);
+  const app = U.createWorkbackupUi();
+  assert.equal(await app.load(alias, '0.8.0'), 'ok');
+  const font = await app.respond('workbackup-ui://app/fonts/SUIT-Variable.woff2');
+  assert.equal(font.status, 200);
+  assert.equal(font.body.toString(), 'font');
+});
+
+test('files keep the loaded UI boundary and a response cannot outlive the loaded manifest', async () => {
+  const { loc } = install();
+  const base = await fs.promises.realpath(loc), root = path.join(base, 'resources', 'ui');
+  let moved = false, changedDirectory = false, unloadOnRead = false, failRead = false, reads = 0;
+  const fsImpl = { ...fs.promises,
+    realpath: async file => {
+      const real = await fs.promises.realpath(file);
+      if (moved && (real === root || real.startsWith(root + path.sep))) return path.join(base, 'other', path.relative(root, real));
+      return real;
+    },
+    lstat: async (file, options) => {
+      const stat = await fs.promises.lstat(file, options);
+      if (changedDirectory && file === root) stat.ino += 1n;
+      return stat;
+    },
+    readFile: async (...args) => {
+      reads++;
+      if (unloadOnRead) ui.unload();
+      if (failRead) throw Object.assign(new Error('file removed'), { code: 'ENOENT' });
+      return fs.promises.readFile(...args);
+    },
+  };
+  const ui = U.createWorkbackupUi({ fsImpl });
+  assert.equal(await ui.load(loc, '0.8.0'), 'ok');
+  moved = true;
+  assert.equal((await ui.respond('workbackup-ui://app/')).status, 404);
+  assert.equal(reads, 1, 'only the manifest was read');
+  moved = false;
+  changedDirectory = true;
+  assert.equal((await ui.respond('workbackup-ui://app/fonts/SUIT-Variable.woff2')).status, 404);
+  assert.equal(reads, 1, 'a directory with a different file identity cannot serve the bytes');
+  changedDirectory = false;
+  unloadOnRead = true;
+  assert.equal((await ui.respond('workbackup-ui://app/')).status, 503);
+  assert.equal(ui.version(), null);
+  unloadOnRead = false;
+  assert.equal(await ui.load(loc, '0.8.0'), 'ok');
+  unloadOnRead = failRead = true;
+  assert.equal((await ui.respond('workbackup-ui://app/')).status, 503, 'the unloaded manifest also supersedes a read error');
+});
+
+test('a file reached through a directory link outside the UI root is not served', async () => {
   const { loc, ui } = install();
   const s = U.createWorkbackupUi();
   assert.equal(await s.load(loc, '0.8.0'), 'ok');
   assert.equal((await s.respond('workbackup-ui://app/fonts/SUIT-Variable.woff2')).status, 200, 'served from the screen folder itself');
-  // 밖의 폴더에 목록과 크기 · 해시가 같은 파일을 두고 정션으로 잇는다: 실제 경로 검사만이 막는다(GPT workbackup-solio-one-be-20261127 GB7)
+  // 목록과 크기·해시가 같은 파일을 바깥에 두고 Windows 정션 또는 디렉터리 심볼릭 링크로 잇는다.
   const outside = temp();
   fs.writeFileSync(path.join(outside, 'SUIT-Variable.woff2'), 'font');
   fs.rmSync(path.join(ui, 'fonts'), { recursive: true });
-  fs.symlinkSync(outside, path.join(ui, 'fonts'), 'junction');
+  fs.symlinkSync(outside, path.join(ui, 'fonts'), process.platform === 'win32' ? 'junction' : 'dir');
   assert.equal(await s.load(loc, '0.8.0'), 'ok');
   assert.equal((await s.respond('workbackup-ui://app/fonts/SUIT-Variable.woff2')).status, 404);
 });
