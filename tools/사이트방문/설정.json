@@ -5,6 +5,12 @@
   "서치콘솔": { "속성": "https://synk.im/" },
   "네이버": { "상태": "등록 전", "까닭": "네이버 서치어드바이저에 아직 등록하지 않았습니다." },
   "AI재기": { "주기일": 6.5 },
-  "세는쪽": ["/", "/lab/", "/shift/", "/pulse/", "/path/", "/atlas/", "/founder/", "/en/", "/en/lab/", "/en/shift/", "/en/pulse/", "/en/path/", "/en/atlas/", "/en/founder/", "/mn/"],
-  "안세는쪽": ["/lab/topik4/", "/pulse/casting/", "/world/", "/try/travel/", "/privacy/"]
+  "측정범위변경": {
+    "이전목록확인마감": "2026-11-30T02:15:20.555Z",
+    "적용때": "2026-11-30T07:50:51.000Z",
+    "퇴역한쪽": ["/lab/", "/shift/", "/pulse/", "/path/", "/atlas/", "/en/lab/", "/en/shift/", "/en/pulse/", "/en/path/", "/en/atlas/", "/mn/"],
+    "추가제외쪽": ["/ub/"]
+  },
+  "세는쪽": ["/", "/lab/", "/shift/", "/pulse/", "/path/", "/atlas/", "/founder/", "/en/", "/en/lab/", "/en/shift/", "/en/pulse/", "/en/path/", "/en/atlas/", "/en/founder/", "/mn/", "/korean/", "/classroom/", "/study-abroad/", "/job/", "/community/", "/ai/", "/studio/", "/en/korean/", "/en/classroom/", "/en/study-abroad/", "/en/job/", "/en/community/", "/en/ai/", "/en/studio/"],
+  "안세는쪽": ["/reserve/", "/pulse/casting/", "/world/", "/try/travel/", "/privacy/", "/terms/", "/data-deletion/"]
 }

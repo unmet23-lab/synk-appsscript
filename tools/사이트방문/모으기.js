@@ -23,6 +23,7 @@ const 셈 = require('./방문셈.js');
 const 구글 = require('./구글.js');
 const AI = require('./AI재기.js');
 const 요약 = require('./요약.js');
+const { 범위읽기 } = require('./측정범위.js');
 const 보는쪽 = require('../../desktop/src/site-visits.cjs'); // 대기 파일을 읽는 법과 계정 번호 꼴을 PC 앱과 하나로 쓴다
 
 const 저장소 = path.resolve(__dirname, '..', '..');
@@ -50,24 +51,24 @@ async function 돌리기({ 지금 = new Date(), 설정 = 설정읽기(), 건너�
   if (열쇠) {
     try { 토큰 = await (의존.접근토큰 || 구글.접근토큰)(열쇠, { fetch기 }); } catch (e) { 알림.push(`구글 토큰: ${e.message}`); }
   }
+  const 범위 = await 범위읽기({ 설정, 앞요약, fetch기, 지금, 공개확인: Boolean(토큰) && !건너뛰기.includes('방문') });
+  if (범위.상태 !== '공개본 확인') 알림.push(`방문 측정 범위: ${범위.상태}`);
 
   // 1. 방문 기록
   if (건너뛰기.includes('방문')) 단계.방문 = { 상태: '못 읽음', 까닭: '이번에는 방문 기록을 건너뛰었습니다.' };
   else if (!설정.방문기록?.시트 || !설정.방문기록?.켠날) 단계.방문 = { 상태: '측정 전', 까닭: '사이트 전체 방문 기록을 아직 켜지 않았습니다.' };
   else if (!열쇠) 단계.방문 = 권한기다림('방문 기록 시트를');
   else if (!토큰) 단계.방문 = { 오류: true, 까닭: '구글 토큰을 받지 못했습니다.' };
+  else if (!범위.measured.length) 단계.방문 = { 오류: true, 까닭: '승인된 방문 측정 범위를 읽지 못했습니다.' };
   else {
     try {
       const 값 = await 구글.시트읽기({ 시트: 설정.방문기록.시트, 탭: 설정.방문기록.탭, 토큰, fetch기 });
-      const { 줄들: 다줄, 버림 } = 셈.방문줄들(셈.줄들읽기(값), 설정.방문기록.시간대분, { 세는쪽: 설정.세는쪽 });
-      // 공개한 때(켠때) 앞의 줄은 설정할 때 생긴 시험 줄이라 세지 않는다. 켠때가 없으면 켠날 0시(한국)부터 센다(11-17 공개 뒤)
-      const 켠때 = Date.parse(설정.방문기록.켠때 || `${설정.방문기록.켠날}T00:00:00+09:00`);
-      const 정리 = Number.isFinite(켠때) ? 다줄.filter((r) => r.시각 >= 켠때) : 다줄;
-      if (정리.length < 다줄.length) 알림.push(`방문 기록: 켜기 전 줄 ${다줄.length - 정리.length}개는 세지 않았다`);
-      단계.방문 = { 칸: 셈.방문셈(정리, { 지금, 시간대분: 설정.방문기록.시간대분, 켠날: 설정.방문기록.켠날, 버림 }) };
+      const { 줄들: 정리, 버림, 버림까닭, 시각미상, 켜기전 } = 셈.마감판독(값, 설정.방문기록, 범위.measured, +지금, 범위.retiredMeasured);
+      if (켜기전) 알림.push(`방문 기록: 켜기 전 줄 ${켜기전}개는 세지 않았다`);
+      단계.방문 = { 칸: 셈.방문셈(정리, { 지금, 시간대분: 설정.방문기록.시간대분, 켠날: 설정.방문기록.켠날, 버림, 버림까닭, 시각미상 }) };
       단계.방문.칸.방문.급증 = 급증이어쓰기(단계.방문.칸.방문.급증, 폴더, 지금);
       if (단계.방문.칸.방문.급증) 알림.push(`방문 기록: 급증 — ${단계.방문.칸.방문.급증.처음날}부터(풀 때까지 결론 첫 문장). 확인은 「급증」 명령`);
-      if (버림) 알림.push(`방문 기록: 목록 밖 줄 ${버림}개를 버렸다`);
+      if (버림) 알림.push(`방문 기록: 목록 밖 줄 ${버림}개를 버렸다 (${Object.entries(버림까닭).map(([이유, 수]) => 이유 + ' ' + 수).join(', ')})`);
       알림.push(`방문 기록: 시트 ${Math.max(0, 값.length - 1)}줄 · 셀 줄 ${정리.length}`);
     } catch (e) { 단계.방문 = 오류칸(e, '방문 기록 시트를'); 알림.push(`방문 기록: ${e.message}`); }
   }
@@ -125,7 +126,8 @@ async function 돌리기({ 지금 = new Date(), 설정 = 설정읽기(), 건너�
   const 앞회차 = [...앞들].reverse().find((줄) => 머리(줄)?.답받음 > 0) || 앞들[앞들.length - 1] || null;
   단계.AI = 끝회차 ? { 회차: 끝회차, 앞회차 } : { 상태: '측정 전', 까닭: '첫 회차를 아직 재지 않았습니다.' };
 
-  const 결과 = 요약.요약만들기({ 단계, 앞요약, 지금, 세는쪽: 설정.세는쪽 || [], 안세는쪽: 설정.안세는쪽 || [] });
+  const 결과 = 요약.요약만들기({ 단계, 앞요약, 지금, 세는쪽: 범위.measured, 안세는쪽: 범위.excluded });
+  결과.범위 = 범위;
   return { 요약: 결과, 알림 };
 }
 
@@ -162,6 +164,10 @@ function 급증(풀기, 폴더 = 장부폴더()) {
 function 숫자줄(s) {
   return {
     날: 셈.한국날(Date.parse(s.만든때)),
+    집계때: s.만든때,
+    ...(Number.isInteger(s.방문.유효줄) && !s.방문.낡음 ? { 방문원자료줄: s.방문.유효줄 } : {}),
+    ...(s.범위?.measured?.length ? { 방문범위: { measured: s.범위.measured, retiredMeasured: s.범위.retiredMeasured || [] } } : {}),
+    ...(s.방문.낡음 ? { 방문낡음: true } : {}),
     사람: s.방문.상태 === '됨' ? s.방문.사람 : null,
     문의: s.행동.상태 === '됨' ? s.행동.문의.합 : null,
     앱받기: s.행동.상태 === '됨' ? s.행동.앱받기.합 : null,
@@ -222,12 +228,100 @@ function 보는계정({ 받기 = null, 버리기 = false } = {}, 폴더 = path.d
   return 0;
 }
 
+function 이전실행중(잠금) {
+  if (!fs.existsSync(잠금)) return false;
+  const 기록 = JSON읽기(잠금, {});
+  if (기록?.잠금판 === 2) return false; // 현재 실행이 이미 OS 잠금을 얻었으므로 새 판의 오래된 표시다.
+  const 시각 = fs.statSync(잠금).mtimeMs;
+  if (Date.now() - 시각 < 2 * 3600 * 1000) return true;
+  const pid = 기록?.pid;
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); } catch (e) { return e.code !== 'ESRCH'; }
+  // PID가 다른 프로세스에 다시 주어진 경우 그 프로세스는 표시보다 뒤에 시작했다.
+  try {
+    const exec = require('node:child_process').execFileSync;
+    const opts = { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore','pipe','ignore'] };
+    const 시작 = process.platform === 'win32'
+      ? Date.parse(exec('powershell.exe', ['-NoProfile','-NonInteractive','-Command', `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`], opts).trim())
+      : Date.parse(exec('ps', ['-p', String(pid), '-o', 'lstart='], opts).trim());
+    return !Number.isFinite(시작) || 시작 <= 시각;
+  } catch { return true; }
+}
+
+// 구판이 쓰는 이름에도 완성된 표시를 원자적으로 선점한다. 확인과 쓰기 사이에 구판이 먼저 들어오면 양보한다.
+// 오래된 구판 표시를 지웠다가 다시 만드는 사이 구판이 새 주인이 되는 틈을 없앤다.
+// Windows 공유 모드로 이 파일의 쓰기와 삭제를 막고, 기존 바이트가 같은 동안만 인수한다.
+async function 묵은표시차지(잠금, 표) {
+  const 전 = fs.readFileSync(잠금);
+  if (process.platform !== 'win32') {
+    if (이전실행중(잠금)) return null;
+    fs.statSync(잠금);
+    throw new Error('오래된 구판 실행 표시를 안전하게 인수하려면 운영 Windows에서 실행해야 합니다.');
+  }
+  if (이전실행중(잠금)) return null;
+  const script = `
+$ErrorActionPreference='Stop'
+try {
+  $f=[IO.File]::Open($env:SYNK_VIS_MARKER,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
+} catch {
+  $code=$_.Exception.GetBaseException().HResult -band 65535
+  if ($code -in @(2,3)) { [Console]::WriteLine('gone') }
+  elseif ($code -in @(32,33)) { [Console]::WriteLine('busy') }
+  else { [Console]::WriteLine('error') }
+  exit
+}
+try {
+  $memory=New-Object IO.MemoryStream
+  $f.CopyTo($memory)
+  if ([Convert]::ToBase64String($memory.ToArray()) -cne $env:SYNK_VIS_PRIOR) { [Console]::WriteLine('busy'); exit }
+  function WriteMarker([string]$content) {
+    $bytes=[Text.Encoding]::UTF8.GetBytes($content)
+    $f.Position=0; $f.SetLength(0); $f.Write($bytes,0,$bytes.Length); $f.Flush($true)
+  }
+  WriteMarker $env:SYNK_VIS_CURRENT
+  [Console]::WriteLine('ready'); [Console]::Out.Flush()
+  [void][Console]::ReadLine()
+  WriteMarker '{"잠금판":2,"시작":"1970-01-01T00:00:00.000Z"}'
+} finally { $f.Dispose() }
+`;
+  const proc = require('node:child_process').spawn('powershell.exe', ['-NoProfile','-NonInteractive','-Command',script], {
+    windowsHide: true, stdio: ['pipe','pipe','ignore'], env: {...process.env, SYNK_VIS_MARKER: 잠금, SYNK_VIS_PRIOR: 전.toString('base64'), SYNK_VIS_CURRENT: JSON.stringify(표)}
+  });
+  const 종료 = new Promise((resolve, reject) => {
+    proc.once('error', e => reject(new Error('실행 표시 보호 프로그램을 열 수 없습니다.', {cause:e})));
+    proc.once('close', resolve);
+  });
+  const reply = new Promise(resolve => proc.stdout.once('data', b => resolve(b.toString().trim())));
+  const 상태 = await Promise.race([reply, 종료.then(() => 'error')]);
+  if (상태 !== 'ready') {
+    proc.stdin.end(); await 종료;
+    if (상태 === 'gone') { const err = new Error('직전 실행이 종료됐습니다.'); err.code = 'ENOENT'; throw err; }
+    if (상태 === 'busy') return null;
+    throw new Error('실행 표시의 쓰기 권한을 확인할 수 없습니다.');
+  }
+  return { 풀기: async () => { proc.stdin.end(); await 종료; }, 보호됨: true, 살아있음: () => proc.exitCode === null && proc.signalCode === null };
+}
+
+async function 표시차지(잠금, 표) {
+  const 임시 = 잠금 + '.' + 표.고유번호 + '.tmp';
+  fs.writeFileSync(임시, JSON.stringify(표), { flag: 'wx' });
+  try {
+    for (let i=0; i<2; i++) {
+      try { fs.linkSync(임시, 잠금); break; }
+      catch (e) { if (e.code !== 'EEXIST') throw e; }
+      try { return await 묵은표시차지(잠금, 표); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; if (i) return null; }
+    }
+    return { 풀기: async () => { if (JSON읽기(잠금, {})?.고유번호 === 표.고유번호) fs.rmSync(잠금, { force: true }); }, 보호됨: false };
+  } finally { fs.unlinkSync(임시); }
+}
+
 async function main(argv) {
   const [명령, ...나머지] = argv;
   const 있나 = (f) => 나머지.includes(f);
   const 값 = (f) => { const i = 나머지.indexOf(f); return i >= 0 ? 나머지[i + 1] : null; };
   if (명령 === '보기') { console.log(보기글(요약.요약읽기())); return 0; }
-  if (명령 === '급증') return 급증(있나('--풀기'));
+  if (명령 === '급증' && !있나('--풀기')) return 급증(false);
   if (명령 === '보는계정') {
     if (있나('--받기') && !/^[A-Za-z0-9_-]{8,80}$/.test(값('--받기') || '')) { console.error('--받기 뒤에 받을 계정의 번호를 붙인다(「보는계정」만 부르면 물은 계정과 번호가 보인다).'); return 1; }
     return 보는계정({ 받기: 있나('--받기') ? 값('--받기') : null, 버리기: 있나('--버리기') });
@@ -242,27 +336,54 @@ async function main(argv) {
     if (Object.keys(회차.멈춤).length) console.log('멈춤:', 회차.멈춤);
     return 0;
   }
-  if (명령 !== '돌리기') {
-    console.error('사용: node tools/사이트방문/모으기.js 돌리기 [--강제] [--AI강제] [--건너뛰기 방문,목적,검색,AI] | 보기 | AI재기 [--질문 …] [--서비스 …] [--시험] | 보는계정 [--받기 <번호> | --버리기] | 급증 [--풀기]');
+  if (!['돌리기', '재집계', '급증'].includes(명령)) {
+    console.error('사용: node tools/사이트방문/모으기.js 돌리기 [--강제] [--AI강제] [--건너뛰기 방문,목적,검색,AI] | 보기 | AI재기 [--질문 …] [--서비스 …] [--시험] | 보는계정 [--받기 <번호> | --버리기] | 급증 [--풀기] | 재집계 [--실행]');
     return 1;
   }
   const 폴더 = 장부폴더();
-  const 마지막 = JSON읽기(path.join(폴더, '마지막.json'), {});
-  if (!있나('--강제') && 마지막.돌린때 && Date.now() - Date.parse(마지막.돌린때) < 23 * 3600 * 1000) {
-    console.log(`건너뜀 — ${마지막.돌린때}에 돌았다(23시간 안). --강제로 다시 돈다.`);
-    return 0;
-  }
-  // 한 번에 하나만 돈다 — AI 재기는 수십 분 걸려, 3시간 뒤 예약이 다시 깨워도 겹치지 않게 한다(2시간 넘은 잠금은 주인 없는 것으로 본다).
-  const 잠금 = path.join(폴더, '돌는중.json');
   fs.mkdirSync(폴더, { recursive: true });
-  try { fs.writeFileSync(잠금, JSON.stringify({ pid: process.pid, 시작: new Date().toISOString() }), { flag: 'wx' }); } catch (e) {
-    if (e.code !== 'EEXIST') throw e;
-    const j = JSON읽기(잠금, {});
-    if (j.시작 && Date.now() - Date.parse(j.시작) < 2 * 3600 * 1000) { console.log(`건너뜀 — ${j.시작}부터 다른 모으기가 돌고 있다.`); return 0; }
-    fs.writeFileSync(잠금, JSON.stringify({ pid: process.pid, 시작: new Date().toISOString(), 앞잠금: j }));
-  }
+  // 운영 예약은 Windows Node 26을 쓴다. OS의 파일 잠금은 프로세스 종료와 재부팅 때 자동으로 풀린다.
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(path.join(폴더, '실행잠금.sqlite'));
+  const 잠금 = path.join(폴더, '돌는중.json');
+  const 표 = { 잠금판: 2, pid: process.pid, 고유번호: require('node:crypto').randomUUID(), 시작: new Date().toISOString() };
+  let 내가씀 = null;
+  let 갱신;
   try {
+    try { db.exec('BEGIN IMMEDIATE'); } catch (e) {
+      if (e.errcode !== 5 && e.errcode !== 6) throw e;
+      console.log('건너뜀 — 다른 모으기 또는 재집계가 진행 중입니다.'); return 명령 === '돌리기' ? 0 : 1;
+    }
+    // 이전 버전이 아직 돌고 있을 때만 기존 2시간 표시를 존중한다.
+    내가씀 = await 표시차지(잠금, 표);
+    if (!내가씀) {
+      console.log('건너뜀 — 이전 버전의 모으기가 진행 중입니다.'); return 명령 === '돌리기' ? 0 : 1;
+    }
+    let 표시실패 = false;
+    const 소유확인 = () => {
+      if (표시실패 || (내가씀.보호됨 && !내가씀.살아있음()) || JSON읽기(잠금, {})?.고유번호 !== 표.고유번호) throw new Error('실행 표시를 확인할 수 없어 장부 갱신을 중단했습니다.');
+    };
+    // 구판은 2시간 넘은 표시를 회수한다. 오래 걸리는 수집 중에도 그 표시가 살아 있음을 알린다.
+    if (!내가씀.보호됨) {
+      갱신 = setInterval(() => {
+        try { 소유확인(); JSON쓰기(잠금, { ...표, 시작: new Date().toISOString() }); } catch { 표시실패 = true; }
+      }, 10 * 60000);
+      갱신.unref();
+    }
+    const 교체 = require('./재집계.js').파일;
+    교체.중단복원(폴더, 교체.위치(폴더, 요약.요약자리()));
+    if (명령 === '급증') return 급증(true, 폴더);
+    const 마지막 = JSON읽기(path.join(폴더, '마지막.json'), {});
+    if (명령 === '돌리기' && !있나('--강제') && 마지막.돌린때 && Date.now() - Date.parse(마지막.돌린때) < 23 * 3600 * 1000) {
+      console.log(`건너뜀 — ${마지막.돌린때}에 돌았다(23시간 안). --강제로 다시 돈다.`);
+      return 0;
+    }
+    if (명령 === '재집계') {
+      await require('./재집계.js').실행({ 폴더, 설정: 설정읽기(), 적용: 있나('--실행'), 소유확인 });
+      return 0;
+    }
     const { 요약: 결과, 알림 } = await 돌리기({ 건너뛰기: (값('--건너뛰기') || '').split(',').filter(Boolean), AI강제: 있나('--AI강제') });
+    소유확인();
     const 자리 = 요약.요약쓰기(결과);
     줄덧붙이기(path.join(폴더, '하루.jsonl'), 숫자줄(결과));
     JSON쓰기(path.join(폴더, '마지막.json'), { 돌린때: 결과.만든때 });
@@ -271,7 +392,8 @@ async function main(argv) {
     console.log(보기글(결과));
     return 0;
   } finally {
-    fs.rmSync(잠금, { force: true });
+    clearInterval(갱신);
+    try { if (내가씀) await 내가씀.풀기(); } finally { db.close(); }
   }
 }
 
@@ -279,4 +401,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e.stack || e.message); process.exit(1); });
 }
 
-module.exports = { 돌리기, 숫자줄, 보기글, 보는계정, 급증이어쓰기, 급증, main };
+module.exports = { 돌리기, 숫자줄, 보기글, 보는계정, 급증이어쓰기, 급증, 표시차지, main };

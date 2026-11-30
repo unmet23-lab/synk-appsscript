@@ -54,6 +54,8 @@ const 뺄꼬리표 = Object.freeze(['qa', 'self', 'launch-check']);
 const 쪽이름표 = Object.freeze({
   '/': '홈', '/lab/': 'LAB', '/shift/': 'SHIFT', '/pulse/': 'PULSE', '/path/': 'PATH', '/atlas/': '아틀라스', '/founder/': '창업자',
   '/mn/': '몽골어 홈',
+  '/korean/': '한국어', '/classroom/': '교실', '/study-abroad/': '유학', '/job/': '취업',
+  '/community/': '모임', '/ai/': 'AI 강의', '/studio/': '광고',
 });
 function 쪽이름(쪽) {
   const p = String(쪽 || '');

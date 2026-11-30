@@ -334,7 +334,7 @@ test('돌리기 — 열쇠가 없으면 시트 · 서치콘솔은 권한 기다�
   assert.equal(s.AI.상태, '됨');
   assert.equal(s.AI.회차날, '2026-11-16');
   assert.equal(s.AI.서비스[0].브랜드인용, 2);
-  assert.equal(s.세는쪽.length, 15);
+  assert.equal(s.세는쪽.length, 설정.세는쪽.length);
 });
 
 test('돌리기 — 열쇠와 시트가 있으면 방문 · 목적 · 구글을 세고, AI 때가 되면 한 회차를 장부에 덧붙인다', async () => {
@@ -365,7 +365,7 @@ test('돌리기 — 열쇠와 시트가 있으면 방문 · 목적 · 구글을 
   assert.equal(장부[0].서비스[0].판정들, undefined);
   assert.ok(알림.some((a) => a.startsWith('방문 기록: 시트 2줄')));
   assert.match(모으기.보기글(s), /사람 1\(앞 —\)/);
-  assert.deepEqual(모으기.숫자줄(s), { 날: '2026-11-17', 사람: 1, 문의: 1, 앱받기: 0, 구글노출: 50, 구글클릭: 2, AI언급: 1 });
+  assert.deepEqual(모으기.숫자줄(s), { 날: '2026-11-17', 집계때: s.만든때, 방문원자료줄: 2, 방문범위: { measured: s.범위.measured, retiredMeasured: [] }, 사람: 1, 문의: 1, 앱받기: 0, 구글노출: 50, 구글클릭: 2, AI언급: 1 });
 });
 
 // 설계 검토 2차 P2-2: 급증을 모으기가 도는 날만 보던 것 — 지난 7칸을 날마다 보고, 칸 안에 있는 동안 계속 알린다
