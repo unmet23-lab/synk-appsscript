@@ -204,6 +204,22 @@ body[data-tone="dark"] .nav{color:#F6F1E4;background:var(--ink);box-shadow:0 1px
 .who .go a{font:600 15px/1 var(--sans);text-decoration:none;padding:12px 0;border-bottom:1.5px solid currentColor}
 .who .cv{align-self:start}
 @media (max-width:900px){.why .grid{grid-template-columns:1fr}}
+/* 아틀라스(12-01): 하네스 단락 다음, 「지금까지」 띠 앞. 노랑 바탕 그대로 */
+.atlas .grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(32px,6vw,96px);align-items:start}
+.atlas p.body{margin:22px 0 0;max-width:520px;font-size:17px;line-height:1.75;color:rgba(20,20,20,.78)}
+.atlas .proof{margin-top:36px;max-width:520px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1.5px solid rgba(20,20,20,.22)}
+.atlas .proof div{padding:24px 20px 0 0}
+.atlas .proof div+div{padding-left:20px;border-left:1px solid rgba(20,20,20,.16)}
+.atlas .proof b{display:block;font:200 clamp(56px,5.6vw,88px)/.9 var(--num);letter-spacing:-.05em}
+.atlas .proof b small{font:500 .34em/1 var(--sans);letter-spacing:0;margin-left:4px}
+.atlas .proof p{margin:14px 0 0;font-size:14.5px;line-height:1.55;color:rgba(20,20,20,.72)}
+.atlas .note{margin:16px 0 0;max-width:520px;font-size:13px;line-height:1.6;color:var(--mute)}
+.atlas h3{margin:0;font:700 clamp(19px,1.6vw,22px)/1.45 var(--sans);letter-spacing:-.01em}
+.atlas ol{list-style:none;margin:20px 0 0;padding:0;border-top:1.5px solid rgba(20,20,20,.22)}
+.atlas li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:20px;padding:20px 0;border-bottom:1px solid rgba(20,20,20,.14)}
+.atlas li span{font:500 15px/1.5 var(--num)}
+.atlas li p{margin:0;font:300 clamp(18px,1.5vw,21px)/1.55 var(--serif);letter-spacing:-.01em}
+@media (max-width:900px){.atlas .grid{grid-template-columns:1fr}.atlas li{grid-template-columns:1fr;gap:6px}}
 
 /* 바닥: 다른 상세 쪽(v11)과 같은 줄 */
 .foot{color:var(--ink);padding:clamp(26px,3vw,40px) var(--wide);display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;font:500 14px/1.4 var(--sans);border-top:1px solid rgba(20,20,20,.16)}
