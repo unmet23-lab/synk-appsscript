@@ -1,52 +1,47 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "V5",
- "text": "근데 뒤통수에도 눈이… 사진에 없는 뒤쪽은, AI가 짐작하거든요.",
- "dur": 4.106,
+ "text": "근데 같은 사진인데, 누를 때마다 색이 달라졌어요.",
+ "dur": 2.816,
  "words": [
   {
    "text": "근데",
    "start": 0.02,
-   "end": 0.192
+   "end": 0.219
   },
   {
-   "text": "뒤통수에도",
-   "start": 0.269,
-   "end": 0.786
+   "text": "같은",
+   "start": 0.463,
+   "end": 0.707
   },
   {
-   "text": "눈이…",
-   "start": 0.843,
-   "end": 1.034
+   "text": "사진인데,",
+   "start": 0.753,
+   "end": 1.104
   },
   {
-   "text": "사진에",
-   "start": 1.55,
-   "end": 1.819
+   "text": "누를",
+   "start": 1.196,
+   "end": 1.547
   },
   {
-   "text": "없는",
-   "start": 1.876,
-   "end": 2.068
+   "text": "때마다",
+   "start": 1.623,
+   "end": 1.867
   },
   {
-   "text": "뒤쪽은,",
-   "start": 2.125,
-   "end": 2.508
+   "text": "색이",
+   "start": 1.913,
+   "end": 2.065
   },
   {
-   "text": "AI가",
-   "start": 2.851,
-   "end": 3.215
-  },
-  {
-   "text": "짐작하거든요.",
-   "start": 3.272,
-   "end": 4.106
+   "text": "달라졌어요.",
+   "start": 2.112,
+   "end": 2.816
   }
  ],
  "source": {
-  "key": "8ef231551ef05af64f40fb278296e3af",
+  "key": "639623fbf64f287df0a299c3258f89cd",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -61,7 +56,7 @@
    "lufs": -17,
    "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
   },
-  "speed": 1.05,
+  "speed": 1.08,
   "cut": null
  },
  "level": {
@@ -70,6 +65,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 167
+  "topPitchHz": 146
  }
 }

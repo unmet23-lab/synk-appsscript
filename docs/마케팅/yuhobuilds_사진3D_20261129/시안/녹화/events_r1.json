@@ -1,0 +1,88 @@
+[
+ {
+  "t": 1.28,
+  "name": "page",
+  "at": "2026-11-30T17:47:11.632Z"
+ },
+ {
+  "t": 5.39,
+  "name": "loaded",
+  "at": "2026-11-30T17:47:15.746Z"
+ },
+ {
+  "t": 8.05,
+  "name": "shot",
+  "at": "2026-11-30T17:47:18.403Z",
+  "file": "01_열림.png"
+ },
+ {
+  "t": 8.07,
+  "name": "upload-target",
+  "at": "2026-11-30T17:47:18.422Z",
+  "x": 270,
+  "y": 419.34375,
+  "box": {
+   "x": 33,
+   "y": 240.34375,
+   "width": 474,
+   "height": 358
+  }
+ },
+ {
+  "t": 9.28,
+  "name": "uploaded",
+  "at": "2026-11-30T17:47:19.633Z",
+  "x": 270,
+  "y": 419.34375,
+  "box": {
+   "x": 33,
+   "y": 240.34375,
+   "width": 474,
+   "height": 358
+  }
+ },
+ {
+  "t": 12.99,
+  "name": "shot",
+  "at": "2026-11-30T17:47:23.346Z",
+  "file": "02_올림.png"
+ },
+ {
+  "t": 14.32,
+  "name": "shot",
+  "at": "2026-11-30T17:47:24.674Z",
+  "file": "03_생성단추.png"
+ },
+ {
+  "t": 14.35,
+  "name": "generate-click",
+  "at": "2026-11-30T17:47:24.708Z",
+  "x": 270,
+  "y": 479.703125,
+  "box": {
+   "x": 32,
+   "y": 459.703125,
+   "width": 476,
+   "height": 40
+  }
+ },
+ {
+  "t": 16,
+  "name": "error",
+  "at": "2026-11-30T17:47:26.352Z",
+  "text": "오류 | Error\n×\nYou have exceeded your ZeroGPU quota (120s requested vs. 180s left). Try again in 23:59:56. Authenticate with a Hugging Face token for more quota - https://huggingface.co/settings/tokens |  | Error | × | You have exceeded your ZeroGPU quota (120s requested vs. 180s left). Try again in 23:59:56. Authenticate with a Hugging Face token for more quota - https://huggingface.co/settings/tok"
+ },
+ {
+  "t": 16.2,
+  "name": "shot",
+  "at": "2026-11-30T17:47:26.558Z",
+  "file": "99_오류.png"
+ },
+ {
+  "t": 16.2,
+  "name": "preview",
+  "at": "2026-11-30T17:47:26.558Z",
+  "ok": false,
+  "gen_s": 1.3
+ }
+]
