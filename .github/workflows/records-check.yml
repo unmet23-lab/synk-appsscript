@@ -77,6 +77,7 @@ jobs:
             /docs/마케팅/맞춤도구/homepage/shots/**
             /docs/마케팅/맞춤도구/*/shots/*.webp
             /docs/마케팅/맞춤도구/profile-photo/brand-shift-sm.webp
+            /docs/마케팅/제작양식/자료PDF/견본_그림/**
             /docs/캐릭터/정본_4K/*_본체.png
             /docs/홍보물/계정별콘텐츠_20260909/**
             /docs/홍보물/마케팅실행_20260909/브랜드킷/**
@@ -84,6 +85,7 @@ jobs:
             /docs/Loom_자산/라디오장면/**
             /docs/라디오/DJ장면_20261019/구운판/**
             /docs/라디오/무대/**
+            /tools/편틀/public/**
       - uses: actions/setup-node@v5
         with:
           node-version: 24

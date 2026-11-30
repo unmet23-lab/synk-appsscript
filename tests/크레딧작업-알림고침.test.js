@@ -23,9 +23,15 @@ const 답 = (더 = {}) => ({ 글: JSON.stringify({ 결과: '고침', 원인: '�
 
 /** GPT 대역이 검수 폴더에 남기는 지적표(실제 검수묶음처럼). */
 function 검수글(a) { fs.mkdirSync(a.폴더, { recursive: true }); fs.writeFileSync(path.join(a.폴더, '지적표.json'), JSON.stringify({ 지적: [] })); }
-function g(cwd, ...a) {
-  return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8' });
+// 임시 저장소의 커밋 때는 「지금」보다 하루 앞에 못박는다. 실제 시계로 찍으면 실제 날짜가 「지금」에 닿은 날부터
+// 바탕 커밋이 「세 시간 안에 origin에서 바뀜」에 걸려 후보가 사라진다(2026-11-27부터 CI에서 16개가 그렇게 떨어졌다).
+const 커밋때 = new Date(+지금 - 24 * 3600000);
+function g때(cwd, 때, ...a) {
+  const 날 = 때.toISOString().replace(/\.\d+Z$/, 'Z');
+  return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...a],
+    { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: 날, GIT_COMMITTER_DATE: 날 } });
 }
+function g(cwd, ...a) { return g때(cwd, 커밋때, ...a); }
 function 판(t, { 진단 = {}, 상태 = {} } = {}) {
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-alertfix-'));
   t.after(() => fs.rmSync(뿌리, { recursive: true, force: true, maxRetries: 5 }));
@@ -80,6 +86,7 @@ for (const [이름, 바꾸기, 까닭] of [
   ['오늘 이미 함', (f) => { fs.mkdirSync(path.join(f.고침방, '202611270800-bbbbbb'), { recursive: true }); fs.writeFileSync(path.join(f.고침방, '202611270800-bbbbbb', '기록.json'), JSON.stringify({ version: 1, 종류: 'x', 사건: 'z', 시작: '2026-11-26T23:00:00Z', 상태: '못 고침', 끝: '2026-11-26T23:30:00Z' })); }, /오늘은 이미/],
   ['올린 종류는 7일 쉰다', (f) => { fs.mkdirSync(path.join(f.고침방, '202611230930-cccccc'), { recursive: true }); fs.writeFileSync(path.join(f.고침방, '202611230930-cccccc', '기록.json'), JSON.stringify({ version: 1, 종류: 'tip-worker', 사건: 'inc0', 시작: '2026-11-23T00:30:00Z', 상태: '올림', 끝: '2026-11-23T01:30:00Z' })); }, /후보 없음/],
   ['누가 그 파일을 고치는 중', (f) => f.쓰기(f.공용, 'tools/크레딧작업/팁적용안.js', 원천 + '// 고치는 중\n'), /고치는 중이거나/],
+  ['그 파일이 한 시간 전에 origin에서 바뀜', (f) => { f.쓰기(f.공용, 'tools/크레딧작업/팁적용안.js', 원천 + '// 남이 올린 줄\n'); g때(f.공용, new Date(+지금 - 3600000), 'commit', '-qam', '남의 고침'); g(f.공용, 'update-ref', 'refs/remotes/origin/master', 'HEAD'); }, /방금 바뀌었다/],
 ]) {
   test(`후보: ${이름}이면 고르지 않는다`, (t) => {
     const f = 판(t);
