@@ -92,8 +92,8 @@
     {
       "id": "means.1",
       "칸": "뜻",
-      "글": "Come!",
-      "원문": "먹어라!",
+      "글": "Come tudo!",
+      "원문": "다 먹어라!",
       "초": [
         0.3,
         3.7
@@ -105,7 +105,7 @@
         "최대줄": 1,
         "줄바꿈": "nowrap",
         "가운데": true,
-        "글자크기": 52,
+        "글자크기": 46,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif"
       }
     },
@@ -522,8 +522,8 @@
     {
       "id": "게시글.youtube.본문.1",
       "칸": "게시글",
-      "글": "Em coreano, “-어라” (-eo-ra) é como os mais velhos dão ordens para os mais novos — tipo a vó falando “Come!” e “Se agasalha!” sem parar.",
-      "원문": "한국어에서 「-어라」(-eo-ra)는 어른들이 더 어린 사람에게 명령하는 방식이다 — 할머니가 「먹어라!」 「따뜻하게 껴입어라!」를 쉬지 않고 말하는 것처럼."
+      "글": "Em coreano, “-어라” (-eo-ra) é como os mais velhos dão ordens para os mais novos — tipo a vó falando “Come tudo!” e “Se agasalha!” sem parar.",
+      "원문": "한국어에서 「-어라」(-eo-ra)는 어른들이 더 어린 사람에게 명령하는 방식이다 — 할머니가 「다 먹어라!」 「따뜻하게 껴입어라!」를 쉬지 않고 말하는 것처럼."
     },
     {
       "id": "게시글.youtube.본문.2",

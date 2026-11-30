@@ -133,7 +133,7 @@
     52
   ],
   "means": [
-    "Come!",
+    "Come tudo!",
     "Se agasalha!",
     "Leva tudo!",
     "Vai logo!",
@@ -143,7 +143,7 @@
     "Leva mais um pote!"
   ],
   "meanSizes": [
-    52,
+    46,
     46,
     52,
     50,
@@ -163,7 +163,7 @@
   "helloVo": "",
   "helloSec": 1,
   "_원문": {
-    "means.0": "먹어라!",
+    "means.0": "다 먹어라!",
     "means.1": "따뜻하게 껴입어라!",
     "means.2": "다 챙겨 가라!",
     "means.3": "어서 가라!",

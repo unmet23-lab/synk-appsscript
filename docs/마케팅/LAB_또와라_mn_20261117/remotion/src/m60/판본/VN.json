@@ -137,9 +137,9 @@
     "Mặc ấm vào!",
     "Mang hết theo!",
     "Đi mau đi!",
-    "Đi đi! Đi mau đi!",
+    "Đi đi! Đi đi mà!",
     "Nhớ quay lại nha",
-    "Dạ…!",
+    "Dạ!",
     "Mang thêm hộp nữa!"
   ],
   "meanSizes": [
@@ -154,8 +154,8 @@
   ],
   "cardEq": "= người lớn ra lệnh",
   "cardEqSize": 60,
-  "cap": "Về Mông Cổ thôi…",
-  "capSize": 66,
+  "cap": "Đến ngày về Mông Cổ…",
+  "capSize": 60,
   "coverAt": 13.6,
   "hello": "",
   "helloName": "",
@@ -167,11 +167,11 @@
     "means.1": "따뜻하게 입어라!",
     "means.2": "다 챙겨 가라!",
     "means.3": "얼른 가라!",
-    "means.4": "가라! 얼른 가라!",
+    "means.4": "가라! 제발 가라!",
     "means.5": "꼭 다시 와라, 응",
-    "means.6": "네(높임)…!",
+    "means.6": "네(높임)!",
     "means.7": "한 통 더 가져가라!",
     "cardEq": "= 어른이 명령하는 말",
-    "cap": "이제 몽골로 돌아가자…"
+    "cap": "몽골로 돌아가는 날이 왔다…"
   }
 }
