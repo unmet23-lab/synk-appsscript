@@ -151,6 +151,17 @@ test('several folders keep request and listing order across nested, overlapping 
   assert.deepEqual(result.skipped, partial.had.skipped.list);
 });
 
+test('indexed sibling folders under an unrequested parent keep file order across overlapping requests', async () => {
+  const previous = earlier('P', [
+    ['First', 'dir'], ['First/f', 'file'], ['X', 'dir'], ['X/A', 'dir'], ['X/A/Sub', 'dir'], ['X/B', 'dir'],
+    ['X/A/top', 'file'], ['X/A/Sub/z', 'file'], ['X/B/z', 'file'], ['X/B/a', 'file'], ['X/AB/unwanted', 'file'],
+  ]);
+  const wanted = ['First', 'x/B', 'X/A/sub', 'x/a'];
+  const result = await gatherEarlier(wanted, listing([]), [previous]);
+  assert.deepEqual(result.folders, wanted);
+  assert.deepEqual(result.extra.map(file => file.name), ['First/f', 'X/B/z', 'X/B/a', 'X/A/Sub/z', 'X/A/top']);
+});
+
 test('folders discovered in older partial backups share the newest listing scan', async () => {
   const wanted = ['A', 'B', 'C', 'D', 'E'];
   const newest = earlier('recent', [['A', 'dir'], ['A/f', 'file'], ['B', 'dir'], ['B/f', 'file']], wanted.slice(2));
