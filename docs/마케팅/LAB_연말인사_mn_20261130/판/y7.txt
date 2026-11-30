@@ -1,0 +1,17 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+WORLD (same in every panel): a small cosy Korean neighbourhood bakery, all needle-felt, on New Year's Eve night. A warm-lit wooden felt counter with a chunky felt cash register (drawer open with plain felt coins and plain blank felt notes), a glass display case of felt breads and cream cakes, wooden felt shelves of round felt bread loaves and baguettes behind, a small felt pine garland with tiny warm fairy lights along the shelf edge, a big front window with soft snow falling outside in the dark blue night. Bread shapes are plain loaves, croissants, baguettes and cream cakes only (no doughnuts, no ring shapes).
+CHARACTERS (keep identical in every panel they appear in):
+- THE OWNER: the needle-felted Korean bakery owner in the owner reference image — keep her round warm face, black bead eyes, soft rosy cheeks, short curly permed dark-brown wool hair, a plain white felt baker's apron (blank, no writing) over a soft sage-green felt cardigan EXACTLY. No glasses, no hat. She has real little felt arms and hands. Her face must stay clearly visible.
+- MONGLE: the coral needle-felted wool ghost-shaped mascot in the mascot reference image — use it ONLY for its body shape, coral wool colour, fine short smooth felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, and glossy black bead eyes with NO whites. Keep its squat soft dome shape. At rest Mongle has NO nose and NO mouth. Mongle has NO arms, NO legs, NO hands and NO neck, ever. It wears nothing. Mongle sits ON TOP of the felt counter so its eyes are at the owner's face height.
+LAYOUT: keep the TOP 22% of the image calm and plain (soft out-of-focus shelves, garland lights or ceiling) — titles will be added there later.
+
+Attached images in order: (1) the owner reference (her face, hair, apron, cardigan and build), (2) the mascot reference (body shape, wool, hem stitch and bead eyes only).
+
+SCENE:
+MEDIUM shot at EYE LEVEL from beside the display case: THE OWNER behind the counter cries happy tears — she dabs her eyes with a corner of her white felt apron held in one hand, her other hand pressed to her chest, felt tear drops on both cheeks, a big wobbly grateful smile, her face fully visible above the apron corner. The back of MONGLE's dome is blurred in the lower-left foreground on the counter. Warm light, snow in the window behind.
+
+Only the characters named in this panel, nobody else. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, price tags, calendars with digits, clocks with digits, question marks, speech bubbles, emoji or watermarks anywhere (no writing on the shelves, the bread, the cakes, the register, the apron, the window or the walls). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no sprinkles, no glasses, no doughnut holes, no round holes). Keep open bead eyes plain glossy black with no whites.
+

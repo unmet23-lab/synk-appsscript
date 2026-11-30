@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2297b-9d9a-7ac1-990b-4a2d3ddc1b7f"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"몽글이 카운터 위에서 깊이 인사하고 사장님이 바라보는 장면을, 두 참고 이미지의 모습과 따뜻한 양모 질감에 맞춰 한 장 생성하겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"따뜻한 양모 빵집에서 몽글이 정중히 인사하고 사장님이 미소로 바라보는 장면입니다."}}
+{"type":"turn.completed","usage":{"input_tokens":118845,"cached_input_tokens":97536,"cache_write_input_tokens":0,"output_tokens":1476,"reasoning_output_tokens":147}}

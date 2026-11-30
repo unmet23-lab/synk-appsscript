@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2297b-9ecc-7000-9f19-5b8234256638"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"참고 이미지 속 사장님을 그대로 유지해, 빈 근무표를 들고 활짝 웃는 클로즈업 한 장을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"빈 근무표를 두 손으로 들고 활짝 웃는 사장님의 따뜻한 펠트 클로즈업입니다."}}
+{"type":"turn.completed","usage":{"input_tokens":113349,"cached_input_tokens":98048,"cache_write_input_tokens":0,"output_tokens":1279,"reasoning_output_tokens":208}}
