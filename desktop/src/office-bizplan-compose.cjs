@@ -543,11 +543,14 @@ function saidHit(said,n,quote){
 /* 인용의 원문 문장(설계 14.8 「뜻 확인 차례」 3). 쪽의 인용마다 {field, text}. 확인(checkPage)과 같은 자리(접은 조각, 인용이 한 번만)를 찾는다.
    계획서 인용은 조각 안에서 앞뒤로 문장 끝(. ! ?와 줄바꿈)까지 넓힌다. 앞으로 넓혀야 주어와 앞의 부정이 실린다(설계 검토 5).
    마침표는 앞 글자가 한글이나 닫는 괄호 · 따옴표이고 뒤가 빈칸이나 글 끝일 때 문장 끝이다(「2027. 3.」, 「1.5」, 「A.B」는 넘는다).
-   영문 두 글자 이상인 낱말 뒤의 마침표는 뒤가 빈칸이고 그다음이 대문자나 한글이거나 글 끝일 때 문장 끝이다(「The pilot ended. Our …」).
-   영문 한 글자(머리글자) 뒤와 뒤에 글자가 붙은 마침표는 넘는다(「A. B. Inc.가」).
+   영문 두 글자 이상인 낱말 뒤의 마침표는 뒤가 빈칸이고 그다음이 영문 대문자이거나 글 끝일 때 문장 끝이다(「The pilot ended. Our …」).
+   영문 한 글자(머리글자) 뒤와 뒤에 글자가 붙은 마침표는 넘는다(「A. B. Inc.가」). 뒤가 한글이나 숫자여도 넘는다(「Acme Inc. 측이」).
    잘라 건넨 문단(limit)도 조각 전체에서 읽는다. 자료 인용은 그 자료 줄, 손님 말 인용은 그 말이다.
-   한 문장은 240자까지이고 넘으면 인용을 가운데 두고 빈칸에 맞춰 자른다. 자리를 못 찾은 인용은 건너뛴다 */
-const SENTENCE_MAX=240,SENTENCE_TAIL=60;
+   문장은 자르지 않고 건넨다. 상한(SENTENCE_MAX)은 마침표 없는 긴 조각을 막는 안전판이다. 보통 문장은 닿지 않는다.
+   240자에서 자르던 앞 판은 자르는 자리를 어떻게 잡아도 앞의 주어와 부정이나 뒤의 서술어를 잃었다(GPT 다시 검수 다섯째 v2r5 GA1 · GA2 · GA4).
+   상한을 넘으면 인용 뒤를 SENTENCE_TAIL자까지 남기고 나머지를 앞에 주며 빈칸에 맞춰 자른다. 자른 끝에는 「…」를 단다.
+   뜻 확인 지시문이 그 표시를 잘린 글로 읽는다. 자리를 못 찾은 인용은 건너뛴다 */
+const SENTENCE_MAX=1000,SENTENCE_TAIL=300,CUT_MARK='…';
 // 마침표가 문장 끝일 수 있는 앞 글자: 한글, 닫는 괄호 · 따옴표
 const SENTENCE_DOT=/[가-힣)\]」』"'”’]/;
 const LATIN=/[A-Za-z]/;
@@ -588,9 +591,10 @@ function sourceSentences(page,{paragraphs=[],files=[],allowed=null,said=null}={}
       b=hit.to;
       if(!stop(b-1)){while(b<s.length&&!stop(b))b++;if(b<s.length&&!breaks.has(b))b++;}
     }
+    const a0=a,b0=b;
     if(b-a>SENTENCE_MAX){
-      // 인용 뒤는 SENTENCE_TAIL자까지 남기고 나머지는 앞에 준다. 서술어의 끝(「…하지 않았습니다」)은 인용 바로 뒤에 오고,
-      // 주어와 「…가 아니라」는 앞에 온다. 가운데 두고 자르면 인용보다 150자 앞에 선 주어가 빠졌다(v2r3 GA6 · v2r4 GA3)
+      // 인용 뒤는 SENTENCE_TAIL자까지 남기고 나머지는 앞에 준다. 서술어의 끝(「…하지 않았습니다」)은 인용 뒤에 오고,
+      // 주어와 「…가 아니라」는 앞에 온다(v2r3 GA6 · v2r4 GA3). 어느 쪽을 남겨도 잃는 글이 있어 상한을 보통 문장이 닿지 않게 올렸다(v2r5)
       let y=Math.min(b,hit.to+SENTENCE_TAIL);let x=Math.max(a,y-SENTENCE_MAX);y=Math.min(b,x+SENTENCE_MAX);
       // 자른 끝은 빈칸에 맞춘다. 낱말과 숫자 가운데를 자르면 「2025년 10월」이 「5년 10월」로 시작한다(실제 모델 측정 11-30).
       // 앞 끝은 다음 빈칸 뒤로, 뒤 끝은 앞의 빈칸으로 옮긴다. 인용 안으로는 들어가지 않고, 빈칸이 없으면 그대로 둔다
@@ -598,7 +602,9 @@ function sourceSentences(page,{paragraphs=[],files=[],allowed=null,said=null}={}
       if(y<b&&!/\s/.test(s[y])){const j=s.slice(hit.to,y).search(/\s\S*$/);if(j>=0)y=hit.to+j;}
       a=x;b=y;
     }
-    const text=s.slice(a,b).trim();
+    const core=s.slice(a,b).trim();
+    // 자른 끝에는 표시를 단다. 잘린 쪽에 주어나 부정이 있을 수 있다는 것을 뜻 확인이 알게 한다
+    const text=core?(a>a0?CUT_MARK+' ':'')+core+(b<b0?' '+CUT_MARK:''):'';
     if(text)out.push({field:c.field,text});
   }
   return out;
@@ -953,5 +959,5 @@ function reviseSchema({use='summary',calc=false,part=null}={}){
   return {type:'object',additionalProperties:false,required:['reply','pages'],properties:{reply:{type:'string',maxLength:REPLY},pages:{type:'array',minItems:0,maxItems:submit?1:PARTS.length,items:page}}};
 }
 
-module.exports={REPLY,SAID,checkRevise,replyOk,reviseFiles,revisePrompt,reviseSchema,PARTS,BRIEF,BRIEF_NAME,BRIEF_LABELS,statusCols,doneIn,FUTURE_FORM,LIMIT,OPS,submitBody,usableData,fieldsFor,answerFields,unfoldPage,foldPage,schemaFor,submitPages,batches,composePrompt,
+module.exports={SENTENCE_MAX,SENTENCE_TAIL,CUT_MARK,REPLY,SAID,checkRevise,replyOk,reviseFiles,revisePrompt,reviseSchema,PARTS,BRIEF,BRIEF_NAME,BRIEF_LABELS,statusCols,doneIn,FUTURE_FORM,LIMIT,OPS,submitBody,usableData,fieldsFor,answerFields,unfoldPage,foldPage,schemaFor,submitPages,batches,composePrompt,
   checkPage,checkSummary,checkSubmit,checkBrief,fieldRules,pageJson,tokens,tkey,fits,hasNumber,unreadable,calcOk,canon,sourceSentences};

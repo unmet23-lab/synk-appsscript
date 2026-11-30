@@ -644,12 +644,15 @@ test('v2r GA9 · 원문 문장 자르기: 마침표는 뒤가 빈칸이나 글 �
   assert.deepEqual(out.map(x=>x.text),['우리 회사가 아니라 경쟁사 A.B가 납품 계약을 체결했습니다.','첫 납품은 1.5배 늘린 양입니다.']);
   // 자르기: 지어낸 긴 문장. 날짜와 금액이 이어져 있어 글자 수로만 자르면 「5년 10월」처럼 숫자 가운데에서 끊긴다
   const unit='2025년 10월에 동네 식당 12곳과 도시락 3,400개를 나눴고 ';
-  const long=unit.repeat(7)+'지역 업체와 납품 계약을 협의하고 '+unit.repeat(7)+'다음 달에도 이어 갑니다.';
-  assert.ok(long.length>480);
-  const words=new Set(long.split(' '));
+  // 문장은 자르지 않는다. 상한(SENTENCE_MAX)을 넘는 조각만 자른다. 그래서 상한보다 긴 문장을 지어낸다(v2r5)
+  const long=unit.repeat(20)+'지역 업체와 납품 계약을 협의하고 '+unit.repeat(20)+'다음 달에도 이어 갑니다.';
+  assert.ok(long.length>cp.SENTENCE_MAX+200);
+  const words=new Set([...long.split(' '),cp.CUT_MARK]);
   for(const q of ['지역 업체와 납품 계약을 협의하고','업체와 납품 계약을','계약을 협의하고 2025년']){
     const t=cp.sourceSentences({cites:[C('body.0',1,q)]},{paragraphs:[{text:long,level:null}],files:[]})[0].text;
-    assert.ok(t.length<=240&&t.length>=200&&t.includes(q),q+' → '+t);
+    assert.ok(t.length<=cp.SENTENCE_MAX+4&&t.length>=cp.SENTENCE_MAX-80&&t.includes(q),q+' → '+t.length);
+    // 자른 끝에는 표시가 달린다
+    assert.ok(t.startsWith(cp.CUT_MARK+' ')&&t.endsWith(' '+cp.CUT_MARK),t.slice(0,20)+' / '+t.slice(-20));
     // 자른 끝은 낱말의 처음과 끝이다. 글의 낱말 하나하나가 원문의 낱말이다(「5년」, 「400개를」 같은 조각이 없다)
     assert.deepEqual(t.split(' ').filter(w=>!words.has(w)),[],t);
   }
@@ -858,15 +861,21 @@ test('v2r3 GA6: 원문 문장은 영문 문장 끝에서 멈춘다. 머리글자
   // v2r4 GA2: 줄임말 뒤에 빈칸과 한글이 오면 넘는다. 끊으면 계약 주체와 「우리 회사가 아니라」가 빠진다
   const inc=cp.sourceSentences({cites:[C('head',1,'납품 계약을 체결했습니다')]},{paragraphs:[{text:'지난달 일입니다. 우리 회사가 아니라 경쟁사 Acme Inc. 측이 납품 계약을 체결했습니다. 우리는 협의 중입니다.',level:null}],files:[]});
   assert.deepEqual(inc.map(x=>x.text),['우리 회사가 아니라 경쟁사 Acme Inc. 측이 납품 계약을 체결했습니다.']);
-  // v2r4 GA3: 넘어서 길어진 글은 인용의 앞을 먼저 남긴다. 인용보다 150자 앞에 선 주어가 남는다. 앞이 남으면 뒤가 그만큼 더 실린다
+  // v2r4 GA3 · v2r5 GA4: 넘어서 길어진 글도 자르지 않는다. 인용보다 150자 앞에 선 주어와 뒤의 글이 모두 남는다
   const far='Namu Works, after '+'a long review with the regional partners and '.repeat(3)+'signed the contract. 3 stores joined and '+'the rollout moved across the nearby districts and '.repeat(4)+'ended.';
   const cut=cp.sourceSentences({cites:[C('head',1,'signed the contract')]},{paragraphs:[{text:far,level:null}],files:[]})[0].text;
-  assert.ok(cut.startsWith('Namu Works, after'),'계약 주체가 남는다: '+cut.slice(0,40));
-  assert.ok(cut.length<=240&&cut.includes('signed the contract. 3 stores joined'),'240자 안이고 인용 뒤의 글도 실린다');
-  // 앞이 길면 인용 뒤는 60자까지만 남기고 나머지를 앞에 준다
-  const long='Dalbit Kitchen, after '+'a long review with the regional partners and '.repeat(6)+'signed the contract and '+'kept the same terms for the following seasons and '.repeat(4)+'closed.';
-  const cut2=cp.sourceSentences({cites:[C('head',1,'signed the contract')]},{paragraphs:[{text:long,level:null}],files:[]})[0].text;
-  assert.ok(cut2.length<=240&&cut2.length-(cut2.indexOf('signed the contract')+'signed the contract'.length)<=60,'인용 뒤는 60자까지다: '+cut2.length);
+  assert.equal(cut,far,'문장을 자르지 않는다');
+  // v2r5 GA1: 긴 인용 앞의 부정(「and not our own company」)이 남는다. v2r5 GA2: 인용 뒤 60자 밖의 서술어(「was false」)가 남는다
+  const q156='signed the contract to supply the regional retail partners with the first batch of products and to train their store managers before the launch of the pilot';
+  const neg='It was the rival, and not our own company, that '+q156+', and '+'the board kept the same terms for the following seasons and '.repeat(2)+'nothing else changed.';
+  assert.equal(cp.sourceSentences({cites:[C('head',1,q156)]},{paragraphs:[{text:neg,level:null}],files:[]})[0].text,neg);
+  const fal='According to the minutes that '+'the regional consortium shared with every partner store and '.repeat(3)+'the claim that Namu Works had signed the contract for the distribution of its pilot service through the regional consortium before the cutoff date was false.';
+  assert.equal(cp.sourceSentences({cites:[C('head',1,'signed the contract')]},{paragraphs:[{text:fal,level:null}],files:[]})[0].text,fal);
+  // 상한을 넘는 조각만 자른다. 인용 뒤는 SENTENCE_TAIL자까지 남기고 나머지를 앞에 준다. 자른 끝에는 표시를 단다
+  const huge='Dalbit Kitchen, after '+'a long review with the regional partners and '.repeat(30)+'signed the contract and '+'kept the same terms for the following seasons and '.repeat(30)+'closed.';
+  const cut2=cp.sourceSentences({cites:[C('head',1,'signed the contract')]},{paragraphs:[{text:huge,level:null}],files:[]})[0].text;
+  const after=cut2.length-(cut2.indexOf('signed the contract')+'signed the contract'.length);
+  assert.ok(cut2.startsWith(cp.CUT_MARK+' ')&&cut2.endsWith(' '+cp.CUT_MARK)&&cut2.length<=cp.SENTENCE_MAX+4&&after<=cp.SENTENCE_TAIL+2,'자른 글: '+cut2.length+' / 뒤 '+after);
   // 영문 낱말 뒤 마침표의 뒤가 소문자나 숫자면 넘는다. 글 끝이면 끝이다
   const one=text=>cp.sourceSentences({cites:[C('head',1,'pilot')]},{paragraphs:[{text,level:null}],files:[]})[0].text;
   assert.deepEqual([one('The pilot ran approx. two weeks.'),one('The pilot ended. 3 stores joined.'),one('The pilot ended.')],
