@@ -118,7 +118,7 @@ const StudentsView=(()=>{
     const tiles=b?`<section class="st-tiles-wrap" aria-labelledby="st-tiles-t"><h2 class="st-care-h" id="st-tiles-t">${esc(b.name)}의 다섯 신호 <small>카드의 점과 같은 차례</small></h2><ul class="st-tiles">${b.tiles.map(tile).join('')}</ul></section>`:'';
     const rail=c.rows.length?`<div class="st-rails">${c.rows.map(row=>`<ul class="st-rail" role="list">${row.map(hangCard).join('')}</ul>`).join('')}</div>`:'<p class="st-empty">이 알약에 든 학생이 없어요.</p>';
     const more=c.more||c.canFold?`<button type="button" class="st-more" data-st-action="rail-more" data-st-focus="rail-more" aria-expanded="${c.open}">${c.open?'줄 접기':`${c.more}명 더`}</button>`:'';
-    const tones=jellyGroup('tone','신호로 거르기',c.tones.map(t=>`<button type="button" data-st-action="tone" data-tone="${esc(t.id)}" data-st-focus="tone:${esc(t.id)}" aria-pressed="${t.pressed}">${t.id?`<i class="st-dot st-t-${esc(t.id)}" aria-hidden="true"></i>`:''}${esc(t.label)}<em>${t.count}</em></button>`).join(''));
+    const tones=jellyGroup('tone','신호로 거르기',c.tones.map(t=>`<button type="button" data-st-action="tone" data-tone="${esc(t.id)}" data-st-focus="tone:${esc(t.id)}" aria-pressed="${t.pressed}"${t.id&&!t.count?' disabled':''}>${t.id?`<i class="st-dot st-t-${esc(t.id)}" aria-hidden="true"></i>`:''}${esc(t.label)}<em>${t.count}</em></button>`).join(''));
     let board='';
     if(b){
       const reading=b.reading.length?`<ul class="st-read">${b.reading.map(x=>`<li><span class="st-read-tag st-l-${esc(x.level)}">${esc(x.tag)}</span> ${esc(x.text)}</li>`).join('')}</ul>`:'<p class="st-read-none">켜진 신호가 없어요. 이대로 지켜봐요.</p>';

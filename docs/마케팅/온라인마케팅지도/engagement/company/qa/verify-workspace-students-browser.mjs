@@ -111,6 +111,9 @@ try{
   check('a day count like D-40 is kept on one line',await root.locator('.st-rail .st-hc-title .st-nw',{hasText:'D-40'}).count()===1&&await root.locator('.st-rail .st-hc-title .st-nw',{hasText:'D-40'}).evaluate(el=>getComputedStyle(el).whiteSpace)==='nowrap');
   check('the card dots follow the five signal tiles in order',await root.locator('.st-rail .st-hang').first().locator('.st-dot').count()===5);
   check('the rail draws straps and clips but no hole or ring element',await root.locator('.st-rail .st-strap').count()===4&&await root.locator('.st-rail .st-clip').count()===4);
+  const tagContrast=await page.evaluate(()=>{const lum=c=>{const [r,g,b]=c.match(/\d+(\.\d+)?/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;});return .2126*r+.7152*g+.0722*b;};
+    return [...document.querySelectorAll('.st-hc-tag')].map(el=>{const st=getComputedStyle(el),a=lum(st.color),b=lum(st.backgroundColor);return Math.round((Math.max(a,b)+.05)/(Math.min(a,b)+.05)*100)/100;});});
+  check('the 급함 · 살핌 badges read at 4.5:1 or more (카본 A3)',tagContrast.length===4&&tagContrast.every(r=>r>=4.5),tagContrast);
   check('the steady panel counts 1 of 4 arrived students',(await flat(root.locator('.st-stat-v'))).startsWith('1명 / 4명'),await flat(root.locator('.st-stat-v')));
   check('the first card is picked and the board reads 오기 streak with its signal name',await hc.first().getAttribute('aria-pressed')==='true'&&(await flat(root.locator('.st-read'))).includes('반 출석 수업 결석이 5회 이어졌어요.')&&(await flat(root.locator('.st-todo'))).includes('멘토 면담'),await flat(root.locator('.st-board')));
   check('the board says the reading is rule-based, not a diagnosis',(await root.locator('.st-board-note').textContent()).includes('진단이 아니에요'));
@@ -315,6 +318,8 @@ try{
   check('no 밀착 관리 text is drawn below 12px at 390',careTiny390.length===0,careTiny390);
   const pillsFit=await page.evaluate(()=>{const g=document.querySelector('[data-st-jelly="tone"]'),r=g.getBoundingClientRect();return [...g.querySelectorAll(':scope>button')].map(b=>{const q=b.getBoundingClientRect();return q.left>=r.left-1&&q.right<=r.right+1;});});
   check('all five signal pills fit inside their track at 390 (Fable F3)',pillsFit.length===5&&pillsFit.every(Boolean),pillsFit);
+  const zero=await page.evaluate(()=>[...document.querySelectorAll('[data-st-jelly="tone"]>button')].filter(b=>b.querySelector('em')?.textContent.trim()==='0').map(b=>b.disabled));
+  check('a signal pill with no students is disabled (카본 A2)',zero.length>0&&zero.every(Boolean),zero);
   await root.locator('[data-st-jelly="view"]>button',{hasText:'출결 · 만료'}).click();await page.locator('.st-wrap').waitFor();
   await page.locator('#students-root .st-side').evaluate(element=>element.scrollIntoView({block:'start',behavior:'instant'}));await page.waitForTimeout(100);await capture('alerts-390.png');
   const tiny=await page.evaluate(()=>[...document.querySelectorAll('#students-root *')].filter(el=>el.getClientRects().length&&el.childElementCount===0&&el.textContent.trim()&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>el.textContent.trim().slice(0,20)));check('text stays 12px or larger at 390',tiny.length===0,tiny);
