@@ -220,6 +220,17 @@
         }
       },
       {
+        "계정": "lab-th-tiktok",
+        "채널": "틱톡 @synklab.th",
+        "주소": "https://www.tiktok.com/@synklab.th/video/7712839855532674310?utm_campaign=tt4d_open_api&utm_source=sbawa7xabwj54nyv5i",
+        "형식": "tiktok-video",
+        "게시": "2026-11-30T06:00:00.000Z",
+        "훅": null,
+        "역할": "육성",
+        "시점": {},
+        "화면필요": []
+      },
+      {
         "계정": "lab-vn-tiktok",
         "채널": "틱톡 @synklab.vn",
         "주소": "https://www.tiktok.com/@synklab.vn/video/7712834249988033798?utm_campaign=tt4d_open_api&utm_source=sbawa7xabwj54nyv5i",
@@ -353,6 +364,17 @@
             "completionRatePct": 14.9
           }
         }
+      },
+      {
+        "계정": "lab-ph-youtube",
+        "채널": "유튜브 @synklabphilippines",
+        "주소": "https://www.youtube.com/watch?v=aEBtL5JeNtA",
+        "형식": "youtube-shorts",
+        "게시": "2026-11-30T05:00:04.000Z",
+        "훅": null,
+        "역할": "육성",
+        "시점": {},
+        "화면필요": []
       },
       {
         "계정": "lab-vn-youtube",
