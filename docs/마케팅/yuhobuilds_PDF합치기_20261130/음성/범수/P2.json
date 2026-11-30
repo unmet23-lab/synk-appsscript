@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "보낸 두 줄이랑 올리기 전에 가릴 것, 댓글에 합치기 남기시면 PDF로 보내 드려요.",
+ "dur": 4.023,
+ "words": [
+  {
+   "text": "보낸",
+   "start": 0.02,
+   "end": 0.223
+  },
+  {
+   "text": "두",
+   "start": 0.262,
+   "end": 0.338
+  },
+  {
+   "text": "줄이랑",
+   "start": 0.389,
+   "end": 0.68
+  },
+  {
+   "text": "올리기",
+   "start": 0.731,
+   "end": 0.935
+  },
+  {
+   "text": "전에",
+   "start": 0.973,
+   "end": 1.139
+  },
+  {
+   "text": "가릴",
+   "start": 1.189,
+   "end": 1.392
+  },
+  {
+   "text": "것,",
+   "start": 1.443,
+   "end": 1.57
+  },
+  {
+   "text": "댓글에",
+   "start": 1.888,
+   "end": 2.155
+  },
+  {
+   "text": "합치기",
+   "start": 2.193,
+   "end": 2.435
+  },
+  {
+   "text": "남기시면",
+   "start": 2.473,
+   "end": 2.93
+  },
+  {
+   "text": "PDF로",
+   "start": 3.019,
+   "end": 3.413
+  },
+  {
+   "text": "보내",
+   "start": 3.451,
+   "end": 3.616
+  },
+  {
+   "text": "드려요.",
+   "start": 3.654,
+   "end": 4.023
+  }
+ ],
+ "source": {
+  "key": "d50840d0d7201b8c04bcc518a377eab2",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3011,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 169
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "PDF 세 개가, 17초 만에 한 파일이 됐어요.",
+ "dur": 2.428,
+ "words": [
+  {
+   "text": "PDF",
+   "start": 0.02,
+   "end": 0.337
+  },
+  {
+   "text": "세",
+   "start": 0.38,
+   "end": 0.452
+  },
+  {
+   "text": "개가,",
+   "start": 0.524,
+   "end": 0.712
+  },
+  {
+   "text": "17초",
+   "start": 1,
+   "end": 1.359
+  },
+  {
+   "text": "만에",
+   "start": 1.402,
+   "end": 1.532
+  },
+  {
+   "text": "한",
+   "start": 1.576,
+   "end": 1.647
+  },
+  {
+   "text": "파일이",
+   "start": 1.69,
+   "end": 1.906
+  },
+  {
+   "text": "됐어요.",
+   "start": 1.95,
+   "end": 2.428
+  }
+ ],
+ "source": {
+  "key": "db3b880ac73ca912f0349c044bc07c59",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3011,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 165
+ }
+}

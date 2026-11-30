@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "보낸 두 줄이랑 올리기 전에 가릴 것, 게시글에 적어 뒀어요.",
+ "dur": 3.072,
+ "words": [
+  {
+   "text": "보낸",
+   "start": 0.02,
+   "end": 0.27
+  },
+  {
+   "text": "두",
+   "start": 0.312,
+   "end": 0.381
+  },
+  {
+   "text": "줄이랑",
+   "start": 0.423,
+   "end": 0.715
+  },
+  {
+   "text": "올리기",
+   "start": 0.771,
+   "end": 0.979
+  },
+  {
+   "text": "전에",
+   "start": 1.021,
+   "end": 1.201
+  },
+  {
+   "text": "가릴",
+   "start": 1.257,
+   "end": 1.479
+  },
+  {
+   "text": "것,",
+   "start": 1.549,
+   "end": 1.675
+  },
+  {
+   "text": "게시글에",
+   "start": 2.022,
+   "end": 2.355
+  },
+  {
+   "text": "적어",
+   "start": 2.397,
+   "end": 2.55
+  },
+  {
+   "text": "뒀어요.",
+   "start": 2.591,
+   "end": 3.072
+  }
+ ],
+ "source": {
+  "key": "6b45c0bb2921c1e218e6ae830d84872e",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3011,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 158
+ }
+}

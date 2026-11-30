@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "근데 클로드가 한마디 덧붙였어요. 나머지 순서는, 말이 없어서 자기가 정했대요.",
+ "dur": 3.934,
+ "words": [
+  {
+   "text": "근데",
+   "start": 0.02,
+   "end": 0.186
+  },
+  {
+   "text": "클로드가",
+   "start": 0.237,
+   "end": 0.557
+  },
+  {
+   "text": "한마디",
+   "start": 0.596,
+   "end": 0.839
+  },
+  {
+   "text": "덧붙였어요.",
+   "start": 0.891,
+   "end": 1.416
+  },
+  {
+   "text": "나머지",
+   "start": 1.775,
+   "end": 2.057
+  },
+  {
+   "text": "순서는,",
+   "start": 2.107,
+   "end": 2.466
+  },
+  {
+   "text": "말이",
+   "start": 2.582,
+   "end": 2.735
+  },
+  {
+   "text": "없어서",
+   "start": 2.786,
+   "end": 3.03
+  },
+  {
+   "text": "자기가",
+   "start": 3.082,
+   "end": 3.337
+  },
+  {
+   "text": "정했대요.",
+   "start": 3.388,
+   "end": 3.934
+  }
+ ],
+ "source": {
+  "key": "bbcf79d06c75d5e2464f335e82fa9ae2",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3011,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.04,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 159
+ }
+}

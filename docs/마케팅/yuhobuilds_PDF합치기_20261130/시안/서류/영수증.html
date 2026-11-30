@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>영수증</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Malgun Gothic", "맑은 고딕", sans-serif; color: #1d1d1f; }
+.pg { width: 210mm; height: 297mm; position: relative; overflow: hidden; }
+.band { background: #E8792B; color: #fff; padding: 22mm 20mm 12mm; }
+.band h1 { margin: 0; font-size: 34pt; letter-spacing: 10pt; }
+.band p { margin: 4mm 0 0; font-size: 11pt; opacity: .92; }
+.body { padding: 14mm 20mm; font-size: 12pt; line-height: 1.7; }
+.amt { margin: 4mm 0 10mm; padding: 8mm; border: 2px solid #E8792B; border-radius: 3mm; text-align: center; }
+.amt b { font-size: 30pt; display: block; }
+.amt span { color: #6b6b70; font-size: 11pt; }
+.row { display: flex; border-bottom: 1px solid #e6e1dc; padding: 3mm 0; }
+.row .k { width: 40mm; color: #6b6b70; }
+.stamp { margin-top: 18mm; text-align: right; font-size: 12pt; }
+.foot { position: absolute; bottom: 12mm; left: 20mm; right: 20mm; font-size: 9pt; color: #9a9aa0; display: flex; justify-content: space-between; }
+</style></head><body>
+<div class="pg">
+  <div class="band"><h1>영 수 증</h1><p>영수 번호 R-1128 · 2026년 11월 28일</p></div>
+  <div class="body">
+    <div><b>가나다상사</b> 귀하</div>
+    <div class="amt"><b>₩1,320,000</b><span>일금 일백삼십이만 원정 (부가세 포함)</span></div>
+    <div class="row"><div class="k">내용</div><div>연말 행사 포스터 3종 · 현수막 1종 디자인</div></div>
+    <div class="row"><div class="k">받은 날</div><div>2026년 11월 28일</div></div>
+    <div class="row"><div class="k">받은 방법</div><div>계좌 이체</div></div>
+    <p style="margin-top:10mm">위 금액을 정히 영수합니다.</p>
+    <div class="stamp"><b>몽글 디자인</b> 대표 (서명)</div>
+  </div>
+  <div class="foot"><span>몽글 디자인 · 영수증</span><span>1 / 1</span></div>
+</div>
+</body></html>

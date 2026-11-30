@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>견적서</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Malgun Gothic", "맑은 고딕", sans-serif; color: #1d1d1f; }
+.pg { width: 210mm; height: 297mm; padding: 0; position: relative; overflow: hidden; }
+.band { background: #2F5BEA; color: #fff; padding: 22mm 20mm 12mm; }
+.band h1 { margin: 0; font-size: 34pt; letter-spacing: 10pt; }
+.band p { margin: 4mm 0 0; font-size: 11pt; opacity: .9; }
+.body { padding: 12mm 20mm; font-size: 11pt; line-height: 1.6; }
+.two { display: flex; justify-content: space-between; gap: 10mm; }
+.two div { flex: 1; }
+.lab { color: #6b6b70; font-size: 9.5pt; }
+table { width: 100%; border-collapse: collapse; margin-top: 10mm; font-size: 11pt; }
+th { background: #EEF2FD; text-align: left; padding: 3mm; border-bottom: 1px solid #c9d3f5; }
+td { padding: 3mm; border-bottom: 1px solid #e3e3e8; }
+td.n, th.n { text-align: right; }
+.sum td { font-weight: 700; font-size: 13pt; border-top: 2px solid #2F5BEA; }
+.note { margin-top: 12mm; font-size: 9.5pt; color: #6b6b70; }
+.foot { position: absolute; bottom: 12mm; left: 20mm; right: 20mm; font-size: 9pt; color: #9a9aa0; display: flex; justify-content: space-between; }
+</style></head><body>
+<div class="pg">
+  <div class="band"><h1>견 적 서</h1><p>견적 번호 2026-1124 · 견적일 2026년 11월 24일</p></div>
+  <div class="body">
+    <div class="two">
+      <div><div class="lab">받는 곳</div><b>가나다상사</b> 귀중<br>담당 총무팀</div>
+      <div><div class="lab">보내는 곳</div><b>몽글 디자인</b><br>사업자 번호 000-00-00000</div>
+    </div>
+    <table>
+      <tr><th>내용</th><th class="n">수량</th><th class="n">금액(원)</th></tr>
+      <tr><td>연말 행사 포스터 디자인 3종</td><td class="n">1식</td><td class="n">900,000</td></tr>
+      <tr><td>행사 현수막 디자인 1종</td><td class="n">1식</td><td class="n">300,000</td></tr>
+      <tr><td>소계</td><td></td><td class="n">1,200,000</td></tr>
+      <tr><td>부가세(10%)</td><td></td><td class="n">120,000</td></tr>
+      <tr class="sum"><td>합계</td><td></td><td class="n">1,320,000</td></tr>
+    </table>
+    <p class="note">· 수정은 두 번까지 견적에 들어 있습니다.<br>· 이 견적은 발행일로부터 30일 동안 유효합니다.</p>
+  </div>
+  <div class="foot"><span>몽글 디자인 · 견적서</span><span>1 / 1</span></div>
+</div>
+</body></html>

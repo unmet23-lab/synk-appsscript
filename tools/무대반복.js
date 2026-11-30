@@ -160,7 +160,9 @@ function versionTextFile(bundle, raw) {
 // 고정 엔딩(11-27 완전 초보 개편 — 12-01 칸부터 synkbrief · yuhobuilds 모든 편의 마지막 2초가 같은 말이다)은 일부러 같으니 견주지 않는다.
 // 그 앞의 마지막 한마디만 지난 두 편과 견준다(제작 절차 「완전 초보 개편」). 끝 0.3초 앞 화면이 엔딩뿐이면 화면 쪽 끝 줄은 비고,
 // 나레이션 마지막 줄 · 준비.json 「끝줄」로 본다.
-const FIXED_ENDINGS = ['AI 활용은, synkbrief에서', 'AI로 만드는 건, yuhobuilds에서'];
+// 엔딩 머리 줄(채널 이름 + 부제)도 엔딩의 일부다 — 글자 인식이 「yuhobuilds AI와 회사 만들기」를 한 줄로 읽어 개편 뒤 둘째 편부터
+// 지난 편과 「같다」로 걸었다(11-30 Y94). synkbrief 머리 줄 「SYNK 브리핑 따라 하는 AI」는 BRAND를 떼면 일곱 글자가 안 돼 원래 견주지 않는다.
+const FIXED_ENDINGS = ['AI 활용은, synkbrief에서', 'AI로 만드는 건, yuhobuilds에서', 'yuhobuilds AI와 회사 만들기'];
 function isFixedEnding(text) {
   return FIXED_ENDINGS.some((f) => similar(f, text) >= LINE_SAME);
 }

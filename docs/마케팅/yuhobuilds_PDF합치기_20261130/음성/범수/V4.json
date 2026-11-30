@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "영수증이 맨 앞에 온, 네 쪽짜리 파일이 왔어요.",
+ "dur": 2.308,
+ "words": [
+  {
+   "text": "영수증이",
+   "start": 0.03,
+   "end": 0.42
+  },
+  {
+   "text": "맨",
+   "start": 0.461,
+   "end": 0.582
+  },
+  {
+   "text": "앞에",
+   "start": 0.623,
+   "end": 0.784
+  },
+  {
+   "text": "온,",
+   "start": 0.878,
+   "end": 0.973
+  },
+  {
+   "text": "네",
+   "start": 1.121,
+   "end": 1.174
+  },
+  {
+   "text": "쪽짜리",
+   "start": 1.228,
+   "end": 1.485
+  },
+  {
+   "text": "파일이",
+   "start": 1.524,
+   "end": 1.74
+  },
+  {
+   "text": "왔어요.",
+   "start": 1.781,
+   "end": 2.308
+  }
+ ],
+ "source": {
+  "key": "4892921d6ff354d44bee5b5c1e16411e",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3011,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 140
+ }
+}

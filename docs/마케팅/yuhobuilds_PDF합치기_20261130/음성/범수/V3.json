@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "그래서 클로드에 세 파일을 올리고, 이 한 줄만 보냈어요.",
+ "dur": 2.885,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.249
+  },
+  {
+   "text": "클로드에",
+   "start": 0.305,
+   "end": 0.633
+  },
+  {
+   "text": "세",
+   "start": 0.69,
+   "end": 0.776
+  },
+  {
+   "text": "파일을",
+   "start": 0.847,
+   "end": 1.117
+  },
+  {
+   "text": "올리고,",
+   "start": 1.16,
+   "end": 1.389
+  },
+  {
+   "text": "이",
+   "start": 1.858,
+   "end": 1.873
+  },
+  {
+   "text": "한",
+   "start": 1.944,
+   "end": 2.043
+  },
+  {
+   "text": "줄만",
+   "start": 2.086,
+   "end": 2.314
+  },
+  {
+   "text": "보냈어요.",
+   "start": 2.357,
+   "end": 2.885
+  }
+ ],
+ "source": {
+  "key": "4af1ec889f416dff97b355c98527a165",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3011,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}

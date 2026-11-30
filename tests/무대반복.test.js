@@ -442,6 +442,7 @@ test('고정 엔딩(11-27 완전 초보 개편)은 끝 줄 겹침으로 세지 �
   const r = require('../tools/무대반복.js');
   assert.equal(r.isFixedEnding('AI 활용은, synkbrief에서'), true);
   assert.equal(r.isFixedEnding('AI로 만드는 건, yuhobuilds에서'), true);
+  assert.equal(r.isFixedEnding('yuhobuilds 시와 회사 만들기'), true); // 엔딩 머리 줄을 글자 인식이 읽은 꼴(11-30 Y94)
   assert.equal(r.isFixedEnding('사진 한 장이면 퀴즈 다섯 문제'), false);
   const same = r.closestEnding(['AI 활용은, synkbrief에서'], ['AI 활용은, synkbrief에서']);
   assert.equal(same.score, 0);

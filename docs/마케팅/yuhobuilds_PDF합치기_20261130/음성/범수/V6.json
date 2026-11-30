@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "한 줄 더 보냈더니, 견적서가 맨 뒤로 갔어요.",
+ "dur": 2.427,
+ "words": [
+  {
+   "text": "한",
+   "start": 0.03,
+   "end": 0.124
+  },
+  {
+   "text": "줄",
+   "start": 0.165,
+   "end": 0.259
+  },
+  {
+   "text": "더",
+   "start": 0.3,
+   "end": 0.368
+  },
+  {
+   "text": "보냈더니,",
+   "start": 0.435,
+   "end": 0.84
+  },
+  {
+   "text": "견적서가",
+   "start": 1.138,
+   "end": 1.556
+  },
+  {
+   "text": "맨",
+   "start": 1.624,
+   "end": 1.759
+  },
+  {
+   "text": "뒤로",
+   "start": 1.8,
+   "end": 1.962
+  },
+  {
+   "text": "갔어요.",
+   "start": 2.003,
+   "end": 2.427
+  }
+ ],
+ "source": {
+  "key": "685882abd0acbed87f7e7511519cd754",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3011,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.06,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 149
+ }
+}
