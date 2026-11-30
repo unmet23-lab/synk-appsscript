@@ -36,6 +36,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 
 const 기본보관함 = 'C:/Users/q1212/Documents/SYNK-보관함/지원사업';
 const 상태파일 = '멈춤감시.json';
@@ -204,7 +205,7 @@ const 접수단계 = [['24시간', 24], ['6시간', 6], ['2시간', 2]];
 const 접수순위 = 이름 => 접수단계.findIndex(([n]) => n === 이름);
 
 /** 볼것() 가운데 접수 준비 기록 없이 마감 24시간 안쪽에 든 공모. 공모마다 24시간 · 6시간 · 2시간 단계에 한 번씩만 낸다. */
-function 접수여유(볼, 상태, 지금) {
+function 접수여유(볼, 상태, 지금, 점검불러오기) {
   const out = [];
   for (const x of 볼) {
     const 끝 = 마감시각(x.마감);
@@ -213,8 +214,12 @@ function 접수여유(볼, 상태, 지금) {
     const s = 상태.sessions?.[`접수:${x.id}`] || {};
     if (s.준비끝) continue;
     const 단계 = [...접수단계].reverse().find(([, h]) => 남은 <= h)[0];
-    if (s.알린단계 && 접수순위(s.알린단계) >= 접수순위(단계)) continue;
-    out.push({ ...x, 남은시간: Math.round(남은 * 10) / 10, 마감시각: new Date(끝).toISOString(), 단계 });
+    const 기록 = 점검불러오기 ? 점검불러오기(x, s) : null;
+    const 점검 = 기록?.남은 || 기록;
+    const 조치 = 기록?.조치 || (점검 || []).filter(칸 => / (본인 확인|누락)$/.test(칸));
+    if (s.알린단계 && 접수순위(s.알린단계) >= 접수순위(단계) &&
+        !조치.some(칸 => !(s.알린점검 || []).includes(칸))) continue;
+    out.push({ ...x, 남은시간: Math.round(남은 * 10) / 10, 마감시각: new Date(끝).toISOString(), 단계, 점검, 조치 });
   }
   return out.sort((a, b) => a.남은시간 - b.남은시간);
 }
@@ -234,19 +239,86 @@ function 세션글대기(볼, 상태, 지금) {
   return out.sort((a, b) => a.남은시간 - b.남은시간);
 }
 
+const 점검항목 = new Set(['신청서', '필수 칸', '서명', '동의서', '첨부서류', '작품 파일', '파일 이름', '영상 길이', '화면 비율', '해상도', '파일 형식', '파일 용량', '로고', '공개 링크', '원본 링크', '신청 자격', '요강', '작품 선택', '제출 후보']);
+const 점검상태 = new Set(['확인됨', '누락', '수정 중', '확인 중', '본인 확인']);
+const 작품항목 = new Set(['작품 파일', '파일 이름', '영상 길이', '화면 비율', '해상도', '파일 형식', '파일 용량', '로고', '제출 후보']);
+const 접수서류 = new Set(['신청서', '참가신청서', '동의서', '개인정보 동의서', '초상권 동의서', '저작권 동의서', '서약서', '확약서', '확인서', '위임장']);
+
+function 같은파일판(파일, 판, 보관함, 작업폴더) {
+  if (!파일) return true;
+  if (typeof 파일 !== 'string' || !path.isAbsolute(파일) || /^[\\/]{2}/.test(파일) || !판) return false;
+  try {
+    const 원본 = fs.realpathSync(파일);
+    const 폴더들 = [보관함, 작업폴더].filter(곳 => typeof 곳 === 'string' && path.isAbsolute(곳) && !/^[\\/]{2}/.test(곳));
+    if (!폴더들.some(곳 => {
+      if (!fs.existsSync(곳)) return false;
+      const 상대 = path.relative(fs.realpathSync(곳), 원본);
+      return 상대 && 상대 !== '..' && !상대.startsWith('..'+path.sep) && !path.isAbsolute(상대);
+    })) return false;
+    const 현재 = fs.statSync(파일, {bigint:true});
+    return 현재.isFile() && String(현재.size) === String(판.size) && String(현재.mtimeNs) === 판.mtimeNs;
+  } catch { return false; }
+}
+
+function 점검읽기(보관함, x, 지금) {
+  if (typeof x.id !== 'string' || !x.id) return null;
+  const 이름 = createHash('sha256').update(x.id).digest('hex') + '.json';
+  try {
+    const 기록 = 읽기JSON(path.join(보관함, '접수점검', 이름), null);
+    if (!기록 || 기록.id !== x.id || 기록.deadline !== x.마감 || !Array.isArray(기록.items) || !기록.items.length) return null;
+    const 나이 = +지금 - Date.parse(기록.checkedAt);
+    if (!(나이 >= 0 && 나이 <= 6 * 36e5)) return null;
+    const 요강일치 = 같은파일판(기록.evidence?.rules, 기록.rulesVersion, 보관함, 기록.folder);
+    const 작품일치 = 같은파일판(기록.candidate, 기록.fileVersion, 보관함, 기록.folder);
+    const 읽은 = 기록.items.filter(r => r && 점검항목.has(r.field) && 점검상태.has(r.status));
+    if (!읽은.length) return null;
+    // 개인 폴더·접수 링크·원문을 알림에 옮기지 않는다. 정해 둔 항목과 판정만 쓴다.
+    const 항목들 = 읽은.map(r => {
+      const 이름 = 접수서류.has(r.document) && r.document !== r.field ? r.document + ' ' + r.field : r.field;
+      const 고정값 = typeof r.itemId === 'string' ? r.itemId.trim() : '';
+      const 키 = 고정값 ? '칸-' + createHash('sha256').update(JSON.stringify([r.field,고정값])).digest('hex') : 이름;
+      return {r,이름,키};
+    });
+    const 같은키 = new Map(), 옛이름 = new Map();
+    for (const {r,이름,키} of 항목들) {
+      같은키.set(키,(같은키.get(키) || 0) + 1);
+      for (const 별명 of new Set([r.field,이름])) {
+        if (!옛이름.has(별명)) 옛이름.set(별명,new Set());
+        옛이름.get(별명).add(키);
+      }
+    }
+    const 완료 = new Set(), 조치 = [], 남은 = [];
+    for (const {r,이름,키} of 항목들) {
+      const 근거부족 = 같은키.get(키) > 1 || !요강일치 || (!작품일치 && 작품항목.has(r.field)) ||
+        (r.status === '본인 확인' && !기록.evidence?.rules);
+      const 상태 = 근거부족 ? '확인 중' : r.status;
+      if (상태 === '확인됨') 완료.add(키);
+      else 남은.push(이름 + ' ' + 상태);
+      if (상태 === '본인 확인' || 상태 === '누락') 조치.push(키 + ' ' + 상태);
+    }
+    if (!x.주인세션?.length && !['신청서','서명','동의서'].every(칸 => 읽은.some(r => r.field === 칸))) {
+      남은.push('자동 점검이 공식 요강을 다시 열어 접수 서류와 필수 서명·동의 여부를 확인합니다.');
+    }
+    if (읽은.length !== 기록.items.length) 남은.push('일부 항목 확인 중');
+    return {남은,조치,완료,옛이름};
+  } catch { return null; }
+}
+
 function 접수글(목록) {
-  const 줄 = [`마감이 다가온 공모 ${목록.length}건에 접수 준비가 끝났다는 기록이 없습니다.`,
-    '신청서의 가입 · 로그인 · 성명 · 연락처 · 동의 · 서명은 유호님이 직접 하시거나 입력을 맡겨 주셔야 합니다. 맡은 세션이 남은 칸을 여쭙니다.'];
+  const 줄 = [`마감이 다가온 공모 ${목록.length}건에 접수 준비가 끝났다는 기록이 없습니다.`];
   for (const x of 목록) {
     줄.push('', `• ${한국때(x.마감시각)} 마감 · ${남은글(x.남은시간)}`, `  ${x.이름}${x.주인세션.length ? '' : ' (맡은 세션 없음)'}`);
+    if (!x.점검) 줄.push(x.주인세션.length ? '  최근 제출물 점검 기록을 확인하지 못했어요.' :
+      '  최근 점검 기록이 없어요. 접수 서류와 필수 서명·동의 여부를 확인해야 해요.');
+    else 줄.push(x.점검.length ? '  ' + x.점검.join(', ') : '  점검한 항목은 모두 충족했어요. 최종 접수 상태를 확인하고 있습니다.');
   }
   return 줄.join('\n');
 }
 
 function 접수세션글(x) {
   return `공모 멈춤 감시입니다. 「${x.이름}」 마감은 ${한국때(x.마감시각)}이고 ${남은글(x.남은시간)}입니다. 그런데 접수 준비가 끝났다는 기록이 없습니다. `
-    + '지금 접수 화면이나 제출 서식을 열어 칸을 모두 확인하고, 유호님 손이 필요 없는 칸은 채워 두세요. '
-    + '가입 · 로그인 · 성명 · 연락처 · 동의 · 서명처럼 유호님 손이 필요한 칸은 한 번에 여쭙고, 질문에 마감 시각, 남은 시간, 답을 받은 뒤 접수까지 드는 시간을 넣어 주세요. '
+    + '접수 화면과 제출 서식을 열고, 사용이 승인된 성명과 연락처 등 이미 확인한 값은 작성본에 채워 두세요. '
+    + '주최사가 직접 요구하는 본인 인증, 동의, 서명처럼 본인만 할 수 있는 칸이 남으면 한 번에 여쭙고, 질문에 마감 시각, 남은 시간, 답을 받은 뒤 접수까지 드는 시간을 넣어 주세요. '
     + '마감 6시간 안쪽이면 다듬기보다 접수를 먼저 합니다. '
     + `유호님 칸까지 끝나 「내」만 남았거나 유호님 손이 필요 없으면 node C:/Users/q1212/Documents/SYNK-appsscript/tools/공모멈춤감시.js --접수준비끝 ${x.id} 를 돌려 주세요.`;
 }
@@ -295,13 +367,38 @@ function 급한공고보내기(보관함, 상태, 지금, 고침) {
  * 새 단계에 든 공모를 텔레그램 한 통으로 보낸다. 세션글낼까가 참이면(매시 감시) 아직 넘기지 않은 세션 글을 내고 넘긴 단계를 적는다.
  * 거짓이면(AI 없는 회차) 세션 글은 남겨 두고 기다리는 공모 이름만 낸다. 텔레그램이 실패해도 앞서 알린 공모의 세션 글은 낸다.
  */
-function 접수여유보내기(볼, 상태, 지금, 고침, 세션글낼까) {
-  const 낼것 = 접수여유(볼, 상태, 지금);
+function 접수여유보내기(볼, 상태, 지금, 고침, 세션글낼까, 보관함) {
+  const 낼것 = 접수여유(볼, 상태, 지금, (x,s) => {
+    const 기록 = 점검읽기(보관함, x, 지금);
+    if (!기록) return null;
+    const 이전 = s.알린점검 || [];
+    const 옮김 = new Set();
+    for (const 칸 of 이전) {
+      const 꼬리 = 칸.match(/ (본인 확인|누락)$/);
+      if (!꼬리) continue;
+      const 원래 = 칸.slice(0,-꼬리[0].length);
+      const 후보 = 기록.옛이름.get(원래);
+      const 키 = 후보?.size === 1 ? [...후보][0] : 원래;
+      if (!기록.완료.has(키)) 옮김.add(키 + 꼬리[0]);
+    }
+    const 남은 = [...옮김];
+    if (남은.length !== 이전.length || 남은.some((v,i) => v !== 이전[i])) {
+      적기(상태, 고침, `접수:${x.id}`, {알린점검:남은});
+    }
+    return 기록;
+  });
   const out = { 보냄: 0, 공모: 낼것.map(x => `${x.이름} (${x.단계} 안쪽)`) };
   if (낼것.length) {
     const 결과 = 보내기(접수글(낼것));
     if (결과.ok) {
-      for (const x of 낼것) 적기(상태, 고침, `접수:${x.id}`, { 알린단계: x.단계, 알린때: 지금.toISOString(), 이름: x.이름 });
+      for (const x of 낼것) {
+        const 키 = `접수:${x.id}`;
+        const 이전 = 상태.sessions?.[키] || {};
+        const 더급함 = 접수순위(x.단계) > 접수순위(이전.알린단계);
+        const 단계 = 더급함 ? x.단계 : 이전.알린단계;
+        const 조치 = 더급함 ? x.조치 : [...new Set([...(이전.알린점검 || []), ...x.조치])];
+        적기(상태, 고침, 키, { 알린단계: 단계, 알린점검: 조치, 알린때: 지금.toISOString(), 이름: x.이름 });
+      }
       Object.assign(out, { 보냄: 낼것.length, method: 결과.method });
     } else out.오류 = 결과.error || '텔레그램을 보내지 못했다';
   }
@@ -358,6 +455,7 @@ function main(argv) {
   const 지금 = 값(argv, '--지금') ? new Date(값(argv, '--지금')) : new Date();
   const 상태경로 = path.join(보관함, 상태파일);
   const 상태 = 읽기JSON(상태경로, { schema: 'synk-contest-stall-v1', sessions: {} });
+  상태.sessions ||= {};
   if (argv.includes('--급한공고알림')) {
     const 고침 = [];
     const r = 급한공고보내기(보관함, 상태, 지금, 고침);
@@ -378,7 +476,7 @@ function main(argv) {
   }
   if (argv.includes('--접수여유알림')) {
     const 고침 = [];
-    const r = 접수여유보내기(볼, 상태, 지금, 고침, true);
+    const r = 접수여유보내기(볼, 상태, 지금, 고침, true, 보관함);
     상태반영(상태경로, 고침);
     console.log(JSON.stringify(r));
     return r.오류 ? 1 : 0;
@@ -387,7 +485,7 @@ function main(argv) {
     const 고침 = [];
     let 급;
     try { 급 = 급한공고보내기(보관함, 상태, 지금, 고침); } catch (e) { 급 = { 보냄: 0, 오류: String(e.message || e).slice(0, 300) }; }
-    const 접 = 접수여유보내기(볼, 상태, 지금, 고침, false);
+    const 접 = 접수여유보내기(볼, 상태, 지금, 고침, false, 보관함);
     상태반영(상태경로, 고침);
     console.log(JSON.stringify({ 지금: 지금.toISOString(), 급한공고: 급, 접수여유: 접 }));
     return 급.오류 || 접.오류 ? 1 : 0;

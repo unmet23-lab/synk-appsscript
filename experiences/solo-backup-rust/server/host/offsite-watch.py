@@ -71,6 +71,8 @@ def journal_evidence(log):
             continue
         if re.match(r"^SYNK_WB_OFFSITE (?:OK|ALREADY)(?:\s|$)",message):
             latest=latest or message
+            if message.startswith("SYNK_WB_OFFSITE ALREADY"):
+                continue
             cursor=record.get("__CURSOR")
             try:
                 timestamp=int(record.get("__REALTIME_TIMESTAMP",""))
@@ -81,7 +83,7 @@ def journal_evidence(log):
                     detail=json.loads(message.split(" ",2)[2])
                 except (IndexError,ValueError):
                     detail={}
-                success={"cursor":cursor,"time":timestamp,"detail":detail if isinstance(detail,dict) else {}}
+                success={"cursor":cursor,"time":timestamp,"created":True,"detail":detail if isinstance(detail,dict) else {}}
             break
         if message.startswith("SYNK_WB_OFFSITE FAILED"):
             latest=latest or message
@@ -128,8 +130,8 @@ def update(state, observation, send):
         cursor=success["cursor"] if success else ""
         if not fence or cursor and cursor!=fence.get("cursor"):
             fence={"at":max(observed,success["time"] if success else 0),"cursor":cursor,"object":marker_id}
-    elif (fence and reason=="" and success and success["time"]>fence["at"] and success["cursor"]!=fence["cursor"]
-          and success.get("object") and success["object"]!=fence.get("object")):
+    elif (fence and reason=="" and success and success.get("created") and success["time"]>fence["at"]
+          and success["cursor"]!=fence["cursor"] and success.get("object")):
         fence=None
     elif fence and not reason:
         reason=COPY_FAILURE

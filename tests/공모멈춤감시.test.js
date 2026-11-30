@@ -203,17 +203,102 @@ test('명령줄 --접수여유알림 · --접수준비끝: 한 통 보내고 맡
     try { return { code: 감시.main([...인자, '--보관함', 폴더]), out: 찍음.join('\n') }; }
     finally { console.log = 원래; if (앞 === undefined) delete process.env.SYNK_TG_DRYRUN_DIR; else process.env.SYNK_TG_DRYRUN_DIR = 앞; }
   };
+  const 점검폴더 = path.join(폴더, '접수점검');
+  fs.mkdirSync(점검폴더);
+  const 이름 = require('node:crypto').createHash('sha256').update('g').digest('hex') + '.json';
+  fs.writeFileSync(path.join(점검폴더, 이름), JSON.stringify({ id: 'g', deadline: '2026-11-24T18:00',
+    checkedAt: '2026-11-23T18:55:00+09:00', items: [{field: '동의서', status: '누락', detail: '비공개 메모'}] }));
   const 첫 = 돌림('--접수여유알림', '--지금', '2026-11-23T19:30:00+09:00');
   assert.strictEqual(첫.code, 0, 첫.out);
   const 결과 = JSON.parse(첫.out);
   assert.strictEqual(결과.보냄, 1);
   assert.deepStrictEqual(결과.세션글.map(x => x.session_id), [B]);
-  assert.match(fs.readFileSync(path.join(보낸곳, fs.readdirSync(보낸곳)[0]), 'utf8'), /광명역 공모/);
+  const 통지 = fs.readFileSync(path.join(보낸곳, fs.readdirSync(보낸곳)[0]), 'utf8');
+  assert.match(통지, /광명역 공모/);
+  assert.match(통지, /동의서 누락/);
+  assert.doesNotMatch(통지, /비공개 메모/);
   assert.match(돌림('--접수여유알림', '--지금', '2026-11-23T20:30:00+09:00').out, /"보냄":0/, '같은 단계는 다시 보내지 않는다');
+  const 고친판 = (status) => fs.writeFileSync(path.join(점검폴더, 이름), JSON.stringify({ id:'g',deadline:'2026-11-24T18:00',
+    checkedAt:'2026-11-23T20:30:00+09:00',items:[{field:'동의서',status},{field:'비공개 칸',status:'수정 중'}]}));
+  for (const status of ['확인 중', '누락']) {
+    고친판(status);
+    assert.match(돌림('--접수여유알림','--지금','2026-11-23T20:33:00+09:00').out,/"보냄":0/);
+  }
+  고친판('확인됨');
+  assert.match(돌림('--접수여유알림','--지금','2026-11-23T20:35:00+09:00').out,/"보냄":0/);
+  고친판('누락');
+  assert.match(돌림('--접수여유알림','--지금','2026-11-23T20:55:00+09:00').out,/"보냄":1/);
   assert.strictEqual(돌림('--접수준비끝', 'g', '--지금', '2026-11-24T09:00:00+09:00').code, 0);
   assert.match(돌림('--접수여유알림', '--지금', '2026-11-24T13:00:00+09:00').out, /"보냄":0/, '준비가 끝났으면 6시간 단계에도 보내지 않는다');
   assert.throws(() => 감시.main(['--접수준비끝', '없는id', '--보관함', 폴더]), /없습니다/);
-  assert.strictEqual(fs.readdirSync(보낸곳).length, 1);
+  assert.strictEqual(fs.readdirSync(보낸곳).length, 2);
+});
+
+test('신청서와 서약서의 서명은 요강 원본이 일치해야 알리며 마감 연장 때 보낸 단계를 보존한다', t => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '공모서류-'));
+  const 보낸곳 = path.join(폴더, '통지'), 점검폴더 = path.join(폴더, '접수점검');
+  t.after(() => fs.rmSync(폴더, {recursive:true, force:true}));
+  fs.mkdirSync(점검폴더);
+  const 앞 = process.env.SYNK_TG_DRYRUN_DIR;
+  process.env.SYNK_TG_DRYRUN_DIR = 보낸곳;
+  t.after(() => { if (앞 === undefined) delete process.env.SYNK_TG_DRYRUN_DIR; else process.env.SYNK_TG_DRYRUN_DIR = 앞; });
+  const 요강 = path.join(폴더, '요강.txt');
+  fs.writeFileSync(요강, '신청서와 서약서에 서명');
+  const 판 = fs.statSync(요강, {bigint:true});
+  const 기록 = {id:'g', deadline:'2026-11-24T18:00', checkedAt:'2026-11-24T16:00:00+09:00',
+    items:[{field:'서명',document:'신청서',status:'본인 확인'}]};
+  const 이름 = require('node:crypto').createHash('sha256').update('g').digest('hex') + '.json';
+  fs.writeFileSync(path.join(폴더, '멈춤감시.json'), '{}');
+  const 회차 = (시각) => {
+    fs.writeFileSync(path.join(폴더, '신청현황.json'), JSON.stringify({items:[{id:'g',name:'공모',stage:'준비 중',deadline:기록.deadline}]}));
+    fs.writeFileSync(path.join(점검폴더, 이름), JSON.stringify(기록));
+    const 원래 = console.log; let 결과;
+    console.log = 글 => { 결과 = JSON.parse(글); };
+    try { assert.equal(감시.main(['--접수여유알림','--보관함',폴더,'--지금',시각]),0); }
+    finally { console.log = 원래; }
+    return 결과.보냄;
+  };
+  const 지금 = '2026-11-24T16:30:00+09:00';
+  assert.equal(회차(지금), 1);
+  assert.doesNotMatch(fs.readFileSync(path.join(보낸곳, fs.readdirSync(보낸곳)[0]), 'utf8'), /서명 본인 확인/);
+  기록.evidence = {rules:요강};
+  기록.rulesVersion = {size:String(판.size), mtimeNs:'1'};
+  assert.equal(회차(지금), 0, '이력을 남기기 전에도 틀린 요강 판은 본인 확인을 보내지 않는다');
+  기록.rulesVersion = {size:String(판.size), mtimeNs:String(판.mtimeNs)};
+  const 상태파일 = path.join(폴더,'멈춤감시.json');
+  const 옛상태 = JSON.parse(fs.readFileSync(상태파일,'utf8'));
+  옛상태.sessions['접수:g'].알린점검 = ['서명 본인 확인'];
+  fs.writeFileSync(상태파일,JSON.stringify(옛상태));
+  assert.equal(회차(지금), 0, '이미 알린 단일 신청서 서명은 새 서류 이름으로 이관한다');
+  assert.deepEqual(JSON.parse(fs.readFileSync(상태파일,'utf8')).sessions['접수:g'].알린점검,['신청서 서명 본인 확인']);
+  기록.items[0].status = '확인됨';
+  assert.equal(회차(지금), 0);
+  기록.items[0].status = '본인 확인';
+  assert.equal(회차(지금), 1);
+  기록.deadline = '2026-11-25T12:00';
+  기록.items.push({field:'서명',document:'서약서',status:'본인 확인'});
+  assert.equal(회차(지금), 1);
+  const 상태 = JSON.parse(fs.readFileSync(path.join(폴더,'멈춤감시.json'),'utf8')).sessions['접수:g'];
+  assert.equal(상태.알린단계,'2시간');
+  assert.deepEqual(상태.알린점검,['신청서 서명 본인 확인','서약서 서명 본인 확인']);
+  기록.rulesVersion.mtimeNs = '1';
+  assert.equal(회차(지금), 0);
+  기록.rulesVersion.mtimeNs = String(판.mtimeNs);
+  기록.checkedAt = '2026-11-25T07:00:00+09:00';
+  assert.equal(회차(기록.checkedAt), 0);
+  const A = {field:'서명',document:'서약서',itemId:'A/p1/sign',status:'누락'};
+  const B = {field:'서명',document:'서약서',itemId:'B/p2/sign',status:'확인됨'};
+  기록.items = [A,B];
+  assert.equal(회차(기록.checkedAt), 1);
+  기록.items = [B,A];
+  assert.equal(회차(기록.checkedAt), 0);
+  A.status = '확인 중';
+  assert.equal(회차(기록.checkedAt), 0);
+  A.status = '누락';
+  assert.equal(회차(기록.checkedAt), 0);
+  A.status = '확인됨';
+  B.status = '누락';
+  assert.equal(회차(기록.checkedAt), 1, '같은 종류의 다른 서약서가 새로 빠졌다');
 });
 
 test('명령줄 --알림회차(AI 없는 Windows 예약): 텔레그램 두 가지를 보내고 세션 글은 남겨, 다음 매시 감시가 텔레그램 없이 세션 글만 낸다', (t) => {
@@ -267,6 +352,17 @@ test('접수 여유 세션 글 대기: 준비가 끝났거나 맡은 세션이 �
   상태.sessions['접수:c'].알린단계 = '2시간';
   assert.deepStrictEqual(감시.세션글대기(볼, 상태, 지금).map(x => x.단계), ['2시간']);
   assert.strictEqual(감시.세션글대기(볼, 상태, new Date('2026-11-23T17:30:00+09:00')).length, 0);
+});
+
+test('이미 알린 단계에서 새로 확인한 본인 서명과 누락만 다시 알린다', () => {
+  const 지금 = new Date('2026-11-23T12:00:00+09:00');
+  const 볼 = [{ id: 'x', 마감: '2026-11-23T17:00' }];
+  const 상태 = {sessions: {'접수:x': {알린단계: '6시간'}}};
+  assert.equal(감시.접수여유(볼, 상태, 지금, () => null).length, 0);
+  assert.equal(감시.접수여유(볼, 상태, 지금, () => ['서명 본인 확인']).length, 1);
+  상태.sessions['접수:x'].알린점검 = ['서명 본인 확인'];
+  assert.equal(감시.접수여유(볼, 상태, 지금, () => ['서명 본인 확인']).length, 0);
+  assert.equal(감시.접수여유(볼, 상태, 지금, () => ['서명 본인 확인', '신청서 누락']).length, 1);
 });
 
 test('예약등록: 운영 사본의 숨김 실행기로 --알림회차를 :05 · :35에 30분마다 건다', () => {
