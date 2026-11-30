@@ -735,7 +735,8 @@ function 기준상자모으기(읽은들, i) {
  *  영어권 넷 ← 몽골판: 5.5~10초 몽글 몸 · 원두 분쇄기가 실행마다 다른 판본에서 「단추가림」 고칠 것). */
 function 프레임검사(옵션) {
   try { return 프레임검사한번(옵션); } catch (e) {
-    if (e.code !== 'SYNK_REFERENCE_CHANGED') throw e;
+    if (e.code === 'SYNK_REFERENCE_HANDLES') console.error(`${e.message} 글자검사를 한 번 다시 실행합니다.`);
+    else if (e.code !== 'SYNK_REFERENCE_CHANGED') throw e;
     return 프레임검사한번(옵션);
   }
 }
@@ -755,7 +756,8 @@ function 프레임검사한번({ 영상, 기준 = [], 기준밀림 = [], 인사�
   const 원본들 = [], 열린기준 = [], 보관할것 = [];
   const 기준확인 = () => {
     for (const [k, 원본] of 원본들.entries()) {
-      if (!기준캐시.같은원본(원본, 열린기준[k])) throw 기준캐시.변경오류(원본.입력);
+      const 오류 = 기준캐시.원본대조오류(원본, 열린기준[k]);
+      if (오류) throw 오류;
     }
   };
   let 기준들, 판OCR = null, 기준OCR = null;
@@ -806,7 +808,7 @@ function 프레임검사한번({ 영상, 기준 = [], 기준밀림 = [], 인사�
       if (읽은들.some(Boolean)) 기준OCR = 읽은들;
     }
   } catch (e) {
-    if (e.code !== 'SYNK_REFERENCE_CHANGED') 기준확인(); // 디코딩 도중 원본이 교체됐으면 같은 재시도로 보낸다.
+    if (e.code !== 'SYNK_REFERENCE_CHANGED' && e.code !== 'SYNK_REFERENCE_HANDLES') 기준확인(); // 디코딩 중 실패했어도 기준을 대조한다.
     throw e;
   } finally {
     for (const 대상 of 열린기준) 기준캐시.닫기(대상);

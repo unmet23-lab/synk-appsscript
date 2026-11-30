@@ -212,3 +212,77 @@ test('기준 OCR 실패·부분·중복은 다시 읽고, fd 입력을 받지 �
     assert.deepEqual(hit, 프레임검사(opts));
   }
 });
+
+test('기준 파일 핸들 부족을 알리고 한 번만 다시 검사한다', async t => {
+  if (spawnSync('ffmpeg', ['-version'], { windowsHide: true }).status !== 0) return t.skip('ffmpeg 없음');
+  const dir = 시험방(t), video = path.join(dir, 'video.mp4'), ref = path.join(dir, 'reference.mp4');
+  const run = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:r=6:d=1', '-c:v', 'mpeg4', video], { encoding: 'utf8', windowsHide: true });
+  assert.equal(run.status, 0, run.stderr);
+  fs.copyFileSync(video, ref);
+  t.mock.method(os, 'tmpdir', () => dir);
+  let 회차, 실패할끝대조, 끝대조, 양쪽부족, 원본변경, 운영체제코드;
+  const 진단 = [];
+  t.mock.method(process.stderr, 'write', chunk => { 진단.push(String(chunk)); return true; });
+  const open = fs.openSync;
+  t.mock.method(fs, 'openSync', (file, ...args) => {
+    if (file === ref && (양쪽부족 || 끝대조)) {
+      끝대조 = false;
+      throw Object.assign(new Error(운영체제코드), { code: 운영체제코드 });
+    }
+    return open(file, ...args);
+  });
+  t.mock.method(require('../tools/lib/글자인식.js'), 'ocrFolder', folder => {
+    회차++;
+    if (회차 <= 실패할끝대조) 끝대조 = true;
+    if (원본변경) fs.appendFileSync(ref, 'x');
+    return fs.readdirSync(folder).filter(f => f.endsWith('.jpg')).map(name => ({ name, width: 64, height: 64, lines: [] }));
+  });
+  const modulePath = require.resolve('../tools/lib/글자검사.js'), previous = require.cache[modulePath];
+  delete require.cache[modulePath];
+  t.after(() => { if (previous) require.cache[modulePath] = previous; else delete require.cache[modulePath]; });
+  const { 프레임검사 } = require(modulePath);
+  const opts = { 영상: video, 기준: [ref], 언어p: { 글자인식: { 쓸만함: false } }, 밖: path.join(dir, 'out') };
+  let 번호 = 0;
+  t.mock.method(캐시, '도구지문', () => '핸들 시험 ' + 번호);
+  function 검사(code, 부족횟수 = 0, { 양쪽 = false, 변경 = false } = {}) {
+    번호++; // 각 사례의 첫 회차에서 실제 기준 OCR과 끝 대조가 일어나게 한다.
+    회차 = 0;
+    진단.length = 0;
+    끝대조 = false;
+    운영체제코드 = code;
+    실패할끝대조 = 부족횟수;
+    양쪽부족 = 양쪽;
+    원본변경 = 변경;
+    return 프레임검사(opts);
+  }
+  const 정상 = 검사();
+  function 재시도진단확인(code) {
+    const 줄 = 진단.join('').trim().split(/\r?\n/);
+    assert.equal(줄.length, 1);
+    assert(줄[0].includes(path.basename(ref)));
+    assert(줄[0].includes(code));
+    assert.match(줄[0], /파일\s*핸들/);
+    assert.match(줄[0], /다시|재검사|재시도/);
+    assert.equal(회차, 2);
+  }
+  for (const code of ['EMFILE', 'ENFILE']) {
+    await t.test(code + ' 회복 뒤의 판정이 같다', () => {
+      assert.deepEqual(검사(code, 1), 정상);
+      재시도진단확인(code);
+    });
+    await t.test(code + ' 두 번이면 파일 핸들 오류로 마친다', () => {
+      assert.throws(() => 검사(code, 2), { code: 'SYNK_REFERENCE_HANDLES', message: /파일\s*핸들/ });
+      재시도진단확인(code);
+    });
+  }
+  await t.test('처음과 끝 모두 해시를 읽을 수 없던 파일은 기존 경로 검사로 끝난다', () => {
+    assert.deepEqual(검사('EMFILE', 0, { 양쪽: true }), 정상);
+    assert.equal(회차, 1);
+    assert.deepEqual(진단, []);
+  });
+  await t.test('실제 원본 변경과 핸들 부족이 겹쳐도 확인한 변경으로 처리한다', () => {
+    assert.throws(() => 검사('EMFILE', 2, { 변경: true }), { code: 'SYNK_REFERENCE_CHANGED' });
+    assert.equal(회차, 2);
+    assert.deepEqual(진단, []);
+  });
+});
