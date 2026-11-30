@@ -80,16 +80,18 @@ const goodText = (v, max, min = 1) => typeof v === 'string' && v === cleanText(v
  * 줄마다 따로 본다(번호가 두 줄로 갈린 꼴은 번역 초안의 가리기가 이어 본다). */
 // 자리표 괄호 안(「⟦E1234567⟧」)도 가린다(자리표 ⟦R0⟧은 이 꼴이 아니다). 줄표는 모든 줄표 글자(비분리 하이픈 U+2011 따위)를 받는다.
 const PASSPORT_RE = /(?<![\p{Script=Latin}\d])(?:[A-Z]{1,2}[\p{Zs}\t\p{Pd}]?\d{7,8}|[A-Z]\d{3}[A-Z]\d{4})(?!\d)/giu;
-// 여권 낱말과 그 뒤 표제(번호 칸 표시 · 괄호 설명 · 쌍점 · 줄표). 괄호 설명은 안에 숫자가 있어도 건너뛰고(「passport (2024년 발급) M123-4567」),
-// 괄호 안의 여권 꼴 번호는 PASSPORT_HEAD_RE가 먼저 가린다(「passport (no. M123-4567) B2」).
-const PASSPORT_WORD = '(?<![\\p{L}])(?:passport|паспорт\\p{L}*|(?:전자[\\p{Zs}]*)?여권(?:[\\p{Zs}]*번호)?)';
-const PASSPORT_FILL = '(?:[\\p{Zs}\\t]*(?:\\([^()\\n]{0,80}\\)|no\\.?|number|дугаар\\p{L}*|is|are|was|[:：#№\\p{Pd}])(?![\\p{L}]))*';
+// 여권 낱말(「passport's」, 「여권의 번호는」처럼 소유 · 조사가 붙은 꼴 포함)과 그 뒤 표제(번호 칸 표시 · 괄호 설명 · 쌍점 · 줄표).
+// 괄호 설명(둥근 · 전각 · 네모 괄호)은 안에 숫자가 있어도 건너뛰고(「passport (2024년 발급) M123-4567」),
+// 표제 안의 여권 꼴 번호는 PASSPORT_HEAD_RE가 먼저 가린다(「passport (no. M123-4567) B2」 · 「passport [no. M123-4567]」).
+const PASSPORT_WORD = '(?<![\\p{L}])(?:passport(?:[\'’]s)?|паспорт\\p{L}*|(?:전자[\\p{Zs}]*)?여권(?:의)?(?:[\\p{Zs}]*번호)?(?:는|은|가|이|란|을|를)?)';
+// 낱말 꼴 표시만 뒤 글자를 막는다(「Passport note」는 표시가 아니다). 괄호 · 기호 바로 뒤에 붙은 번호(「passport (current)M123-4567」)도 읽는다.
+const PASSPORT_FILL = '(?:[\\p{Zs}\\t]*(?:[(（][^()（）\\n]{0,80}[)）]|\\[[^\\[\\]\\n]{0,80}\\]|[:：#№\\p{Pd}]|(?:no\\.?|number|дугаар\\p{L}*|is|are|was)(?![\\p{L}])))*';
 // [1] 낱말부터 글자 앞까지, [2] 글자, [3] 글자 뒤 구분, [4] 숫자 묶음들.
 const PASSPORT_LABELED_RE = new RegExp(`(${PASSPORT_WORD}${PASSPORT_FILL}[^\\p{L}\\p{N}]{0,5})([A-Z]{1,2})([\\p{Zs}\\t\\p{Pd}]|\\n)?(\\d+(?:[\\p{Zs}\\t\\p{Pd}]\\d+)*)`, 'giu');
 const PASSPORT_HEAD_RE = new RegExp(`(${PASSPORT_WORD})(${PASSPORT_FILL})`, 'giu');
 const PASSPORT_IN_PAREN_RE = /(?<![\p{L}\d])([A-Z]{1,2})([\p{Zs}\t\p{Pd}])?(\d+(?:[\p{Zs}\t\p{Pd}]\d+)*)/giu;
-const maskHeadParens = (all, word, fill) => word + fill.replace(/\(([^()\n]*)\)/gu, (p, inner) =>
-  `(${inner.replace(PASSPORT_IN_PAREN_RE, (w, letters, gap, run) => passportAfterLabel(w, '', letters, gap, run))})`);
+// 표제 안에서 글자 · 숫자는 괄호 설명에만 있으므로 표제 전체에서 여권 꼴 번호를 찾는다.
+const maskHeadParens = (all, word, fill) => word + fill.replace(PASSPORT_IN_PAREN_RE, (w, letters, gap, run) => passportAfterLabel(w, '', letters, gap, run));
 /** 여권 낱말 뒤의 번호: 숫자 묶음을 일곱 · 여덟 자가 될 때까지 잇는다. 일곱 자를 넘긴 뒤에는 줄표로 이어진 묶음만 붙인다
  * (「E1234567-8」은 잇고 「E1234567 2 adults」의 인원수는 남긴다). 여권 낱말 뒤에서는 날짜 꼴이어도 가린다. */
 function passportAfterLabel(whole, pre, letters, gap = '', run) {
@@ -107,7 +109,13 @@ function passportAfterLabel(whole, pre, letters, gap = '', run) {
 }
 // 여권 낱말이 없는 꼴의 날짜 예외: 앞 60자 안(문장 끝 . ! ?에서 끊긴다, 표제 뒤 「no.」와 괄호 설명은 표제의 일부)에 여권 낱말이 있으면 날짜 꼴이어도 가린다(「Passport: E1234567, ab 20250315」).
 const PASSPORT_LABEL_BEFORE = new RegExp(`${PASSPORT_WORD}${PASSPORT_FILL}[^.!?]{0,60}$`, 'iu');
-const passportOrDate = (m, at, all) => (/^[a-z]{2}[\p{Zs}\t]\d{8}$/u.test(m) && dateLike(m.slice(-8)) && !PASSPORT_LABEL_BEFORE.test(all.slice(0, at)) ? m : SERVER_TOKEN);
+// 앞 글은 300자만 본다(표제와 60자 범위를 넉넉히 덮고, 긴 글에서 후보마다 처음부터 다시 읽지 않게).
+const labelNear = (all, at) => PASSPORT_LABEL_BEFORE.test(all.slice(Math.max(0, at - 300), at));
+const passportOrDate = (m, at, all) => (/^[a-z]{2}[\p{Zs}\t]\d{8}$/u.test(m) && dateLike(m.slice(-8)) && !labelNear(all, at) ? m : SERVER_TOKEN);
+// 같은 범위에 여권 낱말이 있으면, 표제로 바로 이어지지 않은 자리의 갈린 번호도 가린다(「Passport notes M123-4567」). 숫자 사이 구분이 하나 이상인 꼴만 본다
+// (갈리지 않은 꼴은 PASSPORT_RE가 본다).
+const PASSPORT_SPLIT_RE = /(?<![\p{L}\d])([A-Z]{1,2})([\p{Zs}\t\p{Pd}])?(\d+(?:[\p{Zs}\t\p{Pd}]\d+)+)/giu;
+const passportSplitNear = (whole, letters, gap, run, at, all) => (labelNear(all, at) ? passportAfterLabel(whole, '', letters, gap, run) : whole);
 // 한국 주민 · 외국인등록번호 후보를 숫자 묶음이 시작하는 자리마다 찾고, 겹치는 후보는 합쳐 함께 가린다
 // (「접수번호 123456-1 900101-1234567」 · 「900101-1 234567 - 1234567」처럼 어느 쪽을 먼저 가려도 다른 쪽의 앞자리가 남는 꼴). 곁의 값이 함께 가려질 수 있다.
 const KR_ID_AT = /\d{6}\s?\p{Pd}?\s?[1-8](?:[\p{Zs}\t]?\d){6}(?!\d)/uy;
@@ -131,7 +139,8 @@ export function maskAsk(text) {
   let s = String(text ?? '');
   for (let k = 0; k < 3; k++) {
     const next = maskKrIds(serverMask(s.split('\n')).join('\n'))
-      .replace(PASSPORT_HEAD_RE, maskHeadParens).replace(PASSPORT_LABELED_RE, passportAfterLabel).replace(PASSPORT_RE, passportOrDate);
+      .replace(PASSPORT_HEAD_RE, maskHeadParens).replace(PASSPORT_LABELED_RE, passportAfterLabel)
+      .replace(PASSPORT_SPLIT_RE, passportSplitNear).replace(PASSPORT_RE, passportOrDate);
     if (next === s) break;
     s = next;
   }

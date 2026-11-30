@@ -70,7 +70,12 @@ test('번호 가리기 경계: 물어보기 경로(설계 검토 path-mask-bound
   for (const [s, want] of [['Passport (2 adults): M1234 5678', 'Passport (2 adults): ⟦R0⟧'], ['passport (2024년 발급) M123-4567', 'passport (2024년 발급) ⟦R0⟧'],
     ['passport (no. M123-4567) B2', 'passport (no. ⟦R0⟧) B2'], ['Passport (previous M1234 5678): E12345678', 'Passport (previous ⟦R0⟧): ⟦R0⟧'],
     ['passport no. (current) ab 20240101', 'passport no. (current) ⟦R0⟧'], ['Passport: (current) M1234 567', 'Passport: (current) ⟦R0⟧'],
-    ['Passport (adults) no. E12345678 ab 20250315', 'Passport (adults) no. ⟦R0⟧ ⟦R0⟧'], ['Passport no. M123A4567, ab 20250315', 'Passport no. ⟦R0⟧, ⟦R0⟧']]) {
+    ['Passport (adults) no. E12345678 ab 20250315', 'Passport (adults) no. ⟦R0⟧ ⟦R0⟧'], ['Passport no. M123A4567, ab 20250315', 'Passport no. ⟦R0⟧, ⟦R0⟧'],
+    ['passport [no. M123-4567]', 'passport [no. ⟦R0⟧]'], ['passport [old] M123-4567', 'passport [old] ⟦R0⟧'], ['여권번호는 M123-4567', '여권번호는 ⟦R0⟧'],
+    ['여권의 번호는 M123-4567', '여권의 번호는 ⟦R0⟧'], ['여권 번호가 M12 34567', '여권 번호가 ⟦R0⟧'], ["my passport's number is M123-4567", "my passport's number is ⟦R0⟧"],
+    ['Passport（旧 M123-4567）E1234567', 'Passport（旧 ⟦R0⟧）⟦R0⟧'], ['passport (see note [1]) M123-4567', 'passport (see note [1]) ⟦R0⟧'],
+    ['여권은 다음 주에 나와요', '여권은 다음 주에 나와요'], ['passport (current)M123-4567', 'passport (current)⟦R0⟧'], ['Passport:M123-4567', 'Passport:⟦R0⟧'],
+    ['Passport notes M123-4567', 'Passport notes ⟦R0⟧'], ['passport for my son: M12 345 678', 'passport for my son: ⟦R0⟧']]) {
     assert.equal(maskAsk(s), want, `여권 표제 뒤 괄호 설명: ${JSON.stringify(s)}`);
   }
   assert.equal(maskAsk('Passport no. is ab 20250315'), 'Passport no. is ⟦R0⟧', '번호 칸 표시가 있으면 날짜 꼴이어도 가린다');
