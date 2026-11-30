@@ -181,6 +181,7 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 다시 확인: `git diff origin/master -- docs/마케팅/제작양식/광고영상_슬롭점검표.md`가 비어 있고 `영상기준.js`가 끝 코드 0이다.
 - 11-30 고침(Claude): 저장 용량 검사가 바탕 이력 전체를 훑지 않게 고쳤다. 11-30 16시대에 점검표 두 행을 올리는 바로올리기가 이 검사에서 세 번 멈춘 것이 계기다. 이제 새 객체 후보는 바탕의 마지막 판(`ls-tree -r -t`)에 없는 객체로 고른다. 범위 모드는 `rev-list <바탕>..<머리>`에서 고르고, 인덱스 모드는 바뀐 경로에서 고른다. 이력 전체는 후보 blob이 크기 한도를 넘을 때만 훑고, 그 조회의 한도는 600초다. 위반 판정은 전과 같다. 한도 아래에서는 옛 판으로 되돌린 작은 글이 새 blob 수에 하나 더 들어갈 수 있다. 시간 초과로 끊긴 git 호출은 사유 칸에 「timed out after N s」를 적는다.
 - 11-30 다시 확인: 공용 작업본에서 `node tools/git-storage-check.cjs --base origin/master~1 --head origin/master --json`이 3.5초 만에 `"ok": true`와 `"baseHistoryChecked": false`를 냈다. 같은 때 옛 판이 쓰던 이력 전체 조회는 192초였다. 최근 커밋 세 개를 옛 판과 새 판으로 검사하니 결과가 같았고, CPU 100%에서 옛 판은 162~703초, 새 판은 5~69초였다.
+- 11-30 덧붙임(시간 초과 뒤 남는 git): PowerShell에서 띄운 node는 `git`을 `C:\Program Files\Git\cmd\git.exe`로 찾는다. 이 파일은 진짜 git을 자식으로 띄우는 껍데기다. 시간 초과는 껍데기만 끝내고, 진짜 git은 부모 없이 끝까지 돌며 디스크를 나눠 쓴다. 그래서 다음 검사까지 느려졌다. 이제 검사는 Windows에서 `git --exec-path` 폴더의 `git.exe`를 바로 부른다. 게으른 내려받기를 허용한 검사만 ssh 설정 때문에 예전처럼 PATH의 `git`을 쓴다. 다시 확인: PowerShell의 node에서 같은 `rev-list`를 3초 한도로 끊으면 껍데기로는 진짜 git이 남고, `--exec-path`의 `git.exe`로는 남지 않는다.
 
 ## 줄끝(CRLF·LF)
 

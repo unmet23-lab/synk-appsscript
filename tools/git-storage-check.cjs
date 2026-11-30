@@ -74,13 +74,33 @@ function parseArgs(argv) {
   return options;
 }
 
+// Outside Git Bash, PATH finds Git for Windows' launcher (cmd\git.exe), which runs the real
+// git.exe as its own child. A timeout ends only the launcher, and the real walk kept running
+// without a parent and slowed the next checks (11-30). Call the git.exe in --exec-path instead.
+// A lazy fetch may need the launcher's PATH for ssh, so it keeps the PATH lookup.
+// The lookup runs in the repository like every other Git call. Only a git-core folder
+// holds the real git.exe; GIT_EXEC_PATH may point elsewhere, even at the launcher's folder.
+function gitExecutable(env, allowLazyFetch, cwd) {
+  if (process.platform !== 'win32' || allowLazyFetch) return 'git';
+  try {
+    const raw = execFileSync('git', ['--exec-path'], {
+      cwd, env, timeout: 30000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+    }).toString('utf8').trim();
+    if (!path.isAbsolute(raw)) return 'git';
+    const dir = path.resolve(raw), real = path.join(dir, 'git.exe');
+    if (path.basename(dir).toLowerCase() === 'git-core' && fs.existsSync(real)) return real;
+  } catch { /* keep the PATH lookup */ }
+  return 'git';
+}
+
 function gitReader(repo, env = process.env, allowLazyFetch = false) {
   // Preserve GIT_INDEX_FILE: this repository uses alternate indexes for scoped commits.
   const gitEnv = { ...env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: allowLazyFetch ? '0' : '1' };
   const prefix = ['--no-pager', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'diff.autoRefreshIndex=false', '-c', 'diff.external='];
+  const executable = gitExecutable(gitEnv, allowLazyFetch, repo);
   function git(args, input, timeout = GIT_TIMEOUT) {
     try {
-      return execFileSync('git', [...prefix, ...args], {
+      return execFileSync(executable, [...prefix, ...args], {
         cwd: repo, env: gitEnv, input, maxBuffer: MAX_OUTPUT, timeout,
         windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
       });
@@ -94,7 +114,7 @@ function gitReader(repo, env = process.env, allowLazyFetch = false) {
   git.sha256 = oid => new Promise((resolve, reject) => {
     if (!OID.test(oid)) return reject(new Error('Invalid blob object ID'));
     const hash = crypto.createHash('sha256');
-    const child = spawn('git', [...prefix, 'cat-file', 'blob', oid], {
+    const child = spawn(executable, [...prefix, 'cat-file', 'blob', oid], {
       cwd: repo, env: gitEnv, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     });
     const timeout = setTimeout(() => { child.kill(); reject(new Error('Blob hashing timed out')); }, 120000);
@@ -443,4 +463,4 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) main().then(code => { process.exitCode = code; }, error => { console.error(error.message); process.exitCode = 2; });
-module.exports = { checkRepository, generatedKind, main, parseArgs, validatePolicy, privateSourceReason };
+module.exports = { checkRepository, generatedKind, gitExecutable, main, parseArgs, validatePolicy, privateSourceReason };

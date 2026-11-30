@@ -8,7 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { checkRepository, validatePolicy } = require('../tools/git-storage-check.cjs');
+const { checkRepository, gitExecutable, validatePolicy } = require('../tools/git-storage-check.cjs');
 
 const SCRIPT = path.resolve(__dirname, '../tools/git-storage-check.cjs');
 const POLICY = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../tools/git-storage-policy.json'), 'utf8'));
@@ -520,4 +520,28 @@ test('a gitlink ID in the base snapshot does not hide a new large blob with the 
   f.git(['commit', '-q', '-m', 'add the blob']);
   const range = await f.check({ base, head: 'HEAD' });
   assert.deepEqual(range.violations.map(row => [row.path, row.code]), [['assets/large.bin', 'blob-bytes']]);
+});
+
+test('on Windows the checker calls the real git.exe, so a timeout cannot leave the walk running', () => {
+  const cwd = path.resolve(__dirname, '..');
+  // Every Git call goes through the chosen executable; only the lookup itself uses PATH.
+  const source = fs.readFileSync(SCRIPT, 'utf8');
+  assert.equal(source.match(/execFileSync\('git'/g).length, 1);
+  assert.equal((source.match(/spawn\('git'/g) || []).length, 0);
+  if (process.platform !== 'win32') {
+    assert.equal(gitExecutable(cleanEnv, false, cwd), 'git');
+    return;
+  }
+  // PATH outside Git Bash finds cmd\git.exe, a launcher whose child survives the timeout kill.
+  // Git builds whose exec path is not a git-core folder Node can open keep the PATH lookup.
+  const raw = execFileSync('git', ['--exec-path'], { cwd, env: cleanEnv, windowsHide: true }).toString('utf8').trim();
+  const dir = path.resolve(raw), real = path.join(dir, 'git.exe');
+  const usable = path.isAbsolute(raw) && path.basename(dir).toLowerCase() === 'git-core' && fs.existsSync(real);
+  assert.equal(gitExecutable(cleanEnv, false, cwd), usable ? real : 'git');
+  // A trailing "/." on the same folder still names the real git.exe.
+  if (usable) assert.equal(gitExecutable({ ...cleanEnv, GIT_EXEC_PATH: `${raw}/.` }, false, cwd), real);
+  // A GIT_EXEC_PATH outside git-core, such as the launcher's cmd folder, keeps the PATH lookup.
+  assert.equal(gitExecutable({ ...cleanEnv, GIT_EXEC_PATH: os.tmpdir() }, false, cwd), 'git');
+  // An explicit lazy fetch keeps the PATH lookup so the fetch gets the launcher's ssh setup.
+  assert.equal(gitExecutable(cleanEnv, true, cwd), 'git');
 });
