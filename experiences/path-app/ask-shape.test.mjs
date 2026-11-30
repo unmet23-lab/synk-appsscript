@@ -86,6 +86,9 @@ test('번호 가리기 경계: 물어보기 경로(설계 검토 path-mask-bound
     ['Passport (old（No. M123-4567）): E12345678', 'Passport (old（No. ⟦R0⟧）): ⟦R0⟧'], ['Passport [old passportM123-4567]: E12345678', 'Passport [old passport⟦R0⟧]: ⟦R0⟧'],
     ['Passport E12345678, ID 900101-1234567, family members on the same form: ab 20250315 cd 20250315 ef 20250315', 'Passport ⟦R0⟧, ID ⟦R0⟧, family members on the same form: ⟦R0⟧ ⟦R0⟧ ⟦R0⟧'],
     [`Passport${' '.repeat(301)}no. E12345678 ab 20250315`, `Passport${' '.repeat(301)}no. ⟦R0⟧ ⟦R0⟧`],
+    ['Passport (E\n1234567-8) A1', 'Passport (⟦R0⟧) A1'], ['Passport (M\n12345678): E12345678', 'Passport (⟦R0⟧): ⟦R0⟧'], ['Passport:      NO1234-567', 'Passport:      ⟦R0⟧'], ['Паспортын дугаарM123-4567', 'Паспортын дугаар⟦R0⟧'], ['ПаспортM123-4567', 'Паспорт⟦R0⟧'],
+    ['Passport (M\n76543210): E12345678', 'Passport (⟦R0⟧): ⟦R0⟧'], ['Passport copy attached 📎 for the upcoming flight, and the number is M123-4567', 'Passport copy attached 📎 for the upcoming flight, and the number is ⟦R0⟧'],
+    ['Passport 📎 Please see the previous number on the scanned document 👉 M123-4567', 'Passport 📎 Please see the previous number on the scanned document 👉 ⟦R0⟧'], ['Passport 📌 printed on the previous application form under reference M123-4567', 'Passport 📌 printed on the previous application form under reference ⟦R0⟧'],
     ['Passport (current（renewed） issued in the original application as shown: M123-4567)', 'Passport (current（renewed） issued in the original application as shown: ⟦R0⟧)']]) {
     assert.equal(maskAsk(s), want, `여권 표제 뒤 괄호 설명: ${JSON.stringify(s)}`);
     assert.equal(maskAsk(want), want, `다시 가려도 같다: ${JSON.stringify(s)}`);

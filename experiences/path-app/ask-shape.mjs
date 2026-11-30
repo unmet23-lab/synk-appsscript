@@ -84,17 +84,19 @@ const PASSPORT_RE = /(?<![\p{Script=Latin}\d])(?:([A-Z]{1,2})([\p{Zs}\t\p{Pd}])?
 // 여권 낱말(「passport's」, 「여권의 번호는」처럼 소유 · 조사가 붙은 꼴 포함)과 그 뒤 표제(번호 칸 표시 · 괄호 설명 · 쌍점 · 줄표).
 // 괄호 설명(둥근 · 전각 · 네모 괄호, 200자까지, 줄을 넘어도, 안에 괄호 한 겹까지)은 안에 숫자가 있어도 건너뛰고(「passport (2024년 발급) M123-4567」),
 // 표제 안의 여권 꼴 번호는 PASSPORT_HEAD_RE가 먼저 가린다(「passport (no. M123-4567) B2」 · 「passport [no. M123-4567]」).
-const PASSPORT_WORD = '(?<![\\p{L}])(?:passport(?:[\'’]s)?|паспорт\\p{L}*|(?:전자[\\p{Zs}]*)?여권(?:의)?(?:[\\p{Zs}]*번호)?(?:는|은|가|이|란|을|를)?)';
-// 낱말 꼴 표시만 뒤 글자를 막는다(「Passport note」는 표시가 아니다. 점이 붙은 「no.」는 「no.is」처럼 붙어 써도 표시다). 괄호 · 기호 바로 뒤에 붙은 번호(「passport (current)M123-4567」)도 읽는다.
-const PASSPORT_FILL = '(?:[\\p{Zs}\\t]*(?:[(（](?:[^()（）]|[(（][^()（）]{0,200}[)）]){0,200}[)）]|\\[(?:[^\\[\\]]|\\[[^\\[\\]]{0,200}\\]){0,200}\\]|[:：#№\\p{Pd}]|no\\.|(?:no|number|дугаар\\p{L}*|is|are|was)(?![\\p{L}])))*';
+const PASSPORT_WORD = '(?<![\\p{L}])(?:passport(?:[\'’]s)?|паспорт\\p{Script=Cyrillic}*|(?:전자[\\p{Zs}]*)?여권(?:의)?(?:[\\p{Zs}]*번호)?(?:는|은|가|이|란|을|를)?)';
+// 몽골어 낱말의 어미는 키릴 글자만 받는다(「Паспортын дугаарM123-4567」의 번호 글자를 표제로 읽지 않게). 낱말 꼴 표시만 뒤 글자를 막는다(「Passport note」는 표시가 아니다. 점이 붙은 「no.」는 「no.is」처럼 붙어 써도 표시다). 괄호 · 기호 바로 뒤에 붙은 번호(「passport (current)M123-4567」)도 읽는다.
+const PASSPORT_FILL = '(?:[\\p{Zs}\\t]*(?:[(（](?:[^()（）]|[(（][^()（）]{0,200}[)）]){0,200}[)）]|\\[(?:[^\\[\\]]|\\[[^\\[\\]]{0,200}\\]){0,200}\\]|[:：#№\\p{Pd}]|no\\.|(?:no|number|дугаар\\p{Script=Cyrillic}*|is|are|was)(?![\\p{L}])))*';
 // [1] 낱말부터 글자 앞까지, [2] 글자, [3] 글자 뒤 구분, [4] 숫자 묶음들.
-const PASSPORT_LABELED_RE = new RegExp(`(${PASSPORT_WORD}${PASSPORT_FILL}[^\\p{L}\\p{N}]{0,5})([A-Z]{1,2})([\\p{Zs}\\t\\p{Pd}]|\\n)?(\\d+(?:[\\p{Zs}\\t\\p{Pd}]\\d+)*)`, 'giu');
+// 표제와 글자 사이: 기호 다섯 자까지, 빈칸은 몇 자든(「Passport:      M1234567」).
+const PASSPORT_LABELED_RE = new RegExp(`(${PASSPORT_WORD}${PASSPORT_FILL}(?:[\\p{Zs}\\t]*[^\\p{L}\\p{N}\\p{Zs}\\t]){0,5}[\\p{Zs}\\t]*)([A-Z]{1,2})([\\p{Zs}\\t\\p{Pd}]|\\n)?(\\d+(?:[\\p{Zs}\\t\\p{Pd}]\\d+)*)`, 'giu');
 const PASSPORT_HEAD_RE = new RegExp(`(${PASSPORT_WORD})(${PASSPORT_FILL})`, 'iuy');
 // 여권 낱말이 나오는 자리마다 따로 읽는다(괄호 안의 낱말 「Passport [PassportM123-4567]」을 바깥 표제가 삼키지 않게).
 const PASSPORT_WORD_RE = new RegExp(PASSPORT_WORD, 'giu');
 const PASSPORT_LABELED_AT = new RegExp(PASSPORT_LABELED_RE.source, 'iuy');
 // 표제 안에서 글자 · 숫자는 괄호 설명에만 있으므로 표제 전체에서 여권 꼴 번호를 찾는다. 한글 · 키릴 글자 뒤에 붙은 번호도 본다(「(이전 여권번호M1234 5678)」).
-const PASSPORT_IN_HEAD_RE = /(?<![\p{Script=Latin}\d])([A-Z]{1,2})([\p{Zs}\t\p{Pd}])?(\d+(?:[\p{Zs}\t\p{Pd}]\d+)*)/giu;
+// 글자 뒤 구분은 표제 뒤 번호와 같이 줄바꿈도 받는다(「Passport (E」 / 「1234567-8)」).
+const PASSPORT_IN_HEAD_RE = /(?<![\p{Script=Latin}\d])([A-Z]{1,2})([\p{Zs}\t\p{Pd}]|\n)?(\d+(?:[\p{Zs}\t\p{Pd}]\d+)*)/giu;
 /** 여권 낱말 뒤의 번호에서 숫자 부분의 길이: 숫자 묶음을 일곱 · 여덟 자가 될 때까지 잇는다. 일곱 자를 넘긴 뒤에는 줄표로 이어진 묶음만 붙인다
  * (「E1234567-8」은 잇고 「E1234567 2 adults」의 인원수는 남긴다). 일곱 자가 안 되면 -1. 여권 낱말 뒤에서는 날짜 꼴이어도 가린다. */
 function passportRunLength(run) {
@@ -112,7 +114,9 @@ function passportRunLength(run) {
 // 여권 낱말이 없는 꼴의 날짜 예외와 갈린 번호: 여권 표제(낱말과 뒤의 no. · 괄호 설명 따위)가 끝난 자리부터 60자 안인지 본다. 표제 길이는 세지 않는다.
 // 범위는 문장 끝(. ! ? 뒤에 빈칸 · 줄바꿈 · 글 끝)에서 끊긴다. 「no.is」처럼 붙은 점은 끊지 않는다(「Passport: E1234567, ab 20250315」).
 const SENTENCE_END = /[.!?](?=[\p{Zs}\t\n]|$)/u;
-const labelNear = (s, heads, at) => heads.some((e) => e <= at && at - e <= 60 && !SENTENCE_END.test(s.slice(e, at)));
+// 60자는 글자(코드 포인트)로 센다(그림 글자 「📌」도 한 자).
+// 표제 안에서 시작하는 후보도 가깝다(번호 칸 표시 「no」가 번호 글자 「NO1234-567」을 표제로 읽은 꼴).
+const labelNear = (s, heads, at) => heads.some(([w, e]) => (w < at && at < e) || (e <= at && at - e <= 120 && [...s.slice(e, at)].length <= 60 && !SENTENCE_END.test(s.slice(e, at))));
 // 같은 범위에 여권 낱말이 있으면, 표제로 바로 이어지지 않은 자리의 갈린 번호도 가린다(「Passport notes M123-4567」). 숫자 사이 구분이 하나 이상인 꼴만 본다
 // (갈리지 않은 꼴은 PASSPORT_RE가 본다).
 const PASSPORT_SPLIT_RE = /(?<![\p{Script=Latin}\d])([A-Z]{1,2})([\p{Zs}\t\p{Pd}])?(\d+(?:[\p{Zs}\t\p{Pd}]\d+)+)/giu;
@@ -134,7 +138,7 @@ function idSpans(s) {
   for (const w of s.matchAll(PASSPORT_WORD_RE)) {
     PASSPORT_HEAD_RE.lastIndex = w.index;
     const h = PASSPORT_HEAD_RE.exec(s);
-    if (h) heads.push(w.index + h[0].length);
+    if (h) heads.push([w.index, w.index + h[0].length]);
     if (h) for (const r of h[2].matchAll(PASSPORT_IN_HEAD_RE)) passportAt(w.index + h[1].length + r.index, r[1], r[2], r[3]);
     PASSPORT_LABELED_AT.lastIndex = w.index;
     const m = PASSPORT_LABELED_AT.exec(s);
