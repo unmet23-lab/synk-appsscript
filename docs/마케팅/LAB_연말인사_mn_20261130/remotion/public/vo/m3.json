@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3",
+ "text": "건강하세요!",
+ "dur": 1.668,
+ "words": [
+  {
+   "text": "건강하세요!",
+   "start": 0.02,
+   "end": 1.668
+  }
+ ],
+ "source": {
+  "key": "a8e73e9b9fb2341bb6603269a4ec14af",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1130,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "몽글이 사장님을 올려다보며 다정하고 진심 어린 목소리로 천천히 또박또박 말한다. 소리치지 않는다.",
+   "next": ""
+  },
+  "speed": 0.7,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 513
+ }
+}

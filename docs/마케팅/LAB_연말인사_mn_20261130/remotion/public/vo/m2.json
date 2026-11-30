@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "새해 복 많이 받으세요!",
+ "dur": 2.585,
+ "words": [
+  {
+   "text": "새해",
+   "start": 0.02,
+   "end": 0.41
+  },
+  {
+   "text": "복",
+   "start": 0.549,
+   "end": 0.827
+  },
+  {
+   "text": "많이",
+   "start": 0.939,
+   "end": 1.328
+  },
+  {
+   "text": "받으세요!",
+   "start": 1.412,
+   "end": 2.585
+  }
+ ],
+ "source": {
+  "key": "a22b90d9c72c6ec0e65092dacb244af1",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1130,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "몽글이 더 깊이 고개를 숙이며 밝고 공손하게, 천천히 또박또박 새해 인사를 한다. 소리치지 않는다.",
+   "next": ""
+  },
+  "speed": 0.72,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 514
+ }
+}

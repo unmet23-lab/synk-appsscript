@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "g3",
+ "text": "흐어엉… 흑흑…",
+ "dur": 1.75,
+ "words": [
+  {
+   "text": "흐어엉…",
+   "start": 0,
+   "end": 0.543
+  },
+  {
+   "text": "흑흑…",
+   "start": 0.905,
+   "end": 1.448
+  }
+ ],
+ "source": {
+  "key": "99f3891f3c41c20bba3489c6d83c7fad",
+  "voice": {
+   "id": "tc_65a8c7e1915a6295614f775b",
+   "name": "미선"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1130,
+   "lufs": -16,
+   "voiceId": "tc_65a8c7e1915a6295614f775b",
+   "prev": "사장님이 너무 감동해서 앞치마로 눈물을 찍으며 웃으면서 엉엉 운다. 기뻐서 우는 소리다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 402
+ }
+}

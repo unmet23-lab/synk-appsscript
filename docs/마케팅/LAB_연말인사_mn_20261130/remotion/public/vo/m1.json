@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "올 한 해 감사했습니다!",
+ "dur": 2.638,
+ "words": [
+  {
+   "text": "올",
+   "start": 0.02,
+   "end": 0.172
+  },
+  {
+   "text": "한",
+   "start": 0.264,
+   "end": 0.415
+  },
+  {
+   "text": "해",
+   "start": 0.538,
+   "end": 0.629
+  },
+  {
+   "text": "감사했습니다!",
+   "start": 0.752,
+   "end": 2.638
+  }
+ ],
+ "source": {
+  "key": "f682ae220baf9b625afdd87118d4cc10",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1130,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "12월 31일 밤, 올해 마지막 알바를 마친 몽글이 빵집 사장님께 몸을 깊이 숙이며 진심을 담아 또박또박 공손하게 인사한다. 소리치지 않고 따뜻하고 차분하게 말한다.",
+   "next": "정말 고마웠어요."
+  },
+  "speed": 0.66,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 427
+ }
+}

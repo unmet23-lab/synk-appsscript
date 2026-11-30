@@ -1,0 +1,171 @@
+{
+  "_예산": 150,
+  "_배우는말": [
+    {
+      "말": "올 한 해 감사했습니다",
+      "한글": "올 한 해 감사했습니다",
+      "읽기": "ол хан хэ гамсахэссымнида",
+      "뜻": "Энэ жил баярлалаа",
+      "초": 4.3,
+      "칸": [
+        "y2"
+      ],
+      "음성": [
+        "m1",
+        "m1b"
+      ]
+    },
+    {
+      "말": "새해 복 많이 받으세요",
+      "한글": "새해 복 많이 받으세요",
+      "읽기": "сэхэ бог мани бадыусэё",
+      "뜻": "Шинэ оны мэнд хүргэе!",
+      "초": 4.4,
+      "칸": [
+        "y4"
+      ],
+      "음성": [
+        "m2",
+        "m2b"
+      ]
+    },
+    {
+      "말": "건강하세요",
+      "한글": "건강하세요",
+      "읽기": "гонганхасэё",
+      "뜻": "Эрүүл энх байгаарай",
+      "초": 3.8,
+      "칸": [
+        "y6"
+      ],
+      "음성": [
+        "m3",
+        "m3b"
+      ]
+    },
+    {
+      "말": "내년에도 잘 부탁드립니다",
+      "한글": "내년에도 잘 부탁드립니다",
+      "읽기": "нэнёндо жал бутагдыримнида",
+      "뜻": "Ирэх жил ч хамтдаа сайн ажиллая!",
+      "초": 5.6,
+      "칸": [
+        "y8"
+      ],
+      "음성": [
+        "m4",
+        "m4b"
+      ]
+    }
+  ],
+  "y1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "y1",
+    "key": "stacking plain felt coins from the open register drawer into small piles"
+  },
+  "y2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "y2",
+    "key": "tips its whole soft dome far forward in a deep polite bow"
+  },
+  "y3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "y3",
+    "key": "her face melts into a warm touched smile"
+  },
+  "y4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "y4",
+    "key": "lowers its whole dome into a long deep bow toward the owner"
+  },
+  "y5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "y5",
+    "key": "a single tear slides slowly down her rosy cheek"
+  },
+  "y6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "y6",
+    "key": "its small kind felt mouth opening and closing slowly as if speaking softly"
+  },
+  "y7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "y7",
+    "key": "she wipes her eyes with the corner of her white felt apron, then again"
+  },
+  "y8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "18",
+    "dur": "6초",
+    "proj": "omni",
+    "start": "y8",
+    "key": "folds its whole dome far forward into the deepest polite bow"
+  },
+  "y9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "y9s",
+    "key": "pops a blank felt clipboard up from under the counter",
+    "end": "y9"
+  },
+  "y10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "y10",
+    "key": "is completely frozen with shock"
+  },
+  "y8o": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "y8o",
+    "end": "y9s",
+    "key": "her eyes snap open, shining with a brilliant idea"
+  },
+  "y11n": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "y11n",
+    "key": "droops sleepily lower and lower"
+  }
+}

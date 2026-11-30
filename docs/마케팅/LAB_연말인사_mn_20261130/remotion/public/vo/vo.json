@@ -1,0 +1,147 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.75,
+  "seed": 1130,
+  "lufs": -16
+ },
+ "made": "2026-11-29T23:04:20.958Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "올 한 해 감사했습니다!",
+   "dur": 2.638,
+   "syllablesPerSec": 3.41,
+   "src": "m1.wav",
+   "key": "f682ae220baf9b625afdd87118d4cc10",
+   "words": 4
+  },
+  {
+   "id": "m1b",
+   "text": "감사했습니다.",
+   "dur": 1.946,
+   "syllablesPerSec": 3.08,
+   "src": "m1b.wav",
+   "key": "bbcd2c0c918a901416e79d9a2a71e679",
+   "words": 1
+  },
+  {
+   "id": "g1",
+   "text": "어머~",
+   "dur": 1.473,
+   "syllablesPerSec": 1.36,
+   "src": "g1.wav",
+   "key": "d6399791c19aed561114b732e91287b4",
+   "words": 1
+  },
+  {
+   "id": "m2",
+   "text": "새해 복 많이 받으세요!",
+   "dur": 2.585,
+   "syllablesPerSec": 3.48,
+   "src": "m2.wav",
+   "key": "a22b90d9c72c6ec0e65092dacb244af1",
+   "words": 4
+  },
+  {
+   "id": "m2b",
+   "text": "복… 많이 받으세요.",
+   "dur": 2.062,
+   "syllablesPerSec": 3.39,
+   "src": "m2b.wav",
+   "key": "1c5eb9b80eba1939765a63add88f7908",
+   "words": 3
+  },
+  {
+   "id": "g2",
+   "text": "아이고…",
+   "dur": 1.482,
+   "syllablesPerSec": 2.02,
+   "src": "g2.wav",
+   "key": "83f9070006650a762cb1255e5b0df473",
+   "words": 1
+  },
+  {
+   "id": "m3",
+   "text": "건강하세요!",
+   "dur": 1.668,
+   "syllablesPerSec": 3,
+   "src": "m3.wav",
+   "key": "a8e73e9b9fb2341bb6603269a4ec14af",
+   "words": 1
+  },
+  {
+   "id": "m3b",
+   "text": "건강… 하세요.",
+   "dur": 1.635,
+   "syllablesPerSec": 3.06,
+   "src": "m3b.wav",
+   "key": "cb74332f4ed9c49336cbfb3c89bcf466",
+   "words": 2
+  },
+  {
+   "id": "g3",
+   "text": "흐어엉… 흑흑…",
+   "dur": 1.75,
+   "syllablesPerSec": 2.86,
+   "src": "g3.wav",
+   "key": "99f3891f3c41c20bba3489c6d83c7fad",
+   "words": 2
+  },
+  {
+   "id": "m4",
+   "text": "내년에도 잘 부탁드립니다!",
+   "dur": 3.232,
+   "syllablesPerSec": 3.4,
+   "src": "m4.wav",
+   "key": "a9448a62edb6acb46929f3c725bb81c3",
+   "words": 3
+  },
+  {
+   "id": "m4b",
+   "text": "잘… 부탁드립니다.",
+   "dur": 2.23,
+   "syllablesPerSec": 3.14,
+   "src": "m4b.wav",
+   "key": "64133934ce86156c95219083ceb5df5e",
+   "words": 2
+  },
+  {
+   "id": "g4",
+   "text": "그래! 그럼 1월 1일 아침 6시!",
+   "dur": 3.073,
+   "syllablesPerSec": 2.93,
+   "src": "g4.wav",
+   "key": "1012c8f75a072b5c1ee34aa344f355b6",
+   "words": 6
+  },
+  {
+   "id": "m5",
+   "text": "네…?!",
+   "dur": 0.591,
+   "syllablesPerSec": 1.69,
+   "src": "m5.wav",
+   "key": "7cb749f41b09ff4686888bccf826a92f",
+   "words": 1
+  },
+  {
+   "id": "m6",
+   "text": "새해 복… 많이 받으세요…",
+   "dur": 2.96,
+   "syllablesPerSec": 3.04,
+   "src": "m6.wav",
+   "key": "f1f3ea2b88511a12944fb97b65c6bcd9",
+   "words": 4
+  }
+ ]
+}

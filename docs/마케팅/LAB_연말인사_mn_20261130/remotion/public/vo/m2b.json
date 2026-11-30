@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2b",
+ "text": "복… 많이 받으세요.",
+ "dur": 2.062,
+ "words": [
+  {
+   "text": "복…",
+   "start": 0.02,
+   "end": 0.371
+  },
+  {
+   "text": "많이",
+   "start": 0.496,
+   "end": 0.922
+  },
+  {
+   "text": "받으세요.",
+   "start": 1.022,
+   "end": 2.062
+  }
+ ],
+ "source": {
+  "key": "1c5eb9b80eba1939765a63add88f7908",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1130,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "몽글이 다시 한번 천천히 또박또박 말한다.",
+   "next": ""
+  },
+  "speed": 0.8,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 550
+ }
+}
