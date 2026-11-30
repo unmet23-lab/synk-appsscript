@@ -1163,11 +1163,12 @@ test('뜻 확인 · 설계 검토 12 · 9번 시험: 모두 stronger면 고침�
 // 판 글에서 한 숫자가 몇 번 나오는가(제목과 까닭은 빼고)
 const timesIn=(pages,n)=>JSON.stringify(pages.map(p=>[p.head,p.lead,p.body,p.end,p.nums,p.tables,p.gaps])).split(n).length-1;
 
-test('v2r GA5 · GA16: 「표 · 그림 · 사진 + 숫자」 뒤가 빈칸이고 그 뒤에 한글이 오면 양이다. 빈칸 뒤가 「참조 · 참고」이거나 한글이 아니면 가리키는 말이다', () => {
+test('v2r GA5 · GA16: 「그림 · 사진 + 숫자」 뒤가 빈칸이고 그 뒤에 한글이 오면 양이다. 빈칸 뒤가 「참조 · 참고」이거나 한글이 아니면 가리키는 말이다', () => {
   const {C,H,check,ctx,opts,full}=v2,HEAD=v2.HEAD;
   const pointed=t=>rd.measure([page('기',{head:HEAD,lead:t})],{now:NOW}).filter(f=>f.id==='pointer').map(f=>f.text);
-  for(const t of ['사진 2 장을 올렸습니다.','전시에서 그림 3 점을 판매했습니다.','표 3 에서 줄였습니다.'])assert.deepEqual(pointed(t),[],t);
-  for(const t of ['자세한 값은 표 3 참조.','표 3 참고하시기 바랍니다.','값은 표 3 (아래)에 적었습니다.','자세한 값은 표 3','값은 표 3 , 표 4에 있습니다.','표 3을 참조하시기 바랍니다.','표 3과 같이 늡니다.'])
+  // 「표 3 에서 줄였습니다」는 v2r2 GA7부터 가리키는 말이다. 「표」는 문서의 자리 이름이라 숫자 뒤가 빈칸이면 그 뒤에 무엇이 와도 가리킨다
+  for(const t of ['사진 2 장을 올렸습니다.','전시에서 그림 3 점을 판매했습니다.'])assert.deepEqual(pointed(t),[],t);
+  for(const t of ['자세한 값은 표 3 참조.','표 3 참고하시기 바랍니다.','값은 표 3 (아래)에 적었습니다.','자세한 값은 표 3','값은 표 3 , 표 4에 있습니다.','표 3을 참조하시기 바랍니다.','표 3과 같이 늡니다.','표 3 에서 줄였습니다.'])
     assert.equal(pointed(t).length,1,t);
   // 「사진 2 장」의 2는 값이다. 큰 줄을 고치며 수량을 뺀 검수 답은 빠진 숫자로 걸린다
   const S=check({head:'문제 인식',lead:'전시에서 그림 3점을 판매했습니다.',cites:[H,C('lead',5,'전시에서 그림 3점을 판매했습니다')]},'승');
@@ -1269,9 +1270,10 @@ test('v2r GA3: 검수가 바꾼 빈자리도 묻는다. 빈자리에 사실을 �
   assert.deepEqual([askedOf(held.prompts[0]),held.c.pages[2].gaps,held.rec.reading.meaning],[[{part:'승',unit:'gaps'}],[],{asked:1,held:1}]);
   const data=JSON.parse(held.prompts[0].split('\n').find(l=>l.startsWith('자료: ')).slice('자료: '.length));
   assert.deepEqual([data[0].after,data[0].uncited],[{gaps:[{label:'출처',hint:'독점 계약을 체결했습니다'}]},['gaps']]);
-  // 지시문: 빈자리의 뜻과 칸 이름. 조건을 같은 쪽의 다른 칸으로 옮긴 고침은 뺀 것이 아니다(실제 모델 측정 11-30)
+  // 지시문: 빈자리의 뜻과 칸 이름. 조건을 같은 쪽의 다른 칸으로 옮긴 고침은 뺀 것이 아니다(실제 모델 측정 11-30).
+  // 남은 조건은 같은 대상에 대한 말이어야 한다(v2r2 GA3)
   for(const re of [/gaps\(빈자리\)다/,/gaps는 손님에게 채워 달라고 남긴 빈자리다\. 빈자리 글이 사업에 대해 사실을 말하면\(「계약을 체결했습니다」\) stronger다\. 무엇을 넣어 달라는 말이면 same이다\./,
-    /after에 없는 칸은 before의 글 그대로다\. 한 칸에서 빠진 조건, 부정, 한계가 같은 쪽의 다른 칸에 그대로 남아 있으면 뺀 것으로 보지 않는다\. 그 쪽 어디에도 남지 않았을 때만 stronger다\./])
+    /after에 없는 칸은 before의 글 그대로다\. 한 칸에서 빠진 조건, 부정, 한계가 같은 대상에 대한 말로 같은 쪽의 다른 칸에 그대로 남아 있으면 뺀 것으로 보지 않는다\. 다른 대상의 조건만 남았거나 그 쪽 어디에도 남지 않았으면 stronger다\./])
     assert.match(held.prompts[0],re);
   const kept=await s.compose(3,{qa:[gap]});
   assert.deepEqual([kept.c.pages[2].gaps,kept.rec.reading.meaning],[[{label:'출처',hint:'독점 계약을 체결했습니다'}],{asked:1,held:0}]);
@@ -1328,4 +1330,83 @@ test('v2r GA12: 앞 묶음의 고침으로 뒤 묶음의 흠이 없어지면 뒤
   assert.deepEqual([c.pages.map(p=>p.part),c.reading.before],[[0,1,2,3,4],2],'잰 흠은 첫 장의 큰 줄과 넷째 장의 되풀이 둘이다');
   assert.deepEqual([qaParts,c.reading.missed,c.reading.left,c.pages[1].lead],[[[1]],0,[],'동네 식당이 도시락을 남깁니다.'],'넷째 장 묶음은 부르지 않는다');
   assert.doesNotMatch(r.summary,/받지 못한/);
+});
+
+/* ── GPT 다시 검수 둘째 bizplan-read-be-v2r2-20261130의 지적 ── */
+test('v2r2 GA6: 상태 칸 ○의 시기는 연과 월을 부호로 적은 날짜도 받는다. 네 자리 연도와 한두 자리 월이다', () => {
+  const HEAD=v2.HEAD;
+  const status=cell=>ids([page('기',{head:HEAD,tables:[{caption:'',cols:['단계','지금의 문제','해법','지금 상태'],rows:[['넓히기','성북구만','강북구 배송',cell]]}]})]);
+  for(const ok of ['○ 2027. 4. 출시 예정','○ 2027-04 출시 예정','○ 2027/4 출시','○ 2027.4 출시','○ 2027년 4월'])assert.deepEqual(status(ok),[],ok);
+  // 연도가 아닌 숫자와 부호는 시기가 아니다
+  for(const bad of ['○ 서비스 2종 출시 예정','○ 버전 2.4 출시','○ 12-3 구역 출시','○ 1500/20 목표'])assert.deepEqual(status(bad),['0:tables:status'],bad);
+});
+
+test('v2r2 GA7: 「표 · 붙임 · 별첨 · 부록 · 첨부」+숫자 뒤가 빈칸이면 무엇이 와도 가리키는 말이다. 「그림 · 사진」은 지금 규칙 그대로다', () => {
+  const {C,H,ctx,opts,full}=v2,HEAD=v2.HEAD;
+  const pointed=t=>rd.measure([page('기',{head:HEAD,lead:t})],{now:NOW}).filter(f=>f.id==='pointer').length;
+  for(const t of ['세부 증빙은 붙임 1 확인 바랍니다.','자세한 값은 표 2 보시면 됩니다.','첨부 3 내용과 같습니다.','별첨 1 에 적었습니다.','부록 2 끝에 있습니다.'])assert.equal(pointed(t),1,t);
+  // 붙여 쓴 「표 2개」와 셀 수 있는 물건 「그림 · 사진」+숫자 뒤의 한글은 양이다
+  for(const t of ['표 2개를 새로 그렸습니다.','전시에서 그림 3 점을 판매했습니다.','사진 2 장을 올렸습니다.','목표 3억 원을 넘겼습니다.'])assert.equal(pointed(t),0,t);
+  // 가리키는 말의 숫자는 값이 아니다. 「붙임 1」을 지운 검수 고침이 빠진 숫자로 걸리지 않는다. 앞 판은 1을 값으로 보아 첫 줄을 되돌렸다
+  const O={...page('기',{head:HEAD,lead:'대표가 직접 만듭니다. 세부 증빙은 붙임 1 확인 바랍니다.',cites:[H,C('lead',7,'대표가 직접 만듭니다')]}),name:'왜 필요한가'};
+  assert.deepEqual(rd.measure([O],opts).map(f=>[f.id,f.unit]),[['pointer','lead']]);
+  const r=rd.applyRound([O],{pages:[full(O,{lead:'대표가 직접 만듭니다.'})],left:[]},ctx(['기']),opts);
+  assert.deepEqual([r.pages[0].lead,r.held,r.flaws.length],['대표가 직접 만듭니다.',0,0]);
+});
+
+test('v2r2 GA3: 뜻 확인 지시문은 빠진 조건이 같은 대상에 대한 말로 남았을 때만 뺀 것으로 보지 않는다', () => {
+  const p=rd.meaningPrompt({asks:[],raw:[],now:[],ctx:{}});
+  assert.match(p,/한 칸에서 빠진 조건, 부정, 한계가 같은 대상에 대한 말로 같은 쪽의 다른 칸에 그대로 남아 있으면 뺀 것으로 보지 않는다\. 다른 대상의 조건만 남았거나 그 쪽 어디에도 남지 않았으면 stronger다\./);
+  assert.doesNotMatch(p,/그 쪽 어디에도 남지 않았을 때만 stronger다/);
+});
+
+test('v2r2 GA8: 옮긴 숫자는 개수로 본다. 승 쪽과 결 쪽에 한 번씩 있던 214명을 승에서 결로 옮긴 뒤 승만 걸려도 결이 함께 돌아간다', async () => {
+  // 결 쪽 끝 줄에도 214명이 있다. 결은 214명을 원래 가진 쪽이라 「제 검수 전 쪽에 없던 숫자」로는 잡히지 않았다
+  const pagesOf=prompt=>{const C=citeOf(prompt),P=meaningPages(prompt);P[4]={...P[4],end:'구독자는 214명입니다.',cites:[...P[4].cites,C('end','구독자는 214명이고')]};return P;};
+  const s=await meaningSetup(MEANING_PLAN,pagesOf);
+  const move=qaEdit({승:(p,C)=>({...p,end:'재구독률은 81%입니다.',cites:[...p.cites.filter(c=>c.field!=='end'),C('end','재구독률은 81%입니다')]}),
+    결:(p,C)=>({...p,lead:'구독자는 214명이고 880명이면 본전입니다.',cites:[...p.cites.filter(c=>c.field!=='lead'),C('lead','구독자는 214명이고'),C('lead','구독자가 880명이면 본전입니다')]})});
+  const ok=await s.compose(2,{qa:[move]});
+  assert.deepEqual([ok.c.pages[2].end,ok.c.pages[4].lead,ok.c.pages[4].end,timesIn(ok.c.pages,'214명'),ok.rec.reading.meaning],
+    ['재구독률은 81%입니다.','구독자는 214명이고 880명이면 본전입니다.','구독자는 214명입니다.',2,{asked:2,held:0}]);
+  // 승 쪽만 stronger다. 결 쪽은 214명이 하나에서 둘로 늘었고 그 숫자가 승 쪽의 검수 전 글에 있다
+  const r=await s.compose(3,{qa:[move],meaning:p=>verdicts(p,a=>a.part==='승'?'stronger':'same')});
+  assert.deepEqual([r.c.pages[2].end,r.c.pages[4].lead,r.c.pages[4].end,timesIn(r.c.pages,'214명'),r.rec.reading.meaning,r.rec.kind],
+    ['구독자는 214명이고 재구독률은 81%입니다.',RAW_GYEOL,'구독자는 214명입니다.',2,{asked:2,held:2},'compose'],'214명이 세 번 남지 않는다');
+});
+
+// 달빛도시락(지어낸 계획서): 동네 식당 12곳이 도시락을 만든다. 요약 쪽은 세 물음을 빈자리로 남겨 흠이 없다
+const MOON_PLAN=['# 달빛도시락 사업계획서','## 1. 사업 내용','달빛도시락은 동네 식당의 도시락을 모아 보냅니다.','동네 식당 12곳이 도시락을 만듭니다.',''].join('\n\n');
+const MOON_LEAD='동네 식당 12곳이 도시락을 만듭니다.';
+function moonPages(prompt){
+  const C=citeOf(prompt);
+  return [
+    {...blankPage('요'),head:'달빛도시락은 동네 식당의 도시락을 모아 보냅니다.',gaps:[{label:'돈 버는 길',hint:''},{label:'팀의 경력',hint:''},{label:'검증한 숫자',hint:''}],
+      cites:[C('head','동네 식당의 도시락을 모아 보냅니다')]},
+    {...blankPage('기'),head:'동네 업체',cites:[C('head','동네 식당의 도시락을 모아')]},
+    {...blankPage('승'),head:'납품 방식',lead:MOON_LEAD,cites:[C('head','동네 식당의 도시락을 모아'),C('lead','동네 식당 12곳이 도시락을 만듭니다')]},
+    blankPage('전'),blankPage('결'),
+  ];
+}
+test('v2r2 GA9: same은 그 쪽의 인용까지 적는다. 다시 얹은 뒤 글은 같아도 인용이 달라졌으면 그 쪽도 되돌린다', async () => {
+  const s=await meaningSetup(MOON_PLAN,moonPages);
+  // 1회차: 승 쪽 첫 줄의 12곳을 기 쪽 큰 줄로 옮겼다
+  const r1=qaEdit({기:(p,C)=>({...p,head:'달빛도시락은 동네 식당 12곳의 도시락을 보냅니다.',cites:[C('head','식당 12곳이')]}),
+    승:(p,C)=>({...p,lead:'동네 식당이 도시락을 만듭니다.',cites:[...p.cites.filter(c=>c.field!=='lead'),C('lead','도시락을 만듭니다')]})});
+  // 2회차: 승 쪽 큰 줄을 고치고 첫 줄은 검수 전 글로 돌리며 새 인용을 달았다. 첫 줄의 글은 검수 전과 같아 묻지 않는다
+  const r2=qaEdit({승:(p,C)=>({...p,head:'달빛도시락은 아침마다 도시락을 나릅니다.',lead:MOON_LEAD,cites:[C('head','동네 식당의 도시락을 모아'),C('lead','식당 12곳이 도시락을')]})});
+  const ok=await s.compose(2,{qa:[r1,r2]});
+  const leadQuote=p=>p.cites.find(c=>c.field==='lead').quote;
+  assert.deepEqual([ok.log,askedOf(ok.prompts[0]),ok.c.pages[2].head,ok.c.pages[2].lead,leadQuote(ok.c.pages[2]),ok.rec.reading.meaning],
+    [['compose','qa','qa','meaning'],[{part:'기',unit:'head'},{part:'승',unit:'head'}],'달빛도시락은 아침마다 도시락을 나릅니다.',MOON_LEAD,'식당 12곳이 도시락을',{asked:2,held:0}]);
+  // 기 쪽만 stronger다. 다시 얹으면 1회차의 승 첫 줄 고침이 빠진 숫자로 막혀 2회차 답의 첫 줄이 「바뀌지 않은 칸」이 되고 앞 인용을 잇는다.
+  // 승 쪽의 글은 same을 받은 때와 같지만 인용이 다르다. 그 인용을 근거로 받은 same이라 승 쪽도 돌아간다
+  const r=await s.compose(3,{qa:[r1,r2],meaning:p=>verdicts(p,a=>a.part==='기'?'stronger':'same')});
+  const [,gi,seung]=r.c.pages;
+  assert.deepEqual([gi.head,seung.head,seung.lead,leadQuote(seung),r.rec.reading.meaning,r.rec.kind],
+    ['동네 업체','납품 방식',MOON_LEAD,'동네 식당 12곳이 도시락을 만듭니다',{asked:2,held:2},'compose'],'인용이 바뀐 쪽의 same을 그대로 쓰지 않는다');
+  // 쪽의 도장: 글이 같아도 인용이 다르면 다르다. 인용의 차례는 보지 않는다
+  const a=page('승',{head:'납품 방식',lead:MOON_LEAD,cites:[{field:'head',kind:'plan',n:3,quote:'동네 식당의 도시락을 모아'},{field:'lead',kind:'plan',n:4,quote:'동네 식당 12곳이 도시락을 만듭니다'}]});
+  assert.equal(rd.pageSeal(a),rd.pageSeal({...a,cites:[...a.cites].reverse()}));
+  assert.notEqual(rd.pageSeal(a),rd.pageSeal({...a,cites:[a.cites[0],{...a.cites[1],quote:'식당 12곳이 도시락을'}]}));
 });

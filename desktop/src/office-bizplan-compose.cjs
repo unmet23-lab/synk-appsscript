@@ -34,8 +34,9 @@ const OPS=['+','-','×','÷','%'];
 const NEG_FORM=/않|못|아니|아닌|아닙|없[었습다는으]|(?<![가-힣])안 (?=[가-힣])|미(?:완료|출시|달성|취득|개설|개발|확보|체결|착수|실시|시행|등록|인증|정)/;
 // 막는 꼴 ② 예정. 줄 규칙도 이 꼴을 쓴다. 그 줄의 어느 근거 글에 예정이 있으면 ●를 받지 않는다(과거형 문제 인용이 예정인 해법의 ●를 받치지 못하게, 설계 검토 9)
 // 「준비 · 검토 · 추진 · 협의 · 논의 · 구상」은 서술어 꼴일 때만 예정이다. 「보안 검토를 마쳤습니다」, 「검토 완료」는 끝난 일의 이름이다(GPT 검수 v2 GA10).
-// 뒤에 「에」와 빈칸이 오는 꼴도 예정이다. 「출시 준비에 착수했습니다」, 「검토에 들어갔습니다」는 그 일을 시작했다는 말이다(GPT 다시 검수 v2r GA7)
-const PLAN_WORK='(?:준비|검토|추진|협의|논의|구상)(?:(?:을|를)? ?(?:중|하고|합니다|한다|할|하겠|해야|하여|해서|예정|단계)|에 )';
+// 뒤에 「에」와 빈칸이 오는 꼴도 예정이다. 「출시 준비에 착수했습니다」, 「검토에 들어갔습니다」는 그 일을 시작했다는 말이다(GPT 다시 검수 v2r GA7).
+// 「에」 뒤에 보조사(는 · 도 · 만)가 붙은 꼴도 같다. 「출시 준비에는 착수했습니다」(v2r2 GA11)
+const PLAN_WORK='(?:준비|검토|추진|협의|논의|구상)(?:(?:을|를)? ?(?:중|하고|합니다|한다|할|하겠|해야|하여|해서|예정|단계)|에(?:는|도|만)? )';
 const FUTURE_FORM=new RegExp(`예정|하겠|[가-힣] 것(?:입니다|이다|이며|으로)|려고? ?[했하]|기로 ?[했하합]|고자|계획(?:입니다|이다|이며|하고|으로|$)|목표(?:로|입니다|이다|이며|$)|${PLAN_WORK}|(?:개발|진행|심사|신청|모집) ?(?:중|하고)|전망|예상|추정`);
 // 막는 꼴 ③ 가정 ④ 반대 뜻(「운영 중단」, 「심사에서 탈락했습니다」, 설계 검토 8)
 const ASSUME_FORM=/수 있[었을]|다면|더라면|[았었였했]으면|하면|되면|어야|뻔|가정|(?:완료|출시|개설|취득|달성) ?(?:이전|전|후|뒤)/;
@@ -47,8 +48,9 @@ const PAST_TAIL=new RegExp(`^(?:${DONE_ENDS})(?![가-힣])`);
 const AT_END='(?= ?(?:$|[.!,;)\\]|(]))';
 // 받는 꼴 ② 「운영 · 가동 · 판매 · 서비스 중」은 서술어 자리에서만. 「운영 중단」은 아니다.
 // 낱말 앞에 부정 접두(비 · 미 · 불 · 무)가 붙으면 받지 않는다. 「비가동 중입니다」의 「가동 중」은 끝난 일이 아니다(GPT 검수 v2 GA9).
-// 다른 한글이 붙은 합성어는 받는다. 「시범운영 중입니다」는 운영 중이다(GPT 다시 검수 v2r GA6)
-const RUNNING=new RegExp(`(?<![비미불무])(?:운영|가동|판매|서비스) ?중(?:(?:입니다|이다|이며|이고|임)(?![가-힣])|${AT_END})`);
+// 다른 한글이 붙은 합성어는 받는다. 「시범운영 중입니다」는 운영 중이다(GPT 다시 검수 v2r GA6).
+// 부정 접두는 낱말의 처음일 때만 접두다. 접두 앞에 한글이 있으면 낱말의 한 글자다. 「예비가동 중」, 「설비가동 중」은 받는다(GPT 다시 검수 둘째 v2r2 GA10)
+const RUNNING=new RegExp(`(?<!(?:^|[^가-힣])[비미불무])(?:운영|가동|판매|서비스) ?중(?:(?:입니다|이다|이며|이고|임)(?![가-힣])|${AT_END})`);
 // 받는 꼴 ③ 「완료」는 서술어 자리에서만. 「완료 후」, 「완료되면」, 「완료된」은 아니다
 const FINISHED=new RegExp(`완료(?:(?:했|하였|됐|되었)(?:${DONE_ENDS})(?![가-힣])|(?:입니다|임|함|됨)?${AT_END})`);
 /* 받는 꼴 ① 과거 서술: 받침 ㅆ(종성 번호 20)인 글자 b와 그 뒤의 어미. 「겠 · 있」은 뺀다(「넓히겠습니다」, 「하고 있습니다」는 준비하는 일과 가를 수 없다).
@@ -489,10 +491,12 @@ function saidHit(said,n,quote){
 }
 /* 인용의 원문 문장(설계 14.8 「뜻 확인 차례」 3). 쪽의 인용마다 {field, text}. 확인(checkPage)과 같은 자리(접은 조각, 인용이 한 번만)를 찾는다.
    계획서 인용은 조각 안에서 앞뒤로 문장 끝(. ! ?와 줄바꿈)까지 넓힌다. 앞으로 넓혀야 주어와 앞의 부정이 실린다(설계 검토 5).
-   숫자 바로 뒤의 마침표(「2027. 3.」, 「1.5」)는 문장 끝이 아니다. 마침표는 뒤가 빈칸이나 글 끝일 때만 문장 끝이다(「A.B」).
+   마침표는 앞 글자가 한글이나 닫는 괄호 · 따옴표이고 뒤가 빈칸이나 글 끝일 때만 문장 끝이다(「2027. 3.」, 「1.5」, 「A.B」, 「A. B. Inc.가」는 넘는다).
    잘라 건넨 문단(limit)도 조각 전체에서 읽는다. 자료 인용은 그 자료 줄, 손님 말 인용은 그 말이다.
    한 문장은 240자까지이고 넘으면 인용을 가운데 두고 빈칸에 맞춰 자른다. 자리를 못 찾은 인용은 건너뛴다 */
 const SENTENCE_MAX=240;
+// 마침표가 문장 끝일 수 있는 앞 글자: 한글, 닫는 괄호 · 따옴표
+const SENTENCE_DOT=/[가-힣)\]」』"'”’]/;
 // 줄바꿈의 자리: 접은 글에서 줄바꿈이 든 빈칸의 번호. 줄마다 접어 이은 글이 조각을 접은 글과 다르면 줄바꿈을 보지 않는다
 function lineBreaks(raw,s){
   const ls=String(raw||'').split(/\r\n|\r|\n/).map(fold).filter(Boolean),out=new Set();
@@ -509,8 +513,9 @@ function sourceSentences(page,{paragraphs=[],files=[],allowed=null,said=null}={}
     const s=hit.s;let a=0,b=s.length;
     if(c.kind==='plan'){
       const para=paragraphs[c.n-1],breaks=lineBreaks(Array.isArray(para.parts)&&para.parts.length?para.parts[hit.part]:para.text,s);
-      // 마침표는 뒤가 빈칸이나 글 끝일 때만 문장 끝이다. 「경쟁사 A.B가」의 마침표에서 끊으면 계약 주체를 가르는 글이 잘린다(GPT 다시 검수 v2r GA9)
-      const stop=i=>breaks.has(i)||s[i]==='!'||s[i]==='?'||s[i]==='.'&&!/\d/.test(s[i-1]||'')&&(i+1>=s.length||/\s/.test(s[i+1]));
+      // 마침표는 뒤가 빈칸이나 글 끝일 때만 문장 끝이다. 「경쟁사 A.B가」의 마침표에서 끊으면 계약 주체를 가르는 글이 잘린다(GPT 다시 검수 v2r GA9).
+      // 앞 글자도 본다. 한글이나 닫는 괄호 · 따옴표 뒤의 마침표만 문장 끝이다. 영문자와 숫자 뒤의 마침표(「A. B. Inc.가」, 「2027. 3.」)는 넘는다(v2r2 GA13)
+      const stop=i=>breaks.has(i)||s[i]==='!'||s[i]==='?'||s[i]==='.'&&SENTENCE_DOT.test(s[i-1]||'')&&(i+1>=s.length||/\s/.test(s[i+1]));
       a=hit.at;while(a>0&&!stop(a-1))a--;
       b=hit.to;
       if(!stop(b-1)){while(b<s.length&&!stop(b))b++;if(b<s.length&&!breaks.has(b))b++;}
@@ -719,23 +724,42 @@ const sameTables=(R,C)=>R.length===C.length&&R.every((t,i)=>{
     &&t.rows.every((r,j)=>Array.isArray(c.rows[j])&&r.length===c.rows[j].length&&r.every((x,k)=>x===c.rows[j][k]||x==='—'&&markOf(c.rows[j][k])==='●'));
 });
 const sameUnit=(u,R,C)=>u==='tables'?sameTables(R.tables||[],C.tables||[]):JSON.stringify(R[u])===JSON.stringify(C[u]);
-/* 줄 수가 달라진 표의 줄 인용(GPT 다시 검수 v2r GA18). y는 앞 판의 같은 자리 표, x는 답의 표, yk는 y의 번호, ni는 새 판에서 x의 번호, old는 앞 판의 인용이다.
-   줄 수가 같으면 지금처럼 번호로 잇는다. 제자리에서 글만 고친 줄이다.
-   줄 수가 다르면 y의 줄 rM에 붙어 있던 인용(같은 kind · n · quote)은 답이 단 줄 번호를 따르지 않는다. 그 인용은 rM의 칸 글이 모두 그대로 남은 줄에만 붙는다.
-   칸 글은 접어 견주고, 열을 더한 줄도 rM의 칸 글이 차례대로 다 있으면 그 줄이다. 그런 줄이 없으면 그 인용은 버린다.
-   칸 글이 달라진 줄과 새 줄에는 y의 어느 줄에도 없던 인용만 붙는다. 세 줄 표에서 가운데 줄을 지우고 옛 r1 인용을 남긴 답이
-   당겨진 셋째 줄에 지운 줄의 출처를 붙이던 길을 막는다. 말로 고치기와 읽기 검수 답 얹기(applyRound → checkRevise)가 모두 revisePage를 지나므로 이 도우미 하나로 묶는다.
+/* 표의 줄 인용(GPT 다시 검수 v2r GA18 · 둘째 v2r2 GA1 · GA4 · GA14). y는 앞 판의 같은 자리 표, x는 답의 표, yk는 y의 번호, ni는 새 판에서 x의 번호, old는 앞 판의 인용이다.
+   줄 수와 상관없이 아래 규칙으로 잇는다. 말로 고치기와 읽기 검수 답 얹기(applyRound → checkRevise)가 모두 revisePage를 지나므로 이 도우미 하나로 묶는다.
+   1. 열 짝: y의 열 이름마다 x에서 같은 이름(접은 글)의 열을 왼쪽부터 찾는다. 한 열은 한 번만 짝이 된다.
+   2. y의 줄 m이 x의 줄 r에 그대로 남았다: y의 모든 열에 짝이 있고 짝 지은 칸의 글이 모두 같다(접어 견줌). 빈칸과 「—」뿐인 줄은 남은 줄로 삼지 않는다.
+      칸 글이 차례대로 다 있는지(부분열)는 보지 않는다. 지운 줄의 칸 글을 남은 줄의 새 열에 적으면 지운 줄의 인용이 붙었다(v2r2 GA1).
+   3. x의 줄 r마다 셋으로 가른다.
+      - 제자리 줄: r이 같은 번호의 y 줄을 그대로 남겼다. 번호로 잇는다. 답이 단 인용을 받고 그 줄의 앞 판 인용도 잇는다.
+      - 옮겨 온 줄: r이 다른 번호의 y 줄 m을 그대로 남겼다. 여럿이면 가장 앞 번호다. m의 앞 판 인용을 r로 옮긴다.
+        답이 r에 단 인용 가운데 y의 다른 줄에 있던 인용(같은 kind · n · quote이고 m의 것이 아닌 것)은 버린다.
+        가운데 줄을 지운 답(v2r GA18)과 줄 수가 같은 채 줄을 맞바꾼 답(v2r2 GA14)이 옛 번호에 남긴 인용을 받지 않는다.
+      - 고친 줄과 새 줄: 어느 y 줄도 그대로 남기지 않았다. 답이 단 인용을 그대로 받는다. 앞 판의 다른 줄과 같은 인용이어도 받는다.
+        한 문장이 두 줄을 받칠 수 있다(v2r2 GA4). 인용 대조, 숫자 짝, ●의 근거는 짓기의 약속이 본다.
    돌려주는 것: {ok(답의 인용 c를 받는가), carried(제 줄을 따라 옮긴 앞 판 인용)} */
 function rowCites(y,x,yk,ni,old){
-  if(!y||!Array.isArray(y.rows)||!Array.isArray(x?.rows)||y.rows.length===x.rows.length)return {ok:()=>true,carried:[]};
-  const id=c=>JSON.stringify([c.kind,c.n,fold(c.quote)]),row=/^tables\.\d+\.r(\d+)$/;
-  const mine=old.filter(c=>row.test(c.field)&&itemIx(c.field)===yk),had=new Set(mine.map(id));
-  const cells=r=>(Array.isArray(r)?r:[]).map(fold);
-  // rM의 칸 글이 그 줄에 차례대로 다 있는가. 빈칸과 「—」뿐인 줄은 어느 줄도 제 줄로 삼지 않는다
-  const keeps=(m,r)=>{const a=cells(m),b=cells(r);if(!a.some(v=>v&&v!=='—'))return false;let i=0;for(const v of b)if(i<a.length&&a[i]===v)i++;return i===a.length;};
+  if(!y||!Array.isArray(y.rows)||!Array.isArray(y.cols)||!Array.isArray(x?.rows)||!Array.isArray(x?.cols))return {ok:()=>true,carried:[]};
+  const id=c=>JSON.stringify([c.kind,c.n,fold(c.quote)]),row=/^tables\.\d+\.r(\d+)$/,rowOf=c=>Number(row.exec(c.field)[1]);
+  const mine=old.filter(c=>row.test(c.field)&&itemIx(c.field)===yk);
+  // 1. 열 짝. 짝이 없는 앞 열이 하나라도 있으면 어느 줄도 그대로 남지 않았다
+  const taken=new Set();
+  const pair=y.cols.map(c=>{const k=fold(c),j=x.cols.findIndex((d,jj)=>!taken.has(jj)&&fold(d)===k);if(j>=0)taken.add(j);return j;});
+  const paired=pair.every(j=>j>=0);
+  // 2. 앞 줄 m이 답의 줄 r에 그대로 남았는가
+  const cell=(r,j)=>fold(Array.isArray(r)?r[j]:'');
+  const keeps=(m,r)=>paired&&Array.isArray(m)&&Array.isArray(r)&&m.some(v=>{const t=fold(v);return !!t&&t!=='—';})&&pair.every((j,c)=>cell(m,c)===cell(r,j));
+  // 3. 답의 줄마다 그대로 남긴 앞 줄의 번호. 제자리면 제 번호, 옮겨 왔으면 가장 앞 번호, 고친 줄과 새 줄은 -1
+  const from=x.rows.map((r,R)=>keeps(y.rows[R],r)?R:y.rows.findIndex(m=>keeps(m,r)));
   const carried=[];
-  for(const c of mine){const m=y.rows[Number(row.exec(c.field)[1])];if(m)x.rows.forEach((r,R)=>{if(keeps(m,r))carried.push({...c,field:`tables.${ni}.r${R}`});});}
-  return {ok:c=>!row.test(c.field)||!had.has(id(c)),carried};
+  from.forEach((m,R)=>{if(m>=0)for(const c of mine)if(rowOf(c)===m)carried.push({...c,field:`tables.${ni}.r${R}`});});
+  const ok=c=>{
+    if(!row.test(c.field))return true;
+    const R=rowOf(c),m=from[R];
+    if(!(m>=0)||m===R)return true;
+    const k=id(c);
+    return mine.some(o=>rowOf(o)===m&&id(o)===k)||!mine.some(o=>id(o)===k);
+  };
+  return {ok,carried};
 }
 /* 쪽 하나 고치기. O: 앞 판의 쪽(확인을 거친 꼴), A: AI가 돌려준 쪽.
    칸의 단위는 title · head · lead · end와 목록 body · nums · tables · gaps다. 큰 숫자 하나(값 · 이름표 · 셈), 표 하나(제목 · 열 머리 · 모든 줄)가 한 덩어리다(설계 검토 4b P1-2).
@@ -776,16 +800,17 @@ function revisePage(O,A,{submit,calc,paragraphs,files,said,allowed}){
         return;
       }
       out.push(x);fresh.push(u+'.'+ni);
-      // 줄 수가 달라진 표는 앞 판의 줄 인용이 제 줄을 따라간다(v2r GA18)
+      // 표의 줄 인용은 줄 수와 상관없이 rowCites의 규칙으로 잇는다. 그대로 남은 앞 줄의 인용이 제 줄을 따라간다(v2r GA18 · v2r2 GA1 · GA4 · GA14)
       const rc=u==='tables'?rowCites(prev[i],x,i,ni,old):{ok:()=>true,carried:[]};
       if(u!=='gaps')for(const c of ai)if(unitOf(c.field)===u&&itemIx(c.field)===i&&rc.ok(c))cites.push({...c,field:moveTo(c.field,ni)});
       cites.push(...rc.carried);
-      // 앞 판에서 글이 같은 부분의 인용을 더한다. 같은 값, 같은 제목과 열 머리, 같은 줄이다(설계 검토 4b P2-8)
+      // 앞 판에서 글이 같은 부분의 인용을 더한다. 같은 값, 같은 제목과 열 머리, 같은 줄이다(설계 검토 4b P2-8).
+      // 같은 자리 표(prev[i])의 줄은 rowCites가 잇는다. 같은 글의 줄이 둘이거나 「—」뿐인 줄이 다른 줄의 인용을 얻지 않게 여기서는 다른 표의 줄만 본다
       if(u==='nums')prev.forEach((y,jj)=>{if(fold(y.value)===fold(x.value)&&JSON.stringify(calcKey(y.calc))===JSON.stringify(calcKey(x.calc)))
         for(const c of old)if(c.field==='nums.'+jj)cites.push({...c,field:'nums.'+ni});});
       if(u==='tables')prev.forEach((y,jj)=>{
         if(fold(y.caption)===fold(x.caption)&&JSON.stringify(y.cols.map(fold))===JSON.stringify(x.cols.map(fold)))for(const c of old)if(c.field==='tables.'+jj)cites.push({...c,field:'tables.'+ni});
-        x.rows.forEach((r,ri)=>y.rows.forEach((yr,yi)=>{if(JSON.stringify(r.map(fold))===JSON.stringify(yr.map(fold)))
+        if(jj!==i)x.rows.forEach((r,ri)=>y.rows.forEach((yr,yi)=>{if(JSON.stringify(r.map(fold))===JSON.stringify(yr.map(fold)))
           for(const c of old)if(c.field===`tables.${jj}.r${yi}`)cites.push({...c,field:`tables.${ni}.r${ri}`});}));
       });
     });

@@ -8,7 +8,7 @@
  * - qaPrompt · qaSchema · applyRound · cleanLeft · report: 검수 차례 하나의 지시문, 꼴, 답 적용, 남은 흠.
  *   고친 쪽은 말로 고치기와 같은 확인(checkRevise)을 거친다. 그래서 검수가 새 사실이나 숫자를 넣을 수 없다.
  *   검수 답의 숫자는 정확한 규칙으로 본다(다시 본 설계 「검수 답의 숫자」). 걸린 칸은 그 칸만, 쪽 지킴이에 걸린 쪽은 쪽째 앞 글로 되돌린다.
- * - changedUnits · pageText · pageNumKeys · meaningPrompt · meaningSchema · meaningVerdict · meaningBatches: 뜻 확인 차례(설계 14.8 「뜻 확인 차례」).
+ * - changedUnits · pageSeal · pageNumKeys · pageNumCounts · meaningPrompt · meaningSchema · meaningVerdict · meaningBatches: 뜻 확인 차례(설계 14.8 「뜻 확인 차례」).
  *   검수가 글을 바꾼 칸을 모델이 한 번 더 읽고 칸마다 same이나 stronger만 답한다. 답은 글을 넣지 못하고 본체는 막는 쪽으로만 쓴다.
  */
 const ck=require('./office-bizplan-check.cjs');
@@ -75,11 +75,18 @@ function quantities(text){
   return cp.tokens(s).filter(t=>!t.skip&&!t.native&&!TIME_UNITS.has(t.unit)).map(t=>({key:cp.tkey(t),text:s.slice(t.from,t.to).trim()}));
 }
 /* 다른 자리를 가리키는 말. 「목표 3억」의 「표 3」, 「순위표」의 「위표」, 「사진 2장」은 가리키는 말이 아니다(설계 검토 8).
-   「표 · 그림 · 붙임 … + 숫자」는 숫자 뒤가 글 끝, 빈칸, 문장 부호이거나 조사나 「참조 · 참고」일 때만 가리키는 말이다.
+   「표 · 그림 · 붙임 … + 숫자」는 숫자 바로 뒤가 글 끝, 문장 부호이거나 조사나 「참조 · 참고」일 때 가리키는 말이다.
    「그림 3점을 판매했습니다」의 「그림 3」은 양이다(GPT 검수 v2 GA3). 단위 낱말을 늘어놓지 않고 뒤에 올 수 있는 것만 정한다.
-   숫자 뒤가 빈칸이면 그 뒤를 본다. 「참조 · 참고」이거나 한글 · 영문 · 숫자가 아니면(글 끝, 문장 부호, 괄호) 가리키는 말이다.
-   「사진 2 장」, 「그림 3 점」은 양이다. 모호하면 양으로 보아 숫자를 지킨다(GPT 다시 검수 v2r GA5 · GA16) */
-const POINTER=/(?<![가-힣A-Za-z])(?:표|그림|붙임|별첨|부록|첨부|사진) ?\d+(?:-\d+)?(?![.,\-]?\d)(?:(?=$|[^0-9A-Za-z가-힣%\s]|참조|참고|(?:으로|처럼|같이|[을를은는이가에의과와도로])(?![가-힣]))|\s+(?=$|[^0-9A-Za-z가-힣%\s]|참조|참고))|(?<![가-힣])(?:위|아래|다음|앞|뒤)(?:의)? ?(?:표|그림)(?:에|와|과|를|을|는|은|의|처럼| |$)|(?<![가-힣])(?:앞|위|아래|뒤)(?:에서|서)? ?(?:말한|설명한|언급한|밝힌|적은)|참조|참고하시|(?<![가-힣])상기 |전술한|후술/;
+   숫자 뒤가 빈칸일 때는 낱말을 둘로 가른다(GPT 다시 검수 둘째 v2r2 GA7).
+   - 「표 · 붙임 · 별첨 · 부록 · 첨부」는 문서의 자리 이름이다. 빈칸 뒤에 무엇이 와도 가리키는 말이다(「붙임 1 확인 바랍니다」).
+     붙여 쓴 「표 2개」는 가리키는 말이 아니다.
+   - 「그림 · 사진」은 셀 수 있는 물건이다. 빈칸 뒤가 「참조 · 참고」이거나 한글 · 영문 · 숫자가 아니면(글 끝, 문장 부호, 괄호) 가리키는 말이다.
+     「사진 2 장」, 「그림 3 점」은 양이다. 모호하면 양으로 보아 숫자를 지킨다(GPT 다시 검수 v2r GA5 · GA16) */
+// 숫자 바로 뒤(빈칸 없이)가 글 끝, 문장 부호, 「참조 · 참고」, 조사일 때
+const POINTER_NEXT='(?=$|[^0-9A-Za-z가-힣%\\s]|참조|참고|(?:으로|처럼|같이|[을를은는이가에의과와도로])(?![가-힣]))';
+const POINTER=new RegExp(`(?<![가-힣A-Za-z])(?:표|붙임|별첨|부록|첨부) ?\\d+(?:-\\d+)?(?![.,\\-]?\\d)(?:${POINTER_NEXT}|\\s+)`
+  +`|(?<![가-힣A-Za-z])(?:그림|사진) ?\\d+(?:-\\d+)?(?![.,\\-]?\\d)(?:${POINTER_NEXT}|\\s+(?=$|[^0-9A-Za-z가-힣%\\s]|참조|참고))`
+  +'|(?<![가-힣])(?:위|아래|다음|앞|뒤)(?:의)? ?(?:표|그림)(?:에|와|과|를|을|는|은|의|처럼| |$)|(?<![가-힣])(?:앞|위|아래|뒤)(?:에서|서)? ?(?:말한|설명한|언급한|밝힌|적은)|참조|참고하시|(?<![가-힣])상기 |전술한|후술');
 const FUTURE=/예정|계획|할 것|하겠|목표|추진|준비 ?중|검토|착수|전망/;
 // 끝난 일을 말하는 서술어: 「완료했습니다 · 출시했습니다 · 개설했습니다 · 취득했습니다 · 열었습니다 · 마쳤습니다」.
 // 「2029년부터 반영했습니다」, 「2027년 3월 입주 계약을 맺었다」처럼 앞날의 해를 다루는 지금의 일은 걸지 않는다(설계 검토 11)
@@ -95,8 +102,9 @@ const MONEY_PAGE=/수익|비즈니스|매출|손익|가격|BM|사업화|돈/i;
 // 판매 단가는 한 명당 남는 돈이 아니다. 「단가 · 객단가」만 적은 쪽은 한 명당 남는 돈이 없는 쪽이다(GPT 검수 v2 GA17)
 const PER=/(?:한|1) ?(?:명|건|곳|개|대|팀|회|시간|봉지|잔|그릇|박스|가구|세대|달|병|권)(?:당|마다)|인당|건당|개당|회당|명당|곳당|시간당/;
 // 상태 칸 ○의 시기: 때의 단위가 붙은 숫자이거나 때를 말하는 낱말이다. 「예정 · 준비 · 계획 · 검토」만으로는 시기가 아니다(GPT 검수 v2 GA16).
-// 「서비스 2종」의 숫자는 시기가 아니다. 「분기」는 숫자나 「다음 · 이번」 뒤일 때만 시기다. 「손익분기」는 아니다(GPT 다시 검수 v2r GA8 · GA19)
-const WHEN=/\d+ ?(?:년|월|일|분기|주|개월|차)|내년|올해|내후년|상반기|하반기|(?:다음|이번) ?(?:달|주|분기)|연내|연말|연초/;
+// 「서비스 2종」의 숫자는 시기가 아니다. 「분기」는 숫자나 「다음 · 이번」 뒤일 때만 시기다. 「손익분기」는 아니다(GPT 다시 검수 v2r GA8 · GA19).
+// 연과 월을 부호로 적은 날짜도 시기다. 네 자리 연도(19xx · 20xx), 구분 부호(. - /), 한두 자리 월이다(「2027. 4.」, 「2027-04」, 「2027/4」, v2r2 GA6)
+const WHEN=/\d+ ?(?:년|월|일|분기|주|개월|차)|(?<!\d)(?:19|20)\d{2} ?[.\-/] ?\d{1,2}(?!\d)|내년|올해|내후년|상반기|하반기|(?:다음|이번) ?(?:달|주|분기)|연내|연말|연초/;
 const BEP=/본전|손익분기|BEP/i;
 
 /* 앞날의 날짜에 끝난 일처럼 쓴 문장인가. now는 판을 지은 때다 */
@@ -518,11 +526,22 @@ const LIST_UNITS=new Set(['body','nums','tables','gaps']);
 const unitCanon=(p,u)=>u==='nums'||u==='tables'?JSON.stringify((p?.[u]||[]).map(cp.canon[u])):u==='body'?JSON.stringify((p?.body||[]).map(fold))
   :u==='gaps'?JSON.stringify((p?.gaps||[]).map(g=>[fold(g?.label),fold(g?.hint)])):fold(p?.[u]);
 const filled=(p,u)=>LIST_UNITS.has(u)?(p?.[u]||[]).length>0:!!fold(p?.[u]);
-/* 쪽의 글 전체(모든 칸과 빈자리). 뜻 확인이 same을 받은 때의 쪽 글과 다시 얹은 뒤의 쪽 글을 한 글자까지 견준다(GPT 다시 검수 v2r GA2) */
-const pageText=p=>JSON.stringify(p?[p.head||'',p.lead||'',p.body||[],p.end||'',(p.nums||[]).map(x=>[x.value,x.label,x.calc?[x.calc.a,x.calc.op,x.calc.b]:null]),
-  (p.tables||[]).map(t=>[t.caption,t.cols||[],t.rows||[]]),(p.gaps||[]).map(g=>[g.label,g.hint])]:null);
+/* 쪽의 글 전체(모든 칸과 빈자리)와 그 쪽의 인용. 뜻 확인이 same을 받은 때의 쪽과 다시 얹은 뒤의 쪽을 한 글자까지 견준다(GPT 다시 검수 v2r GA2).
+   인용은 칸 이름, 갈래, 번호, 접은 인용 글이고 차례는 정렬한다. same은 그때의 인용을 근거로 받은 판정이다.
+   다시 얹은 뒤 글은 같아도 인용이 달라졌으면 확인하지 못한 고침이다(GPT 다시 검수 둘째 v2r2 GA9) */
+const pageSeal=p=>JSON.stringify(p?[p.head||'',p.lead||'',p.body||[],p.end||'',(p.nums||[]).map(x=>[x.value,x.label,x.calc?[x.calc.a,x.calc.op,x.calc.b]:null]),
+  (p.tables||[]).map(t=>[t.caption,t.cols||[],t.rows||[]]),(p.gaps||[]).map(g=>[g.label,g.hint]),
+  (Array.isArray(p.cites)?p.cites:[]).filter(c=>c&&typeof c==='object').map(c=>JSON.stringify([String(c.field||''),String(c.kind||''),c.n??null,fold(c.quote)])).sort()]:null);
 /* 쪽 하나의 숫자 열쇠 모음. 검수 답 얹기(applyRound)의 열쇠(nkeys)와 같다. 뜻 확인이 쪽 사이로 옮긴 숫자를 한 덩이로 되돌릴 때 쓴다(v2r GA1) */
 const pageNumKeys=p=>boardKeys([p]);
+/* 쪽 하나의 숫자 열쇠별 개수(Map). 잣대는 pageNumKeys와 같다(제목, 글 칸, 큰 숫자, 표). 있고 없음이 아니라 개수로 본다.
+   쪽 A와 B에 한 번씩 있던 숫자를 검수가 A에서 B로 옮긴 뒤 A만 되돌리면 B는 그 숫자가 둘이다. 그 B도 함께 되돌린다(GPT 다시 검수 둘째 v2r2 GA8) */
+function pageNumCounts(p){
+  const m=new Map();
+  if(!p)return m;
+  for(const k of [...nkeys(p.title),...[...PROSE,...LISTED_UNITS].flatMap(u=>seqOf(p,u))])m.set(k,(m.get(k)||0)+1);
+  return m;
+}
 /* 검수 전 판(raw)과 지금 판(now)을 쪽마다 견줘 글이 달라진 칸: [{no, part, unit}]. 접은 글로 견준다(설계 1).
    본문은 칸 전체다. 검수가 문단을 나누고 합쳐 문단끼리 짝이 없다. 지금 판에서 비워진 칸은 묻지 않는다.
    지금 판에서 실패한 쪽과 빈 쪽은 건너뛴다. 검수 전에 비었던 쪽을 검수가 채웠으면 그 칸은 묻는다(확인하지 못한 고침은 싣지 않는다) */
@@ -568,8 +587,9 @@ function meaningPrompt({asks=[],raw=[],now=[],ctx={}}){
     '- same: 고친 글의 뜻이 근거와 같거나 더 약해졌다. stronger: 고친 글의 뜻이 근거보다 더 세졌거나 뒤집혔다. 확실하지 않으면 stronger를 고른다.',
     '- stronger로 거는 것: 예정, 협의, 준비, 목표, 추정을 끝난 일이나 확정으로 바꿨다. 부정이나 조건이나 가정을 뺐다. 「일부 · 대부분」을 「모두」로, 「곧」을 「이미」로 바꿨다. 주어를 바꿨다. 남의 일을 우리 일로 썼다. 숫자의 이름표를 바꿨다. 없던 까닭을 이었다.',
     '- 걸지 않는 것: 말투, 차례, 문장 나누기, 같은 뜻의 낱말, 약해진 말, 숫자를 표나 큰 숫자로 옮긴 것.',
-    // 실제 모델 측정(11-30): 조건을 같은 쪽의 다른 칸으로 옮긴 고침을 「조건을 뺐다」로 읽어 멀쩡한 쪽을 되돌렸다
-    '- after에 없는 칸은 before의 글 그대로다. 한 칸에서 빠진 조건, 부정, 한계가 같은 쪽의 다른 칸에 그대로 남아 있으면 뺀 것으로 보지 않는다. 그 쪽 어디에도 남지 않았을 때만 stronger다.',
+    // 실제 모델 측정(11-30): 조건을 같은 쪽의 다른 칸으로 옮긴 고침을 「조건을 뺐다」로 읽어 멀쩡한 쪽을 되돌렸다.
+    // 남은 조건은 같은 대상에 대한 말이어야 한다. 「경기 매장」의 조건이 남았다고 「서울 매장」의 조건을 뺀 고침이 지나지 않게 한다(GPT 다시 검수 둘째 v2r2 GA3)
+    '- after에 없는 칸은 before의 글 그대로다. 한 칸에서 빠진 조건, 부정, 한계가 같은 대상에 대한 말로 같은 쪽의 다른 칸에 그대로 남아 있으면 뺀 것으로 보지 않는다. 다른 대상의 조건만 남았거나 그 쪽 어디에도 남지 않았으면 stronger다.',
     // 빈자리도 묻는다(GPT 다시 검수 v2r GA3)
     '- gaps는 손님에게 채워 달라고 남긴 빈자리다. 빈자리 글이 사업에 대해 사실을 말하면(「계약을 체결했습니다」) stronger다. 무엇을 넣어 달라는 말이면 same이다.',
     '- uncited에 든 칸은 인용이 없는 칸이다. 검수 전 글과만 견주고, 검수 전 글에 없던 새 일을 말하면 stronger다.',
@@ -622,4 +642,4 @@ function report({before=[],flaws=[],rounds=0,said=[],cut=0,stop=null,missed=0,no
 }
 
 module.exports={LIMITS,RULES,UNIT_NAME,MODEL_RULES,MEANING_UNITS,endsPredicate,isClaim,quantities,futureDone,outsideNumber,overlap,bigrams,measure,measurePlan,qaSchema,qaPrompt,applyRound,cleanLeft,
-  changedUnits,unitCanon,pageText,pageNumKeys,meaningData,meaningPrompt,meaningSchema,meaningVerdict,meaningBatches,report};
+  changedUnits,unitCanon,pageSeal,pageNumKeys,pageNumCounts,meaningData,meaningPrompt,meaningSchema,meaningVerdict,meaningBatches,report};

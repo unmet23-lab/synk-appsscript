@@ -182,12 +182,18 @@ function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,c
     // 본체는 상한보다 높은 표시만 내리고 그때만 capped와 raw(심사위원이 준 표시)를 적는다.
     // 심사위원이 스스로 준 △와 ✕에는 달지 않는다. 지시문이 상한을 말하지 않으니 그 표시는 심사위원의 판단이다.
     // 앞 고침의 「상한이 걸린 회차의 △에는 늘 raw 3」은 걷었다. 상한과 무관하게 준 △가 상한이 풀린 뒤 근거 없이 ○로 오르던 길이다(GPT 다시 검수 v2r GA4 · GA22)
+    // 앞 표시를 그대로 갖고 나가는 행(보류한 행)은 앞 행의 capped와 raw를 이미 달고 온다(keepCap). 상한 아래면 그대로 둔다
     if(row.score<=reading.cap)return row;
     const {loc,held,...rest}=row;
     dropped.capped++;
-    // raw는 심사위원이 준 표시다. 상한이 풀린 뒤 심사위원이 그 표시를 다시 주면 인용 없이도 돌린다(설계 검토 18)
-    return {...rest,score:reading.cap,strong:false,why:reading.capWhy||FIXED.capped,para:0,quote:'',capped:true,raw:row.score};
+    // raw는 심사위원이 준 표시다. 상한이 풀린 뒤 심사위원이 그 표시를 다시 주면 인용 없이도 돌린다(설계 검토 18).
+    // 앞 상한 표시를 달고 온 행은 그 raw를 잇는다
+    return {...rest,score:reading.cap,strong:false,why:reading.capWhy||FIXED.capped,para:0,quote:'',capped:true,raw:row.capped===true?row.raw:row.score};
   };
+  // 앞 회차의 표시를 그대로 갖고 나가는 행은 앞 행의 상한 표시(capped, raw)도 잇는다. 보류한 행이 그 길이다.
+  // 상한이 그대로인 회차에 보류하며 상한 표시를 떨구면 상한이 풀린 회차에 lifted가 서지 않아 △에 머문다(GPT 다시 검수 둘째 v2r2 GA2 · GA16).
+  // 심사위원이 이번 회차에 스스로 준 표시가 받아들여진 행에는 달지 않는다
+  const keepCap=p=>p&&p.capped===true?{capped:true,raw:p.raw}:{};
   const rowFor=crit=>{
     const s=byCrit.get(crit);
     let why=String(s.why||'').trim().slice(0,LIMIT.why);
@@ -208,17 +214,19 @@ function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,c
     const lifted=!!p&&p.capped===true&&row.score>p.score&&row.score<=(Number(p.raw)||0);
     if(p&&p.score!==row.score&&!down&&!touched&&!lifted){
       dropped.held++;
-      return {crit,score:p.score,strong:wasStrong,why:FIXED.held,para:0,quote:'',held:true};
+      return {crit,score:p.score,strong:wasStrong,why:FIXED.held,para:0,quote:'',held:true,...keepCap(p)};
     }
     // ○ 안에서 강점만 바뀌는 것도 바뀐 문장의 근거가 있어야 한다. 근거로 든 글이 빠졌으면 강점은 내려갈 수 있다(설계 14.3 「○ △ ✕ 표시」).
     // 근거 없이 바꾸려 했으면 표시가 바뀐 때처럼 보류한다. 새 한마디 · 인용과 기준 지문이 앞 판단을 덮지 않게(GPT 검수 GA1)
     const unStrong=!!p&&p.score===row.score&&wasStrong&&!row.strong&&gone;
     if(p&&p.score===row.score&&row.strong!==wasStrong&&!touched&&!unStrong){
       dropped.held++;
-      return {crit,score:p.score,strong:wasStrong,why:FIXED.held,para:0,quote:'',held:true};
+      return {crit,score:p.score,strong:wasStrong,why:FIXED.held,para:0,quote:'',held:true,...keepCap(p)};
     }
     // 지운 글 때문에 내린 표시는 바뀐 문장에 닿지 않는 인용을 근거로 남기지 않는다(4회차 GA3)
     if(p&&(down||unStrong)&&!touched&&(row.para||row.quote)){dropped.quote++;const {loc,...rest}=row;return {...rest,para:0,quote:''};}
+    // 심사위원이 이번 회차에 준 표시가 받아들여진 행에는 상한 표시를 잇지 않는다. 본체가 내린 앞 △를 그대로 준 행도 같다.
+    // 그대로 둔 것인지 새로 판단한 것인지 본체는 가르지 못한다. 막는 쪽으로 둔다. 상한이 풀린 뒤의 ○는 바뀐 문장의 근거가 있어야 선다(v2r GA4 · GA22)
     return row;
   };
   const scores=criteria.map(crit=>capRow(rowFor(crit)));

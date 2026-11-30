@@ -1192,8 +1192,9 @@ async function compose(spec,hooks,tools){
   let meaning=null;
   const changed=rd.changedUnits(rawPages,pages);
   if(changed.length){
-    // same을 받은 쪽은 그때의 쪽 글 전체(모든 칸과 빈자리)를 적어 둔다. 다시 얹은 뒤 쪽 글이 한 글자라도 다르면 확인하지 못한 고침이다.
-    // 칸의 글로 적으면 같은 쪽의 다른 칸이 검수 전 글로 돌아가 조건이 사라져도 지난다(GPT 다시 검수 v2r GA2)
+    // same을 받은 쪽은 그때의 쪽 글 전체(모든 칸과 빈자리)와 그 쪽의 인용을 적어 둔다(rd.pageSeal). 다시 얹은 뒤 쪽 글이 한 글자라도 다르면 확인하지 못한 고침이다.
+    // 칸의 글로 적으면 같은 쪽의 다른 칸이 검수 전 글로 돌아가 조건이 사라져도 지난다(GPT 다시 검수 v2r GA2).
+    // 글이 같아도 인용이 다르면 다른 쪽으로 본다. same은 그때의 인용을 근거로 받은 판정이다(GPT 다시 검수 둘째 v2r2 GA9)
     const hold=new Set(),same=new Map();
     let asked=0;
     // 읽기 검수가 도중에 막힌 판은 뜻 확인을 부르지 않고 달라진 쪽을 모두 되돌린다(설계 7, 설계 검토 11)
@@ -1221,13 +1222,14 @@ async function compose(spec,hooks,tools){
         // 확인하지 못한 고침은 싣지 않는다. 막힌 차례와 아직 묻지 않은 차례의 쪽, 두 번 다 답을 못 받은 차례의 쪽을 되돌린다
         if(qaStop){for(const x of plan.slice(k))for(const a of x.asks)hold.add(a.part);break;}
         if(!back){missed++;for(const a of asks)hold.add(a.part);continue;}
-        for(const a of asks){if(back.has(a.part))hold.add(a.part);else same.set(a.part,rd.pageText(pages[a.no]));}
+        for(const a of asks){if(back.has(a.part))hold.add(a.part);else same.set(a.part,rd.pageSeal(pages[a.no]));}
       }
     }
     // 다시 얹으면 남은 쪽의 고침이 달라질 수 있다(쪽 사이의 숫자 규칙). 아래 쪽은 그 쪽도 되돌린다. 더 되돌릴 쪽이 없을 때까지 되풀이한다.
-    // - same을 받은 쪽인데 쪽 글이 그때와 다르다. 묻지 않은 쪽인데 글이 달라진 칸이 있다(v2r GA2).
-    // - 아직 달라진 쪽이 제 검수 전 쪽에 없던 숫자 열쇠를 가졌고, 그 열쇠가 되돌린 쪽의 검수 전 글에 있다.
+    // - same을 받은 쪽인데 쪽 글이나 인용이 그때와 다르다. 묻지 않은 쪽인데 글이 달라진 칸이 있다(v2r GA2 · v2r2 GA9).
+    // - 아직 달라진 쪽에서 어떤 숫자 열쇠의 개수가 제 검수 전 쪽보다 늘었고, 그 열쇠가 되돌린 쪽의 검수 전 글에 있다.
     //   쪽 A의 숫자를 쪽 B로 옮긴 고침에서 A만 되돌리면 그 숫자가 A에도 B에도 남는다. 옮긴 숫자는 한 덩이로 되돌린다(v2r GA1).
+    //   있고 없음이 아니라 개수로 본다. B에 원래 같은 숫자가 하나 있었어도 하나가 더 늘었으면 옮겨 온 것이다(v2r2 GA8)
     // 되풀이마다 되돌릴 쪽이 늘어 쪽 수만큼이면 모든 쪽이 돌아간다
     const noOf=new Map(rawPages.map((p,no)=>[p.part,no]));
     for(let pass=0;hold.size;pass++){
@@ -1237,9 +1239,9 @@ async function compose(spec,hooks,tools){
       const backKeys=new Set();for(const part of hold)for(const k of rd.pageNumKeys(rawPages[noOf.get(part)]))backKeys.add(k);
       pages.forEach((p,no)=>{
         if(p===rawPages[no]||hold.has(p.part))return;
-        if(same.has(p.part)?same.get(p.part)!==rd.pageText(p):loose.has(p.part)){more.add(p.part);return;}
-        const own=rd.pageNumKeys(rawPages[no]);
-        for(const k of rd.pageNumKeys(p))if(!own.has(k)&&backKeys.has(k)){more.add(p.part);return;}
+        if(same.has(p.part)?same.get(p.part)!==rd.pageSeal(p):loose.has(p.part)){more.add(p.part);return;}
+        const own=rd.pageNumCounts(rawPages[no]);
+        for(const [k,n] of rd.pageNumCounts(p))if(n>(own.get(k)||0)&&backKeys.has(k)){more.add(p.part);return;}
       });
       if(!more.size)break;
       for(const part of more)hold.add(part);

@@ -306,3 +306,23 @@ test('GPT 검수 v2 GB2 · v2r GA4 · GA22: 본체가 내린 표시만 상한 �
   const held=sc.checkScore(full({'읽기 쉬움':{score:3}}),{...ctx,previous:plain,changed:new Map()});
   assert.deepEqual([readRow(held).score,readRow(held).held],[2,true]);
 });
+
+/* ── GPT 다시 검수 둘째 bizplan-read-be-v2r2-20261130 ── */
+test('v2r2 GA2 · GA16: 상한이 그대로인 회차에 보류한 「읽기 쉬움」 행도 앞 행의 상한 표시를 잇는다. 상한이 풀린 회차에 심사위원이 준 ○가 보류 없이 선다', () => {
+  // 첫 회차: 심사위원이 ○를 줬고 본체가 상한으로 △까지 내렸다
+  const first=sc.checkScore(full({'읽기 쉬움':{score:3,why:'제목만 읽어도 이어집니다.'}}),{...ctx,reading:capped});
+  assert.deepEqual([readRow(first).score,readRow(first).capped,readRow(first).raw],[2,true,3]);
+  // 둘째 회차(상한 그대로): 바뀐 문장에 닿지 않는 ✕는 보류한다. 보류한 행은 앞 행의 capped와 raw를 잇는다.
+  // 앞 판은 보류한 행에 상한 표시를 달지 않아 셋째 회차에 lifted가 서지 않았다
+  const mid=sc.checkScore(full({'읽기 쉬움':{score:1,why:'찾아 읽어야 합니다.'},'시장성':{score:3}}),{...ctx,previous:rowsOf(first),changed:new Map(),reading:capped});
+  assert.deepEqual([readRow(mid).score,readRow(mid).held,readRow(mid).capped,readRow(mid).raw,readRow(mid).why],[2,true,true,3,sc.FIXED.held]);
+  // 상한 표시는 앞 행이 본체가 내린 행일 때만 잇는다. 다른 항목의 보류에는 달지 않는다
+  const market=mid.scores.find(s=>s.crit==='시장성');
+  assert.deepEqual([market.held,market.capped,market.raw],[true,undefined,undefined]);
+  // 셋째 회차(상한 풀림): 손대지 않은 문장을 근거로 준 ○도 보류 없이 선다
+  const up=sc.checkScore(full({'읽기 쉬움':{score:3,why:'제목만 읽어도 이어집니다.'}}),{...ctx,previous:rowsOf(mid),changed:new Map(),reading:lifted});
+  assert.deepEqual([readRow(up).score,readRow(up).held,readRow(up).capped],[3,undefined,undefined]);
+  // 셋째 회차에도 상한이 그대로면 ○는 다시 △로 내리고 같은 raw를 단다
+  const still=sc.checkScore(full({'읽기 쉬움':{score:3}}),{...ctx,previous:rowsOf(mid),changed:new Map(),reading:capped});
+  assert.deepEqual([readRow(still).score,readRow(still).capped,readRow(still).raw],[2,true,3]);
+});

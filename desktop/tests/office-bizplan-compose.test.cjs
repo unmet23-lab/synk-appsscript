@@ -635,3 +635,69 @@ test('v2r GA18: 줄 수가 달라진 표에서는 앞 판의 줄 인용이 제 �
   const e=sub(O,{...blank(1),head:O.head,tables:[edited],cites:[O.cites[0],R0,R1,R2]},P);
   assert.deepEqual([e.pages[0].tables,rows(e)],[[edited],[['tables.0.r0','접수는 10건이고'],['tables.0.r1','검수는 15건이며'],['tables.0.r2','정산은 20건입니다']]]);
 });
+
+/* ── GPT 다시 검수 둘째 bizplan-read-be-v2r2-20261130 ── */
+// 표의 줄 인용만 [칸 이름, 인용]으로 정렬해 돌려준다
+const rowCitesOf=r=>r.pages[0].cites.filter(c=>/^tables\.0\.r\d$/.test(c.field)).map(c=>[c.field,c.quote]).sort();
+
+test('v2r2 GA1: 지운 줄의 칸 글을 남은 줄의 새 열에 적어도 지운 줄의 인용이 붙지 않는다. 앞 열마다 짝을 찾고 짝 지은 칸이 모두 같아야 그대로 남은 줄이다', () => {
+  // 지어낸 계획서: 지점마다 상담 방식이 다르다
+  const P=[{text:'강북점은 방문 상담을 합니다. 성북점은 전화 상담을 합니다.',level:null}];
+  const T={caption:'',cols:['지점','업무'],rows:[['강북점','방문 상담'],['성북점','전화 상담']]};
+  const K=cite('tables.0.r0',1,'강북점은 방문 상담을 합니다'),S=cite('tables.0.r1',1,'성북점은 전화 상담을 합니다'),H=cite('head',1,'강북점은 방문 상담을 합니다');
+  const O=cp.checkPage({...blank(1),head:'두 지점이 상담을 맡습니다.',tables:[T],cites:[H,K,S]},{submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
+  assert.deepEqual([O.tables,O.cites.map(c=>c.field)],[[T],['head','tables.0.r0','tables.0.r1']]);
+  // 성북점 줄을 지우고 강북점 줄의 새 열에 성북점과 전화 상담을 적었다. 답은 강북점 인용만 달았다.
+  // 앞 판의 부분열 규칙은 성북점 줄의 칸 글이 차례대로 다 있다고 보아 성북점 인용을 붙였다
+  const wide={caption:'',cols:['지점','업무','제외 지점','제외 업무'],rows:[['강북점','방문 상담','성북점','전화 상담']]};
+  const r=sub(O,{...blank(1),head:O.head,tables:[wide],cites:[H,K]},P);
+  assert.deepEqual([r.pages[0].tables,rowCitesOf(r)],[[wide],[['tables.0.r0','강북점은 방문 상담을 합니다']]]);
+});
+
+test('v2r2 GA4: 새 줄은 앞 판의 다른 줄과 같은 인용을 달아도 받는다. 한 문장이 두 줄을 받칠 수 있다', () => {
+  const P=[{text:'성북점과 강북점의 상담 창구를 운영 중입니다.',level:null}];
+  const Q='성북점과 강북점의 상담 창구를 운영 중입니다';
+  const T1={caption:'',cols:['지점','지금 상태'],rows:[['성북점','● 운영 중']]};
+  const O=cp.checkPage({...blank(1),head:'두 지점에 상담 창구가 있습니다.',tables:[T1],cites:[cite('head',1,Q),cite('tables.0.r0',1,Q)]},{submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
+  assert.deepEqual(O.tables,[T1]);
+  // 강북점 줄을 더하고 같은 문장을 인용했다. 앞 판은 앞 표에 있던 인용이라며 버려 새 줄에 인용이 없어 표 고침이 통째로 버려졌다
+  const T2={...T1,rows:[['성북점','● 운영 중'],['강북점','● 운영 중']]};
+  const r=sub(O,{...blank(1),head:O.head,tables:[T2],cites:[cite('head',1,Q),cite('tables.0.r0',1,Q),cite('tables.0.r1',1,Q)]},P);
+  assert.deepEqual([r.pages[0].tables,rowCitesOf(r),r.kept],[[T2],[['tables.0.r0',Q],['tables.0.r1',Q]],0]);
+});
+
+test('v2r2 GA14: 줄 수가 같은 표에서 줄을 맞바꾼 답은 옛 번호에 남긴 인용을 받지 않는다. 맞바꾼 두 줄은 제 앞 판 인용을 갖고 옮겨 간다', () => {
+  const P=[{text:'접수는 10건이고 검수는 15건이며 정산은 20건입니다.',level:null}];
+  const T={caption:'',cols:['단계','건수'],rows:[['접수','10건'],['정산','20건']]};
+  const R0=cite('tables.0.r0',1,'접수는 10건이고'),R1=cite('tables.0.r1',1,'정산은 20건입니다'),H=cite('head',1,'접수는 10건이고 검수는 15건이며 정산은 20건입니다');
+  const O=cp.checkPage({...blank(1),head:'두 단계가 밀립니다.',tables:[T],cites:[H,R0,R1]},{submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
+  // 줄만 맞바꾸고 인용은 옛 번호에 남겼다. 앞 판은 줄 수가 같으면 번호로 이어 정산 줄에 접수 인용이 붙었다
+  const swapped={...T,rows:[['정산','20건'],['접수','10건']]};
+  const r=sub(O,{...blank(1),head:O.head,tables:[swapped],cites:[H,R0,R1]},P);
+  assert.deepEqual([r.pages[0].tables,rowCitesOf(r)],[[swapped],[['tables.0.r0','정산은 20건입니다'],['tables.0.r1','접수는 10건이고']]]);
+  // 맞바꾸며 열을 더한 답도 같다. 앞 열마다 짝이 있고 짝 지은 칸이 모두 같다
+  const wide={caption:'',cols:['단계','건수','해법'],rows:[['정산','20건','자동 정산'],['접수','10건','온라인 접수']]};
+  const w=sub(O,{...blank(1),head:O.head,tables:[wide],cites:[H,R0,R1]},P);
+  assert.deepEqual([w.pages[0].tables,rowCitesOf(w)],[[wide],[['tables.0.r0','정산은 20건입니다'],['tables.0.r1','접수는 10건이고']]]);
+});
+
+test('v2r2 GA10 · GA11: 부정 접두는 낱말의 처음일 때만 막는다. 「준비에는 착수했습니다」도 예정이다', () => {
+  // GA10: 접두 앞에 한글이 있으면 접두가 아니라 낱말의 한 글자다
+  for(const [q,want] of [['새 설비는 예비가동 중입니다',true],['공장은 설비가동 중입니다',true],['주문 앱은 시범운영 중입니다',true],
+    ['생산 설비는 현재 비가동 중입니다',false],['새 매장은 현재 미운영 중입니다',false],['비가동 중입니다',false],['주문 앱은 운영 중입니다',true]])assert.equal(cp.doneIn(q),want,q);
+  const P=[{text:'새 설비는 예비가동 중입니다.',level:null},{text:'제품 출시 준비에는 착수했습니다.',level:null},{text:'제품의 보안 검토를 마쳤습니다.',level:null}];
+  assert.equal(statusOf(P,[cite('tables.0.r0',1,'새 설비는 예비가동 중입니다')],{cell:'● 예비가동 중'}),'● 예비가동 중');
+  // GA11: 「에」 뒤에 보조사(는 · 도 · 만)가 붙은 꼴도 그 일을 시작했다는 말이다
+  for(const q of ['제품 출시 준비에는 착수했습니다','신규 메뉴는 검토에도 들어갔습니다','납품 협의에만 나섰습니다'])assert.equal(cp.doneIn(q),false,q);
+  for(const q of ['제품의 보안 검토를 마쳤습니다','납품 협의를 마쳤습니다'])assert.equal(cp.doneIn(q),true,q);
+  assert.equal(statusOf(P,[cite('tables.0.r0',2,'제품 출시 준비에는 착수했습니다')],{cell:'● 출시 완료'}),'—');
+  assert.equal(statusOf(P,[cite('tables.0.r0',3,'제품의 보안 검토를 마쳤습니다')]),'● 완료');
+});
+
+test('v2r2 GA13: 원문 문장의 마침표는 앞 글자가 한글이나 닫는 괄호 · 따옴표일 때만 문장 끝이다. 영문자와 숫자 뒤의 마침표는 넘는다', () => {
+  const C=(field,n,quote)=>({field,kind:'plan',n,quote,src:''});
+  const P=[{text:'우리 회사가 아니라 경쟁사 A. B. Inc.가 납품 계약을 체결했습니다. 우리는 협의 중입니다.',level:null},
+    {text:'첫 납품은 다음 달입니다(예정). 둘째 납품은 「미정」. 셋째 납품은 2027. 3. 시작합니다.',level:null}];
+  const out=cp.sourceSentences({cites:[C('head',1,'납품 계약을 체결했습니다'),C('lead',2,'둘째 납품은'),C('end',2,'셋째 납품은')]},{paragraphs:P,files:[]});
+  assert.deepEqual(out.map(x=>x.text),['우리 회사가 아니라 경쟁사 A. B. Inc.가 납품 계약을 체결했습니다.','둘째 납품은 「미정」.','셋째 납품은 2027. 3. 시작합니다.']);
+});
