@@ -64,6 +64,15 @@ test('번호 가리기 경계: 물어보기 경로(설계 검토 path-mask-bound
   assert.ok(!/1234567/.test(maskAsk('900101 1 900101-1234567')), '줄표가 있는 온전한 주민번호를 먼저'); // 공개허용: 지어낸 시험 번호(가리기 시험)
   assert.ok(!/900101-1|234567 -/.test(maskAsk('900101-1 234567 - 1234567')), '줄표 꼴은 왼쪽부터'); // 공개허용: 지어낸 시험 번호(가리기 시험)
   assert.ok(!/4567/.test(maskAsk('900101 1 900101-123 4567')), '줄표 꼴의 뒷자리 빈칸'); // 공개허용: 지어낸 시험 번호(가리기 시험)
+  for (const s of ['접수번호 123456-1 900101-1234567', '접수번호 123456-1 900101-\n1234567', '900101-1 234567 - 7654321', '900101 1 900101-1 234567']) {
+    assert.ok(!/1234567|900101-|234567|7654321/.test(maskAsk(s)), `겹치는 주민번호 후보는 합쳐 가린다: ${JSON.stringify(s)}`); // 공개허용: 지어낸 시험 번호(가리기 시험)
+  }
+  for (const [s, want] of [['Passport (2 adults): M1234 5678', 'Passport (2 adults): ⟦R0⟧'], ['passport (2024년 발급) M123-4567', 'passport (2024년 발급) ⟦R0⟧'],
+    ['passport (no. M123-4567) B2', 'passport (no. ⟦R0⟧) B2'], ['Passport (previous M1234 5678): E12345678', 'Passport (previous ⟦R0⟧): ⟦R0⟧'],
+    ['passport no. (current) ab 20240101', 'passport no. (current) ⟦R0⟧'], ['Passport: (current) M1234 567', 'Passport: (current) ⟦R0⟧'],
+    ['Passport (adults) no. E12345678 ab 20250315', 'Passport (adults) no. ⟦R0⟧ ⟦R0⟧'], ['Passport no. M123A4567, ab 20250315', 'Passport no. ⟦R0⟧, ⟦R0⟧']]) {
+    assert.equal(maskAsk(s), want, `여권 표제 뒤 괄호 설명: ${JSON.stringify(s)}`);
+  }
   assert.equal(maskAsk('Passport no. is ab 20250315'), 'Passport no. is ⟦R0⟧', '번호 칸 표시가 있으면 날짜 꼴이어도 가린다');
   assert.equal(maskAsk('여권 번호: M\n12345678'), '여권 번호: ⟦R0⟧', '띄어 쓴 여권 번호 표제');
   assert.equal(maskAsk('Passport (as shown on the document): ab 20250315'), 'Passport (as shown on the document): ⟦R0⟧', '표제 뒤의 괄호 설명');
