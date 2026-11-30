@@ -1,6 +1,7 @@
 """로컬 카드 명세·영수증 판독. Python 3, 신한 XLSX만 openpyxl을 사용한다."""
 
 import csv
+from collections import defaultdict
 import hashlib
 import io
 import json
@@ -95,6 +96,17 @@ def csv_row(row, role):
     if amount < 0:
         raise ValueError("정규 CSV 금액은 양수")
     parsed = transaction(row, kind, currency, amount)
+    if role == "receipt" and clean(row.get("발급자")) and parsed.get("reference"):
+        parsed["_issuer"] = clean(row["발급자"]).casefold()
+        parsed["_registration"] = clean(row.get("등록키"))
+        split=clean(row.get("대조발급번호"))
+        if split:
+            try:
+                values=json.loads(split)
+                if isinstance(values,list) and values and all(isinstance(v,str) and v.strip() for v in values):
+                    parsed["_issuedParts"]=[v.strip() for v in values]
+            except ValueError:
+                pass
     if role == "receipt" and clean(row.get("연결근거")):
         parsed["candidateOnly"] = True
     return parsed
@@ -363,6 +375,9 @@ def read_folder(root, output, seen_files, seen_folders, now):
                         seen_files.add(key)
                         continue
                 for row in rows:
+                    if "_registration" in row:
+                        registration=row.pop("_registration")
+                        row["_official"] = folder == root/"영수증" and name == "자동입력.csv" and bool(re.fullmatch(r"[a-f0-9]{64}",registration))
                     row["file"] = file_id
                     if ext == ".csv":
                         row.update(sheet="csv", scope=None)
@@ -374,6 +389,51 @@ def read_folder(root, output, seen_files, seen_folders, now):
             except Exception:
                 # 손상·암호·의존성·읽기 오류가 난 파일에서는 일부 행만 채택하지 않는다.
                 files["failed"] += 1
+
+
+def reconcile_receipts(rows):
+    """한 주문의 발급 거래를 모두 보존하고 중복이 확인된 수기 금액만 집계에서 뺀다."""
+    groups=defaultdict(lambda: ([],[]))
+    for i,row in enumerate(rows):
+        issuer=row.pop("_issuer","")
+        official=row.pop("_official",False)
+        parts=row.pop("_issuedParts",[])
+        if issuer and row.get("reference"):
+            g=(issuer,row["reference"].strip(),row["date"],row["currency"],row["kind"])
+            groups[g][0 if official and not row.get("candidateOnly") else 1].append((i,parts))
+    excluded=set()
+    possible=0
+    for registered,manual in groups.values():
+        if not registered or not manual:
+            continue
+        values=defaultdict(set)
+        for i,_ in registered:
+            row=rows[i]
+            number=(row.get("id") or "").strip()
+            if number and (row["kind"]!="refund" or number!=row["reference"].strip()):
+                values[number].add(Decimal(row["amount"]))
+        confirmed_manual=set()
+        for i,parts in sorted(manual,key=lambda item: bool(rows[item[0]].get("candidateOnly"))):
+            row=rows[i]
+            number=(row.get("id") or "").strip()
+            if row["kind"]=="refund" and number==row["reference"].strip():
+                number=""
+            amount=Decimal(row["amount"])
+            proof=None
+            if number and values.get(number)=={amount}:
+                proof=(number,)
+            elif parts and len(parts)==len(set(parts)) and all(len(values.get(part,()))==1 for part in parts):
+                if sum(next(iter(values[part])) for part in parts)==amount:
+                    proof=tuple(sorted(parts))
+            if proof is not None:
+                if not row.get("candidateOnly") or proof not in confirmed_manual:
+                    excluded.add(i)
+                if not row.get("candidateOnly"):
+                    confirmed_manual.add(proof)
+            elif (parts or not number) and not row.get("candidateOnly"):
+                # 금액 조합만으로 같은 거래인지 별건인지 결정할 수 없다. 원자료와 기존 판정을 보존한다.
+                possible+=1
+    return [row for i,row in enumerate(rows) if i not in excluded],len(excluded),possible
 
 
 def read_inputs(roots, now=None):
@@ -393,6 +453,7 @@ def read_inputs(roots, now=None):
             read_folder(root, output, seen_files, seen_folders, now)
         else:
             coverage["directoryIssues"] += 1
+    output["receipts"],coverage["linkedManualReceipts"],coverage["unverifiedReceiptOverlap"]=reconcile_receipts(output["receipts"])
     return output
 
 
