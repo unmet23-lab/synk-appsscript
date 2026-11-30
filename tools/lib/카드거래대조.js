@@ -1,0 +1,393 @@
+'use strict';
+
+const {currencyDigits} = require('./카드자료읽기');
+
+const merchantKey = value => String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toUpperCase();
+
+function groupBy(rows, key) {
+  const groups = new Map();
+  for (const row of rows) {
+    const value = key(row);
+    if (!groups.has(value)) groups.set(value, []);
+    groups.get(value).push(row);
+  }
+  return groups;
+}
+
+function scaleFor(currency) {
+  const digits = currencyDigits(currency);
+  if (digits == null) throw new Error('통화를 확인해 주세요.');
+  return 10 ** digits;
+}
+
+function minorUnits(amount, currency) {
+  const scale = scaleFor(currency);
+  const units = Math.round(amount * scale);
+  if (!Number.isSafeInteger(units) || units <= 0 || units / scale !== amount) {
+    throw new Error('통화의 최소 단위로 표시할 수 있는 양수 금액이 필요합니다.');
+  }
+  return units;
+}
+
+function dateIsValid(date) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const time = Date.parse(date + 'T00:00:00Z');
+  return Number.isFinite(time) && new Date(time).toISOString().startsWith(date + 'T');
+}
+
+function bankNamespace(a, b) {
+  if (a.scope && b.scope) return a.scope === b.scope ? 'same' : 'different';
+  return a.file && a.file === b.file ? 'same' : 'unknown';
+}
+
+const statementSheet = row => JSON.stringify([row.file, row.sheet]);
+
+// 승인번호가 같을 때 한 시트에 실재하는 매입 건수까지만 인정한다.
+function mostCompleteStatement(sameId, rowKey = row => row.units) {
+  const batches = [...groupBy(sameId, statementSheet).values()];
+  const largest = batches.reduce((best, batch) => batch.length > best.length ? batch : best);
+  const quantities = groupBy(largest, rowKey);
+  for (const batch of batches) {
+    for (const [key, rows] of groupBy(batch, rowKey)) {
+      if ((quantities.get(key)?.length ?? 0) < rows.length) return null;
+    }
+  }
+  return new Set(largest);
+}
+
+function collectEvidence(input, source) {
+  const records = input.map(row => {
+    const merchant = merchantKey(row.merchant);
+    if (!merchant || !dateIsValid(row.date) || !['charge', 'refund'].includes(row.kind) ||
+        (row.originalDate && (!dateIsValid(row.originalDate) || row.originalDate > row.date))) {
+      throw new Error('거래 종류, 가맹점 또는 거래일을 확인해 주세요.');
+    }
+    return {...row, merchant, units: minorUnits(row.amount, row.currency), uncertain: false, used: false};
+  });
+  // 가맹점 발행 영수증만 표시 이름을 보완한다. 은행 행의 ID는 발급 범위 안에서만 의미가 있다.
+  const signature = (row, amount) => JSON.stringify([row.date, row.merchant, row.currency, row.kind, amount,
+    row.originalDate || '', row.reference || '', source === 'statement' ? row.service || '' : '']);
+  const copies = new Set();
+  const issuerId = row => JSON.stringify([source === 'receipt' ? 'merchant' : row.scope ? 'scope' : 'file',
+    source === 'receipt' ? row.merchant : row.scope || row.file, row.id]);
+  const identifiable = records.filter(row => row.id && (source === 'receipt' || row.scope || row.file));
+  for (const sameId of groupBy(identifiable, issuerId).values()) {
+    const services = new Set(sameId.map(row => String(row.service ?? '').trim()).filter(Boolean));
+    const issuerStatement = source === 'statement' && sameId[0].scope &&
+      sameId.every(row => row.file && row.sheet != null);
+    if (issuerStatement && sameId.every(row => row.kind === 'refund')) {
+      // 한 원본 시트의 매입은 각각 보존한다. 다른 시트는 내용과 건수가 통째로 겹쳐야 사본이다.
+      const retained = mostCompleteStatement(sameId, row => signature(row, row.units));
+      if (retained) sameId.filter(row => !retained.has(row)).forEach(row => copies.add(row));
+      else sameId.forEach(row => { row.uncertain = true; });
+      continue;
+    }
+    const signatures = sameId.map(row => signature(row, row.units));
+    if (new Set(signatures).size > 1 || services.size > 1) {
+      sameId.forEach(row => { row.uncertain = true; });
+    } else if (source === 'receipt') {
+      const original = sameId.find(row => !row.candidateOnly) || sameId[0];
+      if (services.size) original.service = [...services][0];
+      sameId.filter(row => row !== original).forEach(row => copies.add(row));
+    } else if (issuerStatement) {
+      const retained = mostCompleteStatement(sameId);
+      if (retained) sameId.filter(row => !retained.has(row)).forEach(row => copies.add(row));
+      else sameId.forEach(row => { row.uncertain = true; });
+    }
+  }
+  const rows = records.filter(row => !copies.has(row));
+  // 은행 환불은 원청구와 주문번호를 확인한 뒤 중복 여부를 결정한다.
+  markPossibleDuplicates(source === 'statement' ? rows.filter(row => row.kind === 'charge') : rows, source);
+  return {rows, duplicates: copies.size};
+}
+
+function markPossibleDuplicates(rows, source, resolutions = new Map()) {
+  const context = row => JSON.stringify(source === 'statement' && row.kind === 'refund' ?
+    [row.merchant, row.currency, row.kind] : [row.merchant, row.currency, row.kind, row.date, row.units]);
+  for (const peers of groupBy(rows, context).values()) {
+    for (const [index, row] of peers.entries()) {
+      for (const other of peers.slice(index + 1)) {
+        if (source === 'statement' && row.kind === 'refund') {
+          const first = resolutions.get(row), second = resolutions.get(other);
+          if (first.byReference && second.byReference && first.owner && second.owner && first.owner !== second.owner) continue;
+          const sharedOrder = first.matches.some(item => second.matches.includes(item));
+          const sharedOrigin = sharedOrder || (row.reference && row.reference === other.reference) ||
+            (row.originalDate && row.originalDate === other.originalDate);
+          // 미상 발급처의 상충 기록은 같은 주문을 가리키고 환불일 또는 ID가 겹치면 금액이 달라도 후보로 남긴다.
+          const conflictingRefund = sharedOrigin && bankNamespace(row, other) === 'unknown' &&
+            (row.date === other.date || (row.id && row.id === other.id));
+          if ((row.date !== other.date || row.units !== other.units) && !conflictingRefund) continue;
+        }
+        if (source === 'receipt') {
+          if ((row.id && other.id) || (row.reference && other.reference && row.reference !== other.reference) ||
+              (row.originalDate && other.originalDate && row.originalDate !== other.originalDate)) continue;
+        } else if (row.scope && other.scope) {
+          if (row.scope !== other.scope || (row.id && other.id &&
+              (row.id !== other.id || (row.file && other.file && row.sheet != null && other.sheet != null)))) continue;
+        } else if (row.file && row.file === other.file && row.id && other.id && row.id !== other.id) continue;
+        row.uncertain = other.uncertain = true;
+      }
+    }
+  }
+}
+
+function claim(expected, source) {
+  if (!dateIsValid(expected.date) || (expected.refundSince && !dateIsValid(expected.refundSince)) ||
+      !expected.merchants?.length || !expected.merchants.every(merchant => merchantKey(merchant))) {
+    throw new Error('대조 기준의 가맹점 또는 날짜를 확인해 주세요.');
+  }
+  minorUnits(expected.amount, expected.currency);
+  if (expected.refundExpected != null) minorUnits(expected.refundExpected, expected.currency);
+  return {
+    ...expected, source, aliases: new Set(expected.merchants.map(merchantKey)),
+    references: new Set(expected.reference ? [expected.reference] : []),
+    issueSet: new Set(), refunds: [], notices: [], uncertainRefund: false
+  };
+}
+
+function merchantMatches(item, row) {
+  return item.currency === row.currency && item.aliases.has(row.merchant);
+}
+
+// 가맹점과 통화는 항상 같아야 한다. 주문 식별자가 없으면 같은 원거래일까지만 잇는다.
+function chargeCandidates(items, row) {
+  const possible = items.filter(item => merchantMatches(item, row) && item.date <= row.date &&
+    (!row.originalDate || item.date === row.originalDate));
+  if (row.reference) {
+    const exact = possible.filter(item => item.references.has(row.reference));
+    if (exact.length) return exact;
+  }
+  return possible.filter(item => item.date === (row.originalDate || row.date) &&
+    (!row.reference || !item.references.size));
+}
+
+function chargeProposals(items, rows) {
+  const candidates = new Map();
+  const possibleByRow = new Map();
+  const unattached = [];
+  for (const row of rows.filter(entry => entry.kind === 'charge')) {
+    const matches = chargeCandidates(items, row);
+    possibleByRow.set(row, matches);
+    if (!matches.length && !row.uncertain) unattached.push(row);
+    for (const item of matches) {
+      if (!candidates.has(item)) candidates.set(item, []);
+      candidates.get(item).push({row, unique: matches.length === 1 && !row.uncertain});
+    }
+  }
+  return {candidates, possibleByRow, unattached};
+}
+
+function uniqueCharge(matches) {
+  return matches.length === 1 && matches[0].unique ? matches[0].row : null;
+}
+
+function attachCharges(items, rows, field) {
+  const {candidates, possibleByRow, unattached} = chargeProposals(items, rows);
+  for (const [item, matches] of candidates) {
+    const row = uniqueCharge(matches);
+    if (!row) {
+      item.issueSet.add(field === 'receipt' ? '영수증을 한 거래로 특정할 수 없음' : '카드 청구를 한 거래로 특정할 수 없음');
+      if (field === 'receipt') item.uncertainReceipt = true;
+      if (field === 'charge') {
+        // 금액이 한 번씩만 나타나는 쌍도 후보로만 보인다. 차액과 환불 확인에는 쓰지 않는다.
+        const basis = item.receipt?.amount ?? item.amount;
+        const sameAmount = matches.filter(({row}) => row.amount === basis);
+        if (sameAmount.length === 1) {
+          const {row} = sameAmount[0];
+          const owners = possibleByRow.get(row).filter(owner => (owner.receipt?.amount ?? owner.amount) === basis);
+          if (!row.uncertain && owners.length === 1) item.candidateCharge = row;
+        }
+      }
+      continue;
+    }
+    if (row.candidateOnly || item.candidateOnly) {
+      if (field === 'receipt') {
+        item.candidateReceipt = row;
+        item.issueSet.add('영수증과 장부가 같은 주문인지 확인 필요');
+      } else {
+        item.candidateCharge = row;
+        item.issueSet.add('원본의 거래일과 가맹점 확인 필요');
+      }
+      continue;
+    }
+    item[field] = row;
+    if (field === 'receipt' && row.reference) item.references.add(row.reference);
+    row.used = true;
+  }
+  return unattached;
+}
+
+// 환불 뒤에 발생한 청구는 그 환불과 원청구의 연결을 입증하거나 뒤집을 수 없다.
+function purchaseHistory(items, charges) {
+  const dates = new Map();
+  return date => {
+    if (dates.has(date)) return dates.get(date);
+    const rows = charges.filter(charge => charge.date <= date);
+    const assigned = new Map(), ambiguous = new Set();
+    for (const [item, matches] of chargeProposals(items, rows).candidates) {
+      const row = uniqueCharge(matches);
+      if (row && !row.candidateOnly && !item.candidateOnly) assigned.set(item, row);
+      else ambiguous.add(item);
+    }
+    const period = {rows, assigned, ambiguous};
+    dates.set(date, period);
+    return period;
+  };
+}
+
+function refundCandidates(items, row, purchases, requiresCardCharge) {
+  const possible = items.filter(item => merchantMatches(item, row) && item.date <= row.date);
+  const bankIdMatches = charge => charge && charge.id === row.reference && bankNamespace(row, charge) === 'same';
+  const bankReferenceMatches = charge => charge && (bankIdMatches(charge) || charge.reference === row.reference);
+  const linked = possible.filter(item => row.reference && (item.references.has(row.reference) ||
+    (requiresCardCharge && bankReferenceMatches(purchases.assigned.get(item)))));
+  const originalDateMatches = (item, purchase) => {
+    if (!row.originalDate) return false;
+    if (!purchase) return row.originalDate === item.date;
+    if (purchase.originalDate) return row.originalDate === purchase.originalDate;
+    if (row.originalDate === purchase.date) return true;
+    // 원거래일을 생략한 매입 명세는 같은 주문번호로 연결된 구매 영수증보다 늦게 잡힐 수 있다.
+    const receipt = item.receipt;
+    return receipt?.reference && purchase.reference === receipt.reference &&
+      (receipt.originalDate || receipt.date) === row.originalDate;
+  };
+  const sameDate = possible.filter(item => originalDateMatches(item, requiresCardCharge && purchases.assigned.get(item)));
+  const conflictingDate = row.originalDate && linked.some(item => !sameDate.includes(item));
+  let matches = conflictingDate ? [...new Set([...linked, ...sameDate])] : (linked.length ? linked : sameDate);
+  let uncertain = row.uncertain || Boolean(row.reference && !linked.length) || Boolean(conflictingDate);
+  if (!linked.length && !sameDate.length) {
+    // 상점과 액수만 같은 환불은 어느 주문의 환불인지 확인할 수 없다.
+    matches = possible.filter(item => item.refundExpected != null && !row.originalDate && !row.reference);
+    uncertain = true;
+  }
+  if (row.originalDate && !linked.length) {
+    const sameDayCharges = purchases.rows.filter(charge =>
+      matches.some(item => merchantMatches(item, charge) && originalDateMatches(item, charge)));
+    if (requiresCardCharge && (sameDayCharges.length !== 1 || purchases.assigned.get(matches[0]) !== sameDayCharges[0])) uncertain = true;
+    if (matches.some(item => item.uncertainReceipt || purchases.ambiguous.has(item)) || sameDayCharges.length > 1 ||
+        sameDayCharges.some(charge => charge.uncertain)) uncertain = true;
+  }
+  if (requiresCardCharge && row.reference && matches.length === 1) {
+    const [item] = matches;
+    // 참조가 같은 날의 다른 청구까지 가리키면 그 주문이 장부에서 빠져 있어도 보류한다.
+    const purchase = purchases.assigned.get(item);
+    const hasLocalPurchaseId = bankIdMatches(purchase);
+    const potentialReference = charge => bankReferenceMatches(charge) ||
+      (!hasLocalPurchaseId && charge.id === row.reference && bankNamespace(row, charge) === 'unknown');
+    if (purchases.rows.some(charge => merchantMatches(item, charge) && potentialReference(charge) &&
+        (charge.uncertain || charge !== purchase))) uncertain = true;
+  }
+  if (requiresCardCharge && matches.some(item => row.scope && purchases.assigned.get(item)?.scope &&
+      row.scope !== purchases.assigned.get(item).scope)) uncertain = true;
+  if (matches.some(item => item.refundSince && row.date < item.refundSince)) uncertain = true;
+  const owner = matches.length === 1 && !uncertain && !row.candidateOnly && !matches[0].candidateOnly ? matches[0] : null;
+  return {matches, owner, byReference: linked.length === 1};
+}
+
+function attachRefunds(items, evidence, purchasesAt, field) {
+  const candidates = new Map();
+  for (const row of evidence.rows.filter(entry => entry.kind === 'refund')) {
+    candidates.set(row, refundCandidates(items, row, purchasesAt(row.date), field === 'refunds'));
+  }
+  if (field === 'refunds') {
+    markPossibleDuplicates([...candidates.keys()], 'statement', candidates);
+  }
+  for (const [row, {matches, owner, byReference}] of candidates) {
+    if (owner && !row.uncertain) {
+      owner[field].push(row);
+      row.byReference = byReference;
+      row.used = true;
+    } else {
+      for (const item of matches) {
+        item.issueSet.add(field === 'refunds' ? '환불 명세의 원거래 또는 중복 여부 확인 필요' : '환불 영수증의 원거래 또는 중복 여부 확인 필요');
+        if (field === 'refunds') item.uncertainRefund = true;
+        if (field === 'notices') item.uncertainNotice = true;
+      }
+    }
+  }
+}
+
+function sumUnits(rows) {
+  if (!rows.length) return null;
+  const sum = rows.reduce((total, row) => total + row.units, 0);
+  if (!Number.isSafeInteger(sum)) throw new Error('합산 가능한 금액을 넘었습니다.');
+  return sum;
+}
+
+function summarize(item) {
+  const scale = scaleFor(item.currency);
+  const expectedUnits = minorUnits(item.amount, item.currency);
+  const notice = sumUnits(item.notices);
+  const incompleteNotices = item.refundExpected == null && item.uncertainNotice;
+  const completeNoticeTotal = incompleteNotices ? null : notice;
+  const expectedRefund = item.refundExpected != null ? minorUnits(item.refundExpected, item.currency) : completeNoticeTotal;
+  const refunds = sumUnits(item.refunds);
+  const charge = item.charge?.units ?? null;
+  const receipt = item.receipt?.units ?? null;
+  const candidateBasis = item.receipt?.units ?? expectedUnits;
+  const money = value => value == null ? null : value / scale;
+  let refundStatus = '대상 아님';
+  if (item.uncertainRefund || incompleteNotices) refundStatus = '확인 필요';
+  else if (refunds != null) {
+    if (expectedRefund == null) refundStatus = '환불액 확인';
+    else if (refunds === expectedRefund) refundStatus = '반영';
+    else refundStatus = refunds < expectedRefund ? '부분 반영' : '초과 반영';
+  } else if (expectedRefund != null) refundStatus = '미확인';
+  if (charge == null) item.issueSet.add('카드 청구액 미확인');
+  if (charge != null && charge !== expectedUnits) item.issueSet.add('카드 청구액과 기준액이 다름');
+  if (receipt != null && receipt !== expectedUnits) item.issueSet.add('영수증과 장부 금액이 다름');
+  if (item.refundExpected != null && notice != null && notice !== expectedRefund) item.issueSet.add('환불 영수증과 장부의 환불 예정액이 다름');
+  return {
+    label: item.label, date: item.date, currency: item.currency, source: item.source,
+    candidateOnly: Boolean(item.candidateOnly), candidateReceiptAmount: item.candidateReceipt?.amount ?? null,
+    expectedAmount: item.amount, receiptAmount: money(receipt), chargeAmount: money(charge),
+    candidateChargeAmount: item.candidateCharge?.amount ?? null,
+    candidateChargeDifference: item.candidateCharge ? money(item.candidateCharge.units - candidateBasis) : null,
+    chargeDifference: charge == null ? null : money(charge - expectedUnits),
+    receiptDifference: charge == null || receipt == null ? null : money(charge - receipt),
+    refundExpected: money(expectedRefund), refundAmount: money(refunds),
+    referencedRefundAmount: money(sumUnits(item.refunds.filter(row => row.byReference))),
+    refundStatus, issues: [...item.issueSet]
+  };
+}
+
+function reconcile(expected, statements, receipts) {
+  const items = expected.map(entry => claim(entry, 'ledger'));
+  const bank = collectEvidence(statements, 'statement');
+  const vendor = collectEvidence(receipts, 'receipt');
+  const standaloneReceipts = attachCharges(items, vendor.rows, 'receipt');
+  for (const [index, receipt] of standaloneReceipts.entries()) {
+    const item = claim({
+      label: receipt.service || `영수증 ${index + 1}`, date: receipt.originalDate || receipt.date, currency: receipt.currency,
+      amount: receipt.amount, merchants: [receipt.merchant], reference: receipt.candidateOnly ? undefined : receipt.reference,
+      candidateOnly: Boolean(receipt.candidateOnly)
+    }, 'receipt');
+    if (receipt.candidateOnly) item.candidateReceipt = receipt;
+    else item.receipt = receipt;
+    receipt.used = true;
+    items.push(item);
+  }
+  attachCharges(items, bank.rows, 'charge');
+  const purchasesAt = purchaseHistory(items, bank.rows.filter(row => row.kind === 'charge'));
+  attachRefunds(items, vendor, purchasesAt, 'notices');
+  attachRefunds(items, bank, purchasesAt, 'refunds');
+  const shownCandidates = new Set(items.map(item => item.candidateCharge));
+  const unmatchedEntries = [];
+  for (const [source, rows] of [['statement', bank.rows], ['receipt', vendor.rows]]) {
+    for (const row of rows) {
+      if (row.used || shownCandidates.has(row)) continue;
+      const {date, kind, amount, currency, merchant, uncertain} = row;
+      unmatchedEntries.push({source, date, kind, amount, currency, merchant, uncertain, candidateOnly: Boolean(row.candidateOnly)});
+    }
+  }
+  return {
+    items: items.map(summarize), unmatchedEntries,
+    unmatchedStatements: bank.rows.filter(row => !row.used).length,
+    unmatchedReceipts: vendor.rows.filter(row => !row.used).length,
+    suspectedDuplicateStatements: bank.rows.filter(row => row.uncertain).length,
+    suspectedDuplicateReceipts: vendor.rows.filter(row => row.uncertain).length,
+    duplicateStatements: bank.duplicates, duplicateReceipts: vendor.duplicates
+  };
+}
+
+module.exports = {reconcile};

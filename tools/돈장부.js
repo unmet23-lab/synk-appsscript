@@ -13,8 +13,9 @@
  * 쓰는 법:
  *   node tools/돈장부.js            # 한 장으로 본다
  *   node tools/돈장부.js --자세히    # 프로젝트·교체 이력까지
+ *   node tools/돈장부.js --카드대조  # 비공개 명세·영수증으로 확인할 건만 표시
  *
- * 🔴 이 도구가 «안» 보는 것: 구글 밖 벤더의 실제 청구액. 장부에 적힌 대로만 말한다.
+ * 카드 대조는 로컬 파일만 읽는다. 기본 크레딧 조회와 별도로 실행한다.
  */
 'use strict';
 
@@ -93,9 +94,13 @@ function 자격찾기(계정) {
 }
 
 (async () => {
+  const 자세히 = process.argv.includes('--자세히');
+  if (process.argv.includes('--카드대조')) {
+    const { 카드대조실행 } = require('./lib/돈장부카드보고.js');
+    return 카드대조실행(() => JSON.parse(fs.readFileSync(장부경로, 'utf8')), { 자세히, 저장: process.argv.includes('--저장') });
+  }
   if (!fs.existsSync(장부경로)) { console.error(`\n🔴 장부가 없다: ${장부경로}\n`); process.exit(1); }
   const 장부 = JSON.parse(fs.readFileSync(장부경로, 'utf8'));
-  const 자세히 = process.argv.includes('--자세히');
   const 굽는곳 = 지금굽는곳();
 
   console.log('\n📒 돈 장부 — 어느 계정에 뭐가 걸려 있나\n' + '═'.repeat(62));
@@ -161,6 +166,7 @@ function 자격찾기(계정) {
 
   console.log('\n' + '═'.repeat(62));
   console.log('🔑 장부 고치는 자리 = docs/_ops/돈장부.json');
+  console.log('   · 영수증과 실제 청구액, 환불 반영 확인은 --카드대조');
   console.log('   · 화면을 다시 읽으면 그 계정의 «잔액»과 «확인때» 를 갱신한다');
   console.log('   · 새 서비스에 결제를 붙이면 그 자리에서 «걸린 것» 에 적는다');
   console.log('   · 계정을 갈아 끼우면 tools/굽기계정.js 가 «교체이력» 에 스스로 적는다\n');
