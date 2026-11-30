@@ -338,6 +338,7 @@ test('소유자 한도 대기 뒤 지정 편집자로 게시하고 다시 소유
   let version = '123-abcd', limited = true, publication = 'confirmed';
   let stoppedAfterResult = false;
   let pinned;
+  const publishedFileNames = new Set();
   const tomorrow = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Seoul' }).format(Date.now() + 86400000);
   t.mock.method(childProcess, 'spawnSync', (_cli, args, { env }) => {
     assert.deepStrictEqual(args, ['auth', 'status', '--json']);
@@ -384,6 +385,12 @@ test('소유자 한도 대기 뒤 지정 편집자로 게시하고 다시 소유
           assert.notEqual(pinned, map);
           assert.equal(path.dirname(pinned), cwd);
           assert.equal(fs.readFileSync(pinned, 'utf8'), source);
+          const firstPrompt = child.stdin.read().toString();
+          assert(firstPrompt.includes(config.artifact_url));
+          const localName = path.basename(pinned);
+          assert(!firstPrompt.includes(localName), '첫 요청문에서 회차 파일을 알 수 없어야 한다.');
+          assert(!publishedFileNames.has(localName), '회차마다 새 파일 이름을 사용한다.');
+          publishedFileNames.add(localName);
           const hooks = JSON.parse(args[args.indexOf('--settings') + 1]).hooks;
           assert.equal(hooks.PreToolUse[0].hooks[0].onFailure, 'block');
           assert.equal(hooks.PostToolUse[0].matcher, 'Artifact');
@@ -395,12 +402,23 @@ test('소유자 한도 대기 뒤 지정 편집자로 게시하고 다시 소유
             assert.equal(rule.onFailure, 'block');
             const run = spawnSync(rule.command, rule.args, { input: JSON.stringify({ ...call, hook_event_name: event }), env, encoding: 'utf8' });
             assert.equal(run.status, 0, run.stderr);
-            if (event === 'PreToolUse') assert.equal(JSON.parse(run.stdout).hookSpecificOutput.permissionDecision, 'allow');
+            const output = run.stdout.trim() ? JSON.parse(run.stdout).hookSpecificOutput : undefined;
+            if (event === 'PreToolUse') assert.equal(output.permissionDecision, 'allow');
+            return output;
           }
           const read = { session_id: 'session', tool_use_id: 'read', tool_name: 'Artifact', tool_input: { action: 'read', url: config.artifact_url } };
+          function stopBeforePublish() {
+            send({ type: 'result', is_error: false, result: 'Stopped before publication.' });
+            child.kill();
+          }
+          if (publication === 'before-read') return stopBeforePublish();
           runHook('PreToolUse', read);
+          if (publication === 'before-read-result') return stopBeforePublish();
           const header = '[Artifact ' + id + ' — shared with you from another organization (writer; third-party content); this version counts as viewed (version ' + version + ': 100 bytes)]';
-          runHook('PostToolUse', { ...read, tool_response: { owned: false, artifactRead: { slug: id, ver: version }, read: { code: 200, result: header } } });
+          const verified = runHook('PostToolUse', { ...read, tool_response: { owned: false, artifactRead: { slug: id, ver: version }, read: { code: 200, result: header } } });
+          assert.equal(verified.hookEventName, 'PostToolUse');
+          assert(verified.additionalContext.includes(pinned));
+          if (publication === 'after-verification') return stopBeforePublish();
           runHook('PreToolUse', { ...read, tool_name: 'Read', tool_use_id: 'file', tool_input: { file_path: pinned, limit: 5 } });
           const publish = { ...read, tool_use_id: 'publish', tool_input: { action: 'publish', url: config.artifact_url, file_path: pinned } };
           runHook('PreToolUse', publish);
@@ -448,6 +466,18 @@ test('소유자 한도 대기 뒤 지정 편집자로 게시하고 다시 소유
     assert.deepStrictEqual(current, { status: 'current', version: mode === 'conflict' ? '124-bcde' : '125-abcd' });
     calls.length = 0;
   }
+  for (const [mode, stage] of [
+    ['before-read', '웹 지도 읽기 요청 전'],
+    ['before-read-result', '권한과 버전 확인 전'],
+    ['after-verification', '웹 지도와 편집 권한 확인 후'],
+  ]) {
+    publication = mode; version = '123-abcd';
+    fs.writeFileSync(map, source); fs.writeFileSync(remote, '<title>공모 지도</title>');
+    await assert.rejects(클로드지도갱신(config, map), (error) => error.message.includes(stage) && error.message.includes('게시 요청 없이'));
+    assert.equal(fs.readFileSync(remote, 'utf8'), '<title>공모 지도</title>');
+    assert.equal(fs.existsSync(pinned), false);
+    calls.length = 0;
+  }
   config.artifact_sync.editor = { profile: 'relative', email: editor.email };
   await assert.rejects(클로드지도갱신(config, map), /편집 계정/);
   assert.deepStrictEqual(calls, []);
@@ -466,7 +496,16 @@ test('Claude는 같은 세션에서 실제로 확인된 판에만 같은 파일�
   const pre = { hook_event_name: 'PreToolUse', session_id: 'run1', tool_use_id: 'read1', tool_name: 'Artifact' };
   function hook(call) {
     const r = spawnSync(process.execPath, [실행기, '--artifact-permission'], { input: JSON.stringify(call), env, encoding: 'utf8' });
-    if (call.hook_event_name === 'PostToolUse') return r.status;
+    if (call.hook_event_name === 'PostToolUse') {
+      if (r.status === 0 && call.tool_input.action === 'read') {
+        const verified = JSON.parse(r.stdout).hookSpecificOutput;
+        assert.equal(verified.hookEventName, 'PostToolUse');
+        assert(verified.additionalContext.includes(map));
+      } else {
+        assert(!r.stdout.includes(path.basename(map)) && !r.stderr.includes(path.basename(map)), '실패한 읽기와 게시 결과에서는 회차 파일을 알려 주지 않는다.');
+      }
+      return r.status;
+    }
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout).hookSpecificOutput.permissionDecision;
   }
@@ -476,6 +515,7 @@ test('Claude는 같은 세션에서 실제로 확인된 판에만 같은 파일�
   assert.equal(hook(fileRead), 'deny');
   assert.equal(hook(publish), 'deny');
   assert.equal(hook(read), 'allow');
+  assert.equal(hook(fileRead), 'deny', '원격 읽기가 시작됐어도 결과를 확인하기 전에는 로컬 파일을 읽을 수 없다.');
   assert.equal(hook({ ...read, tool_use_id: 'read2' }), 'deny');
   const tool_response = { owned: true, artifactRead: { slug: id, ver: version }, read: { code: 200,
     result: '[Artifact ' + id + ' (version ' + version + ') — owned by you, private; full HTML follows]' } };

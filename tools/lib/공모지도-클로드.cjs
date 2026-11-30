@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
 const { spawn, spawnSync } = require('node:child_process');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { atomicJson } = require('./backup-primitives.cjs');
 
 const 확인한도 = 60000;
@@ -309,15 +309,15 @@ async function 예약게시(cli, env, url, bytes, expected, role) {
     PostToolUse: [{ matcher: 'Artifact', hooks: [hook] }],
   } });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-contest-publish-'));
-  const pinned = path.join(dir, '공모지도.html');
+  const pinned = path.join(dir, 'map-' + randomUUID() + '.html');
   const prompt = [
     'Use the Artifact tool to read the latest version of this existing private artifact in this same session:',
     url,
     'Proceed only if you are the owner or a writer and the read confirms artifact ID ' + expected.id + ' and version ' + expected.version + '.',
     'The scheduler verified the generated contest map before this transfer. It is ' + bytes.length + ' bytes (SHA-256 ' + createHash('sha256').update(bytes).digest('hex') + ').',
-    'For a local header check, read lines 1–3 (offset 1, limit 3). The map embeds its full font on line 4.',
-    'The file below is the new contest map generated from our local ledger. After a successful read, publish it unchanged at that same URL using only action, url, and file_path:',
-    pinned,
+    'Make the remote read your only first call. Wait for its result. The scheduler hook supplies the local file path after it verifies that read.',
+    'Use only the file path supplied by that hook. Read its header (offset 1, limit 3) and wait for the result. The full font is embedded on line 4.',
+    'After the header check succeeds, publish that file unchanged at the same URL using only action, url, and file_path.',
     'This is a file transfer. Do not rewrite, review, use force, change access, or create a new artifact. Stop on a refusal or version conflict.',
   ].join('\n');
   const args = [
@@ -342,7 +342,11 @@ async function 예약게시(cli, env, url, bytes, expected, role) {
     }
     const limit = /(?:weekly|usage) limit[^\n]*resets ([^\n]+)/i.exec(String(result?.result || ''));
     const attempted = fs.existsSync(sent);
-    if (!attempted && !limit) throw Error('Claude Code가 기존 공모 지도 게시 작업을 마치지 못했습니다.');
+    if (!attempted && !limit) {
+      const stage = fs.existsSync(path.join(dir, 'ready')) ? '웹 지도와 편집 권한 확인 후' :
+        fs.existsSync(path.join(dir, 'read')) ? '웹 지도 읽기 요청 후, 권한과 버전 확인 전' : '웹 지도 읽기 요청 전';
+      throw Error(stage + ' 게시 요청 없이 Claude Code가 종료됐습니다.');
+    }
     const receipt = path.join(dir, 'published');
     const publishedVersion = fs.existsSync(receipt) ? fs.readFileSync(receipt, 'utf8') : null;
     return { attempted, publishedVersion, deferred: limit ? { status: 'deferred', reset: limit[1] } : null };
@@ -406,6 +410,13 @@ if (require.main === module && process.argv[2] === '--artifact-permission') {
   catch { /* 읽기·확인 기록이 없거나 이미 썼으면 거절한다. */ }
   if (call?.hook_event_name === 'PostToolUse') {
     if (!permit) { console.error('같은 세션의 공모 지도 읽기 또는 게시 결과를 확인하지 못했습니다.'); process.exitCode = 2; }
+    else if (call.tool_input.action === 'read') {
+      // 원격 판을 확인한 뒤에만 회차 파일을 알려 두 읽기가 동시에 시작되지 않게 한다.
+      console.log(JSON.stringify({ hookSpecificOutput: {
+        hookEventName: 'PostToolUse',
+        additionalContext: 'Verified contest map file for this transfer: ' + process.env.SYNK_CONTEST_ARTIFACT_HTML,
+      } }));
+    }
   } else console.log(JSON.stringify({ hookSpecificOutput: {
     hookEventName: 'PreToolUse',
     permissionDecision: permit ? 'allow' : 'deny',
