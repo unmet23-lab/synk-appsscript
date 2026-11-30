@@ -334,7 +334,7 @@ test('the IPC channel is registered behind the sender check and asks only for th
   const run = (runtime, smoke, status) => vm.runInNewContext(`${line}\nsiteVisitsCall()`, {
     runtime, smoke, accountStatus: () => status,
     createSiteVisits: () => ({ snapshot: account => { asked.push(account); return { ok: true, available: false }; } }),
-    siteVisits: null,
+    siteVisitsWithOutcomes: ({visits,getAccount}) => visits.snapshot(getAccount().account), session: {}, siteVisits: null,
   });
   const yuho = { signedIn: true, account: { synk_user_id: 'owner-1234567890', display_name: '유호' } };
   assert.equal(run({ clientId: 'world' }, false, yuho).code, 'LAUNCHER_ONLY');
