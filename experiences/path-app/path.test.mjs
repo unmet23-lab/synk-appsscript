@@ -153,3 +153,17 @@ test('영어 화면에는 요강의 한국어 서류 이름을 함께 보이고,
   assert.match(renderPathPick(view(createProfile()), programById(REAL, 'jbnu-lang')), /어학연수\(D-4-1\)/);
   assert.equal(renderPathPick(view(createProfile()), PROGRAMS.find((p) => p.example)), '');
 });
+
+test('내 길 머리 판(시안 B 마감, 11-30): 꼭 내는 서류 전체의 준비 수와 묶음마다의 칸', () => {
+  const prof = withTarget('wku-ug', { docs: [{ id: 'wku-ug-forms', doneAt: NOW.toISOString() }] });
+  const set = docsFor(programById(REAL, 'wku-ug'), createProfile()), c = stageCounts(set, normalizeProfile(prof));
+  const total = set.mine.length;
+  const html = renderPath(view(prof)), text = textOf(html);
+  assert.match(text, new RegExp(`꼭 내는 서류 ${total}개 가운데 1개를 준비했어요`));
+  const segs = html.match(/<div class="jb-segs" aria-hidden="true">([\s\S]*?)<\/div>/)[1];
+  assert.equal((segs.match(/<i[ >]/g) || []).length, total, '칸 수는 꼭 내는 서류 수(접힌 서류는 세지 않는다)');
+  assert.equal((segs.match(/is-on/g) || []).length, 1);
+  assert.match(text, new RegExp(`원서와 함께 ${c.apply.n}/${c.apply.total} 합격 뒤 ${c.admitted.n}/${c.admitted.total} 비자 ${c.visa.n}/${c.visa.total}`));
+  assert.match(html, /<li class="sx-docrow jb-doc is-on">/);
+  assert.doesNotMatch(html, /\sstyle=|undefined|NaN/);
+});

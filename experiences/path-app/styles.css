@@ -986,3 +986,163 @@ button.sx-photo:hover .sx-img{transform:scale(1.03)}
   .sx-ask-acts>.sx-cta{flex:1 1 100%}
 }
 .sx-check small{display:block;margin-top:2px;font-size:13px;font-weight:500;line-height:1.5;color:var(--gray)}
+/* ── 대학 찾기 · 내 조건 · 내 길 — 젤리 계산기(시안 B 마감, 2026-11-30 유호님 「B 젤리 계산기」): 회색 판 위의 흰 카드, 검정 숫자 판의 젤리 비행기,
+   회색 홈에 흰 알약 하나(고른 칸), 조건마다 맞음 · 모자람 표시. 색 역할: 초록 = 맞음 · 준비됨, 호박 = 모자람 · 요강이 갈림, 파랑 = 번역 · 날짜, 검정 = 먼저 할 일 ── */
+body:has(.jb){background:#f2f3f5}
+.jb{--jb-r-lg:24px;--jb-r-md:18px;--jb-r-sm:14px;--jb-sh:0 1px 2px rgba(10,20,30,.05),0 8px 18px -12px rgba(10,20,30,.16);
+  --jb-ok:#2f6b46;--jb-ok-soft:#e6f0e9;--jb-warn:#9a4a12;--jb-warn-mk:#c46a22;--jb-warn-soft:#fbf1e4;--jb-study:#2c5ea3;--jb-study-soft:#eaf0f8;--jb-groove:#e8ebee}
+.jb .sx-store{background:#fff;box-shadow:var(--jb-sh)}
+.jb .sx-store.is-warn{background:var(--butter-wash);box-shadow:none}
+.jb .sx-note.is-box{background:#fff;box-shadow:var(--jb-sh)}
+
+/* 검정 숫자 판 */
+.jb-hero{position:relative;min-height:172px;padding:18px 20px 20px;border-radius:var(--jb-r-lg);background:#000;color:#fff;overflow:hidden;box-shadow:var(--jb-sh)}
+.jb-jelly{position:absolute;right:-6px;bottom:-14px;width:auto;height:186px;max-width:none!important;-webkit-mask:linear-gradient(90deg,transparent,#000 34%);mask:linear-gradient(90deg,transparent,#000 34%);pointer-events:none}
+.jb-hero-in{position:relative;z-index:1;max-width:calc(100% - 112px)}
+.jb-hero-k{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 10px;font:650 12.5px/1.3 var(--kr);color:rgba(255,255,255,.72)}
+.jb-hero-k .sx-tag.wait{height:22px;padding:0 9px;background:rgba(255,255,255,.13);color:rgba(255,255,255,.9);font-size:11.5px}
+.jb .jb-h1{font:750 22px/1.3 var(--kr);letter-spacing:-.02em;color:#fff}
+.jb-h1 span{display:inline-block}
+.jb-num{display:flex;align-items:flex-end;gap:10px;margin:12px 0 0}
+.jb-num b{font:750 58px/.86 var(--kr);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.jb-num span{max-width:9em;padding-bottom:1px;font:650 14px/1.35 var(--kr);color:rgba(255,255,255,.84);text-wrap:balance}
+.jb-hero-lead{max-width:16em;margin:12px 0 0;font:650 15px/1.5 var(--kr);color:rgba(255,255,255,.9);text-wrap:balance}
+.jb-hero-note{max-width:19em;margin:10px 0 0;font:550 12.5px/1.45 var(--kr);color:#f4cfa4;text-wrap:balance}
+.jb-lead{margin:12px 6px 0;font-size:13px;line-height:1.6;color:var(--ink-2)}
+.jb .sx-fresh{margin:4px 6px 0;font-size:12.5px}
+
+/* 흰 카드와 「내 조건」 */
+.jb-card{margin-top:12px;padding:14px 16px 16px;border-radius:var(--jb-r-lg);background:#fff;box-shadow:var(--jb-sh)}
+.jb-ch{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;margin-bottom:12px}
+.jb-ch h2{margin:0;font:750 16.5px/1.25 var(--kr);letter-spacing:-.01em}
+.jb-ch span{font:550 12.5px/1.3 var(--kr);color:var(--gray)}
+.jb-lab{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 8px;font:650 13.5px/1.3 var(--kr);color:var(--ink-2)}
+.jb-lab b{font:700 14px/1.3 var(--kr);color:var(--ink)}
+.jb-mine{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0 0}
+.jb-mine div{min-width:0;padding:9px 10px;border-radius:12px;background:#f4f5f7}
+.jb-mine dt{font:600 11.5px/1.25 var(--kr);color:var(--gray)}
+.jb-mine dd{margin:3px 0 0;font:700 13.5px/1.3 var(--kr);color:var(--ink)}
+.jb-more{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;margin-top:8px;padding:0 12px 0 16px;border:0;border-radius:var(--jb-r-sm);background:#e9ecef;text-align:left;font:650 13.5px/1.3 var(--kr);color:var(--ink-2)}
+.jb-more svg{flex:none;width:17px;height:17px}
+
+/* 젤리 홈: 회색 홈 하나에 고른 칸만 흰 알약(급수 · 학력 · 거르기) */
+.jb .sx-seg,.jb .sx-chips{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none;gap:0;padding:4px;border-radius:999px;background:var(--jb-groove);box-shadow:inset 0 1px 2px rgba(10,20,30,.10)}
+.jb .sx-chips{grid-auto-columns:auto;margin:16px 0 0}
+.jb .sx-seg button,.jb .sx-chip{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:2px 6px;border:0;border-radius:999px;background:none;text-align:center;font:650 13.5px/1.2 var(--kr);color:var(--gray);transition:color .2s,background .2s,box-shadow .2s}
+.jb .sx-seg.is-many button,.jb .sx-chip{white-space:nowrap}
+.jb .sx-chip{padding:2px 12px}
+.jb .sx-seg button[aria-pressed=true],.jb .sx-chip[aria-pressed=true]{background:linear-gradient(180deg,#fff 0%,#fbfcfd 55%,#eef1f4 100%);color:var(--ink);box-shadow:0 1px 1px rgba(10,20,30,.08),0 4px 10px rgba(10,20,30,.10),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(120,135,150,.16)}
+
+/* 갈래 머리와 과정 카드 */
+.jb-sec{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:22px 6px 8px;font:750 16px/1.3 var(--kr);letter-spacing:-.01em}
+.jb-sec .is-ok{color:var(--jb-ok)}
+.jb-sec .is-short{color:var(--jb-warn)}
+.jb-sec>b{font-weight:750;font-variant-numeric:tabular-nums}
+.jb-sec small{margin-left:auto;font:650 12.5px/1.3 var(--kr);color:var(--ink-2)}
+.jb-sec small b{color:var(--jb-warn);font-weight:750}
+.jb-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.jb-pg{position:relative;display:flex;align-items:flex-start;border-radius:var(--jb-r-md);background:#fff;box-shadow:var(--jb-sh)}
+.jb-pg-main{flex:1;min-width:0;display:flex;align-items:stretch;gap:12px;align-self:stretch;padding:13px 8px 13px 12px;border:0;border-radius:inherit;background:none;text-align:left;color:var(--ink)}
+.jb-pg-main::before{content:'';flex:none;width:5px;border-radius:3px;background:var(--line-2)}
+.jb-pg.is-ok .jb-pg-main::before{background:var(--jb-ok)}
+.jb-pg.is-short .jb-pg-main::before{background:var(--jb-warn-mk)}
+.jb-tx{flex:1;min-width:0}
+.jb-nm{display:block;font:700 15.5px/1.35 var(--kr);letter-spacing:-.01em}
+.jb-tx>small{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin-top:2px;font:550 12.5px/1.4 var(--kr);color:var(--gray)}
+.jb-tx>small .sx-tag{height:20px;padding:0 7px;font-size:11px}
+.jb-conds{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font:650 12.5px/1.3 var(--kr);color:var(--ink-2)}
+.jb-c{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.jb-mk{flex:none;width:15px;height:15px}
+.jb-c.is-ok .jb-mk{color:var(--jb-ok)}
+.jb-c.is-lack{color:var(--jb-warn)}
+.jb-c.is-lack .jb-mk{color:var(--jb-warn-mk)}
+.jb-c.is-check .jb-mk{color:#7d848b}
+.jb-wait{display:block;margin-top:8px;font:600 12.5px/1.4 var(--kr);color:var(--gray)}
+.jb-facts{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:6px;font:550 12.5px/1.45 var(--kr);color:var(--gray)}
+.jb-facts b{font-weight:700;color:var(--ink)}
+.jb-cmp{flex:none;display:inline-flex;align-items:center;min-height:40px;margin:10px 10px 0 0;padding:0 14px;border:0;border-radius:999px;background:#eef0f3;font:700 12.5px/1 var(--kr);color:var(--ink);white-space:nowrap}
+.jb-cmp[aria-pressed=true]{background:var(--butter)}
+.jb-cmp:disabled{opacity:.5;cursor:default}
+.jb-empty{margin:0;font:700 16px/1.4 var(--kr)}
+.jb-empty-p{margin:6px 0 0;font-size:14px;line-height:1.6;color:var(--ink-2)}
+.jb .sx-cmpbar{margin-top:20px}
+
+/* 내 조건 화면: 넣는 칸은 흰 판, 결과 숫자는 검정 판 */
+.jb .sx-input{border-color:var(--gray-2);background:#fff;box-shadow:var(--jb-sh)}
+.jb .sx-input:focus-within{border-color:var(--ink)}
+.jb .sx-card.line{border:0;background:#fff;box-shadow:var(--jb-sh)}
+.jb .sx-card.jb-count{border-radius:var(--jb-r-lg);background:#000;color:#fff;box-shadow:var(--jb-sh)}
+.jb .jb-count h2{color:#fff}
+.jb .jb-count .sx-k{color:rgba(255,255,255,.72)!important}
+.jb .jb-count .sx-big b{font-family:var(--kr);font-weight:750;color:#fff}
+.jb .jb-count .sx-big span{color:rgba(255,255,255,.88)}
+.jb .jb-count p{color:rgba(255,255,255,.8)}
+.jb .jb-count .sx-cta{background:#fff;color:var(--ink)}
+
+/* 내 길: 머리 판(준비했어요 수 · 묶음 칸)과 서류 카드 */
+.jb-dh .sx-kicker{margin-bottom:6px}
+.jb-dsub{margin:6px 0 0;font:550 13px/1.45 var(--kr);color:var(--gray)}
+.jb-sum{margin-top:16px}
+.jb-dnum{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 12px}
+.jb-n{margin:0}
+.jb-n>span[aria-hidden]{display:flex;align-items:baseline;font:750 46px/1 var(--kr);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.jb-n small{margin-left:2px;font:700 20px/1 var(--kr);letter-spacing:0;color:var(--gray-2)}
+.jb-n em{margin-left:8px;font:650 13.5px/1 var(--kr);font-style:normal;letter-spacing:0;color:var(--ink-2)}
+.jb-due{display:inline-flex;align-items:center;min-height:28px;padding:5px 11px;border-radius:999px;background:var(--jb-study-soft);font:700 12.5px/1.3 var(--kr);color:var(--jb-study)}
+.jb-segs{display:flex;gap:3px;margin:14px 0 0}
+.jb-segs i{flex:1;height:7px;border-radius:4px;background:#dcdfe3}
+.jb-segs i.is-on{background:var(--jb-ok)}
+.jb-segs i.is-gap{margin-left:6px}
+.jb-stg{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 0 0;padding:0;list-style:none;font:600 12.5px/1.4 var(--kr);color:var(--gray)}
+.jb-stg b{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.jb-docs .sx-lead{margin-top:16px;font-size:14.5px}
+.jb .sx-stage{margin-top:26px}
+.jb .sx-stage-head,.jb .sx-stage>.sx-src,.jb .sx-stage .sx-prog-row{padding:0 4px}
+.jb .sx-stage-head .sx-h{margin:0 0 4px;font-size:18.5px}
+.jb .sx-rules{border-radius:var(--jb-r-sm);background:#fff;box-shadow:var(--jb-sh)}
+.jb .sx-docs{display:grid;gap:8px;margin:8px 0 0}
+.jb .sx-docrow{display:block;padding:12px 14px 14px;border:0;border-radius:var(--jb-r-md);background:#fff;box-shadow:var(--jb-sh)}
+.jb-doc-h{display:flex;align-items:flex-start;gap:12px}
+.jb-sheet{position:relative;flex:none;width:24px;height:30px;margin-top:2px;border-radius:4px;background:linear-gradient(180deg,#fff,#f1f3f5);box-shadow:inset 0 0 0 1px var(--line-2)}
+.jb-sheet::before{content:'';position:absolute;left:6px;right:6px;top:8px;height:2px;border-radius:1px;background:var(--line-2);box-shadow:0 5px 0 var(--line-2),0 10px 0 var(--line-2)}
+.jb-doc.is-on .jb-sheet{background:var(--jb-ok-soft);box-shadow:inset 0 0 0 1px #b9d3c1}
+.jb-doc.is-on .jb-sheet::before{background:#93b99d;box-shadow:0 5px 0 #93b99d,0 10px 0 #93b99d}
+.jb .sx-doc-main{flex:1;min-width:0;padding-top:4px}
+.jb .sx-doc-name{font:700 15px/1.4 var(--kr)}
+.jb .sx-docbtn{flex:none;align-self:flex-start;min-height:40px;padding:0 14px;border-radius:999px;background:#eef0f3;font:700 13px/1 var(--kr);color:var(--ink-2)}
+.jb .sx-docbtn[aria-pressed=true]{background:var(--jb-ok);color:#fff}
+.jb .sx-docbtn[aria-pressed=true] .sx-on svg{width:15px;height:15px}
+.jb-doc-body{margin:2px 0 0 36px}
+.jb-doc-body:empty{display:none}
+.jb .sx-unclear{border-radius:12px;background:var(--jb-warn-soft);color:#5f3210}
+.jb .sx-unclear b{color:var(--jb-warn)}
+.jb-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.jb .jb-acts .sx-link{min-height:40px;padding:0 10px 0 14px;border-radius:999px;background:#f1f3f5;font:700 13px/1.2 var(--kr);color:var(--ink);text-decoration:none}
+.jb .jb-acts .sx-link.is-tr{background:var(--jb-study-soft);color:var(--jb-study)}
+.jb .jb-acts .sx-link svg{width:16px;height:16px;margin-left:2px}
+.jb .sx-folded{margin-top:12px}
+.jb .sx-past summary{padding:0 6px}
+.jb-docs .sx-row2{margin-top:24px}
+.jb-docs .sx-btn2:not(.sx-docbtn):not([aria-pressed=true]){background:#fff;box-shadow:var(--jb-sh)}
+
+@media (min-width:768px){
+  .jb-hero{min-height:212px;padding:26px 30px 28px}
+  .jb-jelly{height:250px;right:10px;bottom:-20px}
+  .jb-hero-in{max-width:calc(100% - 220px)}
+  .jb .jb-h1{font-size:30px}
+  .jb-num b{font-size:76px}
+  .jb-num span{max-width:none;font-size:15.5px}
+  .jb-find .jb-cond{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0 22px;align-items:end}
+  .jb-find .jb-cond .jb-ch{grid-column:1/-1}
+  .jb-find .jb-cond .jb-lab,.jb-find .jb-cond .sx-seg{grid-column:1}
+  .jb-find .jb-cond .jb-mine{grid-column:2;grid-row:2/4;margin:0}
+  .jb-find .jb-cond .jb-more{grid-column:1/-1;margin-top:12px}
+  .jb .sx-chips{max-width:520px}
+  .jb-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:767px){
+  .jb-doc-body{margin-left:0}
+}
+@media (max-width:359px){
+  .jb .sx-chip{padding:2px 7px;font-size:12.5px}
+}

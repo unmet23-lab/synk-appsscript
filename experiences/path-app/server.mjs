@@ -2,7 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { bundlePathApp, validatePathConfig, pathContentSecurityPolicy } from '../../tools/prepare-path-app-public.mjs';
+import { bundlePathApp, validatePathConfig, pathContentSecurityPolicy, UI_IMAGES } from '../../tools/prepare-path-app-public.mjs';
 import { IMAGE_IDS } from './study-data.mjs';
 
 const APP_ROOT = fileURLToPath(new URL('./', import.meta.url));
@@ -46,6 +46,7 @@ export function createServer({ root = APP_ROOT, appBundle = null, config = null 
       route, [file, route.endsWith('.woff2') ? 'font/woff2' : 'text/plain; charset=utf-8'],
     ]),
     ...imageRoutes(root),
+    ...UI_IMAGES.map(name => ['/' + name, [path.join(root, name), 'image/webp']]),
   ]);
 
   return http.createServer(async (req, res) => {

@@ -3,7 +3,6 @@
 import { docsFor, visaFor, translateKindOf } from './docs-data.mjs';
 import { INTERVIEW_PROGRAMS } from './interview-shape.mjs';
 import { programById } from './study-data.mjs';
-import { programImage } from './study-ui.mjs';
 import { renderDates } from './channel-ui.mjs';
 import { postById, nextDate, monthDay, isStalePost } from './channel-data.mjs';
 
@@ -67,7 +66,9 @@ function docRow(d, T, done) {
   const unclear = !d.unclear ? '' : visa
     ? `<div class="sx-unclear"><p><b>${T.L('KVAC에 확인할 것', 'Check with KVAC')}</b> ${esc(T.pick(d.unclear))}</p></div>`
     : `<div class="sx-unclear"><p><b>${T.L('요강에서 두 가지로 읽혀요', 'The guide can be read two ways')}</b> ${esc(T.pick(d.unclear))}</p><p>${T.L('대학에 먼저 물어보세요.', 'Ask the university first.')}</p></div>`;
-  return `<li class="sx-docrow"><div class="sx-doc-main"><b class="sx-doc-name">${esc(T.pick(d.name))}</b>${T.en ? `<small class="sx-doc-ko" lang="ko">${esc(d.name.ko)}</small>` : ''}${d.only ? `<p class="sx-doc-line"><b>${T.L('해당자', 'Who')}</b> ${esc(T.pick(d.only.cond))}</p>` : ''}${line(T.L('구하는 곳', 'Where to get it'), d.from)}${line(T.L('날짜 조건', 'Date rule'), d.when)}${d.note ? `<p class="sx-doc-note">${esc(T.pick(d.note))}</p>` : ''}${unclear}${visa ? '' : `<button type="button" class="sx-link sx-trlink" data-action="dcOpen" data-id="${esc(d.id)}">${T.L('서류 점검', 'Check this document')}<span class="sr-only"> · ${esc(T.pick(d.name))}</span>${GO}</button>`}${translateKindOf(d.id) ? `<button type="button" class="sx-link sx-trlink" data-action="trOpen" data-id="${esc(d.id)}">${T.L('몽골어 서류의 번역 초안 만들기', 'Make a translation draft of the Mongolian document')}<span class="sr-only"> · ${esc(T.pick(d.name))}</span>${GO}</button>` : ''}</div><button type="button" class="sx-btn2 sm sx-docbtn" aria-pressed="${on}" data-action="docToggle" data-id="${esc(d.id)}"><span class="sx-on">${ON}</span>${T.L('준비했어요', 'Ready')}<span class="sr-only"> ${esc(T.pick(d.name))}</span></button></li>`;
+  const acts = (visa ? '' : `<button type="button" class="sx-link sx-trlink" data-action="dcOpen" data-id="${esc(d.id)}">${T.L('서류 점검', 'Check this document')}<span class="sr-only"> · ${esc(T.pick(d.name))}</span>${GO}</button>`)
+    + (translateKindOf(d.id) ? `<button type="button" class="sx-link sx-trlink is-tr" data-action="trOpen" data-id="${esc(d.id)}">${T.L('몽골어 서류의 번역 초안 만들기', 'Make a translation draft of the Mongolian document')}<span class="sr-only"> · ${esc(T.pick(d.name))}</span>${GO}</button>` : '');
+  return `<li class="sx-docrow jb-doc${on ? ' is-on' : ''}"><div class="jb-doc-h"><span class="jb-sheet" aria-hidden="true"></span><div class="sx-doc-main"><b class="sx-doc-name">${esc(T.pick(d.name))}</b>${T.en ? `<small class="sx-doc-ko" lang="ko">${esc(d.name.ko)}</small>` : ''}</div><button type="button" class="sx-btn2 sm sx-docbtn" aria-pressed="${on}" data-action="docToggle" data-id="${esc(d.id)}"><span class="sx-on">${ON}</span>${T.L('준비했어요', 'Ready')}<span class="sr-only"> ${esc(T.pick(d.name))}</span></button></div><div class="jb-doc-body">${d.only ? `<p class="sx-doc-line"><b>${T.L('해당자', 'Who')}</b> ${esc(T.pick(d.only.cond))}</p>` : ''}${line(T.L('구하는 곳', 'Where to get it'), d.from)}${line(T.L('날짜 조건', 'Date rule'), d.when)}${d.note ? `<p class="sx-doc-note">${esc(T.pick(d.note))}</p>` : ''}${unclear}${acts ? `<div class="jb-acts">${acts}</div>` : ''}</div></li>`;
 }
 
 function stageBlock(stage, t, T, done, counts) {
@@ -123,10 +124,17 @@ export function renderPath(view) {
   const closed = n.closed ? `<p class="sx-note is-box">${n.docs ? T.L(`이번 원서 접수는 끝났어요. 이미 원서를 냈다면 남은 기한은 ${esc(n.docs)}이에요. 아니면 다음 요강을 기다려요.`, `Applications for this intake have closed. If you already applied, your remaining deadline is ${esc(n.docs)}. Otherwise, wait for the next guide.`) : T.L('이번 원서 접수는 끝났어요. 다음 요강을 기다려요.', 'Applications for this intake have closed. Wait for the next guide.')}</p>` : '';
   const status = set.program.status ? `<p class="sx-note is-box">${esc(T.pick(set.program.status))}</p>` : '';
   const ask = set.program.ask ? `<p class="sx-fine"><b>${T.L('물을 곳', 'Ask')}</b> ${esc(T.pick(set.program.ask))}</p>` : '';
-  return `<div class="sx">${back}
-<div class="sx-photo is-hero sx-post-hero">${programImage(program)}<span class="sx-photo-body"><span class="sx-tag white">${esc(tag)}</span></span></div>
-<p class="sx-kicker">${T.L('준비 중인 과정', 'Preparing for')} · ${esc(T.pick(program.place))}</p>
+  // 머리 판(시안 B 마감, 2026-11-30): 꼭 내는 서류 전체에서 준비했어요 수를 크게, 묶음마다 칸을 나눠 보인다. 접힌 「해당자만」 서류는 세지 않는다.
+  const stages = ['apply', 'admitted', 'visa'], total = stages.reduce((a, s) => a + counts[s].total, 0), doneN = stages.reduce((a, s) => a + counts[s].n, 0);
+  const segs = stages.map((s) => Array.from({ length: counts[s].total }, (_, i) => { const c = [i < counts[s].n ? 'is-on' : '', i === 0 && s !== 'apply' ? 'is-gap' : ''].filter(Boolean).join(' '); return c ? `<i class="${c}"></i>` : '<i></i>'; }).join('')).join('');
+  const stageName = (s) => (s === 'visa' ? T.pick(STAGE.visa) : T.pick(STAGE[s]));
+  const sum = `<section class="jb-card jb-sum" aria-labelledby="jb-sum-h"><div class="jb-dnum"><p class="jb-n" id="jb-sum-h"><span aria-hidden="true"><b>${doneN}</b><small>/${total}</small><em>${T.L('준비했어요', 'ready')}</em></span><span class="sr-only">${T.L(`꼭 내는 서류 ${total}개 가운데 ${doneN}개를 준비했어요`, `${doneN} of ${total} required documents ready`)}</span></p><span class="jb-due">${esc(tag)}</span></div>
+<div class="jb-segs" aria-hidden="true">${segs}</div><ul class="jb-stg">${stages.filter((s) => counts[s].total).map((s) => `<li>${esc(stageName(s))} <b>${counts[s].n}/${counts[s].total}</b></li>`).join('')}</ul></section>`;
+  return `<div class="sx jb jb-docs">${back}
+<header class="jb-dh"><p class="sx-kicker">${T.L('준비 중인 과정', 'Preparing for')} · ${esc(T.pick(program.place))}</p>
 <h1 class="sx-title page-title" tabindex="-1">${esc(T.pick(program.name))}${program.level !== 'language' ? T.L(' 학부', ' undergraduate') : ''}</h1>
+<p class="jb-dsub">${set.program.term ? `${esc(T.pick(set.program.term))} · ` : ''}${T.L('요강 확인', 'guide checked')} ${esc(set.program.checkedAt)}</p></header>
+${sum}
 <p class="sx-lead">${esc(T.pick(set.program.how))}</p>${closed}${status}${ask}
 <p class="sx-note">${T.L('「준비했어요」는 내가 표시한 것이에요. 대학이나 비자신청센터(KVAC)가 확인한 것이 아니에요.', '“Ready” is your own mark. It is not a check by the university or the visa center (KVAC).')}</p>
 ${storeNote(T)}${view.docFull ? `<p class="sx-store is-warn">${T.L('표시가 예순 개라 더 넣을 수 없어요. 다른 과정의 표시를 뺀 뒤 넣어 주세요.', 'You already have 60 marks. Remove some from another program first.')}</p>` : ''}

@@ -136,12 +136,38 @@ export function renderStudyEntry(view) {
   return `<section class="sx sx-entry" aria-label="${T.L('대학', 'Schools')}"><button type="button" class="sx-entry-btn" data-action="nav" data-page="${empty ? 'cond' : 'univ'}"><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="sx-go" aria-hidden="true">${GO}</span></button></section>`;
 }
 
-function countCard(T) {
-  const n = countFit(T.profile, T.programs, T.rules);
-  if (n === null) {
-    return `<section class="sx-card lapis"><h2>${T.L(`${T.needWord} 넣으면 맞는 과정을 세어 줘요.`, `Enter ${T.needWord} to count the programs that fit.`)}</h2><p>${T.L('학력과 준비한 돈도 넣으면 그 조건이 모자란 과정은 빼고 세요.', 'If you also enter your education and funds, programs where those fall short are left out.')}</p><button type="button" class="sx-cta" data-action="nav" data-page="cond">${T.L('내 조건 넣기', 'Enter my conditions')} ${GO}</button></section>`;
-  }
-  return `<section class="sx-card lapis"><p class="sx-k">${T.L('지금 조건으로', 'With your conditions now')}</p><p class="sx-big"><b>${n}</b><span>${esc(T.fitText(n))}</span></p><p>${T.L('넣은 조건 가운데 모자란 것이 없는 과정을 셌어요.', 'Counted programs where none of the conditions you entered fall short.')}${uncheckedNote(T) ? ` ${esc(uncheckedNote(T))}` : ''}</p><button type="button" class="sx-btn2" data-action="nav" data-page="cond">${T.L('내 조건 바꿔 보기', 'Change my conditions')}</button></section>`;
+// 조건 표시(대학 찾기 카드): 맞음은 초록 원에 체크, 모자람은 호박 원에 가로줄, 확인 필요는 회색 원에 물음표. 모양과 글로 읽히고 색은 거든다.
+const mark = (d) => `<svg class="jb-mk" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="8" fill="currentColor"/>${d}</svg>`;
+const MARK = {
+  ok: mark('<path d="m4.7 8.3 2.2 2.1 4.4-4.6" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'),
+  lack: mark('<path d="M4.9 8h6.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'),
+  check: mark('<path d="M6.3 6.4a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="11.7" r="1" fill="#fff"/>')
+};
+
+/**
+ * 대학 찾기의 검정 숫자 판(젤리 비행기). 세기 전에는 무엇을 넣으면 세어 주는지, 센 뒤에는 맞는 과정 수를 크게 보인다.
+ * 화면 제목(h1)이 이 판 안에 있다. 숫자는 머리 숫자와 같은 기준(countFit)이다.
+ */
+function findHero(T, n, kicker) {
+  const title = T.L('<span>내 조건으로</span> <span>갈 수 있는 대학</span>', '<span>Schools that fit</span> <span>your conditions</span>');
+  const note = n === null ? '' : uncheckedNote(T);
+  const body = n === null
+    ? `<p class="jb-hero-lead">${T.L(`${T.needWord} 넣으면 맞는 과정을 세어 줘요.`, `Enter ${T.needWord} to count the programs that fit.`)}</p>`
+    : `<p class="jb-num"><b>${n}</b><span>${esc(T.fitText(n))}</span></p>`;
+  return `<section class="jb-hero" aria-labelledby="jb-find-h"><img class="jb-jelly" src="./assets/jelly-study.webp" alt="" width="472" height="598" decoding="async"><div class="jb-hero-in"><p class="jb-hero-k">${kicker}</p><h1 class="sx-title page-title jb-h1" id="jb-find-h" tabindex="-1">${title}</h1>${body}${note ? `<p class="jb-hero-note">${esc(note)}</p>` : ''}</div></section>`;
+}
+
+/** 대학 찾기의 「내 조건」 판. 한국어 급수는 여기서 바로 고르고(같은 studySet), 나머지는 내 조건 화면에서 넣는다. 돈은 금액을 쓰지 않는다. */
+function condCard(T) {
+  const p = T.profile, none = T.L('아직 안 넣음', 'Not entered');
+  const levels = [[0, T.L('없음', 'None')], ...[1, 2, 3, 4, 5, 6].map((v) => [v, T.L(`${v}급`, `L${v}`)])];
+  const seg = `<div class="sx-seg is-many" role="group" aria-label="${esc(T.L('한국어 급수(TOPIK)', 'Korean level (TOPIK)'))}">${levels.map(([v, l]) => `<button type="button" aria-pressed="${p.topik === v}" data-action="studySet" data-key="topik" data-id="${v}">${esc(l)}</button>`).join('')}</div>`;
+  const cell = (dt, dd) => `<div><dt>${dt}</dt><dd>${esc(dd)}</dd></div>`;
+  const allSet = p.gradePct !== null && p.education && p.fundsWon !== null;
+  return `<section class="jb-card jb-cond" aria-labelledby="jb-cond-h"><div class="jb-ch"><h2 id="jb-cond-h">${T.L('내 조건', 'My conditions')}</h2><span>${T.L('바꾸면 바로 다시 걸러요', 'Change one and the list updates')}</span></div>
+<p class="jb-lab"><span>${T.L('한국어 급수', 'Korean level')}</span><b>${esc(T.topik(p.topik))}</b></p>${seg}
+<dl class="jb-mine">${cell(T.L('고교 성적', 'Grades'), p.gradePct === null ? none : `${p.gradePct}%`)}${cell(T.L('학력', 'Education'), p.education ? T.pair(EDU[p.education]) : none)}${cell(T.L('준비한 돈', 'Funds'), p.fundsWon === null ? none : T.L('넣었어요', 'Entered'))}</dl>
+<button type="button" class="jb-more" data-action="nav" data-page="cond"><span>${allSet ? T.L('성적 · 학력 · 준비한 돈 바꾸기', 'Change grades, education, funds') : T.L('성적 · 학력 · 준비한 돈 넣기', 'Enter grades, education, funds')}</span>${NEXT}</button></section>`;
 }
 
 /** 이 화면 자료를 공식 안내와 마지막으로 대조한 날(freshness.mjs). */
@@ -162,20 +188,41 @@ export function renderUniv(view) {
     : T.anyPartner ? T.L('협력 대학', 'Partner universities') : `${T.L('협력 대학', 'Partner universities')} <span class="sx-tag wait">${T.L('준비 중', 'Coming soon')}</span>`;
   const leadText = T.allExample ? T.L('협력 대학은 준비 중이에요. 지금 보이는 과정은 화면을 미리 보이려고 넣은 예시이고, 실제 대학이 아니에요.', 'Partner universities are being prepared. The programs below are examples to preview the screen, not real universities.')
     : openGuide ? T.L('대학이 공개한 모집 요강에서 옮긴 정보예요. SYNK와 협약한 대학은 아직 없어요. 지원하기 전에 대학 원문을 꼭 확인하세요.', 'This information is taken from each university’s published admissions guide. SYNK has no partner universities yet. Always check the university’s original guide before applying.') : '';
-  const head = `<header class="sx-head"><p class="sx-kicker">${kicker}</p><h1 class="sx-title page-title" tabindex="-1">${T.L('내 조건으로 갈 수 있는 대학', 'Schools that fit your conditions')}</h1>${leadText ? `<p class="sx-lead">${leadText}</p>` : ''}${T.allExample ? '' : freshLine([...T.programs.filter((p) => !p.example), ...T.rules], T)}</header>`;
-  if (!T.programs.length) return `<div class="sx sx-wide">${head}<section class="sx-card"><h2>${T.L('협력 대학을 준비하고 있어요.', 'Partner universities are being prepared.')}</h2><p>${T.L('준비되면 여기에서 조건과 비용을 맞춰 볼 수 있어요.', 'Once ready, you can compare conditions and costs here.')}</p></section></div>`;
-  const cards = list.map((p) => {
+  const fresh = T.allExample ? '' : freshLine([...T.programs.filter((p) => !p.example), ...T.rules], T);
+  if (!T.programs.length) {
+    const head = `<header class="sx-head"><p class="sx-kicker">${kicker}</p><h1 class="sx-title page-title" tabindex="-1">${T.L('내 조건으로 갈 수 있는 대학', 'Schools that fit your conditions')}</h1>${leadText ? `<p class="sx-lead">${leadText}</p>` : ''}${fresh}</header>`;
+    return `<div class="sx sx-wide">${head}<section class="sx-card"><h2>${T.L('협력 대학을 준비하고 있어요.', 'Partner universities are being prepared.')}</h2><p>${T.L('준비되면 여기에서 조건과 비용을 맞춰 볼 수 있어요.', 'Once ready, you can compare conditions and costs here.')}</p></section></div>`;
+  }
+  const n = countFit(profile, T.programs, T.rules);
+  // 목록에는 원 단위 금액을 앞세우지 않는다(2026-11-30 시안 B 마감). 금액은 과정을 열면 「한 해에 드는 돈」에서 본다.
+  const card = (p) => {
     const m = matchProgram(profile, p, T.rules), on = profile.compare.includes(p.id), full = profile.compare.length >= MAX_COMPARE && !on;
-    return `<li class="sx-ucard"><div class="sx-ucard-top"><button type="button" class="sx-photo" data-action="univOpen" data-id="${esc(p.id)}">${image(p)}<span class="sx-photo-body"><small>${esc(T.pick(p.place))} · ${T.pair(LEVEL[p.level])}${p.term ? ` · ${esc(T.pick(p.term))}` : ''}</small><b>${esc(T.pick(p.name))}</b></span></button><button type="button" class="sx-pick" aria-pressed="${on}" data-action="studyCompare" data-id="${esc(p.id)}"${full ? ' disabled' : ''}>${on ? T.L('비교에 담음', 'In compare') : T.L('비교', 'Compare')}<span class="sr-only"> ${esc(T.pick(p.name))}</span></button></div>
-<dl class="sx-facts"><div><dt>${p.level === 'language' ? T.L('한 해 수업료', 'Tuition per year') : T.L('한 해 등록금', 'Tuition per year')}</dt><dd>${T.won(p.costs.tuition)}</dd></div><div><dt>${T.L('필요한 한국어', 'Korean needed')}</dt><dd>${needKorean(p, T)}</dd></div><div><dt>${T.L('원서 접수', 'Applications')}</dt><dd>${esc(opens(p, T))}</dd></div></dl>
-<p class="sx-fitline"><span>${exampleTag(p, T)} ${empty ? T.L('내 조건을 넣으면 맞춰 봐요', 'Enter your conditions to compare') : T.L(`내 조건 4개 중 ${m.okCount}개 맞음`, `${m.okCount} of 4 conditions met`)}</span>${empty ? '' : meter(m, T)}</p></li>`;
-  }).join('');
-  const none = list.length ? '' : `<section class="sx-card"><h2>${f === 'fit' && !readyToCount(profile, T.programs) ? T.L(`${T.needWord} 넣으면 맞는 과정만 골라 볼 수 있어요.`, `Enter ${T.needWord} to filter by fit.`) : f === 'fit' ? T.L('지금 조건에 맞는 과정이 아직 없어요.', 'Nothing fits your conditions yet.') : T.L('이 갈래의 과정은 아직 없어요.', 'No programs in this category yet.')}</h2><p>${T.L('전체 목록에서 과정을 열면 무엇이 모자란지 볼 수 있어요.', 'Open a program in the full list to see what is missing.')}</p><div class="sx-row2"><button type="button" class="sx-btn2" data-action="nav" data-page="cond">${T.L('내 조건 보기', 'My conditions')}</button><button type="button" class="sx-btn2" data-action="studyFilter" data-id="all">${T.L('전체 보기', 'Show all')}</button></div></section>`;
+    const conds = empty ? `<span class="jb-wait">${T.L('내 조건을 넣으면 맞춰 봐요', 'Enter your conditions to compare')}</span>`
+      : `<span class="jb-conds">${m.items.map((i) => `<span class="jb-c is-${i.status}">${MARK[i.status]}${T.pair(KEY_NAME[i.key])}<span class="sr-only"> ${T.pair(STATUS[i.status])},</span></span>`).join(' ')} <span class="sr-only">${T.L(`내 조건 4개 중 ${m.okCount}개 맞음.`, `${m.okCount} of 4 conditions met.`)}</span></span>`;
+    return `<li class="jb-pg${empty ? '' : m.fits ? ' is-ok' : ' is-short'}"><button type="button" class="jb-pg-main" data-action="univOpen" data-id="${esc(p.id)}"><span class="jb-tx"><b class="jb-nm">${esc(T.pick(p.name))}</b> <small>${exampleTag(p, T)}${esc(T.pick(p.place))} · ${T.pair(LEVEL[p.level])}${p.term ? ` · ${esc(T.pick(p.term))}` : ''}</small> ${conds} <span class="jb-facts"><span>${T.L('원서', 'Apply')} <b>${esc(opens(p, T))}</b><span class="sr-only">,</span></span> <span>${T.L('필요한 한국어', 'Korean needed')} <b>${needKorean(p, T)}</b></span></span></span></button><button type="button" class="jb-cmp" aria-pressed="${on}" data-action="studyCompare" data-id="${esc(p.id)}"${full ? ' disabled' : ''}>${on ? T.L('비교에 담음', 'In compare') : T.L('비교', 'Compare')}<span class="sr-only"> ${esc(T.pick(p.name))}</span></button></li>`;
+  };
+  const group = (cls, title, items, hint = '') => `<h2 class="jb-sec"><span class="${cls}">${title}</span> <b>${T.L(`${items.length}개`, String(items.length))}</b>${hint ? ` ${hint}` : ''}</h2><ul class="jb-list">${items.map(card).join('')}</ul>`;
+  let body;
+  if (!list.length) {
+    body = `<section class="jb-card"><h2 class="jb-empty">${f === 'fit' && !readyToCount(profile, T.programs) ? T.L(`${T.needWord} 넣으면 맞는 과정만 골라 볼 수 있어요.`, `Enter ${T.needWord} to filter by fit.`) : f === 'fit' ? T.L('지금 조건에 맞는 과정이 아직 없어요.', 'Nothing fits your conditions yet.') : T.L('이 갈래의 과정은 아직 없어요.', 'No programs in this category yet.')}</h2><p class="jb-empty-p">${T.L('전체 목록에서 과정을 열면 무엇이 모자란지 볼 수 있어요.', 'Open a program in the full list to see what is missing.')}</p><div class="sx-row2"><button type="button" class="sx-btn2" data-action="nav" data-page="cond">${T.L('내 조건 보기', 'My conditions')}</button><button type="button" class="sx-btn2" data-action="studyFilter" data-id="all">${T.L('전체 보기', 'Show all')}</button></div></section>`;
+  } else if (n === null) {
+    body = group('', T.allExample ? T.L('예시 과정', 'Example programs') : T.L('과정', 'Programs'), list);
+  } else {
+    const ok = list.filter((p) => matchProgram(profile, p, T.rules).fits), lack = list.filter((p) => !matchProgram(profile, p, T.rules).fits);
+    // 모자란 과정이 있으면 몇 급을 따면 몇 개가 더 맞는지 적는다. 거르기를 했으면 지금 보이는 목록 안에서만 센다(머리 숫자는 전체).
+    let up = null;
+    for (let t = (profile.topik ?? 0) + 1; t <= 6 && !up; t++) { const k = countFit(profile, list, T.rules, t); if (k !== null && k > ok.length) up = { t, more: k - ok.length }; }
+    const hint = up && lack.length ? `<small>${T.L(`TOPIK ${up.t}급이면 <b>+${up.more}개</b>`, `TOPIK ${up.t}: <b>+${up.more}</b>`)}</small>` : '';
+    // 학력 · 돈처럼 아직 맞춰 보지 못한 조건이 남았으면 「넣은 조건에는 맞아요」라고 쓴다(모자란 것은 없지만 다 맞는다는 뜻은 아니다).
+    const unchecked = ok.some((p) => matchProgram(profile, p, T.rules).items.some((i) => i.status === 'check'));
+    body = (ok.length ? group('is-ok', unchecked ? T.L('넣은 조건에는 맞아요', 'Fits what you entered') : T.L('조건이 맞아요', 'Fits your conditions'), ok) : '') + (lack.length ? group('is-short', T.L('모자란 것이 있어요', 'Something is missing'), lack, hint) : '');
+  }
   const bar = profile.compare.length >= 2 ? `<div class="sx-cmpbar"><button type="button" class="sx-cta butter" data-action="nav" data-page="univCompare">${T.L(`${profile.compare.length}곳 나란히 보기`, `Compare ${profile.compare.length} side by side`)} ${GO}</button></div>` : profile.compare.length === 1 ? `<p class="sx-fine">${T.L('한 곳을 더 담으면 나란히 볼 수 있어요.', 'Add one more to compare side by side.')}</p>` : '';
-  return `<div class="sx sx-wide">${head}
-${countCard(T)}
-<div class="sx-chips" role="group" aria-label="${T.L('거르기', 'Filter')}">${chip('all', T.L(`전체 ${T.programs.length}`, `All ${T.programs.length}`))}${chip('fit', T.L('조건이 맞는 과정', 'Fits me'))}${chip('language', T.pair(LEVEL.language))}${chip('undergraduate', T.pair(LEVEL.undergraduate))}</div>
-${list.length ? `<ul class="sx-ulist">${cards}</ul>` : none}${bar}${promise(T)}</div>`;
+  return `<div class="sx sx-wide jb jb-find">${findHero(T, n, kicker)}
+${leadText ? `<p class="jb-lead">${leadText}</p>` : ''}${fresh}
+${condCard(T)}
+<div class="sx-chips" role="group" aria-label="${T.L('거르기', 'Filter')}">${chip('all', T.L(`전체 ${T.programs.length}`, `All ${T.programs.length}`))}${chip('fit', T.L('맞는 과정', 'Fits me'))}${chip('language', T.L('어학 과정', 'Language'))}${chip('undergraduate', T.L('학부', 'Undergrad'))}</div>
+${body}${bar}${promise(T)}</div>`;
 }
 
 function financeMore(i, T, visa) {
@@ -266,8 +313,8 @@ export function renderCondResult(view) {
   const lead = n === null ? '' : up ? (T.allExample ? T.L(`${up.t}급이면 예시 과정 ${up.k}개가 맞아요.`, `With level ${up.t}, ${up.k} example programs fit.`) : T.L(`${up.t}급을 따면 ${up.k}개 과정으로 늘어요.`, `With level ${up.t} it becomes ${up.k} programs.`))
     : n === 0 ? T.L('모자란 조건은 과정마다 달라요. 대학을 열어 무엇이 모자란지 확인하세요.', 'What is missing differs by program. Open a school to see it.') : T.L('과정을 열면 조건 넷을 하나씩 맞춰 볼 수 있어요.', 'Open a program to check all four conditions one by one.');
   const top = n === null
-    ? `<section class="sx-card lapis"><h2>${T.L(`${T.needWord} 넣으면 맞는 과정을 세어 줘요.`, `Enter ${T.needWord} to count the programs that fit.`)}</h2>${T.needs.length === 2 ? `<p>${T.L('둘 중 하나라도 비어 있으면 세지 않아요.', 'Nothing is counted while either one is empty.')}</p>` : ''}<button type="button" class="sx-cta" data-action="nav" data-page="univ">${T.L('대학 보기', 'Browse schools')} ${GO}</button></section>`
-    : `<section class="sx-card lapis"><p class="sx-k">${T.L('지금 조건으로', 'With your conditions now')}</p><p class="sx-big"><b>${n}</b><span>${esc(T.fitText(n))}</span></p>${uncheckedNote(T) ? `<p>${esc(uncheckedNote(T))}</p>` : ''}<p>${esc(lead)}</p><button type="button" class="sx-cta" data-action="nav" data-page="univ">${T.L('대학 보기', 'Browse schools')} ${GO}</button></section>`;
+    ? `<section class="sx-card lapis jb-count"><h2>${T.L(`${T.needWord} 넣으면 맞는 과정을 세어 줘요.`, `Enter ${T.needWord} to count the programs that fit.`)}</h2>${T.needs.length === 2 ? `<p>${T.L('둘 중 하나라도 비어 있으면 세지 않아요.', 'Nothing is counted while either one is empty.')}</p>` : ''}<button type="button" class="sx-cta" data-action="nav" data-page="univ">${T.L('대학 보기', 'Browse schools')} ${GO}</button></section>`
+    : `<section class="sx-card lapis jb-count"><p class="sx-k">${T.L('지금 조건으로', 'With your conditions now')}</p><p class="sx-big"><b>${n}</b><span>${esc(T.fitText(n))}</span></p>${uncheckedNote(T) ? `<p>${esc(uncheckedNote(T))}</p>` : ''}<p>${esc(lead)}</p><button type="button" class="sx-cta" data-action="nav" data-page="univ">${T.L('대학 보기', 'Browse schools')} ${GO}</button></section>`;
   const route = (title, x, visa, body) => {
     const st = x.status === 'none' ? '' : x.status === 'ok' ? `<span class="sx-tag is-ok">${T.L('조건 맞음', 'Fits')}</span>` : tag(x.status, T);
     return `<section class="sx-card line"><div class="sx-match-top"><h3>${esc(title)}</h3>${st}</div><p>${esc(body)}</p><p class="sx-src"><b>${T.L('비자', 'Visa')}</b> ${esc(visa)}</p></section>`;
@@ -299,7 +346,7 @@ export function renderCond(view) {
   const field = (id, key, label, unit, value) => `<div class="sx-field"><label for="${id}">${esc(label)}</label><div class="sx-input"><input id="${id}" type="text" inputmode="numeric" autocomplete="off" maxlength="7" data-action="studyInput" data-key="${key}" value="${esc(value)}" aria-describedby="${id}-hint"${errors[key] ? ' aria-invalid="true"' : ''}><span aria-hidden="true">${esc(unit)}</span></div><p class="sx-hint${errors[key] ? ' is-error' : ''}" id="${id}-hint">${esc(condHint(view.lang, key, !!errors[key]))}</p></div>`;
   const gradeText = text.gradePct ?? (profile.gradePct === null ? '' : String(profile.gradePct));
   const fundsText = text.fundsWon ?? (profile.fundsWon === null ? '' : String(Math.round(profile.fundsWon / 10000)));
-  return `<div class="sx"><button type="button" class="sx-back" data-action="nav" data-page="univ">${BACK}${T.L('대학', 'Schools')}</button>
+  return `<div class="sx jb jb-condpage"><button type="button" class="sx-back" data-action="nav" data-page="univ">${BACK}${T.L('대학', 'Schools')}</button>
 <header class="sx-head"><h1 class="sx-title page-title" tabindex="-1">${T.L('내 조건', 'My conditions')}</h1><p class="sx-lead">${T.L('넣거나 바꾸면 갈 수 있는 길과 맞는 과정이 바로 따라 바뀌어요.', 'Enter or change a value and the routes and matches update right away.')}</p></header>
 ${(store === 'blocked' || store === 'wait') && storeNote ? `<p class="sx-store is-warn" role="status">${esc(storeNote)}</p>` : store === 'account' ? `<p class="sx-store" role="status">${T.L('이 조건은 계정에 저장돼요. 다른 기기에서도 보이고, 내 정보에서 지울 수 있어요.', 'These conditions are saved to your account. You can see them on other devices and delete them on the Profile page.')}</p>` : `<p class="sx-store${persisted ? '' : ' is-warn'}" role="status">${persisted ? T.L('이 조건은 이 탭에만 저장돼요. 계정에는 저장되지 않고, 탭을 닫거나 로그아웃하면 사라져요.', 'These conditions are kept in this tab only. They are not saved to your account and disappear when you close the tab or sign out.') : T.L('이 브라우저에서는 저장할 수 없어서 지금 화면에서만 기억해요. 새로 고치면 사라져요.', 'This browser cannot store them, so they are remembered on this screen only and are lost on reload.')}</p>`}
 <div class="sx-field"><span class="sx-label">${T.L('한국어', 'Korean')} <b>${esc(T.topik(profile.topik))}</b></span>${seg('topik', [[0, T.L('없음', 'None')], ...[1, 2, 3, 4, 5, 6].map((v) => [v, T.L(`${v}급`, `L${v}`)])], T.L('한국어 급수(TOPIK)', 'Korean level (TOPIK)'))}</div>

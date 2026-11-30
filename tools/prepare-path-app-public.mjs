@@ -28,6 +28,8 @@ const FONTS = Object.freeze({
   'assets/DMMono-Medium.woff2': 'docs/브랜드_폰트/플랫폼_웹/DMMono-Medium.woff2',
   'assets/DMMono-LICENSE.txt': 'docs/브랜드_폰트/DM_Mono/OFL.txt',
 });
+/** 화면 꾸밈 그림(대학 찾기 판의 젤리 비행기). synk.im 홈의 승인된 젤리 그림을 잘라 앱 폴더에 두었다. 서버와 공개 묶음이 이 목록 하나를 함께 읽는다. */
+export const UI_IMAGES = Object.freeze(['assets/jelly-study.webp']);
 /** 공개판에 싣는 과정이 쓰는 그림만 싣는다. 그림 이름은 자료의 승인 목록(IMAGE_IDS)에 있어야 한다. 예시 과정은 공개판에 없으므로 그 그림도 싣지 않는다. */
 export function publicImages(programs = PROGRAMS) {
   const ids = [...new Set(programsFor(programs, true).map(program => program.image).filter(image => image !== null))].sort();
@@ -189,6 +191,7 @@ export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLI
   const compiled = await bundlePathApp({ root: workspace }), sources = compiled.sources, files = new Map([['app.mjs', compiled.bytes]]);
   for (const [name, source] of Object.entries(FONTS)) files.set(name, await readCanonical(path.join(workspace, source), workspace, sources));
   for (const name of publicImages()) files.set(name, await readCanonical(path.join(workspace, APP, name), workspace, sources));
+  for (const name of UI_IMAGES) files.set(name, await readCanonical(path.join(workspace, APP, name), workspace, sources));
   const css = (await readCanonical(path.join(workspace, APP, 'styles.css'), workspace, sources)).toString('utf8');
   files.set('styles.css', publicCss(css, files));
   files.set('config.json', JSON.stringify(publicConfig, null, 2) + '\n');

@@ -34,6 +34,9 @@ before(async () => {
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.copyFile(path.join(ROOT, 'docs/브랜드_폰트', name), target);
   }
+  // 화면 꾸밈 그림(UI_IMAGES)은 앱 폴더의 승인된 파일을 그대로 싣는다.
+  await fs.mkdir(path.join(app, 'assets'), { recursive: true });
+  await fs.copyFile(path.join(ROOT, 'experiences/path-app/assets/jelly-study.webp'), path.join(app, 'assets/jelly-study.webp'));
   built = await preparePathAppPublic({ root: fixture, out: output(), config: config() });
 });
 
@@ -122,7 +125,7 @@ test('public images: example programs ship no image, real programs ship only app
   const { publicImages } = await import('../tools/prepare-path-app-public.mjs');
   const { PROGRAMS } = await import('../experiences/path-app/study-data.mjs');
   assert.deepEqual(publicImages(PROGRAMS.filter(program => program.example)), []);
-  assert.equal(built.manifest.files.some(file => file.name.endsWith('.webp')), false, 'the current all-example data adds no image to the public bundle');
+  assert.deepEqual(built.manifest.files.filter(file => file.name.endsWith('.webp')).map(file => file.name), ['assets/jelly-study.webp'], 'the current all-example data adds no university image; only the approved UI jelly ships');
   const real = PROGRAMS.map(program => ({ ...program, example: false }));
   assert.deepEqual(publicImages(real), ['assets/univ-a.webp', 'assets/univ-b.webp', 'assets/univ-c.webp']);
   assert.deepEqual(publicImages([real[0], real[0]]), ['assets/univ-a.webp']);

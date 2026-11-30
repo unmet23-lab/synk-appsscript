@@ -535,7 +535,8 @@ test('대학 탭: 목록에서 자세히, 내 조건에서 넣은 값이 결과�
   assert.equal(app.root.querySelector('button[data-page="univ"]').getAttribute('aria-current'), 'page');
   assert.equal(app.root.querySelectorAll('button[data-action="univOpen"]').length, 3);
   assert.match(pageText(app), /성적과 한국어를 넣으면 맞는 과정을 세어 줘요/);
-  assert.equal(app.root.querySelectorAll('img').every(img => /^\.\/assets\/univ-[abc]\.webp$/.test(img.getAttribute('src')) && img.getAttribute('width') && img.getAttribute('height')), true);
+  assert.equal(app.root.querySelectorAll('img').every(img => /^\.\/assets\/(?:univ-[abc]|jelly-study)\.webp$/.test(img.getAttribute('src')) && img.getAttribute('width') && img.getAttribute('height')), true);
+  assert.equal(app.root.querySelector('img.jb-jelly').getAttribute('alt'), '', '숫자 판의 젤리 비행기는 꾸밈 그림이다');
 
   app.click('nav', '[data-page="cond"]');
   assert.match(app.root.querySelector('h1').textContent, /내 조건/);
@@ -656,7 +657,7 @@ test('실제 과정이 있으면 공개판에도 대학 탭이 나오고 예시�
     assert.equal(app.root.querySelectorAll('button[data-action="univOpen"]').length, 1);
     assert.match(pageText(app), /대학 공개 모집 요강/);
     assert.doesNotMatch(pageText(app), /예시대학 [ABC]|예시 과정/);
-    assert.equal(app.root.querySelectorAll('img').length, 0, '실제 대학에는 지어낸 건물 그림이 없다');
+    assert.equal(app.root.querySelectorAll('img').filter(img => img.getAttribute('src') !== './assets/jelly-study.webp').length, 0, '실제 대학에는 지어낸 건물 그림이 없다(숫자 판의 꾸밈 젤리만 있다)');
     app.click('univOpen', '[data-id="test-ug"]');
     assert.match(app.root.querySelector('h1').textContent, /시험대학교/);
     assert.match(pageText(app), /시험대학교 모집 요강/);

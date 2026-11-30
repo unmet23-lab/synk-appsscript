@@ -561,3 +561,48 @@ test('화면 읽기 안내는 화면의 세기 안내와 같은 기준 · 같은
   assert.equal(studyCountSay(view(one, { lang: 'en', programs: progs })), '2 programs fit your conditions');
   assert.equal(studyCountSay(view(setField(createProfile(), 'topik', 0), { lang: 'en', programs: [real('wku-ug')] })), '1 program fits your conditions');
 });
+
+test('대학 찾기 목록(시안 B 마감, 11-30): 원 단위 금액을 앞세우지 않고, 맞는 과정과 모자란 과정을 나눠 조건마다 표시한다', () => {
+  const progs = programsFor(PROGRAMS, true), now = new Date('2026-11-30T12:00:00+09:00');
+  const p = setField(setField(createProfile(), 'topik', 0), 'fundsWon', 16000000);
+  const html = renderUniv(view(p, { programs: progs, now })), text = textOf(html);
+  assert.doesNotMatch(text, /\d[\d,]*\s*(?:만\s*)?(?:[\d,]+\s*)?원|₩/, '목록에는 금액이 없다. 금액은 과정을 열면 본다');
+  assert.match(text, /준비한 돈 넣었어요/, '넣은 돈도 금액 대신 넣었는지만 보인다');
+  const fit = progs.filter((x) => matchProgram(p, x, FIRM).fits).length, short = progs.length - fit;
+  assert.ok(fit > 0 && short > 0, '시험 자료에 두 갈래가 다 있다');
+  assert.match(text, new RegExp(`${fit} 개 과정이 지금 조건에 맞아요`));
+  assert.match(text, new RegExp(`넣은 조건에는 맞아요 ${fit}개`), '학력이 비어 있으면 다 맞는다고 하지 않는다(Fable F3)'); assert.match(text, new RegExp(`모자란 것이 있어요 ${short}개`));
+  assert.match(text, /TOPIK \d급이면 \+\d+개/, '몇 급을 따면 몇 개가 더 맞는지 적는다');
+  assert.match(html, /<span class="jb-c is-lack">[\s\S]*?한국어<span class="sr-only"> 부족,<\/span>/, '조건 표시는 화면 읽기에도 상태를 말한다');
+  assert.match(html, /aria-pressed="true" data-action="studySet" data-key="topik" data-id="0"/, '한국어 급수는 대학 찾기에서 바로 고른다');
+  assert.match(html, /<img class="jb-jelly" src="\.\/assets\/jelly-study\.webp" alt=""/, '젤리 비행기는 꾸밈 그림이다');
+  const en = textOf(renderUniv(view(p, { lang: 'en', programs: progs, now })));
+  assert.match(en, new RegExp(`Fits what you entered ${fit}`)); assert.match(en, new RegExp(`Something is missing ${short}`)); assert.doesNotMatch(en, /₩/);
+  assert.doesNotMatch(html, /\sstyle=|undefined|NaN/);
+});
+
+test('대학 찾기 목록: 「TOPIK N급이면 +K개」는 지금 거른 목록 안에서 센다(카본 C1, 11-30)', () => {
+  const p = setField(setField(createProfile(), 'gradePct', 80), 'topik', 1);
+  // 어학 과정은 5급, 학부는 2급이 필요한 자료: 거르기 전 전체 셈(2급이면 +1)을 어학 과정 목록에 붙이면 틀린다.
+  const split = [{ ...A, requires: { ...A.requires, topik: 2, gradePct: 0 } }, { ...B, requires: { ...B.requires, topik: 5, gradePct: 0 } }];
+  assert.match(textOf(renderUniv(view(p, { programs: split, filter: 'language' }))), /모자란 것이 있어요 1개 TOPIK 5급이면 \+1개/);
+  for (const programs of [EX, programsFor(PROGRAMS, true), split]) {
+    for (const f of ['all', 'language', 'undergraduate']) {
+      const text = textOf(renderUniv(view(p, { programs, filter: f })));
+      const list = filterPrograms(p, f, programs, FIRM), ok = list.filter((x) => matchProgram(p, x, FIRM).fits).length;
+      let want = null;
+      for (let t = 2; t <= 6 && !want; t++) { const k = countFit(p, list, FIRM, t); if (k !== null && k > ok) want = `TOPIK ${t}급이면 +${k - ok}개`; }
+      const got = (text.match(/TOPIK \d급이면 \+\d+개/) || [null])[0];
+      assert.equal(got, ok < list.length ? want : null, `${f}: ${got}`);
+    }
+  }
+  const html = renderUniv(view(setField(p, 'topik', 0), { programs: programsFor(PROGRAMS, true) }));
+  assert.match(html, /맞음,<\/span><\/span> <span class="jb-c/, '화면 읽기가 조건 사이를 띄어 읽는다(카본 C3)');
+});
+
+test('대학 찾기 목록: 네 조건을 다 맞춰 본 과정만 「조건이 맞아요」라고 쓴다(Fable F3, 11-30)', () => {
+  const progs = programsFor(PROGRAMS, true);
+  const all = setField(setField(setField(setField(createProfile(), 'topik', 6), 'gradePct', 90), 'education', 'graduated'), 'fundsWon', 30000000);
+  const text = textOf(renderUniv(view(all, { programs: progs })));
+  assert.match(text, /조건이 맞아요 \d+개/); assert.doesNotMatch(text, /넣은 조건에는 맞아요/);
+});
