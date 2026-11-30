@@ -13,7 +13,30 @@ const cp=require('../src/office-bizplan-compose.cjs');
 const rd=require('../src/office-bizplan-read.cjs');
 const docx=require('../src/office-bizplan-docx.cjs');
 const bp=require('../src/office-feature-bizplan.cjs');
-const {createOfficeFeatures}=require('../src/office-features.cjs');
+const {createOfficeFeatures:makeFeatures}=require('../src/office-features.cjs');
+
+/* 옛 꼴의 가짜 답을 새 답 꼴로 접는다(다시 본 설계 둘째). 옛 꼴은 목록 칸의 인용이 cites 목록에 field(body.k · nums.k · tables.k · tables.k.rN)로 든다.
+   그 인용을 그 번호의 항목 안으로 옮긴다. 이미 새 꼴인 항목은 그대로 둔다. 시험 안에만 둔다. 본체에는 옛 꼴을 받는 길이 없다 */
+const LIST_FIELD=/^(?:body|nums|tables)\.\d+/;
+function foldOld(p){
+  if(!p||typeof p!=='object'||Array.isArray(p))return p;
+  const list=Array.isArray(p.cites)?p.cites:[];
+  const at=f=>list.filter(c=>c&&c.field===f).map(({field,...c})=>c);
+  const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+  const out={...p,cites:list.filter(c=>!(c&&LIST_FIELD.test(String(c.field))))};
+  if(Array.isArray(p.body))out.body=p.body.map((x,k)=>obj(x)?{...x,cites:[...(x.cites||[]),...at('body.'+k)]}:{text:x,cites:at('body.'+k)});
+  if(Array.isArray(p.nums))out.nums=p.nums.map((x,k)=>obj(x)?{...x,cites:[...(x.cites||[]),...at('nums.'+k)]}:x);
+  if(Array.isArray(p.tables))out.tables=p.tables.map((t,k)=>!obj(t)?t:{...t,cites:[...(t.cites||[]),...at('tables.'+k)],
+    rows:Array.isArray(t.rows)?t.rows.map((r,R)=>obj(r)?{...r,cites:[...(r.cites||[]),...at(`tables.${k}.r${R}`)]}:Array.isArray(r)?{cells:r,cites:at(`tables.${k}.r${R}`)}:r):t.rows});
+  return out;
+}
+const foldAnswer=a=>a&&typeof a==='object'&&Array.isArray(a.pages)?{...a,pages:a.pages.map(foldOld)}:a;
+// 옛 pageJson: 안쪽 꼴 그대로 목록 칸의 인용도 cites 목록에 싣는다. 옛 꼴의 가짜 답을 지을 때 쓰고 답 얹기 전에 접는다
+const oldJson=(p,submit=false)=>({part:p.part,...(submit?{}:{title:p.title}),head:p.head,lead:p.lead,body:p.body||[],nums:p.nums||[],tables:p.tables||[],gaps:p.gaps||[],end:p.end,why:p.why||[],cites:(p.cites||[]).map(c=>({...c,src:c.src||''}))});
+const applyRound=(prev,answer,ctx,opts)=>rd.applyRound(prev,foldAnswer(answer),ctx,opts);
+const checkRevise=(answer,ctx)=>cp.checkRevise(foldAnswer(answer),ctx);
+// 가짜 차례는 옛 꼴로 답한다. 차례가 답을 돌려주는 자리에서 새 답 꼴로 접는다
+const createOfficeFeatures=o=>{const f=makeFeatures(o),run=f.run;f.run=(spec,hooks,tools)=>run(spec,hooks,tools&&typeof tools.turn==='function'?{...tools,turn:async(...a)=>foldAnswer(await tools.turn(...a))}:tools);return f;};
 
 const NOW=new Date(2026,10,30).getTime();
 const FIX=path.join(__dirname,'fixtures','bizplan-messy');
@@ -289,27 +312,27 @@ test('읽기 검수: 고친 쪽만 얹고, 지우기만 한 답 · 흠이 늘어
   ];
   const opts={use:'summary',now:NOW},ctx={submit:false,calc:false,paragraphs:P,files:[],parts:new Set(['기','전'])};
   assert.deepEqual(rd.measure(prev,opts).map(f=>f.id),['claim']);
-  const full=(p,over)=>({...cp.pageJson(false)(p),...over});
+  const full=(p,over)=>({...oldJson(p),...over});
   // 고친 답: 큰 줄을 주장 한 문장으로
-  const fixed=rd.applyRound(prev,{pages:[full(prev[0],{head:'달빛찬방은 남기지 않는 반찬을 만듭니다.'})],left:[]},ctx,opts);
+  const fixed=applyRound(prev,{pages:[full(prev[0],{head:'달빛찬방은 남기지 않는 반찬을 만듭니다.'})],left:[]},ctx,opts);
   assert.deepEqual([fixed.flaws.length,fixed.reverted,fixed.cut,fixed.pages[0].head,fixed.pages[1]===prev[1]],[0,0,0,'달빛찬방은 남기지 않는 반찬을 만듭니다.',true]);
   // 지우기만 한 답: 큰 줄 · 첫 줄 · 큰 숫자를 비워 흠을 없앤다 → 되돌린다(설계 검토 7)
-  const wiped=rd.applyRound(prev,{pages:[full(prev[0],{head:'',lead:'',nums:[]})],left:[]},ctx,opts);
+  const wiped=applyRound(prev,{pages:[full(prev[0],{head:'',lead:'',nums:[]})],left:[]},ctx,opts);
   assert.deepEqual([wiped.reverted,wiped.pages[0]===prev[0],wiped.flaws.map(f=>f.id)],[1,true,['claim']]);
   // 숫자를 지우기만 한 답도 남기지 않는다. 첫 줄의 숫자와 큰 숫자가 앞 글 그대로다(되돌림이 쪽에서 칸으로 바뀌어 내용으로 견준다)
-  const lost=rd.applyRound(prev,{pages:[full(prev[0],{head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',lead:'달빛찬방은 남기지 않는 반찬을 만듭니다.',nums:[],cites:[C('head',1,'달빛찬방은 남기지 않는 반찬을 만듭니다'),C('lead',1,'달빛찬방은 남기지 않는 반찬을 만듭니다')]})],left:[]},ctx,opts);
+  const lost=applyRound(prev,{pages:[full(prev[0],{head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',lead:'달빛찬방은 남기지 않는 반찬을 만듭니다.',nums:[],cites:[C('head',1,'달빛찬방은 남기지 않는 반찬을 만듭니다'),C('lead',1,'달빛찬방은 남기지 않는 반찬을 만듭니다')]})],left:[]},ctx,opts);
   assert.deepEqual([lost.pages[0].lead,lost.pages[0].nums,lost.cut],[prev[0].lead,prev[0].nums,0]);
   // 흠이 늘어난 답(큰 줄을 고쳤지만 첫 줄을 조각 글로)도 되돌린다
-  const worse=rd.applyRound(prev,{pages:[full(prev[0],{lead:'구독자 214명, 재구독률 81%'}),full(prev[1],{head:'수익 구조'})],left:[]},ctx,opts);
+  const worse=applyRound(prev,{pages:[full(prev[0],{lead:'구독자 214명, 재구독률 81%'}),full(prev[1],{head:'수익 구조'})],left:[]},ctx,opts);
   assert.deepEqual([worse.reverted,worse.pages[0]===prev[0],worse.pages[1]===prev[1]],[2,true,true]);
   // 근거 없는 숫자를 넣은 답은 확인을 못 넘어 앞 글 그대로다(검수가 새 숫자를 넣을 수 없다)
-  const fake=rd.applyRound(prev,{pages:[full(prev[0],{head:'구독자 5,000명이 기다립니다.'})],left:[]},ctx,opts);
+  const fake=applyRound(prev,{pages:[full(prev[0],{head:'구독자 5,000명이 기다립니다.'})],left:[]},ctx,opts);
   assert.equal(fake.pages[0].head,'문제 인식');
   // 까닭만 달라진 답은 바뀌지 않은 쪽이다. 검수 전 판을 따로 남기지 않게 앞 판의 쪽을 그대로 돌려준다
-  const whyOnly=rd.applyRound(prev,{pages:[full(prev[1],{why:['돈 이야기를 한 명당부터 다시 적었어요.']})],left:[]},ctx,opts);
+  const whyOnly=applyRound(prev,{pages:[full(prev[1],{why:['돈 이야기를 한 명당부터 다시 적었어요.']})],left:[]},ctx,opts);
   assert.deepEqual([whyOnly.pages[1]===prev[1],whyOnly.reverted,whyOnly.held,whyOnly.cut],[true,0,0,0]);
   // 검수 답의 까닭은 받지 않는다. 글을 고친 쪽도 까닭은 앞 판의 것이다(뜻 확인 구현 중 찾은 구멍 2)
-  const whyNew=rd.applyRound(prev,{pages:[full(prev[0],{head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',why:['이미 독점 계약을 맺어 앞에 세웠어요.']})],left:[]},ctx,opts);
+  const whyNew=applyRound(prev,{pages:[full(prev[0],{head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',why:['이미 독점 계약을 맺어 앞에 세웠어요.']})],left:[]},ctx,opts);
   assert.deepEqual([whyNew.pages[0].head,whyNew.pages[0].why],['달빛찬방은 남기지 않는 반찬을 만듭니다.',prev[0].why]);
   // 뜻 확인은 검수가 통째로 지운 칸도 묻는다. 조건을 말하던 끝 줄을 지우면 남은 글의 뜻이 세진다(구멍 1)
   const withEnd={...prev[1],end:'다만 본전까지는 아직 멉니다.'};
@@ -505,7 +528,7 @@ test('검수 답 얹기: 숫자를 바꿔 쓴 답, 걸린 표를 지운 답, 옮
     {text:'주문 단계에서는 앱이 없는 것이 문제입니다. 배송 단계에서는 배송이 늦는 것이 문제입니다.',level:null},
     {text:'달빛찬방은 남기지 않는 반찬을 만듭니다.',level:null}];
   const check=(p,part,name)=>cp.checkPage({title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],...p,part},{paragraphs:P,files:[],name,part},()=>{});
-  const opts={use:'summary',now:NOW},full=(p,over)=>({...cp.pageJson(false)(p),...over});
+  const opts={use:'summary',now:NOW},full=(p,over)=>({...oldJson(p),...over});
   const A=check({head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',lead:'아래 표를 보면 월 매출은 300만 원입니다.',
     cites:[C('head',3,'달빛찬방은 남기지 않는 반찬을 만듭니다'),C('lead',1,'아래 표를 보면 월 매출은 300만 원이고 월 비용은 500만 원입니다')]},'승','무엇을 하고 지금까지 얼마나 했나');
   const B=check({head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',cites:[C('head',3,'달빛찬방은 남기지 않는 반찬을 만듭니다')]},'결','누가 하고 어디까지 가나');
@@ -514,18 +537,18 @@ test('검수 답 얹기: 숫자를 바꿔 쓴 답, 걸린 표를 지운 답, 옮
   const ctx=parts=>({submit:false,calc:false,paragraphs:P,files:[],parts:new Set(parts)});
   // GA2: 가리키는 말을 지우면서 매출 300만 원을 비용 500만 원으로 바꿔 썼다. 두 숫자 모두 같은 인용에 있어 숫자 확인은 넘는다
   assert.deepEqual(rd.measure([A],opts).map(f=>f.id),['pointer']);
-  const swap=rd.applyRound([A],{pages:[full(A,{lead:'월 매출은 500만 원입니다.'})],left:[]},ctx(['승']),opts);
+  const swap=applyRound([A],{pages:[full(A,{lead:'월 매출은 500만 원입니다.'})],left:[]},ctx(['승']),opts);
   // 되돌림이 쪽에서 칸으로 바뀌었다. 그 칸(첫 줄)이 앞 글 그대로이고 흠도 그대로다(다시 본 설계 「검수 답의 숫자」 3)
   assert.deepEqual([swap.held,swap.pages[0].lead,swap.flaws.map(f=>f.id)],[1,A.lead,['pointer']],'숫자를 바꿔 쓴 답');
-  const good=rd.applyRound([A],{pages:[full(A,{lead:'월 매출은 300만 원입니다.'})],left:[]},ctx(['승']),opts);
+  const good=applyRound([A],{pages:[full(A,{lead:'월 매출은 300만 원입니다.'})],left:[]},ctx(['승']),opts);
   assert.deepEqual([good.reverted,good.pages[0].lead,good.flaws.length,good.cut],[0,'월 매출은 300만 원입니다.',0,0]);
   // GA3: 해법 칸이 없어 걸린 표를 통째로 지워 흠을 없앴다
   assert.deepEqual(rd.measure([G],opts).map(f=>f.id),['pair']);
-  const gone=rd.applyRound([G],{pages:[full(G,{tables:[]})],left:[]},ctx(['기']),opts);
+  const gone=applyRound([G],{pages:[full(G,{tables:[]})],left:[]},ctx(['기']),opts);
   assert.deepEqual([gone.reverted,gone.pages[0]===G,gone.flaws.map(f=>f.id)],[1,true,['pair']],'걸린 표를 지운 답');
   // GA4: 앞쪽의 300만 원을 뒤쪽으로 옮겼는데 뒤쪽이 큰 줄을 비워 쪽째 되돌려진다. 앞쪽의 첫 줄도 되돌려야 300만 원이 판에 남는다.
   // 앞쪽은 그 칸만 되돌린다(다시 본 설계 「검수 답의 숫자」 4)
-  const moved=rd.applyRound([A,B],{pages:[full(A,{lead:'달빛찬방은 남기지 않는 반찬을 만듭니다.',cites:[C('head',3,'달빛찬방은 남기지 않는 반찬을 만듭니다'),C('lead',3,'달빛찬방은 남기지 않는 반찬을 만듭니다')]}),
+  const moved=applyRound([A,B],{pages:[full(A,{lead:'달빛찬방은 남기지 않는 반찬을 만듭니다.',cites:[C('head',3,'달빛찬방은 남기지 않는 반찬을 만듭니다'),C('lead',3,'달빛찬방은 남기지 않는 반찬을 만듭니다')]}),
     full(B,{head:'',lead:'월 매출은 300만 원입니다.',cites:[C('lead',1,'아래 표를 보면 월 매출은 300만 원이고 월 비용은 500만 원입니다')]})],left:[]},ctx(['승','결']),opts);
   assert.deepEqual([moved.reverted,moved.held,moved.pages[0].lead,moved.pages[1]===B,moved.cut],[1,1,A.lead,true,0],'옮긴 숫자가 되돌림으로 사라지는 답');
 });
@@ -544,14 +567,14 @@ test('출처 흠은 칸마다 보고, 출처만 더한 답은 글이 그대로�
     cites:[C('head',3,'달빛찬방은 남기지 않는 반찬을 만듭니다'),C('lead',1,'전국 반찬 시장 규모는 100억 원입니다')]});
   assert.deepEqual(rd.measure([bare],opts).map(f=>f.id),['source']);
   const ctx={submit:true,calc:false,paragraphs:P,files:[],parts:new Set([1]),allowedOf:()=>null};
-  const ans=src=>({pages:[{...cp.pageJson(true)(bare),cites:[C('head',3,'달빛찬방은 남기지 않는 반찬을 만듭니다'),C('lead',1,'전국 반찬 시장 규모는 100억 원입니다',src)]}],left:[]});
-  const fixed=rd.applyRound([bare],ans('가람통계원 「2025 가구 조사」'),ctx,opts);
+  const ans=src=>({pages:[{...oldJson(bare,true),cites:[C('head',3,'달빛찬방은 남기지 않는 반찬을 만듭니다'),C('lead',1,'전국 반찬 시장 규모는 100억 원입니다',src)]}],left:[]});
+  const fixed=applyRound([bare],ans('가람통계원 「2025 가구 조사」'),ctx,opts);
   assert.deepEqual([fixed.flaws.length,fixed.reverted,fixed.pages[0].lead,fixed.pages[0].cites.find(c=>c.field==='lead').src],[0,0,'전국 반찬 시장 규모는 100억 원입니다.','가람통계원 「2025 가구 조사」']);
   // 계획서에 없는 출처는 얹지 않는다. 앞 인용 그대로다
-  const made=rd.applyRound([bare],ans('한빛연구소 「2025 조사」'),ctx,opts);
+  const made=applyRound([bare],ans('한빛연구소 「2025 조사」'),ctx,opts);
   assert.deepEqual([made.flaws.map(f=>f.id),made.pages[0].cites.find(c=>c.field==='lead').src],[['source'],undefined]);
   // 출처만 얹은 칸은 고친 칸으로 세지 않는다. 남긴 수도 음수가 되지 않는다(r2 GA6)
-  const rv=src=>cp.checkRevise(ans(src),{prev:[bare],submit:true,paragraphs:P,files:[],said:null,parts:new Set([1])});
+  const rv=src=>checkRevise(ans(src),{prev:[bare],submit:true,paragraphs:P,files:[],said:null,parts:new Set([1])});
   assert.deepEqual([rv('가람통계원 「2025 가구 조사」').changed,rv('가람통계원 「2025 가구 조사」').kept,rv('한빛연구소 「2025 조사」').changed,rv('한빛연구소 「2025 조사」').kept],[[],0,[],0]);
   // 표는 줄마다 본다. 한 줄의 출처가 다른 줄의 시장 숫자를 덮지 않는다(r2 GA13)
   const tb=(src1)=>check({head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',tables:[{caption:'',cols:['시장','크기'],rows:[['전국 반찬 시장 규모','100억 원'],['전국 배달 시장 규모','200억 원']]}],
@@ -582,12 +605,12 @@ test('옛 판과 요약 쪽: 긴 본문을 가진 앞 판은 잘라 고친 글�
   // 본문 한 문단이 400자까지이던 때 지은 판
   const old={part:1,name:'1. 문제',title:'1. 문제',head:'문제 인식',lead:'',body:[long],nums:[],tables:[],gaps:[],end:'',why:[],empty:false,
     cites:[C('head',2,'달빛찬방은 남기지 않는 반찬을 만듭니다'),C('body.0',1,'달빛찬방은 반찬을 한 끼 분량으로 나눠 담아 보냅니다')]};
-  const r=cp.checkRevise({pages:[{...cp.pageJson(true)(old),head:'달빛찬방은 남기지 않는 반찬을 만듭니다.'}]},{prev:[old],submit:true,paragraphs:P,files:[],said:null,parts:new Set([1])});
+  const r=checkRevise({pages:[{...oldJson(old,true),head:'달빛찬방은 남기지 않는 반찬을 만듭니다.'}]},{prev:[old],submit:true,paragraphs:P,files:[],said:null,parts:new Set([1])});
   assert.deepEqual([r.pages[0].head,r.pages[0].body[0]===long,r.changed.map(x=>x.field)],['달빛찬방은 남기지 않는 반찬을 만듭니다.',true,['head']],'본문은 건드리지 않았다');
   // 새로 쓴 문단은 지금의 길이(300자)다. 앞 판에 긴 문단이 있다고 새 글까지 길게 받지 않는다(r2 GA16)
   const longer='달빛찬방은 반찬을 한 끼 분량으로 나눠 담아 보냅니다. '.repeat(11).trim();
   assert.ok(longer.length>300&&longer!==long);
-  const r3=cp.checkRevise({pages:[{...cp.pageJson(true)(old),body:[long,longer],cites:[...old.cites,C('body.1',1,'달빛찬방은 반찬을 한 끼 분량으로 나눠 담아 보냅니다')]}]},{prev:[old],submit:true,paragraphs:P,files:[],said:null,parts:new Set([1])});
+  const r3=checkRevise({pages:[{...oldJson(old,true),body:[long,longer],cites:[...old.cites,C('body.1',1,'달빛찬방은 반찬을 한 끼 분량으로 나눠 담아 보냅니다')]}]},{prev:[old],submit:true,paragraphs:P,files:[],said:null,parts:new Set([1])});
   assert.deepEqual([r3.pages[0].body.length,r3.pages[0].body[0]===long],[1,true],'300자를 넘는 새 문단은 받지 않는다');
   // 끝 줄(왜 우리가 해내는가)만 채운 요약 쪽
   const b=cp.checkPage({part:'요',title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps:[{label:'무엇을 하는 사업인가',hint:''}],end:'달빛찬방은 남기지 않는 반찬을 만듭니다.',why:[],
@@ -634,15 +657,15 @@ test('검수 답 얹기 r2: 숫자의 차례만 바꾼 답, 되풀이를 핑계�
     {text:'달빛찬방은 남기지 않는 반찬을 만듭니다.',level:null},
     {text:'구독자는 214명입니다. 구독자 214명이 매주 받습니다. 구독자 214명이 다시 삽니다. 구독자 214명이 이웃에게 알립니다.',level:null}];
   const check=(p,part,name)=>cp.checkPage({title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],...p,part},{paragraphs:P,files:[],name,part},()=>{});
-  const opts={use:'summary',now:NOW},full=(p,over)=>({...cp.pageJson(false)(p),...over});
+  const opts={use:'summary',now:NOW},full=(p,over)=>({...oldJson(p),...over});
   const ctx=parts=>({submit:false,calc:false,paragraphs:P,files:[],parts:new Set(parts)});
   const H=C('head',3,'달빛찬방은 남기지 않는 반찬을 만듭니다'),Q1='아래 표를 보면 월 매출은 300만 원이고 월 비용은 500만 원입니다';
   // GA9: 가리키는 말을 지우면서 두 숫자의 자리를 맞바꿨다. 잃은 숫자가 없어도 되돌린다
   const A=check({head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',lead:'아래 표를 보면 월 매출은 300만 원이고 월 비용은 500만 원입니다.',cites:[H,C('lead',1,Q1)]},'승','무엇을 하고 지금까지 얼마나 했나');
-  const flip=rd.applyRound([A],{pages:[full(A,{lead:'월 매출은 500만 원이고 월 비용은 300만 원입니다.'})],left:[]},ctx(['승']),opts);
+  const flip=applyRound([A],{pages:[full(A,{lead:'월 매출은 500만 원이고 월 비용은 300만 원입니다.'})],left:[]},ctx(['승']),opts);
   // 되돌림이 칸으로 바뀌었다. 첫 줄이 앞 글 그대로이고 가리키는 말의 흠도 그대로다
   assert.deepEqual([flip.held,flip.pages[0].lead,flip.flaws.map(f=>f.id)],[1,A.lead,['pointer']]);
-  const keep=rd.applyRound([A],{pages:[full(A,{lead:'월 매출은 300만 원이고 월 비용은 500만 원입니다.'})],left:[]},ctx(['승']),opts);
+  const keep=applyRound([A],{pages:[full(A,{lead:'월 매출은 300만 원이고 월 비용은 500만 원입니다.'})],left:[]},ctx(['승']),opts);
   assert.deepEqual([keep.reverted,keep.flaws.length],[0,0]);
   // GA10: 표가 둘이고 한 표의 숫자가 되풀이로 걸렸다. 해법 칸이 없어 걸린 다른 표를 지워도 받지 않는다
   const G=check({head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',lead:'구독자는 214명입니다.',nums:[{value:'214명',label:'구독자',calc:{a:'',op:'',b:''}}],
@@ -651,11 +674,11 @@ test('검수 답 얹기 r2: 숫자의 차례만 바꾼 답, 되풀이를 핑계�
     cites:[H,C('lead',4,'구독자는 214명입니다'),C('nums.0',4,'구독자는 214명입니다'),C('tables.0',4,'구독자는 214명입니다'),C('tables.0.r0',4,'구독자는 214명입니다'),
       C('tables.1.r0',2,'주문 단계에서는 앱이 없는 것이 문제입니다'),C('end',4,'구독자 214명이 다시 삽니다')]},'기','왜 필요한가');
   assert.deepEqual([...new Set(rd.measure([G],opts).filter(f=>f.unit==='tables').map(f=>f.id))].sort(),['pair','repeat']);
-  const del=rd.applyRound([G],{pages:[full(G,{tables:[G.tables[0]],cites:G.cites.filter(c=>!c.field.startsWith('tables.1'))})],left:[]},ctx(['기']),opts);
+  const del=applyRound([G],{pages:[full(G,{tables:[G.tables[0]],cites:G.cites.filter(c=>!c.field.startsWith('tables.1'))})],left:[]},ctx(['기']),opts);
   assert.deepEqual([del.reverted,del.pages[0]===G],[1,true]);
   // GA11: 앞쪽의 두 숫자 가운데 하나를 뒤쪽으로 옮겼고 뒤쪽이 되돌려진다. 앞쪽도 되돌려 그 숫자를 판에 남긴다
   const B=check({head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',cites:[H]},'결','누가 하고 어디까지 가나');
-  const part=rd.applyRound([A,B],{pages:[full(A,{lead:'월 매출은 300만 원입니다.'}),
+  const part=applyRound([A,B],{pages:[full(A,{lead:'월 매출은 300만 원입니다.'}),
     full(B,{head:'',lead:'월 비용은 500만 원입니다.',cites:[C('lead',1,Q1)]})],left:[]},ctx(['승','결']),opts);
   // 뒤쪽은 쪽째, 앞쪽은 첫 줄만 앞 글로 되돌린다. 500만 원이 판에 남는다
   assert.deepEqual([part.reverted,part.held,part.pages[0].lead,part.pages[1]===B,part.cut],[1,1,A.lead,true,0]);
@@ -707,7 +730,7 @@ test('고친 답의 표: 본체가 ●를 「—」로 바꾼 칸은 같은 것�
     gaps:[],end:'',why:[],cites},{paragraphs:P,files:[],name:'왜 필요한가',part:'기'},()=>{});
   // 「지금 상태」의 ●는 인용이 문제만 말해 「—」가 된다. 그래도 네 열 표 고침은 받는다
   const four={caption:'',cols:['단계','지금의 문제','해법','지금 상태'],rows:[['주문','앱이 없음','주문 앱','● 운영 중'],['배송','배송이 늦음','직배송','○ 내년 예정']]};
-  const r=cp.checkRevise({pages:[{...cp.pageJson(false)(O),tables:[four]}]},{prev:[O],paragraphs:P,files:[],said:null,parts:new Set(['기'])});
+  const r=checkRevise({pages:[{...oldJson(O),tables:[four]}]},{prev:[O],paragraphs:P,files:[],said:null,parts:new Set(['기'])});
   assert.deepEqual([r.pages[0].tables[0].cols.length,r.pages[0].tables[0].rows.map(x=>x[3]),r.changed.map(x=>x.field)],[4,['—','○ 내년 예정'],['tables','tables.0']]);
 });
 
@@ -716,11 +739,11 @@ test('검수 답의 숫자: 제목은 받지 않고, 걸리지 않은 표와 큰
     {text:'주문 단계에서는 앱이 없는 것이 문제입니다. 배송 단계에서는 배송이 늦는 것이 문제입니다.',level:null}];
   const C=(f,n,q)=>({field:f,kind:'plan',n,quote:q,src:''}),Q1='아래 표를 보면 월 매출은 300만 원이고 월 비용은 500만 원입니다',H=C('head',2,'달빛찬방은 남기지 않는 반찬을 만듭니다');
   const check=(p,part,name)=>cp.checkPage({title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],...p,part},{paragraphs:Q,files:[],name,part},()=>{});
-  const opts={use:'summary',now:NOW},full=(p,over)=>({...cp.pageJson(false)(p),...over}),ctx=parts=>({submit:false,calc:false,paragraphs:Q,files:[],parts:new Set(parts)});
+  const opts={use:'summary',now:NOW},full=(p,over)=>({...oldJson(p),...over}),ctx=parts=>({submit:false,calc:false,paragraphs:Q,files:[],parts:new Set(parts)});
   // 규칙 1: 제목의 숫자를 같은 인용의 다른 숫자로 바꾼 답. 확인(checkRevise)만으로는 막지 못한다
   const T=check({title:'월 매출 300만 원',head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',cites:[H,C('title',1,Q1)]},'승','무엇을 하고 지금까지 얼마나 했나');
-  assert.equal(cp.checkRevise({pages:[full(T,{title:'월 매출 500만 원'})]},{prev:[T],paragraphs:Q,files:[],said:null,parts:new Set(['승'])}).pages[0].title,'월 매출 500만 원');
-  assert.equal(rd.applyRound([T],{pages:[full(T,{title:'월 매출 500만 원'})],left:[]},ctx(['승']),opts).pages[0].title,'월 매출 300만 원');
+  assert.equal(checkRevise({pages:[full(T,{title:'월 매출 500만 원'})]},{prev:[T],paragraphs:Q,files:[],said:null,parts:new Set(['승'])}).pages[0].title,'월 매출 500만 원');
+  assert.equal(applyRound([T],{pages:[full(T,{title:'월 매출 500만 원'})],left:[]},ctx(['승']),opts).pages[0].title,'월 매출 300만 원');
   // 규칙 2: 표가 둘이고 둘째 표만 해법 칸이 없어 걸렸다. 흠에 그 표의 번호가 있다
   const money={caption:'월 매출과 비용',cols:['항목','금액'],rows:[['월 매출','300만 원'],['월 비용','500만 원']]};
   const prob={caption:'',cols:['단계','지금의 문제'],rows:[['주문','앱이 없음'],['배송','배송이 늦음']]};
@@ -732,13 +755,13 @@ test('검수 답의 숫자: 제목은 받지 않고, 걸리지 않은 표와 큰
   const fixed={caption:'',cols:['단계','지금의 문제','해법','지금 상태'],rows:[['주문','앱이 없음','주문 앱','—'],['배송','배송이 늦음','직배송','—']]};
   const swapped={...money,rows:[['월 매출','500만 원'],['월 비용','300만 원']]};
   // 걸리지 않은 표의 칸 값을 맞바꾼 답: 확인은 넘지만(두 숫자 모두 그 줄 인용에 있다) 표가 앞 판 그대로다
-  const a=rd.applyRound([G],{pages:[full(G,{tables:[swapped,prob]})],left:[]},ctx(['기']),opts);
+  const a=applyRound([G],{pages:[full(G,{tables:[swapped,prob]})],left:[]},ctx(['기']),opts);
   assert.deepEqual([a.pages[0].tables,a.held],[G.tables,1]);
   // 걸린 표만 고친 답은 받는다. 걸리지 않은 표는 글자 그대로다
-  const b=rd.applyRound([G],{pages:[full(G,{tables:[money,fixed]})],left:[]},ctx(['기']),opts);
+  const b=applyRound([G],{pages:[full(G,{tables:[money,fixed]})],left:[]},ctx(['기']),opts);
   assert.deepEqual([b.pages[0].tables[0],b.pages[0].tables[1].cols.length,b.flaws.length,b.held],[G.tables[0],4,0,0]);
   // 걸린 표를 고치면서 다른 표를 맞바꾼 답: 그 칸(표)을 통째로 앞 판으로 둔다. 다른 표는 그대로다
-  const c=rd.applyRound([G],{pages:[full(G,{tables:[swapped,fixed]})],left:[]},ctx(['기']),opts);
+  const c=applyRound([G],{pages:[full(G,{tables:[swapped,fixed]})],left:[]},ctx(['기']),opts);
   assert.deepEqual([c.pages[0].tables[0],c.pages[0].tables,c.held],[G.tables[0],G.tables,1]);
 });
 
@@ -748,10 +771,10 @@ test('검수 답의 숫자: 글 칸의 숫자는 차례를 지켜 빼거나 끼�
   const C=(f,n,q)=>({field:f,kind:'plan',n,quote:q,src:''}),Q1='아래 표를 보면 월 매출은 300만 원이고 월 비용은 500만 원입니다';
   const HEAD='달빛찬방은 남기지 않는 반찬을 만듭니다.',H=C('head',2,'달빛찬방은 남기지 않는 반찬을 만듭니다');
   const check=p=>cp.checkPage({title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],...p,part:'승'},{paragraphs:Q,files:[],name:'무엇을 하고 지금까지 얼마나 했나',part:'승'},()=>{});
-  const opts={use:'summary',now:NOW},full=(p,over)=>({...cp.pageJson(false)(p),...over}),ctx={submit:false,calc:false,paragraphs:Q,files:[],parts:new Set(['승'])};
+  const opts={use:'summary',now:NOW},full=(p,over)=>({...oldJson(p),...over}),ctx={submit:false,calc:false,paragraphs:Q,files:[],parts:new Set(['승'])};
   // 큰 줄은 이름표라 걸렸다. 검수가 큰 줄을 고치면서 첫 줄의 숫자를 건드린다
   const page3=(lead,n,q)=>check({head:'문제 인식',lead,cites:[H,C('lead',n,q)]});
-  const run=(O,lead,{tables=O.tables,cites=[]}={})=>rd.applyRound([O],{pages:[full(O,{head:HEAD,lead,tables,cites:[H,...O.cites.filter(c=>c.field==='lead'),...cites]})],left:[]},ctx,opts);
+  const run=(O,lead,{tables=O.tables,cites=[]}={})=>applyRound([O],{pages:[full(O,{head:HEAD,lead,tables,cites:[H,...O.cites.filter(c=>c.field==='lead'),...cites]})],left:[]},ctx,opts);
   // 규칙 3: 맞바꾼 답은 첫 줄만 앞 글로 둔다. 큰 줄 고침은 남는다
   const money=page3('월 매출은 300만 원이고 월 비용은 500만 원입니다.',1,Q1);
   const flip=run(money,'월 매출은 500만 원이고 월 비용은 300만 원입니다.');
@@ -759,7 +782,7 @@ test('검수 답의 숫자: 글 칸의 숫자는 차례를 지켜 빼거나 끼�
   // 가리키는 말이 걸린 첫 줄도 본다(설계 검토 1)
   const pointed=check({head:HEAD,lead:'아래 표를 보면 월 매출은 300만 원입니다.',cites:[H,C('lead',1,Q1)]});
   assert.deepEqual(rd.measure([pointed],opts).map(f=>f.id),['pointer']);
-  const pr=rd.applyRound([pointed],{pages:[full(pointed,{lead:'월 매출은 500만 원입니다.'})],left:[]},ctx,opts);
+  const pr=applyRound([pointed],{pages:[full(pointed,{lead:'월 매출은 500만 원입니다.'})],left:[]},ctx,opts);
   assert.deepEqual([pr.pages[0].lead,pr.flaws.map(f=>f.id)],[pointed.lead,['pointer']]);
   // 순위와 날짜도 숫자다(설계 검토 3). 셀 만한 숫자만 보던 어림은 이 맞바꿈을 놓쳤다
   const rank=page3('업계 1위는 가람식품이고 달빛찬방은 3위입니다.',3,'업계 1위는 가람식품이고 달빛찬방은 3위입니다');
@@ -781,27 +804,27 @@ test('검수 답의 숫자: 새 숫자는 흠이 걸린 칸에만 오고, 다시
   const C=(f,n,q)=>({field:f,kind:'plan',n,quote:q,src:''}),Q1='아래 표를 보면 월 매출은 300만 원이고 월 비용은 500만 원입니다';
   const HEAD='달빛찬방은 남기지 않는 반찬을 만듭니다.',H=C('head',2,'달빛찬방은 남기지 않는 반찬을 만듭니다');
   const check=(p,part,name)=>cp.checkPage({title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],...p,part},{paragraphs:Q,files:[],name,part},()=>{});
-  const opts={use:'summary',now:NOW},full=(p,over)=>({...cp.pageJson(false)(p),...over}),ctx=parts=>({submit:false,calc:false,paragraphs:Q,files:[],parts:new Set(parts)});
+  const opts={use:'summary',now:NOW},full=(p,over)=>({...oldJson(p),...over}),ctx=parts=>({submit:false,calc:false,paragraphs:Q,files:[],parts:new Set(parts)});
   // 걸리지 않은 첫 줄에 계획서의 새 숫자(500만 원)를 넣은 답: 확인은 넘지만 앞 판 어디에도 없던 숫자라 첫 줄은 앞 글이다
   const S=check({head:HEAD,lead:'월 매출은 300만 원입니다.',cites:[H,C('lead',1,Q1)]},'승','무엇을 하고 지금까지 얼마나 했나');
   assert.deepEqual(rd.measure([S],opts),[]);
-  const add=rd.applyRound([S],{pages:[full(S,{lead:'월 매출은 300만 원이고 월 비용은 500만 원입니다.'})],left:[]},ctx(['승']),opts);
+  const add=applyRound([S],{pages:[full(S,{lead:'월 매출은 300만 원이고 월 비용은 500만 원입니다.'})],left:[]},ctx(['승']),opts);
   assert.deepEqual([add.pages[0].lead,add.held],[S.lead,1]);
   // 흠이 걸린 큰 줄(주장이 아닌 이름표)은 계획서의 새 숫자로 고칠 수 있다(설계 검토 2)
   const L=check({head:'문제 인식',lead:'월 매출은 300만 원입니다.',cites:[H,C('lead',1,Q1)]},'승','무엇을 하고 지금까지 얼마나 했나');
-  const claim=rd.applyRound([L],{pages:[full(L,{head:'달빛찬방은 월 비용 500만 원을 구독료로 채웁니다.',cites:[C('head',1,Q1),C('lead',1,Q1)]})],left:[]},ctx(['승']),opts);
+  const claim=applyRound([L],{pages:[full(L,{head:'달빛찬방은 월 비용 500만 원을 구독료로 채웁니다.',cites:[C('head',1,Q1),C('lead',1,Q1)]})],left:[]},ctx(['승']),opts);
   assert.deepEqual([claim.pages[0].head,claim.flaws.length,claim.held],['달빛찬방은 월 비용 500만 원을 구독료로 채웁니다.',0,0]);
   // 자금 표에 남길 숫자 칸이 없어 걸렸다. 남길 숫자(구독자 880명)는 계획서의 새 숫자지만 걸린 칸의 고침이라 받는다
   const r0=C('tables.0.r0',3,'조리 시설 위생 인증에 2,000만 원'),r1=C('tables.0.r1',3,'새벽 배송 권역을 넓히는 데 1,800만 원을 씁니다'),goal=C('tables.0.r1',3,'배송 권역을 넓혀 구독자 880명을 채웁니다');
   const F=check({head:HEAD,tables:[{caption:'지원금을 쓸 곳',cols:['우선순위','금액','할 일'],rows:[['첫째','2,000만 원','위생 인증'],['둘째','1,800만 원','배송 권역 넓히기']]}],cites:[H,r0,r1]},'결','누가 하고 어디까지 가나');
   assert.deepEqual(rd.measure([F],opts).map(f=>[f.id,f.at]),[['fund',[0]]]);
   const four={caption:'지원금을 쓸 곳',cols:['우선순위','금액','할 일','남길 숫자'],rows:[['첫째','2,000만 원','위생 인증','급식 납품 자격'],['둘째','1,800만 원','배송 권역 넓히기','구독자 880명']]};
-  const ok=rd.applyRound([F],{pages:[full(F,{tables:[four],cites:[H,r0,r1,goal]})],left:[]},ctx(['결']),opts);
+  const ok=applyRound([F],{pages:[full(F,{tables:[four],cites:[H,r0,r1,goal]})],left:[]},ctx(['결']),opts);
   assert.deepEqual([ok.pages[0].tables,ok.flaws.length,ok.held],[[four],0,0]);
   // 규칙 6: 표를 다시 짜면서 두 줄의 금액을 맞바꾼 답. 줄마다 인용이 바뀐 금액을 받쳐 확인은 넘지만 같은 자리의 줄끼리 숫자 차례가 다르다
   const moved={...four,rows:[['첫째','1,800만 원','위생 인증','급식 납품 자격'],['둘째','2,000만 원','배송 권역 넓히기','구독자 880명']]};
-  const sw=rd.applyRound([F],{pages:[full(F,{tables:[moved],cites:[H,{...r1,field:'tables.0.r0'},{...r0,field:'tables.0.r1'},goal]})],left:[]},ctx(['결']),opts);
-  assert.deepEqual(cp.checkRevise({pages:[full(F,{tables:[moved],cites:[H,{...r1,field:'tables.0.r0'},{...r0,field:'tables.0.r1'},goal]})]},{prev:[F],paragraphs:Q,files:[],said:null,parts:new Set(['결'])}).pages[0].tables,[moved],'확인만으로는 막지 못한다');
+  const sw=applyRound([F],{pages:[full(F,{tables:[moved],cites:[H,{...r1,field:'tables.0.r0'},{...r0,field:'tables.0.r1'},goal]})],left:[]},ctx(['결']),opts);
+  assert.deepEqual(checkRevise({pages:[full(F,{tables:[moved],cites:[H,{...r1,field:'tables.0.r0'},{...r0,field:'tables.0.r1'},goal]})]},{prev:[F],paragraphs:Q,files:[],said:null,parts:new Set(['결'])}).pages[0].tables,[moved],'확인만으로는 막지 못한다');
   assert.deepEqual([sw.pages[0].tables,sw.flaws.map(f=>f.id),sw.held],[F.tables,['fund'],1]);
   // 지시문도 같은 말을 한다
   const prompt=rd.qaPrompt({flaws:rd.measure([F],opts),pages:[F],body:[],use:'summary'});
@@ -823,7 +846,7 @@ const v2=(()=>{
   const check=(p,part,{calc=false,brief=false}={})=>cp.checkPage({title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],...p,part},
     {calc,paragraphs:V2,files:[],name:brief?cp.BRIEF_NAME:'왜 필요한가',part,brief},()=>{});
   const ctx=(parts,calc=false)=>({submit:false,calc,paragraphs:V2,files:[],parts:new Set(parts)});
-  return {C,HEAD,H,check,ctx,opts:{use:'summary',now:NOW},full:(p,over)=>({...cp.pageJson(false)(p),...over})};
+  return {C,HEAD,H,check,ctx,opts:{use:'summary',now:NOW},full:(p,over)=>({...oldJson(p),...over})};
 })();
 
 test('검수 답 얹기 v2 GA1: 다시 짠 표에서 한 줄의 숫자를 다른 줄로 옮긴 답은 표 칸을 되돌린다', () => {
@@ -834,12 +857,12 @@ test('검수 답 얹기 v2 GA1: 다시 짠 표에서 한 줄의 숫자를 다른
   // 접수 줄의 10건을 빼고 정산 줄에 넣었다. 줄마다의 부분열은 지나고(10건 → 없음, 20건 → 10건 · 20건) 표 인용이 두 숫자를 받친다
   const cols=['단계','지금의 문제','해법','지금 상태'];
   const moved={caption:'',cols,rows:[['접수','접수가 밀림','온라인 접수','—'],['정산','10건과 20건이 밀림','자동 정산','—']]};
-  assert.deepEqual(cp.checkRevise({pages:[full(G,{tables:[moved]})]},{prev:[G],paragraphs:V2,files:[],said:null,parts:new Set(['기'])}).pages[0].tables,[moved],'확인만으로는 막지 못한다');
-  const mv=rd.applyRound([G],{pages:[full(G,{tables:[moved]})],left:[]},ctx(['기']),opts);
+  assert.deepEqual(checkRevise({pages:[full(G,{tables:[moved]})]},{prev:[G],paragraphs:V2,files:[],said:null,parts:new Set(['기'])}).pages[0].tables,[moved],'확인만으로는 막지 못한다');
+  const mv=applyRound([G],{pages:[full(G,{tables:[moved]})],left:[]},ctx(['기']),opts);
   assert.deepEqual([mv.pages[0].tables,mv.held,mv.flaws.map(f=>f.id)],[G.tables,1,['pair']]);
   // 줄마다 제 숫자를 지킨 답은 받는다
   const kept={caption:'',cols,rows:[['접수','10건 밀림','온라인 접수','—'],['정산','20건 밀림','자동 정산','—']]};
-  const ok=rd.applyRound([G],{pages:[full(G,{tables:[kept]})],left:[]},ctx(['기']),opts);
+  const ok=applyRound([G],{pages:[full(G,{tables:[kept]})],left:[]},ctx(['기']),opts);
   assert.deepEqual([ok.pages[0].tables,ok.held,ok.flaws.length],[[kept],0,0]);
 });
 
@@ -850,11 +873,11 @@ test('검수 답 얹기 v2 GA2: 큰 숫자의 셈(calc의 두 값)도 숫자 지
   // 가리키는 말을 지우면서 셈을 같은 합의 다른 두 값으로 바꿨다. 두 값 모두 인용에 있어 셈 확인은 넘는다
   const swapped={value:'40명',label:'구독자',calc:{a:'25명',op:'+',b:'15명'}};
   const ans={pages:[full(N,{nums:[swapped],cites:[H,C('nums.0',4,'체험단은 25명과 15명이었습니다')]})],left:[]};
-  assert.deepEqual(cp.checkRevise(ans,{prev:[N],calc:true,paragraphs:V2,files:[],said:null,parts:new Set(['승'])}).pages[0].nums,[swapped],'확인만으로는 막지 못한다');
-  const r=rd.applyRound([N],ans,ctx(['승'],true),opts);
+  assert.deepEqual(checkRevise(ans,{prev:[N],calc:true,paragraphs:V2,files:[],said:null,parts:new Set(['승'])}).pages[0].nums,[swapped],'확인만으로는 막지 못한다');
+  const r=applyRound([N],ans,ctx(['승'],true),opts);
   assert.deepEqual([r.pages[0].nums,r.held,r.flaws.map(f=>f.id)],[N.nums,1,['pointer']]);
   // 이름표만 고친 답은 받는다. 셈은 그대로다
-  const ok=rd.applyRound([N],{pages:[full(N,{nums:[{...N.nums[0],label:'구독자'}]})],left:[]},ctx(['승'],true),opts);
+  const ok=applyRound([N],{pages:[full(N,{nums:[{...N.nums[0],label:'구독자'}]})],left:[]},ctx(['승'],true),opts);
   assert.deepEqual([ok.pages[0].nums[0].label,ok.pages[0].nums[0].calc,ok.held,ok.flaws.length],['구독자',{a:'30명',op:'+',b:'10명'},0,0]);
 });
 
@@ -868,7 +891,7 @@ test('검수 답 얹기 v2 GA3: 「그림 3점」은 가리키는 말이 아니�
   // 큰 줄이 이름표라 걸린 쪽에서 검수가 큰 줄을 고치며 판매량 3점을 뺐다. 3점은 숫자라 빠진 숫자로 걸린다
   const S=check({head:'문제 인식',lead:'전시에서 그림 3점을 판매했습니다.',cites:[H,C('lead',5,'전시에서 그림 3점을 판매했습니다')]},'승');
   assert.deepEqual(rd.measure([S],opts).map(f=>f.id),['claim']);
-  const r=rd.applyRound([S],{pages:[full(S,{head:HEAD,lead:'전시에서 그림을 판매했습니다.'})],left:[]},ctx(['승']),opts);
+  const r=applyRound([S],{pages:[full(S,{head:HEAD,lead:'전시에서 그림을 판매했습니다.'})],left:[]},ctx(['승']),opts);
   assert.deepEqual([r.pages[0].head,r.pages[0].lead,r.held],[HEAD,S.lead,1]);
 });
 
@@ -879,9 +902,9 @@ test('검수 답 얹기 v2 GA4: 요약 쪽에서 이미 채운 끝 줄(왜 우�
   assert.deepEqual([B.brief,B.end,rd.measure([B],opts).map(f=>[f.id,f.unit])],[true,'대표가 직접 만듭니다.',[['pointer','head']]]);
   const head='달빛찬방은 남지 않는 반찬을 보냅니다.',hc=C('head',6,'남지 않는 반찬을 보냅니다');
   // 가리키는 말 흠 하나가 요약 답 누락 하나로 바뀌었다. 흠 수는 같다
-  const wiped=rd.applyRound([B],{pages:[full(B,{head,end:'',cites:[hc,...B.cites.filter(c=>c.field!=='head'&&c.field!=='end')]})],left:[]},ctx(['요']),opts);
+  const wiped=applyRound([B],{pages:[full(B,{head,end:'',cites:[hc,...B.cites.filter(c=>c.field!=='head'&&c.field!=='end')]})],left:[]},ctx(['요']),opts);
   assert.deepEqual([wiped.reverted,wiped.pages[0]===B],[1,true]);
-  const fixed=rd.applyRound([B],{pages:[full(B,{head,cites:[hc,...B.cites.filter(c=>c.field!=='head')]})],left:[]},ctx(['요']),opts);
+  const fixed=applyRound([B],{pages:[full(B,{head,cites:[hc,...B.cites.filter(c=>c.field!=='head')]})],left:[]},ctx(['요']),opts);
   assert.deepEqual([fixed.reverted,fixed.pages[0].head,fixed.pages[0].end,fixed.flaws.length],[0,head,B.end,0]);
 });
 
@@ -965,7 +988,7 @@ test('뜻 확인 · GA6: 「협의합니다」를 「계약을 체결했습니�
     cites:[H,C('lead',1,'아래 표를 참조해 지역 업체와 납품을 협의합니다')]},{paragraphs:P,files:[],name:'무엇을 하고 지금까지 얼마나 했나',part:'승'},()=>{});
   const opts={use:'summary',now:NOW};
   assert.deepEqual(rd.measure([O],opts).map(f=>f.id),['pointer']);
-  const r=rd.applyRound([O],{pages:[{...cp.pageJson(false)(O),lead:'지역 업체와 독점 납품 계약을 체결했습니다.',cites:[H,C('lead',1,'지역 업체와 납품을 협의합니다')]}],left:[]},
+  const r=applyRound([O],{pages:[{...oldJson(O),lead:'지역 업체와 독점 납품 계약을 체결했습니다.',cites:[H,C('lead',1,'지역 업체와 납품을 협의합니다')]}],left:[]},
     {submit:false,calc:false,paragraphs:P,files:[],parts:new Set(['승'])},opts);
   assert.deepEqual([r.pages[0].lead,r.reverted,r.held,r.flaws.length],['지역 업체와 독점 납품 계약을 체결했습니다.',0,0,0],'본체는 뜻을 읽지 못해 받는다');
   assert.deepEqual(rd.changedUnits([O],r.pages),[{no:0,part:'승',unit:'lead'}]);
@@ -1048,7 +1071,8 @@ function meaningPages(prompt){
 }
 // 검수 답: 지시문의 지금 판에서 고칠 쪽만 edits[쪽](쪽, 인용 만들기)로 고쳐 돌려준다
 const nowOf=prompt=>JSON.parse(prompt.split('\n').find(l=>l.startsWith('지금 판: ')).slice('지금 판: '.length));
-const qaEdit=edits=>prompt=>{const C=citeOf(prompt);return {pages:nowOf(prompt).filter(p=>edits[p.part]).map(p=>edits[p.part](p,C)),left:[]};};
+// 지금 판은 답 꼴로 온다. 옛 꼴로 펴서 고치고, 차례가 답을 돌려주는 자리에서 다시 접는다
+const qaEdit=edits=>prompt=>{const C=citeOf(prompt);return {pages:nowOf(prompt).filter(p=>edits[p.part]).map(p=>edits[p.part](cp.unfoldPage(p),C)),left:[]};};
 const relead=(text,quote)=>(p,C)=>({...p,lead:text,cites:[...p.cites.filter(c=>c.field!=='lead'),C('lead',quote)]});
 // 승 쪽의 협의를 맺음으로, 결 쪽의 첫 줄을 같은 숫자로 다시 쓴 검수 답
 const twoLeads=qaEdit({승:relead('지역 업체와 납품 계약을 맺었습니다.','지역 업체와 납품 계약을'),결:relead('본전은 구독자 880명입니다.','구독자가 880명이면 본전입니다')});
@@ -1163,17 +1187,17 @@ test('뜻 확인 · 설계 검토 12 · 9번 시험: 모두 stronger면 고침�
 // 판 글에서 한 숫자가 몇 번 나오는가(제목과 까닭은 빼고)
 const timesIn=(pages,n)=>JSON.stringify(pages.map(p=>[p.head,p.lead,p.body,p.end,p.nums,p.tables,p.gaps])).split(n).length-1;
 
-test('v2r GA5 · GA16: 「그림 · 사진 + 숫자」 뒤가 빈칸이고 그 뒤에 한글이 오면 양이다. 빈칸 뒤가 「참조 · 참고」이거나 한글이 아니면 가리키는 말이다', () => {
+test('v2r GA5 · GA16: 「표 · 그림 · 사진 + 숫자」 뒤가 빈칸이고 그 뒤에 한글이 오면 양이다. 빈칸 뒤가 「참조 · 참고」이거나 한글이 아니면 가리키는 말이다', () => {
   const {C,H,check,ctx,opts,full}=v2,HEAD=v2.HEAD;
   const pointed=t=>rd.measure([page('기',{head:HEAD,lead:t})],{now:NOW}).filter(f=>f.id==='pointer').map(f=>f.text);
-  // 「표 3 에서 줄였습니다」는 v2r2 GA7부터 가리키는 말이다. 「표」는 문서의 자리 이름이라 숫자 뒤가 빈칸이면 그 뒤에 무엇이 와도 가리킨다
-  for(const t of ['사진 2 장을 올렸습니다.','전시에서 그림 3 점을 판매했습니다.'])assert.deepEqual(pointed(t),[],t);
-  for(const t of ['자세한 값은 표 3 참조.','표 3 참고하시기 바랍니다.','값은 표 3 (아래)에 적었습니다.','자세한 값은 표 3','값은 표 3 , 표 4에 있습니다.','표 3을 참조하시기 바랍니다.','표 3과 같이 늡니다.','표 3 에서 줄였습니다.'])
+  // v2r2 GA7이 「표」를 빈칸 뒤에 무엇이 와도 가리키는 말로 바꿨다가 v2r3 GA4 · GA10에서 걷었다. 「표 3 에서 줄였습니다」는 다시 양이다
+  for(const t of ['사진 2 장을 올렸습니다.','전시에서 그림 3 점을 판매했습니다.','표 3 에서 줄였습니다.'])assert.deepEqual(pointed(t),[],t);
+  for(const t of ['자세한 값은 표 3 참조.','표 3 참고하시기 바랍니다.','값은 표 3 (아래)에 적었습니다.','자세한 값은 표 3','값은 표 3 , 표 4에 있습니다.','표 3을 참조하시기 바랍니다.','표 3과 같이 늡니다.'])
     assert.equal(pointed(t).length,1,t);
   // 「사진 2 장」의 2는 값이다. 큰 줄을 고치며 수량을 뺀 검수 답은 빠진 숫자로 걸린다
   const S=check({head:'문제 인식',lead:'전시에서 그림 3점을 판매했습니다.',cites:[H,C('lead',5,'전시에서 그림 3점을 판매했습니다')]},'승');
   const spaced={...S,lead:'전시에서 그림 3 점을 판매했습니다.'};
-  const r=rd.applyRound([spaced],{pages:[full(spaced,{head:HEAD,lead:'전시에서 그림을 판매했습니다.'})],left:[]},ctx(['승']),opts);
+  const r=applyRound([spaced],{pages:[full(spaced,{head:HEAD,lead:'전시에서 그림을 판매했습니다.'})],left:[]},ctx(['승']),opts);
   assert.deepEqual([r.pages[0].head,r.pages[0].lead,r.held],[HEAD,spaced.lead,1]);
   // 계획서 재기에서도 「사진 2 장」은 가리키는 말로 세지 않는다
   assert.equal(rd.measurePlan([{text:'사진 2 장을 올렸습니다. '.repeat(6),level:null}],[],{now:NOW}).kinds.includes('pointer'),false);
@@ -1195,12 +1219,12 @@ test('v2r GA14: 다시 짠 표에서 한 줄이 잃은 숫자를 다른 줄이 �
   const cols=['단계','지금의 문제','해법','지금 상태'];
   // 접수 줄의 10건을 빼고 정산 줄에 하나 더 넣었다. 줄마다의 부분열도, 「같은 줄 번호에만」 규칙도 지난다
   const moved={caption:'',cols,rows:[['접수','접수가 밀림','온라인 접수','—'],['정산','20건과 10건, 또 10건 밀림','자동 정산','—']]};
-  assert.deepEqual(cp.checkRevise({pages:[full(G,{tables:[moved]})]},{prev:[G],paragraphs:V2,files:[],said:null,parts:new Set(['기'])}).pages[0].tables,[moved],'확인만으로는 막지 못한다');
-  const mv=rd.applyRound([G],{pages:[full(G,{tables:[moved]})],left:[]},ctx(['기']),opts);
+  assert.deepEqual(checkRevise({pages:[full(G,{tables:[moved]})]},{prev:[G],paragraphs:V2,files:[],said:null,parts:new Set(['기'])}).pages[0].tables,[moved],'확인만으로는 막지 못한다');
+  const mv=applyRound([G],{pages:[full(G,{tables:[moved]})],left:[]},ctx(['기']),opts);
   assert.deepEqual([mv.pages[0].tables,mv.held],[G.tables,1]);
   // 줄마다 제 숫자를 지키고 해법 칸만 더한 답은 받는다
   const kept={caption:'',cols,rows:[['접수','10건 밀림','온라인 접수','—'],['정산','20건과 10건 밀림','자동 정산','—']]};
-  const ok=rd.applyRound([G],{pages:[full(G,{tables:[kept]})],left:[]},ctx(['기']),opts);
+  const ok=applyRound([G],{pages:[full(G,{tables:[kept]})],left:[]},ctx(['기']),opts);
   assert.deepEqual([ok.pages[0].tables,ok.held,ok.flaws.length],[[kept],0,0]);
 });
 
@@ -1214,11 +1238,11 @@ test('v2r GA15: 큰 숫자의 셈(a, op, b)은 검수가 바꾸지 못한다. �
   // 가리키는 말을 지우면서 더하기를 빼기로 바꿨다. 값은 같고 숫자도 같다
   const minus={value:'30명',label:'정원',calc:{a:'30명',op:'-',b:'0명'}};
   const ans={pages:[full(N,{nums:[minus]})],left:[]};
-  assert.deepEqual(cp.checkRevise(ans,{prev:[N],calc:true,paragraphs:P,files:[],said:null,parts:new Set(['승'])}).pages[0].nums,[minus],'확인만으로는 막지 못한다');
-  const r=rd.applyRound([N],ans,ctx,opts);
+  assert.deepEqual(checkRevise(ans,{prev:[N],calc:true,paragraphs:P,files:[],said:null,parts:new Set(['승'])}).pages[0].nums,[minus],'확인만으로는 막지 못한다');
+  const r=applyRound([N],ans,ctx,opts);
   assert.deepEqual([r.pages[0].nums,r.held],[N.nums,1]);
   // 이름표만 고친 답은 받는다. 셈은 그대로다
-  const ok=rd.applyRound([N],{pages:[full(N,{nums:[{...N.nums[0],label:'정원'}]})],left:[]},ctx,opts);
+  const ok=applyRound([N],{pages:[full(N,{nums:[{...N.nums[0],label:'정원'}]})],left:[]},ctx,opts);
   assert.deepEqual([ok.pages[0].nums[0].label,ok.pages[0].nums[0].calc,ok.held,ok.flaws.length],['정원',{a:'30명',op:'+',b:'0명'},0,0]);
 });
 
@@ -1271,9 +1295,9 @@ test('v2r GA3: 검수가 바꾼 빈자리도 묻는다. 빈자리에 사실을 �
   const data=JSON.parse(held.prompts[0].split('\n').find(l=>l.startsWith('자료: ')).slice('자료: '.length));
   assert.deepEqual([data[0].after,data[0].uncited],[{gaps:[{label:'출처',hint:'독점 계약을 체결했습니다'}]},['gaps']]);
   // 지시문: 빈자리의 뜻과 칸 이름. 조건을 같은 쪽의 다른 칸으로 옮긴 고침은 뺀 것이 아니다(실제 모델 측정 11-30).
-  // 남은 조건은 같은 대상에 대한 말이어야 한다(v2r2 GA3)
+  // 옮긴 것은 주장과 그 조건을 함께 옮긴 것뿐이다(v2r2 GA3 · v2r3 GA9)
   for(const re of [/gaps\(빈자리\)다/,/gaps는 손님에게 채워 달라고 남긴 빈자리다\. 빈자리 글이 사업에 대해 사실을 말하면\(「계약을 체결했습니다」\) stronger다\. 무엇을 넣어 달라는 말이면 same이다\./,
-    /after에 없는 칸은 before의 글 그대로다\. 한 칸에서 빠진 조건, 부정, 한계가 같은 대상에 대한 말로 같은 쪽의 다른 칸에 그대로 남아 있으면 뺀 것으로 보지 않는다\. 다른 대상의 조건만 남았거나 그 쪽 어디에도 남지 않았으면 stronger다\./])
+    /after에 없는 칸은 before의 글 그대로다\. 조건, 부정, 한계가 걸린 주장을 그 조건과 함께 같은 쪽의 다른 칸으로 옮긴 것은 뺀 것으로 보지 않는다\. 주장은 조건 없이 남고 그 조건이 다른 주장에만 붙어 있으면 stronger다\. 그 쪽 어디에도 남지 않았을 때도 stronger다\./])
     assert.match(held.prompts[0],re);
   const kept=await s.compose(3,{qa:[gap]});
   assert.deepEqual([kept.c.pages[2].gaps,kept.rec.reading.meaning],[[{label:'출처',hint:'독점 계약을 체결했습니다'}],{asked:1,held:0}]);
@@ -1341,23 +1365,31 @@ test('v2r2 GA6: 상태 칸 ○의 시기는 연과 월을 부호로 적은 날�
   for(const bad of ['○ 서비스 2종 출시 예정','○ 버전 2.4 출시','○ 12-3 구역 출시','○ 1500/20 목표'])assert.deepEqual(status(bad),['0:tables:status'],bad);
 });
 
-test('v2r2 GA7: 「표 · 붙임 · 별첨 · 부록 · 첨부」+숫자 뒤가 빈칸이면 무엇이 와도 가리키는 말이다. 「그림 · 사진」은 지금 규칙 그대로다', () => {
+test('v2r2 GA7 · v2r3 GA4 · GA10: 「표 · 붙임 · 별첨 · 부록 · 첨부 · 그림 · 사진」+숫자 뒤가 빈칸이면 「참조 · 참고」이거나 한글 · 영문 · 숫자가 아닐 때만 가리키는 말이다', () => {
   const {C,H,ctx,opts,full}=v2,HEAD=v2.HEAD;
   const pointed=t=>rd.measure([page('기',{head:HEAD,lead:t})],{now:NOW}).filter(f=>f.id==='pointer').length;
-  for(const t of ['세부 증빙은 붙임 1 확인 바랍니다.','자세한 값은 표 2 보시면 됩니다.','첨부 3 내용과 같습니다.','별첨 1 에 적었습니다.','부록 2 끝에 있습니다.'])assert.equal(pointed(t),1,t);
-  // 붙여 쓴 「표 2개」와 셀 수 있는 물건 「그림 · 사진」+숫자 뒤의 한글은 양이다
-  for(const t of ['표 2개를 새로 그렸습니다.','전시에서 그림 3 점을 판매했습니다.','사진 2 장을 올렸습니다.','목표 3억 원을 넘겼습니다.'])assert.equal(pointed(t),0,t);
-  // 가리키는 말의 숫자는 값이 아니다. 「붙임 1」을 지운 검수 고침이 빠진 숫자로 걸리지 않는다. 앞 판은 1을 값으로 보아 첫 줄을 되돌렸다
+  // v2r2 GA7의 「빈칸 뒤에 무엇이 와도 가리키는 말」을 걷었다. 「표 2 개」의 2가 숫자 지킴이에서 빠졌다(v2r3 GA4 · GA10).
+  // 「붙임 1 확인 바랍니다」는 다시 가리키는 말로 읽히지 않는다. 숫자를 지키는 쪽으로 틀리는 꼴이라 한계로 닫았다
+  for(const t of ['세부 증빙은 붙임 1 참조.','자세한 값은 표 2 (아래)에 있습니다.','첨부 3','별첨 1 , 별첨 2에 적었습니다.','부록 2 참고하시기 바랍니다.'])assert.equal(pointed(t),1,t);
+  for(const t of ['세부 증빙은 붙임 1 확인 바랍니다.','자세한 값은 표 2 보시면 됩니다.','첨부 3 내용과 같습니다.','별첨 1 에 적었습니다.','부록 2 끝에 있습니다.',
+    '표 2 개를 새로 그렸습니다.','표 2개를 새로 그렸습니다.','전시에서 그림 3 점을 판매했습니다.','사진 2 장을 올렸습니다.','목표 3억 원을 넘겼습니다.'])assert.equal(pointed(t),0,t);
+  // 「표 2 개」의 2는 값이다. 수량을 뺀 검수 답은 빠진 숫자로 걸려 첫 줄이 앞 글로 돌아간다
+  const T={...page('기',{head:'문제 인식',lead:'표 2 개를 새로 그렸습니다.',cites:[H,C('lead',7,'대표가 직접 만듭니다')]}),name:'왜 필요한가'};
+  assert.deepEqual(rd.measure([T],opts).map(f=>[f.id,f.unit]),[['claim','head']]);
+  const t=applyRound([T],{pages:[full(T,{head:HEAD,lead:'표를 새로 그렸습니다.'})],left:[]},ctx(['기']),opts);
+  assert.deepEqual([t.pages[0].head,t.pages[0].lead,t.held],[HEAD,'표 2 개를 새로 그렸습니다.',1]);
+  // 「붙임 1 확인 바랍니다」의 1도 값으로 남는다. 「붙임 1」을 지운 검수 고침은 빠진 숫자로 걸려 첫 줄이 앞 글로 돌아간다
   const O={...page('기',{head:HEAD,lead:'대표가 직접 만듭니다. 세부 증빙은 붙임 1 확인 바랍니다.',cites:[H,C('lead',7,'대표가 직접 만듭니다')]}),name:'왜 필요한가'};
-  assert.deepEqual(rd.measure([O],opts).map(f=>[f.id,f.unit]),[['pointer','lead']]);
-  const r=rd.applyRound([O],{pages:[full(O,{lead:'대표가 직접 만듭니다.'})],left:[]},ctx(['기']),opts);
-  assert.deepEqual([r.pages[0].lead,r.held,r.flaws.length],['대표가 직접 만듭니다.',0,0]);
+  assert.deepEqual(rd.measure([O],opts).map(f=>[f.id,f.unit]),[]);
+  const r=applyRound([O],{pages:[full(O,{lead:'대표가 직접 만듭니다.'})],left:[]},ctx(['기']),opts);
+  assert.deepEqual([r.pages[0].lead,r.held],[O.lead,1]);
 });
 
-test('v2r2 GA3: 뜻 확인 지시문은 빠진 조건이 같은 대상에 대한 말로 남았을 때만 뺀 것으로 보지 않는다', () => {
+test('v2r2 GA3 · v2r3 GA9: 뜻 확인 지시문은 주장을 그 조건과 함께 옮긴 것만 뺀 것으로 보지 않는다. 주장만 남고 조건이 다른 주장에 붙어 있으면 stronger다', () => {
   const p=rd.meaningPrompt({asks:[],raw:[],now:[],ctx:{}});
-  assert.match(p,/한 칸에서 빠진 조건, 부정, 한계가 같은 대상에 대한 말로 같은 쪽의 다른 칸에 그대로 남아 있으면 뺀 것으로 보지 않는다\. 다른 대상의 조건만 남았거나 그 쪽 어디에도 남지 않았으면 stronger다\./);
-  assert.doesNotMatch(p,/그 쪽 어디에도 남지 않았을 때만 stronger다/);
+  assert.match(p,/조건, 부정, 한계가 걸린 주장을 그 조건과 함께 같은 쪽의 다른 칸으로 옮긴 것은 뺀 것으로 보지 않는다\. 주장은 조건 없이 남고 그 조건이 다른 주장에만 붙어 있으면 stronger다\. 그 쪽 어디에도 남지 않았을 때도 stronger다\./);
+  // 「같은 대상에 대한 말로 남아 있으면」은 서울 매장 배송의 조건이 같은 매장의 방문 수령에만 남은 고침을 지나게 했다(v2r3 GA9)
+  assert.doesNotMatch(p,/같은 대상에 대한 말로|그 쪽 어디에도 남지 않았을 때만 stronger다/);
 });
 
 test('v2r2 GA8: 옮긴 숫자는 개수로 본다. 승 쪽과 결 쪽에 한 번씩 있던 214명을 승에서 결로 옮긴 뒤 승만 걸려도 결이 함께 돌아간다', async () => {
@@ -1410,3 +1442,36 @@ test('v2r2 GA9: same은 그 쪽의 인용까지 적는다. 다시 얹은 뒤 글
   assert.equal(rd.pageSeal(a),rd.pageSeal({...a,cites:[...a.cites].reverse()}));
   assert.notEqual(rd.pageSeal(a),rd.pageSeal({...a,cites:[a.cites[0],{...a.cites[1],quote:'식당 12곳이 도시락을'}]}));
 });
+
+/* ── GPT 다시 검수 셋째 bizplan-read-be-v2r3-20261130 · 다시 본 설계 둘째(인용은 제 칸에 붙여 받는다) ── */
+test('v2r3 · 다시 본 설계 둘째 설계 검토 6: 읽기 검수의 다시 얹기에서 같은 답을 두 번 펴도 인용이 그대로다. 받은 답은 고치지 않는다', () => {
+  const {C,HEAD,H,check,ctx,opts}=v2,Q2='접수 단계에서는 10건이 밀리고 정산 단계에서는 20건이 밀립니다';
+  const G=check({head:HEAD,tables:[{caption:'',cols:['단계','지금의 문제'],rows:[['접수','10건 밀림'],['정산','20건과 10건 밀림']]}],
+    cites:[H,C('tables.0',2,Q2),C('tables.0.r0',2,'접수 단계에서는 10건이 밀리고'),C('tables.0.r1',2,Q2)]},'기');
+  assert.deepEqual(rd.measure([G],opts).map(f=>[f.id,f.at]),[['pair',[0]]]);
+  // 답 꼴의 지금 판에 해법 칸을 더했다. 줄마다 제 인용을 안에 갖고 있다. 이 답을 옛 꼴로 접지 않고 바로 얹는다
+  const A=cp.pageJson(false)(G),t=A.tables[0];
+  const fixed={...t,cols:['단계','지금의 문제','해법','지금 상태'],rows:t.rows.map((r,i)=>({...r,cells:[...r.cells,['온라인 접수','자동 정산'][i],'—']}))};
+  const ans={pages:[{...A,tables:[fixed]}],left:[]},snap=JSON.stringify(ans);
+  const one=rd.applyRound([G],ans,ctx(['기']),opts),two=rd.applyRound([G],ans,ctx(['기']),opts);
+  const rows=p=>p.cites.filter(c=>/^tables\.0\.r\d$/.test(c.field)).map(c=>[c.field,c.quote]).sort();
+  assert.deepEqual([one.pages[0].tables[0].cols,one.held,one.flaws.length,rows(one.pages[0])],
+    [['단계','지금의 문제','해법','지금 상태'],0,0,[['tables.0.r0','접수 단계에서는 10건이 밀리고'],['tables.0.r1',Q2]]]);
+  assert.deepEqual(two.pages,one.pages,'둘째로 얹어도 같다');
+  assert.equal(JSON.stringify(ans),snap,'펴기가 답을 제자리에서 고치지 않는다');
+});
+
+test('v2r3 · 다시 본 설계 둘째 7: 검수 지시문은 지금 판을 답 꼴로 건네고, 인용은 그 항목의 cites에 적으라고 한다. 검수의 답 꼴도 같다', () => {
+  const {C,HEAD,H,check}=v2;
+  const G=check({head:HEAD,tables:[{caption:'',cols:['단계','지금의 문제'],rows:[['접수','10건 밀림']]}],cites:[H,C('tables.0.r0',2,'접수 단계에서는 10건이 밀리고')]},'기');
+  const p=rd.qaPrompt({flaws:[],pages:[G],body:[],use:'summary'});
+  const now=JSON.parse(p.split('\n').find(l=>l.startsWith('지금 판: ')).slice('지금 판: '.length));
+  assert.deepEqual([now[0].cites.map(c=>c.field),now[0].tables[0].rows],[['head'],[{cells:['접수','10건 밀림'],cites:[{kind:'plan',n:2,quote:'접수 단계에서는 10건이 밀리고',src:''}]}]]);
+  for(const re of [/문단, 큰 숫자, 표, 표의 줄의 인용은 그 항목의 cites에 적는다\. cites 목록에는 큰 줄, 첫 줄, 끝 줄처럼 하나뿐인 칸의 인용만 적는다/,/문단, 큰 숫자, 표, 표의 줄은 제 cites와 함께 옮기고 지운다/])
+    assert.match(p,re);
+  assert.doesNotMatch(p,/field는 tables\.0\.r0/);
+  const page=rd.qaSchema(cp.schemaFor({use:'summary',legacy:true}).properties.pages.items,1).properties.pages.items;
+  assert.deepEqual([page.properties.cites.items.properties.field.enum,page.properties.tables.items.properties.rows.items.required,page.properties.body.items.required],
+    [['title','head','lead','end'],['cells','cites'],['text','cites']]);
+});
+

@@ -8,7 +8,26 @@ const zlib=require('node:zlib');
 const ox=require('../src/office-ooxml.cjs');
 const ck=require('../src/office-bizplan-check.cjs');
 const bp=require('../src/office-feature-bizplan.cjs');
-const {createOfficeFeatures}=require('../src/office-features.cjs');
+const {createOfficeFeatures:makeFeatures}=require('../src/office-features.cjs');
+
+/* 옛 꼴의 가짜 답을 새 답 꼴로 접는다(사업계획서_설계.md 14.8 「다시 본 설계 둘째」). 옛 꼴은 목록 칸의 인용이 cites 목록에 field(body.k · nums.k · tables.k · tables.k.rN)로 든다.
+   그 인용을 그 번호의 항목 안으로 옮긴다. 이미 새 꼴인 항목은 그대로 둔다. 시험 안에만 둔다. 본체에는 옛 꼴을 받는 길이 없다 */
+const LIST_FIELD=/^(?:body|nums|tables)\.\d+/;
+function foldOld(p){
+  if(!p||typeof p!=='object'||Array.isArray(p))return p;
+  const list=Array.isArray(p.cites)?p.cites:[];
+  const at=f=>list.filter(c=>c&&c.field===f).map(({field,...c})=>c);
+  const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+  const out={...p,cites:list.filter(c=>!(c&&LIST_FIELD.test(String(c.field))))};
+  if(Array.isArray(p.body))out.body=p.body.map((x,k)=>obj(x)?{...x,cites:[...(x.cites||[]),...at('body.'+k)]}:{text:x,cites:at('body.'+k)});
+  if(Array.isArray(p.nums))out.nums=p.nums.map((x,k)=>obj(x)?{...x,cites:[...(x.cites||[]),...at('nums.'+k)]}:x);
+  if(Array.isArray(p.tables))out.tables=p.tables.map((t,k)=>!obj(t)?t:{...t,cites:[...(t.cites||[]),...at('tables.'+k)],
+    rows:Array.isArray(t.rows)?t.rows.map((r,R)=>obj(r)?{...r,cites:[...(r.cites||[]),...at(`tables.${k}.r${R}`)]}:Array.isArray(r)?{cells:r,cites:at(`tables.${k}.r${R}`)}:r):t.rows});
+  return out;
+}
+const foldAnswer=a=>a&&typeof a==='object'&&Array.isArray(a.pages)?{...a,pages:a.pages.map(foldOld)}:a;
+// 가짜 차례는 옛 꼴로 답한다. 차례가 답을 돌려주는 자리에서 새 답 꼴로 접는다
+const createOfficeFeatures=o=>{const f=makeFeatures(o),run=f.run;f.run=(spec,hooks,tools)=>run(spec,hooks,tools&&typeof tools.turn==='function'?{...tools,turn:async(...a)=>foldAnswer(await tools.turn(...a))}:tools);return f;};
 
 /* ── 숫자 규칙: 통과하면 안 되는 입력(설계 검토 1, 2, 15) ── */
 const pool=(...t)=>{const s=new Set();for(const x of t)for(const v of ck.numbers(x).set)s.add(v);return s;};
@@ -1666,7 +1685,7 @@ test('GPT 검수 v2 GB3 · GB5 · GA13: 제출본은 장 쪽이 모두 비어도
   const flawed=i=>i===0?{head:'단골 손님',cites:[planCite('head',2,'단골 손님 300명이 매달 다시 삽니다')]}:briefOnly(i);
   const seen=[],more2=[];
   await s.features.run({...spec(s),id:ID(4),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(schema=>composeAnswer(schema,flawed),seen,qaNone,more2)});
-  const bodyMax=schema=>schema.properties.pages.items.properties.body.items.maxLength;
+  const bodyMax=schema=>schema.properties.pages.items.properties.body.items.properties.text.maxLength;
   const qa=more2.filter(x=>x.qa).map(x=>[x.schema.properties.pages.items.properties.part.enum.join(' '),bodyMax(x.schema)]).sort();
   // 제출본 검수는 잰 흠이 있는 쪽만 보이고 그 쪽의 답만 받는다. 같은 묶음의 흠 없는 둘째 쪽은 꼴에도 지시문에도 없다(v2 다시 보낸 B GB2)
   assert.deepEqual([bodyMax(seen[0].schema),qa],[300,[['0',100],['1',400]]]);

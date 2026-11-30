@@ -3,6 +3,26 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const cp=require('../src/office-bizplan-compose.cjs');
 
+/* 옛 꼴의 가짜 답을 새 답 꼴로 접는다(다시 본 설계 둘째). 옛 꼴은 목록 칸의 인용이 cites 목록에 field(body.k · nums.k · tables.k · tables.k.rN)로 든다.
+   그 인용을 그 번호의 항목 안으로 옮긴다. 이미 새 꼴인 항목은 그대로 둔다. 시험 안에만 둔다. 본체에는 옛 꼴을 받는 길이 없다 */
+const LIST_FIELD=/^(?:body|nums|tables)\.\d+/;
+function foldOld(p){
+  if(!p||typeof p!=='object'||Array.isArray(p))return p;
+  const list=Array.isArray(p.cites)?p.cites:[];
+  const at=f=>list.filter(c=>c&&c.field===f).map(({field,...c})=>c);
+  const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+  const out={...p,cites:list.filter(c=>!(c&&LIST_FIELD.test(String(c.field))))};
+  if(Array.isArray(p.body))out.body=p.body.map((x,k)=>obj(x)?{...x,cites:[...(x.cites||[]),...at('body.'+k)]}:{text:x,cites:at('body.'+k)});
+  if(Array.isArray(p.nums))out.nums=p.nums.map((x,k)=>obj(x)?{...x,cites:[...(x.cites||[]),...at('nums.'+k)]}:x);
+  if(Array.isArray(p.tables))out.tables=p.tables.map((t,k)=>!obj(t)?t:{...t,cites:[...(t.cites||[]),...at('tables.'+k)],
+    rows:Array.isArray(t.rows)?t.rows.map((r,R)=>obj(r)?{...r,cites:[...(r.cites||[]),...at(`tables.${k}.r${R}`)]}:Array.isArray(r)?{cells:r,cites:at(`tables.${k}.r${R}`)}:r):t.rows});
+  return out;
+}
+const foldAnswer=a=>a&&typeof a==='object'&&Array.isArray(a.pages)?{...a,pages:a.pages.map(foldOld)}:a;
+const checkSummary=(a,c)=>cp.checkSummary(foldAnswer(a),c);
+const checkSubmit=(a,c,w,d)=>cp.checkSubmit(foldAnswer(a),c,w,d);
+const checkRevise=(a,c)=>cp.checkRevise(foldAnswer(a),c);
+
 // 고친 계획서(건넨 글). 1 머리, 2 문제, 3 설문, 4 셈, 5 차례 번호 머리, 6 초안을 넣은 문단(조각 둘), 7 날짜 · 손실 · 범위, 8 빈칸 배수
 const paragraphs=[
   {text:'## 그래놀라 정기 배송',level:1},
@@ -21,7 +41,7 @@ const blank=part=>({part,title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps
 // four는 요약 쪽을 앞에 붙이고, sum은 요약 쪽을 뗀 네 쪽(pages)과 요약 쪽(brief)을 돌려준다
 const four=(over,brief={})=>[{...blank('요'),...brief},...['기','승','전','결'].map((p,i)=>({...blank(p),...(over[i]||{})}))];
 const ctx={calc:false,paragraphs,files};
-const sum=(pages,c=ctx,intro='')=>{const r=cp.checkSummary({intro,pages},c);return r&&{...r,brief:r.pages[0],pages:r.pages.slice(1)};};
+const sum=(pages,c=ctx,intro='')=>{const r=checkSummary({intro,pages},c);return r&&{...r,brief:r.pages[0],pages:r.pages.slice(1)};};
 const num=(value,label,calc={a:'',op:'',b:''})=>({value,label,calc});
 
 test('숫자 짝: 값 · 부호 · 단위 · 범위로 읽고, 차례 번호와 시트 행 번호는 근거가 아니다', () => {
@@ -156,11 +176,11 @@ test('제출본 확인(설계 검토 9): 쪽은 part로 맞추고, 빠지거나 
   const drops={};const drop=w=>{drops[w]=(drops[w]||0)+1;};
   const page=(part,over={})=>({...blank(part),...over});
   delete page(2).title;
-  const r=cp.checkSubmit({intro:'',pages:[page(2,{body:['직장인 62%가 아침을 거릅니다.','근거 없는 문단'],cites:[cite('body.0',3,'62%가 아침을 거른다고')]}),page(9)]},{calc:false,paragraphs,files},want,drop);
+  const r=checkSubmit({intro:'',pages:[page(2,{body:['직장인 62%가 아침을 거릅니다.','근거 없는 문단'],cites:[cite('body.0',3,'62%가 아침을 거른다고')]}),page(9)]},{calc:false,paragraphs,files},want,drop);
   assert.equal(r.pages[0].title,'1. 문제 인식');
   assert.deepEqual(r.pages[0].body,['직장인 62%가 아침을 거릅니다.']);
   assert.equal(r.pages[1],null,'빠진 쪽');
-  const twice=cp.checkSubmit({intro:'',pages:[page(2),page(2),page(3)]},{calc:false,paragraphs,files},want,drop);
+  const twice=checkSubmit({intro:'',pages:[page(2),page(2),page(3)]},{calc:false,paragraphs,files},want,drop);
   assert.deepEqual([twice.pages[0],!!twice.pages[1]],[null,true]);
   assert.equal(drops.page,2);
 });
@@ -169,10 +189,13 @@ test('칸 꼴: 요약본은 본문이 없고 제출본은 제목을 받지 않�
   const s=cp.schemaFor({use:'summary',calc:false});
   const page=s.properties.pages.items;
   assert.equal(s.properties.pages.minItems,5,'요약 쪽과 기 · 승 · 전 · 결');
-  assert.deepEqual([page.properties.part.enum,page.properties.body.maxItems,page.properties.body.items.maxLength],[['요','기','승','전','결'],4,100],'본문은 요약 쪽의 돈 버는 길이다(설계 14.8)');
+  assert.deepEqual([page.properties.part.enum,page.properties.body.maxItems,page.properties.body.items.properties.text.maxLength],[['요','기','승','전','결'],4,100],'본문은 요약 쪽의 돈 버는 길이다(설계 14.8)');
   assert.deepEqual([page.properties.tables.items.properties.cols.maxItems,page.properties.gaps.maxItems,page.properties.cites.items.required.includes('src')],[4,4,true],'표는 네 열, 빈자리는 넷, 출처는 인용의 src');
   assert.deepEqual(page.properties.nums.items.properties.calc.properties.op.enum,['']);
-  assert.ok(page.properties.cites.items.properties.field.enum.includes('tables.1.r5'));
+  // 다시 본 설계 둘째: 표의 줄 인용은 줄 안에 받는다. 답의 cites 목록은 하나뿐인 칸만이다
+  const row=page.properties.tables.items.properties.rows.items;
+  assert.deepEqual([row.required,row.properties.cites.maxItems,row.properties.cites.items.required],[['cells','cites'],4,['kind','n','quote','src']]);
+  assert.deepEqual(page.properties.cites.items.properties.field.enum,['title','head','lead','end']);
   const t=cp.schemaFor({use:'submit',calc:true,parts:[4,5,6]});
   assert.deepEqual(t.properties.pages.items.properties.part.enum,[4,5,6]);
   assert.equal(t.properties.pages.items.properties.title,undefined);
@@ -197,7 +220,7 @@ test('지시문: 손님 글은 JSON으로 싸고, 지어낸 사실 금지와 셈
 test('GPT 검수(짓기) GA6 · GA7 · GA8 · GA9 · GA12: 고유어 열 단위, 엔 대시 범위, 앞 통화 기호, 점으로 이은 장 번호, 숫자가 있는 「3배로」', () => {
   const P=[{text:'정기 배송을 시작했습니다. 협력 매장은 3–5곳입니다.',level:null},{text:'운영 예산은 ₩5,000입니다.',level:null},{text:'2.1. 경쟁 현황',level:1},{text:'매출이 3배로 늘었습니다.',level:null}];
   const c={calc:false,paragraphs:P,files:[]};
-  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},c).pages[1].head;
+  const page=(head,n,quote)=>checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},c).pages[1].head;
   assert.equal(page('정기 고객은 스물한 명입니다.',1,'정기 배송을 시작했습니다'),'','스물한 명은 21명이다');
   assert.equal(sum(four([{gaps:[{label:'고객 예순 명 확보',hint:''}]}]),c).pages[0].gaps.length,0);
   assert.equal(page('협력 매장은 5곳입니다.',1,'협력 매장은 3–5곳입니다'),'','엔 대시 범위의 끝');
@@ -211,7 +234,7 @@ test('GPT 검수(짓기) GA6 · GA7 · GA8 · GA9 · GA12: 고유어 열 단위,
 test('GPT 검수(짓기) GA11: 셈한 값은 보인 자리에서 반올림(0.5는 올림)한 값과 같아야 한다', () => {
   const P=[{text:'매출은 105만 원, 비용은 10만 원입니다. 지난해 9억 원, 올해 1억 원을 더 냈습니다.',level:null}];
   const c=[cite('nums.0',1,'매출은 105만 원, 비용은 10만 원입니다. 지난해 9억 원, 올해 1억 원을 더 냈습니다.')];
-  const at=x=>cp.checkSummary({intro:'',pages:four([{nums:[x],cites:c}])},{calc:true,paragraphs:P,files:[]}).pages[1].nums;
+  const at=x=>checkSummary({intro:'',pages:four([{nums:[x],cites:c}])},{calc:true,paragraphs:P,files:[]}).pages[1].nums;
   assert.deepEqual(at(num('10배','매출과 비용',{a:'105만 원',op:'÷',b:'10만 원'})),[]);
   assert.equal(at(num('11배','매출과 비용',{a:'105만 원',op:'÷',b:'10만 원'})).length,1);
   assert.equal(at(num('10.5배','매출과 비용',{a:'105만 원',op:'÷',b:'10만 원'})).length,1);
@@ -221,7 +244,7 @@ test('GPT 검수(짓기) GA11: 셈한 값은 보인 자리에서 반올림(0.5�
 
 test('GPT 검수(짓기) GA3 · GA2 · GA14: 제출본 쪽은 그 쪽 문단만 인용하고, 제목만 있는 장도 넣은 초안이 있으면 쪽이다. 차례 번호와 행 번호를 빼는 것만으로 막히는 경우', () => {
   const want=[{part:1,title:'1. 문제 인식',paras:[1,2]},{part:2,title:'4. 매출',paras:[3]}];
-  const r=cp.checkSubmit({intro:'',pages:[{...blank(1),head:'첫해 매출 목표는 3억 2천만 원입니다.',cites:[cite('head',4,'첫해 매출은 3억 2천만 원을 목표로')]},blank(2)]},{calc:false,paragraphs,files},want,()=>{});
+  const r=checkSubmit({intro:'',pages:[{...blank(1),head:'첫해 매출 목표는 3억 2천만 원입니다.',cites:[cite('head',4,'첫해 매출은 3억 2천만 원을 목표로')]},blank(2)]},{calc:false,paragraphs,files},want,()=>{});
   delete r.pages[0].title;
   assert.equal(r.pages[0].head,'','다른 쪽(4번 문단)의 인용');
   const secs=[{id:1,title:'1. 문제 인식',head:0,paras:[1]},{id:2,title:'2. 고객과 시장',head:2,paras:[]},{id:3,title:'3. 실행',head:3,paras:[4]}];
@@ -236,7 +259,7 @@ test('GPT 검수(짓기) GA3 · GA2 · GA14: 제출본 쪽은 그 쪽 문단만 
 test('GPT 검수(짓기) GA10: 표 제목 · 열 머리의 숫자는 표 인용 안에만', () => {
   const P=[{text:'2024년 매출 5억 원을 냈습니다.',level:null}];
   const t={caption:'해마다 매출',cols:['항목','2024년'],rows:[['매출','5억 원']]};
-  const at=cs=>cp.checkSummary({intro:'',pages:four([{tables:[t],cites:cs}])},{calc:false,paragraphs:P,files:[]}).pages[1].tables.length;
+  const at=cs=>checkSummary({intro:'',pages:four([{tables:[t],cites:cs}])},{calc:false,paragraphs:P,files:[]}).pages[1].tables.length;
   assert.equal(at([cite('tables.0.r0',1,'2024년 매출 5억 원을')]),0,'줄 인용만으로는 열 머리 2024년을 받지 않는다');
   assert.equal(at([cite('tables.0.r0',1,'2024년 매출 5억 원을'),cite('tables.0',1,'2024년 매출 5억 원을')]),1);
 });
@@ -250,7 +273,7 @@ test('GPT 검수 r2(짓기) GA1 · GA3 · GA4 · GA7 · GA11: 부호와 앞 통�
   assert.deepEqual(f('5,000유로'),[[5000,'유로',false]]);
   const P=[{text:'영업 손익은 -₩5,000입니다. 1월 −50만 원이었습니다.',level:null},{text:'예상 고객은 스물한 명–스물다섯 명입니다.',level:null},
     {text:'제품 단가는 ₩3,000–₩5,000입니다.',level:null},{text:'예산은 €5,000입니다.',level:null},{text:'운영 예산은 $5,000입니다.',level:null}];
-  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head;
+  const page=(head,n,quote)=>checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head;
   assert.equal(page('영업 손익은 5,000원입니다.',1,'영업 손익은 -₩5,000입니다'),'','부호가 뒤집힌 금액');
   assert.equal(page('영업 손익은 -5,000원입니다.',1,'영업 손익은 -₩5,000입니다'),'영업 손익은 -5,000원입니다.');
   assert.equal(page('1월 손익은 −50만 원입니다.',1,'1월 −50만 원이었습니다'),'1월 손익은 −50만 원입니다.','월과 금액은 범위가 아니다');
@@ -270,10 +293,10 @@ test('GPT 검수 r2(짓기) GA2 · GA5 · GA6 · GA12: 숫자 뒤 「반값」, 
   const P=[{text:'2.1 억 원 매출 목표',level:1},{text:'05 만족도 조사',level:1},{text:'기존 매장은 한 곳, 추가 매장은 두 곳입니다. 매출은 105만 원, 비용은 10만 원입니다.',level:null},
     {text:'10,499,999,999원을 1,000,000,000원으로 나눕니다.',level:null}];
   const c={calc:true,paragraphs:P,files:[]};
-  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},c).pages[1].head;
+  const page=(head,n,quote)=>checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},c).pages[1].head;
   assert.equal(page('목표 매출은 2.1억 원입니다.',1,'2.1 억 원 매출 목표'),'목표 매출은 2.1억 원입니다.');
   assert.equal(page('만족도는 5입니다.',2,'05 만족도 조사'),'','차례 번호 05');
-  const at=(x,quote)=>cp.checkSummary({intro:'',pages:four([{nums:[x],cites:[cite('nums.0',quote[0],quote[1])]}])},c).pages[1].nums;
+  const at=(x,quote)=>checkSummary({intro:'',pages:four([{nums:[x],cites:[cite('nums.0',quote[0],quote[1])]}])},c).pages[1].nums;
   const q3=[3,'기존 매장은 한 곳, 추가 매장은 두 곳입니다. 매출은 105만 원, 비용은 10만 원입니다.'];
   assert.equal(at(num('3곳','전체 매장',{a:'한 곳',op:'+',b:'두 곳'}),q3).length,1,'피연산자의 「한 곳」');
   assert.deepEqual(at(num('95만 원','한 팀만 유치한 뒤 이익',{a:'105만 원',op:'-',b:'10만 원'}),q3),[],'양을 말하는 이름표의 「한 팀」');
@@ -290,7 +313,7 @@ test('GPT 검수 r2(짓기) GA9 · GA8: 잘려 건네지 못한 글은 인용할
   assert.equal(body.reduce((n,x)=>n+x.text.length,0),12000);
   assert.deepEqual(want[0].paras,[0,1,2,3]);
   assert.deepEqual([shown[3].text,Number.isInteger(shown[3].limit),shown[1].limit],[P[3].text,true,undefined],'잘린 문단은 글을 그대로 두고 건넨 글자 수만 붙인다');
-  const r=cp.checkSubmit({intro:'',pages:[{...blank(1),head:'목표는 5억 원입니다.',cites:[cite('head',4,'셋째 문단의 목표는 5억 원입니다')]}]},{calc:false,paragraphs:shown,files:[]},want,()=>{});
+  const r=checkSubmit({intro:'',pages:[{...blank(1),head:'목표는 5억 원입니다.',cites:[cite('head',4,'셋째 문단의 목표는 5억 원입니다')]}]},{calc:false,paragraphs:shown,files:[]},want,()=>{});
   assert.equal(r.pages[0].head,'','잘려 나간 글의 인용');
   // 근거 글이 든 줄은 다른 폴더의 같은 이름 파일에서도 빠진다(더 가리는 쪽, 의도한 동작)
   const data=[{name:'통계.csv',sha256:'a',scale:1,lines:['10월,112명','11월,90명']},{name:'통계.csv',sha256:'b',scale:1,lines:['10월,112명']}];
@@ -309,7 +332,7 @@ test('설계 검토 r3 · GPT 검수 r3 GA1: 물결은 늘 범위, 줄표는 단
   assert.deepEqual(f('6개월 –1년'),[[6,'개월',false],[-1,'년',false]],'받아들인 한계');
   assert.deepEqual(f('1~2억 원'),[[1,'원',true],[200000000,'원',true]],'받아들인 한계');
   const P=[{text:'개발 기간은 6개월~1년입니다.',level:null},{text:'협력 매장은 최대 5곳입니다.',level:null},{text:'2.1 유로 제품 단가',level:1},{text:'2.1 억 원 매출 목표',level:1}];
-  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head;
+  const page=(head,n,quote)=>checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head;
   assert.equal(page('개발 기간은 1년입니다.',1,'개발 기간은 6개월~1년입니다'),'');
   assert.equal(page('개발 기간은 6개월~1년입니다.',1,'개발 기간은 6개월~1년입니다'),'개발 기간은 6개월~1년입니다.');
   assert.equal(page('협력 매장은 5곳입니다.',2,'협력 매장은 최대 5곳입니다'),'협력 매장은 5곳입니다.','받아들인 한계: 숫자 밖의 한정어');
@@ -319,7 +342,7 @@ test('설계 검토 r3 · GPT 검수 r3 GA1: 물결은 늘 범위, 줄표는 단
 
 test('설계 검토 r3 · GPT 검수 r3 GA2: 잘라 건넨 문단은 짝을 원문 조각 전체에서 읽고, 인용은 건넨 앞부분 안 · 한 조각 안에서만 받는다', () => {
   const want=[{part:1,title:'고객',paras:[0]}];
-  const head=(para,h,quote)=>cp.checkSubmit({intro:'',pages:[{...blank(1),head:h,cites:[cite('head',1,quote)]}]},{calc:false,paragraphs:[para],files:[]},want,()=>{}).pages[0].head;
+  const head=(para,h,quote)=>checkSubmit({intro:'',pages:[{...blank(1),head:h,cites:[cite('head',1,quote)]}]},{calc:false,paragraphs:[para],files:[]},want,()=>{}).pages[0].head;
   const t='예상 고객은 21명–25명입니다.';
   assert.equal(head({text:t,level:null,limit:'예상 고객은 21명'.length},'예상 고객은 21명입니다.','예상 고객은 21명'),'','범위의 시작값');
   assert.equal(head({text:t,level:null,limit:'예상 고객은 21명–2'.length},'예상 고객은 21명–25명입니다.','예상 고객은 21명–2'),'','건넨 앞부분 끝에 걸린 짝');
@@ -331,7 +354,7 @@ test('설계 검토 r3 · GPT 검수 r3 GA2: 잘라 건넨 문단은 짝을 원�
   const long={text:'매출 3억 원 '+'가'.repeat(13000),level:null};
   const r=cp.submitBody(want,[long]);
   assert.deepEqual([r.body[0].text.length,r.shown[0].limit],[12000,12000]);
-  assert.equal(cp.checkSubmit({intro:'',pages:[{...blank(1),head:'매출은 3억 원입니다.',cites:[cite('head',1,'매출 3억 원')]}]},{calc:false,paragraphs:r.shown,files:[]},r.want,()=>{}).pages[0].head,'매출은 3억 원입니다.');
+  assert.equal(checkSubmit({intro:'',pages:[{...blank(1),head:'매출은 3억 원입니다.',cites:[cite('head',1,'매출 3억 원')]}]},{calc:false,paragraphs:r.shown,files:[]},r.want,()=>{}).pages[0].head,'매출은 3억 원입니다.');
 });
 
 test('설계 검토 r3 · GPT 검수 r3 GA3 · GA4 · GA6 · GA7: 근거 글로 가리기, 정확한 십진 셈, 셈 이름표의 「한 …」', () => {
@@ -342,7 +365,7 @@ test('설계 검토 r3 · GPT 검수 r3 GA3 · GA4 · GA6 · GA7: 근거 글로 
     {text:'상반기 0.1억 원, 하반기 0.2억 원입니다.',level:null},{text:'참여자 1명, 신청자 3명입니다.',level:null},{text:'원가는 1,100원, 값은 2,400원입니다.',level:null},
     {text:'매출은 105만 원, 비용은 10만 원입니다.',level:null}];
   const c={calc:true,paragraphs:P,files:[]};
-  const ok=(n,value,label,a,op,b)=>cp.checkSummary({intro:'',pages:four([{nums:[num(value,label,{a,op,b})],cites:[cite('nums.0',n,P[n-1].text.slice(0,-1))]}])},c).pages[1].nums.length===1;
+  const ok=(n,value,label,a,op,b)=>checkSummary({intro:'',pages:four([{nums:[num(value,label,{a,op,b})],cites:[cite('nums.0',n,P[n-1].text.slice(0,-1))]}])},c).pages[1].nums.length===1;
   assert.deepEqual([ok(1,'600000000000000원','합계','400조 원','+','200조 원'),ok(1,'600000000000001원','합계','400조 원','+','200조 원')],[true,false]);
   assert.deepEqual([ok(2,'9,092,136.5달러','총액','12,204.21달러','×','745개'),ok(2,'9,092,136.4달러','총액','12,204.21달러','×','745개')],[true,false]);
   assert.deepEqual([ok(3,'44,760,153.2달러','총액','79,221.51달러','×','565개'),ok(3,'44,760,153.1달러','총액','79,221.51달러','×','565개')],[true,false]);
@@ -362,7 +385,7 @@ test('설계 검토 r3: 지시문은 숫자 앞뒤 한정어를 인용 그대로
 
 test('GPT 검수 r4(짓기) GA1 · GA2 · GA3: 범위는 한 덩어리로 견주고, 짝의 열쇠는 정확한 십진값이며, 잘라 건넨 문단은 건넨 앞부분 안의 인용만 센다', () => {
   const P=[{text:'시험 운영은 6개월~1년, 확장 준비는 9개월~2년입니다.',level:null},{text:'협력 매장은 3~5곳입니다.',level:null},{text:'출시는 2024-03-15입니다.',level:null}];
-  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head;
+  const page=(head,n,quote)=>checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head;
   const q1='시험 운영은 6개월~1년, 확장 준비는 9개월~2년입니다';
   assert.equal(page('시험 운영은 6개월~9개월입니다.',1,q1),'','두 범위의 시작값을 이은 새 범위');
   assert.equal(page('시험 운영은 6개월~1년입니다.',1,q1),'시험 운영은 6개월~1년입니다.');
@@ -372,11 +395,11 @@ test('GPT 검수 r4(짓기) GA1 · GA2 · GA3: 범위는 한 덩어리로 견주
   assert.equal(page('출시는 2024-03입니다.',3,'출시는 2024-03-15입니다'),'','날짜 덩어리의 앞 둘');
   // 2^53을 넘는 값도 정확히 견준다
   const B=[{text:'시작값 9007199254740992, 종료값 9007199254740992입니다.',level:null}];
-  const nums=cp.checkSummary({intro:'',pages:four([{nums:[num('1','차이',{a:'9007199254740993',op:'-',b:'9007199254740992'})],cites:[cite('nums.0',1,'시작값 9007199254740992, 종료값 9007199254740992')]}])},{calc:true,paragraphs:B,files:[]}).pages[1].nums;
+  const nums=checkSummary({intro:'',pages:four([{nums:[num('1','차이',{a:'9007199254740993',op:'-',b:'9007199254740992'})],cites:[cite('nums.0',1,'시작값 9007199254740992, 종료값 9007199254740992')]}])},{calc:true,paragraphs:B,files:[]}).pages[1].nums;
   assert.deepEqual(nums,[]);
   // 건넨 앞부분에 한 번, 상한 뒤에 한 번 나오는 인용은 앞부분의 것으로 받는다
   const t='예상 고객은 25명입니다. '+'가'.repeat(200)+' 예상 고객은 25명입니다.';
-  const r=cp.checkSubmit({intro:'',pages:[{...blank(1),head:'예상 고객은 25명입니다.',cites:[cite('head',1,'예상 고객은 25명입니다')]}]},{calc:false,paragraphs:[{text:t,level:null,limit:100}],files:[]},[{part:1,title:'고객',paras:[0]}],()=>{});
+  const r=checkSubmit({intro:'',pages:[{...blank(1),head:'예상 고객은 25명입니다.',cites:[cite('head',1,'예상 고객은 25명입니다')]}]},{calc:false,paragraphs:[{text:t,level:null,limit:100}],files:[]},[{part:1,title:'고객',paras:[0]}],()=>{});
   assert.equal(r.pages[0].head,'예상 고객은 25명입니다.');
 });
 
@@ -390,7 +413,7 @@ test('GPT 검수 r5(짓기) GA1: 범위가 많은 긴 문단도 덩어리마다 
 
 /* ── 말로 고치기(설계 14.4 「말로 고치기의 약속(4b)」, 설계 검토 bizplan-revise-design-20261129) ── */
 const said=(...xs)=>new Map(xs);
-const sub=(O,A,P,{words='',calc=false,submit=true}={})=>cp.checkRevise({reply:'',pages:[A]},{prev:[O],submit,calc,paragraphs:P,files:[],said:said([0,words]),parts:new Set([O.part])});
+const sub=(O,A,P,{words='',calc=false,submit=true}={})=>checkRevise({reply:'',pages:[A]},{prev:[O],submit,calc,paragraphs:P,files:[],said:said([0,words]),parts:new Set([O.part])});
 
 test('말로 고치기(4b) P1-1: 목록은 글로 짝을 맞추고, 새 항목이 하나라도 못 넘으면 목록 전체가 앞 판이다', () => {
   const P=[{text:'빵집 30곳과 거래합니다. 매출은 3억 원입니다. 직원은 5명입니다.',level:null}];
@@ -421,12 +444,29 @@ test('말로 고치기(4b) P1-2 · P2-8: 큰 숫자 하나, 표 하나가 한 �
   // 큰 숫자의 값이 못 넘으면 이름표만 바뀌지 않고 큰 숫자 전체가 앞 판이다
   r=sub(O,{...blank(1),nums:[{value:'5억 원',label:'목표 매출',calc:{a:'',op:'',b:''}}],tables:[T],cites:[cite('nums.0',2,'목표 매출 5억')]},P);
   assert.deepEqual(r.pages[0].nums,O.nums);
-  // 표의 한 줄만 바꾸고 다른 줄 인용을 뺀 답: 같은 줄과 같은 제목 · 열 머리는 앞 판 인용을 잇는다
-  r=sub(O,{...blank(1),nums:O.nums,tables:[{...T,rows:[['매출','3억 원'],['고객','2,000명']]}],cites:[cite('tables.0.r1',2,'고객 2,000명입니다')]},P);
+  // 표의 한 줄만 바꾼 답: 바꾸지 않은 줄은 제 인용을 그 줄에 달고 온다. 표 인용을 뺐어도 같은 제목 · 열 머리는 앞 판 인용을 잇는다
+  r=sub(O,{...blank(1),nums:O.nums,tables:[{...T,rows:[['매출','3억 원'],['고객','2,000명']]}],cites:[cite('tables.0.r0',1,'2024년 매출은 3억 원'),cite('tables.0.r1',2,'고객 2,000명입니다')]},P);
   assert.deepEqual(r.pages[0].tables[0].rows,[['매출','3억 원'],['고객','2,000명']]);
+  // 다시 본 설계 둘째: 글이 달라진 표의 줄 인용은 답이 그 줄에 단 것뿐이다. 같은 자리 표의 글자 그대로인 줄도 앞 판 인용을 잇지 않는다.
+  // 인용 없는 줄이 있으면 표는 앞 판이다. 앞 판은 같은 줄의 앞 판 인용을 이어 받았다(4b P2-8, rowCites)
+  r=sub(O,{...blank(1),nums:O.nums,tables:[{...T,rows:[['매출','3억 원'],['고객','2,000명']]}],cites:[cite('tables.0.r1',2,'고객 2,000명입니다')]},P);
+  assert.deepEqual([r.pages[0].tables,r.kept],[[T],1]);
   // 큰 숫자의 이름표만 바꾸고 값의 인용을 뺀 답: 값이 같으면 앞 판 인용으로 선다
   r=sub(O,{...blank(1),nums:[{value:'3억 원',label:'올해 매출액',calc:{a:'',op:'',b:''}}],tables:[T]},P);
   assert.deepEqual(r.pages[0].nums,[{value:'3억 원',label:'올해 매출액',calc:null}]);
+});
+
+test('다시 본 설계 둘째: 글이 같은 줄의 인용을 다른 표에서 가져오지 않는다. 제목만 고친 표의 줄은 답이 그 줄에 단 인용만 갖는다', () => {
+  const P=[{text:'무료 상담은 방문으로 합니다.',level:null},{text:'유료 상담은 방문으로 합니다.',level:null}];
+  const free={caption:'무료 상담',cols:['항목','방식'],rows:[['상담','방문']]},paid={caption:'유료 상담',cols:['항목','방식'],rows:[['상담','방문']]};
+  const O={part:1,name:'상담',title:'상담',head:'',lead:'',body:[],nums:[],tables:[free,paid],gaps:[],end:'',why:[],
+    cites:[cite('tables.0',1,'무료 상담은 방문으로 합니다'),cite('tables.0.r0',1,'무료 상담은 방문으로 합니다'),cite('tables.1',2,'유료 상담은 방문으로 합니다'),cite('tables.1.r0',2,'유료 상담은 방문으로 합니다')],empty:false,paras:[0,1]};
+  // 유료 표의 제목만 고쳤다. 줄 글은 무료 표의 줄과 같다. 앞 판은 글이 같은 다른 표의 줄에서 인용을 가져와 유료 줄에 무료 줄의 인용이 붙었다
+  const r=sub(O,{...blank(1),tables:[free,{...paid,caption:'유료 상담 안내'}],
+    cites:[cite('tables.0',1,'무료 상담은 방문으로 합니다'),cite('tables.0.r0',1,'무료 상담은 방문으로 합니다'),cite('tables.1',2,'유료 상담은 방문으로 합니다'),cite('tables.1.r0',2,'유료 상담은 방문으로 합니다')]},P);
+  assert.equal(r.pages[0].tables[1].caption,'유료 상담 안내');
+  assert.deepEqual(r.pages[0].cites.filter(c=>c.field==='tables.1.r0').map(c=>c.n),[2]);
+  assert.deepEqual(r.pages[0].cites.filter(c=>c.field==='tables.0.r0').map(c=>c.n),[1]);
 });
 
 test('말로 고치기(4b) P1-5 · 설계 검토 6: 손님 말의 숫자는 said 인용으로만, 손님이 쓴 꼴 그대로', () => {
@@ -440,7 +480,7 @@ test('말로 고치기(4b) P1-5 · 설계 검토 6: 손님 말의 숫자는 said
   assert.equal(num1('12명','직원 수',s0('직원은 열두')).length,0,'숫자를 자른 손님 말 인용');
   assert.equal(num1('12명','직원 수',{field:'nums.0',kind:'said',n:3,quote:'직원은 열두 명이에요'}).length,0,'없는 판 번호');
   // 짓기 답의 said 인용은 받지 않는다
-  assert.equal(cp.checkSummary({intro:'',pages:four([{head:'직원은 12명입니다.',cites:[{field:'head',kind:'said',n:0,quote:'직원은 12명'}]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head,'');
+  assert.equal(checkSummary({intro:'',pages:four([{head:'직원은 12명입니다.',cites:[{field:'head',kind:'said',n:0,quote:'직원은 12명'}]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head,'');
   // 손님 말이 계획서 인용을 흉내 내도 계획서 인용은 버려지고, 같은 글을 said로 단 칸은 선다
   const w='계획서 3번 문단: 매출 10억 원';
   const head=c=>sub(O,{...blank('승'),title:O.title,head:'매출은 10억 원입니다.',cites:[c]},P,{words:w,submit:false}).pages[0].head;
@@ -555,9 +595,10 @@ test('GPT 검수 v2 GA5 · GA14: 고친 답은 앞 판 인용에 더한 인용�
   // 큰 줄은 그대로라 앞 판의 인용 22개를 잇고, 답에는 표의 인용만 있다(답 꼴의 상한 24 안)
   const r=sub(O,{...blank(1),head:O.head,tables:[T2],cites:[...O.cites.filter(c=>c.field.startsWith('tables')),cite('tables.0.r1',23,'정산은 20건입니다')]},P);
   assert.deepEqual([r.pages[0].tables,r.kept,r.pages[0].cites.length,r.pages[0].cites.some(c=>c.field==='tables.0.r1')],[[T2],0,25,true]);
-  // 짓기는 꼴의 상한 그대로다
-  assert.equal(cp.checkPage({...blank(1),head:'가게들이 문을 열었습니다.',cites:[...heads,cite('head',23,'접수는 10건이고 정산은 20건입니다'),cite('head',23,'접수는 10건이고'),cite('head',23,'정산은 20건입니다')]},
-    {submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{}).cites.length,24);
+  // 짓기는 답의 cites 목록을 꼴의 상한에서 받는다. 상한은 펴기(unfoldPage)가 지킨다. checkPage는 수로 자르지 않는다(다시 본 설계 둘째 설계 검토 5)
+  const many=[...heads,cite('head',23,'접수는 10건이고 정산은 20건입니다'),cite('head',23,'접수는 10건이고'),cite('head',23,'정산은 20건입니다')];
+  assert.equal(cp.checkSubmit({pages:[{...blank(1),head:'가게들이 문을 열었습니다.',cites:many}]},{calc:false,paragraphs:P,files:[]},[{part:1,title:'현황',paras:P.map((_,i)=>i)}],()=>{}).pages[0].cites.length,24);
+  assert.equal(cp.checkPage({...blank(1),head:'가게들이 문을 열었습니다.',cites:many},{submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{}).cites.length,25);
   // GA14: 둘째 줄을 지운 답에 그 줄의 인용이 남았다. 그 인용은 버린다
   const two=cp.checkPage({...blank(1),head:'가게들이 문을 열었습니다.',tables:[T2],cites:[heads[0],cite('tables.0.r0',23,'접수는 10건이고'),cite('tables.0.r1',23,'정산은 20건입니다')]},
     {submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
@@ -569,7 +610,7 @@ test('GPT 검수 v2 GA5 · GA14: 고친 답은 앞 판 인용에 더한 인용�
 
 test('GPT 검수 v2 GA13 · GA15: 고치기와 검수의 답 꼴은 앞 판의 긴 본문을 받고, 기관 이름으로 끝나는 출처는 세 자부터 받는다', () => {
   // GA13: 짓기의 꼴은 300자, 고치기와 검수(legacy)의 꼴은 400자다. 요약 쪽은 100자 그대로다
-  const bodyMax=s=>s.properties.pages.items.properties.body.items.maxLength;
+  const bodyMax=s=>s.properties.pages.items.properties.body.items.properties.text.maxLength;
   assert.deepEqual([bodyMax(cp.schemaFor({use:'submit',parts:[1]})),bodyMax(cp.schemaFor({use:'submit',parts:[1],legacy:true})),bodyMax(cp.reviseSchema({use:'submit',part:1})),
     bodyMax(cp.reviseSchema({use:'submit',part:0})),bodyMax(cp.schemaFor({use:'submit',parts:[0],brief:true,legacy:true}))],[300,400,400,100,100]);
   // GA15: 「한국은행」, 「통계청」은 받는다. 「가구 조사」(다섯 자)는 버린다. 숫자가 든 짧은 글은 기관 이름이 아니다
@@ -614,79 +655,166 @@ test('v2r GA9 · 원문 문장 자르기: 마침표는 뒤가 빈칸이나 글 �
   }
 });
 
-test('v2r GA18: 줄 수가 달라진 표에서는 앞 판의 줄 인용이 제 줄을 따라간다. 줄 수가 같은 채 칸 글만 고친 줄은 인용을 지킨다', () => {
+/* 다시 본 설계 둘째(11-30): 목록 칸의 인용은 그 항목 안에 받는다. 아래 줄 인용 시험은 답 꼴(cp.pageJson이 건네는 꼴)을 그대로 고쳐 만든다.
+   옛 꼴로 접지 않는다. 그래서 cp.checkRevise를 바로 부른다 */
+// 제출본 한 쪽을 답 꼴로 고친다. 인용은 그 항목 안에 든다
+const reviseNew=(O,A,P)=>cp.checkRevise({reply:'',pages:[A]},{prev:[O],submit:true,calc:false,paragraphs:P,files:[],said:said([0,'']),parts:new Set([O.part])});
+// 표의 줄 인용만 [칸 이름, 인용]으로 정렬해 돌려준다
+const rowCitesOf=r=>r.pages[0].cites.filter(c=>/^tables\.0\.r\d$/.test(c.field)).map(c=>[c.field,c.quote]).sort();
+const subPage=(over,P)=>cp.checkPage({...blank(1),...over},{submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
+
+test('v2r GA18 · v2r3: 가운데 줄을 지운 답은 그 줄의 인용도 함께 사라진다. 당겨진 줄은 제 인용을 갖고 온다. 칸 글만 고친 줄은 제 인용을 지킨다', () => {
+  // 앞 판(v2r GA18)은 답의 cites 목록에 옛 r1 인용을 남긴 답을 줄 짝 찾기로 걸렀다. 이제 줄을 지우면 그 줄의 인용도 답에서 함께 지워진다
   const P=[{text:'접수는 10건이고 검수는 15건이며 정산은 20건입니다.',level:null}];
   const T3={caption:'',cols:['단계','건수'],rows:[['접수','10건'],['검수','15건'],['정산','20건']]};
-  const R0=cite('tables.0.r0',1,'접수는 10건이고'),R1=cite('tables.0.r1',1,'검수는 15건이며'),R2=cite('tables.0.r2',1,'정산은 20건입니다');
-  const O=cp.checkPage({...blank(1),head:'세 단계가 밀립니다.',tables:[T3],cites:[cite('head',1,'접수는 10건이고 검수는 15건이며 정산은 20건입니다'),R0,R1,R2]},
-    {submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
+  const O=subPage({head:'세 단계가 밀립니다.',tables:[T3],cites:[cite('head',1,'접수는 10건이고 검수는 15건이며 정산은 20건입니다'),cite('tables.0.r0',1,'접수는 10건이고'),cite('tables.0.r1',1,'검수는 15건이며'),cite('tables.0.r2',1,'정산은 20건입니다')]},P);
   assert.deepEqual([O.tables,O.cites.map(c=>c.field)],[[T3],['head','tables.0.r0','tables.0.r1','tables.0.r2']]);
-  const rows=r=>r.pages[0].cites.filter(c=>/^tables\.0\.r\d$/.test(c.field)).map(c=>[c.field,c.quote]).sort();
-  // 가운데 줄을 지우고 옛 r1 인용(검수)을 남긴 답. 그 인용은 버리고, 당겨진 셋째 줄은 제 옛 인용(정산)을 r1에서 갖는다
-  const two={...T3,rows:[T3.rows[0],T3.rows[2]]};
-  const del=sub(O,{...blank(1),head:O.head,tables:[two],cites:[O.cites[0],R0,R1]},P);
-  assert.deepEqual([del.pages[0].tables,rows(del)],[[two],[['tables.0.r0','접수는 10건이고'],['tables.0.r1','정산은 20건입니다']]]);
-  // 열을 더하면서 가운데 줄을 지운 답도 남은 줄이 옛 칸 글을 다 가지면 제 옛 인용을 따라간다
-  const wide={caption:'',cols:['단계','건수','해법'],rows:[['접수','10건','온라인 접수'],['정산','20건','자동 정산']]};
-  const w=sub(O,{...blank(1),head:O.head,tables:[wide],cites:[O.cites[0],R0,R1]},P);
-  assert.deepEqual([w.pages[0].tables,rows(w)],[[wide],[['tables.0.r0','접수는 10건이고'],['tables.0.r1','정산은 20건입니다']]]);
-  // 줄 수가 같은 채 둘째 줄의 칸 글만 고친 답: 번호로 잇는다(제자리에서 고친 줄)
-  const edited={...T3,rows:[T3.rows[0],['검수','15건 밀림'],T3.rows[2]]};
-  const e=sub(O,{...blank(1),head:O.head,tables:[edited],cites:[O.cites[0],R0,R1,R2]},P);
-  assert.deepEqual([e.pages[0].tables,rows(e)],[[edited],[['tables.0.r0','접수는 10건이고'],['tables.0.r1','검수는 15건이며'],['tables.0.r2','정산은 20건입니다']]]);
+  const A=cp.pageJson(true)(O),t=A.tables[0];
+  assert.deepEqual(t.rows.map(r=>r.cites.map(c=>c.quote)),[['접수는 10건이고'],['검수는 15건이며'],['정산은 20건입니다']],'지금 판의 줄은 제 인용을 안에 갖고 건너간다');
+  const del=reviseNew(O,{...A,tables:[{...t,rows:[t.rows[0],t.rows[2]]}]},P);
+  assert.deepEqual([del.pages[0].tables,rowCitesOf(del),del.kept],[[{...T3,rows:[T3.rows[0],T3.rows[2]]}],[['tables.0.r0','접수는 10건이고'],['tables.0.r1','정산은 20건입니다']],0]);
+  // 열을 더하면서 가운데 줄을 지운 답
+  const wide={...t,cols:['단계','건수','해법'],rows:[{...t.rows[0],cells:['접수','10건','온라인 접수']},{...t.rows[2],cells:['정산','20건','자동 정산']}]};
+  const w=reviseNew(O,{...A,tables:[wide]},P);
+  assert.deepEqual([w.pages[0].tables[0].rows,rowCitesOf(w)],[[['접수','10건','온라인 접수'],['정산','20건','자동 정산']],[['tables.0.r0','접수는 10건이고'],['tables.0.r1','정산은 20건입니다']]]);
+  // 줄 수가 같은 채 둘째 줄의 칸 글만 고친 답
+  const e=reviseNew(O,{...A,tables:[{...t,rows:[t.rows[0],{...t.rows[1],cells:['검수','15건 밀림']},t.rows[2]]}]},P);
+  assert.deepEqual(rowCitesOf(e),[['tables.0.r0','접수는 10건이고'],['tables.0.r1','검수는 15건이며'],['tables.0.r2','정산은 20건입니다']]);
 });
 
 /* ── GPT 다시 검수 둘째 bizplan-read-be-v2r2-20261130 ── */
-// 표의 줄 인용만 [칸 이름, 인용]으로 정렬해 돌려준다
-const rowCitesOf=r=>r.pages[0].cites.filter(c=>/^tables\.0\.r\d$/.test(c.field)).map(c=>[c.field,c.quote]).sort();
+// 지어낸 계획서: 지점마다 상담 방식이 다르다
+const BRANCH=[{text:'강북점은 방문 상담을 합니다. 성북점은 전화 상담을 합니다. 종로점은 방문 상담을 엽니다.',level:null}];
+const branchPage=()=>subPage({head:'두 지점이 상담을 맡습니다.',tables:[{caption:'',cols:['지점','업무'],rows:[['강북점','방문 상담'],['성북점','전화 상담']]}],
+  cites:[cite('head',1,'강북점은 방문 상담을 합니다'),cite('tables.0.r0',1,'강북점은 방문 상담을 합니다'),cite('tables.0.r1',1,'성북점은 전화 상담을 합니다')]},BRANCH);
 
-test('v2r2 GA1: 지운 줄의 칸 글을 남은 줄의 새 열에 적어도 지운 줄의 인용이 붙지 않는다. 앞 열마다 짝을 찾고 짝 지은 칸이 모두 같아야 그대로 남은 줄이다', () => {
-  // 지어낸 계획서: 지점마다 상담 방식이 다르다
-  const P=[{text:'강북점은 방문 상담을 합니다. 성북점은 전화 상담을 합니다.',level:null}];
-  const T={caption:'',cols:['지점','업무'],rows:[['강북점','방문 상담'],['성북점','전화 상담']]};
-  const K=cite('tables.0.r0',1,'강북점은 방문 상담을 합니다'),S=cite('tables.0.r1',1,'성북점은 전화 상담을 합니다'),H=cite('head',1,'강북점은 방문 상담을 합니다');
-  const O=cp.checkPage({...blank(1),head:'두 지점이 상담을 맡습니다.',tables:[T],cites:[H,K,S]},{submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
-  assert.deepEqual([O.tables,O.cites.map(c=>c.field)],[[T],['head','tables.0.r0','tables.0.r1']]);
-  // 성북점 줄을 지우고 강북점 줄의 새 열에 성북점과 전화 상담을 적었다. 답은 강북점 인용만 달았다.
-  // 앞 판의 부분열 규칙은 성북점 줄의 칸 글이 차례대로 다 있다고 보아 성북점 인용을 붙였다
-  const wide={caption:'',cols:['지점','업무','제외 지점','제외 업무'],rows:[['강북점','방문 상담','성북점','전화 상담']]};
-  const r=sub(O,{...blank(1),head:O.head,tables:[wide],cites:[H,K]},P);
-  assert.deepEqual([r.pages[0].tables,rowCitesOf(r)],[[wide],[['tables.0.r0','강북점은 방문 상담을 합니다']]]);
+test('v2r2 GA1 · v2r3: 지운 줄의 칸 글을 남은 줄의 새 열에 적어도 지운 줄의 인용이 붙지 않는다. 남은 줄은 제 인용만 갖는다', () => {
+  // 앞 판(v2r2 GA1)은 열 짝으로 그대로 남은 줄을 찾았다. 이제 줄 짝을 찾지 않는다. 성북점 줄을 지우면 그 줄의 인용도 함께 지워진다
+  const O=branchPage(),A=cp.pageJson(true)(O),t=A.tables[0];
+  const wide={...t,cols:['지점','업무','제외 지점','제외 업무'],rows:[{...t.rows[0],cells:['강북점','방문 상담','성북점','전화 상담']}]};
+  const r=reviseNew(O,{...A,tables:[wide]},BRANCH);
+  assert.deepEqual([r.pages[0].tables[0].rows,rowCitesOf(r)],[[['강북점','방문 상담','성북점','전화 상담']],[['tables.0.r0','강북점은 방문 상담을 합니다']]]);
 });
 
 test('v2r2 GA4: 새 줄은 앞 판의 다른 줄과 같은 인용을 달아도 받는다. 한 문장이 두 줄을 받칠 수 있다', () => {
   const P=[{text:'성북점과 강북점의 상담 창구를 운영 중입니다.',level:null}];
   const Q='성북점과 강북점의 상담 창구를 운영 중입니다';
   const T1={caption:'',cols:['지점','지금 상태'],rows:[['성북점','● 운영 중']]};
-  const O=cp.checkPage({...blank(1),head:'두 지점에 상담 창구가 있습니다.',tables:[T1],cites:[cite('head',1,Q),cite('tables.0.r0',1,Q)]},{submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
+  const O=subPage({head:'두 지점에 상담 창구가 있습니다.',tables:[T1],cites:[cite('head',1,Q),cite('tables.0.r0',1,Q)]},P);
   assert.deepEqual(O.tables,[T1]);
-  // 강북점 줄을 더하고 같은 문장을 인용했다. 앞 판은 앞 표에 있던 인용이라며 버려 새 줄에 인용이 없어 표 고침이 통째로 버려졌다
-  const T2={...T1,rows:[['성북점','● 운영 중'],['강북점','● 운영 중']]};
-  const r=sub(O,{...blank(1),head:O.head,tables:[T2],cites:[cite('head',1,Q),cite('tables.0.r0',1,Q),cite('tables.0.r1',1,Q)]},P);
-  assert.deepEqual([r.pages[0].tables,rowCitesOf(r),r.kept],[[T2],[['tables.0.r0',Q],['tables.0.r1',Q]],0]);
+  const A=cp.pageJson(true)(O),t=A.tables[0];
+  const r=reviseNew(O,{...A,tables:[{...t,rows:[t.rows[0],{cells:['강북점','● 운영 중'],cites:[{kind:'plan',n:1,quote:Q,src:''}]}]}]},P);
+  assert.deepEqual([r.pages[0].tables[0].rows,rowCitesOf(r),r.kept],[[['성북점','● 운영 중'],['강북점','● 운영 중']],[['tables.0.r0',Q],['tables.0.r1',Q]],0]);
 });
 
-test('v2r2 GA14: 줄 수가 같은 표에서 줄을 맞바꾼 답은 옛 번호에 남긴 인용을 받지 않는다. 맞바꾼 두 줄은 제 앞 판 인용을 갖고 옮겨 간다', () => {
+test('v2r2 GA14 · v2r3: 줄을 맞바꾼 답은 두 줄이 제 인용을 갖고 옮겨 간다. 열을 더해도 같다', () => {
+  // 앞 판(v2r2 GA14)은 옛 번호에 남은 인용을 옮겨 온 줄의 규칙으로 걸렀다. 이제 줄 객체를 맞바꾸면 인용이 함께 간다
   const P=[{text:'접수는 10건이고 검수는 15건이며 정산은 20건입니다.',level:null}];
-  const T={caption:'',cols:['단계','건수'],rows:[['접수','10건'],['정산','20건']]};
-  const R0=cite('tables.0.r0',1,'접수는 10건이고'),R1=cite('tables.0.r1',1,'정산은 20건입니다'),H=cite('head',1,'접수는 10건이고 검수는 15건이며 정산은 20건입니다');
-  const O=cp.checkPage({...blank(1),head:'두 단계가 밀립니다.',tables:[T],cites:[H,R0,R1]},{submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
-  // 줄만 맞바꾸고 인용은 옛 번호에 남겼다. 앞 판은 줄 수가 같으면 번호로 이어 정산 줄에 접수 인용이 붙었다
-  const swapped={...T,rows:[['정산','20건'],['접수','10건']]};
-  const r=sub(O,{...blank(1),head:O.head,tables:[swapped],cites:[H,R0,R1]},P);
-  assert.deepEqual([r.pages[0].tables,rowCitesOf(r)],[[swapped],[['tables.0.r0','정산은 20건입니다'],['tables.0.r1','접수는 10건이고']]]);
-  // 맞바꾸며 열을 더한 답도 같다. 앞 열마다 짝이 있고 짝 지은 칸이 모두 같다
-  const wide={caption:'',cols:['단계','건수','해법'],rows:[['정산','20건','자동 정산'],['접수','10건','온라인 접수']]};
-  const w=sub(O,{...blank(1),head:O.head,tables:[wide],cites:[H,R0,R1]},P);
-  assert.deepEqual([w.pages[0].tables,rowCitesOf(w)],[[wide],[['tables.0.r0','정산은 20건입니다'],['tables.0.r1','접수는 10건이고']]]);
+  const O=subPage({head:'두 단계가 밀립니다.',tables:[{caption:'',cols:['단계','건수'],rows:[['접수','10건'],['정산','20건']]}],
+    cites:[cite('head',1,'접수는 10건이고 검수는 15건이며 정산은 20건입니다'),cite('tables.0.r0',1,'접수는 10건이고'),cite('tables.0.r1',1,'정산은 20건입니다')]},P);
+  const A=cp.pageJson(true)(O),t=A.tables[0];
+  const r=reviseNew(O,{...A,tables:[{...t,rows:[t.rows[1],t.rows[0]]}]},P);
+  assert.deepEqual([r.pages[0].tables[0].rows,rowCitesOf(r)],[[['정산','20건'],['접수','10건']],[['tables.0.r0','정산은 20건입니다'],['tables.0.r1','접수는 10건이고']]]);
+  const w=reviseNew(O,{...A,tables:[{...t,cols:['단계','건수','해법'],rows:[{...t.rows[1],cells:['정산','20건','자동 정산']},{...t.rows[0],cells:['접수','10건','온라인 접수']}]}]},P);
+  assert.deepEqual(rowCitesOf(w),[['tables.0.r0','정산은 20건입니다'],['tables.0.r1','접수는 10건이고']]);
+  // 숫자가 든 줄에 다른 줄의 인용을 단 답은 짓기의 약속(숫자 짝)이 막는다. 표는 앞 판이다
+  const bad=reviseNew(O,{...A,tables:[{...t,rows:[{...t.rows[1],cites:t.rows[0].cites},{...t.rows[0],cites:t.rows[1].cites}]}]},P);
+  assert.deepEqual([bad.pages[0].tables,bad.kept],[O.tables,1]);
 });
 
-test('v2r2 GA10 · GA11: 부정 접두는 낱말의 처음일 때만 막는다. 「준비에는 착수했습니다」도 예정이다', () => {
-  // GA10: 접두 앞에 한글이 있으면 접두가 아니라 낱말의 한 글자다
-  for(const [q,want] of [['새 설비는 예비가동 중입니다',true],['공장은 설비가동 중입니다',true],['주문 앱은 시범운영 중입니다',true],
+/* ── GPT 다시 검수 셋째 bizplan-read-be-v2r3-20261130 · 다시 본 설계 둘째 ── */
+test('v2r3 GA1 · GA8: 같은 이름의 열을 앞에 끼운 답은 남은 줄에 지운 줄의 인용을 붙이지 않고, 답이 단 인용을 지킨다', () => {
+  // 성북점 줄을 지우고 종로점 줄을 더하면서 「지점」 열 앞에 같은 이름의 제외 지점 열을 넣었다. 앞 판은 첫 「지점」 열을 앞 열로 골라
+  // 강북점 줄에 지운 성북점 인용을 붙이고 답의 강북점 인용을 버렸다
+  const O=branchPage(),A=cp.pageJson(true)(O),t=A.tables[0];
+  const J={kind:'plan',n:1,quote:'종로점은 방문 상담을 엽니다',src:''};
+  const T={...t,cols:['지점','지점','업무'],rows:[{...t.rows[0],cells:['성북점','강북점','방문 상담']},{cells:['—','종로점','방문 상담'],cites:[J]}]};
+  const r=reviseNew(O,{...A,tables:[T]},BRANCH);
+  assert.deepEqual([r.pages[0].tables[0].rows,rowCitesOf(r)],[[['성북점','강북점','방문 상담'],['—','종로점','방문 상담']],
+    [['tables.0.r0','강북점은 방문 상담을 합니다'],['tables.0.r1','종로점은 방문 상담을 엽니다']]]);
+  assert.ok(!r.pages[0].cites.some(c=>c.quote==='성북점은 전화 상담을 합니다'));
+});
+
+test('v2r3 GA2 · 설계 검토 4: 표 하나를 지우고 남은 표에 열을 더한 답은 지운 표의 인용과 출처를 남은 표에 붙이지 않는다', () => {
+  // 지어낸 계획서: 무료 상담과 유료 상담의 줄 글이 같다. 무료 상담 표에는 표 인용과 출처가 있다
+  const P=[{text:'무료 상담은 방문으로 합니다(가람상담원 「2025 상담 조사」).',level:null},{text:'유료 상담은 방문으로 하고 예약은 전화로 받습니다.',level:null}];
+  const F={kind:'plan',n:1,quote:'무료 상담은 방문으로 합니다',src:'가람상담원 「2025 상담 조사」'};
+  const O=subPage({head:'상담은 방문으로 합니다.',tables:[{caption:'무료 상담',cols:['업무','방식'],rows:[['상담','방문']]},{caption:'유료 상담',cols:['업무','방식'],rows:[['상담','방문']]}],
+    cites:[cite('head',2,'유료 상담은 방문으로 하고'),{...F,field:'tables.0'},cite('tables.0.r0',1,'무료 상담은 방문으로 합니다'),cite('tables.1.r0',2,'유료 상담은 방문으로 하고')]},P);
+  assert.deepEqual([O.tables.length,O.cites.find(c=>c.field==='tables.0').src],[2,F.src]);
+  const A=cp.pageJson(true)(O),paid=A.tables[1];
+  const r=reviseNew(O,{...A,tables:[{...paid,cols:['업무','방식','예약 수단'],rows:[{...paid.rows[0],cells:['상담','방문','전화']}]}]},P);
+  const p=r.pages[0];
+  assert.deepEqual([p.tables,p.cites.filter(c=>c.field.startsWith('tables')).map(c=>[c.field,c.quote,c.src||''])],
+    [[{caption:'유료 상담',cols:['업무','방식','예약 수단'],rows:[['상담','방문','전화']]}],[['tables.0.r0','유료 상담은 방문으로 하고','']]]);
+});
+
+test('v2r3 GA3 · GA12: 열 이름을 바꾸고 가운데 줄을 지운 답은 당겨진 줄에 지운 줄의 인용을 붙이지 않는다', () => {
+  const P=[{text:'강북점은 방문 상담을 합니다. 성북점은 전화 상담을 합니다. 종로점은 화상 상담을 합니다.',level:null}];
+  const O=subPage({head:'세 지점이 상담을 맡습니다.',tables:[{caption:'',cols:['지점','업무'],rows:[['강북점','방문 상담'],['성북점','전화 상담'],['종로점','화상 상담']]}],
+    cites:[cite('head',1,'강북점은 방문 상담을 합니다'),cite('tables.0.r0',1,'강북점은 방문 상담을 합니다'),cite('tables.0.r1',1,'성북점은 전화 상담을 합니다'),cite('tables.0.r2',1,'종로점은 화상 상담을 합니다')]},P);
+  const A=cp.pageJson(true)(O),t=A.tables[0];
+  const r=reviseNew(O,{...A,tables:[{...t,cols:['지점','상담 방식'],rows:[t.rows[0],t.rows[2]]}]},P);
+  assert.deepEqual([r.pages[0].tables[0].cols,rowCitesOf(r)],[['지점','상담 방식'],[['tables.0.r0','강북점은 방문 상담을 합니다'],['tables.0.r1','종로점은 화상 상담을 합니다']]]);
+});
+
+test('v2r3 · 설계 검토 6: 첫 문단을 지우고 둘째 문단을 고친 답은 지운 문단의 인용을 새 문단에 붙이지 않는다', () => {
+  const P=[{text:'빵집 30곳과 거래합니다. 직원이 매일 직접 굽습니다.',level:null}];
+  const O=subPage({body:['빵집 30곳과 거래합니다.','직원이 직접 굽습니다.'],cites:[cite('body.0',1,'빵집 30곳과 거래합니다'),cite('body.1',1,'직원이 매일 직접 굽습니다')]},P);
+  assert.deepEqual(O.body,['빵집 30곳과 거래합니다.','직원이 직접 굽습니다.']);
+  const A=cp.pageJson(true)(O);
+  const r=reviseNew(O,{...A,body:[{...A.body[1],text:'직원이 매일 아침 직접 굽습니다.'}]},P);
+  assert.deepEqual([r.pages[0].body,r.pages[0].cites.map(c=>[c.field,c.quote])],[['직원이 매일 아침 직접 굽습니다.'],[['body.0','직원이 매일 직접 굽습니다']]]);
+});
+
+test('v2r3 · 다시 본 설계 둘째 3: 답의 목록에 적은 목록 칸 인용은 버리고, 항목 안 인용의 field는 믿지 않으며, 옛 꼴로 온 항목은 인용 없이 받는다', () => {
+  const P=[{text:'접수는 10건이고 정산은 20건입니다.',level:null}];
+  const want=[{part:1,title:'현황',paras:[0]}],row=(cells,...quotes)=>({cells,cites:quotes.map(q=>({kind:'plan',n:1,quote:q,src:''}))});
+  const run=page=>{const d={};const r=cp.checkSubmit({pages:[{...blank(1),...page}]},{calc:false,paragraphs:P,files:[]},want,w=>{d[w]=(d[w]||0)+1;});return {p:r.pages[0],d};};
+  const T=rows=>({caption:'',cols:['단계','건수'],rows,cites:[]});
+  // 답의 목록에 tables.0.r1을 적었다. 그 인용은 버리고 둘째 줄은 인용이 없어 표가 버려진다
+  const listed=run({tables:[T([row(['접수','10건'],'접수는 10건이고'),row(['정산','20건'])])],cites:[{field:'tables.0.r1',kind:'plan',n:1,quote:'정산은 20건입니다',src:''}]});
+  assert.deepEqual([listed.p.tables,listed.p.cites,listed.d.cite,listed.d.table],[[],[],1,1]);
+  // 줄 인용 안에 field를 적었다. 그 field는 무시하고 그 줄의 인용으로 받는다
+  const inner=run({head:'',tables:[T([{cells:['접수','10건'],cites:[{field:'head',kind:'plan',n:1,quote:'접수는 10건이고',src:''}]},{cells:['정산','20건'],cites:[{field:'tables.0.r0',kind:'plan',n:1,quote:'정산은 20건입니다',src:''}]}])]});
+  assert.deepEqual([inner.p.head,inner.p.cites.map(c=>[c.field,c.quote])],['',[['tables.0.r0','접수는 10건이고'],['tables.0.r1','정산은 20건입니다']]]);
+  // 옛 꼴(줄이 배열, 인용은 목록에)으로 온 답. 목록의 줄 인용은 버리고 줄은 인용 없이 받아 표가 버려진다
+  const old=run({tables:[{caption:'',cols:['단계','건수'],rows:[['접수','10건'],['정산','20건']]}],cites:[{field:'tables.0.r0',kind:'plan',n:1,quote:'접수는 10건이고',src:''},{field:'tables.0.r1',kind:'plan',n:1,quote:'정산은 20건입니다',src:''}]});
+  assert.deepEqual([old.p.tables,old.p.cites,old.d.cite,old.d.table],[[],[],2,1]);
+  // 항목마다 인용은 넷까지다. 다섯째 인용은 받지 않는다
+  const five=cp.unfoldPage({...blank(1),tables:[T([row(['접수','10건'],'접수는','10건이고','정산은','20건입니다','접수는 10건이고')])]});
+  assert.deepEqual(five.cites.map(c=>[c.field,c.quote]),[['tables.0.r0','접수는'],['tables.0.r0','10건이고'],['tables.0.r0','정산은'],['tables.0.r0','20건입니다']]);
+  // 말로 고치기에서 옛 꼴로 온 표가 앞 판과 글자 그대로면 앞 판 인용을 잇는다(글자 그대로인 표는 앞 판의 그 표다)
+  const O=subPage({head:'두 단계가 밀립니다.',tables:[{caption:'',cols:['단계','건수'],rows:[['접수','10건'],['정산','20건']]}],
+    cites:[cite('head',1,'접수는 10건이고 정산은 20건입니다'),cite('tables.0.r0',1,'접수는 10건이고'),cite('tables.0.r1',1,'정산은 20건입니다')]},P);
+  const same=reviseNew(O,{...cp.pageJson(true)(O),tables:O.tables},P);
+  assert.deepEqual([same.pages[0].tables,rowCitesOf(same),same.changed],[O.tables,[['tables.0.r0','접수는 10건이고'],['tables.0.r1','정산은 20건입니다']],[]]);
+});
+
+test('v2r3 · 다시 본 설계 둘째 4: pageJson이 건넨 판을 그대로 답으로 돌려주면 판이 바뀌지 않는다. 접기와 펴기가 서로 되돌리고 받은 답은 고치지 않는다', () => {
+  const P=[{text:'국내 반찬 시장은 3조 원입니다(가람통계원 「2025 반찬 조사」). 접수는 10건이고 정산은 20건입니다.',level:null},{text:'빵집 30곳과 거래합니다.',level:null}];
+  const O=subPage({head:'국내 반찬 시장은 3조 원입니다.',lead:'빵집 30곳과 거래합니다.',body:['빵집 30곳과 거래합니다.'],nums:[{value:'3조 원',label:'국내 반찬 시장',calc:null}],
+    tables:[{caption:'',cols:['단계','건수'],rows:[['접수','10건'],['정산','20건']]}],
+    cites:[{...cite('head',1,'국내 반찬 시장은 3조 원입니다'),src:'가람통계원 「2025 반찬 조사」'},cite('lead',2,'빵집 30곳과 거래합니다'),cite('body.0',2,'빵집 30곳과 거래합니다'),
+      {...cite('nums.0',1,'국내 반찬 시장은 3조 원입니다'),src:'가람통계원 「2025 반찬 조사」'},cite('tables.0.r0',1,'접수는 10건이고'),cite('tables.0.r1',1,'정산은 20건입니다')]},P);
+  assert.equal(O.cites.length,6);
+  const A=cp.pageJson(true)(O),snap=JSON.stringify(A);
+  assert.deepEqual([A.cites.map(c=>c.field),A.body[0].cites.length,A.nums[0].cites[0].src,A.tables[0].rows.map(r=>r.cites.length)],[['head','lead'],1,'가람통계원 「2025 반찬 조사」',[1,1]]);
+  const back=cp.unfoldPage(A),key=c=>JSON.stringify([c.field,c.kind,c.n,c.quote,c.src||'']);
+  assert.deepEqual([back.body,back.nums,back.tables,back.cites.map(key).sort()],[O.body,O.nums,O.tables,O.cites.map(key).sort()]);
+  const r=reviseNew(O,A,P);
+  assert.deepEqual([r.pages[0],r.changed,r.kept],[O,[],0]);
+  assert.equal(JSON.stringify(A),snap,'받은 답은 그대로다');
+});
+
+test('v2r2 GA10 · GA11 · v2r3 GA5: 「운영 · 가동 · 판매 · 서비스」 바로 앞이 부정 접두면 받지 않는다. 「준비에는 착수했습니다」도 예정이다', () => {
+  // v2r3 GA5: v2r2 GA10의 「낱말의 처음일 때만」을 걷었다. 「장기미가동 중」을 가동 중으로 받았다.
+  // 「예비가동 중」, 「설비가동 중」의 참인 ●는 「—」가 된다. 막는 쪽으로 틀리는 꼴이라 한계로 닫았다
+  for(const [q,want] of [['설비는 장기미가동 중입니다',false],['새 설비는 예비가동 중입니다',false],['공장은 설비가동 중입니다',false],['주문 앱은 시범운영 중입니다',true],['무인판매 중입니다',true],
     ['생산 설비는 현재 비가동 중입니다',false],['새 매장은 현재 미운영 중입니다',false],['비가동 중입니다',false],['주문 앱은 운영 중입니다',true]])assert.equal(cp.doneIn(q),want,q);
-  const P=[{text:'새 설비는 예비가동 중입니다.',level:null},{text:'제품 출시 준비에는 착수했습니다.',level:null},{text:'제품의 보안 검토를 마쳤습니다.',level:null}];
-  assert.equal(statusOf(P,[cite('tables.0.r0',1,'새 설비는 예비가동 중입니다')],{cell:'● 예비가동 중'}),'● 예비가동 중');
+  const P=[{text:'새 설비는 예비가동 중입니다.',level:null},{text:'제품 출시 준비에는 착수했습니다.',level:null},{text:'제품의 보안 검토를 마쳤습니다.',level:null},{text:'설비는 장기미가동 중입니다.',level:null}];
+  assert.equal(statusOf(P,[cite('tables.0.r0',1,'새 설비는 예비가동 중입니다')],{cell:'● 예비가동 중'}),'—');
+  assert.equal(statusOf(P,[cite('tables.0.r0',4,'설비는 장기미가동 중입니다')],{cell:'● 가동 중'}),'—');
   // GA11: 「에」 뒤에 보조사(는 · 도 · 만)가 붙은 꼴도 그 일을 시작했다는 말이다
   for(const q of ['제품 출시 준비에는 착수했습니다','신규 메뉴는 검토에도 들어갔습니다','납품 협의에만 나섰습니다'])assert.equal(cp.doneIn(q),false,q);
   for(const q of ['제품의 보안 검토를 마쳤습니다','납품 협의를 마쳤습니다'])assert.equal(cp.doneIn(q),true,q);
@@ -701,3 +829,47 @@ test('v2r2 GA13: 원문 문장의 마침표는 앞 글자가 한글이나 닫는
   const out=cp.sourceSentences({cites:[C('head',1,'납품 계약을 체결했습니다'),C('lead',2,'둘째 납품은'),C('end',2,'셋째 납품은')]},{paragraphs:P,files:[]});
   assert.deepEqual(out.map(x=>x.text),['우리 회사가 아니라 경쟁사 A. B. Inc.가 납품 계약을 체결했습니다.','둘째 납품은 「미정」.','셋째 납품은 2027. 3. 시작합니다.']);
 });
+
+/* ── GPT 다시 검수 셋째 bizplan-read-be-v2r3-20261130 ── */
+test('v2r3 GA11: 「준비 · 검토 · 추진 · 협의 · 논의 · 구상」이 근거 글에 있으면 예정이다. 그 일을 끝냈다는 꼴일 때만 예정이 아니다', () => {
+  // 낱말 뒤가 「(을 · 를) 마쳤 · 끝냈 · 마치고 · 끝내고 · 완료」면 끝난 일이다
+  for(const q of ['제품의 보안 검토를 마쳤습니다','보안 검토 완료','준비를 끝내고 출시했습니다','납품 협의를 마치고 계약했습니다','출시 준비를 끝냈습니다'])assert.equal(cp.doneIn(q),true,q);
+  // 막는 낱말을 늘어놓던 꼴이 놓친 「시작했습니다」도 예정이다. 「검토에 필요한 시험을 마쳤습니다」의 참인 ●는 「—」가 된다(한계로 닫은 꼴)
+  for(const q of ['제품 출시 준비를 시작했습니다','출시 준비에 착수했습니다','보안 검토에 필요한 시험을 마쳤습니다','납품 협의가 진척됐습니다','해외 진출 구상을 밝혔습니다'])assert.equal(cp.doneIn(q),false,q);
+  // 줄 규칙도 같은 꼴을 쓴다. 과거형 문제 인용이 있어도 「준비를 시작했습니다」가 섞인 줄의 ●는 「—」다
+  const P=[{text:'주문이 밀렸습니다.',level:null},{text:'제품 출시 준비를 시작했습니다.',level:null},{text:'준비를 끝내고 출시했습니다.',level:null}];
+  assert.equal(statusOf(P,[cite('tables.0.r0',1,'주문이 밀렸습니다'),cite('tables.0.r0',2,'제품 출시 준비를 시작했습니다')],{cell:'● 출시 완료'}),'—');
+  assert.equal(statusOf(P,[cite('tables.0.r0',3,'준비를 끝내고 출시했습니다')],{cell:'● 출시 완료'}),'● 출시 완료');
+  assert.deepEqual(['출시 준비를 시작했습니다','검토를 마쳤습니다','검토 완료','협의 중'].map(q=>cp.FUTURE_FORM.test(q)),[true,false,false,true]);
+});
+
+test('v2r3 GA6: 원문 문장은 영문 문장 끝에서 멈춘다. 머리글자와 뒤에 글자가 붙은 마침표는 넘는다', () => {
+  const C=(field,n,quote)=>({field,kind:'plan',n,quote,src:''});
+  // 지어낸 영문 문단. 넘으면 세 문장이 이어지고, 240자에서 인용을 가운데 두고 자르면 계약 주체가 빠진다
+  const tail=' The review continues with '+'several partner stores across the region and '.repeat(5)+'more.';
+  const P=[{text:'The pilot ended. Our competitor signed the contract.'+tail,level:null},
+    {text:'우리 회사가 아니라 경쟁사 A. B. Inc.가 납품 계약을 체결했습니다. The board met. 우리는 협의 중입니다.',level:null},
+    {text:'Sales grew in Seoul. 이후 the team expanded. 다음 해에도 이어 갑니다.',level:null}];
+  const out=cp.sourceSentences({cites:[C('head',1,'signed the contract'),C('lead',2,'납품 계약을 체결했습니다'),C('end',2,'The board met'),C('title',3,'Sales grew')]},{paragraphs:P,files:[]});
+  assert.deepEqual(out.map(x=>x.text),['Our competitor signed the contract.','우리 회사가 아니라 경쟁사 A. B. Inc.가 납품 계약을 체결했습니다.','The board met.','Sales grew in Seoul.']);
+  // 영문 낱말 뒤 마침표의 뒤가 소문자나 숫자면 넘는다. 글 끝이면 끝이다
+  const one=text=>cp.sourceSentences({cites:[C('head',1,'pilot')]},{paragraphs:[{text,level:null}],files:[]})[0].text;
+  assert.deepEqual([one('The pilot ran approx. two weeks.'),one('The pilot ended. 3 stores joined.'),one('The pilot ended.')],
+    ['The pilot ran approx. two weeks.','The pilot ended. 3 stores joined.','The pilot ended.']);
+});
+
+test('v2r3 · 다시 본 설계 둘째 6 · 7: 말로 고치기 꼴은 항목 안 인용에도 손님 말을 받고, 지시문 셋은 인용을 그 항목의 cites에 적으라고 한다', () => {
+  const page=cp.reviseSchema({use:'submit',part:1}).properties.pages.items,item=page.properties.body.items.properties.cites.items;
+  assert.deepEqual([item.properties.kind.enum,item.properties.n.minimum,item.required,page.properties.cites.items.properties.field.enum],[['plan','data','said'],0,['kind','n','quote','src'],['head','lead','end']]);
+  const row=cp.schemaFor({use:'summary'}).properties.pages.items.properties.tables.items.properties.rows.items.properties.cites.items;
+  assert.deepEqual([row.properties.kind.enum,row.properties.n.minimum],[['plan','data'],1],'짓기는 손님 말 인용이 없다');
+  const rule=/문단, 큰 숫자, 표, 표의 줄의 인용은 그 항목의 cites에 적는다\. cites 목록에는 큰 줄, 첫 줄, 끝 줄처럼 하나뿐인 칸의 인용만 적는다/;
+  const compose=cp.composePrompt({body:[],use:'summary'});
+  const revise=cp.revisePrompt({said:'표에 해법 칸을 더해 줘',pages:[{part:'기',title:'왜',head:'h',body:[],nums:[],tables:[{caption:'',cols:['단계'],rows:[['접수']]}],cites:[{field:'tables.0.r0',kind:'plan',n:1,quote:'접수는'}]}],body:[],use:'summary'});
+  for(const p of [compose,revise])assert.match(p,rule);
+  assert.match(revise,/문단, 큰 숫자, 표, 표의 줄은 제 cites와 함께 옮기고 지운다/);
+  assert.match(revise,/그 칸의 인용에 kind said를 단다/);
+  assert.match(revise,/"rows":\[\{"cells":\["접수"\],"cites":\[\{"kind":"plan","n":1,"quote":"접수는","src":""\}\]\}\]/);
+  for(const p of [compose,revise])assert.doesNotMatch(p,/field는 tables\.0\.r0/);
+});
+
