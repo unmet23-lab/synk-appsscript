@@ -11,12 +11,15 @@
 - 11-29: jeo 808이 어느 곳 계정이냐는 물음에 「유튜브」.
 - 11-30(양유호 카드 캡처와 함께): 「그리고 여기는 대표채널에 synk.mn (인스타) 링크만 걸어줘」
 - 11-30(김재헌 카드 캡처와 함께): 「그리고 여기 채널에 대표채널 - korea with zeo (facebook) 링크를 걸어줘.」 주소는 그 뒤에 `https://www.facebook.com/profile.php?id=61596436391833`로 주셨다.
+- 11-30(양유호 카드 아래 링크 캡처와 함께): 「ai 강의에있는 단락인데 회사 소개 전체 보기로 바꿔줘」
+- 11-30(쪽 끝 SNS 줄 캡처와 함께): 「그리고 이거 링크 없애줘. synkbrief 링크인데 팔로워 0명이라 있을 필요가 없다 . .ㅠ」
 
 ## 바꾼 것
 
-- **양유호 카드.** 작은 글 「강사 · SYNK 창업자」 → 「1인 기업 전문 강사」(영어 「Instructor for one-person businesses」). 채널 「유튜브 · 인스타그램 yuhobuilds」 → 「인스타그램 synk.mn · yuhobuilds」. 「창업자 소개 전체 보기」 링크는 그대로 창업자 쪽으로 간다.
+- **양유호 카드.** 작은 글 「강사 · SYNK 창업자」 → 「1인 기업 전문 강사」(영어 「Instructor for one-person businesses」). 채널 「유튜브 · 인스타그램 yuhobuilds」 → 「인스타그램 synk.mn · yuhobuilds」. 카드 아래 링크는 회사 쪽(/founder/)으로 간다. 그 글은 11-30에 「창업자 소개 전체 보기」에서 「회사 소개 전체 보기」(영어 「See the full founder profile」 → 「See the full company profile」)로 바꿨다.
 - **김재헌 카드.** 작은 글 「강사」, 이름 「김재헌」(영어 「Jaeheon Kim」), 채널 「유튜브 jeo 808」(영어 「YouTube jeo 808」) 한 줄. 강의 줄과 링크는 없다.
 - **셋째 판(11-30) 대표 채널.** 두 카드의 채널 줄을 「대표 채널」 하나로 줄이고 새 창 링크를 걸었다. 양유호는 「인스타그램 synk.mn」(`https://www.instagram.com/synk.mn/`), 김재헌은 「페이스북 Korea with Zeo」(영어 「Facebook Korea with Zeo」)다. 영어 줄 이름은 「Main channel」이다. 링크에는 같은 쪽 의뢰 안내 링크와 같은 밑줄(`.cv dd a`)을 붙였다.
+- **쪽 끝 SNS 줄 뺌(11-30).** 「다음 · 광고」 문 위의 「SNS · Instagram」 줄(synkbrief 인스타그램)을 한 · 영 모두 뺐다. 이 줄을 읽는 스크립트는 없고, 공용 `detail.css`의 `.sns` 꼴은 그대로 둔다.
 - **배치.** 두 카드를 넓은 화면에서는 나란히(그림 위, 글 아래), 900px 이하에서는 위아래로 둔다. 스타일은 쪽 안 `<style>`이고 공용 `detail.css`는 건드리지 않았다.
 - **영어 구역 머리.** 강사가 둘이라 「Taught by people who use it」, 「The people at the front run their own work on AI and share the process openly on their channels.」로 여럿으로 바꿨다. 꼬리표도 「Teacher」에서 「Instructors」로 바꿨다. 한국어 머리는 그대로다.
 
@@ -44,11 +47,10 @@ python -X utf8 짓기.py <공개본 사본 폴더> <후보 폴더>
 - 배포 점검의 기준 그림은 /ai/ · /en/ai/가 바뀐 채로 두었다(막지 않는 알림, 같은 쪽을 여러 세션이 바꾸는 중).
 - 둘째 판은 synk-policy `a5f568fb`(11-30 00:33 KST)다. 김재헌 채널 줄과 영어 꼬리표만 바꿨다. 바이트 대조 2/2, 배포 점검 46279085364 통과. 라이브 한 · 영 × 1440 · 390에서 바뀐 글, 두 카드, 넘침 · 콘솔 오류 · 실패 요청 0을 확인했다.
 - 둘째 판 검수 `ai-teachers-20261129`: 카본 0건. 글만 바꿔 Fable은 생략했다.
-- 셋째 판은 두 번에 나눠 올렸다. 양유호 줄은 Clarity 공개와 함께 synk-policy `992ac31b`(검수 synkim-1130clarity2), 김재헌 줄은 처리방침 고침과 함께 올렸다(검수 synkim-1130zeo).
+- 셋째 판은 세 번에 나눠 올렸다. 양유호 줄은 Clarity 공개와 함께 synk-policy `992ac31b`(검수 synkim-1130clarity2), 김재헌 줄은 처리방침 고침과 함께 `8e663bf3`(검수 synkim-1130zeo), 링크 글과 SNS 줄 뺌은 그 뒤 공개(검수 synkim-1130link)다.
 
 ## 안 바꾼 것
 
-- 양유호 카드의 「창업자 소개 전체 보기」 링크(카본 A2). 말씀은 작은 글만 바꾸라는 것이었고, 링크는 그대로 창업자 쪽으로 간다.
 - 구역 설명 「자기 일을 AI로 돌리고, 그 과정을 채널에 공개해 온 사람이 섭니다」(Fable F3). 유호님이 김재헌 님을 강사로 세우셨으므로 설명은 그대로 둔다. 김재헌 님 채널의 내용과 어긋난다고 하시면 고친다.
 
 ## 남은 것
