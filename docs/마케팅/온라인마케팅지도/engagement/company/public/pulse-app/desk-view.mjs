@@ -231,8 +231,9 @@ const DAY=/^\d{4}-\d{2}-\d{2}$/;
 const kst=ms=>new Date(ms+9*36e5).toISOString();
 const dayNo=value=>Date.parse(value+'T00:00:00Z')/864e5;
 const dayOf=no=>new Date(no*864e5).toISOString().slice(0,10);
-const goodDay=value=>DAY.test(value)&&new Date(Date.parse(value+'T00:00:00Z')).toISOString().slice(0,10)===value;
-// 통계 화면에서 단위(명 · 개 · 건 · 원)까지 함께 옮겨도 숫자로 읽는다(카본 검수 11-30).
+// 달력에 없는 날(「2026-13-01」 같은 꼴)은 Date.parse가 NaN이라 시각으로 바꾸기 전에 거른다(검수 11-30 판정 사슬 A1 — 거르지 않으면 맞춰 보기가 예외를 던졌다).
+const goodDay=value=>{if(!DAY.test(value))return false;const ms=Date.parse(value+'T00:00:00Z');return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value;};
+// 통계 화면에서 단위(명 · 개 · 건 · 원)까지 함께 옮겨도 숫자로 읽는다(검수 11-30).
 const num=value=>{const t=String(value??'').replace(/[,\s]/g,'').replace(/(명|개|건|원)$/,'');return /^\d{1,12}$/.test(t)?Number(t):null;};
 const fmt=n=>n==null?'—':n.toLocaleString('ko-KR');
 const plainDay=value=>goodDay(value)?`${Number(value.slice(5,7))}월 ${Number(value.slice(8,10))}일`:'';
@@ -267,7 +268,7 @@ export function salesChecks(draft,film){
   const out=[],okLine=text=>out.push({ok:true,text}),badLine=text=>out.push({ok:false,text});
   const T=draft.total.map(num),R=draft.rows.map(row=>row.map(num));
   if(!goodDay(draft.from)||!goodDay(draft.to)||draft.from>draft.to)badLine('잰 기간의 시작과 끝 날짜를 확인해 주세요.');
-  // 빈 칸과 숫자로 읽지 못한 칸(소수 · 빼기 · 13자리 넘는 수)을 따로 알린다(카본 검수 11-30).
+  // 빈 칸과 숫자로 읽지 못한 칸(소수 · 빼기 · 13자리 넘는 수)을 따로 알린다(검수 11-30).
   if([...draft.total,...draft.rows.flat()].some(value=>String(value??'').trim()===''))badLine('빈 칸이 있어요. 줄마다 세 숫자를 모두 옮겨 주세요.');
   else if(![...T,...R.flat()].every(n=>n!=null))badLine('숫자로 읽지 못한 칸이 있어요. 숫자만 옮겨 주세요.');
   else{
@@ -306,7 +307,7 @@ export function rdPreviewHtml(draft){
 export function rdRefPeriodText(draft,film){const ref=beforePeriod(draft.from,draft.to,film.postedAt);return ref?`영상 전 · ${plainDay(ref.from)} ~ ${plainDay(ref.to)}`:'영상 전 · 기간을 먼저 적어 주세요';}
 // 올릴 회차: 서버 규칙(잰 기간이 끝난 달-영상 이름표)으로 칸의 끝날에서 짓는다. 끝날이 틀리면 빈 글이다.
 export function salesTarget(r){const film=r.links?.films?.[r.film]||r.links?.films?.[0];return film&&goodDay(r.draft?.to)?`${r.draft.to.slice(0,7)}-${film.source}`:'';}
-// 단추 글은 고른 회차가 아니라 올릴 회차가 이미 올라가 있는지로 정한다. 지난 회차를 고른 채 끝날을 다른 달로 옮기면 새 결과다(카본 검수 11-30).
+// 단추 글은 고른 회차가 아니라 올릴 회차가 이미 올라가 있는지로 정한다. 지난 회차를 고른 채 끝날을 다른 달로 옮기면 새 결과다(검수 11-30).
 // 올리기 오류 줄: 쓰던 숫자를 지킨 채 주소 묶음과 지난 결과를 새로 읽는 단추를 붙인다(서버가 「새로 불러온 뒤 올려 주세요」로 막을 때).
 export function rdSendErrorHtml(text){return text?`<p class="rd-error" role="alert">${esc(text)} <button type="button" class="rd-text" data-rd-do="reload">다시 불러오기</button></p>`:'';}
 export function rdSendHtml(r,check){

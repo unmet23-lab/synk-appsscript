@@ -167,3 +167,12 @@ test('결과 칸: 통계에서 단위까지 옮겨도 숫자로 읽고, 빈 칸�
   const blank=salesChecks({...filled(),total:['','41','1230000']},l.films[0]).lines.filter(item=>!item.ok).map(item=>item.text);
   assert.deepEqual(blank,['빈 칸이 있어요. 줄마다 세 숫자를 모두 옮겨 주세요.']);
 });
+
+test('결과 칸: 달력에 없는 날짜(13월 · 11월 31일)를 적어도 맞춰 보기가 멈추지 않고 그 칸을 짚는다(검수 11-30 판정 사슬 A1)',()=>{
+  const film=links().films[0];
+  for(const checked of ['2026-13-01 09:30','2026-11-31 09:30','2026-02-30 09:30']){
+    const check=salesChecks({...filled(),checked},film);
+    assert.equal(check.ok,false,checked);assert.ok(check.lines.some(line=>!line.ok&&line.text.startsWith('통계에서 확인한 때를')),checked);
+  }
+  for(const to of ['2026-13-01','2026-11-31']){const check=salesChecks({...filled(),to},film);assert.equal(check.ok,false,to);assert.ok(check.lines.some(line=>!line.ok&&line.text==='잰 기간의 시작과 끝 날짜를 확인해 주세요.'),to);}
+});
