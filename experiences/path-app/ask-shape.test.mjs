@@ -94,6 +94,12 @@ test('번호 가리기 경계: 물어보기 경로(설계 검토 path-mask-bound
     assert.equal(maskAsk(s), want, `여권 표제 뒤 괄호 설명: ${JSON.stringify(s)}`);
     assert.equal(maskAsk(want), want, `다시 가려도 같다: ${JSON.stringify(s)}`);
   }
+  // 붙여 쓴 몽골어 표제를 여러 갈래로 나눠 읽으면 시간이 표제 수의 거듭제곱으로 는다(마흔이면 몇 시간). 1초 안에 끝나야 한다.
+  for (const s of ['Паспортын ' + 'дугаар'.repeat(40) + ' ABC123', 'паспорт'.repeat(40) + ' x', 'Passport' + ': - # '.repeat(3000) + 'x']) {
+    const started = Date.now();
+    maskAsk(s);
+    assert.ok(Date.now() - started < 1000, `표제가 길어도 금방 끝난다: ${s.slice(0, 30)}…`);
+  }
   assert.equal(maskAsk('Passport no. is ab 20250315'), 'Passport no. is ⟦R0⟧', '번호 칸 표시가 있으면 날짜 꼴이어도 가린다');
   assert.equal(maskAsk('여권 번호: M\n12345678'), '여권 번호: ⟦R0⟧', '띄어 쓴 여권 번호 표제');
   assert.equal(maskAsk('Passport (as shown on the document): ab 20250315'), 'Passport (as shown on the document): ⟦R0⟧', '표제 뒤의 괄호 설명');
