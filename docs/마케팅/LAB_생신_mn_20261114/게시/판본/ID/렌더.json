@@ -1,0 +1,35 @@
+{
+  "판본": "ID",
+  "컴포지션": "saengsin-ID",
+  "언어": "id",
+  "글": "docs/마케팅/LAB_생신_mn_20261114/remotion/src/film/판본/ID.json",
+  "글sha256": "0be87a4635c0add8c127a0d5a3584ec9c40e7b09041ccb7009a8d3e84c172a26",
+  "시각": "2026-11-30T19:23:28.558Z",
+  "영상": "docs/마케팅/LAB_생신_mn_20261114/게시/판본/ID/video.mp4",
+  "표지": "docs/마케팅/LAB_생신_mn_20261114/게시/판본/ID/cover.png",
+  "표지초": 10.3,
+  "돌림판본": {
+    "언어": "id",
+    "파일": "게시/판본/ID/video.mp4",
+    "표지": "게시/판본/ID/cover.png",
+    "글": "게시/판본/ID/글.json",
+    "원고": {
+      "tiktok": "게시/판본/ID/원고_tiktok.json",
+      "youtube": "게시/판본/ID/원고_youtube.json"
+    }
+  },
+  "음량": {
+    "LUFS": -14.5,
+    "봉우리dBFS": -1.5,
+    "리미터": 0.84
+  },
+  "길이초": 13.909,
+  "프레임": 417,
+  "영상Mbps": 10.88,
+  "소리kbps": 356,
+  "영상sha256": "cbdee21de8bcc21b97cbd56addeadc8f535efbbfecae040b360c6a8490f6b117",
+  "자산sha256": "3445ec971e0c898505b51dae180bb2ae29824bbe29514aeb1daa92ccb4cbab2d",
+  "자산수": 56,
+  "구운때": "2026-11-30T19:23:27.030Z",
+  "표지프레임": 309
+}

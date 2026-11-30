@@ -307,7 +307,7 @@
     {
       "id": "tags.3",
       "칸": "해설",
-      "글": "Sa Lola, iba pati “birthday”!",
+      "글": "Kay Lola, iba pati “birthday”!",
       "원문": "할머니께는 「birthday」(생일)까지 다른 말이 된다!",
       "초": [
         2.7,
@@ -352,7 +352,7 @@
         "가운데": true,
         "x": 206,
         "y": 1090,
-        "글자크기": 54,
+        "글자크기": 52,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif"
       }
     },
@@ -570,8 +570,8 @@
     {
       "id": "게시글.youtube.제목.1",
       "칸": "게시글",
-      "글": "Bati kay Lola sa Korean: dapat “생신” 🎂 Pero inunahan ni Mongle sa pag-ihip ng kandila 😂 #learnkorean",
-      "원문": "한국어로 할머니께 생일 인사: 「생신」이라고 해야 해 🎂 그런데 몽글이 촛불 불기를 먼저 해 버렸다 😂 #learnkorean"
+      "글": "Bati kay Lola sa Korean: dapat “생신” 🎂 Pero si Mongle ang umihip ng kandila 😂 #learnkorean",
+      "원문": "한국어로 할머니께 생일 인사: 「생신」이라고 해야 해 🎂 그런데 촛불은 몽글이 불어 버렸다 😂 #learnkorean"
     },
     {
       "id": "게시글.youtube.본문.1",
