@@ -1384,6 +1384,7 @@ ode_modules`)에만 있어서 `esbuild`를 못 찾는다. 바쁜 PC에서는 관
 - 다시 확인: 출력에 「올린 커밋: … · origin 확인 ✓」가 나오고, `git status --short <경로>`가 비어 있다.
 - 11-21 덧붙임(Claude): 문서 한 개를 올리는데 두 번 다시 돌려도 같은 자리에서 멈췄다. 그때 `git rev-list --objects --no-object-names origin/master`를 직접 재니 121초였다(제한 120초, 객체 26만 4천 개). git 프로세스 25개와 node 68개가 돌고 있었다. 이렇게 바쁜 동안은 다시 돌려도 넘지 못한다. 같은 조회가 80초 안에 끝날 때까지 뒤에서 기다렸다가 올린다: `until timeout 80 git rev-list --objects --no-object-names origin/master >/dev/null; do sleep 180; done` 다음에 바로올리기.
 - 11-23 덧붙임(Claude): 위 기다림 명령이 바로 통과했는데도 바로올리기가 네 번 연달아 같은 자리에서 멈췄다. 검사 도구(`git-storage-check.cjs`의 `knownIds`)는 `--missing=print`를 붙여 조회하는데, 이 조회는 같은 때 46초로 붙이지 않은 조회(15초)의 세 배였다. 기다림도 같은 조회로 잰다: `until GIT_NO_LAZY_FETCH=1 timeout 80 git --no-optional-locks rev-list --objects --no-object-names --missing=print origin/master >/dev/null; do sleep 120; done` 다음에 바로올리기(이번 f501957f5).
+- 11-30 덧붙임(Claude): git 26개 · node 91개가 돌던 17시대에 위 기다림 명령이 3분 만에 통과했는데도 바로올리기가 다시 멈췄다. 검사는 `--missing=print` 없는 조회(229행)를 먼저 부르는데, 그 조회만 따로 재니 474초였고 바로 뒤 `--missing=print` 조회는 68초였다. 한쪽만 데우면 다른 쪽이 식은 채 남는다. 두 조회를 차례로 돌린 직후 같은 셸에서 바로올리기를 부르니 첫 번에 올라갔다: `git rev-list --objects --no-object-names origin/master >/dev/null; git rev-list --objects --no-object-names --missing=print origin/master >/dev/null; node tools/바로올리기.js … --실행`(이번 4299baeb1, 네 번까지 되풀이하는 셸로 돌렸다).
 
 
 ### 공용 작업본의 내 미커밋 줄을 HEAD 판으로 되돌려 두고 워크트리에서 올리면, 따라가기 뒤에도 옛 줄이 「미커밋 변경」으로 남아 내 커밋을 되돌릴 수 있다 (2026-11-23 Claude)
