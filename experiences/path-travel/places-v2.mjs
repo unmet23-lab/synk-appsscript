@@ -6,7 +6,7 @@ export const SOURCES = Object.freeze([
     "id": "osulloc-bukchon",
     "url": "https://www.osulloc.com/kr/ko/store-introduction/312",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.5809985877276,
       "lon": 126.984600900483
@@ -28,7 +28,7 @@ export const SOURCES = Object.freeze([
     "id": "balwoo-gongyang",
     "url": "https://korean.visitseoul.net/restaurants/%EB%B0%9C%EC%9A%B0-%EA%B3%B5%EC%96%91/KOP030871",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.57393739290491,
       "lon": 126.9831873379122
@@ -57,7 +57,7 @@ export const SOURCES = Object.freeze([
     "id": "kyungin-traditional-teahouse",
     "url": "https://korean.visitseoul.net/restaurants/%EA%B2%BD%EC%9D%B8%EB%AF%B8%EC%88%A0%EA%B4%80%EC%A0%84%ED%86%B5%EB%8B%A4%EC%9B%90/KOP010878",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.574513,
       "lon": 126.985597
@@ -89,7 +89,7 @@ export const SOURCES = Object.freeze([
     "id": "gaeseong-mandu-koong",
     "url": "https://korean.visitseoul.net/restaurants/%EA%B6%81/KOP011155",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.57423,
       "lon": 126.985393
@@ -125,7 +125,7 @@ export const SOURCES = Object.freeze([
     "id": "orakai-insadong-suites",
     "url": "https://insa.orakaihotels.com/kr/default.asp",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": null,
     "details": []
   },
@@ -133,7 +133,7 @@ export const SOURCES = Object.freeze([
     "id": "unhyeongung",
     "url": "https://korean.visitseoul.net/attractions/%EC%9A%B4%ED%98%84%EA%B6%81_/471",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.57612550316581,
       "lon": 126.98712636763388
@@ -153,7 +153,7 @@ export const SOURCES = Object.freeze([
       ],
       [
         "이것만은 꼭!",
-        "운현궁 양관 : 본래 흥선대원군의 손자인 이준용을 위해 지은 건물로 양관이라고 불립니다. 프렌치 르네상스 풍의 석재를 혼용한 벽돌 2층 저택에 16개의 천장 문양이 모두 다릅니다. 1948년 덕성여자대학교에 매각되어 한때 교사로 쓰였고 지금도 평생교육원으로 쓰입니다. 인기 드라마 의 촬영 장소로 사용되기도 했습니다. - 운현궁에서 진행되는 다양한 프로그램(전시,체험,교육,이벤트)은 홈페이지에서 확인해보세요."
+        "운현궁 양관 : 본래 흥선대원군의 손자인 이준용을 위해 지은 건물로 양관이라고 불립니다. 프렌치 르네상스 풍의 석재를 혼용한 벽돌 2층 저택에 16개의 천장 문양이 모두 다릅니다. 1948년 덕성여자대학교에 매각되어 한때 교사로 쓰였고 지금도 평생교육원으로 쓰입니다. 인기 드라마 「궁」의 촬영 장소로 사용되기도 했습니다. - 운현궁에서 진행되는 다양한 프로그램(전시,체험,교육,이벤트)은 홈페이지에서 확인해보세요."
       ],
       [
         "이용요금",
@@ -164,13 +164,13 @@ export const SOURCES = Object.freeze([
         "03131 서울 종로구 삼일대로 464 (운현궁)"
       ]
     ],
-    "note": "위 이용시간은 비짓서울 원문 그대로(수정일 2026.09.12, 하절기 시간만 적힘). 운영 판정은 운현궁 공식 누리집의 동절기(11~3월 09:00~18:00, 입장마감 17:30) 표와 야간 개방 공지를 쓴다"
+    "note": "위 이용시간은 비짓서울 원문 그대로(수정일 2026.09.12, 하절기 시간만 적힘). 운영 판정은 운현궁 공식 누리집의 동절기(11~3월 09:00~18:00, 입장마감 17:30) 표만 쓴다(야간 개방 9.1~11.29는 끝남)"
   },
   {
     "id": "seoul-museum-craft-art",
     "url": "https://korean.visitseoul.net/palace/%EC%84%9C%EC%9A%B8%EA%B3%B5%EC%98%88%EB%B0%95%EB%AC%BC%EA%B4%80/KOP038092",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.5766481740232,
       "lon": 126.983533363501
@@ -206,7 +206,7 @@ export const SOURCES = Object.freeze([
     "id": "nine-tree-insadong",
     "url": "https://www.ninetreehotels.com/ko/insadong",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {"lat":37.574721,"lon":126.983216},
     "coordinateSourceUrl": "https://www.ninetreehotels.com/ko/hub/hotel-find",
     "coordinateEvidence": "호텔찾기 공식 화면의 인사동 호텔 marker 설정(pointer). 지도 중심이나 다른 지점 좌표가 아님. 입구 실측은 미확인",
@@ -216,7 +216,7 @@ export const SOURCES = Object.freeze([
     "id": "changgyeonggung",
     "url": "https://english.visitseoul.net/attractions/Changgyeonggung-Palace/ENP000297",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.57762529910132,
       "lon": 126.9938415437186
@@ -228,7 +228,7 @@ export const SOURCES = Object.freeze([
     "id": "national-folk-museum",
     "url": "https://korean.visitseoul.net/attractions/%EA%B5%AD%EB%A6%BD%EB%AF%BC%EC%86%8D%EB%B0%95%EB%AC%BC%EA%B4%80_/1647",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.57948320107131,
       "lon": 126.97876185479451
@@ -264,7 +264,7 @@ export const SOURCES = Object.freeze([
     "id": "gyeongbokgung",
     "url": "https://korean.visitseoul.net/attractions/%EA%B2%BD%EB%B3%B5%EA%B6%81/KOP000072",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.579617,
       "lon": 126.977041
@@ -300,7 +300,7 @@ export const SOURCES = Object.freeze([
     "id": "hwangsaengga",
     "url": "https://korean.visitseoul.net/restaurants/%ED%99%A9%EC%83%9D%EA%B0%80%EC%B9%BC%EA%B5%AD%EC%88%98/KOP003496",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.580078184627475,
       "lon": 126.98066815278152
@@ -336,7 +336,7 @@ export const SOURCES = Object.freeze([
     "id": "fritz-wonseo",
     "url": "https://www.fritz.co.kr/store/detail.html?cate_no=125&display_group=1&product_no=2242",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.577669,
       "lon": 126.988491
@@ -357,7 +357,7 @@ export const SOURCES = Object.freeze([
     "id": "mmca-seoul",
     "url": "https://korean.visitseoul.net/area/%EA%B5%AD%EB%A6%BD%ED%98%84%EB%8C%80%EB%AF%B8%EC%88%A0%EA%B4%80-%EC%84%9C%EC%9A%B8%EA%B4%80/KOP011658",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.57862929003526,
       "lon": 126.98008890019835
@@ -365,7 +365,7 @@ export const SOURCES = Object.freeze([
     "details": [
       [
         "이용시간",
-        "월요일, 화요일, 목요일, 금요일, 일요일 : 10:00 ~ 18:00 수요일, 토요일 : 10:00 ~ 21:00 (18:00 ~ 21:00 야간개장) * 발권시간 : 관람종료 1시간 전까지 가능"
+        "월, 화, 목, 금, 일요일 10:00-18:00 수, 토요일 10:00-21:00"
       ],
       [
         "휴무일",
@@ -389,7 +389,7 @@ export const SOURCES = Object.freeze([
     "id": "tosokchon",
     "url": "https://korean.visitseoul.net/restaurants/TosokchonSamgyetang/KOPywjsmm",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.57760304027,
       "lon": 126.971632166657
@@ -417,7 +417,7 @@ export const SOURCES = Object.freeze([
     "id": "tongin-market",
     "url": "https://korean.visitseoul.net/attractions/%ED%86%B5%EC%9D%B8%EC%8B%9C%EC%9E%A5/KOP000281",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.58076790578016,
       "lon": 126.9699490933066
@@ -441,7 +441,7 @@ export const SOURCES = Object.freeze([
     "id": "jogyesa",
     "url": "https://korean.visitseoul.net/attractions1/%EC%A1%B0%EA%B3%84%EC%82%AC/KOP002586",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.573878,
       "lon": 126.982295
@@ -465,7 +465,7 @@ export const SOURCES = Object.freeze([
     "id": "gyeonghuigung",
     "url": "https://korean.visitseoul.net/attractions/%EA%B2%BD%ED%9D%AC%EA%B6%81/KOP001159",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.572175511252766,
       "lon": 126.96800100114343
@@ -501,7 +501,7 @@ export const SOURCES = Object.freeze([
     "id": "seoul-history-museum",
     "url": "https://korean.visitseoul.net/attractions/%EC%84%9C%EC%9A%B8%EC%97%AD%EC%82%AC%EB%B0%95%EB%AC%BC%EA%B4%80/KOP002722",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.5705002796,
       "lon": 126.9703743087
@@ -530,7 +530,7 @@ export const SOURCES = Object.freeze([
     ],
     "conditionEvidence": {
       "url": "https://museum.seoul.go.kr/www/guide/vis/infomation.jsp?sso=ok",
-      "checkedAt": "2026-11-07",
+      "checkedAt": "2026-11-30",
       "facts": [
         "2026.9.15~11.30 화·수·금·토·일09:00~21:00, 입장20:30",
         "목요일09:00~18:00, 입장17:30",
@@ -543,7 +543,7 @@ export const SOURCES = Object.freeze([
     "id": "bukchon-hanok",
     "url": "https://korean.visitseoul.net/attractions/%EB%B6%81%EC%B4%8C%ED%95%9C%EC%98%A5%EB%A7%88%EC%9D%84/KOP000261",
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinates": {
       "lat": 37.57906987420643,
       "lon": 126.98642849263337
@@ -570,7 +570,7 @@ export const SOURCES = Object.freeze([
   {
     "id": "gyeonghuigung-last-entry",
     "url": "https://museum.seoul.go.kr/www/intro/annexIntro/annex_20/annex_20_01.jsp?sso=ok",
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "facts": [
       "관람시간 09:00~18:00 · 입장마감 17:30 · 1월 1일·매주 월요일 휴관 · 관람요금 무료"
     ],
@@ -579,7 +579,7 @@ export const SOURCES = Object.freeze([
   {
     "id": "jogyesa-fee",
     "url": "https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=b434467f-d98b-49be-9cae-c7c1cec29f8c",
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "facts": [
       "경내 방문 무료 안내. 프로그램 별도."
     ]
@@ -606,7 +606,7 @@ export const SOURCES = Object.freeze([
       ]
     ],
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinateEvidence": "한국관광공사 장소 안내 HTML의 GeoCoordinates 및 지도 lat/lot. 장소 대표점으로 입구 실측 아님"
   },
   {
@@ -631,7 +631,7 @@ export const SOURCES = Object.freeze([
       ]
     ],
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinateEvidence": "한국관광공사 장소 안내 HTML의 GeoCoordinates 및 지도 lat/lot. 장소 대표점으로 입구 실측 아님"
   },
   {
@@ -656,7 +656,7 @@ export const SOURCES = Object.freeze([
       ]
     ],
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinateEvidence": "한국관광공사 장소 안내 HTML의 GeoCoordinates 및 지도 lat/lot. 장소 대표점으로 입구 실측 아님"
   },
   {
@@ -681,7 +681,7 @@ export const SOURCES = Object.freeze([
       ]
     ],
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinateEvidence": "한국관광공사 장소 안내 HTML의 GeoCoordinates 및 지도 lat/lot. 장소 대표점으로 입구 실측 아님"
   },
   {
@@ -711,7 +711,7 @@ export const SOURCES = Object.freeze([
       ]
     ],
     "httpStatus": 200,
-    "checkedAt": "2026-11-07",
+    "checkedAt": "2026-11-30",
     "coordinateEvidence": "서울관광재단 장소 안내 HTML 지도 lat/lng. 공식 박물관 주소와 일치"
   }
 ]);
@@ -1312,54 +1312,47 @@ const EXTRA_PLACES = [
       "0": [
         {
           "open": "10:00",
-          "close": "18:00",
-          "lastEntry": "17:00"
+          "close": "18:00"
         }
       ],
       "1": [
         {
           "open": "10:00",
-          "close": "18:00",
-          "lastEntry": "17:00"
+          "close": "18:00"
         }
       ],
       "2": [
         {
           "open": "10:00",
-          "close": "18:00",
-          "lastEntry": "17:00"
+          "close": "18:00"
         }
       ],
       "3": [
         {
           "open": "10:00",
-          "close": "21:00",
-          "lastEntry": "20:00"
+          "close": "21:00"
         }
       ],
       "4": [
         {
           "open": "10:00",
-          "close": "18:00",
-          "lastEntry": "17:00"
+          "close": "18:00"
         }
       ],
       "5": [
         {
           "open": "10:00",
-          "close": "18:00",
-          "lastEntry": "17:00"
+          "close": "18:00"
         }
       ],
       "6": [
         {
           "open": "10:00",
-          "close": "21:00",
-          "lastEntry": "20:00"
+          "close": "21:00"
         }
       ]
     },
-    "openingNote": "월·화·목·금·일 10:00~18:00, 수·토 10:00~21:00 · 발권은 종료 1시간 전까지. 1월 1일·설·추석 휴관.",
+    "openingNote": "월·화·목·금·일 10:00~18:00, 수·토 10:00~21:00. 1월 1일·설·추석 휴관, 2026.12.1(화) 임시 휴관.",
     "costNote": "공식 관광 안내 통합관람권 10,000원. 전시별 권종·무료 대상 확인 필요",
     "unknowns": [
       "선택 전시의 관람권 범위",
@@ -1373,6 +1366,17 @@ const EXTRA_PLACES = [
       "scope": "adult-one",
       "taxStatus": "not-stated",
       "note": "전시별 관람권이 변동될 수 있어 공식 예매에서 선택 전시를 확인해야 함"
+    },
+    "hours": {
+      "sourceUrl": "https://www.mmca.go.kr/visitingInfo/seoulInfo.do",
+      "exceptions": {
+        "2026-12-01": {
+          "closed": true,
+          "scope": "full",
+          "note": "국립현대미술관 서울 임시 휴관일",
+          "sourceUrl": "https://www.mmca.go.kr/visitingInfo/seoulInfo.do"
+        }
+      }
     }
   },
   {
@@ -1390,53 +1394,12 @@ const EXTRA_PLACES = [
     },
     "planningStayMinutes": 75,
     "weekly": {
-      "0": [
-        {
-          "open": "09:00",
-          "close": "21:00",
-          "lastEntry": "20:30"
-        }
-      ],
-      "1": [],
-      "2": [
-        {
-          "open": "09:00",
-          "close": "21:00",
-          "lastEntry": "20:30"
-        }
-      ],
-      "3": [
-        {
-          "open": "09:00",
-          "close": "21:00",
-          "lastEntry": "20:30"
-        }
-      ],
-      "4": [
-        {
-          "open": "09:00",
-          "close": "18:00",
-          "lastEntry": "17:30"
-        }
-      ],
-      "5": [
-        {
-          "open": "09:00",
-          "close": "21:00",
-          "lastEntry": "20:30"
-        }
-      ],
-      "6": [
-        {
-          "open": "09:00",
-          "close": "21:00",
-          "lastEntry": "20:30"
-        }
-      ]
+      "1": []
     },
-    "openingNote": "2026.9.15~11.30 화·수·금·토·일 09:00~21:00(입장20:30), 목요일09:00~18:00(입장17:30). 월요일·1월1일 휴관, 공휴일인 월요일은 정상 개관하므로 공휴일 방문은 별도 확인.",
+    "openingNote": "2026.9.15~11.30 야간 개방 확대 종료. 박물관 관람 안내에 12월 관람시간이 없어 화~일 시간은 방문 전 확인 필요. 월요일·1월 1일 휴관, 공휴일인 월요일은 개관.",
     "costNote": "일반 관람 무료 · 별도 프로그램은 확인 필요",
     "unknowns": [
+      "12월 관람시간",
       "방문일의 특별 프로그램 예약",
       "전시별 일부 공간 운영"
     ],
@@ -1450,8 +1413,6 @@ const EXTRA_PLACES = [
       "sourceUrl": "https://museum.seoul.go.kr/www/guide/vis/infomation.jsp?sso=ok"
     },
     "hours": {
-      "validFrom": "2026-09-15",
-      "validThrough": "2026-11-30",
       "sourceUrl": "https://museum.seoul.go.kr/www/guide/vis/infomation.jsp?sso=ok"
     },
     "childPrice": {
@@ -1462,7 +1423,7 @@ const EXTRA_PLACES = [
       "scope": "child-one",
       "taxStatus": "included",
       "sourceUrl": "https://museum.seoul.go.kr/www/guide/vis/infomation.jsp?sso=ok",
-      "verifiedAt": "2026-11-07",
+      "verifiedAt": "2026-11-30",
       "note": "공식 관람료 무료 안내에 연령 제한 없음. 별도 체험·유료 프로그램 제외"
     }
   },
@@ -1969,14 +1930,14 @@ const EXTRA_PLACES = [
       "scope": "child-one",
       "taxStatus": "included",
       "sourceUrl": "https://www.much.go.kr/MUCH/contents/M01020100000.do",
-      "verifiedAt": "2026-11-07",
+      "verifiedAt": "2026-11-30",
       "note": "일반관람 무료 안내에 연령제한 없음. 별도 예약 프로그램 제외"
     }
   }
 ];
 
 export const PERSONALIZATION_TAGS = Object.freeze(['noodles', 'dumplings', 'soup', 'templeFood', 'marketFood', 'coffee', 'bakery', 'traditionalTea']);
-const detailCheckedAt = '2026-11-07';
+const detailCheckedAt = '2026-11-30';
 const detailUrls = {
   koongMenu:'https://www.koong.co.kr/2020/menuinfo/meals.php',
   koongVisit:'https://www.koong.co.kr/2020/storeinfo/headoffice.php',
@@ -2115,16 +2076,16 @@ const VISITOR_DETAILS = {
   },
   'seoul-museum-craft-art':{
     childPrice:{allChildren:true,kind:'free',amount:0,label:'일반 전시 관람',scope:'child-one',taxStatus:'included',sourceUrl:detailUrls.craftVisit,verifiedAt:detailCheckedAt,note:'연령 제한 없는 일반전시 무료 안내. 어린이박물관 사전예약·대관전시·별도 프로그램은 포함하지 않음'},
-    visitInfo:visitInfo('일반 전시는 10:00~18:00·입장 17:30 마감입니다. 가을 야간개관(2026.9.15~11.30 화·수·금·토·일 21:00까지)은 전시1동만 적용되고 전시2·3동과 어린이박물관은 18:00에 닫습니다.','개인 일반전시는 자유 관람입니다. 어린이박물관은 사전예약 확인 후 입장하며 대관전시는 유료일 수 있습니다.','안국역 1번 출구 안내. 안내데스크에서 신분증을 맡기고 유모차·휠체어를 무료 대여할 수 있으며 전시동별 승강기·장애인화장실 위치가 공식 지도에 표시됩니다. 외부부터 모든 전시실까지의 무장애 경로는 미확인입니다.',[detailUrls.craftVisit,detailUrls.craftFacilities,detailUrls.craftFloors]),
+    visitInfo:visitInfo('일반 전시는 10:00~18:00·입장 17:30 마감입니다. 가을 야간개관(2026.9.15~11.30)은 끝났고, 박물관은 2027년 1월부터 야간개관을 확대한다고 안내합니다.','개인 일반전시는 자유 관람입니다. 어린이박물관은 사전예약 확인 후 입장하며 대관전시는 유료일 수 있습니다.','안국역 1번 출구 안내. 안내데스크에서 신분증을 맡기고 유모차·휠체어를 무료 대여할 수 있으며 전시동별 승강기·장애인화장실 위치가 공식 지도에 표시됩니다. 외부부터 모든 전시실까지의 무장애 경로는 미확인입니다.',[detailUrls.craftVisit,detailUrls.craftFacilities,detailUrls.craftFloors]),
   },
   'seoul-history-museum':{
-    visitInfo:visitInfo('2026년9월15일~11월30일 화·수·금·토·일 09:00~21:00, 목요일 18:00까지입니다. 입장은 폐관30분 전 마감, 월요일·1월1일 휴관이며 공휴일 월요일은 개관합니다.','일반관람 무료·개인 자유 관람. 교육·체험·별도 프로그램은 신청 조건을 따로 확인해 주세요.','정문으로 들어와 왼쪽 화장실 앞에 엘리베이터가 있습니다. 유아24개월 미만·노약자를 위한 유모차·휠체어 이용 안내와 1층 아기쉼터가 있습니다. 외부에서 이어지는 전체 무장애 동선은 미확인입니다.',[detailUrls.seoulHistoryVisit,detailUrls.seoulHistoryFacilities]),
+    visitInfo:visitInfo('2026년9월15일~11월30일 야간 개방 확대는 끝났습니다. 박물관 관람 안내에 12월 관람시간이 아직 없어 방문 전 확인이 필요합니다. 입장은 폐관30분 전 마감, 월요일·1월1일 휴관이며 공휴일 월요일은 개관합니다.','일반관람 무료·개인 자유 관람. 교육·체험·별도 프로그램은 신청 조건을 따로 확인해 주세요.','정문으로 들어와 왼쪽 화장실 앞에 엘리베이터가 있습니다. 유아24개월 미만·노약자를 위한 유모차·휠체어 이용 안내와 1층 아기쉼터가 있습니다. 외부에서 이어지는 전체 무장애 동선은 미확인입니다.',[detailUrls.seoulHistoryVisit,detailUrls.seoulHistoryFacilities]),
   },
 };
 
 const byId = Object.fromEntries(SOURCES.map(s => [s.id, s]));
 const photoById = Object.fromEntries(PHOTO_CREDITS.map(s => [s.id, s]));
-const checkedAt = '2026-11-07';
+const checkedAt = '2026-11-30';
 function enrich(place, properties = {}) {
   const source = byId[place.id];
   const url = source?.url || place.sourceUrl;
