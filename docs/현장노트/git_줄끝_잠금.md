@@ -178,6 +178,8 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 원인: `영상기준.js`는 공용 작업본의 점검표를 읽는다. 행이 다섯 칸이 아니면 멈춘다. 작업본에 커밋 안 된 수정이 있는데 origin이 같은 파일을 HEAD보다 앞서 바꿨으면 「공용 수정과 받은 원격 기준을 함께 확인」으로 멈춘다. 내 앞 커밋이 push됐어도 따라가기가 밀리면 HEAD가 그 커밋을 아직 품지 않는다. 그 위에 같은 행을 또 고치면 겹침이 된다.
 - 고침: 점검표를 고친 직후 `node tools/영상기준.js <편>`으로 읽히는지 본다. 올리기가 멈추면 그 행을 origin 판으로 곧바로 되돌리고, 고친 줄은 scratchpad에 둔다. 같은 파일을 다시 고치는 것은 `git merge-base --is-ancestor <앞 커밋> HEAD`가 참이 된 뒤에 한다. 행을 스크립트로 고칠 때 `split("|")`의 [3]이 근거, [4]가 확인할 것, [5]가 고칠 것이고 [6]은 빈 칸이어야 한다.
 - 다시 확인: `git diff origin/master -- docs/마케팅/제작양식/광고영상_슬롭점검표.md`가 비어 있고 `영상기준.js`가 끝 코드 0이다.
+- 11-30 고침(Claude): 저장 용량 검사가 바탕 이력 전체를 훑지 않게 고쳤다. 11-30 16시대에 점검표 두 행을 올리는 바로올리기가 이 검사에서 세 번 멈춘 것이 계기다. 이제 새 객체 후보는 바탕의 마지막 판(`ls-tree -r -t`)에 없는 객체로 고른다. 범위 모드는 `rev-list <바탕>..<머리>`에서 고르고, 인덱스 모드는 바뀐 경로에서 고른다. 이력 전체는 후보 blob이 크기 한도를 넘을 때만 훑고, 그 조회의 한도는 600초다. 위반 판정은 전과 같다. 한도 아래에서는 옛 판으로 되돌린 작은 글이 새 blob 수에 하나 더 들어갈 수 있다. 시간 초과로 끊긴 git 호출은 사유 칸에 「timed out after N s」를 적는다.
+- 11-30 다시 확인: 공용 작업본에서 `node tools/git-storage-check.cjs --base origin/master~1 --head origin/master --json`이 3.5초 만에 `"ok": true`와 `"baseHistoryChecked": false`를 냈다. 같은 때 옛 판이 쓰던 이력 전체 조회는 192초였다. 최근 커밋 세 개를 옛 판과 새 판으로 검사하니 결과가 같았고, CPU 100%에서 옛 판은 162~703초, 새 판은 5~69초였다.
 
 ## 줄끝(CRLF·LF)
 
@@ -854,6 +856,7 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 고침: `git rev-list --objects --no-object-names --missing=print origin/master | wc -l`을 제한 없이 한 번 돌려 팩 색인을 캐시에 올린다. 곧바로 다시 돌린 저장 용량 검사는 30초에 통과했다. 그사이 origin이 움직였으면 바탕부터 다시 만든다.
 - 다시 확인: `node tools/git-storage-check.cjs --base <바탕> --head <커밋>`이 「PASS」를 찍는다(이번에는 `065c5790e`).
 - 11-30에는 같은 커밋과 연속된 바탕 네 개에서 각각 전후 시간을 쟀다. 객체 목록을 보관한 후보는 같은 바탕에서 12.68초에서 11.90초로 줄었지만, 연속 바탕에서는 10.25초에서 17.71초로 늘었다. 별도 목록은 보관하지 않고, 바뀐 글의 내용만 묶어서 읽는다.
+- 11-30 저녁부터는 도구가 바탕 이력 전체를 훑지 않는다. 캐시를 데우는 조회는 이제 필요 없다. 고친 내용은 「공용 작업본에서 점검표를 고친 채 바로올리기가 멈추면…」 절에 있다.
 
 ### 여러 경로를 묶어 검사할 때 단건 조회와 결과가 달라진다 (2026-11-30 GPT)
 
@@ -1385,6 +1388,7 @@ ode_modules`)에만 있어서 `esbuild`를 못 찾는다. 바쁜 PC에서는 관
 - 11-21 덧붙임(Claude): 문서 한 개를 올리는데 두 번 다시 돌려도 같은 자리에서 멈췄다. 그때 `git rev-list --objects --no-object-names origin/master`를 직접 재니 121초였다(제한 120초, 객체 26만 4천 개). git 프로세스 25개와 node 68개가 돌고 있었다. 이렇게 바쁜 동안은 다시 돌려도 넘지 못한다. 같은 조회가 80초 안에 끝날 때까지 뒤에서 기다렸다가 올린다: `until timeout 80 git rev-list --objects --no-object-names origin/master >/dev/null; do sleep 180; done` 다음에 바로올리기.
 - 11-23 덧붙임(Claude): 위 기다림 명령이 바로 통과했는데도 바로올리기가 네 번 연달아 같은 자리에서 멈췄다. 검사 도구(`git-storage-check.cjs`의 `knownIds`)는 `--missing=print`를 붙여 조회하는데, 이 조회는 같은 때 46초로 붙이지 않은 조회(15초)의 세 배였다. 기다림도 같은 조회로 잰다: `until GIT_NO_LAZY_FETCH=1 timeout 80 git --no-optional-locks rev-list --objects --no-object-names --missing=print origin/master >/dev/null; do sleep 120; done` 다음에 바로올리기(이번 f501957f5).
 - 11-30 덧붙임(Claude): git 26개 · node 91개가 돌던 17시대에 위 기다림 명령이 3분 만에 통과했는데도 바로올리기가 다시 멈췄다. 검사는 `--missing=print` 없는 조회(229행)를 먼저 부르는데, 그 조회만 따로 재니 474초였고 바로 뒤 `--missing=print` 조회는 68초였다. 한쪽만 데우면 다른 쪽이 식은 채 남는다. 두 조회를 차례로 돌린 직후 같은 셸에서 바로올리기를 부르니 첫 번에 올라갔다: `git rev-list --objects --no-object-names origin/master >/dev/null; git rev-list --objects --no-object-names --missing=print origin/master >/dev/null; node tools/바로올리기.js … --실행`(이번 4299baeb1, 네 번까지 되풀이하는 셸로 돌렸다).
+- 11-30 저녁부터는 도구가 바탕 이력 전체를 훑지 않는다. 위 기다림 고리는 이제 필요 없다. 고친 내용은 「공용 작업본에서 점검표를 고친 채 바로올리기가 멈추면…」 절에 있다.
 
 
 ### 공용 작업본의 내 미커밋 줄을 HEAD 판으로 되돌려 두고 워크트리에서 올리면, 따라가기 뒤에도 옛 줄이 「미커밋 변경」으로 남아 내 커밋을 되돌릴 수 있다 (2026-11-23 Claude)

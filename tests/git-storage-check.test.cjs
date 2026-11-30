@@ -440,3 +440,84 @@ test('partial clone range check does not download blobs that only the base histo
   assert.equal(result.newBlobs, 1);
   assert.ok(older.every(oid => !present(oid)), 'blobs only in the base history must stay missing');
 });
+
+// GIT_TRACE shows which Git commands ran. The file sits in .git so no fixture commit picks it up.
+function traced(f) {
+  const file = path.join(f.root, '.git', `trace-${crypto.randomUUID()}.log`);
+  return { env: { GIT_TRACE: file }, calls: () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '') };
+}
+
+test('below the size limits the verdict matches the whole-history walk without running it', async t => {
+  const f = fixture(t, { maxBlobBytes: 64, maxTotalBytes: 10000 }, { 'notes/old.md': 'first version\n', 'assets/runtime.png': 'existing bytes' });
+  f.write('notes/old.md', 'second version\n');
+  f.git(['add', '--', 'notes/old.md']);
+  f.git(['commit', '-q', '-m', 'edit note']);
+  const base = f.git(['rev-parse', 'HEAD']);
+  f.write('notes/old.md', 'first version\n');
+  f.write('new.txt', 'new source\n');
+  f.write('qa/same.png', 'existing bytes');
+  f.write('docs/private.md', '<!-- synk:private -->\nInternal.\n');
+  f.git(['add', '--', 'notes/old.md', 'new.txt', 'qa/same.png', 'docs/private.md']);
+  async function compare(options) {
+    const trace = traced(f);
+    const fast = await f.check(options, trace.env);
+    const full = await f.check({ ...options, fullHistory: true });
+    assert.match(trace.calls(), /ls-tree/);
+    assert.doesNotMatch(trace.calls(), /--missing=print/);
+    assert.equal(fast.baseHistoryChecked, false);
+    assert.equal(full.baseHistoryChecked, true);
+    assert.equal(fast.ok, false);
+    assert.equal(fast.ok, full.ok);
+    assert.deepEqual(fast.violations, full.violations);
+    assert.deepEqual(fast.violations.map(row => [row.path, row.code]).sort(),
+      [['docs/private.md', 'internal-source-declaration'], ['qa/same.png', 'qa-image']]);
+    // Only the reverted note, an older base blob, is counted as new without the walk.
+    assert.equal(full.newBlobs, 2);
+    assert.equal(fast.newBlobs, full.newBlobs + 1);
+  }
+  await compare({ cached: true });
+  f.git(['commit', '-q', '-m', 'revert note and add files']);
+  await compare({ base, head: 'HEAD' });
+});
+
+test('a reverted large base blob is checked against the whole base history and stays grandfathered', async t => {
+  const f = fixture(t, { maxBlobBytes: 64, maxTotalBytes: 10000 }, { 'assets/original.bin': Buffer.alloc(80, 1) });
+  f.write('assets/original.bin', Buffer.alloc(90, 2));
+  f.git(['add', '--', 'assets/original.bin']);
+  f.git(['commit', '-q', '-m', 'replace original']);
+  const base = f.git(['rev-parse', 'HEAD']);
+  f.write('assets/original.bin', Buffer.alloc(80, 1));
+  f.git(['add', '--', 'assets/original.bin']);
+  const trace = traced(f);
+  const staged = await f.check({ cached: true }, trace.env);
+  assert.match(trace.calls(), /rev-list .*--missing=print/);
+  assert.equal(staged.baseHistoryChecked, true);
+  assert.equal(staged.ok, true);
+  assert.equal(staged.newBlobs, 0);
+  f.git(['commit', '-q', '-m', 'revert original']);
+  const range = await f.check({ base, head: 'HEAD' });
+  assert.equal(range.baseHistoryChecked, true);
+  assert.equal(range.ok, true);
+  assert.equal(range.newBlobs, 0);
+  f.write('assets/original.bin', Buffer.alloc(80, 3));
+  f.git(['add', '--', 'assets/original.bin']);
+  const changed = await f.check();
+  assert.equal(changed.baseHistoryChecked, true);
+  assert.deepEqual(changed.violations.map(row => row.code), ['blob-bytes']);
+});
+
+test('a gitlink ID in the base snapshot does not hide a new large blob with the same ID', async t => {
+  const f = fixture(t, { maxBlobBytes: 64, maxTotalBytes: 10000 });
+  f.write('assets/large.bin', Buffer.alloc(80, 4));
+  const oid = f.git(['hash-object', '--', 'assets/large.bin']);
+  f.git(['update-index', '--add', '--cacheinfo', `160000,${oid},vendor/module`]);
+  f.git(['commit', '-q', '-m', 'gitlink only']);
+  const base = f.git(['rev-parse', 'HEAD']);
+  f.git(['add', '--', 'assets/large.bin']);
+  const staged = await f.check();
+  assert.deepEqual(staged.violations.map(row => [row.path, row.code]), [['assets/large.bin', 'blob-bytes']]);
+  assert.equal(staged.baseHistoryChecked, true);
+  f.git(['commit', '-q', '-m', 'add the blob']);
+  const range = await f.check({ base, head: 'HEAD' });
+  assert.deepEqual(range.violations.map(row => [row.path, row.code]), [['assets/large.bin', 'blob-bytes']]);
+});

@@ -14,6 +14,9 @@ const MAX_OUTPUT = 128 * 1024 * 1024;
 const OID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const ZERO_OID = /^0+$/;
 const BATCH_BYTES = 8 * 1024 * 1024;
+const GIT_TIMEOUT = 120000;
+// The whole-history walk runs only when a candidate already exceeds a size limit.
+const HISTORY_TIMEOUT = 600000;
 // Internal-only sources cannot be republished, even under a new filename.
 // This prevents new exposure; historical copies require separate remediation.
 const INTERNAL_PREFIXES = ['docs/_ops/NEXT/'];
@@ -37,6 +40,8 @@ const USAGE = `Git storage check (read only)
 
 The index mode honors GIT_INDEX_FILE. The range mode includes blobs added
 and later deleted within the range. Existing unchanged blobs are grandfathered.
+Objects in the base snapshot count as existing at once. The whole base history
+is walked only when a remaining new blob would break a size limit.
 The policy comes from the checked index/head, never an unstaged working copy.
 Only for initial preparation before the policy is staged:
   node tools/git-storage-check.cjs --cached --bootstrap-policy
@@ -73,14 +78,16 @@ function gitReader(repo, env = process.env, allowLazyFetch = false) {
   // Preserve GIT_INDEX_FILE: this repository uses alternate indexes for scoped commits.
   const gitEnv = { ...env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: allowLazyFetch ? '0' : '1' };
   const prefix = ['--no-pager', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'diff.autoRefreshIndex=false', '-c', 'diff.external='];
-  function git(args, input) {
+  function git(args, input, timeout = GIT_TIMEOUT) {
     try {
       return execFileSync('git', [...prefix, ...args], {
-        cwd: repo, env: gitEnv, input, maxBuffer: MAX_OUTPUT, timeout: 120000,
+        cwd: repo, env: gitEnv, input, maxBuffer: MAX_OUTPUT, timeout,
         windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
       });
     } catch (error) {
-      const detail = error.stderr ? error.stderr.toString('utf8').trim() : error.message;
+      // A killed command leaves stderr empty; name the timeout instead of a blank reason.
+      const stderr = error.stderr ? error.stderr.toString('utf8').trim() : '';
+      const detail = error.code === 'ETIMEDOUT' ? `timed out after ${timeout / 1000} s` : stderr || error.message;
       throw new Error(`Git inspection failed (${args[0]}): ${detail}`);
     }
   }
@@ -212,17 +219,21 @@ function parseChanges(buffer) {
   return [...records.values()];
 }
 
-function baseBindings(git, base, wanted) {
-  const result = new Map();
-  if (!base || !wanted.size) return result;
-  for (const row of git(['ls-tree', '-r', '-z', base]).toString('utf8').split('\0')) {
+// One read of the base snapshot: the blob bound to each changed path, and every
+// object ID in the snapshot. Reads trees only, so a partial clone fetches nothing.
+function baseSnapshot(git, base, wanted) {
+  const bindings = new Map(), ids = new Set();
+  if (!base) return { bindings, ids };
+  for (const row of git(['ls-tree', '-r', '-t', '-z', base]).toString('utf8').split('\0')) {
     if (!row) continue;
     const tab = row.indexOf('\t'), name = row.slice(tab + 1);
-    if (!wanted.has(name)) continue;
     const meta = row.slice(0, tab).split(' ');
-    if (meta[1] === 'blob') result.set(name, meta[2]);
+    if (tab < 0 || !OID.test(meta[2] || '')) throw new Error('Invalid ls-tree output');
+    // A gitlink names a commit of another repository, which rev-list never walks.
+    if (meta[1] === 'blob' || meta[1] === 'tree') ids.add(meta[2]);
+    if (meta[1] === 'blob' && wanted.has(name)) bindings.set(name, meta[2]);
   }
-  return result;
+  return { bindings, ids };
 }
 
 function objectIds(git, revision) {
@@ -234,7 +245,7 @@ function objectIds(git, revision) {
 // Objects already reachable from the base. A partial clone (CI checks out blob:none) would otherwise
 // lazily download every historical blob and hit the Git timeout; --missing=print lists them as ?<oid>.
 function knownIds(git, revision) {
-  const values = git(['rev-list', '--objects', '--no-object-names', '--missing=print', revision]).toString('utf8')
+  const values = git(['rev-list', '--objects', '--no-object-names', '--missing=print', revision], undefined, HISTORY_TIMEOUT).toString('utf8')
     .split('\n').filter(Boolean).map(line => line.startsWith('?') ? line.slice(1) : line);
   if (values.some(oid => !OID.test(oid))) throw new Error('Invalid rev-list object output');
   return new Set(values);
@@ -335,20 +346,27 @@ async function checkRepository(options, repo = process.cwd(), env = process.env)
     ? git(['diff', '--cached', '--raw', '--no-abbrev', '--no-renames', '--no-ext-diff', '-z', ...(base ? [base] : []), '--'])
     : git(['log', '--format=', '--raw', '--no-abbrev', '--no-renames', '--no-ext-diff', '-z', '-m', `${base}..${head}`, '--']);
   const allChanges = parseChanges(raw);
-  const bindings = baseBindings(git, base, new Set(allChanges.map(row => row.path)));
-  const changes = allChanges.filter(row => bindings.get(row.path) !== row.oid);
-  let newIds;
-  if (options.cached) {
-    const known = base ? knownIds(git, base) : new Set();
-    newIds = new Set(changes.map(row => row.oid).filter(oid => !known.has(oid)));
-  } else {
-    // Divergent histories can list the same blob in the range and the base.
-    // Count only new objects; keep all changed paths for alias policy checks.
-    const known = knownIds(git, base);
-    newIds = new Set([...objectIds(git, `${base}..${head}`)].filter(oid => !known.has(oid)));
-  }
+  const snapshot = baseSnapshot(git, base, new Set(allChanges.map(row => row.path)));
+  const changes = allChanges.filter(row => snapshot.bindings.get(row.path) !== row.oid);
+  // Candidates are objects the base snapshot lacks. Divergent histories can list
+  // the same blob in the range and the base; keep all changed paths for alias checks.
+  let newIds = new Set((options.cached ? changes.map(row => row.oid) : [...objectIds(git, `${base}..${head}`)])
+    .filter(oid => !snapshot.ids.has(oid)));
   const info = objectInfo(git, [...newIds, ...changes.map(row => row.oid)]);
-  const newBlobs = new Map([...newIds].filter(oid => info.get(oid).type === 'blob').map(oid => [oid, info.get(oid).bytes]));
+  const blobBytes = ids => [...ids].filter(oid => info.get(oid).type === 'blob').map(oid => [oid, info.get(oid).bytes]);
+  // A candidate may still be an older base blob, such as a reverted file. Walking the
+  // whole base history took over 120 s on a busy PC (11-30), so it runs only when a
+  // candidate could break a size limit. Removing known blobs can only lower the
+  // counts, so below the limits the verdict is the same without the walk.
+  const candidateBlobs = blobBytes(newIds);
+  const historyNeeded = Boolean(base) && (options.fullHistory
+    || candidateBlobs.some(([, bytes]) => bytes > policy.maxBlobBytes)
+    || candidateBlobs.reduce((sum, [, bytes]) => sum + bytes, 0) > policy.maxTotalBytes);
+  if (historyNeeded) {
+    const known = knownIds(git, base);
+    newIds = new Set([...newIds].filter(oid => !known.has(oid)));
+  }
+  const newBlobs = new Map(blobBytes(newIds));
   const exceptions = new Map();
   for (const entry of policy.exceptions) {
     if (!exceptions.has(entry.path)) exceptions.set(entry.path, new Set());
@@ -395,7 +413,8 @@ async function checkRepository(options, repo = process.cwd(), env = process.env)
     message: 'Distinct new, non-exempt Git blobs exceed the total byte limit.' });
   return { ok: violations.length === 0, mode: options.cached ? 'index' : 'range', base, head,
     policySource: source, changesChecked: changes.length, newBlobs: newBlobs.size, newBytes,
-    countedBytes, exemptBlobs: exemptOids.size, allowLazyFetch: Boolean(options.allowLazyFetch), violations,
+    countedBytes, exemptBlobs: exemptOids.size, baseHistoryChecked: historyNeeded,
+    allowLazyFetch: Boolean(options.allowLazyFetch), violations,
     warnings: [
       ...(source.startsWith('bootstrap:') ? ['Bootstrap policy only: stage the policy and rerun without --bootstrap-policy before commit/push.'] : []),
       ...(options.allowLazyFetch ? ['Lazy fetch enabled explicitly: missing objects may be downloaded from configured Git remotes into Git object cache.'] : []),
