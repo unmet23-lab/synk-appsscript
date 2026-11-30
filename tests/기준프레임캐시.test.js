@@ -326,3 +326,32 @@ test('기준 파일의 처음·마지막 stat에서 핸들이 부족하면 운�
   }
   assert.deepEqual(교체결과, { EMFILE: 'SYNK_REFERENCE_CHANGED', ENFILE: 'SYNK_REFERENCE_CHANGED' });
 });
+
+test('기준 상태값이 같아도 내용 지문이 다르면 마지막 stat의 핸들 부족보다 원본 변경이 우선한다', t => {
+  const file = path.join(시험방(t), 'ref.mp4');
+  fs.writeFileSync(file, Buffer.from([1, 2]));
+  const 처음 = 캐시.원본기록(file), stat = fs.statSync, fstat = fs.fstatSync;
+  const 처음상태 = stat(file, { bigint: true });
+  fs.writeFileSync(file, Buffer.from([3, 4]));
+  let 부족코드, 실패까지 = 0;
+  // 같은 파일·길이를 유지한 실제 덮어쓰기다. 수정·변경 시각만 같게 보이게 한다.
+  const 시각고정 = s => s.dev === 처음상태.dev && s.ino === 처음상태.ino
+    ? Object.assign(s, { mtimeNs: 처음상태.mtimeNs, ctimeNs: 처음상태.ctimeNs }) : s;
+  t.mock.method(fs, 'fstatSync', (...args) => 시각고정(fstat(...args)));
+  t.mock.method(fs, 'statSync', (p, ...args) => {
+    if (p !== file) return stat(p, ...args);
+    if (실패까지 > 0 && --실패까지 === 0) throw Object.assign(new Error(부족코드), { code: 부족코드 });
+    return 시각고정(stat(p, ...args));
+  });
+  const 끝 = 캐시.원본기록(file);
+  assert.equal(처음.처음상태, 끝.처음상태);
+  assert.match(처음.영상지문, /^[a-f0-9]{64}$/);
+  assert.match(끝.영상지문, /^[a-f0-9]{64}$/);
+  assert.notEqual(처음.영상지문, 끝.영상지문);
+  for (const code of ['EMFILE', 'ENFILE']) {
+    부족코드 = code;
+    실패까지 = 2;
+    assert.equal(캐시.원본대조오류(처음)?.code, 'SYNK_REFERENCE_CHANGED', code);
+    assert.equal(실패까지, 0);
+  }
+});
