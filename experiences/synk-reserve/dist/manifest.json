@@ -4,8 +4,8 @@
     "sha256": "6708b9296df9c0e019715a548c55979b36d8fb42bd88536f52c660d7e9b113cb"
   },
   "reserve/app.js": {
-    "bytes": 18547,
-    "sha256": "d5aa35ab335fc8c62dd73b42f66d02e2fe826d253b2129dd86ba21d8365c4bd8"
+    "bytes": 19841,
+    "sha256": "77c078b343a89d2a7013605702f5ace4241e1859c272c53f1eab4b33f54ef9be"
   },
   "reserve/assets/reserve-inter-500.woff2": {
     "bytes": 29560,
@@ -16,8 +16,8 @@
     "sha256": "27e0264fe7d1ddaff844ccba5cc9d00cddd18a8353a76935ffeafc665091c7f4"
   },
   "reserve/assets/reserve-sans.woff2": {
-    "bytes": 110180,
-    "sha256": "0d1c52db156cbe31ce7311a3b01b4633cec2e37821b2014da70ddbb8707b8b55"
+    "bytes": 111868,
+    "sha256": "fd2fb519c90fedd924ab2764a5b15f9f19e8edb69534e0669ff94c54ed214dbc"
   },
   "reserve/clips/en/card-actor.mp4": {
     "bytes": 409469,
@@ -212,8 +212,8 @@
     "sha256": "fa1bf9c5cdceb720095207576fa94f1baac519a6d271bf7d1a27b56e93d8c021"
   },
   "reserve/copy.js": {
-    "bytes": 22267,
-    "sha256": "50012515b48c3532196e0e24a205a5fdd83f9a82d3c50fd236fe12ba5d8a1275"
+    "bytes": 25445,
+    "sha256": "e62a4c5917a13de4f35fd488d172e829987f8c8726233aaad8d3e7c7fb262d09"
   },
   "reserve/img/card-actor.webp": {
     "bytes": 62516,
@@ -222,6 +222,10 @@
   "reserve/img/card-idol.webp": {
     "bytes": 62862,
     "sha256": "a715c849e76ebd81ce6dd4372bba15ddd7a2ba1e8070c2c62319edab4d66d36c"
+  },
+  "reserve/img/solio-hero.webp": {
+    "bytes": 10946,
+    "sha256": "010ef808336318ff8c02459d4cc5849b421a760ce53d78b3085dc97184edcb85"
   },
   "reserve/img/stage-actor.webp": {
     "bytes": 78410,
@@ -233,7 +237,7 @@
   },
   "reserve/index.html": {
     "bytes": 10407,
-    "sha256": "d3aa0aa629c84e2896eba0a5cd508d2bb364e531943df761ee718cb02e06d5a6"
+    "sha256": "912fd1e8e3b8f6147fae88cbcc1ceaffa619ff52ce06310413ace905bead071e"
   },
   "reserve/og.jpg": {
     "bytes": 95001,
@@ -241,18 +245,26 @@
   },
   "reserve/play/index.html": {
     "bytes": 1311,
-    "sha256": "e2cf14a769c48609bde7a8d89f1a461fda3177c17264bcfd13a88f4c963cd0c3"
+    "sha256": "202c03a145fe364cedf35360792eae6115190a7bf6ef6bad732f6eaad91c2144"
   },
   "reserve/play/play.css": {
     "bytes": 4481,
-    "sha256": "2da11ad57529676d5455d5d85a35ce515b72008609f34e9420a155b6de63169a"
+    "sha256": "366df548f2bd5f719905d1bca54ea30e084306fcb98975fc820744fd7f610cf5"
   },
   "reserve/play/play.mjs": {
     "bytes": 10078,
     "sha256": "51af3a7c1074e1cc2363b0b63682762138f716b0a92311611619ed2caf599250"
   },
   "reserve/reserve.css": {
-    "bytes": 17305,
-    "sha256": "2ef09fb4effd21a7253978a8f84d568a50f44996270d8214df468c9ef410db26"
+    "bytes": 18005,
+    "sha256": "e6fb52ad1d9b03b783ca9ea18a93c9d88d355ae3df2b24dd85eb3bd02eeead27"
+  },
+  "reserve/solio/index.html": {
+    "bytes": 6126,
+    "sha256": "e4b81dfff20acd6cb04c91fcb16d01471c67bf2af2d9b4c681d1e2f0175489eb"
+  },
+  "reserve/solio/og.jpg": {
+    "bytes": 47136,
+    "sha256": "6fd0fdde72291aad5023dc0183f3fedad14bd59e2268d041e0afb3595472bf73"
   }
 }

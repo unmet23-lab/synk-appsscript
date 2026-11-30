@@ -69,7 +69,8 @@ test('아래 단락(11-26 「다」): 학생증 · 휴대폰 다섯 대 · 꿈 �
     assert.equal(new Set(prints).size, C.LANGS.length, `${p.id}: 세 언어 캡처가 서로 다르다`);
   }
   // 원천 그림은 지금 쪽이 부르는 것만 둔다(11-24 판 그림 14장은 11-26 유호님 허락으로 지웠다).
-  assert.deepEqual(fs.readdirSync(path.join(__dirname, 'src/img')).sort(), C.DREAMS.flatMap(d => [`card-${d}.webp`, `stage-${d}.webp`]).sort());
+  // solio-hero.webp는 솔리오 사전예약 쪽(/reserve/solio/ — 11-30)의 첫 화면 그림이다.
+  assert.deepEqual(fs.readdirSync(path.join(__dirname, 'src/img')).sort(), [...C.DREAMS.flatMap(d => [`card-${d}.webp`, `stage-${d}.webp`]), 'solio-hero.webp'].sort());
   for (const l of C.LANGS) { const dir = path.join(__dirname, 'src/shots', l); assert.deepEqual((fs.existsSync(dir) ? fs.readdirSync(dir) : []).sort(), C.PHONES.filter(p => p.still).map(p => `${p.id}.webp`).sort(), `src/shots/${l}`); }
   // 아직 앱에 열리지 않은 화면(soonS)에는 「곧 열려요」를 단다.
   // 셋째(대답)와 넷째(장면이 이어짐)는 한 영상(talk)이고, 넷째는 아직 열리지 않은 배우 특별 스토리(special)다(11-27 유호님).
@@ -219,6 +220,58 @@ test('회사 서버가 이 문의를 「SYNK 사전예약」으로 세고 답장
   }
   const again = websiteInquiryRegistration({ type: C.FORM.typeValue, message: A.buildBody({ interests: [], from: 'direct', lang: 'ko', resubmit: true }) });
   assert.equal(again.resubmitted, true);
+});
+
+test('솔리오 관심 칸(11-30): 넷째 칸으로 보내고, 회사 서버가 사전예약으로 센다', async () => {
+  const solio = C.INTERESTS.find(o => o.id === 'solio');
+  assert.ok(solio, '솔리오 칸이 있다');
+  assert.equal(solio.record, '솔리오');
+  // 몽골어 화면은 새 낱말 없이 상표만 쓴다(몽골어 문구는 대조를 거친 뒤에만 더한다).
+  assert.equal(solio.mn, 'SOLIO');
+  assert.equal(A.buildBody({ interests: ['solio'], from: 'ai-solio', lang: 'ko' }), '[SYNK 사전예약]\n관심: 솔리오\n들어온 곳: ai-solio · 화면 언어 한국어');
+  assert.equal(A.interestRecord(['solio', 'korean', 'job', 'study']), '한국어 · 유학 · 취업 · 솔리오', '목록 순서를 따른다');
+  const mod = path.join(__dirname, '../../docs/마케팅/온라인마케팅지도/engagement/company/website-inquiry-registration.mjs');
+  const { websiteInquiryRegistration } = await import(pathToFileURL(mod).href);
+  for (const interests of [['solio'], ['korean', 'solio'], ['korean', 'study', 'job', 'solio']]) for (const lang of C.LANGS) {
+    const r = websiteInquiryRegistration({ type: C.FORM.typeValue, message: A.buildBody({ interests, from: 'ai-solio', lang }) });
+    assert.equal(r.productId, 'app-reserve');
+    assert.equal(r.waitlistOnly, true, `${interests} · ${lang}: 사람이 읽을 등록으로 넘기지 않는다`);
+  }
+});
+
+test('솔리오 사전예약 쪽(/reserve/solio/ — 11-30): 같은 폼에 솔리오 글을 얹고 관심은 솔리오 하나로 보낸다', () => {
+  assert.equal(A.pageOf('solio'), 'solio');
+  assert.equal(A.pageOf(undefined), 'main');
+  assert.equal(A.pageLang('mn', 'solio'), 'en', '몽골어 글이 없어 영어로 연다');
+  assert.equal(A.pageLang('mn', 'main'), 'mn');
+  assert.deepEqual(A.interestsFor('solio', ['korean']), ['solio']);
+  assert.deepEqual(A.interestsFor('main', ['korean']), ['korean']);
+  for (const l of ['ko', 'en']) {
+    const t = A.copyFor(l, 'solio');
+    assert.deepEqual(Object.keys(t).sort(), Object.keys(C[l]).sort(), `${l}: 바탕 글 키를 그대로 갖는다`);
+    for (const k of Object.keys(C.SOLIO[l])) { assert.ok(k in C[l], `${l}.${k}는 바탕에 있는 키다`); assert.equal(t[k], C.SOLIO[l][k]); }
+    assert.match(t.h1, /솔리오|SOLIO/);
+    assert.match(t.lead, /2027/);
+    // 솔리오 쪽 글 어디에도 바탕 쪽 이름(SYNK가 문을 연다 · SYNK launches)이 남지 않는다(검수 synkim-1130s Fable F1).
+    for (const k of ['title', 'description', 'h1', 'lead', 'privacy', 'doneBody', 'shareText']) assert.ok(!/SYNK/.test(t[k]), `${l}.${k}: ${t[k]}`);
+  }
+  assert.equal(A.copyFor('ko', 'main'), C.ko);
+  // 개인정보 안내는 실제로 보내는 항목(솔리오 표시 · 들어온 링크 · 화면 언어 · 앞 이메일)과 Google Forms 보관을 밝힌다.
+  assert.match(C.SOLIO.ko.privacy, /솔리오 사전예약이라는 표시, 이 쪽에 들어온 링크 표시와 화면 언어/);
+  assert.match(C.SOLIO.ko.privacy, /앞서 적은 이메일/);
+  assert.match(C.SOLIO.ko.privacy, /Google Forms로 접수·보관/);
+  assert.match(C.SOLIO.en.privacy, /SOLIO pre-registration, which link brought you/);
+  const html = fs.readFileSync(path.join(__dirname, 'src/solio/index.html'), 'utf8');
+  assert.match(html, /<html lang="ko" data-page="solio">/);
+  assert.ok(html.includes(C.SOLIO.ko.privacy), '자바스크립트 없이 보이는 한국어 안내도 같다');
+  assert.ok(html.includes(C.SOLIO.ko.h1) && html.includes(C.SOLIO.ko.lead));
+  assert.ok(!/data-lang="mn"/.test(html), '몽골어 단추가 없다');
+  assert.ok(!/name="interest"|opt-interest/.test(html), '관심 고르기 칸이 없다');
+  for (const f of ['../reserve.css', '../copy.js', '../app.js', '../img/solio-hero.webp']) assert.ok(html.includes(`"${f}"`), f);
+  assert.match(html, /<link rel="canonical" href="https:\/\/synk\.im\/reserve\/solio\/">/);
+  // 폼 · 완료 판 · 오류 줄은 바탕 쪽과 같은 id를 갖는다(app.js가 같은 자리를 찾는다).
+  for (const id of ['form', 'f-email', 'err-email', 'f-consent', 'err-consent', 'f-submit', 'send-error', 'done', 'done-title', 'done-body', 'share', 'again', 'share-state', 'live']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(fs.existsSync(path.join(__dirname, 'src/img/solio-hero.webp')));
 });
 
 test('친구에게 보낼 주소: from=friend, 언어 유지, 안내 띠(notice) 빠짐', () => {

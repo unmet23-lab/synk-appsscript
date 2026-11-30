@@ -31,7 +31,34 @@
     { id: 'korean', record: '한국어', ko: '한국어 공부', en: 'Learning Korean', mn: 'Солонгос хэл сурах' },
     { id: 'study', record: '유학', ko: '한국 유학', en: 'Studying in Korea', mn: 'Солонгост суралцах' },
     { id: 'job', record: '취업', ko: '한국 취업', en: 'Working in Korea', mn: 'Солонгост ажиллах' },
+    // 11-30 유호님 「솔리오 관심칸도 만들면 좋지않을까」. 몽골어는 새 낱말 없이 상표만 쓴다(몽골어 문구는 대조를 거친 뒤에만 더한다).
+    { id: 'solio', record: '솔리오', ko: '솔리오 앱', en: 'SOLIO app', mn: 'SOLIO' },
   ];
+
+  // 솔리오 전용 사전예약 쪽(/reserve/solio/ — 11-30 유호님 「솔리오도 사전예약 신청 받는 페이지」). 폼과 동작은 이 쪽과 같고,
+  // 아래 글만 바꾼다. 관심은 솔리오 하나로 보낸다. 한국어 · 영어만 있다(몽골어 화면은 영어로 연다).
+  const SOLIO = {
+    ko: {
+      title: '솔리오 사전예약 — 2027년 2월 출시',
+      description: 'AI 1인 기업가를 위한 솔리오가 2027년 2월에 정식으로 문을 엽니다. 이메일을 남기시면 출시 때 가장 먼저 알려 드립니다.',
+      h1: '솔리오 사전예약',
+      lead: 'AI 1인 기업가에게 필요한 것을 솔리오 하나에 준비하고 있습니다. 2027년 2월에 정식으로 문을 엽니다. 이메일을 남기시면 출시 때 가장 먼저 알려 드립니다.',
+      privacy: '모으는 것은 이메일, 솔리오 사전예약이라는 표시, 이 쪽에 들어온 링크 표시와 화면 언어입니다(이메일을 고쳐 다시 보내면 앞서 적은 이메일도). 솔리오 출시 안내 메일을 보내는 데만 쓰고, 안내를 보낸 뒤 지웁니다. 그 전에 지워 달라고 하시면 바로 지웁니다. Google Forms로 접수·보관됩니다. 동의하지 않으면 사전예약하지 않으셔도 됩니다.',
+      shareText: 'AI 1인 기업가를 위한 솔리오가 2027년 2월에 출시합니다. 사전예약은 여기서 할 수 있어요.',
+      imgAlt: '노랑 바탕 위에 새틴처럼 검은 솔리오 구가 놓여 있다.',
+    },
+    en: {
+      title: 'Pre-register for SOLIO — launching February 2027',
+      description: 'SOLIO, the app for one-person AI companies, officially opens in February 2027. Leave your email and we’ll tell you first when it launches.',
+      h1: 'Pre-register for SOLIO',
+      lead: 'Everything a one-person AI company needs, coming together in SOLIO. It officially opens in February 2027. Leave your email and we’ll tell you first when it launches.',
+      privacy: 'We collect your email, a note that this is a SOLIO pre-registration, which link brought you to this page and your screen language (and your earlier email if you correct it and send again). We use them only to send the SOLIO launch email, then delete them. Ask us before then and we’ll delete them right away. Responses are received and stored with Google Forms. If you don’t agree, you don’t have to pre-register.',
+      shareText: 'SOLIO, the app for one-person AI companies, launches in February 2027. You can pre-register here.',
+      // 바탕 영어 완료 글은 「when SYNK launches」라서 솔리오 이름으로 바꾼다(11-30 검수). 한국어 완료 글은 이름이 없어 그대로다.
+      doneBody: 'We’ll email {email} when SOLIO launches in February 2027.',
+      imgAlt: 'A satin-black SOLIO orb on a yellow background.',
+    },
+  };
 
   // 아래 단락의 휴대폰 다섯 대 — 실제 게임 화면이다. clip은 1회용 체험(/reserve/play/)을 391×852로 녹화한 짧은 소리 없는 영상
   // (src/clips/<언어>/<id>-<꿈>.mp4, 첫 장면 그림은 같은 이름의 .webp), one은 꿈과 상관없이 한 벌(<id>.mp4), still은 화면 캡처(src/shots/<언어>/<id>.webp)다.
@@ -247,5 +274,5 @@
     imgAlt: 'Жижиг тосгон. Тойрог хэлбэртэй нэг замын дагуу байшин, сургуулийн байр, их сургуулийн хаалга, оффис, кафе байрлана. Өглөөний нар мандаж байна. 3D зураг.',
   };
 
-  return { FORM, INTERESTS, PHONES, DREAMS, ko, en, mn, LANGS: ['ko', 'en', 'mn'], LANG_NAMES: { ko: '한국어', en: 'English', mn: 'Монгол' } };
+  return { FORM, INTERESTS, SOLIO, PHONES, DREAMS, ko, en, mn, LANGS: ['ko', 'en', 'mn'], LANG_NAMES: { ko: '한국어', en: 'English', mn: 'Монгол' } };
 });

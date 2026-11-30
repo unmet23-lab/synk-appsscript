@@ -9,6 +9,7 @@
 import hashlib
 import io
 import os
+import re
 import sys
 
 from PIL import Image
@@ -65,25 +66,32 @@ orb.save(ORB, 'WEBP', quality=86, method=6)
 with open(ORB, 'rb') as f:
     OV = hashlib.sha256(f.read()).hexdigest()[:12]
 
-# 표는 누르는 링크가 아니라 출시 알림 그림이다. /reserve/에는 아직 솔리오 글과 관심 칸이 없어서 링크를 걸지 않는다(검수 synkim-1130 Fable P1)
-CSS = ('.launch{display:inline-flex;align-items:center;gap:16px;margin:0 0 30px;padding:10px 28px 10px 10px;border-radius:22px;background:#FED027;color:#1D1D1F;'
-       'box-shadow:0 18px 34px -24px rgba(120,90,0,.55)}'
+# 표는 솔리오 사전예약 쪽(/reserve/solio/ — 11-30 유호님 「솔리오도 사전예약 신청 받는 페이지」)으로 간다. 들어온 곳은 from=ai-solio(-en)로 남는다.
+# 표는 <a>라서 .sec-head p 문단 규칙(위 여백 · 글자 크기)에 걸리지 않는다(검수 synkim-1130b FA1)
+CSS = ('.launch{display:inline-flex;align-items:center;gap:16px;margin:0 0 30px;padding:10px 22px 10px 10px;border-radius:22px;background:#FED027;color:#1D1D1F;text-decoration:none;'
+       'box-shadow:0 18px 34px -24px rgba(120,90,0,.55);transition:transform .3s var(--ease)}'
+       '.launch:hover{transform:translateY(-2px)}.launch:focus-visible{outline:2px solid #1D1D1F;outline-offset:4px}'
        '.launch-orb{position:relative;flex:none;width:88px;height:88px;border-radius:14px;overflow:hidden}'
        '.launch-orb img{display:block;width:100%;height:100%}'
        '.launch-orb .eyes{position:absolute;left:45.5%;top:35%;width:19.7%;height:7.9%;display:flex;justify-content:space-between}'
        '.launch-orb .eyes i{width:34%;border-radius:50%;background:#FFF6DD;box-shadow:0 0 6px rgba(255,232,170,.6)}'
        '.launch-txt{display:grid;gap:4px}.launch-txt small{font:700 13px/1.2 var(--sans);letter-spacing:.02em;opacity:.72}'
        '.launch-txt b{font:800 clamp(19px,1.7vw,23px)/1.15 var(--sans);letter-spacing:-.02em}'
-       '@media (max-width:600px){.launch{gap:12px;padding-right:20px}.launch-orb{width:72px;height:72px}.launch-txt b{font-size:18px}}')
+       '.launch-go{display:inline-grid;place-items:center;flex:none;width:34px;height:34px;margin-left:6px;border-radius:50%;background:#1D1D1F;color:#FED027;font:600 15px/1 var(--sans);transition:transform .25s var(--ease)}'
+       '.launch:hover .launch-go,.launch:focus-visible .launch-go{transform:translateX(3px)}'
+       '@media (max-width:600px){.launch{gap:12px;padding-right:16px}.launch-orb{width:72px;height:72px}.launch-txt b{font-size:18px}}'
+       '@media (prefers-reduced-motion:reduce){.launch,.launch-go{transition:none}}')
 TAG = {
-    'ko': ('<p class="tag">솔리오 앱</p>', '솔리오 정식 출시', '2027년 2월'),
-    'en': ('<p class="tag">SOLIO app</p>', 'SOLIO officially launches', 'February 2027'),
+    # 끝 칸은 링크 이름이다. 구 그림은 숨겨져 있어 보이는 글만으로는 「솔리오」가 빠진다(검수 synkim-1130s A1) — 보이는 글을 그대로 담고 앞에 솔리오를 붙인다
+    'ko': ('<p class="tag">솔리오 앱</p>', '/reserve/solio/?lang=ko&amp;from=ai-solio', '2027년 2월 출시', '사전예약하기', '솔리오 2027년 2월 출시 사전예약하기'),
+    'en': ('<p class="tag">SOLIO app</p>', '/reserve/solio/?lang=en&amp;from=ai-solio-en', 'Launching February 2027', 'Pre-register', 'SOLIO Launching February 2027 Pre-register'),
 }
 
 for lang, rel in (('ko', 'ai/index.html'), ('en', 'en/ai/index.html')):
     s = rd(os.path.join(LIVE, rel))
     new = NEW[PICK][lang]
-    if new:
+    # 공개본이 이미 이 안의 첫 화면이면(11-30 공개 c80e3f62 뒤) 글은 그대로 두고 표만 바꿔 끼운다
+    if new and f'<h1>{new[0]}</h1>' not in s:
         oh, ot, ol = OLD[lang]
         nh, nt, nl = new
         s = one(s, f'<h1>{oh}</h1>', f'<h1>{nh}</h1>')
@@ -92,10 +100,16 @@ for lang, rel in (('ko', 'ai/index.html'), ('en', 'en/ai/index.html')):
         s = s.replace(ol, nl)
         if ot:
             s = s.replace(ot, nt)  # 쪽 제목 · 공유 제목
-    tag, what, when = TAG[lang]
-    badge = (f'<p class="launch"><span class="launch-orb" aria-hidden="true">'
+    tag, href, when, act, name = TAG[lang]
+    badge = (f'<a class="launch" href="{href}" aria-label="{name}"><span class="launch-orb" aria-hidden="true">'
              f'<img src="/assets/v11/solio-launch-orb-20261130.webp?v={OV}" alt="" width="176" height="176" loading="lazy" decoding="async">'
-             f'<span class="eyes"><i></i><i></i></span></span><span class="launch-txt"><small>{what}</small><b>{when}</b></span></p>')
+             f'<span class="eyes"><i></i><i></i></span></span><span class="launch-txt"><small>{when}</small><b>{act}</b></span>'
+             f'<span class="launch-go" aria-hidden="true">→</span></a>')
+    # 앞 판의 표(<a> 또는 <p>)와 그 CSS 한 줄이 있으면 걷어 낸 뒤 다시 얹는다
+    s, n = re.subn(r'<(a|p) class="launch"[^>]*>.*?</\1>\n      (?=' + re.escape(tag) + ')', '', s, flags=re.S)
+    assert n <= 1, (lang, n)
+    s, n = re.subn(r'(\.app-sec\{scroll-margin-top:80px\})\n\.launch\{[^\n]*', r'\1', s)
+    assert n <= 1, (lang, n)
     s = one(s, tag, f'{badge}\n      {tag}')
     s = one(s, '.app-sec{scroll-margin-top:80px}', '.app-sec{scroll-margin-top:80px}\n' + CSS)
     wr(os.path.join(OUT, rel), s)

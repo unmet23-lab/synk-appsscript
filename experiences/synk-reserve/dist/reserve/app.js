@@ -11,6 +11,8 @@
  *   들어온 곳: <from> · 화면 언어 한국어|영어|몽골어
  *   다시 등록: …                 (이메일을 고쳐 다시 보낸 때만)
  * 기록: 이 기기에는 아무것도 남기지 않는다(화면 언어만 주소에 남긴다).
+ * 솔리오 쪽(/reserve/solio/, <html data-page="solio"> — 11-30): 같은 폼 · 같은 동작에 copy.js SOLIO 글을 얹는다.
+ *   관심은 고르기 칸 없이 「솔리오」 하나로 보내고, 화면 언어는 한국어 · 영어만 둔다(몽골어 기기는 영어로 연다).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./copy.js'));
@@ -51,6 +53,15 @@
     if (!m || v.length > 254) return false;
     return !/^\.|\.$|\.\./.test(m[1]);
   }
+
+  /** 쪽: <html data-page="solio">면 솔리오 사전예약 쪽, 아니면 SYNK 사전예약 쪽. */
+  function pageOf(attr) { return attr === 'solio' ? 'solio' : 'main'; }
+  /** 솔리오 쪽에는 몽골어 글이 없어 영어로 연다. */
+  function pageLang(lang, page) { return page === 'solio' && lang === 'mn' ? 'en' : lang; }
+  /** 화면 글: 솔리오 쪽은 그 언어 글 위에 SOLIO 글을 얹는다. */
+  function copyFor(lang, page) { return page === 'solio' && C.SOLIO[lang] ? Object.assign({}, C[lang], C.SOLIO[lang]) : C[lang]; }
+  /** 보낼 관심: 솔리오 쪽은 늘 솔리오 하나, 사전예약 쪽은 고른 칸. */
+  function interestsFor(page, picked) { return page === 'solio' ? ['solio'] : (picked || []); }
 
   function validate(v) {
     const err = {};
@@ -109,15 +120,16 @@
     return `/reserve/play/?${q}`;
   }
 
-  const api = { pickLang, fromKey, validEmail, validate, interestRecord, buildBody, buildPayload, shareUrl, playUrl };
+  const api = { pickLang, fromKey, validEmail, validate, interestRecord, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor };
   if (typeof document === 'undefined') return api;
 
   /* ───────── 화면 ───────── */
   const $ = (sel, el = document) => el.querySelector(sel);
   const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
   const params = new URLSearchParams(location.search);
+  const PAGE = pageOf(document.documentElement.dataset.page);
   const state = {
-    lang: pickLang(location.search, navigator.languages || [navigator.language]),
+    lang: pageLang(pickLang(location.search, navigator.languages || [navigator.language]), PAGE),
     from: fromKey(location.search),
     notice: params.get('notice') === 'topik4',
     openedAt: Date.now(),
@@ -130,7 +142,7 @@
     prevEmail: '',
     dream: 'idol',
   };
-  const T = () => C[state.lang];
+  const T = () => copyFor(state.lang, PAGE);
   const live = msg => { const el = $('#live'); if (el) { el.textContent = ''; setTimeout(() => { el.textContent = msg; }, 40); } };
 
   function render() {
@@ -142,12 +154,14 @@
     $$('[data-t]').forEach(el => { const v = t[el.dataset.t]; if (typeof v === 'string') el.innerHTML = keep(v); });
     $$('[data-t-attr]').forEach(el => el.dataset.tAttr.split(',').forEach(pair => { const [attr, key] = pair.split(':'); if (t[key] != null) el.setAttribute(attr, t[key]); }));
     $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === state.lang)));
-    $('#notice').hidden = !state.notice;
+    const notice = $('#notice');
+    if (notice) notice.hidden = !state.notice;
     $$('[data-world]').forEach(a => a.setAttribute('href', playUrl(state.lang, state.from)));
     renderGame();
 
     const picked = new Set($$('input[name="interest"]:checked').map(i => i.value));
-    $('#opt-interest').innerHTML = C.INTERESTS.map(o =>
+    const opts = $('#opt-interest');
+    if (opts) opts.innerHTML = C.INTERESTS.map(o =>
       `<label class="rs-chip"><input type="checkbox" name="interest" value="${esc(o.id)}"${picked.has(o.id) ? ' checked' : ''}><span>${keep(o[state.lang])}</span></label>`).join('');
     markChecked();
     showErrors();
@@ -212,7 +226,7 @@
     const f = $('#form');
     return {
       email: f.elements.email.value,
-      interests: $$('input[name="interest"]:checked', f).map(i => i.value),
+      interests: interestsFor(PAGE, $$('input[name="interest"]:checked', f).map(i => i.value)),
       consent: f.elements.consent.checked,
       from: state.from, lang: state.lang, resubmit: state.resubmit, prevEmail: state.prevEmail,
     };
@@ -325,7 +339,7 @@
   }
 
   function setLang(lang) {
-    if (!C.LANGS.includes(lang) || lang === state.lang) return;
+    if (!C.LANGS.includes(lang) || pageLang(lang, PAGE) !== lang || lang === state.lang) return;
     state.lang = lang;
     const u = new URL(location.href);
     u.searchParams.set('lang', lang);

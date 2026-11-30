@@ -202,3 +202,10 @@ html[data-my-dream="actor"] .rs-idcard{transform:rotateY(180deg)}
   .rs-card{padding:20px 18px;border-radius:20px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.rs-cue-pill b,.rs-hang.swing{animation:none}}
+/* 솔리오 사전예약 쪽(/reserve/solio/, <html data-page="solio"> — 11-30): 첫 화면은 노랑 바탕과 솔리오 구(창업자 쪽 · AI 강의 쪽 출시 표와 같은 노랑).
+   꼬리표는 코랄 대신 먹색 — 노랑 위 코랄 글자는 대비가 모자란다 */
+html[data-page="solio"] .rs-hero{background:#FED027}
+html[data-page="solio"] .rs-art{object-position:70% 55%}
+html[data-page="solio"] .rs-hero::before{background:linear-gradient(90deg,rgba(254,208,39,.96) 0%,rgba(254,208,39,.88) 34%,rgba(254,208,39,.3) 52%,rgba(254,208,39,0) 62%)}
+html[data-page="solio"] .rs-tag{color:var(--ink)}
+@media (max-width:899px){html[data-page="solio"] .rs-art{object-position:74% 55%}}

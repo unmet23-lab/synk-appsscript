@@ -65,7 +65,7 @@ test('a plain app pre-reservation waits in the list without a reply review, in a
     const parsed=websiteInquiryRegistration(reserve({},['관심: 유학',`들어온 곳: direct · 화면 언어 ${screen}`]));
     assert.equal(parsed.language,language,screen);assert.equal(parsed.waitlistOnly,true,screen);assert.equal(parsed.source,'direct',screen);
   }
-  for(const value of ['(안 고름)','한국어','한국어 · 유학 · 취업','취업 · 한국어']){
+  for(const value of ['(안 고름)','한국어','한국어 · 유학 · 취업','취업 · 한국어','솔리오','한국어 · 유학 · 취업 · 솔리오']){
     const parsed=websiteInquiryRegistration(reserve({},['관심: '+value,'들어온 곳: direct · 화면 언어 영어']));
     assert.equal(parsed.waitlistOnly,true,value);assert.equal(parsed.manualReviewRequired,false,value);
   }

@@ -45,6 +45,11 @@ fs.mkdirSync(ASSETS, { recursive: true });
 // 1) 글 · 코드 · 꼴. 지문(?v=)은 글꼴을 구운 뒤 3)에서 단다.
 // 공용 작업본은 core.autocrlf라 원고가 CRLF일 수 있다 — 공개본과 같은 LF로 쓴다.
 for (const f of ['index.html', 'copy.js', 'app.js', 'reserve.css']) fs.writeFileSync(path.join(OUT, f), fs.readFileSync(path.join(SRC, f), 'utf8').replace(/\r\n/g, '\n'), 'utf8');
+// 솔리오 사전예약 쪽(/reserve/solio/ — 11-30). 같은 css · copy · app을 ../로 부르고, 첫 화면 그림은 src/solio-hero.py가 구운 img/solio-hero.webp다.
+fs.mkdirSync(path.join(OUT, 'solio'), { recursive: true });
+fs.writeFileSync(path.join(OUT, 'solio', 'index.html'), fs.readFileSync(path.join(SRC, 'solio', 'index.html'), 'utf8').replace(/\r\n/g, '\n'), 'utf8');
+fs.mkdirSync(path.join(OUT, 'img'), { recursive: true });
+fs.copyFileSync(path.join(SRC, 'img', 'solio-hero.webp'), path.join(OUT, 'img', 'solio-hero.webp'));
 // 아래 단락의 그림 · 영상. copy.js의 PHONES · DREAMS가 부르는 파일이 모두 있어야 한다.
 {
   const C = (await import(pathToFileURL(path.join(SRC, 'copy.js')).href)).default;
@@ -63,7 +68,7 @@ fs.mkdirSync(path.join(OUT, 'play'), { recursive: true });
 for (const f of ['index.html', 'play.css', 'play.mjs']) fs.writeFileSync(path.join(OUT, 'play', f), fs.readFileSync(path.join(SRC, 'play', f), 'utf8').replace(/\r\n/g, '\n'), 'utf8');
 
 // 2) 글꼴. 키릴 밖 글자는 SUIT(빠진 한글이 있으면 멈춤), 몽골어 화면의 라틴 · 숫자 · 키릴은 Inter Tight 둘(500 · 700).
-const pageText = ['index.html', 'copy.js', 'app.js', 'og.html', 'play/index.html', 'play/play.mjs'].map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('');
+const pageText = ['index.html', 'copy.js', 'app.js', 'og.html', 'og-solio.html', 'solio/index.html', 'play/index.html', 'play/play.mjs'].map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('');
 const chars = new Set([...ascii(), ...EXTRA]);
 for (const ch of pageText) if (ch.codePointAt(0) > 0x7e && !/[\u0400-\u04ff]/.test(ch)) chars.add(ch);
 const sans = path.join(ASSETS, 'reserve-sans.woff2');
@@ -92,6 +97,19 @@ subset(path.join(FONTS, 'InterTight/InterTight-Bold.ttf'), ascii() + EXTRA + CYR
     if (s === before) throw new Error(`index.html에서 ${f} 참조를 찾지 못했어요`);
   }
   fs.writeFileSync(html, s, 'utf8');
+  // 솔리오 쪽: 같은 글꼴 미리 받기 지문과 ../css · js 지문.
+  const solioHtml = path.join(OUT, 'solio/index.html');
+  let so = fs.readFileSync(solioHtml, 'utf8');
+  for (const f of fs.readdirSync(ASSETS).filter(n => n.endsWith('.woff2'))) so = so.split(`"/reserve/assets/${f}"`).join(`"/reserve/assets/${f}?v=${sha(path.join(ASSETS, f)).slice(0, 12)}"`);
+  for (const f of ['reserve.css', 'copy.js', 'app.js']) {
+    const before = so;
+    so = so.replace(`"../${f}"`, `"../${f}?v=${sha(path.join(OUT, f)).slice(0, 12)}"`);
+    if (so === before) throw new Error(`solio/index.html에서 ${f} 참조를 찾지 못했어요`);
+  }
+  const heroV = sha(path.join(OUT, 'img/solio-hero.webp')).slice(0, 12);
+  if (!so.includes('"../img/solio-hero.webp"')) throw new Error('solio/index.html에서 첫 화면 그림 참조를 찾지 못했어요');
+  so = so.split('"../img/solio-hero.webp"').join(`"../img/solio-hero.webp?v=${heroV}"`);
+  fs.writeFileSync(solioHtml, so, 'utf8');
   // 체험 쪽도 같은 글꼴 지문과 자기 css · js 지문을 단다.
   const playCss = path.join(OUT, 'play/play.css'), playHtml = path.join(OUT, 'play/index.html');
   let pc = fs.readFileSync(playCss, 'utf8'), ph = fs.readFileSync(playHtml, 'utf8');
@@ -124,6 +142,12 @@ if (CHROME) {
     const png = path.join(tmp, 'og.png');
     run(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${path.join(tmp, 'profile')}`, '--hide-scrollbars', '--virtual-time-budget=4000', '--window-size=1200,630', `--screenshot=${png}`, pathToFileURL(path.join(tmp, 'og.html')).href]);
     run('python', ['-I', '-c', 'import sys\nfrom PIL import Image\nim=Image.open(sys.argv[1]).convert("RGB")\nassert im.size==(1200,630),im.size\nim.save(sys.argv[2],"JPEG",quality=86,optimize=True,progressive=True)', png, path.join(OUT, 'og.jpg')]);
+    // 솔리오 쪽 링크 미리보기(11-30): og-solio.html이 첫 화면 그림을 옆에 두고 찍힌다.
+    fs.copyFileSync(path.join(SRC, 'img', 'solio-hero.webp'), path.join(tmp, 'solio-hero.webp'));
+    fs.copyFileSync(path.join(SRC, 'og-solio.html'), path.join(tmp, 'og-solio.html'));
+    const png2 = path.join(tmp, 'og-solio.png');
+    run(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${path.join(tmp, 'profile2')}`, '--hide-scrollbars', '--virtual-time-budget=4000', '--window-size=1200,630', `--screenshot=${png2}`, pathToFileURL(path.join(tmp, 'og-solio.html')).href]);
+    run('python', ['-I', '-c', 'import sys\nfrom PIL import Image\nim=Image.open(sys.argv[1]).convert("RGB")\nassert im.size==(1200,630),im.size\nim.save(sys.argv[2],"JPEG",quality=86,optimize=True,progressive=True)', png2, path.join(OUT, 'solio', 'og.jpg')]);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 } else throw new Error('Chrome을 찾지 못해 og.jpg를 굽지 못했어요');
 
