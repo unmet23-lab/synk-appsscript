@@ -138,30 +138,6 @@ async function gatherEarlier(wanted, manifest, seen) {
       if (knows(e, rel) && could(e, rel) && !unreadUnder(e.blind, rel)) break;
     }
   }
-  // Follow the same newest-first rule as first(), without opening a listing to predict a later request.
-  const isKnownFolder = rel => {
-    const key = rel.toLowerCase();
-    if (manifest.nodes.get(key)?.type === 'file') return false;
-    for (const e of seen) {
-      if (!knows(e, rel)) continue;
-      if (!e.had) break;
-      const node = e.had.nodes.get(key);
-      if (node) return node.type === 'dir';
-      if (could(e, rel)) break;
-    }
-    return false;
-  };
-  const hasLaterFolderIn = (listing, position) => {
-    for (let i = paths.length - 1; i > position; i--) {
-      const rel = paths[i];
-      if (!isKnownFolder(rel)) continue;
-      for (const source of folderSources(rel)) {
-        if (!source.had) break;
-        if (source.had === listing) return true;
-      }
-    }
-    return false;
-  };
   const first = async rel => {
     for (const e of seen) {
       if (!knows(e, rel)) continue;
@@ -171,41 +147,59 @@ async function gatherEarlier(wanted, manifest, seen) {
     }
     return null;
   };
-  const take = async rel => {
-    const k = rel.toLowerCase(), got = await first(rel);
-    if (got?.node.type !== 'file') return false;
+  const take = (rel, got) => {
+    const k = rel.toLowerCase();
+    if (got?.node.type !== 'file') return;
     if (!taken.has(k) && !manifest.nodes.has(k)) { taken.add(k); extra.push({ selector: got.e.selector, name: got.node.name, size: got.node.size, backupAt: got.e.at }); }
-    return true;
   };
+  // Resolve requests in their original order. Record omissions while only the listings opened so far are visible.
+  const choices = new Array(paths.length), lastFolderUse = new Map();
   for (const [position, rel] of paths.entries()) {
     const k = rel.toLowerCase();
     if (manifest.nodes.get(k)?.type === 'file') continue;
-    const kind = (await first(rel))?.node.type;
-    if (kind === 'dir') {
-      folders.push(rel);
-      folderKeys.add(k);
-      const prefix = k + '/';
-      const files = new Set();
-      for (const e of folderSources(rel)) {
-        const h = await had(e);
-        let groups = indexes.get(h);
-        if (!groups && folderKeys.size > 1 && hasLaterFolderIn(h, position)) {
-          requested ??= new Set(paths.map(name => name.toLowerCase()));
-          groups = indexEarlierFiles(h.nodes, requested);
-          indexes.set(h, groups);
-        }
-        const candidates = groups ? (groups.get(requestedParent(k, requested) ?? k) ?? []) : h.nodes.values();
-        for (const node of candidates) {
-          if (node.type === 'file' && node.name.toLowerCase().startsWith(prefix)) files.add(node.name);
-        }
-        note(h, name => name.startsWith(prefix));
-      }
-      for (const file of files) await take(file);
-    } else if (!kind || !(await take(rel))) {
+    const got = await first(rel);
+    if (got?.node.type !== 'dir' && got?.node.type !== 'file') {
       // A path an earlier backup holds as a link is left out, not 「in no backup」.
       for (const e of seen) if (e.had) note(e.had, name => name === k);
       if (!skipped.has(k)) notFound.push(rel);
+      continue;
     }
+    choices[position] = got;
+    if (got.node.type === 'dir') {
+      folders.push(rel);
+      const prefix = k + '/';
+      for (const e of folderSources(rel)) {
+        const listing = await had(e);
+        lastFolderUse.set(listing, position);
+        note(listing, name => name.startsWith(prefix));
+      }
+    }
+  }
+  // All sources needed for each folder are now loaded. Keep request order and each listing's file order.
+  for (const [position, rel] of paths.entries()) {
+    const got = choices[position];
+    if (!got) continue;
+    if (got.node.type === 'file') {
+      take(rel, got);
+      continue;
+    }
+    const k = rel.toLowerCase(), prefix = k + '/';
+    folderKeys.add(k);
+    const files = new Set();
+    for (const e of folderSources(rel)) {
+      const h = e.had;
+      let groups = indexes.get(h);
+      if (!groups && folderKeys.size > 1 && position < lastFolderUse.get(h)) {
+        requested ??= new Set(paths.map(name => name.toLowerCase()));
+        groups = indexEarlierFiles(h.nodes, requested);
+        indexes.set(h, groups);
+      }
+      const candidates = groups ? (groups.get(requestedParent(k, requested) ?? k) ?? []) : h.nodes.values();
+      for (const node of candidates) {
+        if (node.type === 'file' && node.name.toLowerCase().startsWith(prefix)) files.add(node.name);
+      }
+    }
+    for (const file of files) take(file, await first(file));
   }
   const fileNames = new Set([...manifest.nodes.values()].filter(n => n.type === 'file').map(n => n.name.toLowerCase()).concat(extra.map(e => e.name.toLowerCase())));
   const under = name => { const parts = name.toLowerCase().split('/'); for (let i = 1; i < parts.length; i++) if (fileNames.has(parts.slice(0, i).join('/'))) return true; return false; };

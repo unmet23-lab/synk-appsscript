@@ -151,6 +151,66 @@ test('several folders keep request and listing order across nested, overlapping 
   assert.deepEqual(result.skipped, partial.had.skipped.list);
 });
 
+test('folders discovered in older partial backups share the newest listing scan', async () => {
+  const wanted = ['A', 'B', 'C', 'D', 'E'];
+  const newest = earlier('recent', [['A', 'dir'], ['A/f', 'file'], ['B', 'dir'], ['B/f', 'file']], wanted.slice(2));
+  let scans = 0;
+  newest.had.nodes.values = function () { scans++; return Map.prototype.values.call(this); };
+  const opened = [];
+  const older = wanted.slice(2).map((folder, i) => ({
+    selector: folder, at: folder, blind: new Set(wanted.slice(i + 3).map(name => name.toLowerCase())), cut: false,
+    async load() {
+      opened.push(folder);
+      return listing([[folder, 'dir'], [folder + '/f', 'file']]);
+    },
+  }));
+  const result = await gatherEarlier(wanted, listing([]), [newest, ...older]);
+  assert.deepEqual(opened, wanted.slice(2));
+  assert.deepEqual(result.extra.map(file => file.name + '@' + file.selector), ['A/f@recent', 'B/f@recent', 'C/f@C', 'D/f@D', 'E/f@E']);
+  assert.ok(scans <= 2, `the newest listing was scanned ${scans} times`);
+});
+
+test('later folders revealed by separate fills do not repeatedly scan the complete listing', async () => {
+  const later = ['C', 'D', 'E', 'F'], wanted = ['A', 'B', ...later];
+  const opened = [];
+  const fills = later.map(folder => ({
+    selector: folder, at: folder, only: new Set([folder.toLowerCase()]),
+    blind: new Set([folder.toLowerCase() + '/old']), cut: false,
+    async load() {
+      opened.push(folder);
+      return listing([[folder, 'dir'], [folder + '/new', 'file', 2]]);
+    },
+  }));
+  const complete = earlier('full', wanted.flatMap(folder => [[folder, 'dir'], [folder + '/old', 'file', 1]]));
+  let scans = 0;
+  complete.had.nodes.values = function () { scans++; return Map.prototype.values.call(this); };
+  const result = await gatherEarlier(wanted, listing([]), [...fills, complete]);
+  assert.deepEqual(opened, later);
+  assert.deepEqual(result.folders, wanted);
+  assert.deepEqual(result.extra.map(file => file.name + '@' + file.selector),
+    ['A/old@full', 'B/old@full', ...later.flatMap(folder => [folder + '/new@' + folder, folder + '/old@full'])]);
+  assert.ok(scans <= 2, `the complete listing was scanned ${scans} times`);
+});
+
+test('individual files across earlier backups are resolved once even after two folders', async () => {
+  const files = Array.from({ length: 6 }, (_, i) => 'note-' + i);
+  let lookups = 0;
+  const snapshots = files.map((file, i) => {
+    const snapshot = earlier('P' + i, [['A', 'dir'], ['B', 'dir'], [file, 'file', i + 1]],
+      i === files.length - 1 ? [] : ['']);
+    snapshot.had.nodes.get = function (key) {
+      if (files.includes(key)) lookups++;
+      return Map.prototype.get.call(this, key);
+    };
+    return snapshot;
+  });
+  const result = await gatherEarlier(['A', 'B', ...files], listing([]), snapshots);
+  assert.deepEqual(result.extra.map(({ name, selector }) => [name, selector]), files.map((file, i) => [file, 'P' + i]));
+  // The first file needs one lookup, the last six. Resolving again during planning or collection exceeds that sum.
+  const visits = files.length * (files.length + 1) / 2;
+  assert.ok(lookups <= visits, `the files were looked up ${lookups} times`);
+});
+
 // 끝판 카본 nowstate A1: listings are read only as far as needed.
 test('an earlier listing is read only when needed, and a folder stops at the first backup that read all of it', async () => {
   let loaded = 0;
