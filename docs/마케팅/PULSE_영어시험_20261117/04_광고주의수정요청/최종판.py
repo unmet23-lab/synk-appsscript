@@ -318,7 +318,7 @@ def main():
     logo = logo_patch(600)
     tag = plain_patch("We make ads with AI actors.", inter("InterTight-SemiBold.ttf", 46))   # 낯선 시청자 둘이 「PULSE가 무엇인지 모른다」고 했다(11-30) — 셋째 편 끝 화면과 같은 한 줄
     disc = plain_patch("Every person in this film is AI-generated", inter("InterTight-Medium.ttf", 36))
-    url = plain_patch("synk.im/en/pulse", inter("InterTight-Medium.ttf", 36))
+    url = plain_patch("synk.im/en/studio", inter("InterTight-Medium.ttf", 36))
     # 끝 묶음은 턱(C6 약 800) 아래부터 안전 영역 아랫선(1248) 안에 쌓는다 — 로고, 44px, 고지, 26px, 주소
     hs = [logo.shape[0], tag.shape[0], disc.shape[0], url.shape[0]]
     gaps = [36, 40, 18]
