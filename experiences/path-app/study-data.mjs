@@ -120,8 +120,8 @@ export const PROGRAMS = Object.freeze([
     scholarshipNote: L('4년제 신입학 기준이에요. TOPIK 3급 이상은 등록금의 50%, 4급 이상은 60%, 5급 이상은 100%를 깎아 줘요. 요강에 기간이 적혀 있지 않아 첫 학기 등록금으로만 계산했어요. 재학생 장학금은 직전 학기 성적과 TOPIK 기준이 따로 있어요.',
       'For four-year freshman admission. TOPIK level 3 or higher waives 50% of tuition, level 4 or higher 60%, level 5 or higher 100%. The guide does not state the period, so this is calculated on the first semester only. Scholarships for continuing students have separate grade and TOPIK criteria.'),
     applyOpens: null, applyRounds: [['2026-11-23', '2026-11-27'], ['2026-12-28', '2026-12-31']],
-    applyNote: L('1차 접수는 2026-11-23부터 11-27까지, 2차는 12-28부터 12-31까지예요. 방문이나 우편으로 접수해요. 요강 파일 이름에 「(안)」이 붙어 있어 일정이 바뀔 수 있어요.',
-      'Round 1 runs 2026-11-23 to 11-27 and round 2 runs 12-28 to 12-31. Apply in person or by post. The guide file is marked as a draft, so dates may change.'),
+    applyNote: L('1차 접수(2026-11-23~11-27)는 끝났어요. 2차는 2026-12-28부터 12-31까지예요. 방문이나 우편으로 접수해요. 요강 파일 이름에 「(안)」이 붙어 있어 일정이 바뀔 수 있어요.',
+      'Round 1 (2026-11-23 to 11-27) has closed. Round 2 runs 2026-12-28 to 12-31. Apply in person or by post. The guide file is marked as a draft, so dates may change.'),
     certified: false, checkedAt: '2026-11-30', postedAt: '2026-11-21',
     source: { title: L('원광대학교 2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강', 'Wonkwang University, Spring 2027 undergraduate international admissions guide'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786' }
   },
