@@ -193,3 +193,50 @@ test('인자: 명령과 조사관을 읽고, 모르는 인자는 멈춘다', () 
   assert.throws(() => 조사.인자(['전부', '--날짜', '11-30']), /날짜 꼴/);
   assert.throws(() => 조사.인자(['전부', 'opus']), /모르는 인자/);
 });
+
+test('거르기: 해로운 낱말 · 복제 무리 · 갓 만든 빈 계정 무리를 빼고 까닭을 적는다', async () => {
+  const 줄 = (id, 곳, 값) => ({ id, 곳, 이름: id.replace(/^(?:gh|hf:model|hf:space):/, ''), 뜬곳: ['주간'], ...값 });
+  const 후보 = [
+    줄('gh:acme/widget', 'GitHub', { 설명: 'Video editor for coding agents', 만든날: '2026-01-01' }),
+    줄('gh:bad/gta-vi-port', 'GitHub', { 설명: 'Run GTA VI on PC', 만든날: '2026-11-25' }),
+    줄('gh:copy/widget-fork', 'GitHub', { 설명: 'something else entirely different words here', 만든날: '2026-11-26' }),
+    줄('hf:model:org/base-model', '허깅페이스 모델', { 만든날: '2026-11-17', 바탕들: [] }),
+    줄('hf:model:quant/tiny-GGUF', '허깅페이스 모델', { 만든날: '2026-11-20', 바탕들: ['org/base-model'] }),
+    { ...줄('gh:newbie1/free-tool', 'GitHub', { 설명: 'alpha beta gamma delta', 만든날: '2026-11-20' }), 뜬곳: ['새 저장소'] },
+    { ...줄('gh:newbie2/other-app', 'GitHub', { 설명: 'epsilon zeta eta theta', 만든날: '2026-11-22' }), 뜬곳: ['새 저장소'] },
+    { ...줄('gh:veteran/solid-lib', 'GitHub', { 설명: 'iota kappa lambda omega', 만든날: '2026-11-21' }), 뜬곳: ['새 저장소'] },
+  ];
+  const 읽은계정 = [];
+  const 받 = async (url) => {
+    const 이름 = url.split('/users/')[1];
+    읽은계정.push(이름);
+    if (이름 === 'veteran') return { created_at: '2015-03-01T00:00:00Z', public_repos: 40, followers: 300, type: 'User' };
+    return { created_at: '2026-11-18T00:00:00Z', public_repos: 1, followers: 0, type: 'User' };
+  };
+  const { 남김, 뺀것 } = await 조사.거르기(후보, { 받, 머리: () => ({}) });
+  assert.deepEqual(남김.map((c) => c.id), ['gh:acme/widget', 'hf:model:org/base-model', 'gh:veteran/solid-lib']);
+  assert.deepEqual(뺀것, [
+    { id: 'gh:bad/gta-vi-port', 까닭: '거름 낱말: 게임 치트 · 불법 실행' },
+    { id: 'gh:copy/widget-fork', 까닭: '복제 무리: gh:acme/widget와 같은 것' },
+    { id: 'hf:model:quant/tiny-GGUF', 까닭: '복제 무리: hf:model:org/base-model와 같은 것' },
+    { id: 'gh:newbie1/free-tool', 까닭: '갓 만든 빈 계정 무리' },
+    { id: 'gh:newbie2/other-app', 까닭: '갓 만든 빈 계정 무리' },
+  ]);
+  assert.deepEqual(읽은계정.sort(), ['newbie1', 'newbie2', 'veteran'], '뜨는 목록에 있는 저장소의 계정은 읽지 않는다');
+  const 글 = 조사.보고글({ 날짜: '2026-11-30', 합침: { hot: [], fit: [], extra: [] }, 후보목록: 남김, 조사: { carbon: { 결과: '받음' }, sol: null }, 뺀것 });
+  assert.match(글, /모으면서 5개를 걸렀습니다\. 같은 것을 베낀 무리 2개, 해로운 낱말이 든 것 1개, 갓 만든 빈 계정 무리 2개입니다\./);
+});
+
+test('알림 글: 첫 줄이 결론이고 쓸 만한 것 다섯까지와 보고서 자리를 싣는다', () => {
+  const 합 = 조사.합치기({ carbon: 조사.답고르기(답A, 맵), sol: 조사.답고르기(답B, 맵) }, 후보들);
+  const 글 = 조사.알림글({ 날짜: '2026-12-04', 합침: 합, 후보목록: 후보들, 조사: { carbon: { 결과: '받음' }, sol: { 결과: '받음' } }, 보고파일: 'C:\보관함\보고.md' });
+  assert.deepEqual(글.split('\n'), [
+    '[허깅페이스 · GitHub 조사 12-04] 우리 일에 쓸 만한 것은 2개입니다. 두 조사관이 함께 고른 것은 1개입니다.',
+    '',
+    '1. acme/widget: 솔리오',
+    '2. new/thing: PULSE',
+    '',
+    '보고서: C:\보관함\보고.md',
+  ]);
+  assert.equal(조사.인자(['전부', '--알림']).알림, true);
+});

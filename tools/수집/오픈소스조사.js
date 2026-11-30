@@ -7,13 +7,14 @@
  *
  * 세 걸음이다.
  *   1. 모으기(AI 없음): GitHub 뜨는 목록(주간 · 일간) · 두 주 안에 생긴 별 많은 저장소 · 허깅페이스 뜨는 모델과 Space를 받는다.
+ *      해로운 낱말이 든 것 · 같은 것을 베낀 무리 · 갓 만든 빈 계정 무리는 tools/수요스캔/도구인기.js의 거름으로 뺀다.
  *      별 · 좋아요 · 라이선스 · 마지막 올림은 여기서 읽은 값만 보고서에 쓴다. 조사관이 말한 숫자는 쓰지 않는다.
  *   2. 조사: 같은 요청문(오픈소스요청문.md) + 우리 일(오픈소스_우리일.md) + 후보를 조사관에게 보낸다.
  *      부르는 길은 공모 찾기(공모찾기.js)와 같다. 카본은 `agy -p`(구독, 웹 검색), GPT는 `tools/codex계정.js exec`
  *      (Codex 구독, 읽기 전용, 웹 검색 live, 모델과 추론은 tools/lib/GPT검수모델.js 그대로). 유료 API 키는 쓰지 않는다.
  *   3. 보고: 두 답을 합쳐 「우리가 쓸 만한 것」과 「지금 뜨는 열 가지」를 한 장으로 쓴다. 후보에 없는 id는 버린다.
  *
- *   node tools/수집/오픈소스조사.js 전부 [--시간분 45] [--다시]
+ *   node tools/수집/오픈소스조사.js 전부 [--시간분 45] [--다시] [--알림]
  *   node tools/수집/오픈소스조사.js 모으기
  *   node tools/수집/오픈소스조사.js 조사 <carbon|sol> [--답 <파일>] [--지시문만] [--다시]
  *   node tools/수집/오픈소스조사.js 보고
@@ -28,6 +29,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { GPT검수 } = require('../lib/GPT검수모델.js');
+const 도구인기 = require('../수요스캔/도구인기.js');
 
 const 여기 = __dirname;
 const 뿌리 = path.resolve(여기, '..', '..');
@@ -47,7 +49,7 @@ const 수 = (s) => { const n = Number(String(s ?? '').replace(/[^\d]/g, '')); re
 const 날만 = (s) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '');
 
 function 인자(argv) {
-  const o = { 명령: '', 누가: '', 보관함: 기본보관함, 날짜: '', 시간분: 45, 답: '', 지시문만: false, 다시: false };
+  const o = { 명령: '', 누가: '', 보관함: 기본보관함, 날짜: '', 시간분: 45, 답: '', 지시문만: false, 다시: false, 알림: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const 값 = () => { const v = argv[i + 1]; if (v === undefined || /^--/.test(v)) throw new Error(`${a} 뒤에 값이 없다`); i += 1; return v; };
@@ -57,6 +59,7 @@ function 인자(argv) {
     else if (a === '--답') o.답 = 값();
     else if (a === '--지시문만') o.지시문만 = true;
     else if (a === '--다시') o.다시 = true;
+    else if (a === '--알림') o.알림 = true;
     else if (!o.명령 && ['전부', '모으기', '조사', '보고'].includes(a)) o.명령 = a;
     else if (o.명령 === '조사' && !o.누가 && 조사관들[a]) o.누가 = a;
     else throw new Error(`모르는 인자: ${a}`);
@@ -122,11 +125,12 @@ const 허깅라이선스 = (tags) => (Array.isArray(tags) ? tags.find((t) => /^l
 function 모델후보(m) {
   const tags = Array.isArray(m.tags) ? m.tags : [];
   const 바탕 = tags.find((t) => /^base_model:(?!quantized:|finetune:|adapter:|merge:)/.test(t))?.slice(11) || '';
+  const 바탕들 = [...new Set(tags.filter((t) => /^base_model:/.test(t)).map((t) => t.replace(/^base_model:(?:quantized:|finetune:|adapter:|merge:)?/, '')).filter((b) => b && b !== m.id))];
   return {
     id: `hf:model:${m.id}`, 곳: '허깅페이스 모델', 이름: m.id, 주소: `https://huggingface.co/${m.id}`,
     갈래: m.pipeline_tag || '', 라이브러리: m.library_name || '', 바탕: 바탕 !== m.id ? 바탕 : '',
     좋아요: Number(m.likes) || 0, 내려받기: Number(m.downloads) || 0, 뜨는점수: Number(m.trendingScore) || 0,
-    라이선스: 허깅라이선스(tags), 만든날: 날만(m.createdAt), 뜬곳: ['허깅페이스 모델'],
+    라이선스: 허깅라이선스(tags), 만든날: 날만(m.createdAt), 뜬곳: ['허깅페이스 모델'], 바탕들,
   };
 }
 function 공간후보(s) {
@@ -154,7 +158,42 @@ async function 나눠돌리기(목록, 동시, 일) {
   }));
 }
 
-/** 후보를 모은다 → { 후보: [...], 못받음: [...] }. 받 · 머리는 시험에서 바꿔 끼운다. */
+/**
+ * 해롭거나 겹치는 후보를 뺀다 → { 남김, 뺀것: [{ id, 까닭 }] }. 거름은 tools/수요스캔/도구인기.js의 것을 그대로 쓴다(11-27부터 날마다 도는 거름).
+ * ① 거름 낱말(불법 복제 · 치트 · 비밀번호 빼내기 · 우회 · 성적 합성 · 얼굴 바꿔치기 등) ② 복제 무리(같은 것을 베낀 저장소, 같은 모델의 변형.
+ * 가장 먼저 만든 하나만 남긴다) ③ 갓 만든 빈 계정 무리(별 부풀리기 의심). ③은 뜨는 목록에 없고 「새 저장소」로만 온 것의 주인 계정을 읽어 본다.
+ */
+async function 거르기(후보, { 받 = 받기, 머리 = 깃허브머리 } = {}) {
+  const 뺀것 = [];
+  const 빼기 = (목록, 뺄) => 목록.filter((c) => { const 까닭 = 뺄(c); if (까닭) 뺀것.push({ id: c.id, 까닭 }); return !까닭; });
+  let 남김 = 빼기(후보, (c) => {
+    const 맞음 = 도구인기.낱말거름([c.이름, c.설명, ...(c.주제 || []), c.갈래, c.바탕].filter(Boolean).join(' '));
+    return 맞음.length ? `거름 낱말: ${맞음[0].갈래}` : '';
+  });
+  const 주인 = (c) => c.이름.split('/')[0], 뒷이름 = (c) => c.이름.split('/')[1] || c.이름;
+  const 무리줄 = {
+    GitHub: (c) => ({ 이름: 뒷이름(c), 설명: c.설명 || '' }),
+    '허깅페이스 모델': (c) => ({ 이름: 뒷이름(c), 설명: '', 바탕: (c.바탕들 || []).map((b) => `hf:model:${b}`) }),
+    '허깅페이스 Space': (c) => ({ 이름: '', 설명: c.설명 || '' }),
+  };
+  for (const [곳, 칸] of Object.entries(무리줄)) {
+    const 원본 = 도구인기.복제무리(남김.filter((c) => c.곳 === 곳).map((c) => ({ 키: c.id, 주인: 주인(c), 만든때: c.만든날 || '', ...칸(c) })));
+    남김 = 빼기(남김, (c) => (원본.has(c.id) ? `복제 무리: ${원본.get(c.id)}와 같은 것` : ''));
+  }
+  const 새것만 = 남김.filter((c) => c.곳 === 'GitHub' && c.뜬곳.length === 1 && c.뜬곳[0] === '새 저장소');
+  const 계정 = new Map();
+  await 나눠돌리기([...new Set(새것만.map(주인))], 6, async (이름) => {
+    try {
+      const u = await 받(`https://api.github.com/users/${이름}`, { 머리: 머리() });
+      계정.set(이름, { 가입: u.created_at, 저장소: u.public_repos, 팔로워: u.followers, 종류: u.type });
+    } catch { /* 못 읽은 계정은 이 거름을 건너뛴다 */ }
+  });
+  const 새빈 = 도구인기.새계정무리(새것만.map((c) => ({ 키: c.id, 만든때: c.만든날, 계정: 계정.get(주인(c)) })));
+  남김 = 빼기(남김, (c) => (새빈.has(c.id) ? '갓 만든 빈 계정 무리' : ''));
+  return { 남김, 뺀것 };
+}
+
+/** 후보를 모은다 → { 후보: [...], 못받음: [...], 뺀것: [...] }. 받 · 머리는 시험에서 바꿔 끼운다. */
 async function 모으기({ 지금 = Date.now(), 받 = 받기, 머리 = 깃허브머리 } = {}) {
   const 못받음 = [];
   const 시도 = async (이름, 일) => { try { return await 일(); } catch (e) { 못받음.push(`${이름}: ${글(e.message, 160)}`); return null; } };
@@ -184,8 +223,9 @@ async function 모으기({ 지금 = Date.now(), 받 = 받기, 머리 = 깃허브
     if (r) 깃.set(c.id, { ...c, ...Object.fromEntries(Object.entries(깃허브칸(r)).filter(([k, v]) => v !== '' && (k !== '설명' || !c.설명))) });
   });
   const 깃줄 = [...깃.values()].filter((c) => !c.보관됨);
-  const 후보 = 번갈아(깃줄, (Array.isArray(모델) ? 모델 : []).map(모델후보), (Array.isArray(공간) ? 공간 : []).map(공간후보));
-  return { 후보, 못받음 };
+  const 모은 = 번갈아(깃줄, (Array.isArray(모델) ? 모델 : []).map(모델후보), (Array.isArray(공간) ? 공간 : []).map(공간후보));
+  const { 남김: 후보, 뺀것 } = await 거르기(모은, { 받, 머리 });
+  return { 후보, 못받음, 뺀것 };
 }
 
 /* ── 2. 조사 ─────────────────────────────────────────────── */
@@ -412,7 +452,7 @@ const 표칸 = (s) => String(s || '').replace(/\|/g, '/').replace(/\r?\n/g, ' ')
 const 이름들 = (키들) => 키들.map((k) => 조사관들[k]?.이름 || k).join(' · ');
 
 /** 보고서 글(마크다운). 첫 문장이 결론이다. */
-function 보고글({ 날짜, 합침, 후보목록, 조사, 못받음 = [], 처음본 = new Set() }) {
+function 보고글({ 날짜, 합침, 후보목록, 조사, 못받음 = [], 처음본 = new Set(), 뺀것 = [] }) {
   const 맵 = new Map(후보목록.map((c) => [c.id, c]));
   const 답한 = Object.keys(조사).filter((k) => 조사[k]?.결과 === '받음');
   const 못한 = Object.keys(조사).filter((k) => 조사[k] && 조사[k].결과 !== '받음');
@@ -424,6 +464,10 @@ function 보고글({ 날짜, 합침, 후보목록, 조사, 못받음 = [], 처�
   줄.push('');
   const 곳수 = (곳) => 후보목록.filter((c) => c.곳 === 곳).length;
   줄.push(`후보 ${후보목록.length}개를 보았습니다. GitHub ${곳수('GitHub')}개, 허깅페이스 모델 ${곳수('허깅페이스 모델')}개, Space ${곳수('허깅페이스 Space')}개입니다.`);
+  if (뺀것.length) {
+    const 갈래 = (말) => 뺀것.filter((x) => x.까닭.startsWith(말)).length;
+    줄.push(`모으면서 ${뺀것.length}개를 걸렀습니다. 같은 것을 베낀 무리 ${갈래('복제 무리')}개, 해로운 낱말이 든 것 ${갈래('거름 낱말')}개, 갓 만든 빈 계정 무리 ${갈래('갓 만든')}개입니다.`);
+  }
   줄.push(`조사관은 ${Object.keys(조사).filter((k) => 조사[k]).map((k) => `${조사관들[k].이름}(${조사[k].결과}${조사[k].걸린초 ? `, ${Math.round(조사[k].걸린초 / 60)}분` : ''})`).join(', ')}입니다. 숫자와 라이선스는 조사관의 말이 아니라 두 곳에서 직접 읽은 값입니다.`);
   for (const k of 못한) 줄.push(`${조사관들[k].이름}의 답은 받지 못했습니다. 까닭은 「${조사[k].까닭 || 조사[k].결과}」입니다.`);
   const 인용 = 합침.fit.flatMap((f) => f.의견.filter((o) => o.evidence.quote).map((o) => o.evidence.확인));
@@ -488,18 +532,18 @@ const 본것읽기 = (o) => 읽기(path.join(o.보관함, '본것.json')) || {};
 
 async function 명령_모으기(o) {
   const 지금 = Date.now();
-  const { 후보, 못받음 } = await 모으기({ 지금 });
+  const { 후보, 못받음, 뺀것 } = await 모으기({ 지금 });
   const 본것 = 본것읽기(o);
   for (const c of 후보) {
     if (!본것[c.id]) 본것[c.id] = { 처음: o.날짜 };
     본것[c.id].마지막 = o.날짜;
   }
-  쓰기(path.join(날폴더(o), '후보.json'), { 때: new Date(지금).toISOString(), 후보, 못받음 });
+  쓰기(path.join(날폴더(o), '후보.json'), { 때: new Date(지금).toISOString(), 후보, 못받음, 뺀것 });
   쓰기(path.join(o.보관함, '본것.json'), 본것);
   const 처음 = 후보.filter((c) => 본것[c.id].처음 === o.날짜).length;
-  console.log(`모으기: 후보 ${후보.length}개(처음 본 것 ${처음}개)${못받음.length ? ` · 못 받음 ${못받음.length}` : ''}`);
+  console.log(`모으기: 후보 ${후보.length}개(처음 본 것 ${처음}개)${뺀것.length ? ` · 거른 것 ${뺀것.length}` : ''}${못받음.length ? ` · 못 받음 ${못받음.length}` : ''}`);
   for (const x of 못받음) console.log(`  못 받음 — ${x}`);
-  return { 후보, 못받음 };
+  return { 후보, 못받음, 뺀것 };
 }
 
 function 추천한것(o) {
@@ -601,12 +645,38 @@ async function 명령_보고(o) {
     본것[f.id].추천 = [...new Set([...(본것[f.id].추천 || []), o.날짜])];
   }
   const 보고파일 = path.join(날폴더(o), '보고.md');
-  쓰기(보고파일, 보고글({ 날짜: o.날짜, 합침, 후보목록: 모은.후보, 조사, 못받음: 모은.못받음 || [], 처음본 }));
+  쓰기(보고파일, 보고글({ 날짜: o.날짜, 합침, 후보목록: 모은.후보, 조사, 못받음: 모은.못받음 || [], 처음본, 뺀것: 모은.뺀것 || [] }));
   쓰기(path.join(날폴더(o), '합침.json'), 합침);
   쓰기(path.join(o.보관함, '본것.json'), 본것);
   const 답한 = Object.values(조사).filter((v) => v?.결과 === '받음').length;
   console.log(`보고: 쓸 만한 것 ${합침.fit.length} · 뜨는 것 ${합침.hot.length} · 후보 밖 ${합침.extra.length} — ${보고파일}`);
   return { 보고파일, 답한, 합침, 조사 };
+}
+
+/** 텔레그램 한 통에 실을 글. 첫 줄이 결론이고, 쓸 만한 것 다섯까지와 보고서 자리를 싣는다. */
+function 알림글({ 날짜, 합침, 후보목록, 조사, 보고파일 }) {
+  const 맵 = new Map(후보목록.map((c) => [c.id, c]));
+  const 답한 = Object.keys(조사).filter((k) => 조사[k]?.결과 === '받음');
+  const 함께 = 합침.fit.filter((f) => f.의견.length > 1).length;
+  const 줄 = [`[허깅페이스 · GitHub 조사 ${날짜.slice(5)}] 우리 일에 쓸 만한 것은 ${합침.fit.length}개입니다.${답한.length > 1 ? ` 두 조사관이 함께 고른 것은 ${함께}개입니다.` : ` ${이름들(답한)} 혼자 골랐습니다.`}`, ''];
+  합침.fit.slice(0, 5).forEach((f, i) => 줄.push(`${i + 1}. ${맵.get(f.id)?.이름 || f.id}: ${f.의견[0].where}`));
+  if (합침.fit.length > 5) 줄.push(`그 밖에 ${합침.fit.length - 5}개가 더 있습니다.`);
+  줄.push('', `보고서: ${보고파일}`);
+  return 줄.join('\n');
+}
+
+/** 쓸 만한 것이 있을 때만, 그날 한 번만 유호님 개인 대화로 보낸다(tools/lib/헤르메스보내기.js). → '보냄' | '보낼 것 없음' | '이미 보냄' | '못 보냄: …' */
+function 알리기(o, r, 모은) {
+  if (!r.합침.fit.length) return '보낼 것 없음';
+  const 표식 = path.join(날폴더(o), '알림보냄.json');
+  if (fs.existsSync(표식)) return '이미 보냄';
+  const 글파일 = path.join(날폴더(o), '알림글.txt');
+  쓰기(글파일, 알림글({ 날짜: o.날짜, 합침: r.합침, 후보목록: 모은.후보, 조사: r.조사, 보고파일: r.보고파일 }));
+  const s = spawnSync(process.execPath, [path.join(뿌리, 'tools', 'lib', '헤르메스보내기.js'), '--파일', 글파일], { encoding: 'utf8', windowsHide: true, timeout: 240_000 });
+  let j = null;
+  try { j = JSON.parse(String(s.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || ''); } catch { /* 아래에서 못 보냄으로 */ }
+  if (j?.ok) { 쓰기(표식, { 때: new Date().toISOString(), note: j.note || '' }); return '보냄'; }
+  return `못 보냄: ${글(String(j?.error || s.error?.message || s.stderr || `종료 ${s.status}`), 160)}`;
 }
 
 async function main(argv) {
@@ -629,6 +699,7 @@ async function main(argv) {
     await Promise.all(Object.keys(조사관들).map((k) => 명령_조사(o, k)));
   }
   const r = await 명령_보고(o);
+  if (o.알림) console.log(`알림: ${알리기(o, r, 읽기(path.join(날폴더(o), '후보.json')))}`);
   const 결과들 = Object.fromEntries(Object.entries(r.조사).map(([k, v]) => [k, v?.결과 || '없음']));
   console.log(JSON.stringify({ ...요약, 결과: r.답한 ? '받음' : Object.values(결과들).includes('꼴 아님') ? '꼴 아님' : '못 부름', 조사관: 결과들, 쓸만한것: r.합침.fit.length, 뜨는것: r.합침.hot.length, 보고: r.보고파일 }));
   return r.답한 ? 0 : Object.values(결과들).includes('꼴 아님') ? 1 : 3;
@@ -636,4 +707,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); console.log(JSON.stringify({ 결과: '오류', 까닭: 글(e.message, 200) })); process.exitCode = 2; });
 
-module.exports = { 인자, 깃허브뜨는줄, 모으기, 후보줄, 지시문, JSON꺼내기, 주소에서id, id찾기, 답고르기, 합치기, 보고글, 밖확인, 인용대조, 조사관들 };
+module.exports = { 인자, 깃허브뜨는줄, 모으기, 거르기, 후보줄, 지시문, JSON꺼내기, 주소에서id, id찾기, 답고르기, 합치기, 보고글, 알림글, 밖확인, 인용대조, 조사관들 };
