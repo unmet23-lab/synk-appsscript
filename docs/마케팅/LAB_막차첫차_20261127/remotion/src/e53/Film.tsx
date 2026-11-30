@@ -69,7 +69,7 @@ const Clock: React.FC<{ w: (typeof CLOCKS)[number] }> = ({ w }) => {
   if (frame < fr(w.at) || frame >= fr(w.to)) return null;
   const p = pop(frame, w.at);
   return (
-    <div style={{ position: 'absolute', right: 70, top: 300, transform: `scale(${0.85 + 0.15 * p})`, opacity: Math.min(1, p * 1.5) }}>
+    <div style={{ position: 'absolute', right: 165, top: 300, transform: `scale(${0.85 + 0.15 * p})`, opacity: Math.min(1, p * 1.5) }}>
       <span style={{ display: 'inline-block', background: INK, color: PAPER, fontFamily: EN, fontWeight: 800, fontSize: 58, padding: '8px 28px 10px', borderRadius: 999 }}>{w.t}</span>
     </div>
   );

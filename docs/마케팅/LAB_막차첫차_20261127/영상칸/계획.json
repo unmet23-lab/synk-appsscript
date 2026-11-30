@@ -20,7 +20,7 @@
       "한글": "첫차",
       "읽기": "cheot-cha",
       "뜻": "the first train",
-      "초": 4.0,
+      "초": 4,
       "칸": [
         "e7"
       ],
@@ -108,8 +108,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "e9",
-    "key": "yawn widely and lift their heads"
+    "start": "e9s",
+    "key": "stretch and yawn along the green bench seat"
   },
   "e9p": {
     "model": "Omni 1.2 Flash",
@@ -126,7 +126,16 @@
     "cost": "12",
     "dur": "4초",
     "proj": "omni",
-    "start": "e10",
-    "key": "sway gently together with the moving train"
+    "start": "e10s",
+    "key": "lean over in their sleep until their heads plop onto Mongle"
+  },
+  "e9q": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "e9q",
+    "key": "the two door panels behind them close together"
   }
 }
