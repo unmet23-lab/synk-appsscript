@@ -164,8 +164,10 @@ try{
   check('a card whose class moved out of the chosen branch keeps its own board (Fable F4)',f4.branch==='all'&&f4.board&&f4.card,f4);
   // ── 주간 안부(2조각): 안부 스위치를 켜고 지어낸 학생 여섯이 학생 경로로 동의 · 답한 뒤 다시 읽는다. 끝나면 끄고 다시 읽어 뒤의 확인을 그대로 둔다 ──
   careOn=true;
-  const careApi=(s,body)=>api(s.key,s.classId,'/api/learner/care',body===undefined?undefined:{requestId:randomUUID(),...body});
-  const agree=(s,scopes=['checkin'])=>careApi(s,{action:'consent',scopes,textVersion:'care-v1',under18:false,guardianAck:false});
+  // 약속 v1.3: 동의 · 거두기는 학생 화면이 읽은 동의 판(consentRevision)을 함께 보내고, 안부는 요청 번호 없이 (학생, 주)로 덮어쓴다.
+  const careApi=(s,body)=>api(s.key,s.classId,'/api/learner/care',body);
+  const withRevision=async(s,body)=>careApi(s,{...body,consentRevision:(await careApi(s)).consentRevision});
+  const agree=(s,scopes=['checkin'])=>withRevision(s,{action:'consent',scopes,textVersion:'care-v1',under18:false,guardianAck:false});
   const thisWeek=(await careApi(K.간바)).week;
   const answer=(s,study,money,mind=null)=>careApi(s,{action:'checkin',week:thisWeek,study,money,mind,lang:'mn'});
   await agree(K.간바);await answer(K.간바,'mid','hard');
@@ -201,13 +203,13 @@ try{
   check('바트 answered this week with no 「힘들어요」: tile 괜찮음 「답함 · 이번 주」 and no check-in reading',await tileLevel(1)==='st-l-ok'&&(await tileText(1)).includes('답함')&&(await tileText(1)).includes('이번 주')&&!(await flat(root.locator('.st-read'))).includes('주간 안부'),await tileText(1));
   await pickCard('솔롱고');const solongo=await tileText(1);await pickCard('볼드');const bold=await tileText(1);
   check('a consent with no answer yet and no consent stay uncoloured, each in its own words',solongo.includes('아직 답 없음')&&bold.includes('안부 동의 전'),{solongo,bold});
-  check('the steady panel names the 2-week rule and the foot no longer says check-ins wait',(await root.locator('.st-stat-s').textContent()).includes('안부 2주')&&(await root.locator('.st-care-foot').textContent()).includes('시간제 취업은 다음 판에서'));
+  check('the steady panel names the 2-week rule and the foot no longer says check-ins wait',(await root.locator('.st-stat-s').textContent()).includes('안부 2주')&&(await root.locator('.st-care-foot').textContent()).includes('시간제 취업 신호는 아직 준비 중이에요'));
   await pickCard('나랑');await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);await fits(390);
   const narang390=await oneLine();check('at 390 the check-in tile values still stay on one line',narang390.every(Boolean),narang390);
   await root.locator('.st-tiles-wrap').scrollIntoViewIfNeeded();await capture('care-checkin-390.png');
   await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(200);
   // 몸과 마음 동의를 거두면 그 답이 직원 화면에서 바로 사라진다(중앙이 답을 지운다).
-  await careApi(K.오유나,{action:'withdraw',scopes:['mind']});await reloadCare();await pickCard('오유나');
+  await withRevision(K.오유나,{action:'withdraw',scopes:['mind']});await reloadCare();await pickCard('오유나');
   check('after 오유나 withdraws 몸과 마음 the board no longer shows that answer',await tileLevel(1)==='st-l-ok'&&!(await flat(root.locator('.st-board'))).includes('몸과 마음'),await flat(root.locator('.st-board')));
   careOn=false;await reloadCare();
   if(await root.locator('.st-more[aria-expanded="true"]').count())await root.locator('.st-more').click();

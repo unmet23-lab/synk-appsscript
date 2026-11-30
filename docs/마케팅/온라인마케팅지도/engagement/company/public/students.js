@@ -204,7 +204,7 @@ function stDateTile(key,label,daysLeft,soon,urgent,sub){
   return {key,level,label,daysLeft:n,value:n>0?`D-${n}`:'만료',sub:n<0?`${-n}일 지남`:n===0?'오늘 만료':n<=urgent?sub.urgent:n<=soon?sub.soon:sub.ok};
 }
 // 주간 안부(2조각): 중앙 개요가 학생 줄마다 붙인 checkin 칸을 읽는다. 중앙이 안부를 붙이지 않았으면(스위치 꺼짐) checkinWeek가 없다.
-// 급함은 답이 2주 넘게 없을 때(이번 주는 아직 낼 수 있어 세지 않는다), 살핌은 마지막 답에 「힘들어요」가 있을 때다. 한 번도 답하지 않았으면 가르지 않는다.
+// 급함은 답 없는 주가 2주 이상일 때(이번 주는 아직 낼 수 있어 세지 않는다), 살핌은 마지막 답에 「힘들어요」가 있을 때다. 한 번도 답하지 않았으면 가르지 않는다.
 const ST_CHECKIN_QUIET=2,ST_CHECKIN_FIELDS=[['study','수업'],['money','생활비'],['mind','몸과 마음']];
 function stCheckinTile(l,week){
   const base={key:'checkin',label:'주간 안부'},c=l.checkin;
