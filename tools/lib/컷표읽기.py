@@ -45,7 +45,7 @@ _객체 = (객체,)
     "장면": _표, "장면.*": _객체, "장면.*.장소": _글, "장면.*.빛": _글, "장면.*.빛이름": _글이나글들, "장면.*.시간대": _글, "장면.*.기준그림": _글,
     "장면.*.실내": _참거짓, "장면.*.차간격": _글,
     "인물": _표, "인물.*": _객체, "인물.*.묘사": _글, "인물.*.맨얼굴묘사": _글, "인물.*.옷": _글, "인물.*.점": _글, "인물.*.기준그림": _글, "인물.*.키": _글,
-    "인물.*.설정": (글, 객체), "인물.*.설정.*": _글,
+    "인물.*.설정": (글, 객체), "인물.*.설정.*": _글, "인물.*.부름": (글들,),
     "소품": _표, "소품.*": _객체, "소품.*.종류": _글, "소품.*.낱말": _글이나글들, "소품.*.색": _글, "소품.*.생김새": _글, "소품.*.기준그림": _글,
     # 사건 · 소리 사건 · 감정흐름
     "사건": _목록, "사건[]": _객체, "사건[].이름": _글, "사건[].넓게": _글, "사건[].감정": _글, "사건[].행동": _글, "사건[].결과": _글, "사건[].목적": _글,
@@ -285,19 +285,68 @@ def 꼴검사(seq, 비움=False):
 없는그림 = 그림(None, None, None, None)
 
 
+편날짜멈춤 = {"마케팅", "docs", ".tmp", "tools"}   # 편 폴더를 찾아 올라가다 멈추는 폴더 — 그 위의 날짜는 편의 날짜가 아니다
+
+
 def 편날짜(seq, 폴더=None):
-    """컷표의 편 날짜(YYYYMMDD) — 편 폴더(컷표가 든 폴더와 그 위 두 층) 이름 끝의 _YYYYMMDD, 없으면 「편.만든날」(YYYY-MM-DD · YYYYMMDD). 못 읽으면 None"""
-    if 폴더 is not None:
-        d = Path(폴더)
-        for _ in range(3):
-            if d.name == "마케팅": break
-            m = re.search(r"_(\d{8})$", d.name)
-            if m: return m.group(1)
-            if d.parent == d: break
-            d = d.parent
+    """컷표의 편 날짜(YYYYMMDD) — 가까운 것이 이긴다: 컷표가 든 폴더 이름 끝의 _YYYYMMDD, 그다음 「편.만든날」(YYYY-MM-DD · YYYYMMDD),
+    그다음 위로 올라가며 처음 만나는 폴더 이름의 날짜. 못 읽으면 None. 윗폴더는 층수를 묻지 않는다(11-30 — 세 층 제한은 편 폴더 아래 깊이 둔 컷표의 날짜를 놓쳤다).
+    옛 날짜 폴더 아래 만든 새 편은 「만든날」이 먼저다(설계 검토 11-30 지침 9). 마케팅 · docs · .tmp · tools 폴더, .git이 든 저장소 뿌리, 드라이브 뿌리에서 멈춘다."""
+    d = Path(폴더) if 폴더 is not None else None
+    if d is not None and d.name not in 편날짜멈춤:
+        m = re.search(r"_(\d{8})$", d.name)
+        if m: return m.group(1)
     편 = seq.get("편") if isinstance(seq, dict) and isinstance(seq.get("편"), dict) else {}
     m = re.fullmatch(r"\s*(\d{4})-?(\d{2})-?(\d{2})\s*", str(편.get("만든날") or ""))
-    return "".join(m.groups()) if m else None
+    if m: return "".join(m.groups())
+    while d is not None:
+        if d.name in 편날짜멈춤 or (d / ".git").exists(): break
+        m = re.search(r"_(\d{8})$", d.name)
+        if m: return m.group(1)
+        if d.parent == d: break
+        d = d.parent
+    return None
+
+
+def 감정누구(글):
+    """「감정자리」 글의 누구 — 줄표(— · –, 빈칸을 둔 -) 앞의 이름들 → [이름, …] | None(글이 아니거나 줄표가 없거나 이름을 못 읽음).
+    「수아 — 놀람」 → [수아], 「출사동이 · 출사둥이 — 궁금」 → [출사동이, 출사둥이], 「이랑 및 지우 — …」 → [이랑, 지우].
+    이름은 · , / &와 앞뒤에 빈칸을 둔 「및 · 와 · 과 · 하고」로만 가른다 — 이름에 붙은 토씨(「솔롱고와 지우」)는 떼지 않는다(「이랑」 같은 이름이 잘린다 · 영상남은넷b GA6).
+    그래서 빈칸이 남은 말(「솔롱고와 지우」 · 「두 사람」)이나 「모두」 같은 묶음 말이 있으면 누구인지 모른다(None · 11-30)."""
+    if not isinstance(글, str): return None
+    m = re.match(r"\s*(.+?)\s*(?:[—–]|\s-\s)", 글)
+    if not m: return None
+    이름들 = [x.strip() for x in re.split(r"\s*[·,/&]\s*|\s+(?:및|와|과|하고)\s+", m.group(1)) if x.strip()]
+    if not 이름들 or any(len(x) > 20 or re.search(r"\s", x) or x in 묶음말 for x in 이름들): return None
+    return 이름들
+
+
+묶음말 = {"둘", "모두", "다", "가족", "우리", "사람들", "아이들", "일행", "모두들", "셋", "넷"}   # 「감정자리」 줄표 앞에 오지만 이름이 아닌 말
+
+
+def 부름들(인물들, 사람):
+    """인물 표 그 배역 줄의 「부름」 — 「감정자리」에서 그 배역을 부르는 이름들(아빠늙음 줄의 "부름": ["아빠"])"""
+    v = 인물들.get(사람) if isinstance(인물들, dict) else None
+    f = v.get("부름") if isinstance(v, dict) else None
+    return [x.strip() for x in (f if isinstance(f, list) else []) if isinstance(x, str) and x.strip()]
+
+
+def 같은사람(이름, 사람, 인물들=None):
+    """「감정자리」의 이름과 「인물」 칸의 배역 이름이 같은 사람인가 — 이름이 배역 이름과 같거나, 인물 표 그 배역 줄의 「부름」에 있다.
+    누가 누구인지는 만든 사람이 「부름」에 적는다 — 앞부분 맞춤(「수」 → 수아)과 설정 글 읽기는 편마다 꼴이 달라 짐작이 틀렸다(설계 검토 11-30 「영상남은넷」 B3)."""
+    if not (isinstance(이름, str) and isinstance(사람, str) and 이름): return False
+    return 사람 == 이름 or 이름 in 부름들(인물들, 사람)
+
+
+def 아는이름(이름, 인물들=None):
+    """인물 표의 배역 이름이거나 어느 배역의 「부름」에 있는 이름인가"""
+    표 = 인물들 if isinstance(인물들, dict) else {}
+    return 이름 in 표 or any(이름 in 부름들(표, x) for x in 표)
+
+
+def 없는누구(누구, 사람들, 인물들=None):
+    """누구(감정누구) 가운데 사람들(배역 이름 목록) 누구와도 같은 사람이 아닌 이름들"""
+    return [n for n in (누구 or []) if not any(같은사람(n, x, 인물들) for x in (사람들 or []))]
 
 
 def 파일이름(이름):

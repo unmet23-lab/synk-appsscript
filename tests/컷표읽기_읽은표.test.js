@@ -167,9 +167,9 @@ print(json.dumps(out, ensure_ascii=False))
   // 꾸러미는 칸에 적은 그림만 굽는다 — 칸이 비거나 파일이 없는 컷(F · G · H I · J)은 굽지 않고, 판 A는 판 주인 A의 그림이다(M의 둘째 샷 그림이 아니다)
   assert.deepEqual(구움, { A: 'A_승인.png', B: 'B원본.png', C: 'C.png', D: 'D1.png', E: 'E.png', K: 'K.png', L: 'L.png' }, `꾸러미: ${JSON.stringify(구움)} ${꾸.stdout.slice(-1500)} ${꾸.stderr.slice(-1500)}`);
   for (const [c, 그림] of Object.entries(구움)) assert.equal(연[c], 그림, `굽는 그림 = 관문이 연 그림: ${c}`);
-  // 23 — 같은 컷 이름 두 줄(K · L)은 컷 목록에 한 번 나오고 「못함」에 한 줄씩 있다
+  // 23 — 같은 컷 이름 두 줄(K · L)은 컷 목록에 한 번 나온다. 토막은 판마다 그림을 싣고(남은 넷 ⑤) 「못함」에 적지 않는다
   assert.deepEqual(판목록.컷.map((x) => x.cut), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H I', 'J', 'K', 'L', 'M']);
-  for (const c of ['K', 'L']) assert.equal(판목록.못함.filter((g) => g.startsWith(`${c}: 컷표에 같은 컷 이름의 줄`)).length, 1, JSON.stringify(판목록.못함));
+  assert.ok(!판목록.못함.some((g) => /같은 컷 이름의 줄/.test(g)), JSON.stringify(판목록.못함));
 });
 
 test('15 · 16 · 17 그림 · 판 — 같은 컷 두 토막의 다른 그림은 걸림(빈 칸은 물려받음), 판을 나눠 쓰는 감정 자리는 확인, ~와 절대 경로로 적은 같은 파일은 T17, 같은 그림의 같은판은 T29가 걸지 않는다', 건너뜀, () => {
@@ -476,4 +476,361 @@ print(json.dumps({"ga1": ga1, "ga5": ga5, "ga2": ga2, "ga4": ga4, "ga3": ga3}, e
   assert.deepEqual(값.ga4, ['C2'], '다시1 GA4 — 폴더를 모르면 같은 글이어도 같은 그림이 아니다');
   assert.ok(값.ga3[0].includes('A.png') && 값.ga3[0].includes('B.png'), `다시1 GA3 — 받은 영상 색감 기준은 판마다: ${JSON.stringify(값.ga3)}`);
   assert.deepEqual(값.ga3[1], ['C2'], '둘째 판(B.png와 다른 색)만 벗어남 확인');
+});
+
+// ── 설계 검토가 미뤄도 된다고 한 넷(11-30) — 편 날짜 깊이 · 「감정자리」의 누구 · 꾸러미 1_시작 맞대조와 검수가 본 그림의 지문 · 관문 판의 토막별 판 ──
+const 파일지문 = (p) => require('node:crypto').createHash('sha1').update(fs.readFileSync(p)).digest('hex');
+
+test('남은 넷 ① 편 날짜 — 컷표 폴더 이름 · 「만든날」 · 윗폴더(층수 제한 없음) 차례로 읽고, 마케팅 · 저장소 뿌리에서 멈춘다', 건너뜀, () => {
+  const dir = 임시();
+  const 깊은 = path.join(dir, '광고_20261130', '편', '작업', '둘째', '셋째'); fs.mkdirSync(깊은, { recursive: true });
+  const 마케팅 = path.join(dir, '바깥_20261001', '마케팅', '가', '나', '다'); fs.mkdirSync(마케팅, { recursive: true });
+  const 저장소 = path.join(dir, '저장소_20261002'); fs.mkdirSync(path.join(저장소, '.git'), { recursive: true });
+  const 저장소안 = path.join(저장소, '가', '나', '다', '라'); fs.mkdirSync(저장소안, { recursive: true });
+  const 옛아래 = path.join(dir, '준비_20261012', 'video', '새편'); fs.mkdirSync(옛아래, { recursive: true });
+  const 값 = 파(String.raw`
+d = sys.argv[4:]
+print(json.dumps([k.편날짜({}, d[0]), k.편날짜({}, d[1]), k.편날짜({}, d[2]), k.편날짜({"편": {"만든날": "2026-12-05"}}, d[3]), k.편날짜({}, d[3])]))
+`, dir, 깊은, 마케팅, 저장소안, 옛아래);
+  assert.deepEqual(값, ['20261130', null, null, '20261205', '20261012'],
+    '네 층 아래 컷표도 윗폴더 날짜를 읽고, 마케팅 · .git 위로는 올라가지 않고, 옛 날짜 폴더 아래 새 편은 「만든날」이 먼저다(설계 검토 11-30 지침 9)');
+});
+
+test('남은 넷 ② 감정자리의 누구 — 인물 표의 이름이나 「부름」으로 읽어, 그 컷에 없는 사람이면 표에서 걸고, 시작 그림에 그 사람만 있으면 사람이 둘인 컷도 T28을 통과로 잰다', 건너뜀, () => {
+  const 편 = 편폴더();
+  const 값 = 파(String.raw`
+얼굴표["C3.png"] = (720, 1280, [가운데얼굴(720, 1280, 300)])      # 세로 그림 얼굴 하나 41.7%
+새날 = "2026-12-01"
+누구 = [k.감정누구(g) for g in ("수아 — 놀람", "출사동이 · 출사둥이 — 새의 약속을 듣고 궁금", "하린, 지호 — 화", "이랑 및 지우 — 웃음", "솔롱고와 지우 — 웃음", "두 사람 — 설렘", "모두 — 환호", "놀람", "", None)]
+def 그사람(c, s): c["C3"]["그림인물"] = ["수아"]; c["C3"].pop("감정부위", None)   # C3: 인물 수아 · 옆집, 시작 그림엔 수아만, 감정자리는 수아(틀의 「감정부위」 손은 빼고 얼굴을 잰다)
+def 딴사람(c, s): c["C3"]["그림인물"] = ["옆집"]; c["C3"].pop("감정부위", None)   # 시작 그림엔 옆집만 — 감정을 맡은 수아가 없다
+def 없는이(c, s): c["C2"]["감정자리"] = "옆집 — 초인종에 놀람"     # C2의 인물은 수아뿐
+out = {"누구": 누구}
+for 이름, 고침, 날 in (("그사람", 그사람, 새날), ("딴사람", 딴사람, 새날), ("그사람앞선", 그사람, "2026-11-29")):
+    out[이름] = [x["등급"] for x in 얼굴(표(고침, 날), 편, 편 / "정지") if x["컷"] == "C3"]
+for 이름, 날짜 in (("새", 새날), ("앞선", "2026-11-25")):
+    out[이름] = [[x[1], x[2]] for x in 줄들(표(없는이, 날짜), 편, 편 / "정지") if "「감정자리」가 적은 사람(옆집)" in x[3]]
+out["틀"] = [[x[1], x[2]] for x in 줄들(표(lambda c, s: None, 새날), 편, 편 / "정지") if "「감정자리」" in x[3] and ("적은 사람" in x[3] or "「부름」" in x[3])]
+# 지침 14 · 15 — 질문셋 꼴: 배역 솔롱고집, 「솔롱고 — …」. 「부름」이 있으면 설정 글이 어떻든 같은 사람, 없으면 아는 이름인데 이 컷에 없다
+설정들 = ["솔롱고와 같은 사람 — 울란바토르 집에서 입은 옷", "같은 사람 — 「솔롱고」 줄의 설정을 따른다", "솔롱고늙음과 같은 사람이다", ""]
+def 질문셋(설정, 부름):
+    def 고침(c, s):
+        s["인물"]["솔롱고"] = copy.deepcopy(s["인물"]["수아"]); s["인물"]["솔롱고집"] = {**copy.deepcopy(s["인물"]["수아"]), "설정": 설정, **({"부름": ["솔롱고"]} if 부름 else {})}
+        c["C2"].update(인물=["솔롱고집"], 감정자리="솔롱고 — 걱정")
+    return [[x[1], x[2]] for x in 줄들(표(고침, 새날), 편, 편 / "정지") if "「감정자리」" in x[3] and ("적은 사람" in x[3] or "「부름」" in x[3])]
+out["부름있음"] = [질문셋(g, True) for g in 설정들]
+out["부름없음"] = [질문셋(g, False) for g in 설정들]
+# 지침 16 — 앞부분 맞춤 없음: 아빠늙음 · 아빠친구(부름 없음), 「아빠 — 쓸쓸함」
+def 아빠(c, s):
+    for n in ("아빠늙음", "아빠친구", "딸어른"): s["인물"][n] = copy.deepcopy(s["인물"]["수아"])
+    c["C3"].update(인물=["아빠친구", "딸어른"], 그림인물=["아빠친구"], 감정자리="아빠 — 쓸쓸함"); c["C3"].pop("감정부위", None)
+out["아빠표"] = [[x[1], x[2]] for x in 줄들(표(아빠, 새날), 편, 편 / "정지") if "「아빠」" in x[3] and "「부름」" in x[3]]
+out["아빠얼굴"] = [x["등급"] for x in 얼굴(표(아빠, 새날), 편, 편 / "정지") if x["컷"] == "C3"]
+out["아빠앞선"] = [x for x in 줄들(표(아빠, "2026-11-25"), 편, 편 / "정지") if "「아빠」" in x[3]]
+# 지침 17 — 부름이 둘에 맞음: 아빠젊음 · 아빠늙음 둘 다 부름 아빠
+def 둘부름(c, s):
+    for n in ("아빠젊음", "아빠늙음"): s["인물"][n] = {**copy.deepcopy(s["인물"]["수아"]), "부름": ["아빠"]}
+    c["C3"].update(인물=["아빠젊음", "아빠늙음"], 그림인물=["아빠늙음"], 감정자리="아빠 — 쓸쓸함"); c["C3"].pop("감정부위", None)
+out["둘부름표"] = [x for x in 줄들(표(둘부름, 새날), 편, 편 / "정지") if "「감정자리」" in x[3] and ("적은 사람" in x[3] or "「부름」" in x[3])]
+out["둘부름얼굴"] = [x["등급"] for x in 얼굴(표(둘부름, 새날), 편, 편 / "정지") if x["컷"] == "C3"]
+# 지침 19 — 「부름」의 꼴
+def 부름글(c, s): s["인물"]["수아"]["부름"] = "수아"
+out["꼴"] = [[x[1], x[2]] for x in 줄들(표(부름글, 새날), 편, 편 / "정지") if "부름" in x[3] and "꼴" in x[3]]
+# 지침 20 — 「수」와 「수아」
+def 수(c, s): s["인물"]["수"] = copy.deepcopy(s["인물"]["수아"]); c["C3"].update(인물=["수", "수아"], 그림인물=["수아"], 감정자리="수 — 놀람"); c["C3"].pop("감정부위", None)
+out["수"] = [x["등급"] for x in 얼굴(표(수, 새날), 편, 편 / "정지") if x["컷"] == "C3"]
+def 수없음(c, s): s["인물"]["수"] = copy.deepcopy(s["인물"]["수아"]); c["C3"].update(인물=["수아"], 감정자리="수 — 놀람")
+out["수표"] = [[x[1], x[2]] for x in 줄들(표(수없음, 새날), 편, 편 / "정지") if "「감정자리」가 적은 사람(수)" in x[3]]
+print(json.dumps(out, ensure_ascii=False))
+`, 편);
+  assert.deepEqual(값.누구, [['수아'], ['출사동이', '출사둥이'], ['하린', '지호'], ['이랑', '지우'], null, null, null, null, null, null],
+    '빈칸을 둔 「및」으로 가르고(「이랑」을 토씨로 자르지 않는다 · 영상남은넷b GA6), 토씨가 붙은 「솔롱고와 지우」 · 「두 사람」 · 「모두」는 누구인지 모른다');
+  assert.deepEqual(값.그사람, ['통과'], '사람이 둘인 컷이어도 시작 그림에 감정을 맡은 사람만 있으면 그 얼굴을 잰다');
+  assert.deepEqual(값.그사람앞선, ['확인'], '감정누구부터 앞선 편은 T28 판정을 바꾸지 않는다');
+  assert.deepEqual(값.딴사람, ['확인'], '시작 그림의 사람이 감정을 맡은 사람이 아니면 통과로 두지 않는다');
+  assert.deepEqual(값.새, [['C2', '걸림']], '감정누구부터 시작한 편은 그 컷에 없는 사람을 감정자리에 적으면 걸림');
+  assert.deepEqual(값.앞선, [['C2', '주의']], '앞선 편은 주의');
+  assert.deepEqual(값.틀, [], '틀 그대로(수아 — …)는 아무 줄도 없다');
+  assert.deepEqual(값.부름있음, [[], [], [], []], '지침 14 · 15 — 「부름」이 있으면 설정 글이 어떻든 같은 사람이다');
+  assert.deepEqual(값.부름없음, [[['C2', '걸림']], [['C2', '걸림']], [['C2', '걸림']], [['C2', '걸림']]], '지침 15 — 「부름」이 없으면 설정 글을 읽지 않고 아는 이름인데 이 컷에 없다');
+  assert.deepEqual(값.아빠표, [['C3', '걸림']], '지침 16 — 「아빠」는 인물 표의 이름도 「부름」도 아니다(앞부분 맞춤 없음)');
+  assert.deepEqual(값.아빠얼굴, ['확인'], '지침 16 — 모르는 이름으로 통과를 올리지 않는다');
+  assert.deepEqual(값.아빠앞선, [], '지침 18 — 앞선 편은 모르는 이름에 줄을 내지 않는다');
+  assert.deepEqual(값.둘부름표, [], '지침 17 — 부름이 둘에 맞으면 걸지 않는다');
+  assert.deepEqual(값.둘부름얼굴, ['확인'], '지침 17 — 부름이 둘에 맞으면 누구인지 몰라 통과로 올리지 않는다');
+  assert.equal(값.꼴.length, 1, `지침 19 — 「부름」은 글 목록이다: ${JSON.stringify(값.꼴)}`);
+  assert.deepEqual(값.수, ['확인'], '앞 GA4 — 「수」의 감정 자리를 「수아」의 얼굴로 통과시키지 않는다');
+  assert.deepEqual(값.수표, [['C3', '걸림']], '앞 GA4 — 「수」와 「수아」는 다른 사람이다');
+});
+
+test('남은 넷 ③ 꾸러미 1_시작 맞대조 — 꾸러미를 지은 뒤 그림을 다시 굽거나 표가 다른 그림을 가리키면 판을 걸고, 내기 도구의 굽기전도 같은 함수를 부른다', 건너뜀, () => {
+  const 편 = 편폴더(['C1.png', 'C2.png', 'C2_새.png', 'C3.png', 'C4.png']);
+  const 꾸러미 = path.join(편, '꾸러미');
+  for (const [i, c] of ['C1', 'C2', 'C3'].entries()) {
+    const 폴더 = path.join(꾸러미, `00${i + 1}_${c}`); fs.mkdirSync(폴더, { recursive: true });
+    fs.writeFileSync(path.join(폴더, '지시문.txt'), '@이미지 1 is the exact first frame.\n');
+    fs.copyFileSync(path.join(편, '정지', `${c}.png`), path.join(폴더, '1_시작.png'));
+  }
+  fs.writeFileSync(path.join(꾸러미, '_순서.json'), JSON.stringify(['C1', 'C2', 'C3'].map((c, i) => ({ id: c, 폴더: `00${i + 1}_${c}` }))));
+  fs.writeFileSync(path.join(편, '정지', 'C3.png'), 'C3 다시 구움');   // 꾸러미를 지은 뒤 C3 그림을 다시 구웠다
+  const 값 = 파(String.raw`
+꾸 = Path(편) / "꾸러미"
+판들 = [(c, 꾸 / f"00{i + 1}_{c}", [c]) for i, c in enumerate(("C1", "C2", "C3"))]
+그대로 = m.꾸러미그림대조(표(lambda c, s: None), Path(편), 판들)
+바꿈 = m.꾸러미그림대조(표(lambda c, s: c["C2"].update(시작그림="정지/C2_새.png")), Path(편), 판들)
+(Path(편) / "영상지시문").mkdir(exist_ok=True); (Path(편) / "영상지시문" / "_판.json").write_text(json.dumps({"C3": {"시작그림": "꾸러미/003_C3/1_시작.png"}}), encoding="utf-8")
+덮음 = m.꾸러미그림대조(표(lambda c, s: None), Path(편), 판들)
+(Path(편) / "영상지시문" / "_판.json").unlink()
+s = 표(lambda c, s: None); (Path(편) / "컷표.json").write_text(json.dumps(s, ensure_ascii=False), encoding="utf-8")
+r = m.결과(); m.지시문항목(s, r, [str(꾸)], 폴더=Path(편), 검수=False)
+명령 = [[x["컷"], x["등급"]] for x in r.항목들 if "꾸러미의 시작 그림" in x["글"]]
+print(json.dumps({"그대로": [[i, g] for g, i, _ in 그대로], "바꿈": [[i, g] for g, i, _ in 바꿈], "덮음": [[i, g] for g, i, _ in 덮음], "명령": 명령}, ensure_ascii=False))
+`, 편);
+  assert.deepEqual(값.그대로, [['C3', '걸림']], '꾸러미를 지은 뒤 다시 구운 C3만 걸린다');
+  assert.deepEqual(값.바꿈, [['C2', '걸림'], ['C3', '걸림']], '표가 다른 그림을 가리키면 그 판도 걸린다');
+  assert.deepEqual(값.덮음, [], '_판.json이 시작 그림을 덮으면 그 그림과 견준다');
+  assert.deepEqual(값.명령, [['C3', '걸림']], '--지시문 <꾸러미>도 같은 대조를 낸다');
+  const 내기 = fs.readFileSync(path.join(뿌리, 'docs/마케팅/PULSE_포트폴리오_제작준비_20261012/시댄스무제한/크레딧내기.py'), 'utf8');
+  assert.match(내기, /검사\.꾸러미그림대조\(/, '내기 도구의 굽기전도 같은 함수를 부른다');
+});
+
+test('남은 넷 ④ 검수가 본 그림의 지문 — 검수 폴더의 그림지문.json과 견줘, 더 오래된 다른 파일로 바꿔도 잡고 내용이 같으면 시각이 바뀌어도 지나간다', 건너뜀, () => {
+  const 편 = 편폴더(['C1.png', 'C2.png', 'B.png', 'C3.png', 'C4.png']);
+  const 결과 = path.join(편, '검수', '굽기전_20261130-0900'); fs.mkdirSync(결과, { recursive: true });
+  지문파일(결과, 편, { C1: { C1: 'C1.png' }, C2: { C2: 'C2.png', C2b: 'B.png' }, C3: { C3: 'C3.png' }, C4: { C4: 'C4.png' } });
+  fs.writeFileSync(path.join(결과, '결과.json'), JSON.stringify({ 컷별: ['C1', 'C2', 'C3', 'C4'].map((cut) => ({ cut, 판정: '그대로' })) }));
+  const 옛 = new Date(Date.now() - 3600e3); const 더옛 = new Date(Date.now() - 7200e3);
+  fs.utimesSync(path.join(결과, '결과.json'), 옛, 옛);
+  fs.writeFileSync(path.join(편, '정지', 'C1.png'), 'C1 옛 판으로 되돌림'); fs.utimesSync(path.join(편, '정지', 'C1.png'), 더옛, 더옛);   // 지침 6 — 검수보다 오래된 다른 파일로 바꿨다
+  for (const n of ['C2.png', 'C3.png', 'C4.png']) fs.utimesSync(path.join(편, '정지', n), 더옛, 더옛);
+  fs.utimesSync(path.join(편, '정지', 'B.png'), new Date(), new Date());   // 지침 7 — 내용은 그대로 · 시각만 새것(복사 · 동기화)
+  const 값 = 파(String.raw`
+def 둘판(c, s):
+    i = s["detail"].index(c["C2"]); d = copy.deepcopy(c["C2"]); d.update(판="C2b", 시작그림="정지/B.png"); s["detail"].insert(i + 1, d)
+s = 표(둘판); s["편"]["분야"] = "광고"
+print(json.dumps([g for 등급, g in m.관문결과검사(s, Path(편) / "컷표.json", ["C1", "C2", "C3", "C4"], 5)], ensure_ascii=False))
+`, 편);
+  assert.equal(값.length, 1, JSON.stringify(값));
+  assert.match(값[0], /검수 뒤에 시작 그림이 바뀐 컷 C1\(/, '지문이 다른 C1만 잡고, 내용이 같은 B.png(C2의 둘째 판)는 시각이 새것이어도 지나간다');
+});
+
+// 검수 폴더의 그림지문.json — {컷: {판: 정지 그림 이름}} → sha1 앞 16자(관문 판 도구가 쓰는 꼴)
+function 지문파일(폴더, 편, 표) {
+  const 컷 = Object.fromEntries(Object.entries(표).map(([c, 판]) => [c, Object.fromEntries(Object.entries(판).map(([p, n]) => [p, 파일지문(path.join(편, '정지', n)).slice(0, 16)]))]));
+  fs.writeFileSync(path.join(폴더, '그림지문.json'), JSON.stringify({ 도구: 'tools/영상관문판.py', 컷 }));
+}
+// 관문 판 도구를 굽기 전 · 마감으로 돌리는 편 — 컷 B는 판 둘(B · Bb), 컷 「B__2」 · 「B__판Bb」는 B의 둘째 토막 띠 · 둘째 판 그림과 이름이 부딪힐 수 있는 컷이다(GPT 검수 영상남은넷 GA3)
+function 토막편() {
+  const dir = 임시(); const 편 = path.join(dir, '토막_20261130'); fs.mkdirSync(path.join(편, '정지'), { recursive: true });
+  const 지음 = spawnSync('python', ['-I', '-X', 'utf8', '-c', String.raw`
+import sys, os
+from PIL import Image
+for i, n in enumerate(sys.argv[2:]): Image.new("RGB", (90, 160), (20 + i * 30, 180 - i * 25, 60 + i * 10)).save(os.path.join(sys.argv[1], "정지", n))
+`, 편, 'A.png', 'B1.png', 'B2.png', 'C.png', 'D.png', 'E.png'], { encoding: 'utf8' });
+  assert.equal(지음.status, 0, 지음.stderr);
+  const 틀 = JSON.parse(fs.readFileSync(틀경로, 'utf8'));
+  const 줄 = (cut, 더) => ({ ...JSON.parse(JSON.stringify(틀.detail[0])), cut, ...더 });
+  const detail = [줄('A', { 시작그림: '정지/A.png', t: 0, dur: 2 }), 줄('B', { 시작그림: '정지/B1.png', t: 2, dur: 2 }), 줄('B', { 판: 'Bb', 시작그림: '정지/B2.png', t: 4, dur: 2 }),
+    줄('C', { 시작그림: '정지/C.png', t: 6, dur: 2 }), 줄('B__2', { 시작그림: '정지/D.png', t: 8, dur: 2 }), 줄('B__판Bb', { 시작그림: '정지/E.png', t: 10, dur: 2 })];
+  const 표 = { ...틀, 편: { ...틀.편, 만든날: '2026-11-30' }, detail, seq: [['A', 0, '기', '시험'], ['B', 2, '승', '시험'], ['C', 6, '전', '시험'], ['B__2', 8, '결', '시험'], ['B__판Bb', 10, '결', '시험']], 사건: [], 소리사건: [], end: 12 };
+  fs.writeFileSync(path.join(편, '컷표.json'), JSON.stringify(표));
+  const 돌림 = (관문, 더 = []) => {
+    const 출력 = path.join(dir, `판_${관문}`);
+    const r = spawnSync('python', ['-X', 'utf8', path.join(뿌리, 'tools', '영상관문판.py'), path.join(편, '컷표.json'), '--관문', 관문, '--출력', 출력, ...더], { encoding: 'utf8', env: 이력끔, maxBuffer: 1 << 26, timeout: 600000 });
+    assert.ok(fs.existsSync(path.join(출력, '판목록.json')), `${관문}: ${r.stderr.slice(-1500)}`);
+    return { 판목록: JSON.parse(fs.readFileSync(path.join(출력, '판목록.json'), 'utf8')), 숫자: JSON.parse(fs.readFileSync(path.join(출력, '숫자.json'), 'utf8')).컷 };
+  };
+  return { dir, 편, 돌림 };
+}
+const 파일겹침 = (판목록) => { const 다 = 판목록.컷.flatMap((x) => x.그림.map((p) => path.basename(p))); return 다.filter((n, i) => 다.indexOf(n) !== i); };
+
+test('남은 넷 ⑤ 관문 판의 토막별 판(굽기 전) — 판마다 그 판의 콘티 그림과 지문을 싣고, 같은 컷 이름의 줄을 「못함」에 적지 않고, 다른 컷과 그림 파일 이름이 부딪히지 않는다', { skip: !그림라이브러리 && '그림 라이브러리 없음' }, () => {
+  const { 편, 돌림 } = 토막편();
+  const 굽 = 돌림('굽기전');
+  const B = 굽.판목록.컷.find((x) => x.cut === 'B');
+  assert.equal(B.그림.length, 2, `B는 판 둘의 그림을 싣는다: ${JSON.stringify(B.그림)}`);
+  assert.deepEqual(Object.keys(굽.숫자.B.판들).sort(), ['B', 'Bb']);
+  assert.equal(굽.숫자.B.판들.Bb.원본지문, 파일지문(path.join(편, '정지', 'B2.png')));
+  assert.equal(굽.숫자.A.원본지문, 파일지문(path.join(편, '정지', 'A.png')));
+  assert.ok(!굽.판목록.못함.some((g) => /같은 컷 이름의 줄/.test(g)), JSON.stringify(굽.판목록.못함));
+  assert.deepEqual(파일겹침(굽.판목록), [], 'GA3 — B의 둘째 판 그림과 컷 「B__판Bb」의 그림이 같은 파일 이름을 쓰지 않는다');
+  // GA5 · 다시1 GA6 · GA10 — 한 번 읽은 바이트로 지문을 재고 그 바이트로 그림을 열며, 연 뒤에만 지문을 적는다(파일을 다시 읽어 지문을 재지 않는다)
+  const 관문판 = fs.readFileSync(path.join(뿌리, 'tools', '영상관문판.py'), 'utf8');
+  const 판고리 = 관문판.slice(관문판.indexOf('바이트 = p.read_bytes()'), 관문판.indexOf('지문줄.append('));
+  assert.match(판고리, /지문값 = hashlib\.sha1\(바이트\)\.hexdigest\(\)[\s\S]*Image\.open\(BytesIO\(바이트\)\)[\s\S]*숫자\[c\]\.setdefault\("판들"/, 판고리.slice(0, 600));
+  assert.ok(!/파일지문\(|Image\.open\(p\)/.test(판고리), '지문과 그림을 서로 다른 읽기로 얻지 않는다');
+});
+
+test('남은 넷 ⑥ 관문 판의 토막별 띠(마감) — 토막마다 띠를 짓고, 다른 컷과 띠 파일 이름이 부딪히지 않는다', { skip: (!그림라이브러리 && '그림 라이브러리 없음') || (spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status !== 0 && 'ffmpeg 없음') }, () => {
+  const { dir, 돌림 } = 토막편();
+  const 영상 = path.join(dir, '최종.mp4');
+  const 굽영상 = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=180x320:r=12:d=12', '-pix_fmt', 'yuv420p', 영상], { encoding: 'utf8' });
+  assert.equal(굽영상.status, 0, 굽영상.stderr);
+  const 마 = 돌림('마감', ['--최종', 영상]);
+  const 띠 = (c) => 마.판목록.컷.find((x) => x.cut === c).그림.map((p) => path.basename(p)).filter((n) => n.startsWith('띠_'));
+  assert.equal(띠('B').length, 2, `B는 토막마다 띠: ${JSON.stringify(띠('B'))}`);
+  assert.equal(띠('B')[0], '띠_B.jpg');
+  assert.ok(!마.판목록.못함.some((g) => /같은 컷 이름의 줄/.test(g)), JSON.stringify(마.판목록.못함));
+  assert.deepEqual(파일겹침(마.판목록), [], `GA3 — B의 둘째 토막 띠와 컷 「B__2」의 띠가 같은 파일 이름을 쓰지 않는다: ${JSON.stringify(마.판목록.컷.map((x) => x.그림))}`);
+});
+
+test('GPT 검수 영상남은넷-20261130 GA8 — 내기 도구의 굽기전이 꾸러미 그림이 어긋난 판을 걸고 그 판으로 멈춘다', 건너뜀, () => {
+  const 편 = 편폴더(['C1.png', 'C2.png', 'C3.png', 'C4.png']);
+  const 꾸러미 = path.join(편, '꾸러미');
+  for (const [i, c] of ['C1', 'C3'].entries()) {
+    const 폴더 = path.join(꾸러미, `00${i + 1}_${c}`); fs.mkdirSync(폴더, { recursive: true });
+    fs.writeFileSync(path.join(폴더, '지시문.txt'), '@이미지 1 is the exact first frame.\n');
+    fs.copyFileSync(path.join(편, '정지', `${c}.png`), path.join(폴더, '1_시작.png'));
+  }
+  fs.writeFileSync(path.join(꾸러미, '_순서.json'), JSON.stringify(['C1', 'C3'].map((c, i) => ({ id: c, 폴더: `00${i + 1}_${c}` }))));
+  fs.writeFileSync(path.join(편, '정지', 'C3.png'), 'C3 다시 구움');
+  const 틀 = JSON.parse(fs.readFileSync(틀경로, 'utf8')); 틀.편.만든날 = '2026-11-29';
+  fs.writeFileSync(path.join(편, '컷표.json'), JSON.stringify(틀));
+  const 내기폴더 = path.join(뿌리, 'docs/마케팅/PULSE_포트폴리오_제작준비_20261012/시댄스무제한');
+  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys, json\nsys.path.insert(0, sys.argv[1])\nimport 크레딧내기 as 내기\npack = sys.argv[2]\n'
+    + 'bs = json.load(open(pack + "/_순서.json", encoding="utf-8"))\ntry:\n    print(json.dumps(내기.굽기전([(pack, b) for b in bs], "C1: 시험"), ensure_ascii=False))\nexcept SystemExit as e:\n    print("멈춤", e)\n',
+  내기폴더, 꾸러미], { encoding: 'utf8', env: 이력끔, maxBuffer: 1 << 24 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /✗ C3: \(꾸러미 그림\) 꾸러미의 시작 그림\(1_시작\.png\)이 지금 구울 그림/, r.stdout.slice(-3000));
+  assert.ok(!/C1: \(꾸러미 그림\)/.test(r.stdout), 'C1의 꾸러미 그림은 컷표 그림과 같다');
+  assert.match(r.stdout, /멈춤[^\n]*C3/, '걸린 C3 판으로 멈춘다');
+});
+
+test('설계 검토 11-30 지침 1 · 3 · GA8 — 관문 판 도구가 검수 폴더에 그림지문.json을 쓰고(열지 못한 그림은 빼고), 검수 폴더에는 한 번만 짓고, 결과.json에 지문이 없어도 그 파일로 견준다', { skip: !그림라이브러리 && '그림 라이브러리 없음' }, () => {
+  const { 편 } = 토막편();
+  fs.writeFileSync(path.join(편, '정지', 'B2.png'), '그림이 아닌 바이트');   // B의 둘째 판(Bb) 그림이 깨졌다
+  const 검수 = path.join(편, '검수', '굽기전_20261130-0900'); const 출력 = path.join(검수, '판');
+  const 돌 = (곳 = 출력) => spawnSync('python', ['-X', 'utf8', path.join(뿌리, 'tools', '영상관문판.py'), path.join(편, '컷표.json'), '--관문', '굽기전', '--출력', 곳], { encoding: 'utf8', env: 이력끔, maxBuffer: 1 << 26, timeout: 600000 });
+  const 첫 = 돌();
+  assert.ok(fs.existsSync(path.join(검수, '그림지문.json')), 첫.stderr.slice(-1500));
+  const 지문 = JSON.parse(fs.readFileSync(path.join(검수, '그림지문.json'), 'utf8')).컷;
+  assert.deepEqual(지문.B, { B: 파일지문(path.join(편, '정지', 'B1.png')).slice(0, 16) }, 'GA8 — 열지 못한 Bb 그림의 지문은 적지 않는다');
+  assert.equal(지문.A.A, 파일지문(path.join(편, '정지', 'A.png')).slice(0, 16));
+  const 판목록 = JSON.parse(fs.readFileSync(path.join(출력, '판목록.json'), 'utf8'));
+  assert.equal(판목록.컷.find((x) => x.cut === 'B').그림.length, 1, 'GA8 — 열지 못한 그림 대신 앞 판 그림을 다시 싣지 않는다');
+  // 지침 1 · 2 — 결과.json(지문 칸 없음)과 그림지문.json만으로 같은 그림의 판은 지나가고, 결과.json에 틀린 「그림지문」을 적어도 읽지 않는다
+  fs.writeFileSync(path.join(검수, '결과.json'), JSON.stringify({ 컷별: ['A', 'C'].map((cut) => ({ cut, 판정: '그대로' })), 그림지문: { A: ['A=0000000000000000'] } }));
+  const 값 = 파(String.raw`
+s = json.load(open(Path(편) / "컷표.json", encoding="utf-8")); s["편"]["분야"] = "광고"
+print(json.dumps([g for 등급, g in m.관문결과검사(s, Path(편) / "컷표.json", ["A", "C"], 5)], ensure_ascii=False))
+`, 편);
+  assert.deepEqual(값, [], '지침 1 · 2 — 그림지문.json과 같은 그림이면 지나간다');
+  // 지침 3 — 검수 폴더에 판목록 · 그림지문.json · 결과.json 가운데 하나라도 있으면 다시 짓지 않고 아무것도 쓰지 않는다
+  const 전 = fs.readFileSync(path.join(검수, '그림지문.json'));
+  fs.rmSync(출력, { recursive: true, force: true });
+  const 둘째 = 돌();
+  assert.equal(둘째.status, 1, '그림지문.json · 결과.json이 있는 검수 폴더에는 다시 짓지 않는다');
+  assert.match(둘째.stderr, /이미 지은 검수 판이다/);
+  assert.ok(!fs.existsSync(출력), '멈출 때 판을 쓰지 않는다');
+  assert.ok(전.equals(fs.readFileSync(path.join(검수, '그림지문.json'))), '그림지문.json의 바이트가 그대로다');
+  const 검수2 = path.join(편, '검수', '굽기전_20261130-1000'); fs.mkdirSync(검수2, { recursive: true }); fs.writeFileSync(path.join(검수2, '결과.json'), '{}');
+  assert.equal(돌(path.join(검수2, '판')).status, 1, '결과.json만 있어도 멈춘다');
+});
+
+test('설계 검토 11-30 지침 4 · 5 · 8 · 9 · 10 · 11 · 12 — 「바뀜」을 처방이 다른 세 줄로 가르고, 옆 꾸러미 · _판.json은 보지 않고, 남의 판을 이어 쓰는 컷은 자기 콘티로, 다시 낸 꼬리를 떼어 판의 컷을 묻는다', 건너뜀, () => {
+  const 편 = 편폴더(['C1.png', 'C2.png', 'B.png', 'C3.png', 'C4.png', '새.png', '옛.png']);
+  const 결과 = path.join(편, '검수', '굽기전_20261201-0900'); fs.mkdirSync(결과, { recursive: true });
+  지문파일(결과, 편, { C1: { C1: 'C1.png' }, C2: { C2: 'C2.png', C2b: 'B.png' }, C3: { C3: 'C3.png' }, C4: { C2: 'C4.png' } });   // C4는 C2의 판을 이어 쓴다(판 이름 C2로 C4 콘티를 적는다)
+  fs.writeFileSync(path.join(결과, '결과.json'), JSON.stringify({ 컷별: ['C1', 'C2', 'C3', 'C4'].map((cut) => ({ cut, 판정: '그대로' })) }));
+  const 옛 = new Date(Date.now() - 3600e3); const 더옛 = new Date(Date.now() - 7200e3);
+  fs.utimesSync(path.join(결과, '결과.json'), 옛, 옛);
+  for (const n of ['C1.png', 'C2.png', 'B.png', 'C3.png', 'C4.png', '새.png', '옛.png']) fs.utimesSync(path.join(편, '정지', n), 더옛, 더옛);
+  const 값 = 파(String.raw`
+표경로 = Path(편) / "컷표.json"; 정지 = Path(편) / "정지"; 결과 = Path(sys.argv[4])
+def 판폴더(이름, 그림):
+    d = Path(편) / "꾸러미" / 이름; d.mkdir(parents=True, exist_ok=True)
+    for f in d.glob("1_시작.*"): f.unlink()
+    if 그림: (d / "1_시작.png").write_bytes((정지 / 그림).read_bytes())
+    return d
+def 이어씀(c, s):
+    c["C4"].update(판="C2", 같은판="C2 판의 뒤 3초")
+    i = s["detail"].index(c["C2"]); d = copy.deepcopy(c["C2"]); d.update(판="C2b", 시작그림="정지/B.png"); s["detail"].insert(i + 1, d)
+def 관문(구운판, 고침=이어씀):
+    s = 표(고침); s["편"]["분야"] = "광고"; return [g for 등급, g in m.관문결과검사(s, 표경로, ["C1", "C2", "C3", "C4"], 5, 구운판=구운판)]
+out = {}
+맞음 = [("C1", 판폴더("001_C1", "C1.png"), ["C1"]), ("C2", 판폴더("002_C2", "C2.png"), ["C2", "C4"]), ("C2b", 판폴더("002_C2b", "B.png"), ["C2"]), ("C3", 판폴더("003_C3", "C3.png"), ["C3"])]
+out["맞음"] = 관문(맞음)                                                                     # 셋째 GA1 — C4는 판 C2의 주인이 아니라 자기 콘티(C4.png)로 본다
+out["옆꾸러미"] = 관문([("C3", 판폴더("꾸러미_C3/003_C3", "C3.png"), ["C3"])])               # 지침 8 — 같은 그림을 담은 옆 꾸러미
+지시 = Path(편) / "영상지시문"; 지시.mkdir(exist_ok=True); (지시 / "_판.json").write_text(json.dumps({"C3": {"시작그림": "정지/새.png"}}), encoding="utf-8")
+out["판json"] = 관문([("C3", 판폴더("003_C3", "C3.png"), ["C3"])])                          # 지침 8 — 기본 _판.json은 읽지 않는다
+(지시 / "_판.json").unlink()
+out["옛꾸러미"] = 관문([("C3", 판폴더("003_C3", "옛.png"), ["C3"])])                          # 지침 4 — 꾸러미가 검수 본 그림보다 옛것, 콘티는 그대로
+(정지 / "C3.png").write_bytes((정지 / "새.png").read_bytes())
+out["다시굽고꾸러미"] = 관문([("C3", 판폴더("003_C3", "새.png"), ["C3"])])                    # 지침 5 — 그림을 다시 굽고 꾸러미도 다시 지음
+out["시작없음"] = 관문([("C1", 판폴더("001_C1", None), ["C1"])])                             # 지침 9 — 꾸러미 판에 1_시작이 없다
+# 지침 11 — 다시 검수(C4만)의 그림지문.json이 앞 검수의 다른 컷을 지우지 않는다
+뒤 = Path(편) / "검수" / "굽기전_20261202-0900"; 뒤.mkdir(parents=True)
+(뒤 / "결과.json").write_text(json.dumps({"컷별": [{"cut": "C4", "판정": "그대로"}]}), encoding="utf-8")
+(뒤 / "그림지문.json").write_text(json.dumps({"컷": {"C4": {"C2": k.파일지문(정지 / "C4.png")[:16]}}}), encoding="utf-8")
+out["다시검수"] = 관문(맞음[:1] + [("C3", 판폴더("003_C3", "C3.png"), ["C3"])])
+# 지침 12 — 깨진 그림지문.json
+깨짐 = {}
+for 이름, 글 in (("JSON아님", "{"), ("목록", json.dumps({"컷": {"C4": ["C2=" + "0" * 16]}})), ("15자", json.dumps({"컷": {"C4": {"C2": "0" * 15}}}))):
+    (뒤 / "그림지문.json").write_text(글, encoding="utf-8"); 깨짐[이름] = 관문(None)
+out["깨짐"] = 깨짐
+print(json.dumps(out, ensure_ascii=False))
+`, 편, 결과);
+  assert.deepEqual(값.맞음, [], '셋째 GA1 · 지침 13 — 검수가 본 그림 그대로면 지나가고, 남의 판을 이어 쓰는 C4는 자기 콘티로 본다');
+  assert.deepEqual(값.옆꾸러미, [], '지침 8 — 같은 그림을 담은 옆 꾸러미도 지나간다');
+  assert.deepEqual(값.판json, [], '지침 8 — 기본 _판.json이 다른 그림을 가리켜도 1_시작으로 견준다');
+  assert.equal(값.옛꾸러미.length, 1); assert.match(값.옛꾸러미[0], /꾸러미의 시작 그림이 검수가 본 그림보다 옛것인 컷 C3/);
+  assert.doesNotMatch(값.옛꾸러미[0], /굽기전검수|바뀐 컷/, '지침 4 — 꾸러미만 다시 짓는다 — 다시 검수를 권하지 않는다');
+  assert.equal(값.다시굽고꾸러미.length, 1); assert.match(값.다시굽고꾸러미[0], /검수 뒤에 시작 그림이 바뀐 컷 C3\(다시 검수한다\)/, '지침 5');
+  assert.equal(값.시작없음.length, 1); assert.match(값.시작없음[0], /꾸러미에 시작 그림이 없는 컷 C1/); assert.doesNotMatch(값.시작없음[0], /바뀐 컷 C1/, '지침 9');
+  assert.equal(값.다시검수.length, 1); assert.match(값.다시검수[0], /바뀐 컷 C3\(/, '지침 11 — 앞 검수의 C3 지문이 남아 C3의 바뀜을 잡는다');
+  assert.doesNotMatch(값.다시검수[0], /지문을 못 읽은 컷|보지 않은 컷/, '지침 11 — 다시 검수가 다른 컷의 판정 · 지문을 지우지 않는다');
+  for (const [이름, 글] of Object.entries(값.깨짐)) assert.match(글.join(' '), /지문을 못 읽은 컷 C4/, `지침 12 — ${이름}`);
+});
+
+test('설계 검토 11-30 지침 10 — 판의 「판」에 다시 낸 꼬리(A2__2)가 있어도 그 판을 이어 쓰는 컷의 판정을 묻는다', 건너뜀, () => {
+  const 값 = 파(String.raw`
+s = 표(lambda c, s: (c["C1"].update(판="C1__2"), c["C2"].update(판="C1__2", 같은판="C1 판의 뒤")))
+print(json.dumps([m.판의컷(s, "C1"), m.판의컷(s, "C1__2")]))
+`);
+  assert.deepEqual(값, [['C1', 'C2'], ['C1', 'C2']], '꾸러미 판 id C1(꼬리 없음)으로도 「판」이 C1__2인 C2를 찾는다 — 꾸러미만들기와 같은 답');
+});
+
+test('GPT 검수 영상남은넷-20261130b-다시1 — 자기 판과 남의 판을 함께 쓰는 컷은 남의 판 토막의 콘티도 보고, 그림지문.json의 겹친 열쇠는 못 읽은 것으로 보고, 같은 검수 폴더에 판 도구가 동시에 두 번 들어가지 못한다', 건너뜀, () => {
+  const 편 = 편폴더(['C1.png', 'C2.png', 'C3.png', 'C4.png', 'D.png', '새.png']);
+  const 결과 = path.join(편, '검수', '굽기전_20261201-0900'); fs.mkdirSync(결과, { recursive: true });
+  지문파일(결과, 편, { C1: { C1: 'C1.png' }, C2: { C2: 'C2.png' }, C3: { C3: 'C3.png' }, C4: { C4: 'C4.png', C2: 'D.png' } });   // C4는 자기 판 C4와 C2 판을 이어 쓰는 둘째 토막(D.png)
+  fs.writeFileSync(path.join(결과, '결과.json'), JSON.stringify({ 컷별: ['C1', 'C2', 'C3', 'C4'].map((cut) => ({ cut, 판정: '그대로' })) }));
+  const 값 = 파(String.raw`
+표경로 = Path(편) / "컷표.json"; 정지 = Path(편) / "정지"; 결과 = Path(sys.argv[4])
+def 판폴더(이름, 그림):
+    d = Path(편) / "꾸러미" / 이름; d.mkdir(parents=True, exist_ok=True); (d / "1_시작.png").write_bytes((정지 / 그림).read_bytes()); return d
+def 섞음(c, s):
+    i = s["detail"].index(c["C4"]); d = copy.deepcopy(c["C4"]); d.update(판="C2", 같은판="C2 판의 뒤", 시작그림="정지/D.png"); s["detail"].insert(i + 1, d)
+구운판 = [("C2", 판폴더("002_C2", "C2.png"), ["C2", "C4"]), ("C4", 판폴더("004_C4", "C4.png"), ["C4"])]
+def 관문():
+    s = 표(섞음); s["편"]["분야"] = "광고"; return [g for 등급, g in m.관문결과검사(s, 표경로, ["C1", "C2", "C3", "C4"], 5, 구운판=구운판)]
+out = {"그대로": 관문()}
+(정지 / "D.png").write_bytes((정지 / "새.png").read_bytes())   # C2 판을 이어 쓰는 C4 토막의 콘티만 바꿨다
+out["남의판토막"] = 관문()
+(정지 / "D.png").write_bytes(b"D.png")
+(결과 / "그림지문.json").write_text('{"컷": {"C1": {"C1": "' + k.파일지문(정지 / "새.png")[:16] + '", "C1": "' + k.파일지문(정지 / "C1.png")[:16] + '"}}}', encoding="utf-8")
+out["겹친열쇠"] = 관문()
+print(json.dumps(out, ensure_ascii=False))
+`, 편, 결과);
+  assert.deepEqual(값.그대로, [], '검수가 본 그대로면 지나간다');
+  assert.equal(값.남의판토막.length, 1); assert.match(값.남의판토막[0], /바뀐 컷 C4/, 'GA1 — 자기 판 1_시작이 맞아도 남의 판을 쓰는 토막의 콘티 변경을 잡는다');
+  assert.match(값.겹친열쇠.join(' '), /지문을 못 읽은 컷 C1/, 'GA5 — 같은 판 열쇠가 두 번 적힌 그림지문.json은 그 파일 전체를 못 읽은 것으로 본다');
+  // GA3 · GA6 · 다시2 GA2 — 표식 잡기를 실제로 두 번 부르면 처음만 잡는다(두 실행이 함께 지나가지 못한다)
+  const 잡기 = spawnSync('python', ['-I', '-X', 'utf8', '-c', String.raw`
+import sys, json, importlib.util
+spec = importlib.util.spec_from_file_location("관문판", sys.argv[1]); g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
+print(json.dumps([g.표식잡기(sys.argv[2], "굽기전"), g.표식잡기(sys.argv[2], "굽기전")]))
+`, path.join(뿌리, 'tools', '영상관문판.py'), path.join(편, '검수', '굽기전_20261201-1100')], { encoding: 'utf8' });
+  assert.equal(잡기.status, 0, 잡기.stderr.slice(-1500));
+  assert.deepEqual(JSON.parse(잡기.stdout), [true, false], 'GA3 — 같은 검수 폴더의 표식은 한 번만 잡힌다');
+  const 관문판 = fs.readFileSync(path.join(뿌리, 'tools', '영상관문판.py'), 'utf8');
+  assert.match(관문판.slice(관문판.indexOf('def 표식잡기'), 관문판.indexOf('def 시작그림')), /os\.open\([^)]*os\.O_CREAT \| os\.O_EXCL/, '다시3 GA1 — 있는지 보고 쓰는 두 단계가 아니라 배타 생성 한 번으로 잡는다(동시 두 실행)');
+  // 다시2 GA1 — --최종 없이 부른 마감은 표식을 남기지 않는다
+  const 마감폴더 = path.join(편, '검수', '마감_20261201-1200');
+  const 잘못 = spawnSync('python', ['-X', 'utf8', path.join(뿌리, 'tools', '영상관문판.py'), path.join(편, '컷표.json'), '--관문', '마감', '--출력', path.join(마감폴더, '판')], { encoding: 'utf8', env: 이력끔 });
+  assert.equal(잘못.status, 1); assert.ok(!fs.existsSync(path.join(마감폴더, '판지음.json')), '다시2 GA1 — 입력이 틀린 실행은 표식을 남기지 않는다');
+  const 검수 = path.join(편, '검수', '굽기전_20261201-1000'); fs.mkdirSync(검수, { recursive: true }); fs.writeFileSync(path.join(검수, '판지음.json'), '{}');
+  const r = spawnSync('python', ['-X', 'utf8', path.join(뿌리, 'tools', '영상관문판.py'), path.join(편, '컷표.json'), '--관문', '굽기전', '--출력', path.join(검수, '판')], { encoding: 'utf8', env: 이력끔 });
+  assert.equal(r.status, 1, 'GA3 — 다른 실행이 표식을 만든 검수 폴더에는 짓지 않는다');
+  assert.ok(!fs.existsSync(path.join(검수, '판')));
 });

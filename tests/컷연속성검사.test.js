@@ -2362,8 +2362,10 @@ test('같은 시작 그림 — 꾸러미(--지시문): 서로 다른 컷의 판�
     return pack;
   };
   const 시작줄 = (r) => r.항목들.filter((x) => x.항목 === '지시문' && x.글.startsWith('(시작 그림)')).map((x) => `${x.컷} ${x.등급}: ${x.글}`);
+  // 컷표가 가리키는 그림(정지/C1 · C2.png)을 꾸러미의 1_시작과 같게 둔다 — 꾸러미 그림 맞대조(11-30)가 이 시험의 (50)과 섞이지 않게
+  const 정지 = (속들) => { fs.mkdirSync(path.join(dir, '정지'), { recursive: true }); 가짜그림(path.join(dir, '정지', 'C1.png'), 속들[0]); 가짜그림(path.join(dir, '정지', 'C2.png'), 속들[2]); };
   // 옛 판: C2의 판이 C1과 같은 시작 그림에서 나간다(C1b는 C1의 대안 판이라 같은 그림이 맞다)
-  const 옛 = 만들기('옛꾸러미', ['가', '가', '가']);
+  const 옛 = 만들기('옛꾸러미', ['가', '가', '가']); 정지(['가', '가', '가']);
   const r = 틀돌리기(null, ['--지시문', 옛], dir);
   assert.equal(r.코드, 1);
   assert.equal(시작줄(r).length, 1, JSON.stringify(시작줄(r)));
@@ -2373,6 +2375,7 @@ test('같은 시작 그림 — 꾸러미(--지시문): 서로 다른 컷의 판�
   assert.deepEqual(시작줄(r2), []);
   assert.equal(r2.코드, 0, JSON.stringify(r2.항목들.filter((x) => !['통과', '주의', '알림'].includes(x.등급))));
   // 새 판: 컷마다 다른 시작 그림
+  정지(['가', '가', '나']);
   const r3 = 틀돌리기(null, ['--지시문', 만들기('새꾸러미', ['가', '가', '나'])], dir);
   assert.deepEqual(시작줄(r3), []);
   assert.equal(r3.코드, 0, JSON.stringify(r3.항목들.filter((x) => !['통과', '주의', '알림'].includes(x.등급))));
