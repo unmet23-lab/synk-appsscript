@@ -19,6 +19,219 @@ function 옛날로(p, 일) {
   fs.utimesSync(p, 시각, 시각);
 }
 
+test('잠금 후 제외 목록을 읽는 도중 최근 일반 폴더가 사라지거나 다른 폴더로 교체되면 모든 이동을 보류한다', (t) => {
+  const 자동 = require('../tools/tmp자동정리.js');
+  for (const 상황 of ['소실', '교체', '잠금에서 소실 후 복귀']) {
+    const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-last-protection-'));
+    try {
+      const 임시 = path.join(방, '.tmp'), 최근 = path.join(임시, 'recent'), 후보 = path.join(임시, 'old-target');
+      fs.mkdirSync(최근, { recursive: true });
+      fs.mkdirSync(후보);
+      fs.writeFileSync(path.join(후보, 'data'), '옛 자료');
+      옛날로(후보, 30);
+      const 대체 = path.join(방, '새 recent');
+      fs.mkdirSync(대체);
+      fs.writeFileSync(path.join(대체, '참조.js'), '".tmp/old-target"');
+      const 제외 = path.join(임시, '_정리제외.txt'), 장부 = path.join(방, '기록', '자동.jsonl');
+      fs.writeFileSync(제외, '');
+      const 옵션 = { 임시, 대기: path.join(방, '대기'), 먼대기: path.join(방, '먼대기'), 저장소: 방, 문서들: [], 장부, 명령줄들: () => '' };
+      assert.deepEqual(자동.돌기(옵션).옮길.map((f) => f.이름), ['old-target']);
+      const 잠금 = path.join(path.dirname(장부), '자동.lock'), 읽기 = fs.readFileSync, 쓰기 = fs.writeFileSync;
+      const 이전 = path.join(방, '이전 recent');
+      let 바꿈 = false;
+      const 잠글때 = t.mock.method(fs, 'writeFileSync', (p, ...인자) => {
+        const 값 = 쓰기(p, ...인자);
+        if (p === 잠금 && 상황 === '잠금에서 소실 후 복귀') fs.renameSync(최근, 이전);
+        return 값;
+      });
+      const 사건 = t.mock.method(fs, 'readFileSync', (p, ...인자) => {
+        const 값 = 읽기(p, ...인자);
+        if (p === 제외 && !바꿈 && fs.existsSync(잠금)) {
+          if (상황 === '잠금에서 소실 후 복귀') fs.renameSync(이전, 최근);
+          else {
+            fs.renameSync(최근, 이전);
+            if (상황 === '교체') fs.renameSync(대체, 최근);
+          }
+          바꿈 = true;
+        }
+        return 값;
+      });
+      const 결과 = 자동.돌기({ ...옵션, 실행: true });
+      사건.mock.restore();
+      잠글때.mock.restore();
+      assert.equal(바꿈, true);
+      assert.ok(결과.멈춤);
+      assert.deepEqual(결과.옮김, []);
+      assert.deepEqual(결과.내려놓음, []);
+      assert.equal(fs.readFileSync(path.join(후보, 'data'), 'utf8'), '옛 자료');
+      assert.deepEqual(자동.돌기(옵션).옮길.map((f) => f.이름), 상황 === '교체' ? [] : ['old-target']);
+    } finally { fs.rmSync(방, { recursive: true, force: true }); }
+  }
+});
+
+test('잠금 후 보존 표식이나 앞고리를 조회하는 동안 추가한 제외 이름은 그 회차부터 지킨다', (t) => {
+  const 자동 = require('../tools/tmp자동정리.js');
+  for (const [대상, 몇번째] of [['표식', 1], ['앞고리', 2], ['표식', 2], ['앞고리', 4], ['제외', 2]]) {
+    const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-exclude-during-guard-'));
+    try {
+      const 임시 = path.join(방, '.tmp'), 후보 = path.join(임시, 'old-a'), 검수 = path.join(임시, '검수', '지금');
+      fs.mkdirSync(후보, { recursive: true });
+      fs.mkdirSync(검수, { recursive: true });
+      const 앞고리 = path.join(검수, '묶음.json'), 표식 = path.join(후보, '_보존.txt'), 제외 = path.join(임시, '_정리제외.txt');
+      fs.writeFileSync(앞고리, '{}');
+      fs.writeFileSync(제외, '');
+      fs.writeFileSync(path.join(후보, 'data'), '원본');
+      옛날로(후보, 30);
+      const 장부 = path.join(방, '기록', '자동.jsonl'), 잠금 = path.join(path.dirname(장부), '자동.lock');
+      const 옵션 = { 임시, 대기: path.join(방, '대기'), 먼대기: path.join(방, '먼대기'), 저장소: 방, 문서들: [], 장부, 명령줄들: () => '' };
+      const 함수 = 대상 === '제외' ? 'readFileSync' : 'statSync', 조회 = fs[함수];
+      const 대상경로 = { 표식, 앞고리, 제외 }[대상];
+      let 편집 = false, 읽은횟수 = 0;
+      const 사건 = t.mock.method(fs, 함수, (p, ...인자) => {
+        const 값 = 조회(p, ...인자);
+        if (p === 대상경로 && fs.existsSync(잠금) && !편집 && ++읽은횟수 === 몇번째) {
+          if (대상 === '제외') fs.writeFileSync(표식, '보존');
+          else fs.writeFileSync(제외, 'old-a');
+          편집 = true;
+        }
+        return 값;
+      });
+      const 결과 = 자동.돌기({ ...옵션, 실행: true });
+      사건.mock.restore();
+      assert.ok(편집);
+      assert.ok(결과.멈춤, 대상);
+      assert.deepEqual(결과.옮김, []);
+      assert.deepEqual(결과.내려놓음, []);
+      assert.equal(fs.readFileSync(path.join(후보, 'data'), 'utf8'), '원본');
+    } finally { fs.rmSync(방, { recursive: true, force: true }); }
+  }
+});
+
+test('제외 목록 조회가 거절돼도 실제로 읽은 임시 폴더의 1GB를 미리보기와 장부에 남긴다', (t) => {
+  const 자동 = require('../tools/tmp자동정리.js');
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-measure-on-hold-'));
+  try {
+    const 임시 = path.join(방, '.tmp'), 옛폴더 = path.join(임시, 'old-a'), 자료 = path.join(옛폴더, 'data.bin');
+    fs.mkdirSync(옛폴더, { recursive: true });
+    fs.writeFileSync(자료, '원본');
+    옛날로(옛폴더, 30);
+    const 제외 = path.join(임시, '_정리제외.txt'), 장부 = path.join(방, '기록', '자동.jsonl');
+    fs.writeFileSync(제외, '');
+    const 조회 = fs.statSync, 파일조회 = fs.lstatSync;
+    t.mock.method(fs, 'statSync', (p, ...인자) => {
+      if (p === 제외) throw Object.assign(new Error('제외 목록 상태 조회가 거절됨'), { code: 'EACCES' });
+      return 조회(p, ...인자);
+    });
+    t.mock.method(fs, 'lstatSync', (p, ...인자) => {
+      const st = 파일조회(p, ...인자);
+      if (p === 자료 && !인자[0]?.bigint) st.size = 1024 ** 3;
+      return st;
+    });
+    const 옵션 = { 임시, 대기: path.join(방, '대기'), 먼대기: path.join(방, '먼대기'), 저장소: 방, 문서들: [], 장부, 명령줄들: () => '' };
+    const 미리 = 자동.돌기(옵션), 결과 = 자동.돌기({ ...옵션, 실행: true }), 기록 = JSON.parse(fs.readFileSync(장부, 'utf8'));
+    for (const r of [미리, 결과, 기록]) {
+      assert.ok(r.멈춤);
+      assert.equal(r.재기.임시GB, 1);
+      assert.equal(r.재기.폴더, 1);
+    }
+    assert.deepEqual(결과.옮김, []);
+    assert.deepEqual(결과.내려놓음, []);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
+test('임시 루트가 실제로 비거나 처음부터 없으면 0개로 재고 신원이나 열거를 확인 못 하면 계량미확인으로 구분한다', (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-measure-unknown-'));
+  try {
+    const 임시 = path.join(방, '.tmp'), 대기 = path.join(방, '대기');
+    const 옵션 = { 임시, 대기, 재기: true, 집계: 'auto' };
+    assert.equal(정리.목록만들기(옵션).계량미확인, undefined);
+    fs.mkdirSync(임시);
+    assert.equal(정리.목록만들기(옵션).계량미확인, undefined);
+    const 임시시작상태 = 정리.임시루트상태(임시);
+    fs.renameSync(임시, path.join(방, '원래 임시'));
+    fs.mkdirSync(임시);
+    const 교체 = 정리.목록만들기({ ...옵션, 임시시작상태 });
+    assert.equal(교체.보호변경, true);
+    assert.equal(교체.계량미확인, true);
+    const 열거 = fs.readdirSync;
+    t.mock.method(fs, 'readdirSync', (p, ...인자) => {
+      if (p === 임시) throw Object.assign(new Error('임시 루트 열거 거절'), { code: 'EACCES' });
+      return 열거(p, ...인자);
+    });
+    const 미확인 = 정리.목록만들기(옵션);
+    assert.equal(미확인.보호변경, true);
+    assert.equal(미확인.계량미확인, true);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
+test('첫 작업 뒤에는 각 작업 직전 가벼운 확인으로 제외 파일의 편집을 감지한다', () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-light-check-'));
+  try {
+    const 임시 = path.join(방, '.tmp'), 대기 = path.join(방, '대기'), 제외 = path.join(임시, '_정리제외.txt');
+    fs.mkdirSync(임시);
+    fs.writeFileSync(제외, '');
+    let 전체, 다음;
+    정리.목록만들기({ 임시, 대기, 집계: 'auto', 목록보호확인등록(확인, 후보, 간이) { 전체 = 확인; 다음 = 간이; } });
+    assert.equal(전체(), true);
+    assert.equal(다음(), true);
+    fs.writeFileSync(제외, 'old-a');
+    assert.equal(다음(), false);
+    fs.writeFileSync(제외, '');
+    assert.equal(다음(), false);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
+test('전체 검사 후 첫 후보 또는 다음 후보를 대조하는 사이 상위 릴리스가 사라지면 승격할 판을 옮기지 않는다', () => {
+  const 자동 = require('../tools/tmp자동정리.js');
+  for (const 한건옮긴뒤 of [false, true]) {
+    const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-release-before-move-'));
+    try {
+      const 임시 = path.join(방, '.tmp'), 대기 = path.join(방, '대기'), 맨앞 = 'svc-release-20261130', 옛판 = 'svc-release-20261128';
+      for (const 이름 of ['old-a', 맨앞, 'svc-release-20261129', 옛판]) {
+        const p = path.join(임시, 이름);
+        fs.mkdirSync(p, { recursive: true });
+        fs.writeFileSync(path.join(p, 'data'), 이름 === 'old-a' ? Buffer.alloc(1024 ** 2) : '자료');
+        if (이름 === 'old-a' || 이름 === 옛판) 옛날로(p, 30);
+      }
+      let 전체통과 = false, 소실 = false;
+      const 목록만들기 = (옵션) => 정리.목록만들기({ ...옵션, 목록보호확인등록(전체, 후보, 다음) {
+        옵션.목록보호확인등록((...인자) => { 전체통과 = 전체(...인자); return 전체통과; }, (이름) => {
+          const 상태 = 후보(이름);
+          if (전체통과 && !소실 && (!한건옮긴뒤 || !fs.existsSync(path.join(임시, 'old-a')))) {
+            fs.renameSync(path.join(임시, 맨앞), path.join(방, '사라진 최신판'));
+            소실 = true;
+          }
+          return 상태;
+        }, 다음);
+      } });
+      const 결과 = 자동.돌기({ 임시, 대기, 먼대기: path.join(방, '먼대기'), 저장소: 방, 문서들: [], 명령줄들: () => '',
+        장부: path.join(방, '기록', '자동.jsonl'), 실행: true, 목록만들기 });
+      assert.equal(소실, true);
+      assert.deepEqual(결과.옮김.map((행) => 행.이름), 한건옮긴뒤 ? ['old-a'] : []);
+      assert.ok(결과.멈춤);
+      assert.deepEqual(결과.내려놓음, []);
+      assert.equal(fs.readFileSync(path.join(임시, 옛판, 'data'), 'utf8'), '자료');
+    } finally { fs.rmSync(방, { recursive: true, force: true }); }
+  }
+});
+
+test('모든 릴리스가 나이 기준을 넘으면 같은 회차가 옮긴 상위 판 때문에 남은 후보를 보류하지 않는다', () => {
+  const 자동 = require('../tools/tmp자동정리.js'), 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-moved-ranks-'));
+  try {
+    const 임시 = path.join(방, '.tmp'), 판들 = ['svc-release-20261130', 'svc-release-20261129', 'svc-release-20261128'];
+    for (const [i, 이름] of 판들.entries()) {
+      const p = path.join(임시, 이름);
+      fs.mkdirSync(p, { recursive: true });
+      fs.writeFileSync(path.join(p, 'data'), Buffer.alloc((3 - i) * 1024 ** 2));
+      옛날로(p, 30);
+    }
+    const 결과 = 자동.돌기({ 임시, 대기: path.join(방, '대기'), 먼대기: path.join(방, '먼대기'), 저장소: 방, 문서들: [], 명령줄들: () => '',
+      장부: path.join(방, '기록', '자동.jsonl'), 실행: true });
+    assert.equal(결과.멈춤, null);
+    assert.deepEqual(결과.옮김.map((f) => f.이름), 판들);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
 test('14일 넘게 손대지 않은 폴더만 후보로 — 최근 파일이 하나라도 있거나 _보존.txt가 있으면 뺀다', () => {
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-list-'));
   try {

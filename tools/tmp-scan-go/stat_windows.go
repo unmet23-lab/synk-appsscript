@@ -134,26 +134,26 @@ func nodeReparseLink(path string) bool {
 	return false
 }
 
-func status(path string) (fileStatus, bool) {
+func status(path string) (fileStatus, error) {
 	var data statBasic
 	if fastStatAvailable {
 		ptr, err := syscall.UTF16PtrFromString(path)
 		if err != nil {
-			return fileStatus{}, false
+			return fileStatus{}, err
 		}
 		const fileStatBasicByNameInfo = 3
 		ok, _, _ := statByName.Call(uintptr(unsafe.Pointer(ptr)), fileStatBasicByNameInfo, uintptr(unsafe.Pointer(&data)), unsafe.Sizeof(data))
 		if ok != 0 && data.Attributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT == 0 {
 			const fileDeviceNull = 0x15
 			if data.DeviceType == fileDeviceNull {
-				return fileStatus{}, true
+				return fileStatus{}, nil
 			}
-			return fileStatus{modified: nodeMillis(data.Written), size: data.EndOfFile, directory: data.Attributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0}, true
+			return fileStatus{modified: nodeMillis(data.Written), size: data.EndOfFile, directory: data.Attributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0}, nil
 		}
 	}
 	info, err := os.Lstat(path)
 	if err != nil {
-		return fileStatus{}, false
+		return fileStatus{}, err
 	}
 	attrs := info.Sys().(*syscall.Win32FileAttributeData)
 	link := false
@@ -162,11 +162,11 @@ func status(path string) (fileStatus, bool) {
 		if !link {
 			info, err = os.Stat(path)
 			if err != nil {
-				return fileStatus{}, false
+				return fileStatus{}, err
 			}
 			attrs = info.Sys().(*syscall.Win32FileAttributeData)
 		}
 	}
 	ft := attrs.LastWriteTime
-	return fileStatus{modified: nodeMillis(int64(ft.HighDateTime)<<32 | int64(ft.LowDateTime)), size: info.Size(), directory: !link && info.IsDir(), link: link}, true
+	return fileStatus{modified: nodeMillis(int64(ft.HighDateTime)<<32 | int64(ft.LowDateTime)), size: info.Size(), directory: !link && info.IsDir(), link: link}, nil
 }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 245,
+  "expectedCount": 254,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -1964,6 +1964,78 @@
       "name": "한국어 OCR이 설치된 Windows의 실제 도구 지문으로 저장하고, 실행 중 소스 교체를 감지한다",
       "group": "ffmpeg와 Windows OCR",
       "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S246",
+      "file": "tests/tmp자동정리.test.js",
+      "name": "검수 묶음을 내려놓다 보류하면 완료한 이름·바이트와 정션을 다음 회차 및 되돌리기까지 보존한다",
+      "group": "Windows robocopy와 연결 폴더(임시 폴더 자동 정리)",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S247",
+      "file": "tests/tmp자동정리.test.js",
+      "name": "복구 기록을 쓰지 못하면 원본 연결을 지키고 재시도에서 확정한 폴더 하나만 복구한다",
+      "group": "Windows robocopy와 연결 폴더(임시 폴더 자동 정리)",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S248",
+      "file": "tests/tmp자동정리.test.js",
+      "name": "연결을 기록한 뒤 다른 정션이 들어오면 다음 회차도 새 정션을 그대로 둔다",
+      "group": "Windows robocopy와 연결 폴더(임시 폴더 자동 정리)",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S249",
+      "file": "tests/tmp자동정리.test.js",
+      "name": "업무 자료 이름이 _이어하기.json이어도 대기 정리와 고아 이름 변경이 진행된다",
+      "group": "Windows robocopy와 연결 폴더(임시 폴더 자동 정리)",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S250",
+      "file": "tests/tmp자동정리.test.js",
+      "name": "되돌리기는 기존 형식의 완료 연결을 복원하고 끊기 완료가 확인되지 않은 연결을 알린다",
+      "group": "Windows robocopy와 연결 폴더(임시 폴더 자동 정리)",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S251",
+      "file": "tests/tmp자동정리.test.js",
+      "name": "연결의 완료 기록 교체에 실패해도 예약에서 같은 정션을 복원한다",
+      "group": "Windows robocopy와 연결 폴더(임시 폴더 자동 정리)",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S252",
+      "file": "tests/tmp자동정리.test.js",
+      "name": "연결의 완료 기록 교체에 실패해도 되돌리기에서 같은 정션을 복원한다",
+      "group": "Windows robocopy와 연결 폴더(임시 폴더 자동 정리)",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S253",
+      "file": "tests/사이트방문재집계.test.js",
+      "name": "Windows에서 오래된 표시를 인수한 뒤 구판의 덮어쓰기와 삭제를 막는다",
+      "group": "사이트 방문 재집계의 Windows 실행 표시",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S254",
+      "file": "tests/사이트방문재집계.test.js",
+      "name": "구판이 하드링크 경쟁 직후 끝나 표시가 사라지면 빈 자리를 다시 선점한다",
+      "group": "사이트 방문 재집계의 Windows 실행 표시",
+      "route": "windows",
       "profile": "default"
     }
   ]

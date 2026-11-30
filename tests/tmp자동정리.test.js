@@ -36,6 +36,850 @@ function 방만들기(이름) {
 const 오늘이름 = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
 const 넘는다 = () => { const e = new Error('드라이브를 넘는다'); e.code = 'EXDEV'; throw e; };
 
+test('일일 목록은 실제 집계 폴더 128개부터 Go에 보내고 실패한 묶음 전체를 Node로 다시 잰다', () => {
+  const 방 = 방만들기('go-threshold');
+  try {
+    방.문서('');
+    fs.mkdirSync(path.join(방.임시, '검수'));
+    fs.mkdirSync(방.대기);
+    for (let i = 0; i < 128; i++) {
+      fs.mkdirSync(path.join(방.임시, '검수', String(i)));
+      if (i < 127) {
+        fs.mkdirSync(path.join(방.임시, String(i)));
+        fs.mkdirSync(path.join(방.대기, String(i)));
+      }
+    }
+    fs.writeFileSync(path.join(방.임시, '폴더가 아닌 파일'), '');
+    fs.writeFileSync(path.join(방.대기, '폴더가 아닌 파일'), '');
+    for (let i = 0; i < 5; i++) 방.만들기('보존_' + i, [['자료.txt', 'x']]);
+    const 지금 = Date.now();
+    const 기준 = () => 자동.고르기(방.옵션({ 지금, 집계: 'node' }));
+    const 순서 = [], 확정 = [];
+    const 모드 = (실패) => {
+      순서.length = 0;
+      확정.length = 0;
+      return 자동.고르기(방.옵션({ 지금, 집계기록: (e) => 순서.push(e), 집계경로기록: (p) => 확정.push(p), 묶음훑기: (경로들) => {
+        assert.equal(경로들.length, 128);
+        return 실패 ? null : 경로들.map(목록도구.훑기);
+      } }));
+    };
+    const 첫판 = 모드(false);
+    assert.deepEqual(첫판, 기준());
+    assert.equal(첫판.목록.잰폴더.filter((f) => f.이름.startsWith('보존_') && f.바이트 === 1).length, 5);
+    assert.equal(확정.length, 128);
+    assert.ok(확정.every((p) => path.dirname(p) === path.join(방.임시, '검수')));
+    assert.deepEqual(순서, [
+      { 구간: '임시', 폴더수: 127, 방식: 'node' }, { 구간: '모음/검수', 폴더수: 128, 방식: 'go' },
+    ]);
+    fs.mkdirSync(path.join(방.임시, '128번째'));
+    fs.mkdirSync(path.join(방.대기, '128번째'));
+    assert.deepEqual(모드(false), 기준());
+    assert.deepEqual(순서.map((e) => e.방식), ['go', 'go']);
+    assert.equal(확정.length, 256);
+    assert.ok(확정.every((p) => !path.basename(p).startsWith('보존_')));
+    assert.deepEqual(모드(true), 기준());
+    assert.deepEqual(순서.map((e) => e.방식), ['node-fallback', 'node-fallback']);
+    assert.equal(확정.length, 0);
+    const 수동 = [];
+    목록도구.목록만들기({ 임시: 방.임시, 대기: 방.대기, 집계기록: (e) => 수동.push(e) });
+    assert.deepEqual(수동.map((e) => e.방식), ['node', 'node']);
+  } finally { 방.치우기(); }
+});
+
+test('집계 도중 루트의 종류나 보존 표식이 바뀌면 모든 이동을 보류하고 다음 회차가 다시 고른다', () => {
+  const 방 = 방만들기('go-race');
+  try {
+    방.문서('');
+    const 표본 = [방.임시, path.join(방.임시, '검수')];
+    fs.mkdirSync(표본[1]);
+    const 연결대상 = path.join(방.방, '연결 대상');
+    fs.mkdirSync(연결대상);
+    for (const 뿌리 of 표본) {
+      for (let i = 0; i < 128; i++) {
+        const p = path.join(뿌리, String(i));
+        fs.mkdirSync(p);
+        옛날로(p, 12);
+      }
+    }
+    let 호출 = 0;
+    const 결과 = 자동.고르기(방.옵션({ 묶음훑기(경로들) {
+      호출++;
+      const 값 = 경로들.map(목록도구.훑기);
+      const 뿌리 = path.dirname(경로들[0]);
+      fs.rmdirSync(path.join(뿌리, '1'));
+      fs.symlinkSync(연결대상, path.join(뿌리, '1'), 윈도우 ? 'junction' : 'dir');
+      fs.rmdirSync(path.join(뿌리, '2'));
+      fs.writeFileSync(path.join(뿌리, '2'), '');
+      fs.writeFileSync(path.join(뿌리, '3', '_보존.txt'), '');
+      return 값;
+    } }));
+    assert.equal(호출, 2);
+    assert.equal(결과.목록.보호변경, true);
+    assert.deepEqual(결과.옮길, []);
+    const 잰 = new Set(결과.목록.잰폴더.map((f) => f.이름));
+    const 다음 = 자동.고르기(방.옵션({ 집계: 'node' }));
+    assert.equal(다음.멈춤, null);
+    const 옮길 = new Set(다음.옮길.map((f) => f.이름));
+    for (const 앞 of ['', '검수/']) {
+      for (const 교체 of ['1', '2']) assert.ok(!잰.has(앞 + 교체));
+      for (const 보호 of ['1', '2', '3']) assert.ok(!옮길.has(앞 + 보호));
+      assert.ok(옮길.has(앞 + '4'));
+    }
+  } finally { 방.치우기(); }
+});
+
+test('새 실폴더나 끝까지 읽지 못한 실폴더의 참조는 임시·검수 양쪽에서 그 회차 이동을 막는다', (t) => {
+  for (const 모음 of ['', '검수']) {
+    const 방 = 방만들기(모음 ? 'go-replaced-bundle' : 'go-replaced-folder');
+    try {
+      방.문서('');
+      방.만들기('old-target', [['old.bin', 'x']], 12);
+      const 뿌리 = path.join(방.임시, 모음);
+      fs.mkdirSync(뿌리, { recursive: true });
+      for (let i = 0; i < 128; i++) fs.mkdirSync(path.join(뿌리, String(i)));
+      const 교체할곳 = path.join(뿌리, 'was-replaced');
+      fs.mkdirSync(교체할곳);
+      const 새폴더 = path.join(방.방, '새 실폴더');
+      fs.mkdirSync(새폴더);
+      fs.writeFileSync(path.join(새폴더, 'config.js'), 'const root = ".tmp/old-target";');
+      const 차단확인 = (결과) => {
+        assert.equal(결과.목록.참조잘림, true);
+        assert.match(결과.멈춤, /참조/);
+        assert.deepEqual(결과.옮길, []);
+      };
+      차단확인(자동.고르기(방.옵션({ 묶음훑기(경로들) {
+        const 값 = 경로들.map(목록도구.훑기);
+        if (경로들.includes(교체할곳)) {
+          fs.rmdirSync(교체할곳);
+          fs.renameSync(새폴더, 교체할곳);
+        }
+        return 값;
+      } })));
+      const 다시 = 자동.고르기(방.옵션({ 집계: 'node' }));
+      assert.deepEqual(다시.목록.참조로남김.find((c) => c.이름 === 'old-target').가리킨,
+        [모음 ? '검수/was-replaced' : 'was-replaced']);
+      // 폴더가 중간에 안 보였다가 같은 식별자로 돌아온 경우도 훑은 내용이 없다.
+      차단확인(자동.고르기(방.옵션({ 묶음훑기: (경로들) => 경로들.map((p) =>
+        p === 교체할곳 ? { 최신: 0, 크기: 0, 파일: 0, 없음: true } : 목록도구.훑기(p)) })));
+      // 먼저 경로를 모을 때는 있었지만, 묶음 직전 첫 lstat만 실패한 경우.
+      const 원래조회 = fs.lstatSync;
+      let 처음 = true;
+      const 감춤 = t.mock.method(fs, 'lstatSync', (p, 옵션) => {
+        if (p === 교체할곳 && 옵션?.bigint && 처음) {
+          처음 = false;
+          throw Object.assign(new Error('첫 조회 때 경로가 사라짐'), { code: 'ENOENT' });
+        }
+        return 원래조회(p, 옵션);
+      });
+      try { 차단확인(자동.고르기(방.옵션({ 묶음훑기: (경로들) => 경로들.map(목록도구.훑기) }))); }
+      finally { 감춤.mock.restore(); }
+      assert.equal(처음, false);
+    } finally { 방.치우기(); }
+  }
+});
+
+test('임시·검수의 마지막 폴더 조회가 거절되거나 처음 파일·링크가 참조 폴더로 바뀌면 옮기지 않는다', (t) => {
+  for (const 모음 of ['', '검수']) {
+    for (const 종류 of ['접근 거부', '파일', '링크']) {
+      const 방 = 방만들기('go-unconfirmed-reference');
+      try {
+        방.문서('');
+        방.만들기('old-target', [['old.bin', 'x']], 12);
+        const 뿌리 = path.join(방.임시, 모음);
+        fs.mkdirSync(뿌리, { recursive: true });
+        for (let i = 0; i < 128; i++) fs.mkdirSync(path.join(뿌리, String(i)));
+        const 볼곳 = path.join(뿌리, 'zz-reference');
+        const 만들기 = () => {
+          fs.mkdirSync(볼곳);
+          fs.writeFileSync(path.join(볼곳, 'config.js'), 'const root = ".tmp/old-target";');
+        };
+        if (종류 === '파일') fs.writeFileSync(볼곳, '');
+        else if (종류 === '링크') {
+          const 연결대상 = path.join(방.방, '시험 폴더');
+          fs.mkdirSync(연결대상);
+          fs.symlinkSync(연결대상, 볼곳, 윈도우 ? 'junction' : 'dir');
+        } else 만들기();
+        let 집계끝 = false, 거부횟수 = 0;
+        const 원래조회 = fs.lstatSync;
+        const 조회 = t.mock.method(fs, 'lstatSync', (p, 옵션) => {
+          if (종류 === '접근 거부' && 집계끝 && p === 볼곳 && 옵션?.bigint) {
+            거부횟수++;
+            throw Object.assign(new Error('끝 식별자 조회를 거부함'), { code: 'EACCES' });
+          }
+          return 원래조회(p, 옵션);
+        });
+        let 결과;
+        try {
+          결과 = 자동.고르기(방.옵션({ 묶음훑기(경로들) {
+            const 값 = 경로들.map(목록도구.훑기);
+            if (path.dirname(경로들[0]) === 뿌리) {
+              if (종류 !== '접근 거부') { fs.unlinkSync(볼곳); 만들기(); }
+              집계끝 = true;
+            }
+            return 값;
+          } }));
+        } finally { 조회.mock.restore(); }
+        assert.equal(집계끝, true);
+        if (종류 === '접근 거부') assert.ok(거부횟수 > 0);
+        assert.equal(결과.목록.참조잘림, true);
+        assert.deepEqual(결과.옮길, []);
+        assert.match(결과.멈춤, /참조/);
+        const 안정 = 자동.고르기(방.옵션({ 집계: 'node' }));
+        assert.equal(안정.멈춤, null);
+        assert.deepEqual(안정.목록.참조로남김.find((c) => c.이름 === 'old-target').가리킨,
+          [모음 ? '검수/zz-reference' : 'zz-reference']);
+      } finally { 방.치우기(); }
+    }
+  }
+});
+
+test('큰 예약의 Node 재집계나 참조 본문 읽기에서 접근을 거부하면 정리 후보를 비운다', (t) => {
+  const 방 = 방만들기('go-fallback-denied');
+  try {
+    방.문서('');
+    방.만들기('old-target', [['old.bin', 'x']], 12);
+    방.만들기('source', [['sub/config.js', 'const root = ".tmp/old-target";']]);
+    for (let i = 0; i < 126; i++) fs.mkdirSync(path.join(방.임시, String(i)));
+    const 하위 = path.join(방.임시, 'source', 'sub');
+    for (const [함수, 대상] of [['readdirSync', 하위], ['lstatSync', path.join(하위, 'config.js')], ['readFileSync', path.join(하위, 'config.js')]]) {
+      const 원래 = fs[함수];
+      let 거부 = 0;
+      const 거절 = t.mock.method(fs, 함수, (p, ...인자) => {
+        if (p !== 대상) return 원래(p, ...인자);
+        거부++;
+        throw Object.assign(new Error('시험 경로 읽기 거절'), { code: 'EACCES' });
+      });
+      try {
+        const 결과 = 자동.고르기(방.옵션({ 묶음훑기: () => null }));
+        assert.ok(거부 > 0);
+        assert.equal(결과.목록.참조잘림, true);
+        assert.deepEqual(결과.옮길, []);
+        const 글 = 목록도구.글로(결과.목록);
+        assert.match(글, /정리 후보를 비웠어요/);
+        assert.doesNotMatch(글, /상한에 걸림/);
+      } finally { 거절.mock.restore(); }
+    }
+  } finally { 방.치우기(); }
+});
+
+test('구간에서 사라졌던 참조 폴더가 다음 구간에서 돌아오면 마지막 확인에서 고르기를 멈춘다', (t) => {
+  for (const 모음 of ['', '검수']) {
+    const 방 = 방만들기('go-back-between-batches');
+    try {
+      방.문서('');
+      방.만들기('old-target', [['old.bin', 'x']], 12);
+      방.만들기(모음 ? '검수/source' : 'source', [['config.js', 'const root = ".tmp/old-target";']]);
+      const 검수 = path.join(방.임시, '검수');
+      fs.mkdirSync(검수, { recursive: true });
+      const 뿌리 = 모음 ? 검수 : 방.임시, 다음뿌리 = 모음 ? 방.대기 : 검수;
+      for (const p of [뿌리, 다음뿌리]) {
+        fs.mkdirSync(p, { recursive: true });
+        for (let i = 0; i < 128; i++) fs.mkdirSync(path.join(p, String(i)));
+      }
+      const 참조폴더 = path.join(뿌리, 'source'), 잠시 = path.join(방.방, '잠시');
+      const 원래열거 = fs.readdirSync;
+      const 열거 = t.mock.method(fs, 'readdirSync', (p, ...인자) => {
+        if (p === 다음뿌리 && fs.existsSync(잠시)) fs.renameSync(잠시, 참조폴더);
+        return 원래열거(p, ...인자);
+      });
+      const 결과 = 자동.고르기(방.옵션({ 묶음훑기(경로들) {
+        const 값 = 경로들.map(목록도구.훑기);
+        const 부모 = path.dirname(경로들[0]);
+        if (부모 === 뿌리) fs.renameSync(참조폴더, 잠시);
+        return 값;
+      } }));
+      열거.mock.restore();
+      assert.ok(fs.existsSync(path.join(참조폴더, 'config.js')));
+      assert.equal(결과.목록.참조잘림, true);
+      assert.deepEqual(결과.옮길, []);
+      assert.deepEqual(자동.고르기(방.옵션({ 집계: 'node' })).목록.참조로남김[0].가리킨, [모음 ? '검수/source' : 'source']);
+    } finally { 방.치우기(); }
+  }
+});
+
+test('대기 128개는 Node가 날짜마다 한 번 읽고 그때 읽은 용량을 숫자로 합한다', (t) => {
+  const 방 = 방만들기('go-wait-size');
+  try {
+    방.문서('');
+    fs.mkdirSync(방.대기);
+    for (let i = 0; i < 127; i++) fs.mkdirSync(path.join(방.대기, String(i)));
+    fs.mkdirSync(path.join(방.대기, 'today'));
+    const [첫날, 다음날] = fs.readdirSync(방.대기).slice(0, 2).map((이름) => path.join(방.대기, 이름));
+    fs.writeFileSync(path.join(첫날, 'data'), Buffer.alloc(1048576));
+    let 호출 = 0;
+    const 옵션 = 방.옵션({ 묶음훑기: () => { 호출++; return null; } });
+    const 결과 = 자동.고르기(옵션);
+    assert.equal(결과.목록.대기폴더, 128);
+    assert.equal(결과.목록.대기MB, 1);
+    const 원래 = fs.lstatSync;
+    const 조회 = t.mock.method(fs, 'lstatSync', (p, ...인자) => {
+      if (p === 첫날) fs.renameSync(첫날, path.join(방.방, '이전 날짜'));
+      if (p === 다음날) {
+        fs.mkdirSync(첫날);
+        fs.writeFileSync(path.join(첫날, '새 자료'), Buffer.alloc(2 * 1048576));
+      }
+      return 원래(p, ...인자);
+    });
+    const 교체중 = 자동.고르기(옵션);
+    조회.mock.restore();
+    assert.equal(교체중.목록.대기폴더, 128);
+    assert.equal(교체중.목록.대기MB, 0);
+    assert.equal(교체중.멈춤, null);
+    assert.equal(자동.고르기(옵션).목록.대기MB, 2);
+    assert.equal(호출, 0);
+  } finally { 방.치우기(); }
+});
+
+test('보존 접두사는 크기만 재지만 실제 보호 표식이나 제외 목록을 읽을 수 없으면 고르기를 멈춘다', (t) => {
+  const 방 = 방만들기('go-protection-only');
+  try {
+    방.문서('');
+    방.만들기('old-target', [['old.txt', 'x']], 12);
+    방.만들기('보존_작업', [['겉.txt', 'x'], ['sub/config.js', '".tmp/old-target"']]);
+    for (let i = 0; i < 126; i++) fs.mkdirSync(path.join(방.임시, String(i)));
+    const 보호 = path.join(방.임시, '보존_작업');
+    const 거절 = (함수, 대상) => {
+      const 원래 = fs[함수];
+      return t.mock.method(fs, 함수, (p, ...인자) => {
+        if (p === 대상) throw Object.assign(new Error('시험 자료 접근 거부'), { code: 'EACCES' });
+        return 원래(p, ...인자);
+      });
+    };
+    const 구간 = [];
+    const 옵션 = 방.옵션({ 묶음훑기: () => null, 집계기록: (e) => 구간.push(e) });
+    const 측정 = 거절('readdirSync', path.join(보호, 'sub'));
+    for (const 방식 of ['node', 'node-fallback']) {
+      const 결과 = 자동.고르기(옵션);
+      assert.equal(구간.at(-1).방식, 방식);
+      assert.deepEqual(결과.옮길.map((f) => f.이름), ['old-target']);
+      assert.equal(결과.목록.잰폴더.find((f) => f.이름 === '보존_작업').바이트, 1);
+      if (방식 === 'node') fs.mkdirSync(path.join(방.임시, '128번째'));
+    }
+    측정.mock.restore();
+    for (const [함수, 대상] of [['statSync', path.join(방.임시, 'old-target', '_보존.txt')], ['readFileSync', path.join(방.임시, '_정리제외.txt')]]) {
+      const 표식 = 거절(함수, 대상);
+      const 결과 = 자동.고르기(옵션);
+      표식.mock.restore();
+      assert.equal(결과.목록.참조잘림, true);
+      assert.deepEqual(결과.옮길, []);
+    }
+  } finally { 방.치우기(); }
+});
+
+test('확정 소실한 독립 후보·검수 묶음 행만 빼고 다른 후보와 보호 근거는 남긴다', (t) => {
+  const 방 = 방만들기('go-confirmed-missing');
+  try {
+    방.문서('');
+    fs.mkdirSync(방.대기);
+    for (const 이름 of ['old-a', 'old-b', 'old-target', '검수/old-a', '검수/old-b']) 방.만들기(이름, [['old.txt', 'x']], 12);
+    방.만들기('recent', [['config.js', '".tmp/old-target"']]);
+    const 원래 = fs.readdirSync;
+    t.mock.method(fs, 'readdirSync', (p, ...인자) => {
+      if (p === 방.대기) {
+        for (const 이름 of ['old-a', '검수/old-a']) {
+          fs.renameSync(path.join(방.임시, 이름), path.join(방.방, 이름.replace('/', '-')));
+        }
+      }
+      return 원래(p, ...인자);
+    });
+    const 결과 = 자동.고르기(방.옵션());
+    assert.equal(결과.멈춤, null);
+    assert.deepEqual(결과.옮길.map((f) => f.이름).sort(), ['old-b', '검수/old-b'].sort());
+    assert.deepEqual(결과.목록.잰폴더.map((f) => f.이름).sort(), ['old-b', 'old-target', 'recent', '검수/old-b'].sort());
+    assert.deepEqual(결과.목록.참조로남김, [{ 이름: 'old-target', 가리킨: ['recent'] }]);
+  } finally { 방.치우기(); }
+});
+
+test('남기던 최신 릴리스가 사라지면 대기를 한 번만 재고 보류하며 다음 예약이 승격된 판의 참조를 지킨다', (t) => {
+  const 방 = 방만들기('go-release-promoted');
+  try {
+    방.문서('');
+    fs.mkdirSync(방.대기);
+    방.만들기('old-target', [['old.txt', 'x']], 12);
+    방.만들기('other-old', [['old.txt', 'x']], 12);
+    방.만들기('svc-release-20261130', [['config.js', '"latest"']]);
+    방.만들기('svc-release-20261129', [['config.js', '"second"']]);
+    방.만들기('svc-release-20261128', [['config.js', '".tmp/old-target"']]);
+    for (let i = 0; i < 123; i++) fs.mkdirSync(path.join(방.임시, String(i)));
+    const 구간 = [], 확정 = [];
+    let 대기열거 = 0;
+    const 원래 = fs.readdirSync;
+    t.mock.method(fs, 'readdirSync', (p, ...인자) => {
+      if (p === 방.대기 && ++대기열거 === 1) fs.renameSync(path.join(방.임시, 'svc-release-20261130'), path.join(방.방, '제거된 판'));
+      return 원래(p, ...인자);
+    });
+    const 결과 = 자동.고르기(방.옵션({ 집계기록: (e) => 구간.push(e.방식), 집계경로기록: (p) => 확정.push(p), 묶음훑기: (ps) => ps.map(목록도구.훑기) }));
+    assert.deepEqual(구간, ['go']);
+    assert.equal(대기열거, 1);
+    assert.deepEqual(확정, []);
+    assert.equal(결과.목록.보호변경, true);
+    assert.deepEqual(결과.옮길, []);
+    const 다음 = 자동.고르기(방.옵션({ 집계: 'node' }));
+    assert.equal(다음.멈춤, null);
+    assert.deepEqual(다음.옮길.map((f) => f.이름), ['other-old']);
+    assert.deepEqual(다음.목록.참조로남김, [{ 이름: 'old-target', 가리킨: ['svc-release-20261128'] }]);
+  } finally { 방.치우기(); }
+});
+
+test('보호 참조 오류·검수 사슬·표식 변경은 127, 128, Node 재집계 모두 보류 후 복구된다', (t) => {
+  for (const 방식 of ['node', 'go', 'node-fallback']) {
+    const 방 = 방만들기('go-protection-one-pass');
+    try {
+      방.문서('');
+      fs.mkdirSync(방.대기);
+      방.만들기('old-target', [['내용.txt', 'x']], 12);
+      방.만들기('old-b', [['내용.txt', 'x']], 12);
+      방.만들기('a-source', [['config.js', '".tmp/old-target"']], 12);
+      방.만들기('keep', [['_보존.txt', ''], ['config.js', '".tmp/old-target"']]);
+      방.만들기('보존_작업', [['용량', 'x']]);
+      const 이전 = path.join(방.임시, '검수', '이전'), 지금 = path.join(방.임시, '검수', '지금');
+      방.만들기('검수/이전', [['묶음.json', '{}']], 12);
+      const 묶음 = path.join(지금, '묶음.json');
+      const 원래앞 = JSON.stringify({ 앞: { 폴더: 이전, 이름: '이전' } });
+      방.만들기('검수/지금', [['묶음.json', 원래앞]]);
+      for (let i = 3; i < (방식 === 'node' ? 127 : 128); i++) fs.mkdirSync(path.join(방.임시, String(i)));
+      for (let i = 2; i < (방식 === 'node' ? 127 : 128); i++) fs.mkdirSync(path.join(방.임시, '검수', String(i)));
+      const 경과 = [], 옵션 = 방.옵션({ 지금: Date.now(), 집계기록: (e) => 경과.push(e.방식), 묶음훑기: (ps) => 방식 === 'node-fallback' ? null : ps.map(목록도구.훑기) });
+      const 표식 = path.join(방.임시, 'a-source', '_보존.txt'), 제외 = path.join(방.임시, '_정리제외.txt');
+      fs.writeFileSync(제외, '# 시험 주석');
+      const 평소 = 자동.고르기(옵션);
+      assert.deepEqual(경과, [방식, 방식]);
+      assert.equal(평소.멈춤, null);
+      assert.deepEqual(평소.옮길.map((x) => x.이름).sort(), ['a-source', 'old-b']);
+      const 복구확인 = () => {
+        const 다음 = 자동.고르기(옵션);
+        assert.equal(다음.멈춤, null);
+        assert.deepEqual(다음.옮길.map((f) => f.이름), 평소.옮길.map((f) => f.이름));
+        assert.deepEqual(다음.목록.참조로남김, 평소.목록.참조로남김);
+      };
+      const 보류확인 = () => {
+        const 결과 = 자동.고르기(옵션);
+        assert.equal(결과.목록.보호변경, true);
+        assert.deepEqual(결과.옮길, []);
+      };
+      // 읽어야 할 보호 본문 또는 앞고리만 공유 거부한다.
+      for (const 대상 of [path.join(방.임시, 'keep', 'config.js'), 묶음]) {
+        const 원래 = fs.readFileSync;
+        const 가림 = t.mock.method(fs, 'readFileSync', (p, ...인자) => {
+          if (p === 대상) throw Object.assign(new Error('공유 거부'), { code: 'EACCES' });
+          return 원래(p, ...인자);
+        });
+        try { 보류확인(); } finally { 가림.mock.restore(); }
+        복구확인();
+      }
+      // 오직 측정 중인 합성 폴더에서만 상태를 바꾼다.
+      const 잠시 = path.join(방.방, '이전_옮김'), 다른곳 = path.join(방.방, '다른 검수 사본');
+      fs.mkdirSync(다른곳);
+      fs.writeFileSync(path.join(다른곳, '묶음.json'), '{}');
+      for (const [시점, 변경, 복구] of [
+        [path.join(방.임시, '보존_작업'), () => fs.writeFileSync(표식, ''), () => { fs.unlinkSync(표식); 옛날로(path.dirname(표식), 12); }],
+        [방.대기, () => fs.writeFileSync(제외, 'old-b'), () => fs.writeFileSync(제외, '# 다시 주석')],
+        [방.대기, () => fs.writeFileSync(묶음, '{}'), () => fs.writeFileSync(묶음, 원래앞)],
+        [방.대기, () => { fs.renameSync(이전, 잠시); fs.symlinkSync(다른곳, 이전, 윈도우 ? 'junction' : 'dir'); }, () => { fs.unlinkSync(이전); fs.renameSync(잠시, 이전); }],
+      ]) {
+        const 원래 = fs.readdirSync;
+        let 바꿈 = 0;
+        const 사건 = t.mock.method(fs, 'readdirSync', (p, ...인자) => {
+          if (p === 시점 && !바꿈++) 변경();
+          return 원래(p, ...인자);
+        });
+        try { 보류확인(); } finally { 사건.mock.restore(); 복구(); }
+        복구확인();
+      }
+      const 원래 = fs.readdirSync;
+      const 무관 = t.mock.method(fs, 'readdirSync', (p, ...인자) => {
+        if (p === 방.대기) {
+          fs.writeFileSync(path.join(방.임시, 'keep', '_보존.txt'), '표식의 길이만 바뀜');
+          fs.writeFileSync(묶음, JSON.stringify({ 메모: '다른 기록', 앞: JSON.parse(원래앞).앞 }));
+          fs.writeFileSync(제외, '# 설명만 바뀜');
+        }
+        return 원래(p, ...인자);
+      });
+      try { 복구확인(); } finally { 무관.mock.restore(); }
+    } finally { 방.치우기(); }
+  }
+});
+
+test('오래된 독립 릴리스의 확정 소실과 통계용 일반 파일의 복귀는 다른 후보의 보호를 바꾸지 않는다', (t) => {
+  for (const 상황 of ['단독 릴리스', '판이 모두 오래됨', '통계 파일', '통계 파일이 실폴더가 됨']) {
+    const 방 = 방만들기('go-independent');
+    try {
+      방.문서('');
+      fs.mkdirSync(방.대기);
+      방.만들기('old-b', [['내용.txt', 'x']], 12);
+      const 판 = 'svc-release-20261130', 로그 = path.join(방.임시, 'scan.log');
+      if (상황.includes('릴리스') || 상황.includes('오래됨')) {
+        방.만들기(판, [['a', 'x']], 12);
+        if (상황.includes('오래됨')) for (const 이름 of ['svc-release-20261129', 'svc-release-20261128']) 방.만들기(이름, [['a', 'x']], 12);
+      } else fs.writeFileSync(로그, '');
+      const 원래조회 = fs.lstatSync, 원래열거 = fs.readdirSync;
+      let 사라짐 = false;
+      const 조회 = t.mock.method(fs, 'lstatSync', (p, ...인자) => {
+        if (p === 로그 && !사라짐) { fs.unlinkSync(로그); 사라짐 = true; }
+        return 원래조회(p, ...인자);
+      });
+      const 열거 = t.mock.method(fs, 'readdirSync', (p, ...인자) => {
+        if (p === 방.대기) {
+          if (사라짐) {
+            if (상황.includes('실폴더')) fs.mkdirSync(로그);
+            else fs.writeFileSync(로그, '두 번째');
+          } else fs.renameSync(path.join(방.임시, 판), path.join(방.방, '치운 판'));
+        }
+        return 원래열거(p, ...인자);
+      });
+      const 결과 = 자동.고르기(방.옵션());
+      조회.mock.restore();
+      열거.mock.restore();
+      if (상황.includes('실폴더') || 상황.includes('오래됨')) {
+        assert.equal(결과.목록.보호변경, true);
+        assert.deepEqual(결과.옮길, []);
+      } else {
+        assert.equal(결과.멈춤, null, 상황);
+        assert.ok(결과.옮길.some((f) => f.이름 === 'old-b'));
+        assert.ok(!결과.목록.잰폴더.some((f) => f.이름 === 판));
+      }
+    } finally { 방.치우기(); }
+  }
+});
+
+test('월간·일일 목록에서 오래된 세 릴리스의 남길 순위가 바뀌면 그 회차 전체를 보류한다', (t) => {
+  for (const 일수 of [7, 14]) {
+    const 방 = 방만들기('go-release-rank');
+    try {
+      fs.mkdirSync(방.대기);
+      const 맨앞 = 'svc-release-20261130', 셋째 = 'svc-release-20261128';
+      for (const 이름 of [맨앞, 'svc-release-20261129', 셋째, 'old-lib']) 방.만들기(이름, [['옛자료', 'x']], 30);
+      const 원래 = fs.readdirSync;
+      const 사건 = t.mock.method(fs, 'readdirSync', (p, ...인자) => {
+        if (p === 방.대기) {
+          fs.renameSync(path.join(방.임시, 맨앞), path.join(방.방, '옮긴 맨앞'));
+          fs.writeFileSync(path.join(방.임시, 셋째, '새참조.cjs'), '".tmp/old-lib"');
+        }
+        return 원래(p, ...인자);
+      });
+      const 옵션 = { 임시: 방.임시, 대기: 방.대기, 일수 };
+      const 바뀜 = 목록도구.목록만들기(옵션);
+      사건.mock.restore();
+      assert.equal(바뀜.보호변경, true);
+      assert.deepEqual(목록도구.묶음(바뀜, '릴리스옛판'), []);
+      assert.deepEqual(바뀜.후보, []);
+      const 안정 = 목록도구.목록만들기(옵션);
+      assert.equal(안정.참조잘림, false);
+      assert.deepEqual(안정.참조로남김, [{ 이름: 'old-lib', 가리킨: [셋째] }]);
+      assert.deepEqual(목록도구.묶음(안정, '릴리스옛판'), []);
+    } finally { 방.치우기(); }
+  }
+});
+
+test('잠금 뒤 확인한 소실 행은 되살아나도 제외하며 남은 일반·검수 후보는 처음 폴더와 대조한다', () => {
+  for (const 앞 of ['', '검수/']) {
+    const 방 = 방만들기('go-live-candidates');
+    try {
+      for (const 이름 of ['old-a', 'old-b', 'old-c']) 방.만들기(앞 + 이름, [['data', 'x']], 22);
+      let 확인, 후보상태, 소실보호확인;
+      목록도구.목록만들기({ 임시: 방.임시, 대기: 방.대기, 재기: true, 목록보호확인등록(전체, 개별, 소실) { 확인 = 전체; 후보상태 = 개별; 소실보호확인 = 소실; } });
+      const p = (이름) => path.join(방.임시, 앞 + 이름);
+      fs.renameSync(p('old-a'), path.join(방.방, '사라진 첫 폴더'));
+      const 제외 = new Set();
+      assert.equal(확인(제외), true);
+      assert.deepEqual([...제외], [앞 + 'old-a']);
+      assert.equal(소실보호확인(), true);
+      assert.equal(후보상태(앞 + 'old-a'), '소실');
+      fs.mkdirSync(p('old-a'));
+      assert.equal(후보상태(앞 + 'old-a'), '변경');
+      assert.equal(후보상태(앞 + 'old-b'), '동일');
+      fs.renameSync(p('old-b'), path.join(방.방, '교체한 두 번째 폴더'));
+      fs.mkdirSync(p('old-b'));
+      assert.equal(후보상태(앞 + 'old-b'), '변경');
+      fs.renameSync(p('old-c'), path.join(방.방, '사라진 세 번째 폴더'));
+      assert.equal(후보상태(앞 + 'old-c'), '소실');
+      fs.mkdirSync(p('old-c'));
+      assert.equal(후보상태(앞 + 'old-c'), '변경');
+      assert.equal(소실보호확인(), false);
+    } finally { 방.치우기(); }
+  }
+});
+
+test('첫 이동 전 개별 확인에서 처음 발견한 릴리스 소실로 남길 순위가 바뀌면 전체 보류한다', () => {
+  const 방 = 방만들기('go-last-release-rank');
+  try {
+    const 맨앞 = 'app-release-20261130';
+    for (const 이름 of [맨앞, 'app-release-20261129', 'app-release-20261128', 'old-b']) 방.만들기(이름, [['data', 'x']], 24);
+    let 보호확인, 후보상태, 소실보호확인;
+    목록도구.목록만들기({ 임시: 방.임시, 대기: 방.대기, 재기: true,
+      목록보호확인등록(전체, 개별, 소실) { 보호확인 = 전체; 후보상태 = 개별; 소실보호확인 = 소실; } });
+    assert.equal(보호확인(), true);
+    fs.renameSync(path.join(방.임시, 맨앞), path.join(방.방, '다른 곳'));
+    assert.equal(후보상태(맨앞), '변경');
+    assert.equal(소실보호확인(), false);
+  } finally { 방.치우기(); }
+});
+
+test('목록을 마친 뒤 등록한 보호 검사는 재선별 없이 현재 표식·제외 목록·검수 앞고리·실폴더 교체를 확인한다', () => {
+  for (const 종류 of ['표식', '제외 목록', '앞고리', '실폴더 교체']) {
+    const 방 = 방만들기('go-last-check');
+    try {
+      방.만들기('old-a', [['old.txt', 'x']], 12);
+      방.만들기('검수/지금', [['묶음.json', '{}']]);
+      const 이전 = path.join(방.임시, 'old-a');
+      let 확인;
+      const 옵션 = { 임시: 방.임시, 대기: 방.대기, 재기: true, 지금: Date.now() };
+      const 결과 = 목록도구.목록만들기({ ...옵션, 목록보호확인등록(f) { 확인 = f; } });
+      assert.deepEqual(결과, 목록도구.목록만들기(옵션));
+      assert.equal(확인(), true);
+      if (종류 === '표식') fs.writeFileSync(path.join(이전, '_보존.txt'), '');
+      if (종류 === '제외 목록') fs.writeFileSync(path.join(방.임시, '_정리제외.txt'), 'old-a');
+      if (종류 === '앞고리') fs.writeFileSync(path.join(방.임시, '검수', '지금', '묶음.json'), JSON.stringify({ 앞: { 이름: '옛 검수' } }));
+      if (종류 === '실폴더 교체') { fs.renameSync(이전, path.join(방.방, '옮긴 원래 폴더')); fs.mkdirSync(이전); }
+      assert.equal(확인(), false, 종류);
+    } finally { 방.치우기(); }
+  }
+});
+
+test('명시한 임시 루트의 고정 정션은 Node로 재며 실제 예약이 일반 후보 하나를 옮긴다', () => {
+  const 방 = 방만들기('go-root-junction');
+  try {
+    방.문서('');
+    const 실경로 = path.join(방.방, '실제 임시');
+    fs.renameSync(방.임시, 실경로);
+    fs.symlinkSync(실경로, 방.임시, 윈도우 ? 'junction' : 'dir');
+    방.만들기('old-a', [['old.txt', 'x']], 21);
+    fs.mkdirSync(path.join(방.임시, '검수'));
+    for (let i = 0; i < 128; i++) {
+      fs.mkdirSync(path.join(방.임시, String(i)));
+      fs.mkdirSync(path.join(방.임시, '검수', String(i)));
+    }
+    let 호출 = 0;
+    const 기록 = [], 옵션 = 방.옵션({ 묶음훑기: () => { 호출++; return null; }, 집계기록: (e) => 기록.push([e.구간, e.방식]) });
+    assert.deepEqual(자동.돌기(옵션).옮길.map((c) => c.이름), ['old-a']);
+    const 실행 = 자동.돌기({ ...옵션, 실행: true });
+    assert.equal(실행.멈춤, null);
+    assert.deepEqual(실행.옮김.map((c) => c.이름), ['old-a']);
+    assert.equal(fs.existsSync(path.join(실경로, 'old-a')), false);
+    assert.equal(fs.lstatSync(방.임시).isSymbolicLink(), true);
+    assert.equal(호출, 0);
+    assert.deepEqual(기록, [['임시', 'node'], ['모음/검수', 'node'], ['임시', 'node'], ['모음/검수', 'node']]);
+  } finally { 방.치우기(); }
+});
+
+test('예약의 작은 Node 구간과 큰 정션 구간에서 최근 파일이 든 하위 폴더를 읽지 못하면 모든 이동을 보류한다', (t) => {
+  for (const [정션, 수] of [[false, 2], [true, 2], [true, 128]]) {
+    const 방 = 방만들기('node-unreadable-child');
+    try {
+      방.문서('');
+      if (정션) {
+        const 대상 = path.join(방.방, '실제 임시');
+        fs.renameSync(방.임시, 대상);
+        fs.symlinkSync(대상, 방.임시, 윈도우 ? 'junction' : 'dir');
+      }
+      방.만들기('old-a', [['안쪽/recent.bin', '최근 파일']], 30);
+      방.만들기('old-b', [['old.bin', '오래된 파일']], 30);
+      const 안쪽 = path.join(방.임시, 'old-a', '안쪽'), 최근 = path.join(안쪽, 'recent.bin');
+      fs.utimesSync(최근, new Date(), new Date());
+      for (let i = 2; i < 수; i++) fs.mkdirSync(path.join(방.임시, String(i)));
+      const 열거 = fs.readdirSync, 구간 = [];
+      const 막기 = t.mock.method(fs, 'readdirSync', (p, ...인자) => {
+        if (p === 안쪽) throw Object.assign(new Error('하위 폴더 열람 거부'), { code: 'EACCES' });
+        return 열거(p, ...인자);
+      });
+      const 옵션 = 방.옵션({ 집계기록: (e) => 구간.push(e) });
+      const 미리 = 자동.고르기(옵션);
+      assert.deepEqual(구간, [{ 구간: '임시', 폴더수: 수, 방식: 'node' }]);
+      assert.equal(미리.보호변경, true);
+      const 실행 = 자동.돌기({ ...옵션, 실행: true });
+      assert.equal(실행.멈춤, 미리.멈춤);
+      assert.deepEqual(실행.옮김, []);
+      assert.deepEqual(실행.내려놓음, []);
+      막기.mock.restore();
+      assert.deepEqual(방.이름들(), ['old-b']);
+    } finally { 방.치우기(); }
+  }
+});
+
+test('임시 루트 정션 또는 그 대상이 달라지면 후보 폴더 신원이 그대로여도 이동을 보류한다', (t) => {
+  for (const 종류 of ['정션', '대상', '끊긴 정션']) {
+    const 방 = 방만들기('go-root-replaced');
+    try {
+      방.문서('');
+      fs.mkdirSync(방.대기);
+      const 실경로 = path.join(방.방, '실제 임시'), 잠시 = path.join(방.방, '이전');
+      방.만들기('old-a', [['old.txt', 'x']], 21);
+      fs.renameSync(방.임시, 실경로);
+      fs.symlinkSync(실경로, 방.임시, 윈도우 ? 'junction' : 'dir');
+      const 원래 = fs.readdirSync;
+      let 바꿈 = false;
+      const 변경 = t.mock.method(fs, 'readdirSync', (p, ...인자) => {
+        if (p === 방.대기 && !바꿈) {
+          바꿈 = true;
+          if (종류 === '정션') {
+            fs.renameSync(방.임시, 잠시);
+            fs.symlinkSync(실경로, 방.임시, 윈도우 ? 'junction' : 'dir');
+          } else {
+            fs.renameSync(실경로, 잠시);
+            if (종류 === '대상') { fs.mkdirSync(실경로); fs.renameSync(path.join(잠시, 'old-a'), path.join(실경로, 'old-a')); }
+          }
+        }
+        return 원래(p, ...인자);
+      });
+      const 실행 = 자동.돌기(방.옵션({ 실행: true }));
+      변경.mock.restore();
+      assert.equal(바꿈, true);
+      assert.ok(실행.멈춤);
+      assert.deepEqual(실행.옮김, []);
+      assert.deepEqual(실행.내려놓음, []);
+    } finally { 방.치우기(); }
+  }
+});
+
+test('파일 번호가 없는 볼륨에서는 큰 묶음을 Node로 읽고 미리보기와 실행에 같은 보호 보류 이유를 알린다', (t) => {
+  const 방 = 방만들기('go-volume-without-file-id');
+  try {
+    방.문서('');
+    방.만들기('old-target', [['old.bin', 'x']], 12);
+    방.만들기('reference', [['config.js', 'const root = ".tmp/old-target";']]);
+    for (let i = 0; i < 126; i++) fs.mkdirSync(path.join(방.임시, String(i)));
+    옛날로(path.join(방.임시, '0'), 12);
+    const 원래조회 = fs.lstatSync;
+    t.mock.method(fs, 'lstatSync', (p, 옵션) => {
+      const st = 원래조회(p, 옵션);
+      if (옵션?.bigint) st.ino = 0n;
+      return st;
+    });
+    const 구간 = [];
+    let 호출 = 0;
+    const 결과 = 자동.고르기(방.옵션({ 집계기록: (줄) => 구간.push(줄), 묶음훑기() { 호출++; return null; } }));
+    assert.equal(호출, 0);
+    assert.deepEqual(구간, [{ 구간: '임시', 폴더수: 128, 방식: 'node-fallback' }]);
+    assert.match(결과.멈춤, /폴더 번호/);
+    assert.deepEqual(결과.목록.참조로남김, [{ 이름: 'old-target', 가리킨: ['reference'] }]);
+    assert.deepEqual(결과.옮길, []);
+    const 실행 = 자동.돌기(방.옵션({ 실행: true }));
+    assert.equal(실행.멈춤, 결과.멈춤);
+    assert.deepEqual(실행.옮김, []);
+    assert.deepEqual(실행.내려놓음, []);
+  } finally { 방.치우기(); }
+});
+
+test('이동 후보가 없어도 임시 루트나 정션 대상의 파일 번호가 없으면 기존 대기 자료도 보류한다', (t) => {
+  for (const 정션 of [false, true]) {
+    const 방 = 방만들기('no-root-id');
+    try {
+      방.문서('');
+      방.만들기('recent', [['내용.txt', '최근']]);
+      if (정션) {
+        const 대상 = path.join(방.방, '정션 대상');
+        fs.renameSync(방.임시, 대상);
+        fs.symlinkSync(대상, 방.임시, 윈도우 ? 'junction' : 'dir');
+      }
+      const 가까운 = path.join(방.대기, '20260101', '옛것'), 고아 = path.join(방.먼대기, '20260102', '끝.옮기는중');
+      for (const p of [가까운, 고아]) { fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(path.join(p, '자료'), '자료'); }
+      const 함수 = 정션 ? 'statSync' : 'lstatSync', 조회 = fs[함수];
+      const 모의 = t.mock.method(fs, 함수, (p, 옵션) => {
+        const st = 조회(p, 옵션);
+        if (p === 방.임시 && 옵션?.bigint) st.ino = 0n;
+        return st;
+      });
+      const 미리 = 자동.돌기(방.옵션());
+      assert.match(미리.멈춤, /폴더 번호/);
+      const 실행 = 자동.돌기(방.옵션({ 실행: true }));
+      assert.equal(실행.멈춤, 미리.멈춤);
+      assert.deepEqual(실행.옮김, []);
+      assert.deepEqual(실행.내려놓음, []);
+      for (const p of [가까운, 고아]) assert.equal(fs.readFileSync(path.join(p, '자료'), 'utf8'), '자료');
+      모의.mock.restore();
+    } finally { 방.치우기(); }
+  }
+});
+
+test('집계 중 소실한 폴더가 잠금 후 제외 파일을 읽는 도중 돌아오면 다른 후보까지 보류한다', (t) => {
+  for (const 종류 of ['원래 폴더', '다른 폴더', '정션', '첫 상태 조회 전 소실']) {
+    const 방 = 방만들기('return-after-scan');
+    try {
+      방.문서('');
+      for (const 이름 of ['old-a', 'old-b']) 방.만들기(이름, [['old.bin', 이름]], 30);
+      for (let i = 2; i < 128; i++) fs.mkdirSync(path.join(방.임시, String(i)));
+      const 첫째 = path.join(방.임시, 'old-a'), 이전 = path.join(방.방, '원래 old-a');
+      const 제외 = path.join(방.임시, '_정리제외.txt'), 잠금 = path.join(path.dirname(방.장부), '자동.lock');
+      fs.writeFileSync(제외, '');
+      let 사라짐 = false, 복귀 = false;
+      const 치우기 = () => { fs.renameSync(첫째, 이전); 사라짐 = true; };
+      const 조회 = fs.lstatSync, 읽기 = fs.readFileSync;
+      const 상태 = t.mock.method(fs, 'lstatSync', (p, ...인자) => {
+        if (종류 === '첫 상태 조회 전 소실' && p === 첫째 && !사라짐) 치우기();
+        return 조회(p, ...인자);
+      });
+      const 읽음 = t.mock.method(fs, 'readFileSync', (p, ...인자) => {
+        const 값 = 읽기(p, ...인자);
+        if (p === 제외 && 사라짐 && !복귀 && fs.existsSync(잠금)) {
+          if (종류 === '다른 폴더') fs.mkdirSync(첫째);
+          else if (종류 === '정션') fs.symlinkSync(이전, 첫째, 윈도우 ? 'junction' : 'dir');
+          else fs.renameSync(이전, 첫째);
+          복귀 = true;
+        }
+        return 값;
+      });
+      const 결과 = 자동.돌기(방.옵션({ 실행: true, 묶음훑기: (ps) => ps.map(목록도구.훑기), 집계기록: () => { if (!사라짐) 치우기(); } }));
+      읽음.mock.restore();
+      상태.mock.restore();
+      assert.equal(복귀, true);
+      assert.ok(결과.멈춤, 종류);
+      assert.deepEqual(결과.옮김, []);
+      assert.deepEqual(결과.내려놓음, []);
+      assert.ok(fs.existsSync(path.join(방.임시, 'old-b', 'old.bin')));
+    } finally { 방.치우기(); }
+  }
+});
+
+test('잠금 후 제외 파일을 읽는 동안 남기던 최신 릴리스가 사라지면 승격할 판과 나머지 후보를 보류한다', (t) => {
+  const 방 = 방만들기('late-release-promotion');
+  try {
+    방.문서('');
+    for (const 날 of ['20261130', '20261129']) 방.만들기('svc-release-' + 날, [['recent.bin', '최근']]);
+    방.만들기('svc-release-20261128', [['old.bin', '승격할 판']], 30);
+    방.만들기('old-b', [['old.bin', '오래됨']], 30);
+    const 잠금 = path.join(path.dirname(방.장부), '자동.lock'), 제외 = path.join(방.임시, '_정리제외.txt');
+    fs.writeFileSync(제외, '');
+    const 읽기 = fs.readFileSync;
+    let 사라짐 = false;
+    t.mock.method(fs, 'readFileSync', (p, ...인자) => {
+      const 값 = 읽기(p, ...인자);
+      if (p === 제외 && !사라짐 && fs.existsSync(잠금)) {
+        fs.renameSync(path.join(방.임시, 'svc-release-20261130'), path.join(방.방, '원래 최신판'));
+        사라짐 = true;
+      }
+      return 값;
+    });
+    const 결과 = 자동.돌기(방.옵션({ 실행: true }));
+    assert.equal(사라짐, true);
+    assert.ok(결과.멈춤);
+    assert.deepEqual(결과.옮김, []);
+    assert.deepEqual(결과.내려놓음, []);
+  } finally { 방.치우기(); }
+});
+
+test('맨 위 루트를 재는 동안 검수 부모가 junction으로 바뀌면 하위 묶음을 열지 않고 고르기를 멈춘다', () => {
+  const 방 = 방만들기('go-collection-race');
+  try {
+    방.문서('');
+    const 모음 = path.join(방.임시, '검수');
+    const 연결대상 = path.join(방.방, '시험 안의 연결 대상');
+    fs.mkdirSync(모음);
+    fs.mkdirSync(연결대상);
+    for (let i = 0; i < 128; i++) fs.mkdirSync(path.join(방.임시, String(i)));
+    const 구간들 = [];
+    const 결과 = 자동.고르기(방.옵션({ 집계기록: (e) => 구간들.push(e.구간), 묶음훑기(경로들) {
+      const 값 = 경로들.map(목록도구.훑기);
+      fs.rmdirSync(모음);
+      fs.symlinkSync(연결대상, 모음, 윈도우 ? 'junction' : 'dir');
+      return 값;
+    } }));
+    assert.deepEqual(구간들, ['임시']);
+    assert.equal(결과.목록.참조잘림, true);
+    assert.match(결과.멈춤, /참조/);
+    assert.deepEqual(결과.옮길, []);
+  } finally { 방.치우기(); }
+});
+
 test('이레 넘게 조용한 폴더만 고르고, 살아 있는 문서가 가리키거나 실행 중인 명령줄에 보이는 폴더는 남긴다', () => {
   const 방 = 방만들기('pick');
   try {
@@ -148,6 +992,180 @@ test('옮기기는 직전에 다시 재어 그새 바뀐 폴더를 두고, 같�
     assert.equal(r.옮김[0].파일, 2);
   } finally { 방.치우기(); }
 });
+
+test('검수 묶음을 내려놓다 보류하면 완료한 이름·바이트와 정션을 다음 회차 및 되돌리기까지 보존한다', { skip: !윈도우 }, (t) => {
+  const 방 = 방만들기('부분-되돌리기');
+  try {
+    방.문서('');
+    const 날짜 = '20261120', 원 = path.join(방.대기, 날짜, '검수'), 날 = path.join(방.먼대기, 날짜);
+    const 외부 = path.join(방.방, '가리킨곳');
+    fs.mkdirSync(외부);
+    fs.writeFileSync(path.join(외부, '원본'), '밖');
+    for (const 이름 of ['a', 'b']) {
+      fs.mkdirSync(path.join(원, 이름), { recursive: true });
+      fs.writeFileSync(path.join(원, 이름, '내용'), 이름);
+    }
+    fs.symlinkSync(외부, path.join(원, 'a', '연결'), 'junction');
+    fs.mkdirSync(path.join(날, '검수', 'a'), { recursive: true });
+    fs.writeFileSync(path.join(날, '검수', 'a', '내용'), '먼저 있던 것');
+    const 이름바꾸기 = fs.renameSync;
+    const 새 = path.join(날, '검수', 'a__2');
+    t.mock.method(fs, 'renameSync', (앞, 뒤) => {
+      이름바꾸기(앞, 뒤);
+      if (뒤 === 새) 방.문서('보호 문서를 변경했다');
+    });
+    const 중단 = 자동.돌기(방.옵션({ 실행: true }));
+    assert.ok(중단.멈춤);
+    assert.equal(fs.readFileSync(path.join(새, '내용'), 'utf8'), 'a');
+    assert.equal(fs.existsSync(path.join(날, '검수', 'b')), false);
+    assert.deepEqual(중단.내려놓음[0]?.번호붙임, ['검수/a → a__2']);
+    assert.equal(중단.내려놓음[0].파일, 1);
+    assert.match(자동.글로(중단), /내려놓은.*1개/);
+    const 기록 = JSON.parse(fs.readFileSync(path.join(날, '_끊은연결.json'), 'utf8'));
+    assert.deepEqual(기록.map((행) => 행.자리), [path.join('검수', 'a__2', '연결')]);
+    const 다음 = 자동.돌기(방.옵션({ 실행: true }));
+    assert.equal(다음.멈춤, null);
+    assert.deepEqual(다음.내려놓기남김, []);
+    assert.equal(fs.readFileSync(path.join(날, '검수', 'b', '내용'), 'utf8'), 'b');
+    assert.equal(자동.되돌리기('검수/a', 방.옵션({ 실행: true })).이은연결, 1);
+    assert.equal(fs.readFileSync(path.join(방.임시, '검수', 'a', '연결', '원본'), 'utf8'), '밖');
+    assert.equal(fs.readFileSync(path.join(날, '검수', 'a', '내용'), 'utf8'), '먼저 있던 것');
+  } finally { 방.치우기(); }
+});
+
+test('복구 기록을 쓰지 못하면 원본 연결을 지키고 재시도에서 확정한 폴더 하나만 복구한다', { skip: !윈도우 }, (t) => {
+  const 방 = 방만들기('기록-재시도');
+  try {
+    방.문서('');
+    const 날짜 = '20261001', 원래 = path.join(방.대기, 날짜, '검수', 'a');
+    const 날 = path.join(방.먼대기, 날짜), 존재 = path.join(날, '검수', 'a');
+    const 외부 = path.join(방.방, '외부');
+    for (const p of [원래, 존재, 외부]) fs.mkdirSync(p, { recursive: true });
+    fs.writeFileSync(path.join(원래, '파일'), '새 내용');
+    fs.writeFileSync(path.join(존재, '파일'), '기존 내용');
+    fs.symlinkSync(외부, path.join(원래, '연결'), 'junction');
+    const 적을곳 = path.join(날, '_끊은연결.json');
+    const 이름바꾸기 = fs.renameSync;
+    let 막기 = true;
+    t.mock.method(fs, 'renameSync', (앞, 뒤) => {
+      if (막기 && 뒤 === 적을곳) throw Object.assign(Error('쓰기 실패'), { code: 'EACCES' });
+      return 이름바꾸기(앞, 뒤);
+    });
+    const 첫째 = 자동.돌기(방.옵션({ 실행: true }));
+    assert.ok(첫째.내려놓기남김.some((x) => x.이유.includes('쓰기 실패')));
+    assert.ok(fs.lstatSync(path.join(원래, '연결')).isSymbolicLink());
+    const 복구기록 = require('../tools/lib/tmp-내려놓기복구.cjs').기록경로(방.장부, 날);
+    assert.ok(fs.existsSync(복구기록));
+    막기 = false;
+    const 둘째 = 자동.돌기(방.옵션({ 실행: true }));
+    assert.equal(둘째.멈춤, null);
+    assert.equal(fs.existsSync(복구기록), false);
+    assert.deepEqual(fs.readdirSync(path.join(날, '검수')).sort(), ['a', 'a__2']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(적을곳)).map((x) => x.자리), [path.join('검수', 'a__2', '연결')]);
+    assert.equal(자동.되돌리기('검수/a', 방.옵션({ 실행: true })).이은연결, 1);
+  } finally { 방.치우기(); }
+});
+
+test('연결을 기록한 뒤 다른 정션이 들어오면 다음 회차도 새 정션을 그대로 둔다', { skip: !윈도우 }, (t) => {
+  const 방 = 방만들기('정션-교체-재시도');
+  try {
+    방.문서('');
+    const 날짜 = '20261002', 날 = path.join(방.먼대기, 날짜);
+    const 원래 = path.join(방.대기, 날짜, '묶음'), 연결 = path.join(원래, '연결');
+    const 첫대상 = path.join(방.방, '처음'), 새대상 = path.join(방.방, '새대상');
+    for (const p of [원래, 첫대상, 새대상]) fs.mkdirSync(p, { recursive: true });
+    fs.writeFileSync(path.join(원래, '파일'), '내용');
+    fs.symlinkSync(첫대상, 연결, 'junction');
+    const 이름바꾸기 = fs.renameSync, 적을곳 = path.join(날, '_끊은연결.json');
+    let 교체 = false;
+    t.mock.method(fs, 'renameSync', (앞, 뒤) => {
+      이름바꾸기(앞, 뒤);
+      if (뒤 === 적을곳 && !교체) {
+        교체 = true;
+        이름바꾸기(연결, path.join(방.방, '원래 정션'));
+        fs.symlinkSync(새대상, 연결, 'junction');
+      }
+    });
+    for (let 회차 = 0; 회차 < 2; 회차++) {
+      const 결과 = 자동.돌기(방.옵션({ 실행: true }));
+      assert.ok(결과.내려놓기남김.length);
+      assert.equal(fs.realpathSync(연결), 새대상);
+      assert.deepEqual(JSON.parse(fs.readFileSync(적을곳)).map((x) => x.가리킨), [fs.readlinkSync(path.join(방.방, '원래 정션'))]);
+    }
+  } finally { 방.치우기(); }
+});
+
+test('업무 자료 이름이 _이어하기.json이어도 대기 정리와 고아 이름 변경이 진행된다', { skip: !윈도우 }, () => {
+  const 방 = 방만들기('업무-메모');
+  try {
+    방.문서('');
+    const 원 = path.join(방.대기, '20261002'), 날 = path.join(방.먼대기, '20261002');
+    fs.mkdirSync(원, { recursive: true });
+    fs.mkdirSync(path.join(날, '고아.옮기는중'), { recursive: true });
+    fs.writeFileSync(path.join(원, '업무'), '옮길 메모');
+    fs.writeFileSync(path.join(날, '_이어하기.json'), '보존할 메모');
+    const 결과 = 자동.돌기(방.옵션({ 실행: true }));
+    assert.equal(결과.멈춤, null);
+    assert.equal(결과.고아이름붙임, 1);
+    assert.equal(fs.readFileSync(path.join(날, '_이어하기.json'), 'utf8'), '보존할 메모');
+    assert.equal(fs.readFileSync(path.join(날, '업무'), 'utf8'), '옮길 메모');
+  } finally { 방.치우기(); }
+});
+
+test('되돌리기는 기존 형식의 완료 연결을 복원하고 끊기 완료가 확인되지 않은 연결을 알린다', { skip: !윈도우 }, () => {
+  const 방 = 방만들기('복원-단계');
+  try {
+    const 날 = path.join(방.먼대기, '20261001'), 외부 = path.join(방.방, '외부');
+    fs.mkdirSync(path.join(날, '자료'), { recursive: true });
+    fs.mkdirSync(외부);
+    fs.writeFileSync(path.join(날, '_끊은연결.json'), JSON.stringify([
+      { 자리: path.join('자료', '기존'), 가리킨: 외부 },
+      { 자리: path.join('자료', '미확인'), 가리킨: 외부, 단계: '예정' },
+    ]));
+    const 복원 = 자동.되돌리기('자료', 방.옵션({ 실행: true }));
+    assert.equal(복원.이은연결, 1);
+    assert.deepEqual(복원.못이은연결.map((행) => 행.자리), ['미확인']);
+    assert.equal(fs.realpathSync(path.join(방.임시, '자료', '기존')), 외부);
+    assert.equal(fs.existsSync(path.join(방.임시, '자료', '미확인')), false);
+  } finally { 방.치우기(); }
+});
+
+function 완료기록실패에서복원(t, 재개) {
+  const 방 = 방만들기('완료기록-복원');
+  try {
+    방.문서('');
+    const 날짜 = '20261120', 날 = path.join(방.먼대기, 날짜), 원 = path.join(방.대기, 날짜, '자료');
+    const 외부 = path.join(방.방, '외부'), 적을곳 = path.join(날, '_끊은연결.json');
+    fs.mkdirSync(원, { recursive: true });
+    fs.mkdirSync(외부);
+    fs.writeFileSync(path.join(원, '파일'), '내용');
+    fs.writeFileSync(path.join(외부, '원본'), '그대로');
+    fs.symlinkSync(외부, path.join(원, '이음'), 'junction');
+    let 막기 = true;
+    const 이름바꾸기 = fs.renameSync;
+    t.mock.method(fs, 'renameSync', (앞, 뒤) => {
+      if (막기 && 뒤 === 적을곳 && JSON.parse(fs.readFileSync(앞)).some((행) => 행.단계 === '끊음')) {
+        throw Object.assign(Error('완료 기록 교체 실패'), { code: 'EBUSY' });
+      }
+      return 이름바꾸기(앞, 뒤);
+    });
+    const 첫회차 = 자동.돌기(방.옵션({ 실행: true }));
+    assert.ok(첫회차.내려놓기남김.some((x) => x.이유.includes('완료 기록 교체 실패')));
+    assert.equal(JSON.parse(fs.readFileSync(적을곳))[0].단계, '예정');
+    assert.equal(fs.existsSync(path.join(원, '이음')), false);
+    막기 = false;
+    if (재개 === '예약') {
+      assert.equal(자동.돌기(방.옵션({ 실행: true })).멈춤, null);
+      assert.equal(JSON.parse(fs.readFileSync(적을곳))[0].단계, '끊음');
+    }
+    const 복원 = 자동.되돌리기('자료', 방.옵션({ 실행: true }));
+    assert.equal(복원.이은연결, 1);
+    assert.equal(fs.readFileSync(path.join(방.임시, '자료', '이음', '원본'), 'utf8'), '그대로');
+  } finally { 방.치우기(); }
+}
+
+test('연결의 완료 기록 교체에 실패해도 예약에서 같은 정션을 복원한다', { skip: !윈도우 }, (t) => 완료기록실패에서복원(t, '예약'));
+test('연결의 완료 기록 교체에 실패해도 되돌리기에서 같은 정션을 복원한다', { skip: !윈도우 }, (t) => 완료기록실패에서복원(t, '되돌리기'));
 
 test('돌기 --실행: 옮기고, 정리 대기를 먼 자리로 내려놓고, 장부에 한 줄 — 연결은 끊기만 하고, 되돌리면 다시 잇는다', { skip: !윈도우 && 'robocopy는 Windows에만 있다' }, () => {
   const 방 = 방만들기('run');
