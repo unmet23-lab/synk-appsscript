@@ -272,29 +272,36 @@ test('GPT 검수 v2 GB1 · GB4: 공고에 이미 있는 「읽기 쉬움」은 �
   assert.doesNotMatch(pp,/첫 쪽만 읽고 무슨 사업인지|본체가 잰 읽기 흠|「읽기 쉬움」에는 ○를 주지 않는다/);
   const op=sc.scorePrompt({judge:sc.JUDGES[0],paragraphs,secs,criteria,reading:capped});
   assert.match(op,/첫 쪽만 읽고 무슨 사업인지/);
-  assert.match(op,/본체가 잰 읽기 흠\(사실이다\): \[.*\] 본체가 잰 읽기 흠의 숫자는 「읽기 쉬움」 항목의 한마디에만 쓴다\. 흠이 두 가지 넘으므로 「읽기 쉬움」에는 ○를 주지 않는다\./);
+  // 상한은 지시문에 적지 않는다. 심사위원은 제 판단대로 표시한다(v2r GA4 · GA22)
+  assert.match(op,/본체가 잰 읽기 흠\(사실이다\): \[.*\] 본체가 잰 읽기 흠의 숫자는 「읽기 쉬움」 항목의 한마디에만 쓴다\.\n/);
+  assert.doesNotMatch(op,/흠이 두 가지 넘으므로|「읽기 쉬움」에는 ○를 주지 않는다/);
 });
 
-test('GPT 검수 v2 GB2: 상한이 걸린 회차에 지시대로 △를 준 행도 상한이 풀린 뒤 심사위원이 준 표시까지 오른다. 저절로 오르지는 않는다', () => {
-  // 첫 심사: 앞 기록이 없고 심사위원이 지시대로 △를 줬다
-  const first=sc.checkScore(full({'읽기 쉬움':{score:2,why:'찾아 읽어야 합니다.'}}),{...ctx,reading:capped});
-  assert.deepEqual([readRow(first).score,readRow(first).capped,readRow(first).raw,readRow(first).why],[2,true,3,'찾아 읽어야 합니다.']);
+test('GPT 검수 v2 GB2 · v2r GA4 · GA22: 본체가 내린 표시만 상한 표시를 달고 상한이 풀리면 심사위원이 준 표시까지 오른다. 심사위원이 스스로 준 △는 근거 없이 오르지 않는다', () => {
+  // 첫 심사: 심사위원이 ○를 줬고 본체가 상한으로 △까지 내렸다. 그때만 상한 표시(capped, raw)를 단다
+  const first=sc.checkScore(full({'읽기 쉬움':{score:3,why:'제목만 읽어도 이어집니다.'}}),{...ctx,reading:capped});
+  assert.deepEqual([readRow(first).score,readRow(first).capped,readRow(first).raw,readRow(first).why],[2,true,3,capped.capWhy]);
   // 상한이 풀린 다시 심사: 인용이 그대로여도 심사위원이 준 ○까지 오른다
   const up=sc.checkScore(full({'읽기 쉬움':{score:3,why:'제목만 읽어도 이어집니다.'}}),{...ctx,previous:rowsOf(first),changed:new Map(),reading:lifted});
   assert.deepEqual([readRow(up).score,readRow(up).held,readRow(up).capped],[3,undefined,undefined]);
   // 상한이 풀렸어도 심사위원이 △를 주면 △다. 상한이 없으니 상한 표시도 없다
   const stay=sc.checkScore(full(),{...ctx,previous:rowsOf(first),changed:new Map(),reading:lifted});
   assert.deepEqual([readRow(stay).score,readRow(stay).capped],[2,undefined]);
-  // 이어지는 회차: 앞 표시가 상한 없는 때의 △였어도 상한이 걸린 회차에 △로 나왔으면 상한 표시를 단다
-  const plain=rowsOf(sc.checkScore(full(),ctx));
-  assert.equal(plain.find(s=>s.crit===sc.READ).capped,undefined);
-  const mid=sc.checkScore(full(),{...ctx,previous:plain,changed:new Map(),reading:capped});
-  assert.deepEqual([readRow(mid).score,readRow(mid).capped,readRow(mid).raw],[2,true,3]);
-  const after=sc.checkScore(full({'읽기 쉬움':{score:3}}),{...ctx,previous:rowsOf(mid),changed:new Map(),reading:lifted});
-  assert.equal(readRow(after).score,3);
   // 상한이 그대로인 회차에 심사위원이 ○를 주면 다시 △로 내린다
   const still=sc.checkScore(full({'읽기 쉬움':{score:3}}),{...ctx,previous:rowsOf(first),changed:new Map(),reading:capped});
   assert.deepEqual([readRow(still).score,readRow(still).capped,readRow(still).raw],[2,true,3]);
+  // v2r GA22: 상한이 걸린 첫 심사에서 심사위원이 스스로 △를 줬다. 지시문이 상한을 말하지 않으니 그 △는 심사위원의 판단이고 상한 표시가 없다
+  const own=sc.checkScore(full({'읽기 쉬움':{score:2,why:'찾아 읽어야 합니다.'}}),{...ctx,reading:capped});
+  assert.deepEqual([readRow(own).score,readRow(own).capped,readRow(own).raw,readRow(own).why],[2,undefined,undefined,'찾아 읽어야 합니다.']);
+  assert.doesNotMatch(sc.scorePrompt({judge:sc.JUDGES[0],paragraphs,secs,criteria,reading:capped}),/흠이 두 가지 넘으므로|「읽기 쉬움」에는 ○를 주지 않는다/);
+  // v2r GA4: 상한 없이 받은 △에 이어 상한이 생긴 회차에도 심사위원이 △를 줬다. raw 3을 적지 않는다
+  const plain=rowsOf(sc.checkScore(full(),ctx));
+  assert.equal(plain.find(s=>s.crit===sc.READ).capped,undefined);
+  const mid=sc.checkScore(full(),{...ctx,previous:plain,changed:new Map(),reading:capped});
+  assert.deepEqual([readRow(mid).score,readRow(mid).capped,readRow(mid).raw],[2,undefined,undefined]);
+  // 다른 곳의 읽기 흠을 고쳐 상한이 풀렸다. 손대지 않은 문장을 근거로 준 ○는 상한 해제 예외로 지나지 않고 보류한다
+  const after=sc.checkScore(full({'읽기 쉬움':{score:3}}),{...ctx,previous:rowsOf(mid),changed:new Map(),reading:lifted});
+  assert.deepEqual([readRow(after).score,readRow(after).held],[2,true]);
   // 상한이 없는 앞 △에서 상한이 없는 회차에 근거 없이 ○를 주면 그대로 보류한다(다시 심사의 약속)
   const held=sc.checkScore(full({'읽기 쉬움':{score:3}}),{...ctx,previous:plain,changed:new Map()});
   assert.deepEqual([readRow(held).score,readRow(held).held],[2,true]);

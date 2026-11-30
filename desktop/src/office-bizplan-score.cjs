@@ -117,10 +117,11 @@ function scorePrompt({judge,paragraphs,secs,criteria,rubric=rubricFor(criteria),
     '묶음: '+JSON.stringify(secs.map(s=>({sec:s.id,title:s.title}))),
   ];
   // 본체가 잰 읽기 흠은 사실이다. 그 숫자는 「읽기 쉬움」의 한마디에만 쓸 수 있다(checkScore가 그 행의 숫자 확인에만 넣는다).
-  // 지시문도 그 항목을 말한다(GPT 검수 v2 GB4). 「읽기 쉬움」이 공고의 항목이면 잰 흠을 건네지 않는다(GB1)
+  // 지시문도 그 항목을 말한다(GPT 검수 v2 GB4). 「읽기 쉬움」이 공고의 항목이면 잰 흠을 건네지 않는다(GB1).
+  // 상한은 지시문에 적지 않는다. 심사위원은 제 판단대로 표시하고, 상한보다 높은 표시만 본체가 내린다.
+  // 지시대로 준 △와 심사위원이 스스로 준 △를 가를 수 없기 때문이다(GPT 다시 검수 v2r GA4 · GA22)
   if(own&&reading&&Array.isArray(reading.facts)&&reading.facts.length)lines.push('본체가 잰 읽기 흠(사실이다): '+JSON.stringify(reading.facts)
-    +` 본체가 잰 읽기 흠의 숫자는 「${READ}」 항목의 한마디에만 쓴다.`
-    +(reading.cap<3?` 흠이 두 가지 넘으므로 「${READ}」에는 ○를 주지 않는다.`:''));
+    +` 본체가 잰 읽기 흠의 숫자는 「${READ}」 항목의 한마디에만 쓴다.`);
   if(previous){
     // changed는 바뀐 조각(「문단:조각」)의 열쇠. 지시문에는 바뀐 문단 번호만 건넨다. 앞 까닭은 건네지 않는다(설계 검토 D9)
     const keys=changed instanceof Map?[...changed.keys()]:[...(changed||[])];
@@ -178,15 +179,10 @@ function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,c
   // 본체가 잰 값이라 인용 없이도 내린다. 내린 행은 이번에 정한 것이라 인용과 보류 표시를 비운다(설계 14.8)
   const capRow=row=>{
     if(!reading||row.crit!==READ||!(reading.cap<3))return row;
-    // 상한이 걸린 회차에 상한의 표시(△)로 나온 행은 처음이든 이어지는 회차든 상한에 걸린 행이다. 심사위원은 지시대로 ○를 주지 못했다.
-    // 그래서 상한이 풀린 뒤 심사위원이 다시 준 표시까지 인용 없이 오를 수 있게 capped와 raw를 단다(GPT 검수 GA5 · v2 GB2).
-    // raw는 상한이 막은 가장 높은 표시(○)다. 앞 회차에 내려간 표시가 있으면 그 원래 표시를 잇는다. 오르는 것은 심사위원이 준 표시뿐이다(lifted).
-    // 심사위원이 상한보다 낮게 준 표시(✕)에는 달지 않는다
-    if(row.score<=reading.cap){
-      if(row.score!==reading.cap)return row;
-      const p=prev.get(READ);
-      return {...row,capped:true,raw:p&&p.capped===true&&Number(p.raw)>row.score?p.raw:3};
-    }
+    // 본체는 상한보다 높은 표시만 내리고 그때만 capped와 raw(심사위원이 준 표시)를 적는다.
+    // 심사위원이 스스로 준 △와 ✕에는 달지 않는다. 지시문이 상한을 말하지 않으니 그 표시는 심사위원의 판단이다.
+    // 앞 고침의 「상한이 걸린 회차의 △에는 늘 raw 3」은 걷었다. 상한과 무관하게 준 △가 상한이 풀린 뒤 근거 없이 ○로 오르던 길이다(GPT 다시 검수 v2r GA4 · GA22)
+    if(row.score<=reading.cap)return row;
     const {loc,held,...rest}=row;
     dropped.capped++;
     // raw는 심사위원이 준 표시다. 상한이 풀린 뒤 심사위원이 그 표시를 다시 주면 인용 없이도 돌린다(설계 검토 18)
@@ -208,7 +204,7 @@ function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,c
     const gone=typeof removed==='function'?!!removed(crit):!!removed;
     const down=!!p&&row.score<p.score&&gone;
     const touched=k>=0&&moved(crit,para,k,quote);
-    // 앞 표시가 본체의 상한으로 내려간 것이었고 이번에 심사위원이 그때의 표시(raw)까지 다시 줬으면 보류하지 않는다. 상한은 capRow가 다시 본다
+    // 앞 표시가 본체의 상한으로 내려간 것이었고 이번에 심사위원이 그때의 표시(raw) 이하로 다시 올렸으면 보류하지 않는다. 상한은 capRow가 다시 본다
     const lifted=!!p&&p.capped===true&&row.score>p.score&&row.score<=(Number(p.raw)||0);
     if(p&&p.score!==row.score&&!down&&!touched&&!lifted){
       dropped.held++;

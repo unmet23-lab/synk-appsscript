@@ -1028,8 +1028,11 @@ const judgedOf=rec=>{
   const ok=rec.judges.filter(j=>j.status==='ok'&&Array.isArray(j.scores));
   if(!ok.length)return null;
   const MK={1:'✕',2:'△',3:'○'};
+  // 본체의 「읽기 쉬움」 한마디는 짓기에 건네지 않는다. 그 한마디에는 본체가 잰 흠의 숫자가 들 수 있다. 계획서에 없는 숫자라 짓기가 받아 쓰면 그 글이 버려진다.
+  // 읽기 흠은 짓기의 읽기 기준과 읽기 검수가 따로 본다. 표시는 건넨다. 공고의 「읽기 쉬움」은 다른 항목처럼 건넨다
+  const ownRead=sc.ownRead(rec.criteria,rec.rubric);
   return rec.criteria.map(crit=>({crit,marks:ok.map(j=>MK[j.scores.find(s=>s.crit===crit)?.score]||'').filter(Boolean),
-    why:ok.map(j=>j.scores.find(s=>s.crit===crit)).filter(s=>s&&!s.held&&!s.capped&&typeof s.why==='string'&&!s.why.endsWith('까닭을 확인하지 못했습니다.')).map(s=>s.why)}));
+    why:ownRead&&crit===sc.READ?[]:ok.map(j=>j.scores.find(s=>s.crit===crit)).filter(s=>s&&!s.held&&!s.capped&&typeof s.why==='string'&&!s.why.endsWith('까닭을 확인하지 못했습니다.')).map(s=>s.why)}));
 };
 async function compose(spec,hooks,tools){
   const {store,io}=tools;
@@ -1115,7 +1118,8 @@ async function compose(spec,hooks,tools){
     }
     pages=[brief||{part:0,name:cp.BRIEF_NAME,title:cp.BRIEF_NAME,head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],empty:true,failed:true,brief:true},...pages];
     failedPages=pages.filter(p=>p.failed).length;
-    if(pages.every(p=>p.empty))return no(EMPTY_TEXT);
+    // 요약 쪽 차례가 한도 · 로그인 · CLI 문제로 멈췄으면 근거를 찾기 전에 멈춘 것이다. 그 까닭으로 끝낸다(GPT 다시 검수 v2r GA13)
+    if(pages.every(p=>p.empty))return no(stop?failText(stop):EMPTY_TEXT);
     composeStop=stop;
   }else{
     const files_=pick(paragraphs.map(p=>p.text).join('\n'),cp.LIMIT.dataChars);
@@ -1145,6 +1149,8 @@ async function compose(spec,hooks,tools){
     let answered=false;
     for(const g of todo){
       const mine=flaws.filter(x=>g.parts.has(x.part));
+      // 앞 묶음의 고침으로 이 묶음의 흠이 이미 없어졌으면 차례를 부르지 않는다. 고칠 쪽이 없는 요청이 사용량을 쓰거나 답 못 받음으로 남지 않게 한다(GPT 다시 검수 v2r GA12)
+      if(!mine.length&&!(round===1&&g.always))continue;
       // 둘째 차례부터는 잰 흠이 남은 쪽만 고칠 수 있다(설계 검토 7)
       // 제출본은 잰 흠이 있는 쪽만 고칠 수 있다. 흠 없는 쪽은 같은 묶음이어도 보이지 않고 답도 받지 않는다. 요약본의 첫 차례만 모든 쪽을 본다
       // (GPT 검수 v2 다시 보낸 B GB2: 세 쪽 묶음에서 한 쪽만 걸려도 세 쪽이 모두 수정 대상이었다)
@@ -1186,8 +1192,9 @@ async function compose(spec,hooks,tools){
   let meaning=null;
   const changed=rd.changedUnits(rawPages,pages);
   if(changed.length){
-    // 물어서 same을 받은 칸은 그때의 글까지 적어 둔다. 다시 얹은 뒤 글이 달라진 칸은 확인하지 못한 고침이다
-    const hold=new Set(),same=new Set(),keyOf=(P,c)=>c.no+'|'+c.unit+'|'+rd.unitCanon(P[c.no],c.unit);
+    // same을 받은 쪽은 그때의 쪽 글 전체(모든 칸과 빈자리)를 적어 둔다. 다시 얹은 뒤 쪽 글이 한 글자라도 다르면 확인하지 못한 고침이다.
+    // 칸의 글로 적으면 같은 쪽의 다른 칸이 검수 전 글로 돌아가 조건이 사라져도 지난다(GPT 다시 검수 v2r GA2)
+    const hold=new Set(),same=new Map();
     let asked=0;
     // 읽기 검수가 도중에 막힌 판은 뜻 확인을 부르지 않고 달라진 쪽을 모두 되돌린다(설계 7, 설계 검토 11)
     if(qaStop)for(const c of changed)hold.add(c.part);
@@ -1214,19 +1221,32 @@ async function compose(spec,hooks,tools){
         // 확인하지 못한 고침은 싣지 않는다. 막힌 차례와 아직 묻지 않은 차례의 쪽, 두 번 다 답을 못 받은 차례의 쪽을 되돌린다
         if(qaStop){for(const x of plan.slice(k))for(const a of x.asks)hold.add(a.part);break;}
         if(!back){missed++;for(const a of asks)hold.add(a.part);continue;}
-        for(const a of asks){if(back.has(a.part))hold.add(a.part);else same.add(keyOf(pages,a));}
+        for(const a of asks){if(back.has(a.part))hold.add(a.part);else same.set(a.part,rd.pageText(pages[a.no]));}
       }
     }
-    // 다시 얹으면 남은 쪽의 고침이 달라질 수 있다(쪽 사이의 숫자 규칙). 달라진 칸이 물어서 same을 받은 칸 안에 들 때까지 그 쪽도 되돌린다.
+    // 다시 얹으면 남은 쪽의 고침이 달라질 수 있다(쪽 사이의 숫자 규칙). 아래 쪽은 그 쪽도 되돌린다. 더 되돌릴 쪽이 없을 때까지 되풀이한다.
+    // - same을 받은 쪽인데 쪽 글이 그때와 다르다. 묻지 않은 쪽인데 글이 달라진 칸이 있다(v2r GA2).
+    // - 아직 달라진 쪽이 제 검수 전 쪽에 없던 숫자 열쇠를 가졌고, 그 열쇠가 되돌린 쪽의 검수 전 글에 있다.
+    //   쪽 A의 숫자를 쪽 B로 옮긴 고침에서 A만 되돌리면 그 숫자가 A에도 B에도 남는다. 옮긴 숫자는 한 덩이로 되돌린다(v2r GA1).
     // 되풀이마다 되돌릴 쪽이 늘어 쪽 수만큼이면 모든 쪽이 돌아간다
+    const noOf=new Map(rawPages.map((p,no)=>[p.part,no]));
     for(let pass=0;hold.size;pass++){
       const r=pass>rawPages.length?{pages:rawPages,flaws:firstFlaws,cut:0}:replay(hold);
       pages=r.pages;flaws=r.flaws;cutNums=r.cut;
-      const fresh=rd.changedUnits(rawPages,pages).filter(c=>!same.has(keyOf(pages,c)));
-      if(!fresh.length)break;
-      for(const c of fresh)hold.add(c.part);
+      const more=new Set(),loose=new Set(rd.changedUnits(rawPages,pages).map(c=>c.part));
+      const backKeys=new Set();for(const part of hold)for(const k of rd.pageNumKeys(rawPages[noOf.get(part)]))backKeys.add(k);
+      pages.forEach((p,no)=>{
+        if(p===rawPages[no]||hold.has(p.part))return;
+        if(same.has(p.part)?same.get(p.part)!==rd.pageText(p):loose.has(p.part)){more.add(p.part);return;}
+        const own=rd.pageNumKeys(rawPages[no]);
+        for(const k of rd.pageNumKeys(p))if(!own.has(k)&&backKeys.has(k)){more.add(p.part);return;}
+      });
+      if(!more.size)break;
+      for(const part of more)hold.add(part);
     }
     meaning={asked,held:hold.size};
+    // 뜻 확인이 되돌린 쪽은 검수 전 글이다. 그 쪽의 검수 답이 남긴 못 고친 흠(left)은 지운다(v2r GA10)
+    for(const part of hold)saidOf.delete(part);
   }
   const leftSaid=pages.flatMap(p=>saidOf.get(p.part)||[]);
   const reading=rd.report({before:firstFlaws,flaws,rounds,said:leftSaid,cut:cutNums,stop:qaStop,missed,now:measureOpts.now,meaning});
@@ -1425,4 +1445,4 @@ module.exports={id:'bizplan',name:'사업계획서',
   attach:dept=>/기획/.test(String(dept?.name||'')),
   snapshot,act,run,
   // 시험용
-  readPlan,readData,saveCopy,plannedChanges,mergeParagraphChanges,draftAnchor,draftMarkdown,CHAPTERS,LIMIT,seenOf,quoteFinder,keepSaid};
+  readPlan,readData,saveCopy,plannedChanges,mergeParagraphChanges,draftAnchor,draftMarkdown,CHAPTERS,LIMIT,seenOf,quoteFinder,keepSaid,judgedOf};

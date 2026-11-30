@@ -1710,3 +1710,34 @@ test('뜻 확인(설계 14.8 「뜻 확인 차례」): 제출본은 검수가 �
   const held=await run(4,'stronger');
   assert.deepEqual([bodyPages(held.c)[0].head,held.c.reading.polished,held.rec.kind,held.rec.reading.meaning],['단골 손님',false,'compose',{asked:1,held:1}]);
 });
+
+test('v2r GA13: 제출본의 장 쪽이 모두 비고 요약 쪽 차례가 한도 · 로그인으로 멈추면 「근거를 찾은 글이 없었습니다」가 아니라 멈춘 까닭으로 끝낸다', async () => {
+  const s=await setup();
+  const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  await call('pick-plan');await call('pick-data');
+  await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn:turnWith()});
+  assert.equal((await call('setting',{name:'use',value:'submit'})).ok,true);
+  const isBrief=schema=>{const en=schema.properties.pages.items.properties.part.enum;return en.length===1&&en[0]===0;};
+  const login=()=>{throw Object.assign(new Error('LOGIN'),{code:'LOGIN'});};
+  // 장 쪽 차례는 답했지만 근거를 찾은 글이 없어 모두 비었다. 요약 쪽 차례는 멈췄다
+  const stopAt=fail=>composeTurn(schema=>{if(isBrief(schema))fail();return composeAnswer(schema,()=>({}));});
+  const r1=await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:stopAt(limit)});
+  assert.deepEqual([r1.summary,r1.alert],['이번 주 사용량을 다 써서 계획서를 짓지 못했습니다.',true]);
+  const r2=await s.features.run({...spec(s),id:ID(3),kind:'compose'},hooks(),{providers:['codex'],turn:stopAt(login)});
+  assert.deepEqual([r2.summary,r2.alert],['로그인이 풀려 계획서를 짓지 못했습니다.',true]);
+  // 요약 쪽 차례가 답했는데도 비었으면 지금처럼 근거를 찾은 글이 없었다고 한다
+  const r3=await s.features.run({...spec(s),id:ID(4),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(schema=>composeAnswer(schema,()=>({})))});
+  assert.equal(r3.summary,'계획서를 짓지 못했습니다. 근거를 찾은 글이 없었습니다. 다시 만들어 주세요.');
+  assert.equal((await snapOf(s)).compose,null,'판을 남기지 않는다');
+});
+test('심사 까닭을 짓기에 건넬 때: 본체의 「읽기 쉬움」 한마디는 건네지 않고 표시만 건넨다. 그 한마디에는 계획서에 없는 잰 흠의 숫자가 들 수 있다. 공고의 「읽기 쉬움」은 그대로 건넨다',()=>{
+  const sc=require('../src/office-bizplan-score.cjs');
+  const criteria=[...sc.CRITERIA];
+  const rec=(rubric)=>({scale:'mark3-rubric',criteria,rubric,panel:['a'],seen:'k',seens:{},judges:[{status:'ok',scores:criteria.map(crit=>({crit,score:2,basis:[],why:crit===sc.READ?'읽기 흠이 7곳 남았습니다.':'근거가 한 곳입니다.'}))}]});
+  const own=bp.judgedOf(rec(sc.rubricFor(criteria)));
+  assert.deepEqual(own.find(x=>x.crit===sc.READ),{crit:sc.READ,marks:['△'],why:[]});
+  assert.deepEqual(own.find(x=>x.crit!==sc.READ).why,['근거가 한 곳입니다.']);
+  // 공고가 붙인 「읽기 쉬움」(채점표의 글이 본체 것이 아니다)은 다른 항목처럼 한마디를 건넨다
+  const pasted=bp.judgedOf(rec(sc.rubricFor(criteria).map(r=>r.crit===sc.READ?{...r,o:'공고가 정한 읽기 기준을 채웠다'}:r)));
+  assert.deepEqual(pasted.find(x=>x.crit===sc.READ).why,['읽기 흠이 7곳 남았습니다.']);
+});

@@ -500,8 +500,9 @@ const statusOf=(P,cites,{said=null,data=[],cell='● 완료'}={})=>cp.checkPage(
   {paragraphs:P,files:data,name:'왜 필요한가',part:'기',said},()=>{}).tables[0]?.rows[0][2];
 
 test('GPT 검수 v2 GA9 · GA10: 「비가동 중」은 가동 중이 아니고, 「검토를 마쳤습니다」 · 「검토 완료」는 예정이 아니다', () => {
-  // GA9: 낱말 앞에 한글이 붙은 「운영 · 가동 · 판매 · 서비스 중」은 받지 않는다
-  for(const [q,want] of [['생산 설비는 현재 비가동 중입니다',false],['생산 설비는 지금 가동 중입니다',true],['성북구에서 운영 중',true],['무인판매 중입니다',false]])assert.equal(cp.doneIn(q),want,q);
+  // GA9: 낱말 앞에 부정 접두가 붙은 「운영 · 가동 · 판매 · 서비스 중」은 받지 않는다.
+  // 「무인판매 중」의 「무」는 「인」을 부정한다. 판매는 하는 중이라 받는다(v2r GA6: 부정 접두만 막는다)
+  for(const [q,want] of [['생산 설비는 현재 비가동 중입니다',false],['생산 설비는 지금 가동 중입니다',true],['성북구에서 운영 중',true],['무인판매 중입니다',true]])assert.equal(cp.doneIn(q),want,q);
   // GA10: 「준비 · 검토 · 추진 · 협의 · 논의 · 구상」은 서술어 꼴일 때만 예정이다
   for(const q of ['제품의 보안 검토를 마쳤습니다','보안 검토 완료','납품 협의를 마쳤습니다','출시 준비를 끝냈습니다'])assert.equal(cp.doneIn(q),true,q);
   for(const q of ['출시를 준비하고 있습니다','출시 준비 중입니다','해외 진출을 추진합니다','보안 검토를 할 예정입니다','납품을 협의하여 정합니다','출시는 검토 단계입니다','구상 중입니다','추진해야 합니다'])
@@ -579,4 +580,58 @@ test('GPT 검수 v2 GA13 · GA15: 고치기와 검수의 답 꼴은 앞 판의 �
   assert.deepEqual(src('통계청'),['국내 반찬 시장은 3조 원입니다.','통계청',0]);
   assert.deepEqual(src('가구 조사'),['국내 반찬 시장은 3조 원입니다.',undefined,1]);
   assert.deepEqual(src('3만 원'),['국내 반찬 시장은 3조 원입니다.',undefined,1]);
+});
+
+/* ── GPT 다시 검수 bizplan-read-be-v2r-20261130 ── */
+test('v2r GA6 · GA7: 「시범운영 중」은 운영 중이고 「비가동 중」은 아니다. 「준비에 착수했습니다」는 시작했다는 말이라 끝난 일이 아니다', () => {
+  // GA6: 부정 접두(비 · 미 · 불 · 무)만 막는다. 다른 한글이 붙은 합성어는 받는다
+  for(const [q,want] of [['주문 앱은 시범운영 중입니다',true],['생산 설비는 현재 비가동 중입니다',false],['새 매장은 미운영 중입니다',false],['주문 앱은 운영 중입니다',true]])assert.equal(cp.doneIn(q),want,q);
+  const P=[{text:'주문 앱은 시범운영 중입니다.',level:null},{text:'제품 출시 준비에 착수했습니다.',level:null},{text:'제품의 보안 검토를 마쳤습니다.',level:null}];
+  assert.equal(statusOf(P,[cite('tables.0.r0',1,'주문 앱은 시범운영 중입니다')],{cell:'● 시범운영 중'}),'● 시범운영 중');
+  // GA7: 「준비 · 검토 · 추진 · 협의 · 논의 · 구상」 뒤에 「에」와 빈칸이 오면 예정이다
+  for(const q of ['제품 출시 준비에 착수했습니다','신규 메뉴는 검토에 들어갔습니다','납품 협의에 나섰습니다','해외 진출 추진에 나섰습니다'])assert.equal(cp.doneIn(q),false,q);
+  for(const q of ['제품의 보안 검토를 마쳤습니다','보안 검토 완료','납품 협의를 마쳤습니다'])assert.equal(cp.doneIn(q),true,q);
+  assert.equal(statusOf(P,[cite('tables.0.r0',2,'제품 출시 준비에 착수했습니다')],{cell:'● 출시 완료'}),'—');
+  assert.equal(statusOf(P,[cite('tables.0.r0',3,'제품의 보안 검토를 마쳤습니다')]),'● 완료');
+});
+
+test('v2r GA9 · 원문 문장 자르기: 마침표는 뒤가 빈칸이나 글 끝일 때만 문장 끝이다. 240자를 넘어 자를 때는 빈칸에 맞춰 낱말과 숫자를 자르지 않는다', () => {
+  const C=(field,n,quote)=>({field,kind:'plan',n,quote,src:''});
+  // GA9: 「A.B」의 마침표에서 끊으면 계약 주체를 가르는 글이 잘린다
+  const P=[{text:'우리 회사가 아니라 경쟁사 A.B가 납품 계약을 체결했습니다. 우리는 협의 중입니다.',level:null},{text:'첫 납품은 1.5배 늘린 양입니다. 다음 달에 보냅니다.',level:null}];
+  const out=cp.sourceSentences({cites:[C('head',1,'납품 계약을 체결했습니다'),C('lead',2,'1.5배 늘린 양입니다')]},{paragraphs:P,files:[]});
+  assert.deepEqual(out.map(x=>x.text),['우리 회사가 아니라 경쟁사 A.B가 납품 계약을 체결했습니다.','첫 납품은 1.5배 늘린 양입니다.']);
+  // 자르기: 지어낸 긴 문장. 날짜와 금액이 이어져 있어 글자 수로만 자르면 「5년 10월」처럼 숫자 가운데에서 끊긴다
+  const unit='2025년 10월에 동네 식당 12곳과 도시락 3,400개를 나눴고 ';
+  const long=unit.repeat(7)+'지역 업체와 납품 계약을 협의하고 '+unit.repeat(7)+'다음 달에도 이어 갑니다.';
+  assert.ok(long.length>480);
+  const words=new Set(long.split(' '));
+  for(const q of ['지역 업체와 납품 계약을 협의하고','업체와 납품 계약을','계약을 협의하고 2025년']){
+    const t=cp.sourceSentences({cites:[C('body.0',1,q)]},{paragraphs:[{text:long,level:null}],files:[]})[0].text;
+    assert.ok(t.length<=240&&t.length>=200&&t.includes(q),q+' → '+t);
+    // 자른 끝은 낱말의 처음과 끝이다. 글의 낱말 하나하나가 원문의 낱말이다(「5년」, 「400개를」 같은 조각이 없다)
+    assert.deepEqual(t.split(' ').filter(w=>!words.has(w)),[],t);
+  }
+});
+
+test('v2r GA18: 줄 수가 달라진 표에서는 앞 판의 줄 인용이 제 줄을 따라간다. 줄 수가 같은 채 칸 글만 고친 줄은 인용을 지킨다', () => {
+  const P=[{text:'접수는 10건이고 검수는 15건이며 정산은 20건입니다.',level:null}];
+  const T3={caption:'',cols:['단계','건수'],rows:[['접수','10건'],['검수','15건'],['정산','20건']]};
+  const R0=cite('tables.0.r0',1,'접수는 10건이고'),R1=cite('tables.0.r1',1,'검수는 15건이며'),R2=cite('tables.0.r2',1,'정산은 20건입니다');
+  const O=cp.checkPage({...blank(1),head:'세 단계가 밀립니다.',tables:[T3],cites:[cite('head',1,'접수는 10건이고 검수는 15건이며 정산은 20건입니다'),R0,R1,R2]},
+    {submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
+  assert.deepEqual([O.tables,O.cites.map(c=>c.field)],[[T3],['head','tables.0.r0','tables.0.r1','tables.0.r2']]);
+  const rows=r=>r.pages[0].cites.filter(c=>/^tables\.0\.r\d$/.test(c.field)).map(c=>[c.field,c.quote]).sort();
+  // 가운데 줄을 지우고 옛 r1 인용(검수)을 남긴 답. 그 인용은 버리고, 당겨진 셋째 줄은 제 옛 인용(정산)을 r1에서 갖는다
+  const two={...T3,rows:[T3.rows[0],T3.rows[2]]};
+  const del=sub(O,{...blank(1),head:O.head,tables:[two],cites:[O.cites[0],R0,R1]},P);
+  assert.deepEqual([del.pages[0].tables,rows(del)],[[two],[['tables.0.r0','접수는 10건이고'],['tables.0.r1','정산은 20건입니다']]]);
+  // 열을 더하면서 가운데 줄을 지운 답도 남은 줄이 옛 칸 글을 다 가지면 제 옛 인용을 따라간다
+  const wide={caption:'',cols:['단계','건수','해법'],rows:[['접수','10건','온라인 접수'],['정산','20건','자동 정산']]};
+  const w=sub(O,{...blank(1),head:O.head,tables:[wide],cites:[O.cites[0],R0,R1]},P);
+  assert.deepEqual([w.pages[0].tables,rows(w)],[[wide],[['tables.0.r0','접수는 10건이고'],['tables.0.r1','정산은 20건입니다']]]);
+  // 줄 수가 같은 채 둘째 줄의 칸 글만 고친 답: 번호로 잇는다(제자리에서 고친 줄)
+  const edited={...T3,rows:[T3.rows[0],['검수','15건 밀림'],T3.rows[2]]};
+  const e=sub(O,{...blank(1),head:O.head,tables:[edited],cites:[O.cites[0],R0,R1,R2]},P);
+  assert.deepEqual([e.pages[0].tables,rows(e)],[[edited],[['tables.0.r0','접수는 10건이고'],['tables.0.r1','검수는 15건이며'],['tables.0.r2','정산은 20건입니다']]]);
 });
