@@ -13,6 +13,11 @@
  *     --답 <파일>  AI를 부르지 않고 받은 답 파일(JSON 글)로 바꾸기 · 넣기만 한다(시험 · 다시 넣기).
  * 끝줄에 요약 JSON 한 줄을 찍는다 — tools/수집/돌리기.js가 읽는다.
  * 끝 코드: 0 받음(0건 포함) · 1 답이 꼴이 아님 · 2 오류 · 3 부르지 못함(로그인 · 한도 · 설치).
+ *   시간 넘김 · 빈 답처럼 다시 부르면 될 수 있는 실패는 2다. 돌리기.js가 30분 뒤 한 번 더 돈다(2026-11-30).
+ *   3은 회차를 닫는다. 한도는 다음 회차에 풀리고, 로그인 · 설치는 유호님 손이 필요해 텔레그램으로 알린다.
+ * Gemini(agy -p)는 파일 도구가 막혀 있다. ReadFile을 부르면 「soft-denying tool confirmation」으로 빈 답이 된다(11-30 20:05).
+ *   그래서 요청문 앞에 웹 도구만 쓰라는 줄을 붙인다. 한 회차는 도구 140번 넘게 부르며 26분쯤 걸려(11-29) 40분 한도에 두 번 잘렸다.
+ *   목록.json이 Gemini에 --시간분 70을 준다.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -29,7 +34,9 @@ const 누가들 = Object.freeze({
 });
 const 기본보관함 = path.join(os.homedir(), 'Documents', 'SYNK-보관함', '지원사업');
 const 한도말 = /usage limit|rate limit|quota|resource_exhausted|429|한도|credit balance/i;
-const 로그인말 = /not logged in|login required|please log ?in|unauthori[sz]ed|401|authenticate/i;
+// agy는 로그인이 풀리면 「authentication failed or timed out」을 낸다(11-27). 옛 꼴 「authenticate」는 이 말을 못 잡아 「실패」로 적었다.
+const 로그인말 = /not logged in|login required|please log ?in|unauthori[sz]ed|401|authenticat/i;
+const 제미나이머리 = '이 실행에서는 웹 검색과 웹 페이지 읽기 도구만 쓸 수 있다. ReadFile 같은 파일 도구와 명령 실행은 막혀 있어서, 부르면 답이 비어 끝난다. 웹 주소도 파일 도구로 열지 않는다.\n\n';
 
 const 서울 = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString();
 const 글 = (v, n = 220) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -175,7 +182,7 @@ async function 부르기(누가, 글내용, 시간ms) {
     } else if (누가 === 'gemini') {
       const exe = process.env.SYNK_AGY_BIN || [path.join(os.homedir(), 'AppData', 'Local', 'agy', 'bin', 'agy.exe')].find((p) => fs.existsSync(p)) || 'agy';
       const 초 = Math.max(60, Math.floor(시간ms / 1000) - 30);
-      r = await 돌리기(exe, ['-p', 글내용, '--model', 누가들.gemini.모델, '--sandbox', '--disable-slash-commands', '--output-format', 'json', '--print-timeout', `${초}s`],
+      r = await 돌리기(exe, ['-p', 제미나이머리 + 글내용, '--model', 누가들.gemini.모델, '--sandbox', '--disable-slash-commands', '--output-format', 'json', '--print-timeout', `${초}s`],
         { cwd: 방, env: { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, 시간ms });
       let j = null;
       try { j = JSON.parse(r.out.trim().split(/\r?\n/).filter(Boolean).pop() || ''); } catch { /* 아래에서 실패로 */ }
@@ -192,6 +199,9 @@ async function 부르기(누가, 글내용, 시간ms) {
     try { fs.rmSync(방, { recursive: true, force: true }); } catch { /* 남겨도 된다 */ }
   }
 }
+
+/** 막힘 → 끝 코드. 한도 · 로그인 · 설치는 3(회차를 닫는다), 시간 넘김 · 빈 답 같은 「실패」는 2(돌리기.js가 30분 뒤 한 번 더). */
+const 막힘코드 = (막힘) => (['한도', '로그인', '설치'].includes(막힘) ? 3 : 2);
 
 /** 지금 공모 지도에 실릴 공고 수 — 넣기 전후를 견줘 새 공고 수를 센다. */
 function 지도공고수(보관함) {
@@ -213,7 +223,7 @@ async function main(argv) {
   else {
     const r = await 부르기(o.누가, 요청, o.시간분 * 60_000);
     초 = r.초 || 0;
-    if (r.막힘) { console.log(`${누가들[o.누가].이름}: 못 부름(${r.막힘}) — ${r.까닭}`); console.log(JSON.stringify({ ...요약, 결과: '못 부름', 막힘: r.막힘, 까닭: r.까닭, 걸린초: 초 })); return 3; }
+    if (r.막힘) { console.log(`${누가들[o.누가].이름}: 못 부름(${r.막힘}) — ${r.까닭}`); console.log(JSON.stringify({ ...요약, 결과: '못 부름', 막힘: r.막힘, 까닭: r.까닭, 걸린초: 초 })); return 막힘코드(r.막힘); }
     답글 = r.답글;
   }
   const 날 = 서울(지금);
@@ -236,4 +246,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); console.log(JSON.stringify({ 결과: '오류', 까닭: 글(e.message, 200) })); process.exitCode = 2; });
 
-module.exports = { 인자, 이미아는공고, 프롬프트, JSON꺼내기, 보고서로, 누가들 };
+module.exports = { 인자, 이미아는공고, 프롬프트, JSON꺼내기, 보고서로, 누가들, 막힘코드, 로그인말, 제미나이머리 };
