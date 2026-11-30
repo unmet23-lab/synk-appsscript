@@ -1,0 +1,85 @@
+{
+ "schemaVersion": "1",
+ "ok": true,
+ "data": {
+  "consumptionSubject": {
+   "kind": "personal",
+   "userId": "7635885049866896404"
+  },
+  "node": {
+   "nodeId": "node_z2kmr8pg7d",
+   "type": "image",
+   "title": "인물_도윤",
+   "tags": [],
+   "status": "empty",
+   "upstreamNodeIds": [],
+   "downstreamNodeIds": [],
+   "executionDependencyNodeIds": [],
+   "resources": [],
+   "generation": {
+    "mode": "t2i",
+    "prompt": "A cinematic film still portrait, shot on an ARRI Alexa 35 with an 85mm lens.\nWHO: Doyun is 34 years old - a mature adult Korean man. Short black hair, a lean jaw, light stubble; real skin texture with visible pores, unretouched. A charcoal wool suit, a white shirt with the tie pulled loose. Moles: no visible moles or beauty marks.\nMOMENT: He stands still on a quiet grey city sidewalk and looks just past the camera with a calm, tired face, lips closed.\nFRAME: Chest-up, three-quarter view toward the left of the frame, his face filling about 30% of the frame width, the background soft and out of focus.\nLIGHT: Overcast winter morning, soft diffuse light from the white sky above and slightly to his right.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nNOT: He is the only person in the photo. No text, letters, logos or watermark anywhere.",
+    "model": "seedream_5.5",
+    "ratio": "3:4",
+    "resolution": "1.5K",
+    "outputCount": 1,
+    "references": [],
+    "promptParts": [
+     {
+      "kind": "text",
+      "text": "A cinematic film still portrait, shot on an ARRI Alexa 35 with an 85mm lens.\nWHO: Doyun is 34 years old - a mature adult Korean man. Short black hair, a lean jaw, light stubble; real skin texture with visible pores, unretouched. A charcoal wool suit, a white shirt with the tie pulled loose. Moles: no visible moles or beauty marks.\nMOMENT: He stands still on a quiet grey city sidewalk and looks just past the camera with a calm, tired face, lips closed.\nFRAME: Chest-up, three-quarter view toward the left of the frame, his face filling about 30% of the frame width, the background soft and out of focus.\nLIGHT: Overcast winter morning, soft diffuse light from the white sky above and slightly to his right.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nNOT: He is the only person in the photo. No text, letters, logos or watermark anywhere."
+     }
+    ],
+    "writebackSupported": true,
+    "writebackBlockers": []
+   },
+   "layout": {
+    "x": 19200.001999999997,
+    "y": 2497.7780000000002,
+    "width": 320,
+    "height": 426.667
+   },
+   "resourceObservedAtMs": 1796008105328
+  },
+  "mutation": {
+   "action": "create",
+   "savedDraftVersion": 508,
+   "effectiveGeneration": {
+    "mode": "t2i",
+    "model": "5.5",
+    "ratio": "3:4",
+    "resolution": "1.5K",
+    "outputCount": 1
+   },
+   "generationDiff": [
+    {
+     "fieldPath": "params.resolution",
+     "from": "1K",
+     "to": "1.5K"
+    }
+   ]
+  },
+  "quote": {
+   "maxCredits": 6,
+   "draftVersion": 508,
+   "confirmable": true,
+   "confirmationRequired": false
+  },
+  "approval": {
+   "creditCeiling": 6
+  },
+  "submission": {
+   "submitId": "f886bf45-654b-488d-b8fa-d1c6250223cc",
+   "state": "succeeded",
+   "resources": [
+    {
+     "resourceId": "f8b9ad9b-5432-4deb-a362-f704b8f3fbca",
+     "state": "succeeded"
+    }
+   ]
+  }
+ },
+ "meta": {
+  "requestId": "202611301108517A2B7365FA8607A09C55"
+ }
+}

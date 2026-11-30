@@ -1,0 +1,108 @@
+{
+ "schemaVersion": "1",
+ "ok": true,
+ "data": {
+  "consumptionSubject": {
+   "kind": "personal",
+   "userId": "7635885049866896404"
+  },
+  "node": {
+   "nodeId": "node_gcq6cw181g",
+   "type": "image",
+   "title": "C1",
+   "tags": [],
+   "status": "empty",
+   "upstreamNodeIds": [],
+   "downstreamNodeIds": [],
+   "executionDependencyNodeIds": [],
+   "resources": [],
+   "generation": {
+    "mode": "i2i",
+    "prompt": "A cinematic 16:9 film still from a Korean brand film, shot on an ARRI Alexa 35.\nSETTING: A wide ridge of tall silver eulalia grass on a Korean mountainside, layered blue mountain ranges far behind, a small herd of deer running through the grass ahead toward the right edge of the frame.\nLIGHT: Golden hour. The low sun sits behind the subject near the left edge of the frame: warm amber backlight rims hair and grass tips, the far mountains are hazy blue, long soft shadows fall toward the camera.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to charcoal and slate-grey coats, pale grey concrete and glass, with low warm amber sunlight as the only strong colour.\nWHO: Doyun is 34 years old - a mature adult Korean man. Short black hair, a lean jaw, light stubble; real skin texture with visible pores, unretouched. A rough brown deer-hide tunic belted with cord, bare forearms, a wooden spear with a stone tip in his right hand. Moles: no visible moles or beauty marks.\nMOMENT: Mid-stride sprint toward the right edge of the frame: his left foot pushes off the ground, his body leans forward, the spear held low in his right hand, his eyes fixed on the deer ahead. {{res:cb8398c8-8fa9-4f81-8ce6-50071ffbf746}} is the face reference for Doyun: keep exactly the same face, hair and stubble as {{res:cb8398c8-8fa9-4f81-8ce6-50071ffbf746}}.\nFRAME: Wide low side view from knee height, he is small at the left third of the frame, running toward the right edge, the deer herd blurred ahead at the right third, tall silver grass in the foreground slightly out of focus. Shot with a 35mm lens.\nNOT: He is the only person in the photo; there are no mammoths, only deer. No text, letters, logos or watermark anywhere.",
+    "model": "seedream_5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 1,
+    "references": [
+     {
+      "kind": "resource",
+      "id": "cb8398c8-8fa9-4f81-8ce6-50071ffbf746",
+      "type": "image",
+      "writebackSupported": true
+     }
+    ],
+    "promptParts": [
+     {
+      "kind": "text",
+      "text": "A cinematic 16:9 film still from a Korean brand film, shot on an ARRI Alexa 35.\nSETTING: A wide ridge of tall silver eulalia grass on a Korean mountainside, layered blue mountain ranges far behind, a small herd of deer running through the grass ahead toward the right edge of the frame.\nLIGHT: Golden hour. The low sun sits behind the subject near the left edge of the frame: warm amber backlight rims hair and grass tips, the far mountains are hazy blue, long soft shadows fall toward the camera.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to charcoal and slate-grey coats, pale grey concrete and glass, with low warm amber sunlight as the only strong colour.\nWHO: Doyun is 34 years old - a mature adult Korean man. Short black hair, a lean jaw, light stubble; real skin texture with visible pores, unretouched. A rough brown deer-hide tunic belted with cord, bare forearms, a wooden spear with a stone tip in his right hand. Moles: no visible moles or beauty marks.\nMOMENT: Mid-stride sprint toward the right edge of the frame: his left foot pushes off the ground, his body leans forward, the spear held low in his right hand, his eyes fixed on the deer ahead. "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": " is the face reference for Doyun: keep exactly the same face, hair and stubble as "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ".\nFRAME: Wide low side view from knee height, he is small at the left third of the frame, running toward the right edge, the deer herd blurred ahead at the right third, tall silver grass in the foreground slightly out of focus. Shot with a 35mm lens.\nNOT: He is the only person in the photo; there are no mammoths, only deer. No text, letters, logos or watermark anywhere."
+     }
+    ],
+    "writebackSupported": true,
+    "writebackBlockers": []
+   },
+   "layout": {
+    "x": 19200.001999999997,
+    "y": 3404.445,
+    "width": 568.889,
+    "height": 320
+   },
+   "resourceObservedAtMs": 1796008228163
+  },
+  "mutation": {
+   "action": "create",
+   "savedDraftVersion": 511,
+   "effectiveGeneration": {
+    "mode": "i2i",
+    "model": "5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 1
+   },
+   "generationDiff": [
+    {
+     "fieldPath": "params.resolution",
+     "from": "1K",
+     "to": "1.5K"
+    }
+   ]
+  },
+  "quote": {
+   "maxCredits": 6,
+   "draftVersion": 511,
+   "confirmable": true,
+   "confirmationRequired": false
+  },
+  "approval": {
+   "creditCeiling": 6
+  },
+  "submission": {
+   "submitId": "cab5be19-0fdf-46e8-be73-89affac48023",
+   "state": "succeeded",
+   "resources": [
+    {
+     "resourceId": "959e9630-f9ac-41c9-aa35-11c64b6f329c",
+     "state": "succeeded"
+    }
+   ]
+  }
+ },
+ "meta": {
+  "requestId": "20261130111104C5950BC322ED735B9402"
+ }
+}

@@ -1,0 +1,85 @@
+{
+ "schemaVersion": "1",
+ "ok": true,
+ "data": {
+  "consumptionSubject": {
+   "kind": "personal",
+   "userId": "7635885049866896404"
+  },
+  "node": {
+   "nodeId": "node_ktdyd1bsvz",
+   "type": "image",
+   "title": "C4",
+   "tags": [],
+   "status": "empty",
+   "upstreamNodeIds": [],
+   "downstreamNodeIds": [],
+   "executionDependencyNodeIds": [],
+   "resources": [],
+   "generation": {
+    "mode": "t2i",
+    "prompt": "A cinematic 16:9 film still from a Korean brand film, shot on an ARRI Alexa 35.\nSETTING: A wide pedestrian crosswalk and sidewalk on Sejong-daero in central Seoul: glass office towers on both sides, a blue city bus at the curb, a thick crowd of commuters in dark coats flowing in both directions.\nLIGHT: Overcast winter morning. The white cloud sky above is the only light: soft diffuse light falls from above, no direct sun, grey concrete and glass, colours drained toward grey, soft shadows under the feet.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to charcoal and slate-grey coats, pale grey concrete and glass, with low warm amber sunlight as the only strong colour.\nWHO: Doyun is 34 years old - a mature adult Korean man. Short black hair, a lean jaw, light stubble; real skin texture with visible pores, unretouched. A charcoal wool suit, a white shirt with the tie pulled loose. Moles: no visible moles or beauty marks. Seoul office commuters, mature adults aged 25 to 60 in dark winter coats, always seen at a distance or softened by motion, faces never sharp; real skin texture, unretouched. Dark navy, black and grey winter coats.\nMOMENT: His black leather shoe hits a white crosswalk stripe mid-run, heel lifted, moving toward the right edge of the frame, while several other people's shoes around it walk at an ordinary pace.\nFRAME: A macro shot with the camera lying on the asphalt 20 centimetres high: the frame shows only shoes and ankles up to mid-shin; the top edge of the frame cuts every person below the knee; his black shoe is sharp in the centre-left of the frame, the other walking shoes soft, white crosswalk stripes running across the frame. Shot with a 50mm lens.\nPROPS: His shoe belongs to the man carrying this, just above the frame: A slim black leather briefcase with one silver clasp and a short top handle. In the street: A long blue Seoul city bus with a white roof line, a row of side windows and a blank destination sign.\nNOT: The sky is a flat white overcast with no sun anywhere: no sunbeams, no golden light, no lens flare. Only feet, shoes and lower legs are visible, no faces. No text, letters, logos or watermark anywhere.",
+    "model": "seedream_5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 1,
+    "references": [],
+    "promptParts": [
+     {
+      "kind": "text",
+      "text": "A cinematic 16:9 film still from a Korean brand film, shot on an ARRI Alexa 35.\nSETTING: A wide pedestrian crosswalk and sidewalk on Sejong-daero in central Seoul: glass office towers on both sides, a blue city bus at the curb, a thick crowd of commuters in dark coats flowing in both directions.\nLIGHT: Overcast winter morning. The white cloud sky above is the only light: soft diffuse light falls from above, no direct sun, grey concrete and glass, colours drained toward grey, soft shadows under the feet.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to charcoal and slate-grey coats, pale grey concrete and glass, with low warm amber sunlight as the only strong colour.\nWHO: Doyun is 34 years old - a mature adult Korean man. Short black hair, a lean jaw, light stubble; real skin texture with visible pores, unretouched. A charcoal wool suit, a white shirt with the tie pulled loose. Moles: no visible moles or beauty marks. Seoul office commuters, mature adults aged 25 to 60 in dark winter coats, always seen at a distance or softened by motion, faces never sharp; real skin texture, unretouched. Dark navy, black and grey winter coats.\nMOMENT: His black leather shoe hits a white crosswalk stripe mid-run, heel lifted, moving toward the right edge of the frame, while several other people's shoes around it walk at an ordinary pace.\nFRAME: A macro shot with the camera lying on the asphalt 20 centimetres high: the frame shows only shoes and ankles up to mid-shin; the top edge of the frame cuts every person below the knee; his black shoe is sharp in the centre-left of the frame, the other walking shoes soft, white crosswalk stripes running across the frame. Shot with a 50mm lens.\nPROPS: His shoe belongs to the man carrying this, just above the frame: A slim black leather briefcase with one silver clasp and a short top handle. In the street: A long blue Seoul city bus with a white roof line, a row of side windows and a blank destination sign.\nNOT: The sky is a flat white overcast with no sun anywhere: no sunbeams, no golden light, no lens flare. Only feet, shoes and lower legs are visible, no faces. No text, letters, logos or watermark anywhere."
+     }
+    ],
+    "writebackSupported": true,
+    "writebackBlockers": []
+   },
+   "layout": {
+    "x": 20657.779999999995,
+    "y": 1200,
+    "width": 568.889,
+    "height": 320
+   },
+   "resourceObservedAtMs": 1796008495826
+  },
+  "mutation": {
+   "action": "create",
+   "savedDraftVersion": 541,
+   "effectiveGeneration": {
+    "mode": "t2i",
+    "model": "5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 1
+   },
+   "generationDiff": [
+    {
+     "fieldPath": "params.resolution",
+     "from": "1K",
+     "to": "1.5K"
+    }
+   ]
+  },
+  "quote": {
+   "maxCredits": 6,
+   "draftVersion": 541,
+   "confirmable": true,
+   "confirmationRequired": false
+  },
+  "approval": {
+   "creditCeiling": 6
+  },
+  "submission": {
+   "submitId": "f9e54475-2951-48bb-a473-3fc8150b8ff4",
+   "state": "succeeded",
+   "resources": [
+    {
+     "resourceId": "e37f9460-85ca-4364-ada5-0912f3714423",
+     "state": "succeeded"
+    }
+   ]
+  }
+ },
+ "meta": {
+  "requestId": "202611301115314A6BD56D9BA9C61C7FED"
+ }
+}

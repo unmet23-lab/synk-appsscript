@@ -1,0 +1,108 @@
+{
+ "schemaVersion": "1",
+ "ok": true,
+ "data": {
+  "consumptionSubject": {
+   "kind": "personal",
+   "userId": "7635885049866896404"
+  },
+  "node": {
+   "nodeId": "node_89hhzkbkgk",
+   "type": "image",
+   "title": "C3",
+   "tags": [],
+   "status": "empty",
+   "upstreamNodeIds": [],
+   "downstreamNodeIds": [],
+   "executionDependencyNodeIds": [],
+   "resources": [],
+   "generation": {
+    "mode": "i2i",
+    "prompt": "A cinematic 16:9 film still from a Korean brand film, shot on an ARRI Alexa 35.\nSETTING: A wide pedestrian crosswalk and sidewalk on Sejong-daero in central Seoul: glass office towers on both sides, a blue city bus at the curb, a thick crowd of commuters in dark coats flowing in both directions.\nLIGHT: Overcast winter morning. The white cloud sky above is the only light: soft diffuse light falls from above, no direct sun, grey concrete and glass, colours drained toward grey, soft shadows under the feet.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to charcoal and slate-grey coats, pale grey concrete and glass, with low warm amber sunlight as the only strong colour.\nWHO: Doyun is 34 years old - a mature adult Korean man. Short black hair, a lean jaw, light stubble; real skin texture with visible pores, unretouched. A charcoal wool suit, a white shirt with the tie pulled loose. Moles: no visible moles or beauty marks. Seoul office commuters, mature adults aged 25 to 60 in dark winter coats, always seen at a distance or softened by motion, faces never sharp; real skin texture, unretouched. Dark navy, black and grey winter coats.\nMOMENT: Running at full speed toward the right edge of the frame along the sidewalk, side profile, the same stride as a sprinter: brows pinched, mouth open on a hard breath, the briefcase swinging in his right hand. {{res:59a7c5dd-798e-497f-b272-b29344ea2d66}} is the face reference for Doyun: keep exactly the same face, hair and stubble as {{res:59a7c5dd-798e-497f-b272-b29344ea2d66}}.\nFRAME: Waist-up side profile, his face at 40% of the frame width from the left edge of the frame, facing the right edge of the frame; a blue city bus passes behind him slightly blurred; commuters blurred in the foreground and background. Shot with a 50mm lens.\nPROPS: In his right hand: A slim black leather briefcase with one silver clasp and a short top handle. In the street: A long blue Seoul city bus with a white roof line, a row of side windows and a blank destination sign.\nNOT: The sky is a flat white overcast with no sun anywhere: no sunbeams, no golden light, no lens flare.  No text, letters, logos or watermark anywhere.",
+    "model": "seedream_5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 1,
+    "references": [
+     {
+      "kind": "resource",
+      "id": "59a7c5dd-798e-497f-b272-b29344ea2d66",
+      "type": "image",
+      "writebackSupported": true
+     }
+    ],
+    "promptParts": [
+     {
+      "kind": "text",
+      "text": "A cinematic 16:9 film still from a Korean brand film, shot on an ARRI Alexa 35.\nSETTING: A wide pedestrian crosswalk and sidewalk on Sejong-daero in central Seoul: glass office towers on both sides, a blue city bus at the curb, a thick crowd of commuters in dark coats flowing in both directions.\nLIGHT: Overcast winter morning. The white cloud sky above is the only light: soft diffuse light falls from above, no direct sun, grey concrete and glass, colours drained toward grey, soft shadows under the feet.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to charcoal and slate-grey coats, pale grey concrete and glass, with low warm amber sunlight as the only strong colour.\nWHO: Doyun is 34 years old - a mature adult Korean man. Short black hair, a lean jaw, light stubble; real skin texture with visible pores, unretouched. A charcoal wool suit, a white shirt with the tie pulled loose. Moles: no visible moles or beauty marks. Seoul office commuters, mature adults aged 25 to 60 in dark winter coats, always seen at a distance or softened by motion, faces never sharp; real skin texture, unretouched. Dark navy, black and grey winter coats.\nMOMENT: Running at full speed toward the right edge of the frame along the sidewalk, side profile, the same stride as a sprinter: brows pinched, mouth open on a hard breath, the briefcase swinging in his right hand. "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": " is the face reference for Doyun: keep exactly the same face, hair and stubble as "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ".\nFRAME: Waist-up side profile, his face at 40% of the frame width from the left edge of the frame, facing the right edge of the frame; a blue city bus passes behind him slightly blurred; commuters blurred in the foreground and background. Shot with a 50mm lens.\nPROPS: In his right hand: A slim black leather briefcase with one silver clasp and a short top handle. In the street: A long blue Seoul city bus with a white roof line, a row of side windows and a blank destination sign.\nNOT: The sky is a flat white overcast with no sun anywhere: no sunbeams, no golden light, no lens flare.  No text, letters, logos or watermark anywhere."
+     }
+    ],
+    "writebackSupported": true,
+    "writebackBlockers": []
+   },
+   "layout": {
+    "x": 20657.779999999995,
+    "y": 800,
+    "width": 568.889,
+    "height": 320
+   },
+   "resourceObservedAtMs": 1796008475876
+  },
+  "mutation": {
+   "action": "create",
+   "savedDraftVersion": 539,
+   "effectiveGeneration": {
+    "mode": "i2i",
+    "model": "5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 1
+   },
+   "generationDiff": [
+    {
+     "fieldPath": "params.resolution",
+     "from": "1K",
+     "to": "1.5K"
+    }
+   ]
+  },
+  "quote": {
+   "maxCredits": 6,
+   "draftVersion": 539,
+   "confirmable": true,
+   "confirmationRequired": false
+  },
+  "approval": {
+   "creditCeiling": 6
+  },
+  "submission": {
+   "submitId": "e4a0d514-eee4-4af8-84ed-026af08f402f",
+   "state": "succeeded",
+   "resources": [
+    {
+     "resourceId": "14193659-17f7-4fd6-81a5-d719c8c26723",
+     "state": "succeeded"
+    }
+   ]
+  }
+ },
+ "meta": {
+  "requestId": "202611301115111B5DB6560A84094512C7"
+ }
+}

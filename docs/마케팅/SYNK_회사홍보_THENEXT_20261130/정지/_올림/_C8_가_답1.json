@@ -1,0 +1,122 @@
+{
+ "schemaVersion": "1",
+ "ok": true,
+ "data": {
+  "consumptionSubject": {
+   "kind": "personal",
+   "userId": "7635885049866896404"
+  },
+  "node": {
+   "nodeId": "node_fenwxvcrmw",
+   "type": "image",
+   "title": "C8_가",
+   "tags": [],
+   "status": "empty",
+   "upstreamNodeIds": [],
+   "downstreamNodeIds": [],
+   "executionDependencyNodeIds": [],
+   "resources": [],
+   "generation": {
+    "mode": "i2i",
+    "prompt": "A cinematic 16:9 film still from a Korean brand film, shot on an ARRI Alexa 35.\nSETTING: A wide pedestrian crosswalk and sidewalk on Sejong-daero in central Seoul: glass office towers on both sides, a blue city bus at the curb, a thick crowd of commuters in dark coats flowing in both directions.\nLIGHT: The same winter morning as the cloud breaks: low warm sunlight enters from the left edge of the frame between the towers, a warm band of light falls across the crosswalk, surfaces turned toward it glow amber, clean long shadows fall toward the right edge of the frame.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to charcoal and slate-grey coats, pale grey concrete and glass, with low warm amber sunlight as the only strong colour.\nWHO: Doyun is 34 years old - a mature adult Korean man. Short black hair, a lean jaw, light stubble; real skin texture with visible pores, unretouched. A charcoal wool suit, a white shirt with the tie pulled loose. Moles: no visible moles or beauty marks. Seoul office commuters, mature adults aged 25 to 60 in dark winter coats, always seen at a distance or softened by motion, faces never sharp; real skin texture, unretouched. Dark navy, black and grey winter coats.\nMOMENT: He has stopped on the pavement at the edge of the crosswalk, side view facing the right edge of the frame, while commuters keep crossing past him toward the right edge. {{res:6cb8d8ff-c29c-4a87-98d8-ba89aec2b909}} is the face reference for Doyun: keep exactly the same face, hair and stubble as {{res:6cb8d8ff-c29c-4a87-98d8-ba89aec2b909}}. A small round character the size of a football rolls on the pavement a step in front of his shoes toward the right edge of the frame: a smooth satin-black sphere with two small soft white dot eyes that follow the curve of the sphere, a faint warm rim light from the low sun behind it and a soft contact shadow, simple and cartoon-like as in {{res:b976686f-7a2d-4475-9646-72ba62049cd7}}. His head is tilted down and his eyes look straight at the sphere at his feet; his grip on the briefcase has loosened. The bus stands still at the far kerb behind the white stop line, parallel to the crosswalk; nobody walks directly in front of it; each adult's head reaches only the lower edge of the bus side windows. The commuters cross at different paces and spacings, a few looking at phones.\nFRAME: Wide side view at eye level; he stands at the left third of the frame, full body, the crosswalk and the towers filling the two thirds toward the right edge of the frame. Shot with a 35mm lens.\nPROPS: On top of the black sphere: A slim black leather briefcase with one silver clasp and a short top handle. In the street: A long blue Seoul city bus with a white roof line, a row of side windows and a blank destination sign.\nNOT: There is exactly one sphere in the whole picture. The sphere is matte satin black, not metallic, with only two dot eyes and no mouth; nothing rests on top of it; no breath vapour. No text, letters, logos or watermark anywhere.",
+    "model": "seedream_5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 1,
+    "references": [
+     {
+      "kind": "resource",
+      "id": "6cb8d8ff-c29c-4a87-98d8-ba89aec2b909",
+      "type": "image",
+      "writebackSupported": true
+     },
+     {
+      "kind": "resource",
+      "id": "b976686f-7a2d-4475-9646-72ba62049cd7",
+      "type": "image",
+      "writebackSupported": true
+     }
+    ],
+    "promptParts": [
+     {
+      "kind": "text",
+      "text": "A cinematic 16:9 film still from a Korean brand film, shot on an ARRI Alexa 35.\nSETTING: A wide pedestrian crosswalk and sidewalk on Sejong-daero in central Seoul: glass office towers on both sides, a blue city bus at the curb, a thick crowd of commuters in dark coats flowing in both directions.\nLIGHT: The same winter morning as the cloud breaks: low warm sunlight enters from the left edge of the frame between the towers, a warm band of light falls across the crosswalk, surfaces turned toward it glow amber, clean long shadows fall toward the right edge of the frame.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to charcoal and slate-grey coats, pale grey concrete and glass, with low warm amber sunlight as the only strong colour.\nWHO: Doyun is 34 years old - a mature adult Korean man. Short black hair, a lean jaw, light stubble; real skin texture with visible pores, unretouched. A charcoal wool suit, a white shirt with the tie pulled loose. Moles: no visible moles or beauty marks. Seoul office commuters, mature adults aged 25 to 60 in dark winter coats, always seen at a distance or softened by motion, faces never sharp; real skin texture, unretouched. Dark navy, black and grey winter coats.\nMOMENT: He has stopped on the pavement at the edge of the crosswalk, side view facing the right edge of the frame, while commuters keep crossing past him toward the right edge. "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": " is the face reference for Doyun: keep exactly the same face, hair and stubble as "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ". A small round character the size of a football rolls on the pavement a step in front of his shoes toward the right edge of the frame: a smooth satin-black sphere with two small soft white dot eyes that follow the curve of the sphere, a faint warm rim light from the low sun behind it and a soft contact shadow, simple and cartoon-like as in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": ". His head is tilted down and his eyes look straight at the sphere at his feet; his grip on the briefcase has loosened. The bus stands still at the far kerb behind the white stop line, parallel to the crosswalk; nobody walks directly in front of it; each adult's head reaches only the lower edge of the bus side windows. The commuters cross at different paces and spacings, a few looking at phones.\nFRAME: Wide side view at eye level; he stands at the left third of the frame, full body, the crosswalk and the towers filling the two thirds toward the right edge of the frame. Shot with a 35mm lens.\nPROPS: On top of the black sphere: A slim black leather briefcase with one silver clasp and a short top handle. In the street: A long blue Seoul city bus with a white roof line, a row of side windows and a blank destination sign.\nNOT: There is exactly one sphere in the whole picture. The sphere is matte satin black, not metallic, with only two dot eyes and no mouth; nothing rests on top of it; no breath vapour. No text, letters, logos or watermark anywhere."
+     }
+    ],
+    "writebackSupported": true,
+    "writebackBlockers": []
+   },
+   "layout": {
+    "x": 21386.668999999994,
+    "y": 2000,
+    "width": 568.889,
+    "height": 320
+   },
+   "resourceObservedAtMs": 1796010631259
+  },
+  "mutation": {
+   "action": "create",
+   "savedDraftVersion": 562,
+   "effectiveGeneration": {
+    "mode": "i2i",
+    "model": "5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 1
+   },
+   "generationDiff": [
+    {
+     "fieldPath": "params.resolution",
+     "from": "1K",
+     "to": "1.5K"
+    }
+   ]
+  },
+  "quote": {
+   "maxCredits": 6,
+   "draftVersion": 563,
+   "confirmable": true,
+   "confirmationRequired": false
+  },
+  "approval": {
+   "creditCeiling": 6
+  },
+  "submission": {
+   "submitId": "94b064b0-15de-4b77-8dd5-1cbadc04fd70",
+   "state": "succeeded",
+   "resources": [
+    {
+     "resourceId": "1a54f8da-bcb8-46c6-a883-fc7430994ae1",
+     "state": "succeeded"
+    }
+   ]
+  }
+ },
+ "meta": {
+  "requestId": "20261130115111CC157000171FF432C372"
+ }
+}

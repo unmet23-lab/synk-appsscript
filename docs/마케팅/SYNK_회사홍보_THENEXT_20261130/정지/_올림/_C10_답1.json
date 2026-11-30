@@ -1,0 +1,85 @@
+{
+ "schemaVersion": "1",
+ "ok": true,
+ "data": {
+  "consumptionSubject": {
+   "kind": "personal",
+   "userId": "7635885049866896404"
+  },
+  "node": {
+   "nodeId": "node_0dxn2hjvta",
+   "type": "image",
+   "title": "C10",
+   "tags": [],
+   "status": "empty",
+   "upstreamNodeIds": [],
+   "downstreamNodeIds": [],
+   "executionDependencyNodeIds": [],
+   "resources": [],
+   "generation": {
+    "mode": "t2i",
+    "prompt": "A cinematic 16:9 film still from a Korean brand film, shot on an ARRI Alexa 35.\nSETTING: A wide pedestrian crosswalk and sidewalk on Sejong-daero in central Seoul: glass office towers on both sides, a blue city bus at the curb, a thick crowd of commuters in dark coats flowing in both directions.\nLIGHT: The same winter morning as the cloud breaks: low warm sunlight enters from the left edge of the frame between the towers, a warm band of light falls across the crosswalk, surfaces turned toward it glow amber, clean long shadows fall toward the right edge of the frame.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to charcoal and slate-grey coats, pale grey concrete and glass, with low warm amber sunlight as the only strong colour.\nWHO: Seoul office commuters, mature adults aged 25 to 60 in dark winter coats, always seen at a distance or softened by motion, faces never sharp; real skin texture, unretouched. Dark navy, black and grey winter coats.\nMOMENT: The sunlit crosswalk just after he has walked out of the frame: two distant commuters are walking toward the right edge of the frame at an ordinary pace, side views; the wide street and towers glow in low warm morning light, the centre of the frame open sky and empty road.\nFRAME: Wide frontal view at eye level down the length of Sejong-daero, the horizon at the lower third, the centre of the frame calm and uncluttered. Shot with a 35mm lens.\nPROPS: In the street: A long blue Seoul city bus with a white roof line, a row of side windows and a blank destination sign.\nNOT: There is no main character; only a few distant commuters. No text, letters, logos or watermark anywhere.",
+    "model": "seedream_5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 1,
+    "references": [],
+    "promptParts": [
+     {
+      "kind": "text",
+      "text": "A cinematic 16:9 film still from a Korean brand film, shot on an ARRI Alexa 35.\nSETTING: A wide pedestrian crosswalk and sidewalk on Sejong-daero in central Seoul: glass office towers on both sides, a blue city bus at the curb, a thick crowd of commuters in dark coats flowing in both directions.\nLIGHT: The same winter morning as the cloud breaks: low warm sunlight enters from the left edge of the frame between the towers, a warm band of light falls across the crosswalk, surfaces turned toward it glow amber, clean long shadows fall toward the right edge of the frame.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to charcoal and slate-grey coats, pale grey concrete and glass, with low warm amber sunlight as the only strong colour.\nWHO: Seoul office commuters, mature adults aged 25 to 60 in dark winter coats, always seen at a distance or softened by motion, faces never sharp; real skin texture, unretouched. Dark navy, black and grey winter coats.\nMOMENT: The sunlit crosswalk just after he has walked out of the frame: two distant commuters are walking toward the right edge of the frame at an ordinary pace, side views; the wide street and towers glow in low warm morning light, the centre of the frame open sky and empty road.\nFRAME: Wide frontal view at eye level down the length of Sejong-daero, the horizon at the lower third, the centre of the frame calm and uncluttered. Shot with a 35mm lens.\nPROPS: In the street: A long blue Seoul city bus with a white roof line, a row of side windows and a blank destination sign.\nNOT: There is no main character; only a few distant commuters. No text, letters, logos or watermark anywhere."
+     }
+    ],
+    "writebackSupported": true,
+    "writebackBlockers": []
+   },
+   "layout": {
+    "x": 19928.890999999996,
+    "y": 1200,
+    "width": 568.889,
+    "height": 320
+   },
+   "resourceObservedAtMs": 1796008328966
+  },
+  "mutation": {
+   "action": "create",
+   "savedDraftVersion": 520,
+   "effectiveGeneration": {
+    "mode": "t2i",
+    "model": "5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 1
+   },
+   "generationDiff": [
+    {
+     "fieldPath": "params.resolution",
+     "from": "1K",
+     "to": "1.5K"
+    }
+   ]
+  },
+  "quote": {
+   "maxCredits": 6,
+   "draftVersion": 520,
+   "confirmable": true,
+   "confirmationRequired": false
+  },
+  "approval": {
+   "creditCeiling": 6
+  },
+  "submission": {
+   "submitId": "1c179b56-b451-4357-83a4-1a20206a0e41",
+   "state": "succeeded",
+   "resources": [
+    {
+     "resourceId": "ad5307a6-a85f-4344-8855-5e538132c3f1",
+     "state": "succeeded"
+    }
+   ]
+  }
+ },
+ "meta": {
+  "requestId": "202611301112328882CC6E7D3DCF5ADD45"
+ }
+}
