@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="ko" data-v="hall">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI 매뉴얼 주간 업데이트 · SYNK</title>
+<!-- 5판(2026-12-01): 유호님 「페이지 자체가 슬롭같아」. 같은 쪽을 고쳐 쌓지 않고, 유호님이 좋다고 하신 공개 쪽 셋에서 출발한 세 판을 나란히 둔다.
+     강의실 판 = 홈 「AI 활용 강의」 칸의 강의장 그림(공개본 assets/v12/home/hall.webp)과 화면 글 자리(.scr) 그대로. 화면에 이번 주 업데이트가 한 장씩 뜬다.
+     흰 판     = 홈의 흰 바탕 · 큰 글 · 화살표 글자 단추 · 맨 아래 큰 synk 글자.
+     노란 판   = 회사 쪽(/founder/) 「SYNK의 하루」의 노란 바탕 · 큰 가는 숫자 · 명조 한 줄 · 시간표 줄 · 검은 다음 일 목록.
+     글꼴과 그림은 짓기.mjs가 심는다. 이 파일은 글꼴 이름만 부른다. -->
+<style>
+/*FONTS*/
+*{box-sizing:border-box}
+html,body{margin:0}
+body{-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word;overflow-x:clip}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+input{font:inherit;color:inherit}
+p,h1,h2,h3,ol,ul,pre{margin:0}
+ol,ul{list-style:none;padding:0}
+:root{--sans:'SYNK Sans','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--mono:'SYNK Mono',ui-monospace,Consolas,monospace;
+  --serif:'FO Serif','Noto Serif KR',serif;--num:'FO Num','SYNK Sans',sans-serif;--ease:cubic-bezier(.22,.8,.22,1);
+  --gut:max(20px,env(safe-area-inset-left,0px),min(5vw,72px),calc((100vw - 1240px)/2))}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* 홈의 화살표 글자 단추(.end .ask button::after)와 같은 꺾쇠 */
+.arr::after{content:"";display:inline-block;flex:none;width:.34em;height:.34em;margin:0 .1em .12em .4em;border-right:.11em solid;border-top:.11em solid;transform:rotate(45deg);transition:translate .35s var(--ease)}
+.arr:hover::after{translate:.14em 0}
+.arr.back::after{display:none}
+.arr.back::before{content:"";display:inline-block;width:.34em;height:.34em;margin:0 .4em .12em .1em;border-left:.11em solid;border-bottom:.11em solid;transform:rotate(45deg)}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+
+/* ── 강의실 판 ─────────────────────────────────────────── */
+[data-v="hall"] body{background:#fff;color:#1d1d1f;font:400 clamp(16px,1.2vw,18px)/1.6 var(--sans)}
+.h-top{background:#000;color:#f4efe7}
+.h-nav{position:absolute;z-index:5;inset:0 0 auto;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:64px;padding:0 var(--gut);color:#f4efe7}
+.h-nav .logo{grid-column:2;font:800 26px/1 var(--sans);letter-spacing:-.04em;padding:10px 6px}
+.h-nav .to{grid-column:3;justify-self:end;font:600 14px/1 var(--sans);padding:14px 0}
+.h-stage{--h:clamp(280px,min(74svh,calc(100vw * 750 / 1024)),820px);position:relative;height:var(--h);overflow:hidden}
+.h-m{position:absolute;left:50%;top:calc(var(--h) * -330 / 750);width:calc(var(--h) * 1024 / 750);height:calc(var(--h) * 1536 / 750);transform:translateX(-50%);container-type:inline-size}
+.h-m img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.h-scr{position:absolute;left:8.2%;top:31.2%;width:68%;height:27.1%;padding:3.9cqi 5.2cqi 0;color:#2b1f12;font:600 max(11px,2.5cqi)/1.32 var(--sans);letter-spacing:-.01em;overflow:hidden}
+.h-scr>div{animation:fade .28s var(--ease)}
+.s-k{display:flex;justify-content:space-between;gap:1em;color:#6f5a3c;font-weight:700}
+.s-k .act{color:#c2402f}
+.s-k .mono{font:500 1em/1.32 var(--mono);letter-spacing:0}
+.s-t{margin-top:1.5cqi;max-width:88%;font:800 max(19px,5.3cqi)/1.17 var(--sans);letter-spacing:-.04em;text-wrap:balance}
+.s-cover .s-t{font-size:max(21px,5.8cqi)}
+.s-d{margin-top:2cqi;max-width:82%;font:600 max(12px,2.75cqi)/1.42 var(--sans);color:#6f5a3c}
+.s-l{margin-top:2cqi;width:82%;font-size:max(11px,2.35cqi);border-top:1px solid rgba(43,31,18,.16)}
+.s-l button{width:100%;display:grid;grid-template-columns:6.2em minmax(0,1fr) auto;gap:.6em;padding:.3em 0;border-bottom:1px solid rgba(43,31,18,.1)}
+.s-l b{font-weight:800}
+.s-l b.act{color:#c2402f}
+.s-l em{font:500 1em/1.32 var(--mono);font-style:normal;color:#6f5a3c}
+.s-l button:hover span{text-decoration:underline;text-underline-offset:.2em}
+@container (max-width:640px){.s-l{display:none}.s-code~.s-d:not(.err){display:none}}
+/* 코드 넣기 전: 열람 코드 칸이 강의장 화면 안에 있다 */
+.s-code{display:flex;align-items:center;gap:3cqi;width:82%;margin-top:2.6cqi}
+.s-code input{flex:1;min-width:0;height:max(34px,7.2cqi);padding:0 2.4cqi;border:0;border-radius:max(8px,1.4cqi);background:rgba(43,31,18,.075);color:#2b1f12;font:500 max(14px,3.1cqi)/1 var(--mono);letter-spacing:.1em;outline:none;box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .2s}
+.s-code input:focus{box-shadow:inset 0 0 0 1.5px #2b1f12}
+.s-code input::placeholder{font:600 max(12px,2.5cqi)/1 var(--sans);letter-spacing:0;color:#8f7a5a}
+.s-code button{display:inline-flex;align-items:center;font:800 max(14px,3.1cqi)/1 var(--sans);letter-spacing:-.02em;padding:1.2cqi 0}
+.s-d.err{color:#c2402f}
+.h-ctl{display:flex;justify-content:center;align-items:center;gap:clamp(22px,3vw,40px);padding:4px 0 26px;font:700 16px/1 var(--sans)}
+.h-ctl button{padding:12px 4px;display:inline-flex;align-items:center}
+.h-ctl button:disabled{opacity:.32;cursor:default}
+.h-ctl .mono{font:500 15px/1 var(--mono);color:rgba(244,239,231,.62);min-width:4.6em;text-align:center}
+.h-main{max-width:1240px;margin:0 auto;padding:clamp(44px,5vw,80px) var(--gut) 0}
+.h-note{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:clamp(24px,4vw,72px);animation:fade .28s var(--ease)}
+.h-note .lbl{font:700 16px/1.5 var(--sans);color:#56565b}
+.h-note .lbl.act{color:#c2402f}
+.h-note h2{font:800 clamp(26px,2.6vw,42px)/1.18 var(--sans);letter-spacing:-.04em;text-wrap:balance}
+.h-note .why{margin-top:14px;font:600 clamp(17px,1.35vw,21px)/1.6 var(--sans);color:#56565b;max-width:34em}
+.h-list{border-top:1px solid rgba(0,0,0,.12)}
+@media (min-width:641px) and (min-height:635px){.h-list{display:none}}
+.h-note .say{font:700 clamp(21px,1.9vw,30px)/1.45 var(--sans);letter-spacing:-.025em;max-width:26em}
+.h-list button{width:100%;display:grid;grid-template-columns:7.4em minmax(0,1fr) auto;gap:16px;align-items:baseline;padding:18px 0;border-bottom:1px solid rgba(0,0,0,.1)}
+.h-list b{font:700 16px/1.4 var(--sans);color:#56565b}
+.h-list b.act{color:#c2402f}
+.h-list span{font:800 clamp(19px,1.6vw,25px)/1.3 var(--sans);letter-spacing:-.025em}
+.h-list em{font:500 14px/1 var(--mono);font-style:normal;color:#56565b}
+.go{display:inline-flex;align-items:center;font:800 clamp(18px,1.5vw,23px)/1.3 var(--sans);letter-spacing:-.02em;padding:6px 0}
+.go-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-top:24px}
+.go-row small{font:600 15px/1.4 var(--sans);color:#56565b}
+.pr{margin-top:24px;padding:clamp(20px,2.2vw,30px);background:#F6F4F1;border-radius:20px;font:600 clamp(16px,1.25vw,19px)/1.72 var(--sans);white-space:pre-wrap;color:#1d1d1f}
+.h-past,.w-past{margin-top:clamp(72px,8vw,128px);padding-top:clamp(28px,3vw,40px);border-top:1px solid rgba(0,0,0,.12)}
+.h-past h2,.w-past h2{font:700 16px/1.4 var(--sans);color:#56565b}
+.past a{display:block;padding:20px 0;border-bottom:1px solid rgba(0,0,0,.08)}
+.past b{display:inline-flex;align-items:center;font:800 clamp(21px,1.9vw,30px)/1.25 var(--sans);letter-spacing:-.03em}
+.past span{display:block;margin-top:6px;font:600 16px/1.5 var(--sans);color:#56565b}
+.past .mono{font:500 14px/1 var(--mono);color:#56565b;margin-right:14px;display:inline;margin-top:0}
+.code{display:flex;flex-wrap:wrap;align-items:center;gap:12px 26px;margin-top:clamp(26px,2.6vw,40px)}
+.code input{width:min(100%,460px);height:clamp(60px,4.8vw,72px);padding:0 24px;border:0;border-radius:18px;background:#F6F4F1;font:500 clamp(20px,1.6vw,25px)/1 var(--mono);letter-spacing:.12em;outline:none;box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .2s}
+.code input:focus{box-shadow:inset 0 0 0 1.5px #1d1d1f}
+.code input::placeholder{font:600 clamp(17px,1.3vw,20px)/1 var(--sans);letter-spacing:0;color:#8a8a8f}
+.memo{margin-top:16px;font:600 15px/1.5 var(--sans);color:#56565b}
+.memo.err{color:#c2402f}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 28px;max-width:1240px;margin:0 auto;padding:clamp(40px,5vw,72px) var(--gut) clamp(18px,2vw,28px);font:600 14px/1.5 var(--sans);color:#56565b}
+.foot nav{display:flex;flex-wrap:wrap;gap:4px 22px}
+.foot a:hover{text-decoration:underline;text-underline-offset:4px}
+
+/* ── 흰 판 ─────────────────────────────────────────────── */
+[data-v="white"] body{background:#fff;color:#1d1d1f;font:400 clamp(16px,1.2vw,18px)/1.6 var(--sans)}
+.w-nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:72px;padding:0 var(--gut)}
+.w-nav .logo{grid-column:2;font:800 28px/1 var(--sans);letter-spacing:-.04em;padding:10px 6px}
+.w-nav .to{grid-column:3;justify-self:end;font:600 14px/1 var(--sans);padding:14px 0}
+.w-wrap{max-width:1240px;margin:0 auto;padding:0 var(--gut)}
+.w-hero{padding:clamp(56px,8.4vw,136px) 0 clamp(56px,6.4vw,104px)}
+.w-kick{font:600 clamp(15px,1.15vw,18px)/1.4 var(--sans);color:#56565b}
+.w-kick .mono{font:500 .94em/1 var(--mono);margin-left:.5em}
+.w-hero h1{margin-top:clamp(14px,1.4vw,22px);font:800 clamp(50px,8.4vw,136px)/.98 var(--sans);letter-spacing:-.055em}
+.w-lead{margin-top:clamp(22px,2.4vw,38px);max-width:24em;font:600 clamp(20px,1.85vw,30px)/1.42 var(--sans);letter-spacing:-.025em}
+.w-it{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:clamp(16px,3vw,48px);padding:clamp(36px,4.2vw,64px) 0;border-top:1px solid rgba(0,0,0,.12)}
+.w-side{display:flex;gap:14px;align-items:baseline;padding-top:.6em}
+.w-n{font:500 15px/1 var(--mono);color:#56565b}
+.w-g{font:700 16px/1.3 var(--sans);color:#56565b}
+.w-g.act{color:#c2402f}
+.w-it h2{font:800 clamp(28px,3.15vw,52px)/1.14 var(--sans);letter-spacing:-.042em;text-wrap:balance}
+.w-why{margin-top:18px;max-width:34em;font:600 clamp(17px,1.35vw,21px)/1.6 var(--sans);color:#56565b}
+.w-todo{margin-top:6px;max-width:34em;font:600 clamp(17px,1.35vw,21px)/1.6 var(--sans)}
+.w-end{padding-bottom:clamp(40px,5vw,72px)}
+.w-wm{position:relative;height:30.4vw;overflow:hidden}
+.w-wm span{position:absolute;left:50%;top:-12.6vw;transform:translateX(-51%);font:800 46vw/1 var(--sans);letter-spacing:-.07em;white-space:nowrap;color:#0b0b0c;user-select:none}
+
+/* ── 노란 판 ───────────────────────────────────────────── */
+[data-v="yellow"]{--y:#FED027;--ink:#141414;--mute:rgba(20,20,20,.64);--card:#FFFCF3;--gut2:max(20px,4.2vw);--wide:max(var(--gut2),calc((100vw - 1240px)/2));
+  --lift:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 10px 24px -12px rgba(90,64,0,.32),0 36px 64px -36px rgba(90,64,0,.5)}
+[data-v="yellow"] body{background:var(--y);color:var(--ink);font:400 16px/1.65 var(--sans)}
+.y-nav{position:sticky;top:0;z-index:20;height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 var(--wide);background:var(--y);box-shadow:0 1px 0 rgba(20,20,20,.1)}
+.y-nav .logo{font:800 23px/1 var(--sans);letter-spacing:-.03em}
+.y-nav .to{font:600 15px/1 var(--sans);padding:10px 0}
+.y-wrap{max-width:1360px;margin:0 auto;padding:0 var(--gut2)}
+.y-top{padding:clamp(64px,8vw,120px) 0 clamp(72px,8vw,120px)}
+.y-eye{font:600 13px/1 var(--sans);letter-spacing:.02em;color:var(--mute)}
+.y-top h1{margin-top:18px;font:300 clamp(46px,6.4vw,100px)/1.08 var(--serif);letter-spacing:-.02em;text-wrap:balance}
+.y-lede{margin-top:24px;max-width:540px;font-size:17px;line-height:1.75;color:rgba(20,20,20,.78)}
+.y-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(32px,6vw,96px);align-items:start;margin-top:clamp(48px,6vw,88px)}
+.y-box{position:sticky;top:100px;container-type:inline-size}
+.y-now{font:500 14px/1 var(--num);color:var(--mute);font-variant-numeric:tabular-nums}
+.y-now .g{font:700 14px/1 var(--sans);color:var(--ink);margin-left:10px}
+.y-clock{margin-top:18px;font:200 min(clamp(110px,15vw,220px),34cqi)/.84 var(--num);letter-spacing:-.03em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.y-clock small{font:600 .2em/1 var(--sans);letter-spacing:0;margin-left:.12em}
+.y-clock,.y-what,.y-how,.y-act{animation:fade .3s var(--ease)}
+.y-what{margin-top:30px;max-width:520px;font:300 clamp(24px,2.3vw,32px)/1.4 var(--serif);letter-spacing:-.02em}
+.y-how{margin-top:14px;max-width:520px;font:600 14px/1.6 var(--sans);color:var(--mute)}
+.y-act{margin-top:26px;max-width:560px}
+.btn{display:inline-flex;align-items:center;gap:12px;height:52px;padding:0 24px;border-radius:12px;font:700 15px/1 var(--sans);background:var(--ink);color:var(--y);transition:background .2s}
+.btn:hover{background:#000}
+.btn svg{width:18px;height:18px}
+.y-act small{display:block;margin-top:10px;font:600 13px/1.4 var(--sans);color:var(--mute)}
+.y-pr{margin-bottom:14px;padding:18px 20px;background:rgba(255,254,250,.93);border-radius:16px;box-shadow:var(--lift);font:500 15px/1.75 var(--sans);white-space:pre-wrap}
+.y-times{border-top:1.5px solid rgba(20,20,20,.22)}
+.y-times li{border-bottom:1px solid rgba(20,20,20,.16)}
+.y-times button{width:100%;display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:16px;align-items:baseline;padding:17px 4px;transition:background-color .25s var(--ease)}
+.y-times .t{font:500 17px/1 var(--num);font-variant-numeric:tabular-nums;white-space:nowrap}
+.y-times .t small{font:600 12px/1 var(--sans);margin-left:2px}
+.y-times .w{font-size:15.5px;line-height:1.5;color:var(--mute)}
+.y-times .k{font:600 12px/1 var(--sans);color:rgba(20,20,20,.62);white-space:nowrap}
+.y-times button:hover .w{color:var(--ink)}
+.y-times button[aria-pressed="true"]{background:rgba(20,20,20,.06)}
+.y-times button[aria-pressed="true"] .w{color:var(--ink);font-weight:700}
+.y-times button[aria-pressed="true"] .t{font-weight:800}
+.y-times button[aria-pressed="true"] .k{color:rgba(20,20,20,.82)}
+.y-times .k.act{color:#B4301A}
+.y-foot-line{margin-top:18px;font-size:14px;color:var(--mute)}
+.y-code label{display:block;font:700 15px/1.3 var(--sans)}
+.y-code .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.y-code input{flex:1 1 240px;min-width:0;height:56px;padding:0 18px;border:0;border-radius:12px;background:var(--card);box-shadow:var(--lift);font:500 21px/1 var(--num);letter-spacing:.1em;outline:none}
+.y-code input:focus{box-shadow:var(--lift),inset 0 0 0 1.5px var(--ink)}
+.y-code input::placeholder{font:600 16px/1 var(--sans);letter-spacing:0;color:rgba(20,20,20,.45)}
+.y-code .btn{height:56px}
+.y-code .memo{color:var(--mute);font-size:14px}
+.y-code .memo.err{color:#B4301A}
+.y-code+.y-times{margin-top:44px}
+.y-dark{background:var(--ink);color:#F6F1E4;padding:clamp(72px,8vw,120px) 0}
+.y-next{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(32px,5vw,80px)}
+.y-next .y-eye{color:rgba(246,241,228,.6)}
+.y-next h2{margin-top:16px;font:300 clamp(30px,3.2vw,46px)/1.16 var(--serif);letter-spacing:-.03em}
+.y-next ol{border-top:1px solid rgba(246,241,228,.22)}
+.y-next li a{display:grid;grid-template-columns:120px minmax(0,1fr);gap:20px;padding:22px 0;border-bottom:1px solid rgba(246,241,228,.16)}
+.y-next li span{font:500 15px/1.5 var(--num);color:var(--y)}
+.y-next li h3{font:300 24px/1.35 var(--serif);letter-spacing:-.02em}
+.y-next li p{margin-top:8px;font-size:15px;line-height:1.6;color:rgba(246,241,228,.72)}
+.y-next li a:hover h3{color:#fff}
+.y-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 28px;padding:clamp(26px,3vw,40px) var(--wide);font:500 14px/1.4 var(--sans);border-top:1px solid rgba(20,20,20,.16)}
+.y-foot nav{display:flex;flex-wrap:wrap;gap:12px 28px;color:rgba(20,20,20,.74)}
+
+/* ── 보는 띠(시안 고르기용, 실제 쪽에는 없다) ───────────── */
+.rv{position:fixed;left:12px;bottom:12px;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:8px;border-radius:14px;background:#16161a;box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 13px/1 var(--sans)}
+.rv button,.rv a{padding:9px 12px;border-radius:9px;background:#2a2a30;color:#d4d2cc}
+.rv button[aria-pressed="true"]{background:#efede8;color:#16161a}
+.rv i{width:1px;height:20px;margin:0 3px;background:#3a3a42}
+
+@media (max-width:900px){
+  .h-note{grid-template-columns:1fr;gap:14px}
+  .w-it{grid-template-columns:1fr;gap:12px}
+  .w-side{padding-top:0}
+  .y-grid{grid-template-columns:1fr}
+  .y-box{position:static}
+  .y-grid.items .y-box{order:2}
+  .y-next{grid-template-columns:1fr}
+  .y-next li a{grid-template-columns:1fr;gap:6px}
+}
+@media (max-width:560px){
+  .h-list button{grid-template-columns:1fr auto;gap:2px 12px}
+  .h-list b{grid-column:1}
+  .h-list span{grid-column:1}
+  .h-list em{grid-row:1;grid-column:2}
+  .h-nav .logo{font-size:23px}
+  .w-nav{height:64px}
+  .w-nav .logo{font-size:25px}
+  .y-times button{grid-template-columns:62px minmax(0,1fr);row-gap:6px}
+  .y-times .k{grid-column:2}
+  .code input{width:100%}
+  .rv{font-size:12px;gap:4px;padding:6px}
+  .rv button,.rv a{padding:8px 9px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="rv" role="toolbar" aria-label="시안 보기">
+  <button data-v="hall">강의실</button><button data-v="white">흰 바탕</button><button data-v="yellow">노란 시간표</button><i></i>
+  <button data-s="gate">코드 넣기 전</button><button data-s="open">연 뒤</button><i></i>
+  <a id="before" href="../가4판/가4판.html" target="_blank" rel="noopener">지금 판(4판)</a>
+</div>
+<!--ASSETS-->
+<script>
+{
+const A = window.ASSETS || {};
+const HALL = A.hall || 'hall.webp';
+const BOOK = '『실전 AI & 바이브 코딩 매뉴얼』';
+const WEEK = { ver: '12.1', title: '12월 1주차 업데이트', day: '12월 7일 월요일', one: '바꿀 것은 하나예요', lead: '작업 폴더 규칙 파일만 새 판으로 바꾸고, 나머지는 그대로 두세요.' };
+// g = 갈래 말, act = 이번 주에 손댈 일(붉은 글자는 이것 하나에만 쓴다), num = 노란 판의 큰 숫자와 단위
+const ITEMS = [
+  { id: 'rules', g: '바꾸기', act: true, title: '작업 폴더 규칙 파일을 v1.3으로 바꾸세요', short: '규칙 파일 v1.3', num: ['v1.3', ''],
+    why: '코딩 AI가 규칙 파일을 읽는 방식이 바뀌었어요. 옛 판은 일부 줄을 건너뛰어요.', todo: '스타터 킷 v1.3을 받아 규칙.md를 덮어쓰세요. 5분이면 돼요.',
+    link: ['스타터 킷 v1.3 받기', 'ZIP 한 개 · 파일 여섯'] },
+  { id: 'plan', g: '지켜보기', title: '채팅 AI 요금제는 그대로 두세요', short: '채팅 AI 요금제', num: ['12.14', ''],
+    why: '가격만 바뀌었고 기능과 쓰는 법은 같아요.', todo: '바꿀지는 12월 14일 업데이트에서 알려 드려요.' },
+  { id: 'nopay', g: '결제하지 않기', title: '글자 수 늘려 주는 유료 서비스는 결제하지 마세요', short: '글자 수 늘리기 서비스', num: ['0', '원'],
+    why: '쓰던 채팅 AI의 긴 글 기능과 같은 일을 해요.', todo: '책 5장의 긴 글 지시문을 쓰세요.' },
+  { id: 'three', g: '새 지시문', title: '상세페이지 첫 화면 세 줄 뽑기', short: '상세페이지 세 줄', num: ['3', '줄'],
+    why: '판매 페이지 첫 화면 글이 길어질 때 써요.', todo: '상품 설명을 함께 붙여 넣으면 첫 화면에 둘 세 줄이 나와요.',
+    prompt: '아래 상품 설명을 읽고 첫 화면에 둘 세 줄을 써 줘.\n1. 누가 사는지\n2. 사면 무엇이 달라지는지\n3. 지금 사야 하는 까닭' },
+  { id: 'ch3', g: '그대로', title: '책 3장 작업 순서는 그대로예요', short: '책 3장 작업 순서', num: ['3', '장'],
+    why: '이번 주에 바뀐 것이 없어요.', todo: '하던 대로 쓰시면 돼요.' },
+];
+const PAST = [
+  { ver: '11.5', title: '11월 5주차 업데이트', p: '바꿀 것은 없어요. 채팅 AI 요금제 하나만 지켜보세요.' },
+  { ver: '11.4', title: '11월 4주차 업데이트', p: '코딩 AI 편집기 확장을 3.2로 올리세요.' },
+];
+const GATE = { h: '매주 월요일, AI 도구에서 바뀐 것을 알려 드려요', lead: `${BOOK}을 산 분께 열려요. 책 부록 2의 열람 코드를 넣어 주세요.`, ph: '열람 코드 12자리', memo: '한 번 열면 이 기기에서는 다시 묻지 않아요.', err: '열람 코드는 12자리예요. 책 부록 2를 다시 봐 주세요.' };
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const q = new URLSearchParams(location.search);
+const state = { v: q.get('v') || 'hall', s: q.get('s') || 'open', i: +(q.get('i') || 0), pick: +(q.get('p') || 0), err: false };
+const two = n => String(n).padStart(2, '0');
+const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+const foot = (cls = 'foot') => `<footer class="${cls}"><span>© 2026 SYNK</span><nav><a href="https://synk.im/privacy/">개인정보처리방침</a><a href="https://synk.im/terms/">이용약관</a></nav></footer>`;
+const pastRows = (lock) => `<div class="past">${(lock ? [{ ver: WEEK.ver, title: WEEK.title, p: '코드를 넣으면 열려요.' }, ...PAST] : PAST).map(w => `<a href="#"><b class="arr"><span class="mono">${w.ver}</span>${w.title}</b><span>${esc(w.p)}</span></a>`).join('')}</div>`;
+const codeForm = (cls) => `<form class="${cls}" data-gate novalidate><label class="vh" for="code">열람 코드</label><input id="code" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="${GATE.ph}"><button class="go arr" type="submit">열기</button></form><p class="memo${state.err ? ' err' : ''}" aria-live="polite">${state.err ? GATE.err : GATE.memo}</p>`;
+const action = (it, go = 'go arr') => {
+  if (it.link) return `<div class="go-row"><a class="${go}" href="#">${it.link[0]}</a><small>${it.link[1]}</small></div>`;
+  if (it.prompt) return `<pre class="pr">${esc(it.prompt)}</pre><div class="go-row"><button class="${go}" type="button" data-copy="${it.id}">지시문 복사하기</button></div>`;
+  return '';
+};
+
+/* 강의실 판: 화면에 한 장씩 뜬다. 0 = 이번 주 한눈에, 1~5 = 항목 */
+function hall() {
+  const i = Math.max(0, Math.min(ITEMS.length, state.i));
+  const it = ITEMS[i - 1];
+  const screen = i === 0
+    ? `<div class="s-cover"><p class="s-k"><span>${WEEK.title}</span><span class="mono">${WEEK.ver}</span></p><p class="s-t">${WEEK.one}</p>
+        <ol class="s-l">${ITEMS.map((x, n) => `<li><button type="button" data-to="${n + 1}"><b class="${x.act ? 'act' : ''}">${x.g}</b><span>${esc(x.short)}</span><em>${x.num[0]}${x.num[1]}</em></button></li>`).join('')}</ol></div>`
+    : `<div><p class="s-k"><span class="${it.act ? 'act' : ''}">${it.g}</span><span class="mono">${i} / ${ITEMS.length}</span></p><p class="s-t">${esc(it.title)}</p><p class="s-d">${esc(it.todo)}</p></div>`;
+  const gate = state.s === 'gate';
+  const scr = gate
+    ? `<div class="s-cover"><p class="s-k"><span>AI 매뉴얼 주간 업데이트</span><span class="mono">${WEEK.ver}</span></p><p class="s-t">열람 코드를 넣어 주세요</p>
+        <form class="s-code" data-gate novalidate><label class="vh" for="code">열람 코드</label><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="책 부록 2 · 12자리"><button class="arr" type="submit">열기</button></form>
+        ${state.err ? '<p class="s-d err">12자리를 다 넣어 주세요.</p>' : `<p class="s-d">${WEEK.title}가 올라왔어요.</p>`}</div>`
+    : screen;
+  const top = `<div class="h-top"><header class="h-nav"><a class="logo" href="https://synk.im/" aria-label="SYNK 홈">synk</a><a class="to arr" href="https://synk.im/ai/">AI 강의</a></header>
+    <section class="h-stage" aria-label="강의장 화면"><div class="h-m"><img src="${HALL}" width="1024" height="1536" alt="강사가 큰 화면을 가리키는 강의장. 화면에 이번 주 업데이트가 떠 있다."><div class="h-scr" aria-live="polite">${scr}</div></div></section>
+    ${gate ? '<div style="height:22px"></div>' : `<nav class="h-ctl" aria-label="화면 넘기기"><button class="arr back" type="button" data-go="-1" ${i === 0 ? 'disabled' : ''}>이전</button><span class="mono">${i === 0 ? '한눈에' : `${i} / ${ITEMS.length}`}</span><button class="arr" type="button" data-go="1" ${i === ITEMS.length ? 'disabled' : ''}>다음</button></nav>`}</div>`;
+  const h1 = `<h1 class="vh">${WEEK.title} · AI 매뉴얼</h1>`;
+  if (gate) return top + `<main class="h-main">${h1}<div class="h-note"><div><p class="lbl">AI 매뉴얼 주간 업데이트</p></div><div><h2>${GATE.h}</h2><p class="why">${BOOK}을 산 분께 열려요. 열람 코드는 책 부록 2에 있어요. 한 번 열면 이 기기에서는 다시 묻지 않아요.</p></div></div>
+      <section class="h-past"><h2>지금까지 올라온 업데이트</h2>${pastRows(true)}</section></main>` + foot();
+  const note = i === 0
+    ? `<div class="h-note"><div><p class="lbl">${WEEK.day}에 올렸어요</p></div><div><h2>${WEEK.lead}</h2><p class="why">${BOOK}에 나온 AI 도구에서 이번 주에 바뀐 것과 할 일이에요. 화면을 넘기거나 아래 줄을 누르세요.</p>
+        <ol class="h-list" style="margin-top:28px">${ITEMS.map((x, n) => `<li><button type="button" data-to="${n + 1}"><b class="${x.act ? 'act' : ''}">${x.g}</b><span>${esc(x.title)}</span><em>${n + 1} / ${ITEMS.length}</em></button></li>`).join('')}</ol></div></div>`
+    : `<div class="h-note"><div><p class="lbl ${it.act ? 'act' : ''}">${it.g} · 왜 그런가요</p></div><div><h2 class="vh">${esc(it.title)}</h2><p class="say">${esc(it.why)}</p>${action(it)}</div></div>`;
+  return top + `<main class="h-main">${h1}${note}<section class="h-past"><h2>지난 업데이트</h2>${pastRows(false)}</section></main>` + foot();
+}
+
+/* 흰 판: 홈처럼 흰 바탕에 큰 글. 한 줄에 한 가지 */
+function white() {
+  const nav = `<header class="w-nav"><a class="logo" href="https://synk.im/" aria-label="SYNK 홈">synk</a><a class="to arr" href="https://synk.im/ai/">AI 강의</a></header>`;
+  const end = `${foot()}<div class="w-wm" aria-hidden="true"><span>synk</span></div>`;
+  if (state.s === 'gate') return nav + `<main class="w-wrap"><section class="w-hero"><p class="w-kick">책을 산 분께 열려요</p><h1>AI 매뉴얼<br>주간 업데이트</h1>
+      <p class="w-lead">매주 월요일, AI 도구에서 바뀐 것과 할 일을 알려 드려요. 책 부록 2의 열람 코드를 넣어 주세요.</p>${codeForm('code')}</section>
+      <section class="w-past w-end"><h2>지금까지 올라온 업데이트</h2>${pastRows(true)}</section></main>` + end;
+  return nav + `<main class="w-wrap"><section class="w-hero"><p class="w-kick">AI 매뉴얼 · ${WEEK.day}<span class="mono">${WEEK.ver}</span></p><h1>${WEEK.title.replace(' 업데이트', '<br>업데이트')}</h1>
+      <p class="w-lead">${WEEK.one}. ${WEEK.lead}</p></section>
+      ${ITEMS.map((it, n) => `<article class="w-it" id="${it.id}"><div class="w-side"><span class="w-n">${two(n + 1)}</span><span class="w-g ${it.act ? 'act' : ''}">${it.g}</span></div>
+        <div><h2>${esc(it.title)}</h2><p class="w-why">${esc(it.why)}</p><p class="w-todo">${esc(it.todo)}</p>${action(it)}</div></article>`).join('')}
+      <section class="w-past w-end"><h2>지난 업데이트</h2>${pastRows(false)}</section></main>` + end;
+}
+
+/* 노란 판: 회사 쪽 「SYNK의 하루」처럼 줄을 누르면 큰 숫자와 명조 한 줄이 바뀐다 */
+function yellow() {
+  const nav = `<header class="y-nav"><a class="logo" href="https://synk.im/" aria-label="SYNK 홈">synk</a><a class="to" href="https://synk.im/ai/">AI 강의</a></header>`;
+  const pastDark = (lock) => `<section class="y-dark"><div class="y-wrap y-next"><div><p class="y-eye">지난 업데이트</p><h2>지난주에 바꾼 것도<br>여기 남아 있어요</h2></div>
+      <ol>${(lock ? [{ ver: WEEK.ver, title: WEEK.title, p: '코드를 넣으면 열려요.' }, ...PAST] : PAST).map(w => `<li><a href="#"><span>${w.ver}</span><div><h3>${w.title}</h3><p>${esc(w.p)}</p></div></a></li>`).join('')}</ol></div></section>`;
+  if (state.s === 'gate') return nav + `<main><section class="y-top"><div class="y-wrap"><p class="y-eye">AI 매뉴얼 주간 업데이트</p><h1>매주 월요일,<br>바뀐 것만 알려 드려요</h1>
+      <p class="y-lede">${BOOK}에 나온 AI 도구에서 바뀐 것과 할 일을 매주 정리해요.</p>
+      <div class="y-grid"><div class="y-box"><p class="y-now">이번 주</p><p class="y-clock">${WEEK.ver}</p><p class="y-what">${WEEK.title}가 올라왔어요. 책 부록 2의 열람 코드를 넣으면 열려요.</p></div>
+        <div><form class="y-code" data-gate novalidate><label for="code">책 부록 2의 열람 코드</label><div class="row"><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="${GATE.ph}"><button class="btn" type="submit">열기 ${ARROW}</button></div><p class="memo${state.err ? ' err' : ''}" style="margin-top:12px" aria-live="polite">${state.err ? GATE.err : GATE.memo}</p></form></div></div>
+      </div></section>${pastDark(true)}</main>` + foot('y-foot');
+  const p = Math.max(0, Math.min(ITEMS.length - 1, state.pick));
+  const it = ITEMS[p];
+  const act = it.link ? `<div class="y-act"><a class="btn" href="#">${it.link[0]} ${ARROW}</a><small>${it.link[1]}</small></div>`
+    : it.prompt ? `<div class="y-act"><pre class="y-pr">${esc(it.prompt)}</pre><button class="btn" type="button" data-copy="${it.id}">지시문 복사하기 ${ARROW}</button></div>` : '';
+  return nav + `<main><section class="y-top"><div class="y-wrap"><p class="y-eye">AI 매뉴얼 · ${WEEK.day}</p><h1>${WEEK.title},<br>${WEEK.one}</h1>
+      <p class="y-lede">${BOOK}에 나온 AI 도구에서 이번 주에 바뀐 것과 할 일이에요. 줄을 누르면 할 일이 크게 떠요.</p>
+      <div class="y-grid items"><div class="y-box" aria-live="polite"><p class="y-now">${two(p + 1)} / ${two(ITEMS.length)}<span class="g">${it.g}</span></p>
+          <p class="y-clock">${it.num[0]}${it.num[1] ? `<small>${it.num[1]}</small>` : ''}</p><p class="y-what">${esc(it.todo)}</p><p class="y-how">${esc(it.why)}</p>${act}</div>
+        <div><ul class="y-times" aria-label="이번 주 항목">${ITEMS.map((x, n) => `<li><button type="button" data-pick="${n}" aria-pressed="${n === p}"><span class="t">${x.num[0]}${x.num[1] ? `<small>${x.num[1]}</small>` : ''}</span><span class="w">${esc(x.title)}</span><span class="k ${x.act ? 'act' : ''}">${x.g}</span></button></li>`).join('')}</ul>
+          <p class="y-foot-line">다음 업데이트는 12월 14일 월요일에 올라와요.</p></div></div>
+      </div></section>${pastDark(false)}</main>` + foot('y-foot');
+}
+
+const app = document.getElementById('app');
+function render(keepScroll) {
+  const y = scrollY;
+  document.documentElement.dataset.v = state.v;
+  app.innerHTML = state.v === 'white' ? white() : state.v === 'yellow' ? yellow() : hall();
+  document.querySelectorAll('.rv button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.v || b.dataset.s === state.s)));
+  if (keepScroll) scrollTo(0, y);
+}
+document.querySelector('.rv').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.v) state.v = b.dataset.v; if (b.dataset.s) { state.s = b.dataset.s; state.err = false; }
+  render(); scrollTo(0, 0);
+});
+app.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]'); if (go) { state.i = Math.max(0, Math.min(ITEMS.length, state.i + +go.dataset.go)); return render(true); }
+  const to = e.target.closest('[data-to]'); if (to) { state.i = +to.dataset.to; render(true); if (scrollY > 200) scrollTo(0, 0); return; }
+  const pk = e.target.closest('[data-pick]'); if (pk) { state.pick = +pk.dataset.pick; render(true); if (innerWidth <= 900) document.querySelector('.y-box')?.scrollIntoView({ block: 'nearest' }); return; }
+  const c = e.target.closest('[data-copy]');
+  if (c) {
+    const text = ITEMS.find(x => x.id === c.dataset.copy).prompt;
+    const done = () => { const t = c.firstChild; const old = t.textContent; t.textContent = '복사했어요 '; setTimeout(() => { t.textContent = old; }, 1600); };
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(done, () => {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch {} ta.remove();
+    });
+    return;
+  }
+  if (e.target.closest('a[href="#"]')) e.preventDefault();
+});
+app.addEventListener('submit', e => {
+  e.preventDefault();
+  const v = (e.target.querySelector('input').value || '').replace(/[\s-]/g, '');
+  // 시안은 자리 수만 본다. 실제 쪽은 코드의 해시만 대조한다(코드 원문은 쪽에 두지 않는다).
+  if (v.length !== 12) { state.err = true; render(true); document.getElementById('code')?.focus(); return; }
+  state.s = 'open'; state.err = false; state.i = 0; render(); scrollTo(0, 0);
+});
+addEventListener('keydown', e => {
+  if (state.v !== 'hall' || state.s !== 'open' || e.target.closest('input,textarea')) return;
+  if (e.key === 'ArrowRight' && state.i < ITEMS.length) { state.i++; render(true); }
+  if (e.key === 'ArrowLeft' && state.i > 0) { state.i--; render(true); }
+});
+if (A.before) document.getElementById('before').href = A.before;
+render();
+}
+</script>
+</body>
+</html>
