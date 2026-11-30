@@ -91,19 +91,22 @@ function 회차꼴(회차, 꼴) {
   return k;
 }
 
-const 한글때 = (ms) => { const s = 서울(ms); return `${Number(s.slice(0, 4))}년 ${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일 ${s.slice(11, 13)}시`; };
+const 한글때 = (ms) => { const s = 서울(ms); const 분 = s.slice(14, 16); return `${Number(s.slice(0, 4))}년 ${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일 ${s.slice(11, 13)}시${분 === '00' ? '' : ` ${분}분`}`; };
 
-// 날짜 · 회차의 조사 기간 — 끝은 그 회차 시각, 시작은 24시간 전, 앞 회차는 하루 세 번 가운데 바로 앞 시각(08 → 전날 20시)
-function 회차기간(날짜, 회차, 꼴) {
+// 날짜 · 회차의 조사 기간 — 끝은 그 회차 시각, 시작은 24시간 전, 앞 회차는 하루 세 번 가운데 바로 앞 시각(08 → 전날 20시).
+// 보낼 때는 지금(보내는 시각, 분까지)을 준다 — 같은 날이면 끝이 보내는 시각이 된다(유호님 11-30 「지금 수집하는거면 11시 34분이어야해」).
+// 회차 시각에 맞춰 끊으면 늦게 보낸 회차가 그 사이에 올라온 게시물을 놓친다. 지난 날짜를 마저 보낼 때는 회차 시각 그대로다.
+function 회차기간(날짜, 회차, 꼴, 지금) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(날짜 || ''))) throw new Error(`날짜 꼴이 아니다: ${날짜}`);
   const k = 회차꼴(회차, 꼴);
   const 시들 = Object.values(설정.회차시).sort((a, b) => a - b);
   const 시 = 설정.회차시[k];
-  const 끝 = Date.parse(`${날짜}T${String(시).padStart(2, '0')}:00:00+09:00`);
-  if (!Number.isFinite(끝)) throw new Error(`날짜를 못 읽음: ${날짜}`);
+  const 회차끝 = Date.parse(`${날짜}T${String(시).padStart(2, '0')}:00:00+09:00`);
+  if (!Number.isFinite(회차끝)) throw new Error(`날짜를 못 읽음: ${날짜}`);
+  const 끝 = Number.isFinite(지금) && 오늘(지금) === 날짜 ? Math.floor(지금 / 60_000) * 60_000 : 회차끝;
   // 앞 회차 = 하루 회차 시각 가운데 바로 앞(맨 앞 회차면 전날 마지막 회차)
   const i = 시들.indexOf(시);
-  const 앞 = i > 0 ? 끝 - (시 - 시들[i - 1]) * 3600_000 : 끝 - (시 + 24 - 시들[시들.length - 1]) * 3600_000;
+  const 앞 = i > 0 ? 회차끝 - (시 - 시들[i - 1]) * 3600_000 : 회차끝 - (시 + 24 - 시들[시들.length - 1]) * 3600_000;
   const 시작 = 끝 - 설정.기간시간 * 3600_000;
   return { 꼴: k, 끝, 시작, 앞회차: 앞, 기간시작: 한글때(시작), 기간끝: 한글때(끝), 앞회차글: `${한글때(앞)} 회차` };
 }
@@ -342,7 +345,7 @@ async function 보내기(o) {
   const 회차 = String(o.회차 || '');
   if (!회차) { console.error('--회차가 없다'); return 2; }
   const 날짜 = o.날짜 || 오늘();
-  const 기간 = 회차기간(날짜, 회차, o.꼴);
+  const 기간 = 회차기간(날짜, 회차, o.꼴, Date.now());
   const 지시문 = 지시문채우기(fs.readFileSync(설정.틀경로, 'utf8'), { 기간시작: 기간.기간시작, 기간끝: 기간.기간끝, 앞회차: 기간.앞회차글, 날짜, 회차, ...설정.값 });
   const 시작 = Date.now();
   const 표 = 목록();
