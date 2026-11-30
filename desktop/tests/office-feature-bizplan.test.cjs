@@ -138,7 +138,11 @@ const answers={
 };
 // 심사위원 차례(설계 14.3): 항목마다 △(score 2), 근거 없는 까닭 없이
 const scoreAnswer=schema=>({scores:schema.properties.scores.items.properties.crit.enum.map(crit=>({crit,score:2,strong:false,why:'근거가 있습니다.',para:0,quote:''})),line:'좋습니다.',reacts:[]});
+// 뜻 확인 차례(설계 14.8 「뜻 확인 차례」)의 기본 답: 물은 칸 모두 same. 물은 칸은 지시문 끝의 「묻는 칸」 줄에 있다
+const askedOf=prompt=>JSON.parse(prompt.slice(prompt.lastIndexOf('묻는 칸: ')+'묻는 칸: '.length));
+const meaningSame=prompt=>({units:askedOf(prompt).map(a=>({...a,verdict:'same'}))});
 const turnWith=(over={})=>async(prompt,schema)=>{
+  if(schema.properties.units)return meaningSame(prompt);
   if(schema.properties.scores)return over.scores||scoreAnswer(schema);
   if(schema.properties.notes){if(over.notes instanceof Error)throw over.notes;return over.notes||answers.notes;}
   if(over.items instanceof Error)throw over.items;
@@ -1636,4 +1640,73 @@ test('Word로 저장(4c): 지은 판을 원본 옆 새 이름의 .docx로 쓰고
   // 폴더에서 보기는 저장한 파일을 연다
   assert.deepEqual(await call('reveal-export'),{ok:true});
   assert.deepEqual(s.revealed.at(-1),path.join(s.docs,r2.name),'마지막에 저장한 파일을 연다(GPT 4c GA5)');
+});
+
+test('GPT 검수 v2 GB3 · GB5 · GA13: 제출본은 장 쪽이 모두 비어도 요약 쪽을 지어 보고, 짓기가 멈추면 읽기 검수를 부르지 않으며, 검수의 답 꼴은 긴 본문을 받는다', async () => {
+  const s=await setup();
+  const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  await call('pick-plan');await call('pick-data');
+  await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn:turnWith()});
+  assert.equal((await call('setting',{name:'use',value:'submit'})).ok,true);
+  const isBrief=schema=>{const en=schema.properties.pages.items.properties.part.enum;return en.length===1&&en[0]===0;};
+  // 요약 쪽(차례 번호 -1)만 채운 답
+  const briefOnly=i=>i===-1?{head:'단골 손님 300명이 매달 다시 삽니다.',cites:[planCite('head',2,'단골 손님 300명이 매달 다시 삽니다')]}:{};
+  // GB3: 장 쪽이 모두 비었다. 요약 쪽은 계획서 전체로 지어 본다
+  const more=[];
+  const r=await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(schema=>composeAnswer(schema,briefOnly),[],qaNone,more)});
+  assert.equal(more.filter(x=>!x.qa).length,1,'요약 쪽 차례를 불렀다');
+  assert.match(r.summary,/^제출본을 요약과 2쪽으로 만들었습니다\. 02 · 03쪽은 근거를 찾은 글이 없어 비었습니다\./);
+  const c=(await snapOf(s)).compose;
+  assert.deepEqual([c.seq,c.pages[0].brief,c.pages[0].head,c.pages.slice(1).every(p=>p.empty)],[1,true,'단골 손님 300명이 매달 다시 삽니다.',true]);
+  // 요약 쪽까지 비면 지금처럼 판을 남기지 않는다
+  const none=await s.features.run({...spec(s),id:ID(3),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(schema=>composeAnswer(schema,()=>({})))});
+  assert.deepEqual([none.summary,none.alert],['계획서를 짓지 못했습니다. 근거를 찾은 글이 없었습니다. 다시 만들어 주세요.',true]);
+  assert.equal((await snapOf(s)).compose.seq,1);
+  // GA13: 장 쪽의 큰 줄이 주장이 아니라 그 묶음을 검수한다. 짓기의 꼴은 본문 문단 300자, 검수의 답 꼴은 400자다(요약 쪽은 100자)
+  const flawed=i=>i===0?{head:'단골 손님',cites:[planCite('head',2,'단골 손님 300명이 매달 다시 삽니다')]}:briefOnly(i);
+  const seen=[],more2=[];
+  await s.features.run({...spec(s),id:ID(4),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(schema=>composeAnswer(schema,flawed),seen,qaNone,more2)});
+  const bodyMax=schema=>schema.properties.pages.items.properties.body.items.maxLength;
+  const qa=more2.filter(x=>x.qa).map(x=>[x.schema.properties.pages.items.properties.part.enum.join(' '),bodyMax(x.schema)]).sort();
+  // 제출본 검수는 잰 흠이 있는 쪽만 보이고 그 쪽의 답만 받는다. 같은 묶음의 흠 없는 둘째 쪽은 꼴에도 지시문에도 없다(v2 다시 보낸 B GB2)
+  assert.deepEqual([bodyMax(seen[0].schema),qa],[300,[['0',100],['1',400]]]);
+  const batchQa=more2.find(x=>x.qa&&x.schema.properties.pages.items.properties.part.enum.join(' ')==='1');
+  assert.deepEqual(JSON.parse(batchQa.prompt.split('\n').find(l=>l.startsWith('지금 판: ')).slice('지금 판: '.length)).map(p=>p.part),[1]);
+  // GB5: 요약 쪽 차례가 한도에 걸려 짓기가 멈췄다. 읽기 검수 차례를 부르지 않고 그 까닭을 적는다
+  const more3=[];
+  const r5=await s.features.run({...spec(s),id:ID(5),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(schema=>{if(isBrief(schema))limit();return composeAnswer(schema,flawed);},[],qaNone,more3)});
+  const c5=(await snapOf(s)).compose;
+  assert.deepEqual([more3.filter(x=>x.qa).length,c5.reading.stop,c5.reading.rounds,c5.reading.missed,c5.pages[0].failed,c5.reading.before>=1],[0,'LIMIT',0,0,true,true]);
+  assert.equal(r5.summary,'제출본을 요약과 2쪽으로 만들었습니다. 01쪽은 짓지 못했습니다. 03쪽은 근거를 찾은 글이 없어 비었습니다. 읽기 검수는 끝까지 하지 못했습니다.');
+});
+
+test('뜻 확인(설계 14.8 「뜻 확인 차례」): 제출본은 검수가 글을 바꾼 묶음만 묻고 꼴의 쪽은 번호다. 바꾸지 않으면 묻지 않는다. stronger면 그 쪽이 검수 전 글로 돌아간다', async () => {
+  const s=await setup();
+  const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  await call('pick-plan');await call('pick-data');
+  await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn:turnWith()});
+  assert.equal((await call('setting',{name:'use',value:'submit'})).ok,true);
+  // 1쪽의 큰 줄은 이름표라 걸린다. 요약 쪽은 큰 줄만 채웠다
+  const flawed=i=>i===0||i===-1?{head:i===0?'단골 손님':'단골 손님 300명이 매달 다시 삽니다.',cites:[planCite('head',2,'단골 손님 300명이 매달 다시 삽니다')]}:{};
+  // 검수가 1쪽의 큰 줄을 주장 한 문장으로 고친다. 요약 쪽 묶음은 고치지 않는다
+  const fixHead=(schema,prompt)=>schema.properties.pages.items.properties.part.enum.join()!=='1'?qaNone()
+    :{pages:JSON.parse(prompt.split('\n').find(l=>l.startsWith('지금 판: ')).slice('지금 판: '.length)).map(p=>({...p,head:'단골 손님이 매달 다시 삽니다.'})),left:[]};
+  const run=async(n,verdict,qa=fixHead)=>{
+    const meant=[],base=composeTurn(schema=>composeAnswer(schema,flawed),[],qa);
+    const turn=async(p,schema,o)=>{if(schema.properties.units){meant.push({p,schema});return {units:askedOf(p).map(a=>({...a,verdict}))};}return base(p,schema,o);};
+    await s.features.run({...spec(s),id:ID(n),kind:'compose'},hooks(),{providers:['codex'],turn});
+    const c=(await snapOf(s)).compose;
+    return {meant,c,rec:JSON.parse(await fs.readFile(path.join(bizDir(s,'compose'),c.id+'.json'),'utf8'))};
+  };
+  // 검수가 글을 바꾸지 않으면 뜻 확인 차례를 부르지 않는다. 차례 수가 지금과 같다
+  const quiet=await run(2,'same',qaNone);
+  assert.deepEqual([quiet.meant.length,'meaning' in quiet.rec.reading],[0,false]);
+  const same=await run(3,'same');
+  assert.deepEqual([same.meant.length,same.meant[0].schema.properties.units.items.properties.part,askedOf(same.meant[0].p)],[1,{type:'integer',enum:[1]},[{part:1,unit:'head'}]]);
+  // 근거는 그 쪽에 건넨 문단에서 넓힌 원문 문장이다
+  const data=JSON.parse(same.meant[0].p.split('\n').find(l=>l.startsWith('자료: ')).slice('자료: '.length));
+  assert.deepEqual([data.map(x=>x.part),data[0].after,data[0].sources],[[1],{head:'단골 손님이 매달 다시 삽니다.'},['단골 손님 300명이 매달 다시 삽니다.']]);
+  assert.deepEqual([bodyPages(same.c)[0].head,same.c.reading.polished,same.rec.reading.meaning],['단골 손님이 매달 다시 삽니다.',true,{asked:1,held:0}]);
+  const held=await run(4,'stronger');
+  assert.deepEqual([bodyPages(held.c)[0].head,held.c.reading.polished,held.rec.kind,held.rec.reading.meaning],['단골 손님',false,'compose',{asked:1,held:1}]);
 });

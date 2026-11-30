@@ -9,6 +9,7 @@
  *   그 칸 인용 안에 같은 짝이 있어야 한다. 인용은 문단 전체를 읽어 만든 짝 가운데 인용 안에 온전히 든 것만 센다(숫자를 자른 인용은 버린다).
  * - 읽지 못하는 글(한자어 수, 숫자에 붙지 않은 배수 낱말, 「단위」, K · M · 万)은 그 칸을 버린다. 위에 적지 않은 글은 숫자를 가질 수 없다.
  * - 셈한 숫자(손님 설정 calc): 끄면 받지 않는다. 켜면 큰 숫자(nums)에 한해 인용의 두 숫자로 한 번 셈을 받는다(단위 규칙, 보인 자리의 반올림).
+ * - 원문 문장(sourceSentences): 인용을 원문 조각 안에서 문장 끝까지 넓힌다. 읽기 검수의 뜻 확인 차례가 근거로 건넨다(설계 14.8 「뜻 확인 차례」).
  */
 const ck=require('./office-bizplan-check.cjs');
 
@@ -23,7 +24,7 @@ const PARTS=[
   {part:'전',name:'무엇이 다르고 돈은 어떻게 남나'},
   {part:'결',name:'누가 하고 어디까지 가나'},
 ];
-const LIMIT={intro:120,title:24,head:60,lead:{summary:160,submit:300},body:300,bodyN:4,nums:2,value:16,label:24,operand:24,tables:2,caption:40,cols:4,col:16,rows:6,cell:40,briefBody:100,src:100,minSrc:6,
+const LIMIT={intro:120,title:24,head:60,lead:{summary:160,submit:300},body:300,bodyN:4,nums:2,value:16,label:24,operand:24,tables:2,caption:40,cols:4,col:16,rows:6,cell:40,briefBody:100,src:100,minSrc:6,minAgency:3,
   gaps:4,gapLabel:24,hint:80,end:80,why:3,whyLen:200,cites:24,quote:160,minQuote:4,pages:20,batchPages:3,batchChars:12000,dataChars:16000,pageTitle:40};
 const OPS=['+','-','×','÷','%'];
 /* 표의 「지금 상태」 칸(설계 14.8 「된 것과 할 것」, 다시 본 설계 「끝난 일」). ●(된 것)는 그 줄의 근거 글이 끝난 일을 말할 때만 받는다.
@@ -32,7 +33,9 @@ const OPS=['+','-','×','÷','%'];
 // 막는 꼴 ① 부정. 「안」은 낱말의 처음일 때만 부정이다(「동안 운영했습니다」, GPT 검수 r2 GA1)
 const NEG_FORM=/않|못|아니|아닌|아닙|없[었습다는으]|(?<![가-힣])안 (?=[가-힣])|미(?:완료|출시|달성|취득|개설|개발|확보|체결|착수|실시|시행|등록|인증|정)/;
 // 막는 꼴 ② 예정. 줄 규칙도 이 꼴을 쓴다. 그 줄의 어느 근거 글에 예정이 있으면 ●를 받지 않는다(과거형 문제 인용이 예정인 해법의 ●를 받치지 못하게, 설계 검토 9)
-const FUTURE_FORM=/예정|하겠|[가-힣] 것(?:입니다|이다|이며|으로)|려고? ?[했하]|기로 ?[했하합]|고자|계획(?:입니다|이다|이며|하고|으로|$)|목표(?:로|입니다|이다|이며|$)|준비|검토|추진|협의|논의|구상|(?:개발|진행|심사|신청|모집) ?(?:중|하고)|전망|예상|추정/;
+// 「준비 · 검토 · 추진 · 협의 · 논의 · 구상」은 서술어 꼴일 때만 예정이다. 「보안 검토를 마쳤습니다」, 「검토 완료」는 끝난 일의 이름이다(GPT 검수 v2 GA10)
+const PLAN_WORK='(?:준비|검토|추진|협의|논의|구상)(?:을|를)? ?(?:중|하고|합니다|한다|할|하겠|해야|하여|해서|예정|단계)';
+const FUTURE_FORM=new RegExp(`예정|하겠|[가-힣] 것(?:입니다|이다|이며|으로)|려고? ?[했하]|기로 ?[했하합]|고자|계획(?:입니다|이다|이며|하고|으로|$)|목표(?:로|입니다|이다|이며|$)|${PLAN_WORK}|(?:개발|진행|심사|신청|모집) ?(?:중|하고)|전망|예상|추정`);
 // 막는 꼴 ③ 가정 ④ 반대 뜻(「운영 중단」, 「심사에서 탈락했습니다」, 설계 검토 8)
 const ASSUME_FORM=/수 있[었을]|다면|더라면|[았었였했]으면|하면|되면|어야|뻔|가정|(?:완료|출시|개설|취득|달성) ?(?:이전|전|후|뒤)/;
 const AGAINST_FORM=/탈락|중단|중지|미뤘|미루|연기|보류|포기|실패|철회|취소|무산|반려|거절|폐업|철수/;
@@ -41,8 +44,9 @@ const DONE_ENDS='습니다|다|고|으며|으나|지만|는데|어요|어|음';
 const PAST_TAIL=new RegExp(`^(?:${DONE_ENDS})(?![가-힣])`);
 // 서술어 자리의 끝: 글 끝, 문장 부호(. ! , ; ) ] |), 여는 괄호(「완료(2026.5)」). 「운영 중 발생한」처럼 빈칸 뒤에 낱말이 이어지면 아니다
 const AT_END='(?= ?(?:$|[.!,;)\\]|(]))';
-// 받는 꼴 ② 「운영 · 가동 · 판매 · 서비스 중」은 서술어 자리에서만. 「운영 중단」은 아니다
-const RUNNING=new RegExp(`(?:운영|가동|판매|서비스) ?중(?:(?:입니다|이다|이며|이고|임)(?![가-힣])|${AT_END})`);
+// 받는 꼴 ② 「운영 · 가동 · 판매 · 서비스 중」은 서술어 자리에서만. 「운영 중단」은 아니다.
+// 낱말 앞에 한글이 붙으면 받지 않는다. 「비가동 중입니다」의 「가동 중」은 끝난 일이 아니다(GPT 검수 v2 GA9)
+const RUNNING=new RegExp(`(?<![가-힣])(?:운영|가동|판매|서비스) ?중(?:(?:입니다|이다|이며|이고|임)(?![가-힣])|${AT_END})`);
 // 받는 꼴 ③ 「완료」는 서술어 자리에서만. 「완료 후」, 「완료되면」, 「완료된」은 아니다
 const FINISHED=new RegExp(`완료(?:(?:했|하였|됐|되었)(?:${DONE_ENDS})(?![가-힣])|(?:입니다|임|함|됨)?${AT_END})`);
 /* 받는 꼴 ① 과거 서술: 받침 ㅆ(종성 번호 20)인 글자 b와 그 뒤의 어미. 「겠 · 있」은 뺀다(「넓히겠습니다」, 「하고 있습니다」는 준비하는 일과 가를 수 없다).
@@ -69,8 +73,9 @@ const doneIn=q=>{
 /* 근거 글: 인용만 읽지 않는다. 접은 조각 s에서 인용 [from, to)의 앞 두 어절과 뒤의 서술어 끝까지를 이어 읽는다(다시 본 설계 「끝난 일」, 설계 검토 7 · 11 · 13).
    앞쪽은 「아직 안 열었습니다」에서 「열었습니다」만 인용한 줄을 막는다. 인용이 어절 가운데서 시작했으면 그 어절의 앞 조각도 읽는다.
    뒤쪽은 인용이 어절 가운데서 끊겼으면 그 어절 끝까지, 그렇게 이은 글이 어미로 끝나지 않으면 두 어절을 더 읽는다(「출시를 완료」 뒤의 「하지 못했습니다」).
-   「출시했고」처럼 어미로 끝난 인용은 더 읽지 않는다. 문장 부호(. ! ?)는 넘지 않는다. 날짜의 마침표(「2027. 3.」)에서 끊기는 것은 막는 쪽이라 괜찮다 */
-const EV_STOP='.!?';
+   「출시했고」처럼 어미로 끝난 인용은 더 읽지 않는다. 문장 부호(. ! ?)와 항목을 가르는 부호(; | · /)는 넘지 않는다.
+   앞 항목의 「예정」이 뒤 항목의 끝난 일을 막지 않게 한다(GPT 검수 v2 GA11). 날짜의 마침표(「2027. 3.」)에서 끊기는 것은 막는 쪽이라 괜찮다 */
+const EV_STOP='.!?;|·/';
 const DONE_TAIL=new RegExp(`(?:${DONE_ENDS})$`);
 function around(s,from,to){
   const gap=ch=>ch===' '||EV_STOP.includes(ch);
@@ -83,18 +88,25 @@ function around(s,from,to){
     for(let w=0;w<2&&b<s.length-1&&s[b]===' '&&!gap(s[b+1]);w++){b++;while(b<s.length&&!gap(s[b]))b++;}
   return s.slice(a,b);
 }
+/* 칸의 상태 표시(● · ○): 빈칸을 뗀 칸 글의 첫 글자일 때만이다. 「39,000원(● 주력)」의 ●는 상태 표시가 아니다(GPT 검수 v2 GA7).
+   줄 규칙(checkPage), 고친 답의 표(sameTables), 상태 칸 찾기(statusCols)가 이 기준 하나를 쓴다. 표시가 없으면 빈 글 */
+const markOf=c=>{const t=String(c??'').trim()[0];return t==='●'||t==='○'?t:'';};
 /* 상태 칸(다시 본 설계 「상태 칸」): 열 이름이 빈칸을 뺀 글로 「지금상태」이거나, 그 열에 ●나 ○로 시작하는 칸이 있는 열이다.
    모델이 지은 열 이름의 뜻(「상태 · 현황 · 진행」)을 읽어 짐작하지 않는다(GPT 검수 GA10 · r2 GA2의 「진행 단계」, 「진행 일정」). 상태 칸의 번호 목록을 돌려준다 */
 const statusCols=(cols,rows=[])=>{
   const list=Array.isArray(cols)?cols:[],rs=Array.isArray(rows)?rows:[];
   const out=[];
-  list.forEach((c,i)=>{if(fold(c).replace(/ /g,'')==='지금상태'||rs.some(r=>Array.isArray(r)&&/^[●○]/.test(String(r[i]??'').trim())))out.push(i);});
+  list.forEach((c,i)=>{if(fold(c).replace(/ /g,'')==='지금상태'||rs.some(r=>Array.isArray(r)&&markOf(r[i])))out.push(i);});
   return out;
 };
 // 출처는 이름이다. 문장으로 끝나는 글은 받지 않고(GPT 검수 GA7: 「수치는 참고용입니다.」), 자료를 낸 곳이나 자료를 가리키는 낱말이 하나는 있어야 한다
 // (r2 GA12: 「이 수치는 단순 참고용」). 「통계청. 가구동향조사」처럼 가운데 마침표가 있는 이름은 받는다(r2 GA3)
 const SRC_CUE=/조사|통계|보고서|백서|연구|자료|리포트|발표|연감|총람|센서스|실태|동향|전망|신문|일보|뉴스|출처|[청원부처회]\b|[청원부처회](?= |$|「|『|\(|,|\.)|협회|센터|재단|은행|공사|공단|위원회|연구소|리서치|(?:19|20)\d{2}|「|『|[A-Za-z]{3,}/;
 const srcLike=s=>{const t=String(s||'').trim();return !/(?:니다|이다|한다|했다|된다|됐다|있다|없다|어요|아요|해요|세요|죠)[.!]?$/.test(t)&&SRC_CUE.test(t);};
+/* 출처의 가장 짧은 길이. 기관 이름으로 끝나는 출처(「한국은행」, 「통계청」)는 세 자부터, 그 밖은 여섯 자부터다(GPT 검수 v2 GA15).
+   숫자가 든 짧은 글(「3만 원」의 「원」)은 기관 이름이 아니라서 여섯 자 문턱을 그대로 둔다 */
+const AGENCY_END=/(?:[청원부처회]|은행|공사|공단|협회|센터|재단|연구소|위원회)$/;
+const srcLong=s=>{const t=fold(s);return t.length>=(AGENCY_END.test(t)&&!/\d/.test(t)?LIMIT.minAgency:LIMIT.minSrc);};
 
 /* ── 숫자 짝 ── 접은 글(빈칸 하나, NFKC)에서 숫자마다 {from,to,v,sign,unit,range,tol,skip} */
 const MUL={조:1e12,억:1e8,만:1e4,천:1e3,백:1e2};
@@ -232,15 +244,17 @@ const fieldsFor=submit=>[...(submit?[]:['title']),'head','lead',...[0,1,2,3].map
   ...[0,1].flatMap(k=>['tables.'+k,...[0,1,2,3,4,5].map(r=>`tables.${k}.r${r}`)]),'end'];
 
 /* 칸 꼴. Codex의 엄격한 꼴에 맞게 모든 칸이 필수이고 다른 칸은 받지 않는다. 셈을 끄면 op는 빈칸만. 제출본은 제목을 본체가 단다 */
-function schemaFor({use='summary',calc=false,parts=PARTS.map(p=>p.part),said=false,brief=false}={}){
-  // brief: 제출본의 요약 쪽 하나(쪽 번호 0). 칸 길이는 요약본과 같다
+function schemaFor({use='summary',calc=false,parts=PARTS.map(p=>p.part),said=false,brief=false,legacy=false}={}){
+  // brief: 제출본의 요약 쪽 하나(쪽 번호 0). 칸 길이는 요약본과 같다.
+  // legacy: 말로 고치기와 읽기 검수의 답 꼴. 앞 판의 긴 본문 문단(400자까지)을 글자 그대로 돌려줄 수 있게 본문 문단을 LEGACY_BODY까지 받는다.
+  // 새로 쓴 문단을 300자로 자르는 것은 확인(bodyLimit)이 한다(GPT 검수 v2 GA13). 짓기의 꼴은 300자 그대로다
   const submit=use==='submit';
   const str=max=>({type:'string',maxLength:max});
   const props={
     part:submit?{type:'integer',enum:parts.slice()}:{type:'string',enum:PARTS.map(p=>p.part)},
     ...(submit?{}:{title:str(LIMIT.title)}),
     head:str(LIMIT.head),lead:str(submit&&!brief?LIMIT.lead.submit:LIMIT.lead.summary),
-    body:{type:'array',maxItems:LIMIT.bodyN,items:str(submit&&!brief?LIMIT.body:LIMIT.briefBody)},
+    body:{type:'array',maxItems:LIMIT.bodyN,items:str(submit&&!brief?(legacy?LEGACY_BODY:LIMIT.body):LIMIT.briefBody)},
     nums:{type:'array',maxItems:LIMIT.nums,items:{type:'object',additionalProperties:false,required:['value','label','calc'],properties:{
       value:str(LIMIT.value),label:str(LIMIT.label),
       calc:{type:'object',additionalProperties:false,required:['a','op','b'],properties:{a:str(LIMIT.operand),op:{type:'string',enum:calc?['',...OPS]:['']},b:str(LIMIT.operand)}}}}},
@@ -411,85 +425,129 @@ function calcOk(c,value,label,pool){
   return 20n*absB(X-Y)<=absB(X);
 }
 
+/* ── 인용의 자리 ── 확인(checkPage)과 뜻 확인 차례의 원문 문장(sourceSentences)이 함께 쓴다.
+   계획서 인용: 접은 글로 문단 전체(조각마다 센 합)에서 한 번만, 조각 하나 안에. 숫자 짝은 그 조각 전체를 읽은 짝 가운데 인용 안에 온전히 든 것만.
+   짝 하나라도 인용 경계에 걸리면(숫자를 자른 인용) 버린다(설계 검토 bizplan-compose-design 3) */
+function poolIn(a,b,toks){
+  const pool=new Set(),inG=new Set(),outG=new Set();
+  for(const t of toks){
+    const out=t.to<=a||t.from>=b;
+    if(t.range)(out?outG:inG).add(t.grp);
+    if(out)continue;
+    if(t.from<a||t.to>b)return null;
+    if(!t.skip)pool.add(tkey(t));
+  }
+  // 범위 덩어리의 한쪽 끝만 든 인용도 숫자를 자른 인용이다(GPT 검수 r4 GA1)
+  for(const k of inG)if(outG.has(k))return null;
+  return pool;
+}
+const countIn=(hay,needle)=>{let c=0;for(let at=hay.indexOf(needle);at>=0;at=hay.indexOf(needle,at+1))c++;return c;};
+/* 인용의 자리: {pool(숫자 짝 모음), part(조각 번호), at · to(접은 조각에서의 자리), s(접은 조각 전체)}. 근거 글(around)이 조각 전체에서 이어 읽는다.
+   잘라 건넨 문단도 조각 전체를 돌려준다(다시 본 설계 「끝난 일」, 설계 검토 13). 숫자 짝 모음만 쓰는 곳은 pool을 그대로 쓴다.
+   min: 찾는 글의 가장 짧은 길이. 인용은 네 자, 기관 이름으로 끝나는 출처는 세 자다(GPT 검수 v2 GA15) */
+function planHit(paragraphs,allowed,n,quote,min=LIMIT.minQuote){
+  // 제출본 쪽은 그 쪽에 건넨 문단만 인용할 수 있다(GPT 검수 GA3)
+  const para=Number.isInteger(n)&&n>=1&&n<=paragraphs.length&&(!allowed||allowed.has(n-1))?paragraphs[n-1]:null;
+  const q=fold(quote);
+  if(!para||q.length<min)return null;
+  const raw=Array.isArray(para.parts)&&para.parts.length?para.parts:[para.text];
+  const parts=raw.map(fold);
+  // 잘라 건넨 문단(limit)은 조각마다 건넨 앞부분 안에서만 인용을 찾고 센다. 짝은 조각 전체에서 읽는다
+  // (설계 검토 r3 첫째 원칙, GPT 검수 r3 GA2 · r4 GA3)
+  let ends=parts.map(s=>s.length);
+  if(Number.isInteger(para.limit)){
+    let off=0;
+    ends=raw.map((r,j)=>{
+      const pre=fold(r.slice(0,Math.max(0,Math.min(r.length,para.limit-off))));off+=r.length+1;
+      let e=0;while(e<pre.length&&e<parts[j].length&&pre[e]===parts[j][e])e++;return e;
+    });
+  }
+  const hits=parts.map((s,j)=>countIn(s.slice(0,ends[j]),q));
+  if(hits.reduce((a,b)=>a+b,0)!==1)return null;
+  const k=hits.indexOf(1),s=parts[k],at=s.slice(0,ends[k]).indexOf(q);
+  const pool=poolIn(at,at+q.length,tokens(s,{heading:k===0?para.level!=null:null}));
+  return pool&&{pool,part:k,at,to:at+q.length,s};
+}
+function dataHit(files,n,quote,min=LIMIT.minQuote){
+  const f=files.find(x=>x.n===n),q=fold(quote);
+  if(!f||q.length<min)return null;
+  const lines=f.lines.map(fold),hits=lines.map(s=>countIn(s,q));
+  if(hits.reduce((a,b)=>a+b,0)!==1)return null;
+  const k=hits.indexOf(1),s=lines[k],at=s.indexOf(q);
+  const pool=poolIn(at,at+q.length,tokens(s,{scale:f.scale||1}));
+  return pool&&{pool,part:k,at,to:at+q.length,s};
+}
+// 손님 말 인용(말로 고치기만): 그 말 안에서 한 번, 네 글자 이상, 숫자를 자르지 않는다. said는 판 번호 → 손님 말(이번 말은 0)
+function saidHit(said,n,quote){
+  const text=said&&Number.isInteger(n)?said.get(n):undefined,q=fold(quote);
+  if(typeof text!=='string'||q.length<LIMIT.minQuote)return null;
+  const s=fold(text);if(countIn(s,q)!==1)return null;
+  const at=s.indexOf(q),pool=poolIn(at,at+q.length,tokens(s));
+  return pool&&{pool,part:0,at,to:at+q.length,s};
+}
+/* 인용의 원문 문장(설계 14.8 「뜻 확인 차례」 3). 쪽의 인용마다 {field, text}. 확인(checkPage)과 같은 자리(접은 조각, 인용이 한 번만)를 찾는다.
+   계획서 인용은 조각 안에서 앞뒤로 문장 끝(. ! ?와 줄바꿈)까지 넓힌다. 앞으로 넓혀야 주어와 앞의 부정이 실린다(설계 검토 5).
+   숫자 바로 뒤의 마침표(「2027. 3.」, 「1.5」)는 문장 끝이 아니다. 잘라 건넨 문단(limit)도 조각 전체에서 읽는다.
+   자료 인용은 그 자료 줄, 손님 말 인용은 그 말이다. 한 문장은 240자까지이고 넘으면 인용을 가운데 두고 자른다. 자리를 못 찾은 인용은 건너뛴다 */
+const SENTENCE_MAX=240;
+// 줄바꿈의 자리: 접은 글에서 줄바꿈이 든 빈칸의 번호. 줄마다 접어 이은 글이 조각을 접은 글과 다르면 줄바꿈을 보지 않는다
+function lineBreaks(raw,s){
+  const ls=String(raw||'').split(/\r\n|\r|\n/).map(fold).filter(Boolean),out=new Set();
+  let at=0;ls.forEach((l,i)=>{at+=l.length;if(i<ls.length-1)out.add(at);at++;});
+  return ls.join(' ')===s?out:new Set();
+}
+function sourceSentences(page,{paragraphs=[],files=[],allowed=null,said=null}={}){
+  const out=[];
+  for(const c of Array.isArray(page?.cites)?page.cites:[]){
+    if(!c||typeof c!=='object'||typeof c.field!=='string')continue;
+    const quote=typeof c.quote==='string'?c.quote.trim().slice(0,LIMIT.quote):'';
+    const hit=c.kind==='plan'?planHit(paragraphs,allowed,c.n,quote):c.kind==='data'?dataHit(files,c.n,quote):c.kind==='said'?saidHit(said,c.n,quote):null;
+    if(!hit)continue;
+    const s=hit.s;let a=0,b=s.length;
+    if(c.kind==='plan'){
+      const para=paragraphs[c.n-1],breaks=lineBreaks(Array.isArray(para.parts)&&para.parts.length?para.parts[hit.part]:para.text,s);
+      const stop=i=>breaks.has(i)||s[i]==='!'||s[i]==='?'||s[i]==='.'&&!/\d/.test(s[i-1]||'');
+      a=hit.at;while(a>0&&!stop(a-1))a--;
+      b=hit.to;
+      if(!stop(b-1)){while(b<s.length&&!stop(b))b++;if(b<s.length&&!breaks.has(b))b++;}
+    }
+    if(b-a>SENTENCE_MAX){
+      const room=SENTENCE_MAX-(hit.to-hit.at);
+      let x=Math.max(a,hit.at-Math.floor(room/2));const y=Math.min(b,x+SENTENCE_MAX);x=Math.max(a,y-SENTENCE_MAX);a=x;b=y;
+    }
+    const text=s.slice(a,b).trim();
+    if(text)out.push({field:c.field,text});
+  }
+  return out;
+}
+
 /* 쪽 하나 확인. ctx: {submit, calc, paragraphs:[{text, parts?, level}], files:[{n, name, lines, scale}], name(쪽 이름 · 제출본 제목), part, brief(요약 쪽)}.
+   citeCap: 받는 인용 수. 짓기는 꼴의 상한(LIMIT.cites)이다. 말로 고치기는 앞 판 인용과 답 인용을 합쳐 넘기므로 더 받는다(GPT 검수 v2 GA5).
    돌려주는 판: {part, name, title, head, lead, body, nums, tables, gaps, end, why, cites(출처가 있으면 src), empty}. 요약 쪽은 brief:true가 붙는다 */
-function checkPage(p,{submit=false,calc=false,paragraphs,files=[],name='',part,allowed=null,said=null,brief=false,keepLong=null},drop){
+function checkPage(p,{submit=false,calc=false,paragraphs,files=[],name='',part,allowed=null,said=null,brief=false,keepLong=null,citeCap=LIMIT.cites},drop){
   const str=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
   const fields=new Set(fieldsFor(submit));
-  // 계획서 인용: 접은 글로 문단 전체(조각마다 센 합)에서 한 번만, 조각 하나 안에. 숫자 짝은 그 조각 전체를 읽은 짝 가운데 인용 안에 온전히 든 것만.
-  // 짝 하나라도 인용 경계에 걸리면(숫자를 자른 인용) 버린다(설계 검토 bizplan-compose-design 3)
-  const poolIn=(a,b,toks)=>{
-    const pool=new Set(),inG=new Set(),outG=new Set();
-    for(const t of toks){
-      const out=t.to<=a||t.from>=b;
-      if(t.range)(out?outG:inG).add(t.grp);
-      if(out)continue;
-      if(t.from<a||t.to>b)return null;
-      if(!t.skip)pool.add(tkey(t));
-    }
-    // 범위 덩어리의 한쪽 끝만 든 인용도 숫자를 자른 인용이다(GPT 검수 r4 GA1)
-    for(const k of inG)if(outG.has(k))return null;
-    return pool;
-  };
-  const count=(hay,needle)=>{let c=0;for(let at=hay.indexOf(needle);at>=0;at=hay.indexOf(needle,at+1))c++;return c;};
-  // 인용의 자리: {pool(숫자 짝 모음), part(조각 번호), at · to(접은 조각에서의 자리), s(접은 조각 전체)}. 근거 글(around)이 조각 전체에서 이어 읽는다.
-  // 잘라 건넨 문단도 조각 전체를 돌려준다(다시 본 설계 「끝난 일」, 설계 검토 13). 숫자 짝 모음만 쓰는 곳은 planPool · dataPool을 그대로 쓴다
-  const planAt=(n,quote)=>{
-    // 제출본 쪽은 그 쪽에 건넨 문단만 인용할 수 있다(GPT 검수 GA3)
-    const para=Number.isInteger(n)&&n>=1&&n<=paragraphs.length&&(!allowed||allowed.has(n-1))?paragraphs[n-1]:null;
-    const q=fold(quote);
-    if(!para||q.length<LIMIT.minQuote)return null;
-    const raw=Array.isArray(para.parts)&&para.parts.length?para.parts:[para.text];
-    const parts=raw.map(fold);
-    // 잘라 건넨 문단(limit)은 조각마다 건넨 앞부분 안에서만 인용을 찾고 센다. 짝은 조각 전체에서 읽는다
-    // (설계 검토 r3 첫째 원칙, GPT 검수 r3 GA2 · r4 GA3)
-    let ends=parts.map(s=>s.length);
-    if(Number.isInteger(para.limit)){
-      let off=0;
-      ends=raw.map((r,j)=>{
-        const pre=fold(r.slice(0,Math.max(0,Math.min(r.length,para.limit-off))));off+=r.length+1;
-        let e=0;while(e<pre.length&&e<parts[j].length&&pre[e]===parts[j][e])e++;return e;
-      });
-    }
-    const hits=parts.map((s,j)=>count(s.slice(0,ends[j]),q));
-    if(hits.reduce((a,b)=>a+b,0)!==1)return null;
-    const k=hits.indexOf(1),s=parts[k],at=s.slice(0,ends[k]).indexOf(q);
-    const pool=poolIn(at,at+q.length,tokens(s,{heading:k===0?para.level!=null:null}));
-    return pool&&{pool,part:k,at,to:at+q.length,s};
-  };
-  const planPool=(n,quote)=>planAt(n,quote)?.pool||null;
-  const dataAt=(n,quote)=>{
-    const f=files.find(x=>x.n===n),q=fold(quote);
-    if(!f||q.length<LIMIT.minQuote)return null;
-    const lines=f.lines.map(fold),hits=lines.map(s=>count(s,q));
-    if(hits.reduce((a,b)=>a+b,0)!==1)return null;
-    const k=hits.indexOf(1),s=lines[k],at=s.indexOf(q);
-    const pool=poolIn(at,at+q.length,tokens(s,{scale:f.scale||1}));
-    return pool&&{pool,part:k,at,to:at+q.length,s};
-  };
-  const dataPool=(n,quote)=>dataAt(n,quote)?.pool||null;
-  // 손님 말 인용(말로 고치기만): 그 말 안에서 한 번, 네 글자 이상, 숫자를 자르지 않는다. said는 판 번호 → 손님 말(이번 말은 0)
-  const saidAt=(n,quote)=>{
-    const text=said&&Number.isInteger(n)?said.get(n):undefined,q=fold(quote);
-    if(typeof text!=='string'||q.length<LIMIT.minQuote)return null;
-    const s=fold(text);if(count(s,q)!==1)return null;
-    const at=s.indexOf(q),pool=poolIn(at,at+q.length,tokens(s));
-    return pool&&{pool,part:0,at,to:at+q.length,s};
-  };
+  // 인용의 자리는 planHit · dataHit · saidHit가 찾는다. 뜻 확인 차례의 원문 문장(sourceSentences)도 같은 자리를 쓴다
+  const planAt=(n,quote,min)=>planHit(paragraphs,allowed,n,quote,min);
+  const planPool=(n,quote,min)=>planAt(n,quote,min)?.pool||null;
+  const dataAt=(n,quote,min)=>dataHit(files,n,quote,min);
+  const dataPool=(n,quote,min)=>dataAt(n,quote,min)?.pool||null;
+  const saidAt=(n,quote)=>saidHit(said,n,quote);
   const kinds=said?['plan','data','said']:['plan','data'];
-  // evs: 남긴 인용마다 그 칸 이름과 근거 글. 손님 말 인용은 그 인용만 읽는다(다시 본 설계 「손님 말」)
+  // evs: 남긴 인용마다 그 칸 이름과 근거 글. 손님 말 인용도 그 말 안에서 앞뒤를 이어 읽는다.
+  // 「아직 운영 중이 아닙니다」에서 「운영 중」만 인용한 줄을 막는다(다시 본 설계 「손님 말」, GPT 검수 v2 GA8)
   const cites=[],pools=new Map(),evs=[];
-  for(const c of Array.isArray(p.cites)?p.cites.slice(0,LIMIT.cites):[]){
+  for(const c of Array.isArray(p.cites)?p.cites.slice(0,citeCap):[]){
     if(!c||!fields.has(c.field)||!kinds.includes(c.kind)){drop('cite');continue;}
     const quote=str(c.quote,LIMIT.quote);
     const hit=c.kind==='plan'?planAt(c.n,quote):c.kind==='data'?dataAt(c.n,quote):saidAt(c.n,quote);
     if(!hit){drop('cite');continue;}
     const pool=hit.pool;
-    evs.push({field:c.field,ev:c.kind==='said'?fold(quote):around(hit.s,hit.at,hit.to)});
+    evs.push({field:c.field,ev:around(hit.s,hit.at,hit.to)});
     // 출처(설계 14.8 「출처 모음」): 인용과 같은 문단(자료면 같은 자료)에 글자 그대로 한 번만 있고, 숫자 짝을 자르지 않는 글만 받는다.
     // 인용과 같은 확인(planPool · dataPool)을 거친다. 손님 말에는 출처를 달지 않는다. 「[출처 n]」 번호는 본체가 달아 칸 글의 숫자 확인을 지나지 않는다
     let src=str(c.src,LIMIT.src);
-    if(src&&!(c.kind!=='said'&&fold(src).length>=LIMIT.minSrc&&srcLike(src)&&(c.kind==='plan'?planPool(c.n,src):dataPool(c.n,src)))){drop('src');src='';}
+    if(src&&!(c.kind!=='said'&&srcLong(src)&&srcLike(src)&&(c.kind==='plan'?planPool(c.n,src,LIMIT.minAgency):dataPool(c.n,src,LIMIT.minAgency)))){drop('src');src='';}
     cites.push({field:c.field,kind:c.kind,n:c.n,quote,...(src?{src}:{})});
     const had=pools.get(c.field)||new Set();for(const v of pool)had.add(v);pools.set(c.field,had);
   }
@@ -536,12 +594,13 @@ function checkPage(p,{submit=false,calc=false,paragraphs,files=[],name='',part,a
       &&rows.every((r,i)=>cited(rowFields[i])&&r.every(c=>fits(c,poolOf(f,rowFields[i]))));
     if(!ok){drop('table');return;}
     // ●(된 것)는 그 줄 인용들의 근거 글 가운데 끝난 일을 말하는 것이 하나는 있고, 어느 근거 글에도 예정의 꼴이 없을 때만 받는다.
-    // 아니면 그 줄의 ● 칸을 「—」로 바꾼다(다시 본 설계 「끝난 일」, 설계 검토 4 · 9). ●는 어느 칸에 있든 본다(GPT 검수 r2 GA2 · GA15)
+    // 아니면 그 줄의 ● 칸을 「—」로 바꾼다(다시 본 설계 「끝난 일」, 설계 검토 4 · 9). ●는 어느 칸에 있든 본다(GPT 검수 r2 GA2 · GA15).
+    // ●는 칸의 처음에 있을 때만 상태 표시다. 칸 가운데의 ●(「39,000원(● 주력)」)는 칸 글이라 그대로 둔다(v2 GA7)
     rows.forEach((r,i)=>{
-      if(!r.some(c=>c.includes('●')))return;
+      if(!r.some(c=>markOf(c)==='●'))return;
       const ev=evs.filter(x=>x.field===rowFields[i]).map(x=>x.ev);
       if(ev.some(doneIn)&&!ev.some(t=>FUTURE_FORM.test(t)))return;
-      r.forEach((c,k)=>{if(c.includes('●')){r[k]='—';drop('status');}});
+      r.forEach((c,k)=>{if(markOf(c)==='●'){r[k]='—';drop('status');}});
     });
     tables.push({caption,cols,rows});tablesAt.push(k);
   });
@@ -564,10 +623,11 @@ function checkPage(p,{submit=false,calc=false,paragraphs,files=[],name='',part,a
   for(const w of Array.isArray(p.why)?p.why.slice(0,LIMIT.why):[]){const t=str(w,LIMIT.whyLen);if(!t)continue;if(fits(t,pagePool))why.push(t);else drop('why');}
   // 요약 쪽의 끝 줄은 네 물음 가운데 하나의 답이다. 그것만 있어도 빈 쪽이 아니다(GPT 검수 GA12)
   const empty=!head&&!lead&&!body.length&&!nums.length&&!tables.length&&!(brief&&end);
-  // 남긴 칸의 인용만, 남긴 차례의 번호로 고쳐 기록에 둔다. 화면이 칸마다 근거를 보인다(설계 검토 7)
+  // 남긴 칸의 인용만, 남긴 차례의 번호로 고쳐 기록에 둔다. 화면이 칸마다 근거를 보인다(설계 검토 7).
+  // 표의 줄 인용은 그 표에 있는 줄만 남긴다. 지운 줄의 인용이 남으면 그 줄의 출처가 남은 표에 붙는다(GPT 검수 v2 GA14)
   const remap=new Map([['title',title!==name?'title':null],['head',head?'head':null],['lead',lead?'lead':null],['end',end?'end':null],
     ...bodyAt.map((k,i)=>['body.'+k,'body.'+i]),...numsAt.map((k,i)=>['nums.'+k,'nums.'+i]),
-    ...tablesAt.flatMap((k,i)=>[['tables.'+k,'tables.'+i],...[0,1,2,3,4,5].map(r=>[`tables.${k}.r${r}`,`tables.${i}.r${r}`])])]);
+    ...tablesAt.flatMap((k,i)=>[['tables.'+k,'tables.'+i],...tables[i].rows.map((_,r)=>[`tables.${k}.r${r}`,`tables.${i}.r${r}`])])]);
   const kept=cites.map(c=>({...c,field:remap.get(c.field)||null})).filter(c=>c.field);
   return {part,name,title,head,lead,body,nums,tables,gaps,end,why,cites:kept,empty,...(brief?{brief:true}:{})};
 }
@@ -647,7 +707,7 @@ function pagePoolOf(p){
 const sameTables=(R,C)=>R.length===C.length&&R.every((t,i)=>{
   const c=C[i];
   return t.caption===c.caption&&JSON.stringify(t.cols)===JSON.stringify(c.cols)&&t.rows.length===c.rows.length
-    &&t.rows.every((r,j)=>Array.isArray(c.rows[j])&&r.length===c.rows[j].length&&r.every((x,k)=>x===c.rows[j][k]||x==='—'&&String(c.rows[j][k]).includes('●')));
+    &&t.rows.every((r,j)=>Array.isArray(c.rows[j])&&r.length===c.rows[j].length&&r.every((x,k)=>x===c.rows[j][k]||x==='—'&&markOf(c.rows[j][k])==='●'));
 });
 const sameUnit=(u,R,C)=>u==='tables'?sameTables(R.tables||[],C.tables||[]):JSON.stringify(R[u])===JSON.stringify(C[u]);
 /* 쪽 하나 고치기. O: 앞 판의 쪽(확인을 거친 꼴), A: AI가 돌려준 쪽.
@@ -703,7 +763,8 @@ function revisePage(O,A,{submit,calc,paragraphs,files,said,allowed}){
     if(out.length!==prev.length||out.some((x,i)=>canon[u](x)!==olds[i]))ch.add(u);
   }
   const seen=new Set(),uniq=cites.filter(c=>{const k=JSON.stringify([c.field,c.kind,c.n,c.quote,c.src||'']);if(seen.has(k))return false;seen.add(k);return true;});
-  const R=checkPage({...C,cites:uniq},{submit,calc,paragraphs,files,name:O.name||'',part:O.part,allowed,said,brief,keepLong},()=>{});
+  // 합친 인용은 앞 판의 인용에 답의 인용을 더한 것이다. 꼴의 상한(24)에서 자르면 뒤에 선 칸(표의 끝 줄)의 인용이 사라진다(GPT 검수 v2 GA5)
+  const R=checkPage({...C,cites:uniq},{submit,calc,paragraphs,files,name:O.name||'',part:O.part,allowed,said,brief,keepLong,citeCap:old.length+LIMIT.cites},()=>{});
   const ok=new Set();
   for(const u of ch){
     if(SCALARS.includes(u)){if(u==='title'?(!C.title||R.title===C.title):(!C[u]||R[u]===C[u]))ok.add(u);}
@@ -797,9 +858,9 @@ const pageJson=submit=>p=>({part:p.part,...(submit?{}:{title:p.title}),head:p.he
 /* 고치기 꼴. 쪽 꼴은 짓기와 같고 인용에 said가 있다. 요약본은 다섯 쪽까지, 제출본은 고른 한 쪽(요약 쪽은 0) */
 function reviseSchema({use='summary',calc=false,part=null}={}){
   const submit=use==='submit';
-  const page=schemaFor({use,calc,parts:submit?[part]:undefined,said:true,brief:submit&&part===0}).properties.pages.items;
+  const page=schemaFor({use,calc,parts:submit?[part]:undefined,said:true,brief:submit&&part===0,legacy:true}).properties.pages.items;
   return {type:'object',additionalProperties:false,required:['reply','pages'],properties:{reply:{type:'string',maxLength:REPLY},pages:{type:'array',minItems:0,maxItems:submit?1:PARTS.length,items:page}}};
 }
 
 module.exports={REPLY,SAID,checkRevise,replyOk,reviseFiles,revisePrompt,reviseSchema,PARTS,BRIEF,BRIEF_NAME,BRIEF_LABELS,statusCols,doneIn,FUTURE_FORM,LIMIT,OPS,submitBody,usableData,fieldsFor,schemaFor,submitPages,batches,composePrompt,
-  checkPage,checkSummary,checkSubmit,checkBrief,fieldRules,pageJson,tokens,tkey,fits,hasNumber,unreadable,calcOk,canon};
+  checkPage,checkSummary,checkSubmit,checkBrief,fieldRules,pageJson,tokens,tkey,fits,hasNumber,unreadable,calcOk,canon,sourceSentences};

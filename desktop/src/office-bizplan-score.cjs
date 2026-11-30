@@ -43,6 +43,10 @@ const rubricFor=(criteria,pasted=false,added=false)=>{
 };
 /* 붙여 넣은 공고 기준(열 개까지)에 「읽기 쉬움」을 더한다. 같은 이름이 있으면 더하지 않는다. {criteria, added} */
 const withRead=items=>{const own=items.slice(0,LIMIT.criteria);return own.includes(READ)?{criteria:own,added:false}:{criteria:[...own,READ],added:true};};
+/* 「읽기 쉬움」 행이 본체의 항목인가. 채점표가 본체의 뜻(RUBRIC[READ])일 때만이다. 기본 기준이거나 솔리오가 더한 행이다.
+   붙여 넣은 공고에 같은 이름이 이미 있으면(withRead의 added:false) 그 행은 공고의 항목이라 공통 뜻이다.
+   그 행에는 본체의 상한, 잰 숫자 허용, 전용 네 물음을 걸지 않는다(GPT 검수 v2 GB1). 다시 심사는 기록의 채점표를 잇는다 */
+const ownRead=(criteria,rubric=rubricFor(criteria))=>criteria.includes(READ)&&(Array.isArray(rubric)?rubric:[]).some(r=>r&&r.crit===READ&&r.o===RUBRIC[READ].o);
 /* 문장 나누기: 마침표 · 물음표 · 느낌표(뒤가 빈칸이거나 끝) 또는 줄바꿈에서 끊는다. 빈 문장은 뺀다. {from,to}는 글 안의 자리 */
 function sentencesOf(text){
   const s=String(text||''),out=[];let a=0;
@@ -94,6 +98,7 @@ function planBody(paragraphs,secs){
 }
 
 function scorePrompt({judge,paragraphs,secs,criteria,rubric=rubricFor(criteria),previous=null,changed=null,removed=[],reading=null}){
+  const own=ownRead(criteria,rubric);
   const lines=[
     `너는 사업계획서 심사위원 ${judge.name}이다. ${judge.eye}`,
     '아래 계획서를 읽고 평가 항목마다 표시 하나를 고른다. score 3은 ○ 갖춤(이 항목은 됐다), 2는 △ 보완(있지만 모자라다), 1은 ✕ 빠짐(심사에 꼭 필요한 것이 없다)이다. 채점표의 뜻(x는 ✕, t는 △, o는 ○)에 맞춰 고른다.',
@@ -102,7 +107,7 @@ function scorePrompt({judge,paragraphs,secs,criteria,rubric=rubricFor(criteria),
     '- why: 심사위원의 한마디(한두 문장, 200자 안). ○면 잘된 까닭과 더 세게 할 방법 하나, △면 무엇 하나를 붙이면 ○가 되는지, ✕면 무엇을 계획서 어디에 써야 하는지. 계획서에 나온 숫자만 쓴다.',
     // 읽기 규칙(설계 14.8): 내용이 다 있어도 안 읽히면 ○가 아니다. 한마디는 무엇을 줄이고 어디로 옮길지 말한다
     '- 읽기 규칙: 잣대는 정보량이 아니라 읽기 쉬움이다. 항목의 내용이 계획서 어딘가에 있어도 여러 장에 흩어졌거나 같은 말이 되풀이되어 찾아 읽어야 하면 ○를 주지 않는다. △나 ✕의 한마디에는 무엇을 줄이고 어디로 옮기면 되는지를 쓴다.',
-    ...(criteria.includes(READ)?[`- 「${READ}」 항목은 처음 보는 사람이 첫 쪽만 읽고 무슨 사업인지, 어떻게 돈을 버는지, 왜 이 팀인지, 무엇을 검증했는지 말할 수 있는지로 고른다. 제목이 주장인지, 문제 옆에 해법이 있는지, 같은 숫자와 같은 말이 되풀이되는지도 본다.`]:[]),
+    ...(own?[`- 「${READ}」 항목은 처음 보는 사람이 첫 쪽만 읽고 무슨 사업인지, 어떻게 돈을 버는지, 왜 이 팀인지, 무엇을 검증했는지 말할 수 있는지로 고른다. 제목이 주장인지, 문제 옆에 해법이 있는지, 같은 숫자와 같은 말이 되풀이되는지도 본다.`]:[]),
     '- para와 quote: 한마디의 근거가 된 문단 번호(n)와, 그 문단에서 글자 그대로 옮긴 짧은 인용(60자 안). 근거 문단이 없으면 para는 0, quote는 빈칸.',
     '- line: 이 계획서를 두고 심사위원이 하는 한 줄(80자 안).',
     '- reacts: 읽다가 반응한 묶음 세 곳까지. sec는 묶음 번호, kind는 좋으면 oh, 걸리면 hmm, say는 24자 안의 혼잣말.',
@@ -111,9 +116,11 @@ function scorePrompt({judge,paragraphs,secs,criteria,rubric=rubricFor(criteria),
     '채점표: '+JSON.stringify(rubric),
     '묶음: '+JSON.stringify(secs.map(s=>({sec:s.id,title:s.title}))),
   ];
-  // 본체가 잰 읽기 흠은 사실이다. 한마디가 이 숫자를 쓸 수 있다(checkScore가 숫자 확인에 넣는다)
-  if(reading&&Array.isArray(reading.facts)&&reading.facts.length)lines.push('본체가 잰 읽기 흠(사실이다. 한마디에 이 숫자를 써도 된다): '+JSON.stringify(reading.facts)
-    +(reading.cap<3&&criteria.includes(READ)?` 흠이 두 가지 넘으므로 「${READ}」에는 ○를 주지 않는다.`:''));
+  // 본체가 잰 읽기 흠은 사실이다. 그 숫자는 「읽기 쉬움」의 한마디에만 쓸 수 있다(checkScore가 그 행의 숫자 확인에만 넣는다).
+  // 지시문도 그 항목을 말한다(GPT 검수 v2 GB4). 「읽기 쉬움」이 공고의 항목이면 잰 흠을 건네지 않는다(GB1)
+  if(own&&reading&&Array.isArray(reading.facts)&&reading.facts.length)lines.push('본체가 잰 읽기 흠(사실이다): '+JSON.stringify(reading.facts)
+    +` 본체가 잰 읽기 흠의 숫자는 「${READ}」 항목의 한마디에만 쓴다.`
+    +(reading.cap<3?` 흠이 두 가지 넘으므로 「${READ}」에는 ○를 주지 않는다.`:''));
   if(previous){
     // changed는 바뀐 조각(「문단:조각」)의 열쇠. 지시문에는 바뀐 문단 번호만 건넨다. 앞 까닭은 건네지 않는다(설계 검토 D9)
     const keys=changed instanceof Map?[...changed.keys()]:[...(changed||[])];
@@ -133,8 +140,10 @@ function scorePrompt({judge,paragraphs,secs,criteria,rubric=rubricFor(criteria),
    changed: Map(「문단 index:조각 index」 → 바뀐 문장의 [from,to] 목록), 또는 항목마다 그 Map을 주는 함수.
    removed: 기준 뒤로 지운 문장이 있는지(항목마다 함수 또는 불). 지운 근거는 인용할 수 없으니 그때는 점수가 내려가는 것만 받는다.
    previous가 있으면 바뀐 문장에 닿는 인용으로만 점수가 바뀐다 */
-function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,changed=null,removed=null,reading=null}){
+function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,changed=null,removed=null,reading=null,rubric=rubricFor(criteria)}){
   if(!answer||typeof answer!=='object'||!Array.isArray(answer.scores))return null;
+  // 본체의 「읽기 쉬움」 행이 없으면(공고의 같은 이름 항목) 잰 흠은 어느 행에도 걸지 않는다(GPT 검수 v2 GB1)
+  if(!ownRead(criteria,rubric))reading=null;
   // 본체가 잰 읽기 흠의 숫자는 「읽기 쉬움」의 한마디에만 써도 된다. 다른 항목의 글은 계획서의 숫자만 쓴다(설계 14.8, 설계 검토 9)
   const pool=reading?.numbers instanceof Set?new Set([...planNumbers,...reading.numbers]):planNumbers;
   const numOk=t=>ck.within(t,planNumbers),numRead=t=>ck.within(t,pool);
@@ -169,11 +178,14 @@ function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,c
   // 본체가 잰 값이라 인용 없이도 내린다. 내린 행은 이번에 정한 것이라 인용과 보류 표시를 비운다(설계 14.8)
   const capRow=row=>{
     if(!reading||row.crit!==READ||!(reading.cap<3))return row;
-    // 상한이 이어지는 동안에는 앞에 내려간 표시의 원래 표시(raw)를 이어 적는다. 심사위원이 지시대로 상한의 표시를 준 회차 뒤에도
-    // 상한이 풀리면 인용 없이 돌아갈 수 있어야 한다(GPT 검수 GA5). 심사위원이 상한보다 낮게 준 표시에는 잇지 않는다
+    // 상한이 걸린 회차에 상한의 표시(△)로 나온 행은 처음이든 이어지는 회차든 상한에 걸린 행이다. 심사위원은 지시대로 ○를 주지 못했다.
+    // 그래서 상한이 풀린 뒤 심사위원이 다시 준 표시까지 인용 없이 오를 수 있게 capped와 raw를 단다(GPT 검수 GA5 · v2 GB2).
+    // raw는 상한이 막은 가장 높은 표시(○)다. 앞 회차에 내려간 표시가 있으면 그 원래 표시를 잇는다. 오르는 것은 심사위원이 준 표시뿐이다(lifted).
+    // 심사위원이 상한보다 낮게 준 표시(✕)에는 달지 않는다
     if(row.score<=reading.cap){
+      if(row.score!==reading.cap)return row;
       const p=prev.get(READ);
-      return p&&p.capped===true&&row.score===reading.cap&&Number(p.raw)>row.score?{...row,capped:true,raw:p.raw}:row;
+      return {...row,capped:true,raw:p&&p.capped===true&&Number(p.raw)>row.score?p.raw:3};
     }
     const {loc,held,...rest}=row;
     dropped.capped++;
@@ -247,4 +259,4 @@ function tallyText(t,marks=3){
   return (marks===4?[['✓',t.v],['○',t.o],['△',t.t],['✕',t.x]]:[['○',t.o+t.v],['△',t.t],['✕',t.x]]).map(([m,n])=>`${m} ${n}`).join(' · ');
 }
 
-module.exports={READ,CRITERIA,JUDGES,LIMIT,FIXED,RUBRIC,rubricFor,withRead,markOf,seated,schemaFor,planBody,scorePrompt,checkScore,summary,tallyText,sentencesOf};
+module.exports={READ,CRITERIA,JUDGES,LIMIT,FIXED,RUBRIC,rubricFor,withRead,ownRead,markOf,seated,schemaFor,planBody,scorePrompt,checkScore,summary,tallyText,sentencesOf};

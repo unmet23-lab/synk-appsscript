@@ -493,3 +493,90 @@ test('GPT 검수(4b) GA2 · GA8: 반만 찬 큰 숫자는 지우기가 아니다
   assert.match(pr,/계획서, 자료, 손님 말에 그대로 있는 숫자만 쓴다/);
   assert.doesNotMatch(pr,/계획서와 자료에 그대로 있는 숫자만/);
 });
+
+/* ── GPT 검수 bizplan-read-be-v2-20261130 ── */
+// 「지금 상태」 칸 하나인 표의 ● 판정. 인용(plan · data · said)마다 그 줄의 근거 글을 읽는다
+const statusOf=(P,cites,{said=null,data=[],cell='● 완료'}={})=>cp.checkPage({...blank('기'),tables:[{caption:'',cols:['단계','해법','지금 상태'],rows:[['출시','주문 앱',cell]]}],cites},
+  {paragraphs:P,files:data,name:'왜 필요한가',part:'기',said},()=>{}).tables[0]?.rows[0][2];
+
+test('GPT 검수 v2 GA9 · GA10: 「비가동 중」은 가동 중이 아니고, 「검토를 마쳤습니다」 · 「검토 완료」는 예정이 아니다', () => {
+  // GA9: 낱말 앞에 한글이 붙은 「운영 · 가동 · 판매 · 서비스 중」은 받지 않는다
+  for(const [q,want] of [['생산 설비는 현재 비가동 중입니다',false],['생산 설비는 지금 가동 중입니다',true],['성북구에서 운영 중',true],['무인판매 중입니다',false]])assert.equal(cp.doneIn(q),want,q);
+  // GA10: 「준비 · 검토 · 추진 · 협의 · 논의 · 구상」은 서술어 꼴일 때만 예정이다
+  for(const q of ['제품의 보안 검토를 마쳤습니다','보안 검토 완료','납품 협의를 마쳤습니다','출시 준비를 끝냈습니다'])assert.equal(cp.doneIn(q),true,q);
+  for(const q of ['출시를 준비하고 있습니다','출시 준비 중입니다','해외 진출을 추진합니다','보안 검토를 할 예정입니다','납품을 협의하여 정합니다','출시는 검토 단계입니다','구상 중입니다','추진해야 합니다'])
+    assert.equal(cp.doneIn(q),false,q);
+  assert.deepEqual([cp.FUTURE_FORM.test('제품의 보안 검토를 마쳤습니다'),cp.FUTURE_FORM.test('검토 완료'),cp.FUTURE_FORM.test('검토 중입니다'),cp.FUTURE_FORM.test('검토를 합니다')],[false,false,true,true]);
+  const P=[{text:'제품의 보안 검토를 마쳤습니다.',level:null},{text:'생산 설비는 현재 비가동 중입니다.',level:null}];
+  assert.equal(statusOf(P,[cite('tables.0.r0',1,'제품의 보안 검토를 마쳤습니다')]),'● 완료');
+  assert.equal(statusOf(P,[cite('tables.0.r0',2,'생산 설비는 현재 비가동 중입니다')]),'—');
+});
+
+test('GPT 검수 v2 GA11 · GA8: 근거 글은 항목을 가르는 부호(; | · /)를 넘지 않고, 손님 말 인용도 그 말 안에서 이어 읽는다', () => {
+  // GA11: 앞 항목의 「예정」이 뒤 항목의 끝난 일을 막지 않는다
+  const P=[{text:'정식 출시는 2027년 예정; 베타 테스트를 마쳤습니다.',level:null},{text:'정식 출시 예정 / 베타 테스트를 마쳤습니다.',level:null},{text:'정식 출시는 예정 · 베타 테스트를 마쳤습니다.',level:null}];
+  for(const n of [1,2,3])assert.equal(statusOf(P,[cite('tables.0.r0',n,'베타 테스트를 마쳤습니다')]),'● 완료',P[n-1].text);
+  const data=[{n:1,name:'일정.xlsx',lines:['시트 · 3행: 정식 출시 예정 | 베타 테스트를 마쳤습니다'],scale:1}];
+  assert.equal(statusOf(P,[cite('tables.0.r0',1,'베타 테스트를 마쳤습니다','data')],{data}),'● 완료');
+  // 부호 안쪽의 예정은 지금처럼 막는다
+  assert.equal(statusOf([{text:'베타 테스트를 마쳤고 정식 출시는 2027년 예정입니다.',level:null}],[cite('tables.0.r0',1,'베타 테스트를 마쳤고 정식 출시는 2027년 예정입니다')]),'—');
+  // GA8: 「운영 중」만 인용해도 그 말 안에서 앞뒤를 이어 읽는다
+  const said=text=>new Map([[0,text]]),s0={field:'tables.0.r0',kind:'said',n:0,quote:'운영 중',src:''};
+  assert.equal(statusOf([],[s0],{said:said('주문 앱은 아직 운영 중이 아닙니다'),cell:'● 운영 중'}),'—');
+  assert.equal(statusOf([],[s0],{said:said('주문 앱은 지금 운영 중입니다'),cell:'● 운영 중'}),'● 운영 중');
+});
+
+test('GPT 검수 v2 GA7: ●는 칸의 처음일 때만 상태 표시다. 칸 가운데의 ●는 칸 글이라 줄 규칙도 고친 답의 표 견주기도 건드리지 않는다', () => {
+  const P=[{text:'도시락은 39,000원이고 다음 달에 출시할 예정입니다.',level:null}];
+  const cols=['상품','가격','지금 상태'],row=['도시락','39,000원(● 주력)','○ 다음 달 출시'];
+  const T=(r)=>({caption:'',cols,rows:[r]}),cites=[cite('tables.0.r0',1,'도시락은 39,000원이고 다음 달에 출시할 예정입니다')];
+  const d={};
+  const got=cp.checkPage({...blank('기'),tables:[T(row)],cites},{paragraphs:P,files:[],name:'왜 필요한가',part:'기'},w=>{d[w]=(d[w]||0)+1;});
+  assert.deepEqual([got.tables[0].rows[0],d.status],[row,undefined]);
+  assert.deepEqual([cp.statusCols(cols,[row]),cp.statusCols(['상품','가격','비고'],[['도시락','39,000원(● 주력)','—']]),cp.statusCols(['상품','가격','비고'],[['도시락',' ● 39,000원','—']])],[[2],[],[1]]);
+  // 칸의 처음에 ●가 있으면 지금처럼 근거를 본다
+  assert.deepEqual(cp.checkPage({...blank('기'),tables:[T(['도시락','39,000원','● 출시 완료'])],cites},{paragraphs:P,files:[],name:'왜 필요한가',part:'기'},()=>{}).tables[0].rows[0],['도시락','39,000원','—']);
+  // 고친 답: 가격 칸에 「(● 주력)」을 붙인 표는 그 글 그대로 받는다. 본체가 그 칸을 「—」로 바꿔 같은 표로 견주지 않는다
+  const O=cp.checkPage({...blank('기'),tables:[T(['도시락','39,000원','○ 다음 달 출시'])],cites},{paragraphs:P,files:[],name:'왜 필요한가',part:'기'},()=>{});
+  const r=sub(O,{...blank('기'),title:O.title,tables:[T(row)],cites},P,{submit:false});
+  assert.deepEqual([r.pages[0].tables[0].rows[0],r.changed.map(x=>x.field)],[row,['tables','tables.0']]);
+});
+
+test('GPT 검수 v2 GA5 · GA14: 고친 답은 앞 판 인용에 더한 인용을 상한에서 자르지 않고, 없는 줄을 가리키는 인용은 버린다', () => {
+  // 앞 판: 큰 줄 인용 22개와 표 인용 둘(24개, 꼴의 상한)
+  const P=[...Array.from({length:22},(_,i)=>({text:`가게 ${i+1}호는 문을 열었습니다.`,level:null})),{text:'접수는 10건이고 정산은 20건입니다.',level:null}];
+  const heads=P.slice(0,22).map((p,i)=>cite('head',i+1,p.text.slice(0,-1)));
+  const T1={caption:'',cols:['단계','건수'],rows:[['접수','10건']]},T2={...T1,rows:[['접수','10건'],['정산','20건']]};
+  const O=cp.checkPage({...blank(1),head:'가게들이 문을 열었습니다.',tables:[T1],cites:[...heads,cite('tables.0',23,'접수는 10건이고 정산은 20건입니다'),cite('tables.0.r0',23,'접수는 10건이고')]},
+    {submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
+  assert.deepEqual([O.cites.length,O.tables],[24,[T1]]);
+  // 표에 줄 하나를 더하고 그 줄의 인용을 단 답. 합친 인용은 25개다. 끝 줄의 인용이 잘리면 표 고침이 버려진다
+  // 큰 줄은 그대로라 앞 판의 인용 22개를 잇고, 답에는 표의 인용만 있다(답 꼴의 상한 24 안)
+  const r=sub(O,{...blank(1),head:O.head,tables:[T2],cites:[...O.cites.filter(c=>c.field.startsWith('tables')),cite('tables.0.r1',23,'정산은 20건입니다')]},P);
+  assert.deepEqual([r.pages[0].tables,r.kept,r.pages[0].cites.length,r.pages[0].cites.some(c=>c.field==='tables.0.r1')],[[T2],0,25,true]);
+  // 짓기는 꼴의 상한 그대로다
+  assert.equal(cp.checkPage({...blank(1),head:'가게들이 문을 열었습니다.',cites:[...heads,cite('head',23,'접수는 10건이고 정산은 20건입니다'),cite('head',23,'접수는 10건이고'),cite('head',23,'정산은 20건입니다')]},
+    {submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{}).cites.length,24);
+  // GA14: 둘째 줄을 지운 답에 그 줄의 인용이 남았다. 그 인용은 버린다
+  const two=cp.checkPage({...blank(1),head:'가게들이 문을 열었습니다.',tables:[T2],cites:[heads[0],cite('tables.0.r0',23,'접수는 10건이고'),cite('tables.0.r1',23,'정산은 20건입니다')]},
+    {submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{});
+  const del=sub(two,{...blank(1),head:two.head,tables:[T1],cites:two.cites},P);
+  assert.deepEqual([del.pages[0].tables,del.pages[0].cites.map(c=>c.field).sort()],[[T1],['head','tables.0.r0']]);
+  assert.deepEqual(cp.checkPage({...blank(1),head:'가게들이 문을 열었습니다.',tables:[T1],cites:[heads[0],cite('tables.0.r0',23,'접수는 10건이고'),cite('tables.0.r5',23,'정산은 20건입니다')]},
+    {submit:true,paragraphs:P,files:[],name:'현황',part:1},()=>{}).cites.map(c=>c.field),['head','tables.0.r0']);
+});
+
+test('GPT 검수 v2 GA13 · GA15: 고치기와 검수의 답 꼴은 앞 판의 긴 본문을 받고, 기관 이름으로 끝나는 출처는 세 자부터 받는다', () => {
+  // GA13: 짓기의 꼴은 300자, 고치기와 검수(legacy)의 꼴은 400자다. 요약 쪽은 100자 그대로다
+  const bodyMax=s=>s.properties.pages.items.properties.body.items.maxLength;
+  assert.deepEqual([bodyMax(cp.schemaFor({use:'submit',parts:[1]})),bodyMax(cp.schemaFor({use:'submit',parts:[1],legacy:true})),bodyMax(cp.reviseSchema({use:'submit',part:1})),
+    bodyMax(cp.reviseSchema({use:'submit',part:0})),bodyMax(cp.schemaFor({use:'submit',parts:[0],brief:true,legacy:true}))],[300,400,400,100,100]);
+  // GA15: 「한국은행」, 「통계청」은 받는다. 「가구 조사」(다섯 자)는 버린다. 숫자가 든 짧은 글은 기관 이름이 아니다
+  const P=[{text:'국내 반찬 시장은 3조 원이고 한 끼는 3만 원입니다(한국은행). 배달 시장은 통계청 자료입니다. 가구 조사 결과입니다.',level:null}];
+  const src=s=>{const d={};const r=cp.checkPage({...blank('기'),head:'국내 반찬 시장은 3조 원입니다.',cites:[{...cite('head',1,'국내 반찬 시장은 3조 원이고'),src:s}]},
+    {paragraphs:P,files:[],name:'왜 필요한가',part:'기'},w=>{d[w]=(d[w]||0)+1;});return [r.head,r.cites[0]?.src,d.src||0];};
+  assert.deepEqual(src('한국은행'),['국내 반찬 시장은 3조 원입니다.','한국은행',0]);
+  assert.deepEqual(src('통계청'),['국내 반찬 시장은 3조 원입니다.','통계청',0]);
+  assert.deepEqual(src('가구 조사'),['국내 반찬 시장은 3조 원입니다.',undefined,1]);
+  assert.deepEqual(src('3만 원'),['국내 반찬 시장은 3조 원입니다.',undefined,1]);
+});

@@ -84,7 +84,9 @@ function body(pages,use){
     if(p.head)para('SolioHead',p.head+(mark.head||''));
     if(p.lead)para('SolioLead',p.lead+(mark.lead||''));
     if(brief&&bodies.length)para('SolioAsk',BRIEF_LABELS.body);
-    (p.body||[]).forEach((b,k)=>{if(one(b))para('SolioBody',(brief?`${bodies.indexOf(b)+1}. `:'')+one(b)+(mark['body.'+k]||''));});
+    // 돈 버는 길의 번호는 자리로 매긴다. 같은 글이 두 줄이어도 1. 2.다(GPT 검수 v2 GA20)
+    let way=0;
+    (p.body||[]).forEach((b,k)=>{if(one(b))para('SolioBody',(brief?`${++way}. `:'')+one(b)+(mark['body.'+k]||''));});
     if(brief&&p.end){para('SolioAsk',BRIEF_LABELS.end);para('SolioBody',p.end+(mark.end||''));}
     if(brief&&nums.length)para('SolioAsk',BRIEF_LABELS.nums);
     (p.nums||[]).forEach((x,k)=>{

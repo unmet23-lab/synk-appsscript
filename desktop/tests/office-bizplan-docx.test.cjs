@@ -73,3 +73,9 @@ test('글의 제어 문자와 줄바꿈은 걸러 XML이 깨지지 않는다', (
   assert.deepEqual(doc.paragraphs.map(p=>p.text),r.texts);
   assert.deepEqual(r.texts.slice(2,4),['첫 줄 둘째 줄','외톨이']);
 });
+
+test('GPT 검수 v2 GA20: 요약 쪽의 돈 버는 길은 같은 글이 두 줄이어도 자리로 번호를 매긴다', () => {
+  const brief=page({part:'요',name:'한눈에 보기',title:'한눈에 보기',brief:true,body:['구독료를 받습니다.','','구독료를 받습니다.','반찬을 납품합니다.']});
+  const texts=buildDocx([brief],{use:'summary'}).texts;
+  assert.deepEqual(texts.filter(t=>/^\d\. /.test(t)),['1. 구독료를 받습니다.','2. 구독료를 받습니다.','3. 반찬을 납품합니다.'],'빈 줄은 세지 않는다');
+});

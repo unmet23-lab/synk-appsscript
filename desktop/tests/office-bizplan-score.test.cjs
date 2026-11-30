@@ -245,3 +245,57 @@ test('6회차 GA3: 지운 근거의 예외는 「그 밖의 항목은 앞 표시
   const p=sc.scorePrompt({judge:sc.JUDGES[0],paragraphs,secs,criteria,previous:[{crit:'시장성',score:3}],changed:new Map(),removed:['시장성']});
   assert.match(p,/근거로 든 글이 빠진 항목: \["시장성"\]\. 이 항목은 지금 계획서로 다시 고른다\. 남은 근거가 약하거나 없으면 인용 없이 표시를 내려도 된다\. 그 밖의 항목은 앞 표시\(score와 strong\)를 그대로 둔다\./);
 });
+
+/* ── GPT 검수 bizplan-read-be-v2-20261130 ── */
+// 본체가 잰 읽기 흠(상한이 걸린 판). 잰 값의 숫자 17은 계획서에 없다
+const capped={facts:['문장 20개 가운데 17개가 160자를 넘습니다.'],kinds:['long','repeat','pointer'],cap:2,capWhy:'본체가 잰 읽기 흠이 3가지입니다. 긴 문장은 둘로 나누세요.',numbers:ck.numbers('문장 20개 가운데 17개').set};
+const lifted={...capped,facts:[],kinds:[],cap:3,capWhy:''};
+const readRow=r=>r.scores.find(s=>s.crit===sc.READ);
+const rowsOf=r=>r.scores.map(s=>({crit:s.crit,score:s.score,strong:s.strong,...(s.capped?{capped:true,raw:s.raw}:{})}));
+
+test('GPT 검수 v2 GB1 · GB4: 공고에 이미 있는 「읽기 쉬움」은 공고의 항목이라 본체의 상한 · 잰 숫자 · 전용 물음을 걸지 않는다', () => {
+  const pasted=sc.withRead(['사업성','읽기 쉬움']);
+  assert.equal(pasted.added,false);
+  const rubric=sc.rubricFor(pasted.criteria,true,pasted.added);
+  assert.deepEqual([sc.ownRead(pasted.criteria,rubric),sc.ownRead(criteria),sc.ownRead(sc.withRead(['사업성']).criteria,sc.rubricFor(sc.withRead(['사업성']).criteria,true,true))],[false,true,true]);
+  const pctx={criteria:pasted.criteria,paragraphs,secs,planNumbers,reading:capped,rubric};
+  const ans=over=>({scores:pasted.criteria.map(crit=>({crit,score:3,strong:false,why:'좋습니다.',para:0,quote:'',...(over[crit]||{})})),line:'좋습니다.',reacts:[]});
+  const r=sc.checkScore(ans({'읽기 쉬움':{why:'문장 17개가 깁니다.'}}),pctx);
+  assert.deepEqual([readRow(r).score,readRow(r).capped,readRow(r).why],[3,undefined,'「읽기 쉬움」 표시의 까닭을 확인하지 못했습니다.'],'○는 그대로, 잰 숫자는 쓸 수 없다');
+  // 본체의 행(솔리오가 더한 행)이면 지금처럼 상한과 잰 숫자를 건다
+  const ours=sc.checkScore(full({'읽기 쉬움':{score:3,why:'문장 17개가 깁니다.'}}),{...ctx,reading:capped});
+  assert.deepEqual([readRow(ours).score,readRow(ours).capped],[2,true]);
+  const kept=sc.checkScore(full({'읽기 쉬움':{why:'문장 17개가 깁니다.'}}),{...ctx,reading:capped});
+  assert.equal(readRow(kept).why,'문장 17개가 깁니다.');
+  // 지시문: 공고의 항목이면 전용 네 물음과 잰 흠을 싣지 않는다. 본체의 행이면 잰 숫자를 그 항목의 한마디에만 쓰라고 한다(GB4)
+  const pp=sc.scorePrompt({judge:sc.JUDGES[0],paragraphs,secs,criteria:pasted.criteria,rubric,reading:capped});
+  assert.doesNotMatch(pp,/첫 쪽만 읽고 무슨 사업인지|본체가 잰 읽기 흠|「읽기 쉬움」에는 ○를 주지 않는다/);
+  const op=sc.scorePrompt({judge:sc.JUDGES[0],paragraphs,secs,criteria,reading:capped});
+  assert.match(op,/첫 쪽만 읽고 무슨 사업인지/);
+  assert.match(op,/본체가 잰 읽기 흠\(사실이다\): \[.*\] 본체가 잰 읽기 흠의 숫자는 「읽기 쉬움」 항목의 한마디에만 쓴다\. 흠이 두 가지 넘으므로 「읽기 쉬움」에는 ○를 주지 않는다\./);
+});
+
+test('GPT 검수 v2 GB2: 상한이 걸린 회차에 지시대로 △를 준 행도 상한이 풀린 뒤 심사위원이 준 표시까지 오른다. 저절로 오르지는 않는다', () => {
+  // 첫 심사: 앞 기록이 없고 심사위원이 지시대로 △를 줬다
+  const first=sc.checkScore(full({'읽기 쉬움':{score:2,why:'찾아 읽어야 합니다.'}}),{...ctx,reading:capped});
+  assert.deepEqual([readRow(first).score,readRow(first).capped,readRow(first).raw,readRow(first).why],[2,true,3,'찾아 읽어야 합니다.']);
+  // 상한이 풀린 다시 심사: 인용이 그대로여도 심사위원이 준 ○까지 오른다
+  const up=sc.checkScore(full({'읽기 쉬움':{score:3,why:'제목만 읽어도 이어집니다.'}}),{...ctx,previous:rowsOf(first),changed:new Map(),reading:lifted});
+  assert.deepEqual([readRow(up).score,readRow(up).held,readRow(up).capped],[3,undefined,undefined]);
+  // 상한이 풀렸어도 심사위원이 △를 주면 △다. 상한이 없으니 상한 표시도 없다
+  const stay=sc.checkScore(full(),{...ctx,previous:rowsOf(first),changed:new Map(),reading:lifted});
+  assert.deepEqual([readRow(stay).score,readRow(stay).capped],[2,undefined]);
+  // 이어지는 회차: 앞 표시가 상한 없는 때의 △였어도 상한이 걸린 회차에 △로 나왔으면 상한 표시를 단다
+  const plain=rowsOf(sc.checkScore(full(),ctx));
+  assert.equal(plain.find(s=>s.crit===sc.READ).capped,undefined);
+  const mid=sc.checkScore(full(),{...ctx,previous:plain,changed:new Map(),reading:capped});
+  assert.deepEqual([readRow(mid).score,readRow(mid).capped,readRow(mid).raw],[2,true,3]);
+  const after=sc.checkScore(full({'읽기 쉬움':{score:3}}),{...ctx,previous:rowsOf(mid),changed:new Map(),reading:lifted});
+  assert.equal(readRow(after).score,3);
+  // 상한이 그대로인 회차에 심사위원이 ○를 주면 다시 △로 내린다
+  const still=sc.checkScore(full({'읽기 쉬움':{score:3}}),{...ctx,previous:rowsOf(first),changed:new Map(),reading:capped});
+  assert.deepEqual([readRow(still).score,readRow(still).capped,readRow(still).raw],[2,true,3]);
+  // 상한이 없는 앞 △에서 상한이 없는 회차에 근거 없이 ○를 주면 그대로 보류한다(다시 심사의 약속)
+  const held=sc.checkScore(full({'읽기 쉬움':{score:3}}),{...ctx,previous:plain,changed:new Map()});
+  assert.deepEqual([readRow(held).score,readRow(held).held],[2,true]);
+});

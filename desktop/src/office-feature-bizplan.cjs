@@ -914,7 +914,7 @@ async function scoreRound({spec,hooks,tools,f,readId,paragraphs,secs,planNumbers
     try{
       const answer=await tools.turn(sc.scorePrompt({judge:j,paragraphs,secs,criteria,rubric,previous:prev,changed:anyChanged,removed:gone,reading}),sc.schemaFor(criteria),
         {provider:j.provider,model:j.model,timeoutMs:TURN_MS,effort:EFFORT,onInit:x=>{row.actualModel=String(x?.model||'').slice(0,80);},...(other?{allow}:{})});
-      const r=sc.checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous:prev,changed,removed,reading});
+      const r=sc.checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous:prev,changed,removed,reading,rubric});
       if(r){
         const keyFor=s=>s.held?prev.find(b=>b.crit===s.crit)?.key||curKey:curKey;
         // 근거: 이번 인용 글. 보류한 항목은 이번에 다시 정하지 않았으니 앞 근거를 그대로 잇는다(7회차 GA2).
@@ -1064,6 +1064,8 @@ async function compose(spec,hooks,tools){
   };
   const failText=e=>e.code==='LIMIT'?'이번 주 사용량을 다 써서 계획서를 짓지 못했습니다.':e.code==='LOGIN'?'로그인이 풀려 계획서를 짓지 못했습니다.':'이번에는 계획서를 짓지 못했습니다.';
   let intro='',pages,dropped={},cut=0,actualModel='',failedPages=0;
+  // 짓기가 한도 · 로그인 · CLI 없음으로 멈춘 까닭. 멈췄으면 읽기 검수 차례도 부르지 않는다(GPT 검수 v2 GB5)
+  let composeStop=null;
   // 읽기 검수(설계 14.8)가 다시 물을 묶음: 고칠 수 있는 쪽, 건넨 문단과 자료, 쪽 꼴
   const groups=[];
   if(use==='submit'){
@@ -1097,8 +1099,8 @@ async function compose(spec,hooks,tools){
     pages=want.map(w=>got.get(w.part)||{part:w.part,name:w.title,title:w.title,head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],empty:true,failed:true,paras:w.paras});
     failedPages=pages.filter(p=>p.failed).length;
     if(failedPages===pages.length)return no(stop?failText(stop):'계획서를 짓지 못했습니다. 다시 만들어 주세요.');
-    if(pages.every(p=>p.empty))return no(EMPTY_TEXT);
-    // 첫 쪽 요약(설계 14.8): 계획서 전체를 건네 따로 한 차례 짓는다. 쪽 번호는 0이다. 못 지으면 그 쪽만 「짓지 못했습니다」로 둔다
+    // 첫 쪽 요약(설계 14.8): 계획서 전체를 건네 따로 한 차례 짓는다. 쪽 번호는 0이다. 못 지으면 그 쪽만 「짓지 못했습니다」로 둔다.
+    // 장 쪽이 모두 비어도 요약 쪽은 계획서 전체로 지을 수 있다. 요약 쪽까지 비었을 때만 판을 남기지 않는다(GPT 검수 v2 GB3)
     let brief=null;
     if(!stop){
       const files_=pick(paragraphs.map(p=>p.text).join('\n'),cp.LIMIT.dataChars),body=sc.planBody(paragraphs,read.sections);
@@ -1113,6 +1115,8 @@ async function compose(spec,hooks,tools){
     }
     pages=[brief||{part:0,name:cp.BRIEF_NAME,title:cp.BRIEF_NAME,head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],empty:true,failed:true,brief:true},...pages];
     failedPages=pages.filter(p=>p.failed).length;
+    if(pages.every(p=>p.empty))return no(EMPTY_TEXT);
+    composeStop=stop;
   }else{
     const files_=pick(paragraphs.map(p=>p.text).join('\n'),cp.LIMIT.dataChars);
     let answer;
@@ -1128,9 +1132,12 @@ async function compose(spec,hooks,tools){
   // 요약본은 첫 검수 차례를 늘 돌리고 잰 흠이 남으면 한 번 더, 제출본은 잰 흠이 있는 묶음만 한 번. 검수가 막혀도 지은 판은 남긴다
   const measureOpts=measureOptsOf(use,paragraphs);
   const firstFlaws=rd.measure(pages,measureOpts),rawPages=pages;
-  let flaws=firstFlaws,rounds=0,qaStop=null,cutNums=0,missed=0;
+  // 짓기가 멈춘 까닭(한도 · 로그인 · CLI 없음)은 검수도 막는다. 검수 차례를 부르지 않고 그 까닭을 적는다(GPT 검수 v2 GB5)
+  let flaws=firstFlaws,rounds=0,qaStop=composeStop?composeStop.code:null,cutNums=0,missed=0;
   // 못 고쳤다고 한 흠은 그 쪽을 마지막으로 본 검수 차례의 답만 남긴다. 둘째 차례가 고쳤으면 첫 차례의 답은 지운다(GPT 검수 r2 GA20)
   const saidOf=new Map();
+  // 얹은 검수 답을 차례대로 간직한다: {answer, ctx(applyRound에 준 것 그대로), group}. 뜻 확인이 걸린 쪽을 빼고 다시 얹는다(설계 「뜻 확인 차례」 6)
+  const applied=[];
   const maxRounds=use==='submit'?1:rd.LIMITS.rounds;
   for(let round=1;round<=maxRounds&&!qaStop;round++){
     const todo=groups.filter(g=>round===1&&g.always||flaws.some(x=>g.parts.has(x.part)));
@@ -1139,16 +1146,21 @@ async function compose(spec,hooks,tools){
     for(const g of todo){
       const mine=flaws.filter(x=>g.parts.has(x.part));
       // 둘째 차례부터는 잰 흠이 남은 쪽만 고칠 수 있다(설계 검토 7)
-      const parts=round===1?g.parts:new Set(mine.map(x=>x.part)),now=pages.filter(x=>parts.has(x.part));
+      // 제출본은 잰 흠이 있는 쪽만 고칠 수 있다. 흠 없는 쪽은 같은 묶음이어도 보이지 않고 답도 받지 않는다. 요약본의 첫 차례만 모든 쪽을 본다
+      // (GPT 검수 v2 다시 보낸 B GB2: 세 쪽 묶음에서 한 쪽만 걸려도 세 쪽이 모두 수정 대상이었다)
+      const parts=round===1&&g.always?g.parts:new Set(mine.map(x=>x.part)),now=pages.filter(x=>parts.has(x.part));
       try{
+        // 검수의 답 꼴은 앞 판의 긴 본문 문단(400자까지)을 글자 그대로 돌려줄 수 있다(GPT 검수 v2 GA13)
         const {answer}=await ask(rd.qaPrompt({flaws:mine,pages:now,body:g.body,files:g.files,use,calc,self:true}),
-          rd.qaSchema(cp.schemaFor(g.schema).properties.pages.items,now.length),round,maxRounds,'읽기 검수');
+          rd.qaSchema(cp.schemaFor({...g.schema,...(g.always?{}:{parts:g.schema.parts.filter(x=>parts.has(x))}),legacy:true}).properties.pages.items,now.length),round,maxRounds,'읽기 검수');
         // 답이 없거나 꼴이 틀리면 그 묶음은 검수하지 못한 것이다. 검수하고 고칠 곳이 없었던 것과 갈라 적는다(GPT 검수 GA17)
         if(!answer||!Array.isArray(answer.pages)){missed++;continue;}
         answered=true;
         // 답 얹기는 {pages, flaws, reverted(쪽째 되돌린 수), held(칸만 되돌린 수), cut}를 돌려준다. 판에는 검수가 뺀 숫자(cut)만 적는다
-        const r=rd.applyRound(pages,answer,{submit:use==='submit',calc,paragraphs:g.shown,files:g.files,parts,allowedOf:g.allowedOf},measureOpts);
+        const ctx={submit:use==='submit',calc,paragraphs:g.shown,files:g.files,parts,allowedOf:g.allowedOf};
+        const r=rd.applyRound(pages,answer,ctx,measureOpts);
         pages=r.pages;flaws=r.flaws;cutNums+=r.cut;
+        applied.push({answer,ctx,group:g});
         const left=rd.cleanLeft(answer?.left,parts);
         for(const part of parts)saidOf.set(part,left.filter(x=>x.part===part));
       }catch(e){
@@ -1160,8 +1172,64 @@ async function compose(spec,hooks,tools){
     }
     if(answered)rounds++;
   }
+  // 뜻 확인 차례(설계 14.8 「뜻 확인 차례」): 읽기 검수가 글을 바꾼 칸만 모델이 한 번 더 읽는다. 답은 칸마다 same이나 stronger뿐이고 막는 쪽으로만 쓴다.
+  // stronger이거나 답을 못 받은 칸이 있는 쪽은 쪽째 검수 전 판으로 되돌린다. 칸만 되돌리면 옮긴 숫자의 한쪽만 돌아가 숫자가 사라지거나 겹친다(설계 검토 1 · 2).
+  // 되돌리는 길은 다시 얹기다. 간직한 검수 답에서 걸린 쪽을 빼고 검수 전 판에 첫 회차부터 다시 얹어 쪽 사이로 옮긴 숫자의 규칙을 다시 지킨다
+  const replay=drop=>{
+    let P=rawPages,F=firstFlaws,cut=0;
+    for(const {answer,ctx} of applied){
+      const r=rd.applyRound(P,{...answer,pages:answer.pages.filter(A=>!(A&&typeof A==='object'&&drop.has(A.part)))},ctx,measureOpts);
+      P=r.pages;F=r.flaws;cut+=r.cut;
+    }
+    return {pages:P,flaws:F,cut};
+  };
+  let meaning=null;
+  const changed=rd.changedUnits(rawPages,pages);
+  if(changed.length){
+    // 물어서 same을 받은 칸은 그때의 글까지 적어 둔다. 다시 얹은 뒤 글이 달라진 칸은 확인하지 못한 고침이다
+    const hold=new Set(),same=new Set(),keyOf=(P,c)=>c.no+'|'+c.unit+'|'+rd.unitCanon(P[c.no],c.unit);
+    let asked=0;
+    // 읽기 검수가 도중에 막힌 판은 뜻 확인을 부르지 않고 달라진 쪽을 모두 되돌린다(설계 7, 설계 검토 11)
+    if(qaStop)for(const c of changed)hold.add(c.part);
+    else{
+      // 읽기 검수의 묶음마다 한 차례다. 건네는 글이 1만 2천 자를 넘으면 쪽 단위로 나눠 차례를 더 쓴다(설계 8, 설계 검토 8)
+      const plan=[];
+      for(const g of groups){
+        const mine=changed.filter(c=>g.parts.has(c.part));
+        if(!mine.length)continue;
+        const ctx={paragraphs:g.shown,files:g.files,allowedOf:g.allowedOf};
+        for(const asks of rd.meaningBatches(mine,a=>JSON.stringify(rd.meaningData({asks:a,raw:rawPages,now:pages,ctx})).length))plan.push({asks,ctx});
+      }
+      for(let k=0;k<plan.length;k++){
+        const {asks,ctx}=plan[k];
+        let back=null;asked+=asks.length;
+        // 시간 초과나 답 오류는 같은 차례를 한 번 다시 묻는다. 한도 · 로그인 · CLI 없음은 남은 차례를 묻지 않는다(설계 7, 설계 검토 3)
+        for(let t=0;t<2&&!back&&!qaStop;t++){
+          try{back=rd.meaningVerdict((await ask(rd.meaningPrompt({asks,raw:rawPages,now:pages,ctx}),rd.meaningSchema(asks),k+1,plan.length,'읽기 검수')).answer,asks);}
+          catch(e){
+            if(['CANCELLED','AUTH_CHANGED'].includes(e.code))throw e;
+            if(['LIMIT','LOGIN','NO_CLI'].includes(e.code))qaStop=e.code;
+          }
+        }
+        // 확인하지 못한 고침은 싣지 않는다. 막힌 차례와 아직 묻지 않은 차례의 쪽, 두 번 다 답을 못 받은 차례의 쪽을 되돌린다
+        if(qaStop){for(const x of plan.slice(k))for(const a of x.asks)hold.add(a.part);break;}
+        if(!back){missed++;for(const a of asks)hold.add(a.part);continue;}
+        for(const a of asks){if(back.has(a.part))hold.add(a.part);else same.add(keyOf(pages,a));}
+      }
+    }
+    // 다시 얹으면 남은 쪽의 고침이 달라질 수 있다(쪽 사이의 숫자 규칙). 달라진 칸이 물어서 same을 받은 칸 안에 들 때까지 그 쪽도 되돌린다.
+    // 되풀이마다 되돌릴 쪽이 늘어 쪽 수만큼이면 모든 쪽이 돌아간다
+    for(let pass=0;hold.size;pass++){
+      const r=pass>rawPages.length?{pages:rawPages,flaws:firstFlaws,cut:0}:replay(hold);
+      pages=r.pages;flaws=r.flaws;cutNums=r.cut;
+      const fresh=rd.changedUnits(rawPages,pages).filter(c=>!same.has(keyOf(pages,c)));
+      if(!fresh.length)break;
+      for(const c of fresh)hold.add(c.part);
+    }
+    meaning={asked,held:hold.size};
+  }
   const leftSaid=pages.flatMap(p=>saidOf.get(p.part)||[]);
-  const reading=rd.report({before:firstFlaws,flaws,rounds,said:leftSaid,cut:cutNums,stop:qaStop,missed,now:measureOpts.now});
+  const reading=rd.report({before:firstFlaws,flaws,rounds,said:leftSaid,cut:cutNums,stop:qaStop,missed,now:measureOpts.now,meaning});
   // 검수가 쪽을 바꿨으면 검수 전 판도 남긴다. 되돌리기 한 번으로 줄이기 전 판을 볼 수 있다(설계 검토 7)
   const polished=pages.some((p,i)=>p!==rawPages[i]&&JSON.stringify(p)!==JSON.stringify(rawPages[i]));
   failedPages=pages.filter(p=>p.failed).length;
@@ -1201,8 +1269,11 @@ async function compose(spec,hooks,tools){
   const nos=f=>pages.map((p,i)=>f(p)?String(i+1).padStart(2,'0'):'').filter(Boolean).join(' · ');
   const tail=(failedPages?` ${nos(p=>p.failed)}쪽은 짓지 못했습니다.`:'')+(blank?` ${nos(p=>p.empty&&!p.failed)}쪽은 근거를 찾은 글이 없어 비었습니다.`:'')+(missing?` 회사 자료 ${missing}개는 읽지 못해 빼고 지었습니다.`:'');
   // 읽기 검수가 잰 흠과 고친 수. 남은 흠은 화면이 쪽마다 알린다
-  const read_=reading.stop?' 읽기 검수는 끝까지 하지 못했습니다.':reading.before?` 읽기 검수에서 흠 ${reading.before}곳 가운데 ${reading.fixed}곳을 고쳤습니다.`:'';
-  return {summary:(use==='submit'?`제출본을 요약과 ${pages.length-1}쪽으로 만들었습니다.`:'계획서를 요약과 네 쪽으로 만들었습니다.')+tail+read_,ref:id,alert:!!(failedPages||blank||missing)};
+  // 답을 받지 못한 묶음이 있으면 검수가 끝난 것처럼 말하지 않는다. 막혀서 그만둔 때는 위 글이 말한다(GPT 검수 v2 GB6)
+  const unanswered=!!reading.missed&&!reading.stop;
+  const read_=(reading.stop?' 읽기 검수는 끝까지 하지 못했습니다.':reading.before?` 읽기 검수에서 흠 ${reading.before}곳 가운데 ${reading.fixed}곳을 고쳤습니다.`:'')
+    +(unanswered?' 읽기 검수 답을 받지 못한 곳이 있습니다.':'');
+  return {summary:(use==='submit'?`제출본을 요약과 ${pages.length-1}쪽으로 만들었습니다.`:'계획서를 요약과 네 쪽으로 만들었습니다.')+tail+read_,ref:id,alert:!!(failedPages||blank||missing||unanswered)};
 }
 /* 판 두 개를 함께 쓴다(다시 본 설계 「검수 전 판 쓰기」, 설계 검토 17). 임시 파일 둘을 먼저 쓰고(office-features.cjs의 writeJson과 같은 꼴: wx · 0o600 · sync)
    취소와 계정 바뀜(live)을 한 번 본다. 그다음 이름 바꾸기 둘을 기다림 없이 잇달아 한다. 사이에 취소도 계정 바뀜도 끼어들지 못한다.
