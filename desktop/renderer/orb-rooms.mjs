@@ -1060,10 +1060,9 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
     hasAccount: () => !!account,
     costRow: () => {
       const snap = snapshot(), base = snap ? costRow(snap, view(), now()) : null;
-      const owner = getOwner(), hasCard = Boolean(owner && globalThis.window?.synkDesktop?.cardReconciliation);
-      const lines = hasCard ? (card.lines() || []) : [];
+      const lines = card.lines();
       if (base) return lines.length ? { ...base, more: [...(base.more || []), ...lines] } : base;
-      if (!hasCard) return null;
+      if (!lines.length) return null;
       return { key: 'cost', gap: true, nm: '요금', mid: '', val: '카드 대조', when: '', unread: false, label: '요금 · 카드 대조', more: [...lines] };
     },
     tokRow: () => tokRow(tok.state, view(), now()),

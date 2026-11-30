@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createCardReconciliationView} from '../renderer/card-reconciliation.mjs';
 import {parseCardFile} from '../src/card-statement-input.cjs';
 import {reconcile} from '../src/card-reconcile.cjs';
+import {createOrbRooms} from '../renderer/orb-rooms.mjs';
 
 function sample(label, fields = {}) {
   return {label, date:'2026-01-02', currency:'KRW', receiptAmount:10000, chargeAmount:10000,
@@ -131,6 +132,74 @@ test('청구 후보의 금액 차이와 복수 거래에 맞는 확인 방법을
   assert.doesNotMatch(different,/시각|시간/);
   assert.match(ambiguous,/카드 청구를 한 거래로 특정할 수 없음/);
   assert.doesNotMatch(ambiguous,/시각|시간/);
+});
+
+test('구독이 없어도 사용 가능한 카드 기능만 보이고 회원이 바뀌면 기존 대조를 지운다', async (t) => {
+  const oldDesktop=Object.getOwnPropertyDescriptor(globalThis,'synkDesktop');
+  t.after(()=>{if(oldDesktop)Object.defineProperty(globalThis,'synkDesktop',oldDesktop);else delete globalThis.synkDesktop;});
+  let owner='synthetic-owner';
+  const rooms=createOrbRooms({getOwner:()=>owner});
+  Object.defineProperty(globalThis,'synkDesktop',{value:{cardReconciliation:{}},configurable:true,writable:true});
+  assert.equal(rooms.costRow(),null);
+  globalThis.synkDesktop.cardReconciliation.status=async()=>result([sample('첫 회원 전용')]);
+  assert.match(JSON.stringify(rooms.costRow()),/card-open/);
+  await rooms.handle({room:'subs',key:'cost',act:'card-open'});
+  assert.match(JSON.stringify(rooms.costRow()),/첫 회원 전용/);
+  owner=null;
+  assert.equal(rooms.costRow(),null);
+  owner='synthetic-owner';
+  assert.doesNotMatch(JSON.stringify(rooms.costRow()),/첫 회원 전용/);
+});
+
+test('파일 선택 도중 화면을 닫고 다시 열면 끝난 선택의 오류를 볼 수 있다', async () => {
+  let finishSelection, statusCalls=0;
+  const {view,show}=screen({status:async()=>{statusCalls++;return result([]);},select:()=>new Promise(resolve=>{finishSelection=resolve;})});
+  await view.handle('card-open');
+  const pending=view.handle('card-statement');
+  view.handle('card-close');
+  await view.handle('card-open');
+  assert.match(show(),/처리 중/);
+  finishSelection({ok:false,code:'CARD_FORMAT'});
+  await pending;
+  assert.equal(statusCalls,1);
+  assert.match(show(),/파일 형식이 맞지 않습니다/);
+  assert.doesNotMatch(show(),/처리 중/);
+});
+
+test('명세와 영수증의 통화 최소 단위와 양수·음수 차액을 결과에 그대로 표시한다', async () => {
+  const examples=[
+    ['KRW','10000','9999','10,000원','9,999원','1원'],
+    ['USD','10.01','10.02','10.01 USD','10.02 USD','-0.01 USD'],
+    ['KWD','2.001','2','2.001 KWD','2 KWD','0.001 KWD'],
+    ['CLF','1.2346','1.2345','1.2346 CLF','1.2345 CLF','0.0001 CLF'],
+    ['UYW','1.2345','1.2346','1.2345 UYW','1.2346 UYW','-0.0001 UYW'],
+    ['JPY','13','13','13 JPY','13 JPY','0 JPY'],
+  ];
+  const csv=(role)=>{
+    const lines=['거래일,가맹점명,종류,금액,통화,출처,상태,주문번호'];
+    for(const [currency,charge,receipt] of examples){
+      const amount=role==='statement'?charge:receipt;
+      const state=role==='statement'?'카드명세,청구확정':'영수증,결제완료';
+      lines.push('2026-03-01,합성'+currency+',청구,'+amount+','+currency+','+state+',ORD-'+currency);
+    }
+    if(role==='receipt')lines.push('2026-03-01,미확인합성,청구,1.2345,CLF,영수증,결제완료,ORD-UNKNOWN');
+    const parsed=parseCardFile({role,name:'synthetic.csv',bytes:Buffer.from(lines.join('\n'))});
+    assert.equal(parsed.invalid,0);
+    return parsed.rows;
+  };
+  const {items}=reconcile([],csv('statement'),csv('receipt'),{showReceiptMerchant:true,customerEvidence:true});
+  items.push(sample('음수영',{currency:'CLF',chargeAmount:-0,receiptAmount:0,receiptDifference:-0}));
+  const {view}=screen({items});
+  await view.handle('card-open');
+  const text=merchant=>view.lines().find(([kind,line])=>kind==='say' && line.includes(merchant))[1];
+  for(const [code,,,charge,receipt,difference] of examples){
+    const line=text('합성'+code);
+    assert.ok(line.includes('카드 청구 '+charge),line);
+    assert.ok(line.includes('영수증 '+receipt),line);
+    assert.ok(line.includes('차액 '+difference),line);
+  }
+  assert.match(text('미확인합성'),/카드 청구 미확인 · 영수증 1\.2345 CLF · 차액 미확인/);
+  assert.match(text('음수영'),/카드 청구 0 CLF · 영수증 0 CLF · 차액 0 CLF/);
 });
 
 test('customers can copy both help examples and read them as a statement and a receipt', async () => {

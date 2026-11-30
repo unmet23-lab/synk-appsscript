@@ -13,11 +13,21 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
   const statement = path.join(dir,'synthetic-statement.csv'), receipt = path.join(dir,'synthetic-receipt.csv');
   const header = '거래일,가맹점명,종류,금액,통화,출처,상태,주문번호,원거래일,서비스\n';
   fs.writeFileSync(statement,header+[
+    '2026-02-03,합성정밀양수,청구,1.2346,CLF,카드명세,청구확정,CLF-P,,',
+    '2026-02-03,합성정밀음수,청구,1.2345,UYW,카드명세,청구확정,UYW-N,,',
+    '2026-02-03,합성세자리,청구,2.001,KWD,카드명세,청구확정,KWD-P,,',
+    '2026-02-03,합성두자리,청구,10.01,USD,카드명세,청구확정,USD-N,,',
+    '2026-02-03,합성영차액,청구,13,JPY,카드명세,청구확정,JPY-Z,,',
     '2026-02-01,합성스튜디오,청구,10500,KRW,카드명세,청구확정,A,,',
     '2026-02-06,합성스튜디오,환불,4000,KRW,카드명세,환불확정,A,2026-02-01,',
     '2026-02-02,합성서점,청구,6000,KRW,카드명세,청구확정,B,,',
   ].join('\n'));
   fs.writeFileSync(receipt,header+[
+    '2026-02-03,합성정밀양수,청구,1.2345,CLF,영수증,결제완료,CLF-P,,합성정밀양수',
+    '2026-02-03,합성정밀음수,청구,1.2346,UYW,영수증,결제완료,UYW-N,,합성정밀음수',
+    '2026-02-03,합성세자리,청구,2,KWD,영수증,결제완료,KWD-P,,합성세자리',
+    '2026-02-03,합성두자리,청구,10.02,USD,영수증,결제완료,USD-N,,합성두자리',
+    '2026-02-03,합성영차액,청구,13,JPY,영수증,결제완료,JPY-Z,,합성영차액',
     '2026-02-01,합성스튜디오,청구,10000,KRW,영수증,결제완료,A,,편집 구독',
     '2026-02-05,합성스튜디오,환불,10000,KRW,영수증,환불완료,A,2026-02-01,',
     '2026-02-02,합성서점,청구,6000,KRW,영수증,결제완료,B,,전자책 구독',
@@ -159,6 +169,17 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
       check('native worker returned charge difference and two refunds '+width,items?.some(x=>x[1]===500&&x[2]==='부분 반영'&&x[3]===4000)&&items?.some(x=>x[2]==='미확인'),{items});
       const shown = await pauseFor(w,"document.body.innerText",s=>/500/.test(s)&&/부분/.test(s)&&/미확인|확인되지/.test(s),'report not shown');
       check('customer sees both refund dispositions and difference '+width,/500/.test(shown)&&/부분/.test(shown)&&/미확인|확인되지/.test(shown));
+      for (const [merchant,expected,name] of [
+        ['합성정밀양수','카드 청구 1.2346 CLF · 영수증 1.2345 CLF · 차액 0.0001 CLF','positive'],
+        ['합성정밀음수','카드 청구 1.2345 UYW · 영수증 1.2346 UYW · 차액 -0.0001 UYW','negative'],
+        ['합성세자리','카드 청구 2.001 KWD · 영수증 2 KWD · 차액 0.001 KWD'],
+        ['합성두자리','카드 청구 10.01 USD · 영수증 10.02 USD · 차액 -0.01 USD'],
+        ['합성영차액','카드 청구 13 JPY · 영수증 13 JPY · 차액 0 JPY'],
+      ]) {
+        const line=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes("+q(merchant)+"))",Boolean,'missing currency '+merchant);
+        check('currency precision '+merchant+' '+(empty?'empty':'populated')+' '+width,line.includes(expected),{line});
+        if(name) await captureMessage(w,expected,'card-precision-'+name+'-'+(empty?'empty':'populated')+'-'+width);
+      }
       await captureMessage(w,'차액 500원','card-report-'+(empty?'empty':'populated')+'-'+width);
       const bounds=await w.js("(()=>{const room=[...document.querySelectorAll('[data-room]')].find(x=>!x.hidden&&x.querySelector('[data-room-act^=card-]'));return {viewport:innerWidth,page:document.documentElement.scrollWidth,room:room?.clientWidth,content:room?.scrollWidth,actions:[...document.querySelectorAll('[data-room-act^=card-]')].filter("+visible+").map(x=>{const b=x.getBoundingClientRect();return [x.dataset.roomAct,Math.round(b.left),Math.round(b.right)]})}})()");
       check('card controls fit '+width,bounds.page<=bounds.viewport+1&&bounds.content<=bounds.room+1&&bounds.actions.every(x=>x[1]>=-1&&x[2]<=bounds.viewport+1),bounds);
@@ -181,7 +202,7 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
       for (const [merchant,kind,detail] of [['합성차액','different','추정 차액 400원'],['합성복수','multiple','카드 청구를 한 거래로 특정할 수 없음']]) {
         const row=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes("+q(merchant)+")&&t.includes('청구 후보'))",Boolean,'missing candidate '+merchant);
         check('candidate explains '+kind+' '+(empty?'empty':'populated')+' '+width,
-          row.includes(detail)&&row.includes('주문번호')&&row.includes('차액 미확인')&&!/거래시각|거래 시간|거래 시각/.test(row),{row});
+          row.includes(detail)&&row.includes('주문번호')&&row.includes('차액 미확인')&&!/시각|시간/.test(row),{row});
         await captureMessage(w,row,'card-candidate-'+kind+'-'+(empty?'empty':'populated')+'-'+width);
       }
     } finally {service.discard();w.win.destroy();current=null;}

@@ -15,10 +15,17 @@ const ERRORS = {
 };
 
 const countOf = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
+const numberFormatter = new Intl.NumberFormat('ko-KR', {
+  maximumFractionDigits: 4,
+});
+
 const fmtMoney = (v, cur) => {
-  if (v === null || v === undefined) return '미확인';
+  if (v == null) return '미확인';
   if (typeof v !== 'number' || !Number.isFinite(v)) return String(v);
-  return !cur || cur === 'KRW' ? `${v.toLocaleString('ko-KR')}원` : `${v.toLocaleString('ko-KR')} ${cur}`;
+
+  const formatted = numberFormatter.format(v === 0 ? 0 : v);
+  const amount = formatted === '-0' ? '0' : formatted;
+  return !cur || cur === 'KRW' ? `${amount}원` : `${amount} ${cur}`;
 };
 
 const koText = (v) => (typeof v === 'string' && /[가-힣]/.test(v) ? v.trim() : '');
@@ -216,7 +223,7 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
     if (act === 'card-open') {
       if (state.open) return void (ownerChanged && changed?.());
       Object.assign(state, { open: true, help: false, page: 0, live: state.pending ? '처리 중입니다...' : '' });
-      return typeof bridge.status === 'function' ? run('status', (b, o) => b.status(o), '') : void changed?.();
+      return !state.pending && typeof bridge.status === 'function' ? run('status', (b, o) => b.status(o), '') : void changed?.();
     }
     if (!state.open) return void (ownerChanged && changed?.());
     if (act === 'card-close') { Object.assign(state, { open: false, help: false, live: '' }); return void changed?.(); }
