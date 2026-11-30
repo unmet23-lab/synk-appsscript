@@ -259,7 +259,7 @@ async function 다시보기(찾을것, { fetch } = {}) {
   return 결과로({ 세션ID, ...정리, 최종: s, 키이름: 키.이름, 저장소: 기록?.저장소 ?? s.metadata?.repo ?? null, 작업ID: 기록?.작업ID ?? s.metadata?.synk_task ?? null });
 }
 
-module.exports = { 실행, 다시보기, 준비, 정의해시, 에이전트정의, 환경정의, 저장소표, 끝JSON, 글뽑기 };
+module.exports = { 실행, 다시보기, 준비, 정의해시, 에이전트정의, 환경정의, 저장소표, 끝JSON, 글뽑기, 부르기 };
 
 function 값(argv, 이름) { const i = argv.indexOf(이름); return i >= 0 ? argv[i + 1] : undefined; }
 
