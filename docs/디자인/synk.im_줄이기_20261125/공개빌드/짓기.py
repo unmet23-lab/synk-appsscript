@@ -54,12 +54,16 @@ for a, b in (('url(/assets/v12/serif-ko.woff2)', f'url({SERIF})'), ('url(/assets
 (V / 'home.css').write_text(css, 'utf8', newline='\n')
 (V / 'home.js').write_text((HERE / 'home.js').read_text('utf8'), 'utf8', newline='\n')
 CSS, JS = f'/assets/v12/home.css?v={sha(V / "home.css")}', f'/assets/v12/home.js?v={sha(V / "home.js")}'
+# 11-30에 지운 옛 쪽의 주소. 남은 앱(/path/app/ · /pulse/casting/ · /atlas/0.1.0/ 같은)과 /world/invite/mn/은 잡지 않는다
+OLD = re.compile(r'(?:(?:https://)?synk\.im|(?<![A-Za-z0-9_.-]))/(?:en/)?(?:atlas|lab|path|pulse|shift|mn|practice)/(?:ai/)?(?![A-Za-z0-9_-])')
 # 묻기 창 자료: 메모 칸을 빼고 한 줄로 싣는다
 ASK = {}
 for k in ('ko', 'en'):
     j = json.loads((HERE / f'묻기_{k}.json').read_text('utf8'))
     j.pop('note', None)
-    (V / f'ask-{k}.json').write_text(json.dumps(j, ensure_ascii=False, separators=(',', ':')), 'utf8', newline='\n')
+    j = json.dumps(j, ensure_ascii=False, separators=(',', ':'))
+    assert not OLD.search(j), (f'묻기_{k}.json에 지운 옛 쪽 주소', OLD.findall(j)[:5])
+    (V / f'ask-{k}.json').write_text(j, 'utf8', newline='\n')
     ASK[k] = f'/assets/v12/ask-{k}.json?v={sha(V / f"ask-{k}.json")}'
 
 
@@ -72,7 +76,7 @@ def one(t, pat):
 L = {
     'ko': dict(
         src='index.html', url='https://synk.im/', base='', html='<html lang="ko">', home='SYNK 홈', langs='언어',
-        lang='<b aria-current="true">한글</b><a href="/en/" hreflang="en" lang="en">ENG</a><a href="/mn/" hreflang="mn" lang="mn">MN</a>',
+        lang='<b aria-current="true">한글</b><a href="/en/" hreflang="en" lang="en">ENG</a><a href="/ub/?lang=mn" hreflang="mn" lang="mn">MN</a>',
         title='SYNK — 한국 유학, AI 강의, 광고',
         desc='끝까지 책임지는 한국 유학, 실전 AI 활용 강의, 브랜드를 드라마로 만드는 광고. SYNK가 하는 세 가지 일입니다.',
         og='세 칸으로 나뉜 첫 화면. 「끝까지 책임지는 한국 유학」 마을, 「실전 AI 활용 강의」 강의장, 「브랜드를 드라마로 만드는 광고」 장면 — SYNK 홈페이지 첫 화면',
@@ -83,7 +87,7 @@ L = {
         pin=('한국어', '교실', '유학', '취업', '모임'),
         scr=('synk는 지금도 일합니다', '서울 지금', '이렇게 30여 가지가 사람 없이 돕니다'),
         quick='바로 가기', askgo='무엇이든 물어보세요', news='새 소식', me='내 홈',
-        foot='바닥 메뉴', founder='회사', atlas='아틀라스', privacy='개인정보처리방침', terms='이용약관', delete='데이터 삭제',
+        foot='바닥 메뉴', founder='회사', privacy='개인정보처리방침', terms='이용약관', delete='데이터 삭제',
         biz=('사업자등록번호를 알려주세요.', '사업자 정보'), close='닫기',
         pf=('한국어 연습과 솔리오를 계정 하나로 씁니다.', '혼자 일하는 사람의 AI 업무 앱 솔리오와 한국어 연습이 이 앱에 들어 있습니다.'),
         ask=('묻기', '무엇이든<br>물어보세요'), now=('소식', '최근에<br>새로 연 것'),
@@ -92,7 +96,7 @@ L = {
     ),
     'en': dict(
         src='en.html', url='https://synk.im/en/', base='/en', html='<html lang="en">', home='SYNK home', langs='Language',
-        lang='<a href="/" hreflang="ko" lang="ko">한글</a><b aria-current="true">ENG</b><a href="/mn/" hreflang="mn" lang="mn">MN</a>',
+        lang='<a href="/" hreflang="ko" lang="ko">한글</a><b aria-current="true">ENG</b><a href="/ub/?lang=mn" hreflang="mn" lang="mn">MN</a>',
         title='SYNK — Study in Korea, AI training, advertising',
         desc='Study in Korea with us all the way, hands-on AI training, and advertising that turns brands into drama. These are the three things SYNK does.',
         og='A first screen in three panels: a town for “Study in Korea”, a lecture hall for “AI training”, and a film scene for “Advertising” — the first screen of the SYNK homepage',
@@ -103,7 +107,7 @@ L = {
         pin=('Korean', 'Class', 'University', 'Job', 'Community'),
         scr=('synk is working right now', 'Seoul time', '30-plus jobs run like this on their own'),
         quick='Quick links', askgo='Ask us anything', news='What’s new', me='My home (Korean)',
-        foot='Footer menu', founder='Company', atlas='Atlas', privacy='Privacy policy', terms='Terms', delete='Data deletion',
+        foot='Footer menu', founder='Company', privacy='Privacy policy', terms='Terms', delete='Data deletion',
         biz=('What is your business registration number?', 'Business information'), close='Close',
         pf=('Korean practice and SOLIO on one account.', 'SOLIO, the AI work app for people who work alone, and Korean practice are both in this app.'),
         ask=('Ask', 'Ask us<br>anything'), now=('News', 'What’s<br>new'),
@@ -150,6 +154,8 @@ def page(k):
     face = one(head, r"<style>@font-face\{font-family:'SYNK Sans'.*?</style>")
     count = one(head, r'<script type="module" src="/assets/v10/visit-count\.js\?v=[0-9a-f]+"></script>')
     social = one(head, r'<script type="module" src="/social-conversion\.js\?v=[0-9a-f]+"></script>')
+    # 11-30 유호님 「모든 홈페이지에 적용해야지 . . .이걸 뺴면 안돼」 — 소개 쪽의 Microsoft Clarity 줄을 그대로 옮긴다. 공개본에 없으면 멈춘다
+    clarity = one(head, r'<script>\(function\(c,l,a,r,i,t,y\)\{if\(c\.location\.hostname!=="synk\.im".*?"z67ez8kfp3"\);</script>')
     moved = one(head, r"<script>\(\(\)=>\{const a=document\.documentElement\.lang.*?</script>")
     # 열린 창 안은 home.js가 맨 위에 맞춘다. 주소 자리 맞추기가 창 안을 다시 끌어올리지 않게 한다
     if "if(el&&!el.closest('dialog'))el.scrollIntoView" not in moved:
@@ -209,6 +215,7 @@ def page(k):
 {moved}
 {site}
 <script type="module" src="{JS}"></script>
+{clarity}
 </head>
 <body>
 <header class="nav"><a class="logo" href="#top" aria-label="{s['home']}">synk</a><nav class="lang" aria-label="{s['langs']}">{s['lang']}</nav></header>
@@ -238,12 +245,12 @@ def page(k):
 </main>
 
 <footer class="foot">
-  <nav aria-label="{s['foot']}"><a href="{u}/founder/">{s['founder']}</a><a href="{u}/atlas/">{s['atlas']}</a><a href="/privacy/">{s['privacy']}</a><a href="/terms/">{s['terms']}</a><a href="/data-deletion/">{s['delete']}</a><button type="button" data-ask-record="company-biz" data-ask-q="{s['biz'][0]}" aria-haspopup="dialog">{s['biz'][1]}</button><span>© 2026 SYNK</span></nav>
+  <nav aria-label="{s['foot']}"><a href="{u}/founder/">{s['founder']}</a><a href="/privacy/">{s['privacy']}</a><a href="/terms/">{s['terms']}</a><a href="/data-deletion/">{s['delete']}</a><button type="button" data-ask-record="company-biz" data-ask-q="{s['biz'][0]}" aria-haspopup="dialog">{s['biz'][1]}</button><span>© 2026 SYNK</span></nav>
   {bottom}
 </footer>
 <div class="wm" aria-hidden="true"><span>synk</span></div>
 
-<dialog class="sheet sheet-stage" id="sheet-ask" aria-labelledby="ask-t">
+<dialog class="sheet sheet-stage" id="sheet-ask" data-clarity-mask="True" aria-labelledby="ask-t">
   <div class="st" id="questions" data-stage data-src="{ASK[k]}">
     <header class="st-top"><span class="st-mark" aria-hidden="true">synk</span><button type="button" class="st-x" data-close>{s['close']} <kbd>esc</kbd></button></header>
     <div class="st-stage">
@@ -282,6 +289,8 @@ def page(k):
 
 for k, rel in (('ko', 'index.html'), ('en', 'en/index.html')):
     h = page(k)
+    # 공개본에서 옮긴 조각(새 소식 같은)에 지운 옛 쪽 주소가 남았으면 짓지 않는다. 옛 쪽 지움이 공개된 뒤의 공개본으로 다시 짓는다
+    assert not OLD.search(h), (rel, '지운 옛 쪽 주소', OLD.findall(h)[:5])
     (OUT / rel).write_text(h, 'utf8', newline='\n')
     print(rel, len(h.encode()), 'id 겹침', [i for i in set(re.findall(r'\sid="([^"]+)"', h)) if len(re.findall(rf'\sid="{i}"', h)) > 1])
 for p in sorted(V.rglob('*')):

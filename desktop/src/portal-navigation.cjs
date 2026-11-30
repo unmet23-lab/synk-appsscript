@@ -4,7 +4,7 @@
 // public page named by its ID (SHIFT, the AI course). The renderer sends the
 // ID, never a URL, so the platform window's link allow-list (security.cjs)
 // stays as it is and no new app ID or OAuth callback exists for it.
-const PORTAL_PURPOSE_URLS=Object.freeze({shift:'https://synk.im/shift/'});
+const PORTAL_PURPOSE_URLS=Object.freeze({shift:'https://synk.im/ai/'});
 function portalPurposeDestination(id){return typeof id==='string'&&Object.hasOwn(PORTAL_PURPOSE_URLS,id)?PORTAL_PURPOSE_URLS[id]:null;}
 function createPortalNavigation({clientId,smoke=false,openExternal}){
   const enabled=clientId==='platform'&&smoke===false&&typeof openExternal==='function',pending=new Map();

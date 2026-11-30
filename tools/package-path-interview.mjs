@@ -88,9 +88,9 @@ export function pagesRuntimeFile(file, source) {
     let text = source.toString('utf8');
     const header = /<header\b[^>]*>[\s\S]*?<\/header>/g, footer = /<footer\b[^>]*>[\s\S]*?<\/footer>/g;
     if ((text.match(header) || []).length !== 1 || (text.match(footer) || []).length !== 1) throw new Error('Rehearsal navigation source changed');
-    // The published page links back to the PATH introduction at /path/ and keeps the AI disclosure in the footer.
-    text = text.replace(header, '<header class="bar"><div class="bar-in"><a class="brand" href="/path/" aria-label="SYNK PATH 홈"><img src="../../assets/logo-path-320.webp" alt="SYNK PATH" width="320" height="108"></a><span class="bar-title">면접 연습</span></div></header>');
-    text = text.replace(footer, '<footer><span>SYNK PATH · 면접 연습 · 면접관과 방은 생성 영상이에요.</span><a href="/path/">SYNK PATH 홈</a></footer>');
+    // The published page links back to the study-abroad page at /study-abroad/ and keeps the AI disclosure in the footer.
+    text = text.replace(header, '<header class="bar"><div class="bar-in"><a class="brand" href="/study-abroad/" aria-label="SYNK PATH 홈"><img src="../../assets/logo-path-320.webp" alt="SYNK PATH" width="320" height="108"></a><span class="bar-title">면접 연습</span></div></header>');
+    text = text.replace(footer, '<footer><span>SYNK PATH · 면접 연습 · 면접관과 방은 생성 영상이에요.</span><a href="/study-abroad/">SYNK PATH 홈</a></footer>');
     text = text.replace('추가 질문 영상 제작은 보류 중입니다. ', '');
     return { data: Buffer.from(pagesDocument(text)), transform: 'public-rehearsal-navigation-disclosure-and-csp-v4' };
   }

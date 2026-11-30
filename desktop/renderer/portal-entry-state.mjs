@@ -6,7 +6,7 @@ import { SOLIO } from './solio.mjs';
 export const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,200}$/;
 export const INVITE_ALLOWED_ORIGIN = 'https://workspace.synk.im';
 export const INVITE_ALLOWED_PATHS = Object.freeze(['/', '/pulse-app/']);
-export const PORTAL_SHIFT_URL = 'https://synk.im/shift/';
+export const PORTAL_SHIFT_URL = 'https://synk.im/ai/';
 
 export const PORTAL_PHASES = Object.freeze([
   'welcome',

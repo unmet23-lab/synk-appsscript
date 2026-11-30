@@ -99,7 +99,7 @@ test('a customer working in a project sees the board, not the introduction',asyn
 });
 
 test('someone with no project yet can start a request right here, try the example, or open a link they already have',()=>{
-  assert.equal(PULSE_INQUIRY_URL,'https://synk.im/pulse/#contact');
+  assert.equal(PULSE_INQUIRY_URL,'https://synk.im/studio/');
   const html=welcome({});
   assert.equal(html.split('data-entry="start"').length,3,'the request button is at the top and on the last page');
   assert.match(html,/광고 의뢰하기/);

@@ -21,8 +21,8 @@ const WORK_IDS=()=>'<datalist id="pulse-work-ids">'+FINISHED_FILMS.map(film=>'<o
 
 // 번역(다국어 판 2): 의뢰 흐름 손님 길(머리 · 고객 방 · 영상 확인 · 납품 · 완성 광고 · 알림함 · 대화상자)의 글만 t()로 옮긴다.
 // 옛 탭(의뢰 흐름이 아닌 프로젝트) · 체험 · 직원 화면의 글은 한국어 그대로 두고 i18n-skip으로 표시한다. 한국어 결과 바이트는 그대로다.
-// 실제 의뢰는 synk.im/pulse의 문의 칸(의뢰 양식 · 메일)으로 보낸다 — 초대 없이 들어온 예비 고객과 체험을 마친 사람이 갈 곳(11-02).
-export const PULSE_INQUIRY_URL='https://synk.im/pulse/#contact';
+// 실제 의뢰는 synk.im/studio(광고 쪽 · 「광고 의뢰하기」에서 이 앱의 의뢰서로)로 보낸다 — 초대 없이 들어온 예비 고객과 체험을 마친 사람이 갈 곳(11-02, 옛 /pulse/는 11-30에 지움).
+export const PULSE_INQUIRY_URL='https://synk.im/studio/';
 // 체험에서만 쓴다(체험은 영어에서 숨긴다).
 const inquiryLink=(cls='inquiry-link')=>`<a class="${cls}" href="${PULSE_INQUIRY_URL}" target="_blank" rel="noopener noreferrer">영상 제작 문의하기 <span aria-hidden="true">↗</span><span class="sr-only"> (새 탭)</span></a>`; // i18n-skip
 

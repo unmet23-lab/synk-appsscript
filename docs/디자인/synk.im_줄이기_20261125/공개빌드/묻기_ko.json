@@ -115,7 +115,7 @@
         "오픈 예정"
       ],
       "a": [
-        "SYNK WORLD에서 드라마 속 유학생이 되어 한국어로 말하며 TOPIK을 연습할 수 있습니다. 요양보호사 면접을 미리 해 보는 면접 연습은 synk.im/path/에서 할 수 있습니다.",
+        "SYNK WORLD에서 드라마 속 유학생이 되어 한국어로 말하며 TOPIK을 연습할 수 있습니다. 요양보호사 면접을 미리 해 보는 면접 연습은 synk.im/path/interview/film/rehearsal.html에서 할 수 있습니다.",
         "2027년 2월 출시 사전예약을 synk.im/reserve/에서 받고 있습니다. 사전예약에는 돈이 들지 않습니다."
       ],
       "go": {
@@ -320,7 +320,7 @@
       ],
       "go": {
         "label": "강의 의뢰하기",
-        "href": "/shift/#ask"
+        "href": "/ai/#ask"
       },
       "rel": [
         "ai-class",
@@ -392,7 +392,7 @@
       ],
       "go": {
         "label": "강의 의뢰하기",
-        "href": "/shift/#ask"
+        "href": "/ai/#ask"
       },
       "rel": [
         "ai-jobs",
@@ -463,7 +463,7 @@
       ],
       "go": {
         "label": "작품 보기",
-        "href": "/pulse/#works"
+        "href": "/studio/"
       },
       "rel": [
         "ads-how",

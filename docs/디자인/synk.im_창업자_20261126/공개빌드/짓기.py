@@ -118,8 +118,11 @@ for k, p in (('ko', 'ai/index.html'), ('en', 'en/ai/index.html')):
     foot = foot.replace(f'<a href="{me}">', f'<a href="{me}" aria-current="page">', 1)
     scripts = re.findall(r'<script type="module" src="(?:/assets/v10/visit-count\.js|/social-conversion\.js)\?v=[0-9a-f]+"></script>', pg)
     assert len(scripts) == 2, scripts
+    # 11-30 유호님 「모든 홈페이지에 적용해야지 . . .이걸 뺴면 안돼」 — 소개 쪽의 Microsoft Clarity 줄도 옮긴다. 없으면 멈춘다
+    # 다른 소개 쪽처럼 </head> 바로 앞에 둔다
+    clarity = one(pg, r'(<script>\(function\(c,l,a,r,i,t,y\)\{if\(c\.location\.hostname!=="synk\.im".*?"z67ez8kfp3"\);</script>)')
     sans_face = one(pg, r"(<style>@font-face\{font-family:'SYNK Sans';src:url\(/assets/v11/synk-sans-v11\.woff2\)[^<]*</style>)")
-    FRAME[k] = dict(nav=nav, foot=foot, scripts='\n'.join(scripts), sans_face=sans_face)
+    FRAME[k] = dict(nav=nav, foot=foot, scripts='\n'.join(scripts), clarity=clarity, sans_face=sans_face)
 
 page_text = {k: text_of(BODY[k] + FRAME[k]['nav'] + FRAME[k]['foot']) + META[k]['title'] + META[k]['desc'] for k in BODY}
 all_text = page_text['ko'] + page_text['en'] + js_text
@@ -158,8 +161,16 @@ v11 = TTFont(os.path.join(LIVE, 'assets/v11/synk-sans-v11.woff2')).getBestCmap()
 suit = TTFont(os.path.join(BRAND, 'SUIT/SUIT-Variable.woff2')).getBestCmap()
 miss = sorted({c for c in all_text if ord(c) > 0x7E and not c.isspace() and ord(c) not in v11})
 print(f'SYNK Sans v11에 없는 글자: {"".join(miss) or "없음"} (SUIT에도 없어 기기 글꼴로 보인다)')
-# 본문 글꼴은 다른 쪽과 함께 쓰는 SYNK Sans v11 하나다. SUIT에는 있는데 v11에 없는 글자가 생기면 덧 글꼴을 다시 둔다
-assert not [c for c in miss if ord(c) in suit], ('SUIT에 있는데 SYNK Sans v11에 없는 글자', [c for c in miss if ord(c) in suit])
+# 본문 글꼴은 다른 쪽과 함께 쓰는 SYNK Sans v11이다. SUIT에는 있는데 v11에 없는 글자는 덧 글꼴(sans-plus)로 채운다
+# (11-30 「SYNK가 AI를 쓰는 방식」 · 약속 글에서 깎 · 끗 · 냉 같은 열세 자가 생겼다). 같은 이름 'SYNK Sans'에 unicode-range를 걸어 그 글자만 맡긴다
+plus = [c for c in miss if ord(c) in suit]
+PLUS_FACE = ''
+if plus:
+    subset_font(os.path.join(BRAND, 'SUIT/SUIT-Variable.woff2'), ''.join(plus), os.path.join(A, 'sans-plus.woff2'))
+    assert all(ord(c) in TTFont(os.path.join(A, 'sans-plus.woff2')).getBestCmap() for c in plus)
+    PLUS_FACE = ("@font-face{font-family:'SYNK Sans';src:url(@@plus@@) format('woff2');font-weight:100 900;font-display:swap;unicode-range:%s}\n"
+                 % ','.join(f'U+{ord(c):04X}' for c in plus))
+    print(f'덧 글꼴 {"".join(plus)} {os.path.getsize(os.path.join(A, "sans-plus.woff2"))}바이트')
 ko_serif = subset_font(os.path.join(PULSE_FONTS, 'NotoSerifKR-300.woff2'), page_text['ko'] + js_text + '0123456789:.,·「」!?~ ', os.path.join(A, 'serif-ko.woff2'))
 ms = sorted({c for c in page_text['ko'] + js_text if '가' <= c <= '힣' and ord(c) not in ko_serif})
 print(f'명조(한) {os.path.getsize(os.path.join(A, "serif-ko.woff2"))}바이트, 빠진 한글: {"".join(ms) or "없음"}')
@@ -177,6 +188,8 @@ for n in ('serif-ko.woff2', 'serif-latin.woff2', 'num.woff2'):
     assert css.count(a) == 1, a
     css = css.replace(a, f'url({url(n)})')
 css = re.sub(r'/\*.*?\*/\n?', '', css, flags=re.S)
+if PLUS_FACE:
+    css = PLUS_FACE.replace('@@plus@@', url('sans-plus.woff2')) + css
 wr(os.path.join(A, 'founder.css'), css)
 wr(os.path.join(A, 'founder.js'), re.sub(r'^\s*//[^\n]*\n', '', js, flags=re.M))
 CSS, JS = url('founder.css'), url('founder.js')
@@ -211,6 +224,7 @@ def build(k):
 {f["sans_face"]}
 {f["scripts"]}
 <link rel="stylesheet" href="{CSS}">
+{f["clarity"]}
 </head>
 <body data-tone="light">
 {f["nav"]}

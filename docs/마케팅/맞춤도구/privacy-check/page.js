@@ -287,7 +287,7 @@ ${CSS}
 <body>
 <div class="page">
 <header class="bar">
-<a class="brand" href="https://synk.im/shift/" aria-label="SYNK SHIFT 홈 · SYNK 브리핑"><span class="bead"><img src="brand-shift-sm.webp" alt="synk SHIFT" width="88" height="24"></span><span class="crumb" aria-hidden="true">synkbrief / privacy check</span></a>
+<a class="brand" href="https://synk.im/ai/" aria-label="SYNK AI 강의 · SYNK 브리핑"><span class="bead"><img src="brand-shift-sm.webp" alt="synk SHIFT" width="88" height="24"></span><span class="crumb" aria-hidden="true">synkbrief / privacy check</span></a>
 </header>
 <main>
 <p class="eyebrow">${esc(EYEBROW)}</p>

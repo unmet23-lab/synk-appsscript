@@ -189,6 +189,22 @@ body[data-tone="dark"] .nav{color:#F6F1E4;background:var(--ink);box-shadow:0 1px
 .end p{margin:0;font:300 26px/1.3 var(--serif);letter-spacing:-.02em}
 .end .mail{font:600 15px/1 var(--num);text-decoration:none;padding:12px 0;border-bottom:1.5px solid currentColor}
 
+/* 11-30 「SYNK가 AI를 쓰는 방식」 · 만든 사람의 한 줄과 약속: 쪽에 이미 있는 글꼴 · 색 · 간격만 쓴다 */
+.why .grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(32px,6vw,96px);align-items:start}
+.why p.body{margin:0 0 0;max-width:560px;font-size:17px;line-height:1.75;color:rgba(20,20,20,.78)}
+.why p.body+p.body{margin-top:16px}
+.why .say,.who .say{margin:28px 0 0;max-width:560px;font:300 clamp(24px,2.3vw,32px)/1.4 var(--serif);letter-spacing:-.02em}
+.who .say{margin-top:22px}
+.why h3{margin:44px 0 0;padding-top:28px;border-top:1.5px solid rgba(20,20,20,.22);max-width:560px;font:700 clamp(19px,1.6vw,22px)/1.45 var(--sans);letter-spacing:-.01em}
+.why h3+p.body{margin-top:14px}
+.who .promise{margin-top:48px;padding-top:28px;border-top:1.5px solid rgba(20,20,20,.22);max-width:500px}
+.who .promise h3{margin:0;font:300 clamp(22px,2vw,28px)/1.42 var(--serif);letter-spacing:-.02em}
+.who .promise p.body{margin-top:16px}
+.who .go{margin:26px 0 0;display:flex;flex-wrap:wrap;gap:10px 28px}
+.who .go a{font:600 15px/1 var(--sans);text-decoration:none;padding:12px 0;border-bottom:1.5px solid currentColor}
+.who .cv{align-self:start}
+@media (max-width:900px){.why .grid{grid-template-columns:1fr}}
+
 /* 바닥: 다른 상세 쪽(v11)과 같은 줄 */
 .foot{color:var(--ink);padding:clamp(26px,3vw,40px) var(--wide);display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;font:500 14px/1.4 var(--sans);border-top:1px solid rgba(20,20,20,.16)}
 .foot a{text-decoration:none}

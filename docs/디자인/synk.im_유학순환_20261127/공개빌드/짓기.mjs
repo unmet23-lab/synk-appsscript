@@ -24,18 +24,18 @@ const ASSET = '/assets/v11/loop-20261127';
 // 첫 칸 이름은 「한국어」에서 「TOPIK 4급 관리」로 바꿨다(유호님 11-27 「뭘 하는곳인지 "한국어"만 써있으니 이해가 안가」). 그 쪽 머리의 큰 이름과 쪽 제목도 맞춘다
 const STOPS = {
   ko: [
-    ['TOPIK 4급 관리', '집에서', '쓰기 51~54번 첨삭, 말하기 시험 형식까지 연습합니다', '쓰기 51~54번 첨삭, 말하기 시험 형식까지 연습합니다', '57% 50%'],
-    ['교실', '우리 동네에서', '90분 가운데 30분은 함께 말합니다', '90분 가운데 30분은 함께 말합니다', '50% 50%'],
-    ['유학', '한국으로', '면접관 셋 앞에, 집에서 먼저 앉아 봅니다', '면접관 셋 앞에, 집에서 먼저 앉아 봅니다', '50% 50%'],
-    ['취업', '한국에서', '오늘 할 일이 한 줄로 보입니다', '오늘 할 일이 한 줄로 보이', '50% 50%'],
-    ['모임', '함께', '한국인 전담 멘토가 곁에 있습니다', '한국인 전담 멘토가 곁에 있', '50% 50%'],
+    ['TOPIK 4급 관리', '집에서', '틀린 곳은 모국어로 짚고, 3일 뒤 다른 장면에서 다시 물어 굳힙니다', '3일 뒤 다른 장면에서 다시 묻습니다', '57% 50%'],
+    ['교실', '우리 동네에서', '과정 뒤 첫 TOPIK에서 4급에 못 미치면, 앱 계정을 6개월 연장해 드립니다', '4급에 못 미치면 앱 계정을 6개월 연장합니다', '50% 50%'],
+    ['유학', '한국으로', '등록금 · 한국어 조건 · 원서 일정까지, 내 조건에 맞는 대학을 한눈에 봅니다', '등록금, 한국어 조건, 원서 일정을 대학 모집 요강에서 옮겼습니다', '50% 50%'],
+    ['취업', '한국에서', '막막한 취업 준비가 오늘 할 일 한 줄로 줄어듭니다', '오늘 할 일이 한 줄로 보이', '50% 50%'],
+    ['모임', '함께', '첫 30일, 집 계약부터 외국인등록까지 한국인 멘토가 같이 끝냅니다', '전담 멘토가 같이 끝냅니다', '50% 50%'],
   ],
   en: [
-    ['TOPIK Level 4', 'At home', 'Feedback on writing questions 51 to 54 and the speaking test format', 'get feedback on writing questions 51 to 54, and try the speaking test format', '57% 50%'],
-    ['Classroom', 'In the neighbourhood', 'Of every 90 minutes, 30 are spent speaking together', 'Of every 90 minutes, 30 are spent speaking together', '50% 50%'],
-    ['Study in Korea', 'To Korea', 'Sit down in front of three interviewers at home first', 'Sit down in front of three interviewers at home first', '50% 50%'],
-    ['Work in Korea', 'In Korea', 'Today’s task shows in one line', 'Today’s task shows in one line', '50% 50%'],
-    ['Community', 'Together', 'A dedicated Korean mentor is at your side', 'A dedicated Korean mentor is at your side', '50% 50%'],
+    ['TOPIK Level 4', 'At home', 'Mistakes are explained in your own language, then asked again in a new scene three days later', 'comes back three days later in another scene', '57% 50%'],
+    ['Classroom', 'In the neighbourhood', 'Fall short of Level 4 on your first TOPIK after the course, and you get six more months of the app', 'we extend your app account by 6 months', '50% 50%'],
+    ['Study in Korea', 'To Korea', 'Tuition, Korean requirements and deadlines: see the universities that fit you at a glance', 'Tuition, Korean requirements and application dates', '50% 50%'],
+    ['Work in Korea', 'In Korea', 'Overwhelming job preparation shrinks to one line: today’s task', 'Today’s task shows in one line', '50% 50%'],
+    ['Community', 'Together', 'In your first 30 days, a Korean mentor gets housing, registration and banking done with you', 'gets them done with you', '50% 50%'],
   ],
 };
 const WORD = {

@@ -107,7 +107,7 @@ test('Pages overlay is minimal, deterministic and source-audited', filmMedia, as
     if (/\.(?:html|mjs|js|json|txt)$/.test(row.file)) assert.doesNotMatch(output.toString(), /Higgsfield|Seedance|nano.?banana|edge-tts/i, row.file);
   }
   const html = await readFile(path.join(first.publicDirectory, report.entrypoint.slice(1)), 'utf8');
-  assert.match(html, /href="\/path\/"/);
+  assert.match(html, /href="\/study-abroad\/"/); // 11-30에 /path/를 지워 머리 로고는 유학 쪽으로 간다
   assert.match(html, /생성 영상/);
   assert.doesNotMatch(html, /nanobanana|기존 3D|영상 비교|추가 질문 영상 제작은 보류/);
   const workerModule = await readFile(path.join(first.publicDirectory, 'path/vendor/vosk/vosk.mjs'), 'utf8');
@@ -149,7 +149,7 @@ test('published imports, stylesheet URLs and fixed room textures resolve inside 
   const report = JSON.parse(await readFile(path.join(PAGES_OUTPUT, 'pages-manifest.json'))), files = new Set(report.files.map((row) => row.file));
   function present(ref, from) {
     const url = new URL(ref, 'https://synk.im/' + from);
-    if (url.pathname === '/path/' || SITE_SHARED.has(url.pathname)) return;
+    if (url.pathname === '/study-abroad/' || SITE_SHARED.has(url.pathname)) return; // 머리 · 바닥의 SYNK 링크(11-30에 지운 /path/ 대신 유학 쪽)
     assert.equal(url.origin, 'https://synk.im');
     if (url.pathname.endsWith('/')) {
       assert.ok([...files].some((file) => file.startsWith(url.pathname.slice(1))), `${from} -> ${ref}`);

@@ -12,6 +12,21 @@
   // 창 그림의 가로 자리를 CSS(--ox)로 넘긴다 — 그림은 열린 창 크기로 고정하고 창 폭만 바뀐다(loop.css 「움직임을 가볍게」)
   nav.querySelectorAll('.lc-win img').forEach(im => { const x = parseFloat(im.style.objectPosition); im.style.setProperty('--ox', (Number.isFinite(x) ? x : 50) + '%'); });
   const say = nav.querySelector('.lp-say'), INVITE = say.innerHTML;
+  // 아래 줄은 바퀴 동안 칸마다 글이 바뀐다. 가장 긴 글의 높이를 미리 재어 두어 글이 바뀔 때 아래 내용이 밀리지 않게 한다(11-30 검수 synkim-1130old)
+  const roomFor = () => {
+    const probe = say.cloneNode(false);
+    probe.removeAttribute('id');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;min-height:0;width:${say.getBoundingClientRect().width}px`;
+    say.after(probe);
+    let h = 0;
+    for (const html of [INVITE, ...lis.map(li => `<span class="lp-peek"><b>${li.dataset.name}</b> ${li.dataset.line}</span>`)]) { probe.innerHTML = html; h = Math.max(h, probe.offsetHeight); }
+    probe.remove();
+    if (h) say.style.minHeight = `${Math.ceil(h)}px`;
+  };
+  roomFor();
+  document.fonts?.ready.then(roomFor);
+  addEventListener('resize', roomFor, { passive: true });
   const KEY = 'synk-loop';
   let mem = {};
   try { mem = JSON.parse(sessionStorage.getItem(KEY) || '{}') || {}; } catch (e) { /* 저장소가 막혀도 한 바퀴 돈다 */ }

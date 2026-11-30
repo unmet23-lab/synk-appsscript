@@ -116,7 +116,7 @@
         "release"
       ],
       "a": [
-        "In SYNK WORLD you become a student in a drama and practise TOPIK by speaking Korean. You can rehearse a care worker job interview at synk.im/en/path/.",
+        "In SYNK WORLD you become a student in a drama and practise TOPIK by speaking Korean. You can rehearse a care worker job interview at synk.im/path/interview/film/rehearsal.html (in Korean).",
         "Pre-registration for our February 2027 launch is open at synk.im/reserve/. It costs nothing."
       ],
       "go": {
@@ -310,7 +310,7 @@
       ],
       "go": {
         "label": "Book a lecture",
-        "href": "/en/shift/#ask"
+        "href": "/en/ai/#ask"
       },
       "rel": [
         "ai-class",
@@ -384,7 +384,7 @@
       ],
       "go": {
         "label": "Book a lecture",
-        "href": "/en/shift/#ask"
+        "href": "/en/ai/#ask"
       },
       "rel": [
         "ai-jobs",
@@ -456,7 +456,7 @@
       ],
       "go": {
         "label": "See our work",
-        "href": "/en/pulse/#works"
+        "href": "/en/studio/"
       },
       "rel": [
         "ads-how",

@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {PORTAL_PURPOSE_URLS,portalPurposeDestination,createPortalNavigation}=require('../src/portal-navigation.cjs');
 const {PLATFORM_ENTRY,DEV_URLS}=require('../src/catalog.cjs');
 const {externalDestination,allowedNavigation}=require('../src/security.cjs');
-const SHIFT='https://synk.im/shift/',TOKEN='SYNTHETIC_invite-token_0001';
+const SHIFT='https://synk.im/ai/',TOKEN='SYNTHETIC_invite-token_0001';
 
 test('the visit purpose shift names one fixed public page, and the window link allow-list stays as it was',()=>{
   assert.deepEqual(PORTAL_PURPOSE_URLS,{shift:SHIFT});assert.equal(Object.isFrozen(PORTAL_PURPOSE_URLS),true);
