@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko" data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI 매뉴얼 주간 업데이트 · SYNK</title>
+<!-- 4판(2026-12-01): 유호님 「지금 걍 뜯어 고쳐서 우리 홈페이지 지금 구성되어있는 시안 중 하나 써. 지금 니가 준비하는건 슬롭이야」.
+     겉은 지금 공개 중인 synk.im/prompts(프롬프트 모음)의 스타일 그대로다. 짓기.mjs가 공개본 prompts/index.html의 <style>을 꺼내 아래 자리에 넣는다.
+     이 쪽에서 더한 것은 맨 아래 <style>의 몇 줄(열람 코드 칸 · 꼬리표 점 · 보는 띠)뿐이다. -->
+<style>
+/*PROMPTS_CSS*/
+</style>
+<style>
+/* 이 쪽에서 더한 것 */
+.tag i{width:7px;height:7px;margin-right:7px;border-radius:2px;background:var(--c)}
+.gate .row{display:flex;gap:8px;margin-top:14px;max-width:560px}
+.gate input{flex:1;min-width:0;min-height:52px;padding:0 16px;border:0;border-radius:14px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2);color:var(--ink);font:500 18px/1.4 var(--mono);letter-spacing:.06em}
+.gate input::placeholder{font:500 16px/1.4 var(--sans);letter-spacing:0;color:var(--ink-4)}
+.gate .copy{min-height:52px}
+.rv{position:fixed;left:12px;bottom:12px;z-index:50;display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-radius:14px;background:#16161a;box-shadow:0 10px 30px rgba(0,0,0,.4);font:500 13px/1 var(--sans)}
+.rv button{padding:8px 11px;border:0;border-radius:8px;background:#2a2a30;color:#c9c7c1;cursor:pointer;font:inherit}
+.rv button[aria-pressed="true"]{background:#e8e6e1;color:#16161a}
+@media(max-width:560px){.gate .row{flex-direction:column}.gate .copy{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="rv" role="toolbar" aria-label="시안 보기">
+  <button data-s="gate">코드 넣기 전</button><button data-s="open">연 뒤</button>
+  <button data-t="night">밤</button><button data-t="day">낮</button>
+</div>
+<!--ASSETS-->
+<script>
+{
+const A = window.ASSETS || {};
+const LOGO = A.logo || '/prompts/assets/logo-synk.webp';
+const BOOK = '실전 AI &amp; 바이브 코딩 매뉴얼';
+const G = { change: ['바꾸기', '#FF7A5C'], wait: ['기다리기', '#F2C14E'], keep: ['그대로', '#5DBB63'], save: ['결제 불필요', '#A1A1AA'], prompt: ['새 지시문', '#7FA8F5'] };
+const WEEK = { ver: '12.1', title: '12월 1주차 업데이트', date: '2026.12.07' };
+const ITEMS = [
+  { id: 'rules-file', g: 'change', title: '작업 폴더 규칙 파일을 새 판으로 바꾸기', v: '스타터 킷 v1.2 ⇒ v1.3', tool: '코딩 AI',
+    desc: '코딩 AI가 규칙 파일을 읽는 방식이 바뀌어, 옛 판은 일부 줄을 무시해요.', todo: '스타터 킷을 받아 규칙.md를 덮어쓰세요. 5분이면 돼요.', link: ['스타터 킷 v1.3 받기', '규칙.md를 포함한 여섯 파일, ZIP 한 개'] },
+  { id: 'chat-plan', g: 'wait', title: '채팅 AI 유료 요금제 가격 변경은 지켜보기', v: '가격만 바뀌고 기능은 같음', tool: '채팅 AI',
+    desc: '가격만 바뀌었고 기능과 쓰는 법은 같아요.', todo: '지금은 그대로 두세요. 바꿀지는 다음 주 업데이트에서 알려 드려요.' },
+  { id: 'chapter-3', g: 'keep', title: '책 3장 작업 순서는 그대로', v: '바뀐 것 없음', tool: '코딩 AI',
+    desc: '이번 주에 바뀐 것이 없어요.', todo: '하던 대로 쓰시면 돼요.' },
+  { id: 'no-pay', g: 'save', title: '글자 수 늘려 주는 유료 서비스는 결제하지 않기', v: '쓰던 채팅 AI로 충분', tool: '채팅 AI',
+    desc: '이미 쓰는 채팅 AI의 긴 글 기능과 같은 일을 해요.', todo: '책 5장의 긴 글 지시문으로 충분해요.' },
+  { id: 'detail-3lines', g: 'prompt', title: '상세페이지 첫 화면 세 줄 뽑기', v: '판매 페이지 첫 화면 글이 길어질 때', tool: '채팅 AI',
+    desc: '판매 페이지 첫 화면 글이 길어질 때 써요. 상품 설명을 붙여 넣으면 첫 화면에 둘 세 줄이 나와요.',
+    prompt: '아래 상품 설명을 읽고 첫 화면에 둘 세 줄을 써 줘.\n1. 누가 사는지\n2. 사면 무엇이 달라지는지\n3. 지금 사야 하는 까닭' },
+];
+const PAST = [
+  { ver: '11.5', title: '11월 5주차 업데이트', p: '바꿀 것은 없어요. 채팅 AI 요금제 하나만 지켜보세요.' },
+  { ver: '11.4', title: '11월 4주차 업데이트', p: '코딩 AI 편집기 확장을 3.2로 올리세요.' },
+];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tag = g => `<span class="tag" style="--c:${G[g][1]}"><i aria-hidden="true"></i>${G[g][0]}</span>`;
+const state = { s: 'open', t: 'night' };
+
+function bar() {
+  return `<header class="bar"><a class="bead" href="https://synk.im/" aria-label="SYNK 홈"><img src="${LOGO}" alt="synk" width="50" height="24"></a><span class="crumb">synk / ai manual</span><a class="to" href="https://synk.im/ai/">AI 강의</a></header>`;
+}
+function item(it) {
+  const link = it.link ? `<a class="tool" href="#"><b>${esc(it.link[0])}</b><span>${esc(it.link[1])}</span></a>` : '';
+  const block = it.prompt ? `<div class="block"><div class="block-head"><div><h3>프롬프트</h3><p class="where">넣는 곳 · ${esc(it.tool)}</p></div><button class="copy" type="button" data-copy="${esc(it.prompt)}" aria-label="${esc(it.title)} — 프롬프트 복사"><span>복사</span></button></div><pre class="text" tabindex="0">${esc(it.prompt)}</pre></div>` : '';
+  const why = it.todo ? `<p class="why"><b>할 일</b>${esc(it.todo)}</p>` : '';
+  return `<article class="item" id="${it.id}"><header class="item-head"><p class="meta"><span>${WEEK.date}</span>${tag(it.g)}<span class="tag">${esc(it.tool)}</span></p><h2><a href="#${it.id}">${esc(it.title)}</a></h2><p class="desc">${esc(it.desc)}</p>${why}</header>${link}${block}</article>`;
+}
+function page() {
+  const open = state.s === 'open';
+  const top = open
+    ? `<div class="top"><div><p class="eyebrow">SYNK · AI MANUAL · ${WEEK.ver}</p><h1>${WEEK.title},<br><span>바꿀 것은 하나예요</span></h1>
+        <p class="lead">『${BOOK}』에 나온 AI 도구에서 이번 주에 바뀐 것과 할 일을 모았어요. 매주 월요일에 올라와요.</p></div>
+        <div class="poster" aria-hidden="true"><span class="label">UPDATE / ${WEEK.ver}</span><div class="card">작업 폴더 규칙 파일만 <b>v1.3</b>으로 바꾸세요. 나머지는 그대로 두면 돼요.<i>5분</i></div><span class="word">업데이트</span></div></div>`
+    : `<div class="top"><div><p class="eyebrow">SYNK · AI MANUAL</p><h1>AI 도구 주간 업데이트,<br><span>책을 산 분께만 열어요</span></h1>
+        <p class="lead">『${BOOK}』에 나온 AI 도구에서 바뀐 것과 할 일을 매주 월요일에 정리해요.</p></div>
+        <div class="poster" aria-hidden="true"><span class="label">UPDATE / 매주 월요일</span><div class="card">책 부록 2의 열람 코드를 넣으면 이번 주 업데이트가 열려요.<i>12자리</i></div><span class="word">업데이트</span></div></div>`;
+  if (!open) return bar() + `<main>${top}
+      <div class="items" style="margin-top:30px"><article class="item gate"><p class="meta"><span>열람 코드</span></p><h2>책 부록 2의 열람 코드를 넣어 주세요</h2>
+        <form class="row" onsubmit="return false"><input placeholder="열람 코드 12자리" aria-label="열람 코드" autocomplete="off" spellcheck="false"><button class="copy" type="button" data-open>열기</button></form>
+        <p class="memo">0 · O · 1 · I · L은 쓰지 않아요. 한 번 열면 이 기기에서는 다시 묻지 않아요.</p></article></div>
+      <h2 class="sec" style="margin-top:34px">지금까지 올라온 업데이트</h2>
+      <div class="next" style="margin-top:12px">${[{ ver: WEEK.ver, title: WEEK.title, p: '코드를 넣으면 열려요.' }, ...PAST].map(w => `<a href="#"><span class="k">UPDATE / ${w.ver}</span><span class="h">${w.title}</span><span class="p">${esc(w.p)}</span></a>`).join('')}</div>
+    </main>` + foot();
+  return bar() + `<main>${top}
+      <nav class="toc" aria-labelledby="toc-h"><h2 class="eyebrow" id="toc-h">이번 주 ${ITEMS.length}건</h2><ol>${ITEMS.map(it => `<li><a href="#${it.id}"><span class="t">${esc(it.title)}</span><span class="v">${G[it.g][0]} · ${esc(it.v)}</span><span class="d">${WEEK.date} · ${esc(it.tool)}</span></a></li>`).join('')}</ol></nav>
+      <p class="terms" style="margin:22px 0 30px"><b>바꾸기</b> 이번 주에 바꿀 것 · <b>기다리기</b> 아직 바꾸지 말고 지켜볼 것 · <b>그대로</b> 바뀐 것 없음 · <b>결제 불필요</b> 돈 쓰지 않아도 되는 것</p>
+      <div class="items">${ITEMS.map(item).join('')}</div>
+      <h2 class="sec" style="margin-top:34px">지난 업데이트</h2>
+      <div class="next" style="margin-top:12px">${PAST.map(w => `<a href="#"><span class="k">UPDATE / ${w.ver}</span><span class="h">${w.title}</span><span class="p">${esc(w.p)}</span></a>`).join('')}</div>
+    </main>` + foot();
+}
+function foot() { return `<footer class="foot"><span>© 2026 SYNK</span><span><a href="https://synk.im/privacy/">개인정보처리방침</a> · <a href="https://synk.im/terms/">이용약관</a></span></footer>`; }
+function render() {
+  document.documentElement.dataset.theme = state.t;
+  document.getElementById('app').innerHTML = page();
+  document.querySelectorAll('.rv button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.s && b.dataset.s === state.s) || (b.dataset.t && b.dataset.t === state.t))));
+}
+document.querySelector('.rv').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s) state.s = b.dataset.s; if (b.dataset.t) state.t = b.dataset.t; render(); });
+document.getElementById('app').addEventListener('click', e => {
+  if (e.target.closest('[data-open]')) { state.s = 'open'; render(); scrollTo(0, 0); return; }
+  const c = e.target.closest('[data-copy]');
+  if (c) { navigator.clipboard?.writeText(c.dataset.copy).catch(() => {}); c.classList.add('done'); c.querySelector('span').textContent = '복사됨'; setTimeout(() => { c.classList.remove('done'); c.querySelector('span').textContent = '복사'; }, 1600); }
+});
+const q = new URLSearchParams(location.search);
+if (q.get('s')) state.s = q.get('s'); if (q.get('t')) state.t = q.get('t');
+render();
+}
+</script>
+</body>
+</html>
