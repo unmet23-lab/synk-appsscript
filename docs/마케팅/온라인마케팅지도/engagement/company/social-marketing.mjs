@@ -1,5 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {websiteInquiryView} from './social-inquiries.mjs';
+import {directInquiryCandidate,eligibleFact,salesOutcomeView} from './website-inquiry-funnel.mjs';
 import {readFile,lstat,realpath} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {execFile} from 'node:child_process';
@@ -44,7 +45,10 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
     for(const row of store.all('socialInbox')){
       if(!channels.has(row.channelId))channels.set(row.channelId,store.get('channels',row.channelId));const c=channels.get(row.channelId);
       if(!c||c.active===false||c.hidden===true||!canReadChannel(user,c))continue;
-      const {metaReplyProofIds,metaReplyCompleteAt,metaAccountReply,...publicRow}=row;items.push({...websiteInquiryView(store,publicRow,clock),...inboxReplyState(row,c),canEdit:canWriteChannel(user,c)});
+      const {metaReplyProofIds,metaReplyCompleteAt,metaAccountReply,...publicRow}=row;
+      const candidate=directInquiryCandidate(store,user,row,clock,true),fact=eligibleFact(candidate);
+      items.push({...websiteInquiryView(store,publicRow,clock),...inboxReplyState(row,c),canEdit:canWriteChannel(user,c),
+        ...(candidate?{salesPurpose:{...candidate.purpose,revision:row.revision},salesOutcome:salesOutcomeView(fact,fact?.outcome,row.revision)}:{})});
     }
     return items.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
   }

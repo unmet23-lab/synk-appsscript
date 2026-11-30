@@ -23,6 +23,8 @@ export function inquiryQuestionMap(form){
     if(matches.length!==1)throw fail('FORM_SCHEMA_CHANGED','문의 양식 질문이 바뀌었어요. 문의 유형 · 내용 · 동의 질문이 그대로인지 봐 주세요.');
     map[key]=matches[0].questionItem.question.questionId;
   }
+  const optional=(form.items||[]).filter(item=>item.title==='유입 경로 (선택)'&&validId(item.questionItem?.question?.questionId));
+  if(optional.length===1)map.receivedChannel=optional[0].questionItem.question.questionId;
   return map;
 }
 
@@ -34,7 +36,8 @@ function answer(response,id){
 export function normalizeGoogleInquiry(response,map){
   if(!validId(response?.responseId)||!ISO(response.createTime)||!ISO(response.lastSubmittedTime||response.createTime))throw fail('FORM_RESPONSE_INVALID','응답 번호나 접수 시각이 빠진 응답이 있어요. Google 원본에서 그 응답을 봐 주세요.');
   return {responseId:response.responseId,createdAt:new Date(response.createTime).toISOString(),submittedAt:new Date(response.lastSubmittedTime||response.createTime).toISOString(),
-    email:response.respondentEmail,type:answer(response,map.type),message:answer(response,map.message),consent:answer(response,map.consent)};
+    email:response.respondentEmail,type:answer(response,map.type),message:answer(response,map.message),consent:answer(response,map.consent),
+    ...(map.receivedChannel&&response.answers?.[map.receivedChannel]?.textAnswers?.answers?.length===1?{receivedChannel:response.answers[map.receivedChannel].textAnswers.answers[0]?.value}:{})};
 }
 
 /** Uses a dedicated encrypted company secret; never returns a token or raw

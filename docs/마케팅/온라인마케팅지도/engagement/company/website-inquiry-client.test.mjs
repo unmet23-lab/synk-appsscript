@@ -9,10 +9,14 @@ const healthSource=await readFile(new URL('./public/automation-health.js',import
 const kit=await readFile(new URL('./public/maker-tools.js',import.meta.url),'utf8');
 const kitFront=kit.slice(0,kit.indexOf('\n// ── 상태와 화면 바꾸기'));
 function fixture(){
-  const listeners={};
+  const listeners={},handlers=new Map();
   const context=vm.createContext({
     state:{user:{id:'admin',role:'admin'},tab:'workroom'},wr:{view:'tools'},makerTools:{view:'inquiries'},
-    document:{addEventListener(name,callback){listeners[name]=callback;}},
+    document:{addEventListener(name,callback){
+      if(!handlers.has(name))handlers.set(name,[]);
+      handlers.get(name).push(callback);
+      listeners[name]=event=>Promise.all(handlers.get(name).map(listener=>listener(event)));
+    }},
     location:{search:''},URLSearchParams,Date,Intl,FormData,
     escape:value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])),
     api:async()=>({}),render(){},notify(){},confirm:()=>true,navigator:{clipboard:{writeText:async()=>{}}},
@@ -265,7 +269,7 @@ test('saving reloads registration totals and preserves a different draft edited 
   const f=fixture(),view=registrationView(),pending=[];f.context.api=async()=>view;await f.api.load();
   f.context.FormData=class{get(key){return key==='status'?'reviewing':'새 초안';}};
   f.context.api=(path,body)=>new Promise((resolve,reject)=>pending.push({path,body,resolve,reject}));
-  const saving=f.listeners.submit({target:{matches:()=>true},preventDefault(){}});await settle();assert.equal(pending[0].path,'/api/website-inquiries/registration');
+  const saving=f.listeners.submit({target:{matches:selector=>selector==='[data-wi-form]'},preventDefault(){}});await settle();assert.equal(pending[0].path,'/api/website-inquiries/registration');
   pending.shift().resolve({item:{...view.items[0],status:'reviewing',replyDraft:'새 초안',revision:2}});await settle();assert.equal(pending[0].path,'/api/website-inquiries');assert.doesNotMatch(f.api.panel(),/data-wi-product-card=/,'old totals are hidden while GET refreshes');
   f.api.select('ordinary');f.api.state.draft.replyDraft='다른 문의의 미저장 초안';f.api.state.dirty=true;
   pending.shift().resolve({...view,registrations:registrations(7)});await saving;
@@ -275,7 +279,7 @@ test('saving reloads registration totals and preserves a different draft edited 
 test('closing and reopening a registration each refresh server totals and keep the saved inquiry visible',async()=>{
   const f=fixture();let view=registrationView(),status='closed';const calls=[];f.context.api=async(path,body)=>{calls.push(path);if(body){view={...view,items:[{...view.items[0],status,revision:view.items[0].revision+1},view.items[1]],registrations:registrations(status==='closed'?0:1)};return {item:view.items[0]};}return view;};
   f.context.FormData=class{get(key){return key==='status'?status:'';}};await f.api.load();await productClick(f,'topik4');
-  for(const value of ['closed','new']){status=value;await f.listeners.submit({target:{matches:()=>true},preventDefault(){}});assert.equal(calls.at(-1),'/api/website-inquiries');assert.equal(f.api.state.selected,'registration');assert.equal(f.api.state.draft.status,value);assert.equal(f.api.state.data.registrations.products[0].records,value==='closed'?0:1);}
+  for(const value of ['closed','new']){status=value;await f.listeners.submit({target:{matches:selector=>selector==='[data-wi-form]'},preventDefault(){}});assert.equal(calls.at(-1),'/api/website-inquiries');assert.equal(f.api.state.selected,'registration');assert.equal(f.api.state.draft.status,value);assert.equal(f.api.state.data.registrations.products[0].records,value==='closed'?0:1);}
   assert.equal(f.api.state.product,'','closing clears the active-registration filter so the saved row remains visible');
 });
 

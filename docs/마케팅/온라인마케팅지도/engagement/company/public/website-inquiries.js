@@ -10,7 +10,7 @@ const wiStatus={new:'새 문의',reviewing:'검토 중',replied:'답변 완료',
 const wiTones={new:'wait',reviewing:'info',replied:'ok',closed:'off'};
 const wiRunStatus={'not-connected':'읽기 연결 필요',ready:'자동 수집 켜짐',paused:'자동 수집 꺼짐',running:'수집 중','catching-up':'지난 문의 수집 중',failed:'수집 멈춤'};
 function wiIdentity(){return state.user?[state.user.id,state.user.role||''].join(':'):'';}
-function websiteInquiriesReset(){Object.assign(websiteInquiryState,{identity:'',request:websiteInquiryState.request+1,loading:false,saving:false,busyKind:'',attempted:false,data:null,error:'',selected:null,draft:null,dirty:false,query:'',scope:'open',product:'',registrationStale:true,picking:false,folds:{},copied:{},lastTarget:'',erasure:null,eraseError:null});}
+function websiteInquiriesReset(){Object.assign(websiteInquiryState,{identity:'',request:websiteInquiryState.request+1,loading:false,saving:false,busyKind:'',attempted:false,data:null,error:'',selected:null,draft:null,dirty:false,query:'',scope:'open',product:'',registrationStale:true,picking:false,folds:{},copied:{},lastTarget:'',erasure:null,eraseError:null});wiSalesReset();}
 function wiActive(){return !!state.user&&state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='inquiries';}
 function websiteInquiriesEnsure(){
   const s=websiteInquiryState;
@@ -159,7 +159,7 @@ function wiDetail(){
   const erasing=wiErasing(row);
   const body=`<fieldset class="wi-fields" ${lock}>${sec('message','01','문의 내용',wiShortText(row.message),`<pre class="wi-original">${escape(row.message)}</pre>`,true)}${sec('reply','02','답변 초안',draft.replyDraft?`${mtNum(draft.replyDraft.length)}자`:'비어 있어요',reply,true)}${sec('erase','03','문의 지우기',erasing?'지우기 전 확인 중':test?'기능 점검을 다 봤으면':'삭제 요청이 왔을 때',wiErase(row),erasing||s.eraseError?.id===row.id)}</fieldset>`;
   const foot=`<div class="mt-form-foot"><span class="mt-note" data-wi-dirty>${s.dirty?'저장하지 않은 변경이 있어요.':'고객 연락처는 관리자에게만 보여요.'}</span>${wiButton('copy','초안 복사',s.saving||!draft.replyDraft)}<button class="btn primary" type="submit" ${lock}>${wiBusy('save')?'저장 중…':'저장'}</button></div>`;
-  return `<form class="mt-detail wi-sheet" data-wi-form data-wi-detail="${key}">${head}${registrationNote}${wiNow(row,draft)}${facts}${body}${foot}</form>`;
+  return `<div class="mt-detail"><form class="wi-sheet" data-wi-form data-wi-detail="${key}">${head}${registrationNote}${wiNow(row,draft)}${facts}${body}${foot}</form>${purposeForm(row,'google')}${salesForm(row,'google')}</div>`;
 }
 function wiShortText(value){const text=value?String(value).replace(/\s+/g,' ').trim():'';return text?text.length>40?text.slice(0,40)+'…':text:'비어 있어요';}
 // 03 문의 지우기: 삭제 요청이 오거나 기수가 끝났을 때만 연다. 「지우기 전에 확인」 → 서버가 Google 원본 상태와 함께 지울 할 일을 알려 주면
@@ -234,10 +234,210 @@ document.addEventListener('submit',async event=>{
   if(!event.target.matches?.('[data-wi-form]'))return;event.preventDefault();
   const s=websiteInquiryState;if(s.saving||s.loading||!s.selected||!s.draft||s.identity!==wiIdentity())return;
   const values=new FormData(event.target),body={...s.draft,replyDraft:String(values.get('replyDraft')||''),status:String(values.get('status')||'')};
+  if (body.status === 'closed') { const item = s.data?.items?.find((x) => x.id === s.selected); if (item && item.status !== 'closed' && item.salesPurpose) { if (item.salesPurpose.pending) { notify('먼저 문의 목적을 골라 저장해 주세요.'); return; } if (item.salesPurpose.eligible && !confirm('기존 개인별 유입/상담/계약이 삭제되며 접수일별 채널 합계만 보관됩니다. 다시 열어도 복원 불가합니다. 종료하시겠습니까?')) return; } }
   const result=await wiMutate(encodeURIComponent(s.selected),body);if(result){wiAccept(result);await wiLoad();}
 });
 // 접는 번호 구역의 열림을 기억한다(toggle은 거품이 없어 잡기 단계에서 듣는다).
 document.addEventListener('toggle',event=>{const node=event.target;if(node?.matches?.('[data-wi-fold]'))websiteInquiryState.folds[node.dataset.wiFold]=node.open;},true);
+const wiSalesState={identity:'',savingId:'',drafts:{},errors:{}};
+function wiSalesReset(){Object.assign(wiSalesState,{identity:'',savingId:'',drafts:{},errors:{}});}
+function wiSalesEsc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function wiSalesSurface(surface){return ['sns','social','social-workspace'].includes(surface)?'sns':'google';}
+function wiSalesIdentity(){return wiIdentity()+'|'+(typeof snswIdentityKey==='function'?snswIdentityKey():'');}
+function wiSalesSyncIdentity(){const next=wiSalesIdentity();if(wiSalesState.identity!==next){wiSalesReset();wiSalesState.identity=next;}}
+function wiSalesKey(id,surface){return wiSalesSurface(surface)+':'+String(id||'');}
+function wiValidYmd(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const [y,m,d]=value.split('-').map(Number),dt=new Date(Date.UTC(y,m-1,d));
+  return dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d;
+}
+function wiSalesChoices(raw){
+  if(!Array.isArray(raw))return [];
+  const list=[];
+  for(const entry of raw){
+    if(typeof entry==='string'&&entry)list.push({value:entry,label:entry});
+    else if(Array.isArray(entry)&&entry[0]!=null&&String(entry[0]))list.push({value:String(entry[0]),label:String(entry[1]??entry[0])});
+    else if(entry&&typeof entry==='object'){
+      const value=String(entry.value??entry.id??entry.channel??entry.key??'');
+      if(value)list.push({value,label:String(entry.label??entry.name??entry.title??entry.displayName??value)});
+    }
+  }
+  return list;
+}
+function wiSalesStageInit(value){
+  if(value===false)return {mode:'false',date:''};
+  if(typeof value==='string'&&wiValidYmd(value))return {mode:'date',date:value};
+  return {mode:'null',date:''};
+}
+function salesForm(item,surface='google'){
+  if(!item?.id||!item.salesOutcome||typeof item.salesOutcome!=='object')return '';
+  wiSalesSyncIdentity();
+  const kind=wiSalesSurface(surface),outcome=item.salesOutcome,key=wiSalesKey(item.id,kind);
+  const choices=wiSalesChoices(outcome.choices);
+  const initChannel=outcome.overrideChannel!==undefined?(outcome.overrideChannel??''):(outcome.channel??'');
+  const initConsult=wiSalesStageInit(outcome.consultation),initContract=wiSalesStageInit(outcome.contract);
+  const saved=wiSalesState.drafts[key],useSaved=Boolean(saved&&saved.revision===outcome.revision);
+  const channel=useSaved?saved.channel:String(initChannel||'');
+  const consultMode=useSaved?saved.consultationMode:initConsult.mode,consultDate=useSaved?saved.consultationDate:initConsult.date;
+  const contractMode=useSaved?saved.contractMode:initContract.mode,contractDate=useSaved?saved.contractDate:initContract.date;
+  if(channel&&!choices.some(c=>c.value===channel))choices.push({value:channel,label:channel});
+  const baseChannel=outcome.channel?choices.find(c=>c.value===outcome.channel)?.label||String(outcome.channel):'';
+  const defaultLabel=outcome.overrideChannel==null&&baseChannel?`기본 (${baseChannel})`:'기본 (선택 안 함)';
+  const options=`<option value=""${channel===''?' selected':''}>${wiSalesEsc(defaultLabel)}</option>`+choices.map(c=>`<option value="${wiSalesEsc(c.value)}"${c.value===channel?' selected':''}>${wiSalesEsc(c.label)}</option>`).join('');
+  const invalid=(consultMode==='date'&&!wiValidYmd(consultDate))||(contractMode==='date'&&!wiValidYmd(contractDate));
+  const savingHere=wiSalesState.savingId===key;
+  const busy=Boolean(wiSalesState.savingId)||(kind==='sns'?typeof socialWorkspaceState!=='undefined'&&(socialWorkspaceState.busy||socialWorkspaceState.loading):(websiteInquiryState.saving||websiteInquiryState.loading));
+  const err=wiSalesState.errors[key]||'';
+  const checkedRaw=outcome.checkedOn?`확인일 ${outcome.checkedOn}`:'미확인';
+  const hintRaw=invalid?'실제 발생 날짜(YYYY-MM-DD)를 입력해야 저장할 수 있어요.':`유입 채널과 상담 · 계약 결과를 기록해요 · ${checkedRaw}`;
+  const revType=typeof outcome.revision==='number'?'number':'string',revVal=String(outcome.revision??'');
+  const stageOptions=mode=>`<option value="null"${mode==='null'?' selected':''}>미확인</option><option value="false"${mode==='false'?' selected':''}>진행 안 함</option><option value="date"${mode==='date'?' selected':''}>실제 발생 날짜</option>`;
+  if(kind==='sns'){
+    return `<form class="sw-sales-form" data-sales-form data-inquiry-id="${wiSalesEsc(item.id)}" data-sales-surface="sns" data-revision="${wiSalesEsc(revVal)}" data-revision-type="${revType}"><fieldset ${busy?'disabled':''}><p class="sw-warning" role="alert" data-sales-error ${err?'':'hidden'}>${wiSalesEsc(err)}</p><div class="sw-reply-bar"><label class="sw-field">유입 채널<select name="channel">${options}</select></label><label class="sw-field">상담<select name="consultation" data-sales-stage="consultation" data-initial-mode="${initConsult.mode}">${stageOptions(consultMode)}</select></label><label class="sw-field">상담일<input type="date" name="consultationDate" data-sales-date="consultation" value="${wiSalesEsc(consultDate)}"${consultMode==='date'?' required':''}></label><label class="sw-field">계약<select name="contract" data-sales-stage="contract" data-initial-mode="${initContract.mode}">${stageOptions(contractMode)}</select></label><label class="sw-field">계약일<input type="date" name="contractDate" data-sales-date="contract" value="${wiSalesEsc(contractDate)}"${contractMode==='date'?' required':''}></label><button class="btn" type="submit" data-sales-submit ${busy||invalid?'disabled':''}>${savingHere?'저장 중…':'상담 결과 저장'}</button></div><p class="sw-note" data-sales-hint data-checked="${wiSalesEsc(checkedRaw)}">${wiSalesEsc(hintRaw)}</p></fieldset></form>`;
+  }
+  return `<form class="wi-sheet wi-sales" data-sales-form data-inquiry-id="${wiSalesEsc(item.id)}" data-sales-surface="google" data-revision="${wiSalesEsc(revVal)}" data-revision-type="${revType}"><div class="mt-detail-head is-plain"><div><h2>상담 · 계약 결과</h2><p class="mt-note">${wiSalesEsc(checkedRaw)}</p></div></div><div class="mt-notice wi-sales-error" data-tone="alert" role="alert" data-sales-error ${err?'':'hidden'}>${err?`<p>${wiSalesEsc(err)}</p>`:''}</div><fieldset class="wi-fields" ${busy?'disabled':''}><div class="wi-sales-grid"><label class="mt-field"><span>유입 채널</span><select name="channel">${options}</select></label><label class="mt-field"><span>상담</span><select name="consultation" data-sales-stage="consultation" data-initial-mode="${initConsult.mode}">${stageOptions(consultMode)}</select></label><label class="mt-field"><span>상담일</span><input type="date" name="consultationDate" data-sales-date="consultation" value="${wiSalesEsc(consultDate)}"${consultMode==='date'?' required':''}></label><label class="mt-field"><span>계약</span><select name="contract" data-sales-stage="contract" data-initial-mode="${initContract.mode}">${stageOptions(contractMode)}</select></label><label class="mt-field"><span>계약일</span><input type="date" name="contractDate" data-sales-date="contract" value="${wiSalesEsc(contractDate)}"${contractMode==='date'?' required':''}></label></div></fieldset><div class="mt-form-foot"><span class="mt-note" data-sales-hint data-checked="${wiSalesEsc(checkedRaw)}">${wiSalesEsc(hintRaw)}</span><button class="btn primary" type="submit" data-sales-submit ${busy||invalid?'disabled':''}>${savingHere?'저장 중…':'상담 결과 저장'}</button></div></form>`;
+}
+if(typeof globalThis!=='undefined')globalThis.salesForm=salesForm;
+function wiSalesResolveStage(form,name,dateName){
+  const select=form.querySelector?.(`[name="${name}"]`),dateInput=form.querySelector?.(`[name="${dateName}"]`);
+  let mode=String(select?.value??'null');
+  const initMode=String(select?.dataset?.initialMode??mode),date=String(dateInput?.value??'').trim();
+  if(mode!=='date'&&date&&mode===initMode)mode='date';
+  if(mode==='null'||mode==='')return {ok:true,mode:'null',date:'',value:null};
+  if(mode==='false')return {ok:true,mode:'false',date:'',value:false};
+  if(mode==='date')return wiValidYmd(date)?{ok:true,mode:'date',date,value:date}:{ok:false,mode:'date',date,value:null};
+  if(wiValidYmd(mode))return {ok:true,mode:'date',date:mode,value:mode};
+  return {ok:false,mode:'date',date,value:null};
+}
+function wiSalesReadForm(form){
+  const revRaw=String(form.dataset.revision??''),revision=form.dataset.revisionType==='number'?Number(revRaw):revRaw;
+  const channelRaw=String(form.querySelector?.('[name="channel"]')?.value??'').trim(),channel=channelRaw?channelRaw:null;
+  const consult=wiSalesResolveStage(form,'consultation','consultationDate'),contract=wiSalesResolveStage(form,'contract','contractDate');
+  const draft={revision,channel:channelRaw,consultationMode:consult.mode,consultationDate:consult.date,contractMode:contract.mode,contractDate:contract.date};
+  if(!consult.ok||!contract.ok)return {ok:false,error:'실제 발생 날짜(YYYY-MM-DD)를 입력해야 저장할 수 있어요.',draft,body:null};
+  return {ok:true,error:'',draft,body:{revision,channel,consultation:consult.value,contract:contract.value}};
+}
+function wiSalesSyncFormDom(form,target){
+  wiSalesSyncIdentity();
+  const id=String(form.dataset.inquiryId||''),kind=wiSalesSurface(form.dataset.salesSurface);
+  if(!id||wiSalesState.savingId)return;
+  const stageName=target?.dataset?.salesStage,dateStage=target?.dataset?.salesDate;
+  if(stageName){
+    target.dataset.initialMode=target.value;
+    const dateInput=form.querySelector?.(`[data-sales-date="${stageName}"]`);
+    if(dateInput){if(target.value==='date')dateInput.required=true;else{dateInput.required=false;dateInput.value='';}}
+  }else if(dateStage){
+    const select=form.querySelector?.(`[data-sales-stage="${dateStage}"]`);
+    if(select){select.value='date';select.dataset.initialMode='date';target.required=true;}
+  }
+  const parsed=wiSalesReadForm(form),key=wiSalesKey(id,kind);
+  wiSalesState.drafts[key]=parsed.draft;
+  if(parsed.ok)delete wiSalesState.errors[key];
+  const submitBtn=form.querySelector?.('[data-sales-submit]');if(submitBtn)submitBtn.disabled=!parsed.ok;
+  const hint=form.querySelector?.('[data-sales-hint]');
+  if(hint){const checked=hint.dataset.checked||'미확인';hint.textContent=parsed.ok?`유입 채널과 상담 · 계약 결과를 기록해요 · ${checked}`:'실제 발생 날짜(YYYY-MM-DD)를 입력해야 저장할 수 있어요.';}
+  if(parsed.ok){const errNode=form.querySelector?.('[data-sales-error]');if(errNode){errNode.hidden=true;errNode.textContent='';}}
+}
+function wiHasUnsavedDraft(id,surface){
+  const kind=wiSalesSurface(surface);
+  if(kind==='sns'){
+    if(typeof socialWorkspaceState!=='undefined'){
+      const item=typeof snswRows==='function'?snswRows('inbox').find(r=>r.id===id):null;
+      const saved=socialWorkspaceState.forms?.['inbox:'+id];
+      if(saved&&saved.replyDraft!==undefined&&String(saved.replyDraft??'')!==String(item?.replyDraft??''))return true;
+      const preview=socialWorkspaceState.forms?.['reply-preview:'+id];
+      if(preview&&String(preview.body??preview.replyDraft??preview.text??'').trim())return true;
+    }
+    if(typeof document!=='undefined'&&typeof document.querySelectorAll==='function'){
+      const form=[...document.querySelectorAll('[data-sw-form="inbox-update"]')].find(f=>f.dataset?.id===id);
+      const box=form?.querySelector?.('[name="replyDraft"]');
+      if(box&&box.value!==box.defaultValue)return true;
+    }
+    return false;
+  }
+  const s=websiteInquiryState;
+  if(s.selected===id&&s.dirty)return true;
+  const box=typeof document!=='undefined'?document.querySelector?.('[data-wi-form] [name="replyDraft"]'):null;
+  return Boolean(s.selected===id&&box&&box.value!==box.defaultValue);
+}
+function wiSalesGuard(surface){
+  const kind=wiSalesSurface(surface);
+  return {user:wiIdentity(),sns:kind==='sns'&&typeof snswGuard==='function'?snswGuard():null};
+}
+function wiSalesAlive(guard,surface){
+  if(!state.user||!guard.user||guard.user!==wiIdentity())return false;
+  if(wiSalesSurface(surface)==='sns'&&guard.sns&&typeof snswAlive==='function')return snswAlive(guard.sns);
+  return true;
+}
+function wiSalesPatchDom(id,surface){
+  if(typeof document==='undefined'||typeof document.querySelectorAll!=='function')return;
+  const kind=wiSalesSurface(surface),key=wiSalesKey(id,kind),err=wiSalesState.errors[key]||'',savingHere=wiSalesState.savingId===key,busy=Boolean(wiSalesState.savingId);
+  for(const form of document.querySelectorAll('[data-sales-form]')){
+    if(form.dataset.inquiryId!==id||wiSalesSurface(form.dataset.salesSurface)!==kind)continue;
+    const fieldset=form.querySelector('fieldset');if(fieldset)fieldset.disabled=busy;
+    const parsed=wiSalesReadForm(form),submitBtn=form.querySelector('[data-sales-submit]');
+    if(submitBtn){submitBtn.disabled=busy||!parsed.ok;submitBtn.textContent=savingHere?'저장 중…':'상담 결과 저장';}
+    const errNode=form.querySelector('[data-sales-error]');
+    if(errNode){errNode.hidden=!err;if(kind==='google')errNode.innerHTML=err?`<p>${wiSalesEsc(err)}</p>`:'';else errNode.textContent=err;}
+  }
+}
+function wiSalesPaint(id,surface){
+  const kind=wiSalesSurface(surface);
+  if(kind==='sns'){if(typeof snswActive==='function'&&snswActive()&&typeof snswRender==='function'){snswRender();return;}}
+  else if(wiActive()){wiRender();return;}
+  wiSalesPatchDom(id,kind);
+}
+document.addEventListener('input',event=>{const form=event.target?.closest?.('[data-sales-form]');if(form)wiSalesSyncFormDom(form,event.target);});
+document.addEventListener('change',event=>{const form=event.target?.closest?.('[data-sales-form]');if(form)wiSalesSyncFormDom(form,event.target);});
+document.addEventListener('submit',async event=>{
+  const form=event.target;if(!form?.matches?.('[data-sales-form]'))return;
+  event.preventDefault();
+  const id=String(form.dataset.inquiryId||''),kind=wiSalesSurface(form.dataset.salesSurface);
+  if(!id||!state.user)return;
+  wiSalesSyncIdentity();
+  if(wiSalesState.savingId)return;
+  if(kind==='google'&&(websiteInquiryState.saving||websiteInquiryState.loading||websiteInquiryState.identity&&websiteInquiryState.identity!==wiIdentity()))return;
+  if(kind==='sns'&&typeof socialWorkspaceState!=='undefined'&&(socialWorkspaceState.busy||socialWorkspaceState.loading))return;
+  const key=wiSalesKey(id,kind),parsed=wiSalesReadForm(form);
+  wiSalesState.drafts[key]=parsed.draft;
+  if(!parsed.ok){wiSalesState.errors[key]=parsed.error;wiSalesPaint(id,kind);return;}
+  const hasDraft=wiHasUnsavedDraft(id,kind);
+  if(hasDraft&&!confirm('저장하지 않은 답변 초안 변경을 버릴까요?'))return;
+  const guard=wiSalesGuard(kind);
+  wiSalesState.savingId=key;delete wiSalesState.errors[key];
+  if(kind==='google'){websiteInquiryState.saving=true;websiteInquiryState.busyKind='sales';websiteInquiryState.error='';}
+  else if(typeof socialWorkspaceState!=='undefined'){socialWorkspaceState.busy=true;socialWorkspaceState.error='';socialWorkspaceState.notice='';}
+  wiSalesPaint(id,kind);
+  let ok=false;
+  try{
+    await api('/api/website-inquiries/'+encodeURIComponent(id)+'/sales',parsed.body);
+    if(!wiSalesAlive(guard,kind))return;
+    ok=true;delete wiSalesState.drafts[key];delete wiSalesState.errors[key];
+    if(kind==='sns'){
+      if(typeof socialWorkspaceState!=='undefined'){
+        if(hasDraft&&socialWorkspaceState.forms){delete socialWorkspaceState.forms['inbox:'+id];delete socialWorkspaceState.forms['reply-preview:'+id];}
+        socialWorkspaceState.busy=false;socialWorkspaceState.notice='상담 결과를 저장했어요.';socialWorkspaceState.attempted=false;
+      }
+      if(typeof snswLoad==='function')await snswLoad(true);
+    }else{
+      if(websiteInquiryState.selected===id)websiteInquiryState.dirty=false;
+      websiteInquiryState.saving=false;websiteInquiryState.busyKind='';websiteInquiryState.registrationStale=true;
+      if(typeof notify==='function')notify('상담 결과를 저장했어요.');
+      await wiLoad();
+    }
+  }catch(error){
+    if(!wiSalesAlive(guard,kind))return;
+    const message=error?.message||'상담 결과를 저장하지 못했어요.';
+    wiSalesState.errors[key]=message;
+    if(kind==='google'&&[401,403].includes(error?.status)){websiteInquiryState.error=message;websiteInquiryState.data=null;websiteInquiryState.draft=null;websiteInquiryState.selected=null;}
+    else if(kind==='sns'&&typeof socialWorkspaceState!=='undefined'&&[401,403].includes(error?.status)){socialWorkspaceState.error=message;socialWorkspaceState.data=null;socialWorkspaceState.detail=null;}
+  }finally{
+    if(wiSalesState.savingId===key)wiSalesState.savingId='';
+    if(kind==='google'&&websiteInquiryState.busyKind==='sales'){websiteInquiryState.saving=false;websiteInquiryState.busyKind='';}
+    if(kind==='sns'&&typeof socialWorkspaceState!=='undefined'&&socialWorkspaceState.busy)socialWorkspaceState.busy=false;
+    if(!ok&&wiSalesAlive(guard,kind))wiSalesPaint(id,kind);
+  }
+});
 document.addEventListener('click',async event=>{
   // 새 탭으로 여는 링크(Google 원본 열기)는 이 화면을 떠나지 않으니 초안 버리기를 묻지 않는다.
   const link=event.target.closest?.('[data-wi-form] a[href]:not([target="_blank"])');if(link){if(!wiCanLeave())event.preventDefault();return;}
@@ -274,3 +474,161 @@ document.addEventListener('keydown',event=>{
   const s=websiteInquiryState;if(event.key!=='Escape'||!event.target?.closest?.('[data-wi-erase]')||s.saving||!wiActive()||s.identity!==wiIdentity())return;
   event.preventDefault();s.erasure=null;s.eraseError=null;wiBackToCheck();
 });
+
+function purposeForm(item, surface) {
+  const p = item && item.salesPurpose;
+  if (!p || typeof p !== 'object' || p.closed === true || p.editable === false) return '';
+  const id = p.id ?? item.id;
+  if (id == null || id === '') return '';
+  const esc = typeof wiSalesEsc === 'function'
+    ? wiSalesEsc
+    : (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const rawRev = p.revision !== undefined ? p.revision : item.revision;
+  const dec = p.decision === 'product' || p.decision === 'privacy' || p.decision === 'other' ? p.decision : '';
+  const rawId = typeof wiSalesIdentity === 'function' ? wiSalesIdentity() : (typeof wiSalesIdentity !== 'undefined' ? wiSalesIdentity : '');
+  const ident = rawId && typeof rawId === 'object' ? JSON.stringify(rawId) : String(rawId || '');
+  const clsMsg = '', draftMsg = '';
+  return `<form data-purpose="1" data-surface="${esc(String(surface || 'google'))}" data-id="${esc(String(id))}" data-revision="${esc(rawRev == null ? '' : String(rawRev))}" data-rev-type="${rawRev === null ? 'null' : typeof rawRev}" data-eligible="${p.eligible ? '1' : '0'}" data-suspected="${p.suspected ? '1' : '0'}" data-decision="${esc(dec)}" data-identity="${esc(ident)}" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-right:8px">` +
+    (clsMsg ? `<span data-purpose-classification>${esc(clsMsg)}</span>` : '') +
+    (draftMsg ? `<span data-purpose-draft-basis>${esc(draftMsg)}</span>` : '') +
+    `<select name="decision" aria-label="문의 목적 분류">` +
+    `<option value=""${!dec ? ' selected' : ''}>확인 대기</option>` +
+    `<option value="product"${dec === 'product' ? ' selected' : ''}>영업</option>` +
+    `<option value="privacy"${dec === 'privacy' ? ' selected' : ''}>개인정보 권리 요청</option>` +
+    `<option value="other"${dec === 'other' ? ' selected' : ''}>일반·비영업</option>` +
+    `</select><button type="submit">저장</button><span data-purpose-msg role="alert"></span></form>`;
+}
+
+async function handlePurposeSubmit(e) {
+  const raw = e?.currentTarget?.dataset?.purpose === '1' ? e.currentTarget : e?.target;
+  const form = raw?.dataset?.purpose === '1' ? raw : (typeof raw?.closest === 'function' ? raw.closest(`form[data-purpose='1']`) : null);
+  if (!form) return;
+  if (typeof e?.preventDefault === 'function') e.preventDefault();
+  const id = String(form.dataset.id || '').trim();
+  const kind = typeof wiSalesSurface === 'function' ? wiSalesSurface(form.dataset.surface) : (form.dataset.surface === 'sns' ? 'sns' : 'google');
+  if (!id || !state.user) return;
+  const curIdent = wiSalesIdentity() || ''; if (!curIdent || curIdent !== (form.dataset.identity || '')) return;
+  if (typeof wiSalesSyncIdentity === 'function') wiSalesSyncIdentity();
+  if (wiSalesState.savingId) return;
+  if (kind === 'google' && (websiteInquiryState.saving || websiteInquiryState.loading)) return;
+  if (kind === 'sns' && typeof socialWorkspaceState !== 'undefined' && (socialWorkspaceState.busy || socialWorkspaceState.loading)) return;
+  const sub = e?.submitter;
+  let field = 'purpose', rawVal = null;
+  if (sub && (typeof sub.hasAttribute === 'function' ? sub.hasAttribute('value') : sub.value != null && sub.value !== '')) {
+    if (sub.name === 'decision' || sub.name === 'purpose') field = sub.name;
+    rawVal = sub.value;
+  } else {
+    const ctrl = typeof form.querySelector === 'function' ? form.querySelector(`[name='purpose'],[name='decision'],select`) : (form.elements?.purpose || form.elements?.decision || null);
+    if (ctrl) {
+      if (ctrl.name === 'decision' || ctrl.name === 'purpose') field = ctrl.name;
+      rawVal = ctrl.value;
+    } else if (typeof FormData === 'function') {
+      try {
+        const fd = new FormData(form);
+        if (fd.has('purpose')) { field = 'purpose'; rawVal = fd.get('purpose'); }
+        else if (fd.has('decision')) { field = 'decision'; rawVal = fd.get('decision'); }
+      } catch {}
+    }
+  }
+  if (rawVal === null || rawVal === undefined) return;
+  const nextVal = String(rawVal).trim();
+  const hasDraft = wiHasUnsavedDraft(id, kind);
+  if (hasDraft && !confirm('저장하지 않은 답변 초안 변경을 버릴까요?')) return;
+  if ((nextVal === 'privacy' || nextVal === 'other') && !confirm('상담·계약 결과를 지워요. 계속할까요?')) return;
+  if (!wiSalesIdentity() || wiSalesIdentity() !== curIdent || curIdent !== (form.dataset.identity || '')) return;
+  if (wiSalesState.savingId) return;
+  if (kind === 'google' && (websiteInquiryState.saving || websiteInquiryState.loading)) return;
+  if (kind === 'sns' && typeof socialWorkspaceState !== 'undefined' && (socialWorkspaceState.busy || socialWorkspaceState.loading)) return;
+  const body = { decision: nextVal || null };
+  const revType = form.dataset.revType, revRaw = form.dataset.revision ?? '';
+  if (revType === 'null') body.revision = null;
+  else if (revType === 'number') body.revision = Number(revRaw);
+  else if (revType === 'string') body.revision = revRaw;
+  else if (revType === 'boolean') body.revision = revRaw === 'true';
+  else if (revType !== 'undefined' && revRaw.trim() !== '') body.revision = Number.isFinite(Number(revRaw)) ? Number(revRaw) : revRaw;
+  const guard = wiSalesGuard(kind);
+  const lock = 'purpose:' + kind + ':' + id + ':' + (handlePurposeSubmit._seq = (handlePurposeSubmit._seq || 0) + 1);
+  let holdsLock = true, ok = false;
+  wiSalesState.savingId = lock;
+  if (kind === 'google') {
+    websiteInquiryState.saving = true;
+    websiteInquiryState.busyKind = 'purpose';
+    websiteInquiryState.error = '';
+    handlePurposeSubmit._gLock = lock;
+  } else if (typeof socialWorkspaceState !== 'undefined') {
+    socialWorkspaceState.busy = true;
+    socialWorkspaceState.error = '';
+    socialWorkspaceState.notice = '';
+    handlePurposeSubmit._sLock = lock;
+  }
+  if (typeof render === 'function') render();
+  try {
+    await api('/api/website-inquiries/' + encodeURIComponent(id) + '/purpose', body);
+    if (!wiSalesAlive(guard, kind)) return;
+    ok = true;
+    holdsLock = false;
+    if (wiSalesState.savingId === lock) wiSalesState.savingId = '';
+    if ((nextVal === 'privacy' || nextVal === 'other') && typeof wiSalesKey === 'function') {
+      const sKey = wiSalesKey(id, kind);
+      if (wiSalesState.drafts) delete wiSalesState.drafts[sKey];
+      if (wiSalesState.errors) delete wiSalesState.errors[sKey];
+    }
+    if (kind === 'sns') {
+      if (typeof socialWorkspaceState !== 'undefined') {
+        if (hasDraft && socialWorkspaceState.forms) {
+          delete socialWorkspaceState.forms['inbox:' + id];
+          delete socialWorkspaceState.forms['reply-preview:' + id];
+        }
+        if (handlePurposeSubmit._sLock === lock) socialWorkspaceState.busy = false;
+        socialWorkspaceState.notice = '문의 목적을 저장했어요.';
+        socialWorkspaceState.attempted = false;
+      }
+      if (typeof snswLoad === 'function') await snswLoad(true);
+      else if (typeof render === 'function') render();
+    } else {
+      if (websiteInquiryState.selected === id) websiteInquiryState.dirty = false;
+      if (websiteInquiryState.busyKind === 'purpose' && handlePurposeSubmit._gLock === lock) {
+        websiteInquiryState.saving = false;
+        websiteInquiryState.busyKind = '';
+      }
+      websiteInquiryState.registrationStale = true;
+      if (typeof notify === 'function') notify('문의 목적을 저장했어요.');
+      if (typeof wiLoad === 'function') await wiLoad();
+      else if (typeof render === 'function') render();
+    }
+  } catch (error) {
+    if (!wiSalesAlive(guard, kind)) return;
+    const message = error?.message || '문의 목적을 저장하지 못했어요.';
+    if (kind === 'google') {
+      websiteInquiryState.error = message;
+      if ([401, 403].includes(error?.status)) {
+        websiteInquiryState.data = null;
+        websiteInquiryState.draft = null;
+        websiteInquiryState.selected = null;
+      }
+    } else if (typeof socialWorkspaceState !== 'undefined') {
+      socialWorkspaceState.error = message;
+      if ([401, 403].includes(error?.status)) {
+        socialWorkspaceState.data = null;
+        socialWorkspaceState.detail = null;
+      }
+    }
+  } finally {
+    if (wiSalesState.savingId === lock) wiSalesState.savingId = '';
+    if (wiSalesAlive(guard, kind)) {
+      if (holdsLock) {
+        if (kind === 'google' && websiteInquiryState.busyKind === 'purpose' && handlePurposeSubmit._gLock === lock) {
+          websiteInquiryState.saving = false;
+          websiteInquiryState.busyKind = '';
+        } else if (kind === 'sns' && typeof socialWorkspaceState !== 'undefined' && socialWorkspaceState.busy && handlePurposeSubmit._sLock === lock) {
+          socialWorkspaceState.busy = false;
+        }
+      }
+      if (!ok && typeof render === 'function') render();
+    }
+  }
+}
+
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('submit', handlePurposeSubmit);
+}

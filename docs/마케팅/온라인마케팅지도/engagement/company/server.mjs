@@ -572,7 +572,7 @@ export function createCompanyApp(options={}) {
   function readWeeklySummary(user,options={}){const result=weeklySummary.get(user,options);return {...result,schedule:{...result.schedule,enabled:weeklySummarySchedule,serverMustStayRunning:true,status:weeklySummaryError?'error':weeklySummarySchedule?'enabled':'disabled'}};}
   const publicationAbort=new AbortController();
   const websiteInquiryReader=options.websiteInquiryReader??createGoogleFormsInquiryReader({getCredentials:()=>store.secret(WEBSITE_INQUIRY_SECRET),fetchImpl:options.websiteInquiryFetch,clock});
-  const websiteInquiries=createWebsiteInquiryService({store,reader:websiteInquiryReader,origin,clock,tasks:{
+  const websiteInquiries=createWebsiteInquiryService({store,reader:websiteInquiryReader,origin,clock,directReady:user=>socialInquiries?.settings(user).ready===true&&['https://synk.im','https://www.synk.im'].some(url=>socialTracking.allowOrigin(url)),tasks:{
     options:u=>messenger.taskOptionsForCompanyUser(u.id),
     create:(u,input)=>messenger.createTaskForCompanyUser(u.id,input),
     find:(u,input)=>messenger.findTaskForCompanyUser(u.id,input),
@@ -1882,20 +1882,23 @@ export function createCompanyApp(options={}) {
       const creatorReviewRoute=path.match(/^\/api\/creator-reviews\/([^/]+)(?:\/(archive))?$/);
       if(creatorReviewRoute){if(demoRequest)throw httpError('개인 점검은 실제 작업실에서 저장해 주세요.');const result=creatorReviewRoute[2]?creatorReviews.archive(user,creatorReviewRoute[1],input):creatorReviews.save(user,input,creatorReviewRoute[1]);audit(user,creatorReviewRoute[2]?'creator-review-archived':'creator-review-updated',result.record.id);return send(res,200,result);}
       const inquiryErase=path.match(/^\/api\/website-inquiries\/([^/]+)\/(erase-check|erase)$/);
-      if(path==='/api/website-inquiries/verify'||path==='/api/website-inquiries/configure'||path==='/api/website-inquiries/collect'||/^\/api\/website-inquiries\/[^/]+$/.test(path)||inquiryErase){
+      const inquirySales=path.match(/^\/api\/website-inquiries\/(web-[a-f0-9]{64}|[a-f0-9]{64})\/(sales|purpose)$/);
+      if(path==='/api/website-inquiries/verify'||path==='/api/website-inquiries/configure'||path==='/api/website-inquiries/collect'||/^\/api\/website-inquiries\/[^/]+$/.test(path)||inquiryErase||inquirySales){
         if(demoRequest)throw httpError('문의 접수는 실제 작업실에서 확인해 주세요.');
         const originalHash=auth.hash,controller=new AbortController(),abort=()=>controller.abort();
         const authorize=()=>{const latest=session(req);if(stopRequested||!latest||latest.hash!==originalHash||latest.user.id!==user.id)throw httpError('로그인 상태를 다시 확인해 주세요.',401);if(latest.user.role!=='admin')throw httpError('관리자만 문의 접수함을 확인할 수 있습니다.',403);return latest.user;};
         res.once('close',abort);const context={authorize,signal:AbortSignal.any([controller.signal,publicationAbort.signal])};
         try{
           authorize();
-          const result=inquiryErase?(inquiryErase[2]==='erase-check'?await websiteInquiries.checkErase(user,inquiryErase[1],input,context):websiteInquiries.erase(user,inquiryErase[1],input,context)):
+          const result=inquirySales?websiteInquiries.sales(user,inquirySales[1],input,context,inquirySales[2]==='purpose'):
+            inquiryErase?(inquiryErase[2]==='erase-check'?await websiteInquiries.checkErase(user,inquiryErase[1],input,context):websiteInquiries.erase(user,inquiryErase[1],input,context)):
             path.endsWith('/verify')?await websiteInquiries.verify(user,context):
             path.endsWith('/configure')?await websiteInquiries.configure(user,input,context):
             path.endsWith('/collect')?await websiteInquiries.tick({force:true,user,context,signal:context.signal}):
             websiteInquiries.update(user,path.split('/').at(-1),input,context);
           // The audit names the row and the time only — never the message, email or draft.
           if(inquiryErase?.[2]==='erase'&&!result.erased.repeated)audit(user,'website-inquiry-erased',inquiryErase[1]);
+          if(inquirySales)audit(user,inquirySales[2]==='purpose'?'website-inquiry-purpose-'+(input.decision||'reset'):'website-inquiry-sales-recorded',inquirySales[1]);
           authorize();return send(res,200,result);
         }finally{res.removeListener('close',abort);}
       }
@@ -2281,6 +2284,12 @@ export function createCompanyApp(options={}) {
       if(path==='/api/creator-reviews'){if(demoRequest)throw httpError('개인 점검은 실제 작업실에서 확인해 주세요.');return send(res,200,creatorReviews.workspace(user));}
       if(path==='/api/creator-sources')return send(res,200,await creatorSources.workspace(user));
       if(path==='/api/daily-trends'){if(demoRequest)throw httpError('일일 트렌드는 실제 작업실에서 확인해 주세요.',400);return send(res,200,{...dailyTrends.state({date:url.searchParams.has('date')?url.searchParams.get('date'):undefined}),schedulerEnabled:backgroundJobsEnabled&&options.schedule!==false&&!stopRequested});}
+      if(path==='/api/website-inquiries/funnel'){
+        if(demoRequest)throw httpError('실제 작업실에서 영업 통계를 확인해 주세요.',403);
+        const expected=req.headers['x-synk-expected-account'];
+        if(typeof expected!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(expected)||synkIdentity.status(auth).synkUserId!==expected.toLowerCase())throw httpError('현재 솔리오와 같은 SYNK 계정으로 회사에 로그인해 주세요.',403);
+        return send(res,200,websiteInquiries.funnel(user,url.searchParams));
+      }
       if(path==='/api/website-inquiries'||/^\/api\/website-inquiries\/[^/]+$/.test(path)){
         if(demoRequest||url.search)throw httpError('실제 작업실의 문의 접수 주소를 확인해 주세요.');
         return send(res,200,path==='/api/website-inquiries'?{...websiteInquiries.workspace(user),schedulerEnabled:automationHealthSchedule}:websiteInquiries.get(user,path.split('/').at(-1)));

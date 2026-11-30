@@ -1,8 +1,10 @@
 import {createHash,createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
 import {WEBSITE_INQUIRY_FORM_ID} from './website-inquiry-google.mjs';
 import {websiteInquiryRegistration,summarizeWebsiteRegistrations} from './website-inquiry-registration.mjs';
+import {directInquiryCandidate,directRetentionPeriod,eligibleFact,formInquiryCandidate,formInquiryChannel,funnelPeriod,funnelSummary,mergeSalesCounts,salesContribution,normalizeSalesOutcome,salesOutcomeView} from './website-inquiry-funnel.mjs';
 
-const ROWS='websiteInquiries',STATE='websiteInquiryState',CONFIG='websiteInquiryConfig',ERASED='websiteInquiryErasures',CONFIRM_MINUTES=10;
+const ROWS='websiteInquiries',STATE='websiteInquiryState',CONFIG='websiteInquiryConfig',ERASED='websiteInquiryErasures',FINALIZED='websiteInquiryFinalCounts',LEGACY_PENDING='websiteInquiryHistoricalUnconfirmed',CONFIRM_MINUTES=10;
+const CONFIRMED_RIGHTS_REASON='담당자가 원문을 확인하고 개인정보 권리 요청으로 분류했어요.';
 const fail=(code,message,status=400)=>Object.assign(new Error(message),{code,status});
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const iso=value=>typeof value==='string'&&Number.isFinite(Date.parse(value));
@@ -29,14 +31,31 @@ function normalize(input){
   const responseId=text(input.responseId,'응답 번호',200);
   if(!/^[\w-]+$/.test(responseId))throw fail('INQUIRY_INVALID','응답 번호 형식이 맞지 않아요. Google 원본에서 그 응답을 봐 주세요.');
   return {responseId,email,type:text(input.type,'문의 유형',200),message:text(input.message,'문의 내용',16000),consent,
-    createdAt:new Date(input.createdAt).toISOString(),submittedAt:new Date(input.submittedAt).toISOString()};
+    createdAt:new Date(input.createdAt).toISOString(),submittedAt:new Date(input.submittedAt).toISOString(),
+    ...(formInquiryChannel(input.receivedChannel)?{receivedChannel:input.receivedChannel}:{})};
 }
-export function classifyWebsiteInquiry(input){
+// This is an inbox reply hint only. Never derive a marketing decision from it.
+// Only an entire direct request receives the rights-specific draft. Ambiguous
+// references to personal data/rights get a neutral draft for human review.
+function rightsHint(message){
+  const text=String(message||'').trim();
+  const hasSubject=/(?:정보|연락처|이메일|전화번호|이름|동의)/u.test(text);
+  const hasAction=/(?:삭제|지워|철회|파기|열람|중단|취소)/u.test(text);
+  // Detect sensitive content across the full message, including wrapped lines,
+  // e-mail addresses and quoted examples. Only a standalone request is direct.
+  const entire=text.replace(/\s+/gu,' ').replace(/[.!。！]+$/u,'').trim();
+  const direct=/^(?:(?:이제|그리고|부디)\s+)?(?:(?:제|내|저의|본인의)\s*)?(?:개인\s*정보(?:\s*(?:수집|이용)(?:[·ㆍ\s]*(?:및|이용|수집))*\s*동의)?|정보|연락처|이메일(?:\s*주소)?|전화번호|이름|(?:마케팅|광고)\s*(?:수신\s*)?동의|동의)(?:를|을|는|은)?\s*(?:좀\s*)?(?:(?:삭제|철회|파기|열람|중단)(?:를|을)?\s*(?:해\s*(?:주세요|주십시오|줘요|줘)|요청(?:합니다|드려요|드립니다)?|부탁(?:합니다|드립니다|해요)|합니다|하고\s*(?:싶어요|싶습니다))|지워\s*(?:주세요|주십시오|줘요|줘))$/u;
+  return {direct:direct.test(entire),review:hasSubject&&hasAction};
+}
+export function classifyWebsiteInquiry(input,{confirmedPrivacy=false}={}){
   const category=CATEGORIES.find(row=>row.selected===input.type||row.aliases?.includes(input.type));
-  const privacy=/개인정보.{0,12}(삭제|열람|철회)|동의.{0,8}철회/.test(input.message);
+  // Preserve the inbox's existing reply classification. Marketing eligibility has its own human review.
+  const hint=rightsHint(input.message);
+  const privacy=confirmedPrivacy||hint.direct;
   const test=/\[SYNK 기능 점검\s*[·-]\s*실제 문의 아님\]/.test(input.message);
   if(test)return {category:'test',label:'합성 기능 점검',reason:'문의 내용에 기능 점검 표식이 있어요.',nextAction:'기능 점검 응답이라 고객 문의와 실적에서 빠져요.',draft:'',isTest:true};
-  if(privacy)return {category:'privacy',label:'개인정보 요청',reason:'문의 내용에 개인정보 삭제 · 열람이나 동의 철회 표현이 있어요. 원문을 직접 읽어 봐야 해요.',nextAction:'원문에서 요청 범위와 본인 확인 방법을 보고 답을 정해요. 자동으로 지우거나 답하지 않아요.',draft:'개인정보 관련 요청을 보내 주셔서 감사합니다. 요청 범위와 필요한 확인 절차를 검토한 뒤 안내드리겠습니다.',isTest:false};
+  if(privacy)return {category:'privacy',label:'개인정보 요청',reason:confirmedPrivacy?CONFIRMED_RIGHTS_REASON:'문의 내용에 개인정보 삭제 · 열람이나 동의 철회 표현이 있어요. 원문을 직접 읽어 봐야 해요.',nextAction:'원문에서 요청 범위와 본인 확인 방법을 보고 답을 정해요. 자동으로 지우거나 답하지 않아요.',draft:'개인정보 관련 요청을 보내 주셔서 감사합니다. 요청 범위와 필요한 확인 절차를 검토한 뒤 안내드리겠습니다.',isTest:false};
+  if(hint.review)return {category:'other',reviewNeeded:true,label:'문의 내용 확인',reason:'개인정보나 연락 처리에 관한 내용이 있어요. 담당자가 원문을 확인해요.',nextAction:'기능 문의인지 권리 요청인지 원문을 읽고 답변을 정해요.',draft:'문의해 주셔서 감사합니다. 말씀해 주신 내용을 확인한 뒤 안내드리겠습니다.',isTest:false};
   if(!category)return {category:'other',label:'분류 확인',reason:'등록된 문의 유형과 맞지 않아요. 직접 읽고 분류해야 해요.',nextAction:'원문과 고른 유형을 읽고 초안을 써요.',draft:'문의해 주셔서 감사합니다. 보내 주신 내용을 확인한 뒤 안내드리겠습니다.',isTest:false};
   const registration=websiteInquiryRegistration(input);
   if(registration)return {category:category.id,label:registration.label+' 관심 등록',reason:'관심 등록 페이지의 표식과 문의 유형이 맞아요.',nextAction:registration.waitlistOnly?'대기 명단에 모아 두어요. 확인 메일은 따로 보내지 않아요.':registration.resubmitted?'다시 등록한 응답이에요. 앞 등록과 같은 분인지 원문을 확인해요. 자동으로 합치거나 지우지 않아요.':'등록에 적힌 내용이나 질문을 읽고 필요한 답장만 검토해요.',draft:'',isTest:false};
@@ -52,7 +71,7 @@ export function websiteInquiryClassificationView(classification){
 const sourceHref=id=>'/?tab=workroom&section=tools&tool=inquiries&inquiryId='+encodeURIComponent(id);
 const taskHref=(room,id)=>'/?tab=messenger&panel=tasks&channelId='+encodeURIComponent(room)+'&messageId='+encodeURIComponent(id);
 
-export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=()=>new Date().toISOString(),onChange=()=>{},walRetryMs=[5000,30000,120000,600000,1800000,3600000]}={}){
+export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=()=>new Date().toISOString(),directReady=()=>false,onChange=()=>{},walRetryMs=[5000,30000,120000,600000,1800000,3600000]}={}){
   if(!store||!reader||!tasks||['options','create','find','get','remove'].some(key=>typeof tasks[key]!=='function'))throw new TypeError('store, reader and synchronous task adapter are required');
   const sourceOrigin=origin?new URL(origin).origin:'';
   const confirmKey=createHmac('sha256',store.key).update('website-inquiry-erase-confirm\0v1').digest();
@@ -95,12 +114,25 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     if(!room||!person)throw fail('INQUIRY_TASK_TARGET','할 일을 받을 「나에게」 대화방을 찾지 못했어요. 이 관리자 계정이 메신저 계정과 이어져 있는지 봐 주세요.',409);
     return {roomId:room.id,taskUserId:person.id};
   }
+  function rowClassification(row,data){
+    // Preserve known excluded records while interpreting historical types from the current form.
+    return websiteInquiryClassificationView(row.salesFinalized||row.classification?.isTest||['test','privacy'].includes(row.classification?.category)?row.classification:classifyWebsiteInquiry(data));
+  }
+  const finalizedForm=row=>row.salesFinalized===true;
+  function storedFormCandidate(row){
+    if(finalizedForm(row))return null;
+    const data=store.decrypt(row.payload);
+    return formInquiryCandidate(data,rowClassification(row,data),row.salesPurpose);
+  }
   function snapshot(row){
     const data=store.decrypt(row.payload);
-    // Interpret historic types at read time. Stored status, tasks and operator drafts never migrate here.
-    const classification=websiteInquiryClassificationView(row.classification?.isTest||['test','privacy'].includes(row.classification?.category)?row.classification:classifyWebsiteInquiry(data));
+    if(finalizedForm(row)||row.salesLegacyPending)delete data.receivedChannel;
+    const original=rowClassification(row,data);
+    const classification=row.salesPurpose==='privacy'?classifyWebsiteInquiry(data,{confirmedPrivacy:true}):original;
+    const draft=classification!==original&&!row.draftEdited?classification.draft:row.replyDraft;
     const registration=websiteInquiryRegistration({...data,classification});
-    return {id:row.id,revision:row.revision,...data,status:row.status,classification,registration,replyDraft:row.replyDraft,draftEdited:row.draftEdited===true,
+    const candidate=finalizedForm(row)?null:formInquiryCandidate(data,original,row.salesPurpose);
+    return {id:row.id,revision:row.revision,...data,status:row.status,classification,registration,salesPurpose:candidate?{...candidate.purpose,revision:row.revision}:null,salesOutcome:salesOutcomeView(eligibleFact(candidate),row.salesOutcome,row.revision),replyDraft:draft,draftEdited:row.draftEdited===true,
       importedAt:row.importedAt,updatedAt:row.updatedAt,sourceHref:sourceHref(row.id),task:row.task?.state==='linked'?{state:'linked',href:taskHref(row.task.roomId,row.task.messageId),id:row.task.taskId}:row.task?{state:row.task.state}:null};
   }
   function workspace(user,context={}){
@@ -112,6 +144,75 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       run,items,registrations:summarizeWebsiteRegistrations(items),draftOnly:true,categories:CATEGORIES.map(row=>({id:row.id,label:row.label})),canConfigure:true};
   }
   function get(user,id,context={}){current(user,context);const row=store.get(ROWS,id);if(!row)throw fail('INQUIRY_NOT_FOUND','문의 기록을 찾지 못했어요. 새로 읽어 주세요.',404);return snapshot(row);}
+  function sales(user,id,input,context={},changePurpose=false){
+    user=current(user,context);
+    let scrubbed=false;
+    const result=secure(()=>store.transaction(()=>{
+      const direct=id.startsWith('web-'),row=store.get(direct?'socialInbox':ROWS,id);
+      const candidate=direct?directInquiryCandidate(store,user,row,now,true):row&&storedFormCandidate(row);
+      if(!candidate||(!changePurpose&&!candidate.purpose.eligible))throw fail('INQUIRY_NOT_FOUND','영업 결과를 기록할 실제 문의를 찾지 못했어요.',404);
+      if(!Number.isSafeInteger(input?.revision)||input.revision!==row.revision)throw fail('INQUIRY_REVISION','그사이 문의가 바뀌었어요. 새로 읽어 주세요.',409);
+      const at=now();let patch;
+      if(changePurpose){
+        if(Object.keys(input).length!==2||!Object.hasOwn(input,'decision')||![null,'product','privacy','other'].includes(input.decision))
+          throw fail('INQUIRY_PURPOSE','원문에서 확인한 문의 용도를 선택해 주세요.');
+        patch={salesPurpose:input.decision};
+        if(['privacy','other'].includes(input.decision))patch.salesOutcome=null;
+      }else patch={salesOutcome:normalizeSalesOutcome(input,candidate,at)};
+      if(direct){
+        const receipt=store.get('socialInquiryReceipts',id);
+        store.put('socialInquiryReceipts',id,{...receipt,...patch});
+        store.put('socialInbox',id,{...row,revision:row.revision+1,updatedAt:at});
+      }else{
+        let next={...row,...patch,revision:row.revision+1,updatedAt:at};
+        // A reopened legacy inquiry stays editable until the manager closes it again.
+        if(row.salesLegacyPending&&row.status==='closed'&&changePurpose&&input.decision){
+          next=finalizeForm(next);scrubbed=true;
+        }
+        store.put(ROWS,id,next);
+      }
+      return {ok:true};
+    }));
+    if(scrubbed)cleanWal(true);
+    return result;
+  }
+  function funnel(user,params,context={}){
+    user=current(user,context);const {start,end}=funnelPeriod(params,now),at=now();
+    const facts=[];
+    for(const row of store.all(ROWS)){
+      const fact=storedFormCandidate(row);
+      if(fact)facts.push({...fact,outcome:row.salesOutcome});
+    }
+    let invalidDirectDates=false;
+    for(const receipt of store.all('socialInquiryReceipts')){
+      if(receipt.deletedAt)continue;
+      const fact=directInquiryCandidate(store,user,store.get('socialInbox',receipt.id),now,false,()=>{invalidDirectDates=true;});
+      if(fact)facts.push(fact);
+    }
+    const run=state(),formsConnected=reader.configured?.()===true,receiptsLive=directReady(user)===true;
+    const collectionIncomplete=!!run.continuation||['failed','catching-up'].includes(run.lastCollectionStatus)||['failed','catching-up'].includes(run.status);
+    const formsState=!formsConnected||!config().enabled?'미연결':collectionIncomplete||!run.lastSuccessAt||
+      Date.parse(at)-Date.parse(run.lastSuccessAt)>30*60000?'못 읽음':'됨';
+    const finalized=store.db.prepare('SELECT body FROM documents WHERE kind=? AND id>=? AND id<?')
+      .all(FINALIZED,start+'/',end+'0').map(record=>JSON.parse(record.body));
+    const summary=funnelSummary(facts,{start,end,at,lastSync:run.lastSuccessAt,receiptsLive,finalized});
+    // Immutable, anonymous counts measured at the pre-ledger close; deliberately
+    // separate from confirmed marketing conversions and today's purpose queue.
+    const historical=new Map();
+    for(const record of store.db.prepare('SELECT body FROM documents WHERE kind=? AND id>=? AND id<?').all(LEGACY_PENDING,start+'/',end+'0')){
+      const {채널,건수}=JSON.parse(record.body);
+      historical.set(채널,(historical.get(채널)||0)+건수);
+    }
+    summary.과거종결당시용도미확인=[...historical].map(([채널,건수])=>({채널,건수}));
+    const retention=directRetentionPeriod(start,end,at);
+    const directState=!receiptsLive?'미연결':retention.범위;
+    const hasObservations=summary.채널별.length>0||summary.용도확인대기>0||formsState==='됨'||(receiptsLive&&!invalidDirectDates&&retention.범위!=='범위 밖');
+    const availability=hasObservations?'됨':invalidDirectDates?'못 읽음':formsState;
+    const partialSource=formsState!=='됨'||!receiptsLive||invalidDirectDates;
+    const partial=partialSource||directState!=='전체';
+    return {...summary,상태:availability,양식상태:formsState,일부원천:partialSource,집계범위:hasObservations?(partial?'일부':'전체'):'확인 불가',
+      직접접수기간:directState,직접접수보존경계일:retention.시작,직접접수시각누락:invalidDirectDates};
+  }
   async function verify(user,context={}){
     current(user,context);const result=await reader.verify({signal:context.signal});current(user,context);
     store.put('settings',STATE,{...state(),connectionVerifiedAt:result.verifiedAt,status:config().enabled?'ready':'paused',errorCode:null,error:null});
@@ -126,15 +227,40 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     store.put('settings',CONFIG,next);store.put('settings',STATE,{...state(),status:next.enabled?'ready':'paused',nextCheckAt:next.enabled?now():null,errorCode:null,error:null});
     return {settings:next};
   }
+  function finalizeForm(row){
+    const data=store.decrypt(row.payload);
+    const candidate=formInquiryCandidate(data,rowClassification(row,data),row.salesPurpose);
+    if(candidate?.purpose.pending)throw fail('INQUIRY_PURPOSE_PENDING','종결하기 전에 문의 목적을 골라 저장해 주세요. 확인 대기로 둔 문의의 상담·계약 기록은 보존돼요.',409);
+    if(candidate?.purpose.eligible){
+      const contribution=salesContribution({...candidate,observed:row.salesLegacyPending?null:candidate.observed,outcome:row.salesOutcome});
+      const key=contribution.day+'/'+contribution.row.채널;
+      store.put(FINALIZED,key,mergeSalesCounts(store.get(FINALIZED,key),contribution.row));
+    }
+    delete data.receivedChannel;
+    const {classification,replyDraft}=snapshot(row);
+    const clean={...row,classification,replyDraft,payload:store.encrypt(data),fingerprint:hash(data),salesFinalized:true};
+    if(row.salesPurpose==='privacy')clean.replyPrivacyConfirmed=true;
+    delete clean.salesLegacyPending;
+    delete clean.salesOutcome;
+    delete clean.salesPurpose;
+    return clean;
+  }
   function update(user,id,input,context={}){
-    current(user,context);const row=store.get(ROWS,id);
+    current(user,context);
+    const next=secure(()=>store.transaction(()=>updateRow(id,input)));
+    if(next.salesFinalized)cleanWal(true);
+    return {item:snapshot(next)};
+  }
+  function updateRow(id,input){
+    let row=store.get(ROWS,id);
     if(!row)throw fail('INQUIRY_NOT_FOUND','문의 기록을 찾지 못했어요. 새로 읽어 주세요.',404);
     if(!input||Object.keys(input).some(key=>!['revision','status','replyDraft'].includes(key))||input.revision!==row.revision)throw fail('INQUIRY_REVISION','그사이 문의가 바뀌었어요. 새로 읽어 주세요.',409);
     if(input.status!==undefined&&!STATES.has(input.status))throw fail('INQUIRY_STATUS','처리 상태 값이 맞지 않아요. 상태를 다시 골라 주세요.');
     if(input.replyDraft!==undefined&&(typeof input.replyDraft!=='string'||input.replyDraft.length>6000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(input.replyDraft)))throw fail('INQUIRY_INVALID','답변 초안이 너무 길거나 쓸 수 없는 글자가 있어요. 6,000자 안으로 줄여 주세요.');
+    if(!row.salesFinalized&&input.status==='closed'&&row.status!=='closed')row=finalizeForm(row);
     const draft=input.replyDraft===undefined?row.replyDraft:input.replyDraft.trim();
     const next={...row,status:input.status||row.status,replyDraft:draft,draftEdited:row.draftEdited||input.replyDraft!==undefined,revision:row.revision+1,updatedAt:now()};
-    putRow(id,next);return {item:snapshot(next)};
+    store.put(ROWS,id,next);return next;
   }
   // Erasing one inquiry (a deletion request, or the end of a cohort) takes two calls. checkErase() states what
   // will go — and whether Google still holds the response, which should be deleted there first — and returns a
@@ -212,12 +338,28 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     // An erased inquiry leaves only {id, erasedAt}. Google may still hold the response (a full re-read, or an
     // edit that moves its timestamp past the watermark), so it never comes back.
     if(store.get(ERASED,id))return null;
-    const fingerprint=hash(data),prior=store.get(ROWS,id);
+    const prior=store.get(ROWS,id);
+    const finalized=prior&&finalizedForm(prior);
+    if(finalized||prior?.salesLegacyPending)delete data.receivedChannel;
+    const fingerprint=hash(data);
     if(prior?.fingerprint===fingerprint)return prior;
-    const classification=classifyWebsiteInquiry(data);
-    const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited?prior.replyDraft:classification.draft,
+    const previousData=prior&&store.decrypt(prior.payload);
+    const sameMessage=previousData?.message===data.message;
+    const freshClassification=classifyWebsiteInquiry(data);
+    const priorAutomatic=finalized&&classifyWebsiteInquiry(previousData);
+    // Compare the old and new automatic reply routes. A confirmed rights routing
+    // decision is independent of the marketing fields removed at closure.
+    const confirmedReplyPrivacy=finalized&&(prior.replyPrivacyConfirmed===true||
+      (prior.classification?.category==='privacy'&&prior.classification?.reason===CONFIRMED_RIGHTS_REASON));
+    const keepReply=finalized&&(confirmedReplyPrivacy||
+      (priorAutomatic.category===freshClassification.category&&!!priorAutomatic.reviewNeeded===!!freshClassification.reviewNeeded));
+    const classification=keepReply?prior.classification:freshClassification;
+    // Keep explicit exclusions across edits. A changed product inquiry is hidden pending re-confirmation.
+    // The original confirmed milestones remain available unless the administrator excludes the inquiry.
+    const salesPurpose=prior&&(sameMessage||['privacy','other'].includes(prior.salesPurpose))?prior.salesPurpose:null;
+    const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited||keepReply?prior.replyDraft:classification.draft,
       draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,
-      importedAt:prior?.importedAt||now(),updatedAt:now(),task:prior?.task||null};
+      ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||now(),updatedAt:now(),task:prior?.task||null};
     putRow(id,row);return row;
   }
   function linkTask(row,user){
@@ -282,14 +424,14 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       // returned by Google on this run.
       for(const row of store.all(ROWS)){check();if(row.task?.state==='pending')linkTask(row,actor);}
       check();const doneAt=now(),partial=!!cursor.pageToken;
-      store.put('settings',STATE,{...state(),status:partial?'catching-up':'ready',lastSuccessAt:partial?before.lastSuccessAt||null:doneAt,
+      store.put('settings',STATE,{...state(),status:partial?'catching-up':'ready',lastCollectionStatus:partial?'catching-up':'ready',lastSuccessAt:partial?before.lastSuccessAt||null:doneAt,
         nextCheckAt:new Date(Date.parse(doneAt)+(partial?60000:initial.intervalMinutes*60000)).toISOString(),errorCode:null,error:null});
       try{onChange();}catch{}
       return {completed:!partial,status:partial?'catching-up':'ready'};
     }catch(error){
       // Keep the previous successful cursor. Provider errors never echo raw
       // responses, customer text or credential diagnostics into status.
-      if(hash(config())===binding)store.put('settings',STATE,{...state(),status:'failed',errorCode:/^[A-Z_]+$/.test(error.code||'')?error.code:'INQUIRY_SYNC_FAILED',
+      if(hash(config())===binding)store.put('settings',STATE,{...state(),status:'failed',lastCollectionStatus:'failed',errorCode:/^[A-Z_]+$/.test(error.code||'')?error.code:'INQUIRY_SYNC_FAILED',
         error:'문의 수집이나 후속 할 일 연결을 끝내지 못했어요. 「연결 확인」으로 Google 연결과 권한을 봐 주세요.',nextCheckAt:new Date(Date.parse(now())+300000).toISOString()});
       throw error;
     }
@@ -305,5 +447,29 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       errorCode:run.errorCode||null,error:run.error||null,href:'/?tab=workroom&section=tools&tool=inquiries'};
   }
   async function close(){stopped=true;clearTimeout(walTimer);walTimer=null;await pending?.catch(()=>{});}
-  return {workspace,get,verify,configure,update,checkErase,erase,tick,health,close};
+  // Before serving any request, migrate pre-ledger closures exactly once. Historical
+  // closures without a manager's decision stay available for purpose review.
+  const migrateClosed=()=>store.transaction(()=>{
+    const legacy=store.db.prepare("SELECT body FROM documents WHERE kind=? AND json_extract(body,'$.status')='closed' AND coalesce(json_extract(body,'$.salesFinalized'),0)=0 AND coalesce(json_extract(body,'$.salesLegacyPending'),0)=0").all(ROWS);
+    for(const record of legacy){
+      const row=JSON.parse(record.body),candidate=storedFormCandidate(row);
+      let next;
+      if(candidate?.purpose.pending){
+        const data=store.decrypt(row.payload);
+        const channel=formInquiryChannel(row.salesOutcome?.channel)||formInquiryChannel(data.receivedChannel);
+        if(channel){
+          const {day}=salesContribution(candidate),key=day+'/'+channel;
+          const previous=store.get(LEGACY_PENDING,key);
+          store.put(LEGACY_PENDING,key,{채널:channel,건수:(previous?.건수||0)+1});
+        }
+        delete data.receivedChannel;
+        next={...row,payload:store.encrypt(data),fingerprint:hash(data),salesLegacyPending:true};
+        if(next.salesOutcome)next.salesOutcome={...next.salesOutcome,channel:null};
+      }else next=finalizeForm(row);
+      store.put(ROWS,row.id,{...next,revision:row.revision+1});
+    }
+    return legacy.length;
+  });
+  if(secure(migrateClosed))cleanWal(true);
+  return {workspace,get,verify,configure,update,sales,funnel,checkErase,erase,tick,health,close};
 }
