@@ -126,6 +126,33 @@ try{
   check('오유나 five tiles: attendance 급함, check-in none, TOPIK none, stay 살핌, work none',JSON.stringify(yunaTiles)===JSON.stringify(['st-l-bad','st-l-none','st-l-none','st-l-warn','st-l-none']),yunaTiles);
   await hc.nth(2).click();
   check('바트 has no mentor, so the board says so and suggests choosing one',(await flat(root.locator('.st-read'))).includes('담당 멘토가 아직 정해지지 않았어요.')&&(await flat(root.locator('.st-todo'))).includes('담당 멘토를 정해'));
+  // 판정 경계는 지어낸 학생 둘로 모형을 직접 부른다(화면 상태는 되돌린다).
+  // 가: 23회 가운데 16회(69.57%) — 중앙 below가 참이면 반올림한 70%여도 급함(Fable F2).
+  // 나: 대학 출석 85%(학위 과정)인데 반 수업 연속 결석 3회 — 타일과 근거는 「반 출석」이고 대학 문장은 없다(Fable F1).
+  const synth=await page.evaluate(()=>{
+    const keep={tone:students.tone,pick:students.pick,railAll:students.railAll,view:students.view,card:students.card};students.card=null;students.tone='';
+    const s={rules:students.data.students.rules,basisDate:students.data.students.basisDate};
+    const L=(id,extra)=>({id,classId:'c-synth',className:'합성 반',name:id,shared:true,stage:'enrolled',stay:null,topikBest:null,attendanceRate:null,...extra});
+    const m=studentsCareModel([L('가',{attendanceRate:{percent:70,below:true,recorded:23,sessions:23}}),
+      L('나',{attendanceRate:{percent:90,below:false,recorded:10,sessions:10},stay:{universityAttendance:85,universityAttendanceOn:'2026-11-20',visaKind:'D-2-2',mentorStaffId:'m'}})],
+      [{classId:'c-synth',learnerId:'나',kinds:[{kind:'streak',count:3}]}],s);
+    Object.assign(students,keep);
+    const all=m.rows.flat(),who=id=>all.find(p=>p.learnerId===id),na=who('나');
+    return {ga:who('가')?.tone,naTile:{label:na.tiles[0].label,sub:na.tiles[0].sub,level:na.tiles[0].level},naReading:stReading(na.tiles,{stay:{mentorStaffId:'m'},stage:'enrolled'}).map(x=>x.tag+' '+x.text)};
+  });
+  check('16 of 23 sessions (69.57%) is 급함 like the central alert, not 살핌 (Fable F2)',synth.ga==='bad',synth);
+  check('a class streak shows under 반 출석 even when the university rate is good (Fable F1)',synth.naTile.label==='반 출석'&&synth.naTile.sub==='3회 연속 결석'&&synth.naTile.level==='bad'&&JSON.stringify(synth.naReading)===JSON.stringify(['반 출석 수업 결석이 3회 이어졌어요.']),synth);
+  // 카드를 연 학생의 반이 그사이 다른 지점으로 옮겨 가면 「전체 지점」으로 돌아가 그 학생 판이 그대로 선다(Fable F4).
+  const f4=await page.evaluate(()=>{
+    const keep={data:students.data,branch:students.branch,card:students.card,view:students.view,pick:students.pick,tone:students.tone};
+    const k=students.data.classes.find(c=>c.learners?.some(l=>l.name?.startsWith('간바'))),l=k.learners.find(x=>x.name.startsWith('간바'));
+    const other=students.data.branches.find(b=>b.id!==k.branch.id&&b.active);
+    students.view='care';students.tone='';students.branch=k.branch.id;students.card={classId:k.id,learnerId:l.id,anchor:'care',from:'care-edit',error:'',done:'',key:null,draft:null};
+    students.data={...students.data,classes:students.data.classes.map(c=>c.id===k.id?{...c,branch:{...c.branch,id:other.id,name:other.name}}:c)};
+    const vm=studentsModel(),out={branch:students.branch,board:vm.care.board?.learnerId===l.id,card:Boolean(vm.ready.card)};
+    Object.assign(students,keep);return out;
+  });
+  check('a card whose class moved out of the chosen branch keeps its own board (Fable F4)',f4.branch==='all'&&f4.board&&f4.card,f4);
   await root.locator('[data-st-jelly="tone"]>button',{hasText:'입국 전'}).click();
   check('the 입국 전 pill keeps the five pre-entry cards, all white',await root.locator('[data-st-jelly="tone"]>.st-jelly').count()===1&&JSON.stringify(await hcName())===JSON.stringify(['나랑','볼드','솔롱고','아리나'])&&(await root.locator('.st-more').textContent())==='1명 더'&&await root.locator('.st-rail .st-hc:not(.st-t-before)').count()===0,await hcName());
   // 「전체」로 돌아와도 고른 학생(나랑)은 그대로이고, 그 카드가 접힌 줄 밖이면 줄이 펼쳐져 보인다.
@@ -286,6 +313,8 @@ try{
   await fits(390);await capture('care-390.png');await capture('care-390-full.png',{full:true});await saveText('text-care-390.txt');
   const careTiny390=await page.evaluate(()=>[...document.querySelectorAll('#students-root *')].filter(el=>el.getClientRects().length&&el.childElementCount===0&&el.textContent.trim()&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>el.textContent.trim()));
   check('no 밀착 관리 text is drawn below 12px at 390',careTiny390.length===0,careTiny390);
+  const pillsFit=await page.evaluate(()=>{const g=document.querySelector('[data-st-jelly="tone"]'),r=g.getBoundingClientRect();return [...g.querySelectorAll(':scope>button')].map(b=>{const q=b.getBoundingClientRect();return q.left>=r.left-1&&q.right<=r.right+1;});});
+  check('all five signal pills fit inside their track at 390 (Fable F3)',pillsFit.length===5&&pillsFit.every(Boolean),pillsFit);
   await root.locator('[data-st-jelly="view"]>button',{hasText:'출결 · 만료'}).click();await page.locator('.st-wrap').waitFor();
   await page.locator('#students-root .st-side').evaluate(element=>element.scrollIntoView({block:'start',behavior:'instant'}));await page.waitForTimeout(100);await capture('alerts-390.png');
   const tiny=await page.evaluate(()=>[...document.querySelectorAll('#students-root *')].filter(el=>el.getClientRects().length&&el.childElementCount===0&&el.textContent.trim()&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>el.textContent.trim().slice(0,20)));check('text stays 12px or larger at 390',tiny.length===0,tiny);

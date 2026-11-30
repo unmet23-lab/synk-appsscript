@@ -186,15 +186,16 @@ const stPeople=n=>n>=1&&n<=10?['한','두','세','네','다섯','여섯','일곱
 const stDays=(from,to)=>{const at=v=>{const [y,m,d]=v.split('-').map(Number);return Date.UTC(y,m-1,d)/86400000;};return at(to)-at(from);};
 function stAttendanceTile(l,alert,rules){
   const v=l.stay||{},rate=l.attendanceRate,min=rules.attendanceMinimum,watch=min+ST_WATCH_GAP;
-  const streak=alert?.kinds?.find(k=>k.kind==='streak')?.count||0,uni=v.universityAttendance??null,d4=String(v.visaKind||'').startsWith('D-4');
+  const streak=alert?.kinds?.find(k=>k.kind==='streak')?.count||0,lit=streak>=rules.streakMinimum,uni=v.universityAttendance??null,d4=String(v.visaKind||'').startsWith('D-4');
   const counted=rate&&rate.recorded>=rules.attendanceMinRecords?rate:null;
-  // 낮은 쪽을 보인다. 반 출석은 기록이 모자라면(최근 수업 30회 가운데 5회 미만) 보이기만 하고 가르지 않는다.
-  const source=uni!==null&&(!counted||uni<=counted.percent)?'university':rate?'class':null;
-  let level=streak>=rules.streakMinimum||counted&&counted.percent<min||uni!==null&&uni<min&&d4?'bad'
-    :uni!==null&&uni<watch||counted&&counted.percent<watch?'warn':counted||uni!==null?'ok':'none';
-  const tile={key:'attendance',level,streak,lit:streak>=rules.streakMinimum,source};
-  if(source==='university')return {...tile,label:'대학 출석',value:`${uni}%`,sub:streak>=rules.streakMinimum?`${streak}회 연속 결석`:v.universityAttendanceOn?`${stMd(v.universityAttendanceOn)} 기준`:'대학이 알려 준 값',percent:uni};
-  if(source==='class')return {...tile,label:'반 출석',value:`${rate.percent}%`,sub:streak>=rules.streakMinimum?`${streak}회 연속 결석`:counted?`최근 ${rate.recorded}회`:`기록 ${rate.recorded}회 · 가르기 전`,percent:rate.percent};
+  // 급함은 중앙 알림과 같은 셈이다. 반 출석은 중앙이 반올림 전 값으로 가른 below를 쓴다(Fable F2: 16/23처럼 반올림하면 70%가 되는 비율).
+  const classLow=Boolean(counted?.below),classWatch=Boolean(counted)&&counted.percent<watch,uniLow=uni!==null&&uni<min,uniWatch=uni!==null&&uni<watch;
+  const level=lit||classLow||uniLow&&d4?'bad':uniWatch||classWatch?'warn':counted||uni!==null?'ok':'none';
+  // 연속 결석은 반 수업에서 센 값이라 켜지면 반 출석을 보인다(Fable F1). 아니면 대학 · 반 가운데 낮은 쪽을 보인다. 반 출석은 기록이 모자라면 보이기만 하고 가르지 않는다.
+  const source=lit&&rate?'class':uni!==null&&(!counted||uni<=counted.percent)?'university':rate?'class':null;
+  const tile={key:'attendance',level,streak,lit,source,uni,uniWatch,classLow,classWatch,classPercent:rate?.percent??null};
+  if(source==='university')return {...tile,label:'대학 출석',value:`${uni}%`,sub:v.universityAttendanceOn?`${stMd(v.universityAttendanceOn)} 기준`:'대학이 알려 준 값',percent:uni};
+  if(source==='class')return {...tile,label:'반 출석',value:`${rate.percent}%`,sub:lit?`${streak}회 연속 결석`:counted?`최근 ${rate.recorded}회`:`기록 ${rate.recorded}회 · 가르기 전`,percent:rate.percent};
   return {...tile,label:'출석',value:'—',sub:'기록 없음'};
 }
 function stDateTile(key,label,daysLeft,soon,urgent,sub){
@@ -229,9 +230,10 @@ function stReading(tiles,l){
   for(const x of tiles){
     if(x.level!=='bad'&&x.level!=='warn')continue;
     if(x.key==='attendance'){
-      if(x.lit)out.push({tag:x.label,level:x.level,text:`수업 결석이 ${x.streak}회 이어졌어요.`});
-      if(x.source==='university'&&x.percent<80)out.push({tag:x.label,level:x.level,text:`대학이 알려 준 출석률이 ${x.percent}%예요.`});
-      else if(x.source==='class'&&x.percent<80&&!x.lit)out.push({tag:x.label,level:x.level,text:`최근 반 수업 출석이 ${x.percent}%예요.`});
+      // 타일을 켠 근거를 그대로 말한다. 기준 수를 따로 적지 않고 타일이 넘긴 판정을 쓴다(Fable F5). 연속 결석은 반 수업의 것이다(Fable F1).
+      if(x.lit)out.push({tag:'반 출석',level:x.level,text:`수업 결석이 ${x.streak}회 이어졌어요.`});
+      if(x.uniWatch)out.push({tag:'대학 출석',level:x.level,text:`대학이 알려 준 출석률이 ${x.uni}%예요.`});
+      if((x.classLow||x.classWatch)&&!x.lit)out.push({tag:'반 출석',level:x.level,text:`최근 반 수업 출석이 ${x.classPercent}%예요.`});
     }else if(x.key==='topik')out.push({tag:x.label,level:x.level,text:x.daysLeft>0?`${x.label} 만료가 ${x.daysLeft}일 남았어요.`:`${x.label} 성적이 만료됐어요.`});
     else if(x.key==='stay')out.push({tag:x.label,level:x.level,text:x.daysLeft<0?`체류 기간이 ${-x.daysLeft}일 지났어요.`:x.daysLeft===0?'체류 기간이 오늘 끝나요.':x.level==='bad'?`체류 만료가 ${x.daysLeft}일 남았어요.`:`체류 만료가 ${x.daysLeft}일 남아 연장 신청을 할 수 있어요.`});
   }
@@ -299,6 +301,12 @@ function studentsModel(){
   const chipList=[{id:'all',label:'전체 지점'},...open.map(b=>({id:b.id,label:b.name})),...(all.some(c=>!c.branch)?[{id:'none',label:'지점 미정'}]:[])];
   // 고른 칩이 다시 읽은 자료에서 사라지면(마지막 미정 반에 지점을 정함 · 닫힌 지점의 마지막 반을 옮김) 전체 지점으로 돌아간다(카본 A4).
   if(!chipList.some(c=>c.id===students.branch))students.branch='all';
+  // 밀착 관리에서 카드를 연 학생의 반이 다시 읽은 뒤 고른 지점 밖이면(그사이 다른 직원이 반의 지점을 바꿈) 「전체 지점」으로 돌린다.
+  // 그래야 카드가 다른 학생 판 안에 서거나 판 없이 남지 않는다(Fable F4).
+  if(students.view==='care'&&students.card&&students.branch!=='all'){
+    const at=all.find(c=>c.id===students.card.classId),b=students.branch;
+    if(at&&!(b==='none'?!at.branch:at.branch?.id===b))students.branch='all';
+  }
   const branch=students.branch,stage=students.stage,chips=chipList.map(c=>({...c,pressed:branch===c.id}));
   // 반 차례는 중앙 응답 차례에 기대지 않는다. 지점이 있는 반을 지점 이름 · 반 이름 차례로, 지점 미정 반을 끝에 둔다.
   const ko=(a,b)=>String(a||'').localeCompare(String(b||''),'ko');

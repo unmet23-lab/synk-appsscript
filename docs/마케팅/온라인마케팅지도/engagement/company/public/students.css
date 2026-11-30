@@ -258,6 +258,11 @@
   .st-card footer{flex-direction:column-reverse;align-items:stretch}
   .st-save{min-height:44px}
   .st-rail{grid-template-columns:repeat(4,148px)}
+  /* 신호 알약 다섯이 휴대폰 폭에 다 들어오게 홈을 꽉 채우고 여백을 줄인다. 점은 카드 색이 이미 말하므로 뺀다(Fable F3) */
+  .st-care-pills .st-jg{display:flex;width:100%}
+  .st-care-pills .st-jg>button{flex:1 1 auto;padding:0 6px}
+  .st-care-pills .st-jg>button .st-dot{display:none}
+  .st-care-pills .st-jg>button em{margin-left:3px}
   .st-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
   .st-board{padding:18px 16px}
   .st-read li{font-size:15px}
