@@ -3,6 +3,7 @@
 //! (`{"id":1,"ok":true,"value":…}` or `{"id":1,"ok":false,"code":"…"}`), through the same Rust modules the window app
 //! gives the worker. `reinstall.user` and `reinstall.elevate` are refused here: tests never install anything.
 #[path = "../../src-tauri/src/platform.rs"] mod platform;
+#[path = "../../src-tauri/src/protocol.rs"] mod protocol;
 #[path = "../../src-tauri/src/files.rs"] mod files;
 #[path = "../../src-tauri/src/folders.rs"] mod folders;
 #[path = "../../src-tauri/src/reinstall.rs"] mod reinstall;
@@ -16,8 +17,8 @@ fn call(method: &str, args: &[Value]) -> Result<Value, String> {
 /// The window app's frame limits (src-tauri/src/protocol.rs): what the worker sends (MAX_RESPONSE) and what goes back to
 /// it (MAX_REQUEST — a bigger one stops the worker). The test host refuses both, so a test meets them as the app would
 /// (카본 끝판 E9).
-const FROM_WORKER: usize = 2 * 1024 * 1024;
-const TO_WORKER: usize = 131072;
+const FROM_WORKER: usize = protocol::MAX_RESPONSE;
+const TO_WORKER: usize = protocol::MAX_REQUEST;
 fn main() {
     let stdin = std::io::stdin(); let mut out = std::io::stdout();
     for line in stdin.lock().lines() {

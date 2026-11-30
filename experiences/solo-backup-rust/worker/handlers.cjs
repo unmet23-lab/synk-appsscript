@@ -48,7 +48,7 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
     decrypt: async bytes => host('secret.decrypt', [bytes.toString('base64')])
   };
   // Every version's own folders stay off-limits even when this run has a root of its own (test mode — 카본 끝판 B1).
-  const profiles = new Profiles({root, workRoot, resticPath, secretStore, protectedPaths: appFolders(root)}); await profiles.open();
+  const profiles = new Profiles({root, workRoot, resticPath, secretStore, oddWalkHost: host, protectedPaths: appFolders(root)}); await profiles.open();
   let client = null;
   if (clientPath) client = clientConfig(JSON.parse(await fs.readFile(clientPath, 'utf8')));
   const shell = {

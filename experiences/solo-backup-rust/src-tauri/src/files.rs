@@ -11,6 +11,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{os::windows::ffi::OsStrExt, path::{Component, Path, PathBuf}, ptr};
 use windows_sys::Win32::{Foundation::*, Storage::FileSystem::*};
+#[path = "files/odd_walk.rs"]
+mod odd_walk;
 
 /// How many 「(복구본 N)」 names are tried before giving up on one file.
 pub const COPY_NAMES: u32 = 100;
@@ -277,6 +279,10 @@ fn arg_path(value: &Value) -> Result<PathBuf, String> { checked(value.as_str().o
 pub fn host(method: &str, args: &[Value]) -> Option<Result<Value, String>> {
     let first = args.first().unwrap_or(&Value::Null);
     Some(match method {
+        "files.walkOdd" => match (args.get(1).and_then(Value::as_bool), args.get(2).and_then(Value::as_u64)) {
+            (Some(split), Some(until)) if args.len() == 3 => Ok(odd_walk::batch(first, split, until)),
+            _ => Err("HOST_REQUEST".into()),
+        },
         "files.probe" => (|| {
             let list = first.as_array().ok_or("HOST_REQUEST")?;
             if list.len() > MAX_PROBE { return Err("HOST_REQUEST".into()); }

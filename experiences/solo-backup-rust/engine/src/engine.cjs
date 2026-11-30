@@ -224,6 +224,8 @@ const ODD_FILE = 'left-out-names.json', ODD_HOLD_CHARS = 50000000;
  *  189,133 folders in 14 to 19 seconds with two, 12 to 17 with eight, once read). Looking again at the names found
  *  before stops at 30 seconds (GPT GA4), and so does a walk that gets no place to read in (설계 검토 기록 2 F2). */
 const ODD_WALK_BUDGET = 10 * 60000, ODD_LOOK_BUDGET = 30000, ODD_SLOT_WAIT = 30000, ODD_READERS = 2;
+// The host can return all unvisited inputs in one 128 KiB reply, including its JSON envelope.
+const ODD_BATCH_DIRS = 32, ODD_BATCH_BYTES = 120 * 1024;
 /** The reads for those names not answered yet, of every walk and look in this process — one profile's after another's
  *  too (GPT GA5): ODD_READERS at most, a read left behind at a deadline still holding its place until it answers. */
 const oddReads = new Set();
@@ -268,13 +270,24 @@ function topMost(paths) {
 /** A Windows path in the long form, read as written: past 260 characters too, and with no dot or space dropped from
  *  its end (restic reads the same way). A drive path or a share; anything else as it is. */
 const longPath = p => process.platform !== 'win32' ? p : /^[A-Za-z]:\\/.test(p) ? '\\\\?\\' + p : /^\\\\[^\\?.]/.test(p) ? '\\\\?\\UNC\\' + p.slice(2) : p;
+/** JSON bytes for one input and its separator. Keep path spellings the host cannot open verbatim in JS. */
+function oddInputBytes(dir) {
+  if (typeof dir !== 'string' || !dir.isWellFormed()) return Infinity;
+  if (process.platform === 'win32') {
+    if (!/^[A-Za-z]:\\/.test(dir)) return Infinity;
+    const tail = dir.slice(3);
+    if (tail && tail.split('\\').some(part => !part || part === '.' || part === '..' || /[\x00-\x1f/:*?"<>|]/.test(part))) return Infinity;
+  }
+  return Buffer.byteLength(JSON.stringify(dir)) + 1;
+}
 /** Every name under `roots` that ends in a dot or a space, topmost only (4.2 「이 백업에 담지 못하는 이름」). Folders are
  *  read, nothing is opened. A link or junction is not followed, as restic does not; a reparse point that is a folder
  *  all the same (a cloud folder) is. A folder that cannot be read is passed over and counted (`failed`): what it holds
  *  is not known (GPT GA5). Stops at `budgetMs` of real time, a folder still being read too (`done` false — GA4), and
  *  keeps `max` names (`more` past it). Folders are read in the places of oddReads. */
-async function walkOdd(roots, { budgetMs, max, slotWaitMs = ODD_SLOT_WAIT }) {
-  const names = [], queue = [...roots], running = new Set(), deadline = Date.now() + budgetMs, unread = []; let more = false, done = true, failed = 0, unreadCut = false;
+async function walkOdd(roots, { budgetMs, max, slotWaitMs = ODD_SLOT_WAIT, native = null }) {
+  const names = [], queue = [...roots], retry = [], running = new Set(), deadline = Date.now() + budgetMs, unread = []; let more = false, done = true, failed = 0, unreadCut = false;
+  const found = p => { if (names.length < max) names.push(p); else more = true; };
   // The folders not read, up to 1,000 of them (`unreadCut` past it): what a walk in time did not see (설계 검토 기록 5 F2).
   const miss = dir => { failed++; if (unread.length < 1000) unread.push(dir); else unreadCut = true; };
   const visit = async dir => {
@@ -282,14 +295,54 @@ async function walkOdd(roots, { budgetMs, max, slotWaitMs = ODD_SLOT_WAIT }) {
     let list; try { list = await fs.readdir(longPath(dir), { withFileTypes: true }); } catch (e) { if (e?.code !== 'ENOENT' || roots.includes(dir)) miss(dir); return; }
     for (const e of list) {
       const p = path.join(dir, e.name);
-      if (oddName(e.name)) { if (names.length < max) names.push(p); else more = true; continue; }
+      if (oddName(e.name)) { found(p); continue; }
       if (e.isDirectory()) queue.push(p);
       else if (e.isSymbolicLink()) { try { if ((await fs.lstat(longPath(p))).isDirectory()) queue.push(p); } catch (err) { if (err?.code !== 'ENOENT') miss(p); } }
     }
   };
-  while (queue.length || running.size) {
+  // The native host walks a batch of ordinary directories in one read slot. A directory it could
+  // not classify (including reparse points) is read by visit, with the usual lstat/error rules.
+  const batch = async (dirs, split) => {
+    try {
+      const input = dirs.length === 1 ? dirs[0] : dirs;
+      const result = await native('files.walkOdd', [input, split, deadline]);
+      if (result === null) { retry.push(...dirs.reverse()); return; }
+      if (!['dirs', 'names', 'retry'].every(k => Array.isArray(result?.[k]) && result[k].every(p => typeof p === 'string'))) throw Error('HOST_RESULT');
+      for (const p of result.names) found(p);
+      for (const p of result.dirs) queue.push(p);
+      for (const p of result.retry) retry.push(p);
+    } catch {
+      native = null; // older or unavailable host: finish this walk with JS
+      retry.push(...dirs.reverse());
+    }
+  };
+  const nextRead = () => {
+    if (native && !retry.length) {
+      const slots = ODD_READERS - oddReads.size;
+      const count = Math.min(ODD_BATCH_DIRS, Math.ceil(queue.length / slots));
+      const dirs = [];
+      let bytes = 2; // JSON array brackets
+      while (dirs.length < count) {
+        const size = oddInputBytes(queue[queue.length - 1]);
+        if (bytes + size > ODD_BATCH_BYTES) break;
+        bytes += size;
+        dirs.push(queue.pop());
+      }
+      if (dirs.length) {
+        // Let a single root reveal work for the other free slot.
+        const split = slots > 1 && !queue.length && dirs.length === 1;
+        return () => batch(dirs, split);
+      }
+    }
+    const dir = retry.length ? retry.pop() : queue.pop();
+    return () => visit(dir);
+  };
+  while (queue.length || retry.length || running.size) {
     if (Date.now() >= deadline) { done = false; break; }
-    while (queue.length && oddReads.size < ODD_READERS) { const dir = queue.pop(), t = oddRead(() => visit(dir)).finally(() => running.delete(t)); running.add(t); }
+    while ((queue.length || retry.length) && oddReads.size < ODD_READERS) {
+      const t = oddRead(nextRead()).finally(() => running.delete(t));
+      running.add(t);
+    }
     // A folder still being read when the time is up is not waited for: it goes on alone, and what it finds is not used.
     // A place an earlier walk's read still holds is waited for the same way (r2 GA5) — with none of this walk's own
     // reads going, for slotWaitMs at most (설계 검토 기록 2 F2).
@@ -441,13 +494,13 @@ function parseKit(text) {
   return kit;
 }
 class BackupEngine extends EventEmitter {
-  constructor({ stateDir, workDir = null, resticPath, secretStore, runner = null, now = () => Date.now(), intervalMs = 900000, providerType = 'local', forbiddenPaths = [], probe = b2.probeBucket }) {
+  constructor({ stateDir, workDir = null, resticPath, secretStore, runner = null, oddWalkHost = null, now = () => Date.now(), intervalMs = 900000, providerType = 'local', forbiddenPaths = [], probe = b2.probeBucket }) {
     super();
     this.stateDir = path.resolve(stateDir); this.resticPath = resticPath; this.secretStore = secretStore;
     // restic's cache and temporary files: a separate local folder when the host gives one
     // (%LOCALAPPDATA%\SynkWorkBackup — STAGE1_DESIGN.md 5.1), else inside the state folder.
     this.workDir = workDir ? path.resolve(workDir) : null;
-    this.runner = runner; this.now = now; this.intervalMs = intervalMs;
+    this.runner = runner; this.oddWalkHost = oddWalkHost; this.now = now; this.intervalMs = intervalMs;
     this.providerType = providerType; this.cloudCredentials = null; this.connection = null; this.transientSecrets = []; this.probe = probe; this.forbiddenPaths = forbiddenPaths;
     this.config = null; this.secret = null; this.job = null; this.child = null; this.stopping = false; this.lastAttempt = 0;
     this.fileCatalog = null;
@@ -1324,7 +1377,7 @@ class BackupEngine extends EventEmitter {
    *  all (`checked` false). */
   async keepOddNames(s, present, told, toldCut, before) {
     this.stage('이름 때문에 담지 못한 파일 확인 중');
-    const walked = await walkOdd(present, { budgetMs: this.oddWalkBudgetMs ?? ODD_WALK_BUDGET, max: UNREADABLE_MAX });
+    const walked = await walkOdd(present, { budgetMs: this.oddWalkBudgetMs ?? ODD_WALK_BUDGET, max: UNREADABLE_MAX, native: this.oddWalkHost });
     const found = topMost([...told, ...walked.names]), checked = walked.done && !walked.failed;
     if (checked) return this.oddHold(found, this.oddShow(s, found, { cut: toldCut || walked.more, before, checked }), { present, complete: true });
     // A walk in time read every folder but those it could not: one found before elsewhere, not found now, is gone (설계

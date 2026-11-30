@@ -132,6 +132,7 @@ fn host(root: &Path, test: bool, method: &str, args: Value) -> Result<Value, Str
     match method {
         "secret.encrypt" => Ok(json!(secret::encrypt(first()?)?)),
         "secret.decrypt" => { let value = secret::decrypt(first()?)?; Ok(json!(value.as_str())) }
+        "files.walkOdd" => backup_native::files::host(method, &list).unwrap_or_else(|| Err("HOST_METHOD".into())),
         "folders.snapshot" => backup_native::folders::host(method, &list).unwrap_or_else(|| Err("HOST_METHOD".into())),
         "reinstall.installed" => backup_native::reinstall::host(method, &list).unwrap_or_else(|| Err("HOST_METHOD".into())),
         // Whether this account's run tasks are all there, for SYNK 솔리오's status file (4.13): read only.

@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const { stage, UI_FILES } = require('../scripts/stage-resources.cjs');
 const { setupLocal, setAutomatic, runExe: run } = require('../test-support/run-setup.cjs');
 
@@ -35,6 +35,19 @@ function holdLock(file) {
 test('WorkBackupRun.exe: off → skipped, manual → complete, held lock → busy, records carry no paths', { skip: !exe || !restic, timeout: slow ? 3600000 : 600000 }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swb-runexe-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  await t.test('Rust and JS agree on exact Windows names, unread roots, and an oversized directory', () => {
+    let moveHost = process.env.SWB_MOVE_HOST;
+    if (!moveHost) {
+      const target = path.join(root, 'move-host-target');
+      const manifest = path.join(__dirname, '../move-host/Cargo.toml');
+      execFileSync('cargo', ['build', '--locked', '--manifest-path', manifest, '--target-dir', target], { windowsHide: true });
+      moveHost = path.join(target, 'debug/WorkBackupMoveHost.exe');
+    }
+    execFileSync(process.execPath, [path.join(__dirname, '../test-support/odd-walk-native.check.cjs')], {
+      windowsHide: true,
+      env: { SystemRoot: process.env.SystemRoot, TEMP: os.tmpdir(), TMP: os.tmpdir(), SWB_MOVE_HOST: path.resolve(moveHost) }
+    });
+  });
   const data = path.join(root, 'data'), repo = path.join(root, 'repo'), keys = path.join(root, 'keys'), state = path.join(root, 'state'), inventory = path.join(root, 'inventory');
   // An empty second folder, taken away at the end (4.2 「사라진 원본 폴더」).
   const spare = path.join(root, 'spare');

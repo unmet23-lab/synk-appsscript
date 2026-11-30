@@ -80,6 +80,7 @@ test('run mode: one $run per boot, person-started run is forced, app methods are
   assert.equal(done.profiles.local.newSnapshot, true);
   assert.deepEqual(done.profiles.local.unlock, { ran: true, ok: true });
   assert.equal(done.profiles.local.filesNew, 1, 'restic snapshot summary reaches the run record');
+  assert.ok(r2.frames.some(f => f.method === 'files.walkOdd' && f.args[0] === data), 'the scheduled profile asks the native directory walker');
   assert.equal(typeof done.profiles.local.resticStartedAt, 'number');
   assert.ok(done.worker.maxRssKb > 0);
   // Progress events carry kind · stage · percent only — never a path.

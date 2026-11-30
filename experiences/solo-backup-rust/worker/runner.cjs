@@ -54,7 +54,7 @@ async function createRunner({ host, root, workRoot = null, resticPath, publish =
     encrypt: async value => Buffer.from(await host('secret.encrypt', [value]), 'base64'),
     decrypt: async bytes => host('secret.decrypt', [bytes.toString('base64')])
   };
-  const profiles = new Profiles({ root, workRoot, resticPath, secretStore, protectedPaths: appFolders(root), ...(restic ? { runner: restic } : {}) });
+  const profiles = new Profiles({ root, workRoot, resticPath, secretStore, oddWalkHost: host, protectedPaths: appFolders(root), ...(restic ? { runner: restic } : {}) });
   await profiles.open();
   // progress.json for the window: job kind, stage and percent per profile — no
   // paths or settings leave the worker in run mode.

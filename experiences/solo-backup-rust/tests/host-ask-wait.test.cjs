@@ -23,6 +23,13 @@ function dispatcher() {
   return { host, sent, timers };
 }
 
+test('a blocked directory read keeps its host slot until the actual reply', () => {
+  const { host, sent, timers } = dispatcher();
+  void host('files.walkOdd', ['C:\\folder', false, Date.now() + 100]);
+  assert.equal(sent[0].method, 'files.walkOdd');
+  assert.deepEqual(timers, []);
+});
+
 test('an open waits in the worker longer than the host waits for its ask; every other host call keeps its time limit', () => {
   const ask = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'host.rs'), 'utf8').match(/pub const ASK_WAIT: Duration = Duration::from_secs\((\d+)\);/);
   assert.ok(ask, 'host.rs ASK_WAIT');

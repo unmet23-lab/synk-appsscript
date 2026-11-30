@@ -20,7 +20,8 @@ function host(method,args){
   if(terminating||pending.size>=8)return Promise.reject(new Error('HOST_BUSY'));
   const call=++nextCall;
   return new Promise((resolve,reject)=>{
-    const timeout=hostWait(method);
+    // walkOdd owns its deadline. A blocked native read holds its slot until the OS actually answers.
+    const timeout=method==='files.walkOdd'?0:hostWait(method);
     const timer=timeout?setTimeout(()=>{pending.delete(call);reject(new Error('HOST_TIMEOUT'));},timeout):null;
     pending.set(call,{resolve,reject,timer});send({call,method,args});
   });
