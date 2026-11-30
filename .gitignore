@@ -474,3 +474,9 @@ docs/마케팅/**/검수/*/카본/작업_*.json
 docs/마케팅/**/검수/*/카본/*_실패*.png
 docs/마케팅/**/검수/*/카본/*.안보내짐.json
 docs/마케팅/**/검수/*/카본/*.보냄.json
+
+# AI 매뉴얼 웹북(11-30): 스타터 킷 원본 ZIP과 그 빌드는 올린다(*.zip 예외). 시험 자료 빌드 · 확인 캡처는 올리지 않는다
+!experiences/synk-ai-manual/src/kit/*.zip
+!experiences/synk-ai-manual/dist/ai/manual/assets/*.zip
+experiences/synk-ai-manual/qa/build/
+experiences/synk-ai-manual/qa/shots/

@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 매뉴얼 웹북 시안 셋 · 가 띠지 · 나 검정 무대 · 다 밝은 지면</title>
+<style>
+/*FONTS*/
+:root{--sans:'SYNK Sans',system-ui,sans-serif;--serif:'SYNK Serif','Noto Serif KR',serif;--mono:'SYNK Mono','SYNK Sans',ui-monospace,monospace;
+  --keep:#3F6B2E;--watch:#F5C445;--change:#F2573F;--ease:cubic-bezier(.2,.7,.2,1)}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:var(--sans);-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word;background:#e9e7e2}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+h1,h2,h3,h4,p,ol,ul,dl,dd,figure{margin:0;padding:0}
+h1,h2,h3{text-wrap:balance}p{text-wrap:pretty}
+ol,ul{list-style:none}
+a{color:inherit;text-decoration:none}
+.mono{font-family:var(--mono);font-weight:500;letter-spacing:0;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+
+/* ── 보는 띠(시안 고르기 · 시안의 일부가 아니다) ── */
+.rv{position:sticky;top:0;z-index:100;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 18px;background:#111;color:#eee;font:500 13px/1 var(--sans)}
+.rv b{font-weight:700;color:#fff}
+.rv .grp{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:#2a2a2a}
+.rv .grp button{padding:8px 12px;border-radius:999px;color:#bbb}
+.rv .grp button[aria-pressed="true"]{background:#fff;color:#111;font-weight:700}
+.rv .note{color:#9a9a9a;margin-left:auto}
+.frame{margin:0 auto;transition:max-width .3s var(--ease)}
+.frame.phone{max-width:390px;margin:24px auto;border-radius:28px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(0,0,0,.5)}
+.stage{container-type:inline-size;min-height:100vh}
+.stage>div{min-height:100vh;display:flex;flex-direction:column}
+.stage>div>.foot{margin-top:auto}
+.stage>div>*{min-width:0}
+/* 가운데 둔 단(max-width + margin auto)은 세로 flex에서 줄어들지 않게 넓이를 준다 */
+.vb .hero,.vb .log,.vb .sec,.vb .foot{width:100%}
+.refs{position:fixed;inset:44px 0 0 0;z-index:90;overflow:auto;background:rgba(17,17,17,.96);color:#eee;padding:28px}
+.refs h2{font:700 18px/1.3 var(--sans);margin-bottom:6px}
+.refs p{font:500 14px/1.6 var(--sans);color:#bbb;max-width:60em;margin-bottom:18px}
+.refs .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:28px}
+.refs figure img{display:block;width:100%;border-radius:8px}
+.refs figcaption{margin-top:8px;font:500 13px/1.5 var(--sans);color:#ccc}
+.refs-empty{color:#999}
+
+/* ── 공통: 복사 단추와 젤리 탭 ── */
+.cp{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:999px;font:600 13px/1 var(--sans);transition:background .2s,color .2s}
+.cp i{width:11px;height:13px;border:1.5px solid currentColor;border-radius:3px;position:relative}
+.cp[data-s="done"] i{width:11px;height:6px;border:0;border-left:2px solid currentColor;border-bottom:2px solid currentColor;border-radius:0;transform:rotate(-45deg) translateY(-2px)}
+.jt{position:relative;isolation:isolate;display:inline-flex;gap:2px;max-width:100%;padding:4px;border-radius:999px;overflow-x:auto;scrollbar-width:none}
+.jt::-webkit-scrollbar{display:none}
+.jt button{position:relative;z-index:1;flex:none;padding:9px 13px;border-radius:999px;font:500 13px/1 var(--mono);transition:color .25s}
+.jt .jl{position:absolute;z-index:0;top:4px;bottom:4px;left:0;width:0;border-radius:999px;pointer-events:none;transition:transform .42s var(--ease),width .42s var(--ease)}
+@media (prefers-reduced-motion:reduce){.jt .jl,.cp{transition:none}}
+
+/* ════════ 가 「띠지」 — Stripe Press: 책 한 권을 실물로, 매주 바뀌는 것은 띠지 ════════ */
+.va{--bg:#23231e;--paper:#efe7d4;--dim:#b5ad98;--line:rgba(239,231,212,.18);background:var(--bg);color:var(--paper)}
+.va .top{display:flex;justify-content:space-between;align-items:center;padding:16px clamp(18px,3vw,40px);border-bottom:1px solid var(--line);font:500 12px/1 var(--mono);letter-spacing:.06em}
+.va .top b{font:700 15px/1 var(--sans);letter-spacing:-.01em}
+.va .bk{font:500 11px/1.2 var(--mono);letter-spacing:.08em;color:var(--dim)}
+.va .hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center;padding:clamp(36px,6vw,80px) clamp(18px,4vw,64px) clamp(40px,6vw,72px)}
+/* 책: 앞표지 · 책등 · 종이 단. 띠지는 표지 아래 1/3을 두른다 */
+.va .book{position:relative;width:min(100%,400px);aspect-ratio:3/4.1;margin:0 auto;transform:perspective(1600px) rotateY(-24deg) rotateX(4deg);transform-style:preserve-3d}
+.va .cover{position:absolute;inset:0;border-radius:3px 8px 8px 3px;background:linear-gradient(105deg,#2f3a2c 0%,#3c4936 38%,#33402f 100%);box-shadow:inset 6px 0 10px rgba(0,0,0,.35),0 50px 70px -30px rgba(0,0,0,.75);overflow:hidden}
+.va .cover::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 70% at 70% 15%,rgba(239,231,212,.14),transparent 60%)}
+.va .cover .ct{position:absolute;left:12%;top:11%;right:12%;font:300 clamp(22px,3.2cqi,34px)/1.18 var(--serif);color:#e7dcc0;letter-spacing:-.01em}
+.va .cover .ca{position:absolute;left:12%;top:44%;font:500 10px/1.4 var(--mono);letter-spacing:.12em;color:rgba(231,220,192,.5)}
+.va .cover .cs{position:absolute;right:11%;top:11%;font:600 10px/1 var(--mono);letter-spacing:.24em;color:#d9b45a}
+.va .spine{position:absolute;left:-26px;top:1.5%;bottom:1.5%;width:28px;background:linear-gradient(90deg,#1f271d,#2c3729);transform:rotateY(90deg);transform-origin:right}
+.va .pages{position:absolute;right:-12px;top:2%;bottom:2%;width:14px;background:repeating-linear-gradient(90deg,#ece3cc 0 1px,#d9cfb4 1px 2px);transform:rotateY(-80deg);transform-origin:left;border-radius:0 2px 2px 0}
+.va .band{position:absolute;left:0;right:0;bottom:7%;height:27%;padding:7% 11% 0;display:flex;flex-direction:column;gap:6px;box-shadow:0 -6px 14px -8px rgba(0,0,0,.55),0 6px 12px -8px rgba(0,0,0,.5);background-image:linear-gradient(90deg,rgba(0,0,0,.22),transparent 7%,transparent 93%,rgba(0,0,0,.14));transition:transform .7s var(--ease),opacity .5s}
+/* 띠지가 책등으로 감겨 넘어간다 */
+.va .spine::after{content:"";position:absolute;left:0;right:0;bottom:7%;height:27%;background:var(--bandc,#4b4a40);filter:brightness(.78)}
+.va .band.keep{background:var(--keep);color:#f3f0e3}.va .band.watch{background:var(--watch);color:#2b2615}.va .band.change{background:var(--change);color:#fff7ee}
+.va .band.blank{background:#4b4a40;color:#cfc6ad}
+.va .band.blank b{font-size:clamp(17px,2.3cqi,26px);line-height:1.25}
+.va .band small{font:600 10px/1 var(--mono);letter-spacing:.1em;opacity:.85}
+.va .band b{font:400 clamp(26px,3.6cqi,40px)/1.1 var(--serif);letter-spacing:-.02em;word-break:keep-all}
+.va .band.in{transform:translateY(-22px);opacity:0}
+.va .say h1{font:300 clamp(34px,5.4cqi,64px)/1.1 var(--serif);letter-spacing:-.02em;margin:14px 0 18px}
+.va .say h1 em{font-style:normal;color:#d9b45a}
+.va .say .why{margin-top:22px;padding-top:18px;border-top:1px solid var(--line);font:400 15px/1.6 var(--sans);color:var(--dim)}
+.va .say p{font:400 17px/1.65 var(--sans);color:#d6cdb6;max-width:30em;text-wrap:balance;word-break:keep-all}
+.va .code{margin-top:34px;max-width:460px}
+.va .code label{display:block;margin-bottom:10px}
+.va .code .row{display:flex;border:1px solid rgba(239,231,212,.5);border-radius:2px}
+.va .code input{flex:1;min-width:0;height:54px;padding:0 16px;border:0;background:transparent;color:var(--paper);font:500 19px/1 var(--mono);letter-spacing:.14em}
+.va .code input::placeholder{color:#8f8873}
+.va .code button{padding:0 22px;background:var(--paper);color:#23231e;font:700 15px/1 var(--sans)}
+.va .code .hint{margin-top:10px;font:500 13px/1.5 var(--sans);color:var(--dim)}
+.va .sec{padding:clamp(40px,6vw,72px) clamp(18px,4vw,64px);border-top:1px solid var(--line)}
+.va .sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:26px}
+.va .sec-h h2{font:300 clamp(28px,3.4cqi,42px)/1.15 var(--serif)}
+.va .two{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--line)}
+.va .two>div{padding:22px 0 0}
+.va .two>div+div{padding-left:28px;border-left:1px solid var(--line)}
+.va .two h3{font:600 20px/1.35 var(--sans);margin:10px 0 10px}
+.va .two p{font:400 15px/1.65 var(--sans);color:#d6cdb6}
+.va pre{margin:14px 0 0;padding:16px;background:#2d2d27;border:1px solid var(--line);white-space:pre-wrap;font:500 14px/1.7 var(--sans);color:var(--paper)}
+.va .cp{background:var(--paper);color:#23231e;margin-top:10px}
+.va .bands{display:flex;flex-direction:column;gap:10px}
+.va .bands button{display:grid;grid-template-columns:110px 1fr auto;gap:16px;align-items:center;padding:14px 18px;text-align:left;border-radius:2px;transition:transform .2s var(--ease)}
+.va .bands button:hover{transform:translateX(4px)}
+.va .bands .keep{background:var(--keep);color:#f3f0e3}.va .bands .watch{background:var(--watch);color:#2b2615}.va .bands .change{background:var(--change);color:#fff}
+.va .bands span:first-child{font:500 12px/1 var(--mono);letter-spacing:.06em;opacity:.9}
+.va .bands b{font:600 16px/1.4 var(--sans)}
+.va .toc{counter-reset:t;border-top:1px solid var(--line)}
+.va .toc li{counter-increment:t;display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--line)}
+.va .toc li::before{content:counter(t,decimal-leading-zero);font:500 12px/1 var(--mono);color:var(--dim)}
+.va .toc b{font:300 22px/1.3 var(--serif)}
+.va .toc small{display:block;margin-top:6px;font:500 13px/1.5 var(--sans);color:var(--dim)}
+.va .toc .cp{margin:0}
+.va .jt{background:#34342d}
+.va .jt button{color:#a59e88}.va .jt button[aria-selected="true"]{color:#23231e}
+.va .jt .jl{background:var(--paper)}
+.va .kit pre{margin-top:12px}
+.va .foot{padding:28px clamp(18px,4vw,64px);border-top:1px solid var(--line);display:flex;justify-content:space-between;font:500 12px/1 var(--mono);color:var(--dim)}
+@container (max-width:760px){
+  .va .hero{grid-template-columns:1fr}
+  .va .book{width:min(56%,230px)}
+  .va .hero{padding-top:28px}
+  .va .two{grid-template-columns:1fr}.va .two>div+div{padding-left:0;border-left:0;border-top:1px solid var(--line);margin-top:22px}
+  .va .bands button{grid-template-columns:1fr auto}.va .bands span:first-child{grid-column:1/-1}
+}
+
+/* ════════ 나 「검정 무대」 — Linear 변경 기록: 날짜 단 · 신호 불빛 하나 ════════ */
+.vb{--bg:#08090a;--fg:#f7f8f8;--dim:#8a8f98;--line:rgba(255,255,255,.08);background:var(--bg);color:var(--fg)}
+.vb .top{display:flex;justify-content:space-between;align-items:center;height:60px;padding:0 clamp(18px,4vw,48px);border-bottom:1px solid var(--line)}
+.vb .top b{font:700 16px/1 var(--sans);letter-spacing:-.02em}
+.vb .top span{font:500 13px/1 var(--sans);color:var(--dim)}
+.vb .hero{position:relative;padding:clamp(56px,10vw,128px) clamp(18px,4vw,48px) clamp(48px,7vw,88px);max-width:1080px;margin:0 auto}
+.vb .glow{position:absolute;left:calc(clamp(18px,4vw,48px) - 40px);top:clamp(24px,5vw,56px);width:90px;aspect-ratio:1;border-radius:50%;filter:blur(28px);opacity:.3;pointer-events:none;transition:opacity 1s var(--ease)}
+.vb .glow.keep{background:radial-gradient(circle,#57a43c,transparent 65%)}.vb .glow.watch{background:radial-gradient(circle,#f5c445,transparent 65%)}.vb .glow.change{background:radial-gradient(circle,#f2573f,transparent 65%)}.vb .glow.off{background:radial-gradient(circle,#7a7f88,transparent 65%);opacity:.18}
+.vb .glow.dim{opacity:0}
+.vb .eyebrow{position:relative;display:inline-flex;align-items:center;gap:10px;font:500 13px/1 var(--sans);color:var(--dim)}
+.vb .lamp{width:9px;height:9px;border-radius:50%;box-shadow:0 0 12px currentColor}
+.vb h1{position:relative;font:400 clamp(38px,6cqi,72px)/1.06 var(--sans);letter-spacing:-.035em;margin:22px 0 0}
+.vb h1 span{color:var(--dim)}
+.vb .lead{position:relative;margin-top:22px;font:400 18px/1.6 var(--sans);color:var(--dim);max-width:34em;text-wrap:balance;word-break:keep-all}
+.vb .code{position:relative;margin-top:40px;display:flex;gap:10px;max-width:520px}
+.vb .code input{flex:1;min-width:0;height:48px;padding:0 18px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:var(--fg);font:500 17px/1 var(--mono);letter-spacing:.12em;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.vb .code input::placeholder{color:#5d626b}
+.vb .code button{height:48px;padding:0 22px;border-radius:999px;background:var(--fg);color:#08090a;font:600 15px/1 var(--sans)}
+.vb .hint{position:relative;margin-top:12px;font:500 13px/1.5 var(--sans);color:#6b7079}
+.vb .log{max-width:1080px;margin:0 auto;padding:0 clamp(18px,4vw,48px) 80px}
+.vb .ent{position:relative;border-top:1px solid var(--line)}
+.vb .ent .d{display:flex;gap:10px;align-items:baseline;padding:30px 0 0;font:600 14px/1 var(--sans);color:#d0d6e0}
+
+
+.vb .ent .d small{color:var(--dim);font-weight:500}
+.vb .ent .b{padding:16px 0 40px;min-width:0}
+.vb .tag{display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 11px;border-radius:999px;background:rgba(255,255,255,.06);font:600 12px/1 var(--sans);color:#d0d6e0}
+.vb .tag i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.vb .ent h2{margin:14px 0 12px;font:500 clamp(24px,3cqi,34px)/1.25 var(--sans);letter-spacing:-.02em}
+.vb .ent p{font:400 16px/1.65 var(--sans);color:#b4bcd0;max-width:40em}
+.vb .todo{margin-top:4px;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.vb .todo>div{padding:20px;border-radius:14px;background:#0f1012;border:1px solid rgba(255,255,255,.07);min-width:0}
+.vb .todo small{font:600 12px/1 var(--sans);color:var(--dim)}
+.vb .todo h3{margin:10px 0 8px;font:600 18px/1.35 var(--sans)}
+.vb .todo p{font:400 15px/1.6 var(--sans);color:#b4bcd0}
+.vb .rows{margin-top:22px;border-top:1px solid var(--line)}
+.vb .rows details{border-bottom:1px solid var(--line)}
+.vb .rows summary{list-style:none;display:flex;justify-content:space-between;gap:12px;padding:16px 0;font:600 15px/1.4 var(--sans);cursor:pointer}
+.vb .rows summary::-webkit-details-marker{display:none}
+.vb .rows summary span{color:var(--dim);font-weight:500}
+.vb .rows summary::after{content:"›";color:var(--dim);transition:transform .2s}
+.vb .rows details[open] summary::after{transform:rotate(90deg)}
+.vb .rows .in{padding:0 0 18px;color:#b4bcd0;font:400 15px/1.65 var(--sans)}
+.vb pre{margin:12px 0 0;padding:14px 16px;border-radius:8px;background:#17181b;white-space:pre-wrap;font:500 14px/1.7 var(--mono);color:#e2e4e9}
+.vb .cp{margin-top:10px;background:rgba(255,255,255,.08);color:var(--fg)}
+.vb .sec{max-width:1080px;margin:0 auto;padding:56px clamp(18px,4vw,48px);border-top:1px solid var(--line)}
+.vb .sec h2{font:500 28px/1.2 var(--sans);letter-spacing:-.02em}
+.vb .sec>p{margin-top:8px;color:var(--dim);font:400 15px/1.6 var(--sans)}
+.vb .grid{margin-top:22px;display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.vb .grid li{padding:18px;border-radius:14px;background:#0f1012;border:1px solid rgba(255,255,255,.07)}
+.vb .grid b{font:600 16px/1.35 var(--sans)}
+.vb .grid small{display:block;margin-top:6px;color:var(--dim);font:500 13px/1.5 var(--sans)}
+.vb .jt{background:#16171a;margin-top:18px}
+.vb .jt button{color:#8a8f98}.vb .jt button[aria-selected="true"]{color:#08090a}
+.vb .jt .jl{background:#f7f8f8}
+.vb .foot{max-width:1080px;margin:0 auto;padding:28px clamp(18px,4vw,48px);border-top:1px solid var(--line);color:#5d626b;font:500 13px/1 var(--sans)}
+@container (max-width:760px){
+  .vb .grid,.vb .todo{grid-template-columns:1fr}
+  .vb .code{flex-direction:column}.vb .code input{flex:none;width:100%}.vb .code button{width:100%}
+  .vb .rows summary{flex-wrap:wrap}.vb .rows summary span{flex-basis:100%;order:3}
+}
+
+/* ════════ 다 「밝은 지면」 — Fin의 가는 명조 큰 제목 + 실물 하나(젤리 신호등), Ramp의 숫자 띠 ════════ */
+.vc{--bg:#faf8f4;--ink:#16171a;--dim:#6b6862;--line:#e4dfd6;background:var(--bg);color:var(--ink)}
+.vc .top{display:flex;justify-content:space-between;align-items:center;height:64px;padding:0 clamp(18px,4vw,56px)}
+.vc .top b{font:800 19px/1 var(--sans);letter-spacing:-.03em}
+.vc .top span{font:500 13px/1 var(--sans);color:var(--dim)}
+.vc .hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:clamp(20px,4vw,56px);align-items:center;padding:clamp(28px,5vw,64px) clamp(18px,4vw,56px) clamp(20px,3vw,40px)}
+.vc .kick{font:600 14px/1.3 var(--sans);color:var(--dim)}
+.vc h1{margin:18px 0 0;font:300 clamp(40px,6cqi,84px)/1.04 var(--serif);letter-spacing:-.035em}
+.vc .lead{margin-top:24px;font:400 18px/1.6 var(--sans);color:#3d3b37;max-width:32em;text-wrap:balance;word-break:keep-all}
+.vc .code{margin-top:34px;display:flex;max-width:500px;border:1px solid #d9d3c7;border-radius:6px;background:#fff;padding:5px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.vc .code input{flex:1;min-width:0;height:44px;padding:0 12px;border:0;background:transparent;font:500 17px/1 var(--mono);letter-spacing:.12em;color:var(--ink)}
+.vc .code input::placeholder{color:#b3ada2}
+.vc .code button{padding:0 20px;border-radius:4px;background:var(--ink);color:#fff;font:600 15px/1 var(--sans)}
+.vc .hint{margin-top:10px;font:500 13px/1.5 var(--sans);color:var(--dim)}
+/* 젤리 신호등: 세로 알약 하나, 등 셋. 이번 주 판결 등만 켜진다 */
+.vc .sigw{justify-self:center;display:flex;gap:18px}
+.vc .sgl{display:flex;flex-direction:column;justify-content:space-between;padding:20px 0;list-style:none;margin:0}
+.vc .sgl li{height:106px;display:flex;align-items:center;font:500 15px/1.2 var(--sans);color:#a8a397;white-space:nowrap}
+.vc .sgl li.on{color:var(--ink);font-weight:700}
+.vc .sig{flex:none;width:150px;aspect-ratio:1/2.5;box-sizing:border-box;border-radius:999px;padding:20px 22px;display:flex;flex-direction:column;justify-content:space-between;background:#23242a;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 24px 40px -28px rgba(20,18,14,.45)}
+.vc .lp{position:relative;display:block;flex:none;width:100%;aspect-ratio:1;border-radius:50%;background:#33343a;transition:background .5s var(--ease),box-shadow .5s var(--ease)}
+.vc .lp.on.change{background:#F2573F;box-shadow:0 0 22px 2px rgba(242,87,63,.45)}
+.vc .lp.on.watch{background:#F5C445;box-shadow:0 0 22px 2px rgba(245,196,69,.45)}
+.vc .lp.on.keep{background:#57a43c;box-shadow:0 0 22px 2px rgba(87,164,60,.4)}
+.vc .strip{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;margin:0 clamp(18px,4vw,56px);padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font:500 12px/1 var(--sans);color:var(--dim)}
+.vc .strip span{white-space:nowrap}
+.vc .strip b{display:inline-flex;align-items:center;height:22px;padding:0 9px;margin-left:6px;border-radius:5px;background:#efebe3;color:var(--ink);font:500 12px/1 var(--mono)}
+.vc .cols{display:grid;grid-template-columns:1fr 1.2fr;gap:0;margin:0 clamp(18px,4vw,56px);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.vc .cols>div{padding:28px 26px 34px 0;min-width:0}
+.vc .cols>div+div{padding-left:26px;border-left:1px solid var(--line)}
+.vc .cols small{font:600 12px/1 var(--sans);color:var(--dim)}
+.vc .cols h3{margin:12px 0 10px;font:400 25px/1.25 var(--serif);letter-spacing:-.02em}
+.vc .cols p{font:400 15px/1.65 var(--sans);color:#3d3b37}
+.vc pre{margin:12px 0 0;padding:14px 16px;border-radius:6px;background:#f1ede5;white-space:pre-wrap;font:500 14px/1.7 var(--sans);color:var(--ink)}
+.vc .cp{margin-top:10px;background:var(--ink);color:#fff}
+.vc .sec{padding:clamp(40px,6vw,72px) clamp(18px,4vw,56px)}
+.vc .sec h2{font:300 clamp(32px,4cqi,48px)/1.1 var(--serif);letter-spacing:-.025em}
+.vc .sec>p{margin-top:10px;font:400 16px/1.6 var(--sans);color:var(--dim)}
+.vc .issues{margin-top:22px;border-top:1px solid var(--line)}
+.vc .issues li{display:grid;grid-template-columns:120px 26px 1fr;gap:14px;align-items:baseline;padding:16px 0;border-bottom:1px solid var(--line)}
+.vc .issues .mono{font-size:13px;color:var(--dim)}
+.vc .issues i{width:10px;height:10px;border-radius:50%;background:var(--c);align-self:center}
+.vc .issues b{font:500 17px/1.4 var(--sans)}
+.vc .list{margin-top:22px;display:grid;grid-template-columns:repeat(2,1fr);gap:0 40px}
+.vc .list li{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line)}
+.vc .list b{font:400 19px/1.3 var(--serif)}
+.vc .list small{display:block;margin-top:5px;font:500 13px/1.45 var(--sans);color:var(--dim)}
+.vc .list .cp{margin:0;background:#efebe3;color:var(--ink)}
+.vc .jt{background:#ebe7df;margin-top:20px}
+.vc .jt button{color:#6b6862}.vc .jt button[aria-selected="true"]{color:var(--ink)}
+.vc .jt .jl{background:linear-gradient(180deg,#fff,#f6f4ef);box-shadow:0 8px 14px -8px rgba(20,18,14,.35),inset 0 1px 0 #fff}
+.vc .foot{padding:28px clamp(18px,4vw,56px);border-top:1px solid var(--line);color:var(--dim);font:500 13px/1 var(--sans);display:flex;justify-content:space-between}
+@container (max-width:760px){
+  .vc .hero{grid-template-columns:1fr}
+  /* 좁은 폭: 신호등을 가로로 눕혀 제목 위에 둔다 */
+  .vc .sigw{grid-row:1;justify-self:start;flex-direction:column;gap:10px}
+  .vc .sgl{flex-direction:row;gap:14px;padding:0}.vc .sgl li{height:auto;font-size:13px}
+  .vc .sig{width:150px;height:auto;aspect-ratio:2.7/1;padding:11px 15px;flex-direction:row;gap:10px;align-items:center}
+  .vc .sig .lp{height:100%;width:auto}
+  .vc .cols{grid-template-columns:1fr}.vc .cols>div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}
+  .vc .list{grid-template-columns:1fr}
+  .vc .issues li{grid-template-columns:86px 18px 1fr}
+  .vc .code button{padding:0 14px}
+}
+</style>
+</head>
+<body>
+<div class="rv" role="toolbar" aria-label="시안 고르기">
+  <b>AI 매뉴얼 웹북 시안</b>
+  <span class="grp" id="pick-v"><button data-v="a" aria-pressed="true">가 띠지</button><button data-v="b" aria-pressed="false">나 검정 무대</button><button data-v="c" aria-pressed="false">다 밝은 지면</button></span>
+  <span class="grp" id="pick-s"><button data-s="gate" aria-pressed="false">코드 넣기 전</button><button data-s="open" aria-pressed="true">이번 주</button></span>
+  <span class="grp" id="pick-w"><button data-w="wide" aria-pressed="true">넓게</button><button data-w="phone" aria-pressed="false">휴대폰 390</button></span>
+  <span class="grp"><button id="refs-btn" aria-pressed="false">참고 보기</button></span>
+  <span class="note">글은 시험용 예시입니다</span>
+</div>
+<div class="frame" id="frame"><div class="stage" id="stage"></div></div>
+<section class="refs" id="refs" hidden aria-label="참고와 가져온 것"></section>
+<!--REFS-->
+<script>
+(() => {
+'use strict';
+const D = {
+  book: '실전 AI & 바이브 코딩 매뉴얼',
+  weeks: [
+    { week: '2026-12-21', no: 3, light: 'watch', label: '지켜보세요', head: '쓰던 AI 구독은 한 주 더 지켜보세요.', body: '요금표만 바뀌었고 쓰는 방법은 그대로입니다. 결제일이 다음 주라 지금 바꿀 까닭이 없습니다.',
+      waste: { name: '글자 수 늘려 주는 래퍼 서비스', why: '쓰고 있는 채팅 서비스의 긴 글 기능을 다시 파는 것입니다.', instead: '책 5장의 긴 글 지시문을 그대로 쓰세요.' },
+      recipe: { title: '상세페이지 첫 화면 세 줄 뽑기', when: '판매 쪽 첫 화면 글이 길어질 때', prompt: '아래 상품 설명을 읽고 첫 화면에 둘 세 줄을 써 줘.\n1. 누가 사는지\n2. 사면 무엇이 달라지는지\n3. 지금 사야 하는 까닭' } },
+    { week: '2026-12-14', no: 2, light: 'change', label: '바꾸세요', head: '작업 폴더 규칙 파일을 새 판으로 바꾸세요.' },
+    { week: '2026-12-07', no: 1, light: 'keep', label: '그대로 두세요', head: '이번 주는 작업실을 그대로 두세요.' },
+  ],
+  prompts: [
+    ['작업 전 계획부터', '큰 일을 맡기기 전에', '바로 고치지 말고, 무엇을 어떤 순서로 할지 먼저 다섯 줄로 계획을 보여 줘.'],
+    ['모르면 먼저 묻기', '지시가 애매할 때', '정해지지 않은 것이 있으면 짐작하지 말고 먼저 물어봐. 한 번에 세 개까지만.'],
+    ['출처 붙이기', '조사를 맡길 때', '찾은 사실마다 출처 주소와 확인한 날짜를 붙여 줘.'],
+    ['지우기 전에 묻기', '파일을 정리할 때', '지우거나 덮어쓰기 전에 목록을 보여 주고 내 허락을 받아.'],
+  ],
+  kit: [['규칙.md', '# 지켜야 할 규칙\n1. 지우기 전에 묻는다.\n2. 비밀값은 적지 않는다.\n3. 끝나면 확인한다.'], ['작업순서.md', '# 일하는 순서\n1. 계획을 먼저 보인다.\n2. 허락을 받고 시작한다.'], ['점검표.md', '# 발행 전 점검\n- 제목 확인\n- 숫자 확인'], ['프로젝트한장.md', '# 프로젝트 한 장\n무엇을, 누구를 위해, 언제까지.']],
+};
+const md = d => { const [, m, dd] = d.split('-'); return `${+m}월 ${+dd}일`; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const W = D.weeks[0];
+const C = { keep: '#57a43c', watch: '#F5C445', change: '#F2573F' };
+const cp = (txt, label = '복사') => `<button class="cp" data-copy="${esc(txt)}"><i aria-hidden="true"></i><span>${label}</span></button>`;
+const tabs = cls => `<div class="jt ${cls || ''}" role="tablist" aria-label="규칙 파일"><span class="jl" aria-hidden="true"></span>${D.kit.map((k, i) => `<button role="tab" aria-selected="${i === 0}" data-k="${i}">${esc(k[0])}</button>`).join('')}</div><pre class="kitpre">${esc(D.kit[0][1])}</pre>`;
+const codeHint = '코드는 책 부록 2에 있습니다. 0 · O · 1 · I · L은 쓰지 않아요.';
+
+/* 가 「띠지」 */
+function A(open) {
+  const band = open ? `<div class="band ${W.light}${still ? '' : ' in'}" id="band"><small>이번 주 띠지</small><b>${W.label}</b></div>`
+                    : `<div class="band blank"><small>이번 주 띠지</small><b>코드를 넣으면 이번 주 띠지가 둘러져요</b></div>`;
+  const hero = `<div class="hero"><div><div class="book" aria-hidden="true" style="--bandc:${open ? C[W.light] : '#4b4a40'}"><div class="spine"></div><div class="pages"></div><div class="cover"><span class="cs">SYNK</span><div class="ct">${esc(D.book)}</div><div class="ca">SYNK · v1.2</div>${band}</div></div></div>
+    <div class="say"><p class="bk">${open ? `[ 이번 주 띠지 · ${md(W.week)} · 제${W.no}호 ]` : '[ 독자 전용 웹북 ]'}</p>${open
+      ? `<h1>${esc(W.head)}</h1><p>${esc(W.body)}</p><p class="why">책은 그대로 두고, 매주 바뀌는 판결만 띠지로 둘러 드립니다.</p>`
+      : `<h1>책은 그대로,<br><em>띠지만</em> 매주 바뀝니다</h1><p>AI 도구는 매주 바뀝니다. 이번 주에 작업실을 바꿀지, 어디에 돈을 쓰지 않아도 되는지 매주 월요일 띠지로 알려 드립니다.</p>
+      <form class="code" onsubmit="return false"><label class="bk" for="ca">[ 부록 2의 열람 코드 ]</label><div class="row"><input id="ca" placeholder="XXXX-XXXX-XXXX" autocomplete="off"><button type="button" data-open>펼치기 →</button></div><p class="hint">${codeHint}</p></form>`}</div></div>`;
+  if (!open) return `<div class="va"><div class="top"><b>synk</b><span>독자 전용 웹북</span></div>${hero}<div class="foot"><span>© 2026 SYNK</span><span>개인정보처리방침 · 이용약관</span></div></div>`;
+  return `<div class="va"><div class="top"><b>synk</b><span>${esc(D.book)} · 독자 전용</span></div>${hero}
+  <section class="sec"><div class="sec-h"><h2>이번 주에 할 일 둘</h2></div>
+    <div class="two"><div><p class="bk">[ 결제하지 않아도 되는 것 ]</p><h3>${esc(W.waste.name)}</h3><p>${esc(W.waste.why)} ${esc(W.waste.instead)}</p></div>
+    <div><p class="bk">[ 이번 주 지시문 · ${esc(W.recipe.when)} ]</p><h3>${esc(W.recipe.title)}</h3><pre>${esc(W.recipe.prompt)}</pre>${cp(W.recipe.prompt)}</div></div></section>
+  <section class="sec"><div class="sec-h"><h2>지난 띠지</h2><span class="bk">[ 눌러서 그 주를 봅니다 ]</span></div>
+    <div class="bands">${D.weeks.slice(1).map(w => `<button class="${w.light}"><span>${md(w.week)} · 제${w.no}호 · ${w.label}</span><b>${esc(w.head)}</b><span aria-hidden="true">→</span></button>`).join('')}</div></section>
+  <section class="sec"><div class="sec-h"><h2>바로 붙여 쓰는 지시문 12</h2><span class="bk">[ 책 부록 1 · 5장 · 6장 ]</span></div>
+    <ol class="toc">${D.prompts.map(p => `<li><div><b>${esc(p[0])}</b><small>${esc(p[1])}</small></div>${cp(p[2])}</li>`).join('')}</ol></section>
+  <section class="sec kit"><div class="sec-h"><h2>AI 작업 폴더에 넣는 규칙 파일 6</h2><span class="bk">[ 스타터 킷 · ZIP 받기 ↓ ]</span></div>${tabs()}</section>
+  <div class="foot"><span>© 2026 SYNK</span><span>개인정보처리방침 · 이용약관</span></div></div>`;
+}
+
+/* 나 「검정 무대」 */
+function B(open) {
+  const lightCls = open ? W.light : 'off';
+  const hero = `<div class="hero"><div class="glow ${lightCls}${open && !still ? ' dim' : ''}" id="glow"></div>
+    <p class="eyebrow">${open ? `<i class="lamp" style="color:${C[W.light]};background:${C[W.light]}"></i>${md(W.week)} · 제${W.no}호 · ${W.label}` : `<i class="lamp" style="color:#7a7f88;background:#7a7f88"></i>${esc(D.book)} · 독자 전용`}</p>
+    ${open ? `<h1>${esc(W.head)}</h1><p class="lead">${esc(W.body)}</p>`
+           : `<h1>이번 주에 바꿀 것만<br><span>한 줄로 알려 드립니다</span></h1><p class="lead">AI 도구는 매주 바뀝니다. 책은 그대로 두고, 바뀐 것은 매주 월요일 이 쪽에서 봅니다.</p>
+             <form class="code" onsubmit="return false"><input placeholder="부록 2의 열람 코드" aria-label="열람 코드" autocomplete="off"><button type="button" data-open>열기</button></form><p class="hint">${codeHint}</p>`}</div>`;
+  if (!open) return `<div class="vb"><div class="top"><b>synk</b><span>독자 전용 웹북</span></div>${hero}<div class="foot">© 2026 SYNK · 개인정보처리방침 · 이용약관</div></div>`;
+  const ent = (w, i) => `<article class="ent${i === 0 ? ' now' : ''}" style="--c:${C[w.light]}"><div class="d">${i === 0 ? '이번 주에 할 일 둘' : md(w.week)}<small>${i === 0 ? '' : `제${w.no}호`}</small></div><div class="b">
+      ${i === 0 ? `<div class="todo"><div><small>결제하지 않아도 되는 것</small><h3>${esc(W.waste.name)}</h3><p>${esc(W.waste.why)} ${esc(W.waste.instead)}</p></div>
+      <div><small>이번 주 지시문 · ${esc(W.recipe.when)}</small><h3>${esc(W.recipe.title)}</h3><pre>${esc(W.recipe.prompt)}</pre>${cp(W.recipe.prompt)}</div></div>`
+      : `<span class="tag"><i></i>${w.label}</span><h2>${esc(w.head)}</h2>`}</div></article>`;
+  return `<div class="vb"><div class="top"><b>synk</b><span>${esc(D.book)} · 독자 전용</span></div>${hero}
+    <div class="log">${D.weeks.map(ent).join('')}</div>
+    <section class="sec"><h2>바로 붙여 쓰는 지시문 12</h2><p>책 부록 1 · 5장 · 6장에서 골랐습니다. 누르면 복사됩니다.</p>
+      <ul class="grid">${D.prompts.map(p => `<li><b>${esc(p[0])}</b><small>${esc(p[1])}</small><pre>${esc(p[2])}</pre>${cp(p[2])}</li>`).join('')}</ul></section>
+    <section class="sec"><h2>AI 작업 폴더에 넣는 규칙 파일 6</h2><p>스타터 킷입니다. 압축을 풀어 작업 폴더 맨 위에 둡니다.</p>${tabs()}</section>
+    <div class="foot">© 2026 SYNK · 개인정보처리방침 · 이용약관</div></div>`;
+}
+
+/* 다 「밝은 지면」 */
+function Cv(open) {
+  const lamps = ['change', 'watch', 'keep'].map(l => `<span class="lp ${l}${open && l === W.light ? (still ? ' on' : ' wait') : ''}"></span>`).join('');
+  const hero = `<div class="hero"><div><p class="kick">${open ? `${md(W.week)} · 제${W.no}호 · ${esc(D.book)}` : `${esc(D.book)} · 독자 전용`}</p>
+      ${open ? `<h1>${esc(W.head)}</h1><p class="lead">${esc(W.body)}</p>`
+             : `<h1>책은 그대로,<br>바뀐 것만 여기서.</h1><p class="lead">AI 도구는 매주 바뀝니다. 이번 주에 작업실을 바꿀지, 어디에 돈을 쓰지 않아도 되는지 매주 월요일에 신호등으로 알려 드립니다.</p>
+               <form class="code" onsubmit="return false"><input placeholder="부록 2의 열람 코드" aria-label="열람 코드" autocomplete="off"><button type="button" data-open>열기</button></form><p class="hint">${codeHint}</p>`}</div>
+    <div class="sigw"><div class="sig" role="img" aria-label="${open ? `이번 주 신호: ${W.label}` : '신호등: 코드를 넣으면 켜집니다'}">${lamps}</div><ul class="sgl" aria-hidden="true">${[['change', '바꾸세요'], ['watch', '지켜보세요'], ['keep', '그대로 두세요']].map(([l, t]) => `<li class="${open && l === W.light ? 'on' : ''}">${t}</li>`).join('')}</ul></div></div>`;
+  if (!open) return `<div class="vc"><div class="top"><b>synk</b><span>독자 전용 웹북</span></div>${hero}<div class="foot"><span>© 2026 SYNK</span><span>개인정보처리방침 · 이용약관</span></div></div>`;
+  return `<div class="vc"><div class="top"><b>synk</b><span>독자 전용 웹북</span></div>${hero}
+    <div class="cols"><div><small>결제하지 않아도 되는 것</small><h3>${esc(W.waste.name)}</h3><p>${esc(W.waste.why)} ${esc(W.waste.instead)}</p></div>
+      <div><small>이번 주 지시문 · ${esc(W.recipe.when)}</small><h3>${esc(W.recipe.title)}</h3><pre>${esc(W.recipe.prompt)}</pre>${cp(W.recipe.prompt)}</div></div>
+    <section class="sec"><h2>지난 호</h2><ol class="issues">${D.weeks.slice(1).map(w => `<li style="--c:${C[w.light]}"><span class="mono">${md(w.week)} · 제${w.no}호</span><i></i><b>${esc(w.head)}</b></li>`).join('')}</ol></section>
+    <section class="sec"><h2>바로 붙여 쓰는 지시문 12</h2><p>책 부록 1 · 5장 · 6장에서 골랐습니다.</p><ul class="list">${D.prompts.map(p => `<li><div><b>${esc(p[0])}</b><small>${esc(p[1])}</small></div>${cp(p[2])}</li>`).join('')}</ul></section>
+    <section class="sec"><h2>AI 작업 폴더에 넣는 규칙 파일 6</h2><p>스타터 킷입니다. 압축을 풀어 작업 폴더 맨 위에 둡니다.</p>${tabs()}</section>
+    <div class="foot"><span>© 2026 SYNK</span><span>개인정보처리방침 · 이용약관</span></div></div>`;
+}
+
+const state = { v: 'a', s: 'open', w: 'wide' };
+const stage = document.getElementById('stage');
+function wire() {
+  // 움직임: 가 — 띠지가 한 번 둘러진다(이번 주 바뀐 것) · 나 — 신호 불빛이 한 번 켜진다(판결 색) · 다 — 판결 등이 켜진다
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const band = document.getElementById('band'); if (band) band.classList.remove('in');
+    const glow = document.getElementById('glow'); if (glow) glow.classList.remove('dim');
+    stage.querySelectorAll('.lp.wait').forEach(l => { l.classList.remove('wait'); l.classList.add('on'); });
+  }));
+  stage.querySelectorAll('.cp').forEach(b => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); } catch (e) {}
+    b.dataset.s = 'done'; b.querySelector('span').textContent = '복사했어요';
+    setTimeout(() => { b.dataset.s = ''; b.querySelector('span').textContent = '복사'; }, 1600);
+  }));
+  stage.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => set({ s: 'open' })));
+  stage.querySelectorAll('.jt').forEach(bar => {
+    const jl = bar.querySelector('.jl'), bs = [...bar.querySelectorAll('button')], pre = bar.nextElementSibling;
+    const place = b => { jl.style.transform = `translateX(${b.offsetLeft - 4}px)`; jl.style.width = b.offsetWidth + 'px'; jl.style.left = '4px'; };
+    bs.forEach(b => b.addEventListener('click', () => { bs.forEach(x => x.setAttribute('aria-selected', String(x === b))); place(b); pre.textContent = D.kit[+b.dataset.k][1]; }));
+    requestAnimationFrame(() => place(bs[0]));
+  });
+}
+function render() {
+  stage.innerHTML = (state.v === 'a' ? A : state.v === 'b' ? B : Cv)(state.s === 'open');
+  document.getElementById('frame').classList.toggle('phone', state.w === 'phone');
+  for (const [id, k] of [['pick-v', 'v'], ['pick-s', 's'], ['pick-w', 'w']]) document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[k] === state[k])));
+  wire();
+}
+function set(p) { Object.assign(state, p); render(); }
+document.getElementById('pick-v').addEventListener('click', e => { const b = e.target.closest('button'); if (b) set({ v: b.dataset.v }); });
+document.getElementById('pick-s').addEventListener('click', e => { const b = e.target.closest('button'); if (b) set({ s: b.dataset.s }); });
+document.getElementById('pick-w').addEventListener('click', e => { const b = e.target.closest('button'); if (b) set({ w: b.dataset.w }); });
+const refs = document.getElementById('refs'), rb = document.getElementById('refs-btn');
+rb.addEventListener('click', () => {
+  const open = refs.hidden; refs.hidden = !open; rb.setAttribute('aria-pressed', String(open));
+  if (open) {
+    const R = window.REFS && window.REFS[state.v];
+    const T = { a: ['가 「띠지」', 'Stripe Press — 책 한 권을 실물처럼 크게 세우고, 대괄호 꼬리표와 가는 명조를 쓴다. 우리는 책은 그대로 두고 매주 바뀌는 판결을 띠지로 두른다(책 플랜의 「본체와 패치노트의 이원화」).'],
+                b: ['나 「검정 무대」', 'Linear 변경 기록 — 검정 바탕, 날짜 단과 가는 세로선, 맨 위 주에만 색 점. 유호님이 11-26에 고르신 「다 검정 무대」(Fin · Linear · PULSE 캐스팅 복도)의 결을 잇는다. 판결 색은 뒤에 번지는 불빛 하나로만.'],
+                c: ['다 「밝은 지면」', 'Fin — 가는 명조 큰 제목(100px · 300)과 실물 하나. Ramp — 큰 문장 아래 숫자 띠. 실물은 이번 주 판결을 켜는 신호등 하나다. 무광 몸체에 켜진 불만 색을 낸다(고르는 오브제는 제 일을 한다).'] }[state.v];
+    refs.innerHTML = `<h2>${T[0]} — 참고와 가져온 것</h2><p>${T[1]}</p>` + (R && R.length ? `<div class="row">${R.map(r => `<figure><img src="${r.src}" alt=""><figcaption>${esc(r.cap)}</figcaption></figure>`).join('')}</div>` : `<p class="refs-empty">참고 그림은 저장소 밖 보관함(조사/디자인참고_20261106/AI매뉴얼웹북_20261130/시안참고/)에 있다. 공개 저장소라 이 판에는 넣지 않았다.</p>`);
+  }
+});
+const q = new URLSearchParams(location.search);
+if (q.get('v')) state.v = q.get('v'); if (q.get('s')) state.s = q.get('s'); if (q.get('w')) state.w = q.get('w');
+render();
+})();
+</script>
+</body>
+</html>

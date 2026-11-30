@@ -1,0 +1,60 @@
+# AI 매뉴얼 라이브 웹북 · synk.im/ai/manual/
+
+책 『실전 AI & 바이브 코딩 매뉴얼』을 산 독자가 부록 2의 열람 코드를 넣고, 매주 바뀐 것만 보는 쪽이다. 설계와 검토 반영은 [설계.md](설계.md)에 있다.
+
+지금 상태(2026-11-30): 원천과 시험까지 지었고 **아직 공개하지 않았다.** 공개 전에 남은 것은 아래 「공개 전에 남은 것」이다.
+
+## 무엇이 어디에 있나
+
+| 무엇 | 어디 |
+|---|---|
+| 화면 글, 열람 코드 해시, 메일 스위치, 폼 고정 값 | `src/copy.js` |
+| 화면 동작과 순수 함수(시험 · 빌드가 함께 씀) | `src/manual.js` |
+| 뼈대 | `src/index.html` |
+| 이 쪽 칸 모양(토큰 · 주 메뉴 · 알약은 공개본 `/assets/v11/detail.css`) | `src/manual.css` |
+| 주간 3칸(매주 여기만 고친다) | `src/data/patchnotes.json` — 아직 없다 |
+| 책 본문: 지휘 스위치 열둘, 점검표 넷, 킷 받은 뒤 할 일 | `src/data/book.json` — 아직 없다 |
+| 스타터 킷 원본 | `src/kit/harness-starter-kit-v1.2.zip` — 아직 없다 |
+| 빌드 → `dist/ai/manual/` | `node experiences/synk-ai-manual/build.mjs` |
+| 시험 자료로 빌드 → `qa/build/ai/manual/` | `node experiences/synk-ai-manual/build.mjs --시험자료` |
+| 노드 시험 | `node --test experiences/synk-ai-manual/app.test.js` |
+| 브라우저 확인(크롬 · 파이어폭스 · 웹킷 × 375 · 390 · 768 · 1440) | `node experiences/synk-ai-manual/qa/확인.mjs [--dist]` |
+| 미리 보기 서버(없는 길은 공개본에서 꺼냄) | `node experiences/synk-ai-manual/qa/serve.mjs [--dist]` → http://localhost:4991/ai/manual/ |
+
+평문 열람 코드는 공개 저장소에 두지 않는다. 저장소 밖 `Documents/SYNK-보관함/AI매뉴얼/열람코드.txt`에만 있다. `src/copy.js`에는 해시만 있다. 판이 바뀌어 새 코드를 쓰면 보관함에 적고 해시를 목록에 더한다.
+
+## 받을 자료를 옮기는 법
+
+프로토타입 HTML과 ZIP을 받으면 다음 셋을 채운다. 꼴은 `test-fixtures/`의 같은 이름 파일과 같다. 빌드가 꼴을 검사하고 틀리면 멈춘다.
+
+1. `src/data/book.json`: 프로토타입의 지휘 스위치 열둘(`id` · `group` · `name` · `when` · `prompt`), 점검표 넷(`id` · `text`), ZIP을 받은 뒤 할 일(`kitHowto`, 두세 줄).
+2. `src/data/patchnotes.json`: 첫 주. 꼴은 설계.md 「데이터」 절.
+3. `src/kit/harness-starter-kit-v1.2.zip`: 받은 원본 그대로. 여섯 파일이어야 한다. 한글 이름은 UTF-8 깃발이 없으면 CP949로 읽는다.
+
+## 매주 하는 일
+
+1. `src/data/patchnotes.json` 맨 앞에 한 주를 더한다. `week`는 그 주 월요일, `published`는 올린 날이다. 판결을 고치면 그 주에 `revised: { date, note }`를 더한다.
+2. `node experiences/synk-ai-manual/build.mjs`
+3. `node experiences/synk-ai-manual/qa/확인.mjs --dist --엔진 chromium`으로 문턱이 풀린 화면에 새 주가 그려지는지 본다. 자동 관문은 문턱 앞만 열기 때문이다.
+4. `node tools/공개.js 올리기 --원본 C:/Users/q1212/Documents/SYNK-appsscript/experiences/synk-ai-manual/dist ai/manual --전부 --후보폴더 <후보>`로 미리 본다.
+5. 검수 묶음을 카본에게 보인다. 글만 바뀐 주는 `--페이블생략 "주간 글만 바뀜"`, 화면 코드가 바뀐 주는 Fable 최종까지.
+6. `--실행 --계획 <해시> --검수 <이름>`으로 올린다. 걸린 시간은 첫 주에 재서 여기에 적는다.
+
+## 공개 전에 남은 것
+
+- **도구 이름 예외(설계 D1).** synk.im 배포 점검은 모든 글 파일에서 제작 도구 이름을 막는다. 이 책의 스위치 · 킷 · 헛돈 경보에는 도구 이름이 들어가므로 `ai/manual/`만 빼는 예외가 필요하다. 유호님 말씀을 받으면 결정 한 줄을 남기고, 공개본 `.github/site-check/check.mjs`의 `skipPage`, `tools/공개.js`의 `점검규칙사본.skipPage`와 `도구안내`, `tests/공개.test.js`를 고쳐 관문 검수를 받은 뒤 웹북보다 먼저 올린다.
+- **받을 자료 셋**(위 절).
+- **/ai/ 진입 링크 한 곳**: `docs/디자인/synk.im_줄이기_20261125/공개빌드/짓기.py`. 다른 작업이 자주 고치는 빌드라 웹북 공개 때 맨 마지막에 얹는다.
+- **카본 검수 → Fable 최종**(고객 화면 행). 시험 자료 판으로 먼저 받고, 실제 자료를 옮긴 판은 바뀐 곳만 다시 보인다.
+
+## 켜지 않은 것
+
+- **주간 요약 메일 칸**(`MAIL.open = false`, 설계 D2). 켜는 조건: 보내는 도구, 매주 발송을 늘 해도 된다는 유호님 말씀(결정 한 줄), 회사 서버 관심 등록의 `ai-manual-weekly` 상품 줄과 처리방침 한 · 영 새 절의 공개. 문의 내용 꼴과 동의 칸 값은 지금 시험이 지킨다.
+- **구매처 링크**(`BUY.open = false`, 설계 D3). 켜기 전에 「크몽 독자에게 다른 판매처 링크를 보여도 되는가」를 여쭙는다.
+- **방문 기록**: 넣지 않았다. 넣으면 처리방침의 쪽 목록도 고친다.
+
+## 기대는 것
+
+- 공개본 `/assets/v11/detail.css`(토큰 · 주 메뉴 · 바닥 · 알약)와 파비콘. v11이 바뀌면 이 쪽도 같이 본다.
+- 글꼴은 이 쪽이 따로 굽는다. SUIT Variable을 쓰인 글자로 줄이고 이름을 SYNK Manual Sans로 바꾼다(OFL 예약 이름). DM Mono는 라틴만 줄인다. 공용 v11 글꼴은 다른 쪽 글자 1,052자뿐이라 쓰지 않는다.
+- 크롬 확인은 이 PC의 크롬(`channel: chrome`)으로, 파이어폭스는 데스크톱 앱 꾸러미 경로로 띄운다(현장 노트 「시험_화면확인」 10-20).
