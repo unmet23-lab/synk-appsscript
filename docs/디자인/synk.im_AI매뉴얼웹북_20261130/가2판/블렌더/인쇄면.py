@@ -1,6 +1,6 @@
 # 책 렌더에 입힐 인쇄면을 PNG로 만든다(2026-11-30, 가 「띠지」 2판).
 #   python -X utf8 인쇄면.py <나갈 폴더>
-# 표지 앞면 · 책등의 박(금박) 글자 가림판, 띠지 셋(지켜보세요 · 바꾸세요 · 그대로 두세요)의 인쇄면.
+# 표지 앞면 · 책등의 박(금박) 글자 가림판, 띠지(매주 월요일 · 주간 업데이트)의 인쇄면.
 # 글자는 그림으로 찍어 3D에 입힌다(한글 글자를 3D 글꼴로 뽑지 않는다). 1mm = 10px.
 # 표지 글은 실제 책 표지를 받기 전의 자리 그림이다. 받으면 이 파일의 표지 그림만 바꾼다.
 import os
@@ -56,23 +56,18 @@ tracked(d, (18 * MM, (SW - 120) // 2), '실전 AI & 바이브 코딩 매뉴얼',
 tracked(d, (H - 30 * MM, (SW - 50) // 2), 'SYNK', ImageFont.truetype(SUIT_XB, 46), 255, 0.12)
 spine.rotate(-90, expand=True).save(os.path.join(OUT, 'spine_foil.png'))
 
-# ── 띠지 앞면(152 × 70mm): 판결 한 마디를 크게, 위에 작은 머리글. 검은 잉크로 찍는다 ──
-BANDS = {
-    'watch': ('#F3C443', '지켜보세요'),
-    'change': ('#EE5A40', '바꾸세요'),
-    'keep': ('#5FA640', '그대로 두세요'),
-}
+# ── 띠지 앞면(152 × 70mm): 「매주 월요일 · 주간 업데이트」. 검은 잉크로 찍는다(11-30 패치 내역 판) ──
+BANDS = {'update': ('#F1ECE1', '주간 업데이트')}
 BW, BH = 152 * MM, 70 * MM
 for key, (color, word) in BANDS.items():
     im = Image.new('RGB', (BW, BH), color)
     d = ImageDraw.Draw(im)
-    tracked(d, (16 * MM, 12 * MM), '이번 주 안내', ImageFont.truetype(SUIT_SB, 50), '#1C1B16', -0.01)
-    big = serif(214 if len(word) <= 5 else 186, 620)
-    tracked(d, (15 * MM, 25 * MM), word, big, '#1C1B16', -0.045)   # 띠 아래 잔글씨 줄은 두지 않는다(작게 찍히면 뭉개진다)
+    tracked(d, (16 * MM, 12 * MM), '매주 월요일', ImageFont.truetype(SUIT_SB, 50), '#1C1B16', -0.01)
+    tracked(d, (15 * MM, 25 * MM), word, serif(196, 620), '#1C1B16', -0.045)
     im.save(os.path.join(OUT, f'band_{key}.png'))
-    # 띠지 책등 면(28 × 70mm): 판결 낱말만 세로로
+    # 띠지 책등 면(28 × 70mm)
     sp = Image.new('RGB', (BH, 28 * MM), color)
     d = ImageDraw.Draw(sp)
-    tracked(d, (8 * MM, 7 * MM), word, serif(110, 620), '#1C1B16', -0.04)
+    tracked(d, (8 * MM, 7 * MM), '업데이트', serif(110, 620), '#1C1B16', -0.04)
     sp.rotate(-90, expand=True).save(os.path.join(OUT, f'band_{key}_spine.png'))
 print('인쇄면', OUT)

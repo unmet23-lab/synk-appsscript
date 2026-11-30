@@ -1,7 +1,7 @@
 # 가 「띠지」 2판의 책 사진: 양장본 한 권이 리넨 천 위에 비스듬히 누워 있고, 띠지만 따로 굽는다(2026-11-30).
 #   blender -b --factory-startup -P 책.py -- <인쇄면 폴더> <나갈 폴더> <wide|tall> [가로 픽셀] [샘플=256]
 #   wide: 첫 화면 가득 까는 16:9(책은 왼쪽, 오른쪽 리넨에 글이 앉는다) · tall: 휴대폰 4:5(책이 가운데)
-# 나가는 것: base.png(띠지 없는 책) · band_<watch|change|keep>.png(그 띠지를 두른 책). 넷 다 같은 카메라의 불투명한 사진이다.
+# 나가는 것: base.png(띠지 없는 책) · band_update.png(「주간 업데이트」 띠지를 두른 책). 둘 다 같은 카메라의 불투명한 사진이다.
 # 웹에서는 base 위에 이번 주 사진을 겹치고, 코드를 넣으면 왼쪽(책등)에서 오른쪽으로 걷히듯 드러나 띠지가 둘러진다.
 import bpy, math, os, sys
 from mathutils import Vector
@@ -118,8 +118,7 @@ plane('spine_foil', T - 0.004, H - 0.0016, (-W / 2 - 0.0016, 0, LIFT + T / 2), (
 BH = 0.070
 BY = -H / 2 + BH / 2 + 0.0004
 BANDS = {}
-for key in ('watch', 'change', 'keep'):
-    color = {'watch': '#F3C443', 'change': '#EE5A40', 'keep': '#5FA640'}[key]
+for key, color in {'update': '#F1ECE1'}.items():
     root = bpy.data.objects.new('band_' + key, None); col.objects.link(root); root.parent = book
     face = image_mat('band_' + key, os.path.join(TEX, f'band_{key}.png'), rough=0.48)
     bump(face, 2200.0, 0.04, 'noise', 0.0001)
