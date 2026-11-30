@@ -287,8 +287,8 @@
     {
       "id": "means.3",
       "칸": "뜻",
-      "글": "Untuk orang tua:\nBoleh tahu nama Bapak?",
-      "원문": "어르신께:\n어르신(Bapak) 성함을 여쭤봐도 될까요?",
+      "글": "Ke yang lebih tua:\nBoleh tahu nama Bapak?",
+      "원문": "손윗분께:\n어르신(Bapak) 성함을 여쭤봐도 될까요?",
       "초": [
         2.7,
         4.6
@@ -664,8 +664,8 @@
     {
       "id": "tags.11",
       "칸": "해설",
-      "글": "✓ Cheolsu-nim=Pak Cheolsu",
-      "원문": "✓ 철수-님 = 철수 어르신(Pak, 높임)",
+      "글": "✓ Kim Cheolsu-nim,\nsopan!",
+      "원문": "✓ 김철수 님,\n공손하다!",
       "초": [
         12.95,
         14.3
@@ -697,7 +697,7 @@
     {
       "id": "게시글.tiktok.본문.3",
       "칸": "게시글",
-      "글": "이름이 뭐예요? (ireumi mwoyeyo?) → ke orang yang baru kenal",
+      "글": "이름이 뭐예요? (ireumi mwoyeyo?) → ke orang yang baru dikenal",
       "원문": "이름이 뭐예요? → 막 알게 된 사람에게"
     },
     {
@@ -745,7 +745,7 @@
     {
       "id": "게시글.youtube.본문.3",
       "칸": "게시글",
-      "글": "이름이 뭐예요? (ireumi mwoyeyo?) = Siapa nama Anda? → ke orang yang baru kenal",
+      "글": "이름이 뭐예요? (ireumi mwoyeyo?) = Siapa nama Anda? → ke orang yang baru dikenal",
       "원문": "이름이 뭐예요? = 당신 이름이 무엇입니까? → 막 알게 된 사람에게"
     },
     {

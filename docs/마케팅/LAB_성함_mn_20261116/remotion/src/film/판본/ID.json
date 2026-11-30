@@ -182,7 +182,7 @@
   "means": [
     "Namamu siapa?",
     "Siapa nama Anda?",
-    "Untuk orang tua:\nBoleh tahu nama Bapak?",
+    "Ke yang lebih tua:\nBoleh tahu nama Bapak?",
     "Saya Kim Cheolsu.",
     "Ini kopinya, Pak~",
     "Tapi…",
@@ -216,7 +216,7 @@
     "",
     "",
     "",
-    "✓ Cheolsu-nim=Pak Cheolsu"
+    "✓ Kim Cheolsu-nim,\nsopan!"
   ],
   "endCard": "",
   "endSize": 44,
@@ -233,7 +233,7 @@
     "level": "공손함 {n}",
     "means.0": "네 이름이 뭐야?",
     "means.1": "당신(Anda) 이름이 무엇입니까?",
-    "means.2": "어르신께:\n어르신(Bapak) 성함을 여쭤봐도 될까요?",
+    "means.2": "손윗분께:\n어르신(Bapak) 성함을 여쭤봐도 될까요?",
     "means.3": "나는 김철수예요.",
     "means.4": "커피 여기 있어요, 어르신(Pak)~",
     "means.5": "근데…",
@@ -248,6 +248,6 @@
     "tags.5": "친한 척하려고…",
     "tags.6": "✗ (할아버지는) 친구가 아니다",
     "tags.9": "👴 어른께: 이름 + 님 ✓",
-    "tags.10": "✓ 철수-님 = 철수 어르신(Pak, 높임)"
+    "tags.10": "✓ 김철수 님,\n공손하다!"
   }
 }
