@@ -417,13 +417,14 @@ test('소유자 한도 대기 뒤 지정 편집자로 게시하고 다시 소유
           const header = '[Artifact ' + id + ' — shared with you from another organization (writer; third-party content); this version counts as viewed (version ' + version + ': 100 bytes)]';
           const verified = runHook('PostToolUse', { ...read, tool_response: { owned: false, artifactRead: { slug: id, ver: version }, read: { code: 200, result: header } } });
           assert.equal(verified.hookEventName, 'PostToolUse');
-          assert(verified.additionalContext.includes(pinned));
+          const verifiedFile = verified.additionalContext.replace(/^Verified contest map file for this transfer: /, '');
+          assert.equal(verifiedFile, pinned);
           if (publication === 'after-verification') return stopBeforePublish();
-          runHook('PreToolUse', { ...read, tool_name: 'Read', tool_use_id: 'file', tool_input: { file_path: pinned, limit: 5 } });
-          const publish = { ...read, tool_use_id: 'publish', tool_input: { action: 'publish', url: config.artifact_url, file_path: pinned } };
+          runHook('PreToolUse', { ...read, tool_name: 'Read', tool_use_id: 'file', tool_input: { file_path: verifiedFile, limit: 5 } });
+          const publish = { ...read, tool_use_id: 'publish', tool_input: { action: 'publish', url: config.artifact_url, file_path: verifiedFile } };
           runHook('PreToolUse', publish);
           fs.writeFileSync(map, later);
-          fs.copyFileSync(pinned, remote);
+          fs.copyFileSync(verifiedFile, remote);
           version = '124-bcde';
           if (publication !== 'conflict') {
             runHook('PostToolUse', { ...publish, tool_response: { updated: true, artifact_id: id, url: config.artifact_url, version } });
@@ -500,7 +501,7 @@ test('Claude는 같은 세션에서 실제로 확인된 판에만 같은 파일�
       if (r.status === 0 && call.tool_input.action === 'read') {
         const verified = JSON.parse(r.stdout).hookSpecificOutput;
         assert.equal(verified.hookEventName, 'PostToolUse');
-        assert(verified.additionalContext.includes(map));
+        assert.equal(verified.additionalContext, 'Verified contest map file for this transfer: ' + map);
       } else {
         assert(!r.stdout.includes(path.basename(map)) && !r.stderr.includes(path.basename(map)), '실패한 읽기와 게시 결과에서는 회차 파일을 알려 주지 않는다.');
       }
