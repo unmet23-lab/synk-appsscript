@@ -2,38 +2,55 @@
   "판": [
     {
       "계정": "pulse-youtube",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-01T08:00+09:00",
       "지문": "101d054b9c312bdb0a2017358e8e7acd0ac96cc23fc36bab331d82ded7c257a0",
       "게시글지문": "9920b53a759b3a8d7e0c20473b6fdba85a347291f030120fbf258009abbd4638",
       "방법": "ego",
       "게시물ID": "tWUAwADZ1oA",
-      "주소": "https://youtube.com/shorts/tWUAwADZ1oA",
-      "확인": "11-30 20시대 스튜디오 쇼츠 목록 맨 위 줄 「예약됨 · 2026. 12. 1. 예약 날짜」, 아동용 아님 · 변경/합성 예 · 영어",
+      "주소": "https://www.youtube.com/shorts/tWUAwADZ1oA",
+      "확인": "12-01 08:03 로그인 없이 받은 쪽에서 isPrivate false · isUnlisted false · playabilityStatus OK · 공개 시각 08:00:18, oEmbed 200",
       "승인": "유호님 11-30 「이대로 올리기」(12-01 08:00 네 곳 게시 — 결정 표 11-30)",
-      "기록시각": "2026-11-30T11:02:26.572Z"
+      "기록시각": "2026-11-30T23:03:26.488Z"
     },
     {
       "계정": "yuho-linkedin-primary",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-01T08:00+09:00",
       "지문": "101d054b9c312bdb0a2017358e8e7acd0ac96cc23fc36bab331d82ded7c257a0",
       "게시글지문": "31d4a4bc0f11b46d54546a76a58726d72ec815c74b3ccfc02757369433257f43",
       "방법": "ego",
-      "확인": "11-30 19:59 링크드인 예약 목록 「예약함(1) 게시: 화, 2026년 12월 1일 오전 8:00 · Same actor. Same three words. Five rounds of client feedback.」",
+      "확인": "12-01 08:04 최근 활동 맨 위 글 머리 「Same actor. Same three words. Five rounds of client feedback.」 · 2분 전 · urn:li:activity:7533304135824367616",
       "승인": "유호님 11-30 「이대로 올리기」(12-01 08:00 네 곳 게시 — 결정 표 11-30)",
-      "기록시각": "2026-11-30T11:02:30.375Z"
+      "기록시각": "2026-11-30T23:03:26.755Z",
+      "게시물ID": "7533304135824367616",
+      "주소": "https://www.linkedin.com/feed/update/urn:li:activity:7533304135824367616/"
     },
     {
       "계정": "yuhobuilds-x",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-01T08:00+09:00",
       "지문": "101d054b9c312bdb0a2017358e8e7acd0ac96cc23fc36bab331d82ded7c257a0",
       "게시글지문": "a1f0ddae8d49d04121e140652598e2f00f1937c7871953b8dae2de2b45bcacb1",
       "방법": "ego",
-      "확인": "11-30 20:01 X 예약 목록 「Will send on Tue, Dec 1, 2026 at 8:00 AM We gave an actor five rounds of client feedback…」, 영상 · Made with AI 켬. 타래 둘째 · 셋째 글은 12-01 08:00 뒤에 단다",
+      "확인": "12-01 08:00:03 첫 글 공개(프로필에서 읽음). 타래 답글 둘: https://x.com/synk_pulse/status/2127538632429121608 (08:01:52, 그림 한 장 · Made with AI 켬) · https://x.com/synk_pulse/status/2127538770803294403 (08:02:25), with_replies에서 한 번씩 읽음",
       "승인": "유호님 11-30 「이대로 올리기」(12-01 08:00 네 곳 게시 — 결정 표 11-30)",
-      "기록시각": "2026-11-30T11:02:34.183Z"
+      "기록시각": "2026-11-30T23:03:26.674Z",
+      "게시물ID": "2127538176080167391",
+      "주소": "https://x.com/synk_pulse/status/2127538176080167391"
+    },
+    {
+      "계정": "pulse-instagram",
+      "상태": "게시됨",
+      "시각": "2026-12-01T08:00+09:00",
+      "지문": "101d054b9c312bdb0a2017358e8e7acd0ac96cc23fc36bab331d82ded7c257a0",
+      "게시글지문": "18505d46de0a64d890bae72ece6169dc8a275b0b66b7fe4accebda998ca3dee8",
+      "방법": "ego",
+      "게시물ID": "DgYiNx2hKmx",
+      "주소": "https://www.instagram.com/synkpulse/reel/DgYiNx2hKmx/",
+      "확인": "12-01 08:00:02 Share, 「Your reel has been shared」, 프로필 게시물 4 → 5 · 맨 위 릴스의 글이 원고와 같음, Add AI label 켬 · 다른 공유 스위치 꺼짐",
+      "승인": "유호님 11-30 「이대로 올리기」(12-01 08:00 네 곳 게시 — 결정 표 11-30)",
+      "기록시각": "2026-11-30T23:03:26.566Z"
     }
   ]
 }
