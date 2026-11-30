@@ -912,7 +912,7 @@ test('11-30 PC 앱 창에 초점이 없으면 내 차례를 읽지 않아 「못
   // 사무실 밖 화면에서 본다 — 사무실에서는 일정의 focus 처리(waSyncMine)도 그려서 이 고침과 가를 수 없다. 메뉴 수가 같은 그리기로 바뀐다.
   const paint=f.context.workspaceTurnPaint;let paints=0;f.context.workspaceTurnPaint=()=>{paints++;};f.state.tab='settings';
   focus();
-  assert.equal(paints,1,'창에 돌아오면 응답을 기다리지 않고 한 번 그린다');assert.equal(f.run('wsWaitText()'),'잠시만 기다려 주세요.');
+  assert.equal(paints,1,'창에 돌아오면 응답을 기다리지 않고 한 번 그린다');assert.equal(f.run("wsWaitText(['clients'])"),'잠시만 기다려 주세요.');
   // 숨김에서 다시 보일 때도 같다 — 초점이 먼저 와 focus 처리기가 건너뛰었거나 초점을 지닌 채 숨김만 풀린 때(검수 follow A1).
   for(const {handler} of f.handlers.filter(row=>row.type==='visibilitychange'))handler({type:'visibilitychange'});
   assert.equal(paints,2,'다시 보이면 응답을 기다리지 않고 한 번 그린다');
@@ -942,6 +942,16 @@ test('11-30 창 밖에서는 받은 목록을 그대로 두고, 브라우저(PC 
   assert.equal(shown.clientReads().length,1,'다시 확인을 기다리지 않으면 초점 없이도 읽는다');
   shown.f.run("workspaceInbox.room=''");
   assert.match(shown.f.run('wsDetailEmptyHtml(workspaceTurnModel())'),/<h2[^>]*>내 차례를 확인하고 있어요<\/h2><p class="ws-d-lead">잠시만 기다려 주세요\.<\/p>/,'읽는 중에는 원래 말 그대로');
+});
+test('11-30 쉬는 동안에도 확인 중인 무리가 메신저뿐이면 기다리면 오니 「잠시만 기다려 주세요」를 보인다(검수 follow F1)',()=>{
+  const {f}=awayFixture();
+  // 메신저만 첫 읽기 중이고 나머지 무리는 받아 두었다. 메신저는 쉬지 않고 읽으니 창을 누르지 않아도 온다.
+  f.run("wsTurnIdentity();workspaceTurn.clients.data={items:[]};workspaceTurn.clients.status='ready';workspaceTurn.messenger.data=null;workspaceTurn.messenger.status='loading';wa.mine={companies:[],items:[]};workspaceInbox.room=''");
+  assert.deepEqual(plain(f.run('wsTurnState(workspaceTurnModel()).loading')),['messenger']);
+  assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel())'),/<h2[^>]*>내 차례를 확인하고 있어요<\/h2><p class="ws-d-lead">잠시만 기다려 주세요\.<\/p>/);
+  // 쉬는 무리가 하나라도 확인 중이면 창을 누르라고 한다.
+  f.run("workspaceTurn.clients.data=null;workspaceTurn.clients.status='idle'");
+  assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel())'),/<h2[^>]*>내 차례를 아직 불러오지 않았어요<\/h2><p class="ws-d-lead">이 창을 한 번 누르면 불러와요\.<\/p>/);
 });
 test('11-30 일정도 다시 확인을 기다리는 동안 저절로 읽지 않아 받은 일정을 비우지 않고, 사람이 누른 읽기와 기다림이 풀린 뒤에는 읽는다(검수 -2 F1)',async()=>{
   const {f,setHeld}=awayFixture();
