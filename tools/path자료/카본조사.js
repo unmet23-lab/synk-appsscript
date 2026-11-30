@@ -12,8 +12,9 @@
  * 카본조사_보낸목록.jsonl. 지시문은 tools/path자료/지시문/<갈래>.md에 지금 앱 값(현재자료.mjs)을 넣어 채운다.
  * Gemini 줄은 SYNK_PATH_GEMINI_LINE(기본 d = synk.yuh). 카본 딥리서치는 몇 시간 돌아서, 수요 스캔의 a 줄(77yuhbs)과 같은 계정을 쓰면
  * 새벽 네 편이 그 계정의 도는 대화 넷을 채워 수요 스캔 08 · 20 회차를 막는다(11-30). 도는 대화는 계정마다 세고, 같은 계정이면 수요 스캔 보낸목록과 함께 센다.
- * 카본 사고 수준은 SYNK_PATH_GEMINI_LEVEL(기본 보통). 11-29 밤 「높음」 세 편(계정 둘)은 모두 「조사 시작 중」에서 몇 시간 멈췄고,
- * 11-30 03:33 「보통」 한 편은 10분 만에 연구 제목이 붙고 글이 늘었다.
+ * 사고 수준은 SYNK_PATH_GEMINI_LEVEL(기본 「기본」 — 건드리지 않음), 모델은 SYNK_PATH_GEMINI_MODEL(기본은 수요 스캔 기본설정의 Neon).
+ * 11-29 밤 카본 「높음」 세 편은 「조사 시작 중」에서 멈췄고, 11-30 아침까지 되던 카본 「보통」은 05:39부터 오류 답만 남겼다.
+ * 12-01 시험에서 모드 메뉴의 새 모델 「심층 분석 4 Neon」은 사고 수준을 건드리지 않을 때만 연구 계획이 나왔고, 「보통」을 고르면 오류 답이었다.
  * 끝 코드는 카본조사.js와 같다(0 됨 · 1 오류 · 2 쓰는 법 · 3 막힘 · 4 아직 · 5 차례 바쁨).
  */
 const path = require('node:path');
@@ -32,7 +33,7 @@ function PATH설정(갈래, 현재자료) {
   return {
     이름: `PATH ${갈래} 조사`, 머리: 'pathcarbon', 공간: 'synk-path-carbon-p7', 뿌리,
     틀경로: path.join(__dirname, '지시문', `${갈래}.md`), 회차시, 기간시간: 12,
-    줄: process.env.SYNK_PATH_GEMINI_LINE || 'd', 수준: process.env.SYNK_PATH_GEMINI_LEVEL || '보통', 값: { 현재자료 }, 함께셀목록: () => [수요보낸목록()],
+    줄: process.env.SYNK_PATH_GEMINI_LINE || 'd', 수준: process.env.SYNK_PATH_GEMINI_LEVEL || '기본', ...(process.env.SYNK_PATH_GEMINI_MODEL ? { 모델: process.env.SYNK_PATH_GEMINI_MODEL } : {}), 값: { 현재자료 }, 함께셀목록: () => [수요보낸목록()],
   };
 }
 

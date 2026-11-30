@@ -64,3 +64,25 @@ test('도는 대화 — 같은 계정이면 다른 갈래의 보낸목록까지 
   assert.equal(카.보내도되나(내, '2026-11-28', '소식-05', 'acct-a', 지금, [남]).된다, false, '수요 스캔 둘 + PATH 둘 = 넷');
   assert.equal(카.보내도되나(내, '2026-11-28', '소식-05', 'acct-b', 지금, [남]).된다, true, '다른 계정은 세지 않는다');
 });
+
+test('딥리서치 모델 · 수준 기본값 — Neon, 사고 수준은 건드리지 않음(12-01)', { skip: !설정있음 && '카본조사.js에 갈래 설정이 아직 없다' }, () => {
+  const 앞 = { 수준: process.env.SYNK_PATH_GEMINI_LEVEL, 모델: process.env.SYNK_PATH_GEMINI_MODEL };
+  delete process.env.SYNK_PATH_GEMINI_LEVEL; delete process.env.SYNK_PATH_GEMINI_MODEL;
+  try {
+    assert.equal(카.기본설정.모델, 'Neon');
+    assert.equal(카.기본설정.수준, '기본');
+    const 설 = 감.PATH설정('소식', '값');
+    assert.equal(설.수준, '기본');
+    assert.equal(설.모델, undefined, 'PATH는 수요 스캔 기본 모델을 따른다');
+    카.설정쓰기(설);
+    try {
+      const JOB = 카.보내기일감({ 날짜: '2026-12-01', 회차: '소식-05', 계정: '시험', u: 4, 지시문: '한 줄', 표시: 'C:/시험/표시.json' });
+      assert.equal(JOB.model, 'Neon');
+      assert.equal(JOB.level, '기본');
+    } finally { 카.설정쓰기(null); }
+    process.env.SYNK_PATH_GEMINI_MODEL = '카본';
+    assert.equal(감.PATH설정('소식', '값').모델, '카본', '환경 변수로 모델을 바꿀 수 있다');
+  } finally {
+    for (const [k, v] of [['SYNK_PATH_GEMINI_LEVEL', 앞.수준], ['SYNK_PATH_GEMINI_MODEL', 앞.모델]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
