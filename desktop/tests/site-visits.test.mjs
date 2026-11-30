@@ -393,7 +393,7 @@ test('shows a confirmed contract and unknown stages for the selected inquiry coh
   assert.match(JSON.stringify(funnel.more),/계약/);
   const waiting = siteVisitsView(ok(summary({영업:{상태:'권한 필요'}})), NOW).rows.find(r=>r.key==='funnel');
   assert.doesNotMatch(waiting.val,/0건/);
-  assert.match(JSON.stringify(waiting),/권한|관리자/);
+  assert.deepEqual(waiting.more, [['say', '같은 관리 계정의 Workspace 연결이 필요합니다.']]);
 });
 test('official Google AI impressions stay readable when the general search report is unavailable', () => {
   const view=siteVisitsView(ok(summary({검색:{구글:{상태:'못 읽음'},네이버:{상태:'등록 전'},
@@ -409,10 +409,27 @@ test('keeps unclassified receipts out of confirmed counts and labels incomplete 
     직접접수기간:'미연결', 직접접수보존경계일:'2026-09-01', 일부원천:true, 집계범위:'일부', 채널별:[], 용도확인대기:7};
   const get = sale => siteVisitsView(ok(summary({영업:sale})), NOW).rows.find(r => r.key === 'funnel');
   const partial = get(base);
-  assert.doesNotMatch(partial.val, /7/);
-  assert.match(JSON.stringify(partial), /7건/);
-  assert.match(JSON.stringify(partial), /일부|미연결/);
-  assert.doesNotMatch(JSON.stringify(partial), /기간 내 접수된 문의가 없습니다/);
+  assert.equal(partial.val, '확인 0건');
+  assert.equal(partial.mid, '일부 원천 · 기간 일부');
+  assert.ok(partial.more.some(([, body]) => body === '확인된 영업 문의가 없습니다.'));
+  assert.ok(partial.more.some(([, body]) => body === '용도 확인 대기 7건은 영업 합계에서 제외되었습니다.'));
+  assert.ok(partial.more.some(([, body]) => body.includes('직접접수 미연결')));
   assert.ok(get({상태:'권한 필요'}).unread);
   assert.ok(get({상태:'됨'}).unread);
+  assert.deepEqual(get({상태:'미연결'}).more, [['say', '영업 원천이 연결되지 않았습니다.']]);
+  assert.deepEqual(get({상태:'못 읽음'}).more, [['say', '영업 원천을 읽지 못했습니다.']]);
+});
+
+test('channel rows keep each stage readable when its count includes unknown outcomes', () => {
+  const counted = { 채널: '구글', 문의: 2, 상담: 1, 상담미확인: 0, 계약: 0, 계약미확인: 0 };
+  const missing = { ...counted, 채널: '네이버', 상담미확인: 1, 계약미확인: 1 };
+  const sale = { 상태: '됨', 일부원천: false, 집계범위: '전체', 양식상태: '됨',
+    직접접수기간: '전체', 직접접수보관일: 90, 채널별: [counted, missing] };
+  const row = siteVisitsView(ok(summary({ 영업: sale })), NOW).rows.find(r => r.key === 'funnel');
+  assert.equal(row.val, '확인 4건');
+  assert.deepEqual(row.more.slice(0, 3), [
+    ['row', '구글', '상담 1건 · 계약 0건', '확인 2건', ''],
+    ['say', '네이버 · 확인 2건'],
+    ['note', '문의 확인 2건 · 상담 확인 1건(미확인 1건) · 계약 확인 0건(미확인 1건)'],
+  ]);
 });
