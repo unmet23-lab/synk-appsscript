@@ -164,12 +164,12 @@ try{
   check('a card whose class moved out of the chosen branch keeps its own board (Fable F4)',f4.branch==='all'&&f4.board&&f4.card,f4);
   // ── 주간 안부(2조각): 안부 스위치를 켜고 지어낸 학생 여섯이 학생 경로로 동의 · 답한 뒤 다시 읽는다. 끝나면 끄고 다시 읽어 뒤의 확인을 그대로 둔다 ──
   careOn=true;
-  // 약속 v1.3: 동의 · 거두기는 학생 화면이 읽은 동의 판(consentRevision)을 함께 보내고, 안부는 요청 번호 없이 (학생, 주)로 덮어쓴다.
+  // 약속 v1.4: 모든 쓰기는 학생 화면이 읽은 동의 판(consentRevision)을, 안부는 이번 주 답의 판(baseRevision)도 함께 보낸다.
   const careApi=(s,body)=>api(s.key,s.classId,'/api/learner/care',body);
-  const withRevision=async(s,body)=>careApi(s,{...body,consentRevision:(await careApi(s)).consentRevision});
+  const withRevision=async(s,body)=>{const now=await careApi(s);return careApi(s,{...body,consentRevision:now.consentRevision,...(body.action==='checkin'?{baseRevision:now.answer?.revision??0}:{})});};
   const agree=(s,scopes=['checkin'])=>withRevision(s,{action:'consent',scopes,textVersion:'care-v1',under18:false,guardianAck:false});
   const thisWeek=(await careApi(K.간바)).week;
-  const answer=(s,study,money,mind=null)=>careApi(s,{action:'checkin',week:thisWeek,study,money,mind,lang:'mn'});
+  const answer=(s,study,money,mind=null)=>withRevision(s,{action:'checkin',week:thisWeek,study,money,mind,lang:'mn'});
   await agree(K.간바);await answer(K.간바,'mid','hard');
   await agree(K.오유나,['checkin','mind']);await answer(K.오유나,'good','mid','hard');
   await agree(K.바트);await answer(K.바트,'good','good');
