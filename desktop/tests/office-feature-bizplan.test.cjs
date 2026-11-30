@@ -158,7 +158,7 @@ test('흐름: 넣기 → 읽기 → 고르기 → 같이 쓰기 → 새 파일 �
   assert.equal(s.submitted[0].feature,'bizplan');
   const progress=[];
   const receipt=await s.features.run(spec(s),{...hooks(),progress:p=>progress.push(p)},{turn:turnWith()});
-  assert.equal(receipt.summary,'사업계획서에서 고칠 곳 3곳을 찾았습니다. 심사 결과는 ○ 0 · △ 6 · ✕ 0입니다.');
+  assert.equal(receipt.summary,'사업계획서에서 고칠 곳 3곳을 찾았습니다. 심사 결과는 ○ 0 · △ 7 · ✕ 0입니다.');
   const snap=await s.features.snapshot(s.a,{feature:'bizplan',departmentId:s.dept.id});
   assert.equal(snap.ok,true);
   assert.equal(snap.read.status,'ok');
@@ -755,7 +755,7 @@ test('심사(설계 14.3): 읽은 기록을 먼저 쓰고, 앉은 심사위원�
   };
   const receipt=await s.features.run({...spec(s),provider:'claude'},{...hooks(),progress:p=>progress.push(p)},{turn,providers:['claude','codex']});
   assert.deepEqual(asked,[['claude','opus'],['codex',null],['claude','sonnet']]);
-  assert.match(receipt.summary,/심사 결과는 ✓ 0 · ○ 0 · △ 12 · ✕ 0입니다/,'고른 표시 방식으로 쓴다');
+  assert.match(receipt.summary,/심사 결과는 ✓ 0 · ○ 0 · △ 14 · ✕ 0입니다/,'고른 표시 방식으로 쓴다');
   assert.equal(progress.at(-1).total,progress.at(-1).part,'진행에 심사위원 차례가 든다');
   assert.equal(progress.at(-1).title,'심사 · Sonnet');
   const sn=await snap();
@@ -763,10 +763,10 @@ test('심사(설계 14.3): 읽은 기록을 먼저 쓰고, 앉은 심사위원�
   assert.equal(sn.scores.status,'partial');
   assert.deepEqual(sn.scores.judges.map(j=>[j.id,j.status,j.reason]),[['opus','ok',null],['sol','failed','LIMIT'],['sonnet','ok',null]]);
   assert.equal(sn.scores.judges[0].actualModel,'claude-opus-5-5');
-  assert.deepEqual(sn.scores.sum.tally,{v:0,o:0,t:12,x:0});
+  assert.deepEqual(sn.scores.sum.tally,{v:0,o:0,t:14,x:0});
   assert.equal(sn.scores.sum.weakest.crit,'문제 인식','합이 같으면 앞선 항목');
   assert.deepEqual(sn.scores.rubric[2],{crit:'신뢰성',x:'숫자와 주장에 근거가 없다',t:'근거가 일부에만 있다',o:'모든 숫자에 출처나 셈이 있다',v:'출처가 공공 자료나 직접 잰 기록이다'},'채점표를 함께 건넨다');
-  assert.deepEqual(sn.scores.criteria,['문제 인식','현실성','신뢰성','시장성','수익 구조','팀 역량']);
+  assert.deepEqual(sn.scores.criteria,['문제 인식','현실성','신뢰성','시장성','수익 구조','팀 역량','읽기 쉬움'],'일곱째는 읽기 쉬움이다(설계 14.8)');
   // 다시 심사: 고른 고침을 넣은 판으로, 앞 점수와 바뀐 문단을 건넨다
   const fix=sn.read.notes.find(n=>n.fix);
   await call('choose',{key:fix.key,kind:'fix'});
@@ -1197,7 +1197,7 @@ test('GPT 검수 GA3 · GA4: 업무 답의 표시 방식은 끝날 때 다시 �
     if(schema.properties.scores)assert.deepEqual(await call('setting',{name:'marks',value:4}),{ok:true});
     return turnWith()(p,schema);
   }});
-  assert.match(receipt.summary,/심사 결과는 ✓ 0 · ○ 0 · △ 6 · ✕ 0입니다/);
+  assert.match(receipt.summary,/심사 결과는 ✓ 0 · ○ 0 · △ 7 · ✕ 0입니다/);
   // 손으로 고친 목록 파일: __proto__ · toString 같은 이름은 버리고 제 이름의 설정은 그대로 읽는다
   const listFile=path.join(s.userData,'Office',s.member,'features','bizplan',s.dept.id,'list.json');
   const raw=JSON.parse(await fs.readFile(listFile,'utf8'));
@@ -1217,8 +1217,9 @@ test('GPT 검수 2회차 GA1: 붙여 넣은 공고 기준은 기본 항목과 �
   const turn=async(p,schema)=>{if(schema.properties.scores){prompts.push(p);return scoreAnswer(schema);}if(schema.properties.notes)return answers.notes;return {items:[]};};
   await s.features.run({...spec(s),id:ID(1)},hooks(),{providers:['codex'],turn});
   const sn=await snapOf(s);
-  assert.deepEqual(sn.scores.criteria,six);
-  assert.deepEqual(sn.scores.rubric.map(r=>r.o),six.map(()=>'이 항목은 됐다'),'기록이 쓴 채점표를 화면에 건넨다');
+  // 붙여 넣은 기준 끝에 솔리오가 「읽기 쉬움」 하나를 더한다. 더한 항목만 그 채점표를 쓴다(설계 14.8)
+  assert.deepEqual(sn.scores.criteria,[...six,'읽기 쉬움']);
+  assert.deepEqual(sn.scores.rubric.map(r=>r.o),[...six.map(()=>'이 항목은 됐다'),'제목만 훑어도 줄거리가 이어지고 같은 숫자가 되풀이되지 않는다'],'기록이 쓴 채점표를 화면에 건넨다');
   assert.match(prompts[0],/"crit":"문제 인식","x":"심사에 꼭 필요한 것이 없다"/);
   const fix=sn.read.notes.find(n=>n.fix);
   await call('choose',{key:fix.key,kind:'fix'});
@@ -1248,19 +1249,30 @@ test('GPT 검수 2회차 GA1: 붙여 넣은 공고 기준은 기본 항목과 �
 });
 
 /* ── 짓기(설계 14.4 「짓기의 약속」) ── */
-// 쪽마다 빈 칸. 요약본은 part가 기승전결, 제출본은 쪽 번호
+// 쪽마다 빈 칸. 요약본은 part가 요 · 기승전결, 제출본은 쪽 번호(요약 쪽은 0).
+// fill의 차례 번호는 기 · 승 · 전 · 결(제출본은 그 차례의 쪽)에서 0부터 세고, 요약 쪽은 -1이다(설계 14.8)
 const composeAnswer=(schema,fill=()=>({}))=>{
   const part=schema.properties.pages.items.properties.part,n=schema.properties.pages.minItems;
   const blank=p=>({part:p,title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[]});
   const pages=(part.enum||Array.from({length:n},(_,i)=>i+1)).map(blank);
-  return {intro:'계획서를 쪽마다 한 가지 이야기로 나눴습니다.',pages:pages.map((p,i)=>({...p,...fill(i)}))};
+  const briefAt=pages.findIndex(p=>p.part==='요'||p.part===0);
+  return {intro:'계획서를 쪽마다 한 가지 이야기로 나눴습니다.',pages:pages.map((p,i)=>({...p,...fill(i===briefAt?-1:briefAt>=0&&i>briefAt?i-1:i)}))};
 };
+// 읽기 검수 차례(설계 14.8)의 기본 답: 고친 쪽 없음
+const qaNone=()=>({pages:[],left:[]});
+// 요약 쪽을 뺀 쪽들. 앞 시험의 쪽 차례(기 · 승 · 전 · 결, 제출본의 장)를 그대로 본다
+const bodyPages=c=>c.pages.filter(p=>!p.brief);
 const planCite=(field,n,quote)=>({field,kind:'plan',n,quote});
 const fill=i=>i===0?{head:'단골 손님 300명이 매달 다시 삽니다.',cites:[planCite('head',2,'단골 손님 300명이 매달 다시 삽니다')],why:['300명을 첫 줄에 세웠어요.','4,200명이라고는 쓰지 않았어요.']}
   :i===1?{head:'손님 4,200명이 기다립니다.',nums:[{value:'112명',label:'10월에 다시 산 손님',calc:{a:'',op:'',b:''}}],cites:[planCite('head',2,'단골 손님 300명이 매달 다시 삽니다'),{field:'nums.0',kind:'data',n:1,quote:'10월,112명'}]}
   :i===3?{nums:[{value:'5억 원',label:'3년 뒤 매출 목표',calc:{a:'',op:'',b:''}}],cites:[planCite('nums.0',5,'3년 뒤 매출 5억 원을 목표로')],gaps:[{label:'첫해 손님 수',hint:'첫해에 몇 명을 만날지 한 줄을 넣으면 채워집니다.'}]}:{};
-const composeTurn=(fn=schema=>composeAnswer(schema,fill),seen=[])=>async(prompt,schema,opts)=>{
-  if(schema.properties.pages){seen.push({prompt,schema,opts});return fn(schema);}
+// seen에는 짓기 차례만 적는다. 읽기 검수 차례(left 칸이 있음)는 qa가, 제출본의 요약 쪽 차례(쪽 번호 0)는 seenMore에 적는다
+const composeTurn=(fn=schema=>composeAnswer(schema,fill),seen=[],qa=qaNone,seenMore=[])=>async(prompt,schema,opts)=>{
+  if(schema.properties.left){seenMore.push({qa:true,prompt,schema,opts});return qa(schema,prompt);}
+  if(schema.properties.pages){
+    const en=schema.properties.pages.items.properties.part.enum;
+    (en&&en.length===1&&en[0]===0?seenMore:seen).push({prompt,schema,opts});return fn(schema);
+  }
   return turnWith()(prompt,schema);
 };
 
@@ -1277,14 +1289,17 @@ test('짓기: 고른 직원의 회사로만 내고, 확인을 거친 판을 comp
   const seen=[];
   const r=await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(undefined,seen)});
   // 이 답의 「전」 쪽은 비어 있어 업무 답이 알린다(GPT 검수 GA4)
-  assert.equal(r.summary,'계획서를 네 쪽으로 만들었습니다. 03쪽은 근거를 찾은 글이 없어 비었습니다.');
+  // 요약 쪽(01)과 「전」 쪽(04)이 비었다. 읽기 검수는 요약 쪽이 빈 것을 흠으로 잰다(설계 14.8)
+  assert.equal(r.summary,'계획서를 요약과 네 쪽으로 만들었습니다. 01 · 04쪽은 근거를 찾은 글이 없어 비었습니다. 읽기 검수에서 흠 1곳 가운데 0곳을 고쳤습니다.');
   assert.equal(r.alert,true);
   assert.equal(seen[0].opts.provider,'codex');
   assert.match(seen[0].prompt,/셈하지 않는다/);
   assert.match(seen[0].prompt,/"name":"영수증.csv"/);
   const c=(await snapOf(s)).compose;
   assert.deepEqual([c.seq,c.use,c.calc,c.stale],[1,'summary',false,false]);
-  assert.deepEqual(c.pages.map(p=>p.part),['기','승','전','결']);
+  assert.deepEqual(c.pages.map(p=>p.part),['요','기','승','전','결']);
+  assert.deepEqual([c.pages[0].brief,c.pages[0].empty,c.reading.before,c.reading.left.map(x=>x.text)],[true,true,1,['첫 쪽 요약의 「무엇을 하는 사업인가」에 답이 없습니다.']],'빈 요약 쪽은 남은 흠으로 알린다');
+  c.pages=bodyPages(c);
   assert.equal(c.pages[0].head,'단골 손님 300명이 매달 다시 삽니다.');
   assert.deepEqual(c.pages[0].why,['300명을 첫 줄에 세웠어요.'],'쪽에 없는 4,200은 까닭에도 못 쓴다');
   assert.equal(c.pages[1].head,'','인용에 없는 4,200명');
@@ -1301,7 +1316,7 @@ test('짓기: 고른 직원의 회사로만 내고, 확인을 거친 판을 comp
   await s.features.run({...spec(s),id:ID(3),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(undefined,seen2)});
   assert.match(seen2[0].prompt,/10월에 다시 산 손님은 112명입니다/);
   const c2=(await snapOf(s)).compose;
-  assert.deepEqual([c2.seq,c2.stale,c2.pages[0].head],[2,false,'']);
+  assert.deepEqual([c2.seq,c2.stale,bodyPages(c2)[0].head],[2,false,'']);
 });
 
 test('짓기: 쪽 수가 틀린 답 · 한도는 판을 남기지 않아 앞 판이 그대로 보이고, 기록 지우기는 지은 판도 지운다', async () => {
@@ -1334,13 +1349,14 @@ test('짓기 설정: 제출본은 읽은 묶음마다 한 쪽에 묶음 제목, 
   const sub=schema=>composeAnswer(schema,i=>i===1?{body:['3년 뒤 매출 5억 원을 목표로 합니다.'],nums:[{value:'4억 7천만 원',label:'목표와 지금 매출의 차이',calc:{a:'5억 원',op:'-',b:'3천만 원'}}],
     cites:[planCite('body.0',5,'3년 뒤 매출 5억 원을 목표로'),planCite('nums.0',5,'3년 뒤 매출 5억 원을 목표로')]}:{});
   const r=await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(sub,seen)});
-  assert.equal(r.summary,'제출본 2쪽을 만들었습니다. 01쪽은 근거를 찾은 글이 없어 비었습니다.');
+  assert.equal(r.summary,'제출본을 요약과 2쪽으로 만들었습니다. 01 · 02쪽은 근거를 찾은 글이 없어 비었습니다. 읽기 검수에서 흠 1곳 가운데 0곳을 고쳤습니다.');
   assert.match(seen[0].prompt,/제출본이다/);
   assert.deepEqual(seen[0].schema.properties.pages.items.properties.nums.items.properties.calc.properties.op.enum,['','+','-','×','÷','%']);
   const c=(await snapOf(s)).compose;
-  assert.deepEqual(c.pages.map(p=>p.title),['지금까지 한 일','3년 뒤']);
-  assert.deepEqual(c.pages[1].body,['3년 뒤 매출 5억 원을 목표로 합니다.']);
-  assert.deepEqual(c.pages[1].nums,[],'인용에 없는 3천만 원으로 셈한 값은 버린다');
+  // 제출본도 첫 쪽이 요약 쪽이다(쪽 번호 0). 계획서 전체를 건넨 차례 하나로 따로 짓는다(설계 14.8)
+  assert.deepEqual(c.pages.map(p=>[p.part,p.title,!!p.brief]),[[0,'한눈에 보기',true],[1,'지금까지 한 일',false],[2,'3년 뒤',false]]);
+  assert.deepEqual(bodyPages(c)[1].body,['3년 뒤 매출 5억 원을 목표로 합니다.']);
+  assert.deepEqual(bodyPages(c)[1].nums,[],'인용에 없는 3천만 원으로 셈한 값은 버린다');
   assert.deepEqual([c.use,c.calc],['submit',true]);
 });
 
@@ -1355,7 +1371,7 @@ test('GPT 검수(짓기) GA1 · GA4 · GA5: 「그대로 두기」한 어긋남�
   const seen=[];
   await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(undefined,seen)});
   assert.doesNotMatch(seen[0].prompt,/10월,112명/);
-  assert.deepEqual((await snapOf(s)).compose.pages[1].nums,[],'두기로 한 자료 줄의 112명은 쓸 수 없다');
+  assert.deepEqual(bodyPages((await snapOf(s)).compose)[1].nums,[],'두기로 한 자료 줄의 112명은 쓸 수 없다');
   // GA4: 모든 쪽에서 근거를 찾은 글이 없으면 판을 남기지 않는다
   const empty=await s.features.run({...spec(s),id:ID(3),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn(schema=>composeAnswer(schema,()=>({head:'근거 없는 큰 줄 4,200명'})))});
   assert.deepEqual([empty.summary,empty.alert],['계획서를 짓지 못했습니다. 근거를 찾은 글이 없었습니다. 다시 만들어 주세요.',true]);
@@ -1365,7 +1381,7 @@ test('GPT 검수(짓기) GA1 · GA4 · GA5: 「그대로 두기」한 어긋남�
   const readId=(await snapOf(s)).read.id;
   for(let k=0;k<20;k++){const id=`2999123${k%10}T00000${k%10}Z-${String(k).padStart(8,'0')}-1c5d-4c5e-9d7b-1a2b3c4d5e6f`;await fs.writeFile(path.join(dir,id+'.json'),JSON.stringify({id,readId,seq:k+2,at:1,pages:[]}));}
   const r=await s.features.run({...spec(s),id:ID(4),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
-  assert.match(r.summary,/^계획서를 네 쪽으로 만들었습니다/);
+  assert.match(r.summary,/^계획서를 요약과 네 쪽으로 만들었습니다/);
   const names=await fs.readdir(dir);
   assert.equal(names.length,20);
   assert.ok(names.includes(r.ref+'.json'),'방금 쓴 판은 남는다');
@@ -1419,7 +1435,7 @@ async function composed(){
   await s.features.run({...spec(s),id:ID(2),kind:'compose'},hooks(),{providers:['codex'],turn:composeTurn()});
   return {s,call};
 }
-const staff=v=>schema=>({reply:'첫 쪽 큰 줄을 직원 12명으로 바꿨어요.',pages:[{...pageOf(v.pages[0]),head:'직원은 12명이에요.',cites:[{field:'head',kind:'said',n:0,quote:'직원은 12명이에요'}]}]});
+const staff=v=>schema=>({reply:'첫 쪽 큰 줄을 직원 12명으로 바꿨어요.',pages:[{...pageOf(v.pages[1]),head:'직원은 12명이에요.',cites:[{field:'head',kind:'said',n:0,quote:'직원은 12명이에요'}]}]});
 
 test('말로 고치기(4b): 손님 말을 요청 파일에 적어 그 업무 id로 맡기고, 고친 판을 남긴다. 되돌리기는 앞 판을 새 판으로', async () => {
   const {s,call}=await composed();
@@ -1443,23 +1459,23 @@ test('말로 고치기(4b): 손님 말을 요청 파일에 적어 그 업무 id�
   const v2=(await snapOf(s)).compose;
   assert.deepEqual([v2.kind,v2.canUndo,v2.reply,v2.seq],['revise',true,'첫 쪽 큰 줄을 직원 12명으로 바꿨어요.',v1.seq+1]);
   assert.deepEqual(v2.changed,[{part:'기',field:'head'}]);
-  assert.equal(v2.pages[0].head,'직원은 12명이에요.');
-  assert.deepEqual(v2.pages[0].cites.find(c=>c.field==='head'),{field:'head',kind:'said',n:v2.seq,quote:'직원은 12명이에요'},'이번 말의 인용은 새 판 번호로');
+  assert.equal(v2.pages[1].head,'직원은 12명이에요.');
+  assert.deepEqual(v2.pages[1].cites.find(c=>c.field==='head'),{field:'head',kind:'said',n:v2.seq,quote:'직원은 12명이에요'},'이번 말의 인용은 새 판 번호로');
   assert.ok(v2.saidAt[v2.seq]>0);
-  assert.deepEqual(v2.pages.slice(1),v1.pages.slice(1),'보내지 않은 쪽은 그대로');
+  assert.deepEqual(v2.pages.filter((_,i)=>i!==1),v1.pages.filter((_,i)=>i!==1),'보내지 않은 쪽은 그대로');
   // 숫자 확인을 못 넘은 답 글은 본체가 쓴 글로
   s.submitted.length=0;await call('revise',{provider:'codex',id:v2.id,text:'끝 줄을 짧게 해 주세요.'});
-  await s.features.run({...spec(s),id:s.submitted[0].id,kind:'revise'},hooks(),{providers:['codex'],turn:reviseTurn(()=>({reply:'직원 15명, 매출 9억 원으로 바꿨어요.',pages:[{...pageOf(v2.pages[0]),end:'아침을 챙깁니다.'}]}))});
+  await s.features.run({...spec(s),id:s.submitted[0].id,kind:'revise'},hooks(),{providers:['codex'],turn:reviseTurn(()=>({reply:'직원 15명, 매출 9억 원으로 바꿨어요.',pages:[{...pageOf(v2.pages[1]),end:'아침을 챙깁니다.'}]}))});
   const v2b=(await snapOf(s)).compose;
-  assert.deepEqual([v2b.reply,v2b.pages[0].end],['말씀대로 1곳을 고쳤어요. 고친 칸에 「고침」을 달았어요.','아침을 챙깁니다.']);
+  assert.deepEqual([v2b.reply,v2b.pages[1].end],['말씀대로 1곳을 고쳤어요. 고친 칸에 「고침」을 달았어요.','아침을 챙깁니다.']);
   // 되돌리기: 앞 판의 내용을 새 판으로. 화면이 본 판이 지금 판일 때만
   assert.deepEqual(await call('undo',{id:v2.id}),{ok:false,code:'CHANGED'});
   assert.equal((await call('undo',{id:v2b.id})).ok,true);
   const v3=(await snapOf(s)).compose;
-  assert.deepEqual([v3.kind,v3.canUndo,v3.pages[0].head,v3.pages[0].end,v3.reply],['undo',true,'직원은 12명이에요.',v2.pages[0].end,v2.reply]);
+  assert.deepEqual([v3.kind,v3.canUndo,v3.pages[1].head,v3.pages[1].end,v3.reply],['undo',true,'직원은 12명이에요.',v2.pages[1].end,v2.reply]);
   assert.equal((await call('undo',{id:v3.id})).ok,true);
   const v4=(await snapOf(s)).compose;
-  assert.deepEqual([v4.canUndo,v4.pages[0].head],[false,v1.pages[0].head],'첫 판까지 오면 더 되돌리지 않는다');
+  assert.deepEqual([v4.canUndo,v4.pages[1].head],[false,v1.pages[1].head],'첫 판까지 오면 더 되돌리지 않는다');
   assert.deepEqual(await call('undo',{id:v4.id}),{ok:false,code:'NOT_FOUND'});
   // 지은 뒤 회사 자료 내용이 바뀌면 먼저 다시 만들어야 한다(설계 검토 4b P1-3)
   await fs.writeFile(path.join(s.docs,'영수증.csv'),'월,다시 산 손님\n10월,113명\n');
@@ -1488,7 +1504,7 @@ test('말로 고치기(4b) P2-3 · P1-6 · P1-3: 그사이 판이 바뀌면 남�
   const v5=(await snapOf(s)).compose;
   assert.deepEqual([v5.kind,v5.canUndo],['compose',true]);
   assert.equal((await call('undo',{id:v5.id})).ok,true);
-  assert.equal((await snapOf(s)).compose.pages[0].head,'직원은 12명이에요.');
+  assert.equal((await snapOf(s)).compose.pages[1].head,'직원은 12명이에요.');
   // 손님 말 기록은 다시 만든 판과 되돌린 판으로 이어진다(설계 검토 4b P2-2)
   const back=(await snapOf(s)).compose;
   assert.ok(Object.keys(back.saidAt).length>=1);
@@ -1594,8 +1610,8 @@ test('Word로 저장(4c): 지은 판을 원본 옆 새 이름의 .docx로 쓰고
   assert.equal(r.ok,true);
   assert.match(r.name,/^사업계획서_v3_솔리오완성_\d{8}-\d{4}\.docx$/);
   const doc=ox.docxDocument(await fs.readFile(path.join(s.docs,r.name)));
-  assert.ok(doc.paragraphs.some(p=>p.text===v1.pages[0].head),'큰 줄이 실린다');
-  assert.ok(!doc.paragraphs.some(p=>(v1.pages[0].why||[]).includes(p.text)),'까닭은 싣지 않는다');
+  assert.ok(doc.paragraphs.some(p=>p.text===v1.pages[1].head),'큰 줄이 실린다');
+  assert.ok(!doc.paragraphs.some(p=>(v1.pages[1].why||[]).includes(p.text)),'까닭은 싣지 않는다');
   assert.doesNotMatch(doc.xml,/<w:background/);
   assert.deepEqual(await fs.readFile(planPath),planBefore,'원본은 그대로');
   assert.deepEqual((await fs.readdir(s.docs)).filter(n=>n.startsWith('.solio-')),[],'임시 파일은 남지 않는다');

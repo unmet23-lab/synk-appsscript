@@ -157,7 +157,7 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     [['흰 종이', 'white', sc.make?.paper !== 'dark', '제출 양식처럼 흰 바탕에 검은 글'], ['어두운 바탕', 'dark', sc.make?.paper === 'dark', '앱처럼 검은 바탕에 밝은 글. 인쇄하면 바탕이 빠져 글이 거의 보이지 않습니다. 제출용은 흰 종이로 저장해 주세요']],
     'biz-paper', sc, () => { const b = btn('이 바탕으로 저장', 'biz-export', '', 'opt save', !!sc.busy); b.setAttribute('role', 'menuitem'); return [el('hr', 'sep'), b]; });
   const makeMenu = sc => menu('make', sc.make?.use === 'submit' ? '제출본' : '요약본',
-    [['요약본', 'summary', sc.make?.use !== 'submit', '발표 · 첫인상용 네 쪽, 기승전결'], ['제출본', 'submit', sc.make?.use === 'submit', '계획서의 장 차례대로 한 쪽씩']], 'biz-use', sc, () => calcSwitch(sc));
+    [['요약본', 'summary', sc.make?.use !== 'submit', '발표 · 첫인상용. 첫 쪽 요약과 기승전결 네 쪽'], ['제출본', 'submit', sc.make?.use === 'submit', '첫 쪽 요약 뒤에 계획서의 장 차례대로 한 쪽씩']], 'biz-use', sc, () => calcSwitch(sc));
   /* 고칠 곳 끝 화면의 만들기 줄: 한 줄 설명, 설정, 만들기.
      흰 알약은 지금 할 일 하나다. 저장할 고침이 남아 있으면 「저장」이, 저장한 뒤에는 「계획서 만들기」가 흰 알약이다(Opus 대체 화면 검수 F5) */
   const makeGo = sc => !sc.composeLink && !(sc.changes && !sc.saved);
@@ -183,20 +183,34 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     const mk = (node, f) => { if (p.marks.includes(f)) node.append(el('span', 'cp-mark', '고침')); return node; };
     // 항목을 지우기만 한 목록은 고칠 항목이 없다. 쪽 머리에 하나 단다(Opus 대체 화면 검수 4b F3)
     if (['body', 'nums', 'tables', 'gaps'].some(u => p.marks.includes(u) && !p.marks.some(m => m.startsWith(u + '.')))) hd.append(el('span', 'cp-mark', '고침'));
-    if (p.name && p.title && p.title !== p.name) sec.append(mk(el('p', 'cp-title', p.title), 'title'));
+    // 쪽 제목에 실린 숫자의 출처도 제목 끝에 번호를 단다(GPT 검수 r2 GA4)
+    if (p.name && p.title && p.title !== p.name) { const tn = el('p', 'cp-title', p.title); if (p.refMarks?.title) tn.append(el('span', 'cp-ref', p.refMarks.title)); sec.append(mk(tn, 'title')); }
     else if (p.marks.includes('title')) mk(hd, 'title');
     if (p.failed) { sec.append(el('p', 'cp-miss', '이 쪽은 짓지 못했습니다. 다시 만들면 이 쪽도 짓습니다.')); return sec; }
-    if (p.head) sec.append(mk(el('h3', 'cp-head', p.head), 'head'));
-    if (p.lead) sec.append(mk(el('p', 'cp-lead', p.lead), 'lead'));
-    p.body.forEach((b, i) => sec.append(mk(el('p', 'cp-body', b), 'body.' + i)));
+    // 출처(설계 14.8): 받치는 칸 끝에 「[출처 n]」을 단다. 번호는 모델이 판 전체에서 센다
+    const refs = p.refMarks || {};
+    const ref = (node, u) => { if (refs[u]) node.append(el('span', 'cp-ref', refs[u])); return node; };
+    // 요약 쪽은 네 물음이 정해진 차례로 선다: 무엇을 하는 사업인가, 어떻게 돈을 버는가, 왜 우리가 해내는가, 지금까지 검증한 것
+    const ask = u => { if (p.brief && p.labels?.[u]) sec.append(el('p', 'cp-ask', p.labels[u])); };
+    if (p.head || p.lead) ask('head');
+    if (p.head) sec.append(mk(ref(el('h3', 'cp-head', p.head), 'head'), 'head'));
+    if (p.lead) sec.append(mk(ref(el('p', 'cp-lead', p.lead), 'lead'), 'lead'));
+    if (p.brief && p.body.length) {
+      ask('body');
+      const ol = el('ol', 'cp-earn');
+      p.body.forEach((b, i) => ol.append(mk(ref(el('li', '', b), 'body.' + i), 'body.' + i)));
+      sec.append(ol);
+    } else p.body.forEach((b, i) => sec.append(mk(ref(el('p', 'cp-body', b), 'body.' + i), 'body.' + i)));
+    if (p.brief && p.end) { ask('end'); sec.append(mk(ref(el('p', 'cp-body', p.end), 'end'), 'end')); }
     if (p.nums.length) {
+      ask('nums');
       const g = el('div', 'cp-nums');
-      p.nums.forEach((n, i) => { const d = el('div', 'cp-num'); d.append(el('b', '', n.value), mk(el('span', '', n.label), 'nums.' + i)); if (n.calc) d.append(el('small', '', n.calc)); g.append(d); });
+      p.nums.forEach((n, i) => { const d = el('div', 'cp-num'); d.append(el('b', '', n.value), mk(ref(el('span', '', n.label), 'nums.' + i), 'nums.' + i)); if (n.calc) d.append(el('small', '', n.calc)); g.append(d); });
       sec.append(g);
     }
     p.tables.forEach((t, ti) => {
       const w = el('div', 'cp-tw'), tb = el('table', 'cp-table');
-      if (t.caption || p.marks.includes('tables.' + ti)) tb.append(mk(el('caption', '', t.caption), 'tables.' + ti));
+      if (t.caption || refs['tables.' + ti] || p.marks.includes('tables.' + ti)) tb.append(mk(ref(el('caption', '', t.caption), 'tables.' + ti), 'tables.' + ti));
       const head = el('thead'), hr = el('tr');
       for (const c of t.cols) { const th = el('th', '', c); th.scope = 'col'; hr.append(th); }
       head.append(hr);
@@ -210,7 +224,13 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     });
     if (p.empty) sec.append(el('p', 'cp-miss', '이 쪽을 지을 글이 계획서에 없습니다.'));
     p.gaps.forEach((g, i) => { const d = el('div', 'cp-gap'); d.append(mk(el('b', '', `${g.label} · 아직 없음`), 'gaps.' + i)); if (g.hint) d.append(el('span', '', g.hint)); sec.append(d); });
-    if (p.end) sec.append(mk(el('p', 'cp-end', p.end), 'end'));
+    if (p.end && !p.brief) sec.append(mk(ref(el('p', 'cp-end', p.end), 'end'), 'end'));
+    // 이 쪽의 출처. 손님 계획서나 자료에 적힌 글자 그대로다
+    if (p.refs?.length) {
+      const ul = el('ul', 'cp-refs');
+      for (const x of p.refs) { const li = el('li'); li.append(el('b', '', `출처 ${x.n}`), el('span', '', x.text)); ul.append(li); }
+      sec.append(ul);
+    }
     // 근거(설계 검토 bizplan-compose-design 7): 칸마다 단 인용을 쪽 아래에 펼친다
     if (p.srcCount) {
       const b = btn(p.srcOpen ? '근거 접기' : `근거 ${p.srcCount}개 보기`, 'biz-cites', p.key, 'link cp-srcbtn');

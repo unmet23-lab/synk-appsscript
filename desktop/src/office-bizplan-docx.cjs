@@ -1,7 +1,10 @@
 'use strict';
 /* 지은 계획서를 Word(.docx)로 짓는다(사업계획서_설계.md 14.4 「내보내기의 약속(4c)」). 순수 함수다.
-   새 의존성 없이 office-ooxml.cjs의 ZIP 쓰기를 쓴다. 솔리오의 까닭, 근거, 「고침」 표시는 싣지 않는다 */
+   새 의존성 없이 office-ooxml.cjs의 ZIP 쓰기를 쓴다. 솔리오의 까닭, 근거, 「고침」 표시는 싣지 않는다.
+   읽기 좋은 짜임(설계 14.8): 요약 쪽은 네 물음의 이름표와 함께, 출처는 칸 끝의 「[출처 n]」과 끝의 「출처」 쪽으로 싣는다 */
 const ox=require('./office-ooxml.cjs');
+/* 요약 쪽 칸의 이름표(office-bizplan-compose.cjs의 BRIEF_LABELS와 같다) */
+const BRIEF_LABELS={head:'무엇을 하는 사업인가',body:'어떻게 돈을 버는가',end:'왜 우리가 해내는가',nums:'지금까지 검증한 것'};
 
 const NS='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 // 바탕마다의 색. 흰 종이가 기본이다(설계 14.7 「내보내는 파일 바탕」)
@@ -19,6 +22,30 @@ const esc=t=>ox.escape(one(t));
 const run=t=>t?`<w:r><w:t xml:space="preserve">${esc(t)}</w:t></w:r>`:'';
 const calcText=c=>c&&c.op?`셈: ${c.a} ${c.op==='%'?'÷':c.op} ${c.b}${c.op==='%'?' × 100':''}`:'';
 
+/* 싣지 않는 쪽: 짓지 못한 쪽, 빈 쪽, 큰 줄 · 첫 줄 · 본문 · 큰 숫자 · 표가 없는 쪽 */
+const leftOut=p=>!!(p.failed||p.empty||!(p.head||p.lead||(p.body||[]).length||(p.nums||[]).length||(p.tables||[]).length||p.brief&&p.end));
+/* 출처 번호(설계 14.8 「출처 모음」): 출처는 칸 인용의 src다. 싣는 쪽의 출처를 나온 차례로 세고, 같은 글은 같은 번호다.
+   {list:[출처 글], marks:[쪽마다 {칸 이름: ' [출처 1][출처 3]'}]}. 칸 이름은 title · head · lead · end · body.0 · nums.0 · tables.0(표의 줄 인용은 그 표에 단다).
+   제출본 쪽과 요약 쪽은 제목을 따로 싣지 않으므로 제목의 출처를 세지 않는다.
+   번호는 본체가 달아 칸 글의 숫자 확인을 지나지 않는다. 화면도 이 번호를 받아 쓴다 */
+function sourceList(pages){
+  const list=[],ix=new Map();
+  const marks=(Array.isArray(pages)?pages:[]).map(p=>{
+    const m={};
+    if(!p||leftOut(p))return m;
+    const titled=!p.brief&&!!p.title&&p.title!==p.name;
+    for(const c of Array.isArray(p.cites)?p.cites:[]){
+      const t=one(c?.src);
+      if(!t||typeof c.field!=='string'||c.field==='title'&&!titled)continue;
+      const at=c.field.replace(/^(tables\.\d+)\.r\d+$/,'$1');
+      if(!ix.has(t)){list.push(t);ix.set(t,list.length);}
+      const tag=` [출처 ${ix.get(t)}]`;
+      if(!(m[at]||'').includes(tag))m[at]=(m[at]||'')+tag;
+    }
+    return m;
+  });
+  return {list,marks};
+}
 /* 쪽들을 문단 목록으로. texts는 다시 열었을 때 같아야 할 문단 글의 차례다(표 칸 포함) */
 function body(pages,use){
   const xml=[],texts=[];
@@ -27,35 +54,50 @@ function body(pages,use){
     xml.push(`<w:p><w:pPr><w:pStyle w:val="${style}"/>${brk?'<w:pageBreakBefore/>':''}</w:pPr>${run(text)}</w:p>`);
     texts.push(one(text));
   };
+  const src=sourceList(pages);
   pages.forEach((p,i)=>{
-    const has=!!(p.head||p.lead||(p.body||[]).length||(p.nums||[]).length||(p.tables||[]).length);
-    if(p.failed||p.empty||!has){skipped++;return;}
+    if(leftOut(p)){skipped++;return;}
     shown++;
-    const no=String(i+1).padStart(2,'0');
+    const no=String(i+1).padStart(2,'0'),mark=src.marks[i]||{};
     const label=[no,use==='submit'?'':p.part,p.name||p.title].filter(Boolean).join(' · ');
     para('SolioPage',label,!first);first=false;
-    if(use!=='submit'&&p.title&&p.title!==p.name)para('SolioTitle',p.title);
-    if(p.head)para('SolioHead',p.head);
-    if(p.lead)para('SolioLead',p.lead);
-    for(const b of p.body||[])if(one(b))para('SolioBody',b);
-    for(const x of p.nums||[]){
-      if(!one(x.value))continue;
+    const brief=p.brief===true,bodies=(p.body||[]).filter(b=>one(b)),nums=(p.nums||[]).filter(x=>one(x.value));
+    // 쪽 제목에 실린 숫자의 출처도 제목 끝에 번호를 단다(GPT 검수 GA13 · r2 GA4)
+    if(use!=='submit'&&!brief&&p.title&&p.title!==p.name)para('SolioTitle',p.title+(mark.title||''));
+    // 요약 쪽은 네 물음이 정해진 차례로 선다: 무엇을 하는 사업인가, 어떻게 돈을 버는가, 왜 우리가 해내는가, 지금까지 검증한 것
+    if(brief&&(p.head||p.lead))para('SolioAsk',BRIEF_LABELS.head);
+    if(p.head)para('SolioHead',p.head+(mark.head||''));
+    if(p.lead)para('SolioLead',p.lead+(mark.lead||''));
+    if(brief&&bodies.length)para('SolioAsk',BRIEF_LABELS.body);
+    (p.body||[]).forEach((b,k)=>{if(one(b))para('SolioBody',(brief?`${bodies.indexOf(b)+1}. `:'')+one(b)+(mark['body.'+k]||''));});
+    if(brief&&p.end){para('SolioAsk',BRIEF_LABELS.end);para('SolioBody',p.end+(mark.end||''));}
+    if(brief&&nums.length)para('SolioAsk',BRIEF_LABELS.nums);
+    (p.nums||[]).forEach((x,k)=>{
+      if(!one(x.value))return;
+      const last=mark['nums.'+k]||'';
       para('SolioNum',x.value);
-      if(one(x.label))para('SolioNumLabel',x.label);
+      if(one(x.label)||last)para('SolioNumLabel',one(x.label)+last);
       const c=calcText(x.calc);if(c)para('SolioCalc',c);
-    }
-    for(const t of p.tables||[]){
-      if(one(t.caption))para('SolioCaption',t.caption);
+    });
+    const tables=p.tables||[];
+    tables.forEach((t,k)=>{
+      const last=mark['tables.'+k]||'';
+      if(one(t.caption)||last)para('SolioCaption',one(t.caption)+last);
       table(t,xml,texts);
       para('SolioAfter','');
-    }
+    });
     for(const g of p.gaps||[]){
       if(!one(g.label))continue;
       para('SolioGap',`채울 곳 · ${one(g.label)}`);
       if(one(g.hint))para('SolioGapHint',g.hint);
     }
-    if(p.end)para('SolioEnd',p.end);
+    if(p.end&&!brief)para('SolioEnd',p.end+(mark.end||''));
   });
+  // 출처는 끝에 모은다
+  if(shown&&src.list.length){
+    para('SolioPage','출처',true);
+    src.list.forEach((t,k)=>para('SolioBody',`${k+1}. ${t}`));
+  }
   return {xml,texts,shown,skipped};
 }
 /* Word 표. 열 머리는 굵게, 첫 줄은 쪽을 넘기면 다시 선다. 빈 칸은 화면처럼 「—」다 */
@@ -84,6 +126,7 @@ function styles(c){
   `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>`+
   ps('SolioPage','솔리오 쪽 머리',`<w:keepNext/>${sp(0,240)}`,rpr(18,{color:c.dim}))+
   ps('SolioTitle','솔리오 작은 제목',`<w:keepNext/>${sp(0,80)}`,rpr(20,{b:true,color:c.soft}))+
+  ps('SolioAsk','솔리오 물음',`<w:keepNext/>${sp(240,60)}`,rpr(18,{b:true,color:c.dim}))+
   ps('SolioHead','솔리오 큰 줄',`<w:keepNext/>${sp(0,160,276)}<w:outlineLvl w:val="0"/>`,rpr(44))+
   ps('SolioLead','솔리오 첫 줄',sp(0,200,320),rpr(26,{color:c.soft}))+
   ps('SolioBody','솔리오 본문',sp(0,160,340),rpr(22))+
@@ -125,4 +168,4 @@ function buildDocx(pages,{use='summary',paper='white',date=new Date()}={}){
   return {buf:ox.newZip(files,{date}),texts:b.texts,shown:b.shown,skipped:b.skipped};
 }
 
-module.exports={buildDocx,PAPER};
+module.exports={buildDocx,PAPER,sourceList};

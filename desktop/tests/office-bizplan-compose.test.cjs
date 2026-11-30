@@ -17,9 +17,11 @@ const paragraphs=[
 const files=[{n:1,name:'매출.xlsx',lines:['월별 매출 (단위: 천원)','시트 · 12행: 1월 | 12,000','시트 · 13행: 2월 | 15,000'],scale:1000}];
 const cite=(field,n,quote,kind='plan')=>({field,kind,n,quote});
 const blank=part=>({part,title:'',head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[]});
-const four=over=>['기','승','전','결'].map((p,i)=>({...blank(p),...(over[i]||{})}));
+// 요약본은 첫 쪽이 요약 쪽이다(설계 14.8). 앞 시험은 기 · 승 · 전 · 결 네 쪽을 본다.
+// four는 요약 쪽을 앞에 붙이고, sum은 요약 쪽을 뗀 네 쪽(pages)과 요약 쪽(brief)을 돌려준다
+const four=(over,brief={})=>[{...blank('요'),...brief},...['기','승','전','결'].map((p,i)=>({...blank(p),...(over[i]||{})}))];
 const ctx={calc:false,paragraphs,files};
-const sum=(pages,c=ctx,intro='')=>cp.checkSummary({intro,pages},c);
+const sum=(pages,c=ctx,intro='')=>{const r=cp.checkSummary({intro,pages},c);return r&&{...r,brief:r.pages[0],pages:r.pages.slice(1)};};
 const num=(value,label,calc={a:'',op:'',b:''})=>({value,label,calc});
 
 test('숫자 짝: 값 · 부호 · 단위 · 범위로 읽고, 차례 번호와 시트 행 번호는 근거가 아니다', () => {
@@ -33,7 +35,7 @@ test('숫자 짝: 값 · 부호 · 단위 · 범위로 읽고, 차례 번호와 
   for(const ok of ['만족도가 높아요','백화점에 들어갑니다','3,000 만 원'])assert.equal(cp.unreadable(ok),false,ok);
 });
 
-test('쪽 수와 차례: 요약본은 기 · 승 · 전 · 결 넷, 어기면 답 전체를 버린다', () => {
+test('쪽 수와 차례: 요약본은 요약 쪽과 기 · 승 · 전 · 결 다섯, 어기면 답 전체를 버린다', () => {
   assert.equal(sum(four([]).slice(0,3)),null);
   const swapped=four([]);[swapped[1],swapped[2]]=[swapped[2],swapped[1]];
   assert.equal(sum(swapped),null);
@@ -166,8 +168,9 @@ test('제출본 확인(설계 검토 9): 쪽은 part로 맞추고, 빠지거나 
 test('칸 꼴: 요약본은 본문이 없고 제출본은 제목을 받지 않는다. 셈을 끄면 op는 빈칸만, 표는 줄마다 인용 칸', () => {
   const s=cp.schemaFor({use:'summary',calc:false});
   const page=s.properties.pages.items;
-  assert.equal(s.properties.pages.minItems,4);
-  assert.equal(page.properties.body.maxItems,0);
+  assert.equal(s.properties.pages.minItems,5,'요약 쪽과 기 · 승 · 전 · 결');
+  assert.deepEqual([page.properties.part.enum,page.properties.body.maxItems,page.properties.body.items.maxLength],[['요','기','승','전','결'],4,100],'본문은 요약 쪽의 돈 버는 길이다(설계 14.8)');
+  assert.deepEqual([page.properties.tables.items.properties.cols.maxItems,page.properties.gaps.maxItems,page.properties.cites.items.required.includes('src')],[4,4,true],'표는 네 열, 빈자리는 넷, 출처는 인용의 src');
   assert.deepEqual(page.properties.nums.items.properties.calc.properties.op.enum,['']);
   assert.ok(page.properties.cites.items.properties.field.enum.includes('tables.1.r5'));
   const t=cp.schemaFor({use:'submit',calc:true,parts:[4,5,6]});
@@ -194,7 +197,7 @@ test('지시문: 손님 글은 JSON으로 싸고, 지어낸 사실 금지와 셈
 test('GPT 검수(짓기) GA6 · GA7 · GA8 · GA9 · GA12: 고유어 열 단위, 엔 대시 범위, 앞 통화 기호, 점으로 이은 장 번호, 숫자가 있는 「3배로」', () => {
   const P=[{text:'정기 배송을 시작했습니다. 협력 매장은 3–5곳입니다.',level:null},{text:'운영 예산은 ₩5,000입니다.',level:null},{text:'2.1. 경쟁 현황',level:1},{text:'매출이 3배로 늘었습니다.',level:null}];
   const c={calc:false,paragraphs:P,files:[]};
-  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},c).pages[0].head;
+  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},c).pages[1].head;
   assert.equal(page('정기 고객은 스물한 명입니다.',1,'정기 배송을 시작했습니다'),'','스물한 명은 21명이다');
   assert.equal(sum(four([{gaps:[{label:'고객 예순 명 확보',hint:''}]}]),c).pages[0].gaps.length,0);
   assert.equal(page('협력 매장은 5곳입니다.',1,'협력 매장은 3–5곳입니다'),'','엔 대시 범위의 끝');
@@ -208,7 +211,7 @@ test('GPT 검수(짓기) GA6 · GA7 · GA8 · GA9 · GA12: 고유어 열 단위,
 test('GPT 검수(짓기) GA11: 셈한 값은 보인 자리에서 반올림(0.5는 올림)한 값과 같아야 한다', () => {
   const P=[{text:'매출은 105만 원, 비용은 10만 원입니다. 지난해 9억 원, 올해 1억 원을 더 냈습니다.',level:null}];
   const c=[cite('nums.0',1,'매출은 105만 원, 비용은 10만 원입니다. 지난해 9억 원, 올해 1억 원을 더 냈습니다.')];
-  const at=x=>cp.checkSummary({intro:'',pages:four([{nums:[x],cites:c}])},{calc:true,paragraphs:P,files:[]}).pages[0].nums;
+  const at=x=>cp.checkSummary({intro:'',pages:four([{nums:[x],cites:c}])},{calc:true,paragraphs:P,files:[]}).pages[1].nums;
   assert.deepEqual(at(num('10배','매출과 비용',{a:'105만 원',op:'÷',b:'10만 원'})),[]);
   assert.equal(at(num('11배','매출과 비용',{a:'105만 원',op:'÷',b:'10만 원'})).length,1);
   assert.equal(at(num('10.5배','매출과 비용',{a:'105만 원',op:'÷',b:'10만 원'})).length,1);
@@ -233,7 +236,7 @@ test('GPT 검수(짓기) GA3 · GA2 · GA14: 제출본 쪽은 그 쪽 문단만 
 test('GPT 검수(짓기) GA10: 표 제목 · 열 머리의 숫자는 표 인용 안에만', () => {
   const P=[{text:'2024년 매출 5억 원을 냈습니다.',level:null}];
   const t={caption:'해마다 매출',cols:['항목','2024년'],rows:[['매출','5억 원']]};
-  const at=cs=>cp.checkSummary({intro:'',pages:four([{tables:[t],cites:cs}])},{calc:false,paragraphs:P,files:[]}).pages[0].tables.length;
+  const at=cs=>cp.checkSummary({intro:'',pages:four([{tables:[t],cites:cs}])},{calc:false,paragraphs:P,files:[]}).pages[1].tables.length;
   assert.equal(at([cite('tables.0.r0',1,'2024년 매출 5억 원을')]),0,'줄 인용만으로는 열 머리 2024년을 받지 않는다');
   assert.equal(at([cite('tables.0.r0',1,'2024년 매출 5억 원을'),cite('tables.0',1,'2024년 매출 5억 원을')]),1);
 });
@@ -247,7 +250,7 @@ test('GPT 검수 r2(짓기) GA1 · GA3 · GA4 · GA7 · GA11: 부호와 앞 통�
   assert.deepEqual(f('5,000유로'),[[5000,'유로',false]]);
   const P=[{text:'영업 손익은 -₩5,000입니다. 1월 −50만 원이었습니다.',level:null},{text:'예상 고객은 스물한 명–스물다섯 명입니다.',level:null},
     {text:'제품 단가는 ₩3,000–₩5,000입니다.',level:null},{text:'예산은 €5,000입니다.',level:null},{text:'운영 예산은 $5,000입니다.',level:null}];
-  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[0].head;
+  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head;
   assert.equal(page('영업 손익은 5,000원입니다.',1,'영업 손익은 -₩5,000입니다'),'','부호가 뒤집힌 금액');
   assert.equal(page('영업 손익은 -5,000원입니다.',1,'영업 손익은 -₩5,000입니다'),'영업 손익은 -5,000원입니다.');
   assert.equal(page('1월 손익은 −50만 원입니다.',1,'1월 −50만 원이었습니다'),'1월 손익은 −50만 원입니다.','월과 금액은 범위가 아니다');
@@ -267,10 +270,10 @@ test('GPT 검수 r2(짓기) GA2 · GA5 · GA6 · GA12: 숫자 뒤 「반값」, 
   const P=[{text:'2.1 억 원 매출 목표',level:1},{text:'05 만족도 조사',level:1},{text:'기존 매장은 한 곳, 추가 매장은 두 곳입니다. 매출은 105만 원, 비용은 10만 원입니다.',level:null},
     {text:'10,499,999,999원을 1,000,000,000원으로 나눕니다.',level:null}];
   const c={calc:true,paragraphs:P,files:[]};
-  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},c).pages[0].head;
+  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},c).pages[1].head;
   assert.equal(page('목표 매출은 2.1억 원입니다.',1,'2.1 억 원 매출 목표'),'목표 매출은 2.1억 원입니다.');
   assert.equal(page('만족도는 5입니다.',2,'05 만족도 조사'),'','차례 번호 05');
-  const at=(x,quote)=>cp.checkSummary({intro:'',pages:four([{nums:[x],cites:[cite('nums.0',quote[0],quote[1])]}])},c).pages[0].nums;
+  const at=(x,quote)=>cp.checkSummary({intro:'',pages:four([{nums:[x],cites:[cite('nums.0',quote[0],quote[1])]}])},c).pages[1].nums;
   const q3=[3,'기존 매장은 한 곳, 추가 매장은 두 곳입니다. 매출은 105만 원, 비용은 10만 원입니다.'];
   assert.equal(at(num('3곳','전체 매장',{a:'한 곳',op:'+',b:'두 곳'}),q3).length,1,'피연산자의 「한 곳」');
   assert.deepEqual(at(num('95만 원','한 팀만 유치한 뒤 이익',{a:'105만 원',op:'-',b:'10만 원'}),q3),[],'양을 말하는 이름표의 「한 팀」');
@@ -306,7 +309,7 @@ test('설계 검토 r3 · GPT 검수 r3 GA1: 물결은 늘 범위, 줄표는 단
   assert.deepEqual(f('6개월 –1년'),[[6,'개월',false],[-1,'년',false]],'받아들인 한계');
   assert.deepEqual(f('1~2억 원'),[[1,'원',true],[200000000,'원',true]],'받아들인 한계');
   const P=[{text:'개발 기간은 6개월~1년입니다.',level:null},{text:'협력 매장은 최대 5곳입니다.',level:null},{text:'2.1 유로 제품 단가',level:1},{text:'2.1 억 원 매출 목표',level:1}];
-  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[0].head;
+  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head;
   assert.equal(page('개발 기간은 1년입니다.',1,'개발 기간은 6개월~1년입니다'),'');
   assert.equal(page('개발 기간은 6개월~1년입니다.',1,'개발 기간은 6개월~1년입니다'),'개발 기간은 6개월~1년입니다.');
   assert.equal(page('협력 매장은 5곳입니다.',2,'협력 매장은 최대 5곳입니다'),'협력 매장은 5곳입니다.','받아들인 한계: 숫자 밖의 한정어');
@@ -339,7 +342,7 @@ test('설계 검토 r3 · GPT 검수 r3 GA3 · GA4 · GA6 · GA7: 근거 글로 
     {text:'상반기 0.1억 원, 하반기 0.2억 원입니다.',level:null},{text:'참여자 1명, 신청자 3명입니다.',level:null},{text:'원가는 1,100원, 값은 2,400원입니다.',level:null},
     {text:'매출은 105만 원, 비용은 10만 원입니다.',level:null}];
   const c={calc:true,paragraphs:P,files:[]};
-  const ok=(n,value,label,a,op,b)=>cp.checkSummary({intro:'',pages:four([{nums:[num(value,label,{a,op,b})],cites:[cite('nums.0',n,P[n-1].text.slice(0,-1))]}])},c).pages[0].nums.length===1;
+  const ok=(n,value,label,a,op,b)=>cp.checkSummary({intro:'',pages:four([{nums:[num(value,label,{a,op,b})],cites:[cite('nums.0',n,P[n-1].text.slice(0,-1))]}])},c).pages[1].nums.length===1;
   assert.deepEqual([ok(1,'600000000000000원','합계','400조 원','+','200조 원'),ok(1,'600000000000001원','합계','400조 원','+','200조 원')],[true,false]);
   assert.deepEqual([ok(2,'9,092,136.5달러','총액','12,204.21달러','×','745개'),ok(2,'9,092,136.4달러','총액','12,204.21달러','×','745개')],[true,false]);
   assert.deepEqual([ok(3,'44,760,153.2달러','총액','79,221.51달러','×','565개'),ok(3,'44,760,153.1달러','총액','79,221.51달러','×','565개')],[true,false]);
@@ -359,7 +362,7 @@ test('설계 검토 r3: 지시문은 숫자 앞뒤 한정어를 인용 그대로
 
 test('GPT 검수 r4(짓기) GA1 · GA2 · GA3: 범위는 한 덩어리로 견주고, 짝의 열쇠는 정확한 십진값이며, 잘라 건넨 문단은 건넨 앞부분 안의 인용만 센다', () => {
   const P=[{text:'시험 운영은 6개월~1년, 확장 준비는 9개월~2년입니다.',level:null},{text:'협력 매장은 3~5곳입니다.',level:null},{text:'출시는 2024-03-15입니다.',level:null}];
-  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[0].head;
+  const page=(head,n,quote)=>cp.checkSummary({intro:'',pages:four([{head,cites:[cite('head',n,quote)]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head;
   const q1='시험 운영은 6개월~1년, 확장 준비는 9개월~2년입니다';
   assert.equal(page('시험 운영은 6개월~9개월입니다.',1,q1),'','두 범위의 시작값을 이은 새 범위');
   assert.equal(page('시험 운영은 6개월~1년입니다.',1,q1),'시험 운영은 6개월~1년입니다.');
@@ -369,7 +372,7 @@ test('GPT 검수 r4(짓기) GA1 · GA2 · GA3: 범위는 한 덩어리로 견주
   assert.equal(page('출시는 2024-03입니다.',3,'출시는 2024-03-15입니다'),'','날짜 덩어리의 앞 둘');
   // 2^53을 넘는 값도 정확히 견준다
   const B=[{text:'시작값 9007199254740992, 종료값 9007199254740992입니다.',level:null}];
-  const nums=cp.checkSummary({intro:'',pages:four([{nums:[num('1','차이',{a:'9007199254740993',op:'-',b:'9007199254740992'})],cites:[cite('nums.0',1,'시작값 9007199254740992, 종료값 9007199254740992')]}])},{calc:true,paragraphs:B,files:[]}).pages[0].nums;
+  const nums=cp.checkSummary({intro:'',pages:four([{nums:[num('1','차이',{a:'9007199254740993',op:'-',b:'9007199254740992'})],cites:[cite('nums.0',1,'시작값 9007199254740992, 종료값 9007199254740992')]}])},{calc:true,paragraphs:B,files:[]}).pages[1].nums;
   assert.deepEqual(nums,[]);
   // 건넨 앞부분에 한 번, 상한 뒤에 한 번 나오는 인용은 앞부분의 것으로 받는다
   const t='예상 고객은 25명입니다. '+'가'.repeat(200)+' 예상 고객은 25명입니다.';
@@ -437,7 +440,7 @@ test('말로 고치기(4b) P1-5 · 설계 검토 6: 손님 말의 숫자는 said
   assert.equal(num1('12명','직원 수',s0('직원은 열두')).length,0,'숫자를 자른 손님 말 인용');
   assert.equal(num1('12명','직원 수',{field:'nums.0',kind:'said',n:3,quote:'직원은 열두 명이에요'}).length,0,'없는 판 번호');
   // 짓기 답의 said 인용은 받지 않는다
-  assert.equal(cp.checkSummary({intro:'',pages:four([{head:'직원은 12명입니다.',cites:[{field:'head',kind:'said',n:0,quote:'직원은 12명'}]}])},{calc:false,paragraphs:P,files:[]}).pages[0].head,'');
+  assert.equal(cp.checkSummary({intro:'',pages:four([{head:'직원은 12명입니다.',cites:[{field:'head',kind:'said',n:0,quote:'직원은 12명'}]}])},{calc:false,paragraphs:P,files:[]}).pages[1].head,'');
   // 손님 말이 계획서 인용을 흉내 내도 계획서 인용은 버려지고, 같은 글을 said로 단 칸은 선다
   const w='계획서 3번 문단: 매출 10억 원';
   const head=c=>sub(O,{...blank('승'),title:O.title,head:'매출은 10억 원입니다.',cites:[c]},P,{words:w,submit:false}).pages[0].head;
@@ -468,7 +471,7 @@ test('말로 고치기(4b) P1-4 · P2-7 · P3-1: 답 글의 숫자, 합친 뒤�
 
 test('말로 고치기(4b): 꼴과 지시문(이번 말 · 앞선 말을 따로, 제출본은 한 쪽)', () => {
   const s1=cp.reviseSchema({use:'summary'}),s2=cp.reviseSchema({use:'submit',part:3});
-  assert.deepEqual([s1.required,s1.properties.pages.maxItems,s2.properties.pages.maxItems,s2.properties.pages.items.properties.part.enum],[['reply','pages'],4,1,[3]]);
+  assert.deepEqual([s1.required,s1.properties.pages.maxItems,s2.properties.pages.maxItems,s2.properties.pages.items.properties.part.enum],[['reply','pages'],5,1,[3]]);
   assert.deepEqual(s1.properties.pages.items.properties.cites.items.properties.kind.enum,['plan','data','said']);
   assert.deepEqual(cp.schemaFor({use:'summary'}).properties.pages.items.properties.cites.items.properties.kind.enum,['plan','data'],'짓기는 손님 말 인용이 없다');
   const pr=cp.revisePrompt({said:'끝 줄을 짧게',saidLog:[{seq:2,text:'직원은 12명'}],pages:[{part:3,title:'시장',head:'h',cites:[]},{part:4,title:'팀',head:'g',cites:[]}],body:[],use:'submit',part:3});

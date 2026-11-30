@@ -820,7 +820,7 @@ test('지은 계획서(14.4): 쪽마다 판, 설명 접기, 쪽마다 근거, �
   const S = (o, ui = {}, task = null) => bizplanScene(snap(o), task, { departmentId: 'plan01', ...ui }, { departments: depts });
   const v = S({ compose: composed() }, { compose: 7000 });
   assert.equal(v.stage, 'compose');
-  assert.deepEqual(v.head, ['계획서를 만들었습니다.', '네 쪽을 기승전결로 나눴습니다. 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.']);
+  assert.deepEqual(v.head, ['계획서를 만들었습니다.', '첫 쪽 요약과 기승전결 네 쪽으로 나눴습니다. 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.']);
   assert.deepEqual(v.compose.pages.map(p => [p.no, p.tag, p.title]), [['01', '기', '아침을 거르는 직장인'], ['02', '승', '무엇을 하고 지금까지 얼마나 했나'], ['03', '전', '무엇이 다르고 돈은 어떻게 남나'], ['04', '결', '누가 하고 어디까지 가나']]);
   assert.equal(v.compose.pages[2].nums[0].calc, '셈: 9,800원 - 4,100원');
   assert.deepEqual([v.compose.pages[3].empty, v.compose.pages[1].srcCount, v.compose.pages[1].srcs], [true, 2, []]);
@@ -938,7 +938,7 @@ test('말로 고치기(4b) 화면: 고친 판의 머리와 「고침」, 손님 
   assert.deepEqual(v.head, ['계획서를 고쳤습니다.', '첫 쪽 큰 줄을 직원 12명으로 바꿨어요.']);
   assert.deepEqual([v.compose.pages[0].marks, v.compose.pages[1].marks, v.compose.canUndo], [['head'], ['nums', 'nums.0'], true]);
   assert.deepEqual(v.compose.pages[0].srcs, [{ field: '큰 줄', quote: '직원은 12명이에요', where: '손님이 11월 29일 14:05에 한 말' }]);
-  assert.deepEqual([v.compose.revise.show, v.compose.revise.label, v.compose.revise.blocked], [true, '네 쪽 가운데 말씀하신 곳을 고칩니다.', '']);
+  assert.deepEqual([v.compose.revise.show, v.compose.revise.label, v.compose.revise.blocked], [true, '다섯 쪽 가운데 말씀하신 곳을 고칩니다.', '']);
   // 되돌린 판
   const un = S({ compose: composed({ kind: 'undo', canUndo: false, reply: '옛 답' }) }, { compose: 7000 });
   assert.deepEqual([un.head, un.compose.pages[0].marks], [['앞 판으로 되돌렸습니다.', '처음 지은 판입니다.'], []]);
@@ -1073,4 +1073,26 @@ test('Word로 저장(4c) 방: 바탕을 고르면 설정만 바꾸고, 저장은
   assert.deepEqual([room.state().exportNote, room.state().live], ['계획서를 읽은 뒤 저장할 수 있습니다.', '계획서를 읽은 뒤 저장할 수 있습니다.']);
   const sc = bizplanScene(snap({ compose: v }), null, { departmentId: 'plan01', compose: v.at, exportNote: room.state().exportNote, live: room.state().live }, { departments: depts });
   assert.deepEqual([sc.compose.exportNote, sc.liveSr], ['계획서를 읽은 뒤 저장할 수 있습니다.', true]);
+});
+
+test('읽기 기준(14.8) 화면: 요약 쪽의 물음 이름표, 본체가 매긴 출처 번호, 읽기 검수 알림과 남은 흠', () => {
+  const S = (o, ui = {}) => bizplanScene(snap(o), null, { departmentId: 'plan01', compose: 7000, ...ui }, { departments: depts });
+  const briefPage = { part: '요', name: '한눈에 보기', title: '한눈에 보기', head: '달빛찬방은 남지 않는 반찬을 매주 보냅니다.', lead: '', body: ['구독료를 받습니다.'], nums: [], tables: [], gaps: [], end: '대표가 직접 만듭니다.', why: [], empty: false, brief: true, cites: [] };
+  const base = composed({ dropped: 0 });
+  const v = { ...base, pages: [briefPage, ...base.pages], refs: { list: ['가람통계원 「2025 가구 조사」'], marks: [{}, {}, { head: ' [출처 1]' }, {}, {}] } };
+  const c = S({ compose: v }).compose;
+  assert.deepEqual([c.pages.length, c.pages[0].brief, c.pages[0].labels.head, c.pages[0].labels.body, c.pages[0].labels.end, c.pages[0].labels.nums], [5, true, '무엇을 하는 사업인가', '어떻게 돈을 버는가', '왜 우리가 해내는가', '지금까지 검증한 것']);
+  assert.deepEqual([c.pages[1].brief, c.pages[1].labels, c.pages[2].refMarks, c.pages[2].refs, c.pages[0].refs], [false, null, { head: ' [출처 1]' }, [{ n: 1, text: '가람통계원 「2025 가구 조사」' }], []]);
+  // 이 시험의 읽은 기록에는 고르지 않은 메모가 하나 있다. 그 알림은 빼고 읽기 검수 알림만 본다
+  const notes = reading => S({ compose: { ...v, reading } }).compose.notes.filter(t => !t.startsWith('아직 고르지 않은'));
+  const r = { rounds: 1, before: 7, fixed: 6, cut: 0, stop: null, missed: 0, polished: true, left: [{ part: '전', unit: 'lead', id: 'unit', text: '한 명(한 건)당 남는 돈이나 본전이 되는 수가 없습니다.' }], said: [{ part: '결', text: '넓히는 계획에 가고 멈출 기준이 없습니다. 계획서에 적어 주세요.' }] };
+  assert.deepEqual(notes(r), ['읽기 검수에서 흠 7곳을 찾아 6곳을 고쳤습니다.', '되돌리기를 누르면 읽기 검수 전 판이 보입니다.', '남은 흠 · 04쪽: 한 명(한 건)당 남는 돈이나 본전이 되는 수가 없습니다.', '남은 흠 · 05쪽: 넓히는 계획에 가고 멈출 기준이 없습니다. 계획서에 적어 주세요.']);
+  assert.deepEqual(notes({ ...r, fixed: 7, left: [], said: [], cut: 2 }), ['읽기 검수에서 흠 7곳을 찾아 모두 고쳤습니다.', '읽기 좋게 줄이면서 숫자 2개를 뺐습니다. 되돌리기를 누르면 줄이기 전 판이 보입니다.']);
+  // 막힌 까닭과 답을 받지 못한 곳(GPT 검수 GA17)
+  assert.equal(notes({ ...r, stop: 'LIMIT', fixed: 0, polished: false, said: [] })[0], '이번 주 사용량을 다 써서 읽기 검수를 끝까지 하지 못했습니다.');
+  assert.deepEqual(notes({ rounds: 0, before: 0, fixed: 0, cut: 0, stop: null, missed: 1, polished: false, left: [], said: [] }), ['읽기 검수 답을 받지 못한 곳이 있습니다. 다시 만들면 검수를 다시 합니다.']);
+  assert.deepEqual(notes({ rounds: 1, before: 0, fixed: 0, cut: 0, stop: null, missed: 0, polished: false, left: [], said: [] }), [], '흠이 없고 고친 것도 없으면 알림이 없다');
+  // 남은 흠은 다섯 줄까지
+  const many = notes({ ...r, said: [], left: Array.from({ length: 7 }, (_, i) => ({ part: '기', unit: 'lead', id: 'long', text: `흠 ${i}` })) });
+  assert.deepEqual([many.length, many.at(-1)], [8, '그 밖에 남은 흠이 2곳 더 있습니다.']);
 });

@@ -1599,6 +1599,18 @@ html[data-motion="reduced"] #portal-entry .biz-read .shine{animation:none;color:
 #portal-entry .biz-host .cp-lead{margin:14px 0 0;font:400 clamp(16px,1.5vw,19px)/1.6 var(--orb-sans);color:var(--soft);text-wrap:pretty}
 #portal-entry .biz-host .cp-body{margin:12px 0 0;font:400 15.5px/1.75 var(--orb-sans);color:var(--soft);text-wrap:pretty}
 #portal-entry .biz-host .cp-nums{display:flex;flex-wrap:wrap;gap:16px 40px;margin:26px 0 0}
+/* 요약 쪽의 물음 이름표, 돈 버는 길 목록, 출처(사업계획서_설계.md 14.8) */
+#portal-entry .biz-host .cp-ask{margin:22px 0 0;font:600 12.5px/1.4 var(--orb-sans);letter-spacing:.02em;color:var(--dim)}
+#portal-entry .biz-host .cp-ask+.cp-head,#portal-entry .biz-host .cp-ask+.cp-body,#portal-entry .biz-host .cp-ask+.cp-nums{margin-top:8px}
+/* 런처의 ul,ol 초기화가 번호를 지운다. 돈 버는 길은 번호가 보여야 한다 */
+#portal-entry .biz-host .cp-earn{margin:8px 0 0;padding-left:22px;list-style:decimal;font:400 15.5px/1.75 var(--orb-sans);color:var(--soft)}
+#portal-entry .biz-host .cp-earn li::marker{color:var(--dim);font-variant-numeric:tabular-nums}
+#portal-entry .biz-host .cp-earn li{margin:4px 0 0;padding-left:2px;text-wrap:pretty}
+#portal-entry .biz-host .cp-ref{margin-left:4px;font:500 11.5px/1 var(--orb-sans);color:var(--dim);white-space:nowrap}
+#portal-entry .biz-host .cp-refs{display:flex;flex-direction:column;gap:4px;margin:18px 0 0;padding:12px 0 0;border-top:1px solid var(--hair);list-style:none}
+#portal-entry .biz-host .cp-refs li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;font:400 12.5px/1.55 var(--orb-sans);color:var(--dim)}
+#portal-entry .biz-host .cp-refs b{font-weight:600;white-space:nowrap}
+#portal-entry .biz-host .cp-refs span{overflow-wrap:anywhere}
 #portal-entry .biz-host .cp-num{display:flex;flex-direction:column;gap:6px;min-width:0}
 #portal-entry .biz-host .cp-num b{font:300 clamp(38px,5.6vw,68px)/1 var(--orb-sans);letter-spacing:-.02em;color:var(--paper);font-variant-numeric:proportional-nums;overflow-wrap:anywhere}
 #portal-entry .biz-host .cp-num span{font:500 13.5px/1.4 var(--orb-sans);color:var(--soft)}

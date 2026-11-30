@@ -6,17 +6,21 @@
  *   까닭 · 한 줄 · 혼잣말의 숫자는 계획서 숫자 안에 있어야 한다. 어기면 정해진 글로 바꾸거나 뺀다.
  * - 다시 심사: 바뀐 문장에 닿는 인용을 찾은 항목만 점수가 바뀐다(설계 14.3 「심사 기록의 약속」). 나머지는 앞 점수를 그대로 두고,
  *   까닭은 정해진 글로 쓰고 인용은 비운다. 숫자는 계획서에 있는지만 본다. 부호와 어느 항목의 값인지는 견주지 않는다(받아들인 한계).
+ * - 읽기 쉬움(설계 14.8 「심사에 적용」): 기본 일곱째 항목이고 붙여 넣은 기준에도 끝에 하나 더한다. 본체가 잰 읽기 흠을 사실로 건네고,
+ *   흠이 두 가지 넘으면 이 항목은 ○가 될 수 없다(본체가 △로 내리고 한마디를 잰 값으로 바꾼다).
  */
 const ck=require('./office-bizplan-check.cjs');
 
-const CRITERIA=['문제 인식','현실성','신뢰성','시장성','수익 구조','팀 역량'];
+const READ='읽기 쉬움';
+const CRITERIA=['문제 인식','현실성','신뢰성','시장성','수익 구조','팀 역량',READ];
 const JUDGES=[
   {id:'opus',provider:'claude',model:'opus',name:'Opus',eye:'투자자의 눈으로 본다. 이 사업에 돈을 넣을지, 크게 자랄 수 있는지를 따진다.'},
   {id:'sol',provider:'codex',model:null,name:'Sol',eye:'실행 심사위원의 눈으로 본다. 이 팀이 적은 계획을 실제로 해낼 수 있는지를 따진다.'},
   {id:'sonnet',provider:'claude',model:'sonnet',name:'Sonnet',eye:'공공기관 심사위원의 눈으로 본다. 공고의 평가 항목을 빠짐없이, 근거와 함께 썼는지를 따진다.'},
 ];
 const LIMIT={planChars:40000,secHead:3000,why:200,quote:60,line:80,say:24,reacts:3,criteria:10};
-const FIXED={why:crit=>`「${crit}」 표시의 까닭을 확인하지 못했습니다.`,line:'심사를 마쳤습니다.',held:'고친 곳에서 새 근거를 찾지 못해 앞 표시를 그대로 둡니다.'};
+const FIXED={why:crit=>`「${crit}」 표시의 까닭을 확인하지 못했습니다.`,line:'심사를 마쳤습니다.',held:'고친 곳에서 새 근거를 찾지 못해 앞 표시를 그대로 둡니다.',
+  capped:'본체가 잰 읽기 흠이 남아 있어 ○를 줄 수 없습니다. 긴 문장을 나누고 되풀이한 숫자와 문장을 줄여 주세요.'};
 /* 표시(설계 14.3 「○ △ ✕ 표시」, 유호님 11-27). score 1 ✕ 빠짐 · 2 △ 보완 · 3 ○ 갖춤. strong은 ○ 가운데 내세울 강점(네 단계의 ✓) */
 const MARK={1:'x',2:'t',3:'o'};
 /* 채점표: 항목마다 ✕ · △ · ○ · ✓의 뜻. 여섯 기본 항목은 첫 업무 심사 시안의 채점표, 붙여 넣은 기준은 공통 뜻 */
@@ -27,14 +31,18 @@ const RUBRIC={
   '시장성':{x:'살 사람이 누군지 없다',t:'첫 고객은 있으나 넓힐 길이 없다',o:'첫 고객과 넓힐 시장이 숫자로 보인다',v:'첫 고객에게 닿는 길이 남보다 짧거나 싸다'},
   '수익 구조':{x:'누가 돈을 내는지 없다',t:'값은 있으나 남는지 셈이 없다',o:'받는 돈, 드는 돈, 남는 돈이 셈으로 보인다',v:'첫 달부터 남는 셈이 나온다'},
   '팀 역량':{x:'할 사람이 없다',t:'핵심 일 일부에만 사람이 있다',o:'핵심 일마다 해 본 사람이 있다',v:'대표가 이 시장에서 직접 일해 본 경력이 있다'},
+  [READ]:{x:'첫 쪽을 읽어도 무슨 사업인지 알 수 없다',t:'내용은 있으나 길거나 겹쳐서 찾아 읽어야 한다',o:'제목만 훑어도 줄거리가 이어지고 같은 숫자가 되풀이되지 않는다',v:'첫 쪽 요약만 읽고도 사업, 돈, 팀, 성과를 말할 수 있다'},
 };
 const RUBRIC_ANY={x:'심사에 꼭 필요한 것이 없다',t:'있지만 모자라다',o:'이 항목은 됐다',v:'남보다 앞서 내세울 만하다'};
 /* 기본 평가 기준(여섯 항목)일 때만 시안의 채점표를 쓴다. 붙여 넣은 공고 기준은 이름이 같아도 공통 뜻이다(GPT 검수 GA2 · 2회차 GA1).
    pasted는 손님이 고른 평가 기준 방식이다. 본체는 고른 채점표를 기록(rubric)에 남기고 다시 심사에서 잇는다 */
-const rubricFor=(criteria,pasted=false)=>{
+/* added: 붙여 넣은 기준 끝에 솔리오가 「읽기 쉬움」을 더했는가. 더한 항목만 그 채점표를 쓴다(설계 14.8) */
+const rubricFor=(criteria,pasted=false,added=false)=>{
   const base=!pasted&&criteria.length===CRITERIA.length&&criteria.every((c,i)=>c===CRITERIA[i]);
-  return criteria.map(crit=>({crit,...(base?RUBRIC[crit]:RUBRIC_ANY)}));
+  return criteria.map((crit,i)=>({crit,...(base||added&&crit===READ&&i===criteria.length-1?RUBRIC[crit]:RUBRIC_ANY)}));
 };
+/* 붙여 넣은 공고 기준(열 개까지)에 「읽기 쉬움」을 더한다. 같은 이름이 있으면 더하지 않는다. {criteria, added} */
+const withRead=items=>{const own=items.slice(0,LIMIT.criteria);return own.includes(READ)?{criteria:own,added:false}:{criteria:[...own,READ],added:true};};
 /* 문장 나누기: 마침표 · 물음표 · 느낌표(뒤가 빈칸이거나 끝) 또는 줄바꿈에서 끊는다. 빈 문장은 뺀다. {from,to}는 글 안의 자리 */
 function sentencesOf(text){
   const s=String(text||''),out=[];let a=0;
@@ -58,7 +66,7 @@ function seated(providers){
 /* 칸 꼴. Codex의 엄격한 꼴에 맞게 모든 칸이 필수이고 다른 칸은 받지 않는다 */
 function schemaFor(criteria){
   return {type:'object',additionalProperties:false,required:['scores','line','reacts'],properties:{
-    scores:{type:'array',maxItems:LIMIT.criteria,items:{type:'object',additionalProperties:false,required:['crit','score','strong','why','para','quote'],properties:{
+    scores:{type:'array',maxItems:Math.max(LIMIT.criteria,criteria.length),items:{type:'object',additionalProperties:false,required:['crit','score','strong','why','para','quote'],properties:{
       crit:{type:'string',enum:criteria.slice()},score:{type:'integer',minimum:1,maximum:3},strong:{type:'boolean'},why:{type:'string',maxLength:LIMIT.why},
       para:{type:'integer',minimum:0},quote:{type:'string',maxLength:LIMIT.quote}}}},
     line:{type:'string',maxLength:LIMIT.line},
@@ -85,13 +93,16 @@ function planBody(paragraphs,secs){
   return out;
 }
 
-function scorePrompt({judge,paragraphs,secs,criteria,rubric=rubricFor(criteria),previous=null,changed=null,removed=[]}){
+function scorePrompt({judge,paragraphs,secs,criteria,rubric=rubricFor(criteria),previous=null,changed=null,removed=[],reading=null}){
   const lines=[
     `너는 사업계획서 심사위원 ${judge.name}이다. ${judge.eye}`,
     '아래 계획서를 읽고 평가 항목마다 표시 하나를 고른다. score 3은 ○ 갖춤(이 항목은 됐다), 2는 △ 보완(있지만 모자라다), 1은 ✕ 빠짐(심사에 꼭 필요한 것이 없다)이다. 채점표의 뜻(x는 ✕, t는 △, o는 ○)에 맞춰 고른다.',
     '- scores: 평가 항목마다 하나씩, 빠짐없이.',
     '- strong: ○ 가운데 채점표의 v(강점) 뜻까지 채워 이 계획서가 앞세울 만하면 true. ○가 아니면 false.',
     '- why: 심사위원의 한마디(한두 문장, 200자 안). ○면 잘된 까닭과 더 세게 할 방법 하나, △면 무엇 하나를 붙이면 ○가 되는지, ✕면 무엇을 계획서 어디에 써야 하는지. 계획서에 나온 숫자만 쓴다.',
+    // 읽기 규칙(설계 14.8): 내용이 다 있어도 안 읽히면 ○가 아니다. 한마디는 무엇을 줄이고 어디로 옮길지 말한다
+    '- 읽기 규칙: 잣대는 정보량이 아니라 읽기 쉬움이다. 항목의 내용이 계획서 어딘가에 있어도 여러 장에 흩어졌거나 같은 말이 되풀이되어 찾아 읽어야 하면 ○를 주지 않는다. △나 ✕의 한마디에는 무엇을 줄이고 어디로 옮기면 되는지를 쓴다.',
+    ...(criteria.includes(READ)?[`- 「${READ}」 항목은 처음 보는 사람이 첫 쪽만 읽고 무슨 사업인지, 어떻게 돈을 버는지, 왜 이 팀인지, 무엇을 검증했는지 말할 수 있는지로 고른다. 제목이 주장인지, 문제 옆에 해법이 있는지, 같은 숫자와 같은 말이 되풀이되는지도 본다.`]:[]),
     '- para와 quote: 한마디의 근거가 된 문단 번호(n)와, 그 문단에서 글자 그대로 옮긴 짧은 인용(60자 안). 근거 문단이 없으면 para는 0, quote는 빈칸.',
     '- line: 이 계획서를 두고 심사위원이 하는 한 줄(80자 안).',
     '- reacts: 읽다가 반응한 묶음 세 곳까지. sec는 묶음 번호, kind는 좋으면 oh, 걸리면 hmm, say는 24자 안의 혼잣말.',
@@ -100,6 +111,9 @@ function scorePrompt({judge,paragraphs,secs,criteria,rubric=rubricFor(criteria),
     '채점표: '+JSON.stringify(rubric),
     '묶음: '+JSON.stringify(secs.map(s=>({sec:s.id,title:s.title}))),
   ];
+  // 본체가 잰 읽기 흠은 사실이다. 한마디가 이 숫자를 쓸 수 있다(checkScore가 숫자 확인에 넣는다)
+  if(reading&&Array.isArray(reading.facts)&&reading.facts.length)lines.push('본체가 잰 읽기 흠(사실이다. 한마디에 이 숫자를 써도 된다): '+JSON.stringify(reading.facts)
+    +(reading.cap<3&&criteria.includes(READ)?` 흠이 두 가지 넘으므로 「${READ}」에는 ○를 주지 않는다.`:''));
   if(previous){
     // changed는 바뀐 조각(「문단:조각」)의 열쇠. 지시문에는 바뀐 문단 번호만 건넨다. 앞 까닭은 건네지 않는다(설계 검토 D9)
     const keys=changed instanceof Map?[...changed.keys()]:[...(changed||[])];
@@ -119,9 +133,11 @@ function scorePrompt({judge,paragraphs,secs,criteria,rubric=rubricFor(criteria),
    changed: Map(「문단 index:조각 index」 → 바뀐 문장의 [from,to] 목록), 또는 항목마다 그 Map을 주는 함수.
    removed: 기준 뒤로 지운 문장이 있는지(항목마다 함수 또는 불). 지운 근거는 인용할 수 없으니 그때는 점수가 내려가는 것만 받는다.
    previous가 있으면 바뀐 문장에 닿는 인용으로만 점수가 바뀐다 */
-function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,changed=null,removed=null}){
+function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,changed=null,removed=null,reading=null}){
   if(!answer||typeof answer!=='object'||!Array.isArray(answer.scores))return null;
-  const numOk=t=>ck.within(t,planNumbers);
+  // 본체가 잰 읽기 흠의 숫자는 「읽기 쉬움」의 한마디에만 써도 된다. 다른 항목의 글은 계획서의 숫자만 쓴다(설계 14.8, 설계 검토 9)
+  const pool=reading?.numbers instanceof Set?new Set([...planNumbers,...reading.numbers]):planNumbers;
+  const numOk=t=>ck.within(t,planNumbers),numRead=t=>ck.within(t,pool);
   const partsAt=para=>{const p=paragraphs[para-1];return Array.isArray(p.parts)&&p.parts.length?p.parts:[p.text];};
   // 인용이 든 조각의 index. 문단 전체(조각을 이은 글)에서 한 번만 나오고(2회차 GA3) 조각 하나 안에 있어야 한다(GA8 · 2회차 GA12). 아니면 -1
   // 몇 번 나오는지는 조각마다 세어 더한다. 조각을 이은 자리에서 숫자 경계를 잘못 보지 않는다(3회차 GA2)
@@ -147,12 +163,27 @@ function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,c
     byCrit.set(s.crit,s);
   }
   if(byCrit.size!==criteria.length)return null;
-  const dropped={why:0,quote:0,line:0,react:0,held:0};
+  const dropped={why:0,quote:0,line:0,react:0,held:0,capped:0};
   const prev=new Map((previous||[]).map(x=>[x.crit,x]));
-  const scores=criteria.map(crit=>{
+  // 「읽기 쉬움」의 상한: 본체가 잰 흠이 두 가지 넘으면 ○가 될 수 없다. 보류 규칙을 다 지난 행에 건다.
+  // 본체가 잰 값이라 인용 없이도 내린다. 내린 행은 이번에 정한 것이라 인용과 보류 표시를 비운다(설계 14.8)
+  const capRow=row=>{
+    if(!reading||row.crit!==READ||!(reading.cap<3))return row;
+    // 상한이 이어지는 동안에는 앞에 내려간 표시의 원래 표시(raw)를 이어 적는다. 심사위원이 지시대로 상한의 표시를 준 회차 뒤에도
+    // 상한이 풀리면 인용 없이 돌아갈 수 있어야 한다(GPT 검수 GA5). 심사위원이 상한보다 낮게 준 표시에는 잇지 않는다
+    if(row.score<=reading.cap){
+      const p=prev.get(READ);
+      return p&&p.capped===true&&row.score===reading.cap&&Number(p.raw)>row.score?{...row,capped:true,raw:p.raw}:row;
+    }
+    const {loc,held,...rest}=row;
+    dropped.capped++;
+    // raw는 심사위원이 준 표시다. 상한이 풀린 뒤 심사위원이 그 표시를 다시 주면 인용 없이도 돌린다(설계 검토 18)
+    return {...rest,score:reading.cap,strong:false,why:reading.capWhy||FIXED.capped,para:0,quote:'',capped:true,raw:row.score};
+  };
+  const rowFor=crit=>{
     const s=byCrit.get(crit);
     let why=String(s.why||'').trim().slice(0,LIMIT.why);
-    if(!why||!numOk(why)){why=FIXED.why(crit);dropped.why++;}
+    if(!why||!(crit===READ?numRead:numOk)(why)){why=FIXED.why(crit);dropped.why++;}
     let para=Number.isInteger(s.para)?s.para:0,quote=String(s.quote||'').trim().slice(0,LIMIT.quote);
     const k=partOf(para,quote);
     if(k<0){if(quote||para)dropped.quote++;para=0;quote='';}
@@ -165,7 +196,9 @@ function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,c
     const gone=typeof removed==='function'?!!removed(crit):!!removed;
     const down=!!p&&row.score<p.score&&gone;
     const touched=k>=0&&moved(crit,para,k,quote);
-    if(p&&p.score!==row.score&&!down&&!touched){
+    // 앞 표시가 본체의 상한으로 내려간 것이었고 이번에 심사위원이 그때의 표시(raw)까지 다시 줬으면 보류하지 않는다. 상한은 capRow가 다시 본다
+    const lifted=!!p&&p.capped===true&&row.score>p.score&&row.score<=(Number(p.raw)||0);
+    if(p&&p.score!==row.score&&!down&&!touched&&!lifted){
       dropped.held++;
       return {crit,score:p.score,strong:wasStrong,why:FIXED.held,para:0,quote:'',held:true};
     }
@@ -179,7 +212,8 @@ function checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous=null,c
     // 지운 글 때문에 내린 표시는 바뀐 문장에 닿지 않는 인용을 근거로 남기지 않는다(4회차 GA3)
     if(p&&(down||unStrong)&&!touched&&(row.para||row.quote)){dropped.quote++;const {loc,...rest}=row;return {...rest,para:0,quote:''};}
     return row;
-  });
+  };
+  const scores=criteria.map(crit=>capRow(rowFor(crit)));
   let line=String(answer.line||'').trim().slice(0,LIMIT.line);
   if(!line||!numOk(line)){line=FIXED.line;dropped.line++;}
   const secIds=new Set(secs.map(s=>s.id));
@@ -213,4 +247,4 @@ function tallyText(t,marks=3){
   return (marks===4?[['✓',t.v],['○',t.o],['△',t.t],['✕',t.x]]:[['○',t.o+t.v],['△',t.t],['✕',t.x]]).map(([m,n])=>`${m} ${n}`).join(' · ');
 }
 
-module.exports={CRITERIA,JUDGES,LIMIT,FIXED,RUBRIC,rubricFor,markOf,seated,schemaFor,planBody,scorePrompt,checkScore,summary,tallyText,sentencesOf};
+module.exports={READ,CRITERIA,JUDGES,LIMIT,FIXED,RUBRIC,rubricFor,withRead,markOf,seated,schemaFor,planBody,scorePrompt,checkScore,summary,tallyText,sentencesOf};

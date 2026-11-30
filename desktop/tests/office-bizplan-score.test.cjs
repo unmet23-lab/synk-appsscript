@@ -52,7 +52,7 @@ test('강점: ○에만 있고, ○가 아니거나 참이 아닌 값이면 끈�
   assert.equal(by['현실성'].strong,false,'△의 강점은 끈다');
   assert.equal(by['신뢰성'].strong,false,'참 말고는 끈다');
   assert.equal(by['시장성'].strong,false);
-  assert.deepEqual(r.scores.map(sc.markOf),['v','t','o','o','t','t']);
+  assert.deepEqual(r.scores.map(sc.markOf),['v','t','o','o','t','t','t'],'일곱째는 읽기 쉬움(설계 14.8)');
 });
 
 test('확인: 없는 인용은 비우고, 근거 없는 숫자의 까닭 · 한 줄은 정해진 글로, 혼잣말은 뺀다', () => {
@@ -152,7 +152,7 @@ test('지시문: 계획서를 JSON으로 싸고, 채점표를 건네며, 다시 
 test('표시 수와 가장 약한 항목: 답한 심사위원만 세고, ✕는 2 · △는 1로 친 합이 가장 큰 항목', () => {
   const j=s=>({status:'ok',scores:criteria.map(crit=>({crit,score:3,strong:false,...(s[crit]||{})}))});
   const r=sc.summary([j({'팀 역량':{score:1},'시장성':{score:2},'신뢰성':{score:3,strong:true}}),j({'팀 역량':{score:2},'시장성':{score:2}}),{status:'failed',reason:'LIMIT'}],criteria);
-  assert.deepEqual(r.tally,{v:1,o:7,t:3,x:1});
+  assert.deepEqual(r.tally,{v:1,o:9,t:3,x:1});
   assert.deepEqual(r.weakest,{crit:'팀 역량',sev:3});
   // 합이 같으면 평가 기준 차례에서 앞선 항목
   assert.equal(sc.summary([j({'시장성':{score:2},'현실성':{score:2}})],criteria).weakest.crit,'현실성');

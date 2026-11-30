@@ -400,20 +400,40 @@ function paperOf(read, notes, drafts, progress, reading, sel = null) {
 
 /* 장면 */
 /* 지은 계획서(설계 14.4 「짓기의 약속」): 쪽마다 검은 판, 솔리오의 까닭, 칸마다 근거. 까닭은 「설명 접기」로, 근거는 쪽마다 「근거 보기」로 연다 */
-const fieldName = f => {
+/* 요약 쪽 칸의 이름표(설계 14.8). office-bizplan-compose.cjs의 BRIEF_LABELS와 같다 */
+const BRIEF_LABELS = { head: '무엇을 하는 사업인가', body: '어떻게 돈을 버는가', end: '왜 우리가 해내는가', nums: '지금까지 검증한 것' };
+const fieldName = (f, brief = false) => {
   let m;
   if (f === 'title') return '제목';
-  if (f === 'head') return '큰 줄';
+  if (f === 'head') return brief ? BRIEF_LABELS.head : '큰 줄';
   if (f === 'lead') return '첫 줄';
-  if (f === 'end') return '끝 줄';
-  if ((m = /^body\.(\d+)$/.exec(f))) return `본문 ${Number(m[1]) + 1}`;
-  if ((m = /^nums\.(\d+)$/.exec(f))) return `큰 숫자 ${Number(m[1]) + 1}`;
+  if (f === 'end') return brief ? BRIEF_LABELS.end : '끝 줄';
+  if ((m = /^body\.(\d+)$/.exec(f))) return brief ? `돈 버는 길 ${Number(m[1]) + 1}` : `본문 ${Number(m[1]) + 1}`;
+  if ((m = /^nums\.(\d+)$/.exec(f))) return brief ? `검증한 숫자 ${Number(m[1]) + 1}` : `큰 숫자 ${Number(m[1]) + 1}`;
   if ((m = /^tables\.(\d+)\.r(\d+)$/.exec(f))) return `표 ${Number(m[1]) + 1}의 ${Number(m[2]) + 1}번째 줄`;
   if ((m = /^tables\.(\d+)$/.exec(f))) return `표 ${Number(m[1]) + 1}`;
   return '';
 };
 /* Word 파일에서 빼는 쪽: 짓지 못한 쪽, 빈 쪽, 큰 줄 · 첫 줄 · 본문 · 큰 숫자 · 표가 없는 쪽(office-bizplan-docx.cjs와 같은 잣대) */
-const leftOut = p => !!(p.failed || p.empty || !(p.head || p.lead || (p.body || []).length || (p.nums || []).length || (p.tables || []).length));
+const leftOut = p => !!(p.failed || p.empty || !(p.head || p.lead || (p.body || []).length || (p.nums || []).length || (p.tables || []).length || p.brief && p.end));
+/* 읽기 검수 알림(설계 14.8 「읽기 검수」): 잰 흠과 고친 수 한 줄, 남은 흠은 쪽 번호와 함께 다섯 줄까지 */
+const READING_SHOWN = 5;
+function readingNotes(r, pages) {
+  if (!r || typeof r !== 'object') return [];
+  const noOf = part => pages.find(p => p.part === part)?.no || '';
+  const left = [...(Array.isArray(r.left) ? r.left : []), ...(Array.isArray(r.said) ? r.said : [])].filter(x => x && typeof x.text === 'string' && x.text);
+  const out = [];
+  // 검수가 막혔으면 그 까닭을 말한다. 잰 흠은 남은 흠으로 보인다(설계 검토 14)
+  if (r.stop) out.push(r.stop === 'LIMIT' ? '이번 주 사용량을 다 써서 읽기 검수를 끝까지 하지 못했습니다.' : '로그인이 풀려 읽기 검수를 끝까지 하지 못했습니다.');
+  else if (r.before) out.push(left.length ? `읽기 검수에서 흠 ${r.before}곳을 찾아 ${r.fixed}곳을 고쳤습니다.` : `읽기 검수에서 흠 ${r.before}곳을 찾아 모두 고쳤습니다.`);
+  // 검수가 쪽을 바꿨으면 줄이기 전 판이 남아 있다. 되돌리기로 볼 수 있다(설계 검토 7)
+  // 시간 초과나 답 오류로 검수하지 못한 묶음이 있었다. 고칠 곳이 없었던 것과 갈라 말한다(GPT 검수 GA17)
+  if (!r.stop && r.missed) out.push('읽기 검수 답을 받지 못한 곳이 있습니다. 다시 만들면 검수를 다시 합니다.');
+  if (r.polished) out.push(r.cut ? `읽기 좋게 줄이면서 숫자 ${r.cut}개를 뺐습니다. 되돌리기를 누르면 줄이기 전 판이 보입니다.` : '되돌리기를 누르면 읽기 검수 전 판이 보입니다.');
+  for (const x of left.slice(0, READING_SHOWN)) out.push(`남은 흠 · ${noOf(x.part) ? noOf(x.part) + '쪽: ' : ''}${x.text}`);
+  if (left.length > READING_SHOWN) out.push(`그 밖에 남은 흠이 ${left.length - READING_SHOWN}곳 더 있습니다.`);
+  return out;
+}
 function composeView(c, ui, read, settings, fail, exported = null) {
   const submit = c.use === 'submit';
   const why = ui.whyHidden !== true;
@@ -425,10 +445,16 @@ function composeView(c, ui, read, settings, fail, exported = null) {
   // 바뀐 칸에 「고침」을 단다. 고친 판에만(설계 14.4 「말로 고치기의 약속(4b)」 화면)
   const marks = c.kind === 'revise' && Array.isArray(c.changed) ? c.changed : [];
   const rp = submit ? ui.revisePart ?? null : null;
+  // 출처 번호(설계 14.8 「출처 모음」): 본체가 판 전체에서 한 번 매겨 건넨다(c.refs). 화면과 Word가 같은 번호를 쓴다.
+  // refMarks는 칸 이름(head · body.0 · nums.1 · tables.0)마다 붙일 「 [출처 n]」, refs는 이 쪽에 나온 출처다
+  const refList = Array.isArray(c.refs?.list) ? c.refs.list : [], refMarksAll = Array.isArray(c.refs?.marks) ? c.refs.marks : [];
   const pages = (Array.isArray(c.pages) ? c.pages : []).map((p, i) => {
     const key = String(p.part);
     const cites = Array.isArray(p.cites) ? p.cites : [];
+    const brief = p.brief === true, refMarks = refMarksAll[i] && typeof refMarksAll[i] === 'object' ? refMarksAll[i] : {};
+    const refNos = [...new Set(Object.values(refMarks).flatMap(t => [...String(t).matchAll(/\[출처 (\d+)\]/g)].map(m => Number(m[1]))))].sort((a, b) => a - b);
     return {
+      brief, labels: brief ? BRIEF_LABELS : null, refMarks, refs: refNos.filter(n => refList[n - 1]).map(n => ({ n, text: refList[n - 1] })),
       key, no: String(i + 1).padStart(2, '0'), tag: submit ? '' : String(p.part), name: submit ? '' : p.name || '', title: p.title || p.name || '',
       head: p.head || '', lead: p.lead || '', body: p.body || [], end: p.end || '', gaps: p.gaps || [], why: why ? p.why || [] : [],
       nums: (p.nums || []).map(x => ({ value: x.value, label: x.label, calc: x.calc ? `셈: ${x.calc.a} ${x.calc.op === '%' ? '÷' : x.calc.op} ${x.calc.b}${x.calc.op === '%' ? ' × 100' : ''}` : '' })),
@@ -436,7 +462,7 @@ function composeView(c, ui, read, settings, fail, exported = null) {
       failed: !!p.failed, empty: !!p.empty && !p.failed, part: p.part, revising: submit && rp === p.part,
       marks: marks.filter(m => m.part === p.part).map(m => m.field),
       srcCount: cites.length, srcOpen: !!open[key],
-      srcs: open[key] ? cites.map(x => ({ field: fieldName(x.field), quote: x.quote, where: where(x) })) : [],
+      srcs: open[key] ? cites.map(x => ({ field: fieldName(x.field, brief), quote: x.quote, where: where(x) })) : [],
     };
   });
   // 「1쪽」은 첫 쪽으로 읽힌다. 못 지은 쪽은 화면의 쪽 번호로, 싣지 못한 장은 개수 말로 쓴다(Opus 대체 화면 검수 F2)
@@ -449,19 +475,20 @@ function composeView(c, ui, read, settings, fail, exported = null) {
     c.missing ? `회사 자료 ${c.missing}개는 읽지 못해 빼고 지었습니다.` : '',
     c.dropped ? `근거를 찾지 못한 칸 ${c.dropped}개는 뺐습니다.` : '',
     openMismatch ? `아직 고르지 않은 「자료와 다른 숫자」가 ${openMismatch}개 있습니다.` : '',
+    ...readingNotes(c.reading, pages),
   ].filter(Boolean);
   // 말로 고치기 칸(4b): 요약본은 네 쪽을 함께, 제출본은 「이 쪽 말로 고치기」로 고른 쪽 하나(설계 검토 4b P2-9)
   const target = submit ? pages.find(p => p.part === rp) : null;
   const revise = {
     text: typeof ui.reviseText === 'string' ? ui.reviseText : '', max: 500,
     show: !submit || !!target,
-    label: submit ? (target ? `${target.no}쪽 · ${eul(target.title)} 고칩니다.` : '') : '네 쪽 가운데 말씀하신 곳을 고칩니다.',
+    label: submit ? (target ? `${target.no}쪽 · ${eul(target.title)} 고칩니다.` : '') : '다섯 쪽 가운데 말씀하신 곳을 고칩니다.',
     blocked: c.inputStale ? '지은 뒤 고친 곳이나 회사 자료가 바뀌어 먼저 다시 만들어야 고칠 수 있어요.' : '',
   };
   const head = c.kind === 'revise' ? ['계획서를 고쳤습니다.', c.reply || '말씀하신 대로 고쳤습니다.']
     : c.kind === 'undo' ? ['앞 판으로 되돌렸습니다.', c.canUndo ? '한 번 더 되돌리면 그 앞 판으로 갑니다.' : '처음 지은 판입니다.']
     // 둘째 줄은 솔리오의 소개(intro)가 있으면 그것, 없으면 쓰임에 맞는 정해진 글. 같은 말을 두 번 보이지 않는다
-    : ['계획서를 만들었습니다.', c.intro || (submit ? `제출본 ${pages.length}쪽을 장 차례대로 지었습니다.` : '네 쪽을 기승전결로 나눴습니다.') + (why ? ' 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.' : '')];
+    : ['계획서를 만들었습니다.', c.intro || (submit ? `제출본 ${pages.length}쪽을 장 차례대로 지었습니다.` : '첫 쪽 요약과 기승전결 네 쪽으로 나눴습니다.') + (why ? ' 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.' : '')];
   return {
     head, id: c.id, kind: c.kind || 'compose', canUndo: !!c.canUndo, revise,
     stale: !!c.stale, notes, why, pages, use: c.use, calc: !!c.calc, settings,

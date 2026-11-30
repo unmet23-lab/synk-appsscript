@@ -15,6 +15,7 @@ const ox=require('./office-ooxml.cjs');
 const ck=require('./office-bizplan-check.cjs');
 const sc=require('./office-bizplan-score.cjs');
 const cp=require('./office-bizplan-compose.cjs');
+const rd=require('./office-bizplan-read.cjs');
 const docx=require('./office-bizplan-docx.cjs');
 
 const fail=(code,detail)=>Object.assign(new Error(code),{code,...(detail?{detail}:{})});
@@ -261,6 +262,13 @@ function composeView(hist,key,inKey){
   return {id:r.id,kind:['revise','undo'].includes(r.kind)?r.kind:'compose',reply:typeof r.reply==='string'?r.reply:'',changed:Array.isArray(r.changed)?r.changed:[],kept:r.kept||0,
     canUndo:!!r.parent&&hist.some(x=>x.id===r.parent),saidAt,inputStale:!r.inputKey||r.inputKey!==inKey,at:r.at,seq:r.seq,use:r.use==='submit'?'submit':'summary',calc:r.calc===true,intro:typeof r.intro==='string'?r.intro:'',pages:r.pages,cut:r.cut||0,missing:r.missing||0,
     failedPages:r.failedPages||0,dropped:Object.values(r.dropped||{}).reduce((n,v)=>n+(Number.isInteger(v)?v:0),0),stale:r.basedOn!==key,provider:r.provider,
+    // 출처 번호(설계 14.8 「출처 모음」): 본체가 한 번 매겨 화면과 Word가 같은 번호를 쓴다
+    refs:docx.sourceList(r.pages),
+    // 읽기 검수(설계 14.8): 처음 잰 흠 수, 고친 수, 남은 흠, 뺀 숫자 수, 막힌 까닭, 검수 전 판이 남았는지
+    reading:r.reading&&typeof r.reading==='object'?{rounds:Number(r.reading.rounds)||0,before:Number(r.reading.before)||0,fixed:Number(r.reading.fixed)||0,
+      cut:Number(r.reading.cut)||0,stop:typeof r.reading.stop==='string'?r.reading.stop:null,missed:Number(r.reading.missed)||0,polished:r.kind==='polish',
+      left:(Array.isArray(r.reading.left)?r.reading.left:[]).filter(x=>x&&typeof x.text==='string').map(x=>({part:x.part,text:x.text})),
+      said:(Array.isArray(r.reading.said)?r.reading.said:[]).filter(x=>x&&typeof x.text==='string').map(x=>({part:x.part,text:x.text}))}:null,
     data:Array.isArray(r.data)?r.data.map(d=>({name:String(d?.name||'')})):[]};
 }
 function scoresView(r,prev=null){
@@ -282,10 +290,11 @@ function scoresView(r,prev=null){
 }
 /* 심사 항목: 공고 기준을 붙여 넣었으면 그 항목(열 개까지), 아니면 여섯(설계 14.3) */
 /* 채점표: 기본 평가 기준이면 시안의 뜻, 붙여 넣은 기준이면 공통 뜻(설계 14.3 「○ △ ✕ 표시」) */
-const rubricOf=list=>sc.rubricFor(criteriaOf(list),list?.criteria?.mode==='pasted');
+const rubricOf=list=>{const pasted=list?.criteria?.mode==='pasted';return sc.rubricFor(criteriaOf(list),pasted,pasted&&sc.withRead(itemsOf(list)).added);};
 /* 평가 기준이 첫 심사 뒤에 바뀌었나: 항목 이름과 채점표(기준 방식)를 함께 본다 */
 const criteriaMoved=(rec,list)=>JSON.stringify(rec.criteria)!==JSON.stringify(criteriaOf(list))||JSON.stringify(rec.rubric)!==JSON.stringify(rubricOf(list));
-const criteriaOf=list=>list?.criteria?.mode==='pasted'?itemsOf(list).slice(0,sc.LIMIT.criteria):sc.CRITERIA.slice();
+/* 붙여 넣은 기준에도 끝에 「읽기 쉬움」 하나를 더한다(설계 14.8 「심사에 적용」) */
+const criteriaOf=list=>list?.criteria?.mode==='pasted'?sc.withRead(itemsOf(list)).criteria:sc.CRITERIA.slice();
 
 /* ── 단추 ── */
 const cleanUser=t=>typeof t==='string'?ox.clean(t).trim().slice(0,LIMIT.userText):'';
@@ -863,7 +872,9 @@ function baselineOf(rec,id){
   if(!x||!rec.seens||typeof rec.seens!=='object')return null;
   const rows=x.status==='ok'&&Array.isArray(x.scores)?x.scores:Array.isArray(x.kept?.scores)?x.kept.scores:null;
   if(!rows)return null;
-  const out=rows.map(s=>({crit:s.crit,score:s.score,strong:!!s.strong,key:s.seen,seen:Array.isArray(rec.seens[s.seen])?rec.seens[s.seen]:null,basis:Array.isArray(s.basis)?s.basis:[]}));
+  const out=rows.map(s=>({crit:s.crit,score:s.score,strong:!!s.strong,key:s.seen,seen:Array.isArray(rec.seens[s.seen])?rec.seens[s.seen]:null,basis:Array.isArray(s.basis)?s.basis:[],
+    // 본체의 읽기 상한으로 내린 표시와 그때 심사위원이 준 표시(설계 14.8)
+    ...(s.capped===true?{capped:true,raw:s.raw}:{})}));
   return out.every(s=>s.seen)?out:null;
 }
 /* 쉰 까닭을 한 문장으로(다시 심사에서 아무도 점수를 내지 못했을 때) */
@@ -887,6 +898,8 @@ async function scoreRound({spec,hooks,tools,f,readId,paragraphs,secs,planNumbers
   // 이번 회차가 본 문장 지문. 점수를 새로 정한 항목은 이 열쇠를, 그대로 둔 항목과 쉰 심사위원은 앞 기준의 열쇠를 단다
   const units=shownUnits(paragraphs,secs),cur=[...new Set(units.map(u=>u.h))].sort(),curKey=keyOf(cur),seens={[curKey]:cur};
   const quoteNow=quoteFinder(paragraphs);
+  // 본체가 잰 읽기 흠(설계 14.8 「심사에 적용」). 심사위원에게 사실로 건네고 「읽기 쉬움」의 상한으로 쓴다
+  const reading=rd.measurePlan(paragraphs,secs,{now:at});
   for(let i=0;i<judges.length;i++){
     const j=judges[i],base=previous?.get(j.id)||null,prev=base?.scores||null;
     // 항목마다 바뀐 문장(checkScore), 지시문에는 그 합
@@ -894,14 +907,14 @@ async function scoreRound({spec,hooks,tools,f,readId,paragraphs,secs,planNumbers
     const removed=base?crit=>!!base.removed.get(crit):null,gone=base?[...base.removed].filter(([,v])=>v).map(([c])=>c):[];
     hooks.progress?.({part:step0+i+1,total,title:'심사 · '+j.name});
     const row={id:j.id,name:j.name,provider:j.provider,model:j.model,actualModel:'',status:'failed',reason:null,scores:null,line:'',reacts:[]};
-    if(base){for(const b of base.scores)seens[b.key]=b.seen;row.kept={scores:base.scores.map(b=>({crit:b.crit,score:b.score,strong:!!b.strong,seen:b.key,basis:b.basis}))};}
+    if(base){for(const b of base.scores)seens[b.key]=b.seen;row.kept={scores:base.scores.map(b=>({crit:b.crit,score:b.score,strong:!!b.strong,seen:b.key,basis:b.basis,...(b.capped?{capped:true,raw:b.raw}:{})}))};}
     const other=j.provider!==spec.provider;
     // 이 업무가 열지 않은 회사이거나 손님 설정이 꺼졌으면 부르지 않는다(2회차 GA6 · 설계 검토 D7)
     if(other&&(!asked.includes(j.provider)||!allow())){out.push({...row,status:'off',reason:'OFF'});continue;}
     try{
-      const answer=await tools.turn(sc.scorePrompt({judge:j,paragraphs,secs,criteria,rubric,previous:prev,changed:anyChanged,removed:gone}),sc.schemaFor(criteria),
+      const answer=await tools.turn(sc.scorePrompt({judge:j,paragraphs,secs,criteria,rubric,previous:prev,changed:anyChanged,removed:gone,reading}),sc.schemaFor(criteria),
         {provider:j.provider,model:j.model,timeoutMs:TURN_MS,effort:EFFORT,onInit:x=>{row.actualModel=String(x?.model||'').slice(0,80);},...(other?{allow}:{})});
-      const r=sc.checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous:prev,changed,removed});
+      const r=sc.checkScore(answer,{criteria,paragraphs,secs,planNumbers,previous:prev,changed,removed,reading});
       if(r){
         const keyFor=s=>s.held?prev.find(b=>b.crit===s.crit)?.key||curKey:curKey;
         // 근거: 이번 인용 글. 보류한 항목은 이번에 다시 정하지 않았으니 앞 근거를 그대로 잇는다(7회차 GA2).
@@ -1016,7 +1029,7 @@ const judgedOf=rec=>{
   if(!ok.length)return null;
   const MK={1:'✕',2:'△',3:'○'};
   return rec.criteria.map(crit=>({crit,marks:ok.map(j=>MK[j.scores.find(s=>s.crit===crit)?.score]||'').filter(Boolean),
-    why:ok.map(j=>j.scores.find(s=>s.crit===crit)).filter(s=>s&&!s.held&&typeof s.why==='string'&&!s.why.endsWith('까닭을 확인하지 못했습니다.')).map(s=>s.why)}));
+    why:ok.map(j=>j.scores.find(s=>s.crit===crit)).filter(s=>s&&!s.held&&!s.capped&&typeof s.why==='string'&&!s.why.endsWith('까닭을 확인하지 못했습니다.')).map(s=>s.why)}));
 };
 async function compose(spec,hooks,tools){
   const {store,io}=tools;
@@ -1051,6 +1064,8 @@ async function compose(spec,hooks,tools){
   };
   const failText=e=>e.code==='LIMIT'?'이번 주 사용량을 다 써서 계획서를 짓지 못했습니다.':e.code==='LOGIN'?'로그인이 풀려 계획서를 짓지 못했습니다.':'이번에는 계획서를 짓지 못했습니다.';
   let intro='',pages,dropped={},cut=0,actualModel='',failedPages=0;
+  // 읽기 검수(설계 14.8)가 다시 물을 묶음: 고칠 수 있는 쪽, 건넨 문단과 자료, 쪽 꼴
+  const groups=[];
   if(use==='submit'){
     // 제출본: 가장 높은 제목 단계의 장마다 한 쪽, 세 쪽씩 차례를 나눠 짓는다. 빠진 쪽만 「짓지 못했습니다」로 둔다(설계 검토 6 · 9)
     const all=cp.submitPages(read.sections,i=>plan.paragraphs[i]?.level,i=>read.paragraphs[i]?.text,i=>(paragraphs[i]?.parts||[]).length>1);
@@ -1071,6 +1086,8 @@ async function compose(spec,hooks,tools){
         if(k===0)intro=r.intro;
         // 쪽마다 그 쪽의 문단 번호를 판에 적는다. 말로 고치기가 같은 문단을 건넨다(설계 검토 4b P1-3)
         run.pages.forEach((w,i)=>{if(r.pages[i])got.set(w.part,{...r.pages[i],paras:w.paras});});
+        const allowed=new Map(sentPages.map(w=>[w.part,new Set(w.paras)]));
+        groups.push({parts:new Set(run.pages.map(w=>w.part)),body,shown,files:files_,allowedOf:O=>allowed.get(O.part)||null,schema:{use,calc,parts:run.pages.map(w=>w.part)},always:false});
       }catch(e){
         if(['CANCELLED','AUTH_CHANGED'].includes(e.code))throw e;
         // 한도 · 로그인은 남은 차례도 못 한다. 그 밖의 실패는 그 차례의 쪽만 비운다
@@ -1081,6 +1098,21 @@ async function compose(spec,hooks,tools){
     failedPages=pages.filter(p=>p.failed).length;
     if(failedPages===pages.length)return no(stop?failText(stop):'계획서를 짓지 못했습니다. 다시 만들어 주세요.');
     if(pages.every(p=>p.empty))return no(EMPTY_TEXT);
+    // 첫 쪽 요약(설계 14.8): 계획서 전체를 건네 따로 한 차례 짓는다. 쪽 번호는 0이다. 못 지으면 그 쪽만 「짓지 못했습니다」로 둔다
+    let brief=null;
+    if(!stop){
+      const files_=pick(paragraphs.map(p=>p.text).join('\n'),cp.LIMIT.dataChars),body=sc.planBody(paragraphs,read.sections);
+      try{
+        const {answer}=await ask(cp.composePrompt({body,files:files_,judged,use,calc,brief:true,first:false}),cp.schemaFor({use,calc,parts:[0],brief:true}),runs.length+1,runs.length+1,'계획서 짓기 · '+cp.BRIEF_NAME);
+        brief=cp.checkBrief(answer,{calc,paragraphs,files:files_},drop);
+        if(brief)groups.push({parts:new Set([0]),body,shown:paragraphs,files:files_,allowedOf:()=>null,schema:{use,calc,parts:[0],brief:true},always:false});
+      }catch(e){
+        if(['CANCELLED','AUTH_CHANGED'].includes(e.code))throw e;
+        if(['LIMIT','LOGIN','NO_CLI'].includes(e.code))stop=e;
+      }
+    }
+    pages=[brief||{part:0,name:cp.BRIEF_NAME,title:cp.BRIEF_NAME,head:'',lead:'',body:[],nums:[],tables:[],gaps:[],end:'',why:[],cites:[],empty:true,failed:true,brief:true},...pages];
+    failedPages=pages.filter(p=>p.failed).length;
   }else{
     const files_=pick(paragraphs.map(p=>p.text).join('\n'),cp.LIMIT.dataChars);
     let answer;
@@ -1090,7 +1122,48 @@ async function compose(spec,hooks,tools){
     if(!r)return no('계획서를 짓지 못했습니다. 다시 만들어 주세요.');
     ({intro,pages,dropped}=r);
     if(pages.every(p=>p.empty))return no(EMPTY_TEXT);
+    groups.push({parts:new Set(cp.PARTS.map(x=>x.part)),body:sc.planBody(paragraphs,read.sections),shown:paragraphs,files:files_,allowedOf:()=>null,schema:{use,calc},always:true});
   }
+  // 읽기 검수(설계 14.8): 지은 판을 본체가 재고, 걸린 쪽만 검수 차례가 고친 뒤 다시 잰다. 남은 흠은 판에 적어 화면이 알린다.
+  // 요약본은 첫 검수 차례를 늘 돌리고 잰 흠이 남으면 한 번 더, 제출본은 잰 흠이 있는 묶음만 한 번. 검수가 막혀도 지은 판은 남긴다
+  const measureOpts=measureOptsOf(use,paragraphs);
+  const firstFlaws=rd.measure(pages,measureOpts),rawPages=pages;
+  let flaws=firstFlaws,rounds=0,qaStop=null,cutNums=0,missed=0;
+  // 못 고쳤다고 한 흠은 그 쪽을 마지막으로 본 검수 차례의 답만 남긴다. 둘째 차례가 고쳤으면 첫 차례의 답은 지운다(GPT 검수 r2 GA20)
+  const saidOf=new Map();
+  const maxRounds=use==='submit'?1:rd.LIMITS.rounds;
+  for(let round=1;round<=maxRounds&&!qaStop;round++){
+    const todo=groups.filter(g=>round===1&&g.always||flaws.some(x=>g.parts.has(x.part)));
+    if(!todo.length)break;
+    let answered=false;
+    for(const g of todo){
+      const mine=flaws.filter(x=>g.parts.has(x.part));
+      // 둘째 차례부터는 잰 흠이 남은 쪽만 고칠 수 있다(설계 검토 7)
+      const parts=round===1?g.parts:new Set(mine.map(x=>x.part)),now=pages.filter(x=>parts.has(x.part));
+      try{
+        const {answer}=await ask(rd.qaPrompt({flaws:mine,pages:now,body:g.body,files:g.files,use,calc,self:true}),
+          rd.qaSchema(cp.schemaFor(g.schema).properties.pages.items,now.length),round,maxRounds,'읽기 검수');
+        // 답이 없거나 꼴이 틀리면 그 묶음은 검수하지 못한 것이다. 검수하고 고칠 곳이 없었던 것과 갈라 적는다(GPT 검수 GA17)
+        if(!answer||!Array.isArray(answer.pages)){missed++;continue;}
+        answered=true;
+        const r=rd.applyRound(pages,answer,{submit:use==='submit',calc,paragraphs:g.shown,files:g.files,parts,allowedOf:g.allowedOf},measureOpts);
+        pages=r.pages;flaws=r.flaws;cutNums+=r.cut;
+        const left=rd.cleanLeft(answer?.left,parts);
+        for(const part of parts)saidOf.set(part,left.filter(x=>x.part===part));
+      }catch(e){
+        if(['CANCELLED','AUTH_CHANGED'].includes(e.code))throw e;
+        // 한도 · 로그인은 남은 검수도 못 한다. 시간 초과나 답 오류는 그 묶음만 건너뛴다. 어느 쪽이든 지은 판은 남긴다
+        if(['LIMIT','LOGIN','NO_CLI'].includes(e.code)){qaStop=e.code;break;}
+        missed++;
+      }
+    }
+    if(answered)rounds++;
+  }
+  const leftSaid=pages.flatMap(p=>saidOf.get(p.part)||[]);
+  const reading=rd.report({before:firstFlaws,flaws,rounds,said:leftSaid,cut:cutNums,stop:qaStop,missed,now:measureOpts.now});
+  // 검수가 쪽을 바꿨으면 검수 전 판도 남긴다. 되돌리기 한 번으로 줄이기 전 판을 볼 수 있다(설계 검토 7)
+  const polished=pages.some((p,i)=>p!==rawPages[i]&&JSON.stringify(p)!==JSON.stringify(rawPages[i]));
+  failedPages=pages.filter(p=>p.failed).length;
   if(!await hooks.checkpoint())throw fail('CANCELLED');
   const at=Date.now(),id=stamp(at)+'-'+spec.id;
   const live=()=>!hooks.signal?.aborted;
@@ -1098,13 +1171,27 @@ async function compose(spec,hooks,tools){
   await store.line(spec.member,async()=>{
     // 기록 지우기가 그사이 읽기를 지웠으면 남기지 않는다(심사와 같다). 쓴 뒤의 취소는 되돌리지 않는다
     try{await io.stat(path.join(f.reads,read.id+'.json'));}catch(e){if(e.code==='ENOENT')return;throw e;}
-    const latest=(await composeHistory(store,f,io,read.id))[0]||null,seq=(latest?.seq||0)+1;
+    const latest=(await composeHistory(store,f,io,read.id))[0]||null,seq0=(latest?.seq||0)+1;
     // 같은 읽기에서 다시 지으면 지금 판을 부모로 둔다. 되돌리기 한 번으로 고친 판이 돌아오고, 손님 말 기록도 이어진다(설계 검토 4b P1-6)
-    const record={id,taskId:spec.id,at,readId:read.id,kind:'compose',basedOn,inputKey:inKey,use,calc,seq,parent:latest?.id||null,provider:spec.provider,model:actualModel,
-      data:data.map(d=>({name:d.name,sha256:d.sha256})),dataIn,intro,pages,dropped,cut,missing,failedPages,
+    const base={taskId:spec.id,at,readId:read.id,basedOn,inputKey:inKey,use,calc,provider:spec.provider,model:actualModel,
+      data:data.map(d=>({name:d.name,sha256:d.sha256})),dataIn,intro,dropped,cut,missing,
       // 다시 지은 판은 손님 말 인용이 없다. 가장 새 스무 개만 옮긴다(GPT 4b r2 GA3)
       saidLog:keepSaid(Array.isArray(latest?.saidLog)?latest.saidLog:[],pages)};
-    try{await store.writeJson(f.compose,id+'.json',record,live);}catch(e){if(!live())throw fail('CANCELLED');throw e;}
+    let parent=latest?.id||null,seq=seq0;
+    if(polished){
+      // 검수 전 판: 숫자 확인만 거친 판과 그때 잰 흠
+      const id0=stamp(at)+'-'+randomUUID();
+      const raw={...base,id:id0,kind:'compose',seq:seq0,parent,pages:rawPages,failedPages:rawPages.filter(p=>p.failed).length,reading:rd.report({flaws:firstFlaws,now:measureOpts.now})};
+      try{await store.writeJson(f.compose,id0+'.json',raw,live);}catch(e){if(!live())throw fail('CANCELLED');throw e;}
+      parent=id0;seq=seq0+1;
+    }
+    const record={...base,id,kind:polished?'polish':'compose',seq,parent,pages,failedPages,reading};
+    try{await store.writeJson(f.compose,id+'.json',record,live);}
+    catch(e){
+      // 고친 판을 못 썼으면 방금 쓴 검수 전 판도 거둔다. 취소하거나 실패한 업무가 판을 남기지 않게(GPT 검수 GA1)
+      if(polished)await io.rm(path.join(f.compose,parent+'.json'),{force:true}).catch(()=>{});
+      if(!live())throw fail('CANCELLED');throw e;
+    }
     written=true;
     await pruneCompose(store,io,f,read.id,record).catch(()=>{});
   });
@@ -1113,8 +1200,12 @@ async function compose(spec,hooks,tools){
   // 「1쪽」은 첫 쪽으로 읽힌다. 화면과 같은 쪽 번호(01 · 02)로 적는다(Opus 대체 화면 검수 F2)
   const nos=f=>pages.map((p,i)=>f(p)?String(i+1).padStart(2,'0'):'').filter(Boolean).join(' · ');
   const tail=(failedPages?` ${nos(p=>p.failed)}쪽은 짓지 못했습니다.`:'')+(blank?` ${nos(p=>p.empty&&!p.failed)}쪽은 근거를 찾은 글이 없어 비었습니다.`:'')+(missing?` 회사 자료 ${missing}개는 읽지 못해 빼고 지었습니다.`:'');
-  return {summary:(use==='submit'?`제출본 ${pages.length}쪽을 만들었습니다.`:'계획서를 네 쪽으로 만들었습니다.')+tail,ref:id,alert:!!(failedPages||blank||missing)};
+  // 읽기 검수가 잰 흠과 고친 수. 남은 흠은 화면이 쪽마다 알린다
+  const read_=reading.stop?' 읽기 검수는 끝까지 하지 못했습니다.':reading.before?` 읽기 검수에서 흠 ${reading.before}곳 가운데 ${reading.fixed}곳을 고쳤습니다.`:'';
+  return {summary:(use==='submit'?`제출본을 요약과 ${pages.length-1}쪽으로 만들었습니다.`:'계획서를 요약과 네 쪽으로 만들었습니다.')+tail+read_,ref:id,alert:!!(failedPages||blank||missing)};
 }
+/* 판을 잴 때의 설정. 제출본 쪽은 원래 장의 글자 수와 견준다(설계 14.8 「분량」) */
+const measureOptsOf=(use,paragraphs,now=Date.now())=>({use,now,charsOf:p=>Array.isArray(p?.paras)?p.paras.reduce((n,i)=>n+(paragraphs[i]?.text.length||0),0):0});
 
 /* 말로 고치기(설계 14.4 「말로 고치기의 약속(4b)」, 설계 검토 bizplan-revise-design-20261129).
    손님 말과 고칠 판은 act가 revise/<업무 id>.json에 적는다. 끝나면 어느 쪽이든 그 파일을 지운다(설계 검토 4b P2-4) */
@@ -1173,11 +1264,15 @@ async function revise(spec,hooks,tools){
     if(submit){
       // 제출본은 고른 한 쪽만. 판에 적힌 그 쪽의 문단을 짓기와 같은 상한으로 건넨다
       const pg=cur.pages.find(x=>x.part===req.part);
-      if(!pg||!Array.isArray(pg.paras))return no('고칠 쪽을 찾지 못했습니다.');
-      part=pg.part;
-      const sb=cp.submitBody([{part:pg.part,title:pg.title,paras:pg.paras}],paragraphs);
-      body=sb.body;shown=sb.shown;parts=new Set([pg.part]);
-      const allowed=new Set(sb.want[0].paras);allowedOf=O=>O.part===pg.part?allowed:null;
+      if(!pg||!(pg.brief===true||Array.isArray(pg.paras)))return no('고칠 쪽을 찾지 못했습니다.');
+      part=pg.part;parts=new Set([pg.part]);
+      // 요약 쪽은 계획서 전체를 건넨다(설계 14.8)
+      if(pg.brief===true)body=sc.planBody(paragraphs,read.sections);
+      else{
+        const sb=cp.submitBody([{part:pg.part,title:pg.title,paras:pg.paras}],paragraphs);
+        body=sb.body;shown=sb.shown;
+        const allowed=new Set(sb.want[0].paras);allowedOf=O=>O.part===pg.part?allowed:null;
+      }
     }else{body=sc.planBody(paragraphs,read.sections);parts=new Set(cp.PARTS.map(x=>x.part));}
     const planText=(submit?body.map(x=>x.text):paragraphs.map(x=>x.text)).join('\n');
     const files_=cp.reviseFiles(usable,cur.pages,said,planText,submit?cp.LIMIT.dataChars/2:cp.LIMIT.dataChars);
@@ -1218,7 +1313,9 @@ async function revise(spec,hooks,tools){
       const pages=r.pages.map(pg=>({...pg,cites:(pg.cites||[]).map(c=>c.kind==='said'&&c.n===0?{...c,n:seq}:c)}));
       const record={id,taskId:spec.id,at,readId:read.id,kind:'revise',basedOn:cur.basedOn,inputKey:cur.inputKey,use:cur.use,calc,seq,parent:cur.id,
         provider:spec.provider,model:actualModel,data:cur.data,dataIn:cur.dataIn,intro:cur.intro||'',pages,dropped:cur.dropped||{},cut:cur.cut||0,missing:cur.missing||0,
-        failedPages:pages.filter(x=>x.failed).length,said,saidLog:keepSaid([...saidLog,{seq,at,text:said}],pages),reply,changed:r.changed,kept:r.kept};
+        failedPages:pages.filter(x=>x.failed).length,said,saidLog:keepSaid([...saidLog,{seq,at,text:said}],pages),reply,changed:r.changed,kept:r.kept,
+        // 말로 고친 판은 차례 없이 다시 재서 남은 흠만 적는다(설계 14.8 「기록」)
+        reading:rd.report({flaws:rd.measure(pages,measureOptsOf(cur.use,paragraphs,at)),now:at})};
       try{await store.writeJson(f.compose,id+'.json',record,live);}catch(e){if(!live())throw fail('CANCELLED');throw e;}
       result='ok';
       await pruneCompose(store,io,f,read.id,record).catch(()=>{});
