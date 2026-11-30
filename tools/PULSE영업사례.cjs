@@ -11,6 +11,7 @@ const {renderCaseBook} = require('./lib/pulse-case-sheet.cjs');
 const marketing = path.resolve(__dirname, '../docs/마케팅');
 const gallery = path.join(marketing, 'PULSE_포트폴리오_제작준비_20261012/진열/작품.json');
 const filmsModule = path.join(marketing, '온라인마케팅지도/engagement/company/public/pulse-app/films-view.mjs');
+const requestModule = path.join(path.dirname(filmsModule), 'request-data.mjs');
 const archive = path.join(os.homedir(), 'Documents/SYNK-보관함');
 const output = path.join(archive, '홍보/PULSE 영업 사례집.html');
 const publicApp = 'https://workspace.synk.im/pulse-app/';
@@ -88,7 +89,31 @@ async function loadPublicMedia(film) {
   }
 }
 
-async function buildCards({catalog, films, ledger, applications, loadMedia = loadPublicMedia}) {
+// 의뢰인이 선택한 이름과 직원이 보는 요약 문구는 같은 선택 ID에 연결돼 있다.
+function requestAliases(work, requestData, issues) {
+  const aliases = new Set();
+  const {requestKind, requestWin} = work.sales;
+  if (requestKind) {
+    const kind = requestData?.KINDS?.find(option => option.id === requestKind);
+    if (kind) {
+      aliases.add(kind.label);
+      for (const group of requestData.GROUPS || []) {
+        if (group.kinds?.includes(requestKind)) aliases.add(group.label);
+      }
+    } else issues.push(work.key + ' — 의뢰서의 업종 항목을 확인하세요.');
+  }
+  if (requestWin) {
+    const win = requestData?.WIN?.find(option => option.id === requestWin);
+    const feel = requestData?.FEEL_LABELS?.[requestWin];
+    if (win && feel) {
+      aliases.add(win.label);
+      aliases.add(feel);
+    } else issues.push(work.key + ' — 의뢰서의 느낌 항목을 확인하세요.');
+  }
+  return [...aliases];
+}
+
+async function buildCards({catalog, films, ledger, applications, requestData, loadMedia = loadPublicMedia}) {
   const cards = [];
   const issues = [];
   if (!Array.isArray(catalog?.works) || !Array.isArray(catalog.down) || !Array.isArray(films)) {
@@ -119,7 +144,8 @@ async function buildCards({catalog, films, ledger, applications, loadMedia = loa
       const media = await loadMedia(film);
       const award = verifiedAward(work, film, ledger || '', applications || []);
       if (sales.award && !award) issues.push(key + ' — 수상 근거가 일치하지 않아 당선·수상 표기를 뺐습니다.');
-      cards.push({key, title, alt, industries, moods, sentences, ...media, ...(award && {award})});
+      const aliases = requestAliases(work, requestData, issues);
+      cards.push({key, title, alt, industries, moods, sentences, aliases, ...media, ...(award && {award})});
     } catch (error) {
       issues.push((work?.key || '작품') + ' — ' + error.message);
     }
@@ -141,7 +167,7 @@ function parseJson(text) {
 
 function snapshot() {
   return [gallery, filmsModule, path.join(archive, '지원사업/수상_당선_장부.md'),
-    path.join(archive, '지원사업/신청현황.json')].map(file => readText(file, true));
+    path.join(archive, '지원사업/신청현황.json'), requestModule].map(file => readText(file, true));
 }
 
 function saveBook(html) {
@@ -165,7 +191,9 @@ async function main() {
     try { films = (await import(pathToFileURL(filmsModule))).FINISHED_FILMS; }
     catch { /* 완성작 모듈을 읽지 못하면 아래에서 공개 범위 미확인으로 처리한다. */ }
   }
-  const {cards, issues} = await buildCards({catalog: parseJson(catalog), films, ledger, applications: parseJson(applications)?.items});
+  // 의뢰서가 바뀌어 용어를 읽을 수 없어도 확인된 작품과 증빙은 계속 쓸 수 있다.
+  const requestData = await import(pathToFileURL(requestModule)).catch(() => undefined);
+  const {cards, issues} = await buildCards({catalog: parseJson(catalog), films, ledger, applications: parseJson(applications)?.items, requestData});
   const html = renderCaseBook(cards);
   if (snapshot().some((value, index) => value !== sources[index])) throw new Error('갱신 중 원문이 바뀌었습니다. 다시 실행하세요.');
   const changed = saveBook(html);

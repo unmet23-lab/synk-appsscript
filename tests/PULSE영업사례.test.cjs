@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildCards } = require('../tools/PULSE영업사례.cjs');
+const { renderCaseBook } = require('../tools/lib/pulse-case-sheet.cjs');
 
 const workTitle = '숲의 편지';
 const award = {
@@ -181,4 +182,53 @@ test('심사용 비공개 주소는 카드에 실리지 않는다', async () => 
   const { cards } = await buildCards(inputs);
   assert.deepEqual(cards.map((card) => card.key), ['forest']);
   assert.doesNotMatch(JSON.stringify(cards), /review-only/);
+});
+
+test('손님 의뢰서와 직원 요약의 선택어로 같은 작품을 찾는다', async () => {
+  const inputs = fixture();
+  inputs.requestData = await import('../docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/request-data.mjs');
+  const { KINDS, GROUPS, WIN, FEEL_LABELS } = inputs.requestData;
+  const sales = inputs.catalog.works[0].sales;
+  sales.requestKind = 'brand';
+  sales.requestWin = 'story';
+  const impact = showcaseWork('lake', '호수의 빛');
+  impact.sales.requestWin = 'impact';
+  inputs.catalog.works.push(impact);
+  inputs.films.push(finishedFilm('lake', '호수의 빛'));
+  const { cards, issues } = await buildCards(inputs);
+  assert.deepEqual(issues, []);
+  const [storyCard, impactCard] = cards;
+  for (const expected of [
+    KINDS.find(item => item.id === 'brand').label,
+    GROUPS.find(item => item.kinds.includes('brand')).label,
+    WIN.find(item => item.id === 'story').label, FEEL_LABELS.story,
+  ]) assert.ok(storyCard.aliases.includes(expected), expected);
+  assert.ok(impactCard.aliases.includes(FEEL_LABELS.impact));
+  assert.ok(!impactCard.aliases.includes(FEEL_LABELS.story));
+  assert.ok(cards.every(card => !card.aliases.includes(FEEL_LABELS.laugh)));
+});
+
+test('의뢰서 선택 항목을 읽을 수 없으면 작품과 증빙을 보존하고 경고한다', async () => {
+  const inputs = fixture();
+  inputs.catalog.works[0].sales.requestWin = 'missing';
+  const { cards, issues } = await buildCards(inputs);
+  assert.deepEqual(cards[0].aliases, []);
+  assert.equal(cards[0].award.claim, award.claim);
+  assert.ok(issues.length);
+});
+
+test('견적에 복사할 내용은 작품 소개와 공개 링크, 대조가 끝난 수상 표기만 담는다', async () => {
+  const inputs = fixture();
+  const workUrl = 'https://example.org/forest.mp4';
+  inputs.loadMedia = async () => ({workUrl, posterUrl: 'data:image/webp;base64,V0VCUA=='});
+  const base = [inputs.catalog.works[0].title, inputs.catalog.works[0].sales.sentences.join(' '), workUrl];
+  for (const hasEvidence of [true, false]) {
+    if (!hasEvidence) inputs.ledger = '';
+    const { cards } = await buildCards(inputs);
+    const html = renderCaseBook(cards);
+    const quoted = html.match(/<textarea\b[^>]*class="copy-text"[^>]*>([\s\S]*?)<\/textarea>/);
+    assert.ok(quoted, '권한이 없어도 같은 텍스트를 직접 선택할 수 있다');
+    const expected = hasEvidence ? [...base, award.claim, award.sourceUrl] : base;
+    assert.deepEqual(quoted[1].split('\n'), expected);
+  }
 });

@@ -30,8 +30,11 @@ function renderCard(card) {
           <p><strong>${escapeHtml(award.claim)}</strong></p>
           <p>${escapeHtml(basis)}${award.sourceUrl ? ` <a href="${publicLink(award.sourceUrl)}">공개 표기 보기</a>` : ''}</p>
         </section>` : '';
-  const terms = [key, title, ...industries, ...moods, ...sentences];
+  const terms = [key, title, ...industries, ...moods, ...(card.aliases || []), ...sentences];
   if (award) terms.push(award.claim, award.basis);
+  const quote = [title, sentences.join(' '), workUrl];
+  if (award) quote.push(award.claim);
+  if (award?.sourceUrl) quote.push(award.sourceUrl);
 
   return `<article id="${escapeHtml(key)}" data-terms="${escapeHtml(terms.join(' '))}">
       <h2><a href="#${escapeHtml(encodeURIComponent(key))}">${escapeHtml(title)}</a></h2>
@@ -41,8 +44,11 @@ function renderCard(card) {
         <p class="summary">${sentences.map(escapeHtml).join(' ')}</p>${awardBlock}
         <footer>
           <a class="work-link" href="${publicLink(workUrl)}">작품 보기</a>
+          <button type="button" class="copy">견적용 사례 복사</button>
           <button type="button" class="print">이 사례 인쇄</button>
         </footer>
+        <p class="copy-status" role="status"></p>
+        <textarea class="copy-text" aria-label="직접 복사할 사례" rows="6" readonly hidden>${escapeHtml(quote.join('\n'))}</textarea>
       </div>
     </article>`;
 }
@@ -51,15 +57,15 @@ function renderCard(card) {
 function enableCaseBook() {
   const search = document.querySelector('input[type="search"]');
   const clear = document.querySelector('.clear');
-  const status = document.querySelector('[role="status"]');
+  const status = document.querySelector('.count');
   const cards = [...document.querySelectorAll('article')];
-  const normalize = text => text.normalize('NFKC').toLowerCase();
+  const normalize = text => text.normalize('NFKC').toLowerCase().replace(/[·・ᆞ「」]/g, ' ');
 
   function filter() {
     const words = normalize(search.value).split(/\s+/).filter(Boolean);
     let count = 0;
     for (const card of cards) {
-      const text = normalize(card.dataset.terms);
+      const text = normalize(card.dataset.terms).replace(/\s+/g, '');
       card.hidden = !words.every(word => text.includes(word));
       if (!card.hidden) count++;
     }
@@ -74,6 +80,21 @@ function enableCaseBook() {
     search.focus();
   });
   for (const card of cards) {
+    const copy = card.querySelector('.copy');
+    const manual = card.querySelector('.copy-text');
+    const feedback = card.querySelector('.copy-status');
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(manual.value);
+        manual.hidden = true;
+        feedback.textContent = '견적용 사례를 복사했습니다.';
+      } catch {
+        feedback.textContent = '자동 복사를 사용할 수 없습니다. 선택한 내용을 직접 복사해 주세요.';
+        manual.hidden = false;
+        manual.focus();
+        manual.select();
+      }
+    });
     card.querySelector('.print').addEventListener('click', () => {
       for (const item of cards) item.classList.toggle('print-selected', item === card);
       window.print();
@@ -85,7 +106,7 @@ function enableCaseBook() {
 }
 
 function renderCaseBook(cards) {
-  const tags = new Set(cards.flatMap(card => [...card.industries, ...card.moods]));
+  const tags = new Set(cards.flatMap(card => [...card.industries, ...card.moods, ...(card.aliases || [])]));
   const options = Array.from(tags, tag => `<option value="${escapeHtml(tag)}"></option>`);
   return `<!doctype html>
 <html lang="ko">
@@ -111,7 +132,9 @@ ${brandFont.블록()}
   button:disabled { opacity: .55; cursor: default; }
   a { color: #892352; text-underline-offset: 3px; }
   :focus-visible { outline: 3px solid #99295d; outline-offset: 3px; }
-  [role=status] { padding: 12px 0; color: #514b48; }
+  .count { padding: 12px 0; color: #514b48; }
+  .copy-status:not(:empty) { margin-top: 8px; color: #514b48; }
+  .copy-text { width: 100%; margin-top: 8px; padding: 9px 12px; font: inherit; resize: vertical; }
   article { border-top: 2px solid #0a0a0c; margin: 0 0 54px; padding-top: 20px; scroll-margin-top: 12px; }
   h2 { font-size: clamp(28px, 5vw, 46px); }
   h2 a { color: inherit; text-decoration: none; }
@@ -131,7 +154,7 @@ ${brandFont.블록()}
   @media print {
     body { background: white; color: black; font-size: 11pt; }
     .book { width: auto; margin: 0; }
-    header, form, [role=status], .print { display: none; }
+    header, form, [role=status], .copy, .copy-text, .print { display: none; }
     article { margin: 0; padding-top: 4mm; break-inside: avoid; break-after: page; }
     article:last-of-type { break-after: auto; }
     body:has(.print-selected) article:not(.print-selected) { display: none; }
@@ -154,7 +177,7 @@ ${brandFont.블록()}
       <datalist id="case-tags">${options.join('')}</datalist>
       <button type="button" class="clear" disabled>검색 지우기</button>
     </form>
-    <p role="status">${cards.length ? '작품 ' + cards.length + '편' : '공개가 확인된 작품이 없습니다.'}</p>
+    <p class="count" role="status">${cards.length ? '작품 ' + cards.length + '편' : '공개가 확인된 작품이 없습니다.'}</p>
     ${cards.map(renderCard).join('\n    ')}
   </main>
   <script>(${enableCaseBook.toString()})();</script>
