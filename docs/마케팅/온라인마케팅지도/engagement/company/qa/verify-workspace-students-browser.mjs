@@ -50,7 +50,10 @@ async function seedStudent(classId,name,{share=true}={}){
   return {id:row.learner_id,classId,name,key};
 }
 async function capture(name,{full=false}={}){const path=join(out,name);await page.screenshot({path,fullPage:full});report.screenshots.push(path);}
-async function fits(width){const result=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));check('no horizontal overflow at '+width,result.width===result.scroll,result);}
+// 넘치면 오른쪽 끝을 넘은 요소(스크롤 칸 안에서 잘린 것 빼고)를 함께 적어 원인을 바로 본다.
+async function fits(width){const result=await page.evaluate(()=>{const w=document.documentElement.clientWidth,clipped=el=>{for(let p=el.parentElement;p;p=p.parentElement){const o=getComputedStyle(p).overflowX;if(o==='auto'||o==='hidden'||o==='scroll')return true;}return false;};
+  const wide=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>w+1&&!clipped(el);}).slice(0,6).map(el=>el.tagName.toLowerCase()+'.'+[...el.classList].join('.')+' '+Math.round(el.getBoundingClientRect().right));
+  return {width:w,scroll:document.documentElement.scrollWidth,wide};});check('no horizontal overflow at '+width,result.width===result.scroll,result);}
 try{
   await mkdir(out,{recursive:true});fx=await createFixture();
   for(const file of ['20261009230000_synk_teaching_care_towns_c16.sql','20261020150000_synk_classroom_homework_c18.sql','20261127100000_synk_class_attendance_topik_c18.sql','20261127200000_synk_branches_stay_c18.sql'])await fx.db.exec(await readFile(join(talk,'supabase/migrations',file),'utf8'));
@@ -92,9 +95,46 @@ try{
   await page.locator('#auth-form [type="submit"]').click();await page.locator('#ws-office').waitFor();
   const navRow=page.locator('.ws-side [data-tab="students"]');check('company menu shows 학생 관리 under 회사',await navRow.count()===1&&(await navRow.textContent()).includes('학생 관리'));
   await navRow.click();await page.locator('.st-signin').waitFor();await capture('signin-1440.png');
-  await page.locator('[data-st-action="sign-in"]').click();await page.waitForURL(/tab=students/);await page.locator('.st-wrap').waitFor();
+  await page.locator('[data-st-action="sign-in"]').click();await page.waitForURL(/tab=students/);await page.locator('.st-care').waitFor();
   check('after SYNK ID sign-in the page returns to 학생 관리, not LAB 수업',new URL(page.url()).searchParams.get('tab')==='students'&&!new URL(page.url()).searchParams.has('teachingConnected'));
   const root=page.locator('#students-root'),chip=root.locator('[data-st-jelly="branch"]>button'),pressedChip=root.locator('[data-st-jelly="branch"]>button[aria-pressed="true"]');
+  // ── 밀착 관리(첫 판): 줄에 걸린 카드, 급함 · 살핌 · 순조 · 입국 전 알약, 다섯 신호, 고른 학생 판 ──
+  const flat=async locator=>(await locator.innerText()).replace(/\s+/g,' ').trim();
+  const hc=root.locator('.st-rail .st-hc'),hcName=async()=>(await root.locator('.st-rail .st-hc-name').allTextContents()).map(t=>t.split(' ')[0]);
+  const tonePill=async label=>(await root.locator('[data-st-jelly="tone"]>button',{hasText:label}).locator('em').textContent()).trim();
+  check('밀착 관리 is the first view and its pill is chosen',await root.locator('[data-st-jelly="view"]>button[aria-pressed="true"]').textContent()==='밀착 관리');
+  check('the headline counts four students to look after today',(await root.locator('.st-care-count').textContent())==='오늘은 네 명.');
+  check('tone pills: 전체 10 · 급함 3 · 살핌 1 · 순조 1 · 입국 전 5',await tonePill('전체')==='10'&&await tonePill('급함')==='3'&&await tonePill('살핌')==='1'&&await tonePill('순조')==='1'&&await tonePill('입국 전')==='5');
+  check('the first rail row hangs 오기, 오유나, 바트 (급함) then 간바 (살핌), with 6 more folded',JSON.stringify(await hcName())===JSON.stringify(['오기','오유나','바트','간바'])&&(await root.locator('.st-more').textContent())==='6명 더',await hcName());
+  const titles=await root.locator('.st-rail .st-hc-title').allTextContents(),tones=await hc.evaluateAll(list=>list.map(b=>[...b.classList].find(c=>c.startsWith('st-t-'))));
+  check('each card shows its most urgent signal and is coloured by that level',JSON.stringify(titles)===JSON.stringify(['결석 5회 연속','대학 출석 64%','체류 2일 지남','TOPIK 4급 D-40'])&&JSON.stringify(tones)===JSON.stringify(['st-t-bad','st-t-bad','st-t-bad','st-t-warn']),{titles,tones});
+  check('a day count like D-40 is kept on one line',await root.locator('.st-rail .st-hc-title .st-nw',{hasText:'D-40'}).count()===1&&await root.locator('.st-rail .st-hc-title .st-nw',{hasText:'D-40'}).evaluate(el=>getComputedStyle(el).whiteSpace)==='nowrap');
+  check('the card dots follow the five signal tiles in order',await root.locator('.st-rail .st-hang').first().locator('.st-dot').count()===5);
+  check('the rail draws straps and clips but no hole or ring element',await root.locator('.st-rail .st-strap').count()===4&&await root.locator('.st-rail .st-clip').count()===4);
+  check('the steady panel counts 1 of 4 arrived students',(await flat(root.locator('.st-stat-v'))).startsWith('1명 / 4명'),await flat(root.locator('.st-stat-v')));
+  check('the first card is picked and the board reads 오기 streak with its signal name',await hc.first().getAttribute('aria-pressed')==='true'&&(await flat(root.locator('.st-read'))).includes('반 출석 수업 결석이 5회 이어졌어요.')&&(await flat(root.locator('.st-todo'))).includes('멘토 면담'),await flat(root.locator('.st-board')));
+  check('the board says the reading is rule-based, not a diagnosis',(await root.locator('.st-board-note').textContent()).includes('진단이 아니에요'));
+  check('weekly check-in and part-time work tiles wait for the student app',(await flat(root.locator('.st-tile').nth(1))).includes('학생 앱에서 준비 중')&&(await flat(root.locator('.st-tile').nth(4))).includes('허가 시간 기록 전'));
+  await capture('care-1440.png');await fits(1440);
+  await writeFile(join(out,'text-care-1440.txt'),await root.innerText());report.screenshots.push(join(out,'text-care-1440.txt'));
+  const careTiny=await page.evaluate(()=>[...document.querySelectorAll('#students-root *')].filter(el=>el.getClientRects().length&&el.childElementCount===0&&el.textContent.trim()&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>el.textContent.trim()));
+  check('no 밀착 관리 text is drawn below 12px',careTiny.length===0,careTiny);
+  await hc.nth(1).click();
+  const yuna=await flat(root.locator('.st-board'));
+  check('picking 오유나 reads the university attendance and the stay window with their signal names',await hc.nth(1).getAttribute('aria-pressed')==='true'&&yuna.includes('대학 출석 대학이 알려 준 출석률이 64%예요.')&&yuna.includes('체류 기간 체류 만료가 58일 남아 연장 신청을 할 수 있어요.'),yuna);
+  const yunaTiles=await root.locator('.st-tile').evaluateAll(list=>list.map(li=>[...li.classList].find(c=>c.startsWith('st-l-'))));
+  check('오유나 five tiles: attendance 급함, check-in none, TOPIK none, stay 살핌, work none',JSON.stringify(yunaTiles)===JSON.stringify(['st-l-bad','st-l-none','st-l-none','st-l-warn','st-l-none']),yunaTiles);
+  await hc.nth(2).click();
+  check('바트 has no mentor, so the board says so and suggests choosing one',(await flat(root.locator('.st-read'))).includes('담당 멘토가 아직 정해지지 않았어요.')&&(await flat(root.locator('.st-todo'))).includes('담당 멘토를 정해'));
+  await root.locator('[data-st-jelly="tone"]>button',{hasText:'입국 전'}).click();
+  check('the 입국 전 pill keeps the five pre-entry cards, all white',await root.locator('[data-st-jelly="tone"]>.st-jelly').count()===1&&JSON.stringify(await hcName())===JSON.stringify(['나랑','볼드','솔롱고','아리나'])&&(await root.locator('.st-more').textContent())==='1명 더'&&await root.locator('.st-rail .st-hc:not(.st-t-before)').count()===0,await hcName());
+  // 「전체」로 돌아와도 고른 학생(나랑)은 그대로이고, 그 카드가 접힌 줄 밖이면 줄이 펼쳐져 보인다.
+  await root.locator('[data-st-jelly="tone"]>button',{hasText:'전체'}).click();
+  check('back on 전체 the picked 나랑 stays picked and the rails open to show it on three rails',await root.locator('.st-rail').count()===3&&await hc.count()===10&&await root.locator('.st-rail .st-hc[aria-pressed="true"]',{hasText:'나랑'}).count()===1&&(await root.locator('.st-more').textContent())==='줄 접기');
+  await root.locator('.st-more').click();check('folding returns to one rail with the first card picked and 「6명 더」',await root.locator('.st-rail').count()===1&&await hc.first().getAttribute('aria-pressed')==='true'&&(await root.locator('.st-more').textContent())==='6명 더');
+  await root.locator('.st-more').click();check('「6명 더」 opens every card on three rails',await root.locator('.st-rail').count()===3&&await hc.count()===10);
+  await root.locator('.st-more').click();
+  await root.locator('[data-st-jelly="view"]>button',{hasText:'출결 · 만료'}).click();await page.locator('.st-wrap').waitFor();
   check('branch pills show 전체 지점, the two open branches and 지점 미정 only',JSON.stringify(await chip.allTextContents())===JSON.stringify(['전체 지점','울란바토르 직영','한국 · 정착','지점 미정']),await chip.allTextContents());
   check('basis line names the three assigned classes',(await root.locator('.st-basis').textContent()).includes('배정된 반 3개 기준'));
   // 문장 요약: 찍은 반의 출석, 챙길 학생 수, 가장 급한 한 명만(시안 3).
@@ -206,7 +246,9 @@ try{
   await page.evaluate(()=>{state.tab='home';render();});await page.waitForTimeout(200);
   check('leaving the tab closes the open student card',await page.evaluate(()=>students.card===null&&!document.querySelector('[data-st-form]')));
   await page.evaluate(()=>{state.tab='students';render();});await page.locator('#students-root .st-wrap').waitFor();
-  await page.reload();await page.locator('.st-wrap').waitFor();
+  await page.reload();await page.locator('.st-care').waitFor();
+  check('after a page reload the page opens on 밀착 관리 again',await root.locator('[data-st-jelly="view"]>button[aria-pressed="true"]').textContent()==='밀착 관리');
+  await root.locator('[data-st-jelly="view"]>button',{hasText:'출결 · 만료'}).click();await page.locator('.st-wrap').waitFor();
   check('after reload the saved record and alerts are still there',(await text(page.locator('#students-root .st-ag[data-anchor="stay"]',{hasText:'엥흐'}))).includes('학부 2학년'));
   // 단계를 거르면 문장의 챙길 학생 수도 그 단계 기준이라고 말한다(카본 A2).
   await root.locator('[data-st-jelly="stage"]>button',{hasText:'입국 · 정착'}).click();
@@ -217,12 +259,34 @@ try{
   const excusedOnly=await page.evaluate(()=>{const keep=students.data;students.data={...keep,classes:keep.classes.map(c=>({...c,branchToday:c.branchToday&&{...c.branchToday,counts:{present:0,late:0,absent:0,excused:1,unrecorded:0}}}))};const vm=studentsModel();students.data=keep;const div=document.createElement('div');div.innerHTML=StudentsView.inner(vm);return div.querySelector('.st-say').textContent;});
   check('a day with only excused marks says so, not that nothing was marked',excusedOnly.includes('모두 공결')&&!excusedOnly.includes('아직'),excusedOnly);
   const tinyWide=await page.evaluate(()=>[...document.querySelectorAll('#students-root *')].filter(el=>el.getClientRects().length&&el.childElementCount===0&&el.textContent.trim()&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>el.textContent.trim().slice(0,20)));check('text stays 12px or larger at 1440',tinyWide.length===0,tinyWide);
+  // ── 밀착 관리에서 재학 기록 고치기: 카드가 고른 학생 판 안에 열리고, 저장 뒤에도 그 학생 판에 남는다 ──
+  await root.locator('[data-st-jelly="view"]>button',{hasText:'밀착 관리'}).click();await page.locator('.st-care').waitFor();
+  if(await root.locator('.st-more[aria-expanded="false"]').count())await root.locator('.st-more').click();
+  await root.locator('.st-rail .st-hc',{hasText:'바트'}).click();await root.locator('[data-st-action="care-edit"]').click();
+  const boardCard=root.locator('.st-board #st-card');await boardCard.waitFor();
+  check('재학 기록 고치기 opens the record card inside the picked student board with focus in the form',await page.evaluate(()=>Boolean(document.activeElement?.closest?.('.st-board [data-st-form]'))));
+  await boardCard.locator('[name=mentorStaffId]').selectOption(String(fx.users.teacher.id));await boardCard.locator('[data-st-action="stay-save"]').click();
+  await boardCard.locator('.st-done',{hasText:'재학 기록을 저장했어요'}).waitFor();
+  const [bat]=await fx.sql`select mentor_staff_id from engine.synk_learner_stay where learner_id=${K.바트.id}::uuid`;
+  check('saving from the board stores the mentor and the board stops asking for one',bat?.mentor_staff_id===fx.users.teacher.id&&!(await flat(root.locator('.st-read'))).includes('담당 멘토가 아직')&&await root.locator('.st-rail .st-hc[aria-pressed="true"]',{hasText:'바트'}).count()===1,bat);
+  await capture('care-edit-1440.png');
+  await boardCard.locator('[name=note]').fill('면담 메모');
+  asked='';page.once('dialog',dialog=>{asked=dialog.message();dialog.dismiss();});await root.locator('.st-rail .st-hc').first().click();await page.waitForTimeout(200);
+  check('picking another card with typed fields asks first; declining keeps the board card and the typing',asked.includes('저장하지 않고')&&await boardCard.locator('[name=note]').inputValue()==='면담 메모');
+  page.once('dialog',dialog=>dialog.accept());await boardCard.locator('.st-close').click();
+  check('closing the board card returns focus to 재학 기록 고치기',await page.evaluate(()=>document.activeElement?.dataset?.stAction)==='care-edit');
+  await root.locator('[data-st-jelly="view"]>button',{hasText:'출결 · 만료'}).click();await page.locator('.st-wrap').waitFor();
   // ── 밤 바탕 · 390 폭 ──
   await page.evaluate(()=>document.documentElement.setAttribute('data-lobby-theme','night'));await page.waitForTimeout(150);await capture('overview-night-1440.png');
   await page.evaluate(()=>document.documentElement.removeAttribute('data-lobby-theme'));
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);await fits(390);await capture('overview-390.png');
   // 첫 화면만이 아니라 쪽 전체도 찍는다(카본 B3).
   await capture('overview-390-full.png',{full:true});await saveText('text-overview-390.txt');
+  await root.locator('[data-st-jelly="view"]>button',{hasText:'밀착 관리'}).click();await page.locator('.st-care').waitFor();await page.waitForTimeout(150);
+  await fits(390);await capture('care-390.png');await capture('care-390-full.png',{full:true});await saveText('text-care-390.txt');
+  const careTiny390=await page.evaluate(()=>[...document.querySelectorAll('#students-root *')].filter(el=>el.getClientRects().length&&el.childElementCount===0&&el.textContent.trim()&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>el.textContent.trim()));
+  check('no 밀착 관리 text is drawn below 12px at 390',careTiny390.length===0,careTiny390);
+  await root.locator('[data-st-jelly="view"]>button',{hasText:'출결 · 만료'}).click();await page.locator('.st-wrap').waitFor();
   await page.locator('#students-root .st-side').evaluate(element=>element.scrollIntoView({block:'start',behavior:'instant'}));await page.waitForTimeout(100);await capture('alerts-390.png');
   const tiny=await page.evaluate(()=>[...document.querySelectorAll('#students-root *')].filter(el=>el.getClientRects().length&&el.childElementCount===0&&el.textContent.trim()&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>el.textContent.trim().slice(0,20)));check('text stays 12px or larger at 390',tiny.length===0,tiny);
   await page.locator('#students-root .st-ag[data-anchor="stay"]',{hasText:'오유나'}).click();await page.locator('#st-card').waitFor();await page.locator('#st-card').scrollIntoViewIfNeeded();await fits(390);await capture('card-390.png');

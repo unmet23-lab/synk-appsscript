@@ -64,6 +64,8 @@ const StudentsView=(()=>{
       :head('학생 관리 기록은 아직 열리지 않았어요',`개인정보 처리방침에 출결 · TOPIK · 재학 기록 항목을 공개한 뒤 켜요. 지금은 담당 반 ${vm.closed.classCount}개가 보여요.`))+notice(vm.notice)+`<div class="st-signin">${reloadButton}</div>`;
     const r=vm.ready,rules=r.rules;
     const chips=jellyGroup('branch','지점',r.chips.map(c=>`<button type="button" data-st-action="branch" data-branch="${esc(c.id)}" data-st-focus="branch:${esc(c.id)}" aria-pressed="${c.pressed}">${esc(c.label)}</button>`).join(''));
+    const views=jellyGroup('view','보는 판',[['care','밀착 관리'],['records','출결 · 만료']].map(([id,label])=>`<button type="button" data-st-action="view" data-view="${id}" data-st-focus="view:${id}" aria-pressed="${vm.view===id}">${label}</button>`).join(''));
+    if(vm.view==='care')return notice(vm.notice)+`<div class="st-top">${views}${chips}</div>`+careInner(vm.care,r);
     const rows=r.classes.map(c=>classRow(c,r.branchOptions,r.desktopOld)).join('')||'<li class="st-empty">이 지점에 배정된 반이 없어요.</li>';
     const main=`<section class="st-main" aria-labelledby="st-title"><h1 class="st-sr" id="st-title">학생 관리</h1>${chips}
       <div class="st-day"><p class="st-date">${esc(r.dateLabel)}</p><p class="st-basis">배정된 반 ${r.assignedClassCount}개 기준 · 반마다 그 지점의 날짜로 봐요${r.loading?' · 새로 읽는 중':''} <button type="button" class="st-link" data-st-action="reload" data-st-focus="reload">새로 고침</button></p></div>
@@ -82,7 +84,54 @@ const StudentsView=(()=>{
     const side=`<aside class="st-side" aria-labelledby="st-side-t"><h2 id="st-side-t">챙길 차례</h2>
       <p class="st-lead">연속 결석, 낮은 출석, 이미 지난 만료를 먼저 두고 체류와 TOPIK은 끝나는 날 차례로 둬요. 체류는 ${rules.staySoonDays}일, TOPIK은 ${rules.topikSoonDays}일 전부터 알려요. 출석은 ${rules.attendanceMinimum}% 아래면 알려요(대학 출석률은 어학연수 D-4만).</p>
       ${stages}${r.cardLoose?cardHtml:''}<div class="st-agenda">${agenda}</div>${others}${off}</aside>`;
-    return notice(vm.notice)+`<div class="st-wrap">${main}${side}</div>`;
+    return notice(vm.notice)+`<div class="st-top">${views}</div><div class="st-wrap">${main}${side}</div>`;
+  }
+  // ── 밀착 관리(설계 docs/디자인/학생관리_20261127/밀착관리.md, 시안 「밀착 관리 · 학생 카드 줄」) ──
+  // 줄에 걸린 카드: 끈과 집게만 두고 구멍 · 고리는 그리지 않는다. 다섯 신호는 꽉 찬 작은 점 다섯 개로, 타일과 같은 차례다.
+  const TONE={bad:'급함',warn:'살핌',ok:'순조',before:'입국 전'};
+  const LEVEL={bad:'급함',warn:'살핌',ok:'괜찮음',none:'기록 없음'};
+  // 「D-40」 같은 날 수는 한 덩어리로 둔다(줄 끝에서 「D-」만 남지 않게).
+  const keep=text=>esc(text).replace(/(D-\d+)/g,'<span class="st-nw">$1</span>');
+  function dots(tiles){return `<span class="st-hc-dots" aria-hidden="true">${tiles.map(t=>`<i class="st-dot st-l-${esc(t.level)}"></i>`).join('')}</span>`;}
+  function hangCard(p){
+    const sr=p.tiles.map(t=>`${t.label} ${LEVEL[t.level]}`).join(', ');
+    return `<li class="st-hang"><span class="st-strap st-t-${esc(p.tone)}" aria-hidden="true"></span><span class="st-clip" aria-hidden="true"></span>`
+      +`<button type="button" class="st-hc st-t-${esc(p.tone)}" data-st-action="pick" data-class="${esc(p.classId)}" data-learner="${esc(p.learnerId)}" data-st-focus="pick:${esc(p.classId)}:${esc(p.learnerId)}" aria-pressed="${p.picked}">`
+      +`<span class="st-hc-top"><span class="st-hc-mark">SYNK</span>${p.since?`<span class="st-hc-since">${esc(p.since)}</span>`:''}</span>`
+      +`${p.tone==='bad'||p.tone==='warn'?`<span class="st-hc-tag">${TONE[p.tone]}</span>`:''}`
+      +`<span class="st-hc-k">${esc(p.kicker)}</span><b class="st-hc-title">${keep(p.title)}</b>`
+      +`<span class="st-hc-name">${esc(p.name)}</span><span class="st-hc-where">${esc(p.where)}</span>${dots(p.tiles)}<span class="st-sr">${esc(TONE[p.tone])}. ${esc(sr)}</span></button></li>`;
+  }
+  function tile(t){
+    return `<li class="st-tile st-l-${esc(t.level)}"><span class="st-tile-k">${esc(t.label)}</span><b class="st-tile-v">${keep(t.value)}</b><span class="st-tile-s">${esc(t.sub)}</span><span class="st-sr">${esc(LEVEL[t.level])}</span></li>`;
+  }
+  function careInner(c,r){
+    const head=`<div class="st-care-head"><h1 class="st-care-title">밀착 관리</h1>`
+      +`<p class="st-care-count">${c.watching?`오늘은 ${esc(c.watchingWords)}.`:'오늘은 챙길 학생이 없어요.'}</p>`
+      +`<p class="st-care-lede">${c.count?`공유를 켠 학생 ${c.count}명의 카드가 줄에 걸려 있어요. 신호가 켜지면 카드 색이 바뀌고 맨 앞으로 와요.`:'공유를 켠 학생이 아직 없어요. 학생이 반 공유를 켜면 카드가 줄에 걸려요.'}</p></div>`;
+    const s=c.stat;
+    const stat=`<div class="st-stat"><p class="st-stat-k">입국한 학생 가운데 순조</p>`
+      +(s.arrived?`<p class="st-stat-v"><b>${s.steady}</b>명 <span>/ ${s.arrived}명</span></p><span class="st-stat-bar" role="img" aria-label="순조 ${s.bars[0][1]}%, 살핌 ${s.bars[1][1]}%, 급함 ${s.bars[2][1]}%">${s.bars.filter(b=>b[1]>0).map(([tone,w])=>`<i class="st-t-${tone}" data-st-w="${w}"></i>`).join('')}</span>`
+        :'<p class="st-stat-none">아직 입국한 학생이 없어요.</p>')
+      +`<p class="st-stat-s">출석 ${c.rules.watch}% · 체류 ${c.rules.stay}일 · TOPIK ${c.rules.topik}일 신호 기준</p></div>`;
+    const b=c.board;
+    const tiles=b?`<section class="st-tiles-wrap" aria-labelledby="st-tiles-t"><h2 class="st-care-h" id="st-tiles-t">${esc(b.name)}의 다섯 신호 <small>카드의 점과 같은 차례</small></h2><ul class="st-tiles">${b.tiles.map(tile).join('')}</ul></section>`:'';
+    const rail=c.rows.length?`<div class="st-rails">${c.rows.map(row=>`<ul class="st-rail" role="list">${row.map(hangCard).join('')}</ul>`).join('')}</div>`:'<p class="st-empty">이 알약에 든 학생이 없어요.</p>';
+    const more=c.more||c.canFold?`<button type="button" class="st-more" data-st-action="rail-more" data-st-focus="rail-more" aria-expanded="${c.open}">${c.open?'줄 접기':`${c.more}명 더`}</button>`:'';
+    const tones=jellyGroup('tone','신호로 거르기',c.tones.map(t=>`<button type="button" data-st-action="tone" data-tone="${esc(t.id)}" data-st-focus="tone:${esc(t.id)}" aria-pressed="${t.pressed}">${t.id?`<i class="st-dot st-t-${esc(t.id)}" aria-hidden="true"></i>`:''}${esc(t.label)}<em>${t.count}</em></button>`).join(''));
+    let board='';
+    if(b){
+      const reading=b.reading.length?`<ul class="st-read">${b.reading.map(x=>`<li><span class="st-read-tag st-l-${esc(x.level)}">${esc(x.tag)}</span> ${esc(x.text)}</li>`).join('')}</ul>`:'<p class="st-read-none">켜진 신호가 없어요. 이대로 지켜봐요.</p>';
+      const todo=b.todo.length?`<h3 class="st-board-h">다음 할 일 제안</h3><ol class="st-todo">${b.todo.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`:'';
+      const edit=r.card?card(r.card):`<div class="st-board-act"><button type="button" class="st-primary" data-st-action="care-edit" data-class="${esc(b.classId)}" data-learner="${esc(b.learnerId)}" data-st-focus="care-edit">${b.hasRecord?'재학 기록 고치기':'재학 기록 넣기'}</button></div>`;
+      board=`<section class="st-board" aria-labelledby="st-board-t"><header class="st-board-top"><h2 id="st-board-t">${esc(b.name)}</h2><p>${b.meta.map(esc).join(' · ')}</p></header>`
+        +`<h3 class="st-board-h">신호를 묶어 읽은 내용</h3>${reading}${todo}`
+        +`<p class="st-board-note">규칙으로 묶은 글이에요. 진단이 아니에요. 근거는 앞의 신호 이름이고, 학생 사정은 면담으로 확인해 주세요.</p>${edit}</section>`;
+    }
+    const foot=`<p class="st-care-foot">${esc(r.dateLabel)} 기준 · 주간 안부와 시간제 취업은 학생 앱이 열리면 채워져요${r.loading?' · 새로 읽는 중':''} <button type="button" class="st-link" data-st-action="reload" data-st-focus="reload">새로 고침</button></p>`
+      +(r.others.off.length?`<p class="st-off">공유를 끈 학생 ${r.others.off.length}명은 기록하지 않아요.</p>`:'');
+    // 넓은 화면은 왼쪽(머리 · 순조 판 · 다섯 신호)과 오른쪽(줄 · 알약 · 고른 학생 판) 두 단이다. 좁으면 한 단으로 머리 → 줄 → 알약 → 신호 → 판 → 순조 판 차례로 선다.
+    return `<div class="st-care"><div class="st-care-l">${head}${stat}${tiles}</div><div class="st-care-r"><div class="st-care-rail">${rail}${more}</div><div class="st-care-pills">${tones}</div><div class="st-care-board">${board}${foot}</div></div></div>`;
   }
   function page(innerHtml){return `<section class="st-page"><div id="students-root">${innerHtml}</div></section>`;}
   function card(c){

@@ -138,6 +138,110 @@
 .st-delete:hover{color:var(--st-absent)}
 .st-save:disabled,.st-close:disabled,.st-delete:disabled{opacity:.42;cursor:default}
 
+/* 보는 판 고르기(밀착 관리 · 출결 · 만료)와 지점 */
+.st-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:0 0 28px}
+
+/* ── 밀착 관리: 줄에 걸린 카드(시안 「밀착 관리 · 학생 카드 줄」) ──
+   색은 신호의 급 하나만 말한다. 코랄은 급함, 버터는 살핌, 숲색은 순조, 흰 카드는 입국 전이다. 표 안 색과 같은 뜻이다.
+   카드는 끈과 집게로만 건다. 구멍 · 고리는 그리지 않는다(환 공포). 다섯 신호는 꽉 찬 작은 점 다섯 개다. */
+.st-page{--st-bad-1:#E2563E;--st-bad-2:#C43E2A;--st-warn-1:#F5C14B;--st-warn-2:#E3A322;--st-warn-ink:#2B1F05;--st-ok-1:#607E69;--st-ok-2:#465F50;--st-none:#DAD8D2}
+.st-care{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.38fr);gap:24px 44px;align-items:start}
+.st-care-l,.st-care-r{display:flex;flex-direction:column;gap:22px;min-width:0}
+.st-care-l>*,.st-care-r>*{min-width:0}
+.st-nw{white-space:nowrap}
+.st-care-title,.st-care-count{margin:0;font:300 clamp(34px,3.6vw,46px)/1.1 var(--st-serif);letter-spacing:-.02em}
+.st-care-count{color:var(--st-muted)}
+.st-care-lede{margin:18px 0 0;max-width:420px;font:500 15px/1.7 var(--st-sans);color:var(--st-ink-2)}
+
+/* 줄: 가로 막대 하나에 끈 → 집게 → 카드. 막대는 줄의 배경이라 가로로 밀어도 함께 간다 */
+.st-rails{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.st-rails>.st-rail{min-width:0}
+.st-rail{display:grid;grid-template-columns:repeat(4,minmax(132px,1fr));gap:14px;margin:0;padding:8px 4px 6px;list-style:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x proximity;
+  background:linear-gradient(180deg,#F4F4F2,#C9C9C5) 0 8px/100% 5px no-repeat local}
+.st-hang{display:flex;flex-direction:column;align-items:center;min-width:0;scroll-snap-align:start}
+.st-rail::-webkit-scrollbar{display:none}
+/* 고른 카드는 아래에 짧은 먹 막대 하나로 표시한다(판이 그 학생 것임을 잇는다). 자리는 늘 비워 두어 줄 높이가 바뀌지 않는다 */
+.st-hang::after{content:'';display:block;width:30px;height:4px;margin-top:9px;border-radius:2px;background:transparent}
+.st-hang:has(>.st-hc[aria-pressed="true"])::after{background:var(--st-ink)}
+.st-strap{display:block;width:12px;height:34px;border-radius:0 0 3px 3px;background:#2A2A2A;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.st-strap.st-t-bad{background:#B23624}.st-strap.st-t-warn{background:#C08414}.st-strap.st-t-ok{background:#3B5244}
+.st-clip{display:block;width:24px;height:12px;margin:-2px 0 -4px;border-radius:4px;background:linear-gradient(180deg,#F2F2F0,#B9B9B5);box-shadow:0 1px 2px rgba(0,0,0,.25);position:relative;z-index:1}
+.st-hc{position:relative;display:flex;flex-direction:column;align-items:flex-start;width:100%;flex:1 1 auto;min-height:212px;padding:12px 13px 12px;border:0;border-radius:15px;text-align:left;color:#fff;
+  box-shadow:0 1px 1px rgba(17,17,19,.08),0 14px 22px -14px rgba(17,17,19,.55),inset 0 1px 0 rgba(255,255,255,.22);transition:box-shadow .2s ease}
+.st-hc.st-t-bad{background:linear-gradient(165deg,var(--st-bad-1),var(--st-bad-2))}
+.st-hc.st-t-warn{background:linear-gradient(165deg,var(--st-warn-1),var(--st-warn-2));color:var(--st-warn-ink)}
+.st-hc.st-t-ok{background:linear-gradient(165deg,var(--st-ok-1),var(--st-ok-2))}
+.st-hc.st-t-before{background:linear-gradient(180deg,#FFFFFF,#F6F5F2);color:var(--st-ink);box-shadow:0 0 0 1px var(--st-line),0 14px 22px -16px rgba(17,17,19,.4)}
+.st-hc[aria-pressed="true"]{box-shadow:0 1px 1px rgba(17,17,19,.1),0 22px 30px -16px rgba(17,17,19,.7),inset 0 1px 0 rgba(255,255,255,.22)}
+.st-hc.st-t-before[aria-pressed="true"]{box-shadow:0 0 0 2px var(--st-ink),0 22px 30px -18px rgba(17,17,19,.5)}
+.st-page .st-hc:focus-visible{outline:2px solid var(--st-ink);outline-offset:3px}
+.st-hc-top{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;font:800 12px/1 var(--st-sans);letter-spacing:.1em}
+.st-hc-mark{opacity:.85}
+.st-hc-since{font:600 12px/1 var(--st-sans);letter-spacing:0;opacity:.9}
+.st-hc-tag{position:absolute;top:32px;right:10px;padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.35);font:750 12px/1 var(--st-sans)}
+.st-t-warn .st-hc-tag{background:rgba(255,255,255,.45)}
+.st-hc-k{margin-top:26px;font:600 12px/1.3 var(--st-sans);opacity:.88}
+.st-hc-title{margin-top:4px;font:800 19px/1.18 var(--st-sans);letter-spacing:-.01em}
+.st-hc-name{margin-top:auto;padding-top:14px;font:750 15px/1.25 var(--st-sans)}
+.st-hc-where{display:-webkit-box;margin-top:2px;font:500 12px/1.35 var(--st-sans);opacity:.88;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.st-hc-dots{display:inline-flex;gap:5px;margin-top:10px;padding:5px 7px;border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 2px rgba(17,17,19,.12)}
+.st-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--st-none)}
+.st-dot.st-l-bad,.st-dot.st-t-bad{background:var(--st-bad-1)}
+.st-dot.st-l-warn,.st-dot.st-t-warn{background:var(--st-warn-2)}
+.st-dot.st-l-ok,.st-dot.st-t-ok{background:var(--st-ok-1)}
+.st-dot.st-t-before{background:var(--st-none)}
+.st-jg>button .st-dot{margin-right:6px;vertical-align:1px}
+.st-more{display:block;min-height:36px;margin:8px 0 0 auto;padding:0 14px;border:0;border-radius:999px;background:var(--st-wash);font:600 13px/1 var(--st-sans);color:var(--st-ink)}
+
+/* 순조 판: 입국한 학생 가운데 순조 수와 세 급의 비 */
+.st-stat{padding:18px 20px 16px;border-radius:20px;background:#17171A;color:#fff}
+.st-stat-k{margin:0;font:600 13px/1.4 var(--st-sans);opacity:.78}
+.st-stat-v{margin:8px 0 0;font:500 15px/1 var(--st-sans)}
+.st-stat-v b{font:650 44px/1 var(--st-num);letter-spacing:-.02em}
+.st-stat-v span{opacity:.7}
+.st-stat-bar{display:flex;gap:3px;height:8px;margin-top:14px;border-radius:4px;overflow:hidden}
+.st-stat-bar i{display:block;height:100%;border-radius:4px}
+.st-stat-bar .st-t-ok{background:#7FA58A}.st-stat-bar .st-t-warn{background:var(--st-warn-1)}.st-stat-bar .st-t-bad{background:var(--st-bad-1)}
+.st-stat-none{margin:10px 0 0;font:500 14px/1.5 var(--st-sans);opacity:.85}
+.st-stat-s{margin:12px 0 0;font:500 12.5px/1.5 var(--st-sans);opacity:.7}
+
+/* 다섯 신호 타일: 카드의 점과 같은 차례 */
+.st-care-h{margin:0 0 10px;font:650 14px/1.35 var(--st-sans)}
+.st-care-h small{margin-left:4px;font:500 12.5px/1 var(--st-sans);color:var(--st-muted)}
+.st-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.st-tile{display:flex;flex-direction:column;min-height:108px;padding:11px 10px 10px;border-radius:15px;background:var(--st-wash);color:var(--st-muted)}
+.st-tile.st-l-bad{background:linear-gradient(165deg,var(--st-bad-1),var(--st-bad-2));color:#fff}
+.st-tile.st-l-warn{background:linear-gradient(165deg,var(--st-warn-1),var(--st-warn-2));color:var(--st-warn-ink)}
+.st-tile.st-l-ok{background:var(--st-canvas);color:var(--st-ink);box-shadow:0 0 0 1px var(--st-line)}
+.st-tile-k{font:650 12px/1.3 var(--st-sans)}
+.st-tile-v{padding-top:16px;font:700 23px/1 var(--st-num);letter-spacing:-.02em}
+.st-tile-s{margin-top:6px;font:500 12px/1.3 var(--st-sans);opacity:.9}
+
+/* 고른 학생 판 */
+.st-board{padding:22px 24px 20px;border-radius:20px;background:var(--st-canvas);box-shadow:0 0 0 1px var(--st-line),0 22px 40px -32px rgba(17,17,19,.45)}
+.st-board-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.st-board-top h2{margin:0;font:750 24px/1.2 var(--st-sans);letter-spacing:-.01em}
+.st-board-top p{margin:0;font:500 13px/1.4 var(--st-sans);color:var(--st-muted)}
+.st-board-h{margin:20px 0 8px;font:700 13px/1.3 var(--st-sans);color:var(--st-ink)}
+.st-read{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.st-read li{font:500 15.5px/1.6 var(--st-sans);color:var(--st-ink)}
+.st-read-tag{display:inline-block;margin-right:8px;padding:3px 8px;border-radius:7px;background:var(--st-wash);font:650 12px/1.2 var(--st-sans);color:var(--st-ink-2);vertical-align:2px}
+.st-read-tag.st-l-bad{background:var(--st-absent-bg);color:var(--st-absent)}
+.st-read-tag.st-l-warn{background:#FBF0D4;color:var(--st-late)}
+.st-read-none{margin:0;font:500 15px/1.6 var(--st-sans);color:var(--st-ink-2)}
+.st-todo{display:grid;gap:6px;margin:0;padding-left:20px;font:500 14px/1.6 var(--st-sans);color:var(--st-ink)}
+.st-board-note{margin:16px 0 0;font:500 12.5px/1.6 var(--st-sans);color:var(--st-muted)}
+.st-board-act{margin-top:16px}
+.st-board .st-card{margin:16px 0 0;padding-top:14px;border-radius:14px}
+.st-care-foot{margin:14px 0 0;font:500 12.5px/1.6 var(--st-sans);color:var(--st-muted)}
+
+@media (prefers-reduced-motion:reduce){.st-hc{transition:none}}
+@media (max-width:1100px){
+  .st-care{display:flex;flex-direction:column;align-items:stretch;gap:20px}
+  .st-care-l,.st-care-r{display:contents}
+  .st-care-head{order:1}.st-care-rail{order:2}.st-care-pills{order:3}.st-tiles-wrap{order:4}.st-care-board{order:5}.st-stat{order:6}
+  .st-care-lede{max-width:none}
+}
 @media (max-width:1100px){.st-wrap{grid-template-columns:minmax(0,1fr);gap:44px}}
 @media (max-width:760px){
   .st-page{padding:22px 16px 96px}
@@ -153,4 +257,8 @@
   .st-page .st-pick select{min-height:36px;font-size:16px}
   .st-card footer{flex-direction:column-reverse;align-items:stretch}
   .st-save{min-height:44px}
+  .st-rail{grid-template-columns:repeat(4,148px)}
+  .st-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .st-board{padding:18px 16px}
+  .st-read li{font-size:15px}
 }
