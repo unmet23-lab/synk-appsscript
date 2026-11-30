@@ -21,6 +21,29 @@ async function fixture(t){
   return {store,users,projects,service,id,create,seed,search,snapshot};
 }
 
+test('late matches authenticate earlier nonmatching material and ignore excluded kinds',async t=>{
+  const f=await fixture(t);
+  const project=f.store.get('clientProjects',f.id);
+  project.studio={...emptyPulseStudio(),assets:Array.from({length:540},(_,i)=>({
+    id:randomUUID(),fileName:i<532?'서류-'+i:' Ｃａｆｅ́  자료 '+i,at:now
+  }))};
+  f.store.put('clientProjects',f.id,project);
+  const options={query:' CAFÉ ',kinds:['material'],limit:2};
+  const first=f.search(options);
+  assert.equal(first.total,8);
+  assert.equal(first.items.length,2);
+  const next={...options,cursor:first.nextCursor};
+  const second=f.search(next);
+  assert.equal(second.items.length,2);
+  assert.ok(!first.items.some(x=>second.items.some(y=>x.id===y.id)));
+  project.internalNotes='A different excluded note';
+  f.store.put('clientProjects',f.id,project);
+  assert.deepEqual(f.search(next),second);
+  project.studio.assets[0].fileName='바뀐 다른 서류';
+  f.store.put('clientProjects',f.id,project);
+  status(()=>f.search(next),409);
+});
+
 test('search finds all six saved source types with title priority and no source writes',async t=>{
   const f=await fixture(t);f.seed();const before=f.snapshot(),result=f.search();assert.deepEqual(new Set(result.items.map(item=>item.kind)),new Set(['project','note','message','scene','material','delivery']));assert.equal(result.items[0].kind,'project');assert.equal(result.total,result.items.length);assert.equal(result.projects[0].count,result.total);assert.equal(result.hasMore,false);assert.deepEqual(f.snapshot(),before);assert.ok(result.items.every(item=>item.snippet.includes(word)));assert.ok(result.items.every(item=>Object.keys(item).every(key=>['id','kind','projectId','projectTitle','projectStage','title','href','updatedAt','snippet'].includes(key))));assert.match(result.items.find(item=>item.id.includes(':scene-review:')).snippet,/수정 의견/);assert.match(result.items.find(item=>item.kind==='delivery').snippet,/사용 안내/);
 });
