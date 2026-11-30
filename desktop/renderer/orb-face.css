@@ -1601,7 +1601,7 @@ html[data-motion="reduced"] #portal-entry .biz-read .shine{animation:none;color:
 #portal-entry .biz-host .cp-nums{display:flex;flex-wrap:wrap;gap:16px 40px;margin:26px 0 0}
 /* 요약 쪽의 물음 이름표, 돈 버는 길 목록, 출처(사업계획서_설계.md 14.8) */
 #portal-entry .biz-host .cp-ask{margin:22px 0 0;font:600 12.5px/1.4 var(--orb-sans);letter-spacing:.02em;color:var(--dim)}
-#portal-entry .biz-host .cp-ask+.cp-head,#portal-entry .biz-host .cp-ask+.cp-body,#portal-entry .biz-host .cp-ask+.cp-nums{margin-top:8px}
+#portal-entry .biz-host .cp-ask+.cp-head,#portal-entry .biz-host .cp-ask+.cp-lead,#portal-entry .biz-host .cp-ask+.cp-body,#portal-entry .biz-host .cp-ask+.cp-nums{margin-top:8px}
 /* 런처의 ul,ol 초기화가 번호를 지운다. 돈 버는 길은 번호가 보여야 한다 */
 #portal-entry .biz-host .cp-earn{margin:8px 0 0;padding-left:22px;list-style:decimal;font:400 15.5px/1.75 var(--orb-sans);color:var(--soft)}
 #portal-entry .biz-host .cp-earn li::marker{color:var(--dim);font-variant-numeric:tabular-nums}
@@ -1619,6 +1619,12 @@ html[data-motion="reduced"] #portal-entry .biz-read .shine{animation:none;color:
 #portal-entry .biz-host .cp-table{width:100%;border-collapse:collapse;font:400 14.5px/1.45 var(--orb-sans);color:var(--soft)}
 #portal-entry .biz-host .cp-table caption{caption-side:top;text-align:left;padding:0 0 10px;font:600 13px/1.3 var(--orb-sans);color:var(--dim)}
 #portal-entry .biz-host .cp-table th,#portal-entry .biz-host .cp-table td{padding:11px 12px;border-bottom:1px solid var(--hair);text-align:left;vertical-align:top}
+/* 좁은 창의 네 열 표: 글자와 여백을 줄이고, 값 칸만 칸 안에서 줄을 바꾼다. 열 머리와 줄 머리는 낱말 가운데서 끊지 않는다(카본 화면 검수 A5) */
+@media (max-width:560px){
+#portal-entry .biz-host .cp-table{font-size:13.5px}
+#portal-entry .biz-host .cp-table th,#portal-entry .biz-host .cp-table td{padding:9px 7px}
+#portal-entry .biz-host .cp-table td{overflow-wrap:anywhere}
+}
 #portal-entry .biz-host .cp-table thead th{font:500 12.5px/1.3 var(--orb-sans);color:var(--dim)}
 #portal-entry .biz-host .cp-table tbody th{font-weight:600;color:var(--paper)}
 #portal-entry .biz-host .cp-table td{font-variant-numeric:tabular-nums;color:var(--paper)}

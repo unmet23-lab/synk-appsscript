@@ -820,7 +820,7 @@ test('지은 계획서(14.4): 쪽마다 판, 설명 접기, 쪽마다 근거, �
   const S = (o, ui = {}, task = null) => bizplanScene(snap(o), task, { departmentId: 'plan01', ...ui }, { departments: depts });
   const v = S({ compose: composed() }, { compose: 7000 });
   assert.equal(v.stage, 'compose');
-  assert.deepEqual(v.head, ['계획서를 만들었습니다.', '첫 쪽 요약과 기승전결 네 쪽으로 나눴습니다. 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.']);
+  assert.deepEqual(v.head, ['계획서를 만들었습니다.', '기승전결 네 쪽으로 나눴습니다. 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.']);
   assert.deepEqual(v.compose.pages.map(p => [p.no, p.tag, p.title]), [['01', '기', '아침을 거르는 직장인'], ['02', '승', '무엇을 하고 지금까지 얼마나 했나'], ['03', '전', '무엇이 다르고 돈은 어떻게 남나'], ['04', '결', '누가 하고 어디까지 가나']]);
   assert.equal(v.compose.pages[2].nums[0].calc, '셈: 9,800원 - 4,100원');
   assert.deepEqual([v.compose.pages[3].empty, v.compose.pages[1].srcCount, v.compose.pages[1].srcs], [true, 2, []]);
@@ -938,7 +938,7 @@ test('말로 고치기(4b) 화면: 고친 판의 머리와 「고침」, 손님 
   assert.deepEqual(v.head, ['계획서를 고쳤습니다.', '첫 쪽 큰 줄을 직원 12명으로 바꿨어요.']);
   assert.deepEqual([v.compose.pages[0].marks, v.compose.pages[1].marks, v.compose.canUndo], [['head'], ['nums', 'nums.0'], true]);
   assert.deepEqual(v.compose.pages[0].srcs, [{ field: '큰 줄', quote: '직원은 12명이에요', where: '손님이 11월 29일 14:05에 한 말' }]);
-  assert.deepEqual([v.compose.revise.show, v.compose.revise.label, v.compose.revise.blocked], [true, '다섯 쪽 가운데 말씀하신 곳을 고칩니다.', '']);
+  assert.deepEqual([v.compose.revise.show, v.compose.revise.label, v.compose.revise.blocked], [true, '네 쪽 가운데 말씀하신 곳을 고칩니다.', '']);
   // 되돌린 판
   const un = S({ compose: composed({ kind: 'undo', canUndo: false, reply: '옛 답' }) }, { compose: 7000 });
   assert.deepEqual([un.head, un.compose.pages[0].marks], [['앞 판으로 되돌렸습니다.', '처음 지은 판입니다.'], []]);
@@ -1088,6 +1088,15 @@ test('읽기 기준(14.8) 화면: 요약 쪽의 물음 이름표, 본체가 매�
   const r = { rounds: 1, before: 7, fixed: 6, cut: 0, stop: null, missed: 0, polished: true, left: [{ part: '전', unit: 'lead', id: 'unit', text: '한 명(한 건)당 남는 돈이나 본전이 되는 수가 없습니다.' }], said: [{ part: '결', text: '넓히는 계획에 가고 멈출 기준이 없습니다. 계획서에 적어 주세요.' }] };
   assert.deepEqual(notes(r), ['읽기 검수에서 흠 7곳을 찾아 6곳을 고쳤습니다.', '되돌리기를 누르면 읽기 검수 전 판이 보입니다.', '남은 흠 · 04쪽: 한 명(한 건)당 남는 돈이나 본전이 되는 수가 없습니다.', '남은 흠 · 05쪽: 넓히는 계획에 가고 멈출 기준이 없습니다. 계획서에 적어 주세요.']);
   assert.deepEqual(notes({ ...r, fixed: 7, left: [], said: [], cut: 2 }), ['읽기 검수에서 흠 7곳을 찾아 모두 고쳤습니다.', '읽기 좋게 줄이면서 숫자 2개를 뺐습니다. 되돌리기를 누르면 줄이기 전 판이 보입니다.']);
+  // 하나도 못 고쳤으면 「0곳을 고쳤습니다」라고 하지 않는다. 고친 수가 비었거나 잰 흠보다 커도 틀린 글을 내지 않는다(카본 화면 검수 A2)
+  assert.equal(notes({ ...r, fixed: 0, polished: false })[0], '읽기 검수에서 흠 7곳을 찾았습니다. 아직 고치지 못했습니다.');
+  assert.equal(notes({ ...r, fixed: undefined, polished: false })[0], '읽기 검수에서 흠 7곳을 찾았습니다. 아직 고치지 못했습니다.');
+  assert.equal(notes({ ...r, fixed: 99 })[0], '읽기 검수에서 흠 7곳을 찾아 7곳을 고쳤습니다.');
+  // 쪽 수는 판을 보고 말한다. 요약 쪽이 있는 판은 다섯 쪽, 요약 쪽이 없던 때 지은 판은 네 쪽이다(카본 화면 검수 A3)
+  assert.equal(c.revise.label, '다섯 쪽 가운데 말씀하신 곳을 고칩니다.');
+  assert.equal(S({ compose: base }).compose.revise.label, '네 쪽 가운데 말씀하신 곳을 고칩니다.');
+  assert.match(S({ compose: { ...v, intro: '' } }).compose.head[1], /^첫 쪽 요약과 기승전결 네 쪽으로 나눴습니다\./);
+  assert.match(S({ compose: { ...base, intro: '' } }).compose.head[1], /^기승전결 네 쪽으로 나눴습니다\./);
   // 막힌 까닭과 답을 받지 못한 곳(GPT 검수 GA17)
   assert.equal(notes({ ...r, stop: 'LIMIT', fixed: 0, polished: false, said: [] })[0], '이번 주 사용량을 다 써서 읽기 검수를 끝까지 하지 못했습니다.');
   assert.deepEqual(notes({ rounds: 0, before: 0, fixed: 0, cut: 0, stop: null, missed: 1, polished: false, left: [], said: [] }), ['읽기 검수 답을 받지 못한 곳이 있습니다. 다시 만들면 검수를 다시 합니다.']);

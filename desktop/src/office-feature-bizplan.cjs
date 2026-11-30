@@ -1146,6 +1146,7 @@ async function compose(spec,hooks,tools){
         // 답이 없거나 꼴이 틀리면 그 묶음은 검수하지 못한 것이다. 검수하고 고칠 곳이 없었던 것과 갈라 적는다(GPT 검수 GA17)
         if(!answer||!Array.isArray(answer.pages)){missed++;continue;}
         answered=true;
+        // 답 얹기는 {pages, flaws, reverted(쪽째 되돌린 수), held(칸만 되돌린 수), cut}를 돌려준다. 판에는 검수가 뺀 숫자(cut)만 적는다
         const r=rd.applyRound(pages,answer,{submit:use==='submit',calc,paragraphs:g.shown,files:g.files,parts,allowedOf:g.allowedOf},measureOpts);
         pages=r.pages;flaws=r.flaws;cutNums+=r.cut;
         const left=rd.cleanLeft(answer?.left,parts);
@@ -1177,20 +1178,19 @@ async function compose(spec,hooks,tools){
       data:data.map(d=>({name:d.name,sha256:d.sha256})),dataIn,intro,dropped,cut,missing,
       // 다시 지은 판은 손님 말 인용이 없다. 가장 새 스무 개만 옮긴다(GPT 4b r2 GA3)
       saidLog:keepSaid(Array.isArray(latest?.saidLog)?latest.saidLog:[],pages)};
-    let parent=latest?.id||null,seq=seq0;
+    const parent=latest?.id||null;
+    let record;
     if(polished){
-      // 검수 전 판: 숫자 확인만 거친 판과 그때 잰 흠
+      // 검수 전 판(숫자 확인만 거친 판과 그때 잰 흠)과 고친 판(그 다음 판)을 함께 쓴다. 취소하면 둘 다 남기지 않는다(다시 본 설계 「검수 전 판 쓰기」, GPT 검수 GA1)
       const id0=stamp(at)+'-'+randomUUID();
       const raw={...base,id:id0,kind:'compose',seq:seq0,parent,pages:rawPages,failedPages:rawPages.filter(p=>p.failed).length,reading:rd.report({flaws:firstFlaws,now:measureOpts.now})};
-      try{await store.writeJson(f.compose,id0+'.json',raw,live);}catch(e){if(!live())throw fail('CANCELLED');throw e;}
-      parent=id0;seq=seq0+1;
-    }
-    const record={...base,id,kind:polished?'polish':'compose',seq,parent,pages,failedPages,reading};
-    try{await store.writeJson(f.compose,id+'.json',record,live);}
-    catch(e){
-      // 고친 판을 못 썼으면 방금 쓴 검수 전 판도 거둔다. 취소하거나 실패한 업무가 판을 남기지 않게(GPT 검수 GA1)
-      if(polished)await io.rm(path.join(f.compose,parent+'.json'),{force:true}).catch(()=>{});
-      if(!live())throw fail('CANCELLED');throw e;
+      record={...base,id,kind:'polish',seq:seq0+1,parent:id0,pages,failedPages,reading};
+      try{await writePair(io,f.compose,[{name:id0+'.json',value:raw},{name:id+'.json',value:record}],live);}
+      catch(e){if(!live())throw fail('CANCELLED');throw e;}
+    }else{
+      record={...base,id,kind:'compose',seq:seq0,parent,pages,failedPages,reading};
+      try{await store.writeJson(f.compose,id+'.json',record,live);}
+      catch(e){if(!live())throw fail('CANCELLED');throw e;}
     }
     written=true;
     await pruneCompose(store,io,f,read.id,record).catch(()=>{});
@@ -1203,6 +1203,27 @@ async function compose(spec,hooks,tools){
   // 읽기 검수가 잰 흠과 고친 수. 남은 흠은 화면이 쪽마다 알린다
   const read_=reading.stop?' 읽기 검수는 끝까지 하지 못했습니다.':reading.before?` 읽기 검수에서 흠 ${reading.before}곳 가운데 ${reading.fixed}곳을 고쳤습니다.`:'';
   return {summary:(use==='submit'?`제출본을 요약과 ${pages.length-1}쪽으로 만들었습니다.`:'계획서를 요약과 네 쪽으로 만들었습니다.')+tail+read_,ref:id,alert:!!(failedPages||blank||missing)};
+}
+/* 판 두 개를 함께 쓴다(다시 본 설계 「검수 전 판 쓰기」, 설계 검토 17). 임시 파일 둘을 먼저 쓰고(office-features.cjs의 writeJson과 같은 꼴: wx · 0o600 · sync)
+   취소와 계정 바뀜(live)을 한 번 본다. 그다음 이름 바꾸기 둘을 기다림 없이 잇달아 한다. 사이에 취소도 계정 바뀜도 끼어들지 못한다.
+   첫 판(검수 전 판)을 먼저 잇는다. 둘째 이름 바꾸기가 디스크 오류로 실패하면 첫 판을 지우고 다시 던진다. 임시 파일은 끝에 늘 지운다.
+   둘째 이름 바꾸기와 첫 판 지우기가 함께 실패하면 검수 전 판이 남는다. 그 판은 숫자 확인을 넘었고 제 흠을 적은 판이다(설계의 「한계로 남는 것」) */
+async function writePair(io,folder,list,live){
+  await io.mkdir(folder,{recursive:true,mode:0o700});
+  const temps=[];
+  try{
+    for(const {name,value} of list){
+      const temp=path.join(folder,'.'+name+'.'+randomUUID()+'.tmp');
+      const handle=await io.open(temp,'wx',0o600);
+      temps.push(temp);
+      try{await handle.writeFile(JSON.stringify(value),'utf8');await handle.sync();}finally{await handle.close();}
+    }
+    if(!live())throw fail('CANCELLED');
+    const rename=syncOf(io,'rename');
+    rename(temps[0],path.join(folder,list[0].name));
+    try{rename(temps[1],path.join(folder,list[1].name));}
+    catch(e){await io.rm(path.join(folder,list[0].name),{force:true}).catch(()=>{});throw e;}
+  }finally{for(const t of temps)await io.rm(t,{force:true}).catch(()=>{});}
 }
 /* 판을 잴 때의 설정. 제출본 쪽은 원래 장의 글자 수와 견준다(설계 14.8 「분량」) */
 const measureOptsOf=(use,paragraphs,now=Date.now())=>({use,now,charsOf:p=>Array.isArray(p?.paras)?p.paras.reduce((n,i)=>n+(paragraphs[i]?.text.length||0),0):0});

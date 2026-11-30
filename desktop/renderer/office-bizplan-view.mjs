@@ -191,9 +191,10 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     const refs = p.refMarks || {};
     const ref = (node, u) => { if (refs[u]) node.append(el('span', 'cp-ref', refs[u])); return node; };
     // 요약 쪽은 네 물음이 정해진 차례로 선다: 무엇을 하는 사업인가, 어떻게 돈을 버는가, 왜 우리가 해내는가, 지금까지 검증한 것
-    const ask = u => { if (p.brief && p.labels?.[u]) sec.append(el('p', 'cp-ask', p.labels[u])); };
+    // 요약 쪽에서는 물음이 제목(h3)이고 답은 글이다. 낭독기의 제목 탐색이 네 물음을 차례로 짚는다(카본 화면 검수 A4)
+    const ask = u => { if (p.brief && p.labels?.[u]) sec.append(el('h3', 'cp-ask', p.labels[u])); };
     if (p.head || p.lead) ask('head');
-    if (p.head) sec.append(mk(ref(el('h3', 'cp-head', p.head), 'head'), 'head'));
+    if (p.head) sec.append(mk(ref(el(p.brief ? 'p' : 'h3', 'cp-head', p.head), 'head'), 'head'));
     if (p.lead) sec.append(mk(ref(el('p', 'cp-lead', p.lead), 'lead'), 'lead'));
     if (p.brief && p.body.length) {
       ask('body');

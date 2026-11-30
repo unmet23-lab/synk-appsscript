@@ -26,23 +26,70 @@ const PARTS=[
 const LIMIT={intro:120,title:24,head:60,lead:{summary:160,submit:300},body:300,bodyN:4,nums:2,value:16,label:24,operand:24,tables:2,caption:40,cols:4,col:16,rows:6,cell:40,briefBody:100,src:100,minSrc:6,
   gaps:4,gapLabel:24,hint:80,end:80,why:3,whyLen:200,cites:24,quote:160,minQuote:4,pages:20,batchPages:3,batchChars:12000,dataChars:16000,pageTitle:40};
 const OPS=['+','-','×','÷','%'];
-/* 표의 「지금 상태」 칸(설계 14.8 「된 것과 할 것」). ●(된 것)는 그 줄 인용에 끝난 일이 적혀 있을 때만 받는다 */
-const STATUS_COL=/상태|현황|진행/;
-// 「문제였고」, 「이었습니다」, 「있었습니다」는 한 일이 아니라 그랬다는 말이라 끝난 일로 보지 않는다.
-// 낱말로만 본다. 「수요가 많았습니다」 같은 말도 끝난 일로 읽힌다(설계 14.8 「받아들인 한계」)
-const DONE_RE=/(?:했|하였|됐|되었|쳤|냈|렸|겼|왔|썼|[세채키배]웠|[갖맞낮]췄|[바나]꿨|(?:높|줄|들|붙|늘|선보)였|[가-힣]았|[가-힣](?<![이있없])었)(?:습니다|다|고|으며|으나|지만|는데)|하고 있|운영 ?중|가동 ?중|판매 ?중|서비스 ?중|완료/;
-// 「미완료」, 「출시하지 못했습니다」, 「완료 전」, 「완료할 예정」은 끝난 일이 아니다(GPT 검수 GA9)
-// 「동안 운영했습니다」의 「안 운영」은 부정이 아니다. 「안 · 못」은 낱말의 처음일 때만 부정이다(GPT 검수 r2 GA1 · GA14)
-const NOT_DONE=/미완료|[가-힣]+지(?:는|도|를|가)? ?(?:않|못)[가-힣]*|(?<![가-힣])(?:안|못) [가-힣]+|완료 ?(?:이전|전)|완료 ?(?:할 ?)?(?:예정|계획|목표)/g;
-const doneIn=q=>DONE_RE.test(String(q||'').replace(NOT_DONE,''));
-/* 상태 칸의 자리. 「상태」가 든 열이 먼저다. 없으면 「현황 · 진행」이 든 열 가운데 차례나 때를 말하는 열(단계 · 순서 · 일정 · 계획)을 뺀 맨 뒤 것이다
-   (GPT 검수 GA10 · r2 GA2). 없으면 -1 */
-const statusIndex=cols=>{
-  const list=(Array.isArray(cols)?cols:[]).map(c=>String(c||''));
-  let at=-1;
-  list.forEach((c,i)=>{if(/상태/.test(c))at=i;});
-  if(at<0)list.forEach((c,i)=>{if(STATUS_COL.test(c)&&!/단계|순서|차례|일정|계획/.test(c))at=i;});
-  return at;
+/* 표의 「지금 상태」 칸(설계 14.8 「된 것과 할 것」, 다시 본 설계 「끝난 일」). ●(된 것)는 그 줄의 근거 글이 끝난 일을 말할 때만 받는다.
+   본체는 뜻을 읽지 못한다. 약속은 인용 대조이고 이 낱말 판별은 그 위의 덧지킴이라, 확실하지 않으면 「—」로 두는 쪽으로 기운다.
+   그래도 양쪽으로 틀릴 수 있다(「수요가 많았습니다」는 끝난 일로, 개조식 「2026.05 주문 앱 출시」는 「—」로 읽힌다. 설계의 「한계로 남는 것」) */
+// 막는 꼴 ① 부정. 「안」은 낱말의 처음일 때만 부정이다(「동안 운영했습니다」, GPT 검수 r2 GA1)
+const NEG_FORM=/않|못|아니|아닌|아닙|없[었습다는으]|(?<![가-힣])안 (?=[가-힣])|미(?:완료|출시|달성|취득|개설|개발|확보|체결|착수|실시|시행|등록|인증|정)/;
+// 막는 꼴 ② 예정. 줄 규칙도 이 꼴을 쓴다. 그 줄의 어느 근거 글에 예정이 있으면 ●를 받지 않는다(과거형 문제 인용이 예정인 해법의 ●를 받치지 못하게, 설계 검토 9)
+const FUTURE_FORM=/예정|하겠|[가-힣] 것(?:입니다|이다|이며|으로)|려고? ?[했하]|기로 ?[했하합]|고자|계획(?:입니다|이다|이며|하고|으로|$)|목표(?:로|입니다|이다|이며|$)|준비|검토|추진|협의|논의|구상|(?:개발|진행|심사|신청|모집) ?(?:중|하고)|전망|예상|추정/;
+// 막는 꼴 ③ 가정 ④ 반대 뜻(「운영 중단」, 「심사에서 탈락했습니다」, 설계 검토 8)
+const ASSUME_FORM=/수 있[었을]|다면|더라면|[았었였했]으면|하면|되면|어야|뻔|가정|(?:완료|출시|개설|취득|달성) ?(?:이전|전|후|뒤)/;
+const AGAINST_FORM=/탈락|중단|중지|미뤘|미루|연기|보류|포기|실패|철회|취소|무산|반려|거절|폐업|철수/;
+// 받는 꼴의 어미. 어미 뒤에 한글이 이어지면(「했다는」, 「했다가」) 받지 않는다
+const DONE_ENDS='습니다|다|고|으며|으나|지만|는데|어요|어|음';
+const PAST_TAIL=new RegExp(`^(?:${DONE_ENDS})(?![가-힣])`);
+// 서술어 자리의 끝: 글 끝, 문장 부호(. ! , ; ) ] |), 여는 괄호(「완료(2026.5)」). 「운영 중 발생한」처럼 빈칸 뒤에 낱말이 이어지면 아니다
+const AT_END='(?= ?(?:$|[.!,;)\\]|(]))';
+// 받는 꼴 ② 「운영 · 가동 · 판매 · 서비스 중」은 서술어 자리에서만. 「운영 중단」은 아니다
+const RUNNING=new RegExp(`(?:운영|가동|판매|서비스) ?중(?:(?:입니다|이다|이며|이고|임)(?![가-힣])|${AT_END})`);
+// 받는 꼴 ③ 「완료」는 서술어 자리에서만. 「완료 후」, 「완료되면」, 「완료된」은 아니다
+const FINISHED=new RegExp(`완료(?:(?:했|하였|됐|되었)(?:${DONE_ENDS})(?![가-힣])|(?:입니다|임|함|됨)?${AT_END})`);
+/* 받는 꼴 ① 과거 서술: 받침 ㅆ(종성 번호 20)인 글자 b와 그 뒤의 어미. 「겠 · 있」은 뺀다(「넓히겠습니다」, 「하고 있습니다」는 준비하는 일과 가를 수 없다).
+   「였」은 앞 글자 a가 「하 · 높 · 줄 · 들 · 붙 · 늘 · 보」일 때만(「문제였습니다」는 그랬다는 말이다), 「었」은 a가 「이 · 있 · 없 · 니」가 아닐 때만 받는다.
+   a는 빈칸일 수 있다(「이미 했어요」) */
+function pastIn(s){
+  for(let i=0;i<s.length;i++){
+    const c=s.charCodeAt(i)-0xAC00;
+    if(c<0||c>11171||c%28!==20)continue;
+    const b=s[i],a=s[i-1]||'';
+    if(b==='겠'||b==='있')continue;
+    if(b==='였'&&!(a&&'하높줄들붙늘보'.includes(a)))continue;
+    if(b==='었'&&a&&'이있없니'.includes(a))continue;
+    if(PAST_TAIL.test(s.slice(i+1)))return true;
+  }
+  return false;
+}
+/* 글 하나가 끝난 일을 말하는가. 막는 꼴이 하나라도 있으면 아니고, 받는 꼴 셋 가운데 하나가 있어야 한다 */
+const doneIn=q=>{
+  const s=fold(q);
+  if(!s||NEG_FORM.test(s)||FUTURE_FORM.test(s)||ASSUME_FORM.test(s)||AGAINST_FORM.test(s))return false;
+  return pastIn(s)||RUNNING.test(s)||FINISHED.test(s);
+};
+/* 근거 글: 인용만 읽지 않는다. 접은 조각 s에서 인용 [from, to)의 앞 두 어절과 뒤의 서술어 끝까지를 이어 읽는다(다시 본 설계 「끝난 일」, 설계 검토 7 · 11 · 13).
+   앞쪽은 「아직 안 열었습니다」에서 「열었습니다」만 인용한 줄을 막는다. 인용이 어절 가운데서 시작했으면 그 어절의 앞 조각도 읽는다.
+   뒤쪽은 인용이 어절 가운데서 끊겼으면 그 어절 끝까지, 그렇게 이은 글이 어미로 끝나지 않으면 두 어절을 더 읽는다(「출시를 완료」 뒤의 「하지 못했습니다」).
+   「출시했고」처럼 어미로 끝난 인용은 더 읽지 않는다. 문장 부호(. ! ?)는 넘지 않는다. 날짜의 마침표(「2027. 3.」)에서 끊기는 것은 막는 쪽이라 괜찮다 */
+const EV_STOP='.!?';
+const DONE_TAIL=new RegExp(`(?:${DONE_ENDS})$`);
+function around(s,from,to){
+  const gap=ch=>ch===' '||EV_STOP.includes(ch);
+  let a=from;
+  while(a>0&&!gap(s[a-1]))a--;
+  for(let w=0;w<2&&a>1&&s[a-1]===' '&&!gap(s[a-2]);w++){a--;while(a>0&&!gap(s[a-1]))a--;}
+  let b=to;
+  while(b<s.length&&!gap(s[b]))b++;
+  if(!EV_STOP.includes(s[b-1])&&!DONE_TAIL.test(s.slice(from,b).replace(/[ ,;:)\]」』"']+$/,'')))
+    for(let w=0;w<2&&b<s.length-1&&s[b]===' '&&!gap(s[b+1]);w++){b++;while(b<s.length&&!gap(s[b]))b++;}
+  return s.slice(a,b);
+}
+/* 상태 칸(다시 본 설계 「상태 칸」): 열 이름이 빈칸을 뺀 글로 「지금상태」이거나, 그 열에 ●나 ○로 시작하는 칸이 있는 열이다.
+   모델이 지은 열 이름의 뜻(「상태 · 현황 · 진행」)을 읽어 짐작하지 않는다(GPT 검수 GA10 · r2 GA2의 「진행 단계」, 「진행 일정」). 상태 칸의 번호 목록을 돌려준다 */
+const statusCols=(cols,rows=[])=>{
+  const list=Array.isArray(cols)?cols:[],rs=Array.isArray(rows)?rows:[];
+  const out=[];
+  list.forEach((c,i)=>{if(fold(c).replace(/ /g,'')==='지금상태'||rs.some(r=>Array.isArray(r)&&/^[●○]/.test(String(r[i]??'').trim())))out.push(i);});
+  return out;
 };
 // 출처는 이름이다. 문장으로 끝나는 글은 받지 않고(GPT 검수 GA7: 「수치는 참고용입니다.」), 자료를 낸 곳이나 자료를 가리키는 낱말이 하나는 있어야 한다
 // (r2 GA12: 「이 수치는 단순 참고용」). 「통계청. 가구동향조사」처럼 가운데 마침표가 있는 이름은 받는다(r2 GA3)
@@ -266,7 +313,7 @@ function fieldRules({submit=false,calc=false,said=false}={}){
     `- 요약 쪽(${submit?'part 0':'첫 쪽 「요」'})은 네 물음에 차례로 답한다. head: 무엇을 하는 사업인지 한 문장. lead: 누구의 어떤 문제를 무엇으로 푸는지. body: 어떻게 돈을 버는지, 돈 버는 길 하나에 한 줄씩 네 개까지(줄마다 100자 안). end: 왜 이 팀이 해내는지. nums: 지금까지 검증한 숫자 두 개까지. 표는 쓰지 않는다. 계획서에 답이 없는 물음은 지어내지 말고 gaps에 남긴다.`+(submit?'':' 요약 쪽 말고는 body를 빈 배열로 둔다.'),
     '- nums: 문장에서 꺼내 크게 세울 숫자 두 개까지. value는 숫자와 단위(「3억 2천만 원」), label은 무엇의 숫자인지이고 숫자와 단위를 쓰지 않는다.',
     '- tables: 비교는 표로 두 개까지, 열은 네 개까지. 표 제목과 열 머리에는 단위를 쓰지 않고, 칸마다 숫자와 단위를 함께 쓴다(「2,400원」). 줄마다 칸 수는 열 수와 같다. 없는 값은 「—」. 줄마다 근거 인용을 따로 단다(field는 tables.0.r0처럼 표 번호와 줄 번호). 표 제목이나 열 머리에 숫자(「2024년」)가 있으면 표 인용(tables.0)도 단다.',
-    '- 문제를 말할 때는 표의 같은 줄에 해법을 둔다. 열은 「단계 · 지금의 문제 · 해법 · 지금 상태」다. 지금 상태는 이미 된 일이면 ●로, 아직이면 ○와 시기로 시작한다. ●는 그 줄 인용에 이미 했다고 적힌 일에만 쓴다. 계획서가 예정으로 쓴 일을 ●로 쓰지 않고, 계획서에 상태가 없으면 「—」로 둔다.',
+    '- 문제를 말할 때는 표의 같은 줄에 해법을 둔다. 열은 「단계 · 지금의 문제 · 해법 · 지금 상태」다. 지금 상태는 이미 된 일이면 ●로, 아직이면 ○와 시기로 시작한다. ●는 그 줄 인용에 이미 했다고 적힌 일에만 쓴다. 계획서가 예정으로 쓴 일을 ●로 쓰지 않고, 계획서에 상태가 없으면 「—」로 둔다. ●를 단 줄의 인용은 그 일이 끝났다고 말하는 대목에서 끝나게 자르고, 예정을 말하는 글을 그 줄의 인용에 섞지 않는다.',
     '- 돈은 총액보다 한 명(한 건)당 얼마가 남고 몇 명(몇 건)이면 본전인지부터 쓴다. 돈 표에는 「산출 공식」 열을 두고 그 줄 인용에 있는 숫자로만 적는다. 공식의 빼기는 줄표로 쓰지 않고 「39,000원에서 17,500원을 뺀 값」처럼 말로 쓴다. 계획서에 그 숫자가 없으면 gaps에 「한 명당 남는 돈」, 「본전이 되는 수」로 남긴다.',
     '- 돈을 어디에 쓰는지는 표로 쓴다. 열은 「우선순위 · 금액 · 할 일 · 남길 숫자」다. 넓히는 계획에는 무엇이 되면 가고 안 되면 멈추는지 한 줄을 쓴다. 계획서에 없으면 gaps에 남긴다.',
     '- 출처: 시장 · 통계처럼 바깥에서 온 숫자를 쓴 칸은 그 칸 인용(cites)의 src에 출처 이름을 적는다. src는 그 인용과 같은 문단(자료면 같은 자료)에 적힌 출처 이름을 글자 그대로 옮긴 것(100자 안)이다. 출처가 따로 없는 인용은 src를 빈칸으로 둔다. 계획서와 자료에 출처가 없으면 지어내지 않고 gaps에 「출처」로 남긴다. 칸 글에 「[출처 1]」 같은 번호를 쓰지 않는다. 번호는 솔리오가 단다.',
@@ -385,7 +432,9 @@ function checkPage(p,{submit=false,calc=false,paragraphs,files=[],name='',part,a
     return pool;
   };
   const count=(hay,needle)=>{let c=0;for(let at=hay.indexOf(needle);at>=0;at=hay.indexOf(needle,at+1))c++;return c;};
-  const planPool=(n,quote)=>{
+  // 인용의 자리: {pool(숫자 짝 모음), part(조각 번호), at · to(접은 조각에서의 자리), s(접은 조각 전체)}. 근거 글(around)이 조각 전체에서 이어 읽는다.
+  // 잘라 건넨 문단도 조각 전체를 돌려준다(다시 본 설계 「끝난 일」, 설계 검토 13). 숫자 짝 모음만 쓰는 곳은 planPool · dataPool을 그대로 쓴다
+  const planAt=(n,quote)=>{
     // 제출본 쪽은 그 쪽에 건넨 문단만 인용할 수 있다(GPT 검수 GA3)
     const para=Number.isInteger(n)&&n>=1&&n<=paragraphs.length&&(!allowed||allowed.has(n-1))?paragraphs[n-1]:null;
     const q=fold(quote);
@@ -405,30 +454,38 @@ function checkPage(p,{submit=false,calc=false,paragraphs,files=[],name='',part,a
     const hits=parts.map((s,j)=>count(s.slice(0,ends[j]),q));
     if(hits.reduce((a,b)=>a+b,0)!==1)return null;
     const k=hits.indexOf(1),s=parts[k],at=s.slice(0,ends[k]).indexOf(q);
-    return poolIn(at,at+q.length,tokens(s,{heading:k===0?para.level!=null:null}));
+    const pool=poolIn(at,at+q.length,tokens(s,{heading:k===0?para.level!=null:null}));
+    return pool&&{pool,part:k,at,to:at+q.length,s};
   };
-  const dataPool=(n,quote)=>{
+  const planPool=(n,quote)=>planAt(n,quote)?.pool||null;
+  const dataAt=(n,quote)=>{
     const f=files.find(x=>x.n===n),q=fold(quote);
     if(!f||q.length<LIMIT.minQuote)return null;
     const lines=f.lines.map(fold),hits=lines.map(s=>count(s,q));
     if(hits.reduce((a,b)=>a+b,0)!==1)return null;
-    const s=lines[hits.indexOf(1)],at=s.indexOf(q);
-    return poolIn(at,at+q.length,tokens(s,{scale:f.scale||1}));
+    const k=hits.indexOf(1),s=lines[k],at=s.indexOf(q);
+    const pool=poolIn(at,at+q.length,tokens(s,{scale:f.scale||1}));
+    return pool&&{pool,part:k,at,to:at+q.length,s};
   };
+  const dataPool=(n,quote)=>dataAt(n,quote)?.pool||null;
   // 손님 말 인용(말로 고치기만): 그 말 안에서 한 번, 네 글자 이상, 숫자를 자르지 않는다. said는 판 번호 → 손님 말(이번 말은 0)
-  const saidPool=(n,quote)=>{
+  const saidAt=(n,quote)=>{
     const text=said&&Number.isInteger(n)?said.get(n):undefined,q=fold(quote);
     if(typeof text!=='string'||q.length<LIMIT.minQuote)return null;
     const s=fold(text);if(count(s,q)!==1)return null;
-    const at=s.indexOf(q);return poolIn(at,at+q.length,tokens(s));
+    const at=s.indexOf(q),pool=poolIn(at,at+q.length,tokens(s));
+    return pool&&{pool,part:0,at,to:at+q.length,s};
   };
   const kinds=said?['plan','data','said']:['plan','data'];
-  const cites=[],pools=new Map();
+  // evs: 남긴 인용마다 그 칸 이름과 근거 글. 손님 말 인용은 그 인용만 읽는다(다시 본 설계 「손님 말」)
+  const cites=[],pools=new Map(),evs=[];
   for(const c of Array.isArray(p.cites)?p.cites.slice(0,LIMIT.cites):[]){
     if(!c||!fields.has(c.field)||!kinds.includes(c.kind)){drop('cite');continue;}
     const quote=str(c.quote,LIMIT.quote);
-    const pool=c.kind==='plan'?planPool(c.n,quote):c.kind==='data'?dataPool(c.n,quote):saidPool(c.n,quote);
-    if(!pool){drop('cite');continue;}
+    const hit=c.kind==='plan'?planAt(c.n,quote):c.kind==='data'?dataAt(c.n,quote):saidAt(c.n,quote);
+    if(!hit){drop('cite');continue;}
+    const pool=hit.pool;
+    evs.push({field:c.field,ev:c.kind==='said'?fold(quote):around(hit.s,hit.at,hit.to)});
     // 출처(설계 14.8 「출처 모음」): 인용과 같은 문단(자료면 같은 자료)에 글자 그대로 한 번만 있고, 숫자 짝을 자르지 않는 글만 받는다.
     // 인용과 같은 확인(planPool · dataPool)을 거친다. 손님 말에는 출처를 달지 않는다. 「[출처 n]」 번호는 본체가 달아 칸 글의 숫자 확인을 지나지 않는다
     let src=str(c.src,LIMIT.src);
@@ -478,11 +535,12 @@ function checkPage(p,{submit=false,calc=false,paragraphs,files=[],name='',part,a
       &&fits(caption,head)&&cols.every(c=>fits(c,head))
       &&rows.every((r,i)=>cited(rowFields[i])&&r.every(c=>fits(c,poolOf(f,rowFields[i]))));
     if(!ok){drop('table');return;}
-    // 「지금 상태」 칸의 ●(된 것)는 그 줄 인용에 끝난 일이 적혀 있을 때만 받는다. 아니면 「—」로 바꾼다(설계 14.8 「된 것과 할 것」, 설계 검토 4)
-    // 상태 낱말이 든 열이 여럿이어도 놓치지 않게, ●는 어느 칸에 있든 본다(GPT 검수 r2 GA2 · GA15)
+    // ●(된 것)는 그 줄 인용들의 근거 글 가운데 끝난 일을 말하는 것이 하나는 있고, 어느 근거 글에도 예정의 꼴이 없을 때만 받는다.
+    // 아니면 그 줄의 ● 칸을 「—」로 바꾼다(다시 본 설계 「끝난 일」, 설계 검토 4 · 9). ●는 어느 칸에 있든 본다(GPT 검수 r2 GA2 · GA15)
     rows.forEach((r,i)=>{
       if(!r.some(c=>c.includes('●')))return;
-      if(cites.filter(c=>c.field===rowFields[i]).some(c=>doneIn(c.quote)))return;
+      const ev=evs.filter(x=>x.field===rowFields[i]).map(x=>x.ev);
+      if(ev.some(doneIn)&&!ev.some(t=>FUTURE_FORM.test(t)))return;
       r.forEach((c,k)=>{if(c.includes('●')){r[k]='—';drop('status');}});
     });
     tables.push({caption,cols,rows});tablesAt.push(k);
@@ -584,6 +642,14 @@ function pagePoolOf(p){
   const pool=new Set();for(const t of texts){const s=fold(t);if(s&&!unreadable(s))for(const x of tokens(s))pool.add(tkey(x));}
   return pool;
 }
+/* 확인을 거친 칸(R)이 고친 답의 칸(C)과 같은가. 표는 본체가 ●를 「—」로 바꾼 칸을 같은 것으로 본다(다시 본 설계 「고친 답의 표」, 설계 검토 11).
+   ● 하나가 「—」로 바뀌었다고 그 쪽의 표 고침이 통째로 버려지지 않게 한다. 받으면 싣는 값은 R이다 */
+const sameTables=(R,C)=>R.length===C.length&&R.every((t,i)=>{
+  const c=C[i];
+  return t.caption===c.caption&&JSON.stringify(t.cols)===JSON.stringify(c.cols)&&t.rows.length===c.rows.length
+    &&t.rows.every((r,j)=>Array.isArray(c.rows[j])&&r.length===c.rows[j].length&&r.every((x,k)=>x===c.rows[j][k]||x==='—'&&String(c.rows[j][k]).includes('●')));
+});
+const sameUnit=(u,R,C)=>u==='tables'?sameTables(R.tables||[],C.tables||[]):JSON.stringify(R[u])===JSON.stringify(C[u]);
 /* 쪽 하나 고치기. O: 앞 판의 쪽(확인을 거친 꼴), A: AI가 돌려준 쪽.
    칸의 단위는 title · head · lead · end와 목록 body · nums · tables · gaps다. 큰 숫자 하나(값 · 이름표 · 셈), 표 하나(제목 · 열 머리 · 모든 줄)가 한 덩어리다(설계 검토 4b P1-2).
    목록은 자리 번호가 아니라 글로 앞 판과 짝을 맞춘다. 새 글인 항목이 하나라도 확인을 못 넘으면 그 목록은 통째로 앞 판이다(P1-1).
@@ -641,14 +707,14 @@ function revisePage(O,A,{submit,calc,paragraphs,files,said,allowed}){
   const ok=new Set();
   for(const u of ch){
     if(SCALARS.includes(u)){if(u==='title'?(!C.title||R.title===C.title):(!C[u]||R[u]===C[u]))ok.add(u);}
-    else if(JSON.stringify(R[u])===JSON.stringify(C[u]))ok.add(u);
+    else if(sameUnit(u,R,C))ok.add(u);
   }
   const F={...O};
   for(const u of ok)F[u]=R[u];
   // 글은 그대로이고 출처만 얹은 칸: 확인 뒤에도 글이 그대로면 확인을 지난 인용(출처 포함)을 쓴다
   // 그 칸에 확인을 지난 출처가 실제로 생겼을 때만이다. 글이 바뀐 것이 아니라서 「고침」으로 세지 않는다(GPT 검수 r2 GA6)
   const sourced=new Set();
-  for(const u of srcUp)if(!ch.has(u)&&(SCALARS.includes(u)?R[u]===C[u]:JSON.stringify(R[u])===JSON.stringify(C[u]))
+  for(const u of srcUp)if(!ch.has(u)&&(SCALARS.includes(u)?R[u]===C[u]:sameUnit(u,R,C))
     &&R.cites.some(c=>unitOf(c.field)===u&&c.src&&!old.some(o=>o.field===c.field&&o.kind===c.kind&&o.n===c.n&&o.quote===c.quote&&o.src===c.src)))sourced.add(u);
   const took=u=>ok.has(u)||sourced.has(u);
   F.cites=[...R.cites.filter(c=>took(unitOf(c.field))),...old.filter(c=>!took(unitOf(c.field)))];
@@ -735,5 +801,5 @@ function reviseSchema({use='summary',calc=false,part=null}={}){
   return {type:'object',additionalProperties:false,required:['reply','pages'],properties:{reply:{type:'string',maxLength:REPLY},pages:{type:'array',minItems:0,maxItems:submit?1:PARTS.length,items:page}}};
 }
 
-module.exports={REPLY,SAID,checkRevise,replyOk,reviseFiles,revisePrompt,reviseSchema,PARTS,BRIEF,BRIEF_NAME,BRIEF_LABELS,STATUS_COL,statusIndex,doneIn,LIMIT,OPS,submitBody,usableData,fieldsFor,schemaFor,submitPages,batches,composePrompt,
-  checkPage,checkSummary,checkSubmit,checkBrief,fieldRules,pageJson,tokens,tkey,fits,hasNumber,unreadable,calcOk};
+module.exports={REPLY,SAID,checkRevise,replyOk,reviseFiles,revisePrompt,reviseSchema,PARTS,BRIEF,BRIEF_NAME,BRIEF_LABELS,statusCols,doneIn,FUTURE_FORM,LIMIT,OPS,submitBody,usableData,fieldsFor,schemaFor,submitPages,batches,composePrompt,
+  checkPage,checkSummary,checkSubmit,checkBrief,fieldRules,pageJson,tokens,tkey,fits,hasNumber,unreadable,calcOk,canon};

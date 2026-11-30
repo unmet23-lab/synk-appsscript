@@ -425,7 +425,11 @@ function readingNotes(r, pages) {
   const out = [];
   // 검수가 막혔으면 그 까닭을 말한다. 잰 흠은 남은 흠으로 보인다(설계 검토 14)
   if (r.stop) out.push(r.stop === 'LIMIT' ? '이번 주 사용량을 다 써서 읽기 검수를 끝까지 하지 못했습니다.' : '로그인이 풀려 읽기 검수를 끝까지 하지 못했습니다.');
-  else if (r.before) out.push(left.length ? `읽기 검수에서 흠 ${r.before}곳을 찾아 ${r.fixed}곳을 고쳤습니다.` : `읽기 검수에서 흠 ${r.before}곳을 찾아 모두 고쳤습니다.`);
+  // 고친 수는 잰 흠 수를 넘지 않는 수로 읽는다. 하나도 못 고쳤으면 「0곳을 고쳤습니다」라고 하지 않는다(카본 화면 검수 A2)
+  else if (Number(r.before) > 0) {
+    const before = Number(r.before), fixed = Math.max(0, Math.min(before, Number(r.fixed) || 0));
+    out.push(!left.length ? `읽기 검수에서 흠 ${before}곳을 찾아 모두 고쳤습니다.` : fixed ? `읽기 검수에서 흠 ${before}곳을 찾아 ${fixed}곳을 고쳤습니다.` : `읽기 검수에서 흠 ${before}곳을 찾았습니다. 아직 고치지 못했습니다.`);
+  }
   // 검수가 쪽을 바꿨으면 줄이기 전 판이 남아 있다. 되돌리기로 볼 수 있다(설계 검토 7)
   // 시간 초과나 답 오류로 검수하지 못한 묶음이 있었다. 고칠 곳이 없었던 것과 갈라 말한다(GPT 검수 GA17)
   if (!r.stop && r.missed) out.push('읽기 검수 답을 받지 못한 곳이 있습니다. 다시 만들면 검수를 다시 합니다.');
@@ -482,13 +486,14 @@ function composeView(c, ui, read, settings, fail, exported = null) {
   const revise = {
     text: typeof ui.reviseText === 'string' ? ui.reviseText : '', max: 500,
     show: !submit || !!target,
-    label: submit ? (target ? `${target.no}쪽 · ${eul(target.title)} 고칩니다.` : '') : '다섯 쪽 가운데 말씀하신 곳을 고칩니다.',
+    // 요약 쪽이 없던 때 지은 요약본은 네 쪽이다. 쪽 수는 판을 보고 말한다(카본 화면 검수 A3)
+    label: submit ? (target ? `${target.no}쪽 · ${eul(target.title)} 고칩니다.` : '') : `${pages.some(p => p.brief) ? '다섯' : '네'} 쪽 가운데 말씀하신 곳을 고칩니다.`,
     blocked: c.inputStale ? '지은 뒤 고친 곳이나 회사 자료가 바뀌어 먼저 다시 만들어야 고칠 수 있어요.' : '',
   };
   const head = c.kind === 'revise' ? ['계획서를 고쳤습니다.', c.reply || '말씀하신 대로 고쳤습니다.']
     : c.kind === 'undo' ? ['앞 판으로 되돌렸습니다.', c.canUndo ? '한 번 더 되돌리면 그 앞 판으로 갑니다.' : '처음 지은 판입니다.']
     // 둘째 줄은 솔리오의 소개(intro)가 있으면 그것, 없으면 쓰임에 맞는 정해진 글. 같은 말을 두 번 보이지 않는다
-    : ['계획서를 만들었습니다.', c.intro || (submit ? `제출본 ${pages.length}쪽을 장 차례대로 지었습니다.` : '첫 쪽 요약과 기승전결 네 쪽으로 나눴습니다.') + (why ? ' 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.' : '')];
+    : ['계획서를 만들었습니다.', c.intro || (submit ? `제출본 ${pages.length}쪽을 장 차례대로 지었습니다.` : pages.some(p => p.brief) ? '첫 쪽 요약과 기승전결 네 쪽으로 나눴습니다.' : '기승전결 네 쪽으로 나눴습니다.') + (why ? ' 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.' : '')];
   return {
     head, id: c.id, kind: c.kind || 'compose', canUndo: !!c.canUndo, revise,
     stale: !!c.stale, notes, why, pages, use: c.use, calc: !!c.calc, settings,
