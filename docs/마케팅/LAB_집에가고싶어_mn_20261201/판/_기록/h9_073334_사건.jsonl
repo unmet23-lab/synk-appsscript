@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a22e97-96ab-71f2-9de8-dcd8e99da7a0"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt-diorama image of Mongle bouncing joyfully in the snow beside the ger, with clear space at the top."}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle bounces joyfully in the snow beside an orange-doored felt ger beneath a pale blue winter sky."}}
+{"type":"turn.completed","usage":{"input_tokens":42614,"cached_input_tokens":25088,"cache_write_input_tokens":0,"output_tokens":835,"reasoning_output_tokens":0}}

@@ -1,0 +1,9 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+THE FRIEND (this image defines him for every later panel): a needle-felted Korean young man in his early twenties, a university student. Round friendly face, black bead eyes with no whites, soft dark-brown eyebrows, small rounded nose, rosy cheeks, short soft tousled dark-brown wool hair with a light fringe, a chunky oatmeal-cream felt knit sweater with a white felt shirt collar showing at the neck. No glasses, no hat, no jewellery. He has real little felt arms and hands.
+
+SCENE: A single portrait of THE FRIEND alone, from the chest up, face large and frontal in the centre, eyes open, a calm friendly small smile, sitting at a warm honey-wood felt library table at night, a small brass desk lamp with a green felt cone shade glowing softly beside him, tall dark felt bookshelves softly out of focus behind. Keep the top 22% of the image calm and plain (out-of-focus shelves).
+
+Only the characters named in this panel, nobody else. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, question marks, speech bubbles, emoji or watermarks anywhere (no writing on the books, the ticket, the shelves, the window, the door or the walls). No real brand, no logos, no flags. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no glasses, no round holes, no barcodes, no lattice). No steam and no smoke. Keep open bead eyes plain glossy black with no whites.

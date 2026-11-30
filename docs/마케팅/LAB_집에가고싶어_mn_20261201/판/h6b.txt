@@ -1,0 +1,8 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+SCENE:
+A tiny cosy Seoul studio room at night, all needle-felt, nobody in it: a narrow single bed against the wall with a soft lilac felt blanket and one fluffy cream felt pillow, a small bedside table with a warm little lamp, a small window with deep blue night and soft city glow outside (no signs, no text). The bed fills the middle of the image, seen from the front at a slight high angle, very inviting and soft. Centre the bed so a square crop from the middle still shows the whole bed and pillow.
+
+No characters, no people, no mascot. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, question marks, speech bubbles, emoji or watermarks anywhere (no writing on the books, the ticket, the shelves, the window, the door or the walls). No real brand, no logos, no flags. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no glasses, no round holes, no barcodes, no lattice). No steam and no smoke. Keep open bead eyes plain glossy black with no whites.

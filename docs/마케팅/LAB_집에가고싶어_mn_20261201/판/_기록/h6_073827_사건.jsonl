@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a22e9c-375d-7b93-a69b-573d470d53ba"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt-diorama panel, keeping Mongle flat and deadpan with clear space above and to the right.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Deadpan Mongle lies flattened over an open book beside the plane ticket in a cosy felt library."}}
+{"type":"turn.completed","usage":{"input_tokens":119308,"cached_input_tokens":86784,"cache_write_input_tokens":0,"output_tokens":1720,"reasoning_output_tokens":409}}

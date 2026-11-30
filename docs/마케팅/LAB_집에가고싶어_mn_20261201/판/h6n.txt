@@ -1,0 +1,9 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere.
+
+Attached images in order: (1) the panel to copy.
+
+COPY the attached image EXACTLY — the same composition, camera angle, framing, the same coral felt mascot with the same deadpan half-lidded glossy black bead eyes and tiny flat straight mouth, the same open felt book, lamps, shelves, light and colours. CHANGE ONLY ONE THING: remove the plane ticket completely — the open book pages in front of the mascot are plain, blank cream felt pages there. Do not add anything else.
+
+Absolutely no text, letters, numbers, symbols, speech bubbles or watermarks anywhere. No rings, holes or dense dot patterns. Keep open bead eyes plain glossy black with no whites. The mascot has no arms, no legs, no hands and no neck.

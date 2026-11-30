@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a22ec2-4c63-7443-9c4f-528f07e6842d"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"참고 이미지의 캐릭터와 질감을 유지해, 몽글에게 비행기표를 내미는 장면 한 장을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"무표정한 몽글에게 친구가 눈물 어린 미소로 몽골행 비행기표를 내미는 따뜻한 펠트 도서관 장면입니다."}}
+{"type":"turn.completed","usage":{"input_tokens":127322,"cached_input_tokens":108544,"cache_write_input_tokens":0,"output_tokens":1882,"reasoning_output_tokens":196}}

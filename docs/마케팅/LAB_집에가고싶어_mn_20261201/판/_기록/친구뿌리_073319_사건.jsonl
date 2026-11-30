@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a22e97-653a-7043-88ff-25142163ecc3"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt-and-wool portrait matching your character and library scene.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"A cosy felt portrait of your smiling friend beside a glowing green library lamp."}}
+{"type":"turn.completed","usage":{"input_tokens":39276,"cached_input_tokens":31232,"cache_write_input_tokens":0,"output_tokens":593,"reasoning_output_tokens":0}}
