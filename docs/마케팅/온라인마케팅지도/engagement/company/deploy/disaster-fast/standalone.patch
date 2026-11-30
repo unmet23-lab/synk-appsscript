@@ -1,0 +1,154 @@
+--- a/disaster-restore.py
++++ b/disaster-restore.py
+@@ -33,8 +33,11 @@
+ HA_UNIT = "/etc/systemd/system/synk-ha-node.service"
+ HA_GUARD_NAMES = ("cloud-common.sh", "company-stack.sh", "company-health.sh", "company-backup.sh",
+                   "company-backup-watch.sh", "spaceship-stack.sh", "company-compose.yaml",
+                   "spaceship-compose.yaml", "check-maintenance.mjs", "maintenance-stage.sh")
++
++
++open_gzip_archive = tarfile.open
+ 
+ 
+ class Rejected(Exception):
+     pass
+@@ -161,9 +164,9 @@
+             require(ref in expected, "HA_ENTRYPOINT_REFERENCE_MISSING")
+     return True
+ 
+ 
+-def members_checked(archive):
++def members_checked(archive, observe=None):
+     members, total = {}, 0
+     for member in archive:
+         # Tar directories conventionally end with '/'. No other normalization.
+         name = member.name[:-1] if member.isdir() and member.name.endswith("/") else member.name
+@@ -173,8 +176,10 @@
+         require(member.size >= 0, "INVALID_MEMBER_SIZE")
+         total += member.size
+         require(len(members) < MAX_FILES and total <= MAX_BYTES, "ARCHIVE_LIMIT_EXCEEDED")
+         members[name] = member
++        if observe and member.isfile():
++            observe(name, member)
+     for name in members:
+         parent = PurePosixPath(name).parent
+         while str(parent) != ".":
+             require(str(parent) not in members or members[str(parent)].isdir(), "FILE_DIRECTORY_CONFLICT")
+@@ -186,12 +191,42 @@
+     archive_path = Path(archive_path)
+     regular_file(archive_path)
+     require(isinstance(expected_sha, str) and SHA.fullmatch(expected_sha), "TRUSTED_SHA256_REQUIRED")
+     require(file_sha(archive_path) == expected_sha, "ARCHIVE_SHA256_MISMATCH")
+-    with tarfile.open(archive_path, "r:gz") as archive:
+-        members = members_checked(archive)
++    with open_gzip_archive(archive_path, "r:gz") as archive:
++        # The gzip stream is already at this payload when its tar header is read.
++        # Validate manifest records and compare their digests in the original order below.
++        payload_cache, verified_hashes = {}, {}
++        cache_bytes = 0
++        manifest_bytes = None
++
++        def observe(name, member):
++            nonlocal cache_bytes, manifest_bytes
++            if name == MANIFEST:
++                if member.size <= MAX_MANIFEST:
++                    with archive.extractfile(member) as stream:
++                        manifest_bytes = stream.read(MAX_MANIFEST + 1)
++                return
++            host_name = name[4:] if name.startswith("host/") else None
++            metadata = name.endswith("/release-manifest.json") or host_name in HA_PRIVATE or (
++                host_name and ha_reference_allowed(host_name)
++                and host_name.endswith((".service", ".timer", ".conf", ".sh", ".mjs")))
++            pieces = [] if metadata and member.size <= MAX_MANIFEST and cache_bytes + member.size <= MAX_VERIFY_CACHE else None
++            digest = hashlib.sha256()
++            with archive.extractfile(member) as stream:
++                for block in iter(lambda: stream.read(1024 * 1024), b""):
++                    digest.update(block)
++                    if pieces is not None:
++                        pieces.append(block)
++            verified_hashes[name] = digest.hexdigest()
++            if pieces is not None:
++                payload_cache[name] = b"".join(pieces)
++                cache_bytes += member.size
++
++        members = members_checked(archive, observe)
+         require(MANIFEST in members, "MANIFEST_MISSING")
+-        manifest = read_json_member(archive, members[MANIFEST])
++        require(members[MANIFEST].isfile() and members[MANIFEST].size <= MAX_MANIFEST, "MANIFEST_SIZE_OR_TYPE")
++        manifest = json.loads(manifest_bytes)
+         require(isinstance(manifest, dict) and manifest.get("format") == FORMAT, "UNSUPPORTED_FORMAT")
+         require(manifest.get("captureSchema") in (None, CAPTURE_SCHEMA), "UNSUPPORTED_CAPTURE_SCHEMA")
+         require(isinstance(manifest.get("files"), list) and manifest["files"], "FILE_MANIFEST_REQUIRED")
+         planned = {}
+@@ -210,30 +245,11 @@
+         # Unlisted directories must be parents of a declared payload file.
+         for name, member in members.items():
+             if member.isdir():
+                 require(any(p.startswith(name + "/") for p in planned), "UNLISTED_DIRECTORY")
+-        # Gzip seeks backwards by inflating again from the beginning. Manifest
+-        # order is independent of tar order, so hash each payload in physical
+-        # order and retain bounded small metadata needed by the closure checks.
+-        payload_cache, cache_bytes = {}, 0
+         for name, item in sorted(planned.items(), key=lambda row: members[row[0]].offset_data):
+-            member = members[name]
+-            require(member.size == item["size"], "PAYLOAD_SIZE_MISMATCH")
+-            host_name = name[4:] if name.startswith("host/") else None
+-            metadata = name.endswith("/release-manifest.json") or host_name in HA_PRIVATE or (
+-                host_name and ha_reference_allowed(host_name)
+-                and host_name.endswith((".service", ".timer", ".conf", ".sh", ".mjs")))
+-            pieces = [] if metadata and member.size <= MAX_MANIFEST and cache_bytes + member.size <= MAX_VERIFY_CACHE else None
+-            digest = hashlib.sha256()
+-            with archive.extractfile(member) as stream:
+-                for block in iter(lambda: stream.read(1024 * 1024), b""):
+-                    digest.update(block)
+-                    if pieces is not None:
+-                        pieces.append(block)
+-            require(digest.hexdigest() == item["sha256"], "PAYLOAD_SHA256_MISMATCH")
+-            if pieces is not None:
+-                payload_cache[name] = b"".join(pieces)
+-                cache_bytes += member.size
++            require(members[name].size == item["size"], "PAYLOAD_SIZE_MISMATCH")
++            require(verified_hashes[name] == item["sha256"], "PAYLOAD_SHA256_MISMATCH")
+ 
+         def read_payload(name):
+             if name in payload_cache:
+                 return payload_cache[name]
+@@ -394,9 +410,9 @@
+         return len(db.execute("SELECT name FROM sqlite_schema WHERE type='table'").fetchall())
+ 
+ 
+ def prepare_data(data_archive, destination):
+-    with tarfile.open(data_archive, "r:gz") as archive:
++    with open_gzip_archive(data_archive, "r:gz") as archive:
+         members = members_checked(archive)
+         roots = {name.split("/")[0] for name in members}
+         require(len(roots) == 1, "DATA_SNAPSHOT_ROOT_INVALID")
+         root = next(iter(roots))
+@@ -455,9 +471,9 @@
+     manifest = verify_archive(archive_path, expected_sha)
+     destination = create_destination(destination)
+     (destination / "PREPARATION_INCOMPLETE").write_text("Do not activate this staged server without recovery acceptance.\n", encoding="utf8")
+     (destination / "PREPARATION_INCOMPLETE").chmod(0o600)
+-    with tarfile.open(archive_path, "r:gz") as archive:
++    with open_gzip_archive(archive_path, "r:gz") as archive:
+         extract_regular(archive, members_checked(archive), destination)
+     for item in manifest["files"]:
+         require(file_sha(destination / item["path"]) == item["sha256"], "EXTRACTED_PAYLOAD_MISMATCH")
+     image_count = validate_images(destination / "images/images.tar", manifest["images"])
+@@ -483,13 +499,16 @@
+ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("action", choices=["verify", "prepare"])
+     parser.add_argument("archive")
++    parser.add_argument("--native-gzip", action="store_true", help="Use this host build's pinned optional gzip decoder")
+     parser.add_argument("--sha256", required=True)
+     parser.add_argument("--destination")
+     args = parser.parse_args()
++    global open_gzip_archive
+     try:
+         os.umask(0o077)
++        open_gzip_archive = choose_gzip_reader(NATIVE_LIBRARY_SHA256) if args.native_gzip else tarfile.open
+         if args.action == "prepare":
+             require(args.destination, "NEW_DESTINATION_REQUIRED")
+             report = restore_archive(args.archive, args.sha256, args.destination)
+         else:

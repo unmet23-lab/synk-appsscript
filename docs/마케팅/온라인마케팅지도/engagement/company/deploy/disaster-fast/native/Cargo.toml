@@ -1,0 +1,11 @@
+[package]
+name = "synk_disaster_gzip"
+version = "0.1.0"
+edition = "2021"
+publish = false
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
+[profile.release]
+panic = "abort"
