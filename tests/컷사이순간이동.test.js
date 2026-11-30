@@ -39,11 +39,20 @@ test('굽기 전 검수 관문 — 포트폴리오 편: 검수가 고치라고 �
   try {
     const 결과폴더 = path.join(편, '검수', '굽기전_20261118-0409');
     fs.mkdirSync(결과폴더, { recursive: true });
-    const 그림 = path.join(편, '1-30.png'); fs.writeFileSync(그림, 'x');
-    const 옛때 = new Date('2026-11-18T00:00:00Z'); fs.utimesSync(그림, 옛때, 옛때);
-    fs.writeFileSync(path.join(결과폴더, '결과.json'), JSON.stringify({ 관문: '굽기전', 컷별: [
+    const 정지 = path.join(편, '정지'); fs.mkdirSync(정지);
+    const 그림 = path.join(편, '1-30.png'); // 이 컷은 컷표에 경로를 적고 나머지는 기본 그림 폴더에서 찾는다.
+    const 흰점 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC', 'base64');
+    const 옛때 = new Date('2026-11-18T00:00:00Z');
+    for (const cut of ['1-26', '1-29', '1-30', '1-33', '1-40']) {
+      const 파일 = cut === '1-30' ? 그림 : path.join(정지, cut + '.png');
+      fs.writeFileSync(파일, 흰점);
+      fs.utimesSync(파일, 옛때, 옛때);
+    }
+    const 결과파일 = path.join(결과폴더, '결과.json');
+    fs.writeFileSync(결과파일, JSON.stringify({ 관문: '굽기전', 컷별: [
       { cut: '1-26', 판정: '그림 다시' }, { cut: '1-29', 판정: '그대로' }, { cut: '1-30', 판정: '그대로' }, { cut: '1-33', 판정: '그대로' },
     ] }), 'utf8');
+    const 검수때 = new Date('2026-11-18T04:09:00Z'); fs.utimesSync(결과파일, 검수때, 검수때);
     const 표경로 = path.join(편, '컷표.json');
     const 포트 = { 틀: 2, 편: { 이름: '시험', 만든날: '2026-11-19', 분야: '포트폴리오' }, detail: [{ cut: '1-29' }, { cut: '1-30', 시작그림: 그림 }, { cut: '1-33' }, { cut: '1-26' }, { cut: '1-40' }] };
     const 경우 = [
@@ -53,11 +62,19 @@ test('굽기 전 검수 관문 — 포트폴리오 편: 검수가 고치라고 �
       [포트, ['1-26'], 1],                           // 첫 시험 한 판 → 주의
       [{ ...포트, 편: { ...포트.편, 분야: 'SNS' } }, ['1-26', '1-40', '1-29'], 3],   // SNS 편 → 보지 않음
     ];
-    const 스크립트 = 'a = json.load(sys.stdin)\nprint(json.dumps([[g for g, _ in k.관문결과검사(s, a["표"], c, n)] for s, c, n in a["경우"]]))';
-    assert.deepEqual(부르기(스크립트, { 표: 표경로, 경우 }), [[], ['걸림'], ['걸림'], ['주의'], []]);
-    // 검수 뒤에 시작 그림을 다시 구웠으면 본 것이 아니다
-    const 새때 = new Date(Date.now() + 60000); fs.utimesSync(그림, 새때, 새때);
-    assert.deepEqual(부르기(스크립트, { 표: 표경로, 경우: [[포트, ['1-29', '1-30', '1-33'], 3]] }), [['걸림']]);
+    const 스크립트 = 'a = json.load(sys.stdin)\nprint(json.dumps([k.관문결과검사(s, a["표"], c, n) for s, c, n in a["경우"]]))';
+    const 검사 = 사례 => 부르기(스크립트, { 표: 표경로, 경우: 사례 });
+    assert.deepEqual(검사(경우).map(줄들 => 줄들.map(([등급]) => 등급)), [[], ['걸림'], ['걸림'], ['주의'], []]);
+    function 걸린컷확인(cut) {
+      const [줄들] = 검사([경우[0]]);
+      assert.deepEqual(줄들.map(([등급]) => 등급), ['걸림']);
+      assert.ok(줄들[0][1].includes(`시작 그림이 바뀐 컷 ${cut}(`), 줄들[0][1]);
+    }
+    const 새때 = new Date('2026-11-18T04:10:00Z'); fs.utimesSync(그림, 새때, 새때);
+    걸린컷확인('1-30');
+    fs.utimesSync(그림, 옛때, 옛때);
+    fs.unlinkSync(path.join(정지, '1-29.png'));
+    걸린컷확인('1-29');
   } finally {
     fs.rmSync(편, { recursive: true, force: true });
   }
