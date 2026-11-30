@@ -1,6 +1,8 @@
 // 카본 조사 보내기 — ego 페이지 스크립트(2026-11-27). tools/수요스캔/카본조사.js가 globalThis.JOB과 판단 함수(카본인가 · 수준순위 · 가장높은수준 ·
 // 카본모드맞나 — tools/아르곤웹.js와 같은 것)를 앞에 붙여 `ego-browser nodejs` 표준 입력으로 돌린다. 부르는 쪽이 공용 차례 a 줄을 쥐고 있다.
-//   JOB = { u, account, space, profile, prompt(한 줄), mark(보냄 표시 경로), shots, piece, level(사고 수준 이름 — 빈 글이면 가장 높은 단계) }
+//   JOB = { u, account, space, profile, prompt(한 줄), mark(보냄 표시 경로), shots, piece, model(모드 메뉴의 모델 이름 — 빈 글이면 카본), level(사고 수준 이름 — 빈 글이면 가장 높은 단계 · 「기본」이면 건드리지 않음) }
+// 12-01: Gemini 모드 메뉴에 「심층 분석 4 Neon」이 새로 생긴 뒤 카본으로 보낸 딥리서치는 오류 답(「오류가 발생한 것 같습니다」)을 남기거나
+// 빈 답에 머물렀다. 화면은 보낸 글이 떴다가 빈 새 채팅으로 돌아가 「튕김」으로 보였다. 같은 지시문을 Neon으로 보내자 12초 만에 연구를 시작했다.
 // 한 번에 새 대화 하나: 첫 화면 → 계정 확인 → 카본 + 사고 수준 가장 높은 단계 → 「업로드 및 도구」의 딥리서치 → 지시문 → 모드 칸 · 딥리서치 칩 확인 →
 // 보냄 표시를 쓰고 실제 클릭 → 대화 주소 · 보낸 글 확인 → 연구 계획의 「연구 시작」을 표식을 달자마자 실제 클릭 → 진행 표시 확인 → 탭을 닫고 끝.
 // 선례: ego/argon-dr-trial-20261102/dr_send.mjs(11-02 수요 스캔 딥리서치 시험) · tools/아르곤웹.mjs 「모드 고르기」. 함정: docs/현장노트/gemini_사진.md 「딥리서치」.
@@ -19,6 +21,12 @@ const fail = async (why, kind = "실패", more = {}) => { await shot("실패"); 
 const front = () => (page ? page.cdp("Page.bringToFront", {}).catch(() => {}) : null);
 const 거절꼴 = /저는 언어 모델이고|도와드릴 능력이 없습니다|언어 모델일 뿐이라|I'm a language model|can't help with that/;
 const 한도꼴 = /한도는 .*초기화|사용량 한도에 도달|한도에 도달했|limit.*reset/i;
+// 딥리서치 첫 답이 오류 한두 문장뿐인 꼴(12-01 「요청하신 작업을 처리하는 중에 오류가 발생했습니다. 다시 시도해 주시겠어요?」 · 「오류가 발생한 것 같습니다. 다른 작업을 도와드릴까요?」)
+const 오류답 = (글) => { const t = String(글 || "").replace(/^답:\s*/, "").replace(/Gemini의 응답/g, "").replace(/\s+/g, " ").trim(); return t.length > 0 && t.length < 160 && /오류가 발생|문제가 발생했습니다|Something went wrong|An error occurred/i.test(t) ? t : ""; };
+const 모델 = String(J.model || "카본").trim();
+const 모델글 = 모델 === "카본" ? "Carbon|카본" : 모델.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const 모델꼴 = new RegExp(모델글, "i");
+const 수준건너뜀 = J.level === "기본";
 
 const state = () => page.evaluate(() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -125,9 +133,15 @@ try {
       }
     }
   };
-  // 카본 + 사고 수준 가장 높은 단계(아르곤웹 chooseCarbon과 같은 길 — 단계 이름에 기대지 않고 순위로)
-  let 고른수준 = null;
-  const OK = (m) => 카본모드맞나(m, 고른수준 && 고른수준.글);
+  // 모델(기본 카본) + 사고 수준(아르곤웹 chooseCarbon과 같은 길 — 단계 이름에 기대지 않고 순위로). 「기본」이면 사고 수준은 그대로 둔다
+  let 고른수준 = 수준건너뜀 ? { 글: "기본", 순위: -1 } : null;
+  const OK = (m) => {
+    const t = String(m || "");
+    if (!모델꼴.test(t)) return false;
+    if (수준건너뜀) return true;
+    const 첫말 = String((고른수준 && 고른수준.글) || "").trim().split(/\s+/)[0];
+    return !!첫말 && t.toLowerCase().includes(첫말.toLowerCase());
+  };
   const 단계글들 = () => page.evaluate(() => [...document.querySelectorAll("gem-menu-item, [role=menuitem], [role=menuitemradio]")]
     .filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || "").trim()).filter(Boolean));
   const 단계표시 = (글) => page.evaluate(({ 글 }) => {
@@ -143,14 +157,15 @@ try {
       if (OK(s.mode)) return;
       await 모드단추누르기();
       await page.waitForTimeout(1300);
-      if (!카본인가(s.mode) && (await mark_("(?:^|\\s)(?:\\d+(?:\\.\\d+)?\\s*)?(?:Carbon|카본)(?:\\s|$)", "carbon"))) {
-        await page.click('loc=css:[data-synk="carbon"]', { timeout: 15000, label: "choose Carbon" });
+      if (!모델꼴.test(s.mode) && (await mark_(`(?:^|\\s)(?:\\d+(?:\\.\\d+)?\\s*)?(?:${모델글})(?:\\s|$)`, "carbon"))) {
+        await page.click('loc=css:[data-synk="carbon"]', { timeout: 15000, label: `choose ${모델}` });
         await page.waitForTimeout(1300);
         await openTools();
+        if (수준건너뜀) { await page.keyboard.press("Escape").catch(() => {}); await page.waitForTimeout(700); continue; }
         await 모드단추누르기();
         await page.waitForTimeout(1300);
       }
-      if (await mark_("^사고 수준", "think")) {
+      if (!수준건너뜀 && (await mark_("^사고 수준", "think"))) {
         await page.click('loc=css:[data-synk="think"]', { timeout: 15000, label: "open thinking submenu" });
         await page.waitForTimeout(1300);
         const 글들 = await 단계글들();
@@ -168,7 +183,7 @@ try {
     await openTools();
   };
   await chooseCarbon();
-  if (!OK(s.mode)) await fail(`모드가 카본 · ${J.level || "가장 높은 단계"}(${고른수준 ? 고른수준.글 : "단계를 못 읽음"})가 아님: ${s.mode}`);
+  if (!OK(s.mode)) await fail(`모드가 ${모델} · ${J.level || "가장 높은 단계"}(${고른수준 ? 고른수준.글 : "단계를 못 읽음"})가 아님: ${s.mode}`);
   log({ step: "모드", mode: s.mode, level: 고른수준.글, rank: 고른수준.순위 });
 
   // 딥리서치 — 「업로드 및 도구」 메뉴에 바로 있거나 「도구 더보기」 하위 메뉴에 있다(10-26). 메뉴 항목은 가장 안쪽 글 요소를 실제 클릭, 안 되면 문서 쪽 click
@@ -250,7 +265,7 @@ try {
   for (let i = 0; i < 20 && s.send !== "on"; i++) { await page.waitForTimeout(1500); s = await state(); }
   if (s.send !== "on") await fail("보내기 단추가 안 켜짐");
   // 보내기 직전: 모드 칸에 「카본」과 고른 단계가 함께, 딥리서치 칩이 붙어 있어야 한다. 아니면 보내지 않는다
-  if (!OK(s.mode)) await fail(`보내기 직전 모드 칸이 카본 · ${고른수준.글}이 아님: ${s.mode}`);
+  if (!OK(s.mode)) await fail(`보내기 직전 모드 칸이 ${모델} · ${고른수준.글}이 아님: ${s.mode}`);
   if (!s.dr) await fail("보내기 직전 딥리서치 칩이 없음");
   if (s.limit) await fail("보내기 직전 한도 문구", "한도");
   const raf = await page.evaluate(() => new Promise((r) => { const t0 = performance.now(); const to = setTimeout(() => r(5000), 5000); requestAnimationFrame(() => { clearTimeout(to); r(Math.round(performance.now() - t0)); }); })).catch(() => -1);
@@ -263,18 +278,37 @@ try {
   await 표시쓰기(null);
   누름 = true;
   log({ step: "누름", 보낸때 });
+  // 누른 뒤 새로 뜬 알림 · 답 글을 모은다. 11-30에는 보낸 글이 떴다가 대화 주소 없이 빈 새 채팅으로 돌아가는 튕김이 하루 아홉 번 났는데
+  // 까닭 글이 남지 않았다. 누르기 전에 있던 글은 빼고, 한도 문구가 보이면 「한도」로 멈춘다(누른 뒤라 다시 보내지 않는 것은 같다)
+  const 화면글 = () => page.evaluate(() => {
+    const t = (sel) => [...document.querySelectorAll(sel)].map((e) => (e.innerText || "").replace(/\s+/g, " ").trim()).filter(Boolean);
+    return [...t('simple-snack-bar, mat-snack-bar-container, .mat-mdc-snack-bar-label, [role="alert"], [role="status"]'), ...t("model-response").map((x) => `답: ${x.slice(0, 200)}`)];
+  }).catch(() => []);
+  const 앞글 = new Set(await 화면글());
+  const 뒤글 = [];
+  const 뒤보기 = async () => { for (const x of await 화면글()) if (!앞글.has(x) && !뒤글.includes(x)) { 뒤글.push(x); log({ step: "누른뒤글", 글: x.slice(0, 300) }); } };
+  const 뒤한도 = () => 뒤글.some((x) => 한도꼴.test(x));
+  const 뒤오류 = () => 뒤글.map(오류답).find(Boolean) || "";
+  const 멈출글 = () => 뒤한도() || !!뒤오류();
   await page.evaluate(() => document.querySelector('[aria-label="메시지 보내기"]')?.scrollIntoView({ block: "center" }));
   await front();
   await page.click('loc=css:[aria-label="메시지 보내기"]', { timeout: 15000, label: "send research prompt" });
   let url = await page.url();
-  for (let i = 0; i < 40 && !/\/app\/[0-9a-f]+/.test(url); i++) { await page.waitForTimeout(1500); url = await page.url(); }
-  if (!/\/app\/[0-9a-f]+/.test(url)) {
+  for (let i = 0; i < 40 && !/\/app\/[0-9a-f]+/.test(url) && !멈출글(); i++) { await page.waitForTimeout(1500); await 뒤보기(); url = await page.url(); }
+  if (!/\/app\/[0-9a-f]+/.test(url) && !멈출글()) {
     // 주소가 늦게 붙는 때가 있다(10-27 10번) — 보낸 글이 보이면 3분 더
     const q0 = await page.evaluate(() => { const q = [...document.querySelectorAll("user-query")].pop(); return q ? q.innerText.replace(/\s+/g, "").length : 0; }).catch(() => 0);
-    if (q0 >= want * 0.9) for (let i = 0; i < 120 && !/\/app\/[0-9a-f]+/.test(url); i++) { await page.waitForTimeout(1500); url = await page.url(); }
+    log({ step: "주소기다림", q0, want });
+    if (q0 >= want * 0.9) for (let i = 0; i < 120 && !/\/app\/[0-9a-f]+/.test(url) && !멈출글(); i++) { await page.waitForTimeout(1500); await 뒤보기(); url = await page.url(); }
   }
   if (/sorry/.test(url)) await fail("보낸 뒤 로봇 확인(sorry)", "sorry");
-  if (!/\/app\/[0-9a-f]+/.test(url)) await fail("보낸 뒤 대화 주소가 안 생김(튕김) — 다시 보내지 않음", "보냄모름");
+  // 오류 답은 연구가 시작되지 않은 것이다 — 「보냄모름」이 아니라 「Gemini오류」(다음 회차가 다시 보내도 겹치지 않는다)
+  if (뒤오류()) await fail(`Gemini 오류 답 — ${뒤오류()} — 모델이 ${모델}인데 딥리서치가 이 모델을 받지 않을 수 있다(12-01 카본)`, "Gemini오류", /\/app\/[0-9a-f]+/.test(url) ? { url } : {});
+  if (!/\/app\/[0-9a-f]+/.test(url)) {
+    const 글 = 뒤글.join(" / ").slice(0, 240);
+    if (뒤한도()) await fail(`보낸 뒤 한도 문구 — ${글}`, "한도");
+    await fail(`보낸 뒤 대화 주소가 안 생김(튕김) — 다시 보내지 않음${글 ? ` — 누른 뒤 뜬 글: ${글}` : " — 누른 뒤 뜬 글 없음"}`, "보냄모름");
+  }
   await 표시쓰기(url);
   let qlen = 0;
   for (let i = 0; i < 10 && qlen < want * 0.9; i++) { await page.waitForTimeout(1500); qlen = await page.evaluate(() => { const q = [...document.querySelectorAll("user-query")].pop(); return q ? q.innerText.replace(/\s+/g, "").length : 0; }).catch(() => 0); }
@@ -303,6 +337,7 @@ try {
     const 답 = await 마지막답();
     if (거절꼴.test(답)) await fail("딥리서치 거절(언어 모델 · 도울 수 없음)", "거절", { url });
     if (한도꼴.test(답)) await fail(`한도 문구: ${답.replace(/\s+/g, " ").slice(0, 120)}`, "한도", { url });
+    if (오류답(답)) await fail(`Gemini 오류 답 — ${오류답(답)} — 모델이 ${모델}인데 딥리서치가 이 모델을 받지 않을 수 있다(12-01 카본)`, "Gemini오류", { url });
     started = await page.evaluate(() => {
       document.querySelectorAll('[data-synk="go"]').forEach((e) => e.removeAttribute("data-synk"));
       const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
