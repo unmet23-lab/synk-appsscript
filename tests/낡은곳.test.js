@@ -178,6 +178,60 @@ test('알림 줄을 남기고, 나중에 그 줄이 고쳐졌는지 센다', () 
 
 // ── 바로올리기로 실제 push ───────────────────────────────────────────────
 
+test('사라진 길 묶음은 같은 줄의 두 길, 접두어, 경로마다 마지막 줄의 공백을 보존한다', t => {
+  const { 공용 } = 새판(t, { 파일: { 'AGENTS.md': 'old/x old/xx 같이   \nold/x만   \nold/xx도   \nother   \n', 'old/x': 'x', 'old/xx': 'xx', 'other': 'other' } });
+  const O = 공용.머리();
+  공용.g('rm', '--', 'old/x', 'old/xx', 'other');
+  공용.g('commit', '-qm', '삭제');
+  const 머리 = 공용.머리();
+  const 보기 = (열, 단건만) => {
+    let 묶음 = 0, 단건 = 0;
+    const git = args => {
+      if (args.filter(a => a === '-e').length > 1) {
+        묶음++;
+        if (단건만) throw new Error('묶음 출력 한도');
+      } else if (args.includes('grep')) 단건++;
+      return 공용.g('-c', `grep.column=${열}`, ...args).trim();
+    };
+    return { 결과: n.push검사({ git, O, 머리 }), 묶음, 단건 };
+  };
+  for (const 열 of [false, true]) {
+    const { 결과, 묶음, 단건 } = 보기(열, false);
+    assert.equal(묶음, 1);
+    assert.equal(단건, 열 ? 3 : 0);
+    assert.deepEqual(결과, 보기(열, true).결과);
+    assert.equal(결과.알림.length, 3);
+    assert.match(결과.알림.join('\n'), /old\/x를 지금 읽히는 문서 3줄/);
+  }
+});
+
+test('사라진 길 묶음은 원래 Git의 경로 정규화와 경로별 출력 끝 처리를 보존한다', () => {
+  const 보기 = (길들, 본문들) => {
+    const 호출 = [];
+    const git = args => {
+      if (args.includes('--name-status')) return 길들.map(p => 'D\t' + p).join('\n');
+      if (args.includes('ls-tree')) return 'AGENTS.md';
+      if (!args.includes('grep')) return '';
+      const 찾을 = args.flatMap((a, i) => a === '-e' ? [args[i + 1].normalize('NFC')] : []);
+      호출.push(찾을.length);
+      return 본문들.flatMap((s, i) => 찾을.some(p => s.includes(p)) ? [`head:AGENTS.md:${i + 1}:${s}`] : []).join('\n').trim();
+    };
+    return { 결과: n.push검사({ git, O: 'base', 머리: 'head' }), 호출 };
+  };
+  for (const 끝 of ['\r', '\u2028', '\u2029']) {
+    const { 결과, 호출 } = 보기(['a.txt', 'b.txt'], ['a.txt' + 끝, 'b.txt' + 끝]);
+    assert.deepEqual(호출, [2, 1, 1]);
+    assert.deepEqual(결과.항목.map(x => x.글), ['a.txt', 'b.txt']);
+  }
+  const 원판 = Object.getOwnPropertyDescriptor(process, 'platform');
+  try {
+    Object.defineProperty(process, 'platform', { ...원판, value: 'darwin' });
+    const { 결과, 호출 } = 보기(['cafe\u0301.txt', 'b.txt'], ['café.txt']);
+    assert.deepEqual(호출, [1, 1]);
+    assert.deepEqual(결과.항목.map(x => x.글), ['café.txt']);
+  } finally { Object.defineProperty(process, 'platform', 원판); }
+});
+
 const 결정머리 = '# 결정\n\n| 날짜 | 성격 | 결정 | 근거 |\n|---|---|---|---|\n';
 const 바탕파일 = () => ({
   'AGENTS.md': '# 입구\n\n- 검수는 `tools/x.js`로 본다.\n',

@@ -373,6 +373,27 @@ function git찾기(git, 판) {
   };
 }
 
+// 삭제 순서와 한 줄에서 겹치는 길을 그대로 돌려준다. 한 번의 grep 출력이나 명령행이
+// 너무 크거나, 열 번호 등이 섞여 어떤 길에 맞았는지 분리할 수 없으면 원래 단건 조회를 쓴다.
+function 사라진줄들(git, 판, 범위, 길들) {
+  const 찾기 = 길 => git(['-c', 'core.quotePath=false', 'grep', '-n', '-I', '--no-color', '-F', ...길.flatMap(p => ['-e', p]), 판, '--', ...범위]);
+  const 하나씩 = () => 길들.map(p => { try { return 그렙줄(찾기([p])); } catch { return []; } });
+  // macOS의 Git은 명령행 패턴을 조합형으로 바꿀 수 있다. 이런 길은 원래 grep이 직접 맞춘다.
+  if (길들.length < 2 || !범위.length || 길들.some(p => !p || /\s$|[\r\n]/.test(p) || (process.platform === 'darwin' && /[^\x00-\x7f]/.test(p)))) return 하나씩();
+  let 글;
+  try { 글 = 찾기(길들); } catch (e) { return e.status === 1 && !e.code ? 길들.map(() => []) : 하나씩(); }
+  // 단건 출력마다 trim한 뒤 그렙줄이 해석한다. 중간 CR이나 JS 줄 구분자는 경로별 끝에서만 사라질 수 있다.
+  if (/[\r\u2028\u2029]/.test(글)) return 하나씩();
+  const 결과 = 그렙줄(글), 문서 = new Set(범위);
+  if (결과.some(x => !문서.has(x.경로) || /^\d+:/.test(x.글) || x.글.includes('\uFFFD'))) return 하나씩();
+  return 길들.map(p => {
+    const 줄들 = 결과.filter(x => x.글.includes(p));
+    // 바로올리기의 git.글은 호출마다 출력 끝 공백을 자른다. 경로별 마지막 줄에도 적용한다.
+    if (줄들.length && !글.endsWith('\n')) 줄들[줄들.length - 1] = { ...줄들.at(-1), 글: 줄들.at(-1).글.trimEnd() };
+    return 줄들;
+  });
+}
+
 const 줄임 = (s, n = 60) => { const g = [...String(s).replace(/\s+/g, ' ').trim()]; return g.length > n ? `${g.slice(0, n - 1).join('')}…` : g.join(''); };
 
 /**
@@ -453,13 +474,15 @@ function push검사({ git, O, 머리 }) {
 
   // (다) 사라진 길
   해('사라진 길', () => {
-    for (const p of 지운) {
-      if (있음.has(p)) continue;
-      let 글 = '';
-      try { 글 = git(['-c', 'core.quotePath=false', 'grep', '-n', '-I', '--no-color', '-F', '-e', p, 머리, '--', ...읽히는]); } catch { 글 = ''; }
-      const 줄들 = 그렙줄(글);
-      for (const x of 줄들.slice(0, 3)) 항목더하기('길', x.경로, x.글);
-      if (줄들.length) 알림.push(`이 push가 지우거나 옮긴 ${p}를 지금 읽히는 문서 ${줄들.length}줄이 아직 가리킨다 — ${줄들.slice(0, 3).map((x) => `${x.경로}:${x.줄}`).join(' · ')}`);
+    const 사라진 = 지운.filter(p => !있음.has(p));
+    for (let i = 0; i < 사라진.length; i += 64) {
+      const 길들 = 사라진.slice(i, i + 64);
+      const 결과 = 사라진줄들(git, 머리, 읽히는, 길들);
+      길들.forEach((p, index) => {
+        const 줄들 = 결과[index];
+        for (const x of 줄들.slice(0, 3)) 항목더하기('길', x.경로, x.글);
+        if (줄들.length) 알림.push(`이 push가 지우거나 옮긴 ${p}를 지금 읽히는 문서 ${줄들.length}줄이 아직 가리킨다 — ${줄들.slice(0, 3).map((x) => `${x.경로}:${x.줄}`).join(' · ')}`);
+      });
     }
     const 폴더 = new Set();
     for (const f of 목록) { let d = path.posix.dirname(f); while (d && d !== '.' && !폴더.has(d)) { 폴더.add(d); d = path.posix.dirname(d); } }

@@ -33,6 +33,65 @@ function 임시저장소(t, 파일 = {}) {
   return { 뿌리, 저장소, g, 쓰기, 바탕: g('rev-parse', 'HEAD').trim(), 출력: path.join(뿌리, 'out') };
 }
 
+test('소스 스냅샷 묶음은 단건과 같은 모드, 바이트, 없는 파일과 오류를 돌려준다', async t => {
+  const { 파일상태, 소스스냅샷 } = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const { 저장소, g, 쓰기 } = 임시저장소(t, { '빈': '', '실행': '글\r\n', '폴더/이진 파일': Buffer.from([0, 255, 13, 10]) });
+  g('update-index', '--chmod=+x', '실행');
+  g('commit', '-qm', '실행 모드');
+  const rev = g('rev-parse', 'HEAD').trim();
+  쓰기('새 글', '작업본\r\n');
+  쓰기('실행', '고친 글\r\n');
+  const 경로들 = ['빈', '실행', '폴더/이진 파일', '없는', '새 글'].sort((a, b) => a.localeCompare(b));
+  for (const 끝 of [{ 커밋: rev }, '작업본']) {
+    const 내용 = new Map(), 기대내용 = new Map();
+    const 기대 = 경로들.map(p => 파일상태(저장소, p, { rev: 끝 === '작업본' ? null : rev, 내용: 기대내용 }));
+    const 결과 = 소스스냅샷({ 저장소, 끝 }, 경로들.map(경로 => ({ 경로 })), { 내용 });
+    assert.deepEqual(결과, 기대);
+    assert.deepEqual([...내용], [...기대내용]);
+  }
+  const 검사 = (커밋, 경로) => 소스스냅샷({ 저장소, 끝: { 커밋 } }, [{ 경로: '빈' }, { 경로 }]);
+  assert.throws(() => 검사('0'.repeat(rev.length), '없는'), /git 읽기 실패/);
+  assert.throws(() => 검사(rev, '폴더'), /검수할 수 없는 git 모드/);
+  g('update-index', '--add', '--cacheinfo', `100644,${'1'.repeat(rev.length)},유실`);
+  const 트리 = g('write-tree', '--missing-ok').trim();
+  assert.throws(() => 검사(g('commit-tree', 트리, '-m', 'blob 없는 시험 판').trim(), '유실'), /git 읽기 실패/);
+});
+
+test('소스 스냅샷 묶음은 Git을 한 번 부르고 macOS의 비ASCII 경로는 단건 판정을 따른다', async t => {
+  const { 소스스냅샷, 파일상태 } = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const { 뿌리, 저장소, 바탕 } = 임시저장소(t, { 'a.txt': 'one', 'b.txt': 'two', 'café.txt': 'coffee', '폴더/파일': 'file' });
+  const 로그 = path.join(뿌리, 'git-trace.jsonl');
+  function 호출(작업) {
+    const 옛값 = process.env.GIT_TRACE2_EVENT;
+    fs.writeFileSync(로그, '');
+    process.env.GIT_TRACE2_EVENT = 로그;
+    try { 작업(); } finally { if (옛값 === undefined) delete process.env.GIT_TRACE2_EVENT; else process.env.GIT_TRACE2_EVENT = 옛값; }
+    return fs.readFileSync(로그, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.event === 'start').map(x => x.argv);
+  }
+  const 스냅 = (끝, 경로들) => 소스스냅샷({ 저장소, 끝 }, 경로들.map(경로 => ({ 경로 })));
+  const 길들 = ['a.txt', 'b.txt'], 끝 = { 커밋: 바탕 };
+  const 명령 = 호출(() => 스냅('작업본', 길들));
+  assert.equal(명령.length, 1);
+  assert.ok(명령[0].includes('ls-files') && 명령[0].includes('-z'));
+  const 지원 = spawnSync('git', ['-C', 저장소, 'cat-file', '--batch-check=%(objectmode)'], { input: 바탕 + ':a.txt\n', encoding: 'utf8' });
+  const 커밋명령 = 호출(() => 스냅(끝, 길들));
+  if (지원.status === 0 && 지원.stdout.trim() === '100644') {
+    assert.equal(커밋명령.length, 1);
+    assert.ok(커밋명령[0].includes('cat-file'));
+  } else assert.ok(커밋명령.some(a => a.includes('show')), '구버전 Git은 원래 단건 조회를 쓴다');
+  const 원판 = Object.getOwnPropertyDescriptor(process, 'platform');
+  try {
+    Object.defineProperty(process, 'platform', { ...원판, value: 'darwin' });
+    const 대상 = ['a.txt', 'café.txt'];
+    const 기대 = 대상.map(p => 파일상태(저장소, p, { rev: 바탕 }));
+    const 비ASCII = 호출(() => assert.deepEqual(스냅(끝, 대상), 기대));
+    assert.equal(비ASCII.filter(a => a.includes('ls-tree')).length, 2);
+    assert.ok(!비ASCII.some(a => a.includes('cat-file')));
+    const 거절 = 호출(() => assert.throws(() => 스냅(끝, ['a.txt', '폴더']), /검수할 수 없는 git 모드/));
+    assert.ok(거절.some(a => a.includes('ls-tree')) && !거절.some(a => a.includes('cat-file')));
+  } finally { Object.defineProperty(process, 'platform', 원판); }
+});
+
 test('git 읽기: name-status·numstat의 이름 바뀜과 이진, glob', async () => {
   const { 이름상태읽기, 줄수읽기, glob식 } = await tool();
   assert.deepEqual(이름상태읽기('M\0a.js\0R087\0old/b.js\0new/b.js\0A\0c 공백.md\0'), [

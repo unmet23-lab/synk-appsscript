@@ -72,6 +72,9 @@ export function 맞춘내용(b) {
 }
 /** 내용(Map)을 주면 맞춘 바이트를 해시 이름으로 담는다 — 다시 검수가 앞 판과 지금 판의 diff를 만든다. */
 export function 파일상태(root, relative, { rev = null, 역할 = '소스', 내용 = null } = {}) {
+  return 파일상태읽기(root, relative, rev, 역할, 내용);
+}
+function 파일상태읽기(root, relative, rev, 역할, 내용, 인덱스모드 = null) {
   let b, mode;
   if (rev) {
     const tree = git(root, ['ls-tree', rev, '--', relative]).trim();
@@ -84,20 +87,52 @@ export function 파일상태(root, relative, { rev = null, 역할 = '소스', �
     if (!fs.existsSync(f)) return { 경로: relative, sha256: null, 모드: null, 역할 };
     if (!fs.statSync(f).isFile()) throw new Error(`검수 대상이 파일이 아니다: ${relative}`);
     b = fs.readFileSync(f);
-    const stage = git(root, ['ls-files', '--stage', '--', relative]).trim();
-    mode = stage ? stage.split(' ')[0] : process.platform !== 'win32' && (fs.statSync(f).mode & 0o111) ? '100755' : '100644';
+    mode = 인덱스모드 || git(root, ['ls-files', '--stage', '--', relative]).trim().split(' ')[0] || '100644';
     if (process.platform !== 'win32') mode = fs.statSync(f).mode & 0o111 ? '100755' : '100644';
   }
+  return 내용상태(relative, b, mode, 역할, 내용);
+}
+function 내용상태(relative, b, mode, 역할, 내용) {
   const m = 맞춘내용(b), h = sha256(m.바이트);
   if (내용) 내용.set(h, m.바이트);
   return { 경로: relative, sha256: h, 모드: mode, 역할, 해시꼴: m.해시꼴 };
+}
+function 스냅샷묶음(root, rev, 경로들, 내용) {
+  let 커밋파일 = null, 모드들 = null;
+  // pathspec이나 축약 경로에는 단건 조회의 git 해석을 그대로 쓴다.
+  // macOS의 Git은 ls-tree에 준 비ASCII 인자를 정규화할 수 있다. cat-file의 표준 입력과 해석이 다를 수 있어 단건으로 본다.
+  const 보통경로 = ([p]) => typeof p === 'string' && !/[\u0000\r\n:*?\[\]\\\uFFFD]/.test(p) &&
+    (process.platform !== 'darwin' || !/[^\x00-\x7f]/.test(p)) && p.split('/').every(s => s && s !== '.' && s !== '..');
+  if (경로들.length > 1 && !process.env.GIT_ICASE_PATHSPECS && 경로들.every(보통경로)) {
+    try {
+      if (rev && 커밋이름.test(rev)) {
+        const 항목 = 경로들.map(([경로]) => ({ 경로, 열쇠: 경로 }));
+        // 큰 파일은 단건으로 읽어 여러 blob을 동시에 메모리에 올리지 않는다.
+        커밋파일 = 판들읽기(root, [rev], 항목, (바이트, 모드) => ({ 바이트, 모드 }), 16 * 1024 * 1024).get(rev);
+      } else if (!rev) {
+        const 출력 = git(root, ['ls-files', '--stage', '-z', '--', ...경로들.map(([p]) => p)]);
+        모드들 = new Map();
+        for (const 줄 of 출력.split('\0')) {
+          const 탭 = 줄.indexOf('\t'), p = 줄.slice(탭 + 1);
+          if (탭 >= 0 && !모드들.has(p)) 모드들.set(p, 줄.split(' ')[0]);
+        }
+      }
+    } catch { /* 묶음을 읽지 못하면 아래에서 원래 경로별 조회와 오류 처리를 따른다. */ }
+  }
+  return 경로들.map(([p, 역할]) => {
+    const blob = 커밋파일?.get(p);
+    // missing은 없는 경로와 읽을 수 없는 객체를 구분하지 않는다. 원래 ls-tree와 show가 판정한다.
+    if (blob?.바이트) return 내용상태(p, blob.바이트, blob.모드, 역할, 내용);
+    return 파일상태읽기(root, p, rev, 역할, 내용, 모드들?.get(p));
+  });
 }
 export function 소스스냅샷(설정, files, { 내용 = null } = {}) {
   const paths = new Map();
   for (const f of files) { paths.set(f.경로, '소스'); if (f.옛경로) paths.set(f.옛경로, '소스'); }
   for (const p of 설정.곁 || []) paths.set(p.replace(/:\d+-\d+$/, '').replace(/\\/g, '/'), '의존');
   for (const p of 설정.시험 || []) if (!/[*?]/.test(p)) paths.set(p.replace(/\\/g, '/'), '시험');
-  return [...paths].sort(([a], [b]) => a.localeCompare(b)).map(([p, 역할]) => 파일상태(설정.저장소, p, { rev: 설정.끝 === '작업본' ? null : 설정.끝.커밋, 역할, 내용 }));
+  const rev = 설정.끝 === '작업본' ? null : 설정.끝.커밋;
+  return 덩이로([...paths].sort(([a], [b]) => a.localeCompare(b))).flatMap(경로들 => 스냅샷묶음(설정.저장소, rev, 경로들, 내용));
 }
 export function 후보읽기(folder) {
   if (!folder) return null;
@@ -332,8 +367,8 @@ export function 판합침(a, y, t, { 합치기 = git합침 } = {}) {
   const r = 합치기(a.바이트, y.바이트, t.바이트);
   return r.충돌 ? { 판: null, 충돌: true } : { 판: { sha256: sha256(r.결과), 모드, 바이트: r.결과 }, 충돌: false };
 }
-function 깃(cwd, args, { buffer = false, input = undefined, 허용 = [0] } = {}) {
-  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd, windowsHide: true, maxBuffer: 1 << 29, input, ...(buffer ? {} : { encoding: 'utf8' }) });
+function 깃(cwd, args, { buffer = false, input = undefined, 허용 = [0], maxBuffer = 1 << 29 } = {}) {
+  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd, windowsHide: true, maxBuffer, input, ...(buffer ? {} : { encoding: 'utf8' }) });
   if (r.error) throw r.error;
   if (!허용.includes(r.status)) throw new Error(`합침 대조 git ${args[0]} 실패(${r.status}): ${String(r.stderr || '').trim().slice(0, 300)}`);
   return r;
@@ -344,12 +379,12 @@ export const 합침커밋상한 = 3000;
 /** 날 바이트를 맞춘 꼴 판으로 — 소스 스냅샷 해시와 같은 꼴(utf8 글은 CRLF → LF). 배포 후보도 이 꼴로 견준다: 날 바이트는 배포 도구가 따로 origin/master와 대조한다. */
 export const 맞춘판 = (b, 모드) => { if (b == null) return { sha256: null, 모드: null, 바이트: null }; const m = 맞춘내용(b).바이트; return { sha256: sha256(m), 모드, 바이트: m }; };
 /** 여러 rev의 항목 판을 `git cat-file --batch` 한 번으로 — Map(rev → Map(열쇠 → 판)). 모드는 그 트리 항목의 모드(%(objectmode)), 없는 경로는 빈 판. */
-function 판들읽기(cwd, revs, 항목) {
-  const 결과 = new Map(revs.map(rev => [rev, new Map(항목.map(x => [x.열쇠, 맞춘판(null)]))]));
+function 판들읽기(cwd, revs, 항목, 변환 = 맞춘판, maxBuffer = undefined) {
+  const 결과 = new Map(revs.map(rev => [rev, new Map(항목.map(x => [x.열쇠, 변환(null)]))]));
   const 줄 = revs.flatMap(rev => 항목.map(x => ({ rev, x })));
   if (!줄.length) return 결과;
   if (줄.some(({ x }) => /[\r\n]/.test(x.경로))) throw new Error('합침 대조할 수 없는 경로(줄바꿈)');
-  const out = 깃(cwd, ['cat-file', '--batch=%(objectmode) %(objectname) %(objecttype) %(objectsize)'], { buffer: true, input: 줄.map(({ rev, x }) => `${rev}:${x.경로}`).join('\n') + '\n' }).stdout;
+  const out = 깃(cwd, ['cat-file', '--batch=%(objectmode) %(objectname) %(objecttype) %(objectsize)'], { buffer: true, maxBuffer, input: 줄.map(({ rev, x }) => `${rev}:${x.경로}`).join('\n') + '\n' }).stdout;
   let i = 0;
   for (const { rev, x } of 줄) {
     const 끝 = out.indexOf(10, i);
@@ -360,7 +395,8 @@ function 판들읽기(cwd, revs, 항목) {
     if (!m) throw new Error(`합침 대조 blob 읽기 실패: ${x.경로} (${rev.slice(0, 9)}) — ${머리.slice(0, 80)}`);
     if (m[3] !== 'blob' || !['100644', '100755'].includes(m[1])) throw new Error(`합침 대조할 수 없는 git 모드: ${x.경로} ${m[1]} ${m[3]} (${rev.slice(0, 9)})`);
     const n = Number(m[4]);
-    결과.get(rev).set(x.열쇠, 맞춘판(Buffer.from(out.subarray(끝 + 1, 끝 + 1 + n)), m[1]));
+    if (!Number.isSafeInteger(n) || out[끝 + 1 + n] !== 10) throw new Error(`합침 대조 blob 읽기가 끊겼다: ${x.경로}`);
+    결과.get(rev).set(x.열쇠, 변환(Buffer.from(out.subarray(끝 + 1, 끝 + 1 + n)), m[1]));
     i = 끝 + 1 + n + 1;
   }
   return 결과;
