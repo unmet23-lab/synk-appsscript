@@ -150,6 +150,16 @@ jobs:
             SYNK-appsscript/${{ matrix.bundle == 'experiences' && 'experiences/solo-backup-rust/engine/package-lock.json' || 'package-lock.json' }}
             SYNK-appsscript/${{ matrix.bundle == 'experiences' && 'packages/atlas/package-lock.json' || 'package-lock.json' }}
             SYNK-talk/package-lock.json
+      - name: install the pinned receipt PDF parser
+        if: matrix.bundle == '루트'
+        run: |
+          pdf_libs="$RUNNER_TEMP/receipt-pdf"
+          python3 -m pip install --target "$pdf_libs" --only-binary=:all: --require-hashes -r /dev/stdin <<'EOF'
+          pymupdf==1.28.2 --hash=sha256:397d6715c1f0df7548a92d0afd8ce370fc48fa47aeefac16be2bc04a16a8227f
+          EOF
+          export PYTHONPATH="$pdf_libs${PYTHONPATH:+:$PYTHONPATH}"
+          python3 -c 'import pymupdf'
+          echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
       - name: install the pinned manual font tools
         if: matrix.bundle == 'experiences'
         run: |
