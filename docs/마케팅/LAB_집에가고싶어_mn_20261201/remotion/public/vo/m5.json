@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5",
+ "text": "…집에 가고 싶어…",
+ "dur": 1.8,
+ "words": [
+  {
+   "text": "…집에",
+   "start": 0.16,
+   "end": 0.402
+  },
+  {
+   "text": "가고",
+   "start": 0.463,
+   "end": 0.766
+  },
+  {
+   "text": "싶어…",
+   "start": 0.826,
+   "end": 1.8
+  }
+ ],
+ "source": {
+  "key": "326bff687f51908f1158d048c025d37f",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 1201,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "고향 게르 난로 곁에서 배부르고 따뜻해 졸리다. 그런데 서울 원룸의 내 침대가 문득 그리워져서 눈을 감으며 작게 중얼거린다.",
+   "next": "내 침대…"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 504
+ }
+}

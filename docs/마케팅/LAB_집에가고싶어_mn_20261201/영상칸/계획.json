@@ -1,0 +1,123 @@
+{
+  "_예산": 150,
+  "_배우는말": [
+    {
+      "말": "집에 가고 싶어",
+      "한글": "집에 가고 싶어…",
+      "읽기": "жибэ гаго сипо…",
+      "뜻": "Гэртээ харимаар байна…",
+      "초": 4.2,
+      "칸": [
+        "h2"
+      ],
+      "음성": [
+        "m1",
+        "m1b"
+      ]
+    },
+    {
+      "말": "고향에도 가고 싶어",
+      "한글": "…고향에도 가고 싶어",
+      "읽기": "…гохянэдо гаго сипо",
+      "뜻": "…Нутагтаа ч бас очмоор байна",
+      "초": 4.6,
+      "칸": [
+        "h8"
+      ],
+      "음성": [
+        "m3",
+        "m3b"
+      ]
+    }
+  ],
+  "h1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h1",
+    "key": "slowly sinks even flatter with a long tired sigh"
+  },
+  "h2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "h2",
+    "key": "whines softly, its small tired felt mouth opening and closing slowly"
+  },
+  "h3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h3",
+    "key": "his face fills with deep sympathy"
+  },
+  "h4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h4",
+    "key": "hugs the squashed Mongle tightly and rocks it gently from side to side, sobbing"
+  },
+  "h5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h5",
+    "key": "pushes the plane ticket firmly forward toward the camera"
+  },
+  "h6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "h6",
+    "key": "stares straight at the camera with a flat deadpan face"
+  },
+  "h7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h7",
+    "key": "stays frozen in awkward surprise, the felt tear stopped on his cheek"
+  },
+  "h8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "h8",
+    "key": "gazes down at the plane ticket in front of it"
+  },
+  "h9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h9",
+    "key": "bounces happily up and down twice in the fresh snow"
+  },
+  "h10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "h10",
+    "key": "slowly sinks a little lower with drowsy half-closed eyes"
+  }
+}

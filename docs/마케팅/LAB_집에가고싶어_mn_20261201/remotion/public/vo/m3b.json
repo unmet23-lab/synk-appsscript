@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3b",
+ "text": "고향에도… 가고 싶어…",
+ "dur": 2.426,
+ "words": [
+  {
+   "text": "고향에도…",
+   "start": 0,
+   "end": 0.728
+  },
+  {
+   "text": "가고",
+   "start": 0.813,
+   "end": 1.155
+  },
+  {
+   "text": "싶어…",
+   "start": 1.24,
+   "end": 2.426
+  }
+ ],
+ "source": {
+  "key": "247dab921d1fbbe5e123e70c6291877b",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1201,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "표를 가만히 바라보며 혼잣말처럼, 한 글자씩 아주 천천히 다시 속삭인다.",
+   "next": ""
+  },
+  "speed": 0.94,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 443
+ }
+}

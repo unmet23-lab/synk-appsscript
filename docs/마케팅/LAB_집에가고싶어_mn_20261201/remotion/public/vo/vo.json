@@ -1,0 +1,121 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1201,
+  "lufs": -16
+ },
+ "made": "2026-11-30T22:57:25.162Z",
+ "lines": [
+  {
+   "id": "m0",
+   "text": "하아…",
+   "dur": 0.847,
+   "syllablesPerSec": 2.36,
+   "src": "m0.wav",
+   "key": "6a4780e0d46304522dcf9043a430bb13",
+   "words": 1
+  },
+  {
+   "id": "m1",
+   "text": "집에 가고 싶어…",
+   "dur": 1.769,
+   "syllablesPerSec": 3.39,
+   "src": "m1.wav",
+   "key": "01e8fdb4da2a12275ddce6be35013695",
+   "words": 3
+  },
+  {
+   "id": "m1b",
+   "text": "집에… 가고 싶어…",
+   "dur": 2.189,
+   "syllablesPerSec": 2.74,
+   "src": "m1b.wav",
+   "key": "8f6b342e37d8fe4da408590b817f3d1b",
+   "words": 3
+  },
+  {
+   "id": "m2",
+   "text": "아니… 원룸 침대…",
+   "dur": 1.5,
+   "syllablesPerSec": 4,
+   "src": "m2.wav",
+   "key": "69ade61cf4d202feb5704f531aa4a335",
+   "words": 3
+  },
+  {
+   "id": "m3",
+   "text": "…고향에도 가고 싶어.",
+   "dur": 2.383,
+   "syllablesPerSec": 3.36,
+   "src": "m3.wav",
+   "key": "5acb87ffda88c1e432405d92655a4bea",
+   "words": 3
+  },
+  {
+   "id": "m3b",
+   "text": "고향에도… 가고 싶어…",
+   "dur": 2.426,
+   "syllablesPerSec": 3.3,
+   "src": "m3b.wav",
+   "key": "247dab921d1fbbe5e123e70c6291877b",
+   "words": 3
+  },
+  {
+   "id": "m4",
+   "text": "고향이다~!",
+   "dur": 0.902,
+   "syllablesPerSec": 4.43,
+   "src": "m4.wav",
+   "key": "ebcca185a0e44fa79a4e4ede58095cab",
+   "words": 1
+  },
+  {
+   "id": "m5",
+   "text": "…집에 가고 싶어…",
+   "dur": 1.8,
+   "syllablesPerSec": 3.33,
+   "src": "m5.wav",
+   "key": "326bff687f51908f1158d048c025d37f",
+   "words": 3
+  },
+  {
+   "id": "f1",
+   "text": "몽골이… 그립구나…",
+   "dur": 2.254,
+   "src": "f1.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
+   "id": "f2",
+   "text": "많이 힘들었지…!",
+   "dur": 2.508,
+   "src": "f2.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
+   "id": "f3",
+   "text": "가! 몽골 가는 표야!",
+   "dur": 2.9,
+   "src": "f3.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
+   "id": "f4",
+   "text": "…아.",
+   "dur": 2.48,
+   "src": "f4.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "고향이다~!",
+ "dur": 0.902,
+ "words": [
+  {
+   "text": "고향이다~!",
+   "start": 0.02,
+   "end": 0.902
+  }
+ ],
+ "source": {
+  "key": "ebcca185a0e44fa79a4e4ede58095cab",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1201,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "몇 달 뒤 몽골 초원, 눈 덮인 게르 앞에 도착한 몽글이 너무 기뻐서 통통 뛰며 환하게 외친다.",
+   "next": "엄마!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 517
+ }
+}

@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1b",
+ "text": "집에… 가고 싶어…",
+ "dur": 2.189,
+ "words": [
+  {
+   "text": "집에…",
+   "start": 0.26,
+   "end": 0.622
+  },
+  {
+   "text": "가고",
+   "start": 0.722,
+   "end": 1.084
+  },
+  {
+   "text": "싶어…",
+   "start": 1.145,
+   "end": 2.189
+  }
+ ],
+ "source": {
+  "key": "8f6b342e37d8fe4da408590b817f3d1b",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 1201,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "책에 볼을 붙인 채 눈이 감기며, 한 글자씩 아주 천천히 졸린 목소리로 한 번 더 칭얼거린다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 455
+ }
+}

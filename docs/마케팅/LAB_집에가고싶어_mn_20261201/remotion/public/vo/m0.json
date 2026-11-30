@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m0",
+ "text": "하아…",
+ "dur": 0.847,
+ "words": [
+  {
+   "text": "하아…",
+   "start": 0.03,
+   "end": 0.847
+  }
+ ],
+ "source": {
+  "key": "6a4780e0d46304522dcf9043a430bb13",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1201,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "밤 열한 시 도서관, 시험공부를 몇 시간째 하다 지쳐서 책 위에 녹아내린 채 길고 힘없는 한숨을 쉰다.",
+   "next": "힘들어."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 440
+ }
+}
