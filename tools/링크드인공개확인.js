@@ -125,9 +125,11 @@ function 읽기(account, until, dir) {
 function main(argv, { now = Date.now(), 읽기함수 = 읽기, log = console.log } = {}) {
   const o = args(argv);
   const accounts = loadAccounts(o.저장소);
-  const { 후보, 이미, 못읽음 } = L.후보들(o.저장소, { now, accounts, 편: o.편.length ? o.편 : null });
+  const { 후보, 이미, 못읽음, 옮김 } = L.후보들(o.저장소, { now, accounts, 편: o.편.length ? o.편 : null });
   log(`링크드인 판 닫기 — ${o.실행 ? '실행' : '미리 보기(쓰려면 --실행)'}`);
   for (const x of 못읽음) log(`· ${x.folder} ${x.account} — ${x.까닭}`);
+  // 옮긴 판 — 준비.json 시각이 게시결과 줄보다 늦다. 새 예약을 건 회차가 게시결과 줄을 아직 안 고친 것이다(닫기는 준비.json 시각으로 한다)
+  for (const x of 옮김) log(`· ${x.folder} ${x.account} — 준비.json 판 시각 ${L.kst(x.판시각)}으로 옮긴 판이다. 게시결과 줄은 아직 ${L.kst(x.줄시각)}이다(새 예약의 시각 · 예약 번호를 그 줄에 적는다)`);
   if (!후보.length) { log('닫을 판 없음(시각이 지났는데 실제 글 주소가 없는 링크드인 판이 없다)'); return 0; }
 
   const 글들 = {};

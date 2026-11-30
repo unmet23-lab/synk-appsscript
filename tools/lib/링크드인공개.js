@@ -68,12 +68,16 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^�
 
 /**
  * 닫을 판 — 대상 계정의 현재 줄(rowOf)이 예약됨 · 게시됨인데 실제 글 주소가 없고, 시각이 지났고, LOOKBACK_DAYS 안인 판.
- * { 후보: [{ folder, dir, file, account, handle, egoProfile, row, at, caption, 조각, 길이, 링크 }], 이미: Map(활동번호 → '편 계정'), 못읽음: [{folder, account, 까닭}] }
+ * 판 시각은 게시결과 줄과 준비.json 판 가운데 늦은 쪽이다. 놓친 판을 옮기면 14시 회차가 준비.json 「시각」을 먼저 고치고 게시결과 줄은
+ * 새 예약을 건 뒤에 쓴다(11-30 결제40만원 · 방문1039 — 그 사이 회차가 멈춰 줄이 옛 시각 「예약됨」으로 남았다). 옛 시각으로 보면 옮긴 판을
+ * 다시 「놓침 의심」으로 내고, 옮긴 날 글이 나가도 옛 시각에서 14일이 지나 닫지 못한다.
+ * { 후보: [{ folder, dir, file, account, handle, egoProfile, row, at, caption, 조각, 길이, 링크 }], 이미: Map(활동번호 → '편 계정'),
+ *   못읽음: [{folder, account, 까닭}], 옮김: [{folder, account, 줄시각, 판시각}] }
  */
 function 후보들(repo, { now = Date.now(), accounts, 편 = null, 일수 = LOOKBACK_DAYS, 판글읽기 = 판글 } = {}) {
   const root = path.join(repo, 'docs', '마케팅');
   const targets = 대상계정(accounts);
-  const 후보 = [], 못읽음 = [], 이미 = new Map();
+  const 후보 = [], 못읽음 = [], 옮김 = [], 이미 = new Map();
   const only = 편 ? new Set([].concat(편).map((f) => path.basename(path.resolve(String(f))))) : null;
   for (const d of fs.readdirSync(root, { withFileTypes: true })) {
     if (!d.isDirectory()) continue;
@@ -85,20 +89,29 @@ function 후보들(repo, { now = Date.now(), accounts, 편 = null, 일수 = LOOK
     // 이미 이어진 글 — 계정을 가리지 않고 모든 편에서 모은다(③ 다른 편에 적힌 글로는 잇지 않는다)
     for (const r of rows) { const id = r && 활동번호(r); if (id && !이미.has(id)) 이미.set(id, `${d.name} ${r.계정}`); }
     if (only && !only.has(d.name)) continue;
+    let prep = null;
+    try { prep = readJson(path.join(dir, '게시', '준비.json')); } catch { /* 준비.json이 없거나 못 읽으면 게시결과 시각만 본다 */ }
     for (const t of targets) {
       const row = rowOf(rows, t.key);
       if (!row || !DONE.has(row.상태) || 활동번호(row)) continue;
-      const at = Date.parse(row.시각 || '');
-      if (!Number.isFinite(at) || at + SETTLE_MS > now || at < now - 일수 * 86400000) continue;
+      const rowAt = Date.parse(row.시각 || '');
+      const plateText = (Array.isArray(prep?.판) ? prep.판 : []).find((p) => p && p.계정 === t.key)?.시각 || '';
+      const plateAt = Date.parse(plateText);
+      const moved = Number.isFinite(plateAt) && !(plateAt <= rowAt);
+      const at = moved ? plateAt : rowAt;
+      if (!Number.isFinite(at) || at < now - 일수 * 86400000) continue;
+      if (moved && Number.isFinite(rowAt)) 옮김.push({ folder: d.name, account: t.key, 줄시각: rowAt, 판시각: at });
+      if (at + SETTLE_MS > now) continue;
       let plate = null;
       try { plate = 판글읽기(dir, t.key); } catch (e) { 못읽음.push({ folder: d.name, account: t.key, 까닭: `원고를 읽지 못함(${e.message.slice(0, 80)})` }); continue; }
       const caption = plate?.texts?.caption || '';
       const 조각 = 조각들(caption), 길이 = 조각.reduce((n, x) => n + [...x].length, 0);
       if (길이 < MIN) { 못읽음.push({ folder: d.name, account: t.key, 까닭: caption ? `원고 caption이 ${MIN}자보다 짧다` : '그 판 원고 caption이 없다' }); continue; }
-      후보.push({ folder: d.name, dir, file, account: t.key, handle: t.handle, egoProfile: t.egoProfile, row, at, caption, 조각, 길이, 링크: 링크수(caption) });
+      후보.push({ folder: d.name, dir, file, account: t.key, handle: t.handle, egoProfile: t.egoProfile, row, at, ...(moved ? { 판시각: plateText } : {}),
+        caption, 조각, 길이, 링크: 링크수(caption) });
     }
   }
-  return { 후보, 이미, 못읽음 };
+  return { 후보, 이미, 못읽음, 옮김 };
 }
 
 /**
@@ -138,7 +151,8 @@ function 대조(후보, 글들, 이미, { now = Date.now() } = {}) {
     if (others.length) { 못이음.push({ 후보: c, 까닭: `그 글(${p.id})이 다른 판 원고로도 읽힌다(${others.map((o) => o.folder).join(' · ')}) — 손으로 가린다` }); continue; }
     if (이미.has(p.id)) { 못이음.push({ 후보: c, 까닭: `그 글(${p.id})이 이미 ${이미.get(p.id)} 줄에 적혀 있다` }); continue; }
     const 글예약 = (p.urns || []).filter((u) => UGC.test(u));
-    const 줄예약 = [c.row.게시물ID, c.row.처음게시물ID].find((v) => UGC.test(String(v || ''))) || null;
+    // 옮긴 판의 줄에 남은 예약 번호는 나가지 않은 옛 예약의 것이라 견주지 않는다
+    const 줄예약 = c.판시각 ? null : [c.row.게시물ID, c.row.처음게시물ID].find((v) => UGC.test(String(v || ''))) || null;
     if (줄예약 && 글예약.length && !글예약.includes(줄예약)) { 못이음.push({ 후보: c, 까닭: `예약 번호가 다르다(게시결과 ${줄예약} · 글 칸 ${글예약.join(' · ')})` }); continue; }
     이음.push({ 후보: c, 글: p, 조각수: c.조각.length, 예약번호: 줄예약 || (글예약.length === 1 ? 글예약[0] : null), 같은예약번호: Boolean(줄예약 && 글예약.includes(줄예약)) });
   }
@@ -149,11 +163,14 @@ function 대조(후보, 글들, 이미, { now = Date.now() } = {}) {
 function 고친줄(이음, { now = Date.now(), 도구 = 'tools/링크드인공개확인.js' } = {}) {
   const { 후보: c, 글: p } = 이음;
   const next = { ...c.row, 상태: '게시됨', 주소: 글주소(p.id), 게시물ID: `urn:li:activity:${p.id}`, 게시관측시각: new Date(활동시각(p.id)).toISOString() };
-  const 처음 = [c.row.처음게시물ID, c.row.게시물ID].find((v) => v != null && v !== '' && !ACTIVITY_ID.test(String(v)));
+  // 옮긴 판이면 줄의 옛 시각 · 옛 예약 번호는 나가지 않은 예약의 것이다 — 시각은 준비.json 판 시각으로, 처음게시물ID는 글 칸의 예약 번호로 적는다
+  if (c.판시각) next.시각 = c.판시각;
+  const 처음 = c.판시각 ? null : [c.row.처음게시물ID, c.row.게시물ID].find((v) => v != null && v !== '' && !ACTIVITY_ID.test(String(v)));
   if (처음 != null) next.처음게시물ID = 처음;
   else if (이음.예약번호) next.처음게시물ID = 이음.예약번호;
   next.주소확인 = [
     `${kst(now)} ${도구} — /in/${c.handle} 최근 활동 글 칸에 원고 caption 조각 ${이음.조각수}/${이음.조각수}개(공백 뺀 ${c.길이}자)가 그대로 있다`,
+    ...(c.판시각 ? [`옮긴 판이라 시각을 준비.json 판 시각으로 적었다(게시결과 줄은 ${c.row.시각 || '시각 없음'}이었다)`] : []),
     ...(c.링크 ? [`원고 링크 ${c.링크}개는 링크드인이 줄인 주소로 바꿔 보여 빼고 견줬다`] : []),
     '다른 판 원고와 겹치지 않는다',
     ...(이음.같은예약번호 ? [`예약 번호(${이음.예약번호})가 글 칸의 번호와 같다`] : []),

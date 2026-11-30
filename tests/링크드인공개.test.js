@@ -159,6 +159,33 @@ test('명령 — 미리 보기는 쓰지 않고, --실행은 그 줄만 고치�
   assert.ok(again.some((x) => x.startsWith('닫을 판 없음')));
 });
 
+test('옮긴 판 — 준비.json 시각이 게시결과 줄보다 늦으면 그 시각으로 본다: 그 전에는 놓침으로 내지 않고, 나간 뒤에는 옛 예약 번호와 견주지 않고 새 시각으로 닫는다(11-30 결제40만원)', (t) => {
+  const s = 저장소(t);
+  const file = s.편('moved', 'yuhobuilds-linkedin', 원고.하나, [예약줄('2026-11-21T21:00+09:00', { 게시물ID: 'urn:li:ugcPost:1111111111111111111' })]);
+  const prepFile = path.join(path.dirname(file), '준비.json');
+  const prep = JSON.parse(fs.readFileSync(prepFile, 'utf8'));
+  prep.판[0].시각 = '2026-12-05T21:00+09:00';
+  fs.writeFileSync(prepFile, JSON.stringify(prep));
+  // 옮긴 날 전 — 후보가 아니고 옮김으로만 보인다
+  const before = L.후보들(s.repo, { now: Date.parse('2026-11-30T16:00:00+09:00'), accounts: s.accounts });
+  assert.deepEqual(before.후보, []);
+  assert.deepEqual(before.옮김.map((x) => [x.folder, L.kst(x.줄시각), L.kst(x.판시각)]), [['moved', '11-21 21:00', '12-05 21:00']]);
+  // 옮긴 날 뒤 — 새 예약 번호가 든 글로 닫고, 시각은 준비.json 판 시각으로 적는다(옛 시각에서는 14일이 지났다)
+  const later = Date.parse('2026-12-06T14:00:00+09:00');
+  const { 후보, 이미 } = L.후보들(s.repo, { now: later, accounts: s.accounts });
+  assert.equal(후보.length, 1);
+  const p = { id: idAt('2026-12-05T21:01:00+09:00'), urns: ['urn:li:ugcPost:7533066088805203968'], text: 칸(원고.하나) };
+  const { 이음, 못이음 } = L.대조(후보, { 'yuhobuilds-linkedin': [p] }, 이미, { now: later });
+  assert.deepEqual(못이음, []);
+  const next = L.고친줄(이음[0], { now: later });
+  assert.equal(next.시각, '2026-12-05T21:00+09:00');
+  assert.equal(next.처음게시물ID, 'urn:li:ugcPost:7533066088805203968');
+  assert.match(next.주소확인, /옮긴 판이라 시각을 준비.json 판 시각으로 적었다\(게시결과 줄은 2026-11-21T21:00\+09:00이었다\)/);
+  const lines = [];
+  main(['--저장소', s.repo], { now: Date.parse('2026-11-30T16:00:00+09:00'), log: (x) => lines.push(x), 읽기함수: () => { throw new Error('열지 않는다'); } });
+  assert.ok(lines.some((x) => /moved yuhobuilds-linkedin — 준비.json 판 시각 12-05 21:00으로 옮긴 판이다. 게시결과 줄은 아직 11-21 21:00이다/.test(x)));
+});
+
 test('명령 — 주인 확인이 안 되면 끝 코드 2로 멈추고 아무것도 쓰지 않는다', (t) => {
   const s = 저장소(t, { eol: '\n' });
   const file = s.편('a', 'yuhobuilds-linkedin', 원고.하나, [예약줄('2026-11-29T21:00+09:00')]);
