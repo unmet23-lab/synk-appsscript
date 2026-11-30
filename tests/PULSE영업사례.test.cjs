@@ -176,6 +176,18 @@ test('수상 이력은 업종, 분위기, 대표 컷 설명에 넣어도 노출�
   }
 });
 
+test('카드와 견적 복사문에 대표의 공개 이력이 들어간다', async () => {
+  const sourceUrl = 'https://synk.im/founder/#career';
+  const inputs = fixture();
+  inputs.catalog.works[0].sales.award.sourceUrl = sourceUrl;
+  inputs.loadMedia = async () => ({workUrl: 'https://example.org/forest.mp4', posterUrl: 'data:image/webp;base64,V0VCUA=='});
+  const { cards } = await buildCards(inputs);
+  assert.equal(cards[0].award.sourceUrl, sourceUrl);
+  const html = renderCaseBook(cards);
+  assert.ok(html.includes('href="' + sourceUrl + '"'));
+  assert.ok(html.includes(sourceUrl + '</textarea>'));
+});
+
 test('심사용 비공개 주소는 카드에 실리지 않는다', async () => {
   const inputs = fixture();
   inputs.catalog.works[0].sales.award.sourceUrl = 'https://example.org/review-only/proof';

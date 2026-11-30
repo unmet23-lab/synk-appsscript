@@ -36,9 +36,9 @@ function verifiedAward(work, film, ledger, applications) {
   const field = name => lines.find(line => line.startsWith('| ' + name + ' |'))?.split('|')[2]?.trim() || '';
   const publicClaim = field('공개 이력에 쓰는 말');
   if (!field('공모').includes(contest) || !publicClaim.includes(claim) || !publicClaim.includes(film.title) || !field('결과').includes(basis)) return null;
-  // 사무국 메일, 첨부·심사용 링크는 장부에만 둔다. 확인된 공개 PULSE 표기만 선택적으로 연결한다.
-  const link = /^https:\/\/synk\.im\/pulse\/(?:#[-\w]+)?$/.test(sourceUrl || '') ? sourceUrl : undefined;
-  return {claim, basis, sourceUrl: link};
+  // 사무국 자료는 장부에 두고, 공개 작품 페이지나 대표의 공개 이력만 연결한다.
+  const isPublicSource = sourceUrl === 'https://synk.im/founder/#career' || /^https:\/\/synk\.im\/pulse\/(?:#[-\w]+)?$/.test(sourceUrl || '');
+  return {claim, basis, sourceUrl: isPublicSource ? sourceUrl : undefined};
 }
 
 async function loadPublicMedia(film) {
