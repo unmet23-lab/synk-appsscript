@@ -3,14 +3,28 @@
 //   GET  /api/client-projects/<id>/marketing                 목록
 //   POST /api/client-projects/<id>/marketing/report          올리기 {report}
 //   POST /api/client-projects/<id>/marketing/report/remove   지우기 {kind,runId}
+//   POST /api/client-projects/<id>/marketing/links           전용 주소 묶음 저장 {store,films}(11-30, 담당자 「결과」 칸 — 통째로 덮는다)
+//   GET  /api/pulse/results[?month=YYYY-MM]                   담당자 받은편지함(11-30, 시안 바): 볼 수 있는 프로젝트의 영상마다 그 달의 차례
 // 시범(데모) 요청과 주소 뒤 질의는 받지 않는다. 쓰기는 같은 출처와 그 세션의 CSRF 토큰을 요구하고, 몸통을 다 읽은 뒤 세션이 그대로인지 한 번 더 본다.
-const ROUTE=/^\/api\/client-projects\/([^/]+)\/marketing(\/.*)?$/,PROJECT_ID=/^[a-f0-9-]{36}$/;
-const LIMITS={'/report':{maxBytes:900000,maxChars:300000},'/report/remove':{maxBytes:2000,maxChars:1000}};
+const ROUTE=/^\/api\/client-projects\/([^/]+)\/marketing(\/.*)?$/,PROJECT_ID=/^[a-f0-9-]{36}$/,BOARD='/api/pulse/results',MONTH=/^\d{4}-(?:0[1-9]|1[0-2])$/;
+const LIMITS={'/report':{maxBytes:900000,maxChars:300000},'/report/remove':{maxBytes:2000,maxChars:1000},'/links':{maxBytes:60000,maxChars:30000}};
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 
 export function createPulseMarketingRoutes({service,body,send,session,origin,audit,isStopped=()=>false}){
   function running(){if(isStopped())throw fail('서버가 잠시 멈추는 중이에요. 조금 뒤 다시 해 주세요.',503);}
+  // 받은편지함 읽기: 질의는 month 하나만, 한 번만 받는다. 달이 목록 밖이면 서비스가 400으로 막는다.
+  function board(req,res,{url,demoRequest}){
+    running();
+    const auth=session(req);if(!auth?.user)throw fail('먼저 로그인해 주세요.',401);
+    if(demoRequest||req.headers['x-synk-demo']==='1')throw fail('체험 화면에서는 쓸 수 없어요.',403);
+    if(req.method!=='GET')throw fail('마케팅 성과 요청을 확인해 주세요.',405);
+    if(req.headers['transfer-encoding']||Number(req.headers['content-length']||0)>0)throw fail('마케팅 성과 조회 요청을 확인해 주세요.');
+    const keys=[...url.searchParams.keys()],month=url.searchParams.get('month');
+    if(keys.length>1||keys.length&&(keys[0]!=='month'||!MONTH.test(month))||!keys.length&&url.search)throw fail('마케팅 성과 주소를 확인해 주세요.');
+    send(res,200,service.staffBoard(auth.user,keys.length?month:null));return true;
+  }
   return async function pulseMarketingRoutes(req,res,{url,demoRequest=false}){
+    if(url.pathname===BOARD)return board(req,res,{url,demoRequest});
     const match=ROUTE.exec(url.pathname);if(!match)return false;
     running();
     const auth=session(req);if(!auth?.user)throw fail('먼저 로그인해 주세요.',401);
@@ -36,6 +50,11 @@ export function createPulseMarketingRoutes({service,body,send,session,origin,aud
       const result=service.save(latest.user,id,input);
       // 스위치를 켠 뒤에는 올리기가 곧 공개다. 어디에 올렸는지와 덮어썼는지를 감사 기록에 남긴다.
       audit(latest.user,'pulse-marketing-report-saved',`${id}:${result.head.kind}:${result.head.runId}`,{replaced:result.replaced});
+      send(res,200,result);return true;
+    }
+    if(rest==='/links'){
+      const result=service.saveLinks(latest.user,id,input);
+      audit(latest.user,'pulse-sales-links-saved',id,{films:result.links.films.length});
       send(res,200,result);return true;
     }
     const result=service.remove(latest.user,id,input);

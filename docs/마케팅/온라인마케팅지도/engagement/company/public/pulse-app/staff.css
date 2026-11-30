@@ -404,3 +404,232 @@ html.is-staff .ppl-preview-box{font:400 15px/1.6 var(--sx-sans);letter-spacing:-
 :where(html.is-staff .ppl-preview-box) :is(h1,h2,h3,h4){font:inherit;color:inherit;letter-spacing:inherit}
 html.is-staff .ppl-foot{color:var(--st-ink-56)}
 @media (max-width:760px){html.is-staff .ppl-row{grid-template-columns:48px 1fr}html.is-staff .ppl-face{width:48px;height:48px}html.is-staff .ppl-row-act{grid-column:1/-1;justify-content:flex-start}html.is-staff .ppl-edit-grid{grid-template-columns:1fr}html.is-staff .ppl-switch{flex-direction:column;align-items:flex-start}}
+/* ── 결과 칸(11-30, 시안 가 「영상 한 편 한 장」 — 설계 docs/디자인/PULSE결과화면_20261128/설계.md 6절) ──
+   왼쪽은 영상과 전용 주소, 오른쪽은 숫자 옮기기 판(미색 종이 위 한 장). 베리는 「손님에게 보이기」 하나에만, 초록은 맞음 표시에만, 주황은 확인 필요에만 쓴다. */
+html.is-staff .rd{max-width:1360px;margin:0 auto;padding:28px 40px 64px;color:var(--st-ink);font-family:var(--st-sans)}
+html.is-staff .rd .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html.is-staff .rd-kicker{margin:0;font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--st-ink-56)}
+html.is-staff .rd-titles{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px 32px;margin-top:6px}
+html.is-staff .rd h1{margin:0;font-size:40px;font-weight:400;letter-spacing:-.02em;line-height:1.1}
+html.is-staff .rd-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 6px}
+html.is-staff .rd-steps button{min-height:36px;padding:0 6px;border:0;background:none;font:400 13px var(--st-sans);color:var(--st-ink-56);cursor:pointer}
+html.is-staff .rd-steps button:hover{color:var(--st-ink)}
+html.is-staff .rd-steps button[aria-current]{color:var(--st-ink);font-weight:700}
+html.is-staff .rd-lead{margin:12px 0 0;max-width:62ch;font-size:15px;line-height:1.6;color:var(--st-ink-70)}
+html.is-staff .rd-grid{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;margin-top:24px}
+html.is-staff .rd-left{flex:1 1 400px;max-width:470px;min-width:0;display:flex;flex-direction:column;gap:18px}
+html.is-staff .rd-right{flex:999 1 560px;min-width:0;background:var(--st-sheet);border:1px solid var(--st-line);padding:28px;display:flex;flex-direction:column;gap:20px}
+html.is-staff .rd-label{margin:0;font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--st-ink-56)}
+html.is-staff .rd-note{margin:0;font-size:13px;line-height:1.55;color:var(--st-ink-70)}
+html.is-staff .rd-mono{font-family:var(--st-mono),var(--st-sans);font-size:12px;color:var(--st-ink-56);overflow-wrap:anywhere}
+/* 영상 고르기: 회색 홈 하나에 고른 칸만 말랑한 흰 알약(젤리). 누르면 알약이 먼저 옮겨 가고 칸이 따라 바뀐다. 움직임 줄이기면 바로 옮긴다. */
+html.is-staff .rd-jelly{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:3px;border-radius:999px;background:rgba(10,10,12,.07)}
+html.is-staff .rd-jelly button{position:relative;z-index:1;min-height:44px;padding:0 12px;border:0;border-radius:999px;background:transparent;font:600 14px var(--st-sans);color:var(--st-ink-56);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.is-staff .rd-jelly button[aria-pressed="true"]{color:var(--st-ink)}
+html.is-staff .rd-pill{position:absolute;top:3px;bottom:3px;left:3px;width:calc(100% - 6px);border-radius:999px;background:#fff;box-shadow:0 1px 2px rgba(10,10,12,.12),0 6px 14px rgba(10,10,12,.08),inset 0 1px 0 rgba(255,255,255,.9);transition:transform .3s cubic-bezier(.3,1.35,.5,1)}
+html.is-staff .rd-jelly[data-n="2"] .rd-pill{width:calc((100% - 6px)/2)}
+html.is-staff .rd-jelly[data-i="1"] .rd-pill{transform:translateX(100%)}
+/* 영상이 셋 이상이면 젤리 알약을 세로로 쌓는다. 좁은 왼쪽 칸에서 한 줄로 나누면 영상 이름이 읽을 수 없게 잘린다(카본 검수 11-30). */
+html.is-staff .rd-jelly:not([data-n="2"]){grid-auto-flow:row;grid-auto-columns:auto}
+html.is-staff .rd-jelly:not([data-n="2"]) button{height:44px;padding:0 16px;text-align:left}
+html.is-staff .rd-jelly:not([data-n="2"]) .rd-pill{bottom:auto;height:44px}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="1"] .rd-pill{transform:translateY(100%)}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="2"] .rd-pill{transform:translateY(200%)}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="3"] .rd-pill{transform:translateY(300%)}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="4"] .rd-pill{transform:translateY(400%)}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="5"] .rd-pill{transform:translateY(500%)}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="6"] .rd-pill{transform:translateY(600%)}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="7"] .rd-pill{transform:translateY(700%)}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="8"] .rd-pill{transform:translateY(800%)}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="9"] .rd-pill{transform:translateY(900%)}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="10"] .rd-pill{transform:translateY(1000%)}
+html.is-staff .rd-jelly:not([data-n="2"])[data-i="11"] .rd-pill{transform:translateY(1100%)}
+@media (prefers-reduced-motion:reduce){html.is-staff .rd-pill{transition:none}}
+/* 옛 겉(slate-legacy.css)의 「둥글림 없음」이 모든 모서리를 지운다. 고르기 줄의 젤리는 동그라미가 뜻이라(고른 시안 가) 이 셋만 둥글게 남긴다. */
+html.is-staff #main .rd-jelly,html.is-staff #main .rd-pill,html.is-staff #main .rd-jelly button{border-radius:999px!important}
+html.is-staff #main .rd-jelly:not([data-n="2"]){border-radius:25px!important}
+html.is-staff .rd-film{display:flex;gap:20px;align-items:flex-start}
+html.is-staff .rd-still{flex:none;display:block;width:168px;height:299px;object-fit:cover;background:var(--st-black)}
+html.is-staff .rd-film-copy{display:flex;flex-direction:column;gap:10px;min-width:0;padding-top:4px}
+html.is-staff .rd-film-name{margin:0;font-size:21px;font-weight:600;letter-spacing:-.01em;line-height:1.3}
+html.is-staff .rd-film-when{margin:0;font-size:14px;color:var(--st-ink-70)}
+html.is-staff .rd-tag{margin:0;align-self:flex-start;padding:6px 8px;background:var(--st-sheet);border:1px solid var(--st-line);font:400 13px var(--st-mono),var(--st-sans)}
+html.is-staff .rd-links{display:flex;flex-direction:column;gap:12px;padding-top:18px;border-top:1px solid var(--st-line)}
+html.is-staff .rd-links-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+html.is-staff .rd-links h2{margin:0;font-size:17px;font-weight:600}
+html.is-staff .rd-store{margin:0;display:flex;flex-direction:column;gap:4px}
+html.is-staff .rd-link-list{list-style:none;margin:0;padding:0}
+html.is-staff .rd-link-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--st-line-soft)}
+html.is-staff .rd-place{font-size:14px;font-weight:600}
+html.is-staff .rd-url{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 12px var(--st-mono),var(--st-sans);color:var(--st-ink-56)}
+html.is-staff .rd-copy{grid-row:span 2;min-height:44px;min-width:92px;padding:0 14px;border:1px solid var(--st-ink-30);border-radius:0;background:transparent;font:600 13px var(--st-sans);color:var(--st-ink);cursor:pointer}
+html.is-staff .rd-copy.is-done{background:var(--st-ink);border-color:var(--st-ink);color:var(--st-paper)}
+html.is-staff .rd-text{min-height:40px;padding:0 4px;border:0;background:none;font:600 13px var(--st-sans);color:var(--st-ink);cursor:pointer}
+html.is-staff .rd-text:hover{color:var(--st-berry)}
+html.is-staff .rd-text:disabled,html.is-staff .rd-copy:disabled{color:var(--st-ink-30);cursor:not-allowed}
+html.is-staff .rd-right-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px 24px}
+html.is-staff .rd-right h2{margin:0 0 6px;font-size:24px;font-weight:400;letter-spacing:-.01em}
+html.is-staff .rd-run{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:var(--st-ink-56)}
+html.is-staff .rd-period{display:flex;flex-wrap:wrap;gap:12px}
+html.is-staff .rd-field{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:var(--st-ink-56)}
+html.is-staff .rd-field-hint{font-weight:400;color:var(--st-ink-70)}
+html.is-staff .rd input[type=text],html.is-staff .rd input[type=date],html.is-staff .rd input[type=url],html.is-staff .rd select{box-sizing:border-box;height:44px;padding:0 10px;border:1px solid var(--st-line);border-radius:0;background:#fff;font:400 14px var(--st-sans);color:var(--st-ink)}
+html.is-staff .rd input.rd-mono{font-family:var(--st-mono),var(--st-sans);font-size:14px;color:var(--st-ink)}
+html.is-staff .rd input:disabled{background:rgba(10,10,12,.04);color:var(--st-ink-56)}
+html.is-staff .rd-table-box{overflow-x:auto}
+html.is-staff .rd-table{width:100%;min-width:620px;border-collapse:collapse;font-size:13px}
+html.is-staff .rd-table thead th{padding:0 8px 10px;font-weight:600;text-align:right;color:var(--st-ink-56)}
+html.is-staff .rd-table thead th:first-child{padding-left:0;text-align:left}
+html.is-staff .rd-table tbody tr{border-top:1px solid var(--st-line)}
+html.is-staff .rd-table tr.is-total{background:rgba(10,10,12,.03)}
+html.is-staff .rd-table th[scope=row]{padding:10px 12px 10px 0;text-align:left;font-weight:400}
+html.is-staff .rd-row-name{display:block;font-size:14px;font-weight:600}
+html.is-staff .rd-table tr.is-total .rd-row-name{font-weight:700}
+html.is-staff .rd-table td{padding:8px;width:22%}
+html.is-staff .rd-table td input{width:100%;text-align:right;font:600 18px var(--st-num)}
+html.is-staff .rd-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+html.is-staff .rd-checks li{display:flex;gap:10px;align-items:baseline;font-size:13.5px;line-height:1.5}
+html.is-staff .rd-checks li.is-bad{color:#9a3412}
+html.is-staff .rd-led{flex:none;display:inline-block;width:8px;height:8px;background:var(--st-green);transform:translateY(-1px)}
+html.is-staff .rd-checks li.is-bad .rd-led{background:#c2410c}
+html.is-staff .rd-more{display:flex;flex-wrap:wrap;gap:16px 24px;padding-top:18px;border-top:1px solid var(--st-line)}
+html.is-staff .rd-ref{flex:1 1 300px;min-width:0;margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:8px}
+html.is-staff .rd-ref legend{padding:0}
+html.is-staff .rd-check{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14px;font-weight:600;color:var(--st-ink)}
+html.is-staff .rd-check input{width:18px;height:18px;margin:0;accent-color:var(--st-ink)}
+html.is-staff .rd-ref-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+html.is-staff .rd-ref-row input{text-align:right;font:600 18px var(--st-num)}
+html.is-staff .rd-when{flex:0 1 240px;font-size:14px;color:var(--st-ink)}
+html.is-staff .rd-foot{display:flex;flex-wrap:wrap;gap:20px;align-items:stretch;padding-top:18px;border-top:1px solid var(--st-line)}
+html.is-staff .rd-preview{flex:1 1 320px;min-width:0;margin:0;padding:24px 26px;background:var(--st-black);color:var(--st-cream);display:flex;flex-direction:column;gap:6px}
+html.is-staff .rd-pv-cap{margin:0;font-size:12px;color:var(--st-cream-70)}
+html.is-staff .rd-pv-h{margin:8px 0 0;font-size:19px;font-weight:300;letter-spacing:-.01em}
+html.is-staff .rd-pv-fig{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+html.is-staff .rd-pv-fig span{font-size:18px;color:var(--st-cream-70)}
+html.is-staff .rd-pv-fig span:last-child{font-size:20px;color:var(--st-cream)}
+html.is-staff .rd-pv-fig b{font:600 64px/1 var(--st-num);letter-spacing:-.02em;overflow-wrap:anywhere}
+html.is-staff .rd-pv-sub{margin:6px 0 0;font-size:13px;color:var(--st-cream-70)}
+html.is-staff .rd-act{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
+html.is-staff .rd-send{min-height:52px;padding:0 22px;border:0;border-radius:0;background:var(--st-berry);color:#fff;font:700 15px var(--st-sans);cursor:pointer}
+html.is-staff .rd-send:disabled{background:var(--st-ink-30);cursor:not-allowed}
+html.is-staff .rd-sent{margin:0;display:flex;gap:8px;align-items:baseline;font-size:14px;line-height:1.55}
+html.is-staff .rd-hint{margin:0;font-size:13px;line-height:1.55;color:var(--st-ink-70)}
+html.is-staff .rd-error{margin:12px 0 0;padding:10px 12px;background:#fbeee6;color:#9a3412;font-size:13.5px;line-height:1.5}
+html.is-staff .rd-wait{margin:28px 0;font-size:15px;color:var(--st-ink-70)}
+html.is-staff .rd-lf{margin-top:24px;max-width:980px;background:var(--st-sheet);border:1px solid var(--st-line);padding:28px;display:flex;flex-direction:column;gap:16px}
+html.is-staff .rd-lf h2{margin:0;font-size:24px;font-weight:400;letter-spacing:-.01em}
+html.is-staff .rd-lf .rd-lead{margin:0}
+html.is-staff .rd-lf-row{display:flex;flex-wrap:wrap;gap:12px}
+html.is-staff .rd-lf-row .rd-field{flex:1 1 220px;min-width:0}
+html.is-staff .rd-lf-film{margin:0;padding:16px 0 0;border:0;border-top:1px solid var(--st-line);display:flex;flex-direction:column;gap:12px}
+html.is-staff .rd-lf-film legend{padding:0 0 4px;font-size:14px;font-weight:700;color:var(--st-ink)}
+html.is-staff .rd-lf-places{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+html.is-staff .rd-lf-places li{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+html.is-staff .rd-lf-places .rd-field{flex:1 1 200px;min-width:0}
+html.is-staff .rd-lf-acts,html.is-staff .rd-lf-save{margin:0;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+@media (max-width:720px){html.is-staff .rd{padding:20px 16px 48px}html.is-staff .rd h1{font-size:32px}html.is-staff .rd-right,html.is-staff .rd-lf{padding:20px}html.is-staff .rd-still{width:120px;height:213px}html.is-staff .rd-pv-fig b{font-size:52px}}
+/* ── 담당자 「결과」 받은편지함(11-30, 시안 바 「회차 받은편지함」 · results-board-view.mjs) ──
+   흰 판 위에 할 일 순서의 회차 목록(왼쪽)과 고른 회차(오른쪽). 달 · 거르기는 회색 홈의 흰 젤리 알약, 줄마다 낱말 하나의 차례.
+   색 역할: 베리 = 숫자 옮길 차례와 손님에게 보이기, 검정 = 주소 보낼 차례와 복사, 회색 = 기다리는 중, 초록 = 올림 · 다 맞음 · 복사했어요, 주황 = 고칠 칸. */
+html.is-staff #main>.rb{min-height:calc(100vh - var(--st-band));background:#fff;color:var(--st-ink);font-family:var(--st-sans);word-break:keep-all}
+html.is-staff .rb .rb-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html.is-staff .rb-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:20px 40px;padding:30px max(40px,calc((100% - 1280px)/2)) 26px;border-bottom:1px solid #ececea}
+html.is-staff .rb-titles{display:flex;flex-direction:column;gap:6px}
+html.is-staff .rb-kicker{margin:0;font-size:14px;color:var(--st-ink-56)}
+html.is-staff .rb h1{margin:0;font-size:34px;font-weight:700;letter-spacing:-.01em;line-height:1.2;outline:none}
+html.is-staff .rb-jelly{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:3px;background:#f2f2f0}
+html.is-staff .rb-jelly button{position:relative;z-index:1;min-height:40px;padding:0 10px;border:0;background:transparent;font:700 14px var(--st-sans);color:var(--st-ink-56);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.is-staff .rb-jelly button[aria-pressed="true"]{color:var(--st-ink)}
+html.is-staff .rb-pill{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/2);background:#fff;box-shadow:0 1px 2px rgba(10,10,12,.12),0 6px 14px rgba(10,10,12,.08),inset 0 1px 0 rgba(255,255,255,.9);transition:transform .42s cubic-bezier(.3,1.4,.5,1)}
+html.is-staff .rb-jelly[data-i="1"] .rb-pill{transform:translateX(100%)}
+html.is-staff .rb-jelly[data-i="2"] .rb-pill{transform:translateX(200%)}
+html.is-staff .rb-jelly[data-i="3"] .rb-pill{transform:translateX(300%)}
+html.is-staff .rb-jelly[data-i="4"] .rb-pill{transform:translateX(400%)}
+html.is-staff .rb-jelly.is-months{width:min(100%,460px);padding:4px}
+html.is-staff .rb-jelly.is-months .rb-pill{top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/5)}
+html.is-staff .rb-jelly.is-months button{min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:15px}
+html.is-staff .rb-mdot{display:block;width:6px;height:6px;background:transparent}
+html.is-staff .rb-mdot[data-dot="todo"]{background:var(--st-berry)}
+html.is-staff .rb-mdot[data-dot="done"]{background:var(--st-green)}
+html.is-staff .rb-body{display:flex;flex-wrap:wrap;align-items:stretch;max-width:1360px;margin:0 auto;padding:0 40px 72px}
+html.is-staff .rb-list{flex:1 1 380px;max-width:440px;min-width:0;padding:22px 24px 22px 0;border-right:1px solid #ececea;display:flex;flex-direction:column;gap:14px}
+html.is-staff .rb-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+html.is-staff .rb-row{width:100%;min-height:84px;padding:8px 12px 8px 8px;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;display:flex;align-items:center;gap:14px;text-align:left;transition:background-color .2s ease,box-shadow .2s ease}
+html.is-staff .rb-row:hover{background:#f7f7f5}
+html.is-staff .rb-row[aria-current="true"]{background:#fff;box-shadow:0 1px 2px rgba(10,10,12,.08),0 8px 24px rgba(10,10,12,.08)}
+html.is-staff .rb-thumb{flex:none;display:block;width:38px;height:68px;object-fit:cover;background:var(--st-black)}
+html.is-staff .rb-thumb.is-empty,html.is-staff .rb-poster.is-empty{background:#e7e5e4}
+html.is-staff .rb-row-copy{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
+html.is-staff .rb-row-title{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.is-staff .rb-row-sub{font-size:13px;color:var(--st-ink-56);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.is-staff .rb-st{flex:none;margin:0;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;white-space:nowrap}
+html.is-staff .rb-st[data-st="numbers"]{color:var(--st-berry)}
+html.is-staff .rb-st[data-st="links"]{color:var(--st-ink)}
+html.is-staff .rb-st[data-st="waiting"]{color:var(--st-ink-56)}
+html.is-staff .rb-st[data-st="sent"]{color:var(--st-green)}
+html.is-staff .rb-dot{flex:none;display:inline-block;width:6px;height:6px;background:currentColor}
+html.is-staff .rb-empty,html.is-staff .rb-wait{margin:8px 0 0;font-size:14px;line-height:1.6;color:var(--st-ink-56)}
+html.is-staff .rb-wait{padding:30px 40px}
+html.is-staff .rb-detail{flex:999 1 560px;min-width:0;padding:26px 0 0 40px;display:flex;flex-direction:column;gap:30px}
+html.is-staff .rb-sel{display:flex;gap:22px;align-items:flex-end}
+html.is-staff .rb-poster{flex:none;display:block;width:104px;height:185px;object-fit:cover;background:var(--st-black)}
+html.is-staff .rb-sel-copy{display:flex;flex-direction:column;gap:8px;min-width:0}
+html.is-staff .rb h2{margin:0;font-size:30px;font-weight:700;letter-spacing:-.01em;line-height:1.25;outline:none}
+html.is-staff .rb-meta{margin:0;font-size:14px;color:var(--st-ink-56);overflow-wrap:anywhere}
+html.is-staff .rb-mono{font-family:var(--st-mono),var(--st-sans);font-size:12px;color:var(--st-ink-56)}
+html.is-staff .rb-sec-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 16px}
+html.is-staff .rb h3{margin:0;font-size:16px;font-weight:700}
+html.is-staff .rb-links,html.is-staff .rb-live{display:flex;flex-direction:column;gap:10px}
+html.is-staff .rb-live{gap:14px;outline:none}
+html.is-staff .rb-link-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+html.is-staff .rb-link-list li{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:12px;align-items:center}
+html.is-staff .rb-place{font-size:14px;font-weight:700}
+html.is-staff .rb-url{height:44px;padding:0 14px;background:#f4f4f2;display:flex;align-items:center;font:400 13px var(--st-mono),var(--st-sans);color:var(--st-ink-70);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.is-staff .rb-copy{min-height:44px;min-width:116px;padding:0 16px 0 10px;border:0;background:var(--st-ink);color:#fff;font:700 14px var(--st-sans);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+html.is-staff .rb-copy.is-done{background:var(--st-green)}
+html.is-staff .rb-text{min-height:36px;padding:0 4px;border:0;background:none;font:600 13px var(--st-sans);color:var(--st-ink-70);cursor:pointer}
+html.is-staff .rb-text:hover{color:var(--st-ink)}
+html.is-staff .rb-box{margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding:16px 18px;background:#f4f4f2}
+html.is-staff .rb-box:has(.rb-date){align-items:flex-end}
+html.is-staff .rb-box p{margin:0;flex:1 1 280px;font-size:14px;line-height:1.6}
+html.is-staff .rb-dark{min-height:44px;padding:0 18px;border:0;background:var(--st-ink);color:#fff;font:700 14px var(--st-sans);cursor:pointer}
+html.is-staff .rb-dark:disabled,html.is-staff .rb-copy:disabled{background:var(--st-ink-30);cursor:not-allowed}
+html.is-staff .rb-date{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--st-ink-70)}
+html.is-staff .rb-date input{height:44px;min-height:0;padding:0 12px;border:1px solid #e7e5e4;background:#fff;font:400 15px var(--st-sans);color:var(--st-ink)}
+html.is-staff .rb-num{display:flex;flex-direction:column;gap:14px;padding-top:24px;border-top:1px solid #ececea}
+html.is-staff .rb-note{margin:0;font-size:13px;line-height:1.55;color:var(--st-ink-70)}
+html.is-staff .rb-table-box{overflow-x:auto}
+html.is-staff .rb-table{width:100%;min-width:560px;border-collapse:separate;border-spacing:10px 8px;margin:-8px -10px}
+html.is-staff .rb-table th{padding:0;font-size:12px;font-weight:600;color:var(--st-ink-56);text-align:right;white-space:nowrap}
+html.is-staff .rb-table th:first-child{text-align:left}
+html.is-staff .rb-table tbody th{font-size:14px;font-weight:500;color:var(--st-ink);text-align:left;white-space:normal}
+html.is-staff .rb-table tr.is-total th{font-weight:700}
+html.is-staff .rb-table td{padding:0}
+html.is-staff .rb-table input{width:100%;height:42px;min-height:0;min-width:0;padding:0 12px;border:1px solid #e7e5e4;background:#fff;text-align:right;font:400 16px var(--st-num);font-variant-numeric:tabular-nums;color:var(--st-ink)}
+html.is-staff .rb-table input[aria-invalid="true"]{border-color:#c2410c;color:#c2410c}
+html.is-staff .rb-table input:disabled{background:#f7f7f5;color:var(--st-ink-56)}
+html.is-staff .rb-status{margin:4px 0 0;display:flex;gap:10px;align-items:baseline;font-size:14px;font-weight:600;line-height:1.55;color:#c2410c}
+html.is-staff .rb-status[data-ok="true"]{color:var(--st-green)}
+html.is-staff .rb-status .rb-dot{width:8px;height:8px;transform:translateY(-1px)}
+html.is-staff .rb-bar{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;padding:18px 18px 18px 22px;background:var(--st-black);color:var(--st-cream)}
+html.is-staff .rb-bar-copy{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:4px}
+html.is-staff .rb-bar-cap{font-size:12px;color:var(--st-cream-70)}
+html.is-staff .rb-bar-fig{display:flex;align-items:baseline;gap:6px;font-size:15px}
+html.is-staff .rb-bar-fig b{font:400 44px/1.1 var(--st-num);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+html.is-staff .rb-send{min-height:52px;padding:0 24px;border:0;background:var(--st-berry);color:#fff;font:700 15px var(--st-sans);cursor:pointer}
+html.is-staff .rb-send:disabled{background:rgba(239,235,228,.14);color:var(--st-cream-70);cursor:not-allowed}
+html.is-staff .rb-hint{margin:0;font-size:13px;line-height:1.6;color:var(--st-ink-56);outline:none}
+html.is-staff .rb-error{margin:12px 0 0;font-size:14px;font-weight:600;line-height:1.6;color:#c2410c}
+html.is-staff .rb>.rb-error{padding:0 max(40px,calc((100% - 1280px)/2))}
+html.is-staff .rb button:focus-visible,html.is-staff .rb input:focus-visible,html.is-staff .rb video:focus-visible{outline:2px solid var(--st-berry);outline-offset:2px}
+/* 모서리: 공용 규칙(slate-legacy.css의 #main 모서리 0)을 이 판의 알약 · 줄 · 칸만 되살린다. */
+html.is-staff #main .rb-jelly,html.is-staff #main .rb-pill,html.is-staff #main .rb-jelly button,html.is-staff #main .rb-copy,html.is-staff #main .rb-dark,html.is-staff #main .rb-send{border-radius:999px!important}
+html.is-staff #main .rb-row,html.is-staff #main .rb-box,html.is-staff #main .rb-url,html.is-staff #main .rb-table input,html.is-staff #main .rb-date input{border-radius:10px!important}
+html.is-staff #main .rb-url,html.is-staff #main .rb-table input,html.is-staff #main .rb-date input{border-radius:8px!important}
+html.is-staff #main .rb-bar{border-radius:12px!important}
+html.is-staff #main .rb-thumb{border-radius:4px!important}
+html.is-staff #main .rb-poster{border-radius:8px!important}
+html.is-staff #main .rb-dot,html.is-staff #main .rb-mdot{border-radius:3px!important}
+html.is-staff #main .rb-status .rb-dot{border-radius:4px!important}
+@media (prefers-reduced-motion:reduce){html.is-staff .rb-pill,html.is-staff .rb-row{transition:none}}
+@media (max-width:820px){html.is-staff .rb-head{padding:22px 16px 20px}html.is-staff .rb h1{font-size:28px}html.is-staff .rb-body{padding:0 16px 48px}html.is-staff .rb-list{flex-basis:100%;max-width:none;padding:18px 0;border-right:0;border-bottom:1px solid #ececea}html.is-staff .rb-detail{padding:22px 0 0}html.is-staff .rb h2{font-size:24px}html.is-staff .rb-poster{width:84px;height:149px}html.is-staff .rb-link-list li{grid-template-columns:minmax(0,1fr) auto}html.is-staff .rb-place{grid-column:1/-1}html.is-staff .rb-bar-fig b{font-size:38px}html.is-staff .rb>.rb-error{padding:0 16px}html.is-staff .rb-wait{padding:24px 16px}}

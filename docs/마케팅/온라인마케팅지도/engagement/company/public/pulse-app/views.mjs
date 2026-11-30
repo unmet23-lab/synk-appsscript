@@ -68,7 +68,7 @@ const assetFields=(s,item={})=>`${field('새 이미지 올리기','file','','fil
 const visibility=value=>`<label class="field">공개 범위<select name="visibility"><option value="internal" ${value!=='customer'?'selected':''}>제작자만 보기 · 준비 중</option><option value="customer" ${value==='customer'?'selected':''}>고객에게 보이기</option></select></label>`;
 // 체험 머리 · 직원 이름표 — 체험은 영어에서 숨기고 직원 화면은 한국어다.
 const demoHeader=()=>'<span class="tag berry demo-tag">고객 체험</span>'+btn('처음부터','demo-reset','','quiet')+'<a class="button quiet" href="./">체험 나가기</a>';
-const STAFF_HEAD={space:'작업실',projects:'제작 보드',ledger:'운영판',brands:'고객 브랜드',roster:'채널 명단',notify:'알림',logout:'로그아웃',install:'앱 설치',intake:'새 의뢰',open:'받는 중',pause:'쉬기',paused:'접수 쉬는 중'};
+const STAFF_HEAD={space:'작업실',projects:'제작 보드',results:'결과',ledger:'운영판',brands:'고객 브랜드',roster:'채널 명단',notify:'알림',logout:'로그아웃',install:'앱 설치',intake:'새 의뢰',open:'받는 중',pause:'쉬기',paused:'접수 쉬는 중'};
 // 직원 머리 띠(작업실 · 11-13 B안 「제작 보드」): 검정 띠 하나에 갈 곳 셋(제작 보드 · 고객 브랜드 · 알림)과 새 의뢰 접수 스위치를 늘 둔다.
 // 스위치는 어느 직원 화면에서나 보인다(잊고 쉬어 둔 채 판매가 멈추지 않게). 바꾸기는 관리자만 — 「쉬기」는 첫 화면에 쉬는 칸을 열고(폼은 본문에 둬야 실시간 갱신에 쓰던 글이 남는다),
 // 쉬는 동안 「받는 중」은 그 자리에서 다시 받는다. 크루에게는 상태 글만 보인다.
@@ -84,8 +84,8 @@ function staffHeader(s){
   // 앱 설치는 로그인 전에도 둔다(PC 앱 창은 설치 안내가 없다). 아이콘은 staff.css가 그리고 글은 단추 이름으로 남는다(좁은 폭에서는 글을 숨긴다).
   const install=s.desktopApp?'':btn(STAFF_HEAD.install,'install',`title="${STAFF_HEAD.install}"`,'quiet install-button');
   if(!s.user)return install; // 로그인 전: 띠 설명 글 「작업실」(app.mjs)이 이름표를 대신한다.
-  const home=!s.project&&!s.brands&&!s.ledger&&!s.roster,me=[...(s.user.name||STAFF_HEAD.space)][0];
-  return `<nav class="staff-nav" aria-label="작업실">${btn(STAFF_HEAD.projects,'projects',home?'aria-current="page"':'','quiet staff-tab')}${btn(STAFF_HEAD.ledger,'ledger',s.ledger?'aria-current="page"':'','quiet staff-tab')}${btn(STAFF_HEAD.brands,'brands',s.brands?'aria-current="page"':'','quiet staff-tab')}${s.staffIntake?.canEdit?btn(STAFF_HEAD.roster,'people-roster',s.roster?'aria-current="page"':'','quiet staff-tab'):''}${staffNotify(s)}</nav>${staffIntakeHead(s)}${install}<span class="staff-me" title="${esc(s.user.name||'')}" aria-hidden="true">${esc(me)}</span><span class="user-label small">${esc(s.user.name||STAFF_HEAD.space)}</span>${btn(STAFF_HEAD.logout,'logout','','quiet staff-logout')}`;
+  const home=!s.project&&!s.brands&&!s.ledger&&!s.board&&!s.roster,me=[...(s.user.name||STAFF_HEAD.space)][0];
+  return `<nav class="staff-nav" aria-label="작업실">${btn(STAFF_HEAD.projects,'projects',home?'aria-current="page"':'','quiet staff-tab')}${btn(STAFF_HEAD.results,'results-board',s.board?'aria-current="page"':'','quiet staff-tab')}${btn(STAFF_HEAD.ledger,'ledger',s.ledger?'aria-current="page"':'','quiet staff-tab')}${btn(STAFF_HEAD.brands,'brands',s.brands?'aria-current="page"':'','quiet staff-tab')}${s.staffIntake?.canEdit?btn(STAFF_HEAD.roster,'people-roster',s.roster?'aria-current="page"':'','quiet staff-tab'):''}${staffNotify(s)}</nav>${staffIntakeHead(s)}${install}<span class="staff-me" title="${esc(s.user.name||'')}" aria-hidden="true">${esc(me)}</span><span class="user-label small">${esc(s.user.name||STAFF_HEAD.space)}</span>${btn(STAFF_HEAD.logout,'logout','','quiet staff-logout')}`;
 }
 // i18n-skip-end
 // PC 앱의 PULSE 창(s.desktopApp)은 앱 설치·기기 알림을 쓸 수 없어 설치 안내 단추를 두지 않는다. 새 소식은 「알림」(앱 안 알림)으로 본다.
@@ -252,7 +252,7 @@ function turnOf(s,next){
   return 'customer';
 }
 const turnLabel=(s,turn)=>turn==='done'?'모두 끝났어요':turn==='team'?(s.mode==='staff'?'우리 차례':'제작팀 차례'):(s.mode==='staff'?'고객 차례':'내 차례');
-function stageState(s,key,next,turn){const status=stageStatus(s.project,key);if(key==='desk')return {state:'idle',label:'의뢰서 · 자동 점검'};if(key==='manage')return {state:'idle',label:'제작자 전용'};if(key===next.tab&&(!status.done||s.demo))return turn==='team'?{state:'team',label:s.mode==='staff'?'우리 차례':'제작팀이 준비 중'}:{state:'now',label:s.mode==='staff'?'고객과 확인할 일':'지금 할 일'};if(status.done)return {state:'done',label:status.doneLabel};if(passedStage(s.project,key))return {state:'passed',label:'건너뜀'};return status.has?{state:'open',label:'둘러보기'}:{state:'wait',label:'준비 중'};}
+function stageState(s,key,next,turn){const status=stageStatus(s.project,key);if(key==='desk')return {state:'idle',label:'의뢰서 · 자동 점검'};if(key==='manage')return {state:'idle',label:'제작자 전용'};if(key==='results')return {state:'idle',label:'전용 주소 · 판매 숫자'};if(key===next.tab&&(!status.done||s.demo))return turn==='team'?{state:'team',label:s.mode==='staff'?'우리 차례':'제작팀이 준비 중'}:{state:'now',label:s.mode==='staff'?'고객과 확인할 일':'지금 할 일'};if(status.done)return {state:'done',label:status.doneLabel};if(passedStage(s.project,key))return {state:'passed',label:'건너뜀'};return status.has?{state:'open',label:'둘러보기'}:{state:'wait',label:'준비 중'};}
 // 단계 머리: 왼쪽은 큰 숫자·두 줄 제목·설명, 오른쪽은 그 단계의 파스텔 판(펠트 물건 + 상태 칩 + 「지금 할 일」 카드).
 // 단계 머리: 번호·단계 이름 → 두 줄 제목(둘째 줄 회색) → 한 줄 설명. 오른쪽에 최신 내용 불러오기.
 function canvasHead(s,key,tools=''){
@@ -265,7 +265,8 @@ const CHEVRON='<svg class="chev" viewBox="0 0 16 16" fill="none" stroke="current
 const FILM_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10.5 9.5v5l4-2.5Z"/></svg>';
 // 단계 목록 아래의 따로 된 공간: 완성 광고(보일 작품이 있을 때만).
 const filmsNav=s=>hasFinishedFilms()?`<p class="rail-label">SYNK 작품</p><button type="button" class="rail-home rail-films" data-action="tab" data-tab="films" aria-current="${s.tab==='films'?'page':'false'}">${FILM_ICON}<span>완성 광고</span></button>`:'';
-const stepList=s=>[...(s.mode==='staff'&&s.project?.studio?.request?[['desk','◎','의뢰 확인']]:[]),...tabs,...(s.mode==='staff'?[['manage','↗','프로젝트 관리']]:[])];
+// 직원만: 「결과」(11-30, 전용 주소와 판매 숫자 — 담당자 결과 칸 가 판)를 「프로젝트 관리」 앞에 둔다. 손님 단계 줄은 그대로다.
+const stepList=s=>[...(s.mode==='staff'&&s.project?.studio?.request?[['desk','◎','의뢰 확인']]:[]),...tabs,...(s.mode==='staff'?[['results','◉','결과'],['manage','↗','프로젝트 관리']]:[])];
 // 고객이 뒤 단계에서 실제로 결정한 앞 단계(예: 장면 확인 없이 시안을 승인)는 「건너뜀」 — 진행에서는 끝난 것으로 센다.
 // 결정은 콘셉트 선택·장면 전부 확인·시안 승인·수령만이다. 제작자가 먼저 올린 참고 자료로 02가 끝나도 01을 건너뛴 것으로 보지 않는다.
 const DECIDED=new Set(['concepts','storyboard','review','history']);
@@ -706,8 +707,16 @@ function deskScreen(s){
   const model=deskModel(s.project);
   return s.deskView({...model,at:model.at?stamp(model.at):'',note:model.note?{...model.note,at:stamp(model.note.at)}:null,canEdit:s.canEdit,translation:s.project.translation,personas:s.project.personas||[],personaRemoved:s.project.personaRemoved||null,requestRetention:s.project.requestRetention||null,queue:deskQueue(s.workspace?.projects||[],stamp)},{bar:false,top:roomAlert(s)});
 }
+// 담당자 「결과」 칸(11-30, 시안 가 「영상 한 편 한 장」): 화면은 desk-view.mjs의 resultsDeskView, 자료와 칸 값은 app.mjs의 s.salesDesk다.
+// 영상 그림 자리에는 이 프로젝트의 마지막 최종본 첫 장면을 둔다(없으면 빈 판).
+function resultsScreen(s){
+  if(!s.resultsView)return '<div class="loading" role="status"><span class="loading-mark"></span>결과 칸을 불러오고 있어요.</div>'; // i18n-skip
+  const steps=stepList(s).map(([key,,label])=>({key,label,current:key==='results'})),final=(s.project.versions||[]).filter(v=>v.kind==='final'&&v.media?.mimeType?.startsWith('video/')).at(-1);
+  return s.resultsView({...(s.salesDesk&&s.salesDesk.projectId===s.project.id?s.salesDesk:{status:'loading'}),project:{title:s.project.title||'',customer:s.project.customerName||''},steps,canEdit:s.canEdit,filmSrc:final?safeUrl(final.media.url,{media:true}):''});
+}
 export function projectView(s){
   if(s.mode==='staff'&&s.tab==='desk'&&s.project.studio?.request)return deskScreen(s);
+  if(s.mode==='staff'&&s.tab==='results')return resultsScreen(s);
   if(s.mode!=='staff'){
     // 의뢰 흐름 손님(판 3): 방 · 1차안 · 방향 · 영상과 납품 · 묻기 · 완성 광고. 옛 탭 이름은 roomTab이 이 중 하나로 옮긴다.
     if(isCustomerRoom(s)){const view=roomTab(s.tab);if(view==='films')return filmsRoom(s);if(view==='marketing'&&marketingOn(s))return marketingRoom(s);if(view==='people'&&peopleOn(s))return peopleRoom(s);if(view==='review'&&(s.project.versions||[]).length)return reviewRoom(s);return customerRoom(s);}

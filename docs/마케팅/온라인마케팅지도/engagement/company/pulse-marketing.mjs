@@ -1,8 +1,9 @@
 // PULSE 고객 앱 「마케팅 성과」 칸의 저장과 꼴 검사(2026-11-16). 설계는 docs/마케팅/PULSE_마케팅성과_20261116/서버_설계.md이고, 화면과 주고받는 꼴은 같은 폴더의 계약.md에 있다.
 // 직원이 올린 리포트를 프로젝트마다 둔다. 고객은 자기 프로젝트의 리포트를 읽기만 한다. 서버는 재지 않는다.
-// 저장은 범용 표 documents의 종류 셋이다. 색인(pulseMarketingIndex · 판매 결과는 pulseSalesIndex)은 프로젝트마다 한 문서이고, 리포트 몸통(pulseMarketingReports)은 한 건마다 한 문서다.
+// 저장은 범용 표 documents의 종류 넷이다. 색인(pulseMarketingIndex · 판매 결과는 pulseSalesIndex)은 프로젝트마다 한 문서이고, 리포트 몸통(pulseMarketingReports)은 한 건마다 한 문서다.
+// 담당자 「결과」 칸의 전용 주소 묶음(pulseSalesLinks, 11-30)도 프로젝트마다 한 문서다.
 // 프로젝트 문서(clientProjects)는 건드리지 않는다. 그래서 올려도 프로젝트 판 번호(revision)가 오르지 않는다.
-// 프로젝트 문서를 지우는 운영 경로를 새로 만들면 이 세 종류도 함께 지워야 한다(README.md).
+// 프로젝트 문서를 지우는 운영 경로를 새로 만들면 이 네 종류도 함께 지워야 한다(README.md).
 export const PULSE_MARKETING_INDEX='pulseMarketingIndex';
 export const PULSE_MARKETING_REPORTS='pulseMarketingReports';
 // 판매 결과(sales, 11-29)의 머리는 따로 둔 색인(pulseSalesIndex)에 둔다. 이 종류를 모르는 옛 판으로 서버를 되돌려도
@@ -10,6 +11,10 @@ export const PULSE_MARKETING_REPORTS='pulseMarketingReports';
 export const PULSE_SALES_INDEX='pulseSalesIndex';
 const indexKind=kind=>kind==='sales'?PULSE_SALES_INDEX:PULSE_MARKETING_INDEX;
 const INDEX_OWNS={[PULSE_MARKETING_INDEX]:kind=>kind!=='sales',[PULSE_SALES_INDEX]:kind=>kind==='sales'};
+// 전용 주소 묶음(11-30, 담당자 「결과」 칸): 가게 주소와 영상마다 이름 · 꼬리표 · 올린 날 · 자리(이름과 꼬리표)를 둔다. 직원만 읽고 쓴다.
+// 화면은 가게 주소 뒤에 nt_source=<영상 꼬리표>&nt_medium=<자리 꼬리표>를 붙여 자리마다 주소를 짓는다.
+export const PULSE_SALES_LINKS='pulseSalesLinks';
+export const SALES_LINK_LIMITS=Object.freeze({films:12,places:8});
 // sales(2026-11-29): 손님 판매자센터가 센 「우리 영상의 전용 주소로 들어와 결제한 분」이다. 설계는 docs/디자인/PULSE결과화면_20261128/설계.md.
 export const MARKETING_KINDS=Object.freeze(['ai-search','competitor-ads','label-review','memo','sales']);
 // reports는 한 프로젝트의 리포트 상한이고, chars는 정규화한 리포트를 JSON으로 적은 길이의 상한이다.
@@ -175,6 +180,10 @@ function sales(input){
 const BUILD={'ai-search':aiSearch,'competitor-ads':competitorAds,'label-review':labelReview,memo,sales};
 // 판매 결과를 잰 기간(measuredAt)과 맞춰 본다. 날짜는 한국 날짜로 센다(판매자센터 통계가 한국 날짜로 끊긴다).
 const kstDay=iso=>new Date(Date.parse(iso)+9*36e5).toISOString().slice(0,10);
+// 받은편지함이 보이는 달 수(이번 달과 그 앞 넉 달)와 달 옮기기(「2026-11」에서 -2 → 「2026-09」).
+const BOARD_MONTHS=5;
+const monthEnd=month=>{const [y,m]=month.split('-').map(Number);return `${month}-${String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0')}`;};
+const shiftMonth=(month,by)=>{const n=Number(month.slice(0,4))*12+Number(month.slice(5,7))-1+by;return `${Math.floor(n/12)}-${String(n%12+1).padStart(2,'0')}`;};
 const dayNumber=value=>Date.parse(value+'T00:00:00Z')/864e5;
 // 판매 결과의 회차 이름은 사람이 고르지 않고 「잰 기간이 끝난 달(한국 날짜)-영상 꼬리표」로 정해진다(2026-11-pulse-yurigyeol).
 // 그래서 같은 영상의 같은 달을 다시 올리면 고친 판으로 덮이고, 다른 영상은 같은 달이어도 따로 남는다.
@@ -183,6 +192,8 @@ function salesAgainstPeriod(report){
   if(report.runId!==salesRunId(report))throw bad('runId');
   // 확인한 때는 잰 기간이 끝난 뒤여야 한다(끝나기 전에 읽은 숫자는 그 기간의 숫자가 아니다).
   if(Date.parse(report.checkedAt)<Date.parse(report.measuredAt.to))throw bad('checkedAt');
+  // 영상은 잰 기간이 끝나기 전에 올라가 있어야 한다(끝난 뒤에 올린 영상의 주소로는 이 기간에 아무도 들어올 수 없다 — 카본 끝 판 11-30).
+  if(report.film.postedAt&&report.film.postedAt>kstDay(report.measuredAt.to))throw bad('film.postedAt');
   const before=report.brandSearch?.before;if(!before)return;
   // 참고 숫자의 앞 기간은 영상 전이고 이번 기간과 같은 날수다. 날수가 다르면 전후를 나란히 둘 수 없다.
   const from=kstDay(report.measuredAt.from),to=kstDay(report.measuredAt.to);
@@ -230,6 +241,31 @@ export function normalizeReport(input){
   if(JSON.stringify(report).length>MARKETING_LIMITS.chars)throw fail('리포트가 너무 커요. JSON으로 30만 자 아래가 되게 줄여 주세요.',413);
   return report;
 }
+// 전용 주소 묶음의 꼴 검사. 아는 칸만 받고, 오류는 「전용 주소의 … 칸」으로 알린다.
+// 가게 주소는 https만 받고, 이미 꼬리표(nt_source · nt_medium)가 붙었거나 계정 · 조각(#)이 있으면 받지 않는다(붙여 지을 때 둘이 겹치거나 꼬리표가 사라진다).
+export function normalizeSalesLinks(input){
+  try{
+    record(input,'',['store','films']);
+    record(input.store,'store',['name','url']);
+    // 조각은 비어 있어도(#만 있어도) 막는다. 길이는 받은 글이 아니라 저장되는 꼴(url.href — 한글은 %로 늘어난다)로 잰다(GPT 검수 11-30).
+    const raw=text(input.store.url,'store.url',300);let url;
+    try{url=new URL(raw);}catch{throw bad('store.url');}
+    if(raw.includes('#')||url.protocol!=='https:'||url.username||url.password||url.hash||url.searchParams.has('nt_source')||url.searchParams.has('nt_medium')||url.href.length>300)throw bad('store.url');
+    const films=list(input.films,'films',0,SALES_LINK_LIMITS.films).map((film,i)=>{
+      // 손님에게 주소를 보낸 날(sentOn)은 있어도 없어도 된다. 담당자 받은편지함의 「손님에게 보냈어요」가 적는다(11-30 시안 바).
+      const p=`films[${i}]`;record(film,p,['title','source','postedAt','places'],['sentOn']);
+      const places=list(film.places,p+'.places',1,SALES_LINK_LIMITS.places).map((place,j)=>{const q=`${p}.places[${j}]`;record(place,q,['name','medium']);return {name:text(place.name,q+'.name',40),medium:pattern(place.medium,q+'.medium',SALES_SOURCE)};});
+      unique(places.map(item=>item.name),p+'.places');unique(places.map(item=>item.medium),p+'.places');
+      const sentOn=film.sentOn===undefined||film.sentOn===null?null:day(film.sentOn,p+'.sentOn');
+      return {title:text(film.title,p+'.title',60),source:pattern(film.source,p+'.source',SALES_SOURCE),postedAt:film.postedAt===null?null:day(film.postedAt,p+'.postedAt'),places,...(sentOn?{sentOn}:{})};
+    });
+    unique(films.map(item=>item.source),'films');
+    return {store:{name:text(input.store.name,'store.name',60),url:url.href},films};
+  }catch(error){
+    if(error&&Object.hasOwn(error,'field'))throw Object.assign(new Error(error.field?`전용 주소의 ${error.field} 칸을 확인해 주세요.`:'전용 주소를 확인해 주세요.'),{status:400,field:error.field});
+    throw error;
+  }
+}
 // ReportHead.summaryLine: 종류마다 정한 한국어 문장이다(계약.md 표). 고객 방의 틀 글과 같은 말투(해요체)로 쓴다.
 export function summaryLineOf(report){
   if(report.kind==='ai-search')return `일반 질문에 받은 답 ${report.summary.general.answered}건 가운데 ${report.subject.brand} 언급 ${report.summary.general.mentioned}건`;
@@ -238,15 +274,28 @@ export function summaryLineOf(report){
   if(report.kind==='sales')return `저희 영상 링크로 들어와서 산 분, 최소 ${report.total.buyers}명`;
   return report.headline;
 }
-const headOf=report=>({kind:report.kind,runId:report.runId,title:report.title,measuredAt:{from:report.measuredAt.from,to:report.measuredAt.to},summaryLine:summaryLineOf(report)});
+// 판매 결과의 머리에는 영상 이름(film)을 더한다. 같은 달에 영상이 둘이면 회차 고르기가 이 이름으로 가른다(최종 검수 11-30). 그 전에 올린 머리에는 없다.
+const headOf=report=>({kind:report.kind,runId:report.runId,title:report.title,measuredAt:{from:report.measuredAt.from,to:report.measuredAt.to},summaryLine:summaryLineOf(report),...(report.kind==='sales'?{film:report.film.title}:{})});
 // 고객에게 주는 머리에는 올린 때와 올린 사람을 싣지 않는다. 직원에게는 둘을 더한다.
-const customerHead=head=>({kind:head.kind,runId:head.runId,title:head.title,measuredAt:{from:head.measuredAt.from,to:head.measuredAt.to},summaryLine:head.summaryLine});
+const customerHead=head=>({kind:head.kind,runId:head.runId,title:head.title,measuredAt:{from:head.measuredAt.from,to:head.measuredAt.to},summaryLine:head.summaryLine,...(typeof head.film==='string'?{film:head.film}:{})});
 const staffHead=head=>({...customerHead(head),uploadedAt:head.uploadedAt,uploadedBy:head.uploadedBy});
 const sameRun=(kind,runId)=>head=>head.kind===kind&&head.runId===runId;
+// 판매 결과의 영상은 이름과 올린 날로 가른다. 이름이나 올린 날이 다르면 다른 영상이다. 이름은 한글 조합 꼴(NFC)로 맞춰 견준다.
+// 규칙은 「한 이름표(source)는 한 영상에만 쓴다」이다. 결과가 하나라도 올라간 이름표는 달과 상관없이 그 영상에 묶인다.
+// 이름표가 같은 영상의 모든 달 회차와 전용 주소를 잇는 열쇠라서다(11-30 설계 다시 보기, Fable 설계 검토로 굳힘).
+const sameName=(a,b)=>a.normalize('NFC')===b.normalize('NFC');
+// 올린 날은 빈 글과 null을 같게 본다. 비어 있던 날짜를 나중에 채우는 것도 다른 영상이다 — 날짜 없이 묶인 결과에 날짜를 열어 두면 같은 이름의 다른 영상이 그 이름표를 쓸 수 있어서다.
+// 그래서 담당자 화면은 올린 날을 적어야 결과를 올린다(GPT 검수 11-30 -e GA1 — 설계 검토 지적 4의 두 길 가운데 엄격한 쪽).
+const sameFilm=(a,b)=>sameName(a.title,b.title)&&(a.postedAt||null)===(b.postedAt||null);
+// 본문의 영상 칸이 제 꼴(이름표 · 이름 글, 올린 날은 날짜 꼴이거나 null)일 때만 준다. 꼴이 깨진 본문(빈 글 날짜 포함)은 세지 않아 고쳐 올릴 수 있다(-e GA2).
+// 올린 날은 실제 있는 날만 받는다(「2026-02-30」 같은 날은 깨진 본문 — 받은편지함 GPT 검수 11-30 GA2).
+const realDay=value=>{if(typeof value!=='string'||!DAY.test(value))return false;const ms=Date.parse(value+'T00:00:00Z');return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value;};
+const filmIdentity=film=>isObject(film)&&typeof film.source==='string'&&typeof film.title==='string'&&(film.postedAt===null||realDay(film.postedAt))?{source:film.source,title:film.title,postedAt:film.postedAt}:null;
+const filmLabel=film=>`「${film.title}」${film.postedAt?`(${film.postedAt} 올림)`:''}`;
 const reportId=(projectId,kind,runId)=>`${projectId}:${kind}:${runId}`;
 // 시각은 글자가 아니라 Date.parse 값으로 견준다(밀리초가 있는 값과 없는 값이 섞인다). 끝까지 같으면 종류와 회차 이름순으로 둔다.
 const order=(a,b)=>Date.parse(b.measuredAt.to)-Date.parse(a.measuredAt.to)||Date.parse(b.uploadedAt)-Date.parse(a.uploadedAt)||(a.kind<b.kind?-1:a.kind>b.kind?1:0)||(a.runId<b.runId?-1:a.runId>b.runId?1:0);
-const goodHead=head=>isObject(head)&&MARKETING_KINDS.includes(head.kind)&&typeof head.runId==='string'&&RUN_ID.test(head.runId)&&typeof head.title==='string'&&isObject(head.measuredAt)&&typeof head.measuredAt.from==='string'&&typeof head.measuredAt.to==='string'&&typeof head.summaryLine==='string'&&typeof head.uploadedAt==='string';
+const goodHead=head=>isObject(head)&&MARKETING_KINDS.includes(head.kind)&&typeof head.runId==='string'&&RUN_ID.test(head.runId)&&typeof head.title==='string'&&isObject(head.measuredAt)&&typeof head.measuredAt.from==='string'&&typeof head.measuredAt.to==='string'&&typeof head.summaryLine==='string'&&typeof head.uploadedAt==='string'&&(!Object.hasOwn(head,'film')||typeof head.film==='string');
 
 export function createPulseMarketing({store,clientProjects,features,clock=()=>new Date().toISOString()}){
   if(!store||!clientProjects||!features)throw new TypeError('마케팅 성과 설정이 이상해요.');
@@ -294,19 +343,79 @@ export function createPulseMarketing({store,clientProjects,features,clock=()=>ne
 
   // 직원 경로. 무엇보다 먼저 clientProjects.project로 그 직원이 이 프로젝트를 볼 수 있는지(쓰기는 바꿀 수 있는지) 본다.
   // 스위치와 상관없이 열려 있다. 먼저 올려 두고 스위치를 켜기 위해서다.
+  // 저장된 묶음의 판 번호: 저장할 때마다 1씩 오른다(같은 밀리초에 두 번 저장해도 갈린다). 문서가 없으면 null, 번호가 없는 깨진 문서는 0이다(그 번호로 대조해 고쳐 저장할 수 있다).
+  const linksStamp=doc=>doc==null?null:isObject(doc)&&Number.isSafeInteger(doc.revision)&&doc.revision>0?doc.revision:0;
+  // 전용 주소 묶음 읽기. 없으면 null이다. 저장된 문서가 꼴에 맞지 않으면 null로 읽고 linksBroken으로 알린다(직원이 다시 적어 저장하면 덮인다).
+  function linksOf(projectId){
+    const doc=store.get(PULSE_SALES_LINKS,projectId);if(doc==null)return {links:null,broken:false};
+    try{if(!isObject(doc)||doc.projectId!==projectId)throw fail('broken');return {links:{...normalizeSalesLinks({store:doc.store,films:doc.films}),revision:linksStamp(doc),updatedAt:String(doc.updatedAt||''),updatedBy:String(doc.updatedBy||'')},broken:false};}
+    catch{return {links:null,broken:true};}
+  }
+  // 판매 결과 본문: 프로젝트 · 종류 · 회차가 머리와 같고, 영상 칸의 이름표가 회차 이름(<끝달>-<이름표>)의 이름표와 같은 것만 읽는다. 아니면 null이다.
+  // 직원 목록 · 이름표 묶임 · 덮어 올리기가 함께 쓴다. 이름표가 어긋난 본문은 깨진 본문으로 본다(Fable 설계 검토 11-30 지적 2).
+  function salesBody(projectId,runId){
+    const doc=store.get(PULSE_MARKETING_REPORTS,reportId(projectId,'sales',runId));
+    return isObject(doc)&&doc.projectId===projectId&&doc.kind==='sales'&&doc.runId===runId&&isObject(doc.report)&&doc.report.kind==='sales'&&doc.report.runId===runId&&isObject(doc.report.film)&&runId.slice(8)===doc.report.film.source?doc.report:null;
+  }
+  // 이름표마다 결과가 올라간 영상들(판매 머리 목록 heads의 본문에서). 읽지 못하거나 꼴이 깨진 본문은 뺀다.
+  function boundFilms(projectId,heads){
+    const bound=new Map();
+    for(const head of heads){if(head.kind!=='sales')continue;const film=filmIdentity(salesBody(projectId,head.runId)?.film);if(film)(bound.get(film.source)||bound.set(film.source,[]).get(film.source)).push(film);}
+    return bound;
+  }
+  // 이 영상과 다른 영상이 이 이름표에 묶여 있으면 그 영상을 준다(없으면 undefined).
+  const otherFilm=(bound,film)=>bound.get(film.source)?.find(item=>!sameFilm(item,film));
   function staffList(user,id){
     // broken: 저장된 목록을 읽지 못했다는 뜻이다. 빈 목록과 구별해 직원이 올리기 전에 알게 한다(올리기와 지우기는 409로 막힌다).
-    const row=clientProjects.project(user,id),{heads,broken}=indexOf(row.id);
-    return {projectId:row.id,project:projectOf(row),visible:enabled()&&heads.length>0,broken,reports:heads.map(staffHead)};
+    const row=clientProjects.project(user,id),{heads,broken}=indexOf(row.id),{links,broken:linksBroken}=linksOf(row.id);
+    // 판매 결과는 본문까지 준다(담당자 「결과」 칸이 지난 회차를 고칠 때 그 숫자를 칸에 채운다). 본문 문서가 없거나 어긋나면 뺀다.
+    const sales=heads.filter(head=>head.kind==='sales').map(head=>{const report=salesBody(row.id,head.runId);return report?{runId:head.runId,report}:null;}).filter(Boolean);
+    return {projectId:row.id,project:projectOf(row),visible:enabled()&&heads.length>0,broken,reports:heads.map(staffHead),links,linksBroken,linksRevision:linksStamp(store.get(PULSE_SALES_LINKS,row.id)),sales};
+  }
+  // 전용 주소 묶음 저장: 통째로 덮는다(화면이 지금 묶음 전체를 보낸다). 손님에게는 보이지 않으므로 스위치와 상관없다.
+  // base는 화면이 고치기 시작한 판 번호(직원 목록의 linksRevision, 없으면 null)다. 그사이 다른 창이 저장했으면 409로 막아 그 저장을 덮지 않는다(GPT 검수 11-30).
+  // 한 이름표는 한 영상에만 쓴다: 결과가 올라간 이름표에는 그 영상(이름 · 올린 날)만 달 수 있다. 다른 영상이 같은 이름표를 쓰면 결과가 덮이거나 섞이기 때문이다.
+  function saveLinks(user,id,input){
+    const row=clientProjects.project(user,id,true);
+    if(!isObject(input)||!Object.hasOwn(input,'base')||!(input.base===null||Number.isSafeInteger(input.base)&&input.base>=0))throw fail('전용 주소를 확인해 주세요.');
+    const {base,...rest}=input,links=normalizeSalesLinks(rest),at=clock();
+    return store.transaction(()=>{
+      const current=linksStamp(store.get(PULSE_SALES_LINKS,row.id));
+      if(current!==base)throw fail('그사이 다른 창에서 전용 주소를 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409);
+      // 새로 적거나 바꾼 보낸 날은 오늘(한국 날짜)이나 그 앞이다. 저장된 값 그대로면 받아, 받은 묶음을 그대로 다시 저장할 수 있게 한다(GPT 검수 11-30 GA3).
+      const kept=new Map((linksOf(row.id).links?.films||[]).map(film=>[film.source,film.sentOn||null]));
+      links.films.forEach((film,i)=>{if(film.sentOn&&film.sentOn>kstDay(at)&&kept.get(film.source)!==film.sentOn)throw Object.assign(fail(`전용 주소의 films[${i}].sentOn 칸을 확인해 주세요.`),{field:`films[${i}].sentOn`});});
+      // 한 이름표는 한 영상에만 쓴다: 결과가 올라간 이름표에 다른 영상(이름이나 올린 날이 다름)을 달면 409다. 같은 이름표에 묶인 결과가 하나라도 다르면 막는다.
+      // 주소를 나눠 받지 않게 여기서 미리 알리고, 결과를 올리는 길(save)도 같은 규칙으로 막는다.
+      // 판매 색인이 깨져 있으면 묶임을 볼 수 없으니 결과 올리기 · 지우기처럼 409다(Fable 설계 검토 11-30 지적 1).
+      const index=readIndex(PULSE_SALES_INDEX,row.id);if(index.broken)throw fail('저장된 리포트 목록을 읽지 못했어요. 관리자에게 알려 주세요.',409);
+      const bound=boundFilms(row.id,index.heads);
+      for(const film of links.films){
+        const other=otherFilm(bound,film);if(!other)continue;
+        throw Object.assign(fail(`「${film.source}」 이름표는 ${filmLabel(other)} 영상의 결과에 이미 쓰였어요. 같은 영상이면 이름과 올린 날을 그대로 두고, 다른 영상이면 다른 이름표를 써 주세요.`,409),{field:'films'});
+      }
+      const revision=(current||0)+1;
+      store.put(PULSE_SALES_LINKS,row.id,{projectId:row.id,...links,revision,updatedAt:at,updatedBy:user.id});
+      return {links:{...links,revision,updatedAt:at,updatedBy:user.id}};
+    });
   }
   // 같은 kind와 runId로 다시 올리면 덮는다(잘못 올린 것을 고쳐 올리는 길). 덮어 올리기는 상한에 세지 않는다.
+  // 판매 결과는 한 이름표에 한 영상이다. 이 이름표의 다른 달이든 같은 달이든 다른 영상(이름 · 올린 날)의 결과가 있으면 409로 막는다. 같은 영상의 같은 달은 고쳐 덮는다.
+  // 본문을 읽지 못하거나 영상 칸이 깨진 회차는 세지 않아 고쳐 올릴 수 있다(11-30 설계 다시 보기).
   function save(user,id,input){
     const row=clientProjects.project(user,id,true);
     if(!isObject(input)||Object.keys(input).length!==1||!Object.hasOwn(input,'report'))throw fail('올릴 리포트를 확인해 주세요.');
     const report=normalizeReport(input.report),head={...headOf(report),uploadedAt:clock(),uploadedBy:user.id};
+    // 판매 결과는 영상을 올린 날이 있어야 올린다. 첫 결과가 이름과 올린 날을 그 이름표에 묶어, 날짜 없이 묶이면 화면에서 풀 길이 없어서다(Fable 설계 검토 11-30 기록-2 지적 1).
+    if(report.kind==='sales'&&!report.film.postedAt)throw Object.assign(fail('영상을 올린 날이 있어야 판매 결과를 올릴 수 있어요.'),{field:'film.postedAt'});
     const replaced=store.transaction(()=>{
       const {docKind,heads,others}=writable(row.id,report.kind),replaced=heads.some(sameRun(report.kind,report.runId));
       if(!replaced&&heads.length+others>=MARKETING_LIMITS.reports)throw fail(`한 프로젝트에 리포트는 ${MARKETING_LIMITS.reports}건까지예요. 오래된 회차를 지운 뒤 올려 주세요.`,409);
+      const other=report.kind==='sales'?otherFilm(boundFilms(row.id,heads),report.film):null;
+      if(other)throw Object.assign(fail(`「${report.film.source}」 이름표에는 다른 영상 ${filmLabel(other)}의 결과가 있어요. 같은 영상이면 이름과 올린 날을 그 결과와 같게 두고, 다른 영상이면 다른 이름표를 써 주세요.`,409),{field:'film'});
+      // 결과는 지금 전용 주소 묶음과도 견준다. 그 이름표가 묶음에 있는데 영상이 다르면 낡은 창에서 올린 것이다(Fable 설계 검토 11-30 지적 3). 묶음이 없거나 깨졌거나 그 이름표가 없으면 견주지 않는다.
+      const listed=report.kind==='sales'?linksOf(row.id).links?.films.find(film=>film.source===report.film.source):null;
+      if(listed&&!sameFilm(listed,report.film))throw Object.assign(fail('그사이 전용 주소 묶음이 바뀌었어요. 새로 불러온 뒤 올려 주세요.',409),{field:'film'});
       const next=[head,...heads.filter(item=>!sameRun(report.kind,report.runId)(item))].sort(order);
       store.put(PULSE_MARKETING_REPORTS,reportId(row.id,report.kind,report.runId),{projectId:row.id,kind:report.kind,runId:report.runId,report,uploadedAt:head.uploadedAt,uploadedBy:head.uploadedBy});
       store.put(docKind,row.id,{projectId:row.id,heads:next,updatedAt:head.uploadedAt});
@@ -327,5 +436,52 @@ export function createPulseMarketing({store,clientProjects,features,clock=()=>ne
     });
     return {ok:true,visible:visible(row.id)};
   }
-  return {visible,customerList,customerReport,staffList,save,remove};
+  // 담당자 「결과」 받은편지함(11-30, 시안 바 「회차 받은편지함」): 이 직원이 볼 수 있는 프로젝트의 전용 주소 묶음을 영상마다 한 줄로 모으고, 고른 달의 차례를 붙인다.
+  // 차례는 넷이다. numbers(숫자 옮길 차례) · links(주소 보낼 차례) · waiting(기다리는 중) · sent(올림).
+  //  - 그 달의 판매 결과(<달>-<이름표>)가 있으면 sent다.
+  //  - 이번 달: 보낸 날 · 올린 날 · 결과가 모두 없으면 links다. 아니면 waiting이다(손님이 영상을 올리기를, 또는 달이 끝나기를 기다린다).
+  //  - 지난 달: 손님이 영상을 올린 달이 그 달이거나 앞이면 numbers다. 아니면 그 달 목록에 없다.
+  //    지난 달 결과가 그 달 끝날까지 잰 것이 아니면(달 중간에 올림) 다 올린 것이 아니다. numbers로 두고 그 결과를 함께 준다(카본 검수 11-30 A1).
+  // 달은 이번 달과 그 앞 넉 달이다. 달을 주지 않으면 할 일이 남은 가장 이른 달을, 없으면 이번 달을 고른다.
+  // 할 일은 이 직원이 고칠 수 있는 프로젝트의 numbers · links다. 보기만 하는 프로젝트의 회차는 「전체」에만 있다.
+  // 읽기만 한다. 손님에게 보냈다는 표시와 올린 날은 전용 주소 묶음 저장(saveLinks)으로, 숫자는 올리기(save)로 쓴다.
+  function staffBoard(user,query=null){
+    const today=kstDay(clock()),current=today.slice(0,7),months=Array.from({length:BOARD_MONTHS},(_,i)=>shiftMonth(current,i-BOARD_MONTHS+1));
+    if(query!==null&&!months.includes(query))throw fail('달을 확인해 주세요.');
+    const entries=[],projects={},broken=[];
+    for(const row of clientProjects.readableSources(user)){
+      if(row.stage==='archived')continue;
+      const {links,broken:linksBroken}=linksOf(row.id),index=readIndex(PULSE_SALES_INDEX,row.id);
+      // 묶음이나 판매 색인을 읽지 못한 프로젝트는 차례를 셀 수 없다. 따로 알려 그 프로젝트의 「결과」 칸에서 고치게 한다.
+      if(linksBroken||index.broken){broken.push({projectId:row.id,title:row.title||'',reason:'unreadable'});continue;}
+      if(!links?.films.length)continue;
+      const reports=new Map();
+      for(const head of index.heads){const report=salesBody(row.id,head.runId);if(report)reports.set(head.runId,{report,uploadedAt:head.uploadedAt});}
+      let canEdit=true;try{clientProjects.project(user,row.id,true);}catch{canEdit=false;}
+      const film=(row.versions||[]).filter(v=>v.kind==='final'&&v.media?.id&&typeof v.media.mimeType==='string'&&v.media.mimeType.startsWith('video/')).at(-1);
+      projects[row.id]={title:row.title||'',customer:row.customerName||'',canEdit,links,filmSrc:film?'/api/client-media/'+film.media.id:''};
+      const tiedFilms=boundFilms(row.id,index.heads);
+      links.films.forEach((item,filmIndex)=>{
+        // 이 이름표에 다른 영상의 결과가 있으면(옛 판에서 올렸거나 손으로 고친 자료) 그 영상은 차례를 세지 않고 알린다. 쓰는 길도 409로 막는다(GPT 검수 11-30 GA1).
+        const tied=tiedFilms.get(item.source)||[];
+        if(tied.some(film=>!sameFilm(film,item))){broken.push({projectId:row.id,title:row.title||'',reason:'clash',source:item.source});return;}
+        const bound=tied.length>0;
+        for(const month of months){
+          // 영상 칸이 깨진 본문은 쓰는 길처럼 세지 않는다. 그 달은 다시 올릴 차례로 남는다(GA2).
+          const found=reports.get(`${month}-${item.source}`),valid=found&&filmIdentity(found.report.film)?found:null;
+          const done=valid&&(month===current||kstDay(valid.report.measuredAt.to)===monthEnd(month))?valid:null;
+          const status=done?'sent':valid?'numbers':month===current?(!item.sentOn&&!item.postedAt&&!bound?'links':'waiting'):item.postedAt&&item.postedAt.slice(0,7)<=month?'numbers':null;
+          if(status)entries.push({month,projectId:row.id,filmIndex,source:item.source,status,bound,report:valid?.report||null,uploadedAt:valid?.uploadedAt||null});
+        }
+      });
+    }
+    const todo=entry=>projects[entry.projectId].canEdit&&(entry.status==='numbers'||entry.status==='links');
+    const month=query??months.find(m=>entries.some(entry=>entry.month===m&&todo(entry)))??current;
+    const rank={numbers:0,links:1,waiting:2,sent:3};
+    const items=entries.filter(entry=>entry.month===month).sort((a,b)=>rank[a.status]-rank[b.status]||projects[a.projectId].title.localeCompare(projects[b.projectId].title,'ko')||(a.projectId<b.projectId?-1:a.projectId>b.projectId?1:0)||a.filmIndex-b.filmIndex).map(({month:_,...entry})=>entry);
+    const used=new Set(items.map(item=>item.projectId));
+    return {today,current,month,months:months.map(m=>{const list=entries.filter(entry=>entry.month===m);return {month:m,todo:list.filter(todo).length,total:list.length};}),
+      items,projects:Object.fromEntries(Object.entries(projects).filter(([id])=>used.has(id))),broken};
+  }
+  return {visible,customerList,customerReport,staffList,save,remove,saveLinks,staffBoard};
 }

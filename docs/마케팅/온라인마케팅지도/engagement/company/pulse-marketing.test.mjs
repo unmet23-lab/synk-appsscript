@@ -452,7 +452,7 @@ test('직원 경로: 로그인 · 권한 · CSRF · 출처 · 보관 · 시범 �
 // ── 8. 직원 경로 모듈만 따로: 서버가 멈추는 중과 몸통을 읽는 사이 세션이 바뀐 경우 ──
 test('직원 경로 모듈: 다른 주소는 넘기고, 서버가 멈추는 중이면 503, 몸통을 읽는 사이 세션이 바뀌면 저장하지 않는다',async()=>{
   const id='00000000-0000-4000-8000-000000000001',calls=[],sent=[];
-  const service={staffList:()=>{calls.push('list');return {};},save:()=>{calls.push('save');return {head:{kind:'memo',runId:'r1'},replaced:false};},remove:()=>{calls.push('remove');return {ok:true};}};
+  const service={staffList:()=>{calls.push('list');return {};},save:()=>{calls.push('save');return {head:{kind:'memo',runId:'r1'},replaced:false};},remove:()=>{calls.push('remove');return {ok:true};},saveLinks:()=>{calls.push('saveLinks');return {links:{store:{name:'x',url:'https://x.test/'},films:[]}};}};
   const user={id:'u1'},first={hash:'h1',user,body:{csrfToken:'c1'}};
   const make=({stopped=()=>false,sessions=[first,first]}={})=>{let n=0;return createPulseMarketingRoutes({service,body:async()=>({report:{}}),send:(res,status,data)=>sent.push({status,data}),session:()=>sessions[Math.min(n++,sessions.length-1)],origin:'https://company.test',audit:()=>calls.push('audit'),isStopped:stopped});};
   const req=(method,extra={})=>({method,headers:{origin:'https://company.test','x-csrf-token':'c1',...extra}}),at=path=>({url:new URL('https://company.test'+path)});
@@ -465,4 +465,12 @@ test('직원 경로 모듈: 다른 주소는 넘기고, 서버가 멈추는 중�
   await assert.rejects(make({sessions:[{hash:'h1',user,body:{}}]})(req('POST',{'x-csrf-token':undefined}),{},at('/api/client-projects/'+id+'/marketing/report')),error=>error.status===403,'토큰이 둘 다 없어도 같다고 보지 않는다');
   assert.deepEqual(calls,[],'막힌 요청은 서비스와 감사 기록에 닿지 않는다');
   assert.equal(await make()(req('POST'),{},at('/api/client-projects/'+id+'/marketing/report')),true);assert.deepEqual(calls,['save','audit']);assert.equal(sent.at(-1).status,200);
+  // 전용 주소 묶음(11-30): 같은 관문을 지나 saveLinks로 가고 감사 기록을 남긴다. 받은 몸통을 그대로 넘기고, 사건 이름과 영상 수를 적는다(GPT 검수 11-30).
+  const linksBody={base:null,store:{name:'x',url:'https://x.test/'},films:[]},seen=[];
+  const linkRoutes=createPulseMarketingRoutes({service:{saveLinks:(who,project,input)=>{seen.push(['save',who.id,project,input]);return {links:{store:linksBody.store,films:[{},{}]}};}},body:async()=>linksBody,send:(res,status,data)=>sent.push({status,data}),session:()=>first,origin:'https://company.test',audit:(who,name,target,extra)=>seen.push(['audit',who.id,name,target,extra])});
+  // 기대값은 부르기 전에 따로 떠 둔다. 길이 본문을 고쳐(예: base를 지워) 넘기면 같은 객체를 대 보는 시험은 그 고침을 못 본다(GPT 검수 11-30 -b GA4).
+  const expectBody=structuredClone(linksBody);
+  assert.equal(await linkRoutes(req('POST'),{},at('/api/client-projects/'+id+'/marketing/links')),true);
+  assert.deepEqual(seen,[['save','u1',id,expectBody],['audit','u1','pulse-sales-links-saved',id,{films:2}]]);
+  assert.deepEqual(sent.at(-1),{status:200,data:{links:{store:linksBody.store,films:[{},{}]}}});
 });
