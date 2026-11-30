@@ -13,7 +13,22 @@
       "enText": "A three-minute short animation in which a grandmother who came to Seoul in 1970 walks Seoullo 7017 with her grandchild and tells how the Seoul Station Overpass, once a road for cars, was reborn as a walkway. Every scene looks like a tiny town made of yarn and felt. It was selected in the 2026 Seoullo Media Canvas short animation open call and will be shown on the Seoullo Media Canvas from December 2026 to February 2027.",
       "alt": "비 오는 고가도로 밑을 알록달록한 우산을 쓴 펠트 인형 아이들이 줄지어 걷는 장면. 단편 애니메이션 「다리가 기억하는 것」의 한 장면",
       "enAlt": "Felt-doll children with bright umbrellas walking in a line under the overpass in the rain. A scene from the short animation \"What the Bridge Remembers\"",
-      "tags": ["단편 애니메이션", "공모전 당선", "이야기"]
+      "tags": ["단편 애니메이션", "공모전 당선", "이야기"],
+      "sales": {
+        "industries": ["문화예술", "공공 전시"],
+        "moods": ["따뜻한", "서정적인", "회상"],
+        "sentences": [
+          "서울역 고가도로가 찻길에서 산책길로 바뀐 역사를 할머니가 손주에게 들려주는 단편 애니메이션으로 만들었습니다.",
+          "비 오는 고가도로 아래로 아이들이 우산을 쓰고 걷는 장면을 털실과 펠트 인형 마을처럼 표현했습니다."
+        ],
+        "award": {
+          "claim": "2026 서울로미디어캔버스 단편 애니메이션 공모 당선 「다리가 기억하는 것」",
+          "basis": "2026-11-06 최종 선정(사무국 메일)",
+          "sourceUrl": "https://synk.im/pulse/#maker",
+          "ledgerHeading": "1-1. 「다리가 기억하는 것」 — 서울로미디어캔버스 단편 애니메이션전 당선",
+          "contest": "서울특별시공고 제2026-2687호"
+        }
+      }
     },
     {
       "key": "opalin", "appId": "opalin-seethrough", "pcId": "opalin",
@@ -25,7 +40,15 @@
       "enText": "A music video by OPALIN, an AI idol group. It opens at a white door in a meadow and sings a promise not to hide that they are AI.",
       "alt": "파란 하늘 아래 풀밭에 머리를 맞대고 누워 웃는 AI 아이돌 네 사람. 오팔린 「시스루」의 한 장면",
       "enAlt": "Four AI idols lying head to head on the grass and laughing. A scene from OPALIN's See-Through",
-      "tags": ["뮤직비디오", "AI 아이돌", "노래"]
+      "tags": ["뮤직비디오", "AI 아이돌", "노래"],
+      "sales": {
+        "industries": ["음악", "엔터테인먼트"],
+        "moods": ["몽환적인", "밝은"],
+        "sentences": [
+          "싱크펄스가 AI 아이돌 오팔린의 네 멤버와 노래를 만들고 뮤직비디오를 연출했습니다.",
+          "들판에 선 흰 문과 구름 위 그네를 무대로, 네 멤버가 자신들이 AI라는 사실을 숨기지 않겠다고 노래합니다."
+        ]
+      }
     },
     {
       "key": "dodam", "appId": "dodam-heavy", "pcId": "dodam",
@@ -38,7 +61,15 @@
       "enText": "A corporate film that follows a gas turbine leaving the factory the way a parent sees a child off. The scale and trust of a fictional maker, Dodam Heavy Industries, seen through one engineer.",
       "alt": "노을빛이 들어오는 넓은 공장 바닥에 크림색 발전용 가스터빈이 놓여 반사되는 장면. 도담중공업 기업 홍보영상의 한 장면",
       "enAlt": "A cream gas turbine resting on a reflective factory floor with sunset light coming through the open bay. A scene from the Dodam Heavy Industries film",
-      "tags": ["기업 홍보", "B2B", "이야기"]
+      "tags": ["기업 홍보", "B2B", "이야기"],
+      "sales": {
+        "industries": ["제조업", "중공업"],
+        "moods": ["따뜻한", "여운", "감동"],
+        "sentences": [
+          "가상 제조사 도담중공업의 발전용 가스터빈이 공장을 떠나는 날을 1분짜리 기업 홍보 영상으로 만들었습니다.",
+          "공장 팀장이 터빈에 얹은 손을 내리고 터빈을 올려다보는 장면에 아이를 떠나보내는 마음을 담았습니다."
+        ]
+      }
     }
   ],
   "down_": "2026-11-26 내린 작품(유호님 11-25 「홈페이지든 어디든 포트폴리오 영상 전부 내리고 … 3개만 일단 남기자. 나머지는 퀄리티가 너무 후져」). 굽기.cjs는 works만 읽는다. 다시 올리려면 칸을 works로 옮긴다.",
