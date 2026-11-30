@@ -194,23 +194,29 @@ const AskBig: React.FC<{ from: number; at2: number }> = ({ from, at2 }) => (
 const RestStack: React.FC<{ from: number }> = ({ from }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
-  const k = 0.86;
-  let y = 20;
+  // 최종 확인 미흡(11-30 19:03) 작은 흠 「넷이 한꺼번에 떠 하나 남짓만 읽힌다 · 넷째 아랫변이 아래 캡션 띠에 닿는다」 —
+  // 조금 줄여 위로 올리고(0.86 → 0.8, 위 여백 20 → 0), 다섯째(「지각」) 답이 뜬 뒤에는 앞 셋을 눌러 그 답만 밝게 둔다
+  const k = 0.8;
+  const ns = ['b_bub2', 'b_bub3', 'b_bub4', 'b_bub5'];
+  // 12-01: r7까지는 이 칸이 QAPanel 안에서 앞 칸의 시계(S.e부터)를 받아 2.1초 앞서 가 넷이 첫 프레임부터 다 떠 있었다 — 제 Sequence(S.eRest부터)로 뺐다.
+  // 판 위 그늘(40px) 아래에서 시작한다(r8 첫 판은 첫 말풍선 윗줄이 그늘에 걸렸다)
+  const lastAt = from + (ns.length - 1) * 0.2;
+  const dim = interpolate(t, [lastAt + 0.45, lastAt + 0.7], [1, 0.38], clamp);
+  let y = 40;
   return (
     <>
-      {['b_bub2', 'b_bub3', 'b_bub4', 'b_bub5'].map((n, i) => {
-        const p = inAt(t, from + i * 0.15, 0.22);
+      {ns.map((n, i) => {
+        const p = inAt(t, from + i * 0.2, 0.22);
         const top = y;
-        y += SZ[n][1] * k + 18;
-        return <Pic key={n} n={n} k={k} x={BOX.x1 - SZ[n][0] * k} y={top + (1 - p) * 24} style={{ opacity: p }} />;
+        y += SZ[n][1] * k + 12;
+        return <Pic key={n} n={n} k={k} x={BOX.x1 - SZ[n][0] * k} y={top + (1 - p) * 24} style={{ opacity: p * (i < ns.length - 1 ? dim : 1) }} />;
       })}
     </>
   );
 };
-const QAPanel: React.FC<{ from: number; bub: number; rest: number }> = ({ from, bub, rest }) => {
+const QAPanel: React.FC<{ from: number; bub: number }> = ({ from, bub }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
-  if (t >= rest) return <RestStack from={rest} />;
   const pq = inAt(t, from, 0.25);
   const pb = inAt(t, bub, 0.3);
   const kq = K_ANS;
@@ -286,24 +292,32 @@ const LinePanel: React.FC<{ from: number; jigak: number; bright?: number; top?: 
 // 줄은 손으로 나눴다(미학 맹검 04 「둘째 항목의 『관리』 두 글자만 다음 줄로 떨어짐」). 글은 받은 답 그대로다
 const A3 = ['카페에서 1년간 근무하며|커피 및 음료 제조, 고객 응대 담당', '주문 접수, POS 결제 및|매장 위생·재고 관리', '동료 직원과의 원활한 협업을|통한 효율적인 매장 운영 지원'].map((x) => x.replace(/\|/g, '\n'));
 const B3 = ['카페 1년 근무, 지각 없이|오전 단독 오픈 및 일평균|약 80잔 음료 제조', '고객 주문·결제 및 단골 고객|맞춤 응대, 신규 아르바이트|직원 2명 음료 제조 교육', '매주 우유 및 컵 재고 확인,|필요 발주 수량 파악 및|점주 전달'].map((x) => x.replace(/\|/g, '\n'));
-const Items: React.FC<{ items: string[]; style?: React.CSSProperties }> = ({ items, style }) => (
+// said = 첫 항목 첫 줄(내가 말한 토막 「카페에서 1년간 근무하며」)의 밝기 — 전 세 줄에서 말하지 않은 나머지만 밝게 남긴다(최종 확인 미흡 11-30 19:03)
+const Items: React.FC<{ items: string[]; said?: number; style?: React.CSSProperties }> = ({ items, said = 1, style }) => (
   <div style={{ position: 'absolute', left: BOX.x0 + 4, top: 50, width: BOX.x1 - BOX.x0 - 30, fontFamily: KO, fontSize: 46, fontWeight: 600, letterSpacing: '-0.035em', lineHeight: 1.32, color: '#fff', ...style }}>
-    {items.map((it, i) => (
-      <div key={i} style={{ position: 'relative', paddingLeft: 38, marginBottom: 22, wordBreak: 'keep-all', whiteSpace: 'pre-line' }}>
-        <span style={{ position: 'absolute', left: 0, top: 0 }}>•</span>{it}
-      </div>
-    ))}
+    {items.map((it, i) => {
+      const [head, ...tail] = it.split('\n');
+      return (
+        <div key={i} style={{ position: 'relative', paddingLeft: 38, marginBottom: 22, wordBreak: 'keep-all', whiteSpace: 'pre-line' }}>
+          <span style={{ position: 'absolute', left: 0, top: 0 }}>•</span>
+          {i === 0 && said < 1 ? <><span style={{ opacity: said }}>{head}</span>{'\n' + tail.join('\n')}</> : it}
+        </div>
+      );
+    })}
   </div>
 );
-const SwapPanel: React.FC<{ from: number; at: number }> = ({ from, at }) => {
+// 최종 확인 미흡(11-30 19:03) 작은 흠 「앞뒤 세 줄이 같은 자리에서 겹쳐 녹으며 글자가 포개진다」 — 앞 세 줄을 다 지운 뒤 뒤 세 줄을 올린다
+const SwapPanel: React.FC<{ from: number; at: number; said: number }> = ({ from, at, said }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
   const p = inAt(t, from, 0.25);
-  const out = interpolate(t, [at - 0.05, at + 0.15], [1, 0], clamp);
-  const q = inAt(t, at + 0.1, 0.3);
+  const out = interpolate(t, [at - 0.24, at - 0.04], [1, 0], clamp);
+  const q = inAt(t, at, 0.3);
+  // 화면 글 검사(12-01): 보이는 동안 누르면 「새 글」로 잡혀 첫 항목을 읽을 틈이 모자란다 — 뜰 때부터 말한 토막만 눌러 둔다(said는 기록용)
+  const sd = said > 0 ? 0.4 : 1;
   return (
     <>
-      {out > 0 ? <Items items={A3} style={{ opacity: p * out * 0.92, transform: `translateY(${(1 - p) * 24}px)` }} /> : null}
+      {out > 0 ? <Items items={A3} said={sd} style={{ opacity: p * out * 0.92, transform: `translateY(${(1 - p) * 24}px)` }} /> : null}
       {q > 0 ? <Items items={B3} style={{ opacity: q, transform: `translateY(${(1 - q) * 24}px)` }} /> : null}
     </>
   );
@@ -456,11 +470,13 @@ export const Film: React.FC = () => (
     <Seq a={S.cQuote} b={S.d}><Slow drift={0.045} y={720}><NoteBig from={S.cQuote} /></Slow></Seq>
     <Seq a={S.d} b={S.dBig}><Board drift={0.012} rise={6}><ComposePanel n="b_compose" send="_send_b" from={S.d} tap={S.dTap} /></Board></Seq>
     <Seq a={S.dBig} b={S.e}><Slow drift={0.035} y={560}><AskBig from={S.dBig} at2={S.dBig2} /></Slow></Seq>
-    <Seq a={S.e} b={S.f}><Board drift={0.02} rise={12}><QAPanel from={S.e} bub={S.eBub} rest={S.eRest} /></Board></Seq>
+    <Seq a={S.e} b={S.eRest}><Board drift={0.02} rise={12}><QAPanel from={S.e} bub={S.eBub} /></Board></Seq>
+    <Seq a={S.eRest} b={S.f}><Board drift={0.01} rise={0} pop={false}><RestStack from={S.eRest} /></Board></Seq>
     <Seq a={S.f} b={S.fLine}><Board drift={0.01}><BArrive from={S.f} /></Board></Seq>
     {/* 한 장면(반전) — 받은 첫 줄을 글 그대로 크게, 위에 내 답. 「지각」에 다섯째 답과 「지각 없이」 */}
     <Seq a={S.fLine} b={S.g}><Slow drift={0.03} y={PT}><LinePanel from={S.fLine} jigak={S.fJigak} /></Slow></Seq>
-    <Seq a={S.g} b={S.hBig}><Board drift={0.006} rise={14}><SwapPanel from={S.g} at={S.gAfter} /></Board></Seq>
+    {/* 최종 확인 미흡(11-30 19:03) 큰 흠 「22.65~23.95초 받은 세 줄이 위로 밀리며 첫 줄이 위 가림에 잘린다」 — 올라감을 빼고 제자리에서 천천히 다가가기만 */}
+    <Seq a={S.g} b={S.hBig}><Board drift={0.01} rise={0}><SwapPanel from={S.g} at={S.gAfter} said={S.gSaid} /></Board></Seq>
     <Seq a={S.hBig} b={CTA_FROM}><Slow drift={0.04} y={700}><EndBig from={S.hBig} /></Slow></Seq>
     <Big />
     <Tag />
