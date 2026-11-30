@@ -286,3 +286,43 @@ test('기준 파일 핸들 부족을 알리고 한 번만 다시 검사한다', 
     assert.deepEqual(진단, []);
   });
 });
+
+test('기준 파일의 처음·마지막 stat에서 핸들이 부족하면 운영체제 오류를 보존한다', t => {
+  const file = path.join(시험방(t), 'ref.mp4');
+  fs.writeFileSync(file, '원본');
+  const 정상 = 캐시.원본기록(file), stat = fs.statSync;
+  let 실패까지 = 0, 부족코드;
+  t.mock.method(fs, 'statSync', (p, ...args) => {
+    if (p === file && 실패까지 > 0 && --실패까지 === 0) {
+      throw Object.assign(new Error(부족코드), { code: 부족코드 });
+    }
+    return stat(p, ...args);
+  });
+  function 핸들오류확인(오류) {
+    assert.equal(오류?.code, 'SYNK_REFERENCE_HANDLES');
+    assert(오류.message.includes(path.basename(file)));
+    assert(오류.message.includes(부족코드));
+  }
+  for (const code of ['EMFILE', 'ENFILE']) {
+    부족코드 = code;
+    실패까지 = 1;
+    const 첫상태를못읽음 = 캐시.원본기록(file);
+    핸들오류확인(캐시.원본대조오류(첫상태를못읽음));
+    실패까지 = 1;
+    핸들오류확인(캐시.원본대조오류(정상));
+    실패까지 = 2; // 끝 기록의 해시를 읽은 뒤 stat에서 던진 오류도 그대로 전해진다.
+    핸들오류확인(캐시.원본대조오류(정상));
+  }
+  fs.appendFileSync(file, '바뀜');
+  assert.equal(캐시.원본대조오류(정상).code, 'SYNK_REFERENCE_CHANGED');
+  const 교체전 = 캐시.원본기록(file);
+  fs.renameSync(file, file + '.old');
+  fs.copyFileSync(file + '.old', file); // 내용이 같아도 새 파일이다.
+  const 교체결과 = {};
+  for (const code of ['EMFILE', 'ENFILE']) {
+    부족코드 = code;
+    실패까지 = 2;
+    교체결과[code] = 캐시.원본대조오류(교체전)?.code;
+  }
+  assert.deepEqual(교체결과, { EMFILE: 'SYNK_REFERENCE_CHANGED', ENFILE: 'SYNK_REFERENCE_CHANGED' });
+});
