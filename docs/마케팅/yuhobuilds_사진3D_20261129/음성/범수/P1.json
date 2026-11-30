@@ -1,57 +1,57 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "P1",
- "text": "사진 한 장 올렸더니, 손가락으로 돌려 보는 3D가 됐어요.",
- "dur": 2.949,
+ "text": "사진 한 장 올렸더니, 끌어서 돌려 보는 3D가 됐어요.",
+ "dur": 2.629,
  "words": [
   {
    "text": "사진",
    "start": 0.02,
-   "end": 0.231
+   "end": 0.213
   },
   {
    "text": "한",
-   "start": 0.268,
-   "end": 0.33
+   "start": 0.247,
+   "end": 0.314
   },
   {
    "text": "장",
-   "start": 0.367,
-   "end": 0.478
+   "start": 0.349,
+   "end": 0.439
   },
   {
    "text": "올렸더니,",
-   "start": 0.515,
-   "end": 0.888
+   "start": 0.485,
+   "end": 0.824
   },
   {
-   "text": "손가락으로",
-   "start": 1.234,
-   "end": 1.68
+   "text": "끌어서",
+   "start": 1.129,
+   "end": 1.401
   },
   {
    "text": "돌려",
-   "start": 1.717,
-   "end": 1.927
+   "start": 1.447,
+   "end": 1.627
   },
   {
    "text": "보는",
-   "start": 1.964,
-   "end": 2.126
+   "start": 1.662,
+   "end": 1.809
   },
   {
    "text": "3D가",
-   "start": 2.163,
-   "end": 2.46
+   "start": 1.843,
+   "end": 2.138
   },
   {
    "text": "됐어요.",
-   "start": 2.497,
-   "end": 2.949
+   "start": 2.171,
+   "end": 2.629
   }
  ],
  "source": {
-  "key": "bd9416f0ea7857f0f98648847c527803",
+  "key": "5bb361e3450d266a7bf6dda09a7d5550",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -75,6 +75,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 173
+  "topPitchHz": 159
  }
 }

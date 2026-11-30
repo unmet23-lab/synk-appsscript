@@ -233,7 +233,7 @@ function renderItem(it, links, soon) {
     + `<h2 id="${it.id}-t"><a href="#${it.id}">${esc(it.제목)}</a></h2>${it.영상없음 ? '' : `<p class="video">영상 「${esc(it.영상제목)}」</p>`}`
     + `<p class="desc">${esc(it.설명)}</p>${it.왜 ? `<p class="why"><b>왜 되나</b> ${withLinks(it.왜)}</p>` : ''}`
     + (it.도구 ? `<a class="tool" href="${esc(it.도구.주소)}"><b>코딩 없이 쓰려면</b><span>${esc(it.도구.글)}</span><i aria-hidden="true">→</i></a>` : '')
-    + (it.자료PDF ? `<a class="tool pdf" href="${pdfHref(it)}" download="${it.id}.pdf"><b>PDF로 받기</b><span>결과 전후 · 따라 할 차례 · 복사할 프롬프트</span><i aria-hidden="true">→</i></a>` : '') + '</header>'
+    + (it.자료PDF ? `<a class="tool pdf" href="${pdfHref(it)}" download="${it.id}.pdf"><b>PDF로 받기</b><span>결과 전후 · 따라 할 차례 · 복사할 글</span><i aria-hidden="true">→</i></a>` : '') + '</header>'
     + fill + it.블록.map((b, j) => renderBlock(it, b, j)).join('')
     + `<p class="tried"><b>직접 돌려 봤어요</b> ${withLinks(it.확인)}</p><p class="src">${src}</p></article>`;
 }
@@ -422,6 +422,7 @@ function renderPage(data, { links = {}, now = Date.now() } = {}) {
 <title>프롬프트 모음 · 영상에서 푼 문제를 그대로 | SYNK</title>
 <meta name="description" content="${esc(description)}">
 <meta name="theme-color" content="#060709">
+<meta name="synk-visit-scope" content="excluded">
 <script>
 /* 화면 테마: SYNK 플랫폼(웹)에서 고른 밤·낮·기기 설정을 따른다(기본 밤). */
 (function(){var v='night';try{v=localStorage.getItem('synk.platform.theme')||'night'}catch(e){}if(['night','day','system'].indexOf(v)<0)v='night';document.documentElement.setAttribute('data-theme',v);var day=v==='day'||(v==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches);document.querySelector('meta[name="theme-color"]').setAttribute('content',day?'#ECECEA':'#060709')})();

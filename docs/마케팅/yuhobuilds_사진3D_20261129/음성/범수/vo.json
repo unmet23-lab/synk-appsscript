@@ -15,15 +15,15 @@
   "seed": 2911,
   "lufs": -17
  },
- "made": "2026-11-30T18:33:15.035Z",
+ "made": "2026-11-30T19:46:52.478Z",
  "lines": [
   {
    "id": "P1",
-   "text": "사진 한 장 올렸더니, 손가락으로 돌려 보는 3D가 됐어요.",
-   "dur": 2.949,
-   "syllablesPerSec": 7.12,
+   "text": "사진 한 장 올렸더니, 끌어서 돌려 보는 3D가 됐어요.",
+   "dur": 2.629,
+   "syllablesPerSec": 7.23,
    "src": "P1.wav",
-   "key": "bd9416f0ea7857f0f98648847c527803",
+   "key": "5bb361e3450d266a7bf6dda09a7d5550",
    "words": 9
   },
   {
@@ -37,30 +37,30 @@
   },
   {
    "id": "V3",
-   "text": "사진을 올리고 제너레이트만 누르면, 2분쯤 뒤에 나와요.",
-   "dur": 2.879,
-   "syllablesPerSec": 7.64,
+   "text": "사진을 올리고 제너레이트만 누르면, 1, 2분 뒤에 나와요.",
+   "dur": 3.178,
+   "syllablesPerSec": 6.61,
    "src": "V3.wav",
-   "key": "059f897629c24ae43de3181dc42495b1",
-   "words": 7
-  },
-  {
-   "id": "V4",
-   "text": "돌려 보고, 보는 방식을 바꾸고, 3D 파일로 받아요.",
-   "dur": 3.028,
-   "syllablesPerSec": 5.94,
-   "src": "V4.wav",
-   "key": "0d4dd9fad4cb0eb1d4f2e4dc9e434e65",
+   "key": "5d9cdea342788e86494e29745d01ec7c",
    "words": 8
   },
   {
-   "id": "V5",
-   "text": "근데 같은 사진인데, 누를 때마다 색이 달라졌어요.",
-   "dur": 2.816,
-   "syllablesPerSec": 7.1,
-   "src": "V5.wav",
-   "key": "639623fbf64f287df0a299c3258f89cd",
+   "id": "V4",
+   "text": "돌려 보고, 모양만 보고, 3D 파일로 받아요.",
+   "dur": 2.505,
+   "syllablesPerSec": 5.99,
+   "src": "V4.wav",
+   "key": "cfd6e64ca16dd521f29848c7e9211850",
    "words": 7
+  },
+  {
+   "id": "V5",
+   "text": "같은 사진인데, 누를 때마다 색이 달라졌어요.",
+   "dur": 2.749,
+   "syllablesPerSec": 6.55,
+   "src": "V5.wav",
+   "key": "6961eeb8690f5c384c08b30f3851321a",
+   "words": 6
   },
   {
    "id": "P2",

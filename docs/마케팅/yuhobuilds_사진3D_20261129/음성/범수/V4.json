@@ -1,52 +1,47 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "V4",
- "text": "돌려 보고, 보는 방식을 바꾸고, 3D 파일로 받아요.",
- "dur": 3.028,
+ "text": "돌려 보고, 모양만 보고, 3D 파일로 받아요.",
+ "dur": 2.505,
  "words": [
   {
    "text": "돌려",
    "start": 0.02,
-   "end": 0.243
+   "end": 0.225
   },
   {
    "text": "보고,",
-   "start": 0.299,
-   "end": 0.484
+   "start": 0.28,
+   "end": 0.429
   },
   {
-   "text": "보는",
-   "start": 0.689,
-   "end": 0.911
+   "text": "모양만",
+   "start": 0.764,
+   "end": 1.08
   },
   {
-   "text": "방식을",
-   "start": 0.967,
-   "end": 1.301
-  },
-  {
-   "text": "바꾸고,",
-   "start": 1.357,
-   "end": 1.635
+   "text": "보고,",
+   "start": 1.137,
+   "end": 1.285
   },
   {
    "text": "3D",
-   "start": 1.969,
-   "end": 2.266
+   "start": 1.526,
+   "end": 1.806
   },
   {
    "text": "파일로",
-   "start": 2.322,
-   "end": 2.545
+   "start": 1.862,
+   "end": 2.085
   },
   {
    "text": "받아요.",
-   "start": 2.601,
-   "end": 3.028
+   "start": 2.14,
+   "end": 2.505
   }
  ],
  "source": {
-  "key": "0d4dd9fad4cb0eb1d4f2e4dc9e434e65",
+  "key": "cfd6e64ca16dd521f29848c7e9211850",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -70,6 +65,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 165
+  "topPitchHz": 158
  }
 }

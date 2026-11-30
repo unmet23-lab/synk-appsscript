@@ -1,47 +1,42 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "V5",
- "text": "근데 같은 사진인데, 누를 때마다 색이 달라졌어요.",
- "dur": 2.816,
+ "text": "같은 사진인데, 누를 때마다 색이 달라졌어요.",
+ "dur": 2.749,
  "words": [
   {
-   "text": "근데",
-   "start": 0.02,
-   "end": 0.219
-  },
-  {
    "text": "같은",
-   "start": 0.463,
-   "end": 0.707
+   "start": 0.06,
+   "end": 0.284
   },
   {
    "text": "사진인데,",
-   "start": 0.753,
-   "end": 1.104
+   "start": 0.34,
+   "end": 0.73
   },
   {
    "text": "누를",
-   "start": 1.196,
-   "end": 1.547
+   "start": 1.27,
+   "end": 1.456
   },
   {
    "text": "때마다",
-   "start": 1.623,
-   "end": 1.867
+   "start": 1.512,
+   "end": 1.754
   },
   {
    "text": "색이",
-   "start": 1.913,
-   "end": 2.065
+   "start": 1.81,
+   "end": 1.978
   },
   {
    "text": "달라졌어요.",
-   "start": 2.112,
-   "end": 2.816
+   "start": 2.033,
+   "end": 2.749
   }
  ],
  "source": {
-  "key": "639623fbf64f287df0a299c3258f89cd",
+  "key": "6961eeb8690f5c384c08b30f3851321a",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -65,6 +60,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 146
+  "topPitchHz": 141
  }
 }

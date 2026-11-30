@@ -156,8 +156,13 @@ export const Hook: React.FC<{ t: number; bare?: boolean }> = ({ t, bare = false 
         </Big>
       )}
       {!bare && (
-        <Small t={t} at={T.wipe + 0.45} top={1440} size={36} color={WHITE}>
-          도구가 낸 3D — 끌면 돌아가요
+        <Small t={t} at={0} out={T.wipe + 0.2} top={1336} size={40} color={WHITE}>
+          넣은 그림 — AI로 그린 인형 사진
+        </Small>
+      )}
+      {!bare && (
+        <Small t={t} at={T.wipe + 0.45} top={1336} size={44} color={WHITE}>
+          도구가 낸 3D — 끌어서 돌려요
         </Small>
       )}
     </AbsoluteFill>
@@ -170,14 +175,17 @@ const OneLine: React.FC<{ vid: string; from: number }> = ({ vid, from }) => {
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Shot vid={vid} from={from} zoom={1.12 + 0.06 * interpolate(t, [T.o1, T.use], [0, 1], clamp)} ox={420} oy={1250} />
-      <TopShade solid={430} fade={680} />
+      <TopShade solid={700} fade={920} />
       <Big t={t} at={T.o1 + 0.08} top={300} size={80}>
         마이크로소프트가
       </Big>
       <Big t={t} at={T.free} top={396} size={92}>
         <Gold>무료</Gold>로 푼 도구
       </Big>
-      <Small t={t} at={T.noinst} top={520} size={50} color={WHITE}>
+      <Big t={t} at={T.free + 0.5} top={520} size={76} color={WHITE}>
+        이름은 <Gold>TRELLIS.2</Gold>
+      </Big>
+      <Small t={t} at={T.noinst} top={626} size={50} color={WHITE}>
         설치 없이 웹에서
       </Small>
     </AbsoluteFill>
@@ -185,14 +193,18 @@ const OneLine: React.FC<{ vid: string; from: number }> = ({ vid, from }) => {
 };
 
 /** ③ 쓰는 법 — 실제 녹화: 사진을 올리면 배경이 지워지고 → Generate를 누르고 → 기다림(실제 걸린 시간을 빨리 감기) → 미리보기. */
+/** Generate 단추 둘레 — ui_generate.jpg(1080×540)를 900 폭의 1.35배로, 단추(가운데 y 260)가 카드 가운데에 오게. */
+const GEN_K = (900 / 1080) * 1.35;
+const GEN_H = 330;
+const GEN_OX = 450 - 540 * GEN_K;
+const GEN_OY = GEN_H / 2 - 260 * GEN_K;
 const Use: React.FC<{ t: number }> = ({ t }) => {
   const cw = 900;
   const cx = 90;
   // 올리기(0.93초) — 녹화 35장을 그 길이에 맞춰
   const upRate = REC.upload.frames / FPS / (T.gen - T.use);
   const ku = cw / REC.upload.w;
-  const kg = cw / REC.generate.w;
-  const kp = 640 / REC.preview.w;
+  const kp = 560 / REC.preview.w;
   const sec = interpolate(t, [T.wait + 0.05, T.pv - 0.1], [0, NUM.genSec], clamp);
   const mm = Math.floor(sec / 60);
   const ss = Math.floor(sec % 60);
@@ -204,16 +216,30 @@ const Use: React.FC<{ t: number }> = ({ t }) => {
       <Big t={t} at={T.gen} top={384} size={92} out={T.wait}>
         <Gold>Generate</Gold> 한 번
       </Big>
+      {inWin(t, T.use, T.feat) && (
+        <>
+          <Small t={t} at={T.use + 0.1} top={1296} size={42} color={WHITE}>
+            <span style={{ color: BUTTER, fontWeight: 800 }}>허깅페이스</span> · AI 도구 모음 사이트
+          </Small>
+          {/* 주소 칸 — 이해 시험 r2 G 「웹주소가 작아 못 읽음」 · h 「무슨 사이트인지 모름」 */}
+          <div style={{ position: 'absolute', left: 60, top: 1352, width: 960, height: 62, borderRadius: 31, backgroundColor: 'rgba(255,255,255,0.14)', opacity: appear(t, T.use + 0.15, 0.25), display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: KO, fontSize: 36, fontWeight: 700, letterSpacing: '-0.01em', color: WHITE }}>
+            huggingface.co/spaces/microsoft/TRELLIS.2
+          </div>
+        </>
+      )}
       {inWin(t, T.use, T.gen) && (
-        <Card w={cw} h={REC.upload.h * ku} style={{ left: cx, top: 520 + (1 - appear(t, T.use, 0.25)) * 30, opacity: appear(t, T.use, 0.25) }}>
+        <Card w={cw} h={REC.upload.h * ku} style={{ left: cx, top: 560 + (1 - appear(t, T.use, 0.25)) * 30, opacity: appear(t, T.use, 0.25) }}>
           <OffthreadVideo src={staticFile(REC.upload.src)} muted playbackRate={upRate} style={{ width: cw, height: REC.upload.h * ku }} />
         </Card>
       )}
       {inWin(t, T.gen, T.wait) && (
-        <Card w={cw} h={REC.generate.h * kg} style={{ left: cx, top: 560, transform: `scale(${1 + 0.04 * interpolate(t, [T.gen, T.wait], [0, 1], clamp)})` }}>
-          <Img src={staticFile(REC.generate.src)} style={{ width: cw }} />
-          <Box p={appear(t, T.gen + 0.1, 0.25)} k={kg} r={REC.generate.button} pad={4} />
-          <Tap t={t} at={T.tap} x={cw / 2} y={(REC.generate.button.y + REC.generate.button.h / 2) * kg} />
+        <Card w={cw} h={GEN_H} style={{ left: cx, top: 600, transform: `scale(${1 + 0.04 * interpolate(t, [T.gen, T.wait], [0, 1], clamp)})` }}>
+          {/* 단추 둘레만 1.35배로 — 이해 시험 r1 s · h 「Generate 단추 글자가 작다」 */}
+          <div style={{ position: 'absolute', left: GEN_OX, top: GEN_OY }}>
+            <Img src={staticFile(REC.generate.src)} style={{ width: REC.generate.w * GEN_K }} />
+            <Box p={appear(t, T.gen + 0.1, 0.25)} k={GEN_K} r={REC.generate.button} pad={4} />
+            <Tap t={t} at={T.tap} x={(REC.generate.button.x + REC.generate.button.w / 2) * GEN_K} y={(REC.generate.button.y + REC.generate.button.h / 2) * GEN_K} />
+          </div>
         </Card>
       )}
       {inWin(t, T.wait, T.pv) && (
@@ -222,16 +248,16 @@ const Use: React.FC<{ t: number }> = ({ t }) => {
             기다리면
           </Big>
           <Big t={t} at={T.min2} top={384} size={104}>
-            <Gold>2분</Gold>쯤 뒤
+            <Gold>1~2분</Gold> 뒤
           </Big>
-          <Card w={cw} h={REC.wait.h * kg} style={{ left: cx, top: 560, opacity: 0.55 }}>
-            <Img src={staticFile(REC.wait.src)} style={{ width: cw }} />
-          </Card>
-          <div style={{ position: 'absolute', left: 0, width: 1080, top: 640, textAlign: 'center', fontFamily: KO, fontSize: 150, fontWeight: 800, letterSpacing: '-0.02em', color: WHITE, textShadow: '0 4px 30px rgba(0,0,0,0.8)', fontVariantNumeric: 'tabular-nums' }}>
+          <div style={{ position: 'absolute', left: 140, top: 900, width: 800, height: 18, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
+            <div style={{ width: `${(sec / NUM.genSec) * 100}%`, height: '100%', backgroundColor: BUTTER }} />
+          </div>
+          <div style={{ position: 'absolute', left: 0, width: 1080, top: 600, textAlign: 'center', fontFamily: KO, fontSize: 220, fontWeight: 800, letterSpacing: '-0.02em', color: WHITE, textShadow: '0 4px 30px rgba(0,0,0,0.8)', fontVariantNumeric: 'tabular-nums' }}>
             {mm}:{String(ss).padStart(2, '0')}
           </div>
-          <Small t={t} at={T.wait + 0.1} top={860} left={0} size={36} color={SOFT}>
-            <div style={{ width: 1080, textAlign: 'center' }}>이번에 실제로 걸린 시간 · 빨리 감기</div>
+          <Small t={t} at={T.wait + 0.1} top={950} left={0} size={40} color={WHITE}>
+            <div style={{ width: 1080, textAlign: 'center' }}>이번에 걸린 시간(빨리 감기)</div>
           </Small>
         </>
       )}
@@ -240,8 +266,8 @@ const Use: React.FC<{ t: number }> = ({ t }) => {
           <Big t={t} at={T.pv} top={286} size={84}>
             3D 미리보기 도착
           </Big>
-          <Card w={640} h={REC.preview.h * kp} style={{ left: 220, top: 420 + (1 - appear(t, T.pv, 0.25)) * 40, opacity: appear(t, T.pv, 0.25) }}>
-            <Img src={staticFile(REC.preview.src)} style={{ width: 640 }} />
+          <Card w={560} h={REC.preview.h * kp} style={{ left: 260, top: 410 + (1 - appear(t, T.pv, 0.25)) * 40, opacity: appear(t, T.pv, 0.25) }}>
+            <Img src={staticFile(REC.preview.src)} style={{ width: 560 }} />
           </Card>
         </>
       )}
@@ -277,30 +303,33 @@ const Feat: React.FC<{ t: number }> = ({ t }) => {
       {inWin(t, T.modes, T.extract) && (
         <>
           <Label n="②" at={T.modes + 0.05}>
-            보는 방식 바꾸기
+            <Gold>모양만</Gold> 보기
           </Label>
           {MODES.map((src, i) => {
-            const at = T.modes + 0.12 + i * 0.3;
-            const a = appear(t, at, 0.25);
+            const at = T.modes + 0.1 + i * 0.25;
+            const a = appear(t, at, 0.22);
             return (
-              <div key={src} style={{ position: 'absolute', left: 84 + i * 278, top: 560 + (1 - a) * 30, opacity: a }}>
-                <div style={{ width: 260, height: 260, borderRadius: 16, overflow: 'hidden', backgroundColor: '#000', boxShadow: '0 10px 30px rgba(0,0,0,0.55)' }}>
-                  <Img src={staticFile(src)} style={{ width: 260, height: 260 }} />
+              <div key={src} style={{ position: 'absolute', left: 80 + i * 480, top: 470 + (1 - a) * 30, opacity: a }}>
+                <div style={{ width: 440, height: 440, borderRadius: 18, overflow: 'hidden', backgroundColor: '#000', boxShadow: '0 10px 30px rgba(0,0,0,0.55)', outline: i === 1 ? `6px solid ${BUTTER}` : 'none' }}>
+                  <Img src={staticFile(src)} style={{ width: 440, height: 440 }} />
                 </div>
-                <div style={{ marginTop: 16, width: 260, textAlign: 'center', fontFamily: KO, fontSize: 40, fontWeight: 800, letterSpacing: '-0.03em', color: WHITE }}>{MODE_NAMES[i]}</div>
+                <div style={{ marginTop: 18, width: 440, textAlign: 'center', fontFamily: KO, fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', color: i === 1 ? BUTTER : WHITE }}>{MODE_NAMES[i]}</div>
               </div>
             );
           })}
-          <Small t={t} at={T.modes + 1.0} top={960} size={36}>
-            같은 3D를 단추 하나로 다르게 봐요
+          <Small t={t} at={T.modes + 0.35} top={1010} size={42} color={WHITE}>
+            단추 하나로 색을 빼고 생김새만 봐요
           </Small>
         </>
       )}
       {inWin(t, T.extract, T.twist) && (
         <>
           <Label n="③" at={T.extract + 0.05}>
-            <Gold>3D 파일</Gold>로 받기
+            <Gold>3D 파일</Gold>(.glb)로 받기
           </Label>
+          <Small t={t} at={T.extract + 0.1} top={1352} left={0} size={46} color={WHITE}>
+            <div style={{ width: 1080, textAlign: 'center' }}>블렌더 같은 3D 앱에서 열려요</div>
+          </Small>
           {t < T.glb ? (
             <Card w={900} h={REC.extract.h * ke} style={{ left: 90, top: 560 }}>
               <Img src={staticFile(REC.extract.src)} style={{ width: 900 }} />
@@ -309,13 +338,10 @@ const Feat: React.FC<{ t: number }> = ({ t }) => {
             </Card>
           ) : (
             <>
-              <Card w={560} h={REC.glb.h * kb} style={{ left: 260, top: 400 + (1 - appear(t, T.glb, 0.25)) * 30, opacity: appear(t, T.glb, 0.25) }}>
+              <Card w={560} h={REC.glb.h * kb} style={{ left: 260, top: 400 + (1 - appear(t, T.glb, 0.25)) * 30, opacity: appear(t, T.glb, 0.25), transform: `scale(${1 + 0.07 * interpolate(t, [T.glb, T.twist], [0, 1], clamp)})`, transformOrigin: '50% 30%' }}>
                 <Img src={staticFile(REC.glb.src)} style={{ width: 560 }} />
                 <Box p={appear(t, T.glb + 0.25, 0.25)} k={kb} r={REC.glb.button} pad={2} />
               </Card>
-              <Small t={t} at={T.glb + 0.35} top={400 + REC.glb.h * kb + 20} left={260} size={36} color={WHITE}>
-                .glb 파일 하나로 내려받아요
-              </Small>
             </>
           )}
         </>
@@ -327,12 +353,23 @@ const Feat: React.FC<{ t: number }> = ({ t }) => {
 /** ⑤ 반전 — 같은 비닐 사진으로 돌린 다섯 판(실제 미리보기 · 같은 각도 · 같은 보기)이 박마다 하나씩. 제 색은 한 판. */
 const TILE = 260;
 const TILE_POS = [
-  [84, 470],
   [362, 470],
   [640, 470],
-  [223, 790],
-  [501, 790],
+  [84, 790],
+  [362, 790],
+  [640, 790],
 ];
+const IN_POS = [84, 470];
+/** 반전의 첫 칸 — 넣은 그림(이름표 「넣은 그림」). */
+const InTile: React.FC<{ t: number }> = ({ t }) => {
+  const a = appear(t, T.twist + 0.1, 0.2);
+  return (
+    <div style={{ position: 'absolute', left: IN_POS[0], top: IN_POS[1] + (1 - a) * 24, opacity: a, width: TILE, height: TILE, borderRadius: 16, overflow: 'hidden', boxShadow: '0 10px 30px rgba(0,0,0,0.55)', outline: `5px solid ${WHITE}` }}>
+      <Img src={staticFile('img/in_vinyl.jpg')} style={{ width: TILE, height: TILE }} />
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '6px 12px', backgroundColor: 'rgba(10,10,10,0.7)', fontFamily: KO, fontSize: 32, fontWeight: 800, color: WHITE }}>넣은 그림</div>
+    </div>
+  );
+};
 const Twist: React.FC<{ t: number }> = ({ t }) => {
   const push = interpolate(t, [T.twist, T.react], [0, 1], clamp);
   return (
@@ -340,6 +377,7 @@ const Twist: React.FC<{ t: number }> = ({ t }) => {
       <Big t={t} at={T.twist + 0.05} top={286} size={80} out={T.diff}>
         같은 사진인데
       </Big>
+      <InTile t={t} />
       <Big t={t} at={T.diff} top={286} size={80}>
         누를 때마다 <Gold>색이</Gold> 달라요
       </Big>
@@ -357,7 +395,7 @@ const Twist: React.FC<{ t: number }> = ({ t }) => {
         })}
       </div>
       <Small t={t} at={T.diff + 0.15} top={1100} size={40} color={WHITE}>
-        같은 사진 다섯 번 — 제 색은 <Gold>2번째 한 번</Gold>
+        다섯 번 눌러 — 넣은 그림 색은 <Gold>2번째 한 번</Gold>
       </Small>
     </AbsoluteFill>
   );
@@ -386,7 +424,7 @@ const Again: React.FC<{ t: number }> = ({ t }) => {
   const b = appear(t, T.again + 0.3, 0.3);
   const S = 430;
   const TOP = 620;
-  const push = interpolate(t, [T.again, T.cta], [0, 1], clamp);
+  const push = interpolate(t, [T.again, T.cta], [0, 1], clamp); // 정지 검사 17~18.5초 칸 0.11~0.13 — 다가감 0.06 → 0.12
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Big t={t} at={T.again + 0.03} top={296} size={92}>
@@ -395,16 +433,16 @@ const Again: React.FC<{ t: number }> = ({ t }) => {
       <Big t={t} at={T.again + 0.6} top={404} size={120} color={BUTTER}>
         돌려 보는 3D
       </Big>
-      <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + 0.06 * push})`, transformOrigin: `540px ${TOP + S / 2}px` }}>
+      <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + 0.12 * push})`, transformOrigin: `540px ${TOP + S / 2}px` }}>
         <div style={{ position: 'absolute', left: 90, top: TOP + (1 - a) * 30, opacity: a, width: S, height: S, borderRadius: 18, overflow: 'hidden', boxShadow: '0 12px 40px rgba(0,0,0,0.55)' }}>
           <Img src={staticFile('img/in_vinyl.jpg')} style={{ width: S, height: S, transform: 'scale(1.33)', transformOrigin: '50% 60%' }} />
         </div>
         <div style={{ position: 'absolute', left: 560, top: TOP + (1 - b) * 30, opacity: b, width: S, height: S, borderRadius: 18, overflow: 'hidden', boxShadow: '0 12px 40px rgba(0,0,0,0.55)', outline: `5px solid ${BUTTER}` }}>
-          <Spin size={S} from={2.2} rate={1.2} />
+          <Spin size={S} from={2.2} rate={1.6} />
         </div>
       </div>
       <Small t={t} at={T.again + 0.2} top={TOP + S + 30} left={90} size={36}>
-        넣은 사진
+        넣은 그림 · AI로 그린 인형
       </Small>
       <Small t={t} at={T.again + 0.45} top={TOP + S + 30} left={560} size={36} color={BUTTER}>
         도구가 낸 3D
@@ -413,18 +451,22 @@ const Again: React.FC<{ t: number }> = ({ t }) => {
   );
 };
 
-/** ⑦ 자료 안내 — 몽글이(Omni e1)가 웃으며 통통. 받는 것을 쪽지에 또렷이, 오른쪽에 자료 PDF 첫 장. */
-const NOTE = ['잘 나오는 사진 찍기', '색이 빠지면 할 일', '무료로 쓰는 길'];
-const Cta: React.FC<{ ending: Ending_; vid: string; from: number }> = ({ ending, vid, from }) => {
+/** ⑦ 자료 안내 — 첫 장면의 3D(r4)가 화면 아래에서 다시 돈다(이해 시험 r2 h · G 「끝이 흐지부지」). 받는 것을 쪽지에 또렷이, 오른쪽에 자료 PDF 첫 장. */
+const CTA_K = 0.86; // 3D 장(1315 폭)이 화면 폭보다 넓게 — 줄이면 장 테두리가 상자로 보인다
+const CTA_DY = 300;
+const NOTE = ['잘 나오는 재질', '색이 빠질 때', '하루 무료 한도'];
+const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
   const t = useCurrentFrame() / FPS + T.cta;
   const len = ending === 'post' ? LEN_POST : LEN;
   const end = len - ENDING_SECONDS;
   const note = appear(t, T.cta + 0.3, 0.3);
   const word = ending === 'post' ? TG.word : T.word;
   return (
-    <AbsoluteFill style={{ backgroundColor: INK }}>
-      <Shot vid={vid} from={from} rate={Math.min(1, (4 - from) / (end - T.cta + 0.05))} dy={240} zoom={1 + 0.08 * interpolate(t, [T.cta, end], [0, 1], clamp)} />
-      <TopShade solid={660} fade={860} />
+    <AbsoluteFill style={{ backgroundColor: VIEW }}>
+      <AbsoluteFill style={{ transform: `translateY(${CTA_DY}px) scale(${CTA_K * (1 + 0.05 * interpolate(t, [T.cta, end], [0, 1], clamp))})`, transformOrigin: '540px 971px' }}>
+        <FullHero from={1.6} />
+      </AbsoluteFill>
+      <TopShade solid={900} fade={1160} />
       <Big t={t} at={T.cta + 0.05} top={286} size={72}>
         잘 되는 사진 찍는 법
       </Big>
@@ -435,20 +477,20 @@ const Cta: React.FC<{ ending: Ending_; vid: string; from: number }> = ({ ending,
           </>
         ) : (
           <>
-            댓글에 <Gold>「3D」</Gold>
+            댓글에 <Gold>「3D」</Gold> 남기면
           </>
         )}
       </Big>
-      <div style={{ position: 'absolute', left: LEFT, top: 506 + (1 - note) * 20, width: 841, opacity: note, backgroundColor: '#FBF7EE', borderRadius: 14, padding: '18px 28px 22px', boxSizing: 'border-box', boxShadow: '0 10px 30px rgba(0,0,0,0.45)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <div style={{ fontFamily: KO, fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', color: '#6B6B6B' }}>{ending === 'post' ? '게시글에 적어 둔 것' : 'DM으로 받는 PDF'}</div>
-          <div style={{ marginTop: 6, fontFamily: KO, fontSize: 42, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.25, color: INK, whiteSpace: 'nowrap' }}>
-            {NOTE.map((l) => (
-              <div key={l}>{l}</div>
-            ))}
-          </div>
+      <div style={{ position: 'absolute', left: LEFT, top: 520 + (1 - note) * 20, opacity: note }}>
+        <div style={{ fontFamily: KO, fontSize: 34, fontWeight: 700, letterSpacing: '-0.02em', color: SOFT }}>{ending === 'post' ? '게시글에 적어 둔 것' : 'DM으로 받는 PDF 한 장'}</div>
+        <div style={{ marginTop: 10, fontFamily: KO, fontSize: 52, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.28, color: WHITE, whiteSpace: 'nowrap', textShadow: '0 2px 18px rgba(0,0,0,0.6)' }}>
+          {NOTE.map((l) => (
+            <div key={l}>{l}</div>
+          ))}
         </div>
-        <Img src={staticFile('img/pdf1.png')} style={{ width: 104, height: 185, borderRadius: 6, boxShadow: '0 4px 14px rgba(0,0,0,0.35)' }} />
+      </div>
+      <div style={{ position: 'absolute', left: 640, top: 500 + (1 - note) * 30, opacity: note, transform: 'rotate(4deg)', width: 250, height: 444, borderRadius: 10, overflow: 'hidden', boxShadow: '0 14px 40px rgba(0,0,0,0.6)', outline: '2px solid rgba(255,255,255,0.5)' }}>
+        <Img src={staticFile('img/pdf1.png')} style={{ width: 250, height: 444 }} />
       </div>
     </AbsoluteFill>
   );
@@ -457,7 +499,7 @@ const Cta: React.FC<{ ending: Ending_; vid: string; from: number }> = ({ ending,
 // ───────────────────────── 본편 ─────────────────────────
 
 /** 고른 몽글이 판(영상칸/받음에서 띠로 보고 고른 것을 remotion/public/vid/<이름>.mp4로 넣었다)과 쓰기 시작하는 초. */
-export const PICK = { one: { vid: 'o1.mp4', from: 0.4 }, react: { vid: 'm1b.mp4', from: 1.0 }, cta: { vid: 'e1.mp4', from: 0.2 } };
+export const PICK = { one: { vid: 'o1.mp4', from: 0.4 }, react: { vid: 'm1b.mp4', from: 1.0 } }; // e1(자료 안내 몽글이)은 r2 뒤 3D 다시 돌기로 바꿔 쓰지 않는다
 
 export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }> = ({ bgm = true, voice = true, ending = 'dm' }) => {
   const t = useCurrentFrame() / FPS;
@@ -479,7 +521,7 @@ export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }
       </Sequence>
       {inWin(t, T.again, T.cta) && <Again t={t} />}
       <Sequence from={F(T.cta)} durationInFrames={F(end) - F(T.cta)} name="자료 안내 · 몽글이">
-        <Cta ending={ending} {...PICK.cta} />
+        <Cta ending={ending} />
       </Sequence>
       <Sequence from={F(end)} durationInFrames={F(len) - F(end)} name="고정 엔딩">
         <Ending channel="yuhobuilds" voice={voice} />

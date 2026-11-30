@@ -1,0 +1,29 @@
+{
+  "id": "01-yuhobuilds-instagram",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 영상은 최종.mp4(자료 안내 말 「잘 되는 사진 찍는 법까지, 댓글에 3D 남기시면 보내 드려요」). 키워드 DM 「3D」는 PDF 주소와 항목 주소를 보낸다. 등록은 게시 뒤다.",
+  "platform": "instagram",
+  "account": "@yuhobuilds",
+  "format": "reels",
+  "caption": "사진 한 장이 끌어서 돌려 보는 3D가 됐어요 👇\n\n마이크로소프트가 무료로 푼 TRELLIS.2를 허깅페이스 웹 데모로 써 봤어요. 설치는 없어요.\n사진을 회색 칸에 끌어 놓고 Generate를 누르면 1~2분 뒤 3D 미리보기가 나와요. Extract GLB → Download GLB로 3D 파일(.glb)도 받아요. 받은 파일은 블렌더에서 열렸어요.\n\n다만 같은 그림을 다섯 번 눌렀더니 색이 매번 달랐어요. 넣은 그림 색 그대로 나온 건 한 번이었어요. 마음에 안 들면 다시 눌러 보세요.\n\n먼저 알아 둘 것\n· 2026년 12월 1일, AI로 그린 인형 그림 셋(펠트 · 비닐 · 점토)으로 여덟 번 돌려 봤어요. 생성은 24초~2분 26초 걸렸어요\n· 털이 북슬한 인형은 겉이 구멍 숭숭하게 나왔어요\n· 로그인 없이 쓰면 하루 2분이라 막힐 수 있어요. 공식 문서 기준 무료 계정은 하루 5분, PRO는 40분이에요. 저희는 PRO 계정으로 돌렸어요\n· 얼굴 · 개인정보가 든 사진은 올리지 마세요. 올린 사진은 서버에 잠시 남아요\n· 영상 속 인형 그림과 몽글이는 AI로 만들었어요\n\n댓글에 「3D」라고 남겨 주세요. 여는 주소, 따라 하기 넷, 잘 나오는 재질, 색이 빠질 때 할 일을 PDF로 DM 보내 드려요.\n\n#3D #AI도구 #허깅페이스 #AI활용 #무료AI",
+  "dm": {
+    "account_id": "17841431575383549",
+    "title": "사진 한 장으로 돌려 보는 3D 만드는 자료",
+    "keyword": "3D",
+    "message": "「3D」 남겨 주셔서 고마워요! 사진 한 장으로 돌려 보는 3D를 만드는 자료예요.\nPDF(여는 주소 · 따라 하기 넷 · 잘 나오는 재질 · 색이 빠질 때): https://synk.im/prompts/pdf/photo-to-3d-web.pdf\n항목 주소: https://synk.im/prompts/#photo-to-3d-web\n자동으로 보낸 메시지예요. 그만 받으려면 “중단”이라고 보내 주세요.",
+    "duration_mode": "evergreen",
+    "ends_at": null,
+    "resource": {
+      "kind": "url",
+      "folder_id": "1a_7-bLI1v0r9kFnMFe8yRUiZJrDvLjfo",
+      "library_root": "1aavZGSCHjV1dOgM_z5NUgq2V_rMQJkph",
+      "url": "https://synk.im/prompts/"
+    },
+    "opening_mode": "resource",
+    "public_reply_text": "DM으로 자료 보내 드렸어요 🙌 안 보이면 메시지 요청함을 확인해 주세요!"
+  }
+}
