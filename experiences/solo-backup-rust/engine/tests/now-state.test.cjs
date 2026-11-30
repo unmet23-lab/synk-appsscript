@@ -93,6 +93,44 @@ test('one distinct folder keeps the direct scan alongside file and missing reque
   assert.equal(scans, 2, 'each visit to the same folder still scans the listing directly');
 });
 
+test('only requests that recover folders count towards building an earlier-file index', async t => {
+  const base = listing([['kept', 'file', 7]]);
+  const newer = earlier('P', [
+    ['A', 'dir'], ['A/z', 'file', 1], ['A/a', 'file', 2], ['B', 'dir'], ['B/f', 'file', 3],
+    ['C', 'dir'], ['C/f', 'file', 4], ['D', 'dir'], ['D/f', 'file', 5], ['loose', 'file', 6], ['kept', 'dir'],
+  ]);
+  let olderLoads = 0;
+  const older = { selector: 'C', at: 'C-time', blind: new Set(), cut: false, load: async () => {
+    olderLoads++;
+    return listing([['loose', 'dir'], ['loose/old', 'file', 1], ['absent', 'dir'], ['absent/old', 'file', 1]]);
+  } };
+  const recover = wanted => gatherEarlier(wanted, base, [newer, older]);
+
+  // Counting scans cannot distinguish two direct reads from one read plus an index.
+  // Count the completed indexes stored for this particular listing; other weak maps work normally.
+  let indexes = 0;
+  const set = WeakMap.prototype.set;
+  t.mock.method(WeakMap.prototype, 'set', function (key, value) {
+    if (key === newer.had && value instanceof Map) indexes++;
+    return set.call(this, key, value);
+  });
+  const many = await recover(['D', 'B', 'A', 'C']);
+  assert.deepEqual(many.extra.map(file => file.name), ['D/f', 'B/f', 'A/z', 'A/a', 'C/f']);
+  assert.equal(indexes, 1, 'several folders share one index');
+  for (const [wanted, expected] of [
+    [['B'], ['B/f', 'loose']],
+    [['B', 'A'], ['B/f', 'A/z', 'A/a', 'loose']],
+  ]) {
+    indexes = 0;
+    const result = await recover([...wanted, 'loose', 'absent', 'kept']);
+    assert.deepEqual(result.extra.map(file => file.name), expected);
+    assert.deepEqual(result.folders, wanted);
+    assert.deepEqual(result.notFound, ['absent']);
+    assert.equal(indexes, 0, 'trailing files and missing requests do not cause an index');
+  }
+  assert.equal(olderLoads, 0, 'the newer complete listing settles every request');
+});
+
 test('several folders keep request and listing order across nested, overlapping and earlier snapshots', async () => {
   const partial = earlier('P', [
     ['A', 'dir'], ['A/Sub', 'dir'], ['B', 'dir'], ['AB', 'dir'],
