@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 255,
+  "expectedCount": 256,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2044,6 +2044,14 @@
       "name": "pinned Windows card methods borrow the open handle and preserve the tray callable",
       "group": "솔리오 카드 파일의 Windows 로컬 판별",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S256",
+      "file": "experiences/synk-ai-manual/app.test.js",
+      "name": "보관함의 실제 코드가 copy.js 해시와 맞는다(보관함이 있는 PC에서만)",
+      "group": "AI 매뉴얼 열람코드 보관함",
+      "route": "local",
       "profile": "default"
     }
   ]

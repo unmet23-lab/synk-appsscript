@@ -150,6 +150,17 @@ jobs:
             SYNK-appsscript/${{ matrix.bundle == 'experiences' && 'experiences/solo-backup-rust/engine/package-lock.json' || 'package-lock.json' }}
             SYNK-appsscript/${{ matrix.bundle == 'experiences' && 'packages/atlas/package-lock.json' || 'package-lock.json' }}
             SYNK-talk/package-lock.json
+      - name: install the pinned manual font tools
+        if: matrix.bundle == 'experiences'
+        run: |
+          font_libs="$RUNNER_TEMP/manual-font-tools"
+          python -m pip install --target "$font_libs" --only-binary=:all: --require-hashes -r /dev/stdin <<'EOF'
+          fonttools==4.63.0 --hash=sha256:58dc6bb86a78d782f00f9190ca02c119cf5bbe2807536e361e18d42019f877d8
+          brotli==1.2.0 --hash=sha256:072e7624b1fc4d601036ab3f4f27942ef772887e876beff0301d261210bca97f
+          EOF
+          export PYTHONPATH="$font_libs${PYTHONPATH:+:$PYTHONPATH}"
+          python -c 'import fontTools, brotli'
+          echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
       - name: install dependencies
         timeout-minutes: 8
         env:
