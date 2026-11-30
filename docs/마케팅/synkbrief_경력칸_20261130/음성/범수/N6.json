@@ -1,0 +1,115 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "그냥 써 달랬을 땐 세 줄 다 안 한 일이 들어갔는데, 이번엔 다 제가 한 말이에요.",
+ "dur": 4.147,
+ "words": [
+  {
+   "text": "그냥",
+   "start": 0.02,
+   "end": 0.221
+  },
+  {
+   "text": "써",
+   "start": 0.261,
+   "end": 0.328
+  },
+  {
+   "text": "달랬을",
+   "start": 0.368,
+   "end": 0.716
+  },
+  {
+   "text": "땐",
+   "start": 0.756,
+   "end": 0.904
+  },
+  {
+   "text": "세",
+   "start": 0.957,
+   "end": 1.038
+  },
+  {
+   "text": "줄",
+   "start": 1.078,
+   "end": 1.185
+  },
+  {
+   "text": "다",
+   "start": 1.225,
+   "end": 1.319
+  },
+  {
+   "text": "안",
+   "start": 1.386,
+   "end": 1.426
+  },
+  {
+   "text": "한",
+   "start": 1.466,
+   "end": 1.547
+  },
+  {
+   "text": "일이",
+   "start": 1.6,
+   "end": 1.681
+  },
+  {
+   "text": "들어갔는데,",
+   "start": 1.721,
+   "end": 2.189
+  },
+  {
+   "text": "이번엔",
+   "start": 2.859,
+   "end": 3.087
+  },
+  {
+   "text": "다",
+   "start": 3.127,
+   "end": 3.207
+  },
+  {
+   "text": "제가",
+   "start": 3.274,
+   "end": 3.475
+  },
+  {
+   "text": "한",
+   "start": 3.515,
+   "end": 3.582
+  },
+  {
+   "text": "말이에요.",
+   "start": 3.622,
+   "end": 4.147
+  }
+ ],
+ "source": {
+  "key": "90b1839255a6fe6f03af686f45486b1a",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 144
+ }
+}

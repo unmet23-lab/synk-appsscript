@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "제 얘기가 아니라, 그냥 카페 얘기를 써 줬어요.",
+ "dur": 2.472,
+ "words": [
+  {
+   "text": "제",
+   "start": 0.02,
+   "end": 0.12
+  },
+  {
+   "text": "얘기가",
+   "start": 0.177,
+   "end": 0.476
+  },
+  {
+   "text": "아니라,",
+   "start": 0.518,
+   "end": 0.732
+  },
+  {
+   "text": "그냥",
+   "start": 1.116,
+   "end": 1.329
+  },
+  {
+   "text": "카페",
+   "start": 1.386,
+   "end": 1.6
+  },
+  {
+   "text": "얘기를",
+   "start": 1.642,
+   "end": 1.856
+  },
+  {
+   "text": "써",
+   "start": 1.898,
+   "end": 1.97
+  },
+  {
+   "text": "줬어요.",
+   "start": 2.012,
+   "end": 2.472
+  }
+ ],
+ "source": {
+  "key": "3899a089fda4b4932b84aad221226745",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 160
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "아침에 혼자 문 열고, 하루 팔십 잔쯤 만들었다고 답했더니,",
+ "dur": 3.361,
+ "words": [
+  {
+   "text": "아침에",
+   "start": 0.02,
+   "end": 0.282
+  },
+  {
+   "text": "혼자",
+   "start": 0.34,
+   "end": 0.53
+  },
+  {
+   "text": "문",
+   "start": 0.588,
+   "end": 0.69
+  },
+  {
+   "text": "열고,",
+   "start": 0.734,
+   "end": 0.967
+  },
+  {
+   "text": "하루",
+   "start": 1.389,
+   "end": 1.535
+  },
+  {
+   "text": "팔십",
+   "start": 1.578,
+   "end": 1.811
+  },
+  {
+   "text": "잔쯤",
+   "start": 1.87,
+   "end": 2.059
+  },
+  {
+   "text": "만들었다고",
+   "start": 2.103,
+   "end": 2.54
+  },
+  {
+   "text": "답했더니,",
+   "start": 2.583,
+   "end": 3.361
+  }
+ ],
+ "source": {
+  "key": "a6565bc461e370849f9dbea23690f61d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 163
+ }
+}

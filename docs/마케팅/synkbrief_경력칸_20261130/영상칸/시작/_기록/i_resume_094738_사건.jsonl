@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a229eb-f649-7121-b8e5-9d0b5e3dfa9a"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll use the imagegen skill to create the photograph, with clear space above and the empty 경력 rows in focus.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":123264,"cached_input_tokens":109824,"cache_write_input_tokens":0,"output_tokens":1397,"reasoning_output_tokens":145}}

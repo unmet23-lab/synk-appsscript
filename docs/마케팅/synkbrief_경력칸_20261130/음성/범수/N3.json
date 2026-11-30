@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "그래서 한 줄 붙였어요. 다섯 번만 물어봐, 내가 말하지 않은 건 쓰지 마.",
+ "dur": 3.73,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.233
+  },
+  {
+   "text": "한",
+   "start": 0.273,
+   "end": 0.34
+  },
+  {
+   "text": "줄",
+   "start": 0.393,
+   "end": 0.446
+  },
+  {
+   "text": "붙였어요.",
+   "start": 0.486,
+   "end": 0.913
+  },
+  {
+   "text": "다섯",
+   "start": 1.246,
+   "end": 1.459
+  },
+  {
+   "text": "번만",
+   "start": 1.513,
+   "end": 1.766
+  },
+  {
+   "text": "물어봐,",
+   "start": 1.806,
+   "end": 2.019
+  },
+  {
+   "text": "내가",
+   "start": 2.393,
+   "end": 2.553
+  },
+  {
+   "text": "말하지",
+   "start": 2.606,
+   "end": 2.886
+  },
+  {
+   "text": "않은",
+   "start": 2.926,
+   "end": 3.059
+  },
+  {
+   "text": "건",
+   "start": 3.099,
+   "end": 3.166
+  },
+  {
+   "text": "쓰지",
+   "start": 3.206,
+   "end": 3.379
+  },
+  {
+   "text": "마.",
+   "start": 3.419,
+   "end": 3.73
+  }
+ ],
+ "source": {
+  "key": "f0f83dc825f65ebb0f504afc07a720cd",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "이력서 경력 칸이 비어서, ChatGPT한테 그냥 써 달랬더니,",
+ "dur": 3.364,
+ "words": [
+  {
+   "text": "이력서",
+   "start": 0.02,
+   "end": 0.3
+  },
+  {
+   "text": "경력",
+   "start": 0.357,
+   "end": 0.637
+  },
+  {
+   "text": "칸이",
+   "start": 0.679,
+   "end": 0.805
+  },
+  {
+   "text": "비어서,",
+   "start": 0.847,
+   "end": 1.156
+  },
+  {
+   "text": "ChatGPT한테",
+   "start": 1.576,
+   "end": 2.179
+  },
+  {
+   "text": "그냥",
+   "start": 2.235,
+   "end": 2.432
+  },
+  {
+   "text": "써",
+   "start": 2.474,
+   "end": 2.544
+  },
+  {
+   "text": "달랬더니,",
+   "start": 2.6,
+   "end": 3.364
+  }
+ ],
+ "source": {
+  "key": "8391f733feb55192b83284aff736de81",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}

@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "그 말 그대로 경력 한 줄이 됐어요. 지각 안 했다는 말까지요.",
+ "dur": 3.3,
+ "words": [
+  {
+   "text": "그",
+   "start": 0.02,
+   "end": 0.099
+  },
+  {
+   "text": "말",
+   "start": 0.139,
+   "end": 0.246
+  },
+  {
+   "text": "그대로",
+   "start": 0.312,
+   "end": 0.592
+  },
+  {
+   "text": "경력",
+   "start": 0.765,
+   "end": 1.044
+  },
+  {
+   "text": "한",
+   "start": 1.084,
+   "end": 1.151
+  },
+  {
+   "text": "줄이",
+   "start": 1.19,
+   "end": 1.31
+  },
+  {
+   "text": "됐어요.",
+   "start": 1.35,
+   "end": 1.683
+  },
+  {
+   "text": "지각",
+   "start": 2.095,
+   "end": 2.335
+  },
+  {
+   "text": "안",
+   "start": 2.375,
+   "end": 2.401
+  },
+  {
+   "text": "했다는",
+   "start": 2.454,
+   "end": 2.707
+  },
+  {
+   "text": "말까지요.",
+   "start": 2.747,
+   "end": 3.3
+  }
+ ],
+ "source": {
+  "key": "963d9b2ceb2a37b786a6f4f4cec9a8d2",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1130,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 142
+ }
+}

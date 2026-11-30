@@ -1,0 +1,14 @@
+{
+  "모델": "B79 이력서 경력 칸 — 첫 칸: 빈 경력 칸 위에서 멈춘 펜과 켜진 휴대폰(제작 절차 daily-omni-20261126). 두 판(o1 · o2)을 굽고 고른다",
+  "공통": "One continuous shot, no cuts. Photorealistic, exactly like the start frame. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the same soft daylight, white desk, paper cup, notebook, navy sleeve, black pen and phone as the start frame to the last frame. The printed resume sheet stays flat and does not move; its printed title and its printed row label stay exactly the same shapes as in the start frame, and the empty boxes stay completely empty: the pen never writes, no ink line, no letters appear. The phone stays face up in the same place with the same soft blurred glow; nothing on its screen becomes readable. Only one hand, with five fingers, the same size and shape the whole time; no second hand. No face, no head and no other person ever comes into the frame. Nothing new appears that is not in the start frame. No new text, no letters, no numbers, no logos, no captions. No flash of light, no speed lines, no cartoon effects, no steam, no smoke. No sound.",
+  "클립": [
+    {
+      "id": "o1",
+      "prompt": "On a white desk in soft daylight, a right hand holds a black pen above a printed resume form with empty boxes, a lit phone lying beside it, from the start frame. ACTION: from 0 to 1.0 s the hand is still, the pen hovering; from 1.0 s to 2.0 s the pen tip lowers toward the first empty row and stops just short, about half a centimetre above the paper, without touching it; from 2.0 s to 3.0 s the pen hesitates there and makes one tiny circle in the air, still not writing; from 3.0 s to the end the hand lifts the pen back up a little and stays still. The sheet, cup, notebook and phone do not move."
+    },
+    {
+      "id": "o2",
+      "prompt": "A printed resume sheet lies on a white desk next to a lit phone; a right hand in a navy sleeve holds a pen over the empty boxes, as in the start frame. ACTION: from 0 to 0.8 s everything is still; from 0.8 s to 1.8 s the pen drifts down over the empty rows and pauses above the paper, not touching it; from 1.8 s to 3.0 s the pen tip taps the air twice above the first empty box without making any mark; from 3.0 s to the end the fingers loosen and the pen tilts slightly back, hovering still. Nothing else on the desk moves."
+    }
+  ]
+}
