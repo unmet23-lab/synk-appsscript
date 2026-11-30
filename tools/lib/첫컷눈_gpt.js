@@ -23,7 +23,9 @@ const { GPT검수 } = require('./GPT검수모델.js');
   if (fs.existsSync(연결판)) 그림들.unshift(연결판);
   const 답파일 = path.join(os.tmpdir(), `synk-firstcut-gpt-${process.pid}-${Date.now()}.md`);
   const r = await GPT묻기({ 그림들, 글, 답파일, 시간: 15 * 60 * 1000 });
-  fs.rmSync(답파일, { force: true });
+  // Windows에서는 답을 쓴 직후 백신이나 남은 codex가 파일을 잡고 있어 지우기가 EPERM으로 실패할 수 있다.
+  // 이미 받은 답을 버리지 않도록 지우기 실패는 넘긴다(11-30 첫 컷 판정이 이 오류로 한 번 사라졌다).
+  try { fs.rmSync(답파일, { force: true }); } catch { /* 임시 파일은 남아도 된다 */ }
   if (r.결과 !== '받음') {
     process.stderr.write(`[첫컷눈] GPT 막힘(${r.꼴}): ${r.첫줄}\n`);
     process.exit(r.꼴 === '계정 없음' ? 3 : 1);
