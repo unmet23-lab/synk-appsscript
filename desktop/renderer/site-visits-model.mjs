@@ -11,8 +11,48 @@ export const SUPPORTED_SUMMARY = 1;
 const STOP_DAYS = 3; // 마지막 방문 기록이 이보다 오래면 결론에서 「끊겼다」를 먼저 말한다
 const STALE_DAYS = 2; // 요약이 이보다 오래면 결론 앞에 그것을 말한다
 const DAY = 864e5;
-const BEFORE = new Set(['측정 전', '등록 전', '권한 기다림']);
-const PAGE_NAMES = { '/': '홈', '/lab/': 'LAB', '/shift/': 'SHIFT', '/pulse/': 'PULSE', '/path/': 'PATH', '/atlas/': '아틀라스', '/founder/': '창업자', '/mn/': '몽골어 홈', '/en/': '영어 홈' };
+const BEFORE = new Set(['측정 전', '등록 전', '앱에서 등록 확인 전', '권한 기다림']);
+const PAGE_NAMES = { '/': '홈', '/lab/': 'LAB', '/shift/': 'SHIFT', '/pulse/': 'PULSE', '/path/': 'PATH', '/atlas/': '아틀라스', '/founder/': '창업자', '/korean/': '한국어', '/classroom/': '교실', '/study-abroad/': '유학', '/job/': '취업', '/studio/': '광고 스튜디오', '/community/': '커뮤니티', '/ai/': 'AI 강의', '/mn/': '몽골어 홈', '/en/': '영어 홈' };
+const DROP_NAMES = { 고정판: '고정 판', 판: '고정 판', 들어온곳: '들어온 곳', 첫쪽: '처음 연 쪽', 다시연쪽: '다시 연 쪽', 세는쪽: '세는 쪽', 안세는쪽: '안 세는 쪽' };
+const SCOPE_DESC = {
+  '공개본 확인': '공개본에서 세는 쪽 범위를 확인했습니다.',
+  '마지막 확인본 사용': '공개본을 지금 확인하지 못해 마지막 확인본 범위를 썼습니다.',
+  '동봉 목록 사용': '공개본을 확인하지 못해 동봉 목록 범위를 썼습니다.',
+  '사용 가능한 범위 없음': '사용 가능한 측정 범위가 없습니다.'
+};
+function formatDrop(v) {
+  const raw = v?.버림까닭;
+  let detail = '', sum = 0;
+  if (typeof raw === 'string') detail = clean(raw, 120);
+  else if (Array.isArray(raw)) {
+    detail = [...raw].sort((a, b) => (isCount(b?.수) ? b.수 : 0) - (isCount(a?.수) ? a.수 : 0)).map(x => {
+      if (typeof x === 'string') return clean(x, 40);
+      if (!x || typeof x !== 'object' || x.수 === 0) return '';
+      const k = clean(String(x.이름 ?? x.까닭 ?? ''), 30), lb = DROP_NAMES[k] || k;
+      if (!lb) return '';
+      if (isCount(x.수)) { sum += x.수; return `${lb} ${num(x.수)}줄`; }
+      return lb;
+    }).filter(Boolean).join(', ');
+  } else if (raw && typeof raw === 'object') {
+    detail = Object.entries(raw).sort((a, b) => (isCount(b[1]) ? b[1] : 0) - (isCount(a[1]) ? a[1] : 0)).map(([k, val]) => {
+      if (!val) return '';
+      const key = clean(String(k), 30), lb = DROP_NAMES[key] || key;
+      if (!lb) return '';
+      if (isCount(val)) { sum += val; return `${lb} ${num(val)}줄`; }
+      return typeof val === 'string' ? `${lb} ${clean(val, 40)}` : lb;
+    }).filter(Boolean).join(', ');
+  }
+  const total = isCount(v?.버림) && v.버림 > 0 ? v.버림 : sum;
+  if (detail) return `기준에 맞지 않는 기록${total ? ` ${num(total)}줄` : ''}(${detail})은 버렸습니다.`;
+  return total ? `목록에 없는 값이 든 기록 ${num(total)}줄은 버렸습니다.` : '';
+}
+function scopeRowOf(s) {
+  const sc = s?.범위 || s?.방문?.범위;
+  const st = sc?.상태 ? clean(String(sc.상태), 40) : '';
+  if (!st) return null;
+  const why = sc?.까닭 ? clean(String(sc.까닭), 120) : '';
+  return ['row', '측정 범위', [SCOPE_DESC[st] || `측정 범위 상태는 ${st}입니다.`, why].filter(Boolean).join(' '), st, ''];
+}
 
 const num = n => Number(n || 0).toLocaleString('ko-KR');
 const pct = r => (r == null || !Number.isFinite(r) ? null : `${Math.round(r * 100)}%`);
@@ -61,7 +101,13 @@ const LIMIT_FROM = '4초 안에 떠난 방문, 개인정보 신호(GPC)를 켠 �
 
 function fromRow(s) {
   const v = s.방문, nm = '어디서 왔나';
-  if (!ready(v)) return notReadyRow('from', nm, v, '방문 기록을 아직 읽지 못했습니다.', '사이트 전체 방문 기록을 켠 날부터 들어온 곳을 셉니다. 그 앞에는 홈 첫 화면에서 고른 사업만 셌습니다.');
+  const scopeItem = scopeRowOf(s), dropNote = formatDrop(v);
+  if (!ready(v)) {
+    const r = notReadyRow('from', nm, v, '방문 기록을 아직 읽지 못했습니다.', '사이트 전체 방문 기록을 켠 날부터 들어온 곳을 셉니다. 그 앞에는 홈 첫 화면에서 고른 사업만 셌습니다.');
+    if (scopeItem) r.more.unshift(scopeItem);
+    if (dropNote) r.more.push(['note', dropNote]);
+    return r;
+  }
   need(v.사람);
   const groups = [...(v.갈래 || [])].sort((a, b) => b.수 - a.수);
   const more = [];
@@ -74,7 +120,8 @@ function fromRow(s) {
   if (ready(s.목적) && s.목적.고른칸?.length) more.push(['row', '홈에서 고른 사업', list(s.목적.고른칸, x => `${clean(x.이름, 30).replace(/ · .*$/, '')} ${num(x.수)}`), `${num(s.목적.고른방문)}번`, '']);
   const notes = [LIMIT_FROM, '「지난 7일」은 엿새와 오늘 모은 시각까지이고, 「그 앞 7일」도 같은 길이로 셉니다. 날마다 막대의 마지막 칸(오늘)은 하루가 덜 찼습니다.'];
   if (v.다시연쪽) notes.push(`새로 고침이나 뒤로 가기로 다시 연 ${num(v.다시연쪽)}번은 사람 방문에서 뺐습니다.`);
-  if (v.버림) notes.push(`목록에 없는 값이 든 기록 ${num(v.버림)}줄은 버렸습니다.`);
+  if (scopeItem) more.push(scopeItem);
+  if (dropNote) notes.push(dropNote);
   if (v.까닭) notes.push(clean(v.까닭, 120));
   more.push(['note', notes.join(' ')]);
   return { key: 'from', nm, mid: list(groups, g => `${g.이름} ${num(g.수)}`), val: `${num(v.사람)}번`, when: v.앞사람 != null ? `그 앞 7일 ${num(v.앞사람)}번` : '', more };
@@ -126,17 +173,26 @@ function actsRow(s) {
 function searchRow(s) {
   const g = s.검색?.구글, n = s.검색?.네이버, nm = '검색에 나오나';
   const naverDone = n?.상태 === '등록됨';
-  const naverRow = ['row', '네이버', naverDone ? '등록돼 있습니다. 노출 숫자는 네이버가 내보내지 않아 재지 않습니다.' : '서치어드바이저에 등록하면 등록 상태가 보입니다. 숫자는 네이버가 내보내지 않습니다.', naverDone ? '등록됨' : '등록 전', ''];
+  const gai = s.검색?.구글AI;
+  const gaiStart = gai?.시작 ? (dateOnly(gai.시작) || clean(String(gai.시작), 20)) : '';
+  const gaiEnd = gai?.끝 ? (dateOnly(gai.끝) || clean(String(gai.끝), 20)) : '';
+  const gaiChecked = gai?.확인일 ? (dateOnly(gai.확인일) || clean(String(gai.확인일), 20)) : '';
+  const gaiSpan = gaiStart && gaiEnd ? `${gaiStart}부터 ${gaiEnd}까지` : gaiStart || gaiEnd;
+  const gaiRow = gai && (gai.상태 == null || ready(gai)) && isCount(gai.노출) && gaiSpan && gaiChecked
+    ? ['row', '구글 AI', ['구글 웹 텍스트 기반 생성형 AI 노출', gaiSpan, `확인일 ${gaiChecked}`].join(' · '), `${num(gai.노출)}번 보임`, '']
+    : null;
+  const naverRow = ['row', '네이버', naverDone ? '등록돼 있습니다.' : '앱에서 등록을 확인하면 등록 상태가 보입니다.', naverDone ? '등록됨' : '앱에서 등록 확인 전', ''];
   if (!ready(g)) {
-    const r = notReadyRow('search', nm, g, '구글 서치콘솔을 아직 읽지 못했습니다.', '구글은 읽기 전용 계정을 이으면 보입니다. 네이버는 서치어드바이저에 등록한 뒤 등록 상태만 보입니다.');
-    r.more.unshift(naverRow);
+    const r = notReadyRow('search', nm, g, '구글 서치콘솔을 아직 읽지 못했습니다.', '구글은 읽기 전용 계정을 이으면 보입니다. 네이버는 앱에서 등록을 확인하면 등록 상태가 보입니다.');
+    r.more.unshift(...[gaiRow, naverRow].filter(Boolean));
     return r;
   }
   need(g.노출, g.클릭);
   const words = g.검색어 || [], pages = g.쪽 || [];
-  const more = [['say', `${words[0] ? `구글에서 가장 많이 보인 검색어는 「${clean(words[0].말, 40)}」입니다.` : '구글에서 많이 보인 검색어는 아직 없습니다.'} 네이버는 ${naverDone ? '등록돼 있습니다' : '아직 등록 전입니다'}.`]];
+  const more = [['say', `${words[0] ? `구글에서 가장 많이 보인 검색어는 「${clean(words[0].말, 40)}」입니다.` : '구글에서 많이 보인 검색어는 아직 없습니다.'} 네이버는 ${naverDone ? '등록돼 있습니다' : '앱에서 등록 확인 전입니다'}.`]];
   if (words.length) more.push(['row', '많이 보인 검색어', list(words, x => `${clean(x.말, 40)} ${num(x.노출)}`), '', '']);
   if (pages.length) more.push(['row', '많이 보인 쪽', list(pages, x => `${pageName(x.쪽)} ${num(x.노출)}`), '', '']);
+  if (gaiRow) more.push(gaiRow);
   more.push(naverRow);
   const span = dateOnly(g.시작) && dateOnly(g.끝) ? ` ${dateOnly(g.시작)}부터 ${dateOnly(g.끝)}까지입니다.` : '';
   more.push(['note', `검색 숫자는 2~3일 늦게 들어옵니다.${span}${g.낡음 && g.까닭 ? ` ${clean(g.까닭, 120)}` : ''}`]);
@@ -170,6 +226,63 @@ function aiRow(s) {
   return { key: 'ai', nm, mid, val: asked ? `${num(web.언급)}번 나옴` : '못 물음', when: prevWhen, more };
 }
 
+function funnelRow(s) {
+  const f = s && s.영업;
+  if (!f) {
+    return { key: 'funnel', nm: '채널별 문의·상담·계약', val: '미연결', mid: '', when: '', unread: 1, more: [['note', '영업 원천이 연결되지 않았습니다.']] };
+  }
+  const more = [];
+  const ok = f.상태 === '됨';
+  const srcTxt = f.일부원천 ? '일부 원천' : '전체 원천';
+  const scopeTxt = f.집계범위 === '일부' ? '기간 일부' : '기간 전체';
+  const part = (nm, v, u) => v === null
+    ? (u > 0 ? `${nm} 미확인 ${num(u)}건` : `${nm} 미확인`)
+    : (u > 0 ? `${nm} 확인 ${num(v)}건(미확인 ${num(u)}건)` : `${nm} ${num(v)}건`);
+
+  if (ok) {
+    for (const c of f.채널별) {
+      if (!c || typeof c.채널 !== 'string' || clean(c.채널, 40) !== c.채널 || !c.채널.trim()) {
+        throw new Error('손상된 채널명');
+      }
+      const sub = `${part('상담', c.상담, c.상담미확인)} · ${part('계약', c.계약, c.계약미확인)}`;
+      if (c.채널.length > 10 || sub.length > 22) {
+        more.push(['say', `${c.채널} · 확인 ${num(c.문의)}건`], ['note', `문의 확인 ${num(c.문의)}건 · ${sub}`]);
+      } else {
+        more.push(['row', c.채널, sub, `확인 ${num(c.문의)}건`, '']);
+      }
+    }
+    if (!f.채널별.length) more.push(['note', '확인된 영업 문의가 없습니다.']);
+    if (f.용도확인대기 > 0) more.push(['note', `용도 확인 대기 ${num(f.용도확인대기)}건은 영업 합계에서 제외되었습니다.`]);
+    const formTxt = f.양식상태 === '됨'
+      ? `양식 연결됨${f.양식수집시각 ? `(${stamp(f.양식수집시각)} 수집)` : ''}`
+      : f.양식상태 === '못 읽음' ? '양식 못 읽음' : '양식 미연결';
+    const directTxt = { 전체: '직접접수 전체', 일부: '직접접수 일부', 미연결: '직접접수 미연결', '범위 밖': '직접접수 보관 범위 밖' }[f.직접접수기간];
+    if (f.시작 && f.끝) more.push(['note', `${f.기준} ${dateOnly(f.시작)} ~ ${dateOnly(f.끝)}${f.확인시각 ? ` · 확인 ${stamp(f.확인시각)}` : ''}`]);
+    else if (f.확인시각) more.push(['note', `확인 ${stamp(f.확인시각)}`]);
+    more.push(
+      ['note', `${srcTxt} · ${scopeTxt} · ${formTxt} · ${directTxt}`],
+      ['note', `직접접수 최근 ${num(f.직접접수보관일)}일 보관 · 미등록 메일 등 외부 연락 미포함`]
+    );
+  } else if (f.상태 === '권한 필요') {
+    more.push(['say', '같은 관리 계정의 Workspace 연결이 필요합니다.']);
+  } else if (f.상태 === '못 읽음') {
+    more.push(['say', '영업 원천을 읽지 못했습니다.']);
+  } else {
+    more.push(['say', '영업 원천이 연결되지 않았습니다.']);
+  }
+
+  const total = ok ? f.채널별.reduce((a, c) => a + c.문의, 0) : null;
+  return {
+    key: 'funnel',
+    nm: '채널별 문의·상담·계약',
+    val: ok ? `확인 ${num(total)}건` : (f.상태 || '미연결'),
+    mid: ok ? `${srcTxt} · ${scopeTxt}` : '',
+    when: '',
+    ...(ok ? {} : { unread: 1 }),
+    more
+  };
+}
+
 /** 결론 두 마디(say와 흐린 then) */
 function conclusion(s, now) {
   const v = s.방문, a = s.행동, g = s.검색?.구글, ai = s.AI;
@@ -198,7 +311,7 @@ function conclusion(s, now) {
   const actsRead = ready(a) && isCount(a.문의?.합) && isCount(a.앱받기?.합);
   const actsMissing = actsRead ? '' : { before: '아직 세기 전입니다', wait: '읽을 권한을 기다리는 중입니다', unread: '아직 읽지 못했습니다' }[ready(a) ? 'unread' : notYet(a?.상태)];
   const say = actsMissing ? `지난 7일 동안 사람이 ${num(v.사람)}번 들어왔고, 문의와 앱 받기 숫자는 ${actsMissing}.`
-    : acts.length ? `지난 7일 동안 사람이 ${num(v.사람)}번 들어왔고, ${acts.join(', ')} 눌렀습니다.` : `지난 7일 동안 사람이 ${num(v.사람)}번 들어왔고, 문의와 앱 받기는 아직 없습니다.`;
+    : acts.length ? `지난 7일 동안 사람이 ${num(v.사람)}번 들어왔고, ${acts.join(', ')} 눌렀습니다.` : `지난 7일 동안 사람이 ${num(v.사람)}번 들어왔고, 문의와 앱 받기 버튼은 눌리지 않았습니다.`;
   const quiet = (v.갈래 || []).filter(x => (x.이름 === '검색' || x.이름 === 'AI 답변') && x.수 === 0).length === 2;
   const top = (v.들어온곳 || [])[0];
   const then = v.까닭 ? clean(v.까닭, 120) : quiet ? '검색과 AI 답변으로는 아직 거의 오지 않습니다.' : top ? `${josa(clean(top.이름, 20), ['에서', '에서'])} 가장 많이 왔습니다.` : '';
@@ -236,6 +349,7 @@ export function siteVisitsView(result, now = Date.now()) {
     safeRow(fromRow, 'from', '어디서 왔나', s), safeRow(pagesRow, 'pages', '어디를 봤나', s), safeRow(actsRow, 'acts', '문의와 앱 받기', s),
     safeRow(searchRow, 'search', '검색에 나오나', s), safeRow(aiRow, 'ai', 'AI에게 물으면', s),
   ];
+  { const r = s?.영업 ? safeRow(funnelRow, 'funnel', '채널별 문의·상담·계약', s) : null; if (r) rows.push(r); }
   const first = rows.find(r => !r.unread);
   if (first) first.now = 1;
   const counted = Array.isArray(s.세는쪽) ? s.세는쪽.length : 0, notCounted = Array.isArray(s.안세는쪽) ? s.안세는쪽.length : 0;

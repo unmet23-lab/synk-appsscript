@@ -181,7 +181,7 @@ test('the conclusion tells waiting, not yet counted and unreadable apart, and ne
   const zero = summary();
   zero.행동.문의 = { 합: 0, 나눔: [] };
   zero.행동.앱받기 = { 합: 0, 나눔: [] };
-  assert.equal(siteVisitsView(ok(zero), NOW).say, '지난 7일 동안 사람이 12번 들어왔고, 문의와 앱 받기는 아직 없습니다.', 'zero is said only when the section was read');
+  assert.equal(siteVisitsView(ok(zero), NOW).say, '지난 7일 동안 사람이 12번 들어왔고, 문의와 앱 받기 버튼은 눌리지 않았습니다.', 'zero is said only when the section was read');
 });
 
 // 11-17 Fable 설계 검토 P2-5: 요약에서 온 글은 글자로만 — 모델은 HTML을 만들지 않고, 보이지 않는 글자와 긴 글을 걸러 둔다
@@ -378,4 +378,41 @@ test('particles follow the word, the top source is said as a share of the total,
   assert.equal(siteVisitsView(ok(acts), NOW).rows[2].more[0][1], '문의 3번 가운데 2번은 검색으로 들어온 방문에서, 앱 받기 2번은 모두 SNS로 들어온 방문에서 눌렀습니다.');
   const words = texts(siteVisitsView(ok(summary()), NOW)).join(' ');
   assert.doesNotMatch(words, /5개 넘게/, 'the rule is "5 or more" everywhere');
+});
+
+test('shows a confirmed contract and unknown stages for the selected inquiry cohort', () => {
+  const sale = {상태:'됨',기준:'접수일',시작:'2026-11-01',끝:'2026-11-30',확인시각:'2026-11-30T04:00:00Z',
+    양식상태:'됨',양식수집시각:'2026-11-30T03:58:00Z',직접접수연결:true,직접접수보관일:90,직접접수기간:'전체',직접접수보존경계일:'2026-09-01',일부원천:false,집계범위:'전체',
+    채널별:[{채널:'인스타그램',문의:3,상담:null,상담미확인:3,계약:1,계약미확인:1}]};
+  const view = siteVisitsView(ok(summary({영업:sale})), NOW);
+  const funnel = view.rows.find(r=>r.key==='funnel');
+  assert.equal(view.rows.length,6);
+  assert.match(JSON.stringify(funnel.more),/인스타그램/);
+  assert.doesNotMatch(funnel.mid,/일부 범위|일부 원천/, 'both inquiry sources are available');
+  assert.match(JSON.stringify(funnel.more),/미확인/);
+  assert.match(JSON.stringify(funnel.more),/계약/);
+  const waiting = siteVisitsView(ok(summary({영업:{상태:'권한 필요'}})), NOW).rows.find(r=>r.key==='funnel');
+  assert.doesNotMatch(waiting.val,/0건/);
+  assert.match(JSON.stringify(waiting),/권한|관리자/);
+});
+test('official Google AI impressions stay readable when the general search report is unavailable', () => {
+  const view=siteVisitsView(ok(summary({검색:{구글:{상태:'못 읽음'},네이버:{상태:'등록 전'},
+    구글AI:{시작:'2026-11-01',끝:'2026-11-28',확인일:'2026-11-30',노출:81}}})),NOW);
+  const row=view.rows.find(r=>r.key==='search');
+  assert.match(JSON.stringify(row.more),/81/);
+  assert.match(JSON.stringify(row.more),/생성형 AI/);
+});
+
+test('keeps unclassified receipts out of confirmed counts and labels incomplete coverage', () => {
+  const base = {상태:'됨', 기준:'접수일', 시작:'2026-11-01', 끝:'2026-11-30', 확인시각:'2026-11-30T04:00:00Z',
+    양식상태:'됨', 양식수집시각:'2026-11-30T03:58:00Z', 직접접수연결:false, 직접접수보관일:90,
+    직접접수기간:'미연결', 직접접수보존경계일:'2026-09-01', 일부원천:true, 집계범위:'일부', 채널별:[], 용도확인대기:7};
+  const get = sale => siteVisitsView(ok(summary({영업:sale})), NOW).rows.find(r => r.key === 'funnel');
+  const partial = get(base);
+  assert.doesNotMatch(partial.val, /7/);
+  assert.match(JSON.stringify(partial), /7건/);
+  assert.match(JSON.stringify(partial), /일부|미연결/);
+  assert.doesNotMatch(JSON.stringify(partial), /기간 내 접수된 문의가 없습니다/);
+  assert.ok(get({상태:'권한 필요'}).unread);
+  assert.ok(get({상태:'됨'}).unread);
 });

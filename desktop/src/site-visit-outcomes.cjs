@@ -32,6 +32,7 @@ function normalizedFunnel(data, start, end) {
       !['전체','일부','범위 밖','미연결'].includes(data.직접접수기간) || !dateOnly(data.직접접수보존경계일) ||
       typeof data.일부원천 !== 'boolean' || (data.양식수집시각 !== null && (typeof data.양식수집시각 !== 'string' ||
       !Number.isFinite(Date.parse(data.양식수집시각))))) throw Error('INVALID_COVERAGE');
+  if (Object.hasOwn(data, '용도확인대기') && !count(data.용도확인대기)) throw Error('INVALID_PENDING');
   const seen = new Set();
   const rows = data.채널별.map(row => {
     if (!CHANNELS.has(row?.채널) || seen.has(row.채널) || !count(row.문의)) throw Error('INVALID_CHANNEL');
@@ -47,6 +48,7 @@ function normalizedFunnel(data, start, end) {
     return result;
   });
   return { 상태: '됨', 시작: start, 끝: end, 기준: '접수일', 확인시각: new Date(data.확인시각).toISOString(), 채널별: rows,
+    ...(Object.hasOwn(data, '용도확인대기') ? { 용도확인대기: data.용도확인대기 } : {}),
     양식상태: data.양식상태, 양식수집시각: data.양식수집시각 && new Date(data.양식수집시각).toISOString(),
     직접접수연결: data.직접접수연결, 직접접수보관일: 90, 직접접수기간: data.직접접수기간,
     직접접수보존경계일: data.직접접수보존경계일, 집계범위: data.집계범위, 일부원천: data.일부원천 };

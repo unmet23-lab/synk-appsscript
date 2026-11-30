@@ -90,3 +90,15 @@ test('returns the actual period coverage and rejects a corrupt coverage boundary
   assert.throws(()=>normalizedFunnel({...partial,직접접수보존경계일:'2026-09-31'},start,end));
   assert.throws(()=>normalizedFunnel({...partial,집계범위:'확인 불가'},start,end));
 });
+
+test('validates optional pending purpose counts without inventing historical values', () => {
+  assert.equal(Object.hasOwn(normalizedFunnel(packet(), start, end), '용도확인대기'), false);
+  for (const value of [0, 2]) {
+    const result = normalizedFunnel({...packet(), 용도확인대기: value}, start, end);
+    assert.equal(result.용도확인대기, value);
+    assert.deepEqual(result.채널별, [row]);
+  }
+  for (const value of [-1, 0.5, '1', null, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => normalizedFunnel({...packet(), 용도확인대기: value}, start, end), /INVALID_PENDING/);
+  }
+});
