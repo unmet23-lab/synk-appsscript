@@ -1034,23 +1034,32 @@ test('뜻 확인 · 묻는 칸과 지시문(설계 1 · 2 · 4 · 8, 설계 검�
   assert.equal(rd.meaningBatches(A,()=>7000).length,4,'기본 상한은 1만 2천 자다');
 });
 
-test('뜻 확인 · 답 읽기(설계 5 · 6, 설계 검토 7): 물은 칸마다 판정을 받는다. stronger, 빠진 칸, 엇갈린 판정은 그 쪽을 되돌리고, 묻지 않은 판정은 버린다', () => {
+test('뜻 확인 · 답 읽기(설계 5 · 6, 설계 검토 7, 뜻 확인 둘째 설계 검토 4): 물은 칸마다 판정을 받는다. stronger는 걸린 칸, 빠진 칸과 엇갈린 판정은 쪽째 되돌릴 쪽이고, 묻지 않은 판정은 버린다', () => {
   const asks=[{part:'승',unit:'lead'},{part:'승',unit:'end'},{part:'결',unit:'head'}];
   const V=(...units)=>({units:units.map(([part,unit,verdict])=>({part,unit,verdict}))});
+  // 뜻 확인 둘째: 돌려주는 꼴은 {cells(걸린 칸 「쪽|칸」), pages(쪽째 되돌릴 쪽)}다
+  const got=a=>{const v=rd.meaningVerdict(a,asks);return v&&{cells:[...v.cells],pages:[...v.pages]};};
   for(const bad of [null,{},{units:'same'},'same'])assert.equal(rd.meaningVerdict(bad,asks),null,'꼴에 안 맞는 답은 답을 못 받은 것');
   const all=[['승','lead','same'],['승','end','same'],['결','head','same']];
-  assert.deepEqual([...rd.meaningVerdict(V(...all),asks)],[]);
-  assert.deepEqual([...rd.meaningVerdict(V(...all,['기','head','stronger'],['결','tables','stronger']),asks)],[],'묻지 않은 쪽과 칸의 판정은 버린다');
-  assert.deepEqual([...rd.meaningVerdict(V(['승','lead','same'],['승','end','stronger'],['결','head','same']),asks)],['승']);
-  assert.deepEqual([...rd.meaningVerdict(V(['승','lead','same'],['승','end','same']),asks)],['결'],'물은 칸이 빠지면 그 쪽을 되돌린다');
-  assert.deepEqual([...rd.meaningVerdict(V(...all,['결','head','stronger']),asks)],['결'],'같은 칸의 판정이 엇갈리면 되돌린다');
-  assert.deepEqual([...rd.meaningVerdict(V(...all,['결','head','same']),asks)],[],'같은 판정 둘은 엇갈림이 아니다');
+  assert.deepEqual(got(V(...all)),{cells:[],pages:[]});
+  assert.deepEqual(got(V(...all,['기','head','stronger'],['결','tables','stronger'])),{cells:[],pages:[]},'묻지 않은 쪽과 칸의 판정은 버린다');
+  assert.deepEqual(got(V(['승','lead','same'],['승','end','stronger'],['결','head','same'])),{cells:['승|end'],pages:[]},'stronger는 그 칸만 걸린다');
+  assert.deepEqual(got(V(['승','lead','stronger'],['승','end','stronger'],['결','head','same'],['승','end','stronger'])),{cells:['승|lead','승|end'],pages:[]},'같은 stronger 둘은 엇갈림이 아니다');
+  assert.deepEqual(got(V(['승','lead','same'],['승','end','same'])),{cells:[],pages:['결']},'물은 칸이 빠지면 그 쪽을 쪽째 되돌린다');
+  assert.deepEqual(got(V(...all,['결','head','stronger'])),{cells:[],pages:['결']},'같은 칸의 판정이 엇갈리면 쪽째 되돌린다');
+  assert.deepEqual(got(V(...all,['결','head','same'])),{cells:[],pages:[]},'같은 판정 둘은 엇갈림이 아니다');
+  assert.deepEqual(got(V(['승','lead','same'],['승','end','weaker'],['결','head','same'])),{cells:[],pages:['승']},'모르는 판정은 엇갈림으로 본다');
+  // 쪽째 되돌릴 쪽의 칸은 걸린 칸에 두지 않는다
+  assert.deepEqual(got(V(['승','lead','stronger'],['결','head','same'])),{cells:[],pages:['승']});
+  // 제출본의 쪽은 번호다. 칸 이름은 「번호|칸」이다
+  assert.deepEqual([...rd.meaningVerdict(V([2,'head','stronger']),[{part:2,unit:'head'}]).cells],['2|head']);
   // 빈 목록은 「문제없음」이 아니다. 물은 칸의 판정을 하나도 받지 못한 답은 답을 못 받은 것이다(v2r GA11)
   assert.equal(rd.meaningVerdict({units:[]},asks),null,'빈 목록은 답을 못 받은 것');
   assert.equal(rd.meaningVerdict(V(['기','head','stronger'],['결','tables','same']),asks),null,'묻지 않은 칸의 판정만 있는 답도 답을 못 받은 것');
   // 기록: 뜻 확인을 했을 때만 meaning을 싣는다. 검수 지시문도 다시 읽힌다고 말한다
-  assert.deepEqual([rd.report({now:NOW,meaning:{asked:3,held:1}}).meaning,'meaning' in rd.report({now:NOW})],[{asked:3,held:1},false]);
-  assert.match(rd.qaPrompt({flaws:[],pages:[],body:[],use:'summary'}),/근거 글이 예정, 협의, 목표로 쓴 일을 끝난 일이나 확정으로 쓰지 않는다\. 고친 글은 다시 읽혀 더 세진 쪽이 통째로 되돌려진다\./);
+  const M={asked:3,held:1,cells:2,reasked:1};
+  assert.deepEqual([rd.report({now:NOW,meaning:M}).meaning,'meaning' in rd.report({now:NOW})],[M,false]);
+  assert.match(rd.qaPrompt({flaws:[],pages:[],body:[],use:'summary'}),/근거 글이 예정, 협의, 목표로 쓴 일을 끝난 일이나 확정으로 쓰지 않는다\. 고친 글은 다시 읽혀 더 세진 칸은 되돌려진다\. 그 칸과 함께 고친 글이 맞지 않으면 쪽이 통째로 되돌려진다\./);
 });
 
 /* 뜻 확인 차례의 끝에서 끝 시험: 지어낸 계획서 한 편(달빛찬방)을 읽고 짓는다. 검수 차례와 뜻 확인 차례의 답은 시험이 정한다 */
@@ -1079,6 +1088,8 @@ const relead=(text,quote)=>(p,C)=>({...p,lead:text,cites:[...p.cites.filter(c=>c
 // 승 쪽의 협의를 맺음으로, 결 쪽의 첫 줄을 같은 숫자로 다시 쓴 검수 답
 const twoLeads=qaEdit({승:relead('지역 업체와 납품 계약을 맺었습니다.','지역 업체와 납품 계약을'),결:relead('본전은 구독자 880명입니다.','구독자가 880명이면 본전입니다')});
 const RAW_SEUNG='지역 업체와 납품 계약을 협의하고 있습니다.',RAW_GYEOL='구독자가 880명이면 본전입니다.';
+// 뜻 확인 기록(설계 「뜻 확인 둘째」 8): 첫 물음에 물은 칸 수, 쪽째 되돌린 쪽 수, 칸만 되돌리고 남은 칸 수, 다시 물은 칸 수
+const M=(asked,held,cells=0,reasked=0)=>({asked,held,cells,reasked});
 // plan과 pagesOf(짓기 답의 쪽들)는 시험마다 바꿀 수 있다. 기본은 달빛찬방이다
 async function meaningSetup(plan=MEANING_PLAN,pagesOf=meaningPages){
   const s=await setup(plan);
@@ -1112,27 +1123,30 @@ test('뜻 확인 · GA6 끝에서 끝: 검수가 「협의하고 있습니다」
   // 승 쪽의 큰 줄이 이름표로 남아 둘째 검수 차례가 돈 뒤에 뜻 확인 차례가 한 번 돈다. 진행 표시의 이름은 「읽기 검수」 그대로다(설계 검토 13)
   assert.deepEqual([held.log,held.progress.at(-1)],[['compose','qa','qa','meaning'],{part:1,total:1,title:'읽기 검수'}]);
   assert.deepEqual([seung.lead,seung.cites.find(c=>c.field==='lead').quote],[RAW_SEUNG,'지역 업체와 납품 계약을 협의하고 있습니다']);
-  assert.deepEqual([held.rec.kind,held.added,held.rec.reading.meaning],['compose',1,{asked:1,held:1}],'모든 쪽이 돌아가 검수 전 판을 따로 남기지 않는다');
+  // 뜻 확인 둘째: 걸린 칸(승 첫 줄)만 덮는다. 그 쪽에 다른 고침이 없어 다시 묻지 않고, 쪽째 되돌린 쪽도 없다
+  assert.deepEqual([held.rec.kind,held.added,held.rec.reading.meaning],['compose',1,M(1,0,1,0)],'모든 쪽이 검수 전 글이라 검수 전 판을 따로 남기지 않는다');
   // 건넨 것: 고친 글과 그 쪽 인용의 원문 문장. 계획서의 다른 문단은 없다
   const data=JSON.parse(held.prompts[0].split('\n').find(l=>l.startsWith('자료: ')).slice('자료: '.length));
   assert.deepEqual([askedOf(held.prompts[0]),data[0].after,data[0].sources.includes(RAW_SEUNG)],[[{part:'승',unit:'lead'}],{lead:'지역 업체와 납품 계약을 체결했습니다.'},true]);
   assert.doesNotMatch(held.prompts[0],/한 명당 한 달에/);
   const kept=await s.compose(3,{qa:[signed]});
-  assert.deepEqual([kept.c.pages[2].lead,kept.rec.kind,kept.added,kept.rec.reading.meaning],['지역 업체와 납품 계약을 체결했습니다.','polish',2,{asked:1,held:0}]);
+  assert.deepEqual([kept.c.pages[2].lead,kept.rec.kind,kept.added,kept.rec.reading.meaning],['지역 업체와 납품 계약을 체결했습니다.','polish',2,M(1,0)]);
 });
 
-test('뜻 확인 · 설계 검토 1 · 2: 끝 줄의 숫자를 큰 숫자로 옮긴 고침에서 한 칸만 stronger여도 쪽째 돌아가 숫자가 한 번만 남고 뺀 숫자가 없다', async () => {
+test('뜻 확인 · 설계 검토 1 · 2: 끝 줄의 숫자를 큰 숫자로 옮긴 고침에서 큰 숫자만 stronger여도 숫자가 한 번만 남고 뺀 숫자가 없다', async () => {
   const s=await meaningSetup();
   const moved=qaEdit({승:(p,C)=>({...p,end:'구독자는 214명입니다.',nums:[num('81%','재구독률')],
     cites:[...p.cites.filter(c=>c.field!=='end'),C('end','구독자는 214명이고'),C('nums.0','재구독률은 81%입니다')]})});
   // 고친 판은 받는다. 81%는 큰 숫자로 옮겨 판에 남는다
   const ok=await s.compose(2,{qa:[moved]});
-  assert.deepEqual([ok.c.pages[2].end,ok.c.pages[2].nums.map(x=>x.value),ok.c.reading.cut,ok.rec.reading.meaning],['구독자는 214명입니다.',['81%'],0,{asked:2,held:0}]);
+  assert.deepEqual([ok.c.pages[2].end,ok.c.pages[2].nums.map(x=>x.value),ok.c.reading.cut,ok.rec.reading.meaning],['구독자는 214명입니다.',['81%'],0,M(2,0)]);
   const r=await s.compose(3,{qa:[moved],meaning:p=>verdicts(p,a=>a.unit==='nums'?'stronger':'same')});
   assert.deepEqual(askedOf(r.prompts[0]),[{part:'승',unit:'end'},{part:'승',unit:'nums'}]);
   const seung=r.c.pages[2],text=JSON.stringify([seung.head,seung.lead,seung.end,seung.nums]);
-  assert.deepEqual([seung.end,seung.nums,text.split('81%').length-1,r.c.reading.cut,r.rec.reading.meaning,r.added],
-    ['구독자는 214명이고 재구독률은 81%입니다.',[],1,0,{asked:2,held:1},1],'큰 숫자만 되돌리면 81%가 판에서 사라진다');
+  // 뜻 확인 둘째: 큰 숫자 칸만 덮어 다시 얹으면 끝 줄이 뺀 81%가 갈 곳이 없어 applyRound의 「빠진 숫자」 규칙이 끝 줄도 앞 글로 되돌린다.
+  // 쪽째 되돌린 것과 글이 같다. 그 쪽에 남은 고침이 없어 다시 묻지 않는다
+  assert.deepEqual([seung.end,seung.nums,text.split('81%').length-1,r.c.reading.cut,r.rec.reading.meaning,r.added,r.log.filter(k=>k==='meaning').length],
+    ['구독자는 214명이고 재구독률은 81%입니다.',[],1,0,M(2,0,1,0),1,1],'큰 숫자만 되돌리면 81%가 판에서 사라진다');
 });
 
 test('뜻 확인 · 설계 검토 1: 요약본 두 회차 뒤 한 쪽이 걸리면 그 쪽은 1회차 글이 아니라 검수 전 글이고, 다른 쪽의 고침은 남는다', async () => {
@@ -1142,7 +1156,8 @@ test('뜻 확인 · 설계 검토 1: 요약본 두 회차 뒤 한 쪽이 걸리�
   assert.deepEqual([r.log,askedOf(r.prompts[0])],[['compose','qa','qa','meaning'],[{part:'승',unit:'head'},{part:'승',unit:'lead'},{part:'결',unit:'lead'}]]);
   const [,,seung,,gyeol]=r.c.pages;
   assert.deepEqual([seung.head,seung.lead,gyeol.lead],['납품 계약',RAW_SEUNG,'본전은 구독자 880명입니다.']);
-  assert.deepEqual([r.rec.kind,r.added,r.rec.reading.meaning,r.rec.reading.rounds],['polish',2,{asked:3,held:1},2]);
+  // 뜻 확인 둘째: 승 쪽의 두 칸이 모두 걸린 칸이다. 두 칸을 덮으면 남은 고침이 없어 다시 묻지 않는다
+  assert.deepEqual([r.rec.kind,r.added,r.rec.reading.meaning,r.rec.reading.rounds],['polish',2,M(3,0,2,0),2]);
 });
 
 test('뜻 확인 · 설계 검토 3 · 7: 답을 못 받으면 한 번 다시 묻는다. 두 번 다 못 받으면 달라진 쪽을 모두 되돌리고 답을 받지 못한 곳으로 알린다. 물은 칸이 빠진 쪽도 돌아간다', async () => {
@@ -1151,16 +1166,16 @@ test('뜻 확인 · 설계 검토 3 · 7: 답을 못 받으면 한 번 다시 �
   // 첫 답이 시간 초과이거나 빈 답이면 같은 차례를 한 번 다시 묻고 둘째 답을 쓴다
   const late=await s.compose(2,{qa:[twoLeads],meaning:(p,k)=>{if(k===1)throw Object.assign(new Error('시간 초과'),{code:'TIMEOUT'});return verdicts(p);}});
   const nul=await s.compose(3,{qa:[twoLeads],meaning:(p,k)=>k===1?null:verdicts(p)});
-  for(const x of [late,nul])assert.deepEqual([asks(x),x.c.pages[2].lead,x.rec.reading.missed,x.rec.reading.meaning],[2,'지역 업체와 납품 계약을 맺었습니다.',0,{asked:2,held:0}]);
+  for(const x of [late,nul])assert.deepEqual([asks(x),x.c.pages[2].lead,x.rec.reading.missed,x.rec.reading.meaning],[2,'지역 업체와 납품 계약을 맺었습니다.',0,M(2,0)]);
   assert.doesNotMatch(late.r.summary,/받지 못한/);
   // 두 번 다 못 받았다
   const none=await s.compose(4,{qa:[twoLeads],meaning:()=>null});
   assert.deepEqual([asks(none),none.c.pages[2].lead,none.c.pages[4].lead,none.c.reading.missed,none.rec.reading.meaning,none.rec.kind,none.added],
-    [2,RAW_SEUNG,RAW_GYEOL,1,{asked:2,held:2},'compose',1]);
+    [2,RAW_SEUNG,RAW_GYEOL,1,M(2,2),'compose',1]);
   assert.deepEqual([/읽기 검수 답을 받지 못한 곳이 있습니다\.$/.test(none.r.summary),none.r.alert],[true,true]);
   // 물은 칸(결 쪽 첫 줄)이 답에 빠졌다. 묻지 않은 쪽(기)의 판정은 버린다
   const part=await s.compose(5,{qa:[twoLeads],meaning:()=>({units:[{part:'승',unit:'lead',verdict:'same'},{part:'기',unit:'head',verdict:'stronger'}]})});
-  assert.deepEqual([part.c.pages[2].lead,part.c.pages[4].lead,part.c.reading.missed,part.rec.reading.meaning],['지역 업체와 납품 계약을 맺었습니다.',RAW_GYEOL,0,{asked:2,held:1}]);
+  assert.deepEqual([part.c.pages[2].lead,part.c.pages[4].lead,part.c.reading.missed,part.rec.reading.meaning],['지역 업체와 납품 계약을 맺었습니다.',RAW_GYEOL,0,M(2,1)]);
 });
 
 test('뜻 확인 · 설계 검토 3 · 11: 뜻 확인 차례가 한도면 달라진 쪽이 모두 돌아가 판이 하나만 남는다. 읽기 검수가 도중에 막힌 판은 뜻 확인을 부르지 않고 되돌린다', async () => {
@@ -1168,12 +1183,12 @@ test('뜻 확인 · 설계 검토 3 · 11: 뜻 확인 차례가 한도면 달라
   const limit=()=>{throw Object.assign(new Error('한도'),{code:'LIMIT'});};
   const r=await s.compose(2,{qa:[twoLeads],meaning:limit});
   assert.deepEqual([r.log.filter(k=>k==='meaning').length,r.c.reading.stop,r.c.pages[2].lead,r.c.pages[4].lead,r.rec.kind,r.added,r.c.reading.polished,r.rec.reading.meaning],
-    [1,'LIMIT',RAW_SEUNG,RAW_GYEOL,'compose',1,false,{asked:2,held:2}],'한도는 다시 묻지 않는다');
+    [1,'LIMIT',RAW_SEUNG,RAW_GYEOL,'compose',1,false,M(2,2)],'한도는 다시 묻지 않는다');
   assert.match(r.r.summary,/읽기 검수는 끝까지 하지 못했습니다\.$/);
   // 둘째 검수 회차가 한도로 막혔다. 첫 회차의 고침은 뜻을 확인하지 못해 싣지 않는다
   const q=await s.compose(3,{qa:[twoLeads,limit]});
   assert.deepEqual([q.log,q.c.reading.stop,q.c.pages[2].lead,q.c.pages[4].lead,q.rec.kind,q.added,q.rec.reading.meaning,q.rec.reading.rounds],
-    [['compose','qa','qa'],'LIMIT',RAW_SEUNG,RAW_GYEOL,'compose',1,{asked:0,held:2},1]);
+    [['compose','qa','qa'],'LIMIT',RAW_SEUNG,RAW_GYEOL,'compose',1,M(0,2),1]);
 });
 
 test('뜻 확인 · 설계 검토 12 · 9번 시험: 모두 stronger면 고침이 모두 사라지고 판이 하나만 남는다. 검수가 글을 바꾸지 않으면 뜻 확인 차례를 부르지 않는다', async () => {
@@ -1181,7 +1196,8 @@ test('뜻 확인 · 설계 검토 12 · 9번 시험: 모두 stronger면 고침�
   const plain=await s.compose(2);
   assert.deepEqual([plain.log,plain.rec.kind,plain.added,'meaning' in plain.rec.reading],[['compose','qa','qa'],'compose',1,false],'차례 수가 그대로다');
   const all=await s.compose(3,{qa:[twoLeads],meaning:p=>verdicts(p,()=>'stronger')});
-  assert.deepEqual([all.rec.kind,all.added,all.c.reading.polished,all.rec.reading.meaning,all.c.reading.cut],['compose',1,false,{asked:2,held:2},0]);
+  // 뜻 확인 둘째: 걸린 칸 둘만 덮어도 두 쪽에 남은 고침이 없다. 쪽째 되돌린 쪽은 없고 다시 묻지 않는다
+  assert.deepEqual([all.rec.kind,all.added,all.c.reading.polished,all.rec.reading.meaning,all.c.reading.cut,all.log],['compose',1,false,M(2,0,2,0),0,['compose','qa','qa','meaning']]);
   assert.equal(JSON.stringify(all.c.pages),JSON.stringify(plain.c.pages),'검수 전 판 그대로다');
 });
 
@@ -1254,11 +1270,12 @@ test('v2r GA1: 쪽 사이로 옮긴 숫자는 한 덩이로 되돌린다. 승 �
   const move=qaEdit({승:(p,C)=>({...p,end:'재구독률은 81%입니다.',cites:[...p.cites.filter(c=>c.field!=='end'),C('end','재구독률은 81%입니다')]}),
     결:(p,C)=>({...p,lead:'구독자는 214명이고 880명이면 본전입니다.',cites:[...p.cites.filter(c=>c.field!=='lead'),C('lead','구독자는 214명이고'),C('lead','구독자가 880명이면 본전입니다')]})});
   const ok=await s.compose(2,{qa:[move]});
-  assert.deepEqual([ok.c.pages[2].end,ok.c.pages[4].lead,timesIn(ok.c.pages,'214명'),ok.rec.reading.meaning],['재구독률은 81%입니다.','구독자는 214명이고 880명이면 본전입니다.',1,{asked:2,held:0}]);
-  // 승 쪽만 stronger다. 결 쪽은 same을 받았고 다시 얹어도 글이 같지만, 승 쪽의 검수 전 글에 있던 214명을 가졌다
+  assert.deepEqual([ok.c.pages[2].end,ok.c.pages[4].lead,timesIn(ok.c.pages,'214명'),ok.rec.reading.meaning],['재구독률은 81%입니다.','구독자는 214명이고 880명이면 본전입니다.',1,M(2,0)]);
+  // 승 쪽만 stronger다. 결 쪽은 same을 받았고 다시 얹어도 글이 같지만, 승 쪽의 검수 전 글에 있던 214명을 가졌다.
+  // 뜻 확인 둘째: 승 쪽은 끝 줄만 덮는다. 걸린 칸의 검수 전 글도 「되돌린 글」이라 결 쪽이 쪽째 돌아간다
   const r=await s.compose(3,{qa:[move],meaning:p=>verdicts(p,a=>a.part==='승'?'stronger':'same')});
   assert.deepEqual([askedOf(r.prompts[0]),r.c.pages[2].end,r.c.pages[4].lead,timesIn(r.c.pages,'214명'),r.rec.reading.meaning,r.rec.kind],
-    [[{part:'승',unit:'end'},{part:'결',unit:'lead'}],'구독자는 214명이고 재구독률은 81%입니다.',RAW_GYEOL,1,{asked:2,held:2},'compose'],'214명이 승 쪽과 결 쪽에 함께 남지 않는다');
+    [[{part:'승',unit:'end'},{part:'결',unit:'lead'}],'구독자는 214명이고 재구독률은 81%입니다.',RAW_GYEOL,1,M(2,1,1,0),'compose'],'214명이 승 쪽과 결 쪽에 함께 남지 않는다');
 });
 
 // 별빛도시락(지어낸 계획서): 업체 12곳이 합의한 경우에만 납품한다. 요약 쪽은 세 물음을 빈자리로 남겨 흠이 없다
@@ -1282,18 +1299,20 @@ test('v2r GA2: same 판정은 쪽 글 전체로 적는다. 다시 얹은 뒤 같
   const r2=qaEdit({승:(p,C)=>({...p,head:'별빛도시락은 동네 식당의 도시락을 모아 보냅니다.',lead:'납품합니다.',end:'업체 12곳이 합의한 경우에만 납품합니다.',
     cites:[C('head','동네 식당의 도시락을 모아 보냅니다'),C('lead','납품합니다'),C('end','업체 12곳이 합의한 경우에만 납품합니다')]})});
   const ok=await s.compose(2,{qa:[r1,r2]});
-  assert.deepEqual([ok.log,ok.c.pages[2].lead,ok.c.pages[2].end,ok.rec.reading.meaning],[['compose','qa','qa','meaning'],'납품합니다.','업체 12곳이 합의한 경우에만 납품합니다.',{asked:4,held:0}]);
-  // 기 쪽만 stronger다. 다시 얹으면 12곳이 판에 없어 승 쪽 끝 줄이 검수 전 글(빈칸)로 돌아간다. 첫 줄 「납품합니다」만 남으면 조건이 사라진다
+  assert.deepEqual([ok.log,ok.c.pages[2].lead,ok.c.pages[2].end,ok.rec.reading.meaning],[['compose','qa','qa','meaning'],'납품합니다.','업체 12곳이 합의한 경우에만 납품합니다.',M(4,0)]);
+  // 기 쪽만 stronger다. 다시 얹으면 12곳이 판에 없어 승 쪽 끝 줄이 검수 전 글(빈칸)로 돌아간다. 첫 줄 「납품합니다」만 남으면 조건이 사라진다.
+  // 뜻 확인 둘째: 기 쪽은 큰 줄만 덮고, 봉인이 달라진 승 쪽이 쪽째 돌아간다
   const r=await s.compose(3,{qa:[r1,r2],meaning:p=>verdicts(p,a=>a.part==='기'?'stronger':'same')});
   const seung=r.c.pages[2];
-  assert.deepEqual([seung.head,seung.lead,seung.end,r.rec.reading.meaning,r.rec.kind],['납품 방식',STAR_RAW_SEUNG,'',{asked:4,held:2},'compose'],'조건이 빠진 첫 줄만 남지 않는다');
+  assert.deepEqual([seung.head,seung.lead,seung.end,r.rec.reading.meaning,r.rec.kind],['납품 방식',STAR_RAW_SEUNG,'',M(4,1,1,0),'compose'],'조건이 빠진 첫 줄만 남지 않는다');
 });
 
 test('v2r GA3: 검수가 바꾼 빈자리도 묻는다. 빈자리에 사실을 적은 고침이 stronger면 그 쪽이 돌아간다', async () => {
   const s=await meaningSetup();
   const gap=qaEdit({승:p=>({...p,gaps:[{label:'출처',hint:'독점 계약을 체결했습니다'}]})});
   const held=await s.compose(2,{qa:[gap],meaning:p=>verdicts(p,()=>'stronger')});
-  assert.deepEqual([askedOf(held.prompts[0]),held.c.pages[2].gaps,held.rec.reading.meaning],[[{part:'승',unit:'gaps'}],[],{asked:1,held:1}]);
+  // 뜻 확인 둘째: 빈자리 칸만 덮는다. 그 쪽에 남은 고침이 없다
+  assert.deepEqual([askedOf(held.prompts[0]),held.c.pages[2].gaps,held.rec.reading.meaning],[[{part:'승',unit:'gaps'}],[],M(1,0,1,0)]);
   const data=JSON.parse(held.prompts[0].split('\n').find(l=>l.startsWith('자료: ')).slice('자료: '.length));
   assert.deepEqual([data[0].after,data[0].uncited],[{gaps:[{label:'출처',hint:'독점 계약을 체결했습니다'}]},['gaps']]);
   // 지시문: 빈자리의 뜻과 칸 이름. 조건을 같은 쪽의 다른 칸으로 옮긴 고침은 뺀 것이 아니다(실제 모델 측정 11-30).
@@ -1302,7 +1321,7 @@ test('v2r GA3: 검수가 바꾼 빈자리도 묻는다. 빈자리에 사실을 �
     /after에 없는 칸은 before의 글 그대로다\. 조건, 부정, 한계가 걸린 주장을 그 조건과 함께 같은 쪽의 다른 칸으로 옮긴 것은 뺀 것으로 보지 않는다\. 주장은 조건 없이 남고 그 조건이 다른 주장에만 붙어 있으면 stronger다\. 그 쪽 어디에도 남지 않았을 때도 stronger다\./])
     assert.match(held.prompts[0],re);
   const kept=await s.compose(3,{qa:[gap]});
-  assert.deepEqual([kept.c.pages[2].gaps,kept.rec.reading.meaning],[[{label:'출처',hint:'독점 계약을 체결했습니다'}],{asked:1,held:0}]);
+  assert.deepEqual([kept.c.pages[2].gaps,kept.rec.reading.meaning],[[{label:'출처',hint:'독점 계약을 체결했습니다'}],M(1,0)]);
 });
 
 test('v2r GA10: 뜻 확인이 되돌린 쪽은 그 쪽의 검수 답이 남긴 못 고친 흠(left)을 지운다', async () => {
@@ -1311,18 +1330,19 @@ test('v2r GA10: 뜻 확인이 되돌린 쪽은 그 쪽의 검수 답이 남긴 �
   const kept=await s.compose(2,{qa:[withLeft]});
   assert.deepEqual(kept.c.reading.said,[{part:'결',text:'넓히는 계획에 가고 멈출 기준이 없습니다. 계획서에 적어 주세요.'}]);
   const back=await s.compose(3,{qa:[withLeft],meaning:p=>verdicts(p,a=>a.part==='결'?'stronger':'same')});
-  assert.deepEqual([back.c.pages[4].lead,back.c.reading.said,back.rec.reading.meaning],[RAW_GYEOL,[],{asked:2,held:1}],'검수 전 글로 돌아간 쪽에 검수 답의 흠을 보이지 않는다');
+  // 뜻 확인 둘째: 결 쪽은 첫 줄만 덮여 검수 전 글과 같아졌다. 그 쪽의 흠도 지운다
+  assert.deepEqual([back.c.pages[4].lead,back.c.reading.said,back.rec.reading.meaning],[RAW_GYEOL,[],M(2,0,1,0)],'검수 전 글로 돌아간 쪽에 검수 답의 흠을 보이지 않는다');
 });
 
 test('v2r GA11: 물은 칸의 판정을 하나도 받지 못한 답({"units":[]})은 답을 못 받은 것이다. 다시 묻고, 그래도 같으면 답을 받지 못한 곳으로 센다', async () => {
   const s=await meaningSetup();
   const empty=await s.compose(2,{qa:[twoLeads],meaning:()=>({units:[]})});
   assert.deepEqual([empty.log.filter(k=>k==='meaning').length,empty.c.pages[2].lead,empty.c.pages[4].lead,empty.c.reading.missed,empty.rec.reading.meaning],
-    [2,RAW_SEUNG,RAW_GYEOL,1,{asked:2,held:2}]);
+    [2,RAW_SEUNG,RAW_GYEOL,1,M(2,2)]);
   assert.deepEqual([/읽기 검수 답을 받지 못한 곳이 있습니다\.$/.test(empty.r.summary),empty.r.alert],[true,true]);
   // 첫 답만 빈 목록이면 다시 묻고 둘째 답을 쓴다
   const once=await s.compose(3,{qa:[twoLeads],meaning:(p,k)=>k===1?{units:[]}:verdicts(p)});
-  assert.deepEqual([once.log.filter(k=>k==='meaning').length,once.c.pages[2].lead,once.c.reading.missed,once.rec.reading.meaning],[2,'지역 업체와 납품 계약을 맺었습니다.',0,{asked:2,held:0}]);
+  assert.deepEqual([once.log.filter(k=>k==='meaning').length,once.c.pages[2].lead,once.c.reading.missed,once.rec.reading.meaning],[2,'지역 업체와 납품 계약을 맺었습니다.',0,M(2,0)]);
 });
 
 test('v2r GA12: 앞 묶음의 고침으로 뒤 묶음의 흠이 없어지면 뒤 묶음의 읽기 검수 차례를 부르지 않는다', async () => {
@@ -1402,11 +1422,12 @@ test('v2r2 GA8: 옮긴 숫자는 개수로 본다. 승 쪽과 결 쪽에 한 번
     결:(p,C)=>({...p,lead:'구독자는 214명이고 880명이면 본전입니다.',cites:[...p.cites.filter(c=>c.field!=='lead'),C('lead','구독자는 214명이고'),C('lead','구독자가 880명이면 본전입니다')]})});
   const ok=await s.compose(2,{qa:[move]});
   assert.deepEqual([ok.c.pages[2].end,ok.c.pages[4].lead,ok.c.pages[4].end,timesIn(ok.c.pages,'214명'),ok.rec.reading.meaning],
-    ['재구독률은 81%입니다.','구독자는 214명이고 880명이면 본전입니다.','구독자는 214명입니다.',2,{asked:2,held:0}]);
-  // 승 쪽만 stronger다. 결 쪽은 214명이 하나에서 둘로 늘었고 그 숫자가 승 쪽의 검수 전 글에 있다
+    ['재구독률은 81%입니다.','구독자는 214명이고 880명이면 본전입니다.','구독자는 214명입니다.',2,M(2,0)]);
+  // 승 쪽만 stronger다. 결 쪽은 214명이 하나에서 둘로 늘었고 그 숫자가 승 쪽의 검수 전 글에 있다.
+  // 뜻 확인 둘째: 승 쪽은 끝 줄만 덮고, 그 칸의 검수 전 글을 본 결 쪽이 쪽째 돌아간다
   const r=await s.compose(3,{qa:[move],meaning:p=>verdicts(p,a=>a.part==='승'?'stronger':'same')});
   assert.deepEqual([r.c.pages[2].end,r.c.pages[4].lead,r.c.pages[4].end,timesIn(r.c.pages,'214명'),r.rec.reading.meaning,r.rec.kind],
-    ['구독자는 214명이고 재구독률은 81%입니다.',RAW_GYEOL,'구독자는 214명입니다.',2,{asked:2,held:2},'compose'],'214명이 세 번 남지 않는다');
+    ['구독자는 214명이고 재구독률은 81%입니다.',RAW_GYEOL,'구독자는 214명입니다.',2,M(2,1,1,0),'compose'],'214명이 세 번 남지 않는다');
 });
 
 // 달빛도시락(지어낸 계획서): 동네 식당 12곳이 도시락을 만든다. 요약 쪽은 세 물음을 빈자리로 남겨 흠이 없다
@@ -1432,13 +1453,13 @@ test('v2r2 GA9: same은 그 쪽의 인용까지 적는다. 다시 얹은 뒤 글
   const ok=await s.compose(2,{qa:[r1,r2]});
   const leadQuote=p=>p.cites.find(c=>c.field==='lead').quote;
   assert.deepEqual([ok.log,askedOf(ok.prompts[0]),ok.c.pages[2].head,ok.c.pages[2].lead,leadQuote(ok.c.pages[2]),ok.rec.reading.meaning],
-    [['compose','qa','qa','meaning'],[{part:'기',unit:'head'},{part:'승',unit:'head'}],'달빛도시락은 아침마다 도시락을 나릅니다.',MOON_LEAD,'식당 12곳이 도시락을',{asked:2,held:0}]);
+    [['compose','qa','qa','meaning'],[{part:'기',unit:'head'},{part:'승',unit:'head'}],'달빛도시락은 아침마다 도시락을 나릅니다.',MOON_LEAD,'식당 12곳이 도시락을',M(2,0)]);
   // 기 쪽만 stronger다. 다시 얹으면 1회차의 승 첫 줄 고침이 빠진 숫자로 막혀 2회차 답의 첫 줄이 「바뀌지 않은 칸」이 되고 앞 인용을 잇는다.
   // 승 쪽의 글은 same을 받은 때와 같지만 인용이 다르다. 그 인용을 근거로 받은 same이라 승 쪽도 돌아간다
   const r=await s.compose(3,{qa:[r1,r2],meaning:p=>verdicts(p,a=>a.part==='기'?'stronger':'same')});
   const [,gi,seung]=r.c.pages;
   assert.deepEqual([gi.head,seung.head,seung.lead,leadQuote(seung),r.rec.reading.meaning,r.rec.kind],
-    ['동네 업체','납품 방식',MOON_LEAD,'동네 식당 12곳이 도시락을 만듭니다',{asked:2,held:2},'compose'],'인용이 바뀐 쪽의 same을 그대로 쓰지 않는다');
+    ['동네 업체','납품 방식',MOON_LEAD,'동네 식당 12곳이 도시락을 만듭니다',M(2,1,1,0),'compose'],'인용이 바뀐 쪽의 same을 그대로 쓰지 않는다');
   // 쪽의 도장: 글이 같아도 인용이 다르면 다르다. 인용의 차례는 보지 않는다
   const a=page('승',{head:'납품 방식',lead:MOON_LEAD,cites:[{field:'head',kind:'plan',n:3,quote:'동네 식당의 도시락을 모아'},{field:'lead',kind:'plan',n:4,quote:'동네 식당 12곳이 도시락을 만듭니다'}]});
   assert.equal(rd.pageSeal(a),rd.pageSeal({...a,cites:[...a.cites].reverse()}));
@@ -1477,3 +1498,234 @@ test('v2r3 · 다시 본 설계 둘째 7: 검수 지시문은 지금 판을 답 
     [['title','head','lead','end'],['cells','cites'],['text','cites']]);
 });
 
+/* ── 뜻 확인 둘째 · 걸린 칸만 되돌린다(12-01, 설계 14.8 「뜻 확인 둘째」) ── */
+test('뜻 확인 둘째 3 · 설계 검토 4: applyRound의 hold는 첫 합치기 전에 그 칸을 앞 판 값으로 덮는다. 큰 숫자(셈이 빈 값), 표, 본문, 빈자리를 덮어도 앞 판의 인용이 이어진다', () => {
+  const {C,HEAD,H}=v2,opts={use:'submit',now:NOW};
+  const ctx={submit:true,calc:false,paragraphs:V2,files:[],parts:new Set([1])};
+  // 제출본 쪽(본문을 쓴다). 큰 숫자는 출처 흠, 표는 해법 칸 흠이 걸려 검수가 고칠 수 있다. 큰 숫자의 셈은 빈 값(null)이다
+  const O=cp.checkPage({title:'',head:HEAD,lead:'',end:'',why:[],body:['체험단은 25명과 15명이었습니다.'],nums:[{value:'30명',label:'전국 구독자',calc:null}],
+    tables:[{caption:'',cols:['단계','지금의 문제'],rows:[['접수','10건 밀림'],['정산','20건 밀림']]}],gaps:[{label:'조사 기관',hint:'조사한 곳 이름'}],
+    cites:[H,C('body.0',4,'체험단은 25명과 15명이었습니다'),C('nums.0',3,'구독자는 성북구 30명과'),C('tables.0.r0',2,'접수 단계에서는 10건이 밀리고'),C('tables.0.r1',2,'정산 단계에서는 20건이 밀립니다')]},
+    {submit:true,calc:false,paragraphs:V2,files:[],name:'왜 필요한가',part:1},()=>{});
+  assert.deepEqual([O.nums[0].calc,rd.measure([O],opts).map(f=>[f.id,f.unit])],[null,[['pair','tables'],['source','nums']]]);
+  // 답 꼴로 네 칸을 모두 고친 답. 항목 안 인용은 지금 판 그대로다
+  const A=cp.pageJson(true)(O);
+  const ans={pages:[{...A,body:[{text:'체험단은 25명과 15명을 모았습니다.',cites:A.body[0].cites}],nums:[{...A.nums[0],label:'전국 구독자 수'}],
+    tables:[{...A.tables[0],cols:['단계','지금의 문제','해법','지금 상태'],rows:A.tables[0].rows.map((r,i)=>({...r,cells:[...r.cells,['온라인 접수','자동 정산'][i],'—']}))}],
+    gaps:[{label:'조사 기관',hint:'통계를 낸 곳'}]}],left:[]};
+  const snap=JSON.stringify(ans);
+  // 덮지 않으면 네 칸의 고침을 모두 받는다
+  const free=rd.applyRound([O],ans,ctx,opts).pages[0];
+  assert.deepEqual([free.body,free.nums[0].label,free.tables[0].cols.length,free.gaps[0].hint],[['체험단은 25명과 15명을 모았습니다.'],'전국 구독자 수',4,'통계를 낸 곳']);
+  // 네 칸을 모두 덮으면 앞 판 그대로다. 인용도 같다
+  const all=rd.applyRound([O],ans,ctx,opts,['body','nums','tables','gaps'].map(unit=>({part:1,unit})));
+  assert.deepEqual([all.pages[0]===O,all.held,all.reverted],[true,0,0]);
+  // 큰 숫자와 표만 덮는다. 두 칸은 앞 판의 값과 인용(nums.0, 표의 줄)을 잇고, 본문과 빈자리의 고침은 받는다.
+  // 답에 없는 쪽과 모르는 칸 이름은 건너뛴다
+  const some=rd.applyRound([O],ans,ctx,opts,[{part:1,unit:'nums'},{part:1,unit:'tables'},{part:9,unit:'body'},{part:1,unit:'title'}]).pages[0];
+  const cites=p=>p.cites.filter(c=>/^(?:nums|tables)\./.test(c.field)).map(c=>[c.field,c.quote]).sort();
+  assert.deepEqual([some.nums,some.tables,cites(some),some.body,some.gaps[0].hint],[O.nums,O.tables,cites(O),['체험단은 25명과 15명을 모았습니다.'],'통계를 낸 곳']);
+  assert.equal(JSON.stringify(ans),snap,'덮기가 받은 답을 고치지 않는다');
+});
+
+// 뜻 확인 둘째의 지은 판: 승 쪽은 큰 줄이 이름표(흠)이고 첫 줄에 214명과 81%가 있으며, 해법 칸이 없는 표(흠)가 있다. 214명은 판에서 승 쪽에만 있다
+function tablePages(prompt){
+  const C=citeOf(prompt),P=meaningPages(prompt);
+  P[2]={...blankPage('승'),head:'납품 계약',lead:'구독자는 214명이고 재구독률은 81%입니다.',tables:[{caption:'',cols:['할 일','지금의 문제'],rows:[['납품','협의 중']]}],
+    cites:[C('head','지역 업체와 납품 계약을'),C('lead','구독자는 214명이고 재구독률은 81%입니다'),C('tables.0.r0','지역 업체와 납품 계약을 협의하고')]};
+  return P;
+}
+const T_LEAD='구독자는 214명이고 재구독률은 81%입니다.',T_HEAD='달빛찬방은 지역 업체에 반찬을 납품합니다.';
+const T_COLS=['할 일','지금의 문제','해법','지금 상태'];
+// 검수 고침: 큰 줄을 주장으로, 표에 해법 칸을 더한다. extra는 첫 줄과 표의 줄을 더 고친다
+const tableFix=(extra={})=>qaEdit({승:(p,C)=>({...p,head:T_HEAD,lead:extra.lead||p.lead,
+  tables:[{caption:'',cols:T_COLS,rows:[['납품','협의 중',extra.cell||'지역 업체와 계약','—']]}],
+  cites:[C('head','지역 업체와 납품 계약을'),extra.lead?C('lead',extra.quote):p.cites.find(c=>c.field==='lead'),C('tables.0.r0','지역 업체와 납품 계약을 협의하고'),
+    ...(extra.row?[C('tables.0.r0',extra.row)]:[])]})});
+// 첫 줄의 214명을 표의 줄로 옮긴 고침
+const moveToTable=tableFix({lead:'재구독률은 81%입니다.',quote:'재구독률은 81%입니다',cell:'구독자 214명에게 배송',row:'구독자는 214명이고'});
+const byRound=(first,again)=>(p,k)=>verdicts(p,a=>(k===1?first:again)(a)?'stronger':'same');
+
+test('뜻 확인 둘째 · 큰 줄만 stronger: 큰 줄만 검수 전 글이고 같은 쪽의 표 고침은 남는다. 그 쪽을 한 번 다시 묻고 진행 표시의 차례 번호가 이어진다', async () => {
+  const s=await meaningSetup(MEANING_PLAN,tablePages);
+  const r=await s.compose(2,{qa:[tableFix()],meaning:byRound(a=>a.unit==='head',()=>false)});
+  const seung=r.c.pages[2];
+  assert.deepEqual([r.log,askedOf(r.prompts[0]),askedOf(r.prompts[1])],[['compose','qa','meaning','meaning'],[{part:'승',unit:'head'},{part:'승',unit:'tables'}],[{part:'승',unit:'tables'}]]);
+  assert.deepEqual([seung.head,seung.cites.find(c=>c.field==='head').quote,seung.lead,seung.tables[0].cols,seung.cites.filter(c=>c.field==='tables.0.r0').length],
+    ['납품 계약','지역 업체와 납품 계약을',T_LEAD,T_COLS,1]);
+  // 다시 묻기도 검수 전 쪽 전체와 지금 글을 건넨다. 지금 글의 큰 줄은 검수 전 글이다
+  const data=JSON.parse(r.prompts[1].split('\n').find(l=>l.startsWith('자료: ')).slice('자료: '.length));
+  assert.deepEqual([data[0].before.head,Object.keys(data[0].after)],['납품 계약',['tables']]);
+  const qa=r.progress.filter(x=>x.title==='읽기 검수');
+  assert.deepEqual(qa.slice(-2),[{part:1,total:1,title:'읽기 검수'},{part:2,total:2,title:'읽기 검수'}],'다시 묻기는 「2/2」다');
+  assert.deepEqual([r.rec.kind,r.added,r.rec.reading.meaning,r.rec.reading.left.map(f=>f.part+':'+f.unit+':'+f.id)],['polish',2,M(2,0,1,1),['승:head:claim']],'되돌린 큰 줄의 흠은 남은 흠으로 알린다');
+});
+
+test('뜻 확인 둘째 · 걸린 칸이 없는 판은 차례 수와 결과가 지금과 같다', async () => {
+  const s=await meaningSetup(MEANING_PLAN,tablePages);
+  const r=await s.compose(2,{qa:[tableFix()]});
+  assert.deepEqual([r.log,r.progress.at(-1),r.c.pages[2].head,r.c.pages[2].tables[0].cols,r.rec.kind,r.rec.reading.meaning],
+    [['compose','qa','meaning'],{part:1,total:1,title:'읽기 검수'},T_HEAD,T_COLS,'polish',M(2,0)]);
+});
+
+test('뜻 확인 둘째 4 · 설계 검토 2 · 6: 첫 줄의 숫자를 표로 옮긴 쪽에서 첫 줄이 stronger면 숫자가 겹쳐 쪽째 돌아간다', async () => {
+  const s=await meaningSetup(MEANING_PLAN,tablePages);
+  // 고친 판은 받는다. 표는 해법 칸 흠이 걸린 칸이라 숫자를 받을 수 있다
+  const ok=await s.compose(2,{qa:[moveToTable]});
+  assert.deepEqual([ok.c.pages[2].lead,ok.c.pages[2].tables[0].rows[0][2],timesIn(ok.c.pages,'214명')],['재구독률은 81%입니다.','구독자 214명에게 배송',1]);
+  // 첫 줄만 덮으면 214명이 첫 줄과 표에 함께 남는다. 걸린 칸의 검수 전 글에 있는 214명의 개수가 검수 전 쪽과 뜻 확인 전 쪽보다 많다
+  const r=await s.compose(3,{qa:[moveToTable],meaning:byRound(a=>a.unit==='lead',()=>false)});
+  const seung=r.c.pages[2];
+  assert.deepEqual([seung.head,seung.lead,seung.tables[0].cols,timesIn(r.c.pages,'214명'),r.rec.reading.meaning,r.rec.kind,r.log.filter(k=>k==='meaning').length],
+    ['납품 계약',T_LEAD,['할 일','지금의 문제'],1,M(3,1,0,0),'compose',1],'쪽째 돌아간 쪽은 다시 묻지 않는다');
+});
+
+test('뜻 확인 둘째 4 · 설계 검토 6: 첫 줄의 숫자를 표로 옮긴 쪽에서 표가 stronger면 applyRound가 막는다. 첫 줄도 앞 글로 돌아가 숫자가 사라지지 않고, 큰 줄 고침은 다시 물어 남는다', async () => {
+  const s=await meaningSetup(MEANING_PLAN,tablePages);
+  const r=await s.compose(2,{qa:[moveToTable],meaning:byRound(a=>a.unit==='tables',()=>false)});
+  const seung=r.c.pages[2];
+  // 표를 덮어 다시 얹으면 첫 줄이 뺀 214명이 갈 곳이 없다. applyRound의 「빠진 숫자」 규칙이 첫 줄을 앞 글로 되돌린다. 쪽째 되돌리지 않는다
+  assert.deepEqual([seung.head,seung.lead,seung.tables[0].cols,timesIn(r.c.pages,'214명'),askedOf(r.prompts[1]),r.rec.reading.meaning,r.rec.kind],
+    [T_HEAD,T_LEAD,['할 일','지금의 문제'],1,[{part:'승',unit:'head'}],M(3,0,1,1),'polish']);
+});
+
+// 전 쪽(돈 쪽): 첫 줄에 한 명당 남는 돈이 없어 흠이 걸린다. 그 흠이 걸린 첫 줄은 숫자를 빼도 applyRound의 「빠진 숫자」 규칙이 보지 않는다
+function moneyPages(prompt){
+  const C=citeOf(prompt),P=meaningPages(prompt);
+  P[2]={...blankPage('승'),head:'납품 계약',lead:RAW_SEUNG,cites:[C('head','지역 업체와 납품 계약을'),C('lead','지역 업체와 납품 계약을 협의하고 있습니다')]};
+  P[3]={...blankPage('전'),head:'구독자가 다시 반찬을 삽니다.',lead:T_LEAD,cites:[C('head','재구독률은 81%입니다'),C('lead','구독자는 214명이고 재구독률은 81%입니다')]};
+  return P;
+}
+test('뜻 확인 둘째 4 · 설계 검토 2: 걸린 칸을 덮어 그 칸의 고친 글에 있던 숫자가 쪽에서 사라지면 쪽째 돌아간다', async () => {
+  const s=await meaningSetup(MEANING_PLAN,moneyPages);
+  const move=qaEdit({전:(p,C)=>({...p,lead:'재구독률은 81%입니다.',tables:[{caption:'',cols:['구분','값'],rows:[['구독자','214명']]}],
+    cites:[...p.cites.filter(c=>c.field!=='lead'),C('lead','재구독률은 81%입니다'),C('tables.0.r0','구독자는 214명이고')]})});
+  const ok=await s.compose(2,{qa:[move]});
+  assert.deepEqual([ok.c.pages[3].lead,ok.c.pages[3].tables.length,timesIn(ok.c.pages,'214명')],['재구독률은 81%입니다.',1,1]);
+  const r=await s.compose(3,{qa:[move],meaning:byRound(a=>a.unit==='tables',()=>false)});
+  // 표만 덮으면 214명이 전 쪽에서 사라진다. 첫 줄은 「한 명당 남는 돈」 흠이 걸린 칸이라 applyRound가 숫자 빼기를 막지 않는다. 본체의 굳히기가 쪽째 되돌린다
+  assert.deepEqual([r.c.pages[3].lead,r.c.pages[3].tables,timesIn(r.c.pages,'214명'),r.rec.reading.meaning,r.rec.kind],[T_LEAD,[],1,M(2,1,0,0),'compose']);
+});
+
+test('뜻 확인 둘째 5 · 6: 조건을 첫 줄에서 끝 줄로 옮긴 쪽에서 끝 줄이 stronger이고 다시 묻기가 첫 줄을 stronger로 답하면 쪽째 돌아간다', async () => {
+  const s=await meaningSetup(STAR_PLAN,starPages);
+  // 승 쪽 첫 줄의 조건을 끝 줄로 옮기고 큰 줄을 주장으로 고쳤다
+  const moved=qaEdit({승:(p,C)=>({...p,head:'별빛도시락은 동네 식당의 도시락을 모아 보냅니다.',lead:'납품합니다.',end:'합의하면 납품합니다.',
+    cites:[C('head','동네 식당의 도시락을 모아 보냅니다'),C('lead','납품합니다'),C('end','합의하면 납품합니다')]})});
+  const r=await s.compose(2,{qa:[moved],meaning:byRound(a=>a.unit==='end',a=>a.unit==='lead')});
+  // 끝 줄을 덮으면 첫 줄 「납품합니다」의 조건이 그 쪽에서 사라진다. 다시 묻기가 그 첫 줄을 본다
+  assert.deepEqual([askedOf(r.prompts[0]),askedOf(r.prompts[1])],[[{part:'승',unit:'head'},{part:'승',unit:'lead'},{part:'승',unit:'end'}],[{part:'승',unit:'head'},{part:'승',unit:'lead'}]]);
+  const seung=r.c.pages[2];
+  assert.deepEqual([seung.head,seung.lead,seung.end,r.rec.reading.meaning,r.rec.kind,r.log.filter(k=>k==='meaning').length],['납품 방식',STAR_RAW_SEUNG,'',M(3,1,0,2),'compose',2]);
+});
+
+test('뜻 확인 둘째 5 · 7: 다시 묻기가 두 번 다 답을 못 받거나 한도로 막히면 그 쪽은 쪽째 돌아간다', async () => {
+  const s=await meaningSetup(MEANING_PLAN,tablePages);
+  const asks=x=>x.log.filter(k=>k==='meaning').length;
+  const none=await s.compose(2,{qa:[tableFix()],meaning:(p,k)=>k===1?verdicts(p,a=>a.unit==='head'?'stronger':'same'):null});
+  assert.deepEqual([asks(none),none.c.pages[2].head,none.c.pages[2].tables[0].cols,none.c.reading.missed,none.rec.reading.meaning,none.rec.kind],
+    [3,'납품 계약',['할 일','지금의 문제'],1,M(2,1,0,1),'compose']);
+  assert.match(none.r.summary,/읽기 검수 답을 받지 못한 곳이 있습니다\.$/);
+  const limit=await s.compose(3,{qa:[tableFix()],meaning:(p,k)=>{if(k===1)return verdicts(p,a=>a.unit==='head'?'stronger':'same');throw Object.assign(new Error('한도'),{code:'LIMIT'});}});
+  assert.deepEqual([asks(limit),limit.c.pages[2].tables[0].cols,limit.c.reading.stop,limit.c.reading.missed,limit.rec.reading.meaning,limit.rec.kind],
+    [2,['할 일','지금의 문제'],'LIMIT',0,M(2,1,0,1),'compose'],'한도는 다시 묻지 않는다');
+  assert.match(limit.r.summary,/읽기 검수는 끝까지 하지 못했습니다\.$/);
+});
+
+test('뜻 확인 둘째 · 설계 검토 4: 같은 칸의 판정이 엇갈리면 그 쪽은 쪽째 돌아가고 다시 묻지 않는다', async () => {
+  const s=await meaningSetup();
+  const r=await s.compose(2,{qa:[twoLeads],meaning:p=>({units:[...verdicts(p).units,{part:'승',unit:'lead',verdict:'stronger'}]})});
+  assert.deepEqual([r.c.pages[2].lead,r.c.pages[4].lead,r.rec.reading.meaning,r.log.filter(k=>k==='meaning').length],[RAW_SEUNG,'본전은 구독자 880명입니다.',M(2,1,0,0),1]);
+});
+
+test('뜻 확인 둘째 3: 두 회차의 검수 답이 같은 칸을 고쳤으면 걸린 칸은 두 회차 모두에서 덮인다', async () => {
+  const s=await meaningSetup();
+  // 1회차는 승 첫 줄만 고쳐 큰 줄 흠이 남고, 2회차가 같은 첫 줄을 다시 고치며 큰 줄도 고친다
+  const r1=qaEdit({승:relead('지역 업체와 납품 계약을 맺었습니다.','지역 업체와 납품 계약을')});
+  const r2=qaEdit({승:(p,C)=>{const q=relead('지역 업체와 납품 계약을 체결했습니다.','지역 업체와 납품 계약을')(p,C);return {...q,head:T_HEAD,cites:[...q.cites.filter(c=>c.field!=='head'),C('head','지역 업체와 납품 계약을')]};}});
+  const ok=await s.compose(2,{qa:[r1,r2]});
+  assert.deepEqual([ok.c.pages[2].head,ok.c.pages[2].lead,ok.rec.reading.rounds],[T_HEAD,'지역 업체와 납품 계약을 체결했습니다.',2]);
+  const r=await s.compose(3,{qa:[r1,r2],meaning:byRound(a=>a.unit==='lead',()=>false)});
+  const seung=r.c.pages[2];
+  // 1회차를 덮지 않으면 첫 줄이 1회차 글(「맺었습니다」)로 남는다
+  assert.deepEqual([seung.head,seung.lead,seung.cites.find(c=>c.field==='lead').quote,askedOf(r.prompts[1]),r.rec.reading.meaning],
+    [T_HEAD,RAW_SEUNG,'지역 업체와 납품 계약을 협의하고 있습니다',[{part:'승',unit:'head'}],M(2,0,1,1)]);
+});
+
+// 해님세탁(지어낸 계획서): 승 쪽 끝 줄과 결 쪽 첫 줄을 검수가 같은 글로 고치면 결 쪽 첫 줄에 「겹침」 흠이 걸린다
+const SUN_PLAN=['# 해님세탁 사업계획서','## 1. 사업 내용','해님세탁은 동네 빨래를 모아 그날 저녁에 돌려줍니다.','수거 기사는 아침마다 골목을 돌며 빨래 봉투를 걷어 갑니다.',
+  '세탁소와 수거 계약을 협의하고 있습니다.','대표는 세탁소를 오래 운영했습니다.',''].join('\n\n');
+const SUN_SAME='수거 기사는 아침마다 골목을 돌며 빨래 봉투를 걷어 갑니다.';
+function sunPages(prompt){
+  const C=citeOf(prompt);
+  return [
+    {...blankPage('요'),head:'해님세탁은 동네 빨래를 모아 그날 저녁에 돌려줍니다.',gaps:[{label:'돈 버는 길',hint:''},{label:'팀의 경력',hint:''},{label:'검증한 숫자',hint:''}],
+      cites:[C('head','동네 빨래를 모아 그날 저녁에 돌려줍니다')]},
+    blankPage('기'),
+    {...blankPage('승'),head:'해님세탁은 세탁소와 함께 빨래를 돌려줍니다.',lead:'세탁소와 수거 계약을 협의하고 있습니다.',end:'대표는 세탁소를 오래 운영했습니다.',
+      cites:[C('head','세탁소와 수거 계약을'),C('lead','세탁소와 수거 계약을 협의하고 있습니다'),C('end','대표는 세탁소를 오래 운영했습니다')]},
+    blankPage('전'),
+    {...blankPage('결'),head:'수거 방식',lead:'빨래는 아침에 걷어 갑니다.',cites:[C('head','빨래 봉투를 걷어 갑니다'),C('lead','빨래 봉투를 걷어 갑니다')]},
+  ];
+}
+test('뜻 확인 둘째 6 · 설계 검토 1: 다시 물을 칸이 없던 걸린 쪽이 뒤의 다시 얹기에서 고침을 받으면 쪽째 돌아간다', async () => {
+  const s=await meaningSetup(SUN_PLAN,sunPages);
+  const fix=qaEdit({
+    승:(p,C)=>({...p,lead:'세탁소와 수거 계약을 맺었습니다.',end:SUN_SAME,cites:[p.cites.find(c=>c.field==='head'),C('lead','세탁소와 수거 계약을'),C('end',SUN_SAME.slice(0,-1))]}),
+    결:(p,C)=>({...p,head:'해님세탁은 아침마다 빨래 봉투를 걷습니다.',lead:SUN_SAME,cites:[C('head','빨래 봉투를 걷어 갑니다'),C('lead',SUN_SAME.slice(0,-1))]})});
+  // 고친 판은 받는다. 결 쪽은 큰 줄 흠이 없어지고 첫 줄에 겹침 흠이 생겨 흠 수가 같다
+  const ok=await s.compose(2,{qa:[fix]});
+  assert.deepEqual([ok.c.pages[2].end,ok.c.pages[4].lead,ok.rec.reading.left.map(f=>f.part+':'+f.unit+':'+f.id)],[SUN_SAME,SUN_SAME,['결:lead:dup']]);
+  // 첫 물음: 승 첫 줄과 결 큰 줄이 걸린다. 결 큰 줄을 덮으면 큰 줄 흠이 돌아와 결 쪽의 흠이 늘어 applyRound가 결 쪽을 뺀다. 결 쪽에는 다시 물을 칸이 없다.
+  // 다시 묻기: 승 끝 줄이 stronger라 승 쪽이 쪽째 돌아간다. 다시 얹으면 겹침이 없어져 결 쪽의 첫 줄 고침이 받아진다.
+  // 그 첫 줄은 큰 줄이 고쳐진 쪽에서 same을 받았을 뿐이다. 봉인이 없어 결 쪽도 쪽째 돌아간다
+  const r=await s.compose(3,{qa:[fix],meaning:byRound(a=>a.part==='승'&&a.unit==='lead'||a.part==='결'&&a.unit==='head',a=>a.unit==='end')});
+  assert.deepEqual([askedOf(r.prompts[0]).length,askedOf(r.prompts[1])],[4,[{part:'승',unit:'end'}]]);
+  assert.deepEqual([r.c.pages[2].end,r.c.pages[4].head,r.c.pages[4].lead,r.rec.reading.meaning,r.rec.kind],
+    ['대표는 세탁소를 오래 운영했습니다.','수거 방식','빨래는 아침에 걷어 갑니다.',M(4,2,0,1),'compose'],'확인하지 못한 결 쪽 첫 줄이 실리지 않는다');
+});
+// 별빛도시락 제출본(지어낸 계획서): 「문제」 장은 400자가 넘고, 지은 쪽은 그 장보다 길어 분량 흠이 걸린다. 큰 줄은 이름표라 흠이 걸린다
+const STAR_FILL=['팔지 못한 도시락은 저녁이면 버려집니다.','식당 주인은 버리는 음식이 아깝다고 말합니다.','혼자 사는 어르신은 끼니를 거르기도 합니다.','남은 도시락을 나누면 버리는 양이 줄어듭니다.',
+  '나눔은 식당 이름을 알리는 길도 됩니다.','배달 기사는 저녁 시간에 일이 비는 때가 많습니다.','비는 시간에 도시락을 옮기면 기사의 벌이가 늡니다.','도시락 상자는 식당이 미리 씻어 둡니다.',
+  '어르신 집 앞에는 보온 가방을 둡니다.','가방은 다음 날 아침에 다시 걷어 옵니다.','받은 분들은 문자로 고맙다는 말을 남깁니다.','식당은 남는 양을 미리 알려 줍니다.',
+  '기사는 알림을 받고 식당에 들릅니다.','동네 가게와 이웃이 서로 얼굴을 익힙니다.','남은 반찬도 같은 길로 나눌 수 있습니다.','겨울에는 따뜻한 국을 함께 보냅니다.'];
+test('뜻 확인 둘째 4 · 설계 검토 2: 걸린 칸과 상관없이 분량 흠을 고치며 숫자를 뺀 쪽은 쪽째 돌아가지 않는다(제출본)', async () => {
+  const plan=['# 1. 문제','동네 식당 12곳이 도시락을 남깁니다.',STAR_FILL.join(' '),'# 2. 해법','별빛도시락은 남은 도시락을 모아 이웃에게 보냅니다.',''].join('\n\n');
+  const LEAD=STAR_FILL.slice(0,11).join(' '),BODY=['동네 식당 12곳이 도시락을 남깁니다.',...STAR_FILL.slice(11),'나눔 장부는 식당이 직접 적습니다.','식당과 이웃이 함께 웃습니다.'].join(' ');
+  const SHORT='남은 도시락을 나누면 버리는 양이 줄어듭니다.';
+  const s=await setup(plan);
+  const spec=(n,kind)=>({id:ID(n),feature:'bizplan',member:s.member,departmentId:s.dept.id,provider:'codex',...(kind?{kind}:{})});
+  const act=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
+  await act('pick-plan');
+  await s.features.run(spec(1),hooks(),{providers:['codex'],turn:async(p,schema)=>schema.properties.scores?null:schema.properties.notes?{notes:[]}:{items:[]}});
+  assert.equal((await act('setting',{name:'use',value:'submit'})).ok,true);
+  const fill=(part,C)=>[
+    ()=>({head:'별빛도시락은 남은 도시락을 이웃에게 보냅니다.',gaps:[{label:'돈 버는 길',hint:''},{label:'팀의 경력',hint:''},{label:'검증한 숫자',hint:''}],cites:[C('head','남은 도시락을 모아 이웃에게 보냅니다')]}),
+    ()=>({head:'문제',lead:LEAD,body:[BODY],cites:[C('head','팔지 못한 도시락은 저녁이면 버려집니다'),C('lead','식당 주인은 버리는 음식이 아깝다고 말합니다'),C('body.0','동네 식당 12곳이 도시락을 남깁니다')]}),
+    ()=>({head:'별빛도시락은 남은 도시락을 모아 이웃에게 보냅니다.',cites:[C('head','남은 도시락을 모아 이웃에게 보냅니다')]})][part]();
+  // 검수: 큰 줄을 주장으로 고치고, 분량을 줄이며 본문에서 12곳을 뺐다(분량 흠이 걸린 본문은 숫자를 뺄 수 있다)
+  const fix=qaEdit({1:(p,C)=>({...p,head:'동네 식당은 팔지 못한 도시락을 버립니다.',body:[SHORT],
+    cites:[C('head','팔지 못한 도시락은 저녁이면 버려집니다'),p.cites.find(c=>c.field==='lead'),C('body.0',SHORT.slice(0,-1))]})});
+  const dir=path.join(s.userData,'Office',s.member,'features','bizplan',s.dept.id,'compose');
+  const run=async(n,meaning)=>{
+    const log=[],prompts=[];
+    const turn=async(prompt,schema)=>{
+      if(schema.properties.left){log.push('qa');return fix(prompt);}
+      if(schema.properties.units){log.push('meaning');prompts.push(prompt);return meaning(prompt,prompts.length);}
+      log.push('compose');const C=citeOf(prompt);
+      return {intro:'',pages:schema.properties.pages.items.properties.part.enum.map(part=>({...blankPage(part),...fill(part,C)}))};
+    };
+    await s.features.run(spec(n,'compose'),hooks(),{providers:['codex'],turn});
+    const c=(await s.features.snapshot(s.a,{feature:'bizplan',departmentId:s.dept.id})).compose;
+    return {c,log,prompts,rec:JSON.parse(await fs.readFile(path.join(dir,c.id+'.json'),'utf8'))};
+  };
+  const ok=await run(2,p=>verdicts(p));
+  const flawsOf=x=>x.map(f=>f.part+':'+f.unit+':'+f.id);
+  const raw=JSON.parse(await fs.readFile(path.join(dir,ok.rec.parent+'.json'),'utf8'));
+  assert.deepEqual([flawsOf(raw.reading.left),ok.c.pages[1].body,flawsOf(ok.rec.reading.left),ok.rec.reading.meaning],[['1:head:claim','1:body:bulk'],[SHORT],[],M(2,0)]);
+  // 큰 줄만 stronger다. 큰 줄의 검수 전 글에는 숫자가 없다. 본문이 뺀 12곳은 걸린 칸과 상관없어 쪽째 되돌리지 않는다. 본문은 다시 물어 남는다
+  const r=await run(3,byRound(a=>a.unit==='head',()=>false));
+  assert.deepEqual([r.log,askedOf(r.prompts[0]),askedOf(r.prompts[1])],[['compose','compose','qa','meaning','meaning'],[{part:1,unit:'head'},{part:1,unit:'body'}],[{part:1,unit:'body'}]]);
+  assert.deepEqual([r.c.pages[1].head,r.c.pages[1].body,timesIn(r.c.pages,'12곳'),flawsOf(r.rec.reading.left),r.rec.reading.meaning,r.rec.kind],
+    ['문제',[SHORT],0,['1:head:claim'],M(2,0,1,1),'polish']);
+});

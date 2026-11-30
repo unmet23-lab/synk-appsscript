@@ -1178,13 +1178,16 @@ async function compose(spec,hooks,tools){
     }
     if(answered)rounds++;
   }
-  // 뜻 확인 차례(설계 14.8 「뜻 확인 차례」): 읽기 검수가 글을 바꾼 칸만 모델이 한 번 더 읽는다. 답은 칸마다 same이나 stronger뿐이고 막는 쪽으로만 쓴다.
-  // stronger이거나 답을 못 받은 칸이 있는 쪽은 쪽째 검수 전 판으로 되돌린다. 칸만 되돌리면 옮긴 숫자의 한쪽만 돌아가 숫자가 사라지거나 겹친다(설계 검토 1 · 2).
-  // 되돌리는 길은 다시 얹기다. 간직한 검수 답에서 걸린 쪽을 빼고 검수 전 판에 첫 회차부터 다시 얹어 쪽 사이로 옮긴 숫자의 규칙을 다시 지킨다
-  const replay=drop=>{
+  // 뜻 확인 차례(설계 14.8 「뜻 확인 차례」 · 「뜻 확인 둘째」): 읽기 검수가 글을 바꾼 칸만 모델이 한 번 더 읽는다. 답은 칸마다 same이나 stronger뿐이고 막는 쪽으로만 쓴다.
+  // stronger인 칸(걸린 칸)은 그 칸만 검수 전 글로 덮고 그 쪽을 한 번 다시 묻는다. 답을 못 받은 칸이나 엇갈린 판정이 있는 쪽은 쪽째 검수 전 판으로 되돌린다.
+  // 되돌리는 길은 다시 얹기다. 간직한 검수 답에서 쪽째 되돌릴 쪽(drop)을 빼고, 걸린 칸(cells)은 그 회차의 앞 판 값으로 덮은 채 검수 전 판에 첫 회차부터 다시 얹는다.
+  // 덮은 뒤에도 applyRound의 칸 규칙과 쪽 지킴이가 그대로 돌아 쪽 사이로 옮긴 숫자의 규칙을 다시 지킨다
+  const replay=(drop,cells)=>{
     let P=rawPages,F=firstFlaws,cut=0;
     for(const {answer,ctx} of applied){
-      const r=rd.applyRound(P,{...answer,pages:answer.pages.filter(A=>!(A&&typeof A==='object'&&drop.has(A.part)))},ctx,measureOpts);
+      const kept=answer.pages.filter(A=>!(A&&typeof A==='object'&&drop.has(A.part)));
+      const here=new Set(kept.filter(A=>A&&typeof A==='object').map(A=>A.part));
+      const r=rd.applyRound(P,{...answer,pages:kept},ctx,measureOpts,cells.filter(c=>here.has(c.part)));
       P=r.pages;F=r.flaws;cut+=r.cut;
     }
     return {pages:P,flaws:F,cut};
@@ -1194,61 +1197,112 @@ async function compose(spec,hooks,tools){
   if(changed.length){
     // same을 받은 쪽은 그때의 쪽 글 전체(모든 칸과 빈자리)와 그 쪽의 인용을 적어 둔다(rd.pageSeal). 다시 얹은 뒤 쪽 글이 한 글자라도 다르면 확인하지 못한 고침이다.
     // 칸의 글로 적으면 같은 쪽의 다른 칸이 검수 전 글로 돌아가 조건이 사라져도 지난다(GPT 다시 검수 v2r GA2).
-    // 글이 같아도 인용이 다르면 다른 쪽으로 본다. same은 그때의 인용을 근거로 받은 판정이다(GPT 다시 검수 둘째 v2r2 GA9)
-    const hold=new Set(),same=new Map();
-    let asked=0;
-    // 읽기 검수가 도중에 막힌 판은 뜻 확인을 부르지 않고 달라진 쪽을 모두 되돌린다(설계 7, 설계 검토 11)
-    if(qaStop)for(const c of changed)hold.add(c.part);
-    else{
-      // 읽기 검수의 묶음마다 한 차례다. 건네는 글이 1만 2천 자를 넘으면 쪽 단위로 나눠 차례를 더 쓴다(설계 8, 설계 검토 8)
+    // 글이 같아도 인용이 다르면 다른 쪽으로 본다. same은 그때의 인용을 근거로 받은 판정이다(GPT 다시 검수 둘째 v2r2 GA9).
+    // 걸린 칸이 있는 쪽(걸린 쪽)은 첫 물음에서 봉인을 받지 않는다. 다시 묻기가 모두 same일 때 봉인을 새로 적는다
+    const hold=new Set(),same=new Map(),cells=new Map(),qaPages=pages;
+    let asked=0,reasked=0,first=0;
+    const noOf=new Map(rawPages.map((p,no)=>[p.part,no]));
+    const live=()=>[...cells.values()].filter(c=>!hold.has(c.part));
+    // 묻는 칸을 읽기 검수의 묶음마다 나눈다. 건네는 글이 1만 2천 자를 넘으면 쪽 단위로 나눠 차례를 더 쓴다(설계 8, 설계 검토 8)
+    const planOf=list=>{
       const plan=[];
       for(const g of groups){
-        const mine=changed.filter(c=>g.parts.has(c.part));
+        const mine=list.filter(c=>g.parts.has(c.part));
         if(!mine.length)continue;
         const ctx={paragraphs:g.shown,files:g.files,allowedOf:g.allowedOf};
         for(const asks of rd.meaningBatches(mine,a=>JSON.stringify(rd.meaningData({asks:a,raw:rawPages,now:pages,ctx})).length))plan.push({asks,ctx});
       }
+      return plan;
+    };
+    // 묶음마다 한 차례다. 진행 표시의 차례 번호는 base에 이어 매긴다(설계 「뜻 확인 둘째」 설계 검토 8). 돌려주는 것은 물은 칸 수다.
+    // 시간 초과나 답 오류는 같은 차례를 한 번 다시 묻는다. 한도 · 로그인 · CLI 없음은 남은 차례를 묻지 않는다(설계 7, 설계 검토 3).
+    // 확인하지 못한 고침은 싣지 않는다. 막힌 차례와 아직 묻지 않은 차례의 쪽, 두 번 다 답을 못 받은 차례의 쪽은 쪽째 되돌린다. 받은 답은 took(물은 칸, 답)에 넘긴다
+    const askPlan=async(plan,base,took)=>{
+      let n=0;
       for(let k=0;k<plan.length;k++){
         const {asks,ctx}=plan[k];
-        let back=null;asked+=asks.length;
-        // 시간 초과나 답 오류는 같은 차례를 한 번 다시 묻는다. 한도 · 로그인 · CLI 없음은 남은 차례를 묻지 않는다(설계 7, 설계 검토 3)
+        let back=null;
+        if(!qaStop)n+=asks.length;
         for(let t=0;t<2&&!back&&!qaStop;t++){
-          try{back=rd.meaningVerdict((await ask(rd.meaningPrompt({asks,raw:rawPages,now:pages,ctx}),rd.meaningSchema(asks),k+1,plan.length,'읽기 검수')).answer,asks);}
+          try{back=rd.meaningVerdict((await ask(rd.meaningPrompt({asks,raw:rawPages,now:pages,ctx}),rd.meaningSchema(asks),base+k+1,base+plan.length,'읽기 검수')).answer,asks);}
           catch(e){
             if(['CANCELLED','AUTH_CHANGED'].includes(e.code))throw e;
             if(['LIMIT','LOGIN','NO_CLI'].includes(e.code))qaStop=e.code;
           }
         }
-        // 확인하지 못한 고침은 싣지 않는다. 막힌 차례와 아직 묻지 않은 차례의 쪽, 두 번 다 답을 못 받은 차례의 쪽을 되돌린다
         if(qaStop){for(const x of plan.slice(k))for(const a of x.asks)hold.add(a.part);break;}
         if(!back){missed++;for(const a of asks)hold.add(a.part);continue;}
-        for(const a of asks){if(back.has(a.part))hold.add(a.part);else same.set(a.part,rd.pageSeal(pages[a.no]));}
+        took(asks,back);
       }
-    }
-    // 다시 얹으면 남은 쪽의 고침이 달라질 수 있다(쪽 사이의 숫자 규칙). 아래 쪽은 그 쪽도 되돌린다. 더 되돌릴 쪽이 없을 때까지 되풀이한다.
-    // - same을 받은 쪽인데 쪽 글이나 인용이 그때와 다르다. 묻지 않은 쪽인데 글이 달라진 칸이 있다(v2r GA2 · v2r2 GA9).
-    // - 아직 달라진 쪽에서 어떤 숫자 열쇠의 개수가 제 검수 전 쪽보다 늘었고, 그 열쇠가 되돌린 쪽의 검수 전 글에 있다.
+      return n;
+    };
+    // 굳히기(모델 없이, 되풀이). 다시 얹은 판에서 아래 쪽을 쪽째 되돌린다. 더 되돌릴 쪽이 없을 때까지 되풀이하고, 되풀이마다 되돌릴 쪽이 늘어 쪽 수만큼이면 모든 쪽이 돌아간다.
+    // - 봉인: same을 받은 쪽인데 쪽 글이나 인용이 그때와 다르다. 봉인 없이 검수 전 글과 달라진 쪽이다(v2r GA2 · v2r2 GA9).
+    //   걸린 쪽을 이 규칙에서 빼는 것은 다시 묻기 전까지만이다. 다시 묻기 뒤(after)에는 봉인과 같은 쪽만 남는다(설계 「뜻 확인 둘째」 설계 검토 1).
+    // - 쪽 사이로 옮긴 숫자: 어떤 숫자 열쇠의 개수가 제 검수 전 쪽보다 늘었고, 그 열쇠가 되돌린 글에 있다. 되돌린 글은 쪽째 되돌린 쪽의 검수 전 글과 다른 쪽의 걸린 칸의 검수 전 글이다.
     //   쪽 A의 숫자를 쪽 B로 옮긴 고침에서 A만 되돌리면 그 숫자가 A에도 B에도 남는다. 옮긴 숫자는 한 덩이로 되돌린다(v2r GA1).
-    //   있고 없음이 아니라 개수로 본다. B에 원래 같은 숫자가 하나 있었어도 하나가 더 늘었으면 옮겨 온 것이다(v2r2 GA8)
-    // 되풀이마다 되돌릴 쪽이 늘어 쪽 수만큼이면 모든 쪽이 돌아간다
-    const noOf=new Map(rawPages.map((p,no)=>[p.part,no]));
-    for(let pass=0;hold.size;pass++){
-      const r=pass>rawPages.length?{pages:rawPages,flaws:firstFlaws,cut:0}:replay(hold);
-      pages=r.pages;flaws=r.flaws;cutNums=r.cut;
-      const more=new Set(),loose=new Set(rd.changedUnits(rawPages,pages).map(c=>c.part));
-      const backKeys=new Set();for(const part of hold)for(const k of rd.pageNumKeys(rawPages[noOf.get(part)]))backKeys.add(k);
-      pages.forEach((p,no)=>{
-        if(p===rawPages[no]||hold.has(p.part))return;
-        if(same.has(p.part)?same.get(p.part)!==rd.pageSeal(p):loose.has(p.part)){more.add(p.part);return;}
-        const own=rd.pageNumCounts(rawPages[no]);
-        for(const [k,n] of rd.pageNumCounts(p))if(n>(own.get(k)||0)&&backKeys.has(k)){more.add(p.part);return;}
+    //   있고 없음이 아니라 개수로 본다. B에 원래 같은 숫자가 하나 있었어도 하나가 더 늘었으면 옮겨 온 것이다(v2r2 GA8).
+    // - 걸린 쪽의 걸린 칸이 다시 얹은 뒤에도 검수 전 글과 다르다(설계 검토 5).
+    // - 걸린 쪽 안에서 옮긴 숫자(설계 검토 2): 걸린 칸의 검수 전 글에 있는 열쇠의 개수가 검수 전 쪽과 뜻 확인 전 쪽의 개수보다 많다(겹침).
+    //   걸린 칸의 고친 글에 있는 열쇠의 개수가 두 쪽의 개수보다 적다(사라짐). 걸린 칸과 상관없는 숫자 빼기와 더하기는 걸지 않는다
+    const settle=after=>{
+      for(let pass=0;hold.size||cells.size;pass++){
+        const r=pass>rawPages.length?{pages:rawPages,flaws:firstFlaws,cut:0}:replay(hold,live());
+        pages=r.pages;flaws=r.flaws;cutNums=r.cut;
+        const unitsOf=new Map();for(const c of live()){if(!unitsOf.has(c.part))unitsOf.set(c.part,[]);unitsOf.get(c.part).push(c.unit);}
+        const loose=new Set(rd.changedUnits(rawPages,pages).map(c=>c.part));
+        const backKeys=new Set();for(const part of hold)for(const k of rd.pageNumKeys(rawPages[noOf.get(part)]))backKeys.add(k);
+        const cellKeys=[...unitsOf].map(([part,units])=>({part,keys:new Set(units.flatMap(u=>rd.unitNumKeys(rawPages[noOf.get(part)],u)))}));
+        const backOf=(k,part)=>backKeys.has(k)||cellKeys.some(x=>x.part!==part&&x.keys.has(k));
+        const more=new Set();
+        pages.forEach((p,no)=>{
+          if(p===rawPages[no]||hold.has(p.part))return;
+          const raw=rawPages[no],units=unitsOf.get(p.part)||null;
+          if(same.has(p.part)?same.get(p.part)!==rd.pageSeal(p):loose.has(p.part)&&(after||!units)){more.add(p.part);return;}
+          const own=rd.pageNumCounts(raw),now=rd.pageNumCounts(p);
+          for(const [k,n] of now)if(n>(own.get(k)||0)&&backOf(k,p.part)){more.add(p.part);return;}
+          if(!units)return;
+          if(units.some(u=>rd.unitCanon(raw,u)!==rd.unitCanon(p,u))){more.add(p.part);return;}
+          const fixed=qaPages[no],mid=rd.pageNumCounts(fixed),at=(m,k)=>m.get(k)||0;
+          for(const k of new Set(units.flatMap(u=>rd.unitNumKeys(raw,u))))if(at(now,k)>Math.max(at(own,k),at(mid,k))){more.add(p.part);return;}
+          for(const k of new Set(units.flatMap(u=>rd.unitNumKeys(fixed,u))))if(at(now,k)<Math.min(at(own,k),at(mid,k))){more.add(p.part);return;}
+        });
+        if(!more.size)break;
+        for(const part of more)hold.add(part);
+      }
+    };
+    // 읽기 검수가 도중에 막힌 판은 뜻 확인을 부르지 않고 달라진 쪽을 모두 되돌린다(설계 7, 설계 검토 11)
+    if(qaStop)for(const c of changed)hold.add(c.part);
+    else{
+      // 첫 물음: stronger인 칸은 걸린 칸이다. 답을 못 받은 칸이나 엇갈린 판정이 있는 쪽은 쪽째 되돌린다. 걸린 칸이 없고 모두 same인 쪽은 봉인한다
+      const plan=planOf(changed);first=plan.length;
+      asked=await askPlan(plan,0,(asks,back)=>{
+        for(const a of asks){
+          if(back.pages.has(a.part))hold.add(a.part);
+          else if(back.cells.has(rd.cellKey(a)))cells.set(rd.cellKey(a),{part:a.part,unit:a.unit});
+        }
+        for(const a of asks)if(!hold.has(a.part)&&!live().some(c=>c.part===a.part))same.set(a.part,rd.pageSeal(pages[a.no]));
       });
-      if(!more.size)break;
-      for(const part of more)hold.add(part);
     }
-    meaning={asked,held:hold.size};
-    // 뜻 확인이 되돌린 쪽은 검수 전 글이다. 그 쪽의 검수 답이 남긴 못 고친 흠(left)은 지운다(v2r GA10)
+    settle(false);
+    // 다시 묻기(한 번): 걸린 칸이 있고 쪽째 되돌리지 않은 쪽에서 아직 검수 전 글과 다른 칸을 모두 묻는다. 걸린 칸은 검수 전 글로 돌아가 있어 묻지 않는다.
+    // 다른 칸으로 옮겨 둔 조건이 걸린 칸을 덮어 쓴 뒤 그 쪽 어디에도 남지 않았으면 그 칸이 stronger가 된다.
+    // stronger이거나 답을 못 받은 칸이 있는 쪽, 엇갈린 판정이 있는 쪽은 쪽째 되돌린다. 모두 same이면 그 쪽의 봉인을 새로 적는다. 그 뒤에 달라진 쪽은 더 묻지 않고 쪽째 되돌린다
+    const again=rd.changedUnits(rawPages,pages).filter(c=>live().some(x=>x.part===c.part));
+    if(again.length){
+      reasked=await askPlan(planOf(again),first,(asks,back)=>{
+        for(const a of asks)if(back.pages.has(a.part)||back.cells.has(rd.cellKey(a)))hold.add(a.part);
+        for(const a of asks)if(!hold.has(a.part))same.set(a.part,rd.pageSeal(pages[a.no]));
+      });
+      settle(true);
+    }
+    const kept=live();
+    meaning={asked,held:hold.size,cells:kept.length,reasked};
+    // 뜻 확인이 되돌린 쪽은 검수 전 글이다. 그 쪽의 검수 답이 남긴 못 고친 흠(left)은 지운다(v2r GA10).
+    // 걸린 칸만 덮어 검수 전 글과 같아진 쪽도 지운다. 고친 글이 남은 걸린 쪽의 흠은 둔다(설계 「뜻 확인 둘째」 설계 검토 7)
     for(const part of hold)saidOf.delete(part);
+    const still=new Set(rd.changedUnits(rawPages,pages).map(c=>c.part));
+    for(const c of kept)if(!still.has(c.part))saidOf.delete(c.part);
   }
   const leftSaid=pages.flatMap(p=>saidOf.get(p.part)||[]);
   const reading=rd.report({before:firstFlaws,flaws,rounds,said:leftSaid,cut:cutNums,stop:qaStop,missed,now:measureOpts.now,meaning});

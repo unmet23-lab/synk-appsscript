@@ -8,8 +8,9 @@
  * - qaPrompt · qaSchema · applyRound · cleanLeft · report: 검수 차례 하나의 지시문, 꼴, 답 적용, 남은 흠.
  *   고친 쪽은 말로 고치기와 같은 확인(checkRevise)을 거친다. 그래서 검수가 새 사실이나 숫자를 넣을 수 없다.
  *   검수 답의 숫자는 정확한 규칙으로 본다(다시 본 설계 「검수 답의 숫자」). 걸린 칸은 그 칸만, 쪽 지킴이에 걸린 쪽은 쪽째 앞 글로 되돌린다.
- * - changedUnits · pageSeal · pageNumKeys · pageNumCounts · meaningPrompt · meaningSchema · meaningVerdict · meaningBatches: 뜻 확인 차례(설계 14.8 「뜻 확인 차례」).
+ * - changedUnits · pageSeal · pageNumKeys · pageNumCounts · unitNumKeys · cellKey · meaningPrompt · meaningSchema · meaningVerdict · meaningBatches: 뜻 확인 차례(설계 14.8 「뜻 확인 차례」 · 「뜻 확인 둘째」).
  *   검수가 글을 바꾼 칸을 모델이 한 번 더 읽고 칸마다 same이나 stronger만 답한다. 답은 글을 넣지 못하고 본체는 막는 쪽으로만 쓴다.
+ *   stronger인 칸은 그 칸만 검수 전 글로 덮고(applyRound의 hold) 그 쪽을 한 번 다시 묻는다.
  */
 const ck=require('./office-bizplan-check.cjs');
 const sc=require('./office-bizplan-score.cjs');
@@ -327,7 +328,7 @@ function qaPrompt({flaws=[],pages,body,files=[],use='summary',calc=false,self=tr
     '- 숫자는 빼거나 끼워 넣기만 한다. 한 칸 안에서 숫자의 차례를 바꾸거나 다른 숫자로 갈아 끼우지 않는다. 뺀 숫자는 되풀이로 걸린 숫자가 아니면 그 쪽의 표나 nums로 옮겨 남긴다.',
     '- 흠이 걸리지 않은 표와 nums, 제목(title)은 글자 그대로 둔다. 표와 nums의 흠에 at이 있으면 걸린 것은 그 번호(0부터)의 표나 nums뿐이고, at이 빈 흠은 그 칸 모두에 걸린 것이다. 걸리지 않은 칸에 계획서의 새 숫자를 넣지 않는다.',
     // 뜻 확인 차례(설계 14.8 「뜻 확인 차례」)가 고친 글을 다시 읽는다. 지시문도 같은 말을 한다
-    '- 근거 글이 예정, 협의, 목표로 쓴 일을 끝난 일이나 확정으로 쓰지 않는다. 고친 글은 다시 읽혀 더 세진 쪽이 통째로 되돌려진다.',
+    '- 근거 글이 예정, 협의, 목표로 쓴 일을 끝난 일이나 확정으로 쓰지 않는다. 고친 글은 다시 읽혀 더 세진 칸은 되돌려진다. 그 칸과 함께 고친 글이 맞지 않으면 쪽이 통째로 되돌려진다.',
     ...(self?['- 아래는 본체가 재지 못하는 기준이다. 스스로 읽고 걸린 자리를 고친다. 한 쪽에는 큰 줄(head)의 주장 하나만 싣는다(상관없는 글은 맞는 쪽으로 옮긴다). head만 차례로 읽어도 줄거리가 이어진다. 두 쪽이 같은 내용을 다루지 않는다. 넓히는 계획에는 무엇이 되면 가고 안 되면 멈추는지가 있다(계획서에 없으면 gaps). 풀이 없는 줄임말이나 회사 안에서만 쓰는 이름을 쓰지 않는다.']:[]),
     '- 계획서에 그 내용이 없어 고칠 수 없는 흠은 지어내지 말고 그 쪽의 gaps에 빈자리로 남긴다.',
     `- left에는 본체가 재지 못하는 기준 가운데 끝내 고치지 못한 것만 그 쪽(part)과 기준 이름(rule)으로 적는다. 기준 이름: ${MODEL_RULES.map(k=>`${k}(${RULES[k].name})`).join(', ')}. 없으면 빈 배열이다. 본체가 잰 흠은 left에 적지 않는다.`,
@@ -376,11 +377,14 @@ const subseq=(a,b)=>{let i=0;for(const x of b)if(i<a.length&&a[i]===x)i++;return
 const nested=(a,b)=>subseq(a,b)||subseq(b,a);
 // 판 전체(모든 쪽의 제목, 글 칸, 큰 숫자, 표)의 숫자 열쇠
 const boardKeys=pages=>{const s=new Set();for(const p of pages){if(!p)continue;for(const k of nkeys(p.title))s.add(k);for(const u of [...PROSE,...LISTED_UNITS])for(const k of seqOf(p,u))s.add(k);}return s;};
-// 앞 판의 칸 값을 답의 꼴로 옮긴다. 항목 안 인용은 비운다. 앞 판과 글자 그대로인 항목이라 확인(checkRevise)이 앞 판의 인용을 잇는다
+// 앞 판의 칸 값을 답의 꼴로 옮긴다. 항목 안 인용은 비운다. 앞 판과 글자 그대로인 항목이라 확인(checkRevise)이 앞 판의 인용을 잇는다.
+// 빈자리는 뜻 확인이 걸린 칸으로 덮을 때만 온다. 인용이 없는 칸이다
 const unitCopy=(O,u)=>u==='nums'?(O.nums||[]).map(x=>({value:x.value,label:x.label,calc:x.calc?{...x.calc}:{a:'',op:'',b:''},cites:[]}))
   :u==='tables'?(O.tables||[]).map(t=>({caption:t.caption,cols:[...(t.cols||[])],rows:(t.rows||[]).map(r=>({cells:[...r],cites:[]})),cites:[]}))
-  :u==='body'?(O.body||[]).map(text=>({text,cites:[]})):(O[u]||'');
-function applyRound(prev,answer,ctx,opts){
+  :u==='body'?(O.body||[]).map(text=>({text,cites:[]})):u==='gaps'?(O.gaps||[]).map(g=>({label:g.label,hint:g.hint})):(O[u]||'');
+/* hold: 처음부터 앞 판 값으로 덮을 칸 [{part, unit}]. 뜻 확인이 걸린 칸을 다시 얹을 때 준다(설계 「뜻 확인 둘째」 3).
+   첫 합치기 전에 칸 규칙이 걸린 칸을 되돌리는 길(holdUnit)로 덮는다. 그 뒤의 칸 규칙과 쪽 지킴이는 그대로 돈다. 돌려주는 held에는 세지 않는다 */
+function applyRound(prev,answer,ctx,opts,hold=[]){
   const before=measure(prev,opts);
   const flawsAt=(no,u)=>before.filter(f=>f.no===no&&f.unit===u);
   const idsAt=(no,u)=>flawsAt(no,u).map(f=>f.id);
@@ -476,6 +480,8 @@ function applyRound(prev,answer,ctx,opts){
     (O.nums||[]).forEach((x,k)=>{const y=(p.nums||[])[k];if(y&&calcSig(x)!==calcSig(y))bad.add('nums');});
     return bad;
   };
+  // 처음부터 덮을 칸. 답에 없는 쪽과 모르는 칸 이름은 건너뛴다
+  for(const h of Array.isArray(hold)?hold:[])if(h&&byPart.has(h.part)&&MEANING_UNITS.includes(h.unit))holdUnit(h.part,h.unit,byPart.get(h.part));
   const reverted=new Set(),held=new Set(),cap=prev.length*7+2;
   let P=merge();
   for(let pass=0;;pass++){
@@ -607,16 +613,29 @@ function meaningSchema(asks){
   return {type:'object',additionalProperties:false,required:['units'],properties:{units:{type:'array',maxItems:asks.length,items:{type:'object',additionalProperties:false,required:['part','unit','verdict'],properties:{
     part:{type:parts.every(Number.isInteger)?'integer':'string',enum:parts},unit:{type:'string',enum:MEANING_UNITS.slice()},verdict:{type:'string',enum:['same','stronger']}}}}}};
 }
-/* 뜻 확인 답 읽기(설계 5 · 6). 되돌릴 쪽(part)의 모음. 물은 칸의 판정이 stronger이거나, 물은 칸이 답에 없거나(빈 목록은 「문제없음」이 아니다, 설계 검토 7),
-   같은 칸의 판정이 엇갈리면 그 쪽을 되돌린다. 묻지 않은 쪽과 칸의 판정은 버린다. 답이 꼴에 안 맞으면 null(답을 못 받은 것).
+/* 칸 하나의 이름(「쪽|칸」). 뜻 확인이 걸린 칸을 이 이름으로 모은다 */
+const cellKey=c=>c.part+'|'+c.unit;
+/* 칸 하나의 숫자 열쇠 차례. 잣대는 pageNumCounts와 같다. 빈자리는 쪽의 숫자로 세지 않아 빈 목록이다(설계 「뜻 확인 둘째」 4) */
+const unitNumKeys=(p,u)=>p&&(PROSE.includes(u)||LISTED_UNITS.includes(u))?seqOf(p,u):[];
+/* 뜻 확인 답 읽기(설계 5 · 6, 「뜻 확인 둘째」 2). {cells, pages}를 돌려준다.
+   cells는 판정이 stronger인 칸의 이름(cellKey) 모음이다. 걸린 칸만 검수 전 글로 덮는다.
+   pages는 쪽째 되돌릴 쪽(part)의 모음이다. 물은 칸이 답에 없거나(빈 목록은 「문제없음」이 아니다, 설계 검토 7) 같은 칸의 판정이 엇갈린 쪽이다.
+   same과 stronger가 아닌 판정도 엇갈린 것으로 본다. 묻지 않은 쪽과 칸의 판정은 버린다. 답이 꼴에 안 맞으면 null(답을 못 받은 것).
    물은 칸 가운데 판정을 하나도 받지 못한 답({"units":[]} 포함)도 null이다. 다시 묻고 그래도 같으면 답을 받지 못한 곳으로 센다(GPT 다시 검수 v2r GA11) */
 function meaningVerdict(answer,asks){
   if(!answer||typeof answer!=='object'||!Array.isArray(answer.units))return null;
   const got=new Map();
-  for(const x of answer.units){if(!x||typeof x!=='object')continue;const k=JSON.stringify([x.part,x.unit]);if(!got.has(k))got.set(k,[]);got.get(k).push(x.verdict);}
-  const back=new Set();let heard=0;
-  for(const a of asks){const v=got.get(JSON.stringify([a.part,a.unit]))||[];if(v.length)heard++;if(!v.length||v.some(x=>x!=='same'))back.add(a.part);}
-  return asks.length&&!heard?null:back;
+  for(const x of answer.units){if(!x||typeof x!=='object')continue;const k=JSON.stringify([x.part,x.unit]);if(!got.has(k))got.set(k,new Set());got.get(k).add(x.verdict);}
+  const cells=new Set(),pages=new Set();let heard=0;
+  for(const a of asks){
+    const v=got.get(JSON.stringify([a.part,a.unit]))||new Set();
+    if(v.size)heard++;
+    if(!v.size||v.size>1||!v.has('same')&&!v.has('stronger'))pages.add(a.part);
+    else if(v.has('stronger'))cells.add(cellKey(a));
+  }
+  // 쪽째 되돌릴 쪽의 칸은 cells에 두지 않는다
+  for(const a of asks)if(pages.has(a.part))cells.delete(cellKey(a));
+  return asks.length&&!heard?null:{cells,pages};
 }
 /* 묻는 칸을 쪽 단위로 묶어 차례를 나눈다(설계 8). sizeOf(그 쪽의 묻는 칸) → 건네는 글자 수. 쪽 하나가 상한을 넘어도 그 쪽은 한 차례로 묻는다 */
 function meaningBatches(asks,sizeOf,max=cp.LIMIT.batchChars){
@@ -635,7 +654,8 @@ function meaningBatches(asks,sizeOf,max=cp.LIMIT.batchChars){
 /* 판에 남길 읽기 검수 기록. before: 처음 잰 흠, flaws: 끝에 남은 흠, said: 검수 차례가 못 고쳤다고 한 흠(본체가 잰 흠과 같은 것은 뺀다),
    rounds: 답을 받은 검수 회차, cut: 검수가 뺀 숫자의 수, stop: 검수가 막힌 까닭(LIMIT · LOGIN · NO_CLI),
    missed: 시간 초과나 답 오류로 답을 받지 못한 묶음 수(GPT 검수 GA17), now: 잰 때,
-   meaning: 뜻 확인 차례의 {asked(물은 칸 수), held(되돌린 쪽 수)}. 뜻 확인을 하지 않았으면 칸을 만들지 않는다(설계 「뜻 확인 차례」 9) */
+   meaning: 뜻 확인 차례의 {asked(첫 물음에 물은 칸 수), held(쪽째 되돌린 쪽 수), cells(칸만 되돌리고 남은 칸 수), reasked(다시 물은 칸 수)}.
+   뜻 확인을 하지 않았으면 칸을 만들지 않는다(설계 「뜻 확인 차례」 9, 「뜻 확인 둘째」 8) */
 function report({before=[],flaws=[],rounds=0,said=[],cut=0,stop=null,missed=0,now=Date.now(),meaning=null}={}){
   const left=flaws.slice(0,20).map(f=>({part:f.part,no:f.no,unit:f.unit,id:f.id,text:f.text}));
   const has=new Set(left.map(f=>f.part+'|'+f.id));
@@ -644,4 +664,4 @@ function report({before=[],flaws=[],rounds=0,said=[],cut=0,stop=null,missed=0,no
 }
 
 module.exports={LIMITS,RULES,UNIT_NAME,MODEL_RULES,MEANING_UNITS,endsPredicate,isClaim,quantities,futureDone,outsideNumber,overlap,bigrams,measure,measurePlan,qaSchema,qaPrompt,applyRound,cleanLeft,
-  changedUnits,unitCanon,pageSeal,pageNumKeys,pageNumCounts,meaningData,meaningPrompt,meaningSchema,meaningVerdict,meaningBatches,report};
+  changedUnits,unitCanon,pageSeal,pageNumKeys,pageNumCounts,unitNumKeys,cellKey,meaningData,meaningPrompt,meaningSchema,meaningVerdict,meaningBatches,report};

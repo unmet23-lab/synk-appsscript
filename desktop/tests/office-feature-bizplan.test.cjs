@@ -1725,9 +1725,11 @@ test('뜻 확인(설계 14.8 「뜻 확인 차례」): 제출본은 검수가 �
   // 근거는 그 쪽에 건넨 문단에서 넓힌 원문 문장이다
   const data=JSON.parse(same.meant[0].p.split('\n').find(l=>l.startsWith('자료: ')).slice('자료: '.length));
   assert.deepEqual([data.map(x=>x.part),data[0].after,data[0].sources],[[1],{head:'단골 손님이 매달 다시 삽니다.'},['단골 손님 300명이 매달 다시 삽니다.']]);
-  assert.deepEqual([bodyPages(same.c)[0].head,same.c.reading.polished,same.rec.reading.meaning],['단골 손님이 매달 다시 삽니다.',true,{asked:1,held:0}]);
+  // 기록은 {물은 칸, 쪽째 되돌린 쪽, 칸만 되돌리고 남은 칸, 다시 물은 칸}이다(설계 「뜻 확인 둘째」 8)
+  assert.deepEqual([bodyPages(same.c)[0].head,same.c.reading.polished,same.rec.reading.meaning],['단골 손님이 매달 다시 삽니다.',true,{asked:1,held:0,cells:0,reasked:0}]);
+  // 뜻 확인 둘째: 걸린 칸(1쪽 큰 줄)만 덮는다. 그 쪽에 남은 고침이 없어 다시 묻지 않는다
   const held=await run(4,'stronger');
-  assert.deepEqual([bodyPages(held.c)[0].head,held.c.reading.polished,held.rec.kind,held.rec.reading.meaning],['단골 손님',false,'compose',{asked:1,held:1}]);
+  assert.deepEqual([bodyPages(held.c)[0].head,held.c.reading.polished,held.rec.kind,held.rec.reading.meaning,held.meant.length],['단골 손님',false,'compose',{asked:1,held:0,cells:1,reasked:0},1]);
 });
 
 test('v2r GA13: 제출본의 장 쪽이 모두 비고 요약 쪽 차례가 한도 · 로그인으로 멈추면 「근거를 찾은 글이 없었습니다」가 아니라 멈춘 까닭으로 끝낸다', async () => {
