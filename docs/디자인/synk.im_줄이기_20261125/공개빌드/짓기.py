@@ -149,6 +149,11 @@ def page(k):
     u = s['base']
     head = t[:t.index('</head>')]
     verify = re.findall(r'<meta name="google-site-verification"[^>]*>', head)
+    if k == "ko":
+        verify += [
+            '<meta name="msvalidate.01" content="B5727CE80B8FBF3097822DE56E930BEB" />',
+            '<meta name="naver-site-verification" content="38e5ac6390392115cfbb04aa9860a59f798a5294" />',
+        ]
     icons = one(head, r'<link rel="icon" type="image/png" sizes="16x16".*?sizes="48x48"[^>]*>')
     alt = one(head, r'<link rel="alternate" hreflang="ko".*?hreflang="x-default"[^>]*>')
     face = one(head, r"<style>@font-face\{font-family:'SYNK Sans'.*?</style>")

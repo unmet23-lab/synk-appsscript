@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "measured": [
+    "/",
+    "/founder/",
+    "/en/",
+    "/en/founder/",
+    "/korean/",
+    "/classroom/",
+    "/study-abroad/",
+    "/job/",
+    "/community/",
+    "/ai/",
+    "/studio/",
+    "/en/korean/",
+    "/en/classroom/",
+    "/en/study-abroad/",
+    "/en/job/",
+    "/en/community/",
+    "/en/ai/",
+    "/en/studio/"
+  ],
+  "excluded": [
+    "/ub/",
+    "/reserve/",
+    "/pulse/casting/",
+    "/try/travel/",
+    "/world/",
+    "/privacy/",
+    "/terms/",
+    "/data-deletion/"
+  ],
+  "retiredMeasured": [
+    {
+      "path": "/lab/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/shift/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/pulse/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/path/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/atlas/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/en/lab/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/en/shift/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/en/pulse/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/en/path/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/en/atlas/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/mn/",
+      "until": "2026-11-30T07:50:51.000Z"
+    }
+  ]
+}
