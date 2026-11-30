@@ -1619,12 +1619,17 @@ test('뜻 확인 둘째 5 · 6: 조건을 첫 줄에서 끝 줄로 옮긴 쪽에
   assert.deepEqual([seung.head,seung.lead,seung.end,r.rec.reading.meaning,r.rec.kind,r.log.filter(k=>k==='meaning').length],['납품 방식',STAR_RAW_SEUNG,'',M(3,1,0,2),'compose',2]);
 });
 
-test('뜻 확인 둘째 5 · 7: 다시 묻기가 두 번 다 답을 못 받거나 한도로 막히면 그 쪽은 쪽째 돌아간다', async () => {
+test('뜻 확인 둘째 5 · 7: 다시 묻기가 답을 못 받거나 한도로 막히면 다시 부르지 않고 그 쪽은 쪽째 돌아간다', async () => {
   const s=await meaningSetup(MEANING_PLAN,tablePages);
   const asks=x=>x.log.filter(k=>k==='meaning').length;
   const none=await s.compose(2,{qa:[tableFix()],meaning:(p,k)=>k===1?verdicts(p,a=>a.unit==='head'?'stronger':'same'):null});
   assert.deepEqual([asks(none),none.c.pages[2].head,none.c.pages[2].tables[0].cols,none.c.reading.missed,none.rec.reading.meaning,none.rec.kind],
-    [3,'납품 계약',['할 일','지금의 문제'],1,M(2,1,0,1),'compose']);
+    [2,'납품 계약',['할 일','지금의 문제'],1,M(2,1,0,1),'compose']);
+  // GPT 검수 bizplan-meaning-cell-20261201 GA1: 다시 묻기가 판정 없는 답({"units":[]})을 받으면 다시 부르지 않는다.
+  // 다시 불렀다면 둘째 답의 same으로 남은 고침이 실렸다. 셋째 차례가 있으면 모두 same을 답하게 해 두고, 불리지 않았는지 본다
+  const empty=await s.compose(4,{qa:[tableFix()],meaning:(p,k)=>k===1?verdicts(p,a=>a.unit==='head'?'stronger':'same'):k===2?{units:[]}:verdicts(p)});
+  assert.deepEqual([asks(empty),empty.c.pages[2].tables[0].cols,empty.c.reading.missed,empty.rec.reading.meaning,empty.rec.kind],
+    [2,['할 일','지금의 문제'],1,M(2,1,0,1),'compose']);
   assert.match(none.r.summary,/읽기 검수 답을 받지 못한 곳이 있습니다\.$/);
   const limit=await s.compose(3,{qa:[tableFix()],meaning:(p,k)=>{if(k===1)return verdicts(p,a=>a.unit==='head'?'stronger':'same');throw Object.assign(new Error('한도'),{code:'LIMIT'});}});
   assert.deepEqual([asks(limit),limit.c.pages[2].tables[0].cols,limit.c.reading.stop,limit.c.reading.missed,limit.rec.reading.meaning,limit.rec.kind],

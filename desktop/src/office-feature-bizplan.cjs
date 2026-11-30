@@ -1215,15 +1215,16 @@ async function compose(spec,hooks,tools){
       return plan;
     };
     // 묶음마다 한 차례다. 진행 표시의 차례 번호는 base에 이어 매긴다(설계 「뜻 확인 둘째」 설계 검토 8). 돌려주는 것은 물은 칸 수다.
-    // 시간 초과나 답 오류는 같은 차례를 한 번 다시 묻는다. 한도 · 로그인 · CLI 없음은 남은 차례를 묻지 않는다(설계 7, 설계 검토 3).
-    // 확인하지 못한 고침은 싣지 않는다. 막힌 차례와 아직 묻지 않은 차례의 쪽, 두 번 다 답을 못 받은 차례의 쪽은 쪽째 되돌린다. 받은 답은 took(물은 칸, 답)에 넘긴다
-    const askPlan=async(plan,base,took)=>{
+    // 첫 물음은 시간 초과나 답 오류면 같은 차례를 한 번 다시 묻는다. 한도 · 로그인 · CLI 없음은 남은 차례를 묻지 않는다(설계 7, 설계 검토 3).
+    // 다시 묻기(tries 1)는 다시 부르지 않는다. 판정 없는 답을 받은 쪽은 쪽째 되돌린다. 다시 부른 답의 same으로 고침이 실리던 길을 막는다(GPT 검수 bizplan-meaning-cell-20261201 GA1).
+    // 확인하지 못한 고침은 싣지 않는다. 막힌 차례와 아직 묻지 않은 차례의 쪽, 답을 못 받은 차례의 쪽은 쪽째 되돌린다. 받은 답은 took(물은 칸, 답)에 넘긴다
+    const askPlan=async(plan,base,took,tries=2)=>{
       let n=0;
       for(let k=0;k<plan.length;k++){
         const {asks,ctx}=plan[k];
         let back=null;
         if(!qaStop)n+=asks.length;
-        for(let t=0;t<2&&!back&&!qaStop;t++){
+        for(let t=0;t<tries&&!back&&!qaStop;t++){
           try{back=rd.meaningVerdict((await ask(rd.meaningPrompt({asks,raw:rawPages,now:pages,ctx}),rd.meaningSchema(asks),base+k+1,base+plan.length,'읽기 검수')).answer,asks);}
           catch(e){
             if(['CANCELLED','AUTH_CHANGED'].includes(e.code))throw e;
@@ -1293,7 +1294,7 @@ async function compose(spec,hooks,tools){
       reasked=await askPlan(planOf(again),first,(asks,back)=>{
         for(const a of asks)if(back.pages.has(a.part)||back.cells.has(rd.cellKey(a)))hold.add(a.part);
         for(const a of asks)if(!hold.has(a.part))same.set(a.part,rd.pageSeal(pages[a.no]));
-      });
+      },1);
       settle(true);
     }
     const kept=live();
