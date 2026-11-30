@@ -6,7 +6,7 @@
 #   「unmet23의 Seedream 5.5 2K 30일 무제한은 웹에서만 된다」 절.
 #
 #   python -I -X utf8 tools/시드림그림.py <이름> <지시문.txt> --밖 <폴더> [--비율 3:4] [--장수 2] [--상한 <크레딧>]
-#        [--참고 <그림> …] [--계정 unmet23] [--지시문만] [--해상도 1K|2K|4K]
+#        [--참고 <그림> …] [--계정 unmet23] [--캔버스 <ID>] [--지시문만] [--해상도 1K|2K|4K]
 #     · 시안(색감 견본 · 후보 · 콘티 확인용)은 --해상도 1K로 굽는다. 영상에 쓸 시작 그림만 2K(기본).
 #     · 지시문의 「Images 1 to 4」 · 「Image N」은 참고 그림 순서대로 Seedream 참고 표기로 바꾼다(지시문 틀은 Gemini 때와 같다).
 #     · --상한을 주지 않으면 장수 × 9(2K 한 장 9크레딧)로 낸다. 0이면 견적만 받고 내지 않는다.
@@ -15,7 +15,7 @@
 import argparse, json, os, re, subprocess, sys, time
 
 HOME = os.path.join(os.path.expanduser("~"), ".ai-tools", "dreamina-canvas")
-EXE = os.path.join(HOME, "dreamina-canvas.exe")
+EXE = os.path.join(HOME, "dreamina-canvas.exe") if os.name == "nt" else "dreamina-canvas"
 장당 = 9
 
 
@@ -56,16 +56,22 @@ def main():
     ap.add_argument("--밖", required=True); ap.add_argument("--비율", default="3:4")
     ap.add_argument("--장수", type=int, default=2); ap.add_argument("--상한", type=int)
     ap.add_argument("--참고", nargs="*", default=[]); ap.add_argument("--계정", default="unmet23")
+    ap.add_argument("--캔버스", type=str.strip, help="이 제작에 쓸 Dreamina 캔버스 ID. 생략하면 계정별 기존 캔버스를 쓴다.")
     ap.add_argument("--지시문만", action="store_true")
     # 시안(색감 견본 · 후보 고르기 · 콘티 확인용)은 1K로 굽는다 — 11-19 유호님 「이런 시안때는 2k로 쓸 필요 전혀 없어. 크레딧 아껴」. 영상에 쓸 시작 그림만 2K.
     ap.add_argument("--해상도", default="2K", choices=["1K", "2K", "4K"])
     a = ap.parse_args()
+    if a.캔버스 == "":
+        ap.error("--캔버스에는 편 전용 캔버스 ID가 필요합니다.")
     글 = open(a.지시문, encoding="utf-8").read().replace("\r\n", "\n").strip()
     글 = 참고표기(글, len(a.참고))
     if a.지시문만:
         print(글); return 0
     상한 = a.장수 * 장당 if a.상한 is None else a.상한
-    캔버스 = open(os.path.join(HOME, f"캔버스_{a.계정}.txt"), encoding="utf-8").read().strip()
+    캔버스 = a.캔버스
+    if 캔버스 is None:
+        with open(os.path.join(HOME, f"캔버스_{a.계정}.txt"), encoding="utf-8") as f:
+            캔버스 = f.read().strip()
     os.makedirs(a.밖, exist_ok=True); 임시 = os.path.join(a.밖, "_올림"); os.makedirs(임시, exist_ok=True)
     ids = [올림(a.계정, 캔버스, p, f"{a.이름}_ref{k}", 임시) for k, p in enumerate(a.참고, 1)]
     for k, rid in enumerate(ids, 1):

@@ -1453,6 +1453,15 @@ test('내기 도구 — 크레딧내기 · 드리미나내기 main()(미리 보�
   const dir = 임시();
   const 나쁜 = 꾸러미만들기(dir, [{ id: 'C1', 글: 굳은글 }, { id: 'C2', 글: 지시문글() }], '나쁜');
   const 좋은 = 꾸러미만들기(dir, [{ id: 'C1', 글: 지시문글() }], '좋은');
+  const 전용 = 굽기전('드리미나', 좋은, '--캔버스', ' this-job ');
+  assert.equal(전용.status, 0, 전용.stdout + 전용.stderr);
+  assert.match(전용.stdout, /미리 보기만 했다/);
+  assert.match(전용.stdout, /캔버스 전달: resource upload this-job/);
+  assert.match(전용.stdout, /캔버스 전달: node create this-job/);
+  assert.match(전용.stdout, /캔버스 전달: resource download this-job/);
+  const 빈캔버스 = 굽기전('드리미나', 좋은, '--캔버스');
+  assert.equal(빈캔버스.status, 1);
+  assert.match(빈캔버스.stderr, /캔버스 ID가 필요합니다/);
   for (const 도구이름 of ['크레딧', '드리미나']) {
     const g = 굽기전(도구이름, 나쁜);
     assert.equal(g.status, 1, `${도구이름}: ${g.stdout}${g.stderr}`);

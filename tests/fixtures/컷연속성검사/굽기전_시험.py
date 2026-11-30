@@ -78,6 +78,35 @@ def 드리미나(argv):
     sys.argv = ["드리미나내기.py", *argv]
     try:
         드리미나내기.main()
+        if "--캔버스" in argv:
+            def 가짜cli(*args, **options):
+                project = args[args.index("--project-id") + 1]
+                print("캔버스 전달:", args[0], args[1], project)
+                if args[:2] == ("resource", "upload"):
+                    return {"data": {"resourceId": "image-1"}}
+                if args[:3] == ("node", "create", "video"):
+                    return {"ok": True, "data": {"submission": {"submitId": "submit-1", "state": "succeeded",
+                            "resources": [{"resourceId": "video-1", "state": "succeeded"}]}}}
+                if args[:2] == ("resource", "download"):
+                    Path(args[args.index("-o") + 1]).write_bytes(b"fixture")
+                    return {"ok": True}
+                raise AssertionError(args[:2])
+            드리미나내기.cli = 가짜cli
+            드리미나내기.mark_score = lambda path: 0.0
+            사본 = shutil.copytree(argv[0], Path(홈) / "꾸러미")
+            판 = 드리미나내기.boards(사본)[0]
+            시작그림 = 사본 / 판["폴더"] / "1_시작.png"
+            시작그림.write_bytes(b"fixture picture")
+            순서경로 = 사본 / "_순서.json"
+            순서 = json.loads(순서경로.read_text(encoding="utf-8"))
+            순서[0]["파일"] = [시작그림.name]
+            순서경로.write_text(json.dumps(순서, ensure_ascii=False), encoding="utf-8")
+            # 시험 대상은 main에서 실제 제출까지의 캔버스 전달이다. 영상 심사에는 가짜 그림을 보내지 않는다.
+            드리미나내기.첫판계획 = lambda p, out, 예정, table, 직접: (예정, None)
+            드리미나내기.받은뒤 = lambda *args: None
+            sys.argv = ["드리미나내기.py", str(사본), *argv[1:], "--받을곳", str(Path(홈) / "받음"), "--실행"]
+            드리미나내기.main()
+            assert (Path(홈) / "받음" / (판["id"] + ".mp4")).read_bytes() == b"fixture"
     finally:
         shutil.rmtree(홈, ignore_errors=True)   # 임시 홈은 남기지 않는다(걸림으로 멈춰도)
 

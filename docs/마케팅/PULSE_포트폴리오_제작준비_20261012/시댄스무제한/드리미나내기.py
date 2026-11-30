@@ -3,7 +3,7 @@
 #   내기 전에 낼 판의 지시문을 스스로 검사한다(11-10, 크레딧내기.py의 굽기전) — 사람을 굳히는 낱말 · 손 없이 움직이는 물건 · 실내의 눈이 걸리면 --실행이어도 내지 않는다.
 #   컷표(--컷표, 안 주면 꾸러미 폴더나 그 한 층 위의 컷표.json)가 있으면 표 검사 · 빛 문장 대조도 돈다. 그래도 내야 하면 --걸림무시 "<판 id>,<판 id>: <까닭>"(그 판만) · "모두: <까닭>"
 #   — _드리미나.json 그 판 줄의 「걸림무시」 칸에 남는다. _순서.json 판의 "컷" · "소리만" · "인물" 칸은 크레딧내기.py 머리 설명과 같다.
-#   --계정은 CLI 로그인 칸(--profile)이다. 안 주면 기본 칸(옛 기본 요금제 계정), ultra는 11-05 울트라를 결제한 계정 — 캔버스 id는 칸마다 캔버스_<칸>.txt(git 밖).
+#   --계정은 CLI 로그인 칸(--profile)이다. --캔버스 <ID>로 편 전용 캔버스를 지정한다. 생략 시 기본은 캔버스.txt, 계정 지정 시 캔버스_<칸>.txt(git 밖)를 쓴다.
 #   기본은 미리 보기(낼 판 · 초 · 크레딧 · 잔액)만 찍는다. --실행일 때만 낸다. 견적이 --상한(안 주면 잔액)을 넘으면 내지 않는다.
 # 판 읽기는 크레딧내기.py의 boards()와 같다(_순서.json 또는 순서표.md). 판을 안 주면 받을곳에 아직 없는 판 전부(판 수만큼), 판을 주면 판마다 한 번씩만 낸다.
 # 입력: 소리 · 끝 외 참고 · 두 샷이 없으면 first_last_frame(시작 · 끝 프레임을 서버가 프레임으로 받음),
@@ -28,10 +28,10 @@ from 크레딧내기 import boards, PIC, 굽기전, 받은뒤, 인자값, 무시
 IGNORED = {}   # 판 id → 까닭 — --걸림무시로 지시문 걸림을 넘겨 낸 판(장부의 「걸림무시」 칸)
 SKIP_FIRST = None   # --첫컷건너뜀 까닭 — 유호님이 그 회차의 첫 컷 판정을 건너뛰라고 하신 때만(장부의 「첫컷건너뜀」 칸, 11-24 「gpt 판정 이번엔 스킵해」)
 HOME = os.path.join(os.path.expanduser("~"), ".ai-tools", "dreamina-canvas")
-EXE = os.path.join(HOME, "dreamina-canvas.exe")
+EXE = os.path.join(HOME, "dreamina-canvas.exe") if os.name == "nt" else "dreamina-canvas"
 DAY = "C:/Users/q1212/Documents/synk-vendor/pulse-seedance-day-20261028"
 PROFILE = None   # CLI 로그인 칸 — main()의 --계정이 정한다
-PROJECT = open(os.path.join(HOME, "캔버스.txt"), encoding="utf-8").read().strip()   # 내는 캔버스 id — 공개 저장소라 git 밖에 둔다(칸이 있으면 캔버스_<칸>.txt)
+PROJECT = None   # --캔버스 또는 계정별 기존 캔버스로 실행할 때 정한다.
 PER_SEC_OF = {None: 37, "ultra": 19, "unmet23": 37}   # unmet23 = Advanced 분기(11-17 CLI 720p 초당 22 → 11-26 01:40 `node quote` 4초 148 · 5초 185로 초당 37)
 PER_SEC_RES = {("unmet23", "480p"): 17}   # 11-18 CLI 상한 1로 물은 최소 상한: 480p 6초 102 · 7초 119
 PER_SEC_MODEL = {("ultra", "480p", "seedance_2.5_flash"): 8, ("unmet23", "480p", "seedance_2.5_flash"): 8}   # --모델 seedance_2.5_flash(빠른 판) — 480p 초당 8(울트라 S54 실측 · unmet23 11-19 상한 1로 물은 최소 상한 5초 40 · 6초 48). 없는 칸은 표준 값으로 넉넉히 잡는다
@@ -148,7 +148,7 @@ def save(out, key, row, name="_드리미나.json"):
 
 
 MARK_SRC = os.path.join(DAY, "받음", "_드리미나비교", "hs-S07-B_dr.mp4")   # 표시가 박힌 판(11-04 기본 계정)
-MARK_TPL = os.path.join(DAY, "받음", "_표시견본.npy")
+MARK_TPL = os.environ.get("SYNK_DREAMINA_WATERMARK_TEMPLATE") or os.path.join(DAY, "받음", "_표시견본.npy")
 MARK_AT = 0.5
 
 
@@ -280,11 +280,14 @@ def 실행(정리):
     global PROFILE, PROJECT, PER_SEC, RES, MODEL, SKIP_FIRST
     cap, conc, go, out = opt("--상한", None), int(opt("--동시", "3")), "--실행" in a, opt("--받을곳", None)
     PROFILE = opt("--계정", None)
+    PROJECT = 인자값(a, "--캔버스")
+    if PROJECT is not None:
+        PROJECT = PROJECT.strip()
+        if not PROJECT:
+            raise SystemExit("--캔버스에는 편 전용 캔버스 ID가 필요합니다.")
     RES = opt("--해상도", "720p")
     MODEL = opt("--모델", "seedance_2.5")
     PER_SEC = PER_SEC_MODEL.get((PROFILE, RES, MODEL)) or PER_SEC_RES.get((PROFILE, RES)) or PER_SEC_OF.get(PROFILE, PER_SEC_OF[None])
-    if PROFILE:
-        PROJECT = open(os.path.join(HOME, f"캔버스_{PROFILE}.txt"), encoding="utf-8").read().strip()
     ignore, table = 인자값(a, "--걸림무시"), 인자값(a, "--컷표")
     if ignore is not None and not ignore.strip():
         raise SystemExit(f"--걸림무시에는 까닭을 적는다: {무시쓰는법}")
@@ -294,7 +297,7 @@ def 실행(정리):
     if skip is not None and not skip.strip():
         raise SystemExit('--첫컷건너뜀에는 유호님 말씀과 날짜를 까닭으로 적는다: --첫컷건너뜀 "11-24 유호님 「…」"')
     SKIP_FIRST = skip.strip() if skip else None
-    vals = {a.index(k) + 1 for k in ("--상한", "--동시", "--받을곳", "--계정", "--걸림무시", "--컷표", "--해상도", "--모델", "--첫컷건너뜀") if k in a}
+    vals = {a.index(k) + 1 for k in ("--상한", "--동시", "--받을곳", "--계정", "--캔버스", "--걸림무시", "--컷표", "--해상도", "--모델", "--첫컷건너뜀") if k in a}
     pos = [x for i, x in enumerate(a) if not x.startswith("--") and i not in vals]
     if not pos:
         raise SystemExit('쓰는 법: python -X utf8 드리미나내기.py <꾸러미> [<꾸러미>…] [<판>…] [--받을곳 폴더] [--상한 크레딧] [--동시 3] [--계정 ultra] [--컷표 컷순서.json] [--걸림무시 "판 id,…: 까닭"] [--첫컷건너뜀 "날짜 · 유호님 말씀"] [--실행]')
@@ -304,6 +307,10 @@ def 실행(정리):
     if not packs:
         raise SystemExit(f"꾸러미 폴더가 없다: {pos[0]}")
     pack0 = packs[0]
+    if PROJECT is None:
+        이름 = f"캔버스_{PROFILE}.txt" if PROFILE else "캔버스.txt"
+        with open(os.path.join(HOME, 이름), encoding="utf-8") as f:
+            PROJECT = f.read().strip()
     out = out or (os.path.join(DAY, "받음", "_드리미나비교") if pack0.replace("\\", "/").startswith(DAY) else os.path.join(os.path.dirname(pack0), "받음"))
     if go:
         정리.enter_context(첫판잠금(out))
