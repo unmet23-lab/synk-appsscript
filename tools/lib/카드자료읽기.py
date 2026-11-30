@@ -99,12 +99,14 @@ def csv_row(row, role):
     if role == "receipt" and clean(row.get("발급자")) and parsed.get("reference"):
         parsed["_issuer"] = clean(row["발급자"]).casefold()
         parsed["_registration"] = clean(row.get("등록키"))
-        split=clean(row.get("대조발급번호"))
-        if split:
+        for column,key in (("대조발급번호","_issuedParts"),("발급번호별칭","_issuedAliases")):
+            encoded=clean(row.get(column))
+            if not encoded:
+                continue
             try:
-                values=json.loads(split)
+                values=json.loads(encoded)
                 if isinstance(values,list) and values and all(isinstance(v,str) and v.strip() for v in values):
-                    parsed["_issuedParts"]=[v.strip() for v in values]
+                    parsed[key]=[v.strip() for v in values]
             except ValueError:
                 pass
     if role == "receipt" and clean(row.get("연결근거")):
@@ -398,20 +400,24 @@ def reconcile_receipts(rows):
         issuer=row.pop("_issuer","")
         official=row.pop("_official",False)
         parts=row.pop("_issuedParts",[])
+        aliases=row.pop("_issuedAliases",[])
         if issuer and row.get("reference"):
             g=(issuer,row["reference"].strip(),row["date"],row["currency"],row["kind"])
-            groups[g][0 if official and not row.get("candidateOnly") else 1].append((i,parts))
+            if official and not row.get("candidateOnly"):
+                groups[g][0].append((i,aliases))
+            else:
+                groups[g][1].append((i,parts))
     excluded=set()
     possible=0
     for registered,manual in groups.values():
         if not registered or not manual:
             continue
-        values=defaultdict(set)
-        for i,_ in registered:
+        owners=defaultdict(set)
+        for i,aliases in registered:
             row=rows[i]
-            number=(row.get("id") or "").strip()
-            if number and (row["kind"]!="refund" or number!=row["reference"].strip()):
-                values[number].add(Decimal(row["amount"]))
+            for number in {(row.get("id") or "").strip(),*aliases}:
+                if number and (row["kind"]!="refund" or number!=row["reference"].strip()):
+                    owners[number].add(i)
         confirmed_manual=set()
         for i,parts in sorted(manual,key=lambda item: bool(rows[item[0]].get("candidateOnly"))):
             row=rows[i]
@@ -420,17 +426,21 @@ def reconcile_receipts(rows):
                 number=""
             amount=Decimal(row["amount"])
             proof=None
-            if number and values.get(number)=={amount}:
-                proof=(number,)
-            elif parts and len(parts)==len(set(parts)) and all(len(values.get(part,()))==1 for part in parts):
-                if sum(next(iter(values[part])) for part in parts)==amount:
-                    proof=tuple(sorted(parts))
+            if parts:
+                if all(len(owners.get(part,()))==1 for part in parts):
+                    matched={next(iter(owners[part])) for part in parts}
+                    if len(matched)==len(parts) and sum(Decimal(rows[j]["amount"]) for j in matched)==amount:
+                        proof=tuple(sorted(matched))
+            elif number:
+                matched={j for j in owners.get(number,()) if Decimal(rows[j]["amount"])==amount}
+                if len(matched)==1:
+                    proof=tuple(matched)
             if proof is not None:
                 if not row.get("candidateOnly") or proof not in confirmed_manual:
                     excluded.add(i)
                 if not row.get("candidateOnly"):
                     confirmed_manual.add(proof)
-            elif (parts or not number) and not row.get("candidateOnly"):
+            elif (parts or not number or number in owners) and not row.get("candidateOnly"):
                 # 금액 조합만으로 같은 거래인지 별건인지 결정할 수 없다. 원자료와 기존 판정을 보존한다.
                 possible+=1
     return [row for i,row in enumerate(rows) if i not in excluded],len(excluded),possible

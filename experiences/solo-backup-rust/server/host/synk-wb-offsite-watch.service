@@ -1,0 +1,19 @@
+[Unit]
+Description=Check the daily SYNK work-backup off-site copy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/synk-wb-offsite-watch/watch-@SCRIPT_SHA256@.py
+StateDirectory=synk-wb-offsite-watch
+StateDirectoryMode=0700
+TimeoutStartSec=80
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch the daily SYNK work-backup off-site copy
+
+[Timer]
+OnCalendar=*-*-* *:00/10:00
+Persistent=yes
+AccuracySec=20s
+
+[Install]
+WantedBy=timers.target
