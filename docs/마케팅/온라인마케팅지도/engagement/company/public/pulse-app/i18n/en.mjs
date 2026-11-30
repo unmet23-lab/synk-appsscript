@@ -1962,6 +1962,8 @@ export default {
   "지금은 메일 알림을 받을 수 없어요. 잠시 뒤 이 화면에서 다시 봐 주세요.":"Email notifications aren’t available right now. Please check back here in a bit.",
   "알림 명단이 찼어요. 이 화면에서 자리를 다시 봐 주세요.":"The notification list is full. Please check back here for open spots.",
   "알림 요청이 많았어요. 한 시간쯤 뒤에 이 화면에서 다시 남겨 주세요.":"We’re getting a lot of requests right now. Please try again in about an hour.",
+  // 직원 결과 칸의 전용 주소 저장 엇갈림(SYNK_PULSE_LINKS_STALE · 11-30)
+  "그사이 다른 창에서 전용 주소를 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.":"These tracking links were changed in another window. Reload them, then save again.",
   // 제작 자리 · 대기(운영 조각 6-B · 11-13): 첫 화면의 「예약이 찼어요」, 의뢰서 첫 질문 · 결제 카드 · 방향 제안의 한 줄, 날짜 없이 보낸 제안의 받으실 날
   "지금은 예약이 찼어요":"We’re fully booked right now",
   "{date}쯤 자리가 나요. 그때 이 화면에서 바로 시작하실 수 있어요.":"A spot should open up around {date}. Once it does, you can start right here.",

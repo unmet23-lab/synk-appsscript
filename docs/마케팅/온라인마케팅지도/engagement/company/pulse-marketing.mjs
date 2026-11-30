@@ -291,6 +291,10 @@ const sameFilm=(a,b)=>sameName(a.title,b.title)&&(a.postedAt||null)===(b.postedA
 // 올린 날은 실제 있는 날만 받는다(「2026-02-30」 같은 날은 깨진 본문 — 받은편지함 GPT 검수 11-30 GA2).
 const realDay=value=>{if(typeof value!=='string'||!DAY.test(value))return false;const ms=Date.parse(value+'T00:00:00Z');return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value;};
 const filmIdentity=film=>isObject(film)&&typeof film.source==='string'&&typeof film.title==='string'&&(film.postedAt===null||realDay(film.postedAt))?{source:film.source,title:film.title,postedAt:film.postedAt}:null;
+// 가게 하나를 가르는 열쇠: 가게 주소의 호스트와 첫 경로 마디(스마트스토어의 가게 이름). 같은 가게의 상품 주소도 같은 가게로 본다.
+// 주소는 표준 규칙(RFC 3986 6.2.2)으로만 맞춘다: 호스트 대소문자(URL이 맞춘다)와, 퍼센트로 적은 예약되지 않은 글자(%67 = g)는 같은 주소다.
+// 다른 호스트(m. · www.), 대소문자가 다른 경로, 예약 글자의 퍼센트 표기(%2B와 +)는 다른 가게로 본다. 표기 하나하나를 따로 맞춰, 풀 수 없는 표기(%E9)가 섞여도 나머지는 맞춘다(GPT 검수 11-30 GA2 · 다시 GA1 ~ GA4).
+const storeKey=href=>{try{const url=new URL(href),head=url.pathname.split('/').filter(Boolean)[0]||'';return url.host+'/'+head.replace(/%([0-9A-Fa-f]{2})/g,(all,hex)=>{const char=String.fromCharCode(parseInt(hex,16));return /^[A-Za-z0-9\-._~]$/.test(char)?char:'%'+hex.toUpperCase();});}catch{return '';}};
 const filmLabel=film=>`「${film.title}」${film.postedAt?`(${film.postedAt} 올림)`:''}`;
 const reportId=(projectId,kind,runId)=>`${projectId}:${kind}:${runId}`;
 // 시각은 글자가 아니라 Date.parse 값으로 견준다(밀리초가 있는 값과 없는 값이 섞인다). 끝까지 같으면 종류와 회차 이름순으로 둔다.
@@ -381,9 +385,10 @@ export function createPulseMarketing({store,clientProjects,features,clock=()=>ne
     const {base,...rest}=input,links=normalizeSalesLinks(rest),at=clock();
     return store.transaction(()=>{
       const current=linksStamp(store.get(PULSE_SALES_LINKS,row.id));
-      if(current!==base)throw fail('그사이 다른 창에서 전용 주소를 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409);
+      // 판이 바뀐 409에만 code를 단다. 화면은 이 code일 때만 「다시 불러오기」를 둔다(이름표가 겹친 409는 다시 읽어도 풀리지 않는다 — 카본 검수 11-30 A1).
+      if(current!==base)throw Object.assign(fail('그사이 다른 창에서 전용 주소를 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409),{code:'SYNK_PULSE_LINKS_STALE'});
       // 새로 적거나 바꾼 보낸 날은 오늘(한국 날짜)이나 그 앞이다. 저장된 값 그대로면 받아, 받은 묶음을 그대로 다시 저장할 수 있게 한다(GPT 검수 11-30 GA3).
-      const kept=new Map((linksOf(row.id).links?.films||[]).map(film=>[film.source,film.sentOn||null]));
+      const saved=linksOf(row.id).links,before=saved?.films||[],kept=new Map(before.map(film=>[film.source,film.sentOn||null]));
       links.films.forEach((film,i)=>{if(film.sentOn&&film.sentOn>kstDay(at)&&kept.get(film.source)!==film.sentOn)throw Object.assign(fail(`전용 주소의 films[${i}].sentOn 칸을 확인해 주세요.`),{field:`films[${i}].sentOn`});});
       // 한 이름표는 한 영상에만 쓴다: 결과가 올라간 이름표에 다른 영상(이름이나 올린 날이 다름)을 달면 409다. 같은 이름표에 묶인 결과가 하나라도 다르면 막는다.
       // 주소를 나눠 받지 않게 여기서 미리 알리고, 결과를 올리는 길(save)도 같은 규칙으로 막는다.
@@ -393,6 +398,15 @@ export function createPulseMarketing({store,clientProjects,features,clock=()=>ne
       for(const film of links.films){
         const other=otherFilm(bound,film);if(!other)continue;
         throw Object.assign(fail(`「${film.source}」 이름표는 ${filmLabel(other)} 영상의 결과에 이미 쓰였어요. 같은 영상이면 이름과 올린 날을 그대로 두고, 다른 영상이면 다른 이름표를 써 주세요.`,409),{field:'films'});
+      }
+      // 같은 가게를 쓰는 다른 프로젝트가 이 이름표를 쓰면 가게 통계에서 두 영상의 숫자가 한 줄로 합쳐진다. 이 프로젝트에 새로 다는 이름표만 막는다.
+      // 이미 겹쳐 저장된 옛 자료가 묶음 저장을 통째로 막지 않게 하려는 것이다. 다른 프로젝트의 이름은 알리지 않는다(그 직원이 못 보는 프로젝트일 수 있다).
+      // 가게를 바꾸면 있던 이름표도 새 가게에서는 새로 다는 것이라 모두 견준다(GPT 검수 11-30 GA1). (Fable 설계 검토 11-30 기록-2 지적 3의 후속)
+      const key=storeKey(links.store.url),had=new Set(key===storeKey(saved?.store?.url||'')?before.map(film=>film.source):[]),fresh=links.films.filter(film=>!had.has(film.source));
+      if(fresh.length&&key)for(const doc of store.all(PULSE_SALES_LINKS)){
+        if(!isObject(doc)||doc.projectId===row.id||!isObject(doc.store)||typeof doc.store.url!=='string'||storeKey(doc.store.url)!==key||!Array.isArray(doc.films))continue;
+        const taken=new Set(doc.films.filter(film=>isObject(film)&&typeof film.source==='string').map(film=>film.source)),clash=fresh.find(film=>taken.has(film.source));
+        if(clash)throw Object.assign(fail(`「${clash.source}」 이름표는 같은 가게를 쓰는 다른 프로젝트에서 쓰고 있어요. 가게 통계에서 두 영상의 숫자가 한 줄로 합쳐지니 다른 이름표를 써 주세요.`,409),{field:'films'});
       }
       const revision=(current||0)+1;
       store.put(PULSE_SALES_LINKS,row.id,{projectId:row.id,...links,revision,updatedAt:at,updatedBy:user.id});

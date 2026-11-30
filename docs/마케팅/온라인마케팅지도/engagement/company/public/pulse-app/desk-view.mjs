@@ -249,6 +249,19 @@ const stampOf=iso=>{const ms=Date.parse(iso);return Number.isFinite(ms)?kst(ms).
 export function newSalesDraft(film,now=Date.now()){
   return {...defaultPeriod(now),names:film.places.map(place=>place.name),total:['','',''],rows:film.places.map(()=>['','','']),withRef:false,before:'',after:'',checked:stampOf(new Date(now).toISOString())};
 }
+// 새로 읽은 묶음에서 자리가 바뀐 영상의 새 회차 칸은 새 자리로 다시 짓는다. 이름이 같은 자리의 숫자는 옮기고, 새 자리는 빈 칸이다.
+// 지난 회차 칸은 올린 숫자 그대로다. 영상이 묶음에서 빠졌으면 그 칸을 버린다(검수 후속 FA2 — 옛 자리 이름으로 올라가지 않게).
+// 칸 열쇠는 「영상 이름표|회차」이고 새 회차는 「|new」다. 받은 칸 묶음은 바꾸지 않고 새 묶음을 돌려준다.
+export function remapSalesDrafts(drafts,links){
+  const next={};
+  for(const [key,old] of Object.entries(drafts||{})){
+    const [source,run]=key.split('|');if(run!=='new'){next[key]=old;continue;}
+    const film=links?.films?.find(item=>item.source===source);if(!film)continue;
+    const names=film.places.map(place=>place.name);
+    next[key]=names.join('\u0001')===old.names.join('\u0001')?old:{...old,names,rows:names.map(name=>{const i=old.names.indexOf(name);return i>=0?[...old.rows[i]]:['','',''];})};
+  }
+  return next;
+}
 // 지난 회차 고치기: 올린 리포트의 숫자와 자리 이름을 그대로 칸에 채운다.
 export function salesDraftOf(report){
   const s=n=>String(n);
@@ -279,14 +292,18 @@ export function salesChecks(draft,film){
     if(T[2]===sum(2))okLine(`판매 금액 ${fmt(T[2])}원이 자리 합과 같아요.`);else badLine(`판매 금액 ${fmt(T[2])}원이 자리 합 ${fmt(sum(2))}원과 달라요.`);
     const wrong=[['영상 전체',T],...R.map((row,i)=>[draft.names[i],row])].find(([,row])=>row[1]<row[0]||!row[0]&&(row[1]||row[2]));
     if(wrong)badLine(`「${wrong[0]}」 줄의 상품이 산 분보다 적거나, 산 분 없이 상품이나 금액이 있어요.`);else okLine('줄마다 상품이 산 분보다 적지 않아요.');
+    // 서버 상한(pulse-marketing.mjs SALES_MAX)과 같다: 산 분 · 상품은 1,000만, 금액은 1,000억까지(검수 후속 11-30).
+    if([T,...R].some(row=>row[0]>1e7||row[1]>1e7||row[2]>1e11))badLine('산 분 · 상품은 1,000만, 판매 금액은 1,000억까지 받아요. 숫자를 다시 확인해 주세요.');
   }
   const checkedAt=checkedIso(draft.checked);
   if(!checkedAt)badLine('통계에서 확인한 때를 「2026-11-28 09:30」 꼴로 적어 주세요.');
   else if(goodDay(draft.to)&&Date.parse(checkedAt)<Date.parse(draft.to+'T23:59:59+09:00'))badLine('확인한 때는 잰 기간이 끝난 뒤여야 해요.');
   // 올린 날은 결과가 처음 올라가는 순간 그 영상의 이름표에 묶인다(서버 「한 이름표 한 영상」). 그래서 적은 뒤에만 올린다.
-  if(!film.postedAt)badLine('영상을 올린 날을 「주소 고치기」에서 먼저 적어 주세요.');
-  else if(goodDay(draft.to)&&film.postedAt>draft.to)badLine('영상을 올린 날이 잰 기간보다 뒤예요. 기간이나 올린 날을 확인해 주세요.');
+  // 날짜 칸은 「주소 고치기」의 이름 그대로 「손님이 올린 날」로 부른다(검수 후속 11-30).
+  if(!film.postedAt)badLine('「손님이 올린 날」을 「주소 고치기」에서 먼저 적어 주세요.');
+  else if(goodDay(draft.to)&&film.postedAt>draft.to)badLine('「손님이 올린 날」이 잰 기간보다 뒤예요. 잰 기간이나 「손님이 올린 날」을 확인해 주세요.');
   if(draft.withRef&&(num(draft.before)==null||num(draft.after)==null))badLine('참고 숫자를 올린다면 영상 전과 이번 기간 숫자를 모두 적어 주세요.');
+  else if(draft.withRef&&(num(draft.before)>1e7||num(draft.after)>1e7))badLine('참고 숫자는 1,000만까지 받아요. 숫자를 다시 확인해 주세요.');
   return {lines:out,ok:out.every(item=>item.ok)};
 }
 // 올릴 리포트: 계약(docs/마케팅/PULSE_마케팅성과_20261116/계약.md)의 sales 꼴 그대로 짓는다. 회차 이름은 서버 규칙(잰 기간이 끝난 달-영상 이름표)을 따른다.
@@ -315,7 +332,7 @@ export function rdSendHtml(r,check){
   const over=replaces&&target!==r.run&&!sent?`<p class="rd-hint">이 영상의 ${Number(r.draft.to.slice(5,7))}월 결과가 이미 있어요. 올리면 고친 숫자로 덮여요.</p>`:'';
   // 그 영상의 첫 결과면 이름과 올린 날이 이 올리기로 묶인다(서버 「한 이름표 한 영상」). 묶인 뒤에는 이 화면에서 고칠 수 없어 먼저 알린다.
   const film=r.links?.films?.[r.film]||r.links?.films?.[0],first=!!film&&check.ok&&!sent&&r.canEdit!==false&&!(r.sales||[]).some(item=>item?.report?.film?.source===film.source);
-  const firstHint=first?'<p class="rd-hint">처음 올리면 이 영상의 이름과 올린 날은 더 고칠 수 없어요. 맞는지 확인해 주세요.</p>':'';
+  const firstHint=first?'<p class="rd-hint">처음 올리면 이 영상의 이름과 「손님이 올린 날」은 더 고칠 수 없어요. 맞는지 확인해 주세요.</p>':'';
   return `${sent?`<p class="rd-sent" role="status" tabindex="-1"><i class="rd-led is-ok" aria-hidden="true"></i>${esc(r.sentText||'손님 화면에 올렸어요.')}</p>`:''}${!check.ok?'<p class="rd-hint">위에서 맞지 않는 줄을 고치면 올릴 수 있어요.</p>':''}${over}${firstHint}${r.canEdit===false?'<p class="rd-hint">이 프로젝트는 보기만 할 수 있어요.</p>':''}<button type="button" class="rd-send" data-rd-do="send"${!check.ok||r.canEdit===false||r.sending||sent?' disabled':''}>${esc(r.sending?'올리는 중이에요':sent?'올렸어요':replaces?'고친 숫자로 올리기':'손님에게 보이기')}</button>`;
 }
 function rdJelly(label,items){
@@ -331,7 +348,7 @@ function rdLinksForm(r){
   return `<section class="rd-lf" aria-labelledby="rd-lf-h"><h2 id="rd-lf-h">전용 주소 고치기</h2><p class="rd-lead">가게 주소 뒤에 영상 이름표와 자리 이름표를 붙여 자리마다 주소를 지어요. 손님 계정에 건 자리마다 한 줄씩 적어 주세요.</p>
     <div class="rd-lf-row">${field('가게 이름',`store.name`,d.store.name,{max:60})}${field('가게 주소',`store.url`,d.store.url,{type:'url',mono:true,max:300,hint:'https로 시작하는 가게나 상품 주소'})}</div>
     ${films}<p class="rd-lf-acts"><button type="button" class="rd-text" data-rd-do="add-film"${d.films.length>=12?' disabled':''}>영상 더하기</button></p>
-    ${r.linksError?`<p class="rd-error" role="alert">${esc(r.linksError)}</p>`:''}
+    ${r.linksError?`<p class="rd-error" role="alert">${esc(r.linksError)}${r.linksConflict?' <button type="button" class="rd-text" data-rd-do="reload" data-key="links">다시 불러오기</button>':''}</p>`:''}${r.linksReloaded?'<p class="rd-hint">주소 묶음을 새로 불러왔어요. 저장하면 지금 칸의 내용으로 덮어요.</p>':''}
     <p class="rd-lf-save"><button type="button" class="rd-send" data-rd-do="save-links"${r.canEdit===false||r.saving?' disabled':''}>${esc(r.saving?'저장하는 중이에요':'주소 저장')}</button>${r.links?.films?.length?'<button type="button" class="rd-text" data-rd-do="cancel-links">그만두기</button>':''}</p></section>`;
 }
 export function resultsDeskView(r){

@@ -90,7 +90,7 @@ test('판매 결과: 영상은 잰 기간이 끝나기 전에 올라가 있어�
 
 test('판매 결과: 직원이 올리면 고객이 자기 프로젝트의 목록과 리포트로 읽는다',()=>{
   const docs=new Map(),key=(kind,id)=>kind+'\u0000'+id;
-  const store={get:(kind,id)=>docs.has(key(kind,id))?clone(docs.get(key(kind,id))):null,put:(kind,id,body)=>{docs.set(key(kind,id),clone(body));},remove:(kind,id)=>{docs.delete(key(kind,id));},transaction:fn=>fn()};
+  const store={get:(kind,id)=>docs.has(key(kind,id))?clone(docs.get(key(kind,id))):null,put:(kind,id,body)=>{docs.set(key(kind,id),clone(body));},remove:(kind,id)=>{docs.delete(key(kind,id));},transaction:fn=>fn(),all:kind=>[...docs].filter(([k])=>k.startsWith(kind+'\u0000')).map(([,body])=>clone(body))};
   const row={id:'p1',title:'합성 프로젝트',customerName:'합성상점'};
   const clientProjects={project:()=>row,session:token=>{if(token!=='ok')throw Object.assign(new Error('없음'),{status:404});return {row};}};
   const service=createPulseMarketing({store,clientProjects,features:{read:()=>({marketing:true})},clock:()=>'2026-11-28T01:00:00.000Z'});
@@ -121,7 +121,7 @@ test('판매 결과: 직원이 올리면 고객이 자기 프로젝트의 목록
 
 test('판매 결과: 다른 리포트와 함께 있어도 옛 판의 색인에는 옛 종류만 남고, 한 색인이 깨져도 다른 색인은 보인다',()=>{
   const docs=new Map(),key=(kind,id)=>kind+'\u0000'+id;
-  const store={get:(kind,id)=>docs.has(key(kind,id))?clone(docs.get(key(kind,id))):null,put:(kind,id,body)=>{docs.set(key(kind,id),clone(body));},remove:(kind,id)=>{docs.delete(key(kind,id));},transaction:fn=>fn()};
+  const store={get:(kind,id)=>docs.has(key(kind,id))?clone(docs.get(key(kind,id))):null,put:(kind,id,body)=>{docs.set(key(kind,id),clone(body));},remove:(kind,id)=>{docs.delete(key(kind,id));},transaction:fn=>fn(),all:kind=>[...docs].filter(([k])=>k.startsWith(kind+'\u0000')).map(([,body])=>clone(body))};
   const row={id:'p1',title:'합성 프로젝트',customerName:'합성상점'};
   const clientProjects={project:()=>row,session:()=>({row})};
   const service=createPulseMarketing({store,clientProjects,features:{read:()=>({marketing:true})},clock:()=>'2026-11-28T01:00:00.000Z'});
@@ -145,7 +145,7 @@ test('판매 결과: 다른 리포트와 함께 있어도 옛 판의 색인에�
 
 test('판매 결과: 상한은 두 색인을 합쳐 세고, 다른 색인이 깨져 있어도 그 안의 머리 수를 센다',()=>{
   const docs=new Map(),key=(kind,id)=>kind+'\u0000'+id;
-  const store={get:(kind,id)=>docs.has(key(kind,id))?clone(docs.get(key(kind,id))):null,put:(kind,id,body)=>{docs.set(key(kind,id),clone(body));},remove:(kind,id)=>{docs.delete(key(kind,id));},transaction:fn=>fn()};
+  const store={get:(kind,id)=>docs.has(key(kind,id))?clone(docs.get(key(kind,id))):null,put:(kind,id,body)=>{docs.set(key(kind,id),clone(body));},remove:(kind,id)=>{docs.delete(key(kind,id));},transaction:fn=>fn(),all:kind=>[...docs].filter(([k])=>k.startsWith(kind+'\u0000')).map(([,body])=>clone(body))};
   const row={id:'p1',title:'합성 프로젝트',customerName:'합성상점'};
   const service=createPulseMarketing({store,clientProjects:{project:()=>row,session:()=>({row})},features:{read:()=>({marketing:true})},clock:()=>'2026-11-28T01:00:00.000Z'});
   // 판매 결과 머리 119개(하나는 깨짐)와 이번 달 한 장 하나가 있으면 상한 120에 닿아 새 회차를 받지 않는다.
@@ -171,7 +171,7 @@ test('판매 결과: 회차 이름은 잰 기간이 끝난 달(한국 날짜)과
 // ── 담당자 「결과」 칸(11-30): 머리의 영상 이름 · 전용 주소 묶음 · 직원 목록의 판매 결과 본문 ──
 function staffService(){
   const docs=new Map(),key=(kind,id)=>kind+'\u0000'+id;
-  const store={get:(kind,id)=>docs.has(key(kind,id))?clone(docs.get(key(kind,id))):null,put:(kind,id,body)=>{docs.set(key(kind,id),clone(body));},remove:(kind,id)=>{docs.delete(key(kind,id));},transaction:fn=>fn()};
+  const store={get:(kind,id)=>docs.has(key(kind,id))?clone(docs.get(key(kind,id))):null,put:(kind,id,body)=>{docs.set(key(kind,id),clone(body));},remove:(kind,id)=>{docs.delete(key(kind,id));},transaction:fn=>fn(),all:kind=>[...docs].filter(([k])=>k.startsWith(kind+'\u0000')).map(([,body])=>clone(body))};
   const row={id:'p1',title:'합성 프로젝트',customerName:'합성상점'};
   const clientProjects={project:()=>row,session:token=>{if(token!=='ok')throw Object.assign(new Error('없음'),{status:404});return {row};}};
   return {store,service:createPulseMarketing({store,clientProjects,features:{read:()=>({marketing:true})},clock:()=>'2026-11-30T01:00:00.000Z'})};
@@ -254,7 +254,7 @@ test('전용 주소 묶음: 그사이 다른 창이 저장했으면 409로 막�
   // 두 창이 같은 판(at)에서 시작해 차례로 저장하면 둘째는 409다. 첫 저장이 남는다.
   const first=links();first.films[0].places.push({name:'채널 링크',medium:'channel'});
   service.saveLinks({id:'u2'},'p1',{base:at,...first});
-  assert.throws(()=>service.saveLinks({id:'u3'},'p1',{base:at,...links()}),error=>error.status===409&&/그사이 다른 창에서/.test(error.message));
+  assert.throws(()=>service.saveLinks({id:'u3'},'p1',{base:at,...links()}),error=>error.status===409&&error.code==='SYNK_PULSE_LINKS_STALE'&&/그사이 다른 창에서/.test(error.message));
   assert.equal(service.staffList({id:'u1'},'p1').links.films[0].places.length,3);
   // 처음 저장(문서 없음)에 판을 주거나, 판 칸이 없으면 받지 않는다.
   assert.throws(()=>service.saveLinks({id:'u1'},'p1',links()),error=>error.status===400);
@@ -276,7 +276,7 @@ test('전용 주소 묶음: 판매 결과가 올라간 영상 이름표를 다�
   const at=()=>service.staffList({id:'u1'},'p1').linksRevision;
   // 영상을 빼고 같은 이름표로 다른 영상을 넣는다.
   const reused=links();reused.films[0].title='다른 영상';
-  assert.throws(()=>service.saveLinks({id:'u1'},'p1',{base:at(),...reused}),error=>error.status===409&&/「synthetic-film」 이름표는 「합성 영상」\(2026-10-20 올림\) 영상의 결과에 이미 쓰였어요/.test(error.message));
+  assert.throws(()=>service.saveLinks({id:'u1'},'p1',{base:at(),...reused}),error=>error.status===409&&!error.code&&/「synthetic-film」 이름표는 「합성 영상」\(2026-10-20 올림\) 영상의 결과에 이미 쓰였어요/.test(error.message));
   // 이름이 같아도 올린 날이 다르면 다른 영상이다(GPT 검수 11-30 -b GA5).
   const redated=links();redated.films[0].postedAt='2026-11-02';
   assert.throws(()=>service.saveLinks({id:'u1'},'p1',{base:at(),...redated}),error=>error.status===409&&/「합성 영상」\(2026-10-20 올림\) 영상의 결과에 이미 쓰였어요/.test(error.message));

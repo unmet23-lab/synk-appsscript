@@ -70,7 +70,7 @@ function linksHtml(b,item,project,film){
   const can=project.canEdit,busy=b.saving;
   const ask=item.status==='links'?`<div class="rb-box"><p>손님에게 주소 ${film.places.length}개를 보냈으면 표시해 두세요. 손님이 영상을 올리면 그날을 적어 숫자를 옮겨요.</p><button type="button" class="rb-dark" data-rb-do="mark-sent"${!can||busy?' disabled':''}>${busy?'저장하는 중이에요':'손님에게 보냈어요'}</button></div>`
     :!film.postedAt?`<div class="rb-box"><p>${film.sentOn?`${esc(plainDay(film.sentOn))}에 주소를 보냈어요. `:''}손님이 영상을 올리면 그날을 적어 주세요. 그 달부터 숫자를 옮길 차례가 돼요.</p><label class="rb-date">손님이 올린 날<input type="date" data-rb-posted max="${esc(b.data.today)}" value="${esc(b.posted?.[boardKey(item)]||'')}"${!can||busy?' disabled':''}></label><button type="button" class="rb-dark" data-rb-do="save-posted"${!can||busy?' disabled':''}>${busy?'저장하는 중이에요':'올린 날 저장'}</button></div>`:'';
-  return `<section class="rb-links" aria-labelledby="rb-links-h"><div class="rb-sec-head"><h3 id="rb-links-h">전용 주소</h3><button type="button" class="rb-text" data-rb-do="open-project" data-id="${esc(item.projectId)}">주소 고치기</button></div><ul class="rb-link-list">${rows}</ul>${b.actError?`<p class="rb-error" role="alert">${esc(b.actError)} <button type="button" class="rb-text" data-rb-do="reload">다시 불러오기</button></p>`:''}${ask}</section>`;
+  return `<section class="rb-links" aria-labelledby="rb-links-h"><div class="rb-sec-head"><h3 id="rb-links-h">전용 주소</h3><button type="button" class="rb-text" data-rb-do="open-project" data-id="${esc(item.projectId)}" data-key="links">주소 고치기</button></div><ul class="rb-link-list">${rows}</ul>${b.actError?`<p class="rb-error" role="alert">${esc(b.actError)} <button type="button" class="rb-text" data-rb-do="reload" data-key="act">다시 불러오기</button></p>`:''}${ask}</section>`;
 }
 // 숫자 칸의 살아 있는 부분(상태 줄 · 미리 보기 띠 · 알림 글): 숫자를 적을 때마다 이것만 다시 그린다(칸의 초점을 지킨다).
 export function boardLiveHtml(b,item,draft,film){
@@ -82,24 +82,28 @@ export function boardLiveHtml(b,item,draft,film){
   const label=b.sending?'올리는 중이에요':sent?'올렸어요':replaces?'고친 숫자로 올리기':'손님에게 보이기';
   const refStale=boardRefStale(draft),disabled=!line.ok||!project.canEdit||b.sending||sent||refStale;
   const upDay=item.uploadedAt?plainDay(new Date(Date.parse(item.uploadedAt)+9*36e5).toISOString().slice(0,10)):'';
-  const hint=!project.canEdit?'이 프로젝트는 보기만 할 수 있어요.':refStale?`이 회차에는 참고 숫자가 있어요. 기간이 ${plainDay(draft.sentTo)}까지에서 바뀌어 참고 숫자도 새로 적어야 해요. 프로젝트의 「결과」 칸에서 고쳐 올려 주세요.`:just?(b.sentText||'손님 화면에 올렸어요.'):sent?`${upDay?upDay+'에 ':''}올렸어요. 숫자를 고치면 다시 올릴 수 있어요.`:stale?`올린 숫자는 ${plainDay(draft.sentTo)}까지예요. ${plainDay(draft.from)} ~ ${plainDay(draft.to)}의 숫자로 고쳐 다시 올려 주세요.`:!line.ok?'위 줄을 고치면 올릴 수 있어요.'
-    :first?'처음 올리면 이 영상의 이름과 올린 날은 더 고칠 수 없어요. 맞는지 확인해 주세요.':replaces?`이 영상의 ${monthNo(b.data.month)}월 결과가 이미 있어요. 올리면 고친 숫자로 덮여요.${draft.withRef?' 참고 숫자는 올린 값 그대로 함께 올라가요.':''}`
+  const hint=!project.canEdit?'이 프로젝트는 보기만 할 수 있어요.':refStale?'참고 숫자가 있는 회차라 프로젝트의 「결과」 칸에서 올려요.':just?(b.sentText||'손님 화면에 올렸어요.'):sent?`${upDay?upDay+'에 ':''}올렸어요. 숫자를 고치면 다시 올릴 수 있어요.`:stale?`올린 숫자는 ${plainDay(draft.sentTo)}까지예요. ${plainDay(draft.from)} ~ ${plainDay(draft.to)}의 숫자로 고쳐 다시 올려 주세요.`:!line.ok?'위 줄을 고치면 올릴 수 있어요.'
+    :first?'처음 올리면 이 영상의 이름과 「손님이 올린 날」은 더 고칠 수 없어요. 맞는지 확인해 주세요.':replaces?`이 영상의 ${monthNo(b.data.month)}월 결과가 이미 있어요. 올리면 고친 숫자로 덮여요.${draft.withRef?' 참고 숫자는 올린 값 그대로 함께 올라가요.':''}`
     :b.data.month===b.data.current?'달이 끝나기 전에 올리면 어제까지의 숫자예요. 달이 끝난 뒤 다시 올리면 덮여요.':'';
   const next=just?b.data.items.find(other=>boardKey(other)!==key&&mine(b.data,other)):null;
   return `<p class="rb-status" data-ok="${line.ok}"><i class="rb-dot" aria-hidden="true"></i><span>${esc(line.text)}</span></p>
     <div class="rb-bar"><div class="rb-bar-copy"><span class="rb-bar-cap">손님 화면 · 저희 영상 링크로 들어와서 산 분</span><span class="rb-bar-fig"><span>최소</span><b>${esc(fig)}</b><span>명</span></span></div><button type="button" class="rb-send" data-rb-do="send"${disabled?' disabled':''}>${esc(label)}</button></div>
-    ${b.sendError?`<p class="rb-error" role="alert">${esc(b.sendError)} <button type="button" class="rb-text" data-rb-do="reload">다시 불러오기</button></p>`:''}
-    <p class="rb-hint"${just?' role="status" tabindex="-1" data-rb-sent':''}>${esc(hint)}${refStale?` <button type="button" class="rb-text" data-rb-do="open-project" data-id="${esc(item.projectId)}">결과 칸 열기</button>`:''}${next?` <button type="button" class="rb-text" data-rb-do="pick" data-key="${esc(boardKey(next))}">다음 차례 열기</button>`:''}</p>`;
+    ${b.sendError?`<p class="rb-error" role="alert">${esc(b.sendError)} <button type="button" class="rb-text" data-rb-do="reload" data-key="send">다시 불러오기</button></p>`:''}
+    <p class="rb-hint"${just?' role="status" tabindex="-1" data-rb-sent':''}>${esc(hint)}${next?` <button type="button" class="rb-text" data-rb-do="pick" data-key="${esc(boardKey(next))}">다음 차례 열기</button>`:''}</p>`;
 }
 function numbersHtml(b,item,film,draft){
   const project=b.data.projects[item.projectId],month=monthNo(b.data.month);
   if(!draft)return `<section class="rb-num" aria-labelledby="rb-num-h"><h3 id="rb-num-h">${month}월 숫자</h3><p class="rb-note">내일부터 이 달 숫자를 옮길 수 있어요.</p></section>`;
   const period=`${plainDay(draft.from)} ~ ${plainDay(draft.to)}`;
   const rows=[['영상 전체',draft.total,'total'],...draft.names.map((name,i)=>[name,draft.rows[i],`rows.${i}`])];
-  const cell=(name,key,value,what)=>{const odd=String(value??'').trim()!==''&&num(value)==null;return `<td><input type="text" inputmode="numeric" data-rb-n="${key}" value="${esc(value)}" aria-label="${esc(name)} ${what}"${odd?' aria-invalid="true"':''}${project.canEdit?'':' disabled'}></td>`;};
+  // 참고 숫자로 막힌 회차는 칸을 잠그고 까닭과 「결과 칸 열기」를 표 위에 둔다. 표부터 적다가 헛일하지 않게 한다(검수 후속 11-30).
+  const locked=boardRefStale(draft),open=project.canEdit&&!locked;
+  // 보기만 하는 프로젝트에는 고쳐 올리라는 안내를 두지 않는다(아래 줄의 「보기만 할 수 있어요」가 말한다 — 카본 검수 11-30 A2).
+  const lockBox=locked&&project.canEdit?`<div class="rb-box"><p>이 회차에는 참고 숫자가 있어요. 기간이 ${esc(plainDay(draft.sentTo))}까지에서 바뀌어 참고 숫자도 새로 적어야 해요. 프로젝트의 「결과」 칸에서 고쳐 올려 주세요.</p><button type="button" class="rb-dark" data-rb-do="open-project" data-id="${esc(item.projectId)}" data-key="ref">결과 칸 열기</button></div>`:'';
+  const cell=(name,key,value,what)=>{const odd=String(value??'').trim()!==''&&num(value)==null;return `<td><input type="text" inputmode="numeric" data-rb-n="${key}" value="${esc(value)}" aria-label="${esc(name)} ${what}"${odd?' aria-invalid="true"':''}${open?'':' disabled'}></td>`;};
   const table=`<div class="rb-table-box"><table class="rb-table"><thead><tr><th scope="col">줄</th><th scope="col">결제고객수</th><th scope="col">상품결제건수</th><th scope="col">판매금액(원)</th></tr></thead><tbody>${rows.map(([name,vals,key],i)=>`<tr${i?'':' class="is-total"'}><th scope="row">${esc(name)}</th>${cell(name,key+'.0',vals[0],'결제고객수')}${cell(name,key+'.1',vals[1],'상품결제건수')}${cell(name,key+'.2',vals[2],'판매금액')}</tr>`).join('')}</tbody></table></div>`;
   return `<section class="rb-num" aria-labelledby="rb-num-h"><div class="rb-sec-head"><h3 id="rb-num-h">${month}월 숫자 · ${esc(period)}</h3><span class="rb-mono">방문 리포트 › 사용자 정의</span></div>
-    <p class="rb-note">가게 판매 통계 › ${esc(SALES_MENU_PATH)}에서 기간을 ${esc(period)}로 두고 줄마다 그대로 옮겨요.</p>${table}
+    <p class="rb-note">가게 판매 통계 › ${esc(SALES_MENU_PATH)}에서 기간을 ${esc(period)}로 두고 줄마다 그대로 옮겨요.</p>${lockBox}${table}
     <div class="rb-live" data-rb-live tabindex="-1">${boardLiveHtml(b,item,draft,film)}</div></section>`;
 }
 function detailHtml(b){
@@ -112,12 +116,12 @@ function detailHtml(b){
 export function resultsBoardView(b){
   const month=b?.data?.month||b?.month||'',title=month?`${monthNo(month)}월 결과`:'결과';
   if(!b?.data){
-    const body=b?.status==='error'?`<p class="rb-error" role="alert">${esc(b.error||'결과를 불러오지 못했어요.')} <button type="button" class="rb-text" data-rb-do="reload">다시 불러오기</button></p>`:'<p class="rb-wait" role="status">결과를 불러오고 있어요.</p>';
+    const body=b?.status==='error'?`<p class="rb-error" role="alert">${esc(b.error||'결과를 불러오지 못했어요.')} <button type="button" class="rb-text" data-rb-do="reload" data-key="first">다시 불러오기</button></p>`:'<p class="rb-wait" role="status">결과를 불러오고 있어요.</p>';
     return `<section class="rb" aria-labelledby="rb-h"><div class="rb-head"><h1 id="rb-h" tabindex="-1">${esc(title)}</h1></div>${body}</section>`;
   }
   const data=b.data,customers=new Set(data.items.map(item=>data.projects[item.projectId]?.customer||item.projectId)).size;
   const months=jelly('달 고르기',data.months.map(m=>({on:m.month===data.month,attrs:`data-rb-do="month" data-month="${esc(m.month)}"`,html:`<span class="rb-m">${monthNo(m.month)}월</span><i class="rb-mdot" data-dot="${m.todo?'todo':m.total?'done':'none'}" aria-hidden="true"></i><span class="rb-sr">${m.todo?`남은 차례 ${m.todo}`:m.total?'남은 차례 없음':'회차 없음'}</span>`})),' is-months');
-  const failed=b.status==='error'?`<p class="rb-error" role="alert">${esc(b.error||'결과를 불러오지 못했어요.')} <button type="button" class="rb-text" data-rb-do="reload">다시 불러오기</button></p>`:'';
+  const failed=b.status==='error'?`<p class="rb-error" role="alert">${esc(b.error||'결과를 불러오지 못했어요.')} <button type="button" class="rb-text" data-rb-do="reload" data-key="board">다시 불러오기</button></p>`:'';
   // 읽지 못한 프로젝트와, 이름표에 다른 영상의 결과가 있는 영상(서버가 차례를 세지 않는다)을 한 줄씩 알린다.
   const brokenLine=item=>{const name=item.title||'제목 없는 프로젝트';return item.reason==='clash'?`${name}의 「${item.source}」 이름표에 다른 영상의 결과가 있어요.`:`${name}의 전용 주소나 결과 목록을 읽지 못했어요.`;};
   const broken=data.broken?.length?`<p class="rb-error" role="alert">${esc(data.broken.map(brokenLine).join(' '))} 그 프로젝트의 「결과」 칸에서 확인해 주세요.</p>`:'';

@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {normalizeReport,normalizeSalesLinks,salesRunId} from './pulse-marketing.mjs';
-import {salesLinkUrl,defaultPeriod,newSalesDraft,salesDraftOf,beforePeriod,salesChecks,salesReportOf,resultsDeskView,rdPreviewHtml,SALES_MENU_PATH} from './public/pulse-app/desk-view.mjs';
+import {salesLinkUrl,defaultPeriod,newSalesDraft,salesDraftOf,remapSalesDrafts,beforePeriod,salesChecks,salesReportOf,resultsDeskView,rdPreviewHtml,SALES_MENU_PATH} from './public/pulse-app/desk-view.mjs';
 
 const read=name=>readFileSync(new URL('./public/pulse-app/'+name,import.meta.url),'utf8');
 const links=()=>normalizeSalesLinks({store:{name:'합성상점',url:'https://shop.example.test/synthetic'},films:[
@@ -63,7 +63,7 @@ test('결과 칸: 맞춰 보기는 서버와 같은 규칙으로 줄을 짚고, 
   assert.match(bad(d=>{d.checked='2026-11-27 23:00';}).lines.find(line=>!line.ok).text,/잰 기간이 끝난 뒤여야/);
   assert.match(bad(d=>{d.checked='어제';}).lines.find(line=>!line.ok).text,/꼴로 적어 주세요/);
   assert.match(bad(d=>{d.after='';}).lines.find(line=>!line.ok).text,/참고 숫자를 올린다면/);
-  assert.match(salesChecks({...filled(),to:'2026-11-10',from:'2026-11-01'},{...film,postedAt:'2026-11-18'}).lines.find(line=>!line.ok).text,/올린 날이 잰 기간보다 뒤/);
+  assert.match(salesChecks({...filled(),to:'2026-11-10',from:'2026-11-01'},{...film,postedAt:'2026-11-18'}).lines.find(line=>!line.ok).text,/「손님이 올린 날」이 잰 기간보다 뒤/);
   for(const draft of [filled()].map(d=>{d.total[0]='40';return d;})){
     const l=links();assert.throws(()=>normalizeReport(salesReportOf(l,l.films[0],draft)),error=>error.status===400,'맞춰 보기가 막은 숫자는 서버도 막는다');
   }
@@ -108,7 +108,7 @@ test('결과 칸: 주소가 없으면 주소 고치기부터, 있으면 영상 �
   const over=view({run:'',sales:[nov]});
   assert.match(over,/이 영상의 11월 결과가 이미 있어요\. 올리면 고친 숫자로 덮여요/);assert.match(over,/>고친 숫자로 올리기</);
   // 그 영상의 첫 결과면 이름과 올린 날이 묶인다고 먼저 알린다. 결과가 있거나, 맞지 않는 줄이 있거나, 보기만 하면 알리지 않는다(Fable 설계 검토 기록-2 지적 2).
-  const firstNote=/처음 올리면 이 영상의 이름과 올린 날은 더 고칠 수 없어요/;
+  const firstNote=/처음 올리면 이 영상의 이름과 「손님이 올린 날」은 더 고칠 수 없어요/;
   assert.match(view(),firstNote);
   assert.doesNotMatch(over,firstNote);
   assert.doesNotMatch(view({draft:{...filled(),total:['40','41','1230000']}}),firstNote);
@@ -139,7 +139,19 @@ test('결과 칸: 화면 규칙 — 글자 안 스타일 없이(보안 정책), 
   assert.match(app,/drafts\.clear\(\);s\.salesDesk=null;pendingRemote=null;/);
   // 올리기가 막히면 쓰던 숫자를 지킨 채 새로 읽는 단추가 오류 줄에 선다.
   assert.match(view({sendError:'그사이 전용 주소 묶음이 바뀌었어요. 새로 불러온 뒤 올려 주세요.'}),/새로 불러온 뒤 올려 주세요\. <button type="button" class="rd-text" data-rd-do="reload">다시 불러오기<\/button><\/p>/);
-  assert.match(app,/if\(act==='reload'\)\{d\.sendError='';void fetchResults\(d\);render\(\);return;\}/);
+  // 다시 불러오기는 칸을 접지 않고(quiet) 다 읽은 뒤 누른 자리로 초점을 돌린다(검수 후속 FA1 · F4).
+  assert.match(app,/void fetchResults\(d,\{quiet:true\}\)\.then\(applied=>\{if\(!applied\|\|resultsHere\(\)!==d\)return;/);
+  // 버린 앞 답은 false라 초점 · 알림을 건드리지 않는다(카본 검수 11-30 A4). 오류 화면에서 누르면 「불러오고 있어요」로 다시 그린다(A3).
+  assert.equal((app.match(/if\(!fresh\(\)\)return false;/g)||[]).length,2);
+  assert.match(app,/renderResultsKeepingField\(d,held\);\n  return true;\n\}/);
+  // 적던 칸은 새 답을 싣기 전에 잡는다. 숫자 줄은 같은 회차 · 같은 이름의 자리 줄일 때만 되돌리고, 체크 칸과 회차 고르기도 잡는다(최종 검수 다시 -c FA1 · FA2).
+  assert.match(app,/if\(!fresh\(\)\)return false;\n    held=heldResultsField\(d\);/);
+  assert.match(app,/const RD_FIELDS=\['data-rd-n','data-rd-v','data-rd-l','data-rd-ref','data-rd-run'\];/);
+  assert.match(app,/if\(!held\|\|held\.attr!=='data-rd-l'&&held\.runKey!==d\.runKey\)return;/);
+  assert.match(app,/const i=d\.draft\?\.names\?\.indexOf\(held\.place\.name\)\?\?-1;if\(!held\.place\.name\|\|i<0\)return;value=`rows\.\$\{i\}\.\$\{held\.place\.col\}`;/);
+  assert.match(app,/if\(!wasReady\)render\(\);else if\(fromLinks\)/);
+  assert.match(app,/\['\.rd \[data-rd-send\]','\.rd \[data-rd-l\]'\]/);
+  assert.match(app,/if\(!quiet\|\|d\.status!=='ready'\)d\.status='loading';/);
   // 클립보드가 없으면 실패 안내로 간다(Fable 검수 11-30 F5).
   assert.match(app,/Promise\.resolve\(\)\.then\(\(\)=>\{if\(!navigator\.clipboard\?\.writeText\)throw new Error\('no clipboard'\);return navigator\.clipboard\.writeText\(url\);\}\)\.then\(/);
   // 영상 그림은 마지막 완성본의 올린 파일(media.url)이고 영상일 때만 그린다(Fable 검수 11-30 F2).
@@ -154,7 +166,7 @@ test('결과 칸: 화면 규칙 — 글자 안 스타일 없이(보안 정책), 
 test('결과 칸: 영상을 올린 날이 비어 있으면 올리지 않는다(올린 날은 첫 결과와 함께 그 이름표에 묶인다, GPT 검수 11-30)',()=>{
   const l=links(),film={...l.films[0],postedAt:null},check=salesChecks(filled(),film);
   assert.equal(check.ok,false);
-  assert.deepEqual(check.lines.filter(item=>!item.ok).map(item=>item.text),['영상을 올린 날을 「주소 고치기」에서 먼저 적어 주세요.']);
+  assert.deepEqual(check.lines.filter(item=>!item.ok).map(item=>item.text),['「손님이 올린 날」을 「주소 고치기」에서 먼저 적어 주세요.']);
   assert.equal(salesChecks(filled(),l.films[0]).ok,true);
 });
 
@@ -175,4 +187,64 @@ test('결과 칸: 달력에 없는 날짜(13월 · 11월 31일)를 적어도 맞
     assert.equal(check.ok,false,checked);assert.ok(check.lines.some(line=>!line.ok&&line.text.startsWith('통계에서 확인한 때를')),checked);
   }
   for(const to of ['2026-13-01','2026-11-31']){const check=salesChecks({...filled(),to},film);assert.equal(check.ok,false,to);assert.ok(check.lines.some(line=>!line.ok&&line.text==='잰 기간의 시작과 끝 날짜를 확인해 주세요.'),to);}
+});
+
+test('결과 칸: 맞춰 보기의 숫자 상한은 서버와 같다 — 산 분 · 상품 1,000만, 금액 1,000억, 참고 숫자 1,000만(검수 후속 11-30)',()=>{
+  const film=links().films[0],bad=draft=>salesChecks(draft,film).lines.filter(line=>!line.ok).map(line=>line.text);
+  const big=filled();big.total=['20000000','20000000','200000000000'];big.rows=[['20000000','20000000','200000000000'],['0','0','0'],['0','0','0']];
+  assert.ok(bad(big).includes('산 분 · 상품은 1,000만, 판매 금액은 1,000억까지 받아요. 숫자를 다시 확인해 주세요.'));
+  assert.ok(bad({...filled(),before:'20000000'}).includes('참고 숫자는 1,000만까지 받아요. 숫자를 다시 확인해 주세요.'));
+  // 상한 바로 아래(산 분 1,000만 · 금액 1,000억)는 받는다.
+  const edge=filled();edge.total=['10000000','10000000','100000000000'];edge.rows=[['10000000','10000000','100000000000'],['0','0','0'],['0','0','0']];
+  assert.equal(bad(edge).some(text=>text.includes('1,000억')),false);
+});
+
+test('결과 칸: 주소 저장이 409로 막히면 그 자리에 「다시 불러오기」, 새로 읽은 뒤에는 쓰던 칸으로 덮는다고 알린다. 다시 읽으면 자리가 바뀐 새 회차 칸을 새 자리로 다시 짓는다(검수 후속 F4 · FA2)',()=>{
+  const draft=links(),form=extra=>view({editing:true,linksDraft:draft,...extra});
+  assert.match(form({linksError:'그사이 다른 창에서 전용 주소를 바꿨어요.',linksConflict:true}),/그사이 다른 창에서 전용 주소를 바꿨어요\. <button type="button" class="rd-text" data-rd-do="reload" data-key="links">다시 불러오기<\/button><\/p>/);
+  assert.doesNotMatch(form({linksError:'전용 주소의 store.url 칸을 확인해 주세요.',linksConflict:false}),/data-rd-do="reload"/,'꼴 오류에는 다시 불러오기가 없다');
+  assert.match(form({linksReloaded:true}),/<p class="rd-hint">주소 묶음을 새로 불러왔어요\. 저장하면 지금 칸의 내용으로 덮어요\.<\/p>/);
+  const app=read('app.mjs');
+  // 판이 바뀐 409에만 다시 불러오기를 둔다. 이름표가 겹친 409는 다시 읽어도 풀리지 않는다(카본 검수 11-30 A1).
+  assert.match(app,/d\.linksError=error\?\.message\|\|'저장하지 못했어요\.';d\.linksConflict=error\?\.status===409&&error\?\.code==='SYNK_PULSE_LINKS_STALE';/);
+  assert.match(app,/ensureLinksDraft\(d\);\n    remapNewDrafts\(d\);\n    syncResultsDraft\(d\);/);
+  assert.match(app,/function remapNewDrafts\(d\)\{\n  if\(d\.links&&resultsModule\)d\.drafts=resultsModule\.remapSalesDrafts\(d\.drafts,d\.links\);/);
+  // 「덮어요」 안내는 다시 읽을 때 고치던 주소 칸이 있었는지로 켜고(오류 화면을 거쳐도), 주소 고치기 · 그만두기에서 끈다(Fable 검수 11-30 P2-1).
+  // 주소 칸이 화면에 떠 있었으면(고치는 중이거나 영상이 없는 묶음) 켠다(다시 FA2).
+  assert.match(app,/formShown=d\.editing\|\|!d\.links\?\.films\?\.length;/);
+  assert.match(app,/if\(quiet&&formShown&&d\.linksDraft\)d\.linksReloaded=true;/);
+  assert.match(app,/if\(act==='edit-links'\)\{d\.editing=true;d\.linksError='';d\.linksReloaded=false;/);
+  assert.match(app,/if\(act==='cancel-links'\)\{if\(!d\.links\?\.films\?\.length\)return;d\.editing=false;d\.linksError='';d\.linksReloaded=false;/);
+  // 답이 오는 사이 칸에 이어 적고 있었으면 초점을 옮기지 않는다(P2-2). 고른 영상은 이름표로 다시 찾는다(P3).
+  assert.match(app,/const typing=document\.activeElement;if\(typing\?\.matches\?\.\('input,textarea,select'\)&&main\.querySelector\('\.rd'\)\?\.contains\(typing\)\)return;/);
+  assert.match(app,/const picked=d\.links\?\.films\?\.\[d\.film\]\?\.source\|\|'',formShown=/);
+  assert.match(app,/const i=d\.links\.films\.findIndex\(film=>film\.source===source\);if\(i===d\.film\)return;\n  if\(i>=0\)\{d\.film=i;return;\}/);
+});
+
+test('결과 칸: 다시 읽은 묶음에 맞춰 새 회차 칸을 다시 짓는다 — 같은 이름 자리의 숫자는 옮기고, 새 자리는 빈 칸, 빠진 영상의 칸은 버리고, 지난 회차 칸은 그대로다(Fable 검수 11-30 P2-3)',()=>{
+  const place=(name,medium)=>({name,medium}),bundle=films=>({store:{name:'합성상점',url:'https://shop.example.test/synthetic'},films});
+  const draft=(names,rows)=>({from:'2026-11-01',to:'2026-11-27',names,total:['9','9','900'],rows,withRef:false,before:'',after:'',checked:'x'});
+  const past=draft(['프로필 링크','스토리 링크'],[['1','1','100'],['2','2','200']]);
+  const drafts={
+    'a-film|new':draft(['프로필 링크','스토리 링크'],[['1','1','100'],['2','2','200']]),
+    'b-film|new':draft(['프로필 링크'],[['5','5','500']]),
+    'gone-film|new':draft(['프로필 링크'],[['7','7','700']]),
+    'a-film|2026-10':past};
+  const before=structuredClone(drafts);
+  const next=remapSalesDrafts(drafts,bundle([
+    // 순서가 바뀌고 자리가 하나 늘었다.
+    {title:'가',source:'a-film',postedAt:'2026-10-20',places:[place('스토리 링크','story'),place('채널 링크','channel'),place('프로필 링크','profile')]},
+    // 자리가 그대로다.
+    {title:'나',source:'b-film',postedAt:'2026-11-18',places:[place('프로필 링크','profile')]}]));
+  assert.deepEqual(next['a-film|new'].names,['스토리 링크','채널 링크','프로필 링크']);
+  assert.deepEqual(next['a-film|new'].rows,[['2','2','200'],['','',''],['1','1','100']]);
+  assert.deepEqual(next['a-film|new'].total,['9','9','900'],'영상 전체 줄은 그대로');
+  assert.equal(next['b-film|new'],drafts['b-film|new'],'자리가 그대로면 같은 칸');
+  assert.equal(Object.hasOwn(next,'gone-film|new'),false,'묶음에서 빠진 영상의 새 회차 칸은 버린다');
+  assert.equal(next['a-film|2026-10'],past,'지난 회차 칸은 올린 숫자 그대로');
+  assert.deepEqual(drafts,before,'받은 칸 묶음은 바꾸지 않는다');
+  // 자리 이름이 모두 바뀌면 숫자를 옮기지 않고 빈 칸으로 시작한다.
+  const renamed=remapSalesDrafts({'b-film|new':draft(['프로필 링크'],[['5','5','500']])},bundle([{title:'나',source:'b-film',postedAt:'2026-11-18',places:[place('쇼츠 고정 댓글','shorts')]}]));
+  assert.deepEqual(renamed['b-film|new'].rows,[['','','']]);
+  assert.deepEqual(remapSalesDrafts(null,bundle([])),{});
 });

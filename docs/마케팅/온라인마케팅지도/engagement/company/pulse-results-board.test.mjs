@@ -19,7 +19,7 @@ function report(month,item){
 }
 function world(now=NOW){
   const docs=new Map(),key=(kind,id)=>kind+'\u0000'+id;
-  const store={get:(kind,id)=>docs.has(key(kind,id))?clone(docs.get(key(kind,id))):null,put:(kind,id,body)=>{docs.set(key(kind,id),clone(body));},remove:(kind,id)=>{docs.delete(key(kind,id));},transaction:fn=>fn()};
+  const store={get:(kind,id)=>docs.has(key(kind,id))?clone(docs.get(key(kind,id))):null,put:(kind,id,body)=>{docs.set(key(kind,id),clone(body));},remove:(kind,id)=>{docs.delete(key(kind,id));},transaction:fn=>fn(),all:kind=>[...docs].filter(([k])=>k.startsWith(kind+'\u0000')).map(([,body])=>clone(body))};
   const rows=[
     {id:'p1',title:'가 프로젝트',customerName:'가 상점',stage:'active',ownerId:'u1',versions:[{kind:'final',media:{id:'m-old',mimeType:'video/mp4'}},{kind:'preview',media:{id:'m-pre',mimeType:'video/mp4'}},{kind:'final',media:{id:'m-new',mimeType:'video/mp4'}}]},
     {id:'p2',title:'나 프로젝트',customerName:'나 상점',stage:'active',ownerId:'u9',versions:[]},
@@ -191,4 +191,42 @@ test('받은편지함: 지난 달 결과가 달 중간까지만 잰 것이면 �
   const w=seed(),mid=report('2026-11',item);mid.measuredAt.to='2026-11-14T14:59:59Z';mid.checkedAt='2026-11-15T00:30:00Z';
   w.service.save(user,'p1',{report:mid});
   assert.equal(w.service.staffBoard(user,'2026-11').items.find(entry=>entry.source==='posted-oct').status,'sent');
+});
+
+test('전용 주소 묶음: 같은 가게를 쓰는 다른 프로젝트가 쓰는 이름표를 새로 달면 409이고, 알림에 그 프로젝트 이름을 넣지 않는다. 이미 있던 이름표 · 다른 가게는 막지 않는다(설계 검토 후속 11-30)',()=>{
+  const {store,service}=world(),other={id:'u9'};
+  service.saveLinks(user,'p1',{base:null,store:{name:'가 상점',url:'https://shop.example.test/ga'},films:[film('shared-film',{postedAt:'2026-11-01'})]});
+  // 같은 가게(호스트와 첫 경로 마디가 같다 — 상품 주소도 같은 가게)에 같은 이름표: 막는다.
+  assert.throws(()=>service.saveLinks(other,'p2',{base:null,store:{name:'나 상점',url:'https://SHOP.example.test/ga/products/7'},films:[film('shared-film')]}),
+    error=>error.status===409&&error.field==='films'&&error.message.includes('「shared-film」 이름표는 같은 가게를 쓰는 다른 프로젝트에서 쓰고 있어요')&&!error.message.includes('가 프로젝트'));
+  // 다른 가게면 같은 이름표도 받는다.
+  assert.equal(service.saveLinks(other,'p2',{base:null,store:{name:'나 상점',url:'https://shop.example.test/na'},films:[film('shared-film')]}).links.revision,1);
+  // 전에 겹쳐 저장된 자료: 이미 이 묶음에 있던 이름표는 견주지 않아 그대로 다시 저장된다. 새로 다는 이름표만 막는다.
+  store.put(PULSE_SALES_LINKS,'p2',{projectId:'p2',store:{name:'나 상점',url:'https://shop.example.test/ga'},films:[film('shared-film')],revision:2,updatedAt:NOW,updatedBy:'u9'});
+  assert.equal(service.saveLinks(other,'p2',{base:2,store:{name:'나 상점',url:'https://shop.example.test/ga'},films:[film('shared-film'),film('na-own')]}).links.revision,3);
+  service.saveLinks(user,'p1',{base:1,store:{name:'가 상점',url:'https://shop.example.test/ga'},films:[film('shared-film',{postedAt:'2026-11-01'}),film('ga-second')]});
+  assert.throws(()=>service.saveLinks(other,'p2',{base:3,store:{name:'나 상점',url:'https://shop.example.test/ga'},films:[film('shared-film'),film('na-own'),film('ga-second')]}),error=>error.status===409);
+});
+
+test('전용 주소 묶음: 가게를 바꾸면 있던 이름표도 새 가게의 다른 프로젝트와 견준다. 같은 가게인지는 표준 규칙으로 맞춘 주소로 본다(GPT 검수 11-30 GA1 · GA2 · 다시 GA1 ~ GA4)',()=>{
+  const {service}=world(),other={id:'u9'},save=(base,url)=>service.saveLinks(other,'p2',{base,store:{name:'나 상점',url},films:[film('shared-film')]});
+  const taken=error=>error.status===409&&error.field==='films'&&!error.code;
+  service.saveLinks(user,'p1',{base:null,store:{name:'가 상점',url:'https://shop.example.test/ga'},films:[film('shared-film',{postedAt:'2026-11-01'})]});
+  // 다른 가게(/na)에서 같은 이름표로 저장한 뒤 주소만 /ga로 바꾸면, 있던 이름표라도 새 가게에서는 겹치니 막는다.
+  assert.equal(save(null,'https://shop.example.test/na').links.revision,1);
+  assert.throws(()=>save(1,'https://shop.example.test/ga'),taken);
+  // 표준 규칙으로 같은 주소: 퍼센트로 적은 예약되지 않은 글자(%67 = g), 호스트 대문자.
+  for(const url of ['https://shop.example.test/%67a/products/7','https://SHOP.example.test/%67a'])assert.throws(()=>save(1,url),taken,url);
+  // 다른 가게로 본다: 다른 호스트(m. · www.)와 대소문자가 다른 경로. 정상 저장을 막지 않는다.
+  assert.equal(save(1,'https://m.shop.example.test/ga').links.revision,2);
+  assert.equal(save(2,'https://www.shop.example.test/ga').links.revision,3);
+  assert.equal(save(3,'https://shop.example.test/GA').links.revision,4);
+  // /GA에 있던 이름표도 주소를 /ga로 바꾸면 새 가게라 다시 견준다.
+  assert.throws(()=>save(4,'https://shop.example.test/ga'),taken);
+  // 풀 수 없는 표기(%E9)가 섞여도 나머지 표기는 맞춘다: /ga%E9와 /%67a%e9는 같은 가게다.
+  const two=world();two.service.saveLinks(user,'p1',{base:null,store:{name:'가 상점',url:'https://shop.example.test/ga%E9'},films:[film('x-film')]});
+  assert.throws(()=>two.service.saveLinks(other,'p2',{base:null,store:{name:'나 상점',url:'https://shop.example.test/%67a%e9/products/7'},films:[film('x-film')]}),taken);
+  // 예약 글자의 퍼센트 표기(%2B)와 그 글자(+)는 다른 가게다.
+  const three=world();three.service.saveLinks(user,'p1',{base:null,store:{name:'가 상점',url:'https://shop.example.test/brand+outlet'},films:[film('y-film')]});
+  assert.equal(three.service.saveLinks(other,'p2',{base:null,store:{name:'나 상점',url:'https://shop.example.test/brand%2Boutlet'},films:[film('y-film')]}).links.revision,1);
 });

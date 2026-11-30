@@ -56,7 +56,7 @@ test('받은편지함 화면: 주소 보낼 차례는 자리마다 완성 주소
   assert.match(html,/<span class="rb-url">https:\/\/shop\.example\.test\/a\?nt_source=second-film&amp;nt_medium=profile<\/span><button type="button" class="rb-copy" data-rb-do="copy" data-url="https:\/\/shop\.example\.test\/a\?nt_source=second-film&amp;nt_medium=profile" data-key="p1:second-film:profile" aria-label="프로필 링크 주소 복사">/);
   assert.match(html,/손님에게 주소 1개를 보냈으면 표시해 두세요\./);
   assert.match(html,/data-rb-do="mark-sent">손님에게 보냈어요<\/button>/);
-  assert.match(html,/data-rb-do="open-project" data-id="p1">주소 고치기<\/button>/);
+  assert.match(html,/data-rb-do="open-project" data-id="p1" data-key="links">주소 고치기<\/button>/);
   assert.doesNotMatch(html,/class="rb-num"/,'손님이 영상을 올리기 전에는 숫자 칸이 없다');
   // 복사한 단추는 초록 「복사했어요」다.
   assert.match(resultsBoardView(state('2026-11',{copied:'p1:second-film:profile'})),/class="rb-copy is-done"[^>]*>[\s\S]*?복사했어요<\/button>/);
@@ -107,7 +107,7 @@ test('받은편지함 올리기 단추: 처음은 「손님에게 보이기」�
   const item=b.data.items[1],film=b.data.projects.p2.links.films[0];
   let html=boardLiveHtml(b,item,b.draft,film);
   assert.match(html,/class="rb-send" data-rb-do="send">손님에게 보이기<\/button>/);
-  assert.match(html,/처음 올리면 이 영상의 이름과 올린 날은 더 고칠 수 없어요\./);
+  assert.match(html,/처음 올리면 이 영상의 이름과 「손님이 올린 날」은 더 고칠 수 없어요\./);
   assert.match(html,/<span>최소<\/span><b>1<\/b><span>명<\/span>/);
   b.sentKey='2026-10|p2:other-film';b.sentText='11월 30일 10:05에 손님 화면에 올렸어요.';
   html=boardLiveHtml(b,item,b.draft,film);
@@ -155,7 +155,18 @@ test('받은편지함: 기간이 바뀐 결과에 참고 숫자가 있으면 올
   assert.equal(boardReport(b.data,item,draft,Date.parse('2026-11-30T01:00:00Z')),null,'옛 기간의 참고 숫자를 새 기간으로 올리지 않는다');
   const html=boardLiveHtml(b,item,draft,film);
   assert.match(html,/class="rb-send" data-rb-do="send" disabled>/);
-  assert.match(html,/이 회차에는 참고 숫자가 있어요\. 기간이 11월 14일까지에서 바뀌어 참고 숫자도 새로 적어야 해요\. 프로젝트의 「결과」 칸에서 고쳐 올려 주세요\. <button type="button" class="rb-text" data-rb-do="open-project" data-id="p1">결과 칸 열기<\/button>/);
+  assert.match(html,/참고 숫자가 있는 회차라 프로젝트의 「결과」 칸에서 올려요\./);
+  // 숫자 칸은 잠그고, 까닭과 「결과 칸 열기」는 표 위에 둔다(검수 후속 11-30 — 표부터 적다가 헛일하지 않게).
+  b.draft=draft;const view=resultsBoardView(b);
+  assert.ok(view.indexOf('data-key="ref">결과 칸 열기</button>')<view.indexOf('<table class="rb-table">'));
+  assert.match(view,/이 회차에는 참고 숫자가 있어요\. 기간이 11월 14일까지에서 바뀌어 참고 숫자도 새로 적어야 해요\. 프로젝트의 「결과」 칸에서 고쳐 올려 주세요\.<\/p><button type="button" class="rb-dark" data-rb-do="open-project" data-id="p1" data-key="ref">결과 칸 열기<\/button>/);
+  assert.match(view,/aria-label="영상 전체 결제고객수" disabled>/);
+  // 보기만 하는 프로젝트: 고쳐 올리라는 상자는 없고, 칸은 잠기고, 「보기만 할 수 있어요」만 말한다(카본 검수 11-30 A2).
+  b.data.projects.p1.canEdit=false;const looking=resultsBoardView(b);
+  assert.equal(looking.includes('data-key="ref">결과 칸 열기</button>'),false);
+  assert.equal(looking.includes('고쳐 올려 주세요'),false);
+  assert.match(looking,/이 프로젝트는 보기만 할 수 있어요\./);
+  assert.match(looking,/aria-label="영상 전체 결제고객수" disabled>/);
 });
 
 test('받은편지함: 손님이 오늘 올린 영상은 숫자 표 대신 「내일부터」를 보인다(Fable 검수 11-30 F2)',()=>{
@@ -177,7 +188,7 @@ test('앱 잇기: 다시 그릴 때 포스터 영상 노드를 옮겨 쓰고, �
 
 test('받은편지함 화면: 불러오는 중 · 실패 · 읽지 못한 프로젝트 · 빈 달 글',()=>{
   assert.match(resultsBoardView({status:'loading',data:null,month:''}),/<p class="rb-wait" role="status">결과를 불러오고 있어요\.<\/p>/);
-  assert.match(resultsBoardView({status:'error',data:null,error:'끊겼어요.'}),/role="alert">끊겼어요\. <button type="button" class="rb-text" data-rb-do="reload">다시 불러오기<\/button>/);
+  assert.match(resultsBoardView({status:'error',data:null,error:'끊겼어요.'}),/role="alert">끊겼어요\. <button type="button" class="rb-text" data-rb-do="reload" data-key="first">다시 불러오기<\/button>/);
   const b=state();b.data.broken=[{projectId:'p9',title:'다 프로젝트',reason:'unreadable'},{projectId:'p8',title:'라 프로젝트',reason:'clash',source:'ra-film'}];
   assert.match(resultsBoardView(b),/다 프로젝트의 전용 주소나 결과 목록을 읽지 못했어요\. 라 프로젝트의 「ra-film」 이름표에 다른 영상의 결과가 있어요\. 그 프로젝트의 「결과」 칸에서 확인해 주세요\./);
   const empty=state();empty.data.items=[];empty.sel='';
@@ -209,4 +220,11 @@ test('앱 잇기: 머리 「결과」 → 받은편지함(늦게 불러오는 �
   for(const i of [1,2,3,4])assert.ok(css.includes(`html.is-staff .rb-jelly[data-i="${i}"] .rb-pill{transform:translateX(${i*100}%)}`),i);
   assert.match(css,/html\.is-staff #main \.rb-jelly,html\.is-staff #main \.rb-pill,html\.is-staff #main \.rb-jelly button,[^{]*\{border-radius:999px!important\}/);
   assert.match(css,/@media \(prefers-reduced-motion:reduce\)\{html\.is-staff \.rb-pill,html\.is-staff \.rb-row\{transition:none\}\}/);
+});
+
+test('받은편지함: 같은 일을 하는 두 단추(주소 고치기 · 결과 칸 열기, 다시 불러오기 셋)는 초점 열쇠가 다르다(검수 후속 11-30)',()=>{
+  const view=read('results-board-view.mjs');
+  for(const key of ['links','ref'])assert.ok(view.includes('data-rb-do="open-project" data-id="${esc(item.projectId)}" data-key="'+key+'"'),key);
+  for(const key of ['act','send','board'])assert.ok(view.includes('data-rb-do="reload" data-key="'+key+'"'),key);
+  assert.equal((view.match(/data-rb-do="reload">/g)||[]).length,0,'열쇠 없는 다시 불러오기가 없다');
 });

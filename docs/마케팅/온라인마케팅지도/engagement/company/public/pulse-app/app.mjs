@@ -875,20 +875,60 @@ function loadResults(){
   s.salesDesk={projectId:s.project.id,status:'loading',links:null,linksBroken:false,sales:[],film:0,run:'',drafts:{},draft:null,runs:[],editing:false,linksDraft:null,copied:'',sentRun:'',sentText:'',sending:false,saving:false,sendError:'',linksError:''};
   void fetchResults(s.salesDesk);
 }
-async function fetchResults(d){
-  d.status='loading';
+// quiet: 준비된 칸을 「불러오고 있어요」로 접지 않고 그대로 둔 채 새로 읽는다(다시 불러오기 — 검수 후속 FA1). 늦게 온 앞 답은 버린다.
+// 이 답을 칸에 실었으면 true, 버렸으면 false다. 버린 답 뒤에는 초점과 알림을 건드리지 않는다(카본 검수 11-30 A4).
+async function fetchResults(d,{quiet=false}={}){
+  if(!quiet||d.status!=='ready')d.status='loading';
+  const ticket=d.ticket=(d.ticket||0)+1,fresh=()=>s.salesDesk===d&&d.ticket===ticket;let held=null;
   try{
     const [result]=await Promise.all([request(staffPath('/marketing'),options()),loadResultsModule()]);
-    if(s.salesDesk!==d)return;
+    if(!fresh())return false;
+    held=heldResultsField(d);
+    const picked=d.links?.films?.[d.film]?.source||'',formShown=d.editing||!d.links?.films?.length;
     d.links=result?.links||null;d.linksBroken=!!result?.linksBroken;d.linksRevision=Number.isSafeInteger(result?.linksRevision)?result.linksRevision:null;d.sales=Array.isArray(result?.sales)?result.sales:[];d.status='ready';d.error='';
+    // 조용히 다시 읽을 때 쓰던 주소 칸이 화면에 있었으면(고치는 중이거나 영상이 없는 묶음의 칸) 덮는다고 알린다. 누른 단추가 아니라 칸이 있었는지로 본다 —
+    // 오류 화면을 거쳐 되살아나도 알린다(최종 검수 11-30 P2-1 · 다시 FA2).
+    if(quiet&&formShown&&d.linksDraft)d.linksReloaded=true;
+    keepPickedFilm(d,picked);
     ensureLinksDraft(d);
+    remapNewDrafts(d);
     syncResultsDraft(d);
   }catch(error){
-    if(s.salesDesk!==d)return;
-    if(error?.status===401||error?.status===403){connectionExpired();return;}
+    if(!fresh())return false;
+    if(error?.status===401||error?.status===403){connectionExpired();return false;}
     d.status='error';d.error=error?.message||'결과 자료를 불러오지 못했어요.';
   }
-  if(s.salesDesk===d&&s.tab==='results')render({remote:true});
+  if(s.salesDesk===d&&s.tab==='results')renderResultsKeepingField(d,held);
+  return true;
+}
+// 결과 칸의 입력 칸에 적던 중이면 다시 그린 뒤 같은 칸에 초점과 커서를 되돌린다. 공용 render의 초점 찾기는 단추와 링크만 알아,
+// 그대로 두면 적던 칸의 초점이 문서 몸으로 떨어진다(최종 검수 11-30 다시 FA1). 체크 칸과 회차 고르기도 잡는다(다시 -c FA2).
+const RD_FIELDS=['data-rd-n','data-rd-v','data-rd-l','data-rd-ref','data-rd-run'];
+// 새 답을 싣기 전에 잡는다. 숫자 칸의 열쇠는 줄 번호라 회차(runKey)와 그 줄의 자리 이름을 함께 잡는다(다시 -c FA1).
+function heldResultsField(d){
+  const node=document.activeElement;if(!node||!main.querySelector('.rd')?.contains(node)||!node.matches?.('input,textarea,select'))return null;
+  const attr=RD_FIELDS.find(name=>node.hasAttribute(name));if(!attr)return null;
+  const value=node.getAttribute(attr)||'',[part,row,col]=value.split('.');
+  return {attr,value,runKey:d.runKey,place:attr==='data-rd-n'&&part==='rows'?{name:d.draft?.names?.[Number(row)],col}:null,
+    start:typeof node.selectionStart==='number'?node.selectionStart:null,end:typeof node.selectionEnd==='number'?node.selectionEnd:null};
+}
+// 주소 칸(data-rd-l)은 쓰던 주소 묶음 그대로 다시 그리므로 같은 열쇠가 같은 칸이다. 나머지는 같은 회차일 때만, 숫자 줄은 같은 이름의 자리 줄로 되돌린다.
+// 영상 · 회차가 바뀌었거나 그 자리가 없으면 되돌리지 않는다 — 이어 치는 숫자가 다른 자리 줄에 들어가지 않게.
+function renderResultsKeepingField(d,held){
+  render({remote:true});
+  if(!held||held.attr!=='data-rd-l'&&held.runKey!==d.runKey)return;
+  let value=held.value;
+  if(held.place){const i=d.draft?.names?.indexOf(held.place.name)??-1;if(!held.place.name||i<0)return;value=`rows.${i}.${held.place.col}`;}
+  const again=main.querySelector(`.rd [${held.attr}="${CSS.escape(value)}"]`);if(!again||again.disabled)return;
+  again.focus({preventScroll:true});if(held.start!=null)try{again.setSelectionRange(held.start,held.end);}catch{}
+}
+// 다시 읽은 묶음에서 고른 영상을 이름표로 다시 찾는다. 다른 창이 영상 차례를 바꾸거나 앞 영상을 빼도 같은 영상에 머문다.
+// 그 영상이 묶음에서 빠졌으면 첫 영상으로 가며 알린다(최종 검수 11-30 P3).
+function keepPickedFilm(d,source){
+  if(!source||!d.links?.films?.length)return;
+  const i=d.links.films.findIndex(film=>film.source===source);if(i===d.film)return;
+  if(i>=0){d.film=i;return;}
+  d.film=0;d.run='';notice('고른 영상이 주소 묶음에서 빠져 첫 영상을 보여요.');
 }
 // 고른 영상과 회차의 칸 값을 맞춘다: 지난 회차는 올린 숫자로, 새 회차는 그 영상의 자리 이름과 빈 칸으로 시작한다.
 function syncResultsDraft(d){
@@ -901,8 +941,13 @@ function syncResultsDraft(d){
   if(!d.drafts[d.runKey]){const saved=d.run?d.sales.find(item=>item.runId===d.run)?.report:null;d.drafts[d.runKey]=saved?m.salesDraftOf(saved):m.newSalesDraft(film);}
   d.draft=d.drafts[d.runKey];
 }
+// 새로 읽은 묶음에서 자리가 바뀐 영상의 새 회차 칸을 새 자리로 다시 짓는다(검수 후속 FA2). 셈은 화면 모듈의 remapSalesDrafts가 하고 시험이 값으로 본다(최종 검수 11-30 P2-3).
+function remapNewDrafts(d){
+  if(d.links&&resultsModule)d.drafts=resultsModule.remapSalesDrafts(d.drafts,d.links);
+}
 // 다시 그린 뒤 초점을 둘 곳을 고른다. 공용 render의 초점 찾기는 이 칸의 data-rd-* 표시를 몰라 초점이 문서 몸으로 떨어진다(카본 검수 11-30).
-function renderResults(selector,{remote=false}={}){render({remote});const node=selector?main.querySelector(selector):null;if(node&&!node.disabled)node.focus();}
+// selector는 하나이거나 차례로 찾을 여럿이다. 처음 찾은 켜진 자리에 초점을 둔다(주소가 없는 프로젝트에는 올리기 자리가 없다 — 카본 검수 11-30 A3).
+function renderResults(selector,{remote=false}={}){render({remote});const node=[].concat(selector||[]).map(item=>main.querySelector(item)).find(item=>item&&!item.disabled);node?.focus();}
 const resultsHere=()=>{const d=s.salesDesk;return s.mode==='staff'&&s.tab==='results'&&d&&s.project&&d.projectId===s.project.id?d:null;};
 function patchResults(d){
   const m=resultsModule,box=main.querySelector('.rd');if(!m||!box||!d.draft)return;
@@ -925,10 +970,10 @@ async function saveResultsLinks(d){
   try{
     const result=await request(staffPath('/marketing/links'),{...options(),body});if(s.salesDesk!==d)return;
     d.links=result.links;d.linksRevision=Number.isSafeInteger(result.links.revision)?result.links.revision:null;d.linksBroken=false;d.editing=false;d.linksDraft=null;ensureLinksDraft(d);
-    // 자리 이름이 바뀐 영상의 새 회차 칸은 새 이름으로 다시 시작한다(지난 회차 칸은 올린 숫자 그대로다).
-    for(const key of Object.keys(d.drafts)){const [source,run]=key.split('|'),film=d.links.films.find(item=>item.source===source);if(run==='new'&&(!film||film.places.map(place=>place.name).join('\u0001')!==d.drafts[key].names.join('\u0001')))delete d.drafts[key];}
+    // 자리가 바뀐 영상의 새 회차 칸은 새 자리로 다시 짓는다(이름이 같은 자리의 숫자는 옮긴다. 지난 회차 칸은 올린 숫자 그대로다).
+    d.linksConflict=false;d.linksReloaded=false;remapNewDrafts(d);
     syncResultsDraft(d);notice('전용 주소를 저장했어요.');saved=true;
-  }catch(error){if(s.salesDesk!==d)return;if(error?.status===401||error?.status===403){connectionExpired();return;}d.linksError=error?.message||'저장하지 못했어요.';}
+  }catch(error){if(s.salesDesk!==d)return;if(error?.status===401||error?.status===403){connectionExpired();return;}d.linksError=error?.message||'저장하지 못했어요.';d.linksConflict=error?.status===409&&error?.code==='SYNK_PULSE_LINKS_STALE';}
   finally{d.saving=false;}
   if(s.salesDesk===d)renderResults(saved?'.rd [data-rd-do="edit-links"]':'.rd [data-rd-do="save-links"]');
 }
@@ -955,7 +1000,15 @@ main.addEventListener('click',event=>{
   const button=event.target.closest?.('[data-rd-do]'),d=resultsHere();if(!button||!d||button.disabled)return;
   const act=button.dataset.rdDo,i=Number(button.dataset.i),j=Number(button.dataset.j),edit=d.linksDraft;
   // 다시 불러오기: 주소 묶음과 지난 결과만 새로 읽는다. 쓰던 숫자 칸(d.drafts)과 고치던 주소(d.linksDraft)는 그대로 둔다.
-  if(act==='reload'){d.sendError='';void fetchResults(d);render();return;}
+  // 다시 불러오기: 칸을 접지 않고 묶음과 지난 결과만 새로 읽는다. 쓰던 숫자 칸(d.drafts)과 고치던 주소(d.linksDraft)는 그대로 두고,
+  // 다 읽으면 누른 자리(올리기 자리, 주소 칸이면 저장 단추)로 초점을 돌린다(검수 후속 FA1 · F4). 고치던 주소가 있으면 덮는다고 알린다.
+  if(act==='reload'){
+    // 오류 화면에서 누르면 칸이 없으니 「불러오고 있어요」로 다시 그린다. 다 읽은 뒤 주소가 없는 프로젝트면 주소 칸의 첫 자리로 간다(카본 검수 11-30 A3).
+    const fromLinks=button.dataset.key==='links',wasReady=d.status==='ready';d.sendError='';if(fromLinks){d.linksError='';d.linksConflict=false;}
+    // 답이 오는 사이 칸에 이어 적고 있었으면 초점을 옮기지 않는다. fetchResults가 다시 그린 뒤 그 칸에 초점과 커서를 되돌려 둔다(renderResultsKeepingField — 최종 검수 11-30 P2-2 · 다시 FA1, 다음 Enter가 저장을 누르지 않게).
+    void fetchResults(d,{quiet:true}).then(applied=>{if(!applied||resultsHere()!==d)return;const typing=document.activeElement;if(typing?.matches?.('input,textarea,select')&&main.querySelector('.rd')?.contains(typing))return;renderResults(d.status!=='ready'?'.rd [data-rd-do="reload"]':fromLinks?'.rd [data-rd-do="save-links"]':['.rd [data-rd-send]','.rd [data-rd-l]']);});
+    if(!wasReady)render();else if(fromLinks)renderResults('.rd [data-rd-do="save-links"]');else patchResults(d);return;
+  }
   if(act==='film'){
     if(i===d.film)return;
     // 젤리 알약을 먼저 옮기고(움직임 줄이기면 바로), 옮긴 뒤 칸을 그 영상으로 다시 그린다.
@@ -963,9 +1016,9 @@ main.addEventListener('click',event=>{
     setTimeout(()=>{if(resultsHere()!==d)return;d.film=i;d.run='';d.copied='';d.sendError='';syncResultsDraft(d);renderResults(`.rd [data-rd-do="film"][data-i="${i}"]`);},calm?0:240);return;
   }
   if(act==='copy'){const url=button.dataset.url,key=button.dataset.key;Promise.resolve().then(()=>{if(!navigator.clipboard?.writeText)throw new Error('no clipboard');return navigator.clipboard.writeText(url);}).then(()=>{d.copied=key;renderResults(`.rd [data-rd-do="copy"][data-key="${CSS.escape(key)}"]`,{remote:true});},()=>notice('복사하지 못했어요. 주소 글을 길게 눌러 복사해 주세요.'));return;}
-  if(act==='edit-links'){d.editing=true;d.linksError='';d.linksDraft=structuredClone(d.links||{store:{name:'',url:''},films:[]});if(!d.linksDraft.films.length)d.linksDraft.films.push(blankLinkFilm());renderResults('.rd [data-rd-l="store.name"]');return;}
+  if(act==='edit-links'){d.editing=true;d.linksError='';d.linksReloaded=false;d.linksDraft=structuredClone(d.links||{store:{name:'',url:''},films:[]});if(!d.linksDraft.films.length)d.linksDraft.films.push(blankLinkFilm());renderResults('.rd [data-rd-l="store.name"]');return;}
   // 돌아갈 영상이 없으면(저장된 묶음에 영상이 없으면) 그만두지 않는다 — 화면에 그만두기도 없다(카본 검수 11-30).
-  if(act==='cancel-links'){if(!d.links?.films?.length)return;d.editing=false;d.linksError='';d.linksDraft=null;renderResults('.rd [data-rd-do="edit-links"]');return;}
+  if(act==='cancel-links'){if(!d.links?.films?.length)return;d.editing=false;d.linksError='';d.linksReloaded=false;d.linksDraft=null;renderResults('.rd [data-rd-do="edit-links"]');return;}
   if(!edit&&['add-film','drop-film','add-place','drop-place'].includes(act))return;
   if(act==='add-film'){edit.films.push(blankLinkFilm());renderResults(`.rd [data-rd-l="films.${edit.films.length-1}.title"]`);return;}
   if(act==='drop-film'){edit.films.splice(i,1);renderResults('.rd [data-rd-do="add-film"]');return;}
