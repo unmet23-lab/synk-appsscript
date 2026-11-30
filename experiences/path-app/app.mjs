@@ -19,6 +19,7 @@ import { renderDocCheck, dcCanSend, dcMarkKey, DC_ERROR_TEXT } from './doc-check
 import { INTERVIEW_PROGRAMS } from './interview-shape.mjs';
 import { freshText } from './freshness.mjs';
 import { createAskController } from './ask-app.mjs';
+import { createSettleController } from './settle-app.mjs';
 import { renderUniv, renderUnivDetail, renderUnivCompare, renderCond, renderCondResult, renderStudyEntry, studyCountSay, condHint, STUDY_FILTERS, GRADE_MAX, FUNDS_MAX_MAN } from './study-ui.mjs';
 
 void SCHEMA_VERSION; void STORAGE_KEY;
@@ -93,6 +94,7 @@ const DICT = {
   pageAnn: ['페이지', 'page'],
   datesStore: ['「다가오는 날」은 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
   studyStore: ['「내 조건」(한국어 · 성적 · 준비한 돈)과 「다가오는 날」은 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“My conditions” (Korean level, grades, funds) and “Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
+  settleStore: ['「내 날짜」(체류 기간 · TOPIK 유효기간 · 시간제 취업 시간 · 할 일)는 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“My dates” (period of stay, TOPIK validity, part-time hours, tasks) are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
   toolsLead: ['공식 안내와 별개인 SYNK 페이지예요. 새 탭에서 열리고 PATH 저장 내용과 분리돼요.', 'Separate SYNK pages, not official sources. They open in a new tab, apart from PATH data.']
 };
 const t = (k) => (DICT[k] || [k, k])[state.lang === 'en' ? 1 : 0];
@@ -400,7 +402,7 @@ function shell(main) {
 ${nav ? `<nav class="tabs" aria-label="${t('navLabel')}">${tabs}</nav>` : ''}<div class="bar-right"><button type="button" class="ask-open" data-action="askOpen"${S.page === 'ask' || S.page === 'askBrief' ? ' aria-current="page"' : ''}>${t('ask')}</button>${lang}${acct}</div></header>
 ${main}${nav ? `<nav class="tabbar" aria-label="${t('navLabel')}">${bar}</nav>` : ''}</div>`;
 }
-function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (p === 'today' && S.page === 'path'); }
+function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (p === 'today' && (S.page === 'path' || S.page === 'settle')); }
 
 // quiet = 첫 실행에서는 「로그인하지 않은 상태」 안내를 빼고(첫 화면을 카드에 양보), 오류 · 저장 실패 · 막힘만 보인다
 function notices(quiet = false, noFlash = false) {
@@ -474,7 +476,7 @@ ${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}<div class="home
   const off = g.id === 'job' && jobsFeed.snapshot().status === 'disabled' ? `<p class="off"><i aria-hidden="true"></i>${t('jobsOff')}</p>` : '';
   return `<main class="home" id="main"><aside class="stage home-stage" aria-label="${t('myCard')}"><div class="rod" aria-hidden="true"></div>${hang(g.id, { kicker: t('myCard'), mode: 'next' })}<div class="home-cap"><span></span><button type="button" class="link" data-action="changeGoal">${t('changeCard')}</button></div></aside>
 <div class="home-main">${notices()}<p class="eyebrow">${t('today')}</p><h1 class="title page-title" tabindex="-1"><span>${h1a}</span> <span class="title-2">${h1b}</span></h1>
-${stamps(st, g.steps.map(pick))}${card}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}
+${stamps(st, g.steps.map(pick))}${card}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() : ''}${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}
 <div class="home-grid">${sec(t('homeOpps'), t('demoSub'), `<ul class="rows">${opps.map(oppRow).join('')}</ul>`)}${sec(t('official'), t('offSub'), officialList(g.id) + off)}</div></div></main>`;
 }
 
@@ -586,7 +588,7 @@ function profile() {
 <section class="settings-group"><h2>${t('goal')}</h2><p>${g ? esc(pick(g.label)) : t('none')}</p><button type="button" class="btn-line" data-action="changeGoal">${t('changeGoal')}</button></section>
 <section class="settings-group"><h2>${t('location')}</h2><p>${t(state.location || 'unknown')}</p></section>
 <section class="settings-group"><h2>${t('lang')}</h2><p>${state.lang === 'en' ? 'English' : '한국어'}</p></section>
-<section class="settings-group"><h2>${t('storage')}</h2>${accSt.signedIn ? `<p>${state.lang === 'en' ? 'Syncs to your account. Please check the save status above.' : '계정에 동기화합니다. 위의 저장 상태를 확인해 주세요.'}</p>` : `<p>${t('storageText')}</p><button type="button" class="btn-line danger" data-action="clear">${t('clear')}</button>`}${STUDY_ON ? (studyStore() === 'tab' ? `<p>${t('studyStore')}</p>` : '') : CHANNEL_ON ? `<p>${t('datesStore')}</p>` : ''}</section>${STUDY_ON && accSt.signedIn ? renderStudyAccountSettings({ lang: state.lang, phase: studyAcct.snapshot().phase, consent: studyAcct.snapshot().consent, store: studyStore(), errorCode: studyAcct.snapshot().error?.code || null }) : ''}</div>`;
+<section class="settings-group"><h2>${t('storage')}</h2>${accSt.signedIn ? `<p>${state.lang === 'en' ? 'Syncs to your account. Please check the save status above.' : '계정에 동기화합니다. 위의 저장 상태를 확인해 주세요.'}</p>` : `<p>${t('storageText')}</p><button type="button" class="btn-line danger" data-action="clear">${t('clear')}</button>`}${STUDY_ON ? (studyStore() === 'tab' ? `<p>${t('studyStore')}</p>` : '') : CHANNEL_ON ? `<p>${t('datesStore')}</p>` : ''}${settleOn() ? `<p>${t('settleStore')}</p>` : ''}</section>${STUDY_ON && accSt.signedIn ? renderStudyAccountSettings({ lang: state.lang, phase: studyAcct.snapshot().phase, consent: studyAcct.snapshot().consent, store: studyStore(), errorCode: studyAcct.snapshot().error?.code || null }) : ''}</div>`;
 }
 
 const studyView = () => ({ lang: state.lang, profile: studyProfile(), programs: STUDY_PROGRAMS, rules: rulesAt(RULES, new Date()), now: new Date(), store: studyStore(), storeNote: studyStoreNote() });
@@ -774,7 +776,7 @@ async function trRunCheck(tr) {
   const n = tr.rows.filter((r) => r.verdict === 'differs' || r.verdict === 'unsure').length;
   say(reply.compared ? accL(`견주기를 마쳤어요. 뜻이 달라 보이는 줄 ${n}곳.`, `Check finished. ${n} line(s) may differ in meaning.`) : accL('자동 대조를 하지 못했어요. 원문과 다시 옮긴 몽골어를 직접 견줘 보세요.', 'The automatic check did not run. Compare the original and the back-translation yourself.'));
 }
-const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, ask: () => askCtl.page(), askBrief: () => askCtl.briefPage() };
+const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, ask: () => askCtl.page(), askBrief: () => askCtl.briefPage(), settle: () => settleCtl.page() };
 const LOCKED_ACTIONS = ['pickGoal', 'step2', 'toggle', 'finish', 'skip', 'prepareThis', 'confirm', 'body', 'loc', 'setLang', 'changeGoal', 'prepareJob', 'saveJob', 'removeJob'];
 function render(focus = true) {
   if (composingEl && root.contains(composingEl) && document.activeElement === composingEl) { deferredRender = true; deferredFocus = deferredFocus || focus; return; }
@@ -782,6 +784,8 @@ function render(focus = true) {
   syncStudyOwner();
   syncStudyAccount();
   askCtl.sync();
+  settleCtl.sync();
+  if (S.page === 'settle' && !settleOn()) S.page = 'today';
   if (!STUDY_ON && (S.page === 'univ' || UNIV_PAGES.includes(S.page))) S.page = 'today';
   if (!CHANNEL_ON && (S.page === 'channels' || S.page === 'post')) S.page = 'today';
   // 번역 초안: 계정이 바뀌었거나 로그아웃했으면 메모리의 원문과 초안을 지운다. 고른 서류가 없으면 내 길로.
@@ -859,6 +863,28 @@ const askCtl = createAskController({
   studyProfile: () => studyProfile(), programs: STUDY_PROGRAMS, posts: CHANNEL_POSTS, studyOn: STUDY_ON, channelOn: CHANNEL_ON,
   pathPick: (id) => ACT.pathPick({ dataset: { id } }), officialHtml: () => sec(t('official'), t('offSub'), officialList(state.primaryGoal || 'all'))
 });
+
+// 정착 동행 1조각 「내 날짜」(settle-app.mjs): 주 카드가 「한국에서 유학 중」일 때만 연다. 넣은 값은 이 탭에만 두고 서버로 보내지 않는다.
+// 계정 문서 · 「내 조건」과 섞지 않으므로 STUDY_PAGES · STUDY_WRITE_ACTS · LOCKED_ACTIONS · TR_WAIT_PAGES에 넣지 않는다(조건이 잠겨도 날짜는 넣을 수 있다).
+const SETTLE_LINKS = OFFICIAL_LINKS.filter((l) => l.id === 'hikorea').map((l) => ({ title: l.title, url: l.url }));
+const settleOn = () => state.primaryGoal === 'student';
+const settleCtl = createSettleController({
+  root, session, storage: tabStorage(), render, go, say, lang: () => state.lang, confirm: (m) => confirm(m), now: () => Date.now(),
+  // 시작 직후(studySettled 전)와 계정 확인이 실패한 동안은 로그아웃으로 보지 않는다: 계정 주인의 값을 지우지 않고 가린다.
+  signedOut: () => studySettled && ['signed-out', 'unconfigured'].includes(session.status().accountStatus),
+  links: () => SETTLE_LINKS,
+  download(text, filename, type) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+});
+// 탭으로 돌아왔을 때 서울 날짜가 바뀌었으면 남은 날을 다시 센다(뒤로 가기로 되살아난 화면도 같다).
+try {
+  const settleAgain = () => { if (!document.hidden && settleCtl.dayChanged()) render(false); };
+  document.addEventListener?.('visibilitychange', settleAgain); globalThis.addEventListener?.('pageshow', settleAgain);
+} catch { /* 시험 환경 */ }
 
 const ACT = {
   noop() {},
@@ -1161,6 +1187,7 @@ const ACT = {
   reset() { return ACT.clearGuest(); }
 };
 for (const [k, f] of Object.entries(askCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('ask action name clash: ' + k); ACT[k] = f; }
+for (const [k, f] of Object.entries(settleCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('settle action name clash: ' + k); ACT[k] = f; }
 
 function sayStudyCount() {
   say(studyCountSay(studyView()));
@@ -1372,7 +1399,7 @@ Object.assign(ACT, {
   clearGuest: () => {
     if (!confirm(accL('이 탭에 저장된 게스트 자료를 지울까요? 계정에 저장된 자료에는 영향이 없습니다.', 'Clear the guest data saved in this tab? Data saved in your account is not affected.'))) return;
     const r = session.clearGuest();
-    if (accOk(r)) { study.clear(); S.studyText = {}; S.studyErrors = {}; S.flash = accL('이 탭의 게스트 자료를 지웠습니다.', 'Cleared guest data in this tab.'); say(S.flash); }
+    if (accOk(r)) { study.clear(); settleCtl.clear(); S.studyText = {}; S.studyErrors = {}; S.flash = accL('이 탭의 게스트 자료를 지웠습니다.', 'Cleared guest data in this tab.'); say(S.flash); }
     render(false);
   },
 });
@@ -1406,6 +1433,7 @@ root.addEventListener('input', (e) => {
   if (composingEl === e.target && composingOwner !== ownerKey()) return;
   if (e.target.dataset.action === 'jobQuery') { S.jobQueryText = e.target.value; return; }
   if (askCtl.input(e.target)) return;
+  if (settleCtl.input(e.target)) return;
   if (e.target.dataset.action === 'trText') {
     // 다시 그리지 않고 글자 수와 단추만 고친다(한글 · 키릴 입력 중에 칸을 덮지 않게).
     if (!S.tr || S.tr.phase === 'sending') return;
@@ -1442,6 +1470,7 @@ root.addEventListener('input', (e) => {
 root.addEventListener('change', (e) => {
   const a = e.target.dataset.action;
   if (askCtl.change(e.target)) return;
+  if (settleCtl.change(e.target)) return;
   if (a === 'loc') { if (session.status().canEdit) S.draft.location = e.target.value; }
   else if (a === 'jobBoard') { S.jobBoard = e.target.value || 'all'; S.jobPage = 0; render(false); root.querySelector('[data-action="jobBoard"]')?.focus(); }
   else if (a === 'savedJobs') { S.onlySaved = !!e.target.checked; S.jobPage = 0; render(false); root.querySelector('[data-action="savedJobs"]')?.focus(); }
@@ -1480,6 +1509,7 @@ root.addEventListener('submit', (e) => {
 });
 root.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'job-query') { e.preventDefault(); ACT.searchJobs(); return; }
+  if (settleCtl.key(e)) return;
   const el = e.target.closest?.('.goal-choice');
   if (!el || !['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
   e.preventDefault();
@@ -1495,6 +1525,8 @@ void session.init().catch((err) => { const m = getAccountErrorMessage(err, state
     studySettled = true;
     // 로그인을 그만두고 손님으로 돌아온 것이 확실할 때만 지운다(일시 연결 오류나 로그인 이동 중에는 남긴다).
     if (['signed-out', 'unconfigured'].includes(session.status().accountStatus)) trReturnClear();
-    if (syncStudyOwner()) render(false);
+    // 「내 날짜」도 이때 주인을 정한다(로그아웃이 확실하면 지우고, 같은 계정이면 가렸던 값을 다시 보인다).
+    const studyCleared = syncStudyOwner(), settleShown = settleOn() && (S.page === 'today' || S.page === 'settle');
+    if (settleCtl.sync() || studyCleared || settleShown) render(false);
   });
 void jobsFeed.load();

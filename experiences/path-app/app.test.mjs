@@ -26,6 +26,7 @@ import * as docCheckUi from './doc-check-ui.mjs';
 import * as interviewShape from './interview-shape.mjs';
 import * as freshness from './freshness.mjs';
 import { createAskController } from './ask-app.mjs';
+import { createSettleController } from './settle-app.mjs';
 
 // The real app runs unchanged apart from its static ESM imports. This small DOM
 // provides only element parsing, selectors, live input values and event bubbling;
@@ -227,7 +228,7 @@ async function boot(t, { translateServer = null, failRead = false, failWrite = f
     validateTranslateReply: translateShape.validateTranslateReply, validateCheckReply: translateShape.validateCheckReply, draftRows: translateShape.draftRows,
     TRANSLATE_CONSENT_VERSION: translateShape.TRANSLATE_CONSENT_VERSION, crypto: globalThis.crypto,
     docCheckItems: docCheck.docCheckItems, docCheckRows: docCheck.docCheckRows, validateDocCheckRequest: docCheck.validateDocCheckRequest, validateDocCheckReply: docCheck.validateDocCheckReply, DOC_CHECK_CONSENT_VERSION: docCheck.DOC_CHECK_CONSENT_VERSION,
-    createAskController,
+    createAskController, createSettleController,
     renderDocCheck: docCheckUi.renderDocCheck, dcCanSend: docCheckUi.dcCanSend, dcMarkKey: docCheckUi.dcMarkKey, DC_ERROR_TEXT: docCheckUi.DC_ERROR_TEXT, INTERVIEW_PROGRAMS: interviewShape.INTERVIEW_PROGRAMS, freshText: freshness.freshText,
     location: { assign: to => { visits.push(to); } },
     createPathSession: options => {
@@ -1585,4 +1586,65 @@ test('카드를 고르기 전에 물어보기를 열어도 로고로 처음 화�
   assert.equal(page(), 'ask');
   app.click('nav', '.logo'); await settleAsk();
   assert.equal(page(), 'onboard');
+});
+
+/* ── 정착 동행 1조각 「내 날짜」 ── */
+import { SETTLE_KEY, createSettle } from './settle-shape.mjs';
+const SETTLE_CLOCK = () => Date.parse('2026-11-30T12:00:00+09:00');
+const studentGoalDocument = () => JSON.stringify({ ...createPathDocument('ko'), state: stateModel.updateProfile(stateModel.createInitialState('ko'), { onboarded: true, primaryGoal: 'student' }, '2026-11-21T00:00:00.000Z') });
+const settleSeed = (owner, fields = { stayEnd: '2027-06-30', topikEnd: '2027-01-10' }) => ({ [SETTLE_KEY]: JSON.stringify({ ...createSettle(), ...fields, ...(owner ? { owner } : {}) }) });
+
+test('내 날짜: 입구는 「한국에서 유학 중」 카드에만 있고, 넣은 날짜가 큰 숫자와 탭 저장에만 닿는다', async t => {
+  const other = await boot(t, { raw: studyGoalDocument(), clock: SETTLE_CLOCK });
+  assert.equal(other.root.querySelector('#sd-entry'), null, '유학 준비 카드에는 입구가 없다');
+  const app = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const entry = app.root.querySelector('#sd-entry');
+  assert.ok(entry); assert.match(entry.textContent, /체류 기간과 TOPIK 유효기간을 넣어 보세요/);
+  const before = app.saved();
+  app.click('settleOpen');
+  assert.equal(app.root.querySelector('h1').textContent, '내 날짜');
+  assert.equal(app.root.querySelector('nav.tabs').querySelectorAll('button').find(b => b.getAttribute('data-page') === 'today').getAttribute('aria-current'), 'page', '탭 줄은 「오늘」이 켜진 채');
+  assert.match(pageText(app), /아직 넣은 날짜가 없어요/);
+  app.click('settleEdit', '#sd-edit-stayEnd');
+  const input = app.root.querySelector('#sd-in-stayEnd');
+  assert.ok(input);
+  input.value = '2027-06-30'; app.event('input', input);
+  app.notifyStatus();
+  assert.equal(app.root.querySelector('#sd-in-stayEnd').value, '2027-06-30', '다른 일로 다시 그려도 치던 날짜가 남는다');
+  app.click('settleSave', '#sd-save-stayEnd');
+  assert.equal(JSON.parse(app.record(SETTLE_KEY)).stayEnd, '2027-06-30');
+  assert.equal(JSON.parse(app.record(SETTLE_KEY)).owner, 'guest');
+  assert.match(pageText(app), /D-212/);
+  assert.match(app.announcer.textContent, /날짜를 저장했어요/);
+  assert.equal(app.saved(), before, '준비 글 문서는 그대로다');
+  const text = app.root.querySelector('#sd-task-text');
+  text.value = '통장 만들기'; app.event('input', text);
+  app.event('keydown', text, { key: 'Enter', isComposing: false });
+  assert.deepEqual(JSON.parse(app.record(SETTLE_KEY)).tasks.map(x => x.text), ['통장 만들기']);
+  const box = app.root.querySelector('#sd-chk-t1');
+  box.checked = true; app.event('change', box);
+  assert.equal(JSON.parse(app.record(SETTLE_KEY)).tasks[0].done, '2026-11-30');
+  app.click('nav', '#sd-back');
+  assert.match(app.root.querySelector('#sd-entry').textContent, /체류 기간 D-212/);
+  app.click('nav', '[data-page="profile"]');
+  assert.match(pageText(app), /「내 날짜」\(체류 기간 · TOPIK 유효기간 · 시간제 취업 시간 · 할 일\)는 계정에 저장되지 않고 이 탭에만 있어요/);
+  app.click('clear');
+  assert.equal(app.record(SETTLE_KEY), undefined, '「이 탭의 PATH 데이터 지우기」가 내 날짜도 지운다');
+});
+
+test('내 날짜의 주인: 같은 계정이면 남고, 손님 값은 이어받아 알리고, 다른 계정이나 손님으로 돌아가면 지운다', async t => {
+  const same = await boot(t, { signedIn: true, seed: settleSeed('qa-account'), clock: SETTLE_CLOCK });
+  assert.equal(JSON.parse(same.record(SETTLE_KEY)).stayEnd, '2027-06-30', '로그인한 학생이 새로 고쳐도 남는다');
+  same.switchOwner('other-account');
+  await settle();
+  assert.equal(same.record(SETTLE_KEY), undefined, '계정이 바뀌면 앞 사람의 날짜를 지운다');
+
+  const other = await boot(t, { signedIn: true, seed: settleSeed('someone-else'), clock: SETTLE_CLOCK });
+  assert.equal(other.record(SETTLE_KEY), undefined, '다른 계정의 날짜는 보이지 않고 지워진다');
+
+  const inherit = await boot(t, { signedIn: true, seed: settleSeed('guest'), clock: SETTLE_CLOCK });
+  assert.equal(JSON.parse(inherit.record(SETTLE_KEY)).owner, 'qa-account', '손님이 넣은 날짜는 로그인한 계정이 이어받는다');
+
+  const expired = await boot(t, { seed: settleSeed('qa-account'), clock: SETTLE_CLOCK });
+  assert.equal(expired.record(SETTLE_KEY), undefined, '세션이 끝나 손님으로 돌아오면 앞 계정의 날짜를 지운다');
 });

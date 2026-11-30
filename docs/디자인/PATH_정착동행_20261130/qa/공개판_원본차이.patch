@@ -1,0 +1,1086 @@
+diff --git "a/공개본/experiences/path-app/app.mjs" "b/새 판/experiences/path-app/app.mjs"
+index 02f00de39e..e31b1513ee 100644
+--- "a/공개본/experiences/path-app/app.mjs"
++++ "b/새 판/experiences/path-app/app.mjs"	
+@@ -18,6 +18,7 @@ import { docCheckItems, docCheckRows, validateDocCheckRequest, validateDocCheckR
+ import { renderDocCheck, dcCanSend, dcMarkKey, DC_ERROR_TEXT } from './doc-check-ui.mjs';
+ import { INTERVIEW_PROGRAMS } from './interview-shape.mjs';
+ import { freshText } from './freshness.mjs';
++import { createSettleController } from './settle-app.mjs';
+ import { renderUniv, renderUnivDetail, renderUnivCompare, renderCond, renderCondResult, renderStudyEntry, studyCountSay, condHint, STUDY_FILTERS, GRADE_MAX, FUNDS_MAX_MAN } from './study-ui.mjs';
+ 
+ void SCHEMA_VERSION; void STORAGE_KEY;
+@@ -92,6 +93,7 @@ const DICT = {
+   pageAnn: ['페이지', 'page'],
+   datesStore: ['「다가오는 날」은 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
+   studyStore: ['「내 조건」(한국어 · 성적 · 준비한 돈)과 「다가오는 날」은 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“My conditions” (Korean level, grades, funds) and “Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
++  settleStore: ['「내 날짜」(체류 기간 · TOPIK 유효기간 · 시간제 취업 시간 · 할 일)는 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“My dates” (period of stay, TOPIK validity, part-time hours, tasks) are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
+   toolsLead: ['공식 안내와 별개인 SYNK 페이지예요. 새 탭에서 열리고 PATH 저장 내용과 분리돼요.', 'Separate SYNK pages, not official sources. They open in a new tab, apart from PATH data.']
+ };
+ const t = (k) => (DICT[k] || [k, k])[state.lang === 'en' ? 1 : 0];
+@@ -399,7 +401,7 @@ function shell(main) {
+ ${nav ? `<nav class="tabs" aria-label="${t('navLabel')}">${tabs}</nav>` : ''}<div class="bar-right">${lang}${acct}</div></header>
+ ${main}${nav ? `<nav class="tabbar" aria-label="${t('navLabel')}">${bar}</nav>` : ''}</div>`;
+ }
+-function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (p === 'today' && S.page === 'path'); }
++function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (p === 'today' && (S.page === 'path' || S.page === 'settle')); }
+ 
+ // quiet = 첫 실행에서는 「로그인하지 않은 상태」 안내를 빼고(첫 화면을 카드에 양보), 오류 · 저장 실패 · 막힘만 보인다
+ function notices(quiet = false, noFlash = false) {
+@@ -473,7 +475,7 @@ ${pathHtml()}${upcomingHtml()}${newsHtml()}<div class="home-grid">${sec(t('offic
+   const off = g.id === 'job' && jobsFeed.snapshot().status === 'disabled' ? `<p class="off"><i aria-hidden="true"></i>${t('jobsOff')}</p>` : '';
+   return `<main class="home" id="main"><aside class="stage home-stage" aria-label="${t('myCard')}"><div class="rod" aria-hidden="true"></div>${hang(g.id, { kicker: t('myCard'), mode: 'next' })}<div class="home-cap"><span></span><button type="button" class="link" data-action="changeGoal">${t('changeCard')}</button></div></aside>
+ <div class="home-main">${notices()}<p class="eyebrow">${t('today')}</p><h1 class="title page-title" tabindex="-1"><span>${h1a}</span> <span class="title-2">${h1b}</span></h1>
+-${stamps(st, g.steps.map(pick))}${card}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${pathHtml()}${upcomingHtml()}${newsHtml()}
++${stamps(st, g.steps.map(pick))}${card}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() : ''}${pathHtml()}${upcomingHtml()}${newsHtml()}
+ <div class="home-grid">${sec(t('homeOpps'), t('demoSub'), `<ul class="rows">${opps.map(oppRow).join('')}</ul>`)}${sec(t('official'), t('offSub'), officialList(g.id) + off)}</div></div></main>`;
+ }
+ 
+@@ -585,7 +587,7 @@ function profile() {
+ <section class="settings-group"><h2>${t('goal')}</h2><p>${g ? esc(pick(g.label)) : t('none')}</p><button type="button" class="btn-line" data-action="changeGoal">${t('changeGoal')}</button></section>
+ <section class="settings-group"><h2>${t('location')}</h2><p>${t(state.location || 'unknown')}</p></section>
+ <section class="settings-group"><h2>${t('lang')}</h2><p>${state.lang === 'en' ? 'English' : '한국어'}</p></section>
+-<section class="settings-group"><h2>${t('storage')}</h2>${accSt.signedIn ? `<p>${state.lang === 'en' ? 'Syncs to your account. Please check the save status above.' : '계정에 동기화합니다. 위의 저장 상태를 확인해 주세요.'}</p>` : `<p>${t('storageText')}</p><button type="button" class="btn-line danger" data-action="clear">${t('clear')}</button>`}${STUDY_ON ? (studyStore() === 'tab' ? `<p>${t('studyStore')}</p>` : '') : CHANNEL_ON ? `<p>${t('datesStore')}</p>` : ''}</section>${STUDY_ON && accSt.signedIn ? renderStudyAccountSettings({ lang: state.lang, phase: studyAcct.snapshot().phase, consent: studyAcct.snapshot().consent, store: studyStore(), errorCode: studyAcct.snapshot().error?.code || null }) : ''}</div>`;
++<section class="settings-group"><h2>${t('storage')}</h2>${accSt.signedIn ? `<p>${state.lang === 'en' ? 'Syncs to your account. Please check the save status above.' : '계정에 동기화합니다. 위의 저장 상태를 확인해 주세요.'}</p>` : `<p>${t('storageText')}</p><button type="button" class="btn-line danger" data-action="clear">${t('clear')}</button>`}${STUDY_ON ? (studyStore() === 'tab' ? `<p>${t('studyStore')}</p>` : '') : CHANNEL_ON ? `<p>${t('datesStore')}</p>` : ''}${settleOn() ? `<p>${t('settleStore')}</p>` : ''}</section>${STUDY_ON && accSt.signedIn ? renderStudyAccountSettings({ lang: state.lang, phase: studyAcct.snapshot().phase, consent: studyAcct.snapshot().consent, store: studyStore(), errorCode: studyAcct.snapshot().error?.code || null }) : ''}</div>`;
+ }
+ 
+ const studyView = () => ({ lang: state.lang, profile: studyProfile(), programs: STUDY_PROGRAMS, rules: rulesAt(RULES, new Date()), now: new Date(), store: studyStore(), storeNote: studyStoreNote() });
+@@ -773,13 +775,15 @@ async function trRunCheck(tr) {
+   const n = tr.rows.filter((r) => r.verdict === 'differs' || r.verdict === 'unsure').length;
+   say(reply.compared ? accL(`견주기를 마쳤어요. 뜻이 달라 보이는 줄 ${n}곳.`, `Check finished. ${n} line(s) may differ in meaning.`) : accL('자동 대조를 하지 못했어요. 원문과 다시 옮긴 몽골어를 직접 견줘 보세요.', 'The automatic check did not run. Compare the original and the back-translation yourself.'));
+ }
+-const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck };
++const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, settle: () => settleCtl.page() };
+ const LOCKED_ACTIONS = ['pickGoal', 'step2', 'toggle', 'finish', 'skip', 'prepareThis', 'confirm', 'body', 'loc', 'setLang', 'changeGoal', 'prepareJob', 'saveJob', 'removeJob'];
+ function render(focus = true) {
+   if (composingEl && root.contains(composingEl) && document.activeElement === composingEl) { deferredRender = true; deferredFocus = deferredFocus || focus; return; }
+   composingEl = null;
+   syncStudyOwner();
+   syncStudyAccount();
++  settleCtl.sync();
++  if (S.page === 'settle' && !settleOn()) S.page = 'today';
+   if (!STUDY_ON && (S.page === 'univ' || UNIV_PAGES.includes(S.page))) S.page = 'today';
+   if (!CHANNEL_ON && (S.page === 'channels' || S.page === 'post')) S.page = 'today';
+   // 번역 초안: 계정이 바뀌었거나 로그아웃했으면 메모리의 원문과 초안을 지운다. 고른 서류가 없으면 내 길로.
+@@ -851,6 +855,28 @@ function ensureTask(oppId) {
+ 
+ const jobsFeed = createJobsFeed({ configUrl: './config.json', onChange: () => render(false) });
+ 
++// 정착 동행 1조각 「내 날짜」(settle-app.mjs): 주 카드가 「한국에서 유학 중」일 때만 연다. 넣은 값은 이 탭에만 두고 서버로 보내지 않는다.
++// 계정 문서 · 「내 조건」과 섞지 않으므로 STUDY_PAGES · STUDY_WRITE_ACTS · LOCKED_ACTIONS · TR_WAIT_PAGES에 넣지 않는다(조건이 잠겨도 날짜는 넣을 수 있다).
++const SETTLE_LINKS = OFFICIAL_LINKS.filter((l) => l.id === 'hikorea').map((l) => ({ title: l.title, url: l.url }));
++const settleOn = () => state.primaryGoal === 'student';
++const settleCtl = createSettleController({
++  root, session, storage: tabStorage(), render, go, say, lang: () => state.lang, confirm: (m) => confirm(m), now: () => Date.now(),
++  // 시작 직후(studySettled 전)와 계정 확인이 실패한 동안은 로그아웃으로 보지 않는다: 계정 주인의 값을 지우지 않고 가린다.
++  signedOut: () => studySettled && ['signed-out', 'unconfigured'].includes(session.status().accountStatus),
++  links: () => SETTLE_LINKS,
++  download(text, filename, type) {
++    const url = URL.createObjectURL(new Blob([text], { type }));
++    const a = document.createElement('a');
++    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
++    setTimeout(() => URL.revokeObjectURL(url), 30000);
++  }
++});
++// 탭으로 돌아왔을 때 서울 날짜가 바뀌었으면 남은 날을 다시 센다(뒤로 가기로 되살아난 화면도 같다).
++try {
++  const settleAgain = () => { if (!document.hidden && settleCtl.dayChanged()) render(false); };
++  document.addEventListener?.('visibilitychange', settleAgain); globalThis.addEventListener?.('pageshow', settleAgain);
++} catch { /* 시험 환경 */ }
++
+ const ACT = {
+   noop() {},
+   async refreshJobs() { await jobsFeed.load(); },
+@@ -1151,6 +1177,7 @@ const ACT = {
+   clear() { return ACT.clearGuest(); },
+   reset() { return ACT.clearGuest(); }
+ };
++for (const [k, f] of Object.entries(settleCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('settle action name clash: ' + k); ACT[k] = f; }
+ 
+ function sayStudyCount() {
+   say(studyCountSay(studyView()));
+@@ -1362,7 +1389,7 @@ Object.assign(ACT, {
+   clearGuest: () => {
+     if (!confirm(accL('이 탭에 저장된 게스트 자료를 지울까요? 계정에 저장된 자료에는 영향이 없습니다.', 'Clear the guest data saved in this tab? Data saved in your account is not affected.'))) return;
+     const r = session.clearGuest();
+-    if (accOk(r)) { study.clear(); S.studyText = {}; S.studyErrors = {}; S.flash = accL('이 탭의 게스트 자료를 지웠습니다.', 'Cleared guest data in this tab.'); say(S.flash); }
++    if (accOk(r)) { study.clear(); settleCtl.clear(); S.studyText = {}; S.studyErrors = {}; S.flash = accL('이 탭의 게스트 자료를 지웠습니다.', 'Cleared guest data in this tab.'); say(S.flash); }
+     render(false);
+   },
+ });
+@@ -1395,6 +1422,7 @@ root.addEventListener('input', (e) => {
+   if (e.isComposing) { if (composingEl !== e.target) { composingEl = e.target; composingOwner = ownerKey(); } }
+   if (composingEl === e.target && composingOwner !== ownerKey()) return;
+   if (e.target.dataset.action === 'jobQuery') { S.jobQueryText = e.target.value; return; }
++  if (settleCtl.input(e.target)) return;
+   if (e.target.dataset.action === 'trText') {
+     // 다시 그리지 않고 글자 수와 단추만 고친다(한글 · 키릴 입력 중에 칸을 덮지 않게).
+     if (!S.tr || S.tr.phase === 'sending') return;
+@@ -1430,6 +1458,7 @@ root.addEventListener('input', (e) => {
+ });
+ root.addEventListener('change', (e) => {
+   const a = e.target.dataset.action;
++  if (settleCtl.change(e.target)) return;
+   if (a === 'loc') { if (session.status().canEdit) S.draft.location = e.target.value; }
+   else if (a === 'jobBoard') { S.jobBoard = e.target.value || 'all'; S.jobPage = 0; render(false); root.querySelector('[data-action="jobBoard"]')?.focus(); }
+   else if (a === 'savedJobs') { S.onlySaved = !!e.target.checked; S.jobPage = 0; render(false); root.querySelector('[data-action="savedJobs"]')?.focus(); }
+@@ -1468,6 +1497,7 @@ root.addEventListener('submit', (e) => {
+ });
+ root.addEventListener('keydown', (e) => {
+   if (e.key === 'Enter' && e.target.id === 'job-query') { e.preventDefault(); ACT.searchJobs(); return; }
++  if (settleCtl.key(e)) return;
+   const el = e.target.closest?.('.goal-choice');
+   if (!el || !['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
+   e.preventDefault();
+@@ -1483,6 +1513,8 @@ void session.init().catch((err) => { const m = getAccountErrorMessage(err, state
+     studySettled = true;
+     // 로그인을 그만두고 손님으로 돌아온 것이 확실할 때만 지운다(일시 연결 오류나 로그인 이동 중에는 남긴다).
+     if (['signed-out', 'unconfigured'].includes(session.status().accountStatus)) trReturnClear();
+-    if (syncStudyOwner()) render(false);
++    // 「내 날짜」도 이때 주인을 정한다(로그아웃이 확실하면 지우고, 같은 계정이면 가렸던 값을 다시 보인다).
++    const studyCleared = syncStudyOwner(), settleShown = settleOn() && (S.page === 'today' || S.page === 'settle');
++    if (settleCtl.sync() || studyCleared || settleShown) render(false);
+   });
+ void jobsFeed.load();
+diff --git "a/새 판/experiences/path-app/settle-app.mjs" "b/새 판/experiences/path-app/settle-app.mjs"
+new file mode 100644
+index 0000000000..a6ee1b4018
+--- /dev/null
++++ "b/새 판/experiences/path-app/settle-app.mjs"	
+@@ -0,0 +1,247 @@
++// PATH 정착 동행 1조각 「내 날짜」의 앱 쪽 조정자. app.mjs가 그리기 · 화면 옮기기 · 계정 세션을 넘겨 만든다(ask-app.mjs와 같은 자리).
++// 이 파일은 창 전역(confirm · sessionStorage · Blob)을 직접 쓰지 않고 넘겨받은 것만 쓴다(app.test.mjs의 가짜 DOM에서도 같은 코드가 돈다).
++// 넣은 값은 이 탭(sessionStorage)에만 두고 서버로 보내지 않는다. 다른 계정으로 바뀌거나 로그아웃한 것이 확실하면 지운다.
++import {
++  DATE_KEYS, ROW_KEYS, GUEST_OWNER, createSettle, createSettleStore, seoulDay, setDate, setCap, addWork, clearWork,
++  addTask, toggleTask, removeTask, tidySettle, workNow, hoursText, settleIcs, isEmptySettle
++} from './settle-shape.mjs';
++import { renderSettle, renderSettleEntry, QUICK_TASKS } from './settle-ui.mjs';
++
++const freshUi = () => ({ hero: null, edit: null, draft: {}, errors: {}, taskText: '', taskDay: '', taskError: null, icsNote: null, inherited: false, pop: false });
++const WORK_STEPS = [-1, 1, 2];
++
++/**
++ * @param d { root, session, storage, render(focus), go(page), say(text), lang(), confirm(text), now(), signedOut(), download(text, filename, type), links() }
++ *   signedOut(): 로그아웃이 확실한지(계정 상태가 'signed-out' · 'unconfigured'). 시작 직후나 계정 확인이 실패한 동안은 false다.
++ *   links(): 쪽 아래에 둘 공식 안내([{ title: { ko, en }, url }]). 확인한 날을 관리하는 content.mjs의 것을 넘겨받는다.
++ */
++export function createSettleController(d) {
++  const store = createSettleStore(d.storage);
++  let ui = freshUi(), shownDay = null;
++  const L = (ko, en) => (d.lang() === 'en' ? en : ko);
++  const today = () => seoulDay(d.now());
++  const ownerNow = () => d.session.status().accountId || GUEST_OWNER;
++  const q = (sel) => d.root.querySelector(sel);
++  const focus = (...ids) => { for (const id of ids) { const el = id && q('#' + id); if (el && !el.disabled) { el.focus(); return; } } };
++
++  /**
++   * 주인을 맞춘다. 지웠으면 true.
++   * - 손님이 넣은 값은 로그인한 계정이 이어받는다(이어받았다고 한 번 알린다: 공용 기기에서 앞 사람의 값일 수 있다).
++   * - 다른 계정으로 바뀌었거나 로그아웃이 확실하면 지우고, 열어 둔 칸과 치던 글도 비운다.
++   * - 계정 주인의 값이 있는데 지금 손님으로 보이고 로그아웃이 확실하지 않으면(시작 직후, 계정 확인 실패) 지우지 않고 가린다.
++   */
++  function sync() {
++    const now = ownerNow(), saved = store.owner();
++    if (saved === now) return false;
++    // 이어받았다는 알림은 화면에 보이는 값이 있을 때만 켠다(0으로 되돌린 시간, 지난 주 기록만 남은 탭은 이어받을 것이 없다).
++    if (saved === GUEST_OWNER) { const had = shows(); store.setOwner(now); if (had) ui.inherited = true; return false; }
++    if (now === GUEST_OWNER && !d.signedOut()) return false;
++    const had = store.hasData();
++    store.clear(); if (now !== GUEST_OWNER) store.setOwner(now);
++    ui = freshUi();
++    return had;
++  }
++  /** 저장된 값의 주인이 지금 사람이 아니라서 가리는 중인지. 가리는 동안에는 읽지도 쓰지도 않는다. */
++  const mismatch = () => { const o = store.owner(); return o !== GUEST_OWNER && o !== ownerNow(); };
++  /** 저장된 값 가운데 화면에 보이는 것이 있는지(주인과 상관없이). */
++  const shows = () => !isEmptySettle(tidySettle(store.get(), today()), today());
++  const waiting = () => mismatch() && shows();
++  const mine = () => (mismatch() ? createSettle() : tidySettle(store.get(), today()));
++  function write(next) {
++    if (waiting()) return false;
++    // 넣은 것이 없는 채 주인 표시만 남았으면(로그인했다가 아무것도 안 넣고 상태가 바뀐 탭) 지금 사람의 것으로 새로 시작한다.
++    if (mismatch()) { const now = ownerNow(); store.clear(); if (now !== GUEST_OWNER) store.setOwner(now); }
++    store.set(tidySettle(next, today()));
++    return true;
++  }
++  const view = () => {
++    shownDay = today();
++    const settle = mine();
++    // 이어받은 값을 다 지웠으면 알림도 끝난다(그 뒤 본인이 넣는 값에 다시 뜨지 않게).
++    if (ui.inherited && isEmptySettle(settle, shownDay)) ui.inherited = false;
++    return { lang: d.lang(), settle, now: d.now(), persisted: store.persisted(), waiting: waiting(), links: d.links ? d.links() : [], ui };
++  };
++  /** 브라우저가 못 읽은 값(숫자 칸의 「20-」, 날짜 칸의 없는 날)은 value가 빈 글로 온다. 빈칸으로 보지 않고 틀린 값으로 본다. */
++  const badInput = (el) => !!(el && el.validity && el.validity.badInput);
++  const savedSay = (text) => d.say(store.persisted() ? text : L('이 브라우저에서는 저장할 수 없어 지금 화면에서만 기억해요.', 'This browser cannot store it, so it is kept on this screen only.'));
++
++  function saveDate(key) {
++    const el = q('#sd-in-' + key), value = String((el ? el.value : ui.draft[key]) ?? '').trim();
++    if (badInput(el)) { ui.errors = { ...ui.errors, [key]: 'badDay' }; d.render(false); focus('sd-in-' + key); return; }
++    if (!value) { ui.errors = { ...ui.errors, [key]: 'needDay' }; d.render(false); focus('sd-in-' + key); return; }
++    let next;
++    try { next = setDate(mine(), key, value, today()); } catch { ui.errors = { ...ui.errors, [key]: 'badDay' }; ui.draft = { ...ui.draft, [key]: value }; d.render(false); focus('sd-in-' + key); return; }
++    if (!write(next)) return;
++    ui = { ...ui, edit: null, hero: key, draft: {}, errors: {}, icsNote: null, pop: true };
++    d.render(false); focus('sd-edit-' + key);
++    savedSay(L('날짜를 저장했어요.', 'Date saved.'));
++  }
++  function saveCap() {
++    const el = q('#sd-in-work'), raw = String((el ? el.value : ui.draft.work) ?? '').trim();
++    let next;
++    try {
++      // 넣은 적 없는 허가 시간을 빈칸으로 저장하면 지운 것이 없으니 오류로 보인다(날짜 줄의 빈 저장과 같다).
++      if (raw === '' && !badInput(el) && mine().work.cap === null) { ui.errors = { ...ui.errors, work: 'needCap' }; ui.draft = { ...ui.draft, work: raw }; d.render(false); focus('sd-in-work'); return; }
++      if (badInput(el) || (raw !== '' && !/^\d{1,3}$/.test(raw))) throw new RangeError('cap');
++      next = setCap(mine(), raw === '' ? null : Number(raw));
++    } catch { ui.errors = { ...ui.errors, work: 'badCap' }; ui.draft = { ...ui.draft, work: raw }; d.render(false); focus('sd-in-work'); return; }
++    if (!write(next)) return;
++    const { work: _w, ...draft } = ui.draft, { work: _e, ...errors } = ui.errors;
++    ui = { ...ui, draft, errors, hero: 'work', icsNote: null, pop: true };
++    d.render(false); focus('sd-save-work');
++    savedSay(raw === '' ? L('허가 시간을 비웠어요.', 'Permit hours cleared.') : L(`허가 시간을 ${Number(raw)}시간으로 저장했어요.`, `Permit hours saved as ${Number(raw)}.`));
++  }
++  function addOne(text, day, backTo) {
++    let r;
++    try { r = addTask(mine(), { text, day: day || null }, today()); } catch (err) {
++      ui.taskError = err?.message === 'day' ? 'badDay' : 'needText';
++      d.render(false); focus(err?.message === 'day' ? 'sd-task-day' : 'sd-task-text'); return false;
++    }
++    if (r.full) { ui.taskError = 'full'; d.render(false); focus(backTo, 'sd-task-text'); return false; }
++    if (!write(r.settle)) return false;
++    ui.taskError = null;
++    return true;
++  }
++
++  /** 할 일의 날짜 칸을 고치면 값을 담고, 날짜 오류가 떠 있었으면 다시 그리지 않고 그 표시만 걷는다. */
++  function taskDayTyped(el) {
++    ui.taskDay = el.value;
++    if (ui.taskError === 'badDay') { ui.taskError = null; el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); q('#sd-task-err')?.remove(); }
++  }
++
++  const actions = {
++    settleOpen() { ui = { ...freshUi(), inherited: ui.inherited }; d.go('settle'); },
++    settlePick(el) {
++      if (!ROW_KEYS.includes(el.dataset.id)) return;
++      ui.pop = ui.hero !== el.dataset.id; ui.hero = el.dataset.id; ui.icsNote = null;
++      d.render(false); focus('sd-pick-' + el.dataset.id);
++    },
++    settleEdit(el) {
++      const key = el.dataset.id;
++      if (!ROW_KEYS.includes(key) || waiting()) return;
++      // 큰 판의 「날짜 넣기」 · 「날짜 고치기」(data-open)는 열기만 한다. 이미 열려 있으면 치던 값을 두고 칸으로 초점만 옮긴다.
++      if (el.dataset.open === '1' && ui.edit === key) { focus('sd-in-' + key); return; }
++      const open = ui.edit !== key;
++      ui = { ...ui, edit: open ? key : null, draft: {}, errors: {} };
++      d.render(false);
++      if (open) focus('sd-in-' + key); else focus('sd-edit-' + key);
++    },
++    settleSave(el) {
++      const key = el.dataset.id;
++      if (DATE_KEYS.includes(key)) saveDate(key); else if (key === 'work') saveCap();
++    },
++    settleUnset(el) {
++      const key = el.dataset.id;
++      if (!ROW_KEYS.includes(key)) return;
++      if (!write(key === 'work' ? clearWork(mine()) : setDate(mine(), key, null, today()))) return;
++      ui = { ...ui, edit: null, draft: {}, errors: {}, hero: ui.hero === key ? null : ui.hero, icsNote: null };
++      d.render(false); focus('sd-edit-' + key);
++      savedSay(L('지웠어요.', 'Removed.'));
++    },
++    settleWork(el) {
++      const delta = Number(el.dataset.value);
++      if (!WORK_STEPS.includes(delta)) return;
++      if (!write(addWork(mine(), delta, today()))) return;
++      ui.pop = ui.hero !== 'work'; ui.hero = 'work'; ui.icsNote = null;
++      const id = el.id;
++      d.render(false); focus(id, 'sd-work-p1', 'sd-hero-go');
++      const h = hoursText(workNow(mine(), today()).halves);
++      savedSay(L(`이번 주에 적은 시간 ${h}시간`, `${h} hours logged this week`));
++    },
++    settleIcs(el) {
++      const key = el.dataset.id, day = mine()[key];
++      if (!DATE_KEYS.includes(key) || !day || day < today()) return;
++      let ok = false;
++      // 체류 기간에만 넘겨받은 하이코리아 주소를 붙인다. TOPIK의 공식 주소는 확인한 날 관리 목록에 없어 싣지 않는다.
++      const url = key === 'stayEnd' ? ((d.links ? d.links() : [])[0]?.url ?? null) : null;
++      try { d.download(settleIcs(key, day, d.lang(), d.now(), url), `path-${key === 'topikEnd' ? 'topik' : 'stay'}-${day}.ics`, 'text/calendar;charset=utf-8'); ok = true; } catch { ok = false; }
++      ui.icsNote = ok ? key : 'fail';
++      d.render(false); focus('sd-hero-go');
++      d.say(ok ? L('달력 파일 내려받기를 시작했어요. 달력에 일정이 들어갔는지 확인하세요.', 'The calendar file download has started. Check that the date is in your calendar.') : L('이 브라우저에서는 달력 파일을 내려받지 못했어요.', 'This browser could not download the calendar file.'));
++    },
++    settleTaskAdd() {
++      const dayEl = q('#sd-task-day');
++      const text = String(q('#sd-task-text')?.value ?? ui.taskText ?? ''), day = String(dayEl?.value ?? ui.taskDay ?? '');
++      ui.taskText = text; ui.taskDay = day;
++      if (badInput(dayEl)) { ui.taskError = 'badDay'; d.render(false); focus('sd-task-day'); return; }
++      if (!addOne(text, day, 'sd-task-add')) return;
++      ui.taskText = ''; ui.taskDay = '';
++      d.render(false); focus('sd-task-text');
++      savedSay(L('할 일을 넣었어요.', 'Task added.'));
++    },
++    settleQuick(el) {
++      const item = QUICK_TASKS[Number(el.dataset.value)];
++      if (!item) return;
++      if (!addOne(L(item.ko, item.en), null, el.id)) return;
++      // 초점을 글 칸으로 보내지 않는다(휴대폰에서 누를 때마다 자판이 뜬다). 남은 빠른 일 단추, 없으면 「넣기」로 둔다.
++      const at = Number(el.dataset.value), order = QUICK_TASKS.map((_, i) => 'sd-quick-' + ((at + 1 + i) % QUICK_TASKS.length));
++      d.render(false); focus(...order, 'sd-task-add');
++      savedSay(L('할 일을 넣었어요.', 'Task added.'));
++    },
++    settleTaskRemove(el) {
++      const id = el.dataset.id, at = mine().tasks.findIndex((t) => t.id === id);
++      if (at < 0) return;
++      // 화면의 순서(지난 일이 먼저)에서 몇 번째였는지로 다음 초점을 정한다.
++      const shown = [...d.root.querySelectorAll('.sd-x')].findIndex((b) => b.dataset?.id === id);
++      if (!write(removeTask(mine(), id))) return;
++      ui.taskError = null;
++      d.render(false);
++      const rest = [...d.root.querySelectorAll('.sd-x')];
++      (rest[Math.min(Math.max(shown, 0), rest.length - 1)] || q('#sd-task-text'))?.focus();
++      savedSay(L('할 일을 지웠어요.', 'Task removed.'));
++    },
++    settleCarryOk() { ui.inherited = false; d.render(false); focus('sd-hero-go'); },
++    settleClear() {
++      if (waiting() || isEmptySettle(mine(), today())) return;
++      if (!d.confirm(L('이 탭에 넣은 내 날짜와 할 일을 모두 지울까요?', 'Remove all the dates and tasks you entered in this tab?'))) return;
++      store.clear(); sync(); ui = freshUi();
++      d.render(false); focus('sd-hero-go');
++      d.say(L('모두 지웠어요.', 'All removed.'));
++    }
++  };
++
++  return {
++    actions,
++    sync,
++    page() { const html = renderSettle(view()); ui.pop = false; return html; },
++    cardHtml: () => renderSettleEntry(view()),
++    /** 「이 탭의 PATH 데이터 지우기」가 함께 부른다. */
++    clear() { store.clear(); ui = freshUi(); },
++    /** 보이던 화면의 서울 날짜가 지났는지(탭으로 돌아왔을 때 다시 그릴지 정한다). */
++    dayChanged: () => shownDay !== null && shownDay !== today(),
++    /** 글자를 넣는 동안에는 다시 그리지 않는다(한글 입력 중에 칸을 덮지 않게). 값은 여기 담아 두어 다른 일로 다시 그려도 남는다. 처리했으면 true. */
++    input(el) {
++      const a = el?.dataset?.action;
++      if (a === 'settleTaskText') {
++        ui.taskText = el.value;
++        if (ui.taskError === 'needText' && String(el.value).trim()) { ui.taskError = null; el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); q('#sd-task-err')?.remove(); }
++        return true;
++      }
++      if (a === 'settleDraft') { if (ROW_KEYS.includes(el.dataset.id)) ui.draft = { ...ui.draft, [el.dataset.id]: el.value }; return true; }
++      if (a === 'settleTaskDay') { taskDayTyped(el); return true; }
++      return false;
++    },
++    change(el) {
++      const a = el?.dataset?.action;
++      if (a === 'settleTaskToggle') {
++        const id = el.dataset.id;
++        if (!write(toggleTask(mine(), id, today()))) return true;
++        d.render(false); focus('sd-chk-' + id);
++        const t = mine().tasks.find((x) => x.id === id);
++        savedSay(t?.done ? L('끝냄으로 표시했어요.', 'Marked as done.') : L('끝냄 표시를 풀었어요.', 'Marked as not done.'));
++        return true;
++      }
++      if (a === 'settleDraft') { if (ROW_KEYS.includes(el.dataset.id)) ui.draft = { ...ui.draft, [el.dataset.id]: el.value }; return true; }
++      if (a === 'settleTaskDay') { taskDayTyped(el); return true; }
++      return false;
++    },
++    /** 칸에서 Enter를 누르면 그 칸의 저장 · 넣기를 한다. 한글을 고르는 Enter(isComposing)는 건너뛴다. 처리했으면 true. */
++    key(e) {
++      if (e.key !== 'Enter' || e.isComposing) return false;
++      const el = e.target, a = el?.dataset?.action;
++      if (a === 'settleTaskText' || a === 'settleTaskDay') { e.preventDefault(); actions.settleTaskAdd(); return true; }
++      if (a === 'settleDraft' && ROW_KEYS.includes(el.dataset.id)) { e.preventDefault(); actions.settleSave(el); return true; }
++      return false;
++    }
++  };
++}
+diff --git "a/새 판/experiences/path-app/settle-shape.mjs" "b/새 판/experiences/path-app/settle-shape.mjs"
+new file mode 100644
+index 0000000000..0d92960fe0
+--- /dev/null
++++ "b/새 판/experiences/path-app/settle-shape.mjs"	
+@@ -0,0 +1,285 @@
++// PATH 정착 동행 1조각 「내 날짜」의 꼴과 셈. 순수 자료만 둔다: 창 · DOM · 저장소를 쓰지 않는다.
++// 날짜는 학생이 넣은 값이고 여기서는 세기만 한다. 체류 · 취업 규칙을 판정하지 않는다.
++// 설계: docs/디자인/PATH_정착동행_20261130/설계.md
++
++export const SETTLE_KEY = 'synk-path-settle-v1';
++export const SETTLE_VERSION = 1;
++export const GUEST_OWNER = 'guest';
++export const DATE_KEYS = Object.freeze(['topikEnd', 'stayEnd']);
++export const ROW_KEYS = Object.freeze(['topikEnd', 'stayEnd', 'work']);
++export const MAX_TASKS = 20;
++export const MAX_TASK_TEXT = 60;
++/** 허가서의 주당 시간(시간). */
++export const MAX_CAP = 168;
++/** 이번 주 일한 시간(30분 단위 수). 한 주는 336개다. */
++export const MAX_HALVES = 336;
++/** 받는 날짜 범위: 오늘에서 이만큼 앞, 이만큼 뒤(날). 잘못 넣은 해(1026 · 2206)를 막는 울타리다. */
++export const PAST_DAYS = 365 * 5;
++export const FUTURE_DAYS = 365 * 10;
++/** 표시 기준(규칙이 아니다): 이 날 수 안으로 다가온 날은 색을 바꿔 보인다. */
++export const URGENT_DAYS = 30;
++/** 막대의 눈금(날). 막대는 이 날 수 앞에서 비어 있다가 그 날에 꽉 찬다(시간제 막대와 같은 방향: 찰수록 가깝다). */
++export const BAR_DAYS = 365;
++
++const DAY_MS = 86400000;
++const TASK_ID_RE = /^t[1-9][0-9]{0,5}$/;
++const OWNER_RE = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$/;
++const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
++const intIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
++
++// 2026-02-30처럼 없는 날은 Date가 다음 달로 넘기므로, 되돌린 글이 같은지까지 본다.
++export const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
++export const ownerOf = (v) => (typeof v === 'string' && OWNER_RE.test(v) ? v : null);
++
++/** 서울 달력의 오늘(YYYY-MM-DD). 한국에 있는 학생의 날짜라서 기기 시간대를 쓰지 않는다. */
++export function seoulDay(now = new Date()) {
++  const t = now instanceof Date ? now.getTime() : new Date(now).getTime();
++  return new Date((Number.isFinite(t) ? t : Date.now()) + 9 * 3600000).toISOString().slice(0, 10);
++}
++const dayNum = (d) => Math.round(Date.parse(d + 'T00:00:00Z') / DAY_MS);
++export const addDays = (d, n) => new Date((dayNum(d) + n) * DAY_MS).toISOString().slice(0, 10);
++/** today부터 day까지 남은 날. 지났으면 음수다. */
++export const daysLeft = (day, today) => dayNum(day) - dayNum(today);
++/** 그 날이 든 주의 월요일. */
++export function weekStart(day) {
++  const dow = new Date(day + 'T00:00:00Z').getUTCDay();
++  return addDays(day, -((dow + 6) % 7));
++}
++export const inRange = (day, today) => isDay(day) && isDay(today) && daysLeft(day, today) >= -PAST_DAYS && daysLeft(day, today) <= FUTURE_DAYS;
++
++/** 할 일 글: 줄바꿈 · 제어 문자를 빈칸으로, 이어진 빈칸은 하나로, 앞뒤를 떼고 60자까지(글자를 가운데서 자르지 않는다). */
++export function cleanText(s) {
++  // eslint-disable-next-line no-control-regex
++  const flat = String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
++  return [...flat].slice(0, MAX_TASK_TEXT).join('').trim();
++}
++
++export function createSettle() {
++  return { v: SETTLE_VERSION, topikEnd: null, stayEnd: null, work: { cap: null, week: null, halves: 0 }, tasks: [] };
++}
++
++function cleanTask(t) {
++  if (!isObj(t) || typeof t.id !== 'string' || !TASK_ID_RE.test(t.id) || typeof t.text !== 'string') return null;
++  const text = cleanText(t.text);
++  if (!text) return null;
++  return { id: t.id, text, day: isDay(t.day) ? t.day : null, done: isDay(t.done) ? t.done : null };
++}
++
++/** 저장값을 고쳐 읽는다. 틀린 칸은 비우고, 꼴이 아예 다르면 빈 값을 낸다. 던지지 않는다. */
++export function normalizeSettle(raw) {
++  const out = createSettle();
++  if (!isObj(raw) || raw.v !== SETTLE_VERSION) return out;
++  for (const k of DATE_KEYS) if (isDay(raw[k])) out[k] = raw[k];
++  if (isObj(raw.work)) {
++    if (intIn(raw.work.cap, 1, MAX_CAP)) out.work.cap = raw.work.cap;
++    // 주는 월요일로만 적는다. 다른 요일이면 누구 주인지 알 수 없으니 일한 시간을 버린다.
++    if (isDay(raw.work.week) && weekStart(raw.work.week) === raw.work.week && intIn(raw.work.halves, 0, MAX_HALVES)) {
++      out.work.week = raw.work.week; out.work.halves = raw.work.halves;
++    }
++  }
++  if (Array.isArray(raw.tasks)) for (const t of raw.tasks) {
++    const c = cleanTask(t);
++    if (c && !out.tasks.some((x) => x.id === c.id) && out.tasks.length < MAX_TASKS) out.tasks.push(c);
++  }
++  return out;
++}
++
++/** 넣은 것이 하나도 없는지. 지난 주의 일한 시간은 없는 것으로 본다. */
++export function isEmptySettle(settle, today) {
++  const s = normalizeSettle(settle), w = workNow(s, today);
++  return s.topikEnd === null && s.stayEnd === null && w.cap === null && w.halves === 0 && s.tasks.length === 0;
++}
++
++/** 날짜 한 칸을 바꾼다. null은 「지움」이다. 없는 날이거나 범위 밖이면 던진다. */
++export function setDate(settle, key, value, today) {
++  if (!DATE_KEYS.includes(key)) throw new RangeError('key');
++  if (!(value === null || inRange(value, today))) throw new RangeError('day');
++  const s = normalizeSettle(settle);
++  s[key] = value;
++  return s;
++}
++
++/** 이번 주의 시간제 값. 저장된 주가 이번 주가 아니면 일한 시간은 0이다. */
++export function workNow(settle, today) {
++  const s = normalizeSettle(settle), week = weekStart(today);
++  return { cap: s.work.cap, week, halves: s.work.week === week ? s.work.halves : 0 };
++}
++/** 허가서의 주당 시간을 넣는다. null은 「지움」이다. */
++export function setCap(settle, cap) {
++  if (!(cap === null || intIn(cap, 1, MAX_CAP))) throw new RangeError('cap');
++  const s = normalizeSettle(settle);
++  s.work.cap = cap;
++  return s;
++}
++/** 이번 주 일한 시간에 30분 단위로 더하거나 뺀다. 0 아래 · 한 주 위로는 가지 않는다. */
++export function addWork(settle, deltaHalves, today) {
++  if (!Number.isInteger(deltaHalves)) throw new RangeError('delta');
++  const s = normalizeSettle(settle), cur = workNow(s, today);
++  s.work.week = cur.week;
++  s.work.halves = Math.min(MAX_HALVES, Math.max(0, cur.halves + deltaHalves));
++  return s;
++}
++/** 시간제 값을 모두 지운다. */
++export function clearWork(settle) {
++  const s = normalizeSettle(settle);
++  s.work = { cap: null, week: null, halves: 0 };
++  return s;
++}
++
++/** 할 일을 넣는다. 스무 개면 넣지 않는다(full). 글이 비면 던진다. */
++export function addTask(settle, entry, today) {
++  const s = normalizeSettle(settle), text = cleanText(entry?.text);
++  const day = entry?.day === null || entry?.day === undefined || entry?.day === '' ? null : entry.day;
++  if (!text) throw new RangeError('text');
++  if (!(day === null || inRange(day, today))) throw new RangeError('day');
++  if (s.tasks.length >= MAX_TASKS) return { settle: s, added: false, full: true, id: null };
++  const next = s.tasks.reduce((m, t) => Math.max(m, Number(t.id.slice(1))), 0) + 1;
++  const id = 't' + next;
++  if (!TASK_ID_RE.test(id)) return { settle: s, added: false, full: true, id: null };
++  s.tasks.push({ id, text, day, done: null });
++  return { settle: s, added: true, full: false, id };
++}
++/** 끝냄 표시를 바꾼다. 끝낸 날은 서울 날짜로 적는다. */
++export function toggleTask(settle, id, today) {
++  const s = normalizeSettle(settle);
++  s.tasks = s.tasks.map((t) => (t.id === id ? { ...t, done: t.done ? null : today } : t));
++  return s;
++}
++export function removeTask(settle, id) {
++  const s = normalizeSettle(settle);
++  s.tasks = s.tasks.filter((t) => t.id !== id);
++  return s;
++}
++/** 지난 주에 끝낸 일을 목록에서 뺀다. 안 끝낸 일은 날짜가 지나도 남긴다. */
++export function tidySettle(settle, today) {
++  const s = normalizeSettle(settle), week = weekStart(today);
++  s.tasks = s.tasks.filter((t) => !(t.done && t.done < week));
++  return s;
++}
++
++/** 남은 날의 글: D-41, D-DAY, D+3. */
++export const ddayText = (left) => (left > 0 ? `D-${left}` : left === 0 ? 'D-DAY' : `D+${-left}`);
++/** 표시 기준: 지남(past) · 30일 안(soon) · 그 밖(plain). 앱의 표시일 뿐 규칙이 아니다. 「괜찮다」는 뜻의 색과 말은 쓰지 않는다. */
++export const toneOf = (left) => (left < 0 ? 'past' : left <= URGENT_DAYS ? 'soon' : 'plain');
++/** 30분 단위 수를 시간 글로: 25 → '12.5', 24 → '12'. */
++export const hoursText = (halves) => (halves % 2 ? `${(halves - 1) / 2}.5` : String(halves / 2));
++
++/** 줄 셋의 보기 값. */
++export function settleRows(settle, today) {
++  const s = normalizeSettle(settle), w = workNow(s, today);
++  const dateRow = (key) => {
++    const day = s[key];
++    if (!day) return { key, kind: 'date', set: false, day: null, left: null, tone: null, bar: 0 };
++    const left = daysLeft(day, today);
++    return { key, kind: 'date', set: true, day, left, tone: toneOf(left), bar: BAR_DAYS - Math.min(BAR_DAYS, Math.max(0, left)) };
++  };
++  const set = w.cap !== null || w.halves > 0;
++  const over = w.cap !== null && w.halves > w.cap * 2;
++  return [dateRow('topikEnd'), dateRow('stayEnd'),
++    { key: 'work', kind: 'work', set, cap: w.cap, halves: w.halves, over, tone: !set ? null : over ? 'over' : 'plain', bar: w.cap === null ? 0 : Math.min(w.cap * 2, w.halves) }];
++}
++/** 큰 숫자로 처음 보일 줄: 가장 가까운(지난 날이 먼저) 날짜 줄, 날짜가 없고 시간제만 있으면 그 줄, 아무것도 없으면 null. */
++export function nearestKey(settle, today) {
++  const rows = settleRows(settle, today), dates = rows.filter((r) => r.kind === 'date' && r.set).sort((a, b) => a.left - b.left);
++  if (dates.length) return dates[0].key;
++  return rows[2].set ? 'work' : null;
++}
++
++/** 할 일을 보일 순서로: 날짜가 지났는데 안 끝낸 일 → 날짜 있는 일(가까운 순) → 날짜 없는 일. */
++export function taskList(settle, today) {
++  const s = normalizeSettle(settle), week = weekStart(today), weekEnd = addDays(week, 6);
++  const group = (t) => (t.day && t.day < today && !t.done ? 0 : t.day ? 1 : 2);
++  return s.tasks.map((t, i) => ({ ...t, overdue: group(t) === 0, isToday: t.day === today, thisWeek: !!t.day && t.day >= week && t.day <= weekEnd, g: group(t), i }))
++    .sort((a, b) => a.g - b.g || (a.day && b.day ? (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) : 0) || a.i - b.i)
++    .map(({ g, i, ...t }) => t);
++}
++
++/* ── 달력 파일(.ics) ── */
++
++const icsEscape = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
++/** RFC 5545의 줄 접기: 한 줄 75바이트 안. 글자 가운데를 자르지 않는다. */
++function fold(line) {
++  const enc = new TextEncoder(), out = [];
++  let cur = '', bytes = 0;
++  for (const ch of line) {
++    const b = enc.encode(ch).length, limit = out.length ? 74 : 75;
++    if (bytes + b > limit) { out.push(cur); cur = ''; bytes = 0; }
++    cur += ch; bytes += b;
++  }
++  out.push(cur);
++  return out.join('\r\n ');
++}
++export const ICS_TITLE = Object.freeze({
++  topikEnd: { ko: 'TOPIK 성적 유효기간 마지막 날(내가 넣은 날)', en: 'TOPIK score validity: last day (date I entered)' },
++  stayEnd: { ko: '체류 기간 만료일(내가 넣은 날)', en: 'Period of stay: expiry (date I entered)' }
++});
++export const ICS_AHEAD_DAYS = 30;
++/**
++ * 날짜 줄 하나의 달력 파일 글. 그 날에 종일 일정 하나를 둔다.
++ * 달력마다 알림을 받아 주는 방식이 달라서(가져올 때 알림을 버리는 달력이 있다) 알림에 기대지 않는다:
++ * 30일 전 날에도 종일 일정을 하나 더 둔다(그 날이 이미 지났으면 뺀다). 알림(VALARM)은 받아 주는 달력에서만 되는 덤이다.
++ * url은 확인한 날을 관리하는 content.mjs의 공식 안내 주소를 넘겨받는다. 이 파일에 주소를 따로 적지 않는다(없으면 주소 없이 쓴다).
++ */
++export function settleIcs(key, day, lang, stamp = new Date(), url = null) {
++  if (!DATE_KEYS.includes(key) || !isDay(day)) throw new RangeError('ics');
++  const en = lang === 'en', compact = (d) => d.replace(/-/g, '');
++  const at = stamp instanceof Date ? stamp : new Date(stamp);
++  const dt = at.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
++  const title = ICS_TITLE[key][en ? 'en' : 'ko'];
++  const link = typeof url === 'string' && /^https:\/\/[^\s]+$/.test(url) ? url : null;
++  const desc = link ? (en ? 'A date I entered in PATH. Check the official deadline and conditions here' : 'PATH에 내가 넣은 날짜예요. 공식 기한과 조건은 여기서 확인하세요') + ': ' + link
++    : (en ? 'A date I entered in PATH. Check the official deadline and conditions in the official guidance.' : 'PATH에 내가 넣은 날짜예요. 공식 기한과 조건은 공식 안내에서 확인하세요.');
++  const event = (uid, d, summary, alarm) => ['BEGIN:VEVENT', `UID:${uid}@path.synk.im`, `DTSTAMP:${dt}`, `DTSTART;VALUE=DATE:${compact(d)}`, `DTEND;VALUE=DATE:${compact(addDays(d, 1))}`,
++    `SUMMARY:${icsEscape(summary)}`, `DESCRIPTION:${icsEscape(desc)}`, 'TRANSP:TRANSPARENT',
++    // 종일 일정의 시작(0시)에서 15시간 앞 = 전날 09시.
++    ...(alarm ? ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEscape(summary)}`, 'TRIGGER:-PT15H', 'END:VALARM'] : []), 'END:VEVENT'];
++  const ahead = addDays(day, -ICS_AHEAD_DAYS);
++  const aheadTitle = en ? `${ICS_AHEAD_DAYS} days before: ${title}` : `${ICS_AHEAD_DAYS}일 전: ${title}`;
++  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SYNK//PATH settle//' + (en ? 'EN' : 'KO'), 'CALSCALE:GREGORIAN',
++    ...(ahead > seoulDay(at) ? event(`settle-${key}-${compact(day)}-ahead`, ahead, aheadTitle, true) : []),
++    ...event(`settle-${key}-${compact(day)}`, day, title, true),
++    'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
++}
++
++/* ── 탭 저장 ── */
++
++/**
++ * 「내 날짜」의 탭 저장소. 「내 조건」(study-profile.mjs)과 같은 규칙이다: 저장값에 주인(손님 또는 계정 ID)을 함께 적는다.
++ * 저장소가 없거나 쓰기가 막힌 브라우저에서도 화면은 메모리로 돈다. persisted()가 false면 화면이 알린다.
++ */
++export function createSettleStore(storage) {
++  let settle = createSettle(), persisted = true, owner = GUEST_OWNER;
++  try {
++    const raw = storage.getItem(SETTLE_KEY);
++    if (raw) {
++      const saved = JSON.parse(raw);
++      settle = normalizeSettle(saved);
++      // 주인 표시가 깨졌으면 누구 것인지 알 수 없으니 버린다.
++      const o = isObj(saved) ? ownerOf(saved.owner) : null;
++      if (o) owner = o; else settle = createSettle();
++    }
++  } catch { persisted = false; }
++  const hasData = () => JSON.stringify(settle) !== JSON.stringify(createSettle());
++  const write = () => {
++    try {
++      const raw = JSON.stringify({ ...settle, owner });
++      storage.setItem(SETTLE_KEY, raw);
++      persisted = storage.getItem(SETTLE_KEY) === raw;
++    } catch { persisted = false; }
++    return persisted;
++  };
++  return {
++    get: () => normalizeSettle(settle),
++    persisted: () => persisted,
++    owner: () => owner,
++    hasData,
++    set(next) { settle = normalizeSettle(next); write(); return settle; },
++    /** 주인을 바꾼다(손님이 넣은 값을 로그인한 계정이 이어받을 때). 넣은 것이 없으면 저장소를 건드리지 않는다. */
++    setOwner(next) { const o = ownerOf(next); if (!o || o === owner) return; owner = o; if (hasData()) write(); },
++    clear() {
++      settle = createSettle(); owner = GUEST_OWNER;
++      try { storage.removeItem(SETTLE_KEY); persisted = storage.getItem(SETTLE_KEY) === null; } catch { persisted = false; }
++      return persisted;
++    }
++  };
++}
+diff --git "a/새 판/experiences/path-app/settle-ui.mjs" "b/새 판/experiences/path-app/settle-ui.mjs"
+new file mode 100644
+index 0000000000..c891921130
+--- /dev/null
++++ "b/새 판/experiences/path-app/settle-ui.mjs"	
+@@ -0,0 +1,246 @@
++// PATH 정착 동행 1조각 「내 날짜」 화면. 상태를 받아 HTML 글을 내는 순수 함수만 둔다(창, DOM, 저장소를 쓰지 않는다).
++// 결: 정착 동행 시안 B(검정 무대 · 큰 숫자 하나 · 젤리 조각). 규칙은 styles.css의 .sd 아래에만 있다.
++// 공개 CSP(style-src 'self')라 인라인 스타일을 쓰지 않는다(막대는 <progress>). 다시 그려도 초점이 남게 누를 것마다 id를 단다.
++// 사실만 적는다: 남은 날, 지난 날, 내가 넣은 시간보다 많음. 「괜찮다 · 안 된다」를 말하는 글과 색은 쓰지 않는다.
++import {
++  MAX_TASKS, MAX_TASK_TEXT, MAX_CAP, PAST_DAYS, FUTURE_DAYS, URGENT_DAYS, BAR_DAYS,
++  seoulDay, addDays, normalizeSettle, settleRows, nearestKey, taskList, ddayText, hoursText, isEmptySettle
++} from './settle-shape.mjs';
++
++const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
++const svg = (p) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${p}</svg>`;
++const GO = svg('<path d="M4 10h11.5M11 5.5 15.5 10 11 14.5"/>');
++const BACK = svg('<path d="M12.5 4.5 7 10l5.5 5.5"/>');
++const X = svg('<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>');
++// 젤리 조각 위의 그림: 증서(TOPIK) · 달력(체류) · 시계 바늘(시간제).
++const GLYPH = {
++  topikEnd: svg('<path d="M5.5 3.5h9v9.5h-9z"/><path d="M8 7h4M8 9.5h4"/><path d="m8.5 13 1.5 3.5 1.5-3.5"/>'),
++  stayEnd: svg('<path d="M4 5.5h12v10.5H4z"/><path d="M4 8.75h12M7.5 3.5v3M12.5 3.5v3"/>'),
++  work: svg('<path d="M10 5v5l3.2 2.2"/><path d="M10 2.8v.9M17.2 10h-.9M10 17.2v-.9M2.8 10h.9"/>')
++};
++
++const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
++const WD = { ko: ['일', '월', '화', '수', '목', '금', '토'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] };
++const p2 = (n) => String(n).padStart(2, '0');
++const parts = (d) => d.split('-').map(Number);
++
++/** 자주 넣는 일. 한 번 눌러 넣는다(넣을 때의 말로 글만 남는다). */
++export const QUICK_TASKS = Object.freeze([
++  { ko: '체류 기간 연장 서류 챙기기', en: 'Gather papers to extend my stay' },
++  { ko: 'TOPIK 시험 접수하기', en: 'Register for the TOPIK test' },
++  { ko: '건강보험료 확인하기', en: 'Check my health insurance payment' },
++  { ko: '시간제 취업 허가 확인하기', en: 'Check my part-time work permit' }
++]);
++
++function ctx(view) {
++  const en = view.lang === 'en', L = (ko, e) => (en ? e : ko);
++  const today = seoulDay(view.now || new Date());
++  const year = parts(today)[0];
++  const full = (d) => { const [y, m, day] = parts(d); return en ? `${MON[m - 1]} ${day}, ${y}` : `${y}년 ${m}월 ${day}일`; };
++  const short = (d) => { const [y, m, day] = parts(d); return `${y}.${p2(m)}.${p2(day)}`; };
++  const when = (d) => {
++    const [y, m, day] = parts(d), w = WD[en ? 'en' : 'ko'][new Date(d + 'T00:00:00Z').getUTCDay()];
++    if (y !== year) return short(d);
++    return en ? `${w} ${m}/${day}` : `${w} ${p2(m)}.${p2(day)}`;
++  };
++  const settle = normalizeSettle(view.settle);
++  const ui = view.ui || {};
++  const links = Array.isArray(view.links) ? view.links.filter((l) => l && typeof l.url === 'string' && l.url.startsWith('https://')) : [];
++  return { en, L, today, full, short, when, settle, ui, links, waiting: view.waiting === true, persisted: view.persisted !== false, rows: settleRows(settle, today) };
++}
++
++const LABEL = {
++  // 줄에서 한 줄에 들어가게 짧게 쓴다(어느 서류의 어느 날인지는 칸의 이름표가 말한다).
++  topikEnd: { ko: 'TOPIK 유효기간', en: 'TOPIK validity' },
++  stayEnd: { ko: '체류 기간', en: 'Period of stay' },
++  work: { ko: '시간제 취업', en: 'Part-time work' }
++};
++const INPUT_LABEL = {
++  topikEnd: { ko: '성적증명서에 적힌 유효기간의 마지막 날', en: 'Last day of validity on your score report' },
++  stayEnd: { ko: '외국인등록증에 적힌 체류 기간 만료일', en: 'Expiry date of your period of stay (on your residence card)' },
++  work: { ko: '허가서에 적힌 주당 시간', en: 'Weekly hours on your permit' }
++};
++const WORK_CHECK = { ko: '주말 · 방학 · 일하는 곳의 조건은 허가서와 하이코리아에서 확인하세요.', en: 'Check your permit and HiKorea for weekend, vacation and workplace conditions.' };
++const WAITING = { ko: '계정을 확인하는 중이에요. 넣어 둔 날짜는 확인이 끝나면 다시 보여요.', en: 'Checking your account. The dates you entered will show again once that is done.' };
++const label = (T, key) => T.L(LABEL[key].ko, LABEL[key].en);
++const hoursUnit = (T, h) => T.L(`${h}시간`, `${h} h`);
++
++export const SETTLE_ERRORS = Object.freeze({
++  needDay: { ko: '날짜를 골라 주세요.', en: 'Please pick a date.' },
++  badDay: { ko: '날짜를 다시 확인해 주세요. 5년 전부터 10년 뒤까지 넣을 수 있어요.', en: 'Please check the date. You can enter from 5 years ago to 10 years ahead.' },
++  needCap: { ko: '허가서의 주당 시간을 숫자로 넣어 주세요.', en: 'Please enter the weekly hours on your permit.' },
++  badCap: { ko: `1부터 ${MAX_CAP}까지의 숫자로 넣어 주세요.`, en: `Enter a whole number from 1 to ${MAX_CAP}.` },
++  needText: { ko: '할 일을 적어 주세요.', en: 'Please write the task.' },
++  full: { ko: `할 일은 ${MAX_TASKS}개까지 넣을 수 있어요. 끝낸 일을 지우고 다시 넣어 주세요.`, en: `You can keep up to ${MAX_TASKS} tasks. Remove finished ones and try again.` }
++});
++const errText = (T, code) => (SETTLE_ERRORS[code] ? T.L(SETTLE_ERRORS[code].ko, SETTLE_ERRORS[code].en) : '');
++
++/**
++ * 남은 날의 글. 한국어는 D-41 꼴(화면 읽기에는 「41일 남음」), 영어는 D-day 꼴이 낯설어 「41 days left」로 쓴다.
++ * big은 큰 글자, small은 그 뒤 작은 글자, say는 한 줄 글(줄의 값 · 화면 읽기).
++ */
++function leftText(T, left) {
++  const n = Math.abs(left), s = n === 1 ? '' : 's';
++  if (left > 0) return T.en ? { big: String(n), small: ` day${s} left`, say: `${n} day${s} left` } : { big: ddayText(left), small: '', say: `${n}일 남음` };
++  if (left === 0) return T.en ? { big: 'Today', small: '', say: 'Last day is today' } : { big: ddayText(0), small: '', say: '오늘이 마지막 날' };
++  return T.en ? { big: String(n), small: ` day${s} past`, say: `${n} day${s} past` } : { big: ddayText(left), small: '', say: `${n}일 지남` };
++}
++/** 줄의 값: 화면 글과 화면 읽기 글. */
++function rowValue(T, r) {
++  // 줄의 값은 짧게 쓴다(영어의 오늘은 「Today」). 화면 읽기에는 풀어 쓴 글을 준다.
++  if (r.kind === 'date') { const t = leftText(T, r.left); return { show: t.big + t.small, say: t.say }; }
++  const h = hoursText(r.halves), show = r.cap === null ? hoursUnit(T, h) : T.L(`${h} / ${r.cap}시간`, `${h} / ${r.cap} h`);
++  return { show, say: show };
++}
++/** 큰 숫자 아래 한 줄. */
++function heroSub(T, r) {
++  if (r.kind === 'work') {
++    const head = r.over ? T.L(`내가 넣은 ${r.cap}시간보다 많아요.`, `This is more than the ${r.cap} hours you entered.`)
++      : r.cap === null ? T.L('내가 적은 이번 주(월~일) 시간이에요. 허가서의 주당 시간을 넣으면 나란히 보여요.', 'Hours I logged this week (Mon–Sun). Enter the weekly hours on your permit to see them side by side.')
++        : T.L('내가 적은 이번 주(월~일) 시간이에요.', 'Hours I logged this week (Mon–Sun).');
++    return `${head} ${T.L(WORK_CHECK.ko, WORK_CHECK.en)}`;
++  }
++  const d = T.full(r.day);
++  if (r.left > 0) return T.L(`${d}까지 ${r.left}일 남았어요.`, `${r.left} day${r.left === 1 ? '' : 's'} left until ${d}.`);
++  if (r.left === 0) return T.L(`오늘이 마지막 날이에요(${d}).`, `Today is the last day (${d}).`);
++  return T.L(`넣은 날짜가 ${-r.left}일 지났어요(${d}). 공식 안내를 확인하세요.`, `The date you entered passed ${-r.left} day${r.left === -1 ? '' : 's'} ago (${d}). Check the official guidance.`);
++}
++
++/** 큰 숫자로 보일 줄의 열쇠: 고른 줄이 값이 있으면 그 줄, 아니면 가장 가까운 날(지난 날이 먼저). */
++export function heroKey(view) {
++  const T = ctx(view), picked = T.rows.find((r) => r.key === T.ui.hero && r.set);
++  return picked ? picked.key : nearestKey(T.settle, T.today);
++}
++
++function hero(T, key) {
++  const r = T.rows.find((x) => x.key === key);
++  if (!r) {
++    return `<div class="sd-hero" data-tone="none"><span class="sd-obj is-big" data-obj="stayEnd" aria-hidden="true">${GLYPH.stayEnd}</span>
++<p class="sd-hero-k">${T.L('아직 넣은 날짜가 없어요', 'No dates yet')}</p><p class="sd-hero-e">${T.L('체류 기간과 TOPIK 유효기간을 넣어 보세요.', 'Add your period of stay and TOPIK validity.')}</p>
++<p class="sd-hero-s">${T.L('넣은 날짜까지 남은 날을 세어 드려요.', 'We count the days left until the dates you enter.')}</p>
++<div class="sd-hero-act"><button type="button" class="sd-go" id="sd-hero-go" data-action="settleEdit" data-id="stayEnd" data-open="1">${T.L('날짜 넣기', 'Add a date')} ${GO}</button></div></div>`;
++  }
++  const lt = r.kind === 'date' ? leftText(T, r.left) : null;
++  const big = lt ? `<span aria-hidden="true">${esc(lt.big)}${lt.small ? `<small>${esc(lt.small)}</small>` : ''}</span><span class="sr-only">${esc(lt.say)}</span>`
++    : `${esc(hoursText(r.halves))}<small>${r.cap === null ? T.L('시간', ' h') : T.L(` / ${r.cap}시간`, ` / ${r.cap} h`)}</small>`;
++  // 지난 날은 달력에 넣지 않는다. 날짜를 고치는 길을 준다.
++  const act = r.kind === 'work' ? `<button type="button" class="sd-go" id="sd-hero-go" data-action="settleWork" data-value="2">${T.L('+1시간', '+1 hour')}</button>`
++    : r.left < 0 ? `<button type="button" class="sd-go" id="sd-hero-go" data-action="settleEdit" data-id="${r.key}" data-open="1">${T.L('날짜 고치기', 'Edit the date')} ${GO}</button>`
++      : `<button type="button" class="sd-go" id="sd-hero-go" data-action="settleIcs" data-id="${r.key}">${T.L('달력에 넣기', 'Add to calendar')} ${GO}</button>`;
++  const note = T.ui.icsNote === r.key ? `<p class="sd-hero-note" role="status">${T.L('달력 파일 내려받기를 시작했어요. 파일을 열어 달력에 넣고, 일정이 들어갔는지 확인하세요. 안 되면 날짜를 직접 적어 두세요.', 'The calendar file download has started. Open it to add the date, then check that it is in your calendar. If it does not work, write the date down yourself.')}</p>`
++    : T.ui.icsNote === 'fail' ? `<p class="sd-hero-note" role="alert">${T.L('이 브라우저에서는 달력 파일을 내려받지 못했어요. 날짜를 직접 적어 두세요.', 'This browser could not download the calendar file. Please write the date down yourself.')}</p>` : '';
++  return `<div class="sd-hero" data-tone="${r.tone}"${T.ui.pop ? ' data-pop' : ''}><span class="sd-obj is-big" data-obj="${r.key}" aria-hidden="true">${GLYPH[r.key]}</span>
++<p class="sd-hero-k">${esc(label(T, r.key))}</p><p class="sd-hero-n">${big}</p><p class="sd-hero-s">${esc(heroSub(T, r))}</p>
++<div class="sd-hero-act">${act}</div>${note}</div>`;
++}
++
++function editor(T, r) {
++  const key = r.key, err = errText(T, T.ui.errors?.[key]);
++  const errAttr = err ? ` aria-invalid="true" aria-describedby="sd-err-${key}"` : '';
++  const errP = err ? `<p class="sd-err" id="sd-err-${key}" role="alert">${esc(err)}</p>` : '';
++  const draft = T.ui.draft?.[key];
++  const close = `<button type="button" class="sd-txt" id="sd-close-${key}" data-action="settleEdit" data-id="${key}">${T.L('닫기', 'Close')}</button>`;
++  const unset = r.set ? `<button type="button" class="sd-txt" id="sd-unset-${key}" data-action="settleUnset" data-id="${key}">${T.L('지우기', 'Remove')}</button>` : '';
++  const lab = `<label class="sd-lab" for="sd-in-${key}">${T.L(INPUT_LABEL[key].ko, INPUT_LABEL[key].en)}</label>`;
++  if (r.kind === 'date') {
++    const value = typeof draft === 'string' ? draft : r.day || '';
++    return `<div class="sd-ed" id="sd-ed-${key}">${lab}
++<input class="sd-in" type="date" id="sd-in-${key}" data-action="settleDraft" data-id="${key}" value="${esc(value)}" min="${addDays(T.today, -PAST_DAYS)}" max="${addDays(T.today, FUTURE_DAYS)}"${errAttr}>${errP}
++<div class="sd-ed-acts"><button type="button" class="sd-btn" id="sd-save-${key}" data-action="settleSave" data-id="${key}">${T.L('저장', 'Save')}</button>${unset}${close}</div>
++<p class="sd-fine">${T.L('이 탭에만 있어요. 저장한 뒤 「달력에 넣기」로 휴대폰 달력에 남길 수 있어요.', 'Kept in this tab only. After saving, use “Add to calendar” to keep it on your phone.')}</p></div>`;
++  }
++  const value = typeof draft === 'string' ? draft : r.cap === null ? '' : String(r.cap);
++  const h = hoursText(r.halves);
++  return `<div class="sd-ed" id="sd-ed-${key}">${lab}
++<div class="sd-inrow"><input class="sd-in" type="number" inputmode="numeric" min="1" max="${MAX_CAP}" step="1" id="sd-in-${key}" data-action="settleDraft" data-id="${key}" value="${esc(value)}"${errAttr}><span class="sd-unit">${T.L('시간', 'hours')}</span><button type="button" class="sd-btn" id="sd-save-${key}" data-action="settleSave" data-id="${key}">${T.L('저장', 'Save')}</button></div>${errP}
++<p class="sd-lab" id="sd-work-h">${T.L('내가 적은 이번 주(월~일) 시간', 'Hours I logged this week (Mon–Sun)')} <b>${esc(hoursUnit(T, h))}</b></p>
++<div class="sd-steps" role="group" aria-labelledby="sd-work-h"><button type="button" class="sd-step" id="sd-work-m1" data-action="settleWork" data-value="-1"${r.halves === 0 ? ' disabled' : ''}>${T.L('-30분', '-30 min')}</button><button type="button" class="sd-step" id="sd-work-p1" data-action="settleWork" data-value="1">${T.L('+30분', '+30 min')}</button><button type="button" class="sd-step" id="sd-work-p2" data-action="settleWork" data-value="2">${T.L('+1시간', '+1 hour')}</button></div>
++<p class="sd-fine">${T.L(`월요일이 되면 0부터 다시 세요. 이 칸은 내가 적는 메모이고 이 탭에만 있어요. ${WORK_CHECK.ko}`, `It starts again from 0 on Monday. This is my own note, kept in this tab only. ${WORK_CHECK.en}`)}</p>
++<div class="sd-ed-acts">${unset}${close}</div></div>`;
++}
++
++function row(T, r, on) {
++  const open = T.ui.edit === r.key;
++  const obj = `<span class="sd-obj" data-obj="${r.key}" aria-hidden="true">${GLYPH[r.key]}</span>`;
++  const editBtn = (text, fill) => `<button type="button" class="sd-mini${fill ? ' is-fill' : ''}" id="sd-edit-${r.key}" data-action="settleEdit" data-id="${r.key}" aria-expanded="${open}"${open ? ` aria-controls="sd-ed-${r.key}"` : ''}>${text}<span class="sr-only"> · ${esc(label(T, r.key))}</span></button>`;
++  if (!r.set) {
++    return `<li class="sd-row is-empty"><div class="sd-pick is-static">${obj}<span class="sd-row-main"><span class="sd-row-k">${esc(label(T, r.key))}</span><span class="sd-row-d">${T.L('아직 안 넣었어요', 'Not entered yet')}</span></span></div>${editBtn(T.L('넣기', 'Add'), true)}${open ? editor(T, r) : ''}</li>`;
++  }
++  const sub = r.kind === 'date' ? T.short(r.day) : r.over ? T.L(`내가 넣은 ${r.cap}시간보다 많아요`, `More than the ${r.cap} h you entered`) : T.L('이번 주(월~일)', 'This week (Mon–Sun)');
++  const max = r.kind === 'date' ? BAR_DAYS : Math.max(1, (r.cap ?? 0) * 2);
++  const bar = r.kind === 'date' || r.cap !== null ? `<progress class="sd-bar" max="${max}" value="${r.bar}" aria-hidden="true"></progress>` : '';
++  const v = rowValue(T, r);
++  const value = v.show === v.say ? `<b class="sd-row-v">${esc(v.show)}</b>` : `<b class="sd-row-v"><span aria-hidden="true">${esc(v.show)}</span><span class="sr-only">${esc(v.say)}</span></b>`;
++  return `<li class="sd-row" data-tone="${r.tone}"><button type="button" class="sd-pick" id="sd-pick-${r.key}" data-action="settlePick" data-id="${r.key}" aria-pressed="${on}">${obj}<span class="sd-row-top"><span class="sd-row-main"><span class="sd-row-k">${esc(label(T, r.key))}</span><span class="sd-row-d">${esc(sub)}</span></span>${value}</span>${bar}</button>${editBtn(T.L('고치기', 'Edit'), false)}${open ? editor(T, r) : ''}</li>`;
++}
++
++function tasks(T) {
++  const list = taskList(T.settle, T.today), left = list.filter((t) => !t.done).length;
++  const count = list.length ? T.L(`${list.length}개 가운데 ${list.length - left}개 끝냄`, `${list.length - left} of ${list.length} done`) : '';
++  const items = list.map((t) => {
++    const when = t.overdue ? T.L(`지남 · ${T.when(t.day)}`, `Past · ${T.when(t.day)}`) : t.isToday ? T.L('오늘', 'Today') : t.day ? T.when(t.day) : T.L('날짜 없음', 'No date');
++    return `<li class="sd-task${t.done ? ' is-done' : ''}${t.overdue ? ' is-overdue' : ''}"><label class="sd-chk"><input type="checkbox" id="sd-chk-${t.id}" data-action="settleTaskToggle" data-id="${t.id}"${t.done ? ' checked' : ''}><span class="sd-box" aria-hidden="true"></span><span class="sd-task-when">${esc(when)}</span><span class="sd-task-t">${esc(t.text)}</span></label><button type="button" class="sd-x" id="sd-x-${t.id}" data-action="settleTaskRemove" data-id="${t.id}" aria-label="${esc(T.L(`「${t.text}」 지우기`, `Remove “${t.text}”`))}">${X}</button></li>`;
++  }).join('');
++  const have = new Set(T.settle.tasks.map((t) => t.text));
++  // 이미 넣은 일은 어느 말로 넣었든 다시 권하지 않는다(넣을 때의 말로 글만 남으므로 두 말을 다 견준다).
++  const quick = QUICK_TASKS.map((q, i) => ({ text: T.L(q.ko, q.en), i, had: have.has(q.ko) || have.has(q.en) })).filter((q) => !q.had)
++    .map((q) => `<button type="button" class="sd-quick-btn" id="sd-quick-${q.i}" data-action="settleQuick" data-value="${q.i}"><span aria-hidden="true">+</span> ${esc(q.text)}</button>`).join('');
++  const err = errText(T, T.ui.taskError);
++  // 오류 표시는 틀린 칸에만 단다: 빈 글은 글 칸, 날짜 범위는 날짜 칸. 스무 개 한도는 칸의 잘못이 아니라 알림 글만 낸다.
++  const bad = ' aria-invalid="true" aria-describedby="sd-task-err"';
++  const errAttr = T.ui.taskError === 'needText' ? bad : '', dayAttr = T.ui.taskError === 'badDay' ? bad : '';
++  return `<section class="sd-sec" aria-labelledby="sd-tasks-h"><h2 class="sd-h" id="sd-tasks-h">${T.L('할 일', 'To do')}${count ? ` <small>${esc(count)}</small>` : ''}</h2>
++${list.length ? `<ul class="sd-tasks">${items}</ul>` : `<p class="sd-empty">${T.L('이번 주에 할 일을 적어 두면 끝낸 것을 표시할 수 있어요.', 'Write what to do this week and tick it off when done.')}</p>`}
++<div class="sd-add"><label class="sr-only" for="sd-task-text">${T.L('할 일', 'Task')}</label><input class="sd-in" type="text" id="sd-task-text" data-action="settleTaskText" maxlength="${MAX_TASK_TEXT}" autocomplete="off" enterkeyhint="done" placeholder="${T.L('할 일을 적어요', 'Write a task')}" value="${esc(T.ui.taskText || '')}"${errAttr}>
++<label class="sd-lab sd-add-lab" for="sd-task-day">${T.L('날짜(안 넣어도 돼요)', 'Date (optional)')}</label><input class="sd-in sd-in-day" type="date" id="sd-task-day" data-action="settleTaskDay" value="${esc(T.ui.taskDay || '')}" min="${addDays(T.today, -PAST_DAYS)}" max="${addDays(T.today, FUTURE_DAYS)}"${dayAttr}>
++<button type="button" class="sd-btn" id="sd-task-add" data-action="settleTaskAdd">${T.L('넣기', 'Add')}</button></div>${err ? `<p class="sd-err" id="sd-task-err" role="alert">${esc(err)}</p>` : ''}
++${quick ? `<div class="sd-quick" role="group" aria-label="${T.L('자주 넣는 일', 'Common tasks')}">${quick}</div>` : ''}</section>`;
++}
++
++/** 「내 날짜」 쪽. view: { lang, settle, now, persisted, waiting, links, ui: { hero, edit, draft, errors, taskText, taskDay, taskError, icsNote, inherited, pop } } */
++export function renderSettle(view) {
++  const T = ctx(view), key = heroKey(view), empty = isEmptySettle(T.settle, T.today);
++  const head = `<button type="button" class="sd-back" id="sd-back" data-action="nav" data-page="today">${BACK}${T.L('오늘', 'Today')}</button>
++<h1 class="sd-title page-title" id="sd-title" tabindex="-1">${T.L('내 날짜', 'My dates')}</h1>`;
++  // 계정 상태가 정해지기 전에 다른 주인의 값이 저장돼 있으면 가리고, 그 위에 쓰지 못하게 칸을 내지 않는다.
++  if (T.waiting) return `<section class="sd" data-lang="${T.en ? 'en' : 'ko'}" aria-labelledby="sd-title">${head}<div class="sd-hero" data-tone="none"><p class="sd-hero-e" role="status">${T.L(WAITING.ko, WAITING.en)}</p></div></section>`;
++  const store = T.persisted ? T.L('넣은 값은 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요. 서버로 보내지 않아요.', 'What you enter stays in this tab only. It disappears when you close the tab or sign out. Nothing is sent to a server.')
++    : T.L('이 브라우저에서는 저장할 수 없어 지금 화면에서만 기억해요. 새로 고치면 사라져요.', 'This browser cannot store it, so it is kept on this screen only. It disappears if you reload.');
++  const carried = T.ui.inherited && !empty ? `<div class="sd-carry" role="status"><p>${T.L('로그인하기 전에 이 탭에서 넣은 날짜와 할 일을 이어받았어요. 내 것이 아니면 지워 주세요.', 'We carried over the dates and tasks entered in this tab before you signed in. Remove them if they are not yours.')}</p><div class="sd-ed-acts"><button type="button" class="sd-btn" id="sd-carry-ok" data-action="settleCarryOk">${T.L('내 것이에요', 'They are mine')}</button><button type="button" class="sd-txt" id="sd-carry-clear" data-action="settleClear">${T.L('모두 지우기', 'Remove all')}</button></div></div>` : '';
++  const links = T.links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(T.L(l.title?.ko, l.title?.en))}<span class="sr-only"> (${T.L('새 탭에서 열림', 'opens in new tab')})</span></a></li>`).join('');
++  return `<section class="sd" data-lang="${T.en ? 'en' : 'ko'}" aria-labelledby="sd-title">${head}
++${carried}${hero(T, key)}
++<ul class="sd-rows" aria-label="${T.L('내 날짜 줄', 'My date rows')}">${T.rows.map((r) => row(T, r, r.key === key)).join('')}</ul>
++<p class="sd-fine sd-tone-note">${T.L(`${URGENT_DAYS}일 안으로 다가온 날과 지난 날은 색이 바뀌어요. 앱의 표시일 뿐 규칙이 아니에요. 색이 그대로라고 미뤄도 된다는 뜻이 아니에요.`, `Dates within ${URGENT_DAYS} days and past dates change color. This is only how the app shows them, not a rule. No color change does not mean you can wait.`)}</p>
++${tasks(T)}
++<section class="sd-sec sd-foot" aria-labelledby="sd-foot-h"><h2 class="sd-h" id="sd-foot-h">${T.L('알아 두세요', 'Good to know')}</h2>
++<p class="sd-fine">${T.L('남은 날은 내가 넣은 날짜를 세는 것뿐이에요. 체류나 취업의 조건을 판정하지 않아요. 기한과 조건은 공식 안내에서 확인하세요.', 'The countdown only counts the dates you enter. It does not judge any condition of stay or work. Check deadlines and conditions in the official guidance.')}</p>
++${links ? `<ul class="sd-links">${links}</ul>` : ''}
++<p class="sd-fine sd-store"${T.persisted ? '' : ' role="status"'}>${store}</p>
++${empty ? '' : `<button type="button" class="sd-txt sd-clear" id="sd-clear" data-action="settleClear">${T.L('내 날짜와 할 일 모두 지우기', 'Remove all my dates and tasks')}</button>`}</section></section>`;
++}
++
++/** 오늘 화면의 입구 카드. */
++export function renderSettleEntry(view) {
++  const T = ctx(view), key = nearestKey(T.settle, T.today), r = T.rows.find((x) => x.key === key);
++  const left = T.settle.tasks.filter((t) => !t.done).length;
++  // 영어의 남은 날 글(「Last day is today」)은 한 문장이라 이름 뒤에 쌍점을 두고 잇는다.
++  const dateSay = (x) => T.en ? `${label(T, x.key)}: ${leftText(T, x.left).say.replace(/^L/, 'l')}` : `${label(T, x.key)} ${ddayText(x.left)}`;
++  let title, sub;
++  if (T.waiting) {
++    title = T.L('계정을 확인하는 중이에요', 'Checking your account'); sub = T.L('넣어 둔 날짜는 확인이 끝나면 다시 보여요.', 'Your dates will show again once that is done.');
++  } else if (!r) {
++    title = left ? T.L(`할 일 ${left}개가 남았어요`, `${left} task${left === 1 ? '' : 's'} left`) : T.L('체류 기간과 TOPIK 유효기간을 넣어 보세요', 'Add your period of stay and TOPIK validity');
++    sub = T.L('남은 날을 세어 드려요. 넣은 값은 이 탭에만 있어요.', 'We count the days left. What you enter stays in this tab.');
++  } else {
++    // 시간제 줄은 넣은 주당 시간이 있으면 「이번 주 0 / 20시간」처럼 나란히 보인다(줄과 큰 판과 같은 꼴).
++    title = r.kind === 'date' ? dateSay(r) : r.cap === null ? T.L(`이번 주 ${hoursText(r.halves)}시간을 적었어요`, `${hoursText(r.halves)} h logged this week`)
++      : T.L(`이번 주 시간제 ${hoursText(r.halves)} / ${r.cap}시간`, `Part-time this week: ${hoursText(r.halves)} / ${r.cap} h`);
++    const others = T.rows.filter((x) => x.set && x.key !== r.key && x.kind === 'date').map(dateSay);
++    if (left) others.push(T.L(`할 일 ${left}개`, `${left} task${left === 1 ? '' : 's'}`));
++    sub = others.length ? others.join(' · ') : T.L('눌러서 고치거나 할 일을 넣어요.', 'Tap to edit or add tasks.');
++  }
++  const tone = !T.waiting && r && r.tone ? ` data-tone="${r.tone}"` : '';
++  const obj = !T.waiting && r ? r.key : 'stayEnd';
++  return `<section class="sd-entry" aria-label="${T.L('내 날짜', 'My dates')}"><button type="button" class="sd-entry-btn" id="sd-entry" data-action="settleOpen"${tone}><span class="sd-obj" data-obj="${obj}" aria-hidden="true">${GLYPH[obj]}</span><span class="sd-entry-t"><small>${T.L('내 날짜 · 내가 직접 넣은 날', 'My dates · entered by me')}</small><b>${esc(title)}</b><span>${esc(sub)}</span></span><span class="sd-entry-go" aria-hidden="true">${GO}</span></button></section>`;
++}
+diff --git "a/공개본/experiences/path-app/styles.css" "b/새 판/experiences/path-app/styles.css"
+index d02681bd63..5faf7760f8 100644
+--- "a/공개본/experiences/path-app/styles.css"
++++ "b/새 판/experiences/path-app/styles.css"	
+@@ -1031,3 +1031,141 @@ body:has(.jb){background:#f2f3f5}
+ @media (max-width:359px){
+   .jb .sx-chip{padding:2px 7px;font-size:12.5px}
+ }
++
++/* ── 정착 동행 1조각 「내 날짜」(2026-11-30). 결: 시안 B의 검정 무대 · 큰 숫자 하나 · 젤리 조각. 새 규칙은 .sd 아래에만 둔다.
++   색 역할: 코랄 = 지난 날 · 30일 안 · 넣은 시간보다 많음, 초록 = 끝낸 할 일, 노랑 = 그 화면의 주 단추 하나, 흰 회색 = 그 밖의 값.
++   먼 날을 초록으로 보이지 않는다(「괜찮다」로 읽힌다). ── */
++.sd,.sd-entry{--sd-bg:#0b0c0e;--sd-panel:#16181b;--sd-panel-2:#1e2125;--sd-line:#2a2d31;--sd-ink:#f4f5f7;--sd-dim:#a3a9b0;--sd-urgent:#ff6f4e;--sd-urgent-ink:#ff9b85;--sd-done:#74d39a;--sd-go:#f7c948;--sd-plain:#e9ecef;
++  --tone:var(--sd-plain);--j1:#e3e6ea;--j2:#868d95;--glow:rgba(233,236,239,.12)}
++.sd [data-tone=past],.sd [data-tone=soon],.sd [data-tone=over],.sd-entry [data-tone=past],.sd-entry [data-tone=soon],.sd-entry [data-tone=over]{--tone:var(--sd-urgent);--j1:#ffb9a3;--j2:#f0553a;--glow:rgba(255,111,78,.22)}
++.sd{max-width:560px;margin:0 auto;padding:16px 20px 30px;border-radius:28px;background:var(--sd-bg);color:var(--sd-ink);font-family:var(--kr);font-variant-numeric:tabular-nums;color-scheme:dark}
++.sd :focus-visible{outline:2px solid #fff;outline-offset:3px}
++.sd ul{list-style:none;margin:0;padding:0}
++.sd p{margin:0}
++.sd-back{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 10px 0 2px;border:0;background:none;font-size:14.5px;font-weight:600;color:var(--sd-dim)}
++.sd-back svg{width:16px;height:16px}
++.sd-title{margin:2px 4px 12px;font:700 15px/1.4 var(--kr);letter-spacing:0;color:var(--sd-dim)}
++/* 젤리 조각: 빛은 왼쪽 위에서, 그늘은 오른쪽 아래로. 색은 그 줄의 상태를 따른다. */
++.sd-obj{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:15px;color:rgba(11,12,14,.78);
++  background:radial-gradient(62% 52% at 30% 20%,rgba(255,255,255,.82),rgba(255,255,255,0) 62%),radial-gradient(90% 80% at 78% 96%,rgba(0,0,0,.3),rgba(0,0,0,0) 68%),linear-gradient(160deg,var(--j1),var(--j2));
++  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -6px 12px rgba(0,0,0,.2),0 10px 22px -10px var(--j2)}
++.sd-obj svg{width:22px;height:22px}
++.sd-obj.is-big{position:absolute;top:18px;right:18px;width:72px;height:72px;border-radius:24px}
++.sd-obj.is-big svg{width:34px;height:34px}
++.sd-obj.is-big::after{content:"";position:absolute;left:8px;right:8px;bottom:-16px;height:14px;border-radius:50%;background:var(--j2);opacity:.34;filter:blur(9px)}
++.sd-hero{position:relative;min-height:214px;padding:24px 22px 22px;border-radius:24px;background:radial-gradient(120% 96% at 92% 0%,var(--glow),rgba(0,0,0,0) 62%),var(--sd-panel)}
++.sd-hero[data-tone=none]{min-height:0}
++.sd-hero-k{max-width:calc(100% - 100px);font:650 14.5px/1.4 var(--kr);color:var(--sd-dim)}
++.sd-hero-n{margin-top:48px!important;font:700 76px/1 var(--font);letter-spacing:-.035em;white-space:nowrap;color:var(--sd-ink)}
++.sd-hero[data-tone=past] .sd-hero-n,.sd-hero[data-tone=soon] .sd-hero-n,.sd-hero[data-tone=over] .sd-hero-n{color:var(--sd-urgent)}
++.sd-hero-n small{margin-left:4px;font:650 22px/1 var(--kr);letter-spacing:-.01em;color:var(--sd-dim)}
++.sd-hero[data-pop] .sd-hero-n{animation:sd-rise .28s var(--ease-out)}
++@keyframes sd-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
++.sd-hero-e{max-width:calc(100% - 100px);margin-top:10px!important;font:700 23px/1.32 var(--kr);letter-spacing:-.015em;text-wrap:balance}
++.sd-hero[data-tone=none] .sd-hero-e:only-child{max-width:none;margin-top:0!important;font-size:17px;line-height:1.5}
++.sd-hero-s{margin-top:10px!important;font-size:15px;line-height:1.55;color:var(--sd-dim);text-wrap:pretty}
++.sd-hero-act{margin-top:18px}
++.sd-go{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 24px;border:0;border-radius:999px;background:var(--sd-go);color:#0b0c0e;font:700 16px/1 var(--kr);transition:transform .15s var(--ease-out)}
++.sd-go:active{transform:scale(.97)}
++.sd-go svg{width:18px;height:18px}
++.sd-hero-note{margin-top:10px!important;font-size:13.5px;line-height:1.5;color:var(--sd-dim)}
++.sd-carry{margin:0 0 10px;padding:14px 16px;border-radius:20px;background:var(--sd-panel-2);font-size:14.5px;line-height:1.55}
++.sd-rows{display:grid;gap:10px;margin-top:12px!important}
++.sd-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:4px;padding:6px 8px 6px 6px;border-radius:22px;background:var(--sd-panel)}
++.sd-row:has(.sd-pick[aria-pressed=true]){background:var(--sd-panel-2);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16)}
++.sd-pick{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-areas:"obj top" "obj bar";align-items:center;gap:6px 12px;width:100%;min-height:64px;padding:8px;border:0;border-radius:16px;background:none;color:inherit;text-align:left}
++.sd-pick.is-static{grid-template-areas:"obj main"}
++/* 이름과 값은 한 줄에 놓되, 좁아서 못 들어가면 값이 아래 줄로 내려간다(낱말 가운데서 꺾지 않는다). */
++.sd-row-top{grid-area:top;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-width:0}
++/* 값 자리는 목록 단위로 정한다: 휴대폰 폭에서는 세 줄 모두 이름 아래, 그 위에서는 모두 오른쪽. 영어는 글이 길어 더 넓은 폭부터 아래로 둔다. */
++@media (max-width:430px){.sd-row-top{flex-direction:column;align-items:flex-start;flex-wrap:nowrap}}
++@media (max-width:520px){.sd[data-lang=en] .sd-row-top{flex-direction:column;align-items:flex-start;flex-wrap:nowrap}}
++.sd-pick .sd-obj{grid-area:obj}
++.sd-row-main{grid-area:main;flex:1 1 auto;display:grid;gap:1px}
++.sd-row-k,.sd-row-d{overflow-wrap:break-word}
++.sd-row-k{font:650 15.5px/1.35 var(--kr)}
++.sd-row-d{font-size:13px;line-height:1.4;color:var(--sd-dim)}
++.sd-row-v{flex:0 0 auto;font:700 17px/1 var(--font);letter-spacing:-.01em;white-space:nowrap;color:var(--sd-ink)}
++.sd-row[data-tone=past] .sd-row-v,.sd-row[data-tone=soon] .sd-row-v,.sd-row[data-tone=over] .sd-row-v{color:var(--sd-urgent)}
++.sd-bar{grid-area:bar;display:block;width:100%;height:6px;border:0;border-radius:99px;background:var(--sd-line);overflow:hidden;appearance:none;-webkit-appearance:none}
++.sd-bar::-webkit-progress-bar{background:var(--sd-line);border-radius:99px}
++.sd-bar::-webkit-progress-value{background:var(--tone);border-radius:99px}
++.sd-bar::-moz-progress-bar{background:var(--tone);border-radius:99px}
++.sd-mini{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:none;font:600 14px/1 var(--kr);color:var(--sd-dim);white-space:nowrap}
++.sd-mini.is-fill{margin-right:4px;background:#fff;color:#0b0c0e;font-weight:700}
++.sd-ed{grid-column:1/-1;margin:4px 2px 4px;padding:14px;border-radius:16px;background:#0f1113}
++.sd-lab{display:block;margin:0 0 8px!important;font:600 13.5px/1.5 var(--kr);color:var(--sd-dim)}
++.sd-lab b{margin-left:6px;font-weight:700;color:var(--sd-ink)}
++.sd-in{width:100%;min-height:48px;padding:0 14px;border:1px solid #3a3e44;border-radius:12px;background:var(--sd-bg);color:#fff;font:600 16px/1.2 var(--kr);color-scheme:dark}
++.sd-in::placeholder{color:#7b8189}
++.sd-in[aria-invalid=true]{border-color:var(--sd-urgent)}
++.sd-err{margin-top:8px!important;font-size:13.5px;line-height:1.5;color:var(--sd-urgent-ink)}
++.sd-ed-acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:12px}
++.sd-btn{min-height:44px;padding:0 20px;border:0;border-radius:999px;background:#fff;color:#0b0c0e;font:700 15px/1 var(--kr);white-space:nowrap}
++.sd-txt{min-height:44px;padding:0 12px;border:0;background:none;font:600 14.5px/1 var(--kr);color:var(--sd-dim)}
++.sd-inrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px}
++.sd-unit{font-size:14.5px;color:var(--sd-dim)}
++.sd-ed .sd-lab[id]{margin-top:16px!important}
++.sd-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
++.sd-step{min-height:48px;padding:0 6px;border:0;border-radius:14px;background:#24272b;color:#fff;font:650 15px/1 var(--kr)}
++.sd-step:disabled{opacity:.38;cursor:default}
++.sd-fine{margin:10px 4px 0!important;font-size:13px;line-height:1.6;color:var(--sd-dim);text-wrap:pretty}
++.sd-ed .sd-fine{margin:10px 0 0!important}
++.sd-sec{margin-top:26px}
++.sd-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:0 4px 10px;font:700 17px/1.4 var(--kr);letter-spacing:-.01em}
++.sd-h small{font-size:13px;font-weight:500;color:var(--sd-dim)}
++.sd-tasks{border-radius:22px;background:var(--sd-panel);overflow:hidden}
++.sd-task{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;padding:0 4px 0 6px}
++.sd-task+.sd-task{border-top:1px solid var(--sd-line)}
++.sd-chk{position:relative;display:grid;grid-template-columns:26px minmax(0,1fr);grid-template-areas:"box when" "box t";align-items:center;column-gap:12px;min-height:60px;padding:9px 8px;cursor:pointer}
++.sd-chk input{position:absolute;left:8px;top:50%;width:26px;height:26px;margin:-13px 0 0;opacity:0}
++.sd-box{grid-area:box;position:relative;width:26px;height:26px;border:1.8px solid #5a6068;border-radius:9px}
++.sd-chk input:checked+.sd-box{border-color:var(--sd-done);background:var(--sd-done)}
++.sd-chk input:checked+.sd-box::after{content:"";position:absolute;left:8px;top:3.5px;width:6px;height:11px;border:solid #0b0c0e;border-width:0 2.4px 2.4px 0;transform:rotate(45deg)}
++.sd-chk input:focus-visible+.sd-box{outline:2px solid #fff;outline-offset:3px}
++.sd-task-when{grid-area:when;font:650 12.5px/1.4 var(--kr);color:var(--sd-dim)}
++.sd-task.is-overdue .sd-task-when{color:var(--sd-urgent-ink)}
++.sd-task-t{grid-area:t;font:600 15.5px/1.4 var(--kr);overflow-wrap:anywhere}
++.sd-task.is-done .sd-task-t{color:var(--sd-dim)}
++.sd-x{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:none;color:#8b9199}
++.sd-x svg{width:16px;height:16px}
++.sd-empty{padding:16px 18px;border-radius:22px;background:var(--sd-panel);font-size:14.5px;line-height:1.6;color:var(--sd-dim)}
++.sd-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
++.sd-add #sd-task-text{grid-column:1/-1}
++.sd-add-lab{grid-column:1/-1;margin:6px 2px -2px!important}
++.sd-add .sd-btn{min-height:48px;padding:0 24px}
++.sd-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
++.sd-quick-btn{min-height:44px;padding:0 15px;border:0;border-radius:999px;background:var(--sd-panel-2);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);color:#dfe3e7;font:600 14px/1.2 var(--kr);text-align:left}
++.sd-quick-btn span{margin-right:2px;color:var(--sd-dim)}
++.sd-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0!important}
++.sd-links a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;background:var(--sd-panel-2);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);color:#fff;font:650 14.5px/1 var(--kr);text-decoration:none}
++.sd-links a::after{content:"\2197";font-family:var(--font);color:var(--sd-dim)}
++.sd-clear{margin:8px 0 0 -8px;color:var(--sd-urgent-ink)}
++.sd-entry{margin:16px 0 0}
++.sd-entry-btn{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:14px;width:100%;padding:16px 18px 16px 16px;border:0;border-radius:22px;background:var(--sd-bg);color:var(--sd-ink);text-align:left;font-family:var(--kr)}
++.sd-entry-t{display:grid;gap:2px;min-width:0}
++.sd-entry-t small{font:650 12.5px/1.4 var(--kr);color:var(--sd-dim)}
++.sd-entry-t b{font:700 17px/1.4 var(--kr);letter-spacing:-.01em}
++.sd-entry-btn[data-tone=past] .sd-entry-t b,.sd-entry-btn[data-tone=soon] .sd-entry-t b,.sd-entry-btn[data-tone=over] .sd-entry-t b{color:var(--sd-urgent)}
++.sd-entry-t>span{font-size:14px;line-height:1.5;color:var(--sd-dim)}
++.sd-entry-go{color:var(--sd-go)}
++.sd-entry-go svg{display:block;width:20px;height:20px}
++.sd-entry-btn:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
++@media (min-width:768px){
++  .sd{padding:22px 28px 36px;border-radius:32px}
++  .sd-hero{min-height:240px;padding:28px 26px 26px}
++  .sd-hero-n{margin-top:56px!important;font-size:92px}
++  .sd-obj.is-big{top:24px;right:24px;width:84px;height:84px;border-radius:28px}
++  .sd-obj.is-big svg{width:40px;height:40px}
++}
++@media (max-width:767px){
++  .app-shell[data-page=settle] .content{padding:10px 8px 40px}
++  .app-shell[data-page=settle] .content .notices{margin:10px 12px 14px}
++  .sd{padding:12px 14px 26px}
++}
++@media (max-width:360px){
++  .sd-hero-n{font-size:54px}
++  .sd-obj.is-big{width:64px;height:64px;border-radius:21px}
++  .sd-obj.is-big svg{width:30px;height:30px}
++  .sd-hero-k,.sd-hero-e{max-width:calc(100% - 80px)}
++}
