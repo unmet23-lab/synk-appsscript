@@ -7,7 +7,8 @@ import {readFileSync} from 'node:fs';
 import {normalizeReport,normalizeSalesLinks,salesRunId} from './pulse-marketing.mjs';
 import {salesLinkUrl,defaultPeriod,newSalesDraft,salesDraftOf,remapSalesDrafts,beforePeriod,salesChecks,salesReportOf,resultsDeskView,rdPreviewHtml,SALES_MENU_PATH} from './public/pulse-app/desk-view.mjs';
 
-const read=name=>readFileSync(new URL('./public/pulse-app/'+name,import.meta.url),'utf8');
+// 작업본이 CRLF로 꺼내져도 줄 맞춤 시험이 같게 돌도록 줄끝을 LF로 맞춰 읽는다.
+const read=name=>readFileSync(new URL('./public/pulse-app/'+name,import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const links=()=>normalizeSalesLinks({store:{name:'합성상점',url:'https://shop.example.test/synthetic'},films:[
   {title:'합성 영상',source:'synthetic-film',postedAt:'2026-10-20',places:[{name:'프로필 링크',medium:'profile'},{name:'스토리 링크',medium:'story'},{name:'채널 링크',medium:'channel'}]},
   {title:'둘째 영상',source:'second-film',postedAt:'2026-11-18',places:[{name:'프로필 링크',medium:'profile'}]}]});
@@ -140,7 +141,7 @@ test('결과 칸: 화면 규칙 — 글자 안 스타일 없이(보안 정책), 
   // 올리기가 막히면 쓰던 숫자를 지킨 채 새로 읽는 단추가 오류 줄에 선다.
   assert.match(view({sendError:'그사이 전용 주소 묶음이 바뀌었어요. 새로 불러온 뒤 올려 주세요.'}),/새로 불러온 뒤 올려 주세요\. <button type="button" class="rd-text" data-rd-do="reload">다시 불러오기<\/button><\/p>/);
   // 다시 불러오기는 칸을 접지 않고(quiet) 다 읽은 뒤 누른 자리로 초점을 돌린다(검수 후속 FA1 · F4).
-  assert.match(app,/void fetchResults\(d,\{quiet:true\}\)\.then\(applied=>\{if\(!applied\|\|resultsHere\(\)!==d\)return;/);
+  assert.match(app,/void fetchResults\(d,\{quiet:true\}\)\.then\(applied=>\{if\(!applied\|\|resultsHere\(\)!==d\|\|typingInResults\(\)\)return;/);
   // 버린 앞 답은 false라 초점 · 알림을 건드리지 않는다(카본 검수 11-30 A4). 오류 화면에서 누르면 「불러오고 있어요」로 다시 그린다(A3).
   assert.equal((app.match(/if\(!fresh\(\)\)return false;/g)||[]).length,2);
   assert.match(app,/renderResultsKeepingField\(d,held\);\n  return true;\n\}/);
@@ -148,6 +149,8 @@ test('결과 칸: 화면 규칙 — 글자 안 스타일 없이(보안 정책), 
   assert.match(app,/if\(!fresh\(\)\)return false;\n    held=heldResultsField\(d\);/);
   assert.match(app,/const RD_FIELDS=\['data-rd-n','data-rd-v','data-rd-l','data-rd-ref','data-rd-run'\];/);
   assert.match(app,/if\(!held\|\|held\.attr!=='data-rd-l'&&held\.runKey!==d\.runKey\)return;/);
+  // 올리기는 회차 열쇠도 올린 회차로 바꿔, 이어지는 다시 읽기에서 같은 칸으로 알아본다(다시 -d FA1).
+  assert.match(app,/d\.drafts\[key\]=draft;d\.run=report\.runId;d\.runKey=key;d\.sentRun=key;/);
   assert.match(app,/const i=d\.draft\?\.names\?\.indexOf\(held\.place\.name\)\?\?-1;if\(!held\.place\.name\|\|i<0\)return;value=`rows\.\$\{i\}\.\$\{held\.place\.col\}`;/);
   assert.match(app,/if\(!wasReady\)render\(\);else if\(fromLinks\)/);
   assert.match(app,/\['\.rd \[data-rd-send\]','\.rd \[data-rd-l\]'\]/);
@@ -216,7 +219,10 @@ test('결과 칸: 주소 저장이 409로 막히면 그 자리에 「다시 불�
   assert.match(app,/if\(act==='edit-links'\)\{d\.editing=true;d\.linksError='';d\.linksReloaded=false;/);
   assert.match(app,/if\(act==='cancel-links'\)\{if\(!d\.links\?\.films\?\.length\)return;d\.editing=false;d\.linksError='';d\.linksReloaded=false;/);
   // 답이 오는 사이 칸에 이어 적고 있었으면 초점을 옮기지 않는다(P2-2). 고른 영상은 이름표로 다시 찾는다(P3).
-  assert.match(app,/const typing=document\.activeElement;if\(typing\?\.matches\?\.\('input,textarea,select'\)&&main\.querySelector\('\.rd'\)\?\.contains\(typing\)\)return;/);
+  assert.match(app,/const typingInResults=\(\)=>\{const node=document\.activeElement;return !!node\?\.matches\?\.\('input,textarea,select'\)&&!!main\.querySelector\('\.rd'\)\?\.contains\(node\);\};/);
+  assert.match(app,/\.then\(applied=>\{if\(!applied\|\|resultsHere\(\)!==d\|\|typingInResults\(\)\)return;renderResults\(/);
+  // 올린 뒤에도 숫자 칸에 이어 적는 중이면 「올렸어요」 줄로 옮기지 않는다(다시 -d FA1).
+  assert.match(app,/await fetchResults\(d\);if\(held&&resultsHere\(\)===d&&!typingInResults\(\)\)/);
   assert.match(app,/const picked=d\.links\?\.films\?\.\[d\.film\]\?\.source\|\|'',formShown=/);
   assert.match(app,/const i=d\.links\.films\.findIndex\(film=>film\.source===source\);if\(i===d\.film\)return;\n  if\(i>=0\)\{d\.film=i;return;\}/);
 });

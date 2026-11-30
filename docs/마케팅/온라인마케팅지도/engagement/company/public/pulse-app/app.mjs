@@ -904,6 +904,8 @@ async function fetchResults(d,{quiet=false}={}){
 // 결과 칸의 입력 칸에 적던 중이면 다시 그린 뒤 같은 칸에 초점과 커서를 되돌린다. 공용 render의 초점 찾기는 단추와 링크만 알아,
 // 그대로 두면 적던 칸의 초점이 문서 몸으로 떨어진다(최종 검수 11-30 다시 FA1). 체크 칸과 회차 고르기도 잡는다(다시 -c FA2).
 const RD_FIELDS=['data-rd-n','data-rd-v','data-rd-l','data-rd-ref','data-rd-run'];
+// 결과 칸의 입력 칸에 초점이 있는가 — 다시 읽기 · 올리기 뒤에 초점을 단추나 상태 줄로 옮기지 않을 때 본다.
+const typingInResults=()=>{const node=document.activeElement;return !!node?.matches?.('input,textarea,select')&&!!main.querySelector('.rd')?.contains(node);};
 // 새 답을 싣기 전에 잡는다. 숫자 칸의 열쇠는 줄 번호라 회차(runKey)와 그 줄의 자리 이름을 함께 잡는다(다시 -c FA1).
 function heldResultsField(d){
   const node=document.activeElement;if(!node||!main.querySelector('.rd')?.contains(node)||!node.matches?.('input,textarea,select'))return null;
@@ -989,10 +991,12 @@ async function sendResults(d){
     const at=new Date(Date.now()+9*36e5),when=`${at.getUTCMonth()+1}월 ${at.getUTCDate()}일 ${String(at.getUTCHours()).padStart(2,'0')}:${String(at.getUTCMinutes()).padStart(2,'0')}`;
     // 올린 회차를 그대로 이어서 고친다. 손님에게 보이는지는 서버가 알려 준 스위치 값(visible)으로 말한다.
     // 고치던 칸(새 회차, 또는 끝날을 다른 달로 옮긴 지난 회차)은 비운다. 그 회차를 다시 고르면 올린 숫자에서 새로 시작한다(카본 검수 11-30).
-    const key=film.source+'|'+report.runId;if(fromKey!==key)delete d.drafts[fromKey];d.drafts[key]=draft;d.run=report.runId;d.sentRun=key;
+    // 회차 열쇠(runKey)도 올린 회차로 함께 바꾼다. 이어지는 다시 읽기가 같은 칸을 같은 회차로 알아보고 적던 칸의 초점을 되돌린다(최종 검수 11-30 다시 -d FA1).
+    const key=film.source+'|'+report.runId;if(fromKey!==key)delete d.drafts[fromKey];d.drafts[key]=draft;d.run=report.runId;d.runKey=key;d.sentRun=key;
     d.sentText=result?.visible?`${when}에 손님 화면에 올렸어요.`:`${when}에 올렸어요. 마케팅 성과 칸 스위치가 꺼져 있어 손님에게는 아직 보이지 않아요.`;
     notice(result?.replaced?'같은 달 결과를 고친 숫자로 덮었어요.':'판매 결과를 올렸어요.');
-    d.sending=false;await fetchResults(d);if(held&&resultsHere()===d)(main.querySelector('.rd .rd-sent')||box())?.focus({preventScroll:true});return;
+    // 답을 기다리는 사이 숫자 칸으로 옮겨 이어 적고 있으면(다시 그린 뒤 그 칸으로 되돌려 둔다) 「올렸어요」 줄로 옮기지 않는다(최종 검수 11-30 다시 -d FA1).
+    d.sending=false;await fetchResults(d);if(held&&resultsHere()===d&&!typingInResults())(main.querySelector('.rd .rd-sent')||box())?.focus({preventScroll:true});return;
   }catch(error){if(s.salesDesk!==d)return;if(error?.status===401||error?.status===403){connectionExpired();return;}d.sendError=error?.message||'올리지 못했어요.';}
   d.sending=false;if(s.salesDesk===d){patchResults(d);if(held)main.querySelector('.rd [data-rd-do="send"]')?.focus({preventScroll:true});}
 }
@@ -1006,7 +1010,7 @@ main.addEventListener('click',event=>{
     // 오류 화면에서 누르면 칸이 없으니 「불러오고 있어요」로 다시 그린다. 다 읽은 뒤 주소가 없는 프로젝트면 주소 칸의 첫 자리로 간다(카본 검수 11-30 A3).
     const fromLinks=button.dataset.key==='links',wasReady=d.status==='ready';d.sendError='';if(fromLinks){d.linksError='';d.linksConflict=false;}
     // 답이 오는 사이 칸에 이어 적고 있었으면 초점을 옮기지 않는다. fetchResults가 다시 그린 뒤 그 칸에 초점과 커서를 되돌려 둔다(renderResultsKeepingField — 최종 검수 11-30 P2-2 · 다시 FA1, 다음 Enter가 저장을 누르지 않게).
-    void fetchResults(d,{quiet:true}).then(applied=>{if(!applied||resultsHere()!==d)return;const typing=document.activeElement;if(typing?.matches?.('input,textarea,select')&&main.querySelector('.rd')?.contains(typing))return;renderResults(d.status!=='ready'?'.rd [data-rd-do="reload"]':fromLinks?'.rd [data-rd-do="save-links"]':['.rd [data-rd-send]','.rd [data-rd-l]']);});
+    void fetchResults(d,{quiet:true}).then(applied=>{if(!applied||resultsHere()!==d||typingInResults())return;renderResults(d.status!=='ready'?'.rd [data-rd-do="reload"]':fromLinks?'.rd [data-rd-do="save-links"]':['.rd [data-rd-send]','.rd [data-rd-l]']);});
     if(!wasReady)render();else if(fromLinks)renderResults('.rd [data-rd-do="save-links"]');else patchResults(d);return;
   }
   if(act==='film'){
