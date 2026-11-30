@@ -123,7 +123,8 @@ const Bubble: React.FC<{ i: number; L: LocPack }> = ({ i, L }) => {
           {c.level ? (
             <div style={{ marginBottom: 4 }}>
               <span style={{ display: 'inline-block', background: OK, color: '#fff', fontFamily: enFont, fontWeight: 800, fontSize: 44, lineHeight: 1, padding: '10px 24px 12px', borderRadius: 999 }}>
-                {levelText(L, c.level)}
+                {/* 12-01: 큰절 「MAX」는 판본 levelMax가 있으면 그 나라 낱말로(원본 고칠 것 — 비라틴 판본에 로마자가 섞임) */}
+                {levelText(L, c.level === 'MAX' && L.levelMax && L.levelMax.trim() ? L.levelMax : c.level)}
               </span>
             </div>
           ) : null}

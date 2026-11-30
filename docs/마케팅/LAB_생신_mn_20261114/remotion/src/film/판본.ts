@@ -11,6 +11,9 @@ export type LocPack = {
   scene: string; // 첫 2초 카드 — 할머니 얼굴 오른쪽 상황 한 줄(0~4.4초)
   sceneSize: number;
   level: string; // 단계 알약 — {n} 자리에 단계 수(몽골판 「Түвшин {n}」)
+  // 큰절 칸(4.6~7.4초) 알약의 {n} 자리 낱말(선택 — 12-01 원본 고칠 것 「MAX가 박힌 로마자」). 비우거나 없으면 원본 그대로 「MAX」.
+  // 칸표 밖에서 따로 읽는다 — 이 칸이 없는 판본 글은 그대로 통과하고 글.json도 바뀌지 않는다(지도 「level.max」는 선택 칸).
+  levelMax?: string;
   reads: string[]; // 배울 세 낱말(생일 축하해 · 생일 축하해요 · 생신 축하드려요) 읽는 법 — 몽골판만 키릴, 다른 판은 로마자
   means: string[]; // 말풍선 뜻 줄 여덟(data.ts CELLS의 b 차례 — 큰절 세 칸 · 「후우~!」 두 칸은 한 줄)
   meanSizes: number[];
@@ -80,4 +83,7 @@ const 키들: string[] = [...new Set(ctx.keys().map((k: string) => k.replace(/^.
 export const 판본들: { key: string; pack: LocPack }[] = 키들
   .map((key) => ({ key, raw: ctx(`./${key}.json`) as Record<string, unknown> }))
   .filter(({ raw }) => 빈칸(raw).length === 0)
-  .map(({ key, raw }) => ({ key, pack: Object.fromEntries(Object.keys(칸표).map((k) => [k, raw[k]])) as LocPack }));
+  .map(({ key, raw }) => ({
+    key,
+    pack: { ...(Object.fromEntries(Object.keys(칸표).map((k) => [k, raw[k]])) as LocPack), levelMax: typeof raw.levelMax === 'string' ? raw.levelMax : '' },
+  }));
