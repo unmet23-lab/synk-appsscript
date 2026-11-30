@@ -14,6 +14,17 @@
         "화면필요": []
       },
       {
+        "계정": "lab-np-facebook",
+        "채널": "페북 @synklab.np",
+        "주소": "https://www.facebook.com/reel/4276161952675798/",
+        "형식": "facebook-reels",
+        "게시": "2026-11-30T07:15:43.000Z",
+        "훅": null,
+        "역할": "육성",
+        "시점": {},
+        "화면필요": []
+      },
+      {
         "계정": "lab-facebook",
         "채널": "페북 @synkworld",
         "주소": "https://www.facebook.com/reel/1820612082159430/",

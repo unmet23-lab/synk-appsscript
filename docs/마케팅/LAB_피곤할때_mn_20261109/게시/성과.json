@@ -648,6 +648,17 @@
         "화면필요": []
       },
       {
+        "계정": "lab-in-youtube",
+        "채널": "유튜브 @synklabindia",
+        "주소": "https://www.youtube.com/watch?v=7UQznoGmU5c",
+        "형식": "youtube-shorts",
+        "게시": "2026-11-30T07:30:03.000Z",
+        "훅": null,
+        "역할": "유입",
+        "시점": {},
+        "화면필요": []
+      },
+      {
         "계정": "lab-mm-youtube",
         "채널": "유튜브 @synklabmyanmar",
         "주소": "https://www.youtube.com/watch?v=A3yeNjQ_mKc",
