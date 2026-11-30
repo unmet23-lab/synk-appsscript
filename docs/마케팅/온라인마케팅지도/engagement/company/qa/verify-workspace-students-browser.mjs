@@ -15,7 +15,8 @@ const require=createRequire(import.meta.url),here=dirname(fileURLToPath(import.m
 const {createFixture}=require(join(talk,'tools/qa-synk-classroom-fixture.cjs'));
 const {createPgStore}=require(join(talk,'lib/synk-store.js'));
 const {createClassroomRecords,withClassRecords,rememberIdentity}=require(join(talk,'lib/synk-classroom-records.js'));
-const {createStudentRecords,withStudentRecords}=require(join(talk,'lib/synk-classroom-students.js'));
+const {createStudentRecords,withStudentRecords,topikBest}=require(join(talk,'lib/synk-classroom-students.js'));
+const {createStudentCare,withStudentCare}=require(join(talk,'lib/synk-classroom-care.js'));
 const runtime=require(join(talk,'supabase/functions/_shared/synk-classroom-runtime.js')),{model}=runtime;
 const {chromium}=require(process.env.MESSENGER_PLAYWRIGHT||join(homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));
 const out=resolve(process.env.SYNK_WORKSPACE_STUDENTS_QA_OUT||join(root,'docs/_ops/qa/workspace-students-20261127'));
@@ -24,9 +25,12 @@ process.env.SYNK_COMPANY_BACKGROUND_JOBS_ENABLED='0';
 const issuer='https://identity.example.test',clientId='teacher-browser',password='workspace-students-browser-only';
 const report={checkedAt:new Date().toISOString(),synthetic:true,production:false,talk,scope:'real Chromium + disposable company SQLite + memory-only canonical PostgreSQL; operating classroom runtime wrapped by class records and student records with the switch on; invented learners only',checks:[],errors:[],consoleErrors:[],assetErrors:[],httpErrors:[],unexpectedRequests:[],screenshots:[]};
 const check=(name,value=true,detail)=>{report.checks.push({name,ok:!!value,...(detail===undefined?{}:{detail})});assert.ok(value,name+(detail===undefined?'':' '+JSON.stringify(detail)));};
-let fx,company,browser,page,base,handler,studentsOn=true;
+let fx,company,browser,page,base,handler,studentsOn=true,careOn=false;
 const jwt=()=>['synthetic',Buffer.from(JSON.stringify({iss:issuer+'/auth/v1',client_id:clientId,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'fixture'].join('.');
 const seoulToday=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+// 울란바토르 지점은 서울보다 한 시간 늦다. 서울 00~01시에는 서울 「오늘」 수업이 그 지점에서 아직 내일이라 연속 결석이 하나 덜 센다.
+// 그래서 중앙 기록 시계를 서울 같은 날 정오 앞으로는 돌리지 않는다(실제 시각이 정오 뒤면 그대로 쓴다).
+const clock=()=>Math.max(Date.now(),Date.parse(seoulToday()+'T03:00:00Z'));
 const addDays=(value,days)=>{const [y,m,d]=value.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)+days*86400000).toISOString().slice(0,10);};
 async function teachingFetch(value,options={}){
   const url=new URL(value);assert.equal(url.origin,issuer);
@@ -56,10 +60,12 @@ async function fits(width){const result=await page.evaluate(()=>{const w=documen
   return {width:w,scroll:document.documentElement.scrollWidth,wide};});check('no horizontal overflow at '+width,result.width===result.scroll,result);}
 try{
   await mkdir(out,{recursive:true});fx=await createFixture();
-  for(const file of ['20261009230000_synk_teaching_care_towns_c16.sql','20261020150000_synk_classroom_homework_c18.sql','20261127100000_synk_class_attendance_topik_c18.sql','20261127200000_synk_branches_stay_c18.sql'])await fx.db.exec(await readFile(join(talk,'supabase/migrations',file),'utf8'));
+  for(const file of ['20261009230000_synk_teaching_care_towns_c16.sql','20261020150000_synk_classroom_homework_c18.sql','20261127100000_synk_class_attendance_topik_c18.sql','20261127200000_synk_branches_stay_c18.sql','20261130200000_synk_care_checkins_c18.sql'])await fx.db.exec(await readFile(join(talk,'supabase/migrations',file),'utf8'));
   const verify=rememberIdentity(async request=>{const role=request.headers.get('authorization')?.replace('Bearer synthetic-','');if(!fx.users[role])throw Object.assign(Error('AUTH_REQUIRED'),{status:401,code:'AUTH_REQUIRED'});return fx.users[role].identity;});
-  const inner=withClassRecords({handler:runtime.createClassroomService({store:runtime.createClassroomStore(fx.sql,model),model,enabled:()=>true,verify}),records:createClassroomRecords({sql:fx.sql,enabled:()=>true}),verify,classroomEnabled:()=>true});
-  handler=withStudentRecords({handler:inner,students:createStudentRecords({sql:fx.sql,enabled:()=>studentsOn}),verify,classroomEnabled:()=>true});
+  const inner=withClassRecords({handler:runtime.createClassroomService({store:runtime.createClassroomStore(fx.sql,model),model,enabled:()=>true,verify}),records:createClassroomRecords({sql:fx.sql,enabled:()=>true,now:clock}),verify,classroomEnabled:()=>true});
+  // index.ts처럼 학생 관리 위에 주간 안부를 한 겹 더 감싼다. 안부 스위치는 처음에 꺼 두고 「주간 안부」 절에서만 켠다.
+  const withStudents=withStudentRecords({handler:inner,students:createStudentRecords({sql:fx.sql,enabled:()=>studentsOn,now:clock}),verify,classroomEnabled:()=>true});
+  handler=withStudentCare({handler:withStudents,care:createStudentCare({sql:fx.sql,enabled:()=>careOn,topikBest,now:clock}),verify,classroomEnabled:()=>true});
   await fx.sql`update engine.classes set display_name='합성 평일 TOPIK 4급' where class_id=${fx.cls.class_id}::uuid`;
   const [korea]=await fx.sql`insert into engine.classes(class_key,display_name) values('STUDENTS-KR','합성 한국 기수 2028 봄') returning class_id`;
   const [weekend]=await fx.sql`insert into engine.classes(class_key,display_name) values('STUDENTS-WE','합성 주말 K-드라마 회화') returning class_id`;
@@ -156,6 +162,56 @@ try{
     Object.assign(students,keep);return out;
   });
   check('a card whose class moved out of the chosen branch keeps its own board (Fable F4)',f4.branch==='all'&&f4.board&&f4.card,f4);
+  // ── 주간 안부(2조각): 안부 스위치를 켜고 지어낸 학생 여섯이 학생 경로로 동의 · 답한 뒤 다시 읽는다. 끝나면 끄고 다시 읽어 뒤의 확인을 그대로 둔다 ──
+  careOn=true;
+  const careApi=(s,body)=>api(s.key,s.classId,'/api/learner/care',body===undefined?undefined:{requestId:randomUUID(),...body});
+  const agree=(s,scopes=['checkin'])=>careApi(s,{action:'consent',scopes,textVersion:'care-v1',under18:false,guardianAck:false});
+  const thisWeek=(await careApi(K.간바)).week;
+  const answer=(s,study,money,mind=null)=>careApi(s,{action:'checkin',week:thisWeek,study,money,mind,lang:'mn'});
+  await agree(K.간바);await answer(K.간바,'mid','hard');
+  await agree(K.오유나,['checkin','mind']);await answer(K.오유나,'good','mid','hard');
+  await agree(K.바트);await answer(K.바트,'good','good');
+  await agree(A.나랑);await answer(A.나랑,'mid','mid');
+  // 나랑은 3주 전 주에 한 번 답하고 그 뒤로 답이 없다. 답한 시각은 공유를 켠 뒤 그대로 둔다.
+  await fx.sql`update engine.synk_care_checkins set week=week-21 where learner_id=${A.나랑.id}::uuid`;
+  await agree(W.솔롱고);
+  const reloadCare=async()=>{await root.locator('.st-care-foot [data-st-action="reload"]').click();await page.waitForFunction(()=>!students.loading);};
+  const tileText=i=>flat(root.locator('.st-tile').nth(i)),tileLevel=i=>root.locator('.st-tile').nth(i).evaluate(li=>[...li.classList].find(c=>c.startsWith('st-l-')));
+  const pickCard=async name=>{await root.locator('.st-rail .st-hc',{hasText:name}).click();await root.locator('.st-rail .st-hc[aria-pressed="true"]',{hasText:name}).waitFor();};
+  await reloadCare();
+  check('with check-ins on, tone pills: 전체 10 · 급함 4 · 살핌 1 · 순조 1 · 입국 전 4',await tonePill('전체')==='10'&&await tonePill('급함')==='4'&&await tonePill('살핌')==='1'&&await tonePill('순조')==='1'&&await tonePill('입국 전')==='4',[await tonePill('급함'),await tonePill('살핌'),await tonePill('순조'),await tonePill('입국 전')]);
+  check('나랑, quiet for two weeks, leaves 입국 전 and hangs first as 급함 with 「안부 2주째 없음」',JSON.stringify(await hcName())===JSON.stringify(['나랑','오기','오유나','바트'])&&(await root.locator('.st-rail .st-hc-title').first().textContent())==='안부 2주째 없음'&&await hc.first().evaluate(b=>b.classList.contains('st-t-bad')),await hcName());
+  await pickCard('나랑');
+  const narang=await flat(root.locator('.st-board'));
+  check('나랑: check-in tile 급함 with the weeks and the last week, the reading names 주간 안부, the todo asks to reach out first',await tileLevel(1)==='st-l-bad'&&(await tileText(1)).startsWith('주간 안부 2주 답 없음 · 마지막')&&narang.includes('주간 안부 안부 답이 2주째 없어요.')&&(await flat(root.locator('.st-todo'))).includes('먼저 연락해'),{tile:await tileText(1),narang});
+  await root.locator('.st-more').click();
+  await pickCard('간바');
+  check('간바: card title and tile say 생활비 힘들어요 and the reading quotes the answer without guessing why',(await root.locator('.st-rail .st-hc[aria-pressed="true"] .st-hc-title').textContent())==='생활비 힘들어요'&&await tileLevel(1)==='st-l-warn'&&(await flat(root.locator('.st-read'))).includes('주간 안부 이번 주 안부에서 생활비를 「힘들어요」라고 답했어요.')&&(await flat(root.locator('.st-todo'))).includes('생활비 사정'),await flat(root.locator('.st-board')));
+  // 타일의 큰 글이 좁은 칸에서 두 줄로 꺾이지 않는다(첫 판 「힘들어요」가 「힘들어 / 요」로 꺾였다).
+  // 글자 줄의 윗선을 모아 하나인지 본다(칸 높이는 여백 때문에 잣대가 되지 않는다).
+  const oneLine=()=>root.locator('.st-tile-v').evaluateAll(list=>list.map(el=>{const r=document.createRange();r.selectNodeContents(el);const tops=[...r.getClientRects()].filter(x=>x.width>0).map(x=>x.top);
+    return !tops.length||Math.max(...tops)-Math.min(...tops)<parseFloat(getComputedStyle(el).fontSize)*0.5;}));
+  const ganbaLine=await oneLine();await pickCard('나랑');const narangLine=await oneLine();await pickCard('간바');
+  check('every tile value stays on one line for 간바 and 나랑',ganbaLine.every(Boolean)&&narangLine.every(Boolean),{ganbaLine,narangLine});
+  await capture('care-checkin-1440.png');await writeFile(join(out,'text-care-checkin-1440.txt'),await root.innerText());report.screenshots.push(join(out,'text-care-checkin-1440.txt'));
+  await pickCard('오유나');
+  const yunaCare=await flat(root.locator('.st-board'));
+  check('오유나 (몸과 마음 동의): the reading quotes 몸과 마음 and the todo asks the mentor to listen this week',await tileLevel(1)==='st-l-warn'&&yunaCare.includes('이번 주 안부에서 몸과 마음을 「힘들어요」라고 답했어요.')&&(await flat(root.locator('.st-todo'))).includes('멘토가 따로 만나'),yunaCare);
+  await pickCard('바트');
+  check('바트 answered this week with no 「힘들어요」: tile 괜찮음 「답함 · 이번 주」 and no check-in reading',await tileLevel(1)==='st-l-ok'&&(await tileText(1)).includes('답함')&&(await tileText(1)).includes('이번 주')&&!(await flat(root.locator('.st-read'))).includes('주간 안부'),await tileText(1));
+  await pickCard('솔롱고');const solongo=await tileText(1);await pickCard('볼드');const bold=await tileText(1);
+  check('a consent with no answer yet and no consent stay uncoloured, each in its own words',solongo.includes('아직 답 없음')&&bold.includes('안부 동의 전'),{solongo,bold});
+  check('the steady panel names the 2-week rule and the foot no longer says check-ins wait',(await root.locator('.st-stat-s').textContent()).includes('안부 2주')&&(await root.locator('.st-care-foot').textContent()).includes('시간제 취업은 다음 판에서'));
+  await pickCard('나랑');await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);await fits(390);
+  const narang390=await oneLine();check('at 390 the check-in tile values still stay on one line',narang390.every(Boolean),narang390);
+  await root.locator('.st-tiles-wrap').scrollIntoViewIfNeeded();await capture('care-checkin-390.png');
+  await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(200);
+  // 몸과 마음 동의를 거두면 그 답이 직원 화면에서 바로 사라진다(중앙이 답을 지운다).
+  await careApi(K.오유나,{action:'withdraw',scopes:['mind']});await reloadCare();await pickCard('오유나');
+  check('after 오유나 withdraws 몸과 마음 the board no longer shows that answer',await tileLevel(1)==='st-l-ok'&&!(await flat(root.locator('.st-board'))).includes('몸과 마음'),await flat(root.locator('.st-board')));
+  careOn=false;await reloadCare();
+  if(await root.locator('.st-more[aria-expanded="true"]').count())await root.locator('.st-more').click();
+  check('with the switch off again the check-in tile goes back to waiting for the student app',(await tileText(1)).includes('학생 앱에서 준비 중')&&await tonePill('입국 전')==='5',await tileText(1));
   await root.locator('[data-st-jelly="tone"]>button',{hasText:'입국 전'}).click();
   check('the 입국 전 pill keeps the five pre-entry cards, all white',await root.locator('[data-st-jelly="tone"]>.st-jelly').count()===1&&JSON.stringify(await hcName())===JSON.stringify(['나랑','볼드','솔롱고','아리나'])&&(await root.locator('.st-more').textContent())==='1명 더'&&await root.locator('.st-rail .st-hc:not(.st-t-before)').count()===0,await hcName());
   // 「전체」로 돌아와도 고른 학생(나랑)은 그대로이고, 그 카드가 접힌 줄 밖이면 줄이 펼쳐져 보인다.

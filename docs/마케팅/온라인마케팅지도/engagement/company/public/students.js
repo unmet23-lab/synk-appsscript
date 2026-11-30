@@ -203,11 +203,27 @@ function stDateTile(key,label,daysLeft,soon,urgent,sub){
   const n=daysLeft,level=n<=urgent?'bad':n<=soon?'warn':'ok';
   return {key,level,label,daysLeft:n,value:n>0?`D-${n}`:'만료',sub:n<0?`${-n}일 지남`:n===0?'오늘 만료':n<=urgent?sub.urgent:n<=soon?sub.soon:sub.ok};
 }
-function stSignals(l,alert,rules){
+// 주간 안부(2조각): 중앙 개요가 학생 줄마다 붙인 checkin 칸을 읽는다. 중앙이 안부를 붙이지 않았으면(스위치 꺼짐) checkinWeek가 없다.
+// 급함은 답이 2주 넘게 없을 때(이번 주는 아직 낼 수 있어 세지 않는다), 살핌은 마지막 답에 「힘들어요」가 있을 때다. 한 번도 답하지 않았으면 가르지 않는다.
+const ST_CHECKIN_QUIET=2,ST_CHECKIN_FIELDS=[['study','수업'],['money','생활비'],['mind','몸과 마음']];
+function stCheckinTile(l,week){
+  const base={key:'checkin',label:'주간 안부'},c=l.checkin;
+  if(!week)return {...base,level:'none',value:'—',sub:'학생 앱에서 준비 중',later:true};
+  if(!c||c.consent!==true)return {...base,level:'none',value:'—',sub:c?.consent===false?'안부 동의 전':'안부 기록 없음'};
+  const last=c.last||null,quiet=Number.isInteger(c.quietWeeks)?c.quietWeeks:null,mine=last&&last.week===week;
+  if(!last)return {...base,level:'none',value:'—',sub:'아직 답 없음'};
+  const hard=ST_CHECKIN_FIELDS.filter(([k])=>last[k]==='hard').map(([,label])=>label),when=mine?'이번 주':`${stMd(last.week)} 주`;
+  const tile={...base,quiet,hard,lastWeek:last.week,mine};
+  // 타일의 큰 글은 좁은 칸에 한 줄로 서게 짧게 둔다(「100%」 · 「D-40」과 같은 꼴).
+  if(quiet!==null&&quiet>=ST_CHECKIN_QUIET)return {...tile,level:'bad',value:`${quiet}주`,sub:`답 없음 · 마지막 ${stMd(last.week)} 주`};
+  if(hard.length)return {...tile,level:'warn',value:'힘듦',sub:`${hard.join(' · ')} · ${when}`};
+  return {...tile,level:'ok',value:'답함',sub:when};
+}
+function stSignals(l,alert,rules,week){
   const v=l.stay||{},t=l.topikBest;
   const tiles=[
     stAttendanceTile(l,alert,rules),
-    {key:'checkin',level:'none',label:'주간 안부',value:'—',sub:'학생 앱에서 준비 중',later:true},
+    stCheckinTile(l,week),
     stDateTile('topik',t?`TOPIK ${t.level}급`:'TOPIK',t?t.daysLeft:null,rules.topikSoonDays,ST_TOPIK_URGENT,{none:'유효한 성적 없음',urgent:'곧 만료',soon:'만료까지',ok:'만료까지'}),
     stDateTile('stay','체류 기간',v.stayExpiresOn&&v.expiry?v.expiry.daysLeft:null,rules.staySoonDays,rules.stayUrgentDays,{none:'만료일 없음',urgent:'곧 만료',soon:'연장 신청 열림',ok:'여유 있음'}),
     {key:'work',level:'none',label:'시간제 취업',value:'—',sub:'허가 시간 기록 전',later:true}];
@@ -221,6 +237,7 @@ function stLead(tiles){
 }
 function stLeadTitle(x){
   if(x.key==='attendance')return x.lit&&x.level==='bad'?`결석 ${x.streak}회 연속`:`${x.label} ${x.value}`;
+  if(x.key==='checkin')return x.level==='bad'?`안부 ${x.quiet}주째 없음`:x.hard.length===1?`${x.hard[0]} 힘들어요`:`안부 힘듦 ${x.hard.length}가지`;
   if(x.key==='topik')return x.daysLeft>0?`${x.label} D-${x.daysLeft}`:`${x.label} 만료`;
   return x.daysLeft>0?`체류 만료 D-${x.daysLeft}`:x.daysLeft===0?'체류 오늘 만료':`체류 ${-x.daysLeft}일 지남`;
 }
@@ -234,6 +251,10 @@ function stReading(tiles,l){
       if(x.lit)out.push({tag:'반 출석',level:x.level,text:`수업 결석이 ${x.streak}회 이어졌어요.`});
       if(x.uniWatch)out.push({tag:'대학 출석',level:x.level,text:`대학이 알려 준 출석률이 ${x.uni}%예요.`});
       if((x.classLow||x.classWatch)&&!x.lit)out.push({tag:'반 출석',level:x.level,text:`최근 반 수업 출석이 ${x.classPercent}%예요.`});
+    }else if(x.key==='checkin'){
+      // 학생이 고른 답을 그대로 옮긴다. 까닭이나 상태를 짐작해 붙이지 않는다.
+      if(x.level==='bad')out.push({tag:x.label,level:x.level,text:`안부 답이 ${x.quiet}주째 없어요. 마지막 답은 ${stMd(x.lastWeek)} 주예요.`});
+      else out.push({tag:x.label,level:x.level,text:`${x.mine?'이번 주':`${stMd(x.lastWeek)} 주`} 안부에서 ${x.hard.join(' · ')}${stJosa(x.hard.at(-1),'을','를')} 「힘들어요」라고 답했어요.`});
     }else if(x.key==='topik')out.push({tag:x.label,level:x.level,text:x.daysLeft>0?`${x.label} 만료가 ${x.daysLeft}일 남았어요.`:`${x.label} 성적이 만료됐어요.`});
     else if(x.key==='stay')out.push({tag:x.label,level:x.level,text:x.daysLeft<0?`체류 기간이 ${-x.daysLeft}일 지났어요.`:x.daysLeft===0?'체류 기간이 오늘 끝나요.':x.level==='bad'?`체류 만료가 ${x.daysLeft}일 남았어요.`:`체류 만료가 ${x.daysLeft}일 남아 연장 신청을 할 수 있어요.`});
   }
@@ -242,20 +263,28 @@ function stReading(tiles,l){
 }
 // 다음 할 일: 켜진 신호에서 규칙으로 고른 제안 셋까지. 급한 것부터.
 function stTodo(tiles,l){
-  const out=[],get=key=>tiles.find(x=>x.key===key),a=get('attendance'),s=get('stay'),t=get('topik');
+  const out=[],get=key=>tiles.find(x=>x.key===key),a=get('attendance'),s=get('stay'),t=get('topik'),c=get('checkin');
   if(s.level==='bad')out.push(s.daysLeft<0?'체류 기간이 지났어요. 오늘 학생에게 연락해 출입국 · 외국인청 상담을 함께 확인해 주세요.':'이번 주 안에 체류 연장 신청을 함께 챙겨 주세요.');
   if(a.level==='bad')out.push('이번 주 안에 멘토 면담을 잡아 결석 사정을 들어 보세요.');
   else if(a.level==='warn')out.push('출석이 내려가고 있어요. 다음 면담 때 수업 사정을 물어봐 주세요.');
+  if(c.level==='bad')out.push('이번 주 안에 학생에게 먼저 연락해 지내는 사정을 물어봐 주세요.');
+  // 수업만 힘들다고 했고 출석 제안이 이미 「수업 사정」을 물으면 같은 말을 두 번 하지 않는다.
+  else if(c.level==='warn'){
+    if(c.hard.includes('몸과 마음'))out.push('이번 주 안에 멘토가 따로 만나 이야기를 들어 주세요.');
+    else if(c.hard.includes('생활비'))out.push('다음 면담 때 생활비 사정을 물어봐 주세요.');
+    else if(a.level!=='warn')out.push('다음 면담 때 수업 사정을 물어봐 주세요.');
+  }
   if(t.level==='bad'||t.level==='warn')out.push(t.daysLeft>0?'다음 TOPIK 접수 일정을 학생과 함께 확인해 주세요.':'TOPIK 다시 보기 계획을 학생과 함께 세워 주세요.');
   if(s.level==='warn')out.push('체류 연장 서류를 미리 안내해 주세요.');
   if(!l.stay?.mentorStaffId&&(l.stage==='arrived'||l.stage==='enrolled'))out.push('재학 기록에서 담당 멘토를 정해 주세요.');
   return out.slice(0,3);
 }
-function studentsCareModel(learners,alerts,s){
+function studentsCareModel(learners,alerts,s,week){
   const rules=s.rules,basis=s.basisDate,ko=(a,b)=>String(a||'').localeCompare(String(b||''),'ko');
   const alertOf=new Map(alerts.map(a=>[a.classId+':'+a.learnerId,a]));
+  week=typeof week==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(week)?week:'';
   const people=learners.filter(l=>l.shared).map(l=>{
-    const tiles=stSignals(l,alertOf.get(l.classId+':'+l.id),rules),lead=stLead(tiles),before=l.stage==='academy'||l.stage==='path';
+    const tiles=stSignals(l,alertOf.get(l.classId+':'+l.id),rules,week),lead=stLead(tiles),before=l.stage==='academy'||l.stage==='path';
     const tone=lead?.level==='bad'?'bad':lead?'warn':before?'before':'ok',v=l.stay||{};
     const entered=v.enteredOn&&basis?stDays(v.enteredOn,basis):null;
     let kicker,title;
@@ -289,7 +318,7 @@ function studentsCareModel(learners,alerts,s){
   const watching=count('bad')+count('warn');
   return {count:people.length,watching,watchingWords:stPeople(watching),tones,rows,more:shown.length-visible.length,open,canFold:open&&shown.length>ST_RAIL,shownCount:shown.length,
     stat:{arrived:arrived.length,steady,bars:[['ok',share('ok')],['warn',share('warn')],['bad',share('bad')]]},board,
-    rules:{attendance:rules.attendanceMinimum,watch:rules.attendanceMinimum+ST_WATCH_GAP,stay:rules.staySoonDays,topik:rules.topikSoonDays}};
+    rules:{attendance:rules.attendanceMinimum,watch:rules.attendanceMinimum+ST_WATCH_GAP,stay:rules.staySoonDays,topik:rules.topikSoonDays,quiet:week?ST_CHECKIN_QUIET:null},checkinOn:Boolean(week)};
 }
 function studentsModel(){
   const notice=students.error?{text:students.error,error:true}:students.notice?{text:students.notice,error:false}:null;
@@ -352,7 +381,7 @@ function studentsModel(){
   const scope=branch==='all'?'오늘':branch==='none'?'오늘 지점을 정하지 않은 반은':`오늘 ${branchLabel}${stJosa(branchLabel,'은','는')}`;
   const ending=what=>/[%\d]$/.test(what)?'예요':stJosa(what,'이에요','예요');
   // 밀착 관리는 지점 거르기만 따른다(학생 한 명의 길 거르기는 「출결 · 만료」 판의 것).
-  const care=studentsCareModel(learners,s.alerts.filter(a=>ids.has(a.classId)),s);
+  const care=studentsCareModel(learners,s.alerts.filter(a=>ids.has(a.classId)),s,o.checkinWeek);
   return {phase:'ready',notice,view:students.view,care,ready:{basisDate:s.basisDate,dateLabel:stDateLabel(s.basisDate),assignedClassCount:s.assignedClassCount,loading:students.loading,chips,rules:s.rules,
     // 공결만 찍힌 날도 찍은 것으로 센다. 출석률은 공결을 뺀 셈이고, 모두 공결이면 그렇게 말한다(카본 A5).
     // 챙길 학생 수와 가장 급한 일은 오른쪽 단계 거르기를 따르므로 단계 이름을 함께 말한다(카본 A2).

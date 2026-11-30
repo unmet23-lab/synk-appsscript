@@ -113,7 +113,7 @@ const StudentsView=(()=>{
     const stat=`<div class="st-stat"><p class="st-stat-k">입국한 학생 가운데 순조</p>`
       +(s.arrived?`<p class="st-stat-v"><b>${s.steady}</b>명 <span>/ ${s.arrived}명</span></p><span class="st-stat-bar" role="img" aria-label="순조 ${s.bars[0][1]}%, 살핌 ${s.bars[1][1]}%, 급함 ${s.bars[2][1]}%">${s.bars.filter(b=>b[1]>0).map(([tone,w])=>`<i class="st-t-${tone}" data-st-w="${w}"></i>`).join('')}</span>`
         :'<p class="st-stat-none">아직 입국한 학생이 없어요.</p>')
-      +`<p class="st-stat-s">출석 ${c.rules.watch}% · 체류 ${c.rules.stay}일 · TOPIK ${c.rules.topik}일 신호 기준</p></div>`;
+      +`<p class="st-stat-s">출석 ${c.rules.watch}%${c.rules.quiet?` · 안부 ${c.rules.quiet}주`:''} · 체류 ${c.rules.stay}일 · TOPIK ${c.rules.topik}일 신호 기준</p></div>`;
     const b=c.board;
     const tiles=b?`<section class="st-tiles-wrap" aria-labelledby="st-tiles-t"><h2 class="st-care-h" id="st-tiles-t">${esc(b.name)}의 다섯 신호 <small>카드의 점과 같은 차례</small></h2><ul class="st-tiles">${b.tiles.map(tile).join('')}</ul></section>`:'';
     const rail=c.rows.length?`<div class="st-rails">${c.rows.map(row=>`<ul class="st-rail" role="list">${row.map(hangCard).join('')}</ul>`).join('')}</div>`:'<p class="st-empty">이 알약에 든 학생이 없어요.</p>';
@@ -128,7 +128,7 @@ const StudentsView=(()=>{
         +`<h3 class="st-board-h">신호를 묶어 읽은 내용</h3>${reading}${todo}`
         +`<p class="st-board-note">규칙으로 묶은 글이에요. 진단이 아니에요. 근거는 앞의 신호 이름이고, 학생 사정은 면담으로 확인해 주세요.</p>${edit}</section>`;
     }
-    const foot=`<p class="st-care-foot">${esc(r.dateLabel)} 기준 · 주간 안부와 시간제 취업은 학생 앱이 열리면 채워져요${r.loading?' · 새로 읽는 중':''} <button type="button" class="st-link" data-st-action="reload" data-st-focus="reload">새로 고침</button></p>`
+    const foot=`<p class="st-care-foot">${esc(r.dateLabel)} 기준 · ${c.checkinOn?'시간제 취업은 다음 판에서 채워져요':'주간 안부와 시간제 취업은 학생 앱이 열리면 채워져요'}${r.loading?' · 새로 읽는 중':''} <button type="button" class="st-link" data-st-action="reload" data-st-focus="reload">새로 고침</button></p>`
       +(r.others.off.length?`<p class="st-off">공유를 끈 학생 ${r.others.off.length}명은 기록하지 않아요.</p>`:'');
     // 넓은 화면은 왼쪽(머리 · 순조 판 · 다섯 신호)과 오른쪽(줄 · 알약 · 고른 학생 판) 두 단이다. 좁으면 한 단으로 머리 → 줄 → 알약 → 신호 → 판 → 순조 판 차례로 선다.
     return `<div class="st-care"><div class="st-care-l">${head}${stat}${tiles}</div><div class="st-care-r"><div class="st-care-rail">${rail}${more}</div><div class="st-care-pills">${tones}</div><div class="st-care-board">${board}${foot}</div></div></div>`;
