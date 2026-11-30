@@ -647,12 +647,12 @@ test('v2r GA9 · 원문 문장 자르기: 마침표는 뒤가 빈칸이나 글 �
   // 문장은 자르지 않는다. 상한(SENTENCE_MAX)을 넘는 조각만 자른다. 그래서 상한보다 긴 문장을 지어낸다(v2r5)
   const long=unit.repeat(20)+'지역 업체와 납품 계약을 협의하고 '+unit.repeat(20)+'다음 달에도 이어 갑니다.';
   assert.ok(long.length>cp.SENTENCE_MAX+200);
-  const words=new Set([...long.split(' '),cp.CUT_MARK]);
+  const words=new Set([...long.split(' '),cp.CUT_HEAD,cp.CUT_TAIL]);
   for(const q of ['지역 업체와 납품 계약을 협의하고','업체와 납품 계약을','계약을 협의하고 2025년']){
     const t=cp.sourceSentences({cites:[C('body.0',1,q)]},{paragraphs:[{text:long,level:null}],files:[]})[0].text;
-    assert.ok(t.length<=cp.SENTENCE_MAX+4&&t.length>=cp.SENTENCE_MAX-80&&t.includes(q),q+' → '+t.length);
+    assert.ok(t.length<=cp.SENTENCE_MAX+16&&t.length>=cp.SENTENCE_MAX-80&&t.includes(q),q+' → '+t.length);
     // 자른 끝에는 표시가 달린다
-    assert.ok(t.startsWith(cp.CUT_MARK+' ')&&t.endsWith(' '+cp.CUT_MARK),t.slice(0,20)+' / '+t.slice(-20));
+    assert.ok(t.startsWith(cp.CUT_HEAD+' ')&&t.endsWith(' '+cp.CUT_TAIL),t.slice(0,20)+' / '+t.slice(-20));
     // 자른 끝은 낱말의 처음과 끝이다. 글의 낱말 하나하나가 원문의 낱말이다(「5년」, 「400개를」 같은 조각이 없다)
     assert.deepEqual(t.split(' ').filter(w=>!words.has(w)),[],t);
   }
@@ -875,7 +875,21 @@ test('v2r3 GA6: 원문 문장은 영문 문장 끝에서 멈춘다. 머리글자
   const huge='Dalbit Kitchen, after '+'a long review with the regional partners and '.repeat(30)+'signed the contract and '+'kept the same terms for the following seasons and '.repeat(30)+'closed.';
   const cut2=cp.sourceSentences({cites:[C('head',1,'signed the contract')]},{paragraphs:[{text:huge,level:null}],files:[]})[0].text;
   const after=cut2.length-(cut2.indexOf('signed the contract')+'signed the contract'.length);
-  assert.ok(cut2.startsWith(cp.CUT_MARK+' ')&&cut2.endsWith(' '+cp.CUT_MARK)&&cut2.length<=cp.SENTENCE_MAX+4&&after<=cp.SENTENCE_TAIL+2,'자른 글: '+cut2.length+' / 뒤 '+after);
+  assert.ok(cut2.startsWith(cp.CUT_HEAD+' ')&&cut2.endsWith(' '+cp.CUT_TAIL)&&cut2.length<=cp.SENTENCE_MAX+16&&after<=cp.SENTENCE_TAIL+8,'자른 글: '+cut2.length+' / 뒤 '+after);
+  // v2r6 GA1: 원문의 말줄임표는 그대로 건네고 자른 표시를 달지 않는다. 표시는 원문에 나올 수 없는 낱말이다
+  const dots=cp.sourceSentences({cites:[C('head',1,'납품 계약을 체결했습니다')]},{paragraphs:[{text:'달빛찬방은 납품 계약을 체결했습니다 …',level:null}],files:[]})[0].text;
+  // 본체는 원문의 말줄임표를 점 셋으로 접어 읽는다
+  assert.ok(/(?:\.\.\.|…)$/.test(dots)&&!dots.includes(cp.CUT_HEAD)&&!dots.includes(cp.CUT_TAIL),dots);
+  assert.ok(!/[…]/.test(cp.CUT_HEAD+cp.CUT_TAIL));
+  // v2r6 GA3: 빈칸만 잘린 끝에는 표시를 달지 않는다. 문장 사이 빈칸 한 칸이 잘린 온전한 둘째 문장이다
+  const exact='Our team '+'kept the same terms for the following seasons and '.repeat(19)+'then signed the contract with Namu Works today.';
+  const second=exact.padEnd(cp.SENTENCE_MAX,'!').slice(0,cp.SENTENCE_MAX-1)+'.';
+  const two=cp.sourceSentences({cites:[C('head',1,'signed the contract with Namu Works')]},{paragraphs:[{text:'The pilot ended. '+second,level:null}],files:[]})[0].text;
+  assert.ok(!two.startsWith(cp.CUT_HEAD),'온전한 문장에는 앞 표시가 없다: '+two.slice(0,30));
+  // v2r6 GA2: 인용이 조각의 처음에 있으면 앞에 줄 글이 없어 뒤가 SENTENCE_TAIL자보다 길게 실린다. 상한은 넘지 않는다
+  const head='signed the contract'+' and the rollout went ahead'.repeat(60)+'.';
+  const first=cp.sourceSentences({cites:[C('head',1,'signed the contract')]},{paragraphs:[{text:head,level:null}],files:[]})[0].text;
+  assert.ok(first.startsWith('signed the contract')&&first.endsWith(' '+cp.CUT_TAIL)&&first.length<=cp.SENTENCE_MAX+16&&first.length>cp.SENTENCE_TAIL+100,'앞에서 시작하고 뒤만 잘린다: '+first.length);
   // 영문 낱말 뒤 마침표의 뒤가 소문자나 숫자면 넘는다. 글 끝이면 끝이다
   const one=text=>cp.sourceSentences({cites:[C('head',1,'pilot')]},{paragraphs:[{text,level:null}],files:[]})[0].text;
   assert.deepEqual([one('The pilot ran approx. two weeks.'),one('The pilot ended. 3 stores joined.'),one('The pilot ended.')],

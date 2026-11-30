@@ -548,9 +548,12 @@ function saidHit(said,n,quote){
    잘라 건넨 문단(limit)도 조각 전체에서 읽는다. 자료 인용은 그 자료 줄, 손님 말 인용은 그 말이다.
    문장은 자르지 않고 건넨다. 상한(SENTENCE_MAX)은 마침표 없는 긴 조각을 막는 안전판이다. 보통 문장은 닿지 않는다.
    240자에서 자르던 앞 판은 자르는 자리를 어떻게 잡아도 앞의 주어와 부정이나 뒤의 서술어를 잃었다(GPT 다시 검수 다섯째 v2r5 GA1 · GA2 · GA4).
-   상한을 넘으면 인용 뒤를 SENTENCE_TAIL자까지 남기고 나머지를 앞에 주며 빈칸에 맞춰 자른다. 자른 끝에는 「…」를 단다.
-   뜻 확인 지시문이 그 표시를 잘린 글로 읽는다. 자리를 못 찾은 인용은 건너뛴다 */
-const SENTENCE_MAX=1000,SENTENCE_TAIL=300,CUT_MARK='…';
+   상한을 넘으면 인용 뒤를 SENTENCE_TAIL자까지 남기고 나머지를 앞에 주며 빈칸에 맞춰 자른다. 앞에 줄 글이 모자라면 남는 자리는 뒤에 준다.
+   그래서 인용이 조각의 처음에 있으면 뒤가 SENTENCE_TAIL자보다 길게 실린다(GPT 다시 검수 여섯째 v2r6 GA2).
+   글이 잘린 끝에는 표시(CUT_HEAD · CUT_TAIL)를 단다. 뜻 확인 지시문이 그 표시를 잘린 글로 읽는다.
+   표시는 원문에 나올 수 없는 낱말이다. 말줄임표(…)는 원문에도 있어 온전한 글을 잘린 글로 읽게 했다(v2r6 GA1).
+   자리를 못 찾은 인용은 건너뛴다 */
+const SENTENCE_MAX=1000,SENTENCE_TAIL=300,CUT_HEAD='〔앞잘림〕',CUT_TAIL='〔뒤잘림〕';
 // 마침표가 문장 끝일 수 있는 앞 글자: 한글, 닫는 괄호 · 따옴표
 const SENTENCE_DOT=/[가-힣)\]」』"'”’]/;
 const LATIN=/[A-Za-z]/;
@@ -603,8 +606,10 @@ function sourceSentences(page,{paragraphs=[],files=[],allowed=null,said=null}={}
       a=x;b=y;
     }
     const core=s.slice(a,b).trim();
-    // 자른 끝에는 표시를 단다. 잘린 쪽에 주어나 부정이 있을 수 있다는 것을 뜻 확인이 알게 한다
-    const text=core?(a>a0?CUT_MARK+' ':'')+core+(b<b0?' '+CUT_MARK:''):'';
+    // 글이 잘린 끝에만 표시를 단다. 잘린 쪽에 주어나 부정이 있을 수 있다는 것을 뜻 확인이 알게 한다.
+    // 빈칸만 잘렸으면 달지 않는다. 문장 사이의 빈칸 한 칸이 잘린 온전한 문장에 표시가 붙었다(v2r6 GA3)
+    const lostHead=s.slice(a0,a).trim().length>0,lostTail=s.slice(b,b0).trim().length>0;
+    const text=core?(lostHead?CUT_HEAD+' ':'')+core+(lostTail?' '+CUT_TAIL:''):'';
     if(text)out.push({field:c.field,text});
   }
   return out;
@@ -959,5 +964,5 @@ function reviseSchema({use='summary',calc=false,part=null}={}){
   return {type:'object',additionalProperties:false,required:['reply','pages'],properties:{reply:{type:'string',maxLength:REPLY},pages:{type:'array',minItems:0,maxItems:submit?1:PARTS.length,items:page}}};
 }
 
-module.exports={SENTENCE_MAX,SENTENCE_TAIL,CUT_MARK,REPLY,SAID,checkRevise,replyOk,reviseFiles,revisePrompt,reviseSchema,PARTS,BRIEF,BRIEF_NAME,BRIEF_LABELS,statusCols,doneIn,FUTURE_FORM,LIMIT,OPS,submitBody,usableData,fieldsFor,answerFields,unfoldPage,foldPage,schemaFor,submitPages,batches,composePrompt,
+module.exports={SENTENCE_MAX,SENTENCE_TAIL,CUT_HEAD,CUT_TAIL,REPLY,SAID,checkRevise,replyOk,reviseFiles,revisePrompt,reviseSchema,PARTS,BRIEF,BRIEF_NAME,BRIEF_LABELS,statusCols,doneIn,FUTURE_FORM,LIMIT,OPS,submitBody,usableData,fieldsFor,answerFields,unfoldPage,foldPage,schemaFor,submitPages,batches,composePrompt,
   checkPage,checkSummary,checkSubmit,checkBrief,fieldRules,pageJson,tokens,tkey,fits,hasNumber,unreadable,calcOk,canon,sourceSentences};

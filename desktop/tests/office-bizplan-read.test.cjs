@@ -974,7 +974,7 @@ test('뜻 확인 · 원문 문장(설계 검토 5): 인용을 조각 안에서 �
   const mid=at('body.0');
   // 문장은 자르지 않는다. 240자에서 자르던 앞 판은 앞의 주어나 뒤의 서술어를 잃었다(GPT 다시 검수 다섯째 v2r5 GA1 · GA2 · GA4)
   assert.equal(mid,long,'긴 문장도 그대로 건넨다');
-  assert.match(rd.meaningPrompt({asks:[],raw:[],now:[],ctx:{paragraphs:P,files:[],allowedOf:()=>null}}),/「…」로 시작하거나 끝나면 잘린 글이다/);
+  assert.match(rd.meaningPrompt({asks:[],raw:[],now:[],ctx:{paragraphs:P,files:[],allowedOf:()=>null}}),/「〔앞잘림〕」으로 시작하거나 「〔뒤잘림〕」으로 끝나면 본체가 길어서 자른 글이다.*말줄임표\(…\)는 자른 표시가 아니다/);
   assert.equal(at('body.1'),'출시를 완료하지 못했습니다.','잘라 건넨 문단의 꼬리도 읽는다');
   assert.equal(at('body.2'),'둘째 줄에서 지역 업체와 납품 계약을 협의합니다','줄바꿈은 문장 끝이다');
   assert.equal(at('nums.0'),'2026년 · 3행: 지역 업체 | 납품 협의 중 | 12곳','자료 인용은 그 줄이다');
