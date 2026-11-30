@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 254,
+  "expectedCount": 255,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2035,6 +2035,14 @@
       "file": "tests/사이트방문재집계.test.js",
       "name": "구판이 하드링크 경쟁 직후 끝나 표시가 사라지면 빈 자리를 다시 선점한다",
       "group": "사이트 방문 재집계의 Windows 실행 표시",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S255",
+      "file": "desktop/tests/platform-tray-memory.test.cjs",
+      "name": "pinned Windows card methods borrow the open handle and preserve the tray callable",
+      "group": "솔리오 카드 파일의 Windows 로컬 판별",
       "route": "windows",
       "profile": "default"
     }

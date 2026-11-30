@@ -25,6 +25,11 @@ test('돈장부 CLI가 비공개 명세와 영수증의 차액을 보고서에�
   for (const 파일 of ['돈장부.js', 'lib/돈장부카드보고.js', 'lib/카드거래대조.js', 'lib/카드자료읽기.js', 'lib/카드자료읽기.py', 'lib/backup-primitives.cjs']) {
     fs.copyFileSync(path.join(__dirname, '../tools', 파일), path.join(시험도구, 파일));
   }
+  const 공용엔진 = path.join(시험앱, 'desktop', 'src');
+  fs.mkdirSync(공용엔진, { recursive: true });
+  for (const 파일 of ['card-currency.cjs', 'card-reconcile.cjs']) {
+    fs.copyFileSync(path.join(__dirname, '../desktop/src', 파일), path.join(공용엔진, 파일));
+  }
   const 장부폴더 = path.join(시험앱, 'docs', '_ops');
   fs.mkdirSync(장부폴더, { recursive: true });
   fs.writeFileSync(path.join(장부폴더, '돈장부.json'), JSON.stringify({ '걸린 것': [] }));

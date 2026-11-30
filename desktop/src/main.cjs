@@ -55,6 +55,7 @@ const {solioTopic,debugSwitch,SOLIO_SCHEME}=require('./solio-launch.cjs');
 const {createPcProfile}=require('./pc-profile.cjs');
 const {createMacApplicationLocationGate}=require('./mac-application-location.cjs');
 const {createAiSubscriptions}=require('./ai-subscriptions.cjs');
+const {createCardReconciliation}=require('./card-reconciliation-service.cjs');
 const {createEstimateWindow}=require('./estimate-window.cjs');
 const {createLocalServerGate}=require('./local-server-owner.cjs');
 const {createOffice,loadOfficeModel}=require('./office.cjs');
@@ -115,7 +116,7 @@ const ARRIVE_SCENE_MS=4130;
 let waitingForFirstWindow=false,openBeforeStartupGate=false;
 let startupGate,startupWindow,updateRecovery,suiteStore,suitePublisher,suiteDeviceId=null,pendingDesktopAction,mainInitialized=false,mainWindowReady=false,quittingRequested=false;
 let companyEntry,companyPartitions,companyDestinations;
-let estimateWindow;
+let estimateWindow,cardReconciliation,cardContents;
 let startupAllowed=runtime.clientId!=='platform'||!packaged||smoke;
 let appLocationReady=process.platform!=='darwin'||!packaged||smoke;
 const appLocation=createMacApplicationLocationGate({app,dialog,platform:process.platform,packaged,smoke,productName:current.productName});
@@ -123,7 +124,7 @@ const suiteBindingKey=authConfig?suiteKey(authConfig,runtime.mode):null;
 // Workspace 로그인의 Suite 따라가기를 500ms 틈 없이 지금 플랫폼 기록에 묶는다. 묶지 않으면 계정을 바꾼 직후 새 계정의 뷰가 앞 계정의 로그인 상태와 계정 정보를 받는다(4단계 설계 검토 R2).
 // 따라가기를 아직 만들지 않았거나 닫은 뒤에 불려도 다음 따라가기가 다시 본다
 function followWorkspaceNow(){try{void workspaceFollower?.refresh();}catch{}}
-function publishAuthState(state){chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));solioBackupSweep();pcProfileWarm();scheduleHiddenAuthRetry(state);void syncTrayApps();if(window&&!window.isDestroyed()&&trustedEntry(window.webContents.getURL(),entry,runtime.clientId))window.webContents.send('synk:auth-changed',state);}
+function publishAuthState(state){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));solioBackupSweep();pcProfileWarm();scheduleHiddenAuthRetry(state);void syncTrayApps();if(window&&!window.isDestroyed()&&trustedEntry(window.webContents.getURL(),entry,runtime.clientId))window.webContents.send('synk:auth-changed',state);}
 // 설치 생명주기는 창 밖에서 만든다. 숨은 시작의 트레이 메뉴도 설치 여부를 본다(PC 0.5.0 설계 1.5)
 function ensureInstallations(){
   if(installations)return installations;
@@ -244,6 +245,20 @@ const pulseAccountGeneration=()=>suitePublisher&&!suitePublisher.available()?nul
 function estimateBinding(){
   const state=accountStatus(),generation=pulseAccountGeneration();
   return state?.signedIn===true&&state.account?.synk_user_id&&generation ? {owner:state.account.synk_user_id,generation} : null;
+}
+function cardRequest(action,owner,role,isCurrent){
+  if(runtime.clientId!=='platform'||smoke||entry!==PLATFORM_ENTRY)return {ok:false,code:'LAUNCHER_ONLY'};
+  if(cardContents!==window.webContents){cardReconciliation?.discard();cardContents=window.webContents;}
+  cardReconciliation??=createCardReconciliation({
+    getBinding:estimateBinding,
+    getRenewingBinding:()=>({owner:renewingAccount(),generation:pulseAccountGeneration()}),
+    pick:kind=>dialog.showOpenDialog(window,{
+      properties:['openFile','multiSelections'],
+      title:kind==='statement'?'카드 명세 선택':'업체 영수증 선택',
+      filters:[kind==='statement'?{name:'카드 명세',extensions:['csv','xlsx']}:{name:'업체 영수증',extensions:['csv']}]
+    })
+  });
+  return cardReconciliation.request(action,owner,role,isCurrent);
 }
 function openEstimate(){
   if(runtime.clientId!=='platform'||smoke||!estimateBinding())return {ok:false,code:'SIGN_IN_REQUIRED'};
@@ -936,6 +951,15 @@ function createWindow(){
   // 창을 보이고 화면을 PULSE로 데려간다. 트레이를 끈 사람의 창 닫기도 같다(설계 검토 R10). 다시 끝낼 때는 setImmediate로 미룬다
   if(isPlatform&&pulseView)pulseView.installCloseGate(window,{quitting:()=>quittingRequested,quit:()=>setImmediate(()=>app.quit()),onKept:()=>{if(quittingRequested){quittingRequested=false;platformTray?.cancelQuit();startupWindow?.cancelQuit();platformUpdate?.cancelInstall();startupGate?.cancelInstall();}if(!window||window.isDestroyed())return;if(window.isMinimized())window.restore();window.show();window.focus();sendDesktop('synk:pulse-view-event',{type:'reveal'});}});
   // 화면 공유를 묻는 동안 창이 숨거나 플랫폼 화면이 새 문서를 실으면 그 물음은 거절로 끝낸다(4단계 설계 4.2, 검토 R20)
+  if(isPlatform){
+    const forgetCardFiles=()=>{if(cardContents===contents){cardReconciliation?.discard();cardContents=null;}};
+    window.once('closed',forgetCardFiles);
+    contents.once('destroyed',forgetCardFiles);
+    contents.on('render-process-gone',forgetCardFiles);
+    contents.on('did-start-navigation',(details,_url,isInPlace,isMainFrame)=>{
+      if((details?.isMainFrame??isMainFrame)===true&&(details?.isSameDocument??isInPlace)!==true)forgetCardFiles();
+    });
+  }
   if(isPlatform){window.on('hide',()=>shareAsk?.finish(null));window.on('minimize',()=>shareAsk?.finish(null));contents.on('did-start-navigation',(details,_url,isInPlace,isMainFrame)=>{const main=details?.isMainFrame??isMainFrame,same=details?.isSameDocument??isInPlace;if(main===true&&same!==true)shareAsk?.finish(null);});}
   // Workspace 자리에도 같은 문을 단다. PULSE 문이 막고 자기 공간을 닫은 뒤 close()를 다시 부르면 이 문의 차례다(4단계 구현 설계 3.1)
   if(isPlatform&&workspaceView)workspaceView.installCloseGate(window,{quitting:()=>quittingRequested,quit:()=>setImmediate(()=>app.quit()),onKept:()=>{if(quittingRequested){quittingRequested=false;platformTray?.cancelQuit();startupWindow?.cancelQuit();platformUpdate?.cancelInstall();startupGate?.cancelInstall();}if(!window||window.isDestroyed())return;if(window.isMinimized())window.restore();window.show();window.focus();sendDesktop('synk:workspace-view-event',{type:'reveal'});}});
@@ -1043,6 +1067,10 @@ function createWindow(){
     'synk:company-entry-cancel':input=>isPlatform&&!smoke&&companyEntry&&companyDestinations?requireSuite(()=>Promise.resolve(cancelCompanyEntry(input))).then(result=>result?.code==='SUITE_UNAVAILABLE'?null:result??null):null,
     'synk:company-entry-destinations':input=>{const asking=platformSender();return companyEntryCall(()=>companyDestinations.resolve(input,{isCurrentSender:asking}),input,'TEMPORARY_UNAVAILABLE');},
     'synk:company-entry-open-destination':input=>{const asking=platformSender();return companyEntryCall(()=>companyDestinations.open(input,{isCurrentSender:asking}),input,'HANDOFF_UNAVAILABLE');},
+    'synk:card-reconciliation-status':owner=>cardRequest('status',owner,null,platformSender()),
+    'synk:card-reconciliation-select':(role,owner)=>cardRequest('select',owner,role,platformSender()),
+    'synk:card-reconciliation-compare':owner=>cardRequest('compare',owner,null,platformSender()),
+    'synk:card-reconciliation-clear':owner=>cardRequest('clear',owner,null,platformSender()),
     'synk:subscriptions-snapshot':options=>subscriptionCall(s=>s.snapshot({refreshTools:options?.refreshTools===true})),
     'synk:subscriptions-check':ids=>subscriptionCall(s=>s.check(Array.isArray(ids)?{ids:ids.filter(id=>typeof id==='string')}:{})),
     'synk:subscriptions-use-existing':service=>subscriptionCall(s=>s.useExisting(service)),

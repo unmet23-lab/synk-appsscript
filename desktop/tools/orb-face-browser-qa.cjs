@@ -14,7 +14,8 @@ if(!process.versions.electron){
   fs.mkdirSync(out,{recursive:true});
   const runs=[];
   // 한 판(mode)의 한도는 20분이다. main은 차례가 늘어 10분을 넘겼다(계정 건강 19번을 더한 11-20)
-  for(const mode of ['main','nowebgl','nocanvas']){
+  const modes=/^card(?:-before)?$/.test(process.env.ORB_QA_ONLY||'')?['main']:['main','nowebgl','nocanvas'];
+  for(const mode of modes){
     const profile=fs.mkdtempSync(path.join(os.tmpdir(),PREFIX));
     try{
       const run=spawnSync(require('electron'),[__filename,'--profile='+profile,'--out='+out,'--mode='+mode],{cwd:root,encoding:'utf8',windowsHide:true,timeout:1200000});
@@ -73,11 +74,13 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
-    async function open({width=1440,height=900,partition}={}){
+    async function open({width=1440,height=900,partition,cards=false}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});ses.protocol.handle('synk-desktop',createNativeContent({appRoot:root}));}
-      const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:mode==='nowebgl'?['--orb-qa-no-webgl']:mode==='nocanvas'?['--orb-qa-no-canvas']:[]}});
+      const args=mode==='nowebgl'?['--orb-qa-no-webgl']:mode==='nocanvas'?['--orb-qa-no-canvas']:[];
+      if(cards)args.push('--orb-qa-cards');
+      const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
       win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
       win.webContents.on('console-message',details=>{if(details.level==='error')consoleErrors.push(String(details.message).slice(0,300));});
       win.webContents.on('render-process-gone',(_e,details)=>{consoleErrors.push('render-process-gone '+details.reason);});
@@ -157,6 +160,11 @@ if(!process.versions.electron){
         const a=await until(w,s=>s.mode==='app'&&s.ui==='app');check('2D fallback reaches Solio',a.ok,a.state);await capture(w,'2d-solio');
         w.win.destroy();
       }else{
+        if(ONLY.includes('card')||ONLY.includes('card-before')){
+          await require('./card-reconciliation-browser-check.cjs')({
+            open,boot,until,wait,capture,check,profile,out,signedIn,subsRich,owner:ACCOUNT,before:ONLY.includes('card-before')
+          });
+        }
         // 1. 처음 켬(로그아웃)
         if(only('estimate')&&mode==='main'){
           const w=await open();

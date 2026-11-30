@@ -105,4 +105,4 @@ function createTrayMemoryReclaimer({getWindows, getMetrics, busy, reportError, l
   return {schedule, cancel};
 }
 
-module.exports = {createTrayMemoryReclaimer};
+module.exports = {createTrayMemoryReclaimer, loadNative};

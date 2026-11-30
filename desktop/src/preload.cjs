@@ -173,6 +173,12 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   cancelCompanyEntry:input=>{const value=companyEntryIds(input);return value?ipcRenderer.invoke('synk:company-entry-cancel',value):Promise.resolve(null);},
   resolveCompanyEntryDestinations:input=>{const value=companyEntryIds(input);return value?ipcRenderer.invoke('synk:company-entry-destinations',value):companyInvalid(input);},
   openAssignedCompanyDestination:input=>{const value=companyDestination(input);return value?ipcRenderer.invoke('synk:company-entry-open-destination',value):companyInvalid(input);},
+  cardReconciliation:Object.freeze({
+    status:owner=>ipcRenderer.invoke('synk:card-reconciliation-status',owner),
+    select:(role,owner)=>['statement','receipt'].includes(role)?ipcRenderer.invoke('synk:card-reconciliation-select',role,owner):Promise.resolve({ok:false,code:'INVALID_INPUT'}),
+    compare:owner=>ipcRenderer.invoke('synk:card-reconciliation-compare',owner),
+    clear:owner=>ipcRenderer.invoke('synk:card-reconciliation-clear',owner)
+  }),
   subscriptions:Object.freeze({
     snapshot:(options={})=>ipcRenderer.invoke('synk:subscriptions-snapshot',{refreshTools:options?.refreshTools===true}),
     check:(ids)=>ipcRenderer.invoke('synk:subscriptions-check',Array.isArray(ids)?ids.filter(id=>typeof id==='string').slice(0,200).map(id=>id.slice(0,80)):null),

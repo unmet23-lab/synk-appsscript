@@ -157,3 +157,22 @@ test('the shipped Windows module rejects invalid requests and can cancel an empt
   for(const input of ['',{},'x'.repeat(8193)])assert.equal(run(input),3);
   assert.equal(run('cancel'),0);assert.equal(run('next'),2);assert.equal(run('cancel'),0);
 });
+
+test('pinned Windows card methods borrow the open handle and preserve the tray callable', {skip:process.platform !== 'win32'}, () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const {loadNative} = require('../src/platform-tray-memory.cjs');
+  const native = loadNative();
+  assert.equal(typeof native,'function');
+  assert.equal(native('cancel'),0);
+  const root = path.win32.parse(__filename).root;
+  assert.ok([2,3,5,6].includes(native.cardDriveType(root)));
+  assert.equal(native.cardDriveType('no drive'),0);
+  const fd = fs.openSync(__filename,'r');
+  try {
+    assert.equal(native.cardLocalFile(fd),1);
+    assert.equal(fs.readSync(fd,Buffer.alloc(1),0,1,0),1);
+  } finally { fs.closeSync(fd); }
+  assert.equal(native.cardLocalFile(fd),0);
+  for (const invalid of [-1,NaN,Infinity,2147483647,4294967296,'7',0.25]) assert.equal(native.cardLocalFile(invalid),0);
+});

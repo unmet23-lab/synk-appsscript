@@ -1,4 +1,5 @@
 mod node_api;
+mod volume;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::OsString;

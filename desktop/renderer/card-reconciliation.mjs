@@ -1,0 +1,243 @@
+const PAGE_SIZE = 12;
+const COUNT_KEYS = ['statementFiles', 'receiptFiles', 'statementRows', 'receiptRows', 'pending', 'invalid'];
+const ERRORS = {
+  CARD_INVALID_ROWS: '유효하지 않은 행이 있어 처리하지 못했습니다.',
+  CARD_FORMAT: '파일 형식이 맞지 않습니다. 신한 이용내역 XLSX인지, CSV 머리줄(첫 줄 항목 이름)과 열 형식이 맞는지 형식 도움에서 확인하세요.',
+  CARD_READ: '선택한 파일을 읽지 못했습니다.',
+  CARD_LOCAL_UNAVAILABLE: '이 PC에서는 로컬 카드 파일 확인 기능을 사용할 수 없습니다.',
+  CARD_LIMIT: '처리 가능한 용량 또는 행 한도(최대 2만 행)를 초과했습니다.',
+  CARD_TIMEOUT: '처리 시간이 초과되었습니다. 잠시 후 다시 시도하세요.',
+  CARD_BUSY: '이미 다른 대조 작업이 진행 중입니다.',
+  SIGN_IN_REQUIRED: '로그인이 필요합니다.',
+  AUTH_RENEWING: '같은 회원의 로그인 갱신을 확인 중입니다. 기존 대조 자료는 유지되니 잠시 후 다시 시도하세요.',
+  AUTH_CHANGED: '로그인 회원이 변경되어 이전 작업을 중단했습니다.',
+  INVALID_INPUT: '요청 입력값을 확인하세요.',
+};
+
+const countOf = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
+const fmtMoney = (v, cur) => {
+  if (v === null || v === undefined) return '미확인';
+  if (typeof v !== 'number' || !Number.isFinite(v)) return String(v);
+  return !cur || cur === 'KRW' ? `${v.toLocaleString('ko-KR')}원` : `${v.toLocaleString('ko-KR')} ${cur}`;
+};
+
+const koText = (v) => (typeof v === 'string' && /[가-힣]/.test(v) ? v.trim() : '');
+
+function chargeCandidateGuide(ambiguous, candidate, receipt) {
+  if (ambiguous) {
+    return "여러 후보가 있거나 거래를 특정할 수 없을 때는 각 원자료에 있는 거래별 고유 주문번호로 어느 한 거래인지 구별할 수 있어야 하며, 주문번호가 없으면 후보로 남습니다.";
+  }
+  if (typeof candidate !== "number" || !Number.isFinite(candidate) || typeof receipt !== "number" || !Number.isFinite(receipt)) {
+    return "";
+  }
+  if (candidate !== receipt) {
+    return "카드 후보와 영수증 금액이 서로 다르므로, 같은 주문번호가 양쪽 원본에 있고 같은 한 거래로 좁혀졌을 때만 차액을 확인할 수 있습니다.";
+  }
+  return "금액이 같은 단일 후보라도 양쪽 원자료의 실제 주문번호를 확인하거나, 가맹점·통화·금액과 실제 거래 날짜·시각까지 같아야 한 건을 연결할 수 있습니다.";
+}
+
+function formatItem(it) {
+  const cur = it.currency || '';
+  const st = koText(it.status);
+  const head = [it.label || it.merchant || '미상', it.date || '미확인'].join(' · ');
+  const parts = [
+    `카드 청구 ${fmtMoney(it.chargeAmount, cur)}`,
+    `영수증 ${fmtMoney(it.receiptAmount, cur)}`,
+    `차액 ${fmtMoney(it.receiptDifference, cur)}`,
+  ];
+  if (it.candidateChargeAmount != null) parts.push(`청구 후보 ${fmtMoney(it.candidateChargeAmount, cur)}`);
+  const candDiff = it.candidateReceiptDifference ?? it.candidateChargeDifference ?? it.estimatedReceiptDifference ?? it.estimatedDifference;
+  if (candDiff != null) parts.push(`추정 차액 ${fmtMoney(candDiff, cur)}`);
+  const rs = koText(it.refundStatus);
+  if (rs && rs !== '대상 아님') parts.push(`환불 상태 ${rs}`);
+  if (it.refundExpected != null && (rs !== '대상 아님' || it.refundExpected !== 0)) parts.push(`환불 통보액 ${fmtMoney(it.refundExpected, cur)}`);
+  if (it.refundAmount != null && (rs !== '대상 아님' || it.refundAmount !== 0)) parts.push(`명세 확인액 ${fmtMoney(it.refundAmount, cur)}`);
+  const issues = [...new Set((Array.isArray(it.issues) ? it.issues : []).map(koText).filter(Boolean))];
+  if (issues.length) parts.push(issues.join(', '));
+  const ambiguous = issues.includes('카드 청구를 한 거래로 특정할 수 없음') || issues.includes('영수증을 한 거래로 특정할 수 없음');
+  const guide = chargeCandidateGuide(ambiguous, it.candidateChargeAmount, it.receiptAmount);
+  if (guide) parts.push(guide);
+  return `${st ? `[${st}] ` : ''}${head} — ${parts.join(' · ')}`;
+}
+
+function formatEntry(e, label) {
+  const src = e.source === 'statement' ? '명세' : e.source === 'receipt' ? '영수증' : koText(e.source);
+  const kind = e.kind === 'refund' ? '환불' : e.kind === 'charge' ? '청구' : koText(e.kind);
+  const badge = [label, src, e.candidateOnly ? '후보만' : '', e.uncertain ? '모호·미확인' : ''].filter(Boolean).join('·');
+  return `[${badge}] ${[e.label || e.merchant || '미상', e.date].filter(Boolean).join(' · ')} — ${kind ? `${kind} ` : ''}${fmtMoney(e.amount, e.currency)}`;
+}
+
+function pageRows(r, page) {
+  const groups = [[r.items, formatItem], [r.unmatchedEntries, (e) => formatEntry(e, '미대조')]]
+    .filter(([a]) => Array.isArray(a) && a.length > 0 && typeof a[0] === 'object' && a[0] !== null);
+  const total = groups.reduce((n, [a]) => n + a.length, 0);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const cur = Math.min(Math.max(0, page), pages - 1);
+  const rows = [];
+  let offset = 0;
+  for (const [arr, fmt] of groups) {
+    for (let i = Math.max(0, cur * PAGE_SIZE - offset), end = Math.min(arr.length, (cur + 1) * PAGE_SIZE - offset); i < end; i += 1) rows.push(fmt(arr[i]));
+    offset += arr.length;
+  }
+  return { total, pages, cur, rows };
+}
+
+export function createCardReconciliationView({ getOwner, changed, getBridge = () => globalThis.synkDesktop?.cardReconciliation } = {}) {
+  let state = { owner: null, open: false, help: false, page: 0, pending: false, live: '', data: null };
+  let sessionGen = 0;
+  let reqSeq = 0;
+  let appliedSeq = 0;
+  let mutationSeq = 0;
+  let doneSeq = 0;
+  let activeOps = 0;
+  const readOwner = () => { const v = getOwner?.(); return v === undefined || v === null || v === '' ? null : v; };
+  const readBridge = () => { const b = getBridge?.(); return b && ['status', 'select', 'compare', 'clear'].some((k) => typeof b[k] === 'function') ? b : null; };
+  const wipe = (owner = null) => {
+    sessionGen += 1;
+    activeOps = 0;
+    appliedSeq = 0;
+    mutationSeq = 0;
+    doneSeq = 0;
+    state = { owner, open: false, help: false, page: 0, pending: false, live: '', data: null };
+  };
+  const syncOwner = () => { const cur = readOwner(); if (cur === state.owner) return false; wipe(cur); return true; };
+  const toData = (res, fallback = null) => {
+    const next = { report: res.report !== undefined ? (res.report ?? null) : (fallback?.report ?? null) };
+    for (const k of COUNT_KEYS) {
+      const raw = res[k] !== undefined ? res[k] : res.summary?.[k];
+      next[k] = raw !== undefined ? countOf(raw) : (fallback?.[k] ?? 0);
+    }
+    return next;
+  };
+
+  async function run(kind, task, doneMsg) {
+    const reqOwner = state.owner;
+    const bridge = readBridge();
+    if (!reqOwner || !bridge) return;
+    if (kind === 'clear') {
+      sessionGen += 1;
+      activeOps = 0;
+    }
+    const reqSession = sessionGen;
+    const mySeq = ++reqSeq;
+    const snapMut = mutationSeq;
+    const snapDone = doneSeq;
+    activeOps += 1;
+    state.pending = true;
+    state.live = '처리 중입니다...';
+    changed?.();
+    const isStale = () => {
+      const curOwner = readOwner();
+      if (curOwner !== reqOwner) {
+        if (state.owner === reqOwner) { wipe(curOwner); changed?.(); }
+        return true;
+      }
+      return reqSession !== sessionGen || state.owner !== reqOwner;
+    };
+    try {
+      let res;
+      try { res = await task(bridge, reqOwner); } catch (err) { res = { ok: false, code: typeof err?.code === 'string' ? err.code : '' }; }
+      if (isStale()) return;
+      if (res?.canceled) {
+        if (state.open && activeOps <= 1) state.live = '파일 선택을 취소했습니다.';
+        return;
+      }
+      if (!res || res.ok !== true) {
+        if (state.open && activeOps <= 1 && doneSeq === snapDone) {
+          state.live = ERRORS[res?.code] || '요청을 처리하지 못했습니다.';
+        }
+        return;
+      }
+      const next = toData(res);
+      if (kind === 'status' && (mutationSeq !== snapMut || mySeq < appliedSeq)) return;
+      if (kind !== 'status') mutationSeq += 1;
+      doneSeq += 1;
+      appliedSeq = Math.max(appliedSeq, mySeq);
+      Object.assign(state, { data: next, page: 0 });
+      if (state.open) state.live = doneMsg || (activeOps > 1 ? '처리 중입니다...' : '');
+    } finally {
+      if (reqSession === sessionGen && state.owner === reqOwner) {
+        activeOps = Math.max(0, activeOps - 1);
+        state.pending = activeOps > 0;
+        if (state.open) changed?.();
+      }
+    }
+  }
+
+  function lines() {
+    syncOwner();
+    if (!state.owner || !readBridge()) { if (state.open || state.data || state.pending) wipe(state.owner); return []; }
+    if (!state.open) return [['acts', [['명세·영수증 대조', 'card-open', '', '']]]];
+    const busy = state.pending;
+    const out = [
+      ['acts', [['명세 추가', 'card-statement', '', busy ? 'off' : ''], ['영수증 추가', 'card-receipt', '', busy ? 'off' : ''], ['다시 대조', 'card-compare', '', busy ? 'off' : ''], ['자료 비우기', 'card-clear', '', ''], ['닫기', 'card-close', '', '']]],
+      ['note', '신한 이용내역 XLSX와 명세·영수증 CSV 파일을 대조합니다.'],
+      ['note', '선택한 파일은 이 PC에서만 읽습니다. 로그아웃하거나 앱을 종료하면 대조 자료가 지워집니다.'],
+      ['acts', [[state.help ? '형식 도움 접기' : '형식 도움', 'card-help', '', '']]],
+    ];
+    if (state.help) out.push(
+      ['note', '명세와 영수증 CSV는 두 파일로 따로 저장합니다. 첫 줄에 정확한 항목 이름을 공백 없이 넣고(열 순서 자유), 각 행의 열 수를 첫 줄과 맞추세요. 아래 머리줄과 예시 줄은 한 줄씩 복사할 수 있습니다.'],
+      ['note', '명세 CSV 필수 항목은 거래일,가맹점명,종류,금액,통화,출처,상태이며 주문번호·원거래일은 선택입니다. 출처는 카드명세이고, 청구는 종류 청구·상태 청구확정, 환불은 종류 환불·상태 환불확정으로 입력합니다.'],
+      ['cmd', '거래일,가맹점명,종류,금액,통화,출처,상태,주문번호'],
+      ['cmd', '2026-01-02,합성상점,청구,10000,KRW,카드명세,청구확정,ORD-1001'],
+      ['note', '영수증 CSV 필수 항목은 거래일,가맹점명,종류,금액,통화이며 출처·상태·주문번호·원거래일은 선택입니다. 출처·상태를 쓰면 출처는 영수증이고, 청구는 종류 청구·상태 결제완료, 환불은 종류 환불·상태 환불완료로 입력합니다.'],
+      ['cmd', '거래일,가맹점명,종류,금액,통화,출처,상태,주문번호'],
+      ['cmd', '2026-01-02,합성상점,청구,10000,KRW,영수증,결제완료,ORD-1001'],
+      ['note', '수치 계산은 각 거래가 단일 주문으로 먼저 연결되어야 확정할 수 있습니다. 같은 가맹점·통화에서 양쪽 주문번호가 같으면 위 예시처럼 날짜만 있어도 구매를 연결해 카드 청구액과 청구 차액까지 볼 수 있습니다. 환불은 연결된 원청구와 카드사의 확정 환불 명세 행이 따로 확인되어야 실제 반영액으로 보이며, 업체 환불 통보만 있으면 실제 반영액을 알 수 없습니다.'],
+      ['note', '양쪽 주문번호를 맞출 수 없으면 같은 가맹점·통화·금액이고 실제 거래 날짜·시각까지 정확히 같아야 한 건을 연결할 수 있습니다. 신한 XLSX에는 주문번호 칸이 없으니 영수증과 XLSX 양쪽에 실제 거래시각이 있으면 영수증 CSV 거래일에 시각까지 적으세요(예: 2026-01-02 14:30 또는 2026-01-02 14:30:25). 영수증이 실제로 기록한 시각·주문번호만 쓰며, 없는 시각이나 주문번호는 만들어 넣지 마세요.'],
+      ['note', '카드 후보가 여럿이거나 영수증과 금액이 다를 때는 거래 시각만으로 확정할 수 없으며, 원자료에 있는 주문번호로 한 건을 구별해야 합니다.'],
+      ['note', '날짜만 있거나 거래시각을 확인할 수 없어 날짜·가맹점·통화·금액만 같은 건은 후보이며, 명세에 금액이 있어도 특정 영수증의 카드 청구·차액·환불로 확정할 수 없습니다.'],
+      ['note', '업체 영수증의 환불완료는 카드 환불확정을 뜻하지 않습니다. 업체 영수증(결제완료·환불완료)과 카드 명세(청구확정·환불확정)의 청구·환불 상태 값을 섞지 마세요.'],
+    );
+    if (state.live) out.push(['live', state.live]);
+    if (!state.data) return out;
+    const d = state.data;
+    out.push(['say', `명세 ${d.statementFiles}개(${d.statementRows}행) · 영수증 ${d.receiptFiles}개(${d.receiptRows}행)`]);
+    if (d.pending || d.invalid) out.push(['note', `보류·미확정 ${d.pending}행 · 형식 제외 ${d.invalid}행`]);
+    if (!d.report) { out.push(['note', '명세 또는 영수증을 추가해 대조를 실행하세요.']); return out; }
+    const sum = d.report.summary && typeof d.report.summary === 'object' ? d.report.summary : d.report;
+    const [ds, dr, ss, sr] = ['duplicateStatements', 'duplicateReceipts', 'suspectedDuplicateStatements', 'suspectedDuplicateReceipts'].map((k) => countOf(sum[k] ?? d.report[k]));
+    if (ds || dr || ss || sr) out.push(['note', `중복 명세 ${ds}·영수증 ${dr}건 / 중복 의심 명세 ${ss}·영수증 ${sr}건`]);
+    const paged = pageRows(d.report, state.page);
+    state.page = paged.cur;
+    if (!paged.total) { out.push(['note', '표시할 대조 내역이 없습니다.']); return out; }
+    for (const row of paged.rows) out.push(['say', row]);
+    if (paged.pages > 1) out.push(
+      ['note', `${paged.cur + 1} / ${paged.pages}쪽 (총 ${paged.total}건)`],
+      ['acts', [['이전', 'card-prev', '', paged.cur > 0 ? '' : 'off'], ['다음', 'card-next', '', paged.cur + 1 < paged.pages ? '' : 'off']]],
+    );
+    return out;
+  }
+
+  function handle(act) {
+    const ownerChanged = syncOwner();
+    const bridge = readBridge();
+    if (!state.owner || !bridge || typeof act !== 'string' || !act.startsWith('card-')) return void (ownerChanged && changed?.());
+    if (act === 'card-open') {
+      if (state.open) return void (ownerChanged && changed?.());
+      Object.assign(state, { open: true, help: false, page: 0, live: state.pending ? '처리 중입니다...' : '' });
+      return typeof bridge.status === 'function' ? run('status', (b, o) => b.status(o), '') : void changed?.();
+    }
+    if (!state.open) return void (ownerChanged && changed?.());
+    if (act === 'card-close') { Object.assign(state, { open: false, help: false, live: '' }); return void changed?.(); }
+    if (act === 'card-help') { state.help = !state.help; return void changed?.(); }
+    if (act === 'card-prev' || act === 'card-next') {
+      if (!state.data?.report) return;
+      const { pages, cur } = pageRows(state.data.report, state.page);
+      const next = act === 'card-prev' ? Math.max(0, cur - 1) : Math.min(pages - 1, cur + 1);
+      if (next !== cur) { state.page = next; changed?.(); }
+      return;
+    }
+    if (act === 'card-clear') {
+      return typeof bridge.clear === 'function'
+        ? run('clear', (b, o) => b.clear(o), '이번 자료를 비웠습니다.')
+        : void (wipe(state.owner), Object.assign(state, { open: true, live: '이번 자료를 비웠습니다.' }), changed?.());
+    }
+    if (state.pending) return void (ownerChanged && changed?.());
+    if (act === 'card-statement') return typeof bridge.select === 'function' ? run('select', (b, o) => b.select('statement', o), '명세 자료를 반영했습니다.') : undefined;
+    if (act === 'card-receipt') return typeof bridge.select === 'function' ? run('select', (b, o) => b.select('receipt', o), '영수증 자료를 반영했습니다.') : undefined;
+    if (act === 'card-compare') return typeof bridge.compare === 'function' ? run('compare', (b, o) => b.compare(o), '대조 결과를 갱신했습니다.') : undefined;
+  }
+
+  return { lines, handle, reset: () => wipe(null) };
+}

@@ -1,7 +1,7 @@
 'use strict';
 // 검정 구 얼굴 흐름 시험(orb-face-browser-qa.cjs)의 합성 다리. 제품은 이 파일을 싣지 않는다.
 // 토큰, 실제 계정 요청, 앱 실행, 네트워크는 없다. 시험이 window.__orbFixture로 인증 · 배정 · 초대 · 구독 자료를 바꾼다.
-const {contextBridge}=require('electron');
+const {contextBridge,ipcRenderer}=require('electron');
 // WebGL이 없는 판은 창을 만들 때 넘긴 인자로 고른다. 새 얼굴은 이 값이 참이면 2D 대체로 그린다
 if(process.argv.includes('--orb-qa-no-webgl'))contextBridge.exposeInMainWorld('__synkOrbNoWebGL',true);
 if(process.argv.includes('--orb-qa-no-canvas'))contextBridge.exposeInMainWorld('__synkOrbNoCanvas',true);
@@ -116,6 +116,12 @@ function workspaceCover(value){
 const openWorkspace=()=>{if(!workspaceOpen){workspaceOpen=true;tellWorkspace();}};
 const desktopActions=new Set();
 contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
+  ...(process.argv.includes('--orb-qa-cards') ? {cardReconciliation:Object.freeze({
+    status:owner=>ipcRenderer.invoke('orb-qa-cards','status',owner),
+    select:(role,owner)=>ipcRenderer.invoke('orb-qa-cards','select',owner,role),
+    compare:owner=>ipcRenderer.invoke('orb-qa-cards','compare',owner),
+    clear:owner=>ipcRenderer.invoke('orb-qa-cards','clear',owner)
+  })} : {}),
   openEstimate:async()=>{calls.push('openEstimate');return {ok:true};},
   openPublicApp:async id=>{calls.push('openPublicApp:'+id);return {ok:true,id,externalBrowser:true};},
   pulseView:Object.freeze({

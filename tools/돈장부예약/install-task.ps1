@@ -29,7 +29,8 @@ if ($existing) {
 }
 if (-not (Test-Path -LiteralPath $console -PathType Leaf)) { throw 'pythonw requires a companion python.exe.' }
 $required = @('tools/숨김실행.py', 'tools/돈장부.js', 'tools/lib/돈장부카드보고.js', 'tools/lib/카드거래대조.js',
-              'tools/lib/카드자료읽기.js', 'tools/lib/카드자료읽기.py', 'tools/lib/backup-primitives.cjs', 'docs/_ops/돈장부.json')
+              'tools/lib/카드자료읽기.js', 'tools/lib/카드자료읽기.py', 'tools/lib/backup-primitives.cjs', 'docs/_ops/돈장부.json',
+              'desktop/src/card-currency.cjs', 'desktop/src/card-reconcile.cjs')
 foreach ($relative in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $ops $relative) -PathType Leaf)) {
         throw "Missing file in the operations copy: $relative"

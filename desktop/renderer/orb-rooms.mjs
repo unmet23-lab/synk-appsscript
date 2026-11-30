@@ -10,6 +10,7 @@ import { SOLIO_TODAY_NAMES, josa } from './solio-today.mjs';
 import { profileChange, pendingDeletion } from './account-page.mjs';
 import { briefLive, tokSample } from './solio-brief.mjs';
 import { pcRoom } from './pc-fit-model.mjs';
+import { createCardReconciliationView } from './card-reconciliation.mjs';
 
 /* 두 번 누르기의 막이(설계 8.2, 설계 검토 D1). 묻고 0.6초 안의 두 번째 누름은 받지 않고(더블클릭 · Enter 되풀이), 10초가 지나면 물음을 거둔다.
    account는 계정 요청 하나를 기다리는 한도(옛 내 계정과 같다), tokLive는 모델별 토큰 줄이 열린 동안 실시간을 다시 부탁하는 사이다(옛 구독 판과 같다) */
@@ -42,9 +43,10 @@ const hasRows = res => !!res && res.ok !== false && Array.isArray(res.rows);
    confirmLeave: 모든 곳에서 로그아웃 전 쓰던 글 확인(런처의 confirmDraftExit). signOut: 이 PC 로그아웃. openOld: 옛 내 계정 화면을 연다(마을 기록 · 내려받기)
    pc: 설정 방의 어댑터 { desktop{get, update, onChange}, drafts{status, set, onChange}, notices{get, set}, care{status, configure, onChange}, updates{status, check, download, install, confirmInstall, onChange}, environment(), copyDiagnostics() }.
        없는 칸은 그 줄을 세우지 않는다 */
-export function createOrbRooms({ subs = null, account = null, pc = {}, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
+export function createOrbRooms({ subs = null, account = null, pc = {}, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
   const st = { armed: null, grps: new Set(), add: { svc: '' }, relogin: null, kinds: {}, installing: new Set(), busy: null, notes: new Map(), ended: null, roomNote: '', tokRange: 'week', tokAll: false, tipDone: new Map(), restChoice: '' };
   const dev = pc && typeof pc === 'object' ? pc : {};
+  const card = createCardReconciliationView({ getOwner, changed });
   let gen = 0, armTimer = null, lastLogin, loginEmail;
   let focusReq = null, openReq = null, closeReq = null, seq = 0, current = null;
   /* 모델별 토큰(설계 3.4, 설계 검토 D8). 솔리오에 들어오면 한 번 읽고 알림을 듣는다. 실시간은 줄이 열려 보이는 동안만 부탁한다 */
@@ -524,6 +526,10 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
     const snap = snapshot(), t = now(), id = idOf(key), row = id ? rowOf(snap, id) : null;
     if (act !== 'grp' && act !== 'kind-pick') note(key, '');
     if (act === 'pc-again' || act === 'pc-storage') return pcAct(key, act);
+    if (key === 'cost' && typeof act === 'string' && act.startsWith('card-')) {
+      const res = await card.handle(act);
+      return res !== false;
+    }
     switch (act) {
       case 'add-pick': {
         if (st.add.svc !== arg) { st.add = { svc: addInfo(arg) ? arg : '' }; delete st.kinds.add; st.ended = null; }
@@ -1040,6 +1046,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
     tokReset();
     acc = freshAcc(); deleteRequestId = null;
     pcs = freshPc();
+    card.reset();
   }
 
   return {
@@ -1051,7 +1058,14 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
     disarm() { if (st.armed) { disarm(); changed(); } },
     armed: () => armedNow(),
     hasAccount: () => !!account,
-    costRow: () => costRow(snapshot(), view(), now()),
+    costRow: () => {
+      const snap = snapshot(), base = snap ? costRow(snap, view(), now()) : null;
+      const owner = getOwner(), hasCard = Boolean(owner && globalThis.window?.synkDesktop?.cardReconciliation);
+      const lines = hasCard ? (card.lines() || []) : [];
+      if (base) return lines.length ? { ...base, more: [...(base.more || []), ...lines] } : base;
+      if (!hasCard) return null;
+      return { key: 'cost', gap: true, nm: '요금', mid: '', val: '카드 대조', when: '', unread: false, label: '요금 · 카드 대조', more: [...lines] };
+    },
     tokRow: () => tokRow(tok.state, view(), now()),
     /* 구독 방 맨 위의 「지금 출력」 한 줄(솔리오 구독 비서 설계 3.3) */
     // 맨 위 「켜기」의 결과 글(실패, 다른 일이 도는 중, 켰습니다)은 접힌 토큰 줄에만 있으면 보이지 않는다. 지금 출력 줄에도 쓴다(Fable 최종 F6)

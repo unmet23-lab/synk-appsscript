@@ -329,6 +329,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     clearTimer,
     setTick,
     clearTick,
+    getOwner: () => { const s = machine?.read?.(); return s && memberShown(s) && s.accountKey ? s.accountKey : null; },
     snapshot: () => sol.snapshot,
     accept: snap => { if (disposed || !snap || snap.ok === false) return; acceptSnapshot(snap); sol.error = null; render(); },
     reread: () => { void reread(); },
@@ -478,7 +479,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     }, now());
     // 구독 줄 아래에 종류가 다른 줄을 붙인다(2단계 둘째 조각 설계 2절 · 3절). 요금 줄은 구독 줄이 하나라도 있을 때만 서고,
     // 모델별 토큰 줄은 볼 계정이면 구독이 없어도 선다(이 PC의 기록으로 센다, 설계 3.4)
-    const extra = signedIn && sol.snapshot ? [today.rows?.length ? rooms.costRow() : null, rooms.tokRow()].filter(Boolean) : [];
+    const extra = signedIn ? [rooms.costRow(), sol.snapshot ? rooms.tokRow() : null].filter(Boolean) : [];
     // 팁은 그 구독 줄 안쪽에 작은 글 한 줄과 반응 단추 둘로 선다(설계 검토 D7). 고르는 일은 모델(pickUsageTips)이 한다
     const tips = signedIn && sol.snapshot && today.rows?.length ? rooms.subTips() : null;
     // 비서 판(11-20 솔리오 구독 비서 설계 3절, 11-24 계정판과 보고는 11절): 계정판, 솔리오 보고, 지금 출력. 줄은 상세내역 안으로 접는다.

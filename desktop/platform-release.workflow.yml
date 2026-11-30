@@ -55,6 +55,8 @@ jobs:
         env:
           SYNK_QA_VISIBLE: '1'
           SYNK_QA_SOFTWARE_GPU: ${{ matrix.arch == 'x64' && '1' || '0' }}
+      - name: Reconcile local card fixtures from the packaged macOS application
+        run: node unified/tools/mac-card-reconciliation-native-qa.cjs qa-results/${{ matrix.arch }}/native-config.json qa-results/${{ matrix.arch }}/platform/card-reconciliation.json
       - name: Verify native application move and replacement consent
         run: node unified/tools/mac-application-location-native-qa.cjs --config=qa-results/${{ matrix.arch }}/native-config.json --out=qa-results/${{ matrix.arch }}/application-location --builder=.
       - name: Verify actual Finder Dock and DMG icons
@@ -98,6 +100,7 @@ jobs:
           path: |
             .github/desktop-preview/qa-results/${{ matrix.arch }}/mac-native-qa.json
             .github/desktop-preview/qa-results/${{ matrix.arch }}/platform/report.json
+            .github/desktop-preview/qa-results/${{ matrix.arch }}/platform/card-reconciliation.json
             .github/desktop-preview/qa-results/${{ matrix.arch }}/platform/*.png
             .github/desktop-preview/qa-results/${{ matrix.arch }}/*-process.log
             .github/desktop-preview/unified-out/${{ matrix.arch }}/icon-native/report.json
