@@ -206,6 +206,33 @@ const 갈래 = (s) => {
   return { 읽기: s.slice(읽기시작, 나머지), 보내기: s.slice(나머지) };
 };
 
+test('업로드 메뉴 — 숨은 첫 메뉴와 Drive 대신 보이는 로컬 파일 항목 하나만 고른다', () => {
+  const 함수 = 덩이(페이지(), 'const 업로드항목표시 = () => {');
+  const 표시 = new Function('document','getComputedStyle', 함수+'\nreturn 업로드항목표시();');
+  function 항목(이름, 글, 보임 = true, 부모 = null) {
+    return { innerText: 글, childElementCount: 글 ? 0 : 1, 표식: false,
+      getAttribute: k => k === 'aria-label' ? 이름 : null,
+      getClientRects: () => 보임 ? [{}] : [],
+      closest(s) { return s.includes('menuitem') ? (부모 || (이름 ? this : null)) : null; },
+      removeAttribute() { this.표식 = false; }, setAttribute() { this.표식 = true; },
+    };
+  }
+  const 숨음 = 항목('파일 업로드. 문서, 데이터, 코드 파일','',false);
+  const 파일 = 항목('파일 업로드. 문서, 데이터, 코드 파일','');
+  const 드라이브 = 항목('Drive에서 파일 추가. Sheets, Docs, Slides','');
+  const 글 = 항목('', '파일 업로드', true, 파일);
+  const 실행 = (목록) => 표시({
+    querySelectorAll: s => s === '[role=menu] *' ? 목록 : 목록.filter(e => e.표식),
+  }, () => ({ visibility: 'visible' }));
+  assert.equal(실행([숨음,파일,글,드라이브]),true);
+  assert.deepEqual([숨음,파일,글,드라이브].map(e => e.표식),[false,true,false,false]);
+  assert.equal(실행([숨음,드라이브]),false);
+  const 옛글 = 항목('','파일 업로드');
+  assert.equal(실행([옛글]),true);
+  assert.equal(실행([파일,글,옛글]),false);
+  assert.equal(파일.표식 || 옛글.표식,false);
+});
+
 // 11-08 사이드바 찾기가 들어오며 「읽기는 주소를 옮기지 않는다」는 「이미 열린 탭은 옮기지 않는다 — 사이드바 찾기는 제 빈 탭만 옮긴다」로 좁혔다.
 // 10-27 대화가 사라진 것은 답이 생기는 중인 탭을 옮겨서였다 — 그 탭은 여전히 화면만 읽는다.
 test('페이지 스크립트 — 읽기는 열린 탭을 옮기거나 누르지 않는다(사이드바 찾기는 빈 탭 하나로만), 보내기는 빈 탭 · 누르기 직전 표시', () => {
@@ -1336,7 +1363,7 @@ test('페이지 스크립트(올리기 잠금) — 마감 검사 → 누름 → 
   // 마감확인 — 공간 열기 뒤 · 빈 탭 뒤 · 첫 화면 뒤 · 올리기 앞 · 파일 넣기 앞(GA1)
   const 확인자리 = [...s.matchAll(/await 마감확인\(\);/g)].map((m) => m.index);
   const 앞에 = (t) => { const i = s.indexOf(t); assert.ok(i > 0, t); return 확인자리.some((k) => k < i && s.slice(k, i).split('\n').length <= 3); };
-  for (const t of ['let s = await 첫화면();', 'const menuText = () =>', 'await chooser.setFiles(files);']) assert.ok(앞에(t), `「${t}」 바로 앞에 마감확인`);
+  for (const t of ['let s = await 첫화면();', 'let 업로드찾음 = await', 'await chooser.setFiles(files);']) assert.ok(앞에(t), `「${t}」 바로 앞에 마감확인`);
   assert.ok(확인자리.some((k) => k > s.indexOf('await taskSpace(space)') && k < s.indexOf('const 빈탭 = async')), '공간 열기 바로 뒤에 마감확인');
   assert.match(s, /\ntry \{\r?\n\/\/ profileId는/, '본문 첫 줄(공간 열기)부터 try 안');
   const j = 웹.작업만들기({ files: ['C:\\a\\컷.jpg'], prompt: 'p', out: 'C:\\a\\답.md' }, 'C:\\a', 't');

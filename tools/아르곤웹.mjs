@@ -43,6 +43,22 @@ const base = (f) => f.split(/[\\/]/).pop();
 const kind = (f) => (/\.(jpe?g|png|webp|gif|heic)$/i.test(f) ? "사진" : /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(f) ? "영상" : "글");
 const chipN = files.filter((f) => kind(f) !== "글").length;
 const docNames = files.filter((f) => kind(f) === "글").map((f) => base(f).replace(/\.[^.]+$/, ""));
+// page.evaluate에서 실행한다. Gemini는 닫힌 메뉴와 현재 열린 메뉴를 동시에 DOM에 둔다.
+const 업로드항목표시 = () => {
+  document.querySelectorAll('[data-synk="upl"]').forEach(e => e.removeAttribute("data-synk"));
+  const 후보 = new Set();
+  for (const e of document.querySelectorAll("[role=menu] *")) {
+    const 이름 = (e.getAttribute("aria-label") || "").trim();
+    const 글일치 = e.childElementCount === 0 && (e.innerText || "").trim() === "파일 업로드";
+    if (!/^파일 업로드(?:\.|$)/.test(이름) && !글일치) continue;
+    const 항목 = e.closest('[role="menuitem"],button') || e;
+    if (항목.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],:disabled')) continue;
+    if (항목.getClientRects().length && getComputedStyle(항목).visibility === "visible") 후보.add(항목);
+  }
+  if (후보.size !== 1) return false;
+  후보.values().next().value.setAttribute("data-synk", "upl");
+  return true;
+};
 // 보낸 대화가 이 작업인지 견줄 기대 — 지시문 전체 · 사진 수(영상이 있으면 안 셈) · 글 파일 수(칩 아이콘이 그림으로 잡힐 여유)
 const 기대 = { 지시문: prompt, 그림: files.some((f) => kind(f) === "영상") ? null : files.filter((f) => kind(f) === "사진").length, 글: docNames.length };
 const norm = 글정규화; // 보낸 글은 목록 번호 · 마크다운 기호가 빠져 그려진다(tools/아르곤웹.js와 같은 함수)
@@ -722,20 +738,14 @@ if (mode === "읽기") {
     for (const f of files) { try { 올릴바이트 += (await fs.stat(f)).size; } catch { /* 없는 파일은 부르는 쪽 작업문제가 먼저 막는다 */ } }
     if (files.length) {
       await 마감확인(); // 올리기 앞 — 마감 뒤에는 파일 고르기 창을 열지 않는다
-      const menuText = () => page.evaluate(() => { const m = document.querySelector("[role=menu]"); return m ? m.innerText : ""; });
-      let mt = await menuText();
-      for (let i = 0; i < 3 && !/파일 업로드/.test(mt); i++) {
+      let 업로드찾음 = await page.evaluate(업로드항목표시);
+      for (let i = 0; i < 3 && !업로드찾음; i++) {
         await page.keyboard.press("Escape").catch(() => {});
         await page.waitForTimeout(600);
         await page.click('loc=css:button[aria-label="업로드 및 도구"]', { timeout: 15000, label: "open upload menu" }).catch(() => {});
-        for (let k = 0; k < 6 && !/파일 업로드/.test(mt); k++) { await page.waitForTimeout(1000); mt = await menuText(); }
+        for (let k = 0; k < 6 && !업로드찾음; k++) { await page.waitForTimeout(1000); 업로드찾음 = await page.evaluate(업로드항목표시); }
       }
-      if (!/파일 업로드/.test(mt)) await fail("「파일 업로드」 메뉴가 안 뜸");
-      await page.evaluate(() => {
-        document.querySelectorAll('[data-synk="upl"]').forEach((e) => e.removeAttribute("data-synk"));
-        const el = [...document.querySelectorAll("[role=menu] *")].find((e) => e.childElementCount === 0 && (e.innerText || "").trim() === "파일 업로드");
-        if (el) el.setAttribute("data-synk", "upl");
-      });
+      if (!업로드찾음) await fail("누를 수 있는 「파일 업로드」 메뉴 항목을 하나로 찾지 못함");
       const chooserP = page.waitForFileChooser({ timeout: 15000 });
       await page.click('loc=css:[data-synk="upl"]', { timeout: 15000, label: "choose file upload" }).catch((e) => fail("파일 업로드 누르기 실패: " + e.message));
       const chooser = await chooserP.catch((e) => fail("파일 선택 창이 안 뜸(동의 창일 수 있다 — 누르지 않는다): " + e.message, "멈춤"));
