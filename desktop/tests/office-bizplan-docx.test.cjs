@@ -52,6 +52,20 @@ test('제출본은 쪽 머리에 기승전결이 없고, 어두운 바탕은 바
   assert.equal(buildDocx([page({head:'',lead:'',gaps:[{label:'채울 것',hint:''}]})]).shown,0,'채울 곳만 있는 쪽은 실을 쪽이 아니다');
 });
 
+test('출처 번호: 표 제목에는 표 인용의 번호만, 줄 인용의 번호는 그 줄 첫 칸 끝에 단다(화면 최종 검수 P1)', () => {
+  const t={caption:'두 구의 구독자',cols:['구','구독자'],rows:[['은하구','120명'],['별빛구','94명']]};
+  const src=(field,s)=>({field,kind:'plan',n:1,quote:'은하구 구독자는 120명입니다',src:s});
+  const textsOf=pages=>{const r=buildDocx(pages);const texts=ox.docxDocument(r.buf).paragraphs.map(p=>p.text);assert.deepEqual(texts,r.texts);return texts.slice(4);};
+  // 한 줄에만 출처가 있으면 그 줄에만 번호가 붙는다. 다른 줄과 표 제목에는 붙지 않는다
+  assert.deepEqual(textsOf([page({tables:[t],cites:[src('tables.0.r0','가람통계원 「2025 가구 조사」')]})]),
+    ['두 구의 구독자','구','구독자','은하구 [출처 1]','120명','별빛구','94명','','출처','1. 가람통계원 「2025 가구 조사」']);
+  // 표 인용의 출처는 표 제목 끝에 단다. 제목이 없으면 번호만으로 제목 줄을 세운다. 번호는 표 인용이 먼저다
+  assert.deepEqual(textsOf([page({tables:[{...t,caption:''}],cites:[src('tables.0.r1','가람통계원 「2025 가구 조사」'),src('tables.0','한빛생활연구소 「2025 혼밥 실태 조사」')]})]),
+    ['[출처 1]','구','구독자','은하구','120명','별빛구 [출처 2]','94명','','출처','1. 한빛생활연구소 「2025 혼밥 실태 조사」','2. 가람통계원 「2025 가구 조사」']);
+  // 제목도 표 인용도 없으면 제목 줄을 만들지 않는다. 빈 첫 칸은 「—」 뒤에 번호를 단다
+  assert.deepEqual(textsOf([page({tables:[{caption:'',cols:['구','구독자'],rows:[['','120명']]}],cites:[src('tables.0.r0','가람통계원 「2025 가구 조사」')]})]).slice(0,4),['구','구독자','— [출처 1]','120명']);
+});
+
 test('글의 제어 문자와 줄바꿈은 걸러 XML이 깨지지 않는다', () => {
   const r=buildDocx([page({head:'첫 줄\n둘째\u0007 줄',lead:'\uD800 외톨이'})]);
   const doc=ox.docxDocument(r.buf);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bizplanScene, bizplanLine, reasonText, privacyLine, countWord, iga, attachesBizplan, nextWrite, revealPlan, satOut, seatedFor } from '../renderer/office-bizplan-model.mjs';
 import { createBizplanRoom } from '../renderer/office-bizplan-room.mjs';
+import docx from '../src/office-bizplan-docx.cjs';
 
 const list = (o = {}) => ({ plan: { name: '사업계획서_v3.docx' }, data: [{ name: '영수증.csv' }], criteria: { mode: 'default', text: '' }, items: ['문제 인식', '실현 가능성', '성장 전략', '팀 구성'], ...o });
 const read = (o = {}) => ({
@@ -1083,6 +1084,12 @@ test('읽기 기준(14.8) 화면: 요약 쪽의 물음 이름표, 본체가 매�
   const c = S({ compose: v }).compose;
   assert.deepEqual([c.pages.length, c.pages[0].brief, c.pages[0].labels.head, c.pages[0].labels.body, c.pages[0].labels.end, c.pages[0].labels.nums], [5, true, '무엇을 하는 사업인가', '어떻게 돈을 버는가', '왜 우리가 해내는가', '지금까지 검증한 것']);
   assert.deepEqual([c.pages[1].brief, c.pages[1].labels, c.pages[2].refMarks, c.pages[2].refs, c.pages[0].refs], [false, null, { head: ' [출처 1]' }, [{ n: 1, text: '가람통계원 「2025 가구 조사」' }], []]);
+  // 한 줄에만 출처가 있는 두 줄 표: 본체가 그 줄 이름(tables.0.r0)으로 번호를 건넨다. 표 이름에는 번호가 없고, 쪽 아래 출처 줄은 줄 번호도 모은다(화면 최종 검수 P1)
+  const rowPage = { ...base.pages[1], tables: [{ caption: '두 구의 구독자', cols: ['구', '구독자'], rows: [['은하구', '120명'], ['별빛구', '94명']] }],
+    cites: [...base.pages[1].cites, { field: 'tables.0.r0', kind: 'plan', n: 2, quote: '은하구 구독자는 120명입니다', src: '가람통계원 「2025 가구 조사」' }] };
+  const rowPages = [base.pages[0], rowPage, ...base.pages.slice(2)];
+  const rc = S({ compose: { ...base, pages: rowPages, refs: docx.sourceList(rowPages) } }).compose.pages[1];
+  assert.deepEqual([rc.refMarks, rc.refs, rc.tables[0].rows], [{ 'tables.0.r0': ' [출처 1]' }, [{ n: 1, text: '가람통계원 「2025 가구 조사」' }], [['은하구', '120명'], ['별빛구', '94명']]]);
   // 이 시험의 읽은 기록에는 고르지 않은 메모가 하나 있다. 그 알림은 빼고 읽기 검수 알림만 본다
   const notes = reading => S({ compose: { ...v, reading } }).compose.notes.filter(t => !t.startsWith('아직 고르지 않은'));
   const r = { rounds: 1, before: 7, fixed: 6, cut: 0, stop: null, missed: 0, polished: true, left: [{ part: '전', unit: 'lead', id: 'unit', text: '한 명(한 건)당 남는 돈이나 본전이 되는 수가 없습니다.' }], said: [{ part: '결', text: '넓히는 계획에 가고 멈출 기준이 없습니다. 계획서에 적어 주세요.' }] };
@@ -1099,6 +1106,11 @@ test('읽기 기준(14.8) 화면: 요약 쪽의 물음 이름표, 본체가 매�
   assert.match(S({ compose: { ...base, intro: '' } }).compose.head[1], /^기승전결 네 쪽으로 나눴습니다\./);
   // 막힌 까닭과 답을 받지 못한 곳(GPT 검수 GA17)
   assert.equal(notes({ ...r, stop: 'LIMIT', fixed: 0, polished: false, said: [] })[0], '이번 주 사용량을 다 써서 읽기 검수를 끝까지 하지 못했습니다.');
+  // 로그인일 때만 로그인 글이다. CLI 없음은 고른 직원의 도구 이름으로, 모르는 까닭은 까닭 없이 말한다(화면 최종 검수 P2)
+  assert.equal(notes({ ...r, stop: 'LOGIN', fixed: 0, polished: false, said: [] })[0], '로그인이 풀려 읽기 검수를 끝까지 하지 못했습니다.');
+  assert.equal(notes({ ...r, stop: 'NO_CLI', fixed: 0, polished: false, said: [] })[0], '이 PC의 Codex를 찾지 못했거나 판이 낮아 읽기 검수를 끝까지 하지 못했습니다.');
+  assert.equal(S({ compose: { ...v, provider: 'claude', reading: { ...r, stop: 'NO_CLI', fixed: 0, polished: false, said: [] } } }).compose.notes.find(t => t.includes('읽기 검수')), '이 PC의 Claude Code를 찾지 못했거나 판이 낮아 읽기 검수를 끝까지 하지 못했습니다.');
+  assert.equal(notes({ ...r, stop: 'NATIVE', fixed: 0, polished: false, said: [] })[0], '읽기 검수를 끝까지 하지 못했습니다.');
   assert.deepEqual(notes({ rounds: 0, before: 0, fixed: 0, cut: 0, stop: null, missed: 1, polished: false, left: [], said: [] }), ['읽기 검수 답을 받지 못한 곳이 있습니다. 다시 만들면 검수를 다시 합니다.']);
   assert.deepEqual(notes({ rounds: 1, before: 0, fixed: 0, cut: 0, stop: null, missed: 0, polished: false, left: [], said: [] }), [], '흠이 없고 고친 것도 없으면 알림이 없다');
   // 남은 흠은 다섯 줄까지

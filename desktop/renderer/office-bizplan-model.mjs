@@ -418,13 +418,21 @@ const fieldName = (f, brief = false) => {
 const leftOut = p => !!(p.failed || p.empty || !(p.head || p.lead || (p.body || []).length || (p.nums || []).length || (p.tables || []).length || p.brief && p.end));
 /* 읽기 검수 알림(설계 14.8 「읽기 검수」): 잰 흠과 고친 수 한 줄, 남은 흠은 쪽 번호와 함께 다섯 줄까지 */
 const READING_SHOWN = 5;
-function readingNotes(r, pages) {
+/* 읽기 검수가 막힌 까닭의 글. 본체는 LIMIT · LOGIN · NO_CLI를 적는다. 로그인일 때만 로그인 글을 쓴다.
+   CLI 없음은 reasonText의 NO_CLI 글과 같은 말로, 모르는 까닭은 까닭 없이 말한다(화면 최종 검수 P2) */
+function readingStopText(stop, provider) {
+  if (stop === 'LIMIT') return '이번 주 사용량을 다 써서 읽기 검수를 끝까지 하지 못했습니다.';
+  if (stop === 'LOGIN') return '로그인이 풀려 읽기 검수를 끝까지 하지 못했습니다.';
+  if (stop === 'NO_CLI') return `이 PC의 ${provider === 'codex' ? 'Codex' : 'Claude Code'}를 찾지 못했거나 판이 낮아 읽기 검수를 끝까지 하지 못했습니다.`;
+  return '읽기 검수를 끝까지 하지 못했습니다.';
+}
+function readingNotes(r, pages, provider) {
   if (!r || typeof r !== 'object') return [];
   const noOf = part => pages.find(p => p.part === part)?.no || '';
   const left = [...(Array.isArray(r.left) ? r.left : []), ...(Array.isArray(r.said) ? r.said : [])].filter(x => x && typeof x.text === 'string' && x.text);
   const out = [];
   // 검수가 막혔으면 그 까닭을 말한다. 잰 흠은 남은 흠으로 보인다(설계 검토 14)
-  if (r.stop) out.push(r.stop === 'LIMIT' ? '이번 주 사용량을 다 써서 읽기 검수를 끝까지 하지 못했습니다.' : '로그인이 풀려 읽기 검수를 끝까지 하지 못했습니다.');
+  if (r.stop) out.push(readingStopText(r.stop, provider));
   // 고친 수는 잰 흠 수를 넘지 않는 수로 읽는다. 하나도 못 고쳤으면 「0곳을 고쳤습니다」라고 하지 않는다(카본 화면 검수 A2)
   else if (Number(r.before) > 0) {
     const before = Number(r.before), fixed = Math.max(0, Math.min(before, Number(r.fixed) || 0));
@@ -450,7 +458,8 @@ function composeView(c, ui, read, settings, fail, exported = null) {
   const marks = c.kind === 'revise' && Array.isArray(c.changed) ? c.changed : [];
   const rp = submit ? ui.revisePart ?? null : null;
   // 출처 번호(설계 14.8 「출처 모음」): 본체가 판 전체에서 한 번 매겨 건넨다(c.refs). 화면과 Word가 같은 번호를 쓴다.
-  // refMarks는 칸 이름(head · body.0 · nums.1 · tables.0)마다 붙일 「 [출처 n]」, refs는 이 쪽에 나온 출처다
+  // refMarks는 칸 이름(head · body.0 · nums.1 · tables.0 · tables.0.r1)마다 붙일 「 [출처 n]」, refs는 이 쪽에 나온 출처다.
+  // 쪽 아래 출처 줄은 표 줄(tables.0.r1)의 번호까지 모든 칸 이름의 번호를 모은다(화면 최종 검수 P1)
   const refList = Array.isArray(c.refs?.list) ? c.refs.list : [], refMarksAll = Array.isArray(c.refs?.marks) ? c.refs.marks : [];
   const pages = (Array.isArray(c.pages) ? c.pages : []).map((p, i) => {
     const key = String(p.part);
@@ -479,7 +488,7 @@ function composeView(c, ui, read, settings, fail, exported = null) {
     c.missing ? `회사 자료 ${c.missing}개는 읽지 못해 빼고 지었습니다.` : '',
     c.dropped ? `근거를 찾지 못한 칸 ${c.dropped}개는 뺐습니다.` : '',
     openMismatch ? `아직 고르지 않은 「자료와 다른 숫자」가 ${openMismatch}개 있습니다.` : '',
-    ...readingNotes(c.reading, pages),
+    ...readingNotes(c.reading, pages, c.provider),
   ].filter(Boolean);
   // 말로 고치기 칸(4b): 요약본은 네 쪽을 함께, 제출본은 「이 쪽 말로 고치기」로 고른 쪽 하나(설계 검토 4b P2-9)
   const target = submit ? pages.find(p => p.part === rp) : null;

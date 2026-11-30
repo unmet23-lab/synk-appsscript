@@ -24,20 +24,35 @@ const calcText=c=>c&&c.op?`셈: ${c.a} ${c.op==='%'?'÷':c.op} ${c.b}${c.op==='%
 
 /* 싣지 않는 쪽: 짓지 못한 쪽, 빈 쪽, 큰 줄 · 첫 줄 · 본문 · 큰 숫자 · 표가 없는 쪽 */
 const leftOut=p=>!!(p.failed||p.empty||!(p.head||p.lead||(p.body||[]).length||(p.nums||[]).length||(p.tables||[]).length||p.brief&&p.end));
-/* 출처 번호(설계 14.8 「출처 모음」): 출처는 칸 인용의 src다. 싣는 쪽의 출처를 나온 차례로 세고, 같은 글은 같은 번호다.
-   {list:[출처 글], marks:[쪽마다 {칸 이름: ' [출처 1][출처 3]'}]}. 칸 이름은 title · head · lead · end · body.0 · nums.0 · tables.0(표의 줄 인용은 그 표에 단다).
-   제출본 쪽과 요약 쪽은 제목을 따로 싣지 않으므로 제목의 출처를 세지 않는다.
+/* 한 쪽의 칸 이름을 화면과 Word에 보이는 차례로 늘어놓는다. 제목, 큰 줄, 첫 줄, 본문, 요약 쪽의 끝 줄, 큰 숫자, 표(표 다음에 그 표의 줄), 요약 쪽이 아닌 쪽의 끝 줄.
+   제출본 쪽과 요약 쪽은 제목을 따로 싣지 않으므로 제목을 넣지 않는다. 보이지 않는 칸(없는 줄 · 빈 본문)도 넣지 않는다 */
+function shownFields(p){
+  const f=[];
+  if(!p.brief&&p.title&&p.title!==p.name)f.push('title');
+  if(p.head)f.push('head');
+  if(p.lead)f.push('lead');
+  (Array.isArray(p.body)?p.body:[]).forEach((b,k)=>{if(one(b))f.push('body.'+k);});
+  if(p.brief&&p.end)f.push('end');
+  (Array.isArray(p.nums)?p.nums:[]).forEach((x,k)=>{if(one(x?.value))f.push('nums.'+k);});
+  (Array.isArray(p.tables)?p.tables:[]).forEach((t,k)=>{f.push('tables.'+k);(Array.isArray(t?.rows)?t.rows:[]).forEach((_,r)=>f.push(`tables.${k}.r${r}`));});
+  if(!p.brief&&p.end)f.push('end');
+  return f;
+}
+/* 출처 번호(설계 14.8 「출처 모음」): 출처는 칸 인용의 src다. 싣는 쪽의 출처를 판에서 나온 차례로 세고, 같은 글은 같은 번호다.
+   {list:[출처 글], marks:[쪽마다 {칸 이름: ' [출처 1][출처 3]'}]}. 칸 이름은 title · head · lead · end · body.0 · nums.0 · tables.0 · tables.0.r1이다.
+   표의 줄 인용은 그 줄 이름 그대로 두어 그 줄 첫 칸 끝에 단다. 표 이름(tables.0)에는 표 인용의 출처만 둔다.
+   한 줄의 출처를 표 제목에 달면 출처 없는 줄의 숫자까지 그 출처에서 온 것으로 읽힌다(화면 최종 검수 P1).
+   번호는 인용이 온 차례가 아니라 쪽마다 칸을 보이는 차례로 늘어놓은 뒤 매긴다(화면 최종 검수 P3). 한 칸 안에서는 인용 차례다.
    번호는 본체가 달아 칸 글의 숫자 확인을 지나지 않는다. 화면도 이 번호를 받아 쓴다 */
 function sourceList(pages){
   const list=[],ix=new Map();
   const marks=(Array.isArray(pages)?pages:[]).map(p=>{
     const m={};
     if(!p||leftOut(p))return m;
-    const titled=!p.brief&&!!p.title&&p.title!==p.name;
-    for(const c of Array.isArray(p.cites)?p.cites:[]){
-      const t=one(c?.src);
-      if(!t||typeof c.field!=='string'||c.field==='title'&&!titled)continue;
-      const at=c.field.replace(/^(tables\.\d+)\.r\d+$/,'$1');
+    const cites=(Array.isArray(p.cites)?p.cites:[]).filter(c=>c&&typeof c.field==='string'&&one(c.src));
+    for(const at of shownFields(p))for(const c of cites){
+      if(c.field!==at)continue;
+      const t=one(c.src);
       if(!ix.has(t)){list.push(t);ix.set(t,list.length);}
       const tag=` [출처 ${ix.get(t)}]`;
       if(!(m[at]||'').includes(tag))m[at]=(m[at]||'')+tag;
@@ -81,9 +96,10 @@ function body(pages,use){
     });
     const tables=p.tables||[];
     tables.forEach((t,k)=>{
+      // 표 제목에는 표 인용의 번호만, 줄 인용의 번호는 그 줄 첫 칸 끝에 단다(화면 최종 검수 P1)
       const last=mark['tables.'+k]||'';
       if(one(t.caption)||last)para('SolioCaption',one(t.caption)+last);
-      table(t,xml,texts);
+      table(t,xml,texts,(t.rows||[]).map((_,r)=>mark[`tables.${k}.r${r}`]||''));
       para('SolioAfter','');
     });
     for(const g of p.gaps||[]){
@@ -100,19 +116,20 @@ function body(pages,use){
   }
   return {xml,texts,shown,skipped};
 }
-/* Word 표. 열 머리는 굵게, 첫 줄은 쪽을 넘기면 다시 선다. 빈 칸은 화면처럼 「—」다 */
-function table(t,xml,texts){
+/* Word 표. 열 머리는 굵게, 첫 줄은 쪽을 넘기면 다시 선다. 빈 칸은 화면처럼 「—」다.
+   marks는 줄마다 그 줄 첫 칸 끝에 붙일 「 [출처 n]」이다(화면 최종 검수 P1) */
+function table(t,xml,texts,marks=[]){
   const cols=(t.cols||[]).map(one),rows=(t.rows||[]).map(r=>(Array.isArray(r)?r:[]).map(one));
   const n=Math.max(1,cols.length,...rows.map(r=>r.length));
   const w=Math.floor(TEXT_W/n);
-  const cell=(text,head)=>{
-    const shown=text||'—';
+  const cell=(text,head,tail='')=>{
+    const shown=(text||'—')+tail;
     texts.push(one(shown));
     return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:pStyle w:val="${head?'SolioCellHead':'SolioCell'}"/></w:pPr>${run(shown)}</w:p></w:tc>`;
   };
-  const row=(cells,head)=>`<w:tr>${head?'<w:trPr><w:tblHeader/></w:trPr>':''}${Array.from({length:n},(_,i)=>cell(cells[i]||'',head)).join('')}</w:tr>`;
+  const row=(cells,head,tail='')=>`<w:tr>${head?'<w:trPr><w:tblHeader/></w:trPr>':''}${Array.from({length:n},(_,i)=>cell(cells[i]||'',head,i===0?tail:'')).join('')}</w:tr>`;
   xml.push(`<w:tbl><w:tblPr><w:tblStyle w:val="SolioTable"/><w:tblW w:w="${w*n}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>`+
-    `<w:tblGrid>${`<w:gridCol w:w="${w}"/>`.repeat(n)}</w:tblGrid>`+(cols.length?row(cols,true):'')+rows.map(r=>row(r,false)).join('')+'</w:tbl>');
+    `<w:tblGrid>${`<w:gridCol w:w="${w}"/>`.repeat(n)}</w:tblGrid>`+(cols.length?row(cols,true):'')+rows.map((r,k)=>row(r,false,marks[k]||'')).join('')+'</w:tbl>');
 }
 
 /* 스타일. 요소 차례는 WordprocessingML 스키마의 차례다(pBdr은 top · left · bottom · right, GPT 4c GA1) */

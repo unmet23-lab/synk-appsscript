@@ -187,7 +187,7 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     if (p.name && p.title && p.title !== p.name) { const tn = el('p', 'cp-title', p.title); if (p.refMarks?.title) tn.append(el('span', 'cp-ref', p.refMarks.title)); sec.append(mk(tn, 'title')); }
     else if (p.marks.includes('title')) mk(hd, 'title');
     if (p.failed) { sec.append(el('p', 'cp-miss', '이 쪽은 짓지 못했습니다. 다시 만들면 이 쪽도 짓습니다.')); return sec; }
-    // 출처(설계 14.8): 받치는 칸 끝에 「[출처 n]」을 단다. 번호는 모델이 판 전체에서 센다
+    // 출처(설계 14.8): 받치는 칸 끝에 「[출처 n]」을 단다. 번호는 본체가 판 전체에서 매겨 건넨다
     const refs = p.refMarks || {};
     const ref = (node, u) => { if (refs[u]) node.append(el('span', 'cp-ref', refs[u])); return node; };
     // 요약 쪽은 네 물음이 정해진 차례로 선다: 무엇을 하는 사업인가, 어떻게 돈을 버는가, 왜 우리가 해내는가, 지금까지 검증한 것
@@ -211,16 +211,24 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
     }
     p.tables.forEach((t, ti) => {
       const w = el('div', 'cp-tw'), tb = el('table', 'cp-table');
+      // 표 제목에는 표 인용(tables.0)의 번호만 단다. 줄 인용(tables.0.r1)의 번호는 그 줄 머리 끝에 단다.
+      // 한 줄의 출처가 제목에 붙으면 출처 없는 줄의 숫자까지 그 출처에서 온 것으로 읽힌다(화면 최종 검수 P1)
       if (t.caption || refs['tables.' + ti] || p.marks.includes('tables.' + ti)) tb.append(mk(ref(el('caption', '', t.caption), 'tables.' + ti), 'tables.' + ti));
       const head = el('thead'), hr = el('tr');
       for (const c of t.cols) { const th = el('th', '', c); th.scope = 'col'; hr.append(th); }
       head.append(hr);
       const bodyEl = el('tbody');
-      for (const r of t.rows) {
+      t.rows.forEach((r, ri) => {
         const tr = el('tr');
-        r.forEach((c, i) => { const cell = el(i === 0 ? 'th' : 'td', '', c || '—'); if (i === 0) cell.scope = 'row'; tr.append(cell); });
+        // 열두 자 이하의 값 칸(금액 · 수)은 cp-short다. 넓은 창에서는 한 줄로, 좁은 창에서는 빈칸에서만 줄을 바꾼다(화면 최종 검수 P2)
+        r.forEach((c, i) => {
+          const text = c || '—';
+          const cell = el(i === 0 ? 'th' : 'td', i > 0 && [...String(text)].length <= 12 ? 'cp-short' : '', text);
+          if (i === 0) { cell.scope = 'row'; ref(cell, `tables.${ti}.r${ri}`); }
+          tr.append(cell);
+        });
         bodyEl.append(tr);
-      }
+      });
       tb.append(head, bodyEl); w.append(tb); sec.append(w);
     });
     if (p.empty) sec.append(el('p', 'cp-miss', '이 쪽을 지을 글이 계획서에 없습니다.'));

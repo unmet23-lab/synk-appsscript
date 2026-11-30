@@ -208,11 +208,33 @@ test('출처: 인용의 src는 그 인용과 같은 문단에 글자 그대로 �
   const d={};
   const other=pg({head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',cites:[cite('head',1,'달빛찬방은 남기지 않는 반찬을 만듭니다','가람통계원 「2025 가구 조사」')]},d);
   assert.deepEqual([other.head,other.cites[0].src,d.src],['달빛찬방은 남기지 않는 반찬을 만듭니다.',undefined,1]);
-  // 번호는 본체가 판 전체에서 매긴다. 같은 글은 같은 번호이고, 표의 줄 인용은 그 표에 단다
+  // 번호는 본체가 판 전체에서 매긴다. 같은 글은 같은 번호다.
+  // 표의 줄 인용은 그 줄 이름 그대로 두고 그 줄 첫 칸 끝에 단다. 표 제목에 달면 출처 없는 줄의 숫자까지 그 출처로 읽힌다(화면 최종 검수 P1)
+  // 표에 없는 줄처럼 보이지 않는 칸의 인용은 세지 않는다. 목록에만 서고 칸에는 번호가 없는 출처가 생기지 않는다
   const pages=[{head:'가',cites:[{field:'head',src:'가 출처'},{field:'nums.1',src:'나 출처'}],nums:[{value:'1명'},{value:'2명'}]},
-    {head:'다',cites:[{field:'tables.0.r2',src:'나 출처'},{field:'body.0',src:''}],tables:[{caption:'',cols:['가'],rows:[['나']]}]},
+    {head:'다',cites:[{field:'tables.0.r1',src:'나 출처'},{field:'tables.0.r5',src:'없는 줄 출처'},{field:'body.0',src:''}],tables:[{caption:'',cols:['가'],rows:[['나'],['라']]}]},
     {head:'라',failed:true,cites:[{field:'head',src:'빠진 쪽 출처'}]}];
-  assert.deepEqual(docx.sourceList(pages),{list:['가 출처','나 출처'],marks:[{head:' [출처 1]','nums.1':' [출처 2]'},{'tables.0':' [출처 2]'},{}]});
+  assert.deepEqual(docx.sourceList(pages),{list:['가 출처','나 출처'],marks:[{head:' [출처 1]','nums.1':' [출처 2]'},{'tables.0.r1':' [출처 2]'},{}]});
+  // 표 인용의 출처만 표 이름(tables.0)에 둔다
+  assert.deepEqual(docx.sourceList([{head:'가',tables:[{caption:'',cols:['가'],rows:[['나'],['라']]}],cites:[{field:'tables.0',src:'표 출처'},{field:'tables.0.r0',src:'줄 출처'}]}]),
+    {list:['표 출처','줄 출처'],marks:[{'tables.0':' [출처 1]','tables.0.r0':' [출처 2]'}]});
+});
+
+test('출처 번호는 인용이 온 차례가 아니라 판에서 나온 차례다(화면 최종 검수 P3)', () => {
+  // 제목, 큰 줄, 첫 줄, 본문(번호순), 큰 숫자(번호순), 표(표 인용 다음에 그 표의 줄 번호순), 끝 줄
+  const page={title:'작은 제목',name:'왜 필요한가',head:'가',lead:'나',body:['다','라'],nums:[{value:'1명'},{value:'2명'}],tables:[{caption:'표',cols:['가'],rows:[['나'],['다']]}],end:'끝',
+    cites:[{field:'nums.1',src:'큰 숫자 둘 출처'},{field:'head',src:'큰 줄 출처'},{field:'end',src:'끝 줄 출처'},{field:'tables.0.r1',src:'둘째 줄 출처'},{field:'tables.0.r0',src:'첫 줄 칸 출처'},
+      {field:'tables.0',src:'표 출처'},{field:'body.1',src:'본문 둘 출처'},{field:'nums.0',src:'큰 숫자 하나 출처'},{field:'lead',src:'첫 줄 출처'},{field:'body.0',src:'본문 하나 출처'},{field:'title',src:'제목 출처'}]};
+  const got=docx.sourceList([page]);
+  assert.deepEqual(got.list,['제목 출처','큰 줄 출처','첫 줄 출처','본문 하나 출처','본문 둘 출처','큰 숫자 하나 출처','큰 숫자 둘 출처','표 출처','첫 줄 칸 출처','둘째 줄 출처','끝 줄 출처']);
+  assert.deepEqual([got.marks[0].head,got.marks[0]['nums.1'],got.marks[0]['tables.0.r1'],got.marks[0].end],[' [출처 2]',' [출처 7]',' [출처 10]',' [출처 11]']);
+  // 큰 숫자 인용이 큰 줄 인용보다 먼저 와도 큰 줄이 1번이다
+  assert.deepEqual(docx.sourceList([{head:'가',nums:[{value:'1명'}],cites:[{field:'nums.0',src:'나 출처'},{field:'head',src:'가 출처'}]}]),
+    {list:['가 출처','나 출처'],marks:[{head:' [출처 1]','nums.0':' [출처 2]'}]});
+  // 요약 쪽의 끝 줄은 본문 다음, 큰 숫자 앞이다. 한 칸 안의 출처는 인용 차례다
+  assert.deepEqual(docx.sourceList([{brief:true,head:'가',body:['나'],end:'다',nums:[{value:'1명'}],
+    cites:[{field:'nums.0',src:'큰 숫자 출처'},{field:'end',src:'끝 줄 출처'},{field:'body.0',src:'본문 첫 인용 출처'},{field:'body.0',src:'본문 둘째 인용 출처'}]}]).list,
+    ['본문 첫 인용 출처','본문 둘째 인용 출처','끝 줄 출처','큰 숫자 출처']);
 });
 
 test('상태 칸과 빈자리: 근거 없는 ●는 「—」로 바꾸고, 「한 명당 남는 돈」 빈자리는 받는다', () => {
@@ -519,6 +541,11 @@ test('출처 흠은 칸마다 보고, 출처만 더한 답은 글이 그대로�
   const tb=(src1)=>check({head:'달빛찬방은 남기지 않는 반찬을 만듭니다.',tables:[{caption:'',cols:['시장','크기'],rows:[['전국 반찬 시장 규모','100억 원'],['전국 배달 시장 규모','200억 원']]}],
     cites:[C('head',3,'달빛찬방은 남기지 않는 반찬을 만듭니다'),C('tables.0.r0',1,'전국 반찬 시장 규모는 100억 원입니다','가람통계원 「2025 가구 조사」'),C('tables.0.r1',2,'전국 배달 시장 규모는 200억 원입니다',src1)]});
   assert.deepEqual([rd.measure([tb('')],opts).map(f=>[f.id,f.unit]),rd.measure([{...tb(''),gaps:[{label:'출처',hint:''}]}],opts).length],[[['source','tables']],0]);
+  // 번호도 줄마다 단다. 출처가 있는 줄의 첫 칸 끝에만 붙고, 출처 없는 줄과 표 제목에는 붙지 않는다(화면 최종 검수 P1)
+  const half=tb('');
+  assert.deepEqual(docx.sourceList([half]),{list:['가람통계원 「2025 가구 조사」'],marks:[{'tables.0.r0':' [출처 1]'}]});
+  assert.deepEqual(docx.buildDocx([half],{use:'submit'}).texts,['01 · 1. 시장','달빛찬방은 남기지 않는 반찬을 만듭니다.',
+    '시장','크기','전국 반찬 시장 규모 [출처 1]','100억 원','전국 배달 시장 규모','200억 원','','출처','1. 가람통계원 「2025 가구 조사」'],'표 제목 줄이 생기지 않는다');
 });
 
 test('짜임과 날짜: 해법 칸은 열 수가 아니라 있는지로 보고, 같은 달의 뒤 날짜도 앞날이다(GA14 · GA15)', () => {
