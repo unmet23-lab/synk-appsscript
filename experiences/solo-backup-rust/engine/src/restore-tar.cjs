@@ -66,7 +66,12 @@ async function readManifest(input, root, { max = 1000000 } = {}) {
   if (snapshots !== 1) throw new Error('복구할 스냅샷 목록을 확인하지 못했습니다.');
   return { nodes, bytes, skipped };
 }
-async function hashFile(file) { const h = crypto.createHash('sha256'); for await (const chunk of createReadStream(file)) h.update(chunk); return h.digest('hex'); }
+async function hashFile(file, size) {
+  const hash = crypto.createHash('sha256');
+  const highWaterMark = Math.min(1024 * 1024, Math.max(64 * 1024, size));
+  for await (const chunk of createReadStream(file, { highWaterMark })) hash.update(chunk);
+  return hash.digest('hex');
+}
 async function extractVerified(input, destination, manifest) {
   const root = await directory(destination);
   if ((await fs.readdir(root)).length) throw new Error('비어 있는 새 복구 폴더가 필요합니다.');
@@ -103,7 +108,7 @@ async function extractVerified(input, destination, manifest) {
       } });
       // Fresh files inherit the destination user's ACL; original SID/DACL is ignored.
       await pipeline(stream, measure, createWriteStream(target, { flags: 'wx', mode: 0o600 }));
-      if (written !== expected.size || await hashFile(target) !== digest.digest('hex')) throw new Error('저장한 복구 파일의 크기 또는 SHA-256이 일치하지 않습니다.');
+      if (written !== expected.size || await hashFile(target, written) !== digest.digest('hex')) throw new Error('저장한 복구 파일의 크기 또는 SHA-256이 일치하지 않습니다.');
       total += written; count++;
       if (Number.isFinite(header.mtime?.getTime())) await fs.utimes(target, header.mtime, header.mtime);
     })();

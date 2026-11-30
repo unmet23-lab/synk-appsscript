@@ -87,6 +87,27 @@ async function restoreBases(latest, complete, listed, listOf) {
   }
   return sets;
 }
+/** The outermost requested ancestor, using the same slash boundary as the folder scan. */
+function requestedParent(name, requested) {
+  for (let slash = name.indexOf('/'); slash !== -1; slash = name.indexOf('/', slash + 1)) {
+    const parent = name.slice(0, slash);
+    if (requested.has(parent)) return parent;
+  }
+}
+
+/** Keep listing order and store each file just once, even when requested folders overlap. */
+function indexEarlierFiles(nodes, requested) {
+  const groups = new Map();
+  for (const node of nodes.values()) {
+    if (node.type !== 'file') continue;
+    const parent = requestedParent(node.name.toLowerCase(), requested);
+    if (parent === undefined) continue;
+    if (!groups.has(parent)) groups.set(parent, []);
+    groups.get(parent).push(node);
+  }
+  return groups;
+}
+
 /** 「지금 상태」 (4.2): of the paths a backup could not read (`wanted`, inside its folder; `manifest` is what it holds),
  *  what comes from the earlier backups `seen` (newest first: { selector, at, cut, blind, had | load() } — `blind` what
  *  that one could not read itself; a listing is read only when needed). File by file, the first earlier backup that
@@ -95,7 +116,10 @@ async function restoreBases(latest, complete, listed, listOf) {
  *  gathered the same way, file by file (GPT GA2), from the earlier ones down to the first that read all of it (끝판 A1).
  *  A path under one that is a file is left out — the folder became a file (끝판 A4). A path no backup has is in `notFound`. */
 async function gatherEarlier(wanted, manifest, seen) {
+  const paths = Array.isArray(wanted) ? wanted : [...wanted];
   const extra = [], notFound = [], folders = [], taken = new Set(), skipped = new Map();
+  const folderKeys = new Set(), indexes = new WeakMap();
+  let requested;
   const had = async e => (e.had ??= await e.load());
   // What an earlier backup left out — a link, a special node, a name Windows cannot hold — where it is looked for is
   // left out of this restore too and said with it, as the newest backup's own (GPT workbackup-fill GA2).
@@ -122,17 +146,30 @@ async function gatherEarlier(wanted, manifest, seen) {
     if (!taken.has(k) && !manifest.nodes.has(k)) { taken.add(k); extra.push({ selector: got.e.selector, name: got.node.name, size: got.node.size, backupAt: got.e.at }); }
     return true;
   };
-  for (const rel of wanted) {
+  for (const rel of paths) {
     const k = rel.toLowerCase();
     if (manifest.nodes.get(k)?.type === 'file') continue;
     const kind = (await first(rel))?.node.type;
     if (kind === 'dir') {
       folders.push(rel);
+      folderKeys.add(k);
+      const prefix = k + '/';
       const files = new Set();
       for (const e of seen) {
         if (!knows(e, rel) && !unreadUnder(e.only, rel)) continue;
         const h = await had(e);
-        for (const n of h.nodes.values()) if (n.type === 'file' && n.name.toLowerCase().startsWith(k + '/')) files.add(n.name);
+        let candidates;
+        if (folderKeys.size === 1) {
+          candidates = h.nodes.values();
+        } else {
+          requested ??= new Set(paths.map(name => name.toLowerCase()));
+          if (!indexes.has(h)) indexes.set(h, indexEarlierFiles(h.nodes, requested));
+          const parent = requestedParent(k, requested) ?? k;
+          candidates = indexes.get(h).get(parent) ?? [];
+        }
+        for (const node of candidates) {
+          if (node.type === 'file' && node.name.toLowerCase().startsWith(prefix)) files.add(node.name);
+        }
         note(h, name => name.startsWith(k + '/'));
         if (knows(e, rel) && could(e, rel) && !unreadUnder(e.blind, rel)) break;
       }

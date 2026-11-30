@@ -82,6 +82,37 @@ test('a path under a file is left out: the file wins, the restore can write it',
   assert.deepEqual((await gatherEarlier(['a/b/old.txt'], base, [C])).extra, [], 'under a file the newest backup holds');
 });
 
+test('one distinct folder keeps the direct scan alongside file and missing requests', async () => {
+  const snapshot = earlier('C', [['Docs', 'dir'], ['Docs/f', 'file', 9], ['loose', 'file', 2]]);
+  const nodes = snapshot.had.nodes;
+  let scans = 0;
+  nodes.values = function () { scans++; return Map.prototype.values.call(this); };
+  const result = await gatherEarlier(['Docs', 'loose', 'absent', 'DOCS'], listing([]), [snapshot]);
+  assert.deepEqual(result.extra.map(file => file.name), ['Docs/f', 'loose']);
+  assert.deepEqual(result.notFound, ['absent']);
+  assert.equal(scans, 2, 'each visit to the same folder still scans the listing directly');
+});
+
+test('several folders keep request and listing order across nested, overlapping and earlier snapshots', async () => {
+  const partial = earlier('P', [
+    ['A', 'dir'], ['A/Sub', 'dir'], ['B', 'dir'], ['AB', 'dir'],
+    ['A/own', 'file', 1], ['AB/exact', 'file', 2], ['B/FILE', 'file', 3],
+    ['A/Sub/z', 'file', 4], ['A/keep', 'file', 5],
+  ], ['A/Sub/back']);
+  partial.had.skipped.list = [{ name: 'A/Sub/link', kind: 'link' }];
+  const complete = earlier('C', [
+    ['A', 'dir'], ['A/Sub', 'dir'], ['A/Sub/BACK', 'file', 7], ['A/Sub/deleted', 'file', 6],
+  ]);
+  const wanted = ['B', 'a/sub', 'A', 'ab', 'b'];
+  const result = await gatherEarlier(wanted.values(), listing([['A/keep', 'file', 8]]), [partial, complete]);
+  assert.deepEqual(result.extra.map(file => [file.name, file.selector, file.size]), [
+    ['B/FILE', 'P', 3], ['A/Sub/z', 'P', 4], ['A/Sub/BACK', 'C', 7], ['A/own', 'P', 1], ['AB/exact', 'P', 2],
+  ]);
+  assert.deepEqual(result.folders, wanted);
+  assert.deepEqual(result.notFound, []);
+  assert.deepEqual(result.skipped, partial.had.skipped.list);
+});
+
 // 끝판 카본 nowstate A1: listings are read only as far as needed.
 test('an earlier listing is read only when needed, and a folder stops at the first backup that read all of it', async () => {
   let loaded = 0;

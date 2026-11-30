@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const { ReadStream, WriteStream, writeFileSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { Readable } = require('node:stream');
@@ -32,6 +33,34 @@ test('truncated and silently missing whole entries are never marked complete', a
   for (const broken of [data.subarray(0, 514), data.subarray(0, -1024), await archive(entries.slice(0, 1))]) {
     await assert.rejects(extractVerified(Readable.from([broken]), await fixture(), manifest(entries)));
   }
+});
+test('hash readback keeps small files at 64 KiB and grows to at most 1 MiB', async t => {
+  const root = await fs.realpath(await fixture());
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const entries = [0, 1024, 128 * 1024, 1024 * 1024 + 1].map(size => ({ name: String(size), data: Buffer.alloc(size) }));
+  const buffers = new Map();
+  const emit = ReadStream.prototype.emit;
+  t.mock.method(ReadStream.prototype, 'emit', function (event, ...args) {
+    if (event === 'open' && path.dirname(this.path) === root) buffers.set(path.basename(this.path), this.readableHighWaterMark);
+    return emit.call(this, event, ...args);
+  });
+  await extractVerified(Readable.from([await archive(entries)]), root, manifest(entries));
+  assert.deepEqual(entries.map(entry => buffers.get(entry.name)), [64 * 1024, 64 * 1024, 128 * 1024, 1024 * 1024]);
+});
+test('an equal-size change after the file closes is caught by the SHA-256 readback', async t => {
+  const root = await fs.realpath(await fixture()), target = path.join(root, 'changed.bin');
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const original = Buffer.alloc(1024 * 1024 + 1);
+  const entries = [{ name: 'changed.bin', data: original }];
+  const changed = Buffer.from(original);
+  changed[changed.length - 1] = 1;
+  const emit = WriteStream.prototype.emit;
+  t.mock.method(WriteStream.prototype, 'emit', function (event, ...args) {
+    if (event === 'close' && this.path === target) writeFileSync(target, changed);
+    return emit.call(this, event, ...args);
+  });
+  await assert.rejects(extractVerified(Readable.from([await archive(entries)]), root, manifest(entries)), /SHA-256/);
+  assert.deepEqual(await fs.readFile(target), changed);
 });
 test('unexpected paths, symlinks, duplicates and sizes fail without escaping destination', async () => {
   const good = [{ name: 'file.txt', data: 'good' }];
