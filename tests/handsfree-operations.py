@@ -455,7 +455,11 @@ class MailTest(unittest.TestCase):
         body="Receipt from Example [#X-11] Amount paid\nReceipt from Example\nReceipt #X-11\nDate paid Nov 2, 2026\nAmount paid\n$10.00"
         self.assertIsNone(mail.paid_record(doc,body))
         self.assertEqual(mail.paid_record(doc,body.replace("$10.00","10.00 CAD"))["가맹점명"],"Example")
+    @unittest.skipUnless(importlib.util.find_spec("pymupdf"),"PDF parser missing: PyMuPDF")
+    def test_pdf_currency_in_matching_invoice(self):
         import pymupdf
+        doc={"sender":"stripe.com","sourceKey":"abc"}
+        body="Receipt from Example\nReceipt #X-11\nDate paid Nov 2, 2026\nAmount paid\n$10.00"
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)
             def pdf(name,body,pages=1):
