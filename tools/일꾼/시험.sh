@@ -56,7 +56,7 @@ s=~/slot/$slot
 git -C "$s" checkout -q -f --detach "$HEAD_SHA" || { log "자리 $slot 꺼내기 실패"; finish 205; }
 git -C "$s" clean -q -ffdx -e node_modules || true
 # CI wide-tests · syntax-check가 시험 전에 까는 폴더와 같다(.github/workflows/wide-tests.yml 「install dependencies」)
-for p in . desktop experiences/synk-account experiences/solo-backup experiences/solo-backup-rust/engine packages/atlas 영상; do
+for p in . desktop experiences/synk-account experiences/solo-backup experiences/solo-backup-rust/engine packages/atlas 영상 tools/공모최종조립; do
   [ -f "$s/$p/package-lock.json" ] || continue
   h=$(sha256sum "$s/$p/package-lock.json" | cut -c1-16)
   if [ "$(cat "$s/$p/node_modules/.synk-lock" 2>/dev/null)" != "$h" ]; then

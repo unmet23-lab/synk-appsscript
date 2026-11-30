@@ -1,0 +1,8 @@
+{
+  "name": "synk-contest-final-render",
+  "private": true,
+  "version": "1.0.0",
+  "description": "공모 영상의 고정된 원본과 편집표를 PC와 클라우드에서 같은 MP4로 조립한다.",
+  "scripts": { "test": "node --test render.test.cjs" },
+  "dependencies": { "@ffmpeg/core": "0.12.10" }
+}

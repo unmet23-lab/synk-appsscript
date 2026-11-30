@@ -54,7 +54,7 @@ function run(t, { bundle = 'experiences', missing = [], updateExit = 0, updateFa
   fs.mkdirSync(bin); for (const folder of ['synk-account', 'solo-backup', 'solo-backup-rust/engine']) fs.mkdirSync(path.join(root, 'experiences', folder), { recursive: true });
   // experiences 묶음은 WORLD 새 길 시험이 부르는 엔진(packages/atlas)의 의존성도 그 폴더에서 깐다(11-13).
   fs.mkdirSync(path.join(root, 'packages', 'atlas'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'tools'));
+  fs.mkdirSync(path.join(root, 'tools', '공모최종조립'), { recursive: true });
   const installer = fs.readFileSync(path.join(__dirname, '..', mediaInstaller), 'utf8').replace(/\r\n/g, '\n');
   fs.writeFileSync(path.join(root, mediaInstaller), installer);
   const executable = (name, text) => fs.writeFileSync(path.join(bin, name), '#!/bin/sh\n' + text, { mode: 0o755 });
@@ -99,9 +99,9 @@ esac
 }
 
 // 11-16 tools 묶음의 WORLD 공개 준비 시험이 플랫폼 원천을 묶다가 계정 폴더의 @supabase/supabase-js를 못 찾아 wide (tools)가 빨갰다.
-test('the tools bundle installs the account folder with its lock and keeps it in the npm cache key', t => {
+test('the tools bundle installs the pinned renderer and account dependencies', t => {
   const r = run(t, { bundle: 'tools' }); assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(r.npm, ['', '/experiences/synk-account']);
+  assert.deepEqual(r.npm, ['', '/tools/공모최종조립', '/experiences/synk-account']);
   assert.deepEqual(r.calls, [], 'the tools bundle does not need ffmpeg');
   const experiences = run(t); assert.equal(experiences.status, 0, experiences.stderr);
   assert.deepEqual(experiences.npm, ['', '/experiences/synk-account', '/experiences/solo-backup', '/experiences/solo-backup-rust/engine', '/packages/atlas']);

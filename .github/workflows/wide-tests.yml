@@ -146,6 +146,7 @@ jobs:
             SYNK-appsscript/.github/workflows/wide-tests.yml
             SYNK-appsscript/${{ matrix.bundle == 'desktop' && 'desktop/package-lock.json' || (matrix.bundle == 'experiences' || matrix.bundle == 'tools') && 'experiences/synk-account/package-lock.json' || matrix.bundle == '루트' && '영상/package-lock.json' || 'package-lock.json' }}
             SYNK-appsscript/${{ matrix.bundle == 'experiences' && 'experiences/solo-backup/package-lock.json' || 'package-lock.json' }}
+            SYNK-appsscript/${{ matrix.bundle == 'tools' && 'tools/공모최종조립/package-lock.json' || 'package-lock.json' }}
             SYNK-appsscript/${{ matrix.bundle == 'experiences' && 'experiences/solo-backup-rust/engine/package-lock.json' || 'package-lock.json' }}
             SYNK-appsscript/${{ matrix.bundle == 'experiences' && 'packages/atlas/package-lock.json' || 'package-lock.json' }}
             SYNK-talk/package-lock.json
@@ -157,6 +158,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           if [ "$BUNDLE" = "desktop" ]; then (cd desktop && npm ci --ignore-scripts --no-audit --no-fund); fi
+          if [ "$BUNDLE" = "tools" ]; then (cd tools/공모최종조립 && npm ci --ignore-scripts --no-audit --no-fund); fi
           # tools 묶음의 WORLD 공개 준비 시험(tools/synk-id/prepare-world-play-public.test.cjs)도 플랫폼 원천을 묶으며
           # 계정 폴더의 @supabase/supabase-js를 찾는다 — 없으면 그 시험이 「Could not resolve」로 깨진다(11-16).
           if [ "$BUNDLE" = "experiences" ] || [ "$BUNDLE" = "tools" ]; then (cd experiences/synk-account && npm ci --ignore-scripts --no-audit --no-fund); fi
