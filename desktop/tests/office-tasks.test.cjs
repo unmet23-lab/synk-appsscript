@@ -788,6 +788,81 @@ test('an unreadable receipt in the retry queue cannot prevent the next employee 
   assert.equal(fresh.find(row=>row.id===good.id).answer,'정상 보존된 새 답');
 });
 
+test('a room refresh immediately sees same-size replacement ledgers and answers, disappearance and recovery',async t=>{
+  let locked;
+  const io={...fs,open:async(file,...options)=>{
+    if(file===locked)throw Object.assign(new Error('fixture lock'),{code:'EBUSY'});
+    return fs.open(file,...options);
+  }};
+  const f=await setup(t,{storeIo:io}),member=memberA.synk_user_id,id=randomUUID();
+  const task={...request('claude','first',{id}),departmentId:null,departmentName:'사무실',createdAt:1,updatedAt:2,
+    reason:null,status:'completed',answer:'alpha'};
+  await f.store.write(member,[task]);
+  const dir=path.join(f.root,'Office',member),index=path.join(dir,'tasks.json'),answer=path.join(dir,'answers',id+'.json');
+  const time=new Date('2020-01-01T00:00:00Z');
+  for(const file of [index,answer])await fs.utimes(file,time,time);
+  assert.equal((await f.snap())[0].answer,'alpha');
+  locked=answer;
+  assert.equal((await f.snap())[0].reason,'WRITE');
+  locked=null;
+  assert.equal((await f.snap())[0].answer,'alpha');
+  async function replace(file,from,to){
+    const input=await fs.readFile(file,'utf8'),next=input.replace(from,to);
+    assert.notEqual(next,input);assert.equal(next.length,input.length);
+    const temp=file+'.swap';
+    await fs.writeFile(temp,next);await fs.utimes(temp,time,time);await fs.rename(temp,file);
+  }
+  await replace(index,'first','other');
+  await replace(answer,'alpha','bravo');
+  const [changed]=await f.snap();assert.equal(changed.prompt,'other');assert.equal(changed.answer,'bravo');
+  await fs.rename(answer,answer+'.away');
+  assert.equal((await f.snap())[0].reason,'WRITE');
+  await fs.rename(answer+'.away',answer);
+  assert.equal((await f.snap())[0].answer,'bravo');
+  await fs.rm(index);
+  assert.deepEqual(await f.snap(),[]);
+});
+
+test('a room scan larger than 64 MiB retains its cached portion and releases files removed from the room',async()=>{
+  const {createSnapshotCache}=require('../src/office-snapshot-cache.cjs');
+  const cache=createSnapshotCache(),body=Buffer.alloc(160*1024);
+  let reads=0;
+  const io={open:async name=>({
+    stat:async()=>({dev:1n,ino:BigInt(name+1),size:BigInt(body.length),mtimeNs:1n,ctimeNs:1n}),
+    readFile:async()=>{reads++;return body;},close:async()=>{}
+  })};
+  async function run(first,count){
+    const scan=cache.begin(),before=reads;
+    try{
+      for(let i=first;i<first+count;i++)assert.equal(await scan.read(io,i,body.length,()=>i),i);
+    }finally{scan.finish();}
+    return reads-before;
+  }
+  assert.equal(await run(0,512),512);
+  assert.equal(await run(0,512),103);
+  assert.equal(await run(0,512),103);
+  // The reduced board includes a new task. Its old neighbours release space
+  // at the end of the scan, so all remaining answers can then be retained.
+  await run(256,257);
+  await run(256,257);
+  assert.equal(await run(256,257),0);
+  cache.dispose();
+});
+
+test('logging out as office authorization finishes never starts a room file read',async()=>{
+  let account=memberA,checks=0,reads=0;
+  const service=createOfficeTasks({
+    current:()=>{
+      if(++checks===2)queueMicrotask(()=>{account=null;service.accountChanged(null);});
+      return account;
+    },
+    authorized:()=>true,store:{read:async()=>{reads++;return [];}}
+  });
+  assert.equal((await service.snapshot(memberA)).code,'AUTH_CHANGED');
+  assert.equal(reads,0);
+  service.close();
+});
+
 test('requests are screened before launch and an authenticated member must still have office access',async t=>{
   const f=await setup(t);
   for(const bad of [request('gemini','지원하지 않음'),request('claude',' '),request('codex','글'.repeat(8001)),

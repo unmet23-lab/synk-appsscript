@@ -14,6 +14,7 @@ const MAX_PROMPT = 8000;
 const MAX_ANSWER = 512 * 1024;
 const MAX_BYTES = 32 * 1024 * 1024;
 const MAX_TASKS = 512;
+const SNAPSHOT_READ_BATCH = 8;
 const originalRow=Symbol('unreadable receipt');
 const legacyNative=Symbol('archived terminal result');
 const digest=text=>createHash('sha256').update(text).digest('hex');
@@ -33,13 +34,27 @@ function submission(value) {
   if(value.mailRetry!=null&&(typeof value.mailRetry!=='boolean'||value.mailRetry&&(!value.mailSearch||!value.previousId)))return null;
   return prompt ? { id: value.id.toLowerCase(), provider: value.provider, departmentId: value.departmentId ?? null, prompt, previousId: value.previousId?.toLowerCase() ?? null,...(typeof value.mailSearch==='boolean'?{mailSearch:value.mailSearch}:{}),...(value.mailRetry===true?{mailRetry:true}:{}),...(value.quoteHandoff===true?{quoteHandoff:true}:{}),...(value.quoteResumeOf?{quoteResumeOf:value.quoteResumeOf.toLowerCase()}:{}) } : null;
 }
+function savedMailReason(row) {
+  return (row.mailSearch===true||row.mailChoice===true||row.mailDecision==='choose')&&typeof row.mailReason==='string'?row.mailReason:null;
+}
 function validRow(row) {
+  const reason=savedMailReason(row)??row.reason;
   return submission(row) && STATES.includes(row.status) && typeof row.departmentName === 'string' &&
-    typeof row.answer === 'string' && row.answer.length <= MAX_ANSWER && (row.reason === null || REASONS.includes(row.reason)) &&
+    typeof row.answer === 'string' && row.answer.length <= MAX_ANSWER && (reason === null || REASONS.includes(reason)) &&
     (row.provisionalRef==null || typeof row.provisionalRef==='string' && /^[a-f0-9]{64}$/.test(row.provisionalRef)) &&
     (row.provisional==null || (row.provider==='claude' && ['running','terminal'].includes(row.status) &&
      typeof row.provisional==='string' && row.provisional.length<=MAX_ANSWER)) &&
     Number.isSafeInteger(row.createdAt) && Number.isSafeInteger(row.updatedAt) && (row.sessionId == null || goodId(row.sessionId));
+}
+function decodeLedger(bytes) {
+  const doc=JSON.parse(bytes);
+  if(doc?.version!==1||!Array.isArray(doc.tasks)||doc.tasks.length>MAX_TASKS)throw new Error('STORAGE');
+  const ids=new Set();
+  for(const row of doc.tasks){
+    if(!row||!validRow(row)||ids.has(row.id.toLowerCase()))throw new Error('STORAGE');
+    ids.add(row.id.toLowerCase());
+  }
+  return doc;
 }
 function baseTask(row) {
   const {id, provider, departmentId, departmentName, prompt, previousId, status, answer, reason, createdAt, updatedAt} = row;
@@ -86,13 +101,18 @@ function createTaskStore(userData, io = fs, mail=null) {
     return path.join(userData, 'Office', member);
   };
   const storedAnswers = new Set();
-  async function loadMemberAnswer(member,row){
+  async function readStored(file,limit,decode,cache){
+    if(cache)return cache(io,file,limit,decode);
+    if((await io.stat(file)).size>limit)throw new Error('STORAGE');
+    return decode(await io.readFile(file,'utf8'));
+  }
+  const asText=contents=>contents.toString('utf8');
+  async function loadMemberAnswer(member,row,cache){
     if(row.provider!=='codex')return false;
     const file=path.join(memberDir(member),'answers',row.id+'.member.json');
     let receipt;
     try{
-      if((await io.stat(file)).size>6*MAX_ANSWER+512)throw new Error('STORAGE');
-      receipt=JSON.parse(await io.readFile(file,'utf8'));
+      receipt=await readStored(file,6*MAX_ANSWER+512,JSON.parse,cache);
     }catch(error){
       if(error.code==='ENOENT' && row.reason!=='MEMBER_RESULT')return false;
       throw error;
@@ -103,20 +123,18 @@ function createTaskStore(userData, io = fs, mail=null) {
     storedAnswers.add(member+'/'+row.id+'/member');
     return true;
   }
-  async function loadAnswer(member, row) {
+  async function loadAnswer(member, row, cache) {
     const answers=path.join(memberDir(member),'answers'), file=path.join(answers,row.id+'.json');
     let receipt;
     try {
-      if((await io.stat(file)).size>6*MAX_ANSWER+512)throw new Error('STORAGE');
-      receipt=JSON.parse(await io.readFile(file,'utf8'));
+      receipt=await readStored(file,6*MAX_ANSWER+512,JSON.parse,cache);
     }catch(e){
       if(e.code!=='ENOENT')throw e;
       if(row.answerFile!==true)return;
       const legacyTerminal=row.provider==='codex' && row.viaTerminal===true && row.status==='interrupted' && row.reason==='UNCONFIRMED';
       if(!legacyTerminal && (row.status!=='completed' || row.reason!==null))throw e;
       const legacy=path.join(answers,row.id+'.txt');
-      if((await io.stat(legacy)).size>4*MAX_ANSWER)throw new Error('STORAGE');
-      const answer=await io.readFile(legacy,'utf8');
+      const answer=await readStored(legacy,4*MAX_ANSWER,asText,cache);
       if(!answer.trim() || answer.length>MAX_ANSWER)throw new Error('STORAGE');
       row.answer=answer;
       return;
@@ -131,41 +149,41 @@ function createTaskStore(userData, io = fs, mail=null) {
       sessionId:receipt.sessionId,updatedAt:receipt.updatedAt,answerFile:true});
     storedAnswers.add(member+'/'+row.id);
   }
-  async function read(member,{metadataOnly=false,mailIds=null}={}) {
+  async function read(member,{metadataOnly=false,mailIds=null,cache=null}={}) {
     const file = path.join(memberDir(member), 'tasks.json');
-    let raw;
+    let doc;
     try {
-      if ((await io.stat(file)).size > MAX_BYTES) throw new Error('STORAGE');
-      raw = await io.readFile(file, 'utf8');
+      doc=await readStored(file,MAX_BYTES,decodeLedger,cache);
     } catch (err) { if (err.code === 'ENOENT') return []; throw err; }
-    const doc = JSON.parse(raw);
-    if (doc?.version !== 1 || !Array.isArray(doc.tasks) || doc.tasks.length>MAX_TASKS || new Set(doc.tasks.map(t=>typeof t?.id==='string'?t.id.toLowerCase():null)).size !== doc.tasks.length) throw new Error('STORAGE');
+    const receipts=[];
     for(const row of doc.tasks){
       const skipReceipt=row?.mailSearch===true&&mailIds&&!mailIds.has(row.id);
       const saved=(metadataOnly||skipReceipt)&&row?{...row}:null;
-      if((row?.mailSearch===true||row?.mailChoice===true||row?.mailDecision==='choose')&&typeof row.mailReason==='string'){row.reason=row.mailReason;delete row.mailReason;}
+      if(savedMailReason(row)!==null){row.reason=row.mailReason;delete row.mailReason;}
       if(row?.mailDecision==='review'&&row.status==='failed'&&row.reason==='MAIL_PLAN')row.reason='MAIL_REVIEW';
-      if(!row || !validRow(row))throw new Error('STORAGE');
       // A pending mode choice only needs the ledger. A later write retains the
       // original rows and pointers without opening other tasks' encrypted results.
       if(metadataOnly||skipReceipt){row[originalRow]=saved;continue;}
       if(row.mailDecision==='pending'||row.mailDecision==='choose')continue;
+      receipts.push(row);
+    }
+    async function hydrate(row){
       if(row.mailSearch){
         if(row.status==='completed'||['running','terminal'].includes(row.status)){
           try{
-            const receipt=await mail?.vault.read(member,row.id);
+            const receipt=await mail?.vault.read(member,row.id,{cache});
             if(receipt && Array.isArray(receipt.groups) && Array.isArray(receipt.bindings)&&(!row.quoteAttempt||row.quoteAttempt===receipt.quoteAttempt)){
               row.mailReceipt=receipt;row.status='completed';row.reason=null;
             }else if(row.status==='completed')throw new Error('MAIL_STORAGE');
           }catch{row[originalRow]={...row};row.status='failed';row.reason='MAIL_STORAGE';}
         }
-        row.answer='';continue;
+        row.answer='';return;
       }
       if(row.answerFile===true || row.viaTerminal===true || row.reason==='MANUAL_RESULT' || ['running','terminal'].includes(row.status)){
         const metadata={...row};
         try{
-          if(!await loadMemberAnswer(member,row)){
-            if(row.provider!=='codex' || row.viaTerminal!==true)await loadAnswer(member,row);
+          if(!await loadMemberAnswer(member,row,cache)){
+            if(row.provider!=='codex' || row.viaTerminal!==true)await loadAnswer(member,row,cache);
             if(row.provider==='codex' && row.viaTerminal===true && row.status!=='terminal'){
               if(row.reason!=='MANUAL_RESULT')row[legacyNative]=metadata;
               Object.assign(row,{status:'interrupted',reason:'MANUAL_RESULT',answer:''});
@@ -175,8 +193,7 @@ function createTaskStore(userData, io = fs, mail=null) {
           }
           if(row.provisionalRef && ['running','terminal'].includes(row.status)){
             const preview=path.join(memberDir(member),'answers',previewName(row.id,row.provisionalRef));
-            if((await io.stat(preview)).size>4*MAX_ANSWER)throw new Error('STORAGE');
-            const body=await io.readFile(preview,'utf8');
+            const body=await readStored(preview,4*MAX_ANSWER,asText,cache);
             if(!body.trim() || body.length>MAX_ANSWER || digest(body)!==row.provisionalRef)throw new Error('STORAGE');
             row.provisional=body;
           }
@@ -189,6 +206,13 @@ function createTaskStore(userData, io = fs, mail=null) {
         }
       }
       row.id=row.id.toLowerCase(); if(row.previousId)row.previousId=row.previousId.toLowerCase();
+    }
+    if(cache){
+      for(let start=0;start<receipts.length;start+=SNAPSHOT_READ_BATCH){
+        await Promise.all(receipts.slice(start,start+SNAPSHOT_READ_BATCH).map(hydrate));
+      }
+    }else{
+      for(const row of receipts)await hydrate(row);
     }
     return doc.tasks;
   }

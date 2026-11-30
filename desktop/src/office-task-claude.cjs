@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const {randomUUID,createHmac}=require('node:crypto');
+const {randomUUID,createHmac,createHash}=require('node:crypto');
 const {setTimeout:delay}=require('node:timers/promises');
 const {hashPrompt}=require('./office-task-claude-hook.cjs');
 const exec=require('node:util').promisify(require('node:child_process').execFile);
@@ -61,9 +61,10 @@ async function runClaude(spec,hooks,tools) {
     void terminal.closed.then(()=>{closed=true;});
     if(!await hooks.terminal(terminal.focus,null)) throw fail('CANCELLED');
     let matched=false, candidate=null, published=null, savedPreview=null, eligible=false, idle=false, lastActivity=Date.now(), nextAccessCheck=0, nextProof=0, waiting=true;
-    async function resultIfReady(ending=false){
+    const verifyTurn=tools.confirmTurn||createClaudeTurnVerifier();
+    async function resultIfReady(ending=false,refreshProof=ending){
       if(!candidate)return null;
-      const confirmed=eligible && await (tools.confirmTurn||confirmClaudeTurn)({transcript:candidate.transcript,sessionId,cwd:spec.cwd,prompt,answer:candidate.answer,startedAt,idle});
+      const confirmed=eligible && await verifyTurn({transcript:candidate.transcript,sessionId,cwd:spec.cwd,prompt,answer:candidate.answer,startedAt,idle,refreshProof});
       if(!confirmed && !ending && (savedPreview===candidate || !hooks.provisional))return null;
       let account;
       try{account=await tools.auth(file,hooks.signal,dest);}
@@ -112,7 +113,7 @@ async function runClaude(spec,hooks,tools) {
         } else if(event.type==='answer' && matched){candidate=event;eligible=true;nextProof=0;idle=false;}
         else if(event.type==='idle' || event.type==='idleEnd' || event.type==='end'){
           idle=event.type==='idle';
-          const result=await resultIfReady(!idle);if(result)return result;
+          const result=await resultIfReady(!idle,true);if(result)return result;
           if(!idle)throw fail('TERMINAL_CLOSED');
         }
       }
@@ -153,7 +154,10 @@ function messageText(message,assistant=false){
 
 // Only the single session reported by this job may provide evidence. Bound the
 // read even when a long resumed conversation has a large local history.
-async function transcriptTail(transcript,root,sessionId){
+const sameSnapshot=(left,right)=>left.dev===right.dev&&left.ino===right.ino&&left.size===right.size&&
+  left.mtimeNs===right.mtimeNs&&left.ctimeNs===right.ctimeNs;
+
+async function withTranscript(transcript,root,sessionId,read){
   if(!path.isAbsolute(transcript)||!path.isAbsolute(root))return null;
   const relative=path.relative(root,transcript);
   const parts=relative.split(path.sep);
@@ -161,15 +165,26 @@ async function transcriptTail(transcript,root,sessionId){
     parts[1]!==sessionId+'.jsonl')return null;
   const project=path.dirname(transcript);
   const [rootStat,folderStat,fileStat,realRoot,realFile]=await Promise.all([
-    fs.lstat(root),fs.lstat(project),fs.lstat(transcript),fs.realpath(root),fs.realpath(transcript)
+    fs.lstat(root),fs.lstat(project),fs.lstat(transcript,{bigint:true}),fs.realpath(root),fs.realpath(transcript)
   ]);
   if(!rootStat.isDirectory()||!folderStat.isDirectory()||!fileStat.isFile()||fileStat.nlink>1||
     !samePath(realRoot,root)||!samePath(realFile,transcript))return null;
   const handle=await fs.open(transcript,fsFlags.O_RDONLY|(fsFlags.O_NOFOLLOW||0));
   try {
-    const opened=await handle.stat();
-    if(!opened.isFile()||opened.dev!==fileStat.dev||opened.ino!==fileStat.ino||!opened.size)return null;
-    const offset=Math.max(0,opened.size-MAX_TRANSCRIPT_TAIL),count=opened.size-offset;
+    const opened=await handle.stat({bigint:true});
+    // Writers may append before open. Bind to the same file, then use the
+    // opened snapshot for both the read limit and the stability check below.
+    if(!opened.isFile()||opened.nlink>1n||opened.dev!==fileStat.dev||opened.ino!==fileStat.ino||
+      !opened.size||opened.size>Number.MAX_SAFE_INTEGER)return null;
+    const result=await read(handle,opened);
+    const [after,realAfter]=await Promise.all([fs.lstat(transcript,{bigint:true}),fs.realpath(transcript)]);
+    return sameSnapshot(after,opened)&&samePath(realAfter,transcript)?result:null;
+  } finally {await handle.close();}
+}
+
+async function transcriptTail(transcript,root,sessionId){
+  return withTranscript(transcript,root,sessionId,async(handle,opened)=>{
+    const size=Number(opened.size),offset=Math.max(0,size-MAX_TRANSCRIPT_TAIL),count=size-offset;
     const buffer=Buffer.alloc(count);
     let read=0;
     while(read<count){
@@ -177,14 +192,12 @@ async function transcriptTail(transcript,root,sessionId){
       if(!part.bytesRead)return null;
       read+=part.bytesRead;
     }
-    const after=await handle.stat();
-    if(after.size!==opened.size||after.mtimeMs!==opened.mtimeMs||!samePath(await fs.realpath(transcript),transcript))return null;
     // A writer may not have finished the final JSONL record yet.
     if(buffer[count-1]!==10)return null;
     const first=offset?buffer.indexOf(10)+1:0;
     if(offset&&!first)return null;
     return buffer.subarray(first).toString('utf8');
-  } finally {await handle.close();}
+  });
 }
 
 function trackBackgroundLaunch(row,promptId,calls,agents){
@@ -279,32 +292,24 @@ async function queuedClaudeWakeParent({transcript,sessionId,cwd,firstPromptId,fi
   }catch{return false;}
 }
 
-function confirmedTranscript(text,{sessionId,cwd,prompt,answer,startedAt}){
+function turnEvidence({sessionId,cwd,prompt,startedAt}){
   let tail=null,stage='waiting',summary=null;
-  let turn=null;
+  let turn=null,endAnswer=null;
   const calls=new Map(),agents=new Map(),reported=new Set();
-  const expectedPrompt=normalText(prompt),expectedAnswer=normalText(answer);
-  let start=0,lines=0;
-  while(start<text.length){
-    if(++lines>MAX_TRANSCRIPT_LINES)return false;
-    const end=text.indexOf('\n',start);
-    if(end<0)return false;
-    const line=text.slice(start,end);
-    start=end+1;
-    if(!line.trim())continue;
-    const row=JSON.parse(line);
+  const expectedPrompt=normalText(prompt);
+  function add(row){
     if(!row||typeof row!=='object')return false;
-    if(row.isSidechain===true)continue;
-    if(!['user','assistant','attachment','system'].includes(row.type))continue;
+    if(row.isSidechain===true)return true;
+    if(!['user','assistant','attachment','system'].includes(row.type))return true;
     const human=row.type==='user' && (row.origin?.kind==='human'||row.promptSource==='typed'||row.turnOrigin==='human');
     if(!tail){
-      if(!human||row.sessionId!==sessionId||!samePath(row.cwd,cwd))continue;
+      if(!human||row.sessionId!==sessionId||!samePath(row.cwd,cwd))return true;
       const at=Date.parse(row.timestamp);
       if(!Number.isFinite(at))return false;
-      if(at<startedAt)continue;
+      if(at<startedAt)return true;
       if(row.isSidechain!==false||!goodId(row.uuid)||row.origin?.kind!=='human'||row.promptSource!=='typed'||
         row.turnOrigin!=='human'||row.message?.role!=='user'||messageText(row.message)!==expectedPrompt)return false;
-      tail=row.uuid;turn=row.promptId;stage='working';continue;
+      tail=row.uuid;turn=row.promptId;stage='working';return true;
     }
     if(row.isSidechain!==false||row.sessionId!==sessionId||!samePath(row.cwd,cwd)||!goodId(row.uuid)||
       row.parentUuid!==tail||human)return false;
@@ -320,7 +325,8 @@ function confirmedTranscript(text,{sessionId,cwd,prompt,answer,startedAt}){
       stage='working';summary=null;
     }else if(row.type==='assistant'){
       if(row.message?.role!=='assistant')return false;
-      stage=row.message.stop_reason==='end_turn' && messageText(row.message,true)===expectedAnswer?'answer':'working';
+      endAnswer=row.message.stop_reason==='end_turn'?messageText(row.message,true):null;
+      stage=endAnswer===null?'working':'answer';
       summary=null;
     }else if(row.type==='attachment'){
       if(/interrupt|cancel|abort|queued_command/i.test(row.attachment?.type||''))return false;
@@ -334,19 +340,127 @@ function confirmedTranscript(text,{sessionId,cwd,prompt,answer,startedAt}){
       // A future lifecycle event cannot certify the preceding answer.
       return false;
     }
+    return true;
   }
-  return stage==='confirmed'&&Array.from(agents.values()).every(launch=>reported.has(launch));
+  return {add,confirms:answer=>stage==='confirmed'&&endAnswer===normalText(answer)&&
+    Array.from(agents.values()).every(launch=>reported.has(launch))};
 }
 
-async function confirmClaudeTurn({transcript,sessionId,cwd,prompt,answer,startedAt,projectsRoot}={}){
-  if(typeof transcript!=='string'||!goodId(sessionId)||typeof cwd!=='string'||!path.isAbsolute(cwd)||
-    typeof prompt!=='string'||!prompt||typeof answer!=='string'||!answer||!Number.isSafeInteger(startedAt)||startedAt<=0)return false;
-  try {
+// Each read gives the main loop a turn. Bytes of an unfinished UTF-8 line stay
+// together until the CLI writes its newline.
+async function readChunks(handle,from,to,consume){
+  if(from===to)return;
+  const buffer=Buffer.allocUnsafe(Math.min(to-from,128*1024));
+  while(from<to){
+    const {bytesRead}=await handle.read(buffer,0,Math.min(to-from,buffer.length),from);
+    if(!bytesRead)throw fail('SESSION');
+    consume(buffer.subarray(0,bytesRead),from);
+    from+=bytesRead;
+  }
+}
+
+function transcriptCursor(start,spec){
+  const evidence=turnEvidence(spec),digest=createHash('sha256');
+  let skipFirst=start!==0,lineStart=start;
+  let fragments=[];
+  let valid=true,endsAtNewline=false,guard=null;
+  function consume(bytes,position){
+    digest.update(bytes);
+    endsAtNewline=bytes.at(-1)===10;
+    let offset=0;
+    let lastMessage;
+    while(offset<bytes.length){
+      const end=bytes.indexOf(10,offset);
+      if(end<0){
+        if(!skipFirst)fragments.push(Buffer.from(bytes.subarray(offset)));
+        break;
+      }
+      if(skipFirst)skipFirst=false;
+      else{
+        const part=bytes.subarray(offset,end);
+        const line=fragments.length?Buffer.concat([...fragments,part]):part;
+        fragments=[];
+        const text=line.toString('utf8');
+        if(text.trim()){
+          try{
+            const row=JSON.parse(text);
+            if(row?.isSidechain!==true&&['user','assistant','system'].includes(row?.type))
+              lastMessage=row.type==='system'&&row.subtype==='turn_duration'?null:{line,end};
+            if(valid)valid=evidence.add(row);
+          }catch{valid=false;}
+        }
+      }
+      offset=end+1;
+      lineStart=position+offset;
+    }
+    // This non-ending message invalidates every earlier ending. Its bytes
+    // and those after it suffice to reject a poll that only appended progress.
+    let guardFrom=0;
+    if(lastMessage===null)guard=null;
+    else if(lastMessage){
+      const {line,end}=lastMessage;
+      const guardLineStart=position+end-line.length;
+      guard={start:Math.max(0,guardLineStart-1),digest:createHash('sha256')};
+      if(guardLineStart>0)guard.digest.update('\n');
+      guard.digest.update(line);
+      guardFrom=end;
+    }
+    if(guard)guard.digest.update(bytes.subarray(guardFrom));
+  }
+  return {start,digest,consume,get guard(){return guard;},get completeLine(){return endsAtNewline;},
+    keepsPartial:floor=>!fragments.length||floor===0||lineStart>floor,
+    confirms:answer=>valid&&endsAtNewline&&evidence.confirms(answer)};
+}
+
+async function unchangedRange(handle,range,end){
+  const actual=createHash('sha256');
+  await readChunks(handle,range.start,end,bytes=>actual.update(bytes));
+  return actual.digest('hex')===range.digest.copy().digest('hex');
+}
+
+// A cursor belongs to one running dispatch. Before certifying an appended
+// ending, verify that earlier bytes still belong to the same evidence.
+function createClaudeTurnVerifier(){
+  let cursor=null;
+  return async function verify(spec={}){
+    const {transcript,sessionId,cwd,prompt,answer,startedAt,projectsRoot}=spec;
+    if(typeof transcript!=='string'||!goodId(sessionId)||typeof cwd!=='string'||!path.isAbsolute(cwd)||
+      typeof prompt!=='string'||!prompt||typeof answer!=='string'||!answer||!Number.isSafeInteger(startedAt)||startedAt<=0)return false;
     const root=projectsRoot===undefined?path.join(os.homedir(),'.claude','projects'):projectsRoot;
     if(typeof root!=='string')return false;
-    const text=await transcriptTail(transcript,root,sessionId);
-    return text!==null&&confirmedTranscript(text,{sessionId,cwd,prompt,answer,startedAt});
-  }catch{return false;}
+    try{
+      const result=await withTranscript(transcript,root,sessionId,async(handle,stat)=>{
+        const size=Number(stat.size),floor=Math.max(0,size-MAX_TRANSCRIPT_TAIL);
+        const previous=cursor?.stat;
+        const sameCandidate=cursor&&cursor.root===root&&cursor.transcript===transcript&&cursor.cwd===cwd&&
+          cursor.sessionId===sessionId&&cursor.prompt===prompt&&cursor.startedAt===startedAt&&cursor.answer===answer;
+        const sameFile=sameCandidate&&previous.dev===stat.dev&&previous.ino===stat.ino&&previous.birthtimeNs===stat.birthtimeNs;
+        // Only a pending verdict is retained, and it belongs to this exact
+        // candidate. A different Stop hook answer must get its own evidence.
+        if(sameFile&&sameSnapshot(previous,stat)&&!spec.refreshProof)return false;
+        const growth=sameFile?size-Number(previous.size):0;
+        if(growth>0&&growth<MAX_TRANSCRIPT_TAIL&&size-cursor.start<=2*MAX_TRANSCRIPT_TAIL&&cursor.keepsPartial(floor)){
+          await readChunks(handle,Number(previous.size),size,cursor.consume);
+          cursor.stat=stat;
+          if(!cursor.completeLine)return false;
+          if(cursor.guard){
+            if(cursor.guard.start>=floor&&await unchangedRange(handle,cursor.guard,size))return false;
+          }else if(cursor.start===floor&&await unchangedRange(handle,cursor,size))return cursor.confirms(answer);
+        }
+        // Fresh candidate, rewrite, or moving tail: establish proof from the
+        // current bytes before this call can confirm the answer.
+        cursor=Object.assign(transcriptCursor(floor,spec),{root,transcript,cwd,sessionId,prompt,answer,startedAt,stat});
+        await readChunks(handle,floor,size,cursor.consume);
+        return cursor.confirms(answer);
+      });
+      // Successful proof ends this dispatch. A subsequent check must establish
+      // its own evidence even on filesystems with coarser timestamp updates.
+      if(result!==false)cursor=null;
+      return result===true;
+    }catch{cursor=null;return false;}
+  };
 }
 
-module.exports={runClaude,confirmClaudeTurn,queuedClaudeWakeParent};
+function confirmClaudeTurn(spec){return createClaudeTurnVerifier()(spec);}
+
+module.exports={runClaude,confirmClaudeTurn,createClaudeTurnVerifier,queuedClaudeWakeParent};

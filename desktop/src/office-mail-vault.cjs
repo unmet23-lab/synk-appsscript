@@ -19,19 +19,24 @@ function createMailVault(userData,secrets) {
     if(!providers.includes(provider)||!goodId(key)||!Number.isSafeInteger(index)||index<1)throw fail('MAIL_STORAGE');
     return path.join(root+'.pages',provider+'-'+key+'-'+index+'.enc');
   }
-  async function readValue(name,member,id,part=null,includeSearchTime=false) {
+  async function readValue(name,member,id,part=null,includeSearchTime=false,cache=null) {
     secure();
     let handle;
-    try{
-      handle=await fs.open(name,'r');
-      const stat=await handle.stat();
-      if(stat.size>512*1024)throw fail('MAIL_STORAGE');
-      const raw=JSON.parse(secrets.decrypt(await handle.readFile()));
+    const decode=(bytes,stat)=>{
+      const raw=JSON.parse(secrets.decrypt(bytes));
       if(raw.version!==1||raw.member!==member||raw.id!==id||(raw.part??null)!==part||!raw.value||typeof raw.value!=='object')throw fail('MAIL_STORAGE');
       // In the old format the creation of the receipt was also its last modification.
       // Read the date on this handle: a different mailbox may already have replaced the path.
       if(includeSearchTime&&raw.value.plan&&!raw.value.asOf)raw.value.asOf=stat.mtime.toISOString();
       return raw.value;
+    };
+    try{
+      // Connection credentials and date-enriched lookup results never enter the room cache.
+      if(cache&&id&&!includeSearchTime)return await cache(fs,name,512*1024,decode);
+      handle=await fs.open(name,'r');
+      const stat=await handle.stat();
+      if(stat.size>512*1024)throw fail('MAIL_STORAGE');
+      return decode(await handle.readFile(),stat);
     }catch(e){if(e.code==='ENOENT'&&part===null)return null;throw fail('MAIL_STORAGE');}
     finally{await handle?.close();}
   }
@@ -67,12 +72,12 @@ function createMailVault(userData,secrets) {
     if(!Number.isSafeInteger(header?.bytes)||header.bytes<=CURSOR_CHUNK)throw fail('MAIL_STORAGE');
     return Math.ceil(header.bytes/CURSOR_CHUNK);
   }
-  async function pageCursor(page,name,member,id){
+  async function pageCursor(page,name,member,id,cache){
     if(!page.packedCursor)return page.cursor;
     const count=cursorCount(page.packedCursor),chunks=[];
     for(let i=1;i<=count;i++){
       const part=cursorPart(name,i);
-      const chunk=await readValue(part,member,id,path.basename(part));
+      const chunk=await readValue(part,member,id,path.basename(part),false,cache);
       if(typeof chunk.data!=='string')throw fail('MAIL_STORAGE');
       const bytes=Buffer.from(chunk.data,'base64');
       if(bytes.length!==Math.min(CURSOR_CHUNK,page.packedCursor.bytes-(i-1)*CURSOR_CHUNK))throw fail('MAIL_STORAGE');
@@ -80,10 +85,10 @@ function createMailVault(userData,secrets) {
     }
     try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw fail('MAIL_STORAGE');}
   }
-  async function read(member,id,{includeSearchTime=false}={}){
+  async function read(member,id,{includeSearchTime=false,cache=null}={}){
     const root=file(member,id);
     return serialize(root,async()=>{
-      const receipt=await readValue(root,member,id,null,includeSearchTime);
+      const receipt=await readValue(root,member,id,null,includeSearchTime,cache);
       if(!Array.isArray(receipt?.groups))return receipt;
       const groups=receipt.groups.map(g=>({...g}));
       for(const group of groups){
@@ -92,11 +97,11 @@ function createMailVault(userData,secrets) {
         delete group.pageFiles;group.items=group.items.slice();
         for(let i=1;i<=count;i++){
           const name=pageFile(root,group.provider,key,i);
-          const page=await readValue(name,member,id,path.basename(name));
+          const page=await readValue(name,member,id,path.basename(name),false,cache);
           if(!Array.isArray(page.items)||page.items.length>10)throw fail('MAIL_STORAGE');
           group.items.push(...page.items);
           if(i===count){
-            const cursor=await pageCursor(page,name,member,id);
+            const cursor=await pageCursor(page,name,member,id,cache);
             if(cursor!=null)group.cursor=cursor;
           }
         }

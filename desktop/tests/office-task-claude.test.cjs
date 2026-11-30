@@ -9,7 +9,7 @@ const {randomUUID} = require('node:crypto');
 const {Readable} = require('node:stream');
 const {EventEmitter} = require('node:events');
 const {setTimeout:delay} = require('node:timers/promises');
-const {runClaude,confirmClaudeTurn} = require('../src/office-task-claude.cjs');
+const {runClaude,confirmClaudeTurn,createClaudeTurnVerifier} = require('../src/office-task-claude.cjs');
 const {hashPrompt,receipt,receive,privateSubscriptionEnv} = require('../src/office-task-claude-hook.cjs');
 const {MAX_ANSWER} = require('../src/office-task-store.cjs');
 
@@ -336,6 +336,172 @@ test('Claude transcript accepts only a regular file directly under its real proj
   assert.equal(await f.confirm(),false);
 });
 
+test('the running verifier reads new JSONL rows after 50,000 lines and joins an incomplete UTF-8 record',async t=>{
+  const f=await transcriptFixture(t),verify=createClaudeTurnVerifier();
+  const {transcript}=f.spec,rows=f.turn(),noise=JSON.stringify({type:'progress'})+'\n';
+  const bytes=Buffer.from(rows.map(row=>JSON.stringify(row)+'\n').join(''));
+  const split=bytes.indexOf(Buffer.from('확인된 본문'))+1;
+  await fs.writeFile(transcript,noise.repeat(50010));
+  await fs.appendFile(transcript,bytes.subarray(0,split));
+  assert.equal(await verify(f.spec),false);
+  const pending=Buffer.from(JSON.stringify(rows.at(-1))+'\n');
+  await fs.appendFile(transcript,bytes.subarray(split,bytes.length-pending.length));
+  assert.equal(await verify(f.spec),false);
+
+  const open=fs.open;
+  let bytesRead=0;
+  t.mock.method(fs,'open',async(...args)=>{
+    const handle=await open(...args),read=handle.read.bind(handle);
+    handle.read=async(...args)=>{
+      const part=await read(...args);bytesRead+=part.bytesRead;return part;
+    };
+    return handle;
+  });
+  assert.equal(await verify(f.spec),false);
+  assert.equal(bytesRead,0);
+  await fs.appendFile(transcript,noise);
+  assert.equal(await verify(f.spec),false);
+  assert.ok(bytesRead<4096,'a progress row needs only the short pending suffix');
+  await fs.appendFile(transcript,pending);
+  assert.equal(await verify(f.spec),true);
+  assert.equal(await verify({...f.spec,answer:'다른 답'}),false);
+});
+
+test('the running verifier recovers from prefix edits during growth, truncation and file replacement',async t=>{
+  const f=await transcriptFixture(t),verify=createClaudeTurnVerifier(),rows=f.turn();
+  const {transcript}=f.spec;
+  const changed=rows.map((row,i)=>i?row:{...row,message:{...row.message,content:f.spec.prompt.replace('첫째','셋째')}});
+  await f.write(rows.slice(0,-1));
+  assert.equal(await verify(f.spec),false);
+  await f.write(changed);
+  assert.equal(await verify(f.spec),false,'rewriting the prompt while adding a plausible ending invalidates old evidence');
+  await f.write([...rows,{type:'progress'}]);
+  assert.equal(await verify(f.spec),true,'a corrected growing file can become valid again');
+  await f.write(rows.slice(0,1));
+  assert.equal(await verify(f.spec),false);
+  await fs.rename(transcript,transcript+'.old');
+  await f.write(rows);
+  assert.equal(await verify(f.spec),true);
+  await f.write(changed);
+  assert.equal(await verify(f.spec),false,'same-sized edit');
+  await fs.unlink(transcript);
+  await fs.link(transcript+'.old',transcript);
+  assert.equal(await verify(f.spec),false,'hard link at the former path');
+});
+
+test('a new candidate checks the current answer even when both file timestamps and size are unchanged',async t=>{
+  const f=await transcriptFixture(t),verify=createClaudeTurnVerifier(),rows=f.turn();
+  const {transcript,answer}=f.spec,otherAnswer=answer.replace('확인된','변경된');
+  const changed=rows.map((row,i)=>i!==2?row:{...row,message:{...row.message,
+    content:row.message.content.map(block=>block.type==='text'?{...block,text:otherAnswer}:block)}});
+  const lstat=fs.lstat,open=fs.open;
+  const fixed=stat=>Object.assign(stat,{mtimeNs:1000000n,ctimeNs:1000000n});
+  t.mock.method(fs,'lstat',async(name,...args)=>{
+    const stat=await lstat(name,...args);
+    return name===transcript?fixed(stat):stat;
+  });
+  t.mock.method(fs,'open',async(name,...args)=>{
+    const handle=await open(name,...args);
+    if(name===transcript){
+      const stat=handle.stat.bind(handle);
+      handle.stat=async(...args)=>fixed(await stat(...args));
+    }
+    return handle;
+  });
+  await f.write(rows);
+  assert.equal(await verify({...f.spec,answer:'먼저 받은 후보'}),false);
+  await f.write(changed);
+  assert.equal(await verify(f.spec),false,'the previous transcript contained this answer but the current one does not');
+  assert.equal(await verify({...f.spec,answer:otherAnswer}),true);
+  await f.write(rows);
+  assert.equal(await verify({...f.spec,answer:otherAnswer}),false,'a successful check cannot outlive its evidence');
+
+  await f.write(rows.slice(0,-1));
+  assert.equal(await verify(f.spec),false);
+  const noise=JSON.stringify({type:'progress'}).padEnd(Buffer.byteLength(JSON.stringify(rows.at(-1))),' ');
+  await fs.appendFile(transcript,noise+'\n');
+  assert.equal(await verify(f.spec),false);
+  const size=(await fs.stat(transcript)).size;
+  await f.write(changed);
+  assert.equal((await fs.stat(transcript)).size,size);
+  assert.equal(await verify({...f.spec,answer:otherAnswer}),true,'the previous pending result cannot hide a new candidate');
+  await f.write(rows.slice(0,-1));
+  assert.equal(await verify(f.spec),false);
+  await fs.appendFile(transcript,noise+'\n');
+  assert.equal(await verify(f.spec),false);
+  await f.write(rows);
+  assert.equal(await verify({...f.spec,refreshProof:true}),true,'an end signal must recheck a still-pending candidate');
+});
+
+test('idle and terminal closure refresh pending evidence while intervening timer polls stay incremental',async t=>{
+  const checks=[];
+  let refreshes=0;
+  const f=await fixture(t,{confirmTurn:async request=>{
+    checks.push(request);
+    if(request.refreshProof)refreshes++;
+    return refreshes===2;
+  }});
+  const prompt='마지막 기록 확인',answer='확인된 답',job=f.start(prompt),opened=await f.opening(0);
+  await f.emit(opened,'UserPromptSubmit',{prompt});
+  await f.emit(opened,'Stop',final(answer));
+  await waitFor(()=>f.state.preview===answer,'the initially unconfirmed answer was not shown');
+  assert.equal(refreshes,0);
+  await f.emit(opened,'Notification',idle);
+  await waitFor(()=>checks.some(x=>x.idle&&x.refreshProof===false),'no incremental poll followed the idle event');
+  assert.equal(refreshes,1);
+  opened.close();
+  assert.deepEqual(await job,{answer,sessionId:opened.sessionId});
+  assert.equal(refreshes,2);
+});
+
+test('a moving 16 MiB window cannot certify a prompt that has fallen outside the tail',async t=>{
+  const f=await transcriptFixture(t),verify=createClaudeTurnVerifier();
+  const rows=f.turn(),{transcript}=f.spec;
+  await f.write(rows.slice(0,-1));
+  assert.equal(await verify(f.spec),false);
+  await fs.appendFile(transcript,(' '.repeat(2047)+'\n').repeat(8192));
+  await fs.appendFile(transcript,JSON.stringify(rows.at(-1))+'\n');
+  assert.equal(await verify(f.spec),false);
+});
+
+test('an unfinished transcript row that grows out of the window is skipped before JSON decoding',async t=>{
+  const f=await transcriptFixture(t),verify=createClaudeTurnVerifier(),{transcript}=f.spec;
+  const half='x'.repeat(15*1024*1024);
+  await fs.writeFile(transcript,'{"type":"progress","text":"'+half);
+  assert.equal(await verify(f.spec),false);
+  const rows=f.turn().map(row=>JSON.stringify(row)+'\n').join('');
+  await fs.appendFile(transcript,half+'"}\n'+rows);
+  const parse=JSON.parse;
+  let largest=0;
+  t.mock.method(JSON,'parse',function(text,...args){
+    largest=Math.max(largest,text.length);
+    return parse(text,...args);
+  });
+  assert.equal(await verify(f.spec),true);
+  assert.ok(largest<4096,'only the complete turn inside the window needs decoding');
+});
+
+test('a changed pending message restarts the transcript scan once',async t=>{
+  const f=await transcriptFixture(t),verify=createClaudeTurnVerifier(),{transcript}=f.spec,rows=f.turn();
+  const noise=JSON.stringify({type:'progress'})+'\n';
+  const pending=noise.repeat(12000)+rows.slice(0,3).map(row=>JSON.stringify(row)+'\n').join('');
+  await fs.writeFile(transcript,pending);
+  assert.equal(await verify(f.spec),false);
+  await fs.writeFile(transcript,pending.replace('확인된','변경된')+noise);
+  const open=fs.open;
+  let rescans=0;
+  t.mock.method(fs,'open',async(...args)=>{
+    const handle=await open(...args),read=handle.read.bind(handle);
+    handle.read=(buffer,offset,length,position)=>{
+      if(position===0)rescans++;
+      return read(buffer,offset,length,position);
+    };
+    return handle;
+  });
+  assert.equal(await verify(f.spec),false);
+  assert.equal(rescans,1);
+});
+
 test('a prompt and final answer written in the same millisecond stay in delivery order',async t=>{
   const source=await fs.readFile(require.resolve('../src/office-task-claude-hook.cjs'),'utf8');
   const uuids=['ffffffff-ffff-4fff-bfff-ffffffffffff','00000000-0000-4000-8000-000000000000','00000000-0000-4000-8000-000000000001'];
@@ -597,7 +763,20 @@ test('the office accepts only the current native helper reply, once, and confirm
   await write(staged.map(r=>r===toolResult?{...r,sourceToolAssistantUUID:randomUUID()}:r));await rejected(wake);
   // A different helper can be enqueued before Claude has consumed this one.
   await write([...rows,enqueue,{...enqueue,content:'other queued notification'},dequeue]);
-  assert.deepEqual(await decide(wake),{type:'wake'});await rejected({...wake,prompt_id:randomUUID()});
+  // The native writer can also append between path validation and opening.
+  const open=fs.open;
+  let appended=false;
+  const appendBeforeOpen=t.mock.method(fs,'open',async(name,...args)=>{
+    if(name===file&&!appended){
+      appended=true;
+      await fs.appendFile(file,JSON.stringify({...enqueue,content:'another queued notification'})+'\n');
+    }
+    return open(name,...args);
+  });
+  assert.deepEqual(await decide(wake),{type:'wake'});
+  assert.equal(appended,true);
+  appendBeforeOpen.mock.restore();
+  await rejected({...wake,prompt_id:randomUUID()});
   const official=append({type:'user',parentUuid:interimEnd.uuid,promptId:wakeId,origin:{kind:'task-notification',producer:'session-task',runId:'fixture-run'},
     promptSource:'system',turnOrigin:'task_notification',message:{role:'user',content:body}});
   const result=append({type:'assistant',message:{role:'assistant',stop_reason:'end_turn',content:[{type:'text',text:finalAnswer}]}});

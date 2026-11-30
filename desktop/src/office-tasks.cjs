@@ -2,6 +2,7 @@
 const {randomUUID,createHash}=require('node:crypto');
 const { ID: MEMBER } = require('./site-visits.cjs');
 const { createTaskStore, submission, publicTask, editMetadata, goodId, REASONS, MAX_ANSWER, MAX_TASKS, problem } = require('./office-task-store.cjs');
+const {createSnapshotCache}=require('./office-snapshot-cache.cjs');
 const {needsMailDecision,combinePlan,reviewFilter,reviewMissingMailboxes,validMissingProviders,confirmedMailExclusions}=require('./office-mail-api.cjs');
 
 const mailFilterKeys=['terms','from','after','before','folder','provider','attachment'];
@@ -114,6 +115,7 @@ const {quoteIntent}=require('./office-quote-thread.cjs');
 
 function createOfficeTasks({userData, current, authorized, context, run, mail=null, changed = ()=>{}, now = Date.now, store = createTaskStore(userData,undefined,mail)}) {
   let queue = Promise.resolve(), closed = false, closingAccount=null;
+  let snapshotAccount=null,snapshotCache=null;
   const live = new Map(), recovered = new Set(), permits = new Map(), unsaved = new Map(),preparedPlans=new Map(),mailReviews=new Map();
   const serialize = work => {
     const next = queue.then(work);
@@ -146,10 +148,10 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
     job.controller.abort();
     permits.delete(k);
   }
-  async function rows(a,mailIds=null) {
+  async function rows(a,mailIds=null,cache=null) {
     const member=owner(a);
     if(mailIds)for(const id of unsaved.get(member)?.keys()||[])mailIds.add(id);
-    const tasks=await store.read(member,{mailIds});
+    const tasks=await store.read(member,{mailIds,cache});
     // A member receipt is durable even if its index write failed.
     for(const task of tasks)if(task.reason==='MEMBER_RESULT')stopManual(member,task.id);
     const pending=unsaved.get(member);
@@ -215,8 +217,15 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
   function snapshot(a) {
     return safe(async()=>{
       if (!await allowed(a)) return problem('NOT_ALLOWED');
+      if (!present(a)) return problem('AUTH_CHANGED');
       let tasks;
-      try{tasks=await rows(a);}catch(e){
+      if(!same(snapshotAccount,a)){
+        snapshotCache?.dispose();
+        snapshotAccount={synk_user_id:owner(a),sessionGeneration:a.sessionGeneration};
+        snapshotCache=createSnapshotCache();
+      }
+      const scan=snapshotCache.begin();
+      try{tasks=await rows(a,null,scan.read);}catch(e){
         const pending=unsaved.get(owner(a));
         if(!pending?.size || !present(a))throw e;
         const saved=await store.read(owner(a)).catch(()=>[]);
@@ -224,7 +233,7 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
         const combined=new Map(saved.map(t=>[t.id,publicTask(t)]));
         for(const {final:t,account} of pending.values())if(same(account,a))combined.set(t.id,{...publicTask(t),status:'failed',reason:'WRITE'});
         return {ok:true,code:'WRITE',tasks:[...combined.values()].reverse().map(t=>({...t,canOpenTerminal:false}))};
-      }
+      }finally{scan.finish();}
       if (!present(a)) return problem('AUTH_CHANGED');
       return {ok:true,tasks:tasks.slice().reverse().map(t=>{
         const job=live.get(key(owner(a),t.id));
@@ -867,6 +876,7 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
     });
   }
   function accountChanged(next) {
+    if(!same(snapshotAccount,next)){snapshotCache?.dispose();snapshotAccount=null;snapshotCache=null;}
     mail?.accountChanged(next);
     for(const [k,review] of mailReviews)if(!same(review.account,next))mailReviews.delete(k);
     const old = new Set([...permits.values(), ...[...live.values()].map(j=>j.account)]);

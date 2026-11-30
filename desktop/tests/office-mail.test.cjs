@@ -243,6 +243,33 @@ test('암호화 파일 한도를 넘는 누적 목록도 다른 업무에서 보
     assert.ok(stat.size<=512*1024);assert.ok(!(await fs.readFile(name)).includes(Buffer.from(canary)));
   }
 });
+test('사무실 재조회는 암호를 한 번만 풀고 바뀐 쪽, 잠금, 로그인 회차는 즉시 반영한다',async t=>{
+  const f=await fixture(t),member=owner.synk_user_id,id=randomUUID(),messages=savedMessages(20);
+  const receipt={plan:initial,bindings:[],groups:[{provider:'gmail',items:messages}]};
+  await f.mail.vault.write(member,id,receipt,()=>true);
+  const task={...request('합성 메일',{id}),departmentId:null,departmentName:'사무실',createdAt:1,updatedAt:2,
+    reason:null,status:'completed',mailSearch:true,answer:''};
+  await createTaskStore(f.root).write(member,[task]);
+  let decrypted=0;
+  const decrypt=f.secrets.decrypt;
+  f.secrets.decrypt=bytes=>{decrypted++;return decrypt(bytes);};
+  const snapshot=async()=>{const view=await f.service.snapshot(f.state.account);assert.equal(view.ok,true);return view.tasks[0];};
+  const subjects=async()=>(await snapshot()).mailResult.groups[0].items.map(item=>item.subject);
+  const expected=messages.map(item=>item.subject);
+  assert.deepEqual(await subjects(),expected);assert.equal(decrypted,2);
+  assert.deepEqual(await subjects(),expected);assert.equal(decrypted,2);
+  const dir=path.join(f.root,'OfficeMail',member,id+'.enc.pages'),page=path.join(dir,(await fs.readdir(dir))[0]);
+  await fs.rename(page,page+'.away');
+  assert.equal((await snapshot()).reason,'MAIL_STORAGE');
+  await fs.rename(page+'.away',page);
+  assert.deepEqual(await subjects(),expected);assert.equal(decrypted,3);
+  f.secrets.available=()=>false;
+  assert.equal((await snapshot()).reason,'MAIL_STORAGE');
+  f.secrets.available=()=>true;
+  f.state.account={...owner,sessionGeneration:2};
+  f.service.accountChanged(f.state.account);
+  assert.deepEqual(await subjects(),expected);assert.equal(decrypted,5);
+});
 test('페이지 기록 중 종료한 뒤에는 마지막으로 게시한 카드만 읽고 같은 위치에서 복구한다',async t=>{
   const f=await fixture(t),id=randomUUID(),rows=savedMessages(21),member=owner.synk_user_id;
   const receipt={scope:'받은편지함',plan:initial,bindings:[],groups:[{provider:'gmail',address:'gmail@example.test',items:rows.slice(0,10),more:true}]};
