@@ -332,7 +332,7 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
     let 글;
     try { 글 = fs.readFileSync(path.join(root, rel), 'utf8'); } catch { continue; }
     const 확정경로 = [];
-    const 의존 = 모듈.length ? 글속모듈(root, rel, 글, 시험인가, 파일들, 확정경로, 캐시) : null;
+    const 의존 = 모듈.length ? 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, 캐시 }) : null;
     if (시험인가 && !까닭[rel]) {
       const 경로글 = 글.replace(/\\+/g, '/');
       let 나머지;
@@ -500,7 +500,7 @@ function 구문참조(모드, 글) {
 }
 
 /** 모듈 글 하나가 부르는 저장소 안 모듈 경로들 — 모듈 꼴, 시험 파일이면 위 다른 꼴까지. */
-function 글속모듈(root, rel, 글, 시험인가, 파일들, 확정경로, 캐시) {
+function 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, 캐시 } = {}) {
   const 폴더 = path.dirname(path.join(root, rel));
   const 찾음 = new Set();
   const 넣기 = (전체) => { const r = 모듈찾기(root, 전체, 파일들, 찾음); if (r) 찾음.add(r); return r; };
@@ -528,7 +528,7 @@ function 글속모듈(root, rel, 글, 시험인가, 파일들, 확정경로, 캐
 }
 
 /** 시험 하나가 불러오는 저장소 파일(그 시험 포함, 저장소 기준 경로의 Set). 한도를 넘으면 null — 모르니 다 읽는다고 본다. */
-function 불러오는파일(root, 시험, { 한도 = 5000 } = {}) {
+function 불러오는파일(root, 시험, { 한도 = 5000, 캐시 = null } = {}) {
   const 처음 = String(시험).replace(/\\/g, '/');
   const 본 = new Set();
   const 남은 = [처음];
@@ -540,9 +540,22 @@ function 불러오는파일(root, 시험, { 한도 = 5000 } = {}) {
     if (!따라갈끝.test(rel)) continue;
     let 글;
     try { 글 = fs.readFileSync(path.join(root, rel), 'utf8'); } catch { continue; }
-    for (const 다음 of 글속모듈(root, rel, 글, rel === 처음)) if (!본.has(다음)) 남은.push(다음);
+    for (const 다음 of 글속모듈(root, rel, 글, rel === 처음, { 캐시 })) if (!본.has(다음)) 남은.push(다음);
   }
   return 본;
+}
+
+/** 한 번에 여러 시험을 볼 때 같은 글은 한 번만 파싱한다. 모듈 위치와 package.json은 매번 현재 파일에서 확인한다. */
+function 불러오는파일찾기(root) {
+  const 항목 = new Map();
+  const 캐시 = {
+    읽기(모드, 글) {
+      const 키 = 모드 + 지문(글);
+      if (!항목.has(키)) 항목.set(키, 구문참조(모드, 글));
+      return 항목.get(키);
+    },
+  };
+  return (시험) => 불러오는파일(root, 시험, { 캐시 });
 }
 
 // ── 돌리기 ────────────────────────────────────────────────────────────────────
@@ -855,8 +868,9 @@ function 돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, �
  *  못 읽으면 기댄다고 본다(이 PC에서 한 번 더 도는 쪽이 안전하다). */
 const 환경무늬 = /SYNK-talk|SYNK_TALK|SYNK_REQUIRE_TALK|SYNK_CHROME|크롬|chrome|chromium|playwright|process[.]platform|\bplatform\s*\(\s*\)|win32|_git밖/i;
 function 환경시험(root, 시험) {
+  const 찾기 = 불러오는파일찾기(root);
   return 시험.filter((t) => {
-    const 이어진 = 불러오는파일(root, t);
+    const 이어진 = 찾기(t);
     const 볼것 = [String(t).replace(/\\/g, '/'), ...(이어진 ? [...이어진] : [])];
     return 볼것.some((p) => { try { return 환경무늬.test(fs.readFileSync(path.join(root, p), 'utf8')); } catch { return true; } });
   });
@@ -953,4 +967,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { 고르기, 돌리기, 일꾼으로, 환경시험, 이PC볼파일, 시간만넘김, 자리잡기, 자리글, 지도만들기, 지도읽기, 지도받기, 기록전용인가, 기록경로판정, 기록시험목록, CI시험목록, CI시험무늬, tap읽기, 보고서판정, 몰이판정, git무늬, git무늬식, 읽나, 불러오는파일, 지도이름, 지도파일이름 };
+module.exports = { 고르기, 돌리기, 일꾼으로, 환경시험, 이PC볼파일, 시간만넘김, 자리잡기, 자리글, 지도만들기, 지도읽기, 지도받기, 기록전용인가, 기록경로판정, 기록시험목록, CI시험목록, CI시험무늬, tap읽기, 보고서판정, 몰이판정, git무늬, git무늬식, 읽나, 불러오는파일, 불러오는파일찾기, 지도이름, 지도파일이름 };

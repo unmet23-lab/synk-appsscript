@@ -1597,10 +1597,11 @@ function 남의미커밋섞임(c, 만든, 결과, 고른시험, 조각경로들 
   const 깨진시험 = [...new Set(실패.map((x) => x.파일))];
   let 지도 = null;
   try { 지도 = 관련시험.지도읽기(c.저장소, { 받기: false }); } catch { 지도 = null; }
+  const 찾기 = 관련시험.불러오는파일찾기(c.저장소);
   const 판정 = new Map(깨진시험.map((t) => {
     const 칸 = 지도 && 지도.시험[t];
     if (칸) return [t, (p) => Boolean(관련시험.읽나(칸, p))];
-    const 파일들 = 관련시험.불러오는파일(c.저장소, t);
+    const 파일들 = 찾기(t);
     return [t, (p) => !파일들 || 파일들.has(p)];
   }));
   const 읽은 = 깨진시험.map((t) => 후보.filter((p) => t === p || 판정.get(t)(p)));

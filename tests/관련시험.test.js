@@ -864,6 +864,43 @@ test('불러오는파일 — 지도에 없는 시험이 require·import로 닿�
   assert.deepEqual(정렬(관련.불러오는파일(root, 'tests/없는.test.js')), ['tests/없는.test.js'], '파일이 없으면 그 시험만');
 });
 
+test('불러오는파일찾기는 같은 글을 한 번 파싱하고 모듈 위치와 package.json, 바뀐 글을 매번 확인한다', (t) => {
+  const 글 = "require('./dep');";
+  const root = 저장소(t, {
+    'a/use.cjs': 글, 'b/use.cjs': 글,
+    'a/dep/package.json': '{"main":"first.js"}', 'a/dep/first.js': '', 'a/dep/next.js': '',
+    'b/dep.js': '', 'b/other.js': '',
+  });
+  const 파싱 = t.mock.method(require('acorn'), 'parse');
+  const 찾기 = 관련.불러오는파일찾기(root);
+  assert.deepEqual(찾기('a/use.cjs'), new Set(['a/use.cjs', 'a/dep/package.json', 'a/dep/first.js']));
+  assert.deepEqual(찾기('b/use.cjs'), new Set(['b/use.cjs', 'b/dep.js']));
+  assert.equal(파싱.mock.calls.filter(c => c.arguments[0] === 글).length, 1);
+  fs.writeFileSync(path.join(root, 'a/dep/package.json'), '{"main":"next.js"}');
+  assert.deepEqual(찾기('a/use.cjs'), new Set(['a/use.cjs', 'a/dep/package.json', 'a/dep/next.js']));
+  fs.writeFileSync(path.join(root, 'b/use.cjs'), "require('./other.js');");
+  assert.deepEqual(찾기('b/use.cjs'), new Set(['b/use.cjs', 'b/other.js']));
+});
+
+test('환경시험은 참조를 확인하는 중 도우미의 환경 분기가 시험 파일로 이동해도 그 시험을 고른다', (t) => {
+  const 시험 = 'tests/move.test.js';
+  const root = 저장소(t, { [시험]: "require('./helper.js');", 'tests/helper.js': 'void process.platform;' });
+  const 파일 = path.join(root, 시험);
+  const 읽기 = fs.readFileSync;
+  let 옮겼음 = false;
+  t.mock.method(fs, 'readFileSync', (...args) => {
+    const 원문 = 읽기(...args);
+    if (!옮겼음 && args[0] === 파일) {
+      옮겼음 = true;
+      fs.writeFileSync(파일, 'void process.platform;');
+      fs.writeFileSync(path.join(root, 'tests/helper.js'), '');
+    }
+    return 원문;
+  });
+  assert.deepEqual(관련.환경시험(root, [시험]), [시험]);
+  assert.equal(옮겼음, true);
+});
+
 // ── 자리(한 PC에서 동시에 도는 push 전 관련 시험 수, 10-22) ─────────────────────────────────────
 
 const 자리폴더 = (t) => {
