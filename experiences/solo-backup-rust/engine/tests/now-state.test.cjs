@@ -171,7 +171,8 @@ test('folders discovered in older partial backups share the newest listing scan'
 });
 
 test('later folders revealed by separate fills do not repeatedly scan the complete listing', async () => {
-  const later = ['C', 'D', 'E', 'F'], wanted = ['A', 'B', ...later];
+  const later = ['C', 'D', 'E', 'F'], requested = ['F', 'C', 'E', 'D'];
+  const wanted = ['A', 'B', ...requested];
   const opened = [];
   const fills = later.map(folder => ({
     selector: folder, at: folder, only: new Set([folder.toLowerCase()]),
@@ -185,10 +186,10 @@ test('later folders revealed by separate fills do not repeatedly scan the comple
   let scans = 0;
   complete.had.nodes.values = function () { scans++; return Map.prototype.values.call(this); };
   const result = await gatherEarlier(wanted, listing([]), [...fills, complete]);
-  assert.deepEqual(opened, later);
+  assert.deepEqual(opened, requested);
   assert.deepEqual(result.folders, wanted);
   assert.deepEqual(result.extra.map(file => file.name + '@' + file.selector),
-    ['A/old@full', 'B/old@full', ...later.flatMap(folder => [folder + '/new@' + folder, folder + '/old@full'])]);
+    ['A/old@full', 'B/old@full', ...requested.flatMap(folder => [folder + '/new@' + folder, folder + '/old@full'])]);
   assert.ok(scans <= 2, `the complete listing was scanned ${scans} times`);
 });
 

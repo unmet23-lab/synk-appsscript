@@ -87,11 +87,28 @@ async function restoreBases(latest, complete, listed, listOf) {
   }
   return sets;
 }
+/** Mark selected folders and their ancestors so an unrelated branch needs no further prefix checks. */
+function requestedFolders(folders) {
+  const requested = new Map();
+  for (const folder of folders) {
+    let name = folder.toLowerCase();
+    requested.set(name, true);
+    for (let slash = name.lastIndexOf('/'); slash !== -1; slash = name.lastIndexOf('/')) {
+      name = name.slice(0, slash);
+      if (requested.has(name)) break;
+      requested.set(name, false);
+    }
+  }
+  return requested;
+}
+
 /** The outermost requested ancestor, using the same slash boundary as the folder scan. */
 function requestedParent(name, requested) {
   for (let slash = name.indexOf('/'); slash !== -1; slash = name.indexOf('/', slash + 1)) {
     const parent = name.slice(0, slash);
-    if (requested.has(parent)) return parent;
+    const selected = requested.get(parent);
+    if (selected === undefined) break;
+    if (selected) return parent;
   }
 }
 
@@ -186,20 +203,23 @@ async function gatherEarlier(wanted, manifest, seen) {
     const k = rel.toLowerCase(), prefix = k + '/';
     folderKeys.add(k);
     const files = new Set();
-    for (const e of folderSources(rel)) {
+    const sources = [...folderSources(rel)];
+    for (const [i, e] of sources.entries()) {
       const h = e.had;
       let groups = indexes.get(h);
       if (!groups && folderKeys.size > 1 && position < lastFolderUse.get(h)) {
-        requested ??= new Set(paths.map(name => name.toLowerCase()));
+        requested ??= requestedFolders(folders);
         groups = indexEarlierFiles(h.nodes, requested);
         indexes.set(h, groups);
       }
       const candidates = groups ? (groups.get(requestedParent(k, requested) ?? k) ?? []) : h.nodes.values();
       for (const node of candidates) {
-        if (node.type === 'file' && node.name.toLowerCase().startsWith(prefix)) files.add(node.name);
+        if (node.type !== 'file' || !node.name.toLowerCase().startsWith(prefix) || files.has(node.name)) continue;
+        // A listing has one node per path. Only remember names that another listing could repeat.
+        if (i + 1 < sources.length) files.add(node.name);
+        take(node.name, await first(node.name));
       }
     }
-    for (const file of files) take(file, await first(file));
   }
   const fileNames = new Set([...manifest.nodes.values()].filter(n => n.type === 'file').map(n => n.name.toLowerCase()).concat(extra.map(e => e.name.toLowerCase())));
   const under = name => { const parts = name.toLowerCase().split('/'); for (let i = 1; i < parts.length; i++) if (fileNames.has(parts.slice(0, i).join('/'))) return true; return false; };
