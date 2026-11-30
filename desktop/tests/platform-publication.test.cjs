@@ -27,7 +27,9 @@ test('CRLF checkout outputs LF before client and knowledge cache hashes, then st
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synk-release-lf-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
  const release=sample(),links=release.artifacts.map(a=>`<a href="${a.url}">download</a>`).join('\r\n');
  const home=`<html>\r\n<body data-knowledge="/knowledge.json?v=deadbeef">${links}\r\nPreview 0.4.3\n</body></html>\r\n`;
- for(const [file,value] of Object.entries({'index.html':home,'knowledge.json':'{\r\n "version":"Preview 0.4.3"\r\n}\r\n','llms.txt':'Preview 0.4.3\r\nKEEP\n','docs/platform.md':'Preview 0.4.3\r\n'})){
+ const downloadList=release.artifacts.map(a=>'[Download]('+a.url+')').join('\n');
+ const previousListing=('Preview '+release.version+'\n'+downloadList+'\nKEEP\n').replaceAll(release.version,'0.4.3').replaceAll('\n','\r\n');
+ for(const [file,value] of Object.entries({'index.html':home,'knowledge.json':'{\r\n "version":"Preview 0.4.3"\r\n}\r\n','llms.txt':previousListing,'docs/platform.md':'Preview 0.4.3\r\n'})){
   fs.mkdirSync(path.dirname(path.join(directory,file)),{recursive:true});fs.writeFileSync(path.join(directory,file),value);
  }
  const client=path.join(directory,'input-client.js');fs.writeFileSync(client,'// client\r\n// two\n');
@@ -37,6 +39,7 @@ test('CRLF checkout outputs LF before client and knowledge cache hashes, then st
  assert(values['index.html'].includes('/knowledge.json?v='+hash(values['knowledge.json'])));
  assert(values['index.html'].includes('/desktop/releases/client.js?v='+hash(values['desktop/releases/client.js'])));
  assert.deepEqual(JSON.parse(values['desktop/releases/preview.json']),release);
+ assert.equal(values['llms.txt'],'Preview '+release.version+'\n'+downloadList+'\nKEEP\n');
  stageSite({publicDir:directory,manifest:release,clientFile:client});
  for(const {relative,value} of writes)assert.equal(fs.readFileSync(path.join(directory,relative),'utf8'),value,relative);
  assert.equal(stageSite({publicDir:directory,manifest:release,clientFile:client}).length,0);
