@@ -25,7 +25,7 @@ const PARTS=[
   {part:'결',name:'누가 하고 어디까지 가나'},
 ];
 const LIMIT={intro:120,title:24,head:60,lead:{summary:160,submit:300},body:300,bodyN:4,nums:2,value:16,label:24,operand:24,tables:2,caption:40,cols:4,col:16,rows:6,cell:40,briefBody:100,src:100,minSrc:6,minAgency:3,
-  gaps:4,gapLabel:24,hint:80,end:80,why:3,whyLen:200,cites:24,itemCites:4,quote:160,minQuote:4,pages:20,batchPages:3,batchChars:12000,dataChars:16000,pageTitle:40};
+  gaps:4,gapLabel:24,hint:80,end:80,why:3,whyLen:200,cites:24,itemCites:24,quote:160,minQuote:4,pages:20,batchPages:3,batchChars:12000,dataChars:16000,pageTitle:40};
 const OPS=['+','-','×','÷','%'];
 /* 표의 「지금 상태」 칸(설계 14.8 「된 것과 할 것」, 다시 본 설계 「끝난 일」). ●(된 것)는 그 줄의 근거 글이 끝난 일을 말할 때만 받는다.
    본체는 뜻을 읽지 못한다. 약속은 인용 대조이고 이 낱말 판별은 그 위의 덧지킴이라, 확실하지 않으면 「—」로 두는 쪽으로 기운다.
@@ -547,18 +547,20 @@ function saidHit(said,n,quote){
    영문 한 글자(머리글자) 뒤와 뒤에 글자가 붙은 마침표는 넘는다(「A. B. Inc.가」).
    잘라 건넨 문단(limit)도 조각 전체에서 읽는다. 자료 인용은 그 자료 줄, 손님 말 인용은 그 말이다.
    한 문장은 240자까지이고 넘으면 인용을 가운데 두고 빈칸에 맞춰 자른다. 자리를 못 찾은 인용은 건너뛴다 */
-const SENTENCE_MAX=240;
+const SENTENCE_MAX=240,SENTENCE_TAIL=60;
 // 마침표가 문장 끝일 수 있는 앞 글자: 한글, 닫는 괄호 · 따옴표
 const SENTENCE_DOT=/[가-힣)\]」』"'”’]/;
 const LATIN=/[A-Za-z]/;
 /* 접은 글 s의 i번째 마침표가 문장 끝인가. 영문자 뒤는 낱말의 길이와 뒤 글자로 가른다(GPT 다시 검수 셋째 v2r3 GA6).
-   영문 한 글자(머리글자 「A.」) 뒤는 넘는다. 두 글자 이상인 낱말 뒤는 뒤가 빈칸이고 그다음이 대문자나 한글이거나 글 끝일 때 끝이다.
-   「Inc.가」처럼 뒤에 글자가 붙으면 넘는다. 숫자 뒤는 넘는다. 한글과 닫는 괄호 · 따옴표 뒤는 뒤가 빈칸이나 글 끝일 때 끝이다 */
+   영문 한 글자(머리글자 「A.」) 뒤는 넘는다. 두 글자 이상인 낱말 뒤는 뒤가 빈칸이고 그다음이 영문 대문자이거나 글 끝일 때 끝이다.
+   「Inc.가」처럼 뒤에 글자가 붙으면 넘는다. 뒤가 한글이면 넘는다. 「Acme Inc. 측이 계약을 체결했습니다」의 「Inc.」는 줄임말이다(넷째 v2r4 GA2).
+   뒤가 숫자여도 넘는다. 모르면 넘는 쪽이다. 넘어서 길어진 글은 자를 때 인용의 앞을 먼저 남긴다(v2r4 GA3).
+   숫자 뒤는 넘는다. 한글과 닫는 괄호 · 따옴표 뒤는 뒤가 빈칸이나 글 끝일 때 끝이다 */
 function dotEnds(s,i){
   const before=s[i-1]||'',end=i+1>=s.length;
   if(LATIN.test(before)){
     if(!LATIN.test(s[i-2]||''))return false;
-    return end||/\s/.test(s[i+1])&&(i+2>=s.length||/[A-Z가-힣]/.test(s[i+2]));
+    return end||/\s/.test(s[i+1])&&(i+2>=s.length||/[A-Z]/.test(s[i+2]));
   }
   return SENTENCE_DOT.test(before)&&(end||/\s/.test(s[i+1]));
 }
@@ -587,8 +589,9 @@ function sourceSentences(page,{paragraphs=[],files=[],allowed=null,said=null}={}
       if(!stop(b-1)){while(b<s.length&&!stop(b))b++;if(b<s.length&&!breaks.has(b))b++;}
     }
     if(b-a>SENTENCE_MAX){
-      const room=SENTENCE_MAX-(hit.to-hit.at);
-      let x=Math.max(a,hit.at-Math.floor(room/2));let y=Math.min(b,x+SENTENCE_MAX);x=Math.max(a,y-SENTENCE_MAX);
+      // 인용 뒤는 SENTENCE_TAIL자까지 남기고 나머지는 앞에 준다. 서술어의 끝(「…하지 않았습니다」)은 인용 바로 뒤에 오고,
+      // 주어와 「…가 아니라」는 앞에 온다. 가운데 두고 자르면 인용보다 150자 앞에 선 주어가 빠졌다(v2r3 GA6 · v2r4 GA3)
+      let y=Math.min(b,hit.to+SENTENCE_TAIL);let x=Math.max(a,y-SENTENCE_MAX);y=Math.min(b,x+SENTENCE_MAX);
       // 자른 끝은 빈칸에 맞춘다. 낱말과 숫자 가운데를 자르면 「2025년 10월」이 「5년 10월」로 시작한다(실제 모델 측정 11-30).
       // 앞 끝은 다음 빈칸 뒤로, 뒤 끝은 앞의 빈칸으로 옮긴다. 인용 안으로는 들어가지 않고, 빈칸이 없으면 그대로 둔다
       if(x>a&&!/\s/.test(s[x-1])){const j=s.slice(x,hit.at).search(/\s/);if(j>=0)x+=j+1;}

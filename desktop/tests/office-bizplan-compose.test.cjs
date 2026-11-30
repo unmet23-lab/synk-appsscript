@@ -194,7 +194,7 @@ test('칸 꼴: 요약본은 본문이 없고 제출본은 제목을 받지 않�
   assert.deepEqual(page.properties.nums.items.properties.calc.properties.op.enum,['']);
   // 다시 본 설계 둘째: 표의 줄 인용은 줄 안에 받는다. 답의 cites 목록은 하나뿐인 칸만이다
   const row=page.properties.tables.items.properties.rows.items;
-  assert.deepEqual([row.required,row.properties.cites.maxItems,row.properties.cites.items.required],[['cells','cites'],4,['kind','n','quote','src']]);
+  assert.deepEqual([row.required,row.properties.cites.maxItems,row.properties.cites.items.required],[['cells','cites'],24,['kind','n','quote','src']]);
   assert.deepEqual(page.properties.cites.items.properties.field.enum,['title','head','lead','end']);
   const t=cp.schemaFor({use:'submit',calc:true,parts:[4,5,6]});
   assert.deepEqual(t.properties.pages.items.properties.part.enum,[4,5,6]);
@@ -781,9 +781,11 @@ test('v2r3 · 다시 본 설계 둘째 3: 답의 목록에 적은 목록 칸 인
   // 옛 꼴(줄이 배열, 인용은 목록에)으로 온 답. 목록의 줄 인용은 버리고 줄은 인용 없이 받아 표가 버려진다
   const old=run({tables:[{caption:'',cols:['단계','건수'],rows:[['접수','10건'],['정산','20건']]}],cites:[{field:'tables.0.r0',kind:'plan',n:1,quote:'접수는 10건이고',src:''},{field:'tables.0.r1',kind:'plan',n:1,quote:'정산은 20건입니다',src:''}]});
   assert.deepEqual([old.p.tables,old.p.cites,old.d.cite,old.d.table],[[],[],2,1]);
-  // 항목마다 인용은 넷까지다. 다섯째 인용은 받지 않는다
+  // 항목 안 인용의 상한은 쪽의 목록 상한(24)과 같다. 앞 판의 한 줄이 가진 인용 다섯을 모두 건네고 모두 돌려받는다.
+  // 넷에서 자르면 다섯째 인용이 받치던 숫자가 숫자 확인에 걸려 제목만 고친 표가 되돌아갔다(GPT 다시 검수 넷째 v2r4 GA1)
   const five=cp.unfoldPage({...blank(1),tables:[T([row(['접수','10건'],'접수는','10건이고','정산은','20건입니다','접수는 10건이고')])]});
-  assert.deepEqual(five.cites.map(c=>[c.field,c.quote]),[['tables.0.r0','접수는'],['tables.0.r0','10건이고'],['tables.0.r0','정산은'],['tables.0.r0','20건입니다']]);
+  assert.deepEqual(five.cites.map(c=>[c.field,c.quote]),[['tables.0.r0','접수는'],['tables.0.r0','10건이고'],['tables.0.r0','정산은'],['tables.0.r0','20건입니다'],['tables.0.r0','접수는 10건이고']]);
+  assert.equal(cp.LIMIT.itemCites,cp.LIMIT.cites);
   // 말로 고치기에서 옛 꼴로 온 표가 앞 판과 글자 그대로면 앞 판 인용을 잇는다(글자 그대로인 표는 앞 판의 그 표다)
   const O=subPage({head:'두 단계가 밀립니다.',tables:[{caption:'',cols:['단계','건수'],rows:[['접수','10건'],['정산','20건']]}],
     cites:[cite('head',1,'접수는 10건이고 정산은 20건입니다'),cite('tables.0.r0',1,'접수는 10건이고'),cite('tables.0.r1',1,'정산은 20건입니다')]},P);
@@ -845,13 +847,26 @@ test('v2r3 GA11: 「준비 · 검토 · 추진 · 협의 · 논의 · 구상」�
 
 test('v2r3 GA6: 원문 문장은 영문 문장 끝에서 멈춘다. 머리글자와 뒤에 글자가 붙은 마침표는 넘는다', () => {
   const C=(field,n,quote)=>({field,kind:'plan',n,quote,src:''});
-  // 지어낸 영문 문단. 넘으면 세 문장이 이어지고, 240자에서 인용을 가운데 두고 자르면 계약 주체가 빠진다
+  // 지어낸 영문 문단. 넘으면 세 문장이 이어지고, 240자에서 자르면 계약 주체가 빠질 수 있다.
+  // 영문 낱말 뒤의 마침표는 뒤가 빈칸과 영문 대문자일 때만 문장 끝이다. 뒤가 한글이면 넘는다(v2r4 GA2). 모르면 넘는 쪽이다
   const tail=' The review continues with '+'several partner stores across the region and '.repeat(5)+'more.';
   const P=[{text:'The pilot ended. Our competitor signed the contract.'+tail,level:null},
     {text:'우리 회사가 아니라 경쟁사 A. B. Inc.가 납품 계약을 체결했습니다. The board met. 우리는 협의 중입니다.',level:null},
     {text:'Sales grew in Seoul. 이후 the team expanded. 다음 해에도 이어 갑니다.',level:null}];
   const out=cp.sourceSentences({cites:[C('head',1,'signed the contract'),C('lead',2,'납품 계약을 체결했습니다'),C('end',2,'The board met'),C('title',3,'Sales grew')]},{paragraphs:P,files:[]});
-  assert.deepEqual(out.map(x=>x.text),['Our competitor signed the contract.','우리 회사가 아니라 경쟁사 A. B. Inc.가 납품 계약을 체결했습니다.','The board met.','Sales grew in Seoul.']);
+  assert.deepEqual(out.map(x=>x.text),['Our competitor signed the contract.','우리 회사가 아니라 경쟁사 A. B. Inc.가 납품 계약을 체결했습니다.','The board met. 우리는 협의 중입니다.','Sales grew in Seoul. 이후 the team expanded. 다음 해에도 이어 갑니다.']);
+  // v2r4 GA2: 줄임말 뒤에 빈칸과 한글이 오면 넘는다. 끊으면 계약 주체와 「우리 회사가 아니라」가 빠진다
+  const inc=cp.sourceSentences({cites:[C('head',1,'납품 계약을 체결했습니다')]},{paragraphs:[{text:'지난달 일입니다. 우리 회사가 아니라 경쟁사 Acme Inc. 측이 납품 계약을 체결했습니다. 우리는 협의 중입니다.',level:null}],files:[]});
+  assert.deepEqual(inc.map(x=>x.text),['우리 회사가 아니라 경쟁사 Acme Inc. 측이 납품 계약을 체결했습니다.']);
+  // v2r4 GA3: 넘어서 길어진 글은 인용의 앞을 먼저 남긴다. 인용보다 150자 앞에 선 주어가 남는다. 앞이 남으면 뒤가 그만큼 더 실린다
+  const far='Namu Works, after '+'a long review with the regional partners and '.repeat(3)+'signed the contract. 3 stores joined and '+'the rollout moved across the nearby districts and '.repeat(4)+'ended.';
+  const cut=cp.sourceSentences({cites:[C('head',1,'signed the contract')]},{paragraphs:[{text:far,level:null}],files:[]})[0].text;
+  assert.ok(cut.startsWith('Namu Works, after'),'계약 주체가 남는다: '+cut.slice(0,40));
+  assert.ok(cut.length<=240&&cut.includes('signed the contract. 3 stores joined'),'240자 안이고 인용 뒤의 글도 실린다');
+  // 앞이 길면 인용 뒤는 60자까지만 남기고 나머지를 앞에 준다
+  const long='Dalbit Kitchen, after '+'a long review with the regional partners and '.repeat(6)+'signed the contract and '+'kept the same terms for the following seasons and '.repeat(4)+'closed.';
+  const cut2=cp.sourceSentences({cites:[C('head',1,'signed the contract')]},{paragraphs:[{text:long,level:null}],files:[]})[0].text;
+  assert.ok(cut2.length<=240&&cut2.length-(cut2.indexOf('signed the contract')+'signed the contract'.length)<=60,'인용 뒤는 60자까지다: '+cut2.length);
   // 영문 낱말 뒤 마침표의 뒤가 소문자나 숫자면 넘는다. 글 끝이면 끝이다
   const one=text=>cp.sourceSentences({cites:[C('head',1,'pilot')]},{paragraphs:[{text,level:null}],files:[]})[0].text;
   assert.deepEqual([one('The pilot ran approx. two weeks.'),one('The pilot ended. 3 stores joined.'),one('The pilot ended.')],
