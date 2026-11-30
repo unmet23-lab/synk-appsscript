@@ -1,6 +1,8 @@
 /* SYNK PATH 일터 체험 — 2026-11-22 다시 지은 판(시안: docs/디자인/PATH_체험화면_20261122).
    바깥(직업 고르기 · 시작 전 · 맺음 · 기록)은 PATH 유학 앱 2판의 결: 흰 바탕, 잉크 검정, 결정 단추는 버터 알약 하나, 길잡이는 청금석.
    사람이 말하는 자리는 드라마 시네마 자막의 결: 사진 · 영상이 위에 밝게, 자막은 그 아래 검은 자리(사람을 가리지 않는다).
+   2026-11-30 겉을 「하루의 줄」로 바꿨다(유호님이 고르신 시안 B): 흰 스튜디오에 줄을 치고, 일터 · 장면 · 기록을 은색 집게로 건 종이 카드로 놓는다.
+   사람이 말하는 자리는 그대로 사진 · 영상이 위, 글이 아래다. 글 자리가 검은 판에서 흰 종이로 바뀌었다. 기능과 요소의 차례는 그대로다.
    스스로 움직이는 장식은 두지 않는다. 움직임은 자리 옮기기의 어두워졌다 밝아지기와 누를 때의 짧은 바뀜뿐이다. */
 
 /* 글꼴: 면접실 화면 글자판을 먼저 쓰고, 거기 없는 글자는 나머지판에서 받는다. */
@@ -10,23 +12,30 @@
 
 :root{
   --sans:'PATH Sans UI','PATH Sans Rest',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;--mono:'DM Mono',ui-monospace,monospace;--num:'PATH Sans UI','PATH Sans Rest',system-ui,-apple-system,'Malgun Gothic',sans-serif;
-  --page:#fff;--soft:#f4f5f7;--desk:#eceef1;--line:#e6e8ec;--line-2:#d3d7dd;
-  --ink:#14171c;--ink-2:#3d434b;--gray:#6b727a;
+  --page:#f7f7f4;--soft:#ecece8;--desk:#e4e4df;--line:#e2e2dd;--line-2:#cfcfc9;
+  --ink:#17171a;--ink-2:#3a3a40;--gray:#63636a;
   --lapis:#3D6BC9;--lapis-deep:#24448C;--lapis-soft:#C5D6F5;--lapis-wash:#EEF3FC;
-  --butter:#F5C445;--butter-hover:#F0B92A;--butter-wash:#FFF7DF;
+  --butter:#f6c744;--butter-hover:#efba2c;--butter-wash:#ffe7a0;
   --meadow:#7DB45A;--meadow-deep:#3F6B2E;--meadow-wash:#EFF6E8;
   --coral:#F96859;--coral-ink:#AE322A;--coral-wash:#FEF0E9;
   --stage:#15181d;--on-stage:#f4f5f8;--on-stage-2:rgba(244,245,248,.7);--on-stage-3:rgba(244,245,248,.45);
   --ease:cubic-bezier(.2,.8,.2,1);
-  --r-card:28px;--r-img:20px;--r-md:16px;
+  --r-card:12px;--r-img:6px;--r-md:12px;
+  /* 종이 두께: 작은 표와 글 카드는 두 겹, 사진 카드는 세 겹. 내 것(버터)의 가장자리는 버터 짙은 색. */
+  --e2:0 1px 0 #dcdcd7,0 2px 0 #e9e9e5;--e3:0 1px 0 #dcdcd7,0 2px 0 #e9e9e5,0 3px 0 #d3d3ce;--e-mine:0 1px 0 #e3c566,0 2px 0 #f0d789;
+  --spring:cubic-bezier(.3,1.5,.4,1);
+  /* 줄: 그림자 · 몸 · 윗빛 세 겹의 포물선. 칸 높이의 10%에서 시작해 가운데가 80% 처진다(걸린 것의 내림 값과 같은 식). */
+  --rope:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M0 2Q50 34 100 2' stroke='%23000' stroke-opacity='.09' stroke-width='3' vector-effect='non-scaling-stroke' transform='translate(0 4)'/%3E%3Cpath d='M0 2Q50 34 100 2' stroke='%23a2a29c' stroke-width='2.2' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M0 2Q50 34 100 2' stroke='%23fff' stroke-opacity='.8' stroke-width='.8' vector-effect='non-scaling-stroke' transform='translate(0 -.4)'/%3E%3C/g%3E%3C/svg%3E");
+  /* 집게: 은색 몸, 가운데 철사 띠, 아래로 갈라진 입 */
+  --clip:linear-gradient(90deg,transparent calc(50% - .5px),rgba(0,0,0,.24) calc(50% - .5px),rgba(0,0,0,.24) calc(50% + .5px),transparent calc(50% + .5px)) 0 15px/100% 13px no-repeat,linear-gradient(transparent 9px,#fafafa 9px,#8a8c91 12px,transparent 12px),linear-gradient(90deg,#7c7e83,#d6d8db 22%,#f8f9f9 40%,#c3c5c9 66%,#85878c);
 }
 
 /* 글자 역할(11-23 「글자와 색은 역할마다」): 제목 PATH Sans 800 · 숫자와 번호와 단계 DM Mono · 본문 PATH Sans 400 · 다른 문자의 말은 기기 글꼴.
-   색 역할: 버터 = 결정 단추 하나, 청금석 = 지금 할 일과 초점, 초록 = 할 수 있음 · 마침, 코랄 = 녹음 중 · 급함, 나머지는 먹과 회색. */
+   색 역할(11-30): 먹 알약 = 결정 단추 하나, 버터 = 내 것(고른 카드 · 내 답 · 지금 장면 · 내 차례), 청금석 = 말하는 사람 이름과 초점 테, 초록 = 마이크 음량, 코랄 = 녹음 중 · 급함, 나머지는 먹과 회색. */
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
 html{background:var(--page);-webkit-text-size-adjust:100%}
-body{margin:0;min-height:100vh;min-height:100dvh;background:var(--page);color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.6;font-synthesis:none;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:anywhere}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--page) linear-gradient(#fcfcfb,#f1f1ee) fixed;color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.6;font-synthesis:none;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:anywhere}
 a{color:inherit}
 img{display:block;max-width:100%}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -37,7 +46,7 @@ button{-webkit-tap-highlight-color:transparent}
 [lang]:not([lang=ko]),.hint,.caption-hint{font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Noto Sans",sans-serif}
 
 /* ── 머리 막대: 로고와 다른 체험으로 가는 길 ── */
-.bar{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line)}
+.bar{position:sticky;top:0;z-index:20;background:rgba(250,250,248,.92);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line)}
 .bar-in{display:flex;align-items:center;gap:16px;width:min(1200px,calc(100% - 48px));height:68px;margin:0 auto}
 .brand{display:flex;align-items:center;flex:none;border-radius:8px}
 .brand img{height:28px;width:auto}
@@ -103,37 +112,73 @@ textarea::placeholder,input::placeholder{color:var(--gray)}
 #mic-meter::-moz-meter-bar{border-radius:999px;background:var(--meadow)}
 .warn{padding:12px 14px;border-radius:14px;background:var(--butter-wash);color:var(--ink)}
 
-/* ── 직업 고르기 ── */
-.head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:end;gap:20px 56px;margin-bottom:36px}
+/* ── 일터 고르기: 줄에 집게로 건 일터 카드 ── */
+.head{display:grid;gap:14px;margin-bottom:26px}
 .kicker{margin:0 0 14px;font-size:14px;font-weight:700;letter-spacing:.02em;color:var(--ink-2)}
-.head h1,.hero h1{margin:0;font-size:clamp(40px,5.2vw,68px);line-height:1.06;font-weight:800;letter-spacing:-.035em}
+.head h1,.hero h1{margin:0;font-size:clamp(34px,5.2vw,68px);line-height:1.12;font-weight:800;letter-spacing:-.045em;text-wrap:balance}
 .head h1 span,.hero h1 span{display:block}
-.lead{margin:0;max-width:34em;font-size:clamp(17px,1.5vw,19px);line-height:1.65;color:var(--ink-2)}
-/* 일터 카드: 여섯 일터가 같은 크기 카드로 한 화면에 다 보이고, 사진 아래 직업 이름이 크게 읽힌다
-   (옛 판의 장점 11-23 유호님, 「직업마다 사진」 11-23). 버터는 결정 단추에만, 초록은 「지금 할 수 있어요」에만 쓴다. */
-.jobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:44px 28px;margin:0;padding:0;list-style:none;counter-reset:job}
-.jobs>li{display:flex}
-/* 카드는 회색 판 없이 사진과 글로만 선다. 만드는 중인 일터는 사진의 색을 빼 눌리지 않는 것을 보인다. */
-.job{display:flex;flex-direction:column;width:100%;text-decoration:none}
-.job-visual{position:relative;aspect-ratio:16/10;overflow:hidden;border-radius:20px;background:var(--desk)}
-.job-visual img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;transition:transform .35s var(--ease)}
-a.job:hover .job-visual img{transform:scale(1.02)}
-.job.making .job-visual img{filter:saturate(.35) brightness(1.03)}
-.job-flag{position:absolute;left:14px;top:14px;display:inline-flex;align-items:center;height:30px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.94);color:var(--ink-2);font-size:13px;font-weight:700}
-.job.open .job-flag{background:var(--meadow-wash);color:var(--meadow-deep)}
-.job-word{position:absolute;left:22px;right:22px;bottom:18px;margin:0;font-size:clamp(28px,3vw,44px);line-height:1.12;font-weight:800;letter-spacing:-.02em;color:var(--ink-2);word-break:keep-all}
-.job-body{display:flex;flex-direction:column;gap:8px;flex:1;padding:18px 2px 0}
-.job.open .job-body{gap:10px}
-.job .job-role{margin:0;font-size:clamp(24px,2.2vw,30px);line-height:1.15;font-weight:800;letter-spacing:-.025em;color:var(--ink)}
-.job.making .job-role{color:var(--ink-2)}
-.job-body .job-summary{margin:0;font-size:15px;line-height:1.6;color:var(--ink-2)}
-.job-body .job-meta{display:flex;flex-wrap:wrap;align-items:center;margin:auto 0 0;padding-top:4px;font-family:var(--num);font-size:14px;font-weight:500;letter-spacing:-.01em;color:var(--ink-2)}
-.job-meta span+span::before{content:"";display:inline-block;width:4px;height:4px;margin:0 10px;border-radius:50%;background:var(--line-2);vertical-align:middle}
-.job.no-photo .job-role{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.job-go{display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:flex-start;min-height:52px;margin-top:12px;padding:0 26px;border-radius:999px;background:var(--butter);color:var(--ink);font-size:17px;font-weight:700;transition:background .2s var(--ease)}
-a.job:hover .job-go{background:var(--butter-hover)}
-.job-go svg,.next svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.head h1 .thin{font-weight:300}
+.lead{margin:0;max-width:34em;font-size:clamp(16px,1.5vw,19px);line-height:1.6;color:var(--ink-2)}
+.beta{flex:none;margin-left:8px;padding:7px 12px;border-radius:999px;background:rgba(0,0,0,.065);color:#4a4a50;font-size:12.5px;line-height:1.2;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+/* 걸린 것의 내림 값: 줄에서의 자리(--i번째 / --n개)로 포물선 줄의 높이를 따라간다. */
+.jobs>li,.tags>li,.slots>li,.close-steps>li{--t:calc((2*var(--i,1) - 1)/var(--n,1) - 1);--drop:calc(var(--rh)*.1 + var(--rh)*.8*(1 - var(--t)*var(--t)))}
+/* 집게: 걸린 것마다 하나. 줄을 물고 종이 위에 그림자를 떨군다. */
+.job::before,.tags>li::before,.slots>li::before,.close-steps>li::before,.stage::after,.paper::before,.fork::before{content:"";position:absolute;left:50%;top:-16px;z-index:3;width:12px;height:30px;margin-left:-6px;border-radius:3px 3px 5px 5px;background:var(--clip);box-shadow:0 3px 4px -1px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.75),inset 0 -1px 0 rgba(0,0,0,.2);pointer-events:none}
+/* 일터 카드: 여섯 일터가 한 화면에 다 보인다(11-23 유호님). 좁은 화면은 한 줄에 셋, 넓은 화면은 한 줄에 여섯.
+   고른 카드는 바로 서며 커지고 이름표가 버터가 된다. 안 고른 카드는 사진 채도와 이름 굵기로 가른다. */
+.jobs{--n:3;--rh:26px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:46px 10px;margin:0;padding:6px 0 0;list-style:none}
+.jobs>li{position:relative;display:flex;justify-content:center;align-items:flex-start;padding-top:calc(var(--drop) + 7px)}
+.jobs>li::after{content:"";position:absolute;left:-24px;top:0;z-index:0;height:var(--rh);background:var(--rope) center/100% 100% no-repeat;pointer-events:none}
+.job{position:relative;z-index:1;display:block;width:calc(100% - 4px);max-width:196px;margin:0;padding:15px 6px 0;border:0;border-radius:8px;background:#fff;box-shadow:var(--e3),0 16px 22px rgba(0,0,0,.13);font:inherit;color:inherit;text-align:center;cursor:pointer;transform-origin:50% -7px;transform:rotate(var(--r,0deg));transition:transform .5s var(--spring),box-shadow .3s var(--ease)}
+.jobs>li:nth-child(6n+1) .job{--r:-2.6deg}.jobs>li:nth-child(6n+2) .job{--r:1.2deg}.jobs>li:nth-child(6n+3) .job{--r:2.2deg}
+.jobs>li:nth-child(6n+4) .job{--r:1.6deg}.jobs>li:nth-child(6n+5) .job{--r:-1.4deg}.jobs>li:nth-child(6n) .job{--r:2.4deg}
+.job-photo{position:relative;display:block;aspect-ratio:4/5;overflow:hidden;border-radius:4px;background:var(--desk)}
+.job-photo::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(0,0,0,.07)}
+.job-photo img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;filter:saturate(.8);transition:filter .3s var(--ease)}
+.job.making .job-photo img{filter:saturate(.25) brightness(1.04)}
+.job-flag{position:absolute;left:6px;bottom:6px;z-index:1;padding:4px 8px;border-radius:999px;background:rgba(255,255,255,.94);color:var(--ink-2);font-size:11.5px;line-height:1.2;font-weight:700}
+.job-name{display:flex;align-items:center;justify-content:center;min-height:46px;margin:0 -6px;padding:5px 6px 6px;border-radius:0 0 8px 8px;font-size:14px;line-height:1.25;font-weight:600;letter-spacing:-.035em;color:#4a4a50;word-break:keep-all;transition:background .3s var(--ease),color .3s var(--ease)}
+.job:hover{box-shadow:var(--e3),0 20px 26px rgba(0,0,0,.17)}
+.job[aria-pressed=true]{z-index:2;transform:scale(1.1);box-shadow:var(--e3),0 28px 34px rgba(0,0,0,.2)}
+.job[aria-pressed=true] .job-photo img{filter:none}
+.job.making[aria-pressed=true] .job-photo img{filter:saturate(.5) brightness(1.02)}
+.job[aria-pressed=true] .job-name{background:var(--butter);color:var(--ink);font-weight:800}
+/* 한 줄에 셋이 바탕이고, 1000px부터 여섯으로 덮어쓴다(폭이 999와 1000 사이의 소수여도 한쪽이 늘 맞는다). */
+.jobs>li:nth-child(3n+1){--i:1}.jobs>li:nth-child(3n+2){--i:2}.jobs>li:nth-child(3n){--i:3}
+.jobs>li:nth-child(3n+1)::after{width:calc(300% + 20px + 48px)}
+@media (min-width:1000px){
+  .jobs{--n:6;--rh:40px;grid-template-columns:repeat(6,minmax(0,1fr));gap:56px 18px}
+  .jobs>li:nth-child(6n+1){--i:1}.jobs>li:nth-child(6n+2){--i:2}.jobs>li:nth-child(6n+3){--i:3}.jobs>li:nth-child(6n+4){--i:4}.jobs>li:nth-child(6n+5){--i:5}.jobs>li:nth-child(6n){--i:6}
+  .jobs>li:nth-child(3n+1)::after{width:0}
+  .jobs>li:nth-child(6n+1)::after{width:calc(600% + 90px + 48px)}
+  .job{padding:18px 8px 0}.job-name{margin:0 -8px;min-height:54px;font-size:17px}
+  .job[aria-pressed=true]{transform:scale(1.08)}
+  .tags>li{padding:14px 6px 11px}.tags em{font-size:12.5px}.tags b{font-size:14.5px}
+}
 .status-line{margin:24px 0 0;font-weight:600}
+/* 고른 일터: 이름과 한 줄 소개, 그 일터의 장면이 걸린 가는 줄, 결정 단추 하나 */
+.pick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"text day" "act day";align-content:start;gap:22px 64px;margin-top:64px}
+.pick-text{grid-area:text}.pick-day{grid-area:day}.pick-act{grid-area:act;display:grid;gap:14px;justify-items:start}
+.pick h2{margin:0;font-size:clamp(28px,3.4vw,46px);line-height:1.2;font-weight:800;letter-spacing:-.045em}
+.pick-summary{margin:10px 0 0;max-width:32em;font-size:clamp(15px,1.4vw,18px);line-height:1.6;color:var(--ink-2);text-wrap:pretty}
+.pick-day h3{margin:0 0 14px;font-size:13.5px;line-height:1.3;font-weight:700;letter-spacing:-.02em;color:var(--gray)}
+.pick-note{margin:0;font-size:13.5px;line-height:1.5;color:var(--gray)}
+/* 작은 표가 걸린 가는 줄: 고른 일터의 장면, 체험 중의 장면 진행, 맺음 단계가 같은 꼴이다. */
+.tags,.slots,.close-steps{--rh:14px;position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;margin:0;padding:0;list-style:none}
+.tags::before,.slots::before,.close-steps::before{content:"";position:absolute;left:-20px;right:-20px;top:0;height:var(--rh);background:var(--rope) center/100% 100% no-repeat;pointer-events:none}
+.tags>li,.slots>li,.close-steps>li{position:relative;margin-top:calc(var(--drop) + 6px)}
+.tags>li::before,.slots>li::before,.close-steps>li::before{top:-11px;transform:scale(.62);transform-origin:50% 0}
+.tags>li{padding:12px 4px 9px;border-radius:6px;background:#fff;box-shadow:var(--e2),0 7px 11px rgba(0,0,0,.09);text-align:center}
+.tags em{display:block;font:400 11.5px/14px var(--mono);color:var(--gray)}
+.tags b{display:block;margin-top:3px;font-size:13px;line-height:1.25;font-weight:700;letter-spacing:-.045em;word-break:keep-all}
+/* 결정 단추: 화면마다 먹 알약 하나 */
+.pill{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:60px;padding:0 64px 0 40px;border-radius:999px;background:var(--ink);color:#fff;font-size:18px;font-weight:700;letter-spacing:-.03em;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 0 #000,0 14px 22px rgba(0,0,0,.2);transition:transform .12s var(--ease),background .2s var(--ease)}
+.pill:hover{background:#2a2a2f}
+.pill:active{transform:translateY(2px)}
+.pill em{font:400 14.5px var(--mono);font-style:normal;opacity:.66}
+.pill em:empty{display:none}
+.pill svg,.next svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pill svg{position:absolute;right:26px;top:50%;margin-top:-9px}
 
 /* ── 체험: 시작 전에는 사진 왼쪽, 직업과 시작하기 오른쪽 ── */
 .studio{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(360px,1fr);align-items:start;gap:48px}
@@ -158,18 +203,6 @@ details.more .row{margin-bottom:10px}
 .privacy{display:grid;gap:6px;margin:10px 0 0;padding:0;list-style:none;font-size:14px;line-height:1.6;color:var(--ink-2)}
 .privacy li{display:flex;align-items:flex-start;gap:10px}
 .privacy li::before{content:"";flex:none;width:10px;height:6px;margin:7px 1px 0;border-left:2px solid var(--meadow);border-bottom:2px solid var(--meadow);transform:rotate(-45deg)}
-
-/* 장면 진행: 이름이 붙은 가는 막대. 마친 장면은 초록, 지금 장면은 검정. */
-.slots{display:flex;gap:6px;margin:0;padding:0;list-style:none}
-.slots li{flex:1 1 0;min-width:0}
-.slots li.last{flex:0 0 auto}
-.console .slots button{display:block;width:100%;min-height:0;padding:9px 0 0;border:0;border-top:4px solid var(--line-2);border-radius:0;background:transparent;box-shadow:none;transform:none;font-family:var(--num);font-size:12px;line-height:1.3;font-weight:500;color:var(--gray);text-align:left;white-space:normal;word-break:keep-all}
-.console .slots li.last button{padding-right:2px;border-top-color:var(--line)}
-.console .slots button:hover:not(:disabled){background:transparent;color:var(--ink)}
-.console .slots li:not(.waits) button:disabled{opacity:1}
-.slots li.done button{border-top-color:var(--meadow)!important;color:var(--ink-2)!important}
-.slots li.now button{border-top-color:var(--ink)!important;color:var(--ink)!important}
-.slots li.waits button{opacity:.5}
 
 .status{margin:0;font-size:15px;line-height:1.55;font-weight:700;color:var(--lapis-deep)}
 .status::before{content:"";display:inline-block;width:8px;height:8px;margin:0 9px 2px 1px;border-radius:50%;background:var(--lapis);vertical-align:middle}
@@ -390,13 +423,125 @@ footer a:hover{color:var(--ink)}
 .preview-controls button:hover{background:rgba(255,255,255,.1)}
 .preview-controls button[aria-pressed=true]{background:#fff;color:var(--ink)}
 
+/* ══ 「하루의 줄」 겉(2026-11-30): 체험과 맺음 ══
+   위 규칙의 짜임과 차례는 그대로 두고 겉만 바꾼다: 종이 카드, 줄과 집게, 먹 알약, 버터는 내 것. */
+/* 단추: 흰 종이 알약. 결정 단추만 먹. */
+.console button,.closing button{background:#fff;box-shadow:var(--e2),0 8px 14px rgba(0,0,0,.07)}
+.console button:hover:not(:disabled),.closing button:hover:not(:disabled){background:#fff;box-shadow:var(--e2),0 10px 16px rgba(0,0,0,.12)}
+.console button.subtle,.closing button.subtle,.console button.quiet,.closing .close-nav button.quiet{background:transparent;box-shadow:inset 0 0 0 1.5px var(--line-2)}
+.console button.subtle:hover:not(:disabled),.closing button.subtle:hover:not(:disabled),.console button.quiet:hover:not(:disabled){background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--line-2)}
+.console button.primary,.closing button.primary,.closing .close-nav button.go{background:var(--ink);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 0 #000,0 14px 22px rgba(0,0,0,.2)}
+.console button.primary:hover:not(:disabled),.closing button.primary:hover:not(:disabled),.closing .close-nav button.go:hover:not(:disabled){background:#2a2a2f;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 0 #000,0 14px 22px rgba(0,0,0,.2)}
+.console button.primary:active:not(:disabled),.closing button.primary:active:not(:disabled),.closing .close-nav button.go:active:not(:disabled){transform:translateY(2px)}
+.console button.primary:disabled,.closing button.primary:disabled{background:#dfdfda;color:var(--gray);box-shadow:none}
+.console button.link,.closing button.link,.console button.link:hover:not(:disabled),.closing button.link:hover:not(:disabled){background:transparent;box-shadow:none}
+.closing .close-nav button.quiet{box-shadow:none}
+.actions #replay,.actions #example-button,.actions #hint-button,.actions #use-example,.actions #skip-unheard,.actions #finish-here{background:#fff;box-shadow:var(--e2),0 6px 10px rgba(0,0,0,.06)}
+.actions #replay:hover:not(:disabled),.actions #example-button:hover:not(:disabled),.actions #hint-button:hover:not(:disabled),.actions #use-example:hover:not(:disabled),.actions #skip-unheard:hover:not(:disabled),.actions #finish-here:hover:not(:disabled){background:#fff;box-shadow:var(--e2),0 8px 12px rgba(0,0,0,.11)}
+select:focus,input[type=text]:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0 4px rgba(0,0,0,.07)}
+#voice-status{color:var(--ink-2)}
+.privacy li::before{border-color:var(--ink-2)}
+
+/* 장면 진행: 가는 줄에 건 작은 표. 마친 장면은 회색 종이, 지금 장면은 버터. */
+.slots>li:nth-child(1),.close-steps>li:nth-child(1){--i:1}.slots>li:nth-child(2),.close-steps>li:nth-child(2){--i:2}.slots>li:nth-child(3),.close-steps>li:nth-child(3){--i:3}.slots>li:nth-child(4){--i:4}
+.slots>li:nth-child(5){--i:5}.slots>li:nth-child(6){--i:6}.slots>li:nth-child(7){--i:7}.slots>li:nth-child(8){--i:8}.slots>li:nth-child(9){--i:9}
+.slots>li:first-child:nth-last-child(2),.slots>li:first-child:nth-last-child(2)~li{--n:2}.slots>li:first-child:nth-last-child(3),.slots>li:first-child:nth-last-child(3)~li{--n:3}
+.slots>li:first-child:nth-last-child(4),.slots>li:first-child:nth-last-child(4)~li{--n:4}.slots>li:first-child:nth-last-child(5),.slots>li:first-child:nth-last-child(5)~li{--n:5}
+.slots>li:first-child:nth-last-child(6),.slots>li:first-child:nth-last-child(6)~li{--n:6}.slots>li:first-child:nth-last-child(7),.slots>li:first-child:nth-last-child(7)~li{--n:7}
+.slots>li:first-child:nth-last-child(8),.slots>li:first-child:nth-last-child(8)~li{--n:8}.slots>li:first-child:nth-last-child(9),.slots>li:first-child:nth-last-child(9)~li{--n:9}
+.close-steps>li{--n:3}
+.slots,.close-steps{counter-reset:slot}
+.slots>li,.close-steps>li{display:flex;counter-increment:slot}
+.console .slots button,.closing .close-steps button{display:block;width:100%;min-height:44px;padding:11px 3px 8px;border:0;border-radius:6px;background:#fff;box-shadow:var(--e2),0 7px 11px rgba(0,0,0,.09);transform:none;font-family:var(--sans);font-size:12.5px;line-height:1.25;font-weight:700;letter-spacing:-.04em;color:var(--ink);text-align:center;white-space:normal;word-break:keep-all}
+.console .slots li.last button{padding-right:3px}
+.console .slots button:hover:not(:disabled),.closing .close-steps button:hover:not(:disabled){background:#fff;color:var(--ink);box-shadow:var(--e2),0 9px 13px rgba(0,0,0,.14)}
+.console .slots li:not(.waits) button:disabled{opacity:1}
+.slots li.waits button{opacity:.5}
+.slots li.done button,.close-steps li.done button{background:#ebebe7;box-shadow:0 1px 0 #d6d6d1,0 4px 7px rgba(0,0,0,.05);color:var(--gray)!important;font-weight:600}
+.slots li.now button,.close-steps li.now button{background:var(--butter);box-shadow:0 1px 0 #d9a92a,0 2px 0 #e9bd3d,0 9px 13px rgba(120,90,0,.2);color:var(--ink)!important}
+.slots li.done button:hover:not(:disabled),.close-steps li.done button:hover:not(:disabled){background:#ebebe7}
+.slots li.now button:hover:not(:disabled),.close-steps li.now button:hover:not(:disabled){background:var(--butter)}
+.status{color:var(--ink-2)}
+.status::before{background:var(--butter);box-shadow:0 0 0 1px rgba(0,0,0,.14)}
+body[data-phase=line] .status::before,body[data-phase=idle] .status::before{box-shadow:none}
+.prompt{letter-spacing:-.035em;text-wrap:balance}
+
+/* 무대: 줄에 건 큰 사진 카드. 사진 · 영상이 위, 말하는 사람의 이름과 말이 그 아래 흰 종이에 놓인다. */
+.stage{top:92px;padding-top:25px}
+.stage::before{content:"";position:absolute;left:-24px;right:-24px;top:0;height:20px;background:var(--rope) center/100% 100% no-repeat;pointer-events:none}
+.stage::after{top:9px}
+.screen{padding:15px 8px 8px;border-radius:var(--r-card);background:#fff;color:var(--ink);box-shadow:var(--e3),0 4px 0 #dededa,0 24px 32px rgba(0,0,0,.15)}
+body[data-phase=say][data-mic=on] .screen{box-shadow:0 0 0 3px var(--coral),var(--e3),0 24px 32px rgba(0,0,0,.15)}
+#place-photo,#film-stage,.overlay,.veil{border-radius:var(--r-img)}
+.overlay,.veil{grid-area:1/1}
+.overlay{color:var(--on-stage)}
+.caption{justify-items:start;gap:5px;padding:13px 10px 10px;text-align:left}
+.caption::before{content:none}
+.caption-who{font-size:14.5px;font-weight:800;letter-spacing:-.03em;color:var(--lapis-deep)}
+.caption-text{max-width:none;font-size:clamp(20px,1.8vw,24px);line-height:1.4;letter-spacing:-.035em;color:var(--ink)}
+.caption.action .caption-text{font-weight:500;color:var(--gray)}
+.caption-meaning,.caption-hint{max-width:none;color:var(--gray)}
+.caption.chat .caption-text{background:var(--soft)}
+
+/* 할 일: 두께 있는 종이 카드. 내가 고른 것은 버터. */
+.console .options button,.console .board button{border-radius:10px;background:#fff;box-shadow:var(--e2),0 9px 14px rgba(0,0,0,.08)}
+.console .options button:hover:not(:disabled),.console .board button:hover:not(:disabled){background:#fff;box-shadow:var(--e2),0 11px 16px rgba(0,0,0,.14)}
+.console .options button.option{border-radius:10px;background:#fff;box-shadow:var(--e2),0 9px 14px rgba(0,0,0,.08)}
+.console .options button.option:hover:not(:disabled){box-shadow:var(--e2),0 11px 16px rgba(0,0,0,.14)}
+.console .options button.option:active:not(:disabled),.console .board button:active:not(:disabled){transform:translateY(2px)}
+.console .options button[aria-pressed=true],.console .board button[aria-pressed=true],.console .options button.option[aria-pressed=true]{background:var(--butter-wash);color:var(--ink);box-shadow:var(--e-mine),0 9px 14px rgba(120,90,0,.14)}
+.console .options button.option[aria-pressed=true]::before{color:#6b5200}
+.console .options button.check[aria-pressed=true]::before{background:#fff;box-shadow:inset 0 0 0 1.5px #c9a53a}
+.console .board button{border-radius:8px}
+.tool-card{border-radius:10px;box-shadow:var(--e2),0 9px 14px rgba(0,0,0,.08)}
+.tool-card[data-kind=screen]{box-shadow:0 1px 0 #0b1522,0 9px 14px rgba(0,0,0,.14)}
+.tool-card[data-kind=phone],.tool-card[data-kind=chat]{background:var(--soft);box-shadow:none}
+.foreign.out{background:var(--butter-wash)}
+.foreign-who,.example-label{color:var(--gray)}
+.foreign:not(.out) .foreign-who{color:var(--lapis-deep)}
+.example,.note-card{border-radius:10px;background:#fff;box-shadow:var(--e2),0 9px 14px rgba(0,0,0,.08)}
+.example .hint,.note-card .hint{background:var(--soft)}
+.timetable dt{color:var(--ink-2)}
+.rest{border-radius:10px;background:#fff;box-shadow:var(--e2),0 9px 14px rgba(0,0,0,.08)}
+.rest-title{color:var(--ink);font-weight:800;letter-spacing:-.03em}
+.rest-title::before{border-color:var(--ink)}
+.partial{color:var(--ink-2)}
+.segmented{background:rgba(0,0,0,.06)}
+.gauges dt{font-weight:600}
+
+/* 맺음: 단계는 줄에 건 표 셋, 내가 고른 것은 세로 줄에 건 카드, 기록 한 장은 줄에 건 종이. */
+.close-steps{max-width:520px;margin:0 0 36px}
+.closing .close-steps button{padding-top:12px;font-size:13.5px}
+.closing-head h2{font-size:clamp(34px,5.2vw,68px);line-height:1.12;letter-spacing:-.045em;text-wrap:balance}
+#forks{position:relative}
+#forks:not(:empty)::before{content:"";position:absolute;left:12px;top:-6px;bottom:-6px;width:2.4px;border-radius:2px;background:linear-gradient(90deg,#8d8d87,#cfcfca);box-shadow:5px 0 4px rgba(0,0,0,.07)}
+.fork{position:relative;margin-left:30px;padding:16px 18px 18px;border-radius:10px;background:#fff;box-shadow:var(--e2),0 8px 12px rgba(0,0,0,.07)}
+.fork:first-child{padding-top:16px}
+.fork+.fork{margin-top:12px}
+.fork::before{left:-16px;top:14px;margin:0;transform:rotate(-90deg)}
+.fork-mine{border-radius:8px;background:var(--butter-wash)}
+.fork-mine span{color:#6b5200}
+.fork-principle{border-radius:8px;background:var(--soft)}
+.fork-principle strong{color:var(--ink)}
+#conditions{padding:16px 20px;border-radius:12px;background:rgba(0,0,0,.045)}
+#conditions dt,#conditions dd{border-top-color:rgba(0,0,0,.09)}
+.choices span{border-radius:10px;background:#fff;box-shadow:var(--e2),0 8px 12px rgba(0,0,0,.07)}
+.choices input:checked+span{background:var(--butter-wash);color:var(--ink);box-shadow:var(--e-mine),0 8px 12px rgba(120,90,0,.13)}
+.record{position:relative;padding:44px 0 0;border-radius:0;background:none}
+.record::before{content:"";position:absolute;left:-24px;right:-24px;top:0;height:20px;background:var(--rope) center/100% 100% no-repeat;pointer-events:none}
+.paper{position:relative;margin-top:-14px;border-radius:4px;box-shadow:var(--e3),0 24px 40px rgba(0,0,0,.14)}
+.paper::before{top:-18px}
+.record-side{padding-top:6px}
+.next{border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 0 #000,0 14px 22px rgba(0,0,0,.18)}
+.close-nav{border-top-color:rgba(0,0,0,.1)}
+footer{border-top-color:rgba(0,0,0,.1)}
+
 @media (max-width:1100px){
   .studio,body.in-session .studio{grid-template-columns:minmax(0,1fr) 340px;gap:24px}
   .record{grid-template-columns:1fr}
 }
 @media (max-width:900px){
   .head,.closing-head{grid-template-columns:1fr}
-  .jobs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .studio,body.in-session .studio{grid-template-columns:1fr;gap:24px}
   .stage{position:static}
   .card{grid-template-columns:1fr;gap:16px;padding:28px 0}
@@ -416,27 +561,8 @@ footer a:hover{color:var(--ink)}
   .room{padding-top:28px}
   /* 휴대폰 체험 중: 무대는 화면 폭 끝까지, 할 일은 그 아래. 결정 단추는 아래에 붙어 늘 보인다. */
   body.in-session .room{width:100%;padding-top:0}
-  body.in-session .screen{border-radius:0}
   body.in-session .console{padding:4px 20px calc(24px + env(safe-area-inset-bottom))}
   body.in-session .bar-nav{display:none}
-  /* 휴대폰: 열린 일터는 큰 카드, 만드는 중인 일터는 작은 사진이 붙은 한 줄씩. 모든 줄이 같은 꼴이다. */
-  .jobs{grid-template-columns:1fr;gap:36px}
-  .jobs>li:has(.making){margin-top:-18px}
-  .job.making{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:16px}
-  .job.making .job-visual{aspect-ratio:1/1;border-radius:14px}
-  .job.making .job-word{left:8px;right:8px;bottom:8px;font-size:14px}
-  /* The row says 「만드는 중」 once, through ::after below; the flag would be read a second time. */
-  .job.making .job-flag{display:none}
-  .job.making .job-body{padding:0;gap:4px}
-  .job.making .job-body::after{content:"만드는 중";font-size:13px;font-weight:700;color:var(--gray)}
-  .job.making .job-role{font-size:19px}
-  /* 사진이 없는 줄: 작은 칸에는 이름을 넣지 않고, 다른 줄처럼 옆 제목으로 이름을 보인다. */
-  .job.making.no-photo .job-word{display:none}
-  .job.making.no-photo .job-role{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;white-space:normal}
-  .job.making .job-summary{font-size:14px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .job-go{align-self:stretch}
-  body.in-session .slots button{font-size:0;padding-top:0;min-height:24px}
-  body.in-session .slots li.last{flex:1 1 0}
   /* A narrow stage: only the name just opened is spread; the others stay dots (the name is also in the 「이름」 box). */
   .point.named:not(.open) span,.point.named:not(.open)::after{display:none}
   .closing{scroll-margin-top:76px}
@@ -454,6 +580,37 @@ footer a:hover{color:var(--ink)}
   footer{flex-direction:column;gap:8px;margin-top:64px}
   .preview-hint{max-width:calc(100% - 120px);border-radius:14px}
 }
+@media (max-width:900px){
+  .pick{grid-template-columns:1fr;grid-template-areas:"text" "day" "act";gap:22px;margin-top:44px}
+  .pick-act{justify-items:stretch}
+  .pick .pill{width:100%}
+  .pick-note{text-align:center}
+  .stage{position:relative;top:auto;padding-top:25px}
+}
+@media (max-width:760px){
+  .bar-in{gap:8px}
+  .bar-nav{gap:2px}
+  .bar-nav a{padding:8px 9px}
+  .beta{margin-left:4px;padding:6px 10px;font-size:12px}
+  body.in-session .beta{margin-left:auto}
+  .head{gap:10px;margin-bottom:20px}
+  .jobs{gap:40px 8px}
+  .jobs>li:nth-child(3n+1)::after{left:-20px;width:calc(300% + 16px + 40px)}
+  .job-name{min-height:42px;font-size:13.5px}
+  .tags b{font-size:12.5px}
+  /* 휴대폰 체험 중: 큰 사진 카드가 줄에 걸리고, 그 아래 가는 줄에는 장면 번호만 건다(이름은 사진 위 칩과 읽어 주는 이름표에 있다). */
+  body.in-session .stage{padding:25px 12px 0}
+  body.in-session .stage::before,.stage::before,.record::before{left:0;right:0}
+  body.in-session .slots button{min-height:36px;padding:10px 0 6px;font-size:0}
+  body.in-session .slots button::after{content:counter(slot);font:400 13px/1.2 var(--mono);letter-spacing:0}
+  body.in-session .slots li.last button::after{content:"맺음";font:700 12px/1.2 var(--sans);letter-spacing:-.04em}
+  .caption{padding:12px 8px 8px}
+  .caption-text{font-size:20px}
+  .close-steps{margin-bottom:26px}
+  .fork{padding:14px 14px 16px}
+  #conditions{padding:14px 16px}
+  .record{padding-top:40px}
+}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important}
 }
@@ -466,4 +623,6 @@ footer a:hover{color:var(--ink)}
   .room{width:auto;margin:0;padding:0}
   .closing,.record{display:block;padding:0;background:none;box-shadow:none}
   .paper{padding:0;border-radius:0;box-shadow:none;font-size:11.5pt}
+  .paper{margin:0}
+  .paper::before,.record::before{display:none!important}
 }
