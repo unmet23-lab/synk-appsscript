@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m0",
+ "text": "헤헤…",
+ "dur": 0.875,
+ "words": [
+  {
+   "text": "헤헤…",
+   "start": 0.01,
+   "end": 0.151
+  }
+ ],
+ "source": {
+  "key": "d44927a86351757d87b97dc9dd53bb5e",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5410,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "입국 심사관과 줄 선 사람들이 한국어를 잘한다며 박수를 치자, 작은 여행객이 우쭐하면서도 쑥스러워 볼을 붉히며 웃는다.",
+   "next": "제가 좀 하죠."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 416
+ }
+}

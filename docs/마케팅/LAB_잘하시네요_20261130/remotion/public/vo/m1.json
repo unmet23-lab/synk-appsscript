@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "안녕하세요!",
+ "dur": 0.929,
+ "words": [
+  {
+   "text": "안녕하세요!",
+   "start": 0.04,
+   "end": 0.929
+  }
+ ],
+ "source": {
+  "key": "7c6ad72763b1a9eff800a4004967c651",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5401,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "한국에 처음 도착한 날, 공항 입국 심사대 앞에서 작은 여행객이 조금 긴장했지만 밝고 또박또박 꾸벅 인사한다.",
+   "next": "처음 왔어요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 488
+ }
+}

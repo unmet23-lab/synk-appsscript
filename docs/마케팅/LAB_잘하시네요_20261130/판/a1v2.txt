@@ -1,0 +1,18 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+PLACE: the arrivals immigration hall of a Seoul airport as a felt diorama: a row of small pale-wood immigration booths with low glass panels, soft grey felt floor, a queue of felt travellers with rolling suitcases behind a simple rope line, big bright windows far behind. Absolutely no readable signs, screens or flags (blank plain panels only).
+LIGHT: bright clean daytime light, soft shadows.
+THE OFFICER: a felt Korean immigration officer in his fifties sitting in the booth — short grey hair, small round glasses whose thin frames are matte dark-brown felt-wrapped wire (no shiny metal, no glass glare), a navy-blue felt uniform jacket with plain shoulder boards and a navy cap with no badge or writing, kind round face. He is a felt adult with felt hands.
+THE QUEUE: five felt travellers of different ages and styles (a student with a backpack, a business woman, an old man in a flat cap, a young couple), each with a plain rolling suitcase.
+MONGLE: the coral needle-felted wool ghost-shaped mascot in the mascot reference image — use it ONLY for its body shape, coral wool colour, fine short smooth felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, and glossy black bead eyes with NO whites. Keep its squat proportions exactly: a soft round dome about as wide as it is tall (not a tall bell). At rest Mongle has NO nose and NO mouth. Mongle has NO arms, NO legs, NO hands, NO fins and NO neck, ever — its sides are always smooth and round. It moves only by hopping, leaning and squashing its whole dome body. Mongle is small: about knee-high to the felt adults.
+Beside Mongle stands its own tiny mint-green felt suitcase on little felt wheels with a felt-wrapped matte handle (no shiny metal parts; the suitcase just stands next to it — Mongle has no hands).
+LAYOUT: keep the TOP 22% of the image calm and plain (soft out-of-focus wall, ceiling or window) — titles will be added there later.
+
+Attached images in order: (1) the mascot reference (body shape, wool, hem stitch and bead eyes only), (2) the officer close-up panel — copy his face, glasses, cap and uniform exactly, (3) the wide queue panel — copy the place, the booth and the queue behind.
+
+SCENE:
+MEDIUM-CLOSE shot at Mongle's height, from the side of the booth: MONGLE fills the lower middle of the frame, standing right in front of the booth beside its tiny mint suitcase, its whole dome tipped forward in a polite bow toward the officer, eyes bright and a little nervous, a faint blush. Its sides are smooth and round with nothing sticking out. THE OFFICER sits behind the booth's low glass in the upper right, looking down at Mongle with a curious, neutral face, his felt hands resting on the booth. The queue of travellers waits calmly behind, softly out of focus.
+
+Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, question marks, speech bubbles, emoji or watermarks anywhere (no writing on booths, signs, cups, suitcases or clothes). No real brand, no logos. No confetti, no rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no perforated panels, no bubbles). Keep open bead eyes plain glossy black with no whites.

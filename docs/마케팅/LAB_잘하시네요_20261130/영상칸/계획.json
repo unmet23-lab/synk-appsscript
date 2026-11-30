@@ -1,0 +1,118 @@
+{
+  "_예산": 120,
+  "_배우는말": [
+    {
+      "말": "한국어 잘하시네요",
+      "한글": "한국어 잘하시네요!",
+      "읽기": "han-gu-geo jal-ha-si-ne-yo",
+      "뜻": "Your Korean is so good!",
+      "초": 4.7,
+      "칸": [
+        "a3"
+      ],
+      "음성": [
+        "o1",
+        "o1b"
+      ]
+    }
+  ],
+  "a1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "a1v2",
+    "key": "bows once more, a little deeper, toward the officer"
+  },
+  "a2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "a2v2",
+    "key": "everyone claps their felt hands together, hats staying on heads"
+  },
+  "a3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "a3",
+    "key": "claps his felt hands slowly with a huge delighted smile"
+  },
+  "a4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "a4",
+    "key": "wiggles once from side to side, smug and shy"
+  },
+  "b1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "b1",
+    "key": "sits perfectly still on its stool and only its small felt mouth moves"
+  },
+  "b2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "b2",
+    "key": "leans far forward over the pan"
+  },
+  "c1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "c1",
+    "key": "chatters happily with big energy"
+  },
+  "c2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "c2",
+    "key": "says one short flat sentence"
+  },
+  "c3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "c3",
+    "key": "its small felt mouth wobbles into a moved smile"
+  },
+  "d1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "d1v2",
+    "key": "stretching up tall and squashing down twice with excitement"
+  },
+  "d2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "d2",
+    "key": "bounces on its chair cushion twice, cheering"
+  }
+}

@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5",
+ "text": "와~ 한국어 잘하시네요!",
+ "dur": 1.813,
+ "words": [
+  {
+   "text": "와~",
+   "start": 0.02,
+   "end": 0.363
+  },
+  {
+   "text": "한국어",
+   "start": 0.525,
+   "end": 0.908
+  },
+  {
+   "text": "잘하시네요!",
+   "start": 0.969,
+   "end": 1.813
+  }
+ ],
+ "source": {
+  "key": "a5e31c0b9604152e6948e746b130b108",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5409,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "옆 계산대에서 새로 온 여행객이 안녕하세요 하자, 몽글이 의자에서 벌떡 튀어 오르며 아주 신나서 크게 칭찬한다.",
+   "next": "최고예요!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 510
+ }
+}

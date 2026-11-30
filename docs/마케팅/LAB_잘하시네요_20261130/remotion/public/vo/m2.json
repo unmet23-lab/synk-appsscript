@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "떡볶이랑 어묵 주세요!",
+ "dur": 1.478,
+ "words": [
+  {
+   "text": "떡볶이랑",
+   "start": 0.02,
+   "end": 0.643
+  },
+  {
+   "text": "어묵",
+   "start": 0.703,
+   "end": 0.904
+  },
+  {
+   "text": "주세요!",
+   "start": 0.965,
+   "end": 1.478
+  }
+ ],
+ "source": {
+  "key": "851bf8e628f7d66391e3b6caa9f142fd",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5404,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "한국에 산 지 여섯 달, 밤 포장마차에 앉아 이제 익숙하다는 듯 자신 있고 신나게 주문한다.",
+   "next": "많이요!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 518
+ }
+}

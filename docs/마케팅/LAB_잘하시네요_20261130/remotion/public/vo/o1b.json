@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "o1b",
+ "text": "잘하시네요~",
+ "dur": 1.787,
+ "words": [
+  {
+   "text": "잘하시네요~",
+   "start": 0.02,
+   "end": 1.787
+  }
+ ],
+ "source": {
+  "key": "0cfd0b36b92913091c084e70fb595f8a",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.75,
+   "seed": 5413,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "한국어 잘하시네요! 외국인 손님이 따라 할 수 있게, 심사관 아저씨가 웃으며 한 글자씩 아주 천천히 다시 말해 준다.",
+   "next": ""
+  },
+  "speed": 0.86,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 137
+ }
+}

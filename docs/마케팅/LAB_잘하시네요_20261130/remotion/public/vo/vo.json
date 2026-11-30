@@ -1,0 +1,119 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 5401,
+  "lufs": -16
+ },
+ "made": "2026-11-30T19:50:10.712Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "안녕하세요!",
+   "dur": 0.929,
+   "syllablesPerSec": 5.38,
+   "src": "m1.wav",
+   "key": "7c6ad72763b1a9eff800a4004967c651",
+   "words": 1
+  },
+  {
+   "id": "o1",
+   "text": "한국어, 잘하시네요!",
+   "dur": 2.353,
+   "syllablesPerSec": 3.4,
+   "src": "o1.wav",
+   "key": "68a95fa37ae998488185d040762f6b53",
+   "words": 2
+  },
+  {
+   "id": "o1b",
+   "text": "잘하시네요~",
+   "dur": 1.787,
+   "syllablesPerSec": 2.8,
+   "src": "o1b.wav",
+   "key": "0cfd0b36b92913091c084e70fb595f8a",
+   "words": 1
+  },
+  {
+   "id": "m0",
+   "text": "헤헤…",
+   "dur": 0.875,
+   "syllablesPerSec": 2.29,
+   "src": "m0.wav",
+   "key": "d44927a86351757d87b97dc9dd53bb5e",
+   "words": 1
+  },
+  {
+   "id": "m2",
+   "text": "떡볶이랑 어묵 주세요!",
+   "dur": 1.478,
+   "syllablesPerSec": 6.09,
+   "src": "m2.wav",
+   "key": "851bf8e628f7d66391e3b6caa9f142fd",
+   "words": 3
+  },
+  {
+   "id": "g1",
+   "text": "어디서 배웠어요?",
+   "dur": 1.659,
+   "syllablesPerSec": 4.22,
+   "src": "g1.wav",
+   "key": "11eb82569a8b09cfc54daeadee552689",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "어제 친구을 만났어요~",
+   "dur": 1.621,
+   "syllablesPerSec": 5.55,
+   "src": "m3.wav",
+   "key": "e78063cccb8677437246be5c05de8804",
+   "words": 3
+  },
+  {
+   "id": "m4",
+   "text": "고마워…!",
+   "dur": 0.738,
+   "syllablesPerSec": 4.07,
+   "src": "m4.wav",
+   "key": "ea06232c2a33dba6a5d3c2cde89fc632",
+   "words": 1
+  },
+  {
+   "id": "t1",
+   "text": "안녕하세요!",
+   "dur": 0.777,
+   "syllablesPerSec": 6.44,
+   "src": "t1.wav",
+   "key": "55ad3351c234b7b66edaf49c0e7481a8",
+   "words": 1
+  },
+  {
+   "id": "m5",
+   "text": "와~ 한국어 잘하시네요!",
+   "dur": 1.813,
+   "syllablesPerSec": 4.96,
+   "src": "m5.wav",
+   "key": "a5e31c0b9604152e6948e746b130b108",
+   "words": 3
+  },
+  {
+   "id": "f1",
+   "text": "을 말고, 를.",
+   "dur": 2.22,
+   "src": "f1.wav",
+   "voice": "ElevenLabs v4 Taehyung",
+   "note": "끝 2.22초 뒤 숨소리 0.4초를 잘라 냄(12-01) · 나레이션굽기가 vo.json을 다시 쓸 때 빠져 손으로 되살림"
+  }
+ ]
+}

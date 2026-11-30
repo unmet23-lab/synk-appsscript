@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "o1",
+ "text": "한국어, 잘하시네요!",
+ "dur": 2.353,
+ "words": [
+  {
+   "text": "한국어,",
+   "start": 0.04,
+   "end": 0.604
+  },
+  {
+   "text": "잘하시네요!",
+   "start": 1.007,
+   "end": 2.353
+  }
+ ],
+ "source": {
+  "key": "68a95fa37ae998488185d040762f6b53",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.7,
+   "seed": 5422,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "외국에서 온 작은 여행객이 한국어로 안녕하세요 하고 인사하자, 입국 심사관 아저씨가 깜짝 놀라 박수를 치며 크게 감탄한다. 와~",
+   "next": "대단해요!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 171
+ }
+}
