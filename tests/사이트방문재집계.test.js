@@ -29,6 +29,25 @@ test('공개 정본만 새 쪽을 허용하며 읽기에 실패하면 마지막�
 function 기록(때, 쪽) {
   return [시각(때), JSON.stringify({ 판: 'visit-v1', 기록: '들어옴', 쪽, '쪽 언어': '한국어 쪽', '들어온 곳': '직접', 기기: '휴대폰' })];
 }
+test('독립 HTML은 등록한 경로만 세고 퇴역 시각부터 제외한다', () => {
+  const 끝 = new Date(시각('30T11:00:00')).toISOString();
+  const scope = 범위검사({
+    version: 1, measured: ['/', '/promo.html', '/one-two/3_page/event.htm', '/index.htm', '/_guide/start.html', '/-open.htm'],
+    excluded: ['/_private.htm'], retiredMeasured: [{path:'/old/news.html', until:끝}]
+  });
+  const 값 = [['타임스탬프','기록'],
+    ...['/', '/promo.html', '/one-two/3_page/event.htm', '/index.htm', '/_guide/start.html', '/-open.htm', '/_private.htm', '/missing.htm', '/promo.html?utm_source=x'].map(p => 기록('30T10:59:59',p)),
+    기록('30T10:59:59','/old/news.html'), 기록('30T11:00:00','/old/news.html')];
+  const 결과 = 마감판독(값, 설정.방문기록, scope.measured, Date.parse(시각('30T12:00:00')), scope.retiredMeasured);
+  assert.deepEqual(결과.줄들.map(x => x.쪽), ['/', '/promo.html', '/one-two/3_page/event.htm', '/index.htm', '/_guide/start.html', '/-open.htm', '/old/news.html']);
+  assert.deepEqual(결과.버림까닭, {쪽:3, '퇴역한 쪽':1});
+  for (const p of ['/index.html', '/one/index.html', '/a.html#x', '/a.html?q=1', '/복원.html',
+    '/../tool.htm', '/a%2fb.htm', '//evil.htm', '/x.HTML', '/tool.php', '/.x.htm',
+    '/a//b.htm', '/' + 'a'.repeat(75) + '.html']) {
+    assert.throws(() => 범위검사({...scope, excluded:[p]}), /경로 형식/);
+  }
+  assert.doesNotThrow(() => 범위검사({...scope, excluded:['/' + 'a'.repeat(74) + '.html']}));
+});
 test('홈페이지 퇴역을 반영한 현재 18쪽과 오전 당시 복원한 29쪽을 구분한다', async () => {
   const fetch기=async()=>{throw Error('offline');};
   const 지금=new Date('2026-11-30T08:01:00Z');

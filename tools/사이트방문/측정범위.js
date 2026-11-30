@@ -3,6 +3,13 @@
 // 공개 빌더가 사이트맵과 실제 스크립트를 대조해 만든 목록만 승인한다.
 // 설문 응답에서 본 경로는 공개 목록을 넓히는 근거로 쓰지 않는다.
 const 주소 = 'https://synk.im/site-visit-scope.json';
+function 공개경로(p) {
+  if (typeof p !== 'string' || p.length > 80) return false;
+  if (/^\/(?:[a-z0-9_-]+\/)*$/.test(p)) return true;
+  // 방문 코드는 index.html을 폴더 주소로 보내고 독립 HTML은 원래 경로로 보낸다.
+  return !p.endsWith('/index.html') && /^\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.html?$/.test(p);
+}
+
 function 범위검사(j) {
   if (j?.version !== 1 || !Array.isArray(j.measured) || !j.measured.includes('/') || !Array.isArray(j.excluded)) throw new Error('목록 형식');
   const retiredMeasured = j.retiredMeasured ?? [];
@@ -11,8 +18,8 @@ function 범위검사(j) {
   const 퇴역 = retiredMeasured.map(x => x?.path);
   if (전체.length + 퇴역.length > 2000 || 전체.length !== new Set(전체).size || 퇴역.length !== new Set(퇴역).size ||
       퇴역.some(p => j.measured.includes(p)) || retiredMeasured.some(x => typeof x?.until !== 'string' ||
-        !Number.isFinite(Date.parse(x.until)) || new Date(x.until).toISOString() !== x.until) || [...전체, ...퇴역].some(p =>
-    typeof p !== 'string' || p.length > 80 || !/^\/(?:[a-z0-9_-]+\/)*$/.test(p))) throw new Error('경로 형식 또는 중복');
+        !Number.isFinite(Date.parse(x.until)) || new Date(x.until).toISOString() !== x.until) ||
+      [...전체, ...퇴역].some(p => !공개경로(p))) throw new Error('경로 형식 또는 중복');
   return { version: 1, measured: [...j.measured], excluded: [...j.excluded], retiredMeasured: retiredMeasured.map(({path, until}) => ({path, until})) };
 }
 
