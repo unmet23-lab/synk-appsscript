@@ -33,6 +33,9 @@ test('껍데기 — 글이 거의 없는 쪽, 로봇 확인, 첫 화면으로 �
   assert.match(껍데기인가({ 줄들: ['TOPIK 한국어능력시험'] }, 'https://a.kr/view.do'), /거의 없다/);
   assert.match(껍데기인가({ 줄들: ['로봇이 아닙니다 확인', '가'.repeat(400)] }, 'https://a.kr/view.do'), /로봇/);
   assert.match(껍데기인가(긴글, 'https://a.kr/TWINFO/view.do', 'https://a.kr/index.html'), /첫 화면/);
+  // 점검 안내만 있는 짧은 쪽은 껍데기, 긴 공지 본문 속 「시스템 점검시간」 안내는 진짜 글이다(12-01 TOPIK 제110회 접수 안내).
+  assert.match(껍데기인가({ 줄들: ['시스템 점검 중입니다', '가'.repeat(400)] }, 'https://a.kr/view.do'), /점검/);
+  assert.equal(껍데기인가({ 줄들: ['매일 9:00 ~ 10:00는 홈페이지 시스템 점검시간으로 해당 시간을 피해서 환불 신청 요망', '가'.repeat(3000)] }, 'https://a.kr/view.do'), '');
 });
 
 test('줄 차이 — 여러 번 나온 줄은 수로 센다', () => {

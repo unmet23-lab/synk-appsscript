@@ -35,6 +35,7 @@ export const 장부경로 = path.join(이폴더, '원문장부.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const 첨부상한 = 80 * 1024 * 1024; // 전주대 요강 PDF가 50MB(11-27)
 const 껍데기글자 = 300;
+const 점검쪽글자 = 1500;
 const 잠금수명 = 4 * 3600_000;
 
 export const 뿌리 = () => process.env.SYNK_PATH_REFRESH_ROOT || path.join(require('../lib/공용작업본.js').공용작업본(저장소), '.tmp', 'path자료');
@@ -117,7 +118,9 @@ export function 본문뽑기(html, 기준주소) {
 export function 껍데기인가(뽑음, 주소, 최종주소 = 주소) {
   const 글 = 뽑음.줄들.join('\n');
   if (글.length < 껍데기글자) return '본문이 거의 없다(자바스크립트로 그리는 쪽이거나 막힘)';
-  if (/robot|captcha|로봇이 아닙니다|자동입력 방지|access denied|시스템 점검|서비스 점검 중/i.test(글.slice(0, 2000))) return '로봇 확인이나 점검 안내 쪽';
+  if (/robot|captcha|로봇이 아닙니다|자동입력 방지|access denied/i.test(글.slice(0, 2000))) return '로봇 확인이나 점검 안내 쪽';
+  // 점검 낱말은 글이 짧은 쪽에서만 껍데기로 본다. 긴 공지 본문에 「시스템 점검시간을 피해서」 같은 안내가 있으면 진짜 글이다(12-01 TOPIK 제110회 접수 안내).
+  if (글.length < 점검쪽글자 && /시스템 점검|서비스 점검 중/.test(글)) return '로봇 확인이나 점검 안내 쪽';
   try { const a = new URL(주소), b = new URL(최종주소); if (a.pathname !== b.pathname && /\/(index\.(html?|jsp)|main\.pt)?$/i.test(b.pathname) && !/\/(index\.(html?|jsp)|main\.pt)?$/i.test(a.pathname)) return `첫 화면으로 넘어감(${b.pathname})`; } catch { /* 주소 꼴 */ }
   return '';
 }
