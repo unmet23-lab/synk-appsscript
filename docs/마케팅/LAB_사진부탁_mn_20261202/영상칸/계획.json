@@ -1,0 +1,139 @@
+{
+  "_예산": 180,
+  "_배우는말": [
+    {
+      "말": "사진 좀 찍어 주세요",
+      "한글": "사진 좀 찍어 주세요!",
+      "읽기": "сажин жом жиго жүсэё!",
+      "뜻": "Зураг дарж өгөөч!",
+      "초": 3.9,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "m1",
+        "m1b"
+      ]
+    },
+    {
+      "말": "한 번만 더 찍어 주세요",
+      "한글": "한 번만 더 찍어 주세요!",
+      "읽기": "хан бонман до жиго жүсэё!",
+      "뜻": "Ахиад дарж өгөөч!",
+      "초": 4.4,
+      "칸": [
+        "s5",
+        "s6"
+      ],
+      "음성": [
+        "m2",
+        "m2b"
+      ]
+    },
+    {
+      "말": "찍어 주셔서 감사해요",
+      "한글": "찍어 주셔서 감사해요!",
+      "읽기": "жиго жүсёсо гамсахэё!",
+      "뜻": "Дарж өгсөнд баярлалаа!",
+      "초": 4.3,
+      "칸": [
+        "s7",
+        "s8"
+      ],
+      "음성": [
+        "m3",
+        "m3b"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "flutters closer to Mongle's right side, leans in with a sly grin"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "puffs its coral felt body up proudly and tips its dome slightly forward"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "uncrosses its beige felt arms, its yellow felt lens eyes soften warmly"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "swoops eagerly in from the right edge, hovering and flapping its lime-green wings hard"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "holds its polite pleading bow while the small blue felt sweat drop slides slowly down"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "wiggles energetically on its belly, shifting its torso slightly left then right"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "gently lowers the pale-mint felt phone flat onto the yellow gingham mat"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "walks steadily farther away to the right while glancing warmly back over its shoulder"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "leans gently closer toward the screen, then from 1.4 to 3.0 s freezes dead still in pure shock"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "stretches its soft coral dome tall and forward toward the distant path, bouncing frantically once"
+  }
+}

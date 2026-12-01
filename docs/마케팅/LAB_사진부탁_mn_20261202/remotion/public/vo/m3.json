@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3",
+ "text": "찍어 주셔서 감사해요!",
+ "dur": 1.546,
+ "words": [
+  {
+   "text": "찍어",
+   "start": 0.02,
+   "end": 0.262
+  },
+  {
+   "text": "주셔서",
+   "start": 0.323,
+   "end": 0.646
+  },
+  {
+   "text": "감사해요!",
+   "start": 0.707,
+   "end": 1.546
+  }
+ ],
+ "source": {
+  "key": "2eafc24510f59135d74016013014531d",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "그 사람이 잔디에 엎드려 열심히 찍어 주고 폰을 돌려주었다. 몽글이 너무 고마워 꾸벅 숙이며 밝고 환하게 인사한다.",
+   "next": "안녕히 가세요!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 518
+ }
+}

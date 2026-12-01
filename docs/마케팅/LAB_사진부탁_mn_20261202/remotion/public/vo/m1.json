@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "사진 좀 찍어 주세요!",
+ "dur": 1.341,
+ "words": [
+  {
+   "text": "사진",
+   "start": 0.03,
+   "end": 0.332
+  },
+  {
+   "text": "좀",
+   "start": 0.392,
+   "end": 0.513
+  },
+  {
+   "text": "찍어",
+   "start": 0.593,
+   "end": 0.814
+  },
+  {
+   "text": "주세요!",
+   "start": 0.895,
+   "end": 1.341
+  }
+ ],
+ "source": {
+  "key": "206c8d715508e2acc9182bbd96668249",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "그 사람이 팔짱을 끼고 굳어 버리자 몽글이 깜짝 놀라 몸을 꾸벅 숙이고, 상냥하고 공손하게 또박또박 부탁한다.",
+   "next": "부탁드려요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 537
+ }
+}

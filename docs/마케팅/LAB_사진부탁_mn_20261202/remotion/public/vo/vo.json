@@ -1,0 +1,132 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1202,
+  "lufs": -16
+ },
+ "made": "2026-12-01T20:32:26.410Z",
+ "lines": [
+  {
+   "id": "m0",
+   "text": "사진 찍어!",
+   "dur": 0.878,
+   "syllablesPerSec": 4.56,
+   "src": "m0.wav",
+   "key": "52ea72d8fff1366251207f841ade5192",
+   "words": 2
+  },
+  {
+   "id": "m1",
+   "text": "사진 좀 찍어 주세요!",
+   "dur": 1.341,
+   "syllablesPerSec": 5.97,
+   "src": "m1.wav",
+   "key": "206c8d715508e2acc9182bbd96668249",
+   "words": 4
+  },
+  {
+   "id": "m1b",
+   "text": "사진 좀, 찍어 주세요!",
+   "dur": 1.673,
+   "syllablesPerSec": 4.78,
+   "src": "m1b.wav",
+   "key": "02259f388d7644c4bc1ea4c28face044",
+   "words": 4
+  },
+  {
+   "id": "b1",
+   "text": "여기요~!",
+   "dur": 0.683,
+   "syllablesPerSec": 4.39,
+   "src": "b1.wav",
+   "key": "6cb2ed991210a24a1f65361f2f49a2da",
+   "words": 1
+  },
+  {
+   "id": "m2",
+   "text": "한 번만 더 찍어 주세요!",
+   "dur": 1.445,
+   "syllablesPerSec": 6.23,
+   "src": "m2.wav",
+   "key": "fe41db9db8e778719d658e6ff1926d09",
+   "words": 5
+  },
+  {
+   "id": "m2b",
+   "text": "한 번만 더, 찍어 주세요!",
+   "dur": 1.708,
+   "syllablesPerSec": 5.27,
+   "src": "m2b.wav",
+   "key": "84d14b108af35865885ca4649e57d436",
+   "words": 5
+  },
+  {
+   "id": "b2",
+   "text": "좋아요! 좋아요!",
+   "dur": 1.894,
+   "syllablesPerSec": 3.17,
+   "src": "b2.wav",
+   "key": "e3184da8ad5c06639064fbd06bf4599e",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "찍어 주셔서 감사해요!",
+   "dur": 1.546,
+   "syllablesPerSec": 5.82,
+   "src": "m3.wav",
+   "key": "2eafc24510f59135d74016013014531d",
+   "words": 3
+  },
+  {
+   "id": "m3b",
+   "text": "찍어 주셔서, 감사해요!",
+   "dur": 1.725,
+   "syllablesPerSec": 5.22,
+   "src": "m3b.wav",
+   "key": "6df3020a0db4a7ee8bf1e77724a72364",
+   "words": 3
+  },
+  {
+   "id": "m4",
+   "text": "한 번만 더 찍어 주세요…!",
+   "dur": 1.449,
+   "syllablesPerSec": 6.21,
+   "src": "m4.wav",
+   "key": "d1b67d2d9d46eecb1d0e2b14f2331d2b",
+   "words": 5
+  },
+  {
+   "id": "k1",
+   "text": "그냥 찍어! 해~",
+   "dur": 1.965,
+   "src": "k1.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
+   "id": "k2",
+   "text": "다시!",
+   "dur": 0.563,
+   "src": "k2.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
+   "id": "k3",
+   "text": "히히.",
+   "dur": 2.409,
+   "src": "k3.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  }
+ ]
+}

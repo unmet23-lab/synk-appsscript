@@ -1,0 +1,20 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16, bright cheerful sunny midday light, gentle depth of field, cozy handmade wool-felt textures everywhere, cute but crisp and refined (for young adults learning Korean).
+
+WORLD (same in every panel): a bright sunny Korean city park at midday, entirely crafted from needle-felt and wool. Soft spring-green felt lawn with dappled sunlight, rounded leafy green felt trees, a warm tan-wood felt park bench beside a pale cream-gravel park walking path, and a soft pale-yellow and white gingham felt picnic mat spread flat on the grass in the foreground. Warm clear midday sky with soft white wool clouds above.
+
+CHARACTERS (keep 100% identical to the attached canon reference images in every panel they appear in):
+- MONGLE: the coral-pink needle-felted wool dome-shaped mascot in the Mongle reference image — keep its coral wool colour, fine smooth felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, and two glossy black bead eyes with NO whites. At rest Mongle has NO nose and NO mouth; when its feeling changes, its eyes may curve, widen or droop and a small simple stitched felt mouth or felt sweat drop or blush may appear. Mongle has NO arms, NO legs, NO hands, NO fins and NO neck, ever — its sides are always smooth and round, and it NEVER holds or grabs any object.
+- KKAMONG: the small dark-brown fluffy needle-felted baby dragon-bat mascot in the Kkamong reference image — keep its rich chocolate-brown curly wool body, pointed ears, small lime-green felt bat wings, small lime-green triangular felt spikes along its tail, and round glossy black eyes with a thin lime-green felt rim. Playful and mischievous.
+- MARIN: the cute needle-felted mascot in the Marin reference image — keep its deep navy-blue wool-felt diver helmet hood, two large round plain sunny-yellow matte felt lens eyes (solid matte yellow felt discs with NO inner rings, NO holes, NO pupils), oatmeal-beige wool-felt body with small felt arms and legs, and beige crossbody felt pouch tucked with one tiny white felt daisy flower.
+- PROP (PHONE): a small flat pale-mint green needle-felt rectangular smartphone. Its back is completely smooth, solid plain pale-mint felt with NO camera lenses, NO holes, NO dots, NO logos and NO writing.
+
+LAYOUT: keep the TOP 22% of the image calm and uncluttered (soft out-of-focus sky or soft green tree canopy) — titles and speech bubbles will be added later.
+
+Attached images in order: (1) Mongle reference.
+
+SCENE:
+CLOSE-UP straight on at picnic-mat level on MONGLE alone in the center of the frame. MONGLE is bowed low and deeply forward on the pale-yellow gingham mat, tilting its head slightly up to look earnestly and pleadingly at the camera with big glossy black bead eyes (no whites), a tiny worried open felt mouth, soft pink blush, and one small light-blue felt teardrop-shaped sweat drop resting on the upper right side of its coral dome. Warm sunlit green park lawn and trees softly out of focus behind. Neither Marin nor Kkamong is in this shot.
+
+Only the characters named in this panel, nobody else. Everything is handmade needle-felt and wool miniature craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, phone UI icons, camera icons, speech bubbles, emoji or watermarks anywhere. No real brands, no logos, no flags. No rings, holes or dense dot patterns anywhere (no camera lens holes, no polka dots, no speckles, no grids). No steam, no smoke, no cartoon motion lines. Keep Mongle's open bead eyes plain glossy black with no whites, and Mongle has NO arms and NO legs.

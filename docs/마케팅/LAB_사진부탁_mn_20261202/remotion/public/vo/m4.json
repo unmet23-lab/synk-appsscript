@@ -1,0 +1,62 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "한 번만 더 찍어 주세요…!",
+ "dur": 1.449,
+ "words": [
+  {
+   "text": "한",
+   "start": 0.02,
+   "end": 0.142
+  },
+  {
+   "text": "번만",
+   "start": 0.203,
+   "end": 0.446
+  },
+  {
+   "text": "더",
+   "start": 0.527,
+   "end": 0.588
+  },
+  {
+   "text": "찍어",
+   "start": 0.649,
+   "end": 0.913
+  },
+  {
+   "text": "주세요…!",
+   "start": 0.994,
+   "end": 1.449
+  }
+ ],
+ "source": {
+  "key": "d1b67d2d9d46eecb1d0e2b14f2331d2b",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.98,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "그런데 사진마다 친구가 날개를 펴고 얼굴을 다 가려 버렸다. 몽글이 진땀을 흘리며 저 멀리 걸어가는 그 사람의 뒷모습에 대고 울상으로 다급하게 외친다.",
+   "next": "제발요!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 478
+ }
+}
