@@ -199,9 +199,27 @@ test('시험 자료 빌드: 폴백 · 토큰 · 글꼴 이름 · 킷 여섯', { 
   assert.ok(!/SUIT/.test(names.stdout) && /SYNK Manual Sans/.test(names.stdout), names.stdout);
 });
 
-test('실제 빌드는 실제 자료가 없으면 멈춘다', t => {
+test('사전예약 판(12-01): 자료 없이 정적 쪽을 짓고 책 판의 자리 · 자료 · 스크립트를 싣지 않는다', t => {
+  if (!C.PREORDER.on) { t.skip('사전예약 판이 꺼져 있다'); return; }
+  if (!글꼴도구()) { t.skip('fontTools · brotli가 없다'); return; }
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-pre-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs')], { encoding: 'utf8', env: { ...process.env, SYNK_MANUAL_OUT: out } });
+  assert.equal(r.status, 0, r.stderr);
+  const dir = path.join(out, 'ai', 'manual');
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  assert.match(html, /<span class="num">2027\.2<\/span> 출시/);
+  assert.match(html, /현재 사전예약 중/);
+  assert.doesNotMatch(html, /id="gate"|src="(copy|manual)\.js|<!--BUILD:DATA-->|pn-fallback|<!--\/?(FULL|PRE)-->/);
+  for (const f of ['hall.webp', 'book-blur.webp', 'peek-wide.webp', 'peek-tall.webp', 'manual-sans.woff2']) assert.match(html, new RegExp(`assets/${f.replace('.', '\\.')}\\?v=[0-9a-f]{12}`), f);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['assets', 'index.html', 'manual.css'], '자료 · 킷 · 스크립트를 싣지 않는다');
+});
+
+test('책 판 실제 빌드는 실제 자료가 없으면 멈춘다', t => {
   if (fs.existsSync(path.join(HERE, 'src/data/patchnotes.json'))) { t.skip('실제 자료가 있다'); return; }
-  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs')], { encoding: 'utf8' });
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-full-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--책판'], { encoding: 'utf8', env: { ...process.env, SYNK_MANUAL_OUT: out } });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /패치노트 파일이 없어요/);
 });

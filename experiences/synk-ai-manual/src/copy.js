@@ -12,6 +12,11 @@
   // 책 제목은 인계문(11-30, 가장 최근 말씀)의 것이다. 책 플랜(11-24)은 『자동 모드를 꺼라: AI 실전 매뉴얼』이라 바뀌면 여기 한 곳만 고친다.
   const BOOK = { title: '실전 AI & 바이브 코딩 매뉴얼', edition: 'v1.2' };
 
+  // 사전예약 판(2026-12-01 유호님 「아직 준비가 안됐어 예시로 만들어서 만들어봐. 그림 그려놓고 흐리게 처리하고 (2027.2 출시, 현재 사전예약중)」).
+  // 켜져 있으면 build.mjs가 index.html의 PRE 표식만 남긴 정적 쪽을 짓는다. 열람 코드 칸 · 책 본문 · 자료 파일은 싣지 않는다.
+  // 책이 나와 실제 자료(src/data · src/kit)를 받으면 끈다.
+  const PREORDER = { on: true, release: '2027-02' };
+
   // 열람 코드. 평문은 공개 저장소에 두지 않는다(저장소 밖 SYNK-보관함/AI매뉴얼/열람코드.txt).
   // 해시 = SHA-256(salt + 대문자로 바꾸고 0-9A-Z 밖 글자를 뺀 코드). 판이 바뀌어 새 코드를 쓰면 목록에 더한다.
   const READER = {
@@ -149,5 +154,5 @@
     noscript: '이 쪽은 자바스크립트가 켜져 있어야 열립니다.',
   };
 
-  return { BOOK, READER, STORE, MAIL, FORM, BUY, KIT, LIGHTS, T };
+  return { BOOK, PREORDER, READER, STORE, MAIL, FORM, BUY, KIT, LIGHTS, T };
 });

@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>독자 전용 웹북 · 실전 AI &amp; 바이브 코딩 매뉴얼 · SYNK</title>
-<meta name="description" content="『실전 AI &amp; 바이브 코딩 매뉴얼』을 산 독자가 매주 바뀐 것만 보는 곳입니다.">
+<!--FULL--><meta name="description" content="『실전 AI &amp; 바이브 코딩 매뉴얼』을 산 독자가 매주 바뀐 것만 보는 곳입니다."><!--/FULL-->
+<!--PRE--><meta name="description" content="『실전 AI &amp; 바이브 코딩 매뉴얼』은 2027년 2월에 나옵니다. 지금 사전예약을 받고 있습니다."><!--/PRE-->
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#000000">
@@ -12,20 +13,31 @@
 <link rel="preload" href="assets/manual-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style>@font-face{font-family:'SYNK Sans';src:url(assets/manual-sans.woff2) format('woff2');font-weight:100 900;font-display:swap}@font-face{font-family:'SYNK Mono';src:url(assets/manual-mono.woff2) format('woff2');font-weight:500;font-display:swap}</style>
 <link rel="stylesheet" href="manual.css">
-<script src="copy.js" defer></script>
-<script src="manual.js" defer></script>
+<!--FULL--><script src="copy.js" defer></script>
+<script src="manual.js" defer></script><!--/FULL-->
 </head>
 <!-- 겉: 강의실 판(2026-12-01 유호님이 5판 세 겉 가운데 「강의실」을 고르심). 홈 「AI 활용 강의」 칸의 강의장 그림과 화면 글 자리를 그대로 쓴다.
-     이번 주 업데이트와 열람 코드 칸이 강의장 화면에 뜨고, 그 아래 흰 칸에 자세한 글이 있다. 시안: docs/디자인/synk.im_AI매뉴얼웹북_20261130/가5판 -->
+     이번 주 업데이트와 열람 코드 칸이 강의장 화면에 뜨고, 그 아래 흰 칸에 자세한 글이 있다. 시안: docs/디자인/synk.im_AI매뉴얼웹북_20261130/가5판
+     두 판을 한 원천에 둔다. FULL은 책이 나온 뒤의 웹북, PRE는 출시 전 사전예약 판(12-01)이다.
+     build.mjs가 copy.js PREORDER.on에 따라 한쪽 표식 안을 지운다. 시험 자료 빌드는 늘 FULL이다. -->
 <body class="mn-page">
 <a class="mn-skip" href="#main">본문으로 건너뛰기</a>
 <div class="mn-top">
   <header class="mn-nav"><a class="logo" href="/" aria-label="SYNK 홈">synk</a><a class="to arr" href="/ai/">AI 강의</a></header>
   <section class="mn-stage" aria-label="강의장 화면">
     <div class="mn-m">
-      <img src="assets/hall.webp" width="1024" height="1536" alt="강사가 큰 화면을 가리키는 강의장. 화면에 이번 주 업데이트가 떠 있다." fetchpriority="high">
+<!--FULL-->      <img src="assets/hall.webp" width="1024" height="1536" alt="강사가 큰 화면을 가리키는 강의장. 화면에 이번 주 업데이트가 떠 있다." fetchpriority="high"><!--/FULL-->
+<!--PRE-->      <img src="assets/hall.webp" width="1024" height="1536" alt="강사가 큰 화면을 가리키는 강의장. 화면에 흐리게 가린 책과 출시 소식이 떠 있다." fetchpriority="high"><!--/PRE-->
       <div class="mn-scr">
-        <section id="gate" class="mn-gate" aria-labelledby="gate-title">
+<!--PRE-->        <section class="mn-pre" aria-labelledby="pre-title">
+          <img class="pre-book" src="assets/book-blur.webp" width="720" height="900" alt="">
+          <div class="pre-txt">
+            <p class="s-k"><span>실전 AI &amp; 바이브 코딩 매뉴얼</span></p>
+            <h1 id="pre-title" class="pre-t"><span class="num">2027.2</span> 출시</h1>
+            <p class="pre-d">현재 사전예약 중</p>
+          </div>
+        </section><!--/PRE-->
+<!--FULL-->        <section id="gate" class="mn-gate" aria-labelledby="gate-title">
           <p class="s-k"><span>독자 전용 웹북</span><span>매주 월요일</span></p>
           <h1 id="gate-title" class="s-t">열람 코드를 넣어 주세요</h1>
           <form id="gate-form" class="s-code" novalidate>
@@ -35,17 +47,32 @@
           </form>
           <p class="s-d">코드는 책 부록 2에 있어요.</p>
         </section>
-        <div id="slides" class="mn-slides" tabindex="-1" aria-live="polite" hidden></div>
+        <div id="slides" class="mn-slides" tabindex="-1" aria-live="polite" hidden></div><!--/FULL-->
       </div>
     </div>
   </section>
-  <nav id="slide-ctl" class="mn-ctl" aria-label="화면 넘기기" hidden>
+<!--FULL-->  <nav id="slide-ctl" class="mn-ctl" aria-label="화면 넘기기" hidden>
     <button type="button" class="arr back" data-go="-1">이전</button><span id="slide-pos" class="num"></span><button type="button" class="arr" data-go="1">다음</button>
-  </nav>
+  </nav><!--/FULL-->
 </div>
 
 <main id="main" class="mn-main" tabindex="-1">
-  <section id="gate-note" class="mn-grid mn-gatenote" aria-label="열람 코드 안내">
+<!--PRE-->  <section class="mn-grid mn-gatenote" aria-labelledby="pre-say">
+    <p class="mn-lbl">실전 AI &amp; 바이브 코딩 매뉴얼 · 독자 전용 웹북</p>
+    <div>
+      <h2 id="pre-say" class="mn-say">책이 나오면<br>바뀐 것만 여기서 봅니다</h2>
+      <p class="mn-lead">AI 도구는 매주 바뀝니다. 책을 산 독자는 부록 2의 코드로 이 쪽을 엽니다. 매주 월요일에 작업실을 바꿀지, 어디에 돈을 쓰지 않아도 되는지 알려 드립니다.</p>
+      <figure class="mn-peek">
+        <picture>
+          <source media="(max-width: 700px)" srcset="assets/peek-tall.webp" width="780" height="1200">
+          <img src="assets/peek-wide.webp" width="1100" height="860" alt="흐리게 가린 웹북 예시 화면. 이번 주 판결, 헛돈 경보, 지시문 상자가 차례로 있다." loading="lazy">
+        </picture>
+        <figcaption>예시 화면이에요. 책이 나오는 2027년 2월에 열립니다.</figcaption>
+      </figure>
+      <p class="mn-aside">SYNK는 이 책의 방법으로 AI 강의도 합니다. <a class="go arr" href="/ai/">AI 강의 둘러보기</a></p>
+    </div>
+  </section><!--/PRE-->
+<!--FULL-->  <section id="gate-note" class="mn-grid mn-gatenote" aria-label="열람 코드 안내">
     <p class="mn-lbl">실전 AI &amp; 바이브 코딩 매뉴얼 · 독자 전용</p>
     <div>
       <p id="code-err" class="mn-err" role="alert"></p>
@@ -113,7 +140,7 @@
       <div class="mn-sechead"><h2 id="mail-title" class="mn-h3">주간 요약 메일</h2></div>
       <div id="mail-body"></div>
     </section>
-  </div>
+  </div><!--/FULL-->
 
   <section class="mn-bridges mn-grid" aria-labelledby="bridges-title">
     <h2 id="bridges-title" class="mn-lbl">SYNK의 다른 일</h2>
@@ -124,7 +151,7 @@
   </section>
 </main>
 <footer class="mn-foot"><span>© 2026 SYNK</span><nav aria-label="바닥 메뉴"><a href="/">홈으로</a><a href="/privacy/">개인정보처리방침</a><a href="/terms/">이용약관</a></nav></footer>
-<p id="mn-live" class="mn-sr" aria-live="polite"></p>
-<!--BUILD:DATA-->
+<!--FULL--><p id="mn-live" class="mn-sr" aria-live="polite"></p>
+<!--BUILD:DATA--><!--/FULL-->
 </body>
 </html>
