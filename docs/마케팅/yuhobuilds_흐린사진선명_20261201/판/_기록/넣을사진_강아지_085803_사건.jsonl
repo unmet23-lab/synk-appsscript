@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a22ee4-f538-7ed1-85c0-4e24ecd7f26d"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll use the imagegen skill to create the casual phone snapshot with the calendar details you specified.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":122960,"cached_input_tokens":104832,"cache_write_input_tokens":0,"output_tokens":693,"reasoning_output_tokens":99}}

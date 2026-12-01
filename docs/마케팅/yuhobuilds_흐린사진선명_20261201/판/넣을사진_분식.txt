@@ -1,0 +1,10 @@
+Create a photorealistic smartphone snapshot, vertical 3:4, of a small Korean street snack shop (분식집) counter seen from a customer's seat at eye level, daytime.
+Foreground (lower half): a shallow round steel plate of tteokbokki with glossy red sauce, two boiled eggs cut in half, fish cake sticks, a few gimbap slices on a small plate beside it, a pair of steel chopsticks resting on the plate rim. The food must look delicious and detailed: sesame seeds, sauce shine, rice grains in the gimbap.
+Background (upper third): a handwritten menu board on the tiled wall with exactly four lines in clear black marker Korean handwriting:
+떡볶이 4,000
+김밥 3,500
+순대 5,000
+어묵 1,000
+Beside it a small potted green plant and an old wall clock.
+No people, no hands, no faces, no logos, no brand names, no watermark, no extra text besides the four menu lines.
+Natural window light from the left, slightly warm, casual everyday phone photo, not a studio shot.
