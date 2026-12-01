@@ -762,7 +762,12 @@
             "지표": {
               "views": 185,
               "likes": 0,
-              "comments": 0
+              "comments": 0,
+              "stayedToWatchPct": 11.5,
+              "averageWatchSeconds": 10,
+              "averageViewPct": 34.3,
+              "shares": 0,
+              "subscribersGained": 0
             },
             "평소대비": {
               "배수": 92.5,
@@ -777,16 +782,20 @@
             },
             "판정": "자료 부족",
             "다음": null,
-            "까닭": "네 숫자(초반 유지·평균 시청·보내기와 저장·맞춤 도구 유입)가 아직 없다"
+            "까닭": "견줄 이전 편이 모자란다(본 비율 0편 · 평균 시청 0편 · 평균 조회율 0편 · 공유 0편 — 4편부터)"
           }
         },
-        "화면필요": [
-          "본 비율",
-          "평균 시청",
-          "평균 조회율",
-          "공유",
-          "구독 증가"
-        ]
+        "화면필요": [],
+        "화면": {
+          "읽은때": "2026-12-01T02:49:24.058Z",
+          "지표": {
+            "stayedToWatchPct": 11.5,
+            "averageWatchSeconds": 10,
+            "averageViewPct": 34.3,
+            "shares": 0,
+            "subscribersGained": 0
+          }
+        }
       },
       {
         "계정": "lab-my-youtube",
@@ -886,7 +895,12 @@
             "지표": {
               "views": 102,
               "likes": 0,
-              "comments": 0
+              "comments": 0,
+              "stayedToWatchPct": 12.2,
+              "averageWatchSeconds": 13,
+              "averageViewPct": 44.4,
+              "shares": 0,
+              "subscribersGained": 0
             },
             "평소대비": {
               "배수": 102,
@@ -901,16 +915,20 @@
             },
             "판정": "자료 부족",
             "다음": null,
-            "까닭": "네 숫자(초반 유지·평균 시청·보내기와 저장·맞춤 도구 유입)가 아직 없다"
+            "까닭": "견줄 이전 편이 모자란다(본 비율 0편 · 평균 시청 0편 · 평균 조회율 0편 · 공유 0편 — 4편부터)"
           }
         },
-        "화면필요": [
-          "본 비율",
-          "평균 시청",
-          "평균 조회율",
-          "공유",
-          "구독 증가"
-        ]
+        "화면필요": [],
+        "화면": {
+          "읽은때": "2026-12-01T02:49:24.058Z",
+          "지표": {
+            "stayedToWatchPct": 12.2,
+            "averageWatchSeconds": 13,
+            "averageViewPct": 44.4,
+            "shares": 0,
+            "subscribersGained": 0
+          }
+        }
       },
       {
         "계정": "lab-lk-youtube",
@@ -1134,7 +1152,12 @@
             "지표": {
               "views": 48,
               "likes": 1,
-              "comments": 0
+              "comments": 0,
+              "stayedToWatchPct": 22.7,
+              "averageWatchSeconds": 22,
+              "averageViewPct": 72.4,
+              "shares": 0,
+              "subscribersGained": 0
             },
             "평소대비": {
               "배수": null,
@@ -1149,16 +1172,20 @@
             },
             "판정": "자료 부족",
             "다음": null,
-            "까닭": "네 숫자(초반 유지·평균 시청·보내기와 저장·맞춤 도구 유입)가 아직 없다"
+            "까닭": "견줄 이전 편이 모자란다(본 비율 0편 · 평균 시청 0편 · 평균 조회율 0편 · 공유 0편 — 4편부터)"
           }
         },
-        "화면필요": [
-          "본 비율",
-          "평균 시청",
-          "평균 조회율",
-          "공유",
-          "구독 증가"
-        ]
+        "화면필요": [],
+        "화면": {
+          "읽은때": "2026-12-01T02:49:24.058Z",
+          "지표": {
+            "stayedToWatchPct": 22.7,
+            "averageWatchSeconds": 22,
+            "averageViewPct": 72.4,
+            "shares": 0,
+            "subscribersGained": 0
+          }
+        }
       },
       {
         "계정": "lab-tw-youtube",
@@ -1219,7 +1246,7 @@
             "까닭": "견줄 이전 편이 모자란다(본 비율 3편 · 평균 시청 3편 · 평균 조회율 3편 · 공유 3편 — 4편부터)"
           },
           "7일": {
-            "관측": "2026-12-01T00:01:53.907Z",
+            "관측": "2026-12-01T00:41:04.914Z",
             "지표": {
               "views": 543,
               "likes": 11,
