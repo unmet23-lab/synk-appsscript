@@ -40,9 +40,11 @@ function 새판(t) {
   쓰기(공용, 'docs/캐릭터/정본_4K/까몽.png', Buffer.alloc(10, 2));
   쓰기(공용, 'docs/홍보물/x.mp4', Buffer.alloc(10, 3));
   쓰기(공용, 'docs/라디오/y.mp3', Buffer.alloc(10, 4));
+  쓰기(공용, 'docs/마케팅/LAB_가/표지.png', Buffer.alloc(10, 5));
+  쓰기(공용, 'docs/마케팅/온라인마케팅지도/server.js', 'module.exports = 1;\n');
   쓰기(공용, 'docs/남길.md', '남김\n');
   쓰기(공용, '.gitignore', '/.claude/\n');
-  쓰기(공용, 'tools/새워크트리가볍게.js', `require(${JSON.stringify(도구경로)}).main(process.argv.slice(2)).then((c) => { process.exitCode = c; });\n`);
+  쓰기(공용, 'tools/새워크트리가볍게.js', `require(${JSON.stringify(도구경로)}).main(process.argv.slice(2), { codexRoot: ${JSON.stringify(path.join(뿌리, 'SYNK-worktrees', 'codex'))}, claudeRoot: ${JSON.stringify(path.join(뿌리, 'SYNK-worktrees', 'SYNK-appsscript'))} }).then((c) => { process.exitCode = c; });\n`);
   깃(공용, 'add', '-A');
   깃(공용, 'commit', '-q', '-m', '바탕');
   const 판 = { 뿌리, 공용 };
@@ -59,20 +61,33 @@ function 새판(t) {
   return 판;
 }
 
-const 빠졌나 = (폴더) => ['docs/캐릭터/정본_4K/까몽.png', 'docs/홍보물/x.mp4', 'docs/라디오/y.mp3'].every((p) => !있나(폴더, p));
-const 다있나 = (폴더) => ['docs/캐릭터/정본_4K/까몽.png', 'docs/홍보물/x.mp4', 'docs/라디오/y.mp3'].every((p) => 있나(폴더, p));
+const 빠졌나 = (폴더) => ['docs/캐릭터/정본_4K/까몽.png', 'docs/홍보물/x.mp4', 'docs/라디오/y.mp3', 'docs/마케팅/LAB_가/표지.png'].every((p) => !있나(폴더, p));
+const 다있나 = (폴더) => ['docs/캐릭터/정본_4K/까몽.png', 'docs/홍보물/x.mp4', 'docs/라디오/y.mp3', 'docs/마케팅/LAB_가/표지.png'].every((p) => 있나(폴더, p));
 
-test('대상인가: 세션이 만든 워크트리 자리만', () => {
+test('대상인가: 세션이 만든 워크트리 자리만(D: Codex 포함, D: Claude 제외)', () => {
   assert.equal(도구.대상인가('C:/Users/a/Documents/SYNK-appsscript/.claude/worktrees/gifted-ritchie-b43998'), true);
   assert.equal(도구.대상인가('C:\\Users\\a\\Documents\\SYNK-appsscript\\.claude\\worktrees\\x'), true);
   assert.equal(도구.대상인가('C:/Users/a/.codex/worktrees/booking-safety-20261031/SYNK-appsscript'), true);
+  assert.equal(도구.대상인가('D:/SYNK-worktrees/codex/job-1'), true, 'D: Codex 납작 사본');
+  assert.equal(도구.대상인가('D:\\SYNK-worktrees\\codex\\job-1\\SYNK-appsscript'), true, 'D: Codex 중첩 사본');
+  assert.equal(도구.대상인가('D:/SYNK-worktrees/codex/job-1/inspect-product/'), true, 'D: Codex 특수 하위 사본');
+  assert.equal(도구.대상인가('D:/SYNK-worktrees/SYNK-appsscript/sess-1'), false, 'D: Claude 세션 사본은 전체 유지');
+  assert.equal(도구.대상인가('D:\\SYNK-worktrees\\SYNK-appsscript\\sess-1\\'), false, 'D: Claude 세션 사본 끝 빗금');
+  assert.equal(도구.대상인가('D:/SYNK-worktrees/codex'), false, 'D: Codex 뿌리 폴더');
+  assert.equal(도구.대상인가('D:/SYNK-worktrees/codex/job-1/sub/deeper'), false, '세 단 이상 깊은 경로');
+  assert.equal(도구.대상인가('C:/Users/me/Documents/SYNK-worktrees/codex/manual-copy'), false, 'Documents 아래 수동 사본은 제외');
+  assert.equal(도구.대상인가('C:/SYNK-worktrees/codex/manual-copy'), false, 'D:가 아닌 드라이브의 수동 사본은 제외(GPT final GA4)');
+  assert.equal(도구.대상인가('D:/other/SYNK-worktrees/codex/manual-copy'), false, '드라이브 뿌리가 아닌 하위 경로는 제외');
+  assert.equal(도구.D클로드사본인가('D:/SYNK-worktrees/SYNK-appsscript/sess-1'), true, 'D: Claude 사본만 자동 복원 대상');
+  assert.equal(도구.D클로드사본인가('C:/SYNK-worktrees/SYNK-appsscript/manual-copy'), false, 'C: 수동 사본은 자동 복원하지 않는다(GPT final-r2 GA1)');
+  assert.equal(도구.D클로드사본인가('D:/other/SYNK-worktrees/SYNK-appsscript/manual-copy'), false, '다른 상위 경로는 제외');
   assert.equal(도구.대상인가('C:/Users/a/Documents/SYNK-appsscript'), false, '공용 작업본');
   assert.equal(도구.대상인가('C:/Users/a/AppData/Local/SYNK/ops/SYNK-appsscript'), false, '운영 사본');
   assert.equal(도구.대상인가('C:/Users/a/AppData/Local/hermes/runtime/synk-tasks/synk-1/workspace'), false, '헤르메스 작업 폴더');
   assert.equal(도구.대상인가('C:/Users/a/Documents/SYNK-worktrees/company-analytics-read-20261018'), false, '손으로 만든 작업트리');
 });
 
-test('훅: 세션 워크트리를 만들면 큰 미디어 폴더가 빠지고 다른 파일·상태는 그대로', async (t) => {
+test('훅: 세션 워크트리를 만들면 큰 미디어 폴더·파일이 빠지고 코드·문서와 D: Claude 사본은 그대로', async (t) => {
   const 판 = 새판(t);
   const 깔기 = 도구.설치({ 저장소: 판.공용 });
   assert.equal(깔기.결과, '깔았다', JSON.stringify(깔기));
@@ -82,8 +97,9 @@ test('훅: 세션 워크트리를 만들면 큰 미디어 폴더가 빠지고 �
 
   const 클 = 판.워크트리('.claude/worktrees/a');
   assert.equal(클.status, 0, 클.stderr);
-  assert.ok(빠졌나(클.폴더), 'Claude 워크트리에서 셋 다 빠짐');
+  assert.ok(빠졌나(클.폴더), 'Claude 워크트리에서 미디어 빠짐');
   assert.equal(fs.readFileSync(path.join(클.폴더, 'docs/남길.md'), 'utf8'), '남김\n');
+  assert.ok(있나(클.폴더, 'docs/마케팅/온라인마케팅지도/server.js'), '마케팅 안 서버 코드는 남음');
   assert.deepEqual(상태(클.폴더), []);
   assert.equal(깃(클.폴더, 'config', '--show-scope', '--get', 'core.sparseCheckout').split(/\s+/)[0], 'worktree', '그 워크트리 설정에만');
   assert.ok(다있나(판.공용), '공용 작업본은 그대로');
@@ -92,13 +108,35 @@ test('훅: 세션 워크트리를 만들면 큰 미디어 폴더가 빠지고 �
   assert.equal(지.status, 0, 지.stderr);
   assert.ok(빠졌나(지.폴더), 'GPT 워크트리도 빠짐');
 
+  const 디코 = 판.워크트리(path.join(판.뿌리, 'SYNK-worktrees', 'codex', 'job-1', 'SYNK-appsscript'));
+  assert.equal(디코.status, 0, 디코.stderr);
+  assert.ok(빠졌나(디코.폴더), 'D: Codex 워크트리도 자동 경량화');
+  assert.ok(있나(디코.폴더, 'docs/마케팅/온라인마케팅지도/server.js'), 'D: Codex 사본에 서버 코드는 남음');
+  assert.deepEqual(상태(디코.폴더), []);
+
+  const 디클 = 판.워크트리(path.join(판.뿌리, 'SYNK-worktrees', 'SYNK-appsscript', 'sess-1'));
+  assert.equal(디클.status, 0, 디클.stderr);
+  assert.ok(다있나(디클.폴더), 'D: Claude 세션 사본은 제작 품질 때문에 전체 유지');
+
+  // GPT final GA3: 경량화된 D: Codex 사본 안에서 D: Claude 사본을 만들어도 훅이 즉시 전체 복원한다
+  const 디클2폴더 = path.join(판.뿌리, 'SYNK-worktrees', 'SYNK-appsscript', 'sess-from-sparse');
+  const 디클2 = spawnSync('git', ['worktree', 'add', '-q', '-b', 'claude/sess-from-sparse', 디클2폴더, 'master'], { cwd: 디코.폴더, encoding: 'utf8' });
+  assert.equal(디클2.status, 0, 디클2.stderr);
+  assert.ok(다있나(디클2폴더), '경량 사본에서 파생된 D: Claude 사본도 전체 파일이 복원된다');
+  assert.deepEqual(상태(디클2폴더), []);
+
   const 밖 = 판.워크트리(path.join(판.뿌리, 'SYNK-worktrees', 'c'));
   assert.equal(밖.status, 0, 밖.stderr);
   assert.ok(다있나(밖.폴더), '세션 자리가 아닌 워크트리는 그대로');
 
+  const 수동 = 판.워크트리(path.join(판.뿌리, 'other', 'SYNK-worktrees', 'codex', 'manual-copy'));
+  assert.equal(수동.status, 0, 수동.stderr);
+  assert.ok(다있나(수동.폴더), '다른 상위 경로 아래 codex 이름 수동 사본은 그대로');
+
   const 기록 = 판.기록();
-  assert.equal(기록.length, 2, JSON.stringify(기록));
-  assert.ok(기록.every((줄) => 줄.결과 === '가볍게 함' && 줄.파일 === 3), JSON.stringify(기록));
+  const 가볍게기록 = 기록.filter((줄) => 줄.결과 === '가볍게 함');
+  assert.equal(가볍게기록.length, 3, JSON.stringify(기록));
+  assert.ok(가볍게기록.every((줄) => 줄.파일 === 4), JSON.stringify(기록));
 });
 
 test('훅: 끈 때 · 이미 있는 워크트리의 checkout · 도구가 깨진 판에서는 아무것도 하지 않고 git을 막지 않는다', async (t) => {
