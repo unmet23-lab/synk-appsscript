@@ -12,6 +12,11 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const 한도ms = 180000;
+const 텔레그램직접 = require('./텔레그램보내기.js');
+
+function 기본헤르메스경로() {
+  return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'hermes', 'bin', 'hermes.exe');
+}
 
 /** spawnSync 결과 → { ok, note } 또는 { ok: false, error }. */
 function 결과(r) {
@@ -30,8 +35,14 @@ function 결과(r) {
     ...(notStarted ? { delivery: 'not-started' } : {}) };
 }
 
-/** 글 한 통을 보낸다. spawn은 시험용. */
-function 보내기(exe, target, text, { spawn = spawnSync, timeout = 한도ms } = {}) {
+/** 글 한 통을 보낸다. 기본 실행은 hermes.exe 대신 텔레그램 Bot API 직접 발송(tools/lib/텔레그램보내기.js)으로 위임한다. */
+function 보내기(exe, target, text, opts = {}) {
+  const { spawn, timeout = 한도ms } = opts;
+  const 기본경로인가 = !exe || path.resolve(String(exe)).toLowerCase() === path.resolve(기본헤르메스경로()).toLowerCase();
+  if (!spawn && 기본경로인가) {
+    return 텔레그램직접.보내기동기(target, text, { timeout: Math.min(timeout, 30000) });
+  }
+  const 실제spawn = spawn || spawnSync;
   const file = path.join(os.tmpdir(), `synk-hermes-${process.pid}-${Date.now()}.txt`);
   try { fs.writeFileSync(file, text); }
   catch (error) {
@@ -40,7 +51,7 @@ function 보내기(exe, target, text, { spawn = spawnSync, timeout = 한도ms } 
     catch (cleanup) { detail += ` (임시 파일 정리 실패: ${cleanup.message})`; }
     return { ok: false, error: detail.slice(0, 200), delivery: 'not-started' };
   }
-  try { return 결과(spawn(exe, ['send', '--json', '-t', target, '-f', file], { encoding: 'utf8', windowsHide: true, timeout })); }
+  try { return 결과(실제spawn(exe, ['send', '--json', '-t', target, '-f', file], { encoding: 'utf8', windowsHide: true, timeout })); }
   finally { fs.rmSync(file, { force: true }); }
 }
 
@@ -55,8 +66,7 @@ if (require.main === module) {
     console.error('쓰는 법: node tools/lib/헤르메스보내기.js --파일 <보낼 글.txt>');
     process.exit(2);
   }
-  const 헤르메스 = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'hermes', 'bin', 'hermes.exe');
-  const r = 보내기(헤르메스, 'telegram:6017495834', fs.readFileSync(파일, 'utf8'));
+  const r = 텔레그램직접.보내기동기('telegram:6017495834', fs.readFileSync(파일, 'utf8'));
   console.log(JSON.stringify(r));
   process.exit(r.ok ? 0 : 1);
 }

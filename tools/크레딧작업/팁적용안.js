@@ -17,12 +17,14 @@ const fs = require('fs');
 const path = require('path');
 
 const 파이썬 = 'C:/Users/q1212/.local/bin/python3.12.exe';
-const 스킬 = 'C:/Users/q1212/AppData/Local/hermes/skills/research/synk-tip-review';
-const 장부 = `${스킬}/scripts/ledger.py`;
-const 문서 = `${스킬}/claude_review.md`;
-const 캐시 = 'C:/Users/q1212/AppData/Local/hermes/cache/synk-tips';
-// 헤르메스 받기 기록. 11-16 스킬 3.0부터 받기는 그림을 열지 않는다(vision_analyze 0). 판단 때마다 지켜졌는지 센다.
-const 받기기록 = 'C:/Users/q1212/AppData/Local/hermes/logs/agent.log';
+const 로컬앱 = (typeof process !== 'undefined' && process.env?.LOCALAPPDATA) || 'C:/Users/q1212/AppData/Local';
+const 스킬 = path.resolve(__dirname, '..', '팁수집');
+const 장부 = path.join(스킬, 'ledger.py');
+const 문서 = path.join(스킬, 'claude_review.md');
+const 캐시 = (typeof process !== 'undefined' && process.env?.SYNK_TIP_CACHE) || path.join(로컬앱, 'synk', 'tip-cache');
+const 옛캐시 = path.join(로컬앱, 'hermes', 'cache', 'synk-tips');
+// 과거 헤르메스 받기 기록 fallback. 워크스페이스 접수 건이나 파일이 없으면 null로 넘긴다.
+const 받기기록 = path.join(로컬앱, 'hermes', 'logs', 'agent.log');
 const 장부주소 = 'https://docs.google.com/spreadsheets/d/1bqSom9mNKb3pB_YW7D_PxiI32cVG5ZzKnns0wgxeNKM/edit';
 // 한 번에 3줄 — 10-21 아침 6줄 한 번이 93분 걸렸다. 나머지는 15분 뒤 다음 확인이 잇는다.
 const 최대줄 = 3;
@@ -49,6 +51,16 @@ function JSON뽑기(글) {
   return JSON.parse(s.slice(처음, 끝 + 1));
 }
 
+/** 게시물 캐시 폴더(신규 synk/tip-cache 우선, 없으면 기존 hermes 캐시). */
+function 캐시방찾기(게시물ID) {
+  if (!/^[\w-]+$/.test(String(게시물ID || ''))) return path.join(캐시, 'invalid');
+  const 새방 = path.join(캐시, 게시물ID);
+  if (fs.existsSync(새방)) return 새방;
+  const 옛방 = path.join(옛캐시, 게시물ID);
+  if (fs.existsSync(옛방)) return 옛방;
+  return 새방;
+}
+
 /** 받은 시각(ms) 목록을 보고 이어 올 공유를 더 기다릴지 정한다. 시각을 모르는 줄만 있으면 기다리지 않는다. */
 function 기다릴까(시각들, 지금) {
   const 아는 = 시각들.filter((t) => Number.isFinite(t));
@@ -56,10 +68,21 @@ function 기다릴까(시각들, 지금) {
   return 지금 - Math.max(...아는) < 기다림분 * 60000 && 지금 - Math.min(...아는) < 최대기다림분 * 60000;
 }
 
-/** 헤르메스가 그 줄을 받으며 쓴 intake.json의 수정 시각(장부 날짜 칸은 날짜뿐이다). */
+/** intake.json을 읽어 { 시각, 워크스페이스 } 반환. */
+function 접수정보(줄) {
+  if (!/^[\w-]+$/.test(String(줄.게시물ID || ''))) return { 시각: NaN, 워크스페이스: false };
+  const 파일 = path.join(캐시방찾기(줄.게시물ID), 'intake.json');
+  try {
+    const 시각 = fs.statSync(파일).mtimeMs;
+    let 워크스페이스 = false;
+    try { 워크스페이스 = JSON.parse(fs.readFileSync(파일, 'utf8'))?.출처 === 'workspace'; } catch { /* ignore */ }
+    return { 시각, 워크스페이스 };
+  } catch { return { 시각: NaN, 워크스페이스: false }; }
+}
+
+/** 헤르메스 또는 워크스페이스가 그 줄을 받으며 쓴 intake.json의 수정 시각(장부 날짜 칸은 날짜뿐이다). */
 function 받은시각(줄) {
-  if (!/^[\w-]+$/.test(String(줄.게시물ID || ''))) return NaN;
-  try { return fs.statSync(path.join(캐시, 줄.게시물ID, 'intake.json')).mtimeMs; } catch { return NaN; }
+  return 접수정보(줄).시각;
 }
 
 /**
@@ -152,7 +175,9 @@ module.exports = {
     try { j = JSON.parse(r.stdout); } catch { throw new Error(`장부 확인 실패(종료 ${r.code}): ${(r.stderr || r.stdout).slice(-300)}`); }
     const 줄 = Array.isArray(j.rows) ? j.rows : [];
     if (!줄.length) return { 할일: false, 이유: '적용안 쓸 줄 없음' };
-    if (기다릴까(줄.map(받은시각), ctx.지금 ? +ctx.지금 : Date.now())) {
+    const 접수들 = 줄.map(접수정보);
+    const 즉시인가 = 접수들.some((x) => x.워크스페이스);
+    if (!즉시인가 && 기다릴까(접수들.map((x) => x.시각), ctx.지금 ? +ctx.지금 : Date.now())) {
       return { 할일: false, 이유: `방금 받은 줄이 있어 이어 올 공유를 기다림(${줄.length}줄)` };
     }
     if (!fs.existsSync(문서)) throw new Error(`판단 문서를 읽을 수 없다: ${문서}`);
@@ -163,19 +188,23 @@ module.exports = {
     try {
       const 자료 = require('./팁판단자료.js');
       지도 = 자료.SYNK지도(루트);
-      재료 = 이번.map((x) => 자료.줄자료(캐시, x));
+      재료 = 이번.map((x) => 자료.줄자료(캐시, x, { 보조캐시: 옛캐시 }));
     } catch (e) { 자료오류 = String(e?.message || e).slice(0, 200); }
+    const 모두워크스페이스 = 접수들.every((x) => x.워크스페이스);
     return { 할일: true, 줄: 이번, 남은줄: Math.max(0, 줄.length - 최대줄),
       판단문서: fs.readFileSync(문서, 'utf8'), 카드형식: 카드형식(루트), 지도, 재료, 자료오류,
-      받기그림: 받기그림확인(이번.map(받은시각)) };
+      받기그림: 모두워크스페이스 ? null : 받기그림확인(접수들.map((x) => x.시각)) };
   },
 
   인자({ 크레딧 }) {
     // 크레딧이면 실행기가 구독 로그인 없는 전용 설정 폴더를 준다(--bare는 도구가 줄어 쓰지 않는다). 인자는 크레딧·구독이 같다.
     void 크레딧;
+    const dirs = ['--add-dir', 캐시];
+    if (fs.existsSync(옛캐시)) dirs.push('--add-dir', 옛캐시);
+    dirs.push('--add-dir', 스킬);
     return ['-p', '--model', this.모델, '--effort', this.노력,
       '--permission-mode', 'dontAsk', '--settings', JSON.stringify(설정), '--strict-mcp-config',
-      '--add-dir', 캐시, '--add-dir', 스킬,
+      ...dirs,
       '--output-format', 'stream-json', '--verbose', '--max-budget-usd', String(this.비용상한USD), '--no-session-persistence'];
   },
 
@@ -237,7 +266,7 @@ ${자료.덧붙임 ? `\n${자료.덧붙임}\n` : ''}
       처리한.add(행);
       if (줄.판단 !== '기각' && !줄.카드) 문제.push(`${행}행 ${줄.판단}인데 카드 없음`);
       if (줄.카드 && !fs.existsSync(path.join(ctx.루트, 줄.카드))) 문제.push(`${행}행 카드 파일 없음(${줄.카드})`);
-      const 방 = path.join(캐시, 게시물ID);
+      const 방 = 캐시방찾기(게시물ID);
       fs.mkdirSync(방, { recursive: true });
       const 파일 = path.join(방, 'claude_review.json');
       const 칸 = {
@@ -263,6 +292,11 @@ ${자료.덧붙임 ? `\n${자료.덧붙임}\n` : ''}
     let 커밋결과 = '알 수 없음';
     try { const j = JSON.parse(커밋.stdout); 커밋결과 = j.결과 + (j.이유 ? `(${j.이유})` : ''); } catch { 문제.push(`커밋 결과를 읽지 못함(종료 ${커밋.code}${커밋.code === 127 ? ' — 명령 한도 10분에 끊겼을 수 있다' : ''})`); }
     if (/멈춤|실패/.test(커밋결과)) 문제.push(`커밋 ${커밋결과}`);
+    if (기록한.length) {
+      try {
+        ctx.실행(process.execPath, ['tools/팁장부동기.js', '--실행', '--조용히', '--카드뿌리', ctx.루트 || '.']);
+      } catch { /* 동기화 실패가 판단 결과를 깨뜨리지 않는다 */ }
+    }
     return { 기록: 기록한.length, 판단: 기록한.map((x) => `${x.row}:${x.판단}`), 커밋: 커밋결과,
       받기그림: 자료.받기그림 ? 자료.받기그림.수 : '모름', 문제 };
   },

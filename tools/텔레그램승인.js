@@ -253,11 +253,14 @@ function 보내기(글, 환경 = process.env, { 한도ms = 45000 } = {}) {
     fs.writeFileSync(path.join(환경.SYNK_TG_DRYRUN_DIR, `${message_id}.txt`), 글);
     return { ok: true, message_id, method: 'dryrun' };
   }
-  const 임시 = path.join(os.tmpdir(), `synk-tg-approval-${process.pid}-${Date.now()}.txt`);
-  fs.writeFileSync(임시, 글, 'utf8');
-  try {
-    return 보낸결과(spawnSync(헤르메스, ['send', '--json', '-t', 텔레그램대상, '-f', 임시], { encoding: 'utf8', windowsHide: true, timeout: 한도ms }));
-  } finally { fs.rmSync(임시, { force: true }); }
+  const r = 헤르메스보내기.보내기(헤르메스, 텔레그램대상, 글, { timeout: 한도ms });
+  return {
+    ok: r.ok,
+    message_id: r.message_id ?? null,
+    method: 'telegram-bot',
+    ...(r.note ? { note: r.note } : {}),
+    ...(r.error ? { error: r.error } : {}),
+  };
 }
 
 /**

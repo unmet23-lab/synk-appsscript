@@ -227,11 +227,15 @@ function 명령실행(명령, 인자 = [], { cwd = 루트, 입력 } = {}) {
   return { code: r.status ?? (r.error ? 127 : 1), stdout: r.stdout || '', stderr: r.stderr || String(r.error?.message || '') };
 }
 
-function 텔레그램보내기(글, { 실행 = 명령실행 } = {}) {
+function 텔레그램보내기(글, { 실행 } = {}) {
   if (process.env.SYNK_CREDIT_NO_TELEGRAM === '1') return { code: 0, 건너뜀: true };
-  const 파일 = path.join(os.tmpdir(), `synk-credit-msg-${process.pid}-${Date.now()}.txt`);
-  // 요약·오류 본문은 글로만 보낸다. Hermes의 대소문자 무관 첨부 문법과 분리한다.
+  // 요약·오류 본문은 글로만 보낸다. 대소문자 무관 첨부 문법과 분리한다.
   const 본문 = 가리기(글).replace(/\[\[(?:as_document|audio_as_voice)\]\]/gi, ' ').replace(/MEDIA:/gi, 'MEDIA :');
+  if (!실행) {
+    const r = require('./lib/텔레그램보내기.js').보내기동기(텔레그램대상, 본문);
+    return { code: r.ok ? 0 : 1, stdout: JSON.stringify(r), stderr: r.error || '' };
+  }
+  const 파일 = path.join(os.tmpdir(), `synk-credit-msg-${process.pid}-${Date.now()}.txt`);
   fs.writeFileSync(파일, 본문, 'utf8');
   try { return 실행(헤르메스, ['send', '-t', 텔레그램대상, '-f', 파일]); }
   finally { fs.rmSync(파일, { force: true }); }

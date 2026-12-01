@@ -188,3 +188,79 @@ test('a failed run reports the error and never leaves the lock behind', async (t
   assert.equal(결과.끝코드, 1); assert.match(결과.오류, /403/);
   assert.equal(fs.existsSync(path.join(f.자리, '.잠금')), false);
 });
+
+test('live compatibility: snapshot omits intakeResults when sync returns no intakes', async (t0) => {
+  const f = 가짜(t0);
+  const 결과 = await t.한번(f.옵션);
+  assert.equal(결과.끝코드, 0);
+  const snapshotBody = f.보낸[1][1];
+  assert.equal(Object.hasOwn(snapshotBody, 'intakeResults'), false);
+});
+
+test('workspace intakes: fetches material, writes workspace intake.json, adds to ledger, triggers immediate review', async (t0) => {
+  const f = 가짜(t0);
+  const cacheRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tip-cache-'));
+  t0.after(() => fs.rmSync(cacheRoot, { recursive: true, force: true }));
+  const intakes = [
+    { id: '11111111-1111-4111-8111-111111111111', url: 'https://www.instagram.com/reel/NewPost1/', memo: 'WORLD 참고', requestedAt: '2026-12-01T10:00:00Z' },
+    { id: '22222222-2222-4222-8222-222222222222', url: 'https://www.instagram.com/reel/AbC/', memo: '', requestedAt: '2026-12-01T10:01:00Z' },
+    { id: '33333333-3333-4333-8333-333333333333', url: 'https://www.instagram.com/reel/Blocked/', memo: '', requestedAt: '2026-12-01T10:02:00Z' },
+  ];
+  const addedEntries = [];
+  let triggered = 0;
+  const 원래fetch = f.옵션.fetchImpl;
+  f.옵션.fetchImpl = async (url, opt) => {
+    const 몸 = JSON.parse(opt.body);
+    if (몸.action === 'find') {
+      const hit = f.장부.filter((r) => r.게시물ID === 몸.q);
+      return { status: 200, text: async () => JSON.stringify({ ok: true, rows: hit }) };
+    }
+    if (몸.action === 'add') {
+      addedEntries.push(몸.entry);
+      const nextRow = 53;
+      f.장부.unshift(장부줄({ row: nextRow, 게시물ID: 몸.entry.게시물ID, 링크: 몸.entry.링크, 요약: 몸.entry.요약, 'Claude 날짜': '', 적용안: '', 언제: '', 카드: '' }));
+      return { status: 200, text: async () => JSON.stringify({ ok: true, row: nextRow }) };
+    }
+    return 원래fetch(url, opt);
+  };
+  f.옵션.연결 = async () => ({
+    post: async (p, body) => {
+      f.보낸.push([p, body]);
+      if (p.endsWith('/sync')) return { requests: [], intakes };
+      if (p.endsWith('/snapshot')) return { stored: true, changed: true, settled: 0, open: 0 };
+      return {};
+    },
+  });
+  f.옵션.캐시뿌리 = cacheRoot;
+  f.옵션.수집실행 = (url) => {
+    if (url.includes('NewPost1')) {
+      const dir = path.join(cacheRoot, 'NewPost1');
+      return { url, dir, type: '영상', uploader: 'creator', caption: '캡션 내용 https://example.com/tool', frames: [path.join(dir, 'frames/01.jpg')], images: [], errors: [] };
+    }
+    if (url.includes('AbC')) {
+      const dir = path.join(cacheRoot, 'AbC');
+      return { url, dir, type: '사진', uploader: 'dup', caption: '중복', frames: [], images: [path.join(dir, 'images/01.jpg')], errors: [] };
+    }
+    return { url, dir: path.join(cacheRoot, 'Blocked'), type: null, caption: '', frames: [], images: [], errors: ['blocked'] };
+  };
+  f.옵션.즉시판단 = () => { triggered++; };
+
+  const 결과 = await t.한번(f.옵션);
+  assert.equal(결과.끝코드, 0);
+  assert.equal(결과.접수, 3);
+  assert.equal(결과.접수추가, 1);
+  assert.equal(triggered, 1);
+  assert.equal(addedEntries.length, 1);
+  assert.equal(addedEntries[0].출처, 'workspace');
+  assert.equal(addedEntries[0]['유호님 메모'], 'WORLD 참고');
+  assert.match(addedEntries[0]['담긴 것'], /https:\/\/example\.com\/tool/);
+  const savedIntake = JSON.parse(fs.readFileSync(path.join(cacheRoot, 'NewPost1', 'intake.json'), 'utf8'));
+  assert.equal(savedIntake.출처, 'workspace');
+
+  const snapshotBody = f.보낸[1][1];
+  assert.deepEqual(snapshotBody.intakeResults, [
+    { id: '11111111-1111-4111-8111-111111111111', outcome: 'added', row: 53 },
+    { id: '22222222-2222-4222-8222-222222222222', outcome: 'duplicate', row: 52, note: '이미 장부에 있음' },
+    { id: '33333333-3333-4333-8333-333333333333', outcome: 'failed', note: '게시물을 내려받지 못했어요 (비공개 또는 차단)' },
+  ]);
+});

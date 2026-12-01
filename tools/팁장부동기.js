@@ -19,11 +19,15 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync, spawn } = require('child_process');
 
 const 루트 = path.resolve(__dirname, '..');
-const 설정파일 = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'hermes', 'synk-tip-ledger.json');
-const 상태자리 = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', '팁장부동기');
+const 로컬앱 = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+const 설정파일 = (() => {
+  const 기본 = path.join(로컬앱, 'synk', 'tip-ledger.json');
+  return fs.existsSync(기본) ? 기본 : path.join(로컬앱, 'hermes', 'synk-tip-ledger.json');
+})();
+const 상태자리 = path.join(로컬앱, 'synk', '팁장부동기');
 const 상태열쇠이름 = 'SYNK/SNS/tip-ledger-status';
 const 기억시간 = 2 * 3600 * 1000;
 const 잠금낡음 = 10 * 60 * 1000;
@@ -206,6 +210,108 @@ async function 요청쓰기(cfg, 열쇠, 요청, 옵션) {
   return { 남김: String(j.error || '알 수 없는 응답').slice(0, 80) };
 }
 
+// ── 워크스페이스 링크 접수 처리 (2026-12-01) ──
+function 기본수집실행(url, { 캐시뿌리 } = {}) {
+  const py = process.env.SYNK_TIP_PYTHON || 'C:/Users/q1212/.local/bin/python3.12.exe';
+  const script = path.join(루트, 'tools', '팁수집', 'ig_fetch.py');
+  const env = { ...process.env, ...(캐시뿌리 ? { SYNK_TIP_CACHE: 캐시뿌리 } : {}) };
+  const r = spawnSync(py, ['-X', 'utf8', script, url, '--keep-video'], {
+    cwd: 루트, encoding: 'utf8', windowsHide: true, timeout: 600_000, env,
+  });
+  const lines = String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try { return JSON.parse(lines[i]); } catch { /* 다음 줄 */ }
+  }
+  return null;
+}
+
+function 즉시판단실행() {
+  try {
+    const cmd = "Start-ScheduledTask -TaskName 'SYNK 팁 적용안'";
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
+      detached: true, stdio: 'ignore', windowsHide: true,
+    });
+    child.unref();
+    return true;
+  } catch { return false; }
+}
+
+function 요약및링크뽑기(caption, transcriptPath) {
+  let transcript = '';
+  if (transcriptPath) {
+    try { transcript = fs.readFileSync(String(transcriptPath), 'utf8').slice(0, 2000); } catch { /* ignore */ }
+  }
+  const combined = [String(caption || '').trim(), transcript.trim()].filter(Boolean).join('\n');
+  const urls = [...new Set((combined.match(/https?:\/\/[^\s<>"')]+/gi) || []).slice(0, 5))];
+  const rawSummary = combined.replace(/\s+/g, ' ').trim();
+  const 요약 = rawSummary ? 자르기(rawSummary, 160, { 한줄: true }) : '워크스페이스 공유 게시물';
+  return { 요약, 담긴것: urls.join(' ') };
+}
+
+/**
+ * 워크스페이스 `sync`가 돌려준 `intakes`를 AI 없이 내려받아 장부에 올리고 결과를 반환한다.
+ * 수집실행 · fetchImpl · 캐시뿌리는 시험에서 대역으로 넘긴다.
+ */
+async function 접수처리(cfg, intakes, 옵션 = {}) {
+  const 수집 = 옵션.수집실행 || 기본수집실행;
+  const 캐시뿌리 = 옵션.캐시뿌리 || process.env.SYNK_TIP_CACHE || path.join(로컬앱, 'synk', 'tip-cache');
+  const intakeResults = [];
+  let addedCount = 0;
+  for (const item of intakes) {
+    let fetched = null;
+    try { fetched = await 수집(item.url, { 캐시뿌리 }); } catch { fetched = null; }
+    const 게시물ID = fetched?.dir ? path.basename(String(fetched.dir)) : '';
+    if (!fetched || !/^[A-Za-z0-9_-]{1,80}$/.test(게시물ID)) {
+      intakeResults.push({ id: item.id, outcome: 'failed', note: '게시물을 내려받지 못했어요 (비공개 또는 차단)' });
+      continue;
+    }
+    try {
+      const found = await 장부부르기(cfg, { action: 'find', q: 게시물ID }, 옵션);
+      if (found?.ok && Array.isArray(found.rows) && found.rows.length) {
+        intakeResults.push({ id: item.id, outcome: 'duplicate', row: found.rows[0].row, note: '이미 장부에 있음' });
+        continue;
+      }
+    } catch { /* 조회 실패 시 계속 진행 */ }
+    const hasFrames = Array.isArray(fetched.frames) && fetched.frames.length > 0;
+    const hasImages = Array.isArray(fetched.images) && fetched.images.length > 0;
+    const hasText = Boolean(String(fetched.caption || '').trim()) || Boolean(fetched.transcript);
+    if (!hasFrames && !hasImages && !hasText) {
+      intakeResults.push({ id: item.id, outcome: 'failed', note: '게시물을 내려받지 못했어요 (비공개 또는 차단)' });
+      continue;
+    }
+    const { 요약, 담긴것 } = 요약및링크뽑기(fetched.caption, fetched.transcript);
+    const intakeJson = {
+      출처: 'workspace',
+      링크: fetched.url || item.url,
+      게시물ID,
+      작성자: String(fetched.uploader || ''),
+      종류: '기타',
+      요약,
+      '담긴 것': 담긴것,
+      '유호님 메모': String(item.memo || ''),
+      '가리킨 장': fetched.pointed ? String(fetched.pointed) : '',
+      '댓글 뒤': '',
+      '확인 못 한 것': Array.isArray(fetched.errors) ? fetched.errors.join(' / ') : '',
+    };
+    try {
+      fs.mkdirSync(fetched.dir, { recursive: true });
+      fs.writeFileSync(path.join(fetched.dir, 'intake.json'), JSON.stringify(intakeJson, null, 2) + '\n', 'utf8');
+    } catch { /* 캐시 기록 실패가 장부 추가를 막지 않게 둔다 */ }
+    try {
+      const addRes = await 장부부르기(cfg, { action: 'add', entry: intakeJson }, 옵션);
+      if (addRes?.ok) {
+        addedCount++;
+        intakeResults.push({ id: item.id, outcome: 'added', ...(Number.isSafeInteger(addRes.row) ? { row: addRes.row } : {}) });
+      } else {
+        intakeResults.push({ id: item.id, outcome: 'failed', note: '장부 기록 실패' });
+      }
+    } catch {
+      intakeResults.push({ id: item.id, outcome: 'failed', note: '장부 기록 실패' });
+    }
+  }
+  return { intakeResults, addedCount };
+}
+
 // ── 잠금 · 기억 · 기록 ──
 function 살아있나(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
 function 잠그기(자리 = 상태자리) {
@@ -261,8 +367,11 @@ async function 한번(옵션 = {}) {
     try { ws = await connect({}); 직접 = !process.env.SYNK_WORKSPACE_SESSION && !옵션.연결; }
     catch (e) { if (e.code === 'NO_CREDENTIAL') throw 문제('NO_CREDENTIAL', e.message, 3); throw e; }
 
-    const { requests } = await ws.post('/api/tip-shares/sync', { version: 1 });
+    const syncRes = await ws.post('/api/tip-shares/sync', { version: 1 });
+    const requests = Array.isArray(syncRes?.requests) ? syncRes.requests : [];
+    const intakes = Array.isArray(syncRes?.intakes) ? syncRes.intakes : [];
     결과.요청 = requests.length;
+    결과.접수 = intakes.length;
     const results = [];
     if (requests.length) {
       const 열쇠 = 옵션.열쇠 !== undefined ? 옵션.열쇠 : 상태열쇠읽기();
@@ -274,17 +383,30 @@ async function 한번(옵션 = {}) {
           results.push(답);
           if (답.outcome === 'applied') 결과.옮김++; else 결과.어긋남++;
         }
-        if (results.length) { 장부줄들 = await 장부목록(cfg, 옵션); 읽은때 = new Date().toISOString(); }
         // 열쇠가 틀렸으면 5(열쇠 문제), 그 밖에 장부가 쓰지 못했으면 1. 줄은 그대로 올린다.
         if (결과.장부오류) 결과.끝코드 = 결과.장부오류 === 'unauthorized status' ? 5 : 1;
       }
     }
+    const { intakeResults, addedCount } = intakes.length ? await 접수처리(cfg, intakes, 옵션) : { intakeResults: [], addedCount: 0 };
+    결과.접수추가 = addedCount;
+    if (results.length || addedCount > 0) { 장부줄들 = await 장부목록(cfg, 옵션); 읽은때 = new Date().toISOString(); }
     const 줄들 = 묶음만들기(장부줄들, 합친);
     결과.줄 = 줄들.length;
     결과.시안나옴 = 줄들.filter((r) => r.stage === '시안 나옴' && r.status === '새로').length;
     결과.진행 = 진행수(줄들);
-    const 답 = await ws.post('/api/tip-shares/snapshot', { version: 1, generatedAt: 읽은때, rows: 줄들, results });
+    // 라이브 서버(exactKeys) 하위 호환을 위해 intakeResults가 1건 이상일 때만 키를 싣는다.
+    const snapshotBody = {
+      version: 1,
+      generatedAt: 읽은때,
+      rows: 줄들,
+      results,
+      ...(intakeResults.length ? { intakeResults } : {}),
+    };
+    const 답 = await ws.post('/api/tip-shares/snapshot', snapshotBody);
     결과.저장 = 답.stored; 결과.바뀜 = 답.changed; 결과.정리 = 답.settled; 결과.열린요청 = 답.open;
+    if (addedCount > 0) {
+      try { await (옵션.즉시판단 || 즉시판단실행)(); } catch { /* 즉시 판단 트리거 실패가 동기를 막지 않는다 */ }
+    }
     return 결과;
   } catch (e) {
     결과.끝코드 = e.끝코드 || 1; 결과.오류 = String(e.message || e).slice(0, 300);
@@ -340,4 +462,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { 줄만들기, 묶음만들기, 카드찾기, 기억합치기, 요청쓰기, 한번, 적용중목록, 잠그기, 주소, 자르기, 한도, main };
+module.exports = { 줄만들기, 묶음만들기, 카드찾기, 기억합치기, 요청쓰기, 접수처리, 한번, 적용중목록, 잠그기, 주소, 자르기, 한도, main };

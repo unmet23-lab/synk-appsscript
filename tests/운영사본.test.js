@@ -1018,3 +1018,25 @@ test('만들기: 되돌리기가 가리킴만 지우고 남긴 운영 사본은 
   assert.equal(다시.결과, '다시 가리킴', JSON.stringify(다시));
   assert.ok(도구.같은곳(도구.찾기(판.공용.폴더).운영사본, r.경로));
 });
+
+test('헤르메스맞추기: 아침 점검 전환 표지나 cron 비활성이면 계약 대조를 건너뛴다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ops-hermes-off-'));
+  const prev = process.env.SYNK_운영사본_헤르메스;
+  process.env.SYNK_운영사본_헤르메스 = '1';
+  t.after(() => {
+    if (prev === undefined) delete process.env.SYNK_운영사본_헤르메스;
+    else process.env.SYNK_운영사본_헤르메스 = prev;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const 표지 = path.join(dir, 'hermes-monitor-off');
+  fs.writeFileSync(표지, 'off\n');
+  const r1 = 도구.헤르메스맞추기(REPO, { 표지파일: 표지, 예약파일: path.join(dir, 'none.json') });
+  assert.equal(r1.결과, '건너뜀');
+  assert.match(r1.이유, /아침 점검/);
+
+  const 예약 = path.join(dir, 'jobs.json');
+  fs.writeFileSync(예약, JSON.stringify({ jobs: [{ name: 'synk-three-flows', enabled: false }] }));
+  const r2 = 도구.헤르메스맞추기(REPO, { 표지파일: path.join(dir, 'missing-flag'), 예약파일: 예약 });
+  assert.equal(r2.결과, '건너뜀');
+  assert.match(r2.이유, /아침 점검/);
+});

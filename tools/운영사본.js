@@ -399,10 +399,24 @@ function 헤르메스판단(판, { 실행 = false, 직전 = null, 지금 = Date.
 /**
  * 운영 사본의 install-automation.cjs로 감시 계약을 대조하고, 이 사본 판과 다르면 다시 잡는다.
  * 옵션.헤르메스: 시험용 대역 (운영사본, 실행) → 결과. 직전: 상태.json의 지난 hermes 칸(되풀이 막기).
+ * 헤르메스 감시가 꺼졌으면(표지 파일 또는 cron synk-three-flows 비활성/없음) 계약 대조를 건너뛴다.
  */
-function 헤르메스맞추기(운영사본, { 실행 = false, 헤르메스, 직전 = null } = {}) {
+function 헤르메스맞추기(운영사본, { 실행 = false, 헤르메스, 직전 = null, 표지파일, 예약파일 } = {}) {
   if (헤르메스) return 헤르메스(운영사본, 실행);
   if (process.env.NODE_TEST_CONTEXT && !process.env.SYNK_운영사본_헤르메스) return { 결과: '건너뜀', 이유: '시험 안' };
+  const 로컬 = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const 꺼짐표지 = 표지파일 || path.join(로컬, 'synk', 'hermes-monitor-off');
+  if (fs.existsSync(꺼짐표지)) return { 결과: '건너뜀', 이유: '아침 점검으로 전환해 헤르메스 감시 꺼짐' };
+  const 크론파일 = 예약파일 || path.join(로컬, 'hermes', 'cron', 'jobs.json');
+  try {
+    if (fs.existsSync(크론파일)) {
+      const jobs = JSON.parse(fs.readFileSync(크론파일, 'utf8'))?.jobs || [];
+      const 감시 = jobs.find((j) => j?.name === 'synk-three-flows');
+      if (!감시 || 감시.enabled === false) {
+        return { 결과: '건너뜀', 이유: '아침 점검으로 전환해 헤르메스 감시 꺼짐' };
+      }
+    }
+  } catch { /* 크론 파일을 못 읽으면 기존 대조 흐름을 따른다 */ }
   const 설치기 = path.join(운영사본, 'tools', 'hermes-synk', 'install-automation.cjs');
   if (!fs.existsSync(설치기)) return { 결과: '건너뜀', 이유: '설치기가 없다' };
   const 부르기 = (인자) => spawnSync(process.execPath, [설치기, ...인자], { cwd: 운영사본, encoding: 'utf8', windowsHide: true, timeout: 150_000 });

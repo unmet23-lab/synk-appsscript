@@ -153,11 +153,12 @@ function 장면판(방, { 실행 = spawnSync } = {}) {
 }
 
 /** 줄마다 판단 자료(재료 위치 · 본문 · 받아쓰기 앞부분 · 장면 판). */
-function 줄자료(캐시, 줄, { 판만들기 = 장면판 } = {}) {
+function 줄자료(캐시, 줄, { 판만들기 = 장면판, 보조캐시 = null } = {}) {
   const id = String(줄.게시물ID || '');
   if (!/^[\w-]+$/.test(id)) return { row: 줄.row, 게시물ID: id, 재료: '캐시 폴더 없음(장부 내용만으로 판단)' };
-  const 방 = path.join(캐시, id);
-  if (!fs.existsSync(방)) return { row: 줄.row, 게시물ID: id, 재료: '캐시 폴더 없음(장부 내용만으로 판단)' };
+  const 후보들 = [캐시, ...(Array.isArray(보조캐시) ? 보조캐시 : 보조캐시 ? [보조캐시] : [])].filter(Boolean);
+  const 방 = 후보들.map((c) => path.join(c, id)).find((p) => fs.existsSync(p));
+  if (!방) return { row: 줄.row, 게시물ID: id, 재료: '캐시 폴더 없음(장부 내용만으로 판단)' };
   const 판들 = (() => { try { return 판만들기(방); } catch { return []; } })();
   const 받아쓰기 = 읽기(path.join(방, 'transcript.txt'));
   return {

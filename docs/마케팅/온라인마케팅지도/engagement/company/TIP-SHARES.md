@@ -184,3 +184,28 @@ GPT(gpt-6-astra high) 검수 `tip-shares-backend-20261116`은 P1 셋을 냈고 �
 - `workspace-navigation.test.mjs`(+1): 관리자만 열리고 주소가 남는다.
 - `tests/팁장부동기.test.js`(13): 판단 순서, 진행, 다듬기, 묶음 상한, 기억, 요청 결과(빈 게시물ID는 쓰지 않음 · 네 값 밖의 상태), 네 값 밖의 장부 상태는 보류, 뿌리 작업본이 운영 카드를 되돌리지 않음, 틀린 열쇠와 장부 오류의 끝 코드, 한 회차, 상태열쇠 없음, 잠금, 실패 뒤 잠금 풀림.
 - 합성 서버(실제 장부 줄을 읽기만 한 복사본)로 1440과 390에서 10장면을 찍어 콘솔 오류, 실패 요청, 가로 넘침, 작은 누름 영역, 12px 미만 글이 0인 것을 보았다. 같은 합성 서버에 PC 도구의 한 회차를 돌려, 90초 전에는 가져가지 않고 그 뒤 가짜 장부를 「적용 중」으로 쓰고 화면이 「적용 중」으로 바뀌는 것을 보았다.
+
+## 링크 직접 공유 설계 (2026-12-01 · 구현 대기)
+
+유호님이 텔레그램 헤르메스 봇을 걷어내고 SYNK WORKSPACE(`/?tab=tips`) 한곳에서 링크 공유부터 판단 확인·적용 결정까지 끝내기로 정하셨다(2026-12-01). PC 쪽 수신·즉시 판단 연동(`tools/팁장부동기.js` · `tools/크레딧작업/팁적용안.js` · `tools/팁수집/`)은 먼저 반영했고, 회사 서버와 화면 4파일 구현은 Fable 설계 검토와 검수를 거쳐 다음 정기 묶음에 싣는다.
+
+### 사용자 흐름
+
+1. 「고르실 시안」 위에 **「새 링크 공유하기」** 폼(`input[type="url"]` + 선택 메모 `input[type="text"]` 200자 + 「보내기」 단추)을 둔다.
+2. 관리자가 링크를 보내면 목록에 접수 항목(`곧 PC가 가져가요` / `취소` 단추)으로 뜬다.
+3. PC 5분 동기화(`tools/팁장부동기.js`)가 접수 건을 가져가 `tools/팁수집/ig_fetch.py --keep-video`로 내려받고, 중복이 아니면 장부에 올린 뒤 즉시 `SYNK 팁 적용안`을 1회 깨워 판단·카드 기록·텔레그램 알림을 보낸다. 판단 완료 직후 `팁장부동기.js`가 다시 스냅숏을 올려 화면에 바로 보인다.
+
+### 서버 API 계약 (기존 `documents` 표 재사용 · 스키마 무변경)
+
+- `TIP_SHARE_KINDS`: `intake: 'tipShareIntakes'`, `intakeHistory: 'tipShareIntakeHistory'` 추가.
+- `TIP_SHARE_LIMITS`: `intakes: 30`, `intakeMemo: 200`, `intakeHistory: 20`, `intakeClaimAfterMs: 15000`.
+- `POST /api/tip-shares/intake` (`small` 4000B): `{ url, memo? }`. `http/https` 검증, `isPusher` 세션 403 `SYNK_TIP_PUSHER`, 30건 상한 409 `SYNK_TIP_INTAKES_FULL`, 추적 쿼리 제거 기준 정규화 URL 중복 409 `SYNK_TIP_INTAKE_DUPLICATE`.
+- `POST /api/tip-shares/intake/cancel` (`small` 4000B): `{ id }`. `isPusher` 403, `claimedAt`이 없는 접수만 취소 가능(수거 뒤에는 409 `SYNK_TIP_INTAKE_CLAIMED`).
+- `GET /api/tip-shares`: 응답에 `intakes`와 최근 24시간 `intakeResults`(최대 10건)를 포함한다.
+- `POST /api/tip-shares/sync`: 기존 `requests`에 더해, `intakeClaimAfterMs`(15초)가 지난 접수와 이미 claimed된 접수를 `intakes` 배열로 돌려준다(`isPusher` 세션이 만든 미수거 접수는 삭제).
+- `POST /api/tip-shares/snapshot`: 선택 키 `intakeResults` 허용(`exactKeys` 허용 목록에만 추가, 필수 아님 — PC 도구는 1건 이상일 때만 전송해 기존 판과 하위 호환). 각 항목은 `{ id, outcome: 'added'|'duplicate'|'failed', row?, note? }`.
+
+### 구현·배포 조건
+
+- 변경 예정 파일 4개(`tip-shares.mjs`, `tip-share-routes.mjs`, `public/tip-shares.js`, `public/tip-shares.css` — `server.mjs` 무변경).
+- 구현 전 Fable 설계 검토 → 구현 및 1440·390 캡처 확인 → GPT + Claude 검수 통과 후 `train.cjs ready --depends-on 20261129-214534-workspace-my-turn-reads-wait-for-window`로 등록한다(`public/tip-shares.js` 앞선 대기 건 의존).
