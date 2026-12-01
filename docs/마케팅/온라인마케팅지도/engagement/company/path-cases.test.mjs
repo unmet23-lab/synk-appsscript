@@ -618,11 +618,16 @@ test('최대 30개인 할 일에서 하나를 지우면 새 할 일을 넣을 �
   while (c.tasks.length < 30) task({ action: 'add', do: '준비 확인' });
   assert.throws(() => task({ action: 'add', do: '초과' }), code('CASE_BAD_TASK'));
   const removed = c.tasks[0].id;
+  task({ action: 'done', taskId: removed, note: '기존 완료 메모' });
   task({ action: 'remove', taskId: removed });
   task({ action: 'add', do: '새 확인' });
   assert.equal(c.tasks.length, 30);
   assert.ok(!c.tasks.some(item => item.id === removed));
   assert.equal(c.tasks.at(-1).do, '새 확인');
+  const body = f.store.decrypt(f.store.get(PATH_CASE_KINDS.cases, made.id).payload);
+  const history = body.tasks.find(item => item.id === removed);
+  assert.ok(history?.removed);
+  assert.deepEqual([history.done, history.note], [true, '기존 완료 메모']);
 });
 
 test('같은 밀리초에 직원이 보낸 새 답은 학생이 다시 읽을 때까지 미읽음으로 남는다', t => {
@@ -633,4 +638,39 @@ test('같은 밀리초에 직원이 보낸 새 답은 학생이 다시 읽을 �
   reply('둘째 답');
   assert.equal(f.cases.studentList(student).cases[0].unread, 1);
   assert.equal(f.cases.studentRead(student, row.id).case.unread, 0);
+});
+
+test('중앙의 탈퇴 세 건은 기다리는 동안 한 학생이 돌아와도 전부 중단하고 관리자에게 알린다', async t => {
+  let respond;
+  const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+  const f = fixture(t, { env, fetchImpl: () => new Promise(resolve => { respond = resolve; }) });
+  const cases = Array.from({ length: 3 }, () => {
+    const student = f.student();
+    return { student, id: f.cases.studentCreate(student, f.urgent()).body.case.id };
+  });
+  f.advance(2 * DAY);
+  const checking = f.cases.liveness();
+  f.cases.studentRead(cases[0].student, cases[0].id);
+  respond(Response.json({ results: Object.fromEntries(cases.map(({ student }) => [student.synkUserId, 'gone'])) }));
+  const result = await checking;
+  assert.deepEqual([result.stopped, result.gone, f.ownerAlerts.length], [true, 3, 1]);
+  assert.ok(cases.every(({ id }) => f.store.get(PATH_CASE_KINDS.cases, id)));
+});
+
+test('최근에 읽은 다른 상담이 있어도 같은 학생의 오래된 숨김 상담은 중앙 확인으로 복구한다', async t => {
+  let response = 'leaving';
+  const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+  const f = fixture(t, { env, fetchImpl: async (_url, options) => Response.json({
+    results: Object.fromEntries(JSON.parse(options.body).ids.map(id => [id, response]))
+  }) });
+  const student = f.student(), closed = f.cases.studentCreate(student, f.handoff(student)).body.case;
+  f.cases.close(f.users.owner, closed.id, { revision: f.store.get(PATH_CASE_KINDS.cases, closed.id).revision });
+  const active = f.cases.studentCreate(student, f.urgent()).body.case;
+  f.advance(2 * DAY);
+  await f.cases.liveness();
+  assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id).hidden, true);
+  f.cases.studentRead(student, active.id);
+  response = 'present';
+  await f.cases.liveness({ force: true });
+  assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id).hidden, false);
 });

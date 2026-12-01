@@ -489,9 +489,9 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     return mutate(actor, id, input, ({ current, body, who, at }) => {
       if (input.action === 'add') {
         if (!goodText(input.do, L.taskChars)) throw fail(400, 'CASE_BAD_TASK', '할 일은 200자 안으로 써 주세요.');
-        body.tasks = body.tasks.filter(item => !item.removed);
-        if (body.tasks.length >= L.tasks) throw fail(409, 'CASE_BAD_TASK', '할 일은 30개까지 둘 수 있어요.');
+        if (body.tasks.filter(item => !item.removed).length >= L.tasks) throw fail(409, 'CASE_BAD_TASK', '할 일은 30개까지 둘 수 있어요.');
         body.tasks.push({ id: randomUUID(), do: maskAsk(input.do), why: '', by: null, source: 'staff', done: false, note: '', doneAt: null, doneBy: null, removed: false, addedBy: who.user.id, addedAt: at });
+        if (Buffer.byteLength(JSON.stringify(body)) > L.caseBytes) throw fail(413, 'CASE_TOO_LARGE', '이 상담의 크기 한도에 닿았어요.');
         return current;
       }
       const item = body.tasks.find(t => t.id === input.taskId && !t.removed);
@@ -701,7 +701,8 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     // 가장 오래 확인하지 않은 계정부터 묻는다(한 번에 다 못 물어도 다음 날 남은 계정이 앞에 온다).
     const beforeCheck = store.all(K.cases);
     const recentAccounts = new Set(beforeCheck.filter(row => Date.parse(row.lastStudentCheckAt) > atMs - L.livenessStaleMs).map(row => row.synkUserId));
-    const ids = [...new Set(beforeCheck.filter(row => !recentAccounts.has(row.synkUserId))
+    const ids = [...new Set(beforeCheck.filter(row => !recentAccounts.has(row.synkUserId) ||
+      (row.hidden && (!row.lastStudentCheckAt || Date.parse(row.lastStudentCheckAt) <= atMs - L.livenessStaleMs)))
       .sort((a, b) => (a.livenessAskedAt || a.lastStudentCheckAt || '').localeCompare(b.livenessAskedAt || b.lastStudentCheckAt || '')).map(row => row.synkUserId))]
       .slice(0, L.livenessBatch * L.livenessBatches);
     const finish = patch => store.put('settings', STATE, { ...(store.get('settings', STATE) || {}), livenessAt: new Date(atMs).toISOString(), ...patch });
@@ -735,10 +736,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     }
     const askedAt = new Date(atMs).toISOString(), asked = new Set(ids);
     const afterCheck = store.all(K.cases);
-    // 중앙은 계정 단위로 답한다. 어떤 상담이든 그사이 학생을 다시 확인했다면 늦은 탈퇴 응답을 버린다.
-    for (const row of afterCheck) {
-      if (row.lastStudentCheckAt >= askedAt && ['gone', 'leaving'].includes(results[row.synkUserId])) delete results[row.synkUserId];
-    }
+    // 한꺼번에 지우는 것을 막는 기준은 중앙의 원래 답으로 센다.
     const gone = ids.filter(id => results[id] === 'gone');
     // 한 번에 gone이 3건 이상이거나 물은 계정의 20%를 넘으면 아무것도 바꾸지 않고 멈춘 뒤 관리자에게 알린다.
     // 한 번에 3건 이상, 또는 15명 넘게 물었을 때 20%를 넘으면 멈춘다(작은 규모에서 한두 명이 탈퇴해도 지운다).
@@ -747,13 +745,17 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       try { ownerAlert(`PATH 상담 계정 정리를 멈췄어요. 계정을 지운 학생이 한 번에 ${gone.length}명(물은 ${ids.length}명 가운데)으로 보여 상담을 지우지 않았어요. 중앙 계정 상태를 확인해 주세요.`); } catch { /* 상태 줄에 남아 있다 */ }
       return { stopped: true, asked: ids.length, gone: gone.length };
     }
+    const confirmedDuringCheck = new Set(afterCheck.filter(row => row.lastStudentCheckAt >= askedAt).map(row => row.synkUserId));
     const at = new Date(nowMs()).toISOString();
     let leaving = 0, present = 0;
     // 묻는 사이에 학생이 앱을 열었으면(그 뒤의 확인 시각이 있으면) 늦게 온 답으로 숨기거나 지우지 않는다.
     for (const row of afterCheck) {
       if (!asked.has(row.synkUserId)) continue;
       const answer = results[row.synkUserId];
-      if (!answer) { store.put(K.cases, row.id, { ...row, livenessAskedAt: askedAt }); continue; }
+      if (!answer || (answer !== 'present' && confirmedDuringCheck.has(row.synkUserId))) {
+        store.put(K.cases, row.id, { ...row, livenessAskedAt: askedAt });
+        continue;
+      }
       row.livenessAskedAt = askedAt;
       if (answer === 'gone') erase(row, 'account-gone');
       else if (answer === 'leaving') { if (!row.hidden) { store.put(K.cases, row.id, { ...row, hidden: true }); leaving++; } else store.put(K.cases, row.id, row); }
