@@ -739,4 +739,6 @@ const policyFingerprint = () => crypto.createHash('sha256').update(JSON.stringif
   [...forbidden, sourceCode, credentialName, excluded, generatedDirectory].map(String), MAX_TEXT_BYTES,
   reviewedDocumentExamples, reviewedSourceLiterals, reviewedExactSources])).digest('hex');
 const POLICY_FINGERPRINT = policyFingerprint();
-module.exports = { 금지인가, 문서인가, within, rowRoot, 목록, 시스템목록, systemScopes, writeSafeRecoveryIndex, workTextFiles, creationSources, excludedPath, oneDrivePlan, textPolicy, linkPaths, cloudDestinationAllows, copy, payload, MAX_TEXT_BYTES, MAX_ENCRYPTED_RECEIPT_BYTES, largeBackupReceipt, priorCopyReason, priorCopyArchivable, POLICY_FINGERPRINT, policyFingerprint, GENERATED_DIRECTORY: generatedDirectory };
+module.exports = { 금지인가, 문서인가, within, rowRoot, 목록, 시스템목록, systemScopes, writeSafeRecoveryIndex, workTextFiles, creationSources, excludedPath, oneDrivePlan, textPolicy, linkPaths, cloudDestinationAllows, copy, payload, MAX_TEXT_BYTES, MAX_ENCRYPTED_RECEIPT_BYTES, largeBackupReceipt, priorCopyReason, priorCopyArchivable, POLICY_FINGERPRINT, policyFingerprint, GENERATED_DIRECTORY: generatedDirectory,
+  // 시험이 합성 문서 한 줄을 잠깐 올렸다 내려 「경로 + 전체 SHA + 그 한 줄」 규칙을 본다. 제품 코드는 이 이름을 쓰지 않는다.
+  REVIEWED_DOCUMENT_EXAMPLES: reviewedDocumentExamples };

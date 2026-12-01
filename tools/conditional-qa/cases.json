@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 256,
+  "expectedCount": 257,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2051,6 +2051,14 @@
       "file": "experiences/synk-ai-manual/app.test.js",
       "name": "보관함의 실제 코드가 copy.js 해시와 맞는다(보관함이 있는 PC에서만)",
       "group": "AI 매뉴얼 열람코드 보관함",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S257",
+      "file": "desktop/tests/oss-collect.test.cjs",
+      "name": "거름: 보관함의 실제 시험 자료에서도 두 도구가 같다",
+      "group": "솔리오 오픈소스 조사 보관함",
       "route": "local",
       "profile": "default"
     }

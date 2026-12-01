@@ -402,19 +402,36 @@ test('운영 사본에서도 공용 작업본의 보존 색인으로 정확히 �
   assert.equal(load()(relative, code), 'embedded-media-or-base64', '색인 오류는 계속 차단한다');
 });
 
-test('검토한 문서 예제 예외는 정확한 경로와 원문 SHA에만 적용한다', t => {
-  const relative = '.agents/skills/higgsfield-websites/references/security.md';
-  const source = path.resolve(__dirname, '..', relative);
-  if (!fs.existsSync(source)) { t.skip('선택 설치된 참고 문서가 없는 환경'); return; }
-  const original = fs.readFileSync(source);
-  const digest = require('node:crypto').createHash('sha256').update(original).digest('hex');
-  if (digest !== '3c56006b1665d9968fb94a35c60f5e1f66c616ac70f2ba9e62c370b9fa412c77') {
-    t.skip('참고 문서가 갱신되어 종전 예외의 대상이 아님'); return;
+test('검토한 문서 예제 예외는 정확한 경로와 원문 SHA에만 적용한다', () => {
+  // 12-01 `6b9dc651b9`가 Higgsfield 스킬을 지우면서 이 시험이 읽던 원문(.agents/skills/…/security.md)도 사라졌다. 원문이 없으면
+  // 건너뛰던 탓에, 등록된 조건부 시험(S113)이 그 뒤 로컬 검증마다 「건너뜀」으로 떨어졌다. 이제 저장소 밖 파일에 기대지 않는다.
+  // 예외 표에 합성 문서 줄을 잠깐 올려 같은 길(경로 + 전체 SHA + 적힌 그 한 줄)을 보고, 표를 원래대로 돌려놓는다.
+  const { REVIEWED_DOCUMENT_EXAMPLES: rules } = require('../tools/이어하기꾸러미.js');
+  const sha = data => require('node:crypto').createHash('sha256').update(data).digest('hex');
+  const example = 'const client = create({ api' + 'Key: "live-looking-value-123456" });';
+  const original = Buffer.from(['# 합성 참고 문서', '', '아래 줄은 예제다.', example, ''].join('\n'));
+  const elsewhere = Buffer.from(['# 합성 참고 문서 둘', '', '검토한 줄은 셋째 줄이다.', '', example, ''].join('\n'));
+  const digest = sha(original), relative = '.agents/skills/synthetic-reviewed/references/security.md';
+  const second = '.agents/skills/synthetic-reviewed/references/other.md';
+  const before = JSON.stringify(rules);
+  rules.push({ suffix: 'synthetic-reviewed/references/security.md', sha256: digest, line: 4, kind: 'secret-example' },
+    { suffix: 'synthetic-reviewed/references/other.md', sha256: sha(elsewhere), line: 3, kind: 'secret-example' });
+  try {
+    assert.equal(textPolicy(relative, original), null);
+    assert.equal(textPolicy('docs/another.md', original), 'secret-literal');
+    assert.equal(textPolicy(relative, Buffer.concat([original, Buffer.from('\n수정됨')])), 'secret-literal');
+    assert.equal(textPolicy('작업문서_미통합_20261018/files/' + digest + '.md', original), null);
+    assert.equal(textPolicy('작업문서_미통합_20261018/files/' + 'a'.repeat(64) + '.md', original), 'secret-literal', '보존 사본도 이름의 SHA가 원문과 같아야 한다');
+    assert.equal(textPolicy(second, elsewhere), 'secret-literal', '검토한 줄 밖의 값은 계속 막는다');
+  } finally { rules.splice(-2, 2); }
+  assert.equal(JSON.stringify(rules), before, '표를 원래대로 돌려놓았다');
+  assert.equal(textPolicy(relative, original), 'secret-literal', '표에서 내린 뒤에는 예외가 아니다');
+  // 표에 실제로 적힌 줄의 꼴: 문서 경로, 전체 SHA-256, 줄 번호, 아는 종류
+  assert.ok(rules.length >= 1);
+  for (const rule of rules) {
+    assert.match(rule.suffix, /\.md$/); assert.match(rule.sha256, /^[a-f0-9]{64}$/);
+    assert.ok(Number.isInteger(rule.line) && rule.line >= 1); assert.ok(['secret-example', 'data-format'].includes(rule.kind));
   }
-  assert.equal(textPolicy(relative, original), null);
-  assert.equal(textPolicy('docs/another.md', original), 'secret-literal');
-  assert.equal(textPolicy(relative, Buffer.concat([original, Buffer.from('\n수정됨')])), 'secret-literal');
-  assert.equal(textPolicy('작업문서_미통합_20261018/files/' + digest + '.md', original), null);
 });
 
 test('세 저장소 소스와 창고 운영 스크립트를 원래 구조로 모은다', t => {

@@ -6,8 +6,8 @@
 |---|---:|---|
 | GitHub Windows | 153 | Hermes Windows 경로·복구, OneDrive, ASAR, 대소문자, 가짜 자격 증명, 업무 백업의 실제 restic(0.5.0 · 1단계 갈래 · 회차 실행기 · 추천 자료 계획기), 임시 폴더 자동 정리의 실제 robocopy · 연결 폴더, Python 표준 모듈을 쓰는 PC 상태 기록, 업무 백업 옮겨 오기의 Windows 파일 시험(경로 · 연결점), 업무 백업 대량 삭제 · 변경 멈춤의 Windows 경로 시험, 업무 백업 창 워커 시작 · 담지 않는 폴더 · 첫 보호 범위, 검수 파일의 Windows 경로 시험, 솔리오 백업(Electron 본체 포함) · 원클릭 · 트레이의 Windows 전용 시험 |
 | GitHub Linux | 16 | 현재 Rust 원천을 WASM으로 빌드, ffmpeg 실제 실행, 공개된 WORLD 계정 묶음의 드라마 동기화, 컷 연속성 검사의 그림 · 영상(파이썬 그림 라이브러리), Git 속성 파일과 추적 디렉터리의 심볼릭 링크(S154·S155), 커밋 SHA의 LAB 판본 글·원고 전수 검사(S156) |
-| Windows 로컬 | 87 | 암호·Caddy·비공개/보관 자산·브라우저·Talk/WORLD·문서 SHA·Windows 글꼴과 OCR |
-| 합계 | 256 | `cases.json`의 S001~S113을 삭제할 수 없다. S114는 11-03에 더한 암호화 모듈 시험이다 S115는 11-04에 더한 드라마 공개본 검사다 S116은 11-09에 더한 [업무 백업 실제 restic](#solo-backup-restic) 시험이다. S117~S119는 같은 날 더한 [컷 연속성 검사의 그림 · 영상](#cut-continuity-images) 시험이다. S120~S122는 11-10 글자 검사의 실제 fontTools·HarfBuzz, Chrome, ffmpeg·Windows OCR 시험이다. S123~S127은 11-11에 더한 `tests/tmp자동정리.test.js`의 Windows 전용 시험 다섯(실제 robocopy로 정리 대기를 먼 자리에 내려놓기 · 끊긴 뒤 이어 옮기기 · 연결 폴더 끊고 다시 잇기 · 드라이브를 넘는 되돌리기)이다 — 11-10 `171259080`이 등록 없이 넣어 Linux에서 건너뛰었고 syntax-check가 31회 빨갰다. S128은 11-12에 등록한 [컷 연속성 검사의 얼굴 빛 값](#cut-continuity-images) 시험이다 — 11-11 `ce56e974c`가 등록 없이 넣어 syntax-check가 33회 빨갰다. S129~S135는 11-13에 등록한 [업무 백업 1단계 갈래와 추천 자료](#solo-backup-rust) 시험이다 — 11-10 `26d6e9e72`(S135)와 11-12~13 1단계 갈래(S129~S134)가 등록 없이 넣어 wide-tests(experiences)가 Linux에서 건너뛰고 빨갰다. S136은 같은 날 등록한 0.5.0의 Windows 경로 규칙 시험이다 — Linux에서 실패해 wide-tests(experiences)를 빨갛게 했다. S137은 같은 날 밤 갈래에 더한 8.3 짧은 이름 루트 시험이다 — `skip:`을 다음 줄에 써 아래 훑기가 못 보고 wide-tests(experiences)를 빨갛게 했다 |
+| Windows 로컬 | 88 | 암호·Caddy·비공개/보관 자산·브라우저·Talk/WORLD·문서 SHA·Windows 글꼴과 OCR |
+| 합계 | 257 | `cases.json`의 S001~S113을 삭제할 수 없다. S114는 11-03에 더한 암호화 모듈 시험이다 S115는 11-04에 더한 드라마 공개본 검사다 S116은 11-09에 더한 [업무 백업 실제 restic](#solo-backup-restic) 시험이다. S117~S119는 같은 날 더한 [컷 연속성 검사의 그림 · 영상](#cut-continuity-images) 시험이다. S120~S122는 11-10 글자 검사의 실제 fontTools·HarfBuzz, Chrome, ffmpeg·Windows OCR 시험이다. S123~S127은 11-11에 더한 `tests/tmp자동정리.test.js`의 Windows 전용 시험 다섯(실제 robocopy로 정리 대기를 먼 자리에 내려놓기 · 끊긴 뒤 이어 옮기기 · 연결 폴더 끊고 다시 잇기 · 드라이브를 넘는 되돌리기)이다 — 11-10 `171259080`이 등록 없이 넣어 Linux에서 건너뛰었고 syntax-check가 31회 빨갰다. S128은 11-12에 등록한 [컷 연속성 검사의 얼굴 빛 값](#cut-continuity-images) 시험이다 — 11-11 `ce56e974c`가 등록 없이 넣어 syntax-check가 33회 빨갰다. S129~S135는 11-13에 등록한 [업무 백업 1단계 갈래와 추천 자료](#solo-backup-rust) 시험이다 — 11-10 `26d6e9e72`(S135)와 11-12~13 1단계 갈래(S129~S134)가 등록 없이 넣어 wide-tests(experiences)가 Linux에서 건너뛰고 빨갰다. S136은 같은 날 등록한 0.5.0의 Windows 경로 규칙 시험이다 — Linux에서 실패해 wide-tests(experiences)를 빨갛게 했다. S137은 같은 날 밤 갈래에 더한 8.3 짧은 이름 루트 시험이다 — `skip:`을 다음 줄에 써 아래 훑기가 못 보고 wide-tests(experiences)를 빨갛게 했다 |
 
 S246~S252는 임시 폴더 예약 정리가 중단된 뒤 실제 Windows 정션과 복원 기록을 보존하는지 확인한다. 예약 재실행과 되돌리기를 각각 실행한다.
 
@@ -16,6 +16,10 @@ S253과 S254는 사이트 방문 재집계의 실행 표시를 확인한다. Win
 12-01에 등록한 S255은 GitHub Windows에서 솔리오가 열린 카드 파일의 저장 위치를 확인한 뒤에도 같은 파일을 읽을 수 있는지 검사한다.
 
 S256은 보관함이 있는 Windows PC에서 AI 매뉴얼 열람코드가 웹북의 해시와 일치하는지 확인한다. 공개 시험 자료로 웹북을 짓고 글꼴 이름을 확인하는 시험은 Ubuntu의 wide-tests 경험 앱 묶음에서 실행한다.
+
+12-02에 등록한 S257은 보관함이 있는 Windows PC에서 솔리오 오픈소스 조사의 거름이 우리 도구와 같은지를 그날 실제로 모인 후보로 확인한다(`desktop/tests/oss-collect.test.cjs`). 실제로 뜬 자료는 공개 저장소에 두지 않아 Ubuntu에서는 건너뛴다. 12-01 `fdac334890`이 등록 없이 넣어 wide-tests(desktop)가 실패 0인데도 「등록되지 않은 조건부 제외」로 빨갰다. 합성 자료로 같은 거름을 보는 시험은 어디서나 돈다.
+
+S113은 12-02부터 저장소 밖 문서에 기대지 않는다. 12-01 `6b9dc651b9`가 Higgsfield 스킬을 지우면서 이 시험이 읽던 `.agents/skills/higgsfield-websites/references/security.md`도 사라졌고, 원문이 없으면 건너뛰던 시험이 그 뒤 로컬 검증마다 「건너뜀」(86/87)으로 떨어졌다. 지금은 예외 표에 합성 문서 줄을 잠깐 올려 경로, 전체 SHA, 적힌 그 한 줄을 본다. 그 사이 구간은 [진단 장부](#diagnosed-failures)에 적는다.
 
 11-30에 등록한 S245는 한국어 OCR과 ffmpeg가 설치된 Windows PC에서 기준 영상 캐시의 도구 지문을 확인한다. 같은 파일의 OCR 재시도와 파일 핸들 부족 시험은 ffmpeg가 설치된 Ubuntu의 `syntax-check`에서 실행한다.
 
@@ -249,7 +253,7 @@ WORLD 계정 브라우저 시험은 부모 화면의 애니메이션 프레임�
 | 같은 목록으로 가장 오래된 대기 `f4319ea32` | 79/79, 6.5분. 건드린 프로세스 0 |
 | 대조 — 남긴 곳을 일부러 뺌 | 폰트: `interview-server-package` 실패(ENOENT). company: 시험 파일이 없어짐. mp4: 음량 시험이 skip이 되어 통과로 안 셈. 빼면 깨진다는 뜻이므로 위의 79/79가 의미를 가진다 |
 
-「문서 원문 해시」로 등록된 S113은 `.agents/skills/` 아래 문서를 읽어 이 범위와 겹치지 않는다. 비밀 패턴 예외 표의 SHA 값도 표 안의 값일 뿐 시험이 그 문서를 열지 않는다.
+「문서 원문 해시」로 등록된 S113은 12-01까지 `.agents/skills/` 아래 문서를 읽었고 12-02부터는 파일을 읽지 않아 이 범위와 겹치지 않는다. 비밀 패턴 예외 표의 SHA 값도 표 안의 값일 뿐 시험이 그 문서를 열지 않는다.
 
 - **작업본.** 남기는 곳은 [`tested-tree.json`](tested-tree.json)의 목록이다. 시험이 코드를 돌리는 폴더는 통째로 남겨, 그 폴더를 건드린 커밋은 직접 잰다. 작업본은 다음 검증을 열 때 목록을 받아 `docs/`를 지운다. 고정 입력처럼 git이 모르는 파일은 그대로 있다.
 - **매 회차가 다시 증명한다.** 실제 검증의 모든 Node 프로세스에 [`read-trace.cjs`](read-trace.cjs)가 붙어, 뺀 경로를 열거나 재거나 있는지 묻거나 `docs` · 남긴 곳의 상위 폴더를 나열하면 그 자리에서 적는다. 적힌 것이 있으면 79건이 다 통과해도 그 회차는 실패다(`result.json`의 `touchedOutside`). 없는 파일은 시험을 깨뜨리고, 없는지 묻기만 해 조용히 덜 보는 시험은 이 기록이 잡는다. Node 밖에서 읽는 Chromium · Caddy · ffmpeg는 파일이 없어 깨지는 쪽으로 드러난다. 새 시험이 문서를 읽게 되면 그 경로를 목록에 더한다.
