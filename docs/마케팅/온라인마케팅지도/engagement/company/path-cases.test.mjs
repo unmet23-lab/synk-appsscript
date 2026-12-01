@@ -674,3 +674,25 @@ test('최근에 읽은 다른 상담이 있어도 같은 학생의 오래된 숨
   await f.cases.liveness({ force: true });
   assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id).hidden, false);
 });
+
+
+test('학생이 확인한 상담을 대기 중 지워도 그 회차의 중앙 답으로 다른 상담까지 지우지 않는다', async t => {
+  let respond;
+  const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+  const f = fixture(t, { env, fetchImpl: () => new Promise(resolve => { respond = resolve; }) });
+  const student = f.student(), closed = f.cases.studentCreate(student, f.handoff(student)).body.case;
+  f.cases.close(f.users.owner, closed.id, { revision: f.store.get(PATH_CASE_KINDS.cases, closed.id).revision });
+  const active = f.cases.studentCreate(student, f.urgent()).body.case;
+  f.advance(2 * DAY);
+  const check = f.cases.liveness();
+  f.cases.studentRead(student, active.id);
+  f.cases.studentDelete(student, active.id);
+  const gone = () => Response.json({ results: { [student.synkUserId]: 'gone' } });
+  respond(gone()); await check;
+  assert.ok(f.store.get(PATH_CASE_KINDS.cases, closed.id));
+  assert.equal(f.store.get(PATH_CASE_KINDS.cases, active.id), null);
+  f.advance(2 * DAY);
+  const next = f.cases.liveness();
+  respond(gone()); await next;
+  assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id), null);
+});

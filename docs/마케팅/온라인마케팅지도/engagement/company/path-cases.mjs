@@ -192,6 +192,9 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
   }
 
   /* ── 학생 쪽 ── */
+  // 계정 상태를 묻는 동안의 확인은 조회 한 회차에서만 기억한다. 학생이 그 상담을 바로 지워도 확인 사실은 남는다.
+  let unconfirmedAccounts = null;
+  function studentConfirmed(identity) { unconfirmedAccounts?.delete(identity.synkUserId); }
   function touch(row, at) { return { ...row, lastStudentCheckAt: at, hidden: false }; }
   // PATH 앱 readCases(ask-flow.mjs)의 꼴: { id, kind, status, created_at, wants, unread(답 온 수), messages:[{ id, from, text, at }] }. 그 밖의 칸은 앱이 버린다.
   function studentView(row) {
@@ -208,6 +211,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
   const intakeOpen = () => { if (!enabled()) return false; const allowed = allowList(); return allowed.all || allowed.ok; };
   function status() { return { open: intakeOpen() }; }
   function studentList(identity) {
+    studentConfirmed(identity);
     const at = now();
     const rows = store.transaction(() => casesOf(identity.synkUserId).map(row => { const next = touch(row, at); store.put(K.cases, row.id, next); return next; }));
     const allowed = allowList();
@@ -235,6 +239,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     return message;
   }
   function studentCreate(identity, input) {
+    studentConfirmed(identity);
     if (!enabled()) throw fail(503, 'PATH_CASES_CLOSED', '지금은 사람 연결을 받지 않아요. hello@synk.im으로 연락해 주세요.');
     const allowed = allowList();
     if (!allowed.all && (!allowed.ok || !allowed.ids.includes(identity.synkUserId))) throw fail(403, 'PATH_CASES_NOT_ALLOWED', '아직 사람 연결을 쓸 수 없는 계정이에요. hello@synk.im으로 연락해 주세요.');
@@ -298,6 +303,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     return row;
   }
   function studentMessage(identity, id, input) {
+    studentConfirmed(identity);
     if (!enabled()) throw fail(503, 'PATH_CASES_CLOSED', '지금은 새 글을 받지 않아요. hello@synk.im으로 연락해 주세요.');
     if (!onlyKeys(input, ['request_id', 'text']) || typeof input.request_id !== 'string' || !UUID.test(input.request_id) || !goodText(input.text, L.messageChars))
       throw fail(400, 'CASE_BAD_MESSAGE', '글은 1,000자 안으로 써 주세요.');
@@ -325,6 +331,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     return { ok: true, case: studentView(row) };
   }
   function studentRead(identity, id) {
+    studentConfirmed(identity);
     const at = now();
     const row = store.transaction(() => {
       const current = studentCase(identity, id), body = bodyOf(current);
@@ -336,6 +343,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
   }
   // 학생의 「이 상담 지우기」는 바로 지운다. 스위치가 꺼져 있어도 된다.
   function studentDelete(identity, id) {
+    studentConfirmed(identity);
     // 이미 지운 건을 다시 지우면(8일 안) 정리가 끝났는지 알려 준다.
     const key = typeof id === 'string' && UUID.test(id) ? erasedOwnerKey(intakeSubject(identity.synkUserId), id.toLowerCase()) : null;
     const mark = key && !store.get(K.cases, id.toLowerCase()) ? store.get(K.nonces, key) : null;
@@ -691,7 +699,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
 
   /* ── 계정 정리(account-liveness) ── 하루 한 번. gone은 지우고, leaving은 숨기고, 모르거나 실패하면 그대로 둔다. */
   let livenessRun = null;
-  function liveness(options = {}) { if (!livenessRun) livenessRun = runLiveness(options).finally(() => { livenessRun = null; }); return livenessRun; }
+  function liveness(options = {}) { if (!livenessRun) livenessRun = runLiveness(options).finally(() => { unconfirmedAccounts = null; livenessRun = null; }); return livenessRun; }
   async function runLiveness({ force = false } = {}) {
     const url = env.PATH_ACCOUNT_LIVENESS_URL, key = env.ACCOUNT_LIVENESS_KEY, state = store.get('settings', STATE) || {};
     const anonKey = [env.SYNK_TALK_ANON_KEY, env.SYNK_ID_CUSTOMER_PUBLISHABLE_KEY].find(value => typeof value === 'string' && /^\S{16,4096}$/.test(value)) || null;
@@ -707,6 +715,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       .slice(0, L.livenessBatch * L.livenessBatches);
     const finish = patch => store.put('settings', STATE, { ...(store.get('settings', STATE) || {}), livenessAt: new Date(atMs).toISOString(), ...patch });
     if (!ids.length) { finish({ livenessStatus: 'ok', livenessAsked: 0, livenessGone: 0 }); return { asked: 0, gone: 0, leaving: 0, present: 0 }; }
+    unconfirmedAccounts = new Set(ids);
     const results = {};
     // 묶음이 실패하거나 결과 꼴이 틀리면, 앞 묶음까지 물은 계정은 물은 때를 남겨 다음 실행이 남은 계정부터 묻게 한다(숨기기 · 지우기는 하지 않는다).
     const failKeep = (upto) => {
@@ -745,14 +754,14 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       try { ownerAlert(`PATH 상담 계정 정리를 멈췄어요. 계정을 지운 학생이 한 번에 ${gone.length}명(물은 ${ids.length}명 가운데)으로 보여 상담을 지우지 않았어요. 중앙 계정 상태를 확인해 주세요.`); } catch { /* 상태 줄에 남아 있다 */ }
       return { stopped: true, asked: ids.length, gone: gone.length };
     }
-    const confirmedDuringCheck = new Set(afterCheck.filter(row => row.lastStudentCheckAt >= askedAt).map(row => row.synkUserId));
+    for (const row of afterCheck) if (row.lastStudentCheckAt >= askedAt) unconfirmedAccounts.delete(row.synkUserId);
     const at = new Date(nowMs()).toISOString();
     let leaving = 0, present = 0;
     // 묻는 사이에 학생이 앱을 열었으면(그 뒤의 확인 시각이 있으면) 늦게 온 답으로 숨기거나 지우지 않는다.
     for (const row of afterCheck) {
       if (!asked.has(row.synkUserId)) continue;
       const answer = results[row.synkUserId];
-      if (!answer || (answer !== 'present' && confirmedDuringCheck.has(row.synkUserId))) {
+      if (!answer || (answer !== 'present' && !unconfirmedAccounts.has(row.synkUserId))) {
         store.put(K.cases, row.id, { ...row, livenessAskedAt: askedAt });
         continue;
       }
