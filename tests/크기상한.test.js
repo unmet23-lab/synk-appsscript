@@ -20,6 +20,7 @@ const MiB = n => `${n / 1048576}MiB`;
 const 자리 = {
   'AGENTS.md': ['tools/lib/git-publish-core.cjs', /'AGENTS\.md': (\d+) \* 1024/, KB],
   '운영 원칙': ['tools/lib/git-publish-core.cjs', /'docs\/AI_운영원칙\.md': (\d+) \* 1024/, KB],
+  'AI 계정과 크레딧': ['tools/lib/git-publish-core.cjs', /'docs\/AI_계정과_크레딧\.md': (\d+) \* 1024/, KB],
   '결정 표와 트랙의 새 줄': ['tools/lib/git-publish-core.cjs', /긴줄상한 = \{ 'docs\/_ops\/결정\.md': (\d+), 'docs\/_ops\/트랙\.md': \1 \}/, n => KB(n / 1024)],
   '영상 스킬 한 장': ['tests/영상입구.test.js', /읽기\(스킬\)\.length <= (\d+)/, 자],
   '지시문 틀': ['tests/영상입구.test.js', /읽기\(틀\)\.length <= (\d+)/, 자],
