@@ -5,7 +5,7 @@
 <공개본 사본 폴더>에는 공개본의 studio/index.html과 en/studio/index.html이 있어야 한다.
 두 쪽의 머리(메타 · 글꼴 · 방문 집계) · 메뉴 · 바닥은 그대로 두고 <article>만 이 폴더의 본문으로 바꾼다.
 겉은 하늘 판(유호님 11-27 「하늘로 가기」)이다. 앞 시안(노랑 · 솔리오)은 11-27 밤에 짓는 길을 걷었다.
-작품은 도담중공업과 「다리가 기억하는 것」 둘이다(유호님 11-27 「예시프로젝트는 다리가 기억하는것, 도담중공업 이것만 남겨줘」).
+작품은 도담중공업 · OPALIN 「시스루」 · 「다리가 기억하는 것」 셋이다(유호님 11-27 「예시프로젝트는 다리가 기억하는것, 도담중공업 이것만 남겨줘」 뒤 「여기에 오팔린 씨스루 추가해줘」).
 앱 단락은 최신 PULSE 고객 앱 화면 여섯 장(입장 · 의뢰서 세 막 · 방 둘)을 젤리 탭으로 넘긴다(같은 날 「pulse 앱 프론트가 다 예전버전이야」).
 쪽 전용 파일: /assets/v11/pulse-y.css(바탕 짜임) · pulse-s.css(하늘 겉) · pulse-y.js · pulse-y-serif.woff2 · pulse-y-sans.woff2 · 그림.
 SYNK Sans v11은 줄인 글꼴이라 빠진 글자는 SUIT에서 덧 글꼴로 뽑고, 그래도 없으면 멈춘다(그림 폴더에 공개본 synk-sans-v11.woff2를 둔다).
@@ -45,10 +45,10 @@ NAV = (('<a data-g="road" href="/#road">', '<a data-g="road" href="/study-abroad
 
 
 def nav(s):
-    n = 0
+    # 11-29 공개본(synk-policy e86173c4)부터 이미 고쳐져 있으면 그대로 둔다
     for a, b in NAV:
-        n += s.count(a)
         s = s.replace(a, b)
+    n = sum(s.count(b) for _, b in NAV)
     assert n == 1, f'메뉴 주소 {n}번'
     return s
 
@@ -73,8 +73,9 @@ def build(lang):
     page = page[:a] + body.strip() + page[b:]
     page = once(page, '<body data-tone="light">', '<body class="y s" data-tone="light">', 'body')
     # 바닥의 방문 집계 한 줄은 뺀다(유호님 11-27 밤 「이 내용도 삭제해」). 집계 스크립트와 개인정보처리방침 설명은 그대로다
+    # 11-29 공개본(synk-policy e86173c4)부터 이미 빠져 있다
     page, n = re.subn(r'<span class="foot-note">[^<]*<a href="/privacy/#visitor-stats(?:-en)?">[^<]*</a></span>', '', page)
-    assert n == 1, f'foot-note {n}번'
+    assert n <= 1 and 'visitor-stats"' not in page and 'visitor-stats-en"' not in page, f'foot-note {n}번'
     page = nav(page)
     css = re.search(r'<link rel="stylesheet" href="/assets/v11/detail\.css\?v=[0-9a-f]+">', page).group(0)
     page = once(page, css, css + '\n<link rel="stylesheet" href="/assets/v11/pulse-y.css?v=000000000000">'
