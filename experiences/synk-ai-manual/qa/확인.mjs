@@ -14,6 +14,7 @@ const REPO = path.resolve(HERE, '../../..');
 const require = createRequire(import.meta.url);
 const pw = require(path.join(REPO, 'node_modules/playwright'));
 const C = require(path.join(HERE, '../src/copy.js'));
+const M = require(path.join(HERE, '../src/manual.js'));
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const DIST = process.argv.includes('--dist');
 const ENGINES = (arg('--엔진', 'chromium,firefox,webkit')).split(',');
@@ -54,6 +55,22 @@ async function newPage(browser, w, opts = {}) {
   return { ctx, page, errors };
 }
 const waitOpen = page => page.waitForSelector('#book:not([hidden]) #week-body .mn-verdict-h', { timeout: 8000 });
+// 강의장 화면: 글이 화면 칸을 넘지 않는지, 강사 손(그림 좌표 x .645~.765, y .472~.518)에 글이 얹히지 않는지(시안 가5판 찍기.mjs와 같은 잣대)
+const screenFit = page => page.evaluate(() => {
+  const scr = document.querySelector('.mn-scr'); const m = document.querySelector('.mn-m');
+  const R = m.getBoundingClientRect();
+  const box = { l: R.left + R.width * .645, r: R.left + R.width * .765, t: R.top + R.height * .472, b: R.top + R.height * .518 };
+  const hit = r => r.width && r.right > box.l && r.left < box.r && r.bottom > box.t && r.top < box.b;
+  const hand = [];
+  const walk = document.createTreeWalker(scr, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) {
+    if (!n.textContent.trim() || !n.parentElement.offsetParent) continue;
+    const rg = document.createRange(); rg.selectNodeContents(n);
+    for (const r of rg.getClientRects()) if (hit(r)) hand.push(n.textContent.trim().slice(0, 12));
+  }
+  for (const el of scr.querySelectorAll('input,button')) if (el.offsetParent && hit(el.getBoundingClientRect())) hand.push(el.tagName);
+  return { over: scr.scrollHeight > scr.clientHeight + 1, hand };
+});
 
 for (const engName of ENGINES) {
   // 크롬은 이 PC에 깔린 크롬(channel: chrome)으로 띄운다 — Playwright가 기대하는 크로미엄 판이 깔려 있지 않을 수 있다(파이어폭스 · 웹킷은 맞는 판이 있다)
@@ -67,6 +84,8 @@ for (const engName of ENGINES) {
       await page.waitForSelector('#code');
       ok(engName, w, '문턱 보임', await page.isVisible('#gate') && !(await page.isVisible('#book')));
       ok(engName, w, '문턱 넘침 없음', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.evaluate(() => document.fonts && document.fonts.ready);
+      { const f = await screenFit(page); ok(engName, w, '문턱 화면 글 맞음', !f.over && !f.hand.length, JSON.stringify(f)); }
       await page.screenshot({ path: path.join(SHOTS, `${engName}-${w}-문턱.png`), fullPage: true });
       // 틀린 꼴 · 틀린 코드
       await page.fill('#code', 'AB'); await page.click('#code-go');
@@ -84,6 +103,7 @@ for (const engName of ENGINES) {
         await waitOpen(page);
         ok(engName, w, '맞는 코드로 열림', await page.isVisible('#week-body'));
         ok(engName, w, '기억함', await page.evaluate(k => !!localStorage.getItem(k), C.STORE.reader));
+        await page.waitForSelector('#kit-body [role=tab]');   // 킷 파일을 받는 중에 새로 고치면 그 요청이 끊긴 것으로 잡힌다
         await page.reload(); await waitOpen(page);
         ok(engName, w, '다시 열면 묻지 않음', !(await page.isVisible('#gate')));
       }
@@ -100,6 +120,17 @@ for (const engName of ENGINES) {
       ok(engName, w, '이번 주 = 맨 앞 주', (await page.textContent('.mn-verdict-h')) === FIX.weeks[0].verdict.headline);
       ok(engName, w, '고침 줄', FIX.weeks[0].revised ? await page.isVisible('#week-body .mn-revised') : true);
       ok(engName, w, '지시문 꺾쇠가 글자로', (await page.textContent('#week-body .mn-prompt')) === FIX.weeks[0].recipe.prompt);
+      // 강의장 화면: 한눈에 → 판결 → 헛돈 경보 → 레시피
+      const W0 = FIX.weeks[0];
+      const scrT = () => page.textContent('#slides .s-t');
+      ok(engName, w, '화면 한눈에 = 주차 제목', (await scrT()) === M.weekTitle(W0.week), await scrT());
+      const fits = [await screenFit(page)];
+      for (const want of [W0.verdict.headline, W0.waste.name, W0.recipe.title]) { await page.click('#slide-ctl [data-go="1"]'); ok(engName, w, `화면 넘김 → ${want.slice(0, 8)}`, (await scrT()) === want); fits.push(await screenFit(page)); }
+      ok(engName, w, '마지막 장에서 다음 꺼짐', await page.isDisabled('#slide-ctl [data-go="1"]'));
+      ok(engName, w, '화면 글 맞음(네 장)', fits.every(f => !f.over && !f.hand.length), JSON.stringify(fits.filter(f => f.over || f.hand.length)));
+      await page.click('#slide-ctl [data-go="-1"]'); await page.click('#slide-ctl [data-go="-1"]'); await page.click('#slide-ctl [data-go="-1"]');
+      ok(engName, w, '처음으로 돌아옴', (await page.textContent('#slide-pos')) === C.T.slideAll);
+      if (await page.isVisible('#slides [data-to="3"]')) { await page.click('#slides [data-to="3"]'); ok(engName, w, '화면 속 줄 누르면 그 장', (await scrT()) === W0.recipe.title); await page.click('#slide-ctl [data-go="-1"]'); await page.click('#slide-ctl [data-go="-1"]'); await page.click('#slide-ctl [data-go="-1"]'); }
       await page.screenshot({ path: path.join(SHOTS, `${engName}-${w}-열림.png`), fullPage: true });
       // 검색과 펼치기
       const past = FIX.weeks.length - 1;

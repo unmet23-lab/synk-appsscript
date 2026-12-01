@@ -120,6 +120,16 @@ test('날짜 · 용량 · 링크 코드', () => {
   assert.equal(M.codeFromHash('#x=1&k=AB%20CD'), 'AB CD');
 });
 
+test('강의장 화면: 주차 제목과 날짜 도장', () => {
+  assert.equal(M.weekTitle('2026-12-07'), '12월 1주차 업데이트');
+  assert.equal(M.weekTitle('2026-12-21'), '12월 3주차 업데이트');
+  assert.equal(M.weekTitle('2026-11-30'), '11월 5주차 업데이트');
+  assert.equal(M.weekTitle('2027-01-04'), '1월 1주차 업데이트');
+  assert.equal(M.weekTitle('틀림'), '');
+  assert.equal(M.stamp('2026-12-23'), '12.23');
+  assert.equal(M.stamp('2027-01-04'), '1.4');
+});
+
 test('점검표 저장 값 읽기', () => {
   assert.deepEqual([...M.readChecks('["c1","zz","c3"]', BOOK.checklist)], ['c1', 'c3']);
   assert.deepEqual([...M.readChecks('깨짐', BOOK.checklist)], []);
@@ -171,7 +181,9 @@ test('시험 자료 빌드: 폴백 · 토큰 · 글꼴 이름 · 킷 여섯', { 
   const out = path.join(HERE, 'qa/build/ai/manual');
   const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
   assert.match(html, /<meta name="robots" content="noindex">/);
-  for (const ref of ['manual.css?v=', 'copy.js?v=', 'manual.js?v=', 'manual-sans.woff2?v=', 'data/patchnotes.json?v=', 'data/kit.json?v=']) assert.ok(html.includes(ref), ref);
+  for (const ref of ['manual.css?v=', 'copy.js?v=', 'manual.js?v=', 'manual-sans.woff2?v=', 'data/patchnotes.json?v=', 'data/kit.json?v=', 'assets/hall.webp?v=']) assert.ok(html.includes(ref), ref);
+  assert.ok(fs.existsSync(path.join(out, 'assets/hall.webp')), '강의장 그림을 이 쪽에 옮겼다');
+  assert.equal(/\/assets\/v1[12]\//.test(html), false, '공용 v11 · v12 파일에 기대지 않는다(강의실 판)');
   const fb = /<script type="application\/json" id="pn-fallback">([^<]*)<\/script>/.exec(html);
   assert.ok(fb, '폴백 자리');
   assert.deepEqual(JSON.parse(fb[1]), FIX.weeks[0]);

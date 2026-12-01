@@ -2,7 +2,7 @@
 //   node experiences/synk-ai-manual/build.mjs              실제 자료(src/data/*.json · src/kit/*.zip)로 짓는다. 없거나 꼴이 틀리면 멈춘다.
 //   node experiences/synk-ai-manual/build.mjs --시험자료   test-fixtures/의 시험 자료로 qa/build/ai/manual/에 짓는다(공개하지 않는다).
 // 하는 일: 패치노트 · 책 본문 꼴 검사 → 킷 ZIP을 Python으로 풀어 data/kit.json → 맨 앞 한 주를 HTML 폴백으로 넣기(< 바꿔 넣기)
-//   → 쓰인 글자로 SUIT를 줄인 SYNK Manual Sans와 DM Mono 줄인 판 → ?v= 토큰(파일 sha256 앞 12자).
+//   → 쓰인 글자로 SUIT를 줄인 SYNK Manual Sans와 DM Mono 줄인 판 → 강의장 그림 → ?v= 토큰(파일 sha256 앞 12자).
 // 공개: node tools/공개.js 올리기 --원본 <공용 작업본 절대경로>/experiences/synk-ai-manual/dist ai/manual --전부 --후보폴더 <후보>
 import fs from 'node:fs';
 import os from 'node:os';
@@ -66,6 +66,8 @@ const css = lf(fs.readFileSync(path.join(SRC, 'manual.css'), 'utf8'));
 const js = lf(fs.readFileSync(path.join(SRC, 'manual.js'), 'utf8'));
 const copy = lf(fs.readFileSync(path.join(SRC, 'copy.js'), 'utf8'));
 write('manual.css', css); write('manual.js', js); write('copy.js', copy);
+// 강의장 그림: 홈 v12 「AI 활용 강의」 칸과 같은 파일(공개본 assets/v12/home/hall.webp)을 이 쪽 원천에 두고 옮긴다. 홈 판이 바뀌어도 이 쪽은 깨지지 않는다.
+write('assets/hall.webp', fs.readFileSync(path.join(SRC, 'assets/hall.webp')));
 
 // 4) 글꼴: 이 쪽에 쓰인 모든 글(뼈대 · 글 · 책 본문 · 패치노트 · 킷)
 let html = lf(fs.readFileSync(path.join(SRC, 'index.html'), 'utf8'));
@@ -87,6 +89,7 @@ html = html
   .replace('url(assets/manual-sans.woff2)', `url(assets/manual-sans.woff2?v=${v('assets/manual-sans.woff2')})`)
   .replace('url(assets/manual-mono.woff2)', `url(assets/manual-mono.woff2?v=${v('assets/manual-mono.woff2')})`)
   .replace('href="manual.css"', `href="manual.css?v=${v('manual.css')}"`)
+  .replace('src="assets/hall.webp"', `src="assets/hall.webp?v=${v('assets/hall.webp')}"`)
   .replace('src="copy.js"', `src="copy.js?v=${v('copy.js')}"`)
   .replace('src="manual.js"', `src="manual.js?v=${v('manual.js')}"`);
 const info = { patch: `data/patchnotes.json?v=${v('data/patchnotes.json')}`, kit: `data/kit.json?v=${v('data/kit.json')}`, zip: `${C.KIT.file}?v=${v(C.KIT.file)}`, zipBytes: zipBytes.length };
@@ -97,7 +100,7 @@ const blocks = [
 ].join('\n');
 if (!html.includes('<!--BUILD:DATA-->')) fail('index.html에 <!--BUILD:DATA--> 자리가 없어요');
 html = html.replace('<!--BUILD:DATA-->', () => blocks);
-for (const ref of ['manual.css?v=', 'copy.js?v=', 'manual.js?v=', 'manual-sans.woff2?v=', 'manual-mono.woff2?v=']) if (!html.includes(ref)) fail(`토큰을 못 붙였어요: ${ref}`);
+for (const ref of ['manual.css?v=', 'copy.js?v=', 'manual.js?v=', 'manual-sans.woff2?v=', 'manual-mono.woff2?v=', 'hall.webp?v=']) if (!html.includes(ref)) fail(`토큰을 못 붙였어요: ${ref}`);
 write('index.html', html);
 fs.rmSync(tmp, { recursive: true, force: true });
 

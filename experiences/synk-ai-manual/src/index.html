@@ -2,126 +2,128 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>독자 전용 웹북 · 실전 AI &amp; 바이브 코딩 매뉴얼 · SYNK</title>
 <meta name="description" content="『실전 AI &amp; 바이브 코딩 매뉴얼』을 산 독자가 매주 바뀐 것만 보는 곳입니다.">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#000000">
 <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-synk-20260919-16.png"><link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png"><link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon-synk-20260919-48.png">
 <link rel="preload" href="assets/manual-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style>@font-face{font-family:'SYNK Sans';src:url(assets/manual-sans.woff2) format('woff2');font-weight:100 900;font-display:swap}@font-face{font-family:'SYNK Mono';src:url(assets/manual-mono.woff2) format('woff2');font-weight:500;font-display:swap}</style>
-<link rel="stylesheet" href="/assets/v11/detail.css?v=4388ce1eb4fd">
 <link rel="stylesheet" href="manual.css">
 <script src="copy.js" defer></script>
 <script src="manual.js" defer></script>
 </head>
-<body data-tone="light" class="mn-page">
+<!-- 겉: 강의실 판(2026-12-01 유호님이 5판 세 겉 가운데 「강의실」을 고르심). 홈 「AI 활용 강의」 칸의 강의장 그림과 화면 글 자리를 그대로 쓴다.
+     이번 주 업데이트와 열람 코드 칸이 강의장 화면에 뜨고, 그 아래 흰 칸에 자세한 글이 있다. 시안: docs/디자인/synk.im_AI매뉴얼웹북_20261130/가5판 -->
+<body class="mn-page">
 <a class="mn-skip" href="#main">본문으로 건너뛰기</a>
-<nav class="nav mn-nav" aria-label="주 메뉴">
-  <a class="logo" href="/" aria-label="SYNK 홈">synk</a>
-  <ul><li><a href="/ai/" aria-current="true">AI 강의</a></li></ul>
-</nav>
-<div class="mn-wrap">
-  <aside class="mn-toc" aria-label="이 쪽 차례">
-    <p class="mn-toc-tag">이 쪽 차례</p>
-    <ol>
-      <li><a href="#week">이번 주</a></li>
-      <li><a href="#archive">지난 주</a></li>
-      <li><a href="#kit">스타터 킷</a></li>
-      <li><a href="#switches">지휘 스위치</a></li>
-      <li><a href="#check">발행 전 점검</a></li>
-    </ol>
-  </aside>
-  <main id="main" class="mn-main" tabindex="-1">
-    <section id="gate" class="mn-gate" aria-labelledby="gate-title">
-      <p class="mn-tag">실전 AI &amp; 바이브 코딩 매뉴얼 · 독자 전용</p>
-      <h1 id="gate-title">책은 그대로 두고<br>바뀐 것만 여기서 봅니다</h1>
-      <p class="mn-lead">AI 도구는 매주 바뀝니다. 이번 주에 작업실을 바꿀지, 어디에 돈을 쓰지 않아도 되는지 매주 월요일에 알려 드립니다.</p>
-      <form id="gate-form" class="mn-codeform" novalidate>
-        <label for="code" class="mn-label">열람 코드</label>
-        <div class="mn-coderow">
-          <input id="code" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="XXXX-XXXX-XXXX" aria-describedby="code-hint code-err">
-          <button id="code-go" type="submit" class="pill">열기</button>
-        </div>
-        <p id="code-err" class="mn-err" role="alert"></p>
-        <p id="code-hint" class="mn-hint">코드는 책 부록 2에 있습니다. 코드에는 0&nbsp;·&nbsp;O&nbsp;·&nbsp;1&nbsp;·&nbsp;I&nbsp;·&nbsp;L이 없어요.</p>
-        <p id="inapp" class="mn-hint" hidden>카카오톡이나 네이버 앱 안에서 열었다면, 다른 브라우저에서는 코드를 한 번 더 넣어요.</p>
-      </form>
-      <p class="mn-aside">SYNK는 이 책의 방법으로 AI 강의도 합니다. <a class="text-link" href="/ai/">AI 강의 둘러보기 <span class="arr" aria-hidden="true">→</span></a></p>
-      <noscript><p class="mn-err">이 쪽은 자바스크립트가 켜져 있어야 열립니다.</p></noscript>
-    </section>
+<div class="mn-top">
+  <header class="mn-nav"><a class="logo" href="/" aria-label="SYNK 홈">synk</a><a class="to arr" href="/ai/">AI 강의</a></header>
+  <section class="mn-stage" aria-label="강의장 화면">
+    <div class="mn-m">
+      <img src="assets/hall.webp" width="1024" height="1536" alt="강사가 큰 화면을 가리키는 강의장. 화면에 이번 주 업데이트가 떠 있다." fetchpriority="high">
+      <div class="mn-scr">
+        <section id="gate" class="mn-gate" aria-labelledby="gate-title">
+          <p class="s-k"><span>독자 전용 웹북</span><span>매주 월요일</span></p>
+          <h1 id="gate-title" class="s-t">열람 코드를 넣어 주세요</h1>
+          <form id="gate-form" class="s-code" novalidate>
+            <label for="code" class="mn-sr">열람 코드</label>
+            <input id="code" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="XXXX-XXXX-XXXX" aria-describedby="code-err code-hint">
+            <button id="code-go" type="submit" class="arr">열기</button>
+          </form>
+          <p class="s-d">코드는 책 부록 2에 있어요.</p>
+        </section>
+        <div id="slides" class="mn-slides" tabindex="-1" aria-live="polite" hidden></div>
+      </div>
+    </div>
+  </section>
+  <nav id="slide-ctl" class="mn-ctl" aria-label="화면 넘기기" hidden>
+    <button type="button" class="arr back" data-go="-1">이전</button><span id="slide-pos" class="num"></span><button type="button" class="arr" data-go="1">다음</button>
+  </nav>
+</div>
 
-    <div id="book" hidden>
-      <nav class="mn-toc-inline" aria-label="이 쪽 차례(위)">
-        <ol>
-          <li><a href="#week">이번 주</a></li>
-          <li><a href="#archive">지난 주</a></li>
-          <li><a href="#kit">스타터 킷</a></li>
-          <li><a href="#switches">지휘 스위치</a></li>
-          <li><a href="#check">발행 전 점검</a></li>
-          <li><a href="#mail">주간 요약 메일</a></li>
-        </ol>
-      </nav>
-      <section id="week" class="mn-sec" aria-labelledby="week-title">
-        <p class="mn-tag">실전 AI &amp; 바이브 코딩 매뉴얼 · 독자 전용</p>
-        <h2 id="week-title" class="mn-h2">이번 주</h2>
-        <div id="week-body"></div>
-      </section>
-      <section id="archive" class="mn-sec" aria-labelledby="archive-title">
-        <div class="mn-sechead">
-          <h2 id="archive-title" class="mn-h2">지난 주</h2>
-          <p class="mn-sub">지난 판결과 레시피를 낱말로 찾습니다.</p>
-        </div>
+<main id="main" class="mn-main" tabindex="-1">
+  <section id="gate-note" class="mn-grid mn-gatenote" aria-label="열람 코드 안내">
+    <p class="mn-lbl">실전 AI &amp; 바이브 코딩 매뉴얼 · 독자 전용</p>
+    <div>
+      <p id="code-err" class="mn-err" role="alert"></p>
+      <h2 class="mn-say">책은 그대로 두고<br>바뀐 것만 여기서 봅니다</h2>
+      <p class="mn-lead">AI 도구는 매주 바뀝니다. 이번 주에 작업실을 바꿀지, 어디에 돈을 쓰지 않아도 되는지 매주 월요일에 알려 드립니다.</p>
+      <p id="code-hint" class="mn-hint">코드에는 0&nbsp;·&nbsp;O&nbsp;·&nbsp;1&nbsp;·&nbsp;I&nbsp;·&nbsp;L이 없어요. 한 번 열면 이 기기에서는 다시 묻지 않아요.</p>
+      <p id="inapp" class="mn-hint" hidden>카카오톡이나 네이버 앱 안에서 열었다면, 다른 브라우저에서는 코드를 한 번 더 넣어요.</p>
+      <p class="mn-aside">SYNK는 이 책의 방법으로 AI 강의도 합니다. <a class="go arr" href="/ai/">AI 강의 둘러보기</a></p>
+      <noscript><p class="mn-err">이 쪽은 자바스크립트가 켜져 있어야 열립니다.</p></noscript>
+    </div>
+  </section>
+
+  <div id="book" hidden>
+    <nav class="mn-toc" aria-label="이 쪽 차례">
+      <a href="#week">이번 주</a><a href="#archive">지난 주</a><a href="#kit">스타터 킷</a><a href="#switches">지휘 스위치</a><a href="#check">발행 전 점검</a>
+    </nav>
+    <section id="week" class="mn-sec mn-week" aria-labelledby="week-title">
+      <h2 id="week-title" class="mn-sr">이번 주</h2>
+      <div id="week-body"></div>
+    </section>
+    <section id="archive" class="mn-sec mn-grid" aria-labelledby="archive-title">
+      <div class="mn-sechead">
+        <h2 id="archive-title" class="mn-h2">지난 주</h2>
+        <p class="mn-sub">지난 판결과 레시피를 낱말로 찾습니다.</p>
+      </div>
+      <div>
         <div class="mn-search">
           <label for="archive-q" class="mn-sr">지난 주에서 찾기</label>
-          <span class="mn-search-ic" aria-hidden="true"></span>
           <input id="archive-q" type="search" placeholder="예: 요금제, 래퍼, 상세페이지" autocomplete="off" enterkeyhint="search">
-          <span id="archive-count" class="mn-search-n mono" aria-live="polite"></span>
+          <span id="archive-count" class="mn-search-n num" aria-live="polite"></span>
         </div>
         <ol id="archive-list" class="mn-rows"></ol>
-      </section>
-      <section id="kit" class="mn-sec" aria-labelledby="kit-title">
-        <div class="mn-sechead">
-          <h2 id="kit-title" class="mn-h2">스타터 킷</h2>
-          <p class="mn-sub">책 8장의 하네스 파일 여섯 개입니다. 아래에서 바로 읽고 복사할 수도 있습니다.</p>
-        </div>
+      </div>
+    </section>
+    <section id="kit" class="mn-sec mn-grid" aria-labelledby="kit-title">
+      <div class="mn-sechead">
+        <h2 id="kit-title" class="mn-h2">스타터 킷</h2>
+        <p class="mn-sub">책 8장의 하네스 파일 여섯 개입니다. 아래에서 바로 읽고 복사할 수도 있습니다.</p>
+      </div>
+      <div>
         <div class="mn-zip">
-          <p class="mn-zip-mobile">ZIP은 컴퓨터에서 받으세요. 휴대폰에서는 아래에서 바로 읽고 복사할 수 있어요.</p>
-          <a id="kit-zip" class="pill" href="#">ZIP 받기 <span class="arr" aria-hidden="true">↓</span></a>
+          <a id="kit-zip" class="go arr" href="#">ZIP 받기</a>
           <span id="kit-size" class="mono mn-cap"></span>
+          <p class="mn-zip-mobile">ZIP은 컴퓨터에서 받으세요. 휴대폰에서는 아래에서 바로 읽고 복사할 수 있어요.</p>
           <ol id="kit-howto" class="mn-howto"></ol>
         </div>
         <div id="kit-body"></div>
-      </section>
-      <section id="switches" class="mn-sec" aria-labelledby="switches-title">
-        <div class="mn-sechead">
-          <h2 id="switches-title" class="mn-h2">지휘 스위치</h2>
-          <p class="mn-sub">책 부록 1 · 5장 · 6장의 지시문 열두 개입니다. 누르면 바로 복사됩니다.</p>
-        </div>
-        <div id="switches-body"></div>
-      </section>
-      <section id="check" class="mn-sec" aria-labelledby="check-title">
-        <div class="mn-sechead">
-          <h2 id="check-title" class="mn-h2">발행 3분 전 점검</h2>
-          <p class="mn-sub">올리기 직전에 하나씩 확인합니다. 이 브라우저가 체크를 기억합니다.</p>
-        </div>
-        <div id="check-body"></div>
-      </section>
-      <section id="mail" class="mn-sec mn-sec-quiet" aria-labelledby="mail-title">
-        <h2 id="mail-title" class="mn-h3">주간 요약 메일</h2>
-        <div id="mail-body"></div>
-      </section>
-    </div>
-
-    <section class="mn-bridges" aria-labelledby="bridges-title">
-      <h2 id="bridges-title" class="mn-sr">SYNK의 다른 일</h2>
-      <a class="mn-bridge" href="/ai/"><span class="mn-bridge-tag mono">01 SHIFT</span><b>실전 AI 특강과 출강</b><span>AI로 회사를 운영하는 강사진이 회사와 학교로 찾아가 가르칩니다.</span><span class="mn-bridge-go">둘러보기 <span class="arr" aria-hidden="true">→</span></span></a>
-      <a class="mn-bridge" href="/reserve/solio/?lang=ko&amp;from=ai-manual"><span class="mn-bridge-tag mono">02 솔리오</span><b>1인 기업 AI 업무 앱</b><span>2027년 2월에 출시합니다. 지금 사전예약을 받고 있습니다.</span><span class="mn-bridge-go">둘러보기 <span class="arr" aria-hidden="true">→</span></span></a>
+      </div>
     </section>
-  </main>
-</div>
-<footer class="foot mn-foot"><nav aria-label="바닥 메뉴"><a href="/">홈으로</a><a href="/privacy/">개인정보처리방침</a><a href="/terms/">이용약관</a></nav><span>© 2026 SYNK</span></footer>
+    <section id="switches" class="mn-sec mn-grid" aria-labelledby="switches-title">
+      <div class="mn-sechead">
+        <h2 id="switches-title" class="mn-h2">지휘 스위치</h2>
+        <p class="mn-sub">책 부록 1 · 5장 · 6장의 지시문 열두 개입니다. 누르면 바로 복사됩니다.</p>
+      </div>
+      <div id="switches-body"></div>
+    </section>
+    <section id="check" class="mn-sec mn-grid" aria-labelledby="check-title">
+      <div class="mn-sechead">
+        <h2 id="check-title" class="mn-h2">발행 3분 전 점검</h2>
+        <p class="mn-sub">올리기 직전에 하나씩 확인합니다. 이 브라우저가 체크를 기억합니다.</p>
+      </div>
+      <div id="check-body"></div>
+    </section>
+    <section id="mail" class="mn-sec mn-grid mn-sec-quiet" aria-labelledby="mail-title">
+      <div class="mn-sechead"><h2 id="mail-title" class="mn-h3">주간 요약 메일</h2></div>
+      <div id="mail-body"></div>
+    </section>
+  </div>
+
+  <section class="mn-bridges mn-grid" aria-labelledby="bridges-title">
+    <h2 id="bridges-title" class="mn-lbl">SYNK의 다른 일</h2>
+    <div class="mn-bridgelist">
+      <a class="mn-bridge" href="/ai/"><b class="arr">실전 AI 특강과 출강</b><span>AI로 회사를 운영하는 강사진이 회사와 학교로 찾아가 가르칩니다.</span></a>
+      <a class="mn-bridge" href="/reserve/solio/?lang=ko&amp;from=ai-manual"><b class="arr">솔리오 · 1인 기업 AI 업무 앱</b><span>2027년 2월에 출시합니다. 지금 사전예약을 받고 있습니다.</span></a>
+    </div>
+  </section>
+</main>
+<footer class="mn-foot"><span>© 2026 SYNK</span><nav aria-label="바닥 메뉴"><a href="/">홈으로</a><a href="/privacy/">개인정보처리방침</a><a href="/terms/">이용약관</a></nav></footer>
 <p id="mn-live" class="mn-sr" aria-live="polite"></p>
 <!--BUILD:DATA-->
 </body>

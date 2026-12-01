@@ -73,6 +73,9 @@
     aiLink: 'AI 강의 둘러보기',
     buyTitle: '책 구매처',
 
+    weekTitle: '{m}월 {n}주차 업데이트',
+    slideAll: '한눈에',
+    screenTag: 'AI 매뉴얼 · 독자 전용',
     updated: '마지막 갱신 {date}',
     countAll: '지금까지 {n}회',
     countSeason: '{name} {promised}회 가운데 {k}회',
@@ -113,7 +116,7 @@
     allDone: '네 가지 모두 확인했어요.',
     reset: '다시 하기',
 
-    copy: '복사',
+    copy: '복사하기',
     copied: '복사했어요',
     copyFail: '길게 눌러 복사해 주세요',
 

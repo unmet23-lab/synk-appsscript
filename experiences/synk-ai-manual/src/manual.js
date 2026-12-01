@@ -2,8 +2,9 @@
  * 원본: SYNK-appsscript/experiences/synk-ai-manual/src/manual.js (설계: ../설계.md)
  * 위쪽은 노드 시험과 빌드가 함께 쓰는 순수 함수, 아래쪽은 화면이다(document가 없으면 순수 함수만 내보낸다).
  * 글은 모두 textContent로 그린다. 사용자 글이나 자료 글을 innerHTML에 넣지 않는다(설계 D7).
- * 움직임: 복사 단추 글 바뀜(복사됨을 안다) · 킷 탭 젤리 옮김(보는 파일을 안다) · 점검표 줄이 옅어짐(남은 일을 안다) · 문턱이 접힘(들어왔음을 안다).
- *   움직임 줄이기면 모두 바로 바뀐다. 계속 도는 움직임은 없다.
+ * 움직임: 복사 단추 글 바뀜(복사됨을 안다) · 킷 탭 젤리 옮김(보는 파일을 안다) · 점검표 줄이 옅어짐(남은 일을 안다) · 문턱이 접힘(들어왔음을 안다)
+ *   · 강의장 화면 글이 바뀔 때 0.28초 나타남(다음 장으로 넘어갔음을 안다). 움직임 줄이기면 모두 바로 바뀐다. 계속 도는 움직임은 없다.
+ * 겉은 강의실 판(2026-12-01): 이번 주는 강의장 화면에 한 장씩 뜨고(한눈에 → 판결 → 헛돈 경보 → 레시피), 아래 흰 칸에 자세한 글이 있다.
  */
 (function (root, factory) {
   const C = typeof module === 'object' && module.exports ? require('./copy.js') : root.SynkManualCopy;
@@ -170,6 +171,18 @@
     return m ? [`${Number(m[1])}월`, `${Number(m[2])}일`] : ['', ''];
   }
 
+  /** '2026-12-21' → '12월 3주차 업데이트'. 그 달의 몇째 월요일인지로 센다(주는 늘 월요일이다). */
+  function weekTitle(day, T) {
+    const t = T || C.T;
+    const m = DAY.exec(day || '') && day.split('-');
+    return m ? fill(t.weekTitle, { m: Number(m[1]), n: Math.ceil(Number(m[2]) / 7) }) : '';
+  }
+  /** '2026-12-23' → '12.23'(강의장 화면 오른쪽 위 도장) */
+  function stamp(day) {
+    const m = DAY.exec(day || '') && day.split('-');
+    return m ? `${Number(m[1])}.${Number(m[2])}` : '';
+  }
+
   const fold = s => String(s || '').normalize('NFC').toLowerCase();
   function weekText(w) {
     return [w.verdict.headline, w.verdict.body, w.waste.name, w.waste.why, w.waste.instead, w.recipe.title, w.recipe.when, w.recipe.prompt, ...(w.summary || []), w.revised ? w.revised.note : ''].join('\n');
@@ -246,7 +259,7 @@
     return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))}KB` : `${(n / 1024 / 1024).toFixed(1)}MB`;
   }
 
-  const api = { normalizeCode, codeProblem, hashCode, checkCode, isMonday, validatePatchnotes, validateBook, jsonForScript, pickWeeks, fill, countLabel, fmtDate, dateParts, filterWeeks, splitHits, validEmail, fromKey, buildBody, buildPayload, readChecks, codeFromHash, fmtBytes };
+  const api = { normalizeCode, codeProblem, hashCode, checkCode, isMonday, validatePatchnotes, validateBook, jsonForScript, pickWeeks, fill, countLabel, fmtDate, dateParts, weekTitle, stamp, filterWeeks, splitHits, validEmail, fromKey, buildBody, buildPayload, readChecks, codeFromHash, fmtBytes };
   if (typeof document === 'undefined') return api;
 
   /* ───────── 화면 ───────── */
@@ -312,35 +325,73 @@
   }
   function live(msg) { const el = $('#mn-live'); if (el) { el.textContent = ''; setTimeout(() => { el.textContent = msg; }, 30); } }
 
-  function dot(light) { return h('span', { class: `mn-dot is-${light}`, 'aria-hidden': 'true' }); }
-  function lightTag(light) { return h('span', { class: `mn-light is-${light}` }, dot(light), h('span', { text: (C.LIGHTS[light] || {}).label || '' })); }
+  const lightLabel = light => (C.LIGHTS[light] || {}).label || '';
+  const lightClass = (base, light) => base + (light === 'change' ? ' is-change' : '');
   function promptBox(text, label) {
     const pre = h('pre', { class: 'mn-prompt', tabindex: '0' });
     pre.textContent = text;
     return h('div', { class: 'mn-promptbox' }, pre, h('div', { class: 'mn-promptbar' }, copyButton(() => text, pre, label)));
   }
 
-  /* ── 이번 주 ── */
+  /* ── 이번 주: 강의장 화면 ── */
+  // 0 = 한눈에, 1 = 판결, 2 = 헛돈 경보, 3 = 레시피
+  const SLIDES = 3;
+  function renderSlides(state) {
+    const root = $('#slides');
+    const w = state.weeks[0];
+    const i = Math.max(0, Math.min(SLIDES, state.slide || 0));
+    state.slide = i;
+    if (!w) { root.replaceChildren(h('div', {}, h('p', { class: 's-t', text: T.empty }))); return; }
+    const k = (left, right, leftClass) => h('p', { class: 's-k' }, h('span', { class: leftClass || null, text: left }), h('span', { class: 'mono', text: right }));
+    const pos = `${i} / ${SLIDES}`;
+    let slide;
+    if (i === 0) {
+      const row = (n, label, text, cls) => h('li', {}, h('button', { type: 'button', 'data-to': n }, h('b', { class: cls || null, text: label }), h('span', { text })));
+      slide = h('div', { class: 's-cover' },
+        k(T.screenTag, stamp(w.revised ? w.revised.date : w.published)),
+        h('p', { class: 's-t', text: weekTitle(w.week) }),
+        h('ol', { class: 's-l' },
+          row(1, lightLabel(w.verdict.light), w.verdict.headline, w.verdict.light === 'change' ? 'is-change' : ''),
+          row(2, T.waste, w.waste.name),
+          row(3, T.recipe, w.recipe.title)));
+    } else if (i === 1) {
+      slide = h('div', {}, k(lightLabel(w.verdict.light), pos, w.verdict.light === 'change' ? 'is-change' : ''), h('p', { class: 's-t', text: w.verdict.headline }), h('p', { class: 's-d', text: w.verdict.body }));
+    } else if (i === 2) {
+      slide = h('div', {}, k(T.waste, pos), h('p', { class: 's-t', text: w.waste.name }), h('p', { class: 's-d', text: `${T.wasteInstead} · ${w.waste.instead}` }));
+    } else {
+      slide = h('div', {}, k(T.recipe, pos), h('p', { class: 's-t', text: w.recipe.title }), h('p', { class: 's-d', text: `${T.recipeWhen} · ${w.recipe.when}` }));
+    }
+    root.replaceChildren(slide);
+    $('#slide-pos').textContent = i === 0 ? T.slideAll : pos;
+    const [prev, next] = $$('#slide-ctl button');
+    prev.disabled = i === 0; next.disabled = i === SLIDES;
+  }
+  function goSlide(state, i) { state.slide = Math.max(0, Math.min(SLIDES, i)); renderSlides(state); }
+
+  /* ── 이번 주: 아래 흰 칸(판결 · 헛돈 경보 · 레시피) ── */
   function renderWeek(state) {
     const root = $('#week-body');
     root.replaceChildren();
     const w = state.weeks[0];
     if (!w) { root.append(h('p', { class: 'mn-note', text: T.empty })); return; }
     const meta = h('p', { class: 'mn-meta' },
-      h('span', { class: 'mono', text: fill(T.updated, { date: fmtDate(w.revised ? w.revised.date : w.published) }) }),
-      h('span', { class: 'mn-sep', 'aria-hidden': 'true', text: '·' }),
-      h('span', { class: 'mono', text: countLabel(state.weeks, state.season) }));
-    const head = h('div', { class: 'mn-verdict' }, lightTag(w.verdict.light), h('h3', { class: 'mn-verdict-h', text: w.verdict.headline }), h('p', { class: 'mn-verdict-b', text: w.verdict.body }));
-    if (w.revised) head.append(h('p', { class: 'mn-revised' }, h('span', { class: 'mono', text: fill(T.revised, { date: fmtDate(w.revised.date) }) }), ' ', w.revised.note));
-    const waste = h('article', { class: 'mn-card mn-waste' },
-      h('p', { class: 'mn-card-tag', text: T.waste }), h('h4', { text: w.waste.name }),
-      h('dl', {}, h('dt', { text: T.wasteWhy }), h('dd', { text: w.waste.why }), h('dt', { text: T.wasteInstead }), h('dd', { text: w.waste.instead })));
-    const recipe = h('article', { class: 'mn-card mn-recipe' },
-      h('p', { class: 'mn-card-tag', text: T.recipe }), h('h4', { text: w.recipe.title }),
-      h('p', { class: 'mn-when' }, h('span', { class: 'mn-when-k', text: T.recipeWhen }), ' ', w.recipe.when),
-      promptBox(w.recipe.prompt, w.recipe.title));
-    root.append(meta, head, h('div', { class: 'mn-pair' }, waste, recipe));
-    if (state.stale) root.append(h('p', { class: 'mn-note mn-stale', role: 'status', text: T.stale }));
+      h('span', { class: 'num', text: fill(T.updated, { date: fmtDate(w.revised ? w.revised.date : w.published) }) }),
+      h('span', { class: 'num', text: countLabel(state.weeks, state.season) }));
+    const verdict = h('div', { class: 'mn-wk mn-grid' },
+      h('div', {}, h('p', { class: lightClass('mn-lbl', w.verdict.light), text: lightLabel(w.verdict.light) }), meta),
+      h('div', {}, h('h3', { class: 'mn-verdict-h', text: w.verdict.headline }), h('p', { class: 'mn-verdict-b', text: w.verdict.body }),
+        w.revised ? h('p', { class: 'mn-revised' }, h('span', { class: 'num', text: fill(T.revised, { date: fmtDate(w.revised.date) }) }), w.revised.note) : null));
+    const waste = h('div', { class: 'mn-wk mn-grid mn-waste' },
+      h('p', { class: 'mn-lbl', text: T.waste }),
+      h('div', {}, h('h3', { text: w.waste.name }),
+        h('dl', { class: 'mn-dl' }, h('dt', { text: T.wasteWhy }), h('dd', { text: w.waste.why }), h('dt', { text: T.wasteInstead }), h('dd', { text: w.waste.instead }))));
+    const recipe = h('div', { class: 'mn-wk mn-grid mn-recipe' },
+      h('p', { class: 'mn-lbl', text: T.recipe }),
+      h('div', {}, h('h3', { text: w.recipe.title }),
+        h('p', { class: 'mn-when' }, h('span', { class: 'mn-when-k', text: T.recipeWhen }), w.recipe.when),
+        promptBox(w.recipe.prompt, w.recipe.title)));
+    root.append(verdict, waste, recipe);
+    if (state.stale) root.prepend(h('p', { class: 'mn-note mn-stale', role: 'status', text: T.stale }));
   }
 
   /* ── 지난 주 ── */
@@ -351,13 +402,13 @@
   function weekDetail(w, q) {
     const box = h('div', { class: 'mn-detail' });
     box.append(hitsInto(h('p', { class: 'mn-detail-b' }), w.verdict.body, q));
-    if (w.revised) box.append(h('p', { class: 'mn-revised' }, h('span', { class: 'mono', text: fill(T.revised, { date: fmtDate(w.revised.date) }) }), ' ', hitsInto(h('span'), w.revised.note, q)));
-    box.append(h('div', { class: 'mn-pair' },
-      h('article', { class: 'mn-card mn-waste' }, h('p', { class: 'mn-card-tag', text: T.waste }), hitsInto(h('h4'), w.waste.name, q),
-        h('dl', {}, h('dt', { text: T.wasteWhy }), hitsInto(h('dd'), w.waste.why, q), h('dt', { text: T.wasteInstead }), hitsInto(h('dd'), w.waste.instead, q))),
-      h('article', { class: 'mn-card mn-recipe' }, h('p', { class: 'mn-card-tag', text: T.recipe }), hitsInto(h('h4'), w.recipe.title, q),
-        h('p', { class: 'mn-when' }, h('span', { class: 'mn-when-k', text: T.recipeWhen }), ' ', hitsInto(h('span'), w.recipe.when, q)),
-        promptBox(w.recipe.prompt, w.recipe.title))));
+    if (w.revised) box.append(h('p', { class: 'mn-revised' }, h('span', { class: 'num', text: fill(T.revised, { date: fmtDate(w.revised.date) }) }), hitsInto(h('span'), w.revised.note, q)));
+    box.append(
+      h('div', { class: 'mn-sub-wk mn-waste' }, h('p', { class: 'mn-lbl', text: T.waste }), hitsInto(h('h4'), w.waste.name, q),
+        h('dl', { class: 'mn-dl' }, h('dt', { text: T.wasteWhy }), hitsInto(h('dd'), w.waste.why, q), h('dt', { text: T.wasteInstead }), hitsInto(h('dd'), w.waste.instead, q))),
+      h('div', { class: 'mn-sub-wk mn-recipe' }, h('p', { class: 'mn-lbl', text: T.recipe }), hitsInto(h('h4'), w.recipe.title, q),
+        h('p', { class: 'mn-when' }, h('span', { class: 'mn-when-k', text: T.recipeWhen }), hitsInto(h('span'), w.recipe.when, q)),
+        promptBox(w.recipe.prompt, w.recipe.title)));
     return box;
   }
   function renderArchive(state) {
@@ -374,13 +425,12 @@
       const id = `wk-${w.week}`;
       const open = state.open.has(w.week);
       const btn = h('button', { type: 'button', class: 'mn-row-btn', 'aria-expanded': String(open), 'aria-controls': id },
-        dot(w.verdict.light),
-        h('span', { class: 'mn-row-light', text: (C.LIGHTS[w.verdict.light] || {}).label }),
+        h('span', { class: lightClass('mn-row-light', w.verdict.light), text: lightLabel(w.verdict.light) }),
         hitsInto(h('span', { class: 'mn-row-h' }), w.verdict.headline, q),
         h('span', { class: 'mn-row-tog', 'aria-hidden': 'true' }));
       btn.addEventListener('click', () => { if (state.open.has(w.week)) state.open.delete(w.week); else state.open.add(w.week); renderArchive(state); $(`[aria-controls="${id}"]`).focus(); });
       const li = h('li', { class: 'mn-row' + (open ? ' is-open' : '') },
-        h('time', { class: 'mn-row-date mono', datetime: w.week }, h('span', { text: mo }), h('span', { text: da })),
+        h('time', { class: 'mn-row-date num', datetime: w.week }, h('span', { text: mo }), h('span', { text: da })),
         h('div', { class: 'mn-row-main' }, btn, open ? Object.assign(weekDetail(w, q), { id }) : h('div', { id, hidden: true })));
       list.append(li);
     }
@@ -444,7 +494,7 @@
     if (!kit || !Array.isArray(kit.files) || !kit.files.length) { root.replaceChildren(h('p', { class: 'mn-note', role: 'status', text: T.kitFail })); return; }
     const files = kit.files;
     const bar = h('div', { class: 'tour-tabs mn-tabs', role: 'tablist', 'aria-label': T.kitTabs });
-    const tabs = files.map((f, i) => h('button', { type: 'button', role: 'tab', id: `kt-${i}`, 'aria-selected': String(i === 0), 'aria-controls': 'kit-panel', tabindex: i === 0 ? '0' : '-1', class: 'mono' }, f.name));
+    const tabs = files.map((f, i) => h('button', { type: 'button', role: 'tab', id: `kt-${i}`, 'aria-selected': String(i === 0), 'aria-controls': 'kit-panel', tabindex: i === 0 ? '0' : '-1', class: 'num' }, f.name));
     bar.append(...tabs);
     const pre = h('pre', { class: 'mn-file', tabindex: '0' });
     const panel = h('div', { id: 'kit-panel', role: 'tabpanel', 'aria-labelledby': 'kt-0', class: 'mn-filepanel' }, pre);
@@ -482,7 +532,7 @@
     const save = () => { if (store) try { store.setItem(C.STORE.checklist, JSON.stringify([...done])); } catch (e) { /* 저장 못 함 */ } };
     const paint = () => {
       const n = items.length - done.size;
-      status.replaceChildren(n ? h('span', { class: 'mono', text: fill(T.remaining, { n }) }) : h('span', { text: T.allDone }));
+      status.replaceChildren(n ? h('span', { class: 'num', text: fill(T.remaining, { n }) }) : h('span', { text: T.allDone }));
       $$('li', list).forEach(li => li.classList.toggle('is-done', done.has(li.dataset.id)));
     };
     for (const it of items) {
@@ -506,7 +556,7 @@
     const err = h('p', { class: 'mn-err', id: 'mail-err', role: 'alert' });
     const email = h('input', { id: 'mail-email', type: 'email', inputmode: 'email', autocomplete: 'email', maxlength: '254', placeholder: T.emailPlaceholder, required: true, 'aria-describedby': 'mail-err' });
     const consent = h('input', { id: 'mail-consent', type: 'checkbox', required: true });
-    const send = h('button', { type: 'submit', class: 'pill', text: T.send });
+    const send = h('button', { type: 'submit', class: 'go arr', text: T.send });
     const form = h('form', { class: 'mn-mail', novalidate: true },
       h('p', { class: 'mn-lead', text: T.mailLead }),
       h('label', { for: 'mail-email', class: 'mn-label', text: T.email }), email,
@@ -545,13 +595,15 @@
     unlocked = true;
     const gate = $('#gate');
     const book = $('#book');
+    const slides = $('#slides');
     document.body.classList.add('is-open');
     book.hidden = false;
-    // 저장된 코드로 바로 열 때는 문턱을 그리지 않는다. 코드를 넣어 열 때만 0.24초 접힌다(들어왔음을 안다).
-    if (still || !(opts && opts.focus)) gate.hidden = true;
-    else { gate.classList.add('is-leaving'); setTimeout(() => { gate.hidden = true; }, 240); }
-    $$('.mn-toc a').forEach(a => a.removeAttribute('aria-disabled'));
-    const state = { weeks: [], season: null, stale: true, open: new Set() };
+    $('#gate-note').hidden = true;
+    // 저장된 코드로 바로 열 때는 문턱을 그리지 않는다. 코드를 넣어 열 때만 강의장 화면의 코드 칸이 0.24초 접힌다(들어왔음을 안다).
+    const showSlides = () => { gate.hidden = true; slides.hidden = false; $('#slide-ctl').hidden = false; };
+    if (still || !(opts && opts.focus)) showSlides();
+    else { gate.classList.add('is-leaving'); setTimeout(showSlides, 240); }
+    const state = { weeks: [], season: null, stale: true, open: new Set(), slide: 0 };
     const fallbackWeek = FALLBACK && FALLBACK.week ? FALLBACK : null;
     let fetched = null;
     try {
@@ -559,7 +611,18 @@
       if (r.ok) fetched = await r.json();
     } catch (e) { fetched = null; }
     Object.assign(state, pickWeeks(fetched, fallbackWeek));
+    renderSlides(state);
     renderWeek(state);
+    $('#slide-ctl').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) goSlide(state, state.slide + Number(b.dataset.go)); });
+    slides.addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (b) goSlide(state, Number(b.dataset.to)); });
+    // 방향키: 강의장(위 검은 칸)에 초점이 있거나 아무 데도 없을 때만 넘긴다. 킷 탭 · 입력 칸의 방향키는 건드리지 않는다.
+    addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+      const a = document.activeElement;
+      if (a && a !== document.body && !a.closest('.mn-top')) return;
+      if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
+      goSlide(state, state.slide + (e.key === 'ArrowRight' ? 1 : -1));
+    });
     $('#archive-q').addEventListener('input', () => renderArchive(state));
     renderArchive(state);
     renderSwitches();
@@ -567,8 +630,10 @@
     renderMail();
     renderKit();
     if (opts && opts.noStore) $('#week-body').prepend(h('p', { class: 'mn-note', role: 'status', text: T.noStore }));
-    const target = location.hash && /^#(week|archive|kit|switches|check|mail)$/.test(location.hash) ? $(location.hash) : $('#week');
-    if (opts && opts.focus) { const hd = $('h2', target); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: true }); } target.scrollIntoView({ block: 'start' }); }
+    // 구역 주소(#kit 따위)로 왔으면 그 구역으로, 아니면 강의장 화면에 초점을 둔다(맨 위에서 이번 주가 바로 보인다).
+    const target = location.hash && /^#(week|archive|kit|switches|check|mail)$/.test(location.hash) ? $(location.hash) : null;
+    if (target) { const hd = $('h2', target); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: true }); } target.scrollIntoView({ block: 'start' }); }
+    else if (opts && opts.focus) setTimeout(() => slides.focus({ preventScroll: true }), still ? 0 : 250);
     watchToc();
   }
 
@@ -580,10 +645,10 @@
       if (!fromLink) gateMessage(p.kind === 'char' ? fill(T.codeBadChar, { ch: p.ch }) : fill(T.codeShort, { n: p.n }));
       return false;
     }
-    btn.disabled = true; btn.textContent = T.opening;
+    btn.disabled = true; btn.textContent = T.opening; btn.classList.remove('arr');
     let hash = null;
-    try { hash = await checkCode(raw); } catch (e) { gateMessage(T.noCrypto); btn.disabled = false; btn.textContent = T.open; return false; }
-    btn.disabled = false; btn.textContent = T.open;
+    try { hash = await checkCode(raw); } catch (e) { gateMessage(T.noCrypto); btn.disabled = false; btn.textContent = T.open; btn.classList.add('arr'); return false; }
+    btn.disabled = false; btn.textContent = T.open; btn.classList.add('arr');
     if (!hash) { if (!fromLink) gateMessage(T.codeWrong); return false; }
     const kept = remember(hash);
     gateMessage('');
@@ -604,10 +669,6 @@
   }
 
   function init() {
-    $$('.mn-toc a').forEach(a => {
-      a.setAttribute('aria-disabled', 'true');
-      a.addEventListener('click', e => { if (!unlocked) { e.preventDefault(); const c = $('#code'); c.focus(); c.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' }); } });
-    });
     const form = $('#gate-form');
     form.addEventListener('submit', e => { e.preventDefault(); tryCode($('#code').value, false); });
     $('#code').addEventListener('input', () => gateMessage(''));
