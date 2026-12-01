@@ -54,11 +54,11 @@ function 쓰기(폴더, 경로, 내용) {
   fs.writeFileSync(파일, 내용);
 }
 
-/** 공개 저장소 .github/site-check/check.mjs의 도구 이름 단계와 같은 꼴(낱말·태그 목록만 바꾼다) */
-const 점검원문 = (낱말, 태그 = 'suno|\\budio\\b') => [
+/** 공개 저장소 .github/site-check/check.mjs의 도구 이름 단계와 같은 꼴(낱말·태그 목록과 skipPage가 빼는 쪽만 바꾼다) */
+const 점검원문 = (낱말, 태그 = 'suno|\\budio\\b', 뺀쪽 = 'privacy|terms|data-deletion|brief|ai\\/manual') => [
   '// 2. 도구 이름',
   '  const skipDir = /(^|\\/)(vendor|node_modules)\\//;',
-  '  const skipPage = /^(en\\/)?(privacy|terms|data-deletion|brief)\\//;',
+  `  const skipPage = /^(en\\/)?(${뺀쪽})\\//;`,
   '  const skipFile = /(^|\\/)knowledge-engine\\.js$/;',
   "  const listOf = b64 => new RegExp(Buffer.from(b64, 'base64').toString('utf8'), 'i');",
   `  const words = listOf('${Buffer.from(낱말).toString('base64')}');`,
@@ -479,6 +479,42 @@ test('도구 이름: 후보의 check.mjs 규칙·MP3 태그·그림 제작 표�
   const 허용 = await 도구.올리기(공.옵션({ 원본: 로컬, 항목: ['app.js', 'song.mp3'], 허용: ['app.js', 'song.mp3'] }));
   assert.deepEqual(허용.걸림.map((x) => `${x.경로}:${x.검사}`), ['song.mp3:도구 이름'], '배포 점검 규칙은 --허용으로 넘기지 않는다');
   assert.ok(허용.알림.some((x) => x.경로 === 'app.js' && /--허용으로 넘김/.test(x.이유)));
+});
+
+test('도구 이름 — AI 매뉴얼 웹북 ai/manual/(12-01): 도구 이름 · AI 이름만 빼고 제작 표시 · 이 PC 경로 · 거둔 말은 본다', () => {
+  const 새규칙 = 속.점검규칙읽기(점검원문('codex|\\.tmp/'));
+  const 옛규칙 = 속.점검규칙읽기(점검원문('codex|\\.tmp/', undefined, 'privacy|terms|data-deletion|brief'));
+  const 사본 = 속.점검규칙읽기('');
+  assert.equal(새규칙.출처, '.github/site-check/check.mjs');
+  assert.equal(사본.skipPage.source, 새규칙.skipPage.source, '도구 사본의 skipPage는 공개 check.mjs와 같은 판이다');
+  const 그림 = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0]), Buffer.from('caBX c2pa.manifest', 'latin1')]);
+  const 거둔 = JSON.parse(fs.readFileSync(path.join(REPO, 'tools', 'lib', '거둔말.json'), 'utf8')).말[0].꼴.split('|')[0];
+  const 항목들 = [
+    { 경로: 'ai/manual/copy.js', 버퍼: 글('const 스위치 = "codex로 짜고 Claude로 검토";\n') },
+    { 경로: 'en/ai/manual/index.html', 버퍼: 글('<p>Gemini · codex</p>\n') },
+    { 경로: 'ai/manual/assets/cover.png', 버퍼: 그림 },
+    { 경로: 'ai/manual/manual.js', 버퍼: 글('// see C:/Users/q1212/Documents/x\n') },
+    { 경로: 'ai/manual/data/book.json', 버퍼: 글(`{"t":"${거둔}"}\n`) },
+    { 경로: 'ai/index.html', 버퍼: 글('<p>codex</p>\n') },
+    { 경로: 'ai/manualx/index.html', 버퍼: 글('<p>codex</p>\n') },
+    { 경로: 'ai/guide/index.html', 버퍼: 글('<p>Claude로 정리</p>\n') },
+    // 도구안내 쪽 안의 vendor/ · knowledge-engine.js는 전처럼 모두 뺀다(카본 A1)
+    { 경로: 'builds/app/vendor/pic.png', 버퍼: 그림 },
+    { 경로: 'ai/manual/vendor/pic.png', 버퍼: 그림 },
+    { 경로: 'builds/app/knowledge-engine.js', 버퍼: 글(`const t = "${거둔}";\n`) },
+  ];
+  const 걸린 = (r) => Object.fromEntries(항목들.map((x) => [x.경로, r.걸림.filter((y) => y.경로 === x.경로).map((y) => y.검사)]));
+  for (const [이름, 규칙] of [['새 check.mjs', 새규칙], ['도구 사본', 사본]]) {
+    assert.deepEqual(걸린(속.검사하기(항목들, 규칙)), {
+      'ai/manual/copy.js': [], 'en/ai/manual/index.html': [],
+      'ai/manual/assets/cover.png': ['제작 표시'], 'ai/manual/manual.js': ['내부 경로'], 'ai/manual/data/book.json': ['거둔 말'],
+      'ai/index.html': ['도구 이름', 'AI 이름'], 'ai/manualx/index.html': ['도구 이름', 'AI 이름'], 'ai/guide/index.html': ['AI 이름'],
+      'builds/app/vendor/pic.png': [], 'ai/manual/vendor/pic.png': [], 'builds/app/knowledge-engine.js': [],
+    },`${이름}: 웹북 폴더만 도구 이름을 빼고, 이웃 쪽과 다른 검사는 그대로다`);
+  }
+  // 공개 check.mjs가 아직 ai/manual을 빼지 않으면 배포 점검이 실패하므로 도구도 막는다(--허용으로도 넘기지 않는다)
+  const 옛 = 속.검사하기(항목들.slice(0, 1), 옛규칙, { 허용: ['ai/manual/copy.js'] });
+  assert.deepEqual(옛.걸림.map((x) => x.검사), ['도구 이름']);
 });
 
 test('업무 백업 피드의 판(11-23 게시 도구 설계 검토): 공개된 판보다 높을 때만 덮고, 지우거나 낮추면 --허용이 있어도 막는다', () => {

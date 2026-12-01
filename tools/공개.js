@@ -137,8 +137,11 @@ const 거둔말 = (() => {
   catch { return []; }
 })();
 const 내부경로 = /synk-vendor|SYNK-worktrees|SYNK_보안|원본창고|\bq1212\b|\bAppData\b|\bDocuments[\\/]|\b[A-Za-z]:[\\/]{1,2}Users\b|\/c\/Users\b|\.claude[\\/]|scratchpad[\\/]|(?<![\w.-])\.tmp[\\/]/;
-/** AI 도구 사용법 자체가 내용인 맞춤 도구 페이지(배포 점검이 빼는 brief/와 같은 성격) — AI 이름 검사만 뺀다 */
-const 도구안내 = /^(en\/)?builds\//;
+/**
+ * AI 도구 사용법 자체가 내용인 쪽 — 도구 이름 · AI 이름 검사만 뺀다. 맞춤 도구 페이지 builds/(배포 점검이 빼는 brief/와 같은 성격)와
+ * AI 도구를 고르는 책 웹북 ai/manual/(12-01 결정 — 배포 점검 skipPage에도 있다). 이 PC 경로 · 그림 제작 표시 · 거둔 말은 그대로 본다.
+ */
+const 도구안내 = /^(en\/)?(builds|ai\/manual)\//;
 /** 공개 묶음에 넣지 않는 제작 자료(10-02 첫 공개에 섞여 나간 꼴, 레이싱 qa/ 함정). */
 const 제작자료 = [
   [/(^|\/)[^/]*-original\.[^/]+$/i, '원본 그림(-original)'],
@@ -152,12 +155,13 @@ const 제작자료 = [
  * 배포 점검(.github/site-check/check.mjs 「2. 도구 이름」) 규칙을 못 읽을 때 쓰는 사본(10-23 판: 10-20 판의 한글 이름·영상·소리 도구·
  * 작업 PC 경로에 검수 AI 이름 fable·argon·페이블·아르곤·아스트라를 더했다).
  * WORLD 공개 빌드 tools/build-world-app-public.mjs `publicToolName`도 같은 목록이다(tests/공개.test.js가 둘을 견준다).
+ * skipPage의 ai/manual은 12-01 판(AI 도구를 고르는 책 웹북 — 도구안내와 같이 본다).
  */
 const 점검규칙사본 = {
   낱말: 'c3Vub3xoaWdnc2ZpZWxkfG5hbm8gYmFuYW5hfG1pZGpvdXJuZXl8Z3B0Wy0gXWltYWdlfGVkZ2VbLV8gXXR0c3xlbGV2ZW5sYWJzfHR5cGVjYXN0fGdlbWluaS1bMC05XVtcdy4tXSp0dHN8a28tS1ItW0EtWmEtel0rTmV1cmFsfG1hZGUgd2l0aCAoc3Vub3x1ZGlvKXxncHRbLSBdP+ydtOuvuOyngHzsp4DtlLzti7B8Y29kZXh8c2VlZGFuY2V8XGJrbGluZ3xkZW11Y3N87YOA7J6F7LqQ7Iqk7Yq4fO2eieyKpO2VhOuTnHzrgpjrhbggP+uwlOuCmOuCmHxzeW5rLXZlbmRvcnwoPzwhW1x3Li1dKVwudG1wW1xcL118KD88IVvqsIAt7Z6jXSkoPzrtgbTroZzrk5x87KCc66+464KY7J20fOyImOuFuHztjpjsnbTruJR87JWE66W06rOkfOyVhOyKpO2KuOudvCl8XGIoPzpmYWJsZXxhcmdvbilcYg==',
   태그: 'c3Vub3xcYnVkaW9cYnxnZW1pbml8ZWxldmVubGFic3x0eXBlY2FzdHxvcGVuYWl8ZWRnZVstXyBdP3R0cw==',
   skipDir: /(^|\/)(vendor|node_modules)\//,
-  skipPage: /^(en\/)?(privacy|terms|data-deletion|brief)\//,
+  skipPage: /^(en\/)?(privacy|terms|data-deletion|brief|ai\/manual)\//,
   skipFile: /(^|\/)knowledge-engine\.js$/,
   글: /\.(html|js|mjs|css|json|txt|xml|md|svg|webmanifest)$/i,
 };
@@ -756,14 +760,18 @@ function 검사하기(항목들, 규칙, 옵션 = {}) {
     if (!x.버퍼) continue;
     const p = x.경로;
     const 숨김 = p.startsWith('.github/');
-    const 점검밖 = 규칙.skipDir.test(p) || 규칙.skipPage.test(p) || 규칙.skipFile.test(p) || 숨김;
+    // 배포점검밖: 배포 점검 「2. 도구 이름」이 보지 않는 곳. 점검밖: 그 가운데 아래 2) 제작 표시 · 3) 거둔 말까지 빼는 곳 —
+    // skipPage에 든 쪽 가운데 도구 사용법이 내용인 쪽(도구안내, 예 ai/manual/)만 도구 이름을 빼고 제작 표시 · 거둔 말은 본다.
+    // vendor/ · node_modules/ · knowledge-engine.js · .github/는 어느 쪽 안에 있든 전처럼 모두 뺀다.
+    const 배포점검밖 = 규칙.skipDir.test(p) || 규칙.skipPage.test(p) || 규칙.skipFile.test(p) || 숨김;
+    const 점검밖 = 규칙.skipDir.test(p) || (규칙.skipPage.test(p) && !도구안내.test(p)) || 규칙.skipFile.test(p) || 숨김;
     // 1) 배포 점검과 같은 도구 이름 규칙 — 점검이 실패할 것이므로 허용으로 넘기지 않는다
-    if (!점검밖 && 규칙.글.test(p)) {
+    if (!배포점검밖 && 규칙.글.test(p)) {
       const 글 = 덩어리빼기(x.버퍼.toString('utf8'));
       요약.글++;
       const m = 글.match(낱말);
       if (m) 걸림.push({ 경로: p, 검사: '도구 이름', 이유: `배포 점검 규칙에 걸린다: “${글조각(글, m.index, m[0].length)}”` });
-    } else if (!점검밖 && /\.mp3$/i.test(p)) {
+    } else if (!배포점검밖 && /\.mp3$/i.test(p)) {
       const 머리 = x.버퍼.subarray(0, 8192).toString('latin1');
       요약.mp3++;
       const m = 머리.match(태그);
@@ -780,7 +788,7 @@ function 검사하기(항목들, 규칙, 옵션 = {}) {
       }
     }
     // 3) 더한 줄의 AI 이름(영문·한글)·「AI로 만든」 표현·이 PC 경로 — 사람이 보고 --허용으로 넘길 수 있다. AI 이름은 배포 점검이 빼는
-    //    곳과 도구 사용법이 내용인 맞춤 도구(/builds/)를 빼고, 이 PC 경로는 그런 곳까지 본다(.github/만 뺀다).
+    //    곳과 도구 사용법이 내용인 쪽(도구안내 — /builds/ · /ai/manual/)을 빼고, 이 PC 경로는 그런 곳까지 본다(.github/만 뺀다).
     const 글파일 = !숨김 && !이진인가(x.버퍼) && /\.(html?|css|m?js|json|txt|xml|svg|webmanifest|md)$/i.test(p);
     if (글파일) {
       const 이름칸 = !점검밖 && !도구안내.test(p);

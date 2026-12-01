@@ -1,6 +1,6 @@
 /* AI 매뉴얼 라이브 웹북 — 화면 글과 고정 값.
  * 원본: SYNK-appsscript/experiences/synk-ai-manual/src/copy.js (설계: ../설계.md)
- * 2026-11-30 유호님이 붙여 넣으신 인계문과 「웅 이대로 시작」. Fable 설계 검토(.tmp/검수/설계검토_AI매뉴얼웹북_20261130.md) 반영.
+ * 정한 까닭과 검토 기록은 설계.md에 있다.
  * 책 본문(지휘 스위치 열둘 · 점검표 넷 · 킷 안내)은 여기 두지 않는다. src/data/book.json에 있고 빌드가 쪽에 넣는다.
  */
 (function (root, factory) {
