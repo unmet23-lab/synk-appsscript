@@ -904,3 +904,13 @@ test('a Gemini family account with its own price keeps that price in the grouped
   const none = costRow(snap([shared]), st(), NOW).more.find(x => x[0] === 'row' && !x[5]);
   assert.equal(none[3], '가족 공유');
 });
+
+test('실제 구독 방의 모델별 토큰 줄은 복원 출력 범위를 표시하고 읽기 오류도 구분한다', () => {
+  const now = new Date(2026, 11, 1, 12).getTime();
+  const tokens = { ok: true, enabled: true, scannedAt: now, cells: [], error: 'UNCONFIRMED_LEGACY_USAGE',
+    legacyRanges: [['2026-11-15', 'claude-opus-5-5', 7, 12]] };
+  const text = data => tokRow(data, {}, now).more.flat().join(' ');
+  assert.match(text(tokens), /11월 15일 · Opus 5.5 · 출력 7~12토큰/);
+  assert.doesNotMatch(text(tokens), /끝까지 세지 못했습니다/);
+  assert.match(text({ ...tokens, error: 'SCAN_FAILED' }), /끝까지 세지 못했습니다/);
+});

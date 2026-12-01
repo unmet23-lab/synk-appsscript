@@ -148,7 +148,12 @@ function foot(state, view, now, busy) {
   // 실시간(11-16): 본체가 기록 폴더를 지켜보는 동안. 처음 세는 중에는 위 칸이 진행을 보이니 붙이지 않는다.
   const liveTag = state.live && state.scannedAt ? '<span class="mt-live"><i aria-hidden="true"></i>실시간</span>' : '';
   const since = state.since ? `기록 ${md(state.since, now)}부터` : '';
-  const warn = state.error && state.scannedAt ? '<span class="ms-warn-text">지난번에 끝까지 세지 못했어요</span>' : '';
+  const ranges = Array.isArray(state.legacyRanges) ? state.legacyRanges : [];
+  const legacyNote = ranges.length
+    ? '<details class="mt-soft"><summary>복원한 Claude 기록의 출력 범위 보기</summary><p>예전 기록에서 응답 번호가 사라져 같은 응답인지 확인할 수 없어요. 합계에는 확인 가능한 최솟값을 반영했어요.</p><ul>' +
+      ranges.map(([day, model, min, max]) => `<li>${esc(md(day, now))} · ${esc(modelLabel(model))} · 출력 ${Number(min).toLocaleString('ko-KR')}~${Number(max).toLocaleString('ko-KR')}토큰</li>`).join('') + '</ul></details>'
+    : '';
+  const warn = state.error && state.error !== 'UNCONFIRMED_LEGACY_USAGE' && state.scannedAt ? '<span class="ms-warn-text">지난번에 끝까지 세지 못했어요</span>' : '';
   const failed = state.failed > 0 && !state.scanning ? `읽지 못한 파일 ${Number(state.failed).toLocaleString('ko-KR')}개` : '';
   const off = view.offArmed
     ? `<div class="mt-off-confirm"><span>끄면 모은 숫자를 지워요. 다시 켜면 처음부터 다시 세어요.</span><button type="button" class="ms-button ms-button-small ms-button-danger" data-subs="tokens-off" data-id="off-confirm" ${busy ? 'disabled' : ''}>끄고 지우기</button><button type="button" class="ms-button ms-button-small" data-subs="tokens-off-cancel">그대로 두기</button></div>`
@@ -158,5 +163,5 @@ function foot(state, view, now, busy) {
   const scanBtn = state.scanning || !state.scannedAt ? '' : `<button type="button" class="ms-link" data-subs="tokens-scan" ${busy ? 'disabled' : ''}>다시 세기</button>`;
   const offBtn = `<button type="button" class="ms-link" data-subs="tokens-off" data-id="off-link" ${busy || view.offArmed ? 'disabled' : ''}>끄기</button>`;
   const parts = [esc(since), liveTag, esc(status), warn, esc(failed), scanBtn, offBtn].filter(Boolean);
-  return `<div class="mt-foot"><p class="mt-foot-line">${parts.join(' · ')}</p>${off}${notes(state)}</div>`;
+  return `<div class="mt-foot"><p class="mt-foot-line">${parts.join(' · ')}</p>${legacyNote}${off}${notes(state)}</div>`;
 }

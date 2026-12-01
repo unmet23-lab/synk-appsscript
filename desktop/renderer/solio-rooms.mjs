@@ -14,7 +14,7 @@
 // 줄의 watch가 참이면 화면이 그 줄을 열고 접을 때 알린다(모델별 토큰의 실시간, 계정 지우기 확인 묶음).
 import { ORDER, num, nameOf, planName, planKey, accountState, passesOf, passPlan, apiCreditPlan, apiCreditOf, apiCreditEndsAtBill, apiCredits, API_CREDIT_SERVICES, flowCreditOf, flowCredits, officialPrice, costOf, billList, nextMonthlyBill, monthSummary, summaryOn, shownAnnual, serviceGroups, isUsedUp, nextBill, pickUsageTips, restWeeks, DAY_MS } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa, joinNames, whenWords, korDate, benefitInfo } from './solio-today.mjs';
-import { TOKEN_RANGES, tokenSummary, tokenText } from './subscriptions-tokens.mjs';
+import { TOKEN_RANGES, modelLabel, tokenSummary, tokenText } from './subscriptions-tokens.mjs';
 import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, sessionRows, signInMethods } from './account-page.mjs';
 import { pcSettingsRow } from './pc-fit-model.mjs';
 
@@ -894,7 +894,14 @@ export function tokRow(tokens, st = {}, now = Date.now()) {
   else if (last) facts.push((dayStart(last) === dayStart(now) ? '' : md(last) + ' ') + hm(last) + '에 마지막으로 셌습니다.');
   if (tokens.live) facts.push('구독 방을 열어 두면 답이 끝날 때마다 숫자를 더합니다.');
   if (tokens.failed > 0 && !tokens.scanning) facts.push('읽지 못한 파일이 ' + fmt(tokens.failed) + '개 있습니다.');
-  if (tokens.error) facts.push('지난번에는 끝까지 세지 못했습니다.');
+  if (Array.isArray(tokens.legacyRanges) && tokens.legacyRanges.length) {
+    more.push(['say', '복원한 Claude 기록의 출력 범위']);
+    more.push(['note', '예전 기록에서 응답 번호가 사라져 같은 응답인지 확인할 수 없습니다. 합계에는 확인 가능한 최솟값을 반영했습니다.']);
+    for (const [day, model, min, max] of tokens.legacyRanges) {
+      more.push(['note', tokDay(day, now) + ' · ' + modelLabel(model) + ' · 출력 ' + fmt(min) + '~' + fmt(max) + '토큰']);
+    }
+  }
+  if (tokens.error && tokens.error !== 'UNCONFIRMED_LEGACY_USAGE') facts.push('지난번에는 끝까지 세지 못했습니다.');
   if (facts.length) more.push(['note', facts.join(' ')]);
   more.push(['acts', [['토큰 다시 세기', 'tok-scan', '', flags(tokens.scanning && 'off', off('tok-scan'))], offBtn]], live);
   return { ...base, mid, val, when, unread: !top, label: rowLabel(['모델별 토큰', TOK_SUB, mid, val && val + ' 토큰', when]), more };

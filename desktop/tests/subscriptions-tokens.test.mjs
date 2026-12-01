@@ -118,3 +118,14 @@ test('칸: 실시간으로 지켜보는 동안 바닥 줄에 「실시간」을 
   const first = tokensSection({ state: { ok: true, enabled: true, scanning: true, scannedAt: null, live: true, progress: { done: 3, total: 10 }, tools: {}, cells: [] }, now: NOW });
   assert.equal(first.includes('mt-live'), false);
 });
+
+test('복원한 모델별 출력의 확인 가능한 범위를 표시하고 동시 읽기 오류도 알린다', () => {
+  const state = { ok: true, enabled: true, scannedAt: NOW, cells: [], tools: {}, error: 'UNCONFIRMED_LEGACY_USAGE',
+    legacyRanges: [[day(0), 'claude-opus-5-5', 7, 12], [day(1), '<b>', 2, 4]] };
+  const html = tokensSection({ state, now: NOW });
+  assert.match(html, /복원한 Claude 기록의 출력 범위 보기/);
+  assert.match(html, /Opus 5.5 · 출력 7~12토큰/);
+  assert.match(html, /&lt;b&gt;/);
+  assert.doesNotMatch(html, /지난번에 끝까지 세지 못했어요/);
+  assert.match(tokensSection({ state: { ...state, error: 'SCAN_FAILED' }, now: NOW }), /지난번에 끝까지 세지 못했어요/);
+});

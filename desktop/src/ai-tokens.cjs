@@ -130,6 +130,7 @@ function claudeLine(line, st) {
       if (st.claimed) ci = st.claimed.add(h, use);
     }
     const entry = { id, t: use.t, model: use.model, ci, ...Object.fromEntries(CLAUDE_KEYS.map(k => [k, use[k]])) };
+    if (st.legacyCells?.[dayKey(use.t) + '|claude|' + use.model]) entry.legacyOverlap = true;
     st.seen.set(id, entry); st.recent.push(entry); if (st.recent.length > RECENT_IDS) st.recent.shift();
     return use;
   }
@@ -141,6 +142,7 @@ function claudeLine(line, st) {
   const more = { t: before.t, model: before.model, n: 0 };
   let grew = false;
   for (const k of CLAUDE_KEYS) { more[k] = Math.max(0, use[k] - before[k]); if (more[k]) { grew = true; before[k] = use[k]; } }
+  if (grew && st.legacyCells && !before.legacyOverlap) more.knownResponse = true;
   return grew ? more : null;
 }
 
@@ -332,7 +334,11 @@ async function readZstLines(file, onLine, stop) {
 }
 
 /* ---------- 칸 더하기 ---------- */
-const mergeAgg = (to, from) => { for (const [key, cell] of Object.entries(from || {})) { const t = to[key] || (to[key] = [0, 0, 0, 0, 0, 0]); for (let i = 0; i < 6; i++) t[i] += cell[i]; } return to; };
+function mergeCell(to, key, cell) {
+  const totals = to[key] || (to[key] = [0, 0, 0, 0, 0, 0]);
+  for (let i = 0; i < 6; i++) totals[i] += cell[i];
+}
+const mergeAgg = (to, from) => { for (const [key, cell] of Object.entries(from || {})) mergeCell(to, key, cell); return to; };
 // 파일 하나가 화면에 내는 칸들: Codex는 응답 기록(agg)과, 그 파일에 응답 기록이 처음 나오기 전까지의 token_count 사건(alt)을 함께 센다.
 // 옛 판으로 쓴 세션을 새 판으로 이어 쓰면 앞 응답은 사건으로만, 뒤 응답은 둘 다로 적힌다 — 뒤쪽 사건은 읽을 때 빼서 겹치지 않는다(검수 지적: 이어 쓴 앞 숫자가 빠졌다).
 const fileAggs = f => (f.service === 'gpt' ? [f.agg, f.alt] : [f.agg]).filter(Boolean);
@@ -352,13 +358,44 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
   // flushing: 목록의 파일을 읽는 중의 약속, liveAt: 실시간으로 마지막으로 더한 때.
   let tracker = null, liveUntil = 0, flushing = null, liveAt = null, saveTimer = null, enabling = Promise.resolve();
   const dirsNow = () => { try { return claudeDirs() || []; } catch { return []; } };
-  const empty = () => ({ enabled: false, scannedAt: null, enabledAt: null, files: {}, goneAgg: {}, tools: {}, failed: 0 });
+  const empty = () => ({ enabled: false, scannedAt: null, enabledAt: null, files: {}, goneAgg: {}, goneClaudeIds: {}, legacyClaudeCells: {}, goneUnconfirmed: {}, tools: {}, failed: 0 });
 
   function load() {
     if (data) return data;
     try {
       const o = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (o?.schemaVersion === SCHEMA && o.files && typeof o.files === 'object') data = { ...empty(), enabled: o.enabled === true, scannedAt: Number(o.scannedAt) || null, enabledAt: Number(o.enabledAt) || null, files: o.files, goneAgg: o.goneAgg || {}, tools: o.tools || {}, failed: Number(o.failed) || 0 };
+      if (o?.schemaVersion === SCHEMA && o.files && typeof o.files === 'object') {
+        // 이미 파일 정보가 지워진 구판에는 어떤 응답을 셌는지 알 근거가 없다.
+        // 원래 숫자를 보존하고, 같은 날짜·모델에서 새로 읽은 응답만 확인 대기로 둔다.
+        const legacyClaudeCells = { ...(o.legacyClaudeCells || {}) };
+        const goneClaudeIds = {};
+        const archive = o.goneClaudeIds;
+        const validArchive = archive && typeof archive === 'object' && !Array.isArray(archive);
+        let unknownThrough = '', lastIndexedDay = '';
+        if (validArchive) {
+          for (const [day, chunks] of Object.entries(archive)) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Array.isArray(chunks) || !chunks.length ||
+                !chunks.every(ids => typeof ids === 'string' && ids.length > 0 && ids.length % 4 === 0 &&
+                  Buffer.byteLength(ids, 'base64') % 8 === 0 && !/[^A-Za-z0-9+/=]/.test(ids))) {
+              const lastDay = /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '9999-12-31';
+              if (lastDay > unknownThrough) unknownThrough = lastDay;
+              continue;
+            }
+            goneClaudeIds[day] = chunks;
+            if (day > lastIndexedDay) lastIndexedDay = day;
+          }
+        }
+        for (const [cell, totals] of Object.entries(o.goneAgg || {})) {
+          if (!cell.slice(11).startsWith('claude|')) continue;
+          const day = cell.slice(0, 10);
+          const old = legacyClaudeCells[cell];
+          // 유효한 묶음은 그 마지막 날까지만 증거가 된다. 지문이 하나도 없으면 어떤 보관분도 대조할 수 없다.
+          if (!Array.isArray(old) && (old || day <= unknownThrough || day > lastIndexedDay)) {
+            legacyClaudeCells[cell] = totals.slice();
+          }
+        }
+        data = { ...empty(), enabled: o.enabled === true, scannedAt: Number(o.scannedAt) || null, enabledAt: Number(o.enabledAt) || null, files: o.files, goneAgg: o.goneAgg || {}, goneClaudeIds, legacyClaudeCells, goneUnconfirmed: o.goneUnconfirmed || {}, tools: o.tools || {}, failed: Number(o.failed) || 0 };
+      }
       // 옛 판(schema 1)의 숫자는 Codex를 덜 세고 Claude를 겹쳐 셌다 — 켠 상태만 잇고 처음부터 다시 센다.
       else if (o?.enabled === true) data = { ...empty(), enabled: true, enabledAt: Number(o.enabledAt) || null };
     } catch { /* 처음 */ }
@@ -381,15 +418,40 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     return saving;
   }
 
-  // 못 본 지 40일이 지난 파일은 숫자만 goneAgg에 합치고 항목을 지운다. 오래된 날(400일)은 버린다.
+  // 통계가 남은 응답의 숫자 지문으로, 복원된 사본을 두 번 세지 않는다.
+  function collectOwners(d) {
+    const owners = new Map();
+    for (const chunks of Object.values(d.goneClaudeIds)) {
+      for (const ids of chunks) for (const hash of unpackIds(ids)) owners.set(hash, null);
+    }
+    for (const [key, f] of Object.entries(d.files)) {
+      if (f.ids) for (const hash of unpackIds(f.ids)) owners.set(hash, key);
+    }
+    return owners;
+  }
+
   function prune(d, at) {
     const oldest = dayKey(at - KEEP_DAYS * DAY), goneBefore = dayKey(at - GONE_KEEP);
     let n = 0;
     for (const [key, f] of Object.entries(d.files)) {
-      if (f.gone && f.gone < goneBefore) { for (const agg of fileAggs(f)) mergeAgg(d.goneAgg, agg); delete d.files[key]; n++; continue; }
-      for (const agg of [f.agg, f.alt]) for (const k of Object.keys(agg || {})) if (k.slice(0, 10) < oldest) { delete agg[k]; n++; }
+      if (f.gone && f.gone < goneBefore) {
+        for (const agg of fileAggs(f)) mergeAgg(d.goneAgg, agg);
+        if (f.unconfirmed) mergeAgg(d.goneUnconfirmed, f.unconfirmed);
+        if (f.service === 'claude' && f.ids) {
+          const dates = [...Object.keys(f.agg || {}), ...Object.keys(f.unconfirmed || {})].map(cell => cell.slice(0, 10));
+          const latest = dates.reduce((last, day) => day > last ? day : last, '');
+          if (latest >= oldest) (d.goneClaudeIds[latest] ||= []).push(f.ids);
+        }
+        delete d.files[key];
+        n++;
+        continue;
+      }
+      for (const agg of [f.agg, f.alt, f.unconfirmed]) for (const k of Object.keys(agg || {})) if (k.slice(0, 10) < oldest) { delete agg[k]; n++; }
     }
-    for (const k of Object.keys(d.goneAgg)) if (k.slice(0, 10) < oldest) { delete d.goneAgg[k]; n++; }
+    for (const day of Object.keys(d.goneClaudeIds)) if (day < oldest) { delete d.goneClaudeIds[day]; n++; }
+    for (const bucket of [d.goneAgg, d.legacyClaudeCells, d.goneUnconfirmed]) {
+      for (const k of Object.keys(bucket)) if (k.slice(0, 10) < oldest) { delete bucket[k]; n++; }
+    }
     return n;
   }
 
@@ -398,7 +460,12 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     const { service, src, name, key } = job, mode = src.mode(name);
     const prev = d.files[key];
     const same = prev && prev.service === service && prev.size === stat.size && prev.mtime === stat.mtimeMs;
-    if (same) { prev.path = name; if (prev.gone) delete prev.gone; return false; }
+    if (same) {
+      const returned = !!prev.gone;
+      prev.path = name;
+      if (returned) delete prev.gone;
+      return returned;
+    }
     if (mode === 'whole') {
       const text = await fsp.readFile(name, 'utf8');
       const agg = {};
@@ -418,17 +485,34 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     const ownIds = src.ids && known ? unpackIds(prev.ids) : [];
     const recent = Array.isArray(f.st?.recent) ? f.st.recent.filter(r => r && typeof r.id === 'string').slice(-RECENT_IDS).map(({ ci, ...r }) => r) : [];
     const st = { recent, seen: new Map(), model: f.st?.model || null, total: Number.isFinite(f.st?.total) ? f.st.total : null, prev: f.st?.prev || null, rec: !!f.rec, owners: src.ids ? owners : null, claimed: src.ids ? claimed : null, file: key, mine: [] };
-    const add = {}, alt = {};
+    if (src.ids && Object.keys(d.legacyClaudeCells).length) {
+      st.legacyCells = d.legacyClaudeCells;
+      for (const entry of recent) {
+        if (typeof entry.legacyOverlap === 'boolean') continue;
+        const cell = dayKey(entry.t) + '|claude|' + entry.model;
+        // 구판에는 이 응답이 보류됐는지 표시하지 않았다. 같은 파일·날짜·모델에 보류가 있었다면 증가분도 확인 대기로 둔다.
+        entry.legacyOverlap = Boolean(f.unconfirmed?.[cell]);
+      }
+    }
+    const add = {}, alt = {}, confirmed = {};
     // Codex: 응답 기록(token_usage_record)이 한 번 나온 뒤의 token_count 사건은 같은 응답을 또 적은 것이라 세지 않는다
     // (새 판은 응답마다 기록을 먼저, 사건을 뒤에 적는다 — 11-15 이 PC 기록).
-    const onLine = line => { const use = src.parse(line, st); if (!use || !Number.isFinite(use.t)) return; if (use.alt && st.rec) return; addUse(use.alt ? alt : add, service, use); };
+    const onLine = line => { const use = src.parse(line, st); if (!use || !Number.isFinite(use.t)) return; if (use.alt && st.rec) return; addUse(use.knownResponse ? confirmed : use.alt ? alt : add, service, use); };
     let offset;
     const stop = () => stopping;
     try {
       if (mode === 'zst') { await readZstLines(name, onLine, stop); offset = stat.size; }
       else offset = await readLines(name, resume ? f.offset || 0 : 0, stat.size, onLine, stop);
     } catch (error) { for (const h of st.mine) if (owners.get(h) === key) owners.delete(h); throw error; }
+    if (service === 'claude') {
+      for (const [cell, values] of Object.entries(add)) {
+        if (!d.legacyClaudeCells[cell]) continue;
+        mergeAgg(f.unconfirmed || (f.unconfirmed = {}), { [cell]: values });
+        delete add[cell];
+      }
+    }
     mergeAgg(f.agg, add);
+    mergeAgg(f.agg, confirmed);
     if (Object.keys(alt).length) mergeAgg(f.alt || (f.alt = {}), alt);
     if (st.rec) f.rec = true;
     if (src.ids) f.ids = packIds([...ownIds, ...st.mine]);
@@ -464,8 +548,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     progress = { done: 0, total: jobs.length };
     onChange(publicState());
     // 응답 id 주인표는 세는 동안에만 메모리에 둔다(이 PC 55만 개쯤).
-    const owners = new Map(), claimed = claimStore();
-    for (const [key, f] of Object.entries(d.files)) if (f.ids) for (const h of unpackIds(f.ids)) owners.set(h, key);
+    const owners = collectOwners(d), claimed = claimStore();
     // 파일 여럿을 함께 읽는다. 조금씩 이어 쓴 기록 파일은 디스크에 조각나 있어, 한 파일씩 읽으면 디스크를 기다리는 시간이 대부분이었다(11-15 이 PC: CPU 16% · 초당 102MB, 6개씩 316MB).
     // 다 읽은 파일은 1분마다 저장해 둔다 — 첫 세기 중에 앱을 꺼도 다음에 그 파일들은 건너뛴다.
     let next = 0, changed = 0, failed = 0, lastTick = Date.now(), lastSave = Date.now();
@@ -617,7 +700,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     T.dirty.clear();
     flushing = (async () => {
       // 응답 id 주인표: 실시간을 켠 뒤 처음 읽을 때 저장 파일에서 한 번 만든다. 다 훑는 세기가 끝나면 그 회차의 표로 바뀐다.
-      if (!T.owners) { const owners = new Map(); for (const [key, f] of Object.entries(d.files)) if (f.ids) for (const h of unpackIds(f.ids)) owners.set(h, key); T.owners = owners; }
+      if (!T.owners) T.owners = collectOwners(d);
       const owners = T.owners, claimed = claimStore();
       let changed = 0;
       for (const job of jobs) {
@@ -646,14 +729,34 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
   }
 
   // 화면에 넘길 판: 최근 SHOW_DAYS일의 날짜 · 도구 · 모델 칸(파일을 가로질러 합친 것).
-  function cells(at = now()) {
-    const d = load(), from = dayKey(at - (SHOW_DAYS - 1) * DAY), merged = {};
-    const take = agg => { for (const [key, cell] of Object.entries(agg)) if (key.slice(0, 10) >= from) { const m = merged[key] || (merged[key] = [0, 0, 0, 0, 0, 0]); for (let i = 0; i < 6; i++) m[i] += cell[i]; } };
-    for (const f of Object.values(d.files)) for (const agg of fileAggs(f)) take(agg);
+  function usageSnapshot(d, at = now()) {
+    const from = dayKey(at - (SHOW_DAYS - 1) * DAY), merged = {}, pending = {}, ranges = [];
+    // 구판이 잃은 지문은 복구할 수 없다. 당시 합계와 복원분 중 큰 쪽까지는 둘이 전부 겹쳐도 확실하다.
+    // 확정된 현역 파일과 이후에 쌓인 보관분은 이 두 집합 밖이므로 범위의 양 끝에 그대로 더한다.
+    const take = agg => {
+      for (const [key, cell] of Object.entries(agg)) {
+        if (key.slice(0, 10) >= from || d.legacyClaudeCells[key]) mergeCell(merged, key, cell);
+      }
+    };
     take(d.goneAgg);
-    return Object.entries(merged).map(([key, cell]) => { const [day, service, ...rest] = key.split('|'); return [day, service, rest.join('|'), ...cell]; }).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : b[4] - a[4]));
+    mergeAgg(pending, d.goneUnconfirmed);
+    for (const f of Object.values(d.files)) {
+      for (const agg of fileAggs(f)) take(agg);
+      if (f.unconfirmed) mergeAgg(pending, f.unconfirmed);
+    }
+    for (const [key, candidate] of Object.entries(pending)) {
+      const archive = d.legacyClaudeCells[key], current = merged[key];
+      if (!archive || !current) continue;
+      const maximumOutput = current[1] + candidate[1];
+      for (let i = 0; i < current.length; i++) current[i] += Math.max(0, candidate[i] - archive[i]);
+      ranges.push([key.slice(0, 10), key.slice(18), current[1], maximumOutput]);
+    }
+    const rows = Object.entries(merged).filter(([key]) => key.slice(0, 10) >= from)
+      .map(([key, cell]) => { const [day, service, ...rest] = key.split('|'); return [day, service, rest.join('|'), ...cell]; })
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : b[4] - a[4]));
+    ranges.sort((a, b) => b[0].localeCompare(a[0]) || a[1].localeCompare(b[1]));
+    return { rows, ranges };
   }
-  // 도구마다 가장 이른 기록 날(화면이 「GPT 기록은 n일부터」를 도구마다 말한다).
   function sinceBy() {
     const d = load(), first = {};
     const take = agg => { for (const key of Object.keys(agg)) { const day = key.slice(0, 10), service = key.slice(11, key.indexOf('|', 11)); if (!first[service] || day < first[service]) first[service] = day; } };
@@ -666,10 +769,10 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
   function publicState() {
     const d = load(), order = { epoch, seq: ++stateSeq };
     if (!d.enabled) return { ok: true, enabled: false, ...order };
-    const by = sinceBy(), days = Object.values(by).sort();
+    const by = sinceBy(), days = Object.values(by).sort(), snapshot = usageSnapshot(d);
     // live: 화면이 실시간을 부탁했고 지켜보는 기록 폴더가 하나라도 있는지(폴더가 하나도 없으면 「실시간」이라 하지 않는다 — 검수 지적),
     // liveAt: 실시간으로 마지막으로 더한 때(화면의 「마지막으로 센 때」는 scannedAt과 이것 중 늦은 것).
-    return { ok: true, enabled: true, ...order, scanning: !!scanning || !!progress, progress: progress ? { ...progress } : null, scannedAt: d.scannedAt, enabledAt: d.enabledAt, live: isLive() && tracker?.watchers.size > 0, liveAt, since: days[0] || null, sinceBy: by, tools: { ...d.tools }, failed: d.failed || 0, error: lastError, fields: FIELDS, cells: cells() };
+    return { ok: true, enabled: true, ...order, scanning: !!scanning || !!progress, progress: progress ? { ...progress } : null, scannedAt: d.scannedAt, enabledAt: d.enabledAt, live: isLive() && tracker?.watchers.size > 0, liveAt, since: days[0] || null, sinceBy: by, tools: { ...d.tools }, failed: d.failed || 0, error: lastError || (snapshot.ranges.length ? 'UNCONFIRMED_LEGACY_USAGE' : null), ...(snapshot.ranges.length ? { legacyRanges: snapshot.ranges } : {}), fields: FIELDS, cells: snapshot.rows };
   }
 
   // 켜기 · 끄기는 차례로 한다 — 끄는 동안(읽던 파일을 그만 읽기를 기다리는 동안) 온 켜기가 끄기에 묻히지 않게(0.4.93 검수 B1).
@@ -717,7 +820,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     setEnabled,
     // 실시간 지켜보기: 화면이 열려 있는 동안 1분마다 live(true), 떠나면 live(false). 3분 동안 부탁이 없으면 저절로 멈춘다.
     live,
-    cells,
+    cells: at => usageSnapshot(load(), at).rows,
     dispose: () => { stopping = true; stopTracking(); liveUntil = 0; clearTimeout(saveTimer); saveTimer = null; },
   };
 }

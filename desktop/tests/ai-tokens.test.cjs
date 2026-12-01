@@ -448,3 +448,129 @@ test('일꾼 스레드: 켠 적이 없으면 띄우지 않고, 판에는 순서 
     assert.deepEqual(await u.state(), { ok: true, enabled: false, epoch: 0, seq: 0 });
   } finally { u.dispose(); fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test('복원된 Claude 사본은 40일 후 재시작해도 한 번만 세고 새 응답은 더한다', async () => {
+  for (const first of ['a.jsonl', 'b.jsonl']) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tokens-return-'));
+    const root = path.join(home, 'state'), dir = path.join(home, '.claude', 'projects', 'test');
+    fs.mkdirSync(dir, { recursive: true });
+    let now = T, usage;
+    const open = () => createTokenUsage({ home, root, env: {}, now: () => now });
+    const row = claudeRow({ id: 'shared', out: 5 }) + '\n';
+    const read = () => JSON.parse(fs.readFileSync(path.join(root, 'token-usage.json'), 'utf8'));
+    const output = () => [read().goneAgg, ...Object.values(read().files).map(f => f.agg)].flatMap(a => Object.values(a || {})).reduce((sum, cell) => sum + cell[1], 0);
+    try {
+      fs.writeFileSync(path.join(dir, first), row);
+      usage = open();
+      await usage.setEnabled(true); await usage.scan({ force: true });
+      fs.writeFileSync(path.join(dir, first === 'a.jsonl' ? 'b.jsonl' : 'a.jsonl'), row);
+      await usage.scan({ force: true });
+      fs.unlinkSync(path.join(dir, 'a.jsonl'));
+      await usage.scan({ force: true });
+      now += 41 * 864e5; await usage.scan({ force: true });
+      assert.equal(output(), 5);
+      assert.equal(Object.hasOwn(read().files, path.join(dir, 'a.jsonl')), false);
+      if (first === 'a.jsonl') {
+        assert.equal(Object.values(read().goneAgg)[0][1], 5);
+        assert.equal(Object.values(read().goneClaudeIds).flat().length, 1);
+      }
+      usage.dispose(); usage = open();
+      fs.writeFileSync(path.join(dir, 'restored.jsonl'), row + claudeRow({ id: 'new', out: 2, t: now }) + '\n');
+      await usage.scan({ force: true });
+      assert.equal(output(), 7);
+      now += 401 * 864e5; await usage.scan({ force: true });
+      assert.deepEqual(read().goneClaudeIds, {});
+      assert.equal(output(), 0);
+    } finally { usage?.dispose(); fs.rmSync(home, { recursive: true, force: true }); }
+  }
+});
+
+test('구판 또는 손상된 보존 지문에서 같은 날짜·모델의 복원분은 보류하고 다른 날의 응답은 센다', async () => {
+  for (const archive of ['absent', 'empty', 'both-empty', 'broken', 'earlier-damaged']) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tokens-legacy-'));
+    const root = path.join(home, 'state'), dir = path.join(home, '.claude', 'projects', 'demo');
+    const savedPath = path.join(root, 'token-usage.json'), open = () => createTokenUsage({ home, root, env: {}, now: () => T + 41 * 864e5 });
+    const cell = dayKey(T) + '|claude|claude-opus-5-5';
+    let usage;
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      usage = open(); await usage.setEnabled(true); await usage.scan({ force: true }); usage.dispose();
+      const legacy = JSON.parse(fs.readFileSync(savedPath, 'utf8'));
+      delete legacy.goneClaudeIds; delete legacy.legacyClaudeCells; delete legacy.goneUnconfirmed;
+      legacy.goneAgg[cell] = [3, 5, 1000, 50, 40, 1];
+      if (archive === 'empty' || archive === 'both-empty') legacy.goneClaudeIds = {};
+      if (archive === 'both-empty') legacy.legacyClaudeCells = {};
+      if (archive === 'earlier-damaged') legacy.goneClaudeIds = { [dayKey(T - 864e5)]: null };
+      if (archive === 'broken') legacy.goneClaudeIds = { [dayKey(T)]: null };
+      fs.writeFileSync(savedPath, JSON.stringify(legacy));
+      const f = path.join(dir, 'recovered.jsonl');
+      fs.writeFileSync(f, claudeRow({ id: 'restored', out: 5 }) + '\n' + claudeRow({ id: 'new', out: 7, t: T + 41 * 864e5 }) + '\n');
+      usage = open();
+      for (let turn = 0; turn < 2; turn++) {
+        const state = await usage.scan({ force: true }), got = JSON.parse(fs.readFileSync(savedPath, 'utf8'));
+        assert.equal(state.error, 'UNCONFIRMED_LEGACY_USAGE');
+        assert.equal(got.goneAgg[cell][1], 5); assert.equal(got.files[f].agg[cell], undefined);
+        assert.equal(got.files[f].unconfirmed[cell][1], 5);
+        assert.equal(state.cells[0][4], 7);
+        assert.deepEqual(state.legacyRanges, [[dayKey(T), 'claude-opus-5-5', 5, 10]]);
+        usage.dispose(); usage = open();
+      }
+    } finally { usage?.dispose(); fs.rmSync(home, { recursive: true, force: true }); }
+  }
+});
+
+test('구판 5와 복원 7에 이미 센 현역 응답 4를 더하면 11~16이고 다른 날과 모델은 모두 센다', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tokens-bounds-'));
+  const root = path.join(home, 'state'), dir = path.join(home, '.claude', 'projects', 'test');
+  const save = path.join(root, 'token-usage.json'), counted = path.join(dir, 'counted.jsonl'), found = path.join(dir, 'found.jsonl');
+  const day = dayKey(T), model = 'claude-opus-5-5', cell = day + '|claude|' + model;
+  const open = () => createTokenUsage({ home, root, env: {}, now: () => T + 864e5 });
+  const stored = () => JSON.parse(fs.readFileSync(save)), row = opts => claudeRow(opts) + '\n';
+  let usage;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(counted, row({ id: 'known', out: 3 }) + userRow('long'.repeat(800)) + '\n');
+    usage = open(); await usage.setEnabled(true); await usage.scan({ force: true }); usage.dispose();
+    const legacy = stored();
+    delete legacy.goneClaudeIds; delete legacy.legacyClaudeCells;
+    legacy.goneAgg[cell] = [0, 5, 0, 0, 0, 1]; fs.writeFileSync(save, JSON.stringify(legacy));
+    fs.writeFileSync(counted, row({ id: 'known', out: 4 }));
+    fs.writeFileSync(found, row({ id: 'ambiguous', out: 7 }) + row({ id: 'other-model', model: 'claude-haiku', out: 11 }) + row({ id: 'other-day', t: T + 864e5, out: 13 }));
+    for (let pass = 0; pass < 2; pass++) {
+      usage = open(); const state = await usage.scan({ force: true });
+      assert.deepEqual(state.legacyRanges, [[day, model, 11, 16]]);
+      const get = (date, name) => state.cells.find(r => r[0] === date && r[2] === name)?.[4];
+      assert.equal(get(day, model), 11); assert.equal(get(day, 'claude-haiku'), 11);
+      assert.equal(get(dayKey(T + 864e5), model), 13); assert.deepEqual(usage.cells(), state.cells);
+      assert.equal(stored().files[found].unconfirmed[cell][1], 7);
+      usage.dispose();
+    }
+  } finally { usage?.dispose(); fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('출처 표시가 없던 구판의 보류 응답 3이 4가 되면 보관한 5와 합쳐 5~9이다', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tokens-pending-stream-'));
+  const dir = path.join(home, '.claude', 'projects', 'test'), root = path.join(home, 'state');
+  const key = dayKey(T) + '|claude|claude-opus-5-5', save = path.join(root, 'token-usage.json');
+  const name = path.join(dir, 'rediscovered.jsonl'), row = out => claudeRow({ id: 'rediscovered', out }) + '\n';
+  const open = () => createTokenUsage({ home, root, env: {}, now: () => T });
+  const read = () => JSON.parse(fs.readFileSync(save));
+  let usage;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    usage = open(); await usage.setEnabled(true); await usage.scan({ force: true }); usage.dispose();
+    const old = read(); delete old.goneClaudeIds; delete old.legacyClaudeCells;
+    old.goneAgg[key] = [3, 5, 1000, 50, 40, 1]; fs.writeFileSync(save, JSON.stringify(old));
+    fs.writeFileSync(name, row(3));
+    usage = open(); await usage.scan({ force: true }); usage.dispose();
+    const previous = read(); assert.equal(previous.files[name].unconfirmed[key][1], 3);
+    delete previous.files[name].st.recent[0].legacyOverlap;
+    fs.writeFileSync(save, JSON.stringify(previous)); fs.appendFileSync(name, row(4));
+    for (let pass = 0; pass < 2; pass++) {
+      usage = open(); const state = await usage.scan({ force: true });
+      assert.deepEqual(state.legacyRanges, [[dayKey(T), 'claude-opus-5-5', 5, 9]]);
+      assert.equal(state.cells[0][4], 5); assert.equal(read().files[name].unconfirmed[key][1], 4);
+      usage.dispose();
+    }
+  } finally { usage?.dispose(); fs.rmSync(home, { recursive: true, force: true }); }
+});
