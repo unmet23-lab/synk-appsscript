@@ -117,6 +117,12 @@
 
 ## Gemini·agy
 
+### Antigravity 앱이 작업 폴더를 `\\C:\…`로 읽어 셸 명령을 하나도 못 돌린다 (2026-12-01 Claude)
+- 증상: Antigravity 앱의 Gemini 대화가 파일은 고쳤지만 `node --test`, `바로올리기.js`, 예약 정리를 「작업 폴더 경로 오류(`\\C:\…`)」로 돌리지 못했다. 그 대화가 남긴 계획서는 `~/.gemini/antigravity/brain/<대화 id>/workflow_diet_plan.md`에 있었다.
+- 원인: 앱의 프로젝트 설정 `~/.gemini/config/projects/491fefc9-….json`의 `folderUri`가 `file://C:/Users/…`로 슬래시가 둘뿐이었다. 그러면 `C:`가 서버 이름으로 읽혀 UNC 경로 `\\C:\…`가 된다. Node의 `fileURLToPath`는 이 주소도 너그럽게 풀어서 겉으로는 멀쩡해 보인다.
+- 고침: `file:///C:/Users/q1212/Documents/SYNK-appsscript`처럼 슬래시 셋으로 고치고 앱을 완전히 껐다 켠다. 고치기 전 파일은 같은 폴더에 `.bak-20261201`로 남겼다.
+- 다시 확인: 앱을 다시 연 뒤 Gemini 대화에서 `pwd`나 `node -v` 같은 짧은 명령이 돌면 된다. 프로젝트를 앱에서 새로 추가했다면 `grep -r "file://C:" ~/.gemini/config/projects`가 아무것도 찾지 않는지 본다.
+
 ### 예약 CLI에 원문 읽기 도구가 없는데 과거 원문으로 성공했다 (2026-11-14 GPT)
 - 증상: Workspace 회사 제작 가이드가 10-21 이후 늘지 않고 11월 회차는 같은 17개 안팎의 원본을 갱신했다. 회차는 complete였다.
 - 원인: agy의 시작 메시지에는 read_url_content가 있었지만 실제로 호출할 수 있는 도구는 아니었다. 1.4.0에서는 read_file에 URL을 보내서 경로 오류가 났다. 격리한 1.5.8에서도 unknown tool 오류가 났다. 모델은 옛 Doc를 대신 읽고 최신 확인 시각을 붙였다.
