@@ -1284,3 +1284,53 @@ body:has(.jb){background:#f2f3f5}
   .sd-obj.is-big svg{width:30px;height:30px}
   .sd-hero-k,.sd-hero-e{max-width:calc(100% - 80px)}
 }
+
+/* ── 정착 동행 3조각 「주간 안부」(care-ui.mjs, 2026-12-01) ──
+   1조각 「내 날짜」(.sd)의 검정 판 위에 둔다. 고르는 칸은 fieldset과 실제 라디오 입력이다. 고른 칸은 흰 판과 체크 표시로 알린다.
+   답에 따라 색을 바꾸지 않는다(「힘들어요」도 같은 색). 오류 글만 1조각의 .sd-err을 쓴다. */
+.cr-hero{min-height:0;padding-bottom:26px}
+.cr-hero .sd-hero-e{margin-top:34px!important}
+.cr-class{display:grid;gap:6px;margin:14px 4px 0;font:600 13.5px/1.5 var(--kr);color:var(--sd-dim)}
+.cr-sec{margin-top:22px;padding:18px 16px;border-radius:22px;background:var(--sd-panel)}
+.cr-sec .sd-h{margin:0 0 6px}
+.cr-row{margin:16px 0 0;padding:0;border:0;min-width:0}
+.cr-row legend{padding:0;margin:0 0 8px;font:650 15px/1.4 var(--kr);color:var(--sd-ink)}
+.cr-row legend small{font-size:13px;font-weight:500;color:var(--sd-dim)}
+.cr-opts{display:flex;flex-wrap:wrap;gap:8px}
+.cr-opt{position:relative;flex:1 1 auto}
+.cr-opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.cr-opt span{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:0 14px;border-radius:999px;background:var(--sd-panel-2);box-shadow:inset 0 0 0 1px var(--sd-line);font:600 14.5px/1.2 var(--kr);color:var(--sd-ink);text-align:center;white-space:nowrap}
+.cr-opt svg{display:none;width:16px;height:16px}
+.cr-opt input:checked+span{background:#fff;color:#0b0c0e;box-shadow:none}
+.cr-opt input:checked+span svg{display:block}
+.cr-opt input:focus-visible+span{outline:2px solid var(--sd-go);outline-offset:2px}
+.cr-opt input:disabled+span{opacity:.55}
+.cr-check{position:relative;display:flex;align-items:center;gap:10px;min-height:44px;margin:14px 0 0;font-size:14.5px;line-height:1.5;color:var(--sd-ink);cursor:pointer}
+.cr-check input{position:absolute;opacity:0;width:24px;height:24px;margin:0}
+.cr-check span:first-of-type{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:8px;box-shadow:inset 0 0 0 1.5px #5a6068;background:var(--sd-bg)}
+.cr-check span:first-of-type svg{display:none;width:16px;height:16px}
+.cr-check input:checked+span{background:#fff;color:#0b0c0e;box-shadow:none}
+.cr-check input:checked+span svg{display:block}
+.cr-check input:focus-visible+span{outline:2px solid var(--sd-go);outline-offset:2px}
+.cr-consent{display:grid;gap:12px;margin:14px 0 0}
+.cr-consent-row dt{font:650 14px/1.4 var(--kr);color:var(--sd-ink)}
+.cr-consent-row dd{margin:2px 0 0;font-size:14px;line-height:1.6;color:var(--sd-dim)}
+.cr a{color:var(--sd-ink);font-weight:650;text-decoration:none}
+.cr-why{color:var(--sd-dim)}
+.cr-said,.cr-past{display:grid;gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.cr-said li{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:14px;background:var(--sd-panel-2);font-size:14.5px}
+.cr-said li span{color:var(--sd-dim)}
+.cr-past li{display:grid;gap:2px;font-size:14px;line-height:1.5;color:var(--sd-dim)}
+.cr-past-w{font-weight:650;color:var(--sd-ink)}
+.cr-stop .sd-txt,.cr-stop .sd-clear{display:block;margin:6px 0 0;padding-left:0;padding-right:0}
+.cr-sos{margin-top:22px;padding:14px 16px;border-radius:22px;background:var(--sd-panel)}
+.cr-sos summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;font:650 15px/1.4 var(--kr);color:var(--sd-ink);cursor:pointer}
+.cr-sos summary::-webkit-details-marker{display:none}
+.cr-sos-ic svg{display:block;width:18px;height:18px;color:var(--sd-dim)}
+.cr-sos[open] .cr-sos-ic svg{transform:rotate(90deg)}
+.cr-sos-list{display:grid;gap:8px;margin:8px 0 0;padding:0;list-style:none}
+.cr-sos-list li{display:grid;gap:2px}
+.cr-sos-list a{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;color:var(--sd-ink)}
+.cr-sos-list b{font:700 17px/1 var(--font)}
+.cr-sos-list small{font-size:13px;line-height:1.5;color:var(--sd-dim)}
+@media (max-width:380px){.cr-opt{flex-basis:100%}}

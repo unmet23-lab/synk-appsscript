@@ -27,6 +27,7 @@ import * as interviewShape from './interview-shape.mjs';
 import * as freshness from './freshness.mjs';
 import { createAskController } from './ask-app.mjs';
 import { createSettleController } from './settle-app.mjs';
+import { createCareController } from './care-app.mjs';
 
 // The real app runs unchanged apart from its static ESM imports. This small DOM
 // provides only element parsing, selectors, live input values and event bubbling;
@@ -134,7 +135,7 @@ function fixture() {
   }, '2026-11-09T10:01:00.000Z');
 }
 
-async function boot(t, { translateServer = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null } = {}) {
+async function boot(t, { translateServer = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, classroom = null, remoteGoal = null } = {}) {
   const initial = raw ?? JSON.stringify(legacy ? fixture() : { ...createPathDocument('ko'), state: fixture() });
   const originalKey = legacy ? LEGACY_KEY : GUEST_KEY;
   const records = new Map([[originalKey, initial]]);
@@ -158,7 +159,7 @@ async function boot(t, { translateServer = null, failRead = false, failWrite = f
     return new Response(JSON.stringify({ version: 1 }), { headers: { 'content-type': 'application/json' } });
   };
   let session, sessionOptions, jobsFeed, providerSignOuts = 0, accountOptions, owner = 'qa-account', revision = 1;
-  let remote = { ...createPathDocument('ko'), state: fixture() };
+  let remote = { ...createPathDocument('ko'), state: remoteGoal ? stateModel.updateProfile(fixture(), { onboarded: true, primaryGoal: remoteGoal }, '2026-11-21T00:00:00.000Z') : fixture() };
   const requests = [];
   let statusOverride = null, useRemoteCalls = 0, confirmHook = null;
   const status = () => ({ configured: true, signedIn: true, accountId: owner, status: 'signed-in' });
@@ -196,6 +197,8 @@ async function boot(t, { translateServer = null, failRead = false, failWrite = f
     },
     signOut: async () => { providerSignOuts++; },
     requestTranslate: async body => { if (!translateServer) throw Object.assign(new Error('off'), { code: 'PATH_TRANSLATE_UNAVAILABLE' }); return translateServer(body, owner); },
+    // 정착 동행 3조각: 시험이 classroom을 주지 않으면 엔진에 그 함수가 없는 것처럼(입구가 없어야 한다) 둔다.
+    ...(classroom ? { requestClassroom: async (method, route, opts) => classroom(method, route, opts, owner) } : {}),
     requestWorkspace: async (method, path, body) => { if (!workspace?.handler) throw Object.assign(new Error('off'), { code: 'WORKSPACE_UNAVAILABLE' }); return workspace.handler(method, path, body, owner); },
     dispose() {},
   }) : undefined;
@@ -228,7 +231,7 @@ async function boot(t, { translateServer = null, failRead = false, failWrite = f
     validateTranslateReply: translateShape.validateTranslateReply, validateCheckReply: translateShape.validateCheckReply, draftRows: translateShape.draftRows,
     TRANSLATE_CONSENT_VERSION: translateShape.TRANSLATE_CONSENT_VERSION, crypto: globalThis.crypto,
     docCheckItems: docCheck.docCheckItems, docCheckRows: docCheck.docCheckRows, validateDocCheckRequest: docCheck.validateDocCheckRequest, validateDocCheckReply: docCheck.validateDocCheckReply, DOC_CHECK_CONSENT_VERSION: docCheck.DOC_CHECK_CONSENT_VERSION,
-    createAskController, createSettleController,
+    createAskController, createSettleController, createCareController,
     renderDocCheck: docCheckUi.renderDocCheck, dcCanSend: docCheckUi.dcCanSend, dcMarkKey: docCheckUi.dcMarkKey, DC_ERROR_TEXT: docCheckUi.DC_ERROR_TEXT, INTERVIEW_PROGRAMS: interviewShape.INTERVIEW_PROGRAMS, freshText: freshness.freshText,
     location: { assign: to => { visits.push(to); } },
     createPathSession: options => {
@@ -1647,4 +1650,45 @@ test('내 날짜의 주인: 같은 계정이면 남고, 손님 값은 이어받�
 
   const expired = await boot(t, { seed: settleSeed('qa-account'), clock: SETTLE_CLOCK });
   assert.equal(expired.record(SETTLE_KEY), undefined, '세션이 끝나 손님으로 돌아오면 앞 계정의 날짜를 지운다');
+});
+
+/* ── 정착 동행 3조각 「주간 안부」: 스위치가 꺼진 동안 학생에게 아무것도 보이지 않는다 ── */
+const careFault = (code, status) => Object.assign(new Error(code), { code, status });
+const careReply = (patch = {}) => ({ ok: true, week: '2026-11-30', textVersions: ['care-v1'], consentRevision: '0'.repeat(32), consent: { checkin: null, mind: null }, answer: null, history: [], ...patch });
+
+test('주간 안부: 엔진이 없거나 스위치 · 공유가 꺼졌거나 반이 없으면 오늘 화면에 안부 글이 하나도 없다', async t => {
+  const variants = [
+    null,
+    async (_m, route) => (route === 'classes' ? { ok: true, classes: [{ id: 'c1', name: '1반', role: 'learner' }] } : Promise.reject(careFault('CARE_UNAVAILABLE', 404))),
+    async (_m, route) => (route === 'classes' ? { ok: true, classes: [{ id: 'c1', name: '1반', role: 'learner' }] } : Promise.reject(careFault('CARE_NOT_SHARED', 403))),
+    async () => ({ ok: true, classes: [] }),
+    async () => Promise.reject(careFault('PRODUCT_FORBIDDEN', 403)),
+  ];
+  for (const classroom of variants) {
+    const app = await boot(t, { signedIn: true, remoteGoal: 'student', classroom, clock: SETTLE_CLOCK });
+    await settle();
+    assert.ok(app.root.querySelector('#sd-entry'), '「내 날짜」 입구는 그대로 있다');
+    assert.equal(app.root.querySelector('#cr-entry'), null);
+    assert.doesNotMatch(pageText(app), /주간 안부/);
+    assert.equal(app.session.status().signedIn, true, '중앙 수업의 거절은 로그인을 끊지 않는다');
+  }
+});
+
+test('주간 안부: 스위치가 켜지고 반에 든 학생에게만 입구가 생기고, 누르면 동의 화면이 열린다', async t => {
+  const calls = [];
+  const classroom = async (method, route, opts, owner) => { calls.push({ method, route, classId: opts?.classId, owner }); return route === 'classes' ? { ok: true, classes: [{ id: 'c1', name: '1반', role: 'learner' }] } : careReply(); };
+  const other = await boot(t, { signedIn: true, remoteGoal: 'job', classroom, clock: SETTLE_CLOCK });
+  await settle();
+  assert.equal(other.root.querySelector('#cr-entry'), null);
+  assert.equal(calls.length, 0, '다른 주 카드에서는 중앙을 부르지 않는다');
+  const app = await boot(t, { signedIn: true, remoteGoal: 'student', classroom, clock: SETTLE_CLOCK });
+  await settle();
+  const entry = app.root.querySelector('#cr-entry');
+  assert.ok(entry); assert.match(entry.textContent, /주간 안부를 시작해요/);
+  assert.deepEqual(calls.map((c) => [c.method, c.route, c.classId ?? null]), [['GET', 'classes', null], ['GET', 'care', 'c1']]);
+  app.click('careOpen'); await settle();
+  assert.equal(app.root.querySelector('h1').textContent, '주간 안부');
+  assert.match(pageText(app), /주간 안부를 시작할까요/);
+  assert.match(pageText(app), /나이를 고르면 시작할 수 있어요/);
+  assert.equal(app.root.querySelector('nav.tabs').querySelectorAll('button').find(b => b.getAttribute('data-page') === 'today').getAttribute('aria-current'), 'page');
 });

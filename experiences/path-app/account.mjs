@@ -648,6 +648,13 @@ export function createPathSession(options = {}) {
     if (!acc || typeof acc.requestWorkspace !== 'function') throw fault('WORKSPACE_UNSUPPORTED', '사람 연결을 쓸 수 없어요.');
     return acc.requestWorkspace(method, path, body);
   }
+  /** 중앙 수업(synk-classroom)의 반 목록과 「주간 안부」. route는 classes · care, 토큰은 계정 엔진 안에만 있다. 거절은 로그인을 끊지 않는다. */
+  async function classroom(method, route, options) {
+    if (disposed) throw fault('PATH_SESSION_DISPOSED', 'disposed');
+    const acc = account || await startAccount();
+    if (!acc || typeof acc.requestClassroom !== 'function') throw fault('CLASSROOM_UNSUPPORTED', '주간 안부를 쓸 수 없어요.');
+    return acc.requestClassroom(method, route, options);
+  }
   /** Workspace의 사람 연결 스위치. 로그인 없이 { open }만 묻는다. 못 받거나 꼴이 다르면 닫힌 것으로 본다. */
   async function workspaceStatus() {
     if (disposed || typeof fetcher !== 'function') return false;
@@ -665,7 +672,7 @@ export function createPathSession(options = {}) {
   return Object.freeze({
     document: () => clone(currentDoc()),
     status: snapshot,
-    init, signIn, signOut, updateState, saveJob, removeJob, importGuest, studyRequest, translate, workspace, workspaceStatus,
+    init, signIn, signOut, updateState, saveJob, removeJob, importGuest, studyRequest, translate, workspace, workspaceStatus, classroom,
     exportGuest, exportCurrent, confirmBackup, exportRemote, exportRecovery,
     retry, useRemote, chooseRecovery, clearGuest, dispose,
   });

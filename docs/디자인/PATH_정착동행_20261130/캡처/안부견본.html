@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>주간 안부 견본</title>
+<link rel="stylesheet" href="/experiences/path-app/styles.css">
+<style>body{margin:0;padding:12px;background:#fff}.harness{margin:0 auto 24px;max-width:600px}</style>
+</head>
+<body>
+<!-- 주간 안부(care-ui.mjs)를 상태별로 그린다. 로컬 미리 보기는 로그인할 수 없어 실제 앱 대신 같은 화면 함수와 같은 styles.css로 찍는다. 쓰기: 안부찍기.cjs -->
+<main id="harness" class="harness"></main>
+<script type="module">
+import { renderCare, renderCareEntry } from '/experiences/path-app/care-ui.mjs';
+const V = 'care-v1', REV = 'a'.repeat(32);
+const base = (patch = {}) => ({ classId: 'c1', week: '2026-11-30', textVersions: [V], consentRevision: REV, consent: { checkin: null, mind: null }, answer: null, history: [], ...patch });
+const yes = { checkin: { version: V, under18: false }, mind: { version: V, under18: false } };
+const hist = [{ week: '2026-11-23', study: 'mid', money: 'good', mind: 'hard' }, { week: '2026-11-16', study: 'good', money: 'mid', mind: null }];
+const STATES = {
+  entry: (lang) => `${renderCareEntry({ lang, phase: 'ready', care: base() })}${renderCareEntry({ lang, phase: 'ready', care: base({ consent: yes }) })}${renderCareEntry({ lang, phase: 'ready', care: base({ consent: yes, answer: { week: '2026-11-30', study: 'good', money: 'mid', mind: null, revision: 1 } }) })}`,
+  consent: (lang) => renderCare({ lang, phase: 'ready', classes: [{ id: 'c1', name: '울란바토르 1반' }], classId: 'c1', care: base(), ui: {} }),
+  consentTeen: (lang) => renderCare({ lang, phase: 'ready', classes: [], classId: 'c1', care: base(), ui: { age: 'teen', guardian: true, agree: true, mind: true } }),
+  pick: (lang) => renderCare({ lang, phase: 'ready', classes: [{ id: 'c1', name: '울란바토르 1반' }, { id: 'c2', name: '전주 2반' }], classId: 'c1', care: base({ consent: yes, history: hist }), ui: { pick: { study: 'hard', money: 'good' } } }),
+  sent: (lang) => renderCare({ lang, phase: 'ready', classes: [], classId: 'c1', care: base({ consent: yes, answer: { week: '2026-11-30', study: 'hard', money: 'mid', mind: 'hard', revision: 2 }, history: hist }), ui: { note: lang === 'en' ? 'This week’s check-in is sent.' : '이번 주 안부를 보냈어요.' } }),
+  stale: (lang) => renderCare({ lang, phase: 'ready', classes: [], classId: 'c1', care: base({ consent: { checkin: yes.checkin, mind: null }, answer: { week: '2026-11-30', study: 'good', money: 'good', mind: null, revision: 1 } }), ui: { edit: true, pick: { study: 'mid', money: 'hard' }, error: lang === 'en' ? 'It changed on another device. Please check and send again.' : '다른 기기에서 바뀌었어요. 확인하고 다시 보내 주세요.' } }),
+};
+const q = new URLSearchParams(location.search), lang = q.get('lang') === 'en' ? 'en' : 'ko';
+document.documentElement.lang = lang;
+document.getElementById("harness").innerHTML = (STATES[q.get('s')] || STATES.consent)(lang);
+const sos = document.getElementById('cr-sos'); if (sos && q.get('sos') === '1') sos.open = true;
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

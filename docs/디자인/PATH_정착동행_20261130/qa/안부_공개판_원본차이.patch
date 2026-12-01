@@ -1,0 +1,906 @@
+diff --git "a/공개본/experiences/path-app/account.mjs" "b/새 판/experiences/path-app/account.mjs"
+index 9bcfcb8d96..0bca08a60c 100644
+--- "a/공개본/experiences/path-app/account.mjs"
++++ "b/새 판/experiences/path-app/account.mjs"	
+@@ -636,10 +636,18 @@ export function createPathSession(options = {}) {
+     return acc.requestTranslate(body);
+   }
+ 
++  /** 중앙 수업(synk-classroom)의 반 목록과 「주간 안부」. route는 classes · care, 토큰은 계정 엔진 안에만 있다. 거절은 로그인을 끊지 않는다. */
++  async function classroom(method, route, options) {
++    if (disposed) throw fault('PATH_SESSION_DISPOSED', 'disposed');
++    const acc = account || await startAccount();
++    if (!acc || typeof acc.requestClassroom !== 'function') throw fault('CLASSROOM_UNSUPPORTED', '주간 안부를 쓸 수 없어요.');
++    return acc.requestClassroom(method, route, options);
++  }
++
+   return Object.freeze({
+     document: () => clone(currentDoc()),
+     status: snapshot,
+-    init, signIn, signOut, updateState, saveJob, removeJob, importGuest, studyRequest, translate,
++    init, signIn, signOut, updateState, saveJob, removeJob, importGuest, studyRequest, translate, classroom,
+     exportGuest, exportCurrent, confirmBackup, exportRemote, exportRecovery,
+     retry, useRemote, chooseRecovery, clearGuest, dispose,
+   });
+diff --git "a/공개본/experiences/path-app/app.mjs" "b/새 판/experiences/path-app/app.mjs"
+index e31b1513ee..ffb47cfa18 100644
+--- "a/공개본/experiences/path-app/app.mjs"
++++ "b/새 판/experiences/path-app/app.mjs"	
+@@ -19,6 +19,7 @@ import { renderDocCheck, dcCanSend, dcMarkKey, DC_ERROR_TEXT } from './doc-check
+ import { INTERVIEW_PROGRAMS } from './interview-shape.mjs';
+ import { freshText } from './freshness.mjs';
+ import { createSettleController } from './settle-app.mjs';
++import { createCareController } from './care-app.mjs';
+ import { renderUniv, renderUnivDetail, renderUnivCompare, renderCond, renderCondResult, renderStudyEntry, studyCountSay, condHint, STUDY_FILTERS, GRADE_MAX, FUNDS_MAX_MAN } from './study-ui.mjs';
+ 
+ void SCHEMA_VERSION; void STORAGE_KEY;
+@@ -401,7 +402,7 @@ function shell(main) {
+ ${nav ? `<nav class="tabs" aria-label="${t('navLabel')}">${tabs}</nav>` : ''}<div class="bar-right">${lang}${acct}</div></header>
+ ${main}${nav ? `<nav class="tabbar" aria-label="${t('navLabel')}">${bar}</nav>` : ''}</div>`;
+ }
+-function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (p === 'today' && (S.page === 'path' || S.page === 'settle')); }
++function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (p === 'today' && (S.page === 'path' || S.page === 'settle' || S.page === 'care')); }
+ 
+ // quiet = 첫 실행에서는 「로그인하지 않은 상태」 안내를 빼고(첫 화면을 카드에 양보), 오류 · 저장 실패 · 막힘만 보인다
+ function notices(quiet = false, noFlash = false) {
+@@ -475,7 +476,7 @@ ${pathHtml()}${upcomingHtml()}${newsHtml()}<div class="home-grid">${sec(t('offic
+   const off = g.id === 'job' && jobsFeed.snapshot().status === 'disabled' ? `<p class="off"><i aria-hidden="true"></i>${t('jobsOff')}</p>` : '';
+   return `<main class="home" id="main"><aside class="stage home-stage" aria-label="${t('myCard')}"><div class="rod" aria-hidden="true"></div>${hang(g.id, { kicker: t('myCard'), mode: 'next' })}<div class="home-cap"><span></span><button type="button" class="link" data-action="changeGoal">${t('changeCard')}</button></div></aside>
+ <div class="home-main">${notices()}<p class="eyebrow">${t('today')}</p><h1 class="title page-title" tabindex="-1"><span>${h1a}</span> <span class="title-2">${h1b}</span></h1>
+-${stamps(st, g.steps.map(pick))}${card}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() : ''}${pathHtml()}${upcomingHtml()}${newsHtml()}
++${stamps(st, g.steps.map(pick))}${card}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() + careCtl.cardHtml() : ''}${pathHtml()}${upcomingHtml()}${newsHtml()}
+ <div class="home-grid">${sec(t('homeOpps'), t('demoSub'), `<ul class="rows">${opps.map(oppRow).join('')}</ul>`)}${sec(t('official'), t('offSub'), officialList(g.id) + off)}</div></div></main>`;
+ }
+ 
+@@ -775,7 +776,7 @@ async function trRunCheck(tr) {
+   const n = tr.rows.filter((r) => r.verdict === 'differs' || r.verdict === 'unsure').length;
+   say(reply.compared ? accL(`견주기를 마쳤어요. 뜻이 달라 보이는 줄 ${n}곳.`, `Check finished. ${n} line(s) may differ in meaning.`) : accL('자동 대조를 하지 못했어요. 원문과 다시 옮긴 몽골어를 직접 견줘 보세요.', 'The automatic check did not run. Compare the original and the back-translation yourself.'));
+ }
+-const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, settle: () => settleCtl.page() };
++const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, settle: () => settleCtl.page(), care: () => careCtl.page() };
+ const LOCKED_ACTIONS = ['pickGoal', 'step2', 'toggle', 'finish', 'skip', 'prepareThis', 'confirm', 'body', 'loc', 'setLang', 'changeGoal', 'prepareJob', 'saveJob', 'removeJob'];
+ function render(focus = true) {
+   if (composingEl && root.contains(composingEl) && document.activeElement === composingEl) { deferredRender = true; deferredFocus = deferredFocus || focus; return; }
+@@ -784,6 +785,8 @@ function render(focus = true) {
+   syncStudyAccount();
+   settleCtl.sync();
+   if (S.page === 'settle' && !settleOn()) S.page = 'today';
++  careCtl.sync();
++  if (S.page === 'care' && (!settleOn() || !careCtl.open())) S.page = 'today';
+   if (!STUDY_ON && (S.page === 'univ' || UNIV_PAGES.includes(S.page))) S.page = 'today';
+   if (!CHANNEL_ON && (S.page === 'channels' || S.page === 'post')) S.page = 'today';
+   // 번역 초안: 계정이 바뀌었거나 로그아웃했으면 메모리의 원문과 초안을 지운다. 고른 서류가 없으면 내 길로.
+@@ -871,9 +874,15 @@ const settleCtl = createSettleController({
+     setTimeout(() => URL.revokeObjectURL(url), 30000);
+   }
+ });
++// 정착 동행 3조각 「주간 안부」(care-app.mjs): 로그인한 학생 가운데 중앙 반에 들고 안부가 열린 사람에게만 입구가 있다.
++// 스위치가 꺼졌거나 공유가 꺼졌거나 수업이 거절하면 아무것도 그리지 않는다. 저장소는 쓰지 않는다. 설계: docs/디자인/PATH_정착동행_20261130/안부_설계.md
++const careCtl = createCareController({
++  root, session, render, go, say, lang: () => state.lang, confirm: (m) => confirm(m), now: () => Date.now(),
++  eligible: () => settleOn() && studySettled,
++});
+ // 탭으로 돌아왔을 때 서울 날짜가 바뀌었으면 남은 날을 다시 센다(뒤로 가기로 되살아난 화면도 같다).
+ try {
+-  const settleAgain = () => { if (!document.hidden && settleCtl.dayChanged()) render(false); };
++  const settleAgain = () => { if (!document.hidden && (settleCtl.dayChanged() | careCtl.weekChanged())) render(false); };
+   document.addEventListener?.('visibilitychange', settleAgain); globalThis.addEventListener?.('pageshow', settleAgain);
+ } catch { /* 시험 환경 */ }
+ 
+@@ -1178,6 +1187,7 @@ const ACT = {
+   reset() { return ACT.clearGuest(); }
+ };
+ for (const [k, f] of Object.entries(settleCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('settle action name clash: ' + k); ACT[k] = f; }
++for (const [k, f] of Object.entries(careCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('care action name clash: ' + k); ACT[k] = f; }
+ 
+ function sayStudyCount() {
+   say(studyCountSay(studyView()));
+@@ -1459,6 +1469,7 @@ root.addEventListener('input', (e) => {
+ root.addEventListener('change', (e) => {
+   const a = e.target.dataset.action;
+   if (settleCtl.change(e.target)) return;
++  if (careCtl.change(e.target)) return;
+   if (a === 'loc') { if (session.status().canEdit) S.draft.location = e.target.value; }
+   else if (a === 'jobBoard') { S.jobBoard = e.target.value || 'all'; S.jobPage = 0; render(false); root.querySelector('[data-action="jobBoard"]')?.focus(); }
+   else if (a === 'savedJobs') { S.onlySaved = !!e.target.checked; S.jobPage = 0; render(false); root.querySelector('[data-action="savedJobs"]')?.focus(); }
+diff --git "a/새 판/experiences/path-app/care-app.mjs" "b/새 판/experiences/path-app/care-app.mjs"
+new file mode 100644
+index 0000000000..dd5cf0287b
+--- /dev/null
++++ "b/새 판/experiences/path-app/care-app.mjs"	
+@@ -0,0 +1,310 @@
++// PATH 정착 동행 3조각 「주간 안부」의 조정자. 1조각 「내 날짜」(settle-app.mjs)와 같은 꼴: app.mjs가 동작 이름 · 쪽 · 입구 카드를 받아 붙인다.
++// 중앙 synk-classroom을 session.classroom()으로만 부른다. 저장소에는 아무것도 두지 않고, 고르던 칸만 메모리에 둔다.
++// 계정이 바뀌거나 로그아웃하면 메모리를 비운다. 늦게 온 응답은 차례 번호와 주인으로 버린다(설계 검토 P2-11).
++// 안부는 반마다 따로다(중앙 답 12-01): 처음 읽을 때는 안부가 열린 첫 반을 고르고, 반을 바꿔도 쪽은 닫지 않는다.
++import { readClasses, readCare, knowsText, consentCurrent, consentBody, withdrawBody, checkinBody, checkinLanded, consentLanded, careErrorKind } from './care-shape.mjs';
++import { renderCare, renderCareEntry } from './care-ui.mjs';
++import { seoulDay, weekStart } from './settle-shape.mjs';
++
++/** 반 하나만 닫힌 경우(그 반의 공유가 꺼짐). 스위치 꺼짐이나 수업 거절은 기능 전체를 숨긴다. */
++const CLASS_CLOSED = new Set(['CARE_NOT_SHARED']);
++
++/**
++ * @param d { root, session, render(focus), go(page), say(text), lang(), confirm(text), now(), eligible() }
++ *   session.status(): { signedIn, accountId } · session.classroom(method, route, { classId, body })
++ *   eligible(): 주 카드가 「한국에서 유학 중」인가. 아니면 중앙을 부르지 않는다.
++ */
++export function createCareController(d) {
++  const q = (sel) => d.root.querySelector(sel);
++  const focus = (...ids) => { for (const id of ids) { const el = id && q('#' + id); if (el && !el.disabled) { el.focus(); return; } } };
++  const L = (ko, en) => (d.lang() === 'en' ? en : ko);
++  const freshUi = () => ({ pick: {}, edit: false, sending: false, error: null, note: null, retry: false, age: null, guardian: false, agree: false, mind: false, mindStart: false, guardianNeeded: false });
++  // phase: idle · loading · ready · closed(고른 반만 안 열림) · error(읽기 실패) · hidden(기능 전체를 숨김)
++  let owner = null, phase = 'idle', classes = [], classId = null, care = null, seq = 0, ui = freshUi(), lastBody = null, hidden = false, opened = false;
++  // readWeek: 마지막으로 잘 읽었을 때 기기가 센 서울 주. 다시 읽을지는 중앙의 week가 아니라 이것과 견준다(기기 시계가 어긋나도 한 번만 다시 읽는다, 검수 F1).
++  // lastOpen: 마지막으로 열렸던 반과 그 안부. 안 열린 반을 본 뒤 오늘로 가도 입구를 남기고, 들어오면 그 반으로 돌아간다(검수 F2).
++  // retryAt: 읽기 실패 뒤 다시 읽어도 되는 때(ms). 그 전에는 sync가 다시 부르지 않는다(검수 F3).
++  let readWeek = null, lastOpen = null, retryAt = 0;
++  const RETRY_MS = 60000;
++
++  const me = () => { const s = d.session.status(); return s.signedIn && s.accountId ? s.accountId : null; };
++  const thisWeek = () => weekStart(seoulDay(new Date(d.now())));
++  const reset = () => { seq++; phase = 'idle'; classes = []; classId = null; care = null; ui = freshUi(); lastBody = null; hidden = false; opened = false; readWeek = null; lastOpen = null; retryAt = 0; };
++  /** 쪽을 열어 둘 수 있는가: 한 번이라도 안부가 열린 반을 읽었고 숨기지 않았다. 반을 바꾸는 동안에도 열어 둔다. */
++  const isOpen = () => opened && !hidden;
++  const ready = () => phase === 'ready' && !!care;
++  const view = () => ({ lang: d.lang(), phase, classes, classId, care, ui: { ...ui } });
++  /** 이 요청을 시작한 주인과 차례가 지금도 같은가. 다르면 응답을 버린다. */
++  const still = (ticket) => ticket.seq === seq && ticket.owner === me();
++  const ticket = () => ({ seq: ++seq, owner: me() });
++  const notOpenYet = () => L('이 반은 아직 안부가 열리지 않았어요. 담당 선생님과 반 공유를 켜면 열려요.', 'Check-ins are not open for this class yet. They open when class sharing is turned on with your teacher.');
++
++  function hide() { phase = 'hidden'; hidden = true; opened = false; care = null; ui = freshUi(); lastOpen = null; }
++  /** 고른 반만 안 열렸다(반이 둘 이상일 때): 쪽은 열어 두고 알린다. */
++  function closeClass() { care = null; phase = 'closed'; ui = { ...freshUi(), note: notOpenYet() }; lastBody = null; }
++  const manyClasses = () => opened && classes.length > 1;
++  /** 잘 읽은 안부를 적는다. 보내는 중이던 요청이 버려졌어도 단추가 「보내는 중」에 갇히지 않게 푼다(검수 F4). */
++  function accept(next, id) { care = next; classId = id; phase = 'ready'; opened = true; readWeek = thisWeek(); lastOpen = { classId: id, care: next }; retryAt = 0; ui = { ...ui, sending: false }; }
++
++  /** 한 반의 안부를 읽는다. 'stale'(버림) · 'closed'(그 반만 안 열림) · 안부 꼴. 글 판을 모르면 기능 전체를 숨기도록 던진다. */
++  async function readClass(t, id) {
++    let data;
++    try { data = await d.session.classroom('GET', 'care', { classId: id }); }
++    catch (err) { if (!still(t)) return 'stale'; if (CLASS_CLOSED.has(err?.code)) return 'closed'; throw err; }
++    if (!still(t)) return 'stale';
++    const next = readCare(data, id);
++    if (!next || !knowsText(next)) throw Object.assign(new Error('text'), { code: 'CARE_UNAVAILABLE' });
++    return next;
++  }
++
++  /**
++   * 반 목록과 안부를 읽는다. 처음에는 안부가 열린 첫 반을 고른다. 열린 반이 하나도 없거나, 스위치가 꺼졌거나, 수업이 거절하면 숨기고
++   * 그 계정의 탭 수명 동안 다시 부르지 않는다. 반을 바꾼 뒤(switching)에는 그 반만 읽고, 안 열렸으면 쪽을 닫지 않고 알린다.
++   */
++  async function load({ keepPick = false, switching = false } = {}) {
++    const t = ticket();
++    if (!t.owner || !d.eligible()) { phase = 'idle'; return; }
++    if (!ready()) phase = 'loading';
++    try {
++      const list = readClasses(await d.session.classroom('GET', 'classes'));
++      if (!still(t)) return;
++      if (!list || !list.length) { hide(); d.render(false); return; }
++      classes = list;
++      const order = classes.some((c) => c.id === classId) && (switching || opened) ? [classId] : classes.map((c) => c.id);
++      let next = 'closed';
++      for (const id of order) {
++        next = await readClass(t, id);
++        if (next === 'stale') return;
++        if (next !== 'closed') { classId = id; break; }
++      }
++      if (next === 'closed') {
++        if (!opened) { hide(); d.render(false); return; }
++        closeClass();
++        d.render(false); if (switching) { focus('cr-class'); d.say(ui.note); }
++        return;
++      }
++      accept(next, classId);
++      if (!keepPick) ui.pick = {};
++      d.render(false);
++      if (switching) focus('cr-class');
++    } catch (err) {
++      if (!still(t)) return;
++      if (careErrorKind(err) === 'hide') { hide(); d.render(false); return; }
++      retryAt = d.now() + RETRY_MS;
++      ui = { ...ui, sending: false };
++      // 앞서 읽은 안부가 있으면 그대로 보이며 알린다(주가 바뀌어 다시 읽다 실패해도 입구와 쪽이 남는다).
++      if (care) { phase = 'ready'; ui.error = L('지금은 안부를 다시 읽지 못했어요. 잠시 뒤 다시 해 주세요.', 'Could not refresh your check-in. Please try again shortly.'); }
++      else phase = 'error';
++      d.render(false);
++      if (switching) focus('cr-class');
++    }
++  }
++
++  /** 다시 읽어 저장된 상태로 바꾼다(409 · 주 바뀜 · 응답을 못 받은 뒤). 고르던 칸은 keepPick이면 남긴다. 'stale' · null(숨김) · 안부 꼴. */
++  async function reread(t, keepPick) {
++    let next;
++    try { next = await readClass(t, classId); }
++    catch (err) { if (careErrorKind(err) === 'hide') { hide(); return null; } throw err; }
++    if (next === 'stale') return 'stale';
++    if (next === 'closed') { if (manyClasses()) { closeClass(); return 'closed'; } hide(); return null; }
++    accept(next, classId);
++    if (!keepPick) ui.pick = {};
++    return next;
++  }
++
++  async function post(body, { kind }) {
++    if (ui.sending || !care) return;
++    const t = ticket();
++    ui = { ...ui, sending: true, error: null, note: null };
++    d.render(false);
++    try {
++      const data = await d.session.classroom('POST', 'care', { classId, body });
++      if (!still(t)) return;
++      const next = readCare(data, classId);
++      if (!next) throw Object.assign(new Error('response'), { code: 'INVALID_RESPONSE' });
++      accept(next, classId); lastBody = null;
++      done(kind);
++    } catch (err) {
++      if (!still(t)) return;
++      await failed(err, body, kind, t);
++    }
++  }
++
++  function done(kind) {
++    ui = { ...freshUi(), note: kind === 'checkin' ? L('이번 주 안부를 보냈어요.', 'This week’s check-in is sent.') : kind === 'withdraw' ? L('그만했어요. 그 기록을 지웠어요.', 'Stopped. Those records are deleted.') : L('동의했어요.', 'Agreed.') };
++    d.render(false); d.say(ui.note);
++    focus(kind === 'checkin' ? 'cr-edit' : 'cr-week-h', 'cr-consent-h', 'cr-title');
++  }
++
++  const gone = () => { d.go('today'); d.say(L('지금은 안부를 보낼 수 없어요.', 'Check-ins are not available right now.')); };
++  /** 한 반만 닫혔으면(반이 둘 이상) 쪽에 남아 알리고 반 고르기로 초점을 준다(검수 F7). */
++  const showClosed = () => { d.render(false); d.say(ui.note); focus('cr-class', 'cr-title'); };
++
++  async function failed(err, body, kind, t) {
++    const k = careErrorKind(err);
++    ui = { ...ui, sending: false };
++    if (err?.code === 'CARE_NOT_SHARED' && manyClasses()) { closeClass(); showClosed(); return; }
++    if (k === 'hide') { hide(); gone(); return; }
++    try {
++      if (k === 'stale') {
++        // 다른 기기에서 바뀌었거나, 앞서 응답을 못 받은 쓰기가 이미 저장됐다: 다시 읽어 저장됐는지 본다.
++        const fresh = await reread(t, true);
++        if (fresh === 'stale') return;
++        if (fresh === 'closed') { showClosed(); return; }
++        if (!fresh) { gone(); return; }
++        const landed = body.action === 'checkin' ? checkinLanded(body, fresh) : consentLanded(body, fresh);
++        if (landed) { lastBody = null; done(kind); return; }
++        if (!consentCurrent(fresh.consent.mind)) { const { mind: _m, ...rest } = ui.pick; ui.pick = rest; }
++        // 안부였으면 고치기 상태를 남겨 고르던 칸과 이 알림이 함께 보이게 한다.
++        if (body.action === 'checkin') ui = { ...ui, edit: true };
++        ui.error = L('다른 기기에서 바뀌었어요. 확인하고 다시 보내 주세요.', 'It changed on another device. Please check and send again.');
++      } else if (k === 'retry') {
++        lastBody = body;
++        ui = { ...ui, retry: body.action === 'checkin', error: L('보내지 못했어요. 연결을 확인하고 다시 보내 주세요.', 'Could not send. Check your connection and send again.') };
++      } else if (k === 'week') {
++        const fresh = await reread(t, false);
++        if (fresh === 'stale') return;
++        if (fresh === 'closed') { showClosed(); return; }
++        if (!fresh) { gone(); return; }
++        ui = { ...ui, edit: false, note: L('새 주가 시작됐어요. 이번 주 안부를 골라 주세요.', 'A new week has started. Please choose for this week.') };
++      } else if (k === 'consent') {
++        const fresh = await reread(t, false);
++        if (fresh === 'stale') return;
++        if (fresh === 'closed') { showClosed(); return; }
++        if (!fresh) { gone(); return; }
++        ui = { ...freshUi(), note: L('동의가 바뀌어 다시 동의가 필요해요.', 'Your consent changed, so please agree again.') };
++      } else if (k === 'guardian') {
++        ui = { ...ui, guardianNeeded: true, error: L('예전에 만 18세 미만으로 동의했어요. 보호자와 함께 다시 동의해 주세요.', 'You agreed as under 18 before. Please agree again with a guardian.') };
++      } else {
++        ui = { ...ui, error: L('보내지 못했어요. 앱을 새로 고친 뒤 다시 해 주세요.', 'Could not send. Please reload the app and try again.') };
++      }
++    } catch (again) {
++      if (!still(t)) return;
++      if (careErrorKind(again) === 'hide') { hide(); gone(); return; }
++      lastBody = body;
++      ui = { ...ui, retry: body.action === 'checkin', error: L('보내지 못했어요. 연결을 확인하고 다시 보내 주세요.', 'Could not send. Check your connection and send again.') };
++    }
++    d.render(false);
++    if (ui.error) d.say(ui.error); else if (ui.note) d.say(ui.note);
++    focus('cr-error', 'cr-send', 'cr-consent-go', 'cr-title');
++  }
++
++  const samePick = (body, pick) => !!body && body.study === pick.study && body.money === pick.money && (body.mind ?? null) === (pick.mind ?? null);
++
++  /**
++   * 응답을 못 받은 안부를 다시 보낸다: 먼저 읽어, 이미 저장됐고 그사이 고른 칸도 그대로면 보냈어요로 바꾼다.
++   * 저장되지 않았거나 칸을 고쳤으면 읽은 판으로 새 몸을 만들어 보낸다(설계 검토 P2-10, 검수 A2).
++   */
++  async function resend() {
++    if (ui.sending || !care || !lastBody) return;
++    const t = ticket(), body = lastBody;
++    ui = { ...ui, sending: true, error: null };
++    d.render(false);
++    try {
++      const fresh = await reread(t, true);
++      if (fresh === 'stale') return;
++      if (fresh === 'closed') { showClosed(); return; }
++      if (!fresh) { gone(); return; }
++      ui = { ...ui, sending: false };
++      if (checkinLanded(body, fresh) && samePick(body, ui.pick)) { lastBody = null; done('checkin'); return; }
++      let next;
++      try { next = checkinBody({ pick: ui.pick, care: fresh, lang: d.lang() }); } catch { lastBody = null; ui = { ...ui, retry: false }; d.render(false); return; }
++      lastBody = null; ui = { ...ui, retry: false };
++      await post(next, { kind: 'checkin' });
++    } catch (err) {
++      if (!still(t)) return;
++      ui = { ...ui, sending: false };
++      if (careErrorKind(err) === 'hide') { hide(); gone(); return; }
++      ui = { ...ui, retry: true, error: L('보내지 못했어요. 연결을 확인하고 다시 보내 주세요.', 'Could not send. Check your connection and send again.') };
++      d.render(false); d.say(ui.error); focus('cr-send');
++    }
++  }
++
++  const actions = {
++    careOpen() {
++      if (!isOpen()) return;
++      // 안 열린 반이나 읽기 실패에 머물러 있었으면 마지막으로 열렸던 반으로 돌아간다(검수 F2).
++      if (!ready() && lastOpen) { classId = lastOpen.classId; care = lastOpen.care; phase = 'ready'; }
++      if (!ready()) return;
++      ui = { ...freshUi() }; d.go('care'); void load({ keepPick: true });
++    },
++    /** 읽기에 실패한 쪽에서 다시 읽는다(검수 F3). */
++    careReload() { if (!isOpen() || phase === 'loading') return; phase = care ? 'ready' : 'loading'; ui = { ...ui, error: null }; retryAt = 0; d.render(false); void load({ keepPick: true, switching: true }); },
++    careSend() {
++      if (!ready()) return;
++      if (ui.retry && lastBody) { void resend(); return; }
++      let body;
++      try { body = checkinBody({ pick: ui.pick, care, lang: d.lang() }); } catch { return; }
++      lastBody = null; void post(body, { kind: 'checkin' });
++    },
++    careEdit() {
++      if (!ready() || !care.answer) return;
++      ui = { ...ui, edit: true, note: null, error: null, pick: { study: care.answer.study, money: care.answer.money, ...(care.answer.mind ? { mind: care.answer.mind } : {}) } };
++      d.render(false); focus(`cr-study-${care.answer.study}`);
++    },
++    careEditCancel() { ui = { ...ui, edit: false, pick: {}, error: null, retry: false }; lastBody = null; d.render(false); focus('cr-edit'); },
++    /** 몸과 마음 칸을 비운다(비워 보낼 수 있다). */
++    careMindClear() { const { mind: _m, ...rest } = ui.pick; ui = { ...ui, pick: rest }; d.render(false); focus('cr-mind-good'); },
++    careConsent() {
++      if (!ready()) return;
++      const startMind = consentCurrent(care.consent.checkin);
++      let body;
++      try {
++        body = consentBody({ scopes: startMind ? ['mind'] : ['checkin', ...(ui.mind ? ['mind'] : [])], age: ui.age, guardian: ui.guardian, care });
++        if (ui.guardianNeeded && !body.guardianAck) throw new RangeError('guardian');
++      } catch { return; }
++      void post(body, { kind: 'consent' });
++    },
++    careMindStart() { if (!ready()) return; ui = { ...freshUi(), mindStart: true }; d.render(false); focus('cr-consent-h'); },
++    careMindCancel() { ui = { ...freshUi() }; d.render(false); focus('cr-mind-start', 'cr-title'); },
++    careStop(el) {
++      if (!ready()) return;
++      const scope = el?.dataset?.scope === 'mind' ? 'mind' : 'checkin';
++      const text = scope === 'mind' ? L('몸과 마음 안부를 그만할까요? 그 답을 바로 지워요.', 'Stop body and mind check-ins? Those answers are deleted right away.')
++        : L('주간 안부를 그만할까요? 지금까지의 안부를 바로 지우고, 다시 하려면 처음부터 동의해요.', 'Stop weekly check-ins? All your check-ins are deleted right away, and you agree again to restart.');
++      if (!d.confirm(text)) return;
++      void post(withdrawBody({ scopes: [scope], care }), { kind: 'withdraw' });
++    },
++  };
++
++  /** 라디오 · 체크 · 반 고르기. 처리했으면 true. */
++  function change(el) {
++    const a = el?.dataset?.action;
++    if (!a || !a.startsWith('care')) return false;
++    if (a === 'carePick' && ['study', 'money', 'mind'].includes(el.dataset.row) && ['good', 'mid', 'hard'].includes(el.value)) { ui.pick = { ...ui.pick, [el.dataset.row]: el.value }; ui.error = null; d.render(false); focus(el.id); return true; }
++    if (a === 'careAge' && ['adult', 'teen', 'under14'].includes(el.value)) { ui.age = el.value; if (el.value !== 'teen' && !ui.guardianNeeded) ui.guardian = false; d.render(false); focus(el.id); return true; }
++    if (a === 'careGuardian') { ui.guardian = el.checked === true; d.render(false); focus(el.id); return true; }
++    if (a === 'careAgree') { ui.agree = el.checked === true; d.render(false); focus(el.id); return true; }
++    if (a === 'careMindOn') { ui.mind = el.checked === true; d.render(false); focus(el.id); return true; }
++    if (a === 'careClass' && classes.some((c) => c.id === el.value) && el.value !== classId) {
++      classId = el.value; care = null; ui = freshUi(); lastBody = null; phase = 'loading';
++      d.render(false); focus('cr-class'); void load({ switching: true }); return true;
++    }
++    return true;
++  }
++
++  /** 서울의 주가 바뀌어 다시 읽어야 하는가(탭으로 돌아왔을 때만 다시 그리려고 쓴다). */
++  const weekChanged = () => ready() && readWeek !== null && readWeek !== thisWeek();
++
++  /**
++   * 그릴 때마다 부른다. 계정이 바뀌면 메모리를 비우고, 다룰 수 있게 되면 한 번 읽는다. 주가 바뀌었으면 다시 읽는다.
++   */
++  function sync() {
++    const now = me();
++    if (now !== owner) { owner = now; reset(); }
++    if (!now || !d.eligible()) { if (phase !== 'idle') reset(); return; }
++    if (hidden) return;
++    if (phase === 'idle') { void load(); return; }
++    // 읽기 실패 뒤에는 정한 시간이 지나야 다시 읽는다(그릴 때마다 두드리지 않는다).
++    if (phase === 'error' && !care && d.now() >= retryAt) { phase = 'loading'; void load(); return; }
++    if (weekChanged()) { readWeek = thisWeek(); void load(); }
++  }
++
++  return {
++    actions, change, sync, weekChanged,
++    open: isOpen,
++    page: () => renderCare(view()),
++    cardHtml: () => (ready() ? renderCareEntry(view()) : isOpen() && lastOpen ? renderCareEntry({ ...view(), phase: 'ready', classId: lastOpen.classId, care: lastOpen.care }) : ''),
++    clear: reset,
++  };
++}
+diff --git "a/새 판/experiences/path-app/care-shape.mjs" "b/새 판/experiences/path-app/care-shape.mjs"
+new file mode 100644
+index 0000000000..d047f56f2b
+--- /dev/null
++++ "b/새 판/experiences/path-app/care-shape.mjs"	
+@@ -0,0 +1,140 @@
++// PATH 정착 동행 3조각 「주간 안부」의 꼴. 중앙 synk-classroom의 응답을 거르고, 보낼 몸을 만들고, 오류를 화면의 갈래로 나눈다.
++// 화면 · 저장소 · 네트워크를 건드리지 않는 순수 함수만 둔다. 약속은 v1.4(SYNK-talk docs/SYNK_CLASSROOM.md 「밀착 관리 — 주간 안부」),
++// 설계는 docs/디자인/PATH_정착동행_20261130/안부_설계.md다.
++
++/** 앱이 아는 동의 글 판. 공개 뒤 글이 바뀌면 판 이름을 올린다. 중앙의 textVersions에 이 판이 없으면 입구를 내지 않는다. */
++export const CARE_TEXT_VERSION = 'care-v1';
++/** 세 칸의 값. 저장 값은 화면 언어와 상관없이 이 셋이다. */
++export const CARE_VALUES = Object.freeze(['good', 'mid', 'hard']);
++/** 세 줄. mind(몸과 마음)는 그 동의가 있을 때만 보낸다. */
++export const CARE_ROWS = Object.freeze(['study', 'money', 'mind']);
++export const HISTORY_MAX = 8;
++export const CLASS_ID = /^[A-Za-z0-9_-]{1,64}$/;
++const REVISION = /^[0-9a-f]{32}$/;
++const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
++const isDay = (s) => {
++  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
++  const [y, m, d] = s.split('-').map(Number), t = new Date(Date.UTC(y, m - 1, d));
++  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
++};
++const isMonday = (s) => isDay(s) && new Date(`${s}T00:00:00Z`).getUTCDay() === 1;
++const value = (v) => (CARE_VALUES.includes(v) ? v : null);
++const cleanName = (s) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : '');
++
++/** GET /api/classes에서 내가 학생인 반만 고른다. 깨진 줄은 버린다. */
++export function readClasses(data) {
++  if (!isObj(data) || data.ok !== true || !Array.isArray(data.classes)) return null;
++  const seen = new Set(), out = [];
++  for (const row of data.classes) {
++    if (!isObj(row) || row.role !== 'learner' || typeof row.id !== 'string' || !CLASS_ID.test(row.id) || seen.has(row.id)) continue;
++    seen.add(row.id); out.push({ id: row.id, name: cleanName(row.name) });
++    if (out.length >= 20) break;
++  }
++  return out;
++}
++
++function readConsent(v) {
++  if (!isObj(v) || typeof v.version !== 'string' || !v.version || v.version.length > 40) return null;
++  return { version: v.version, under18: v.under18 === true };
++}
++
++/**
++ * GET · POST /api/learner/care의 응답을 앱이 쓰는 꼴로 거른다. 꼭 있어야 할 칸(week · consentRevision · textVersions)이 틀리면 null이다.
++ * 모르는 칸은 버리고, 값이 틀린 칸은 null로 본다. 지난 답은 이번 주를 빼고 최근 먼저 8개까지다.
++ */
++export function readCare(data, classId) {
++  if (!isObj(data) || data.ok !== true || typeof classId !== 'string' || !CLASS_ID.test(classId)) return null;
++  if (!isMonday(data.week) || typeof data.consentRevision !== 'string' || !REVISION.test(data.consentRevision) || !Array.isArray(data.textVersions)) return null;
++  const textVersions = data.textVersions.filter((x) => typeof x === 'string' && x.length <= 40).slice(0, 10);
++  const consent = isObj(data.consent) ? data.consent : {};
++  const checkin = readConsent(consent.checkin);
++  const mind = checkin ? readConsent(consent.mind) : null;
++  let answer = null;
++  const a = data.answer;
++  if (isObj(a) && a.week === data.week && value(a.study) && value(a.money) && Number.isSafeInteger(a.revision) && a.revision >= 1) {
++    answer = { week: a.week, study: a.study, money: a.money, mind: mind ? value(a.mind) : null, revision: a.revision };
++  }
++  const history = (Array.isArray(data.history) ? data.history : [])
++    .filter((h) => isObj(h) && isMonday(h.week) && h.week < data.week && value(h.study) && value(h.money))
++    .map((h) => ({ week: h.week, study: h.study, money: h.money, mind: value(h.mind) }))
++    .sort((x, y) => (x.week < y.week ? 1 : x.week > y.week ? -1 : 0))
++    .filter((h, i, list) => i === 0 || list[i - 1].week !== h.week)
++    .slice(0, HISTORY_MAX);
++  return { classId, week: data.week, textVersions, consentRevision: data.consentRevision, consent: { checkin, mind }, answer, history };
++}
++
++/** 이 앱이 아는 글 판을 중앙이 받는가. 받지 않으면 입구를 내지 않는다. */
++export const knowsText = (care) => !!care && care.textVersions.includes(CARE_TEXT_VERSION);
++/** 지금 동의가 이 앱의 글 판인가. 다른 판(옛 판)이면 다시 동의받는다. */
++export const consentCurrent = (c) => !!c && c.version === CARE_TEXT_VERSION;
++
++/** 나이 갈래. 14세 미만은 받지 않는다(다른 PATH 동의와 같다). 14~17세는 보호자 확인이 있어야 한다. */
++export const AGES = Object.freeze(['adult', 'teen', 'under14']);
++
++/**
++ * 동의 몸. scopes는 checkin · mind 가운데(mind는 checkin과 함께이거나 그 뒤에만). 14세 미만이거나 14~17세인데 보호자 확인이 없으면 던진다.
++ * 한 번 18세 미만으로 동의한 계정(위에서 읽은 under18)은 다음 동의에도 보호자 확인을 보낸다.
++ */
++export function consentBody({ scopes, age, guardian = false, care }) {
++  if (!care || !Array.isArray(scopes) || !scopes.length) throw new RangeError('scopes');
++  const set = [...new Set(scopes)];
++  if (set.some((s) => s !== 'checkin' && s !== 'mind')) throw new RangeError('scopes');
++  if (set.includes('mind') && !set.includes('checkin') && !consentCurrent(care.consent.checkin)) throw new RangeError('scopes');
++  if (!AGES.includes(age) || age === 'under14') throw new RangeError('age');
++  const wasMinor = !!(care.consent.checkin?.under18 || care.consent.mind?.under18);
++  const under18 = age === 'teen';
++  if ((under18 || wasMinor) && guardian !== true) throw new RangeError('guardian');
++  return { action: 'consent', scopes: set.sort((x, y) => CARE_ROWS.indexOf(x) - CARE_ROWS.indexOf(y)), textVersion: CARE_TEXT_VERSION, under18, guardianAck: under18 || wasMinor ? true : guardian === true, consentRevision: care.consentRevision };
++}
++
++/** 거두기 몸. checkin을 거두면 mind도 함께 거둔다(중앙이 한다). */
++export function withdrawBody({ scopes, care }) {
++  if (!care || !Array.isArray(scopes) || !scopes.length || scopes.some((s) => s !== 'checkin' && s !== 'mind')) throw new RangeError('scopes');
++  return { action: 'withdraw', scopes: [...new Set(scopes)], consentRevision: care.consentRevision };
++}
++
++/**
++ * 안부 몸. 주는 읽은 값을 그대로 보낸다(앱이 세지 않는다). 몸과 마음은 그 동의가 있을 때만 보내고, 없으면 null이다.
++ * 수업 · 생활비는 둘 다 골라야 한다. 몸과 마음은 동의했어도 비워 보낼 수 있다.
++ */
++export function checkinBody({ pick, care, lang }) {
++  if (!care || !consentCurrent(care.consent.checkin)) throw new RangeError('consent');
++  if (!isObj(pick) || !value(pick.study) || !value(pick.money)) throw new RangeError('pick');
++  const mind = consentCurrent(care.consent.mind) ? value(pick.mind) : null;
++  return { action: 'checkin', week: care.week, study: pick.study, money: pick.money, mind, lang: lang === 'en' ? 'en' : 'ko', consentRevision: care.consentRevision, baseRevision: care.answer ? care.answer.revision : 0 };
++}
++
++/**
++ * 응답을 못 받은 안부가 실제로 저장됐는지: 다시 읽은 이번 주 답의 칸이 보낸 것과 같고, 판이 읽은 판보다 하나 높을 때만 그렇게 본다.
++ */
++export function checkinLanded(body, fresh) {
++  const a = fresh?.answer;
++  return !!(a && body && a.week === body.week && a.study === body.study && a.money === body.money && (a.mind ?? null) === (body.mind ?? null) && a.revision === body.baseRevision + 1);
++}
++
++/** 응답을 못 받은 동의 · 거두기가 실제로 됐는지: 다시 읽은 동의가 바라던 모양인가. */
++export function consentLanded(body, fresh) {
++  if (!body || !fresh) return false;
++  const c = fresh.consent;
++  if (body.action === 'consent') return body.scopes.every((s) => consentCurrent(c[s]));
++  if (body.action === 'withdraw') return body.scopes.every((s) => c[s] === null) && (!body.scopes.includes('checkin') || c.mind === null);
++  return false;
++}
++
++/**
++ * 오류를 화면의 갈래로 나눈다.
++ * hide: 입구를 숨긴다(스위치 꺼짐 · 공유 꺼짐 · 수업 거절 · 다른 계정). 탭 수명 동안 다시 부르지 않는다.
++ * stale: 다른 기기에서 바뀌었다 — 다시 읽는다. consent: 동의가 없다 — 동의 화면으로. guardian: 보호자 확인이 있어야 한다.
++ * week: 주가 바뀌었다 — 다시 읽고 고른 칸을 지운다. invalid: 앱이 틀린 몸을 보냈다. retry: 연결 · 서버 사정 — 다시 시도할 수 있다.
++ */
++export function careErrorKind(error) {
++  const code = typeof error?.code === 'string' ? error.code : '', status = Number(error?.status) || 0;
++  if (['CARE_UNAVAILABLE', 'CARE_NOT_SHARED', 'CLASSROOM_AUTH', 'PRODUCT_FORBIDDEN', 'OAUTH_CLIENT_UNREGISTERED', 'AUTH_REQUIRED', 'AUTH_SESSION_MISSING', 'SESSION_REVOKED', 'ACCOUNT_CHANGED', 'CLASSROOM_UNSUPPORTED', 'PATH_SESSION_DISPOSED'].includes(code)) return 'hide';
++  if (code === 'CONSENT_STALE' || code === 'CHECKIN_STALE') return 'stale';
++  if (code === 'CONSENT_REQUIRED') return 'consent';
++  if (code === 'GUARDIAN_REQUIRED') return 'guardian';
++  if (code === 'WEEK_CLOSED') return 'week';
++  if (code === 'INVALID_CARE' || code === 'INVALID_REQUEST') return 'invalid';
++  if (status === 401 || status === 403 || status === 404) return 'hide';
++  return 'retry';
++}
+diff --git "a/새 판/experiences/path-app/care-ui.mjs" "b/새 판/experiences/path-app/care-ui.mjs"
+new file mode 100644
+index 0000000000..ef62d844be
+--- /dev/null
++++ "b/새 판/experiences/path-app/care-ui.mjs"	
+@@ -0,0 +1,157 @@
++// PATH 정착 동행 3조각 「주간 안부」의 화면 글. 상태를 받아 HTML 글을 내는 순수 함수만 둔다.
++// 결: 1조각 「내 날짜」의 검정 판(.sd)과 같은 무대에 .cr 덩어리. 고르는 칸은 fieldset과 실제 라디오 입력이다.
++// 학생의 답을 판정하지 않는다: 「힘들어요」를 골라도 색이나 말이 바뀌지 않고, 늘 같은 글을 둔다.
++// 화면 글은 한국어와 영어다. 몽골어는 저장소 몽골어 검문을 지난 뒤에만 넣는다(안부_설계.md 「내보내는 조건」).
++import { CARE_VALUES, consentCurrent } from './care-shape.mjs';
++import { CONTACTS, EMERGENCY_CHECKED } from './emergency.mjs';
++
++const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
++const svg = (p) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${p}</svg>`;
++const BACK = svg('<path d="M12.5 4.5 7 10l5.5 5.5"/>');
++const GO = svg('<path d="M7.5 4.5 13 10l-5.5 5.5"/>');
++const ON = svg('<path d="m5 10.4 3.2 3.1L15 6.6"/>');
++const HEART = svg('<path d="M10 16s-5.5-3.3-5.5-7.2A3 3 0 0 1 10 7a3 3 0 0 1 5.5 1.8C15.5 12.7 10 16 10 16Z"/>');
++export const PRIVACY_URL = 'https://synk.im/privacy/#synk-id';
++
++const ROW_LABEL = Object.freeze({ study: ['수업', 'Classes'], money: ['생활비', 'Living costs'], mind: ['몸과 마음', 'Body and mind'] });
++const VALUE_LABEL = Object.freeze({ good: ['괜찮아요', 'Doing fine'], mid: ['그저 그래요', 'So-so'], hard: ['힘들어요', 'Having a hard time'] });
++/** 답과 상관없이 늘 같은 글(설계 검토 P1-4). */
++const SEEN = ['담당 선생님이 보고 필요하면 연락해요. 바로 보지는 않아요. 급하면 아래 긴급 연락처를 보세요.', 'Your teacher reads this and gets in touch if needed. It is not read right away. If it is urgent, see the emergency numbers below.'];
++
++/** 동의 글 care-v1(유호님 승인 전 초안). 항목: [머리 ko, en, 글 ko, en] */
++export const CARE_CONSENT_ITEMS = Object.freeze([
++  ['저장하는 것', 'What is saved', '한 주에 한 번 고른 수업 · 생활비의 상태(괜찮아요 · 그저 그래요 · 힘들어요)와 답한 화면 언어, 동의한 시각이에요. 몸과 마음은 따로 동의할 때만 저장해요.', 'Once a week, the state you choose for classes and living costs (doing fine, so-so, having a hard time), the screen language, and when you agreed. Body and mind is saved only if you agree to it separately.'],
++  ['쓰는 곳', 'What it is for', '담당 선생님이 내 상태를 보고 필요하면 먼저 연락하는 데 써요. 성적이나 비자 심사에 쓰지 않아요.', 'So your teacher can see how you are and reach out first if needed. It is not used for grades or visa decisions.'],
++  ['보는 사람', 'Who sees it', '내가 든 반에 배정된 SYNK 직원(담당 멘토, 그 지점 원장, 대표)만 봐요. 다른 반 직원, 대학, 부모님은 보지 않아요. 답하지 않은 주는 「답 없음」으로 보여요.', 'Only SYNK staff assigned to your class (your mentor, the branch director and the CEO). Staff of other classes, universities and parents do not see it. Weeks you skip show as “no answer”.'],
++  ['저장하는 곳', 'Where it is stored', 'SYNK 계정 데이터베이스(Supabase, Inc.)의 싱가포르 서버예요. 정보가 몽골 밖으로 옮겨져요.', 'Servers in Singapore for the SYNK account database (Supabase, Inc.). Your information leaves Mongolia.'],
++  ['보관', 'How long', '26주가 지난 답은 지워요. 그만하거나, 반 공유나 계정의 학습 동의를 끄거나, 반을 옮기거나, 계정을 지우면 바로 지워요. 만 18세 미만으로 동의한 표시는 계정을 지울 때까지 남아요.', 'Answers older than 26 weeks are deleted. They are deleted right away if you stop, turn off class sharing or learning consent on your account, change class, or delete your account. The under-18 mark stays until you delete your account.'],
++  ['거부', 'Saying no', '하지 않아도 돼요. 하지 않아도 수업과 앱은 그대로 써요. 언제든 이 쪽 아래에서 그만할 수 있어요.', 'You do not have to. Classes and the app work the same either way. You can stop at any time at the bottom of this page.'],
++]);
++
++const L = (v) => (ko, en) => (v.lang === 'en' ? en : ko);
++const pair = (v, p) => (v.lang === 'en' ? p[1] : p[0]);
++/** 'YYYY-MM-DD' → 「12월 7일」(앞자리 0 없이). */
++const monthDay = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}월 ${d}일`; };
++const errLine = (ui) => (ui.error ? `<p class="sd-err" id="cr-error" role="alert" tabindex="-1">${esc(ui.error)}</p>` : '');
++
++function head(v) {
++  const t = L(v);
++  return `<button type="button" class="sd-back" id="cr-back" data-action="nav" data-page="today">${BACK}${t('오늘', 'Today')}</button>
++<h1 class="sd-title page-title" id="cr-title" tabindex="-1">${t('주간 안부', 'Weekly check-in')}</h1>`;
++}
++
++function classPick(v) {
++  if (!Array.isArray(v.classes) || v.classes.length < 2) return '';
++  const t = L(v);
++  return `<label class="cr-class"><span>${t('반', 'Class')}</span><select id="cr-class" class="sd-in" data-action="careClass">${v.classes.map((c) => `<option value="${esc(c.id)}"${c.id === v.classId ? ' selected' : ''}>${esc(c.name || c.id)}</option>`).join('')}</select></label>
++<p class="sd-fine">${t('안부는 반마다 따로예요. 그 반의 선생님만 봐요.', 'Check-ins are separate for each class. Only that class’s staff see them.')}</p>`;
++}
++
++function emergency(v) {
++  const t = L(v), kr = CONTACTS.filter((c) => c.country === 'KR');
++  const rows = kr.map((c) => `<li><a href="tel:${esc(c.number)}"><b>${esc(c.number)}</b> ${esc(v.lang === 'en' ? c.label.en : c.label.ko)}</a><small>${esc(v.lang === 'en' ? c.what.en : c.what.ko)}</small></li>`).join('');
++  return `<details class="cr-sos" id="cr-sos" data-fold="cr-sos"><summary><span>${t('지금 도움이 필요하면', 'If you need help now')}</span><span class="cr-sos-ic" aria-hidden="true">${GO}</span></summary>
++<p class="sd-fine">${t('한국의 긴급 연락처예요. 누르면 전화를 걸어요.', 'Emergency numbers in Korea. Tap to call.')}</p>
++<ul class="cr-sos-list">${rows}</ul>
++<p class="sd-fine">${t(`번호는 ${EMERGENCY_CHECKED}에 공식 안내에서 확인했어요.`, `Numbers checked against official sources on ${EMERGENCY_CHECKED}.`)}</p></details>`;
++}
++
++function consentForm(v) {
++  const t = L(v), care = v.care, ui = v.ui || {};
++  const wasMinor = !!(care.consent.checkin?.under18 || care.consent.mind?.under18);
++  const startMind = consentCurrent(care.consent.checkin); // 안부는 하고 있고 몸과 마음만 켠다
++  const age = ui.age || null, needGuardian = age === 'teen' || ((wasMinor || ui.guardianNeeded === true) && age !== 'under14');
++  const ready = age && age !== 'under14' && (!needGuardian || ui.guardian === true) && ui.agree === true && !ui.sending;
++  const why = !age ? t('나이를 고르면 시작할 수 있어요.', 'Choose your age to start.')
++    : age === 'under14' ? t('만 14세 미만은 주간 안부를 쓸 수 없어요.', 'Weekly check-ins are not available under 14.')
++      : needGuardian && ui.guardian !== true ? t('보호자 확인을 누르면 시작할 수 있어요.', 'Tick the guardian check to start.')
++        : ui.agree !== true ? t('동의 칸을 누르면 시작할 수 있어요.', 'Tick the consent box to start.') : '';
++  const items = CARE_CONSENT_ITEMS.map(([hk, he, tk, te]) => `<div class="cr-consent-row"><dt>${esc(t(hk, he))}</dt><dd>${esc(t(tk, te))}</dd></div>`).join('');
++  const ageOpt = (id, ko, en) => `<label class="cr-opt"><input type="radio" name="cr-age" id="cr-age-${id}" value="${id}" data-action="careAge"${age === id ? ' checked' : ''}><span>${ON}${esc(t(ko, en))}</span></label>`;
++  const box = (id, action, checked, ko, en) => `<label class="cr-check"><input type="checkbox" id="${id}" data-action="${action}"${checked ? ' checked' : ''}><span>${ON}</span><span>${esc(t(ko, en))}</span></label>`;
++  const guardianNote = wasMinor ? `<p class="sd-fine">${t('예전에 만 18세 미만으로 동의했어요. 계정을 지울 때까지 보호자와 함께 동의해야 해요.', 'You agreed as under 18 before. Until you delete your account, a guardian must agree with you.')}</p>` : '';
++  return `<section class="cr-sec" aria-labelledby="cr-consent-h">
++<h2 class="sd-h" id="cr-consent-h" tabindex="-1">${startMind ? t('몸과 마음 안부도 할까요?', 'Add body and mind?') : t('주간 안부를 시작할까요?', 'Start weekly check-ins?')}</h2>
++<p class="sd-fine">${startMind ? t('수업과 생활비에 더해 몸과 마음이 어떤지도 세 칸 가운데 하나로 골라요. 이 칸은 따로 동의할 때만 저장해요.', 'Besides classes and living costs, also pick one of three for body and mind. This is saved only with separate consent.') : t('한 주에 한 번, 수업과 생활비가 어떤지 세 칸 가운데 하나를 골라요. 담당 선생님이 봐요.', 'Once a week, pick one of three for how classes and living costs are going. Your teacher sees it.')}</p>
++<dl class="cr-consent">${items}</dl>
++<p class="sd-fine"><a href="${PRIVACY_URL}" target="_blank" rel="noopener noreferrer">${t('개인정보처리방침', 'Privacy policy')}<span class="sr-only"> (${t('새 탭에서 열림', 'opens in new tab')})</span></a> · ${t('문의: 담당 선생님 또는 hello@synk.im', 'Questions: your teacher or hello@synk.im')}</p>
++<fieldset class="cr-row"><legend>${t('나이', 'Age')}</legend><div class="cr-opts">${ageOpt('adult', '만 18세 이상', '18 or older')}${ageOpt('teen', '만 14~17세', '14 to 17')}${ageOpt('under14', '만 14세 미만', 'Under 14')}</div></fieldset>
++${guardianNote}
++${needGuardian ? box('cr-guardian', 'careGuardian', ui.guardian === true, '보호자가 이 내용을 함께 읽고 동의했어요', 'A parent or guardian read this with me and agreed') : ''}
++${startMind ? '' : box('cr-mind-on', 'careMindOn', ui.mind === true, '몸과 마음 안부도 해요(따로 동의, 안 해도 돼요)', 'Also check in on body and mind (separate consent, optional)')}
++${box('cr-agree', 'careAgree', ui.agree === true, '위 내용을 읽고 동의해요', 'I have read the above and agree')}
++${errLine(ui)}${ui.note ? `<p class="sd-fine" role="status">${esc(ui.note)}</p>` : ''}
++${why ? `<p class="sd-fine cr-why" id="cr-why">${esc(why)}</p>` : ''}
++<div class="sd-hero-act"><button type="button" class="sd-go" id="cr-consent-go" data-action="careConsent"${why ? ' aria-describedby="cr-why"' : ''}${ready ? '' : ' disabled aria-disabled="true"'}>${ui.sending ? t('보내는 중…', 'Sending…') : startMind ? t('동의하고 켜기', 'Agree and turn on') : t('동의하고 시작', 'Agree and start')}</button>${startMind ? `<button type="button" class="sd-txt" id="cr-mind-cancel" data-action="careMindCancel">${t('그만두기', 'Not now')}</button>` : ''}</div>
++</section>`;
++}
++
++function checkinForm(v) {
++  const t = L(v), care = v.care, ui = v.ui || {}, a = care.answer, editing = !a || ui.edit === true;
++  const rows = ['study', 'money', ...(consentCurrent(care.consent.mind) ? ['mind'] : [])];
++  const pick = ui.pick || {};
++  if (!editing) {
++    const said = rows.map((r) => `<li><span>${esc(pair(v, ROW_LABEL[r]))}</span><b>${a[r] ? esc(pair(v, VALUE_LABEL[a[r]])) : t('고르지 않음', 'Not chosen')}</b></li>`).join('');
++    return `<section class="cr-sec" aria-labelledby="cr-week-h"><h2 class="sd-h" id="cr-week-h" tabindex="-1">${t('이번 주 안부를 보냈어요', 'This week’s check-in is sent')}</h2>
++<ul class="cr-said">${said}</ul>
++${errLine(ui)}${ui.note ? `<p class="sd-fine" role="status">${esc(ui.note)}</p>` : ''}
++<p class="sd-fine">${esc(pair(v, SEEN))}</p>
++<button type="button" class="sd-txt" id="cr-edit" data-action="careEdit">${t('고치기', 'Edit')}</button></section>`;
++  }
++  const row = (r) => `<fieldset class="cr-row"><legend>${esc(pair(v, ROW_LABEL[r]))}${r === 'mind' ? `<small>${t(' · 비워 둬도 돼요', ' · optional')}</small>` : ''}</legend><div class="cr-opts">${CARE_VALUES.map((val) => `<label class="cr-opt"><input type="radio" name="cr-${r}" id="cr-${r}-${val}" value="${val}" data-action="carePick" data-row="${r}"${pick[r] === val ? ' checked' : ''}${ui.sending ? ' disabled' : ''}><span>${ON}${esc(pair(v, VALUE_LABEL[val]))}</span></label>`).join('')}</div></fieldset>`;
++  const ready = pick.study && pick.money && !ui.sending;
++  const why = !pick.study || !pick.money ? t('수업과 생활비를 고르면 보낼 수 있어요.', 'Choose classes and living costs to send.') : '';
++  return `<section class="cr-sec" aria-labelledby="cr-week-h"><h2 class="sd-h" id="cr-week-h" tabindex="-1">${t('이번 주는 어때요?', 'How is this week?')}</h2>
++<p class="sd-fine">${t(`${monthDay(care.week)}에 시작한 주예요.`, `Week starting ${care.week}.`)}</p>
++${rows.map(row).join('')}
++${rows.includes('mind') && pick.mind && !ui.sending ? `<button type="button" class="sd-txt" id="cr-mind-clear" data-action="careMindClear">${t('몸과 마음 칸 비우기', 'Clear body and mind')}</button>` : ''}
++<p class="sd-fine">${esc(pair(v, SEEN))}</p>
++${errLine(ui)}${ui.note ? `<p class="sd-fine" role="status">${esc(ui.note)}</p>` : ''}
++${why ? `<p class="sd-fine cr-why" id="cr-why">${esc(why)}</p>` : ''}
++<div class="sd-hero-act"><button type="button" class="sd-go" id="cr-send" data-action="careSend"${why ? ' aria-describedby="cr-why"' : ''}${ready ? '' : ' disabled aria-disabled="true"'}>${ui.sending ? t('보내는 중…', 'Sending…') : ui.retry ? t('다시 보내기', 'Send again') : t('보내기', 'Send')} ${GO}</button>${a ? `<button type="button" class="sd-txt" id="cr-edit-cancel" data-action="careEditCancel">${t('그대로 두기', 'Keep as sent')}</button>` : ''}</div></section>`;
++}
++
++function history(v) {
++  const h = v.care.history;
++  if (!h.length) return '';
++  const t = L(v), rows = ['study', 'money', ...(consentCurrent(v.care.consent.mind) ? ['mind'] : [])];
++  return `<section class="cr-sec" aria-labelledby="cr-past-h"><h2 class="sd-h" id="cr-past-h">${t('지난 안부', 'Past check-ins')}</h2>
++<ul class="cr-past">${h.map((x) => `<li><span class="cr-past-w">${esc(t(`${monthDay(x.week)} 주`, `Week of ${x.week}`))}</span><span>${rows.map((r) => `${esc(pair(v, ROW_LABEL[r]))} ${x[r] ? esc(pair(v, VALUE_LABEL[x[r]])) : '—'}`).join(' · ')}</span></li>`).join('')}</ul></section>`;
++}
++
++function stop(v) {
++  const t = L(v), c = v.care.consent;
++  if (!consentCurrent(c.checkin)) return '';
++  return `<section class="cr-sec cr-stop" aria-labelledby="cr-stop-h"><h2 class="sd-h" id="cr-stop-h">${t('그만하기', 'Stop')}</h2>
++<p class="sd-fine">${t('그만하면 그 기록을 바로 지워요. 다시 하려면 처음부터 동의해요.', 'Stopping deletes those records right away. To start again, you agree from the beginning.')}</p>
++${consentCurrent(c.mind) ? `<button type="button" class="sd-txt" id="cr-stop-mind" data-action="careStop" data-scope="mind">${t('몸과 마음 안부 그만하기', 'Stop body and mind check-ins')}</button>` : `<button type="button" class="sd-txt" id="cr-mind-start" data-action="careMindStart">${t('몸과 마음 안부도 하기', 'Also check in on body and mind')}</button>`}
++<button type="button" class="sd-txt sd-clear" id="cr-stop-all" data-action="careStop" data-scope="checkin">${t('주간 안부 그만하기', 'Stop weekly check-ins')}</button></section>`;
++}
++
++/** 안부 쪽. view: { lang, phase, classes, classId, care, ui } — phase가 ready이고 care가 있을 때만 내용이 있다. */
++export function renderCare(view) {
++  const t = L(view);
++  if (view.phase !== 'ready' || !view.care) {
++    const ui = view.ui || {};
++    const msg = view.phase === 'loading' ? t('안부를 불러오는 중이에요', 'Loading your check-in') : view.phase === 'closed' && ui.note ? ui.note : t('지금은 안부를 불러오지 못했어요. 잠시 뒤 다시 들어와 주세요.', 'Your check-in could not be loaded right now. Please come back a little later.');
++    const again = view.phase === 'error' ? `<div class="sd-hero-act"><button type="button" class="sd-go" id="cr-reload" data-action="careReload">${t('다시 읽기', 'Try again')}</button></div>` : '';
++    return `<section class="sd cr" data-lang="${view.lang === 'en' ? 'en' : 'ko'}" aria-labelledby="cr-title">${head(view)}<div class="sd-hero" data-tone="none"><p class="sd-hero-e" role="status">${esc(msg)}</p>${again}</div>${classPick(view)}${emergency(view)}</section>`;
++  }
++  const care = view.care, ui = view.ui || {};
++  const needConsent = !consentCurrent(care.consent.checkin) || ui.mindStart === true;
++  const body = needConsent ? consentForm(view) : `${checkinForm(view)}${history(view)}${stop(view)}`;
++  return `<section class="sd cr" data-lang="${view.lang === 'en' ? 'en' : 'ko'}" aria-labelledby="cr-title">${head(view)}
++<div class="sd-hero cr-hero" data-tone="none"><span class="sd-obj is-big" data-obj="care" aria-hidden="true">${HEART}</span><p class="sd-hero-k">${t('주간 안부', 'Weekly check-in')}</p><p class="sd-hero-e">${needConsent ? t('한 주에 한 번, 어떤지 골라요', 'Once a week, pick how it is going') : care.answer ? t('이번 주 안부를 보냈어요', 'This week’s check-in is sent') : t('이번 주 안부를 보내 주세요', 'Send this week’s check-in')}</p></div>
++${classPick(view)}
++${body}
++${emergency(view)}</section>`;
++}
++
++/** 오늘 화면의 입구 카드. 안부가 열린 반이 있을 때만 그린다(그 밖에는 빈 글). */
++export function renderCareEntry(view) {
++  if (view.phase !== 'ready' || !view.care) return '';
++  const t = L(view), care = view.care;
++  const title = !consentCurrent(care.consent.checkin) ? t('주간 안부를 시작해요', 'Start weekly check-ins') : care.answer ? t('이번 주 안부를 보냈어요', 'This week’s check-in is sent') : t('이번 주 안부를 보내 주세요', 'Send this week’s check-in');
++  const sub = !consentCurrent(care.consent.checkin) ? t('한 주에 한 번, 수업과 생활비가 어떤지 골라요.', 'Once a week, pick how classes and living costs are going.') : t('담당 선생님이 봐요. 고칠 수도 있어요.', 'Your teacher sees it. You can edit it.');
++  return `<section class="sd-entry" aria-label="${t('주간 안부', 'Weekly check-in')}"><button type="button" class="sd-entry-btn" id="cr-entry" data-action="careOpen"><span class="sd-obj" data-obj="care" aria-hidden="true">${HEART}</span><span class="sd-entry-t"><small>${t('주간 안부', 'Weekly check-in')}</small><b>${esc(title)}</b><span>${esc(sub)}</span></span><span class="sd-entry-go" aria-hidden="true">${GO}</span></button></section>`;
++}
+diff --git "a/새 판/experiences/path-app/emergency.mjs" "b/새 판/experiences/path-app/emergency.mjs"
+new file mode 100644
+index 0000000000..8badf97fa7
+--- /dev/null
++++ "b/새 판/experiences/path-app/emergency.mjs"	
+@@ -0,0 +1,40 @@
++// PATH 「위험해요」 고정 카드와 급함 고정 문안. 모델을 부르지 않고 늘 같은 글을 보인다.
++// 앱(물어보기 화면 맨 위의 입구 · 급함 답)과 SYNK-talk synk-path 번들(status: 'urgent'의 고정 문안)이 같은 바이트를 쓴다.
++// 번호는 공식 출처에서 직접 확인한 것만 싣고 확인한 날을 단다. 90일 빼기에 넣지 않고 석 달마다 따로 다시 확인한다.
++// 설계: docs/디자인/PATH_유학앱_20261120/AI상담_설계.md 「급함은 모델과 상관없이 늘 열린다」.
++
++/** 마지막으로 모든 번호를 공식 출처에서 다시 확인한 날. 석 달이 지나면 유학 자료 확인 예약이 알린다. */
++export const EMERGENCY_CHECKED = '2026-11-27';
++export const EMERGENCY_RECHECK_DAYS = 90;
++
++/**
++ * 나라별 긴급 연락처(2026-11-27 공식 출처 확인). 번호와 쓰임은 출처에서 직접 읽었다. hours · languages 가운데 출처에 없던 것은 null이다.
++ * 몽골은 101 · 102 · 103을 통합 번호 112로 옮기는 중이다(2025 정부 결의 67호). 개통 공지를 확인하면 112로 바꾼다.
++ * 112(한국)의 직통 통역은 영어 · 중국어다. 몽골어 전화 상담은 1345의 평일 09~18시다(18~22시는 한국어 · 영어 · 중국어만).
++ * label.mn과 what.mn은 현지어 검수(tools/몽골어대조.js)를 거쳐야 화면에 나간다(mnReviewed).
++ */
++const C = (country, number, ko, en, mn, whatKo, whatEn, hours, source) => Object.freeze({ country, number, label: Object.freeze({ ko, en, mn }), what: Object.freeze({ ko: whatKo, en: whatEn }), hours, source });
++export const CONTACTS = Object.freeze([
++  C('MN', '102', '경찰', 'Police', 'Цагдаа', '범죄 · 위험 신고', 'Report a crime or danger', null, 'https://crc.gov.mn/en/information-communication-network-and-service'),
++  C('MN', '103', '구급차', 'Ambulance', 'Түргэн тусламж', '아프거나 다쳤을 때', 'Medical emergency', null, 'https://crc.gov.mn/en/information-communication-network-and-service'),
++  C('MN', '101', '소방', 'Fire', 'Гал түймэр унтраах алба', '불이 났을 때', 'Fire', null, 'https://crc.gov.mn/en/information-communication-network-and-service'),
++  C('MN', '108', '아동 · 청소년 긴급 도움', 'Child helpline', 'Хүүхдийн тусламжийн утас', '아동 · 청소년 보호 긴급 도움', 'Child protection emergency help', null, 'https://mlsp.gov.mn/eng/content/detail/2016'),
++  C('KR', '112', '경찰', 'Police', 'Цагдаа', '범죄 · 위험 신고(영어 · 중국어 통역)', 'Report a crime or danger (English, Chinese interpreting)', '24h', 'https://www.korea.net/NewsFocus/policies/view?articleId=248494'),
++  C('KR', '119', '화재 · 구조 · 구급', 'Fire, rescue, ambulance', 'Гал түймэр унтраах, аврах, түргэн тусламж', '불, 사고, 아프거나 다쳤을 때', 'Fire, accidents, medical emergencies', '24h', 'https://nfa.go.kr/nfa/news/pressrelease/press/?boardId=bbs_0000000000000010&mode=view&cntId=561'),
++  C('KR', '1345', '외국인종합안내센터', 'Immigration Contact Center', 'Гадаадын иргэдийн лавлах төв', '체류 · 생활 상담(평일 09~22시, 몽골어는 18시까지, 18시 뒤는 한국어 · 영어 · 중국어)', 'Stay and daily-life help (weekdays 9:00-22:00; Mongolian until 18:00, then Korean, English and Chinese)', 'weekdays 09:00-22:00 (Mongolian until 18:00)', 'https://moj.go.kr/immigration/1530/subview.do'),
++  C('KR', '1366', '여성긴급전화', "Women's emergency hotline", 'Эмэгтэйчүүдийн яаралтай утас', '가정폭력 · 성폭력 · 스토킹 · 교제폭력', 'Domestic or sexual violence, stalking, dating violence', '24h', 'https://www.mogef.go.kr/cc/wcc/cc_wcc_f001.do'),
++  C('KR', '109', '자살예방 상담', 'Suicide prevention line', 'Амиа хорлолтоос сэргийлэх зөвлөгөөний утас', '마음이 너무 힘들 때', 'When you feel overwhelmed or unsafe with yourself', null, 'https://www.korea.kr/news/policyNewsView.do?newsId=148921874')
++]);
++/** 몽골어 글(label.mn · URGENT_TEXT.mn)이 현지어 검수를 마쳤는가. false면 앱은 몽골어 화면에서도 영어 글을 보인다. */
++export const MN_REVIEWED = false;
++
++/** 급함 고정 문안(학생 말 셋). 몽골어는 현지어 검수(tools/몽골어대조.js)를 거친다.
++ * 담당자 연결 단추는 로그인 · 나이 · 상담함 스위치에 따라 있거나 없어서, 문안에는 단추 이야기를 넣지 않는다(카드가 단추나 메일을 따로 보인다). */
++export const URGENT_TEXT = Object.freeze({
++  ko: '지금 위험하다면 아래 번호로 먼저 연락하세요. 혼자 견디지 않아도 돼요.',
++  en: 'If you are in danger now, call one of the numbers below first. You do not have to handle this alone.',
++  mn: 'Хэрэв та яг одоо аюулд байгаа бол доорх дугааруудын аль нэг рүү эхлээд залгаарай. Ганцаараа тэвчих шаардлагагүй.'
++});
++
++/** 화면에 낼 급함 문안. 몽골어 검수 전이면 영어를 낸다. */
++export const urgentText = (lang) => (lang === 'mn' && !MN_REVIEWED ? URGENT_TEXT.en : URGENT_TEXT[lang] || URGENT_TEXT.en);
+diff --git "a/공개본/experiences/path-app/index.html" "b/새 판/experiences/path-app/index.html"
+index fca902b026..ec828de02a 100644
+--- "a/공개본/experiences/path-app/index.html"
++++ "b/새 판/experiences/path-app/index.html"	
+@@ -5,6 +5,7 @@
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <meta name="color-scheme" content="light">
+ <meta name="theme-color" content="#ffffff">
++<meta name="synk-visit-scope" content="excluded">
+ <meta name="description" content="PATH: 한국에서 쓸 첫 카드를 고르고, 유학 · 유학 생활 · 취업 준비를 한 걸음씩 도장으로 채워 갑니다.">
+ <title>PATH</title>
+ <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%230b0c0e%27/%3E%3Crect x=%2710.5%27 y=%276%27 width=%2711%27 height=%2720%27 rx=%272%27 fill=%27none%27 stroke=%27%23fff%27 stroke-width=%272%27/%3E%3Cpath d=%27M13.5 9.5h5%27 stroke=%27%23fff%27 stroke-width=%272%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+diff --git "a/공개본/experiences/path-app/styles.css" "b/새 판/experiences/path-app/styles.css"
+index 5faf7760f8..c694fbb708 100644
+--- "a/공개본/experiences/path-app/styles.css"
++++ "b/새 판/experiences/path-app/styles.css"	
+@@ -1169,3 +1169,53 @@ body:has(.jb){background:#f2f3f5}
+   .sd-obj.is-big svg{width:30px;height:30px}
+   .sd-hero-k,.sd-hero-e{max-width:calc(100% - 80px)}
+ }
++
++/* ── 정착 동행 3조각 「주간 안부」(care-ui.mjs, 2026-12-01) ──
++   1조각 「내 날짜」(.sd)의 검정 판 위에 둔다. 고르는 칸은 fieldset과 실제 라디오 입력이다. 고른 칸은 흰 판과 체크 표시로 알린다.
++   답에 따라 색을 바꾸지 않는다(「힘들어요」도 같은 색). 오류 글만 1조각의 .sd-err을 쓴다. */
++.cr-hero{min-height:0;padding-bottom:26px}
++.cr-hero .sd-hero-e{margin-top:34px!important}
++.cr-class{display:grid;gap:6px;margin:14px 4px 0;font:600 13.5px/1.5 var(--kr);color:var(--sd-dim)}
++.cr-sec{margin-top:22px;padding:18px 16px;border-radius:22px;background:var(--sd-panel)}
++.cr-sec .sd-h{margin:0 0 6px}
++.cr-row{margin:16px 0 0;padding:0;border:0;min-width:0}
++.cr-row legend{padding:0;margin:0 0 8px;font:650 15px/1.4 var(--kr);color:var(--sd-ink)}
++.cr-row legend small{font-size:13px;font-weight:500;color:var(--sd-dim)}
++.cr-opts{display:flex;flex-wrap:wrap;gap:8px}
++.cr-opt{position:relative;flex:1 1 auto}
++.cr-opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
++.cr-opt span{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:0 14px;border-radius:999px;background:var(--sd-panel-2);box-shadow:inset 0 0 0 1px var(--sd-line);font:600 14.5px/1.2 var(--kr);color:var(--sd-ink);text-align:center;white-space:nowrap}
++.cr-opt svg{display:none;width:16px;height:16px}
++.cr-opt input:checked+span{background:#fff;color:#0b0c0e;box-shadow:none}
++.cr-opt input:checked+span svg{display:block}
++.cr-opt input:focus-visible+span{outline:2px solid var(--sd-go);outline-offset:2px}
++.cr-opt input:disabled+span{opacity:.55}
++.cr-check{position:relative;display:flex;align-items:center;gap:10px;min-height:44px;margin:14px 0 0;font-size:14.5px;line-height:1.5;color:var(--sd-ink);cursor:pointer}
++.cr-check input{position:absolute;opacity:0;width:24px;height:24px;margin:0}
++.cr-check span:first-of-type{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:8px;box-shadow:inset 0 0 0 1.5px #5a6068;background:var(--sd-bg)}
++.cr-check span:first-of-type svg{display:none;width:16px;height:16px}
++.cr-check input:checked+span{background:#fff;color:#0b0c0e;box-shadow:none}
++.cr-check input:checked+span svg{display:block}
++.cr-check input:focus-visible+span{outline:2px solid var(--sd-go);outline-offset:2px}
++.cr-consent{display:grid;gap:12px;margin:14px 0 0}
++.cr-consent-row dt{font:650 14px/1.4 var(--kr);color:var(--sd-ink)}
++.cr-consent-row dd{margin:2px 0 0;font-size:14px;line-height:1.6;color:var(--sd-dim)}
++.cr a{color:var(--sd-ink);font-weight:650;text-decoration:none}
++.cr-why{color:var(--sd-dim)}
++.cr-said,.cr-past{display:grid;gap:8px;margin:12px 0 0;padding:0;list-style:none}
++.cr-said li{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:14px;background:var(--sd-panel-2);font-size:14.5px}
++.cr-said li span{color:var(--sd-dim)}
++.cr-past li{display:grid;gap:2px;font-size:14px;line-height:1.5;color:var(--sd-dim)}
++.cr-past-w{font-weight:650;color:var(--sd-ink)}
++.cr-stop .sd-txt,.cr-stop .sd-clear{display:block;margin:6px 0 0;padding-left:0;padding-right:0}
++.cr-sos{margin-top:22px;padding:14px 16px;border-radius:22px;background:var(--sd-panel)}
++.cr-sos summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;font:650 15px/1.4 var(--kr);color:var(--sd-ink);cursor:pointer}
++.cr-sos summary::-webkit-details-marker{display:none}
++.cr-sos-ic svg{display:block;width:18px;height:18px;color:var(--sd-dim)}
++.cr-sos[open] .cr-sos-ic svg{transform:rotate(90deg)}
++.cr-sos-list{display:grid;gap:8px;margin:8px 0 0;padding:0;list-style:none}
++.cr-sos-list li{display:grid;gap:2px}
++.cr-sos-list a{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;color:var(--sd-ink)}
++.cr-sos-list b{font:700 17px/1 var(--font)}
++.cr-sos-list small{font-size:13px;line-height:1.5;color:var(--sd-dim)}
++@media (max-width:380px){.cr-opt{flex-basis:100%}}
+diff --git "a/공개본/experiences/synk-account/src/product-account.mjs" "b/새 판/experiences/synk-account/src/product-account.mjs"
+index 83dc3eb479..9f6a4d767c 100644
+--- "a/공개본/experiences/synk-account/src/product-account.mjs"
++++ "b/새 판/experiences/synk-account/src/product-account.mjs"	
+@@ -2,6 +2,12 @@ import { createPlatformEntry } from './platform-entry.mjs';
+ const AUTH_ERRORS = new Set(['AUTH_REQUIRED', 'AUTH_SESSION_MISSING', 'SESSION_REVOKED']);
+ // PATH의 AI 요청과 앱이 기다리는 시간. 서버 마감보다 조금 길다.
+ const PATH_AI_WAIT_MS = Object.freeze({ translate: 125000, check: 125000, doc_check: 60000, interview_turn: 30000, interview_review: 30000 });
++// PATH 「주간 안부」: 중앙 synk-classroom의 학생 경로. 반 목록 읽기와 그 반의 안부 읽기 · 쓰기만 부른다(약속 v1.4, SYNK-talk docs/SYNK_CLASSROOM.md).
++// 쓰기는 동의 · 거두기 · 안부 셋만 보낸다. 근무 시간(work)은 그 동의 글과 함께 연다.
++const CLASSROOM_ROUTES = Object.freeze({ classes: ['GET'], care: ['GET', 'POST'] });
++const CLASSROOM_ACTIONS = Object.freeze(['consent', 'withdraw', 'checkin']);
++const CLASSROOM_MAX_BYTES = 4096;
++const CLASS_ID = /^[A-Za-z0-9_-]{1,64}$/;
+ const fault = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
+ const missingAsset = error => ['ASSET_NOT_FOUND','ASSET_NOT_CONFIRMED'].includes(error?.code) && typeof error?.assetId === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(error.assetId) ? { assetId:error.assetId } : {};
+ const publicError = error => ({ code: error.code || 'ACCOUNT_UNAVAILABLE', message: error.message || '계정 연결을 확인하지 못했어요.', retryable: error.retryable === true, ...(error.status ? { status: error.status } : {}), ...missingAsset(error) });
+@@ -378,6 +384,41 @@ export function createProductAccount({
+       return data;
+     } catch (error) { if (expected === epoch && (AUTH_ERRORS.has(error.code) || error.code === 'ACCOUNT_CHANGED')) clearSession(error); throw error; }
+   }
++  // PATH 「주간 안부」: 중앙 synk-classroom. 같은 PATH 로그인 토큰과 send()의 머리말(apikey · Bearer · X-SYNK-Product: platform · X-SYNK-Contract: 1)을 쓴다.
++  // 중앙 수업의 거절은 어떤 코드든 PATH 로그인을 끊지 않는다(Workspace와 같다). 401이 오면 토큰 갱신 뒤 한 번만 다시 보내고, 그래도 거절이면 오류로 돌려준다.
++  // 주소는 accountApiUrl 출처의 /functions/v1/synk-classroom 아래 고정 경로뿐이고 classId는 쿼리 하나로만 붙인다.
++  async function requestClassroom(method, route, { classId = null, body } = {}) {
++    if (!pathApp || native) throw fault('CLASSROOM_UNSUPPORTED', '이 기능은 PATH 웹에서만 쓸 수 있어요.');
++    if (!snapshot.signedIn || !snapshot.accountId) throw fault('AUTH_REQUIRED', 'SYNK ID로 로그인한 뒤 다시 눌러 주세요.');
++    if (typeof route !== 'string' || !Object.hasOwn(CLASSROOM_ROUTES, route) || !CLASSROOM_ROUTES[route].includes(method)) throw fault('INVALID_REQUEST', '요청 형식이 맞지 않아요.');
++    if (route === 'care' ? typeof classId !== 'string' || !CLASS_ID.test(classId) : classId !== null) throw fault('INVALID_REQUEST', '요청 형식이 맞지 않아요.');
++    const hasBody = method === 'POST';
++    if (hasBody ? !body || typeof body !== 'object' || Array.isArray(body) : body !== undefined) throw fault('INVALID_REQUEST', '요청 형식이 맞지 않아요.');
++    // 검증한 몸을 글로 굳혀 그 사본만 보낸다(토큰 갱신을 기다리는 동안이나 401 다시 보내기에서 부른 쪽이 몸을 바꿔도 같은 몸이 나간다).
++    const text = hasBody ? JSON.stringify(body) : undefined;
++    if (hasBody && new TextEncoder().encode(text).byteLength > CLASSROOM_MAX_BYTES) throw fault('INVALID_REQUEST', '보낼 내용이 너무 커요.');
++    const payload = hasBody ? JSON.parse(text) : undefined;
++    if (hasBody && (!payload || typeof payload !== 'object' || Array.isArray(payload) || !CLASSROOM_ACTIONS.includes(payload.action))) throw fault('INVALID_REQUEST', '요청 형식이 맞지 않아요.');
++    const base = new URL(config.accountApiUrl);
++    const url = new URL(`/functions/v1/synk-classroom/api/${route === 'care' ? 'learner/care' : 'classes'}`, base.origin);
++    if (route === 'care') url.searchParams.set('classId', classId);
++    const expected = epoch, ownerId = snapshot.accountId;
++    guard(expected);
++    let token = session?.access_token;
++    if (!token) throw fault('AUTH_REQUIRED', 'SYNK ID로 다시 로그인해 주세요.');
++    if (session.expires_at <= now() + 30000) token = await refresh(expected);
++    guard(expected);
++    let result = await send(url.href, token, payload, { timeoutMs: 15000 }); guard(expected);
++    if (result.response.status === 401 && session?.refresh_token) {
++      token = session.access_token !== token ? session.access_token : await refresh(expected); guard(expected);
++      result = await send(url.href, token, payload, { timeoutMs: 15000 }); guard(expected);
++    }
++    const data = result.data, status = result.response.status;
++    if (!result.response.ok || data?.ok !== true) throw fault(typeof data?.error?.code === 'string' ? data.error.code : status === 401 || status === 403 ? 'CLASSROOM_AUTH' : 'CLASSROOM_UNAVAILABLE', '요청을 처리하지 못했어요.', { status, retryable: status === 429 || status >= 500 });
++    // 응답에 계정 표시가 있으면 지금 계정과 대조한다(중앙이 accountId를 싣는 판부터). 다르면 결과를 쓰지 않는다.
++    if (Object.hasOwn(data, 'accountId') && data.accountId !== ownerId) throw fault('ACCOUNT_CHANGED', '계정이 바뀌어 결과를 보이지 않았어요.');
++    return data;
++  }
+   function dispose() { disposed = true; epoch++; loginIntent++; session = null; pendingExchange = null; nativeIdentity = null; unsubscribe?.(); stopRequests(); }
+-  return Object.freeze({ start, status, signIn, signOut, request, requestPush, requestTranslate, dispose });
++  return Object.freeze({ start, status, signIn, signOut, request, requestPush, requestTranslate, requestClassroom, dispose });
+ }

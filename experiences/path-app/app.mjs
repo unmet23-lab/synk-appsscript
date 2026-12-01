@@ -20,6 +20,7 @@ import { INTERVIEW_PROGRAMS } from './interview-shape.mjs';
 import { freshText } from './freshness.mjs';
 import { createAskController } from './ask-app.mjs';
 import { createSettleController } from './settle-app.mjs';
+import { createCareController } from './care-app.mjs';
 import { renderUniv, renderUnivDetail, renderUnivCompare, renderCond, renderCondResult, renderStudyEntry, studyCountSay, condHint, STUDY_FILTERS, GRADE_MAX, FUNDS_MAX_MAN } from './study-ui.mjs';
 
 void SCHEMA_VERSION; void STORAGE_KEY;
@@ -402,7 +403,7 @@ function shell(main) {
 ${nav ? `<nav class="tabs" aria-label="${t('navLabel')}">${tabs}</nav>` : ''}<div class="bar-right"><button type="button" class="ask-open" data-action="askOpen"${S.page === 'ask' || S.page === 'askBrief' ? ' aria-current="page"' : ''}>${t('ask')}</button>${lang}${acct}</div></header>
 ${main}${nav ? `<nav class="tabbar" aria-label="${t('navLabel')}">${bar}</nav>` : ''}</div>`;
 }
-function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (p === 'today' && (S.page === 'path' || S.page === 'settle')); }
+function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (p === 'today' && (S.page === 'path' || S.page === 'settle' || S.page === 'care')); }
 
 // quiet = 첫 실행에서는 「로그인하지 않은 상태」 안내를 빼고(첫 화면을 카드에 양보), 오류 · 저장 실패 · 막힘만 보인다
 function notices(quiet = false, noFlash = false) {
@@ -476,7 +477,7 @@ ${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}<div class="home
   const off = g.id === 'job' && jobsFeed.snapshot().status === 'disabled' ? `<p class="off"><i aria-hidden="true"></i>${t('jobsOff')}</p>` : '';
   return `<main class="home" id="main"><aside class="stage home-stage" aria-label="${t('myCard')}"><div class="rod" aria-hidden="true"></div>${hang(g.id, { kicker: t('myCard'), mode: 'next' })}<div class="home-cap"><span></span><button type="button" class="link" data-action="changeGoal">${t('changeCard')}</button></div></aside>
 <div class="home-main">${notices()}<p class="eyebrow">${t('today')}</p><h1 class="title page-title" tabindex="-1"><span>${h1a}</span> <span class="title-2">${h1b}</span></h1>
-${stamps(st, g.steps.map(pick))}${card}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() : ''}${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}
+${stamps(st, g.steps.map(pick))}${card}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() + careCtl.cardHtml() : ''}${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}
 <div class="home-grid">${sec(t('homeOpps'), t('demoSub'), `<ul class="rows">${opps.map(oppRow).join('')}</ul>`)}${sec(t('official'), t('offSub'), officialList(g.id) + off)}</div></div></main>`;
 }
 
@@ -776,7 +777,7 @@ async function trRunCheck(tr) {
   const n = tr.rows.filter((r) => r.verdict === 'differs' || r.verdict === 'unsure').length;
   say(reply.compared ? accL(`견주기를 마쳤어요. 뜻이 달라 보이는 줄 ${n}곳.`, `Check finished. ${n} line(s) may differ in meaning.`) : accL('자동 대조를 하지 못했어요. 원문과 다시 옮긴 몽골어를 직접 견줘 보세요.', 'The automatic check did not run. Compare the original and the back-translation yourself.'));
 }
-const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, ask: () => askCtl.page(), askBrief: () => askCtl.briefPage(), settle: () => settleCtl.page() };
+const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, ask: () => askCtl.page(), askBrief: () => askCtl.briefPage(), settle: () => settleCtl.page(), care: () => careCtl.page() };
 const LOCKED_ACTIONS = ['pickGoal', 'step2', 'toggle', 'finish', 'skip', 'prepareThis', 'confirm', 'body', 'loc', 'setLang', 'changeGoal', 'prepareJob', 'saveJob', 'removeJob'];
 function render(focus = true) {
   if (composingEl && root.contains(composingEl) && document.activeElement === composingEl) { deferredRender = true; deferredFocus = deferredFocus || focus; return; }
@@ -786,6 +787,8 @@ function render(focus = true) {
   askCtl.sync();
   settleCtl.sync();
   if (S.page === 'settle' && !settleOn()) S.page = 'today';
+  careCtl.sync();
+  if (S.page === 'care' && (!settleOn() || !careCtl.open())) S.page = 'today';
   if (!STUDY_ON && (S.page === 'univ' || UNIV_PAGES.includes(S.page))) S.page = 'today';
   if (!CHANNEL_ON && (S.page === 'channels' || S.page === 'post')) S.page = 'today';
   // 번역 초안: 계정이 바뀌었거나 로그아웃했으면 메모리의 원문과 초안을 지운다. 고른 서류가 없으면 내 길로.
@@ -880,9 +883,15 @@ const settleCtl = createSettleController({
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 });
+// 정착 동행 3조각 「주간 안부」(care-app.mjs): 로그인한 학생 가운데 중앙 반에 들고 안부가 열린 사람에게만 입구가 있다.
+// 스위치가 꺼졌거나 공유가 꺼졌거나 수업이 거절하면 아무것도 그리지 않는다. 저장소는 쓰지 않는다. 설계: docs/디자인/PATH_정착동행_20261130/안부_설계.md
+const careCtl = createCareController({
+  root, session, render, go, say, lang: () => state.lang, confirm: (m) => confirm(m), now: () => Date.now(),
+  eligible: () => settleOn() && studySettled,
+});
 // 탭으로 돌아왔을 때 서울 날짜가 바뀌었으면 남은 날을 다시 센다(뒤로 가기로 되살아난 화면도 같다).
 try {
-  const settleAgain = () => { if (!document.hidden && settleCtl.dayChanged()) render(false); };
+  const settleAgain = () => { if (!document.hidden && (settleCtl.dayChanged() | careCtl.weekChanged())) render(false); };
   document.addEventListener?.('visibilitychange', settleAgain); globalThis.addEventListener?.('pageshow', settleAgain);
 } catch { /* 시험 환경 */ }
 
@@ -1188,6 +1197,7 @@ const ACT = {
 };
 for (const [k, f] of Object.entries(askCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('ask action name clash: ' + k); ACT[k] = f; }
 for (const [k, f] of Object.entries(settleCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('settle action name clash: ' + k); ACT[k] = f; }
+for (const [k, f] of Object.entries(careCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('care action name clash: ' + k); ACT[k] = f; }
 
 function sayStudyCount() {
   say(studyCountSay(studyView()));
@@ -1471,6 +1481,7 @@ root.addEventListener('change', (e) => {
   const a = e.target.dataset.action;
   if (askCtl.change(e.target)) return;
   if (settleCtl.change(e.target)) return;
+  if (careCtl.change(e.target)) return;
   if (a === 'loc') { if (session.status().canEdit) S.draft.location = e.target.value; }
   else if (a === 'jobBoard') { S.jobBoard = e.target.value || 'all'; S.jobPage = 0; render(false); root.querySelector('[data-action="jobBoard"]')?.focus(); }
   else if (a === 'savedJobs') { S.onlySaved = !!e.target.checked; S.jobPage = 0; render(false); root.querySelector('[data-action="savedJobs"]')?.focus(); }
