@@ -7,7 +7,8 @@ const a = require('node:assert/strict');
 const R = require('./closed-release.cjs');
 function compose({ parent, sealSha256, carryFile, carrySha256, output }) {
   a.ok([parent, carryFile, output].every(path.isAbsolute), 'ABSOLUTE_INPUT_REQUIRED');
-  const base = R.verify(parent, sealSha256);
+  // One level: the parent's own record and files, not its chain (12-01 speed-first; the chain re-hash ran twice here and took most of the 9 minutes).
+  const base = R.verify(parent, sealSha256, 0, { shallow: true });
   const rawCarry = R.read(carryFile, { sha256: carrySha256 }), carry = JSON.parse(rawCarry);
   a.equal(carry.parentManifestSha256, base.manifestSha256, 'CARRY_PARENT_CHANGED');
   a.ok(Array.isArray(carry.files) && carry.files.length > 0, 'CARRY_FILES_REQUIRED');
@@ -78,7 +79,7 @@ function compose({ parent, sealSha256, carryFile, carrySha256, output }) {
   files.set('image-payload.json', R.encode(images));
   files.set('composition.json', R.encode(composition));
   // Recheck all parent and donor inputs before creating any output.
-  R.verify(parent, sealSha256); R.read(carryFile, { sha256: carrySha256 });
+  R.verify(parent, sealSha256, 0, { shallow: true }); R.read(carryFile, { sha256: carrySha256 });
   for (const row of carry.files) R.read(path.join(path.dirname(carryFile), 'files', row.path), row);
   R.writeNew(output, files, stage => {
     for (const row of sourceRows) R.read(path.join(stage, 'candidate', row.path), row);

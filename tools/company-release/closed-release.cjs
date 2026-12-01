@@ -279,9 +279,40 @@ function preserve({ root, pins, output }) {
   writeNew(output, files, stage => verify(stage, sha(encode(seal))));
   return { manifest: result.manifestSha256, sealSha256: sha(encode(seal)), output, files: files.size, historicalRevalidation: true, currentLiveStateVerified: false };
 }
-function verify(root, sealSha256, depth = 0) {
+// ---- Light release (2026-12-01, 유호님 「꼭 필요한 일만 하고 나머지는 싹다 멈춰」): the record the light deploy tool leaves after it swapped the
+// primary. It is the next release's parent and nothing more: the composed folder itself (candidate · image payload · composition) plus the
+// test, swap and public results of that run. It names its parent but is never verified through it — a parent is checked one level deep.
+const LIGHT_SCHEMA = 'synk-completed-company-release-light/v1';
+const LIGHT_KEYS = ['manifest', 'images', 'composition', 'tests', 'swap', 'public'];
+const lightEvidencePath = key => ({ manifest: 'candidate/release-manifest.json', images: 'image-payload.json', composition: 'composition.json' })[key] || 'evidence/' + key + '.json';
+function verifyLight(root, seal, sealSha256) {
+  a.equal(seal.armed, false, 'LIGHT_SEAL_ARMED'); a.ok(Number.isSafeInteger(seal.release) && seal.release > 0, 'LIGHT_SEAL_RELEASE');
+  a.deepEqual(Object.keys(seal.evidence || {}).sort(), [...LIGHT_KEYS].sort(), 'LIGHT_EVIDENCE_KEYS');
+  const raw = {};
+  for (const key of LIGHT_KEYS) { const pin = seal.evidence[key]; a.equal(pin.path, lightEvidencePath(key), 'LIGHT_EVIDENCE_PATH ' + key); raw[key] = read(path.join(root, pin.path), pin); }
+  const manifest = JSON.parse(raw.manifest), manifestSha = sha(raw.manifest), source = rows(manifest.files), image = rows(JSON.parse(raw.images));
+  const composition = JSON.parse(raw.composition), tests = JSON.parse(raw.tests), swap = JSON.parse(raw.swap), pub = JSON.parse(raw.public);
+  a.equal(manifestSha, seal.manifestSha256, 'LIGHT_MANIFEST'); a.equal(manifest.parentManifestSHA256, seal.parentManifestSha256, 'LIGHT_PARENT_MANIFEST');
+  a.equal(composition.manifestSha256, manifestSha, 'LIGHT_COMPOSITION'); a.ok(Array.isArray(composition.tests) && composition.tests.length > 0, 'LIGHT_TESTS_LIST');
+  for (const test of composition.tests) { name(test); a.ok(source.has(test) && /\.test\.[cm]?js$/.test(test), 'LIGHT_TEST_OUTSIDE_SOURCE'); }
+  for (const row of image.values()) a.deepEqual(row, source.get(row.path), 'IMAGE_OUTSIDE_SOURCE');
+  a.equal(tests.manifest, manifestSha, 'LIGHT_TESTS_RELEASE'); a.equal(tests.status, 'passed', 'LIGHT_TESTS_NOT_PASSED');
+  a.ok(tests.counts && tests.counts.fail === 0 && tests.counts.cancelled === 0 && tests.counts.pass === seal.productionTests && seal.productionTests > 0, 'LIGHT_TEST_COUNTS');
+  a.equal(swap.next, manifestSha, 'LIGHT_SWAP_RELEASE'); a.equal(swap.status, 'swapped', 'LIGHT_SWAP_NOT_DONE'); a.equal(swap.imageId, seal.imageId, 'LIGHT_SWAP_IMAGE');
+  a.equal(pub.manifest, manifestSha, 'LIGHT_PUBLIC_RELEASE'); a.equal(pub.status, 'passed', 'LIGHT_PUBLIC_NOT_PASSED');
+  a.match(seal.imageId || '', /^sha256:[a-f0-9]{64}$/, 'LIGHT_IMAGE_ID');
+  for (const row of source.values()) read(path.join(root, 'candidate', row.path), row);
+  exactDirectory(path.join(root, 'candidate'), [...source.keys(), 'release-manifest.json']);
+  exactDirectory(root, ['completed-release.json', ...LIGHT_KEYS.map(lightEvidencePath).filter(p => !p.startsWith('candidate/')), ...[...source.keys(), 'release-manifest.json'].map(n => 'candidate/' + n)]);
+  a.deepEqual([source.size, image.size, composition.tests.length], [seal.sourceFiles, seal.imageFiles, seal.selectedTests], 'LIGHT_SEAL_COUNTS');
+  return { manifestSha256: manifestSha, source, image, tests: composition.tests, productionTests: seal.productionTests, imageId: seal.imageId, parentRelease: seal.parentManifestSha256, documents: { manifest, manifestRaw: raw.manifest }, seal, sealSha256 };
+}
+// options.shallow: check only this release's own record and files, not the chain of parents and the last armed pair behind it (12-01: the
+// chain re-hash took 24 minutes per release and stops at depth 64). The composer and the light deploy tool use it; a full check is still the default.
+function verify(root, sealSha256, depth = 0, options = {}) {
   a.match(sealSha256 || '', /^[a-f0-9]{64}$/, 'EXPLICIT_SEAL_PIN_REQUIRED');
   const sealRaw = read(path.join(root, 'completed-release.json'), { sha256: sealSha256 }), seal = JSON.parse(sealRaw);
+  if (seal.schema === LIGHT_SCHEMA) return verifyLight(root, seal, sealSha256);
   if (seal.schema === REST_SCHEMA) {
     a.equal(seal.haMode, 'rest', 'HA_REST_SEAL_MODE'); a.equal(seal.armed, false, 'HA_REST_SEAL_ARMED');
     for (const [key, pin] of Object.entries(seal.evidence)) a.equal(pin.path, restEvidencePath(key), 'HA_REST_SEAL_EVIDENCE_PATH ' + key);
@@ -290,8 +321,10 @@ function verify(root, sealSha256, depth = 0) {
     const ref = seal.lastArmed || {};
     a.ok(ref.completed && ref.approval, 'HA_REST_SEAL_LAST_ARMED_REFERENCE');
     a.deepEqual({ completedSealSha256: ref.completed.sealSha256, approvalSealSha256: ref.approval.sealSha256, release: ref.release }, checked.lastArmed, 'HA_REST_SEAL_LAST_ARMED');
-    a.deepEqual(verifyLastArmed({ completed: ref.completed, approval: ref.approval }, checked.lastArmed), ref, 'HA_REST_SEAL_LAST_ARMED_REVERIFIED');
-    a.deepEqual(verifyRestParent(checked, seal.parentRest ? { root: seal.parentRest.root, sealSha256: seal.parentRest.sealSha256 } : undefined, depth), seal.parentRest, 'HA_REST_SEAL_PARENT');
+    if (options.shallow !== true) {
+      a.deepEqual(verifyLastArmed({ completed: ref.completed, approval: ref.approval }, checked.lastArmed), ref, 'HA_REST_SEAL_LAST_ARMED_REVERIFIED');
+      a.deepEqual(verifyRestParent(checked, seal.parentRest ? { root: seal.parentRest.root, sealSha256: seal.parentRest.sealSha256 } : undefined, depth), seal.parentRest, 'HA_REST_SEAL_PARENT');
+    }
     exactDirectory(root, ['completed-release.json', ...Object.values(seal.evidence).map(pin => pin.path), ...[...checked.source.keys()].map(n => 'candidate/' + n)]);
     return { ...checked, seal, sealSha256 };
   }
@@ -301,7 +334,7 @@ function verify(root, sealSha256, depth = 0) {
   a.deepEqual([checked.manifestSha256, checked.imageId, checked.source.size, checked.image.size, checked.tests.length, checked.productionTests], [seal.manifestSha256, seal.imageId, seal.sourceFiles, seal.imageFiles, seal.selectedTests, seal.productionTests]);
   return { ...checked, seal, sealSha256 };
 }
-module.exports = { sha, encode, name, read, record, rows, exactDirectory, validateCandidate, validateDocuments, inspect, writeNew, preserve, verify, REST_SCHEMA, REST_RECORD, validateRestDocuments, validateRestRaw, verifyLastArmed, inspectRest, preserveRest, REST_KEYS };
+module.exports = { sha, encode, name, read, record, rows, exactDirectory, validateCandidate, validateDocuments, inspect, writeNew, preserve, verify, LIGHT_SCHEMA, LIGHT_KEYS, lightEvidencePath, REST_SCHEMA, REST_RECORD, validateRestDocuments, validateRestRaw, verifyLastArmed, inspectRest, preserveRest, REST_KEYS };
 if (require.main === module) {
   try {
     const [mode, input, expected] = process.argv.slice(2);
