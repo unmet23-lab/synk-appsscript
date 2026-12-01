@@ -58,6 +58,77 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(row['status'], 'attention')
         self.assertIn('SCHEDULE_MISSING_OR_DISABLED', row['codes'])
 
+    @unittest.skipUnless(os.name == 'nt', 'exercises the Windows PowerShell helper')
+    def test_task_status_batches_only_unambiguous_root_names(self):
+        # The installed tasks need not include a root task sharing its name with a nested task.
+        # Exercise both enumeration orders, plus a partial batch failure and a stale CIM object.
+        fixture = self.root / 'mock-scheduler.ps1'
+        fixture.write_text(r"""
+param($Helper,$Config,$Mode)
+$ErrorActionPreference = 'Stop'
+$calls = [Collections.Generic.List[string]]::new()
+function task($name,$path) {
+    [pscustomobject]@{TaskName=$name; TaskPath=$path; Settings=@{Enabled=$true}; State='Ready'}
+}
+function Get-ScheduledTask([string[]]$TaskName) {
+    if ($TaskName.Count -gt 1) {
+        $calls.Add('batch')
+        task 'Good' '\'
+        if ($Mode -eq 'partial') { throw 'query interrupted' }
+        task 'Other' '\'
+        task 'Both' '\'; task 'Both' '\Nested\'
+        task 'Reverse' '\Nested\'; task 'Reverse' '\'
+        task 'Nested' '\Nested\'; task 'Stale' '\'
+    } else {
+        $name = $TaskName[0]
+        $calls.Add("name:$name")
+        if ($name -eq 'Missing') { return }
+        if ($name -eq 'Nested') { task $name '\Nested\'; return }
+        task $name '\'
+        if ($name -in 'Both','Reverse') { task $name '\Nested\' }
+    }
+}
+function Get-ScheduledTaskInfo($TaskName,$InputObject) {
+    if ($InputObject) {
+        $calls.Add('object:' + $InputObject.TaskName)
+        if ($InputObject.TaskName -eq 'Stale') { throw 'task changed' }
+    } else {
+        $calls.Add("info:$TaskName")
+        if ($Mode -eq 'nested-error' -and $TaskName -eq 'Nested') { throw 'root info missing' }
+    }
+    [pscustomobject]@{LastTaskResult=[uint32]2147946720; LastRunTime=[datetime]'1999-01-01'; NextRunTime=$null}
+}
+& $Helper -ConfigPath $Config
+ConvertTo-Json -InputObject $calls.ToArray() -Compress
+""", encoding='ascii')
+        names = ['Good', 'Both', 'Reverse', 'Nested', 'Missing', 'Stale', 'good', 'Other']
+        config = self.root / 'query.json'
+        config.write_text(json.dumps({'components': [{'id': i, 'taskName': name}
+                                                     for i, name in enumerate(names)]}), encoding='utf-8')
+        args = ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+                str(fixture), str(REPO / 'tools' / 'backup-task-status.ps1'), str(config)]
+        # A nested-only name can be listed while its original root-relative info request fails.
+        failed = subprocess.run([*args, 'nested-error'], capture_output=True, timeout=45)
+        self.assertEqual((failed.returncode, failed.stdout.strip()), (1, b''))
+        self.assertIn(b'root info missing', failed.stderr)
+        for mode in ('complete', 'partial'):
+            with self.subTest(mode=mode):
+                result = subprocess.run([*args, mode], check=True, capture_output=True, timeout=45)
+                rows, calls = map(json.loads, result.stdout.decode('utf-8-sig').splitlines())
+                self.assertEqual([row['id'] for row in rows], list(range(len(names))))
+                self.assertEqual(rows[4], {'id': 4, 'exists': False})
+                for index in (0, 1, 2, 3, 5, 6):
+                    row = rows[index]
+                    self.assertEqual((row['result'], row['lastRunAt'], row['nextRunAt']), (2147946720, None, None))
+                self.assertEqual(calls.count('batch'), 1)
+                self.assertEqual(calls.count('object:Other'), 1 if mode == 'complete' else 0)
+                self.assertEqual([rows[i]['state'] for i in (1, 2)], ['System.Object[]'] * 2)
+                for name in ('Both', 'Reverse', 'Nested', 'Stale'):
+                    self.assertIn('info:' + name, calls)
+                self.assertEqual(calls.count('object:Good'), 2 if mode == 'complete' else 0)
+                if mode == 'partial':
+                    self.assertIn('info:Good', calls)
+
     def test_new_scope_does_not_inherit_failure_from_before_installation(self):
         self.item['installedAt'] = lib.stamp(self.now)
         task = dict(self.task, result=1, state='Ready', lastRunAt=lib.stamp(self.now-dt.timedelta(hours=2)))
