@@ -333,7 +333,7 @@ function 바늘(글, { 끝 = false } = {}) {
 function git만들기(뿌리, 통계 = {}) {
   return (args, { input, encoding = 'utf8' } = {}) => {
     try {
-      return execFileSync('git', ['-C', 뿌리, ...args], { input, encoding, timeout: 5000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'ignore'] });
+      return execFileSync('git', ['-C', 뿌리, ...args], { input, encoding, timeout: 8000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'ignore'] });
     } catch (e) {
       if (e.code === 'ETIMEDOUT') {
         통계.git시간초과 = (통계.git시간초과 || 0) + 1;
@@ -355,6 +355,32 @@ function 커밋들(git, 기준, 판, 곳들) {
   let 글 = '';
   try { 글 = git(['log', '--format=%H%x1f%ct%x1f%s', '--no-merges', 기준 ? `${기준}..${판}` : 판, '-n', '300', '--', ...곳들]); } catch { return []; }
   return 글.split('\n').filter(Boolean).map((l) => { const [해시, ct, 제목] = l.split('\x1f'); return { 해시, 때: Number(ct) * 1000, 제목: 제목 || '' }; });
+}
+
+const 입구문서 = ['AGENTS.md', 'docs/AI_운영원칙.md'];
+
+/** 기준 판과 지금 판 사이 공통 입구 문서(AGENTS.md · docs/AI_운영원칙.md)에 새로 들어간 핵심 문장(최대 3줄). */
+function 입구바뀜(git, 기준, 판) {
+  if (!기준 || !판 || 기준 === 판) return [];
+  let 글 = '';
+  try { 글 = git(['-c', 'core.quotepath=false', 'diff', '--no-color', '--unified=0', `${기준}..${판}`, '--', ...입구문서]); } catch { return []; }
+  if (!글) return [];
+  const 결과 = [];
+  const 파일수 = new Map();
+  let 파일 = '';
+  for (const raw of 글.split(/\r?\n/)) {
+    if (raw.startsWith('+++ b/')) { 파일 = raw.slice(6).trim(); continue; }
+    if (!파일 || !raw.startsWith('+') || raw.startsWith('+++')) continue;
+    const 줄 = 고르기(raw.slice(1));
+    if (!줄 || 글자수(줄) < 12) continue;
+    if (/^(?:#+\s|<!--|<a\s|[-=*|:\s]+$)/i.test(줄)) continue;
+    const n = 파일수.get(파일) || 0;
+    if (n >= 2) continue;
+    파일수.set(파일, n + 1);
+    결과.push({ 파일, 줄 });
+    if (결과.length >= 3) break;
+  }
+  return 결과;
 }
 
 function 판때(git, 판) { try { return Number(git(['show', '-s', '--format=%ct', 판]).trim()) * 1000 || null; } catch { return null; } }
@@ -408,20 +434,20 @@ function 결정글(r) {
   return `${r.날.slice(5)} ${r.태그 ? `[${자르기(r.태그, 45)}] ` : ''}${자르기(본문, 60)} (결정.md:${r.번호})`;
 }
 
-const 남은일물음 = /남은|나머지|얼마나 걸|일정|다음(?:에|은| 할| 단계)|뭐 하면|내가 할|유호님 차례|할 일|어디까지|진행 상황|다 끝났|언제 끝/;
+const 남은일물음 = /남은|나머지|얼마나 걸|일정|다음(?:에|은| 할| 단계|\s*(?:pc\s*판|판|배포|공개|릴리스))|뭐 하면|내가 할|유호님 차례|할 일|어디까지|진행 상황|다 끝났|언제\s*(?:끝|돼|되|나와|나오|올라|나가|배포|공개)/i;
 // 이 곳 밖의 일까지 판단하라는 말 — 다른 일의 새 결정 제목도 넣는다(11-15 업무 백업 세션: 「품질과 생산성에 도움이 되는지 판단해줘」에
 // 그날 올라온 흠 장부 · GPT 검수 기본값 결정을 모른 채 「그대로입니다」라고 답했다)
-const 넓은물음 = /판단|도움이 되|어떻게 생각|어때|왜 그대로|반영이 안|다른 세션|전체적|요즘|지금 상태|뭐가 바뀌|바뀐 게|업그레이드/;
+const 넓은물음 = /판단|도움이 되|어떻게 생각|어때|왜 그대로|반영이 안|다른 세션|전체적|요즘|지금 상태|뭐가 바뀌|바뀐 게|업그레이드|단축|검수\s*(?:없|정지|중단|왜)|옛\s*(?:기억|순서|방식|규칙)|오래\s*걸/;
 
 /**
  * 모든 세션에 걸리는 공통 영역 — 이 경로를 가리키거나 태그가 이 말인 결정 행은 폴더와 상관없이 제목을 넣는다.
- * 운영 원칙 · 입구 · 검수 규칙과 도구 · 관문 · 훅 · 올리기 도구가 바뀌면 모든 세션의 일하는 법이 바뀐다.
+ * 운영 원칙 · 입구 · 오리진 · 검수 규칙과 도구 · 관문 · 훅 · 올리기 도구가 바뀌면 모든 세션의 일하는 법이 바뀐다.
  */
 // 현장 노트 · 스킬 · 계정 문서는 넣지 않는다 — 도구 하나의 함정을 적은 행도 그 길을 가리켜 11-15 되짚기에서 공통이 43개로 부풀었다
-const 공통길 = /^(?:AGENTS\.md|CLAUDE\.md|docs\/AI_운영원칙\.md|docs\/_ops\/관문_자동화\.md|tools\/(?:바로올리기\.js|lib\/git-publish-core\.cjs|검수묶음\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js))$/;
-const 공통말 = /운영 원칙|GPT 검수|검수 (?:도구|규칙|판정|기본값|모델)|판정표|관문|훅|바로올리기|AGENTS|모든 세션|세션마다/;
-// 링크 · 백틱이 아닌 맨 글로 적은 길(「(tools/지금상태.js)」)도 본다
-const 공통글 = /(?:^|[^\w/.-])(?:AGENTS\.md|docs\/AI_운영원칙\.md|docs\/_ops\/관문_자동화\.md|tools\/(?:바로올리기\.js|lib\/git-publish-core\.cjs|검수묶음\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js))(?![\w.-])/;
+const 공통길 = /^(?:AGENTS\.md|CLAUDE\.md|GEMINI\.md|docs\/AI_운영원칙\.md|docs\/오리진\/.+|docs\/_ops\/관문_자동화\.md|tools\/(?:바로올리기\.js|lib\/git-publish-core\.cjs|검수묶음\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js))$/;
+const 공통말 = /운영\s*원칙|GPT\s*검수|검수\s*(?:도구|규칙|판정|기본값|모델|정지|중단|생략|면제|제외|없이)|판정표|관문|훅|바로올리기|AGENTS|오리진|PULSE\s*모델만|개발\s*속도|작업\s*원칙|공통\s*규칙|입구\s*문서|모든\s*세션|세션마다/;
+// 링크 · 백틱이 아닌 맨 글로 적은 길(「(tools/지금상태.js)」)과 본문의 전역 규칙 지칭도 본다
+const 공통글 = /(?:^|[^\w/.-])(?:AGENTS\.md|GEMINI\.md|docs\/AI_운영원칙\.md|docs\/오리진\/|docs\/_ops\/관문_자동화\.md|tools\/(?:바로올리기\.js|lib\/git-publish-core\.cjs|검수묶음\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js))(?![\w.-])|입구\s*AGENTS|운영\s*원칙에\s*연결|모든\s*세션과\s*예약/;
 const 공통행 = (r) => r.길.some((p) => 공통길.test(p)) || 공통말.test(r.태그 || '') || 공통글.test(r.결정 || '');
 
 /** 결정 행의 짧은 제목 — 태그의 첫 마디(없으면 본문 앞). */
@@ -475,7 +501,7 @@ function 밖글(밖, { 모두, 몫 }) {
  * 핵심 — 무엇을 넣을지. 입력은 이미 읽은 것들이라 시험과 되짚기가 그대로 부른다.
  *   방식 '시작'(SessionStart) | '말'(UserPromptSubmit). 다시: 남은 일을 묻는 말 — 바뀌지 않은 트랙 줄도 넣는다.
  */
-function 고를것({ 방식, 세션, 곳들, 결정지금, 결정기준, 트랙지금, 트랙기준, 커밋목록, 다시 = false, 말 = '', 밖모두: 밖모두값 = null, 결정기준밖 }) {
+function 고를것({ 방식, 세션, 곳들, 결정지금, 결정기준, 트랙지금, 트랙기준, 커밋목록, 입구목록 = [], 다시 = false, 말 = '', 밖모두: 밖모두값 = null, 결정기준밖 }) {
   if (!곳들.length) return null;
   const 결정행으로 = x => Array.isArray(x) ? x : 결정들(x);
   const 결정행 = 결정행으로(결정지금), 트랙줄 = Array.isArray(트랙지금) ? 트랙지금 : 트랙들(트랙지금);
@@ -515,8 +541,9 @@ function 고를것({ 방식, 세션, 곳들, 결정지금, 결정기준, 트랙�
   밖후보.sort((a, b) => (b.공통 - a.공통) || b.r.날.localeCompare(a.r.날) || a.r.번호 - b.r.번호);
 
   const 커밋후보 = (커밋목록 || []).filter((c) => !포함(c.해시.slice(0, 9))).sort((a, b) => b.때 - a.때);
-  if (!트랙후보.length && !결정후보.length && !커밋후보.length && !밖후보.length) return null;
-  return { 곳들, 유호님: 트랙후보.filter((x) => x.r.유호님차례), 트랙: 트랙후보.filter((x) => !x.r.유호님차례), 결정: 결정후보, 커밋: 커밋후보, 밖: 밖후보, 밖모두 };
+  const 입구후보 = (입구목록 || []).filter((x) => x && x.줄 && !문맥에(x.줄));
+  if (!트랙후보.length && !결정후보.length && !커밋후보.length && !밖후보.length && !입구후보.length) return null;
+  return { 곳들, 입구변경: 입구후보, 유호님: 트랙후보.filter((x) => x.r.유호님차례), 트랙: 트랙후보.filter((x) => !x.r.유호님차례), 결정: 결정후보, 커밋: 커밋후보, 밖: 밖후보, 밖모두 };
 }
 
 function 글만들기(고름, { 판, 판시각, 방식 = '시작' }) {
@@ -540,6 +567,7 @@ function 글만들기(고름, { 판, 판시각, 방식 = '시작' }) {
     }
     if (n < 항목들.length) { const t = `· … ${항목들.length - n}개 더`; 줄.push(t); 길이 += [...t].length + 1; }
   };
+  넣기(() => '세션 시작 뒤 공통 입구 문서가 바뀌었다(시작 때 읽은 옛 사본보다 우선한다):', 고름.입구변경 || [], (x) => `${x.파일}: ${자르기(x.줄, 240)}`);
   넣기((n) => `유호님 차례(트랙 1절) — 이 곳으로 적힌 것은 이 ${n}줄이다:`, 고름.유호님, (x) => 트랙글(x.r));
   넣기(() => '트랙의 지금 줄:', 고름.트랙, (x) => 트랙글(x.r));
   넣기((n) => `${방식 === '말' ? '마지막으로 넣은 뒤' : '세션 시작 뒤'} 생긴 결정 행 ${n}개(이 세션이 쓴 것 포함):`, 고름.결정, (x) => 결정글(x.r));
@@ -627,7 +655,7 @@ function 한번({ 사건, source, 기록, 시작때, 지금, 판, 판시각 = nu
       return { 글: null, 상태: 새상태, 까닭: 판들.length > 1 ? '곳 없음' : '바뀐 것 없음' };
     }
     try {
-      const 경로 = [...상태.곳들, 'docs/_ops/결정.md', 'docs/_ops/트랙.md'];
+      const 경로 = [...상태.곳들, 'docs/_ops/결정.md', 'docs/_ops/트랙.md', ...입구문서];
       if (!판들.slice(1).some((끝, i) => git(['diff', '--name-only', `${판들[i]}..${끝}`, '--', ...경로]).trim()))
         return { 글: null, 상태: 새상태, 까닭: '바뀐 것 없음' };
     } catch { /* 비교할 수 없는 옛 판이면 다시 고른다 */ }
@@ -652,6 +680,7 @@ function 한번({ 사건, source, 기록, 시작때, 지금, 판, 판시각 = nu
   const 고름 = 고를것({
     방식, 세션, 곳들, 다시, 말, 밖모두, ...문서, 트랙지금: 트랙줄,
     커밋목록: 커밋들(git, 기준, 판, 곳들),
+    입구목록: 입구바뀜(git, 기준, 판),
   });
   const 글 = 고름 ? 글만들기(고름, { 판, 판시각: 문서읽기 ? 문서.판시각 : 판시각, 방식 }) : null;
   if (!글) return { 글: null, 상태: 새상태, 까닭: '넣을 것 없음' };
@@ -760,4 +789,4 @@ function main() {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { MARK, 훅, 한번, 고를것, 글만들기, 일이름, 밖글, 공통행, 세션읽기, 도구경로, 곳찾기, 곳좁히기, 곳으로, 저장소상대, 저장소안, 명령경로들, 기록풀기, 결정들, 트랙들, 첫마디, 이름맞음, 바늘, 줄길들, 되짚기, 남은일물음 };
+module.exports = { MARK, 훅, 한번, 고를것, 글만들기, 일이름, 밖글, 공통행, 입구바뀜, 세션읽기, 도구경로, 곳찾기, 곳좁히기, 곳으로, 저장소상대, 저장소안, 명령경로들, 기록풀기, 결정들, 트랙들, 첫마디, 이름맞음, 바늘, 줄길들, 되짚기, 남은일물음, 넓은물음 };
