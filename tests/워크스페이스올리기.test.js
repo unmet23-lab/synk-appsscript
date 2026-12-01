@@ -31,6 +31,9 @@ test('지난 30일 회차를 새것부터 모아 한 판으로 짓고, 같은 �
   assert.deepEqual(회차들, ['2026-11-30', '2026-11-27']);
   assert.deepEqual(rows.map((r) => [r.id, r.collectedAt, r.firstSeenAt]), [['gh:a/one', '2026-11-30', '2026-11-20'], ['gh:a/two', '2026-11-27', '2026-11-27']]);
   assert.equal(rows[0].take.where, '검수 도구');
+  assert.equal(rows[0].take.cost, '적음'); // 하 · 중 · 상은 읽는 말로 — 이름 「드는 일」을 값에 다시 붙이지 않는다(Fable collected-screen F4)
+  // 상속된 이름은 값이 아니다(GPT collected-backend-p2 GA1)
+  for (const 이상 of ['__proto__', 'constructor', 'toString', '최상']) assert.equal(올.의견칸([{ ...의견('카본'), effort: 이상 }]).take.cost, '');
   assert.deepEqual(rows[0].reviewers, ['카본', 'GPT']);
   assert.deepEqual(rows[0].readme, { quote: 'pip install one', url: 'https://github.com/a/one', matched: true });
   // 사실 칸은 모으기가 읽은 값뿐이다. 조사관의 라이선스 판단(상업 이용 가능)은 어디에도 싣지 않는다

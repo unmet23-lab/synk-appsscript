@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
-import {Store} from './store.mjs';
+import {Store,hash} from './store.mjs';
 import {createCollectedService,collectedRow,collectedLink,COLLECTED_KINDS,COLLECTED_LIMITS} from './collected.mjs';
 import {createCollectedRoutes} from './collected-routes.mjs';
 
@@ -295,4 +295,28 @@ test('the real company server serves the collected API to an admin login with it
   const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
   const result=await promisify(execFile)(process.execPath,['--input-type=module','-e','('+run.toString()+')()',new URL('./server.mjs',import.meta.url).href],{encoding:'utf8',timeout:60000,maxBuffer:1024*1024});
   assert.match(result.stdout,/collected api verified/);
+});
+
+test('the real session check drops a pushing login that ended or never existed, and keeps a live one (카본 collected-backend 끝판 A1)',t=>{
+  const directory=mkdtempSync(join(tmpdir(),'synk-collected-alive-')),store=new Store(directory);
+  t.after(()=>{store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
+  // 세션 확인 함수를 바꿔 끼우지 않는다 — 서버 토큰 표를 읽는 storeSessionAlive가 돈다
+  const service=createCollectedService({store});
+  const robot=store.createUser({email:'robot@example.test',name:'Automation',role:'admin'});
+  const until=new Date(Date.now()+3600000).toISOString();
+  const ended=store.mint('session',robot.id,{},60),live=store.mint('session',robot.id,{},60),next=store.mint('session',robot.id,{},60);
+  const board=()=>({version:1,generatedAt:new Date().toISOString(),rows:[]});
+  // 살아 있는 세션을 먼저 올린다 — 「최근 둘만 남기기」 같은 회귀가 이 시험을 통과하지 못하게(GPT collected-backend-p2 GA2)
+  service.snapshot(robot,'design',board(),{session:hash(live),expiresAt:until});
+  service.snapshot(robot,'design',board(),{session:hash(ended),expiresAt:until});
+  const listed=()=>store.get(COLLECTED_KINDS.snapshot,'pushers').sessions.map(item=>item.hash).sort();
+  // 끝내기 전에는 그 세션이 목록에 있다
+  assert.deepEqual(listed(),[hash(live),hash(ended)].sort());
+  store.consume(ended,'session');
+  service.snapshot(robot,'design',board(),{session:'never-logged-in',expiresAt:until});
+  // 등록할 때 끝난 로그인은 빠진다(토큰 표에 없는 세션도 저 자신은 이번 등록으로 들어간다)
+  assert.deepEqual(listed(),[hash(live),'never-logged-in'].sort());
+  service.snapshot(robot,'design',board(),{session:hash(next),expiresAt:until});
+  // 다음 등록 때 토큰 표에 없는 세션도 빠지고, 살아 있는 둘만 남는다
+  assert.deepEqual(store.get(COLLECTED_KINDS.snapshot,'pushers').sessions.map(item=>item.hash).sort(),[hash(live),hash(next)].sort());
 });

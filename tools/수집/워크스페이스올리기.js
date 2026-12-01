@@ -53,6 +53,8 @@ function 사실칸(c, 오늘) {
   return 칸.slice(0, 16);
 }
 
+const 드는일말 = Object.freeze({ 하: '적음', 중: '보통', 상: '많음' });
+
 /** 조사관 의견 → readme(인용 대조)와 take(조사관이 쓴 것). 앞 의견이 먼저다. */
 function 의견칸(의견들) {
   const 인용 = 의견들.find((o) => o.evidence?.quote && 웹주소(o.evidence?.url));
@@ -64,7 +66,9 @@ function 의견칸(의견들) {
     readme,
     take: {
       where: 자름(첫.where, 600), how: 자름(첫.how, 600), gain: 자름(첫.gain, 600),
-      cost: 첫.effort ? `드는 일 ${첫.effort}` : '',
+      // 화면은 「드는 일」 이름 칸 옆에 이 값만 보인다 — 이름을 값에 다시 붙이지 않는다(Fable collected-screen F4)
+      // 상속된 이름(__proto__ · constructor)은 값이 아니다 — 제 키만 읽는다(GPT collected-backend-p2 GA1)
+      cost: Object.hasOwn(드는일말, String(첫.effort)) ? 드는일말[String(첫.effort)] : '',
       risk: 자름(걸림, 600),
     },
   };

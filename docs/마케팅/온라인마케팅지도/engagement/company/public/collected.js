@@ -39,13 +39,13 @@ async function collectedLoad({quiet=false}={}){
   collectedIdentity();
   if(!collectedAllowed())return;
   if(quiet&&typeof synkCompanyReadsWaitForFocus==='function'&&synkCompanyReadsWaitForFocus())return;
-  const request=++collected.request,user=collected.userId,section=collected.section;
+  const request=++collected.request,user=collected.userId,section=collected.section,wantView=state.tab==='collected';
   collected.loading=true;collected.triedAt=Date.now();if(!quiet)collected.error='';
   collectedPaint();
   try{
-    const [summary,view]=await Promise.all([api('/api/collected'),state.tab==='collected'?api('/api/collected/'+encodeURIComponent(section)):Promise.resolve(null)]);
+    const [summary,view]=await Promise.all([api('/api/collected'),wantView?api('/api/collected/'+encodeURIComponent(section)):Promise.resolve(null)]);
     if(request!==collected.request||user!==collected.userId)return;
-    collected.summary=summary;if(view)collected.views[section]=view;
+    collected.summary=summary;if(view){collected.views[section]=view;collectedPruneNotes(section,view);}
     collected.error='';collected.loadedAt=Date.now();collected.readFailed=false;
   }catch(error){
     if(request!==collected.request||user!==collected.userId)return;
@@ -53,8 +53,23 @@ async function collectedLoad({quiet=false}={}){
     if(!quiet||!collected.views[section]&&state.tab==='collected')collected.error=error.message||'수집 자료를 불러오지 못했어요.';
     else collected.readFailed=true;
   }finally{
-    if(request===collected.request){collected.loading=false;collectedPaint();}
+    if(request===collected.request){
+      collected.loading=false;collectedPaint();
+      // 메뉴 수가 요약만 읽는 사이에 이 화면을 열었으면 칸 자료가 아직 없다 — 기다리지 않고 한 번 더 읽는다(Fable collected-screen F1)
+      if(!wantView&&state.tab==='collected'&&!collected.views[collected.section]&&!collected.error&&!collected.queued&&user===collected.userId){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad();});}
+    }
   }
+}
+// 판에서 빠진 줄의 메모 칸 · 초안은 지운다 — 닫을 단추가 없는 메모 칸이 주기 읽기를 붙잡지 않게(Fable collected-screen F5)
+function collectedPruneNotes(section,view){
+  const ids=new Set((view.rows||[]).map(row=>collectedKey(section,row.id)));
+  for(const key of [...collected.notes])if(key.startsWith(section+':')&&!ids.has(key))collected.notes.delete(key);
+  for(const key of [...collected.drafts.keys()])if(key.startsWith(section+':')&&!ids.has(key))collected.drafts.delete(key);
+}
+// 주기 읽기를 쉬게 하는 메모 칸은 지금 칸에서 지금 거름으로 보이는 줄의 것뿐이다(Fable collected-screen F5)
+function collectedNotesOpen(){
+  const view=collected.views[collected.section];
+  return collectedFiltered(view?.rows||[]).some(row=>collected.notes.has(collectedKey(collected.section,row.id)));
 }
 
 async function collectedDecide(row,status,note){
@@ -104,7 +119,7 @@ function collectedReadme(row){
 function collectedTake(row){
   const lines=COLLECTED_TAKE.filter(([key])=>row.take?.[key]);
   if(!lines.length)return '';
-  const who=row.reviewers?.length?`<span class="cl-who">${escape(row.reviewers.join(' · '))}${row.reviewers.length>1?' 함께 고름':''}</span>`:'';
+  const who=row.reviewers?.length?`<span class="cl-who">${escape(row.reviewers.join(' · '))}${row.reviewers.length>1?' 함께 고름':' 혼자 고름'}</span>`:'';
   return `<div class="cl-block"><p class="cl-block-title">가져올 것 ${who}</p><dl class="cl-take">${lines.map(([key,label])=>`<div><dt>${label}</dt><dd>${escape(row.take[key])}</dd></div>`).join('')}</dl></div>`;
 }
 function collectedDecision(row,view){
@@ -241,5 +256,5 @@ document.addEventListener('input',event=>{
 });
 // 화면이 보이는 동안 1분마다 조용히 다시 읽는다.
 setInterval(()=>{
-  if(document.visibilityState==='visible'&&state.tab==='collected'&&collectedAllowed()&&!collected.loading&&!collected.busy.size&&!collected.notes.size&&Date.now()-Math.max(collected.loadedAt,collected.triedAt)>=COLLECTED_REFRESH_MS)void collectedLoad({quiet:true});
+  if(document.visibilityState==='visible'&&state.tab==='collected'&&collectedAllowed()&&!collected.loading&&!collected.busy.size&&!collectedNotesOpen()&&Date.now()-Math.max(collected.loadedAt,collected.triedAt)>=COLLECTED_REFRESH_MS)void collectedLoad({quiet:true});
 },15000);

@@ -8,7 +8,7 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const item=(over={})=>({id:'gh:a/one',title:'one',url:'https://github.com/a/one',source:'GitHub',collectedAt:'2026-12-01',firstSeenAt:'2026-11-27',
   facts:[{label:'라이선스',value:'MIT'},{label:'최근 90일 올림',value:'있음'}],readme:{quote:'pip install one',url:'https://github.com/a/one#readme',matched:true},
-  take:{where:'검수 도구',how:'묶음 검수에 붙인다',gain:'',cost:'드는 일 하',risk:''},reviewers:['카본','GPT'],localPath:'C:/Users/x/보고.md',decision:null,...over});
+  take:{where:'검수 도구',how:'묶음 검수에 붙인다',gain:'',cost:'적음',risk:''},reviewers:['카본','GPT'],localPath:'C:/Users/x/보고.md',decision:null,...over});
 const view=(rows=[item()],over={})=>({section:'opensource',label:'오픈소스',ready:true,generatedAt:'2026-12-01T00:00:00.000Z',receivedAt:new Date().toISOString(),canDecide:true,rows,...over});
 const summary=(over={})=>({sections:[{section:'design',label:'디자인 참고',ready:false,count:0,undecided:0},{section:'opensource',label:'오픈소스',ready:true,count:1,undecided:1},{section:'contest',label:'공모전',ready:false,count:0,undecided:0}],...over});
 
@@ -159,4 +159,42 @@ test('a failed refresh on a section without a board shows the error there, and s
   assert.match(f.run('collectedBody()'),/<div class="cl-inline-error" role="alert">서버가 답하지 않아요<\/div><div class="cl-state"><p><b>아직 받은 판이 없어요/);
   fail=false;f.click({clAction:'section',clSection:'opensource'});
   assert.equal(f.run('collected.error'),'');
+});
+
+test('one reviewer still reads as a sentence, and the cost shows only its value (Fable collected-screen F3 · F4)',async()=>{
+  const f=fixture({api:async path=>path==='/api/collected'?summary():view([item({reviewers:['SOL']})])});
+  f.run("collected.section='opensource'");await f.run('collectedLoad()');
+  const body=f.run('collectedBody()');
+  assert.ok(body.includes('가져올 것 <span class="cl-who">SOL 혼자 고름</span>'));
+  assert.ok(body.includes('<dt>드는 일</dt><dd>적음</dd>'));
+});
+
+test('opening the page while the menu count reads only the summary still loads the section once that read ends (Fable collected-screen F1)',async()=>{
+  let release;const held=new Promise(done=>{release=done;});
+  const f=fixture({tab:'home',api:async path=>{if(path==='/api/collected'){await held;return summary();}return view([],{ready:false});}});
+  f.run('collectedBadge()');await tick();
+  assert.deepEqual(f.calls.map(c=>c[0]),['/api/collected']);
+  f.run("state.tab='collected'");f.run('collectedPage()');await tick();
+  release();await tick();await tick();await tick();await tick();
+  assert.equal(f.calls.some(c=>c[0]==='/api/collected/design'),true);
+  assert.match(f.run('collectedBody()'),/아직 받은 판이 없어요/);
+});
+
+test('only a note editor visible in this section and filter holds the minute refresh, and rows gone from the board drop their editors (Fable collected-screen F5)',async()=>{
+  let rows=[item(),item({id:'gh:a/two',title:'two'})];
+  const f=fixture({api:async path=>path==='/api/collected'?summary():view(rows)});
+  f.run("collected.section='opensource'");await f.run('collectedLoad()');
+  f.click({clAction:'note-open',clId:'gh:a/two'});
+  assert.equal(f.run('collectedNotesOpen()'),true);
+  // 다른 칸으로 옮기면 그 메모 칸은 주기 읽기를 붙잡지 않는다
+  f.run("collected.section='design'");assert.equal(f.run('collectedNotesOpen()'),false);
+  f.run("collected.section='opensource'");
+  // 거름으로 그 줄이 가려져도 붙잡지 않는다
+  f.run("collected.filter='써 봄'");assert.equal(f.run('collectedNotesOpen()'),false);
+  f.run("collected.filter='all'");
+  // 다음 판에서 그 줄이 빠지면 메모 칸과 초안을 지운다
+  f.run("collected.drafts.set('opensource:gh:a/two','쓰던 글')");
+  rows=[item()];await f.run('collectedLoad({quiet:true})');
+  assert.equal(f.run("collected.notes.has('opensource:gh:a/two')"),false);
+  assert.equal(f.run("collected.drafts.has('opensource:gh:a/two')"),false);
 });

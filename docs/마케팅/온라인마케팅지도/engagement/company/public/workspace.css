@@ -171,10 +171,12 @@
 }
 .ws-side-link .ws-turn-count,
 .ws-side-link .messenger-unread,
-.ws-side-link .ts-drawer-badge {
+.ws-side-link .ts-drawer-badge,
+.ws-side-link .cl-drawer-badge {
   margin-left: auto;
 }
-.ws-side-link .ts-drawer-badge > .icon {
+.ws-side-link .ts-drawer-badge > .icon,
+.ws-side-link .cl-drawer-badge > .icon {
   display: none;
 }
 .ws-side-link .messenger-unread,
@@ -930,7 +932,8 @@
 
   .ws-side-link .ws-turn-count,
   .ws-side-link .messenger-unread,
-  .ws-side-link .ts-drawer-badge {
+  .ws-side-link .ts-drawer-badge,
+  .ws-side-link .cl-drawer-badge {
     position: absolute;
     top: 2px;
     right: 2px;
@@ -941,7 +944,7 @@
     font-size: 10px;
   }
 
-  /* 글자가 없는 64px 줄에서는 메신저 · 공유한 게시물 수도 작은 먹 알약으로 그림 위에 얹는다. */
+  /* 글자가 없는 64px 줄에서는 메신저 · 공유한 게시물 · 수집 자료 수도 작은 먹 알약으로 그림 위에 얹는다. */
   .ws-side-link .messenger-unread,
   .ws-side-link .nav-badge,
   .ws-side-link[aria-current="page"] .messenger-unread,
