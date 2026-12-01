@@ -309,7 +309,12 @@ test('고르기 — 성긴(sparse) 사본이 규칙으로 받지 않은 워크�
   // 트랙 한 줄만 올리려고 만든 작은 사본 — .github을 받지 않는다(현장노트 git_줄끝_잠금 11-14)
   작은사본();
   assert.equal(fs.existsSync(path.join(root, '.github')), false, '사본에 워크플로 폴더가 없다');
-  const 기록 = 관련.고르기({ root, 바뀐: ['docs/_ops/트랙.md'], 지도: null });
+  // git 2.41 앞 판에는 sparse-checkout check-rules가 없다 — 규칙 밖인지 알 수 없으니 예전처럼 넓게 고른다(GPT 2회차 후속)
+  if (spawnSync('git', ['sparse-checkout', 'check-rules'], { cwd: root, input: '\n', encoding: 'utf8', windowsHide: true }).status !== 0) {
+    assert.equal(트랙만(), false, 'check-rules가 없는 git에서는 받지 않은 워크플로를 못 읽은 것으로 둔다');
+    return;
+  }
+  const 기록 =관련.고르기({ root, 바뀐: ['docs/_ops/트랙.md'], 지도: null });
   assert.equal(기록.기록전용, true, '받지 않은 syntax-check.yml을 색인에서 읽어 기록 전용으로 가른다');
   assert.deepEqual(기록.시험, []);
   assert.deepEqual(관련.CI시험무늬(root), ['tests/*.test.js', 'tests/*.test.mjs'], '시험 무늬도 받지 않은 워크플로에서 읽는다(기본 무늬로 떨어지지 않는다)');
