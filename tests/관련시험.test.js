@@ -290,6 +290,64 @@ test('고르기 — 지도가 모르는 시험(지도를 못 받음·지도 뒤�
   assert.deepEqual(관련.기록시험목록(root), []);
 });
 
+test('고르기 — 성긴(sparse) 사본이 규칙으로 받지 않은 워크플로는 색인의 판으로 읽는다 · 지운 워크플로와 손으로 건 skip-worktree는 되살리지 않는다(12-01)', (t) => {
+  // 기본 무늬(tests/*.test.js)와 다른 무늬를 둔다 — 시험 무늬를 디스크에서만 읽으면 아래 단언이 깨진다(GPT GA3)
+  const 넓은흐름 = 흐름.replace('tests/*.test.js', 'tests/*.test.js tests/*.test.mjs');
+  const 워크플로 = '.github/workflows/syntax-check.yml';
+  const root = 저장소(t, {
+    [워크플로]: 넓은흐름,
+    '.github/workflows/records-check.yml': 기록흐름,
+    'docs/_ops/트랙.md': '- 줄\n',
+    'tests/이름만.test.js': 이름만시험,
+    'tests/트랙읽기.test.js': '// 지도 뒤에 생긴 시험\n',
+    'tests/결정읽기.test.js': '//\n',
+    'tools/가나다라.js': '',
+  });
+  const g = (...a) => execFileSync('git', a, { cwd: root, stdio: 'pipe', encoding: 'utf8' });
+  const 작은사본 = () => g('sparse-checkout', 'set', '--no-cone', '/docs/_ops/트랙.md', '/tests/', '/tools/');
+  const 트랙만 = () => 관련.기록전용인가(root, ['docs/_ops/트랙.md']);
+  // 트랙 한 줄만 올리려고 만든 작은 사본 — .github을 받지 않는다(현장노트 git_줄끝_잠금 11-14)
+  작은사본();
+  assert.equal(fs.existsSync(path.join(root, '.github')), false, '사본에 워크플로 폴더가 없다');
+  const 기록 = 관련.고르기({ root, 바뀐: ['docs/_ops/트랙.md'], 지도: null });
+  assert.equal(기록.기록전용, true, '받지 않은 syntax-check.yml을 색인에서 읽어 기록 전용으로 가른다');
+  assert.deepEqual(기록.시험, []);
+  assert.deepEqual(관련.CI시험무늬(root), ['tests/*.test.js', 'tests/*.test.mjs'], '시험 무늬도 받지 않은 워크플로에서 읽는다(기본 무늬로 떨어지지 않는다)');
+  assert.deepEqual(관련.기록시험목록(root), ['tests/트랙읽기.test.js', 'tests/결정읽기.test.js'], 'records-check.yml도 색인에서 읽는다');
+  const 섞임 = 관련.고르기({ root, 바뀐: ['docs/_ops/트랙.md', 'tools/가나다라.js'], 지도: null });
+  assert.equal(섞임.기록전용, false, '하나라도 기록 밖이면 고른다');
+  assert.equal(섞임.까닭['tests/이름만.test.js'], '글에 경로: tools/가나다라.js', '트랙 글자가 아니라 기록 밖 경로로 고른다');
+  assert.equal(섞임.까닭['tests/트랙읽기.test.js'], '기록 시험(records-check.yml)·지도에 없음: docs/_ops/트랙.md');
+
+  // 색인에 올린 워크플로 변경을 따른다(GPT GA1) — 트랙을 무시 목록에서 뺀 판을 git add한 뒤 사본을 다시 줄인다
+  g('sparse-checkout', 'disable');
+  fs.writeFileSync(path.join(root, 워크플로), 넓은흐름.replace("      - 'docs/_ops/트랙.md'\n", ''));
+  g('add', '--', 워크플로);
+  작은사본();
+  assert.equal(fs.existsSync(path.join(root, '.github')), false);
+  assert.equal(트랙만(), false, '색인의 워크플로가 트랙을 무시하지 않으면 트랙 push는 기록 전용이 아니다(HEAD의 옛 판으로 가르지 않는다)');
+  g('sparse-checkout', 'disable');
+  g('reset', '-q', '--hard');
+  assert.equal(트랙만(), true, '되돌린 다 받은 사본은 디스크의 워크플로로 가른다');
+
+  // 다 받은 사본에서 워크플로를 지운 것은 「받지 않음」이 아니다 — 예전처럼 못 읽은 것으로 두어 넓게 고른다
+  fs.rmSync(path.join(root, 워크플로));
+  assert.equal(트랙만(), false, '작업본에서 지운 워크플로는 되살리지 않는다');
+  // 손으로 skip-worktree만 건 파일도 아니다(GPT GA2) — sparse-checkout이 꺼져 있다
+  g('update-index', '--skip-worktree', '--', 워크플로);
+  assert.match(g('ls-files', '-t', '--', 워크플로), /^S /);
+  assert.equal(트랙만(), false, '손으로 건 skip-worktree는 성긴 사본이 뺀 것이 아니다');
+  // sparse-checkout이 켜져 있어도 규칙 안의 경로면 아니다
+  g('update-index', '--no-skip-worktree', '--', 워크플로);
+  g('checkout', '--', 워크플로);
+  g('sparse-checkout', 'set', '--no-cone', '/.github/', '/docs/', '/tests/', '/tools/');
+  assert.equal(트랙만(), true, '규칙 안에 있어 받은 워크플로는 디스크에서 읽는다');
+  g('update-index', '--skip-worktree', '--', 워크플로);
+  fs.rmSync(path.join(root, 워크플로));
+  assert.match(g('ls-files', '-t', '--', 워크플로), /^S /);
+  assert.equal(트랙만(), false, '규칙 안의 경로에 손으로 건 skip-worktree도 되살리지 않는다');
+});
+
 test('지도만들기 — 시험 프로세스(자식 포함)가 읽은 추적 파일·폴더·git 무늬만 남기고 node_modules·추적 밖은 뺀다', () => {
   const root = path.join(os.tmpdir(), '가상저장소');
   const 절대 = (p) => path.join(root, ...p.split('/'));

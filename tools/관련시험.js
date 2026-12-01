@@ -26,6 +26,8 @@
  *      이 규칙은 조건부 등록의 연결을 추가한다 — PC에만 있는 도구로 도는 시험을 등록 없이 넣은 push가 세 번(11-09 · 11-10 · 11-11)
  *      syntax-check를 20 · 31 · 33회 빨갛게 했다.
  *   기록 전용 경로만 바꾼 push는 고르지 않는다 — CI도 그 push에는 무거운 검사를 안 띄운다(records-check가 돈다).
+ *   성긴(sparse) 사본이 규칙으로 받지 않은 워크플로 파일은 색인의 판으로 읽는다(12-01, 아래 흐름글) — 그전에는 .github 없는 작은 사본이
+ *   트랙 한 줄에도 넓게 골라, 그 사본에 없는 파일로 깨지고 --시험건너뜀으로 올라갔다(현장노트 git_줄끝_잠금 11-14).
  * 돌리기: 시험 파일마다 node --test --test-reporter=tap을 따로 돌린다(tools/lib/관련시험몰이.cjs — 11-26). 한도에 끊겨도 끝난 파일의 판정은
  *   그 실행기의 종료 코드와 온전한 TAP이다. 워크트리에서는 CI=1이다(git 밖 로컬 자료를 읽는 시험이 건너뛴다 — 현장노트 시험_화면확인).
  *   공용 작업본에서는 주지 않는다. 이번 push로 처음 들어가는 파일은 SYNK_새파일로 넘긴다(git ls-files로 훑는 시험이 보게, 10-22).
@@ -70,10 +72,34 @@ function git(root, args, timeout = 30000) {
   return r.status === 0 ? String(r.stdout) : null;
 }
 
+/** 성긴(sparse) 사본이 규칙으로 받지 않은 경로인가 — 셋이 다 맞을 때만 그렇다(12-01 GPT GA2): sparse-checkout이 켜져 있고,
+ *  색인에서 skip-worktree이고, 그 경로가 sparse 규칙 밖이다. 손으로 `update-index --skip-worktree`만 건 파일은 아니다.
+ *  규칙을 묻는 `sparse-checkout check-rules`(git 2.41부터)를 못 부르면 모르는 것이니 아니라고 본다. */
+function 성긴사본이뺀(root, rel) {
+  if ((git(root, ['config', '--bool', 'core.sparseCheckout'], 10000) || '').trim() !== 'true') return false;
+  if (!/^S /m.test(git(root, ['ls-files', '-t', '--', rel], 10000) || '')) return false;
+  const r = spawnSync('git', ['-c', 'core.quotepath=false', 'sparse-checkout', 'check-rules'],
+    { cwd: root, input: `${rel}\n`, encoding: 'utf8', windowsHide: true, timeout: 10000 });
+  return r.status === 0 && !String(r.stdout).split(/\r?\n/).includes(rel);
+}
+
+/** 워크플로 글 — 작업본에 있으면 그 파일이고, 성긴(sparse) 사본이 규칙으로 받지 않은 파일이면 색인의 판이다(12-01).
+ *  HEAD가 아니라 색인을 읽는다 — 그 사본에서 `git add`한 워크플로 변경을 놓치지 않게(GPT GA1). 고치지 않은 사본은 색인이 HEAD와 같다.
+ *  작업본에서 지운 파일은 되살리지 않는다 — 못 읽은 것으로 던져 부르는 쪽이 예전처럼 넓게 고른다. */
+function 흐름글(root, rel) {
+  try { return fs.readFileSync(path.join(root, rel), 'utf8'); } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    if (!성긴사본이뺀(root, rel)) throw e;
+    const 글 = git(root, ['show', `:${rel}`], 10000);
+    if (글 === null) throw e;
+    return 글;
+  }
+}
+
 /** syntax-check.yml이 `node --test`에 넘기는 시험 무늬(tests/*.test.js 꼴) — 못 읽으면 tests/*.test.js. */
 function CI시험무늬(root) {
   let yaml = '';
-  try { yaml = fs.readFileSync(path.join(root, 무거운), 'utf8'); } catch { /* 아래 기본 */ }
+  try { yaml = 흐름글(root, 무거운); } catch { /* 아래 기본 */ }
   const 무늬 = [...new Set([...yaml.matchAll(/node --test[^\n]*/g)].flatMap((m) => [...m[0].matchAll(/tests\/\*\.test\.[a-z]+/g)].map((x) => x[0])))];
   return 무늬.length ? 무늬 : ['tests/*.test.js'];
 }
@@ -108,7 +134,7 @@ function 등록부파일들(root) {
 function 기록경로판정(root) {
   try {
     const { 푸시필터, 걸리나 } = require('./원격ci.js');
-    const 필터 = 푸시필터(fs.readFileSync(path.join(root, 무거운), 'utf8'));
+    const 필터 = 푸시필터(흐름글(root, 무거운));
     return (p) => 걸리나(필터, [p]) === false;
   } catch { return () => false; }
 }
@@ -122,7 +148,7 @@ function 기록전용인가(root, 바뀐) {
 function 기록시험목록(root) {
   try {
     const { 시험목록 } = require('./ci읽기대조.cjs');
-    return 시험목록(fs.readFileSync(path.join(root, 기록흐름), 'utf8'));
+    return 시험목록(흐름글(root, 기록흐름));
   } catch { return []; }
 }
 
