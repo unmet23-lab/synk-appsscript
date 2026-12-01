@@ -192,6 +192,16 @@ test('write errors, rejected validation and validation-time drift never publish 
   }
 });
 
+test('staged bytes must match the original snapshot even if the caller changes its buffer', t => {
+  const f = fixture(t), output = path.join(f.temp, 'changed-stage');
+  const original = Buffer.from('abc');
+  a.throws(() => R.writeNew(output, new Map([['item', original]]), stage => {
+    original.write('xyz');
+    fs.writeFileSync(path.join(stage, 'item'), original);
+  }), /RELEASE_INPUT_SHA/);
+  a.equal(fs.existsSync(output), false);
+});
+
 test('a destination created while validation runs is not replaced', t => {
   const f = fixture(t), output = path.join(f.temp, 'race');
   a.throws(() => R.writeNew(output, new Map([['new', Buffer.from('new')]]), () => {

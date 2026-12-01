@@ -254,12 +254,21 @@ function writeNew(root, files, validate = () => {}) {
   }
   // A failed build stays quarantined; the requested destination never becomes a partial release.
   const stage = fs.mkdtempSync(path.join(parent, '.' + path.basename(root) + '.preparing-'));
+  const createdDirectories = new Set([stage]);
   for (const [relative, raw] of planned) {
     const file = path.join(stage, relative);
-    fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, raw, { flag: 'wx', mode: 0o600 });
+    const dir = path.dirname(file);
+    if (!createdDirectories.has(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+      createdDirectories.add(dir);
+    }
+    fs.writeFileSync(file, raw, { flag: 'wx', mode: 0o600 });
   }
   validate(stage);
-  for (const [relative, raw] of planned) read(path.join(stage, relative), record(relative, raw));
+  for (const [relative, raw] of planned) {
+    const file = path.join(stage, relative);
+    a.ok(read(file).equals(raw), 'RELEASE_INPUT_SHA ' + file);
+  }
   exactDirectory(stage, planned.keys());
   a.equal(fs.existsSync(root), false, 'NEW_RELEASE_DIRECTORY_REQUIRED');
   fs.renameSync(stage, root);
