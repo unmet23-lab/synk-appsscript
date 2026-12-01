@@ -53,10 +53,10 @@ const survey = () => page.evaluate(() => {
   const body = document.body.innerText;
   const 진행 = /조사 시작 중|조사하는 중|연구 중\.\.\.|Researching|정리하고 있습니다|보고서를 (작성|만들)고 있/.test(tail);
   const 시작중만 = /조사 시작 중|조사 계획 생성 중/.test(body) && !/웹사이트 \d+개|사이트 \d+개|Researching websites|조사를 완료|completed your research/.test(body);
-  // 마지막 답이 오류 한두 문장뿐이면 그 글(12-01 「오류가 발생한 것 같습니다. 다른 작업을 도와드릴까요?」 — 연구가 시작되지 않은 대화)
+  // 마지막 답이 오류 한두 문장뿐이면 그 글(12-01 「오류가 발생한 것 같습니다. 다른 작업을 도와드릴까요?」 — 연구가 시작되지 않은 대화 · 「서버 용량이 부족합니다. 나중에 다시 시도해 보세요.」)
   const 끝답 = ([...document.querySelectorAll("model-response")].pop() || {}).innerText || "";
   const 오류글 = 끝답.replace(/Gemini의 응답/g, "").replace(/\s+/g, " ").trim();
-  const 오류 = 오류글.length > 0 && 오류글.length < 160 && /오류가 발생|문제가 발생했습니다|Something went wrong|An error occurred/i.test(오류글) ? 오류글 : "";
+  const 오류 = 오류글.length > 0 && 오류글.length < 160 && /오류가 발생|문제가 발생했습니다|서버 용량이 부족|Something went wrong|An error occurred|at capacity/i.test(오류글) ? 오류글 : "";
   return { 덩이들: out, 멈춤, 진행, 시작중만, 오류 };
 });
 

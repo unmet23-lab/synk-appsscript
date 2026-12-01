@@ -209,3 +209,43 @@ test('페이지 스크립트에 넘기는 JOB — 머리에 적힌 칸과 쓰는
     if (옛뿌리 === undefined) delete process.env.SYNK_SCAN_ROOT; else process.env.SYNK_SCAN_ROOT = 옛뿌리;
   }
 });
+
+// 가짜 차례(python 한 장)로 읽기 고리만 돈다 — 브라우저 · 네트워크는 쓰지 않는다. python이 없으면 건너뛴다.
+const 파이썬있음 = require('node:child_process').spawnSync('python', ['--version'], { windowsHide: true }).status === 0;
+test('읽기 --밀린 — 다른 계정으로 보낸 대화는 건너뛰고 막지 않는다 · 이름을 대고 읽으면 막힘(12-01)', { skip: !파이썬있음 && 'python 없음' }, async () => {
+  const os = require('node:os');
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), '카본읽기-'));
+  const 차례py = path.join(방, '차례.py');
+  fs.writeFileSync(차례py, [
+    'import sys',
+    'a = sys.argv[2:]',
+    "if a[0] == '줄들': print('[]')",
+    "elif a[0] == '계정': print('gemini-d synk.yuh https://gemini.google.com/u/4/')",
+    "else: print('ok')",
+  ].join('\n'));
+  const 뿌리 = path.join(방, '뿌리');
+  fs.mkdirSync(뿌리, { recursive: true });
+  fs.writeFileSync(path.join(뿌리, '카본조사_보낸목록.jsonl'), `${JSON.stringify({ 날짜: '2026-12-01', 회차: '소식-시험5', 꼴: '05', 상태: '보냄', 대화: 'https://gemini.google.com/u/9/app/4a0e959425d899a8', 계정: 'unmet22', 줄: 'gemini-e', u: 9, 보낸때: '2026-11-30T17:12:20.253Z' })}\n`);
+  const 옛 = process.env.SYNK_CHARYE_PY;
+  process.env.SYNK_CHARYE_PY = 차례py;
+  const 글 = [];
+  const 옛log = console.log;
+  console.log = (...x) => { 글.push(x.join(' ')); };
+  try {
+    const 덮개 = { 뿌리: () => 뿌리, 줄: 'd', 함께셀목록: () => [] };
+    const 밀린 = await 카.main(['읽기', '--밀린', '--날짜', '2026-12-01'], 덮개);
+    const 이름댐 = await 카.main(['읽기', '--회차', '소식-시험5', '--날짜', '2026-12-01'], 덮개);
+    console.log = 옛log;
+    assert.equal(밀린, 0, `밀린 읽기는 막히지 않는다:\n${글.join('\n')}`);
+    assert.ok(글.some((l) => /건너뜀 · .*unmet22/.test(l)), '건너뛴 까닭을 남긴다');
+    assert.equal(이름댐, 3, '이름을 대고 읽으면 계정이 달라 막힘');
+    const 기록 = fs.readFileSync(path.join(뿌리, '2026-12-01', '기록.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual(기록[0].건너뜀, ['2026-12-01|소식-시험5']);
+    assert.equal(기록[1].결과, '막힘');
+  } finally {
+    console.log = 옛log;
+    카.설정쓰기(null);
+    if (옛 === undefined) delete process.env.SYNK_CHARYE_PY; else process.env.SYNK_CHARYE_PY = 옛;
+    fs.rmSync(방, { recursive: true, force: true });
+  }
+});

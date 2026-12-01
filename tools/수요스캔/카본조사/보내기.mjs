@@ -21,8 +21,8 @@ const fail = async (why, kind = "실패", more = {}) => { await shot("실패"); 
 const front = () => (page ? page.cdp("Page.bringToFront", {}).catch(() => {}) : null);
 const 거절꼴 = /저는 언어 모델이고|도와드릴 능력이 없습니다|언어 모델일 뿐이라|I'm a language model|can't help with that/;
 const 한도꼴 = /한도는 .*초기화|사용량 한도에 도달|한도에 도달했|limit.*reset/i;
-// 딥리서치 첫 답이 오류 한두 문장뿐인 꼴(12-01 「요청하신 작업을 처리하는 중에 오류가 발생했습니다. 다시 시도해 주시겠어요?」 · 「오류가 발생한 것 같습니다. 다른 작업을 도와드릴까요?」)
-const 오류답 = (글) => { const t = String(글 || "").replace(/^답:\s*/, "").replace(/Gemini의 응답/g, "").replace(/\s+/g, " ").trim(); return t.length > 0 && t.length < 160 && /오류가 발생|문제가 발생했습니다|Something went wrong|An error occurred/i.test(t) ? t : ""; };
+// 딥리서치 첫 답이 오류 한두 문장뿐인 꼴(12-01 「요청하신 작업을 처리하는 중에 오류가 발생했습니다. 다시 시도해 주시겠어요?」 · 「오류가 발생한 것 같습니다. 다른 작업을 도와드릴까요?」 · 「서버 용량이 부족합니다. 나중에 다시 시도해 보세요.」)
+const 오류답 = (글) => { const t = String(글 || "").replace(/^답:\s*/, "").replace(/Gemini의 응답/g, "").replace(/\s+/g, " ").trim(); return t.length > 0 && t.length < 160 && /오류가 발생|문제가 발생했습니다|서버 용량이 부족|Something went wrong|An error occurred|at capacity/i.test(t) ? t : ""; };
 const 모델 = String(J.model || "카본").trim();
 const 모델글 = 모델 === "카본" ? "Carbon|카본" : 모델.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const 모델꼴 = new RegExp(모델글, "i");
