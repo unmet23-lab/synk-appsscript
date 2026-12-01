@@ -67,35 +67,205 @@ test('설계 관문: 이름이 달라도 같은 파일이 72시간 안에 3회�
   회차('안-받음', 26, 살아있음, { 검수: false });   // 검수를 안 받은 회차는 세지 않는다
   회차('다른-파일', 25, [{ 등급: 'P1', 위치: 'src/q.js:1', 처리: '반영' }], { 경로: 'src/q.js' });
   회차('옛날', 200);                                // 창 밖
-  assert.deepEqual(api.연속지적찾기(뿌리, ['src/p.js']), [], '두 회차로는 아직 멈추지 않는다');
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/p.js']), [], '두 회차로는 아직 멈추지 않는다');
   회차('server-c12', 2, [{ 등급: 'P0', 위치: 'src/p.js:9', 처리: null }]);   // 처리를 안 적은 P0·P1도 센다
-  assert.deepEqual(api.연속지적찾기(뿌리, ['src/p.js', 'src/q.js']), [{ 경로: 'src/p.js', 회차들: ['public-v9', 'public-v10', 'server-c12'] }]);
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/p.js', 'src/q.js']), [{ 경로: 'src/p.js', 단계: '설계', 회차들: ['public-v9', 'public-v10', 'server-c12'] }]);
   r.쓰기('src/p.js', 'a=2\n');
   const 준비 = 덧 => api.준비하기({ 이름: 'next', 폴더: path.join(뿌리, 'next'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, ...덧 });
   await assert.rejects(준비({}), /설계 관문.*src\/p\.js\(public-v9 → public-v10 → server-c12\).*--설계검토/);
   assert.equal(fs.existsSync(path.join(뿌리, 'next')), false, '시험·묶음을 돌리기 전에 멈춘다');
   await assert.rejects(준비({ 설계검토: path.join(r.뿌리, '없는.md') }), /--설계검토 기록이 없거나 비었다/);
   fs.writeFileSync(path.join(r.뿌리, '설계.md'), '정규식 파서를 문법 표로 바꾼다 — Fable 검토 통과\n');
-  const p = await 준비({ 설계검토: path.join(r.뿌리, '설계.md') });
-  assert.deepEqual(p.목록.설계검토.걸린곳.map(x => x.경로), ['src/p.js']); assert.equal(p.목록.설계검토.sha256.length, 64);
+  // 설계 검토 기록만으로는 안 열린다 — 고칠 것과 한계로 둘 것을 적은 한계 잣대(JSON 기록)가 함께 있어야 한다
+  await assert.rejects(준비({ 설계검토: path.join(r.뿌리, '설계.md') }), /설계 검토 기록과 함께 한계 잣대가 있어야 한다.*synk-review-limit-scale\/v1.*--한계잣대/);
+  const 잣대 = path.join(r.뿌리, '잣대.json'), 종류 = api.한계잣대종류;
+  // 도구는 종류와 두 칸에 빈칸 아닌 글이 하나 이상씩 있는지만 본다 — 글을 읽어 꼴을 가리지 않는다
+  fs.writeFileSync(잣대, '## 고칠 것\n- 실제 자료에 나오는 꼴\n## 한계로 둘 것\n- 로마 숫자\n');
+  await assert.rejects(준비({ 설계검토: path.join(r.뿌리, '설계.md'), 한계잣대: 잣대 }), /한계 잣대가 JSON이 아니다/);
+  for (const 틀림 of [{ 종류: 'synk-review-continue-approval/v1', 고칠것: ['가'], 한계로둘것: ['나'] }, { 종류, 고칠것: ['가'] }, { 종류, 고칠것: [], 한계로둘것: ['나'] }, { 종류, 고칠것: ['가'], 한계로둘것: ['  \t'] },
+    { 종류, 고칠것: '가', 한계로둘것: ['나'] }, { 종류, 고칠것: [3, '', null], 한계로둘것: ['나'] }, { 종류, 고칠것: ['가', 3], 한계로둘것: ['나'] }, { 종류, 고칠것: ['가'], 한계로둘것: ['나', null] },
+    { 종류, 고칠것: ['', ' '], 한계로둘것: ['나'] }, null, []]) {
+    fs.writeFileSync(잣대, JSON.stringify(틀림));
+    await assert.rejects(준비({ 설계검토: path.join(r.뿌리, '설계.md'), 한계잣대: 잣대 }), /한계 잣대의 꼴이 아니다/, JSON.stringify(틀림));
+  }
+  const 바른잣대 = Buffer.from(JSON.stringify({ 종류, 고칠것: ['실제 자료에 나오는 숫자 꼴X'], 한계로둘것: ['로마 숫자 · 한국어 금액 읽기'] })), 깨진잣대 = Buffer.from(바른잣대);
+  깨진잣대[깨진잣대.indexOf('X')] = 0xff; fs.writeFileSync(잣대, 깨진잣대);
+  await assert.rejects(준비({ 설계검토: path.join(r.뿌리, '설계.md'), 한계잣대: 잣대 }), /한계 잣대 파일이 UTF-8 글이 아니다/);
+  assert.equal(fs.existsSync(path.join(뿌리, 'next')), false, '잣대가 틀리면 묶음을 만들지 않는다');
+  // 칸이 글만 담은 배열이고 빈칸 아닌 글이 하나라도 있으면 받는다 — 곁의 빈 글과 다른 키는 보지 않는다
+  for (const 맞음 of [{ 종류, 고칠것: ['정규식 파서를 문법 표로 바꾼다.', ''], 한계로둘것: ['로마 숫자'] }, { 종류, 고칠것: ['', '가'], 한계로둘것: [' ', '나'], 메모: '곁 칸' }]) {
+    fs.writeFileSync(잣대, JSON.stringify(맞음));
+    assert.equal(api.한계잣대읽기(잣대).sha256, sha(fs.readFileSync(잣대)), JSON.stringify(맞음));
+  }
+  fs.writeFileSync(잣대, 바른잣대);
+  const p = await 준비({ 설계검토: path.join(r.뿌리, '설계.md'), 한계잣대: 잣대 });
+  assert.deepEqual(p.목록.설계검토.걸린곳, [{ 경로: 'src/p.js', 회차들: ['public-v9', 'public-v10', 'server-c12'] }]); assert.equal(p.목록.설계검토.sha256.length, 64);
+  assert.deepEqual(p.목록.한계잣대, { 파일: 잣대, sha256: sha(fs.readFileSync(잣대)) });
+  assert.equal(p.목록.이어감, undefined);
   회차('server-c13', 1, [{ 등급: 'P1', 위치: 'src/p.js:9', 처리: '재현 안 됨' }]);
-  assert.deepEqual(api.연속지적찾기(뿌리, ['src/p.js']), [], '재현 안 된 회차가 끼면 연속이 끊긴다');
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/p.js']), [], '재현 안 된 회차가 끼면 연속이 끊긴다');
   // 한계로 닫은 P1은 지금의 한계 승인 기록이 받칠 때만 연속을 끊는다 — 기록이 없어지면 다시 센다
   const 기록 = path.join(r.뿌리, '한계승인.json');
   fs.writeFileSync(기록, JSON.stringify({ 종류: 'synk-review-limit-approval/v1', 사슬: 'r3', 말씀: 'Close as limits', 날짜: '2026-11-30', 범위: '숫자 읽기', 지적: { 'r3:GPT:GA1': '숫자 읽기' } }));
   회차('r1', 5, [{ 등급: 'P1', 위치: 'src/r.js:1', 처리: '반영' }], { 경로: 'src/r.js' });
   회차('r2', 4, [{ 등급: 'P1', 위치: 'src/r.js:2', 처리: '반영' }], { 경로: 'src/r.js' });
   회차('r3', 3, [{ 번호: 'GA1', 출처: 'GPT', 등급: 'P1', 위치: 'src/r.js:3', 처리: '한계로 닫음', 승인: { 파일: 기록 } }], { 경로: 'src/r.js' });
-  assert.deepEqual(api.연속지적찾기(뿌리, ['src/r.js']), [], '기록이 받치는 한계는 연속을 끊는다');
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/r.js']), [], '기록이 받치는 한계는 연속을 끊는다');
   fs.rmSync(기록);
-  assert.deepEqual(api.연속지적찾기(뿌리, ['src/r.js']), [{ 경로: 'src/r.js', 회차들: ['r1', 'r2', 'r3'] }], '기록이 없으면 한계 처리는 열린 P1로 센다')
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/r.js']), [{ 경로: 'src/r.js', 단계: '설계', 회차들: ['r1', 'r2', 'r3'] }], '기록이 없으면 한계 처리는 열린 P1로 센다')
   // 경로가 온전히 맞아야 센다 — backup/src/a.js 지적은 src/a.js 지적이 아니다
   for (const [이름, 위치] of [['b1', 'backup/src/a.js:1'], ['b2', 'src/a.js.map:1'], ['b3', 'backup/src/a.js:2']]) 회차(이름, 3, [{ 등급: 'P1', 위치, 처리: '반영' }], { 경로: 'src/a.js' });
-  assert.deepEqual(api.연속지적찾기(뿌리, ['src/a.js']), []);
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/a.js']), []);
   for (const 이름 of ['m1', 'm2', 'm3']) 회차(이름, 3, [{ 등급: 'P1', 위치: 'src/m.js.map:1', 처리: '반영' }], { 경로: 'src/m.js' });
-  assert.deepEqual(api.연속지적찾기(뿌리, ['src/m.js']), [], '.map 지적은 원본 파일 지적이 아니다');
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/m.js']), [], '.map 지적은 원본 파일 지적이 아니다');
   for (const [이름, 위치] of [['k1', 'src/k.js:1'], ['k2', 'src/k.js.'], ['k3', '「src/k.js」 · 화면 글']]) 회차(이름, 3, [{ 등급: 'P1', 위치, 처리: '반영' }], { 경로: 'src/k.js' });
-  assert.equal(api.연속지적찾기(뿌리, ['src/k.js']).length, 1, '줄 번호·낱말이 붙어도 같은 파일이다');
+  assert.equal(api.설계관문찾기(뿌리, ['src/k.js']).length, 1, '줄 번호·낱말이 붙어도 같은 파일이다');
+});
+
+test('설계 관문 둘째 멈춤: 설계 검토 기록 하나는 3회차만 열고, 그 뒤에도 연달아 P0·P1이면 설계 검토로는 더 열리지 않고 유호님 이어감 기록이 한 번만 연다', async t => {
+  const api = await tool(), r = 임시저장소(t, { 'src/p.js': 'a=1\n', 'src/q.js': 'q=1\n', 'src/o.js': 'o=1\n', 'src/y.js': 'y=1\n' }), 뿌리 = path.join(r.뿌리, '묶음들');
+  const 살아있음 = [{ 등급: 'P1', 위치: 'src/p.js:3', 처리: '반영' }];
+  const 회차 = (이름, 시간전, 덧 = {}, 지적 = 살아있음, 경로 = 'src/p.js') => {
+    const d = path.join(뿌리, 이름); fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, '묶음.json'), JSON.stringify({ 이름, 만든때: new Date(Date.now() - 시간전 * 3_600_000).toISOString(), 파일: [{ 경로 }], ...덧 }));
+    fs.writeFileSync(path.join(d, '지적표.json'), JSON.stringify({ 이름, 지적 }));
+    fs.writeFileSync(path.join(d, 'GPT-A.json'), '{}');
+  };
+  const 설계 = path.join(r.뿌리, '설계.md'), 잣대 = path.join(r.뿌리, '잣대.json');
+  fs.writeFileSync(설계, '파서를 문법 표로 바꾼다\n'); fs.writeFileSync(잣대, JSON.stringify({ 종류: api.한계잣대종류, 고칠것: ['실제 자료의 꼴'], 한계로둘것: ['로마 숫자'] }));
+  const 옛연 = 경로 => ({ 설계검토: { 파일: 설계, sha256: 'a'.repeat(64), 걸린곳: [{ 경로, 회차들: [] }] } });   // 12-01 전 묶음에는 한계잣대 칸이 없다
+  const 연 = (경로, 잣대파일 = 잣대) => ({ ...옛연(경로), 한계잣대: { 파일: 잣대파일, sha256: 'b'.repeat(64) } });
+  const 찾기 = () => api.설계관문찾기(뿌리, ['src/p.js']);
+  회차('c1', 40); 회차('c2', 38);
+  assert.deepEqual(찾기(), []);
+  회차('c3', 36);
+  assert.deepEqual(찾기(), [{ 경로: 'src/p.js', 단계: '설계', 회차들: ['c1', 'c2', 'c3'] }]);
+  회차('c4', 34, 연('src/p.js'));
+  assert.deepEqual(찾기(), [], '기록으로 연 회차 뒤 두 회차는 기록 없이 지나간다');
+  회차('c5', 32);
+  assert.deepEqual(찾기(), []);
+  r.쓰기('src/p.js', 'a=2\n');
+  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, ...덧 });
+  const 지나감 = await 준비('c6-준비');
+  assert.equal(지나감.목록.설계검토, undefined, '걸리지 않은 회차에는 관문 칸을 남기지 않는다'); assert.equal(지나감.목록.이어감, undefined);
+  회차('c6', 30);
+  assert.deepEqual(찾기(), [{ 경로: 'src/p.js', 단계: '유호님', 회차들: ['c4', 'c5', 'c6'], 연달아: 6, 잣대 }]);
+  await assert.rejects(준비('c7'), /설계 관문 둘째 멈춤.*src\/p\.js\(c4 → c5 → c6 · 연달아 6회차\).*설계 검토 기록으로는 더 열지 않는다.*유호님께 한 번 여쭙는다.*잣대\.json.*--이어감/);
+  await assert.rejects(준비('c7', { 설계검토: 설계, 한계잣대: 잣대 }), /설계 관문 둘째 멈춤/, '새 설계 검토 기록으로는 열리지 않는다');
+  assert.equal(fs.existsSync(path.join(뿌리, 'c7')), false, '시험·묶음을 돌리기 전에 멈춘다');
+  // 다른 파일이 닻이면 이 파일의 닻이 아니다 — 그 회차는 이 파일에서 그냥 한 회차로 센다
+  const 이어감 = path.join(r.뿌리, '이어감.json'), 쓰기 = v => fs.writeFileSync(이어감, JSON.stringify(v));
+  await assert.rejects(준비('c7', { 이어감: path.join(r.뿌리, '없는.json') }), /이어감 기록 파일을 못 읽었다/);
+  for (const 틀림 of [{ 종류: 'synk-review-limit-approval/v1', 말씀: '계속 고쳐', 날짜: '2026-12-01', 경로: ['src/p.js'] }, { 종류: api.이어감종류, 말씀: ' ', 날짜: '2026-12-01', 경로: ['src/p.js'] },
+    { 종류: api.이어감종류, 말씀: '계속 고쳐', 날짜: '12-01', 경로: ['src/p.js'] }, { 종류: api.이어감종류, 말씀: '계속 고쳐', 날짜: '2026-13-01', 경로: ['src/p.js'] }, { 종류: api.이어감종류, 말씀: '계속 고쳐', 날짜: '2026-02-30', 경로: ['src/p.js'] },
+    { 종류: api.이어감종류, 말씀: '계속 고쳐', 날짜: '2026-12-01', 경로: [] }, { 종류: api.이어감종류, 말씀: '계속 고쳐', 날짜: '2026-12-01' }]) {
+    쓰기(틀림);
+    await assert.rejects(준비('c7', { 이어감 }), /이어감 기록의 꼴이 아니다/, JSON.stringify(틀림));
+  }
+  // 깨진 UTF-8 바이트를 다른 글자로 바꿔 읽지 않는다
+  const 바른 = Buffer.from(JSON.stringify({ 종류: api.이어감종류, 말씀: '계속 고쳐X', 날짜: '2026-12-01', 경로: ['src/p.js'] })), 깨진 = Buffer.from(바른);
+  깨진[깨진.indexOf('X')] = 0xff; fs.writeFileSync(이어감, 깨진);
+  await assert.rejects(준비('c7', { 이어감 }), /이어감 기록 파일이 UTF-8 글이 아니다/);
+  assert.equal(fs.existsSync(path.join(뿌리, 'c7')), false);
+  쓰기({ 종류: api.이어감종류, 말씀: '계속 고쳐', 날짜: '2026-12-01', 경로: ['src/q.js'] });
+  await assert.rejects(준비('c7', { 이어감 }), /이어감 기록의 경로에 걸린 파일이 없다: src\/p\.js/);
+  쓰기({ 종류: api.이어감종류, 말씀: '계속 고쳐', 날짜: '2026-12-01', 경로: ['src\\p.js'] });
+  const p = await 준비('c7', { 이어감 });
+  assert.deepEqual(p.목록.이어감, { 파일: 이어감, sha256: sha(fs.readFileSync(이어감)), 걸린곳: [{ 경로: 'src/p.js', 회차들: ['c4', 'c5', 'c6'] }] });
+  assert.equal(p.목록.설계검토, undefined);
+  // 준비만 하고 검수받지 않은 묶음은 기록을 쓴 것으로 치지 않는다 — 잘못 준비했으면 같은 기록으로 다시 준비한다
+  assert.deepEqual((await 준비('c7-다시준비', { 이어감 })).목록.이어감.sha256, p.목록.이어감.sha256);
+  // 이어감으로 연 회차가 새 닻이다 — 두 회차는 지나가고, 세 회차째에 다시 유호님께 간다. 같은 기록은 두 번 받지 않는다.
+  // 같은 기록으로 준비해 둔 묶음 둘을 차례로 검수받아도 닻은 그 가운데 가장 이른 회차다(기록 하나가 여는 것은 세 회차 그대로)
+  회차('c7-검수', 28, { 이어감: p.목록.이어감 });
+  assert.deepEqual(찾기(), []);
+  회차('c7b-검수', 27, { 이어감: p.목록.이어감 });
+  assert.deepEqual(찾기(), []);
+  회차('c8', 26);
+  assert.deepEqual(찾기(), [{ 경로: 'src/p.js', 단계: '유호님', 회차들: ['c7-검수', 'c7b-검수', 'c8'], 연달아: 9, 잣대 }]);
+  await assert.rejects(준비('c10', { 이어감 }), /이 이어감 기록은 c7b?-검수에서 이미 썼다.*다시 여쭙고 새 기록을 준다/);
+  // 새 기록은 연다 — 앞 기록의 회차는 새 닻 앞이라 세지 않는다
+  쓰기({ 종류: api.이어감종류, 말씀: '한 번 더 고쳐', 날짜: '2026-12-02', 경로: ['src/p.js'] });
+  const p2 = await 준비('c10', { 이어감 });
+  회차('c10-검수', 25, { 이어감: p2.목록.이어감 });
+  assert.deepEqual(찾기(), [], '새 이어감 기록의 회차가 닻이 된다');
+  // 연달아가 끊기면 관문도 풀린다(한계로 닫음 · 재현 안 됨 · 지적 없는 회차)
+  회차('c10-깨끗', 22, {}, []);
+  assert.deepEqual(찾기(), []);
+  assert.equal((await 준비('c11')).목록.이어감, undefined);
+  // 옛 기록: 회차마다 같은 설계 검토 기록으로 연 사슬은 가장 이른 기록이 닻이라 바로 유호님께 간다
+  for (const [k, 이름] of ['o1', 'o2', 'o3'].entries()) 회차(이름, 12 - k, {}, [{ 등급: 'P1', 위치: 'src/o.js:1', 처리: '반영' }], 'src/o.js');
+  for (const [k, 이름] of ['o4', 'o5', 'o6', 'o7'].entries()) 회차(이름, 8 - k, 옛연('src/o.js'), [{ 등급: 'P1', 위치: 'src/o.js:1', 처리: '반영' }], 'src/o.js');
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/o.js']), [{ 경로: 'src/o.js', 단계: '유호님', 회차들: ['o4', 'o5', 'o6', 'o7'], 연달아: 7, 잣대: null }], '한계잣대 칸이 없는 옛 묶음도 닻이다');
+  // 잣대는 이 파일의 설계 관문을 연 회차의 것이다 — 같은 회차에 섞인 다른 파일의 잣대를 보이지 않는다
+  const 남잣대 = path.join(r.뿌리, '남의잣대.md');
+  for (const [k, 덧] of [연('src/y.js'), 연('src/다른.js', 남잣대), {}].entries()) 회차(`y${k + 1}`, 2 - k * 0.5, 덧, [{ 등급: 'P1', 위치: 'src/y.js:1', 처리: '반영' }], 'src/y.js');
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/y.js']), [{ 경로: 'src/y.js', 단계: '유호님', 회차들: ['y1', 'y2', 'y3'], 연달아: 3, 잣대 }]);
+  // 창은 그 파일의 가장 최근 회차부터 잰다 — 유호님 답을 기다리는 동안 닻이 지금부터 72시간을 넘겨도 둘째 멈춤은 풀리지 않는다.
+  // 가장 최근 회차가 지금부터 72시간을 넘기면(그만큼 조용했으면) 새로 시작한다
+  회차('w4', 71, 연('src/w.js'), [{ 등급: 'P1', 위치: 'src/w.js:1', 처리: '반영' }], 'src/w.js');
+  for (const [이름, 시간전] of [['w5', 40], ['w6', 10]]) 회차(이름, 시간전, {}, [{ 등급: 'P1', 위치: 'src/w.js:1', 처리: '반영' }], 'src/w.js');
+  const 걸린w = [{ 경로: 'src/w.js', 단계: '유호님', 회차들: ['w4', 'w5', 'w6'], 연달아: 3, 잣대 }];
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/w.js']), 걸린w);
+  for (const 뒤 of [2, 30, 61]) assert.deepEqual(api.설계관문찾기(뿌리, ['src/w.js'], { 지금: Date.now() + 뒤 * 3_600_000 }), 걸린w, `${뒤}시간 뒤에도 닻이 보인다`);
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/w.js'], { 지금: Date.now() + 63 * 3_600_000 }), [], '가장 최근 회차 뒤 72시간 조용하면 새로 시작한다');
+  // 가장 최근 회차부터 72시간보다 앞선 회차는 줄에 넣지 않는다(느린 사슬은 옛 관문처럼 걸리지 않는다)
+  for (const [이름, 시간전] of [['v1', 100], ['v2', 60], ['v3', 20]]) 회차(이름, 시간전, {}, [{ 등급: 'P1', 위치: 'src/v.js:1', 처리: '반영' }], 'src/v.js');
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/v.js']), []);
+  // 여러 파일이 함께 걸리면 안내가 잣대를 파일마다 짝지어 보이고, 잣대 없는 옛 사슬은 없다고 적는다
+  for (const [p, v] of [['src/o.js', 'o=2\n'], ['src/y.js', 'y=2\n']]) r.쓰기(p, v);
+  await assert.rejects(준비('여럿'), e => /설계 관문 둘째 멈춤/.test(e.message) && /src\/o\.js → 잣대 없음\(12-01 전에 연 사슬/.test(e.message) && e.message.includes(`src/y.js → ${잣대}`) && !e.message.includes(남잣대));
+  // 다른 파일의 닻은 이 파일의 닻이 아니다
+  for (const [k, 이름] of ['x1', 'x2', 'x3'].entries()) 회차(이름, 3 - k * 0.5, k === 0 ? 연('src/다른.js') : {}, [{ 등급: 'P1', 위치: 'src/x.js:1', 처리: '반영' }], 'src/x.js');
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/x.js']), [{ 경로: 'src/x.js', 단계: '설계', 회차들: ['x1', 'x2', 'x3'] }]);
+});
+
+test('설계 관문 인자: --한계잣대 · --이어감은 값을 받고, 합침만과는 함께 쓰지 않는다', async () => {
+  const api = await tool();
+  const o = api.인자읽기(['다시', 'n2', '--앞', 'n1', '--설계검토', 'a.md', '--한계잣대', 'b.md', '--이어감', 'c.json']);
+  assert.deepEqual([o.설계검토, o.한계잣대, o.이어감], ['a.md', 'b.md', 'c.json']);
+  assert.throws(() => api.인자읽기(['다시', 'n2', '--이어감']), /--이어감 뒤에 값이 없다/);
+  for (const k of ['한계잣대', '이어감']) await assert.rejects(api.다시하기({ 이름: 'n2', 앞: 'n1', 합침만: true, [k]: 'x' }), new RegExp(`--합침만과 함께 쓰지 않는 옵션이다: --${k}`));
+});
+
+test('설계 관문은 다시에서도 선다: 첫 멈춤은 설계 검토와 한계 잣대를, 둘째 멈춤은 이어감 기록을 받아 묶음에 남긴다', async t => {
+  const api = await tool();
+  const 설계글 = '파서를 문법 표로 바꾼다\n', 잣대글 = JSON.stringify({ 종류: api.한계잣대종류, 고칠것: ['실제 자료의 꼴'], 한계로둘것: ['로마 숫자'] });
+  // 지난 두 회차(가짜)와 방금 검수받은 진짜 고리로 세 회차 연달아 P1을 만든다 — 닻을 주면 둘째 멈춤, 안 주면 첫 멈춤이다
+  const 사슬 = async 닻 => {
+    const r = 임시저장소(t, { 'src/p.js': 'a=1\n' }), 뿌리 = path.join(r.뿌리, '묶음들');
+    const 설계 = path.join(r.뿌리, '설계.md'), 잣대 = path.join(r.뿌리, '잣대.json'), 이어감 = path.join(r.뿌리, '이어감.json');
+    fs.writeFileSync(설계, 설계글); fs.writeFileSync(잣대, 잣대글);
+    fs.writeFileSync(이어감, JSON.stringify({ 종류: api.이어감종류, 말씀: '계속 고쳐', 날짜: '2026-12-01', 경로: ['src/p.js'] }));
+    for (const [k, 이름] of ['e1', 'e2'].entries()) {
+      const d = path.join(뿌리, 이름); fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, '묶음.json'), JSON.stringify({ 이름, 만든때: new Date(Date.now() - (3 - k) * 3_600_000).toISOString(), 파일: [{ 경로: 'src/p.js' }],
+        ...(닻 && k === 0 ? { 설계검토: { 파일: 설계, sha256: 'a'.repeat(64), 걸린곳: [{ 경로: 'src/p.js', 회차들: [] }] } } : {}) }));
+      fs.writeFileSync(path.join(d, '지적표.json'), JSON.stringify({ 이름, 지적: [{ 등급: 'P1', 위치: 'src/p.js:1', 처리: '반영' }] }));
+      fs.writeFileSync(path.join(d, 'GPT-A.json'), '{}');
+    }
+    r.쓰기('src/p.js', 'a=2\n');
+    const x = await api.준비하기({ 이름: 'd1', 폴더: path.join(뿌리, 'd1'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+    await api.GPT보내기(x.폴더, x.목록, { call: 답하기([지적하나('src/p.js:1')]), 몫: 몫충분 });
+    api.지적표고치기(x.폴더, 표 => api.처리하기(표, ['GA1=반영']));
+    r.쓰기('src/p.js', 'a=3\n');
+    return { 뿌리, 설계, 잣대, 이어감, 다시: 덧 => api.다시하기({ 이름: 'd2', 폴더: path.join(뿌리, 'd2'), 앞: x.폴더, ...덧 }) };
+  };
+  const 첫 = await 사슬(false);
+  await assert.rejects(첫.다시({}), /설계 관문 — 같은 파일이 72시간 안에 3회차 연달아 P0·P1을 냈다: src\/p\.js\(e1 → e2 → d1\).*--설계검토.*--한계잣대/);
+  await assert.rejects(첫.다시({ 이어감: 첫.이어감 }), /설계 관문 — 같은 파일이 72시간 안에/, '첫 멈춤은 이어감 기록으로 열리지 않는다');
+  await assert.rejects(첫.다시({ 설계검토: 첫.설계 }), /설계 검토 기록과 함께 한계 잣대가 있어야 한다/);
+  assert.equal(fs.existsSync(path.join(첫.뿌리, 'd2')), false, '다시도 시험·묶음을 돌리기 전에 멈춘다');
+  const y = await 첫.다시({ 설계검토: 첫.설계, 한계잣대: 첫.잣대 });
+  assert.deepEqual(y.목록.설계검토, { 파일: 첫.설계, sha256: sha(설계글), 걸린곳: [{ 경로: 'src/p.js', 회차들: ['e1', 'e2', 'd1'] }] });
+  assert.deepEqual(y.목록.한계잣대, { 파일: 첫.잣대, sha256: sha(잣대글) }); assert.equal(y.목록.이어감, undefined);
+  const 둘 = await 사슬(true);
+  await assert.rejects(둘.다시({}), /설계 관문 둘째 멈춤.*src\/p\.js\(e1 → e2 → d1\).*--이어감/);
+  await assert.rejects(둘.다시({ 설계검토: 둘.설계, 한계잣대: 둘.잣대 }), /설계 관문 둘째 멈춤/, '다시에서도 설계 검토 기록으로는 열리지 않는다');
+  assert.equal(fs.existsSync(path.join(둘.뿌리, 'd2')), false);
+  const z = await 둘.다시({ 이어감: 둘.이어감 });
+  assert.deepEqual(z.목록.이어감, { 파일: 둘.이어감, sha256: sha(fs.readFileSync(둘.이어감)), 걸린곳: [{ 경로: 'src/p.js', 회차들: ['e1', 'e2', 'd1'] }] });
+  assert.equal(z.목록.설계검토, undefined); assert.equal(z.목록.대상.length, 1, '다시 볼 지적은 그대로 묶인다');
 });
 
 test('배포 후보: 앞 공개본이 있으면 달라진 곳만 싣고, 앞 판이 어긋나면 통째로 싣고, 지운 문구가 남은 곳을 도구가 찾는다', async t => {
