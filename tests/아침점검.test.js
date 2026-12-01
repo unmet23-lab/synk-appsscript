@@ -60,6 +60,8 @@ test('모두 정상이면 텔레그램을 보내지 않고 ok를 반환한다', 
       gitLockLogFile: t.gitLockFile,
       readSnsRemote: t.healthySns,
       uptimeSeconds: 7200,
+      skipFieldNoteArchive: true,
+      staleWorktreesCheck: () => [],
       skipTempSweep: true,
       fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
       docHealthCheck: () => [],
@@ -96,6 +98,8 @@ test('PC 백업 실패 시 무음(silent: true)으로 1통 발송하고, 같은 
       gitLockLogFile: t.gitLockFile,
       readSnsRemote: t.healthySns,
       uptimeSeconds: 7200,
+      skipFieldNoteArchive: true,
+      staleWorktreesCheck: () => [],
       skipTempSweep: true,
       fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
       docHealthCheck: () => [],
@@ -117,6 +121,8 @@ test('PC 백업 실패 시 무음(silent: true)으로 1통 발송하고, 같은 
       gitLockLogFile: t.gitLockFile,
       readSnsRemote: t.healthySns,
       uptimeSeconds: 7200,
+      skipFieldNoteArchive: true,
+      staleWorktreesCheck: () => [],
       skipTempSweep: true,
       fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
       docHealthCheck: () => [],
@@ -146,6 +152,8 @@ test('마른실행은 문제가 있어도 발송·되살리기 없이 dryrun 결
       gitLockLogFile: t.gitLockFile,
       readSnsRemote: t.healthySns,
       uptimeSeconds: 7200,
+      skipFieldNoteArchive: true,
+      staleWorktreesCheck: () => [],
       fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
       docHealthCheck: () => [],
       실행: () => { psCalled = true; return { code: 0, stdout: '[]', stderr: '' }; },
@@ -173,6 +181,8 @@ test('현장 지식 카드에 만료나 스택충돌이 있으면 아침 점검 
       gitLockLogFile: t.gitLockFile,
       readSnsRemote: t.healthySns,
       uptimeSeconds: 7200,
+      skipFieldNoteArchive: true,
+      staleWorktreesCheck: () => [],
       실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
       fieldCardsCheck: () => ({
         오류: [],
@@ -248,6 +258,8 @@ test('문서건강점검은 핵심 문서 상한 초과와 결정 표 깨진 행
       gitLockLogFile: t.gitLockFile,
       readSnsRemote: t.healthySns,
       uptimeSeconds: 7200,
+      skipFieldNoteArchive: true,
+      staleWorktreesCheck: () => [],
       fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
       repoRoot: fakeRepo,
       실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
@@ -257,5 +269,158 @@ test('문서건강점검은 핵심 문서 상한 초과와 결정 표 깨진 행
     assert.match(r.text, /문서·장부 정리 필요/);
   } finally {
     t.지우기();
+  }
+});
+
+const { spawnSync } = require('node:child_process');
+const git = (인자) => {
+  const r = spawnSync('git', ['-c', 'user.name=시험', '-c', 'user.email=t@example.invalid', ...인자], { encoding: 'utf8', windowsHide: true });
+  if (r.status !== 0) throw new Error(`git ${인자.join(' ')} 실패: ${r.stderr}`);
+  return r.stdout;
+};
+
+test('오래된사본점검은 14일 넘은 C 사본만 잡고 주 저장소·운영 사본·최근 사본·없는 폴더·D 사본은 빼며, 실행()에서 stale-c-worktrees 1줄을 만든다', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-stale-wt-'));
+  const 환경 = 임시장환경('2026-12-02T00:00:00.000Z');
+  try {
+    // 임시 폴더가 C:면 실제 판별식 그대로, 리눅스 CI처럼 아니면 임시 폴더의 뿌리를 「C 드라이브」로 본다(D: 줄은 어느 쪽이든 빠진다)
+    const C에있음 = /^c:[/\\]/i.test(base);
+    const 드라이브식 = C에있음 ? undefined : new RegExp(`^${path.parse(base).root.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')}`);
+    const now = 환경.now;
+    const 날전 = (일) => new Date(now.getTime() - 일 * 86400_000);
+    const 시각맞추기 = (p, 일) => fs.utimesSync(p, 날전(일), 날전(일));
+    const 만들기 = (상대, 일, gitdir일 = 일) => {
+      const 폴더 = path.join(base, ...상대.split('/'));
+      const gd = path.join(base, 'main-git', 'worktrees', 상대.replace(/[\\/]/g, '_'));
+      fs.mkdirSync(폴더, { recursive: true });
+      fs.mkdirSync(gd, { recursive: true });
+      fs.writeFileSync(path.join(폴더, '.git'), `gitdir: ${gd}\n`);
+      for (const f of ['index', 'HEAD']) { fs.writeFileSync(path.join(gd, f), 'x'); 시각맞추기(path.join(gd, f), gitdir일); }
+      시각맞추기(폴더, 일);
+      return 폴더;
+    };
+    const 슬래시 = (p) => p.replace(/\\/g, '/');
+    const main = path.join(base, 'SYNK-appsscript');
+    fs.mkdirSync(path.join(main, '.git'), { recursive: true });
+    시각맞추기(main, 60);
+    const 오래 = 만들기('old-a', 40);
+    const 흔한이름 = 만들기('job-b/SYNK-appsscript', 20);
+    const 잠긴 = 만들기('locked-c', 15);
+    const 최근 = 만들기('fresh-d', 3);
+    const 최근gitdir = 만들기('touched-e', 30, 1);   // 폴더는 오래됐지만 index · HEAD가 어제다
+    const 운영 = 만들기('AppData/Local/SYNK/ops/SYNK-appsscript', 50);
+    const 없는 = path.join(base, 'gone-f');
+    const porcelain = [
+      `worktree ${슬래시(main)}`, 'HEAD abc', 'branch refs/heads/master', '',
+      `worktree ${슬래시(오래)}`, 'HEAD abc', 'detached', '',
+      `worktree ${흔한이름}`, 'HEAD abc', 'detached', '',
+      `worktree ${슬래시(잠긴)}`, 'HEAD abc', 'detached', 'locked 작업 중', '',
+      `worktree ${최근}`, 'HEAD abc', 'detached', '',
+      `worktree ${최근gitdir}`, 'HEAD abc', 'detached', '',
+      `worktree ${슬래시(운영)}`, 'HEAD abc', 'detached', '',
+      `worktree ${슬래시(없는)}`, 'HEAD abc', 'detached', 'prunable gitdir file points to non-existent location', '',
+      'worktree D:/SYNK-worktrees/codex/old/SYNK-appsscript', 'HEAD abc', 'detached', '',
+    ].join('\n');
+    const 부름 = [];
+    const r = 아침점검.오래된사본점검({ 저장소: main, 지금: now, 드라이브식, git실행: (인자) => { 부름.push(인자); return porcelain; } });
+    assert.deepEqual(부름, [['-C', path.resolve(main), 'worktree', 'list', '--porcelain']]);
+    assert.deepEqual(r.map((x) => [x.이름, x.경과일, x.잠김]), [['old-a', 40, false], ['job-b', 20, false], ['locked-c', 15, true]]);
+    assert.equal(r[0].경로, path.resolve(오래));
+    assert.deepEqual(아침점검.오래된사본점검({ 저장소: main, 지금: now, 기준일수: 30, 드라이브식, git실행: () => porcelain }).map((x) => x.이름), ['old-a']);
+
+    // 넘긴 점검 함수의 결과에서 상위 3곳만 싣는다
+    const 넷 = [['a', 40], ['b', 30], ['c', 20], ['d', 15]].map(([이름, 경과일]) => ({ 경로: `C:/x/${이름}`, 이름, 경과일, 잠김: false }));
+    const 넷결과 = await 아침점검.실행({
+      dryRun: true, now, 점검방: 환경.점검방, backupHealthFile: 환경.backupFile, opsStatusFile: 환경.opsFile, gitLockLogFile: 환경.gitLockFile,
+      readSnsRemote: 환경.healthySns, uptimeSeconds: 7200, skipFieldNoteArchive: true, staleWorktreesCheck: () => 넷,
+      fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }), docHealthCheck: () => [], 실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
+    });
+    assert.deepEqual(넷결과.attentionIds, ['stale-c-worktrees']);
+    assert.match(넷결과.text, /C 드라이브에 14일 넘은 작업 사본 4곳 방치\n {2}a\(40일\), b\(30일\), c\(20일\) · 필요 없으면 정리해 달라고 말씀해 주세요/);
+
+    // 실행()은 staleWorktreesCheck가 없으면 mainRepoRoot의 진짜 git worktree 목록을 읽는다(C: 판별식 그대로라 임시 폴더가 C:일 때만)
+    if (!C에있음) return;
+    const 진짜 = path.join(base, 'real-main');
+    git(['init', '-q', '-b', 'master', 진짜]);
+    fs.writeFileSync(path.join(진짜, 'a.txt'), 'a\n');
+    git(['-C', 진짜, 'add', '-A']);
+    git(['-C', 진짜, 'commit', '-q', '-m', '처음']);
+    const 옛사본 = path.join(base, 'real-old');
+    git(['-C', 진짜, 'worktree', 'add', '-q', '--detach', 옛사본]);
+    const 옛gitdir = path.resolve(옛사본, /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(path.join(옛사본, '.git'), 'utf8'))[1]);
+    for (const f of ['index', 'HEAD']) 시각맞추기(path.join(옛gitdir, f), 25);
+    시각맞추기(옛사본, 25);
+    const 실행결과 = await 아침점검.실행({
+      dryRun: true,
+      now,
+      점검방: 환경.점검방,
+      backupHealthFile: 환경.backupFile,
+      opsStatusFile: 환경.opsFile,
+      gitLockLogFile: 환경.gitLockFile,
+      readSnsRemote: 환경.healthySns,
+      uptimeSeconds: 7200,
+      skipFieldNoteArchive: true,
+      mainRepoRoot: 진짜,
+      fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
+      docHealthCheck: () => [],
+      실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
+    });
+    assert.equal(실행결과.status, 'dryrun');
+    assert.deepEqual(실행결과.attentionIds, ['stale-c-worktrees']);
+    assert.match(실행결과.text, /C 드라이브에 14일 넘은 작업 사본 1곳 방치/);
+    assert.match(실행결과.text, /real-old\(25일\) · 필요 없으면 정리해 달라고 말씀해 주세요/);
+  } finally {
+    환경.지우기();
+    fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('현장 노트 자동 이관은 마른실행이 아닐 때만 불러 올린 절 수를 archivedNotes에 남기고, 성공·10절 미만 건너뜀은 알리지 않으며 멈춤만 1줄로 알린다', async () => {
+  const 환경 = 임시장환경();
+  try {
+    const sent = [];
+    const 받은 = [];
+    const 공통 = {
+      now: 환경.now,
+      점검방: 환경.점검방,
+      backupHealthFile: 환경.backupFile,
+      opsStatusFile: 환경.opsFile,
+      gitLockLogFile: 환경.gitLockFile,
+      readSnsRemote: 환경.healthySns,
+      uptimeSeconds: 7200,
+      skipTempSweep: true,
+      staleWorktreesCheck: () => [],
+      fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
+      docHealthCheck: () => [],
+      실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
+      sender: async (target, text, opts) => { sent.push({ target, text, opts }); return { ok: true, message_id: '7' }; },
+    };
+
+    const 올림 = await 아침점검.실행({ ...공통, fieldNoteArchiveFn: async (o) => { 받은.push(o); return { 옮긴총수: 12, 올림: { 결과: '올림', 커밋: 'abc123456' } }; } });
+    assert.deepEqual(받은, [{ 실행: true, 오늘: '2026-12-01', 최소: 10 }]);
+    assert.equal(올림.archivedNotes, 12);
+    assert.equal(올림.status, 'ok');
+    assert.equal(sent.length, 0);
+
+    const 건너뜀 = await 아침점검.실행({ ...공통, fieldNoteArchiveFn: async (o) => { 받은.push(o); return { 옮긴총수: 3, 건너뜀: true, 올림: null }; } });
+    assert.equal(받은.length, 2);
+    assert.equal(건너뜀.archivedNotes, 0);
+    assert.equal(건너뜀.status, 'ok');
+    assert.equal(sent.length, 0);
+
+    let 마른부름 = false;
+    const 마른 = await 아침점검.실행({ ...공통, dryRun: true, fieldNoteArchiveFn: async () => { 마른부름 = true; return { 옮긴총수: 99, 올림: { 결과: '올림' } }; } });
+    assert.equal(마른부름, false);
+    assert.equal(마른.archivedNotes, 0);
+    assert.equal(마른.status, 'ok');
+
+    const 멈춤 = await 아침점검.실행({ ...공통, fieldNoteArchiveFn: async () => { throw new Error('origin을 받지 못했다'); } });
+    assert.equal(멈춤.archivedNotes, 0);
+    assert.deepEqual(멈춤.attentionIds, ['field-note-archive']);
+    assert.equal(멈춤.status, 'sent');
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].text, /현장 노트 자동 이관이 멈춤\n {2}origin을 받지 못했다/);
+  } finally {
+    환경.지우기();
   }
 });

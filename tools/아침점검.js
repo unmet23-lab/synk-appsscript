@@ -7,6 +7,8 @@
  * - AI 호출 없음. overview.cjs의 검증 함수들과 되살리기.js를 재사용한다.
  * - 문제가 0건이면 아무것도 보내지 않는다.
  * - 문제가 1건 이상 있으면 tools/lib/텔레그램보내기.js로 무음(silent: true) 1통만 보낸다(하루 1통 중복 방지).
+ * - 12-02: 45일 지난 미참조 현장 노트 절이 10개 이상 모이면 tools/현장노트닫기.js로 지난기록에 옮겨 올린다(성공·건너뜀은 알리지 않음).
+ *   14일 넘게 손대지 않은 C 드라이브 작업 사본이 있으면 1줄로 알린다(지우지 않는다).
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
@@ -22,6 +24,8 @@ const { 되살리기 } = require('./크레딧작업/되살리기.js');
 const 텔레그램 = require('./lib/텔레그램보내기.js');
 const 현장주입 = require('./현장주입.js');
 const 기록닫기 = require('./기록닫기.js');
+const 현장노트닫기 = require('./현장노트닫기.js');
+const { 공용작업본 } = require('./lib/공용작업본.js');
 
 const 대상 = 'telegram:6017495834';
 const 핵심문서상한 = [
@@ -118,6 +122,66 @@ function 문서건강점검({ 뿌리 = path.join(__dirname, '..'), 오늘 } = {}
   return 문제;
 }
 
+/** 사본 폴더가 가리키는 gitdir(.git 파일의 gitdir: 줄, 폴더면 그 폴더). 못 읽으면 null. */
+function gitdir찾기(사본) {
+  const 점git = path.join(사본, '.git');
+  try {
+    const st = fs.statSync(점git);
+    if (st.isDirectory()) return 점git;
+    const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(점git, 'utf8'));
+    return m ? path.resolve(사본, m[1]) : null;
+  } catch { return null; }
+}
+
+/**
+ * 14일 넘게 손대지 않은 C 드라이브 git 작업 사본을 찾는다(2026-12-02). 알리기만 하고 지우지 않는다.
+ * - `git -C <저장소> worktree list --porcelain`의 C: 사본 가운데 주 저장소 본체 · 운영 사본(\AppData\Local\SYNK\ops\) · 없는 폴더는 뺀다.
+ * - 마지막 활동 = max(사본 폴더, gitdir의 index · HEAD)의 mtime. 폴더 안을 걷지 않아 사본이 많아도 빠르다.
+ * 돌려주는 것: [{ 경로, 이름, 경과일, 잠김 }] — 오래된 순. 드라이브식은 시험용이다(리눅스 CI의 임시 폴더는 C:가 아니다).
+ */
+function 오래된사본점검({ 저장소, 기준일수 = 14, 지금 = new Date(), git실행, 드라이브식 = /^c:[/\\]/i } = {}) {
+  const 뿌리 = path.resolve(저장소 || 공용작업본(path.join(__dirname, '..')));
+  const 부르기 = git실행 || ((인자) => {
+    const r = spawnSync('git', 인자, { encoding: 'utf8', windowsHide: true, timeout: 60_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+    return r.status === 0 ? (r.stdout || '') : '';
+  });
+  let 출력 = '';
+  try { 출력 = String(부르기(['-C', 뿌리, 'worktree', 'list', '--porcelain']) || ''); } catch { return []; }
+  const 사본들 = [];
+  let 지금것 = null;
+  for (const 줄 of 출력.split(/\r?\n/)) {
+    if (줄.startsWith('worktree ')) { 지금것 = { 경로: 줄.slice(9).trim(), 잠김: false }; 사본들.push(지금것); }
+    else if (지금것 && /^locked(\s|$)/.test(줄)) 지금것.잠김 = true;
+  }
+  const 기준MS = 기준일수 * 86400_000;
+  const 주본 = path.basename(뿌리).toLowerCase();
+  // 같은 폴더를 짧은 이름(RUNNER~1) · 정션 · 슬래시 차이로 다르게 적어도 주 저장소로 알아본다
+  const 실경로 = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
+  const 비교꼴 = (p) => p.toLowerCase().replace(/\//g, '\\');
+  const 주본들 = new Set([비교꼴(뿌리), 비교꼴(실경로(뿌리))]);
+  const 결과 = [];
+  for (const w of 사본들) {
+    if (!드라이브식.test(w.경로)) continue;
+    const 절대 = path.resolve(w.경로);
+    const 비교 = 비교꼴(절대);
+    if (주본들.has(비교) || 주본들.has(비교꼴(실경로(절대)))) continue;
+    if (비교.includes('\\appdata\\local\\synk\\ops\\')) continue;
+    let st;
+    try { st = fs.statSync(절대); } catch { continue; }
+    if (!st.isDirectory()) continue;
+    let 마지막 = st.mtimeMs;
+    const gitdir = gitdir찾기(절대);
+    if (gitdir) for (const f of ['index', 'HEAD']) { try { 마지막 = Math.max(마지막, fs.statSync(path.join(gitdir, f)).mtimeMs); } catch { /* 없음 */ } }
+    const 지난MS = 지금.getTime() - 마지막;
+    if (지난MS <= 기준MS) continue;
+    // 사본 이름이 저장소 이름(SYNK-appsscript)이나 checkout처럼 흔하면 한 단계 위 폴더 이름으로 부른다
+    const 끝 = path.basename(절대);
+    const 이름 = [주본, 'synk-appsscript', 'checkout'].includes(끝.toLowerCase()) ? path.basename(path.dirname(절대)) : 끝;
+    결과.push({ 경로: 절대, 이름, 경과일: Math.floor(지난MS / 86400_000), 잠김: w.잠김, 지난MS });
+  }
+  return 결과.sort((a, b) => b.지난MS - a.지난MS).map(({ 지난MS, ...x }) => x);
+}
+
 function 기본점검방(환경 = process.env) {
   if (환경.SYNK_MORNING_DIR) return 환경.SYNK_MORNING_DIR;
   const 로컬 = 환경.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -187,6 +251,19 @@ async function 실행(옵션 = {}) {
     try {
       임시정리 = 임시폴더정리({ 폴더: 옵션.tempDir, 지금: now });
     } catch { /* 임시 폴더 정리 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+
+  // 1-c. 45일 지난 미참조 현장 노트 절을 지난기록으로 (마른실행 제외) — 10절 이상 모였을 때만 커밋·올림, 성공·건너뜀은 알리지 않는다
+  let 노트이관 = null;
+  let archivedNotes = 0;
+  if (!dryRun && 옵션.skipFieldNoteArchive !== true) {
+    const 이관인자 = { 실행: true, 오늘: kst날짜(now), 최소: 10 };
+    try {
+      노트이관 = 옵션.fieldNoteArchiveFn ? await 옵션.fieldNoteArchiveFn(이관인자) : await 현장노트닫기.올려닫기(이관인자);
+      if (노트이관?.올림?.결과 === '올림') archivedNotes = Number(노트이관.옮긴총수) || 0;
+    } catch (e) {
+      노트이관 = { 멈춤: String(e?.message || e).slice(0, 200) };
+    }
   }
 
   // 2. 핵심 3가지 + git 잠금 치움 안내 수집
@@ -309,6 +386,35 @@ async function 실행(옵션 = {}) {
     }
   } catch { /* 문서 건강 점검 실패가 백업·SNS 아침 점검을 막지 않게 한다 */ }
 
+  // 현장 노트 자동 이관이 멈췄을 때만 1줄 (다른 회차가 돌고 있는 것은 알리지 않는다)
+  if (노트이관?.멈춤 && 노트이관.멈춤 !== '다른 회차가 돌고 있다') {
+    수집이벤트.push({
+      id: 'field-note-archive',
+      kind: 'doc_health',
+      needs_attention: true,
+      notify: true,
+      title: '현장 노트 자동 이관이 멈춤',
+      detail: `${노트이관.멈춤} · node tools/현장노트닫기.js --올리기 로 확인해 주세요`,
+    });
+  }
+
+  // 14일 넘게 방치된 C 드라이브 작업 사본 (건강하면 0건, 있으면 1줄)
+  try {
+    const 오래된 = 옵션.staleWorktreesCheck
+      ? await 옵션.staleWorktreesCheck({ 지금: now })
+      : 오래된사본점검({ 저장소: 옵션.mainRepoRoot, 지금: now });
+    if (Array.isArray(오래된) && 오래된.length > 0) {
+      수집이벤트.push({
+        id: 'stale-c-worktrees',
+        kind: 'worktrees',
+        needs_attention: true,
+        notify: true,
+        title: `C 드라이브에 14일 넘은 작업 사본 ${오래된.length}곳 방치`,
+        detail: `${오래된.slice(0, 3).map((x) => `${x.이름}(${x.경과일}일)`).join(', ')} · 필요 없으면 정리해 달라고 말씀해 주세요`,
+      });
+    }
+  } catch { /* 사본 점검 실패가 아침 점검을 막지 않게 한다 */ }
+
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');
   const 본알림 = new Set(JSON읽기(본알림파일, []));
@@ -325,6 +431,7 @@ async function 실행(옵션 = {}) {
     dryRun,
     revived: 되살림?.예약 ? { task: 되살림.예약, result: 되살림.결과 } : null,
     sweptTemp: 임시정리.지움,
+    archivedNotes,
     counts: {
       backupComponents: backup.components.length,
       snsConnections: sns.connections?.length || 0,
@@ -383,7 +490,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검 };
+module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
