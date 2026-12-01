@@ -25,7 +25,7 @@ description: SYNK Apps Script를 고친 작업의 마감으로 검증·커밋·p
    - 버전 대상 파일에 `[vNEXT]`가 있으면 검사보다 먼저 `node tools/bump-version.js --desc "한 줄 요약" --종류 <수리|보강|신설>`로 채번한다. 채번이 `Code.js`를 고치므로 아래 검사는 그 뒤에 돌아야 마지막 고침 뒤의 검사가 된다.
    - 루트 Apps Script `.js`에 `node --check`를 실행하고 `appsscript.json`을 JSON으로 파싱한다.
    - `node tools/test-ci.js`와 `node tools/deploy-security-check.js`를 실행한다. 전체 저장소의 기존 실패와 이번 변경 때문에 생긴 실패를 나눠 보고, 이번 변경의 관련 실패나 비밀값 노출은 해결 전 배포하지 않는다.
-   - **검수 정지 기간(2026-12-01 ~ 손님·매출 생기기 전):** 별도 AI 검수 묶음(`검수묶음.mjs`)과 보안 검토를 돌리지 않고, 위 시험과 `deploy-security-check.js` 기본 검사를 통과하면 바로 4단계 `--검수없이` 경로로 반영한다. 손님·매출이 생겨 검수를 다시 켠 뒤에만 `--후보` · `검수묶음.mjs` · `--검수 <이름>` 절차를 쓴다([검수 판정표 보관](../../../docs/_ops/보관/검수판정표_보관.md)).
+   - **보안·배포 승인 관문 생략 기간(2026-12-02 최종 확정):** 코드·화면 퀄리티 교차 검수는 [운영 원칙 「검수 판정표」](../../../docs/AI_운영원칙.md#review-rules)대로 유지하되, 라이브 배포 자체를 가로막는 보안 검수·무거운 배포 승인 관문은 생략하고 위 시험과 `deploy-security-check.js` 기본 검사(비밀값·익명 doGet·전역 충돌)를 통과하면 바로 4단계 `--검수없이` 경로로 반영한다.
 
 3. **이력과 GitHub**
    - 2단계에서 채번했으면 `node tools/bump-version.js --check`로 대조한다.
@@ -37,9 +37,9 @@ description: SYNK Apps Script를 고친 작업의 마감으로 검증·커밋·p
 
      ```powershell
      Set-Location C:\Users\q1212\Documents\SYNK-appsscript
-     # 검수 정지 기간(현재 기본):
-     node tools/deploy-security-check.js --push --검수없이 "2026-12-01 검수 정지" --deployment "<기존ID>" --description "<설명>"
-     # 검수 재개 후:
+     # 보안·배포 관문 생략 기간(현재 기본):
+     node tools/deploy-security-check.js --push --검수없이 "2026-12-02 보안·배포 관문 생략" --deployment "<기존ID>" --description "<설명>"
+     # 배포 승인 관문 재개 후:
      # node tools/deploy-security-check.js --push --검수 "<이름·폴더>" --deployment "<기존ID>" --description "<설명>"
      ```
 
