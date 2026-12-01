@@ -17,7 +17,8 @@ import {
   withAnswers,
   worldLearningSettings,
 } from './world-account.bundle.mjs';
-import { homeGames } from './world-home-games.mjs';
+import { homeGames, routeKeys, todayRoute } from './world-home-games.mjs';
+import { servableItems } from './world-position-next.mjs';
 // ↑ world-learning-plan.mjs의 것을 셸과 같은 주소의 계정 묶음에서 받는다 — 그 원천은 묶음 안에만 있고 따로 나가지 않는다(서버 · 공개 빌드).
 //   묶음은 tools/build-world-account.mjs가 짓고 CI가 낡은 묶음을 잡는다.
 
@@ -92,9 +93,11 @@ function activity(kind, open, facts, candidates, settings, role = null) {
     plan: blocked
       ? { id: open.id, candidates: [], facts: { locked: true } }
       : { id: open.id, candidates, facts },
-    // 이번 주 계획이 넘긴 활동(4-4b) — homework(숙제 연습) · check(점검 칸의 짧은 진단). 잠근 숙제 연습은 풀었을 때의 몫을 함께 든다(A10).
+    // 이번 주 계획이 넘긴 활동(4-4b) — homework(숙제 연습) · check(점검 칸의 짧은 진단).
     ...(role ? { role } : {}),
-    ...(role === 'homework' && blocked ? { unlocked: { id: open.id, candidates, facts } } : {}),
+    // 잠근 활동은 풀었을 때의 몫을 함께 든다(A10) — 숙제 연습만이 아니다. 풀어도 줄이 서지 않는 생활 복습 · 짧은 연습 · 게임도 조건에 걸린 날로
+    // 세지 않는다(5-3 ② 넷째 검수 GE2).
+    ...(blocked ? { unlocked: { id: open.id, candidates, facts } } : {}),
   };
 }
 
@@ -111,38 +114,135 @@ export function reviewFact(items = []) {
   return { kind: 'bridge', ...(typeof bridge.unit === 'string' ? { unit: bridge.unit } : {}) };
 }
 
+// 짧은 연습의 어림 시간(분) — 실제 판은 그 항목의 문항(items — 아래 practiceSessionItems)에서 분량만큼 내고, 문항이 모자라면 그 수에서 끝난다.
+// 분량 상한으로만 세면 6문항으로 끝날 듣기 판을 7문항의 시간(6분)으로 잡아 5분을 고른 학생의 숙제 · 복습 줄을 잠갔다(5-3 ② 다섯째 검수 E2).
+// 그 항목의 문항이 없으면(풀을 모름 · 앞 공개판 셸 짝에서 시험 급수로 거른 풀 밖의 항목에 걸린 숙제) 분량으로 센다. 0으로 세면 6분 걸릴 판을
+// 2분으로 보였다(5-3 ② 여섯째 검수 F1).
+// 오늘 낼 수 있는가의 표(can — servableTable)가 있으면 그 문항 가운데 두뇌가 오늘 낼 수 있는 것만 센다. 풀 수로만 세면 하루 새 단위 한도로
+// 여섯 문항만 낼 수 있는 날에도 7문항의 시간으로 잡아 줄을 잠갔다(j 검수 H122). 표에 없는 문항은 낼 수 있는 것으로 센다(모르면 막지 않는다).
+function practiceMinutes(items, length, listening, can = null) {
+  const count = can instanceof Map ? items.filter(item => can.get(item?.itemKey) !== false).length : items.length;
+  return Math.max(2, Math.ceil((count > 0 ? Math.min(length, count) : length) * (listening ? 0.8 : 0.5)));
+}
+
+// 실제 짧은 연습 판이 받는 그 능력의 문항 — 셸(runPracticeNext)은 짧은 연습 풀 전체(학생의 시험으로 거르기 전)에서 능력으로 골라 판에 넘기고,
+// 길 표가 그 풀을 싣는다(routes.pools.practice). 홈의 급수 풀(셸 practiceFor)로 세면 급수 풀에 6문항 · 전체 풀에 7문항인 듣기 능력(분량 7)의 판을
+// 5분(6 × 0.8)으로 잡아, 실제로 6분(7 × 0.8)인 판의 줄을 5분을 고른 학생에게 세웠다(k 검수 R124 · 설계 주인 12-01 0시 30분). 길 표가 없는 앞
+// 공개판 셸 짝은 그 셸의 규칙 그대로 급수 풀에서 고른다.
+export function practiceSessionItems(pool, routes, skillId) {
+  const all = Array.isArray(routes?.pools?.practice) ? routes.pools.practice : Array.isArray(pool) ? pool : [];
+  return all.filter(item => item?.skillId === skillId);
+}
+
+// 오늘 낼 수 있는가의 표 하나 — 짧은 연습 줄의 대표 · 어림 시간과 숙제 줄의 어림 시간이 함께 읽는다(j 설계 검토 B). 자리마다 따로 물어 빠진
+// 자리가 생겼다. 줄이 서는 능력(돌아온 단위가 든 문항의 능력)과 숙제 능력의 문항을 한 번에 묻는다 — 급수 풀 문항은 복습 줄의 대표 고르기가 읽고,
+// 실제 판이 받는 풀(길 표의 짧은 연습 풀 전체 — practiceSessionItems)의 문항은 어림 시간이 읽는다. 둘을 함께 묻는다(설계 주인 12-01 0시 30분).
+// 숙제 능력은 그 길이 볼 문항 열쇠 전부(길 표의 routeKeys — 처음 보는 짧은 연습 문항과 게임 문항, 돌아온 단위가 든 것 포함)도 더해 묻는다.
+// 계획 공급 · 「이 항목 연습하기」와 같은 함수다. 급수로 거른 풀만 물으면 그 밖의 숙제 짧은 연습 문항을 낼 수 있다고 보아, 모두 막힌 날에도 짧은
+// 연습을 골라 줄이 서지 않았다(k 검수 J149 · 설계 주인 11-30 22시 10분). 풀을 모르면 빈 풀로 친다. 묻지 못했거나 물을 문항이 없으면 null(모름)이다.
+function servableTable({ pool, dueUnits, itemUnits, servable, homework = null, routes = null, reader = null }) {
+  if (typeof servable !== 'function') return null;
+  const items = Array.isArray(pool) ? pool : [];
+  const asked = (Array.isArray(homework) ? homework : []).map(row => row?.skillId).filter(id => typeof id === 'string');
+  const skills = new Set(asked);
+  if (dueUnits?.size && typeof itemUnits === 'function')
+    for (const item of items)
+      if (
+        typeof item?.itemKey === 'string' &&
+        typeof item.skillId === 'string' &&
+        (quiet(() => itemUnits(item.itemKey)) ?? []).some(row => dueUnits.has(row?.unit))
+      )
+        skills.add(item.skillId);
+  const session = Array.isArray(routes?.pools?.practice) ? routes.pools.practice : [];
+  const keys = new Set(
+    [...items, ...session].filter(item => typeof item?.itemKey === 'string' && skills.has(item.skillId)).map(item => item.itemKey),
+  );
+  const routeOf = reader; // 길 표의 읽개 — todayActivities가 한 번 받아 넘긴다
+  if (typeof routeOf === 'function') for (const skillId of asked) for (const key of routeKeys(quiet(() => routeOf(skillId)))) keys.add(key);
+  if (!keys.size) return null;
+  const can = quiet(() => servable([...keys]));
+  return can instanceof Map ? can : null;
+}
+
 // 짧은 연습 — 항목(skillId)마다 하나. 그 항목에서 돌아온 단위마다 문항 하나만 후보다(§20-2). 두뇌는 할 것의 수를 문항으로 세고 새 문항까지
 // 세므로, 문항을 모두 넘기면 돌아온 단위가 하나뿐인 큰 짧은 연습이 돌아온 표현이 여럿인 생활 복습을 앞지른다(설계 검토 H14 넷째 장면). TOPIK
 // 문항은 단위를 여럿이 나눠 가져 돌아온 단위가 든 문항만 추려도 수가 커진다 — 그래서 단위마다 하나다. 그러면 할 것의 수가 돌아온 단위의 수가
 // 되어 생활 복습(lifeDue ③ — 단위마다 복습 하나)과 같은 셈이다. 연습 화면이 실제로 내는 문항은 연습 코치가 고른다. 소리를 끈 날 듣기 짧은 연습은
 // 빼지 않고 잠근다(activity → blockedBy의 소리 거름 — 사실 locked). 빼면 듣기 연습에만 돌아온 단위가 있는 날이 조건에 걸린 날(blocked)이 아니라
 // 다 한 날로 보인다(엔진급 끝 판 B1).
-function practiceActivities({ pool, dueUnits, itemUnits, settings, labels, length }) {
+// 대표 문항은 두뇌가 지금 낼 수 있는 문항부터(servable — 문항마다 계획을 한 번에 묻는다, world-position-next.mjs servableItems), 그다음 기억이
+// 없는 단위(knownUnits — 홈 코치 summary().units에 없는 단위)가 적은 문항부터 고른다. 같은 수끼리는 풀 차례다. 두뇌는 하루 새 단위 한도를 오늘
+// 아직 낸 적 없는 단위로 센다(packages/atlas select/choose.mjs blockedOf의 brandNew). 기억만 보면 오늘 이미 내고 건너뛴 단위도 새 단위로 세어,
+// 한도를 채운 날 낼 수 있는 문항 대신 막힌 문항을 대표로 넘겨 그 줄이 사라졌다(5-3 ② 여덟째 검수 GC4). 돌아온 단위 G311의 대표로 새 단위 G402도
+// 든 문항을 고르면 한도를 채운 날 줄이 사라졌고(여섯째 검수 GF1), 하루 새 단위를 19개 쓴 날 새 단위가 둘 든 문항을 골라도 그랬다(일곱째 검수
+// GG1). 낼 수 있는지 모르면 기억 수로, 기억도 모르면 풀 차례다.
+// 문항 하나는 돌아온 단위 하나의 대표다. 두 단위가 든 문항 하나가 두 단위를 함께 맡으면 두 단위가 돌아온 능력의 할 것이 하나로 세어져, 한 단위만
+// 돌아온 능력과 같아졌다(여덟째 검수 GH3). 대표는 항목마다 위의 문항 차례로 문항을 하나씩 넣어 정한다(설계 주인 11-30). 넣는 문항은 아직 아무도
+// 맡지 않은 돌아온 단위가 있으면 그 문항의 단위 차례로 첫 단위를 맡는다. 없으면 앞에 넣은 문항이 맡은 단위를 그 문항의 다른 돌아온 단위로 옮겨
+// 자리를 낸다. 옮기는 문항도 같은 셈으로 자리를 찾는다(늘림 길). 그래도 자리가 없으면 그 문항을 넣지 않는다. 앞에 넣은 문항은 맡은 단위만 바뀌고
+// 빠지지 않는다. 그래서 대표 수가 가장 많고, 낼 수 있는 대표 수는 낼 수 있는 문항만으로 얻는 가장 많은 수다. 남은 단위가 하나뿐인 문항부터 맡기던
+// 두 번 훑기에서는 막힌 문항이 낼 수 있는 문항보다 먼저 단위를 가져가, 낼 수 있는 문항이 빠지고 그 항목의 줄이 사라졌다(i 검수 GH170). 빈 단위만
+// 차례대로 맡기면 대표 셋이 될 판이 둘에 그쳤다(i 검수 GH173). 후보는 넣은 문항을 위의 문항 차례로 둔다.
+function practiceActivities({ pool, dueUnits, itemUnits, settings, labels, length, knownUnits = null, can = null, routes = null }) {
   if (!Array.isArray(pool) || !dueUnits?.size || typeof itemUnits !== 'function') return [];
-  const bySkill = new Map();
-  const covered = new Map(); // 항목 → 이미 문항을 고른 돌아온 단위
-  for (const item of pool) {
-    if (typeof item?.itemKey !== 'string' || typeof item.skillId !== 'string') continue;
-    const units = (quiet(() => itemUnits(item.itemKey)) ?? []).map(row => row?.unit);
-    const seen = covered.get(item.skillId) ?? new Set();
-    const fresh = units.filter(unit => dueUnits.has(unit) && !seen.has(unit));
-    if (!fresh.length) continue;
-    for (const unit of fresh) seen.add(unit);
-    covered.set(item.skillId, seen);
-    if (!bySkill.has(item.skillId)) bySkill.set(item.skillId, []);
-    bySkill.get(item.skillId).push(item);
+  const unitsAt = new Map();
+  const unitsOf = item => {
+    if (!unitsAt.has(item)) unitsAt.set(item, (quiet(() => itemUnits(item.itemKey)) ?? []).map(row => row?.unit));
+    return unitsAt.get(item);
+  };
+  // 같은 능력 · 같은 문항 열쇠는 한 항목이다 — 풀에 겹쳐 든 항목이 돌아온 단위를 하나씩 맡아 같은 문항이 복습 후보에 두 번 들었다(l 검수 GM1).
+  const keyed = new Set();
+  const rows = pool.filter(item => {
+    if (typeof item?.itemKey !== 'string' || typeof item.skillId !== 'string') return false;
+    const key = `${item.skillId}\n${item.itemKey}`;
+    if (keyed.has(key)) return false;
+    if (!unitsOf(item).some(unit => dueUnits.has(unit))) return false;
+    keyed.add(key);
+    return true;
+  });
+  const held = item => (can instanceof Map && can.get(item.itemKey) === false ? 1 : 0);
+  const unknownOf = item => (knownUnits instanceof Set ? unitsOf(item).filter(unit => !knownUnits.has(unit)).length : 0);
+  const order = rows
+    .map((item, at) => ({ item, at, held: held(item), unknown: unknownOf(item) }))
+    .sort((a, b) => a.held - b.held || a.unknown - b.unknown || a.at - b.at)
+    .map(row => row.item);
+  // 문항(item)을 넣는다. owner는 그 항목의 돌아온 단위 → 그 단위를 맡은 문항이다. 자리를 내면 true이고, 못 내면 false이며 owner는 그대로다.
+  // seen은 이번 넣기에서 이미 옮겨 보려 한 단위다. 같은 단위를 두 번 보지 않는다.
+  const seat = (item, owner, seen) => {
+    const due = unitsOf(item).filter(unit => dueUnits.has(unit));
+    const free = due.filter(unit => !owner.has(unit));
+    if (free.length) {
+      owner.set(free[0], item);
+      return true;
+    }
+    for (const unit of due) {
+      if (seen.has(unit)) continue;
+      seen.add(unit);
+      if (seat(owner.get(unit), owner, seen)) {
+        owner.set(unit, item);
+        return true;
+      }
+    }
+    return false;
+  };
+  const owners = new Map(); // 항목 → (돌아온 단위 → 그 단위를 맡은 문항)
+  for (const item of order) {
+    if (!owners.has(item.skillId)) owners.set(item.skillId, new Map());
+    seat(item, owners.get(item.skillId), new Set());
   }
-  return [...bySkill]
+  return [...owners]
+    .filter(([, owner]) => owner.size)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([skillId, items]) => {
+    .map(([skillId, owner]) => {
+      const seated = new Set(owner.values());
+      const items = order.filter(item => seated.has(item));
       const listening = skillId.split('.')[1] === 'listening';
-      const name = quiet(() => labels?.(skillId)) || skillId;
       const open = {
         id: `world.practice.${skillId}`,
-        label: `${listening ? '듣기' : '읽기'} 짧은 연습 · ${name}`,
+        label: practiceLabel(skillId, listening, labels),
         route: 'practice',
         skillId,
-        minutes: Math.max(2, Math.ceil(length * (listening ? 0.8 : 0.5))),
+        minutes: practiceMinutes(practiceSessionItems(pool, routes, skillId), length, listening, can),
         minutesEstimated: true,
         supports: [...PRACTICE_SUPPORTS],
         audioRequired: listening,
@@ -153,21 +253,36 @@ function practiceActivities({ pool, dueUnits, itemUnits, settings, labels, lengt
     });
 }
 
+// 짧은 연습 줄의 제목 — 능력 이름을 모르면(labels를 받지 않음 · 이름 없음) 이름 없이 쓴다. 내부 능력 id(ko.reading.content)를 제목에 넣던
+// 것(5-3 ② 여덟째 검수 GH5). 숙제 연습 줄도 같다.
+function practiceLabel(skillId, listening, labels) {
+  const name = quiet(() => labels?.(skillId));
+  const kind = `${listening ? '듣기' : '읽기'} 짧은 연습`;
+  return typeof name === 'string' && name ? `${kind} · ${name}` : kind;
+}
+
 // 게임(4-6e-1 — §25-1). 복습 칸에만 선다 — 게임마다 활동 하나(kind again)이고, 후보는 돌아온 단위마다 그 게임의 문항 하나다(짧은 연습과
 // 같은 줄이기). 돌아온 단위 하나는 한 활동만 센다 — 맡는 차례는 생활 복습 · 짧은 연습 · 게임이다. 그래서 그날 생활 복습 후보 문항의 단위
 // (taken.life — lifeReviewCandidate의 targets, 생활 은행 전체가 아니다)와 그 학생의 짧은 연습 풀에 든 단위(taken.practice)는 게임 후보에 넣지
 // 않는다. 같은 단위를 두 활동이 함께 세면 그 단위의 복습을 두 줄이 다툰다. 목표는 넘기지 않는다 — 게임 후보는 exam · listening · travel 같은
 // 목표를 실어, 넘기면 맞춘 목표 수가 할 것의 수보다 먼저 갈라 목표가 없는 생활 복습을 앞지른다. 맡을 단위가 없는 게임은 활동을 넘기지 않는다.
-// 소리를 끈 날은 짧은 연습처럼 잠근다(blockedBy의 소리 거름). 게임 사이에서도 돌아온 단위 하나는 한 활동만 맡는다 — 목록 차례(바람길 · 리듬 ·
-// 환승)로 앞 게임이 맡는다. 두뇌는 문항의 모든 단위로 이유를 지으므로, 다른 활동(생활 복습 · 짧은 연습 · 앞 게임)이 맡은 돌아온 단위를 함께 실은
-// 문항보다 그런 단위가 없는 문항을 먼저 고른다(두 번 훑기). 같은 게임이 이 앞에서 맡은 단위는 다른 활동 몫이 아니다 — 짧은 연습처럼 그 단위를
-// 함께 실은 문항도 첫 훑기에서 고른다. 그런 문항이 없는 단위만 다른 활동 몫을 함께 실은 문항으로 맡는다 — 그 문항도 그 단위를 실제로 낸다.
-// 활동은 맡은 단위(assigned — 맡은 차례대로 { unit, label }, label은 코치 itemUnits의 이름)를 함께 든다. 줄의 이유는 이것으로 짓는다(gameWhy).
-function gameActivities({ games, dueUnits, itemUnits, settings, taken }) {
+// 소리를 끈 날은 짧은 연습처럼 잠근다(blockedBy의 소리 거름). 게임 사이에서도 돌아온 단위 하나는 한 활동만 맡는다 — 같은 걸음 안에서는 목록
+// 차례(바람길 · 리듬 · 환승)로 앞 게임이 맡는다. 두뇌는 문항의 모든 단위로 이유를 지으므로, 다른 활동(생활 복습 · 짧은 연습 · 다른 게임)이 맡은
+// 돌아온 단위를 함께 실은 문항보다 그런 단위가 없는 문항을 먼저 고른다(두 번 훑기). 같은 게임이 이 앞에서 맡은 단위는 다른 활동 몫이 아니다 —
+// 짧은 연습처럼 그 단위를 함께 실은 문항도 첫 훑기에서 고른다. 그런 문항이 없는 단위만 다른 활동 몫을 함께 실은 문항으로 맡는다 — 그 문항도 그
+// 단위를 실제로 낸다. 활동은 맡은 단위(assigned — 맡은 차례대로 { unit, label, ready }, label은 코치 itemUnits의 이름, ready는 첫 걸음의 낼 수
+// 있는 문항에서 맡았는가)를 함께 든다. 줄의 이유는 이것으로 짓는다(gameWhy).
+// 단위는 두 걸음으로 맡긴다(설계 주인 11-30 (나)). 첫 걸음에는 모든 게임의 낼 수 있는 문항이 단위를 맡는다(servable — 짧은 연습과 같은 물음).
+// 둘째 걸음에는 막힌 문항(servable이 거짓)이 아직 아무도 맡지 않은 단위만 맡는다. 두 걸음 모두 게임은 목록 차례이고, 게임 안에서는 문항 차례로
+// 두 번 훑는다. 둘째 걸음의 다른 활동 몫에는 다른 게임이 두 걸음에서 맡은 단위가 모두 든다. 낼 수 있는지 묻지 못한 게임은 문항 모두가 첫 걸음이다.
+// 낼 수 있는 문항을 먼저 보지 않으면 하루 새 단위 한도를 채운 날 막힌 문항이 그 단위를 맡아, 엔진이 낼 것 없음으로 보고 그 게임의 복습 줄이
+// 사라졌다(GC4와 같은 종류 — 아홉째 검수 준비의 같은 종류 훑기). 게임마다 따로 먼저 보면 앞 게임의 막힌 문항이 뒤 게임의 낼 수 있는 문항보다
+// 먼저 단위를 맡아, 두 게임 줄이 모두 그 단위를 잃었다(i 검수 GH236 · O249). 한 게임 안에서도 다른 활동 몫을 함께 실은 낼 수 있는 문항이 첫
+// 훑기에서 밀린 사이 막힌 문항이 그 게임의 단위를 가져갔다(i 검수 GH233). 활동은 목록 차례이고, 후보와 맡은 단위는 맡은 차례다.
+function gameActivities({ games, dueUnits, itemUnits, settings, taken, servable = null }) {
   if (!Array.isArray(games) || !dueUnits?.size || typeof itemUnits !== 'function') return [];
-  const out = [];
-  const covered = new Set(); // 게임들이 맡은 돌아온 단위(모든 게임이 함께 본다)
   const owned = unit => taken.life.has(unit) || taken.practice.has(unit);
+  const boards = []; // 게임마다 { game, steps: [첫 걸음 문항, 둘째 걸음 문항], picked, items, assigned }
   for (const game of games) {
     if (!game?.open || !Array.isArray(game.items)) continue;
     const rows = game.items
@@ -176,32 +291,51 @@ function gameActivities({ games, dueUnits, itemUnits, settings, taken }) {
         const units = (quiet(() => itemUnits(item.itemKey)) ?? []).filter(row => dueUnits.has(row?.unit));
         return { itemKey: item.itemKey, due: units.map(row => row.unit), labels: new Map(units.map(row => [row.unit, row.label ?? null])) };
       });
-    const picked = new Set();
-    const items = [];
-    const assigned = [];
-    const earlier = new Set(covered); // 앞 게임들이 맡은 단위
-    for (const pure of [true, false])
-      for (const row of rows) {
-        if (picked.has(row.itemKey)) continue;
-        if (pure && row.due.some(unit => owned(unit) || earlier.has(unit))) continue;
-        const fresh = row.due.filter(unit => !covered.has(unit) && !owned(unit));
-        if (!fresh.length) continue;
-        for (const unit of fresh) {
-          covered.add(unit);
-          assigned.push(Object.freeze({ unit, label: row.labels.get(unit) }));
-        }
-        picked.add(row.itemKey);
-        items.push({ itemKey: row.itemKey });
-      }
-    if (items.length) out.push({ ...activity('again', game.open, {}, items, settings), assigned: Object.freeze(assigned) });
+    const can = typeof servable === 'function' ? quiet(() => servable(rows.filter(row => row.due.length).map(row => row.itemKey))) : null;
+    const blocked = row => can instanceof Map && can.get(row.itemKey) === false;
+    boards.push({ game, steps: [rows.filter(row => !blocked(row)), rows.filter(blocked)], picked: new Set(), items: [], assigned: [] });
   }
+  const holder = new Map(); // 돌아온 단위 → 그 단위를 맡은 게임(boards의 칸 — 두 걸음 모두)
+  for (const step of [0, 1])
+    for (const board of boards)
+      for (const pure of [true, false])
+        for (const row of board.steps[step]) {
+          if (board.picked.has(row.itemKey)) continue;
+          if (pure && row.due.some(unit => owned(unit) || (holder.has(unit) && holder.get(unit) !== board))) continue;
+          const fresh = row.due.filter(unit => !holder.has(unit) && !owned(unit));
+          if (!fresh.length) continue;
+          for (const unit of fresh) {
+            holder.set(unit, board);
+            board.assigned.push(Object.freeze({ unit, label: row.labels.get(unit), ready: step === 0 }));
+          }
+          board.picked.add(row.itemKey);
+          board.items.push({ itemKey: row.itemKey });
+        }
+  const out = [];
+  for (const { game, items, assigned } of boards)
+    if (items.length) out.push({ ...activity('again', game.open, {}, items, settings), assigned: Object.freeze(assigned) });
   return out;
+}
+// 짧은 연습이 쥐는 단위(taken.practice — 게임이 맡지 않는다). 그 학생의 짧은 연습 풀에 든 단위이되, 두뇌가 오늘 낼 수 없는 문항(servable이
+// 거짓 — 돌아온 단위가 든 문항만 묻는다, 짧은 연습 줄과 같은 물음)은 단위를 쥐지 않는다. 짧은 연습 문항이 모두 막힌 날에도 그 단위를 짧은
+// 연습이 쥐어, 같은 단위를 실은 낼 수 있는 게임 문항이 맡지 못하고 그 단위의 복습 줄이 없었다(아홉째 검수 준비의 같은 종류 훑기 P2 · 설계
+// 주인 11-30). 낼 수 있는지 모르면(servable이 없거나 묻지 못함) 전과 같이 풀 전체의 단위다.
+function practiceUnits(pool, dueUnits, itemUnits, servable) {
+  if (typeof servable !== 'function' || !Array.isArray(pool) || typeof itemUnits !== 'function') return unitsOfItems(pool, itemUnits);
+  const due = item => (quiet(() => itemUnits(item.itemKey)) ?? []).some(row => dueUnits?.has(row?.unit));
+  const asked = pool.filter(item => typeof item?.itemKey === 'string' && due(item)).map(item => item.itemKey);
+  const can = asked.length ? quiet(() => servable(asked)) : null;
+  if (!(can instanceof Map)) return unitsOfItems(pool, itemUnits);
+  return unitsOfItems(
+    pool.filter(item => can.get(item?.itemKey) !== false),
+    itemUnits,
+  );
 }
 // 문항들의 단위(Set).
 const unitsOfItems = (items, itemUnits) =>
   new Set(
     typeof itemUnits === 'function'
-      ? (items ?? []).flatMap(item =>
+      ? (Array.isArray(items) ? items : []).flatMap(item => // 배열이 아닌 풀은 빈 풀이다(l 검수 GV2)
           typeof item?.itemKey === 'string' ? (quiet(() => itemUnits(item.itemKey)) ?? []).map(row => row?.unit) : [],
         )
       : [],
@@ -213,8 +347,10 @@ const unitsOfItems = (items, itemUnits) =>
 // 소리를 끈 날 듣기 숙제는 빼지 않고 잠근다(짧은 연습과 같은 거름 — blockedBy).
 // 4-6e-2(§25-3 불변식 다): 숙제 줄은 그 능력의 길로 연다 — routes는 셸이 문서마다 한 벌 지은 길 표(world-home-games.mjs createRoutes)다. 짧은
 // 연습 길이면 후보는 그 능력의 처음 보는 짧은 연습 문항(실제 짧은 연습과 같은 판정)이고, 게임 길이면 그 게임의 처음 보는 문항(묶음 만남의 게임 몫)이다.
-// 어느 길이든 돌아온 단위가 든 문항은 뺀다. 활동 id는 길과 상관없이 world.homework.<능력>이고 줄 규칙도 그대로다(낼 후보가 있을 때만 줄 · 소리를 끈
-// 날은 잠근 뒤 풀어서 한 번 더 셈). 그래서 그 길의 처음 보는 문항이 모두 돌아온 단위에 걸린 날에는 숙제 줄이 서지 않고 계획 판 단추만 남는다(25-12의 9).
+// 어느 길이든 돌아온 단위가 든 문항은 뺀다 — 그 판정은 길 답이 실은 것 하나다(오늘 갈 길의 free — 설계 주인 11-30 22시 10분). 홈이 따로 다시
+// 판정하면 길을 고른 거름과 후보를 고른 거름이 갈렸다(k 검수 J365). 활동 id는 길과 상관없이 world.homework.<능력>이고 줄 규칙도 그대로다(낼 후보가
+// 있을 때만 줄 · 소리를 끈 날은 잠근 뒤 풀어서 한 번 더 셈). 그래서 그 길에서 오늘 낼 수 있는 처음 보는 문항이 모두 돌아온 단위에 걸린 날에는 홈
+// 숙제 줄이 서지 않고 계획 판 단추만 남는다(25-12의 9).
 // 앞 공개판 셸(③ — 길 표를 짓지 않고 week.fresh만 넘긴다)이 캐시에 남아 이 모듈과 짝이 된 문서에서는 그 셸의 규칙 그대로 짧은 연습 풀과 fresh로 짓는다.
 // 길 표를 넘기는 셸이 공개되고 캐시가 걷힌 뒤(5-3 뒤) 이 갈래를 걷는다.
 const practiceRoute = (pool, fresh) =>
@@ -227,9 +363,10 @@ const practiceRoute = (pool, fresh) =>
       })
     : null;
 export const HOMEWORK_PREFIX = 'world.homework.';
-function homeworkActivities({ homework, routes, pool, fresh, dueUnits, itemUnits, settings, labels, length }) {
-  const routeOf = typeof routes?.reader === 'function' ? routes.reader() : practiceRoute(pool, fresh);
-  if (!Array.isArray(homework) || !routeOf) return [];
+function homeworkActivities({ homework, routes, pool, fresh, dueUnits, itemUnits, settings, labels, length, can = null, reader = null }) {
+  // 길 표가 있으면 todayActivities가 한 번 받아 넘긴 읽개다 — 받다 던졌으면 없다(숙제 줄만 빠진다).
+  const routeOf = typeof routes?.reader === 'function' ? reader : practiceRoute(pool, fresh);
+  if (!Array.isArray(homework) || typeof routeOf !== 'function') return [];
   const returned = key =>
     Boolean(dueUnits?.size) &&
     typeof itemUnits === 'function' &&
@@ -240,19 +377,26 @@ function homeworkActivities({ homework, routes, pool, fresh, dueUnits, itemUnits
     if (typeof skillId !== 'string' || !['listening', 'reading'].includes(row.domain)) continue;
     const listening = row.domain === 'listening';
     const route = quiet(() => routeOf(skillId));
-    const game = route?.route === 'game' ? (route.games?.[0] ?? null) : null;
-    const items = game
-      ? game.items.filter(item => !returned(item.itemKey))
-      : (route?.practice ?? []).filter(item => !returned(item.itemKey));
-    const name = quiet(() => labels?.(skillId)) || skillId;
+    // 오늘 갈 길은 계획 판 단추 · 「이 항목 연습하기」와 같은 함수다(todayRoute — 두뇌가 오늘 낼 수 있는 짧은 연습 문항이 없으면 오늘 낼 수 있는
+    // 문항이 있는 첫 게임, 5-3 ② j 검수 L-2 · 설계 주인 11-30 16시 40분). 길이 없으면 낼 후보가 없어 줄이 서지 않는다 — 막힌 짧은 연습 문항을
+    // 후보로 넘기면 두뇌가 하루 한도를 다시 셀 때까지 줄이 섰다. 소리는 여기서 거르지 않는다 — 소리를 끈 날은 활동이 잠근다(blockedBy).
+    // 후보는 고른 길의 문항 가운데 돌아온 단위가 들지 않은 것(way.free — 길 답의 판정)이다. 앞 공개판 셸과 짝이 된 갈래(practiceRoute)의 길 답은
+    // 그 판정을 싣지 않아 지금처럼 홈이 판정한다.
+    const way = todayRoute(route, true, can);
+    const game = way?.route === 'game' ? way.game : null;
+    const items = !way
+      ? []
+      : Array.isArray(way.free)
+        ? way.free
+        : (game ? game.items : (route?.practice ?? [])).filter(item => !returned(item.itemKey));
     const open = game
       ? { ...game.open, id: `${HOMEWORK_PREFIX}${skillId}`, skillId, audioRequired: true, targets: [] }
       : {
           id: `${HOMEWORK_PREFIX}${skillId}`,
-          label: `${listening ? '듣기' : '읽기'} 짧은 연습 · ${name}`,
+          label: practiceLabel(skillId, listening, labels),
           route: 'practice',
           skillId,
-          minutes: Math.max(2, Math.ceil(length * (listening ? 0.8 : 0.5))),
+          minutes: practiceMinutes(practiceSessionItems(pool, routes, skillId), length, listening, can),
           minutesEstimated: true,
           supports: [...PRACTICE_SUPPORTS],
           audioRequired: listening,
@@ -431,6 +575,10 @@ export function todayActivities({
   labels = null,
   dueUnits = null,
   itemUnits = null,
+  // 기억이 있는 단위(Set — 홈 코치 summary().units). 짧은 연습의 대표 문항을 하루 새 단위 한도에 걸리지 않는 것부터 고른다(GF1).
+  knownUnits = null,
+  // servable(문항 열쇠들) → Map(열쇠 → 낼 수 있나) — 두뇌가 지금 낼 수 있는 문항(홈 코치 계획 — servableItems). 대표 문항을 그것부터 고른다(GC4).
+  servable = null,
   engine = false,
   // 이번 주 계획(4-4b) — { examPlan(world-plan-next buildPlanNext), routes(길 표 — 4-6e-2), diagnostic: { ready } }. 시험을 고르지 않았거나 확인 중이면 null.
   week = null,
@@ -501,6 +649,13 @@ export function todayActivities({
     }).find(candidate => candidate.id === HANGUL_ID);
     if (open) out.push(activity('new', open, { prerequisite: true }, [], normalized));
   }
+  // 오늘 낼 수 있는가의 표 하나 — 짧은 연습 줄(대표 · 어림 시간)과 숙제 줄(어림 시간)이 함께 읽는다(j 설계 검토 B).
+  // 길 표의 읽개 — 홈 한 번 계산에 숙제가 있을 때 한 번 받는다. 문항 조회(servableTable)와 숙제 줄(homeworkActivities)이 같은 읽개를 쓴다.
+  // 받다 던지면 읽개가 없는 것으로 친다 — 숙제 줄만 빠지고 다른 홈 줄은 선다. 숙제 줄이 따로 받다 던지면 홈 계산 전체가 멈춰 확인 중 판으로도
+  // 내려가지 못했다(l 검수 V1 · GV3).
+  const homework = engine && Array.isArray(week?.examPlan?.homework) && week.examPlan.homework.length ? week.examPlan.homework : null;
+  const reader = homework && typeof week?.routes?.reader === 'function' ? quiet(() => week.routes.reader()) : null;
+  const canServe = engine ? servableTable({ pool, dueUnits, itemUnits, servable, homework: week?.examPlan?.homework, routes: week?.routes, reader }) : null;
   // 짧은 연습 — 복습으로만 줄이 된다(§20-2)
   if (engine)
     out.push(
@@ -511,6 +666,9 @@ export function todayActivities({
         settings: normalized,
         labels,
         length: Number.isInteger(practiceLength) && practiceLength > 0 ? practiceLength : 5,
+        knownUnits,
+        can: canServe,
+        routes: week?.routes,
       }),
     );
   // 게임 — 복습 칸에만, 생활 복습과 짧은 연습이 싣지 않은 돌아온 단위로(§25-1).
@@ -521,7 +679,11 @@ export function todayActivities({
         dueUnits,
         itemUnits,
         settings: normalized,
-        taken: { life: unitsOfItems(itemsOf(lifeOpen?.targets), itemUnits), practice: unitsOfItems(pool, itemUnits) },
+        taken: {
+          life: unitsOfItems(itemsOf(lifeOpen?.targets), itemUnits),
+          practice: practiceUnits(pool, dueUnits, itemUnits, servable),
+        },
+        servable,
       }),
     );
   // 이번 주 계획(4-4b): 숙제 연습(오늘 공부)과 점검 칸의 짧은 진단 — 엔진 판정이 선 때만(계획은 새 칸으로 짓는다).
@@ -537,6 +699,8 @@ export function todayActivities({
         settings: normalized,
         labels,
         length: Number.isInteger(practiceLength) && practiceLength > 0 ? practiceLength : 5,
+        can: canServe,
+        reader,
       }),
     );
     const checks = [
@@ -599,7 +763,8 @@ const NEXT_WHY = Object.freeze({
 // 게임)의 단위를 함께 실은 문항이면 그 단위의 이름을 말한다. 줄의 말은 그 줄이 맡은 단위(act.assigned)로만 짓는다 — 두뇌의 이유가 맡은 단위를
 // 가리키면 그대로 쓰고, 아니면 맡은 단위 가운데 이름이 있는 첫 단위로 두뇌 dueReason과 같은 꼴(놓친 적이 있으면 unit.shaky, 없으면 unit.due)을
 // 코치 due()의 값으로 다시 짓는다. 이름은 코치 itemUnits의 이름을 say의 둘째 인자(단위 → 이름)로 넘긴다. 이름 있는 맡은 단위가 없거나 문장을 짓지
-// 못하면 단위 이름 없는 게임 줄이다 — 다른 활동 몫의 이름을 빌리지 않는다. 두뇌와 문항 고르기는 그대로다.
+// 못하면 단위 이름 없는 게임 줄이다 — 다른 활동 몫의 이름을 빌리지 않는다. 두뇌와 문항 고르기는 그대로다. 두뇌의 이유를 버린 뒤 고르는 맡은
+// 단위는 낼 수 있는 문항에서 맡은 것(ready)뿐이다. 막힌 문항에서 맡은 단위는 오늘 그 게임에 나오지 않는다(5-3 ② j 검수 N265).
 const GAME_NAMELESS = Object.freeze({
   ko: '게임에서 만난 말이 돌아왔어요. 잊기 전에 한 번 더 만나요.',
   en: 'Something you met in a game is back. Let’s review it once more before it fades.',
@@ -616,7 +781,7 @@ function gameWhy(entry, act, { say, due, lang }) {
   if (!Array.isArray(act.assigned)) return entry.why;
   if (entry.why?.line && act.assigned.some(row => row.unit === entry.why.slots?.unit)) return entry.why;
   const rows = due instanceof Map ? due : new Map();
-  const mine = act.assigned.filter(row => rows.has(row.unit));
+  const mine = act.assigned.filter(row => rows.has(row.unit) && row.ready !== false);
   if (!mine.length) return null;
   const named = mine.find(row => typeof row.label === 'string' && row.label.trim());
   const why = dueWhy(rows.get((named ?? mine[0]).unit));
@@ -624,7 +789,8 @@ function gameWhy(entry, act, { say, due, lang }) {
   return { ...why, line: line || (Object.hasOwn(GAME_NAMELESS, lang) ? GAME_NAMELESS[lang] : GAME_NAMELESS.ko) };
 }
 
-// 한 줄 — 그 활동이 줄이 되는가, 되면 그 이유(§20-2 · §20-3). 이유 문장이 없으면 줄이 아니다.
+// 한 줄 — 그 활동이 줄이 되는가, 되면 그 이유(§20-2 · §20-3). 이유 문장이 없으면 줄이 아니다 — 숙제 연습 · 생활 복습 · 짧은 연습만 todayRows가
+// 이유 아랫줄 없이 세운다(설계 주인 11-26).
 function rowWhy(entry, act, { capped, say, due, lang }) {
   const open = act.open;
   if (entry.locked) return null;
@@ -688,6 +854,22 @@ function checkOrdered(entries, byId, shift = 0) {
 // 월요일을 1째 날로 센다. 주의 시작이나 한 수 값을 하나라도 읽지 못하면 0이다(지금 차례 그대로). 줄을 따르는 학생은 날마다 한 수씩 늘어 늘 0이다.
 const KST_MS = 9 * 3_600_000;
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+// 계획이 실패한 확인 중 판의 다시 그리기(5-3 ② 여섯째 검수 GA3 · GF2 · 설계 주인 11-27): 홈 코치마다 계획이 처음 실패한 때를 이 문서에만 적고,
+// 그 한 시간 뒤에 한 번만 다시 그린다. 그때도 실패하면 더 걸지 않는다 — 실패가 이어지는 판에 한 시간 예약을 되풀이하지 않는다(다섯째 검수 A4).
+// 그 뒤로는 다음 학습일 · 생활 판정의 때 · 판 감시가 다시 그린다. 계획이 서면 지운다 — 다음 실패에 다시 한 번 건다.
+const failedPlans = new WeakMap();
+function failedPlanRetry(coach, now) {
+  let row = failedPlans.get(coach);
+  if (!row) {
+    row = { first: now, ran: false };
+    failedPlans.set(coach, row);
+  }
+  // 한 시간 뒤의 다시 그리기를 한 번 돌았으면(그때를 지난 그리기가 있었다) 기기 시계를 그 앞으로 되돌려도 다시 걸지 않는다 — 첫 실패의 때만
+  // 남기면 이미 돈 한 번을 몰라 되돌린 시계에서 또 걸었다(l 검수 GM2).
+  if (now >= row.first + HOUR_MS) row.ran = true;
+  return row.ran ? null : row.first + HOUR_MS;
+}
 function checkShift(week, now) {
   const plan = week?.examPlan;
   const start = plan?.week?.start;
@@ -735,6 +917,17 @@ function gamesBehind(entries, byId) {
   return out;
 }
 
+// 줄이 서는 이유 — 서면 그 줄의 이유(rowWhy), 서지 않으면 null. 숙제 연습 · 생활 복습 · 짧은 연습은 엔진 문장이 없어도(null) 이유 아랫줄 없이
+// 줄이다. 문장이 없는 까닭이 그 화면 언어의 틈이든(줄은 B 켜기 전 원어민 확인으로 채운다 — 설계 주인 11-26 · 엔진 고침 검수 b GA2) 이름 없는
+// 단위(표시 이름이 없는 TOPIK 문항 계열)든 같다 — 짧은 연습이 서지 않으면 그 문항이 돌아온 날 홈이 다 한 날로 보였다(설계 주인 11-26 (다) ·
+// 5-3 ② 다섯째 검수 E1). 그 밖의 줄은 이유 문장이 없으면 줄이 아니다. 홈의 조건 셈(잠근 활동을 풀면 줄이 서는가)도 이 판단을 쓴다(넷째 검수 GE2).
+function standingWhy(entry, act, ctx) {
+  const why = rowWhy(entry, act, ctx);
+  const bare = Boolean(why) && why.line == null && (act.role === 'homework' || act.open.id === LIFE_REVIEW_ID || act.open.route === 'practice');
+  if (!why?.line && !bare) return null;
+  return why;
+}
+
 // due: 코치 due()의 줄(단위 → 줄, Map) · lang: 화면 언어 — 게임 줄의 이유를 맡은 단위로 지을 때 쓴다(gameWhy).
 export function todayRows({ entries = [], activities = [], opened = new Set(), say = () => null, dayCapped, shift = 0, due = null, lang = 'ko' } = {}) {
   const byId = new Map(activities.map(act => [act.plan.id, act]));
@@ -748,15 +941,15 @@ export function todayRows({ entries = [], activities = [], opened = new Set(), s
   for (const entry of entries) {
     const act = byId.get(entry.id);
     if (!act || taken.has(act.kind)) continue;
-    const why = rowWhy(entry, act, { capped, say, due, lang });
-    if (!why?.line) continue;
+    const why = standingWhy(entry, act, { capped, say, due, lang });
+    if (!why) continue;
     taken.add(act.kind);
     rows.push({
       kind: act.kind,
       activityId: act.plan.id,
       route: act.open.route,
       title: act.open.label,
-      why: { code: why.code, slots: why.slots ?? {}, evidence: why.evidence ?? {}, text: why.line },
+      why: { code: why.code, slots: why.slots ?? {}, evidence: why.evidence ?? {}, text: why.line ?? null },
       minutes: act.open.minutes,
       open: act.open,
       opened: opened.has(act.kind),
@@ -800,6 +993,8 @@ export function createWorldTodayPlan({
   const life = quiet(() => progress?.summary?.(PACKS, LESSONS)) ?? null;
   const due = engine ? quiet(() => coach.due()) : null;
   const dueUnits = Array.isArray(due) ? new Set(due.map(row => row?.unit).filter(Boolean)) : null;
+  const known = engine ? quiet(() => coach.summary()?.units) : null;
+  const knownUnits = Array.isArray(known) ? new Set(known.map(row => row?.unit).filter(Boolean)) : null;
   const activities = todayActivities({
     snapshot,
     life,
@@ -813,6 +1008,8 @@ export function createWorldTodayPlan({
     labels,
     dueUnits,
     itemUnits: engine ? key => coach.itemUnits(key) : null,
+    knownUnits,
+    servable: engine ? keys => servableItems(coach, keys) : null,
     engine,
     week: engine ? week : null,
     games: engine
@@ -835,16 +1032,19 @@ export function createWorldTodayPlan({
   const cappedText = capped ? quiet(() => say({ code: 'day.capped', slots: {} })) : null;
   // 조건에 걸린 날(blocked)은 걸린 활동이 풀리면 줄이 되는 때다. 상한 날의 복습 칸 활동(하던 것 밖)은 풀려도 줄이 아니라 그날의 까닭은 상한이다.
   // 판(status) · 이유 · 빈 날 코드는 한 차례(확인 중 → 조건 → 상한 → 다 한 날)로 정한다(엔진급 끝 판 F5).
-  // 조건에 걸린 숙제 연습(설계 검토 A10 · 4-4b 끝 판 F2): 두뇌는 잠근 활동에 층을 셈하지 않으므로, 조건에 걸린 날로 세기 전에 그
-  // 활동만 풀어 한 번 더 셈한다(plan은 보기만 읽는다). 조건을 풀어도 낼 것이 없으면(처음 보는 문항이 없음 · 새 단위 한도에 막힘) 조건에 걸린 날이
-  // 아니라 낼 것이 없는 날이다. 소리만이 아니라 시간 · 도움 방식 조건도 같다 — 소리만 보던 판은 3 · 5분 설정에서 낼 문항이 없는 숙제를 「시간이나
-  // 소리 설정을 바꿔 볼 수 있어요」로 셌는데, 시간을 바꿔도 줄은 서지 않았다.
+  // 조건에 걸린 활동(설계 검토 A10 · 4-4b 끝 판 F2): 두뇌는 잠근 활동에 층을 셈하지 않으므로, 조건에 걸린 날로 세기 전에 그 활동만 풀어
+  // 한 번 더 셈한다(plan은 보기만 읽는다). 풀어도 줄이 서지 않으면(처음 보는 문항이 없음 · 새 단위 한도에 막힘) 조건에 걸린 날이 아니라 낼 것이
+  // 없는 날이다. 소리만이 아니라 시간 · 도움 방식 조건도 같다 — 소리만 보던 판은 3 · 5분 설정에서 낼 문항이 없는 숙제를 「시간이나 소리 설정을
+  // 바꿔 볼 수 있어요」로 셌는데, 시간을 바꿔도 줄은 서지 않았다. 숙제 연습만이 아니다 — 시간에 걸린 생활 복습이 새 단위 한도로 풀어도 비는 날도
+  // 그렇게 셌다(5-3 ② 넷째 검수 GE2). 줄이 서는지는 줄을 세우는 판단(standingWhy)으로 본다 — 후보 없이 여는 활동(하던 것 · 진단)과 다음 레슨은
+  // 두뇌가 낼 것이 없어도(none) 줄이다.
   const dry = new Set();
   if (live)
     for (const act of activities) {
-      if (act.role !== 'homework' || !act.blocked || !act.unlocked) continue;
+      if (!act.blocked || !act.unlocked) continue;
       const again = quiet(() => coach.plan([act.unlocked], { lang }));
-      if (Array.isArray(again) && again[0]?.none) dry.add(act.plan.id);
+      const entry = Array.isArray(again) ? again[0] : null;
+      if (entry && !standingWhy(entry, act, { capped, say, due: dueRows, lang })) dry.add(act.plan.id);
     }
   const blocked = activities.some(
     act => act.blocked && !dry.has(act.plan.id) && !(capped && act.kind === 'again' && !act.open.resume),
@@ -861,7 +1061,14 @@ export function createWorldTodayPlan({
   // 이번 주 계획의 주가 바뀌는 때(한국 시각 월요일 0시 — examWeek)에도 다시 그린다. 학습일(기기 현지 새벽 4시)만 보면 시간대가 다른 기기에서
   // 새 주의 점검 칸이 다음 학습일까지 지난주 완료로 남는다(5-3 전 고침 GI1 — 로스앤젤레스는 일요일 07:00에 주가 바뀐다).
   const weekEnd = live ? week?.examPlan?.week?.end : null;
-  const redraw = [...upcoming, nextDayStart(now), weekEnd].filter(at => Number.isFinite(at) && at > now);
+  // 엔진 판 홈은 한 시간마다도 다시 그린다(5-3 ② 넷째 검수 GE1 · 설계 주인 11-26 (나)). 짧은 연습 · 게임 문항의 단위가 돌아오는 때는 생활
+  // 판정의 times에 없다 — 그것만 보면 TOPIK 복습이 열린 뒤 다음 학습일까지 홈에 서지 않았다. 그래서 그 복습은 홈에서 최대 한 시간 늦게 선다.
+  // 다시 그리기는 다른 때와 같은 길(redrawAt → 셸의 refresh · redrawNext — 열기 중 · 판 잠금 막이)로만 간다. 계획이 선 판(live)에 건다. plan()이
+  // 실패해 확인 중으로 내려간 판은 첫 실패의 한 시간 뒤에 한 번만 다시 그린다(failedPlanRetry — 여섯째 검수 GA3 · GF2). 생활이 확인 중인 판은
+  // 판 감시가 판이 서면 다시 그린다(다섯째 검수 A4).
+  if (live) failedPlans.delete(coach);
+  const hourly = !engine ? null : live ? now + HOUR_MS : failedPlanRetry(coach, now);
+  const redraw = [...upcoming, nextDayStart(now), weekEnd, hourly].filter(at => Number.isFinite(at) && at > now);
   return {
     status,
     selected: selected?.open ?? null,

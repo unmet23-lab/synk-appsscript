@@ -602,7 +602,11 @@ test('숙제 연습 — 놓친 답이 있는 숙제는 오늘 공부 칸의 줄�
   assert.equal(fresh.length, s.items.length - s.used.length, '푼 문항은 처음 보는 문항이 아니다');
   const back = fresh[0];
   const units = new Set(s.coach.itemUnits(back.itemKey).map(row => row.unit));
-  const acts = todayActivities({ snapshot: s.progress.exportSnapshot(), life: s.progress.summary(), judged: judgeOf(s.coach, s.progress, s.time.t), settings: s.settings, pool: PRACTICE, engine: true, dueUnits: units, itemUnits: key => s.coach.itemUnits(key), week, labels: id => ko(id) ?? id });
+  // 돌아온 단위의 판정은 길 답이 싣는 것 하나다 — 홈은 따로 다시 판정하지 않는다(설계 주인 11-30 22시 10분). 그날 돌아온 단위를 홈 코치의 due로
+  // 흉내 내 길 표를 짓는다(앞에는 todayActivities의 dueUnits로만 흉내 냈다).
+  const dueCoach = { ...s.coach, due: () => [...units].map(unit => ({ unit })) };
+  const dueWeek = { ...week, routes: createRoutes({ coach: dueCoach, diagnostic: DIAGNOSTIC, practice: PRACTICE, itemUnits: key => s.coach.itemUnits(key) }) };
+  const acts = todayActivities({ snapshot: s.progress.exportSnapshot(), life: s.progress.summary(), judged: judgeOf(s.coach, s.progress, s.time.t), settings: s.settings, pool: PRACTICE, engine: true, dueUnits: units, itemUnits: key => s.coach.itemUnits(key), week: dueWeek, labels: id => ko(id) ?? id });
   const homework = acts.find(entry => entry.plan.id === `${HOMEWORK_PREFIX}ko.reading.detail`);
   const keys = homework.plan.candidates.map(row => row.itemKey);
   assert.ok(!keys.includes(back.itemKey), '돌아온 단위가 든 문항은 뺀다');

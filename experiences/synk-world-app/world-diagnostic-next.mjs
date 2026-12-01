@@ -88,9 +88,11 @@ export function selectDiagnosticNext({
     };
   const met = new Map(pool.map((item, i) => [item.id, exposures[i]?.met ?? null]));
   const open = pool.filter(item => !withheldItem(item, policy));
-  // 세트 — 한 문항이라도 만났거나 모르면 그 세트 전체가 처음이 아니다(지문을 읽었다 — freshBySet과 같다).
+  // 세트 — 한 문항이라도 만났거나 모르면 그 세트 전체가 처음이 아니다(지문을 읽었다 — freshBySet과 같다). 만남은 보류 은행 문항까지 전체
+  // 입력에서 모으고, 보류 은행 거름은 낼 후보에만 건다 — 낼 후보에서만 모으면 보류 은행 문항으로 읽은 지문의 나머지를 처음 보는 문항으로
+  // 골랐다(l 검수 GQ5).
   const touched = new Set(
-    open.filter(item => item.setId && met.get(item.id) !== false).map(item => item.setId),
+    pool.filter(item => item.setId && met.get(item.id) !== false).map(item => item.setId),
   );
   const fresh = new Set(
     open
@@ -112,8 +114,18 @@ export function selectDiagnosticNext({
       rows.push({ skillId: skill.id, reason: 'audio' });
       continue;
     }
-    // 처음 보는 후보가 없을 때의 까닭이다. 후보가 모두 다른 능력이 쓴 지문에 있어 못 받은 능력도 이 까닭으로 적는다(지금까지와 같다).
-    const reason = playable.some(item => met.get(item.id) == null) ? 'unknown' : 'all-seen';
+    // 처음 보는 후보가 없을 때의 까닭이다. 처음 보는 후보가 있었는데 지문 배정에서 진 능력은 아래에서 set-taken으로 따로 적는다.
+    // 처음 보는 문항이 같은 지문의 만남을 모르는(null) 다른 문항 때문에 빠졌으면 모름이다 — 지문을 읽었는지 모른다. 다 봄으로 적으면 내 위치 판이
+    // 그 능력을 「다 봄」 안내로 묶었다(j 검수 K116).
+    // 같은 지문에 측정용으로 만난 문항이 있으면 지문을 읽은 것이 확실하다 — 그 지문의 문항은 제 만남을 몰라도, 다른 문항의 만남을 몰라도 모름이
+    // 아니다(k 검수 H119 · N118).
+    const setRead = item => !!item.setId && open.some(other => other.setId === item.setId && met.get(other.id) === true);
+    const unknownSet = item => !!item.setId && open.some(other => other.setId === item.setId && met.get(other.id) == null);
+    const reason = playable.some(
+      item => !setRead(item) && (met.get(item.id) == null || (met.get(item.id) === false && unknownSet(item))),
+    )
+      ? 'unknown'
+      : 'all-seen';
     const left = playable.filter(item => fresh.has(item.id));
     if (!left.length) {
       rows.push({ skillId: skill.id, reason });
@@ -150,7 +162,11 @@ export function selectDiagnosticNext({
   };
   for (const row of rows) if (row.left) place(row, new Set());
   const chosen = rows.filter(row => row.item).map(({ skillId, target, item }) => ({ skillId, target, item }));
-  const missing = rows.filter(row => !row.item).map(({ skillId, reason }) => ({ skillId, reason }));
+  // 처음 보는 후보가 있었는데 지문 배정에서 진 능력은 set-taken이다 — 학생은 그 지문을 아직 보지 않았다. all-seen으로 적으면 「다 봄」으로
+  // 분류되었다(k 검수 N156 · 설계 주인 11-30 23시 10분). 화면은 이 까닭을 따로 묻지 않는다(「다 봄」 글은 진단할 문항이 없을 때만 선다).
+  const missing = rows
+    .filter(row => !row.item)
+    .map(({ skillId, reason, left }) => ({ skillId, reason: Array.isArray(left) && left.length ? 'set-taken' : reason }));
   return {
     ...common,
     status: chosen.length ? 'ready' : 'unavailable',
@@ -197,7 +213,13 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
   let stopped = false;
   let disposed = false;
   let finished = null;
+  // 판 닫기를 불렀다 — 닫지 못했어도(closeOf가 null) 다시 부르지 않는다. 결과값으로만 짐작하면 닫지 못한 판을 다시 닫았고, 끝낸 판을
+  // 그만두면 닫힌 판에 건너뛴 답을 남겼다(시험 형식 closeSet과 같은 꼴 — j 검수 G406).
+  let closed = false;
   let represented = 0;
+  // 문항을 하나라도 낸 판인가 — 낸 문항이 없으면 판을 닫지 않는다. 빈 문항 목록에서 next()로 자리만 오른 판의 finish가 코치의 finishSet을
+  // 불렀다(k 검수 N235).
+  let presented = false;
 
   const view = () =>
     current && {
@@ -214,6 +236,22 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
   const end = () => {
     disposed = true;
     current = null;
+  };
+  // 판 닫기(finishSet) — 닫힌 코치(DISPOSED)면 end(). 닫지 못하면 null이다.
+  const closeOf = options => {
+    try {
+      return coach.finishSet(options) ?? null;
+    } catch (error) {
+      if (error?.code === 'DISPOSED') end();
+      return null;
+    }
+  };
+  // 판을 닫는다(한 번) — 문항을 낸 판만 닫고, 닫지 못했어도 다시 닫지 않는다.
+  const closeSet = options => {
+    if (closed || disposed || !presented) return finished;
+    closed = true;
+    finished = closeOf(options);
+    return finished;
   };
   // 지금 문항의 제시에 일 하나 — 제시가 사라졌으면 다시 내고 이어 남긴 뒤 한 번 더, 코치가 닫혔으면 그 뒤로 아무것도 남기지 않는다.
   function onCurrent(call) {
@@ -273,8 +311,10 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
     );
     return { ...row };
   };
+  // 닫은 판(closed)은 답 · 건너뛰기 · 듣기 · 다음 문항을 받지 않는다 — 제시가 사라졌으면 다시 내고 답을 남겼다(l 검수 GQ7). 그만두기는 닫기
+  // 전에 건너뛰기를 부른다(stop).
   const skip = () => {
-    if (!current || current.answered || disposed) return null;
+    if (!current || current.answered || disposed || closed) return null;
     const out = onCurrent(pid =>
       coach.answer(pid, { correct: null, assessable: false, reason: current.heard ? 'unanswered' : 'audio' }),
     );
@@ -301,23 +341,28 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
     settled: () => Promise.all(pending).then(() => undefined),
     // 다음 문항을 낸다. 앞 문항을 답하거나 건너뛰기 전에는 넘어가지 않는다.
     next() {
-      if (stopped || disposed) return null;
+      if (stopped || disposed || closed) return null;
       if (current && !current.answered)
         throw Error('WORLD diagnostic next: answer or skip the current item first');
-      index += 1;
-      if (index >= queue.length) {
+      // 다음 자리는 제시가 선 뒤에 올린다 — 먼저 올리면 코치가 던진 문항을 다시 부를 때 건너뛰었고, 보기가 앞 문항에 다음 자리를 붙였다(l 검수
+      // Q1 · GQ6 — 짧은 연습의 k 검수 Q289와 같은 자리).
+      const at = index + 1;
+      if (at >= queue.length) {
+        index = at;
         current = null;
         return null;
       }
-      const item = queue[index];
+      const item = queue[at];
       let pid = null;
       try {
         pid = coach.present(item);
+        presented = true;
       } catch (error) {
         if (error?.code !== 'DISPOSED') throw error;
         end();
         return null;
       }
+      index = at;
       const listening = listeningOf(item);
       current = {
         item,
@@ -332,7 +377,7 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
     },
     // 실제 재생기의 결과만 받는다. 끝까지 들은 재생은 처음이든 다시든 매번 남긴다(실제 재생 수). 다 들은 뒤의 실패는 앞서 들은 사실을 지우지 않는다.
     delivery(status) {
-      if (!current || current.answered || disposed || !listeningOf(current.item)) return false;
+      if (!current || current.answered || disposed || closed || !listeningOf(current.item)) return false;
       if (!['pending', 'completed', 'failed'].includes(status))
         throw TypeError('WORLD diagnostic next: invalid audio state');
       if (current.heard) {
@@ -351,7 +396,7 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
     },
     // 듣기 한 번 시작 — 'first'(아직 다 못 들음) · 'allowed'(허용 횟수 안 — 도움 아님) · 'extra'(허용을 넘김 — 도움).
     replay() {
-      if (!current || current.answered || disposed || !listeningOf(current.item)) return false;
+      if (!current || current.answered || disposed || closed || !listeningOf(current.item)) return false;
       const kind = nextPlay(current.plays, { heard: current.heard });
       if (kind === 'first') {
         current.audio = 'pending';
@@ -366,7 +411,7 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
       return kind;
     },
     answer(choiceId) {
-      if (!current || current.answered || disposed || !current.heard) return null;
+      if (!current || current.answered || disposed || closed || !current.heard) return null;
       if (!current.item.choices.some(choice => choice.id === choiceId))
         throw TypeError('WORLD diagnostic next: unknown choice');
       const out = onCurrent(pid =>
@@ -382,31 +427,21 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
     // 진단을 그만둔다. 보이던 문항은 건너뛴 것으로 남기고, 아직 안 보인 문항은 기록하지 않는다. 문항을 냈으면 판을 기록 없이 닫고(finishSet
     // record: false) 그 결과(folded 포함)를 돌려준다. 닫지 않으면 손님 요약이 그만둔 답으로 다시 접히지 않아 칸이 「따라오는 중」에 머물고, 다음
     // 진단이 같은 기본 판으로 묶였다(끝 판 F2 — 새 판 짧은 연습 ⑥과 같다). 이미 닫았거나 코치가 닫혔으면 두고, 닫힌 코치의 예외는 삼킨다.
+    // 닫힌 코치(DISPOSED)는 다른 일과 같이 disposed로 알린다(closeOf — 부르는 쪽이 판이 바뀐 닫기를 가른다, 5-3 ② 여덟째 검수 F1).
     stop() {
       if (stopped) return null;
-      skip();
+      // 끝낸 판에는 건너뛴 답을 남기지 않는다 — 닫힌 판이다.
+      if (!closed) skip();
       stopped = true;
       current = null;
-      if (finished === null && !disposed && index >= 0) {
-        try {
-          finished = coach.finishSet({ kind: 'diagnostic', record: false }) ?? null;
-        } catch {
-          finished = null;
-        }
-      }
-      return finished;
+      return closeSet({ kind: 'diagnostic', record: false });
     },
     // 판을 닫는다(한 번) — finishSet({ kind: 'diagnostic' })의 결과(folded 포함)를 돌려준다. 코치가 닫혔거나 닫지 못하면 null.
     // record: false — 판 기록 없이 닫기만 한다(학습자 응답이 꺼졌거나 손님 — 지금 판도 그때 판 기록을 남기지 않는다, world-learning-ui.mjs finishSet).
+    // 그만둔 진단은 닫지 않는다 — 그만두기가 기록 없이 닫았거나 닫지 못했으면 기록을 남기는 닫기를 부르지 않는다(여덟째 검수 F1). 그만두기가
+    // 닫기를 불렀으면 closed가 서 있고, 문항을 내기 전에 그만둔 판은 next가 막혀 문항이 없다 — 둘 다 closeSet이 다시 닫지 않는다(j 검수 G406).
     finish({ record = true } = {}) {
-      if (finished !== null) return finished;
-      if (disposed) return null;
-      try {
-        finished = coach.finishSet(record ? { kind: 'diagnostic' } : { kind: 'diagnostic', record: false }) ?? null;
-      } catch {
-        finished = null;
-      }
-      return finished;
+      return closeSet(record ? { kind: 'diagnostic' } : { kind: 'diagnostic', record: false });
     },
   });
 }

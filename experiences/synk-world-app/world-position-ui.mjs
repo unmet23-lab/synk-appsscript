@@ -307,7 +307,7 @@ export function createPositionView({t,has=()=>true,formatDate=null,lang=()=>'ko'
   // 한 줄과 내 위치로(4-1 화면 최종 P1 ③).
   const canMore=more==null?kind==='done':more>0;
   const engineLine=['capped','stubborn'].includes(kind)?ending?.why:null;
-  const line=engineLine||(kind==='exhausted'||(kind==='done'&&!canMore)?t('practice.shortage'):kind==='limited'?t('practice.next.limited'):kind==='idle'?t('practice.next.idle'):['none','capped','stubborn'].includes(kind)?t('practice.next.none'):'');
+  const line=engineLine||(kind==='followup'?t('followup.finished'):kind==='exhausted'||(kind==='done'&&!canMore)?t('practice.shortage'):kind==='limited'?t('practice.next.limited'):kind==='idle'?t('practice.next.idle'):['none','capped','stubborn'].includes(kind)?t('practice.next.none'):'');
   // 「최대 N문항 더 하기」의 N은 다음 판의 길이 — 문항 화면의 진행 글(「최대 {total}문항」)과 같은 수다. 다음 판은 처음 보는 문항 말고도
   // 놓친 단위의 「다시」와 그 사이 채우기를 내므로 남은 처음 보는 문항 수로 약속하지 않는다(4-1 화면 다시 FA3 — 앞 F4의 「남은 수」는
   // 다 맞히는 길에서만 맞았다). 끈질긴 단위 몫으로 끝난 판(stubborn)은 문장이 「다음 판에」를 말하므로 다음 판 단추를 둔다(F5 — 다음 판은

@@ -14,6 +14,7 @@ import { worldLearning } from '../world-learning-map.mjs';
 import { banksOf, homeBanksOf, planPlanner, positionPlanner } from '../world-atlas-next.mjs';
 // 길 표(4-6e-2 — 단계4_계획 §25-3)는 입구가 홈 플래너에 실어 준다. 이 시험의 플래너도 싣는다(게임 목록은 싣지 않는다 — 게임 길은 qa/atlas-next-routes-shell.test.mjs가 본다).
 import { createRoutes } from '../world-home-games.mjs';
+import { listeningOf } from '../world-practice-next.mjs';
 import { createWorldTodayPlan, todayKey, watchHomePlan } from '../world-today.mjs';
 
 // 변형 시험(qa/position-mutants.mjs)은 깬 셸 사본을 SYNK_LEARNING_UI_MODULE로 넘긴다. 그 밖에는 원본이다.
@@ -892,6 +893,7 @@ test('엔진 판 — 판을 다시 정하면(retired) 확인 중으로 다시 �
     assert.deepEqual(heard.sets.map(set => set.size), [1]);
     app.retire(first);
     assert.match(app.last(), /data-position-next="checking"/, '곧바로 확인 중');
+    assert.match(app.last(), /<small class="life-poster-label" lang="en">MY POSITION<\/small>/, '확인 중 판의 영문 표제도 lang="en"이다(i 검수 L913)');
     first.dispose();
     await until(() => /data-position-next="engine"/.test(app.last()), '새 코치의 엔진 판');
     assert.equal(app.coaches.length, 2, '판을 다시 정해 새 코치를 열었다');
@@ -1367,6 +1369,29 @@ test('엔진 판 — 30일째 문장이 없으면(서버 길 계정 null · 고�
   }
 });
 
+test('엔진 판 — 30일째 문장은 고른 단위의 이름을 홈 플래너 say에 넘긴다 — 셸 이름표(상황 · 능력)에 없는 낱말 · 문법 단위도 문장이 선다(5-3 ② 여섯째 검수 GD1)', async () => {
+  // 진짜 홈 플래너 say(world-atlas-next.mjs)와 같은 꼴이다 — 셸이 넘긴 이름 풀이가 없으면 셸 이름표만 찾는다. 셸 이름표는 상황 · 능력 이름이라
+  // 낱말 · 문법 단위의 이름이 없다. 위 시험들의 가짜 say는 고른 단위의 이름을 스스로 알아 이 빈틈을 보지 못했다.
+  const shellLabel = () => null;
+  const say = (why, lang, names) => atlas.renderReason(why, { lang, label: typeof names === 'function' ? id => names(id) ?? shellLabel(id) : shellLabel });
+  const { app, seen } = monthShell({
+    lookback: named => ({ windows: {}, month: [{ unit: named.unit, misses: 2, reviews: 3, last: 1, evidence: {} }] }),
+    say,
+  });
+  try {
+    await app.education.position();
+    await until(() => /data-position-next="engine"/.test(app.last()), '엔진 판');
+    const html = app.last();
+    const text = `한 달 전에 2번 놓친 「${seen.named.label}」, 그 뒤로 3번 모두 혼자 맞혔어요.`;
+    assert.ok(
+      html.includes(`<p class="wpos-month" data-position-month data-unit="${htmlText(seen.named.unit)}" data-misses="2" data-reviews="3">${htmlText(text)}</p>`),
+      '셸 이름표에 없는 단위도 고른 단위의 이름으로 문장이 선다',
+    );
+  } finally {
+    app.dispose();
+  }
+});
+
 // 30일째 문장의 계정 길(4-4c 둘째 묶음 — 단계4_계획 §21-22). 서버 길 계정은 코치가 null을 내므로, 셸이 그 코치를 연 판의 돌아보기 읽기
 // (homeNext.lookback)로 묻고 학습일 답을 쓴다. 묻기 · 받기 · 다시 그리기의 상한은 qa/atlas-next-month-answer.test.mjs가 진짜 엔진 코치와 리허설
 // 서버로 센다. 여기서는 셸의 배선만 본다 — 첫 그리기는 묻고 문장 없이 그린다. 같은 자리의 답이 오면 열린 판을 한 번 다시 그려 문장을 싣는다.
@@ -1821,6 +1846,7 @@ function practiceHold() {
   return {
     calls,
     practiceCoach: () => new Promise(resolve => calls.push(() => resolve({}))),
+    listeningOf, // 연습 화면의 풀이 다시 확인 카드의 판정과 같은 술어를 쓴다(입구의 listeningOf — 아홉째 검수 준비)
     createPracticeNextSession: ({ pool }) => {
       const view = { item: pool[0], index: 0, total: 5, upTo: true, heard: false, why: null, stubborn: false, targetLabel: null };
       let at = -1;
@@ -1983,4 +2009,48 @@ test('내 위치 열기가 기다리는 사이 다른 학습(이번 주 계획)�
     release();
     app.dispose();
   }
+});
+
+// 다시 확인 카드의 셸 배선(5-3 ② 여덟째 검수 GH1) — 셸이 홈 코치를 recheckCards에 넘겨, 홈 코치의 계획이 그 카드의 문항을 오늘 하나도 내지
+// 않으면(하루 새 단위 한도 — 계획의 none) 카드를 열지 않는다. 넘기지 않으면 그 카드의 짧은 연습이 첫 문항도 내지 못하고 끝났다.
+test('엔진 판 — 다시 확인 카드: 홈 코치의 계획이 그 카드의 문항을 오늘 하나도 내지 않으면(none) 셸이 그린 카드는 열리지 않고 까닭이 limited다 · 계획이 내면 열린다(5-3 ② 여덟째 검수 GH1)', async () => {
+  const named = line => line?.unit && line.kind !== 'family' && typeof line.label === 'string' && line.label;
+  const run = async held => {
+    let unit = null;
+    const app = shell({
+      wrap: made => {
+        const item = worldPosition.practice.pool.find(
+          row => !(row.audioRequired ?? row.modality === 'listening') && (made.itemUnits(row.itemKey) ?? []).some(named),
+        );
+        unit = made.itemUnits(item.itemKey).find(named).unit;
+        return {
+          ...made,
+          due: () => [{ unit, lapses: 0, sittings: 1 }],
+          // 문항마다 후보 하나인 계획(servableItems)만 가로챈다 — 홈 계획의 다른 물음은 진짜 코치가 답한다.
+          plan(entries, ...rest) {
+            const each =
+              Array.isArray(entries) &&
+              entries.length > 0 &&
+              entries.every(row => row?.candidates?.length === 1 && row.candidates[0].itemKey === row.id);
+            return held && each ? entries.map(row => ({ id: row.id, none: true })) : made.plan(entries, ...rest);
+          },
+        };
+      },
+    });
+    try {
+      await tick();
+      await app.education.position();
+      await until(() => /data-position-next="engine"/.test(app.last()), '엔진 판');
+      const html = app.last();
+      const at = html.indexOf(`<li class="wfol-card" data-unit="${unit}"`);
+      assert.ok(at >= 0, '돌아온 단위의 카드를 그린다');
+      return html.slice(at, html.indexOf('>', at) + 1);
+    } finally {
+      app.dispose();
+    }
+  };
+  const held = await run(true);
+  assert.match(held, /data-source="practice"/);
+  assert.match(held, /data-why="limited"/, '계획이 하나도 내지 않으면 까닭은 limited');
+  assert.match(await run(false), /data-why=""/, '계획이 내면 열린다');
 });

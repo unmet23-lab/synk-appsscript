@@ -21,7 +21,10 @@ export const NEXT_POLICY = Object.freeze({
   version: 'world-practice-next-1',
   newPerItem: 3,
 });
-const listeningOf = item => item.audioRequired ?? item.modality === 'listening';
+// 듣기 문항인가(소리가 드는가) — 이 판의 소리 거름, 다시 확인 카드의 「낼 수 있나」 판정(world-position-next.mjs unitRoutes의 silentItems),
+// 연습 화면의 풀(셸 — 입구가 주는 listeningOf)이 함께 쓰는 한 술어다. 따로 지으면 판정과 풀이 다른 문항 집합을 볼 수 있다(아홉째 검수
+// 준비 · 설계 주인 11-30).
+export const listeningOf = item => item.audioRequired ?? item.modality === 'listening';
 
 // 엔진 문장이 그 끝 까닭을 말하는 이유 종류 — 이 둘일 때만 엔진의 문장을 판 끝 줄에 쓴다. idle(「오늘 돌아온 것은 다 만났어요. 가볍게
 // 이어가요.」)은 채우기로 이어 가는 판의 말이라, 판이 idle로 끝나는 때(돌아온 것을 냈고 처음 보는 문항도 다 쓴 때)에는 제품 문장을 쓴다
@@ -32,9 +35,10 @@ export const ENGINE_ENDINGS = Object.freeze({
   stubborn: 'pace.stubborn',
 });
 
-// 판 끝 줄의 엔진 문장 — 끝 까닭과 엔진 이유가 같은 말일 때만(아니면 null, 화면은 제품 문장을 쓴다).
+// 판 끝 줄의 엔진 문장 — 끝 까닭과 엔진 이유가 같은 말일 때만(아니면 null, 화면은 제품 문장을 쓴다). 끝 까닭이 표에 없으면 견주지 않는다 —
+// 표 밖의 까닭(limited 등)과 code 없는 이유가 undefined끼리 같아 엔진 문장이 끝 줄에 섰다.
 export const endingLine = (kind, why) =>
-  why?.line && ENGINE_ENDINGS[kind] === why.code ? why.line : null;
+  why?.line && Object.hasOwn(ENGINE_ENDINGS, kind) && ENGINE_ENDINGS[kind] === why.code ? why.line : null;
 
 // 판이 끝난 까닭 — 그 판에서 실제로 일어난 일에서 고른다(돌아온 것을 만나지 않은 판에 「다 만났어요」를 쓰지 않는다).
 // 엔진이 낼 것이 없다(none)고 해도 그 판의 사실이 먼저다 — 하루 새 단위 한도를 다 쓴 날 새 항목의 판은 한 문항도 못 내고 none이지만
@@ -57,8 +61,10 @@ function setSeen(pool, item, seen) {
 }
 
 // 측정용 「앞서 만났나」의 값 — 처음 보는 문항 고르기와 같은 지문 세트 판정은 측정 자격의 일이라 화면용 seen이 아니라 met을 쓴다
-// (띄우기만 하고 닫힌 문항은 아직 측정 기회다 — 검수 끝 판). 모르면(null) 만난 것으로 친다(측정을 부풀리지 않게).
-export const metOf = exposure => exposure?.met ?? exposure?.seen ?? true;
+// (띄우기만 하고 닫힌 문항은 아직 측정 기회다 — 검수 끝 판). 모르면(null) 만난 것으로 친다(측정을 부풀리지 않게). met 칸이 없는 옛 답만 seen을
+// 쓴다 — 칸이 있는 null을 seen으로 넘기면 띄운 적 없는 모르는 문항이 처음 보는 문항이 되었다(j 검수 M65).
+export const metOf = exposure =>
+  exposure && Object.hasOwn(exposure, 'met') ? (exposure.met ?? true) : (exposure?.seen ?? true);
 // 처음 보는 짧은 연습 문항의 판정 — 만난 적 없고 같은 지문 세트의 다른 문항도 만나지 않은 것(그래야 그 답이 측정 근거가 된다 — 검수 끝 판).
 // setPool: 같은 지문 세트를 찾을 문항 전체 · met(item): 측정용 「앞서 만났나」. 세션과 길 표(world-home-games.mjs createRoutes — 단계4_계획
 // §25-3 불변식 다)가 함께 부른다. 길 표가 「짧은 연습」이라고 한 능력에 실제 짧은 연습이 낼 처음 보는 문항이 남게 하려는 것이다.
@@ -89,9 +95,12 @@ export function createPracticeNextSession({
     throw TypeError('WORLD practice next needs the play counters (allowedPlays · nextPlay)');
   if (!Array.isArray(pool) || !pool.length || !Number.isInteger(length) || length < 1)
     throw TypeError('WORLD practice next needs its pool and a length');
-  // 측정용 「앞서 만났나」와 처음 보는 문항의 판정은 길 표와 같은 함수다(metOf · practiceFresh).
+  // 측정용 「앞서 만났나」와 처음 보는 문항의 판정은 길 표와 같은 함수다(metOf · practiceFresh). 소리를 끈 판은 엔진 고르기(recommend의 audio)가
+  // 듣기 문항을 내지 않으므로, 남은 처음 보는 문항 · 좁혀 묻기 · 한도 묻기에서도 듣기 문항을 뺀다 — 듣기만 남았는데 「N문항 더 하기」가 서서
+  // 다음 판이 0문항으로 끝나지 않게(5-3 ② D2).
   const met = item => metOf(coach.exposure(item));
-  const fresh = practiceFresh({ setPool, met });
+  const unseen = practiceFresh({ setPool, met });
+  const fresh = item => unseen(item) && (audioAvailable || !listeningOf(item));
   const results = [];
   const pending = [];
   const served = { due: false };
@@ -182,12 +191,17 @@ export function createPracticeNextSession({
   // 않는다. 엔진이 겨눌 것(다시 · 돌아온 것 · 새 단위, 층 2 이하)이 있거나 처음 보는 문항을 낼 수 있으면 다음 판이 선다. 처음 보는 문항이
   // 남았는데 둘 다 아니면 하루 새 말 한도에 걸린 것이라 끝 까닭을 limited로 둔다. 「새 말 더 배우기」로 연 판(more)과 그 뒤 판은 그 한도에
   // 걸리지 않아 묻지 않는다. 하루 복습 상한에 걸린 날(capped)은 plan이 둘을 가르지 않아 지금처럼 done이다.
+  // 물을 수 없으면(plan이 없거나 처음 보는가를 묻다 던짐) 거르지 않는다 — done이다. 처음 보는가를 묻는 것(exposure)도 이 안에서 한다 — 밖에서
+  // 던지면 판 끝 갈래가 끝 까닭과 판 닫기 없이 끊겼다(l 검수 U2 · GU2).
   function limitedNext() {
-    const left = pool.filter(fresh);
-    if (more || !left.length || typeof coach.plan !== 'function') return false;
+    if (more || typeof coach.plan !== 'function') return false;
     try {
+      const left = pool.filter(fresh);
+      if (!left.length) return false;
+      // 소리를 끈 판은 듣기 문항을 내지 않으므로 겨눌 것도 듣기 문항 밖에서 묻는다 — 못 낼 듣기 문항의 단위로 limited를 done으로 바꾸지 않게(5-3 ② 둘째 검수 D1).
+      const playable = audioAvailable ? pool : pool.filter(item => !listeningOf(item));
       const rows = coach.plan([
-        { id: 'pool', candidates: pool },
+        { id: 'pool', candidates: playable },
         { id: 'fresh', candidates: left },
       ]);
       const row = id => rows.find(entry => entry.id === id);
@@ -196,6 +210,22 @@ export function createPracticeNextSession({
       return row('fresh')?.none === true && rows.capped !== true;
     } catch {
       return false;
+    }
+  }
+  // 남은 처음 보는 문항 가운데 코치가 오늘 낼 수 있는 것 — 문항마다 후보 하나인 활동으로 plan을 한 번 묻고, 낼 것이 없다(none — 하루 새 단위
+  // 한도 · 하루 복습 상한에 막힘)는 문항을 뺀다. 막힌 문항까지 세면 판 길이를 다 낸 판(done)의 「N문항 더 하기」가 센 수보다 적은 판으로
+  // 끝났다(i 검수 GN253). 「새 말 더 배우기」로 연 판(more)과 그 뒤 판은 새 말 한도에 걸리지 않는데 plan은 한도가 있는 판으로 재므로 묻지
+  // 않는다(limitedNext와 같다). 물을 수 없으면(plan이 없거나 던짐) 거르지 않는다 — 처음 보는 문항 전부다.
+  function servableFresh() {
+    const left = pool.filter(fresh);
+    if (more || !left.length || typeof coach.plan !== 'function') return new Set(left);
+    try {
+      const byId = new Map(left.map((item, i) => [`fresh.${i}`, item]));
+      const rows = coach.plan([...byId].map(([id, item]) => ({ id, candidates: [item] })));
+      for (const row of Array.isArray(rows) ? rows : []) if (row?.none === true) byId.delete(row.id);
+      return new Set(byId.values());
+    } catch {
+      return new Set(left);
     }
   }
   // 판을 닫는다(판 기록은 셸이 응답과 함께 — 여기서는 닫기만).
@@ -231,55 +261,91 @@ export function createPracticeNextSession({
       return ending;
     },
     results: () => results.map(row => ({ ...row })),
-    // 이 항목에 남은 처음 보는 문항 수 — 판 끝의 「N문항 더 하기」는 이것이 있을 때만(다음 판이 0문항으로 끝나지 않게, A1).
-    freshLeft: () => pool.filter(fresh).length,
-    // 판의 답이 모두 저장된 뒤 풀린다 — 혼자 맞힘은 그때의 값이다.
-    settled: () => Promise.all(pending).then(() => results.map(row => ({ ...row }))),
+    // 이 항목에 남은 처음 보는 문항 수 — 판 끝의 「N문항 더 하기」는 이것이 있을 때만(다음 판이 0문항으로 끝나지 않게, A1). 같은 지문
+    // 세트의 문항은 한 번만 센다 — 한 문항에 답하면 세트의 다른 문항은 처음 보는 문항이 아니다(setSeen). 한 세트의 두 문항을 둘로 세면
+    // 「2문항 더 하기」가 한 문항 판으로 끝났다(5-3 ② 일곱째 검수 GG2). 같은 계열(familyKey — 없으면 문항 열쇠)도 한 번만 센다 — 측정 만남은
+    // 계열로 적혀 한 답이 그 계열의 다른 문항도 처음 보는 문항에서 뺀다(코치 exposure의 met). 세트가 달라도 계열이 같은 두 문항을 둘로 세면
+    // 같은 끝이었다(5-3 ② 여덟째 검수 GH2).
+    freshLeft: () => {
+      const sets = new Set();
+      const families = new Set();
+      // 이 셈의 「처음 보는 문항」은 코치가 오늘 낼 수 있는 것만이다(servableFresh — i 검수 GN253). 막힌 문항은 세트 · 계열 자리도 차지하지
+      // 않아 같은 세트 · 계열의 낼 수 있는 문항이 대신 선다. 처음 보는 문항 판정은 문항마다 한 번이다(만남 읽기는 보기를 짓는다).
+      const servable = servableFresh();
+      const fresh = item => servable.has(item);
+      let left = 0;
+      for (const item of pool) {
+        const family = item.familyKey || item.itemKey;
+        if (!fresh(item) || sets.has(item.setId) || families.has(family)) continue;
+        if (item.setId) sets.add(item.setId);
+        families.add(family);
+        left += 1;
+      }
+      return left;
+    },
+    // 판의 답이 모두 저장된 뒤 풀린다 — 혼자 맞힘은 그때의 값이다. 부를 때까지 낸 답만 싣는다. 부른 뒤 낸 답까지 실으면 그 저장은 기다리지
+    // 않아 저장 전 값(stored null)으로 돌아왔다(k 검수 Q284).
+    settled: () => {
+      const count = results.length;
+      return Promise.all(pending.slice(0, count)).then(() => results.slice(0, count).map(row => ({ ...row })));
+    },
     next() {
       if (stopped || ending) return null;
       if (current && !current.answered)
         throw Error('WORLD practice: answer or skip the current item first');
+      const was = current;
       index += 1;
       current = null;
-      if (index >= length) {
-        ending = { kind: limitedNext() ? 'limited' : 'done' };
-        closeSet();
-        return null;
+      // 코치가 던지면(recommend · present) 자리와 지금 문항을 되돌리고 그 예외를 그대로 낸다. 자리를 올린 채 두면 다시 부를 때 다음 자리부터
+      // 물어 판을 여는 첫 물음(set)이 빠졌다(k 검수 Q289). 판 끝 갈래도 이 안이다(l 검수 U2 · GU2).
+      try {
+        if (index >= length) {
+          ending = { kind: limitedNext() ? 'limited' : 'done' };
+          closeSet();
+          return null;
+        }
+        // idle이면 늘 처음 보는 문항으로 좁혀 다시 묻는다 — 맨 앞 채우기가 우연히 처음 보는 문항이어도 같은 길로(그 제시의 근거 칸에
+        // pool: 'unseen'이 늘 붙게 — 다시 확인 N5).
+        let picked = pick();
+        let freshFill = false;
+        if (picked.status === 'idle') {
+          const narrowed = pickFresh();
+          if (!narrowed || narrowed.fresh === false) return end(picked, narrowed);
+          picked = narrowed;
+          freshFill = picked.status === 'idle';
+        }
+        if (picked.status !== 'ready' && !freshFill) return end(picked);
+        const item = picked.selected;
+        // 재생 셈은 제시 앞에 한다 — 제시 뒤에 던지면 자리만 되돌아가 다시 부를 때 같은 자리를 두 번 냈다(l 검수 GL3).
+        const plays = { allowed: allowedPlays(item), completed: 0, extra: 0 };
+        const pid = coach.present(item, setSeen(setPool, item, met) ? { firstExposure: false } : {});
+        // 낸 뒤에만 센다 — 내다 던진 문항은 낸 것이 아니다.
+        if (picked.tier === 1) served.due = true;
+        const listening = listeningOf(item);
+        current = {
+          item,
+          pid,
+          answered: false,
+          feedback: null,
+          heard: !listening,
+          audio: listening ? 'pending' : 'none',
+          plays,
+          // 처음 보는 채우기 문항에는 엔진의 「다 만났어요」를 쓰지 않는다 — 돌아온 것을 만나지 않은 판일 수 있다(검수 A1).
+          // 놓친 단위의 「다시」가 차례를 기다리는 사이의 채우기(status ready · 이유 idle)에도 달지 않는다(최종 F3).
+          why: freshFill || picked.why?.code === IDLE ? null : (picked.why?.line ?? null),
+          fresh: freshFill,
+          stubborn: picked.stubborn === true,
+          targetLabel: picked.targetLabel ?? null,
+          preHelped: false,
+          // 「모르겠어요」는 지도 문항에 그 표지가 있을 때만(코치가 실어 준다 — 제품 문항 객체의 칸이 아니다).
+          unknown: picked.unknownOption === true,
+        };
+        return view();
+      } catch (error) {
+        index -= 1;
+        current = was;
+        throw error;
       }
-      // idle이면 늘 처음 보는 문항으로 좁혀 다시 묻는다 — 맨 앞 채우기가 우연히 처음 보는 문항이어도 같은 길로(그 제시의 근거 칸에
-      // pool: 'unseen'이 늘 붙게 — 다시 확인 N5).
-      let picked = pick();
-      let freshFill = false;
-      if (picked.status === 'idle') {
-        const narrowed = pickFresh();
-        if (!narrowed || narrowed.fresh === false) return end(picked, narrowed);
-        picked = narrowed;
-        freshFill = picked.status === 'idle';
-      }
-      if (picked.status !== 'ready' && !freshFill) return end(picked);
-      const item = picked.selected;
-      if (picked.tier === 1) served.due = true;
-      const pid = coach.present(item, setSeen(setPool, item, met) ? { firstExposure: false } : {});
-      const listening = listeningOf(item);
-      current = {
-        item,
-        pid,
-        answered: false,
-        feedback: null,
-        heard: !listening,
-        audio: listening ? 'pending' : 'none',
-        plays: { allowed: allowedPlays(item), completed: 0, extra: 0 },
-        // 처음 보는 채우기 문항에는 엔진의 「다 만났어요」를 쓰지 않는다 — 돌아온 것을 만나지 않은 판일 수 있다(검수 A1).
-        // 놓친 단위의 「다시」가 차례를 기다리는 사이의 채우기(status ready · 이유 idle)에도 달지 않는다(최종 F3).
-        why: freshFill || picked.why?.code === IDLE ? null : (picked.why?.line ?? null),
-        fresh: freshFill,
-        stubborn: picked.stubborn === true,
-        targetLabel: picked.targetLabel ?? null,
-        preHelped: false,
-        // 「모르겠어요」는 지도 문항에 그 표지가 있을 때만(코치가 실어 준다 — 제품 문항 객체의 칸이 아니다).
-        unknown: picked.unknownOption === true,
-      };
-      return view();
     },
     // 끈질긴 단위 문항의 힌트 먼저(설계 §3-5) — 「자꾸 놓치는 말 「…」 — 문제 속에서 먼저 찾아보세요」를 보인 것은 도움(hint)으로 남아
     // 그 답은 도움받은 답이다(근거를 부풀리지 않는다). 문항의 해설은 정답을 말하므로 답 뒤에만 보인다.

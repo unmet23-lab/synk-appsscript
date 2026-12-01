@@ -15,7 +15,7 @@ import * as atlas from '../../../packages/atlas/src/index.mjs';
 import { sliceOf } from '../../../packages/atlas/tools/map-ship.mjs';
 import { worldPosition } from '../world-position-kit.mjs';
 import { worldLearning } from '../world-learning-map.mjs';
-import { createWorldTodayPlan, todayKey, watchHomePlan } from '../world-today.mjs';
+import { createWorldTodayPlan, practiceSessionItems, todayKey, watchHomePlan } from '../world-today.mjs';
 
 const moduleOf = (name, fallback) => (process.env[name] ? pathToFileURL(process.env[name]).href : new URL(fallback, import.meta.url).href);
 const { createWorldEducation } = await import(moduleOf('SYNK_LEARNING_UI_MODULE', '../world-learning-ui.mjs'));
@@ -135,7 +135,8 @@ function buttonsOf(html, name) {
 
 // 셸 하나 — 새 길 홈 입구(homeNext)와 입구 같은 홈 플래너(길 표 · 게임 목록 · 기록이 바뀐 셈)를 넘긴 학습 화면.
 // planner: 홈 플래너의 칸을 바꿔 끼운다(칸 규칙을 지켜보는 장면).
-function shell(d, { values = EXAM_T1, snapshot = {}, openGames = null, saved = {}, planner: extra = {}, position = worldPosition } = {}) {
+// plan: 홈 코치의 plan 답을 바꾼다((답, 활동들) → 답 — 그날의 한도를 흉내 내는 장면). routes: 지은 길 표를 바꾼다(옛 입구의 길 표를 흉내 내는 장면).
+function shell(d, { values = EXAM_T1, snapshot = {}, openGames = null, saved = {}, planner: extra = {}, position = worldPosition, plan: planWrap = null, routes: routesWrap = null } = {}) {
   const writes = createWriteCount();
   const counts = { routes: 0, exposures: 0, last: null, coach: null, args: [] };
   const state = { values, snapshot, openGames, coaches: [], retire: null, at: d.key, on: d.port };
@@ -157,6 +158,7 @@ function shell(d, { values = EXAM_T1, snapshot = {}, openGames = null, saved = {
       counts.coach = options.coach;
       counts.args.push(options);
       counts.last = HG.createRoutes(options);
+      if (routesWrap) counts.last = routesWrap(counts.last);
       return counts.last;
     },
     writes: writes.count,
@@ -227,7 +229,11 @@ function shell(d, { values = EXAM_T1, snapshot = {}, openGames = null, saved = {
   const homeNext = {
     async coach() {
       const raw = await d.make({ at: state.at, on: state.on });
-      const counting = { ...raw, exposures: items => ((counts.exposures += 1), raw.exposures(items)) };
+      const counting = {
+        ...raw,
+        exposures: items => ((counts.exposures += 1), raw.exposures(items)),
+        ...(planWrap ? { plan: (activities, options) => planWrap(raw.plan(activities, options), activities) } : {}),
+      };
       const made = writes.face(counting);
       state.coaches.push({ raw, made });
       return made;
@@ -382,6 +388,123 @@ test('네 화면이 같은 길 — 짧은 연습 새 문항이 없는 듣기 숙
     await app.planBoard();
     app.clickPlanGame(DETAIL);
     assert.deepEqual(app.launched, ['rhythm', 'rhythm']);
+  } finally {
+    app.dispose();
+  }
+});
+
+// 하루 새 단위 한도를 채운 날(시험 형식으로 그날 새 단위를 다 연 날) — 처음 보는 짧은 연습 문항이 남아도 두뇌가 오늘 어느 것도 내지 않는 듣기
+// 숙제는 네 화면이 함께 그 길의 첫 게임을 연다(5-3 ② j 검수 L-2 · 대체 설계 검토 C). 그날은 두뇌의 「오늘 낼 수 있는가」 물음(문항마다 후보 하나인
+// 활동 — world-position-next.mjs servableItems)에만 그 능력의 짧은 연습 문항을 「낼 것 없음」으로 답해 흉내 낸다. 옛 입구의 길 표(today 없음)와
+// 짝이 되어도 셸이 같은 꼴로 고른다. 소리를 끈 날에는 「이 항목 연습하기」가 게임을 달지 않는다.
+const servableAsk = activities =>
+  Array.isArray(activities) && activities.length > 0 && activities.every(row => row?.candidates?.length === 1 && row.candidates[0]?.itemKey === row.id);
+// 옛 입구의 길 표에는 오늘 갈 길(today)도 문항 열쇠 함수(keysOf)도 없다 — keysOf를 남기면 셸이 그 함수를 써 옛 표용 대체 식의 회귀를 잡지 못했다
+// (l 검수 GPT GH2).
+const OLD_ROUTES = made => {
+  const { today, keysOf, ...old } = made;
+  return Object.freeze(old);
+};
+for (const [name, routes] of [['새 입구', null], ['옛 입구의 길 표(today · keysOf 없음)', OLD_ROUTES]])
+  test(`네 화면이 같은 길 — 하루 새 단위 한도를 채운 날 처음 보는 짧은 연습이 모두 막힌 듣기 숙제는 넷 모두 그 길의 첫 게임이다 · ${name}(j 검수 L-2)`, async () => {
+    const d = device();
+    // 이 능력의 짧은 연습을 반만 쓴다(놓침이 있어 숙제가 된다).
+    const seed = await d.make({ gameId: 'world-practice' });
+    const items = PRACTICE.filter(row => row.skillId === DETAIL);
+    for (const [i, item] of items.slice(0, 6).entries()) await answer(seed, item, i % 2 === 0);
+    assert.equal(await seed.finishSet({ kind: 'short' }).folded, true);
+    seed.dispose();
+    const day = { full: false };
+    const shut = new Set(items.map(item => item.itemKey));
+    const app = shell(d, {
+      plan: (planned, activities) =>
+        day.full && servableAsk(activities) && Array.isArray(planned) ? planned.map(entry => (shut.has(entry.id) ? { ...entry, none: true } : entry)) : planned,
+      routes,
+    });
+    try {
+      await app.ready();
+      const route = app.routes().routeOf(DETAIL);
+      assert.equal(route.route, 'practice', '장면의 전제 — 처음 보는 짧은 연습이 남았다');
+      assert.deepEqual(route.games.map(game => game.gameId), ['runner', 'rhythm'], '장면의 전제 — 그 길의 게임은 바람길 · 리듬 차례다');
+      assert.equal('today' in app.routes(), !routes, '장면의 전제 — 옛 입구의 길 표에는 today가 없다');
+      const pick = got => ({ plan: got.plan, planButton: got.planButton, home: got.home, position: got.position });
+      assert.deepEqual(pick(await screens(app, DETAIL)), { plan: 'practice', planButton: 'practice', home: 'practice', position: 'practice' }, '오늘 낼 수 있으면 넷 모두 짧은 연습');
+      day.full = true;
+      app.education.refresh();
+      assert.deepEqual(pick(await screens(app, DETAIL)), { plan: 'runner', planButton: 'runner', home: 'runner', position: 'runner' }, '오늘 어느 문항도 내지 않으면 넷 모두 그 길의 첫 게임');
+      // 「이 항목 연습하기」는 그 게임을 연다.
+      app.click('data-position-practice', DETAIL);
+      assert.deepEqual(app.launched, ['runner']);
+      // 첫 게임의 새 문항도 모두 막히면 넷 모두 둘째 게임이다 — 게임 문항에도 같은 거름을 건다(설계 주인 11-30 16시 40분).
+      for (const item of route.games[0].items) shut.add(item.itemKey);
+      app.education.refresh();
+      assert.deepEqual(pick(await screens(app, DETAIL)), { plan: 'rhythm', planButton: 'rhythm', home: 'rhythm', position: 'rhythm' }, '첫 게임이 막히면 넷 모두 둘째 게임');
+      // 소리를 끈 날 — 듣기 짧은 연습은 낼 수 없고, 오늘 낼 수 있는 게임(리듬)이 남아도 게임 단추를 달지 않는다. 모든 게임을 막기 전에 보아야 셸의
+      // 소리 거름이 이 장면에 걸린다(막힌 게임은 소리와 상관없이 단추가 없다).
+      app.state.values = { ...EXAM_T1, audio: 'off' };
+      app.education.refresh();
+      assert.equal(practiceButton(await app.board(), DETAIL), null, '소리를 끈 날에는 낼 수 있는 게임이 남아도 게임 단추가 없다');
+      app.state.values = { ...EXAM_T1 };
+      app.education.refresh();
+      // 모든 게임이 막히면 넷에 길이 없다 — 계획은 모자람이고, 홈에 숙제 줄이 서지 않고, 「이 항목 연습하기」가 없다.
+      for (const item of route.games[1].items) shut.add(item.itemKey);
+      app.education.refresh();
+      const none = await screensOf(app, DETAIL);
+      assert.deepEqual({ plan: none.plan, planButton: none.planButton, shown: none.shown, position: none.position }, { plan: 'shortage', planButton: 'shortage', shown: null, position: null }, '모든 게임이 막히면 넷에 길이 없다');
+    } finally {
+      app.dispose();
+    }
+  });
+
+// 섞인 날(k 검수 J365 · 설계 주인 11-30 22시 10분) — 첫 게임의 오늘 낼 수 있는 새 문항이 모두 돌아온 단위에 걸리고 걸리지 않은 문항은 막힌 날, 넷
+// 모두 둘째 게임이다. 짧은 연습의 같은 날(짧은 연습의 낼 수 있는 새 문항이 모두 돌아온 단위에 걸림)은 넷 모두 짧은 연습이고 홈 숙제 줄이 서지
+// 않는다(25-12의 9). 실제 지도에서는 바람길의 이 능력 문항이 모두 G211이라 섞인 날을 지을 수 없다 — 길 답의 걸림(free · practiceFree)만 표에서 바꿔
+// 흉내 낸다. 네 화면은 그 답 하나를 함께 받는다. 그날의 한도는 두뇌의 「오늘 낼 수 있는가」 물음과, 후보가 모두 막힌 활동의 본 계획에서 흉내 낸다.
+for (const [name, table] of [['새 입구', null], ['옛 입구의 길 표(today · keysOf 없음)', OLD_ROUTES]])
+test(`네 화면이 같은 길 — 섞인 날: 첫 게임의 낼 수 있는 새 문항이 모두 돌아온 단위에 걸리고 걸리지 않은 문항은 막히면 넷 모두 둘째 게임이다. 짧은 연습의 같은 날은 넷 모두 짧은 연습이고 홈 숙제 줄이 서지 않는다 · ${name}(k 검수 J365 · 설계 주인 11-30 22시 10분)`, async () => {
+  const d = device();
+  const seed = await d.make({ gameId: 'world-practice' });
+  const items = PRACTICE.filter(row => row.skillId === DETAIL);
+  for (const [i, item] of items.slice(0, 6).entries()) await answer(seed, item, i % 2 === 0);
+  assert.equal(await seed.finishSet({ kind: 'short' }).folded, true);
+  seed.dispose();
+  const day = { mode: null };
+  const shut = new Set();
+  const mix = route => {
+    if (route?.skillId !== DETAIL || !day.mode) return route;
+    if (day.mode === 'games')
+      return Object.freeze({ ...route, games: Object.freeze(route.games.map(game => (game.gameId === 'runner' ? Object.freeze({ ...game, free: Object.freeze(game.items.slice(2)), left: game.items.length - 2 }) : game))) });
+    return Object.freeze({ ...route, practiceFree: Object.freeze(route.practice.slice(2)) });
+  };
+  const wrap = made => { const base = table ? table(made) : made; return Object.freeze({ ...base, routeOf: id => mix(made.routeOf(id)), reader: () => { const read = made.reader(); return id => mix(read(id)); } }); };
+  const app = shell(d, {
+    plan: (planned, activities) => {
+      if (!Array.isArray(planned)) return planned;
+      if (servableAsk(activities)) return planned.map(entry => (shut.has(entry.id) ? { ...entry, none: true } : entry));
+      const blocked = new Set((activities ?? []).filter(act => act?.candidates?.length && act.candidates.every(candidate => shut.has(candidate.itemKey))).map(act => act.id));
+      return planned.map(entry => (blocked.has(entry.id) ? { ...entry, none: true } : entry));
+    },
+    routes: wrap,
+  });
+  try {
+    await app.ready();
+    const route = app.routes().routeOf(DETAIL);
+    assert.equal(route.route, 'practice', '장면의 전제 — 처음 보는 짧은 연습이 남았다');
+    assert.ok(route.practice.length >= 3, `장면의 전제 — 처음 보는 짧은 연습 문항이 셋 이상이다(${route.practice.length})`);
+    assert.deepEqual(route.games.map(game => [game.gameId, game.items.length > 2]), [['runner', true], ['rhythm', true]], '장면의 전제 — 그 길의 게임은 바람길 · 리듬 차례다');
+    const pick = got => ({ plan: got.plan, planButton: got.planButton, home: got.home, shown: got.shown, position: got.position });
+    // 섞인 날 — 짧은 연습은 모두 막혔다. 바람길은 앞 두 문항이 돌아온 단위에 걸려 낼 수 있고, 걸리지 않은 문항은 막혔다. 리듬은 걸리지 않고 낼 수 있다.
+    day.mode = 'games';
+    for (const item of route.practice) shut.add(item.itemKey);
+    for (const item of route.games[0].items.slice(2)) shut.add(item.itemKey);
+    app.education.refresh();
+    assert.deepEqual(pick(await screens(app, DETAIL)), { plan: 'rhythm', planButton: 'rhythm', home: 'rhythm', shown: 'rhythm', position: 'rhythm' }, '넷 모두 둘째 게임');
+    // 짧은 연습의 같은 날 — 짧은 연습의 앞 두 문항이 돌아온 단위에 걸려 낼 수 있고, 걸리지 않은 문항은 막혔다. 게임은 걸리지 않고 낼 수 있다.
+    day.mode = 'practice';
+    shut.clear();
+    for (const item of route.practice.slice(2)) shut.add(item.itemKey);
+    app.education.refresh();
+    assert.deepEqual(pick(await screens(app, DETAIL)), { plan: 'practice', planButton: 'practice', home: 'practice', shown: null, position: 'practice' }, '넷 모두 짧은 연습이고 홈 숙제 줄은 서지 않는다');
   } finally {
     app.dispose();
   }
@@ -828,7 +951,48 @@ test('원문 시험 — 계획 · 홈 숙제 줄 · 내 위치와 그 칸 규칙
   for (const [name, body] of bodies) assert.doesNotMatch(body, asks, `${name}에 만남 묻기가 없다`);
   assert.match(bodies[0][1], /routesFor\(/, '계획은 길 표에서 읽는다');
   assert.match(bodies[1][1], /routesFor\(/, '내 위치는 길 표에서 읽는다');
-  assert.match(bodies[4][1], /routes\.reader\(/, '홈 숙제 줄은 길 표에 묻는다');
+  // 홈 숙제 줄은 길 표에 묻는다 — 읽개는 todayActivities가 숙제가 있을 때 한 번 받아 넘긴다(l 검수 아르곤 V1 · GPT GV3).
+  assert.match(bodies[4][1], /routes\?\.reader\b/, '홈 숙제 줄은 길 표에 묻는다');
+  const todaySource = process.env.SYNK_TODAY_MODULE ? fs.readFileSync(process.env.SYNK_TODAY_MODULE, 'utf8') : read('world-today.mjs');
+  assert.equal((todaySource.match(/\broutes\.reader\(/g) ?? []).length, 1, '길 표의 읽개는 홈 한 번 계산에 한 자리에서 받는다');
   // 셸은 world-home-games.mjs를 직접 부르지 않는다(꺼진 판 묶음에 실리지 않게) — 홈 플래너로 받는다.
   assert.doesNotMatch(shellSource, /^import[^;]*world-home-games/m);
+});
+test('원문 시험 — 「오늘 낼 수 있는가」를 묻는 열쇠는 길 표의 함수 하나(keysOf — world-home-games.mjs routeKeys)가 낸다: 홈의 표가 한 자리, 셸의 계획 공급 · 「이 항목 연습하기」가 servedOf로 두 자리에서 부른다(설계 주인 11-30 22시 10분 「시험」)', () => {
+  const ui = shellText();
+  const today = process.env.SYNK_TODAY_MODULE ? fs.readFileSync(process.env.SYNK_TODAY_MODULE, 'utf8') : read('world-today.mjs');
+  assert.equal((today.match(/\brouteKeys\s*\(/g) ?? []).length, 1, '홈의 표가 routeKeys를 한 자리에서 부른다');
+  assert.equal((ui.match(/\bservedOf\s*\(/g) ?? []).length, 2, '셸에서 묻는 화면은 둘이다 — 계획 공급 · 「이 항목 연습하기」');
+  assert.match(ui, /const servedOf=\(servable,table,found\)=>\{try\{return typeof servable==='function'\?servable\(found\.flatMap\(keysOf\(table\)\)\):null;\}/, 'servedOf는 길 표의 keysOf로 묻는다');
+  assert.match(ui, /const keysOf=table=>typeof table\?\.keysOf==='function'\?table\.keysOf:/, '길 표에 keysOf가 있으면 그것을 쓴다');
+});
+
+test('대조 — 홈이 짧은 연습 어림 시간에 세는 문항(practiceSessionItems)과 셸이 짧은 연습 판에 넘기는 풀(원문 runPracticeNext)이 능력마다 같은 문항 열쇠다: TOPIK II 학생(급수 풀이 전체 풀보다 좁다)(설계 주인 12-01 0시 30분 지을 것 3 · k 검수 R124)', async () => {
+  const d = device();
+  const plans = [];
+  const app = shell(d, { values: EXAM_T2, planner: { createWorldTodayPlan: options => (plans.push(options), createWorldTodayPlan(options)) } });
+  try {
+    await app.ready();
+    const home = plans.at(-1);
+    assert.ok(home?.week?.routes?.pools?.practice, '셸이 지은 길 표를 홈에 넘긴다');
+    assert.ok(home.pool.length < PRACTICE.length, '이 학생의 급수 풀은 짧은 연습 풀 전체보다 좁다 — 둘이 갈리는 날이다');
+    // 셸이 판에 넘기는 풀 — 원문 두 문장(all · pool)을 그대로 돈다. 소리를 켠 날이고 다시 확인 카드(only)가 아니다.
+    const body = bodyOf(shellText(), 'runPracticeNext');
+    const allLine = /const all=position\.practice\.pool,fits=[^;]+;/.exec(body)?.[0];
+    const poolLine = /const pool=Array\.isArray\(only\)\?[^;]+;/.exec(body)?.[0];
+    assert.ok(allLine && poolLine, '셸 원문의 두 문장');
+    const sessionPool = new Function('position', 'audioAvailable', 'hears', 'only', 'skillId', `'use strict';${allLine}${poolLine}return pool;`);
+    const hears = item => item.audioRequired ?? item.modality === 'listening';
+    const skills = [...new Set(PRACTICE.map(item => item.skillId))];
+    let narrowed = 0;
+    for (const skillId of skills) {
+      const shellKeys = sessionPool(worldPosition, true, hears, null, skillId).map(item => item.itemKey);
+      const homeKeys = practiceSessionItems(home.pool, home.week.routes, skillId).map(item => item.itemKey);
+      assert.deepEqual(homeKeys, shellKeys, `${skillId}: 홈이 세는 문항 = 셸이 판에 넘기는 풀`);
+      if (home.pool.filter(item => item.skillId === skillId).length !== shellKeys.length) narrowed += 1;
+    }
+    assert.ok(narrowed > 0, '급수 풀로 셌다면 갈렸을 능력이 있다');
+  } finally {
+    app.dispose();
+  }
 });

@@ -3,10 +3,18 @@
 // 손님은 이 기기가 원천인 손님 저장소로 간다. 계정은 판을 정해(§18-2 1 · §18-5-5) 셋 가운데 하나로 간다 — 올리는 길(계정 · 동의 판의
 // 저장소 + 나르개), 기기 길(동의 꺼짐 · 쓰기 문 닫힘 — 올리지 않는 그 계정의 기기 저장소, F6), 지금 판(null).
 // 엔진이 준비되지 못하면(입구 · 묶음 · 지도 · 저장소) null을 돌려주고 셸은 지금 판으로 간다 — 학습이 막히지 않는다.
-import { createPracticeNextSession } from './world-practice-next.mjs';
+import { createPracticeNextSession, listeningOf } from './world-practice-next.mjs';
 import { createWorldTodayPlan, todayKey, watchHomePlan } from './world-today.mjs';
 import { createRoutes, HOME_GAME_BANKS, homeGames } from './world-home-games.mjs';
-import { buildPositionNext, estimateNext, examSkills, recheckCards, unitRoutes, unseenFamilies } from './world-position-next.mjs';
+import {
+  buildPositionNext,
+  estimateNext,
+  examSkills,
+  recheckCards,
+  servableItems,
+  unitRoutes,
+  unseenFamilies,
+} from './world-position-next.mjs';
 import { createDiagnosticNextSession, selectDiagnosticNext, withheldItem } from './world-diagnostic-next.mjs';
 import { createMockNextSession, selectMockNext, todayPractice } from './world-mock-next.mjs';
 import { createPositionNextView } from './world-position-next-view.mjs';
@@ -39,6 +47,9 @@ export const positionPlanner = Object.freeze({
   unseenFamilies,
   unitRoutes,
   recheckCards,
+  // 두뇌가 오늘 낼 수 있는 문항(문항마다 계획을 한 번에 묻는다) — 다시 확인 카드와 홈 짧은 연습 대표가 묻는 물음을 이번 주 계획의 짧은 연습
+  // 수도 묻는다(셸 world-learning-ui.mjs supplyOf — i 검수 L1026).
+  servableItems,
   selectDiagnosticNext,
   withheldItem,
   createDiagnosticNextSession,
@@ -65,11 +76,17 @@ export const LEGACY_KEY = 'synk.atlas.learning.v1.device';
 // 「새 길 간 적 있음」 · 「스위치 꺼짐」 표지 — 계정마다 하나, 판과 무관한 자리(§18-5-5 B4 · R15). 값 { went?: true, off?: true, path?, revision? }
 // — path · revision은 마지막으로 정한 새 길('upload' | 'device')과 그 판이다. 계정을 네트워크로 못 읽을 때 그 값으로 새 길을 연다(끝 판 F1).
 export const NEXT_MARK = 'synk.atlas.next.';
-// 계정마다 이 기기가 마지막으로 받은 서버 스위치 답과 오늘 물은 횟수 { on, day, asks }(단계4_계획 §6 「1단계 켜기」 4 — 설계 주인 11-19
-// 저녁). on은 마지막 답(켜짐 참 · 꺼짐 거짓 · 모름은 없음)이다. 새 길에 간 적 없는 계정은 이 답이 켜짐일 때만 판을 정하러 간다 — 목록 밖
+// 계정마다 이 기기가 마지막으로 받은 서버 스위치 답과 오늘 물은 횟수 { on, sent, day, asks }(단계4_계획 §6 「1단계 켜기」 4 — 설계 주인 11-19
+// 저녁). on은 마지막 답(켜짐 참 · 꺼짐 거짓 · 모름은 없음)이고, sent는 그 답의 물음이 떠난 때(기기 시계 — 같은 기기의 탭들이 답의 차례를
+// 견준다, 5-3 ② 여덟째 검수 GC3)다. 새 길에 간 적 없는 계정은 이 답이 켜짐일 때만 판을 정하러 간다 — 목록 밖
 // 계정은 계정 읽기 · 엔진 · 저장소를 기다리지 않고 곧바로 지금 판이다. 답은 뒤에서 묻고, 로그인한 학생 모두가 묻기 때문에 하루 상한을 둔다.
 export const SWITCH_MARK = 'synk.atlas.switch.';
 export const SWITCH_ASKS_PER_DAY = 4;
+// 기기 길 문서가 서버 스위치를 다시 묻는 간격(5-3 ② 여섯째 검수 GC4 · 설계 검토 물음 3 — 설계 주인 11-27에 15분으로 정함). 기기 길은
+// 서버와 오가지 않아 연 문서가 스위치 꺼짐을 알 길이 없다 — 연습을 열 때 이 문서의 마지막 물음이 이보다 오래됐으면 기다리지 않고 뒤에서
+// 묻는다. 하루 상한(SWITCH_ASKS_PER_DAY)은 쓰지 않는다 — 네 번 열면 그날은 다시 묻지 못했다. 받아들인 한계(계획 §6): 스위치를 끈 뒤 기기 길
+// 문서는 15분 + 서버 왕복 한 번 안에 지금 판으로 간다. 그 사이 연 연습 한 판은 받아들인다 — 그 답은 기기 저장소에 남고 다시 켜면 보인다.
+export const DEVICE_SWITCH_RECHECK_MS = 15 * 60 * 1000;
 // 처음인 기기의 첫 받기를 기다리는 한도(§18-5-5 G4) · 스위치를 묻는 받기 한도 · 옮기기 물음을 세는 한도(셸이 쓴다).
 export const FIRST_SYNC_MS = 4000;
 export const SWITCH_ASK_MS = 4000;
@@ -167,8 +184,10 @@ export function legacyReader(storage) {
 }
 // 옮기기 물음을 지금 판 물음(null)으로 보내는 지금 판의 까닭 — 스위치 꺼짐 · 길(trail)을 받지 않은 셸 · 기기 길 계정의 스위치 모름 · 기기
 // 길로 확인된 계정이 엔진만 못 받음(기기 길은 손님 기록을 올리지 않는다 — 다시 A2, 그 판은 붙들지 않아 다음 연습에서 다시 정한다).
-// SWITCH_UNKNOWN은 기기 길로 확인된 계정이 스위치 답을 못 받은 갈래만이다. 스위치를 아직 묻지 않은 계정(SWITCH_UNASKED)은 여기 들지 않는다 —
-// 옮기기 물음이 그 답을 기다려 정한다(5-3 전 고침 E1 · GE1). 그 밖의 지금 판(계정을 못 읽음 · 첫 받기 실패 등)은 「못 셈」이다.
+// SWITCH_UNKNOWN은 기기 길로 확인된 계정이 스위치 답을 못 받은 갈래만이다. 스위치를 아직 묻지 않은 계정(SWITCH_UNASKED)은 여기 들지 않는다.
+// 스위치를 다시 묻는 지금 판(아직 묻지 않음 · 꺼짐 표지 · 꺼짐이 남은 스위치 표 — 판에 asking이 실린다)은 옮기기 물음이 이 표를 보기 전에
+// 그 답을 기다려 정한다(5-3 전 고침 E1 · GE1, 5-3 ② 일곱째 검수 GE1). 두 코드는 계기(PATH_SWITCH_UNASKED · PATH_SWITCH_UNKNOWN)에서도
+// 가른다. 그 밖의 지금 판(계정을 못 읽음 · 첫 받기 실패 등)은 「못 셈」이다.
 const SETTLED_OLD = new Set(['SWITCH_OFF', 'NO_TRAIL', 'SWITCH_UNKNOWN', 'DEVICE_UNLOADED']);
 // 새 길 손님 저장소의 이름이다(엔진 storeName({})과 같다 — 입구는 앞 판 쓸기에서 이미 저장소 이름 꼴을 안다). 스위치를 아직 묻지 않은 계정의
 // 옮기기 물음이 엔진을 받지 않고 이 저장소가 있는지만 본다.
@@ -240,22 +259,22 @@ const dayOf = ms => {
 function switchOf(storage, owner) {
   try {
     const value = JSON.parse(storage?.getItem?.(SWITCH_MARK + owner) ?? 'null');
+    const on = typeof value?.on === 'boolean' ? value.on : null;
     return {
-      on: typeof value?.on === 'boolean' ? value.on : null,
+      on,
+      sent: on !== null && Number.isSafeInteger(value?.sent) && value.sent > 0 ? value.sent : 0,
       day: typeof value?.day === 'string' ? value.day : null,
       asks: Number.isSafeInteger(value?.asks) && value.asks > 0 ? value.asks : 0,
     };
   } catch {
-    return { on: null, day: null, asks: 0 };
+    return { on: null, sent: 0, day: null, asks: 0 };
   }
 }
 function writeSwitch(storage, owner, patch) {
   try {
     const next = { ...switchOf(storage, owner), ...patch };
-    storage?.setItem?.(
-      SWITCH_MARK + owner,
-      JSON.stringify({ ...(next.on === null ? {} : { on: next.on }), day: next.day, asks: next.asks }),
-    );
+    const answer = next.on === null ? {} : { on: next.on, ...(next.sent > 0 ? { sent: next.sent } : {}) };
+    storage?.setItem?.(SWITCH_MARK + owner, JSON.stringify({ ...answer, day: next.day, asks: next.asks }));
     return true;
   } catch {
     return false;
@@ -300,6 +319,40 @@ function writeMark(storage, owner, patch) {
         ...(kept ? { path: next.path, revision: next.revision } : {}),
       }),
     );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// 같은 판의 길을 정한 계정 읽기 표 { revision, sent, path } — sent는 그 판의 길을 정한 계정 읽기 가운데 가장 늦게 떠난 때(기기 시계)이고, path는
+// 그 읽기가 정한 길이다. 길 표지를 적는 쓰는 차례(claimPath · settlePath)가 쓴다(5-3 ② 아홉째 검수 준비 P3 · 설계 주인 11-30).
+// 판을 올리지 않고 길만 바꾸는 서버 쓰기 깃발(learningSync)이 바뀌는 좁은 창에서, 같은 기기의 두 탭 가운데 앞서 읽은 탭의 늦은 확인(올리는
+// 길의 첫 받기 · 기기 길의 판 정하기 끝)이 더 늦게 읽은 탭이 적은 같은 판의 길을 덮었다. 다음 오프라인 재개가 계정이 쓰지 않는 길의 저장소를
+// 열어 그 문서의 답이 계정의 길에서 보이지 않았다. 길 표지(NEXT_MARK)의 꼴은 그대로 두고 따로 적는다. 수명은 길 표지와 같다 — 계정마다 한
+// 칸이고, 길 표지처럼 지우는 자리가 없다.
+export const PATH_READ_MARK = 'synk.atlas.path-read.';
+// 표를 읽는다 — { revision, sent, path } · null(없음 · 꼴이 틀림) · undefined(못 읽음).
+function pathReadOf(storage, owner) {
+  let raw;
+  try {
+    raw = storage.getItem(PATH_READ_MARK + owner);
+  } catch {
+    return undefined;
+  }
+  try {
+    const value = JSON.parse(raw ?? 'null');
+    return Number.isSafeInteger(value?.revision) && value.revision > 0 && Number.isSafeInteger(value?.sent) && value.sent > 0 && NEXT_PATHS.has(value?.path)
+      ? { revision: value.revision, sent: value.sent, path: value.path }
+      : null;
+  } catch {
+    return null;
+  }
+}
+// 표에 적는다 — 적었으면 참, 못 적었으면(용량 · 막힌 저장소) 거짓.
+function writePathRead(storage, owner, entry) {
+  try {
+    storage.setItem(PATH_READ_MARK + owner, JSON.stringify(entry));
     return true;
   } catch {
     return false;
@@ -369,6 +422,34 @@ function raiseCleared(storage, owner, { settled = 0, asked = 0 }) {
   if (next.settled === was.settled && next.asked === was.asked) return true;
   try {
     storage?.setItem?.(CLEARED_MARK + owner, JSON.stringify({ account: owner, ...next }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+// 이 기기가 서버 답에서 본 가장 새 판(설계 검토 F3) — 계정마다 오르기만 하는 수 하나 { account, seen }. 표지로 열기(keptPath)에만 쓴다. 문서
+// 안 값만 들면 여섯째 검수 GC2가 새로고침 하나 건너로 옮겨 간다 — 판 2를 읽고 새 판의 표지를 적기 전에 문서가 닫히거나 망이 끊기면 다음
+// 오프라인 시작이 표지의 판 1을 열었다. 방금 읽은 줄을 버리는 데는 쓰지 않는다 — 리허설 서버를 새로 깔아 판이 1로 돌아갔을 때 온라인
+// 읽기까지 영영 버리지 않게(그 가름은 문서 안 값만 본다). 판 견줌의 두 수(CLEARED_MARK)와 같은 규칙이고 자리는 따로 둔다 — 그 칸은 이 기기가
+// 몫을 마친 때에만 쓰는 자리라, 읽을 때마다 오르는 이 수를 섞지 않는다. 길은 적지 않으니 「같은 판의 길은 확인된 쪽만 바꾼다」(advanceMark)와
+// 부딪히지 않는다.
+// 이 문서 안의 간격을 재는 단조 시계 — 기기 시계를 돌려도 흔들리지 않는다. 입구 선택지 mono의 기본이다(i 검수 GF1581). 그 시계가 없는
+// 환경에서는 입구 선택지 now로 물러선다(설계 주인 11-30 08시 50분 4).
+const monoOr = now => (typeof globalThis.performance?.now === 'function' ? () => globalThis.performance.now() : now);
+export const SEEN_MARK = 'synk.atlas.seen.';
+function seenOf(storage, owner) {
+  try {
+    const value = JSON.parse(storage?.getItem?.(SEEN_MARK + owner) ?? 'null');
+    return value?.account === owner ? countOf(value.seen) : 0;
+  } catch {
+    return 0;
+  }
+}
+// 올린다(내리지 않는다). 못 쓰면 거짓 — 그때도 이 문서의 표지로 열기는 문서 안 값(보기의 가장 새 판)이 막는다.
+function raiseSeen(storage, owner, revision) {
+  if (!storage || !(countOf(revision) > seenOf(storage, owner))) return true;
+  try {
+    storage.setItem(SEEN_MARK + owner, JSON.stringify({ account: owner, seen: revision }));
     return true;
   } catch {
     return false;
@@ -449,7 +530,9 @@ function moveOwn(storage, owner, path, revision) {
         }
       }
       const value = from == null ? null : storage.getItem(zoneOf(owner, path, from) + name);
-      if (value != null) storage.setItem(to + name, value);
+      // 쓰기 바로 앞에서 빈칸을 한 번 더 본다 — 위의 열쇠 이름 훑기와 앞 판 값 읽기 사이에 새 판 구역에 적힌 값을 덮지 않게. 이 줄과 쓰기
+      // 사이에 끼는 다른 탭의 쓰기는 남는다(계획 §6 한계 잣대 15 — 본인 값 옮기기).
+      if (value != null && storage.getItem(to + name) == null) storage.setItem(to + name, value);
     } catch {
       whole = false; // 그 열쇠만 건너뛰고, 다 옮기지 못한 것을 알린다(입구 다시 검수 GB5)
     }
@@ -597,12 +680,23 @@ const leftOf = (guest, before = null) =>
       : null;
 
 // 그 계정의 서버 스위치를 받기 한 번으로 묻는다 — 'on'(스위치 뒤의 답: 요약 · 판 울타리 · 동의 꺼짐), 'off'(GET 403 FEATURE_DISABLED —
-// talk 입구는 스위치를 판 울타리보다 먼저 본다), 'unknown'(네트워크 · 인증 · 그 밖 · 한도).
-export async function askSwitch(transport, wait = SWITCH_ASK_MS) {
+// talk 입구는 스위치를 판 울타리보다 먼저 본다), 'unknown'(네트워크 · 인증 · 그 밖 · 한도). 판 울타리(409 REVISION_CONFLICT)는 켜짐이면서
+// 물은 판이 지났다는 답이다 — fenced(error)로 부르는 쪽에 알린다. 기기 길의 판 정하기와 다시 묻기가 판 알림의 문으로 넣어 앞 판을 무른다.
+// 계정 읽기가 판 1을 받은 직후 다른 기기가 비워 판이 2로 오르면, 판 1로 묻는 받기가 409를 받고도 판 1의 기기 코치가 열려 그 답이 판 2에서
+// 보이지 않았다(5-3 ② 일곱째 검수 GB3). 한도가 지난 뒤에 온 울타리도 알린다. after(답)를 주면 한도가 지난 뒤에 온 답을 그것으로 알린다 —
+// 한도 안에는 'unknown'을 돌려줬어도 받기는 끝까지 기다린다(일곱째 검수 GD3). refused(error)를 주면 주인 바뀜(ACCOUNT_CHANGED)을 한도
+// 안팎 모두 그것으로 알린다 — 부르는 쪽이 거절의 문으로 넣어 앞 계정의 코치를 닫는다. 'unknown'으로만 삼키면 세션이 다른 계정으로 바뀐 뒤에도
+// 앞 계정의 기기 길 코치가 열려 있었다(5-3 ② 여덟째 검수 E2 · GE1). 401과 그 밖의 4xx는 올리는 길 호스트와 같이 거절로 세지 않는다(셸의 인증
+// 처리, 연습마다 계정을 다시 읽는 확인이 맡는다).
+export async function askSwitch(transport, wait = SWITCH_ASK_MS, fenced = null, after = null, refused = null) {
   if (typeof transport?.get !== 'function') return 'unknown';
   let timer;
-  const late = new Promise(resolve => {
-    timer = setTimeout(() => resolve('unknown'), wait);
+  let over = false;
+  const limit = new Promise(resolve => {
+    timer = setTimeout(() => {
+      over = true;
+      resolve('unknown');
+    }, wait);
     timer?.unref?.();
   });
   const asked = Promise.resolve()
@@ -613,13 +707,35 @@ export async function askSwitch(transport, wait = SWITCH_ASK_MS) {
         const status = error?.status;
         const code = error?.code;
         if (status === 403 && code === 'FEATURE_DISABLED') return 'off';
-        if ((status === 403 && code === 'LEARNING_DISABLED') || (status === 409 && code === 'REVISION_CONFLICT'))
+        if (status === 409 && code === 'REVISION_CONFLICT') {
+          try {
+            fenced?.(error);
+          } catch {
+            // 알림의 실패는 스위치 답을 바꾸지 않는다
+          }
           return 'on';
+        }
+        if (status === 403 && code === 'LEARNING_DISABLED') return 'on';
+        if (code === 'ACCOUNT_CHANGED')
+          try {
+            refused?.(error);
+          } catch {
+            // 알림의 실패는 스위치 답을 바꾸지 않는다
+          }
         return 'unknown';
       },
     );
+  if (typeof after === 'function')
+    void asked.then(said => {
+      if (!over) return;
+      try {
+        after(said);
+      } catch {
+        // 늦은 답의 처리 실패는 묻기를 바꾸지 않는다
+      }
+    });
   try {
-    return await Promise.race([asked, late]);
+    return await Promise.race([asked, limit]);
   } finally {
     clearTimeout(timer);
   }
@@ -802,6 +918,10 @@ export function rehearsalTrail({ fetcher = (...args) => globalThis.fetch(...args
     } catch {
       data = null;
     }
+    // 받기(GET)의 성공 응답은 본문이 객체여야 한다 — 본문을 못 읽은 200이나 객체가 아닌 JSON(false · 0 · 글)을 끝난 받기로 치면 스위치 물음이
+    // 그 답을 켜짐으로 쳤다(j 검수 I921 · l 검수 GO1).
+    if (response.ok && method === 'GET' && (data === null || typeof data !== 'object'))
+      throw Object.assign(new Error('BAD_RESPONSE'), { code: 'BAD_RESPONSE', status: response.status, retryable: true });
     if (!response.ok || data?.ok === false) {
       const status = response.status;
       const code = (typeof data?.error === 'string' ? data.error : data?.error?.code) || 'SERVER_UNAVAILABLE';
@@ -884,6 +1004,109 @@ function lifeShare(events) {
 const GAME_AREAS = Object.freeze(['listening', 'reading']);
 const OLD = code => ({ path: 'old', code });
 const GUEST = Object.freeze({ path: 'guest' });
+// 기다림 감싸개의 표식(설계 검토 F8) — 기다린 사이 입구가 닫힘 · 판을 다시 정함.
+const CLOSED = Object.freeze({ stale: 'closed' });
+const MOVED = Object.freeze({ stale: 'moved' });
+
+// ── 계정 보기(설계 검토 물음 1 — 5-3 ② 일곱째 다시 짓기) ──────────────────────────────────────────
+// 계정 읽기 · 마지막 비우기 · 판 알림 · 스위치 답이 「지금도 유효한가」를 한곳에서 정하는 I/O 없는 덩이다. 입구는 서버 답을 받는 모든 자리에서
+// 이 문 넷(줄 읽음 line · 거절 refuse · 판 알림 notice · 스위치 답 switched)만 부르고, 보기가 무를 일을 정하면 그 자리에서 곧바로 무른다.
+// 지난 회차마다 읽기 자리가 거절 표 · 못 읽은 판을 저마다 끌어다 보다가, 보지 않는 자리에서 P1이 났다(5-3 ② 셋째 ~ 여섯째 검수).
+//   차례 — 읽기 · 스위치 물음이 떠날 때 하나씩 받는다(depart).
+//   거절 — 도착한 때까지 떠난 차례 수(물높이)를 적는다. 떠난 차례를 묻지 않고 도착하면 선다 — 운영의 거절(401 · 주인 바뀜 · 계정 없음)은
+//     세션이 닫히는 쪽이라 되돌아오지 않는다(F4). 물높이보다 뒤에 떠난 읽기가 꼴 맞는 줄을 받아야 풀린다 — 거절보다 먼저 떠난 읽기의
+//     성공이 늦게 와 거절을 지웠다(여섯째 검수 GA1). 꼴 틀린 줄(깨진 200 답)은 세우지도 풀지도 않는다(다섯째 검수 B2).
+//   가장 새 판 — 어느 답에서든 본 판의 최댓값(문서 안 · 오르기만). 물린 판 — 서버가 판 울타리 · 동의 꺼짐으로 물린 판과 길(409 · 403).
+//   스위치 — 마지막으로 적용한 답과 그 물음이 떠난 차례. 더 늦게 떠난 답이 이미 적용됐으면 버린다 — 늦은 꺼짐 답이 새 켜짐 답을 덮었다
+//     (여섯째 검수 GA2 · 설계 검토 F6). 모름은 적용하지 않는다.
+//   못 읽은 판 — 알림 뒤 계정을 못 읽은 판(세대). 다음 연습 · 물음이 다시 읽어 정한다(이름만 옮겼다 — 설계 검토 물음 4).
+// 거절 기억은 문서 안 값이다 — 거절 뒤 새로고침해 오프라인으로 열면 같은 계정의 표지로 열고, 망이 이어지면 첫 계정 읽기가 거절을 다시 세워
+// 그 판을 무른다(설계 주인 11-27에 받은 한계).
+export function createAccountView() {
+  let sent = 0;
+  let refusedAt = null;
+  let newest = 0;
+  const fences = new Set();
+  let answer = null;
+  let answeredAt = 0;
+  let unsureAt = null;
+  let unsureSince = null;
+  let unsureBlind = false; // 그 세대에 차례를 모르는 「못 읽음」이 섰다 — 지우지 않는다
+  const raise = revision => {
+    if (!Number.isSafeInteger(revision) || revision <= newest) return false;
+    newest = revision;
+    return true;
+  };
+  return Object.freeze({
+    depart: () => (sent += 1),
+    // 줄 읽음 — ticket은 그 읽기가 떠날 때 받은 차례다. 꼴 맞는 줄(판이 1 이상의 안전한 정수 · 나르개가 함수 — 판 정하기가 판을 정하는 줄과
+    // 같은 가름)만 센다. 가장 새 판이 올랐으면 참.
+    line(ticket, line) {
+      const revision = line?.learning?.revision;
+      if (!(Number.isSafeInteger(revision) && revision >= 1 && typeof line?.transport === 'function')) return false;
+      // 닫힘 울타리(뿌리 마 — 설계 주인 11-30 21시). 이 판의 올리는 길이 열린 줄(동의 · 쓰기 문)이 아니면 그 판의 올리는 길을 표지로 열지
+      // 않는다. 어느 판을 쥐고 읽었든, 어느 자리가 읽었든 같다 — 판과 상관없는 값이라 세대를 보지 않고 여기서 넣는다. 받은 자리마다 넣다가
+      // 한 자리가 문 앞에서 돌아가 빠졌다(셸 알림의 다시 읽기 · 스위치 다시 묻기). 줄에서 울타리를 넣는 자리는 여기 하나다(시험이 센다).
+      if (!(line.learning.enabled === true && line.learningSync === true)) fences.add(`upload:${revision}`);
+      if (refusedAt !== null && ticket > refusedAt) refusedAt = null;
+      return raise(revision);
+    },
+    refuse() {
+      refusedAt = sent;
+    },
+    // 판 알림 — revision은 서버가 알린 판(마지막 비우기의 판 · 읽은 때의 지금 판 · 비운 뒤의 판 · 409의 판), fence는 서버가 물린 판
+    // { path, revision }이다. 가장 새 판이 올랐으면 참.
+    notice({ revision = null, fence = null } = {}) {
+      if (NEXT_PATHS.has(fence?.path) && Number.isSafeInteger(fence.revision)) fences.add(`${fence.path}:${fence.revision}`);
+      return raise(revision);
+    },
+    // 스위치 답 — 켜짐 · 꺼짐만 적용한다. 적용했으면 참. sameTime은 스위치 표가 같은 때에 떠난 꺼짐으로 가른 답이다 — 차례표로 버리지
+    // 않는다(같은 때는 꺼짐이 이긴다 — 설계 주인 11-30 21시 물음 2).
+    switched(ticket, said, sameTime = false) {
+      if ((said !== 'on' && said !== 'off') || !(sameTime || ticket > answeredAt)) return false;
+      answer = said;
+      if (ticket > answeredAt) answeredAt = ticket;
+      return true;
+    },
+    // 「못 읽음」 표시 — since는 그 표시를 세운 읽기가 떠나기 바로 앞에 받은 문서 안 차례(depart)다. 지우는 다시 보기는 그보다 늦게 떠난
+    // 읽기여야 한다. 앞서 떠난 읽기의 「그대로」가 그 뒤 알림의 읽기 실패를 지워, 다음 연습이 닫힌 길의 코치를 다시 읽지 않고 내줬다(같은 종류
+    // 훑기 넷째 ②). 두 차례를 모두 알 때만 지운다 — 때를 모르면 지우지 않고 다음 연습이 한 번 더 읽을 뿐이다. 벽시계로 재면 기기 시계를
+    // 되돌린 뒤 늦게 떠난 실패가 앞 읽기보다 작아져 지워졌고, 차례가 0이면 null >= 0으로 적히지 않았다(k 검수 M796 · L1066 · L1074 — 설계
+    // 주인 11-30 23시 10분). 길 표의 read는 탭 사이의 값이라 벽시계 그대로다 — 이 차례와 한 변수로 쓰지 않는다.
+    // 같은 세대에 차례를 모르는 표시가 한 번이라도 서면 그 세대에서는 지우지 않는다 — 앞서 적힌 차례로 지우면 그 뒤에 선 차례 모르는 표시를
+    // 지웠고, 차례 모르는 표시 뒤에 늦게 닿은 앞선 실패의 차례로도 지웠다(l 검수 O1 · GO2).
+    markUnsure(at, since = null) {
+      if (unsureAt !== at) {
+        unsureSince = null;
+        unsureBlind = false;
+      }
+      unsureAt = at;
+      if (!Number.isSafeInteger(since)) unsureBlind = true;
+      else if (unsureSince === null || since > unsureSince) unsureSince = since;
+    },
+    clearUnsure(at, sent = null) {
+      if (unsureAt !== at || unsureBlind) return;
+      if (!(Number.isSafeInteger(unsureSince) && Number.isSafeInteger(sent) && sent > unsureSince)) return;
+      unsureAt = null;
+      unsureSince = null;
+    },
+    refused: () => refusedAt !== null,
+    newest: () => newest,
+    fenced: (path, revision) => fences.has(`${path}:${revision}`),
+    answer: () => answer,
+    unsure: () => unsureAt,
+    // 표지로 열어도 되나 — 새 길 · 1 이상의 정수 판인 표지이고, 거절이 서 있지 않고, 표지의 판이 가장 새 판과 floor(디스크 — 이 기기가 본 판)보다
+    // 앞서지 않고, 서버가 물린 그 판 · 길이 아니다. 길 · 판이 없는 빈 표지는 null >= 0으로 참이었다(k 검수 L1084).
+    keepable: (mark, floor = 0) =>
+      refusedAt === null &&
+      NEXT_PATHS.has(mark?.path) &&
+      Number.isSafeInteger(mark.revision) &&
+      mark.revision >= 1 &&
+      mark.revision >= newest &&
+      mark.revision >= floor &&
+      !fences.has(`${mark.path}:${mark.revision}`),
+  });
+}
 
 // owner: 'guest' 또는 계정 id. lang(): 지금 화면 언어. label(id): 능력 이름(단위 이름은 엔진의 지도가 안다).
 // storage: 옛 기록 · 표지를 둘 저장소(시험만 준다 — 주지 않으면 이 기기의 localStorage, null이면 읽개 · 표지 없이).
@@ -909,6 +1132,8 @@ export function createAtlasNext({
   // 게임 코치가 읽는 표시 설정(4-6c — 셸의 학습 설정, world-atlas-game.mjs gamePrefs).
   presentation = () => null,
   now = Date.now,
+  // 이 문서 안의 간격을 재는 단조 시계(기기 길 다시 묻기의 15분). 탭 사이의 차례(sent)는 벽시계 now 그대로다.
+  mono = monoOr(now),
 } = {}) {
   let health = given;
   const early = [];
@@ -928,7 +1153,12 @@ export function createAtlasNext({
   // 같은 저장소의 호스트를 나눠 쓰므로 기록은 하나다.
   const coaches = new Map();
   const watchers = new Map(); // 코치 → 판을 다시 정해 닫을 때 부를 함수들(연습 화면이 안내 한 줄과 함께 닫힌다)
-  const gone = new WeakMap(); // 판을 다시 정해 닫은 코치 → 그 까닭
+  const gone = new WeakMap(); // 판을 다시 정해 닫은 코치 → 그 까닭(retired가 전한다 — 살아 있음은 alive가 읽는다)
+  const openedAt = new WeakMap(); // 코치 → 그 코치를 연 세대(뿌리 바 — alive)
+  // 코치가 살아 있나(뿌리 바 — 설계 주인 12-01 12시 40분 · l 검수 GQ3) — 그 코치를 연 세대가 지금 세대인가. retire는 세대를 곧바로
+  // 올리지만 닫은 코치 표(gone)는 그 코치의 약속이 풀린 다음 차례에 적는다 — gone만 보면 같은 실행 차례의 무르기를 놓쳐 앞 판 코치의 판
+  // 기록 쓰기와 판 끝 알림이 그대로 나갔다. 이 입구가 연 코치가 아니면 거짓이다. gone은 무른 까닭을 전하는 데만 쓴다(retired).
+  const alive = made => !disposed && !!made && openedAt.get(made) === generation;
   const plans = new WeakMap(); // 코치 → 그 코치를 연 판(30일째 문장의 돌아보기 읽기가 그 판의 동의 판 · 나르개로 묻는다 — §21-22)
   // 코치 → 그 저장소 이름(손님 synk-atlas:guest · 올리는 길 · 기기 길 — 엔진 storeName). 기기의 판 기록(4-4b §21-6 가)의 열쇠다 — 같은 판의
   // 코치(짧은 연습 · 홈)는 같은 저장소라 같은 기록을 읽는다. 동의 판이 오르면 이름이 바뀌어 앞 판의 기록은 읽히지 않는다.
@@ -1018,7 +1248,8 @@ export function createAtlasNext({
   }
 
   // ── 계정의 판 정하기(§18-2 1 · §18-5-5 B4 · F6 · G4) ──────────────────────────────────────────
-  // 계정을 못 읽은 실패(네트워크 · 인증 등)는 붙들지 않는다 — 다음 연습에서 다시 읽는다. 정한 판(지금 판 포함)은 다시 정할 때까지 쓴다.
+  // 계정을 못 읽은 실패(네트워크 · 인증 등)와 스위치 답을 못 받은 기기 길(SWITCH_UNKNOWN)은 붙들지 않는다 — 다음 연습에서 다시 읽는다. 정한
+  // 판(지금 판 포함)은 다시 정할 때까지 쓴다.
   const failCode = error =>
     typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{1,30}$/.test(error.code) ? error.code : 'DECIDE_FAILED';
   const transientError = error => error?.retryable === true || error?.code === 'NETWORK';
@@ -1026,12 +1257,82 @@ export function createAtlasNext({
   const planFenced = error =>
     (error?.status === 409 && error?.code === 'REVISION_CONFLICT') ||
     (error?.status === 403 && error?.code === 'LEARNING_DISABLED');
-  // 계정 줄을 읽는다 — 줄이 주인을 실으면(운영 prepareAtlasTrail · 리허설 rehearsalTrail) 이 입구의 주인과 같을 때만 쓴다. 입구를 만든 뒤
-  // 세션이 다른 계정 · 손님으로 바뀌었는데 입구가 닫히기 전에 읽으면 새 계정의 판 · 나르개가 앞 계정의 저장소 · 표지에 붙었다(끝 판 둘째 C).
+  // 거절 — 인증 실패 · 주인 바뀜 · 그 밖의 거절(일시 실패가 아닌 것). 재시도 표시가 붙어도 401 · 주인 바뀜은 거절이다(5-3 ② 셋째 검수 B1).
+  const refusal = error => !transientError(error) || error?.status === 401 || error?.code === 'ACCOUNT_CHANGED';
+  // 판 알림의 꼴(설계 검토 F2) — 409는 알림의 판(없으면 물린 판 + 1), 403 동의 꺼짐은 알림에 판이 실렸을 때만 그 판이다(동의만 끄면 판이
+  // 오르는지는 서버에서 확인하지 못했다). 물린 판 · 길은 알린 코치를 연 판이다.
+  const noticeOf = (error, plan) => {
+    const fenced = NEXT_PATHS.has(plan?.path) && Number.isSafeInteger(plan.revision) ? plan : null;
+    const told = Number.isSafeInteger(error?.revision) ? error.revision : null;
+    const conflict = error?.status === 409 && error?.code === 'REVISION_CONFLICT';
+    return {
+      revision: told ?? (conflict && fenced ? fenced.revision + 1 : null),
+      fence: fenced ? { path: fenced.path, revision: fenced.revision } : null,
+    };
+  };
+  // 계정 보기와 그 문(설계 검토 물음 1). current는 지금 세대의 정해진 판(동기 값 — F5), coachPlans는 지금 세대에 연(여는 중 포함) 코치의 판이다.
+  const view = createAccountView();
+  let current = null;
+  const coachPlans = new Map();
+  // 무를 것이 있나(F5) — 지금 세대에 정해진 새 길 판이 있거나 열린(여는 중) 코치가 있다. 없으면 세대를 올리지 않는다 — 판을 정하는 읽기
+  // 자신이 거절됐을 때 세대가 올라 판 정하기가 세 번 읽고 PATH_CHANGING으로 끝났다. 지금처럼 한 번 읽고 그 거절 코드로 지금 판이다.
+  const retirable = () => coaches.size > 0 || NEXT_PATHS.has(current?.path);
+  // 지금 세대의 판(정한 판 · 연 코치의 판) 가운데 그 판보다 앞선 것이 있나.
+  const behind = revision =>
+    [current, ...coachPlans.values()].some(plan => NEXT_PATHS.has(plan?.path) && plan.revision < revision);
+  // 가장 새 판이 올랐다 — 이 기기가 본 판(디스크 seen — F3)을 올리고, 지금 세대의 판이 그보다 앞서면 곧바로 무른다(물음 1의 3). 여는 중인
+  // 코치와 이미 연 코치는 세대 검사(coachFor · open · confirmed)가 닫는다 — 판을 내준 뒤 코치를 여는 동안과 이미 열린 코치에는 판을 내주기
+  // 직전에 끌어 보는 검사가 닿지 않았다(F1).
+  function newer(reason) {
+    raiseSeen(store, owner, view.newest());
+    if (behind(view.newest())) retire(reason);
+  }
+  // 줄 읽음 · 거절 · 판 알림의 문 — 서버 답을 받는 자리(계정 읽기 · 미확인 나르개 · 마지막 비우기 · 비운 뒤의 판 · 셸 알림 · 판 응답 읽기의
+  // 판 울타리)는 모두 이 셋과 아래 스위치 답(switchAnswer)을 지난다(F2).
+  function heardLine(ticket, line) {
+    if (view.line(ticket, line)) newer('account');
+  }
+  function heardRefusal() {
+    view.refuse();
+    if (retirable()) retire('account');
+  }
+  function heardNotice(notice, reason = 'account') {
+    if (view.notice(notice)) newer(reason);
+  }
+  // 기기 길의 스위치 물음이 받은 판 울타리(askSwitch의 fenced) — 그 물음의 판을 물린 판으로 적는 판 알림이다(5-3 ② 일곱째 검수 GB3).
+  const fencedAt = revision => error => heardNotice(noticeOf(error, { path: 'device', revision }));
+  // 기다림 감싸개(설계 검토 F8) — 기다린 뒤 입구가 닫혔으면 CLOSED, at(그 흐름이 쥔 세대)이 지나갔으면 MOVED로 던진다. at을 주지 않으면
+  // 닫힘만 본다. drop은 낡은 답이 연 것(옆으로 연 손님 저장소)을 닫는다. 흐름의 머리가 표식을 제 답(다시 정하기 · 「못 셈」 · 닫힘)으로
+  // 바꾼다 — 기다림마다 검사를 손으로 적다가 하나가 빠져 옮기기 물음에서 P1이 거듭 났다(5-3 ② 셋째 C1 · 넷째 · 다섯째 · 여섯째 GA2).
+  // 범위의 맨 await 수는 시험(qa/atlas-next-account.test.mjs 「기다림 감싸개」)이 센다.
+  async function hold(promise, at = null, drop = null) {
+    const value = await promise;
+    const stale = disposed ? CLOSED : at !== null && at !== generation ? MOVED : null;
+    if (!stale) return value;
+    try {
+      drop?.(value);
+    } catch {
+      // 닫기의 실패는 표식을 바꾸지 않는다
+    }
+    throw stale;
+  }
+  // 계정 줄을 읽는다(보기의 문 — 줄 읽음 · 거절). 줄이 주인을 실으면(운영 prepareAtlasTrail · 리허설 rehearsalTrail) 이 입구의 주인과 같을
+  // 때만 쓴다 — 입구를 만든 뒤 세션이 다른 계정 · 손님으로 바뀌었는데 입구가 닫히기 전에 읽으면 새 계정의 판 · 나르개가 앞 계정의 저장소 ·
+  // 표지에 붙었다(끝 판 둘째 C). 다른 주인의 줄도 거절이다(5-3 ② 넷째 검수 GA1).
   async function readLine() {
-    const line = await trail();
-    if (line?.account !== undefined && line.account !== owner)
+    const ticket = view.depart();
+    let line;
+    try {
+      line = await trail();
+    } catch (error) {
+      if (refusal(error)) heardRefusal();
+      throw error;
+    }
+    if (line?.account !== undefined && line.account !== owner) {
+      heardRefusal();
       throw Object.assign(new Error('ACCOUNT_CHANGED'), { code: 'ACCOUNT_CHANGED' });
+    }
+    heardLine(ticket, line);
     return line;
   }
   // 계정 줄이 이 올리는 길의 판 그대로인가(판 · 동의 · 쓰기 문 · 나르개).
@@ -1051,6 +1352,7 @@ export function createAtlasNext({
       })
       .then(plan => {
         if (generation !== at) return plan;
+        current = plan;
         const was = lastPath;
         lastPath = plan.path;
         // 지금 판 뒤에 새 길로 정해졌다(계정을 못 읽은 일시 실패 뒤 다시 읽음 등) — 지금 판으로 남은 면이 다시 묻게 알린다.
@@ -1064,30 +1366,42 @@ export function createAtlasNext({
     if (plan.path === 'old') note('load', { ok: false, code: `PATH_${plan.code}`.slice(0, 40) });
     return plan;
   }
+  // 꺼짐이 남은 판의 다시 묻기를 묻지 못했다(하루 상한 · 길 없음 · 줄 꼴 — recheck가 undefined) — 옮기기 물음은 기기에 남은 꺼짐을 따라 지금
+  // 판 물음이다. 상한을 다 쓴 날 그 물음이 하루 내내 「못 셈」이었다(5-3 ② 여덟째 검수 C1). 물었는데 답을 못 받았으면(모름) 그대로 「못 셈」이다
+  // — 서버가 다시 켰을 수 있다.
+  const stillOff = said => said ?? 'off';
   // at: 이 판을 정하기 시작한 세대 — 기다리는 사이(계정 읽기 · 엔진 받기 · 스위치 묻기) 판을 다시 정했으면 표지를 쓰지 않는다(그 판은
   // 쓰이지 않는다 — planNow가 다시 정한다, 끝 판 둘째 C와 같은 짜임).
   async function decidePath(at) {
     const mark = markOf(store, owner);
-    if (mark.off) {
-      void recheck(at); // 뒤에서 다시 물어 열리면 다음 연습부터 새 길
-      return settled(OLD('SWITCH_OFF'));
+    // 꺼짐은 스위치 표로 읽는다 — 표에 답이 없을 때만 꺼짐 표지다(switchedOff).
+    if (switchedOff()) {
+      // 뒤에서 다시 물어 열리면 다음 연습부터 새 길이다. 옮기기 물음은 이 물음의 답(asking)을 기다려 센다 — 서버가 다시 켠 뒤에도 기기에 남은
+      // 꺼짐으로 지금 판 물음을 내면 새 길 손님 답이 빠졌다(5-3 ② 일곱째 검수 GE1). 묻지 못했으면 남은 꺼짐을 따른다(stillOff).
+      const asking = recheck(at).then(stillOff);
+      return settled({ ...OLD('SWITCH_OFF'), asking });
     }
     // 스위치 먼저 묻기(§6 「1단계 켜기」 4 — 설계 주인 11-19 저녁). 새 길에 간 적 없는 계정은 이 기기가 받은 마지막 스위치 답이 켜짐일 때만
     // 판을 정하러 간다. 아니면(목록 밖 · 아직 모름) 계정 읽기 · 엔진 · 저장소를 기다리지 않고 지금 판이다 — 목록 밖 계정이 첫 연습에서 엔진을
     // 받고 첫 받기(최대 4초)를 기다렸다. 답은 뒤에서 묻고(하루 상한), 켜짐이면 다음 연습부터 새 길이다.
-    const known = switchOf(store, owner).on;
+    const known = switchNow();
     if (!mark.went && known !== true) {
       const asking = recheck(at);
-      if (known === false) return settled(OLD('SWITCH_OFF'));
+      // 꺼짐이 남은 표도 답을 기다려 센다(일곱째 검수 GE1). 묻지 못했으면 남은 꺼짐을 따른다(stillOff).
+      if (known === false) return settled({ ...OLD('SWITCH_OFF'), asking: asking.then(stillOff) });
       // 아직 답을 모른다 — 연습은 지금 판이고, 옮기기 물음은 이 물음의 답(asking)을 기다려 센다(5-3 전 고침 E1 · GE1).
       return settled({ ...OLD('SWITCH_UNASKED'), asking });
     }
     if (typeof trail !== 'function') return settled(OLD('NO_TRAIL'));
+    // 이 판의 길을 정한 계정 읽기가 떠난 때 — 같은 판의 길 표지는 이 차례로 적는다(claimPath — P3).
+    const read = now();
     let line;
     try {
       line = await readLine();
     } catch (error) {
-      const kept = await keptPath(mark, error, at);
+      // 표지는 읽기를 기다린 뒤에 다시 읽는다 — 그사이 다른 탭이 같은 판의 다른 길을 확인했으면 앞서 읽은 표지의 길은 계정이 쓰지 않는
+      // 길이다(i 검수 GI1352 · 같은 종류 훑기 셋째 (가)).
+      const kept = await keptPath(markOf(store, owner), error, at);
       if (kept) return kept;
       throw error;
     }
@@ -1095,8 +1409,14 @@ export function createAtlasNext({
     // 꼴에 안 맞는 계정 줄도 일시 실패로 — 입구 수명 내내 지금 판으로 붙들지 않고 다음 연습에서 다시 읽는다(끝 판 F1).
     if (!Number.isSafeInteger(revision) || revision < 1 || typeof line.transport !== 'function')
       throw Object.assign(new Error('ACCOUNT_UNREAD'), { code: 'ACCOUNT_UNREAD' });
+    // 이 문서가 이미 본 더 새 판보다 앞선 줄이면 쓰지 않는다 — 늦게 온 읽기 · 마지막 비우기 답보다 앞선 채 남은 계정 줄(5-3 ② 여섯째 검수
+    // GC3 · 설계 검토 F10). 이번만 지금 판이고(계기 PATH_BEHIND — 판이 거듭 바뀐 PATH_CHANGING과 가른다) 다음 연습이 다시 읽는다.
+    if (revision < view.newest()) throw Object.assign(new Error('BEHIND'), { code: 'BEHIND' });
+    // 「새 길 간 적 있음」은 계정 읽기를 기다린 뒤의 표지로 본다 — 그사이 다른 탭이 적었을 수 있다(같은 종류 훑기 셋째 (나)).
     if (line.learning.enabled === true && line.learningSync === true)
-      return { path: 'upload', revision, line, transport: line.transport(revision), went: mark.went };
+      return { path: 'upload', revision, line, transport: line.transport(revision), went: markOf(store, owner).went, read };
+    // 이 판의 올리는 길은 닫혔다(쓰기 문 · 동의). 그 울타리는 줄 읽음의 문(view.line)이 이 줄을 받을 때 이미 넣었다(뿌리 마) — 기기 길
+    // 표지를 적기 전에 멈춰도 다음 계정 읽기의 망 오류에 표지가 그 판의 올리는 길을 다시 열지 않는다(GE2 고침 1의 넷째 자리 · i 검수 F1363).
     // 기기 길(F6) — 올리지 않는다. 저장소 이름은 엔진이 짓고(E1), 스위치는 받기 한 번으로 묻는다(꺼짐이면 지금 판).
     let engine = null;
     try {
@@ -1107,16 +1427,22 @@ export function createAtlasNext({
     // 엔진을 못 받은 것은 일시 실패다 — 붙들지 않고 다음 연습에서 다시 정한다(끝 판 B). 기기 길인 것은 이미 알았다(DEVICE_UNLOADED).
     if (typeof engine?.storeName !== 'function')
       throw Object.assign(new Error('Atlas engine not loaded'), { code: 'DEVICE_UNLOADED' });
-    const asked = await askSwitch(line.transport(revision), switchAskMs);
-    const current = !disposed && at === generation;
-    if (asked === 'off') {
-      if (current) writeMark(store, owner, { off: true });
-      return settled(OLD('SWITCH_OFF'));
-    }
-    if (asked !== 'on' && !mark.went) return settled(OLD('SWITCH_UNKNOWN'));
-    if (current) writeMark(store, owner, { went: true, path: 'device', revision });
+    // 스위치 답은 보기의 문으로 — 표지 둘은 그 문이 떠난 차례로 적는다(설계 검토 F6). 「새 길 간 적 있음」은 여기서 적지 않는다 — 판을 내주는
+    // planNow가 끝 그물(거절 · 꺼짐 · 더 새 판 · 비운 판)을 지난 뒤에 적는다. 여기서 적으면 스위치 물음이 409로 판 1을 물렸는데도(무를 코치가
+    // 없어 세대가 그대로) 판 1을 다녀간 판으로 적어, 다음 판 정하기가 판 2의 올리는 길에서 첫 받기를 건너뛰고 빈 저장소로 열었다(5-3 ② 여덟째
+    // 검수 E1 · GC1).
+    const { ticket, sent, asked } = await askDevice(line, revision, at);
+    // 따를 답은 문(takeSwitch)이 돌려준다 — 지난 답으로 버려졌으면(같은 기기의 다른 탭이 더 늦게 떠난 물음의 답을 이미 적었다) 지금 답이다.
+    // 버려진 꺼짐으로 지금 판을 붙들면 서버가 켜져 있는데 그 문서가 내내 지금 판이었다(아홉째 검수 준비의 같은 종류 훑기).
+    const said = takeSwitch(ticket, asked, at, false, sent);
+    if (said === 'off') return settled(OLD('SWITCH_OFF'));
+    // 답을 못 받은 판은 붙들지 않는다(일시 실패와 같다 — decide가 비운다). 다음 연습이 다시 묻는다 — 붙들면 한도 뒤에 켜짐이 와도 같은 문서가
+    // 내내 지금 판이었다(여덟째 검수 GC2).
+    // 「새 길 간 적 있음」은 물음을 기다린 뒤의 표지로 본다(같은 종류 훑기 셋째 (나)).
+    if (said !== 'on' && !markOf(store, owner).went)
+      throw Object.assign(new Error('SWITCH_UNKNOWN'), { code: 'SWITCH_UNKNOWN' });
     // 읽은 계정 줄(seen)은 판 견줌이 마지막 비우기를 물을 때 쓴다 — 줄을 또 읽지 않게(입구 다시 검수 GB7).
-    return { path: 'device', revision, key: engine.storeName({ account: owner, revision, local: true }), seen: line };
+    return { path: 'device', revision, key: engine.storeName({ account: owner, revision, local: true }), seen: line, read };
   }
   // 새 길에 다녀간 계정이 계정 읽기에 네트워크 · 일시 실패로 못 닿으면(휴대폰을 오프라인으로 다시 엶) 표지의 마지막 길 · 판으로 새 길을
   // 연다 — 보기는 그 판의 기기 요약에서, 올리기는 나르개가 계정을 다시 읽을 때까지 오프라인 갈래다. 돌아와 판이 달랐으면 서버의 409 →
@@ -1124,14 +1450,21 @@ export function createAtlasNext({
   // 않게(끝 판 F1 — 계획 §6 「켠 계정이 오프라인으로 다시 열어도 새 길이고 어제 놓친 것이 맨 앞」, 설계 주인 11-13).
   // 두 길 모두 「미확인」(unread)이다 — 계정 판을 확인하지 못했으니 옮기기 물음은 세지 않고(「못 셈」), 다음 연습 · 물음이 계정을 다시 읽어
   // 그대로면 푼다(planNow · 올리는 길은 나르개도 — 끝 판 둘째 C).
-  async function keptPath(mark, error, at) {
-    if (!mark.went || !mark.path || !transientError(error) || error?.status === 401 || error?.code === 'ACCOUNT_CHANGED') return null;
+  async function keptPath(mark, error, at, again = true) {
+    // 표지로 열기는 보기에 묻는다(설계 검토 물음 1의 5) — 거절이 서 있거나(이번 실패든 앞 읽기의 실패든 문이 세웠다 — 5-3 ② 넷째 검수 GA1),
+    // 표지의 판이 이 문서가 본 가장 새 판이나 이 기기가 본 판(seen — F3)보다 앞서거나, 서버가 물린 그 판 · 길(409 · 403 — F2)이면 열지
+    // 않는다. 이번은 지금 판이고 다음 연습이 다시 읽는다(아래 비우기 줄과 같은 처리 — 여섯째 검수 GC2).
+    if (!mark.went || !mark.path || !transientError(error) || !view.keepable(mark, seenOf(store, owner))) return null;
     // 표지의 판이 이 기기가 아는 비우기(몫을 마친 판 · 남은 걸음 표지의 판)보다 앞서면 그 판으로 열지 않는다 — 비운 판의 저장소다. 그 뒤 판의
     // 길은 모르니(동의를 바꿔 오른 판일 수 있다) 이번은 지금 판이고, 다음 연습이 계정을 다시 읽어 정한다(입구 다시 검수 -c GA2 — 표지가
     // 앞 판에 남으면 세 번 모두 그 판을 골라 PATH_CHANGING으로 끝났다).
     if (mark.revision < Math.max(clearedOf(store, owner).settled, clearingOf(store, owner)?.revision ?? 0)) return null;
+    // 길 표 — 끝 그물과 같은 견줌을 읽기만 한다. 표지의 판보다 더 새 판의 읽기나 그 판의 다른 길 읽기가 적혔으면 표지로 열지 않는다. 이번은
+    // 지금 판이다 — 그물에서 진 미확인 판이 같은 표지로 세 번 다시 정해져 PATH_CHANGING으로 끝났다(설계 주인 11-30 21시 20분).
+    if (pathLost({ path: mark.path, revision: mark.revision, unread: true })) return null;
     if (mark.path === 'upload') {
       const plan = { path: 'upload', revision: mark.revision, line: null, went: true, unread: true };
+      stamped.set(plan, null); // 그 표지가 이 판의 것이다 — 확인되면 그 읽기로 길 표지의 문을 밟는다(뿌리 다)
       plan.transport = unreadTransport(plan, at);
       return plan;
     }
@@ -1141,6 +1474,11 @@ export function createAtlasNext({
     } catch {
       engine = null;
     }
+    // 엔진을 기다린 사이 다른 탭이 표지를 바꿨으면 지금 표지로 한 번 다시 고른다 — 앞서 읽은 표지의 판 · 길로 열면 그 탭이 확인한 길의
+    // 저장소가 아니다(같은 종류 훑기 셋째 (가)). 다시 고른 뒤 또 바뀌었으면 표지로 열지 않는다 — 이번은 지금 판이고 다음 연습이 다시 정한다
+    // (j 검수 I1448 — 둘째 기다림 뒤의 표지를 보지 않고 그 앞 표지의 저장소를 열었다).
+    const fresh = markOf(store, owner);
+    if (fresh.path !== mark.path || fresh.revision !== mark.revision) return again ? keptPath(fresh, error, at, false) : null;
     // 엔진을 못 받았다 — 기기 길로 확인된 계정(DEVICE_UNLOADED · 지금 판 물음)이 아니다: 계정을 못 읽어 그 판을 확인하지 못했으니 옮기기
     // 물음은 「못 셈」이다(SETTLED_OLD 밖 — 설계 주인 11-13 끝 판 둘째 GC3).
     if (typeof engine?.storeName !== 'function')
@@ -1148,29 +1486,49 @@ export function createAtlasNext({
     const key = engine.storeName({ account: owner, revision: mark.revision, local: true });
     return { path: 'device', revision: mark.revision, key, unread: true };
   }
-  // 계정을 못 읽은 채 연 올리는 길의 나르개 — 부를 때 계정을 다시 읽어 그 판의 나르개로 잇는다(아직 못 닿으면 그 실패를 그대로 던져 호스트가
-  // 물러서며 다시 한다). 읽혔고 아직 이 판이면 판 · 동의 · 쓰기 문이 그대로일 때 줄을 채워 미확인을 풀고(옮기기 물음이 센다), 달라졌으면
-  // 판을 다시 정한다 — 쓰기 문만 닫혀도 받기는 200으로 지나가 올리기가 실패할 때까지 이 코치에 머물던 것(끝 판 둘째 C). 앞 세대의
-  // 판이면 표지의 판으로 부른다 — 서버가 판 울타리(409 REVISION_CONFLICT)로 답하면 호스트가 알린다.
+  // 계정을 못 읽은 채 연 올리는 길의 나르개 — 처음 부를 때 계정을 다시 읽어, 확인 읽기의 문(confirmRead)을 지난 뒤에만 그 판의 나르개를
+  // 짓는다(아직 못 닿으면 그 실패를 그대로 던져 호스트가 물러서며 다시 한다). 쓰기 문만 닫혀도 받기는 200으로 지나가 올리기가 실패할 때까지 이
+  // 코치에 머물던 것(끝 판 둘째 C). 받기 · 올리기 · 돌아보기가 겹쳐 불러도 읽기 하나를 함께 기다린다 — 늦게 떠난 둘째 읽기가 먼저 풀린 미확인
+  // 뒤의 닫힘을 지나쳤다(j 검수 F1468). 문을 못 지나면(같은 판의 닫힘 · 더 새 판 · 닫힌 입구 · 바뀐 세대) 나르개를 짓지 않고 PLAN_CHANGED로
+  // 던진다 — 물러진 판의 나르개로 요청이 나갔다(j 검수 F1467). 확인이 실패하면 다음 부름이 다시 읽는다.
+  // 표지로 연 올리는 길 나르개 → 계정 확인 뒤의 나르개를 주는 함수(ready). 서버 비우기를 보내는 문(clearDoor)이 그 판의 나르개를 마련할 때 쓴다.
+  const readyOf = new WeakMap();
   function unreadTransport(plan, at) {
     let real = null;
-    const ready = async () => {
-      if (real) return real;
+    let reading = null; // 떠 있는 확인 읽기
+    const confirm = async () => {
+      const sent = now(); // 확인하는 읽기가 떠난 때
       const line = await readLine();
       if (typeof line?.transport !== 'function')
         throw Object.assign(new Error('ACCOUNT_UNREAD'), { code: 'ACCOUNT_UNREAD', retryable: true });
-      if (plan.unread && !disposed && at === generation) {
-        if (!sameUpload(plan, line)) {
-          retire('account');
-          throw Object.assign(new Error('PLAN_CHANGED'), { code: 'PLAN_CHANGED', retryable: true });
-        }
-        adopt(plan, line);
-      }
-      real = line.transport(plan.revision);
-      return real;
+      const confirmed = confirmRead(plan, line, at, sent);
+      if (confirmed === null) throw Object.assign(new Error('ACCOUNT_UNREAD'), { code: 'ACCOUNT_UNREAD', retryable: true });
+      if (!confirmed) throw Object.assign(new Error('PLAN_CHANGED'), { code: 'PLAN_CHANGED', retryable: true });
+      return line.transport(plan.revision);
     };
-    return Object.freeze({
-      get: async since => (await ready()).get(since),
+    // 확인한 나르개는 real에 먼저 채운 뒤 reading을 비운다 — 비운 뒤 채우면 그 틈에 겹친 부름이 계정을 다시 읽어, 두 번째 읽기가 실패하면
+    // 첫 확인이 된 뒤에도 그 부름이 실패했다(k 검수 M67).
+    const ready = async () => {
+      if (real) return real;
+      reading ??= confirm()
+        .then(to => {
+          real ??= to;
+          return real;
+        })
+        .finally(() => {
+          reading = null;
+        });
+      return reading;
+    };
+    const carrier = Object.freeze({
+      // 받기는 계정을 확인한 뒤에 떠난다 — 떠날 때 나르개 감싸개에 알린다(carrierOf). 부를 때로 재면 확인을 기다리는 사이 다른 탭이 적은
+      // 켜짐보다 앞선 때가 되어, 그 뒤에 떠난 받기의 꺼짐이 그 켜짐을 덮지 못했다(i 검수 GJ301).
+      departs: true,
+      get: async (since, depart) => {
+        const to = await ready();
+        depart?.();
+        return to.get(since);
+      },
       post: async (events, since) => (await ready()).post(events, since),
       // 30일째 문장의 돌아보기 읽기(§21-22)도 같은 길로 잇는다 — 오프라인으로 연 뒤 다시 닿으면 그 판의 나르개로 묻는다. 이것이 없으면 다시 닿아
       // 받기가 이어져도 lookbackOf가 그 코치 내내 null이었다(4-4c 끝 판 GA1). 다시 읽은 계정의 나르개에 읽기가 없으면(옛 계정
@@ -1188,59 +1546,236 @@ export function createAtlasNext({
           throw Object.assign(new Error('FIRST_ANSWERS_UNAVAILABLE'), { code: 'FIRST_ANSWERS_UNAVAILABLE' });
         return to.firstAnswers(query);
       },
-      // 판 응답 읽기(§22-5)와 연습 기록 비우기(§22-4)도 같은 길로 잇는다 — 오프라인으로 연 뒤 다시 닿으면 그 판의 나르개로 한다. 문이 없는
-      // 나르개(옛 계정 클라이언트)면 그 실패로 던진다.
+      // 판 응답 읽기(§22-5)도 같은 길로 잇는다 — 오프라인으로 연 뒤 다시 닿으면 그 판의 나르개로 한다. 문이 없는 나르개(옛 계정
+      // 클라이언트)면 그 실패로 던진다. 연습 기록 비우기(§22-4)는 이 나르개로 보내지 않는다 — 서버 비우기를 보내는 문(clearDoor)이 확인 뒤의
+      // 나르개(readyOf)로 보낸다.
       responses: async () => {
         const to = await ready();
         if (typeof to.responses !== 'function')
           throw Object.assign(new Error('RESPONSES_UNAVAILABLE'), { code: 'RESPONSES_UNAVAILABLE' });
         return to.responses();
       },
-      clear: async () => {
-        const to = await ready();
-        if (typeof to.clear !== 'function') throw Object.assign(new Error('NO_CLEAR'), { code: 'NO_CLEAR' });
-        return to.clear();
-      },
     });
+    readyOf.set(carrier, ready);
+    return carrier;
   }
-  // 표지로 연 올리는 길이 계정을 다시 읽어 그 판 그대로였다 — 줄을 채우고 미확인을 푼다(옛 POST · 옮기기 물음이 이 줄을 쓴다).
+  // 표지로 연 올리는 길이 계정을 다시 읽어 그 판 그대로였다 — 줄을 채우고 미확인을 푼다(옛 POST · 옮기기 물음이 이 줄을 쓴다). 확인 읽기의
+  // 문만 부른다(시험이 센다).
   function adopt(plan, line) {
     plan.line = line;
     plan.unread = false;
   }
+  // 확인 읽기의 문(j 설계 검토 뿌리 라). 판을 정한 뒤 계정을 다시 읽어 그 판을 확인하는 자리 — 표지로 연 나르개, 셸 알림의 다시 읽기, 다음
+  // 연습의 다시 보기(기기 길 · 올리는 길) — 는 읽은 줄을 이 문 하나로 넣는다. 자리마다 따로 받아 결과가 갈렸다(j 검수 F1468 · F1714 · J694).
+  // ① 이 판 그대로가 아니면 무른다. 올리는 길은 판 · 동의 · 쓰기 문이 그대로여야 한다. 닫힌 줄의 울타리는 이 문이 아니라 줄 읽음의 문
+  //    (view.line)이 그 줄을 받을 때 넣는다 — 세대와 상관없다(뿌리 마). 기기 길은 같은 판에서 쓰기 문이 아직 닫혀 있어야 한다 — 표지로 연
+  //    기기 길은 스위치를 묻지 못해 처음부터 다시 정한다.
+  // ② 입구가 닫혔거나 세대가 바뀌었으면 이 판으로 아무것도 하지 않는다.
+  // ③ 미확인 판이면 줄을 채워 푼다(adopt).
+  // ④ 그 읽기가 떠난 때로 판의 read를 올린다 — 더 클 때만.
+  // ⑤ 이 판으로 길 표지를 이미 적은 판이면 오른 read로 길 표지의 문(takePath)을 밟는다 — 지면 그 문이 무른다. 아직 적지 않은 판은 read만
+  //    올린다 — 표지를 적는 자리(markWent · planNow 기기 길)가 오른 read로 밟는다. 요약 전의 올리는 길 판이 다시 읽기만으로 표지를 적으면 GE2가
+  //    되살아난다. later(다시 보기)면 ⑤를 planNow 끝 그물 뒤로 넘긴다 — 처음 정한 기기 길 판을 그물 앞에서 적으면 물린 판도 적혔다(E1 · GC1).
+  //    미확인 판은 판 견줌(마지막 비우기)을 묻지 않았다 — 확인되면 맞추기를 다시 건다(5-3 ② 여덟째 검수 GE4).
+  // 참이면 이 판 그대로다. 거짓이면 이 판을 쓰지 않는다(무른 판 · 그사이 바뀐 세대 · 닫힌 입구). null이면 확인하지 못했다 — 꼴이 틀린 줄이다.
+  function confirmRead(plan, line, at, sent, { reason = 'account', later = false } = {}) {
+    const learning = line?.learning;
+    // 꼴이 맞지 않는 줄(판이 1 이상의 정수가 아니거나 나르개가 함수가 아님)은 확인으로 치지 않는다 — 줄 읽음의 문(view.line)이 세지 않는 줄로
+    // read와 길 표지를 올렸다(k 검수 G1561). 무르지도 않는다 — 거짓과 가르려고 null을 돌려준다. 부르는 쪽은 일시 실패처럼 받는다: 셸 다시
+    // 확인은 겹친 알림이 있으면 다시 읽고 없으면 「못 읽음」을 세우고, 다시 보기는 그대로 가며, 비우기는 이번만 멈춘다(l 검수 J1 · P1 ·
+    // GK3 · GJ2 · GP3 · GQ4 — 거짓으로 돌려주면 다시 보기가 판을 물렀고 셸 다시 확인은 겹친 알림과 「못 읽음」을 버렸다).
+    if (!(Number.isSafeInteger(learning?.revision) && learning.revision >= 1 && typeof line?.transport === 'function')) return null;
+    const same =
+      plan?.path === 'upload'
+        ? sameUpload(plan, line)
+        : plan?.path === 'device' &&
+          !plan.unread &&
+          learning?.revision === plan.revision &&
+          !(learning?.enabled === true && line?.learningSync === true);
+    if (!same) {
+      if (!disposed && at === generation) retire(reason);
+      return false;
+    }
+    if (disposed || at !== generation) return false;
+    const opened = plan.unread === true;
+    if (opened) adopt(plan, line);
+    if (Number.isSafeInteger(sent) && sent > (readOf(plan) ?? 0)) plan.read = sent;
+    if (later) return true;
+    if (stamped.has(plan) && stamped.get(plan) !== plan.read && !takePath(plan)) return false;
+    if (opened) void settleClearing(plan, at, line);
+    return true;
+  }
   // at: 꺼짐 표지로 지금 판을 정한 판(세대). 다시 물어 켜졌으면 표지를 지우고, 그 판이 아직 지금 판이면 정한 것을 비운다 — 다음 연습(코치를
   // 청할 때)이 다시 정해 새 길로 간다(새로고침을 기다리지 않는다 — 끝 판 GB2, 첫 받기를 다른 코치가 확인한 markWent와 같은 갈래).
-  // 풀린 값은 물음의 답('on' · 'off' · 모름)이다. 묻지 못했으면(길 없음 · 하루 상한 · 줄 꼴) undefined다 — 옮기기 물음이 기다려 읽는다.
+  // 풀린 값은 물음의 답('on' · 'off' · 'unknown' — 계정을 못 읽었어도 모름)이다. 묻지 못했으면(길 없음 · 하루 상한 · 줄 꼴) undefined다 —
+  // 옮기기 물음이 기다려 읽는다(꺼짐이 남은 판은 stillOff).
   async function recheck(at) {
     if (typeof trail !== 'function') return;
     if (!spendAsk(store, owner, now())) return; // 계정마다 하루 상한(§6 「1단계 켜기」 4)
     try {
       const line = await readLine();
       const revision = line?.learning?.revision;
-      if (!Number.isSafeInteger(revision) || typeof line.transport !== 'function') return;
-      const asked = await askSwitch(line.transport(revision), switchAskMs);
-      if (asked === 'off') writeSwitch(store, owner, { on: false });
-      if (asked === 'on') {
-        writeSwitch(store, owner, { on: true });
-        if (markOf(store, owner).off) writeMark(store, owner, { off: false });
-        if (!disposed && at === generation) {
-          decided = null;
-          reopen('switch'); // 꺼짐 · 모르는 답 뒤 켜짐 — 지금 판으로 남은 면이 다시 묻는다(§19-3 7)
-        }
-      }
-      return asked;
+      // 1 이상의 정수 판인 줄로만 묻는다 — 줄 읽음의 문 · 판 정하기 · 확인 읽기의 문과 같은 꼴이다(l 검수 J4).
+      if (!Number.isSafeInteger(revision) || revision < 1 || typeof line.transport !== 'function') return;
+      const ticket = view.depart();
+      const sent = now();
+      const departed = mono();
+      // 판 울타리 · 주인 바뀜은 넘기지 않는다(일곱째 검수 GB3과 같은 까닭). 켜짐이면 판 정하기가 계정을 다시 읽어 그 읽기가 받는다. 그 밖에는
+      // 정한 지금 판을 다시 정할 때까지 써서 이 물음이 받은 거절은 쓰일 곳이 없다(5-3 ② 여덟째 검수 E2 · GE1).
+      // 한도 뒤에 온 답도 스위치 답으로 넣는다(그 물음이 떠난 차례로 — 기기 길 물음 askDevice와 같다). 버리면 4초 뒤에 온 켜짐이 스위치 표에
+      // 적히지 않아, 그 문서가 내내 지금 판이었고 옮기기 물음도 「못 셈」이었다(한계 잣대 10 · 아홉째 검수 준비의 같은 종류 훑기).
+      const late = said => takeSwitch(ticket, said, at, true, sent);
+      const asked = await askSwitch(line.transport(revision), switchAskMs, null, late);
+      checkedAt(departed, asked);
+      // 늦게 온 앞 세대의 답도 표에는 떠난 차례로 적는다 — 버리면 하루 몫만 쓰고 표는 「모름」에 남았다(설계 검토 F6). 더 늦게 떠난 물음의 답이
+      // 이미 적혔으면(이 문서 · 같은 기기의 다른 탭 — 여덟째 검수 GC3) 그 답이 지금의 스위치다 — 문(takeSwitch)이 따를 답으로 돌려주고, 켜짐이면
+      // 이 세대의 지금 판을 푼다(옮기기 물음이 판을 다시 정해 새 길로 센다). 한도 뒤에 온 답(late)도 같은 문을 지난다 — 그 갈래만 지금 답을
+      // 보지 않아, 다른 탭이 켠 뒤에도 그 문서가 내내 지금 판이었다(i 검수 GF1505). 옮기기 물음은 기다림 감싸개로 세대를 본다.
+      return takeSwitch(ticket, asked, at, true, sent);
     } catch {
-      // 다음 시작에 다시 묻는다
+      return 'unknown'; // 다음 시작에 다시 묻는다
     }
+  }
+  // 지금의 스위치 답 — 기기에 적힌 답(같은 기기의 탭들이 함께 쓴다). 없거나 못 읽으면 이 문서가 받은 답이다.
+  const answerNow = () => {
+    const on = switchNow();
+    return on === true ? 'on' : on === false ? 'off' : view.answer();
+  };
+  // 같은 기기의 다른 탭(또는 이 문서)이 더 늦게 떠난 물음의 답을 이미 적었나 — 그러면 이 답은 지난 답이다. 문서마다의 차례(보기의 ticket)만 보면
+  // 한도 뒤에 온 앞선 꺼짐이 다른 탭의 새 켜짐을 덮어, 서버가 켜져 있는데 그 탭의 다음 연습이 지금 판으로 내려갔다(5-3 ② 여덟째 검수 GC3). 적힌
+  // 때가 지금보다 뒤면(기기 시계를 되돌림) 믿지 않는다 — 시계가 따라잡을 때까지 모든 답을 버리지 않게.
+  // 같은 때에 떠난 답이 엇갈리면 꺼짐이 이긴다(스위치 표의 같은 때 규칙 — 설계 주인 11-30 21시 물음 2). 표가 꺼짐이고 같은 때의 켜짐이
+  // 오면 지난 답이다. 같은 때의 꺼짐은 켜짐을 덮는다. 서버가 켜져 있는데 꺼짐이 남으면 그 계정은 지금 판이고 다음 판 정하기의 먼저 묻기가
+  // 바로잡는다. 같은 밀리초에 떠난 두 탭의 답에서 서버가 끄기 전에 만든 켜짐이 늦게 닿아 꺼짐을 덮었다(k 검수 G1619).
+  // 견줄 답은 지금 이기는 답(switchTop)이다 — 스위치 표에 적지 못한 이 문서의 답도 든다(l 검수 J3 · P2 · GJ1 · GP2).
+  const newerSwitch = (sent, said) => {
+    const top = switchTop();
+    return top.sent > sent || (top.sent === sent && top.on === false && said === 'on');
+  };
+  // 같은 때에 떠난 꺼짐 — 한 문서의 두 물음도 차례표로 가르지 않고 꺼짐이 이긴다(같은 규칙).
+  let unsaved = null; // 스위치 표에 적지 못한 이 문서의 답 { on, sent } — switchTop이 표와 견준다
+  const sameTimeOff = (sent, said) => said === 'off' && switchTop().sent === sent;
+  // 지금 이기는 스위치 답 { on, sent } — 스위치 표의 답과 표에 적지 못한 이 문서의 답(unsaved) 가운데 늦게 떠난 답이고, 같은 때면 꺼짐이
+  // 이긴다(세 표의 같은 때 규칙). 표에 적힌 때가 지금보다 뒤면(기기 시계를 되돌림) 그 때를 믿지 않는다 — 그 답은 지금 답이되 견줌에서는 어느
+  // 답보다 앞선 답이다(때 -1 — 시계가 따라잡을 때까지 모든 답을 버리지 않게). 답을 받아들이는 견줌(newerSwitch · sameTimeOff)과 지금
+  // 답(switchNow)이 이 함수 하나로 읽는다 — 견줌만 표를 읽어, 표 쓰기가 실패한 문서에서 같은 때의 켜짐이 꺼짐을 덮거나 같은 때의 꺼짐이
+  // 버려졌다(l 검수 J3 · P2 · GJ1 · GP2).
+  function switchTop() {
+    const table = switchOf(store, owner);
+    const sent = table.sent <= now() ? table.sent : -1;
+    if (unsaved && (unsaved.sent > sent || (unsaved.sent === sent && (unsaved.on === false || table.on !== false)))) return unsaved;
+    return { on: table.on, sent };
+  }
+  // 스위치 답(보기의 문 — 설계 검토 물음 4). 꺼짐 표지(NEXT_MARK off)와 스위치 표(SWITCH_MARK on)를 적는 자리는 여기 하나다 — 다시 묻기 ·
+  // 판 정하기 · 첫 받기 · 셸 알림 · 기기 길 다시 묻기가 저마다 적다가 늦은 꺼짐 답이 새 켜짐 답을 덮었다(5-3 ② 여섯째 검수 GA2). ticket은
+  // 그 답의 물음이 떠난 차례, sent는 떠난 때(기기 시계 — 탭 사이의 차례, newerSwitch)다(엔진이 알린 꺼짐은 그 꺼짐을 받은 받기가 떠난 차례 · 때 —
+  // heardOff, 모르면 도착한 때). 적용했으면 참.
+  // 꺼짐은 정한 판이 뒤로 가는 유일한 자리다(§6) — 무를 것이 있으면 곧바로 무른다(물음 1의 3). first는 스위치 때문에 지금 판으로 정한 세대의
+  // 다시 묻기(recheck — §6 「1단계 켜기」 4의 먼저 묻기)다. 그 꺼짐은 스위치 표만 적고(새 길에 간 적 없는 계정에 새 길 표지를 만들지 않는다),
+  // 그 켜짐만 판에 효과(정한 판 비우기 · 다시 묻게 알리기)를 내되 그 세대가 지금일 때만이다(F6).
+  function switchAnswer(ticket, said, at = generation, first = false, sent = now()) {
+    if (newerSwitch(sent, said) || !view.switched(ticket, said, sameTimeOff(sent, said))) return false;
+    if (said === 'off') {
+      unsaved = writeSwitch(store, owner, { on: false, sent }) ? null : { on: false, sent };
+      // 새 길에 간 적 있는 계정이면 먼저 묻기(first)의 꺼짐도 표지에 적는다 — 스위치 표에 답이 없을 때의 대비다. 꺼짐은 표로 읽는다
+      // (switchedOff — i 검수 GF1545 · 설계 주인 11-30 08시 반).
+      if (!first || markOf(store, owner).went) writeMark(store, owner, { off: true });
+      if (retirable()) retire('switch');
+      return true;
+    }
+    unsaved = writeSwitch(store, owner, { on: true, sent }) ? null : { on: true, sent };
+    if (markOf(store, owner).off) writeMark(store, owner, { off: false });
+    if (first && !disposed && at === generation) {
+      decided = null;
+      reopen('switch'); // 꺼짐 · 모르는 답 뒤 켜짐 — 지금 판으로 남은 면이 다시 묻는다(§19-3 7)
+    }
+    return true;
+  }
+  // 스위치 답을 넣는 문(뿌리 가 · 설계 주인 11-30 08시 반). switchAnswer를 부르고 「따를 답」을 돌려준다. 적용됐으면 받은 답이고, 켜짐 · 꺼짐이 지난
+  // 답으로 버려졌으면(같은 기기의 다른 탭이 더 늦게 떠난 물음의 답을 이미 적었다 · 이 문서의 더 늦은 물음이 먼저 왔다) 지금 답(answerNow)이다.
+  // 버려졌으면 지금 답을 이 문서가 방금 받은 것처럼 따르고, 표와 표지는 적지 않는다. 꺼짐이면 무를 것이 있을 때 무른다(적용된 꺼짐과 같고
+  // 세대를 보지 않는다). 켜짐이면 first이고 그 세대가 지금일 때 정한 판을 비운다(적용된 켜짐과 같다). 켜짐 · 꺼짐이 아닌 답(모름 · 묻지
+  // 못함)은 받은 그대로 돌려준다. 자리마다 버려진 답 뒤의 동작이 달라, 다른 탭이 켠 뒤에도 지금 판을 붙들거나 꺼진 뒤에도 기기 길 코치를
+  // 둔 문서가 있었다(i 검수 GF1505 · F1584 · F1759). switchAnswer를 직접 부르는 곳은 여기 하나다(시험이 센다).
+  function takeSwitch(ticket, said, at = generation, first = false, sent = now()) {
+    if (said !== 'on' && said !== 'off') return said;
+    if (switchAnswer(ticket, said, at, first, sent)) return said;
+    const follow = answerNow();
+    if (follow === 'off') {
+      if (retirable()) retire('switch');
+    } else if (follow === 'on' && first && !disposed && at === generation) {
+      decided = null;
+      reopen('switch');
+    }
+    return follow;
+  }
+  // 꺼짐을 읽는다(뿌리 나 · 설계 주인 11-30 08시 반). 스위치 표가 꺼짐이면 참, 켜짐이면 거짓이다. 표에 답이 없을 때만 꺼짐 표지를 읽는다. 꺼짐
+  // 표지는 스위치 표와 따로 적혀, 앞선 꺼짐의 표지 쓰기가 더 새 켜짐 뒤에 닿으면 남았다 — 다음 오프라인 재개가 지금 판으로 갔다(i 검수
+  // GF1550). 표로 읽으면 늦게 닿은 표지 쓰기가 동작을 바꾸지 못한다. 판 정하기 머리 · planNow 그물 · 옮기기 물음이 쓴다.
+  // 스위치 표에 적지 못한 이 문서의 답(저장소가 차 쓰기가 실패함)은 문서 안에 두고, 표의 답보다 늦게 떠났으면(같은 때면 꺼짐이 이긴다 — 세 표의
+  // 같은 때 규칙) 그 답을 따른다. 표만 읽으면 적지 못한 켜짐 뒤에도 표의 앞선 꺼짐을 읽어 다시 정한 판이 지금 판에 머물렀다(k 검수 G1638).
+  function switchedOff() {
+    const on = switchNow();
+    return on === false ? true : on === true ? false : markOf(store, owner).off === true;
+  }
+  // 지금의 스위치 답(true · false · null) — 스위치 표의 답이다. 표에 적지 못한 이 문서의 답이 표의 답보다 늦게 떠났으면(같은 때면 꺼짐이 이긴다)
+  // 그 답이다. 꺼짐 읽기 · 판 정하기의 먼저 묻기 · 지금의 스위치 답 · 옮기기 물음이 이 함수 하나로 읽는다 — 꺼짐 읽기만 고치면 새 길에 간 적
+  // 없는 계정의 먼저 묻기 갈래가 표의 앞선 꺼짐을 읽어 지금 판에 머물렀다(k 검수 G1638).
+  function switchNow() {
+    return switchTop().on;
+  }
+  // 옮기기 물음이 꺼짐 때문에 지금 판 물음(null)을 돌려주기 바로 앞에서 스위치 표를 읽는다 — 그사이 다른 탭이 켜짐을 받았으면 「못 셈」이다.
+  // 지금 판 물음의 「두기」가 기준 시각을 올려 새 길 손님 답이 다음 물음에서 빠지지 않게(GE1과 같은 종류 · 설계 주인 11-30 10시 물음 4). 읽기와
+  // 돌려주기 사이에 기다림을 두지 않는다. 정한 판은 그대로라 그 문서의 옮기기 물음은 판을 다시 정할 때까지 「못 셈」이다(설계).
+  const offMove = () => (switchNow() === true ? { failed: true } : null);
+  // 기기 길의 스위치 다시 묻기(5-3 ② 여섯째 검수 GC4 · 설계 검토 물음 3). 기기 길이 그대로라고 본 뒤 이 문서의 마지막 스위치 물음이 간격
+  // (DEVICE_SWITCH_RECHECK_MS — 받아들인 한계는 그 상수의 머리말)보다 오래됐으면 기다리지 않고 뒤에서 묻는다. 꺼짐이면 스위치 답이 표지 둘을
+  // 적고 열린 코치를 무른다(올리는 길의 받기 403과 같은 동작). 켜짐 · 모름은 그대로 간다 — 기기가 원천이라 오프라인에서도 열려야 한다. 겹친
+  // 물음은 하나만 둔다.
+  let switchCheckedAt = null; // 이 문서가 마지막으로 스위치를 물은 때(이 문서의 단조 시계 mono — 한도 안에 답을 못 받은 물음은 세지 않는다, checkedAt)
+  let reasking = false;
+  // 기기 길의 스위치 물음 — 판 정하기와 다시 묻기가 함께 쓴다. 판 울타리는 판 알림이다(GB3). 한도(switchAskMs) 뒤에 온 답도 스위치 답으로
+  // 넣는다(그 물음이 떠난 차례로) — 버리면 서버가 한도 뒤에 꺼짐으로 답한 문서가 15분 동안 다시 묻지 않고 기기 길을 열었다(5-3 ② 일곱째
+  // 검수 GD3). 주인 바뀜은 거절의 문으로 넣는다(여덟째 검수 E2 · GE1). 물은 때는 한도 안에 답을 받았을 때만 센다(checkedAt). 돌려줌:
+  // { ticket, sent, asked } — sent는 물음이 떠난 때(기기 시계)다.
+  async function askDevice(line, revision, at) {
+    const ticket = view.depart();
+    const sent = now();
+    const departed = mono();
+    const late = said => takeSwitch(ticket, said, at, false, sent);
+    const asked = await askSwitch(line.transport(revision), switchAskMs, fencedAt(revision), late, heardRefusal);
+    checkedAt(departed, asked);
+    return { ticket, sent, asked };
+  }
+  // 한도 안에 답(켜짐 · 꺼짐)을 받은 물음만 물은 때로 센다 — 그 물음이 떠난 때로, 더 늦게 떠나 답을 받은 물음이 이미 적었으면 둔다. 답을 받기
+  // 전에 적었다가 되돌리면 겹친 물음 둘이 모두 답을 못 받았을 때 앞 물음의 때가 남아 15분 동안 다시 묻지 않았다(5-3 ② 여덟째 검수 C2 · E3).
+  // 떠난 때는 이 문서의 단조 시계(mono)로 잰다 — 기기 시계를 뒤로 돌리면 15분이 지나도 간격이 짧게 재여 꺼짐을 늦게 알았다(i 검수
+  // GF1581 · 설계 주인 11-30 08시 반).
+  function checkedAt(departed, asked) {
+    if ((asked === 'on' || asked === 'off') && (switchCheckedAt === null || switchCheckedAt < departed)) switchCheckedAt = departed;
+  }
+  function askAgain(line, revision, at) {
+    if (reasking || (switchCheckedAt !== null && mono() - switchCheckedAt < DEVICE_SWITCH_RECHECK_MS)) return;
+    reasking = true;
+    void askDevice(line, revision, at)
+      .then(({ ticket, sent, asked }) => takeSwitch(ticket, asked, at, false, sent))
+      .catch(() => {})
+      .finally(() => {
+        reasking = false;
+      });
   }
 
   // 호스트가 셸에 알림(§18-5-2 표 — 판 · 동의 · 스위치 · 인증 · 그 밖). 판을 다시 정할 일이면 열린 코치를 닫는다.
   // at: 알린 코치를 연 판(세대) — 이미 다시 정한 뒤에 온 앞 판의 알림 · 늦게 끝난 다시 확인은 새 판의 코치를 닫지 않는다(끝 판 B).
   // plan: 알린 코치를 연 판 — 다시 확인은 그 판과 견준다(그사이 같은 세대에서 decided를 비웠어도 — 넘친 #21).
   function changed(detail = {}, at = generation, plan = null) {
-    if (disposed || at !== generation) return;
+    if (disposed) return;
     const kind = detail?.kind;
     if (kind === 'auth') return; // 셸의 인증 처리에 맡긴다(운영: 계정 클라이언트가 토큰을 다시 받고도 안 되면 로그아웃)
+    // 스위치 꺼짐과 판 알림은 판과 상관없는 값이다(스위치 답 · 가장 새 판 · 울타리) — 앞 세대 코치가 알린 것도 문에 먼저 넣고, 세대는
+    // 무를 때만 본다(뿌리 마 — 설계 주인 11-30 21시 지을 것 2). 쓰기 문 · 그 밖의 다시 읽기는 이 세대의 코치를 두고 볼 일이라 앞 세대면
+    // 하지 않는다.
+    if (at !== generation && kind !== 'switch' && kind !== 'account') return;
     if (kind === 'writes' || kind === 'other' || kind == null) {
       // 쓰기 문만 닫힘 · 그 밖(426 · 404 등 그 밖의 4xx) — 호스트는 올리기 · 받기만 멈췄다. 계정을 다시 읽어 판 · 동의 · 쓰기 문이 달라졌을
       // 때만 닫는다. 그대로면 코치를 둔다 — 사건은 기기에 쌓이고 다음에 연 호스트가 다시 올린다(넘친 #7 — 같은 답이 이어지는 동안
@@ -1248,28 +1783,71 @@ export function createAtlasNext({
       void recheckLine(at, kind === 'writes' ? 'writes' : 'other', plan);
       return;
     }
-    if (kind === 'switch') writeMark(store, owner, { off: true });
+    // 스위치 꺼짐(받기의 403 FEATURE_DISABLED — 올리기의 같은 답은 엔진이 쓰기 문 닫힘으로 알린다)은 스위치 답이다 — 표지 둘을 적고 무른다.
+    if (kind === 'switch') {
+      // 그 꺼짐을 받은 받기가 떠날 때 받은 차례표와 떠난 때로 차례 짓는다(heardOff). 지난 답으로 버린 꺼짐이어도 알린 코치는 무르고 다시
+      // 정한다 — 다시 정하기는 적용된 답(표지 · 스위치 표)을 따른다.
+      heardOff(plan, at);
+      if (at === generation) retire('switch');
+      return;
+    }
+    // 판 · 동의(409 REVISION_CONFLICT · 403 LEARNING_DISABLED)는 판 알림이다(설계 검토 F2) — 알림의 판으로 가장 새 판을 올리고 물린 판 · 길을
+    // 적는다. 올리는 길 판 1이 409로 물린 뒤 다음 연습의 계정 읽기가 망 오류면 표지의 판 1을 다시 열었다. 알린 코치는 닫는다.
+    if (kind === 'account') {
+      heardNotice(noticeOf(detail, plan));
+      if (at === generation) retire('account');
+      return;
+    }
     retire(kind);
   }
-  let rechecking = null; // 다시 확인하는 판(같은 판의 겹친 알림은 한 번만 읽는다)
-  let unsure = null; // 알림 뒤 계정을 못 읽은 판(세대) — 다음 연습 · 물음이 계정을 다시 읽어 정한다(planNow)
+  // 셸 알림의 다시 읽기 — 같은 판(세대)의 겹친 알림은 읽기 하나로 묶는다. 읽기가 떠 있는 동안 온 알림은 표시만 하고, 읽기가 「그대로」로
+  // 끝났는데 표시가 남았으면 다시 읽는다 — 버리면 첫 읽기가 닫히기 전의 열림을 싣고 늦게 왔을 때 닫힌 뒤의 알림이 사라져 닫힌 올리는 길 코치가
+  // 남았다(j 검수 J210). 끝은 있다 — 알린 호스트는 올리기 · 받기를 멈추고, 세대가 바뀌면 멈춘다.
+  let rechecking = null; // 다시 확인하는 판(세대)
+  let recheckAgain = false; // 그 읽기가 떠 있는 동안 온 알림
+  // 그 알림이 온 때의 문서 안 차례 — 읽기가 일시 실패하면 「못 읽음」을 읽기와 알림 가운데 늦은 차례로 세운다. 읽기의 차례로만 세우면 그 읽기보다
+  // 늦게, 알림보다 먼저 떠난 다시 보기가 알림 뒤의 닫힘을 읽지 않고 표시를 지웠다(k 검수 M recheckLine).
+  let recheckNoticed = null;
   async function recheckLine(at, reason, opened) {
-    if (rechecking === at) return;
+    if (rechecking === at) {
+      recheckAgain = true;
+      recheckNoticed = view.depart();
+      return;
+    }
     rechecking = at;
+    recheckNoticed = null;
+    let sent = null; // 확인하는 읽기가 떠난 때(벽시계 — 확인 읽기의 문이 길 표에 쓴다)
+    let order = null; // 그 읽기가 떠나기 바로 앞의 문서 안 차례 — 못 읽으면 「못 읽음」 표시에 싣는다(6-4)
+    // 못 읽었다 — 「못 읽음」을 읽기와 겹친 알림 가운데 늦은 차례로 세운다(k 검수 M recheckLine).
+    const unsure = () => view.markUnsure(at, recheckNoticed !== null && recheckNoticed > order ? recheckNoticed : order);
     try {
-      const line = await readLine();
-      if (disposed || at !== generation) return;
-      // 견줄 판 — 알린 코치를 연 판. 같은 세대에서 낮춘 판을 되돌리며 decided를 비웠으면 그것을 기다리면 판이 없어(undefined) 그대로인
-      // 계정에도 코치를 닫았다(넘친 #21).
-      const plan = opened ?? (await decided);
-      if (disposed || at !== generation) return;
-      if (!sameUpload(plan, line)) retire(reason);
-      else if (plan.unread) adopt(plan, line);
+      do {
+        recheckAgain = false;
+        sent = now();
+        order = view.depart();
+        const line = await readLine();
+        if (disposed || at !== generation) return;
+        // 견줄 판 — 알린 코치를 연 판. 같은 세대에서 낮춘 판을 되돌리며 decided를 비웠으면 그것을 기다리면 판이 없어(undefined) 그대로인
+        // 계정에도 코치를 닫았다(넘친 #21).
+        const plan = opened ?? (await decided);
+        if (disposed || at !== generation) return;
+        // 확인 읽기의 문 — 같은 판에서 올리는 길이 닫혔으면 무른다(울타리는 줄 읽음의 문이 읽을 때 이미 넣었다 — 세대가 바뀌어 위에서
+        // 돌아가도 같다, 뿌리 마). 그대로면 미확인을 풀고, 이미 표지를 적은 판은 이 읽기가 떠난 때로 길 표지의 문을 밟는다(j 검수 F1714).
+        const confirmed = confirmRead(plan, line, at, sent, { reason });
+        if (confirmed === false) return;
+        // 꼴이 틀린 줄은 확인하지 못한 읽기다 — 겹친 알림이 있으면 다시 읽고, 없으면 「못 읽음」을 세운다(일시 실패와 같다 — l 검수 J1 ·
+        // P1 · GJ2). 그 자리에서 끝내면 겹친 알림의 확인이 빠지고 멈춘 코치가 문서 내내 다시 쓰였다.
+        if (confirmed === null && !recheckAgain) {
+          unsure();
+          return;
+        }
+      } while (recheckAgain);
     } catch (error) {
-      // 계정을 못 읽었다 — 일시 실패면 지금 코치는 두고 다음 연습 · 물음이 다시 읽어 정하게 표시하고, 그 밖(인증 · 주인 바뀜 · 꼴)이면 판을
-      // 다시 정한다(못 읽은 채 멈춘 코치를 문서 내내 다시 쓰던 것 — 끝 판 둘째 C).
+      // 계정을 못 읽었다 — 거절이면 문(readLine)이 이 판을 이미 물렀다(세대가 바뀌어 여기서 돌아간다 — 5-3 ② 다섯째 검수 B1). 일시 실패면
+      // 지금 코치는 두고 다음 연습 · 물음이 다시 읽어 정하게 표시하고, 그 밖이면 판을 다시 정한다(못 읽은 채 멈춘 코치를 문서 내내 다시 쓰던
+      // 것 — 끝 판 둘째 C).
       if (disposed || at !== generation) return;
-      if (transientError(error)) unsure = at;
+      if (transientError(error)) unsure();
       else retire(reason);
     } finally {
       if (rechecking === at) rechecking = null;
@@ -1279,8 +1857,10 @@ export function createAtlasNext({
   function retire(reason) {
     generation += 1;
     decided = null;
+    current = null;
     const open = [...coaches.values()];
     coaches.clear();
+    coachPlans.clear();
     for (const opening of open)
       void opening.then(made => {
         if (!made) return;
@@ -1312,7 +1892,64 @@ export function createAtlasNext({
       // 기기 길 계정에는 손님 기기의 옛 기록 읽개를 주지 않는다 — 손님 기록은 옮기기 물음을 지나서만 계정으로 간다(R16 · E2). 서버와
       // 오가지 않으니 알림은 저장소 닫힘(다른 탭이 판이 오른 저장소를 열어 이 판을 지움)뿐이다 — 판을 다시 정한다(F5 · 설계 주인 11-13).
       return { guest: true, account: owner, revision: plan.revision, key: plan.key, health, onAccount: detail => changed(detail, at) };
-    return { account: owner, revision: plan.revision, transport: plan.transport, health, onAccount: detail => changed(detail, at, plan) };
+    return { account: owner, revision: plan.revision, transport: carrierOf(plan), health, onAccount: detail => changed(detail, at, plan) };
+  }
+  // 올리는 길 나르개(엔진 호스트가 받기 · 올리기에 쓴다)를 감싼다. 감싸개는 보기만 한다 — 인자 · 차례 · 돌려준 값 · 던진 오류 객체를 바꾸지
+  // 않는다. 받기마다 떠난 차례표와 때를 재어, 스위치 꺼짐(받기의 403 FEATURE_DISABLED — 엔진은 받기의 그 답만 스위치 꺼짐으로 알리고 올리기의 같은 답은
+  // 쓰기 문 닫힘이다)을 받은 받기 가운데 가장 늦게 떠난 받기의 차례표와 때를 그 나르개의 표에 남긴다(offGetOf). 엔진이 알린 꺼짐(셸 알림의 switch · 첫 받기의
+  // switch)은 그 차례표와 때로 차례 짓는다 — 도착한 때로 치면 늦게 온 앞선 403이, 같은 기기의 다른 탭이 더 늦게 떠난 물음으로 받은 켜짐을 덮었다(GC3와
+  // 같은 종류 — 아홉째 검수 준비의 같은 종류 훑기 · 설계 주인 11-30 규칙). 떠난 때는 판 객체가 아니라 나르개(real)에 묶는다 — 판을 복사하는
+  // 자리는 지금 판(OLD)의 펼침뿐이라 나르개를 물려받는 판은 없지만, 판 객체가 바뀌어도 잃지 않게. 주인 바뀜(ACCOUNT_CHANGED)은 거절의 문으로
+  // 넣는다 — 엔진은 그것을 상태 없는 실패(오프라인)로 받아 다시 보낼 뿐이라 앞 계정의 코치가 열려 있었다(E2 · GE1과 같은 종류 — 셸이 계정
+  // 클라이언트를 바꿀 때 입구를 닫아 이 공개로는 닿지 않는다). 그 밖의 문(돌아보기 · 첫 답 · 판 응답 읽기)은 그대로 넘긴다 — 엔진은 그 셋을
+  // 받기 · 올리기 줄로 부르지 않고, 셸 · 입구가 그 셋의 실패를 스위치 꺼짐으로 알리는 길도 없다. 서버 비우기는 넘기지 않는다 — 입구의 서버
+  // 비우기를 보내는 문(clearDoor)만 보낸다. 엔진 reset은 입구가 준 clear를 부른다(l 검수 GK1 · GQ1 · 설계 주인 12-01 12시 40분).
+  const carriers = new WeakMap(); // 맨 나르개 → { wrapped, lastOff }
+  // 그 나르개에서 꺼짐(403)을 받은 받기 가운데 가장 늦게 떠난 받기의 { ticket, sent } — 그 받기가 떠날 때 받은 차례표와 떠난 때다. 없으면 null.
+  const offGetOf = plan => carriers.get(plan?.transport)?.lastOff ?? null;
+  // 엔진이 알린 꺼짐(셸 알림의 switch · 첫 받기의 switch)을 문에 넣는다 — 그 꺼짐을 받은 받기가 떠날 때 받은 차례표와 떠난 때로 차례
+  // 짓는다(i 검수 F1706). 모르면 도착한 때의 차례표와 때로 쳐 꺼짐이 이긴다(설계 주인 11-30 규칙). 따를 답을 돌려준다(takeSwitch).
+  const heardOff = (plan, at) => {
+    const off = offGetOf(plan);
+    return takeSwitch(off?.ticket ?? view.depart(), 'off', at, false, off?.sent ?? now());
+  };
+  function carrierOf(plan) {
+    const real = plan.transport;
+    if (!real || typeof real.get !== 'function') return real;
+    const known = carriers.get(real);
+    if (known) return known.wrapped;
+    const seen = { wrapped: null, lastOff: null };
+    // left(): 그 요청이 떠난 차례 · 때 { ticket, sent } — 올리기와 아직 떠나지 않은 받기(계정 확인에서 멈춤)는 null이다.
+    const watch = async (call, left) => {
+      try {
+        return await call();
+      } catch (error) {
+        const trip = left();
+        if (trip && error?.status === 403 && error?.code === 'FEATURE_DISABLED') {
+          if (!seen.lastOff || trip.ticket > seen.lastOff.ticket) seen.lastOff = trip;
+        } else if (error?.code === 'ACCOUNT_CHANGED' && !disposed) heardRefusal();
+        throw error;
+      }
+    };
+    // 받기는 실제로 떠날 때 차례표와 때를 함께 받는다(i 검수 F1706). 표지로 연 미확인 나르개(입구가 지은 것 — departs)는 계정을 확인한 뒤에
+    // 떠나므로, 그 나르개에만 떠날 때 알릴 함수를 덧붙여 넘긴다(unreadTransport — i 검수 GJ301).
+    const get = (...args) => {
+      let trip = null;
+      const depart = () => {
+        trip ??= { ticket: view.depart(), sent: now() };
+      };
+      if (real.departs !== true) depart();
+      return watch(() => (real.departs === true ? real.get(args[0], depart) : real.get(...args)), () => trip);
+    };
+    const rest = { ...real };
+    delete rest.clear;
+    seen.wrapped = Object.freeze({
+      ...rest,
+      get,
+      ...(typeof real.post === 'function' ? { post: (...args) => watch(() => real.post(...args), () => null) } : {}),
+    });
+    carriers.set(real, seen);
+    return seen.wrapped;
   }
 
   // 올리는 길 — 이 기기에 그 계정 · 그 동의 판의 요약이 있거나(빈 요약 포함) 새 길 간 적이 있으면 새 길, 처음인 기기는 첫 받기를 한도 안에서
@@ -1322,31 +1959,36 @@ export function createAtlasNext({
   // 판 2의 표지를 판 1로 되돌려 다음 오프라인 재개가 앞 판을 열던 것(끝 판 둘째 C).
   async function confirmed(made, plan, at) {
     if (made.summary().storage.base) return markWent(plan, at);
-    if (plan.went) {
-      // 새 길에 간 적 있는 계정은 요약이 없어도 새 길로 연다(B4). 다만 표지가 같은 판의 기기 길이면 요약을 받은 뒤에 올리는 길로 옮긴다 — 곧
-      // 옮기면 오프라인 재개가 아직 요약이 없는 계정 저장소를 열어 기기 길의 답이 보이지 않았다(5-3 전 고침 GE2 · 같은 판의 길은 확인된 쪽만
-      // 바꾼다 — 입구 다시 검수 -d A1). 판이 오른 표지와 이미 올리는 길인 표지는 지금처럼 곧 적는다.
-      const mark = markOf(store, owner);
-      if (mark.revision !== plan.revision || mark.path === 'upload') return markWent(plan, at);
-      const off = made.watch?.(() => {
-        try {
-          if (disposed || at !== generation || !made.summary().storage.base) return;
-        } catch {
-          return;
-        }
-        off?.();
-        markWent(plan, at);
-      });
-      return !disposed && at === generation;
-    }
+    // 「새 길 간 적 있음」은 코치를 연 뒤의 표지로도 본다 — 판 정하기의 계정 읽기 · 코치 준비를 기다리는 사이 다른 탭이 적었을 수 있다(같은
+    // 종류 훑기 셋째 (나)).
+    if (plan.went || markOf(store, owner).went) return wentBefore(made, plan, at);
     const first = await made.synced(firstSyncMs);
-    if (disposed || at !== generation) return false;
-    // 같은 판의 다른 코치(옮기기 물음 · 다른 은행)가 그사이 새 길을 확인했으면 그대로 새 길이다.
-    if ((first.ok && first.base) || plan.went || markOf(store, owner).went) return markWent(plan, at);
-    // 스위치 꺼짐(받기의 403 FEATURE_DISABLED)은 지금 판으로 정해진 것이다 — 꺼짐 표지로 정할 때와 같은 까닭으로 낮춰 옮기기 물음도 지금 판
-    // 물음으로 간다(「못 셈」으로 남아 손님 기록을 옮길 수 없던 것 — 끝 판 둘째 C).
+    if (disposed) return false;
+    // 첫 받기의 꺼짐은 판과 상관없는 스위치 답이다 — 받는 사이 판을 다시 정했어도 문에 먼저 넣는다(뿌리 마 — 설계 주인 11-30 21시 지을 것 2).
+    if (first.kind === 'switch' && at !== generation) {
+      heardOff(plan, at);
+      return false;
+    }
+    if (at !== generation) return false;
+    if (first.ok && first.base) return markWent(plan, at);
+    // 첫 받기의 실패는 그 까닭을 계기 코드로 남긴다. 스위치 꺼짐(받기의 403 FEATURE_DISABLED)은 아래에서 스위치 답으로 넣고 판을 다시
+    // 정한다. 그 밖의 실패만 이 문서를 지금 판으로 낮춘다(j 검수 F1838 — 옛 주석은 꺼짐도 지금 판으로 붙든다고 적었다).
     const code = first.kind === 'switch' ? 'SWITCH_OFF' : (first.code ?? 'FIRST_SYNC');
-    if (first.kind === 'switch') writeMark(store, owner, { off: true });
+    // 첫 받기의 꺼짐도 스위치 답이다(보기의 문 — 그 꺼짐을 받은 받기가 떠날 때 받은 차례표와 떠난 때로 차례 짓는다, carrierOf). 엔진이 알린 꺼짐을 받은 코치는 답이
+    // 버려져도 무른다(셸 알림의 switch 갈래와 같다). 이 문서를 지금 판으로 낮추지 않는다 — 다음 연습이 다시 정한다. 꺼짐이 적용됐으면 스위치
+    // 표의 꺼짐으로 곧장 지금 판이고, 다른 탭의 더 새 켜짐 때문에 버려졌으면 새 길이다. 낮추면 버려진 꺼짐으로 그 문서가 내내 지금 판이었다
+    // (i 검수 GF1759 · 설계 주인 11-30 08시 반).
+    // 꺼짐은 「간 적 있음」 다시 보기보다 먼저다 — 첫 받기를 기다리는 사이 다른 탭이 「간 적 있음」을 적었어도 서버는 이 받기에 꺼짐으로
+    // 답했다. 다시 보기가 먼저면 꺼짐을 받은 코치를 그대로 내줬다(j 검수 J347).
+    if (first.kind === 'switch') {
+      heardOff(plan, at);
+      if (generation === at) retire('switch');
+      note('load', { ok: false, code: `PATH_${code}`.slice(0, 40) });
+      return false;
+    }
+    // 같은 판의 다른 코치(옮기기 물음 · 다른 은행 · 같은 기기의 다른 탭)가 그사이 새 길을 확인했으면 새 길에 간 계정의 규칙으로 연다. 곧
+    // 적으면 다른 탭이 같은 판의 기기 길로 적은 표지를 요약 없이 올리는 길로 덮었다(같은 종류 훑기 셋째 (나)).
+    if (plan.went || markOf(store, owner).went) return wentBefore(made, plan, at);
     // 이번 문서에서는 지금 판으로 — 연습마다 첫 받기를 다시 기다리지 않게(다시 열면 · 주인이 바뀌면 다시 정한다).
     if (decided && generation === at) {
       decided = Promise.resolve(OLD(code));
@@ -1356,19 +1998,130 @@ export function createAtlasNext({
     note('load', { ok: false, code: `PATH_${code}`.slice(0, 40) });
     return false;
   }
+  // 새 길에 간 적 있는 계정은 요약이 없어도 새 길로 연다(B4). 다만 표지가 같은 판의 기기 길이면 요약을 받은 뒤에 올리는 길로 옮긴다 — 곧
+  // 옮기면 오프라인 재개가 아직 요약이 없는 계정 저장소를 열어 기기 길의 답이 보이지 않았다(5-3 전 고침 GE2 · 같은 판의 길은 확인된 쪽만
+  // 바꾼다 — 입구 다시 검수 -d A1). 판이 오른 표지와 이미 올리는 길인 표지는 지금처럼 곧 적는다.
+  // 미루기 전에 길 표를 읽기만 한다(claimPath의 ③과 같은 견줌 — ①은 적지 않는다). 더 새 판의 읽기가 있거나, 이 판의 다른 길을 이 읽기와
+  // 같은 때나 더 늦게 떠난 읽기가 적었으면 진다 — 미루면 길 표를 보지 않은 채 코치를 내줘, 다른 탭이 더 늦게 확인한 기기 길과 다른 길로
+  // 연습이 열렸다(j 검수 F1875 · F1863). 읽기를 모르는 판(표지로 연 미확인 판)은 이 판의 다른 길 읽기가 있으면 진다.
+  function pathLost(plan) {
+    if (!store) return false;
+    const last = pathReadOf(store, owner);
+    if (!last || !covers(last, plan.revision, readOf(plan) ?? 1)) return false;
+    return last.revision > plan.revision || last.path !== plan.path;
+  }
+  function wentBefore(made, plan, at) {
+    const mark = markOf(store, owner);
+    if (mark.revision !== plan.revision || mark.path === 'upload') return markWent(plan, at);
+    if (pathLost(plan)) {
+      if (!disposed && at === generation) retire('account');
+      return false;
+    }
+    const off = made.watch?.(() => {
+      try {
+        if (disposed || at !== generation || !made.summary().storage.base) return;
+      } catch {
+        return;
+      }
+      off?.();
+      markWent(plan, at);
+    });
+    return !disposed && at === generation;
+  }
   function markWent(plan, at) {
     if (disposed || at !== generation) return false;
-    const mark = markOf(store, owner);
-    if (!plan.went || mark.path !== 'upload' || mark.revision !== plan.revision) {
-      writeMark(store, owner, { went: true, path: 'upload', revision: plan.revision });
-      plan.went = true;
-    }
+    // 길 표지의 문(takePath) — 표지가 이미 이 판의 올리는 길이면 ①만 하고, 아니면 쓰는 차례(①~⑤)를 지난 읽기만 적는다. 거짓이면 그 문이
+    // 물렀다 — 면은 다시 읽어 정한다(P3).
+    if (!takePath(plan)) return false;
+    plan.went = true;
     // 같은 판의 다른 코치가 먼저 낮췄으면 다음 연습에서 다시 정한다(표지가 있어 곧 새 길).
     if (lowered === at && generation === at) {
       lowered = null;
       decided = null;
       reopen('lowered'); // 낮춘 판 되돌림 — 지금 판으로 남은 면이 다시 묻는다(§19-3 7)
     }
+    return true;
+  }
+
+  // 표의 값(entry)이 판 revision · 떠난 때 sent의 계정 읽기와 같거나 더 새 것인가. 더 새 판이면 떠난 때와 상관없이 새 것이고(view.newest
+  // 규칙 그대로), 같은 판이면 더 늦게 떠난 읽기가 새 것이다. 적힌 때가 지금보다 뒤면(기기 시계를 되돌림) 믿지 않는다(newerSwitch와 같다).
+  const covers = (entry, revision, sent) =>
+    !!entry && entry.sent <= now() && (entry.revision > revision || (entry.revision === revision && entry.sent >= sent));
+  // 이 판의 길을 정한 계정 읽기가 떠난 때 — 표지로 연 미확인 판은 모른다(null).
+  const readOf = plan => (Number.isSafeInteger(plan.read) && plan.read > 0 ? plan.read : null);
+  // ① 표에 이 읽기가 떠난 때를 적는다 — 적힌 값이 이 읽기보다 앞설 때만 적는다(믿지 않는 값은 없는 것과 같다). 표를 못 읽었거나 적을 차례에
+  // 못 적었으면 거짓이다.
+  function stampPath(plan, read) {
+    const last = pathReadOf(store, owner);
+    if (last === undefined) return false;
+    return covers(last, plan.revision, read) || writePathRead(store, owner, { revision: plan.revision, sent: read, path: plan.path });
+  }
+  // 같은 판의 길 표지를 적어도 되나 — 쓰는 차례(설계 주인 11-30 04시 반). ① 표에 이 읽기가 떠난 때를 적되 적힌 값보다 클 때만 적는다.
+  // ② 표를 다시 읽는다. ③ 표의 값이 이 읽기(판 · 떠난 때 · 길이 모두 같다)일 때만 참이다 — 부르는 쪽이 길 표지를 적는다. ④ 다르면 거짓이다 — 부르는 쪽이 표지를 두고
+  // 코치를 물러 다시 읽는다. 표지를 적은 뒤에는 ⑤(settlePath)가 표를 한 번 더 본다. localStorage에는 확인과 쓰기를 한 번에 하는 연산이
+  // 없어, 앞선 탭이 ①의 읽기와 쓰기 사이에 더 새 탭이 ⑤의 읽기까지 마치면 앞선 값이 표와 표지에 남는다(엇갈림 표는 설계 검토 기록 i 회차
+  // 절 — 다음 온라인 읽기가 바로잡는다). 표를 못 읽거나 못 쓰면 참이다 — 표 때문에 표지를 못 적어 새 길이 안 열리는 일이 없게. 읽기를
+  // 모르는 판(표지로 연 미확인 판)은 표에 적지 않고, 같은 판이나 더 새 판의 읽기가 적혀 있으면 거짓이다.
+  function claimPath(plan) {
+    if (!store) return true;
+    const read = readOf(plan);
+    if (read === null) return !covers(pathReadOf(store, owner), plan.revision, 1);
+    if (!stampPath(plan, read)) return true;
+    const now2 = pathReadOf(store, owner);
+    if (!now2) return true;
+    return now2.revision === plan.revision && now2.sent === read && now2.path === plan.path;
+  }
+  // 길 표지가 이미 이 판의 그 길이면 표지는 그대로다 — ①만 한다. 이 읽기가 더 새 것이면 표에 남겨, 더 앞선 읽기가 다른 길로 덮지 못하게.
+  function notePath(plan) {
+    const read = readOf(plan);
+    if (store && read !== null) stampPath(plan, read);
+  }
+  // ③ 쓰는 차례를 지난 읽기의 길 표지를 적고 ⑤ 표를 다시 본다 — 참이면 그대로, 거짓이면 표지를 되돌렸으니 부르는 쪽이 코치를 물러 다시 읽는다.
+  function markPath(plan) {
+    writeMark(store, owner, { went: true, path: plan.path, revision: plan.revision });
+    return settlePath(plan);
+  }
+  // ⑤ 표지를 적은 뒤 표를 다시 읽는다 — 두 방향이다(설계 주인 11-30 05시 50분 · 06시 10분).
+  // 표가 이 읽기보다 새것이면(더 새 판이거나 같은 판의 더 늦게 떠난 읽기 — 적힌 때가 지금보다 뒤면 믿지 않는다) 같은 판의 같은 길이 아닌 한
+  // 표지의 판과 길을 표의 것으로 되돌리고 거짓이다. ②와 ③ 사이에 더 새 읽기의 표지가 먼저 닿았으면 이 탭의 ③이 그것을 덮었다.
+  // 표가 이 읽기보다 앞선 것이거나 비었으면 이 읽기를 다시 적는다 — 표 먼저, 표지 다음, 한 번만. ③ 뒤에 앞선 읽기가 ①을 엇갈려 써 표와
+  // 표지를 앞선 값으로 바꿨으면 되살린다. 표가 이 읽기 그대로면(같은 판 · 같은 떠난 때 · 같은 길) 할 것이 없다. 표를 못 써도 표지는 적는다(전과 같이).
+  // 같은 판 · 같은 때 · 다른 길이면 같은 밀리초에 떠난 다른 읽기다 — 표가 이겨 표지를 표의 길로 두고 거짓이다(다시 적지 않는다).
+  // 되돌림과 다시 적기는 망 없이 그 자리에서 한다 — 오프라인이어도 표지가 맞는다. 두 탭이 함께 해도 같은 값을 적는다. 표지의 다른 칸은
+  // 표지를 처음 적을 때와 같다(writeMark — went, off는 그대로). 표지는 판을 내리지 않는다. 읽기를 모르는 판(표지로 연 미확인 판)은 같은
+  // 판의 읽기가 표에 있으면 그 읽기가 새것이고, 다시 적을 떠난 때가 없다. 표를 못 읽으면 참이다(전과 같이).
+  function settlePath(plan) {
+    if (!store) return true;
+    const last = pathReadOf(store, owner);
+    if (last === undefined) return true;
+    const read = readOf(plan);
+    if (covers(last, plan.revision, (read ?? 0) + 1)) {
+      if (last.revision === plan.revision && last.path === plan.path) return true;
+      writeMark(store, owner, { went: true, path: last.path, revision: last.revision });
+      return false;
+    }
+    if (read === null) return true;
+    if (last?.revision === plan.revision && last.sent === read) {
+      if (last.path === plan.path) return true;
+      // 같은 밀리초에 떠난 다른 읽기 — 무른 탭의 다시 읽기는 더 늦게 떠나 그 읽기가 정한다(i 검수 GF1816 · 설계 주인 11-30 08시 반).
+      writeMark(store, owner, { went: true, path: last.path, revision: last.revision });
+      return false;
+    }
+    writePathRead(store, owner, { revision: plan.revision, sent: read, path: plan.path });
+    writeMark(store, owner, { went: true, path: plan.path, revision: plan.revision });
+    return true;
+  }
+  // 길 표지의 문(뿌리 다 · 설계 주인 11-30 08시 반) — 확인 읽기의 문, markWent, planNow가 부른다(시험이 센다). 표지가 이미 이 판의 이
+  // 길이면 ①만 한다. 아니면 쓰는 차례(①~⑤)를 지난 읽기만 표지를 적는다. 참이면 그 판과 read를 기억한다 — 확인 읽기가 read를 올린 판만 다시
+  // 밟는다. 거짓이면 무른다(retire('account')) — 부르는 쪽은 다시 정한다.
+  function takePath(plan) {
+    const mark = markOf(store, owner);
+    if (mark.path === plan.path && mark.revision === plan.revision) notePath(plan);
+    else if (!(claimPath(plan) && markPath(plan))) {
+      retire('account');
+      return false;
+    }
+    stamped.set(plan, readOf(plan));
     return true;
   }
 
@@ -1425,6 +2178,7 @@ export function createAtlasNext({
       if (name) stores.set(made, name);
       if (seen) openedWith.set(made, seen);
       plans.set(made, plan);
+      openedAt.set(made, at);
       if (plan.path === 'upload' && !(await confirmed(made, plan, at))) {
         made.dispose();
         return null;
@@ -1458,14 +2212,27 @@ export function createAtlasNext({
           made.dispose(); // 여는 사이에 판을 다시 정했다 — 앞 판의 코치는 돌려주지 않는다
           return null;
         }
-        if (!made && coaches.get(key) === opening) coaches.delete(key); // 못 열었으면 다음에 다시
+        // 못 열었으면 다음에 다시
+        if (!made && coaches.get(key) === opening) {
+          coaches.delete(key);
+          coachPlans.delete(key);
+        }
         return made;
       });
       coaches.set(key, opening);
+      coachPlans.set(key, plan);
     }
     // 준비되는 사이에 닫혔으면 돌려주지 않는다 — 그 코치는 dispose()가 닫는다(떠난 화면의 코치 · 호스트가 남지 않게). 받는 사이에 판을 다시
-    // 정했으면(앞 세대 — 이미 연 코치를 다시 쓰는 길도) 그 코치는 retire가 닫으니 돌려주지 않는다(합친 끝 판 GC2 · C1 · C2).
-    return coaches.get(key).then(made => (disposed || at !== generation ? null : made));
+    // 정했으면(앞 세대 — 이미 연 코치를 다시 쓰는 길도) 그 코치는 retire가 닫으니 돌려주지 않는다(합친 끝 판 GC2 · C1 · C2). 끝 그물을 한 번
+    // 더 본다 — 코치를 여는 사이 다른 탭이 본 판을 올렸거나 비웠거나 스위치 표를 껐으면 그 까닭으로 무르고 null이다(같은 종류 훑기 넷째
+    // 물음 · 설계 주인 11-30 18시 (가)). 검사와 돌려주기 사이에 기다림을 두지 않는다.
+    return coaches.get(key).then(made => {
+      if (disposed || at !== generation) return null;
+      const why = made ? staleWhy(plan) : null;
+      if (!why) return made;
+      retire(why);
+      return null;
+    });
   }
   // 면(짧은 연습 · 생활)의 계정 코치 — 판을 정해 그 판의 코치를 연다. 여는 사이에 판을 다시 정했으면(그 판의 코치는 닫혔다 — 여는 길 자신이
   // 첫 받기에서 다시 정한 것 포함) 한 번만 다시 정한다(되풀이하면 세대가 이어 바뀌는 동안 끝나지 않는다). 견줄 세대는 planNow가 마지막으로
@@ -1473,23 +2240,66 @@ export function createAtlasNext({
   // 지금 판으로 가는 것도 계기에 센다(PATH_CHANGING — 4-8에서 얼마나 밟는지 본다, 합친 끝 판 넘친 #24).
   async function faceCoach(banks, gameId, since) {
     for (let tries = 0; tries < 2; tries += 1) {
-      const now = await planNow();
-      if (disposed) return null;
-      if (!now) note('load', { ok: false, code: 'PATH_CHANGING' });
-      if (!now || now.plan.path === 'old') return answered(null, since);
-      const made = await coachFor(now.plan, banks, gameId, now.at);
-      if (disposed) return null;
-      if (now.at === generation) return answered(made, since);
+      try {
+        const now = await hold(planNow());
+        if (!now) note('load', { ok: false, code: 'PATH_CHANGING' });
+        if (!now || now.plan.path === 'old') return answered(null, since);
+        return answered(await hold(coachFor(now.plan, banks, gameId, now.at), now.at), since);
+      } catch (error) {
+        // 닫힌 입구는 null, 여는 사이 판을 다시 정했으면 한 번 더 정한다(기다림 감싸개 — 설계 검토 F8).
+        if (error === CLOSED) return null;
+        if (error !== MOVED) throw error;
+      }
     }
     note('load', { ok: false, code: 'PATH_CHANGING' });
     return answered(null, since);
   }
 
+  // 길 표지의 문을 지난 판과 그때의 read(takePath가 적는다). 기기 길은 끝 그물을 지난 판을 처음 한 번 적고(여덟째 검수 E1 · GC1), 확인 읽기가
+  // read를 올리면 다시 밟는다(j 설계 검토 A3). 표지로 연 미확인 판은 그 표지가 이 판의 것이라 null로 넣는다 — 확인되면 밟는다(뿌리 다).
+  const stamped = new WeakMap();
+  // 끝 그물(설계 검토 F1) — 이 판의 코치를 내주면 안 되는 까닭('account' · 'switch' · 'cleared')을 돌려주고, 없으면 null이다. 읽기만 하고
+  // 쓰지 않는다. 부르는 자리는 셋이다 — planNow의 그물, coachFor가 코치를 돌려주는 끝(새로 연 코치와 다시 쓰는 코치가 함께 지난다), 서버
+  // 비우기를 보내는 문(clearDoor — l 검수 GK4 · 설계 주인 12-01 12시 40분). 다른
+  // 탭이 올린 본 판 · 비운 판 · 스위치 표는 이 문서의 문을 지나지 않아 세대를 바꾸지 않는다. 그래서 그물 뒤 코치를 여는 기다림(준비 · 첫
+  // 받기) 사이에 바뀐 것은 끝에서 다시 본다(같은 종류 훑기 넷째 물음 · 설계 주인 11-30 18시 (가)). 검사를 자리마다 다시 적지 않고(부르는 수는
+  // 시험이 센다), 부르는 쪽은 검사와 돌려주기 사이에 기다림을 두지 않는다.
+  function staleWhy(plan) {
+    if (!account) return null;
+    // 표지로 연 판(미확인)은 기다리는 사이 이 문서가 그 판 · 길의 닫힘을 읽었으면 내주지 않는다(계획 §6 「닫힘을 읽은 기억도 문서 안
+    // 값이다」). 울타리는 표지로 열 때(keptPath)만 보아, 앞 세대의 확인 읽기가 늦게 넣은 울타리를 그물이 지나쳤다(같은 종류 훑기 넷째 ①).
+    if (plan.unread === true && view.fenced(plan.path, plan.revision)) return 'account';
+    if (!NEXT_PATHS.has(plan.path)) return null;
+    // 무를 일(거절 · 더 새 판 · 스위치 꺼짐)은 문이 이미 밀었다. 여기서는 문이 밀 때 무를 것이 없던 차례만 거른다: 거절보다 먼저 떠난
+    // 읽기로 정한 판, 기다리는 사이 본 더 새 판보다 앞선 판, 판 정하기가 꺼짐 표지를 본 뒤에 온 스위치 꺼짐(문이 표지를 적었지만 무를 것이
+    // 없었다 — 5-3 ② 일곱째 검수 D1). 꺼짐은 보기의 답이 아니라 스위치 표로 읽는다 — 표에 답이 없을 때만 꺼짐 표지다(switchedOff). 다른
+    // 탭이 켜짐 답으로 표를 고쳤으면 이 문서가 앞서 받은 꺼짐 답으로 막지 않고, 늦게 닿은 앞선 꺼짐의 표지 쓰기가 새 켜짐 뒤에 남아도 막지
+    // 않는다(i 검수 GF1550 · 설계 주인 11-30 08시 반).
+    const off = switchedOff();
+    // 고른 판은 다른 탭이 그사이 본 판(디스크 seen)도 다시 본다 — 판을 고를 때 본 seen보다 뒤에 오른 것이다. 탭 A가 표지의 판 1을 고른 뒤
+    // 탭 B가 판 2를 읽어 seen을 올렸는데 A가 판 1 코치를 내줘 그 답이 판 2에 보이지 않았다(5-3 ② 여덟째 검수 GE3). 확인한 판도 같다 — 판
+    // 견줌을 기다리는 사이 다른 탭이 더 새 판을 읽었으면 앞선 판의 코치를 내주지 않는다(j 검수 J648). 리허설 서버를 다시 깔아 판이 내려간
+    // 기기는 계획 §6의 한계다(본 판도 그 표에 든다).
+    if (view.refused() || off || plan.revision < view.newest() || plan.revision < seenOf(store, owner)) return off ? 'switch' : 'account';
+    // 이 기기가 이미 따라 한 비우기(settled)보다 앞선 판이면 이 판의 코치를 내주지 않고 다시 정한다. 늦게 온 계정 읽기(입구 다시 검수 GA2 ·
+    // GB3), 판 견줌을 기다리는 사이 다른 탭이 따라 한 비우기, 이 세대의 판 견줌을 다시 쓰는 열기(-b GA5 · GA8)가 앞 판 코치를 열었다.
+    // 「새 길 간 적 있음」은 쓰지 않는다 — 늦게 온 판의 길로 쓰면 그사이 기기 길로 비운 판의 길을 덮었다(-b GA1). 표지는 몫을 마친 쪽이
+    // 이미 그 판으로 적었고, 계정을 못 읽은 채 연 판은 그 표지의 판이라 여기 걸리지 않는다.
+    if (plan.revision < clearedOf(store, owner).settled) return 'cleared';
+    // 길 표 — 같은 기기의 탭들이 함께 쓰는 표다. 이 판보다 더 새 판의 읽기나 이 판의 다른 길을 더 늦게 확인한 읽기가 적혔으면 내주지 않는다.
+    // 모든 새 길 판에 건다 — 코치를 준비하는 사이 다른 탭이 같은 판의 올리는 길을 더 늦게 확인해도 기기 길 코치를 내줘 그 연습의 답이 서버에
+    // 오르지 않았다(설계 주인 11-30 21시 20분). 읽기만 하고 적지 않는다 — 쓰는 차례(①~⑤)는 길 표지의 문이 맡는다.
+    if (pathLost(plan)) return 'account';
+    return null;
+  }
   // 지금 세대의 판(계정) → { plan, at } · 못 정하면 null(이번은 지금 판). 기다리는 사이(계정 읽기 · 엔진 받기) 판을 다시 정했으면 앞 판을
   // 버리고 다시 정한다 — 늦게 온 판 1에 판 2의 세대를 붙여 판 1 나르개로 연습을 열던 것(끝 판 둘째 C). 다시 읽어 볼 판(기기 길 · 표지로
   // 연 미확인 판 · 알림 뒤 못 읽은 판)은 한 번 읽어, 그대로면 그 판이고 달라졌으면 다시 정한다.
   async function planNow() {
-    let looked = false;
+    // 다시 보기를 한 세대. 다시 보기는 판을 내주는 걸음이다 — 세대마다 한 번, 누가 정했든 본다(설계 주인 12-01 12시 40분). 이 부름이 방금 읽어
+    // 정한 새 세대의 판을 건너뛰면, 그 읽기가 앞서 떠나 늦게 와 열린 쓰기 문을 못 본 기기 길 판을 그대로 내줬다(l 검수 K1 · GK2 · GP1).
+    // 부름마다 한 번이면 바뀐 세대의 캐시된 미확인 · 기기 길 판에서 건너뛰었다(k 검수 M planNow).
+    let lookedAt = null;
     for (let tries = 0; tries < 3 && !disposed; tries += 1) {
       const at = generation;
       const plan = await decide();
@@ -1497,9 +2307,10 @@ export function createAtlasNext({
       if (at !== generation) continue;
       // 이번에 읽은 계정 줄 — 판 견줌이 마지막 비우기를 물을 때 쓴다(줄을 또 읽지 않게). 올리는 길은 판을 정한 줄이다.
       let seen = plan.line ?? plan.seen ?? null;
-      if (!looked && (plan.unread || plan.path === 'device' || unsure === at)) {
-        looked = true;
-        const fresh = await lookAgain(plan, line => {
+      if (lookedAt !== at && (plan.unread || plan.path === 'device' || view.unsure() === at)) {
+        lookedAt = at;
+        const asked = view.depart(); // 다시 보기 읽기가 떠나기 바로 앞의 문서 안 차례 — 그 뒤에 선 「못 읽음」은 지우지 않는다(같은 종류 훑기 넷째 ② · 6-4)
+        const fresh = await lookAgain(plan, at, line => {
           seen = line;
         });
         if (disposed) return null;
@@ -1508,46 +2319,61 @@ export function createAtlasNext({
           retire('account');
           continue;
         }
-        if (fresh === true && unsure === at) unsure = null;
+        if (fresh === true) view.clearUnsure(at, asked);
       }
       // 판 견줌과 남은 걸음을 새 판의 코치를 열기 전에 맞춘다(4-5 §22-4 — 본인 값을 옮기기 전에 새 판이 그 열쇠에 쓰지 않게).
       await settleClearing(plan, at, seen);
       if (disposed) return null;
       if (at !== generation) continue;
-      // 이 기기가 이미 따라 한 비우기(settled)보다 앞선 판이면 이 판의 코치를 열지 않고 다시 정한다. 늦게 온 계정 읽기(입구 다시 검수 GA2 ·
-      // GB3), 판 견줌을 기다리는 사이 다른 탭이 따라 한 비우기, 이 세대의 판 견줌을 다시 쓰는 열기(-b GA5 · GA8)가 앞 판 코치를 열었다.
-      // 「새 길 간 적 있음」은 쓰지 않는다 — 늦게 온 판의 길로 쓰면 그사이 기기 길로 비운 판의 길을 덮었다(-b GA1). 표지는 몫을 마친 쪽이
-      // 이미 그 판으로 적었고, 계정을 못 읽은 채 연 판은 그 표지의 판이라 여기 걸리지 않는다.
-      if (account && NEXT_PATHS.has(plan.path) && plan.revision < clearedOf(store, owner).settled) {
-        retire('cleared');
+      // 그물(설계 검토 F1) — 무를 까닭은 끝 그물(staleWhy)이 읽기만 하고 돌려준다. 검사 → 표지 쓰기 → 돌려주기 사이에 기다림을 두지 않는다
+      // — 기다리면 그 사이에 온 답을 이 검사가 놓친다(맨 await 수는 시험이 센다). 그 뒤 코치를 여는 기다림은 coachFor의 끝이 같은 함수로 다시
+      // 본다(같은 종류 훑기 넷째 물음).
+      // 판을 내줄 때마다 이 문서가 본 가장 새 판으로 본 판(seen)을 다시 올린다 — 다른 탭의 앞선 쓰기가 seen을 덮어 내렸어도 살아 있는 탭이
+      // 되살린다. 남는 창은 계획 §6 한계 잣대 15다(i 검수 GF438 · 설계 주인 11-30 08시 반).
+      raiseSeen(store, owner, view.newest());
+      const why = staleWhy(plan);
+      if (why) {
+        retire(why);
         continue;
       }
       // 새 길에 간 적 있는 계정의 올리는 길은 방금 읽은 이 판으로 「새 길 간 적 있음」을 옮긴다 — 다시 정한 판의 첫 받기 전에 문서를 닫아도
       // 다음 오프라인 시작이 비운 판을 열지 않게(GC3). 판 견줌이 앞선 판의 길로 적던 자리를 걷고 여기로 옮겼다(입구 다시 검수 -c GA4).
-      // 기기 길은 판 정하기가 이미 적었다. 더 새 판으로만 옮긴다 — 같은 판의 길은 첫 받기가 확인한 뒤에 바꾼다(advanceMark — -d A1).
+      // 더 새 판으로만 옮긴다 — 같은 판의 길은 첫 받기가 확인한 뒤에 바꾼다(advanceMark — -d A1).
       if (account && plan.path === 'upload' && plan.went && !plan.unread) advanceMark(store, owner, 'upload', plan.revision);
+      // 길 표지의 문(takePath) — 기기 길은 스위치를 물어 정한 판을 이 그물을 지난 뒤 적고(5-3 ② 여덟째 검수 E1 · GC1 — 판 정하기에서 적으면
+      // 물린 판도 적혔다), 그 뒤로는 다시 보기가 read를 올릴 때마다 다시 밟는다. 올리는 길은 이미 표지를 적은 판만이다 — 요약 전 판의 표지는
+      // 첫 받기 · 요약이 확인한 뒤에 바꾼다(GE2). 거짓이면 그 문이 물렀다 — 다시 읽어 정한다(P3 · j 설계 검토 A3).
+      const last = stamped.get(plan);
+      const due = plan.path === 'device' || (plan.path === 'upload' && stamped.has(plan));
+      if (account && !plan.unread && due && last !== readOf(plan) && !takePath(plan)) continue;
       return { plan, at };
     }
     return null;
   }
-  // 계정을 다시 읽어 이 판이 그대로인가 — true(그대로 · 미확인 올리는 길이면 줄을 채워 푼다) · false(달라졌다 — 다시 정한다) · null(못
-  // 읽었다 — 그대로 간다, 기기 길은 기기가 원천이다). 기기 길은 서버와 오가지 않아 판 · 동의가 바뀐 것을 알 길이 없어 열 때마다 읽는다(운영은
-  // 게임 열기처럼 verify 한 번). 표지로 연 기기 길은 스위치를 묻지 못했다 — 읽히면 처음부터 다시 정한다.
-  async function lookAgain(plan, seen = () => {}) {
+  // 계정을 다시 읽어 이 판이 그대로인가 — true(그대로 · 미확인 올리는 길이면 줄을 채워 푼다) · false(달라졌다 — 다시 정한다) · null(일시
+  // 실패로 못 읽었다 — 그대로 간다, 기기 길은 기기가 원천이다). 기기 길은 서버와 오가지 않아 판 · 동의가 바뀐 것을 알 길이 없어 열 때마다 읽는다(운영은
+  // 게임 열기처럼 verify 한 번). 표지로 연 기기 길은 스위치를 묻지 못했다 — 읽히면 처음부터 다시 정한다. 그대로인 기기 길은 스위치를 뒤에서
+  // 다시 묻는다(askAgain — 여섯째 검수 GC4).
+  async function lookAgain(plan, at, seen = () => {}) {
+    const sent = now(); // 확인하는 읽기가 떠난 때
     let line;
     try {
       line = await readLine();
     } catch {
+      // 거절이면 문(readLine)이 이 판을 이미 물렀다 — 세대가 바뀌어 planNow가 다시 정한다(5-3 ② 셋째 검수 B1 · 다섯째 GA1 · B1). 일시 실패는
+      // 그대로 간다(기기 길은 기기가 원천이다).
       return null;
     }
-    seen(line);
-    if (plan.path === 'device') {
-      const learning = line?.learning;
-      return !plan.unread && learning?.revision === plan.revision && !(learning?.enabled === true && line?.learningSync === true);
+    if (!NEXT_PATHS.has(plan.path)) {
+      seen(line);
+      return true;
     }
-    if (plan.path !== 'upload') return true;
-    if (!sameUpload(plan, line)) return false;
-    if (plan.unread) adopt(plan, line);
+    // 확인 읽기의 문 — 길 표지의 문은 planNow 끝 그물 뒤에서 밟는다(later). 그대로인 기기 길은 스위치를 뒤에서 다시 묻는다(askAgain). 꼴이 틀린
+    // 줄(null)은 확인하지 못한 읽기다 — 일시 실패처럼 그대로 가고(무르지 않는다), 판 견줌에 그 줄을 넘기지 않는다(l 검수 P1 · GK3 · GP3).
+    const confirmed = confirmRead(plan, line, at, sent, { later: true });
+    if (confirmed !== true) return confirmed;
+    seen(line);
+    if (plan.path === 'device') askAgain(line, plan.revision, at);
     return true;
   }
 
@@ -1572,24 +2398,48 @@ export function createAtlasNext({
   // 같은 계정의 마지막 비우기(서버 — trail 길의 읽기). 받은 계정 줄(given)이 있으면 그 줄로 묻는다 — 마지막 비우기 읽기는 따로 서버에 가므로
   // 줄을 또 읽지 않는다. { revision, at, offset, slack, current } · undefined(못 읽음 · 읽기가 없는 줄 · 꼴이 틀림). revision은 마지막 비우기가 올린 판이다(비운 적이 없으면 0). current는 읽은 때의 계정 판이다(답에 없으면 null — 판 견줌의 asked).
   // at은 서버 시각(밀리초), offset은 답의 serverTime으로 잰 기기 시계의 어긋남(서버 − 기기 — 답에 시각이 없으면 null), slack은 그 어긋남을
-  // 잰 읽기의 오간 시간 절반에 여유를 더한 것이다(clearedBefore).
-  async function lastClearOf(given = null) {
+  // 잰 읽기의 오간 시간 절반에 여유를 더한 것이다(clearedBefore). transient는 마지막 비우기 읽기가 일시 실패(망 오류 · 다시 해 볼 실패)로
+  // 끝났을 때 부른다 — 판 견줌이 그 자리를 다시 건다(settleClearing). 거절은 문을 지났고, 읽기가 없는 줄 · 꼴이 틀린 답은 다시 물어도 같아
+  // 부르지 않는다. 판 견줌은 받은 줄로 묻는다(계정 읽기 갈래는 비우기 흐름만 쓴다).
+  async function lastClearOf(given = null, transient = null) {
+    let line;
     try {
-      const line = given ?? (await readLine());
-      if (typeof line?.lastClear !== 'function') return undefined;
-      const sent = Date.now();
-      const read = await line.lastClear();
+      line = given ?? (await readLine());
+    } catch {
+      return undefined; // 계정 읽기의 거절은 readLine이 이미 문을 지났다
+    }
+    if (typeof line?.lastClear !== 'function') return undefined;
+    const sent = Date.now();
+    let read;
+    try {
+      read = await line.lastClear();
+    } catch (error) {
+      if (!refusal(error)) {
+        transient?.();
+        return undefined;
+      }
+      // 마지막 비우기 읽기의 거절(인증 실패 · 주인 바뀜 · 그 밖의 거절)도 보기의 문을 지난다. 받은 줄(given)로 물으면 readLine을 거치지
+      // 않아, 그 사이 로그아웃 · 계정 전환의 거절이 서지 않고 그 계정의 새 길 코치를 열었다(5-3 ② 일곱째 검수 D2).
+      heardRefusal();
+      return undefined;
+    }
+    try {
       const back = Date.now();
       const last = read?.lastClear;
       if (last !== null && !(Number.isSafeInteger(last?.revision) && last.revision > 0)) return undefined;
       const server = msOf(read.serverTime);
-      return {
+      const result = {
         revision: last?.revision ?? 0,
         at: last ? msOf(last.at) : null,
         offset: server == null ? null : server - (sent + back) / 2,
         slack: (back - sent) / 2 + CLOCK_SLACK_MS,
         current: Number.isSafeInteger(read?.revision) && read.revision > 0 ? read.revision : null,
       };
+      // 판 알림(보기의 문 — 설계 검토 F2 · 5-3 ② 여섯째 검수 GC3): 마지막 비우기의 판과 읽은 때의 지금 판 가운데 큰 쪽으로 가장 새 판을
+      // 올린다. 비운 이력이 없어도(lastClear null) 지금 판이 고른 판보다 뒤면 그 판을 곧바로 무른다 — 거기 남긴 답은 새 판에서 읽히지
+      // 않았다. 고른 판이 비운 뒤의 판보다 앞서면 까닭은 비우기다.
+      heardNotice({ revision: Math.max(result.revision, result.current ?? 0) }, behind(result.revision) ? 'cleared' : 'account');
+      return result;
     } catch {
       return undefined;
     }
@@ -1599,8 +2449,9 @@ export function createAtlasNext({
   const clearedBefore = (last, at) =>
     Number.isFinite(last?.at) && Number.isFinite(last?.offset) && last.at + last.slack < at + last.offset;
   // 비운 뒤 이 기기의 몫(22-4 올리는 계정 2 · 3 — 성공 길과 판 견줌): 본인 값을 새 판 구역으로 옮기고(값이 남은 가장 가까운 앞 판 구역에서),
-  // 앞 판을 쓸고, 30일째 문장의 답을 지운다. 쓸기 직전에 지금 판을 다시 읽어 그보다 앞선 판만 쓴다(GA2 — 못 읽으면 서버가 준 판). 앞 판에서
-  // 못 지운 열쇠가 있으면 거짓이다(GC6).
+  // 앞 판을 쓸고, 30일째 문장의 답을 지운다. 쓸기 직전에 지금 판을 다시 읽어 그보다 앞선 판만 쓴다(4-5 설계 검수 GA2 — 늦게 도는 탭이 다른
+  // 탭의 새 판 기록을 지우지 않게, 못 읽으면 서버가 준 판). 그 읽기도 보기의 문(readLine)을 지난다 — 거절이면 곧바로 무른다(5-3 ② 여섯째 검수
+  // C1 · GC1 — 이 읽기의 거절을 판 정하기가 보지 않아 거절된 계정의 코치를 그대로 주었다). 앞 판에서 못 지운 열쇠가 있으면 거짓이다(GC6).
   async function settleDevice(path, revision) {
     // 본인 값은 두 구역(계정 id · local:) 모두 옮긴다 — 판 견줌이 고른 길과 비운 뒤에 열 길이 다를 수 있다(입구 다시 검수 GB4).
     let moved = true;
@@ -1615,16 +2466,23 @@ export function createAtlasNext({
     clearMonthAnswer(store, owner, { before: revision });
     return { swept: swept !== false, moved };
   }
-  // 판 견줌과 남은 걸음(22-4 「실패와 다시 누르기」) — 판을 다시 정할 때(planNow) 새 판의 코치를 열기 전에. 세대마다 한 번만 돈다(면 여럿이
-  // 함께 물어도). 못 읽으면 수를 올리지 않아 다음 다시 정하기가 또 묻는다. 판 정하기가 기다리는 것은 이 기기의 몫(본인 값 옮기기 · 앞 판
+  // 판 견줌과 남은 걸음(22-4 「실패와 다시 누르기」) — 판을 다시 정할 때(planNow) 새 판의 코치를 열기 전에. 세대마다 한 번 돈다(면 여럿이
+  // 함께 물어도). 못 읽으면 수를 올리지 않는다 — 못 읽은 것이 굳지 않게 일시 실패로 끝난 자리는 면이 다시 부를 때 다시 걸고, 다음 다시
+  // 정하기도 또 묻는다. 판 정하기가 기다리는 것은 이 기기의 몫(본인 값 옮기기 · 앞 판
   // 쓸기)뿐이다 — 손님 저장소의 남은 걸음(넷째 걸음 · 4b)은 계정의 새 판 코치가 보는 값을 바꾸지 않아 뒤에서 하고(slot.guest), 옛 쓰기 임대도
   // 기다리지 않는다(4-5 대체 설계 검토 F7 · 설계 주인 11-18). 로그아웃한 기기의 손님 입구는 남은 걸음 표지가 있는 계정의 걸음을 마저 한다.
   let settling = null;
   function settleClearing(plan, at, line = null) {
     if (!store || !(account ? NEXT_PATHS.has(plan.path) : plan.path === 'guest')) return null;
-    if (settling?.at !== at) {
+    // 같은 세대라도 표지로 연(미확인) 판의 자리는 그 판이 확인되면 다시 연다 — 미확인 판은 마지막 비우기를 묻지 않아, 확인된 뒤에도 그 자리를 다시
+    // 쓰면 이 문서에서 앞 판 쓸기와 본인 값 옮기기가 빠졌다(5-3 ② 여덟째 검수 GE4).
+    // 마지막 비우기를 일시 실패로 못 읽고 끝난 자리(retry)도 면이 다시 부를 때 다시 연다 — 그 세대 내내 다시 쓰면 첫 읽기가 망 오류였던 문서에서
+    // 앞 판 쓸기와 본인 값 옮기기가 빠졌다(GE4와 같은 종류 — 아홉째 검수 준비의 같은 종류 훑기 · 설계 주인 11-30). retry는 그 읽기가 실패로
+    // 끝난 뒤에만 서므로 걸린 읽기 중에는 새로 걸지 않는다(그 자리를 함께 기다린다). 거절로 끝난 자리는 다시 걸지 않고(문이 이미 물렀다), 입구가
+    // 스스로 다시 부르지 않는다. 다시 건 자리가 옮기는 본인 값은 새 판 구역에 이미 쓴 값을 덮지 않는다(moveOwn).
+    if (settling?.at !== at || (settling.unread && !plan.unread) || settling.retry) {
       // 자리를 먼저 적는다 — 손님 걸음이 여는 손님 코치(coachFor)가 같은 세대의 맞추기를 다시 부르면 이 자리를 본다.
-      const slot = { at, guest: null, done: null };
+      const slot = { at, unread: plan.unread === true, retry: false, guest: null, done: null };
       settling = slot;
       slot.done = settleOnce(plan, at, slot, line).catch(() => {});
     }
@@ -1664,29 +2522,24 @@ export function createAtlasNext({
         .filter(([, mark]) => mark);
       if (!marks.length) return;
       slot.guest = (async () => {
-        for (const [whose, mark] of marks) {
-          if (disposed || at !== generation) return;
-          await guestSteps(plan, at, whose, mark).catch(() => {});
-        }
-      })();
+        for (const [whose, mark] of marks) await hold(guestSteps(plan, at, whose, mark).catch(() => {}), at);
+      })().catch(() => {});
       return;
     }
     // 판 견줌 — 계정 판이 마지막으로 물은 판(asked)보다 올랐을 때만 마지막 비우기를 읽는다(계정을 못 읽은 채 연 판은 묻지 않는다). 비우기는
     // 늘 판을 올리므로, 판이 그대로면 그사이 비우기도 없다.
     if (!plan.unread && plan.revision > clearedOf(store, owner).asked) {
-      const last = await lastClearOf(line);
-      if (disposed || at !== generation) return;
-      if (last !== undefined) {
-        await followClear(plan.path, last, plan.revision);
-        if (disposed || at !== generation) return;
-        // 고른 판이 비운 뒤의 판보다 앞서면 그 판의 코치를 열지 않고 판을 다시 정한다 — 판을 정한 뒤에 끝난 비우기를 여기서 알았다(GC3).
-        // 「새 길 간 적 있음」은 적지 않는다 — 앞선 판의 길은 비운 뒤의 판의 길이 아닐 수 있다(동의를 바꿔 오른 판). 다시 정한 판이 적는다
-        // (입구 다시 검수 -c GA4).
-        if (plan.revision < last.revision) {
-          retire('cleared');
-          return;
-        }
-      }
+      // 마지막 비우기의 답은 문(lastClearOf)이 보기에 넣는다 — 고른 판이 비운 뒤의 판보다 앞서면 보기가 그 판을 이미 물렀다(4-5 끝 판 GC3).
+      // 「새 길 간 적 있음」은 적지 않는다 — 앞선 판의 길은 비운 뒤의 판의 길이 아닐 수 있다(동의를 바꿔 오른 판). 다시 정한 판이 적는다
+      // (입구 다시 검수 -c GA4). 이 기기의 몫(본인 값 옮기기 · 앞 판 쓸기)은 판의 세대와 무관하다(다시 해도 같다) — 물렀어도 마치고, 마친
+      // 뒤에 세대를 본다.
+      // 일시 실패로 못 읽었으면 이 자리에 적는다 — 면이 다시 부르면 settleClearing이 다시 건다.
+      const last = await hold(
+        lastClearOf(line, () => {
+          slot.retry = true;
+        }),
+      );
+      await hold(last === undefined ? null : followClear(plan.path, last, plan.revision), at);
     }
     // 손님 저장소의 남은 걸음 — 비운 뒤의 판을 받은 판의 코치로 뒤에서 한다. 고른 판이 그 판보다 앞서면 다시 정한다(GC3). 「새 길 간 적
     // 있음」은 적지 않는다 — 다른 탭이 기기 길로 비운 판 3의 표지를 늦게 온 판 1의 올리는 길로 덮었다(입구 다시 검수 -c GA4).
@@ -1766,39 +2619,59 @@ export function createAtlasNext({
     retire('cleared');
     return { ok: true, path: 'guest', partial };
   }
+  // 서버 비우기를 보내는 문(설계 주인 12-01 12시 40분 — l 검수 GK1 · GQ1). 두 길 모두 엔진 reset이 받는 clear가 이 문이다 — 올리는
+  // 길은 reset이 새 길의 대기열을 올린 뒤에 부른다. 나르개를 마련한 뒤(carrier — 표지로 연 올리는 길은 계정 확인 읽기) 닫힘 · 세대 · 끝 그물을
+  // 차례로 읽고, 기다림 없이 곧바로 요청을 보낸다. 검사를 reset 앞에 두면 대기열을 올리는 사이 다른 탭이 같은 판의 다른 길을 확인한 것을 지나
+  // 비웠다. 막으면 보내지 않고 막은 까닭을 gate.blocked에 남긴 채 던진다 — 서버에 닿지 않은 것이 분명하다. 무르기와 끝맺음은 reset이 돌아온
+  // 뒤 부르는 쪽(clearAccount)이 한다 — 비우는 중인 코치를 그 reset 안에서 닫지 않게.
+  async function clearDoor(gate, plan, at, carrier) {
+    const to = await carrier();
+    if (typeof to?.clear !== 'function') throw Object.assign(new Error('NO_CLEAR'), { code: 'NO_CLEAR' });
+    gate.blocked = disposed ? 'disposed' : at !== generation ? 'generation' : staleWhy(plan);
+    if (gate.blocked) throw Object.assign(new Error('PLAN_CHANGED'), { code: 'PLAN_CHANGED' });
+    return to.clear();
+  }
+  // 그 판의 나르개 — 표지로 연 올리는 길은 계정 확인 읽기를 지난 나르개다(readyOf). 확인하지 못하면 그 실패로 던진다.
+  const readyTransport = plan => {
+    const ready = readyOf.get(plan.transport);
+    return ready ? ready() : plan.transport;
+  };
   // 계정(22-4 올리는 계정 · 기기 길 계정 — 길 하나). 옛 엔진의 올리기 대기열을 먼저 올리고 판의 코치로 비운다.
   async function clearAccount({ allowSkipped = 0 } = {}) {
-    const now = await planNow();
+    const picked = await planNow();
     if (disposed) return stopped('account');
-    if (!now) return { ok: false, path: 'account', code: 'PATH_CHANGING', known: true };
-    const { plan, at } = now;
+    if (!picked) return { ok: false, path: 'account', code: 'PATH_CHANGING', known: true };
+    const { plan, at } = picked;
     if (plan.path === 'old') return { ok: false, path: 'old', code: 'NOT_NEXT', known: true };
     const path = plan.path;
-    // 기기 길의 서버 비우기는 입구가 준다 — 계정을 다시 읽어 그 판의 나르개로 비운다(판이 바뀌었으면 다시 정한다). 올리는 길은 판을 정한
-    // 줄이다 — 실패 뒤 마지막 비우기를 이 줄로 묻는다.
-    let clear = null;
+    // 올리는 길은 판을 정한 줄이다 — 실패 뒤 마지막 비우기를 이 줄로 묻는다.
     let line = plan.line ?? null;
+    const made = await coachFor(plan, MOVE_BANKS, 'world-practice', at);
+    if (disposed) return stopped(path);
+    if (!made) return { ok: false, path, code: 'OPEN_FAILED', known: true };
+    // 기기 길의 서버 비우기는 입구가 준다 — 코치 준비를 기다린 뒤 계정을 다시 읽어 그 판의 나르개로 비운다(판이 바뀌었으면 다시 정한다).
+    // 읽기를 준비 앞에 두면 준비를 기다리는 사이 열린 같은 판의 올리는 길을 보지 못하고 잡아 둔 기기 길 비우기로 서버를 비웠다 — 읽은 뒤
+    // 서버 비우기까지 기다림을 두지 않는다(j 검수 J980 · 같은 종류 훑기 셋째 (마)).
+    let to = null; // 기기 길 — 확인 읽기를 지난 줄의 나르개
     if (path === 'device') {
+      const sent = now(); // 확인하는 읽기가 떠나기 바로 앞 — 확인 읽기의 문이 이 때로 길 표지의 문을 밟는다
       try {
         line = await readLine();
       } catch (error) {
         return { ok: false, path, step: 'clear', code: failCode(error), known: true };
       }
       if (disposed) return stopped(path);
-      const to =
-        line?.learning?.revision === plan.revision && typeof line.transport === 'function'
-          ? line.transport(plan.revision)
-          : null;
-      if (!to) {
-        if (at === generation) retire('account');
-        return { ok: false, path, step: 'clear', code: 'PLAN_CHANGED', known: true };
-      }
-      if (typeof to.clear !== 'function') return { ok: false, path, step: 'clear', code: 'NO_CLEAR', known: true };
-      clear = () => to.clear();
+      if (at !== generation) return { ok: false, path, step: 'clear', code: 'PLAN_CHANGED', known: true };
+      // 확인 읽기의 문 — 같은 판인가 · 쓰기 문이 아직 닫혔나를 이 자리에서 따로 견주지 않는다. 따로 견주다 회차마다 그 견줌에 없는 것(올리는
+      // 길이 열림 · 다른 탭의 길 표)이 걸렸다(i 검수 GJ919 · j 검수 J980 · k 검수 M1131 — 설계 주인 11-30 23시 10분). 거짓이면 문이 물렀거나
+      // 그사이 세대가 바뀌었다 — 이번 비우기를 멈춘다. 꼴이 틀린 줄(null)은 확인하지 못한 읽기다 — 판을 무르지 않고 이번 비우기만 멈춘다(l 검수
+      // GQ4). 나르개는 문을 지난 줄에서 꺼낸다.
+      const confirmed = confirmRead(plan, line, at, sent);
+      if (confirmed === null) return { ok: false, path, step: 'clear', code: 'ACCOUNT_UNREAD', known: true };
+      if (!confirmed) return { ok: false, path, step: 'clear', code: 'PLAN_CHANGED', known: true };
+      to = line.transport(plan.revision);
+      if (typeof to?.clear !== 'function') return { ok: false, path, step: 'clear', code: 'NO_CLEAR', known: true };
     }
-    const made = await coachFor(plan, MOVE_BANKS, 'world-practice', at);
-    if (disposed) return stopped(path);
-    if (!made) return { ok: false, path, code: 'OPEN_FAILED', known: true };
     // 0 — 옛 엔진의 올리기 대기열을 다 올린다(올리는 계정 — 기기 길은 올리지 않는다). 못 올리면 아무것도 지우지 않는다. 코치를 연 뒤 표지를 적기
     // 바로 전에 올려 서버 비우기와의 틈을 줄인다(4-5 대체 설계 검토 F1). 새 길의 대기열은 엔진 reset이 서버 비우기 앞에서 올린다.
     // 서버가 받지 않아 지금 보낼 수 없는 옛 사건은 막지도 버리지도 않는다 — 그 수를 엔진 reset에 넘겨 새 길의 몫과 더해 한 번에 알린다
@@ -1812,6 +2685,9 @@ export function createAtlasNext({
         flushed = false;
       }
       if (disposed) return stopped(path);
+      // 옛 대기열을 올리는 사이 판을 다시 정했으면 이 판으로 비우지 않는다 — 그 판의 코치는 retire가 닫았다. 그대로 가면 닫힌 코치의 reset이
+      // 「결과 모름」으로 마지막 비우기 견줌에 들었다(같은 종류 훑기 넷째 ③).
+      if (at !== generation) return { ok: false, path, step: 'upload', code: 'PLAN_CHANGED', known: true };
       if (flushed?.code === 'UNSENT_SKIPPED' && Number.isSafeInteger(flushed.skipped) && flushed.skipped > 0)
         elsewhere = flushed.skipped;
       else if (flushed === false || flushed?.ok === false)
@@ -1823,18 +2699,32 @@ export function createAtlasNext({
     // 저장소가 없으면 비우지 않는다. 스위치 먼저 묻기(§6 「1단계 켜기」 4) 뒤로는 저장소가 없는 기기의 계정이 스위치 답을 적지 못해 지금 판으로
     // 열리므로 여기 닿지 않는다 — 판 정하기가 바뀌어도 서버를 비우지 않게 두는 막이다.
     if (!store) return { ok: false, path, code: 'MARK_FAILED', known: true };
+    // 서버 비우기를 보내는 문 — 두 길 모두 엔진 reset이 이 문을 부른다(clearDoor). 문이 보내기 바로 앞에서 닫힘 · 세대 · 끝 그물을 읽는다 —
+    // 다른 탭이 그사이 올린 본 판 · 비운 판 · 스위치 표 · 길 표는 이 문서의 문을 지나지 않는다(설계 주인 11-30 23시 10분 지을 것 2 · 12-01
+    // 12시 40분). 기기 길은 확인 읽기를 지난 줄의 나르개로, 올리는 길은 판의 나르개로 보낸다.
+    const gate = { blocked: null }; // 문이 막은 까닭 — 문(clearDoor)이 적는다
     const began = Date.now();
     let done;
     try {
       done = await made.reset({
         legacy: legacyPort(),
-        ...(clear ? { clear } : {}),
+        clear: () => clearDoor(gate, plan, at, () => to ?? readyTransport(plan)),
         ...(path === 'upload' ? { allowSkipped, skippedElsewhere: elsewhere } : {}),
       });
     } catch (error) {
       done = { ok: false, path, step: 'clear', code: failCode(error), known: false };
     }
-    if (done?.ok) return cleared(path, done.revision, leftOf(done.guest));
+    // 문이 막았다 — 서버에 닿지 않은 것이 분명하다. 끝 그물의 까닭이면 그 까닭으로 무른다. 마지막 비우기 견줌으로 가지 않는다.
+    if (gate.blocked) {
+      if (disposed) return stopped(path);
+      if (gate.blocked !== 'disposed' && gate.blocked !== 'generation' && at === generation) retire(gate.blocked);
+      return { ok: false, path, step: 'clear', code: 'PLAN_CHANGED', known: true };
+    }
+    // 비운 뒤의 새 판도 판 알림이다(보기의 문 — 설계 검토 F2) — 이 문서의 앞 판 코치를 곧바로 무른다.
+    if (done?.ok) {
+      heardNotice({ revision: done.revision }, 'cleared');
+      return cleared(path, done.revision, leftOf(done.guest));
+    }
     // 올리기에서 멈췄거나 서버 비우기를 부를 수 없었다 — 서버에 닿지 않은 것이 분명하다. 아무것도 바꾸지 않는다.
     if (done?.step === 'upload' || done?.code === 'NO_CLEAR') {
       return {
@@ -1873,30 +2763,37 @@ export function createAtlasNext({
     const now = clearingOf(store, owner);
     return now != null && now.revision >= revision;
   }
-  // 비운 뒤(22-4 올리는 계정 2 · 3 · 5) — 이 기기의 몫을 하고 남은 걸음을 적은 뒤 이 문서의 코치를 은퇴시킨다(새 판으로 다시 연다).
+  // 비운 뒤(22-4 올리는 계정 2 · 3 · 5) — 이 기기의 몫을 하고 남은 걸음을 적는다. 앞 판 코치는 비운 뒤의 판을 알린 문이 이미 물렀다(afterClear).
   async function cleared(path, revision, left) {
     // 「새 길 간 적 있음」 표지를 비운 뒤의 새 판으로 옮긴다 — 계정을 못 읽은 채 다시 열면 이 표지의 판으로 새 길을 연다(keptPath). 앞 판을
     // 가리키면 새 판 코치가 서기 전까지 남은 앞 판 저장소가 열려, 비운 기록이 다시 보이고 그 사이의 답은 버려졌다(4-5 대체 설계 검토 F3).
     // 그사이 다른 탭이 더 새 판을 적었으면 writeMark가 내리지 않는다(4-5 코드 다시 검수 -c GA2). 기다리기 전에 적는다 — 기다리는 사이
-    // 문서를 닫아도 앞 판에 머물지 않게(4-5 끝 판 GC3).
-    writeMark(store, owner, { went: true, path, revision });
+    // 문서를 닫아도 앞 판에 머물지 않게(4-5 끝 판 GC3). 다른 탭이 이 판이나 더 새 판의 길을 이미 확인했으면(길 표에 그 읽기가 있다) 두
+    // 쓰기 모두 적지 않는다 — 비운 판의 기기 길로 그 탭이 확인한 올리는 길을 덮었다(i 검수 GJ1020 · 같은 종류 훑기 셋째 (라)). 길 표를
+    // 적는 쪽은 표지도 적는다(takePath).
+    if (!covers(pathReadOf(store, owner), revision, 1)) writeMark(store, owner, { went: true, path, revision });
     const done = await settleDevice(path, revision);
     // 앞 판 쓸기가 자리를 낸 뒤 한 번 더 적는다 — 저장소가 차서 처음 쓰기가 실패했으면 표지가 비운 판에 남아, 오프라인으로 다시 열 때 새 판을
     // 열지 못했다(입구 다시 검수 -c GA2).
-    writeMark(store, owner, { went: true, path, revision });
+    if (!covers(pathReadOf(store, owner), revision, 1)) writeMark(store, owner, { went: true, path, revision });
+    // 기다리는 사이 다른 탭이 같은 비우기의 몫과 걸음을 모두 마치고 남은 걸음 표지까지 지웠으면(settled가 이 판 이상이고 이 판 이상의 표지가
+    // 없다) 표지를 다시 세우지 않는다 — 마친 걸음을 다시 하게 했다(l 검수 GQ2 · 설계 주인 12-01 12시 40분 · 판 견줌 쪽은 GB6). settled는
+    // 몫을 마친 쪽이 그 판의 표지를 적거나 지운 뒤에만 오르고(cleared · followClear), 표지는 걸음이 끝나거나(stepsDone) 같은 판 이상의
+    // 비우기가 걸음 없이 끝날 때(settleLeft)만 지워진다. 다시 읽기와 표지 쓰기 사이에 기다림을 두지 않는다.
+    const finished = clearedOf(store, owner).settled >= revision && !leftFor(revision);
     // 앞 판에서 못 지운 열쇠가 있으면 쓸기를 남겨 「일부만 비움」으로 알린다(GC6).
-    const rest = left ?? (done.swept ? null : 'sweep');
+    const rest = finished ? null : (left ?? (done.swept ? null : 'sweep'));
     const marked = settleLeft(path, revision, rest);
     // 이 판까지 몫을 마쳤으면 두 수를 올린다 — 다음 다시 정하기는 이 판에서 마지막 비우기를 다시 묻지 않는다. 남은 걸음 표지나 본인 값을 못
     // 적었으면 올리지 않고 「일부만 비움」으로 알린다 — 다음 다시 정하기가 마지막 비우기를 다시 읽어 몫을 다시 한다(입구 다시 검수 GB2 · GB5).
     if (marked && done.moved) raiseCleared(store, owner, { settled: revision, asked: revision });
     return afterClear(path, revision, rest);
   }
-  // 비운 뒤의 끝 — 이 문서의 코치를 은퇴시킨다(새 판으로 다시 연다). 이 비우기의 걸음이 남았으면(rest) 곧바로 다시 정해 새 판의 코치로
-  // 마저 한다 — 그사이 다른 탭이 적은 더 새 비우기의 걸음은 그 탭이 한다(GC2). 남은 걸음이 있으면 「일부만 비움」이다(다음 다시 정하기가
-  // 또 한다).
+  // 비운 뒤의 끝. 이 문서의 앞 판 코치는 비운 뒤의 판을 알린 문(heardNotice — 비우기 성공 · 마지막 비우기 읽기)이 이미 물렀다(새 판으로 다시
+  // 연다). 여기서 한 번 더 무르지 않는다 — 무르기는 그 문이 민다(5-3 ② 여섯째 검수 설계 검토 물음 1의 3). 겹쳐 무르면 비우기를 마무리하는
+  // 사이 새 판으로 연 코치까지 닫았다. 이 비우기의 걸음이 남았으면(rest) 곧바로 다시 정해 새 판의 코치로 마저 한다 — 그사이 다른 탭이 적은
+  // 더 새 비우기의 걸음은 그 탭이 한다(GC2). 남은 걸음이 있으면 「일부만 비움」이다(다음 다시 정하기가 또 한다).
   async function afterClear(path, revision, rest) {
-    retire('cleared');
     if (rest && !disposed) {
       await planNow();
       // 판 정하기는 손님 저장소의 걸음을 기다리지 않지만, 누른 비우기는 「일부만 비움」인지 알리려고 그 걸음을 한 번 기다린다(F7).
@@ -1923,17 +2820,18 @@ export function createAtlasNext({
   // 기다린 값, 엔진 판에 형식 · 전달 칸이 없으면 null), folded(그 판의 다시 접기) }. 센 첫 답이 있는 형식(듣기 · 읽기)마다 그 코치의 판 기록(연
   // 때의 세대 열쇠)에 한 줄(형식 · 판이 닫힌 때 · 게임 이름)을 적고, 센 첫 답이 없어도 셸에 판 끝을 알린다(folded를 싣는다). 판을 다시 정해 닫은
   // 코치(gone)와 닫힌 입구의 판 끝은 적지도 알리지도 않는다 — 비운 뒤 늦게 끝난 판이 판 기록을 되살리지 않게. 판 기록은 판이 닫힐 때 한 번 쌓는
-  // 곁 기록이라 그 뒤의 제외로 다시 세지 않는다(제품은 답 · 소리 전달을 제외하지 않는다 — product-exclude 시험).
+  // 곁 기록이라 그 뒤의 제외로 다시 세지 않는다(제품은 답 · 소리 전달을 제외하지 않는다 — product-exclude 시험). 닫은 코치는 연 세대로 읽는다
+  // (alive — 뿌리 바): 이미 풀린 셈으로 부른 직후 같은 차례에 판을 다시 정하면 닫은 코치 표(gone)는 아직 서지 않았다(l 검수 GQ3).
   async function gameEnded(made, { gameId = null, counted = null, folded = null } = {}) {
     const at = now();
-    if (disposed || !made) return false;
+    if (!alive(made)) return false;
     let kinds = null;
     try {
       kinds = await counted;
     } catch {
       kinds = null;
     }
-    if (disposed || gone.has(made)) return false;
+    if (!alive(made)) return false;
     const log = planLogOf(made);
     const areas = (Array.isArray(kinds) ? kinds : []).filter(area => GAME_AREAS.includes(area));
     for (const area of areas)
@@ -1953,6 +2851,9 @@ export function createAtlasNext({
 
   return {
     createPracticeNextSession,
+    // 듣기 문항인가(소리가 드는가) — 짧은 연습 판의 소리 거름, 다시 확인 카드의 「낼 수 있나」 판정(unitRoutes의 silentItems), 연습 화면의 풀이
+    // 함께 쓰는 한 술어다(world-practice-next.mjs — 아홉째 검수 준비 · 설계 주인 11-30).
+    listeningOf,
     // 짧은 연습의 코치 — 손님은 손님 저장소, 계정은 정한 판의 저장소. 지금 판이면 null. 한 번 연 코치는 다시 쓴다.
     async practiceCoach(pool) {
       if (disposed) return null;
@@ -2066,14 +2967,14 @@ export function createAtlasNext({
     // 묻기는 그 판의 나르개(계정 감싸개를 지난다 — 계정이 바뀌면 답을 받은 뒤 던진다)로 한다. 손님 · 기기 길 · 이 입구가 연 코치가 아님 ·
     // 판을 다시 정해 닫은 코치 · 나르개에 읽기가 없으면 null(문장 없이 그린다).
     lookbackOf(made) {
-      const plan = made && !gone.has(made) ? plans.get(made) : null;
+      const plan = alive(made) ? plans.get(made) : null;
       if (disposed || plan?.path !== 'upload' || typeof plan.transport?.lookback !== 'function') return null;
       return Object.freeze({ revision: plan.revision, ask: offset => plan.transport.lookback(offset) });
     },
     // 예상 급수의 근거 읽기(4-4d — 단계4_계획 §21-23의 2). lookbackOf와 같은 규칙으로 그 판의 동의 판과 묻는 함수를 준다(묻는 값 game · days는
     // 상자가 넘긴다). 손님 · 기기 길 · 이 입구가 연 코치가 아님 · 닫은 코치 · 나르개에 읽기가 없으면 null(근거 수 없이 「확인 중」).
     firstAnswersOf(made) {
-      const plan = made && !gone.has(made) ? plans.get(made) : null;
+      const plan = alive(made) ? plans.get(made) : null;
       if (disposed || plan?.path !== 'upload' || typeof plan.transport?.firstAnswers !== 'function') return null;
       return Object.freeze({ revision: plan.revision, ask: query => plan.transport.firstAnswers(query) });
     },
@@ -2081,10 +2982,10 @@ export function createAtlasNext({
     // 코치의 목록({ complete, rows })을 준다. 손님 · 기기 길은 서버를 읽지 않고 코치의 목록이다. 못 읽으면 앞 값 그대로이고 계기(load)에
     // 남긴다. 이 입구가 연 코치가 아니거나 판을 다시 정해 닫은 코치 · 닫힌 코치면 null.
     async readResponses(made) {
-      const plan = made && !gone.has(made) ? plans.get(made) : null;
+      const plan = alive(made) ? plans.get(made) : null;
       if (disposed || !plan || typeof made.responses !== 'function') return null;
-      // 읽기를 시작한 때의 판 — 기다리는 사이 판을 다시 정했으면(다른 읽기가 받은 409 · 403 포함) 앞 판의 목록을 주지 않는다. 닫은 코치 표(gone)는
-      // 은퇴의 다음 차례에 적히므로, 같은 차례에 끝난 앞 읽기는 이 번호로 거른다(4-5 코드 다시 검수 GA6).
+      // 읽기를 시작한 때의 판 — 기다리는 사이 판을 다시 정했으면(다른 읽기가 받은 409 · 403 포함) 앞 판의 목록을 주지 않는다. 코치의 살아
+      // 있음은 연 세대로 읽고(alive — 뿌리 바), 같은 차례에 끝난 앞 읽기는 이 번호로도 거른다(4-5 코드 다시 검수 GA6).
       const at = generation;
       let server = null;
       if (plan.path === 'upload' && typeof plan.transport?.responses === 'function') {
@@ -2096,12 +2997,14 @@ export function createAtlasNext({
           // 판 울타리 · 동의 꺼짐(409 REVISION_CONFLICT · 403 LEARNING_DISABLED)은 판이 바뀐 것이다 — 판을 다시 정하고(코치를 닫는다) 앞 판의
           // 목록을 주지 않는다(4-5 코드 검수 — 다른 기기에서 비운 판의 응답이 「내 계정」 · 연습 길이에 남던 것). 그 밖의 실패는 앞 값 그대로다.
           if (planFenced(error)) {
-            if (!disposed && at === generation && !gone.has(made) && plans.get(made) === plan) retire('account');
+            // 판 알림(보기의 문 — 설계 검토 F2): 알림의 판으로 가장 새 판을 올리고 물린 판 · 길을 적는다.
+            heardNotice(noticeOf(error, plan));
+            if (alive(made) && at === generation && plans.get(made) === plan) retire('account');
             return null;
           }
         }
       }
-      if (disposed || at !== generation || gone.has(made)) return null;
+      if (!alive(made) || at !== generation) return null;
       try {
         return made.responses(server == null ? {} : { server });
       } catch {
@@ -2155,43 +3058,52 @@ export function createAtlasNext({
     //   답이 아니면 표지 없이).
     async guestMove({ watermarks = {}, pick = events => events } = {}) {
       if (!account || disposed) return null;
-      let now = await planNow();
-      if (disposed) return null;
-      // 스위치를 아직 묻지 않은 계정(이 기기의 첫 로그인)이다. 새 길 손님 저장소가 있으면 그 물음의 답을 기다려 센다 — 지금 판 물음으로 보내면
-      // 셸 물음이 새 길 손님 답을 세지 않고, 로그아웃 뒤에는 기준 시각 경계로 영영 빠졌다(5-3 전 고침 E1 · GE1). 저장소가 없으면 곧 지금 판
-      // 물음이다(엔진을 받지 않는다). 꺼짐이면 지금 판 물음, 답을 모르면 「못 셈」, 켜짐이면 판을 다시 정해 이어 센다.
-      if (now?.plan.path === 'old' && now.plan.code === 'SWITCH_UNASKED') {
-        if (typeof trail !== 'function' || !(await storeMaybe(GUEST_STORE))) return null;
-        const asked = await now.plan.asking;
-        if (disposed) return null;
-        if (asked === 'off') return null;
-        if (asked !== 'on') return { failed: true };
-        now = await planNow();
-        if (disposed) return null;
-      }
-      if (!now) return { failed: true }; // 판을 못 정했다(기다리는 사이 판이 거듭 바뀜) — 「못 셈」
-      const { plan, at } = now;
-      // 계정을 못 읽은 채 표지로 연 판(올리는 길 · 기기 길) — 판을 확인하지 못했고 옛 POST(계정 줄)도 없어 세지 않는다(「못 셈」 — 기준
-      // 시각을 올리지 않는다). 길을 가르기 전에 본다 — 표지로 연 기기 길이 지금 판 물음으로 넘어가던 것(끝 판 둘째 C).
-      if (plan.unread) return { failed: true };
-      // 지금 판이 정해진 것(스위치 꺼짐 · 길 없음) · 기기 길은 지금 판 물음(null), 판을 못 정한 것(일시 실패 · 첫 받기 실패)은
-      // 「못 셈」 — 「두기」가 결정의 기준 시각을 올려 새 길 손님 기록을 빼지 않게(끝 판 B1).
-      if (plan.path !== 'upload') return plan.path === 'old' && !SETTLED_OLD.has(plan.code) ? { failed: true } : null;
-      const reader = store ? legacyReader(store) : null;
-      const before = legacyCandidates(reader, pick);
       let aside = null;
+      // 기다리는 사이 입구가 닫혔으면 null, 판을 다시 정했으면 「못 셈」이다 — 기다림마다 손으로 적던 검사를 감싸개(hold) 하나로 모았다(설계
+      // 검토 F7 · F8). 닫힌 입구 · 은퇴한 코치로 셈을 정하지 않고(5-3 ② 셋째 검수 C1), 손님 저장소 목록을 묻는 사이와 스위치 답을 기다리는
+      // 사이에도 0건 · 지금 판 물음으로 정하지 않는다 — 「두기」가 기준 시각을 올려 그사이 쌓인 손님 기록이 다음 물음에서 빠졌다(넷째 · 다섯째 ·
+      // 여섯째 검수 GA2). 옆으로 연 손님 저장소는 닫고 돌려준다.
       try {
-        if (!before) {
-          const { engine } = await entry();
-          if (disposed) return null;
-          if (typeof engine?.storeName === 'function' && !(await storeMaybe(engine.storeName({})))) return NOTHING_TO_MOVE();
+        let now = await hold(planNow());
+        // 스위치를 다시 묻는 지금 판이다 — 아직 묻지 않은 계정(이 기기의 첫 로그인), 기기에 꺼짐이 남은 계정(꺼짐 표지 · 스위치 표). 새 길 손님
+        // 저장소가 있으면 그 물음의 답(asking)을 기다려 센다 — 지금 판 물음으로 보내면 셸 물음이 새 길 손님 답을 세지 않고, 로그아웃 뒤에는 기준
+        // 시각 경계로 영영 빠졌다(5-3 전 고침 E1 · GE1, 꺼짐이 남은 계정은 5-3 ② 일곱째 검수 GE1). 저장소가 없으면 곧 지금 판 물음이다(엔진을
+        // 받지 않는다). 꺼짐이면 지금 판 물음, 답을 모르면 「못 셈」, 켜짐이면 판을 다시 정해 이어 센다.
+        if (now?.plan.path === 'old' && now.plan.asking) {
+          if (typeof trail !== 'function') return null;
+          const stored = await hold(storeMaybe(GUEST_STORE), now.at);
+          // 꺼짐으로 정한 판은 저장소가 없어도 지금 판 물음을 돌려주기 바로 앞에서 스위치 표를 읽는다 — 저장소를 묻는 사이 다른 탭이 켜짐을
+          // 받았으면 「못 셈」이다(한계 잣대 16의 셋째 자리 · j 검수 G2856). 아직 묻지 않은 판(첫 로그인)은 꺼짐 때문이 아니라 저장소가 없어
+          // 내는 지금 판 물음이라 그대로 둔다 — 스위치 답을 기다리지 않는다.
+          if (!stored) return now.plan.code === 'SWITCH_OFF' ? offMove() : null;
+          const asked = await hold(now.plan.asking, now.at);
+          if (asked === 'off') return offMove();
+          if (asked !== 'on') return { failed: true };
+          now = await hold(planNow());
         }
-        const made = await coachFor(plan, MOVE_BANKS, 'world-practice', at);
+        if (!now) return { failed: true }; // 판을 못 정했다(기다리는 사이 판이 거듭 바뀜) — 「못 셈」
+        const { plan, at } = now;
+        // 계정을 못 읽은 채 표지로 연 판(올리는 길 · 기기 길) — 판을 확인하지 못했고 옛 POST(계정 줄)도 없어 세지 않는다(「못 셈」 — 기준
+        // 시각을 올리지 않는다). 길을 가르기 전에 본다 — 표지로 연 기기 길이 지금 판 물음으로 넘어가던 것(끝 판 둘째 C).
+        if (plan.unread) return { failed: true };
+        // 지금 판이 정해진 것(스위치 꺼짐 · 길 없음) · 기기 길은 지금 판 물음(null), 판을 못 정한 것(일시 실패 · 첫 받기 실패)은
+        // 「못 셈」 — 「두기」가 결정의 기준 시각을 올려 새 길 손님 기록을 빼지 않게(끝 판 B1).
+        if (plan.path !== 'upload') {
+          if (plan.path === 'old' && plan.code === 'SWITCH_OFF') return offMove();
+          return plan.path === 'old' && !SETTLED_OLD.has(plan.code) ? { failed: true } : null;
+        }
+        const reader = store ? legacyReader(store) : null;
+        const before = legacyCandidates(reader, pick);
+        if (!before) {
+          const { engine } = await hold(entry());
+          if (typeof engine?.storeName === 'function' && !(await hold(storeMaybe(engine.storeName({})), at))) return NOTHING_TO_MOVE();
+        }
+        const made = await hold(coachFor(plan, MOVE_BANKS, 'world-practice', at));
         // 못 열었다 — 첫 받기가 스위치 꺼짐을 알렸으면(꺼짐 표지) 지금 판으로 정해진 것이라 지금 판 물음, 그 밖은 「못 셈」(끝 판 둘째 C).
-        if (!made) return disposed ? null : markOf(store, owner).off ? null : { failed: true };
-        aside = await made.guestRecords({ legacy: reader, create: before });
+        if (!made) return switchedOff() ? null : { failed: true }; // 꺼짐은 스위치 표로 읽는다(switchedOff)
+        aside = await hold(made.guestRecords({ legacy: reader, create: before }), at, opened => opened?.close());
         if (!aside) return NOTHING_TO_MOVE();
-        const found = await aside.plan(watermarks);
+        const found = await hold(aside.plan(watermarks), at);
         const legacy = pick(found.legacy);
         const life = lifeShare([...legacy, ...found.current]);
         const line = plan.line;
@@ -2225,9 +3137,9 @@ export function createAtlasNext({
           note: mark => held.note(mark),
           close: () => held.close(),
         };
-      } catch {
+      } catch (error) {
         aside?.close();
-        return disposed ? null : { failed: true };
+        return error === CLOSED || disposed ? null : { failed: true };
       }
     },
     // 로그아웃 표지(§18-5-3 — 되는 만큼만): 이미 연 계정 코치가 있을 때만, 손님 저장소가 있을 때만 쓴다. 실패는 계기에만.
@@ -2255,6 +3167,7 @@ export function createAtlasNext({
       generation += 1;
       for (const opening of coaches.values()) void opening.then(made => made?.dispose());
       coaches.clear();
+      coachPlans.clear();
       watchers.clear();
       reopeners.clear();
       gameEndListeners.clear();

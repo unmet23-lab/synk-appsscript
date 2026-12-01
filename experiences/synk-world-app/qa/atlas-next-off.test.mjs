@@ -175,8 +175,10 @@ test('내 위치 새 판 모듈(world-position-next · world-diagnostic-next · 
    if(importsOf(read(dir+file)).some(row=>row.specifier===`./${name}.mjs`||row.specifier.endsWith(`/${name}.mjs`)))takers.push(dir+file);
   }
   // 4-4b의 이번 주 계획 모듈(world-plan-next)도 칸 계약(world-position-next)을 받는다 — 그 모듈도 입구만 받으므로(아래 4-4b 시험) 새 길 묶음 안이다.
+  // 홈 세 줄(world-today)도 두뇌가 지금 낼 수 있는 문항(servableItems)을 받는다 — 그 모듈도 입구만 받으므로(위 시험) 새 길 묶음 안이다(5-3 ② 여덟째
+  // 검수 GC4).
   // 폴더를 읽는 차례는 파일 시스템마다 다르다(NTFS는 이름 순, CI의 ext4는 아니다) — 정렬한 뒤 견준다(4-4b 끝 판 카본 A1).
-  assert.deepEqual(takers.sort(),name==='world-position-next'?['world-atlas-next.mjs','world-plan-next.mjs']:['world-atlas-next.mjs'],name);
+  assert.deepEqual(takers.sort(),name==='world-position-next'?['world-atlas-next.mjs','world-plan-next.mjs','world-today.mjs']:['world-atlas-next.mjs'],name);
  }
  assert.match(read('world-atlas-next.mjs'),/position: positionPlanner,/,'홈 플래너에 실어 넘긴다');
 });
@@ -204,7 +206,7 @@ test('홈 게임 목록 모듈(world-home-games)은 홈 세 줄과 입구만 받
  // 아무것도 import하지 않는 표 — 계정 묶음(이미 입구 닫힘에 있다)과, 4-6e-2의 길 표가 짧은 연습과 같은 처음 보는가 판정을 부르는 새 길 모듈
  // (world-practice-next.mjs — 이미 입구 닫힘에 있다) 둘만 받는다. 형제 폴더 · JSON 모듈을 입구 닫힘에 들이지 않는다(§25-7의 9).
  assert.deepEqual(importsOf(read('world-home-games.mjs')).map(row=>row.specifier).sort(),['./world-account.bundle.mjs','./world-practice-next.mjs']);
- assert.match(read('world-atlas-next.mjs'),/^import \{ createPracticeNextSession \} from '\.\/world-practice-next\.mjs';\r?$/m,'짧은 연습 새 판 모듈은 입구가 이미 정적으로 받는다');
+ assert.match(read('world-atlas-next.mjs'),/^import \{ createPracticeNextSession, listeningOf \} from '\.\/world-practice-next\.mjs';\r?$/m,'짧은 연습 새 판 모듈은 입구가 이미 정적으로 받는다');
 });
 // 4-6e-2 길 표(createRoutes — 단계4_계획 §25-3 · 25-9)는 새 길에서만 선다. 셸은 입구가 준 홈 플래너의 createRoutes로만 짓고, 홈 플래너는 새 길 홈 입구
 // (homeNext — 기능이 꺼지면 null)에서만 온다. 그래서 꺼진 판에서는 부름이 0이다. 새 길 문서라도 생활 판정이 지금 판이면(지금 판 홈) 짓지 않는다.
@@ -323,6 +325,34 @@ function stage(){
  return box;
 }
 
+// 새 길 입구가 기기에 적는 표지의 머리(world-atlas-next.mjs의 *_MARK) — 꺼진 판은 이 열쇠를 하나도 만들지 않는다. 길 읽기 표(PATH_READ_MARK)도
+// 여기 든다(설계 주인 11-30 04시 반 — 새 열쇠의 수명). 입구가 표지를 더하면 아래 원문 시험이 이 목록을 맞추게 한다.
+const NEW_MARKS=['synk.atlas.next.','synk.atlas.switch.','synk.atlas.path-read.','synk.atlas.clearing.','synk.atlas.cleared.','synk.atlas.seen.'];
+const madeMarks=values=>[...values.keys()].filter(key=>NEW_MARKS.some(prefix=>key.startsWith(prefix)));
+// 새 길 모듈 원문에 적힌 저장 열쇠 글 — 따옴표 바로 뒤의 synk.부터 닫는 따옴표나 ${ 앞까지다. 상수의 이름 · 내보내기 · 선언 꼴과 상관없고, 상수 없이
+// 그 자리에서 짓는 열쇠도 든다(i 검수 GPT D333). 지금 판의 자리(옛 코치의 기록 · 옛 엔진의 올리기 대기열 · 계정 구역)는 입구가 읽고 쓸기만 한다.
+const OLD_PLACES=['synk.atlas.learning.v1.device','synk.atlas.learning-sync.v1.','synk.account.'];
+// 줄 끝 주석(실행문 뒤의 //)도 걷는다 — 주석 속 예시 글을 열쇠로 모으면 저장 동작이 그대로인데 목록 검사가 깨졌다(l 검수 GPT GH4). 따옴표 안의
+// //(주소 따위)는 주석이 아니다.
+const codeOf=line=>{
+ let quote=null;
+ for(let i=0;i<line.length;i+=1){
+  const c=line[i];
+  if(quote){if(c==='\\')i+=1;else if(c===quote)quote=null;continue;}
+  if(c==="'"||c==='"'||c==='`'){quote=c;continue;}
+  if(c==='/'&&line[i+1]==='/')return line.slice(0,i);
+ }
+ return line;
+};
+const keysIn=file=>new Set([...read(file).split(/\r?\n/).filter(line=>!line.trim().startsWith('//')).map(codeOf).join('\n').matchAll(/(['"`])(synk\.[^'"`$]*)/g)].map(match=>match[2]));
+test('꺼진 판 시험이 보는 표지 머리는 새 길 입구가 기기에 적는 열쇠 전부다 — 원문의 열쇠 글을 상수 이름 · 내보내기 · 선언 꼴과 상관없이 찾아 지금 판의 자리만 뺀다(길 읽기 표 포함)',()=>{
+ const entry=keysIn('world-atlas-next.mjs');
+ assert.deepEqual([...entry].filter(key=>!OLD_PLACES.includes(key)).sort(),[...NEW_MARKS].sort(),'입구가 새 열쇠 머리를 더하면 NEW_MARKS(세 장면이 보는 목록)에 더한다');
+ assert.ok(OLD_PLACES.every(place=>entry.has(place)),'지금 판의 자리 목록에는 원문에 있는 것만 둔다');
+ // 새 길 게임 틀(world-atlas-game.mjs)이 적는 열쇠도 세 장면이 보는 머리 안이다
+ for(const key of keysIn('world-atlas-game.mjs'))assert.ok(OLD_PLACES.includes(key)||NEW_MARKS.some(prefix=>key.startsWith(prefix)),`${key}는 세 장면이 보는 머리 안이다`);
+});
+
 test('꺼진 판의 짧은 연습: IndexedDB · /atlas/ 요청 없이 지금 판 코치로 돌고, 기록은 지금 판 저장소에 남는다',async()=>{
  const touched={idb:0,atlas:0};
  const idb=Object.getOwnPropertyDescriptor(globalThis,'indexedDB');
@@ -351,6 +381,7 @@ test('꺼진 판의 짧은 연습: IndexedDB · /atlas/ 요청 없이 지금 판
   assert.ok(events.some(event=>event.type==='practice.presented'),'지금 판 코치가 제시를 남겼다');
   assert.ok(events.every(event=>event.schema!==2),'2판 사건이 없다');
   assert.deepEqual(touched,{idb:0,atlas:0},'IndexedDB · /atlas/를 건드리지 않는다');
+  assert.deepEqual(madeMarks(values),[],'새 길 입구의 기기 표지(길 읽기 표 포함)를 만들지 않는다');
  }finally{
   if(idb)Object.defineProperty(globalThis,'indexedDB',idb);else delete globalThis.indexedDB;
   globalThis.fetch=fetch;
@@ -376,6 +407,7 @@ test('꺼진 판의 내 위치: 지금 판 판(data-position-board)으로 열고
   assert.match(shown.at(-1)??'',/data-position-board[\s=>]/,'지금 판 판');
   assert.ok(shown.every(html=>!html.includes('data-position-next')),'새 길 판을 그리지 않는다');
   assert.deepEqual(touched,{idb:0,atlas:0},'IndexedDB · /atlas/를 건드리지 않는다');
+  assert.deepEqual(madeMarks(values),[],'새 길 입구의 기기 표지(길 읽기 표 포함)를 만들지 않는다');
   education.dispose();
  }finally{
   if(idb)Object.defineProperty(globalThis,'indexedDB',idb);else delete globalThis.indexedDB;
@@ -404,6 +436,7 @@ test('꺼진 판의 이번 주 계획: 지금 판 계획(기기 표지 없음)�
   assert.doesNotMatch(shown.at(-1)??'',/data-plan-scope/,'지금 판 계획은 계정 기록(Trail)으로 센다 — 기기 표지가 없다');
   assert.equal(education.metrics().plan.examPlan.doneScope,undefined);
   assert.deepEqual(touched,{idb:0,atlas:0},'IndexedDB · /atlas/를 건드리지 않는다');
+  assert.deepEqual(madeMarks(values),[],'새 길 입구의 기기 표지(길 읽기 표 포함)를 만들지 않는다');
   education.dispose();
  }finally{
   if(idb)Object.defineProperty(globalThis,'indexedDB',idb);else delete globalThis.indexedDB;

@@ -232,6 +232,39 @@ test('진행 — 영역 시작이 첫 문항을 내고 처음 여는 문항만 �
   assert.deepEqual(rows[2].plays, { allowed: 2, completed: 2 });
 });
 
+test('진행 — 영역을 시작하기 전 · 영역 사이에는 재생 · 답을 받지 않는다: 내지 않은 문항(pid 없음)으로 코치를 부르지 않는다(5-3 ② 넷째 검수 카본 D)', () => {
+  const coach = fakeCoach();
+  const session = createMockNextSession({ coach, sections: SECTIONS(), exam: 'topik1', plays: fakePlays, clock: () => T0 });
+  assert.equal(session.play(), false, '듣기 영역을 시작하기 전 재생은 받지 않는다');
+  assert.deepEqual(coach.calls, [], '시작 전에는 코치를 부르지 않는다');
+  session.start();
+  session.finishSection();
+  assert.equal(session.current.started, false, '읽기 영역은 아직 시작하지 않았다(영역 사이)');
+  const mark = coach.calls.length;
+  assert.equal(session.answer('r1.1'), null, '영역 사이의 답은 받지 않는다(읽기 문항은 처음부터 들은 셈이다)');
+  assert.deepEqual(since(coach, mark), [], '내지 않은 문항으로 코치를 부르지 않는다');
+  session.start();
+  assert.deepEqual(session.answer('r1.1'), { verdict: 'correct' }, '영역을 시작하면 받는다');
+  // 읽기 영역이 첫 영역인 판도 시작 전에는 답을 받지 않는다.
+  const reading = fakeCoach();
+  const first = createMockNextSession({ coach: reading, sections: [SECTIONS()[1]], exam: 'topik1', plays: fakePlays, clock: () => T0 });
+  assert.equal(first.answer('r1.1'), null);
+  assert.deepEqual(reading.calls, []);
+});
+
+test('진행 — 마감 시각을 넘긴 영역은 화면을 먼저 읽지 않고 제출하거나 그만두어도 「시간」으로 닫는다(5-3 ② 넷째 검수 카본 D)', () => {
+  for (const how of ['finishSection', 'stop']) {
+    const coach = fakeCoach();
+    let now = T0;
+    const session = createMockNextSession({ coach, sections: SECTIONS(), exam: 'topik1', plays: fakePlays, clock: () => now });
+    session.start();
+    now = T0 + 10 * 60_000 + 1; // 듣기 10분이 지났다 — current는 읽지 않는다
+    session[how]();
+    assert.equal(session.parts[0].ended, 'time', `${how} — 마감이 지난 영역은 「시간」으로 닫는다`);
+    assert.equal(session.results()[0].ended, 'time');
+  }
+});
+
 test('진행 — 제시가 사라지면(PRESENTATION_GONE) 그 문항을 다시 내고 끝까지 들은 전달을 이어 남긴 뒤 답한다 · 다시 낸 뒤에도 허용 재생 수 그대로', async () => {
   const coach = fakeCoach();
   const session = createMockNextSession({ coach, sections: SECTIONS(), exam: 'topik1', plays: fakePlays, clock: () => T0 });
@@ -377,6 +410,74 @@ test('진행 — 끝까지 하면 판을 한 번 닫는다(kind mock) · 그만�
   assert.equal(none.stop(), null);
   assert.equal(none.presented, false);
   assert.equal(idle.calls.length, 0);
+});
+
+test('진행 — 판을 닫는 자리에서 코치가 닫히면(DISPOSED) 다른 코치 부름처럼 disposed가 참이다 · 판 닫기는 닫지 못했어도 한 번만 부른다 · 그만둔 판은 끝내기가 기록하는 닫기를 부르지 않는다(i 검수 GL319 — world-diagnostic-next.mjs closeOf와 같은 꼴)', async () => {
+  // 판 닫기를 부른 차례(던진 부름까지)를 적는다.
+  const closing = (coach, answer) => {
+    const tries = [];
+    coach.finishSet = options => {
+      tries.push(options.record === false ? 'plain' : 'record');
+      return answer(options);
+    };
+    return tries;
+  };
+  const open = coach => createMockNextSession({ coach, sections: SECTIONS(), exam: 'topik1', plays: fakePlays, clock: () => T0 });
+  const throughEnd = session => {
+    session.start();
+    session.finishSection();
+    session.start();
+    session.finishSection();
+    assert.equal(session.finished, true);
+  };
+  // ① 마지막 영역을 마친 뒤 답 저장을 기다리는 사이 판이 바뀌어 코치가 닫혔다.
+  const gone = fakeCoach();
+  const goneTries = closing(gone, () => {
+    throw Object.assign(new Error('closed'), { code: 'DISPOSED' });
+  });
+  const session = open(gone);
+  throughEnd(session);
+  await session.settled();
+  assert.equal(session.finish(), null);
+  assert.equal(session.disposed, true, '닫힌 코치를 화면에 알린다');
+  assert.equal(session.stop(), null);
+  assert.equal(session.finish({ record: false }), null);
+  assert.deepEqual(goneTries, ['record'], '닫힌 코치에 다시 닫기를 부르지 않는다');
+  // ② 끝내기의 닫기가 결과 없이 끝나도(저장소 오류) 다시 부르지 않는다 — 그만두기도 기록 없는 닫기를 또 부르지 않는다.
+  const once = fakeCoach();
+  const onceTries = closing(once, () => {
+    throw new Error('storage');
+  });
+  const done = open(once);
+  throughEnd(done);
+  assert.equal(done.finish(), null);
+  assert.equal(done.finish(), null);
+  assert.equal(done.stop(), null);
+  assert.equal(done.disposed, false, '닫힌 코치가 아니다');
+  assert.deepEqual(onceTries, ['record'], '판 닫기는 한 번만 부른다');
+  // ③ 그만두기의 닫기가 결과 없이 끝나면(던짐 · 빈 값) 끝내기가 기록하는 닫기를 부르지 않는다 — 그만둔 판이 끝까지 한 판으로 적히지 않게.
+  for (const [name, answer] of [
+    ['던짐', () => { throw new Error('storage'); }],
+    ['빈 값', () => undefined],
+  ]) {
+    const quit = fakeCoach();
+    const tries = closing(quit, answer);
+    const stopped = open(quit);
+    stopped.start();
+    assert.equal(stopped.stop(), null, `${name} — 그만두기의 닫기가 결과 없이 끝났다`);
+    assert.equal(stopped.finish({ record: true }), null);
+    assert.equal(stopped.finish(), null);
+    assert.deepEqual(tries, ['plain'], `${name} — 그만둔 판은 기록 없이 한 번만 닫는다`);
+  }
+  // ④ 그만두기가 닫았으면 끝내기는 그 결과를 돌려준다(기록 없는 닫기의 접기를 셸이 기다린다).
+  const kept = fakeCoach();
+  const keptTries = closing(kept, () => ({ setId: 'set.world-mock.1', folded: Promise.resolve(true) }));
+  const quitted = open(kept);
+  quitted.start();
+  const set = quitted.stop();
+  assert.ok(set?.folded);
+  assert.equal(quitted.finish({ record: true }), set);
+  assert.deepEqual(keptTries, ['plain']);
 });
 
 test('진행 — 잘못 넘긴 영역 · 문항 · 재생 셈은 받지 않는다', () => {
@@ -644,4 +745,67 @@ test('다음 연습 — 코치를 못 받았거나 셈이 던지면 잇지 않�
   assert.equal(todayPractice({ coach: null, pool: worldPosition.practice.pool }).size, 0);
   const throwing = { exposures: () => worldPosition.practice.pool.map(() => ({ seen: false, met: false })), plan: () => { throw Error('closed'); } };
   assert.equal(todayPractice({ coach: throwing, pool: worldPosition.practice.pool }).size, 0);
+});
+
+test('다음 연습 — 처음 보는 문항은 실제 짧은 연습과 같은 판정이다: 측정용 만남(met)으로 가르고, 측정용으로 만난 지문 세트의 나머지는 세지 않는다(5-3 ② 둘째 검수 C1)', () => {
+  const pool = [
+    { itemKey: 'a.1', skillId: 'ko.reading.a', setId: 'sa' },
+    { itemKey: 'a.2', skillId: 'ko.reading.a', setId: 'sa' },
+    { itemKey: 'b.1', skillId: 'ko.reading.b' },
+    { itemKey: 'c.1', skillId: 'ko.reading.c' },
+  ];
+  // a.1을 측정용으로 만나 같은 세트의 a.2는 처음이 아니다. b.1은 띄우기만 하고 닫혀(seen 참 · met 거짓) 아직 측정 기회다.
+  // c.1은 만남을 몰라(묶음 만남이 모자람) 만난 것으로 친다.
+  const rows = { 'a.1': { seen: true, met: true }, 'a.2': { seen: false, met: false }, 'b.1': { seen: true, met: false } };
+  const asked = [];
+  const coach = {
+    exposures: items => items.map(item => rows[item.itemKey]),
+    plan: entries => {
+      asked.push(...entries.map(entry => [entry.id, entry.candidates.map(candidate => candidate.itemKey)]));
+      return entries.map(entry => ({ id: entry.id, none: false, locked: false }));
+    },
+  };
+  assert.deepEqual([...todayPractice({ coach, pool, audioAvailable: true }).keys()], ['ko.reading.b']);
+  assert.deepEqual(asked, [['ko.reading.b', ['b.1']]]);
+});
+
+test('다음 연습 — met 칸이 있는 답은 그 칸만 본다(null은 만남 · seen은 met 칸이 없는 옛 답에만), 빈 지문 세트 이름은 세트로 묶지 않는다(k 검수 I79 · I82)', () => {
+  const pool = [
+    { itemKey: 'a.1', skillId: 'ko.reading.a' },
+    { itemKey: 'b.1', skillId: 'ko.reading.b', setId: '' },
+    { itemKey: 'b.2', skillId: 'ko.reading.b', setId: '' },
+    { itemKey: 'c.1', skillId: 'ko.reading.c' },
+  ];
+  // a.1은 측정용 만남을 모른다(met null) — 표시(seen 거짓)와 상관없이 만난 것으로 친다. 실제 짧은 연습(metOf)이 그 문항을 내지 않는다.
+  // b.1은 측정용으로 만났다 — 빈 세트 이름으로 묶지 않아 b.2는 처음 보는 문항이다. c.1은 met 칸이 없는 옛 답이라 seen으로 본다.
+  const rows = { 'a.1': { seen: false, met: null }, 'b.1': { seen: true, met: true }, 'b.2': { seen: false, met: false }, 'c.1': { seen: false } };
+  const asked = [];
+  const coach = {
+    exposures: items => items.map(item => rows[item.itemKey]),
+    plan: entries => {
+      asked.push(...entries.map(entry => [entry.id, entry.candidates.map(candidate => candidate.itemKey)]));
+      return entries.map(entry => ({ id: entry.id, none: false, locked: false }));
+    },
+  };
+  assert.deepEqual([...todayPractice({ coach, pool, audioAvailable: true }).keys()], ['ko.reading.b', 'ko.reading.c']);
+  assert.deepEqual(asked, [['ko.reading.b', ['b.2']], ['ko.reading.c', ['c.1']]]);
+});
+
+// 영역의 첫 문항을 내다 코치가 던지면 시작 시각을 되돌린다 — 다시 시작하면 그 문항을 내고 답을 받는다(l 검수 GPT GT1).
+test('진행 — 영역의 첫 문항을 내다 코치가 던지면 시작 시각을 되돌린다: 다시 시작하면 그 문항을 내고 답을 받는다(l 검수 GPT GT1)', () => {
+  const coach = fakeCoach();
+  const present = coach.present;
+  let fails = 1;
+  coach.present = (item, context) => {
+    if (fails > 0) {
+      fails -= 1;
+      throw Object.assign(new Error('busy'), { code: 'BUSY' });
+    }
+    return present(item, context);
+  };
+  const session = createMockNextSession({ coach, sections: [SECTIONS()[1]], exam: 'topik1', plays: fakePlays, clock: () => T0 });
+  assert.throws(() => session.start(), { code: 'BUSY' });
+  assert.equal(session.current.started, false, '시작하지 않은 영역이다');
+  session.start();
+  assert.deepEqual(session.answer('r1.1'), { verdict: 'correct' }, '다시 시작하면 그 문항을 내고 답을 받는다');
 });

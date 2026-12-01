@@ -13,7 +13,7 @@ import { worldPosition } from '../world-position-kit.mjs';
 import { worldLearning } from '../world-learning-map.mjs';
 import { createWriteCount, homeBanksOf, planPlanner, positionPlanner } from '../world-atlas-next.mjs';
 // 길 표(4-6e-2 — 단계4_계획 §25-3)는 입구가 홈 플래너에 실어 준다. 이 시험의 플래너도 싣는다(게임 목록은 싣지 않는다 — 게임 길은 qa/atlas-next-routes-shell.test.mjs가 본다).
-import { createRoutes } from '../world-home-games.mjs';
+import { createRoutes, homeGames } from '../world-home-games.mjs';
 import { createWorldTodayPlan, todayKey, watchHomePlan } from '../world-today.mjs';
 import { createPlanLog } from '../world-plan-next.mjs';
 import { WRITING_CANDIDATES } from '../world-writing-practice.mjs';
@@ -399,6 +399,42 @@ test('새 길 홈은 시험을 고른 학생에게 이번 주 계획을 짓는�
   }
 });
 
+// 이번 주 계획의 짧은 연습 수는 두뇌가 오늘 낼 수 있는 문항이 있는 능력만 센다(i 검수 L1026). 다시 확인 카드(GH1)와 같은 물음이다 — 문항마다
+// 후보 하나인 활동(id가 그 문항 열쇠)으로 계획을 묻는다(world-position-next.mjs servableItems). 시험이 그 물음에만 「낼 것 없음」으로 답해 시험
+// 형식으로 그날 새 단위를 다 연 날을 흉내 낸다. 새 학생이라 숙제 줄은 없고, 읽기 짧은 연습의 계획(영역 reading)으로 본다.
+test('이번 주 계획의 짧은 연습 수는 두뇌가 오늘 낼 수 있는 문항이 있는 능력만 센다 — 처음 보는 문항이 있어도 오늘 어느 것도 내지 않으면 읽기 짧은 연습을 계획하지 않는다(i 검수 L1026)', async () => {
+  const servableAsk = activities =>
+    Array.isArray(activities) && activities.length > 0 && activities.every(row => row?.candidates?.length === 1 && row.candidates[0]?.itemKey === row.id);
+  const planOf = async blocked => {
+    let asked = 0;
+    const app = shell({
+      wrap: made => ({
+        ...made,
+        plan(activities, options) {
+          const planned = made.plan(activities, options);
+          if (!servableAsk(activities)) return planned;
+          asked += 1;
+          return blocked ? planned.map(entry => ({ ...entry, none: true })) : planned;
+        },
+      }),
+    });
+    try {
+      app.education.refresh();
+      await until(() => engineHome(app), '엔진 판의 이번 주 계획');
+      return { plan: app.plan().examPlan, asked };
+    } finally {
+      app.dispose();
+    }
+  };
+  const reading = plan => plan.areas.find(row => row.area === 'reading')?.planned ?? 0;
+  const open = await planOf(false);
+  assert.ok(open.asked > 0, '두뇌에 문항마다 물었다');
+  assert.ok(reading(open.plan) > 0, '막지 않으면 처음 보는 읽기 문항이 있어 읽기 짧은 연습을 계획한다');
+  const shut = await planOf(true);
+  assert.equal(reading(shut.plan), 0, '오늘 어느 문항도 내지 않으면 읽기 짧은 연습을 계획하지 않는다');
+  assert.ok(shut.plan.notes.includes('reading-unavailable'), '읽기 연습을 열 수 없다고 알린다');
+});
+
 // 앱의 쓰기 호스트(app-shell.mjs writingPractice — world-writing-practice.mjs writingCandidates의 꼴): 한 가지 고치기가 열려 있으면 53번 후보에
 // practiceNeed와 연습 전 어림 분(5분)이 붙는다. need는 시험이 바꾼다(state.need).
 function writingHost(need) {
@@ -720,11 +756,14 @@ test('게임 판 끝(§25-3 불변식 나) — 셸은 입구의 판 끝을 듣�
 
 // ── 게임 판 끝과 다시 접기의 그리기(사슬 -c 카본 C1 · -d 카본 A1 · GPT GA1 · -d-r2) ──
 // 길 표의 답을 바꿔 끼운다 — way()가 참이면 모든 능력의 길이 게임(리듬)이고, 아니면 길이 없다(내 위치의 단추가 서고 없어진다).
+// 가짜 길의 게임은 진짜 리듬 문항 하나를 싣는다 — 길 표는 처음 보는 문항이 남은 게임만 싣고, 오늘 갈 길은 그 문항을 두뇌에 물어 거른다(설계 주인
+// 11-30 16시 40분 — 게임 문항에도 같은 거름). 문항 없는 게임은 진짜 길 표에 서지 않는다.
+const SWAP_ITEM = homeGames({ progress: {}, settings: EXAM_T1, storage: null }).find(game => game.gameId === 'rhythm').items[0];
 function swapRoutes(way) {
   const open = { id: 'world.play.rhythm', label: '말의 리듬', route: 'game', gameId: 'rhythm', minutes: 3, supports: [], targets: [] };
   const answerOf = id =>
     way()
-      ? { skillId: id, route: 'game', gameId: 'rhythm', id: open.id, practice: [], games: [{ id: open.id, gameId: 'rhythm', open, items: [], left: 0 }] }
+      ? { skillId: id, route: 'game', gameId: 'rhythm', id: open.id, practice: [], games: [{ id: open.id, gameId: 'rhythm', open, items: [SWAP_ITEM], left: 1 }] }
       : { skillId: id, route: null, practice: [], games: [] };
   return options => ({ ...createRoutes(options), routeOf: answerOf, reader: () => answerOf });
 }
@@ -886,6 +925,26 @@ test('게임 판 끝 — 열린 내 위치 · 이번 주 계획 판과 홈을 �
     } finally {
       t.close();
     }
+  }
+});
+
+test('게임 판 끝 — 이번 주 계획 판에서 「다시 확인」으로 내 위치를 여는 사이 게임 기록이 접혀도 그 열기를 끊지 않는다: 계획 판을 다시 그리지 않고 짧은 진단이 시작된다(5-3 ② 여덟째 검수 GG1)', async () => {
+  await clearOfWeekEnd();
+  const t = await foldApp('plan');
+  try {
+    const release = t.hold();
+    await until(() => /data-plan-board/.test(t.last()), '판 끝에 계획 판을 다시 그린다');
+    await tick(20);
+    const boards = () => t.shown.filter(html => /data-plan-board/.test(html)).length;
+    const before = boards();
+    // 「다시 확인」 단추가 부르는 열기(openMyPosition({ start: true }))와 같다 — 열기가 첫 기다림에 든 사이 접기가 끝난다
+    const opening = t.education.position({ start: true });
+    release(true);
+    await opening;
+    await until(() => t.box()?.html.includes('data-position-run'), '짧은 진단이 시작된다');
+    assert.equal(boards(), before, '여는 사이 계획 판을 다시 그리지 않는다 — 다시 그리면 내 위치 열기가 끊겼다');
+  } finally {
+    t.close();
   }
 });
 
@@ -1255,7 +1314,7 @@ test('짧은 진단 결과의 「이 항목 연습하기」도 내 위치와 같
     // 진단이 낸 문항이 길을 바꾼다 — 진단 문항이 그 능력의 마지막 새 문항이면 답한 뒤 길이 사라진다. 끝 화면은 진단 뒤의 길을 단다(사슬 -d GA3).
     let now = before;
     const open = { id: 'world.play.rhythm', label: '말의 리듬', route: 'game', gameId: 'rhythm', minutes: 3, supports: [], targets: [] };
-    const answerOf = id => (now ? { skillId: id, route: 'game', gameId: 'rhythm', id: open.id, practice: [], games: [{ id: open.id, gameId: 'rhythm', open, items: [], left: 0 }] } : { skillId: id, route: null, practice: [], games: [] });
+    const answerOf = id => (now ? { skillId: id, route: 'game', gameId: 'rhythm', id: open.id, practice: [], games: [{ id: open.id, gameId: 'rhythm', open, items: [SWAP_ITEM], left: 1 }] } : { skillId: id, route: null, practice: [], games: [] });
     const routes = options => ({ ...createRoutes(options), routeOf: answerOf, reader: () => answerOf });
     const app = shell({ values: { audio: 'available', ...EXAM_T1 }, planner: async () => ({ ...PLANNER, position, createRoutes: routes }) });
     try {

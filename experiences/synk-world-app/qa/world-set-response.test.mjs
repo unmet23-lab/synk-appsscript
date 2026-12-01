@@ -6,10 +6,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import {sourceStatements} from '../../../tests/lib/source-statements.cjs';
 // 변형 시험(qa/position-mutants.mjs의 responseShell)은 깬 셸 사본을 SYNK_LEARNING_UI_MODULE로 넘긴다. 그 밖에는 원본이다.
 const {createWorldEducation}=await import(process.env.SYNK_LEARNING_UI_MODULE?pathToFileURL(process.env.SYNK_LEARNING_UI_MODULE).href:'../world-learning-ui.mjs');
 import {worldPosition} from '../world-position-kit.mjs';
 import {worldLearning} from '../world-learning-map.mjs';
+// 가짜 입구(setup의 atlasNext)에 연습 화면의 듣기 술어를 얹는다 — 입구가 주는 listeningOf와 같은 것(아홉째 검수 준비).
+import {listeningOf} from '../world-practice-next.mjs';
 import {t} from '../../brand-opening/world-lang.mjs';
 import STRINGS from '../../brand-opening/world-strings.mjs';
 
@@ -52,7 +55,7 @@ function stage(){
  box.trigger=selector=>{const fn=once.get(selector);assert.ok(fn,`${selector} 단추가 이어져 있다`);once.delete(selector);fn();};
  return box;
 }
-function setup({owner='account-a',responses=true,audio='off',values={},atlasNext=null,homeNext=null}={}){
+function setup({owner='account-a',responses=true,audio='off',values={},atlasNext=null,homeNext=null,create=createWorldEducation}={}){
  const panels=[],toasts=[],storage=memory();let now=Date.parse('2026-10-22T03:00:00Z'),box=null;
  const progress={owner,learningProfile:()=>({profile:{status:'active',revision:1,consent:true}}),learningProfileValues:()=>({audio,...values}),
   status:()=>({phase:'synced',rejected:false,scoped:owner!=='guest',message:''}),exportSnapshot:()=>({}),flush:async()=>{},hangulReading:()=>({answer:'reads'})};
@@ -61,8 +64,8 @@ function setup({owner='account-a',responses=true,audio='off',values={},atlasNext
  const host={createGame:(options,factory)=>factory({...options,storage,clock:()=>new Date(now).toISOString()}),ready:async()=>{}};
  const target={localStorage:storage,addEventListener(){},removeEventListener(){},setTimeout,
   document:{querySelector:selector=>/data-(practice|position|mock)-stage/.test(selector)?box:null},...(owner==='guest'?{}:{SYNKLearningHost:host})};
- const education=createWorldEducation({home,getProgress:()=>progress,engine:worldLearning,createPlan:()=>({selected:null,reason:''}),launchGame(){},startLesson(){},startReview(){},
-  position:worldPosition,responses,target,...(atlasNext?{atlasNext}:{}),...(homeNext?{homeNext}:{})});
+ const education=create({home,getProgress:()=>progress,engine:worldLearning,createPlan:()=>({selected:null,reason:''}),launchGame(){},startLesson(){},startReview(){},
+  position:worldPosition,responses,target,...(atlasNext?{atlasNext:{listeningOf,...atlasNext}}:{}),...(homeNext?{homeNext}:{})});
  const events=()=>JSON.parse(storage.getItem(KEY)||'{"events":[]}').events;
  return {education,panels,toasts,storage,events,box:()=>box,tick:ms=>{now+=ms;},now:()=>now};
 }
@@ -298,6 +301,67 @@ test('짧은 연습 길이 — 홈 코치가 서기 전에 연 새 판도 그 �
  const [skillId]=freshestSkill(env);
  await env.education.practice(skillId);
  assert.deepEqual(lengths,[3],'이 문서에서 응답을 고르기 전 · 홈 코치 없이도 그 코치의 많았어요가 길이다');
+});
+
+// 실제 셸의 입구 겉(app-shell.mjs의 lazyAtlasNext 원문 — 변형 시험이면 SYNK_APP_SHELL_SOURCE의 사본) — 동적 import 자리만 시험의 받기로 바꿔
+// listeningOf가 없는 옛 입구 모듈을 끼운다(atlas-next-life-shell 시험과 같은 떼기). 셸이 넘기는 술어는 원문 그대로 made.listeningOf를 부른다.
+const lazySource=sourceStatements(fs.readFileSync(process.env.SYNK_APP_SHELL_SOURCE??new URL('../app-shell.mjs',import.meta.url),'utf8')).function('lazyAtlasNext').replace("import('./world-atlas-next.mjs')",'loadEntry()');
+function realShell(entry){
+ assert.ok(lazySource.includes('loadEntry()'),'입구 받기 자리를 바꿔 끼웠다');
+ const old={reopened(){},note(){},retired:()=>()=>{},health:()=>null,dispose(){},...entry};
+ assert.equal('listeningOf' in old,false,'옛 입구에는 listeningOf가 없다');
+ const module={createAtlasNext:()=>old};
+ return new Function('operating','account','client','currentLang','hasString','t','loadEntry',`'use strict';${lazySource}\nreturn lazyAtlasNext;`)(
+  true,{prepareAtlasTrail:()=>({})},{generation:1,snapshot:{accountId:'account-a'}},()=>'ko',()=>false,key=>key,()=>Promise.resolve(module))('account-a');
+}
+
+// 공개 직후 10분 캐시로 판이 섞인 옛 learning-ui — 지금 원문(변형 시험이면 그 사본)에서 입구의 술어를 받는 두 줄만 옛 한 줄로 되돌린다.
+// 상대 경로 가져오기는 원문 자리의 절대 주소로 바꿔 같은 모듈을 쓴다.
+async function oldLearningUi(){
+ const href=process.env.SYNK_LEARNING_UI_MODULE?pathToFileURL(process.env.SYNK_LEARNING_UI_MODULE).href:new URL('../world-learning-ui.mjs',import.meta.url).href;
+ const now="  const hears=item=>{try{return atlasNext.listeningOf(item);}catch{return item.audioRequired??item.modality==='listening';}};\n  const all=position.practice.pool,fits=item=>audioAvailable||!hears(item);\n";
+ const before="  const all=position.practice.pool,fits=item=>audioAvailable||!(item.audioRequired??item.modality==='listening');\n";
+ const text=fs.readFileSync(new URL(href),'utf8').replace(/\r\n/g,'\n');
+ assert.equal(text.split(now).length,2,'새 learning-ui는 입구의 술어를 받는 두 줄을 꼭 한 번 가진다');
+ const old=text.replace(now,()=>before).replace(/from '(\.\.?\/[^']+)'/g,(_,rel)=>`from '${new URL(rel,href).href}'`);
+ return import(`data:text/javascript;base64,${Buffer.from(old).toString('base64')}`);
+}
+
+test('공개 직후 캐시로 판이 섞여도 소리를 끈 날 연습 화면의 풀은 전과 같다 — 새 learning-ui와 옛 셸(술어를 넘기지 않음) · 옛 입구(셸이 넘길 술어가 없음), 옛 learning-ui와 새 셸(술어를 받지 않음)이 모두 같은 풀을 짓고 오류가 없다(설계 주인 11-30 04시 반 조건 · 고침 6)',async()=>{
+ const old=await oldLearningUi();
+ let asked=0;
+ const kinds={
+  '새 셸':{create:createWorldEducation,given:{}},
+  '옛 셸':{create:createWorldEducation,given:{listeningOf:undefined}},
+  '옛 입구':{create:createWorldEducation,shell:true},
+  '옛 learning-ui':{create:old.createWorldEducation,given:{listeningOf:item=>{asked+=1;return listeningOf(item);}}},
+ };
+ const heard=worldPosition.practice.pool.find(item=>listeningOf(item)).skillId;
+ const shells=[];
+ const run=async({create,given={},shell=false},listening)=>{
+  const pools=[];
+  const nextCoach={finishSet:()=>null,feedback:()=>null,responses:()=>({complete:true,rows:[]})};
+  const quiet={current:null,next:()=>null,preHelp(){},answer(){},unknown(){},skip(){},replay:()=>null,delivery(){},stop(){},results:()=>[],settled:async()=>[],freshLeft:()=>3,ending:{kind:'done'}};
+  const entry={practiceCoach:async()=>nextCoach,createPracticeNextSession:options=>{pools.push(options.pool.map(item=>item.itemKey));return quiet;}};
+  // 옛 입구는 실제 셸의 입구 겉(app-shell.mjs의 lazyAtlasNext 원문)이 listeningOf가 없는 입구를 감싸 준다 — 셸이 감싸는 단계부터 돈다(i 검수 GPT D323)
+  const atlasNext=shell?realShell(entry):{...entry,...given};
+  if(shell)shells.push(atlasNext);
+  const env=setup({create,atlasNext});
+  env.tick(60000);
+  await env.education.practice(listening?heard:freshestSkill(env)[0]);
+  return {pools,toasts:[...env.toasts]};
+ };
+ const want={reading:await run(kinds['새 셸'],false),listening:await run(kinds['새 셸'],true)};
+ assert.equal(want.reading.pools.length,1,'읽기 항목은 짧은 연습을 연다');
+ assert.ok(want.reading.pools[0].length>0);
+ assert.deepEqual(want.listening,{pools:[],toasts:[t('practice.audioOff')]},'소리를 끈 날 듣기 항목은 열지 않고 알린다');
+ for(const [name,kind] of Object.entries(kinds)){
+  asked=0;
+  assert.deepEqual({reading:await run(kind,false),listening:await run(kind,true)},want,`${name} — 같은 풀 · 같은 알림`);
+  if(name==='옛 learning-ui')assert.equal(asked,0,'옛 learning-ui는 새 셸의 술어를 받지 않고 제 식으로 거른다');
+ }
+ assert.equal(shells.length,2,'옛 입구는 실제 셸의 겉으로 두 번(읽기 · 듣기) 열었다');
+ for(const shell of shells)assert.throws(()=>shell.listeningOf(worldPosition.practice.pool[0]),TypeError,'실제 셸의 술어는 옛 입구에 listeningOf가 없어 던진다 — 연습 화면이 제 식으로 거른 것이다');
 });
 
 test('「내 계정」을 홈 코치가 서기 전에 열면 코치가 선 뒤 한 번 읽어 그 결과를 준다 · 지금 판으로 정해지면 읽지 않고 끝낸다(4-5 코드 검수 GPT)',async()=>{

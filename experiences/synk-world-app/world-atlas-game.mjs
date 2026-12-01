@@ -139,15 +139,17 @@ const JUDGED = new Set(['correct', 'incorrect']);
 // 보지 않는다 — 바람길 지시 문항처럼 가려진 답을 빼면 옛 길보다 적게 센다). 코치가 형식이나 evidence를 돌려주지 않는 엔진 판이면 null —
 // 판을 적지 않는다(지금과 같다).
 export async function countedModalities(answers) {
-  const list = Array.isArray(answers) ? answers : [];
-  if (list.some(({ recorded }) => typeof recorded?.modality !== 'string' || typeof recorded?.evidence?.then !== 'function')) return null;
+  // 모든 답의 evidence에 거절 처리기를 형식 검사보다 먼저 붙인다 — 건너뛸 답(같은 제시의 둘째 답 — k 검수 K147)도, 형식이 틀린 답이 섞여 null로
+  // 끝나는 판의 답(l 검수 GI1)도 처리되지 않은 거절로 남지 않게. 셈은 한 번 감싼 같은 약속으로 한다(GI2).
+  const list = (Array.isArray(answers) ? answers : []).map(({ pid, recorded } = {}) => ({ pid, recorded, pending: guardEvidence(recorded?.evidence) }));
+  if (list.some(({ recorded, pending }) => typeof recorded?.modality !== 'string' || !pending)) return null;
   const counted = new Set();
   const kinds = new Set();
-  for (const { pid, recorded } of list) {
+  for (const { pid, recorded, pending } of list) {
     if (counted.has(pid) || !JUDGED.has(recorded.verdict)) continue;
     let evidence = null;
     try {
-      evidence = await recorded.evidence;
+      evidence = await pending;
     } catch {
       evidence = null;
     }
@@ -156,6 +158,15 @@ export async function countedModalities(answers) {
     kinds.add(recorded.modality);
   }
   return [...kinds].sort();
+}
+
+// 답의 evidence를 한 번 감싼다 — then이 있는 값이면 거절 처리기를 붙인 약속이고, 아니면 null이다. 부르면 곧바로 던지는 then도 거절된 약속이
+// 되어 셈 전체를 깨지 않는다(l 검수 GI2). 같은 약속을 다시 감싸면 같은 약속이다.
+function guardEvidence(evidence) {
+  if (typeof evidence?.then !== 'function') return null;
+  const pending = Promise.resolve(evidence);
+  pending.then(undefined, () => {});
+  return pending;
 }
 
 // 겉 하나 — 그 틀 문서의 실행 하나. close()는 다시 부를 수 없게 막고, 손잡이(live)도 같은 규칙으로 감싼다(설계 주인 조건 ①).
@@ -202,6 +213,31 @@ function makeFacade(coach, { leave, onRetired, noteAnswer, touch, finished }) {
   };
 }
 
+// 틀 문서의 창(defaultView)이 떠날 때(pagehide) fn을 부르게 건다 — 뗄 함수를 돌려준다. 창을 못 읽거나 걸지 못하면 걸지 않는다(그때는 open 끝의
+// 문서 견줌만 남는다). 창의 듣개 자리를 읽는 것도 걸기와 같은 try 안이다 — 읽기가 던지면 open이 코치를 청하기 전에 실패했다(j 검수 E214).
+function watchHide(doc, fn) {
+  let view = null;
+  try {
+    view = doc?.defaultView ?? null;
+  } catch {
+    view = null;
+  }
+  const hide = () => fn();
+  try {
+    if (typeof view?.addEventListener !== 'function') return () => {};
+    view.addEventListener('pagehide', hide, { once: true });
+  } catch {
+    return () => {};
+  }
+  return () => {
+    try {
+      view.removeEventListener?.('pagehide', hide);
+    } catch {
+      // 떠난 창의 듣개는 떼지 못해도 된다
+    }
+  };
+}
+
 // 문 여럿이 셸의 같은 코치를 받을 수 있다 — 셸은 판 · 은행 조합마다 코치를 다시 쓰므로 패널을 닫고 다시 연 같은 게임의 문은 앞 문과 같은
 // 코치를 받는다. 코치마다 앉힌 겉의 수를 세어, 다른 문이 앉혀 쓰는 코치의 판은 닫지 않는다(끝 판 GD1).
 const holders = new WeakMap();
@@ -222,7 +258,19 @@ export function createGameDoor({ entry, gameId, later = fn => setTimeout(fn, 0) 
   const allowed = new Set(GAME_BANKS[gameId] ?? []);
   let closed = false;
   let runs = 0;
-  let current = null; // { coach, facade, run, stopRetired, listeners, answers, touched }
+  // 기다리는 open — 실행 번호 → 그 open을 시작한 때의 틀 문서. dropped는 떠난 문서의 leave가 거둔 실행 번호다(일곱째 검수 GC1).
+  const pending = new Map();
+  const dropped = new Set();
+  let current = null; // { coach, facade, run, doc, stopRetired, listeners, answers, touched }
+  // 틀의 지금 문서를 돌려주는 함수 — 셸이 문을 만든 뒤 watchFrame으로 건다(app-shell launchGame). 걸지 않았으면 문서를 견주지 않는다.
+  let frameDocument = null;
+  const frameNow = () => {
+    try {
+      return typeof frameDocument === 'function' ? (frameDocument() ?? null) : null;
+    } catch {
+      return null;
+    }
+  };
 
   // 그 코치의 판을 기록 없이 닫는다 — 그 판의 다시 접기(folded)를 돌려준다. 던져도(이미 닫은 코치 — 판을 다시 정함) 문은 그대로 간다(null).
   function endSet(coach) {
@@ -275,9 +323,9 @@ export function createGameDoor({ entry, gameId, later = fn => setTimeout(fn, 0) 
     return list;
   }
 
-  function seat(coach, run) {
+  function seat(coach, run, doc = null) {
     const listeners = new Set();
-    const slot = { coach, run, listeners, stopRetired: null, facade: null, retired: null, answers: [], touched: false };
+    const slot = { coach, run, doc, listeners, stopRetired: null, facade: null, retired: null, answers: [], touched: false };
     const tell = (fn, detail) => {
       try {
         fn(detail);
@@ -289,13 +337,23 @@ export function createGameDoor({ entry, gameId, later = fn => setTimeout(fn, 0) 
       // 판의 한 수 — 겉을 지난 답을 같은 꼴(코치가 돌려준 recorded)로 받아 둔다.
       noteAnswer: (pid, recorded) => {
         slot.touched = true;
+        // 거절 처리기는 답을 받는 자리에서 바로 붙인다 — 판을 닫을 때의 셈에서만 붙이면 판이 열린 동안이나 판을 다시 정해 답 목록을 비운 뒤의
+        // 거절이 처리되지 않은 거절로 남았다(l 검수 N1 · GN1).
+        guardEvidence(recorded?.evidence);
         slot.answers.push({ pid, recorded });
       },
       touch: () => {
         slot.touched = true;
       },
       finished: folded => closeSet(slot, folded),
-      leave: () => retireLater(slot),
+      // 틀이 떠난다(pagehide) — 그 겉과 판은 셸 창의 다음 차례에 닫는다. 그 문서가 기다리던 다음 open도 거둔다. 틀 하나에는 문서가 하나이고
+      // 떠나는 문서의 pagehide는 보통 새 문서의 open보다 먼저 온다. 거두지 않으면 다음 코치를 기다리던 문서가 떠난 뒤 온 답이 떠난 문서에 겉을
+      // 앉혔다 — RUN_ENDED여야 한다(5-3 ② 여섯째 검수 GB1). 거두는 것은 이 겉의 문서가 시작한 open뿐이다(어느 쪽이든 문서를 모르면 거둔다) —
+      // 실행 번호를 올리면 늦게 온 앞 문서의 leave가 새 문서가 기다리던 open까지 거뒀다(5-3 ② 일곱째 검수 GC1).
+      leave: () => {
+        for (const [run, doc] of pending) if (doc === null || slot.doc === null || doc === slot.doc) dropped.add(run);
+        retireLater(slot);
+      },
       // 겉을 받은 틀이 듣개를 걸기 전에 판을 다시 정했으면(받은 뒤 await 사이) 건 때 다음 차례로 알린다(끝 판 D1).
       onRetired: fn => {
         if (typeof fn !== 'function') return () => {};
@@ -335,19 +393,44 @@ export function createGameDoor({ entry, gameId, later = fn => setTimeout(fn, 0) 
     const list = checkAsk(asked, banks);
     runs += 1;
     const run = runs;
+    const doc = frameNow();
     retireCurrent(); // 같은 패널의 다시 open — 앞 문서의 겉을 닫고 그 판을 닫는다
-    const coach = await entry.gameCoach(gameId, list.sort());
-    // 기다리는 사이 패널이 닫혔거나 틀 문서가 바뀌었다 — 겉을 주지 않고 RUN_ENDED(다시 검토 A2). 받은 코치의 판은 닫는다 — 같은
-    // 코치를 이 문이나 다른 문(다시 연 패널)이 앉혀 쓰고 있으면 건드리지 않는다(끝 판 GD1).
-    if (closed || run !== runs) {
+    pending.set(run, doc);
+    // 첫 open을 기다리는 문서는 겉이 없어 leave를 부르지 못한다 — 그 문서의 창이 떠나면(pagehide) 이 open을 거둔다. 떠난 뒤 틀 문서를 못 읽으면
+    // (null) 견줄 수 없어 떠난 문서에 겉을 앉혔다(5-3 ② 여덟째 검수 GB1). 답이 오면 듣개를 뗀다.
+    const unwatch = watchHide(doc, () => dropped.add(run));
+    let coach = null;
+    let failure = null;
+    try {
+      coach = await entry.gameCoach(gameId, list.sort());
+    } catch (error) {
+      failure = { error };
+    } finally {
+      pending.delete(run);
+      unwatch();
+    }
+    const left = dropped.delete(run);
+    // 기다리는 사이 패널이 닫혔거나, 이 문서가 떠났거나(leave), 틀 문서가 바뀌었다 — 겉을 주지 않고 RUN_ENDED(다시 검토 A2). 받은 코치의
+    // 판은 닫는다 — 같은 코치를 이 문이나 다른 문(다시 연 패널)이 앉혀 쓰고 있으면 건드리지 않는다(끝 판 GD1). 틀에 새 문서가 섰어도 같다 —
+    // 첫 open을 기다리다 떠난 문서는 겉이 없어 leave를 부르지 못하므로, open을 시작한 문서와 답이 온 때의 틀 문서를 견준다(5-3 ② 여섯째 검수
+    // GB1 · 설계 주인 11-27 — 셸이 틀 문서를 알린다, 게임 키트는 그대로). 두 때 모두 틀 문서를 읽었을 때만 견준다 — 답이 온 때 못 읽은 것을
+    // 바뀐 것으로 보면 읽개를 거둔 같은 문서의 open도 RUN_ENDED였다(일곱째 검수 GC2). 코치를 못 받은 open도 먼저 이것을 본다 — 거둔 open은
+    // 원래 오류가 아니라 RUN_ENDED다(일곱째 검수 GC3).
+    const docNow = frameNow();
+    if (closed || run !== runs || left || (doc !== null && docNow !== null && docNow !== doc)) {
       if (coach && !holders.get(coach)) endSet(coach);
       throw ended();
     }
-    return coach ? seat(coach, run) : null;
+    if (failure) throw failure.error;
+    return coach ? seat(coach, run, doc) : null;
   }
 
   return Object.freeze({
     api: Object.freeze({ open }),
+    // 셸이 틀의 지금 문서를 돌려주는 함수를 건다(app-shell launchGame — 문을 틀보다 먼저 두므로 그때그때 틀을 찾는 함수다).
+    watchFrame(getDocument) {
+      frameDocument = typeof getDocument === 'function' ? getDocument : null;
+    },
     // 패널이 닫힌다(attachPanelResource) — 문을 치우고(새 open은 바로 RUN_ENDED) 겉과 판은 셸 창의 다음 차례에 닫는다. 셸은 틀을 내리기
     // 전에 이것을 부르므로, 틀이 내려가며(pagehide) 내는 마지막 답이 겉 닫기보다 먼저 든다(끝 판 GD5 — 키트의 leave와 같은 차례).
     dispose() {

@@ -5,6 +5,8 @@
 // 「늘었다」는 말은 처음 본 계열에 혼자 낸 첫 답으로만 한다(정본 §5-2) — 칸은 코치 summary()의 칸 요약(혼자 낸 첫 답 수 · 맞힌 수 · 도움받은
 // 수 · 마지막 때)이다.
 
+import { listeningOf } from './world-practice-next.mjs';
+
 export const POSITION_NEXT_POLICY = Object.freeze({
   version: 'world-position-next-1',
   // 난도 칸 하나가 혼자 해냄이 되는 문턱 — 옛 판의 수 그대로다(혼자 낸 첫 답 4개 이상, 그 가운데 맞힌 것 80% 이상 — 4/5로 정수 셈).
@@ -101,21 +103,58 @@ function reachable(level, fresh, policy) {
 // 닿을 수 있는가의 F(§21-3 「지금 규칙」 — 설계 주인 11-16 새벽): 칸(능력 | 난도)마다 새 길이 낼 수 있는 처음 보는 계열 수. pools: [{ items, exposures }]
 // (같은 차례의 묶음 만남 — 진단 풀과 짧은 연습 풀), skip(item): 새 길이 지금 낼 수 없는 문항(진단의 뺀 레이싱 문항). 제품 문항의 능력과 난도로 칸을
 // 가르고 같은 계열은 한 번만 센다. 측정용 만남을 모르는 문항(met null · 묶음 만남이 모자람)은 처음 볼 수도 있는 것으로 센다 — 모를 때는 닿을 수
-// 있는 칸이 되어 다의 길이 열리지 않는다.
+// 있는 칸이 되어 다의 길이 열리지 않는다. 지문 세트(setId)는 짧은 연습 · 진단과 같게 본다 — 측정용으로 만난 문항이 있는 세트의 나머지는 처음 보는
+// 문항으로 나지 않아 세지 않고, 만나지 않은 세트는 한 문항을 내면 나머지가 처음이 아니게 되므로 칸마다 한 번만 센다(5-3 ② D1). 세트의 다른
+// 문항의 만남을 모르면(met null) 그 세트는 처음 볼 수도 있는 세트로 둔다. 세트가 보태는 계열 하나가 단독 문항이나 다른 세트의 계열과 같으면
+// 그 계열은 한 번만 센다 — 세트와 계열 사이의 가장 큰 짝으로 센다(5-3 ② 둘째 검수 A1).
 export function unseenFamilies(pools = [], skip = () => false) {
-  const families = new Map();
+  const rows = [];
+  const touched = new Set();
   for (const pool of Array.isArray(pools) ? pools : []) {
     const items = Array.isArray(pool?.items) ? pool.items : [];
     const exposures = Array.isArray(pool?.exposures) ? pool.exposures : [];
     items.forEach((item, i) => {
-      if (typeof item?.skillId !== 'string' || !LEVELS.includes(item.difficulty)) return;
-      if (exposures[i]?.met === true || quiet(() => skip(item)) === true) return;
-      const key = `${item.skillId}|${item.difficulty}`;
-      if (!families.has(key)) families.set(key, new Set());
-      families.get(key).add(item.familyKey || item.itemKey);
+      if (exposures[i]?.met !== true) rows.push(item);
+      else if (typeof item?.setId === 'string') touched.add(item.setId);
     });
   }
-  return (skillId, difficulty) => families.get(`${skillId}|${difficulty}`)?.size ?? 0;
+  // 칸마다 단독 문항의 계열(alone)과, 만나지 않은 세트마다 그 세트 문항의 계열(sets)을 모은다.
+  const cells = new Map();
+  for (const item of rows) {
+    if (typeof item?.skillId !== 'string' || !LEVELS.includes(item.difficulty)) continue;
+    // 빈 setId는 세트가 아니다 — 짧은 연습(setSeen · freshLeft)과 같다. 같은 세트로 묶으면 다른 계열 둘을 하나로 셌다(j 검수 M125).
+    const set = typeof item.setId === 'string' && item.setId ? item.setId : null;
+    if ((set !== null && touched.has(set)) || quiet(() => skip(item)) === true) continue;
+    const key = `${item.skillId}|${item.difficulty}`;
+    if (!cells.has(key)) cells.set(key, { alone: new Set(), sets: new Map() });
+    const cell = cells.get(key);
+    const family = item.familyKey || item.itemKey;
+    if (set === null) cell.alone.add(family);
+    else {
+      if (!cell.sets.has(set)) cell.sets.set(set, new Set());
+      cell.sets.get(set).add(family);
+    }
+  }
+  // 세트 하나는 계열 하나만 보탠다. 단독 문항이 가진 계열은 다시 세지 않고, 세트끼리는 한 계열을 한 세트에만 짝짓는다(늘려 가는 길로 가장 큰 짝).
+  const counts = new Map();
+  for (const [key, { alone, sets }] of cells) {
+    const owner = new Map();
+    const place = (set, tried) => {
+      for (const family of sets.get(set)) {
+        if (alone.has(family) || tried.has(family)) continue;
+        tried.add(family);
+        if (!owner.has(family) || place(owner.get(family), tried)) {
+          owner.set(family, set);
+          return true;
+        }
+      }
+      return false;
+    };
+    let paired = 0;
+    for (const set of sets.keys()) if (place(set, new Set())) paired += 1;
+    counts.set(key, alone.size + paired);
+  }
+  return (skillId, difficulty) => counts.get(`${skillId}|${difficulty}`) ?? 0;
 }
 
 // 능력의 칸(§21-3) — 본 난도가 없으면 아직, 본 난도가 모두 혼자 해냄이면 혼자 해냄. 아니면 다의 길(설계 주인 11-16 새벽 — A1과 4c의 안을
@@ -281,6 +320,21 @@ export function buildPositionNext({
   });
 }
 
+// 두뇌가 지금 낼 수 있는 문항 — 문항마다 후보 하나인 활동으로 계획(coach.plan — 보기만 읽는다)을 한 번 묻는다. 하루 새 단위 한도 · 오늘 이미 낸
+// 단위 · 복습 상한을 두뇌가 센다(packages/atlas select/choose.mjs blockedOf · holdOf). 제품이 기억만 보고 새 단위를 세면 오늘 이미 내고 건너뛴
+// 단위도 새 단위로 세어, 낼 수 있는 문항을 막힌 것으로 보거나 막힌 문항을 대표로 넘겼다(5-3 ② 여덟째 검수 GC4 · GH1). 홈의 짧은 연습 대표
+// 문항(world-today.mjs practiceActivities)과 다시 확인 카드(recheckCards)가 함께 쓴다. 돌려줌: 문항 열쇠 → 참(낼 수 있다) · 거짓. 묻지 못하면 null.
+export function servableItems(coach, keys) {
+  if (typeof coach?.plan !== 'function') return null;
+  const ids = [...new Set((Array.isArray(keys) ? keys : []).filter(key => typeof key === 'string' && key))];
+  if (!ids.length) return new Map();
+  const planned = quiet(() => coach.plan(ids.map(id => ({ id, candidates: [{ itemKey: id }], facts: {} }))));
+  if (!Array.isArray(planned)) return null;
+  const out = new Map();
+  for (const entry of planned) if (typeof entry?.id === 'string') out.set(entry.id, entry.none !== true);
+  return out;
+}
+
 // ── 돌아올 단위 목록(§21-4 — 옛 「시간을 두고 다시 확인」) ──
 
 // 단위 → 카드를 여는 길. 문항(짧은 연습 · 진단 · 생활)마다 코치의 itemUnits()를 읽어, 이름이 서는 단위만 남긴다(검토 C1 — 문항을 못 찾은
@@ -296,11 +350,14 @@ export function unitRoutes({ itemUnits, practice = [], diagnostic = [], life = [
       const units = quiet(() => itemUnits(item)) ?? [];
       for (const row of Array.isArray(units) ? units : []) {
         if (!row?.unit || row.kind === 'family' || typeof row.label !== 'string' || !row.label) continue;
-        const route = routes.get(row.unit) ?? { unit: row.unit, label: row.label, life: false, items: [], silent: false };
+        const route = routes.get(row.unit) ?? { unit: row.unit, label: row.label, life: false, items: [], silent: false, silentItems: [] };
         if (source === 'life' && row.kind === 'life') route.life = true;
         if (source === 'practice' && item?.itemKey && !route.items.includes(item.itemKey)) {
           route.items.push(item.itemKey);
-          if (!(item.audioRequired ?? item.modality === 'listening')) route.silent = true;
+          if (!listeningOf(item)) {
+            route.silent = true;
+            route.silentItems.push(item.itemKey);
+          }
         }
         routes.set(row.unit, route);
       }
@@ -318,6 +375,9 @@ export function unitRoutes({ itemUnits, practice = [], diagnostic = [], life = [
 // 하루 상한은 엔진 전체의 값이라(4-3 GB1) 생활 카드도 상한 날에는 열지 않는다 — 생활 판정(lifeDue)은 상한을 보지 않아 lifeOpen만으로는 열림이
 // 된다. 까닭의 차례는 늘 그런 것(낼 문항 없음)이 오늘만 그런 것(상한 · 소리)보다 앞이다. 소리는 짧은 연습 카드만 본다(생활 카드는 전과 같다).
 // lifeOpen(unit): 생활 복습이 지금 그 단위를 낼 수 있나(셸의 lifeDue — 모르면 null). capped: 홈 계획의 하루 상한(today.capped — 20-14).
+// coach: 홈 코치 — 지금 돌아온 짧은 연습 카드의 문항을 두뇌가 낼 수 있는지 한 번에 묻는다(servableItems). 문항은 있는데 오늘 어느 것도 내지
+// 않으면(하루 새 단위 한도 — 그 문항들에 아직 낸 적 없는 단위가 든다) 오늘의 까닭 limited다. 열림으로 두면 그 카드의 짧은 연습이 첫 문항도
+// 내지 못하고 끝났다(5-3 ② 여덟째 검수 GH1). 상한 · 소리 뒤에 본다. 글은 아직 없어 data-why로만(상한과 같다). 코치가 없거나 묻지 못하면 막지 않는다.
 export function recheckCards({
   due = [],
   units = [],
@@ -325,12 +385,23 @@ export function recheckCards({
   capped = false,
   audioAvailable = true,
   lifeOpen = () => null,
+  coach = null,
   policy = POSITION_NEXT_POLICY,
 } = {}) {
   if (!(routes instanceof Map)) throw TypeError('WORLD position next: unit routes are required');
   const lines = new Map((Array.isArray(units) ? units : []).map(line => [line.unit, line]));
   const now = new Set();
   const cards = [];
+  const asked = (Array.isArray(due) ? due : []).flatMap(row => {
+    const route = routes.get(row?.unit);
+    return route && !route.life ? route.items : [];
+  });
+  const servable = coach ? servableItems(coach, asked) : null;
+  // 오늘 그 카드의 짧은 연습이 낼 수 있는 문항 — 소리를 끈 날은 소리 없이 낼 수 있는 문항만이다(연습 화면이 같은 술어 listeningOf로 듣기
+  // 문항을 풀에서 뺀다 — 길(unitRoutes)의 silentItems도 그 술어로 짓는다, 설계 주인 11-30). 듣기
+  // 문항까지 보면 듣기 문항만 낼 수 있는 날에도 카드가 열려, 누르면 첫 문항도 내지 못했다(GH1 고침의 빈틈 — 아홉째 검수 준비의 같은 종류 훑기).
+  // 길을 손으로 지어 silentItems가 없으면 전과 같이 모든 문항을 본다.
+  const playable = route => (audioAvailable ? route.items : Array.isArray(route.silentItems) ? route.silentItems : route.items);
   const card = (unit, { dueNow, dueAt, lapses, sittings }) => {
     const route = routes.get(unit);
     if (!route) return;
@@ -339,6 +410,7 @@ export function recheckCards({
     else if (route.life ? quiet(() => lifeOpen(unit)) === false : !route.items.length) why = 'no-item';
     else if (capped) why = 'capped';
     else if (!route.life && !audioAvailable && !route.silent) why = 'audio';
+    else if (!route.life && servable instanceof Map && !playable(route).some(key => servable.get(key) !== false)) why = 'limited';
     cards.push(
       Object.freeze({
         unit,

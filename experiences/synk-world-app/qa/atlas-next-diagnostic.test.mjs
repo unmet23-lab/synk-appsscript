@@ -233,9 +233,28 @@ test('고르기 — 세트는 다른 문항을 만났거나 모르면 처음이 
   assert.deepEqual(
     out.missing.map(row => [row.skillId, row.reason]),
     [
-      ['ko.reading.b', 'all-seen'],
+      // b의 처음 보는 s2는 지문 배정에서 a에 졌다 — 까닭은 set-taken이다(k 검수 GPT N156 · 설계 주인 11-30 23시 10분 6-5). 예전 기대는 all-seen이었다.
+      ['ko.reading.b', 'set-taken'],
       ['ko.reading.c', 'unknown'],
     ],
+  );
+});
+
+test('고르기 — 처음 보는 문항이 같은 지문의 만남을 모르는(null) 다른 능력 문항 때문에 빠지면 그 능력의 까닭은 「모름」이다(j 검수 GPT K116)', () => {
+  const pool = [item('x1', 'ko.reading.a', 1, { setId: 'set-9' }), item('y1', 'ko.reading.b', 1, { setId: 'set-9' })];
+  const out = selectDiagnosticNext({
+    position: positionOf([['ko.reading.a'], ['ko.reading.b']]),
+    items: pool,
+    exposures: exposuresOf(pool, { y1: null }),
+  });
+  assert.deepEqual(out.items, [], '지문을 읽었는지 몰라 두 문항 모두 처음이 아니다');
+  assert.deepEqual(
+    out.missing.map(row => [row.skillId, row.reason]),
+    [
+      ['ko.reading.a', 'unknown'],
+      ['ko.reading.b', 'unknown'],
+    ],
+    '처음 보는 x1이 모르는 짝 때문에 빠졌다 — 다 봄이 아니다',
   );
 });
 
@@ -543,6 +562,60 @@ test('진행 — 그만두면 보이던 문항은 건너뛴 답으로 남기고 
   assert.equal(gone.calls.filter(call => call[0] === 'finishSet').length, 0);
 });
 
+test('진행 — 판 닫기(finishSet)가 닫힌 코치(DISPOSED)로 실패하면 disposed가 참이다: 마지막 문항에 답한 뒤 판을 다시 정해 코치가 닫힌 다음의 finish · stop 모두. 그만둔 진단의 finish는 기록을 남기는 닫기를 부르지 않는다(5-3 ② 여덟째 검수 F1)', () => {
+  for (const close of ['finish', 'stop']) {
+    const coach = fakeCoach();
+    const session = createDiagnosticNextSession({ coach, items: [playableItem('r1', 'ko.reading.a')], plays });
+    session.next();
+    session.answer('r1.1');
+    coach.dispose(); // 답한 뒤 판을 다시 정했다
+    assert.equal(session[close](), null, close);
+    assert.equal(session.disposed, true, `${close} — 닫힌 코치를 disposed로 알린다(부르는 쪽이 판이 바뀐 닫기를 가른다)`);
+  }
+  // 문항을 내기 전에 그만둔 진단 — finish가 판을 닫지 않는다
+  const idle = fakeCoach();
+  const early = createDiagnosticNextSession({ coach: idle, items: [playableItem('r1', 'ko.reading.a')], plays });
+  assert.equal(early.stop(), null);
+  assert.equal(early.finish(), null);
+  // 그만두기의 닫기가 실패한(코치가 던짐 — DISPOSED 밖) 진단 — finish가 기록을 남기는 닫기를 다시 부르지 않는다
+  const shaky = fakeCoach();
+  const failing = { ...shaky, finishSet: options => (shaky.calls.push(['finishSet', options.kind, ...(options.record === false ? [false] : [])]), (() => { throw new Error('NOPE'); })()) };
+  const stopped = createDiagnosticNextSession({ coach: failing, items: [playableItem('r1', 'ko.reading.a')], plays });
+  stopped.next();
+  assert.equal(stopped.stop(), null);
+  assert.equal(stopped.finish(), null);
+  assert.deepEqual(shaky.calls.filter(call => call[0] === 'finishSet'), [['finishSet', 'diagnostic', false]], '그만두기의 기록 없는 닫기 한 번뿐이다');
+  assert.equal(stopped.disposed, false, '그 밖의 실패는 판이 바뀐 것이 아니다');
+  assert.deepEqual(idle.calls.filter(call => call[0] === 'finishSet'), []);
+});
+
+test('진행 — 판 닫기는 닫지 못했어도 한 번만 부른다(끝내기 · 그만두기). 끝낸 판을 그만두면 건너뛴 답을 남기지 않는다. 문항을 내기 전에는 끝내기도 판을 닫지 않는다(j 검수 카본 G406 — 시험 형식 closeSet과 같은 꼴)', () => {
+  // ① 끝내기의 닫기가 결과 없이 끝났다(저장소 오류 — DISPOSED 밖) — 다시 끝내도, 그만둬도 닫기를 또 부르지 않는다.
+  const shaky = fakeCoach();
+  const failing = { ...shaky, finishSet: options => (shaky.calls.push(['finishSet', options.kind, ...(options.record === false ? [false] : [])]), (() => { throw new Error('NOPE'); })()) };
+  const once = createDiagnosticNextSession({ coach: failing, items: [playableItem('r1', 'ko.reading.a')], plays });
+  once.next();
+  once.answer('r1.1');
+  assert.equal(once.finish(), null);
+  assert.equal(once.finish(), null);
+  assert.equal(once.stop(), null);
+  assert.deepEqual(shaky.calls.filter(call => call[0] === 'finishSet'), [['finishSet', 'diagnostic']], '닫기는 한 번뿐이다');
+  // ② 보이던 문항에 답하기 전에 끝낸 판을 그만둔다 — 닫힌 판에 건너뛴 답을 남기지 않고, 끝낸 판의 결과를 그대로 돌려준다.
+  const coach = fakeCoach();
+  const ended = createDiagnosticNextSession({ coach, items: [playableItem('r1', 'ko.reading.a')], plays });
+  ended.next();
+  const closedSet = ended.finish();
+  assert.ok(closedSet, '끝내기가 판을 닫는다');
+  assert.equal(ended.stop(), closedSet);
+  assert.equal(coach.calls.filter(call => call[0] === 'answer').length, 0, '닫힌 판에 건너뛴 답을 남기지 않는다');
+  assert.equal(coach.calls.filter(call => call[0] === 'finishSet').length, 1);
+  // ③ 문항을 내기 전에 끝낸다 — 판을 닫지 않는다(그만두기와 같다).
+  const idle = fakeCoach();
+  const none = createDiagnosticNextSession({ coach: idle, items: [playableItem('r1', 'ko.reading.a')], plays });
+  assert.equal(none.finish(), null);
+  assert.deepEqual(idle.calls.filter(call => call[0] === 'finishSet'), []);
+});
+
 // ── 진짜 코치 장면 ──
 test('진짜 코치 — 묶음 만남으로 고른 처음 보는 문항을 제품 순서로 내고, 답한 뒤에는 같은 문항을 다시 고르지 않는다', async () => {
   const { coach } = await homeCoach();
@@ -653,4 +726,112 @@ test('진짜 코치 — TOPIK II 중심 내용 일곱 문항 가운데 여섯을
   const sets = plan.items.map(row => row.item.setId).filter(Boolean);
   assert.equal(new Set(sets).size, sets.length, '한 진단에 한 지문에서 한 문항');
   coach.dispose();
+});
+
+test('고르기 — 같은 지문에 측정용으로 만난 문항이 있으면 다른 문항의 만남을 몰라도 그 지문은 읽은 것이다: 까닭은 「다 봄」이다(k 검수 H119)', () => {
+  const pool = [
+    item('x1', 'ko.reading.a', 1, { setId: 'set-8' }),
+    item('y1', 'ko.reading.b', 1, { setId: 'set-8' }),
+    item('z1', 'ko.reading.c', 1, { setId: 'set-8' }),
+  ];
+  const out = selectDiagnosticNext({
+    position: positionOf([['ko.reading.a']]),
+    items: pool,
+    exposures: exposuresOf(pool, { y1: true, z1: null }),
+  });
+  assert.deepEqual(out.items, [], '같은 지문의 y1을 만나 x1은 처음이 아니다');
+  assert.deepEqual(
+    out.missing.map(row => [row.skillId, row.reason]),
+    [['ko.reading.a', 'all-seen']],
+    'y1을 측정용으로 만나 지문을 읽은 것이 확실하다 — z1의 만남을 몰라도 모름이 아니다',
+  );
+});
+
+test('고르기 — 처음 보는 문항이 있었는데 지문 배정에서 진 능력의 까닭은 set-taken이다: 학생은 그 지문을 아직 보지 않았으니 「다 봄」이 아니다(k 검수 GPT N156 · 설계 주인 11-30 23시 10분 6-5)', () => {
+  const pool = [item('p1', 'ko.reading.a', 1, { setId: 'set-5' }), item('q1', 'ko.reading.b', 1, { setId: 'set-5' })];
+  const out = selectDiagnosticNext({
+    position: positionOf([['ko.reading.a'], ['ko.reading.b']]),
+    items: pool,
+    exposures: exposuresOf(pool, {}),
+  });
+  assert.equal(out.status, 'ready');
+  assert.deepEqual(out.items.map(row => [row.skillId, row.item.id]), [['ko.reading.a', 'p1']], '한 진단에 한 지문에서 한 문항');
+  assert.deepEqual(
+    out.missing.map(row => [row.skillId, row.reason]),
+    [['ko.reading.b', 'set-taken']],
+    'q1은 처음 보는 문항이다 — 지문 배정에서 졌을 뿐이다',
+  );
+});
+
+test('고르기 — 같은 지문에 측정용으로 만난 문항이 있으면 그 문항 자신의 만남을 몰라도(null) 까닭은 「다 봄」이다: 알게 되어도 처음이 아니다(k 검수 GPT N118)', () => {
+  const pool = [item('x1', 'ko.reading.a', 1, { setId: 'set-4' }), item('y1', 'ko.reading.b', 1, { setId: 'set-4' })];
+  const out = selectDiagnosticNext({
+    position: positionOf([['ko.reading.a']]),
+    items: pool,
+    exposures: exposuresOf(pool, { x1: null, y1: true }),
+  });
+  assert.deepEqual(out.items, []);
+  assert.deepEqual(
+    out.missing.map(row => [row.skillId, row.reason]),
+    [['ko.reading.a', 'all-seen']],
+    'y1을 만나 지문을 읽었다 — x1을 만났든 아니든 처음이 아니다',
+  );
+});
+
+test('진행 — 낸 문항이 없는 판은 닫지 않는다: 빈 문항 목록에서 next 뒤 finish · stop은 finishSet을 부르지 않는다(k 검수 GPT N235)', () => {
+  const coach = fakeCoach();
+  const session = createDiagnosticNextSession({ coach, items: [], plays });
+  assert.equal(session.next(), null, '낼 문항이 없다');
+  assert.equal(session.finish(), null, '연 판이 없으니 닫지 않는다');
+  assert.equal(session.stop(), null);
+  assert.deepEqual(coach.calls, [], '코치에 아무것도 남기지 않는다');
+});
+
+// 보류 은행 문항으로 읽은 지문의 나머지는 처음 보는 문항이 아니다 — 지문 만남은 전체 입력에서 모으고 보류 은행 거름은 낼 후보에만 건다(l 검수 GPT GQ5).
+test('고르기 — 보류 은행 문항을 만난 지문의 다른 문항은 처음이 아니다: 지문 만남은 보류 은행 문항까지 전체 입력에서 모은다(l 검수 GPT GQ5)', () => {
+  const pool = [
+    { ...item('w1', 'ko.listening.a', 1, { setId: 'set-w' }), itemKey: 'korean-racing.w1' },
+    item('w2', 'ko.listening.b', 1, { setId: 'set-w' }),
+  ];
+  assert.ok(withheldItem(pool[0]) && !withheldItem(pool[1]), '장면의 전제 — 하나는 보류 은행 문항');
+  const out = selectDiagnosticNext({
+    position: positionOf([['ko.listening.a'], ['ko.listening.b']]),
+    items: pool,
+    exposures: exposuresOf(pool, { w1: true }),
+  });
+  assert.deepEqual(out.items, [], '보류 은행 문항으로 지문을 읽었다 — w2는 처음이 아니다');
+});
+
+// 다음 문항을 내다 코치가 던지면 자리를 올리지 않는다(l 검수 아르곤 Q1 · GPT GQ6).
+test('진행 — 다음 문항을 내다 코치가 던지면 자리를 올리지 않는다: 다시 부르면 그 문항부터 낸다(l 검수 아르곤 Q1 · GPT GQ6)', () => {
+  const coach = fakeCoach();
+  const present = coach.present;
+  let fails = 1;
+  coach.present = (row, context) => {
+    if (fails > 0) {
+      fails -= 1;
+      throw Object.assign(new Error('busy'), { code: 'BUSY' });
+    }
+    return present(row, context);
+  };
+  const session = createDiagnosticNextSession({ coach, items: [playableItem('r1', 'ko.reading.a'), playableItem('r2', 'ko.reading.a')], plays });
+  assert.throws(() => session.next(), { code: 'BUSY' });
+  assert.equal(session.current, null, '어긋난 자리를 보이지 않는다');
+  const first = session.next();
+  assert.deepEqual([first.item.id, first.index], ['r1', 0], '실패한 문항부터 다시 낸다');
+});
+
+// 판을 닫은 뒤에는 조작이 새 제시나 기록을 만들지 않는다(l 검수 GPT GQ7).
+test('진행 — 판을 닫은 뒤에는 답 · 건너뛰기 · 다음 문항이 새 제시나 기록을 만들지 않는다: 제시가 사라졌어도 다시 내지 않는다(l 검수 GPT GQ7)', () => {
+  const coach = fakeCoach();
+  const session = createDiagnosticNextSession({ coach, items: [playableItem('r1', 'ko.reading.a'), playableItem('r2', 'ko.reading.a')], plays });
+  const now = session.next();
+  assert.ok(now?.heard, '읽기 문항');
+  session.finish();
+  coach.gone(coach.calls.find(([name]) => name === 'present')[3]); // 닫을 때 제시가 사라졌다
+  const before = coach.calls.length;
+  assert.equal(session.answer(now.item.choices[0].id), null, '답을 받지 않는다');
+  assert.equal(session.skip(), null, '건너뛰기를 받지 않는다');
+  assert.equal(session.next(), null, '다음 문항을 내지 않는다');
+  assert.deepEqual(coach.calls.slice(before), [], '닫은 뒤에는 코치를 부르지 않는다');
 });

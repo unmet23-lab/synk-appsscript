@@ -65,7 +65,7 @@ export function selectMockNext({
   return { ...plan, reason: plan?.status === 'ready' ? null : 'mock.none' };
 }
 
-// 그날 낼 것이 있는 짧은 연습(§21-23의 1 「화면」 — 끝 한 장의 「다음 연습」). 처음 보는 짧은 연습 문항(묶음 만남의 seen === false — 내 위치 판의
+// 그날 낼 것이 있는 짧은 연습(§21-23의 1 「화면」 — 끝 한 장의 「다음 연습」). 처음 보는 짧은 연습 문항(측정용 만남이 없고 같은 지문 세트도 만나지 않은 것 — 내 위치 판의
 // 「지금 낼 새 문항」과 같은 거름)이 남은 능력 가운데, 두뇌의 하루 계획(coach.plan)이 낼 것 없음(none — 하루 새 단위 한도에 막힘 · 낼 문항 없음)으로
 // 보지 않는 것만 잇는다. 시험 형식으로 그날 새 단위를 다 연 날, 끝 한 장이 열어도 0문항인 연습을 잇지 않게. 소리를 끈 날은 듣기 문항을 세지 않는다.
 // coach: 짧은 연습 풀의 은행을 다 받은 코치(홈 코치). 내는 것: 능력 id → { route: 'practice', skillId }. 못 셈하면 빈 표다(잇지 않는다).
@@ -74,10 +74,24 @@ export function todayPractice({ coach, pool = [], audioAvailable = true } = {}) 
   if (typeof coach?.exposures !== 'function' || typeof coach.plan !== 'function' || !Array.isArray(pool)) return routes;
   try {
     const met = coach.exposures(pool);
+    // 실제 짧은 연습의 판정(world-practice-next.mjs metOf · practiceFresh)과 같은 셈이다 — 만남을 모르면 만난 것으로 친다(5-3 ② 둘째 검수 C1).
+    // met 칸이 있는 답은 그 칸만 본다(null은 만남이다). seen은 met 칸이 없는 옛 답에만 쓴다 — met이 null이고 seen이 false인 문항을 처음 보는
+    // 것으로 세어, 끝 한 장이 실제로는 0문항인 연습을 이었다(k 검수 I79). 지문 세트는 빈 이름이 아닐 때만 묶는다(짧은 연습과 같다 — k 검수
+    // I82). 이 모듈은 따로 받는 파일이라 그 모듈을 들이지 않고 여기서 센다.
+    const metAt = i => {
+      const exposure = met[i];
+      return exposure && Object.hasOwn(exposure, 'met') ? (exposure.met ?? true) : (exposure?.seen ?? true);
+    };
+    const setOf = item => (typeof item?.setId === 'string' && item.setId ? item.setId : null);
+    const touched = new Set();
+    pool.forEach((item, i) => {
+      if (setOf(item) && metAt(i) === true) touched.add(setOf(item));
+    });
     const bySkill = new Map();
     pool.forEach((item, i) => {
       const listening = item?.audioRequired ?? item?.modality === 'listening';
-      if (met[i]?.seen !== false || (listening && !audioAvailable)) return;
+      if (metAt(i) !== false || (setOf(item) && touched.has(setOf(item)))) return;
+      if (listening && !audioAvailable) return;
       if (typeof item.itemKey !== 'string' || typeof item.skillId !== 'string') return;
       if (!bySkill.has(item.skillId)) bySkill.set(item.skillId, []);
       bySkill.get(item.skillId).push({ itemKey: item.itemKey });
@@ -159,6 +173,10 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
   let disposed = false;
   let presented = false;
   let represented = 0;
+  // 판 닫기(finishSet)의 두 표지 — closed: 닫기를 불렀다(닫지 못했어도 다시 부르지 않는다) · stopped: 그만뒀다(끝내기가 기록하는 닫기를
+  // 부르지 않는다). 닫힘을 closedSet의 값으로만 짐작하면 닫지 못한 판을 다시 닫았고, 그만두기가 닫지 못한 판을 끝내기가 기록하며 닫았다(i 검수 GL319).
+  let closed = false;
+  let stopped = false;
   let closedSet = null;
   const pending = [];
   const part = () => parts[partIndex] || null;
@@ -304,11 +322,15 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
       marks: row.cells.map(entry => (entry.result ? 'answered' : entry.pid ? 'opened' : 'new')),
     };
   };
+  // 판을 닫는다(한 번). 닫힌 코치(DISPOSED)는 다른 코치 부름처럼 end()로 알린다 — 화면이 판이 바뀐 닫기를 가른다(world-diagnostic-next.mjs
+  // closeOf와 같은 꼴).
   const closeSet = record => {
-    if (closedSet !== null || disposed || !presented) return closedSet;
+    if (closed || disposed || !presented) return closedSet;
+    closed = true;
     try {
       closedSet = coach.finishSet(record ? { kind: MOCK_NEXT_POLICY.kind } : { kind: MOCK_NEXT_POLICY.kind, record: false }) ?? null;
-    } catch {
+    } catch (error) {
+      if (error?.code === 'DISPOSED') end();
       closedSet = null;
     }
     return closedSet;
@@ -343,7 +365,14 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
       if (!row || row.startedAt !== null) return view();
       row.startedAt = clock();
       cursor = 0;
-      show(row, 0);
+      try {
+        show(row, 0);
+      } catch (error) {
+        // 첫 문항을 내다 던지면 시작 시각을 되돌린다 — 남기면 다시 시작해도 이미 시작한 영역으로 보고 제시를 건너뛰어, 지금 문항에 제시가 없어
+        // 답을 받지 못했다(l 검수 GT1).
+        row.startedAt = null;
+        throw error;
+      }
       return view();
     },
     // 같은 영역 안에서 다른 문항으로(번호). 처음 여는 문항은 그때 낸다.
@@ -364,12 +393,13 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
       show(row, index);
       return view();
     },
-    // 재생 한 번 시작 — 'first' · 'allowed'. 허용 횟수를 넘긴 재생('closed')은 받지 않는다. 한 번에 소리 하나다.
+    // 재생 한 번 시작 — 'first' · 'allowed'. 허용 횟수를 넘긴 재생('closed')은 받지 않는다. 한 번에 소리 하나다. 영역을 시작하기 전 · 영역
+    // 사이(연 적 없는 문항 — pid 없음)에는 받지 않는다 — 내지 않은 문항으로 코치의 전달을 부르지 않는다(5-3 ② 넷째 검수 D).
     play() {
       expire();
       const row = part();
       const cell = row?.cells[cursor];
-      if (!cell || disposed || row.ended !== null || cell.result || cell.item.modality !== 'listening' || sounding)
+      if (!cell || disposed || row.startedAt === null || !cell.pid || row.ended !== null || cell.result || cell.item.modality !== 'listening' || sounding)
         return false;
       const kind = nextPlay(cell.track.plays, { heard: cell.track.heard, exam: true });
       if (kind === 'closed') return false;
@@ -402,12 +432,13 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
       }
       return !disposed;
     },
-    // 고른 답은 바로 첫 답으로 남기고 바꾸지 않는다(혼자 낸 첫 답만 근거다). 끝까지 듣기 전에는 받지 않는다.
+    // 고른 답은 바로 첫 답으로 남기고 바꾸지 않는다(혼자 낸 첫 답만 근거다). 끝까지 듣기 전에는 받지 않는다. 영역을 시작하기 전 · 영역 사이에도
+    // 받지 않는다 — 읽기 문항은 처음부터 들은 셈이라 막이가 없으면 내지 않은 문항으로 코치의 답을 불렀다(5-3 ② 넷째 검수 D).
     answer(choiceId) {
       expire();
       const row = part();
       const cell = row?.cells[cursor];
-      if (!cell || disposed || row.ended !== null || cell.result || !cell.track.heard) return null;
+      if (!cell || disposed || row.startedAt === null || !cell.pid || row.ended !== null || cell.result || !cell.track.heard) return null;
       if (!cell.item.choices.some(choice => choice.id === choiceId)) throw TypeError('WORLD mock next: unknown choice');
       const out = onCell(cell, pid =>
         coach.answer(pid, {
@@ -421,8 +452,10 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
       const result = settle(cell, out);
       return { verdict: result.verdict };
     },
-    // 영역을 마친다(학생이 「제출」했거나 시간이 다 됐을 때). 다음 영역이 있으면 그 영역은 학생이 시작할 때 시계가 돈다.
+    // 영역을 마친다(학생이 「제출」했거나 시간이 다 됐을 때). 다음 영역이 있으면 그 영역은 학생이 시작할 때 시계가 돈다. 마감 시각을 먼저 본다 —
+    // 화면(current)을 읽지 않고 부른 제출도 시간이 다 된 영역은 「시간」으로 닫는다(5-3 ② 넷째 검수 D).
     finishSection() {
+      expire();
       const row = part();
       if (!row || finished || disposed) return null;
       if (row.startedAt === null) row.startedAt = clock();
@@ -437,16 +470,21 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
     // (folded 포함)를 돌려준다 — 닫지 않으면 손님 요약이 그 답으로 다시 접히지 않는다(진단 끝 판 F2와 같다). 닫힌 코치의 예외는 삼킨다.
     stop() {
       if (!finished) {
+        // 마감 시각을 먼저 본다 — 시간이 다 된 영역은 「그만둠」이 아니라 「시간」이다(5-3 ② 넷째 검수 D).
+        expire();
         const row = part();
         if (row && row.startedAt !== null) close(row, 'stopped');
         sounding = null;
         finished = true;
       }
+      stopped = true;
       return closeSet(false);
     },
     // 판을 닫는다(한 번) — finishSet({ kind: 'mock' })의 결과(folded 포함). record: false — 판 기록 없이 닫기만 한다(학습자 응답이 꺼졌거나 손님).
-    // 코치가 닫혔거나 문항을 낸 적이 없거나 닫지 못하면 null.
+    // 코치가 닫혔거나 문항을 낸 적이 없거나 닫지 못하면 null. 그만둔 판은 그만두기의 닫기 결과를 돌려준다 — 그 닫기가 결과 없이 끝났어도
+    // 기록하는 닫기를 부르지 않는다(i 검수 GL319).
     finish({ record = true } = {}) {
+      if (stopped) return closedSet;
       return closeSet(record);
     },
     // 판의 답이 모두 저장된 뒤 풀린다 — 끝 화면은 그 뒤의 evidence로 그린다.

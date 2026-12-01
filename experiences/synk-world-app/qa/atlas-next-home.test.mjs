@@ -290,6 +290,16 @@ test('상한 날의 빈 날 — 판 · 이유 · 빈 날 코드는 한 차례(�
  assert.ok(quiet.candidates.some(candidate=>candidate.route==='practice'&&candidate.audioRequired),'듣기 짧은 연습은 잠긴 채 후보에 있다');
  assert.deepEqual([quiet.status,quiet.today.empty],['empty',{code:'day.capped',text:'오늘은 여기까지예요. 남은 것은 내일 만나요.'}]);
  assert.equal(quiet.reason,'');
+ // 잠긴 활동을 풀어 한 번 더 셈하기가 실패해도(엔진이 그 활동만 못 셈) 상한 날 걸린 복습 칸 활동은 조건이 아니다 — 상한의 거름은 다시 셈한
+ // 답에 기대지 않는다. 다시 셈하기가 성공하면 풀어도 줄이 서지 않는 활동으로 먼저 걸러져 이 거름이 보이지 않았다(5-3 ② 변형 시험)
+ // 다시 셈하기만 실패한다 — 그 활동 하나를 넘기는 부름이다(홈 계획 · 대표 문항을 고르는 물음은 그대로 된다, 5-3 ② 여덟째 검수 GC4).
+ let calls=0;
+ const replan=list=>Array.isArray(list)&&list.length===1&&String(list[0]?.id).startsWith('world.practice.');
+ const shaky=Object.create(coach,{plan:{value:(list,options)=>{if(replan(list)){calls+=1;throw new Error('REPLAN');}return coach.plan(list,options);}}});
+ const unsure=planOf({coach:shaky,progress:progressOf({completed:ORDER,reviews}),now:time.t,pool,settings:{audio:'off'}});
+ assert.ok(calls>0,'잠긴 활동을 풀어 한 번 더 셈한다');
+ assert.deepEqual([unsure.status,unsure.today.empty],['empty',{code:'day.capped',text:'오늘은 여기까지예요. 남은 것은 내일 만나요.'}]);
+ assert.equal(unsure.reason,'');
  coach.dispose();
 });
 
@@ -355,6 +365,38 @@ test('하루 새 단위 한도 — 다음 레슨은 줄이고, 막힌 다리 복
  assert.deepEqual(kinds(plan),['new']);
  assert.equal(plan.today.items[0].why.code,'host.next');
  assert.doesNotMatch(JSON.stringify(plan),/다 만났어요/);
+ coach.dispose();
+});
+
+test('시간에 걸린 생활 복습도 풀어서 한 번 더 셈한다 — 새 단위 한도에 막혀 풀어도 줄이 서지 않으면 조건에 걸린 날이 아니라 다 한 날이고, 풀면 줄이 서면 조건에 걸린 날이다(5-3 ② 넷째 검수 GE2)',async()=>{
+ // 생활 레슨을 다 마친 기록의 다리 복습 — 홈 코치는 이 단위를 아직 만나지 않아 새 단위 한도에 걸린다.
+ const reviews=ORDER.slice(0,5).flatMap(id=>lessonOf(id).questions.map((question,index)=>question.review?reviewOf(id,index,{lastAt:T0-2*DAY,dueAt:T0-DAY}):null)).filter(Boolean);
+ const progress=progressOf({completed:ORDER,reviews});
+ for(const [params,code,status] of [[{newPerDay:0},'done','empty'],[null,'blocked','unavailable']]){
+  const {coach,time}=await homeCoach(params?{params}:{});
+  const open=planOf({coach,progress,now:time.t}).candidates.find(row=>row.id===LIFE_REVIEW_ID);
+  assert.ok(open?.minutes>1,'장면의 전제 — 생활 복습 활동을 넘기고, 1분보다 길다');
+  const plan=planOf({coach,progress,now:time.t,settings:{minutes:open.minutes-1}});
+  assert.ok(!plan.today.items.some(row=>row.activityId===LIFE_REVIEW_ID),'시간에 걸린 생활 복습은 줄이 아니다');
+  assert.equal(plan.today.empty?.code,code,params?'시간을 풀어도 새 단위 한도에 막혀 줄이 서지 않으면 조건에 걸린 날이 아니다':'시간을 풀면 줄이 서니 조건에 걸린 날');
+  assert.equal(plan.status,status);
+  assert.equal(planOf({coach,progress,now:time.t,settings:{minutes:open.minutes}}).today.items.some(row=>row.activityId===LIFE_REVIEW_ID),!params,'시간을 푼 판의 답과 같다');
+  coach.dispose();
+ }
+});
+
+test('시간에 걸린 다음 레슨은 두뇌가 낼 것이 없어도(새 단위 한도) 조건에 걸린 날이다 — 다음 레슨은 진도가 여는 줄이라 풀면 선다(5-3 ② 넷째 검수 GE2의 지킴)',async()=>{
+ const {coach,time}=await homeCoach({params:{newPerDay:0}});
+ const progress=progressOf({completed:['greetings-expressions']});
+ const open=planOf({coach,progress,now:time.t}).candidates.find(row=>row.route==='lesson'&&!row.resume);
+ assert.ok(open?.minutes>1&&open.targets?.length,'장면의 전제 — 다음 레슨 활동을 넘기고, 1분보다 길다');
+ const [entry]=coach.plan([{id:open.id,candidates:open.targets.map(target=>({itemKey:target.itemKey})),facts:{}}],{lang:'ko'});
+ assert.equal(entry.none,true,'장면의 전제 — 새 단위 한도에 막혀 두뇌가 낼 것이 없다');
+ const plan=planOf({coach,progress,now:time.t,settings:{minutes:open.minutes-1}});
+ assert.deepEqual(plan.today.items,[],'시간에 걸린 다음 레슨은 줄이 아니다');
+ assert.equal(plan.today.empty?.code,'blocked','시간을 풀면 다음 레슨 줄이 서니 조건에 걸린 날');
+ assert.equal(plan.status,'unavailable');
+ assert.deepEqual(kinds(planOf({coach,progress,now:time.t,settings:{minutes:open.minutes}})),['new'],'시간을 풀면 다음 레슨 줄이 선다');
  coach.dispose();
 });
 
@@ -533,12 +575,172 @@ test('줄이 되는 규칙 — 상한 날의 생활 복습 · 돌아옴이 아�
  assert.deepEqual(rows([entry(lesson.plan.id,{tier:3,idle:true,why:{code:'idle',line:'가볍게 이어가요.'}})]),[['new',lesson.plan.id,'host.next']]);
 });
 
+// 엔진 문장이 그 화면 언어에 아직 없으면(null — 지금은 몽골어 다시 배우기) 숙제 연습 · 생활 복습 줄은 이유 아랫줄 없이 선다. 문장이 없으면
+// WORLD가 줄을 세우고, 줄은 B 켜기 전 원어민 확인으로 채운다(설계 주인 11-26 · 엔진 고침 검수 GA2). 그 밖의 줄은 이유 문장이 없으면 줄이 아니다.
+test('영어 · 몽골어에서 숙제 · 생활 복습 · 짧은 연습 줄이 선다 — 다시 배우기의 몽골어 줄이 없어도 이유 아랫줄 없이 서고, 그 밖의 줄(게임)은 서지 않는다(설계 주인 11-26 (다) · 5-3 ② 다섯째 검수 E1)',()=>{
+ const label=id=>`이름:${id}`;
+ const relearn={code:'unit.new',slots:{unit:'u1',relearn:true}};
+ assert.equal(atlas.renderReason(relearn,{lang:'mn',label}),null,'몽골어 다시 배우기 줄은 아직 없다');
+ assert.match(atlas.renderReason(relearn,{lang:'en',label}),/from scratch/);
+ const act=(kind,id,route,extra={})=>({kind,plan:{id},open:{id,route,label:id,minutes:3,...extra}});
+ const homework={...act('new','world.homework.ko.reading.detail','practice',{skillId:'ko.reading.detail'}),role:'homework'};
+ const life=act('again',LIFE_REVIEW_ID,'review'),practice=act('again','world.practice.topik1.reading.x','practice',{skillId:'topik1.reading.x'}),game=act('again','world.play.runner','game',{gameId:'runner'});
+ const entry=(id,extra)=>({id,locked:false,fact:-1,tier:1,offered:1,idle:false,none:false,capped:false,...extra});
+ for(const lang of ['en','mn']){
+  const say=why=>atlas.renderReason(why,{lang,label});
+  const why={...relearn,line:say(relearn)};
+  const rows=(entries,activities)=>todayRows({entries,activities,say,lang}).rows.map(row=>[row.kind,row.activityId,row.why.code,row.why.text]);
+  assert.deepEqual(rows([entry(homework.plan.id,{why}),entry(LIFE_REVIEW_ID,{why})],[homework,life]),[['new',homework.plan.id,'unit.new',why.line],['again',LIFE_REVIEW_ID,'unit.new',why.line]],`${lang} 숙제 연습 · 생활 복습`);
+  assert.deepEqual(rows([entry(practice.plan.id,{why})],[practice]),[['again',practice.plan.id,'unit.new',why.line]],`${lang} 짧은 연습도 문장이 없으면 이유 아랫줄 없이 선다(설계 주인 11-26 (다))`);
+  assert.deepEqual(rows([entry(game.plan.id,{why})],[game]),lang==='mn'?[]:[['again',game.plan.id,'unit.new',why.line]],`${lang} 그 밖의 줄(게임)은 문장이 없으면 줄이 아니다`);
+ }
+ // 서지 않을 날(낼 것 없음 · 잠김)은 rowWhy가 먼저 거른다 — 문장이 없다고 그런 줄이 서지 않는다
+ const say=why=>atlas.renderReason(why,{lang:'mn',label});
+ const bare={...relearn,line:null};
+ assert.deepEqual(todayRows({entries:[entry(homework.plan.id,{none:true,why:bare}),entry(LIFE_REVIEW_ID,{locked:true,why:bare})],activities:[homework,life],say,lang:'mn'}).rows,[]);
+});
+
 test('짧은 연습 후보 — 항목마다 하나, 그 항목에서 돌아온 단위마다 문항 하나다 · 돌아온 단위가 없는 문항과 항목은 넘기지 않는다(§20-2)',()=>{
  const units={a1:['U'],a2:['U','V'],a3:['V'],b1:['W']};
  const pool=[['a1','topik1.reading.x'],['a2','topik1.reading.x'],['a3','topik1.reading.x'],['b1','topik1.reading.y']].map(([itemKey,skillId])=>({itemKey,skillId}));
  const acts=todayActivities({pool,dueUnits:new Set(['U']),itemUnits:key=>(units[key]||[]).map(unit=>({unit})),engine:true,labels:id=>id});
  const practice=acts.filter(act=>act.open.route==='practice');
  assert.deepEqual(practice.map(act=>[act.open.skillId,act.plan.candidates.map(item=>item.itemKey)]),[['topik1.reading.x',['a1']]]);
+});
+
+test('짧은 연습 · 숙제 연습의 어림 시간은 분량과 그 항목의 문항 수 가운데 작은 수로 센다 — 6문항으로 끝날 판을 7문항의 시간으로 잠그지 않는다(5-3 ② 다섯째 검수 E2)',()=>{
+ const skill='ko2.listening.intent';
+ // 그 항목의 듣기 문항 n개와 다른 항목의 문항 여덟 — 다른 항목의 문항은 세지 않는다
+ const pool=n=>[...Array.from({length:n},(_,i)=>({itemKey:`l${i}`,skillId:skill})),...Array.from({length:8},(_,i)=>({itemKey:`r${i}`,skillId:'ko2.reading.other'}))];
+ const practice=n=>todayActivities({pool:pool(n),practiceLength:7,settings:{minutes:5},dueUnits:new Set(['U']),itemUnits:key=>(key.startsWith('l')?[{unit:'U'}]:[]),engine:true,labels:id=>id}).find(act=>act.open.skillId===skill);
+ assert.equal(practice(6).open.minutes,5,'듣기 6문항 — 6 × 0.8분을 올려 5분');
+ assert.equal(practice(6).blocked,null,'5분을 고른 학생에게 잠그지 않는다');
+ assert.equal(practice(7).open.minutes,6,'7문항이면 분량(7) 그대로 6분');
+ assert.equal(practice(7).blocked,'time.limit');
+ const homework=n=>todayActivities({pool:pool(n),practiceLength:7,settings:{minutes:5},dueUnits:new Set(),itemUnits:()=>[],engine:true,labels:id=>id,
+  week:{examPlan:{homework:[{skillId:skill,domain:'listening'}]},fresh:()=>true}}).find(act=>act.role==='homework');
+ assert.equal(homework(6).open.minutes,5,'숙제 연습도 같은 셈이다');
+ assert.equal(homework(6).blocked,null);
+ assert.equal(homework(7).open.minutes,6);
+ assert.equal(homework(7).blocked,'time.limit');
+});
+
+// 짧은 연습 · 숙제 연습의 어림 시간은 대표와 같은 「오늘 낼 수 있는가」 표로 센다. 풀 수로만 세면 하루 새 단위 한도로 여섯 문항만 낼 수 있는
+// 날에도 7문항의 시간(6분)으로 잡아 5분을 고른 학생의 줄을 잠갔다(5-3 ② j 검수 H122 · j 설계 검토 B).
+test('짧은 연습 · 숙제 연습의 어림 시간은 그 능력 풀에서 두뇌가 오늘 낼 수 있는 문항 수로 센다 — 여섯 문항만 낼 수 있는 날 5분을 고른 학생의 줄을 잠그지 않는다(j 검수 H122)',()=>{
+ const skill='ko2.listening.intent';
+ const pool=[...Array.from({length:8},(_,i)=>({itemKey:`l${i}`,skillId:skill})),...Array.from({length:8},(_,i)=>({itemKey:`r${i}`,skillId:'ko2.reading.other'}))];
+ // 오늘 낼 수 있는 듣기 문항은 여섯이다(l6 · l7은 하루 새 단위 한도에 막혔다)
+ const servable=keys=>new Map(keys.map(key=>[key,!['l6','l7'].includes(key)]));
+ const practice=can=>todayActivities({pool,practiceLength:7,settings:{minutes:5},dueUnits:new Set(['U']),itemUnits:key=>(key.startsWith('l')?[{unit:'U'}]:[]),engine:true,labels:id=>id,servable:can}).find(act=>act.open.skillId===skill);
+ assert.equal(practice(servable).open.minutes,5,'오늘 낼 수 있는 여섯 문항 — 6 × 0.8분을 올려 5분');
+ assert.equal(practice(servable).blocked,null,'5분을 고른 학생에게 잠그지 않는다');
+ assert.equal(practice(null).open.minutes,6,'낼 수 있는지 모르면 지금처럼 풀 수 — 분량(7) 그대로 6분');
+ const homework=can=>todayActivities({pool,practiceLength:7,settings:{minutes:5},dueUnits:new Set(),itemUnits:()=>[],engine:true,labels:id=>id,servable:can,
+  week:{examPlan:{homework:[{skillId:skill,domain:'listening'}]},fresh:()=>true}}).find(act=>act.role==='homework');
+ assert.equal(homework(servable).open.minutes,5,'숙제 연습도 같은 표로 센다');
+ assert.equal(homework(servable).blocked,null);
+ assert.equal(homework(null).open.minutes,6,'낼 수 있는지 모르면 지금 값 그대로다');
+});
+
+test('숙제 연습의 어림 시간 — 홈에 넘긴 풀에 그 항목의 문항이 없으면(셸이 시험 급수로 거른 풀 밖의 숙제 · 풀을 빼고 부름) 분량으로 센다 — 2분으로 세지 않는다(5-3 ② 여섯째 검수 F1)',()=>{
+ const skill='ko2.listening.intent';
+ const items=Array.from({length:7},(_,i)=>({itemKey:`l${i}`,skillId:skill}));
+ // 길 표는 셸이 거르지 않은 전체 풀로 짓는다 — 그 숙제의 문항을 싣는다. 홈에 넘긴 풀(시험 급수로 거른 것)에는 그 항목이 없다.
+ const routes={reader:()=>id=>(id===skill?{route:'practice',practice:items}:null)};
+ const homework=pool=>todayActivities({...(pool?{pool}:{}),practiceLength:7,settings:{minutes:5},dueUnits:new Set(),itemUnits:()=>[],engine:true,labels:id=>id,
+  week:{examPlan:{homework:[{skillId:skill,domain:'listening'}]},routes}}).find(act=>act.role==='homework');
+ const other=[{itemKey:'r0',skillId:'ko.reading.other'}];
+ assert.equal(homework(other).open.minutes,6,'급수 밖 숙제 — 분량(7) 그대로 6분');
+ assert.equal(homework(other).blocked,'time.limit','5분을 고른 학생에게는 잠근다');
+ assert.equal(homework(undefined).open.minutes,6,'풀을 빼고 불러도 분량으로 센다');
+});
+
+// 어림 시간은 실제 판이 받는 풀로 센다 — 셸(runPracticeNext)은 짧은 연습 풀 전체(길 표의 pools.practice)에서 그 능력의 문항을 판에 넘긴다. 홈의 급수
+// 풀로 세면 급수 풀에 6문항 · 전체 풀에 7문항인 듣기 능력(분량 7)을 5분으로 잡아, 실제로 6분인 판의 줄을 5분을 고른 학생에게 세웠다(k 검수 R124 ·
+// 설계 주인 12-01 0시 30분). 「오늘 낼 수 있는가」 표는 그 풀의 문항과 급수 풀 문항(복습 줄의 대표 고르기가 읽는다)을 함께 묻는다.
+test('짧은 연습 · 숙제 연습의 어림 시간은 실제 판이 받는 풀(길 표의 짧은 연습 풀 전체)에서 센다 — 급수 풀 6 · 전체 풀 7 · 분량 7인 듣기 능력은 6분이라 5분을 고른 학생에게 잠근다(k 검수 R124 · 설계 주인 12-01 0시 30분)',()=>{
+ const skill='ko2.listening.intent';
+ const full=[...Array.from({length:7},(_,i)=>({itemKey:`l${i}`,skillId:skill})),...Array.from({length:8},(_,i)=>({itemKey:`r${i}`,skillId:'ko2.reading.other'}))];
+ // 홈에 넘긴 급수 풀에는 그 능력의 문항이 여섯이다 — l6은 실제 판이 받는 풀에만 있다. l6은 이미 본 문항이라 길의 처음 보는 문항(routeKeys)에도 없다.
+ const pool=full.filter(item=>item.itemKey!=='l6');
+ const fresh=full.filter(item=>item.skillId===skill&&item.itemKey!=='l6');
+ const route={skillId:skill,route:'practice',practice:fresh,practiceFree:fresh,games:[]};
+ const routes={pools:{practice:full},reader:()=>id=>(id===skill?route:null)};
+ const homeworkPlan={homework:[{skillId:skill,domain:'listening'}]};
+ const acts=(servable=null,week={examPlan:homeworkPlan,routes})=>todayActivities({pool,practiceLength:7,settings:{minutes:5},dueUnits:new Set(['U']),
+  itemUnits:key=>(key.startsWith('l')?[{unit:'U'}]:[]),engine:true,labels:id=>id,servable,week});
+ const review=list=>list.find(act=>act.open.id===`world.practice.${skill}`);
+ const homework=list=>list.find(act=>act.role==='homework');
+ const now=acts();
+ assert.equal(review(now).open.minutes,6,'복습 줄 — 실제 판의 7문항, 7 × 0.8분을 올려 6분');
+ assert.equal(review(now).blocked,'time.limit','5분을 고른 학생에게 잠근다');
+ assert.equal(homework(now).open.minutes,6,'숙제 줄도 같은 셈');
+ assert.equal(homework(now).blocked,'time.limit');
+ // 「오늘 낼 수 있는가」 표는 실제 판의 풀에만 있는 문항(l6)과 급수 풀 문항을 함께 묻는다 — l6이 막힌 날은 여섯 문항이라 5분이다.
+ const asked=[];
+ const blocked=keys=>(asked.push(...keys),new Map(keys.map(key=>[key,key!=='l6'])));
+ const held=acts(blocked);
+ assert.ok(asked.includes('l6'),'실제 판의 풀에만 있는 문항도 묻는다');
+ assert.ok(pool.filter(item=>item.skillId===skill).every(item=>asked.includes(item.itemKey)),'급수 풀 문항도 묻는다');
+ assert.equal(review(held).open.minutes,5);
+ assert.equal(review(held).blocked,null);
+ assert.equal(homework(held).open.minutes,5);
+ assert.equal(homework(held).blocked,null);
+ // 길 표가 없는 앞 공개판 셸 짝(week.fresh만 넘긴다)은 급수 풀로 센다 — 그 셸의 규칙 그대로다.
+ const old=acts(null,{examPlan:homeworkPlan,fresh:()=>true});
+ assert.equal(review(old).open.minutes,5);
+ assert.equal(homework(old).open.minutes,5);
+});
+
+// 급수 밖 숙제(홈에 넘긴 급수 풀에 그 능력의 문항이 없다)도 실제 판이 받는 풀로 센다 — 길 표의 전체 풀에 오늘 낼 수 있는 문항이 여섯이면 5분이다.
+// 급수 풀에 그 능력이 없을 때 분량으로 세면 6분이 되어 5분을 고른 학생에게 잠긴다. 위 두 시험은 이 갈래를 가르지 못했다 — 하나는 길 표에 전체 풀이
+// 없고, 하나는 급수 풀에도 그 능력의 문항이 있다(l 검수 GPT B 650).
+test('급수 밖 숙제의 어림 시간도 실제 판의 풀(길 표의 짧은 연습 풀 전체)에서 센다 — 급수 풀에 없고 전체 풀에 여섯 문항이면 5분이다(l 검수 GPT B 650)',()=>{
+ const skill='ko2.listening.intent';
+ const full=[...Array.from({length:6},(_,i)=>({itemKey:`l${i}`,skillId:skill})),...Array.from({length:8},(_,i)=>({itemKey:`r${i}`,skillId:'ko2.reading.other'}))];
+ const pool=full.filter(item=>item.skillId!==skill); // 시험 급수로 거른 홈 풀에는 그 능력이 없다
+ const fresh=full.filter(item=>item.skillId===skill);
+ const route={skillId:skill,route:'practice',practice:fresh,practiceFree:fresh,games:[]};
+ const routes={pools:{practice:full},reader:()=>id=>(id===skill?route:null)};
+ const homework=(servable=null)=>todayActivities({pool,practiceLength:7,settings:{minutes:5},dueUnits:new Set(),itemUnits:()=>[],engine:true,labels:id=>id,servable,
+  week:{examPlan:{homework:[{skillId:skill,domain:'listening'}]},routes}}).find(act=>act.role==='homework');
+ assert.equal(homework().open.minutes,5,'전체 풀의 여섯 문항 — 6 × 0.8분을 올려 5분(분량 7로 세면 6분)');
+ assert.equal(homework().blocked,null,'5분을 고른 학생에게 잠그지 않는다');
+ const asked=[];
+ const can=keys=>(asked.push(...keys),new Map(keys.map(key=>[key,key!=='l5'])));
+ const held=homework(can);
+ assert.ok(fresh.every(item=>asked.includes(item.itemKey)),'표는 전체 풀의 그 능력 문항을 묻는다');
+ assert.equal(held.open.minutes,4,'하나가 막힌 날은 다섯 문항 — 5 × 0.8분 = 4분');
+ assert.equal(held.blocked,null);
+});
+
+// 길 표의 읽개는 숙제가 있을 때 한 번만 받고, 받다 던지면 숙제 줄만 빠진다 — 홈 계산 전체가 멈추지 않는다(l 검수 아르곤 V1 · GPT GV3).
+test('길 표의 읽개는 숙제가 있을 때 한 번만 받고, 받다 던지면 숙제 줄 없이 홈 계산을 마친다(l 검수 아르곤 V1 · GPT GV3)',()=>{
+ let calls=0;
+ const routes={pools:{practice:[]},reader:()=>{calls+=1;throw Error('reader failed');}};
+ const run=homework=>todayActivities({pool:[],practiceLength:5,settings:{minutes:10},dueUnits:new Set(),itemUnits:()=>[],engine:true,labels:id=>id,servable:keys=>new Map(keys.map(key=>[key,true])),week:{examPlan:{homework},routes}});
+ const acts=run([{skillId:'ko2.listening.intent',domain:'listening'}]);
+ assert.ok(Array.isArray(acts),'홈 계산이 끝난다');
+ assert.equal(acts.filter(act=>act.role==='homework').length,0,'숙제 줄만 빠진다');
+ assert.equal(calls,1,'읽개는 한 번만 받는다');
+ calls=0;
+ run([]);
+ assert.equal(calls,0,'숙제가 없으면 읽개를 받지 않는다');
+});
+
+// 배열이 아닌 풀도 홈 계산을 멈추지 않는다(l 검수 GPT GV2).
+test('배열이 아닌 풀은 빈 풀이다 — 낼 수 있는가를 물을 때도 홈 계산이 멈추지 않는다(l 검수 GPT GV2)',()=>{
+ assert.doesNotThrow(()=>todayActivities({pool:{},practiceLength:5,settings:{minutes:10},dueUnits:new Set(['U1']),itemUnits:()=>[],engine:true,labels:id=>id,servable:keys=>new Map(keys.map(key=>[key,true]))}));
+});
+
+// 같은 능력 · 같은 문항 열쇠는 한 항목이다 — 겹쳐 든 항목이 복습 후보에 두 번 들지 않는다(l 검수 GPT GM1).
+test('복습 줄 — 풀에 같은 능력 · 같은 문항 열쇠가 겹쳐 들어도 그 문항은 후보에 한 번이다(l 검수 GPT GM1)',()=>{
+ const pool=[{itemKey:'k1',skillId:'ko.reading.a'},{itemKey:'k1',skillId:'ko.reading.a'}];
+ const acts=todayActivities({pool,practiceLength:5,settings:{minutes:10},dueUnits:new Set(['U1','U2']),itemUnits:()=>[{unit:'U1'},{unit:'U2'}],engine:true,labels:id=>id});
+ const again=acts.find(act=>act.open?.id==='world.practice.ko.reading.a');
+ assert.ok(again,'복습 줄이 선다');
+ assert.deepEqual(again.plan.candidates.map(row=>row.itemKey),['k1'],'같은 문항은 후보에 한 번');
 });
 
 test('확인 중의 차례 — 하던 것이 한글 먼저보다 앞이다(같은 오늘 공부 칸이라 하던 레슨이 줄이다, 두뇌 PLAN_FACTS의 차례)',()=>{
@@ -557,7 +759,7 @@ test('다시 그리는 때 — 생활 판정이 아는 앞으로 열릴 때 가�
  assert.equal(planOf({coach,progress:soon,now:time.t,judged}).today.redrawAt,T0+30_000);
  // 열린 복습이 있어 nextAt이 비어도 앞으로 열릴 때(times)로 다시 그린다
  assert.equal(planOf({coach,progress:soon,now:time.t,judged:{...judged,nextAt:null,times:[T0-MIN,T0+5*MIN,T0+2*MIN]}}).today.redrawAt,T0+2*MIN);
- assert.equal(planOf({coach,progress:progressOf(),now:time.t}).today.redrawAt,nextDayStart(time.t));
+ assert.equal(planOf({coach,progress:progressOf(),now:time.t}).today.redrawAt,Math.min(nextDayStart(time.t),time.t+HOUR),'없으면 다음 학습일과 한 시간 뒤 가운데 이른 때(넷째 검수 GE1)');
  coach.dispose();
 });
 
@@ -572,10 +774,48 @@ test('다시 그리는 때 — 이번 주 계획이 있으면 계획의 주가 �
   assert.equal(new Date(at).getHours(),6,'시간대를 바꿨다');
   assert.equal(nextDayStart(at),Date.UTC(2026,10,23,12,0),'다음 학습일은 월요일 04:00(PST)');
   assert.equal(planOf({coach,progress,now:at,settings,week}).today.redrawAt,week.examPlan.week.end,'새 주가 시작되는 때 다시 그린다');
-  assert.equal(planOf({coach,progress,now:at,settings}).today.redrawAt,nextDayStart(at),'계획이 없으면 지금처럼 다음 학습일');
+  assert.equal(planOf({coach,progress,now:at,settings}).today.redrawAt,Math.min(nextDayStart(at),at+HOUR),'계획이 없으면 다음 학습일과 한 시간 뒤 가운데 이른 때(넷째 검수 GE1)');
  });
  // 한국 기기에서는 월요일 0시가 다음 학습일(04:00)보다 이르다 — 그때 계획의 주가 바뀌므로 그때 다시 그린다.
  inZone('Asia/Seoul',()=>assert.equal(planOf({coach,progress,now:at,settings,week}).today.redrawAt,week.examPlan.week.end));
+ coach.dispose();
+});
+
+test('다시 그리는 때 — 엔진 판 홈은 한 시간 안에 다시 그린다: 짧은 연습 · 게임 문항의 단위가 돌아오는 때는 생활 판정이 몰라, TOPIK 복습은 열린 뒤 최대 한 시간 늦게 선다 · 확인 중 판은 그대로 · 계획이 실패한 판은 한 시간 뒤 한 번만(5-3 ② 넷째 검수 GE1 · 설계 주인 11-26 (나) · 여섯째 검수 GA3 · GF2)',async()=>{
+ const {coach,time}=await homeCoach();
+ const progress=progressOf({completed:['greetings-expressions']});
+ assert.ok(nextDayStart(time.t)>time.t+HOUR,'장면의 전제 — 다음 학습일은 한 시간보다 멀다');
+ const live=planOf({coach,progress,now:time.t});
+ assert.equal(live.today.state,'engine');
+ assert.equal(live.today.redrawAt,time.t+HOUR,'앞으로 열릴 생활 복습이 없어도 한 시간 뒤에 다시 그린다');
+ const checking=planOf({coach:null,progress,now:time.t,judged:null});
+ assert.equal(checking.today.state,'checking');
+ assert.equal(checking.today.redrawAt,nextDayStart(time.t),'확인 중 판은 판 감시가 판이 서면 다시 그린다 — 한 시간 예약을 걸지 않는다');
+ // 엔진 판인데 plan()이 실패해 확인 중으로 내려간 판은 첫 실패의 한 시간 뒤에 한 번만 다시 그린다(5-3 ② 여섯째 검수 GA3 · GF2 · 설계 주인 11-27).
+ // 그때도 실패하면 더 걸지 않는다(다섯째 검수 A4 — 실패가 이어지는 판에 한 시간 예약을 되풀이하지 않는다). 계획이 서면 지워 다음 실패에 다시 한 번 건다.
+ // 생활 판정의 때(times)는 비워 한 시간 다시 그리기만 본다 — 남는 때는 다음 학습일이다.
+ let broken=true;
+ const down={...coach,plan(...args){if(broken)throw Error('plan down');return coach.plan(...args);}};
+ const fallenAt=at=>planOf({coach:down,progress,now:at,judged:{...judgeOf(coach,progress,at),times:[]}});
+ const retryAt=(at,first)=>first>at?Math.min(nextDayStart(at),first):nextDayStart(at);
+ assert.ok(nextDayStart(time.t+HOUR)>time.t+2*HOUR&&nextDayStart(time.t+3*HOUR)>time.t+4*HOUR,'장면의 전제 — 다음 학습일은 두 시험 때의 한 시간 뒤보다 멀다');
+ const fallen=fallenAt(time.t);
+ assert.equal(fallen.today.state,'checking');
+ assert.equal(fallen.today.redrawAt,retryAt(time.t,time.t+HOUR),'계획이 처음 실패한 판은 한 시간 뒤에 다시 그린다');
+ assert.equal(fallenAt(time.t+10*MIN).today.redrawAt,retryAt(time.t+10*MIN,time.t+HOUR),'그 사이 다시 그려도 다시 그리는 때는 첫 실패의 한 시간 뒤다 — 밀리지 않는다');
+ const again=fallenAt(time.t+HOUR);
+ // 한 시간 뒤의 다시 그리기를 한 번 돌았으면 기기 시계를 그 앞으로 되돌려도 다시 걸지 않는다(l 검수 GPT GM2).
+ assert.equal(fallenAt(time.t+HOUR-MIN).today.redrawAt,nextDayStart(time.t+HOUR-MIN),'돈 다시 그리기는 시계를 되돌려도 다시 걸지 않는다');
+ assert.equal(again.today.state,'checking');
+ assert.equal(again.today.redrawAt,nextDayStart(time.t+HOUR),'한 시간 뒤에도 실패하면 한 시간 예약을 더 걸지 않는다 — 다음 학습일이다');
+ broken=false;
+ assert.equal(fallenAt(time.t+2*HOUR).today.state,'engine','계획이 서면 엔진 판이다');
+ broken=true;
+ assert.equal(fallenAt(time.t+3*HOUR).today.redrawAt,retryAt(time.t+3*HOUR,time.t+4*HOUR),'계획이 선 뒤 다시 실패하면 다시 한 번 한 시간 뒤에 그린다');
+ assert.equal(fallenAt(time.t+4*HOUR).today.redrawAt,nextDayStart(time.t+4*HOUR),'그 한 번 뒤에는 더 걸지 않는다');
+ // 다른 홈 코치(판을 다시 연 코치)는 제 첫 실패부터 센다
+ const other={...down};
+ assert.equal(planOf({coach:other,progress,now:time.t+4*HOUR,judged:{...judgeOf(coach,progress,time.t+4*HOUR),times:[]}}).today.redrawAt,retryAt(time.t+4*HOUR,time.t+5*HOUR),'새 코치는 제 첫 실패의 한 시간 뒤에 다시 그린다');
  coach.dispose();
 });
 
@@ -647,7 +887,7 @@ test('게임 줄의 이유는 그 줄이 맡은 단위로만 짓는다 — TOPIK
  const settings={minutes:3,reasons:['exam'],primaryReason:'exam',examType:'topik2'};
  const plan=gamePlan({coach,progress,now:time.t,pool:POOL2,settings});
  const acts=todayActivities({snapshot:progress.exportSnapshot(),settings,now:time.t,pool:POOL2,dueUnits:new Set(coach.due().map(r=>r.unit)),itemUnits:key=>coach.itemUnits(key),engine:true,labels:id=>id,games:gamesOf({progress,settings})});
- const practice=acts.filter(act=>act.open.route==='practice'&&act.unlocked===undefined);
+ const practice=acts.filter(act=>act.open.route==='practice'&&act.role!=='homework');
  assert.ok(POOL2.some(item=>item.skillId==='ko2.listening.main'&&coach.itemUnits(item.itemKey).some(r=>r.unit==='ko.grammar.S340')),'TOPIK II 풀에 S340이 든 듣기 문항이 있다');
  assert.ok(practice.length&&practice.every(act=>act.blocked==='time.limit'),'S340을 맡은 짧은 연습(듣기 4분)은 3분 설정에서 잠긴다');
  const runner=acts.find(act=>act.plan.id==='world.play.runner');
@@ -679,7 +919,7 @@ test('게임 줄 — 맡은 단위에 보일 이름이 없으면 단위 이름 �
   itemUnits:key=>(key==='pp'?[{unit:'P',label:'짧은 연습 몫'}]:key==='g'?[{unit:'P',label:'짧은 연습 몫'},{unit:'W',label:null}]:[]),engine:true,
   games:[{id:'world.play.runner',gameId:'runner',open:runnerOpen,items:[{itemKey:'g'}]}]});
  const runner=acts.find(act=>act.plan.id==='world.play.runner');
- assert.deepEqual(runner.assigned,[{unit:'W',label:null}]);
+ assert.deepEqual(runner.assigned,[{unit:'W',label:null,ready:true}]);
  const due=new Map([['W',{unit:'W',days:2,lapses:0,sittings:1}],['P',{unit:'P',days:2,lapses:0,sittings:1}]]);
  const borrowed={id:'world.play.runner',locked:false,fact:-1,tier:1,none:false,why:{code:'unit.due',slots:{unit:'P',days:2},line:'「짧은 연습 몫」 본 지 2일 됐어요.'}};
  const say=shellSay('ko');
@@ -698,6 +938,33 @@ test('게임 줄 — 맡은 단위에 보일 이름이 없으면 단위 이름 �
  // 두뇌의 이유가 맡은 단위를 가리키면 두뇌의 문장 그대로
  const own={...borrowed,why:{code:'unit.due',slots:{unit:'W',days:2},line:'두뇌의 문장'}};
  assert.equal(todayRows({entries:[own],activities:[named],say,due,lang:'ko'}).rows[0].why.text,'두뇌의 문장');
+});
+
+// 게임 줄의 말은 그 게임이 오늘 낼 수 있는 문항에서 맡은 단위로만 짓는다. 막힌 문항(둘째 걸음)에서 맡은 단위는 오늘 그 게임에 나오지 않는데,
+// 두뇌의 이유가 다른 활동 몫을 가리켜 버려진 날 그 단위의 이름을 줄의 말로 골랐다(5-3 ② j 검수 N265).
+test('게임 줄 — 두뇌의 이유를 버린 뒤에는 낼 수 있는 문항에서 맡은 단위로만 말한다 · 막힌 문항에서 맡은 이름 있는 단위를 고르지 않는다(j 검수 N265)',()=>{
+ const runnerOpen={id:'world.play.runner',route:'game',gameId:'runner',label:'바람길',minutes:3,audioRequired:true};
+ const units={pp:[{unit:'A',label:'짧은 연습 몫'}],g1:[{unit:'A',label:'짧은 연습 몫'},{unit:'B',label:null}],g2:[{unit:'C',label:'막힌 말'}]};
+ const acts=todayActivities({pool:[{itemKey:'pp',skillId:'topik1.reading.x'}],dueUnits:new Set(['A','B','C']),itemUnits:key=>units[key]??[],engine:true,
+  servable:keys=>new Map(keys.map(key=>[key,key!=='g2'])),
+  games:[{id:'world.play.runner',gameId:'runner',open:runnerOpen,items:[{itemKey:'g1'},{itemKey:'g2'}]}]});
+ const runner=acts.find(act=>act.plan.id==='world.play.runner');
+ assert.deepEqual(runner.plan.candidates,[{itemKey:'g1'},{itemKey:'g2'}],'장면의 전제 — 낼 수 있는 g1이 B를, 막힌 g2가 C를 맡는다');
+ assert.deepEqual(runner.assigned.map(row=>row.unit),['B','C']);
+ assert.deepEqual(runner.assigned.map(row=>row.ready),[true,false],'맡은 단위는 낼 수 있는 문항에서 맡았는지를 든다');
+ const due=new Map(['A','B','C'].map(unit=>[unit,{unit,days:2,lapses:0,sittings:1}]));
+ const borrowed={id:'world.play.runner',locked:false,fact:-1,tier:1,none:false,why:{code:'unit.due',slots:{unit:'A',days:2},line:'「짧은 연습 몫」 본 지 2일 됐어요.'}};
+ for(const lang of ['ko','en','mn']){
+  const row=todayRows({entries:[borrowed],activities:[runner],say:shellSay(lang),due,lang}).rows[0];
+  assert.equal(row.why.slots.unit,'B',`${lang} — 줄의 말은 낼 수 있는 g1이 맡은 B다`);
+  assert.ok(!row.why.text.includes('막힌 말')&&!row.why.text.includes('짧은 연습 몫'),row.why.text);
+ }
+ assert.equal(todayRows({entries:[borrowed],activities:[runner],say:shellSay('ko'),due,lang:'ko'}).rows[0].why.text,'게임에서 만난 말이 돌아왔어요. 잊기 전에 한 번 더 만나요.');
+ // 낼 수 있는지 모르면(servable 없음) 모든 문항이 첫 걸음이다 — 지금처럼 이름 있는 단위를 말한다
+ const unknown=todayActivities({pool:[{itemKey:'pp',skillId:'topik1.reading.x'}],dueUnits:new Set(['A','B','C']),itemUnits:key=>units[key]??[],engine:true,
+  games:[{id:'world.play.runner',gameId:'runner',open:runnerOpen,items:[{itemKey:'g1'},{itemKey:'g2'}]}]}).find(act=>act.plan.id==='world.play.runner');
+ assert.deepEqual(unknown.assigned.map(row=>row.ready),[true,true]);
+ assert.ok(todayRows({entries:[borrowed],activities:[unknown],say:shellSay('ko'),due,lang:'ko'}).rows[0].why.text.includes('「막힌 말」'),'낼 수 있는지 모르는 날은 맡은 단위 모두가 후보다');
 });
 
 test('같은 단위가 짧은 연습 풀에도 있으면 복습 줄은 짧은 연습이고 게임 활동은 넘기지 않는다 · 생활 복습이 실은 단위도 게임이 맡지 않는다(§25-1 단위 맡기)',async()=>{
@@ -968,4 +1235,275 @@ test('실제 은행 — 바람길과 환승에 함께 든 돌아온 낱말(왼�
  assert.ok(!subway.includes(both.itemKey));
  assert.ok(subway.some(key=>dueOf(key).includes('ko.word.w0263')),'w0263은 환승이 다른 문항으로 맡는다');
  coach.dispose();
+});
+
+test('태그 없는 TOPIK 문항(표시 이름이 없는 문항 계열)이 돌아온 날 짧은 연습 줄이 이유 아랫줄 없이 서고 홈이 다 한 날로 보이지 않는다 — 영어 · 몽골어 화면도 같다(설계 주인 11-26 (다) · 5-3 ② 다섯째 검수 E1)',async()=>{
+ const KEY='topik-items.ti-l-e-007.v1';
+ const {coach,time}=await homeCoach({start:T0-3*DAY});
+ assert.deepEqual(coach.itemUnits(KEY).map(row=>[row.kind,row.label]),[['family',null]],'장면의 전제 — 단위는 표시 이름이 없는 문항 계열 하나다');
+ await heard(coach,KEY,false);
+ time.at(T0);
+ const progress=progressOf({completed:ORDER});
+ for(const lang of ['ko','en','mn']){
+  const plan=planOf({coach,progress,now:time.t,pool:POOL,lang});
+  assert.deepEqual(plan.today.items.map(row=>[row.kind,row.activityId,row.why.text]),[['again','world.practice.ko.listening.main',null]],`${lang} — 짧은 연습 줄이 선다`);
+  assert.equal(plan.status,'ready',`${lang} — 다 한 날이 아니다`);
+ }
+ coach.dispose();
+});
+test('짧은 연습의 대표 문항 — 돌아온 단위만 묻는 문항을 먼저 고른다: 하루 새 단위 한도를 다 쓴 날에도 짧은 연습 줄이 선다(5-3 ② 여섯째 검수 GF1)',async()=>{
+ const BOTH='topik-items.ti-l-c-006.v1',ONLY='topik-items.ti-l-c-013.v2';
+ // 하루 새 단위 한도 0 — 기억이 없는 단위가 든 문항은 오늘 내지 않는다(한도를 다 쓴 날과 같다).
+ const {coach,time}=await homeCoach({start:T0-3*DAY,params:{newPerDay:0}});
+ assert.deepEqual(coach.itemUnits(BOTH).map(row=>row.unit),['ko.grammar.G402','ko.grammar.G311'],'장면의 전제 — 앞 문항은 새 단위 G402도 싣는다');
+ assert.deepEqual(coach.itemUnits(ONLY).map(row=>row.unit),['ko.grammar.G311']);
+ await heard(coach,ONLY,false); // G311이 기억에 든다(놓침 — 곧 돌아온다)
+ time.at(T0);
+ assert.ok(coach.due().some(row=>row.unit==='ko.grammar.G311'),'장면의 전제 — G311이 돌아왔다');
+ const progress=progressOf({completed:ORDER});
+ // 두 문항만 든 풀 — 새 단위가 든 문항이 앞이다. 풀 차례로만 고르면 그 문항이 G311의 대표가 되어 한도에 걸리고 줄이 사라진다.
+ const pool=POOL.filter(item=>[BOTH,ONLY].includes(item.itemKey)).sort((a,b)=>(a.itemKey===BOTH?-1:b.itemKey===BOTH?1:0));
+ assert.deepEqual(pool.map(item=>item.itemKey),[BOTH,ONLY],'장면의 전제 — 두 문항이 풀에 있다');
+ const plan=planOf({coach,progress,now:time.t,pool});
+ const row=plan.today.items.find(item=>String(item.activityId).startsWith('world.practice.'));
+ assert.ok(row,'짧은 연습 줄이 선다');
+ assert.equal(row.kind,'again');
+ coach.dispose();
+});
+test('짧은 연습의 대표 문항 — 둘째 훑기는 기억이 없는 단위가 적은 문항부터 고른다: 하루 새 단위 한도에 하나만 남은 날, 새 단위가 둘 든 문항이 풀 앞에 있어도 짧은 연습 줄이 선다(5-3 ② 일곱째 검수 GG1)',async()=>{
+ const TWO_NEW='topik-items.ti-l-c-034.v1',ONE_NEW='topik-items.ti-l-c-033.v1',SOLO='topik-items.ti-l-b-002.v1';
+ // 하루 새 단위 한도 1 — 새 단위가 둘 든 문항은 오늘 내지 않고 하나 든 문항은 낸다(한도에 하나만 남은 날과 같다).
+ const {coach,time}=await homeCoach({start:T0-3*DAY,params:{newPerDay:1}});
+ assert.deepEqual(coach.itemUnits(TWO_NEW).map(row=>row.unit),['ko.grammar.G306','ko.word.w0279','ko.word.w0187'],'장면의 전제 — 앞 문항은 새 단위 둘을 함께 싣는다');
+ assert.deepEqual(coach.itemUnits(ONE_NEW).map(row=>row.unit),['ko.grammar.G306','ko.word.w0357']);
+ assert.deepEqual(coach.itemUnits(SOLO).map(row=>row.unit),['ko.grammar.G306']);
+ await heard(coach,SOLO,false); // G306이 기억에 든다(놓침 — 곧 돌아온다). 두 문항의 다른 단위는 기억에 없다
+ time.at(T0);
+ assert.ok(coach.due().some(row=>row.unit==='ko.grammar.G306'),'장면의 전제 — G306이 돌아왔다');
+ const progress=progressOf({completed:ORDER});
+ // 두 문항만 든 풀 — 새 단위가 둘 든 문항이 앞이다. 풀 차례로 고르면 그 문항이 G306의 대표가 되어 한도에 걸리고 줄이 사라진다.
+ const pool=[TWO_NEW,ONE_NEW].map(key=>POOL.find(item=>item.itemKey===key));
+ assert.ok(pool.every(Boolean)&&pool[0].skillId===pool[1].skillId,'장면의 전제 — 두 문항이 같은 항목으로 풀에 있다');
+ const plan=planOf({coach,progress,now:time.t,pool});
+ const row=plan.today.items.find(item=>String(item.activityId).startsWith('world.practice.'));
+ assert.ok(row,'짧은 연습 줄이 선다');
+ assert.equal(row.kind,'again');
+ coach.dispose();
+});
+test('짧은 연습의 대표 문항 — 두뇌가 지금 낼 수 있는 문항부터 고른다: 오늘 이미 내고 건너뛴 단위는 하루 새 단위 한도에 다시 세지 않아, 기억이 없는 단위가 더 많은 문항도 대표가 된다(5-3 ② 여덟째 검수 GC4)',async()=>{
+ const TWO_NEW='topik-items.ti-l-c-034.v1',ONE_NEW='topik-items.ti-l-c-033.v1',SOLO='topik-items.ti-l-b-002.v1';
+ // 하루 새 단위 한도 1 — 오늘 TWO_NEW를 내고 건너뛰어 그 새 단위 둘(w0279 · w0187)을 이미 냈다. ONE_NEW의 w0357은 오늘 처음이라 한도에 걸린다.
+ const {coach,time}=await homeCoach({start:T0-3*DAY,params:{newPerDay:1}});
+ await heard(coach,SOLO,false); // G306이 기억에 든다(놓침 — 곧 돌아온다)
+ time.at(T0);
+ coach.present({itemKey:TWO_NEW}); // 오늘 내고 답하지 않았다(건너뜀)
+ assert.ok(coach.due().some(row=>row.unit==='ko.grammar.G306'),'장면의 전제 — G306이 돌아왔다');
+ const known=new Set(coach.summary().units.map(row=>row.unit));
+ assert.ok(!known.has('ko.word.w0279')&&!known.has('ko.word.w0357'),'장면의 전제 — 두 문항의 새 단위는 기억에 없다');
+ // 기억 수로는 ONE_NEW(새 단위 하나)가 앞이다 — 그 문항을 대표로 넘기면 두뇌가 한도로 막아 줄이 사라졌다
+ const pool=[ONE_NEW,TWO_NEW].map(key=>POOL.find(item=>item.itemKey===key));
+ const plan=planOf({coach,progress:progressOf({completed:ORDER}),now:time.t,pool});
+ const row=plan.today.items.find(item=>String(item.activityId).startsWith('world.practice.'));
+ assert.ok(row,'짧은 연습 줄이 선다');
+ assert.equal(row.kind,'again');
+ coach.dispose();
+});
+test('게임 줄의 대표 문항 — 두뇌가 지금 낼 수 있는 문항부터 고른다: 하루 새 단위 한도를 채운 날 막힌 문항이 앞에 있어도 낼 수 있는 문항이 돌아온 단위를 맡는다(GC4와 같은 종류 — 아홉째 검수 준비의 같은 종류 훑기)',()=>{
+ const units={I1:['U','N'],I2:['U','K'],I9:['Z']};
+ const itemUnits=key=>(units[key]??[]).map(unit=>({unit,label:unit}));
+ const game={id:'world.play.subway',gameId:'subway',open:{id:'world.play.subway',label:'환승',route:'game',gameId:'subway',minutes:3,audioRequired:false,targets:[]},items:[{itemKey:'I1'},{itemKey:'I9'},{itemKey:'I2'}]};
+ const asked=[];
+ const servable=keys=>(asked.push(keys),new Map(keys.map(key=>[key,key!=='I1'])));
+ const gameRow=can=>todayActivities({engine:true,settings:{},pool:[],dueUnits:new Set(['U']),itemUnits,servable:can,games:[game]}).find(act=>act.plan.id==='world.play.subway');
+ assert.deepEqual(gameRow(servable).plan.candidates,[{itemKey:'I2'}],'막힌 I1 대신 낼 수 있는 I2가 돌아온 단위 U를 맡는다');
+ assert.deepEqual(asked.filter(keys=>keys.length),[['I1','I2']],'게임은 돌아온 단위가 든 문항만 한 번에 묻는다(빈 짧은 연습 풀의 빈 물음은 계획을 부르지 않는다)');
+ assert.deepEqual(gameRow(null).plan.candidates,[{itemKey:'I1'}],'낼 수 있는지 모르면 전과 같이 문항 차례다');
+});
+
+test('짧은 연습은 오늘 낼 수 있는 문항이 있을 때만 단위를 쥔다 — 그 단위의 짧은 연습 문항이 모두 막힌 날에는 같은 단위를 실은 낼 수 있는 게임 문항이 맡고, 낼 수 있는지 모르면 전과 같이 짧은 연습이 쥔다(아홉째 검수 준비 P2 · 설계 주인 11-30)',()=>{
+ const units={P1:['U'],P2:['U','V'],G1:['U']};
+ const itemUnits=key=>(units[key]??[]).map(unit=>({unit,label:unit}));
+ const pool=[{itemKey:'P1',skillId:'ko.reading.x'},{itemKey:'P2',skillId:'ko.reading.x'}];
+ const game={id:'world.play.subway',gameId:'subway',open:{id:'world.play.subway',label:'환승',route:'game',gameId:'subway',minutes:3,audioRequired:false,targets:[]},items:[{itemKey:'G1'}]};
+ const gameRow=servable=>todayActivities({engine:true,settings:{},pool,dueUnits:new Set(['U']),itemUnits,servable,games:[game]}).find(act=>act.plan.id==='world.play.subway');
+ const blocked=keys=>new Map(keys.map(key=>[key,!key.startsWith('P')])); // 짧은 연습 문항은 모두 막혔고(하루 새 단위 한도) 게임 문항은 낼 수 있다
+ assert.deepEqual(gameRow(blocked)?.plan.candidates,[{itemKey:'G1'}],'짧은 연습이 낼 수 없는 단위 U는 게임이 맡는다');
+ assert.equal(gameRow(keys=>new Map(keys.map(key=>[key,true]))),undefined,'짧은 연습이 낼 수 있으면 U는 짧은 연습이 쥔다');
+ assert.equal(gameRow(null),undefined,'낼 수 있는지 모르면 전과 같이 짧은 연습이 쥔다');
+});
+
+// 두뇌에 낼 수 있는지 묻지 못한 날의 코치 — 문항마다 후보 하나인 계획(servableItems)만 던진다. 홈 계획의 다른 물음은 진짜 코치가 답한다.
+const blindPlan=coach=>({...coach,plan(entries,...rest){
+ if(Array.isArray(entries)&&entries.length&&entries.every(row=>row?.candidates?.length===1&&row.candidates[0].itemKey===row.id))throw Error('PLAN');
+ return coach.plan(entries,...rest);
+}});
+test('짧은 연습의 대표 문항 — 두뇌에 낼 수 있는지 묻지 못한 날(계획이 던짐)에는 기억이 없는 단위가 적은 문항부터 고른다: 여섯째 GF1 · 일곱째 GG1 장면에서도 짧은 연습 줄이 선다(5-3 ② 여덟째 검수 GC4)',async()=>{
+ {
+  const BOTH='topik-items.ti-l-c-006.v1',ONLY='topik-items.ti-l-c-013.v2';
+  const {coach,time}=await homeCoach({start:T0-3*DAY,params:{newPerDay:0}});
+  await heard(coach,ONLY,false); // G311이 기억에 든다. 앞 문항의 G402는 기억에 없다
+  time.at(T0);
+  const pool=[BOTH,ONLY].map(key=>POOL.find(item=>item.itemKey===key));
+  const plan=planOf({coach:blindPlan(coach),progress:progressOf({completed:ORDER}),now:time.t,pool});
+  assert.ok(plan.today.items.some(item=>String(item.activityId).startsWith('world.practice.')),'GF1 — 기억에 있는 단위만 든 문항이 대표라 짧은 연습 줄이 선다');
+  coach.dispose();
+ }
+ {
+  const TWO_NEW='topik-items.ti-l-c-034.v1',ONE_NEW='topik-items.ti-l-c-033.v1',SOLO='topik-items.ti-l-b-002.v1';
+  const {coach,time}=await homeCoach({start:T0-3*DAY,params:{newPerDay:1}});
+  await heard(coach,SOLO,false); // G306이 기억에 든다. 두 문항의 다른 단위는 기억에 없다
+  time.at(T0);
+  const pool=[TWO_NEW,ONE_NEW].map(key=>POOL.find(item=>item.itemKey===key));
+  const plan=planOf({coach:blindPlan(coach),progress:progressOf({completed:ORDER}),now:time.t,pool});
+  assert.ok(plan.today.items.some(item=>String(item.activityId).startsWith('world.practice.')),'GG1 — 새 단위가 하나 든 문항이 대표라 짧은 연습 줄이 선다');
+  coach.dispose();
+ }
+});
+test('짧은 연습의 대표 문항 — 문항 하나는 돌아온 단위 하나만 맡는다: 두 단위가 함께 든 문항이 앞이어도 한 단위만 든 문항이 그 단위의 대표로 함께 넘어가, 할 것이 돌아온 단위 수만큼이다(5-3 ② 여덟째 검수 GH3)',()=>{
+ const units={ab:['A','B'],ab2:['A','B'],a:['A'],b:['B'],ac:['A','C'],x:['X']};
+ const itemUnits=key=>(units[key]??[]).map(unit=>({unit}));
+ const skill='topik1.reading.x';
+ const ofSkill=acts=>acts.find(act=>act.plan.id===`world.practice.${skill}`)?.plan.candidates.map(row=>row.itemKey);
+ const run=(keys,due)=>ofSkill(todayActivities({engine:true,pool:keys.map(itemKey=>({itemKey,skillId:skill})),dueUnits:new Set(due),itemUnits,knownUnits:new Set(['A','B','C','X']),labels:id=>id}));
+ assert.deepEqual(run(['ab','b'],['A','B']),['ab','b'],'AB 문항이 A를, B 문항이 B를 맡는다 — 후보는 문항 차례 그대로');
+ assert.deepEqual(run(['ab'],['A','B']),['ab'],'단위를 맡을 다른 문항이 없으면 하나다');
+ assert.deepEqual(run(['ab','ac','b'],['A','B','C']),['ab','ac','b'],'단위 셋에 문항 셋');
+ assert.deepEqual(run(['ab','x'],['A']),['ab'],'돌아온 단위가 없는 문항은 넘기지 않는다');
+ assert.deepEqual(run(['ab','ab2'],['A','B']),['ab','ab2'],'두 단위가 든 문항 둘은 저마다 한 단위를 맡는다 — 앞 문항이 두 단위를 함께 맡지 않는다');
+ assert.deepEqual(run(['ab','a'],['A','B']),['ab','a'],'한 단위만 든 문항이 먼저 그 단위(A)를 맡고, AB 문항은 남은 B를 맡는다');
+});
+test('짧은 연습 · 숙제 연습 줄의 제목 — 능력 이름을 모르면(labels 없음 · 이름 없음) 이름 없이 쓴다: 내부 능력 id를 제목에 넣지 않는다(5-3 ② 여덟째 검수 GH5)',()=>{
+ const skill='ko.reading.content';
+ const base={engine:true,pool:[{itemKey:'p1',skillId:skill}],dueUnits:new Set(['A']),itemUnits:key=>(key==='p1'?[{unit:'A'}]:[]),
+  week:{examPlan:{homework:[{skillId:skill,domain:'reading'}]},fresh:()=>true}};
+ const titles=acts=>acts.filter(act=>/^world\.(practice|homework)\./.test(act.plan.id)).map(act=>[act.plan.id,act.open.label]);
+ assert.deepEqual(titles(todayActivities(base)),[[`world.practice.${skill}`,'읽기 짧은 연습'],[`world.homework.${skill}`,'읽기 짧은 연습']]);
+ assert.deepEqual(titles(todayActivities({...base,labels:()=>null})),[[`world.practice.${skill}`,'읽기 짧은 연습'],[`world.homework.${skill}`,'읽기 짧은 연습']]);
+ assert.deepEqual(titles(todayActivities({...base,labels:id=>(id===skill?'내용 파악':null)})),[[`world.practice.${skill}`,'읽기 짧은 연습 · 내용 파악'],[`world.homework.${skill}`,'읽기 짧은 연습 · 내용 파악']]);
+});
+
+/* ── 대표 문항 넣기와 게임 두 걸음(설계 주인 11-30 10시 — i 검수 GH170 · GH173 · GH233 · GH236 · O249) ── */
+
+// 짧은 연습의 대표 문항 — 풀(문항 열쇠)과 돌아온 단위로 홈 활동을 지어, 항목을 받으면 그 항목의 후보 열쇠를 돌려준다. can은 오늘 낼 수 있는
+// 문항 열쇠다(주지 않으면 낼 수 있는지 묻지 못한 날). known은 기억이 있는 단위다.
+const practiceReps=({units,pool,due,can=null,known=null,skillOf=()=>'topik1.reading.x'})=>{
+ const acts=todayActivities({engine:true,labels:id=>id,pool:pool.map(itemKey=>({itemKey,skillId:skillOf(itemKey)})),dueUnits:new Set(due),
+  itemUnits:key=>(units[key]??[]).map(unit=>({unit})),knownUnits:known?new Set(known):null,servable:can?keys=>new Map(keys.map(key=>[key,can.includes(key)])):null});
+ return (skill='topik1.reading.x')=>acts.find(act=>act.plan.id===`world.practice.${skill}`)?.plan.candidates.map(row=>row.itemKey)??[];
+};
+test('짧은 연습의 대표 문항 — 막힌 문항이 낼 수 있는 문항의 단위를 먼저 가져가지 않는다: 돌아온 단위 둘을 실은 낼 수 있는 문항이 막힌 문항 둘에 밀려 빠지면 그 항목에 낼 것이 없어 줄이 사라졌다(i 검수 GH170)',()=>{
+ // 돌아온 단위는 U1 · U2다. A는 둘을 함께 싣고 오늘 낼 수 있다. B · C는 돌아온 단위 하나와 새 단위(N1 · N2)를 함께 실어 하루 새 단위 한도에 막혔다.
+ const units={A:['U1','U2'],B:['U1','N1'],C:['U2','N2']};
+ assert.deepEqual(practiceReps({units,pool:['B','C','A'],due:['U1','U2'],can:['A'],known:['U1','U2']})(),['A','B'],'A가 맡은 U1을 B에게 내주고 U2로 옮긴다 — 자리가 없는 C는 넣지 않는다');
+});
+test('짧은 연습의 대표 문항 — 한 단위만 든 막힌 문항이 두 단위를 실은 낼 수 있는 문항을 밀어내지 않는다: 낼 수 있는 대표 수는 낼 수 있는 문항만으로 얻는 가장 많은 수다(i 검수 GH170)',()=>{
+ // A는 U1 · U2를 싣고 오늘 낼 수 있다. B(U1)와 C(U2)는 한 단위만 들었고 막혔다. 한 단위만 든 문항부터 맡기면 B · C가 두 단위를 모두 가져가 A가 빠진다.
+ assert.deepEqual(practiceReps({units:{A:['U1','U2'],B:['U1'],C:['U2']},pool:['A','B','C'],due:['U1','U2'],can:['A']})(),['A','B'],'막힌 B · C만 남으면 낼 것이 없어 줄이 사라진다 — A가 대표로 남는다');
+ // D(U2)도 낼 수 있으면 A · D가 두 단위를 맡는다. 막힌 B가 U1을 가져가면 낼 수 있는 대표가 하나로 준다.
+ assert.deepEqual(practiceReps({units:{A:['U1','U2'],D:['U2'],B:['U1']},pool:['A','D','B'],due:['U1','U2'],can:['A','D']})(),['A','D'],'낼 수 있는 대표가 둘이다 — 막힌 B는 넣지 않는다');
+});
+test('짧은 연습의 대표 문항 — 대표 수가 가장 많다: 앞 문항이 맡은 단위를 그 문항의 다른 돌아온 단위로 옮겨 자리를 내고, 앞 문항은 빠지지 않는다(i 검수 GH173)',()=>{
+ // AC · BC · AB 차례로 빈 단위만 맡기면 AB의 자리가 없어 대표가 둘뿐이다. AC가 C로 옮기면 셋이다.
+ assert.deepEqual(practiceReps({units:{ac:['A','C'],bc:['B','C'],ab:['A','B']},pool:['ac','bc','ab'],due:['A','B','C']})(),['ac','bc','ab'],'셋이 모두 대표다');
+ // 두 번 옮기는 길 — a가 들어오면 ab가 B로, bc가 C로 옮긴다.
+ assert.deepEqual(practiceReps({units:{ab:['A','B'],bc:['B','C'],a:['A']},pool:['ab','bc','a'],due:['A','B','C']})(),['ab','bc','a'],'두 번 옮겨 셋이다');
+ // 자리가 없으면 뒤 문항을 넣지 않는다. a · b 둘도 대표 둘이지만 그러려면 앞 문항 ab를 빼야 한다.
+ assert.deepEqual(practiceReps({units:{ab:['A','B'],a:['A'],b:['B']},pool:['ab','a','b'],due:['A','B']})(),['ab','a'],'앞 문항은 빠지지 않는다');
+});
+test('짧은 연습의 대표 문항 — 무작위 작은 판(문항 여섯 · 단위 여섯까지, 항목 둘)에서 모든 경우를 세어 본 답과 같다: 대표 수가 가장 많고, 낼 수 있는 대표 수가 낼 수 있는 문항만으로 얻는 가장 많은 수이며, 뒤 문항 때문에 앞 문항이 빠지지 않는다(설계 주인 11-30)',()=>{
+ // 씨앗을 둔 의사 난수(mulberry32)다. 떨어지면 단정의 글에 적힌 판으로 같은 장면을 다시 지을 수 있다.
+ let seed=0x20261130;
+ const rand=()=>{seed=(seed+0x6d2b79f5)|0;let t=Math.imul(seed^(seed>>>15),1|seed);t=(t+Math.imul(t^(t>>>7),61|t))^t;return ((t^(t>>>14))>>>0)/4294967296;};
+ const some=(list,p)=>list.filter(()=>rand()<p);
+ // 문항들이 저마다 다른 돌아온 단위 하나씩을 맡을 수 있나 — 맡기는 길을 모두 센다.
+ const fits=(keys,dueOf,used=new Set())=>!keys.length||dueOf(keys[0]).some(unit=>!used.has(unit)&&fits(keys.slice(1),dueOf,new Set([...used,unit])));
+ // 문항들 가운데 대표가 될 수 있는 가장 많은 수 — 부분 집합을 모두 센다.
+ const most=(keys,dueOf)=>{let best=0;for(let mask=0;mask<1<<keys.length;mask+=1){const set=keys.filter((_,at)=>(mask>>at)&1);if(set.length>best&&fits(set,dueOf))best=set.length;}return best;};
+ const SKILLS=['topik1.reading.x','topik1.listening.y'];
+ // 대표는 항목 안에서 고른다 — 같은 돌아온 단위 U를 읽기 문항 r과 듣기 문항 l이 저마다 맡는다.
+ const both=practiceReps({units:{r:['U'],l:['U']},pool:['r','l'],due:['U'],skillOf:key=>(key==='l'?SKILLS[1]:SKILLS[0])});
+ assert.deepEqual(SKILLS.map(skill=>both(skill)),[['r'],['l']],'항목마다 따로 맡는다');
+ let reassigned=0;
+ for(let board=0;board<1000;board+=1){
+  const names=Array.from({length:1+Math.floor(rand()*6)},(_,at)=>`U${at}`);
+  const keys=Array.from({length:1+Math.floor(rand()*6)},(_,at)=>`i${at}`);
+  const units=Object.fromEntries(keys.map(key=>[key,some(names,0.5)]));
+  const skillOf=Object.fromEntries(keys.map(key=>[key,SKILLS[rand()<0.75?0:1]]));
+  const due=some(names,0.7),known=some(names,0.5),can=rand()<0.15?null:some(keys,0.6);
+  const label=JSON.stringify({units,skillOf,due,known,can});
+  const dueOf=key=>units[key].filter(unit=>due.includes(unit));
+  const servable=key=>!can||can.includes(key);
+  // 넣는 차례 — 낼 수 있는 문항, 기억이 없는 단위가 적은 문항, 풀 차례다.
+  const unknown=key=>units[key].filter(unit=>!known.includes(unit)).length;
+  const order=keys.filter(key=>dueOf(key).length).map((key,at)=>({key,at}))
+   .sort((a,b)=>Number(!servable(a.key))-Number(!servable(b.key))||unknown(a.key)-unknown(b.key)||a.at-b.at).map(row=>row.key);
+  const reps=practiceReps({units,pool:keys,due,can,known,skillOf:key=>skillOf[key]});
+  for(const skill of SKILLS){
+   const mine=order.filter(key=>skillOf[key]===skill);
+   const got=reps(skill);
+   // 결정 그대로의 셈 — 차례대로 넣고, 지금까지 넣은 문항과 함께 저마다 다른 단위를 맡을 수 있을 때만 넣는다. 후보는 넣는 차례다.
+   const want=mine.reduce((chosen,key)=>(fits([...chosen,key],dueOf)?[...chosen,key]:chosen),[]);
+   assert.deepEqual(got,want,`넣는 셈 ${skill} ${label}`);
+   assert.ok(fits(got,dueOf),`대표마다 다른 돌아온 단위를 맡는다 ${skill} ${label}`);
+   assert.equal(got.length,most(mine,dueOf),`(1) 대표 수가 가장 많다 ${skill} ${label}`);
+   assert.equal(got.filter(servable).length,most(mine.filter(servable),dueOf),`(2) 낼 수 있는 대표 수가 가장 많다 ${skill} ${label}`);
+   // 빈 단위만 차례대로 맡기면 모자라는 판 — 이 시험이 옮기는 길을 실제로 거치는지 센다.
+   const greedy=mine.reduce((taken,key)=>{const unit=dueOf(key).find(one=>!taken.has(one));return unit===undefined?taken:new Set([...taken,unit]);},new Set());
+   if(greedy.size<got.length)reassigned+=1;
+  }
+  // (3) 뒤 문항 때문에 앞 문항이 빠지지 않는다 — 넣는 차례의 앞 k개만 풀에 두고 하나씩 늘려도 앞에서 대표였던 문항은 대표로 남는다.
+  const before=new Map(SKILLS.map(skill=>[skill,[]]));
+  for(let k=1;k<=order.length;k+=1){
+   const now=practiceReps({units,pool:order.slice(0,k),due,can,known,skillOf:key=>skillOf[key]});
+   for(const skill of SKILLS){
+    const got=now(skill);
+    assert.ok(before.get(skill).every(key=>got.includes(key)),`(3) 앞 문항이 빠지지 않는다 ${skill} k=${k} ${label}`);
+    before.set(skill,got);
+   }
+  }
+ }
+ assert.ok(reassigned>=40,`장면의 전제 — 빈 단위만 맡기면 모자라는 판이 충분하다(${reassigned})`);
+});
+
+// 게임 줄 — 게임 목록([게임, 문항 열쇠들])과 돌아온 단위로 홈 활동을 지어, 게임을 받으면 [후보 열쇠들, 맡은 단위들]을 돌려준다(활동이 없으면 null).
+// blocked는 오늘 낼 수 없는 문항 열쇠, unasked는 그 문항이 든 물음이 던지는(낼 수 있는지 묻지 못한) 문항 열쇠다. pool은 짧은 연습 풀이고 모두 낼 수 있다.
+// 돌려주는 함수의 ids는 넘긴 게임 활동의 차례다.
+const gameReps=({units,due,games,blocked=[],unasked=[],pool=[]})=>{
+ const servable=keys=>{if(keys.some(key=>unasked.includes(key)))throw Error('ask');return new Map(keys.map(key=>[key,!blocked.includes(key)]));};
+ const acts=todayActivities({engine:true,settings:{},labels:id=>id,pool:pool.map(itemKey=>({itemKey,skillId:'topik1.reading.x'})),dueUnits:new Set(due),
+  itemUnits:key=>(units[key]??[]).map(unit=>({unit,label:unit})),servable,
+  games:games.map(([gameId,keys])=>({id:`world.play.${gameId}`,gameId,items:keys.map(itemKey=>({itemKey})),
+   open:{id:`world.play.${gameId}`,label:gameId,route:'game',gameId,minutes:3,audioRequired:false,targets:[]}}))});
+ const of=gameId=>{
+  const act=acts.find(one=>one.plan.id===`world.play.${gameId}`);
+  return act?[act.plan.candidates.map(row=>row.itemKey),act.assigned.map(row=>row.unit)]:null;
+ };
+ of.ids=acts.filter(act=>act.open.route==='game').map(act=>act.plan.id);
+ return of;
+};
+test('게임 두 걸음 — 모든 게임의 낼 수 있는 문항이 먼저 단위를 맡고, 막힌 문항은 아직 아무도 맡지 않은 단위만 맡는다: 앞 게임의 막힌 문항이 뒤 게임의 낼 수 있는 문항보다 먼저 단위를 가져가 두 게임 줄이 모두 그 단위를 잃었다(i 검수 GH236 · O249 · 설계 주인 11-30 (나))',()=>{
+ // 바람길의 R1은 막혔고 환승의 S1은 낼 수 있다. 둘 다 돌아온 단위 A만 싣는다.
+ const one=gameReps({units:{R1:['A'],S1:['A']},due:['A'],games:[['runner',['R1']],['subway',['S1']]],blocked:['R1']});
+ assert.deepEqual(one('subway'),[['S1'],['A']],'뒤 게임의 낼 수 있는 S1이 A를 맡는다');
+ assert.equal(one('runner'),null,'막힌 R1은 남은 단위가 없어 바람길 활동이 없다');
+ // 둘째 걸음의 다른 활동 몫에는 다른 게임이 맡은 단위가 모두 든다. 뒤 게임(환승)이 첫 걸음에서 맡은 X를 실은 막힌 R1보다 Y만 실은 막힌 R2가 Y를 맡는다.
+ const later=gameReps({units:{R1:['X','Y'],R2:['Y'],S1:['X']},due:['X','Y'],games:[['runner',['R1','R2']],['subway',['S1']]],blocked:['R1','R2']});
+ assert.deepEqual(later('runner'),[['R2'],['Y']],'뒤 게임 몫 X를 실은 R1은 첫 훑기에서 고르지 않는다');
+ assert.deepEqual(later('subway'),[['S1'],['X']]);
+ assert.deepEqual(later.ids,['world.play.runner','world.play.subway'],'활동은 목록 차례다 — 환승이 첫 걸음에서 먼저 맡아도 바람길이 앞이다');
+ // 앞 게임이 맡은 단위도 같다. 환승의 막힌 문항 가운데 바람길 몫 X를 실은 S1보다 Y만 실은 S2가 Y를 맡는다.
+ const earlier=gameReps({units:{R1:['X'],S1:['X','Y'],S2:['Y']},due:['X','Y'],games:[['runner',['R1']],['subway',['S1','S2']]],blocked:['S1','S2']});
+ assert.deepEqual(earlier('subway'),[['S2'],['Y']]);
+ // 낼 수 있는지 묻지 못한 게임(물음이 던짐)의 문항은 모두 첫 걸음이다. 목록 차례로 바람길 R1이 A를 맡는다.
+ const unasked=gameReps({units:{R1:['A'],S1:['A']},due:['A'],games:[['runner',['R1']],['subway',['S1']]],unasked:['R1']});
+ assert.deepEqual(unasked('runner'),[['R1'],['A']]);
+ assert.equal(unasked('subway'),null);
+});
+test('게임 두 걸음 — 게임 안에서도 낼 수 있는 문항이 먼저다: 다른 활동 몫을 함께 실은 낼 수 있는 문항이 첫 훑기에서 밀린 사이 막힌 문항이 그 게임의 단위를 가져가지 않는다(i 검수 GH233)',()=>{
+ // 짧은 연습이 UO를 쥔다(풀의 P). 환승의 S는 UO · UG를 함께 싣고 오늘 낼 수 있다. B는 UG와 새 단위 N1을 실어 막혔다.
+ const one=gameReps({units:{P:['UO'],S:['UO','UG'],B:['UG','N1']},due:['UO','UG'],games:[['subway',['B','S']]],blocked:['B'],pool:['P']});
+ assert.deepEqual(one('subway'),[['S'],['UG']],'S가 둘째 훑기에서 UG를 맡는다 — 막힌 B는 남은 단위가 없다');
+ // 후보와 맡은 단위는 맡은 차례다. 낼 수 있는 S1이 X를 맡은 뒤 막힌 B1이 아무도 맡지 않은 Y를 맡는다.
+ const two=gameReps({units:{B1:['Y'],S1:['X']},due:['X','Y'],games:[['subway',['B1','S1']]],blocked:['B1']});
+ assert.deepEqual(two('subway'),[['S1','B1'],['X','Y']]);
 });

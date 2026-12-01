@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {pathToFileURL} from 'node:url';
 import {sourceStatements} from '../../../tests/lib/source-statements.cjs';
 
 const DAY=86400000,NOW=Date.UTC(2026,10,13,3,0,0);
@@ -230,6 +231,40 @@ test('셸 입구 겉(원문) — 리허설 나르개의 401은 그 나르개를 
  await operated.practiceCoach([]);op.seen.options.trail();assert.deepEqual(calls,['trail']);
  const guest=fakeEntry(),visitor=lazyShell({operating:false,loadEntry:()=>Promise.resolve(guest.module)})('guest');
  await visitor.practiceCoach([]);assert.equal(guest.seen.options.trail,null);
+});
+
+// k 검수 GPT L885의 차례를 셸까지 넣어 돈다(설계 주인 11-30 23시 10분 6-6) — 셸 원문 lazyAtlasNext가 진짜 rehearsalTrail로 나르개를 짓고, 받기는
+// globalThis.fetch 흉내다. 리허설 나르개는 주인(계정 id)만 견주므로 같은 계정으로 다시 들어온 뒤의 늦은 401도 onAuth를 부른다. 그 401을 버리는
+// 것은 셸의 onAuth다 — 나르개를 지은 로그인의 세대(client.generation)와 주인이 지금과 같을 때만 로그인으로 보낸다(합친 끝 판 넘친 #26).
+test('셸까지 넣은 차례(원문 lazyAtlasNext + 진짜 rehearsalTrail) — 같은 로그인의 401은 로그인으로 보내고, 같은 계정으로 다시 로그인한 뒤 앞 로그인 요청의 늦은 401은 새 로그인을 건드리지 않는다(k 검수 GPT L885 · 설계 주인 11-30 23시 10분 6-6)',async()=>{
+ const real=await import(process.env.SYNK_ATLAS_NEXT_MODULE?pathToFileURL(process.env.SYNK_ATLAS_NEXT_MODULE).href:'../world-atlas-next.mjs');
+ const fetches=[],original=globalThis.fetch;
+ globalThis.fetch=(url,init)=>new Promise(resolve=>fetches.push({url,init,resolve}));
+ try{
+  const {seen,module}=fakeEntry();
+  module.rehearsalTrail=real.rehearsalTrail;
+  const client={generation:4,snapshot:{accountId:'acct-1'},accessToken:'tok-4',tabId:'tab',expired:0,expire(){this.expired+=1;}};
+  const lazy=lazyShell({operating:false,client,loadEntry:()=>Promise.resolve(module)})('acct-1');
+  await lazy.practiceCoach([]);
+  const read=seen.options.trail;
+  assert.equal(typeof read,'function','리허설은 진짜 나르개를 짓는다');
+  const deny=at=>fetches[at].resolve({ok:false,status:401,json:async()=>({ok:false,error:'UNAUTHORIZED'})});
+  // ① 같은 로그인의 401 — 로그인으로(client.expire 한 번)
+  const first=read();
+  assert.equal(fetches.length,1);
+  assert.match(fetches[0].url,/rehearsal\/trail-account$/);
+  assert.equal(fetches[0].init.headers.Authorization,'Bearer tok-4');
+  deny(0);
+  await assert.rejects(first,error=>error.status===401);
+  assert.equal(client.expired,1,'같은 로그인의 401은 로그인으로');
+  // ② 앞 로그인(세대 4)의 요청이 떠난 뒤 로그아웃하고 같은 계정으로 다시 들어온다(세대 5 · 새 토큰). 그 뒤 앞 요청이 401로 돌아온다.
+  const late=read();
+  assert.equal(fetches[1].init.headers.Authorization,'Bearer tok-4','앞 로그인의 토큰으로 떠났다');
+  client.generation=5;client.accessToken='tok-5';
+  deny(1);
+  await assert.rejects(late,error=>error.status===401,'그 요청은 실패로 끝난다');
+  assert.equal(client.expired,1,'앞 로그인의 늦은 401은 새 로그인을 로그인 화면으로 돌리지 않는다');
+ }finally{globalThis.fetch=original;}
 });
 
 // 학습 기록 토글(원문 change 듣개) — 저장이 실패하면 계정을 한 번 다시 읽고, 다시 읽기가 끝날 때까지 토글을 잠근다(먼저 풀면 옛 체크 · 판 번호로

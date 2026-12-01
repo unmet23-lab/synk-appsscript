@@ -13,9 +13,14 @@ const P = await import(
     ? pathToFileURL(process.env.SYNK_POSITION_NEXT_MODULE).href
     : new URL('../world-position-next.mjs', import.meta.url).href
 );
-const { buildPositionNext, examSkills, recheckCards, unitRoutes, unseenFamilies, difficultyCell, recordsComplete, estimateNext } = P;
+const { buildPositionNext, examSkills, recheckCards, unitRoutes, unseenFamilies, difficultyCell, recordsComplete, estimateNext, servableItems } = P;
 import { ESTIMATE_POLICY } from '../world-position.mjs';
-import { createPositionNextView } from '../world-position-next-view.mjs';
+// 판 그림(world-position-next-view.mjs)의 변형은 깬 사본을 SYNK_POSITION_VIEW_MODULE로 넘긴다(5-3 ② 여섯째 검수 GE1부터).
+const { createPositionNextView } = await import(
+  process.env.SYNK_POSITION_VIEW_MODULE
+    ? pathToFileURL(process.env.SYNK_POSITION_VIEW_MODULE).href
+    : new URL('../world-position-next-view.mjs', import.meta.url).href
+);
 
 const readJson = url => JSON.parse(fs.readFileSync(new URL(url, import.meta.url), 'utf8'));
 const DAY = 86_400_000;
@@ -188,6 +193,46 @@ test('다의 길 — 만남을 모르는 문항(met null)은 처음 볼 수도 �
   assert.equal(cellWith(unknown), 'practicing', '만남을 모르는 문항이 길을 닫는다');
   // 묶음 만남이 모자라 그 문항의 만남이 아예 없어도 같다.
   assert.equal(cellWith(unseenFamilies([{ items, exposures: fresh }])), 'practicing');
+});
+
+test('다의 길의 F — 빈 setId는 세트가 아니다: 같은 칸의 처음 보는 두 계열을 따로 센다(짧은 연습과 같다 — j 검수 GPT M125)', () => {
+  const item = (itemKey, familyKey) => ({ itemKey, familyKey, setId: '', difficulty: 2, skillId: 'ko.reading.a' });
+  const unseen = unseenFamilies([{ items: [item('e.1', 'f.1'), item('e.2', 'f.2'), item('e.3', 'f.3')], exposures: [{ met: false }, { met: false }, { met: true }] }]);
+  assert.equal(unseen('ko.reading.a', 2), 2, '빈 setId끼리 한 세트로 묶지 않는다 — 만난 e.3도 그 둘을 「만난 세트」로 만들지 않는다');
+});
+
+test('다의 길의 F — 지문 세트: 만난 문항이 있는 세트의 나머지는 세지 않고, 만나지 않은 세트는 칸마다 한 번만 센다(짧은 연습 · 진단과 같은 생각 — 5-3 ② 카본 D1)', () => {
+  const item = (itemKey, familyKey, setId, difficulty = 2) => ({ itemKey, familyKey, setId, difficulty, skillId: 'ko.reading.a' });
+  const unseen = unseenFamilies([
+    {
+      items: [item('s1.a', 'f.1', 's1'), item('s1.b', 'f.2', 's1'), item('s2.a', 'f.3', 's2'), item('s2.b', 'f.4', 's2'), item('s3.a', 'f.5', 's3'), item('n.1', 'f.6')],
+      exposures: [{ met: true }, { met: false }, { met: false }, { met: false }, { met: null }, { met: false }],
+    },
+    // 세트의 다른 문항이 다른 풀(짧은 연습)에 있어도 같은 세트다.
+    { items: [item('s1.c', 'f.7', 's1'), item('s3.b', 'f.8', 's3', 3)], exposures: [{ met: false }, { met: false }] },
+  ]);
+  // 난도 2: s1은 a를 만나 b · c가 처음이 아니다. s2는 처음 보는 문항이 둘이지만 한 번(한 문항을 내면 나머지가 처음이 아니다). s3는 a의 만남을 몰라
+  // 처음 볼 수도 있는 세트로 한 번. 세트가 없는 n.1은 그대로다. 난도 3의 s3.b는 그 칸에서 한 번이다.
+  assert.equal(unseen('ko.reading.a', 2), 3);
+  assert.equal(unseen('ko.reading.a', 3), 1);
+  // 칸에서: 난도 2(2/4)에 남은 처음 보는 문항이 모두 만난 세트의 짝이면 다 맞혀도 문턱에 못 닿아 streak 길로 풀린다.
+  const pairs = [1, 2, 3, 4, 5, 6].flatMap(n => [item(`p${n}.a`, `g.${n}a`, `p${n}`), item(`p${n}.b`, `g.${n}b`, `p${n}`)]);
+  const met = pairs.map((_, i) => ({ met: i % 2 === 0 }));
+  const cellWith = rows => cellOf(board([stuckLine({ streak: 4, level: 2, peak: 2 })], { build: { unseen: rows } }), 'ko.reading.a');
+  assert.equal(cellWith(unseenFamilies([{ items: pairs, exposures: met }])), 'independent', '세트의 짝은 측정할 수 없다');
+  // 같은 여섯 세트를 하나도 만나지 않았으면 세트마다 한 번 — 여섯이면 8/10에 닿을 수 있어 풀지 않는다.
+  assert.equal(cellWith(unseenFamilies([{ items: pairs, exposures: pairs.map(() => ({ met: false })) }])), 'practicing');
+});
+
+test('다의 길의 F — 세트 문항의 계열이 단독 문항이나 다른 세트의 계열과 같으면 그 계열은 한 번만 센다(세트와 계열 사이의 가장 큰 짝 — 5-3 ② 둘째 검수 A1)', () => {
+  const item = (itemKey, familyKey, setId = null) => ({ itemKey, familyKey, ...(setId ? { setId } : {}), difficulty: 2, skillId: 'ko.reading.a' });
+  const F = items => unseenFamilies([{ items, exposures: items.map(() => ({ met: false })) }])('ko.reading.a', 2);
+  assert.equal(F([item('s1.a', 'f.1', 's1'), item('n.1', 'f.1')]), 1, '세트와 단독 문항이 같은 계열이면 하나');
+  assert.equal(F([item('s1.a', 'f.1', 's1'), item('s2.a', 'f.1', 's2')]), 1, '두 세트가 같은 계열이면 하나');
+  assert.equal(F([item('s1.a', 'f.1', 's1'), item('s1.b', 'f.2', 's1'), item('s2.a', 'f.1', 's2')]), 2, '앞 세트가 다른 계열로 비켜 둘');
+  assert.equal(F([item('n.1', 'f.1'), item('s1.a', 'f.1', 's1'), item('s1.b', 'f.2', 's1')]), 2, '단독 계열 밖의 세트 계열 하나를 보탠다');
+  assert.equal(F([item('n.1', 'f.1'), item('n.2', 'f.2'), item('s1.a', 'f.1', 's1'), item('s1.b', 'f.2', 's1')]), 2, '세트의 계열이 모두 단독 문항에 있으면 세트는 보태지 않는다');
+  assert.equal(F([item('s1.a', 'f.1', 's1'), item('s1.b', 'f.2', 's1')]), 1, '세트 하나는 계열이 둘이어도 한 번');
 });
 
 test('방금 답한 능력 — 아직이면 연습 중으로 끌어올리고, 혼자 해냄은 이어서 맞혔으면 그대로 · 놓쳤으면 연습 중(카본 A4)', () => {
@@ -386,6 +431,91 @@ test('카드 — 열 수 없는 까닭: 하루 상한 · 소리를 끈 날(듣�
     ),
   });
   assert.equal(many.length, 12);
+});
+
+test('카드 — 문항은 있는데 두뇌가 오늘 어느 것도 내지 않으면(하루 새 단위 한도) 열지 않고 까닭은 limited다: 지금 돌아온 짧은 연습 카드의 문항을 홈 코치의 계획에 한 번에 묻는다(5-3 ② 여덟째 검수 GH1)', () => {
+  const routes = new Map([
+    ['ko.word.apple', { unit: 'ko.word.apple', label: '사과', life: false, items: ['p.1', 'p.2'], silent: true }],
+    ['ko.word.pear', { unit: 'ko.word.pear', label: '배', life: false, items: ['p.3'], silent: true }],
+    ['ko.life.order', { unit: 'ko.life.order', label: '주문하기', life: true, items: [], silent: false }],
+    ['ko.word.later', { unit: 'ko.word.later', label: '나중', life: false, items: ['p.4'], silent: true }],
+  ]);
+  const due = [{ unit: 'ko.word.apple' }, { unit: 'ko.word.pear' }, { unit: 'ko.life.order' }];
+  const units = [{ unit: 'ko.word.later', due: false, dueAt: T0 + DAY }];
+  const asked = [];
+  const coach = {
+    plan: list => {
+      asked.push(list.map(row => row.id));
+      return list.map(row => ({ id: row.id, none: row.id !== 'p.2' }));
+    },
+  };
+  const cards = recheckCards({ due, units, routes, coach });
+  assert.deepEqual(
+    cards.map(row => [row.unit, row.open, row.why]),
+    [
+      ['ko.word.apple', true, null],
+      ['ko.word.pear', false, 'limited'],
+      ['ko.life.order', true, null],
+      ['ko.word.later', false, 'not-due'],
+    ],
+  );
+  assert.deepEqual(asked, [['p.1', 'p.2', 'p.3']], '지금 돌아온 짧은 연습 카드의 문항만 한 번에 묻는다(생활 · 앞으로 돌아올 카드는 묻지 않는다)');
+  // 오늘만 그런 까닭의 차례 — 상한 · 소리가 먼저다. 묻지 못하면(계획이 던짐 · 코치 없음) 막지 않는다
+  assert.equal(recheckCards({ due, units, routes, coach, capped: true }).find(row => row.unit === 'ko.word.pear').why, 'capped');
+  const loud = new Map([...routes, ['ko.word.pear', { ...routes.get('ko.word.pear'), silent: false }]]);
+  assert.equal(recheckCards({ due, units, routes: loud, coach, audioAvailable: false }).find(row => row.unit === 'ko.word.pear').why, 'audio');
+  const broken = { plan: () => { throw Error('PLAN'); } };
+  assert.equal(recheckCards({ due, units, routes, coach: broken }).find(row => row.unit === 'ko.word.pear').why, null);
+  assert.equal(recheckCards({ due, units, routes }).find(row => row.unit === 'ko.word.pear').why, null);
+});
+
+test('카드 — 소리를 끈 날의 limited는 소리 없이 낼 수 있는 문항으로만 본다: 듣기 문항만 낼 수 있으면 열지 않는다(GH1 고침의 빈틈 — 아홉째 검수 준비의 같은 종류 훑기)', () => {
+  const routes = unitRoutes({
+    itemUnits: item => ({ L: [{ unit: 'A', kind: 'word', label: '가' }], R: [{ unit: 'A', kind: 'word', label: '가' }, { unit: 'N', kind: 'word', label: '나' }] })[item.itemKey] ?? [],
+    practice: [{ itemKey: 'L', modality: 'listening', audioRequired: true }, { itemKey: 'R', modality: 'reading' }],
+  });
+  assert.deepEqual(routes.get('A').silentItems, ['R'], '소리 없이 낼 수 있는 문항을 따로 싣는다');
+  const coach = { plan: list => list.map(row => ({ id: row.id, none: row.id === 'R' })) };
+  const card = audioAvailable => recheckCards({ due: [{ unit: 'A' }], units: [], routes, coach, audioAvailable })[0];
+  assert.deepEqual([card(false).open, card(false).why], [false, 'limited'], '소리를 끈 날 — 낼 수 있는 듣기 문항은 연습 화면이 빼므로 열지 않는다');
+  assert.deepEqual([card(true).open, card(true).why], [true, null], '소리를 켠 날 — 듣기 문항을 낼 수 있어 연다');
+  // 길을 손으로 지어 silentItems가 없으면 전과 같이 모든 문항을 본다
+  const plain = new Map([['A', { unit: 'A', label: '가', life: false, items: ['L', 'R'], silent: true }]]);
+  assert.equal(recheckCards({ due: [{ unit: 'A' }], units: [], routes: plain, coach, audioAvailable: false })[0].open, true);
+});
+
+test('소리를 끈 날의 「낼 수 있나」 판정(길의 silentItems)과 연습 화면의 풀은 한 술어를 쓴다 — 연습 판 모듈의 listeningOf를 길이 받고, 입구 · 셸 감싸개를 지나 연습 화면이 거른다. 따로 지으면 판정과 풀이 다른 문항 집합을 볼 수 있다(설계 주인 11-30 조건 6)',()=>{
+ const read=file=>fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n').split('\n').filter(line=>!line.trim().startsWith('//')).join('\n');
+ const near=name=>new URL(`../${name}`,import.meta.url);
+ const position=read(process.env.SYNK_POSITION_NEXT_MODULE??near('world-position-next.mjs'));
+ const practice=read(near('world-practice-next.mjs'));
+ // 연산자 둘레의 빈칸 · 줄바꿈과 상관없이 같은 술어를 센다(l 검수 GPT B 492).
+ const literal=/audioRequired\s*\?\?\s*item\??\.modality\s*===\s*'listening'/g;
+ assert.match(practice,/^export const listeningOf = item => item\.audioRequired \?\? item\.modality === 'listening';$/m,'술어는 연습 판 모듈에 있다');
+ assert.equal((practice.match(literal)??[]).length,1,'연습 판 모듈은 그 술어 하나만 쓴다');
+ assert.match(position,/^import \{ listeningOf \} from '\.\/world-practice-next\.mjs';$/m,'길은 그 술어를 받는다');
+ assert.equal((position.match(literal)??[]).length,0,'길은 술어를 따로 짓지 않는다');
+ assert.match(position,/if \(!listeningOf\(item\)\) \{\n\s+route\.silent = true;\n\s+route\.silentItems\.push\(item\.itemKey\);/,'silentItems는 그 술어로 짓는다');
+ assert.match(read(near('world-atlas-next.mjs')),/^\s+listeningOf,$/m,'입구가 그 술어를 셸에 준다');
+ assert.match(read(near('app-shell.mjs')),/listeningOf:item=>made\.listeningOf\(item\)/,'셸 감싸개가 입구의 술어를 넘긴다');
+ const shell=/const hears=item=>\{try\{return atlasNext\.listeningOf\(item\);\}catch\{return (.+?);\}\};\n\s+const all=position\.practice\.pool,fits=item=>audioAvailable\|\|!hears\(item\);/.exec(read(near('world-learning-ui.mjs')));
+ assert.ok(shell,'연습 화면의 풀이 입구의 술어로 듣기 문항을 거른다');
+ // 공개 직후 캐시로 판이 섞여 술어가 안 오면(옛 셸 · 옛 입구) 같은 식으로 본다 — 그 식은 술어의 몸과 글자까지 같다(설계 주인 11-30 04시 반).
+ assert.equal(shell[1],/^export const listeningOf = item => (.+);$/m.exec(practice)[1].replace(/ /g,''),'술어가 안 올 때의 식은 술어와 같다');
+});
+
+test('두뇌가 지금 낼 수 있는 문항(servableItems) — 문항마다 후보 하나인 활동으로 계획을 한 번 묻는다: 열쇠는 겹치지 않게 한 번씩, 계획이 낼 것이 없다(none)고 한 문항만 거짓, 묻지 못하면 null(5-3 ② 여덟째 검수 GC4 · GH1)', () => {
+  const calls = [];
+  const coach = { plan: list => (calls.push(list), list.map(row => ({ id: row.id, none: row.id === 'b' }))) };
+  const can = servableItems(coach, ['a', 'b', 'a', null, '']);
+  assert.deepEqual([...can], [['a', true], ['b', false]]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], [{ id: 'a', candidates: [{ itemKey: 'a' }], facts: {} }, { id: 'b', candidates: [{ itemKey: 'b' }], facts: {} }]);
+  assert.deepEqual([...servableItems(coach, [])], [], '물을 문항이 없으면 빈 표(계획을 부르지 않는다)');
+  assert.equal(calls.length, 1);
+  assert.equal(servableItems(null, ['a']), null);
+  assert.equal(servableItems({ plan: () => { throw Error('PLAN'); } }, ['a']), null);
+  assert.equal(servableItems({ plan: () => null }, ['a']), null);
 });
 
 test('카드 — 생활 문항에 든 낱말 단위는 짧은 연습 길이다(생활 판정은 생활 단위만 복습으로 낸다 — 11-16 4c)', () => {
@@ -602,4 +732,95 @@ test('새 판 그림 — 예상 급수 칸은 모를 때 「기록 확인 중」
   assert.ok(!unread.includes('wpos-estimate-state'), '상태 줄이 없다');
   assert.ok(!unread.includes('data-evidence') && !unread.includes('position.estimate.collected'), '수가 없다');
   assert.match(unread, /<button[^>]*data-position-mock>/, '시험 형식 단추는 그대로');
+});
+test('새 판 그림 — 다시 확인 카드의 단추: 짧은 연습 카드는 「지금 확인」, 생활 카드는 새 장면 복습 — 이미 푼 문항만 남은 카드에 「새 문항으로 확인하기」를 쓰지 않는다(5-3 ② 여섯째 검수 GE1)', () => {
+  const t = key => key;
+  const view = createPositionNextView({ t });
+  const board = { exam: 'topik1', skills: [], attention: [], counts: { independent: 0, practicing: 0, notyet: 0 }, total: 0, complete: true, unfolded: false, catching: false, domains: {}, carried: null };
+  const card = (unit, source) => ({ unit, label: unit, source, open: true, why: null, dueNow: true, dueAt: null, lapses: 1, sittings: 2, items: source === 'life' ? [] : ['blank-slice.v01.v1'] });
+  const html = view.board({ board, estimate: null, mock: null, cards: [card('ko.word.w0001', 'practice'), card('ko.life.cafe-order', 'life')] });
+  assert.match(html, /data-position-recheck="ko.word.w0001">followup.step.due </, '짧은 연습 카드');
+  assert.match(html, /data-position-recheck="ko.life.cafe-order">followup.openReview </, '생활 카드');
+  // 단추마다 이름표가 단추 글과 그 카드의 단위 이름이다 — 같은 「지금 확인」 단추 여럿을 화면 읽기가 가른다(5-3 ② 일곱째 검수 GF2)
+  const named = [...html.matchAll(/<button[^>]*\sid="([^"]+)" aria-labelledby="([^"]+)" data-position-recheck="([^"]+)"/g)].map(([, id, by, unit]) => [by.split(' '), id, unit]);
+  assert.equal(named.length, 2, '다시 확인 단추 둘 다 이름표가 있다');
+  for (const [[self, name], id, unit] of named) {
+    assert.equal(self, id, '이름표의 앞은 단추 자신(단추 글)');
+    const label = html.match(new RegExp(`<strong lang="ko" id="${name}">([^<]*)</strong>`))?.[1];
+    assert.ok(label, `${unit} — 이름표의 뒤는 그 카드의 단위 이름 칸`);
+    assert.ok(html.indexOf(`id="${name}"`) < html.indexOf(`data-position-recheck="${unit}"`), '같은 카드 안의 이름 칸');
+  }
+  assert.notEqual(named[0][0][1], named[1][0][1], '카드마다 다른 이름 칸');
+  assert.ok(!/>followup.open </.test(html), '「새 문항으로 확인하기」를 쓰지 않는다');
+});
+test('새 판 그림 — 고정 영문 표제(MY POSITION · LOOK FIRST · QUICK CHECK · CHECK AGAIN · ESTIMATE)는 lang="en"이다: 한국어 문서에서 화면 읽기가 한국어로 읽지 않게(5-3 ② 여덟째 검수 GG2)', () => {
+  const t = key => key;
+  const view = createPositionNextView({ t });
+  const skill = id => ({ id, domain: 'reading', cell: 'practicing', catching: false, levels: [], answered: 1, correct: 0, helped: 0, missed: 1 });
+  const board = { exam: 'topik1', skills: [skill('ko.reading.a')], attention: ['ko.reading.a'], counts: { independent: 0, practicing: 1, notyet: 0 }, total: 1, complete: true, unfolded: false, catching: false, domains: {}, carried: null };
+  const card = { unit: 'ko.word.w0001', label: '사과', source: 'practice', open: true, why: null, dueNow: true, dueAt: null, lapses: 1, sittings: 2, items: ['p.1'] };
+  const plan = { status: 'ready', items: [{ id: 'd.1' }], missing: [], reason: null };
+  const html = view.board({ board, plan, cards: [card], practice: () => ({ route: 'practice' }), estimate: estimateNext({ bySkill: null, policy: ESTIMATE_POLICY }) });
+  for (const word of ['MY POSITION', 'LOOK FIRST', 'QUICK CHECK', 'CHECK AGAIN', 'ESTIMATE']) {
+    const tags = [...html.matchAll(new RegExp(`<[^>]+>${word}<`, 'g'))].map(match => match[0]);
+    assert.ok(tags.length > 0, `${word} — 표제가 있다`);
+    for (const tag of tags) assert.match(tag, /\slang="en"/, `${word} — lang="en"`);
+  }
+});
+test('새 판 그림 — 짧은 연습 단추의 이름표는 단추 글과 그 능력 이름이다: 먼저 볼 항목 · 능력 줄의 같은 글 단추 여럿을 화면 읽기가 가른다(5-3 ② 일곱째 검수 GF1)', () => {
+  const t = key => key;
+  const view = createPositionNextView({ t });
+  const skill = id => ({ id, domain: 'reading', cell: 'practicing', catching: false, levels: [], answered: 1, correct: 0, helped: 0, missed: 1 });
+  const board = { exam: 'topik1', skills: [skill('ko.reading.a'), skill('ko.reading.b')], attention: ['ko.reading.a', 'ko.reading.b'], counts: { independent: 0, practicing: 2, notyet: 0 }, total: 2, complete: true, unfolded: false, catching: false, domains: {}, carried: null };
+  const html = view.board({ board, practice: () => ({ route: 'practice' }) });
+  const buttons = [...html.matchAll(/<button[^>]*\sid="([^"]+)" aria-labelledby="([^"]+)" data-position-practice="([^"]+)"/g)];
+  assert.equal(buttons.length, 4, '먼저 볼 항목 둘 · 능력 줄 둘 모두 이름표가 있다');
+  const names = new Set();
+  for (const [, id, by, skillId] of buttons) {
+    const [self, name] = by.split(' ');
+    assert.equal(self, id, '이름표의 앞은 단추 자신(단추 글)');
+    assert.equal(html.match(new RegExp(`id="${name}">([^<]*)<`))?.[1], `position.skill.${skillId}`, `${skillId} — 이름표의 뒤는 그 능력 이름 칸`);
+    names.add(name);
+  }
+  assert.equal(names.size, 4, '단추마다 다른 이름 칸');
+  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, '판 안의 id가 겹치지 않는다');
+});
+test('새 판 그림 — 능력 이름 번역이 없으면 내부 id(ko.reading.main) 대신 그 능력의 영역 이름(읽기 · 듣기)을 쓴다: 능력 줄 · 먼저 볼 항목 · 단추의 이름표 · 진단의 빠진 항목 · 옮겨 오기 전 기록(i 검수 GM23 — 짧은 연습 줄 제목이 이름 없이 종류만 쓰는 것과 같다)', () => {
+  // 글 열쇠와 값을 그대로 보이는 t — 값은 따옴표 없이 잇는다.
+  const t = (key, values = {}) => {
+    const pairs = Object.entries(values).map(([name, value]) => `${name}=${value}`);
+    return pairs.length ? `${key}(${pairs.join(',')})` : key;
+  };
+  const skill = (id, domain) => ({ id, domain, cell: 'practicing', catching: false, levels: [], answered: 1, correct: 0, helped: 0, missed: 1 });
+  const board = {
+    exam: 'topik1',
+    skills: [skill('ko.reading.main', 'reading'), skill('ko.listening.main', 'listening')],
+    attention: ['ko.reading.main', 'ko.listening.main'],
+    counts: { independent: 0, practicing: 2, notyet: 0 },
+    total: 2,
+    complete: true,
+    unfolded: false,
+    catching: false,
+    domains: {},
+    carried: { at: T0, skills: [{ id: 'ko.reading.main', domain: 'reading', levels: [], answered: 1, correct: 1, helped: 0 }] },
+  };
+  const plan = { status: 'ready', items: [{ id: 'd.1' }], missing: [{ skillId: 'ko.listening.main', reason: 'no-item' }], reason: null };
+  const draw = has => createPositionNextView({ t, has }).board({ board, plan, practice: () => ({ route: 'practice' }) });
+  // 능력 이름 번역이 하나도 없는 화면 언어.
+  const html = draw(key => !key.startsWith('position.skill.'));
+  const text = html.replace(/<[^>]*>/g, ' ');
+  for (const id of ['ko.reading.main', 'ko.listening.main']) assert.ok(!text.includes(id), `${id} — 화면 글에 내부 id가 없다`);
+  const buttons = [...html.matchAll(/<button[^>]*\sid="([^"]+)" aria-labelledby="([^"]+)" data-position-practice="([^"]+)"/g)];
+  assert.equal(buttons.length, 4, '먼저 볼 항목 둘 · 능력 줄 둘');
+  for (const [, , by, skillId] of buttons) {
+    const name = by.split(' ')[1];
+    assert.equal(html.match(new RegExp(`id="${name}">([^<]*)<`))?.[1], `position.domain.${skillId.split('.')[1]}`, `${skillId} — 단추의 이름표는 영역 이름`);
+  }
+  assert.match(html, /position\.diagnostic\.missing\(n=1,skills=position\.domain\.listening\)/, '진단의 빠진 항목');
+  assert.match(html, /<li data-skill="ko\.reading\.main"[^>]*>position\.domain\.reading<\/li>/, '옮겨 오기 전 기록');
+  // 번역이 있으면 그 이름이다.
+  const named = draw(() => true);
+  assert.match(named, /id="wpos-look-0">position\.skill\.ko\.reading\.main</);
+  assert.match(named, /skills=position\.skill\.ko\.listening\.main\)/);
 });

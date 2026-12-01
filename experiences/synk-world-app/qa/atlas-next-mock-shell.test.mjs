@@ -800,3 +800,37 @@ test('엔진 문서 — 끝 한 장이 답의 저장을 기다리는 사이 판�
     app.dispose();
   }
 });
+
+// 앞 게임의 판 끝 · 다시 접기 알림이 시험 형식 열기를 끊지 않는다(l 검수 GPT GS1 · 설계 주인 12-01 12시 40분 — 장면으로 먼저 재현). 이번 주 계획
+// 판에서 시험 형식을 누른 뒤 열기가 시험 형식 코치를 기다리는 사이, 앞 게임의 판 끝과 다시 접기 알림이 온다. 계획을 뒤에서 다시 그리는 자리는 모두
+// openPlan의 keepScroll 갈래를 지나 열기 대기(heldMock)에서 미룬다 — 열기는 끊기지 않고 안내 한 장이 선다.
+test('시험 형식을 여는 중에 앞 게임의 판 끝 · 다시 접기 알림이 와도 열기가 끊기지 않는다 — 계획 다시 그리기는 열기 대기에서 미룬다(l 검수 GPT GS1)', async () => {
+  const ears = new Set();
+  let release = null;
+  const app = shell({
+    planner: async () => ({ ...PLANNER, gameEnds: fn => (ears.add(fn), () => ears.delete(fn)) }),
+    // 시험 형식 코치 받기를 붙든다 — 그 사이 알림이 온다.
+    mockWrap: made => Object.assign(new Promise(resolve => (release = () => resolve(made))), { dispose: () => made.dispose() }),
+  });
+  try {
+    await until(() => app.homeCoach(), '홈 코치');
+    assert.equal(await app.education.plan(), 'shown', '이번 주 계획 판');
+    assert.match(app.last(), /data-plan-board/);
+    assert.equal(ears.size, 1, '셸이 게임 판 끝을 듣는다');
+    const shown = app.shown.length;
+    const mocking = app.education.mock();
+    await until(() => release, '시험 형식 코치를 기다린다');
+    let fold = () => {};
+    const folded = new Promise(resolve => (fold = resolve));
+    for (const fn of [...ears]) fn({ gameId: 'korean-runner', at: Date.now(), areas: ['listening'], folded });
+    fold(true);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(app.shown.length, shown, '열기를 기다리는 동안 계획을 다시 그리지 않는다');
+    release();
+    await mocking;
+    assert.match(app.box()?.html ?? '', /data-mock-intro/, '시험 형식 안내 한 장이 선다 — 열기가 끊기지 않았다');
+    assert.equal(app.shown.length, shown + 1, '미룬 계획 다시 그리기는 시험 형식 판이 선 뒤 하지 않는다');
+  } finally {
+    app.dispose();
+  }
+});

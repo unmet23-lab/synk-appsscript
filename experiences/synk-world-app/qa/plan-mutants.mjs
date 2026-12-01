@@ -23,7 +23,8 @@ export const PLAN_SOURCES = Object.freeze({
   // 같은 셸을 이레 측정(4-4d — 진짜 엔진과 셸로 첫 이레를 날마다 연다)으로만 본다. 하루씩 옮기는 장면이라 느려서 shell 갈래와 나눴다.
   week: { file: 'world-learning-ui.mjs', env: 'SYNK_LEARNING_UI_MODULE', scenes: ['atlas-next-check-week.test.mjs'] },
   // 게임 판의 한 수(4-6e-2 — §25-3 불변식 나): 게임 문의 겉. 진짜 엔진 코치와 진짜 입구로 판 끝을 돈다.
-  game: { file: 'world-atlas-game.mjs', env: 'SYNK_ATLAS_GAME_MODULE', scenes: ['atlas-next-game-count.test.mjs'] },
+  // 문 시험(atlas-next-game-door)은 문의 규칙(RUN_ENDED · 떠나는 틀 · 다시 open)을 가짜 입구로 본다(5-3 ② 여섯째 검수 GB1부터).
+  game: { file: 'world-atlas-game.mjs', env: 'SYNK_ATLAS_GAME_MODULE', scenes: ['atlas-next-game-count.test.mjs', 'atlas-next-game-door.test.mjs'] },
   // 4-6e-2 · 4-6e-3 길 표의 셸 배선(§25-3 불변식 다 · §25-6) — 같은 셸을 길 표 셸 장면이 본다.
   routes: { file: 'world-learning-ui.mjs', env: 'SYNK_LEARNING_UI_MODULE', scenes: ['atlas-next-routes-shell.test.mjs'] },
   // 게임 판 끝의 판 기록 · 곁 기록의 열쇠(4-6e-2 — §25-3 불변식 나 · 가)와 기록이 바뀐 셈(createWriteCount — 불변식 다): 입구의 판 끝 적기 · 세대 읽기 · 세대 쓸기 · 쓰기 셈.
@@ -166,13 +167,23 @@ export const PLAN_MUTANTS = [
   ['game', '판 끝 알림을 뺀다 — 센 첫 답이 없는 판(답 없이 문항만 본 판)을 셸에 알리지 않는다', '    if (!slot.touched) return;\n', '    if (!slot.answers.length) return;\n'],
   ['game', '판을 다시 정해 닫힌 판(retired)도 판 끝을 부른다', '      slot.answers = [];\n      slot.touched = false;\n      slot.retired =', '      closeSet(slot, null);\n      slot.retired ='],
   ['game', '게임이 닫은 판(finishSet)의 다시 접기를 싣지 않는다 — 접힌 뒤 홈을 다시 그리지 못한다(사슬 -d GA2)', '      finishSet: result => finished(result?.folded ?? null),\n', '      finishSet: () => finished(null),\n'],
+  ['shell', '다시 확인 판의 끝 까닭을 넘기지 않는다 — 그 단위 문항만 낸 판이 「오늘 돌아온 말은 다 만났어요」로 끝난다(5-3 ② 여섯째 검수 GE2)', "ending:Array.isArray(only)&&(['idle','exhausted'].includes(session.ending?.kind)||(session.ending?.kind||'done')==='done'&&more===0)?{kind:'followup'}:session.ending,", 'ending:session.ending,'],
+  ['shell', '다시 확인 판의 exhausted를 넘기지 않는다 — 「이 항목의 새 문항은 여기까지」로 끝난다(여섯째 검수 GE2)', "['idle','exhausted'].includes(session.ending?.kind)", "['idle'].includes(session.ending?.kind)"],
+  ['shell', '다시 확인 판의 새 문항 0인 done을 넘기지 않는다(여섯째 검수 GE2)', "||(session.ending?.kind||'done')==='done'&&more===0)?{kind:'followup'}", ")?{kind:'followup'}"],
+  ['shell', '남은 문항이 있는 done도 넘긴다 — 같은 단위를 잇는 「더 하기」가 사라진다(여섯째 검수 GE2 · s3d GG2)', "==='done'&&more===0)?{kind:'followup'}", "==='done')?{kind:'followup'}"],
+  ['game', '떠나는 틀의 leave가 그 문서가 기다리던 open을 거두지 않는다 — 떠난 문서에 겉을 앉힌다(5-3 ② 여섯째 검수 GB1)', '        for (const [run, doc] of pending) if (doc === null || slot.doc === null || doc === slot.doc) dropped.add(run);\n', ''],
+  ['game', '떠나는 앞 문서의 leave가 기다리는 open을 모두 거둔다 — 새 문서가 기다리던 open이 RUN_ENDED다(5-3 ② 일곱째 검수 GC1)', 'if (doc === null || slot.doc === null || doc === slot.doc) dropped.add(run);', 'dropped.add(run);'],
+  ['game', '첫 open을 기다리다 떠난 틀 문서에 겉을 앉힌다 — open을 시작한 틀 문서와 답이 온 때의 문서를 견주지 않는다(5-3 ② 여섯째 검수 GB1 셸 쪽)', 'if (closed || run !== runs || left || (doc !== null && docNow !== null && docNow !== doc)) {', 'if (closed || run !== runs || left) {'],
+  ['game', '답이 온 때 못 읽은 틀 문서를 바뀐 것으로 본다 — 읽개를 거둔 같은 문서의 open이 RUN_ENDED다(5-3 ② 일곱째 검수 GC2)', '(doc !== null && docNow !== null && docNow !== doc)', '(doc !== null && docNow !== doc)'],
+  ['game', '코치를 못 받은 open이 거둠을 보지 않고 원래 오류를 낸다 — 거둔 open에 RUN_ENDED가 오지 않는다(5-3 ② 일곱째 검수 GC3)', '      failure = { error };\n', '      throw error;\n'],
+  ['game', '셸이 건 틀 문서 읽개를 버린다 — 틀에 새 문서가 선 것을 모른다(5-3 ② 여섯째 검수 GB1 셸 쪽)', "frameDocument = typeof getDocument === 'function' ? getDocument : null;", 'frameDocument = null;'],
   ['game', '겉의 finishSet을 판 끝으로 보지 않는다', '      finishSet: result => finished(result?.folded ?? null),\n', ''],
   ['game', '패널 닫힘 · 다시 open을 판 끝으로 보지 않는다 — finishSet 전에 닫은 판이 홈과 계획에 들지 않는다', '    closeSet(slot, hold(slot.coach, -1) === 0 ? endSet(slot.coach) : null);\n', '    if (hold(slot.coach, -1) === 0) endSet(slot.coach);\n'],
   // ── 게임 판 끝의 판 기록과 곁 기록의 열쇠(4-6e-2 — §25-3 불변식 나 · 가: 입구) ──
   ['entry', '게임 판 기록을 뺀다 — 게임 판이 이번 주 계획의 듣기 한 수가 되지 않는다', "        log?.record(area, at, typeof gameId === 'string' ? gameId : null);\n", '        void area;\n'],
   ['entry', '입구가 연 게임 문에 판 끝 함수를 넘기지 않는다', '          ended: (made, end) => void gameEnded(made, end),\n', ''],
   ['entry', '판 끝 알림을 뺀다 — 센 첫 답이 없는 판을 셸에 알리지 않는다', '    for (const fn of [...gameEndListeners])\n', '    for (const fn of areas.length ? [...gameEndListeners] : [])\n'],
-  ['entry', '은퇴한 코치(gone)의 늦은 판 끝도 적는다 — 비운 뒤 판 기록이 되살아난다', '    if (disposed || gone.has(made)) return false;\n', '    if (disposed) return false;\n'],
+  ["entry", "은퇴한 코치(gone)의 늦은 판 끝도 적는다 — 비운 뒤 판 기록이 되살아난다", "      kinds = null;\n    }\n    if (!alive(made)) return false;\n", "      kinds = null;\n    }\n    if (disposed) return false;\n"],
   ['entry', '판 기록을 그 코치를 연 때의 세대 열쇠에 적지 않는다', 'gen: gens.get(made) ?? null', 'gen: null'],
   ['entry', '세대 쓸기를 뺀다 — 비운 것을 모르는 탭이 앞 세대 열쇠에 쓴 줄이 기기에 남는다(설계 주인 조건 1)', '    sweepGenerations(store, name, gen, openedWith.get(made) ?? null);\n', ''],
   ['entry', '세대 쓸기가 뒤 세대 열쇠도 지운다 — 연 직후 다른 탭이 비워 선 새 기록을 잃는다', SWEEP_GEN, '        if (Number(rest.slice(1)) !== gen) drop.push(key);\n'],
@@ -201,15 +212,15 @@ export const PLAN_MUTANTS = [
   ['shell', '새 길 연습 코치를 기다리는 사이 판을 닫아도 늦게 선 짧은 연습이 그 판을 덮는다(검수 s3e1 GB3 · 2a3a74e85a의 막이)', '  home.attachPanelResource?.(resource);\n', ''],
   // ── 4-6e-2 · 4-6e-3 길 표의 셸 배선(§25-3 불변식 다 · §25-6 — world-learning-ui.mjs) ──
   ['routes', '듣기 근거를 다시 비운다 — 짧은 연습 새 문항이 없는 듣기 숙제가 모자람이다', 'available:{practice:supply.practice,listening:supply.listening,', 'available:{practice:supply.practice,listening:{},'],
-  ['routes', '계획이 길 함수 대신 목록 차례로 고른다 — 앞 게임이 돌아온 단위에 걸린 날 계획 단추만 앞 게임을 연다', '   if(route.games.length)listening[id]=route.games.map(game=>game.id);\n', '   if(route.games.length)listening[id]=routes.games.filter(game=>route.games.some(row=>row.id===game.id)).map(game=>game.id);\n'],
+  ['routes', '계획이 길 함수 대신 목록 차례로 고른다 — 앞 게임이 돌아온 단위에 걸린 날 계획 단추만 앞 게임을 연다', '   if(open.length)listening[route.skillId]=open.map(game=>game.id);\n', '   if(open.length)listening[route.skillId]=routes.games.filter(game=>open.some(row=>row.id===game.id)).map(game=>game.id);\n'],
   ['routes', '내 위치가 학생 시험 풀로 고른다 — TOPIK I 학생이 누른 TOPIK II 판에 길이 없다(설계 주인 25-12의 10)', '  for(const skill of skills){let route=null;', '  for(const skill of [...new Set(practiceFor(values).map(item=>item.skillId))].map(id=>({id}))){let route=null;'],
   ['routes', '화면마다 길 표를 짓는다', ROUTES_KEEP, '  if(true)\n'],
   ['routes', '길 표 열쇠에서 홈 코치를 뺀다 — 바뀐 코치에 앞 코치의 길 표가 남는다(v8 검토)', ROUTES_KEEP, '  if(routesNow.key!==key||routesNow.pools.some((pool,i)=>pool!==pools[i]))\n'],
   ['routes', '길 표를 시험 관문 안에서 짓는다 — 시험을 고르지 않은 학생의 「이 항목 연습하기」가 없다(v7 검토)', "  const info=position.exam?.examInfo?.(values)||null;\n  let writes=0;", "  const info=position.exam?.examInfo?.(values)||null;if(!info)return null;\n  let writes=0;"],
   ['routes', 'nextData가 만남을 따로 묻는다(설계 주인 25-12의 14)', '  const summary=coachNow.summary(),diagnostic=routes.pools.diagnostic,practice=routes.pools.practice,rows=routes.rows;\n', '  const summary=coachNow.summary(),diagnostic=routes.pools.diagnostic,practice=routes.pools.practice,rows=(met=>({diagnostic:met.slice(0,diagnostic.length),practice:met.slice(diagnostic.length),mock:routes.rows.mock}))(coachNow.exposures([...diagnostic,...practice]));\n'],
   ['routes', '캐시 열쇠에서 게임 목록을 뺀다 — 해금 · 환승 난도가 바뀌어도 게임 몫이 옛 목록이다(넷째 판 검토)', KEY, "  const key=[writes,summary.storage?.pending??null,planEnds,info?.type??'none',complete,summaryShape(summary)].join('|');\n"],
-  ['routes', '「이 항목 연습하기」가 게임을 짧은 연습보다 먼저 단다(§25-6)', "const practiceWay=(route,audioAvailable)=>route?.route==='practice'&&", "const practiceWay=(route,audioAvailable)=>route?.games?.length&&audioAvailable?{route:'game',gameId:route.games[0].gameId}:route?.route==='practice'&&"],
-  ['routes', '「이 항목 연습하기」의 소리 거름을 뺀다 — 소리를 끈 날 게임 단추가 선다(§25-6)', "  :route?.route==='game'&&audioAvailable?{route:'game',gameId:route.gameId}:null;", "  :route?.route==='game'?{route:'game',gameId:route.gameId}:null;"],
+  ['routes', '「이 항목 연습하기」가 게임을 짧은 연습보다 먼저 단다(§25-6)', "  if(items.length&&items.some(can))return {route:'practice',skillId:route.skillId,items,games};\n","  if(audioAvailable&&games.length)return {route:'game',skillId:route.skillId,gameId:games[0].gameId,id:games[0].id,game:games[0],games};\n  if(items.length&&items.some(can))return {route:'practice',skillId:route.skillId,items,games};\n"],
+  ['routes', '「이 항목 연습하기」의 소리 거름을 뺀다 — 소리를 끈 날 게임 단추가 선다(§25-6)', "  const game=audioAvailable?games[0]:undefined;\n","  const game=games[0];\n"],
   ['routes', '「이 항목 연습하기」 단추가 게임 길에도 짧은 연습을 연다(§25-6)', "void Promise.resolve(way?.route==='game'?launchGame(way.gameId):startPractice(id)).catch(failed);", "void Promise.resolve(startPractice(id)).catch(failed);"],
   ['routes', '시험 형식 풀이 없으면 그릴 때마다 새 빈 풀을 넘긴다 — 길 표가 매번 다시 서고 묶음 만남을 다시 묻는다(4-6e-2 검수 GPT GC4)', 'position.mock.pool:NO_MOCK;', 'position.mock.pool:[];'],
   ['shell', '게임 판이 다시 접힌 뒤 다시 그리지 않는다 — 기기 기록부의 홈과 열린 판이 접기 전 요약에 머문다(사슬 -c 카본 C1)', '  if(end?.folded)Promise.resolve(end.folded).then(draw,()=>{});\n', ''],
@@ -235,7 +246,8 @@ export const PLAN_MUTANTS = [
   ['shell', '짧은 진단 결과의 「이 항목 연습하기」가 진단 전의 길을 단다 — 진단 문항이 마지막 새 연습 문항이던 능력에 연습 단추가 남는다(사슬 -d GA3)', '   const routes=after.practice;\n', '   const routes=data.practice;\n'],
   ['shell', '짧은 진단 결과의 「이 항목 연습하기」가 길 표 대신 짧은 연습만 단다(사슬 -c GC2)', '   const routes=after.practice;\n', "   const routes=new Map(position.practice.pool.map(item=>[item.skillId,{route:'practice',skillId:item.skillId}]));\n"],
   ['routes', '「이 항목 연습하기」의 짧은 연습 길이 연습을 열지 않는다(사슬 -c GB1)', "way?.route==='game'?launchGame(way.gameId):startPractice(id)", "way?.route==='game'?launchGame(way.gameId):null"],
-  ['routes', '계획의 짧은 연습 공급을 있음 · 없음으로만 넘긴다(사슬 -c GB2)', '   if(fresh>0)practice[id]=fresh;\n', '   if(fresh>0)practice[id]=1;\n'],
+  ['routes', '계획의 짧은 연습 공급을 있음 · 없음으로만 넘긴다(사슬 -c GB2)', "   if(way?.route==='practice')practice[route.skillId]=way.items.length;\n","   if(way?.route==='practice')practice[route.skillId]=1;\n"],
+  ['shell', '계획의 짧은 연습 수가 두뇌가 오늘 낼 수 있는지 묻지 않는다 — 단추가 서도 눌러 0문항이다(i 검수 L1026)', '  const supply=supplyOf(routes,values,audioAvailable,keys=>P.servableItems?.(coachNow,keys)??null);\n', '  const supply=supplyOf(routes,values,audioAvailable);\n'],
   ['routes', '계획 판의 게임 단추가 게임을 열지 않는다 — 속성은 그대로라 글만 보면 같다(새 사슬 GB1)', 'launchGame(button.dataset.planGame)', 'null'],
   ['routes', '문항이 없는 ko.listening.word에 게임 공급을 넣는다 — 계획이 열 것 없는 게임을 숙제로 낸다(새 사슬 GB2)', '  return {practice,listening};\n', "  listening['ko.listening.word']=['world.play.runner'];\n  return {practice,listening};\n"],
   ['routes', 'TOPIK II 판으로 옮길 때 nextData가 만남을 선택적 호출로 따로 묻는다(새 사슬 GB3)', '  const summary=coachNow.summary(),diagnostic=routes.pools.diagnostic,practice=routes.pools.practice,rows=routes.rows;\n', "  const summary=coachNow.summary(),diagnostic=routes.pools.diagnostic,practice=routes.pools.practice,rows=routes.rows;if(exam==='topik2')coachNow.exposures?.(practice);\n"],
@@ -252,6 +264,25 @@ export const PLAN_MUTANTS = [
   ['next', '판 기록이 열 때 이미 있던 비운 세대 표지도 다른 탭의 비우기로 본다 — IndexedDB만 잃은 기기의 판 기록이 계속 멈춘다', 'mark > Math.max(gen, opened?.mark ?? 0)', 'mark > gen'],
   ['next', '판 기록이 열 때 이미 있던 다음 세대 열쇠도 다른 탭의 비우기로 본다 — IndexedDB만 잃은 기기의 판 기록이 계속 멈춘다', '    const next = gen + 1 > (opened?.last ?? 0) ? planLogKey(store, gen + 1) : null;\n', '    const next = planLogKey(store, gen + 1);\n'],
   ['entry', '입구가 열기 전에 본 값을 판 기록에 넘기지 않는다 — IndexedDB만 잃은 기기의 판 기록이 계속 멈춘다', ', opened: openedWith.get(made) ?? null })', ' })'],
+  ["game","게임 문이 문서가 닫힐 때(pagehide) 판을 버린 것으로 적지 않는다 — 탭을 닫거나 떠난 뒤 늦게 끝난 판이 판 기록 · 곁 기록을 쓴다(5-3 ② 여덟째 검수 GB1)","    const unwatch = watchHide(doc, () => dropped.add(run));\n","    const unwatch = () => {};\n"],
+  ["game","게임 문이 틀 창의 듣개 자리를 걸기의 try 밖에서 읽는다 — 그 읽기가 던지는 창이면 open이 코치를 청하기 전에 실패한다(j 검수 GPT E214)","  const hide = () => fn();\n  try {\n    if (typeof view?.addEventListener !== 'function') return () => {};\n    view.addEventListener('pagehide', hide, { once: true });\n","  if (typeof view?.addEventListener !== 'function') return () => {};\n  const hide = () => fn();\n  try {\n    view.addEventListener('pagehide', hide, { once: true });\n"],
+  // ── 5-3 ② j 검수 판정의 변형 줄(대체 설계 검토 A2 ~ A8 · B · C · j 검수 N265) ──
+  ["routes","「이 항목 연습하기」가 오늘 거름 없이 단다 — 처음 보는 짧은 연습이 모두 막힌 날 계획 판 단추는 게임인데 짧은 연습을 단다(j 검수 L-2 · 대체 설계 검토 C)","  const served=servedOf(keys=>P.servableItems?.(coachNow,keys)??null,routes,found.map(([,route])=>route));\n","  const served=null;\n"],
+  ["routes","계획 공급이 오늘 갈 길의 둘째 물음에 두뇌의 답을 넘기지 않는다 — 처음 보는 짧은 연습이 모두 막힌 능력도 짧은 연습으로 센다(i 검수 L1026 · j 검수 L-2)","   const way=today(route,audioAvailable,served),open=","   const way=today(route,audioAvailable),open="],
+  ["routes","옛 입구 짝의 오늘 갈 길이 두뇌의 답을 보지 않는다 — 옛 입구와 섞인 문서의 「이 항목 연습하기」가 막힌 짧은 연습을 단다(j 검수 L-2)","  if(items.length&&items.some(can))return {route:'practice',skillId:route.skillId,items,games};\n","  if(items.length)return {route:'practice',skillId:route.skillId,items,games};\n"],
+  // ── 5-3 ② 게임 문항의 오늘 거름(설계 주인 11-30 16시 40분 「C에 더할 것」) ──
+  ["routes","옛 입구 짝의 게임에 오늘 거름을 걸지 않는다 — 문항이 모두 막힌 게임으로 「이 항목 연습하기」를 단다(설계 주인 11-30 16시 40분)","route.games.filter(game=>Array.isArray(game?.items)&&game.items.some(can))","route.games.filter(game=>Array.isArray(game?.items))"],
+  ["routes","계획의 게임 줄이 오늘 거름을 보지 않는다 — 문항이 모두 막힌 게임도 계획 판의 게임 단추로 선다(설계 주인 11-30 16시 40분)","open=today(route,true,served)?.games??[]","open=today(route,true)?.games??[]"],
+  // ── 5-3 ② k 검수 홈 숙제 줄의 길(설계 주인 11-30 22시 10분) ──
+  ["routes","셸이 길 표의 열쇠 함수(keysOf)로 묻지 않는다 — 계획 공급 · 「이 항목 연습하기」가 게임 문항의 오늘 거름을 모른다(설계 주인 11-30 22시 10분)","servable(found.flatMap(keysOf(table)))","servable(found.flatMap(route=>(route?.practice??[]).map(item=>item.itemKey)))"],
+  ["routes","옛 입구 짝의 게임 차례가 돌아온 단위 조건을 보지 않는다 — 첫 게임의 낼 수 있는 새 문항이 모두 돌아온 단위에 걸린 날 계획 · 「이 항목 연습하기」가 첫 게임을 연다(k 검수 J365 · 설계 주인 11-30 22시 10분)","  const games=[...open.filter(game=>freeOf(game).some(can)),...open.filter(game=>!freeOf(game).some(can))];\n","  const games=open;\n"],
+  // ── 5-3 ② k 검수 판정의 변형 줄 ──
+  ["game","답의 evidence를 감쌀 때 거절 처리기를 붙이지 않는다 — 같은 제시의 둘째 답이 거절되면 셈이 끝나도 처리되지 않은 거절이 난다(k 검수 K147 · l 검수 아르곤 N1 · GPT GN1)","  pending.then(undefined, () => {});\n",""],
+  ["game","형식 검사를 거절 처리기보다 먼저 한다 — 형식이 틀린 답이 섞여 null로 끝나면 다른 답의 거절이 처리되지 않은 거절로 남는다(l 검수 GPT GI1)","  const list = (Array.isArray(answers) ? answers : []).map(","  if ((Array.isArray(answers) ? answers : []).some(({ recorded } = {}) => typeof recorded?.modality !== 'string' || typeof recorded?.evidence?.then !== 'function')) return null;\n  const list = (Array.isArray(answers) ? answers : []).map("],
+  ["game","답의 evidence를 감싸지 않고 then을 곧바로 부른다 — 부르면 던지는 then이 셈 전체를 깬다(l 검수 GPT GI2)","  const pending = Promise.resolve(evidence);\n  pending.then(undefined, () => {});\n  return pending;\n","  evidence.then(undefined, () => {});\n  return evidence;\n"],
+  ["game","답을 받는 자리에서 거절 처리기를 붙이지 않는다 — 판이 열린 동안의 거절이 처리되지 않은 거절로 남는다(l 검수 아르곤 N1 · GPT GN1)","        guardEvidence(recorded?.evidence);\n",""],
+  ["entry", "판 끝이 셈을 기다린 뒤 닫은 코치 표(gone)만 본다 — 이미 풀린 셈으로 부른 직후 같은 차례에 판을 다시 정하면 앞 판 코치의 판 기록과 판 끝 알림이 나간다(뿌리 바 — l 검수 GPT GQ3)", "    if (!alive(made)) return false;\n    const log = planLogOf(made);", "    if (disposed || gone.has(made)) return false;\n    const log = planLogOf(made);"],
+  ["entry", "코치를 연 세대를 적지 않는다 — 살아 있음을 읽는 술어가 모든 코치를 닫힌 것으로 본다(뿌리 바)", "      openedAt.set(made, at);\n", ""],
 ];
 
 // 없는 갈래 이름이면 아무 변형도 돌리지 않고 0으로 끝나던 것을 멈춘다(4-4b 끝 판 GPT GB1).

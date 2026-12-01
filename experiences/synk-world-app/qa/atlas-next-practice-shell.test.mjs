@@ -104,6 +104,33 @@ test('「다시 확인」 카드로 연 판(only)의 「새 말 더 배우기」
  assert.deepEqual(chain.opened.map(row=>row.more),[false,true,true],'더 배우기로 연 뒤의 더 하기는 more를 잇는다(FA1과 같다)');
 });
 
+test('「다시 확인」 카드로 연 판(only)이 항목 전체를 말하는 끝(idle · exhausted · 새 문항 0인 done)이면 판 끝이 「이번 확인을 마쳤어요」다 — 그 단위 문항만 낸 판에 「오늘 돌아온 말은 다 만났어요」를 쓰지 않는다(5-3 ② 여섯째 검수 GE2)',async()=>{
+ const pool=worldPosition.practice.pool;
+ const skillId=pool.find(item=>/^ko\.reading\./.test(item.skillId)).skillId;
+ const only=pool.filter(item=>item.skillId===skillId).slice(0,2).map(item=>item.itemKey);
+ const finished='이번 확인을 마쳤어요. 다른 연습은 내 위치에서 이어갈 수 있어요.',idle='오늘 돌아온 말은 다 만났어요.';
+ const endOf=async(ending,fresh,options={only})=>{const w=world([{ending,fresh}]);await w.education.practice(options.only?null:skillId,options);await until(()=>done(w));return w.box().html;};
+ for(const [ending,fresh] of [[{kind:'idle'},0],[{kind:'idle'},2],[{kind:'exhausted'},0],[{kind:'done'},0],[null,0]]){
+  const html=await endOf(ending,fresh);
+  const name=`${ending?.kind??'끝 까닭 없음'} · 남은 새 문항 ${fresh}`;
+  assert.ok(html.includes(finished),`${name} — 「이번 확인을 마쳤어요」`);
+  assert.match(html,/data-practice-ending="followup"/,name);
+  assert.doesNotMatch(html,/data-practice-again|data-practice-more/,`${name} — 더 하기 단추가 없다`);
+  assert.ok(!html.includes(idle),`${name} — 돌아온 말을 다 만났다고 하지 않는다`);
+ }
+ // 판 길이를 다 냈고 남은 문항이 있으면 「더 하기」로 같은 단위를 잇는다(GG2 그대로). 새 말 한도(limited) · 낼 문항 없음(none) · 엔진의 까닭(capped)은 그 끝 그대로다.
+ // 새 말 한도(limited)는 남은 처음 보는 문항이 0이어도 「새 말 더 배우기」를 둔다 — 실제 코치는 한도에 닿으면 freshLeft가 0이고, 그 단추로 문항을 더 낸다(j 검수 GPT A).
+ const kept=[[{kind:'done'},2,/data-practice-again/],[{kind:'limited'},2,/data-practice-more/],[{kind:'limited'},0,/data-practice-more/],[{kind:'none'},0,/data-practice-ending="none"/],[{kind:'capped',why:'오늘 복습은 여기까지예요.'},0,/오늘 복습은 여기까지예요\./]];
+ for(const [ending,fresh,want] of kept){
+  const html=await endOf(ending,fresh);
+  assert.match(html,want,`${ending.kind} — 그 끝 그대로`);
+  assert.ok(!html.includes(finished),`${ending.kind} — 「이번 확인을 마쳤어요」가 아니다`);
+ }
+ // 보통 판(only 없음)의 idle은 지금처럼 돌아온 말을 다 만났다고 말한다
+ const plain=await endOf({kind:'idle'},0,{});
+ assert.ok(plain.includes(idle)&&!plain.includes(finished),'보통 판의 idle 끝 줄은 그대로');
+});
+
 test('끈질긴 단위 힌트는 듣기 문항이면 듣기 꼴(「들으면서」), 읽기 문항이면 읽기 꼴로 그린다(FA1 · 앞 F2)',async()=>{
  const pool=worldPosition.practice.pool;
  const listen=pool.find(heard),reading=pool.find(item=>!heard(item));

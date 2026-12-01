@@ -28503,7 +28503,7 @@ function createWorldEducation({
     heard = { coach: null, off: null, home: false, panel: false, timer: null };
   }
   const nextViewOf = () => nextView ||= homePlanner?.position?.createView?.({ t: t2, has: hasString2, formatDate: formatDate2 }) || null;
-  const nextChecking = () => `<div class="wpos life-heading" data-position-next="checking" tabindex="-1" aria-busy="true"><div class="life-poster wpos-poster"><span class="w-print wpos-print" data-print="position" aria-hidden="true"><i></i></span><small class="life-poster-label">MY POSITION</small><strong class="life-poster-word">${escape3(t2("position.title"))}</strong><p class="life-poster-sub">${escape3(t2("homeTutor.checking"))}</p></div></div>`;
+  const nextChecking = () => `<div class="wpos life-heading" data-position-next="checking" tabindex="-1" aria-busy="true"><div class="life-poster wpos-poster"><span class="w-print wpos-print" data-print="position" aria-hidden="true"><i></i></span><small class="life-poster-label" lang="en">MY POSITION</small><strong class="life-poster-word">${escape3(t2("position.title"))}</strong><p class="life-poster-sub">${escape3(t2("homeTutor.checking"))}</p></div></div>`;
   function nextData(coachNow, P) {
     let values = {};
     try {
@@ -28524,7 +28524,7 @@ function createWorldEducation({
     const skills = P.examSkills(engine.SKILLS, exam);
     const board = P.buildPositionNext({ exam, skills, summary, prefer: (id) => fresh.has(id), synced, unseen });
     const plan = P.selectDiagnosticNext({ position: board, items: diagnostic, exposures: rows2.diagnostic, audioAvailable });
-    const practiceRoutes2 = /* @__PURE__ */ new Map(), routeOf = routes.reader();
+    const practiceRoutes2 = /* @__PURE__ */ new Map(), routeOf = routes.reader(), today = todayOf(routes), found = [];
     for (const skill2 of skills) {
       let route = null;
       try {
@@ -28532,8 +28532,12 @@ function createWorldEducation({
       } catch {
         route = null;
       }
-      const way = practiceWay(route, audioAvailable);
-      if (way) practiceRoutes2.set(skill2.id, way);
+      if (route) found.push([skill2.id, route]);
+    }
+    const served = servedOf((keys) => P.servableItems?.(coachNow, keys) ?? null, routes, found.map(([, route]) => route));
+    for (const [id, route] of found) {
+      const way = today(route, audioAvailable, served);
+      if (way) practiceRoutes2.set(id, way.route === "game" ? { route: "game", gameId: way.gameId } : { route: "practice", skillId: way.skillId });
     }
     let life = [];
     try {
@@ -28549,7 +28553,7 @@ function createWorldEducation({
       judged = null;
     }
     const lifeOpen = (unit) => judged?.state === "engine" && Array.isArray(judged.items) ? judged.items.some((row) => row.unit === unit) : null;
-    const cards = P.recheckCards({ due: coachNow.due(), units: summary.units, routes: unitWays, capped: current?.today?.capped === true, audioAvailable, lifeOpen });
+    const cards = P.recheckCards({ due: coachNow.due(), units: summary.units, routes: unitWays, capped: current?.today?.capped === true, audioAvailable, lifeOpen, coach: coachNow });
     const scope = owner === "guest" ? "device" : summary.storage?.guest === false ? "account" : null;
     return {
       values,
@@ -28605,7 +28609,7 @@ function createWorldEducation({
     const pick2 = P.pickMonth({ month: counts.month, routes, day: homePlanner.todayKey(Date.now()) });
     let text2 = null;
     try {
-      text2 = pick2 ? homePlanner.say(P.monthWhy(pick2), currentLang2()) : null;
+      text2 = pick2 ? homePlanner.say(P.monthWhy(pick2), currentLang2(), (id) => id === pick2.unit ? pick2.label : null) : null;
     } catch {
       text2 = null;
     }
@@ -28669,18 +28673,36 @@ function createWorldEducation({
     const two2 = topik2Domains();
     return (id) => two2[String(id).split(".")[1]] ? skillExam(id) === "topik2" : skillExam(id) === "topik1";
   }
-  function supplyOf(routes, values, audioAvailable) {
-    const fits = studentSkill(values), skills = /* @__PURE__ */ new Set(), practice = {}, listening = {}, routeOf = routes.reader();
+  function supplyOf(routes, values, audioAvailable, servable = null) {
+    const fits = studentSkill(values), skills = /* @__PURE__ */ new Set(), practice = {}, listening = {}, routeOf = routes.reader(), today = todayOf(routes);
     for (const item of [...routes.pools.practice, ...routes.pools.games]) if (typeof item?.skillId === "string" && fits(item.skillId)) skills.add(item.skillId);
-    for (const id of [...skills].sort()) {
-      const route = routeOf(id);
-      const fresh = route.practice.filter((item) => audioAvailable || !(item.audioRequired ?? item.modality === "listening")).length;
-      if (fresh > 0) practice[id] = fresh;
-      if (route.games.length) listening[id] = route.games.map((game) => game.id);
+    const found = [...skills].sort().map((id) => routeOf(id));
+    const served = servedOf(servable, routes, found);
+    for (const route of found) {
+      const way = today(route, audioAvailable, served), open2 = today(route, true, served)?.games ?? [];
+      if (way?.route === "practice") practice[route.skillId] = way.items.length;
+      if (open2.length) listening[route.skillId] = open2.map((game) => game.id);
     }
     return { practice, listening };
   }
-  const practiceWay = (route, audioAvailable) => route?.route === "practice" && (audioAvailable || route.practice.some((item) => !(item.audioRequired ?? item.modality === "listening"))) ? { route: "practice", skillId: route.skillId } : route?.route === "game" && audioAvailable ? { route: "game", gameId: route.gameId } : null;
+  const todayOf = (routes) => typeof routes?.today === "function" ? routes.today : (route, audioAvailable, served) => {
+    const can = (item) => !(served instanceof Map) || served.get(item?.itemKey) !== false;
+    const freeOf = (game2) => Array.isArray(game2?.free) ? game2.free : [];
+    const open2 = Array.isArray(route?.games) ? route.games.filter((game2) => Array.isArray(game2?.items) && game2.items.some(can)) : [];
+    const games = [...open2.filter((game2) => freeOf(game2).some(can)), ...open2.filter((game2) => !freeOf(game2).some(can))];
+    const items = Array.isArray(route?.practice) ? route.practice.filter((item) => audioAvailable || !(item.audioRequired ?? item.modality === "listening")) : [];
+    if (items.length && items.some(can)) return { route: "practice", skillId: route.skillId, items, games };
+    const game = audioAvailable ? games[0] : void 0;
+    return game ? { route: "game", skillId: route.skillId, gameId: game.gameId, id: game.id, game, games } : null;
+  };
+  const keysOf = (table) => typeof table?.keysOf === "function" ? table.keysOf : (route) => [...Array.isArray(route?.practice) ? route.practice : [], ...Array.isArray(route?.games) ? route.games.flatMap((game) => Array.isArray(game?.items) ? game.items : []) : []].map((item) => item?.itemKey).filter((key) => typeof key === "string");
+  const servedOf = (servable, table, found) => {
+    try {
+      return typeof servable === "function" ? servable(found.flatMap(keysOf(table))) : null;
+    } catch {
+      return null;
+    }
+  };
   const monthAsker = createMonthAsker({
     answers: createMonthAnswers({ storage: (() => {
       try {
@@ -28763,7 +28785,7 @@ function createWorldEducation({
       progress2 = null;
     }
     const ready = diag.status === "ready" && diag.items.length > 0;
-    const supply = supplyOf(routes, values, audioAvailable);
+    const supply = supplyOf(routes, values, audioAvailable, (keys) => P.servableItems?.(coachNow, keys) ?? null);
     const examPlan = N2.buildPlanNext({
       examPlan: position.exam,
       info,
@@ -30021,7 +30043,14 @@ function createWorldEducation({
       audioAvailable = getProgress().learningProfileValues().audio !== "off";
     } catch {
     }
-    const all = position.practice.pool, fits = (item) => audioAvailable || !(item.audioRequired ?? item.modality === "listening");
+    const hears = (item) => {
+      try {
+        return atlasNext.listeningOf(item);
+      } catch {
+        return item.audioRequired ?? item.modality === "listening";
+      }
+    };
+    const all = position.practice.pool, fits = (item) => audioAvailable || !hears(item);
     const pool = Array.isArray(only) ? all.filter((item) => only.includes(item.itemKey) && fits(item)) : all.filter((item) => item.skillId === skillId && fits(item));
     if (Array.isArray(only) && pool.length) skillId = pool[0].skillId;
     const listening = String(skillId).split(".")[1] === "listening";
@@ -30121,7 +30150,7 @@ function createWorldEducation({
         more2 = null;
       }
       const set = finishSet(next2, "short");
-      box.innerHTML = view.renderPracticeNextDone({ skill: skill2, results, items: new Map([...position.itemsById, ...all.map((item) => [item.id, item])]), listening, count, more: more2, ending: session.ending, response: responseView(set, "short") });
+      box.innerHTML = view.renderPracticeNextDone({ skill: skill2, results, items: new Map([...position.itemsById, ...all.map((item) => [item.id, item])]), listening, count, more: more2, ending: Array.isArray(only) && (["idle", "exhausted"].includes(session.ending?.kind) || (session.ending?.kind || "done") === "done" && more2 === 0) ? { kind: "followup" } : session.ending, response: responseView(set, "short") });
       bindResponse({ box, coachNow: next2, set, kind: "short", next: true });
       box.querySelector("[data-practice-done]")?.focus?.({ preventScroll: true });
       top();
@@ -32754,7 +32783,7 @@ function createPositionView({ t: t3, has = () => true, formatDate: formatDate3 =
     const kind = ending?.kind || "done";
     const canMore = more == null ? kind === "done" : more > 0;
     const engineLine = ["capped", "stubborn"].includes(kind) ? ending?.why : null;
-    const line = engineLine || (kind === "exhausted" || kind === "done" && !canMore ? t3("practice.shortage") : kind === "limited" ? t3("practice.next.limited") : kind === "idle" ? t3("practice.next.idle") : ["none", "capped", "stubborn"].includes(kind) ? t3("practice.next.none") : "");
+    const line = engineLine || (kind === "followup" ? t3("followup.finished") : kind === "exhausted" || kind === "done" && !canMore ? t3("practice.shortage") : kind === "limited" ? t3("practice.next.limited") : kind === "idle" ? t3("practice.next.idle") : ["none", "capped", "stubborn"].includes(kind) ? t3("practice.next.none") : "");
     const againN = Number.isInteger(count) && count > 0 ? count : 5;
     const showAgain = kind === "stubborn" || ["done", "idle"].includes(kind) && canMore;
     const itemOf = (id) => items?.get?.(id) || null;

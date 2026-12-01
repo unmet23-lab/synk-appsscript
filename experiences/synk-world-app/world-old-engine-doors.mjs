@@ -25,6 +25,14 @@ function leased(game, wait) {
     }
   };
   if (ready()) return Promise.resolve();
+  // 기다릴 시간이 없으면(wait 0 — 남은 걸음) 첫 확인에서 끝낸다. 타이머와 구독을 만들지 않는다 — 구독하면 0ms 타이머보다 먼저 온 임대 알림이
+  // 비우기를 game.reset()까지 이어 옛 손님 기록을 지웠다(F7 · i 검수 GM35).
+  if (!(wait > 0)) return Promise.reject(busy());
+  // 한도는 기다리기 시작한 때로부터 단조 시계로 잰다 — 타이머 차례만 믿으면, 한도가 지난 뒤 온 임대 알림을 늦은 타이머보다 먼저 받아 그대로
+  // 비웠다(j 검수 L39 — 남은 걸음 0에서 늦은 임대 알림이 옛 손님 기록을 지운 GM35와 같은 까닭).
+  // performance 전역이 없는 환경은 Date.now로 잰다 — 맨 이름(performance?.now)은 전역이 없으면 읽는 순간 던졌다(k 검수 I33).
+  const clock = () => (typeof globalThis.performance?.now === 'function' ? globalThis.performance.now() : Date.now());
+  const deadline = clock() + wait;
   return new Promise((resolve, reject) => {
     let off = () => {};
     const timer = setTimeout(() => {
@@ -36,7 +44,8 @@ function leased(game, wait) {
         if (!ready()) return;
         clearTimeout(timer);
         off();
-        resolve();
+        if (clock() > deadline) reject(busy());
+        else resolve();
       });
     } catch {
       clearTimeout(timer);

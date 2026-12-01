@@ -542,6 +542,53 @@ test('옛 엔진의 비우는 문 — wait 0이면 쓰기 임대를 기다리지
   assert.equal(game.disposed, true);
 });
 
+test('옛 엔진의 비우는 문 — wait 0이면 첫 임대 확인이 실패한 그 자리에서 STORAGE_BUSY다: 타이머 · 구독을 만들지 않아, 0ms 타이머보다 먼저 온 임대 알림이 옛 손님 기록을 지우지 못한다(F7 · i 검수 GM35)', async () => {
+  const log = { events: [{ id: 'x' }] };
+  const game = fakeOldGame({ leased: false, log });
+  // 다른 창이 임대를 놓는 알림이 구독 바로 뒤(0ms 타이머보다 먼저) 온다.
+  const subscribe = game.syncPort.subscribe;
+  let subscribed = 0;
+  game.syncPort.subscribe = listener => {
+    subscribed += 1;
+    const off = subscribe(listener);
+    queueMicrotask(() => game.grant());
+    return off;
+  };
+  const doors = oldEngineDoors({ openGame: () => game, host: () => null, leaseWaitMs: 60_000 });
+  await assert.rejects(doors.clear({ wait: 0 }), error => error.code === 'STORAGE_BUSY');
+  assert.equal(game.resets, 0, '옛 손님 기록을 지우지 않는다');
+  assert.equal(subscribed, 0, '임대 알림을 구독하지 않는다');
+  assert.equal(game.disposed, true);
+  // 임대를 이미 쥐었으면 wait 0이어도 비운다.
+  const held = fakeOldGame({ leased: true, log });
+  const now = oldEngineDoors({ openGame: () => held, host: () => null });
+  assert.equal(await now.clear({ wait: 0 }), 'cleared');
+  assert.deepEqual(log.events, []);
+});
+
+test('옛 엔진의 비우는 문 — 한도가 지난 뒤 온 임대 알림은 늦은 타이머보다 먼저 받아도 받지 않는다: STORAGE_BUSY이고 옛 손님 기록을 지우지 않는다(j 검수 GPT L39 — GM35와 같은 까닭)', async () => {
+  const log = { events: [{ id: 'x' }] };
+  const game = fakeOldGame({ leased: false, log });
+  // 구독한 뒤 이 차례를 한도(20ms)보다 오래 붙들고, 같은 차례 안에서 임대 알림을 보낸다 — 타이머의 콜백은 아직 돌지 못했다.
+  const subscribe = game.syncPort.subscribe;
+  game.syncPort.subscribe = listener => {
+    const off = subscribe(listener);
+    queueMicrotask(() => {
+      const until = Date.now() + 40;
+      while (Date.now() < until) {
+        // 한도가 지나도록 붙든다
+      }
+      game.grant();
+    });
+    return off;
+  };
+  const doors = oldEngineDoors({ openGame: () => game, host: () => null, leaseWaitMs: 20 });
+  await assert.rejects(doors.clear(), error => error.code === 'STORAGE_BUSY');
+  assert.equal(game.resets, 0, '옛 손님 기록을 지우지 않는다');
+  assert.deepEqual(log.events, [{ id: 'x' }]);
+  assert.equal(game.disposed, true);
+});
+
 // ── 앱의 배선(app-shell.mjs — 브라우저 셸이라 원문으로 본다, atlas-next-mock-shell.test.mjs와 같은 꼴). 변형 시험은 깬 앱 원문을 SYNK_APP_SHELL_SOURCE로 넘긴다 ──
 
 test('앱의 배선 — 입구에 옛 엔진의 두 문을 넘기고, 감싸기가 clearPractice를 잇고, 「내 계정」 시트가 응답 목록 뒤에 「나」 칸을 그린다. 비우기는 한 번 더 묻고 결과를 알린다', () => {
@@ -1045,4 +1092,27 @@ test('옛 학습 호스트에서 옛 동기화의 셈을 부르는 공개 문은
   host.unsent();
   assert.equal(counts, 1, 'unsent 문이 셈을 부른다');
   host.stop();
+});
+
+test('옛 엔진의 비우는 문 — performance 전역이 없는 환경도 임대를 기다린다: 단조 시계 대신 Date.now로 재고 던지지 않는다(k 검수 I33)', async () => {
+  const log = { events: ['old-1'] };
+  let game = null;
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+  delete globalThis.performance;
+  try {
+    const doors = oldEngineDoors({
+      openGame: () => {
+        game = fakeOldGame({ leased: false, log });
+        return game;
+      },
+      host: () => null,
+      leaseWaitMs: 1000,
+    });
+    const pending = doors.clear();
+    game.grant();
+    assert.equal(await pending, 'cleared', '임대를 받은 뒤 비운다');
+    assert.deepEqual(log.events, []);
+  } finally {
+    if (was) Object.defineProperty(globalThis, 'performance', was);
+  }
 });

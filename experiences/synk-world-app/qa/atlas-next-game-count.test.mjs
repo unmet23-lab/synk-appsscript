@@ -662,3 +662,86 @@ test('열쇠 — 계정은 세대가 늘 0이다 — 계정 길에서 비워도 
   assert.deepEqual(t.next.planLog(second).rows(), [], '비운 판의 기록은 읽히지 않는다');
   t.next.dispose();
 });
+
+// 무른 코치의 판 끝(뿌리 바 — 설계 주인 12-01 12시 40분 · l 검수 GPT GQ3). 코치의 살아 있음은 「그 코치를 연 세대가 지금 세대인가」로 읽는다.
+// 이미 풀린 셈으로 판 끝을 부른 직후 같은 실행 차례에서 판을 다시 정하면, 셈을 기다린 뒤의 처리가 닫은 코치 표(gone)보다 먼저 돈다 — gone만
+// 보면 앞 판 코치의 판 기록 쓰기와 판 끝 알림이 그대로 나갔다.
+test('한 수 — 이미 풀린 셈으로 판 끝을 부른 직후 같은 차례에 판을 다시 정하면 그 코치의 판 기록을 적지 않고 판 끝도 알리지 않는다(뿌리 바 — l 검수 GPT GQ3)', { timeout: 60_000 }, async () => {
+  const time = { at: T0 };
+  const index = atlas.openMap({ index: MAP_DATA.index }).foldIndex;
+  const server = createRehearsalTrail({ atlas, index, now: () => time.at, warn: () => {} });
+  const fetcher = async (url, init = {}) => {
+    const u = new URL(url, 'http://local');
+    const reply = await server.handle({
+      account: { id: A_ID },
+      path: u.pathname.replace('/api/world/rehearsal/', ''),
+      method: init.method ?? 'GET',
+      query: u.searchParams,
+      body: init.body ? Buffer.from(init.body) : undefined,
+      headers: new Headers(init.headers),
+    });
+    return { ok: reply.status < 400, status: reply.status, json: async () => reply.body };
+  };
+  const t = tab({ owner: A_ID, trail: rehearsalTrail({ fetcher }) });
+  const coach = await t.next.gameCoach('korean-runner', RUNNER);
+  assert.ok(coach, '새 길(올리는 길)');
+  const ended = t.next.gameEnded(coach, { gameId: 'korean-runner', counted: Promise.resolve(['listening']), folded: null });
+  t.next.redecide(); // 같은 실행 차례 — 세대는 곧바로 오르고 닫은 코치 표(gone)는 다음 차례에 적힌다
+  assert.equal(await ended, false, '무른 코치의 판 끝은 받지 않는다');
+  assert.deepEqual(t.ends, [], '판 끝을 알리지 않았다');
+  assert.deepEqual(t.next.planLog(coach)?.rows() ?? [], [], '그 코치의 판 기록을 적지 않았다');
+  t.next.dispose();
+});
+test('한 수 — 형식이 틀린 답이 섞여 셈이 null로 끝나도 다른 답의 거절된 evidence가 처리되지 않은 거절로 남지 않고, 부르면 곧바로 던지는 then도 셈을 깨지 않는다(l 검수 GPT GI1 · GI2)', async () => {
+  const unhandled = [];
+  const listen = reason => unhandled.push(reason);
+  process.on('unhandledRejection', listen);
+  try {
+    const rejected = () => Promise.reject(Object.assign(Error('closed'), { code: 'CLOSED' }));
+    assert.equal(
+      await door.countedModalities([
+        { pid: 'a', recorded: { verdict: 'correct', modality: 'reading' } },
+        { pid: 'b', recorded: { verdict: 'correct', modality: 'reading', evidence: rejected() } },
+      ]),
+      null,
+      '형식이 틀린 답이 섞이면 null',
+    );
+    const throwing = {
+      then() {
+        throw Object.assign(Error('broken'), { code: 'BROKEN' });
+      },
+    };
+    assert.deepEqual(
+      await door.countedModalities([
+        { pid: 'p', recorded: { verdict: 'correct', modality: 'reading', evidence: Promise.resolve({ stored: true, delivered: true }) } },
+        { pid: 'p', recorded: { verdict: 'incorrect', modality: 'reading', evidence: throwing } },
+      ]),
+      ['reading'],
+      '첫 답으로 센다 — 둘째 답의 then이 곧바로 던져도 셈이 깨지지 않는다',
+    );
+    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(unhandled, [], '거절은 모두 받아 두었다');
+  } finally {
+    process.off('unhandledRejection', listen);
+  }
+});
+
+test('한 수 — 같은 제시의 둘째 답을 건너뛸 때도 그 evidence의 거절을 받아 둔다: 셈은 첫 답으로 끝나고 처리되지 않은 거절이 나지 않는다(k 검수 K147)', async () => {
+  const unhandled = [];
+  const listen = reason => unhandled.push(reason);
+  process.on('unhandledRejection', listen);
+  try {
+    const fake = (verdict, evidence) => ({ verdict, modality: 'reading', evidence });
+    const counted = await door.countedModalities([
+      { pid: 'p', recorded: fake('correct', Promise.resolve({ stored: true, delivered: true })) },
+      { pid: 'p', recorded: fake('incorrect', Promise.reject(Object.assign(Error('closed'), { code: 'CLOSED' }))) },
+    ]);
+    assert.deepEqual(counted, ['reading'], '제시마다 첫 답으로 센다');
+    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(unhandled, [], '건너뛴 답의 거절도 받아 두었다');
+  } finally {
+    process.off('unhandledRejection', listen);
+  }
+});
