@@ -102,6 +102,7 @@ function bankFormatKinds(xml) {
 
 function cellValue(cell,strings,kinds,date1904) {
   if (cell.bad) return null;
+  if (cell.value === '' && (cell.type === 'n' || cell.type === 's')) return '';
   if (cell.type === 's') {
     if (!/^\d+$/.test(cell.value)) return null;
     return strings[Number(cell.value)] ?? null;
@@ -111,7 +112,7 @@ function cellValue(cell,strings,kinds,date1904) {
   const style = kinds[cell.style];
   const kind = typeof style === 'function' ? style(Number(cell.value)) : style;
   if (kind === 'pct') return null;
-  if (!['date','datetime','clock'].includes(kind) || cell.value === '') return cell.value;
+  if (!['date','datetime','clock'].includes(kind)) return cell.value;
   const n = Number(cell.value);
   if (kind==='clock' && n<1) return null;
   if (!Number.isFinite(n) || n < 0 || n >= 2958466 || (!date1904 && Math.floor(n) === 60)) return null;

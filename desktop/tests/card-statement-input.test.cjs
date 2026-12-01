@@ -90,11 +90,22 @@ test('신한 명세는 필수 열 이름의 바깥 공백과 줄바꿈을 제거
 test('명세와 머리줄 없는 시트에서 수식·오류뿐인 행은 각각 한 번 제외하고 빈 행은 세지 않는다', () => {
   const formula = {xml:'<f>1+2</f><v>3</v>'};
   const cellError = {attr:'t="e"',xml:'<v>#VALUE!</v>'};
-  const rows = [[null,formula,cellError], [cellError], ['   '], []];
-  const result = parseBank({extraRows:rows,otherSheet:true,otherRows:rows});
-  assert.equal(result.invalid, 5);
+  const percent = {attr:'s="1"',xml:'<v>0.5</v>'};
+  const emptyPercent = {attr:'s="1"',xml:''};
+  const emptyShared = {attr:'t="s"',xml:''};
+  const rows = [[formula], [cellError], [null,formula,cellError], [percent],
+    [emptyPercent], [emptyShared], ['   '], []];
+  const result = parseBank({formatId:10,extraRows:rows,otherSheet:true,otherRows:rows});
+  assert.equal(result.invalid, 9);
   assert.equal(result.pending, 1);
   assert.deepEqual(result.rows.map(row => row.amount), [10000,5000]);
+});
+
+test('취소 상태가 Excel 오류인 거래는 오류 값이 비어 있어도 확정하지 않는다', () => {
+  const extraRows = [['2026.03.10','테스트카드','합성가맹점','X',4000,'결제확정','KRW',null,null,{attr:'t="e"',xml:''}]];
+  const result = parseBank({extraRows});
+  assert.equal(result.invalid, 2);
+  assert.equal(result.rows.length, 2);
 });
 
 test('신한 원화 매입과 승인 취소·수식을 구분하고 빈 칸과 시각을 보존한다', () => {
