@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>사업계획서 원클릭</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Noto+Serif+KR:wght@400;600&display=swap">
+<style>
+/* 솔리오 「사업계획서」 원클릭 시안(2026-12-01). 솔리오 PC 앱 사업계획서 작업 화면과 오픈소스 시안의 검은 방 토큰을 잇는다.
+   흰 종이를 두지 않는다(결정 11-26). 놓기 → (처음만) 보내기 동의 → 심사 중 → 결과 → 고친 파일 받기.
+   글자: SUIT는 솔리오와 심사위원의 목소리, Noto Serif KR은 계획서 문장(원문과 고친 문장), DM Mono는 숫자와 파일 크기 · 시각 · 단축키.
+   색: 검정은 방, 흰 알약은 그 순간 할 일 하나, 청금석은 고칠 곳(✕ · 고칠 문장 · 가장 약한 항목), 메도우는 된 것(○ · 고쳐 넣은 문장), 버터는 △ 하나. */
+:root{
+  color-scheme:dark;
+  --void:#000;--paper:#F3F1EC;--soft:rgba(243,241,236,.74);--dim:rgba(243,241,236,.52);--faint:rgba(243,241,236,.34);
+  --hair:rgba(243,241,236,.10);--hair2:rgba(243,241,236,.18);--fill:rgba(243,241,236,.07);--fill2:rgba(243,241,236,.12);
+  --pit:#0B0B0A;--glass:rgba(30,30,29,.62);
+  --lapis:#C5D6F5;--meadow:#7DB45A;--meadow-soft:#D3E8BE;--butter:#F5C445;
+  --sans:'SUIT Variable','Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --mono:'DM Mono',ui-monospace,'SUIT Variable',monospace;
+  --serif:'Noto Serif KR','Nanum Myeongjo','Batang',serif;
+  --ease:cubic-bezier(.3,.7,.25,1);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#050505;color:var(--paper);font-family:var(--sans);display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word}
+button,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+.mono{font-family:var(--mono);font-weight:400;letter-spacing:-.03em}
+
+/* 시안 도구 줄(앱 밖) */
+.tools{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--hair);font:400 12px/1 var(--sans);color:var(--dim)}
+.tools .lab{letter-spacing:.14em}
+.tools .sp{flex:1}
+.tool-btn{appearance:none;border:0;background:var(--fill);border-radius:999px;height:30px;padding:0 14px;font:500 12px/1 var(--sans);color:var(--soft);cursor:pointer}
+.tool-btn:hover{background:var(--fill2);color:var(--paper)}
+
+/* 젤리 홈: 회색 홈 하나에 고른 칸만 말랑한 흰 알약(유호님 11-27) */
+.track{position:relative;isolation:isolate;display:inline-flex;gap:2px;max-width:100%;padding:4px;border-radius:999px;background:rgba(243,241,236,.07);box-shadow:inset 0 1px 2px rgba(0,0,0,.6),inset 0 0 0 1px rgba(243,241,236,.06);overflow-x:auto;scrollbar-width:none}
+.track::-webkit-scrollbar{display:none}
+.track button{position:relative;z-index:1;flex:none;font:500 13px/1 var(--sans);padding:9px 14px;border:0;border-radius:999px;background:transparent;color:var(--dim);cursor:pointer;white-space:nowrap;transition:color .25s var(--ease)}
+.track button:hover{color:var(--paper)}
+.track button[aria-pressed="true"]{color:#111}
+.track button[disabled]{opacity:.4;cursor:default}
+.track button b{font:400 12px/1 var(--mono);margin-left:6px;opacity:.7}
+.jelly{position:absolute;z-index:0;top:4px;bottom:4px;left:0;width:0;border-radius:999px;pointer-events:none;background:linear-gradient(180deg,#fff 0%,#f6f4ef 50%,#e6e3dc 100%);box-shadow:0 1px 1px rgba(0,0,0,.25),0 8px 16px -8px rgba(0,0,0,.8),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.10)}
+.jelly::before{content:"";position:absolute;left:10px;right:10px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+.track.sm button{padding:7px 12px;font-size:12px}
+
+/* 앱 창 */
+#stage{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--void);container-type:size}
+#stage.over::after{content:"";position:absolute;inset:10px;border:1px solid rgba(243,241,236,.55);border-radius:24px;pointer-events:none}
+.here{position:absolute;z-index:2;left:calc(clamp(16px,7cqw,120px) - 9px);top:clamp(12px,3cqh,30px);display:flex;align-items:center;gap:8px}
+/* 왼쪽 위 작은 구: 납작한 검정 동그라미에 점 눈 둘 */
+.orb{position:relative;width:40px;height:40px;flex:none;border-radius:50%;background:#000;border:1px solid rgba(243,241,236,.5)}
+.orb::before,.orb::after{content:'';position:absolute;top:15px;width:4px;height:4px;border-radius:50%;background:var(--paper)}
+.orb::before{left:12px}.orb::after{right:12px}
+.set-btn{position:absolute;z-index:2;right:clamp(16px,7cqw,120px);top:clamp(12px,3cqh,30px);height:40px;display:inline-flex;align-items:center}
+.here-name{font:400 12px/1 var(--sans);letter-spacing:.2em;color:rgba(243,241,236,.7)}
+.mini{position:relative;flex:none;width:18px;height:18px;border-radius:50%;background:#000;border:1px solid rgba(243,241,236,.5)}
+.mini::before,.mini::after{content:'';position:absolute;top:6.5px;width:2.5px;height:2.5px;border-radius:50%;background:var(--paper)}
+.mini::before{left:4.5px}.mini::after{right:4.5px}
+.room{position:absolute;left:clamp(16px,7cqw,120px);right:clamp(16px,7cqw,120px);top:clamp(64px,10cqh,96px);bottom:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding-top:14px;padding-bottom:80px;-webkit-mask-image:linear-gradient(transparent,#000 14px);mask-image:linear-gradient(transparent,#000 14px)}
+.room::-webkit-scrollbar{display:none}
+.col{max-width:720px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:clamp(14px,2.4cqh,26px)}
+.top .sp{flex:1}
+.back{appearance:none;display:inline-flex;align-items:center;height:32px;margin-left:-12px;padding:0 14px 0 10px;border:0;border-radius:999px;background:none;font:500 13px/1 var(--sans);color:var(--soft);cursor:pointer}
+.back:hover{background:var(--fill);color:var(--paper)}
+.who{display:inline-flex;align-items:center;gap:8px;min-width:0;font:400 13px/1.3 var(--sans);color:var(--dim)}
+.who b{font-weight:500;color:var(--soft)}
+.link{appearance:none;border:0;background:none;padding:6px 0;font:500 13px/1.3 var(--sans);color:var(--soft);cursor:pointer;text-align:left}
+.link:hover{color:var(--paper)}
+.link .ch{margin-left:4px;opacity:.7}
+.say{margin:0;font:300 clamp(24px,min(2.5cqw,4.4cqh),36px)/1.28 var(--sans);letter-spacing:-.02em;text-wrap:balance}
+.say .then{display:block}
+.sub{margin:12px 0 0;max-width:36em;font:400 clamp(14px,1.15cqw,16px)/1.6 var(--sans);color:var(--soft);text-wrap:pretty}
+.go{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:10px;height:46px;padding:0 24px;border:0;border-radius:999px;background:var(--paper);color:#000;font:600 15px/1 var(--sans);white-space:nowrap;cursor:pointer;transition:background-color .2s}
+.go:hover{background:#fff}
+.go[disabled]{opacity:.2;cursor:default}
+.go.sm{height:38px;padding:0 18px;font-size:14px}
+.chip{appearance:none;display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border:0;border-radius:999px;background:var(--fill);font:500 13.5px/1 var(--sans);color:var(--soft);white-space:nowrap;cursor:pointer;transition:background-color .2s,color .2s}
+.chip:hover{background:var(--fill2);color:var(--paper)}
+.chip[disabled]{opacity:.4;cursor:default}
+.k{font:400 11px/1 var(--mono);color:var(--faint);background:var(--fill);border-radius:5px;padding:3px 5px;margin-left:4px}
+.go .k{background:rgba(0,0,0,.08);color:rgba(0,0,0,.55)}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.foot{margin:28px 0 0;font:400 12.5px/1.55 var(--sans);color:var(--dim);max-width:44em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* 놓는 자리 */
+.drop{position:relative;margin-top:clamp(20px,3.6cqh,34px);padding:clamp(22px,3cqw,34px);border-radius:24px;background:var(--glass);box-shadow:inset 0 0 0 1px var(--hair2),inset 0 1px 0 rgba(255,255,255,.06),0 40px 90px -40px #000;transition:box-shadow .25s,background-color .25s}
+.drop.over,#stage.over .drop{background:rgba(48,48,46,.74);box-shadow:inset 0 0 0 1px rgba(243,241,236,.6)}
+.drop-in{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;align-items:center}
+.doc-ic{grid-row:1/3;width:44px;height:52px;color:var(--soft)}
+.drop-in b{font:500 clamp(17px,1.4cqw,19px)/1.4 var(--sans)}
+.drop-in small{display:block;font:400 14px/1.5 var(--sans);color:var(--soft)}
+.drop .acts{margin-top:20px}
+.kinds{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:22px 0 0;padding-top:18px;border-top:1px solid var(--hair);font:400 13.5px/1.55 var(--sans)}
+.kinds dt{color:var(--dim);white-space:nowrap}
+.kinds dd{margin:0;color:var(--soft);text-wrap:pretty}
+.kinds dd b{font-weight:500;color:var(--paper)}
+.out{display:flex;gap:10px;align-items:flex-start;margin-top:16px;font:400 13.5px/1.55 var(--sans);color:var(--paper)}
+.out .mini{margin-top:1px}
+.free{display:inline;font:400 13px/1.5 var(--sans);color:var(--soft)}
+.free .mono{font-size:14px;color:var(--paper)}
+.write-link{margin-top:18px;font:400 13.5px/1.5 var(--sans);color:var(--dim)}
+
+/* 파일 줄 */
+.files{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.file{display:inline-flex;align-items:center;gap:10px;max-width:100%;min-height:44px;padding:6px 14px 6px 10px;border-radius:14px;background:var(--fill)}
+.file svg{width:18px;height:22px;flex:none;color:var(--soft)}
+.file span{min-width:0}
+.file b{display:block;font:500 13.5px/1.3 var(--sans);overflow-wrap:anywhere}
+.file small{display:block;font:400 12px/1.3 var(--sans);color:var(--dim)}
+
+/* 보내기 동의 */
+.sheet-back{position:absolute;inset:0;z-index:9;background:rgba(0,0,0,.7);display:grid;place-items:center;padding:16px;overflow-y:auto}
+.dlg{width:min(600px,100%);max-height:100%;overflow-y:auto;border-radius:24px;background:#0D0D0C;box-shadow:inset 0 0 0 1px var(--hair2),0 40px 80px -30px #000;padding:clamp(20px,3cqw,30px)}
+.dlg h3{margin:0;font:400 clamp(19px,1.7cqw,23px)/1.4 var(--sans);letter-spacing:-.01em;text-wrap:balance}
+.route{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:14px 0 0;font:500 14px/1.4 var(--sans)}
+.route span{color:var(--paper)}
+.route i{font-style:normal;color:var(--dim)}
+.goes{margin:18px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.goes li{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:12px;padding:12px 14px;border-radius:14px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair);font:400 14px/1.5 var(--sans);color:var(--soft)}
+.goes li b{font-weight:500;color:var(--paper)}
+.goes dt{color:var(--dim)}
+.promise{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:7px;font:400 14px/1.55 var(--sans);color:var(--paper)}
+.promise li{position:relative;padding-left:16px;text-wrap:pretty}
+.promise li::before{content:'';position:absolute;left:2px;top:.72em;width:6px;height:1px;background:var(--soft)}
+.dlg .row{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;margin-top:22px}
+.dlg .row .note{text-wrap:balance;margin-right:auto;font:400 12.5px/1.5 var(--sans);color:var(--dim);max-width:24em}
+
+/* 심사 중 */
+.steps{list-style:none;margin:clamp(22px,4cqh,36px) 0 0;padding:0;display:grid;gap:2px;max-width:600px}
+.steps li{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding-left:34px;font:400 15.5px/1.4 var(--sans);color:var(--faint)}
+.steps li.done{color:var(--soft)}
+.steps li.now{color:var(--paper);font-weight:500}
+.steps li .mini{position:absolute;left:0}
+.steps li .end{margin-left:auto;font:400 12px/1 var(--sans);color:var(--dim)}
+.bars{display:flex;gap:5px;max-width:600px;margin-top:18px}
+.bars i{flex:1;height:3px;border-radius:2px;background:rgba(243,241,236,.13)}
+.bars i.on{background:var(--paper)}
+
+/* 결과 공통 */
+.tally{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 22px;margin-top:clamp(18px,3cqh,26px)}
+.tally .m{display:inline-flex;align-items:baseline;gap:8px;font:400 clamp(26px,2.4cqw,34px)/1 var(--sans)}
+.tally .m .mono{font-size:.86em;color:var(--paper)}
+.tally .lab{font:400 13px/1.4 var(--sans);color:var(--dim)}
+.tally .was{font:400 13px/1.4 var(--sans);color:var(--soft)}
+.mk{font-family:var(--sans);font-weight:500}
+.mk.o{color:var(--meadow)}.mk.t{color:var(--butter)}.mk.x{color:var(--lapis)}.mk.v{color:var(--meadow)}
+.get{margin-top:clamp(22px,3.4cqh,32px);padding:clamp(20px,2.6cqw,28px);border-radius:24px;background:var(--glass);box-shadow:inset 0 0 0 1px var(--hair2),0 40px 90px -40px #000}
+.get .what{text-wrap:pretty;margin:14px 0 0;font:400 14px/1.6 var(--sans);color:var(--paper);max-width:40em}
+.get.flat{margin-top:0;padding:0;background:none;box-shadow:none;border-radius:0}
+.get .what small{display:block;margin-top:4px;color:var(--soft);font-size:13.5px}
+.changes{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:10px}
+.changes li{display:grid;gap:4px;padding:12px 0 0;border-top:1px solid var(--hair)}
+.changes .wh{font:500 12.5px/1.3 var(--sans);color:var(--dim)}
+.changes .from{font:400 15px/1.6 var(--serif);color:var(--faint)}
+.changes .to{font:400 15px/1.6 var(--serif);color:var(--meadow-soft)}
+.handoff{display:flex;gap:12px;align-items:flex-start;margin-top:22px;padding:16px 18px;border-radius:24px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair)}
+.handoff .mini{margin-top:2px}
+.handoff p{text-wrap:pretty;margin:0;font:400 14px/1.6 var(--sans);color:var(--paper)}
+.handoff p small{display:block;color:var(--soft);font-size:13.5px}
+.handoff .link{padding:4px 0 0}
+.more{margin-top:20px;border-top:1px solid var(--hair)}
+.more>.link{padding:14px 0}
+
+/* 심사표 */
+.board{display:grid;margin-top:6px}
+.brow{appearance:none;display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),56px) 18px;align-items:center;gap:8px;min-height:46px;padding:0 4px;border:0;border-top:1px solid var(--hair);background:none;text-align:left;cursor:pointer;color:var(--soft)}
+.brow.head{cursor:default;min-height:34px;border-top:0;font:400 12px/1 var(--sans);color:var(--dim)}
+.brow.head span{text-align:center}
+.brow.head span:first-child{text-align:left}
+.brow:not(.head):hover{color:var(--paper);background:rgba(243,241,236,.025)}
+.brow .c{font:500 14.5px/1.3 var(--sans)}
+.brow .c small{margin-left:8px;font:500 11.5px/1 var(--sans);color:var(--lapis)}
+.brow .cell{text-align:center;font:500 17px/1 var(--sans)}
+.brow .cell .up{display:block;margin-top:3px;font:400 10.5px/1 var(--sans);color:var(--meadow)}
+.brow .ch{font:400 13px/1 var(--sans);color:var(--dim);transition:transform .2s}
+.brow[aria-expanded="true"] .ch{transform:rotate(90deg)}
+.bmore{display:grid;gap:12px;padding:4px 4px 16px}
+.bmore .say1{display:grid;grid-template-columns:5.2em 18px minmax(0,1fr);gap:4px 10px;font:400 14px/1.55 var(--sans);color:var(--soft)}
+.bmore .say1 b{font-weight:500;color:var(--paper)}
+.bmore q{grid-column:3;quotes:none;font:400 14px/1.6 var(--serif);color:rgba(243,241,236,.82)}
+.bmore q small{display:block;font:400 12px/1.4 var(--sans);color:var(--dim)}
+.rub{grid-column:1/-1;font:400 12.5px/1.5 var(--sans);color:var(--dim)}
+.lines{display:grid;gap:10px;margin-top:18px}
+.lines p{margin:0;display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:10px;font:400 14px/1.55 var(--sans);color:var(--soft)}
+.lines p b{font-weight:500;color:var(--paper)}
+.lines p small{display:block;font-size:12px;color:var(--dim)}
+
+/* 하나씩 보기 */
+.segs{display:flex;gap:5px;margin-top:6px}
+.segs button{position:relative;flex:1;height:24px;padding:0;border:0;background:none;cursor:pointer}
+.segs button::after{content:'';position:absolute;inset:10.5px 0;border-radius:2px;background:rgba(243,241,236,.13)}
+.segs button.ok::after{background:var(--meadow)}
+.segs button.left::after{background:rgba(243,241,236,.34)}
+.segs button.on::after{background:var(--paper)}
+.card{margin-top:clamp(18px,3cqh,28px)}
+.where{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font:500 13.5px/1.3 var(--sans);color:var(--dim)}
+.where .kind{color:var(--lapis)}
+.where .kind.ok{color:var(--meadow)}
+.para{margin:16px 0 0;font:400 clamp(19px,1.9cqw,26px)/1.66 var(--serif);letter-spacing:-.01em;color:var(--faint);text-wrap:pretty}
+.para .bad{color:var(--lapis)}
+.para .new{color:var(--meadow-soft)}
+.why{text-wrap:pretty;margin:18px 0 0;font:400 15px/1.6 var(--sans);color:var(--paper);max-width:38em}
+.ev{margin:8px 0 0;font:400 13px/1.5 var(--sans);color:var(--dim)}
+.ev .mono{color:var(--soft)}
+.card .acts{margin-top:22px}
+.ask{display:grid;gap:12px;margin-top:18px}
+.ask p{margin:0;font:500 14px/1.4 var(--sans)}
+.draft{margin:0;padding:12px 14px;border-radius:14px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair);font:400 15px/1.6 var(--serif);color:var(--meadow-soft)}
+
+/* 나 · 심사표 곁 */
+.wide{max-width:1180px;margin:0 auto}
+.b-grid{display:grid;grid-template-columns:minmax(290px,.8fr) minmax(0,1.2fr);gap:clamp(20px,3cqw,44px);align-items:start}
+.b-left .say{font-size:clamp(22px,min(2.1cqw,4cqh),30px)}
+.b-left .get{padding:20px}
+.b-right{padding:clamp(18px,2.2cqw,26px);border-radius:24px;background:#070707;box-shadow:inset 0 0 0 1px var(--hair2)}
+.b-right .card{margin-top:16px}
+.b-right .para{font-size:clamp(18px,1.6cqw,22px)}
+.list{display:grid;margin-top:12px}
+.lrow{appearance:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:13px 4px;border:0;border-top:1px solid var(--hair);background:none;text-align:left;cursor:pointer;color:var(--soft)}
+.lrow:hover{color:var(--paper)}
+.lrow .t{font:400 14.5px/1.5 var(--serif);color:var(--paper)}
+.lrow .s{font:500 12px/1.3 var(--sans);color:var(--dim);white-space:nowrap}
+.lrow .s.ok{color:var(--meadow)}
+.lrow .w{grid-column:1/-1;font:500 12px/1.3 var(--sans);color:var(--dim)}
+
+/* 다 · 받은편지함 */
+.c-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:clamp(16px,2.6cqh,24px)}
+.c-bar .hint{margin-left:auto;font:400 12px/1 var(--sans);color:var(--faint)}
+.c-grid{display:grid;grid-template-columns:minmax(250px,.78fr) minmax(0,1.22fr);margin-top:12px;border-radius:22px;overflow:hidden;background:#060606;box-shadow:inset 0 0 0 1px var(--hair2);min-height:440px}
+.c-list{border-right:1px solid var(--hair)}
+.c-item{appearance:none;display:block;width:100%;padding:15px 18px 15px 20px;border:0;border-bottom:1px solid var(--hair);background:none;text-align:left;cursor:pointer;position:relative;color:var(--soft)}
+.c-item:hover{background:rgba(243,241,236,.025)}
+.c-item[aria-current="true"]{background:rgba(243,241,236,.06);color:var(--paper)}
+.c-item[aria-current="true"]::before{content:'';position:absolute;left:0;top:12px;bottom:12px;width:2px;border-radius:2px;background:var(--paper)}
+.c-item .in{display:flex;align-items:baseline;gap:10px}
+.c-item .rk{flex:none;font:400 11px/1 var(--mono);color:var(--faint)}
+.c-item .nm{min-width:0;font:500 14px/1.4 var(--sans);color:var(--paper)}
+.c-item .st{margin-left:auto;flex:none;font:500 11.5px/1 var(--sans);color:var(--dim)}
+.c-item .st.can{color:var(--paper)}
+.c-item .st.ok{color:var(--meadow)}
+.c-item .w{display:block;margin-top:6px;padding-left:22px;font:400 13px/1.45 var(--sans);color:var(--dim)}
+.c-item.gone{opacity:.45}
+.c-detail{padding:clamp(20px,2.4cqw,30px);min-width:0}
+.c-detail .card{margin-top:0}
+
+/* 설정 */
+.side-back{position:absolute;inset:0;z-index:10;background:rgba(0,0,0,.5)}
+.side{position:absolute;z-index:11;top:0;right:0;bottom:0;width:min(440px,100%);overflow-y:auto;background:#0D0D0C;box-shadow:inset 1px 0 0 var(--hair2),-30px 0 60px -30px #000;padding:24px 24px 60px}
+.side h3{display:flex;align-items:center;margin:0 0 6px;font:500 17px/1.3 var(--sans)}
+.side h3 .chip{margin-left:auto}
+.side .intro{margin:0 0 8px;font:400 13px/1.5 var(--sans);color:var(--dim)}
+.set{padding:18px 0;border-top:1px solid var(--hair)}
+.set h4{margin:0 0 4px;font:500 14px/1.4 var(--sans)}
+.set p{margin:0 0 12px;font:400 13px/1.55 var(--sans);color:var(--soft)}
+.set .rec{font:500 11.5px/1 var(--sans);color:var(--dim);margin-left:8px}
+.set textarea{width:100%;min-height:96px;margin-top:12px;padding:12px 14px;border:0;border-radius:14px;background:var(--fill);font:400 14px/1.55 var(--sans);color:var(--paper);resize:vertical;outline:none}
+.set .files{margin-top:0}
+
+/* 알림 한 줄 */
+.toast{position:absolute;z-index:12;left:50%;bottom:22px;transform:translateX(-50%);max-width:calc(100% - 32px);display:flex;align-items:center;gap:10px;padding:12px 18px;border-radius:999px;background:#1B1B1A;box-shadow:inset 0 0 0 1px var(--hair2),0 20px 40px -16px #000;font:500 13.5px/1.4 var(--sans);color:var(--paper);opacity:0;pointer-events:none;transition:opacity .25s var(--ease)}
+.toast.on{opacity:1}
+
+/* 끝났다는 한 번의 움직임: 결과의 표시 수만 아래에서 올라온다 */
+.arrive{animation:arrive .5s var(--ease) both}
+@keyframes arrive{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* 참고 판 */
+.refs{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.88);overflow:auto;padding:28px 16px}
+.refs-in{max-width:1100px;margin:0 auto;border-radius:20px;background:#090909;box-shadow:inset 0 0 0 1px var(--hair2);padding:24px}
+.refs h2{margin:0 0 4px;font:500 18px/1.3 var(--sans)}
+.refs p{margin:0 0 14px;font:400 13px/1.5 var(--sans);color:var(--dim)}
+.refs .tw{overflow-x:auto}
+.refs table{width:100%;min-width:640px;border-collapse:collapse;font:400 13px/1.5 var(--sans)}
+.refs th,.refs td{text-align:left;vertical-align:top;padding:10px 12px;border-top:1px solid var(--hair)}
+.refs th{font-weight:500;color:var(--soft);white-space:nowrap}
+.refs td{color:var(--soft)}
+.refs td:first-child{color:var(--paper);white-space:nowrap}
+
+@container (max-width:900px){
+  .b-grid,.c-grid{grid-template-columns:1fr}
+  .c-list{border-right:0}
+}
+@container (max-width:560px){
+  .goes li{grid-template-columns:1fr;gap:2px}
+  .kinds{grid-template-columns:1fr;gap:2px 0}
+  .kinds dd{margin-bottom:8px}
+  .brow{grid-template-columns:minmax(0,1fr) repeat(var(--n),40px) 14px}
+  .bmore .say1{grid-template-columns:4.6em 18px minmax(0,1fr)}
+  .lines p{grid-template-columns:1fr;gap:2px}
+  .c-bar .hint{display:none}
+  .tally{gap:6px 16px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="tools" role="toolbar" aria-label="시안 고르기">
+  <span class="lab">판</span>
+  <div class="track" id="look" aria-label="결과 화면의 짜임"><span class="jelly" aria-hidden="true"></span>
+    <button type="button" data-v="a" aria-pressed="true">가 한 장</button><button type="button" data-v="b" aria-pressed="false">나 심사표 곁</button><button type="button" data-v="c" aria-pressed="false">다 받은편지함</button></div>
+  <span class="lab">상태</span>
+  <div class="track sm" id="state" aria-label="상태"><span class="jelly" aria-hidden="true"></span>
+    <button type="button" data-v="start" aria-pressed="true">놓기 전</button><button type="button" data-v="consent" aria-pressed="false">처음 놓을 때</button><button type="button" data-v="run" aria-pressed="false">심사 중</button><button type="button" data-v="result" aria-pressed="false">결과</button><button type="button" data-v="saved" aria-pressed="false">받은 뒤</button><button type="button" data-v="again" aria-pressed="false">다시 심사 뒤</button><button type="button" data-v="one" aria-pressed="false">하나씩</button><button type="button" data-v="hwp" aria-pressed="false">한글 파일</button><button type="button" data-v="nofree" aria-pressed="false">무료 다 씀</button></div>
+  <span class="sp"></span>
+  <button type="button" class="tool-btn" id="reset">처음부터</button>
+  <button type="button" class="tool-btn" id="ref-open">참고</button>
+</div>
+<div id="stage">
+  <div class="here"><span class="orb" aria-hidden="true"></span><span class="here-name">사업계획서</span></div>
+  <button type="button" class="link set-btn" data-act="side">설정<span class="ch">›</span></button>
+  <main class="room" id="room" tabindex="-1"></main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="picker" multiple hidden>
+</div>
+<div class="refs" id="refs" hidden role="dialog" aria-label="참고와 가져온 것"><div class="refs-in">
+  <h2>참고와 가져온 것</h2>
+  <p>12-01에 파일을 놓으면 검토해 주는 제품을 열어 잰 값이다. 남의 화면은 저장소에 넣지 않았다.</p>
+  <div class="tw"><table><thead><tr><th>참고</th><th>본 것(잰 값)</th><th>가져온 것</th><th>판</th></tr></thead><tbody id="ref-rows"></tbody></table></div>
+  <p style="margin-top:16px"><button type="button" class="chip" id="ref-close">닫기</button></p>
+</div></div>
+<script>
+const DATA=__DATA__;
+const S={look:'a',state:'start',agreed:false,used:0,round:1,applied:new Set(),done:new Map(),cur:0,open:null,more:false,side:false,tab:'board',answer:{},crit:'default',critText:'',marks:3,step:0,files:null,bad:null,saved:false,ci:0,toast:''};
+const FREE=DATA.free;
+DATA.notes.forEach(n=>{n.sec=DATA.plan[n.s].name;if(n.i!=null)n.quote=DATA.plan[n.s].sents[n.i];});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const WORD=['','하나','둘','셋','넷','다섯','여섯','일곱','여덟','아홉','열'];
+const num=n=>`<span class="mono">${n}</span>`;
+const DOC='<svg viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M2.5 1.5h8.5l4.5 4.5v14.5h-13z"/><path d="M11 1.5V6h4.5"/></svg>';
+const BIGDOC='<svg class="doc-ic" viewBox="0 0 44 52" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M5 3h22l12 12v34H5z"/><path d="M27 3v12h12"/><path d="M13 26h18M13 32h18M13 38h11"/></svg>';
+const left=()=>FREE-S.used;
+const MARKS={o:'○',t:'△',x:'✕',v:'✓'};
+const scores=()=>S.round===1?DATA.scores.first:DATA.scores.again;
+
+/* ── 표시 셈(본체 office-bizplan-model.mjs의 scoreBoard와 같은 잣대: 가장 약한 항목은 ✕ 2 · △ 1의 합이 가장 큰 항목) ── */
+function board(sc){
+  const ids=DATA.judges.map(j=>j.id);
+  const rows=sc.crit.map((c,ci)=>{const cells=ids.map(id=>sc.by[id][ci]);const n={o:0,t:0,x:0};cells.forEach(m=>n[m]++);return {crit:c,ci,cells,n,sev:n.x*2+n.t};});
+  const n={o:0,t:0,x:0};rows.forEach(r=>{n.o+=r.n.o;n.t+=r.n.t;n.x+=r.n.x;});
+  const weak=rows.reduce((m,r)=>r.sev>(m?m.sev:0)?r:m,null);
+  return {rows,n,weak:weak&&weak.crit,xRows:rows.filter(r=>r.n.x>0).length,total:rows.length*ids.length};
+}
+const tallyHtml=(n,cls='')=>`<div class="tally ${S.arrive?'arrive':''} ${cls}">${['o','t','x'].map(m=>`<span class="m"><span class="mk ${m}">${MARKS[m]}</span>${num(n[m])}</span>`).join('')}`;
+function headLines(){
+  const b=board(scores());
+  if(S.round===2){const w=board(DATA.scores.first);return [`✕가 ${w.n.x}개에서 ${b.n.x}개로 줄었습니다.`,`가장 많이 나아진 것은 신뢰성입니다. 지금 가장 약한 것은 ${b.weak}입니다.`];}
+  return [`✕가 나온 항목이 ${WORD[b.xRows]}이고,`,`가장 약한 항목은 ${b.weak}입니다.`];
+}
+function worstWhy(){const b=board(scores());const r=b.rows.find(x=>x.crit===b.weak);const sc=scores();const order=['x','t','o'];for(const m of order){const k=r.cells.indexOf(m);if(k>=0)return sc.why[DATA.judges[k].id][r.ci];}return '';}
+
+/* ── 고칠 곳 ── */
+const notes=()=>DATA.notes;
+const autos=()=>notes().filter(n=>n.fix);
+const rest=()=>notes().filter(n=>!n.fix);
+const stateOf=n=>S.done.has(n.key)?S.done.get(n.key):S.applied.has(n.key)?'fixed':'open';
+const label=n=>({mismatch:'회사 자료와 다른 숫자',unsupported:'근거를 찾지 못한 문장',thin:'빈약한 평가 항목'})[n.kind];
+const restNames=()=>rest().map(n=>n.short);
+const restLeft=()=>rest().filter(n=>stateOf(n)==='open');
+
+/* ── 공통 조각 ── */
+function topBar(extra=''){
+  const f=S.files?.plan;
+  return `<div class="top"><button type="button" class="back">← 솔리오</button><span class="who">${f?`<b>${esc(f.name)}</b>`:''}${extra}</span></div>`;
+}
+const say=(a,b)=>`<h1 class="say">${esc(a)}${b?`<span class="then">${esc(b)}</span>`:''}</h1>`;
+function fileChips(){
+  const f=S.files;if(!f)return '';
+  const one=(x,role)=>`<span class="file">${DOC}<span><b>${esc(x.name)}</b><small>${role}, ${num(x.size)}${x.chars?`, ${num(x.chars)}자`:''}</small></span></span>`;
+  return `<div class="files">${one(f.plan,'계획서')}${f.data.map(d=>one(d,'회사 자료')).join('')}</div>`;
+}
+function freeLine(){return `<span class="free">무료 심사 ${num(left())}번 남음</span>`;}
+function getBlock(compact=false,flat=false){
+  const a=autos(),mis=a.filter(n=>n.kind==='mismatch').length,uns=a.filter(n=>n.kind==='unsupported').length;
+  if(S.saved)return savedBlock(compact,flat);
+  return `<section class="get${flat?' flat':''}" aria-label="고친 파일 받기"><button type="button" class="go" data-act="get">추천대로 고친 새 파일 받기${S.look==='c'?'<span class="k">Enter</span>':''}</button>
+  <p class="what">고친 문장 ${num(a.length)}곳을 넣어 새 Word 파일을 원본 옆에 만듭니다. 원본은 그대로 둡니다.<small>회사 자료와 다른 숫자 ${mis}곳은 자료대로, 근거를 찾지 못한 문장 ${uns}곳은 근거가 있는 말로 바꿉니다. 사실이면 하나씩 보기에서 되돌릴 수 있습니다.</small></p>
+  ${compact?'':`<button type="button" class="link" data-act="peek" aria-expanded="${S.more}">바꿀 문장 ${num(a.length)}곳 미리 보기<span class="ch">›</span></button>${S.more?changeList():''}`}</section>`;
+}
+function changeList(){return `<ul class="changes">${autos().map(n=>`<li><span class="wh">${esc(n.sec)} 장, ${label(n)}</span><span class="from">${esc(n.quote)}</span><span class="to">${esc(n.fix)}</span></li>`).join('')}</ul>`;}
+function savedBlock(compact,flat){
+  const out=DATA.out;
+  return `<section class="get${flat?' flat':''}" aria-label="받은 파일"><div class="files" style="margin-top:0"><span class="file">${DOC}<span><b>${esc(out.name)}</b><small>원본 옆, ${num(out.size)}, 고친 문장 ${num(S.applied.size)}곳</small></span></span></div>
+  <div class="acts" style="margin-top:16px"><button type="button" class="go sm" data-act="open-file">파일 열기</button><button type="button" class="chip" data-act="reveal">폴더에서 보기</button>${S.round===1?`<button type="button" class="chip" data-act="again"${left()?'':' disabled'}>고친 판으로 다시 심사받기</button>`:''}</div>
+  ${S.round===1?`<p class="what" style="color:var(--soft)">다시 심사받으면 고친 판이 같은 길로 한 번 더 갑니다. 무료 심사 ${num(left())}번 남음.</p>`:''}
+  ${compact?'':changeList()}</section>`;
+}
+function handoff(){
+  const l=restLeft();
+  if(!l.length)return `<div class="handoff"><span class="mini" aria-hidden="true"></span><p>직접 정할 것까지 모두 마쳤습니다.<small>새로 넣은 문단은 다음에 받는 파일에 들어갑니다.</small></p></div>`;
+  return `<div class="handoff"><span class="mini" aria-hidden="true"></span><p>직접 정할 것 ${WORD[l.length]}은 솔리오 첫 화면의 「한 번에 처리」 줄에 올렸습니다.<small>${l.map(n=>esc(n.short)).join(', ')}. 사람이 정해야 해서 추천대로 바꾸지 않았습니다.</small><button type="button" class="link" data-act="one-rest">여기서 하나씩 보기<span class="ch">›</span></button></p></div>`;
+}
+function fine(){return `<p class="foot">연습 심사입니다. 실제 지원사업의 결과를 미리 알려 주지 않습니다. 솔리오의 무료 심사로 읽었고, 계획서는 SYNK 서버를 거쳐 Claude를 만든 회사로 갔습니다. 무료 심사 ${FREE}번 가운데 ${S.used}번을 썼습니다.</p>`;}
+
+/* 심사표 */
+function boardHtml(){
+  const sc=scores(),b=board(sc),J=DATA.judges;
+  const head=`<div class="brow head" style="--n:${J.length}"><span>항목</span>${J.map(j=>`<span>${esc(j.name)}</span>`).join('')}<span></span></div>`;
+  const prev=S.round===2?DATA.scores.first:null;
+  const rows=b.rows.map(r=>{
+    const open=S.open===r.crit;
+    const up=k=>prev&&rank(r.cells[k])>rank(prev.by[J[k].id][r.ci]);
+    const more=open?`<div class="bmore">${J.map((j,k)=>`<div class="say1"><b>${esc(j.name)}</b><span class="mk ${r.cells[k]}">${MARKS[r.cells[k]]}</span><span>${esc(sc.why[j.id][r.ci])}</span>${sc.quote[j.id][r.ci]?`<q><small>${esc(sc.quote[j.id][r.ci][0])}</small>${esc(sc.quote[j.id][r.ci][1])}</q>`:''}</div>`).join('')}<p class="rub">채점표. ○ ${esc(DATA.rubric[r.crit].o)}. △ ${esc(DATA.rubric[r.crit].t)}. ✕ ${esc(DATA.rubric[r.crit].x)}.</p></div>`:'';
+    return `<button type="button" class="brow" style="--n:${J.length}" data-act="row" data-crit="${esc(r.crit)}" aria-expanded="${open}"><span class="c">${esc(r.crit)}${r.crit===b.weak?'<small>가장 약함</small>':''}</span>${r.cells.map((m,k)=>`<span class="cell"><span class="mk ${m}">${MARKS[m]}</span>${up(k)?'<span class="up">나아짐</span>':''}</span>`).join('')}<span class="ch">›</span></button>${more}`;
+  }).join('');
+  const lines=`<div class="lines">${J.map(j=>`<p><b>${esc(j.name)}<small>${esc(j.eye)}</small></b><span>${esc(sc.line[j.id])}</span></p>`).join('')}</div>`;
+  return `<div class="board">${head}${rows}</div>${lines}`;
+}
+const rank=m=>({x:0,t:1,o:2,v:3})[m];
+
+/* 고칠 곳 한 장 */
+function noteCard(n,{nav=true}={}){
+  const st=stateOf(n),list=notes(),i=list.indexOf(n);
+  const fixed=st==='fixed'||st==='put';
+  /* 그 장의 문장을 잇는다. 다른 메모로 이미 고친 문장은 고친 대로 보인다(본체 placeOf와 같다) */
+  const sents=DATA.plan[n.s].sents.map((t,k)=>{
+    if(n.kind!=='thin'&&k===n.i)return `<span class="${st==='fixed'?'new':'bad'}">${esc(st==='fixed'?n.fix:t)}</span>`;
+    const o=notes().find(x=>x!==n&&x.s===n.s&&x.i===k&&S.applied.has(x.key)&&!S.done.has(x.key));
+    return esc(o?o.fix:t);
+  });
+  const extraPut=notes().filter(x=>x.kind==='thin'&&x.s===n.s&&S.done.get(x.key)==='put'&&x!==n).map(x=>esc(S.answer[x.key]?.text||''));
+  const para=`<p class="para">${[...sents,...extraPut].join(' ')}${n.kind==='thin'&&st==='put'?` <span class="new">${esc(S.answer[n.key]?.text||'')}</span>`:''}</p>`;
+  let acts='',extra='';
+  if(st==='fixed')acts=`<button type="button" class="chip" data-act="undo" data-key="${n.key}">되돌리기</button>`;
+  else if(st==='put')acts=`<button type="button" class="chip" data-act="undo" data-key="${n.key}">문단 빼기</button>`;
+  else if(st==='kept')acts=`<button type="button" class="chip" data-act="undo" data-key="${n.key}">되돌리기</button>`;
+  else if(st==='handed')acts=`<span class="free">개발부에 맡겼습니다. 업무 줄에서 봅니다.</span>`;
+  else if(n.fix)acts=`<button type="button" class="go sm" data-act="fix" data-key="${n.key}">고친 문장으로 바꾸기</button><button type="button" class="chip" data-act="keep" data-key="${n.key}">그대로 두기</button>`;
+  else if(n.kind==='unsupported')acts=`<button type="button" class="go sm" data-act="hand" data-key="${n.key}">개발부에 만들어 달라기</button><button type="button" class="chip" data-act="keep" data-key="${n.key}">사실이라 그대로 두기</button>`;
+  else{
+    const a=S.answer[n.key]||{};
+    extra=`<div class="ask">${n.asks.map((q,qi)=>`<p>${esc(q.q)}</p><div><div class="track sm" data-ask="${n.key}|${qi}"><span class="jelly" aria-hidden="true"></span>${q.opts.map((o,oi)=>`<button type="button" data-v="${oi}" aria-pressed="${a[qi]===oi}">${esc(o[0])}</button>`).join('')}</div></div>`).join('')}${ready(n)?`<p class="draft">${esc(draftOf(n))}</p>`:''}</div>`;
+    acts=`<button type="button" class="go sm" data-act="put" data-key="${n.key}"${ready(n)?'':' disabled'}>이 문단 넣기</button><button type="button" class="chip" data-act="keep" data-key="${n.key}">나중에</button>`;
+  }
+  const kind=fixed?`<span class="kind ok">${st==='put'?'문단을 넣었습니다':'고쳐 넣었습니다'}</span>`:st==='kept'?'<span class="kind" style="color:var(--dim)">그대로 둡니다</span>':`<span class="kind">${label(n)}</span>`;
+  const segs=nav?`<div class="segs" role="group" aria-label="고칠 곳 ${list.length}">${list.map((x,k)=>`<button type="button" class="${k===i?'on':stateOf(x)==='open'?'':stateOf(x)==='kept'?'left':'ok'}" data-act="go" data-i="${k}" aria-label="${k+1}번째 · ${esc(x.short)}"></button>`).join('')}</div>`:'';
+  const next=nav?`<span style="flex:1"></span><button type="button" class="chip" data-act="prev"${i?'':' disabled'}>←</button><button type="button" class="chip" data-act="next"${i<list.length-1?'':' disabled'}>다음 →</button>`:'';
+  return `${segs}<article class="card"><p class="where"><span>${esc(n.sec)}</span>${kind}${n.crit?`<span>올릴 항목은 ${esc(n.crit)}</span>`:''}</p>${para}<p class="why">${esc(n.why)}</p>${n.ev?`<p class="ev">근거 · ${esc(n.ev[0])} · <span class="mono">${esc(n.ev[1])}</span></p>`:''}${extra}<div class="acts">${acts}${next}</div></article>`;
+}
+const ready=n=>n.asks.every((_,qi)=>Number.isInteger(S.answer[n.key]?.[qi]));
+const draftOf=n=>n.asks.map((q,qi)=>q.opts[S.answer[n.key][qi]][1]).join(' ');
+
+/* ── 상태별(세 판이 함께 쓰는 화면) ── */
+function viewStart(){
+  return `<div class="col">${topBar()}
+  ${say('사업계획서를 놓으면 바로 심사합니다.','')}
+  <p class="sub">심사위원 둘이 일곱 항목에 ○ △ ✕를 매기고, 고친 문장을 넣은 새 파일을 만들어 드립니다. 평가 기준과 심사위원은 추천대로 정해 두었습니다.</p>
+  <section class="drop" id="drop" aria-label="계획서 놓는 자리"><div class="drop-in">${BIGDOC}<b>계획서 파일을 여기에 놓으세요</b><small>매출 장부 같은 회사 자료도 함께 놓으면 숫자까지 맞춰 봅니다.</small></div>
+  <div class="acts"><button type="button" class="go" data-act="pick">파일 고르기</button>${freeLine()}</div>
+  <dl class="kinds"><dt>읽는 파일</dt><dd><b>Word(.docx)</b>, 마크다운(.md), 글(.txt). 계획서 하나에 ${num('10MB')}, ${num('20')}만 자까지 읽습니다.</dd><dt>아직 못 읽는 파일</dt><dd>한글(.hwp, .hwpx), PDF, 옛 Word(.doc). 한글에서는 「다른 이름으로 저장」에서 Word 문서로 저장해 넣어 주세요.</dd></dl>
+  <p class="out"><span class="mini" aria-hidden="true"></span><span>놓으면 계획서가 SYNK 서버를 거쳐 Claude를 만든 회사로 갑니다. ${S.agreed?'12월 1일에 동의하셨습니다.':'처음 한 번은 보내기 전에 여쭙니다.'}</span></p></section>
+  <p class="write-link">계획서가 아직 없으면 <button type="button" class="link" data-act="write" style="padding:0;color:var(--paper)">직접 쓰기<span class="ch">›</span></button></p></div>`;
+}
+function consent(){
+  const f=S.files,plan=f.plan;
+  return `<div class="sheet-back" data-act="close-bg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-h">
+  <h3 id="dlg-h">${f.data.length?'이 두 파일을':'이 파일을'} SYNK 서버를 거쳐 Claude를 만든 회사로 보냅니다.</h3>
+  <div class="route" aria-label="보내는 길"><span>이 PC</span><i>→</i><span>SYNK 서버</span><i>→</i><span>Claude를 만든 회사(Anthropic)</span></div>
+  <ul class="goes"><li><span class="dt">계획서</span><span><b>${esc(plan.name)}</b><br>본문 글 ${num(plan.chars)}자 전부</span></li>${f.data.map(d=>`<li><span class="dt">회사 자료</span><span><b>${esc(d.name)}</b><br>계획서 숫자와 겹치는 줄만</span></li>`).join('')}</ul>
+  <ul class="promise"><li>솔리오가 내는 무료 심사라 내 Claude 구독 사용량은 쓰지 않습니다. 이번 심사로 무료 ${FREE}번 가운데 ${num(1)}번을 씁니다.</li><li>SYNK 서버는 계획서를 AI 회사에 전하고 답을 받아 올 뿐 저장하지 않습니다.</li><li>심사 결과와 고친 파일은 이 PC에만 남습니다.</li><li>AI 회사가 받은 글을 다루는 법은 <button type="button" class="link" data-act="policy" style="display:inline;padding:0;color:var(--paper);font-weight:600">그 회사의 약관</button>을 따릅니다.</li></ul>
+  <div class="row"><span class="note">한 번 동의하면 다음부터 묻지 않습니다. 설정에서 언제든 거둘 수 있습니다.</span><button type="button" class="chip" data-act="cancel">그만두기</button><button type="button" class="go sm" data-act="agree">동의하고 심사받기</button></div></div></div>`;
+}
+function viewRun(){
+  const steps=S.round===1?DATA.steps:DATA.stepsAgain;
+  const s=Math.min(S.step,steps.length-1);
+  return `<div class="col">${topBar(`<span>${S.round===1?'심사 중':'다시 심사 중'}</span>`)}
+  ${say(S.round===1?'심사위원 둘이 계획서를 읽고 있습니다.':'고친 판을 다시 심사하고 있습니다.','')}
+  <p class="sub">${S.round===1?'3분쯤 걸립니다. 다른 방에 가셔도 끝나면 알려 드립니다.':'1분쯤 걸립니다. 고친 곳에 닿는 항목만 표시가 바뀝니다.'}</p>
+  ${fileChips()}
+  <ol class="steps">${steps.map((t,i)=>`<li class="${i<s?'done':i===s?'now':''}">${i===s?'<span class="mini" aria-hidden="true"></span>':''}${esc(t)}${i<s?'<span class="end">마침</span>':''}</li>`).join('')}</ol>
+  <div class="bars" aria-hidden="true">${steps.map((_,i)=>`<i class="${i<=s?'on':''}"></i>`).join('')}</div>
+  <div class="acts" style="margin-top:24px"><button type="button" class="chip" data-act="stop">멈추기</button><span class="free">멈추면 무료 심사는 돌려 드립니다</span></div></div>`;
+}
+function viewHwp(){
+  const n=S.bad||DATA.badFile;const pdf=/\.pdf$/i.test(n);
+  return `<div class="col">${topBar()}
+  ${say(pdf?'PDF는 아직 읽지 못합니다.':'한글 파일은 아직 읽지 못합니다.','')}
+  <p class="sub">${pdf?`「${esc(n)}」를 만든 원본 Word 파일을 놓아 주세요.`:`「${esc(n)}」를 한글에서 열고 「다른 이름으로 저장」에서 파일 형식을 Word 문서(.docx)로 바꿔 저장한 뒤 다시 놓아 주세요.`}</p>
+  <section class="drop" id="drop" aria-label="계획서 놓는 자리"><div class="drop-in">${BIGDOC}<b>Word 파일을 여기에 놓으세요</b><small>이 파일은 보내지 않았습니다. 무료 심사도 그대로 ${num(left())}번 남았습니다.</small></div>
+  <div class="acts"><button type="button" class="go" data-act="pick">Word 파일 고르기</button></div></section></div>`;
+}
+function viewNofree(){
+  return `<div class="col">${topBar()}
+  ${say(`무료 심사 ${FREE}번을 다 썼습니다.`,'')}
+  <p class="sub">지난 심사 결과와 고친 파일은 그대로 볼 수 있습니다. 내 Claude나 ChatGPT 구독을 이으면 내 사용량으로 계속 심사합니다.</p>
+  <div class="acts" style="margin-top:24px"><button type="button" class="go" data-act="last">지난 결과 보기</button><button type="button" class="chip" data-act="sub">구독 방에서 잇기</button></div>
+  <p class="foot">고친 파일 받기, 하나씩 보기, 「한 번에 처리」는 무료 심사와 따로 셉니다. AI를 다시 부르지 않기 때문입니다.</p></div>`;
+}
+
+/* ── 가 한 장 ── */
+function viewA(){
+  const [a,b]=headLines(),sc=scores(),bd=board(sc),two=S.round===2;
+  const was=S.round===2?`<span class="was">고치기 전 ${['o','t','x'].map(m=>`${MARKS[m]} ${board(DATA.scores.first).n[m]}`).join(' · ')}</span>`:'';
+  const main=S.round===2&&!S.saved?'':getBlock();
+  return `<div class="col">${topBar(`<span class="mono">${stamp()}</span>`)}
+  ${two?say(a):say(a,b)}<p class="sub">${esc(two?b:worstWhy())}</p>
+  ${tallyHtml(bd.n)}<span class="lab">심사위원 둘이 일곱 항목에 단 표시 ${num(bd.total)}개</span>${was}</div>
+  ${S.round===2?againBlock():main}
+  ${handoff()}
+  <div class="more"><button type="button" class="link" data-act="table" aria-expanded="${S.tab==='open'}">${S.tab==='open'?'심사표 접기':'심사표 보기'}<span class="ch">›</span></button>${S.tab==='open'?boardHtml():''}</div>
+  ${fine()}</div>`;
+}
+function againBlock(flat=false){
+  const l=restLeft();
+  return `<section class="get${flat?' flat':''}" aria-label="다음 할 일"><button type="button" class="go" data-act="one-rest"${l.length?'':' disabled'}>남은 ${WORD[l.length]||'것'} 하나씩 마치기</button>
+  <p class="what">가장 약한 팀 역량은 「팀 구성」에 물음 하나만 답하면 문단이 들어갑니다.<small>답을 넣은 뒤 받는 파일에는 고친 문장 ${num(S.applied.size)}곳과 새 문단이 함께 들어갑니다.</small></p>
+  <div class="files">${savedChip()}</div></section>`;
+}
+const stamp=()=>S.round===2?'12-01 21:46':S.state==='saved'?'12-01 21:42':'12-01 21:40';
+const savedChip=()=>`<span class="file">${DOC}<span><b>${esc(DATA.out.name)}</b><small>원본 옆에 받은 파일</small></span></span>`;
+function viewSavedA(){
+  return `<div class="col">${topBar(`<span class="mono">12-01 21:42</span>`)}
+  ${say('고친 파일을 만들었습니다.','')}
+  <p class="sub">원본 옆에 새 이름으로 두었습니다. 원본은 그대로입니다. 고친 판으로 다시 심사받으면 ✕가 얼마나 줄었는지 보여 드립니다.</p>
+  ${getBlock()}${handoff()}${fine()}</div>`;
+}
+function viewOneA(){
+  const n=notes()[S.cur];
+  return `<div class="col">${topBar(`<span>고칠 곳 하나씩</span>`)}
+  ${noteCard(n)}
+  <div class="more" style="margin-top:32px"><button type="button" class="link" data-act="result">결과로 돌아가기<span class="ch">›</span></button></div></div>`;
+}
+
+/* ── 나 심사표 곁 ── */
+function viewB(){
+  const [a,b]=headLines(),bd=board(scores());
+  const tabs=`<div class="track" id="btab" aria-label="오른쪽 칸"><span class="jelly" aria-hidden="true"></span><button type="button" data-v="board" aria-pressed="${S.tab!=='fix'}">심사표</button><button type="button" data-v="fix" aria-pressed="${S.tab==='fix'}">고칠 곳<b>${notes().length}</b></button></div>`;
+  let right;
+  if(S.tab==='fix'){
+    right=S.one?noteCard(notes()[S.cur]):`<div class="list">${notes().map((n,k)=>{const st=stateOf(n);return `<button type="button" class="lrow" data-act="go" data-i="${k}"><span class="t">${esc(n.kind==='thin'?n.short:n.quote)}</span><span class="s${st==='fixed'||st==='put'?' ok':''}">${({fixed:'고쳐 넣음',put:'문단 넣음',kept:'그대로 둠',handed:'개발부에 맡김',open:n.fix?'고칠 수 있음':'직접 정할 것'})[st]}</span><span class="w">${esc(n.sec)} 장, ${label(n)}</span></button>`;}).join('')}</div>`;
+  }else right=boardHtml();
+  const was=S.round===2?`<span class="was">고치기 전 ${['o','t','x'].map(m=>`${MARKS[m]} ${board(DATA.scores.first).n[m]}`).join(' · ')}</span>`:'';
+  return `<div class="wide">${topBar(`<span class="mono">${stamp()}</span>`)}<div class="b-grid"><div class="b-left">
+  ${S.round===2?say(a)+`<p class="sub">${esc(b)}</p>`:say(a,b)}${tallyHtml(bd.n)}<span class="lab">심사위원 둘이 일곱 항목에 단 표시 ${num(bd.total)}개</span>${was}</div>
+  ${S.round===2?againBlock():getBlock(true)}${handoff()}${fine()}</div>
+  <div class="b-right">${tabs}${right}</div></div></div>`;
+}
+
+/* ── 다 받은편지함 ── */
+function inboxItems(){
+  const items=[{id:'get',nm:S.saved?'고친 파일을 받았습니다':'추천대로 고친 새 파일 받기',w:S.saved?DATA.out.name:`고친 문장 ${autos().length}곳, 원본은 그대로`,st:S.saved?['받음','ok']:['받을 수 있음','can']}];
+  rest().forEach(n=>{const st=stateOf(n);items.push({id:n.key,nm:n.short,w:`${n.sec} 장, ${label(n)}`,st:st==='open'?['직접 정할 것','']:[({kept:'그대로 둠',handed:'개발부에 맡김',put:'문단 넣음'})[st]||'마침','ok'],gone:st==='kept'});});
+  return items;
+}
+function viewC(){
+  const [a,b]=headLines(),items=inboxItems(),cur=S.ci==='score'?{id:'score'}:items[Math.min(S.ci,items.length-1)],bd=board(scores());
+  let detail;
+  if(cur.id==='get')detail=`<p class="where" style="margin-bottom:16px"><span>${S.saved?'받은 파일':'먼저 할 일'}</span></p>${S.round===2?againBlock(true):getBlock(false,true)}`;
+  else if(cur.id==='score')detail=`<p class="where" style="margin-bottom:4px"><span>심사표</span><span>심사위원 둘이 일곱 항목에 단 표시 ${num(bd.total)}개</span></p>${boardHtml()}`;
+  else detail=noteCard(notes().find(n=>n.key===cur.id),{nav:false});
+  return `<div class="wide">${topBar(`<span class="mono">${stamp()}</span>`)}${S.round===2?say(a)+`<p class="sub">${esc(b)}</p>`:say(a,b)}
+  <div class="c-bar"><span class="free">할 일 ${num(items.filter(x=>x.st[1]!=='ok').length)}개, ${freeLine()}</span><button type="button" class="link" data-act="ci" data-i="score" aria-pressed="${S.ci==='score'}">${['o','t','x'].map(m=>`<span class="mk ${m}">${MARKS[m]}</span> ${num(bd.n[m])}`).join(' · ')} · 심사표 보기<span class="ch">›</span></button><span class="hint">J K 옮기기, Enter 하기, E 그대로 두기</span></div>
+  <div class="c-grid"><nav class="c-list" aria-label="할 일">${items.map((x,i)=>`<button type="button" class="c-item${x.gone?' gone':''}" data-act="ci" data-i="${i}" aria-current="${i===S.ci}"><span class="in"><span class="rk">${String(i+1).padStart(2,'0')}</span><span class="nm">${esc(x.nm)}</span><span class="st ${x.st[1]}">${esc(x.st[0])}</span></span><span class="w">${esc(x.w)}</span></button>`).join('')}</nav>
+  <section class="c-detail" aria-live="polite">${detail}</section></div>
+  <p class="foot">${restLeft().length?'「직접 정할 것」은 「한 번에 처리」에도 올라가 있습니다. 여기서 마치면 거기서도 사라집니다. ':''}${fine().replace(/^<p class="foot">|<\/p>$/g,'')}</p></div>`;
+}
+
+/* 설정 */
+function sideHtml(){
+  return `<div class="side-back" data-act="side-close"></div><aside class="side" role="dialog" aria-label="사업계획서 설정">
+  <h3>설정<button type="button" class="chip" data-act="side-close">닫기</button></h3>
+  <p class="intro">처음부터 추천대로 정해 두었습니다. 바꾸면 다음 심사부터 씁니다.</p>
+  <div class="set"><h4>평가 기준<span class="rec">추천은 창업 지원사업 기준</span></h4><p>${S.crit==='default'?'문제 인식, 현실성, 신뢰성, 시장성, 수익 구조, 팀 역량, 읽기 쉬움 일곱 항목으로 봅니다.':'공고문의 평가 항목을 한 줄에 하나씩 붙여 넣으면 그 항목에 읽기 쉬움을 더해 봅니다.'}</p>
+  <div class="track sm" data-set="crit"><span class="jelly" aria-hidden="true"></span><button type="button" data-v="default" aria-pressed="${S.crit==='default'}">창업 지원사업 기준</button><button type="button" data-v="pasted" aria-pressed="${S.crit==='pasted'}">공고문 기준 붙여 넣기</button></div>
+  ${S.crit==='pasted'?`<textarea aria-label="공고의 평가 항목" placeholder="예: 창업 아이템의 개발 동기">${esc(S.critText)}</textarea>`:''}</div>
+  <div class="set"><h4>회사 자료</h4><p>계획서와 함께 놓아도 들어옵니다. 숫자가 자료와 다르면 자료대로 고칩니다.</p>${S.files?.data?.length?`<div class="files">${S.files.data.map(d=>`<span class="file">${DOC}<span><b>${esc(d.name)}</b><small>${num(d.size)}</small></span></span>`).join('')}</div>`:'<p style="color:var(--dim)">아직 없습니다.</p>'}<div class="acts" style="margin-top:12px"><button type="button" class="chip" data-act="pick-data">자료 더하기</button></div></div>
+  <div class="set"><h4>표시 방식<span class="rec">추천은 세 단계</span></h4><p>${S.marks===3?'○ 갖춤, △ 보완, ✕ 빠짐으로 보입니다.':'○ 가운데 심사위원이 내세우라고 한 칸을 ✓ 강점으로 보입니다.'}</p>
+  <div class="track sm" data-set="marks"><span class="jelly" aria-hidden="true"></span><button type="button" data-v="3" aria-pressed="${S.marks===3}">세 단계 ○ △ ✕</button><button type="button" data-v="4" aria-pressed="${S.marks===4}">네 단계 ✓ ○ △ ✕</button></div></div>
+  <div class="set"><h4>다른 회사 심사위원<span class="rec">추천은 부르지 않음</span></h4><p>GPT 심사위원도 부르면 계획서가 GPT를 만든 회사로도 갑니다. 내 ChatGPT 구독을 이은 뒤 켤 수 있습니다.</p>
+  <div class="track sm"><span class="jelly" aria-hidden="true"></span><button type="button" data-v="off" aria-pressed="true">부르지 않음</button><button type="button" data-v="on" aria-pressed="false" disabled>GPT 심사위원도 부르기</button></div></div>
+  <div class="set"><h4>보내기 동의</h4><p>${S.agreed?'12월 1일에 동의하셨습니다. 계획서와 고른 자료는 SYNK 서버를 거쳐 Claude를 만든 회사로 갑니다.':'아직 동의하지 않으셨습니다. 처음 놓을 때 한 번 여쭙니다.'}</p>${S.agreed?'<button type="button" class="chip" data-act="revoke">동의 거두기</button>':''}</div>
+  <div class="set"><h4>무료 심사</h4><p>${FREE}번 가운데 ${num(S.used)}번을 썼습니다. 첫 심사와 다시 심사를 한 번씩 셉니다. 고친 파일 받기와 하나씩 보기는 세지 않습니다. 무료 심사는 계획서 한 편에 5만 자까지 읽습니다.</p></div>
+  </aside>`;
+}
+
+/* ── 그리기 ── */
+const room=document.getElementById('room'),stage=document.getElementById('stage');
+function render(){
+  let v;
+  const st=S.state;
+  if(st==='start'||st==='consent')v=viewStart();
+  else if(st==='run')v=viewRun();
+  else if(st==='hwp')v=viewHwp();
+  else if(st==='nofree')v=viewNofree();
+  else if(st==='one')v=S.look==='a'?viewOneA():S.look==='b'?viewB():viewC();
+  else if(st==='saved'&&S.look==='a')v=viewSavedA();
+  else v=S.look==='a'?viewA():S.look==='b'?viewB():viewC();
+  room.innerHTML=v;
+  S.arrive=false;
+  stage.querySelectorAll('.sheet-back,.side-back,.side').forEach(e=>e.remove());
+  if(st==='consent')stage.insertAdjacentHTML('beforeend',consent());
+  if(S.side)stage.insertAdjacentHTML('beforeend',sideHtml());
+  document.querySelectorAll('.track').forEach(t=>place(t,false));
+  syncTools();
+}
+function syncTools(){const map={result:'result',saved:'saved',one:'one',start:'start',consent:'consent',run:'run',hwp:'hwp',nofree:'nofree'};let v=map[S.state]||'result';if(S.round===2&&(S.state==='result'))v='again';press(document.getElementById('state'),v,false);press(document.getElementById('look'),S.look,false);}
+/* 젤리: 고른 칸으로 옮겨 갈 때만 늘었다 줄어든다. 움직임 줄이기면 바로 옮긴다 */
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const at=new WeakMap();
+function place(track,move){
+  const j=track.querySelector('.jelly'),b=track.querySelector('[aria-pressed="true"]');if(!j)return;if(!b){j.style.width='0';return;}
+  const to={x:b.offsetLeft,w:b.offsetWidth},prev=at.get(track);
+  if(move&&prev&&!still&&j.animate&&(prev.x!==to.x||prev.w!==to.w)){const r=to.x>prev.x,L=(a,c,t)=>a+(c-a)*t;const l=r?L(prev.x,to.x,.22):L(prev.x,to.x,.78),rr=r?L(prev.x+prev.w,to.x+to.w,.78):L(prev.x+prev.w,to.x+to.w,.22);
+    j.animate([{transform:`translateX(${prev.x}px) scaleY(1)`,width:prev.w+'px'},{transform:`translateX(${l}px) scaleY(.9)`,width:(rr-l)+'px',offset:.45},{transform:`translateX(${to.x}px) scaleY(1.04)`,width:to.w+'px',offset:.78},{transform:`translateX(${to.x}px)`,width:to.w+'px'}],{duration:440,easing:'cubic-bezier(.3,.7,.25,1)'});}
+  j.style.transform=`translateX(${to.x}px)`;j.style.width=to.w+'px';at.set(track,to);
+}
+function press(track,v,move=true){track.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)));place(track,move);}
+let toastT=null;
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),2600);}
+
+/* ── 움직이기 ── */
+const LOCKED=/\.(hwp|hwpx|pdf|doc|docm)$/i,PLAN=/\.(docx|md|txt)$/i,DATAX=/\.(xlsx|csv|txt|md|docx)$/i;
+const kb=n=>n<1024*1024?`${Math.max(1,Math.round(n/1024))}KB`:`${(n/1024/1024).toFixed(1)}MB`;
+function takeFiles(list){
+  const arr=[...list];
+  const planF=arr.find(f=>/\.docx$/i.test(f.name))||arr.find(f=>PLAN.test(f.name));
+  if(!planF){const bad=arr.find(f=>LOCKED.test(f.name));S.bad=bad?bad.name:(arr[0]?.name||DATA.badFile);go('hwp');return;}
+  const data=arr.filter(f=>f!==planF&&DATAX.test(f.name)).slice(0,10).map(f=>({name:f.name,size:kb(f.size)}));
+  S.files={plan:{name:planF.name,size:kb(planF.size),chars:DATA.files.plan.chars},data};
+  begin();
+}
+function sample(){S.files=JSON.parse(JSON.stringify(DATA.files));begin();}
+function begin(){if(!left()){go('nofree');return;}if(!S.agreed){go('consent');return;}startRun(1);}
+let timer=null;
+function startRun(round){S.round=round;S.used=Math.min(FREE,S.used+1);S.step=0;S.state='run';if(round===1){S.applied=new Set();S.done=new Map();S.saved=false;S.more=false;S.answer={};}S.tab=S.look==='b'?'board':'';S.open=null;render();tick();}
+function tick(){clearTimeout(timer);if(S.state!=='run')return;const n=(S.round===1?DATA.steps:DATA.stepsAgain).length;if(S.step<n-1){timer=setTimeout(()=>{S.step++;if(S.state==='run'){render();tick();}},850);}else timer=setTimeout(()=>{if(S.state!=='run')return;S.state='result';S.ci=0;S.arrive=true;render();toast(S.round===1?'심사가 끝났습니다.':'다시 심사가 끝났습니다.');},900);}
+function go(st){clearTimeout(timer);S.state=st;render();room.scrollTo({top:0});}
+function applyAll(){autos().forEach(n=>{if(stateOf(n)==='open')S.applied.add(n.key);});S.saved=true;}
+function seed(st){
+  /* 상태 줄로 바로 갈 때 앞 걸음을 채운다 */
+  clearTimeout(timer);S.side=false;
+  if(st!=='start'&&st!=='hwp'&&!S.files)S.files=JSON.parse(JSON.stringify(DATA.files));
+  if(st==='start'){S.files=null;}
+  if(st==='consent'){S.agreed=false;S.used=0;}
+  if(['run','result','saved','again','one'].includes(st)){S.agreed=true;}
+  if(st==='run'){S.used=0;startRun(1);return;}
+  if(st==='result'){S.round=1;S.used=1;S.applied=new Set();S.done=new Map();S.saved=false;S.ci=0;}
+  if(st==='saved'){S.round=1;S.used=1;S.done=new Map();applyAll();}
+  if(st==='again'){S.round=2;S.used=2;S.done=new Map();applyAll();S.ci=0;st='result';}
+  if(st==='one'){S.round=1;S.used=1;S.done=new Map();applyAll();S.cur=notes().findIndex(x=>!x.fix);if(S.look==='b'){S.tab='fix';S.one=true;}if(S.look==='c')S.ci=1;}
+  if(st==='nofree'){S.used=FREE;S.agreed=true;}
+  if(st==='hwp'){S.bad=null;}
+  S.state=st;render();room.scrollTo({top:0});
+}
+document.getElementById('look').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.look=b.dataset.v;S.one=false;S.tab=S.look==='b'?'board':'';press(e.currentTarget,b.dataset.v);render();});
+document.getElementById('state').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;press(e.currentTarget,b.dataset.v);seed(b.dataset.v);});
+document.getElementById('reset').onclick=()=>{Object.assign(S,{agreed:false,used:0,round:1,applied:new Set(),done:new Map(),cur:0,open:null,more:false,side:false,tab:'',answer:{},files:null,bad:null,saved:false,ci:0,one:false});go('start');};
+const picker=document.getElementById('picker');
+picker.addEventListener('change',()=>{if(picker.files.length)takeFiles(picker.files);picker.value='';});
+stage.addEventListener('dragover',e=>{if(!['start','hwp','consent','result','saved'].includes(S.state))return;e.preventDefault();stage.classList.add('over');});
+stage.addEventListener('dragleave',e=>{if(e.target===stage||!stage.contains(e.relatedTarget))stage.classList.remove('over');});
+stage.addEventListener('drop',e=>{e.preventDefault();stage.classList.remove('over');if(e.dataTransfer?.files?.length)takeFiles(e.dataTransfer.files);});
+stage.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act],[data-v]');if(!t)return;
+  const tr=t.closest('.track');
+  if(tr&&t.dataset.v!=null&&!t.disabled){
+    if(tr.id==='btab'){S.tab=t.dataset.v;S.one=false;}
+    else if(tr.dataset.ask){const [k,qi]=tr.dataset.ask.split('|');S.answer[k]={...(S.answer[k]||{}),[qi]:Number(t.dataset.v)};}
+    else if(tr.dataset.set==='crit')S.crit=t.dataset.v;
+    else if(tr.dataset.set==='marks')S.marks=Number(t.dataset.v);
+    else return;
+    const prevX=new Map([...stage.querySelectorAll('.track')].map(x=>[x.dataset.ask||x.dataset.set||x.id,at.get(x)]));
+    render();
+    stage.querySelectorAll('.track').forEach(x=>{const p=prevX.get(x.dataset.ask||x.dataset.set||x.id);if(p){at.set(x,p);place(x,true);}});
+    return;
+  }
+  const a=t.dataset.act,key=t.dataset.key,n=key?notes().find(x=>x.key===key):null;
+  if(!a)return;
+  if(a==='pick'||a==='pick-data'){if(a==='pick'&&e.shiftKey){picker.click();return;}sample();}
+  else if(a==='agree'){S.agreed=true;startRun(1);}
+  else if(a==='cancel'||(a==='close-bg'&&e.target===t)){S.files=null;go('start');}
+  else if(a==='stop'){S.used=Math.max(0,S.used-1);toast('멈췄습니다. 무료 심사는 돌려 드렸습니다.');S.round===1?go('start'):(S.round=1,go('saved'));}
+  else if(a==='get'){applyAll();S.state='saved';render();if(S.look==='a')room.scrollTo({top:0});toast('고친 파일을 원본 옆에 만들었습니다.');}
+  else if(a==='peek'){S.more=!S.more;render();}
+  else if(a==='open-file')toast('Word에서 고친 파일을 엽니다.');
+  else if(a==='reveal')toast('파일이 있는 폴더를 엽니다.');
+  else if(a==='again'){if(!left()){go('nofree');return;}startRun(2);}
+  else if(a==='table'){S.tab=S.tab==='open'?'':'open';render();}
+  else if(a==='row'){S.open=S.open===t.dataset.crit?null:t.dataset.crit;render();}
+  else if(a==='one-rest'){const k=notes().findIndex(x=>!x.fix&&stateOf(x)==='open');S.cur=k<0?0:k;if(S.look==='a')go('one');else if(S.look==='b'){S.tab='fix';S.one=true;render();}else{S.ci=Math.max(1,inboxItems().findIndex(x=>x.id===notes()[S.cur].key));render();}}
+  else if(a==='go'){S.cur=Number(t.dataset.i);if(S.look==='b'){S.one=true;S.tab='fix';}render();}
+  else if(a==='prev'){S.cur=Math.max(0,S.cur-1);render();}
+  else if(a==='next'){S.cur=Math.min(notes().length-1,S.cur+1);render();}
+  else if(a==='result'){S.state='result';render();room.scrollTo({top:0});}
+  else if(a==='fix'){S.applied.add(key);S.done.delete(key);render();}
+  else if(a==='keep'){S.done.set(key,'kept');S.applied.delete(key);render();}
+  else if(a==='hand'){S.done.set(key,'handed');render();toast('개발부에 맡겼습니다. 업무 줄에서 봅니다.');}
+  else if(a==='put'){S.answer[key]={...S.answer[key],text:draftOf(n)};S.done.set(key,'put');render();}
+  else if(a==='undo'){S.applied.delete(key);S.done.delete(key);render();}
+  else if(a==='ci'){S.ci=t.dataset.i==='score'?'score':Number(t.dataset.i);render();}
+  else if(a==='side'){S.side=true;render();}
+  else if(a==='side-close'){S.side=false;render();}
+  else if(a==='revoke'){S.agreed=false;render();toast('동의를 거뒀습니다. 다음에 놓을 때 다시 여쭙니다.');}
+  else if(a==='last'){S.round=1;S.saved=true;applyAll();S.state='result';render();}
+  else if(a==='sub')toast('구독 방으로 갑니다.');
+  else if(a==='write')toast('직접 쓰기 일곱 물음으로 갑니다.');
+  else if(a==='policy')toast('Claude를 만든 회사의 개인정보 처리방침을 엽니다.');
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('textarea'))return;
+  if(e.key==='Escape'){if(S.side){S.side=false;render();return;}if(S.state==='consent'){S.files=null;go('start');return;}}
+  if(S.state==='one'&&S.look==='a'||S.look==='b'&&S.one){if(e.key==='ArrowRight'){S.cur=Math.min(notes().length-1,S.cur+1);render();}else if(e.key==='ArrowLeft'){S.cur=Math.max(0,S.cur-1);render();}return;}
+  if(S.look!=='c'||!['result','saved','one'].includes(S.state))return;
+  const items=inboxItems();
+  const ci=S.ci==='score'?-1:S.ci;
+  if(e.key==='j'||e.key==='ArrowDown'){S.ci=Math.min(items.length-1,ci+1);render();e.preventDefault();}
+  else if(e.key==='k'||e.key==='ArrowUp'){S.ci=Math.max(0,ci-1);render();e.preventDefault();}
+  else if(e.key==='Enter'){const m=room.querySelector('.c-detail .go:not([disabled])');if(m){e.preventDefault();m.click();}}
+  else if(e.key==='e'){const it=items[S.ci];if(it&&it.id!=='get'){S.done.set(it.id,'kept');render();}}
+});
+document.getElementById('ref-rows').innerHTML=DATA.refs.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('');
+document.getElementById('ref-open').onclick=()=>{document.getElementById('refs').hidden=false;};
+document.getElementById('ref-close').onclick=()=>{document.getElementById('refs').hidden=true;};
+const q=new URLSearchParams(location.search);
+if(q.get('look'))S.look=q.get('look');
+if(q.get('side'))S.side=true;
+if(q.get('more'))S.more=true;
+if(q.get('table')){S.tab='open';S.open=q.get('table');}
+seed(q.get('state')||'start');
+if(q.get('side'))S.side=true,render();
+if(q.get('state')==='saved'&&q.get('more'))S.more=true,render();
+addEventListener('resize',()=>document.querySelectorAll('.track').forEach(t=>place(t,false)));
+document.fonts?.ready.then(()=>document.querySelectorAll('.track').forEach(t=>place(t,false)));
+</script>
+</body>
+</html>
