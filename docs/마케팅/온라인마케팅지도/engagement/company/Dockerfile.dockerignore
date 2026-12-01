@@ -55,6 +55,10 @@
 !atlas/interpretation.js
 !atlas/work.js
 !experiences/
+!experiences/path-app/
+!experiences/path-app/ask-shape.mjs
+!experiences/path-app/translate-shape.mjs
+!experiences/path-app/study-shape.mjs
 !experiences/shift-workbench/
 !experiences/shift-workbench/model.mjs
 !experiences/shift-workbench/storage-upgrade.mjs
