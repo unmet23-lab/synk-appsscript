@@ -5,9 +5,14 @@
 // 0.5초 돌아오자마자 곡(보유곡 밝은_052) 안의 빈 마디에 다시 꺼져 3.5초가 비었고, 음악 바닥이 전체보다 13dB 작았다.
 // tools/음악층.js가 편의 Remotion 사본에서 음악 말고 모든 소리를 무음으로 바꿔 음악만 렌더해 게시/음악층.json에 잰 값을 남기고,
 // 이 판정을 올리기 전 검사가 쓴다. 측정 · 판정을 한곳에 둔다(시험은 tests/음악층.test.js).
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { FIX, LOOK } = require('./게시글규칙.js');
+
+const 소리입력파일 = /\.(wav|mp3|m4a|aac|ogg|mp4|m4v|mov|webm)$/i;
+const 코드입력파일 = /\.(ts|tsx|js|jsx|mjs|cjs|json)$/i;
+const 건너뛸폴더 = new Set(['node_modules', 'out', '.git']);
 
 const 칸 = 0.25; // 초
 // 꺼짐 = 가운데보다 꺼짐dB 넘게 낮은 칸이 꺼짐초 넘게 이어지고(이음초 안으로 돌아온 것은 이어서) 그 안에 깊은dB 넘게 꺼진 칸이 있는 자리.
@@ -79,6 +84,59 @@ function 음악파일(편폴더) {
   return 찾은.length === 1 ? 찾은[0] : null;
 }
 
+function 이진해시(file) {
+  const h = crypto.createHash('sha256');
+  const fd = fs.openSync(file, 'r');
+  const buf = Buffer.allocUnsafe(256 * 1024);
+  try {
+    for (;;) {
+      const n = fs.readSync(fd, buf, 0, buf.length, null);
+      if (!n) break;
+      h.update(buf.subarray(0, n));
+    }
+  } finally { fs.closeSync(fd); }
+  return h.digest('hex');
+}
+
+// Remotion 소리에 영향을 주는 입력(장면 코드 src/ + 소리·영상 자산 public/)의 SHA-256 지문.
+// 음량 마감이나 그림 교체처럼 소리가 그대로인 재렌더에서 music-layer-stale 헛바퀴를 막는다(2026-12-01).
+function 소리입력지문(편폴더) {
+  const rem = path.join(편폴더, 'remotion');
+  if (!fs.existsSync(rem)) return null;
+  const 항목 = [];
+  const 모으기 = (뿌리, 꼴, 글인가) => {
+    if (!fs.existsSync(뿌리)) return;
+    const 걷기 = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (건너뛸폴더.has(e.name)) continue;
+        const p = path.join(dir, e.name);
+        if (e.isSymbolicLink()) {
+          if (!꼴.test(e.name) || !fs.statSync(p).isFile()) continue;
+        } else if (e.isDirectory()) {
+          걷기(p);
+          continue;
+        } else if (!e.isFile() || !꼴.test(e.name)) continue;
+        const 상대 = path.relative(rem, p).split(path.sep).join('/');
+        const 해시 = 글인가
+          ? crypto.createHash('sha256').update(fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')).digest('hex')
+          : 이진해시(p);
+        항목.push([상대, 해시]);
+      }
+    };
+    걷기(뿌리);
+  };
+  try {
+    모으기(path.join(rem, 'src'), 코드입력파일, true);
+    모으기(path.join(rem, 'public'), 소리입력파일, false);
+  } catch { return null; }
+  if (!항목.length) return null;
+  항목.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const 합 = crypto.createHash('sha256');
+  합.update('synk-music-input-v1\n');
+  for (const [상대, 해시] of 항목) 합.update(`${상대}\0${해시}\n`);
+  return 합.digest('hex');
+}
+
 const 초글 = (z) => `${z.시작.toFixed(2)}~${z.끝.toFixed(2)}초`;
 
 // ⑲ 올리기 전 검사 — bundle = { dir, name, prep }, videoFiles = 그 편 영상 판(재고 나서 다시 렌더했는지 본다)
@@ -97,9 +155,17 @@ function musicLayerFindings(bundle, videoFiles) {
     else if (day && day >= LAYER_FROM) add(FIX, 'music-layer-missing', '음악만 잰 기록이 없다(11-09부터 만든 편) — node tools/음악층.js --편 <편 폴더>. 못 재면 준비.json 「음악층못함」에 까닭');
     return findings;
   }
-  const 만든때 = Date.parse(r.만든때 || '') || 0;
-  const 새영상 = videoFiles.filter((v) => { try { return fs.statSync(v).mtimeMs > 만든때 + 1000; } catch { return false; } });
-  if (새영상.length) add(FIX, 'music-layer-stale', `음악층을 잰 뒤 영상이 바뀌었다(${새영상.map((v) => path.basename(v)).join(', ')}) — 다시 잰다`);
+  const 기록지문 = typeof r.입력지문 === 'string' ? r.입력지문.trim() : '';
+  if (기록지문) {
+    const 지금지문 = 소리입력지문(bundle.dir);
+    if (!지금지문 || 지금지문 !== 기록지문) {
+      add(FIX, 'music-layer-stale', '음악층을 잰 뒤 소리 입력(장면 코드 · 소리 파일)이 바뀌었다 — 다시 잰다');
+    }
+  } else {
+    const 만든때 = Date.parse(r.만든때 || '') || 0;
+    const 새영상 = videoFiles.filter((v) => { try { return fs.statSync(v).mtimeMs > 만든때 + 1000; } catch { return false; } });
+    if (새영상.length) add(FIX, 'music-layer-stale', `음악층을 잰 뒤 영상이 바뀌었다(${새영상.map((v) => path.basename(v)).join(', ')}) — 다시 잰다`);
+  }
   const 꺼짐 = Array.isArray(r.꺼짐) ? r.꺼짐 : [];
   if (꺼짐.length) {
     const 글 = 꺼짐.map((z) => `${초글(z)} ${z.깊이}dB`).join(' · ');
@@ -111,4 +177,4 @@ function musicLayerFindings(bundle, videoFiles) {
   return findings;
 }
 
-module.exports = { 꺼짐찾기, 낮음찾기, 재기, 음악파일, musicLayerFindings, 가운데, 기준, LAYER_FROM, 칸 };
+module.exports = { 꺼짐찾기, 낮음찾기, 재기, 음악파일, 소리입력지문, musicLayerFindings, 가운데, 기준, LAYER_FROM, 칸 };

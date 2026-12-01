@@ -136,7 +136,8 @@ function main(argv) {
     for (const f of 소리파일(path.join(사본, 'public'), 영상)) 영상무음(f);
     렌더(사본, comp, 음악wav);
     const 잰것 = 관문.재기(칸재기(음악wav), 칸재기(전체wav));
-    const 결과 = { 만든때: new Date().toISOString(), comp, 음악: path.relative(편, 음악).split(path.sep).join('/'), ...잰것 };
+    const 입력지문 = 관문.소리입력지문(편);
+    const 결과 = { 만든때: new Date().toISOString(), comp, 음악: path.relative(편, 음악).split(path.sep).join('/'), ...(입력지문 ? { 입력지문 } : {}), ...잰것 };
     fs.mkdirSync(path.join(편, '게시'), { recursive: true });
     fs.writeFileSync(path.join(편, '게시', '음악층.json'), JSON.stringify(결과, null, 1));
     if (o.json) console.log(JSON.stringify(결과, null, 1));

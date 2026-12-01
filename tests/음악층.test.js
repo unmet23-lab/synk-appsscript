@@ -73,6 +73,37 @@ test('⑲ 판정: 잰 뒤 영상이 바뀌면 다시 재라고 한다', () => {
   } finally { c.지우기(); }
 });
 
+test('⑲ 판정: 입력지문이 같으면 음량 마감·그림 교체로 영상이 새로 쓰여도 통과하고, 소리·장면 코드가 바뀌면 다시 잰다', () => {
+  const c = 편('LAB_지문편_20261201', {}, null);
+  try {
+    const src = path.join(c.bundle.dir, 'remotion', 'src');
+    const img = path.join(c.bundle.dir, 'remotion', 'public', 'img');
+    const bgm = path.join(c.bundle.dir, 'remotion', 'public', 'sfx', 'bgm.wav');
+    const film = path.join(src, 'Film.tsx');
+    fs.mkdirSync(src, { recursive: true });
+    fs.mkdirSync(img, { recursive: true });
+    fs.writeFileSync(bgm, 'bgm-v1');
+    fs.writeFileSync(path.join(img, 'bg.png'), 'img-v1');
+    fs.writeFileSync(film, 'export const Film = () => null;\n');
+    const 지문 = 관문.소리입력지문(c.bundle.dir);
+    assert.match(지문, /^[a-f0-9]{64}$/);
+    fs.writeFileSync(path.join(c.bundle.dir, '게시', '음악층.json'), JSON.stringify({
+      만든때: '2026-11-08T00:00:00Z', 입력지문: 지문, 꺼짐: [], 낮음: [], 바닥차: 3,
+    }));
+    const 영상 = path.join(c.bundle.dir, '게시', 'video.mp4');
+    fs.writeFileSync(영상, 'remuxed-video');
+    assert.deepEqual(레벨(관문.musicLayerFindings(c.bundle, [영상])), []);
+    fs.writeFileSync(path.join(img, 'bg.png'), 'img-v2');
+    assert.equal(관문.소리입력지문(c.bundle.dir), 지문, '그림 파일만 바뀌면 소리 입력 지문은 같다');
+    assert.deepEqual(레벨(관문.musicLayerFindings(c.bundle, [영상])), []);
+    fs.writeFileSync(bgm, 'bgm-v2');
+    assert.deepEqual(레벨(관문.musicLayerFindings(c.bundle, [영상])), ['고칠 것:music-layer-stale']);
+    fs.writeFileSync(bgm, 'bgm-v1');
+    fs.writeFileSync(film, 'export const Film = () => 1;\n');
+    assert.deepEqual(레벨(관문.musicLayerFindings(c.bundle, [영상])), ['고칠 것:music-layer-stale']);
+  } finally { c.지우기(); }
+});
+
 test('음악층 도구: 인자 · 첫 컴포지션(scene 뺌)', () => {
   assert.deepEqual(도구.인자(['--편', 'x', '--comp', 'e31-en', '--남김']), { 편: 'x', comp: 'e31-en', 남김: true, json: false });
   assert.throws(() => 도구.인자([]), /사용/);
