@@ -51,7 +51,7 @@
     {
       "id": "hook",
       "칸": "머리",
-      "글": "Tàu điện chật cứng.\nLúc đó, một cô nói:",
+      "글": "Tàu điện chật cứng.\nLúc đó, có một cô nói:",
       "원문": "지하철이 꽉 찼다.\n그때 한 아주머니가 말했다:",
       "초": [
         0,
@@ -146,7 +146,7 @@
     {
       "id": "together",
       "칸": "진행",
-      "글": "Cùng á?!",
+      "글": "Cùng nhau á?!",
       "원문": "같이?!",
       "초": [
         2.8,
@@ -252,8 +252,8 @@
     {
       "id": "back",
       "칸": "진행",
-      "글": "Chạy!",
-      "원문": "뛰어!",
+      "글": "Chạy mau!",
+      "원문": "빨리 뛰어!",
       "초": [
         11.41,
         12.01
@@ -574,7 +574,7 @@
     {
       "id": "게시글.tiktok.본문.4",
       "칸": "게시글",
-      "글": "Bạn đã bao giờ nghe nhầm rồi xuống sai trạm hay lỡ trạm chưa? Kể cho tụi mình nghe ở bình luận nha 👇",
+      "글": "Bạn đã bao giờ nghe nhầm rồi xuống sai trạm hay lỡ trạm chưa? Kể cho tụi mình nghe ở phần bình luận nha 👇",
       "원문": "잘못 듣고 엉뚱한 정류장에서 내리거나 지나친 적 있어? 댓글로 우리한테 얘기해 줘 👇"
     },
     {
