@@ -708,14 +708,16 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     if (!force && state.livenessAt && atMs - Date.parse(state.livenessAt) < L.livenessEveryMs) return { skipped: 'not-due' };
     // 가장 오래 확인하지 않은 계정부터 묻는다(한 번에 다 못 물어도 다음 날 남은 계정이 앞에 온다).
     const beforeCheck = store.all(K.cases);
-    const recentAccounts = new Set(beforeCheck.filter(row => Date.parse(row.lastStudentCheckAt) > atMs - L.livenessStaleMs).map(row => row.synkUserId));
+    const checkedRecently = row => Date.parse(row.lastStudentCheckAt) > atMs - L.livenessStaleMs;
+    const recentAccounts = new Set(beforeCheck.filter(checkedRecently).map(row => row.synkUserId));
     const ids = [...new Set(beforeCheck.filter(row => !recentAccounts.has(row.synkUserId) ||
-      (row.hidden && (!row.lastStudentCheckAt || Date.parse(row.lastStudentCheckAt) <= atMs - L.livenessStaleMs)))
+      (row.hidden && !checkedRecently(row)))
       .sort((a, b) => (a.livenessAskedAt || a.lastStudentCheckAt || '').localeCompare(b.livenessAskedAt || b.lastStudentCheckAt || '')).map(row => row.synkUserId))]
       .slice(0, L.livenessBatch * L.livenessBatches);
     const finish = patch => store.put('settings', STATE, { ...(store.get('settings', STATE) || {}), livenessAt: new Date(atMs).toISOString(), ...patch });
     if (!ids.length) { finish({ livenessStatus: 'ok', livenessAsked: 0, livenessGone: 0 }); return { asked: 0, gone: 0, leaving: 0, present: 0 }; }
-    unconfirmedAccounts = new Set(ids);
+    // 숨김 복구 때문에 함께 물은 최근 활동 계정은 present만 적용한다.
+    unconfirmedAccounts = new Set(ids.filter(id => !recentAccounts.has(id)));
     const results = {};
     // 묶음이 실패하거나 결과 꼴이 틀리면, 앞 묶음까지 물은 계정은 물은 때를 남겨 다음 실행이 남은 계정부터 묻게 한다(숨기기 · 지우기는 하지 않는다).
     const failKeep = (upto) => {

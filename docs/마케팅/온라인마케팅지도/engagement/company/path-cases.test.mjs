@@ -696,3 +696,43 @@ test('학생이 확인한 상담을 대기 중 지워도 그 회차의 중앙 �
   respond(gone()); await next;
   assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id), null);
 });
+
+
+test('숨김 복구를 위해 최근 활동 계정을 물을 때 중앙의 부정 또는 누락 응답은 현재 상담을 바꾸지 않는다', async t => {
+  for (const response of ['leaving', 'gone', undefined, 'present']) {
+    let status = 'leaving';
+    const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+    const f = fixture(t, { env, fetchImpl: async (_url, options) => Response.json({
+      results: Object.fromEntries(JSON.parse(options.body).ids.flatMap(id => status ? [[id, status]] : []))
+    }) });
+    const student = f.student(), closed = f.cases.studentCreate(student, f.handoff(student)).body.case;
+    f.cases.close(f.users.owner, closed.id, { revision: f.store.get(PATH_CASE_KINDS.cases, closed.id).revision });
+    const active = f.cases.studentCreate(student, f.urgent()).body.case;
+    f.advance(2 * DAY);
+    await f.cases.liveness();
+    f.cases.studentRead(student, active.id);
+    f.advance(1);
+    status = response;
+    const result = await f.cases.liveness({ force: true });
+    assert.equal(result.asked, 1);
+    assert.equal(f.store.get(PATH_CASE_KINDS.cases, active.id)?.hidden, false, String(response));
+    assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id)?.hidden, response !== 'present', String(response));
+  }
+});
+
+
+test('조회 전에 지운 상담의 학생 확인 기록을 따로 남기지 않고 다음 중앙 응답을 적용한다', async t => {
+  const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+  const f = fixture(t, { env, fetchImpl: async (_url, options) => Response.json({
+    results: Object.fromEntries(JSON.parse(options.body).ids.map(id => [id, 'gone']))
+  }) });
+  const student = f.student(), closed = f.cases.studentCreate(student, f.handoff(student)).body.case;
+  f.cases.close(f.users.owner, closed.id, { revision: f.store.get(PATH_CASE_KINDS.cases, closed.id).revision });
+  const active = f.cases.studentCreate(student, f.urgent()).body.case;
+  f.advance(2 * DAY);
+  f.cases.studentRead(student, active.id);
+  f.cases.studentDelete(student, active.id);
+  f.advance(1);
+  assert.equal((await f.cases.liveness()).gone, 1);
+  assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id), null);
+});
