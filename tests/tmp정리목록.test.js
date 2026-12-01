@@ -497,6 +497,101 @@ test('저장소의 추적 코드가 .tmp/<이름>으로 쓰는 폴더는 남기�
   } finally { fs.rmSync(방, { recursive: true, force: true }); }
 });
 
+test('UTF-8이 깨진 부분 뒤의 한글 참조도 읽고 참조 없는 파일까지 센다', (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-ref-bytes-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  const 임시 = path.join(방, '.tmp'), 대기 = path.join(방, '대기');
+  const 보존 = path.join(임시, '현재');
+  fs.mkdirSync(보존, { recursive: true });
+  fs.writeFileSync(path.join(보존, '_보존.txt'), '');
+  const 앞 = Buffer.from([0xff, 0x00]);
+  function 쓰기(파일, 글) { fs.writeFileSync(파일, Buffer.concat([앞, Buffer.from(글)])); }
+  쓰기(path.join(보존, 'trace.js'), "path.join(root, '..', '이전자료')");
+  쓰기(path.join(방, 'use.js'), "'.tmp/코드자료/data'");
+  쓰기(path.join(방, 'other.js'), "'전각 ．ｔｍｐ/독립자료'");
+  for (const 이름 of ['이전자료', '코드자료', '독립자료']) {
+    const p = path.join(임시, 이름);
+    fs.mkdirSync(p);
+    옛날로(p, 30);
+  }
+  for (const args of [['init', '-q'], ['add', 'use.js', 'other.js']]) {
+    assert.equal(spawnSync('git', ['-C', 방, ...args]).status, 0);
+  }
+  const 목록 = 정리.목록만들기({ 임시, 대기, 저장소: 방 });
+  assert.equal(목록.저장소코드, 2);
+  assert.deepEqual(목록.참조로남김.map(row => row.이름).sort(), ['이전자료', '코드자료']);
+  assert.deepEqual(목록.후보.map(row => row.이름), ['독립자료']);
+});
+
+test('참조 파일은 크기 확인 뒤 추가한 보호 이름까지 UTF-8로 읽는다', (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-ref-growth-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  const 임시 = path.join(방, '.tmp'), 대상 = path.join(임시, '늦은참조');
+  fs.mkdirSync(대상, { recursive: true });
+  옛날로(대상, 30);
+  const 소스 = path.join(방, 'use.js');
+  fs.writeFileSync(소스, '.t');
+  for (const args of [['init', '-q'], ['add', 'use.js']]) assert.equal(spawnSync('git', ['-C', 방, ...args]).status, 0);
+  const 추가할글 = 'mp/늦은참조/data';
+  const 읽기 = fs.readFileSync, 조회 = fs.statSync;
+  let 최초크기, 읽은수 = 0;
+  t.mock.method(fs, 'statSync', (p, ...args) => {
+    const 상태 = 조회(p, ...args);
+    if (p === 소스 && 최초크기 === undefined) 최초크기 = 상태.size;
+    return 상태;
+  });
+  t.mock.method(fs, 'readFileSync', (p, options) => {
+    if (p !== 소스) return 읽기(p, options);
+    assert.equal(최초크기, 2);
+    assert.equal(typeof options === 'string' ? options : options.encoding, 'utf8');
+    fs.appendFileSync(소스, 추가할글);
+    const 글 = 읽기(p, options);
+    assert.equal(Buffer.byteLength(글, 'utf8'), 최초크기 + Buffer.byteLength(추가할글, 'utf8'));
+    읽은수++;
+    return 글;
+  });
+  const 목록 = 정리.목록만들기({ 임시, 대기: path.join(방, '대기'), 저장소: 방 });
+  assert.equal(읽은수, 1);
+  assert.equal(목록.참조잘림, false);
+  assert.deepEqual(목록.참조로남김.map(row => row.이름), ['늦은참조']);
+  assert.deepEqual(목록.후보, []);
+});
+
+test('저장소나 남길 폴더의 참조 본문에서 EIO가 나면 독립 후보까지 모두 보류한다', (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-ref-eio-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  const 임시 = path.join(방, '.tmp'), 현재 = path.join(임시, '현재');
+  fs.mkdirSync(현재, { recursive: true });
+  fs.writeFileSync(path.join(현재, '_보존.txt'), '');
+  const 저장소참조 = path.join(방, 'use.js'), 폴더참조 = path.join(현재, 'use.js');
+  fs.writeFileSync(저장소참조, '".tmp/코드자료/data"');
+  fs.writeFileSync(폴더참조, '"../이전자료/data"');
+  for (const 이름 of ['독립자료', '이전자료', '코드자료']) {
+    const 폴더 = path.join(임시, 이름);
+    fs.mkdirSync(폴더);
+    옛날로(폴더, 30);
+  }
+  for (const args of [['init', '-q'], ['add', 'use.js']]) assert.equal(spawnSync('git', ['-C', 방, ...args]).status, 0);
+  const 옵션 = { 임시, 대기: path.join(방, '대기'), 저장소: 방 };
+  assert.deepEqual(정리.목록만들기(옵션).후보.map(행 => 행.이름), ['독립자료']);
+  const 읽기 = fs.readFileSync;
+  for (const 대상 of [저장소참조, 폴더참조]) {
+    let 실패횟수 = 0;
+    const 고장 = t.mock.method(fs, 'readFileSync', (p, ...args) => {
+      if (p !== 대상) return 읽기(p, ...args);
+      실패횟수++;
+      throw Object.assign(new Error('시험 본문 읽기 실패'), { code: 'EIO' });
+    });
+    try {
+      const 목록 = 정리.목록만들기(옵션);
+      assert.equal(실패횟수, 1);
+      assert.equal(목록.보호변경, true);
+      assert.equal(목록.참조잘림, true);
+      assert.deepEqual(목록.후보, []);
+    } finally { 고장.mock.restore(); }
+  }
+});
+
 test('_정리제외.txt의 「#! 저장소 언급 놓음」 절 이름은 저장소 파일이 적었어도 붙잡지 않는다 — 최근 작업이 가리키거나 절 밖에도 적히면 남는다(11-16)', () => {
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-letgo-'));
   try {

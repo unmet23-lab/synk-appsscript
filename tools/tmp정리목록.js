@@ -271,6 +271,7 @@ function 저장소참조(저장소, 이름들, 회차) {
       글 = fs.readFileSync(p, 'utf8');
     } catch (e) { 참조실패(p, e, 회차); continue; }   // sparse로 뺀 파일은 없다
     본파일++;
+    if (!글.includes('.tmp')) continue;
     const 이은낱말 = [...글.matchAll(저장소이음식)].flatMap((m) => [...m[2].matchAll(따옴표낱말)].map((w) => w[2].split(/[\\/]+/)[0]))
       .filter((x) => 이름꼴.test(x));
     for (const 이름 of [...[...글.matchAll(저장소참조식)].map((m) => m[1]), ...이은낱말]) {
@@ -354,6 +355,7 @@ function 참조모으기(임시, 폴더들, 이름들, 상한 = { 폴더당: Inf
           continue;
         }
         본파일++; 전체++;
+        if (!글.includes('..') && !글.includes('.tmp')) continue;
         for (const 이름 of [...[...글.matchAll(참조식)].map((m) => m[1]), ...[...글.matchAll(이어붙인참조식)].map((m) => m[3])]) {
           if (이름 === 폴더 || !이름들.has(이름)) continue;
           if (!찾은.has(이름)) 찾은.set(이름, new Set());
