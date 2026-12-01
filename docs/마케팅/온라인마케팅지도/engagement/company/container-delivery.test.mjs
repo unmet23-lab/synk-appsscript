@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile,writeFile,mkdir,cp,mkdtemp,rm,readdir,lstat} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,cp,mkdtemp,rm,readdir,lstat,chmod} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {globSync} from 'node:fs';
 import {dirname,join,resolve,relative,sep,posix} from 'node:path';
@@ -44,6 +44,22 @@ function globPattern(pattern){
   }
   return new RegExp('^'+regex+'$');
 }
+// A sealed release has 0555 directories. The test owns the staging directories
+// and must be able to overlay a later COPY and remove the entire temporary tree.
+async function copyStagedSource(source, target, include) {
+  if (!include(source)) return;
+  const info = await lstat(source);
+  if (info.isDirectory()) {
+    await mkdir(target, {recursive: true});
+    for (const name of await readdir(source)) {
+      await copyStagedSource(join(source, name), join(target, name), include);
+    }
+    return;
+  }
+  assert.ok(info.isFile(), 'The staged source must be a regular file: ' + source);
+  await cp(source, target);
+}
+
 async function stageCopy(directory){
   const docker=await readFile(join(here,'Dockerfile'),'utf8'),dockerignore=await readFile(join(here,'Dockerfile.dockerignore'),'utf8');
   const rules=dockerignore.split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!s.startsWith('#')).map(s=>({include:s.startsWith('!'),pattern:globPattern((s.startsWith('!')?s.slice(1):s).replace(/\/$/,''))}));
@@ -62,17 +78,48 @@ async function stageCopy(directory){
         assert.ok(relative(root,entry)&&!relative(root,entry).startsWith('..'));
         const target=join(directory,dest,destination.endsWith('/')?path.split('/').at(-1):'');
         await mkdir(dirname(target),{recursive:true});
-        await cp(entry,target,{recursive:true,filter:async path=>{
+        await copyStagedSource(entry,target,path=>{
           const name=relative(root,path).replaceAll('\\','/');
           if(!included(name))return false;
           assert.ok(!unsafe(name),'Private runtime data must not enter the image: '+name);
           copied.push(name);return true;
-        }});
+        });
       }
     }
   }
   return {docker,dockerignore,copied};
 }
+
+test('a sealed COPY source can be overlaid and its staging copy removed', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'synk-company-container-'));
+  const source = join(directory, 'source');
+  const target = join(directory, 'staged');
+  await mkdir(source);
+  try {
+    await writeFile(join(source, 'asset.js'), 'sealed source');
+    await writeFile(join(directory, 'overlay.js'), 'later COPY');
+    if (process.platform !== 'win32') await chmod(join(source, 'asset.js'), 0o444);
+    await chmod(source, 0o555);
+    await copyStagedSource(source, target, () => true);
+    assert.equal(await readFile(join(target, 'asset.js'), 'utf8'), 'sealed source');
+    if (process.platform !== 'win32') {
+      assert.equal((await lstat(join(target, 'asset.js'))).mode & 0o777, 0o444);
+    }
+    await copyStagedSource(join(directory, 'overlay.js'), join(target, 'asset.js'), () => true);
+    assert.equal(await readFile(join(target, 'asset.js'), 'utf8'), 'later COPY');
+    if (process.platform !== 'win32') {
+      assert.equal((await lstat(source)).mode & 0o777, 0o555);
+      assert.equal((await lstat(join(source, 'asset.js'))).mode & 0o777, 0o444);
+      assert.ok((await lstat(target)).mode & 0o200);
+    }
+    await rm(target, {recursive: true});
+    assert.equal(await readFile(join(source, 'asset.js'), 'utf8'), 'sealed source');
+  } finally {
+    // Restore only the mode that this fixture set on its own source directory.
+    await chmod(source, 0o700);
+    await rm(directory, {recursive: true, force: true});
+  }
+});
 
 test('Docker COPY parser validates exact build-stage dependencies and retains source boundaries',()=>{
   const dependencies=dependencyCopies.map(row=>'COPY --from='+row.stage+' '+[...row.sources,row.destination].join(' '));
