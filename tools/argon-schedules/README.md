@@ -4,6 +4,13 @@
 
 2026-10-18 12:12 KST 운영 전환을 마쳤다. 기존 Gemini 예약 4개는 일시중지했고, 서버 타이머 4개는 enabled·active로 확인했다. 전환 뒤 첫 정규 회차인 10-18 14:00 YouTube·TikTok 조사가 실제 타이머로 시작해 Argon 실행과 기존 Google Docs의 새 저장까지 성공했다. 장애 알림 메일 실제 수신도 확인해 요청한 운영 검증 목표를 충족했다. [YouTube·TikTok 결과 문서](https://docs.google.com/document/d/1aYwO_1qBcUs5uzeeRoeePBRo_qkWSFBwjr4Xj-LUXmI/edit), 최신 운영 결과는 아래 「상태와 실패 확인」의 조회로 본다(트랙의 「Argon 운영」 항목은 남은 일이 끝나 10-25에 [보관](../../docs/_ops/보관/트랙_2026-10.md)으로 옮겼다). 지금 예약 표는 [관문·자동화](../../docs/_ops/관문_자동화.md) 「회사 서버 예약」에도 있다.
 
+<a id="pause-synkbrief-20261202"></a>
+
+## 2026-12-02 · 월수금 synkbrief 조사를 끔
+
+- **왜.** `synkbrief` 전용 Google 문서는 회사 Workspace가 자동으로 가져가지 않으며, PC에서 매일 도는 초보 수집(08·14시)과 수요 스캔(19:30)이 공식 업데이트와 후보를 이미 수집하고 있다. 2026-12-02 유호님 승인(「나머지 이어서 둘 다 진행해」)으로 월수금 예약을 끄고 초보 수집·수요 스캔으로 일원화한다.
+- **순서.** `configuration/paused.json`과 아래 예약 표를 먼저 올린 뒤, 예비 서버(standby)에서 `sudo systemctl disable --now synk-argon-ultra-synkbrief.timer`로 타이머만 끈다(unit·지시문·문서는 보존).
+
 <a id="pause-yt-meta-20261201"></a>
 
 ## 2026-12-01 · 저녁 조사 둘(yt-tt · meta-brand)을 끔
@@ -279,7 +286,7 @@ YouTube의 응답이 배열이나 null이거나 중간 메타데이터가 잘못
 | `full` | 매일 05:00 |
 | `yt-tt` | 꺼 둠(12-01부터 · 그전 매일 20:00, 10-22까지 08:00·14:00·20:00) |
 | `meta-brand` | 꺼 둠(12-01부터 · 그전 매일 23:00, 10-22까지 11:00·17:00·23:00) |
-| `synkbrief` | 월·수·금 09:00 |
+| `synkbrief` | 꺼 둠(12-02부터 · 그전 월·수·금 09:00) |
 | `scan-lab` | 꺼 둠(10-25부터 · 그전 월 01:00, 월요일 스캔 수집 10-19 추가) |
 | `scan-ai` | 꺼 둠(10-25부터 · 그전 월 02:00, 월요일 스캔 수집 10-19 추가) |
 | `scan-platform` | 꺼 둠(10-25부터 · 그전 월 03:00, 월요일 스캔 수집 10-19 추가) |
