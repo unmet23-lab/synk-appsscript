@@ -248,7 +248,6 @@ def user_environment(home):
 def define_bundles(home):
     docs, local = home / 'Documents', home / 'AppData' / 'Local'
     vault = docs / 'SYNK_원본창고'
-    onedrive = home / 'OneDrive' / 'SYNK' / '시스템'
     claude_data = local / 'Claude-Data' / 'claude_pzs8sxrjxfjjc'
     small = 2 << 20
     config_skip = ('node_modules', 'bin', 'bundled', 'logs', 'sessions', 'downloads', 'worktrees', 'installed-plugins')
@@ -285,12 +284,10 @@ def define_bundles(home):
             Root(vault, skip_dirs=tuple(p.name for p in vault.iterdir() if p.is_dir()) if vault.is_dir() else (),
                  only_files=re.compile(r'[^\\/]*(복원목록|-status|복원안전목록|backup-health)[^\\/]*\.json$')),
         ]),
-        # 커밋 전 소스 · 작업트리에만 있는 고침: OneDrive 예약이 안전 검사를 거쳐 모아 둔 사본을 그대로 잠가 보낸다(평문 층은 md만이라 소스가 빠진다, 11-09 GPT 설계 검토).
+        # 작업 기록: 창고에 모아 둔 미통합 작업 문서 · 안전 사본과 작업방식 평문에서 뺀 파일(2026-12-02 OneDrive 제거로 OneDrive 뿌리 제외).
         Bundle('작업기록', 'incremental', ('77yuhbs',), quiet=600, roots=[
             Root(vault / '작업문서_미통합_자동'), Root(vault / '작업문서_미통합_20261018'),
             Root(vault / '문서_안전사본_자동'), Root(vault / '문서_안전사본_20261018'),
-            *[Root(onedrive / name) for name in ('SYNK-appsscript', 'SYNK-talk', 'SYNK-website', 'synk-tips', 'claude-session-share', 'SYNK-LoRA',
-                                                 'SYNK-talk-judge7', 'talk-wt-path-20261019', 'Videos', '개인작업규칙')],
         ], dynamic=lambda h: excluded_roots(h, '작업기록')),
         # .tmp 전체(129GiB)는 안 넣지만, 회사 릴리스 사슬이 경로로 따라가는 계보 폴더만은 넣는다(11-09 실측 148곳 8.4GiB) — 없으면 새 노트북에서 다음 판을 못 만든다.
         Bundle('릴리스계보', 'incremental', ('77yuhbs',), quiet=3600, dynamic=lineage_roots),

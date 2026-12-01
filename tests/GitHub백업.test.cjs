@@ -6,7 +6,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const { inspectRepository, remoteIdentity, codeContentReason, acquireLock, requestArchiveTransfer, onlyArchiveTransferPending, deferNewSinceApply,
-  replaceFile, PREFIX } = require('../tools/GitHub백업.cjs');
+  replaceFile, oneDriveBackupEnabled, PREFIX } = require('../tools/GitHub백업.cjs');
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'github-backup-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -206,4 +206,13 @@ test('a refused retry stops before overwriting a target that another process wro
   assert.throws(() => replaceFile(temp, file, { beforeRetry: () => { asked++; return fs.readFileSync(file, 'utf8') === 'old'; } }), error => error.code === 'REPLACE_TARGET_CHANGED' && error.cause?.code === 'EPERM');
   mocked.mock.restore();
   assert.equal(calls, 1); assert.equal(asked, 1); assert.equal(fs.readFileSync(file, 'utf8'), 'editor'); assert.equal(fs.readFileSync(temp, 'utf8'), 'new', 'the caller decides what to do with the staged bytes');
+});
+test('oneDriveBackupEnabled reflects whether onedrive is present in backup-health-config.json (12-02)', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'github-backup-cfg-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.equal(oneDriveBackupEnabled(dir), false);
+  fs.writeFileSync(path.join(dir, 'backup-health-config.json'), JSON.stringify({ components: [{ id: 'github' }] }));
+  assert.equal(oneDriveBackupEnabled(dir), false);
+  fs.writeFileSync(path.join(dir, 'backup-health-config.json'), JSON.stringify({ components: [{ id: 'github' }, { id: 'onedrive' }] }));
+  assert.equal(oneDriveBackupEnabled(dir), true);
 });

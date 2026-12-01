@@ -1,4 +1,4 @@
-<#
+﻿<#
 예약 작업을 운영 사본으로 옮기기(2026-10-22) — Windows 예약 작업이 공용 작업본(여러 세션이 고치는 곳)의 코드 대신 운영 사본
 (tools/운영사본.js, origin/master만 따라감)의 코드를 실행하게 한다. 백업 대상·볼트·백업 작업의 작업 폴더(데이터)는 그대로다.
 pwsh 7로 돌린다.
@@ -65,7 +65,7 @@ $opsTools = (Join-Path $ops 'tools') + '\'
 # GB4 — 인자의 경로는 대소문자·빗금 꼴이 달라도 같은 곳이다(C:/Users/…/tools/…도 잡는다)
 $mainToolsPattern = '(?i)' + ([regex]::Escape($mainTools) -replace '\\\\', '[\\/]')
 $codeTasks = @('SYNK CI 빨간불 알림', 'SYNK 게시 성과 판정', 'SYNK 예약큐', 'SYNK 팁 적용안', 'SYNK_Hermes_Gateway_Recovery')
-$backupTasks = @('SYNK OneDrive 문서 백업', 'SYNK GitHub 커밋 백업', 'SYNK 미디어 원본 백업', 'SYNK 기존 Drive 보관 점검', 'SYNK Git 암호문 백업', 'SYNK 백업 상태 확인')
+$backupTasks = @('SYNK GitHub 커밋 백업', 'SYNK 미디어 원본 백업', 'SYNK 기존 Drive 보관 점검', 'SYNK Git 암호문 백업', 'SYNK 백업 상태 확인')
 
 # 계획 — 작업마다 지금 동작 → 바꿀 동작
 $plan = @()

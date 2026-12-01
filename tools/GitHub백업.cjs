@@ -291,6 +291,14 @@ function onlyArchiveTransferPending(report) {
     ['started', 'running'].includes(report.archiveTransfer?.status) && report.archiveTransfer.active === true &&
     report.archiveTransfer.enabled === true && report.issues.length > 0 && report.issues.every(issue => accepted.has(issue.code));
 }
+function oneDriveBackupEnabled(vault) {
+  try {
+    const config = JSON.parse(fs.readFileSync(path.join(vault, 'backup-health-config.json'), 'utf8').replace(/^\uFEFF/, ''));
+    return Array.isArray(config?.components) && config.components.some(row => row?.id === 'onedrive');
+  } catch (_) {
+    return false;
+  }
+}
 async function main(argv = process.argv.slice(2)) {
   let parent = path.join(os.homedir(), 'Documents'), state = path.join(parent, 'SYNK_원본창고', 'github-backup-status.json');
   let apply = false;
@@ -323,21 +331,28 @@ async function main(argv = process.argv.slice(2)) {
   if (apply) report.lastApply = { at: report.startedAt,
     heads: Object.fromEntries(report.repositories.map(repo => [repo.name, (repo.refs || []).map(row => row.sha)])) };
   else report.awaitingNextApply = deferNewSinceApply(report, report.lastApply);
-  // 보호 소스 범위는 공용 작업본 — 운영 사본(tools/운영사본.js)에서 돌아도 기록된 sourceRoot와 같게(10-22)
-  report.protectedSources = await require('./보호소스보관.cjs').reconcile({ vault: path.dirname(state), root: require('./lib/공용작업본.js').공용작업본(path.resolve(__dirname, '..')), apply,
-    appliedVersions: !apply && Array.isArray(report.lastApply?.protectedSources) ? new Set(report.lastApply.protectedSources) : null,
-    onProgress() { report.heartbeatAt = report.checkedAt = new Date().toISOString(); atomicJson(state, report); } });
-  if (apply) report.lastApply.protectedSources = (report.protectedSources.files || []).map(row => row.sourcePath + '\n' + row.sha256);
+  // 보호 소스 보관(OneDrive 평문 사본 제외분 암호화)은 OneDrive 백업이 설정된 경우에만 실행한다(2026-12-02 OneDrive 제거).
+  const vault = path.dirname(state);
+  if (oneDriveBackupEnabled(vault)) {
+    // 보호 소스 범위는 공용 작업본 — 운영 사본(tools/운영사본.js)에서 돌아도 기록된 sourceRoot와 같게(10-22)
+    report.protectedSources = await require('./보호소스보관.cjs').reconcile({ vault, root: require('./lib/공용작업본.js').공용작업본(path.resolve(__dirname, '..')), apply,
+      appliedVersions: !apply && Array.isArray(report.lastApply?.protectedSources) ? new Set(report.lastApply.protectedSources) : null,
+      onProgress() { report.heartbeatAt = report.checkedAt = new Date().toISOString(); atomicJson(state, report); } });
+    if (apply) report.lastApply.protectedSources = (report.protectedSources.files || []).map(row => row.sourcePath + '\n' + row.sha256);
+  } else {
+    report.protectedSources = { status: 'skipped', reason: 'onedrive-disabled', files: [], issues: [] };
+    if (apply) report.lastApply.protectedSources = [];
+  }
   report.archiveTransfer = requestArchiveTransfer(report, { apply });
   report.status = report.repositories.some(row => row.status === 'failed' || row.status === 'attention') ? 'attention'
     : report.repositories.some(row => row.status === 'pending') ? 'pending' : repos.length ? 'success' : 'failed';
-  if (report.protectedSources.status !== 'success') report.status = 'attention';
+  if (!['success', 'skipped'].includes(report.protectedSources.status)) report.status = 'attention';
   report.issues = report.repositories.flatMap(repo => repo.status === 'failed'
     ? [{ repository: repo.name, code: repo.code }]
     : (repo.refs || []).filter(row => ['blocked-by-content-policy', 'public-origin-unpublished', 'local-only-unpublished', 'ready', 'failed'].includes(row.status))
       .map(row => ({ repository: repo.name, code: row.code || row.fallback?.code || row.status.replaceAll('-', '_').toUpperCase(), sha: row.sha,
         paths: row.check?.violations || [] })));
-  report.issues.push(...report.protectedSources.issues.map(row => ({ ...row, component: 'protected-sources' })));
+  report.issues.push(...(report.protectedSources.issues || []).map(row => ({ ...row, component: 'protected-sources' })));
   if (report.archiveTransfer.status === 'failed') { report.status = 'attention'; report.issues.push({ code: report.archiveTransfer.code }); }
   if (onlyArchiveTransferPending(report)) {
     report.status = 'pending';
@@ -353,7 +368,7 @@ async function main(argv = process.argv.slice(2)) {
   } finally { unlock(); }
 }
 module.exports = { inspectRepository, inspectNewObjects, remoteIdentity, parseRefs, codeContentReason, acquireLock, replaceFile,
-  reconcileEncryptedArchives, deferNewSinceApply, requestArchiveTransfer, onlyArchiveTransferPending, main, PREFIX };
+  reconcileEncryptedArchives, deferNewSinceApply, requestArchiveTransfer, onlyArchiveTransferPending, oneDriveBackupEnabled, main, PREFIX };
 if (require.main === module) main().then(code => { process.exitCode = code; }, () => {
   console.error('GITHUB_BACKUP_RUNNER_FAILED'); process.exitCode = 2;
 });

@@ -782,6 +782,11 @@ class Extract(Base):
         counts = M.extract(self.archive([('OneDrive/SYNK/시스템/글2.md', b'y')]), self.home)
         self.assertEqual((self.home / 'SYNK복원_작업기록' / 'SYNK' / '시스템' / '글2.md').read_bytes(), b'y')
 
+    def test_work_record_bundle_has_no_onedrive_roots(self):
+        bundles = M.define_bundles(self.home)
+        for root in bundles['작업기록'].roots:
+            self.assertNotIn('OneDrive', root.path.parts)
+
     def test_never_overwrites_existing_file(self):
         self.write('있는파일.txt', '내 것')
         counts = M.extract(self.archive([('있는파일.txt', b'old')]), self.home)
