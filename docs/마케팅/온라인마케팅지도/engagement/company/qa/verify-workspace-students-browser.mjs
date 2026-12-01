@@ -202,7 +202,7 @@ try{
   await pickCard('바트');
   check('바트 answered this week with no 「힘들어요」: tile 괜찮음 「답함 · 이번 주」 and no check-in reading',await tileLevel(1)==='st-l-ok'&&(await tileText(1)).includes('답함')&&(await tileText(1)).includes('이번 주')&&!(await flat(root.locator('.st-read'))).includes('주간 안부'),await tileText(1));
   await pickCard('솔롱고');const solongo=await tileText(1);await pickCard('볼드');const bold=await tileText(1);
-  check('a consent with no answer yet and no consent stay uncoloured, each in its own words',solongo.includes('아직 답 없음')&&bold.includes('안부 동의 전'),{solongo,bold});
+  check('a consent with no answer yet and no consent stay uncoloured, each in its own words',solongo.includes('최근 26주 답 없음')&&bold.includes('안부 동의 없음'),{solongo,bold});
   check('the steady panel names the 2-week rule and the foot no longer says check-ins wait',(await root.locator('.st-stat-s').textContent()).includes('안부 2주')&&(await root.locator('.st-care-foot').textContent()).includes('시간제 취업 신호는 아직 준비 중이에요'));
   await pickCard('나랑');await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);await fits(390);
   const narang390=await oneLine();check('at 390 the check-in tile values still stay on one line',narang390.every(Boolean),narang390);
@@ -296,6 +296,13 @@ try{
     ounaParent.includes(`대학 출석: 64% (${ymd(addDays(d,-3))}, 대학이 알려 준 값)`)&&ounaParent.includes('Их сургуулийн ирц: 64%')&&ounaParent.includes('궁금한 점은 SYNK로 연락해 주세요.')&&!ounaParent.includes('담당 멘토:'),ounaParent);
   await capture('care-report-1440.png');
   await pickCard('간바');check('back on 간바 the unsaved 30 is gone and the saved 20 shows',await permitHours.inputValue()==='20',await permitHours.inputValue());
+  // 옛 PC 앱이 허가 저장을 거절한 뒤에는 어느 학생 판에서든 까닭 글이 선다(Fable ws-care-work FA1). 중앙이 안부를 이번에 못 붙였다고 하면 「준비 중」과 다르게 적는다(Fable ws-care-checkin F1).
+  const shown=await page.evaluate(()=>{const draw=()=>{const div=document.createElement('div');div.innerHTML=StudentsView.inner(studentsModel());return div;};
+    students.permitOld=true;const old=draw().querySelector('[data-st-permit] .st-permit-err')?.textContent||'';students.permitOld=false;
+    const keep=students.data;students.data={...keep,checkinWeek:undefined,workWeek:undefined,careUnavailable:true};const missed=draw();students.data=keep;
+    return {old,tile:missed.querySelectorAll('.st-tile')[1]?.textContent||'',foot:missed.querySelector('.st-care-foot')?.textContent||''};});
+  check('an old PC app note shows on any student board once permits were refused there (Fable ws-care-work FA1)',shown.old.includes('이 PC 앱은 아직 허가 시간 저장을 몰라요'),shown.old);
+  check('when the center could not attach the check-in this time, the tile and foot say so instead of 「준비 중」 (Fable ws-care-checkin F1)',shown.tile.includes('이번에는 읽지 못했어요')&&shown.foot.includes('이번에는 읽지 못했어요')&&!shown.tile.includes('준비 중'),shown);
   await pickCard('엥흐');
   check('엥흐 has no university on record: the university cell says so and offers no preview',(await root.locator('.st-report').first().textContent()).includes('재학 기록에 대학이 없어요')&&await reportBtn('university').count()===0&&await reportBtn('parent').count()===1);
   await pickCard('바트');await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);await fits(390);

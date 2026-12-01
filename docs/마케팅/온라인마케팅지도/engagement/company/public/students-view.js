@@ -108,7 +108,11 @@ const StudentsView=(()=>{
   // 판 안의 시간제 취업 허가 칸(설계 7-1). 비우면 「허가 시간 기록 전」, 0은 「허가 없음」이다.
   function permitForm(b){
     // 저장 중이거나 실패한 뒤에는 적던 값(permitDraft)을 그대로 보인다(Fable F3).
-    const p=b.permit,n=b.permitNote,d=b.permitDraft,hours=d?d.hours:p.hours===null?'':String(p.hours),free=d?d.free:p.offtimeFree;
+    // 적던 값은 칸마다 따로다. 담기지 않은 칸은 중앙 값으로 그린다(Fable ws-care-report FA1).
+    const p=b.permit,d=b.permitDraft,hours=d&&'hours' in d?d.hours:p.hours===null?'':String(p.hours),free=d&&'free' in d?d.free:p.offtimeFree;
+    // 옛 PC 앱이면 어느 학생 판에서든 까닭 글을 보인다. 단추만 꺼지고 안내가 없던 자리다(Fable ws-care-work FA1).
+    // 옛 앱이면 저장 단추가 꺼져 있으므로 그 까닭이 앞선 저장 글보다 먼저다.
+    const n=b.permitOldText?{text:b.permitOldText,error:true}:b.permitNote;
     // 그린 값을 data-base-*에 적어 둔다. 다시 그리기 전에 화면이 이 값과 다른 칸을 적던 값으로 지킨다(Fable ws-care-report F2).
     return `<form class="st-permit" data-st-permit data-class="${esc(b.classId)}" data-learner="${esc(b.learnerId)}" data-base-hours="${esc(hours)}" data-base-free="${free?'1':''}" aria-labelledby="st-permit-t"><h3 class="st-board-h" id="st-permit-t">시간제 취업 허가</h3>`
       +`<div class="st-permit-row"><label class="st-f st-permit-h">주당 허가 시간<input type="number" name="weeklyHours" min="0" max="40" step="1" inputmode="numeric" value="${esc(hours)}" data-st-focus="permit-hours"></label>`
@@ -155,7 +159,7 @@ const StudentsView=(()=>{
         +`<h3 class="st-board-h">신호를 묶어 읽은 내용</h3>${reading}${todo}`
         +`<p class="st-board-note">규칙으로 묶은 글이에요. 진단이 아니에요. 근거는 앞의 신호 이름이고, 학생 사정은 면담으로 확인해 주세요.</p>${edit}${b.permit&&!r.card?permitForm(b):''}${r.card?'':reports(b)}</section>`;
     }
-    const foot=`<p class="st-care-foot">${esc(r.dateLabel)} 기준 · ${c.workOn?'주간 안부와 근무 시간은 학생이 앱에서 적은 값이에요':c.checkinOn?'시간제 취업 신호는 아직 준비 중이에요':'주간 안부와 시간제 취업은 학생 앱이 열리면 채워져요'}${r.loading?' · 새로 읽는 중':''} <button type="button" class="st-link" data-st-action="reload" data-st-focus="reload">새로 고침</button></p>`
+    const foot=`<p class="st-care-foot">${esc(r.dateLabel)} 기준 · ${c.careMissed?'주간 안부와 근무 시간을 이번에는 읽지 못했어요. 잠시 뒤 새로 고침해 주세요':c.workOn?'주간 안부와 근무 시간은 학생이 앱에서 적은 값이에요':c.checkinOn?'시간제 취업 신호는 아직 준비 중이에요':'주간 안부와 시간제 취업은 학생 앱이 열리면 채워져요'}${r.loading?' · 새로 읽는 중':''} <button type="button" class="st-link" data-st-action="reload" data-st-focus="reload">새로 고침</button></p>`
       +(r.others.off.length?`<p class="st-off">공유를 끈 학생 ${r.others.off.length}명은 기록하지 않아요.</p>`:'');
     // 넓은 화면은 왼쪽(머리 · 순조 판 · 다섯 신호)과 오른쪽(줄 · 알약 · 고른 학생 판) 두 단이다. 좁으면 한 단으로 머리 → 줄 → 알약 → 신호 → 판 → 순조 판 차례로 선다.
     return `<div class="st-care"><div class="st-care-l">${head}${stat}${tiles}</div><div class="st-care-r"><div class="st-care-rail">${rail}${more}</div><div class="st-care-pills">${tones}</div><div class="st-care-board">${board}${foot}</div></div></div>`;

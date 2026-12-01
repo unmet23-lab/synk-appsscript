@@ -74,6 +74,7 @@ async function studentsLoad({quiet=false}={}){
   try{
     const bridge=await studentsBridge(),auth=await bridge.authStatus();if(epoch!==students.epoch)return;students.auth=auth;
     if(!auth.signedIn){students.data=null;return;}
+    // 안부를 이번에 못 붙였는지는 중앙의 careUnavailable이 가른다. 앞 응답과 견주면 스위치를 끈 때와 섞인다(Fable ws-care-checkin F1).
     const data=await studentsRequest('teacherOverview');if(epoch!==students.epoch)return;
     // 중앙이 이번에 학생 기록을 붙이지 못했으면(시간 예산 · 실패) 앞서 읽은 학생 자료를 덮지 않는다(Fable 최종 F3).
     if(!data.students&&data.studentsUnavailable&&students.data?.students){students.error='학생 기록을 새로 읽지 못했어요. 앞서 읽은 내용을 보여 드려요. 잠시 뒤 「새로 고침」을 눌러 주세요.';return;}
@@ -151,9 +152,12 @@ function studentsPermitKeep(root){
   const form=root?.querySelector?.('[data-st-permit]');if(!form)return;
   // 다른 학생을 고른 다시 그리기에서는 앞 학생의 칸을 남기지 않는다. 돌아왔을 때 저장하지 않은 값이 저장된 값처럼 서지 않게 한다.
   const key=form.dataset.class+':'+form.dataset.learner;if(key!==students.pick)return;
+  // 그린 값과 달라진 칸만 적던 값에 더한다. 한 칸만 고쳤으면 다른 칸은 중앙 값으로 그린다(Fable ws-care-report FA1: 다른 직원이 바꾼 체크를 옛 화면 값으로 덮던 자리).
   const hours=form.elements.weeklyHours?.value??'',free=Boolean(form.elements.offtimeFree?.checked);
-  if(hours===form.dataset.baseHours&&free===Boolean(form.dataset.baseFree))return;
-  students.permitDraft={key,hours,free};
+  const draft={...(students.permitDraft?.key===key?students.permitDraft:{key})};
+  if(hours!==form.dataset.baseHours)draft.hours=hours;
+  if(free!==Boolean(form.dataset.baseFree))draft.free=free;
+  if('hours' in draft||'free' in draft)students.permitDraft=draft;
 }
 function studentsPaint(){
   const root=document.getElementById('students-root');if(!root)return;
@@ -187,8 +191,8 @@ function stAgendaItems(alert,l){
   return out;
 }
 // ── 밀착 관리: 학생 한 명의 다섯 신호(설계 docs/디자인/학생관리_20261127/밀착관리.md) ──
-// 다섯 신호는 카드의 점과 같은 차례다: 출석, 주간 안부, TOPIK, 체류, 시간제 취업. 앞의 넷 가운데 출석 · TOPIK · 체류는 중앙 개요가 이미 주는 값으로 이 화면이 가른다.
-// 주간 안부와 시간제 취업은 다음 조각(중앙 /api/learner/care)이 채운다. 그때까지는 「기록 전」이고 판정에 들지 않는다.
+// 다섯 신호는 카드의 점과 같은 차례다: 출석, 주간 안부, TOPIK, 체류, 시간제 취업. 출석 · TOPIK · 체류는 중앙 개요의 학생 기록으로,
+// 주간 안부와 시간제 취업은 중앙이 학생 줄에 붙인 checkin · work 칸(2 · 3조각)으로 이 화면이 가른다. 스위치가 꺼져 칸이 없으면 「준비 중」이다.
 // 판정은 규칙이다(언어 모델 없음). 묶어 읽은 글은 켜진 신호를 사실 그대로 말하고, 근거가 된 신호 이름을 함께 단다. 진단이나 단정은 쓰지 않는다.
 const ST_TONES=[['bad','급함'],['warn','살핌'],['ok','순조'],['before','입국 전']];
 const ST_LEVEL={bad:0,warn:1,ok:2,none:3};
@@ -217,12 +221,16 @@ function stDateTile(key,label,daysLeft,soon,urgent,sub){
 // 주간 안부(2조각): 중앙 개요가 학생 줄마다 붙인 checkin 칸을 읽는다. 중앙이 안부를 붙이지 않았으면(스위치 꺼짐) checkinWeek가 없다.
 // 급함은 답 없는 주가 2주 이상일 때(이번 주는 아직 낼 수 있어 세지 않는다), 살핌은 마지막 답에 「힘들어요」가 있을 때다. 한 번도 답하지 않았으면 가르지 않는다.
 const ST_CHECKIN_QUIET=2,ST_CHECKIN_FIELDS=[['study','수업'],['money','생활비'],['mind','몸과 마음']];
-function stCheckinTile(l,week){
+// 중앙이 안부를 붙이려다 이번에 못 붙였으면(시간 예산 · 실패, careUnavailable) 스위치 꺼짐과 다른 글을 쓴다(Fable ws-care-checkin F1).
+const ST_CARE_MISSED='이번에는 읽지 못했어요';
+function stCheckinTile(l,week,missed=false){
   const base={key:'checkin',label:'주간 안부'},c=l.checkin;
-  if(!week)return {...base,level:'none',value:'—',sub:'학생 앱에서 준비 중',later:true};
-  if(!c||c.consent!==true)return {...base,level:'none',value:'—',sub:c?.consent===false?'안부 동의 전':'안부 기록 없음'};
+  if(!week)return missed?{...base,level:'none',value:'—',sub:ST_CARE_MISSED,missed:true}:{...base,level:'none',value:'—',sub:'학생 앱에서 준비 중',later:true};
+  // 중앙은 동의한 적 없는 학생과 동의를 거둔 학생을 똑같이 consent:false로 준다. 두 경우에 모두 맞는 「없음」으로 쓴다(Fable ws-care-checkin F3).
+  if(!c||c.consent!==true)return {...base,level:'none',value:'—',sub:c?.consent===false?'안부 동의 없음':'안부 기록 없음'};
   const last=c.last||null,quiet=Number.isInteger(c.quietWeeks)?c.quietWeeks:null,mine=last&&last.week===week;
-  if(!last)return {...base,level:'none',value:'—',sub:'아직 답 없음'};
+  // 중앙은 26주가 지난 답을 지운다. 그래서 한 번도 답하지 않은 학생과 26주 넘게 답이 없는 학생을 가르지 못한다. 둘 다 맞는 글로 쓴다(Fable ws-care-checkin F2).
+  if(!last)return {...base,level:'none',value:'—',sub:'최근 26주 답 없음'};
   const hard=ST_CHECKIN_FIELDS.filter(([k])=>last[k]==='hard').map(([,label])=>label),when=mine?'이번 주':`${stMd(last.week)} 주`;
   const tile={...base,quiet,hard,lastWeek:last.week,mine};
   // 타일의 큰 글은 좁은 칸에 한 줄로 서게 짧게 둔다(「100%」 · 「D-40」과 같은 꼴).
@@ -235,14 +243,14 @@ function stCheckinTile(l,week){
 // 급함은 셀 시간이 허가 시간을 넘을 때다(허가 없음이면 1시간부터). 살핌은 허가 시간 기록 전인데 일했다고 적었을 때다. 답이 없거나 0시간이면 가르지 않는다.
 // 이번 주(아직 적는 중)와 지난주 가운데 허가를 넘긴 주를 먼저 본다. 허가 기록 전이면 일했다고 적은 주를 먼저 본다(카본 A2).
 // 그런 주가 없으면 지난주, 지난주가 없으면 이번 주를 보인다.
-function stWorkTile(l,week){
+function stWorkTile(l,week,missed=false){
   const base={key:'work',label:'시간제 취업'},w=l.work;
-  if(!week)return {...base,level:'none',value:'—',sub:'학생 앱에서 준비 중',later:true};
+  if(!week)return missed?{...base,level:'none',value:'—',sub:ST_CARE_MISSED,missed:true}:{...base,level:'none',value:'—',sub:'학생 앱에서 준비 중',later:true};
   if(!w)return {...base,level:'none',value:'—',sub:'기록 없음'};
   // 「제한 없음」은 주당 허가 시간이 있을 때만 뜻이 있다. 허가 없음(0)이나 기록 전이면 주말 · 방학 시간도 센다(카본 A3).
   const hours=Number.isInteger(w.permit?.hours)?w.permit.hours:null,free=w.permit?.offtimeFree===true&&hours>0;
   const permitText=hours===null?'허가 시간 기록 전':hours===0?'허가 없음':`허가 ${hours}시간`;
-  if(w.consent!==true)return {...base,level:'none',value:'—',sub:`${permitText} · 근무 동의 전`,hours};
+  if(w.consent!==true)return {...base,level:'none',value:'—',sub:`${permitText} · 근무 동의 없음`,hours};
   const counted=r=>free?(r.vacation?0:r.weekday):r.weekday+r.weekend,sum=r=>r.weekday+r.weekend;
   const rows=[w.last,w.current].filter(r=>r&&Number.isInteger(r.weekday)&&Number.isInteger(r.weekend));
   const over=hours===null?null:rows.find(r=>counted(r)>hours),worked=hours===null?rows.find(r=>sum(r)>0):null,shown=over||worked||rows[0]||null;
@@ -256,14 +264,14 @@ function stWorkTile(l,week){
   if(hours===null&&total>0)return {...tile,level:'warn',sub:`허가 시간 기록 전 · ${when}`};
   return {...tile,level:total>0||hours!==null?'ok':'none',sub};
 }
-function stSignals(l,alert,rules,week,workWeek){
+function stSignals(l,alert,rules,week,workWeek,missed=false){
   const v=l.stay||{},t=l.topikBest;
   const tiles=[
     stAttendanceTile(l,alert,rules),
-    stCheckinTile(l,week),
+    stCheckinTile(l,week,missed),
     stDateTile('topik',t?`TOPIK ${t.level}급`:'TOPIK',t?t.daysLeft:null,rules.topikSoonDays,ST_TOPIK_URGENT,{none:'유효한 성적 없음',urgent:'곧 만료',soon:'만료까지',ok:'만료까지'}),
     stDateTile('stay','체류 기간',v.stayExpiresOn&&v.expiry?v.expiry.daysLeft:null,rules.staySoonDays,rules.stayUrgentDays,{none:'만료일 없음',urgent:'곧 만료',soon:'연장 신청 열림',ok:'여유 있음'}),
-    stWorkTile(l,workWeek)];
+    stWorkTile(l,workWeek,missed)];
   if(tiles[2].level!=='none')tiles[2].topikLevel=t.level;
   return tiles;
 }
@@ -381,13 +389,13 @@ function stReports(p,l,everyone,basis){
       {kind:'parent',label:'부모 안심 리포트 (몽골어)',to:'부모님',what:'출석 · 성적 · 체류 · 담당 멘토',ready:true}],
     preview:open==='university'?{kind:'university',...uni}:open==='parent'?{kind:'parent',...stParentReport(l,p.tiles[0],basis)}:null};
 }
-function studentsCareModel(learners,alerts,s,week,workWeek,everyone=learners.filter(l=>l.shared)){
+function studentsCareModel(learners,alerts,s,week,workWeek,everyone=learners.filter(l=>l.shared),missed=false){
   const rules=s.rules,basis=s.basisDate,ko=(a,b)=>String(a||'').localeCompare(String(b||''),'ko');
   const alertOf=new Map(alerts.map(a=>[a.classId+':'+a.learnerId,a]));
   week=typeof week==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(week)?week:'';
   workWeek=typeof workWeek==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(workWeek)?workWeek:'';
   const people=learners.filter(l=>l.shared).map(l=>{
-    const tiles=stSignals(l,alertOf.get(l.classId+':'+l.id),rules,week,workWeek),lead=stLead(tiles),before=l.stage==='academy'||l.stage==='path';
+    const tiles=stSignals(l,alertOf.get(l.classId+':'+l.id),rules,week,workWeek,missed),lead=stLead(tiles),before=l.stage==='academy'||l.stage==='path';
     const tone=lead?.level==='bad'?'bad':lead?'warn':before?'before':'ok',v=l.stay||{};
     const entered=v.enteredOn&&basis?stDays(v.enteredOn,basis):null;
     let kicker,title;
@@ -421,14 +429,14 @@ function studentsCareModel(learners,alerts,s,week,workWeek,everyone=learners.fil
   const arrived=people.filter(p=>p.stage==='arrived'||p.stage==='enrolled'),steady=arrived.filter(p=>p.tone==='ok').length;
   const share=tone=>arrived.length?Math.round(arrived.filter(p=>p.tone===tone).length*100/arrived.length):0;
   const board=pick?{...(({stay,...rest})=>rest)(pick),reading:stReading(pick.tiles,pick),todo:stTodo(pick.tiles,pick),
-    permitNote:students.permitNote?.key===key(pick)?students.permitNote:null,permitSaving:students.permitSaving,permitOld:students.permitOld,
+    permitNote:students.permitNote?.key===key(pick)?students.permitNote:null,permitSaving:students.permitSaving,permitOld:students.permitOld,permitOldText:students.permitOld?ST_PERMIT_OLD:'',
     permitDraft:students.permitDraft?.key===key(pick)?students.permitDraft:null,
     reports:stReports(pick,learners.find(l=>l.classId===pick.classId&&l.id===pick.learnerId)||{},everyone,basis),
     meta:[pick.stageLabel,pick.enteredOn?`${pick.enteredOn.slice(0,4)}년 ${Number(pick.enteredOn.slice(5,7))}월 입국${stDays(pick.enteredOn,basis)<0?' 예정':''}`:'',pick.mentorName?`담당 멘토 ${pick.mentorName}`:(pick.stage==='arrived'||pick.stage==='enrolled')?'담당 멘토 정하지 않음':'',pick.className].filter(Boolean)}:null;
   const watching=count('bad')+count('warn');
   return {count:people.length,watching,watchingWords:stPeople(watching),tones,rows,more:shown.length-visible.length,open,canFold:open&&shown.length>ST_RAIL,shownCount:shown.length,
     stat:{arrived:arrived.length,steady,bars:[['ok',share('ok')],['warn',share('warn')],['bad',share('bad')]]},board,
-    rules:{attendance:rules.attendanceMinimum,watch:rules.attendanceMinimum+ST_WATCH_GAP,stay:rules.staySoonDays,topik:rules.topikSoonDays,quiet:week?ST_CHECKIN_QUIET:null},checkinOn:Boolean(week),workOn:Boolean(workWeek)};
+    rules:{attendance:rules.attendanceMinimum,watch:rules.attendanceMinimum+ST_WATCH_GAP,stay:rules.staySoonDays,topik:rules.topikSoonDays,quiet:week?ST_CHECKIN_QUIET:null},careMissed:Boolean(missed),checkinOn:Boolean(week),workOn:Boolean(workWeek)};
 }
 function studentsModel(){
   const notice=students.error?{text:students.error,error:true}:students.notice?{text:students.notice,error:false}:null;
@@ -493,7 +501,7 @@ function studentsModel(){
   // 밀착 관리는 지점 거르기만 따른다(학생 한 명의 길 거르기는 「출결 · 만료」 판의 것).
   // 대학 리포트는 지점 거르기와 상관없이 이 직원에게 배정된 반의 공유 학생 전부에서 같은 대학을 모은다(설계 8-2).
   const everyone=all.flatMap(c=>(c.learners||[]).filter(l=>l.shared).map(l=>({...l,classId:c.id,className:c.name||''})));
-  const care=studentsCareModel(learners,s.alerts.filter(a=>ids.has(a.classId)),s,o.checkinWeek,o.workWeek,everyone);
+  const care=studentsCareModel(learners,s.alerts.filter(a=>ids.has(a.classId)),s,o.checkinWeek,o.workWeek,everyone,o.careUnavailable===true);
   return {phase:'ready',notice,view:students.view,care,ready:{basisDate:s.basisDate,dateLabel:stDateLabel(s.basisDate),assignedClassCount:s.assignedClassCount,loading:students.loading,chips,rules:s.rules,
     // 공결만 찍힌 날도 찍은 것으로 센다. 출석률은 공결을 뺀 셈이고, 모두 공결이면 그렇게 말한다(카본 A5).
     // 챙길 학생 수와 가장 급한 일은 오른쪽 단계 거르기를 따르므로 단계 이름을 함께 말한다(카본 A2).
@@ -568,14 +576,16 @@ async function studentsSavePermit(form){
   const found=studentsFind(form.dataset.class,form.dataset.learner);if(!found||students.permitSaving)return;
   if(!form.reportValidity())return;
   const {c,l}=found,key=c.id+':'+l.id,raw=String(form.elements.weeklyHours?.value??'').trim(),w=l.work||{};
-  const body={learnerId:l.id,weeklyHours:raw===''?null:Number(raw),offtimeFree:Boolean(form.elements.offtimeFree?.checked),revision:w.permit?.revision||0,sharingRevision:w.sharingRevision};
+  const body={learnerId:l.id,weeklyHours:raw===''?null:Number(raw),offtimeFree:Boolean(form.elements.offtimeFree?.checked),revision:w.permit?.revision||0,...(w.sharingRevision!==undefined?{sharingRevision:w.sharingRevision}:{})};
   // 다시 그리는 동안과 실패한 뒤에도 적던 값을 지킨다. 저장되거나 409로 새 값을 읽으면 놓는다(Fable F3).
   students.permitDraft={key,hours:raw,free:body.offtimeFree};
   students.permitSaving=true;students.permitNote={key,text:'',error:false};studentsPaint();
   try{
     await studentsRequest('workPermit',{classId:c.id,body});
-    students.permitDraft=null;students.permitNote={key,text:raw===''?'허가 시간을 비웠어요.':'허가 시간을 저장했어요.',error:false};
-    if(!await studentsLoad({quiet:true}))students.permitNote.text+=' 새 값을 아직 다시 읽지 못했어요. 잠시 뒤 「새로 고침」을 눌러 주세요.';
+    students.permitNote={key,text:raw===''?'허가 시간을 비웠어요.':'허가 시간을 저장했어요.',error:false};
+    // 다시 읽기가 새 값을 받았을 때만 적던 값을 놓는다. 못 받으면 저장한 값을 그대로 보인다(Fable ws-care-work FA2).
+    if(await studentsLoad({quiet:true}))students.permitDraft=null;
+    else students.permitNote.text+=' 새 값을 아직 다시 읽지 못했어요. 잠시 뒤 「새로 고침」을 눌러 주세요.';
   }catch(error){
     if(error.status===409){students.permitDraft=null;students.permitNote={key,text:`${error.message} 새 값을 다시 불러왔어요. 확인한 뒤 다시 저장해 주세요.`,error:true};await studentsLoad({quiet:true});}
     else if(error.status===404){if(await studentsGoneCheck())students.permitNote={key,text:studentsPermitErrorText(error),error:true};}
@@ -583,8 +593,10 @@ async function studentsSavePermit(form){
   }finally{students.permitSaving=false;studentsPaint();}
 }
 // 허가 저장을 모르는 옛 PC 앱은 INVALID_REQUEST로 거절한다. 재학 기록 저장은 되는 판이라 그 단추는 그대로 두고 허가 칸만 막는다(Fable F1).
+// 옛 앱의 거절은 다리에서 나서 HTTP 상태가 없다. 서버가 낸 400 INVALID_REQUEST는 옛 앱으로 보지 않는다(Fable ws-care-work FA3).
+const ST_PERMIT_OLD='이 PC 앱은 아직 허가 시간 저장을 몰라요. PC 앱을 새 판으로 업데이트하거나 브라우저의 워크스페이스에서 저장해 주세요.';
 function studentsPermitErrorText(error){
-  if(window.synkDesktop?.teacher&&error?.code==='INVALID_REQUEST'){students.permitOld=true;return '이 PC 앱은 아직 허가 시간 저장을 몰라요. PC 앱을 새 판으로 업데이트하거나 브라우저의 워크스페이스에서 저장해 주세요.';}
+  if(window.synkDesktop?.teacher&&error?.code==='INVALID_REQUEST'&&error?.status==null){students.permitOld=true;return ST_PERMIT_OLD;}
   return error?.message||'저장하지 못했어요. 잠시 뒤 다시 해 주세요.';
 }
 // 저장 · 지점 요청의 404는 둘이다. 쓰는 사이 중앙 스위치가 꺼진 RECORDS_UNAVAILABLE과, 그사이 지워진 기록(STAY_NOT_FOUND)이다.
