@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
-import { prepareStudyInterviewPublic, studyInterviewHtml, studyInterviewCsp, LIVE_MODULES } from '../tools/prepare-path-study-interview-public.mjs';
+import { prepareStudyInterviewPublic, studyInterviewHtml, studyInterviewCsp, LIVE_MODULES, STUDY_IMAGES } from '../tools/prepare-path-study-interview-public.mjs';
 import { PATH_PUBLIC_URL } from '../tools/prepare-path-app-public.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,10 +16,10 @@ const config = () => ({ version: 1, supabaseUrl: 'https://synthetic-auth.example
   clients: { 'path-app': { clientId: 'path-app-fixture', redirectUri: PATH_PUBLIC_URL } } });
 after(() => fs.rm(path.join(ROOT, BASE), { recursive: true, force: true }));
 
-test('묶음: 쪽 하나 · 스크립트 하나 · 꾸밈 하나뿐이고, 라이브 면접실 모듈은 상대 주소로만 부른다', async () => {
+test('묶음: 쪽 하나 · 스크립트 하나 · 꾸밈 하나 · 면접관 그림 둘뿐이고, 라이브 면접실 모듈은 상대 주소로만 부른다', async () => {
   const out = path.join(BASE, 'a');
   const r = await prepareStudyInterviewPublic({ out, config: config() });
-  assert.deepEqual([...r.files].sort(), ['app.mjs', 'build-manifest.json', 'index.html', 'study.css']);
+  assert.deepEqual([...r.files].sort(), ['app.mjs', 'build-manifest.json', 'index.html', 'interviewers-1280.webp', 'interviewers-720.webp', 'study.css']);
   const read = (n) => fs.readFile(path.join(ROOT, out, n));
   const app = (await read('app.mjs')).toString('utf8'), html = (await read('index.html')).toString('utf8'), manifest = JSON.parse(await read('build-manifest.json'));
   const imports = [...app.matchAll(/from\s*["']([^"']+)["']/g)].map((m) => m[1]).filter((p) => p.startsWith('.'));
@@ -28,6 +28,8 @@ test('묶음: 쪽 하나 · 스크립트 하나 · 꾸밈 하나뿐이고, 라�
   assert.ok(!/\bimport\s*\(|\beval\s*\(|new Function/.test(app));
   assert.ok(html.includes(`src="./app.mjs?v=${sha(await read('app.mjs'))}"`) && html.includes(`href="./study.css?v=${sha(await read('study.css'))}"`));
   for (const [name, f] of Object.entries(manifest.files)) assert.equal(f.sha256, sha(await read(name)), name);
+  // 쪽이 부르는 면접관 그림은 모두 후보에 있다(쪽과 그림이 따로 올라가 깨지지 않게).
+  for (const name of STUDY_IMAGES) assert.ok(html.includes(`./${name}`) && manifest.files[name], name);
   assert.ok(Object.keys(manifest.sources).every((n) => /^experiences\/(path-vr\/interview\/study|path-app|synk-account\/src)\//.test(n)));
   // 답을 남기는 길이 없다: 저장소에 쓰는 말이 이 쪽의 코드에 없고, 읽는 것은 앱이 넘긴 과정과 급수뿐이다.
   const own = await fs.readFile(path.join(ROOT, 'experiences/path-vr/interview/study/app.mjs'), 'utf8') + await fs.readFile(path.join(ROOT, 'experiences/path-vr/interview/study/session.mjs'), 'utf8');

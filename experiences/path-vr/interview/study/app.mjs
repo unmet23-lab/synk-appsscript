@@ -62,11 +62,16 @@ function render() {
   if (disposed) return;
   const s = getState(), active = ACTIVE.includes(s.phase);
   document.body.classList.toggle('in-session', active || s.phase === 'complete');
-  Object.assign(document.body.dataset, { phase: s.paused ? 'paused' : s.phase, mode, mic: micActive ? 'on' : 'off', urgent: mode === 'voice' && s.phase === 'listening' && !s.paused && s.remainingSeconds <= 10 ? 'on' : 'off' });
+  // step: 화면 위 장면 줄(질문 듣기 · 한국어로 답하기 · 돌아보기)이 가리키는 곳. 멈춰도 그 자리를 지킨다.
+  const step = s.phase === 'complete' ? '3' : ['listening', 'confirming', 'reviewing'].includes(s.phase) ? '2' : ['question', 'followup'].includes(s.phase) ? '1' : '0';
+  // 화면 읽기에도 지금 장면을 알린다.
+  document.querySelectorAll('.steps li').forEach((li, i) => { if (String(i + 1) === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+  Object.assign(document.body.dataset, { phase: s.paused ? 'paused' : s.phase, step, mode, mic: micActive ? 'on' : 'off', urgent: mode === 'voice' && s.phase === 'listening' && !s.paused && s.remainingSeconds <= 10 ? 'on' : 'off' });
   ui['phase-label'].textContent = s.paused ? '일시 정지' : PHASE[s.phase] || '';
   ui['turn-label'].textContent = active ? `${s.turn} / ${s.total}` : '';
   ui.timer.textContent = mode === 'voice' && s.phase === 'listening' && !s.paused ? `${s.remainingSeconds}초` : '';
-  ui.film.hidden = !filmReady || !active; ui.reference.hidden = filmReady && active;
+  // 화면에서는 면접관 그림이 늘 위에 있다. 영상은 그 뒤에서 돌며 VR 면접실과 방 둘러보기에만 쓰인다.
+  ui.film.hidden = !filmReady || !active; ui.reference.hidden = false;
   ui['pause-overlay'].hidden = !s.paused; ui['complete-overlay'].hidden = s.phase !== 'complete';
   ui['question-caption'].textContent = active && s.phase !== 'reviewing' && !s.paused ? s.question : '';
   // 고르기와 동의
@@ -151,7 +156,7 @@ function getVoice() {
     modelFactory: () => new WhisperModel(), modelNotice: '한국어 음성 모델을 준비해요. 처음 한 번 103MB쯤 내려받고, 다음부터는 받아 둔 것을 써요.', finalTimeoutMs: 45000,
     onPartial({ text }) { if (checkingMic) calibration = text || calibration; else if (interview.snapshot().phase === 'listening') { partial = text || partial; if (micActive) speechTurn.transcript(partial); } render(); },
     onResult({ text }) { if (checkingMic) calibration = text || calibration; else if (interview.snapshot().phase === 'listening') { partial = text || partial; if (micActive) speechTurn.transcript(partial); } render(); },
-    onLevel(value) { micLevel = value; if (checkingMic) micPeak = Math.max(micPeak, value); if (micActive) speechTurn.level(value); ui['mic-meter'].value = value; },
+    onLevel(value) { micLevel = value; if (checkingMic) micPeak = Math.max(micPeak, value); if (micActive) speechTurn.level(value); ui['mic-meter'].value = value; document.body.style.setProperty('--lv', Math.max(0, Math.min(1, Number(value) || 0)).toFixed(3)); },
     onStatus(event) {
       ui['voice-status'].textContent = event.state === 'loading' ? (event.progress ? `음성 모델 준비 ${Math.round(event.progress * 100)}%` : '음성 모델을 이 기기에 준비하고 있어요.') : event.state === 'ready' ? '음성 입력을 준비했어요.' : event.state === 'error' ? voiceError(event.error || event).message : '';
       if (event.state === 'error' && micActive) { micActive = false; micError = voiceError(event.error || event).message; }
@@ -204,6 +209,8 @@ async function start() {
   if (!getState().canStart) return;
   epoch++; stopSpeaking(); aiNote = reviewNote = notice = micError = ''; session = crypto.randomUUID(); ui.answer.value = ''; partial = ''; reviewPage = 0;
   interview.start(); render();
+  // 시작 설명이 걷혀 쪽이 짧아지므로, 면접관 그림과 질문이 보이는 맨 위로 돌아간다.
+  if (!vr.active) globalThis.scrollTo?.({ top: 0 });
   // 영상은 기다리지 않는다. 준비되면 붙고, 그사이 멈췄거나 끝났으면 영상도 멈춰 둔다.
   void prepareFilm().then(() => { if (disposed) return; const s = interview.snapshot(); if (s.paused || !ACTIVE.includes(s.phase)) ui.film.pause(); render(); }, () => { filmReady = false; });
   if (vr.active || vr.previewing) void vr.prepareRoom?.({ onlyIfStarted: true })?.catch?.(() => {});
@@ -221,6 +228,8 @@ async function present() {
 async function listen() {
   if (busy || !['question', 'followup'].includes(interview.snapshot().phase)) return;
   stopSpeaking(); interview.listen(); ui.answer.value = ''; partial = ''; lastTick = performance.now(); render();
+  // 휴대폰에서는 단추 줄이 아래에 붙으므로 답 칸을 그 위로 올린다(칸의 scroll-margin이 단추 줄 높이를 비운다).
+  if (!vr.active) ui['answer-area'].scrollIntoView?.({ block: 'nearest' });
   if (mode !== 'voice') { ui.answer.focus({ preventScroll: true }); return; }
   if (!vr.active) ui.submit.focus({ preventScroll: true });
   await startMicrophone(epoch);

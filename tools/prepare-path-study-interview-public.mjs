@@ -19,6 +19,8 @@ export const LIVE_MODULES = Object.freeze(['../film-player.mjs', '../voice.mjs',
 export const BUNDLED = Object.freeze([`${STUDY}/app.mjs`, `${STUDY}/session.mjs`, `${STUDY}/account.mjs`, `${STUDY}/consent-mn.mjs`,
   'experiences/path-app/interview-shape.mjs', 'experiences/path-app/document.mjs', 'experiences/path-app/state.mjs', 'experiences/path-app/content.mjs',
   'experiences/synk-account/src/product-account.mjs', 'experiences/synk-account/src/platform-entry.mjs', 'experiences/synk-account/src/core.mjs']);
+/** 쪽이 부르는 면접관 그림. 묶지 않고 같은 폴더에 그대로 낸다. */
+export const STUDY_IMAGES = Object.freeze(['interviewers-720.webp', 'interviewers-1280.webp']);
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const slash = (p) => p.split(path.sep).join('/');
 
@@ -63,9 +65,10 @@ export async function prepareStudyInterviewPublic({ out, config, root = ROOT } =
   const { bytes, sources } = await bundleStudyInterview({ root });
   const css = await fs.readFile(path.join(root, STUDY, 'study.css')), html = await fs.readFile(path.join(root, STUDY, 'index.html'), 'utf8');
   const page = Buffer.from(studyInterviewHtml(html, { config: publicConfig, appHash: sha(bytes), cssHash: sha(css) }));
-  const files = new Map([['index.html', page], ['app.mjs', bytes], ['study.css', css]]);
+  const images = await Promise.all(STUDY_IMAGES.map(async (name) => [name, await fs.readFile(path.join(root, STUDY, name))]));
+  const files = new Map([['index.html', page], ['app.mjs', bytes], ['study.css', css], ...images]);
   const manifest = { schemaVersion: 1, generator: 'tools/prepare-path-study-interview-public.mjs', liveModules: LIVE_MODULES,
-    sources: Object.fromEntries([...sources, [`${STUDY}/index.html`, sha(html)], [`${STUDY}/study.css`, sha(css)]].sort()), files: Object.fromEntries([...files].map(([n, b]) => [n, { bytes: b.length, sha256: sha(b) }])) };
+    sources: Object.fromEntries([...sources, [`${STUDY}/index.html`, sha(html)], [`${STUDY}/study.css`, sha(css)], ...images.map(([name, b]) => [`${STUDY}/${name}`, sha(b)])].sort()), files: Object.fromEntries([...files].map(([n, b]) => [n, { bytes: b.length, sha256: sha(b) }])) };
   files.set('build-manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n'));
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.mkdir(target);
