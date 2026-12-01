@@ -104,6 +104,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       for (const row of store.all(K.cases)) {
         if (!open(row) || (row.assigneeId && eligible(row.assigneeId)) || (!row.assigneeId && !owner) || row.assigneeId === owner) continue;
         store.put(K.cases, row.id, { ...row, assigneeId: owner, revision: row.revision + 1, updatedAt: row.updatedAt });
+        if (owner && row.urgent) putAlert(owner, row.id, whyOf(row), now());
         moved.push(owner);
       }
     });
@@ -196,7 +197,8 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
   function studentView(row) {
     const body = bodyOf(row);
     const messages = body.messages.map(m => ({ id: m.id, from: m.from, text: m.from === 'staff' ? (m.textStudent || m.text) : m.text, at: m.at }));
-    const unread = body.messages.filter(m => m.from === 'staff' && (!body.studentReadAt || m.at > body.studentReadAt)).length;
+    const unread = body.messages.filter(m => m.from === 'staff' &&
+      (m.studentUnread ?? (!body.studentReadAt || m.at > body.studentReadAt))).length;
     const deleteAt = row.closedAt ? new Date(Date.parse(row.closedAt) + L.closedKeepDays * DAY).toISOString() : null;
     return { id: row.id, kind: row.kind, status: row.status, urgent: row.urgent === true && row.urgentWhy !== 'unchecked', created_at: row.createdAt, updated_at: row.updatedAt, closed_at: row.closedAt || null,
       answered_at: body.answeredAt || null, read_at: body.studentReadAt || null, wants: body.brief_student?.wants || null, unread,
@@ -327,6 +329,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     const row = store.transaction(() => {
       const current = studentCase(identity, id), body = bodyOf(current);
       body.studentReadAt = at;
+      for (const message of body.messages) if (message.from === 'staff') message.studentUnread = false;
       return save(touch({ ...current, updatedAt: current.updatedAt }, at), body, { allowOver: true });
     });
     return { ok: true, case: studentView(row) };
@@ -475,7 +478,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       // 한도에 닿아도 직원의 답 하나는 된다(마지막 글이 직원의 답이면 더는 쓰지 않는다).
       if (body.messages.length >= L.messages && body.messages.at(-1)?.from === 'staff') throw fail(409, 'CASE_FULL', '이 상담의 글 한도에 닿았어요. 끝내기만 할 수 있어요.');
       if (Buffer.byteLength(JSON.stringify(body)) > L.caseBytes && body.messages.at(-1)?.from === 'staff') throw fail(413, 'CASE_TOO_LARGE', '이 상담의 크기 한도에 닿았어요. 끝내기만 할 수 있어요.');
-      body.messages.push({ id: randomUUID(), from: 'staff', text: maskAsk(replyText), textStudent: studentText ? maskAsk(studentText) : null, at, requestId, authorId: me.user.id });
+      body.messages.push({ id: randomUUID(), from: 'staff', studentUnread: true, text: maskAsk(replyText), textStudent: studentText ? maskAsk(studentText) : null, at, requestId, authorId: me.user.id });
       body.answeredAt = at;
       return { ...current, status: 'answered' };
     });
@@ -486,6 +489,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     return mutate(actor, id, input, ({ current, body, who, at }) => {
       if (input.action === 'add') {
         if (!goodText(input.do, L.taskChars)) throw fail(400, 'CASE_BAD_TASK', '할 일은 200자 안으로 써 주세요.');
+        body.tasks = body.tasks.filter(item => !item.removed);
         if (body.tasks.length >= L.tasks) throw fail(409, 'CASE_BAD_TASK', '할 일은 30개까지 둘 수 있어요.');
         body.tasks.push({ id: randomUUID(), do: maskAsk(input.do), why: '', by: null, source: 'staff', done: false, note: '', doneAt: null, doneBy: null, removed: false, addedBy: who.user.id, addedAt: at });
         return current;
@@ -613,7 +617,14 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     // 판정이 붙은 일은 번역만 하는 일보다 앞에 넣는다(급함 알림이 번역 줄에 밀리지 않게).
     if (job.judge) { const i = translationQueue.findIndex(j => !j.judge); translationQueue.splice(i < 0 ? translationQueue.length : i, 0, { caseId, ...job }); }
     else translationQueue.push({ caseId, ...job });
-    if (!translating) translating = drainTranslations().finally(() => { translating = null; });
+    startTranslationWorker();
+  }
+  function startTranslationWorker() {
+    if (translating || stopped || !translationQueue.length) return;
+    translating = drainTranslations().finally(() => {
+      translating = null;
+      startTranslationWorker();
+    });
   }
   async function drainTranslations() {
     while (translationQueue.length && !stopped) {
@@ -688,7 +699,9 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     const atMs = nowMs();
     if (!force && state.livenessAt && atMs - Date.parse(state.livenessAt) < L.livenessEveryMs) return { skipped: 'not-due' };
     // 가장 오래 확인하지 않은 계정부터 묻는다(한 번에 다 못 물어도 다음 날 남은 계정이 앞에 온다).
-    const ids = [...new Set(store.all(K.cases).filter(row => !row.lastStudentCheckAt || Date.parse(row.lastStudentCheckAt) <= atMs - L.livenessStaleMs)
+    const beforeCheck = store.all(K.cases);
+    const recentAccounts = new Set(beforeCheck.filter(row => Date.parse(row.lastStudentCheckAt) > atMs - L.livenessStaleMs).map(row => row.synkUserId));
+    const ids = [...new Set(beforeCheck.filter(row => !recentAccounts.has(row.synkUserId))
       .sort((a, b) => (a.livenessAskedAt || a.lastStudentCheckAt || '').localeCompare(b.livenessAskedAt || b.lastStudentCheckAt || '')).map(row => row.synkUserId))]
       .slice(0, L.livenessBatch * L.livenessBatches);
     const finish = patch => store.put('settings', STATE, { ...(store.get('settings', STATE) || {}), livenessAt: new Date(atMs).toISOString(), ...patch });
@@ -720,6 +733,12 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       if (!plain(data?.results)) return failKeep(i + L.livenessBatch); // 꼴이 틀린 답을 주는 묶음은 다음 바퀴로 미루고 남은 계정부터 묻는다
       for (const id of batch) if (['present', 'leaving', 'gone'].includes(data.results[id])) results[id] = data.results[id];
     }
+    const askedAt = new Date(atMs).toISOString(), asked = new Set(ids);
+    const afterCheck = store.all(K.cases);
+    // 중앙은 계정 단위로 답한다. 어떤 상담이든 그사이 학생을 다시 확인했다면 늦은 탈퇴 응답을 버린다.
+    for (const row of afterCheck) {
+      if (row.lastStudentCheckAt >= askedAt && ['gone', 'leaving'].includes(results[row.synkUserId])) delete results[row.synkUserId];
+    }
     const gone = ids.filter(id => results[id] === 'gone');
     // 한 번에 gone이 3건 이상이거나 물은 계정의 20%를 넘으면 아무것도 바꾸지 않고 멈춘 뒤 관리자에게 알린다.
     // 한 번에 3건 이상, 또는 15명 넘게 물었을 때 20%를 넘으면 멈춘다(작은 규모에서 한두 명이 탈퇴해도 지운다).
@@ -731,16 +750,14 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     const at = new Date(nowMs()).toISOString();
     let leaving = 0, present = 0;
     // 묻는 사이에 학생이 앱을 열었으면(그 뒤의 확인 시각이 있으면) 늦게 온 답으로 숨기거나 지우지 않는다.
-    const askedAt = new Date(atMs).toISOString(), asked = new Set(ids);
-    for (const row of store.all(K.cases)) {
+    for (const row of afterCheck) {
       if (!asked.has(row.synkUserId)) continue;
       const answer = results[row.synkUserId];
       if (!answer) { store.put(K.cases, row.id, { ...row, livenessAskedAt: askedAt }); continue; }
       row.livenessAskedAt = askedAt;
-      const seenSince = Boolean(row.lastStudentCheckAt && row.lastStudentCheckAt > askedAt);
-      if (answer === 'gone') { if (!seenSince) erase(row, 'account-gone'); }
-      else if (answer === 'leaving') { if (!row.hidden && !seenSince) { store.put(K.cases, row.id, { ...row, hidden: true }); leaving++; } else store.put(K.cases, row.id, row); }
-      else if (answer === 'present') { store.put(K.cases, row.id, { ...row, hidden: false, lastStudentCheckAt: seenSince ? row.lastStudentCheckAt : at }); present++; }
+      if (answer === 'gone') erase(row, 'account-gone');
+      else if (answer === 'leaving') { if (!row.hidden) { store.put(K.cases, row.id, { ...row, hidden: true }); leaving++; } else store.put(K.cases, row.id, row); }
+      else if (answer === 'present') { store.put(K.cases, row.id, { ...row, hidden: false, lastStudentCheckAt: row.lastStudentCheckAt > at ? row.lastStudentCheckAt : at }); present++; }
     }
     finish({ livenessStatus: 'ok', livenessAsked: ids.length, livenessGone: gone.length });
     return { asked: ids.length, gone: gone.length, leaving, present };

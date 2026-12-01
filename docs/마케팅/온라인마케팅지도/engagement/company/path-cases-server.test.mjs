@@ -99,7 +99,8 @@ test('두 방향 토큰 거절: 고객 상담 토큰은 PATH 경로에서, PATH 
   assert.equal((await f.studentRequest('/api/path-student/cases', { token: suspended.token })).status, 401);
   // 고객 상담 경로는 Bearer를 받지 않는다(쿠키 세션만).
   const me = await fetch(f.base + '/api/customer/me', { headers: { Authorization: 'Bearer ' + s.token } });
-  assert.notEqual((await me.json().catch(() => ({}))).authenticated, true);
+  assert.equal(me.status, 200);
+  assert.equal((await me.json()).authenticated, false);
   // 스위치 이름을 다른 클라이언트와 같게 두면 설정이 서지 않는다.
   assert.throws(() => pathStudentIdentityConfig({ ...baseEnv, PATH_STUDENT_CLIENT_ID: CUSTOMER_CLIENT }));
 });
@@ -154,6 +155,7 @@ test('HTTP 왕복: 학생이 보내고 · 담당이 보고 · 오늘 할 일에�
   assert.equal(back.data.cases.length, 1);
   assert.equal(back.data.cases[0].id, id);
   assert.equal(back.data.cases[0].messages.at(-1).from, 'staff');
+  assert.equal(back.data.cases[0].messages.at(-1).text, '서류 목록을 보내 드릴게요.');
   const appModule = new URL('../../../../../experiences/path-app/ask-flow.mjs', import.meta.url);
   // The company image ships the shared shapes. A combined checkout also tests the app's real reader.
   if (existsSync(appModule)) {
@@ -187,4 +189,23 @@ test('화면 원천: 머리 문장 · 문의 접수 옆 자리 · PATH 권한일
   assert.match(source, /입학 · 비자 결과를 약속하지 않아요\. 학생과의 연락은 이 상담함에서만 해요/);
   assert.match(maker, /\['inquiries','문의 접수','desk'\],\['path-cases','PATH 상담함','desk'\]/);
   assert.match(maker, /row\[0\]==='path-cases'\?typeof pathCasesVisible==='function'&&pathCasesVisible\(\)/);
+});
+
+
+test('접수를 꺼 둔 회사는 학생 로그인 설정을 일부만 입력해도 기존 작업실을 연다', async t => {
+  const env = { ...baseEnv, PATH_CASES_ENABLED: 'false', SYNK_ID_CUSTOMER_ACCOUNT_API_URL: '' };
+  assert.equal(pathStudentIdentityConfig(env), null);
+  assert.equal(pathStudentIdentityConfig({ ...baseEnv, PATH_CASES_ENABLED: 'false', PATH_STUDENT_CLIENT_ID: CUSTOMER_CLIENT }), null);
+  const f = await fixture(t, { env });
+  assert.equal((await f.staff('/api/company-work/mine')).status, 200);
+  const status = await f.studentRequest('/api/path-student/status');
+  assert.deepEqual([status.status, status.data.open], [200, false]);
+});
+
+test('상태 API는 접수 설정을 켜도 학생 로그인이 구성되지 않았으면 닫힘을 알린다', async t => {
+  const f = await fixture(t, { env: { PATH_STUDENT_CLIENT_ID: '' } });
+  const status = await f.studentRequest('/api/path-student/status');
+  assert.deepEqual([status.status, status.data.open], [200, false]);
+  const denied = await f.studentRequest('/api/path-student/cases', { token: f.student().token });
+  assert.deepEqual([denied.status, denied.data.error.code], [503, 'PATH_STUDENT_NOT_CONFIGURED']);
 });
