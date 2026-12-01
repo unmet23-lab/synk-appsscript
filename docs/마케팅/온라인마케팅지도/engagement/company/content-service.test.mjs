@@ -168,6 +168,32 @@ test('local search uses only visible saved references and connected API posts, p
   assert.equal((await f.call('/api/content-search',{query:'x'.repeat(201)})).status,400);
 });
 
+test('local search keeps the latest usable observation and the original order on ties',async t=>{
+  const f=await fixture(t),store=f.app.store;
+  store.setSecret('channel:alice',{accessToken:'fixture'});
+  const observedAt='2026-09-26T06:00:00Z';
+  for(const id of ['tie','hype','none']){
+    store.put('posts',id,{id,channelId:'alice',title:'fixture '+id,url:'https://example.test/'+id,publishedAt:observedAt,source:'api:instagram'});
+  }
+  function observation(kind,id,postId,views,extra={}){
+    store.put(kind,id,{id,postId,source:'api:instagram',checkedAt:observedAt,views,...extra});
+  }
+  observation('hypeObservations','h-first','tie',1);
+  observation('snapshots','s-z','tie',9);
+  observation('snapshots','s-a','tie',2);
+  observation('snapshots','s-z','tie',0);
+  observation('snapshots','expired','tie',3,{checkedAt:at,expiresAt:'2026-09-27T15:00:00+09:00'});
+  observation('hypeObservations','invalid-expiry','tie',4,{checkedAt:at,expiresAt:'invalid'});
+  observation('snapshots','manual','tie',5,{checkedAt:at,source:'manual'});
+  observation('snapshots','older','hype',6);
+  observation('hypeObservations','date-fallback','hype',7,{checkedAt:null,date:at,expiresAt:'2026-09-27T09:00:01+03:00'});
+  const response=await f.call('/api/content-search',{query:'fixture',localOnly:true});
+  assert.equal(response.status,200);
+  assert.deepEqual(response.data.results.map(r=>[r.postId,r.metrics.views,r.checkedAt]),[
+    ['tie',0,observedAt],['hype',7,null],['none',null,null],
+  ]);
+});
+
 test('Exa is opt in, uses a fixed endpoint and query only, validates URLs/dates, protects keys and limits calls',async t=>{
   const calls=[];const f=await fixture(t,async(url,options)=>{calls.push({url,options});return new Response(JSON.stringify({results:[{title:'후보',url:'https://instagram.com/reel/candidate/?tracking=yes',publishedDate:'2026-09-25T00:00:00Z',author:'public',highlights:['형식 관찰']},{title:'악성',url:'https://evil.example/reel/abc/'},{title:'오래됨',url:'https://www.instagram.com/reel/old/',publishedDate:'2025-01-01'},{title:'미래',url:'https://www.instagram.com/reel/future/',publishedDate:'2027-01-01'}]}),{status:200,headers:{'Content-Type':'application/json'}});});
   assert.equal((await f.call('/api/content-search-settings',{apiKey:'fixture-secret-key'},'alice')).status,403);

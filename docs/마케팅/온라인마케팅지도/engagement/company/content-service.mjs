@@ -22,6 +22,24 @@ function safeUrl(value){try{const u=new URL(value);return u.protocol==='https:'&
 function metrics(input={}){object(input);return Object.fromEntries(fields.map(key=>{const value=input[key];if(value!=null&&(!Number.isSafeInteger(value)||value<0))throw fail('반응 수는 0 이상의 정수로 입력해 주세요.');return[key,value??null];}));}
 const recent=(value,since,until)=>Number.isFinite(Date.parse(value))&&Date.parse(value)>=since&&Date.parse(value)<=until;
 
+function latestSearchObservations(store,postIds,until){
+  const latest=new Map();
+  if(!postIds.length)return latest;
+  const select=store.db.prepare(`SELECT body FROM documents WHERE kind=?
+    AND json_extract(body,'$.postId') IN (SELECT value FROM json_each(?)) ORDER BY rowid`);
+  const ids=JSON.stringify(postIds);
+  // On equal dates the first snapshot wins, followed by the first hype observation.
+  for(const kind of ['snapshots','hypeObservations']){
+    for(const {body} of select.iterate(kind,ids)){
+      const row=JSON.parse(body);
+      if(!row.source?.startsWith('api:')||(row.expiresAt&&!(Date.parse(row.expiresAt)>until)))continue;
+      const previous=latest.get(row.postId);
+      if(!previous||(row.checkedAt||row.date||'').localeCompare(previous.checkedAt||previous.date||'')>0)latest.set(row.postId,row);
+    }
+  }
+  return latest;
+}
+
 export function createContentService({store,clock=()=>new Date().toISOString(),fetchImpl=globalThis.fetch,isConnected=()=>false}){
   const searchCalls=new Map();
   const benchmarks=createBenchmarkService({store,clock,seriesIds:getContentCatalog().series.map(series=>series.id)});
@@ -103,12 +121,15 @@ export function createContentService({store,clock=()=>new Date().toISOString(),f
     const tokens=query.toLocaleLowerCase().split(/\s+/).filter(Boolean),matches=(...parts)=>tokens.every(token=>parts.join(' ').toLocaleLowerCase().includes(token));
     const results=store.all('contentReferences').filter(row=>canRead(user,row)&&matches(row.title,row.creator,row.formatNotes)&&(!row.publishedAt||recent(row.publishedAt,since,until))).map(row=>({...ownerName(row),referenceId:row.id,source:'saved-reference',dateStatus:row.publishedAt?'user-submitted':'unknown'}));
     const channels=new Map(store.all('channels').filter(c=>c.active!==false&&canReadChannelRecord(user,c)&&isConnected(c)).map(c=>[c.id,c]));
-    const observations=[...store.all('snapshots'),...store.all('hypeObservations')].filter(row=>row.source?.startsWith('api:')&&(!row.expiresAt||Date.parse(row.expiresAt)>until));
+    const matchedPosts=[];
     for(const post of store.all('posts')){
       const channel=channels.get(post.channelId);if(!channel||!post.source?.startsWith('api:')||post.expiresAt&&Date.parse(post.expiresAt)<=until||!recent(post.publishedAt,since,until)||!matches(post.title,channel.displayName))continue;
       const url=safeUrl(post.url);if(!url)continue;
-      const rows=observations.filter(row=>row.postId===post.id).sort((a,b)=>(b.checkedAt||b.date||'').localeCompare(a.checkedAt||a.date||''));
-      const observed=rows[0];
+      matchedPosts.push({post,channel,url});
+    }
+    const observations=latestSearchObservations(store,matchedPosts.map(({post})=>post.id),until);
+    for(const {post,channel,url} of matchedPosts){
+      const observed=observations.get(post.id);
       results.push({id:'post:'+post.id,postId:post.id,channelId:channel.id,title:post.title||'수집한 게시물',url,creator:channel.displayName,publishedAt:post.publishedAt,checkedAt:observed?.checkedAt||null,metrics:metrics(Object.fromEntries(fields.map(key=>[key,observed?.[key]??null]))),source:'company-post',evidenceStatus:'collected',dateStatus:'collected',formatNotes:'담당 채널에서 모은 게시물이에요. 반응 수는 마지막으로 모은 때의 누적이에요.'});
     }
     return results.sort((a,b)=>(b.publishedAt||'').localeCompare(a.publishedAt||'')).slice(0,40);
