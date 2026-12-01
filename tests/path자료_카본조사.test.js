@@ -86,3 +86,52 @@ test('딥리서치 모델 · 수준 기본값 — Neon, 사고 수준은 건드�
     for (const [k, v] of [['SYNK_PATH_GEMINI_LEVEL', 앞.수준], ['SYNK_PATH_GEMINI_MODEL', 앞.모델]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
 });
+
+test('보내기 --갈래 전부 — 갈래마다 연구 시작까지 띄우고, 앞 갈래를 보낸 때부터 --사이 분 뒤에 다음 갈래를 보낸다(12-01)', { skip: !설정있음 && '카본조사.js에 갈래 설정이 아직 없다' }, async () => {
+  const 뿌리 = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'path-carbon-all-'));
+  const 앞뿌리 = process.env.SYNK_PATH_REFRESH_ROOT;
+  process.env.SYNK_PATH_REFRESH_ROOT = 뿌리;
+  const 목록 = path.join(뿌리, '카본조사_보낸목록.jsonl');
+  const 줄 = (회차, 상태) => fs.appendFileSync(목록, JSON.stringify({ 날짜: '2026-12-02', 회차, 상태 }) + '\n');
+  줄('일자리-05', '보냄'); // 앞 실행이 이미 보낸 갈래
+  let 때 = Date.parse('2026-12-02T04:30:00+09:00');
+  const 쉰 = [];
+  const 부름 = [];
+  const 가짜 = {
+    기본설정: {},
+    보낸목록읽기: 카 ? 카.보낸목록읽기 : null,
+    main: async (argv) => {
+      const 명령 = argv[0];
+      const 키 = argv[argv.indexOf('--회차') + 1];
+      부름.push(`${명령} ${키} ${시(때).slice(11, 16)}`);
+      때 += 60_000;
+      if (명령 === '읽기') { 줄(키, '보냄'); return 4; }
+      if (키 === '대학-05') { 줄(키, '계획기다림'); return 0; }
+      if (키 === '비자-05') { 줄(키, 'Gemini오류'); return 1; }
+      if (키 === '일자리-05') return 0; // 이미 보냄 — 건너뜀
+      return 5; // 소식: 차례 바쁨
+    },
+  };
+  const 로그 = [];
+  const 앞log = console.log;
+  console.log = (s) => 로그.push(String(s));
+  let 코드;
+  try {
+    코드 = await 감.main(['보내기', '--갈래', '전부', '--회차', '05', '--날짜', '2026-12-02', '--사이', '30'], { 카본: 가짜, 지금: () => 때, 쉬기: async (ms) => { 쉰.push(ms / 60_000); 때 += ms; } });
+  } finally {
+    console.log = 앞log;
+    if (앞뿌리 === undefined) delete process.env.SYNK_PATH_REFRESH_ROOT; else process.env.SYNK_PATH_REFRESH_ROOT = 앞뿌리;
+    fs.rmSync(뿌리, { recursive: true, force: true });
+  }
+  assert.deepEqual(부름, ['보내기 대학-05 04:30', '읽기 대학-05 04:35', '보내기 비자-05 05:00', '보내기 일자리-05 05:30', '보내기 소식-05 05:31']);
+  assert.deepEqual(쉰, [4, 24, 29], '계획 읽기 4분 · 대학을 보낸 때부터 30분 · 비자를 보낸 때부터 30분 · 이미 보낸 일자리 뒤에는 쉬지 않음');
+  assert.equal(코드, 3, '한 갈래라도 0이 아니면 3');
+  const 끝 = JSON.parse(로그[로그.length - 1]);
+  assert.deepEqual(끝.갈래, [
+    { 갈래: '대학', 코드: 0, 상태: '보냄' },
+    { 갈래: '비자', 코드: 1, 상태: 'Gemini오류' },
+    { 갈래: '일자리', 코드: 0, 상태: '보냄', 이미: '보냄' },
+    { 갈래: '소식', 코드: 5, 상태: null },
+  ]);
+  assert.equal(await 감.main(['보내기', '--갈래', '전부', '--회차', '05', '--사이', '-1'], { 카본: 가짜 }), 2);
+});
