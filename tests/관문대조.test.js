@@ -188,3 +188,28 @@ test('새 방향 절 — 새 편이 없으면 기준과 「아직 나온 편 없
   assert.match(절, /synkbrief: 앞 판 없음/);
   assert.match(절, /아직 나온 편 없음/);
 });
+
+test('보관 장부 — 지난 스캔 보관 파일의 번호도 읽고, 같은 번호가 현재 장부에 있으면 현재 장부가 우선한다', t => {
+  const { root } = tempMarketing(t);
+  fs.mkdirSync(path.join(root, '기획장부', '보관'), { recursive: true });
+  fs.writeFileSync(path.join(root, '기획장부', '보관', 'LAB_지난스캔.md'), [
+    '| 번호 | 기획 | 갈래 | 상태 |', '|---|---|---|---|',
+    '| M1 | 옛 줄 | 오마주 | **완성(관문 못 넘음 — 재미 3)** |',
+    '| M9 | 보관 전용 편 | 오마주 | **완성(관문 못 넘음 — 볼 이유 2)** |',
+  ].join('\n'));
+  fs.mkdirSync(path.join(root, 'LAB_보관편_mn_20261030', '게시'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'LAB_보관편_mn_20261030', '기획.md'), '기획 · LAB · @synk.mn · M9 · 2026-10-30\n');
+  const index = 편.buildIndex(root);
+  const rows = 관문.표({
+    judgments: [
+      j('instagram:a', 'LAB_넘음_mn_20261101', 'lab-instagram', '72h', 1.2, 6),
+      j('instagram:z', 'LAB_보관편_mn_20261030', 'lab-instagram', '72h', 4.5, 8),
+    ],
+    index,
+    now: NOW,
+  });
+  const by = Object.fromEntries(rows.map(r => [r.folder, r]));
+  assert.equal(by.LAB_보관편_mn_20261030.결과, '못 넘음');
+  assert.deepEqual(by.LAB_보관편_mn_20261030.자리, ['볼 이유']);
+  assert.equal(by.LAB_넘음_mn_20261101.결과, '넘음', '보관 뒤에 붙는 현재 장부의 최신 완성 판정이 우선한다');
+});

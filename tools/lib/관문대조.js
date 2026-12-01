@@ -118,7 +118,11 @@ function 표({ judgments = [], index = null, now = Date.now(), 날 = 30 } = {}) 
   const marketingRoot = path.dirname(first.dir);
   const ledgerDir = path.join(marketingRoot, '기획장부');
   const ledgers = {};
-  for (const [brand, file] of Object.entries(브랜드장부)) ledgers[brand] = 읽기(path.join(ledgerDir, file));
+  for (const [brand, file] of Object.entries(브랜드장부)) {
+    const archive = 읽기(path.join(ledgerDir, '보관', `${brand}_지난스캔.md`));
+    const active = 읽기(path.join(ledgerDir, file));
+    ledgers[brand] = [archive, active].filter(Boolean).join('\n') || null;
+  }
   const lineOf = 계정줄들(marketingRoot);
   const cut = now - 날 * 86_400_000;
   const byPost = new Map();

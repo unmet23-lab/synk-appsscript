@@ -204,7 +204,7 @@ test('인자읽기: 기준을 바꾼 실행은 --대상과 함께만 — 다른 
   assert.equal(인자읽기(['설치', '--실행']).명령, '설치');
 });
 
-test('설치계획: 운영 사본의 코드를 30분마다 창 없이 돌린다', (t) => {
+test('설치계획: 운영 사본의 코드를 3시간마다 창 없이 돌린다', (t) => {
   const 폴더 = fs.mkdtempSync(path.join(require('node:os').tmpdir(), '버려진-'));
   t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
   fs.mkdirSync(path.join(폴더, '.git'));
@@ -213,7 +213,7 @@ test('설치계획: 운영 사본의 코드를 30분마다 창 없이 돌린다'
   assert.equal(m.운영, 'C:\\ops\\SYNK-appsscript');
   assert.match(m.인자, /-X utf8 -B "C:\\ops\\SYNK-appsscript\\tools\\숨김실행\.py" --한도 1200 "C:\\ops\\SYNK-appsscript\\tools\\버려진화면스크립트\.js" --실행/);
   assert.ok(m.ps.includes(`-TaskName '${예약이름}'`));
-  assert.match(m.ps, /-Minutes 30\)/);
+  assert.match(m.ps, /-Hours 3\)/);
   assert.match(m.ps, /-MultipleInstances IgnoreNew/);
   assert.match(m.ps, /-ExecutionTimeLimit \(New-TimeSpan -Minutes 25\)/);
   assert.match(m.ps, /-Execute 'C:\\py\\pythonw\.exe'/);
@@ -221,5 +221,5 @@ test('설치계획: 운영 사본의 코드를 30분마다 창 없이 돌린다'
 
 test('관문 표에 예약이 적혀 있다', () => {
   const 글 = fs.readFileSync(path.join(__dirname, '..', 'docs', '_ops', '관문_자동화.md'), 'utf8');
-  assert.ok(글.includes(`| ${예약이름} | 30분 |`));
+  assert.ok(글.includes(`| ${예약이름} | 3시간(12-02, 옛 30분) |`));
 });

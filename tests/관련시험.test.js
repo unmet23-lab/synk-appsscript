@@ -66,6 +66,7 @@ test('고르기 — 바꾼 시험 · 시험 글의 경로·이름 · 기록 전�
   assert.deepEqual(고름(['tests/무관.test.js']).시험, ['tests/무관.test.js']);
   assert.equal(고름(['tests/무관.test.js']).까닭['tests/무관.test.js'], '바꾼 시험');
   assert.deepEqual(고름(['README.md']).시험, [], 'README.md 같은 흔한 이름은 글로 고르지 않는다');
+  assert.deepEqual(고름(['tools/x/paused.json', 'tools/y/목록.json']).시험, [], 'paused.json · 목록.json 같은 공용 데이터 파일 이름은 단독 이름으로 고르지 않는다');
   assert.deepEqual(고름(['tests/도움.js']).시험, [], 'CI 무늬(tests/*.test.js) 밖 파일은 시험이 아니다');
   const 기록 = 고름(['docs/_ops/트랙.md', 'docs/현장노트/윈도우_셸.md']);
   assert.equal(기록.기록전용, true);

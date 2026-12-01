@@ -54,7 +54,8 @@ const 지도파일이름 = 'test-read-map.json';
 const 받기간격ms = 6 * 3600e3;
 const 받기쉼ms = 30 * 60e3; // 받기에 실패하면(아직 artifact가 없거나 gh가 안 되면) 이만큼은 다시 묻지 않는다
 const 흔한이름 = new Set(['index.html', 'index.js', 'index.mjs', 'index.cjs', 'README.md', 'package.json', 'package-lock.json', 'main.js', 'app.js',
-  'style.css', 'styles.css', 'config.json', 'server.mjs', '기획.md', '준비.json', '게시결과.json', '성과.json', 'manifest.json', '.gitignore']);
+  'style.css', 'styles.css', 'config.json', 'server.mjs', '기획.md', '준비.json', '게시결과.json', '성과.json', 'manifest.json', '.gitignore',
+  'paused.json', '목록.json', '상태.json', '결과.json', '기록.jsonl', '설계.md', 'settings.json', 'docs.json', 'policy.json', 'cases.json']);
 
 const 상대 = (full, root) => {
   const rel = path.relative(root, full);

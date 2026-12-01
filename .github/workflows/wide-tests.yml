@@ -5,13 +5,20 @@ name: wide-tests
 # 기준선 파일이 없으면 이번 실패를 기준선 후보로 올리기만 한다(그 후보로 기준선을 적는다).
 on:
   push:
-    # syntax-check.yml과 같은 기록 전용 경로는 띄우지 않는다.
+    # 기록·운영 문서·기획 장부만 바뀐 push에서는 넓은 시험을 띄우지 않는다(매일 03:30 KST 예약은 유지, 12-02 워크플로우 압축).
     paths-ignore:
-      - 'docs/_ops/트랙.md'
-      - 'docs/_ops/결정.md'
-      - 'docs/_ops/보관/**'
-      - 'docs/_ops/*.jsonl'
+      - 'docs/_ops/**'
       - 'docs/현장노트/**'
+      - 'docs/현장카드/**'
+      - 'docs/마케팅/기획장부/**'
+      - 'docs/참고카드/**'
+      - 'docs/지원사업/**'
+      - 'docs/오리진/**'
+      - 'docs/AI_계정과_크레딧.md'
+      - 'docs/AI_운영원칙.md'
+      - 'docs/문서_지도.md'
+      - 'tools/argon-schedules/README.md'
+      - 'tools/argon-schedules/configuration/paused.json'
   schedule:
     - cron: '30 18 * * *' # 매일 03:30 KST — push가 안 건드린 바뀜(남의 저장소 계약 등)도 하루 한 번은 본다
   workflow_dispatch:

@@ -266,7 +266,7 @@ function 설치계획({ 뿌리 = 뿌리폴더, 파이썬 = path.join(process.env
     ps: [
       '$ErrorActionPreference = "Stop"',
       `$a = New-ScheduledTaskAction -Execute ${따옴(파이썬)} -Argument ${따옴(인자)} -WorkingDirectory ${따옴(운영)}`,
-      '$t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 30)',
+      '$t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Hours 3)',
       '$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 25) -MultipleInstances IgnoreNew -Priority 5',
       `Register-ScheduledTask -TaskName ${따옴(예약이름)} -Action $a -Trigger $t -Settings $s -Description ${따옴('3시간 넘게 CPU를 쓰는 Playwright 헤드리스 브라우저 트리를 끈다(AI 없음). tools/버려진화면스크립트.js')} -Force | Out-Null`,
       `(Get-ScheduledTask -TaskName ${따옴(예약이름)}).State`,
