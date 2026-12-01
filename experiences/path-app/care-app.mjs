@@ -24,12 +24,13 @@ export function createCareController(d) {
   // readWeek: 마지막으로 잘 읽었을 때 기기가 센 서울 주. 다시 읽을지는 중앙의 week가 아니라 이것과 견준다(기기 시계가 어긋나도 한 번만 다시 읽는다, 검수 F1).
   // lastOpen: 마지막으로 열렸던 반과 그 안부. 안 열린 반을 본 뒤 오늘로 가도 입구를 남기고, 들어오면 그 반으로 돌아간다(검수 F2).
   // retryAt: 읽기 실패 뒤 다시 읽어도 되는 때(ms). 그 전에는 sync가 다시 부르지 않는다(검수 F3).
-  let readWeek = null, lastOpen = null, retryAt = 0;
+  // findSkip: 입구가 든 반이 닫혀 다른 열린 반을 찾다 일시 오류로 멈췄을 때 뺄 반. 정한 시간 뒤 sync가 다시 찾는다(검수 A1).
+  let readWeek = null, lastOpen = null, retryAt = 0, findSkip = null;
   const RETRY_MS = 60000;
 
   const me = () => { const s = d.session.status(); return s.signedIn && s.accountId ? s.accountId : null; };
   const thisWeek = () => weekStart(seoulDay(new Date(d.now())));
-  const reset = () => { seq++; phase = 'idle'; classes = []; classId = null; care = null; ui = freshUi(); lastBody = null; hidden = false; opened = false; readWeek = null; lastOpen = null; retryAt = 0; };
+  const reset = () => { seq++; phase = 'idle'; classes = []; classId = null; care = null; ui = freshUi(); lastBody = null; hidden = false; opened = false; readWeek = null; lastOpen = null; retryAt = 0; findSkip = null; };
   /** 쪽을 열어 둘 수 있는가: 한 번이라도 안부가 열린 반을 읽었고 숨기지 않았다. 반을 바꾸는 동안에도 열어 둔다. */
   const isOpen = () => opened && !hidden;
   const ready = () => phase === 'ready' && !!care;
@@ -51,30 +52,38 @@ export function createCareController(d) {
   /** 고른 반을 바꾸지 않고 입구가 들 반을 찾는다. 다른 요청이 시작됐으면 그만둔다. */
   async function findOpen(skip) {
     const t = { seq, owner: me() };
+    findSkip = null;
     try {
       for (const c of classes) {
         if (c.id === skip) continue;
         const next = await readClass(t, c.id);
-        if (next === 'stale') return;
+        // 다른 요청이 끼어들어 끊겼고 그사이 입구가 생기지 않았으면 다음에 다시 찾는다(검수 A1, -r2).
+        if (next === 'stale') { if (!lastOpen) findSkip = skip; return; }
         if (next === 'closed') continue;
         lastOpen = { classId: c.id, care: next }; d.render(false); return;
       }
-    } catch (err) { if (still(t) && careErrorKind(err) === 'hide') { hide(); d.render(false); } }
+    } catch (err) {
+      if (!still(t)) { if (!lastOpen) findSkip = skip; return; }
+      if (careErrorKind(err) === 'hide') { hide(); d.render(false); return; }
+      findSkip = skip; retryAt = d.now() + RETRY_MS;
+    }
   }
   /**
    * 안 열린 반이나 읽기 실패에 머문 채 주가 바뀌었다: 고른 반은 그대로 두고 입구가 든 반만 다시 읽는다(검수 FA2).
    * 실패하면 정한 시간 뒤 sync가 다시 부르도록 readWeek를 되돌린다.
    */
   async function refreshLast() {
-    const t = { seq, owner: me() }, id = lastOpen.classId, before = readWeek;
+    const t = { seq, owner: me() }, id = lastOpen.classId, before = readWeek, was = lastOpen;
     readWeek = thisWeek();
+    // 끊겼을 때 그사이 새로 읽은 안부(accept)가 없으면 readWeek를 되돌려 다음에 다시 읽게 한다(검수 A3).
+    const undo = () => { if (lastOpen === was) readWeek = before; };
     try {
       const next = await readClass(t, id);
-      if (next === 'stale') return;
+      if (next === 'stale') { undo(); return; }
       if (next === 'closed') { lastOpen = null; await findOpen(id); d.render(false); return; }
       lastOpen = { classId: id, care: next }; d.render(false);
     } catch (err) {
-      if (!still(t)) return;
+      if (!still(t)) { undo(); return; }
       if (careErrorKind(err) === 'hide') { hide(); d.render(false); return; }
       readWeek = before; retryAt = d.now() + RETRY_MS;
     }
@@ -332,10 +341,12 @@ export function createCareController(d) {
     if (!now || !d.eligible()) { if (phase !== 'idle') reset(); return; }
     if (hidden) return;
     if (phase === 'idle') { void load(); return; }
-    // 읽기 실패 뒤에는 정한 시간이 지나야 다시 읽는다(그릴 때마다 두드리지 않는다).
-    if (phase === 'error' && !care && d.now() >= retryAt) { phase = 'loading'; void load(); return; }
-    if (!weekChanged() || d.now() < retryAt) return;
-    if (ready()) { readWeek = thisWeek(); void load(); } else if (phase !== 'loading') void refreshLast();
+    // 실패 뒤에는 정한 시간이 지나야 다시 읽는다(그릴 때마다 두드리지 않는다).
+    if (d.now() < retryAt || phase === 'loading') return;
+    // 주가 바뀌었으면 먼저 입구를 새 주로 맞춘다. 읽기 실패 화면에 머물러 있어도 입구가 든 반을 읽는다(검수 A2).
+    if (weekChanged()) { if (ready()) { readWeek = thisWeek(); void load(); } else void refreshLast(); return; }
+    if (phase === 'error' && !care) { phase = 'loading'; void load(); return; }
+    if (findSkip !== null && !lastOpen && isOpen()) void findOpen(findSkip);
   }
 
   return {

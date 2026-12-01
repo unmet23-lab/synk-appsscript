@@ -517,3 +517,40 @@ test('안 열린 반을 본 채 주가 바뀌면 입구가 든 반을 다시 읽
   h.ctl.actions.careOpen(); await tick();
   assert.ok(h.ctl.page().includes('<option value="c1" selected>'));
 });
+
+/* ── 카본 검수(path-care-screen-20261202)에서 고친 것 ── */
+
+test('다른 열린 반을 찾다 일시 오류가 나면 잠시 뒤 다시 찾는다(A1)', async () => {
+  const h = careHarness({ central: closingCentral(care({ answer: sent })) });
+  h.ctl.sync(); await tick(); h.ctl.actions.careOpen(); await tick();
+  h.ctl.actions.careEdit(); h.pick('study', 'mid');
+  h.central.closed.add('c1'); h.central.state.answer = null;
+  const real = h.central.classroom; let busy = true;
+  h.central.classroom = async (method, route, opts = {}) => {
+    if (busy && route === 'care' && opts.classId === 'c2') { busy = false; throw Object.assign(new Error('x'), { code: 'BUSY', status: 503 }); }
+    return real(method, route, opts);
+  };
+  h.ctl.actions.careSend(); await tick();
+  h.page = 'today';
+  assert.equal(h.ctl.cardHtml(), '', '찾지 못하는 동안 옛 안부를 두지 않는다');
+  h.ctl.sync(); await tick();
+  assert.equal(h.ctl.cardHtml(), '', '곧바로 두드리지 않는다');
+  h.nowMs += 61000;
+  h.ctl.sync(); await tick();
+  assert.ok(strip(h.ctl.cardHtml()).includes('이번 주 안부를 보내 주세요'), '잠시 뒤 열린 반을 찾아 입구를 잇는다');
+});
+
+test('읽기 실패 화면에 머문 채 주가 바뀌어도 입구가 든 반을 다시 읽는다(A2)', async () => {
+  const h = careHarness({ central: closingCentral(care({ answer: sent })) });
+  h.ctl.sync(); await tick(); h.ctl.actions.careOpen(); await tick();
+  h.central.fail['GET care'] = { code: 'BUSY', status: 503, once: true };
+  h.ctl.change({ dataset: { action: 'careClass' }, value: 'c2', id: 'cr-class' }); await tick();
+  assert.ok(h.ctl.page().includes('id="cr-reload"'));
+  h.page = 'today';
+  h.nowMs = new Date('2026-12-08T09:00:00+09:00').getTime();
+  h.central.state.week = '2026-12-07'; h.central.state.answer = null;
+  h.ctl.sync(); await tick();
+  assert.ok(strip(h.ctl.cardHtml()).includes('이번 주 안부를 보내 주세요'), '입구가 새 주로 바뀐다');
+  h.ctl.sync(); await tick();
+  assert.ok(h.ctl.page().includes('<option value="c2" selected>') && !h.ctl.page().includes('id="cr-reload"'), '그다음 고른 반도 다시 읽는다');
+});
