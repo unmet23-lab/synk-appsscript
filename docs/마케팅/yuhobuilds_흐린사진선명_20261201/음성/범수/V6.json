@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "값이나 이름은 원래 사진과 꼭 견줘 보세요.",
+ "dur": 2.405,
+ "words": [
+  {
+   "text": "값이나",
+   "start": 0.05,
+   "end": 0.342
+  },
+  {
+   "text": "이름은",
+   "start": 0.4,
+   "end": 0.648
+  },
+  {
+   "text": "원래",
+   "start": 0.692,
+   "end": 0.881
+  },
+  {
+   "text": "사진과",
+   "start": 1.202,
+   "end": 1.537
+  },
+  {
+   "text": "꼭",
+   "start": 1.581,
+   "end": 1.682
+  },
+  {
+   "text": "견줘",
+   "start": 1.726,
+   "end": 1.959
+  },
+  {
+   "text": "보세요.",
+   "start": 2.004,
+   "end": 2.405
+  }
+ ],
+ "source": {
+  "key": "36779ce0b35adf49bcab04ff3ee7cf27",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2911,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 165
+ }
+}

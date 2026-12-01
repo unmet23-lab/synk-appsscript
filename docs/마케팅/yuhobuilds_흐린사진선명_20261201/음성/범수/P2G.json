@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "글자 있는 사진 맡기는 법까지, 게시글에 적어 뒀어요.",
+ "dur": 2.69,
+ "words": [
+  {
+   "text": "글자",
+   "start": 0.06,
+   "end": 0.29
+  },
+  {
+   "text": "있는",
+   "start": 0.329,
+   "end": 0.468
+  },
+  {
+   "text": "사진",
+   "start": 0.52,
+   "end": 0.647
+  },
+  {
+   "text": "맡기는",
+   "start": 0.686,
+   "end": 0.954
+  },
+  {
+   "text": "법까지,",
+   "start": 0.992,
+   "end": 1.286
+  },
+  {
+   "text": "게시글에",
+   "start": 1.719,
+   "end": 2.039
+  },
+  {
+   "text": "적어",
+   "start": 2.077,
+   "end": 2.23
+  },
+  {
+   "text": "뒀어요.",
+   "start": 2.268,
+   "end": 2.69
+  }
+ ],
+ "source": {
+  "key": "b7488e678df673ca6c3be57932ce78bc",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2911,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 138
+ }
+}

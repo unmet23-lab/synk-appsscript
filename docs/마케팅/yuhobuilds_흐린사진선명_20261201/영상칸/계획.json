@@ -1,0 +1,57 @@
+{
+  "_예산": 360,
+  "o1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_open",
+    "key": "its two bead eyes squeeze into short curved stitched lines, squinting"
+  },
+  "o1b": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_open",
+    "key": "it squints hard at the blurry card, its bead eyes pressed into short stitched lines"
+  },
+  "m1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_rev",
+    "key": "its two bead eyes pop wide and round at once"
+  },
+  "m1b": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_rev",
+    "key": "its bead eyes grow big and round in one jolt"
+  },
+  "e1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_end",
+    "key": "it gives two small happy bounces"
+  },
+  "e1b": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_end",
+    "key": "it bounces twice, happy and proud"
+  }
+}

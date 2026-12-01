@@ -1,0 +1,29 @@
+{
+  "id": "01-yuhobuilds-instagram",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 영상은 최종.mp4(자료 안내 말 「글자 있는 사진 맡기는 법까지, 댓글에 선명 남기시면 보내 드려요」). 키워드 DM 「선명」은 PDF 주소와 항목 주소를 보낸다. 등록은 게시 뒤다.",
+  "platform": "instagram",
+  "account": "@yuhobuilds",
+  "format": "reels",
+  "caption": "흐린 사진을 AI로 4배 키웠더니, 김밥 값이 올랐어요 👇\n\n설치도 로그인도 없는 무료 웹 도구 Kandinsky ImageSR 2.0을 허깅페이스에서 써 봤어요.\n사진을 올리고 「Upscale ×4」만 누르면 몇 초 만에 가로세로 네 배 큰 사진이 나와요. 가운데 막대를 끌면 전후를 견줄 수 있어요.\n\n다만 흐린 글자는 AI가 그럴듯하게 지어내요. 가로 135픽셀로 줄인 분식집 사진에서 메뉴판의 김밥 3,500이 3,900으로 나왔고, 떡볶이 · 김밥 · 어묵 글자는 알아볼 수 없게 뭉개졌어요. 값이나 이름은 원래 사진과 꼭 견줘 보세요.\n\n먼저 알아 둘 것\n· 2026년 12월 1일, AI로 그린 사진 두 장(분식집 · 강아지)을 줄여 가며 열다섯 번 돌려 본 결과예요\n· 같은 사진을 가로 181픽셀로 넣으니 값은 맞았고, 271픽셀로 넣으니 글자까지 맞았어요\n· 로그인 없이도 돌았어요(누르고 4.1초). 다만 하루 몫이 있어 여러 번 쓰면 막힐 수 있어요\n· 결과는 Examples 아래에 생기는 작은 결과 그림을 오른쪽 클릭해 저장해요(PC 크롬에서 확인)\n· 얼굴 · 개인정보가 든 사진은 올리지 마세요. 올린 사진은 서버에 잠시 남아요\n· 영상 속 분식집 사진과 몽글이는 AI로 만들었어요\n\n댓글에 「선명」이라고 남겨 주세요. 여는 주소, 따라 하기 넷, 글자 있는 사진 맡기는 법, 결과 저장하는 길을 PDF로 DM 보내 드려요.\n\n#AI도구 #사진화질 #허깅페이스 #AI활용 #무료AI",
+  "dm": {
+    "account_id": "17841431575383549",
+    "title": "작고 흐린 사진을 4배 크고 선명하게 만드는 자료",
+    "keyword": "선명",
+    "message": "「선명」 남겨 주셔서 고마워요! 작고 흐린 사진을 4배 크고 선명하게 만드는 자료예요.\nPDF(여는 주소 · 따라 하기 넷 · 글자 있는 사진 맡기는 법 · 결과 저장하는 길): https://synk.im/prompts/pdf/blurry-photo-4x.pdf\n항목 주소: https://synk.im/prompts/#blurry-photo-4x\n자동으로 보낸 메시지예요. 그만 받으려면 “중단”이라고 보내 주세요.",
+    "duration_mode": "evergreen",
+    "ends_at": null,
+    "resource": {
+      "kind": "url",
+      "folder_id": "1a_7-bLI1v0r9kFnMFe8yRUiZJrDvLjfo",
+      "library_root": "1aavZGSCHjV1dOgM_z5NUgq2V_rMQJkph",
+      "url": "https://synk.im/prompts/"
+    },
+    "opening_mode": "resource",
+    "public_reply_text": "DM으로 자료 보내 드렸어요 🙌 안 보이면 메시지 요청함을 확인해 주세요!"
+  }
+}

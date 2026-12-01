@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "사진은 선명해졌는데, 흐린 글자는 AI가 지어냈어요.",
+ "dur": 2.915,
+ "words": [
+  {
+   "text": "사진은",
+   "start": 0.02,
+   "end": 0.284
+  },
+  {
+   "text": "선명해졌는데,",
+   "start": 0.323,
+   "end": 0.942
+  },
+  {
+   "text": "흐린",
+   "start": 1.285,
+   "end": 1.509
+  },
+  {
+   "text": "글자는",
+   "start": 1.562,
+   "end": 1.891
+  },
+  {
+   "text": "AI가",
+   "start": 1.93,
+   "end": 2.247
+  },
+  {
+   "text": "지어냈어요.",
+   "start": 2.287,
+   "end": 2.915
+  }
+ ],
+ "source": {
+  "key": "2ae36287d4c559bd98e662885f9ea07c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2911,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 176
+ }
+}

@@ -1,0 +1,102 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 2911,
+  "lufs": -17
+ },
+ "made": "2026-12-01T01:32:05.603Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "흐린 사진을 AI로 네 배 키웠더니, 김밥 값이 올랐어요.",
+   "dur": 2.771,
+   "syllablesPerSec": 7.22,
+   "src": "P1.wav",
+   "key": "17e7d13e1d59186c5a42ceb1f68594ef",
+   "words": 9
+  },
+  {
+   "id": "V2",
+   "text": "칸딘스키라는 무료 도구예요. 설치도 로그인도 없어요.",
+   "dur": 2.637,
+   "syllablesPerSec": 8.34,
+   "src": "V2.wav",
+   "key": "e1488fe5074d4df30939568e4e84a4cf",
+   "words": 6
+  },
+  {
+   "id": "V3",
+   "text": "사진을 올리고 단추 하나만 누르면, 몇 초 만에 나와요.",
+   "dur": 2.9,
+   "syllablesPerSec": 7.24,
+   "src": "V3.wav",
+   "key": "c3f6f5d46d3796e00c1b0e47878b9e95",
+   "words": 9
+  },
+  {
+   "id": "V4",
+   "text": "크기는 네 배로 고르고, 막대를 끌면 전후가 보여요.",
+   "dur": 3.121,
+   "syllablesPerSec": 6.41,
+   "src": "V4.wav",
+   "key": "f06323206b8f604c096b9092af917290",
+   "words": 8
+  },
+  {
+   "id": "V4B",
+   "text": "창의성은 AI가 새로 그려 넣는 정도예요.",
+   "dur": 1.941,
+   "syllablesPerSec": 7.73,
+   "src": "V4B.wav",
+   "key": "1fc024332bf10a5bb225cb700c59bc0f",
+   "words": 6
+  },
+  {
+   "id": "V5",
+   "text": "사진은 선명해졌는데, 흐린 글자는 AI가 지어냈어요.",
+   "dur": 2.915,
+   "syllablesPerSec": 6.86,
+   "src": "V5.wav",
+   "key": "2ae36287d4c559bd98e662885f9ea07c",
+   "words": 6
+  },
+  {
+   "id": "V6",
+   "text": "값이나 이름은 원래 사진과 꼭 견줘 보세요.",
+   "dur": 2.405,
+   "syllablesPerSec": 7.07,
+   "src": "V6.wav",
+   "key": "36779ce0b35adf49bcab04ff3ee7cf27",
+   "words": 7
+  },
+  {
+   "id": "P2",
+   "text": "글자 있는 사진 맡기는 법까지, 댓글에 선명 남기시면 보내 드려요.",
+   "dur": 3.265,
+   "syllablesPerSec": 7.96,
+   "src": "P2.wav",
+   "key": "c03176af98407bd2686b6bc301be038d",
+   "words": 10
+  },
+  {
+   "id": "P2G",
+   "text": "글자 있는 사진 맡기는 법까지, 게시글에 적어 뒀어요.",
+   "dur": 2.69,
+   "syllablesPerSec": 7.81,
+   "src": "P2G.wav",
+   "key": "b7488e678df673ca6c3be57932ce78bc",
+   "words": 8
+  }
+ ]
+}

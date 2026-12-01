@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4B",
+ "text": "창의성은 AI가 새로 그려 넣는 정도예요.",
+ "dur": 1.941,
+ "words": [
+  {
+   "text": "창의성은",
+   "start": 0.01,
+   "end": 0.427
+  },
+  {
+   "text": "AI가",
+   "start": 0.472,
+   "end": 0.785
+  },
+  {
+   "text": "새로",
+   "start": 0.842,
+   "end": 1.016
+  },
+  {
+   "text": "그려",
+   "start": 1.063,
+   "end": 1.179
+  },
+  {
+   "text": "넣는",
+   "start": 1.213,
+   "end": 1.387
+  },
+  {
+   "text": "정도예요.",
+   "start": 1.422,
+   "end": 1.941
+  }
+ ],
+ "source": {
+  "key": "1fc024332bf10a5bb225cb700c59bc0f",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2911,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 161
+ }
+}

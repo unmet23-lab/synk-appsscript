@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "크기는 네 배로 고르고, 막대를 끌면 전후가 보여요.",
+ "dur": 3.121,
+ "words": [
+  {
+   "text": "크기는",
+   "start": 0.06,
+   "end": 0.34
+  },
+  {
+   "text": "네",
+   "start": 0.395,
+   "end": 0.47
+  },
+  {
+   "text": "배로",
+   "start": 0.526,
+   "end": 0.675
+  },
+  {
+   "text": "고르고,",
+   "start": 0.73,
+   "end": 0.991
+  },
+  {
+   "text": "막대를",
+   "start": 1.401,
+   "end": 1.716
+  },
+  {
+   "text": "끌면",
+   "start": 1.773,
+   "end": 2.089
+  },
+  {
+   "text": "전후가",
+   "start": 2.275,
+   "end": 2.573
+  },
+  {
+   "text": "보여요.",
+   "start": 2.629,
+   "end": 3.121
+  }
+ ],
+ "source": {
+  "key": "f06323206b8f604c096b9092af917290",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2911,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 175
+ }
+}

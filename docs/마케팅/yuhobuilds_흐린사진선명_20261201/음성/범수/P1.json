@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "흐린 사진을 AI로 네 배 키웠더니, 김밥 값이 올랐어요.",
+ "dur": 2.771,
+ "words": [
+  {
+   "text": "흐린",
+   "start": 0.04,
+   "end": 0.22
+  },
+  {
+   "text": "사진을",
+   "start": 0.259,
+   "end": 0.54
+  },
+  {
+   "text": "AI로",
+   "start": 0.579,
+   "end": 0.861
+  },
+  {
+   "text": "네",
+   "start": 0.9,
+   "end": 0.964
+  },
+  {
+   "text": "배",
+   "start": 1.003,
+   "end": 1.067
+  },
+  {
+   "text": "키웠더니,",
+   "start": 1.131,
+   "end": 1.516
+  },
+  {
+   "text": "김밥",
+   "start": 1.721,
+   "end": 1.965
+  },
+  {
+   "text": "값이",
+   "start": 2.004,
+   "end": 2.184
+  },
+  {
+   "text": "올랐어요.",
+   "start": 2.247,
+   "end": 2.771
+  }
+ ],
+ "source": {
+  "key": "17e7d13e1d59186c5a42ceb1f68594ef",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2911,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 176
+ }
+}
