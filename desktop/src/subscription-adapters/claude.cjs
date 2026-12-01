@@ -6,6 +6,9 @@ const policy=Object.freeze({installer:"irm https://claude.ai/install.ps1 | iex",
 // 토큰을 갱신해도 기한은 늘지 않는다(새로 로그인해야 새 기한을 받는다). 공식 `claude auth status --json`의 `loginExpiresAt`으로 기한을 읽고,
 // 기한이 끝난 로그인은 `-p /usage`가 「this login reached its time limit」이라고 답한다(Claude Code 2.1.323 실측).
 const LOGIN_TIME_LIMIT=/reached its time limit/i;
+// 기한이 지난 로그인은 Claude Code 2.1.323이 오류 대신 「this sign-in may have ended between …」 경고만 앞에 붙이고 사용량 숫자를 비운다
+// (12-02 이 PC unmet22, auth status는 loggedIn:true인데 loginExpiresAt이 지났다). 숫자가 없을 때 이 경고가 있으면 기한이 끝난 로그인으로 본다.
+const LOGIN_MAY_HAVE_ENDED=/sign-in may have ended/i;
 const LOGIN_ENDED_MESSAGE='Claude 로그인 기한이 끝났습니다. Claude는 한 번 로그인하면 4주쯤 쓸 수 있습니다. 다시 로그인해 주세요.';
 const loginUntilOf=value=>{const t=typeof value==='string'?Date.parse(value):NaN;return Number.isFinite(t)&&t>0?t:null;};
 // 공급자 명령·출력·로그인 방식은 이 어댑터가 함께 소유한다.
@@ -37,6 +40,7 @@ async function readClaude(row){
     if(claudeNeedsLogin(text))return {state:'needs-login',message:'Claude 로그인이 풀렸습니다. 다시 연결해 주세요.'};
     const usage=parseClaudeUsage(r.out,new Date(now()));
     if(!usage.session&&!usage.weekly){
+      if(LOGIN_MAY_HAVE_ENDED.test(stripAnsi(text)))return {state:'needs-login',message:LOGIN_ENDED_MESSAGE};
       // 파이프로 부르면 로그인이 없어도 「Not logged in」 대신 비용 요약(Total cost …)이 나온다(10-18 실측, Claude Code 2.1.302).
       // 그래서 로그인 여부는 auth status로 본다. 로그인돼 있는데 숫자가 없으면 구독 한도가 없는 로그인(API 키 등)이다.
       const account=r.code===-2?{known:false}:await claudeAccount(row.folder);

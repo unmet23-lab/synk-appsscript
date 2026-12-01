@@ -369,6 +369,11 @@ test('a Claude login keeps its official time limit, says plainly when it ends, a
   rows=(await f.service.check()).rows.filter(r=>r.service==='claude');
   assert.equal(rows[0].state,'needs-login');assert.match(rows[0].stateMessage,/^Claude 로그인 기한이 끝났습니다\./);
   assert.equal(rows[0].loginUntil,Date.parse(second));
+  // 기한이 지났는데 auth status는 아직 loggedIn이고 /usage가 경고만 붙이고 숫자를 비우면(12-02 실제 글) 「읽지 못했다」가 아니라 다시 로그인을 부른다.
+  f.state.claudeUsageOverride='Warning: this sign-in may have ended between 2026-11-28 and 2026-12-01. If requests are refused, run claude auth login, or use claude setup-token for unattended jobs.\nYou are currently using your subscription to power your Claude Code usage\n\nWhat\'s contributing to your usage?\n';
+  f.state.claudeAuthOverride=auth(second);
+  rows=(await f.service.check()).rows.filter(r=>r.service==='claude');
+  assert.equal(rows[0].state,'needs-login');assert.match(rows[0].stateMessage,/^Claude 로그인 기한이 끝났습니다\./);
 });
 
 test('a renewal that lands while a full check is reading the old folder keeps the new login, and the default login never stamps its limit on a foldered row',async()=>{
