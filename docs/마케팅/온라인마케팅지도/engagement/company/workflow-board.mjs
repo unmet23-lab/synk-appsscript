@@ -74,8 +74,9 @@ const FLAG_SECRET=/(--(?:[A-Za-z0-9]+[-_])*(?:api[-_]?key|access[-_]?token|auth[
 const ENV_SECRET=/\b([A-Za-z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD)[ \t]*[=:][ \t]*)("[^"]*"|'[^']*'|[^\s"'&;,]+)/gi;
 const AUTH_HEADER=/(Authorization[ \t]*[:=][ \t]*)(?:(?:Bearer|Basic|Token)[ \t]+)?[^\s"',;]+/gi;
 const BEARER=/\b(Bearer)[ \t]+[A-Za-z0-9._~+\/=-]{6,}/gi;
-// 쿠키 머리말(Cookie:, Set-Cookie:)은 세션 값이 여럿 붙으므로 줄 끝이나 따옴표까지 통째로 가린다.
-const COOKIE_HEADER=/\b((?:Set-)?Cookie\s*:\s*)[^\r\n"']+/gi;
+// 쿠키 머리말(Cookie:, Set-Cookie:)은 같은 줄의 값만 가린다(빈 Cookie: 뒤 다음 줄 침범 방지, 따옴표로 감싼 값도 끝까지 가림).
+const COOKIE_HEADER=/(?:"((?:Set-)?Cookie[ \t]*:[ \t]*)(?:\\.|[^"\r\n])+"|'((?:Set-)?Cookie[ \t]*:[ \t]*)(?:\\.|[^'\r\n])+'|\b((?:Set-)?Cookie[ \t]*:[ \t]*)[^\r\n]+)/gi;
+function maskCookieHeader(_all,dq,sq,bare){return dq?`"${dq}[비공개키]"`:sq?`'${sq}[비공개키]'`:`${bare}[비공개키]`;}
 function maskUrlText(url){
   const hash=url.indexOf('#'),bare=hash<0?url:url.slice(0,hash);
   return bare.replace(/([?&;])([^=&#;?]+)=([^&#;]*)/g,(all,sep,name)=>secretQueryName(name)?`${sep}${name}=[비공개키]`:all);
@@ -85,7 +86,7 @@ function maskUrlText(url){
 export function workflowBoardMask(value){
   let text=workflowBoardMaskHome(cleanText(value).replace(USERINFO,'$1'))
     .replace(WEB_URL,maskUrlText)
-    .replace(COOKIE_HEADER,'$1[비공개키]')
+    .replace(COOKIE_HEADER,maskCookieHeader)
     .replace(AUTH_HEADER,'$1[비공개키]').replace(BEARER,'$1 [비공개키]')
     .replace(FLAG_SECRET,'$1[비공개키]').replace(ENV_SECRET,'$1[비공개키]');
   for(const shape of WORKFLOW_BOARD_SECRET_SHAPES)text=text.replace(shape,'[비공개키]');
@@ -205,6 +206,12 @@ function normalizeWithInstant(input,now){
 }
 export function normalizeWorkflowBoardSnapshot(input,{now=Date.now()}={}){return normalizeWithInstant(input,now).snapshot;}
 
+function canonicalJson(value){
+  if(Array.isArray(value))return `[${value.map(canonicalJson).join(',')}]`;
+  if(plain(value))return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  return JSON.stringify(value);
+}
+
 export function createWorkflowBoardService({store,clock=()=>Date.now()}){
   const nowMs=()=>{const value=clock();const ms=typeof value==='number'?value:Date.parse(value);if(!Number.isFinite(ms))throw workflowBoardError('서버 시각을 읽지 못했어요.',500,'SYNK_WORKFLOW_BOARD_CLOCK');return ms;};
   function admin(user){
@@ -232,7 +239,7 @@ export function createWorkflowBoardService({store,clock=()=>Date.now()}){
     return store.transaction(()=>{
       const prev=current();
       const prevAt=workflowBoardInstant(prev?.generatedAtExact||'')||workflowBoardInstant(prev?.generatedAt||'');
-      const sameBoard=()=>prevAt.ns===instant.ns&&JSON.stringify(prev.snapshot)===JSON.stringify(snapshot);
+      const sameBoard=()=>prevAt.ns===instant.ns&&canonicalJson(prev.snapshot)===canonicalJson(snapshot);
       if(prevAt&&(prevAt.ns>instant.ns||sameBoard()))
         return {stored:false,syncedAt:prev.syncedAt||null,revision:revisionOf(prev),counts:countsOf(plain(prev.snapshot)?prev.snapshot:snapshot)};
       const revision=(revisionOf(prev)||0)+1;

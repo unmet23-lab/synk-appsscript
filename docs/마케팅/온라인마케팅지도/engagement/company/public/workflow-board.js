@@ -183,8 +183,8 @@ function workflowBoardStatus(){
   if(!data)return workflowBoard.loading?'<span class="wfb-fresh">불러오는 중이에요</span>':'';
   if(!data.hasSnapshot)return '<span class="wfb-fresh">아직 PC 동기화 전이에요</span>';
   const basis=wfbBasisIso(),synced=Number.isFinite(Date.parse(data.syncedAt||''))?data.syncedAt:basis,ago=wfbAgo(basis);
-  // 평소에는 PC가 판을 만들자마자 올리므로 두 시각이 같다. 오래된 판이 늦게 올라왔을 때만 자료 기준 시각을 따로 적는다.
-  const gap=Date.parse(synced)-Date.parse(basis)>WORKFLOW_BOARD_BASIS_GAP_MS;
+  // 생성 시각과 동기화 시각이 2분 이상 벌어지면 자료 기준 시각을 함께 적어 경과 시각 오해를 막는다.
+  const gap=Date.parse(synced)-Date.parse(basis)>=2*60000;
   const when=gap?`${wfbWhen(synced)}, 자료는 ${wfbWhen(basis)} 기준`:wfbWhen(synced);
   return `<span class="wfb-fresh${wfbStale()?' is-stale':''}">마지막 PC 동기화 ${escape(when)}${ago?` (${escape(ago)})`:''}</span>`;
 }
@@ -534,15 +534,22 @@ function wfbFocus(root,key){
   if(target.tagName==='INPUT'&&typeof target.setSelectionRange==='function'){const end=String(target.value||'').length;try{target.setSelectionRange(end,end);}catch{}}
 }
 // 탭 줄과 하위 구분 줄은 휴대폰에서 가로로 밀린다. 다시 그리면 새 줄이 맨 왼쪽으로 돌아가므로 밀린 자리를 적어 두었다가 되돌린다.
-function wfbScrollKey(node){return node.classList?.contains('wfb-nav')?'nav':`track:${node.getAttribute?.('aria-label')||''}`;}
+function wfbScrollKey(node){
+  if(node.classList?.contains('wfb-nav'))return 'nav';
+  if(node.classList?.contains('wfb-drawer'))return 'drawer';
+  if(node.classList?.contains('wfb-drawer-body'))return 'drawer-body';
+  return `track:${node.getAttribute?.('aria-label')||''}`;
+}
 function wfbSaveScroll(root){
   const saved=new Map();
-  for(const node of root.querySelectorAll?.('.wfb-nav,.wfb-track')||[])if(node.scrollLeft)saved.set(wfbScrollKey(node),node.scrollLeft);
+  for(const node of root.querySelectorAll?.('.wfb-nav,.wfb-track')||[])if(node.scrollLeft)saved.set(`x:${wfbScrollKey(node)}`,node.scrollLeft);
+  for(const node of root.querySelectorAll?.('.wfb-drawer,.wfb-drawer-body')||[])if(node.scrollTop)saved.set(`y:${wfbScrollKey(node)}`,node.scrollTop);
   return saved;
 }
 function wfbRestoreScroll(root,saved){
   if(!saved.size)return;
-  for(const node of root.querySelectorAll?.('.wfb-nav,.wfb-track')||[]){const left=saved.get(wfbScrollKey(node));if(left!==undefined)node.scrollLeft=left;}
+  for(const node of root.querySelectorAll?.('.wfb-nav,.wfb-track')||[]){const left=saved.get(`x:${wfbScrollKey(node)}`);if(left!==undefined)node.scrollLeft=left;}
+  for(const node of root.querySelectorAll?.('.wfb-drawer,.wfb-drawer-body')||[]){const top=saved.get(`y:${wfbScrollKey(node)}`);if(top!==undefined)node.scrollTop=top;}
 }
 function workflowBoardPaint(){
   workflowBoardPaintBadges();

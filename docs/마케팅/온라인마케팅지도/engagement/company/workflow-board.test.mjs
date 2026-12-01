@@ -967,3 +967,39 @@ test('the app shell, page and server wire the board as an admin view with its ow
   assert.match(server,/loadOptionalFeature\('workflowBoardModules',\[\{file:'\.\/workflow-board\.mjs'[^\n]*'\.\/public\/workflow-board\.js',kind:'asset'\},\{file:'\.\/public\/workflow-board\.css',kind:'asset'\}\]\)/);
   assert.match(server,/if\(workflowBoardRoutes&&\(path==='\/api\/workflow-board'\|\|path\.startsWith\('\/api\/workflow-board\/'\)\)&&await workflowBoardRoutes\(req,res,\{url,demoRequest\}\)\)return;/);
 });
+
+test('r1 GA1·GA4·GA5: Cookie masking respects line breaks and quoted values, and duplicate detection ignores key order',(t)=>{
+  const emptyCookie=workflowBoardMask('Cookie:\nAccept: application/json');
+  assert.match(emptyCookie,/Accept: application\/json/,'empty Cookie header never swallows the next line');
+  const quotedCookie=workflowBoardMask('Cookie: sessionid="fixture-value"');
+  assert.equal(quotedCookie.includes('fixture-value'),false,'quoted Cookie value is fully masked');
+  const curlCookie=workflowBoardMask('curl -H "Cookie: sessionid=\\"abc\\"" https://example.test/api');
+  assert.equal(curlCookie.includes('abc'),false);
+  assert.match(curlCookie,/https:\/\/example\.test\/api/,'quoted curl Cookie header keeps the trailing URL');
+
+  const f=fixture(t);
+  const first=snapshotInput({generatedAt:'2026-12-02T00:59:00.000Z',workflows:[{id:'wf-a',name:'작업 A',status:'active',stage:'ops',actor:'windows'}]});
+  const saved=f.service.saveSnapshot(f.admin,first);
+  assert.equal(saved.stored,true);
+  f.advance(25*3600000);
+  // 키 순서(id와 name)만 뒤집은 동일 판 재전송
+  const reordered=snapshotInput({generatedAt:'2026-12-02T00:59:00.000Z',workflows:[{name:'작업 A',actor:'windows',stage:'ops',status:'active',id:'wf-a'}]});
+  const dup=f.service.saveSnapshot(f.admin,reordered);
+  assert.equal(dup.stored,false,'reordered keys with same timestamp and content do not refresh syncedAt');
+  assert.equal(dup.syncedAt,saved.syncedAt);
+  assert.equal(dup.revision,saved.revision);
+});
+
+test('r1 GA2·GA3: status shows data basis when synced over 2m after generation, and repaint preserves drawer scrollTop',async()=>{
+  const syncedAt=new Date(Date.now()-60000).toISOString();
+  const generatedAt=new Date(Date.now()-6*60000).toISOString();
+  const calm=normalizeWorkflowBoardSnapshot(snapshotInput(),{now:NOW});
+  const f=client({reply:()=>({hasSnapshot:true,syncedAt,revision:1,snapshot:{...calm,generatedAt}})});await f.load();
+  const status=f.run('workflowBoardStatus()');
+  assert.match(status,/자료는 .* 기준 \(6분 전\)/,'shows basis timestamp whenever gap is at least 2 minutes');
+  const drawerEl={classList:{contains:c=>c==='wfb-drawer-body'},scrollTop:240};
+  const drawerElAfter={classList:{contains:c=>c==='wfb-drawer-body'},scrollTop:0};
+  f.context.__testSaved=f.context.wfbSaveScroll({querySelectorAll:sel=>sel.includes('drawer')?[drawerEl]:[]});
+  f.context.wfbRestoreScroll({querySelectorAll:sel=>sel.includes('drawer')?[drawerElAfter]:[]},f.context.__testSaved);
+  assert.equal(drawerElAfter.scrollTop,240,'drawer scrollTop is restored across repaints');
+});
