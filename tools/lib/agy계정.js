@@ -1,0 +1,251 @@
+'use strict';
+/**
+ * agy(Antigravity CLI) 계정 고르기. 카본을 부르는 도구가 따로 결제한 Ultra 계정 여럿의 몫을 함께 쓰게 한다.
+ *
+ * 2026-12-01 유호님 「unmet23을 agy 카본 몫으로 붙여줘」. 이 PC의 agy는 Windows 자격 증명에 로그인 하나만 둔다(기본 계정 = 77yuhbs).
+ * 그래서 둘째 계정은 파일 로그인 폴더로 둔다. 폴더 규칙(로그인 파일 · 환경 · 기록 메일 · 이름표 · 옛 CLI)은 솔리오와 같은
+ * desktop/src/agy-file-login.cjs 한 곳에 있다(Fable 설계 검토 12-01 — 두 벌이던 것을 모음).
+ * 계정 폴더는 솔리오 「AI 구독 관리」의 계정 폴더(AiSubscriptions\accounts\gemini-*)다. 앱과 이 도구가 로그인 하나를 같이 쓴다.
+ * 폴더에 로그인하거나 다시 로그인할 때는 tools/agy폴더로그인.js를 쓴다.
+ *
+ * 고르는 법(12-01 유호님 「더 남은 계정을 골라 부르는건 굳이 필요가 없어. 그냥 다 쓰면 교체하는식으로」): 차례대로 쓴다.
+ * 기본 계정을 쓰다가 그 계정의 Gemini 주간이나 5시간 몫이 바닥난 것을 알면 다음 계정으로 넘어간다. 몫을 잠깐 못 읽은 것은 바닥이 아니다.
+ * 몫은 `/usage`(토큰 0)로 읽고 10분 동안 기억한다. 계정 폴더는 고를 때마다 실제 로그인이 이름표와 같은지 다시 본다.
+ * 실패한 호출은 그 계정의 기억을 지운다. 다음 고르기가 몫을 새로 읽어 바닥이면 다음 계정을 고른다. 같은 호출을 다른 계정으로 다시 보내지는 않는다(제미나이구독호출.js).
+ * SYNK_AGY_ACCOUNT=<메일 · 메일 앞부분 · 폴더 이름 · 기본>이면 그 계정만 쓴다.
+ *
+ * 로그인이 없는 계정으로는 agy를 띄우지 않는다. 로그인되지 않은 agy를 print 모드로 띄우면 브라우저에 로그인 창을 연다
+ * (12-01 시험에서 유호님 화면에 떴다).
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const 폴더규칙 = require('../../desktop/src/agy-file-login.cjs');
+
+const 기억Ms = 10 * 60_000;
+const 남김하한 = 0.02;
+
+function 앱폴더(env = process.env) {
+  const appData = env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+  return path.join(appData, 'SYNK Desktop', 'im.synk.platform.preview', 'AiSubscriptions');
+}
+
+function 기억파일() {
+  return process.env.SYNK_AGY_ACCOUNTS_CACHE || path.join(os.tmpdir(), 'synk-agy-accounts.json');
+}
+
+const 로그인됨 = (집) => 폴더규칙.signedIn(집);
+
+/* 이 PC의 agy 계정들. 기본(Windows 자격 증명)이 먼저이고, 그 뒤가 로그인을 마친 계정 폴더다.
+ * 이름표가 깨진 폴더는 쓰지 않는다 — 대조할 기준이 없는데 덮어 쓰지도 않는다(Fable 6). 이름표가 없는 폴더는 처음 읽을 때 적는다. */
+function 계정들({ 폴더 = process.env.SYNK_AGY_ACCOUNTS_DIR || path.join(앱폴더(), 'accounts') } = {}) {
+  const 목록 = [{ 이름: '기본', 집: null }];
+  let 이름들 = [];
+  try { 이름들 = fs.readdirSync(폴더).filter((n) => 폴더규칙.FOLDER.test(n)).sort(); } catch { /* 폴더 없음 */ }
+  for (const n of 이름들) {
+    const 집 = path.join(폴더, n);
+    if (!로그인됨(집)) continue;
+    const 표 = 폴더규칙.readTag(집);
+    if (표.state === 'broken') continue;
+    const 메일 = 표.state === 'ok' ? 표.email : null;
+    목록.push({ 이름: 메일 ? 메일.split('@')[0] : n, 폴더이름: n, 메일, 집 });
+  }
+  return 목록;
+}
+
+/* 그 계정으로 agy를 띄울 때 더할 환경. 기본 계정은 아무것도 더하지 않는다. */
+function 환경(계정) {
+  return 계정?.집 ? 폴더규칙.fileEnv(계정.집) : {};
+}
+
+/* agy 설정 파일(settings.json). 계정 폴더면 늘 그 폴더 안의 것이다 — 실제로 도는 홈의 설정을 검사한다(GPT GA2).
+ * SYNK_AGY_SETTINGS(시험용)는 기본 계정에만 쓴다. */
+function 설정파일(계정) {
+  if (계정?.집) return path.join(계정.집, '.gemini', 'antigravity-cli', 'settings.json');
+  if (process.env.SYNK_AGY_SETTINGS) return process.env.SYNK_AGY_SETTINGS;
+  return path.join(os.homedir(), '.gemini', 'antigravity-cli', 'settings.json');
+}
+
+/* agy에 넘기지 않는 비밀 환경(제미나이구독호출.js의 비밀환경걷기와 같은 목록 — GPT GA1). */
+const 비밀이름 = Object.freeze(['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY',
+  'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_GEMINI_BASE_URL', 'SYNK_ALLOW_PAID_API']);
+function 안전환경(env = process.env) {
+  // Windows 환경 이름은 대소문자를 가리지 않는다 — Gemini_Api_Key 같은 이름도 걷는다(GPT agy-unmet23-e GA2)
+  const 걷을 = new Set(비밀이름);
+  return Object.fromEntries(Object.entries(env).filter(([이름]) => !걷을.has(String(이름).toUpperCase())));
+}
+
+const 로그계정 = (파일) => 폴더규칙.mailFromFile(파일);
+
+/* 계정 폴더는 실제 로그인 메일이 이름표 메일과 같을 때만 쓴다. 로그인 메일을 못 읽었어도 쓰지 않는다(GPT GA5 · 다시 GA5).
+ * 기본 계정은 이 PC의 로그인 그대로라 대조하지 않는다. */
+function 계정맞음(계정, 실제메일) {
+  if (!계정?.집) return true;
+  return 폴더규칙.sameMail(계정.메일, 실제메일);
+}
+
+/* `/usage` JSON에서 Gemini 주간·5시간 남은 비율을 꺼낸다. 모르는 꼴이면 null. */
+function 몫풀기(stdout) {
+  const s = String(stdout || '');
+  const i = s.indexOf('{');
+  if (i < 0) return null;
+  try {
+    const j = JSON.parse(s.slice(i));
+    const g = (j.command?.data?.groups || []).find((x) => /Gemini/i.test(x.name || ''));
+    const b = (id) => g?.buckets?.find((x) => x.id === id);
+    const 주간 = b('gemini-weekly')?.remaining_fraction;
+    const 다섯시간 = b('gemini-5h')?.remaining_fraction;
+    if (typeof 주간 !== 'number' && typeof 다섯시간 !== 'number') return null;
+    return { 주간: typeof 주간 === 'number' ? 주간 : null, 다섯시간: typeof 다섯시간 === 'number' ? 다섯시간 : null };
+  } catch { return null; }
+}
+
+/* 기본 계정의 로그인이 Windows 자격 증명에 있는가(항목 이름만 본다 — 값은 읽지 않는다). Windows가 아니면 묻지 않는다. */
+function 키링로그인있음({ 실행 = spawnSync, 플랫폼 = process.platform } = {}) {
+  if (플랫폼 !== 'win32') return true;
+  // 항목이 있으면 「대상: gemini:antigravity」(언어마다 앞 낱말만 다르다) 줄이 나온다. 없으면 「* NONE *」뿐이다(12-01 실측). 판단은 공용 모듈 한 곳이다.
+  return 폴더규칙.defaultSignedIn({ run: 실행, platform: 'win32' });
+}
+
+/* 기본 계정의 로그인이 있는가. Windows는 자격 증명 항목, Linux는 홈의 파일 로그인(서버 10-18 실측)을 본다.
+ * macOS는 키체인 항목(서비스 gemini · 계정 antigravity — Windows 항목 이름 「gemini:antigravity」가 서비스:계정 꼴이다)을 값 없이 찾는다(GPT 3차 GA5). */
+function 기본로그인있음({ 실행 = spawnSync, 플랫폼 = process.platform, 집 = os.homedir() } = {}) {
+  return 폴더규칙.defaultSignedIn({ run: 실행, platform: 플랫폼, home: 집 });
+}
+
+/* 계정 폴더 로그인 파일의 지금 모습. 고를 때 적어 두고 부르기 직전에 견준다(GPT agy-unmet23-e GA3). 기본 계정은 null */
+const 토큰표 = (계정) => (계정?.집 ? 폴더규칙.tokenStamp(계정.집) : null);
+
+const 가짜agy = (bin = process.env.SYNK_AGY_BIN || '') => /\.[cm]?js$/i.test(bin);
+
+/* 한 계정으로 `/usage`를 읽는다. 돌려주는 값: { 확인(그 계정의 로그인이 맞는가), 몫(주간·5시간, 못 읽으면 null) }.
+ * 로그인 확인과 몫 읽기를 나눈다 — 몫 꼴을 못 읽어도 로그인이 맞으면 지정한 계정으로는 부를 수 있다(GPT 3차 GA3). */
+function 읽어보기(계정, { bin = process.env.SYNK_AGY_BIN || 'agy', 실행 = spawnSync, 키링 = 기본로그인있음 } = {}) {
+  const 없음 = { 확인: false, 몫: null };
+  const js = 가짜agy(bin);
+  // 로그인이 없는 계정으로는 agy를 띄우지 않는다(GPT GA9). 계정 폴더는 계정들()이 로그인 파일을 이미 봤다.
+  // 확인을 건너뛰는 것은 가짜 agy(.js, 시험)뿐이다(GPT 다시 GA7).
+  if (계정?.집 ? !로그인됨(계정.집) : (!js && !키링())) return 없음;
+  const 기록 = path.join(os.tmpdir(), `synk-agy-usage-${process.pid}-${Date.now()}.log`);
+  const 부르기 = (덧) => 실행(js ? process.execPath : bin, [...(js ? [bin] : []), '-p', '/usage', '--output-format', 'json', ...덧], {
+    encoding: 'utf8', timeout: 60_000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: os.tmpdir(), env: { ...안전환경(), AGY_CLI_DISABLE_AUTO_UPDATE: 'true', ...환경(계정) },
+  });
+  try {
+    let r = 부르기(['--log-file', 기록]);
+    let 실제 = null;
+    // `--log-file`을 모르는 옛 agy: 기본 계정만 그 인자 없이 다시 읽는다(GPT 다시 GA1). 계정 폴더는 이 호출의 로그인을 가를 기록이 없어
+    // 확인하지 않은 것으로 둔다 — 폴더의 공용 기록(log/cli-*.log)은 다른 agy 프로세스의 것일 수 있다(GPT agy-unmet23-f GA7).
+    if (r.status !== 0 && 폴더규칙.oldCli(`${r.stderr}\n${r.stdout}`)) {
+      if (계정?.집) return 없음;
+      r = 부르기([]);
+    } else 실제 = 로그계정(기록);
+    if (r.status !== 0) return 없음;
+    // 이름표가 없는 계정 폴더는 처음 읽힌 로그인 메일을 이름표로 적는다. 그다음 호출부터는 이 메일과 대조한다(GPT 3차 GA2).
+    // 쓰기는 이름표가 없을 때만 된다. 그 사이 다른 실행이 먼저 적었을 수 있어, 적은 뒤 다시 읽은 이름표로 대조한다(GPT agy-unmet23-e GA5).
+    if (계정?.집 && !계정.메일 && 실제 && 폴더규칙.readTag(계정.집).state === 'none') {
+      폴더규칙.writeTagOnce(계정.집, 실제);
+      const 표 = 폴더규칙.readTag(계정.집);
+      계정.메일 = 표.state === 'ok' ? 표.email : null;
+    }
+    if (!계정맞음(계정, 실제)) return 없음;
+    return { 확인: true, 몫: 몫풀기(r.stdout) };
+  } finally {
+    try { fs.unlinkSync(기록); } catch { /* 없음 */ }
+  }
+}
+
+function 몫읽기(계정, 옵션 = {}) {
+  const r = 읽어보기(계정, 옵션);
+  return r.확인 ? r.몫 : null;
+}
+
+function 기억읽기() {
+  try {
+    const j = JSON.parse(fs.readFileSync(기억파일(), 'utf8'));
+    return j && typeof j === 'object' && j.몫 && typeof j.몫 === 'object' ? j : { 몫: {} };
+  } catch { return { 몫: {} }; }
+}
+
+function 기억쓰기(j) {
+  try { fs.writeFileSync(기억파일(), JSON.stringify(j), 'utf8'); } catch { /* 기억 못 해도 고르기는 된다 */ }
+}
+
+const 쓸만함 = (m) => Boolean(m) && (m.주간 ?? 1) > 남김하한 && (m.다섯시간 ?? 1) > 남김하한;
+const 기본없음말 = '이 PC의 agy 기본 로그인이 없다 — 터미널에서 인자 없는 agy로 로그인한 뒤 다시 부른다(로그인되지 않은 agy는 브라우저 로그인 창을 연다)';
+
+/* 쓸 계정 하나를 고른다. 돌려주는 값: { 이름, 집, 메일, 몫, 까닭 }.
+ * 읽기 · 확인하기 · 기본있음은 시험이 바꿔 끼운다. 가짜 agy(.js)로 시험할 때는 기본 로그인 확인을 건너뛴다. */
+function 고르기({ 지금 = Date.now(), 목록 = 계정들(), 읽기 = 몫읽기, 확인하기 = (a) => 읽어보기(a), 기본있음 = () => 가짜agy() || 기본로그인있음() } = {}) {
+  // 기본 계정을 돌려주는 모든 길은 기본 로그인이 있을 때만 돌려준다(Fable 3)
+  const 기본으로 = (까닭, 몫 = null) => {
+    if (!기본있음()) throw new Error(기본없음말);
+    return { ...목록[0], 몫, 까닭 };
+  };
+  const 지정 = String(process.env.SYNK_AGY_ACCOUNT || '').trim().toLowerCase();
+  if (지정) {
+    // 전체 메일이 맞는 계정이 먼저다. 앞부분 · 폴더 이름만 맞는 계정이 둘 이상이면 고르지 않고 멈춘다(GPT GA6).
+    const 메일로 = 목록.filter((a) => (a.메일 || '').toLowerCase() === 지정);
+    const 찾은것 = 메일로.length ? 메일로 : 목록.filter((a) => a.이름.toLowerCase() === 지정 || (a.폴더이름 || '') === 지정);
+    if (!찾은것.length) throw new Error(`SYNK_AGY_ACCOUNT=${지정}인 agy 계정이 없다 — 있는 계정: ${목록.map((a) => a.메일 || a.이름).join(' · ')}`);
+    if (찾은것.length > 1) throw new Error(`SYNK_AGY_ACCOUNT=${지정}에 맞는 agy 계정이 ${찾은것.length}개다 — 전체 메일로 지정한다: ${찾은것.map((a) => a.메일 || a.이름).join(' · ')}`);
+    const 고른 = 찾은것[0];
+    if (!고른.집) return 기본으로('지정');
+    const 토큰 = 토큰표(고른);
+    // 계정 폴더는 요청을 보내기 전에 실제 로그인이 이름표와 같은지 확인한다(GPT 다시 GA5). 몫 꼴을 못 읽어도 로그인이 맞으면 쓴다(3차 GA3).
+    const 확인 = 확인하기(고른);
+    if (!확인?.확인) throw new Error(`agy 계정 폴더 ${고른.메일 || 고른.이름}의 로그인을 확인하지 못했다 — 실제 로그인이 이름표와 다르거나 로그인이 풀렸다. node tools/agy폴더로그인.js ${고른.폴더이름 || ''}로 다시 로그인한다`);
+    return { ...고른, 몫: 확인.몫 || null, 까닭: '지정', 확인토큰: 토큰 };
+  }
+  if (목록.length === 1) return 기본으로('계정 하나');
+  const 기억 = 기억읽기();
+  const 바뀐 = new Set();
+  const 적기 = (a, 값) => { 기억.몫[a.집 || '기본'] = { 때: 지금, 값 }; 바뀐.add(a.집 || '기본'); };
+  const 기억값 = (a) => { const 옛 = 기억.몫[a.집 || '기본']; return 옛 && 지금 - 옛.때 < 기억Ms ? 옛 : null; };
+  let 고름 = null;
+  try {
+    for (const [i, a] of 목록.entries()) {
+      if (!a.집) {
+        // 기본 계정: 로그인이 없으면 건너뛴다. 몫을 잠깐 못 읽은 것은 바닥이 아니라 그대로 쓴다(Fable 7 — 「다 쓰면 교체」).
+        if (!기본있음()) continue;
+        // 바닥으로 읽은 기억이 있는 10분 동안만 읽지 않고 건너뛴다. 쓸 만한 몫은 고를 때마다 다시 읽는다 —
+        // 기억한 몫으로 골랐다가 부르는 중에 바닥나 실패하는 일을 줄인다(GPT agy-unmet23-k GA1). 폴더 계정과 같은 규칙이다.
+        const 옛 = 기억값(a);
+        if (옛 && !쓸만함(옛.값)) continue;
+        const 값 = 읽기(a);
+        if (값) 적기(a, 값);
+        if (!값) { 고름 = { ...a, 몫: null, 까닭: '몫을 못 읽음 — 바닥인지 모르니 기본 계정 그대로' }; break; }
+        if (쓸만함(값)) { 고름 = { ...a, 몫: 값, 까닭: '차례' }; break; }
+        continue;
+      }
+      // 계정 폴더: 바닥으로 기억한 동안은 건너뛴다. 실패(로그인 확인 실패)도 기억해 같은 10분 안에 되풀이해 띄우지 않는다(Fable 8).
+      const 옛 = 기억값(a);
+      if (옛 && (옛.실패 || !쓸만함(옛.값))) continue;
+      // 고를 때마다 실제 로그인이 이름표와 같은지 다시 본다 — 기억한 10분 사이에 폴더 로그인이 바뀌었을 수 있다(Fable 4)
+      const 토큰 = 토큰표(a);
+      const 확인 = 확인하기(a);
+      if (!확인?.확인) { 기억.몫[a.집] = { 때: 지금, 값: null, 실패: true }; 바뀐.add(a.집); continue; }
+      if (확인.몫) 적기(a, 확인.몫);
+      if (쓸만함(확인.몫)) { 고름 = { ...a, 몫: 확인.몫, 까닭: i === 0 ? '차례' : '앞 계정 몫 바닥 — 다음 계정', 확인토큰: 토큰 }; break; }
+    }
+  } finally {
+    // 읽는 사이 다른 프로세스가 적은 기록(한도 바닥 등)을 덮지 않게, 쓰기 직전에 다시 읽고 이 고르기가 바꾼 칸만 더 늦은 것으로 합친다(GPT agy-unmet23-e GA11)
+    if (바뀐.size) {
+      const 지금기억 = 기억읽기();
+      for (const 칸 of 바뀐) { const 옛 = 지금기억.몫[칸]; if (!옛 || !(옛.때 > 기억.몫[칸].때)) 지금기억.몫[칸] = 기억.몫[칸]; }
+      기억쓰기(지금기억);
+    }
+  }
+  return 고름 || 기본으로('모든 계정의 몫이 바닥이거나 확인되지 않음 — 기본 계정');
+}
+
+/* 쓴 계정의 기억한 몫을 지운다(그 계정 호출이 실패했을 때 다음 고르기가 다시 읽게). */
+function 기억지우기(계정) {
+  const 기억 = 기억읽기();
+  delete 기억.몫[계정?.집 || '기본'];
+  기억쓰기(기억);
+}
+
+module.exports = { 가짜agy, 토큰표, 쓸만함, 계정들, 환경, 설정파일, 안전환경, 로그계정, 계정맞음, 키링로그인있음, 기본로그인있음, 몫풀기, 읽어보기, 몫읽기, 고르기, 기억지우기, 로그인됨, 앱폴더 };

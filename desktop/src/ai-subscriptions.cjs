@@ -25,7 +25,7 @@ const {createTokenUsageWorker}=require('./ai-tokens.cjs');
 const {PRICES_URL,DEFAULT_PRICES,validatePrices,mergePrices,readCapped}=require('./ai-prices.cjs');
 
 const {
-  AGY_LOG, AGY_LOG_STALE, SERVICES, serviceSpec, API_KEY, KINDS, INSTALLERS, MAC_INSTALLERS, HELP_LINKS, AUTO_EVERY, PRE_RESET, BILL_HOUR, DAY_MS, TIP_KEY, PRICE_EVERY, PRICE_TIMEOUT, GOALS, FOLDER, clampNumber, cleanText, randomId, parseResetText, parseClaudeUsage, claudeNeedsLogin, codexWindows, codexResets, parseAgyUsage, loginUrl, candidatePaths, commandFor,
+  AGY_LOG, AGY_LOG_STALE, SERVICES, serviceSpec, API_KEY, KINDS, INSTALLERS, MAC_INSTALLERS, HELP_LINKS, AUTO_EVERY, PRE_RESET, BILL_HOUR, DAY_MS, TIP_KEY, PRICE_EVERY, PRICE_TIMEOUT, GOALS, FOLDER, EMAIL, clampNumber, cleanText, randomId, parseResetText, parseClaudeUsage, claudeNeedsLogin, codexWindows, codexResets, parseAgyUsage, loginUrl, candidatePaths, commandFor,
 }=require('./subscription-common.cjs');
 
 // secrets: {available(),encrypt(text)->Buffer,decrypt(Buffer)->text} — 데스크톱 본체가 safeStorage로 넘긴다. 없으면 키를 받지 않는다.
@@ -201,6 +201,25 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
   // 돌려주는 스냅숏은 `checking`을 비운 뒤에 만든다. 안에서 만들면 「확인 중」인 채로 마지막 알림보다 늦게 도착해 화면이 멈춘다.
   // 확인 중에 들어온 확인은 끝나기를 기다린 뒤, 그 확인이 읽지 않은 줄(도는 사이 새로 연결한 계정 등)만 이어서 읽는다.
   // fresh: 막 연결한 줄. 도는 확인이 그 줄을 덮었어도 연결 앞의 로그인으로 읽은 값일 수 있어(Gemini는 계정을 바꾸는 사이 앞 계정의 답이 늦게 온다) 끝난 뒤 다시 읽는다(GPT A4)
+  // 앱 밖에서 만든 계정 폴더(Gemini 파일 로그인 — tools/lib/agy계정.js, 12-01)를 같은 메일의 줄에 붙일 후보.
+  // 폴더 안 synk-account.json의 메일과 같은 메일을 가진, 폴더 없는 자동 줄만 후보다. 줄을 새로 만들지는 않는다.
+  // 로그인 파일이 없는 폴더는 후보가 아니다 — 붙이면 공유 로그인으로 잘 읽히던 줄이 「다시 로그인」이 된다(GPT GA7).
+  function ownFolderCandidates(b){
+    const found=[];
+    for(const service of Object.keys(SERVICES).filter(id=>SERVICES[id].ownFolders)){
+      let names=[];try{names=fs.readdirSync(accountsDir).filter(name=>name.startsWith(service+'-')&&FOLDER.test(name));}catch{}
+      for(const folder of names){
+        if(b.rows.some(row=>row.folder===folder))continue;
+        if(!providerPolicy(service)?.ownFolderReady?.(path.join(accountsDir,folder)))continue;
+        const email=String(providerPolicy(service)?.ownFolderEmail?.(path.join(accountsDir,folder))||'');
+        if(!EMAIL.test(email))continue;
+        const row=b.rows.find(r=>r.source==='auto'&&r.service===service&&!r.folder&&String(r.email||'').toLowerCase()===email.toLowerCase());
+        // 같은 줄의 폴더가 여럿이면 모두 후보로 둔다 — 앞 폴더가 실제 로그인 확인에서 떨어져도 뒤 폴더를 읽어 본다(GPT agy-unmet23-e GA9)
+        if(row)found.push({row,folder});
+      }
+    }
+    return found;
+  }
   async function check({ids,quiet=false,fresh=false}={}){
     const wanted=()=>load().rows.filter(row=>row.source==='auto'&&(!Array.isArray(ids)||ids.includes(row.id))).map(row=>row.id);
     // 읽을 줄이 없으면 확인 알림 · 저장 없이 돌려준다. 계정을 아직 잇지 않은 PC에 빈 판 파일이 생겨 자동 확인이 돌기 시작하지 않게
@@ -215,16 +234,37 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
     }
     checkQuiet=!!quiet;
     const full=!Array.isArray(ids),b=load(),targets=b.rows.filter(row=>row.source==='auto'&&(full||ids.includes(row.id)));
-    const {groups,covered}=groupSubscriptionReads(targets,b.rows,sharedAccounts);
+    const sharedReady=service=>providerPolicy(service)?.sharedLoginReady?.()!==false;
+    const {groups,covered}=groupSubscriptionReads(targets,b.rows,sharedAccounts,{full,sharedReady});
     checkingIds=covered;checkProgress={done:0,total:targets.length};
     checking=(async()=>{
       // checking을 배정한 뒤 첫 알림을 보낸다.
       await null;emit();
       await detectTools(true);
+      // 앱 밖 계정 폴더는 그 폴더로 실제로 읽어 그 줄의 메일이 읽혔을 때만 붙인다(GPT 다시 GA6 — 이름표만 보고 붙이지 않는다).
+      // 전체 확인과 그 줄을 고른 확인에서 본다(GPT 3차 GA1). 붙인 줄은 공유 로그인 묶음에서 빠지고(rows()가 폴더 줄을 빼므로) 이 읽기 값을 그대로 받는다.
+      const adopted=new Set();
+      for(const {row,folder} of ownFolderCandidates(b)){
+        if(row.folder||!full&&!targets.includes(row))continue;
+        const result=await readConfirmed({...row,folder});
+        if(result?.state==='ok'&&String(result.email||'').toLowerCase()===String(row.email||'').toLowerCase()&&!row.folder){
+          Object.assign(row,{folder,awayReason:null,stateMessage:''});applyRead(row,result);adopted.add(row);
+        }
+      }
+      // 붙인 줄은 이 읽기로 끝났다. 붙이기 전에 짠 묶음(그 줄 때문에 공유 로그인을 읽던 묶음)은 남은 줄로 다시 짠다 —
+      // 그 줄만 고른 확인이 공유 로그인의 다른 계정 줄을 새로 쓰지 않게(GPT agy-unmet23-e GA6)
+      if(adopted.size){
+        // 전체 확인이면 붙인 줄도 대상으로 넘겨, 줄이 모두 폴더 줄이 되어도 공유 로그인 읽기(새 계정 줄 더하기)가 남게 한다(GPT agy-unmet23-f GA1).
+        // 붙인 줄 자신의 읽기 묶음은 뺀다 — 방금 그 폴더로 읽었다.
+        const rest=groupSubscriptionReads(full?targets:targets.filter(row=>!adopted.has(row)),b.rows,sharedAccounts,{full,sharedReady});
+        groups.splice(0,groups.length,...rest.groups.filter(group=>!(group.row&&adopted.has(group.row))));checkProgress.done+=adopted.size;emit();
+      }
       const worker=async()=>{for(let group=groups.shift();group;group=groups.shift()){
         if(group.owner){
-          const live=b.rows.find(row=>row.source==='auto'&&row.service===group.service);
-          if(live)group.owner.apply(await readConfirmed(live));
+          // 공유 로그인은 계정 폴더가 없는 줄로 읽는다(폴더 줄로 읽으면 그 폴더의 로그인이 읽힌다 — Gemini 파일 로그인 12-01).
+          const live=b.rows.find(row=>row.source==='auto'&&row.service===group.service&&!row.folder)
+            ||{id:null,service:group.service,source:'auto',folder:null,email:null};
+          group.owner.apply(await readConfirmed(live));
         }else{
           if(!b.rows.includes(group.row))continue;
           // 읽는 사이에 다시 로그인으로 폴더가 바뀌었으면 옛 폴더의 결과(옛 기한 · 읽기 실패)를 새 줄에 덮지 않는다(검수 F3).
@@ -426,7 +466,9 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
     }
     if(typeof patch.remove==='string'){
       const index=b.rows.findIndex(r=>r.id===patch.remove);if(index<0)return {ok:false,code:'UNKNOWN_ROW'};
-      const [row]=b.rows.splice(index,1);if(row.folder&&!b.rows.some(r=>r.folder===row.folder))removeFolder(row.folder);
+      // 앱이 만든 계정 폴더(folders 공급자)만 지운다. 앱 밖에서 만든 파일 로그인 폴더(ownFolders — Gemini)는 줄에서 떼기만 한다 —
+      // 검수 도구가 같은 로그인을 쓴다(Fable 1)
+      const [row]=b.rows.splice(index,1);if(row.folder&&SERVICES[row.service]?.folders&&!b.rows.some(r=>r.folder===row.folder))removeFolder(row.folder);
       // 지운 Gemini 계정은 agy에 로그인돼 있어도 자동 확인이 줄을 다시 만들지 않게 적어 둔다(「이 PC의 기존 로그인 쓰기」·로그인으로 다시 더하면 풀린다).
       sharedAccounts[row.service]?.remove(row);
       // 지운 계정의 사용 기록도 이 PC에서 지운다.

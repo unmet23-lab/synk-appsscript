@@ -24,13 +24,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const 그록 = require('../lib/grok-contests.cjs');
+const 수집모델 = require('./모델.js');
 
 const 여기 = __dirname;
 const 뿌리 = path.resolve(여기, '..', '..');
 const 누가들 = Object.freeze({
   opus: { 이름: 'Opus', 모델: 'claude-opus-5-5' },
-  sol: { 이름: 'Sol', 모델: 'gpt-6.2-sol', 추론: 'high' },
-  gemini: { 이름: 'Gemini', 모델: 'gemini-4-carbon-high' },
+  // 수집 모델은 tools/수집/모델.js 한 곳에서 정한다(12-01 SOL은 high → max).
+  sol: { 이름: 'Sol', 모델: 수집모델.SOL.모델, 추론: 수집모델.SOL.추론 },
+  gemini: { 이름: 'Gemini', 모델: 수집모델.카본.모델 },
 });
 const 기본보관함 = path.join(os.homedir(), 'Documents', 'SYNK-보관함', '지원사업');
 const 한도말 = /usage limit|rate limit|quota|resource_exhausted|429|한도|credit balance/i;

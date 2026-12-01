@@ -87,8 +87,9 @@ test('the actual server works with all optional groups absent and rejects enabli
         const r=await fetch(base+path,{method,headers:{Origin:base,Cookie:cookie,'content-type':'application/json','x-csrf-token':details.csrfToken},...(body?{body:JSON.stringify(body)}:{})});
         await r.arrayBuffer();return r.status;
       };
-      for(const path of ['/tip-shares.js','/tip-shares.css','/pulse-app/marketing-view.mjs','/ai-market/','/social-inquiry/status'])assert.equal(await request(path),404,path);
+      for(const path of ['/tip-shares.js','/tip-shares.css','/collected.js','/collected.css','/pulse-app/marketing-view.mjs','/ai-market/','/social-inquiry/status'])assert.equal(await request(path),404,path);
       assert.equal(await request('/api/tip-shares'),404);
+      assert.equal(await request('/api/collected'),404);
       assert.equal(await request('/api/social/inquiries/configure','POST',{}),404);
       assert.equal(await request('/api/client-projects/missing/marketing','POST',{}),404);
       assert.equal(await request('/api/admin/member-directory/workspace','POST',{q:user.id,page:1,status:'all',type:'all',company:'all'}),200);

@@ -54,7 +54,8 @@ const PRICE_EVERY=24*3600*1000,PRICE_TIMEOUT=15000;
 // 2차(10-19): 팁을 어느 쪽으로 드릴지(아끼기·막힘 없이 쓰기·아직 몰라요). 고르기 전은 비워 둔다.
 const GOALS=new Set(['save','smooth','unsure']);
 const LOGIN_DOMAINS=Object.freeze(Object.keys(SERVICES).flatMap(service=>providerPolicy(service)?.login?.domains||[]));
-const FOLDER=new RegExp('^('+Object.keys(SERVICES).filter(id=>SERVICES[id].folders).join('|')+')-[a-z0-9]{8}$');
+// ownFolders: 로그인은 이 PC의 공유 로그인으로 하지만, 계정 폴더를 가진 줄은 그 폴더로 따로 읽는 공급자(Gemini 파일 로그인, 12-01).
+const FOLDER=new RegExp('^('+Object.keys(SERVICES).filter(id=>SERVICES[id].folders||SERVICES[id].ownFolders).join('|')+')-[a-z0-9]{8}$');
 const EMAIL=/^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}$/;
 const MONTHS={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
 const LOGIN_TIMEOUT=10*60*1000,READ_TIMEOUT=60*1000,OUTPUT_LIMIT=512*1024;

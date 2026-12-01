@@ -129,8 +129,12 @@ function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=
       state.agyUsageCalls.push(argv.slice());
       const log=argv.includes('--log-file')?argv[argv.indexOf('--log-file')+1]:null;
       if(log&&state.geminiNoLogFlag){setImmediate(()=>{child.stderr.emit('data','Error: unknown flag: --log-file\n');child.emit('close',1);});return child;}
-      if(log)fs.writeFileSync(log,'I1022 14:20:08.610133      31 server.go:1790] Language server version: 1.4.5\n'+(state.geminiLoggedIn&&state.geminiEmail?`I1022 14:20:09.140210       1 server_oauth.go:224] applyAuthResult: email=${state.geminiEmail}, authMethod=consumer, quotaProject=\nI1022 14:20:09.141833       1 server_oauth.go:229] OAuth: authenticated successfully as ${state.geminiEmail}\n`:''));
-      const out=state.geminiLoggedIn?state.geminiUsage||AGY_USAGE:'Error: not signed in. Run agy to sign in.\n',code=state.geminiLoggedIn?0:1;
+      // geminiFolders: 파일 로그인 계정 폴더(USERPROFILE)마다 따로 로그인된 계정과 /usage 답(12-01). 파일 로그인 표시가 없으면 공유 로그인을 읽는다.
+      // 실제 agy처럼 파일 로그인 모드에서 그 홈에 계정이 없으면 공유 로그인으로 넘어가지 않고 미로그인이다(GPT GA12).
+      const fileMode=options.env?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE==='1',own=fileMode?state.geminiFolders?.[options.env.USERPROFILE]||null:null;
+      const signed=fileMode?Boolean(own):state.geminiLoggedIn,mail=fileMode?own?.email:state.geminiEmail;
+      if(log)fs.writeFileSync(log,'I1022 14:20:08.610133      31 server.go:1790] Language server version: 1.4.5\n'+(signed&&mail?`I1022 14:20:09.140210       1 server_oauth.go:224] applyAuthResult: email=${mail}, authMethod=consumer, quotaProject=\nI1022 14:20:09.141833       1 server_oauth.go:229] OAuth: authenticated successfully as ${mail}\n`:''));
+      const out=own?own.usage:signed?state.geminiUsage||AGY_USAGE:'Error: not signed in. Run agy to sign in.\n',code=signed?0:1;
       // holdNextAgy: 다음 /usage 하나의 답을 시험이 releaseAgy()를 부를 때까지 붙든다(부른 때의 계정과 숫자로 답한다)
       if(state.holdNextAgy){state.holdNextAgy=false;state.releaseAgy=()=>{child.stdout.emit('data',out);child.emit('close',code);};return child;}
       reply(out,code);
@@ -480,6 +484,210 @@ test('Gemini rows split by the signed-in account: an old row takes the first mai
   assert.equal(f.calls.slice(claudeBefore).filter(c=>c.argv.includes('/usage')&&!/agy/i.test(c.command)).length,0);
   assert.deepEqual(geminiRows(snap).map(r=>r.state),['ok','elsewhere']);
   assert.deepEqual(fs.readdirSync(path.join(f.root,'data')).filter(n=>n.endsWith('.log')),[]);
+});
+
+test('a Gemini row with its own account folder is read through that folder\'s file login, apart from the shared login (12-01 unmet23)',async()=>{
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-ab12cd34'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');
+  writeBoard(f,[{id:'r-gem00001',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',email:'77yuhbs@example.com'},
+    {id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'elsewhere',folder:'gemini-ab12cd34',email:'unmet23@example.com'}]);
+  f.state.geminiEmail='77yuhbs@example.com';f.state.geminiUsage=agyUsage(0.18);
+  f.state.geminiFolders={[dir]:{email:'unmet23@example.com',usage:agyUsage(0.9)}};
+  let snap=await f.service.check();
+  // 두 계정을 따로 읽는다: 공유 로그인 한 번, 계정 폴더 한 번. 폴더 줄은 「다른 계정 로그인 중」이 아니라 제 값을 받는다.
+  assert.equal(f.state.agyUsageCalls.length,2);
+  const byId=id=>snap.rows.find(r=>r.id===id);
+  assert.equal(byId('r-gem00001').state,'ok');assert.equal(byId('r-gem00001').live.weekly.usedPercent,82);
+  assert.equal(byId('r-gem00002').state,'ok');assert.equal(byId('r-gem00002').live.weekly.usedPercent,10);
+  assert.equal(geminiRows(snap).length,2);
+  const folderCall=f.calls.find(c=>/agy/i.test(c.command)&&c.argv.includes('/usage')&&c.options.env?.USERPROFILE===dir);
+  assert.ok(folderCall);assert.equal(folderCall.options.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE,'1');assert.equal(folderCall.options.env.HOME,dir);
+  // 공유 로그인 쪽 읽기는 파일 로그인 표시를 달지 않는다(77yuhbs의 Windows 자격 증명 로그인을 그대로 쓴다).
+  assert.ok(f.calls.some(c=>/agy/i.test(c.command)&&c.argv.includes('/usage')&&c.options.env?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE===undefined));
+  // 공유 로그인이 그 폴더 계정으로 바뀌어도 같은 계정의 줄을 하나 더 만들지 않는다.
+  f.state.geminiEmail='unmet23@example.com';
+  snap=await f.service.check();
+  assert.equal(geminiRows(snap).length,2);
+  // 로그인 파일이 사라진 폴더는 agy를 띄우지 않는다(로그인되지 않은 agy는 print 모드에서도 브라우저 로그인 창을 연다).
+  fs.rmSync(cred);f.state.geminiEmail='77yuhbs@example.com';
+  const before=f.state.agyUsageCalls.length;
+  snap=await f.service.check();
+  assert.equal(f.state.agyUsageCalls.length,before+1);
+  assert.notEqual(byId('r-gem00002').state,'ok');assert.notEqual(snap.rows.find(r=>r.id==='r-gem00002').state,'ok');
+});
+
+test('an account folder made outside the app joins the Gemini row with the same mail, never a new row (12-01)',async()=>{
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-ef56gh78'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');fs.writeFileSync(path.join(dir,'synk-account.json'),JSON.stringify({email:'Unmet23@example.com'}));
+  // 메일이 다른 폴더는 어느 줄에도 붙지 않는다.
+  const other=path.join(f.root,'data','accounts','gemini-zz99yy88');fs.mkdirSync(other,{recursive:true});fs.writeFileSync(path.join(other,'synk-account.json'),JSON.stringify({email:'nobody@example.com'}));
+  writeBoard(f,[{id:'r-gem00001',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',email:'77yuhbs@example.com'},
+    {id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'elsewhere',email:'unmet23@example.com',flowCredit:25050}]);
+  f.state.geminiEmail='77yuhbs@example.com';f.state.geminiUsage=agyUsage(0.18);
+  f.state.geminiFolders={[dir]:{email:'unmet23@example.com',usage:agyUsage(0.9)}};
+  const snap=await f.service.check();
+  const row=snap.rows.find(r=>r.id==='r-gem00002');
+  assert.equal(row.folder,true);assert.equal(row.state,'ok');assert.equal(row.live.weekly.usedPercent,10);assert.equal(row.flowCredit,25050);
+  assert.equal(geminiRows(snap).length,2);
+});
+
+test('removing a Gemini row only detaches its outside-made login folder; the folder (shared with review tools) stays (Fable 1)',async()=>{
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-kk11ll22'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');
+  writeBoard(f,[{id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',folder:'gemini-kk11ll22',email:'unmet23@example.com'}]);
+  const r=await f.service.save({remove:'r-gem00002'});
+  assert.notEqual(r?.ok,false);
+  assert.ok(fs.existsSync(cred));
+  // 줄을 지운 뒤 그 폴더의 로그인이 없는 줄에서도 앱은 공유 로그인으로 보내지 않는다
+});
+
+test('a folder row whose login file is gone reports a folder re-login error, not a shared-login prompt (Fable 2)',async()=>{
+  const f=fakeSystem();
+  writeBoard(f,[{id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',folder:'gemini-mm33nn44',email:'unmet23@example.com'}]);
+  const snap=await f.service.check({ids:['r-gem00002']});
+  const row=snap.rows.find(r=>r.id==='r-gem00002');
+  assert.equal(row.state,'error');assert.match(row.stateMessage,/파일 로그인 폴더/);
+  assert.equal(f.state.agyUsageCalls.length,0);
+});
+
+test('re-reading just the tagged row also joins its verified account folder (GPT round 3 GA1)',async()=>{
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-ii99jj00'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');fs.writeFileSync(path.join(dir,'synk-account.json'),JSON.stringify({email:'unmet23@example.com'}));
+  writeBoard(f,[{id:'r-gem00001',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',email:'77yuhbs@example.com'},
+    {id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'elsewhere',email:'unmet23@example.com'}]);
+  f.state.geminiEmail='77yuhbs@example.com';f.state.geminiUsage=agyUsage(0.18);
+  f.state.geminiFolders={[dir]:{email:'unmet23@example.com',usage:agyUsage(0.7)}};
+  const snap=await f.service.check({ids:['r-gem00002']});
+  const row=snap.rows.find(r=>r.id==='r-gem00002');
+  assert.equal(row.folder,true);assert.equal(row.state,'ok');assert.equal(row.live.weekly.usedPercent,30);
+});
+
+test('an account folder whose real login is another account is not joined to the row named on its tag (GPT re-review GA6)',async()=>{
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-gg77hh88'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');fs.writeFileSync(path.join(dir,'synk-account.json'),JSON.stringify({email:'unmet23@example.com'}));
+  writeBoard(f,[{id:'r-gem00001',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',email:'77yuhbs@example.com'},
+    {id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'elsewhere',email:'unmet23@example.com'}]);
+  f.state.geminiEmail='77yuhbs@example.com';f.state.geminiUsage=agyUsage(0.18);
+  f.state.geminiFolders={[dir]:{email:'someone@example.com',usage:agyUsage(0.9)}};
+  const snap=await f.service.check();
+  const row=snap.rows.find(r=>r.id==='r-gem00002');
+  assert.equal(row.folder,false);assert.equal(row.state,'elsewhere');
+  assert.equal(snap.rows.find(r=>r.id==='r-gem00001').state,'ok');
+});
+
+test('an account folder without a login file is not joined to its row, so a working shared row stays readable (GPT GA7)',async()=>{
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-aa11bb22');fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,'synk-account.json'),JSON.stringify({email:'77yuhbs@example.com'}));
+  writeBoard(f,[{id:'r-gem00001',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',email:'77yuhbs@example.com'}]);
+  f.state.geminiEmail='77yuhbs@example.com';f.state.geminiUsage=agyUsage(0.4);
+  const snap=await f.service.check();
+  const row=snap.rows.find(r=>r.id==='r-gem00001');
+  assert.equal(row.folder,false);assert.equal(row.state,'ok');assert.equal(row.live.weekly.usedPercent,60);
+});
+
+test('a folder row whose read does not show the signed-in mail gets no values (GPT GA4)',async()=>{
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-cc33dd44'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');
+  writeBoard(f,[{id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'unknown',folder:'gemini-cc33dd44',email:'unmet23@example.com'}]);
+  // 메일 줄이 없는 기록(로그인 메일을 모름) — 값이 그 줄에 들어가면 안 된다
+  f.state.geminiFolders={[dir]:{email:null,usage:agyUsage(0.9)}};
+  let snap=await f.service.check({ids:['r-gem00002']});
+  assert.notEqual(snap.rows.find(r=>r.id==='r-gem00002').state,'ok');
+  // 다른 계정이 그 폴더에 로그인돼 있어도 값을 넣지 않는다
+  f.state.geminiFolders={[dir]:{email:'someone@example.com',usage:agyUsage(0.9)}};
+  snap=await f.service.check({ids:['r-gem00002']});
+  assert.notEqual(snap.rows.find(r=>r.id==='r-gem00002').state,'ok');
+});
+
+test('a full check still reads the shared login when every Gemini row has its own folder, so a new shared account gets a row (GPT GA8)',async t=>{
+  // 이 PC에 공유 로그인이 있는 경우(시험 PC의 실제 자격 증명과 무관하게)
+  const fileLogin=require('../src/agy-file-login.cjs'),real=fileLogin.defaultSignedIn;fileLogin.defaultSignedIn=()=>true;t.after(()=>{fileLogin.defaultSignedIn=real;});
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-ee55ff66'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');
+  writeBoard(f,[{id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',folder:'gemini-ee55ff66',email:'unmet23@example.com'}]);
+  f.state.geminiFolders={[dir]:{email:'unmet23@example.com',usage:agyUsage(0.9)}};
+  f.state.geminiEmail='newone@example.com';f.state.geminiUsage=agyUsage(0.5);
+  let snap=await f.service.check();
+  assert.equal(f.state.agyUsageCalls.length,2);
+  const fresh=geminiRows(snap).find(r=>r.email==='newone@example.com');
+  assert.ok(fresh);assert.equal(fresh.state,'ok');assert.equal(fresh.folder,false);
+  assert.equal(snap.rows.find(r=>r.id==='r-gem00002').state,'ok');
+  // 한 줄만 다시 읽을 때는 공유 로그인을 따로 읽지 않는다
+  snap=await f.service.check({ids:['r-gem00002']});
+  assert.equal(f.state.agyUsageCalls.length,3);
+});
+
+test('a full check with only folder rows does not start agy for the shared login when this PC has none (GPT agy-unmet23-e GA7)',async t=>{
+  const fileLogin=require('../src/agy-file-login.cjs'),real=fileLogin.defaultSignedIn;fileLogin.defaultSignedIn=()=>false;t.after(()=>{fileLogin.defaultSignedIn=real;});
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-gg77hh88'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');
+  writeBoard(f,[{id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',folder:'gemini-gg77hh88',email:'unmet23@example.com'}]);
+  f.state.geminiFolders={[dir]:{email:'unmet23@example.com',usage:agyUsage(0.9)}};
+  const snap=await f.service.check();
+  assert.equal(f.state.agyUsageCalls.length,1);
+  assert.equal(snap.rows.find(r=>r.id==='r-gem00002').state,'ok');
+});
+
+test('a full check that joins the only Gemini row to its folder still reads the shared login and adds the new account (GPT agy-unmet23-f GA1)',async t=>{
+  const fileLogin=require('../src/agy-file-login.cjs'),real=fileLogin.defaultSignedIn;fileLogin.defaultSignedIn=()=>true;t.after(()=>{fileLogin.defaultSignedIn=real;});
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-ss11tt22'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');fs.writeFileSync(path.join(dir,'synk-account.json'),JSON.stringify({email:'unmet23@example.com'}));
+  writeBoard(f,[{id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'elsewhere',email:'unmet23@example.com'}]);
+  f.state.geminiEmail='newone@example.com';f.state.geminiUsage=agyUsage(0.5);
+  f.state.geminiFolders={[dir]:{email:'unmet23@example.com',usage:agyUsage(0.9)}};
+  const snap=await f.service.check();
+  assert.equal(snap.rows.find(r=>r.id==='r-gem00002').state,'ok');
+  assert.equal(f.state.agyUsageCalls.length,2);
+  assert.ok(geminiRows(snap).some(r=>r.email==='newone@example.com'&&r.state==='ok'));
+});
+
+test('an old agy without --log-file never reads a folder row (its shared log cannot prove whose login it was), and never retries it (GPT agy-unmet23-f GA7)',async()=>{
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-uu11vv22'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');
+  writeBoard(f,[{id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',folder:'gemini-uu11vv22',email:'unmet23@example.com'}]);
+  f.state.geminiFolders={[dir]:{email:'unmet23@example.com',usage:agyUsage(0.9)}};f.state.geminiNoLogFlag=true;
+  const snap=await f.service.check({ids:['r-gem00002']});
+  const row=snap.rows.find(r=>r.id==='r-gem00002');
+  assert.equal(row.state,'error');assert.match(row.stateMessage,/옛 판/);
+  assert.equal(f.state.agyUsageCalls.length,1);
+});
+
+test('joining a folder on a one-row check does not also read the shared login into another account row (GPT agy-unmet23-e GA6)',async()=>{
+  const f=fakeSystem();
+  const dir=path.join(f.root,'data','accounts','gemini-pp11qq22'),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');fs.writeFileSync(path.join(dir,'synk-account.json'),JSON.stringify({email:'unmet23@example.com'}));
+  writeBoard(f,[{id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'elsewhere',email:'unmet23@example.com'}]);
+  // 공유 로그인은 판에 없는 다른 계정이다
+  f.state.geminiEmail='stranger@example.com';f.state.geminiUsage=agyUsage(0.5);
+  f.state.geminiFolders={[dir]:{email:'unmet23@example.com',usage:agyUsage(0.9)}};
+  const snap=await f.service.check({ids:['r-gem00002']});
+  assert.equal(snap.rows.find(r=>r.id==='r-gem00002').state,'ok');
+  assert.equal(f.state.agyUsageCalls.length,1);
+  assert.equal(geminiRows(snap).some(r=>r.email==='stranger@example.com'),false);
+});
+
+test('when two outside folders carry the same mail, a wrong login in the first does not stop the second from joining (GPT agy-unmet23-e GA9), and a padded tag mail still matches (GA14)',async()=>{
+  const f=fakeSystem();
+  const mk=(name,tag)=>{const dir=path.join(f.root,'data','accounts',name),cred=path.join(dir,'.gemini','antigravity-cli','antigravity-oauth-token');
+    fs.mkdirSync(path.dirname(cred),{recursive:true});fs.writeFileSync(cred,'x');fs.writeFileSync(path.join(dir,'synk-account.json'),JSON.stringify({email:tag}));return dir;};
+  const old=mk('gemini-aa00bb11','unmet23@example.com'),neu=mk('gemini-aa00bb22',' unmet23@example.com ');
+  writeBoard(f,[{id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'elsewhere',email:'unmet23@example.com'}]);
+  f.state.geminiEmail='77yuhbs@example.com';f.state.geminiUsage=agyUsage(0.5);
+  f.state.geminiFolders={[old]:{email:'someone@example.com',usage:agyUsage(0.9)},[neu]:{email:'unmet23@example.com',usage:agyUsage(0.8)}};
+  const snap=await f.service.check({ids:['r-gem00002']});
+  const row=snap.rows.find(r=>r.id==='r-gem00002');
+  assert.equal(row.state,'ok');assert.equal(row.live.weekly.usedPercent,20);
 });
 
 test('an old Gemini row without a mail keeps the plan and credits typed into it when a different account is read first (GPT solio-subs-agy-be-20261126 A3)',async()=>{

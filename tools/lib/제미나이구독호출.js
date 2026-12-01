@@ -20,6 +20,16 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
+const agy계정 = require('./agy계정.js');
+
+/* 이번 호출의 agy 계정(12-01 unmet23 더함 — tools/lib/agy계정.js). 가짜 agy(SYNK_AGY_BIN)로 시험할 때는
+ * 시험이 계정 폴더를 따로 주지 않는 한 기본 계정만 쓴다 — 이 PC의 실제 계정 폴더를 시험이 읽지 않게. */
+function 계정고르기(고르기 = () => agy계정.고르기()) {
+  // 계정을 지정했으면 늘 고르기를 거친다 — 없는 계정이면 멈추고, 기본 계정으로 조용히 넘어가지 않는다(GPT GA3).
+  // 시험 길은 가짜 agy(.js)일 때뿐이다 — 실제 agy 경로를 SYNK_AGY_BIN에 줘도 고르기를 거친다(GPT agy-unmet23-e GA1)
+  if (agy계정.가짜agy() && !process.env.SYNK_AGY_ACCOUNTS_DIR && !process.env.SYNK_AGY_ACCOUNT) return { 이름: '기본', 집: null, 몫: null, 까닭: '시험' };
+  return 고르기();
+}
 
 const 경로표 = Object.freeze({
   'gemini-3.1-pro-preview': Object.freeze({
@@ -296,7 +306,15 @@ async function main(argv = process.argv.slice(2)) {
   const prompt = fs.readFileSync(0, 'utf8');
   if (!prompt.trim()) throw new Error('stdin 프롬프트가 비었다');
 
-  구독설정확인();
+  // 「다 쓰면 교체」(12-01): 고를 때 몫을 새로 읽어 바닥나지 않은 계정을 고른다(agy계정.고르기). 호출이 실패하면 그 계정의 기억을 지워
+  // 다음 고르기가 몫을 다시 읽게 한다. 같은 호출을 다른 계정으로 다시 보내지 않고, 실패 까닭(한도 · 설정 · 모델 바뀜)도 가리지 않는다 —
+  // 까닭을 글로 가를 수 없어 한도가 아닌 실패를 다른 계정으로 되풀이하거나 바닥으로 적던 일을 없앴다(GPT agy-unmet23-e GA8 ~ k GA3).
+  return 한번부르기({ 계정: 계정고르기(), model, thinking, schema, timeoutMs, prompt, out });
+}
+
+async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, prompt, out }) {
+  구독설정확인(계정.집 ? agy계정.설정파일(계정) : 설정파일());
+  if (계정.집) console.error(`참고: agy 계정 ${계정.이름}(${계정.까닭}${계정.몫?.주간 != null ? ` · 주간 ${(계정.몫.주간 * 100).toFixed(1)}% 남음` : ''})`);
   const { 올림 } = 카본올림(model, thinking);
   const selectedModel = 구독모델(model, thinking);
   if (올림) console.error(`참고: ${올림} 요청을 ${selectedModel}로 올렸다 — 11-11부터 Gemini는 전부 카본(운영 원칙 #gemini-carbon). 부르는 문서 · 명령의 --model을 gemini-4-carbon으로 고쳐 주세요.`);
@@ -310,13 +328,38 @@ async function main(argv = process.argv.slice(2)) {
       '--sandbox', '--disable-slash-commands',
       ...(schema ? ['--json-schema', schema] : []),
     ];
+    // 계정 폴더로 부를 때는 이 호출만의 기록 파일(--log-file)에서 로그인 메일을 읽어 이름표와 대조한다(GPT GA5).
+    // 폴더의 공용 기록(log/cli-*.log)은 다른 agy 프로세스의 기록과 가를 근거가 없어 쓰지 않는다(GPT agy-unmet23-f GA7).
+    // 그 인자를 모르는 옛 agy는 계정 폴더로 부르지 않는다 — 기본 계정은 그대로 부른다.
+    const 기록파일 = 계정.집 ? path.join(방, 'agy-call.log') : null;
+    if (기록파일) args.push('--log-file', 기록파일);
     const input = JSON.stringify({ event: 'user', message: { content: 도구없이 + prompt } }) + '\n';
     // agy는 켜질 때 15분에 한 번 스스로 업데이트를 확인한다. 그 확인이 콘솔 없이 `agy --version`을 띄워
     // 유호님 화면에 Windows Terminal 창이 떴다(11-15). 값은 'true'여야 한다('1'은 무시하고 확인했다).
     // 업데이트는 예약 「SYNK agy 업데이트」(tools/agy업데이트.js)가 하루 한 번 따로 한다.
-    const 받음 = await agy받기({ args, cwd: 방, input, env: { ...비밀환경걷기(), AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, 제한Ms: timeoutMs + 30_000 });
+    // 고를 때 확인한 뒤 그 폴더에 다시 로그인했으면 보내지 않는다 — 다른 계정으로 프롬프트가 나가지 않게(GPT agy-unmet23-e GA3)
+    if (계정.집 && 계정.확인토큰 !== undefined && agy계정.토큰표(계정) !== 계정.확인토큰) {
+      agy계정.기억지우기(계정);
+      throw new Error(`agy 계정 폴더 ${계정.이름}의 로그인이 확인한 뒤 바뀌었다 — 보내지 않았다. 다시 부르면 새 로그인을 확인한다`);
+    }
+    let 받음;
     try {
-      const 기록 = 기록만들기(받음, { model, thinking, selectedModel });
+      받음 = await agy받기({ args, cwd: 방, input, env: { ...비밀환경걷기(), AGY_CLI_DISABLE_AUTO_UPDATE: 'true', ...agy계정.환경(계정) }, 제한Ms: timeoutMs + 30_000 });
+    } catch (e) {
+      agy계정.기억지우기(계정); // 한도로 막혔을 수 있다 — 다음 호출이 몫을 다시 읽고 고르게
+      if (기록파일 && /log-file/i.test(String(e?.message || '')) && /unknown (flag|option|argument)|flag provided but not defined/i.test(String(e?.message || ''))) {
+        throw new Error(`agy가 옛 판이라 계정 폴더 ${계정.이름}의 로그인을 확인할 수 없어 부르지 않았다 — node tools/agy업데이트.js로 올린 뒤 다시 부른다`);
+      }
+      throw e;
+    }
+    try {
+      let 기록;
+      try {
+        기록 = 기록만들기(받음, { model, thinking, selectedModel });
+        const 실제 = 기록파일 ? agy계정.로그계정(기록파일) : null;
+        if (!agy계정.계정맞음(계정, 실제)) throw new Error(`agy 계정 폴더 ${계정.이름}의 실제 로그인(${실제})이 이름표(${계정.메일})와 다르다 — 그 폴더에 다시 로그인하거나 이름표를 고친다`);
+      } catch (e) { agy계정.기억지우기(계정); throw e; }
+      if (계정.집) 기록.account = 계정.이름; // 기본 계정의 기록 모양은 그대로 둔다
       const 절대출력 = path.resolve(out);
       fs.mkdirSync(path.dirname(절대출력), { recursive: true });
       fs.writeFileSync(절대출력, JSON.stringify(기록), 'utf8');
@@ -369,7 +412,7 @@ function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs 
 }
 
 module.exports = {
-  경로표, 카본올림, 구독모델, 결과읽기, 기록만들기, 비밀환경걷기, 설정파일, 구독설정확인, 임시방지우기, agy받기, 부르기, main,
+  경로표, 카본올림, 구독모델, 결과읽기, 기록만들기, 비밀환경걷기, 설정파일, 구독설정확인, 임시방지우기, agy받기, 부르기, main, 계정고르기,
 };
 
 if (require.main === module) {

@@ -1,0 +1,398 @@
+/* 수집 자료(2026-12-01) — 11-14 개편 토큰(--ws-*)만 쓰고 .collected 아래에 가둔다. 공유한 게시물(tip-shares.css)과 같은 결. */
+
+.collected {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  min-width: 0;
+  color: var(--ws-ink);
+  font-family: var(--ws-sans);
+}
+.collected *,
+.collected *::before,
+.collected *::after {
+  box-sizing: border-box;
+}
+/* 화면에는 숨기고 화면 낭독기만 읽는 글(수의 뜻). 서랍의 수에도 쓰여 .collected 밖에도 건다. */
+.cl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.cl-drawer-badge {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 머리 */
+.collected .cl-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--ws-line);
+}
+.collected .cl-head-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.collected .cl-eyebrow {
+  margin: 0 0 6px;
+  color: var(--ws-accent);
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.4;
+}
+.collected h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  word-break: keep-all;
+}
+.collected .cl-desc {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  color: var(--ws-ink-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.collected .cl-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.collected .cl-fresh {
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.collected .cl-fresh.is-stale {
+  color: var(--ws-warn);
+  font-weight: 600;
+}
+
+/* 칸 고르기 · 판단 거르기 */
+.collected .cl-tabs {
+  margin: 20px 0 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* 누름 자리는 36px 위로(좁은 화면은 40px) */
+.collected .segmented > button,
+.collected .btn.small {
+  min-height: 36px;
+}
+.collected .cl-tab-count,
+.collected .cl-filter-count {
+  margin-left: 6px;
+  color: var(--ws-ink-muted);
+  font: 620 12px/1 var(--ws-latin);
+  font-variant-numeric: tabular-nums;
+}
+.collected .cl-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 16px 0 14px;
+  min-width: 0;
+}
+.collected .cl-filter {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 상태 글 */
+.collected .cl-state,
+.collected .cl-empty {
+  margin: 28px 0 0;
+  padding: 22px;
+  border: 1px dashed var(--ws-line);
+  border-radius: var(--ws-radius-lg);
+  color: var(--ws-ink-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.collected .cl-state p {
+  margin: 0 0 4px;
+}
+.collected .cl-state.is-error {
+  border-style: solid;
+  border-color: var(--ws-danger-line);
+  background: var(--ws-danger-bg);
+  color: var(--ws-danger);
+}
+.collected .cl-inline-error,
+.collected .cl-stale-note {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--ws-warn-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-warn-bg);
+  color: var(--ws-warn);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* 카드 */
+.collected .cl-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+  gap: 14px;
+}
+.collected .cl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--ws-line-muted);
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface);
+}
+.collected .cl-card.is-decided {
+  border-color: var(--ws-line);
+  background: transparent;
+}
+.collected .cl-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.collected .cl-source {
+  color: var(--ws-ink-secondary);
+  font-weight: 600;
+}
+.collected .cl-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--ws-accent-line);
+  border-radius: 999px;
+  color: var(--ws-accent);
+  font-size: 12px;
+  font-weight: 620;
+}
+.collected .cl-card[data-cl-status="안 씀"] .cl-badge {
+  border-color: var(--ws-line);
+  color: var(--ws-ink-muted);
+}
+.collected .cl-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.collected .cl-card-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 13px;
+}
+.collected .cl-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  color: var(--ws-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.collected .cl-link:hover {
+  color: var(--ws-accent-hover);
+}
+.collected .cl-link:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.collected .cl-link svg {
+  width: 13px;
+  height: 13px;
+}
+.collected .cl-local {
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+}
+
+/* 세 칸: 직접 읽은 값 · README에 적힌 것 · 가져올 것 */
+.collected .cl-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.collected .cl-block {
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--ws-line-muted);
+}
+.collected .cl-block-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0 0 8px;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.collected .cl-who {
+  color: var(--ws-ink-secondary);
+  font-weight: 500;
+}
+.collected .cl-check {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.collected .cl-check.is-ok {
+  border: 1px solid var(--ws-ok-line);
+  background: var(--ws-ok-bg);
+  color: var(--ws-ok);
+}
+.collected .cl-check.is-warn {
+  border: 1px solid var(--ws-warn-line);
+  background: var(--ws-warn-bg);
+  color: var(--ws-warn);
+}
+.collected .cl-facts,
+.collected .cl-take {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.collected .cl-facts > div,
+.collected .cl-take > div {
+  display: grid;
+  grid-template-columns: minmax(72px, 96px) minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+.collected .cl-facts dt,
+.collected .cl-take dt {
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.collected .cl-facts dd,
+.collected .cl-take dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--ws-ink);
+  font-size: 13.5px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.collected .cl-facts dd {
+  font-variant-numeric: tabular-nums;
+}
+.collected .cl-take dd {
+  color: var(--ws-ink-secondary);
+}
+.collected .cl-quote {
+  margin: 0 0 6px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--ws-line);
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* 판단 */
+.collected .cl-decision {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--ws-line-muted);
+}
+.collected .cl-status {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.collected .cl-decision-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.collected .cl-note {
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.collected .cl-note span {
+  color: var(--ws-ink-muted);
+  font-weight: 600;
+}
+.collected .cl-note-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.collected .cl-note-form input {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+.collected .cl-note-form input:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 1px;
+}
+.collected .cl-locked {
+  margin: 0;
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .collected h1 {
+    font-size: 24px;
+  }
+  .collected .segmented > button {
+    min-height: 40px;
+  }
+  .collected .cl-toolbar {
+    justify-content: flex-start;
+  }
+  .collected .cl-card {
+    padding: 16px 14px 14px;
+  }
+}

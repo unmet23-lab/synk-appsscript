@@ -12,10 +12,12 @@
  *      별 · 좋아요 · 라이선스 · 마지막 올림은 여기서 읽은 값만 보고서에 쓴다. 조사관이 말한 숫자는 쓰지 않는다.
  *   2. 조사: 같은 요청문(오픈소스요청문.md) + 우리 일(오픈소스_우리일.md) + 후보를 조사관에게 보낸다.
  *      부르는 길은 공모 찾기(공모찾기.js)와 같다. 카본은 `agy -p`(구독, 웹 검색), GPT는 `tools/codex계정.js exec`
- *      (Codex 구독, 읽기 전용, 웹 검색 live, 모델과 추론은 tools/lib/GPT검수모델.js 그대로). 유료 API 키는 쓰지 않는다.
+ *      (Codex 구독, 읽기 전용, 웹 검색 live, 모델과 추론은 tools/수집/모델.js의 SOL — 6.2 SOL · max). 유료 API 키는 쓰지 않는다.
  *   3. 보고: 두 답을 합쳐 「우리가 쓸 만한 것」과 「지금 뜨는 열 가지」를 한 장으로 쓴다. 후보에 없는 id는 버린다.
  *
- *   node tools/수집/오픈소스조사.js 전부 [--시간분 45] [--다시] [--알림]
+ *   node tools/수집/오픈소스조사.js 전부 [--시간분 45] [--다시] [--알림] [--워크스페이스]
+ *     --워크스페이스: 지난 30일 추천을 워크스페이스 「수집 → 오픈소스」 칸에 올린다(tools/수집/워크스페이스올리기.js, 12-01).
+ *     사람이 「안 씀」으로 고른 것은 다음 회차의 후보와 추천에서 뺀다.
  *   node tools/수집/오픈소스조사.js 모으기 [--시험자료]
  *     --시험자료: 거르기 전 후보와 GitHub 계정 답을 주인 이름을 가린 채 보관함의 시험자료/oss-filter-fixture.json에 쓴다.
  *     값을 받지 않는 깃발이고 쓰는 자리는 그 하나다. 실제 자료라 git 밖에 둔다. 그 파일이 있으면 솔리오 거름이 같은 입력에
@@ -32,15 +34,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { GPT검수 } = require('../lib/GPT검수모델.js');
 const 거름 = require('../../desktop/src/oss-filter.cjs');
 const 모으개 = require('../../desktop/src/oss-collect.cjs');
 
 const 여기 = __dirname;
 const 뿌리 = path.resolve(여기, '..', '..');
+// 수집 모델은 tools/수집/모델.js 한 곳에서 정한다(12-01). 검수 모델(GPT검수)이 바뀌어도 수집은 SOL MAX 그대로다.
+const 수집모델 = require('./모델.js');
 const 조사관들 = Object.freeze({
-  carbon: { 이름: '카본', 모델: 'gemini-4-carbon-high' },
-  sol: { 이름: 'GPT', 모델: GPT검수.모델, 추론: GPT검수.추론 },
+  carbon: { 이름: '카본', 모델: 수집모델.카본.모델 },
+  sol: { 이름: 'GPT', 모델: 수집모델.SOL.모델, 추론: 수집모델.SOL.추론 },
 });
 const 기본보관함 = path.join(os.homedir(), 'Documents', 'SYNK-보관함', '오픈소스조사');
 const 지시문한도 = 28_000; // agy는 지시문을 명령줄 인자로 받는다. Windows 명령줄은 32,767자까지다
@@ -54,7 +57,7 @@ const 수 = (s) => { const n = Number(String(s ?? '').replace(/[^\d]/g, '')); re
 const 날만 = (s) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '');
 
 function 인자(argv) {
-  const o = { 명령: '', 누가: '', 보관함: 기본보관함, 날짜: '', 시간분: 45, 답: '', 지시문만: false, 다시: false, 알림: false, 시험자료: false };
+  const o = { 명령: '', 누가: '', 보관함: 기본보관함, 날짜: '', 시간분: 45, 답: '', 지시문만: false, 다시: false, 알림: false, 시험자료: false, 워크스페이스: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const 값 = () => { const v = argv[i + 1]; if (v === undefined || /^--/.test(v)) throw new Error(`${a} 뒤에 값이 없다`); i += 1; return v; };
@@ -65,6 +68,7 @@ function 인자(argv) {
     else if (a === '--지시문만') o.지시문만 = true;
     else if (a === '--다시') o.다시 = true;
     else if (a === '--알림') o.알림 = true;
+    else if (a === '--워크스페이스') o.워크스페이스 = true;
     // 경로를 받지 않는다. 뒤에 경로가 오면 넘기지 않고 멈춘다(Fable 설계 검토 C)
     else if (a === '--시험자료') { o.시험자료 = true; const v = argv[i + 1]; if (v !== undefined && !/^--/.test(v) && !['전부', '모으기', '조사', '보고'].includes(v)) throw new Error(`--시험자료는 값을 받지 않는다. 쓰는 자리는 보관함의 ${시험자료이름}이다: ${v}`); }
     else if (!o.명령 && ['전부', '모으기', '조사', '보고'].includes(a)) o.명령 = a;
@@ -584,6 +588,14 @@ async function 명령_모으기(o) {
   return { 후보, 못받음, 뺀것 };
 }
 
+/** 워크스페이스 「오픈소스」 칸에서 사람이 「안 씀」으로 고른 것(워크스페이스올리기.js가 받아 적은 판단). 다시 추천하지 않는다(12-01). */
+function 안씀목록(o) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(o.보관함, '워크스페이스판단.json'), 'utf8'));
+    return new Set((j?.opensource?.판단 || []).filter((d) => d?.status === '안 씀').map((d) => String(d.id)));
+  } catch { return new Set(); }
+}
+
 function 추천한것(o) {
   return Object.entries(본것읽기(o)).filter(([, v]) => Array.isArray(v.추천) && v.추천.some((d) => d < o.날짜)).map(([id]) => id);
 }
@@ -595,7 +607,8 @@ async function 명령_조사(o, 누가) {
   if (앞?.결과 === '받음' && !o.다시 && !o.답) { console.log(`${조사관들[누가].이름}: 오늘 답을 이미 받음(다시 부르려면 --다시)`); return 앞; }
   const 모은 = 읽기(path.join(날폴더(o), '후보.json')) || { 후보: (await 명령_모으기(o)).후보 };
   const 맵 = new Map(모은.후보.map((c) => [c.id, c]));
-  const { 글: 요청, 실은후보 } = 지시문(모은.후보, { 추천한것: 추천한것(o) });
+  const 뺄것 = 안씀목록(o);
+  const { 글: 요청, 실은후보 } = 지시문(모은.후보.filter((c) => !뺄것.has(c.id)), { 추천한것: 추천한것(o) });
   if (o.지시문만) { process.stdout.write(요청); return { 결과: '지시문만' }; }
   const 기록 = { 누가, 때: new Date().toISOString(), 실은후보, 지시문길이: 요청.length };
   let 답글 = '';
@@ -674,6 +687,8 @@ async function 명령_보고(o) {
   const 조사 = Object.fromEntries(Object.keys(조사관들).map((k) => [k, 읽기(path.join(날폴더(o), `답_${k}.json`))]));
   const 답들 = Object.fromEntries(Object.entries(조사).map(([k, v]) => [k, v?.결과 === '받음' ? v.고른답 : null]));
   const 합침 = 합치기(답들, 모은.후보);
+  const 뺄것 = 안씀목록(o);
+  합침.fit = 합침.fit.filter((f) => !뺄것.has(f.id));
   합침.extra = await 밖확인(합침.extra);
   await 인용대조(합침.fit);
   const 본것 = 본것읽기(o);
@@ -737,6 +752,17 @@ async function main(argv) {
     await Promise.all(Object.keys(조사관들).map((k) => 명령_조사(o, k)));
   }
   const r = await 명령_보고(o);
+  // --워크스페이스: 지난 30일 추천을 워크스페이스 「수집 → 오픈소스」 칸에 올리고, 사람이 남긴 판단을 받아 적는다(12-01).
+  // 올리기가 실패해도 조사 결과와 알림은 그대로 둔다.
+  if (o.워크스페이스) {
+    try {
+      const 올 = require('./워크스페이스올리기.js');
+      const { rows } = 올.오픈소스판(o.보관함, { 오늘: o.날짜 });
+      const 답 = await 올.올리기('opensource', rows);
+      올.판단쓰기(o.보관함, 'opensource', 답.decisions);
+      console.log(`워크스페이스: 오픈소스 줄 ${rows.length} · ${답.changed ? '바뀜' : '같음'} · 판단 ${(답.decisions || []).length}`);
+    } catch (e) { console.log(`워크스페이스: 올리지 못함 — ${글(e.message, 200)}`); }
+  }
   if (o.알림) console.log(`알림: ${알리기(o, r, 읽기(path.join(날폴더(o), '후보.json')))}`);
   const 결과들 = Object.fromEntries(Object.entries(r.조사).map(([k, v]) => [k, v?.결과 || '없음']));
   console.log(JSON.stringify({ ...요약, 결과: r.답한 ? '받음' : Object.values(결과들).includes('꼴 아님') ? '꼴 아님' : '못 부름', 조사관: 결과들, 쓸만한것: r.합침.fit.length, 뜨는것: r.합침.hot.length, 보고: r.보고파일 }));
@@ -745,4 +771,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); console.log(JSON.stringify({ 결과: '오류', 까닭: 글(e.message, 200) })); process.exitCode = 2; });
 
-module.exports = { 인자, 깃허브뜨는줄, 모으기, 거르기, 시험자료, 시험자료자리, 새로쓰기, 기본보관함, 후보줄, 지시문, JSON꺼내기, 주소에서id, id찾기, 답고르기, 합치기, 보고글, 알림글, 밖확인, 인용대조, 조사관들 };
+module.exports = { 인자, 깃허브뜨는줄, 모으기, 거르기, 시험자료, 시험자료자리, 새로쓰기, 기본보관함, 후보줄, 지시문, JSON꺼내기, 주소에서id, id찾기, 답고르기, 합치기, 보고글, 알림글, 밖확인, 인용대조, 조사관들, 부르기 };

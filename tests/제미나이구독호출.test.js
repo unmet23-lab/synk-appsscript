@@ -172,6 +172,8 @@ test('상태가 SUCCESS가 아니면 지금처럼 오류로 내고, 남아 있�
     assert.equal(fs.existsSync(무대.출력), false);
     const [첫, 손주] = 무대.남긴것();
     assert.deepEqual(await 남은프로세스([첫.pid, 손주.손주]), []);
+    // 실패한 호출을 다시 보내지 않는다(GPT agy-unmet23-k)
+    assert.equal(무대.남긴것().filter((줄) => 줄.pid).length, 1);
   } finally {
     무대.치우기();
   }
