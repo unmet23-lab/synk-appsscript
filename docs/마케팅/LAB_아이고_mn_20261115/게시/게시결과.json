@@ -285,14 +285,14 @@
     },
     {
       "계정": "lab-id-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-01T13:00:00+07:00",
       "지문": "afe9db9664dcc427b857d4ad2af9cc806f2620097adee8d565c5f0e61c64bb32",
       "게시글지문": "349e239c852eee1d0ede57ae7c95b665eb4d1115600042e3d66b33a58eb8b71e",
       "방법": "ego",
       "게시물ID": "7712840963063811329",
       "주소": "https://www.tiktok.com/@synklab.id/video/7712840963063811329",
-      "확인": "TikTok Studio 콘텐츠 목록(@synklab.id) 줄 「Dec 1, 3:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「아이고! (a-i-go) = kata yang keluar sendiri dari mulut orang Korea waktu kesakitan, kaget, atau capek.」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Dec 1, 2026 15:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 끔",
+      "확인": "로그인 없이 영상 쪽 statusCode 0 · createTime 2026-12-01 15:00 KST · 2026-12-01 15:47 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-27 18:45 회차 — 띠 8장 · 모아보기 24장 · 음량 −14.5~−14.8 LUFS · 무음 없음 · 글과 영상 맞음)",
       "기록시각": "2026-11-27T13:39:02.830Z"
     },
@@ -389,6 +389,17 @@
       "확인": "텔레그램 웹 K · SYNK LAB Uzbekistan(#@synklab_uz, peer -4306381150) Scheduled Messages 한 줄 — 2026-12-04 17:00 KST(타슈켄트 13:00, data-timestamp 1796371200) · 영상 · 글 첫 줄 「Biror joyi ogʻriganda, choʻchib ketganda yoki charchaganda koreyslarning ogʻzidan oʻz-oʻzidan chiqib ketadigan soʻz — 아이고! (a-i-go)」 · 원고_telegram.json caption 458자 같음 · 영상 sha256 ff9367dc 판 지문과 같음 · 채널 끝 공개 글은 11-24 그대로(바로 나가지 않음) · 걸기 전 예약 글 없음 · ego Profile 7 공간 49 · 2026-11-29 13:28 KST 읽음",
       "승인": "유호님 11-02 묻지 말고 걸어(상시) · 자체검수 통과(11-29 10:59 회차 — 8장 띠 첫 카드 · 끝 카드 · 글 넘침 · 네모 글자 없음, 음량 −14.7 LUFS · 1.2초 넘는 무음 없음, 캡션 영상과 맞음 · 링크 없음, 올리기 전 검사 고칠 것 0)",
       "기록시각": "2026-11-29T04:28:39.646Z"
+    },
+    {
+      "계정": "lab-kh-facebook",
+      "상태": "예약됨",
+      "시각": "2026-12-04T13:00:00+07:00",
+      "지문": "842e9dcae374e2b48aaefc47fb2e64dce80a55bb7e71ea0289bb9b5600995e47",
+      "게시글지문": "97f7ea6772952953684e08b0d925de4a2f8c32ded270dbc810db68ef826b4a1f",
+      "방법": "ego",
+      "확인": "Business Suite scheduled_posts?asset_id=1311331138729740(SYNK LAB Cambodia) 「2026년 12월 4일 금요일 3:00」 FB 줄 · 전체 공개 · 글 첫머리 「ពេលឈឺ ភ្ញាក់ផ្អើល ឬហត់ ពាក្យដែលចេញពីមាត់ជនជាតិកូរ៉េដោយមិនដឹងខ្លួន គឺ 아이고! (a-i-go) …」 · 같은 칸 1줄(목록 전체 2줄 — 12-02 3:00 이잔주세요). 완료 창 「릴스가 처리 완료 후 2026. 12. 4.에 게시되도록 예약되었습니다.」. 게시할 위치 「SYNK LAB Cambodia」 하나, 예약 줄 [\"Facebook\"] · 2026년 12월 4일 오후 03:00 Asia/Jayapura(UTC+9, 오전/오후 칸 aria-valuetext 「오후」 · 칸 값 오후,3,0), 캡션 = 원고_facebook.json caption 388자 · 6줄(빈 줄 뺌) 일치(insertText, 넣은 뒤 칸 글 대조), 표지 cover.png, AI 표시 칸 없음 · 안 켬, 스토리 공유 꺼짐. 걸기 전 그 칸 줄 없음(걸기 전 캄보디아 예약 목록에 12-04 줄 없음). 영상 지문 842e9dca(plan · 게시결과 거는 중 줄 지문과 같음) · 건 뒤 다시 읽은 예약 목록 줄에 링크 · 게시물 ID는 안 보임(ids.mjs, 07:09 UTC)",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(12-01 14시 회차 — 모아보기 24장(돌림 판 8장 띠) · 음량 −14.5~−14.7 LUFS · 무음 없음 · 글과 영상 맞음 · 링크 200 · SNS 두 브랜드는 최종 확인 「작은 흠 — 등록 가능」)",
+      "기록시각": "2026-12-01T07:18:18.523Z"
     }
   ]
 }

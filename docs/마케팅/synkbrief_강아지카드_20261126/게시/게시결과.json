@@ -38,11 +38,11 @@
     },
     {
       "계정": "synkbrief-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-11-30T21:00:00+09:00",
       "주소": "https://www.tiktok.com/@synkbrief/video/7712349769363901714",
       "방법": "ego-browser · Profile 10(TikTok synkbrief) · 공간 「게시 1126-1400 tiktok synkbrief」(193) · TikTok Studio 업로드(영상 docs/마케팅/synkbrief_강아지카드_20261126/최종.mp4, 판 영상) · 표지 그림 올림(판 표지와 회색 차이 0.8) · 캡션 03-synkbrief-tiktok/원고.json caption 그대로, 넣기 insertText(클립보드 안 씀) · AI 표시 켬 · 스크립트 C:/Users/q1212/ego/publish-20261126-1400/tiktok/run-sb-1130-21.mjs",
-      "확인": "TikTok Studio 콘텐츠 목록(@synkbrief) 줄 「Nov 30, 9:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「강아지 사진 한 장을 ChatGPT에 올리고 같은 대화에 세 줄을 차례로 보냈더니, 털 무늬 그대로인 연말 카드가 나왔어요.」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Nov 30, 2026 21:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 켬",
+      "확인": "로그인 없이 영상 쪽 statusCode 0 · createTime 2026-11-30 21:00 KST · 2026-12-01 15:47 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(11-26 14시 회차)",
       "게시물ID": "7712349769363901714"
     },
