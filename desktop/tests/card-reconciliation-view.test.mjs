@@ -560,3 +560,45 @@ test('이미 제외한 중복 수만으로 자료를 다시 고르도록 안내�
   assert.ok(notes.some(text=>text.includes('중복 명세 1·영수증 1건')));
   assert.equal(notes.some(text=>text.includes('자료 비우기')||text.includes('카드사에 확인')),false);
 });
+
+test('환불 안내는 다른 쪽에 있는 주문을 현재 페이지의 구매에 귀속하지 않는다',async()=>{
+  const row=(merchant,date,amount,reference,kind='charge')=>({merchant,date,amount,reference,kind,currency:'KRW'});
+  const first=Array.from({length:12},(_,index)=>row('앞쪽 일반 구매 '+index,'2026-01-01',1000+index,'F'+index));
+  const purchase=row('환불 확인 구매','2026-02-03',10000,'P');
+  const notice={...row(purchase.merchant,'2026-02-05',7000,'P','refund'),originalDate:purchase.date};
+  const supplied=amount=>({...notice,amount});
+  const orphan={...row(purchase.merchant,'2026-02-08',3000,'','refund')};
+  const paid={...purchase,amount:10500};
+  const check=async(amount,needsGuide)=>{
+    const bank=[...first,paid,...(amount==null?[]:[supplied(amount)]),orphan];
+    const report=reconcile([],bank,[...first,purchase,notice],{customerEvidence:true,showReceiptMerchant:true});
+    assert.equal(report.items.length,13);
+    assert.equal(report.items[12].refundAmount,amount);
+    const {view}=screen({status:async()=>({...result(report.items),report})});
+    await view.handle('card-open');
+    let firstGuide;
+    for(let page=1;page<=2;page++){
+      const lines=view.lines();
+      const note=lines.find(([k,s])=>k==='note'&&s.includes('환불')&&s.includes('원거래일'))?.[1];
+      assert.equal(Boolean(note),needsGuide);
+      if(note){
+        assert.doesNotMatch(note,/이 주문|해당 주문|현재 주문/);
+        assert.match(note,/어느 구매|원래 구매/);
+        assert.match(note,/주문번호/);
+      }
+      if(page===1){
+        assert.ok(lines.some(([k,s])=>k==='say'&&s.includes('앞쪽 일반 구매')));
+        assert.ok(!lines.some(([k,s])=>k==='say'&&s.includes('환불 확인 구매')));
+        firstGuide=note;
+        view.handle('card-next');
+      }else{
+        assert.equal(firstGuide,note);
+        assert.ok(lines.some(([k,s])=>k==='say'&&s.includes('환불 확인 구매')&&s.includes('환불 통보액 7,000원')));
+        assert.ok(lines.some(([k,s])=>k==='say'&&s.includes('[미대조·명세]')&&s.includes('3,000원')));
+      }
+    }
+  };
+  await check(null,true);
+  await check(4000,true);
+  await check(7000,false);
+});

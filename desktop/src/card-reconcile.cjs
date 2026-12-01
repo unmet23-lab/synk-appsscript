@@ -279,28 +279,17 @@ function attachCharges(index, rows, field, customerEvidence = false) {
     if (field === 'receipt' && row.reference) item.references.add(row.reference);
     row.used = true;
   }
-  return {unattached, candidates};
+  return {unattached, possibleByRow};
 }
 
 // 환불 뒤에 발생한 청구는 그 환불과 원청구의 연결을 입증하거나 뒤집을 수 없다.
-function purchaseHistory(candidates, charges, customerEvidence) {
+function purchaseHistory(possibleByRow, charges, customerEvidence) {
   const periods = new Map();
   const timestamp = charge => charge.occurredAt || charge.date;
   const byTime = (a, b) => timestamp(a) < timestamp(b) ? -1 : timestamp(a) > timestamp(b) ? 1 : 0;
   const timeline = charges.sort(byTime);
-  const position = new Map(timeline.map((row, index) => [row, index]));
   const history = new Map();
-  for (const [item, matches] of candidates) {
-    // 첫 청구부터 유일할 수 있고, 두 번째 후보가 나타난 뒤로는 어느 하나로 확정할 수 없다.
-    const [first, second] = matches.sort((a, b) => position.get(a.row) - position.get(b.row));
-    const verified = first.unique && !first.row.candidateOnly && !item.candidateOnly &&
-      purchaseIsVerified(item, first.row, customerEvidence);
-    history.set(item, {
-      firstIndex: position.get(first.row),
-      secondIndex: second ? position.get(second.row) : Infinity,
-      confirmedCharge: verified ? first.row : null
-    });
-  }
+  let indexedThrough = 0;
   return refund => {
     const cutoff = refund.occurredAt || refund.date + 'T24';
     let end = 0, high = timeline.length;
@@ -310,6 +299,21 @@ function purchaseHistory(candidates, charges, customerEvidence) {
       else high = middle;
     }
     if (periods.has(end)) return periods.get(end);
+    // 환불 시점까지의 후보만 읽는다. 다음 환불은 이미 읽은 위치부터 이어 간다.
+    for (; indexedThrough < end; indexedThrough++) {
+      const row = timeline[indexedThrough];
+      const owners = possibleByRow.get(row);
+      for (const item of owners) {
+        const entry = history.get(item);
+        if (entry) {
+          if (entry.secondIndex === Infinity) entry.secondIndex = indexedThrough;
+        } else {
+          const verified = owners.length === 1 && !row.uncertain && !row.candidateOnly &&
+            !item.candidateOnly && purchaseIsVerified(item, row, customerEvidence);
+          history.set(item, {firstIndex: indexedThrough, secondIndex: Infinity, confirmedCharge: verified ? row : null});
+        }
+      }
+    }
     const rows = timeline.slice(0, end);
     const chargeFor = item => {
       const entry = history.get(item);
@@ -475,9 +479,9 @@ function reconcile(expected, statements, receipts, {showReceiptMerchant = false,
   const hasRefunds = charges.length < bank.rows.length || receiptCharges.length < vendor.rows.length;
   if (charges.length || hasRefunds) {
     const index = indexClaims(items);
-    const {candidates} = attachCharges(index, charges, 'charge', customerEvidence);
+    const {possibleByRow} = attachCharges(index, charges, 'charge', customerEvidence);
     if (hasRefunds) {
-      const purchasesAt = purchaseHistory(candidates, charges, customerEvidence);
+      const purchasesAt = purchaseHistory(possibleByRow, charges, customerEvidence);
       attachRefunds(index, vendor, purchasesAt, 'notices');
       attachRefunds(index, bank, purchasesAt, 'refunds');
     }
