@@ -343,7 +343,7 @@ function deskItems(d, staffCount, ui, { seats = 1, index = 0 } = {}) {
   if (index >= OFFICE_FLOOR_DEPTS) inner.push(['note', '그림에는 여섯째 부서까지 책상이 놓입니다.']);
   return [['item', '책상', officeDeskLine(plan), open, 'desk', ''], ['grp', 'desk', inner, !open]];
 }
-function departmentRow(d, staff, ui, tasking, tasks = [], place = {}) {
+function departmentRow(d, staff, ui, tasking, tasks = [], place = {}, used = new Set()) {
   const key = 'd:' + d.id, lead = officeLead(staff), alert = staff.some(v => v.alert);
   // 닫힌 줄에는 경로를 쓰지 않는다(11-23 맹검이 「inapp\기획부」를 짚었다). 빈 부서는 직원이 서는 길을 말하고, 온전한 경로는 부서 설정의 「폴더」 줄에 있다
   const mid = lead ? rowActivity(lead, d.folder || '') : tasking ? '일을 맡기면 직원이 자리에 앉습니다' : '이 부서 폴더에서 일을 시작하면 직원이 섭니다';
@@ -357,8 +357,9 @@ function departmentRow(d, staff, ui, tasking, tasks = [], place = {}) {
     const l = bizplanLine(featureTask(tasks, 'bizplan', d.id));
     more.push(['item', '사업계획서', l.line, false, 'bizplan', l.when, 'feature']);
   }
-  // 개발부 「오픈소스」(조사관_오픈소스_설계.md 2절). 사업계획서와 같은 기능 줄이다
-  if (tasking && attachesOss(d)) {
+  // 개발부 「오픈소스」(조사관_오픈소스_설계.md 2절). 사업계획서와 같은 기능 줄이다.
+  // 이름에 「개발」이 들거나, 한 번 쓴 부서(본체가 판에 실은 used의 'oss/<부서 id>')면 선다. 그래서 부서 이름을 바꿔도 줄이 남는다
+  if (tasking && (attachesOss(d) || used.has('oss/' + d.id))) {
     const l = ossLine(featureTask(tasks, 'oss', d.id));
     more.push(['item', '오픈소스', l.line, false, 'oss', l.when, 'feature']);
   }
@@ -450,7 +451,8 @@ export function officeRoom(snap, ui = {}, now = Date.now(), { subs = null } = {}
   const head = officeTaskHeadline(officeHeadline(list, { cap }), list, snap.tasking);
   const view = ui.view || (settings.view === 'top' ? 'top' : 'tilted');
   const tasking = Array.isArray(snap.tasking?.tasks);
-  const rows = departments.map((d, index) => departmentRow(d, list.filter(v => v.departmentId === d.id), ui, tasking, snap.tasking?.tasks, { seats: officeSeats(cap ?? 1), index }));
+  const used = new Set(Array.isArray(snap.tasking?.used) ? snap.tasking.used.filter(x => typeof x === 'string') : []);
+  const rows = departments.map((d, index) => departmentRow(d, list.filter(v => v.departmentId === d.id), ui, tasking, snap.tasking?.tasks, { seats: officeSeats(cap ?? 1), index }, used));
   const lobby = list.filter(v => v.departmentId == null);
   if (lobby.length) rows.push(lobbyRow(lobby, departments, ui, tasking));
   // 종류가 다른 줄 앞의 틈은 위에 부서 줄이 있을 때만 둔다(세션도 부서도 없으면 수용 인원이 첫 줄이다)

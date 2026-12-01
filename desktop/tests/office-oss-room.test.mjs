@@ -269,3 +269,18 @@ test('방: 화면 안의 동작은 앞의 안내를 지운다(Fable FA1)', async
   await room.handle({ act: 'oss-plan-close' });
   assert.equal(room.scene(null, {}).live, '');
 });
+
+test('부서 줄: 한 번 쓴 부서는 이름을 바꿔도 「오픈소스」 줄이 남고, 사업계획서는 이름으로만 선다', async () => {
+  const { officeRoom } = await import('../renderer/office-room.mjs');
+  const snap = used => ({ ok: true, available: true, state: { sessions: [] }, assignments: {}, settings: {}, roots: {}, pc: null,
+    departments: [{ id: 'dev01', name: '마케팅부', folder: 'C:\\work\\mk' }, { id: 'dev02', name: '개발부', folder: 'C:\\work\\dev' }, { id: 'plan01', name: '영업부', folder: 'C:\\work\\sales' }],
+    tasking: { tasks: [], ...(used ? { used } : {}) } });
+  const features = (view, id) => view.rows.find(r => r.key === 'd:' + id).more.filter(m => m[6] === 'feature').map(m => m[1]);
+  const before = officeRoom(snap(null), {}, Date.now());
+  assert.deepEqual(features(before, 'dev01'), []);
+  assert.deepEqual(features(before, 'dev02'), ['오픈소스']);
+  const after = officeRoom(snap(['bizplan/plan01', 'oss/dev01', 7, 'oss/']), {}, Date.now());
+  assert.deepEqual(features(after, 'dev01'), ['오픈소스']);
+  assert.deepEqual(features(after, 'dev02'), ['오픈소스']);
+  assert.deepEqual(features(after, 'plan01'), []);
+});

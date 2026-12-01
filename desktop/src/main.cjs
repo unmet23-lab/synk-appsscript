@@ -388,7 +388,10 @@ async function officeWithTasks(service,account){
   if(history.code==='NOT_ALLOWED')return view;
   if(!history.ok && !['STORAGE','STORAGE_FULL'].includes(history.code))return {ok:false,code:history.code};
   const mail=tasks.mail?await tasks.mail.snapshot(account):null;
-  return {...view,tasking:{tasks:history.tasks||[],...(history.code?{code:history.code}:{}),...(mail?{mail}:{})}};
+  // 한 번 쓴 기능('oss/<부서 id>'). 부서 이름을 바꿔도 화면이 그 기능 줄을 세운다(조사관_오픈소스_설계.md 2절). 읽지 못하면 빈 목록이고 판은 그대로 선다
+  let used=[];
+  try{used=tasks.features?.used?[...await tasks.features.used(account)].filter(x=>typeof x==='string').sort():[];}catch{used=[];}
+  return {...view,tasking:{tasks:history.tasks||[],used,...(history.code?{code:history.code}:{}),...(mail?{mail}:{})}};
 }
 const officeAccountOf=state=>{if(state?.signedIn===true&&state.account)return state.account;const renewing=renewingAccount();return renewing?{synk_user_id:renewing}:null;};
 // 로그인 묶음(구현설계 11.1 「계정 묶기」, GPT 검수 r7 · r8 GA1): 계정에 로그인 회차(sessionGeneration)를 실어 넘긴다. 사무실은 들어온 순간의 묶음이 지금 묶음과 같을 때만 기억을 바꾸고 답한다

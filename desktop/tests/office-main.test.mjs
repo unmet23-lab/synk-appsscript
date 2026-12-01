@@ -583,3 +583,19 @@ test('preload: the feature bridge passes only the feature name, department, an a
   await refused(office.featureAction('bizplan', 'plan01', 'write-save', { chapter: 0, text: 'x'.repeat(4001) }), 'a chapter too long');
   await refused(office.featureSnapshot('bizplan', 'x'), 'a short department id');
 });
+
+test('the office snapshot carries the features a department has used, so a renamed department keeps its row (오픈소스 설계 2절)', async () => {
+  const fakeTasks = { snapshot: async () => ({ ok: true, tasks: [] }), features: { used: async a => (a.synk_user_id === YUHO.synk_user_id ? new Set(['oss/dev01', 'bizplan/plan01']) : new Set()) } };
+  const ctx = { officeTasks: () => fakeTasks };
+  const withTasks = vm.runInNewContext(source('async function officeWithTasks(') + '\nofficeWithTasks', ctx);
+  const service = { snapshot: async () => ({ ok: true, available: true, departments: [{ id: 'dev01', name: '마케팅부' }] }) };
+  assert.deepEqual(plain(await withTasks(service, YUHO)).tasking.used, ['bizplan/plan01', 'oss/dev01']);
+  // 읽지 못하면 빈 목록이고 판은 그대로 선다
+  fakeTasks.features.used = async () => { throw Object.assign(Error('denied'), { code: 'EACCES' }); };
+  const failed = plain(await withTasks(service, YUHO));
+  assert.equal(failed.available, true);
+  assert.deepEqual(failed.tasking.used, []);
+  // 기능 틀이 없는 판(옛 런타임)도 빈 목록이다
+  delete fakeTasks.features;
+  assert.deepEqual(plain(await withTasks(service, YUHO)).tasking.used, []);
+});
