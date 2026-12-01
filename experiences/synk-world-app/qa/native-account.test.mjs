@@ -37,7 +37,7 @@ function fixture(options={}){
      for(const change of params.changes){assert.equal(saved.state.records[change.key]??null,change.previous);saved.state.records[change.key]=change.value;}
      saved.revision++;
     }
-    return {ok:true,scope:'synk-play',accountId:id,revision:saved.revision,state:structuredClone(saved.state)};
+    return {ok:true,scope:'synk-play',accountId:id,revision:saved.revision,state:structuredClone(saved.state),recordKeys:['synk.hangul-stage.v1']};
    }
    throw Error('Unexpected operation '+operation);
   },

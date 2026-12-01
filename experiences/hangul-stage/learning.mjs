@@ -57,14 +57,20 @@ export function playHostOf(win=globalThis.window){
 export async function openProgressStorage(win=globalThis.window,coach=null){
  const host=playHostOf(win);
  if(!host)return {account:false,key:progressKey(win,coach),storage:win.localStorage,status:()=>null,subscribe:()=>()=>{}};
- await host.ready();const port=host.storage(),key='synk.hangul-stage.v1';
+ await host.ready();const key='synk.hangul-stage.v1';
  // An old host/server may not yet support this resource; fail before opening an
  // editable blank progress screen, instead of writing over the account later.
+ // Only the server's own list of accepted keys says so: no list (an older host or
+ // server) or a list without this key keeps the progress screen closed (4-7 GF1).
+ // Each write checks again: a server that later stops naming the key would refuse it (GF1 e-GA2).
+ const supported=()=>{const keys=host.status?.()?.recordKeys;if(!Array.isArray(keys)||!keys.includes(key))throw Object.assign(new Error('This account cannot keep Hangul progress yet'),{code:'HANGUL_PROGRESS_UNSUPPORTED'});};
+ supported();
+ const port=host.storage();
  const read=()=>{const raw=port.getItem(key);if(raw!==null)validateHangulProgress(JSON.parse(raw));return raw;};
  read();
  return Object.freeze({account:true,key,storage:Object.freeze({
   getItem(name){if(name!==key)throw TypeError('Only Hangul progress is available');return read();},
-  setItem(name,value){if(name!==key)throw TypeError('Only Hangul progress is available');return port.setItem(name,value);}
+  setItem(name,value){if(name!==key)throw TypeError('Only Hangul progress is available');supported();return port.setItem(name,value);}
  }),status:host.status,subscribe:host.subscribe,flush:host.flush});
 }
 

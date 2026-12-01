@@ -10,7 +10,7 @@ import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {createAccountTownHost} from '../town-host.mjs';
-import {emptyPlayState,validatePlayChanges} from '../../play-common/play-data.mjs';
+import {emptyPlayState,validatePlayChanges,PLAY_RECORD_KEYS} from '../../play-common/play-data.mjs';
 import {awardMiniGame} from '../../korean-racing/garage-core.js';
 import {LESSONS} from '../life-content.mjs';
 import {serverReady} from './server-ready.mjs';
@@ -92,8 +92,8 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
      let result;
      if(body.action==='progress'){for(const change of validatePlayChanges(body.changes)){assert.equal(playState.records[change.key]??null,change.previous);if(change.value===null)delete playState.records[change.key];else playState.records[change.key]=change.value;}}
      else{assert.equal(body.action,'wallet');assert.equal(body.method,'awardMiniGame');result=awardMiniGame(playState.wallet,body.args[0]);playState.wallet=result.state;}
-     data={ok:true,scope:'synk-play',accountId:A,revision:++playRevision,state:structuredClone(playState),...(result?{result}:{})};playCommands.set(body.id,data);
-    }}else data={ok:true,scope:'synk-play',accountId:A,revision:playRevision,state:structuredClone(playState)};
+     data={ok:true,scope:'synk-play',accountId:A,revision:++playRevision,state:structuredClone(playState),recordKeys:[...PLAY_RECORD_KEYS],...(result?{result}:{})};playCommands.set(body.id,data);
+    }}else data={ok:true,scope:'synk-play',accountId:A,revision:playRevision,state:structuredClone(playState),recordKeys:[...PLAY_RECORD_KEYS]};
    }
    else if(target.pathname.endsWith('/synk-learning')){
     assert.equal(learning.enabled,true,'disabled learning consent must never send learning or memory');

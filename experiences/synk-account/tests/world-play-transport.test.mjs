@@ -65,3 +65,17 @@ test('class selection can inspect a personal play intent without consuming the O
  assert.equal(peekWorldPlayEntry({url,storage,now:101}),'korean-runner');assert.equal(peekWorldPlayEntry({url,storage,now:102}),'korean-runner');assert.equal(values.size,1);
  assert.equal(takeWorldPlayEntry({url,storage,now:103}),'korean-runner');assert.equal(values.size,0);
 });
+
+test('web and desktop play pass the record keys the server names and add none when it names none (4-7 GF1)',async()=>{
+  const keys=['synk.hangul-stage.v1','synk.word-magic.progress.v1'];let reply={...envelope(),recordKeys:keys};
+  const web=createAccountClient({...config,fetch:async()=>response(reply)});
+  assert.deepEqual((await web.play.load()).recordKeys,keys);
+  assert.deepEqual((await web.play.mutate({action:'progress',id:'00000000-0000-4000-8000-000000000002',changes:[]})).recordKeys,keys);
+  reply=envelope();assert.equal(Object.hasOwn(await web.play.load(),'recordKeys'),false,'an older server: no list, no field');
+  reply={...envelope(),recordKeys:'synk.hangul-stage.v1'};assert.equal(Object.hasOwn(await web.play.load(),'recordKeys'),false,'not a list: no field');
+  // GA3: the desktop bridge answers through the main process redaction, for reads and writes.
+  const {redactAccountResponse}=createRequire(import.meta.url)('../../../desktop/src/account-requests.cjs');
+  const desktop=createDesktopAccountClient({product:'world',guard(){},bridge:{accountRequest:async(operation,params)=>redactAccountResponse({...envelope(),recordKeys:keys,access_token:'synthetic-redaction'},operation,params)}});
+  const loaded=await desktop.play.load(),written=await desktop.play.mutate({action:'progress',id:'id',changes:[]});
+  assert.deepEqual(loaded.recordKeys,keys);assert.deepEqual(written.recordKeys,keys);assert.equal(loaded.access_token,undefined);
+});

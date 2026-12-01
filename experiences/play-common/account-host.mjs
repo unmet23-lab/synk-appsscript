@@ -10,11 +10,14 @@ const rejectedCommands=new Set(['INVALID_PLAY_COMMAND','INVALID_PLAY_REQUEST','I
 // This host also names a malformed acknowledgement INVALID_PLAY_STATE (that one may follow a commit),
 // so only the server's 400 for the command itself counts as a rejection.
 const rejection=cause=>rejectedCommands.has(cause?.code)&&(cause.code!=='INVALID_PLAY_STATE'||cause.status===400);
+// The record keys the server says it accepts, from its latest success response (4-7 GF1). An older
+// server sends no list, and a list that is not all key names counts as none: null, never a guess.
+const readRecordKeys=value=>Array.isArray(value)&&value.every(key=>typeof key==='string'&&key.length>0&&key.length<=200)?Object.freeze([...value]):null;
 /** Authenticated WORLD owns this host; iframe games receive methods, never credentials. */
 export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},storage=globalThis.localStorage,locks=globalThis.navigator?.locks,uuid=()=>crypto.randomUUID(),now=Date.now}){
   if(typeof accountId!=='string'||!accountId||typeof guard!=='function'||typeof client?.load!=='function'||typeof client?.mutate!=='function')throw TypeError('Verified WORLD play account required');
   const prefix=`synk.play.account.v1:${encodeURIComponent(accountId)}:pending:`,rejectedPrefix=`synk.play.account.v1:${encodeURIComponent(accountId)}:rejected:`,listeners=new Set(),waitingWallets=new Map(),discarded=new Map();
-  let stopped=false,loaded=false,revision=0,state=emptyPlayState(),phase='loading',lastError=null,inflight=null,timer=null,initial=null;
+  let stopped=false,loaded=false,revision=0,state=emptyPlayState(),phase='loading',lastError=null,inflight=null,timer=null,initial=null,recordKeys=null;
   function check(){guard();if(stopped)throw error('PLAY_SESSION_ENDED','로그인이 끝나 이 계정에 게임 기록을 저장할 수 없어요.');}
   function pending(){
     check();const result=[];
@@ -37,12 +40,14 @@ export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},stor
     catch{throw error('PLAY_STORAGE_UNAVAILABLE','저장하지 못한 기록을 이 기기에 남길 공간이 없어요. 저장을 기다리던 기록은 그대로 있어요.');}
     const rejected=rejectedError(entry.body.id);if(waitingWallets.has(entry.body.id))waitingWallets.set(entry.body.id,{rejected});
   }
-  function status(){let count=0,rejected=0;try{count=pending().length;rejected=rejectionCount();}catch{}return {accountId,phase,pending:count,rejected,revision,canImport:loaded&&revision===0&&hasLegacy(),message:phase==='synced'?rejected?`계정에 저장했어요. 기록 ${rejected}개는 저장하지 못해 이 기기에 남겨 뒀어요.`:'게임 기록과 산 물건이 SYNK 계정에 저장됐어요.':phase==='loading'?'계정의 게임 기록을 불러오고 있어요.':phase==='saving'?'계정에 게임 기록을 저장하고 있어요.':phase==='conflict'?'다른 기기에서도 진도가 바뀌었어요. 사용할 진도를 골라 주세요.':phase==='stopped'?'로그인이 끝났어요.':lastError?.message||'아직 계정에 저장하지 못했어요. 인터넷이 연결되면 다시 저장해요.',code:lastError?.code};}
+  function status(){let count=0,rejected=0;try{count=pending().length;rejected=rejectionCount();}catch{}return {accountId,phase,pending:count,rejected,revision,recordKeys,canImport:loaded&&revision===0&&hasLegacy(),message:phase==='synced'?rejected?`계정에 저장했어요. 기록 ${rejected}개는 저장하지 못해 이 기기에 남겨 뒀어요.`:'게임 기록과 산 물건이 SYNK 계정에 저장됐어요.':phase==='loading'?'계정의 게임 기록을 불러오고 있어요.':phase==='saving'?'계정에 게임 기록을 저장하고 있어요.':phase==='conflict'?'다른 기기에서도 진도가 바뀌었어요. 사용할 진도를 골라 주세요.':phase==='stopped'?'로그인이 끝났어요.':lastError?.message||'아직 계정에 저장하지 못했어요. 인터넷이 연결되면 다시 저장해요.',code:lastError?.code};}
   function emit(next,reason=null){phase=next;lastError=reason;const value=status();onStatus(value);for(const fn of listeners)try{fn(value);}catch{}return value;}
   function accept(value){
     check();if(value?.ok!==true||value.scope!==PLAY_SCOPE||value.accountId!==accountId||!Number.isSafeInteger(value.revision)||value.revision<0)throw error('PLAY_ACCOUNT_MISMATCH','계정에서 받은 게임 기록을 읽지 못했어요.');
-    // A late read must never roll the confirmed wallet back.
-    if(value.revision>=revision){state=validatePlayState(value.state);revision=value.revision;}loaded=true;return value;
+    // A late read must never roll the confirmed wallet back, nor the record key list: the list
+    // follows the same newest response whose state passed validation (GF1 c-GA1 · e-GA1).
+    const keys=readRecordKeys(value.recordKeys);
+    if(value.revision>=revision){state=validatePlayState(value.state);revision=value.revision;recordKeys=keys;}loaded=true;return value;
   }
   function reportFailure(cause){
     if(stopped)return;

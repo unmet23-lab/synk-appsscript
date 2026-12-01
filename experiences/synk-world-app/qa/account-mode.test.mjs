@@ -174,11 +174,11 @@ function gameFixture(options={}){
  const f=fixture({accountFactory:()=>({
   load:async()=>{loads++;return options.load?options.load(loads,record):record();},
   setLearning:async enabled=>{learning={enabled,revision:learning.revision+1};return {ok:true};},
-  play:{load:async()=>{if(options.playError)throw options.playError;return {ok:true,scope:'synk-play',accountId:A,revision,state:structuredClone(state)};},mutate:async body=>{
+  play:{load:async()=>{if(options.playError)throw options.playError;return {ok:true,scope:'synk-play',accountId:A,revision,state:structuredClone(state),recordKeys:['synk.hangul-stage.v1']};},mutate:async body=>{
    commands.push(structuredClone(body));if(options.beforeMutation)await options.beforeMutation(body,state);
    if(body.action==='import'&&revision>0)throw Object.assign(Error('import conflict'),{code:'IMPORT_CONFLICT'});
    if(body.action==='progress')for(const change of body.changes){if((state.records[change.key]??null)!==change.previous)throw Object.assign(Error('conflict'),{code:'REVISION_CONFLICT'});if(change.value===null)delete state.records[change.key];else state.records[change.key]=change.value;}
-   return {ok:true,scope:'synk-play',accountId:A,revision:++revision,state:structuredClone(state)};
+   return {ok:true,scope:'synk-play',accountId:A,revision:++revision,state:structuredClone(state),recordKeys:['synk.hangul-stage.v1']};
   }},learning:{get:async()=>{learningRequests.push('learning');throw Error('No learning consent');},post:async()=>{learningRequests.push('learning-write');throw Error('No learning consent');}},
   memory:{get:async()=>{learningRequests.push('memory');throw Error('No learning consent');},post:async()=>{learningRequests.push('memory-write');throw Error('No learning consent');}}
  })});

@@ -318,7 +318,7 @@ test('계정(놀이 호스트)이면 입구를 먼저 그리고 시작 단추가
   const gate = new Promise(resolve => { release = resolve; });
   const slow = { open: async options => { await gate; return game.door.api.open(options); } };
   const records = fakeStorage({ [KEY]: JSON.stringify(await progressOf(['v-a', 'v-eo', 'v-o', 'v-u'])) });
-  const host = { ready: async () => {}, storage: () => records, status: () => ({ phase: 'synced' }), subscribe: () => () => {}, flush: async () => {} };
+  const host = { ready: async () => {}, storage: () => records, status: () => ({ phase: 'synced', recordKeys: [KEY] }), subscribe: () => () => {}, flush: async () => {} };
   const page = await boot({ door: slow, host });
   await loaded(page);
   assert.equal(page.byId('home').hidden, false, '입구가 먼저 선다');
@@ -358,6 +358,19 @@ test('계정(놀이 호스트)이면 입구를 먼저 그리고 시작 단추가
   free();
   await loaded(guest);
   assert.notEqual(globalThis.document.getElementById('hero-title').textContent, '');
+});
+
+test('계정 서버가 한글 진도 열쇠를 받는다고 말하지 않으면(목록 없는 옛 서버 · 열쇠 없는 목록) 진도를 읽지 않고 오류 화면을 보인다(4-7 GF1)', { timeout: 30_000 }, async () => {
+  for (const recordKeys of [undefined, ['synk.word-magic.progress.v1']]) {
+    const reads = [];
+    const records = { getItem: k => { reads.push(k); return null; }, setItem: () => { throw new Error('쓰면 안 된다'); } };
+    const host = { ready: async () => {}, storage: () => records, status: () => ({ phase: 'synced', ...(recordKeys ? { recordKeys } : {}) }), subscribe: () => () => {}, flush: async () => {} };
+    const page = await boot({ host });
+    await assert.rejects(loaded(page), { code: 'HANGUL_PROGRESS_UNSUPPORTED' }, String(recordKeys));
+    assert.equal(page.byId('error').hidden, false, '오류 화면');
+    assert.deepEqual(reads, [], '계정의 한글 진도를 읽지도 않는다');
+    assert.equal(page.byId('hero-title').textContent, '', '입구를 그리지 않는다');
+  }
 });
 
 test('짝 맞추기 카드의 첫 소리가 나지 않아도 다시 들어 소리가 나면, 다음 문항이 보고 고르기로 묶이지 않는다(검수 GA2)', { timeout: 90_000 }, async () => {

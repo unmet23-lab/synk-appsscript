@@ -90,7 +90,9 @@ function createAccountClient({ url, anonKey, product, appVersion = '0.2.0', getA
     // The account host validates the owner and product schema. Expose only the
     // fixed response contract, never server-added credentials or transport data.
     return { ok: true, scope: data.scope, accountId: data.accountId, revision: data.revision, state: data.state,
-      ...(Object.hasOwn(data, 'result') ? { result: data.result } : {}), ...(data.duplicate === true ? { duplicate: true } : {}) };
+      ...(Object.hasOwn(data, 'result') ? { result: data.result } : {}), ...(data.duplicate === true ? { duplicate: true } : {}),
+      // The record keys the server accepts (4-7 GF1). The WORLD play host checks their form.
+      ...(Array.isArray(data.recordKeys) ? { recordKeys: data.recordKeys } : {}) };
   };
   return Object.freeze({
     configured, product,

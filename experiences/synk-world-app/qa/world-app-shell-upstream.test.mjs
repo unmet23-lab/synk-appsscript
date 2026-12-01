@@ -145,7 +145,7 @@ test('guest and local entry preserve the existing no-account Hangul preparation 
 
 test('shell wiring migrates a real guest Hangul snapshot through the actual account port and CAS store',async()=>{
  let present;const f=fixture({recordsFactory:options=>createDeviceRecordsOffer({...options,importLife:null,importLearning:null,present:value=>{present=value;},defer:fn=>fn()})});f.mount();const state=emptyPlayState();let revision=0;const calls=[],receipts=new Set();
- const reply=()=>({ok:true,scope:'synk-play',accountId:'alpha',state:structuredClone(state),revision});
+ const reply=()=>({ok:true,scope:'synk-play',accountId:'alpha',state:structuredClone(state),revision,recordKeys:['synk.hangul-stage.v1']});
  const remote={load:async()=>reply(),mutate:async body=>{calls.push(body);if(!receipts.has(body.id)){const changes=validatePlayChanges(body.changes);for(const change of changes)assert.equal(state.records[change.key]??null,change.previous);for(const change of changes)state.records[change.key]=change.value;receipts.add(body.id);revision++;}return reply();}};
  const raw=JSON.stringify(meet(emptyProgress(),['v-a','v-o'],'2026-10-20T00:00:00Z'));f.context.localStorage.setItem(HANGUL_PROGRESS_KEY,raw);
  f.account.prepareHangulProgress=options=>createHangulProgressPort({accountId:'alpha',client:remote,guard:no,...options});

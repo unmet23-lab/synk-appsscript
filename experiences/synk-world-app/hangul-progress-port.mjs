@@ -17,6 +17,9 @@ export async function createHangulProgressPort({accountId,client,guard,storage=g
    // A failed/lost acknowledgement leaves the same draft in the shared outbox.
    // Retry that immutable command; a local pending value is not a cloud receipt.
    if(current!==null&&!(current===raw&&host.status().pending))return 'exists';
+   // Write only when the server names this key among the records it accepts (4-7 GF1 F1).
+   // An older server would refuse the write and leave a rejected record on this device each time.
+   if(!host.status().recordKeys?.includes(HANGUL_PROGRESS_KEY))throw Object.assign(Error('이 계정에는 아직 한글 진도를 저장할 수 없어요.'),{code:'HANGUL_PROGRESS_UNSUPPORTED'});
    if(current===null)records.setItem(HANGUL_PROGRESS_KEY,raw);
    await host.flush();guard();
    const status=host.status(),saved=host.snapshot().state.records[HANGUL_PROGRESS_KEY];

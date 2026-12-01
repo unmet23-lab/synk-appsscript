@@ -235,3 +235,25 @@ test('flush sees drafts added during status notification and an awaited send',as
  add('third',3,'{"last":2}','{"last":3}');release();await flushed;
  assert.equal(remote.accounts.get('a').state.records[key],'{"last":3}');assert.equal(a.status().pending,0);assert.equal(a.status().phase,'synced');
 });
+test('status passes the record keys of the latest success response and null for an older server or a malformed list (4-7 GF1)',async t=>{
+  let keys,brokenState=false,stale=0;const row={revision:0,state:emptyPlayState()};
+  const reply=()=>({ok:true,scope:'synk-play',accountId:'a',revision:row.revision-stale,state:brokenState?{wallet:null}:clone(row.state),...(keys===undefined?{}:{recordKeys:keys})});
+  const client={async load(){return reply();},async mutate(body){for(const c of body.changes)row.state.records[c.key]=c.value;row.revision++;return reply();}};
+  const host=createWorldPlayHost({accountId:'a',client,guard(){},storage:storage()});t.after(()=>host.stop());
+  assert.equal(host.status().recordKeys,null,'nothing read yet');
+  await host.ready();assert.equal(host.status().recordKeys,null,'an older server sends no list');
+  keys=['synk.hangul-stage.v1',key];await host.retry();
+  assert.deepEqual(host.status().recordKeys,['synk.hangul-stage.v1',key]);assert.ok(Object.isFrozen(host.status().recordKeys));
+  keys.push('later');assert.deepEqual(host.status().recordKeys,['synk.hangul-stage.v1',key],'a copy, not the response array');
+  keys=[key];host.storage().setItem(key,JSON.stringify({version:1,completed:['x']}));await host.flush();
+  assert.deepEqual(host.status().recordKeys,[key],'a write acknowledgement carries the list too');
+  // e-GA1: a late read of an older revision (its state is not validated) cannot change the list either.
+  keys=undefined;stale=1;brokenState=true;await host.retry();stale=0;brokenState=false;
+  assert.deepEqual(host.status().recordKeys,[key],'a late older response does not change the list');
+  // GA1: a response the host refuses (its state fails validation) leaves the accepted list in place.
+  keys=undefined;brokenState=true;await assert.rejects(host.retry());brokenState=false;
+  assert.deepEqual(host.status().recordKeys,[key],'a refused response does not change the list');
+  // GA2: a list that was there and is then absent (an older server again) is null, not the old list.
+  await host.retry();assert.equal(host.status().recordKeys,null,'the list is gone again');
+  for(const bad of ['synk.hangul-stage.v1',['synk.hangul-stage.v1',7],[''],{0:key,length:1},null]){keys=bad;await host.retry();assert.equal(host.status().recordKeys,null,JSON.stringify(bad));}
+});

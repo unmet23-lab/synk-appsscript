@@ -8,11 +8,12 @@ import {emptyProgress,meet,answer,finishSession,graduate} from '../../hangul-sta
 import {validateHangulProgress} from '../../hangul-stage/progress-data.mjs';
 import {planDeviceRecords,applyDeviceRecords,saveDeviceRecordsDecision,deviceRecordsDecision} from '../device-records.mjs';
 const memory=()=>{const values=new Map();return {values,get length(){return values.size;},key:i=>[...values.keys()][i]??null,getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k)};};
-function remote(){
+// recordKeys: the keys a newer synk-play names in each success response (4-7 GF1). null is an older server without the list.
+function remote({recordKeys=[KEY]}={}){
  const rows=new Map();let fail=false,lose=false;
- return {rows,offline:value=>{fail=value;},loseNextAck:()=>{lose=true;},client(owner){
+ return {rows,offline:value=>{fail=value;},loseNextAck:()=>{lose=true;},names:value=>{recordKeys=value;},client(owner){
   const row=()=>{if(!rows.has(owner))rows.set(owner,{state:emptyPlayState(),revision:0,receipts:new Set()});return rows.get(owner);};
-  const reply=()=>({ok:true,scope:'synk-play',accountId:owner,...structuredClone({state:row().state,revision:row().revision})});
+  const reply=()=>({ok:true,scope:'synk-play',accountId:owner,...structuredClone({state:row().state,revision:row().revision}),...(recordKeys?{recordKeys:[...recordKeys]}:{})});
   return {async load(){if(fail)throw Error('offline');return reply();},async mutate(body){
    if(fail)throw Error('offline');const current=row();if(current.receipts.has(body.id))return reply();
    assert.equal(body.action,'progress');const changes=validatePlayChanges(body.changes);
@@ -108,6 +109,50 @@ test('the account boundary accepts actual Core progression and rejects newer or 
  assert.doesNotThrow(()=>validateHangulProgress(progress));assert.doesNotThrow(()=>validatePlayValue(KEY,JSON.stringify(progress)));
  for(const bad of [{...progress,v:2},{...progress,core:'hangul-core-9'},{...progress,letters:{'v-a':{state:'mastered'}}},{...progress,sessions:[{day:'bad'}]},{...progress,token:'synthetic'}])
   assert.throws(()=>validatePlayValue(KEY,JSON.stringify(bad)),{code:'INVALID_PLAY_STATE'});
- const unknown=JSON.stringify({...progress,v:2}),win={SYNKPlayHost:{ready:async()=>{},storage:()=>({getItem:()=>unknown})},localStorage:memory()};
+ const unknown=JSON.stringify({...progress,v:2}),win={SYNKPlayHost:{ready:async()=>{},status:()=>({recordKeys:[KEY]}),storage:()=>({getItem:()=>unknown})},localStorage:memory()};
  win.parent=win;await assert.rejects(openProgressStorage(win),{code:'HANGUL_PROGRESS_UNREADABLE'});
+});
+
+test('the progress screen opens only when the server names the Hangul key: older server, missing key, present key (4-7 GF1)',async()=>{
+ const scenes=[['an older server without the list',null,false],['a list without the Hangul key',['synk.word-magic.progress.v1'],false],['a list with the Hangul key',['synk.word-magic.progress.v1',KEY],true]];
+ for(const [name,recordKeys,opens] of scenes){
+  const server=remote({recordKeys}),local=memory(),other=host(server,'gamma',local);
+  try{
+   const win={SYNKPlayHost:other,localStorage:memory()};win.parent=win;
+   if(!opens){
+    await assert.rejects(openProgressStorage(win,{assignment(){}}),{code:'HANGUL_PROGRESS_UNSUPPORTED'},name);
+    assert.equal(server.rows.get('gamma').revision,0,`${name}: nothing is written to the account`);
+    assert.equal(other.status().pending,0,`${name}: nothing waits to be written`);continue;
+   }
+   const game=await openProgressStorage(win,{assignment(){}});
+   assert.equal(game.account,true,name);assert.equal(game.storage.getItem(game.key),null,'a fresh account starts empty');
+   game.storage.setItem(game.key,raw());await game.flush();
+   assert.equal(server.rows.get('gamma').state.records[KEY],raw(),`${name}: the first progress reaches the account`);
+  }finally{other.stop();}
+ }
+});
+
+test('signing in does not move device Hangul progress to an account whose server does not name the key (4-7 GF1 F1)',async()=>{
+ for(const [name,recordKeys] of [['an older server without the list',null],['a list without the Hangul key',['synk.word-magic.progress.v1']]]){
+  const server=remote({recordKeys}),local=memory(),moving=await port(server,'delta',local);
+  try{
+   await assert.rejects(moving.importSnapshot(raw()),{code:'HANGUL_PROGRESS_UNSUPPORTED'},name);
+   await assert.rejects(moving.importSnapshot(raw()),{code:'HANGUL_PROGRESS_UNSUPPORTED'},`${name}: asking again`);
+   assert.equal(server.rows.get('delta').revision,0,`${name}: nothing reaches the account`);
+   const status=moving.status();assert.equal(status.pending,0,`${name}: nothing waits`);assert.equal(status.rejected,0,`${name}: no refused record piles up`);
+  }finally{moving.dispose();}
+ }
+});
+
+test('an open progress screen stops writing when the server no longer names the Hangul key (4-7 GF1 e-GA2)',async()=>{
+ const server=remote(),other=host(server,'epsilon');
+ try{
+  const win={SYNKPlayHost:other,localStorage:memory()};win.parent=win;
+  const game=await openProgressStorage(win,{assignment(){}});
+  game.storage.setItem(game.key,raw());await game.flush();assert.equal(server.rows.get('epsilon').revision,1);
+  server.names(null);await other.retry();assert.equal(other.status().recordKeys,null);
+  assert.throws(()=>game.storage.setItem(game.key,JSON.stringify({...JSON.parse(raw()),skipped:true})),{code:'HANGUL_PROGRESS_UNSUPPORTED'});
+  assert.equal(other.status().pending,0,'nothing waits to be refused');assert.equal(other.status().rejected,0);assert.equal(server.rows.get('epsilon').revision,1);
+  assert.equal(game.storage.getItem(game.key),raw(),'what the account has stays readable');
+ }finally{other.stop();}
 });
