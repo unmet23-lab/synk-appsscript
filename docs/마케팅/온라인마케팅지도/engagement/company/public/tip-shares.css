@@ -76,6 +76,284 @@
   font-weight: 600;
 }
 
+/* 새 링크 공유 폼(2026-12-01) — 고정 자리([data-tip-form])에서 1줄 입력으로 고르실 시안을 밀지 않는다. */
+.tip-shares .ts-share {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--ws-line-muted);
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface);
+}
+
+.tip-shares .ts-share-form[hidden],
+.tip-shares .ts-memo-wrap[hidden],
+.tip-shares .ts-form-error[hidden],
+.tip-shares .ts-form-note[hidden],
+.tip-shares .ts-share-locked[hidden] {
+  display: none;
+}
+
+.tip-shares .ts-share-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tip-shares .ts-share-form input.ts-input {
+  flex: 1 1 240px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ws-control-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-canvas);
+  color: var(--ws-ink);
+  font: 400 16px/1.4 var(--ws-sans);
+}
+
+.tip-shares .ts-share-form input.ts-input::placeholder {
+  color: var(--ws-ink-muted);
+}
+
+.tip-shares .ts-share-form input.ts-input:hover:not(:disabled) {
+  border-color: var(--ws-control-hover);
+}
+
+.tip-shares .ts-share-form input.ts-input:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 1px;
+  border-color: var(--ws-accent);
+}
+
+.tip-shares .ts-share-form input.ts-input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.tip-shares .ts-share-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.tip-shares .ts-paste-btn,
+.tip-shares .ts-submit-btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+/* 주소가 비어 있을 때는 보내기를 선 단추로 낮춰 「적용해」와 주 단추가 둘로 서지 않게 한다(Fable P2-5). */
+.tip-shares .ts-share-row:has(input:placeholder-shown) .ts-submit-btn {
+  background: var(--ws-canvas);
+  color: var(--ws-ink);
+  border-color: var(--ws-control-line);
+}
+
+.tip-shares .ts-share-row:has(input:placeholder-shown) .ts-submit-btn:hover:not(:disabled) {
+  background: var(--ws-rail-hover);
+  border-color: var(--ws-control-hover);
+  color: var(--ws-ink);
+}
+
+.tip-shares .ts-share-sub {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.tip-shares .ts-memo-toggle {
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ws-ink-secondary);
+  font: 560 13px/1.4 var(--ws-sans);
+  text-decoration: underline;
+  text-decoration-color: var(--ws-line-muted);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tip-shares .ts-memo-toggle:hover {
+  color: var(--ws-ink);
+}
+
+.tip-shares .ts-memo-toggle:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tip-shares .ts-memo-wrap {
+  margin-top: 8px;
+}
+
+.tip-shares .ts-input-memo {
+  width: 100%;
+}
+
+.tip-shares .ts-form-error,
+.tip-shares .ts-form-note {
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-radius: var(--ws-radius-sm);
+  font-size: 13.5px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.tip-shares .ts-form-error {
+  border: 1px solid var(--ws-danger-line);
+  background: var(--ws-danger-bg);
+  color: var(--ws-danger);
+}
+
+.tip-shares .ts-form-note {
+  border: 1px solid var(--ws-ok-line);
+  background: var(--ws-ok-bg);
+  color: var(--ws-ok);
+}
+
+.tip-shares .ts-share-locked {
+  margin: 0;
+}
+
+/* 접수한 링크 대기열과 최근 24시간 처리 이력 */
+.tip-shares .ts-queue {
+  margin-top: 22px;
+}
+
+.tip-shares .ts-queue-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ws-line);
+}
+
+.tip-shares .ts-history-list.has-above {
+  border-top: 0;
+}
+
+.tip-shares .ts-history-details {
+  margin-top: 10px;
+}
+
+.tip-shares .ts-history-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.tip-shares .ts-history-summary::-webkit-details-marker {
+  display: none;
+}
+
+.tip-shares .ts-history-summary::before {
+  content: '▸';
+  font-size: 11px;
+  color: var(--ws-ink-muted);
+}
+
+.tip-shares .ts-history-details[open] > .ts-history-summary::before {
+  content: '▾';
+}
+
+.tip-shares .ts-history-summary:hover {
+  color: var(--ws-ink);
+}
+
+.tip-shares .ts-history-details .ts-history-list {
+  margin-top: 8px;
+}
+
+.tip-shares .ts-queue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ws-line);
+  min-width: 0;
+}
+
+.tip-shares .ts-queue-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.tip-shares .ts-queue-link {
+  color: var(--ws-ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.tip-shares .ts-queue-memo,
+.tip-shares .ts-queue-note {
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.tip-shares .ts-queue-item.is-failed .ts-queue-note {
+  color: var(--ws-danger);
+}
+
+.tip-shares .ts-queue-side {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 10px;
+  flex: 0 0 auto;
+}
+
+.tip-shares .ts-queue-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tip-shares .ts-queue-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ws-ink-muted);
+}
+
+.tip-shares .ts-queue-status.is-working { color: var(--ws-accent); }
+.tip-shares .ts-queue-status.is-working::before { background: var(--ws-accent); }
+.tip-shares .ts-queue-status.is-done { color: var(--ws-ok); }
+.tip-shares .ts-queue-status.is-done::before { background: var(--ws-ok); }
+.tip-shares .ts-queue-status.is-dup { color: var(--ws-warn); }
+.tip-shares .ts-queue-status.is-dup::before { background: var(--ws-warn); }
+.tip-shares .ts-queue-status.is-fail { color: var(--ws-danger); }
+.tip-shares .ts-queue-status.is-fail::before { background: var(--ws-danger); }
+
+.tip-shares .ts-queue-side .btn {
+  min-height: 36px;
+}
+
 /* 구역 머리 */
 .tip-shares .ts-section-head {
   display: flex;
@@ -121,6 +399,7 @@
   color: var(--ws-warn);
   font-size: 13.5px;
   line-height: 1.5;
+  word-break: keep-all;
 }
 
 .tip-shares .ts-pick-list {
@@ -627,6 +906,15 @@
   .tip-shares h1 { font-size: 24px; }
   .tip-shares .ts-head { align-items: flex-start; }
   .tip-shares .ts-head-actions { width: 100%; justify-content: space-between; }
+  .tip-shares .ts-share { padding: 12px; }
+  .tip-shares .ts-share-row { flex-direction: column; }
+  .tip-shares .ts-share-form input.ts-input { width: 100%; flex: 0 0 auto; }
+  .tip-shares .ts-share-actions { display: grid; grid-template-columns: auto 1fr; width: 100%; }
+  .tip-shares .ts-queue-item { flex-direction: column; align-items: flex-start; }
+  .tip-shares .ts-queue-side { width: 100%; justify-content: space-between; }
+  .tip-shares .ts-queue-side .btn,
+  .tip-shares .ts-memo-toggle,
+  .tip-shares .ts-history-summary { min-height: 44px; }
   .tip-shares .ts-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;

@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {Store} from './store.mjs';
-import {createTipSharesService,tipRow,tipLink,TIP_SHARE_KINDS,TIP_SHARE_LIMITS} from './tip-shares.mjs';
+import {createTipSharesService,tipRow,tipLink,tipIntakeLink,TIP_SHARE_KINDS,TIP_SHARE_LIMITS} from './tip-shares.mjs';
 import {createTipShareRoutes} from './tip-share-routes.mjs';
 
 const ORIGIN='https://workspace.example.test';
@@ -16,7 +16,7 @@ function fixture(t){
   const raw=createTipSharesService({store,clock:()=>new Date(now).toISOString(),sessionAlive:hash=>!dead.has(hash)});
   const ctxOf=user=>({session:`s-${user?.id||'none'}`,expiresAt:new Date(now+7*24*3600000).toISOString()});
   const service={...raw,workspace:(user,ctx)=>raw.workspace(user,ctx??ctxOf(user))};
-  for(const name of ['decide','cancel','sync','snapshot'])service[name]=(user,input,ctx)=>raw[name](user,input,ctx??ctxOf(user));
+  for(const name of ['decide','cancel','intake','cancelIntake','sync','syncIntakes','snapshot'])service[name]=(user,input,ctx)=>raw[name](user,input,ctx??ctxOf(user));
   const admin=store.createUser({email:'admin@example.test',name:'Admin',role:'admin'}),robot=store.createUser({email:'robot@example.test',name:'Automation',role:'admin'}),member=store.createUser({email:'member@example.test',name:'Member',role:'member'});
   t.after(()=>{store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
   return {store,service,admin,robot,member,dead,advance:ms=>{now+=ms;},iso:()=>new Date(now).toISOString()};
@@ -53,7 +53,7 @@ test('only admins read or write, and a member never sees ledger rows',t=>{
   assert.throws(()=>f.service.workspace(null),{status:401});
   assert.throws(()=>f.service.snapshot(f.member,{version:1,generatedAt:f.iso(),rows:[],results:[]}),{status:403});
   assert.throws(()=>f.service.sync(f.member,{version:1}),{status:403});
-  assert.deepEqual(f.service.workspace(f.admin),{ready:false,generatedAt:null,receivedAt:null,canDecide:false,waiting:0,rows:[]});
+  assert.deepEqual(f.service.workspace(f.admin),{ready:false,generatedAt:null,receivedAt:null,canDecide:false,canShare:true,waiting:0,rows:[],intakes:[],intakeHistory:[]});
 });
 
 test('snapshot stores rows newest first, counts decidable drafts and keeps the content when only the time changes',t=>{
@@ -309,4 +309,400 @@ test('routes hand the calling session to the service, so the account the PC tool
   assert.equal((await call({who:'robot',method:'POST',path:'/api/tip-shares/decision',payload:{row:52,postId:'DfoqrQ7yf3k',to:'적용 중'}})).error.code,'SYNK_TIP_PUSHER');
   assert.equal((await call({who:'robot-browser'})).payload.canDecide,true);
   assert.equal((await call({who:'robot-browser',method:'POST',path:'/api/tip-shares/decision',payload:{row:52,postId:'DfoqrQ7yf3k',to:'적용 중'}})).payload.rows[0].pending.to,'적용 중');
+});
+
+// ── 링크 직접 공유 (2026-12-01 · Fable 설계 검토 반영) ──
+
+test('intake URL validation restricts to https Instagram/YouTube without port or auth, and normalizes while preserving watch?v and img_index',()=>{
+  for(const bad of [
+    '',
+    '   ',
+    'http://www.instagram.com/reel/AbCdEfGh123/',
+    'https://localhost/reel/AbCdEfGh123/',
+    'https://127.0.0.1/reel/AbCdEfGh123/',
+    'https://169.254.169.254/latest/meta-data',
+    'https://www.instagram.com:8443/reel/AbCdEfGh123/',
+    'https://user:pass@www.instagram.com/reel/AbCdEfGh123/',
+    'https://evil.example/reel/AbCdEfGh123/',
+    'https://instagram.com.evil.example/reel/AbCdEfGh123/',
+    'https://www.instagram.com/',
+    'https://www.youtube.com/watch',
+    'https://www.instagram.com/reel/'+'a'.repeat(1001),
+    'https://www.instagram.com/reel/AbCd12\n34/',
+    'https://www.instagram.com/reels/audio/1234567890/',
+    'https://www.instagram.com/share/reel/',
+  ]){
+    assert.throws(()=>tipIntakeLink(bad),{code:'SYNK_TIP_INVALID'},`should reject: ${bad}`);
+  }
+  const ig1=tipIntakeLink('https://instagram.com/reels/DfoqrQ7yf3k/?igsh=abc&utm_source=ig_web&img_index=3');
+  assert.deepEqual(ig1,{url:'https://www.instagram.com/reel/DfoqrQ7yf3k/?img_index=3',key:'ig:DfoqrQ7yf3k',postId:'DfoqrQ7yf3k'});
+  const igUser=tipIntakeLink('https://www.instagram.com/synk.official/p/DfoqrQ7yf3k/?igsh=xyz');
+  assert.equal(igUser.key,ig1.key);assert.equal(igUser.url,'https://www.instagram.com/p/DfoqrQ7yf3k/');
+  const igShare=tipIntakeLink('https://www.instagram.com/share/reel/BA1234567/?igsh=zz&img_index=2');
+  assert.deepEqual(igShare,{url:'https://www.instagram.com/share/reel/BA1234567/?img_index=2',key:'ig-share:BA1234567',postId:'BA1234567'});
+  const ytWatch=tipIntakeLink('https://m.youtube.com/watch?v=dQw4w9WgXcQ&si=track&t=12');
+  const ytShort=tipIntakeLink('https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share');
+  const ytBe=tipIntakeLink('https://youtu.be/dQw4w9WgXcQ?si=abc&t=1m30s');
+  const ytEmbedNoEnd=tipIntakeLink('https://www.youtube.com/embed/dQw4w9WgXcQ?start=15');
+  assert.equal(ytWatch.url,'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=12','preserves YouTube timestamp t=12 (GPT GA3)');
+  assert.equal(ytShort.url,'https://www.youtube.com/shorts/dQw4w9WgXcQ');
+  assert.equal(ytBe.url,'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s');
+  assert.equal(ytEmbedNoEnd.url,'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=15');
+  // /embed/에 end가 있으면 watch?v=에서 유지되지 않고 no-referrer 새 탭에서 YouTube 오류 153이 나므로 거절한다(GPT r2 GA3·GA4).
+  assert.throws(()=>tipIntakeLink('https://www.youtube.com/embed/dQw4w9WgXcQ?start=15&end=25&rel=0'),{status:400,code:'SYNK_TIP_INVALID'});
+  assert.throws(()=>tipIntakeLink('https://www.youtube.com/embed/dQw4w9WgXcQ?t=1m30s&end=120'),{status:400,code:'SYNK_TIP_INVALID'});
+  // 기존 장부 행 중복 판정(allowHttp:true)에서는 /embed/...&end=도 yt:<id> 키를 뽑는다.
+  assert.equal(tipIntakeLink('https://www.youtube.com/embed/dQw4w9WgXcQ?start=15&end=25','url',{allowHttp:true}).key,'yt:dQw4w9WgXcQ');
+  assert.equal(ytWatch.key,'yt:dQw4w9WgXcQ');
+  assert.equal(ytShort.key,ytWatch.key);
+  assert.equal(ytBe.key,ytWatch.key);
+  assert.equal(ytEmbedNoEnd.key,ytWatch.key);
+});
+
+test('intake rejects duplicates in open queue or snapshot rows, allows retry after failed history, and caps at 30',t=>{
+  const f=fixture(t);
+  snapshot(f,[
+    row({row:52,postId:'DfoqrQ7yf3k',url:'https://www.instagram.com/reel/DfoqrQ7yf3k/'}),
+    row({row:53,postId:'ResolvedIg1',url:'https://www.instagram.com/share/reel/OpaqueShare1/'}),
+    row({row:54,postId:'YtOverlap99',url:'https://www.instagram.com/share/reel/OpaqueShare2/'}),
+  ]);
+  // 이미 스냅숏에 있는 게시물은 다른 쿼리/변형 주소여도 409 중복.
+  assert.throws(()=>f.service.intake(f.admin,{url:'https://instagram.com/reels/DfoqrQ7yf3k/?igsh=new'}),{status:409,code:'SYNK_TIP_INTAKE_DUPLICATE'});
+  // 인스타 공유 주소 줄에 리다이렉트 뒤 숏코드가 postId로 저장돼 있으면 일반 인스타 주소 중복도 잡는다(Fable CA2).
+  assert.throws(()=>f.service.intake(f.admin,{url:'https://www.instagram.com/reel/ResolvedIg1/'}),{status:409,code:'SYNK_TIP_INTAKE_DUPLICATE'});
+  // 인스타 공유 주소 줄에 우연히 같은 postId가 들어 있어도 유튜브 접수는 교차 충돌로 막지 않는다(GPT GA5).
+  const ytCross=f.service.intake(f.admin,{url:'https://www.youtube.com/watch?v=YtOverlap99'});
+  assert.equal(ytCross.intakes.length,1);
+  f.service.cancelIntake(f.admin,{id:ytCross.intakes[0].id});
+  // 같은 ID라도 플랫폼이 다르면(유튜브 vs 인스타) 스냅숏 중복으로 오인하지 않는다.
+  const ytSameId=f.service.intake(f.admin,{url:'https://youtu.be/DfoqrQ7yf3k'});
+  assert.equal(ytSameId.intakes.length,1);
+  // 열린 접수 중복은 409.
+  assert.throws(()=>f.service.intake(f.admin,{url:'https://www.youtube.com/watch?v=DfoqrQ7yf3k'}),{status:409,code:'SYNK_TIP_INTAKE_DUPLICATE'});
+  // 수거 → 실패 정산 뒤에는 같은 주소를 다시 보낼 수 있다.
+  f.advance(16000);
+  const [claimed]=f.service.syncIntakes(f.robot,{version:1}).intakes;
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id:claimed.id,outcome:'failed',note:'비공개',claimToken:claimed.claimToken}]});
+  const retried=f.service.intake(f.admin,{url:'https://www.youtube.com/watch?v=DfoqrQ7yf3k',memo:'재시도'});
+  assert.equal(retried.intakes.length,1);
+  assert.equal(retried.intakes[0].memo,'재시도');
+  assert.equal(Object.hasOwn(retried.intakes[0],'createdSession'),false,'createdSession is never leaked in workspace GET');
+  // 30건까지 받고 31번째는 409 FULL.
+  for(let i=1;i<TIP_SHARE_LIMITS.intakes;i++)f.service.intake(f.admin,{url:`https://www.instagram.com/p/PostId${String(i).padStart(4,'0')}/`});
+  assert.equal(f.service.workspace(f.admin).intakes.length,TIP_SHARE_LIMITS.intakes);
+  assert.throws(()=>f.service.intake(f.admin,{url:'https://www.instagram.com/p/Overflow31/'}),{status:409,code:'SYNK_TIP_INTAKES_FULL'});
+});
+
+test('pusher session cannot intake or cancel, its pre-sync intakes are dropped, while browser session of same account can share even before first snapshot',t=>{
+  const f=fixture(t);
+  const until=new Date(Date.parse(f.iso())+7*24*3600000).toISOString();
+  const tool={session:'s-tool-only',expiresAt:until},browser={session:'s-human-browser',expiresAt:until};
+  // 첫 스냅숏 전에도 사람 세션은 canShare=true, canDecide=false.
+  const pre=f.service.workspace(f.admin,browser);
+  assert.equal(pre.ready,false);assert.equal(pre.canDecide,false);assert.equal(pre.canShare,true);
+  const created=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/PreSnap123/',memo:'첫 공유'},browser);
+  assert.equal(created.intakes.length,1);
+  // 등록 전 도구 세션이 미리 올린 미수거 접수는 /sync 호출 시 삭제되고 사람 세션 접수만 남는다(Fable CA1).
+  f.service.intake(f.admin,{url:'https://www.instagram.com/reel/PreToolSync1/'},tool);
+  assert.equal(f.service.workspace(f.admin,browser).intakes.length,2);
+  // 도구가 한 번 sync를 부른 세션은 그 뒤 intake / cancelIntake 모두 403.
+  f.service.sync(f.admin,{version:1},tool);
+  assert.deepEqual(f.service.workspace(f.admin,browser).intakes.map(i=>i.url),['https://www.instagram.com/reel/PreSnap123/'],'sync removes pre-sync intakes created by pusher session');
+  assert.equal(f.service.workspace(f.admin,tool).canShare,false);
+  assert.throws(()=>f.service.intake(f.admin,{url:'https://www.instagram.com/reel/ByTool123/'},tool),{status:403,code:'SYNK_TIP_PUSHER'});
+  assert.throws(()=>f.service.cancelIntake(f.admin,{id:created.intakes[0].id},tool),{status:403,code:'SYNK_TIP_PUSHER'});
+  // 등록 전 새 도구 세션이 미리 올린 접수는 syncIntakes가 스스로 가져가지 않고 지운다.
+  const rogue={session:'s-rogue-tool',expiresAt:until};
+  f.service.intake(f.admin,{url:'https://www.instagram.com/reel/Rogue1234/'},rogue);
+  f.advance(20000);
+  const synced=f.service.syncIntakes(f.admin,{version:1},rogue);
+  assert.deepEqual(synced.intakes.map(i=>i.url),['https://www.instagram.com/reel/PreSnap123/']);
+  assert.equal(Object.hasOwn(synced.intakes[0],'createdSession'),false);
+});
+
+test('old PC calling /sync never claims intakes; syncIntakes enforces 15s grace, batch 2, 5m lease, claimToken, and immutable settled history',t=>{
+  const f=fixture(t);
+  const a=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/BatchA001/'}).intakes[0];
+  f.advance(1000);
+  const b=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/BatchB002/'}).intakes[0];
+  f.advance(1000);
+  const c=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/BatchC003/'}).intakes[0];
+  // 15초 전에는 아무것도 수거되지 않는다.
+  assert.deepEqual(f.service.syncIntakes(f.robot,{version:1}).intakes,[]);
+  // 미수거 건 취소는 성공하고, 없는 ID 취소는 404.
+  f.service.cancelIntake(f.admin,{id:c.id});
+  assert.throws(()=>f.service.cancelIntake(f.admin,{id:c.id}),{status:404,code:'SYNK_TIP_NO_INTAKE'});
+  // 다시 C를 넣고 16초 뒤 구형 PC의 /sync 호출: 접수를 수거하지 않으므로 취소 가능 상태가 유지된다(GPT TIP-03).
+  f.advance(1000);
+  const c2=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/BatchC003/'}).intakes[0];
+  f.advance(16000);
+  const legacySync=f.service.sync(f.robot,{version:1});
+  assert.equal(Object.hasOwn(legacySync,'intakes'),false);
+  assert.equal(f.service.workspace(f.admin).intakes.every(i=>!i.claimed),true,'legacy /sync never claims intakes');
+  // 신형 PC의 /sync/intakes 호출: 회차당 2건(A, B)만 수거되고 C2는 미수거로 남아 취소 가능.
+  const batch1=f.service.syncIntakes(f.robot,{version:1}).intakes;
+  assert.equal(batch1.length,TIP_SHARE_LIMITS.intakeBatch);
+  assert.deepEqual(batch1.map(i=>i.id),[a.id,b.id]);
+  assert.ok(batch1[0].claimToken&&batch1[1].claimToken);
+  // 임대 5분 안에는 두 번째 워커가 같은 A·B를 중복 수거하지 않는다.
+  assert.throws(()=>f.service.cancelIntake(f.admin,{id:a.id}),{status:409,code:'SYNK_TIP_INTAKE_CLAIMED'});
+  f.service.cancelIntake(f.admin,{id:c2.id});
+  assert.deepEqual(f.service.syncIntakes(f.robot,{version:1}).intakes,[]);
+  // 5분 임대 뒤 재수거하면 새 claimToken이 발급되고(1번 슬롯도 교대), 옛 토큰의 실패 결과는 무시된다(GPT TIP-08 · GA1).
+  f.advance(TIP_SHARE_LIMITS.intakeReclaimAfterMs+1000);
+  const batch2=f.service.syncIntakes(f.robot,{version:1}).intakes;
+  assert.deepEqual(batch2.map(i=>i.id),[b.id,a.id],'reclaim rotates second slot to first slot');
+  const bClaim=batch2[0],aClaim=batch2[1];
+  assert.notEqual(aClaim.claimToken,batch1[0].claimToken);
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id:a.id,outcome:'failed',note:'옛 워커 실패',claimToken:batch1[0].claimToken}]});
+  assert.equal(f.service.workspace(f.admin).intakes.some(i=>i.id===a.id),true,'stale claimToken cannot settle active intake');
+  // 유효한 토큰으로 B를 added 확정하면, 그 뒤 늦게 온 실패 결과는 확정된 added 이력을 덮어쓰지 못한다(GPT TIP-08).
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id:b.id,outcome:'added',row:77,claimToken:bClaim.claimToken}]});
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id:b.id,outcome:'failed',note:'늦은 실패',claimToken:bClaim.claimToken}]});
+  const settledB=f.service.workspace(f.admin).intakeHistory.find(h=>h.id===b.id);
+  assert.equal(settledB.outcome,'added');assert.equal(settledB.row,77);
+  // 60분 경과: A는 서버 만료(expired:true)로 failed 이력이 되고, 유효한 claimToken의 늦은 added는 만료 이력만 갱신한다.
+  f.advance(TIP_SHARE_LIMITS.intakeClaimExpireMs+1000);
+  const expiredView=f.service.workspace(f.admin);
+  assert.equal(expiredView.intakes.length,0);
+  assert.equal(expiredView.intakeHistory.find(h=>h.id===a.id).outcome,'failed');
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id:a.id,outcome:'added',row:88,claimToken:aClaim.claimToken}]});
+  const settledA=f.service.workspace(f.admin).intakeHistory.find(h=>h.id===a.id);
+  assert.equal(settledA.outcome,'added');assert.equal(settledA.row,88);assert.equal(settledA.note,'');
+});
+
+test('snapshot keeps backward compatibility without intakeResults, rejects invalid intakeResults atomically, and settles intakes even on stale snapshots',t=>{
+  const f=fixture(t);
+  const early=f.iso();
+  f.advance(60000);
+  snapshot(f,[row()]);
+  const item=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/StaleSettle1/'}).intakes[0];
+  f.advance(16000);
+  const [claimed]=f.service.syncIntakes(f.robot,{version:1}).intakes;
+  // 잘못된 intakeResults는 400이고 트랜잭션 전에 막혀 열린 접수가 그대로 남는다.
+  assert.throws(()=>f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id:claimed.id,outcome:'bogus'}]}),{status:400,code:'SYNK_TIP_INVALID'});
+  assert.throws(()=>f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id:claimed.id,outcome:'added',extra:1}]}),{status:400,code:'SYNK_TIP_INVALID'});
+  assert.throws(()=>f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id:claimed.id,outcome:'failed',note:'두\n줄'}]}),{status:400,code:'SYNK_TIP_INVALID'});
+  assert.equal(f.service.workspace(f.admin).intakes.length,1);
+  // 늦은 판(stale)이라도 intakeResults는 정산되고 스냅숏 줄은 덮어쓰지 않는다.
+  const staleRes=f.service.snapshot(f.robot,{version:1,generatedAt:early,rows:[row({summary:'옛 판'})],results:[],intakeResults:[{id:claimed.id,outcome:'added',row:99,claimToken:claimed.claimToken}]});
+  assert.equal(staleRes.stored,false);
+  const view=f.service.workspace(f.admin);
+  assert.equal(view.rows[0].summary,row().summary);
+  assert.equal(view.intakes.length,0);
+  assert.equal(view.intakeHistory[0].outcome,'added');
+  assert.equal(view.intakeHistory[0].row,99);
+});
+
+test('intakeHistory prunes entries older than 24h and keeps at most 20 recent items',t=>{
+  const f=fixture(t);
+  // 25건을 차례대로 접수 · 수거 · 정산.
+  for(let i=0;i<25;i++){
+    const created=f.service.intake(f.admin,{url:`https://www.instagram.com/p/Hist${String(i).padStart(4,'0')}/`}).intakes[0];
+    f.advance(16000);
+    const [claimed]=f.service.syncIntakes(f.robot,{version:1}).intakes;
+    f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id:created.id,outcome:'added',row:100+i,claimToken:claimed.claimToken}]});
+  }
+  const view20=f.service.workspace(f.admin);
+  assert.equal(view20.intakeHistory.length,TIP_SHARE_LIMITS.intakeHistory);
+  assert.equal(f.store.all(TIP_SHARE_KINDS.intakeHistory).length,TIP_SHARE_LIMITS.intakeHistory,'DB actually prunes history over 20 (Fable CA5)');
+  assert.equal(view20.intakeHistory[0].row,124);
+  // 24시간 지난 뒤 정기 동기화가 돌면 만료 이동이 없어도 DB 이력 문서가 실제로 삭제된다(GPT GA5 · Fable CA5).
+  f.advance(TIP_SHARE_LIMITS.intakeHistoryTtlMs+1000);
+  f.service.sync(f.robot,{version:1});
+  assert.equal(f.store.all(TIP_SHARE_KINDS.intakeHistory).length,0,'regular sync removes 24h expired history documents from DB');
+  assert.equal(f.service.workspace(f.admin).intakeHistory.length,0);
+});
+
+test('intake, intake/cancel, and sync/intakes routes enforce CSRF, 4000B body cap, and post-body session recheck',async t=>{
+  const f=fixture(t);
+  const sessions=new Map([['admin',{hash:'h-admin',user:f.admin,body:{csrfToken:'csrf-admin'}}],['robot',{hash:'h-robot',user:f.robot,body:{csrfToken:'csrf-robot'}}]]);
+  let revokeDuringBody=false;
+  const seenLimits=[];
+  const routes=createTipShareRoutes({
+    service:f.service,
+    body:async(req,limits)=>{seenLimits.push(limits);if(revokeDuringBody)sessions.delete(req.who);return req.payload;},
+    send:(res,status,payload)=>{res.sent={status,payload};},
+    session:req=>sessions.get(req.who)||null,
+    origin:ORIGIN,
+  });
+  const call=async({who='admin',path,headers={},payload}={})=>{
+    const res={headers:{},setHeader(k,v){this.headers[k]=v;}};
+    const req={who,method:'POST',headers:{origin:ORIGIN,'x-csrf-token':sessions.get(who)?.body.csrfToken,...headers},payload};
+    try{await routes(req,res,{url:new URL(path,ORIGIN)});return res.sent;}catch(error){return {error};}
+  };
+  assert.equal((await call({path:'/api/tip-shares/intake',headers:{'x-csrf-token':'bad'},payload:{url:'https://youtu.be/dQw4w9WgXcQ'}})).error.code,'SYNK_TIP_CSRF');
+  const ok=await call({path:'/api/tip-shares/intake',payload:{url:'https://youtu.be/dQw4w9WgXcQ',memo:'테스트'}});
+  assert.equal(ok.status,200);assert.equal(ok.payload.intakes.length,1);
+  assert.deepEqual(seenLimits.at(-1),{maxBytes:4000,maxChars:2000});
+  const syncOk=await call({who:'robot',path:'/api/tip-shares/sync/intakes',payload:{version:1}});
+  assert.equal(syncOk.status,200);assert.deepEqual(seenLimits.at(-1),{maxBytes:4000,maxChars:2000});
+  const id=ok.payload.intakes[0].id;
+  revokeDuringBody=true;
+  const revoked=await call({path:'/api/tip-shares/intake/cancel',payload:{id}});
+  assert.equal(revoked.error.status,401);
+  assert.deepEqual(seenLimits.at(-1),{maxBytes:4000,maxChars:2000});
+  assert.equal(f.store.all(TIP_SHARE_KINDS.intake).length,1,'revoked session never cancels intake');
+});
+
+test('TIP-08 R2: legacy tokenless claimed intake is rejected without token and gets fresh token on syncIntakes',t=>{
+  const f=fixture(t);
+  const id='55555555-5555-4555-8555-555555555555';
+  f.store.put(TIP_SHARE_KINDS.intake,id,{id,url:'https://www.instagram.com/reel/LegacyTok/',key:'ig:LegacyTok',postId:'LegacyTok',memo:'',createdAt:f.iso(),createdBy:f.admin.id,createdSession:'s-human',claimedAt:f.iso(),claimedBy:f.robot.id});
+  // 토큰 없는 결과로는 정산할 수 없다.
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id,outcome:'failed',note:'무토큰'}]});
+  assert.equal(f.store.all(TIP_SHARE_KINDS.intake).length,1);
+  // syncIntakes가 즉시 새 claimToken을 부여하고 그 토큰으로만 정산된다.
+  const [reclaimed]=f.service.syncIntakes(f.robot,{version:1}).intakes;
+  assert.equal(reclaimed.id,id);assert.ok(reclaimed.claimToken);
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[],intakeResults:[{id,outcome:'added',row:80,claimToken:reclaimed.claimToken}]});
+  assert.equal(f.store.all(TIP_SHARE_KINDS.intake).length,0);
+  assert.equal(f.service.workspace(f.admin).intakeHistory[0].outcome,'added');
+});
+
+test('Fable CA1 + GPT GA4: fresh candidates and timed-out reclaimables share batch slots fairly so neither starves',t=>{
+  const f=fixture(t);
+  const bad1=f.service.intake(f.admin,{url:'https://www.instagram.com/share/reel/BadShare1/'}).intakes.find(i=>i.url.includes('BadShare1'));
+  const bad2=f.service.intake(f.admin,{url:'https://www.instagram.com/share/reel/BadShare2/'}).intakes.find(i=>i.url.includes('BadShare2'));
+  f.advance(16000);
+  assert.equal(f.service.syncIntakes(f.robot,{version:1}).intakes.length,2);
+  // 5분 지나 bad1·bad2가 재수거 대상이 됐을 때 신규 2건(good1·good2)이 들어와도 신규 1건 + 재시도 1건을 공정 배정한다(GPT GA4).
+  f.advance(TIP_SHARE_LIMITS.intakeReclaimAfterMs+1000);
+  const good1=f.service.intake(f.admin,{url:'https://www.youtube.com/watch?v=GoodVideo11'}).intakes.find(i=>i.url.includes('GoodVideo11'));
+  f.advance(1000);
+  const good2=f.service.intake(f.admin,{url:'https://www.youtube.com/watch?v=GoodVideo22'}).intakes.find(i=>i.url.includes('GoodVideo22'));
+  f.advance(16000);
+  const nextBatch=f.service.syncIntakes(f.robot,{version:1}).intakes;
+  assert.equal(nextBatch.length,2);
+  assert.equal(nextBatch[0].id,good1.id,'turn 0 puts new normal link in slot 1 (CA1)');
+  assert.equal(nextBatch[1].id,bad2.id,'turn 0 puts previously second retry link ahead of first (GA1)');
+  // 다음 회차(5분 뒤)에도 신규가 계속 들어오면 1번 슬롯이 재시도 건으로 교대돼 첫 건이 오래 걸려도 재시도가 굶지 않는다(GPT r3 GA4).
+  f.advance(TIP_SHARE_LIMITS.intakeReclaimAfterMs+1000);
+  const nextBatch2=f.service.syncIntakes(f.robot,{version:1}).intakes;
+  assert.equal(nextBatch2.length,2);
+  assert.equal(nextBatch2[0].id,bad1.id,'turn 1 puts oldest retry link in slot 1 so slow first slot never starves retries');
+  assert.equal(nextBatch2[1].id,good2.id,'turn 1 keeps new normal link in slot 2');
+});
+
+test('GPT GA1: two reclaimed intakes claimed together strictly alternate slot 0 across 5m retries',t=>{
+  const f=fixture(t);
+  const a=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/AltPairA1/'}).intakes.find(i=>i.url.includes('AltPairA1'));
+  f.advance(1000);
+  const b=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/AltPairB2/'}).intakes.find(i=>i.url.includes('AltPairB2'));
+  f.advance(16000);
+  const firstSlots=[];
+  for(let run=0;run<10;run++){
+    if(run>0)f.advance(TIP_SHARE_LIMITS.intakeReclaimAfterMs);
+    const batch=f.service.syncIntakes(f.robot,{version:1}).intakes;
+    assert.equal(batch.length,2);
+    firstSlots.push(batch[0].id);
+  }
+  assert.equal(firstSlots.filter(id=>id===a.id).length,5);
+  assert.equal(firstSlots.filter(id=>id===b.id).length,5);
+  for(let i=1;i<firstSlots.length;i++)assert.notEqual(firstSlots[i],firstSlots[i-1]);
+});
+
+test('GPT GA2: no lease is issued under 5m before 60m expiry, and late added clears duplicate re-submitted open intake',t=>{
+  const f=fixture(t);
+  const first=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/LateLease1/'}).intakes[0];
+  f.advance(16000);
+  const [c0]=f.service.syncIntakes(f.robot,{version:1}).intakes;
+  assert.equal(c0.id,first.id);
+  // 첫 수거 55분 뒤(만료까지 딱 5분 남음): 마지막 정상 5분 임대는 발급된다.
+  f.advance(55*60000);
+  const [c55]=f.service.syncIntakes(f.robot,{version:1}).intakes;
+  assert.equal(c55.id,first.id);
+  // 59분(만료까지 1분 남음): 만료 직전에는 중도 만료될 새 임대를 발급하지 않는다.
+  const f2=fixture(t);
+  f2.service.intake(f2.admin,{url:'https://www.instagram.com/reel/Minute59A/'});
+  f2.advance(16000);
+  f2.service.syncIntakes(f2.robot,{version:1});
+  f2.advance(59*60000);
+  assert.deepEqual(f2.service.syncIntakes(f2.robot,{version:1}).intakes,[],'refuses doomed lease at minute 59');
+  // c55 임대가 60분 10초 뒤 늦게 완료되기 직전 사용자가 같은 링크를 다시 접수한 경우:
+  // 1) 옛 판(stale)의 늦은 added는 이력만 갱신하고, 행이 지워진 뒤 다시 보낸 새 접수는 지우지 않는다(GPT r2 GA2).
+  f.advance(5*60000+1000);
+  const staleAt=f.iso();
+  f.advance(60000);
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[]});
+  assert.equal(f.service.workspace(f.admin).intakes.length,0);
+  const dup=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/LateLease1/'}).intakes[0];
+  assert.notEqual(dup.id,first.id);
+  const staleSnap=f.service.snapshot(f.robot,{version:1,generatedAt:staleAt,rows:[row({row:91,postId:'LateLease1',url:'https://www.instagram.com/reel/LateLease1/'})],results:[],intakeResults:[{id:first.id,outcome:'added',row:91,claimToken:c55.claimToken}]});
+  assert.equal(staleSnap.stored,false);
+  const afterStale=f.service.workspace(f.admin);
+  assert.equal(afterStale.intakes.length,1,'stale snapshot never removes re-submitted open intake');
+  assert.equal(afterStale.intakeHistory.find(h=>h.id===first.id)?.outcome,'added');
+  // 2) 최신 판(!stale)에 해당 행이 살아 있으면 미수거 중복 접수를 duplicate 이력으로 정리한다.
+  f.advance(1000);
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row({row:91,postId:'LateLease1',url:'https://www.instagram.com/reel/LateLease1/'})],results:[]});
+  const after=f.service.workspace(f.admin);
+  assert.equal(after.intakes.length,0,'fresh snapshot with live row removes duplicate open intake');
+  assert.equal(after.intakeHistory.find(h=>h.id===dup.id)?.outcome,'duplicate');
+  assert.equal(after.intakeHistory.find(h=>h.id===dup.id)?.row,91);
+  // 3) 인스타 공유 주소(/share/)가 최신 판에서 리다이렉트 숏코드 행으로 반영된 경우도 늦은 added로 미수거 중복 접수를 정리한다.
+  const fShare=fixture(t);
+  const sh1=fShare.service.intake(fShare.admin,{url:'https://www.instagram.com/share/reel/OpaqueLate1/'}).intakes[0];
+  fShare.advance(16000);
+  fShare.service.syncIntakes(fShare.robot,{version:1});
+  fShare.advance(55*60000);
+  const [shClaim]=fShare.service.syncIntakes(fShare.robot,{version:1}).intakes;
+  fShare.advance(5*60000+1000);
+  const shDup=fShare.service.intake(fShare.admin,{url:'https://www.instagram.com/share/reel/OpaqueLate1/'}).intakes[0];
+  fShare.service.snapshot(fShare.robot,{version:1,generatedAt:fShare.iso(),rows:[row({row:95,postId:'ResolvedShort1',url:'https://www.instagram.com/reel/ResolvedShort1/'})],results:[],intakeResults:[{id:sh1.id,outcome:'added',row:95,claimToken:shClaim.claimToken}]});
+  const afterShare=fShare.service.workspace(fShare.admin);
+  assert.equal(afterShare.intakes.length,0);
+  assert.equal(afterShare.intakeHistory.find(h=>h.id===shDup.id)?.outcome,'duplicate');
+  assert.equal(afterShare.intakeHistory.find(h=>h.id===shDup.id)?.row,95);
+});
+
+test('GPT GA3 + r2 GA1: legacy PC syncing without /sync/intakes fails open intake after 15m, while 25h outage before new PC wake-up never drops intake',t=>{
+  // 1) 구형 PC가 /sync · /snapshot만 5분마다 반복: 15분 뒤 실패 이력으로 구형 PC 갱신을 안내하고, 신형 PC 갱신 뒤 다시 보내면 정상 수거.
+  const f=fixture(t);
+  f.service.sync(f.robot,{version:1});
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[]});
+  const item=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/LegacyStuck1/'}).intakes[0];
+  for(let m=5;m<=10;m+=5){
+    f.advance(5*60000);
+    f.service.sync(f.robot,{version:1});
+    f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[]});
+    assert.equal(f.service.workspace(f.admin).intakes.length,1,`still open at ${m}m`);
+  }
+  f.advance(5*60000);
+  f.service.sync(f.robot,{version:1});
+  f.service.snapshot(f.robot,{version:1,generatedAt:f.iso(),rows:[row()],results:[]});
+  const stuckView=f.service.workspace(f.admin);
+  assert.equal(stuckView.intakes.length,0,'legacy PC no longer leaves intake silently stuck');
+  const hist=stuckView.intakeHistory.find(h=>h.id===item.id);
+  assert.equal(hist?.outcome,'failed');
+  assert.match(hist?.note||'',/구형|갱신/);
+  // 신형 PC가 /sync/intakes를 호출하면 구형 상태가 해제되고 다시 보낸 링크를 정상 수거한다.
+  f.service.syncIntakes(f.robot,{version:1});
+  const retry=f.service.intake(f.admin,{url:'https://www.instagram.com/reel/LegacyStuck1/'}).intakes[0];
+  f.advance(16000);
+  const [claimed]=f.service.syncIntakes(f.robot,{version:1}).intakes;
+  assert.equal(claimed.id,retry.id);
+  // 2) 구형 PC가 1회 동기화한 직후 링크를 접수하고 25시간 중단 뒤 신형 PC를 켜도 첫 /sync가 접수를 지우지 않고 /sync/intakes가 정상 수거한다(GPT r2 GA1).
+  const fGap=fixture(t);
+  fGap.service.sync(fGap.robot,{version:1});
+  fGap.service.snapshot(fGap.robot,{version:1,generatedAt:fGap.iso(),rows:[row()],results:[]});
+  const gapItem=fGap.service.intake(fGap.admin,{url:'https://www.instagram.com/reel/Gap25Hour1/'}).intakes[0];
+  fGap.advance(25*3600000);
+  fGap.service.sync(fGap.robot,{version:1});
+  assert.equal(fGap.service.workspace(fGap.admin).intakes.length,1,'first /sync after 25h outage never deletes waiting intake');
+  const [gapClaim]=fGap.service.syncIntakes(fGap.robot,{version:1}).intakes;
+  assert.equal(gapClaim.id,gapItem.id);
+  // 3) PC가 완전히 꺼진 상태(동기화 없음): 40분이 지나도 구형 PC 실패로 오인하지 않고 대기열에 남긴다.
+  const fOff=fixture(t);
+  fOff.service.sync(fOff.robot,{version:1});
+  fOff.service.syncIntakes(fOff.robot,{version:1});
+  fOff.service.snapshot(fOff.robot,{version:1,generatedAt:fOff.iso(),rows:[row()],results:[]});
+  fOff.service.intake(fOff.admin,{url:'https://www.instagram.com/reel/OfflineWait1/'});
+  fOff.advance(40*60000);
+  assert.equal(fOff.service.workspace(fOff.admin).intakes.length,1,'offline PC keeps intake waiting');
+  // 4) 2시간 꺼져 있던 신형 PC가 깨어나 /sync 뒤 바로 /sync/intakes를 불러도 대기 중인 링크가 지워지지 않고 정상 수거된다.
+  fOff.advance(80*60000);
+  fOff.service.sync(fOff.robot,{version:1});
+  const [wokeClaim]=fOff.service.syncIntakes(fOff.robot,{version:1}).intakes;
+  assert.equal(wokeClaim.url,'https://www.instagram.com/reel/OfflineWait1/');
 });

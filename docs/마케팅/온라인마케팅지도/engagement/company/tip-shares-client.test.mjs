@@ -293,3 +293,398 @@ test('11-30 PC 앱 창 밖에서 다시 확인을 기다리는 동안 조용한 
   const g=fixture();g.context.synkCompanyReadsWaitForFocus=()=>true;
   await g.run('tipSharesLoad()');assert.equal(g.calls.length,1);
 });
+
+// ── 링크 직접 공유 화면 시험 (2026-12-01 · Fable 설계 검토 반영) ──
+
+function domFixture({api=async()=>data(),user={id:'u1',role:'admin'},tab='tips',clipboard=null}={}){
+  const listeners={},calls=[],notices=[],timers=[];
+  const makeEl=(tag,attrs={})=>{
+    const el={
+      tagName:tag,dataset:{...attrs},value:'',hidden:false,disabled:false,textContent:'',innerHTML:'',
+      selectionStart:0,selectionEnd:0,isConnected:true,focusCalls:0,
+      attributes:{},
+      setAttribute(k,v){this.attributes[k]=String(v);},
+      removeAttribute(k){delete this.attributes[k];},
+      matches(sel){return sel==='[data-tip-intake-form]'&&tag==='FORM';},
+      closest(sel){return sel==='[hidden]'?(this.hidden?this:null):null;},
+      focus(){this.focusCalls++;context.document.activeElement=this;},
+      setSelectionRange(s,e){this.selectionStart=s;this.selectionEnd=e;},
+      contains(node){return node===this;},
+      querySelector:()=>null,querySelectorAll:()=>[],
+    };
+    return el;
+  };
+  const urlInput=makeEl('INPUT',{tipInput:'url',tipKey:'intake:url'});
+  const memoInput=makeEl('INPUT',{tipInput:'memo',tipKey:'intake:memo'});
+  const pasteBtn=makeEl('BUTTON',{tipAction:'paste-url',tipKey:'intake:paste'});
+  const submitBtn=makeEl('BUTTON',{tipKey:'intake:submit'});
+  const memoToggle=makeEl('BUTTON',{tipAction:'toggle-memo',tipKey:'intake:memo-toggle'});
+  const memoWrap=makeEl('DIV',{});memoWrap.hidden=true;
+  const errEl=makeEl('P',{});errEl.hidden=true;
+  const noteEl=makeEl('P',{});noteEl.hidden=true;
+  const lockedEl=makeEl('P',{});lockedEl.hidden=true;
+  const formEl=makeEl('FORM',{});
+  formEl.querySelector=sel=>({'[data-tip-input="url"]':urlInput,'[data-tip-input="memo"]':memoInput}[sel]||null);
+  const formBox=makeEl('DIV',{});
+  const formNodes=new Set([formBox,formEl,urlInput,memoInput,pasteBtn,submitBtn,memoToggle,memoWrap,errEl,noteEl,lockedEl]);
+  formBox.contains=node=>formNodes.has(node);
+  const queueBox=makeEl('DIV',{});
+  const bodyBox=makeEl('DIV',{});
+  const freshBox=makeEl('SPAN',{});
+  const refreshBtn=makeEl('BUTTON',{tipAction:'refresh',tipKey:'refresh'});
+  const headActions={contains:node=>node===refreshBtn};
+  const byKey={'intake:url':urlInput,'intake:memo':memoInput,'intake:paste':pasteBtn,'intake:submit':submitBtn,'intake:memo-toggle':memoToggle,refresh:refreshBtn};
+  const root={
+    contains:node=>formNodes.has(node)||node===refreshBtn||Object.values(byKey).includes(node),
+    querySelector(sel){
+      if(sel==='[data-tip-form]')return formBox;
+      if(sel==='[data-tip-intake-form]')return formEl;
+      if(sel==='[data-tip-share-locked]')return lockedEl;
+      if(sel==='[data-tip-input="url"]')return urlInput;
+      if(sel==='[data-tip-input="memo"]')return memoInput;
+      if(sel==='[data-tip-action="paste-url"]')return pasteBtn;
+      if(sel==='[data-tip-key="intake:submit"]')return submitBtn;
+      if(sel==='[data-tip-action="toggle-memo"]')return memoToggle;
+      if(sel==='[data-tip-memo-wrap]')return memoWrap;
+      if(sel==='[data-tip-form-error]')return errEl;
+      if(sel==='[data-tip-form-note]')return noteEl;
+      if(sel==='[data-tip-queue]')return queueBox;
+      if(sel==='[data-tip-body]')return bodyBox;
+      if(sel==='[data-tip-fresh]')return freshBox;
+      if(sel==='[data-tip-action="refresh"]')return refreshBtn;
+      if(sel==='.ts-head-actions')return headActions;
+      const m=/^\[data-tip-key="([^"]+)"\]$/.exec(sel);
+      if(m)return byKey[m[1]]||null;
+      return null;
+    },
+    querySelectorAll:()=>[],
+  };
+  const context=vm.createContext({
+    state:{user,tab},escape,icon:name=>`<svg data-icon="${name}"></svg>`,notify:m=>notices.push(m),isAdmin:()=>user?.role==='admin',isDemoMode:()=>false,
+    api:async(...args)=>{calls.push(args);return api(...args);},
+    navigator:clipboard?{clipboard}:{},
+    queueMicrotask,requestAnimationFrame:fn=>setImmediate(fn),cancelAnimationFrame:()=>{},setTimeout,clearTimeout,setInterval:fn=>{timers.push(fn);return timers.length;},CSS:{escape:s=>s},Intl,URL,Date,
+    window:{addEventListener(){}},
+    document:{
+      activeElement:null,visibilityState:'visible',fonts:{ready:Promise.resolve()},
+      addEventListener(type,fn){(listeners[type]||=[]).push(fn);},
+      querySelector:sel=>sel==='[data-tip-root]'?root:null,
+      querySelectorAll:()=>[],
+    },
+  });
+  vm.runInContext(source,context);
+  const emit=(type,event)=>{for(const fn of listeners[type]||[])fn(event);};
+  const click=attrs=>{const target={disabled:false,dataset:attrs,closest:()=>target};emit('click',{target});};
+  return {context,calls,notices,timers,emit,click,makeEl,byKey,run:code=>vm.runInContext(code,context),els:{urlInput,memoInput,pasteBtn,submitBtn,memoToggle,memoWrap,errEl,noteEl,lockedEl,formEl,formBox,queueBox,bodyBox}};
+}
+
+test('background refresh never replaces the form node or drops typing, cursor, selection, or IME composition',async()=>{
+  let tickCount=0;
+  const f=domFixture({api:async()=>data([row({summary:`새 요약 ${++tickCount}`})],{canShare:true,intakes:[],intakeHistory:[]})});
+  await f.run('tipSharesLoad()');
+  const {urlInput,bodyBox}=f.els;
+  urlInput.focus();
+  urlInput.value='https://www.instagram.com/reel/Typing';
+  urlInput.selectionStart=12;urlInput.selectionEnd=18;
+  f.emit('compositionstart',{target:urlInput});
+  f.emit('input',{target:urlInput});
+  const focusCallsBefore=urlInput.focusCalls;
+  // 주기 읽기로 본문이 바뀌어 tipSharesPaint()가 돌더라도 폼 DOM 노드 · 값 · 선택 · 초점이 그대로다.
+  await f.run('tipSharesLoad({quiet:true})');
+  assert.strictEqual(f.context.document.querySelector('[data-tip-root]').querySelector('[data-tip-input="url"]'),urlInput);
+  assert.equal(urlInput.value,'https://www.instagram.com/reel/Typing');
+  assert.equal(urlInput.selectionStart,12);assert.equal(urlInput.selectionEnd,18);
+  assert.strictEqual(f.context.document.activeElement,urlInput);
+  assert.equal(urlInput.focusCalls,focusCallsBefore,'already-focused form input is not re-focused mid-composition');
+  assert.match(bodyBox.innerHTML,/새 요약 2/);
+  f.emit('compositionend',{target:urlInput});
+  assert.equal(f.run('tipShares.composing'),false);
+});
+
+test('tipSharesPage restores draft on shell rerender, and account switch clears draft',async()=>{
+  const f=domFixture();
+  f.els.urlInput.value='https://youtu.be/dQw4w9WgXcQ';
+  f.emit('input',{target:f.els.urlInput});
+  f.click({tipAction:'toggle-memo'});
+  f.els.memoInput.value='레이아웃 참고';
+  f.emit('input',{target:f.els.memoInput});
+  const pageHtml=f.run('tipSharesPage()');
+  assert.match(pageHtml,/value="https:\/\/youtu\.be\/dQw4w9WgXcQ"/);
+  assert.match(pageHtml,/value="레이아웃 참고"/);
+  assert.equal(pageHtml.includes('data-tip-memo-wrap hidden'),false);
+  f.run("state.user={id:'u2',role:'admin'}");
+  f.run('tipSharesIdentity()');
+  assert.deepEqual(JSON.parse(JSON.stringify(f.run('tipShares.draft'))),{url:'',memo:'',memoOpen:false});
+});
+
+test('form submit handles Enter, double-submit guard, success clear/focus, and retains draft on 409/403/404/network errors',async()=>{
+  let release,nextError=null;
+  const f=domFixture({api:async(path,body)=>{
+    if(path==='/api/tip-shares/intake'){
+      if(release){await new Promise(r=>{const done=release;release=null;done(r);});}
+      if(nextError)throw nextError;
+      return data([row()],{canShare:true,intakes:[{id:'11111111-1111-4111-8111-111111111111',url:body.url,memo:body.memo||'',createdAt:new Date().toISOString(),claimed:false}],intakeHistory:[]});
+    }
+    return data([row()],{canShare:true,intakes:[],intakeHistory:[]});
+  }});
+  await f.run('tipSharesLoad()');
+  // 중복 제출 막기 + 성공 시 입력 비움 및 초점 복귀.
+  f.els.urlInput.value='https://www.instagram.com/reel/Good123/';
+  f.emit('input',{target:f.els.urlInput});
+  let unlock;release=r=>{unlock=r;};
+  let prevented=0;
+  f.emit('submit',{target:f.els.formEl,preventDefault(){prevented++;}});
+  f.emit('submit',{target:f.els.formEl,preventDefault(){prevented++;}});
+  await tick();
+  assert.equal(prevented,2);
+  assert.equal(f.calls.filter(c=>c[0]==='/api/tip-shares/intake').length,1,'double submit is blocked while in flight');
+  assert.equal(f.els.submitBtn.disabled,true);
+  unlock();for(let i=0;i<4;i++)await tick();
+  assert.equal(f.els.urlInput.value,'','cleared on success');
+  assert.strictEqual(f.context.document.activeElement,f.els.urlInput);
+  assert.equal(f.els.noteEl.hidden,false);
+  // 409 DUPLICATE: 입력 유지 + 칸 아래 오류 + 조용한 목록 다시 읽기.
+  f.els.urlInput.value='https://www.instagram.com/reel/Dup123/';
+  f.emit('input',{target:f.els.urlInput});
+  const readsBefore=f.calls.filter(c=>c[0]==='/api/tip-shares').length;
+  nextError=Object.assign(new Error('이미 공유 대기 중인 게시물이에요.'),{status:409,code:'SYNK_TIP_INTAKE_DUPLICATE'});
+  f.emit('submit',{target:f.els.formEl,preventDefault(){}});
+  for(let i=0;i<4;i++)await tick();
+  assert.equal(f.els.urlInput.value,'https://www.instagram.com/reel/Dup123/');
+  assert.equal(f.els.errEl.hidden,false);assert.match(f.els.errEl.textContent,/이미 공유 대기/);
+  assert.equal(f.calls.filter(c=>c[0]==='/api/tip-shares').length,readsBefore+1,'DUPLICATE triggers quiet reload');
+  // 409 FULL, 403, 404, 네트워크 오류 모두 입력을 지우지 않고 칸 아래에 알린다.
+  for(const err of [
+    Object.assign(new Error('대기 중인 링크가 가득 찼어요.'),{status:409,code:'SYNK_TIP_INTAKES_FULL'}),
+    Object.assign(new Error('권한이 없어요.'),{status:403,code:'SYNK_TIP_ADMIN'}),
+    Object.assign(new Error('Not found'),{status:404}),
+    new Error('Failed to fetch'),
+  ]){
+    nextError=err;
+    f.emit('submit',{target:f.els.formEl,preventDefault(){}});
+    for(let i=0;i<4;i++)await tick();
+    assert.equal(f.els.urlInput.value,'https://www.instagram.com/reel/Dup123/');
+    assert.equal(f.els.errEl.hidden,false);
+    if(err.status===404)assert.match(f.els.errEl.textContent,/직접 공유를 받지 못하고/);
+  }
+});
+
+test('intake cancel, 409 claimed cancel, retry prefill, XSS escaping, canShare false, ready false, and 20s polling',async()=>{
+  let current=data([],{
+    ready:false,receivedAt:new Date(Date.now()-45*60000).toISOString(),canDecide:false,canShare:true,
+    intakes:[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',url:'https://www.instagram.com/reel/Wait1/',memo:'<b>메모</b>',createdAt:new Date().toISOString(),claimed:false}],
+    intakeHistory:[{id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',url:'https://youtu.be/dQw4w9WgXcQ',memo:'재시도 메모',outcome:'failed',row:null,note:'<script>alert(1)</script>',createdAt:new Date().toISOString(),settledAt:new Date().toISOString()}],
+  });
+  let cancel409=false;
+  const f=domFixture({api:async(path,body)=>{
+    if(path==='/api/tip-shares/intake/cancel'){
+      if(cancel409){
+        current={...current,intakes:[{...current.intakes[0],claimed:true}]};
+        throw Object.assign(new Error('PC가 이미 내려받는 중이라 취소할 수 없어요.'),{status:409,code:'SYNK_TIP_INTAKE_CLAIMED'});
+      }
+      current={...current,intakes:[]};return current;
+    }
+    return current;
+  }});
+  await f.run('tipSharesLoad()');
+  // ready:false여도 폼은 열려 있고, 접수 목록과 PC 꺼짐 안내가 보이고, memo · PC note가 이스케이프된다.
+  assert.equal(f.els.formEl.hidden,false);
+  assert.match(f.els.queueBox.innerHTML,/&lt;b&gt;메모&lt;\/b&gt;/);
+  assert.equal(f.els.queueBox.innerHTML.includes('<script>'),false);
+  assert.match(f.els.queueBox.innerHTML,/&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(f.els.queueBox.innerHTML,/PC가 꺼져 있는 것 같아요/);
+  assert.match(f.els.bodyBox.innerHTML,/아직 장부를 받지 못했어요/);
+  // 열린 접수가 있으면 20초 간격으로 다시 읽는다.
+  const readsBefore=f.calls.filter(c=>c[0]==='/api/tip-shares').length;
+  f.run('tipShares.loadedAt=tipShares.triedAt=Date.now()-21000');f.timers[0]();await tick();await tick();
+  assert.equal(f.calls.filter(c=>c[0]==='/api/tip-shares').length,readsBefore+1,'20s polling while intakes exist');
+  // 취소 409 뒤 목록을 다시 읽어 낡은 장부에서는 「PC 응답을 기다리고 있어요」로, 새 장부에서는 「PC가 내려받는 중이에요」로 갱신한다(도는 고리 없음).
+  cancel409=true;
+  f.click({tipAction:'intake-cancel',tipIntakeId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'});
+  for(let i=0;i<6;i++)await tick();
+  assert.match(f.notices.at(-1),/내려받는 중이라 취소/);
+  assert.match(f.els.queueBox.innerHTML,/PC 응답을 기다리고 있어요/);
+  assert.equal(f.els.queueBox.innerHTML.includes('data-tip-action="intake-cancel"'),false);
+  current={...current,receivedAt:new Date().toISOString()};
+  await f.run('tipSharesLoad()');
+  assert.match(f.els.queueBox.innerHTML,/PC가 내려받는 중이에요/);
+  // 실패 이력의 「다시 보내기」는 입력 칸과 메모를 채운다.
+  f.click({tipAction:'intake-retry',tipIntakeId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'});
+  assert.equal(f.els.urlInput.value,'https://youtu.be/dQw4w9WgXcQ');
+  assert.equal(f.els.memoInput.value,'재시도 메모');
+  assert.equal(f.els.memoWrap.hidden,false);
+  // canShare:false(자동화 연결)는 폼 대신 잠금 글을 보이고 취소 · 다시 보내기 단추도 숨긴다.
+  current={...current,canShare:false,intakes:[{id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',url:'https://www.instagram.com/reel/Open1/',memo:'',createdAt:new Date().toISOString(),claimed:false}]};
+  await f.run('tipSharesLoad()');
+  assert.equal(f.els.formEl.hidden,true);
+  assert.equal(f.els.lockedEl.hidden,false);
+  assert.equal(f.els.queueBox.innerHTML.includes('data-tip-action="intake-cancel"'),false);
+  assert.equal(f.els.queueBox.innerHTML.includes('data-tip-action="intake-retry"'),false);
+});
+
+test('cancel serialization prevents out-of-order resurrection, preserves active memo focus, blocks retry during submit, and gives queue/history links focus keys (GPT TIP-09..12)',async()=>{
+  const a={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',url:'https://www.instagram.com/reel/ItemA1/',memo:'',createdAt:new Date().toISOString(),claimed:false};
+  const b={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',url:'https://www.instagram.com/reel/ItemB2/',memo:'',createdAt:new Date().toISOString(),claimed:false};
+  const failed={id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',url:'https://youtu.be/RetryVid123',memo:'재시도',outcome:'failed',row:null,note:'비공개',createdAt:new Date().toISOString(),settledAt:new Date().toISOString()};
+  let open=[a,b];
+  let releaseA=null,releaseSubmit=null;
+  const order=[];
+  const f=domFixture({api:async(path,body)=>{
+    if(path==='/api/tip-shares/intake/cancel'){
+      order.push(`start:${body.id.slice(0,4)}`);
+      if(body.id===a.id&&releaseA){await new Promise(r=>{const done=releaseA;releaseA=null;done(r);});}
+      open=open.filter(i=>i.id!==body.id);
+      order.push(`end:${body.id.slice(0,4)}`);
+      return data([],{canShare:true,intakes:[...open],intakeHistory:[failed]});
+    }
+    if(path==='/api/tip-shares/intake'){
+      if(releaseSubmit){await new Promise(r=>{const done=releaseSubmit;releaseSubmit=null;done(r);});}
+      return data([],{canShare:true,intakes:[...open],intakeHistory:[failed]});
+    }
+    return data([],{canShare:true,intakes:[...open],intakeHistory:[failed]});
+  }});
+  await f.run('tipSharesLoad()');
+  // TIP-12: 큐 · 이력 원본 링크에 공통 data-tip-key가 붙고, 펼친 이력 상태(historyOpen)도 갱신 뒤 유지된다.
+  assert.match(f.els.queueBox.innerHTML,/data-tip-key="intake-link:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"/);
+  assert.match(f.els.queueBox.innerHTML,/data-tip-key="intake-link:cccccccc-cccc-4ccc-8ccc-cccccccccccc"/);
+  f.emit('toggle',{target:{classList:{contains:c=>c==='ts-history-details'},open:true}});
+  assert.equal(f.run('tipShares.historyOpen'),true);
+  // TIP-09 + TIP-10 + GA7: 취소 단추에 실제 초점이 있는 상태에서 클릭해 cancelFocusId가 설정된 뒤, 메모로 옮기면 focusin이 이를 비워 메모 초점이 보존된다.
+  const cancelBtnA=f.makeEl('BUTTON',{tipAction:'intake-cancel',tipIntakeId:a.id,tipKey:`intake-cancel:${a.id}`});
+  f.byKey[`intake-cancel:${a.id}`]=cancelBtnA;
+  cancelBtnA.focus();
+  let unlockA;releaseA=r=>{unlockA=r;};
+  f.click({tipAction:'intake-cancel',tipIntakeId:a.id});
+  assert.equal(f.run('tipShares.cancelFocusId'),a.id,'cancel button focus arms cancelFocusId (GPT GA7)');
+  f.click({tipAction:'intake-cancel',tipIntakeId:b.id});
+  await tick();
+  f.emit('focusin',{target:f.els.memoInput});
+  assert.equal(f.run('tipShares.cancelFocusId'),'','moving focus to memo clears cancelFocusId via focusin');
+  f.els.memoInput.focus();
+  f.els.memoInput.value='입력 중인 메모';
+  f.emit('input',{target:f.els.memoInput});
+  unlockA();
+  for(let i=0;i<8;i++)await tick();
+  assert.deepEqual(order,['start:aaaa','end:aaaa','start:bbbb','end:bbbb'],'cancels serialize strictly in order');
+  assert.equal(f.run('tipShares.data.intakes.length'),0,'B is never resurrected');
+  assert.strictEqual(f.context.document.activeElement,f.els.memoInput,'memo focus is preserved across cancel completion');
+  // TIP-11: 전송 중에는 「다시 보내기」가 무시되고, 초안이 바뀌지 않았을 때만 성공 뒤 비워진다.
+  f.els.urlInput.value='https://www.instagram.com/reel/Sending1/';
+  f.emit('input',{target:f.els.urlInput});
+  let unlockSubmit;releaseSubmit=r=>{unlockSubmit=r;};
+  f.emit('submit',{target:f.els.formEl,preventDefault(){}});
+  await tick();
+  f.click({tipAction:'intake-retry',tipIntakeId:failed.id});
+  assert.equal(f.els.urlInput.value,'https://www.instagram.com/reel/Sending1/','retry is ignored while submit is in flight');
+  unlockSubmit();
+  for(let i=0;i<6;i++)await tick();
+  assert.equal(f.els.urlInput.value,'','cleared after submit completes cleanly');
+});
+
+test('screen R2 regression (GPT GA1..GA6): retry preserves active draft, summary focus key, stale pending-decision copy, friendly network error without aria-invalid, paste race guard, and account-switch submitting guard',async()=>{
+  // 1) GA1 + GA2 + GA3:
+  const failedItem={id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',url:'https://youtu.be/FailOld1234',memo:'옛 메모',outcome:'failed',row:null,note:'비공개',createdAt:new Date(Date.now()-60000).toISOString(),settledAt:new Date(Date.now()-30000).toISOString()};
+  const pendingRow=row({decidable:true,pending:{to:'적용 중',requestedAt:new Date(Date.now()-120000).toISOString(),claimed:false}});
+  let current=data([pendingRow],{
+    waiting:0,
+    receivedAt:new Date(Date.now()-45*60000).toISOString(),
+    canShare:true,
+    intakes:[{id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',url:'https://www.instagram.com/reel/WaitStale1/',memo:'',createdAt:new Date().toISOString(),claimed:false}],
+    intakeHistory:[failedItem],
+  });
+  const posted=[];
+  const f=domFixture({api:async(path,body)=>{
+    if(path==='/api/tip-shares/intake'){posted.push(body);return current;}
+    return current;
+  }});
+  await f.run('tipSharesLoad()');
+  // GA3: 미결정 시안 0건 + 시안 선택 pending 1건 + 대기 링크 + 45분 지난 장부 → 링크와 고르신 것 모두 PC 꺼짐 안내, 시안 카드도 일관 문구.
+  assert.match(f.els.queueBox.innerHTML,/보내신 링크와 고르신 것은 PC가 켜지면 차례대로 처리해요/);
+  assert.match(f.els.bodyBox.innerHTML,/PC가 켜지면 장부에 옮겨요\./);
+  // GA1: 입력 칸에 새 링크와 메모를 적고 「다시 보내기」를 누르면 기존 입력 두 칸을 덮지 않고 실패 항목을 바로 접수 요청한다.
+  f.els.urlInput.value='https://www.instagram.com/reel/MyNewDraft/';
+  f.emit('input',{target:f.els.urlInput});
+  f.els.memoInput.value='새로 적는 메모';
+  f.emit('input',{target:f.els.memoInput});
+  f.click({tipAction:'intake-retry',tipIntakeId:failedItem.id});
+  for(let i=0;i<6;i++)await tick();
+  assert.equal(f.els.urlInput.value,'https://www.instagram.com/reel/MyNewDraft/','draft url preserved (GPT GA1)');
+  assert.equal(f.els.memoInput.value,'새로 적는 메모','draft memo preserved (GPT GA1)');
+  assert.deepEqual(JSON.parse(JSON.stringify(posted)),[{url:'https://youtu.be/FailOld1234',memo:'옛 메모'}],'failed item resent directly');
+
+  // GA2: 고를 시안과 이력이 함께 있을 때 <summary>에 data-tip-key="intake-history-summary"가 붙고, 주기 갱신 시 초점이 복원된다.
+  current=data([row()],{waiting:1,canShare:true,intakes:[],intakeHistory:[failedItem]});
+  await f.run('tipSharesLoad()');
+  assert.match(f.els.queueBox.innerHTML,/class="ts-history-summary" data-tip-key="intake-history-summary"/);
+  const summaryEl=f.makeEl('SUMMARY',{tipKey:'intake-history-summary'});
+  f.byKey['intake-history-summary']=summaryEl;
+  summaryEl.focus();
+  const prevFocusCalls=summaryEl.focusCalls;
+  current=data([row()],{waiting:1,canShare:true,intakes:[],intakeHistory:[{...failedItem,settledAt:new Date(Date.now()-180000).toISOString()}]});
+  await f.run('tipSharesLoad({quiet:true})');
+  assert.ok(summaryEl.focusCalls>prevFocusCalls,'summary focus restored across periodic queue refresh (GPT GA2)');
+
+  // 2) GA4: 네트워크 오류(Failed to fetch)는 한국어 문구로 보여 주고 aria-invalid를 달지 않는다.
+  let failMode='network';
+  const f4=domFixture({api:async(path)=>{
+    if(path==='/api/tip-shares/intake'){
+      if(failMode==='network')throw new TypeError('Failed to fetch');
+      throw Object.assign(new Error('인스타그램이나 유튜브 주소만 공유할 수 있어요.'),{status:400,code:'SYNK_TIP_INVALID'});
+    }
+    return data([],{canShare:true,intakes:[],intakeHistory:[]});
+  }});
+  await f4.run('tipSharesLoad()');
+  f4.els.urlInput.value='https://youtu.be/dQw4w9WgXcQ';
+  f4.emit('input',{target:f4.els.urlInput});
+  f4.emit('submit',{target:f4.els.formEl,preventDefault(){}});
+  for(let i=0;i<6;i++)await tick();
+  assert.equal(f4.els.errEl.textContent.includes('Failed to fetch'),false,'never leaks raw Failed to fetch');
+  assert.match(f4.els.errEl.textContent,/연결이 잠시 불안해요/);
+  assert.equal(f4.els.urlInput.attributes['aria-invalid'],undefined,'network error does not set aria-invalid (GPT GA4)');
+  failMode='invalid';
+  f4.emit('submit',{target:f4.els.formEl,preventDefault(){}});
+  for(let i=0;i<6;i++)await tick();
+  assert.equal(f4.els.urlInput.attributes['aria-invalid'],'true','validation error sets aria-invalid');
+
+  // 3) GA5: 클립보드 readText() 대기 중 사용자가 새 주소를 입력하면 뒤늦은 붙여넣기가 덮어쓰지 않는다.
+  let resolveClip;
+  const f5=domFixture({clipboard:{readText:()=>new Promise(r=>{resolveClip=r;})}});
+  await f5.run('tipSharesLoad()');
+  f5.click({tipAction:'paste-url'});
+  f5.els.urlInput.value='https://www.instagram.com/reel/TypedFirst/';
+  f5.emit('input',{target:f5.els.urlInput});
+  resolveClip('https://youtu.be/StaleClipboard');
+  for(let i=0;i<4;i++)await tick();
+  assert.equal(f5.els.urlInput.value,'https://www.instagram.com/reel/TypedFirst/','delayed paste never overwrites newer user typing (GPT GA5)');
+
+  // 4) GA6: 계정 A의 접수 응답이 계정 B 전환 뒤 끝나도 B의 submitting 상태를 풀지 않는다.
+  let resolveA,resolveB;
+  const f6=domFixture({api:async(path,body)=>{
+    if(path==='/api/tip-shares/intake'){
+      if(body.url.includes('UserA'))return new Promise(r=>{resolveA=()=>r(data([],{canShare:true,intakes:[],intakeHistory:[]}));});
+      return new Promise(r=>{resolveB=()=>r(data([],{canShare:true,intakes:[],intakeHistory:[]}));});
+    }
+    return data([],{canShare:true,intakes:[],intakeHistory:[]});
+  }});
+  await f6.run('tipSharesLoad()');
+  f6.els.urlInput.value='https://www.instagram.com/reel/UserA1/';
+  f6.emit('input',{target:f6.els.urlInput});
+  f6.emit('submit',{target:f6.els.formEl,preventDefault(){}});
+  await tick();
+  // 계정 B로 전환하고 B가 새 접수를 시작한다.
+  f6.context.state.user={id:'u2',role:'admin'};
+  f6.run('tipSharesIdentity()');
+  f6.els.urlInput.value='https://www.instagram.com/reel/UserB2/';
+  f6.emit('input',{target:f6.els.urlInput});
+  f6.emit('submit',{target:f6.els.formEl,preventDefault(){}});
+  await tick();
+  assert.equal(f6.run('tipShares.submitting'),true);
+  // A의 앞선 요청이 먼저 끝나도 B의 submitting은 true로 유지돼야 한다.
+  resolveA();
+  for(let i=0;i<4;i++)await tick();
+  assert.equal(f6.run('tipShares.submitting'),true,'account A finally does not unlock account B submit (GPT GA6)');
+  assert.equal(f6.els.submitBtn.disabled,true);
+  resolveB();
+  for(let i=0;i<4;i++)await tick();
+  assert.equal(f6.run('tipShares.submitting'),false);
+});

@@ -185,27 +185,31 @@ GPT(gpt-6-astra high) 검수 `tip-shares-backend-20261116`은 P1 셋을 냈고 �
 - `tests/팁장부동기.test.js`(13): 판단 순서, 진행, 다듬기, 묶음 상한, 기억, 요청 결과(빈 게시물ID는 쓰지 않음 · 네 값 밖의 상태), 네 값 밖의 장부 상태는 보류, 뿌리 작업본이 운영 카드를 되돌리지 않음, 틀린 열쇠와 장부 오류의 끝 코드, 한 회차, 상태열쇠 없음, 잠금, 실패 뒤 잠금 풀림.
 - 합성 서버(실제 장부 줄을 읽기만 한 복사본)로 1440과 390에서 10장면을 찍어 콘솔 오류, 실패 요청, 가로 넘침, 작은 누름 영역, 12px 미만 글이 0인 것을 보았다. 같은 합성 서버에 PC 도구의 한 회차를 돌려, 90초 전에는 가져가지 않고 그 뒤 가짜 장부를 「적용 중」으로 쓰고 화면이 「적용 중」으로 바뀌는 것을 보았다.
 
-## 링크 직접 공유 설계 (2026-12-01 · 구현 대기)
+<a id="링크-직접-공유-설계-2026-12-01--구현-대기"></a>
+## 링크 직접 공유 (2026-12-01 · Fable 설계 검토 반영)
 
-유호님이 텔레그램 헤르메스 봇을 걷어내고 SYNK WORKSPACE(`/?tab=tips`) 한곳에서 링크 공유부터 판단 확인·적용 결정까지 끝내기로 정하셨다(2026-12-01). PC 쪽 수신·즉시 판단 연동(`tools/팁장부동기.js` · `tools/크레딧작업/팁적용안.js` · `tools/팁수집/`)은 먼저 반영했고, 회사 서버와 화면 4파일 구현은 Fable 설계 검토와 검수를 거쳐 다음 정기 묶음에 싣는다.
+유호님이 텔레그램 헤르메스 봇을 걷어내고 SYNK WORKSPACE(`/?tab=tips`) 한곳에서 링크 공유부터 판단 확인과 적용 결정까지 끝내기로 정하셨다(2026-12-01). 2026-12-01 Fable 5.2 설계 검토(P1 5건 · P2 · P3)를 반영해 서버 · 화면 4파일과 PC 도구를 함께 보강했다.
 
-### 사용자 흐름
+### 사용자 흐름과 화면 구조
 
-1. 「고르실 시안」 위에 **「새 링크 공유하기」** 폼(`input[type="url"]` + 선택 메모 `input[type="text"]` 200자 + 「보내기」 단추)을 둔다.
-2. 관리자가 링크를 보내면 목록에 접수 항목(`곧 PC가 가져가요` / `취소` 단추)으로 뜬다.
-3. PC 5분 동기화(`tools/팁장부동기.js`)가 접수 건을 가져가 `tools/팁수집/ig_fetch.py --keep-video`로 내려받고, 중복이 아니면 장부에 올린 뒤 즉시 `SYNK 팁 적용안`을 1회 깨워 판단·카드 기록·텔레그램 알림을 보낸다. 판단 완료 직후 `팁장부동기.js`가 다시 스냅숏을 올려 화면에 바로 보인다.
+1. 머리와 본문 사이의 고정 자리(`[data-tip-form]`)에 링크 입력 폼(`input[type="url"]` 16px/44px, 붙여넣기 단추, 보내기 단추, 접히는 선택 메모 200자)을 둔다. `tipSharesPaint()`는 `[data-tip-form]`의 DOM을 갈지 않고 속성과 안내 글만 고쳐, 주기 읽기나 카드 선택이 지나가도 입력 값 · 커서 · 한글 조합 · 모바일 키보드가 유지된다. 셸 재렌더 때는 `tipShares.draft`를 복원하고, 계정 전환 시 비운다.
+2. 접수 목록과 최근 24시간 처리 이력(`[data-tip-queue]`)은 본문(`[data-tip-body]`) 밖에 두어 첫 장부 전(`ready: false`)에도 폼과 접수 상태를 볼 수 있다. 열린 접수가 있으면 화면 자동 읽기를 20초 간격으로 당기고, PC가 30분 넘게 응답이 없으면 접수 옆에도 PC 꺼짐 안내를 보인다. 「PC가 내려받는 중이에요」는 글로만 보인다(도는 고리 금지).
+3. 관리자가 링크를 보내면 목록에 `곧 PC가 가져가요`와 `취소` 단추가 뜬다. PC 동기화(`tools/팁장부동기.js`)가 15초 유예가 지난 접수를 회차당 최대 2건씩 가져가 `tools/팁수집/ig_fetch.py --keep-video`(건당 135초 수집 제한 · 회차 전체 240초 예산)로 내려받고, 중복이 아니면 장부에 올린 뒤 즉시 `SYNK 팁 적용안`을 1회 깨운다. 시안 선택(`requests`)과 링크 접수(`intakes`)가 함께 있으면 선택 결과 스냅숏을 먼저 올려 화면이 내려받기를 기다리지 않게 한다.
 
 ### 서버 API 계약 (기존 `documents` 표 재사용 · 스키마 무변경)
 
-- `TIP_SHARE_KINDS`: `intake: 'tipShareIntakes'`, `intakeHistory: 'tipShareIntakeHistory'` 추가.
-- `TIP_SHARE_LIMITS`: `intakes: 30`, `intakeMemo: 200`, `intakeHistory: 20`, `intakeClaimAfterMs: 15000`.
-- `POST /api/tip-shares/intake` (`small` 4000B): `{ url, memo? }`. `http/https` 검증, `isPusher` 세션 403 `SYNK_TIP_PUSHER`, 30건 상한 409 `SYNK_TIP_INTAKES_FULL`, 추적 쿼리 제거 기준 정규화 URL 중복 409 `SYNK_TIP_INTAKE_DUPLICATE`.
-- `POST /api/tip-shares/intake/cancel` (`small` 4000B): `{ id }`. `isPusher` 403, `claimedAt`이 없는 접수만 취소 가능(수거 뒤에는 409 `SYNK_TIP_INTAKE_CLAIMED`).
-- `GET /api/tip-shares`: 응답에 `intakes`와 최근 24시간 `intakeResults`(최대 10건)를 포함한다.
-- `POST /api/tip-shares/sync`: 기존 `requests`에 더해, `intakeClaimAfterMs`(15초)가 지난 접수와 이미 claimed된 접수를 `intakes` 배열로 돌려준다(`isPusher` 세션이 만든 미수거 접수는 삭제).
-- `POST /api/tip-shares/snapshot`: 선택 키 `intakeResults` 허용(`exactKeys` 허용 목록에만 추가, 필수 아님 — PC 도구는 1건 이상일 때만 전송해 기존 판과 하위 호환). 각 항목은 `{ id, outcome: 'added'|'duplicate'|'failed', row?, note? }`.
+- `TIP_SHARE_KINDS`: `intake: 'tipShareIntakes'`, `intakeHistory: 'tipShareIntakeHistory'`.
+- `TIP_SHARE_LIMITS`: `intakes: 30`, `intakeBatch: 2`, `intakeMemo: 200`, `intakeNote: 200`, `intakeHistory: 20`, `intakeHistoryTtlMs: 24h`, `intakeClaimAfterMs: 15000`, `intakeReclaimAfterMs: 5분`, `intakeClaimExpireMs: 60분`, `intakeLegacySyncWarnMs: 15분`.
+- 주소 허용과 정규화(`tipIntakeLink`): `https:` · 포트 없음 · 인증 없음 · Instagram(`instagram.com`, `www.`, `m.`의 `/p/`, `/reel/`, `/reels/`, `/tv/`, `/share/...`)과 YouTube(`youtube.com`, `www.`, `m.`, `youtu.be`의 `/watch?v=`, `/shorts/`, `/live/`, `/embed/`, `youtu.be/<id>`)만 허용한다. 허용 목록으로 주소를 다시 짜 `img_index` · `watch?v=` · `t`/`start`만 남기고 나머지 쿼리(`list=` · 추적 인자 등)는 제거하며, `youtu.be` · `/live/` · `/embed/`는 `watch?v=` 형식으로 통일한다(`/embed/`에 종료 시각 `end=`가 있으면 `watch?v=`에서 유지되지 않고 `no-referrer` 새 탭에서 YouTube 오류 153이 나므로 400 `SYNK_TIP_INVALID`로 거절). 중복 판정은 `url`과 별도의 `key`(`ig:<id>`, `ig-share:<token>`, `yt:<id>`)로 열린 접수 및 스냅숏 줄과 견준다(실패 이력과는 견주지 않아 다시 보낼 수 있다). PC 도구도 `spawnSync` 직전에 같은 허용 검사를 한 번 더 수행한다.
+- `POST /api/tip-shares/intake` (`small` 4000B): `{ url, memo? }`. `isPusher` 세션 403 `SYNK_TIP_PUSHER`, 30건 상한 409 `SYNK_TIP_INTAKES_FULL`, 중복 409 `SYNK_TIP_INTAKE_DUPLICATE`. 저장 항목에는 `createdSession`을 적되 응답(`GET`, `sync`)에는 내보내지 않는다.
+- `POST /api/tip-shares/intake/cancel` (`small` 4000B): `{ id }`. `isPusher` 403, 미수거 접수만 취소 가능(수거 뒤 409 `SYNK_TIP_INTAKE_CLAIMED`).
+- `GET /api/tip-shares`: `canShare`(스냅숏 유무와 무관한 사람 세션 여부), 열린 `intakes`, 최근 24시간 `intakeHistory`(최대 20건, 60분 만료 및 15분 이상 구형 PC 미수거 안내 가상 뷰 포함)를 포함한다.
+- `POST /api/tip-shares/sync`: 기존 시안 결정(`requests`)만 배정해 돌려준다(`isPusher` 세션의 미수거 접수는 삭제). 구형 PC가 호출해도 링크 접수를 수거하지 않으므로 취소 가능 상태가 유지되고, `/sync/intakes` 없이 구형 동기화가 15분 이상 이어지면 실패 이력으로 구형 PC 갱신을 안내한다.
+- `POST /api/tip-shares/sync/intakes` (`small` 4000B): 신형 PC 도구만 호출한다. `isPusher` 세션의 미수거 접수를 삭제하고 60분 초과 수거 건을 `failed` 이력으로 정리한 뒤, 15초 유예가 지난 미수거 건과 5분 임대가 지났으며 만료까지 5분 이상 남은 수거 건을 회차당 최대 2건(`intakeBatch`) 새 `claimToken`으로 배정해 돌려준다(재시도 두 건은 매 회차 1번 슬롯을 교대). 신형 PC는 구형 서버(404)에서 빈 배열로 내려받아 하위 호환한다.
+- `POST /api/tip-shares/snapshot`: 선택 키 `intakeResults`(최대 30건, 항목 `{ id, outcome: 'added'|'duplicate'|'failed', row?, note?, claimToken? }` exactKeys · 제어문자/200자 검사, 구형 PC가 생략해도 통과)를 받아 유효한 `claimToken`을 가진 수거 건과 서버 60분 만료 이력만 정산한다(이미 PC가 확정한 이력은 늦은 실패로 덮어쓰지 않음, 늦은 `added`·`duplicate`나 새 스냅숏 줄과 겹치는 미수거 중복 접수도 정리, 늦은 판 `stale`에서도 정산).
+- 보안 경계 참고: PC 도구는 이미 장부 토큰을 가지고 있어 두 세션으로 교차 호출을 막는 것보다 **서버 · PC 이중 호스트 허용 목록, 캐시 폴더 경계 검사, 시트 수식 무력화(`= + - @`), 상태열쇠 분리**가 실질 관문이다.
 
-### 구현·배포 조건
+### 구현과 배포
 
-- 변경 예정 파일 4개(`tip-shares.mjs`, `tip-share-routes.mjs`, `public/tip-shares.js`, `public/tip-shares.css` — `server.mjs` 무변경).
-- 구현 전 Fable 설계 검토 → 구현 및 1440·390 캡처 확인 → GPT + Claude 검수 통과 후 `train.cjs ready --depends-on 20261129-214534-workspace-my-turn-reads-wait-for-window`로 등록한다(`public/tip-shares.js` 앞선 대기 건 의존).
+- 회사 서버 · 화면 변경 파일 4개(`tip-shares.mjs`, `tip-share-routes.mjs`, `public/tip-shares.js`, `public/tip-shares.css` — `server.mjs` 무변경)와 PC 도구(`tools/팁장부동기.js`, `tools/팁수집/ig_fetch.py`).
+- 검수 통과와 1440 · 390 캡처 확인 뒤 준비되면 `train.cjs ready --depends-on 20261129-214534-workspace-my-turn-reads-wait-for-window`로 바로 등록한다.

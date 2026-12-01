@@ -134,13 +134,15 @@ class Workspace {
     return data;
   }
 
-  async get(p) {
-    const r = await this.fetch(this.base + p, { headers: this.headers(), redirect: 'error', signal: AbortSignal.timeout(60000) });
+  async get(p, { signal } = {}) {
+    const sig = signal ? AbortSignal.any([AbortSignal.timeout(60000), signal]) : AbortSignal.timeout(60000);
+    const r = await this.fetch(this.base + p, { headers: this.headers(), redirect: 'error', signal: sig });
     return this.parse(r, p);
   }
 
-  async post(p, body) {
-    const r = await this.fetch(this.base + p, { method: 'POST', redirect: 'error', headers: this.headers({ 'content-type': 'application/json' }), body: JSON.stringify(body), signal: AbortSignal.timeout(120000) });
+  async post(p, body, { signal } = {}) {
+    const sig = signal ? AbortSignal.any([AbortSignal.timeout(120000), signal]) : AbortSignal.timeout(120000);
+    const r = await this.fetch(this.base + p, { method: 'POST', redirect: 'error', headers: this.headers({ 'content-type': 'application/json' }), body: JSON.stringify(body), signal: sig });
     return this.parse(r, p);
   }
 

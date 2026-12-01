@@ -20,6 +20,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync, spawn } = require('child_process');
+const { DatabaseSync } = require('node:sqlite');
 
 const 루트 = path.resolve(__dirname, '..');
 const 로컬앱 = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -36,8 +37,119 @@ const 한도 = Object.freeze({ 줄: 300, 바이트: 900000, 요약: 400, 사유:
 const 종류값 = ['디자인 참고', 'AI 작업 팁', '도구·서비스', '기타'];
 const 상태값 = ['새로', '적용 중', '적용함', '버림'];
 const 제어 = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+const 제어검사 = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+const 접수인스타호스트 = new Set(['instagram.com', 'www.instagram.com', 'm.instagram.com']);
+const 접수유튜브호스트 = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be']);
+const 수집제한시간 = 135_000; // run-hidden.py 240초 회차 제한 안에서 안전하게 정산 · 즉시판단까지 끝낸다(GPT TIP-02)
+const 기본회차예산 = 185_000;
+const 접수기록보관 = 48 * 3600 * 1000;
 
 const 문제 = (code, message, 끝코드 = 1) => Object.assign(new Error(message), { code, 끝코드 });
+
+/** 구글 시트 수식 실행 방지: 앞 공백/탭 뒤 =, +, -, @ 또는 선두 탭/CR이면 작은따옴표를 붙인다. */
+function 수식방지(값) {
+  const 글 = String(값 ?? '').replace(제어, '');
+  return /^[\t\r ]*[=+\-@]|^[\t\r]/.test(글) ? `'${글}` : 글;
+}
+
+const 인스타예약어 = new Set(['audio', 'reel', 'reels', 'p', 'tv', 'share']);
+function 유튜브시각인자(u) {
+  const raw = String(u.searchParams.get('t') || u.searchParams.get('start') || '').trim();
+  if (!raw || raw.length > 16) return '';
+  return /^(?:\d+s?|\d+h(?:\d+m)?(?:\d+s)?|\d+m(?:\d+s)?)$/i.test(raw) ? raw : '';
+}
+
+/** PC 수집기 실행 전 2차 주소 허용 검사 및 식별자 분리: https · 포트 없음 · 인증 없음 · Instagram/YouTube 게시물·영상만. */
+function 접수주소해석(값, { allowHttp = false } = {}) {
+  const 글 = String(값 ?? '').trim();
+  if (!글 || 글.length > 한도.주소 || 제어검사.test(글) || /[\r\n]/.test(글)) return null;
+  let u; try { u = new URL(글); } catch { return null; }
+  const protocols = allowHttp ? ['https:', 'http:'] : ['https:'];
+  if (!protocols.includes(u.protocol) || !u.hostname || u.port || u.username || u.password) return null;
+  const host = u.hostname.toLowerCase();
+  if (접수인스타호스트.has(host)) {
+    const share = /^\/share\/(?:(p|reel|reels|tv)\/)?([A-Za-z0-9_-]{1,80})\/?$/i.exec(u.pathname);
+    if (share) {
+      if (인스타예약어.has(share[2].toLowerCase())) return null;
+      const sub = share[1] ? `${share[1].toLowerCase() === 'reels' ? 'reel' : share[1].toLowerCase()}/` : '';
+      const idx = u.searchParams.get('img_index');
+      const qs = idx && /^\d{1,3}$/.test(idx) ? `?img_index=${idx}` : '';
+      return { url: `https://www.instagram.com/share/${sub}${share[2]}/${qs}`, postId: '', key: `ig-share:${share[2]}`, isShare: true };
+    }
+    const m = /^\/(?:[A-Za-z0-9._]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{1,80})\/?$/i.exec(u.pathname);
+    if (!m || 인스타예약어.has(m[2].toLowerCase())) return null;
+    const kind = m[1].toLowerCase() === 'reels' ? 'reel' : m[1].toLowerCase();
+    const idx = u.searchParams.get('img_index');
+    const qs = idx && /^\d{1,3}$/.test(idx) ? `?img_index=${idx}` : '';
+    return { url: `https://www.instagram.com/${kind}/${m[2]}/${qs}`, postId: m[2], key: `ig:${m[2]}`, isShare: false };
+  }
+  if (접수유튜브호스트.has(host)) {
+    const tParam = 유튜브시각인자(u);
+    if (host === 'youtu.be') {
+      const m = /^\/([A-Za-z0-9_-]{1,80})\/?$/.exec(u.pathname);
+      return m ? { url: `https://www.youtube.com/watch?v=${m[1]}${tParam ? `&t=${tParam}` : ''}`, postId: m[1], key: `yt:${m[1]}`, isShare: false } : null;
+    }
+    if (/^\/watch\/?$/.test(u.pathname)) {
+      const v = u.searchParams.get('v') || '';
+      return /^[A-Za-z0-9_-]{1,80}$/.test(v) ? { url: `https://www.youtube.com/watch?v=${v}${tParam ? `&t=${tParam}` : ''}`, postId: v, key: `yt:${v}`, isShare: false } : null;
+    }
+    const m = /^\/(shorts|live|embed)\/([A-Za-z0-9_-]{1,80})\/?$/i.exec(u.pathname);
+    if (!m) return null;
+    const kind = m[1].toLowerCase();
+    if (!allowHttp && kind === 'embed' && String(u.searchParams.get('end') || '').trim()) return null;
+    const url = kind === 'shorts'
+      ? `https://www.youtube.com/shorts/${m[2]}${tParam ? `?t=${tParam}` : ''}`
+      : `https://www.youtube.com/watch?v=${m[2]}${tParam ? `&t=${tParam}` : ''}`;
+    return { url, postId: m[2], key: `yt:${m[2]}`, isShare: false };
+  }
+  return null;
+}
+
+function 접수주소검사(값) {
+  return 접수주소해석(값)?.url || '';
+}
+
+/**
+ * 대상 경로가 뿌리 폴더 안쪽에 엄격히 들어있는지 검사한다(GPT TIP-01).
+ * 문자열 비교뿐 아니라 모든 구성요소의 lstat(심볼릭 링크 · Windows NTFS 정션)과 실제 경로(realpath)까지 검사한다.
+ */
+function 안쪽경로(뿌리, 대상) {
+  if (!대상) return null;
+  const 기준 = path.resolve(String(뿌리));
+  const 풀림 = path.resolve(String(대상));
+  const 상대 = path.relative(기준, 풀림);
+  if (!상대 || 상대.startsWith('..') || path.isAbsolute(상대)) return null;
+  let 기준실제 = 기준;
+  try {
+    const 기준상태 = fs.lstatSync(기준);
+    if (기준상태.isSymbolicLink()) return null;
+    기준실제 = fs.realpathSync.native(기준);
+  } catch (e) {
+    if (e.code !== 'ENOENT') return null;
+  }
+  const 조각들 = 상대.split(path.sep).filter(Boolean);
+  let 현재 = 기준;
+  let 존재끝 = null;
+  for (const 조각 of 조각들) {
+    현재 = path.join(현재, 조각);
+    try {
+      const st = fs.lstatSync(현재);
+      if (st.isSymbolicLink()) return null;
+      존재끝 = 현재;
+    } catch (e) {
+      if (e.code === 'ENOENT') break;
+      return null;
+    }
+  }
+  if (존재끝) {
+    try {
+      const 실제 = fs.realpathSync.native(존재끝);
+      const 실제상대 = path.relative(기준실제, 실제);
+      if (!실제상대 || 실제상대.startsWith('..') || path.isAbsolute(실제상대)) return null;
+    } catch { return null; }
+  }
+  return 풀림;
+}
 
 // ── 글 다듬기 ──
 function 자르기(값, 최대, { 한줄 = false } = {}) {
@@ -175,8 +287,15 @@ function 장부설정() {
   if (!cfg.url || !cfg.token) throw 문제('LEDGER_CONFIG', '장부 설정에 주소나 토큰이 없다');
   return cfg;
 }
-async function 장부부르기(cfg, 몸, { fetchImpl = fetch } = {}) {
-  const r = await fetchImpl(cfg.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...몸, token: cfg.token }), redirect: 'follow', signal: AbortSignal.timeout(60000) });
+async function 장부부르기(cfg, 몸, { fetchImpl = fetch, 회차마감 = null, 최소여유ms = 0 } = {}) {
+  let 제한 = 60000;
+  if (Number.isFinite(회차마감)) {
+    const 남은 = 회차마감 - Date.now();
+    // 마감 이후에는 5초를 억지로 연장하지 않고 즉시 중단한다(GPT TIP-02).
+    if (남은 <= 최소여유ms) throw 문제('RUN_BUDGET', '회차 시간 예산을 넘겨 장부 호출을 중단했다', 1);
+    제한 = Math.min(60000, 남은);
+  }
+  const r = await fetchImpl(cfg.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...몸, token: cfg.token }), redirect: 'follow', signal: AbortSignal.timeout(제한) });
   const 글 = await r.text();
   let j; try { j = JSON.parse(글); } catch { throw 문제('LEDGER_RESPONSE', `장부가 JSON 대신 다른 응답을 줬다(HTTP ${r.status})`); }
   return j;
@@ -211,35 +330,142 @@ async function 요청쓰기(cfg, 열쇠, 요청, 옵션) {
 }
 
 // ── 워크스페이스 링크 접수 처리 (2026-12-01) ──
-function 기본수집실행(url, { 캐시뿌리 } = {}) {
-  const py = process.env.SYNK_TIP_PYTHON || 'C:/Users/q1212/.local/bin/python3.12.exe';
+function 수집프로세스실행(args, { 캐시뿌리, 제한ms = 수집제한시간, spawnImpl = spawn } = {}) {
+  const py = process.env.SYNK_TIP_PYTHON || path.join(os.homedir(), '.local', 'bin', 'python3.12.exe');
   const script = path.join(루트, 'tools', '팁수집', 'ig_fetch.py');
   const env = { ...process.env, ...(캐시뿌리 ? { SYNK_TIP_CACHE: 캐시뿌리 } : {}) };
-  const r = spawnSync(py, ['-X', 'utf8', script, url, '--keep-video'], {
-    cwd: 루트, encoding: 'utf8', windowsHide: true, timeout: 600_000, env,
-  });
-  const lines = String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean);
-  for (let i = lines.length - 1; i >= 0; i--) {
-    try { return JSON.parse(lines[i]); } catch { /* 다음 줄 */ }
-  }
-  return null;
-}
-
-function 즉시판단실행() {
-  try {
-    const cmd = "Start-ScheduledTask -TaskName 'SYNK 팁 적용안'";
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
-      detached: true, stdio: 'ignore', windowsHide: true,
+  return new Promise((resolve) => {
+    let stdout = '';
+    let timedOut = false;
+    let settled = false;
+    let timer = null;
+    let killGrace = null;
+    const finish = (val) => {
+      if (!settled) {
+        settled = true;
+        if (timer) clearTimeout(timer);
+        if (killGrace) clearTimeout(killGrace);
+        resolve(val);
+      }
+    };
+    let child;
+    try {
+      child = spawnImpl(py, ['-X', 'utf8', script, ...args], {
+        cwd: 루트, windowsHide: true, env, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (e) {
+      return finish({ __오류: e?.code === 'ENOENT' ? 'PC에 수집용 파이썬 실행 파일이 없어요' : 'PC 수집기 실행에 실패했어요' });
+    }
+    // 시간 초과 시 Windows 프로세스 트리 전체를 정리하고, taskkill 실패·손자 파이프 잔류 때도 반드시 해제한다(Fable P2-2 · CB2 · GPT GB6).
+    timer = setTimeout(() => {
+      timedOut = true;
+      const fallbackKill = () => { try { child.kill('SIGKILL'); } catch {} };
+      if (process.platform === 'win32' && child.pid) {
+        try {
+          const killer = spawnImpl('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          killer.on('error', fallbackKill);
+          killer.on('close', (code) => { if (code !== 0) fallbackKill(); });
+        } catch {
+          fallbackKill();
+        }
+      } else {
+        fallbackKill();
+      }
+      killGrace = setTimeout(() => {
+        finish({ __오류: '게시물 내려받기 시간이 초과됐어요', __시간초과: true });
+      }, 3_000);
+    }, Math.max(50, 제한ms));
+    child.stdout?.setEncoding?.('utf8');
+    child.stdout?.on('data', (chunk) => { stdout = (stdout + chunk).slice(-1 << 20); });
+    child.stderr?.on('data', () => {});
+    child.on('error', (err) => {
+      if (err?.code === 'ENOENT') return finish({ __오류: 'PC에 수집용 파이썬 실행 파일이 없어요' });
+      finish({ __오류: 'PC 수집기 실행에 실패했어요' });
     });
-    child.unref();
-    return true;
-  } catch { return false; }
+    child.on('close', () => {
+      if (timedOut) return finish({ __오류: '게시물 내려받기 시간이 초과됐어요', __시간초과: true });
+      const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        try { return finish(JSON.parse(lines[i])); } catch { /* 다음 줄 */ }
+      }
+      finish(null);
+    });
+  });
 }
 
-function 요약및링크뽑기(caption, transcriptPath) {
+function 기본수집실행(url, { 캐시뿌리, 제한ms = 수집제한시간 } = {}) {
+  return 수집프로세스실행([url, '--keep-video'], { 캐시뿌리, 제한ms });
+}
+
+function 기본주소풀기(url, { 캐시뿌리, 제한ms = 20_000 } = {}) {
+  return 수집프로세스실행([url, '--resolve-only'], { 캐시뿌리, 제한ms });
+}
+
+function 즉시판단실행({ 제한ms = 15_000, spawnImpl = spawn } = {}) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timedOut = false;
+    let timer = null;
+    const finish = (ok) => { if (!settled) { settled = true; if (timer) clearTimeout(timer); resolve(ok); } };
+    let child;
+    try {
+      // -ErrorAction Stop으로 예약 작업 비활성화·누락·권한 오류 시 0이 아닌 코드로 끝나게 한다(GPT TIP-05).
+      const cmd = "Start-ScheduledTask -TaskName 'SYNK 팁 적용안' -ErrorAction Stop";
+      child = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
+        stdio: ['ignore', 'ignore', 'pipe'],
+        windowsHide: true,
+      });
+    } catch {
+      return finish(false);
+    }
+    timer = setTimeout(() => {
+      timedOut = true;
+      const fallbackKill = () => { try { child.kill('SIGKILL'); } catch {} };
+      if (process.platform === 'win32' && child.pid) {
+        try {
+          const killer = spawnImpl('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          killer.on('error', fallbackKill);
+          killer.on('close', (code) => { if (code !== 0) fallbackKill(); });
+        } catch {
+          fallbackKill();
+        }
+      } else {
+        fallbackKill();
+      }
+      finish(false);
+    }, Math.max(10, 제한ms));
+    child.stderr?.on('data', () => {});
+    child.on('error', () => finish(false));
+    child.on('close', (code) => finish(!timedOut && code === 0));
+  });
+}
+
+function 접수기록읽기(자리 = 상태자리) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(자리, '접수기록.json'), 'utf8'));
+    const 지금 = Date.now(), 남김 = {};
+    for (const [id, v] of Object.entries(raw || {})) {
+      if (v && 지금 - Date.parse(v.at || '') < 접수기록보관) 남김[id] = v;
+    }
+    return 남김;
+  } catch { return {}; }
+}
+
+function 접수기록쓰기(값, 자리 = 상태자리) {
+  try {
+    fs.mkdirSync(자리, { recursive: true });
+    const 대상 = path.join(자리, '접수기록.json');
+    const 임시 = path.join(자리, `접수기록.${process.pid}.tmp`);
+    fs.writeFileSync(임시, JSON.stringify(값, null, 1) + '\n', 'utf8');
+    fs.renameSync(임시, 대상);
+  } catch { /* ignore */ }
+}
+
+function 요약및링크뽑기(caption, transcriptPath, 캐시뿌리) {
   let transcript = '';
-  if (transcriptPath) {
-    try { transcript = fs.readFileSync(String(transcriptPath), 'utf8').slice(0, 2000); } catch { /* ignore */ }
+  const 안전자막 = transcriptPath && 캐시뿌리 ? 안쪽경로(캐시뿌리, transcriptPath) : null;
+  if (안전자막) {
+    try { transcript = fs.readFileSync(안전자막, 'utf8').slice(0, 2000); } catch { /* ignore */ }
   }
   const combined = [String(caption || '').trim(), transcript.trim()].filter(Boolean).join('\n');
   const urls = [...new Set((combined.match(/https?:\/\/[^\s<>"')]+/gi) || []).slice(0, 5))];
@@ -248,87 +474,451 @@ function 요약및링크뽑기(caption, transcriptPath) {
   return { 요약, 담긴것: urls.join(' ') };
 }
 
+function 접수결과꾸미기(item, body) {
+  return { id: item.id, ...body, ...(item.claimToken ? { claimToken: item.claimToken } : {}) };
+}
+
+function 접수시도읽기(자리 = 상태자리) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(자리, '접수실패시도.json'), 'utf8'));
+    const 지금 = Date.now(), 남김 = {};
+    for (const [id, v] of Object.entries(raw || {})) {
+      if (v && 지금 - Date.parse(v.at || '') < 24 * 3600 * 1000) 남김[id] = v;
+    }
+    return 남김;
+  } catch { return {}; }
+}
+
+function 접수시도쓰기(값, 자리 = 상태자리) {
+  try {
+    fs.mkdirSync(자리, { recursive: true });
+    const 대상 = path.join(자리, '접수실패시도.json');
+    const 임시 = path.join(자리, `접수실패시도.${process.pid}.tmp`);
+    fs.writeFileSync(임시, JSON.stringify(값, null, 1) + '\n', 'utf8');
+    fs.renameSync(임시, 대상);
+  } catch { /* ignore */ }
+}
+
+function 플랫폼꺼내기(해석) {
+  if (!해석?.key) return '';
+  if (해석.key.startsWith('ig')) return 'ig';
+  if (해석.key.startsWith('yt')) return 'yt';
+  return '';
+}
+
+function 게시물ID같음(rowPid, postId, wantPlat = '') {
+  if (!rowPid || !postId) return false;
+  if (rowPid === postId) return true;
+  if (wantPlat === 'yt') return rowPid === `yt_${postId}` || `yt_${rowPid}` === postId;
+  return false;
+}
+
+function 목록중복찾기(장부줄들, 해석, postId) {
+  if (!Array.isArray(장부줄들) || !장부줄들.length) return null;
+  const wantPlat = 플랫폼꺼내기(해석);
+  for (const r of 장부줄들) {
+    const 줄해석 = r.링크 ? 접수주소해석(r.링크, { allowHttp: true }) : null;
+    const rowPlat = 플랫폼꺼내기(줄해석);
+    if (wantPlat && rowPlat && wantPlat !== rowPlat) continue;
+    if (해석?.key && 줄해석?.key && 해석.key === 줄해석.key) return r;
+    if (postId && 게시물ID같음(String(r.게시물ID || '').trim(), postId, wantPlat)) return r;
+  }
+  return null;
+}
+
+/** 장부 find 응답에서 플랫폼(ig(/share/ 포함) vs yt)까지 일치하는 행만 중복으로 가린다(GPT GB3 · GA9). */
+function 조회중복찾기(rows, 해석, postId) {
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const wantPlat = 플랫폼꺼내기(해석);
+  for (const r of rows) {
+    const 줄해석 = r.링크 ? 접수주소해석(r.링크, { allowHttp: true }) : null;
+    const rowPlat = 플랫폼꺼내기(줄해석);
+    if (wantPlat && rowPlat && wantPlat !== rowPlat) continue;
+    if (해석?.key && 줄해석?.key && 해석.key === 줄해석.key) return r;
+    const rowPid = String(r.게시물ID || '').trim();
+    if (rowPid && postId && !게시물ID같음(rowPid, postId, wantPlat)) continue;
+    return r;
+  }
+  return null;
+}
+
+function 캐시접수ID일치(캐시뿌리, 원본ID, itemId, wantPlat = '') {
+  if (!원본ID || !/^[A-Za-z0-9_-]{1,80}$/.test(원본ID)) return false;
+  // 유튜브 원본 ID가 자체적으로 yt_로 시작하는 경우까지 놓치지 않도록 yt_<원본ID>와 원본ID를 모두 조회한다(GPT GA3).
+  const 후보들 = wantPlat === 'yt' ? [...new Set([`yt_${원본ID}`, 원본ID])] : [원본ID];
+  for (const pid of 후보들) {
+    const 파일 = 안쪽경로(캐시뿌리, path.join(캐시뿌리, pid, 'intake.json'));
+    if (!파일) continue;
+    try { if (JSON.parse(fs.readFileSync(파일, 'utf8'))?.접수ID === itemId) return true; } catch {}
+  }
+  return false;
+}
+
 /**
- * 워크스페이스 `sync`가 돌려준 `intakes`를 AI 없이 내려받아 장부에 올리고 결과를 반환한다.
- * 수집실행 · fetchImpl · 캐시뿌리는 시험에서 대역으로 넘긴다.
+ * 워크스페이스 `syncIntakes`가 돌려준 `intakes`를 AI 없이 내려받아 장부에 올리고 결과를 반환한다.
+ * 수집실행 · 주소풀기 · fetchImpl · 캐시뿌리 · 잠금유지 · 회차마감 · 건별정산은 시험에서 대역으로 넘긴다.
  */
 async function 접수처리(cfg, intakes, 옵션 = {}) {
   const 수집 = 옵션.수집실행 || 기본수집실행;
+  const 주소풀기 = 옵션.주소풀기 || (옵션.수집실행 ? null : 기본주소풀기);
   const 캐시뿌리 = 옵션.캐시뿌리 || process.env.SYNK_TIP_CACHE || path.join(로컬앱, 'synk', 'tip-cache');
+  const 자리 = 옵션.자리 || 상태자리;
+  const 기록 = 접수기록읽기(자리);
+  const 실패시도 = 접수시도읽기(자리);
   const intakeResults = [];
   let addedCount = 0;
-  for (const item of intakes) {
-    let fetched = null;
-    try { fetched = await 수집(item.url, { 캐시뿌리 }); } catch { fetched = null; }
-    const 게시물ID = fetched?.dir ? path.basename(String(fetched.dir)) : '';
-    if (!fetched || !/^[A-Za-z0-9_-]{1,80}$/.test(게시물ID)) {
-      intakeResults.push({ id: item.id, outcome: 'failed', note: '게시물을 내려받지 못했어요 (비공개 또는 차단)' });
-      continue;
+  let 신규판단필요 = false;
+  let retryCount = 0;
+  let deferredCount = 0;
+
+  const 남은예산ms = () => (Number.isFinite(옵션.회차마감) ? 옵션.회차마감 - Date.now() : Infinity);
+
+  const 복구판단표시 = (itemId, postId, row) => {
+    if (!기록[itemId]) {
+      기록[itemId] = { postId, row: Number.isSafeInteger(row) ? row : null, at: new Date().toISOString(), 판단필요: true };
+      접수기록쓰기(기록, 자리);
     }
-    try {
-      const found = await 장부부르기(cfg, { action: 'find', q: 게시물ID }, 옵션);
-      if (found?.ok && Array.isArray(found.rows) && found.rows.length) {
-        intakeResults.push({ id: item.id, outcome: 'duplicate', row: found.rows[0].row, note: '이미 장부에 있음' });
+  };
+
+  const 내보내기 = async (item, body, didAdd, 남은건수, { 이미판단됨 = false } = {}) => {
+    const res = 접수결과꾸미기(item, body);
+    if (didAdd) {
+      addedCount++;
+      if (!이미판단됨) 신규판단필요 = true;
+    }
+    if (옵션.건별정산 && 남은건수 > 0) {
+      const 전송됨 = await 옵션.건별정산(res, didAdd);
+      if (전송됨) return;
+    }
+    intakeResults.push(res);
+  };
+
+  for (let i = 0; i < intakes.length; i++) {
+    const item = intakes[i];
+    const 남은건수 = intakes.length - 1 - i;
+    옵션.잠금유지?.();
+    // 1) 앞 회차에서 장부 add까지 성공하고 스냅숏만 실패한 접수라면 현재 장부 실존·최신 행 번호를 확인한 뒤에만 added 정산한다(GPT TIP-05 · GB2 · GA8).
+    if (기록[item.id]) {
+      const rec = 기록[item.id];
+      // 앞 회차에서 삭제 확인 뒤 실패 스냅숏 전송이 실패해 재배정된 경우, 다시 수집해 삭제된 행을 되살리지 않고 failed를 재전송한다(GPT GA1 · GA7).
+      if (rec.삭제됨) {
+        await 내보내기(item, { outcome: 'failed', note: '장부에서 해당 게시물을 찾지 못했어요' }, false, 남은건수);
         continue;
       }
-    } catch { /* 조회 실패 시 계속 진행 */ }
-    const hasFrames = Array.isArray(fetched.frames) && fetched.frames.length > 0;
-    const hasImages = Array.isArray(fetched.images) && fetched.images.length > 0;
-    const hasText = Boolean(String(fetched.caption || '').trim()) || Boolean(fetched.transcript);
-    if (!hasFrames && !hasImages && !hasText) {
-      intakeResults.push({ id: item.id, outcome: 'failed', note: '게시물을 내려받지 못했어요 (비공개 또는 차단)' });
+      const 원해석 = 접수주소해석(item.url);
+      let 확인행 = null;
+      let 조회확인됨 = false;
+      const 목록일치 = rec.postId ? 목록중복찾기(옵션.장부줄들, 원해석, rec.postId) : null;
+      if (목록일치 && Number.isSafeInteger(목록일치.row)) {
+        확인행 = 목록일치.row;
+        조회확인됨 = true;
+      } else if (rec.postId) {
+        try {
+          const q = String(rec.postId).replace(/^yt_/, '');
+          const res = await 장부부르기(cfg, { action: 'find', q }, 옵션);
+          if (res?.ok && Array.isArray(res.rows)) {
+            조회확인됨 = true;
+            const 찾음 = 조회중복찾기(res.rows, 원해석, rec.postId);
+            if (찾음 && Number.isSafeInteger(찾음.row)) 확인행 = 찾음.row;
+          }
+        } catch (e) {
+          if (e.code === 'LOCK_LOST') throw e;
+          if (e.code === 'RUN_BUDGET') { deferredCount += intakes.length - i; break; }
+        }
+      }
+      if (확인행 !== null) {
+        if (확인행 !== rec.row) {
+          기록[item.id] = { ...rec, row: 확인행 };
+          접수기록쓰기(기록, 자리);
+        }
+        await 내보내기(item, { outcome: 'added', row: 확인행 }, true, 남은건수, { 이미판단됨: rec.판단필요 === false });
+        continue;
+      }
+      // 장부 조회가 정상 응답했는데도 게시물이 없으면(삭제됨) 거짓 added를 보내지 않고 삭제됨 표시를 보존해 실패 스냅숏 재전송을 보장한다(GPT GA1 · GA7 · GA8).
+      if (조회확인됨) {
+        기록[item.id] = { ...rec, 삭제됨: true, 판단필요: false };
+        접수기록쓰기(기록, 자리);
+        await 내보내기(item, { outcome: 'failed', note: '장부에서 해당 게시물을 찾지 못했어요' }, false, 남은건수);
+        continue;
+      }
+      // 장부 조회 자체에 실패해 실존 여부를 확인하지 못했으면 다음 회차에 다시 확인한다.
+      retryCount++;
       continue;
     }
-    const { 요약, 담긴것 } = 요약및링크뽑기(fetched.caption, fetched.transcript);
-    const intakeJson = {
-      출처: 'workspace',
-      링크: fetched.url || item.url,
-      게시물ID,
-      작성자: String(fetched.uploader || ''),
-      종류: '기타',
-      요약,
-      '담긴 것': 담긴것,
-      '유호님 메모': String(item.memo || ''),
-      '가리킨 장': fetched.pointed ? String(fetched.pointed) : '',
-      '댓글 뒤': '',
-      '확인 못 한 것': Array.isArray(fetched.errors) ? fetched.errors.join(' / ') : '',
-    };
+    // 2) 예약 회차 전체 시간 예산(240초)에 여유가 부족하면 남은 건은 다음 회차에 넘긴다(GPT TIP-02).
+    if (남은예산ms() < 45_000) {
+      deferredCount += intakes.length - i;
+      break;
+    }
+    let 해석 = 접수주소해석(item.url);
+    if (!해석) {
+      await 내보내기(item, { outcome: 'failed', note: '허용되지 않은 주소 형식이에요' }, false, 남은건수);
+      continue;
+    }
+    let 원본장번호 = '';
     try {
-      fs.mkdirSync(fetched.dir, { recursive: true });
-      fs.writeFileSync(path.join(fetched.dir, 'intake.json'), JSON.stringify(intakeJson, null, 2) + '\n', 'utf8');
-    } catch { /* 캐시 기록 실패가 장부 추가를 막지 않게 둔다 */ }
-    try {
-      const addRes = await 장부부르기(cfg, { action: 'add', entry: intakeJson }, 옵션);
-      if (addRes?.ok) {
-        addedCount++;
-        intakeResults.push({ id: item.id, outcome: 'added', ...(Number.isSafeInteger(addRes.row) ? { row: addRes.row } : {}) });
-      } else {
-        intakeResults.push({ id: item.id, outcome: 'failed', note: '장부 기록 실패' });
+      const idx = new URL(해석.url).searchParams.get('img_index');
+      if (idx && /^\d{1,3}$/.test(idx)) 원본장번호 = idx;
+    } catch { /* ignore */ }
+    let 수집주소 = 해석.url;
+    // 3) /share/ 링크는 캐시를 건드리기 전에 반드시 실제 게시물 ID로 풀어 중복을 먼저 확인하고, 영구·연속 실패는 failed로 종결한다(GPT TIP-06 · TIP-14 · GB1).
+    if (해석.isShare) {
+      if (!주소풀기) { retryCount++; continue; }
+      let resolved = null;
+      try {
+        const 풀이시간 = Math.min(20_000, Math.max(5_000, 남은예산ms() - 30_000));
+        resolved = await 주소풀기(해석.url, { 캐시뿌리, 제한ms: 풀이시간 });
+      } catch { resolved = null; }
+      const 풀린해석 = resolved?.url ? 접수주소해석(resolved.url) : null;
+      if (!풀린해석 || 풀린해석.isShare) {
+        if (resolved?.permanent === true) {
+          if (실패시도[item.id]) { delete 실패시도[item.id]; 접수시도쓰기(실패시도, 자리); }
+          await 내보내기(item, { outcome: 'failed', note: '삭제됐거나 비공개 공유 링크예요' }, false, 남은건수);
+          continue;
+        }
+        const 횟수 = (실패시도[item.id]?.count || 0) + 1;
+        if (횟수 >= 2) {
+          delete 실패시도[item.id];
+          접수시도쓰기(실패시도, 자리);
+          await 내보내기(item, { outcome: 'failed', note: '공유 링크를 열지 못했어요(삭제됐거나 비공개일 수 있어요)' }, false, 남은건수);
+          continue;
+        }
+        실패시도[item.id] = { count: 횟수, at: new Date().toISOString() };
+        접수시도쓰기(실패시도, 자리);
+        retryCount++;
+        continue;
       }
-    } catch {
-      intakeResults.push({ id: item.id, outcome: 'failed', note: '장부 기록 실패' });
+      if (실패시도[item.id]) { delete 실패시도[item.id]; 접수시도쓰기(실패시도, 자리); }
+      해석 = 풀린해석;
+      수집주소 = 풀린해석.url;
+      // 원본 공유 주소에 img_index가 있었으면 리다이렉트 결과보다 우선 보존한다(GPT TIP-14).
+      if (원본장번호) {
+        try {
+          const u = new URL(수집주소);
+          u.searchParams.set('img_index', 원본장번호);
+          수집주소 = u.href;
+        } catch { /* ignore */ }
+      }
+    }
+    // 4) 게시물 ID를 이미 알면 내려받기 전에 장부 목록 + find(플랫폼 대조 포함)로 중복을 먼저 확인한다(GPT TIP-06 · TIP-07 · GB3 · GA9).
+    const 요청플랫폼 = 플랫폼꺼내기(해석);
+    let 사전조회완료ID = '';
+    if (해석.postId) {
+      const 목록중복 = 목록중복찾기(옵션.장부줄들, 해석, 해석.postId);
+      if (목록중복) {
+        const 내접수 = 캐시접수ID일치(캐시뿌리, 해석.postId, item.id, 요청플랫폼);
+        if (내접수) 복구판단표시(item.id, 목록중복.게시물ID || 해석.postId, 목록중복.row);
+        await 내보내기(item, 내접수
+          ? { outcome: 'added', ...(Number.isSafeInteger(목록중복.row) ? { row: 목록중복.row } : {}) }
+          : { outcome: 'duplicate', ...(Number.isSafeInteger(목록중복.row) ? { row: 목록중복.row } : {}), note: '이미 장부에 있음' },
+          내접수, 남은건수);
+        continue;
+      }
+      let 사전조회;
+      // 사전 조회 자체도 수집 최소 예산(45초)을 침범하지 않도록 상한을 둔다(GPT GA8).
+      const 조회마감 = Number.isFinite(옵션.회차마감) ? 옵션.회차마감 - 45_000 : null;
+      try { 사전조회 = await 장부부르기(cfg, { action: 'find', q: 해석.postId }, { ...옵션, ...(조회마감 !== null ? { 회차마감: 조회마감 } : {}) }); } catch (e) {
+        if (e.code === 'LOCK_LOST') throw e;
+        if (e.code === 'RUN_BUDGET') { deferredCount += intakes.length - i; break; }
+        retryCount++; continue;
+      }
+      if (!사전조회?.ok || !Array.isArray(사전조회.rows)) { retryCount++; continue; }
+      사전조회완료ID = 해석.postId;
+      const 사전중복 = 조회중복찾기(사전조회.rows, 해석, 해석.postId);
+      if (사전중복) {
+        const 내접수 = 캐시접수ID일치(캐시뿌리, 해석.postId, item.id, 요청플랫폼);
+        if (내접수) 복구판단표시(item.id, 사전중복.게시물ID || 해석.postId, 사전중복.row);
+        await 내보내기(item, 내접수
+          ? { outcome: 'added', ...(Number.isSafeInteger(사전중복.row) ? { row: 사전중복.row } : {}) }
+          : { outcome: 'duplicate', ...(Number.isSafeInteger(사전중복.row) ? { row: 사전중복.row } : {}), note: '이미 장부에 있음' },
+          내접수, 남은건수);
+        continue;
+      }
+    }
+    // 주소 풀이 · find 뒤 남은 예산을 다시 확인해, 빠듯하면 수집을 시작하지 않고 다음 회차로 이월한다(GPT TIP-02).
+    const 수집전남은 = 남은예산ms();
+    if (수집전남은 < 45_000) {
+      deferredCount += intakes.length - i;
+      break;
+    }
+    const 예산잘림 = Number.isFinite(수집전남은) && (수집전남은 - 15_000) < 수집제한시간;
+    const 할당시간 = Math.min(수집제한시간, Math.max(30_000, 수집전남은 - 15_000));
+    let fetched = null;
+    try { fetched = await 수집(수집주소, { 캐시뿌리, 제한ms: 할당시간 }); } catch { fetched = { __오류: 'PC 수집기 실행에 실패했어요' }; }
+    옵션.잠금유지?.();
+    // 회차 예산 때문에 짧게 잘린 시간 초과는 실패로 확정하지 않고 다음 회차로 이월한다(GPT TIP-02).
+    if (fetched?.__시간초과 && 예산잘림) {
+      deferredCount += intakes.length - i;
+      break;
+    }
+    if (fetched?.__오류) {
+      await 내보내기(item, { outcome: 'failed', note: fetched.__오류 }, false, 남은건수);
+      continue;
+    }
+    if (!fetched) {
+      await 내보내기(item, { outcome: 'failed', note: 'PC 수집기가 결과를 내지 못했어요' }, false, 남은건수);
+      continue;
+    }
+    const 안전폴더 = fetched?.dir ? 안쪽경로(캐시뿌리, fetched.dir) : null;
+    const 게시물ID = 안전폴더 ? path.basename(안전폴더) : '';
+    if (!안전폴더 || !/^[A-Za-z0-9_-]{1,80}$/.test(게시물ID)) {
+      await 내보내기(item, { outcome: 'failed', note: '비공개이거나 막힌 게시물이에요' }, false, 남은건수);
+      continue;
+    }
+    // 5) 수집 뒤 게시물 ID가 달라졌으면 find(플랫폼 대조 포함)로 한 번 더 확인한다(fail-closed · GPT GB3 · GA2).
+    const 순수ID = 게시물ID.replace(/^yt_/, '');
+    if (사전조회완료ID !== 게시물ID && 사전조회완료ID !== 순수ID) {
+      let found;
+      try { found = await 장부부르기(cfg, { action: 'find', q: 순수ID }, 옵션); } catch (e) {
+        if (e.code === 'LOCK_LOST') throw e;
+        if (e.code === 'RUN_BUDGET') { deferredCount += intakes.length - i; break; }
+        retryCount++; continue;
+      }
+      if (!found?.ok || !Array.isArray(found.rows)) { retryCount++; continue; }
+      const 후중복 = 조회중복찾기(found.rows, 해석, 게시물ID);
+      if (후중복) {
+        const 내접수 = 캐시접수ID일치(캐시뿌리, 게시물ID, item.id, 요청플랫폼);
+        if (내접수) 복구판단표시(item.id, 게시물ID, 후중복.row);
+        await 내보내기(item, 내접수
+          ? { outcome: 'added', ...(Number.isSafeInteger(후중복.row) ? { row: 후중복.row } : {}) }
+          : { outcome: 'duplicate', ...(Number.isSafeInteger(후중복.row) ? { row: 후중복.row } : {}), note: '이미 장부에 있음' },
+          내접수, 남은건수);
+        continue;
+      }
+    }
+    const hasFrames = Array.isArray(fetched.frames) && fetched.frames.length > 0;
+    const hasImages = Array.isArray(fetched.images) && fetched.images.length > 0;
+    const hasText = Boolean(String(fetched.caption || '').trim()) || Boolean(fetched.transcript && 안쪽경로(캐시뿌리, fetched.transcript));
+    if (!hasFrames && !hasImages && !hasText) {
+      await 내보내기(item, { outcome: 'failed', note: '비공개이거나 막힌 게시물이에요' }, false, 남은건수);
+      continue;
+    }
+    if (남은예산ms() < 15_000) {
+      deferredCount += intakes.length - i;
+      break;
+    }
+    const { 요약, 담긴것 } = 요약및링크뽑기(fetched.caption, fetched.transcript, 캐시뿌리);
+    const 최종링크 = 접수주소검사(fetched.url) || 수집주소;
+    const 가리킨장 = 원본장번호 || (fetched.pointed ? String(fetched.pointed) : '');
+    const entry = {
+      출처: 'workspace',
+      링크: 최종링크,
+      게시물ID,
+      작성자: 수식방지(자르기(fetched.uploader || '', 120, { 한줄: true })),
+      종류: '기타',
+      요약: 수식방지(요약),
+      '담긴 것': 수식방지(담긴것),
+      '유호님 메모': 수식방지(자르기(item.memo || '', 200, { 한줄: true })),
+      '가리킨 장': 가리킨장,
+      '댓글 뒤': '',
+      '확인 못 한 것': 수식방지(Array.isArray(fetched.errors) ? 자르기(fetched.errors.join(' / '), 300, { 한줄: true }) : ''),
+    };
+    const intakeJson = { ...entry, 접수ID: item.id };
+    try {
+      const 안전접수파일 = 안쪽경로(캐시뿌리, path.join(안전폴더, 'intake.json'));
+      if (안전접수파일) {
+        fs.mkdirSync(안전폴더, { recursive: true });
+        fs.writeFileSync(안전접수파일, JSON.stringify(intakeJson, null, 2) + '\n', 'utf8');
+      }
+    } catch { /* 캐시 기록 실패가 장부 추가를 막지 않게 둔다 */ }
+    // 장부 쓰기 직전 잠금 소유권을 한 번 더 확인한다(GPT TIP-04).
+    옵션.잠금유지?.();
+    // 장부 쓰기 실패(일시적 오류 · 바쁨)는 결과를 보내지 않고 남겨 다음 회차가 재시도하게 둔다.
+    let addRes = null;
+    try {
+      addRes = await 장부부르기(cfg, { action: 'add', entry }, 옵션);
+    } catch (e) {
+      if (e.code === 'LOCK_LOST') throw e;
+      addRes = null;
+    }
+    if (addRes?.ok) {
+      const addedRow = Number.isSafeInteger(addRes.row) ? addRes.row : null;
+      // 판단필요: true를 먼저 남겨 마지막 스냅숏 오류 시에도 즉시 판단이 유실되지 않게 한다(GPT TIP-05).
+      기록[item.id] = { postId: 게시물ID, row: addedRow, at: new Date().toISOString(), 판단필요: true };
+      접수기록쓰기(기록, 자리);
+      await 내보내기(item, { outcome: 'added', ...(addedRow !== null ? { row: addedRow } : {}) }, true, 남은건수);
+    } else {
+      retryCount++;
     }
   }
-  return { intakeResults, addedCount };
+  return { intakeResults, addedCount, 신규판단필요, retryCount, deferredCount };
 }
 
 // ── 잠금 · 기억 · 기록 ──
 function 살아있나(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
 function 잠그기(자리 = 상태자리) {
   fs.mkdirSync(자리, { recursive: true });
-  const 잠금 = path.join(자리, '.잠금'), 주인 = path.join(잠금, 'owner.json');
-  try { fs.mkdirSync(잠금); } catch (e) {
-    if (e.code !== 'EEXIST') throw e;
-    let 앞 = null; try { 앞 = JSON.parse(fs.readFileSync(주인, 'utf8')); } catch {}
-    let 나이 = Infinity; try { 나이 = Date.now() - fs.statSync(잠금).mtimeMs; } catch {}
-    // 주인 파일이 아직 없는 잠금은 다른 실행이 막 잡은 것일 수 있어 1분 안이면 넘겨받지 않는다.
-    const 낡음 = 앞 ? Date.now() - Date.parse(앞.at) > 잠금낡음 || !살아있나(앞.pid) : 나이 > 60000;
-    if (!낡음) throw 문제('LOCKED', '다른 팁 장부 동기가 도는 중이다', 4);
-    fs.rmSync(잠금, { recursive: true, force: true }); fs.mkdirSync(잠금);
+  // 이름이 고정된 OS 배타적 파일 잠금(SQLite BEGIN EXCLUSIVE → Windows LockFileEx / POSIX fcntl)을 회차 전체에서 유지한다(GPT TIP-04).
+  const 잠금DB = path.join(자리, '.sync.lock.sqlite');
+  let db = null;
+  const db닫기 = (커밋 = false) => {
+    if (!db) return;
+    try { db.exec(커밋 ? 'COMMIT;' : 'ROLLBACK;'); } catch { try { db.exec('ROLLBACK;'); } catch {} }
+    try { db.close(); } catch {}
+    db = null;
+  };
+  const 표 = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const 지금시각 = new Date().toISOString();
+  try {
+    db = new DatabaseSync(잠금DB);
+    db.exec('PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE;');
+    db.exec('CREATE TABLE IF NOT EXISTS lock_meta (id INTEGER PRIMARY KEY CHECK (id = 1), pid INTEGER, at TEXT, token TEXT);');
+    db.prepare('INSERT OR REPLACE INTO lock_meta (id, pid, at, token) VALUES (1, ?, ?, ?)').run(process.pid, 지금시각, 표);
+  } catch (e) {
+    db닫기(false);
+    if (e?.errcode === 5 || e?.errcode === 6 || /locked|busy/i.test(String(e?.message || ''))) {
+      throw 문제('LOCKED', '다른 팁 장부 동기가 도는 중이다', 4);
+    }
+    throw e;
   }
-  const 표 = `${process.pid}-${Date.now()}`;
-  fs.writeFileSync(주인, JSON.stringify({ pid: process.pid, at: new Date().toISOString(), 표 }));
-  return () => { try { if (JSON.parse(fs.readFileSync(주인, 'utf8')).표 === 표) fs.rmSync(잠금, { recursive: true, force: true }); } catch {} };
+  const 잠금 = path.join(자리, '.잠금'), 주인 = path.join(잠금, 'owner.json');
+  try {
+    if (fs.existsSync(잠금)) {
+      let 앞 = null; try { 앞 = JSON.parse(fs.readFileSync(주인, 'utf8')); } catch {}
+      let 나이 = Infinity; try { 나이 = Date.now() - fs.statSync(잠금).mtimeMs; } catch {}
+      // 주인 파일이 아직 없는 잠금은 다른 실행이 막 잡은 것일 수 있어 1분 안이면 넘겨받지 않는다.
+      const 낡음 = 앞 ? Date.now() - Date.parse(앞.at) > 잠금낡음 || !살아있나(앞.pid) : 나이 > 60000;
+      if (!낡음) { db닫기(false); throw 문제('LOCKED', '다른 팁 장부 동기가 도는 중이다', 4); }
+      fs.rmSync(잠금, { recursive: true, force: true });
+    }
+    fs.mkdirSync(잠금);
+    fs.writeFileSync(주인, JSON.stringify({ pid: process.pid, at: 지금시각, 표 }));
+  } catch (e) {
+    db닫기(false);
+    if (e.code === 'EEXIST') throw 문제('LOCKED', '다른 팁 장부 동기가 도는 중이다', 4);
+    throw e;
+  }
+  const 풀기 = () => {
+    const owned = (() => { try { return JSON.parse(fs.readFileSync(주인, 'utf8')).표 === 표; } catch { return false; } })();
+    if (owned) { try { fs.rmSync(잠금, { recursive: true, force: true }); } catch {} }
+    db닫기(true);
+  };
+  풀기.갱신 = () => {
+    if (!db) return false;
+    try {
+      const now = new Date().toISOString();
+      const upd = db.prepare('UPDATE lock_meta SET at = ? WHERE id = 1 AND token = ?').run(now, 표);
+      if (upd.changes !== 1) return false;
+      if (JSON.parse(fs.readFileSync(주인, 'utf8')).표 !== 표) return false;
+      const 임시 = path.join(잠금, `owner.${process.pid}.tmp`);
+      fs.writeFileSync(임시, JSON.stringify({ pid: process.pid, at: now, 표 }));
+      if (JSON.parse(fs.readFileSync(주인, 'utf8')).표 !== 표) { try { fs.rmSync(임시, { force: true }); } catch {} return false; }
+      for (let tries = 0; tries < 3; tries++) {
+        try { fs.renameSync(임시, 주인); return JSON.parse(fs.readFileSync(주인, 'utf8')).표 === 표; } catch (e) {
+          if (!['EPERM', 'EBUSY', 'EACCES'].includes(e?.code) || tries === 2) {
+            try { fs.rmSync(임시, { force: true }); } catch {}
+            // OS 배타 락(SQLite)이 살아 있고 owner.json 표도 여전히 내 것이면 백신의 일시적 파일 잠금으로 중단하지 않는다(Fable CB4).
+            if (['EPERM', 'EBUSY', 'EACCES'].includes(e?.code)) {
+              try { return JSON.parse(fs.readFileSync(주인, 'utf8')).표 === 표; } catch { return false; }
+            }
+            return false;
+          }
+        }
+      }
+      return false;
+    } catch { return false; }
+  };
+  return 풀기;
 }
 function 기억읽기(자리 = 상태자리) { try { return JSON.parse(fs.readFileSync(path.join(자리, '시안기억.json'), 'utf8')); } catch { return {}; } }
 function 기억쓰기(값, 자리 = 상태자리) { fs.mkdirSync(자리, { recursive: true }); fs.writeFileSync(path.join(자리, '시안기억.json'), JSON.stringify(값, null, 1)); }
@@ -352,6 +942,12 @@ async function 한번(옵션 = {}) {
   let 풀기;
   try { 풀기 = 잠그기(자리); } catch (e) { return { 사유: 옵션.사유 || '예약', 끝코드: e.끝코드 || 1, 오류: String(e.message || e).slice(0, 300) }; }
   const 시작 = Date.now();
+  const 회차예산 = Number.isFinite(옵션.회차예산ms) ? 옵션.회차예산ms : 기본회차예산;
+  const 회차마감 = 시작 + 회차예산;
+  const 예산옵션 = { ...옵션, 회차마감 };
+  // 시안 결정 쓰기 반복문이 정산(장부 재조회 + 스냅숏)에 쓸 여유를 반드시 남기도록 전용 마감을 둔다(GPT TIP-02).
+  const 결정정산여유 = Math.min(30_000, Math.max(100, Math.floor(회차예산 * 0.2)));
+  const 결정쓰기마감 = 회차마감 - 결정정산여유;
   let ws = null, 직접 = false;
   const 결과 = { 사유: 옵션.사유 || '예약', 줄: 0, 시안나옴: 0, 요청: 0, 옮김: 0, 어긋남: 0, 남김: 0, 저장: false, 끝코드: 0 };
   try {
@@ -360,59 +956,184 @@ async function 한번(옵션 = {}) {
     const 내카드 = 옵션.카드표 || 카드읽기(루트);
     const { 합친, 기억 } = 기억합치기(내카드, 뿌리카드, 기억읽기(자리), Date.now());
     기억쓰기(기억, 자리);
-    let 장부줄들 = await 장부목록(cfg, 옵션);
+    let 장부줄들 = await 장부목록(cfg, 예산옵션);
     let 읽은때 = new Date().toISOString();
 
     const connect = 옵션.연결 || require('./작업실예약.js').connect;
     try { ws = await connect({}); 직접 = !process.env.SYNK_WORKSPACE_SESSION && !옵션.연결; }
     catch (e) { if (e.code === 'NO_CREDENTIAL') throw 문제('NO_CREDENTIAL', e.message, 3); throw e; }
 
-    const syncRes = await ws.post('/api/tip-shares/sync', { version: 1 });
+    const 잠금유지 = () => {
+      if (!풀기.갱신()) throw 문제('LOCK_LOST', '다른 실행이 잠금을 넘겨받아 이 회차를 중단한다', 4);
+    };
+    // 남은 회차 시간에 맞춘 AbortSignal을 Workspace HTTP 호출까지 직접 전달해 실제 요청을 취소한다(GPT TIP-02).
+    const 작업실호출 = (p, body, 최대ms = 60_000) => {
+      const 남은 = 회차마감 - Date.now();
+      if (남은 <= 0) return Promise.reject(문제('RUN_BUDGET', '회차 시간 예산을 넘겨 작업실 호출을 중단했다', 1));
+      const 제한 = Math.min(최대ms, 남은);
+      const ac = new AbortController();
+      let t;
+      const reqPromise = Promise.resolve().then(() => ws.post(p, body, { signal: ac.signal }));
+      reqPromise.catch(() => {});
+      const timeoutPromise = new Promise((_, reject) => {
+        t = setTimeout(() => {
+          const err = 문제('RUN_BUDGET', '회차 시간 예산을 넘겨 작업실 호출을 중단했다', 1);
+          ac.abort(err);
+          reject(err);
+        }, 제한);
+      });
+      return Promise.race([reqPromise, timeoutPromise]).finally(() => clearTimeout(t));
+    };
+
+    const syncRes = await 작업실호출('/api/tip-shares/sync', { version: 1 });
     const requests = Array.isArray(syncRes?.requests) ? syncRes.requests : [];
-    const intakes = Array.isArray(syncRes?.intakes) ? syncRes.intakes : [];
     결과.요청 = requests.length;
-    결과.접수 = intakes.length;
     const results = [];
+    let 선정리 = 0;
+    let 마지막스냅숏 = null;
+    const 결정정산하기 = async () => {
+      if (!results.length) return;
+      잠금유지();
+      장부줄들 = await 장부목록(cfg, 예산옵션);
+      읽은때 = new Date().toISOString();
+      const 현재줄들 = 묶음만들기(장부줄들, 합친);
+      const 앞답 = await 작업실호출('/api/tip-shares/snapshot', { version: 1, generatedAt: 읽은때, rows: 현재줄들, results: [...results] });
+      선정리 += 앞답.settled || 0;
+      마지막스냅숏 = { 줄들: 현재줄들, 답: 앞답 };
+      results.length = 0;
+    };
+
+    // 시안 결정 쓰기를 링크 수거(/sync/intakes)보다 먼저 끝내고, 10건마다 나눠 정산하며 정산 여유가 남았을 때 새 쓰기를 멈춘다(GPT TIP-02 · TIP-15).
     if (requests.length) {
+      잠금유지();
       const 열쇠 = 옵션.열쇠 !== undefined ? 옵션.열쇠 : 상태열쇠읽기();
       if (!열쇠) { 결과.남김 = requests.length; 결과.끝코드 = 5; }
       else {
-        for (const 요청 of requests) {
-          const 답 = await 요청쓰기(cfg, 열쇠, 요청, 옵션);
+        const 결정쓰기옵션 = { ...옵션, 회차마감: 결정쓰기마감 };
+        for (let i = 0; i < requests.length; i++) {
+          const 요청 = requests[i];
+          잠금유지();
+          if (결정쓰기마감 - Date.now() <= 0) {
+            결과.남김 += requests.length - i;
+            결과.요청이월 = (결과.요청이월 || 0) + (requests.length - i);
+            break;
+          }
+          let 답;
+          try {
+            답 = await 요청쓰기(cfg, 열쇠, 요청, 결정쓰기옵션);
+          } catch (e) {
+            if (e.code === 'LOCK_LOST') throw e;
+            const 예산초과 = e.code === 'RUN_BUDGET' || ((e.name === 'TimeoutError' || e.name === 'AbortError') && 결정쓰기마감 - Date.now() <= 2_000);
+            if (예산초과) {
+              결과.남김 += requests.length - i;
+              결과.요청이월 = (결과.요청이월 || 0) + (requests.length - i);
+              break;
+            }
+            if (e.name === 'TimeoutError' || e.name === 'AbortError') {
+              결과.남김 += requests.length - i;
+              결과.장부오류 = 'timeout';
+              break;
+            }
+            throw e;
+          }
           if (답.남김) { 결과.남김++; 결과.장부오류 = 답.남김; continue; }
           results.push(답);
           if (답.outcome === 'applied') 결과.옮김++; else 결과.어긋남++;
+          if (results.length >= 10 && i < requests.length - 1) await 결정정산하기();
         }
         // 열쇠가 틀렸으면 5(열쇠 문제), 그 밖에 장부가 쓰지 못했으면 1. 줄은 그대로 올린다.
         if (결과.장부오류) 결과.끝코드 = 결과.장부오류 === 'unauthorized status' ? 5 : 1;
+        // 시안 상태를 쓴 직후 링크 수거(/sync/intakes) 호출 전에 결정 결과 스냅숏을 먼저 보낸다(GPT TIP-15).
+        if (results.length) await 결정정산하기();
       }
     }
-    const { intakeResults, addedCount } = intakes.length ? await 접수처리(cfg, intakes, 옵션) : { intakeResults: [], addedCount: 0 };
+
+    // 별도 경로(/sync/intakes)로 신형 PC만 링크 접수를 수거한다.
+    // 산술 불변식(GPT GB4 · GA10 · r3 GA8): 수거(최대 15초) + 사전 find/주소풀이(최대 15초) + 수집 최소(45초) = 75초 여유가 있을 때만 수거하고,
+    // 수거 타임아웃을 (남은 예산 - 60초) 이하로 제한해 배정 직후 사전 조회로 이월되는 일이 없게 한다.
+    let intakes = [];
+    const 기본수거제한 = Math.max(50, 옵션.수거제한ms || 15_000);
+    const 사전여유 = 옵션.수거제한ms ? 0 : 15_000;
+    const 수거여유 = 45_000 + 사전여유 + 기본수거제한;
+    const 수거전남은 = 회차마감 - Date.now();
+    if (수거전남은 >= 수거여유) {
+      const 수거제한 = Math.min(기본수거제한, Math.max(50, 수거전남은 - 45_000 - 사전여유));
+      try {
+        const intakeRes = await 작업실호출('/api/tip-shares/sync/intakes', { version: 1 }, 수거제한);
+        if (Array.isArray(intakeRes?.intakes)) intakes = intakeRes.intakes;
+      } catch (e) {
+        if (e.status !== 404) {
+          결과.접수동기오류 = String(e.message || e).slice(0, 120);
+          if (!결과.끝코드) 결과.끝코드 = 1;
+        }
+      }
+    }
+    결과.접수 = intakes.length;
+
+    let 추가후갱신필요 = false;
+    // 여러 링크를 받는 회차에서는 각 건을 끝내는 대로 다음 수집 전에 먼저 정산해, 뒤 건에서 회차 시간이 끝나도 앞 건이 유실되지 않게 한다(GPT TIP-02).
+    const 건별정산 = async (oneResult, didAdd) => {
+      잠금유지();
+      if (didAdd) { 장부줄들 = await 장부목록(cfg, 예산옵션); 읽은때 = new Date().toISOString(); 추가후갱신필요 = false; }
+      const 중간줄들 = 묶음만들기(장부줄들, 합친);
+      const 중간답 = await 작업실호출('/api/tip-shares/snapshot', { version: 1, generatedAt: 읽은때, rows: 중간줄들, results: [], intakeResults: [oneResult] });
+      마지막스냅숏 = { 줄들: 중간줄들, 답: 중간답 };
+      return true;
+    };
+    const { intakeResults, addedCount, 신규판단필요, retryCount, deferredCount } = intakes.length
+      ? await 접수처리(cfg, intakes, { ...예산옵션, 자리, 장부줄들, 잠금유지, 건별정산 })
+      : { intakeResults: [], addedCount: 0, 신규판단필요: false, retryCount: 0, deferredCount: 0 };
     결과.접수추가 = addedCount;
-    if (results.length || addedCount > 0) { 장부줄들 = await 장부목록(cfg, 옵션); 읽은때 = new Date().toISOString(); }
-    const 줄들 = 묶음만들기(장부줄들, 합친);
+    결과.__신규판단필요 = 신규판단필요;
+    if (deferredCount > 0) 결과.접수이월 = deferredCount;
+    if (retryCount > 0) { 결과.접수남김 = retryCount; if (!결과.끝코드) 결과.끝코드 = 1; }
+    if (intakeResults.some((r) => r.outcome === 'added')) 추가후갱신필요 = true;
+
+    let 줄들, 답;
+    if (!마지막스냅숏 || results.length || 추가후갱신필요 || intakeResults.length) {
+      잠금유지();
+      if (results.length || 추가후갱신필요) { 장부줄들 = await 장부목록(cfg, 예산옵션); 읽은때 = new Date().toISOString(); }
+      줄들 = 묶음만들기(장부줄들, 합친);
+      // 라이브 서버(exactKeys) 하위 호환을 위해 intakeResults가 1건 이상일 때만 키를 싣는다.
+      const snapshotBody = {
+        version: 1,
+        generatedAt: 읽은때,
+        rows: 줄들,
+        results,
+        ...(intakeResults.length ? { intakeResults } : {}),
+      };
+      답 = await 작업실호출('/api/tip-shares/snapshot', snapshotBody);
+      선정리 += 답.settled || 0;
+    } else {
+      줄들 = 마지막스냅숏.줄들;
+      답 = 마지막스냅숏.답;
+    }
     결과.줄 = 줄들.length;
     결과.시안나옴 = 줄들.filter((r) => r.stage === '시안 나옴' && r.status === '새로').length;
     결과.진행 = 진행수(줄들);
-    // 라이브 서버(exactKeys) 하위 호환을 위해 intakeResults가 1건 이상일 때만 키를 싣는다.
-    const snapshotBody = {
-      version: 1,
-      generatedAt: 읽은때,
-      rows: 줄들,
-      results,
-      ...(intakeResults.length ? { intakeResults } : {}),
-    };
-    const 답 = await ws.post('/api/tip-shares/snapshot', snapshotBody);
-    결과.저장 = 답.stored; 결과.바뀜 = 답.changed; 결과.정리 = 답.settled; 결과.열린요청 = 답.open;
-    if (addedCount > 0) {
-      try { await (옵션.즉시판단 || 즉시판단실행)(); } catch { /* 즉시 판단 트리거 실패가 동기를 막지 않는다 */ }
-    }
+    결과.저장 = 답.stored; 결과.바뀜 = 답.changed; 결과.정리 = 선정리; 결과.열린요청 = 답.open;
     return 결과;
   } catch (e) {
     결과.끝코드 = e.끝코드 || 1; 결과.오류 = String(e.message || e).slice(0, 300);
     return 결과;
   } finally {
-    if (ws && 직접) { try { await ws.post('/api/logout', {}); } catch { 결과.로그아웃 = '실패'; if (!결과.끝코드) 결과.끝코드 = 1; } }
+    // 장부 add가 끝난 접수(이미 시작을 확인한 판단필요: false 재정산 제외)는 예약 시작 성공이 확인된 뒤에만 판단필요를 지운다(GPT TIP-05 · GB5 · GA5).
+    const 신규판단 = Boolean(결과.__신규판단필요);
+    delete 결과.__신규판단필요;
+    try {
+      const 현재기록 = 접수기록읽기(자리);
+      const 미판단 = Object.values(현재기록).some((v) => v && v.판단필요 !== false);
+      if (미판단 || 신규판단) {
+        const res = await (옵션.즉시판단 || 즉시판단실행)();
+        const 성공 = 옵션.즉시판단 ? res !== false : res === true;
+        if (성공) {
+          let 변경 = false;
+          for (const k of Object.keys(현재기록)) if (현재기록[k] && 현재기록[k].판단필요 !== false) { 현재기록[k].판단필요 = false; 변경 = true; }
+          if (변경) 접수기록쓰기(현재기록, 자리);
+        }
+      }
+    } catch { /* 다음 회차가 판단필요: true를 보고 다시 깨운다 */ }
+    if (ws && 직접) { try { await ws.post('/api/logout', {}, { signal: AbortSignal.timeout(5_000) }); } catch { 결과.로그아웃 = '실패'; if (!결과.끝코드) 결과.끝코드 = 1; } }
     결과.걸린초 = Math.round((Date.now() - 시작) / 100) / 10;
     풀기();
     기록남기기({ at: new Date().toISOString(), ...결과, 진행: undefined }, 자리);
@@ -462,4 +1183,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { 줄만들기, 묶음만들기, 카드찾기, 기억합치기, 요청쓰기, 접수처리, 한번, 적용중목록, 잠그기, 주소, 자르기, 한도, main };
+module.exports = { 줄만들기, 묶음만들기, 카드찾기, 기억합치기, 요청쓰기, 접수처리, 접수주소해석, 접수주소검사, 수식방지, 안쪽경로, 수집프로세스실행, 즉시판단실행, 한번, 적용중목록, 잠그기, 주소, 자르기, 한도, main };

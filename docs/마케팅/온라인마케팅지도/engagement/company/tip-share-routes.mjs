@@ -5,7 +5,10 @@ import {tipShareError,TIP_SHARE_LIMITS} from './tip-shares.mjs';
 const POSTS=new Map([
   ['/api/tip-shares/decision','decide'],
   ['/api/tip-shares/decision/cancel','cancel'],
+  ['/api/tip-shares/intake','intake'],
+  ['/api/tip-shares/intake/cancel','cancelIntake'],
   ['/api/tip-shares/sync','sync'],
+  ['/api/tip-shares/sync/intakes','syncIntakes'],
   ['/api/tip-shares/snapshot','snapshot'],
 ]);
 
@@ -35,7 +38,7 @@ export function createTipShareRoutes({service,body,send,session,origin,isStopped
     // 출처와 CSRF는 비어 있지 않은 글자일 때만 맞다고 본다(둘 다 없어서 같아지는 일이 없게).
     const token=auth.body?.csrfToken;
     if(typeof origin!=='string'||!origin||req.headers.origin!==origin||typeof token!=='string'||!token||req.headers['x-csrf-token']!==token)throw tipShareError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_TIP_CSRF');
-    const small=action==='decide'||action==='cancel'||action==='sync';
+    const small=action==='decide'||action==='cancel'||action==='intake'||action==='cancelIntake'||action==='sync'||action==='syncIntakes';
     const input=await body(req,small?{maxBytes:4000,maxChars:2000}:{maxBytes:TIP_SHARE_LIMITS.bytes,maxChars:TIP_SHARE_LIMITS.bytes});
     running();
     const latest=session(req);
