@@ -116,11 +116,26 @@ function reasonFor(prep, hit) {
 // 무엇: 최종 확인을 아직 받지 않은 두 브랜드 편(차례 제작 중 · 다시 볼 차례 · 고칠 차례)에서, 아래 항목이 「확인할 것」이면 준비.json 「최종본판단」에 까닭이
 //   없을 때 고칠 것으로 올린다. 고칠 것이 있는 편은 최종 확인 대기열에 들지 않는다(최종확인.js ready). 최종 확인을 받은 영상(열림)과 이미 걸린 편은 그대로다.
 //   항목은 넘김이 실제로 난 것만 코드에 적는다 — 흠갈래.json에 규칙을 더해도 조용히 등록을 막는 항목이 되지 않게(설계 검토 GA13, 시험이 번호를 맞춘다).
-//   yuhobuilds 굳음 · 화면멈춤 · 조용구간은 위 머리말의 까닭으로 확인할 것 그대로다.
+//   yuhobuilds 굳음 · 화면멈춤 · 조용구간은 위 머리말의 까닭으로 확인할 것 그대로다. 끝 화면 길이(end-card)는 12-02부터 시작한 편만 받는다(아래 끝화면까닭).
 // 까닭 열쇠: final-cut 항목은 위 reasonFor 그대로(「같은구도@초」 · 「되풀이」). 글자 자리는 「<code>@<군데 수>」 — 한 줄이 여러 자리를 합치므로, 까닭을 적은 뒤
 //   다시 렌더해 군데가 늘면 다시 고칠 것이 된다(GA4). 최종 확인이 「미흡」이고 그 갈래에 같은 번호가 있으면 까닭이 있어도 고칠 것이다(새 판정 기록이 생길 때까지).
 const 까닭항목 = { 같은구도: 50, 되풀이: 50, 끝소리: 2 };
 const 까닭코드 = { 'text-right': 5, 'text-top': 5, 'text-bottom': 5, 'text-left': 5, 'cover-safe-area': 5 };
+// 끝 화면 길이(올리기 전 검사 end-card, 점검표 2) — 12-01 유호님 「새 편부터 까닭 받기」. 편 폴더 날짜가 「부터」 이후인 편만 까닭이 없으면 고칠 것이다.
+//   왜: 11-23에는 길이만 재는 규칙이라 뺐는데, 12-01 흠 장부의 까닭 없는 넘김 열 번 가운데 두 번(끝 화면 0.9초 · 1.5초)이 이 규칙이 띄운 채 넘어간 것이었다.
+//   앞서 시작한 편(진행 중인 편)은 확인할 것 그대로 두고 알림 글만 붙인다 — 매일 판 게시가 이 고침으로 멈추지 않게.
+//   까닭 열쇠는 「end-card@<초>」다 — 길이가 바뀌면 옛 까닭이 덮지 않는다. 고정 엔딩(2.2초)도 2.5~6초 밖이라 뜨므로 그 편은 까닭 한 줄을 적는다.
+//   최종 확인 「미흡」 갈래에 2번(끝약함)이 있어도 까닭이 있으면 확인할 것이다 — 끝약함은 소리 · 그림의 힘까지 넓어, 고정 엔딩 길이를 못 바꾸는 편이 대기열에 못 드는 일을 막는다.
+const 끝화면까닭 = { code: 'end-card', 번호: 2, 부터: '20261202' };
+// 편 폴더 이름 끝의 날짜(YYYYMMDD) — 달력에 실제로 있는 2000년대 날짜만 받는다. 「_25000000」 같은 숫자 이름이나 없는 날(20270229 · 20261131)은
+// 날짜가 아니다(GPT 검수 GA1: 새 편으로 읽혀 막혔다). 달력에 넣었다 꺼낸 값이 그대로일 때만 날짜다
+function 편날짜(name) {
+  const m = /_(20\d{2})(\d{2})(\d{2})$/.exec(String(name || ''));
+  if (!m) return '';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? `${m[1]}${m[2]}${m[3]}` : '';
+}
 const 지난차례 = new Set(['관문 밖', '이미 나감', '이미 걸림', '열림', '등록 기다림', '판정 끝', '못 읽음']);
 
 // 갈래 이름 · 번호 → 점검표 번호(흠갈래.json 「항목」). 못 읽으면 숫자 갈래만 센다
@@ -136,14 +151,14 @@ function 갈래번호들(갈래) {
   return out;
 }
 
-// 이 편에 까닭 관문이 켜지나 → { 켬, 미흡: Set(점검표 번호) }. 최종 확인 차례를 못 읽으면 켜지 않는다(검사 결과를 막는 쪽으로 틀리지 않게)
+// 이 편에 까닭 관문이 켜지나 → { 켬, 미흡: Set(점검표 번호), 끝화면: 끝 화면 길이도 까닭을 받는 편인가(폴더 날짜) }. 최종 확인 차례를 못 읽으면 켜지 않는다(검사 결과를 막는 쪽으로 틀리지 않게)
 function 까닭관문(bundle, 확인 = require('./최종확인.js')) {
   try {
     if (!확인.required(bundle.prep || {})) return { 켬: false, 미흡: new Set() };
     const s = 확인.stage(bundle);
     if (지난차례.has(s.차례)) return { 켬: false, 미흡: new Set() };
     const r = 확인.read(bundle);
-    return { 켬: true, 미흡: r && r.결과 === '미흡' ? 갈래번호들(r.갈래) : new Set(), 차례: s.차례 };
+    return { 켬: true, 미흡: r && r.결과 === '미흡' ? 갈래번호들(r.갈래) : new Set(), 차례: s.차례, 끝화면: 편날짜(bundle.name) >= 끝화면까닭.부터 };
   } catch { return { 켬: false, 미흡: new Set() }; }
 }
 
@@ -151,11 +166,23 @@ function 까닭붙이는법(열쇠, 번호) {
   return ` — 최종 확인 전에 고치거나, 일부러 둔 자리면 준비.json 「최종본판단」 {"${열쇠}": "까닭"}에 적는다(점검표 ${번호} · 기계가 띄운 흠은 까닭 없이 최종 확인으로 넘기지 않는다)`;
 }
 
-// 글자 자리 확인할 것(올리기 전 검사 ⑤)을 까닭이 없으면 고칠 것으로 — findings를 고쳐 돌려준다
+// 끝 화면 길이 한 줄 — 까닭이 있으면 까닭을 붙여 확인할 것, 없으면 새 편은 고칠 것 · 앞서 시작한 편은 알림만
+function 끝화면까닭올림(f, table, 관문) {
+  const 초 = (/끝 화면 ([\d.]+)초/.exec(String(f.message || '')) || [])[1];
+  const 열쇠 = 초 ? `${끝화면까닭.code}@${초}` : 끝화면까닭.code;
+  const why = typeof table[열쇠] === 'string' ? table[열쇠].trim() : '';
+  if (why) return { ...f, message: `${f.message} · 「최종본판단」: ${why}` };
+  if (관문.끝화면) return { ...f, level: FIX, message: `${f.message}${까닭붙이는법(열쇠, 끝화면까닭.번호)}` };
+  const 날 = `${끝화면까닭.부터.slice(4, 6)}-${끝화면까닭.부터.slice(6)}`;
+  return { ...f, message: `${f.message} — ${날}부터 시작한 편은 준비.json 「최종본판단」 {"${열쇠}": "까닭"}이 없으면 고칠 것이다(이 편은 폴더 날짜가 그 앞이거나 없어 알림만)` };
+}
+
+// 글자 자리 확인할 것(올리기 전 검사 ⑤)과 끝 화면 길이를 까닭이 없으면 고칠 것으로 — findings를 고쳐 돌려준다
 function 글자까닭올림(findings, prep, 관문) {
   if (!관문 || !관문.켬) return findings;
   const table = prep && prep.최종본판단 && typeof prep.최종본판단 === 'object' ? prep.최종본판단 : {};
   return findings.map((f) => {
+    if (f && f.code === 끝화면까닭.code && f.level === LOOK) return 끝화면까닭올림(f, table, 관문);
     const 번호 = 까닭코드[f && f.code];
     if (!번호 || f.level !== LOOK) return f;
     const 군데 = (/(\d+)군데/.exec(String(f.message || '')) || [])[1] || '1';
@@ -215,4 +242,4 @@ function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관�
   return findings;
 }
 
-module.exports = { finalCutFindings, applies, inWindow, reasonFor, targets, FINAL_FROM, BRANDS, HARD, 까닭관문, 글자까닭올림, 까닭항목, 까닭코드 };
+module.exports = { finalCutFindings, applies, inWindow, reasonFor, targets, FINAL_FROM, BRANDS, HARD, 까닭관문, 글자까닭올림, 까닭항목, 까닭코드, 끝화면까닭 };

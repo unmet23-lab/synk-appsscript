@@ -1168,7 +1168,8 @@ async function run(dir, opts = {}) {
   findings.push(...aestheticFindings(bundle, [...videos.keys()], { 판본영상 }));
   findings.push(...musicLayerFindings(bundle, [...videos.keys()]));
   findings.push(...bedNoiseFindings(bundle, [...videos.keys()]));
-  // 까닭 관문(11-23): 최종 확인 전 두 브랜드 편의 글자 가림 · 같은 구도 · 되풀이 · 끝소리 확인할 것은 「최종본판단」 까닭이 없으면 고칠 것(tools/lib/최종본관문.js)
+  // 까닭 관문(11-23): 최종 확인 전 두 브랜드 편의 글자 가림 · 같은 구도 · 되풀이 · 끝소리 확인할 것은 「최종본판단」 까닭이 없으면 고칠 것(tools/lib/최종본관문.js).
+  // 끝 화면 길이(end-card)는 폴더 날짜 12-02부터 시작한 편만(12-01) — 앞서 시작한 편은 확인할 것 그대로 알림만
   const 까닭 = 까닭관문(bundle);
   findings.push(...finalCutFindings(bundle, [...videos.keys()], { save: !opts.noSave, 관문: 까닭 }));
   findings.push(...screenTextFindings(bundle, [...videos.keys()], { save: !opts.noSave }));

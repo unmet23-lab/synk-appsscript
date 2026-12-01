@@ -190,11 +190,55 @@ test('까닭 관문 — 글자 자리(⑤ text-* · cover-safe-area)는 「<code
   assert.equal(관문들.글자까닭올림(목록, prep, 켬([5]))[0].level, FIX, '최종 확인이 글자 가림으로 미흡이면 까닭이 있어도 고칠 것');
 });
 
+test('까닭 관문 — 끝 화면 길이(end-card)는 12-02부터 시작한 편만 까닭이 없으면 고칠 것, 앞서 시작한 편은 확인할 것 그대로 알림만(12-01)', () => {
+  const f = (code, message, level = LOOK) => ({ level, code, where: '최종.mp4', message });
+  const 끝 = (초) => f('end-card', `끝 화면 ${초}초(47.4초 컷부터) — v2 §2-4 「4초 안팎」`);
+  const 새편 = (미흡 = []) => ({ ...켬(미흡), 끝화면: true });
+  const 올림 = (목록, prep, 관문) => 관문들.글자까닭올림(목록, prep, 관문);
+  // 새 편: 까닭이 없으면 고칠 것 — 글에 적을 열쇠가 나온다
+  const 막힘 = 올림([끝('0.9'), f('end-card-unknown', '끝 화면을 재지 못했다'), f('time-slot', '시각이 슬롯 날이 아니다')], {}, 새편());
+  assert.deepEqual(막힘.map((x) => x.level), [FIX, LOOK, LOOK], '못 잰 끝 화면과 운영 항목은 그대로');
+  assert.match(막힘[0].message, /\{"end-card@0\.9": "까닭"\}에 적는다\(점검표 2/);
+  // 까닭을 적으면 확인할 것 — 흠 장부가 「까닭 있음」으로 읽는 꼴(「…판단」: 까닭)이 붙는다
+  const prep = { 최종본판단: { 'end-card@2.2': '고정 엔딩(lib/Ending.tsx 2.2초)이다' } };
+  const 내림 = 올림([끝('2.2')], prep, 새편())[0];
+  assert.equal(내림.level, LOOK);
+  assert.match(내림.message, /「최종본판단」: 고정 엔딩/);
+  assert.equal(올림([끝('0.9')], prep, 새편())[0].level, FIX, '길이가 바뀌면 옛 까닭이 덮지 않는다');
+  assert.equal(올림([끝('2.2')], prep, 새편([2]))[0].level, LOOK, '최종 확인이 끝약함으로 미흡이어도 까닭이 있으면 확인할 것 — 고정 엔딩 편이 대기열에 못 드는 일을 막는다');
+  // 앞서 시작한 편(관문은 켜졌지만 폴더 날짜가 문턱 앞): 등급은 그대로, 알림 글만 — 고칠 것이 늘지 않아 예약큐 · 14시 게시가 편을 빼지 않는다
+  const 알림 = 올림([끝('0.9')], {}, 켬())[0];
+  assert.equal(알림.level, LOOK);
+  assert.match(알림.message, /12-02부터 시작한 편은 준비\.json 「최종본판단」 \{"end-card@0\.9": "까닭"\}이 없으면 고칠 것이다\(이 편은 폴더 날짜가 그 앞이거나 없어 알림만\)/);
+  assert.doesNotMatch(알림.message, /「[^」]*판단」\s*:/, '알림 글을 흠 장부가 까닭으로 읽지 않는다');
+  assert.equal(올림([끝('2.2')], prep, 켬())[0].message.includes('「최종본판단」: 고정 엔딩'), true, '앞서 시작한 편도 적은 까닭은 붙는다');
+  // 최종 확인을 받은 영상 · 이미 걸린 편 · LAB(관문 꺼짐)은 글도 그대로
+  assert.deepEqual(올림([끝('0.9')], {}, 끔), [끝('0.9')]);
+  // 이미 고칠 것인 줄은 건드리지 않는다
+  assert.equal(올림([f('end-card', '끝 화면 0.9초', FIX)], {}, 켬())[0].message, '끝 화면 0.9초');
+});
+
+test('까닭 관문 — 끝 화면 길이를 받는 편은 편 폴더 날짜로 가른다(12-02부터 · 날짜 없는 폴더는 알림만)', () => {
+  const 두브랜드 = new Set(['synkbrief', 'yuhobuilds']);
+  const 가짜 = (name, 브랜드 = String(name || 'synkbrief').split('_')[0]) => 관문들.까닭관문({ name, prep: { 브랜드, 슬롯: FINAL_FROM } },
+    { required: (p) => 두브랜드.has(p.브랜드), stage: () => ({ 차례: '제작 중' }), read: () => null });
+  assert.equal(관문들.끝화면까닭.부터, '20261202');
+  assert.deepEqual([가짜('synkbrief_목도리색_20261201').끝화면, 가짜('synkbrief_새편_20261202').끝화면, 가짜('yuhobuilds_새편_20270105').끝화면, 가짜('synkbrief_날짜없음').끝화면, 가짜(undefined).끝화면],
+    [false, true, true, false, false]);
+  assert.deepEqual([가짜('synkbrief_새편_20261202').켬, 가짜('yuhobuilds_새편_20270105').켬], [true, true], '두 브랜드 모두 켜진다');
+  // 달력 날짜가 아닌 여덟 자리로 끝나는 폴더는 날짜 없는 폴더와 같다 — 새 편으로 읽혀 막히지 않는다(GPT 검수 GA1)
+  for (const name of ['synkbrief_예산_25000000', 'synkbrief_번호_20261300', 'synkbrief_번호_20261232', 'synkbrief_번호_99991231', 'yuhobuilds_전화_01012345678',
+    'synkbrief_번호_20270229', 'synkbrief_번호_20261131', 'synkbrief_번호_20270431', 'synkbrief_번호_20270100']) assert.equal(가짜(name).끝화면, false, name);
+  assert.deepEqual([가짜('synkbrief_윤날_20280229').끝화면, 가짜('synkbrief_말일_20261231').끝화면], [true, true], '달력에 있는 날은 받는다');
+  assert.equal(가짜('LAB_새편_20261202').끝화면, undefined, '관문 밖 브랜드는 켜지지 않아 끝 화면 칸도 없다');
+});
+
 test('까닭 관문의 항목은 코드 목록이다 — 흠갈래.json 「올린검사」가 그 code를 같은 점검표 번호에 잇는다(장부 표가 관문을 조용히 넓히지 않게)', () => {
   const 갈래 = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', '마케팅', '제작양식', '흠갈래.json'), 'utf8'));
   const 번호of = (검사, 규칙) => 갈래.줄.find((x) => [].concat(x.올린검사 || []).some((o) => o.검사 === 검사 && [].concat(o.규칙 || []).includes(규칙)))?.번호;
   for (const [항목, n] of Object.entries(관문들.까닭항목)) assert.equal(번호of('최종본검사', 항목), n, `최종본검사:${항목}`);
   for (const [code, n] of Object.entries(관문들.까닭코드)) assert.equal(번호of('올리기전검사', code), n, `올리기전검사:${code}`);
+  assert.equal(번호of('올리기전검사', 관문들.끝화면까닭.code), 관문들.끝화면까닭.번호, '올리기전검사:end-card');
 });
 
 test('까닭 관문을 켜는 편 — 두 브랜드에서 최종 확인을 아직 받지 않은 차례(제작 중 · 검사 고칠 것 · 다시 볼 차례 · 고칠 차례)만, 미흡 갈래는 번호로', () => {
