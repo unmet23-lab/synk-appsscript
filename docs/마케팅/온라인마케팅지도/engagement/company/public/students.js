@@ -222,22 +222,25 @@ function stCheckinTile(l,week){
 // 시간제 취업(3조각): 중앙 개요가 학생 줄마다 붙인 work 칸을 읽는다. 시간제 취업 표가 없으면 workWeek가 없다(설계 7-2절).
 // 셀 시간은 「주말 · 공휴일 · 방학 제한 없음」 허가면 평일 시간(방학 주면 0)이고, 아니면 평일과 주말을 더한 시간이다.
 // 급함은 셀 시간이 허가 시간을 넘을 때다(허가 없음이면 1시간부터). 살핌은 허가 시간 기록 전인데 일했다고 적었을 때다. 답이 없거나 0시간이면 가르지 않는다.
-// 이번 주(아직 적는 중)와 지난주 가운데 허가를 넘긴 주를 먼저 본다. 넘긴 주가 없으면 지난주, 지난주가 없으면 이번 주를 보인다.
+// 이번 주(아직 적는 중)와 지난주 가운데 허가를 넘긴 주를 먼저 본다. 허가 기록 전이면 일했다고 적은 주를 먼저 본다(카본 A2).
+// 그런 주가 없으면 지난주, 지난주가 없으면 이번 주를 보인다.
 function stWorkTile(l,week){
   const base={key:'work',label:'시간제 취업'},w=l.work;
   if(!week)return {...base,level:'none',value:'—',sub:'학생 앱에서 준비 중',later:true};
   if(!w)return {...base,level:'none',value:'—',sub:'기록 없음'};
-  const hours=Number.isInteger(w.permit?.hours)?w.permit.hours:null,free=w.permit?.offtimeFree===true;
+  // 「제한 없음」은 주당 허가 시간이 있을 때만 뜻이 있다. 허가 없음(0)이나 기록 전이면 주말 · 방학 시간도 센다(카본 A3).
+  const hours=Number.isInteger(w.permit?.hours)?w.permit.hours:null,free=w.permit?.offtimeFree===true&&hours>0;
   const permitText=hours===null?'허가 시간 기록 전':hours===0?'허가 없음':`허가 ${hours}시간`;
   if(w.consent!==true)return {...base,level:'none',value:'—',sub:`${permitText} · 근무 동의 전`,hours};
-  const counted=r=>free?(r.vacation?0:r.weekday):r.weekday+r.weekend;
-  const rows=[w.current,w.last].filter(r=>r&&Number.isInteger(r.weekday)&&Number.isInteger(r.weekend));
-  const over=hours===null?null:rows.find(r=>counted(r)>hours),shown=over||rows.find(r=>r===w.last)||rows[0]||null;
+  const counted=r=>free?(r.vacation?0:r.weekday):r.weekday+r.weekend,sum=r=>r.weekday+r.weekend;
+  const rows=[w.last,w.current].filter(r=>r&&Number.isInteger(r.weekday)&&Number.isInteger(r.weekend));
+  const over=hours===null?null:rows.find(r=>counted(r)>hours),worked=hours===null?rows.find(r=>sum(r)>0):null,shown=over||worked||rows[0]||null;
   if(!shown)return {...base,level:'none',value:'—',sub:`${permitText} · 근무 답 없음`,hours};
-  const total=shown.weekday+shown.weekend,n=counted(shown),when=shown.week===week?'이번 주':'지난주';
-  // 큰 글은 허가와 견주는 셀 시간이다. 주말 · 방학 제한 없는 허가면 평일 시간만이라 아래 글에 「평일」을 단다.
-  const tile={...base,hours,free,total,counted:n,weekday:shown.weekday,weekend:shown.weekend,vacation:shown.vacation,when,value:String(n),unit:'시간'};
-  const sub=free?`평일 · ${permitText} · ${when}`:`${permitText} · ${when}`;
+  const total=sum(shown),n=counted(shown),when=shown.week===week?'이번 주':'지난주',offWeek=free&&shown.vacation;
+  // 큰 글은 허가와 견주는 셀 시간이다. 제한 없는 허가면 평일 시간만이라 「평일」을 단다.
+  // 제한 없는 허가의 방학 주는 세지 않으므로 적은 시간 전부를 「방학 주 · 제한 없음」으로 보인다(카본 A1: 「0시간」으로 보이던 자리).
+  const tile={...base,hours,free,total,counted:n,weekday:shown.weekday,weekend:shown.weekend,vacation:shown.vacation,when,value:String(offWeek?total:n),unit:'시간'};
+  const sub=offWeek?`방학 주 · 제한 없음 · ${when}`:free?`평일 · ${permitText} · ${when}`:`${permitText} · ${when}`;
   if(over)return {...tile,level:'bad',sub};
   if(hours===null&&total>0)return {...tile,level:'warn',sub:`허가 시간 기록 전 · ${when}`};
   return {...tile,level:total>0||hours!==null?'ok':'none',sub};
@@ -281,7 +284,7 @@ function stReading(tiles,l){
       else out.push({tag:x.label,level:x.level,text:`${x.mine?'이번 주':`${stMd(x.lastWeek)} 주`} 안부에서 ${x.hard.join(' · ')}${stJosa(x.hard.at(-1),'을','를')} 「힘들어요」라고 답했어요.`});
     }else if(x.key==='work'){
       // 학생이 적은 숫자와 직원이 적은 허가만 말한다. 위반이라고 단정하지 않는다.
-      const said=x.free?`${x.when} 평일에 ${x.weekday}시간${x.vacation?'(방학 주)':''}`:`${x.when} ${x.total}시간`;
+      const said=x.free?`${x.when} 평일에 ${x.weekday}시간`:`${x.when} ${x.total}시간`;
       if(x.level==='bad')out.push({tag:x.label,level:x.level,text:x.hours===0?`허가 없음으로 적혀 있는데 ${said} 일했다고 적었어요.`:`${said} 일했다고 적었어요. 허가는 주당 ${x.hours}시간이에요.`});
       else out.push({tag:x.label,level:x.level,text:`${x.when} ${x.total}시간 일했다고 적었어요. 허가 시간은 아직 적지 않았어요.`});
     }else if(x.key==='topik')out.push({tag:x.label,level:x.level,text:x.daysLeft>0?`${x.label} 만료가 ${x.daysLeft}일 남았어요.`:`${x.label} 성적이 만료됐어요.`});

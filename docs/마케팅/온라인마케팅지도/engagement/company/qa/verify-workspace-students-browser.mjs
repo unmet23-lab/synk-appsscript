@@ -232,6 +232,14 @@ try{
     &&batWork.includes('시간제 취업 지난주 24시간 일했다고 적었어요. 허가는 주당 20시간이에요.')&&todos[0].startsWith('체류 기간이 지났어요')&&todos[1].startsWith('지난주 근무 시간을 학생과 함께 확인'),{tile:await tileText(4),todos});
   const leadTitles=await page.evaluate(()=>[stLeadTitle({key:'work',level:'bad',hours:20,counted:24}),stLeadTitle({key:'work',level:'bad',hours:0,counted:6}),stLeadTitle({key:'work',level:'warn',hours:null,total:14})]);
   check('work card titles: 「근무 24시간 · 허가 20」, 「허가 없이 6시간」, 「근무 14시간 · 허가 기록 전」',JSON.stringify(leadTitles)===JSON.stringify(['근무 24시간 · 허가 20','허가 없이 6시간','근무 14시간 · 허가 기록 전']),leadTitles);
+  // 카본 ws-care-work-20261201 A1~A3: 제한 없는 허가의 방학 주, 허가 기록 전인데 이번 주에만 일함, 허가 없음에 「제한 없음」이 남은 경우.
+  const edge=await page.evaluate(([wk,lw])=>{const t=work=>{const x=stWorkTile({work:{consent:true,...work}},wk);return [x.level,x.value,x.sub];};
+    return {vacation:t({permit:{hours:25,offtimeFree:true},current:null,last:{week:lw,weekday:20,weekend:10,vacation:true}}),
+      thisWeek:t({permit:null,current:{week:wk,weekday:10,weekend:4,vacation:false},last:{week:lw,weekday:0,weekend:0,vacation:false}}),
+      zeroFree:t({permit:{hours:0,offtimeFree:true},current:null,last:{week:lw,weekday:0,weekend:6,vacation:false}})};},[thisWeek,lastWeek]);
+  check('a weekends-free permit in a vacation week shows all 30 hours as 「방학 주 · 제한 없음」, not 0 (카본 A1)',JSON.stringify(edge.vacation)===JSON.stringify(['ok','30','방학 주 · 제한 없음 · 지난주']),edge.vacation);
+  check('no permit on record, 0 hours last week and 14 this week: 살핌 on this week (카본 A2)',JSON.stringify(edge.thisWeek)===JSON.stringify(['warn','14','허가 시간 기록 전 · 이번 주']),edge.thisWeek);
+  check('「제한 없음」 left on a 0-hour permit does not hide weekend work: 급함 (카본 A3)',JSON.stringify(edge.zeroFree)===JSON.stringify(['bad','6','허가 없음 · 지난주']),edge.zeroFree);
   await pickCard('오유나');
   check('오유나 has a 25-hour permit with weekends free: only the 15 weekday hours count and the tile stays 순조',await tileLevel(4)==='st-l-ok'&&(await tileText(4)).startsWith('시간제 취업 15시간 평일 · 허가 25시간 · 이번 주'),await tileText(4));
   await pickCard('간바');
