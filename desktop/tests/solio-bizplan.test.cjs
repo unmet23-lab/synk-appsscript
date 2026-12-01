@@ -23,14 +23,22 @@ const scoreAnswer=schema=>({scores:schema.properties.scores.items.properties.cri
 const answerFor=(prompt,schema)=>schema.properties.scores?scoreAnswer(schema):schema.properties.notes?answers.notes:answers.items;
 const code=c=>Object.assign(new Error(c),{code:c});
 
-function fakeServer({left=3,failTurns=false}={}){
-  const calls=[];let used=3-left;
+/* 회사 서버(ee2a860f58)처럼 센다: 표가 첫 답을 돌려줄 때 무료 1번을 쓰고, 공급자 쪽 실패를 겪은 표를 앱이 실패로 닫을 때만 되돌린다.
+   hold: 그 차례(0부터)부터는 답하지 않고 멈춤(abort)을 기다린다 */
+function fakeServer({left=3,failTurns=false,hold=null}={}){
+  const calls=[];let used=3-left,answered=0,provider=false,counted=false;
   const free=()=>({limit:3,used,left:3-used});
   return {calls,used:()=>used,
     status:async()=>({free:free(),ready:true,maxChars:50000}),
-    start:async chars=>{calls.push(['start',chars]);if(used>=3)throw code('FREE_USED_UP');return {ticket:'ticket-1',free:free()};},
-    turn:async(ticket,prompt,schema)=>{calls.push(['turn',schema.properties.scores?'judge':schema.properties.notes?'notes':'items']);if(failTurns)throw code('PROVIDER');return {value:answerFor(prompt,schema),model:'claude-opus-5-5'};},
-    finish:async(ticket,ok)=>{calls.push(['finish',ok]);if(ok)used++;return {counted:ok,free:free()};},
+    start:async chars=>{calls.push(['start',chars]);if(used>=3)throw code('FREE_USED_UP');answered=0;provider=false;counted=false;return {ticket:'ticket-1',free:free()};},
+    turn:async(ticket,prompt,schema,opts={})=>{
+      calls.push(['turn',schema.properties.scores?'judge':schema.properties.notes?'notes':'items']);
+      if(failTurns){provider=true;throw code('PROVIDER');}
+      if(hold!=null&&answered>=hold)return new Promise((_,reject)=>{const stop=()=>reject(code('CANCELLED'));if(opts.signal?.aborted)stop();else opts.signal?.addEventListener('abort',stop,{once:true});});
+      answered++;if(!counted){counted=true;used++;}
+      return {value:answerFor(prompt,schema),model:'claude-opus-5-5'};
+    },
+    finish:async(ticket,ok)=>{calls.push(['finish',ok]);if(!ok&&provider&&counted){counted=false;used--;}return {counted,free:free()};},
   };
 }
 const roots=[];
@@ -115,6 +123,34 @@ test('심사가 실패하면 서버에 실패로 닫아 횟수를 쓰지 않는�
   assert.deepEqual(t.server.calls.at(-1),['finish',false]);
   assert.equal(t.server.used(),0);
   assert.ok(v.notice&&v.notice.code);
+  assert.equal(v.notice.counted,false,'첫 답을 받지 못한 심사는 쓰지 않았다고 알린다');
+});
+
+/* 멈추기(12-02 서버 결정): 첫 답을 받기 전에 멈추면 쓰지 않고, 받은 뒤에 멈추면 무료 1번을 쓴다. 판의 busy.answered와 알림의 counted가 그 사실을 화면에 알린다 */
+const waitBusy=async(t,ok)=>{const end=Date.now()+30000;while(Date.now()<end){const v=await t.s.snapshot(t.a);if(v.busy&&ok(v.busy))return v;await new Promise(r=>setTimeout(r,10));}throw new Error('심사 중 판이 오지 않음');};
+test('첫 답을 받기 전에 멈추면 무료 심사를 쓰지 않았다고 알린다', async () => {
+  const t=await setup({hold:0});
+  await t.s.act(t.a,'pick');
+  await t.s.act(t.a,'consent');
+  const busy=await waitBusy(t,b=>b.stage==='reading');
+  assert.notEqual(busy.busy.answered,true);
+  assert.deepEqual(await t.s.act(t.a,'stop'),{ok:true});
+  const v=await t.idle();
+  assert.deepEqual(v.notice,{code:'CANCELLED',counted:false});
+  assert.equal(t.server.used(),0);
+  assert.deepEqual(v.free,{limit:3,used:0,left:3});
+});
+test('첫 답을 받은 뒤에 멈추면 무료 1번을 썼다고 알리고 남은 수가 판에 선다', async () => {
+  const t=await setup({hold:1});
+  await t.s.act(t.a,'pick');
+  await t.s.act(t.a,'consent');
+  await waitBusy(t,b=>b.answered===true);
+  assert.deepEqual(await t.s.act(t.a,'stop'),{ok:true});
+  const v=await t.idle();
+  assert.deepEqual(t.server.calls.at(-1),['finish',false]);
+  assert.deepEqual(v.notice,{code:'CANCELLED',counted:true});
+  assert.equal(t.server.used(),1);
+  assert.deepEqual(v.free,{limit:3,used:1,left:2});
 });
 
 test('5만 자를 넘는 계획서는 서버에 묻지 않고 알린다', async () => {

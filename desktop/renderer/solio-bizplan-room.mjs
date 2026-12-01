@@ -12,27 +12,37 @@ const charsOf = n => Number(n || 0).toLocaleString('ko-KR');
 const ADJ = ['', '', '두', '세', '네', '다섯'];
 const extOf = name => (/\.([^.]+)$/.exec(String(name || '')) || [])[1]?.toLowerCase() || '';
 
-/* 알림 code → 놓는 자리 아래 한 줄. 횟수를 쓰지 않은 실패는 그 사실을 함께 말한다 */
-export function noticeText(n) {
+/* 무료 심사를 이미 쓴 실패의 꼬리. 회사 서버는 심사가 첫 답을 돌려준 때 무료 1번으로 세고, 서버가 직접 겪은 공급자 쪽 실패만 되돌린다(회사 서버 ee2a860f58).
+   그래서 첫 답을 받은 뒤 멈추거나 끊기면 1번을 쓴다. 본체가 서버의 finish 답(counted)을 알림에 싣고, 남은 수는 판의 free로 말한다 */
+export function usedFreeLine(free) {
+  const left = Number.isInteger(free?.left) ? free.left : null;
+  return '이미 심사가 시작돼 무료 심사 1번을 썼습니다.' + (left === null ? '' : left > 0 ? ` 남은 무료 심사는 ${left}번입니다.` : ' 무료 심사를 모두 썼습니다.');
+}
+/* 알림 code → 놓는 자리 아래 한 줄. 무료 심사를 썼는지(n.counted)를 함께 말한다. 서버에 닿기 전에 막힌 알림은 counted가 없어 「그대로」다 */
+export function noticeText(n, free = null) {
   if (!n || !n.code) return '';
   const name = n.names?.[0] ? `「${n.names[0]}」` : '계획서';
+  const used = n.counted === true;
+  // 같은 까닭이라도 무료 심사를 썼으면 쓴 사실과 남은 수를, 아니면 그대로라고 말한다
+  const tail = (keep = '무료 심사는 그대로입니다.') => (used ? usedFreeLine(free) : keep);
   switch (n.code) {
     case 'FREE_TOO_LONG': return `무료 심사는 계획서 5만 자까지 받습니다. ${eunneun(name)} ${charsOf(n.chars)}자라 보내지 않았고, 무료 심사도 그대로입니다.`;
     case 'PLAN_FORMAT': return '계획서는 Word(.docx), 마크다운(.md), 글(.txt) 파일을 놓아 주세요. 보낸 것은 없습니다.';
     case 'PLAN_EMPTY': return `${name} 본문에서 글을 찾지 못했습니다. 글상자에만 쓴 양식이면 본문에 옮겨 주세요.`;
     case 'PLAN_READ': case 'PLAN_LOCKED': return `${eul(name)} 열지 못했습니다. 암호가 걸렸거나 다른 프로그램이 쓰는 중인지 봐 주세요.`;
-    case 'CANCELLED': return '심사를 멈췄습니다. 무료 심사는 쓰지 않았습니다.';
-    case 'LOGIN': return 'SYNK 로그인이 풀려 심사하지 못했습니다. 다시 로그인한 뒤 놓아 주세요. 무료 심사는 그대로입니다.';
+    case 'CANCELLED': return `심사를 멈췄습니다. ${tail('무료 심사는 쓰지 않았습니다.')}`;
+    case 'LOGIN': return `SYNK 로그인이 풀려 심사하지 못했습니다. 다시 로그인한 뒤 놓아 주세요. ${tail()}`;
     case 'NOT_CONFIGURED': return '무료 심사를 아직 열지 못했습니다. 준비되면 이 자리에서 바로 됩니다. 보낸 것은 없습니다.';
-    case 'DAILY_LIMIT': return '오늘은 심사를 여러 번 열어 잠시 쉽니다. 내일 다시 놓아 주세요. 무료 심사는 그대로입니다.';
-    case 'NETWORK': case 'TICKET': return 'SYNK 서버에 닿지 못해 심사하지 못했습니다. 인터넷 연결을 본 뒤 다시 놓아 주세요. 무료 심사는 그대로입니다.';
+    case 'DAILY_LIMIT': return `오늘은 심사를 여러 번 열어 잠시 쉽니다. 내일 다시 놓아 주세요. ${tail()}`;
+    case 'NETWORK': case 'TICKET': return used ? `SYNK 서버와 연결이 끊겨 심사를 마치지 못했습니다. 인터넷 연결을 본 뒤 다시 놓아 주세요. ${tail()}`
+      : 'SYNK 서버에 닿지 못해 심사하지 못했습니다. 인터넷 연결을 본 뒤 다시 놓아 주세요. 무료 심사는 그대로입니다.';
     case 'BUSY': return '이미 심사하고 있습니다.';
     case 'SAVE': return '고친 파일을 저장하지 못했습니다. 원본 폴더에 쓸 수 있는지 봐 주세요. 원본은 그대로입니다.';
     case 'PLAN_CHANGED': return '계획서가 심사한 뒤에 바뀌었습니다. 바뀐 파일을 다시 놓으면 그 판으로 심사합니다.';
     case 'NOTHING': return '바꿀 문장이 없어 새 파일을 만들지 않았습니다.';
     case 'FREE_USED_UP': return '';
-    case 'JUDGES_FAILED': return '심사위원이 답을 주지 못해 심사로 세지 않았습니다. 무료 심사는 그대로입니다.';
-    default: return `${reasonText(n.code, { provider: 'claude' }).replace(/다시 읽기로 다시 할 수 있습니다\.$/, '다시 놓으면 다시 심사합니다.')} 무료 심사는 쓰지 않았습니다.`;
+    case 'JUDGES_FAILED': return used ? `심사위원이 답을 주지 못해 결과를 내지 못했습니다. ${tail()}` : '심사위원이 답을 주지 못해 심사로 세지 않았습니다. 무료 심사는 그대로입니다.';
+    default: return `${reasonText(n.code, { provider: 'claude' }).replace(/다시 읽기로 다시 할 수 있습니다\.$/, '다시 놓으면 다시 심사합니다.')} ${tail('무료 심사는 쓰지 않았습니다.')}`;
   }
 }
 
@@ -76,7 +86,7 @@ export function solioBizplanScene(snap, ui = {}) {
       head: '심사위원 둘이 계획서를 읽고 있습니다.', sub: '3분쯤 걸립니다. 다른 방에 가셔도 심사는 이어집니다.',
       files: [b.plan ? { name: b.plan.name, meta: ['계획서', sizeOf(b.plan.size), b.plan.chars ? `${charsOf(b.plan.chars)}자` : ''].filter(Boolean).join(', ') } : null,
         ...(b.data || []).map(d => ({ name: d.name, meta: ['회사 자료', sizeOf(d.size)].filter(Boolean).join(', ') }))].filter(Boolean),
-      steps, bar: steps.map(s => s.state), stop: { label: '멈추기', note: '멈추면 무료 심사는 쓰지 않습니다' } };
+      steps, bar: steps.map(s => s.state), stop: { label: '멈추기', note: b.answered ? '이미 심사가 시작돼 멈춰도 무료 심사 1번을 씁니다' : '지금 멈추면 무료 심사는 쓰지 않습니다' } };
   }
   const empty = emptyScene(snap, base);
   if (snap.pending && !snap.consent) return { ...empty, crumb: { name: snap.pending.plan.name, when: '' }, consent: consentScene(snap.pending, free) };
@@ -105,7 +115,7 @@ export function solioBizplanScene(snap, ui = {}) {
       acts: [{ label: '파일 열기', act: 'open', main: true }, { label: '폴더에서 보기', act: 'reveal' }, ...(free?.left === 0 ? [] : [{ label: '고친 판으로 다시 심사받기', act: 'rescore' }])],
       note: free ? (free.left ? `다시 심사받으면 고친 판이 같은 길로 한 번 더 갑니다. 무료 심사 ${free.left}번 남음.` : '무료 심사를 다 써서 다시 심사는 하지 못합니다.') : '다시 심사받으면 고친 판이 같은 길로 한 번 더 갑니다.',
       diffs: fixes.map(f => ({ where: [f.where ? `${f.where} 장` : '', f.label].filter(Boolean).join(', '), from: f.from, to: f.to })),
-      back: { label: '심사 결과 보기', act: 'back' }, notice: noticeText(n) };
+      back: { label: '심사 결과 보기', act: 'back' }, notice: noticeText(n, free) };
   }
   if (result) {
     const fixes = result.fixes;
@@ -119,7 +129,7 @@ export function solioBizplanScene(snap, ui = {}) {
       todo: result.todo ? { line: result.todo.line, names: result.todo.names, label: ui.human ? '접기' : '여기서 하나씩 보기', open: !!ui.human,
         items: result.human.map(h => ({ key: h.k, say: h.say, then: h.then, on: ui.focus === h.k })) } : null,
       board: { label: ui.board ? '심사표 접기' : '심사표 보기', open: !!ui.board, cols: result.cols, rows: result.rows },
-      fine: result.fine, again: { label: '다른 계획서 심사받기', act: 'pick' }, notice: noticeText(n), partial: read.status === 'partial' ? '계획서 일부 묶음을 읽지 못해 읽은 곳만 심사했습니다.' : '' };
+      fine: result.fine, again: { label: '다른 계획서 심사받기', act: 'pick' }, notice: noticeText(n, free), partial: read.status === 'partial' ? '계획서 일부 묶음을 읽지 못해 읽은 곳만 심사했습니다.' : '' };
   }
   if (read?.status === 'failed' && !n) return { ...empty, notice: noticeText({ code: read.reason || 'READ_FAILED', names: [planName] }) };
   return empty;
@@ -131,7 +141,7 @@ function emptyScene(snap, base) {
       reads: [['읽는 파일', 'Word(.docx), 마크다운(.md), 글(.txt). 계획서 하나에 5만 자까지 무료로 심사합니다.'],
         ['아직 못 읽는 파일', '한글(.hwp, .hwpx), PDF, 옛 Word(.doc). 한글에서는 「다른 이름으로 저장」에서 Word 문서로 저장해 넣어 주세요.']],
       tell: '놓으면 계획서가 SYNK 서버를 거쳐 Claude를 만든 회사로 갑니다. 처음 한 번은 보내기 전에 여쭙니다.' },
-    notice: noticeText(snap.notice) };
+    notice: noticeText(snap.notice, base.free) };
 }
 function consentScene(p, free) {
   const files = [{ role: '계획서', name: p.plan.name, what: `본문 글 ${charsOf(p.plan.chars)}자 전부` }, ...(p.data || []).map(d => ({ role: '회사 자료', name: d.name, what: '계획서 숫자와 겹치는 줄만' }))];

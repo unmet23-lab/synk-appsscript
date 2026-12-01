@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { privacyLine, SOLIO_PRIVACY, bizplanTodoItems, bizplanOneClick, bizplanHumanItems } from '../renderer/office-bizplan-model.mjs';
-import { solioBizplanScene, createSolioBizplanRoom, noticeText } from '../renderer/solio-bizplan-room.mjs';
+import { solioBizplanScene, createSolioBizplanRoom, noticeText, usedFreeLine } from '../renderer/solio-bizplan-room.mjs';
 
 const CRITS = ['문제 인식', '현실성', '신뢰성', '시장성', '수익 구조', '팀 역량', '읽기 쉬움'];
 const MARKS = { '문제 인식': [3, 3], '현실성': [2, 2], '신뢰성': [1, 1], '시장성': [3, 3], '수익 구조': [2, 2], '팀 역량': [1, 2], '읽기 쉬움': [3, 3] };
@@ -102,6 +102,35 @@ test('장면: 동의 · 심사 중 · 한글 파일 · 무료 다 씀 · 결과 
   assert.equal(saved.kind, 'saved');
   assert.deepEqual(saved.acts.map(a => a.act), ['open', 'reveal', 'rescore']);
   assert.equal(noticeText({ code: 'FREE_TOO_LONG', names: ['긴.docx'], chars: 62000 }), '무료 심사는 계획서 5만 자까지 받습니다. 「긴.docx」는 62,000자라 보내지 않았고, 무료 심사도 그대로입니다.');
+});
+
+/* 무료 심사를 썼는지(12-02 회사 서버 결정): 서버는 첫 답을 돌려준 때 1번으로 세고 공급자 쪽 실패만 되돌린다. 본체가 finish의 counted를 알림에 싣는다 */
+test('알림은 무료 심사를 썼으면 쓴 사실과 남은 수를, 아니면 그대로라고 말한다', () => {
+  const free = { limit: 3, used: 1, left: 2 };
+  assert.equal(noticeText({ code: 'CANCELLED', counted: false }, free), '심사를 멈췄습니다. 무료 심사는 쓰지 않았습니다.');
+  assert.equal(noticeText({ code: 'CANCELLED', counted: true }, free), '심사를 멈췄습니다. 이미 심사가 시작돼 무료 심사 1번을 썼습니다. 남은 무료 심사는 2번입니다.');
+  assert.equal(noticeText({ code: 'NETWORK', counted: false }, free), 'SYNK 서버에 닿지 못해 심사하지 못했습니다. 인터넷 연결을 본 뒤 다시 놓아 주세요. 무료 심사는 그대로입니다.');
+  assert.equal(noticeText({ code: 'NETWORK', counted: true }, free), 'SYNK 서버와 연결이 끊겨 심사를 마치지 못했습니다. 인터넷 연결을 본 뒤 다시 놓아 주세요. 이미 심사가 시작돼 무료 심사 1번을 썼습니다. 남은 무료 심사는 2번입니다.');
+  assert.equal(noticeText({ code: 'TICKET', counted: true }, { limit: 3, used: 3, left: 0 }), 'SYNK 서버와 연결이 끊겨 심사를 마치지 못했습니다. 인터넷 연결을 본 뒤 다시 놓아 주세요. 이미 심사가 시작돼 무료 심사 1번을 썼습니다. 무료 심사를 모두 썼습니다.');
+  assert.equal(noticeText({ code: 'JUDGES_FAILED', counted: false }), '심사위원이 답을 주지 못해 심사로 세지 않았습니다. 무료 심사는 그대로입니다.');
+  assert.equal(noticeText({ code: 'JUDGES_FAILED', counted: true }, free), '심사위원이 답을 주지 못해 결과를 내지 못했습니다. 이미 심사가 시작돼 무료 심사 1번을 썼습니다. 남은 무료 심사는 2번입니다.');
+  assert.match(noticeText({ code: 'READ_FAILED', counted: false }), /무료 심사는 쓰지 않았습니다\.$/);
+  assert.match(noticeText({ code: 'READ_FAILED', counted: true }, free), /이미 심사가 시작돼 무료 심사 1번을 썼습니다\. 남은 무료 심사는 2번입니다\.$/);
+  // 남은 수를 아직 모르면 쓴 사실만 말한다. 서버에 닿기 전에 막힌 알림(counted 없음)은 지금 문구 그대로다
+  assert.equal(usedFreeLine(null), '이미 심사가 시작돼 무료 심사 1번을 썼습니다.');
+  assert.equal(noticeText({ code: 'LOGIN' }), 'SYNK 로그인이 풀려 심사하지 못했습니다. 다시 로그인한 뒤 놓아 주세요. 무료 심사는 그대로입니다.');
+  assert.equal(noticeText({ code: 'DAILY_LIMIT' }), '오늘은 심사를 여러 번 열어 잠시 쉽니다. 내일 다시 놓아 주세요. 무료 심사는 그대로입니다.');
+  // 판의 free로 남은 수를 고른다(심사 결과 · 놓기 전 화면 모두)
+  const scene = solioBizplanScene({ ok: true, consent: { at: 1 }, free, notice: { code: 'CANCELLED', counted: true }, view: {} });
+  assert.equal(scene.kind, 'empty');
+  assert.equal(scene.notice, '심사를 멈췄습니다. 이미 심사가 시작돼 무료 심사 1번을 썼습니다. 남은 무료 심사는 2번입니다.');
+  assert.match(solioBizplanScene({ ok: true, free, notice: { code: 'CANCELLED', counted: true }, view: view() }).notice, /남은 무료 심사는 2번입니다\.$/);
+});
+
+test('심사 중 멈추기 옆 글은 첫 답을 받기 전과 뒤를 가른다', () => {
+  const busy = { stage: 'reading', part: 1, total: 4, plan: { name: '계획.docx', size: 1, chars: 10 }, data: [] };
+  assert.equal(solioBizplanScene({ ok: true, free: null, busy }).stop.note, '지금 멈추면 무료 심사는 쓰지 않습니다');
+  assert.equal(solioBizplanScene({ ok: true, free: null, busy: { ...busy, answered: true } }).stop.note, '이미 심사가 시작돼 멈춰도 무료 심사 1번을 씁니다');
 });
 
 test('방: 동의하고 심사받기와 끌어 놓기는 본체 동작으로 간다', async () => {

@@ -121,11 +121,14 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     if(opened.free)s.free={at:now(),value:{free:opened.free,ready:true,maxChars:MAX_FREE_CHARS}};
     s.busy={...s.busy,stage:'reading'};ping();
     const spec={id:randomUUID(),member,departmentId:DEPT.id,provider:'claude',kind:'read',feature:'bizplan'};
+    // 서버는 이 표가 첫 답을 돌려준 때 무료 1번으로 센다(회사 서버 ee2a860f58). 그 뒤의 멈춤 · 끊김은 횟수를 쓴다. 화면이 멈추기 단추 옆에 알리도록 판에 싣는다
+    let answered=false;
     const turn=async(prompt,schema,options={})=>{
       if(options.provider&&options.provider!=='claude')throw fail('OFF');
       if(typeof options.allow==='function'&&!options.allow())throw fail('OFF');
       try{
         const r=await api.turn(opened.ticket,prompt,schema,{signal:ac.signal});
+        if(!answered){answered=true;if(s.ac===ac&&s.busy){s.busy={...s.busy,answered:true};ping();}}
         try{options.onInit?.({model:r.model});}catch{}
         return r.value;
       }catch(e){throw fail(ac.signal.aborted?'CANCELLED':TURN_CODE[e.code]||'PROVIDER');}
@@ -141,9 +144,11 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
         ok=!!v.read&&['ok','partial'].includes(v.read.status)&&(v.scores?.judges||[]).some(j=>j.status==='ok');
         if(!ok)code=v.read?.status==='failed'?(v.read.reason||'READ_FAILED'):'JUDGES_FAILED';
       }catch(e){code=ac.signal.aborted?'CANCELLED':e.code||'READ_FAILED';}
-      // 심사가 실패하거나 멈추면 서버가 횟수를 세지 않는다
-      try{const r=await api.finish(opened.ticket,ok);if(r.free)s.free={at:now(),value:{free:r.free,ready:true,maxChars:MAX_FREE_CHARS}};}catch{void refreshFree(member,{force:true});}
-      if(s.ac===ac){s.ac=null;s.busy=null;s.notice=ok?null:{code};}
+      // 실패로 닫아도 서버가 첫 답을 돌려준 뒤였으면 횟수를 쓴다(되돌림은 서버가 겪은 공급자 쪽 실패뿐). 쓴 것인지는 서버의 답(counted)을 따르고,
+      // 닫기가 닿지 못했으면 첫 답을 받았는지로 짐작한다(받았으면 이미 세었다). 화면은 이 값으로 「썼습니다 · 남은 수」나 「그대로」를 고른다
+      let counted=answered;
+      try{const r=await api.finish(opened.ticket,ok);counted=r.counted===true;if(r.free)s.free={at:now(),value:{free:r.free,ready:true,maxChars:MAX_FREE_CHARS}};}catch{void refreshFree(member,{force:true});}
+      if(s.ac===ac){s.ac=null;s.busy=null;s.notice=ok?null:{code,counted};}
       ping();
     })();
     return {ok:true};
