@@ -30,6 +30,7 @@ python -X utf8 짓기.py <후보 폴더> <공개본 사본 폴더> <그림 폴�
 ```
 
 - 공개본 사본 폴더에는 공개본의 `studio/index.html`과 `en/studio/index.html`이 있어야 한다. 공개 직전에 공개본에서 새로 받는다.
+- 이 쪽이 새로 부르는 CSS · 스크립트 · 글꼴 · 하늘 그림의 `?v=`는 `짓기.py`가 내용 해시 앞 12자로 채운다. `tools/공개.js`는 공개본에 없던 참조의 토큰을 채우지 않는다.
 - 그림 폴더에는 `pulse-sky.webp`, `pulse-night.webp`, `pulse-card-{dodam,opalin,bridge}-y.webp`, `pulse-tour-{entry,pick,files,date,model,scenes}.webp`(1600×1000)와 `-m.webp`(780×1688), 공개본 `synk-sans-v11.woff2`가 있어야 한다. 앱 화면은 `/assets/v11/pulse-tour-<열쇠>(-m)-20261127.webp`로 싣는다.
 - 그림 원본: 하늘은 `docs/디자인/PULSE고객앱_다시짓기_20261124/그림/연락_하늘.webp`, 밤은 `synk-vendor/contests-20261019/opalin/시스루_진열판_1080p.mp4`의 198.5초 장면, 카드는 공개본 작품 표지의 위아래 검은 띠를 걷어 4:3으로 자른 것이다.
 - 앞 시안(노랑 · 솔리오)을 짓는 길은 11-27 밤에 걷었다. 필요하면 커밋 `cbc2733f3`의 `짓기.py`를 본다.

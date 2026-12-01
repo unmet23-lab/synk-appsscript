@@ -10,6 +10,7 @@
 쪽 전용 파일: /assets/v11/pulse-y.css(바탕 짜임) · pulse-s.css(하늘 겉) · pulse-y.js · pulse-y-serif.woff2 · pulse-y-sans.woff2 · 그림.
 SYNK Sans v11은 줄인 글꼴이라 빠진 글자는 SUIT에서 덧 글꼴로 뽑고, 그래도 없으면 멈춘다(그림 폴더에 공개본 synk-sans-v11.woff2를 둔다).
 """
+import hashlib
 import html
 import os
 import re
@@ -57,6 +58,11 @@ META = {
     'ko': ('광고 — 브랜드를 드라마로 만드는 광고 · SYNK', '이야기가 끝나면 제품 이름이 남습니다. 한국 엔터테인먼트 산업 현장에서 10년 일한 사람이 AI 모델을 연출합니다.'),
     'en': ('Ads — Turning brands into drama · SYNK', 'When the story ends, the product name stays. Someone with ten years in Korea’s entertainment industry directs the AI models.'),
 }
+# 공유 그림(og/studio-ko.jpg · studio-en.jpg)은 하늘 첫 화면을 1200×630으로 찍은 것이다
+OG_ALT = {
+    'ko': 'SYNK 「광고」 쪽 첫 화면 — 하늘 아래 「브랜드를 드라마로 만드는 광고」 제목과 작품 세 편 카드',
+    'en': 'First screen of the SYNK “Ads” page — the title “Turning brands into drama” under a blue sky, with cards for three films',
+}
 
 
 def build(lang):
@@ -68,6 +74,8 @@ def build(lang):
     page = re.sub(r'<title>[^<]*</title>', f'<title>{title}</title>', page, count=1)
     for pat, val in ((r'(<meta name="description" content=")[^"]*(")', desc), (r'(<meta property="og:title" content=")[^"]*(")', title), (r'(<meta property="og:description" content=")[^"]*(")', desc)):
         page = re.sub(pat, lambda m: m.group(1) + val + m.group(2), page, count=1)
+    page, n = re.subn(r'(<meta property="og:image:alt" content=")[^"]*(")', lambda m: m.group(1) + OG_ALT[lang] + m.group(2), page)
+    assert n == 1, f'og:image:alt {n}번'
     a = page.index('<article id="ad"')
     b = page.index('</article>', a) + len('</article>')
     page = page[:a] + body.strip() + page[b:]
@@ -138,4 +146,27 @@ serif = TTFont(out_font).getBestCmap()
 miss_s = sorted({c for c in chars if ord(c) > 0x2FF and ord(c) not in serif and not c.isspace()})
 print('명조 줄인 판', os.path.getsize(out_font), '바이트, 빠진 글자:', ''.join(miss_s) or '없음')
 assert not left, '새 글자가 SYNK Sans v11에도 SUIT에도 없다'
+
+# ?v= 토큰: 이 쪽이 새로 부르는 파일은 공개본에 앞 토큰이 없어 tools/공개.js가 채우지 않는다(카본 studio-sky-20261201 B7 · B8).
+# 내용 해시 앞 12자로 채운다. 글꼴 · 그림 → CSS → 쪽 차례로 채워야 CSS 해시가 글꼴 토큰까지 담는다.
+def h12(name):
+    with open(os.path.join(V11, name), 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()[:12]
+
+
+for css in ('pulse-y.css', 'pulse-s.css'):
+    p = os.path.join(V11, css)
+    s = rd(p)
+    s, n = re.subn(r'/assets/v11/(pulse-y-sans\.woff2|pulse-y-serif\.woff2|pulse-sky\.webp|pulse-night\.webp)(?!\?)', lambda m: f'/assets/v11/{m.group(1)}?v={h12(m.group(1))}', s)
+    assert n >= 2, (css, n)
+    with open(p, 'w', encoding='utf-8', newline='') as f:
+        f.write(s)
+for path in ('studio/index.html', 'en/studio/index.html'):
+    p = os.path.join(OUT, path)
+    s = rd(p)
+    for name in ('pulse-y.css', 'pulse-s.css', 'pulse-y.js'):
+        s = once(s, f'/assets/v11/{name}?v=000000000000', f'/assets/v11/{name}?v={h12(name)}', f'{path} {name}')
+    assert '000000000000' not in s, path
+    with open(p, 'w', encoding='utf-8', newline='') as f:
+        f.write(s)
 print('ok', OUT)

@@ -83,9 +83,10 @@
     $$('button', st).forEach(b => b.addEventListener('click', () => play(+b.dataset.i)));
   }
   function mark(i) { if (i === cur) return; cur = i; $$('button', st).forEach((b, n) => b.setAttribute('aria-pressed', String(n === i))); }
-  function play(i) {
+  // at을 주면 그 시각부터(큰 재생 단추는 이름대로 0초부터), 없으면 그 단계 시각부터
+  function play(i, at) {
     cur = -1; mark(i); scr.classList.add('on'); v.controls = true;
-    const go = () => { v.currentTime = F[k].s[i][2]; v.play().catch(() => {}); };
+    const go = () => { v.currentTime = at ?? F[k].s[i][2]; v.play().catch(() => {}); };
     if (v.readyState) go(); else { v.preload = 'auto'; v.addEventListener('loadedmetadata', go, { once: true }); v.load(); }
   }
   function pick(key) {
@@ -96,7 +97,7 @@
     stage.classList.toggle('wide', F[key].wide); scr.classList.remove('on'); draw();
   }
   $$('.y-pick button').forEach(b => b.addEventListener('click', () => pick(b.dataset.f)));
-  $('.y-big').addEventListener('click', () => play(0));
+  $('.y-big').addEventListener('click', () => play(0, 0));
   v.addEventListener('timeupdate', () => { if (v.paused) return; const s = F[k].s; let i = 0; s.forEach((x, n) => { if (v.currentTime >= x[2] - .2) i = n; }); mark(i); });
   draw();
 
