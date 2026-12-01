@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a230b7-91e7-7f50-8792-b2099abac318"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one portrait image with the cosy felt bakery, the baker alone, and clear space at the top for your title.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"A smiling felt baker welcomes you from his cosy, snow-framed bakery window."}}
+{"type":"turn.completed","usage":{"input_tokens":80430,"cached_input_tokens":62208,"cache_write_input_tokens":0,"output_tokens":1385,"reasoning_output_tokens":316}}

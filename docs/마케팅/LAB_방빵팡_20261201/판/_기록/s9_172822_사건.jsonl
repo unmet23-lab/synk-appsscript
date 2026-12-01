@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a230b8-38b6-7f33-bf56-49e4a847d4f0"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll generate one image using Mongle’s reference and the cosy felt bakery scene.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle peeks blissfully from a mountain of felt breads outside a cosy, snowy bakery."}}
+{"type":"turn.completed","usage":{"input_tokens":70576,"cached_input_tokens":57088,"cache_write_input_tokens":0,"output_tokens":1224,"reasoning_output_tokens":202}}

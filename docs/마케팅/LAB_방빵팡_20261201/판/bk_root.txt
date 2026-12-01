@@ -1,0 +1,16 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a needle-felt miniature diorama photographed with a macro lens, portrait 9:16, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults learning Korean).
+
+PLACE: a tiny Korean neighbourhood bakery on a snowy winter morning, as a felt diorama, seen from the little side street outside. The bakery has one big open serving window facing the street; its wide pale-wood window ledge is the counter. Behind the window, warm wooden shelves hold felt breads: long baguettes, round golden loaves, soft milk-bread rolls and croissants (all MATTE felt and wool, no glossy crust, no realistic food). Above the bakery, on the second floor, a small guesthouse window with cream curtains. The street has soft clean snow on the ground and on the window frame, a plain cream-and-mint felt awning with no writing. Absolutely no readable signs, menus or price tags (blank plain boards only). No falling snowflakes in the air.
+LIGHT: bright soft winter-morning light, warm golden glow from inside the bakery window.
+Inside, on the wall beside the bread shelves, a small plain wooden key board with three big old-fashioned room keys hanging from wooden pegs, each key with a large blank pale-wood tag (no numbers, no writing) — the baker also runs the little guesthouse upstairs.
+THE BAKER: a felt Korean man in his fifties — a round friendly face, rosy cheeks, a small neat grey moustache, a tall white felt baker's hat, a white felt apron over a mustard-yellow knit sweater with rolled-up sleeves. He is a felt adult with felt hands. He stands inside, behind the serving window.
+LAYOUT: keep the TOP 22% of the image calm and plain (soft out-of-focus sky, awning or wall) — titles will be added there later.
+
+Attached images in order: (1) the mascot reference (body shape, wool, hem stitch and bead eyes only).
+
+SCENE:
+CLOSE portrait of THE BAKER alone, camera at his face height, straight in front of the serving window: he leans his forearms on the window ledge and smiles warmly at the viewer, eyes friendly and open. Behind him the warm bread shelves and the little key board. Snow on the window frame in the foreground edges. No other characters.
+
+Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, question marks, speech bubbles, emoji or watermarks anywhere (no writing on signs, tags, bags, boxes or clothes). No real brand, no logos. No confetti, no falling snow, no rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no sesame seeds, no perforated panels, no bubbles, no key rings). Keep open bead eyes plain glossy black with no whites.
