@@ -225,11 +225,12 @@ try{
   if(await root.locator('.st-more[aria-expanded="false"]').count())await root.locator('.st-more').click();
   await pickCard('바트');
   const batWork=await flat(root.locator('.st-board'));
-  // 바트는 체류도 지나 있어 카드 큰 글과 첫 할 일은 체류다. 근무 시간 할 일은 체류 바로 다음이다(설계 7-2).
+  // 바트는 체류도 지나 있어 카드 큰 글과 첫 할 일은 체류다(Fable F2). 근무 시간 할 일은 체류 바로 다음이다(설계 7-2).
   const todos=await root.locator('.st-todo li').allTextContents();
   check('바트 worked 24 hours last week on a 20-hour permit: tile 급함, the reading quotes both numbers, the work todo comes right after the stay one',
     await tileLevel(4)==='st-l-bad'&&(await tileText(4)).startsWith('시간제 취업 24시간 허가 20시간 · 지난주')
-    &&batWork.includes('시간제 취업 지난주 24시간 일했다고 적었어요. 허가는 주당 20시간이에요.')&&todos[0].startsWith('체류 기간이 지났어요')&&todos[1].startsWith('지난주 근무 시간을 학생과 함께 확인'),{tile:await tileText(4),todos});
+    &&batWork.includes('시간제 취업 지난주 24시간 일했다고 적었어요. 허가는 주당 20시간이에요.')&&todos[0].startsWith('체류 기간이 지났어요')&&todos[1].startsWith('지난주 근무 시간을 학생과 함께 확인')
+    &&(await root.locator('.st-rail .st-hc[aria-pressed="true"] .st-hc-title').textContent())==='체류 2일 지남',{tile:await tileText(4),todos,title:await root.locator('.st-rail .st-hc[aria-pressed="true"] .st-hc-title').textContent()});
   const leadTitles=await page.evaluate(()=>[stLeadTitle({key:'work',level:'bad',hours:20,counted:24}),stLeadTitle({key:'work',level:'bad',hours:0,counted:6}),stLeadTitle({key:'work',level:'warn',hours:null,total:14})]);
   check('work card titles: 「근무 24시간 · 허가 20」, 「허가 없이 6시간」, 「근무 14시간 · 허가 기록 전」',JSON.stringify(leadTitles)===JSON.stringify(['근무 24시간 · 허가 20','허가 없이 6시간','근무 14시간 · 허가 기록 전']),leadTitles);
   // 카본 ws-care-work-20261201 A1~A3: 제한 없는 허가의 방학 주, 허가 기록 전인데 이번 주에만 일함, 허가 없음에 「제한 없음」이 남은 경우.

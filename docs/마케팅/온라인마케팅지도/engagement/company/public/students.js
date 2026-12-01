@@ -7,7 +7,7 @@
 // 학생 카드는 시안 3 「한 장」대로 「챙길 차례」 목록 안에서 펼쳐진다. 목록을 다시 그릴 때 쓰던 칸 · 초점 · 고른 알약 자리를 지킨다.
 // view는 「밀착 관리」(care)와 「출결 · 만료」(records) 가운데 보는 판이다. tone · pick · railAll은 밀착 관리의 고른 알약 · 고른 학생 · 줄을 다 펼쳤는지다.
 const ST_FRESH=()=>({desktopOld:false,bridge:null,owner:null,canListen:false,unsubscribe:null,data:null,auth:null,loading:false,error:'',notice:'',branch:'all',stage:'',card:null,saving:false,away:false,others:false,focusNext:null,focusLater:null,
-  view:'care',tone:'',pick:null,railAll:false,permitSaving:false,permitNote:null});
+  view:'care',tone:'',pick:null,railAll:false,permitSaving:false,permitNote:null,permitDraft:null,permitOld:false});
 const students={...ST_FRESH(),epoch:0};
 // 중앙 lib/synk-classroom-students.js의 STAGES · VISAS와 같은 값이다. 이름은 화면 글이다(맹검 「설명 없는 PATH」 지적으로 「유학 수속」).
 const ST_STAGES=[['academy','어학원 재원','반에서 TOPIK · 회화 · 영어 수업'],['path','유학 수속','PATH로 서류 점검 · 번역 초안 · 면접 연습'],['arrived','입국 · 정착','주거 계약 · 정착 멘토'],['enrolled','한국 재학','출석 · 체류 · TOPIK 유지']];
@@ -258,7 +258,9 @@ function stSignals(l,alert,rules,week,workWeek){
 }
 // 카드 맨 위의 큰 글: 가장 급한 신호 하나. 같은 급이면 날짜 없는 출석을 먼저, 그다음 끝나는 날이 가까운 차례다.
 function stLead(tiles){
-  const lit=tiles.filter(x=>x.level==='bad'||x.level==='warn').sort((a,b)=>ST_LEVEL[a.level]-ST_LEVEL[b.level]||(a.daysLeft??-1e6)-(b.daysLeft??-1e6));
+  // 근무 시간은 날짜가 없지만 지난 체류 · 성적(남은 날 0 아래) 뒤, 앞으로 올 만료 앞에 둔다(Fable F2: 체류가 지난 학생이 근무 건으로 읽히던 자리).
+  const order=x=>x.daysLeft??(x.key==='work'?0:-1e6);
+  const lit=tiles.filter(x=>x.level==='bad'||x.level==='warn').sort((a,b)=>ST_LEVEL[a.level]-ST_LEVEL[b.level]||order(a)-order(b));
   return lit[0]||null;
 }
 function stLeadTitle(x){
@@ -352,7 +354,8 @@ function studentsCareModel(learners,alerts,s,week,workWeek){
   const arrived=people.filter(p=>p.stage==='arrived'||p.stage==='enrolled'),steady=arrived.filter(p=>p.tone==='ok').length;
   const share=tone=>arrived.length?Math.round(arrived.filter(p=>p.tone===tone).length*100/arrived.length):0;
   const board=pick?{...(({stay,...rest})=>rest)(pick),reading:stReading(pick.tiles,pick),todo:stTodo(pick.tiles,pick),
-    permitNote:students.permitNote?.key===key(pick)?students.permitNote:null,permitSaving:students.permitSaving,
+    permitNote:students.permitNote?.key===key(pick)?students.permitNote:null,permitSaving:students.permitSaving,permitOld:students.permitOld,
+    permitDraft:students.permitDraft?.key===key(pick)?students.permitDraft:null,
     meta:[pick.stageLabel,pick.enteredOn?`${pick.enteredOn.slice(0,4)}년 ${Number(pick.enteredOn.slice(5,7))}월 입국${stDays(pick.enteredOn,basis)<0?' 예정':''}`:'',pick.mentorName?`담당 멘토 ${pick.mentorName}`:(pick.stage==='arrived'||pick.stage==='enrolled')?'담당 멘토 정하지 않음':'',pick.className].filter(Boolean)}:null;
   const watching=count('bad')+count('warn');
   return {count:people.length,watching,watchingWords:stPeople(watching),tones,rows,more:shown.length-visible.length,open,canFold:open&&shown.length>ST_RAIL,shownCount:shown.length,
@@ -496,16 +499,23 @@ async function studentsSavePermit(form){
   if(!form.reportValidity())return;
   const {c,l}=found,key=c.id+':'+l.id,raw=String(form.elements.weeklyHours?.value??'').trim(),w=l.work||{};
   const body={learnerId:l.id,weeklyHours:raw===''?null:Number(raw),offtimeFree:Boolean(form.elements.offtimeFree?.checked),revision:w.permit?.revision||0,sharingRevision:w.sharingRevision};
+  // 다시 그리는 동안과 실패한 뒤에도 적던 값을 지킨다. 저장되거나 409로 새 값을 읽으면 놓는다(Fable F3).
+  students.permitDraft={key,hours:raw,free:body.offtimeFree};
   students.permitSaving=true;students.permitNote={key,text:'',error:false};studentsPaint();
   try{
     await studentsRequest('workPermit',{classId:c.id,body});
-    students.permitNote={key,text:raw===''?'허가 시간을 비웠어요.':'허가 시간을 저장했어요.',error:false};
+    students.permitDraft=null;students.permitNote={key,text:raw===''?'허가 시간을 비웠어요.':'허가 시간을 저장했어요.',error:false};
     if(!await studentsLoad({quiet:true}))students.permitNote.text+=' 새 값을 아직 다시 읽지 못했어요. 잠시 뒤 「새로 고침」을 눌러 주세요.';
   }catch(error){
-    if(error.status===409){students.permitNote={key,text:`${error.message} 새 값을 다시 불러왔어요. 확인한 뒤 다시 저장해 주세요.`,error:true};await studentsLoad({quiet:true});}
-    else if(error.status===404){if(await studentsGoneCheck())students.permitNote={key,text:studentsErrorText(error),error:true};}
-    else students.permitNote={key,text:studentsErrorText(error),error:true};
+    if(error.status===409){students.permitDraft=null;students.permitNote={key,text:`${error.message} 새 값을 다시 불러왔어요. 확인한 뒤 다시 저장해 주세요.`,error:true};await studentsLoad({quiet:true});}
+    else if(error.status===404){if(await studentsGoneCheck())students.permitNote={key,text:studentsPermitErrorText(error),error:true};}
+    else students.permitNote={key,text:studentsPermitErrorText(error),error:true};
   }finally{students.permitSaving=false;studentsPaint();}
+}
+// 허가 저장을 모르는 옛 PC 앱은 INVALID_REQUEST로 거절한다. 재학 기록 저장은 되는 판이라 그 단추는 그대로 두고 허가 칸만 막는다(Fable F1).
+function studentsPermitErrorText(error){
+  if(window.synkDesktop?.teacher&&error?.code==='INVALID_REQUEST'){students.permitOld=true;return '이 PC 앱은 아직 허가 시간 저장을 몰라요. PC 앱을 새 판으로 업데이트하거나 브라우저의 워크스페이스에서 저장해 주세요.';}
+  return error?.message||'저장하지 못했어요. 잠시 뒤 다시 해 주세요.';
 }
 // 저장 · 지점 요청의 404는 둘이다. 쓰는 사이 중앙 스위치가 꺼진 RECORDS_UNAVAILABLE과, 그사이 지워진 기록(STAY_NOT_FOUND)이다.
 // 회사 중계는 이 길의 코드를 넘기지 않으므로 다시 읽어 가른다. 학생 기록이 닫혔으면 오류를 남기지 않고 카드를 닫아

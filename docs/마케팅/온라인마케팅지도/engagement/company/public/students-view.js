@@ -107,12 +107,13 @@ const StudentsView=(()=>{
   }
   // 판 안의 시간제 취업 허가 칸(설계 7-1). 비우면 「허가 시간 기록 전」, 0은 「허가 없음」이다.
   function permitForm(b){
-    const p=b.permit,n=b.permitNote;
+    // 저장 중이거나 실패한 뒤에는 적던 값(permitDraft)을 그대로 보인다(Fable F3).
+    const p=b.permit,n=b.permitNote,d=b.permitDraft,hours=d?d.hours:p.hours===null?'':String(p.hours),free=d?d.free:p.offtimeFree;
     return `<form class="st-permit" data-st-permit data-class="${esc(b.classId)}" data-learner="${esc(b.learnerId)}" aria-labelledby="st-permit-t"><h3 class="st-board-h" id="st-permit-t">시간제 취업 허가</h3>`
-      +`<div class="st-permit-row"><label class="st-f st-permit-h">주당 허가 시간<input type="number" name="weeklyHours" min="0" max="40" step="1" inputmode="numeric" value="${p.hours===null?'':esc(String(p.hours))}" data-st-focus="permit-hours"></label>`
-      +`<label class="st-permit-free"><input type="checkbox" name="offtimeFree"${p.offtimeFree?' checked':''} data-st-focus="permit-free">주말 · 공휴일 · 방학은 시간 제한 없음</label></div>`
+      +`<div class="st-permit-row"><label class="st-f st-permit-h">주당 허가 시간<input type="number" name="weeklyHours" min="0" max="40" step="1" inputmode="numeric" value="${esc(hours)}" data-st-focus="permit-hours"></label>`
+      +`<label class="st-permit-free"><input type="checkbox" name="offtimeFree"${free?' checked':''} data-st-focus="permit-free">주말 · 공휴일 · 방학은 시간 제한 없음</label></div>`
       +`<p class="st-permit-s">허가대로 적어 주세요. 비우면 기록 전, 0은 허가 없음이에요.</p>`
-      +`<button type="submit" class="st-secondary" data-st-focus="permit-save"${b.permitSaving?' disabled':''}>${b.permitSaving?'저장하는 중':'허가 시간 저장'}</button>`
+      +`<button type="submit" class="st-secondary" data-st-focus="permit-save"${b.permitSaving||b.permitOld?' disabled':''}>${b.permitSaving?'저장하는 중':'허가 시간 저장'}</button>`
       +(n?.text?`<p class="st-permit-note${n.error?' st-permit-err':''}" role="status">${esc(n.text)}</p>`:'')+`</form>`;
   }
   function careInner(c,r){
