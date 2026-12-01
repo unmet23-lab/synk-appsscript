@@ -439,6 +439,8 @@ test('컨셉 주전 사전 — 아홉 컨셉과 일일 갈래가 다 있고, 영
   assert.deepEqual(사전.컨셉.비주얼.편집참여, ['gemini', 'gpt']);
   assert.deepEqual(사전.컨셉.스펙터클.편집참여, ['gemini', 'gpt']);
   assert.match(사전.컨셉.비주얼.교차검수, /제미나이 · GPT는 독립 눈에서 제외/);
+  assert.match(사전.공통원칙.한창완결, /사용자 창 이동 0회/);
+  assert.equal(사전.공통원칙.바통터치, undefined, '창 이동을 부르는 수동 바통터치 항목은 두지 않는다');
   for (const g of ['LAB', '그래픽', '컷표영상']) assert.ok(사전.일일갈래?.[g], `일일갈래.${g}`);
 
   const { 읽기, 편쓰기, 팩, 팩쓰기, 공용, 옛본 } = 팩시험(t);
@@ -457,6 +459,7 @@ test('컨셉 주전 사전 — 아홉 컨셉과 일일 갈래가 다 있고, 영
   assert.equal(후.팩.주전.방식, '2단 분업');
   assert.match(기준글(후), /3사 주전 배치 {2}\[2단 분업\] 전반전: 클로드 Opus 5\.5/);
   assert.match(기준글(후), /타사 교차 검수 {2}GPT 6\.2 Sol Max.*\(제미나이 편집본은 카본 웹 맹검 생략\)/);
+  assert.match(기준글(후), /한 창 완결 {2}유호님은 처음 여신 한 창.*사용자 창 이동 0회/);
 
   // 정본 스킬 원문이 바뀌면 기준판은 정상적으로 바뀐다(CA7: 상수 해시 대신 전후 비교로 회귀와 정당한 변경을 구분)
   const 스킬경로 = path.join(공용, '.claude', 'skills', 'synk-video', 'SKILL.md');
