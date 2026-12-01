@@ -97,19 +97,23 @@ function collectEvidence(input, source, customerEvidence) {
     }
   }
   const rows = records.filter(row => !copies.has(row));
-  // 은행 환불은 원청구와 주문번호를 확인한 뒤 중복 여부를 결정한다.
-  markPossibleDuplicates(source === 'statement' ? rows.filter(row => row.kind === 'charge') : rows, source);
+  // 명세의 중복은 청구의 영수증 또는 환불의 원주문을 확인한 뒤 판정한다.
+  if (source === 'receipt') markPossibleDuplicates(rows, source);
   return {rows, duplicates: copies.size};
 }
 
-function markPossibleDuplicates(rows, source, resolutions = new Map()) {
+function markPossibleDuplicates(rows, source, {refundMatches, verifiedCharges} = {}) {
   const context = row => JSON.stringify(source === 'statement' && row.kind === 'refund' ?
     [row.merchant, row.currency, row.kind] : [row.merchant, row.currency, row.kind, row.date, row.units]);
   for (const peers of groupBy(rows, context).values()) {
     for (const [index, row] of peers.entries()) {
       for (const other of peers.slice(index + 1)) {
+        if (verifiedCharges?.has(row) && verifiedCharges.has(other) && row.reference !== other.reference) {
+          // 발급 범위를 구별할 수 없는 같은 은행 거래 ID는 주문번호가 달라도 충돌로 남긴다.
+          if (!row.id || row.id !== other.id || bankNamespace(row, other) === 'different') continue;
+        }
         if (source === 'statement' && row.kind === 'refund') {
-          const first = resolutions.get(row), second = resolutions.get(other);
+          const first = refundMatches.get(row), second = refundMatches.get(other);
           if (first.byReference && second.byReference && first.owner && second.owner && first.owner !== second.owner) continue;
           const sharedOrder = first.matches.some(item => second.matches.includes(item));
           const sharedOrigin = sharedOrder || (row.reference && row.reference === other.reference) ||
@@ -162,13 +166,23 @@ function chargeCandidates(items, row) {
     (!row.reference || !item.references.size));
 }
 
-function chargeProposals(items, rows) {
+function chargeProposals(items, rows, checkStatementDuplicates = false) {
   const candidates = new Map();
   const possibleByRow = new Map();
   const unattached = [];
   for (const row of rows.filter(entry => entry.kind === 'charge')) {
-    const matches = chargeCandidates(items, row);
-    possibleByRow.set(row, matches);
+    possibleByRow.set(row, chargeCandidates(items, row));
+  }
+  if (checkStatementDuplicates) {
+    const verifiedCharges = new Set();
+    for (const [row, matches] of possibleByRow) {
+      if (!row.reference || row.uncertain || row.candidateOnly || matches.length !== 1) continue;
+      const [owner] = matches;
+      if (!owner.candidateOnly && owner.receipt?.reference === row.reference) verifiedCharges.add(row);
+    }
+    markPossibleDuplicates([...possibleByRow.keys()], 'statement', {verifiedCharges});
+  }
+  for (const [row, matches] of possibleByRow) {
     if (!matches.length && !row.uncertain) unattached.push(row);
     for (const item of matches) {
       if (!candidates.has(item)) candidates.set(item, []);
@@ -189,7 +203,7 @@ function purchaseIsVerified(item, row, customerEvidence) {
 }
 
 function attachCharges(items, rows, field, customerEvidence = false) {
-  const {candidates, possibleByRow, unattached} = chargeProposals(items, rows);
+  const {candidates, possibleByRow, unattached} = chargeProposals(items, rows, field === 'charge');
   for (const [item, matches] of candidates) {
     const row = uniqueCharge(matches);
     if (!row) {
@@ -318,7 +332,7 @@ function attachRefunds(items, evidence, purchasesAt, field) {
     candidates.set(row, refundCandidates(items, row, purchasesAt(row), field === 'refunds'));
   }
   if (field === 'refunds') {
-    markPossibleDuplicates([...candidates.keys()], 'statement', candidates);
+    markPossibleDuplicates([...candidates.keys()], 'statement', {refundMatches:candidates});
   }
   for (const [row, {matches, owner, byReference}] of candidates) {
     if (owner && !row.uncertain) {

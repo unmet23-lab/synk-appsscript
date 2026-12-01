@@ -38,6 +38,32 @@ test('a posted charge linked by order reference can confirm a real difference', 
   assert.equal(item.candidateChargeAmount,null);
 });
 
+test('separate same-price orders are confirmed only when both receipts corroborate their references', () => {
+  const day = '2026-08-01', base = {date:day, merchant:'합성 서점', currency:'KRW', kind:'charge', amount:1000};
+  const receipts = [{...base, reference:'A'}, {...base, reference:'B', amount:950}];
+  const bank = receipts.map(row => ({...row, amount:1000, file:'first'}));
+  const check = (charges, vendors = receipts) => reconcile([], charges, vendors, {customerEvidence:true});
+  for (const file of ['first','other']) {
+    const charges = [bank[0], {...bank[1],file}];
+    for (const order of [charges, charges.toReversed()]) {
+      const result = check(order);
+      assert.deepEqual(result.items.map(item => item.receiptDifference), [0,50]);
+      assert.equal(result.suspectedDuplicateStatements, 0);
+    }
+    const refund = {...charges[1], date:'2026-08-02', kind:'refund', amount:300};
+    assert.deepEqual(check([...charges,refund]).items.map(item => item.refundAmount), [null,300]);
+    for (const conflict of [
+      [charges[0], {...charges[1], reference:'A'}],
+      [charges[0], {...charges[1], reference:''}],
+      [charges[0], {...charges[1], reference:'NO-RECEIPT'}],
+      charges.map(row => ({...row, id:'conflicting-id'})),
+    ]) {
+      assert.ok(check(conflict).items.every(item => item.chargeAmount === null));
+    }
+    assert.ok(check(charges,[receipts[0],{...receipts[1],candidateOnly:true}]).items.every(item => item.chargeAmount === null));
+  }
+});
+
 test('a posted morning refund cannot be assigned to a purchase that evening', () => {
   const row = {date:'2026-08-01', merchant:'같은날 서점', currency:'KRW', amount:1000, kind:'charge'};
   const purchase = {...row, occurredAt:'2026-08-01T18:00:00.000', scope:'bank-card', file:'statement', sheet:'1'};
