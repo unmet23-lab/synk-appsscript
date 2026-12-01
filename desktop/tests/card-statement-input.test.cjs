@@ -43,7 +43,8 @@ test('영수증은 업체 증거로 읽고 보완 입력을 보존한다. 손상
 
 const bankHeader = ['거래일','이용카드','가맹점명','승인번호','금액','매입구분','거래통화','최초결제일자','해외이용금액','취소상태'];
 const iso = '2026-02-01T03:12:00';
-function bankBook({external=false,serial=false,otherSheet=false,date1904=false,badPart=false,bankCurrency='USD',midnight=false,formatId=22,customFormat=null,cellSerial=null,extraStyles=''}={}) {
+function bankBook({external=false,serial=false,otherSheet=false,date1904=false,badPart=false,bankCurrency='USD',midnight=false,formatId=22,customFormat=null,cellSerial=null,extraStyles='',
+  statementHeader=bankHeader,extraRows=[],otherRows=[['별도 확인표']]}={}) {
   function row(n, cells) {
     return '<row r="'+n+'">'+cells.map((value,i) => {
       if (value === null) return '';
@@ -57,18 +58,19 @@ function bankBook({external=false,serial=false,otherSheet=false,date1904=false,b
   const dateCell = serial ? {attr:'s="1"',xml:'<v>'+(cellSerial ?? serialDay)+'</v>'} : '2026.02.01 03:12';
   const shared = {attr:'t="s"',xml:'<v>0</v>'};
   const worksheet = '<worksheet><sheetData>'+[
-    row(1,bankHeader),row(2,[dateCell,'본인테스트',shared,'000A',10000,'결제확정',bankCurrency,null,7,null]),
+    row(1,statementHeader),row(2,[dateCell,'본인테스트',shared,'000A',10000,'결제확정',bankCurrency,null,7,null]),
     row(3,['2026.02.05','본인테스트',shared,'000A',-5000,'취소매입',null,'2026.02.01',null,'취소']),
     row(4,['2026.02.05','본인테스트',shared,'000B',-5000,'승인취소',null,'2026.02.01',null,'취소']),
     row(5,['2026.02.01','본인테스트',shared,'000F',{xml:'<f>1+2</f><v>3</v>'},'결제확정']),
     row(6,[null,null,'총 4건',null,5000]),
+    ...extraRows.map((cells,i) => row(7+i,cells)),
   ].join('')+'</sheetData></worksheet>';
   const wb = '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr date1904="'+Number(date1904)+'"/><sheets><sheet name="신한" r:id="b"/>'+
     (otherSheet ? '<sheet name="기타" r:id="u"/>' : '')+'</sheets></workbook>';
   const rels = '<Relationships><Relationship Id="b" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"'+
     (external ? ' TargetMode="External"' : '')+'/><Relationship Id="u" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>';
   const parts = {'xl/workbook.xml':wb,'xl/_rels/workbook.xml.rels':rels,'xl/worksheets/sheet1.xml':badPart ? worksheet.slice(0,-15) : worksheet,
-    'xl/worksheets/sheet2.xml':'<worksheet><sheetData>'+row(1,['별도 확인표'])+'</sheetData></worksheet>',
+    'xl/worksheets/sheet2.xml':'<worksheet><sheetData>'+otherRows.map((cells,i) => row(i+1,cells)).join('')+'</sheetData></worksheet>',
     'xl/sharedStrings.xml':'<sst><si><r><t>합성</t></r><r><t>가맹점</t></r></si></sst>',
     'xl/styles.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<!-- synthetic workbook styles -->\n'+
       '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+ (customFormat ? '<numFmts>'+ [customFormat].flat().map(code=>'<numFmt numFmtId="'+formatId+'" formatCode="'+escape(code).replace(/"/g,'&quot;')+'"/>').join('')+'</numFmts>' : '') + extraStyles +
@@ -76,6 +78,24 @@ function bankBook({external=false,serial=false,otherSheet=false,date1904=false,b
   return newZip(Object.entries(parts).map(([name,data]) => [name,Buffer.from(data)]));
 }
 const parseBank = options => parseCardFile({name:'sample.xlsx',bytes:bankBook(options),role:'statement'});
+
+test('신한 명세는 필수 열 이름의 바깥 공백과 줄바꿈을 제거한 뒤 머리줄을 찾는다', () => {
+  const statementHeader = bankHeader.map(key => key === '승인번호' ? ' 승인번호\n' : key);
+  const result = parseBank({statementHeader});
+  assert.deepEqual(result.rows.map(row => row.amount), [10000,5000]);
+  assert.equal(result.invalid, 1);
+  assert.throws(() => parseBank({statementHeader:[...statementHeader,'승인번호']}), {code:'CARD_FORMAT'});
+});
+
+test('명세와 머리줄 없는 시트에서 수식·오류뿐인 행은 각각 한 번 제외하고 빈 행은 세지 않는다', () => {
+  const formula = {xml:'<f>1+2</f><v>3</v>'};
+  const cellError = {attr:'t="e"',xml:'<v>#VALUE!</v>'};
+  const rows = [[null,formula,cellError], [cellError], ['   '], []];
+  const result = parseBank({extraRows:rows,otherSheet:true,otherRows:rows});
+  assert.equal(result.invalid, 5);
+  assert.equal(result.pending, 1);
+  assert.deepEqual(result.rows.map(row => row.amount), [10000,5000]);
+});
 
 test('신한 원화 매입과 승인 취소·수식을 구분하고 빈 칸과 시각을 보존한다', () => {
   const a = parseBank({serial:true});

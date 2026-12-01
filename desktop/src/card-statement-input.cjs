@@ -13,6 +13,8 @@ const BANK_HEADER = ['거래일','이용카드','가맹점명','승인번호','�
 const fail = (code = 'CARD_FORMAT') => Object.assign(new Error(code), {code});
 const digest = value => createHash('sha256').update(value).digest('hex');
 const clean = value => String(value ?? '').trim();
+// In a workbook, null marks an unreadable cell. An empty cell has no value.
+const hasContent = cells => cells.some(value => value === null || clean(value) !== '');
 
 function csvTable(buffer) {
   let text;
@@ -132,9 +134,12 @@ function parseCardFile({name, bytes, role} = {}) {
     let found = false;
     for (const [sheet,table] of sheets.entries()) {
       const needed = bank ? BANK_HEADER : CSV_HEADER;
-      const headerIndex = bank ? table.slice(0,30).findIndex(line => needed.every(key => line.includes(key))) : 0;
+      const headerIndex = bank ? table.slice(0,30).findIndex(line => {
+        const names = line.map(clean);
+        return needed.every(key => names.includes(key));
+      }) : 0;
       if (headerIndex < 0) {
-        counts.invalid += table.filter(line => line.some(v => clean(v))).length;
+        counts.invalid += table.filter(hasContent).length;
         continue;
       }
       const header = Array.from(table[headerIndex] || [], clean);
@@ -144,7 +149,7 @@ function parseCardFile({name, bytes, role} = {}) {
         header.includes('연결근거') || header.includes('영수증번호'))) throw fail();
       found = true;
       for (const values of table.slice(headerIndex+1)) {
-        if (!values.some(v => clean(v))) continue;
+        if (!hasContent(values)) continue;
         if (!bank && values.length !== header.length) { counts.invalid++; continue; }
         const row = Object.fromEntries(header.map((key,i) => [key, values[i] ?? '']));
         if (bank && !clean(row['거래일']) && !clean(row['매입구분']) &&
