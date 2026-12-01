@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "b1",
+ "text": "방이요? 여기요~",
+ "dur": 1.857,
+ "words": [
+  {
+   "text": "방이요?",
+   "start": 0.06,
+   "end": 0.465
+  },
+  {
+   "text": "여기요~",
+   "start": 0.93,
+   "end": 1.857
+  }
+ ],
+ "source": {
+  "key": "4b5cbafba0a42f4f44aeb9cbcea5cab9",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5502,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "빵집 위층 민박도 함께 하는 친절한 사장님이, 손님이 방을 달라고 하자 웃으며 방 열쇠를 건넨다.",
+   "next": "편히 쉬세요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 168
+ }
+}

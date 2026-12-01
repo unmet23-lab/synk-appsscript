@@ -1,0 +1,128 @@
+{
+  "_예산": 140,
+  "_배우는말": [
+    {
+      "말": "빵 주세요",
+      "한글": "빵 주세요!",
+      "읽기": "ppang ju-se-yo",
+      "뜻": "Bread, please!",
+      "초": 3.8,
+      "칸": [
+        "s7",
+        "s7b"
+      ],
+      "음성": [
+        "m3",
+        "f2"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "lifts its dome toward the warm bread shelves"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "offers the big golden room key across the ledge"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3v3",
+    "key": "gazes down at the key, frozen"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "the red balloon bursts with a pop and vanishes"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "lies flattened like a soft pancake"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "lifts the single white tissue in front of Mongle"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "tissue does not move even a little"
+  },
+  "s7b": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7b",
+    "key": "grins and nods once with pride as he repeats the word"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s8v2",
+    "key": "rolls softly down onto the step and heaps up around Mongle"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "its eyes melt into blissful arcs and its blush grows pinker"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "sets the golden room key down beside the sleepy Mongle"
+  },
+  "s11": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s11",
+    "key": "its dome gently rising and falling with each sleepy breath"
+  }
+}

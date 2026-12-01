@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "b2",
+ "text": "아이고!",
+ "dur": 1.298,
+ "words": [
+  {
+   "text": "아이고!",
+   "start": 0.08,
+   "end": 1.238
+  }
+ ],
+ "source": {
+  "key": "2d0a8de91c051bc49c2dfce220eab5fc",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5504,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "손님의 센 입김에 옆에 묶어 둔 풍선이 펑 터지자, 빵집 사장님이 깜짝 놀라 뒤로 물러나며 외친다.",
+   "next": "깜짝이야!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 221
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "방 주세요!",
+ "dur": 0.885,
+ "words": [
+  {
+   "text": "방",
+   "start": 0.02,
+   "end": 0.222
+  },
+  {
+   "text": "주세요!",
+   "start": 0.283,
+   "end": 0.885
+  }
+ ],
+ "source": {
+  "key": "b26f12effd8f2f117197a43138fb2527",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5531,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "눈 오는 아침 동네 빵집 창가에서, 배고픈 작은 손님이 진열된 빵을 올려다보며 조금 긴장했지만 밝고 또박또박 주문한다.",
+   "next": "저거요!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 513
+ }
+}

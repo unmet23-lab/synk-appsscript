@@ -1,0 +1,107 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 5531,
+  "lufs": -16
+ },
+ "made": "2026-12-01T08:54:07.144Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "방 주세요!",
+   "dur": 0.885,
+   "syllablesPerSec": 4.52,
+   "src": "m1.wav",
+   "key": "b26f12effd8f2f117197a43138fb2527",
+   "words": 2
+  },
+  {
+   "id": "b1",
+   "text": "방이요? 여기요~",
+   "dur": 1.857,
+   "syllablesPerSec": 3.23,
+   "src": "b1.wav",
+   "key": "4b5cbafba0a42f4f44aeb9cbcea5cab9",
+   "words": 2
+  },
+  {
+   "id": "m2",
+   "text": "팡! 주세요!",
+   "dur": 1.07,
+   "syllablesPerSec": 3.74,
+   "src": "m2.wav",
+   "key": "f86615bcf35ca096cca1592b593e0f93",
+   "words": 2
+  },
+  {
+   "id": "b2",
+   "text": "아이고!",
+   "dur": 1.298,
+   "syllablesPerSec": 2.31,
+   "src": "b2.wav",
+   "key": "2d0a8de91c051bc49c2dfce220eab5fc",
+   "words": 1
+  },
+  {
+   "id": "m3",
+   "text": "빵 주세요!",
+   "dur": 1.239,
+   "syllablesPerSec": 3.23,
+   "src": "m3.wav",
+   "key": "945e5a39b41222985c9768882b510b3a",
+   "words": 2
+  },
+  {
+   "id": "b3",
+   "text": "빵이요? 여기요~!",
+   "dur": 1.534,
+   "syllablesPerSec": 3.91,
+   "src": "b3.wav",
+   "key": "96b87d0f17e41952fbfd48a8a488b429",
+   "words": 2
+  },
+  {
+   "id": "m4",
+   "text": "방 주세요…",
+   "dur": 1.067,
+   "syllablesPerSec": 3.75,
+   "src": "m4.wav",
+   "key": "828f1202d07a91c7701ba7a0cfb59ac4",
+   "words": 2
+  },
+  {
+   "id": "m5",
+   "text": "빵…",
+   "dur": 0.484,
+   "syllablesPerSec": 2.07,
+   "src": "m5.wav",
+   "key": "7a3eae44aa233794647bc0e8fee62a31",
+   "words": 1
+  },
+  {
+   "id": "f1",
+   "text": "빵! 바람 없이!",
+   "dur": 1.563,
+   "src": "f1.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
+   "id": "f2",
+   "text": "빵 주세요~",
+   "dur": 1.403,
+   "src": "f2.wav",
+   "voice": "ElevenLabs v4 Taehyung · atempo 0.75"
+  }
+ ]
+}

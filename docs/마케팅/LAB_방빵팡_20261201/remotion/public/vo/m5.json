@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5",
+ "text": "빵…",
+ "dur": 0.484,
+ "words": [
+  {
+   "text": "빵…",
+   "start": 0.02,
+   "end": 0.143
+  }
+ ],
+ "source": {
+  "key": "7a3eae44aa233794647bc0e8fee62a31",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5508,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "빵 더미 위에서 곤히 잠든 작은 손님이 꿈속에서 빵을 먹으며 행복하게 작게 잠꼬대한다.",
+   "next": "냠냠…"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 432
+ }
+}
