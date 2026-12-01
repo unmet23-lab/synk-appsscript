@@ -175,6 +175,12 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 12-01 덧붙임(Claude, 빈 명령줄): 같은 시험을 두 번째 돌리자 잠금을 지우지 못했다. `Win32_Process`에서 명령줄이 빈 git.exe가 점검 순간마다 두세 개 보였기 때문이다. 여러 세션이 git을 자주 띄워, 막 뜨거나 끝나는 git은 명령줄이 잠깐 비어 보인다. 빈 명령줄을 모두 「모름」으로 치면 잠금을 거의 못 치운다. 그래서 빈 것이 있으면 2초 뒤 다시 묻고(모두 네 번), 내내 빈 채로 남은 같은 pid만 「모름」으로 친다. 한 번이라도 읽힌 명령줄은 그 pid의 명령으로 기억한다. 실기 시험은 진짜 조회에서 시험이 띄운 pid만 지킴이에 넘긴다. 그래서 다른 세션의 git이 시험 결과를 바꾸지 못한다. 다시 확인은 실기 시험의 3번이 「시험 git이 A 잠금을 쥠 · 지킴이가 그 git을 정리로 셈 · GIT_CLEANUP_RUNNING」을 함께 내는지다.
 - 다시 확인: `git count-objects -v`의 count가 수천 개를 넘어 며칠 동안 줄지 않으면 `python -X utf8 공간지킴이.py 상태`의 「git 유지 잠금」 줄을 본다. 잠금이 12시간 넘게 남아 있으면 원본창고 `상태/공간지킴이/latest.json`의 `gitMaintenanceLock`에 둔 까닭이 있다. 설정은 `git config --get-regexp "^maintenance\."`로 본다.
 
+### 임시 워크트리에서 stash를 되돌리다 충돌한 채 `바로올리기 --저장소`를 부르면 충돌 표시가 그대로 올라간다 (2026-12-01 Claude)
+- 증상: 결정 · 트랙 한 줄씩을 올리려고 임시 워크트리에서 `git stash && git reset --hard origin/master && git stash pop`으로 최신판 위에 얹었다. `결정.md`가 `UU`(충돌)였는데 같은 명령 줄에서 바로올리기를 이어 불러 `0020914841`에 `<<<<<<< Updated upstream` · `=======` · `>>>>>>> Stashed changes` 세 줄이 올라갔다.
+- 원인: 바로올리기는 작업본 파일의 바이트를 올린다. 충돌 표시나 `git status`의 `UU`를 보지 않는다. 결정 표는 맨 위 같은 자리에 여러 세션이 줄을 더해 stash pop이 자주 겹친다.
+- 고침: origin 최신판으로 새 워크트리를 만들어 표시 세 줄만 지우고(세 결정 행은 그대로) 다시 올렸다. 결정 · 트랙에 줄을 더할 때는 stash로 옮기지 말고, 올리기 직전에 origin 최신판으로 새 워크트리를 만들어 `tools/결정.js --추가`와 줄 고침을 거기서 다시 한다. 꼭 stash를 쓰면 `git status --short`에 `UU`가 없고 `git grep -n '^<<<<<<< ' -- docs/_ops`가 비었는지 본 뒤에만 부른다.
+- 다시 확인: `git show origin/master:docs/_ops/결정.md | grep -c '^<<<<<<<\|^>>>>>>>'`가 0이다. 이 워크트리의 stash 한 칸(`WIP on claude/ai-manual-pre-1201`)은 내용이 이미 origin에 있어 지워도 되지만 자동 판정기가 지우기를 막아 남겨 두었다.
+
 ## 줄끝(CRLF·LF)
 
 ### 작업본이 CRLF인 문서로 「HEAD 판 + 내 줄」을 만들면 제목 비교가 전부 어긋난다
