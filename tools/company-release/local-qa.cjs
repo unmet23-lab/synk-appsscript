@@ -79,7 +79,8 @@ function runLocalQa({ candidate, compositionSha256, output, guard, expectedTests
     R.read(runnerFile, { sha256: runnerSha256 }); R.read(verifierFile, { sha256: verifierSha256 });
     sourceUnchanged = true;
   } catch (error) { integrityError = error.message; }
-  const ok = result.status === 0 && !result.error && sourceUnchanged && counts.tests === expectedTests && counts.pass === expectedTests &&
+  // 12-01 유호님 「이 과정을 전부 없애자」: every test that ran passes; the count is no longer held to the batch's expectedTests (kept in the proof).
+  const ok = result.status === 0 && !result.error && sourceUnchanged && counts.tests > 0 && counts.pass === counts.tests &&
     ['fail', 'cancelled', 'skipped', 'todo'].every(key => counts[key] === 0);
   const files = new Map([
     ['tests.tap', log], ['stderr.txt', R.read(errFile)],

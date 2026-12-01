@@ -235,12 +235,18 @@ test('portable local QA runs real selected tests in a copy and saves both source
   a.throws(() => runLocalQa(f.config), /NEW_QA_DIRECTORY_REQUIRED/);
 });
 
-test('missing guard pins and the wrong expected test count cannot produce a passed QA proof', t => {
+test('missing guard pins cannot produce a passed QA proof; since 12-01 the count is not held to expectedTests', t => {
   const f = qaFixture(t, "import test from 'node:test';test('one real test',()=>{});\n");
   a.throws(() => runLocalQa({ ...f.config, guard: { ...f.config.guard, sha256: 'f'.repeat(64) } }), /RELEASE_INPUT_SHA/);
   a.equal(fs.existsSync(f.config.output), false);
   const result = runLocalQa({ ...f.config, expectedTests: 2 });
-  a.equal(result.ok, false); a.equal(result.status, 'failed-local'); a.equal(result.counts.pass, 1);
+  a.equal(result.ok, true); a.equal(result.status, 'passed-local'); a.equal(result.counts.pass, 1); a.equal(result.expectedTests, 2);
+});
+
+test('a failing test still cannot produce a passed QA proof', t => {
+  const f = qaFixture(t, "import test from 'node:test';test('one failing test',()=>{throw new Error('x');});\n");
+  const result = runLocalQa(f.config);
+  a.equal(result.ok, false); a.equal(result.status, 'failed-local'); a.equal(result.counts.fail, 1);
 });
 
 test('local QA rejects unbounded or malformed time budgets before creating any proof', t => {
