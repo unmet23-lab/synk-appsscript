@@ -18,7 +18,7 @@ export type LocPack = {
   means: string[]; // 말풍선 뜻 줄 여덟(data.ts CELLS의 b 차례 — 큰절 세 칸 · 「후우~!」 두 칸은 한 줄)
   meanSizes: number[];
   tags: string[]; // 말풍선 아래 「→ …」 꼬리 줄 여덟(빈 글이면 그 말풍선엔 없음)
-  endCard: string; // 끝 카드(선택) — 13.0초부터 상황 줄 자리
+  endCard: string; // 끝 카드(선택) — 12.5초부터 상황 줄 자리(이 칸이나 ask가 차면 편이 0.8초 길다 — data.ts END_HOLD)
   endSize: number;
   ask: string; // 끝 질문(선택) — 끝 카드 아래 줄
   askSize: number;

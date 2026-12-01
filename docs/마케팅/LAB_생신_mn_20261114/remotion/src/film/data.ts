@@ -50,8 +50,11 @@ export const CELLS: Cell[] = [
   { at: 11.45, img: 'g10.jpg', b: 7, vo: '', voAt: 11.45, ko: '케이크도\n내 거!', koSize: 62, zero: true, cont: true },
   { at: 12.2, img: 'g11.jpg', b: 7, vo: '', voAt: 12.2, ko: '케이크도\n내 거!', koSize: 62, zero: true, cont: true },
 ];
-// 끝 카드 · 끝 질문(판본 endCard · ask, 선택)이 떠오르는 초 — 마지막 칸(12.5초) 말이 시작된 뒤
-export const END_AT = 11.7;
+// 끝 카드 · 끝 질문(판본 endCard · ask, 선택)이 떠오르는 초.
+// 12-01 15시 회차(원본 고칠 것 — 판본 TW · BR · CN · TH · NP 뜻 검사에서 「끝 카드가 케이크 뛰어들기와 겹쳐 뜸」, 교훈 P12): 11.7초는 뛰어드는 칸(g10, 11.45~12.2초) 한가운데였다.
+// 크림 얼굴 칸(g11, 12.2초)과 꿀꺽 소리(12.35초)가 지난 12.5초에 띄운다. 끝 카드가 있는 판본만 END_HOLD만큼 길어져 보이는 시간 2.2초는 그대로다(몽골 원본 MN은 끝 카드가 없어 13.9초 그대로).
+export const END_AT = 12.5;
+export const END_HOLD = 0.8;
 // 핵심 장면 카메라(v2: 장면 심사 v1 「두 인형을 크게」) — 「근데…」부터 끝까지 천천히 다가가고(1 → 1.14), 「후우~!」 동안 바람에 살짝 흔들린다
 export const CAM = { from: 7.4, to: 13.9, zoom: 0.14, shakeFrom: 9.4, shakeTo: 10.0 };
 // 효과음(초 · 파일 · 크기) — 바람 · 촛불 꺼짐 · 큰절 · 단계 오름

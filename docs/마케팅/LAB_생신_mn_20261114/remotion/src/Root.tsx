@@ -1,7 +1,7 @@
 import './lib/fonts';
 import React from 'react';
 import { Composition } from 'remotion';
-import { Film, FPS, TOTAL_FRAMES } from './film/Film';
+import { Film, filmFrames, FPS, TOTAL_FRAMES } from './film/Film';
 import { FilmGreet, greetFrames } from './film/Greeting';
 import { 판본들 } from './film/판본';
 
@@ -13,9 +13,9 @@ export const RemotionRoot: React.FC = () => (
   <>
     {판본들.map(({ key, pack }) =>
       pack.hello ? (
-        <Composition key={key} id={`saengsin-${key}`} component={FilmGreet} defaultProps={{ L: pack, k: key }} durationInFrames={TOTAL_FRAMES + greetFrames(pack)} fps={FPS} width={1080} height={1920} />
+        <Composition key={key} id={`saengsin-${key}`} component={FilmGreet} defaultProps={{ L: pack, k: key }} durationInFrames={filmFrames(pack) + greetFrames(pack)} fps={FPS} width={1080} height={1920} />
       ) : (
-        <Composition key={key} id={`saengsin-${key}`} component={Film} defaultProps={{ L: pack }} durationInFrames={TOTAL_FRAMES} fps={FPS} width={1080} height={1920} />
+        <Composition key={key} id={`saengsin-${key}`} component={Film} defaultProps={{ L: pack }} durationInFrames={filmFrames(pack)} fps={FPS} width={1080} height={1920} />
       ),
     )}
     {/* 장면 심사용 — 핵심 장면을 글 없이(제작 절차 「한 장면 먼저」) — 렌더할 때 --frames로 자른다 */}

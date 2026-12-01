@@ -5,13 +5,17 @@
 import React from 'react';
 import { AbsoluteFill, Audio, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { EN, KO } from '../lib/fonts';
-import { CAM, CELLS, END_AT, FPS, SFX, TOTAL } from './data';
+import { CAM, CELLS, END_AT, END_HOLD, FPS, SFX, TOTAL } from './data';
 import { LocPack } from './판본';
 
 const fr = (sec: number) => Math.round(sec * FPS);
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 const MASTER = 0.8; // Remotion은 소리를 16비트로 더해 넘치면 자른다 — 모든 볼륨에 같은 값을 곱한다(현장 노트)
 export const TOTAL_FRAMES = fr(TOTAL);
+// 12-01: 끝 카드 · 끝 질문이 있는 판본은 끝 카드를 크림 얼굴 칸 뒤(END_AT 12.5초)로 늦춘 만큼 END_HOLD초 길다 — 마지막 그림이 그대로 머물고 배경음은 원곡에서 그만큼 더 자른 bgm.wav(앞 13.9초는 옛 파일과 같은 바이트)
+const hasEnd = (L: LocPack) => Boolean((L.endCard && L.endCard.trim()) || (L.ask && L.ask.trim()));
+export const filmSec = (L: LocPack) => TOTAL + (hasEnd(L) ? END_HOLD : 0);
+export const filmFrames = (L: LocPack) => fr(filmSec(L));
 export { FPS };
 
 const INK = '#2B2522';
@@ -153,9 +157,9 @@ const Bubble: React.FC<{ i: number; L: LocPack }> = ({ i, L }) => {
   );
 };
 
-const Sound: React.FC = () => (
+const Sound: React.FC<{ end: number }> = ({ end }) => (
   <>
-    <Audio src={staticFile('bgm.wav')} volume={(i) => 0.19 * MASTER * interpolate(i, [fr(TOTAL) - 20, fr(TOTAL)], [1, 0], clamp)} />
+    <Audio src={staticFile('bgm.wav')} volume={(i) => 0.19 * MASTER * interpolate(i, [fr(end) - 20, fr(end)], [1, 0], clamp)} endAt={fr(end)} />
     {CELLS.filter((c) => c.vo).map((c) => (
       <Sequence key={c.vo} from={fr(c.voAt)} layout="none">
         <Audio src={staticFile(`vo/${c.vo}.wav`)} volume={MASTER} startFrom={c.voFrom ? fr(c.voFrom) : undefined} endAt={c.voTo ? fr(c.voTo) : undefined} />
@@ -216,7 +220,7 @@ export const Film: React.FC<{ L: LocPack; bare?: boolean }> = ({ L, bare }) => {
       ) : null}
       {bare ? null : <Bubble i={i} L={L} />}
       {bare ? null : <EndCard L={L} />}
-      <Sound />
+      <Sound end={bare ? TOTAL : filmSec(L)} />
     </AbsoluteFill>
   );
 };
