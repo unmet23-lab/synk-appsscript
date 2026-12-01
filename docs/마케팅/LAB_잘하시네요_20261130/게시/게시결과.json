@@ -4,14 +4,28 @@
       "계정": "lab-us-youtube",
       "상태": "예약됨",
       "시각": "2026-12-03T21:00:00-05:00",
-      "지문": "53d40692522e83106a12ca5476ceb1028f5f2b90071750f6d9fd91dd3a50d7bb",
+      "지문": "ca2d7d06c36b64593d7fb6421ae1b7ea58e9cdcac4740979149b3ddaa5b694e7",
       "게시글지문": "41234b664b520d32ebb12e2345ddce0684ff02a2734b46eb16a30b467d5de1a1",
       "방법": "ego",
-      "게시물ID": "vrFCUUx0SjU",
-      "주소": "https://youtube.com/shorts/vrFCUUx0SjU",
-      "확인": "예약 한국 시각 2026-12-04 11:00 = 현지 21:00 · 한국어 잘하시네요! — the bigger the praise, the more beginner you are 😅 #learnkorean · 쇼츠 목록(SYNK LAB USA | Korean Made Fun): 「한국어 잘하시네요! — the bigger the praise, the more beginner you are 😅 #learnkorean」 · 예약됨 · 2026. 12. 4. 예약 날짜 · 예약 창 2026. 12. 4. 오전 11:00 현지 시간대(GMT+0900)로 기본 설정됨 · 제목 및 설명 언어: 영어로 저장됨 · 동영상 언어: 영어 · 로그인 없이 oEmbed 403(공개 전) · 고정 댓글은 지금 달지 않음(공개 뒤 따로)",
-      "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(12-01 14시 회차 — 모아보기 24장(돌림 판 8장 띠) · 음량 −14.5~−14.7 LUFS · 무음 없음 · 글과 영상 맞음 · 링크 200 · SNS 두 브랜드는 최종 확인 「작은 흠 — 등록 가능」)",
-      "기록시각": "2026-12-01T08:10:12.023Z"
+      "앞시도": [
+        {
+          "상태": "실패",
+          "시각": "2026-12-03T21:00:00-05:00",
+          "지문": "53d40692522e83106a12ca5476ceb1028f5f2b90071750f6d9fd91dd3a50d7bb",
+          "게시글지문": "41234b664b520d32ebb12e2345ddce0684ff02a2734b46eb16a30b467d5de1a1",
+          "방법": "ego",
+          "게시물ID": "vrFCUUx0SjU",
+          "주소": "https://youtube.com/shorts/vrFCUUx0SjU",
+          "확인": "12-02 05:38 유튜브 스튜디오 SYNK LAB USA | Korean Made Fun · vrFCUUx0SjU 편집 화면 공개 상태 「예약됨」 → 「비공개」 저장 뒤 목록 재확인 — Typecast 자연 속도 음성 재렌더본으로 교체(유호님 12-02 「전부 자연스럽게 타입캐스트로 고쳐 예약편들도 싹다 다시 렌더링해서 고쳐줘」)",
+          "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(12-01 14시 회차)",
+          "기록시각": "2026-12-01T08:10:12.023Z"
+        }
+      ],
+      "게시물ID": "DHY3JzprGXc",
+      "주소": "https://youtube.com/shorts/DHY3JzprGXc",
+      "확인": "예약 한국 시각 2026-12-04 11:00 = 현지 21:00 · 한국어 잘하시네요! — the bigger the praise, the more beginner you are 😅 #learnkorean · 쇼츠 목록(SYNK LAB USA | Korean Made Fun): 「한국어 잘하시네요! — the bigger the praise, the more beginner you are 😅 #learnkorean」 · 예약됨 · 2026. 12. 4. 예약 날짜 · 예약 창 2026. 12. 4. 오전 11:00 현지 시간대(GMT+0900)로 기본 설정됨 · 제목 및 설명 언어: 영어로 저장됨 · 동영상 언어: 영어(2026-12-02 05:46 KST editlang 재확인) · 고정 댓글은 공개 뒤 따로",
+      "승인": "유호님 12-02 「전부 자연스럽게 타입캐스트로 고쳐 예약편들도 싹다 다시 렌더링해서 고쳐줘」 · Typecast 자연 속도(tempo 0.95/0.85, atempo 감속 없음) 재렌더 · 올리기 전 검사 고칠 것 0 · 음악층 꺼짐 0(2026-12-02)",
+      "기록시각": "2026-12-01T20:47:15.000Z"
     }
   ]
 }
