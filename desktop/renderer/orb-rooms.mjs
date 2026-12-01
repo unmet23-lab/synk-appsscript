@@ -1093,7 +1093,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
         val: featureName,
         when: '',
         unread: false,
-        label: `요금 · ${featureName}`,
+        label: ['요금', featureName].join(', ') + '. 자세한 내용은 이 줄 아래에 펼쳐집니다.',
         more: [...lines],
         cardFeatureName: featureName,
       };

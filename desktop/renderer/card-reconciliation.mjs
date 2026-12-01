@@ -30,9 +30,17 @@ const fmtMoney = (v, cur) => {
 
 const koText = (v) => (typeof v === 'string' && /[가-힣]/.test(v) ? v.trim() : '');
 
+const CARD_HINTS = {
+  bank: "같은 명세 행을 두 번 가져왔다면 사본에 하나만 남겨 주세요. 원본에 청구가 두 건이라면 각 주문번호가 일치하는 영수증을 모두 추가하고, 영수증이 하나뿐이면 청구액과 차액은 ‘미확인’으로 두고 가맹점 또는 카드사에 확인해 주세요.",
+  receipt: "같은 영수증을 두 번 담았다면 사본에 하나만 남겨 주세요. 서로 다른 주문은 시각만으로 구분할 수 없으니 원본의 서로 다른 주문번호를 각각 적어 주세요.",
+  reload: "다른 경로의 사본은 기존 파일에 추가됩니다. ‘자료 비우기’ 후 ‘명세 추가’, ‘영수증 추가’에서 고친 사본과 나머지 명세·영수증을 다시 선택해 주세요.",
+  refund: "연결되지 않은 카드 환불 명세 행이 있더라도 이 주문의 환불이라고 단정할 수 없으며, 원본의 주문번호 또는 원거래일로 원래 구매와 맞춰야 명세 반영을 확인할 수 있습니다.",
+  ambiguous: "양쪽 원본의 주문번호로 후보를 구별해 주세요. 주문번호가 없으면 카드 청구액과 차액을 확인할 수 없습니다.",
+};
+
 function chargeCandidateGuide(ambiguous, candidate, receipt) {
   if (ambiguous) {
-    return '카드나 영수증 후보를 하나로 특정할 수 없으니, 양쪽 원본의 주문번호를 대조해 어느 거래인지 확인해 주세요.';
+    return CARD_HINTS.ambiguous;
   }
   if (typeof candidate !== "number" || !Number.isFinite(candidate) || typeof receipt !== "number" || !Number.isFinite(receipt)) {
     return "";
@@ -89,12 +97,93 @@ function formatEntry(e, label) {
   return `[${badge}] ${[e.label || e.merchant || '미상', (e.occurredAt && displayCardTime(e.occurredAt)) || e.date].filter(Boolean).join(' · ')} — ${kind ? `${kind} ` : ''}${fmtMoney(e.amount, e.currency)}`;
 }
 
-function pageRows(r, page) {
+function makeReportHints(d) {
+  if (!d || typeof d !== 'object' || !d.report || typeof d.report !== 'object' || Array.isArray(d.report)) {
+    return [];
+  }
+  const r = d.report;
+  const sum = r.summary && typeof r.summary === 'object' && !Array.isArray(r.summary) ? r.summary : r;
+  const [ds, dr, ss, sr] = [
+    'duplicateStatements',
+    'duplicateReceipts',
+    'suspectedDuplicateStatements',
+    'suspectedDuplicateReceipts',
+  ].map((k) => countOf(sum[k] ?? r[k]));
+
+  const hints = [];
+  if (ds > 0 || dr > 0 || ss > 0 || sr > 0) {
+    hints.push(`중복 명세 ${ds}·영수증 ${dr}건 / 중복 의심 명세 ${ss}·영수증 ${sr}건`);
+  }
+
+  let hasUnmatchedCharge = false;
+  let hasUnmatchedRefund = false;
+  let hasUncertainCharge = false;
+  let hasUncertainReceipt = false;
+  const unmatched = Array.isArray(r.unmatchedEntries) ? r.unmatchedEntries : [];
+  for (const e of unmatched) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) continue;
+    if (e.source === 'statement') {
+      if (e.kind === 'charge') {
+        hasUnmatchedCharge = true;
+        if (ss > 0 && e.uncertain === true) hasUncertainCharge = true;
+      } else if (e.kind === 'refund') {
+        hasUnmatchedRefund = true;
+      }
+    } else if (sr > 0 && e.source === 'receipt' && e.uncertain === true) {
+      hasUncertainReceipt = true;
+    }
+  }
+
+  const showBank = hasUncertainCharge;
+  const showReceipt = d.receiptFiles > 0 && hasUncertainReceipt;
+  if (showBank) hints.push(CARD_HINTS.bank);
+  if (showReceipt) hints.push(CARD_HINTS.receipt);
+  if (showBank || showReceipt) hints.push(CARD_HINTS.reload);
+
+  if (d.statementFiles > 0 && d.receiptFiles > 0 && (hasUnmatchedCharge || hasUnmatchedRefund)) {
+    let hasUnmatchedPurchase = false;
+    let hasPendingRefund = false;
+    const items = Array.isArray(r.items) ? r.items : [];
+    for (const item of items) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      if (hasUnmatchedCharge && item.chargeAmount == null) {
+        hasUnmatchedPurchase = true;
+      }
+      if (
+        hasUnmatchedRefund &&
+        Number.isFinite(item.chargeAmount) &&
+        Number.isFinite(item.refundExpected) &&
+        item.refundExpected > 0 &&
+        ((item.refundAmount == null && (item.refundStatus === '미확인' || item.refundStatus === '확인 필요')) ||
+         (item.refundStatus === '부분 반영' && Number.isFinite(item.refundAmount) &&
+          0 <= item.refundAmount && item.refundAmount < item.refundExpected))
+      ) {
+        hasPendingRefund = true;
+      }
+      if ((!hasUnmatchedCharge || hasUnmatchedPurchase) && (!hasUnmatchedRefund || hasPendingRefund)) {
+        break;
+      }
+    }
+    if (hasUnmatchedCharge && hasUnmatchedPurchase) {
+      hints.push(
+        '연결되지 않은 명세의 가맹점명 띄어쓰기와 통화를 원본에서 확인해 주세요. 주문번호 또는 거래 날짜와 시각도 확인해 주세요.'
+      );
+    }
+    if (hasUnmatchedRefund && hasPendingRefund) {
+      hints.push(CARD_HINTS.refund);
+    }
+  }
+
+  return hints;
+}
+
+function pageRows(r, page, includeRows = true) {
   const groups = [[r.items, formatItem], [r.unmatchedEntries, (e) => formatEntry(e, '미대조')]]
     .filter(([a]) => Array.isArray(a) && a.length > 0 && typeof a[0] === 'object' && a[0] !== null);
   const total = groups.reduce((n, [a]) => n + a.length, 0);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const cur = Math.min(Math.max(0, page), pages - 1);
+  if (!includeRows) return { total, pages, cur };
   const rows = [];
   let offset = 0;
   for (const [arr, fmt] of groups) {
@@ -129,6 +218,7 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
       const raw = res[k] !== undefined ? res[k] : res.summary?.[k];
       next[k] = raw !== undefined ? countOf(raw) : (fallback?.[k] ?? 0);
     }
+    next.hints = makeReportHints(next);
     return next;
   };
 
@@ -170,11 +260,11 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
         }
         return;
       }
-      const next = toData(res);
       if (kind === 'status' && (mutationSeq !== snapMut || mySeq < appliedSeq)) return;
       if (kind !== 'status') mutationSeq += 1;
       doneSeq += 1;
       appliedSeq = Math.max(appliedSeq, mySeq);
+      const next = toData(res);
       Object.assign(state, { data: next, page: 0 });
       if (state.open) state.live = doneMsg || (activeOps > 1 ? '처리 중입니다...' : '');
     } finally {
@@ -218,45 +308,7 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
     out.push(['say', `명세 ${d.statementFiles}개(${d.statementRows}행) · 영수증 ${d.receiptFiles}개(${d.receiptRows}행)`]);
     if (d.pending > 0) out.push(['note', `보류·미확정 ${d.pending}행`]);
     if (!d.report) { out.push(['note', '명세 또는 영수증 파일을 추가해 주세요.']); return out; }
-    const sum = d.report.summary && typeof d.report.summary === 'object' ? d.report.summary : d.report;
-    const [ds, dr, ss, sr] = ['duplicateStatements', 'duplicateReceipts', 'suspectedDuplicateStatements', 'suspectedDuplicateReceipts'].map((k) => countOf(sum[k] ?? d.report[k]));
-    if (ds || dr || ss || sr) out.push(['note', `중복 명세 ${ds}·영수증 ${dr}건 / 중복 의심 명세 ${ss}·영수증 ${sr}건`]);
-    if (
-      ss > 0 &&
-      Array.isArray(d?.report?.unmatchedEntries) &&
-      d.report.unmatchedEntries.some(
-        (e) => e?.source === 'statement' && e?.kind === 'charge' && e?.uncertain === true
-      )
-    ) {
-      out.push([
-        'note',
-        '같은 날짜·가맹점·통화·금액의 명세 행이 여럿이면 같은 행을 두 번 가져왔는지 원본에서 먼저 확인해 주세요. 카드사 원본의 청구가 두 건이면 서로 다른 거래의 주문번호를 해당 영수증에서 각각 대조해 일치하는 것만 별개 청구로 확인해 주세요. 한 건의 영수증만 맞으면 청구액과 차액은 미확인으로 남습니다.'
-      ]);
-    }
-    if (
-      d.receiptFiles > 0 &&
-      sr > 0 &&
-      Array.isArray(d.report.unmatchedEntries) &&
-      d.report.unmatchedEntries.some(function (entry) {
-        return entry !== null && typeof entry === 'object' && !Array.isArray(entry) && entry.source === 'receipt' && entry.uncertain === true;
-      })
-    ) {
-      out.push(['note','중복 의심 영수증 원본의 거래 날짜·시각과 각각의 주문번호를 보고 실제로 서로 다른 주문인지 확인해 주세요. 같은 영수증을 두 번 담았다면 원본은 보존하고 하나만 담은 사본을 준비합니다. 파일이 이미 선택된 상태에서 다른 이름의 사본을 추가하면 앞서 선택한 내역에 그대로 더해져 항목이 늘어납니다. 먼저 ‘자료 비우기’를 누르고 ‘명세 추가’에서 원래 명세를, ‘영수증 추가’에서 고친 사본과 필요한 다른 영수증을 다시 선택해 주세요.']);
-    }
-    if (
-      d.statementFiles > 0 &&
-      d.receiptFiles > 0 &&
-      Array.isArray(d.report.unmatchedEntries) &&
-      d.report.unmatchedEntries.some(function (entry) {
-        return entry !== null && typeof entry === 'object' && !Array.isArray(entry) && entry.source === 'statement';
-      }) &&
-      Array.isArray(d.report.items) &&
-      d.report.items.some(function (item) {
-        return item !== null && typeof item === 'object' && !Array.isArray(item) && item.chargeAmount == null;
-      })
-    ) {
-      out.push(['note', '연결되지 않은 명세의 가맹점명 띄어쓰기와 통화를 원본에서 확인해 주세요. 주문번호 또는 거래 날짜와 시각도 확인해 주세요.']);
-    }
+    for (const hint of d.hints) out.push(['note', hint]);
     const paged = pageRows(d.report, state.page);
     state.page = paged.cur;
     if (!paged.total) { out.push(['note', '표시할 대조 내역이 없습니다.']); return out; }
@@ -282,7 +334,7 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
     if (act === 'card-help') { state.help = !state.help; return void changed?.(); }
     if (act === 'card-prev' || act === 'card-next') {
       if (!state.data?.report) return;
-      const { pages, cur } = pageRows(state.data.report, state.page);
+      const { pages, cur } = pageRows(state.data.report, state.page, false);
       const next = act === 'card-prev' ? Math.max(0, cur - 1) : Math.min(pages - 1, cur + 1);
       if (next !== cur) { state.page = next; changed?.(); }
       return;

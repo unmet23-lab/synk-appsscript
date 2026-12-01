@@ -13,6 +13,48 @@ const charge = {date, merchant: ' Demo  shop ', currency: 'KRW', kind: 'charge',
 const refund = {...charge, kind: 'refund', date: '2026-10-16', originalDate: date};
 const run = (statements, receipts = [], expected = [ledger]) => reconcile(expected, statements, receipts);
 
+test('같은 주문번호가 다른 가맹점·통화·미래 주문에만 있으면 원거래일의 참조 없는 주문을 찾는다', () => {
+  const unnamed = {...ledger, merchants: ['가상 상점', 'DEMO SHOP', ' Demo  shop ']};
+  const order = {...ledger, reference: 'order-A'};
+  const expected = [
+    {...order, merchants: ['다른 매장']},
+    {...order, currency: 'USD'},
+    {...order, date: '2026-10-11'},
+    {...order, reference: '다른-주문번호'},
+    unnamed
+  ];
+  for (const statement of [charge, {...charge, date: '2026-10-13', originalDate: date}]) {
+    const result = run([{...statement, reference: 'order-A'}], [], expected);
+    assert.deepEqual(result.items.map(item => item.chargeAmount), [null, null, null, null, 30000]);
+  }
+});
+
+test('같은 날 두 번째 청구 후보가 생기면 그 시각 전까지 유일했던 원청구의 환불만 확인한다', () => {
+  const at = hour => date + 'T' + hour + ':00:00.000';
+  const base = {...charge, reference: 'order-A'};
+  const first = {...base, occurredAt: at('10')};
+  const second = {...base, amount: 31000, occurredAt: at('14')};
+  const credit = (hour, amount) => ({...base, kind: 'refund', amount, occurredAt: at(hour)});
+  const rows = [second, credit('15', 300), credit('12', 200), first, credit('09', 100), credit('14', 400)];
+  for (const statements of [rows, rows.toReversed()]) {
+    const result = reconcile([], statements, [{...base, occurredAt: at('08')}], {customerEvidence: true});
+    assert.equal(result.items[0].chargeAmount, null);
+    assert.equal(result.items[0].refundAmount, 200);
+    const unresolved = result.unmatchedEntries.filter(entry => entry.kind === 'refund').map(entry => entry.amount);
+    assert.deepEqual(unresolved.toSorted((a, b) => a - b), [100, 300, 400]);
+  }
+});
+
+test('대조기에 전달된 청구 시각이 숫자여도 다음 날의 청구로 전날 환불을 확정하지 않는다', () => {
+  const receipt = {...charge, reference: 'order-A'};
+  const credit = {...receipt, kind: 'refund', amount: 100};
+  const purchase = {...receipt, date: '2026-10-11', occurredAt: Date.UTC(2026, 9, 11, 12)};
+  const result = reconcile([], [credit, purchase], [receipt, credit], {customerEvidence: true});
+  assert.equal(result.items[0].refundStatus, '확인 필요');
+  assert.equal(result.items[0].refundAmount, null);
+  assert.equal(result.unmatchedStatements, 1);
+});
+
 test('미상 파일의 환불이 같은 환불번호와 청구 참조를 갖고 금액이 다르면 한쪽만 원청구를 찾더라도 보류', () => {
   const purchase = {...charge, id: '42', file: 'A'};
   const credit = {...refund, id: 'credit-R', reference: '42', originalDate: null, file: 'A', amount: 12000};

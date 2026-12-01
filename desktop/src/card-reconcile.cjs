@@ -4,13 +4,15 @@ const {currencyDigits} = require('./card-currency.cjs');
 
 const merchantKey = value => String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toUpperCase();
 
+function addToGroup(groups, key, row) {
+  const group = groups.get(key);
+  if (group) group.push(row);
+  else groups.set(key, [row]);
+}
+
 function groupBy(rows, key) {
   const groups = new Map();
-  for (const row of rows) {
-    const value = key(row);
-    if (!groups.has(value)) groups.set(value, []);
-    groups.get(value).push(row);
-  }
+  for (const row of rows) addToGroup(groups, key(row), row);
   return groups;
 }
 
@@ -170,24 +172,45 @@ function merchantMatches(item, row) {
   return item.currency === row.currency && item.aliases.has(row.merchant);
 }
 
-// 가맹점과 통화는 항상 같아야 한다. 주문 식별자가 없으면 같은 원거래일까지만 잇는다.
-function chargeCandidates(items, row) {
-  const possible = items.filter(item => merchantMatches(item, row) && item.date <= row.date &&
-    (!row.originalDate || item.date === row.originalDate));
-  if (row.reference) {
-    const exact = possible.filter(item => item.references.has(row.reference));
-    if (exact.length) return exact;
+const merchantCurrencyKey = (merchant, currency) => JSON.stringify([merchant, currency]);
+
+function indexClaims(items) {
+  const index = new Map();
+  for (const item of items) {
+    for (const alias of item.aliases) {
+      const key = merchantCurrencyKey(alias, item.currency);
+      let group = index.get(key);
+      if (!group) {
+        group = {items: [], byReference: new Map(), byDay: new Map()};
+        index.set(key, group);
+      }
+      group.items.push(item);
+      addToGroup(group.byDay, item.date, item);
+      for (const reference of item.references) addToGroup(group.byReference, reference, item);
+    }
   }
-  return possible.filter(item => item.date === (row.originalDate || row.date) &&
-    (!row.reference || !item.references.size));
+  return index;
 }
 
-function chargeProposals(items, rows, checkStatementDuplicates = false) {
+// 가맹점과 통화는 항상 같아야 한다. 주문 식별자가 없으면 같은 원거래일까지만 잇는다.
+function chargeCandidates(index, row) {
+  const group = index.get(merchantCurrencyKey(row.merchant, row.currency));
+  if (!group) return [];
+  if (row.reference) {
+    const exact = (group.byReference.get(row.reference) || []).filter(item =>
+      item.date <= row.date && (!row.originalDate || item.date === row.originalDate));
+    if (exact.length) return exact;
+  }
+  const day = group.byDay.get(row.originalDate || row.date) || [];
+  return row.reference ? day.filter(item => !item.references.size) : day;
+}
+
+function chargeProposals(index, rows, checkStatementDuplicates = false) {
   const candidates = new Map();
   const possibleByRow = new Map();
   const unattached = [];
-  for (const row of rows.filter(entry => entry.kind === 'charge')) {
-    possibleByRow.set(row, chargeCandidates(items, row));
+  for (const row of rows) {
+    possibleByRow.set(row, chargeCandidates(index, row));
   }
   if (checkStatementDuplicates) {
     const verifiedCharges = new Set();
@@ -218,8 +241,8 @@ function purchaseIsVerified(item, row, customerEvidence) {
   return Boolean(receipt?.occurredAt && receipt.occurredAt === row.occurredAt && receipt.units === row.units);
 }
 
-function attachCharges(items, rows, field, customerEvidence = false) {
-  const {candidates, possibleByRow, unattached} = chargeProposals(items, rows, field === 'charge');
+function attachCharges(index, rows, field, customerEvidence = false) {
+  const {candidates, possibleByRow, unattached} = chargeProposals(index, rows, field === 'charge');
   for (const [item, matches] of candidates) {
     const row = uniqueCharge(matches);
     if (!row) {
@@ -256,14 +279,28 @@ function attachCharges(items, rows, field, customerEvidence = false) {
     if (field === 'receipt' && row.reference) item.references.add(row.reference);
     row.used = true;
   }
-  return unattached;
+  return {unattached, candidates};
 }
 
 // 환불 뒤에 발생한 청구는 그 환불과 원청구의 연결을 입증하거나 뒤집을 수 없다.
-function purchaseHistory(items, charges, customerEvidence) {
+function purchaseHistory(candidates, charges, customerEvidence) {
   const periods = new Map();
   const timestamp = charge => charge.occurredAt || charge.date;
-  const timeline = [...charges].sort((a,b) => timestamp(a) < timestamp(b) ? -1 : timestamp(a) > timestamp(b) ? 1 : 0);
+  const byTime = (a, b) => timestamp(a) < timestamp(b) ? -1 : timestamp(a) > timestamp(b) ? 1 : 0;
+  const timeline = charges.sort(byTime);
+  const position = new Map(timeline.map((row, index) => [row, index]));
+  const history = new Map();
+  for (const [item, matches] of candidates) {
+    // 첫 청구부터 유일할 수 있고, 두 번째 후보가 나타난 뒤로는 어느 하나로 확정할 수 없다.
+    const [first, second] = matches.sort((a, b) => position.get(a.row) - position.get(b.row));
+    const verified = first.unique && !first.row.candidateOnly && !item.candidateOnly &&
+      purchaseIsVerified(item, first.row, customerEvidence);
+    history.set(item, {
+      firstIndex: position.get(first.row),
+      secondIndex: second ? position.get(second.row) : Infinity,
+      confirmedCharge: verified ? first.row : null
+    });
+  }
   return refund => {
     const cutoff = refund.occurredAt || refund.date + 'T24';
     let end = 0, high = timeline.length;
@@ -274,13 +311,13 @@ function purchaseHistory(items, charges, customerEvidence) {
     }
     if (periods.has(end)) return periods.get(end);
     const rows = timeline.slice(0, end);
-    const assigned = new Map(), ambiguous = new Set();
-    for (const [item, matches] of chargeProposals(items, rows).candidates) {
-      const row = uniqueCharge(matches);
-      if (row && !row.candidateOnly && !item.candidateOnly && purchaseIsVerified(item, row, customerEvidence)) assigned.set(item, row);
-      else ambiguous.add(item);
-    }
-    const period = {rows, assigned, ambiguous, customerEvidence};
+    const chargeFor = item => {
+      const entry = history.get(item);
+      // undefined는 아직 후보가 없는 경우, null은 후보가 있어도 확정할 수 없는 경우다.
+      if (!entry || entry.firstIndex >= end) return undefined;
+      return entry.secondIndex < end ? null : entry.confirmedCharge;
+    };
+    const period = {rows, chargeFor, customerEvidence};
     // 같은 날 시각이 다른 환불도 있으므로 최근 결과만 재사용한다.
     if (periods.size >= 16) periods.delete(periods.keys().next().value);
     periods.set(end, period);
@@ -288,12 +325,13 @@ function purchaseHistory(items, charges, customerEvidence) {
   };
 }
 
-function refundCandidates(items, row, purchases, requiresCardCharge) {
-  const possible = items.filter(item => merchantMatches(item, row) && item.date <= row.date);
+function refundCandidates(index, row, purchases, requiresCardCharge) {
+  const group = index.get(merchantCurrencyKey(row.merchant, row.currency));
+  const possible = group ? group.items.filter(item => item.date <= row.date) : [];
   const bankIdMatches = charge => charge && charge.id === row.reference && bankNamespace(row, charge) === 'same';
   const bankReferenceMatches = charge => charge && (bankIdMatches(charge) || charge.reference === row.reference);
   const linked = possible.filter(item => row.reference && (item.references.has(row.reference) ||
-    (requiresCardCharge && bankReferenceMatches(purchases.assigned.get(item)))));
+    (requiresCardCharge && bankReferenceMatches(purchases.chargeFor(item)))));
   const originalDateMatches = (item, purchase) => {
     if (!row.originalDate) return false;
     if (!purchase) return row.originalDate === item.date;
@@ -304,7 +342,7 @@ function refundCandidates(items, row, purchases, requiresCardCharge) {
     return receipt?.reference && purchase.reference === receipt.reference &&
       (receipt.originalDate || receipt.date) === row.originalDate;
   };
-  const sameDate = possible.filter(item => originalDateMatches(item, requiresCardCharge && purchases.assigned.get(item)));
+  const sameDate = possible.filter(item => originalDateMatches(item, requiresCardCharge && purchases.chargeFor(item)));
   const conflictingDate = row.originalDate && linked.some(item => !sameDate.includes(item));
   let matches = conflictingDate ? [...new Set([...linked, ...sameDate])] : (linked.length ? linked : sameDate);
   let uncertain = row.uncertain || Boolean(row.reference && !linked.length) || Boolean(conflictingDate);
@@ -318,23 +356,23 @@ function refundCandidates(items, row, purchases, requiresCardCharge) {
       matches.some(item => merchantMatches(item, charge) && originalDateMatches(item, charge)));
     if (requiresCardCharge && purchases.customerEvidence && sameDayCharges.some(charge =>
       charge.date === row.date && (!charge.occurredAt || !row.occurredAt || charge.occurredAt >= row.occurredAt))) uncertain = true;
-    if (requiresCardCharge && (sameDayCharges.length !== 1 || purchases.assigned.get(matches[0]) !== sameDayCharges[0])) uncertain = true;
-    if (matches.some(item => item.uncertainReceipt || purchases.ambiguous.has(item)) || sameDayCharges.length > 1 ||
+    if (requiresCardCharge && (sameDayCharges.length !== 1 || purchases.chargeFor(matches[0]) !== sameDayCharges[0])) uncertain = true;
+    if (matches.some(item => item.uncertainReceipt || purchases.chargeFor(item) === null) || sameDayCharges.length > 1 ||
         sameDayCharges.some(charge => charge.uncertain)) uncertain = true;
   }
   if (requiresCardCharge && row.reference && matches.length === 1) {
     const [item] = matches;
     // 참조가 같은 날의 다른 청구까지 가리키면 그 주문이 장부에서 빠져 있어도 보류한다.
-    const purchase = purchases.assigned.get(item);
+    const purchase = purchases.chargeFor(item);
     const hasLocalPurchaseId = bankIdMatches(purchase);
     const potentialReference = charge => bankReferenceMatches(charge) ||
       (!hasLocalPurchaseId && charge.id === row.reference && bankNamespace(row, charge) === 'unknown');
     if (purchases.rows.some(charge => merchantMatches(item, charge) && potentialReference(charge) &&
         (charge.uncertain || charge !== purchase))) uncertain = true;
   }
-  if (requiresCardCharge && matches.some(item => row.scope && purchases.assigned.get(item)?.scope &&
-      row.scope !== purchases.assigned.get(item).scope)) uncertain = true;
-  if (requiresCardCharge && purchases.customerEvidence && matches.some(item => !purchases.assigned.has(item) ||
+  if (requiresCardCharge && matches.some(item => row.scope && purchases.chargeFor(item)?.scope &&
+      row.scope !== purchases.chargeFor(item).scope)) uncertain = true;
+  if (requiresCardCharge && purchases.customerEvidence && matches.some(item => !purchases.chargeFor(item) ||
       (row.occurredAt && item.receipt?.occurredAt > row.occurredAt))) uncertain = true;
   if (requiresCardCharge && row.occurredAt && matches.some(item => item.charge?.occurredAt > row.occurredAt)) uncertain = true;
   if (matches.some(item => item.refundSince && row.date < item.refundSince)) uncertain = true;
@@ -342,10 +380,10 @@ function refundCandidates(items, row, purchases, requiresCardCharge) {
   return {matches, owner, byReference: linked.length === 1};
 }
 
-function attachRefunds(items, evidence, purchasesAt, field) {
+function attachRefunds(index, evidence, purchasesAt, field) {
   const candidates = new Map();
   for (const row of evidence.rows.filter(entry => entry.kind === 'refund')) {
-    candidates.set(row, refundCandidates(items, row, purchasesAt(row), field === 'refunds'));
+    candidates.set(row, refundCandidates(index, row, purchasesAt(row), field === 'refunds'));
   }
   if (field === 'refunds') {
     markPossibleDuplicates([...candidates.keys()], 'statement', {refundMatches:candidates});
@@ -418,8 +456,9 @@ function reconcile(expected, statements, receipts, {showReceiptMerchant = false,
   const items = expected.map(entry => claim(entry, 'ledger'));
   const bank = collectEvidence(statements, 'statement', customerEvidence);
   const vendor = collectEvidence(receipts, 'receipt', customerEvidence);
-  const standaloneReceipts = attachCharges(items, vendor.rows, 'receipt');
-  for (const [index, receipt] of standaloneReceipts.entries()) {
+  const receiptCharges = vendor.rows.filter(row => row.kind === 'charge');
+  const unattached = receiptCharges.length ? attachCharges(indexClaims(items), receiptCharges, 'receipt').unattached : [];
+  for (const [index, receipt] of unattached.entries()) {
     const item = claim({
       label: receipt.service || (showReceiptMerchant ? receipt.merchant : `영수증 ${index + 1}`),
       date: receipt.originalDate || receipt.date, currency: receipt.currency,
@@ -431,10 +470,18 @@ function reconcile(expected, statements, receipts, {showReceiptMerchant = false,
     receipt.used = true;
     items.push(item);
   }
-  attachCharges(items, bank.rows, 'charge', customerEvidence);
-  const purchasesAt = purchaseHistory(items, bank.rows.filter(row => row.kind === 'charge'), customerEvidence);
-  attachRefunds(items, vendor, purchasesAt, 'notices');
-  attachRefunds(items, bank, purchasesAt, 'refunds');
+  // 영수증에서 받은 주문번호와 새로 생긴 주문까지 포함해 카드 청구 후보를 찾는다.
+  const charges = bank.rows.filter(row => row.kind === 'charge');
+  const hasRefunds = charges.length < bank.rows.length || receiptCharges.length < vendor.rows.length;
+  if (charges.length || hasRefunds) {
+    const index = indexClaims(items);
+    const {candidates} = attachCharges(index, charges, 'charge', customerEvidence);
+    if (hasRefunds) {
+      const purchasesAt = purchaseHistory(candidates, charges, customerEvidence);
+      attachRefunds(index, vendor, purchasesAt, 'notices');
+      attachRefunds(index, bank, purchasesAt, 'refunds');
+    }
+  }
   const shownCandidates = new Set(items.map(item => item.candidateCharge));
   const unmatchedEntries = [];
   for (const [source, rows] of [['statement', bank.rows], ['receipt', vendor.rows]]) {
