@@ -33,8 +33,10 @@ const koText = (v) => (typeof v === 'string' && /[가-힣]/.test(v) ? v.trim() :
 const CARD_HINTS = {
   bank: "같은 명세 행을 두 번 가져왔다면 사본에 하나만 남겨 주세요. 원본에 청구가 두 건이라면 각 주문번호가 일치하는 영수증을 모두 추가하고, 영수증이 하나뿐이면 청구액과 차액은 ‘미확인’으로 두고 가맹점 또는 카드사에 확인해 주세요.",
   receipt: "같은 영수증을 두 번 담았다면 사본에 하나만 남겨 주세요. 서로 다른 주문은 시각만으로 구분할 수 없으니 원본의 서로 다른 주문번호를 각각 적어 주세요.",
-  reload: "다른 경로의 사본은 기존 파일에 추가됩니다. ‘자료 비우기’ 후 ‘명세 추가’, ‘영수증 추가’에서 고친 사본과 나머지 명세·영수증을 다시 선택해 주세요.",
-  refund: "연결되지 않은 카드 환불이 어느 구매에 해당하는지 원본의 주문번호나 원거래일로 확인해 주세요. 원래 구매와 연결되기 전에는 반영액에 더하지 않습니다.",
+  reload: "이름이나 폴더가 다른 사본은 이미 선택한 파일과 함께 대조되므로, ‘자료 비우기’ 후 고친 사본과 필요한 나머지 파일을 ‘명세 추가’와 ‘영수증 추가’로 다시 선택해 주세요.",
+  refund: "원본의 주문번호나 원거래일로 어느 구매인지 확인한 뒤, 명세 CSV라면 그 값만 환불 행에 적고 같은 파일을 다시 선택해 주세요. 원래 구매와 연결되기 전에는 명세 확인액에 더하지 않습니다.",
+  missing: "원래 구매 청구가 포함된 기간의 카드 명세를 ‘명세 추가’에서 선택해 주세요.",
+  location: (count, page) => `미대조 카드 환불 ${count}건 중 첫 환불은 ${page}쪽에 있습니다.`,
   ambiguous: "양쪽 원본의 주문번호로 후보를 구별해 주세요. 주문번호가 없으면 카드 청구액과 차액을 확인할 수 없습니다.",
 };
 
@@ -97,6 +99,15 @@ function formatEntry(e, label) {
   return `[${badge}] ${[e.label || e.merchant || '미상', (e.occurredAt && displayCardTime(e.occurredAt)) || e.date].filter(Boolean).join(' · ')} — ${kind ? `${kind} ` : ''}${fmtMoney(e.amount, e.currency)}`;
 }
 
+function visibleGroup(rows) {
+  return Array.isArray(rows) && rows[0] !== null && typeof rows[0] === 'object' ? rows : [];
+}
+
+function hasMultipleChargeCandidates(item) {
+  return Array.isArray(item.issues) && (item.issues.includes('카드 청구를 한 거래로 특정할 수 없음') ||
+    item.issues.includes('영수증을 한 거래로 특정할 수 없음'));
+}
+
 function makeReportHints(d) {
   if (!d || typeof d !== 'object' || !d.report || typeof d.report !== 'object' || Array.isArray(d.report)) {
     return [];
@@ -116,18 +127,20 @@ function makeReportHints(d) {
   }
 
   let hasUnmatchedCharge = false;
-  let hasUnmatchedRefund = false;
+  let unmatchedRefunds = 0;
+  let firstRefundIndex = -1;
   let hasUncertainCharge = false;
   let hasUncertainReceipt = false;
-  const unmatched = Array.isArray(r.unmatchedEntries) ? r.unmatchedEntries : [];
-  for (const e of unmatched) {
+  const unmatched = visibleGroup(r.unmatchedEntries);
+  for (const [index, e] of unmatched.entries()) {
     if (!e || typeof e !== 'object' || Array.isArray(e)) continue;
     if (e.source === 'statement') {
       if (e.kind === 'charge') {
         hasUnmatchedCharge = true;
         if (ss > 0 && e.uncertain === true) hasUncertainCharge = true;
       } else if (e.kind === 'refund') {
-        hasUnmatchedRefund = true;
+        if (unmatchedRefunds === 0) firstRefundIndex = index;
+        unmatchedRefunds += 1;
       }
     } else if (sr > 0 && e.source === 'receipt' && e.uncertain === true) {
       hasUncertainReceipt = true;
@@ -140,46 +153,46 @@ function makeReportHints(d) {
   if (showReceipt) hints.push(CARD_HINTS.receipt);
   if (showBank || showReceipt) hints.push(CARD_HINTS.reload);
 
-  if (d.statementFiles > 0 && d.receiptFiles > 0 && (hasUnmatchedCharge || hasUnmatchedRefund)) {
-    let hasUnmatchedPurchase = false;
-    let hasPendingRefund = false;
-    const items = Array.isArray(r.items) ? r.items : [];
+  if (d.statementFiles > 0 && d.receiptFiles > 0 && (hasUnmatchedCharge || unmatchedRefunds > 0)) {
+    const items = visibleGroup(r.items);
+    let needsChargeGuide = false;
+    let needsRefundGuide = false;
+    let needsPurchaseStatement = false;
     for (const item of items) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-      if (hasUnmatchedCharge && item.chargeAmount == null) {
-        hasUnmatchedPurchase = true;
+      if (hasUnmatchedCharge && item.chargeAmount == null && item.candidateChargeAmount == null &&
+          !hasMultipleChargeCandidates(item)) {
+        needsChargeGuide = true;
       }
-      if (
-        hasUnmatchedRefund &&
-        Number.isFinite(item.chargeAmount) &&
-        Number.isFinite(item.refundExpected) &&
-        item.refundExpected > 0 &&
-        ((item.refundAmount == null && (item.refundStatus === '미확인' || item.refundStatus === '확인 필요')) ||
-         (item.refundStatus === '부분 반영' && Number.isFinite(item.refundAmount) &&
-          0 <= item.refundAmount && item.refundAmount < item.refundExpected))
-      ) {
-        hasPendingRefund = true;
+      if (!unmatchedRefunds) {
+        if (needsChargeGuide) break;
+        continue;
       }
-      if ((!hasUnmatchedCharge || hasUnmatchedPurchase) && (!hasUnmatchedRefund || hasPendingRefund)) {
-        break;
+      if (!Number.isFinite(item.refundExpected) || item.refundExpected <= 0) continue;
+      const unresolved = item.refundAmount == null && (item.refundStatus === '미확인' || item.refundStatus === '확인 필요');
+      const partial = item.refundStatus === '부분 반영' && Number.isFinite(item.refundAmount) &&
+        item.refundAmount >= 0 && item.refundAmount < item.refundExpected;
+      if (unresolved || partial) {
+        needsRefundGuide = true;
+        if (item.chargeAmount == null) needsPurchaseStatement = true;
+        if (needsPurchaseStatement && (!hasUnmatchedCharge || needsChargeGuide)) break;
       }
     }
-    if (hasUnmatchedCharge && hasUnmatchedPurchase) {
-      hints.push(
-        '연결되지 않은 명세의 가맹점명 띄어쓰기와 통화를 원본에서 확인해 주세요. 주문번호 또는 거래 날짜와 시각도 확인해 주세요.'
-      );
+    if (needsChargeGuide) {
+      hints.push('청구 후보가 없는 주문은 연결되지 않은 명세의 가맹점명 띄어쓰기와 통화를 원본과 대조해 주세요. 주문번호나 거래 날짜와 시각도 확인해 주세요.');
     }
-    if (hasUnmatchedRefund && hasPendingRefund) {
+    if (needsRefundGuide) {
+      const page = Math.floor((items.length + firstRefundIndex) / PAGE_SIZE) + 1;
+      hints.push(CARD_HINTS.location(unmatchedRefunds, page));
+      if (needsPurchaseStatement) hints.push(CARD_HINTS.missing);
       hints.push(CARD_HINTS.refund);
     }
   }
-
   return hints;
 }
 
 function pageRows(r, page, includeRows = true) {
-  const groups = [[r.items, formatItem], [r.unmatchedEntries, (e) => formatEntry(e, '미대조')]]
-    .filter(([a]) => Array.isArray(a) && a.length > 0 && typeof a[0] === 'object' && a[0] !== null);
+  const groups = [[visibleGroup(r.items), formatItem], [visibleGroup(r.unmatchedEntries), (e) => formatEntry(e, '미대조')]];
   const total = groups.reduce((n, [a]) => n + a.length, 0);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const cur = Math.min(Math.max(0, page), pages - 1);

@@ -602,3 +602,65 @@ test('환불 안내는 다른 쪽에 있는 주문을 현재 페이지의 구매
   await check(4000,true);
   await check(7000,false);
 });
+
+
+test('원청구가 빠진 환불에는 구매 기간 명세 추가와 검증한 CSV 행 재선택을 안내한다',async()=>{
+  const date='2026-02-03';
+  const purchase={date,merchant:'합성 환불',kind:'charge',amount:10000,currency:'KRW',reference:'P'};
+  const notice={...purchase,kind:'refund',date:'2026-02-05',amount:7000,originalDate:date};
+  const unmatched={...notice,amount:4000,reference:'',originalDate:''};
+  const report=reconcile([],[unmatched],[purchase,notice],{customerEvidence:true,showReceiptMerchant:true});
+  const {view}=screen({status:async()=>({...result(report.items),report})});
+  await view.handle('card-open');
+  assert.equal(report.items[0].chargeAmount,null);
+  assert.equal(report.items[0].refundAmount,null);
+  const notes=view.lines().filter(([kind])=>kind==='note').map(x=>x[1]);
+  assert.ok(notes.some(s=>s.includes('청구')&&s.includes('명세 추가')));
+  assert.ok(notes.some(s=>s.includes('명세 확인액')&&s.includes('원거래일')&&s.includes('다시 선택')));
+  assert.ok(notes.some(s=>s.includes('환불')&&s.includes('1건')&&s.includes('1쪽')));
+});
+
+test('여러 주문에서 떨어져 있는 미대조 카드 환불의 실제 건수와 첫 쪽을 표시한다',async()=>{
+  const items=Array.from({length:19996},(_,i)=>sample('합성 '+i));
+  items[0].refundExpected=7000;
+  items[0].refundStatus='미확인';
+  const res=result(items);
+  const entry={merchant:'합성 자료',date:'2026-01-02',amount:2000,currency:'KRW'};
+  res.report.unmatchedEntries=[
+    {...entry,source:'receipt',kind:'refund'},
+    {...entry,source:'statement',kind:'refund'},
+    {...entry,source:'statement',kind:'charge'},
+    {...entry,source:'statement',kind:'refund'}
+  ];
+  const {view}=screen({status:async()=>res});
+  await view.handle('card-open');
+  const locate=()=>view.lines().filter(([k])=>k==='note').map(x=>x[1]).find(s=>s.includes('환불')&&s.includes('2건')&&/1,?667쪽/.test(s));
+  assert.ok(locate());
+  view.handle('card-next');
+  assert.ok(locate());
+});
+
+test('복수 후보에서 머리 안내와 행이 같은 기준을 쓰고, 후보가 없는 별도 주문은 구분한다',async()=>{
+  const base={date:'2026-08-03',currency:'KRW',merchant:'합성 복수',kind:'charge'};
+  const bank=[{...base,amount:10200},{...base,amount:10500}];
+  for(const extra of [[],[{...base,amount:6000,merchant:'별도 영수증'}]]){
+    const report=reconcile([],bank,[{...base,amount:10500},...extra],{customerEvidence:true,showReceiptMerchant:true});
+    const {view}=screen({status:async()=>({...result(report.items),report})});
+    await view.handle('card-open');
+    const lines=view.lines();
+    const guide=lines.find(([k,s])=>k==='note'&&s.includes('띄어쓰기'))?.[1];
+    if(extra.length) assert.match(guide,/후보.*없/);
+    else assert.equal(guide,undefined);
+    assert.ok(lines.some(([k,s])=>k==='say'&&s.includes('주문번호가 없으면')&&s.includes('카드 청구액')));
+  }
+});
+
+test('사본의 이름이나 폴더가 다르면 선택한 파일과 함께 대조된다는 동작을 설명한다',async()=>{
+  const res=result([]);res.report.suspectedDuplicateReceipts=2;
+  res.report.unmatchedEntries=[{source:'receipt',kind:'charge',uncertain:true,amount:1000,currency:'KRW',date:'2026-01-03',merchant:'합성 주문'}];
+  const {view}=screen({status:async()=>res});
+  await view.handle('card-open');
+  const note=view.lines().find(([k,s])=>k==='note'&&s.includes('자료 비우기')&&s.includes('사본'))[1];
+  assert.match(note,/이름/);assert.match(note,/폴더/);assert.match(note,/함께/);
+  assert.doesNotMatch(note,/기존 파일에 추가/);
+});
