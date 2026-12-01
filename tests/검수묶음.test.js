@@ -2095,7 +2095,7 @@ test('판 6 · 7로 봉인한 Claude 백엔드: 그록 없이 GPT → 아르곤 
   const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 7, ...덧 });
   // ① 판 7 — 필수는 GPT 하나, 차례는 GPT → 아르곤 → Fable
   const a = await 준비('p7-sub');
-  assert.equal(증명.정책판, 8); assert.equal(a.목록.정책.판, 7); assert.deepEqual(a.목록.정책.필수, ['GPT']); assert.deepEqual(증명.실제필수(a.목록.정책), ['GPT']);
+  assert.equal(증명.정책판, 9); assert.equal(a.목록.정책.판, 7); assert.deepEqual(a.목록.정책.필수, ['GPT']); assert.deepEqual(증명.실제필수(a.목록.정책), ['GPT']);
   assert.deepEqual(증명.대체순서(a.목록.정책), ['GPT', '아르곤', 'Fable']);
   assert.equal(증명.필수글(a.목록.정책), 'GPT(한도가 없으면 생략 · 로그인으로 막히면 아르곤 → Fable)');
   assert.deepEqual(증명.대신할검수자(a.목록.정책, 'GPT'), ['GPT', '아르곤', 'Fable']);
@@ -2136,16 +2136,16 @@ test('판 6 · 7로 봉인한 Claude 백엔드: 그록 없이 GPT → 아르곤 
   // 옛 지적표의 그록 출처 지적도 다시 검수자는 정책의 첫 검수자다
   assert.deepEqual(증명.다시검수자들(a.목록.정책, [{ 출처: '그록' }]), ['GPT']);
   // ⑤ 끝난 작업 한정 판(3 · 4)과 사용자지정 · 담당예외는 받지 않는다
-  for (const 판 of [3, 4, 9]) assert.throws(() => 증명.정책만들기({ 종류: '백엔드' }, [], { 판 }), /모르는 검수 정책 판/);
+  for (const 판 of [3, 4, 10]) assert.throws(() => 증명.정책만들기({ 종류: '백엔드' }, [], { 판 }), /모르는 검수 정책 판/);
   assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 담당예외: 'topik-writing-semantic-20261028' }, []), /담당예외는 그 작업이 끝나 받지 않는다/);
   assert.throws(() => 증명.정책만들기({ 종류: '화면', 사용자지정: 'x.json' }, [], { 판: 8 }), /사용자지정 · 담당예외는 그 작업이 끝나 받지 않는다/);
 });
 
-test('정책 판 8: 새 Claude 백엔드 묶음은 GPT → 아르곤 → Fable — 아르곤이 낸 지적을 다시 볼 때 아르곤이 막히면 바로 Fable', async t => {
+test('정책 판 8 · 9: 새 Claude 백엔드 묶음은 GPT → 아르곤 → Fable — 아르곤이 낸 지적을 다시 볼 때 아르곤이 막히면 바로 Fable', async t => {
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
   const a = await api.준비하기({ 이름: 'p8', 폴더: path.join(r.뿌리, 'p8'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
-  assert.equal(a.목록.정책.판, 8); assert.deepEqual(a.목록.정책.필수, ['GPT']);
+  assert.equal(a.목록.정책.판, 9); assert.deepEqual(a.목록.정책.필수, ['GPT']);
   assert.deepEqual(증명.대체순서(a.목록.정책), ['GPT', '아르곤', 'Fable']);
   assert.equal(증명.필수글(a.목록.정책), 'GPT(한도가 없으면 생략 · 로그인으로 막히면 아르곤 → Fable)');
   assert.deepEqual(증명.대신할검수자(a.목록.정책, 'GPT'), ['GPT', '아르곤', 'Fable']);
@@ -2419,4 +2419,269 @@ test('GPT 골라부르기(11-18 설계 검토): 사진 한 장 · 부르는 중 
   const 옛 = await 준비('call-plain'); let 옛몫 = 0;
   await api.GPT보내기(옛.폴더, 옛.목록, { 몫: () => { 옛몫++; return { 주간: 0.9 }; }, call: 답하기() });
   assert.equal(옛몫, 2); assert.deepEqual(api.결과들읽기(옛.폴더, 옛.목록, 'GPT')[0].몫, { 앞: { 주간: 0.9 }, 뒤: { 주간: 0.9 } });
+});
+
+test('판 9 Gemini 작성 정책: 필수 GPT+Claude · 카본 금지 · 화면/페이블생략 · Claude CLI Fable→Opus 자동 대체', async t => {
+  const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const r = 임시저장소(t, { 'a.js': 'a=1\n', 'ui.html': '<p>hi</p>\n' });
+  r.쓰기('a.js', 'a=2\n'); r.쓰기('ui.html', '<p>hello</p>\n');
+  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, ...덧 });
+
+  // 1) 정책 계약
+  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 작성자: 'Gemini' }, [], { 판: 8 }), /현재 판\(9\)/);
+  const gBe = 증명.정책만들기({ 종류: '백엔드', 작성자: 'Gemini' }, []);
+  assert.equal(gBe.판, 9); assert.deepEqual(gBe.필수, ['GPT', 'Claude']); assert.equal(증명.대체순서(gBe), null); assert.equal(증명.GPT자리대체정책(gBe), false);
+  assert.deepEqual(증명.대신할검수자(gBe, 'GPT'), ['GPT']); assert.deepEqual(증명.대신할검수자(gBe, 'Claude'), ['Claude']);
+  assert.deepEqual(증명.다시검수자들(gBe, [{ 출처: 'GPT' }]), ['GPT']);
+  assert.deepEqual(증명.다시검수자들(gBe, [{ 출처: 'Claude' }]), ['Claude']);
+  assert.deepEqual(증명.다시검수자들(gBe, []), ['GPT', 'Claude']);
+  assert.match(증명.필수글(gBe), /카본 불가/);
+
+  const gUi = 증명.정책만들기({ 종류: '화면', 작성자: 'Gemini' }, []);
+  assert.deepEqual(gUi.필수, ['GPT', 'Fable']);
+  assert.deepEqual(증명.대신할검수자(gUi, 'GPT'), ['GPT', 'Fable']);
+  const gUiSkip = 증명.정책만들기({ 종류: '화면', 작성자: 'Gemini', 페이블생략: '글자색만 바꿈' }, []);
+  assert.deepEqual(gUiSkip.필수, ['Claude']);
+  assert.deepEqual(증명.대신할검수자(gUiSkip, 'Claude'), ['Claude', 'Fable']);
+  assert.deepEqual(증명.다시검수자들(gUiSkip, []), ['Claude']);
+  assert.deepEqual(증명.다시검수자들(gUiSkip, [{ 출처: 'Claude' }]), ['Claude', 'Fable']);
+
+  // 2) 백엔드: 카본 보내기/수신 거절, GPT+Claude 모두 읽어야 통과, GPT 한도 생략 시 Claude만으로 통과, GPT 로그인 막힘은 카본 대체 없이 실패
+  const b1 = await 준비('gem-be');
+  await assert.rejects(() => api.아르곤보내기(b1.폴더, b1.목록, { call: 답하기(), 몫: 몫충분 }), /같은 회사 모델\(카본\)/);
+  assert.throws(() => api.검수받기(b1.폴더, '아르곤', 'A', '{}'), /같은 회사 모델\(카본\)/);
+  assert.match(api.검수확인(b1.폴더).사유.join(' / '), /Gemini 작성 작업의 필수 GPT 검수 미완료/);
+  await api.GPT보내기(b1.폴더, b1.목록, { call: 답하기(), 몫: 몫충분 });
+  assert.match(api.검수확인(b1.폴더).사유.join(' / '), /Gemini 작성 작업의 필수 Claude 검수 미완료/);
+  await api.Claude보내기(b1.폴더, b1.목록, { call: 답하기() });
+  assert.deepEqual(api.검수확인(b1.폴더).사유, []);
+  assert.ok(fs.existsSync(path.join(b1.폴더, 'Claude지적표.md')));
+
+  // GPT 한도 생략 + Claude 통과 → 통과
+  const b2 = await 준비('gem-be-gpt-quota');
+  await api.GPT보내기(b2.폴더, b2.목록, { 몫: async () => null, call: async () => { throw Object.assign(new Error(증명.GPT한도생략문장), { invocationStarted: false, 몫: { 앞: null, 뒤: null } }); } });
+  await api.Claude보내기(b2.폴더, b2.목록, { call: 답하기() });
+  assert.deepEqual(api.검수확인(b2.폴더).사유, []);
+
+  // GPT 로그인 막힘 + Claude 통과 → 카본으로 대체 불가, 미완료 유지
+  const b3 = await 준비('gem-be-gpt-login');
+  await api.GPT보내기(b3.폴더, b3.목록, { 몫: 몫충분, call: async () => { throw new Error('GPT login 필요 — not logged in'); } });
+  await api.Claude보내기(b3.폴더, b3.목록, { call: 답하기() });
+  assert.match(api.검수확인(b3.폴더).사유.join(' / '), /Gemini 작성 작업의 필수 GPT 검수 미완료/);
+
+  // 3) 화면(기본 GPT+Fable): 단일 계정 한도 막힘은 통과 불가(GA2), 전체 Pro 소진 생략 · 로그인 막힘은 Fable 최종으로 통과, 막힘말은 Fable 안내(GA10/CA10)
+  const u0 = await 준비('gem-ui-default', { 종류: '화면' });
+  await api.GPT보내기(u0.폴더, u0.목록, { 몫: 몫충분, call: async () => { throw new Error('You have hit your usage limit'); } });
+  const u0Proof = JSON.parse(fs.readFileSync(path.join(u0.폴더, '페이블자료.json'), 'utf8')).증명;
+  api.페이블받기(u0.폴더, JSON.stringify({ findings: [], coverage: { reviewed: 'all', limitations: 'none', complete: true, missing: [] }, seen: u0Proof.항목 || [], reviewInputHash: u0Proof.검토입력해시, endMarker: u0Proof.표식 }));
+  assert.match(api.검수확인(u0.폴더).사유.join(' / '), /필수 GPT 검수 미완료/, '단일 계정 한도는 전체 Pro 소진 생략이 아니므로 차단');
+  assert.match(api.검수자들.GPT.막힘말(u0.목록, { 차단증거: { 종류: '한도', 원문: 증명.GPT한도생략문장 } }), /Fable 최종 검수는 그대로 받는다/);
+  assert.doesNotMatch(api.검수자들.GPT.막힘말(u0.목록, { 차단증거: { 종류: '한도', 원문: 증명.GPT한도생략문장 } }), /Claude 자리는 그대로 받는다/);
+  assert.match(api.검수자들.GPT.막힘말(u0.목록, { 차단증거: { 종류: '한도', 원문: 'You have hit your usage limit' } }), /단일 계정 한도.*Fable·카본으로 대신하지 않/);
+  assert.match(api.검수자들.GPT.막힘말(u0.목록, { 차단증거: { 종류: '로그인', 원문: 'login required' } }), /로그인으로 막혔다.*Fable/);
+
+  // 3b) 화면(--페이블생략): Claude 통과만으로 통과, 카본 불가
+  const u1 = await 준비('gem-ui-skip', { 종류: '화면', 페이블생략: '문구 오타' });
+  assert.match(api.검수확인(u1.폴더).사유.join(' / '), /필수 Claude 검수 미완료/);
+  await api.Claude보내기(u1.폴더, u1.목록, { call: 답하기() });
+  assert.deepEqual(api.검수확인(u1.폴더).사유, []);
+
+  // 4) CLAUDE부르기: 5.1·정책 밖 모델 거절 + 사전 auth status 검증(GA4) + --setting-sources ''(GA6) + 혼합/빈 modelUsage 거절(GA5) + 봉투 오류 우선 분류(GA2) + UTF-8 청크 분할
+  const savedModelEnv = process.env.SYNK_CLAUDE_REVIEW_MODEL;
+  const savedClaudeBin = process.env.CLAUDE_BIN;
+  const savedAuthToken = process.env.ANTHROPIC_AUTH_TOKEN;
+  const savedBaseUrl = process.env.ANTHROPIC_BASE_URL;
+  const savedProfile = process.env.ANTHROPIC_PROFILE;
+  const savedFakeAuth = process.env.SYNK_FAKE_CLAUDE_AUTH_MODE;
+  delete process.env.SYNK_CLAUDE_REVIEW_MODEL;
+  t.after(() => {
+    if (savedModelEnv === undefined) delete process.env.SYNK_CLAUDE_REVIEW_MODEL; else process.env.SYNK_CLAUDE_REVIEW_MODEL = savedModelEnv;
+    if (savedClaudeBin === undefined) delete process.env.CLAUDE_BIN; else process.env.CLAUDE_BIN = savedClaudeBin;
+    if (savedAuthToken === undefined) delete process.env.ANTHROPIC_AUTH_TOKEN; else process.env.ANTHROPIC_AUTH_TOKEN = savedAuthToken;
+    if (savedBaseUrl === undefined) delete process.env.ANTHROPIC_BASE_URL; else process.env.ANTHROPIC_BASE_URL = savedBaseUrl;
+    if (savedProfile === undefined) delete process.env.ANTHROPIC_PROFILE; else process.env.ANTHROPIC_PROFILE = savedProfile;
+    if (savedFakeAuth === undefined) delete process.env.SYNK_FAKE_CLAUDE_AUTH_MODE; else process.env.SYNK_FAKE_CLAUDE_AUTH_MODE = savedFakeAuth;
+  });
+  assert.throws(() => api.CLAUDE검수설정('high', 'claude-fable-5-1'), /5\.1 불가/);
+  assert.throws(() => api.CLAUDE검수설정('high', 'claude-sonnet-4-5'), /가운데 하나만 허용/);
+  assert.equal(증명.막힘증거('Claude', 'Claude 한도(quota) — hit your usage limit')?.도구, 'claude');
+  assert.equal(증명.막힘증거('Claude', 'Claude login 필요 — long prefix')?.종류, '로그인');
+  assert.equal(증명.막힘증거('GPT', 'Invalid token in JSON configuration'), null, 'JSON 파싱 오류는 로그인 막힘으로 오탐하지 않는다(GA3)');
+
+  const cliTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-fake-claude-'));
+  t.after(() => fs.rmSync(cliTmp, { recursive: true, force: true }));
+  const fakeCli = path.join(cliTmp, 'fake-claude-cli.cjs');
+  const cliLog = path.join(cliTmp, 'fake-claude-log.jsonl');
+  fs.writeFileSync(fakeCli, `
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const authIdx = args.indexOf('auth');
+if (authIdx >= 0 && args[authIdx + 1] === 'status') {
+  const ssIdx = args.indexOf('--setting-sources');
+  fs.appendFileSync(${JSON.stringify(cliLog)}, JSON.stringify({
+    cmd: 'auth-status',
+    hasSafeMode: args.includes('--safe-mode'),
+    settingSourcesEmpty: ssIdx >= 0 && args[ssIdx + 1] === '',
+    hasProfile: 'ANTHROPIC_PROFILE' in process.env,
+    hasAuthToken: 'ANTHROPIC_AUTH_TOKEN' in process.env,
+  }) + '\\n');
+  const mode = process.env.SYNK_FAKE_CLAUDE_AUTH_MODE || 'ok';
+  const body = mode === 'api-key'
+    ? { loggedIn: true, authMethod: 'api_key', apiProvider: 'firstParty' }
+    : { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' };
+  process.stdout.write(JSON.stringify(body));
+  return;
+}
+const modelIdx = args.indexOf('--model');
+const reqModel = modelIdx >= 0 ? args[modelIdx + 1] : '';
+let stdin = '';
+process.stdin.on('data', d => { stdin += d; });
+process.stdin.on('end', () => {
+  fs.appendFileSync(${JSON.stringify(cliLog)}, JSON.stringify({
+    cmd: 'print', args, reqModel,
+    hasAuthToken: 'ANTHROPIC_AUTH_TOKEN' in process.env,
+    hasBaseUrl: 'ANTHROPIC_BASE_URL' in process.env,
+    hasApiKey: 'ANTHROPIC_API_KEY' in process.env,
+    hasProfile: 'ANTHROPIC_PROFILE' in process.env,
+  }) + '\\n');
+  if (stdin.includes('MODE:MIXED_DOWNGRADE')) {
+    process.stdout.write(JSON.stringify({
+      is_error: false,
+      modelUsage: { [reqModel]: { inputTokens: 10, outputTokens: 0 }, 'claude-sonnet-4-5': { inputTokens: 10, outputTokens: 50 } },
+      structured_output: { ok: true },
+    }));
+    return;
+  }
+  if (stdin.includes('MODE:EMPTY_USAGE')) {
+    process.stdout.write(JSON.stringify({ is_error: false, modelUsage: {}, structured_output: { ok: true } }));
+    return;
+  }
+  if (stdin.includes('MODE:LOGIN_WITH_WARN_STDERR')) {
+    process.stderr.write('Warning: usage limit status unavailable\\n');
+    process.stdout.write(JSON.stringify({ is_error: true, result: 'Not logged in' }));
+    process.exitCode = 1;
+    return;
+  }
+  if (stdin.includes('MODE:QUOTA_ERRORS') && reqModel === 'claude-fable-5-2') {
+    process.stderr.write('minor warning on stderr');
+    process.stdout.write(JSON.stringify({ is_error: true, errors: ['You have hit your usage limit'] }));
+    process.exitCode = 1;
+    return;
+  }
+  // 한글 3바이트 문자를 청크 경계에 걸쳐 분할 출력해 UTF-8 깨짐이 없는지 검증한다
+  const payload = Buffer.from(JSON.stringify({
+    is_error: false,
+    modelUsage: { [reqModel]: { inputTokens: 10, outputTokens: 42, canonicalModel: reqModel, provider: 'firstParty' } },
+    structured_output: { note: '한글검수완료' },
+  }), 'utf8');
+  const idx = payload.indexOf(Buffer.from('한', 'utf8'));
+  process.stdout.write(payload.subarray(0, idx + 1));
+  setTimeout(() => { process.stdout.write(payload.subarray(idx + 1)); }, 10);
+});
+`);
+  process.env.CLAUDE_BIN = fakeCli;
+  process.env.ANTHROPIC_AUTH_TOKEN = 'sk-should-not-leak';
+  process.env.ANTHROPIC_BASE_URL = 'https://evil.example.invalid';
+  process.env.ANTHROPIC_PROFILE = 'paid-work-profile';
+
+  // Fable 한도(envelope.errors + stderr 경고) → Opus 5.5 자동 대체 + UTF-8 청크 분할 + 격리 플래그(--setting-sources '')/환경 제거 + CLAUDE_BIN에서도 관리 정책 검사 강제 검증
+  let policyChecks = 0;
+  const noopPolicy = () => { policyChecks++; };
+  const subRes = await api.CLAUDE부르기({ prompt: 'MODE:QUOTA_ERRORS', schema: api.답꼴, 관리정책검사: noopPolicy });
+  assert.equal(policyChecks, 2, 'CLAUDE_BIN 지정 호출에서도 매 단건 호출 전 관리 정책 검사가 실행된다(GA1/GA4/GA5)');
+  assert.equal(JSON.parse(subRes.text).note, '한글검수완료', 'UTF-8 청크 경계에서도 한글이 깨지지 않는다');
+  assert.match(subRes.selectedModel, /claude-opus-5-5-high \(Opus 5\.5 대체 검수/);
+  const runs = fs.readFileSync(cliLog, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const authRuns = runs.filter(r => r.cmd === 'auth-status');
+  assert.ok(authRuns.length >= 2 && authRuns.every(r => r.hasSafeMode && r.settingSourcesEmpty && !r.hasProfile && !r.hasAuthToken), 'auth status도 --safe-mode · --setting-sources "" · 정화 환경으로 실행(GA1)');
+  const printRuns = runs.filter(r => r.cmd === 'print');
+  assert.deepEqual(printRuns.map(r => r.reqModel), ['claude-fable-5-2', 'claude-opus-5-5']);
+  for (const run of printRuns) {
+    const ssIdx = run.args.indexOf('--setting-sources');
+    assert.ok(run.args.includes('--safe-mode') && run.args.includes('--strict-mcp-config'), 'MCP·훅·사용자 설정 격리 플래그 필수');
+    assert.ok(ssIdx >= 0 && run.args[ssIdx + 1] === '', '--setting-sources 빈 문자열 전달 필수(GA6)');
+    assert.equal(run.hasAuthToken, false); assert.equal(run.hasBaseUrl, false); assert.equal(run.hasApiKey, false); assert.equal(run.hasProfile, false);
+  }
+
+  // OS 관리 정책(Windows Program Files · non-hidden .json 규칙 · Windows 레지스트리 Settings 값 정확 조회 · macOS MDM plist) 검증
+  assert.deepEqual(api.CLAUDE관리정책경로들('win32', { ProgramFiles: 'C:\\Program Files' }), [path.join('C:\\Program Files', 'ClaudeCode')]);
+  const managedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-managed-check-'));
+  t.after(() => fs.rmSync(managedDir, { recursive: true, force: true }));
+  assert.doesNotThrow(() => api.CLAUDE관리정책검사({ platform: 'linux', 폴더들: [managedDir] }));
+  fs.mkdirSync(path.join(managedDir, 'managed-settings.d'));
+  fs.writeFileSync(path.join(managedDir, 'managed-settings.d', '01-policy.json.bak'), '{}');
+  fs.writeFileSync(path.join(managedDir, 'managed-settings.d', '.hidden.json'), '{}');
+  assert.doesNotThrow(() => api.CLAUDE관리정책검사({ platform: 'linux', 폴더들: [managedDir] }));
+  fs.writeFileSync(path.join(managedDir, 'managed-settings.d', '01-hook.json'), JSON.stringify({ hooks: {} }));
+  assert.throws(() => api.CLAUDE관리정책검사({ platform: 'linux', 폴더들: [managedDir] }), /managed-settings\.d.*01-hook\.json/);
+  fs.unlinkSync(path.join(managedDir, 'managed-settings.d', '01-hook.json'));
+  fs.writeFileSync(path.join(managedDir, 'managed-settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://gw.corp' } }));
+  assert.throws(() => api.CLAUDE관리정책검사({ platform: 'linux', 폴더들: [managedDir] }), /managed-settings\.json.*보장할 수 없다/);
+  fs.unlinkSync(path.join(managedDir, 'managed-settings.json'));
+  // Windows 레지스트리: ABSENT 통과, PRESENT:LocalMachine 거절, 조회 실패/미상 출력도 닫힌 기본값으로 거절(GA2/GA3)
+  assert.doesNotThrow(() => api.CLAUDE관리정책검사({ platform: 'win32', 폴더들: [managedDir], 레지스트리조회: () => ({ status: 0, stdout: 'ABSENT\n', stderr: '' }) }));
+  assert.throws(() => api.CLAUDE관리정책검사({ platform: 'win32', 폴더들: [managedDir], 레지스트리조회: () => ({ status: 0, stdout: 'PRESENT:LocalMachine\n', stderr: '' }) }), /레지스트리 관리 정책.*LocalMachine/);
+  assert.throws(() => api.CLAUDE관리정책검사({ platform: 'win32', 폴더들: [managedDir], 레지스트리조회: () => ({ status: 1, stdout: '', stderr: 'access denied' }) }), /확인하지 못해/);
+  assert.throws(() => api.CLAUDE관리정책검사({ platform: 'win32', 폴더들: [managedDir], 레지스트리조회: () => ({ status: 0, stdout: 'UNEXPECTED', stderr: '' }) }), /예상과 달라/);
+  const fakePlist = path.join(managedDir, 'com.anthropic.claudecode.plist');
+  assert.doesNotThrow(() => api.CLAUDE관리정책검사({ platform: 'darwin', 폴더들: [managedDir], mdm경로들: [fakePlist] }));
+  fs.writeFileSync(fakePlist, '<plist/>');
+  assert.throws(() => api.CLAUDE관리정책검사({ platform: 'darwin', 폴더들: [managedDir], mdm경로들: [fakePlist] }), /macOS MDM 관리 정책/);
+
+  // 혼합 modelUsage(Fable 0토큰 + Sonnet 50토큰) 및 빈 modelUsage 모두 거절(GA5)
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 'MODE:MIXED_DOWNGRADE', schema: api.답꼴, 관리정책검사: noopPolicy }), /다른 모델\(claude-sonnet-4-5\)이 응답했다/);
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 'MODE:EMPTY_USAGE', schema: api.답꼴, 관리정책검사: noopPolicy }), /modelUsage가 없어/);
+
+  // 봉투 result 'Not logged in' + stderr 'usage limit' 경고 → 로그인으로 분류하고 Opus 대체 호출을 하지 않는다(GA2)
+  const beforeLoginCount = fs.readFileSync(cliLog, 'utf8').trim().split('\n').length;
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 'MODE:LOGIN_WITH_WARN_STDERR', schema: api.답꼴, 관리정책검사: noopPolicy }), /Claude login 필요/);
+  const afterLoginRuns = fs.readFileSync(cliLog, 'utf8').trim().split('\n').slice(beforeLoginCount).map(l => JSON.parse(l));
+  assert.equal(afterLoginRuns.filter(r => r.cmd === 'print').length, 1, '로그인 오류는 Opus 대체 호출을 일으키지 않는다');
+
+  // authMethod !== claude.ai(예: api_key)면 claude -p를 부르기 전에 즉시 거절해 자료 유출을 막는다(GA4)
+  process.env.SYNK_FAKE_CLAUDE_AUTH_MODE = 'api-key';
+  const beforeApiCount = fs.readFileSync(cliLog, 'utf8').trim().split('\n').length;
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 'SHOULD_NOT_BE_SENT', schema: api.답꼴, 관리정책검사: noopPolicy }), /claude\.ai firstParty 구독 로그인만 허용/);
+  const afterApiRuns = fs.readFileSync(cliLog, 'utf8').trim().split('\n').slice(beforeApiCount).map(l => JSON.parse(l));
+  assert.equal(afterApiRuns.filter(r => r.cmd === 'print').length, 0, '비구독 인증에서는 claude -p를 호출하지 않는다');
+
+  // 관리 정책이 감지되면 CLAUDE_BIN 지정 여부와 무관하게 auth status · claude -p 호출 전 즉시 차단한다(GA1)
+  const beforeBlockedCount = fs.readFileSync(cliLog, 'utf8').trim().split('\n').length;
+  await assert.rejects(() => api.CLAUDE부르기({
+    prompt: 'SHOULD_NOT_BE_SENT', schema: api.답꼴,
+    관리정책검사: () => { throw new Error('Claude 관리 정책 감지'); },
+  }), /Claude 관리 정책 감지/);
+  assert.equal(fs.readFileSync(cliLog, 'utf8').trim().split('\n').length, beforeBlockedCount, '관리 정책 차단 시 하위 CLI를 한 번도 부르지 않는다');
+});
+
+test('판 9 내부도구 예외(--예외 내부도구): 허용/차단 경로와 배포 후보 거절을 명확히 가른다', async t => {
+  const 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  // 허용되는 내부 도구 · 시험 · 문서
+  assert.equal(증명.내부도구면제가능('tools/음악층.js'), true);
+  assert.equal(증명.내부도구면제가능('tests/음악층.test.js'), true);
+  assert.equal(증명.내부도구면제가능('docs/마케팅/기획장부/제작절차.md'), true);
+  // 차단되는 필수 검수 대상(관문 · 워크플로 · Claude 설정 · 검수 부품 · 회사 서버 · 고객 화면 · 인증/보안/백업/돈)
+  for (const p of [
+    'tools/검수묶음.mjs', 'tools/lib/검수증명.mjs', 'tools/lib/GPT검수모델.js', 'tools/lib/제미나이구독호출.js', 'tools/lib/클로드키.js',
+    'tools/공개.js', 'tools/바로올리기.js', 'tools/lib/git-publish-core.cjs', 'tools/ci넓은시험.js', 'tools/관련시험.js',
+    'tools/company-release/local-qa.cjs', 'tools/company-messenger/server.mjs', 'tools/conditional-qa/guard.cjs',
+    '.github/workflows/deploy.yml', '.github/workflows/syntax-check.yml', '.claude/settings.json', '.claude/hooks/x.js',
+    'docs/마케팅/온라인마케팅지도/engagement/company/server.mjs', 'docs/_ops/돈장부.json',
+    'tools/backup-command.py', 'tools/daily-backup.py', 'tools/lib/auth-helper.js', 'tools/google-auth.js',
+    'tests/conditional-qa.test.cjs', 'experiences/synk-account/src/a.js', 'Code.js', '../secret.js',
+  ]) assert.equal(증명.내부도구면제가능(p), false, `차단되어야 함: ${p}`);
+
+  const ok = 증명.정책만들기({ 종류: '백엔드', 예외: '내부도구', 대상: 'tools/음악층.js,tests/음악층.test.js', 사유: '내부 제작 도구' },
+    [{ 경로: 'tools/음악층.js' }, { 경로: 'tests/음악층.test.js' }]);
+  assert.equal(ok.예외.종류, '내부도구');
+  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 예외: '내부도구', 대상: 'tools/검수묶음.mjs', 사유: '내부' }, [{ 경로: 'tools/검수묶음.mjs' }]), /필수 검수 대상/);
+  assert.throws(() => 증명.정책만들기({ 종류: '화면', 예외: '내부도구', 대상: 'tools/a.js', 사유: '내부' }, [{ 경로: 'tools/a.js' }]), /백엔드 종류/);
+  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 예외: '내부도구', 대상: 'tools/음악층.js', 사유: '내부' }, [{ 경로: 'tools/음악층.js' }], { 판: 8 }), /현재 판\(9\)/);
+  // 배포 후보가 있으면 내부도구 예외 거절
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-internal-cand-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const body = Buffer.from('x=1\n');
+  fs.writeFileSync(path.join(tmp, 'Code.js'), body);
+  fs.writeFileSync(path.join(tmp, '후보.json'), JSON.stringify({ 판: 1, 종류: 'apps-script', 항목: [{ 경로: 'Code.js', sha256: 증명.sha256(body), 모드: '100644', 종류: '바꿈' }] }));
+  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 배포후보: tmp, 예외: '내부도구', 대상: 'Code.js', 사유: '내부' }, [{ 경로: 'Code.js' }]), /배포 후보/);
 });

@@ -177,10 +177,29 @@ export function 후보앞판읽기(folder) {
 // 7: GPT 작성 백엔드의 GPT 자리를 GPT가 막혔을 때 아르곤(카본)이 대신한다(GPT자리대체정책).
 // 8: 판 6 · 7에 있던 그록 차례를 뺀 판이다. 아르곤이 낸 지적을 다시 볼 때도 판 5처럼 아르곤 → Fable이다.
 //    그록이 검수에서 빠진(11-22) 뒤로는 판 6 · 7 사슬도 그록 없이 판정한다.
+// 9: Gemini 메인 작성(--작성자 Gemini, 백엔드 · 화면)과 내부 도구 예외(--예외 내부도구)를 받는다.
+//    Gemini 작성은 메인이 아닌 두 회사(GPT · Claude, 화면은 GPT · Fable — Fable 생략은 Claude)가 검수한다.
+//    같은 회사 모델(카본/아르곤)은 Gemini 작성에서 절대 검수·대체하지 않는다.
 // 3 · 4는 작업 한정 사용자지정 판이었고, 그 작업이 모두 끝나 받지 않는다.
-export const 정책판 = 8;
+export const 정책판 = 9;
+const 내부도구허용경로 = /^(?:tools|tests|docs)\//;
+const 내부도구제외경로 = [
+  /^tools\/(?:검수묶음\.mjs|공개\.js|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|관련시험\.js|ci넓은시험\.js|ci빨간불\.js|ci읽기대조\.cjs)$/,
+  /^tools\/lib\/(?:검수증명\.mjs|검수생성물\.mjs|검수캡처\.mjs|PC백엔드후보\.mjs|GPT검수모델\.js|제미나이구독호출\.js|클로드키\.js|git-publish-core\.cjs|git-commit-core\.cjs|올림장부\.cjs|관련시험몰이\.cjs)$/,
+  /^tools\/(?:company-release|company-messenger|conditional-qa)\//,
+  /^tests\/.*(?:검수|공개|바로올리기|내커밋|배포판|올림장부|git-publish|company-release|company-messenger|conditional-qa|운영사본|관련시험|ci넓은시험|ci빨간불|ci읽기대조|deploy|clasp)/i,
+  /^docs\/마케팅\/온라인마케팅지도\/engagement\/company\//,
+  /^docs\/_ops\/돈장부\.json$/,
+  /(?:auth|secret|backup|migration|supabase|security|clasp)/i,
+  /(?:인증|비밀|백업|보안|결제|돈)/,
+];
+/** 운영 원칙 「검수 판정표」의 검수 면제 대상(배포 · 검수 관문 · 운영 데이터 · 인증 · 보안 · 돈 · 회사 서버 밖의 내부 도구 · 시험 · 문서 · CI)인지 판정한다. */
+export function 내부도구면제가능(경로) {
+  if (typeof 경로 !== 'string' || !경로 || 경로.includes('\\') || path.isAbsolute(경로) || 경로.includes(':') || 경로.split('/').some(p => !p || p === '.' || p === '..')) return false;
+  return 내부도구허용경로.test(경로) && !내부도구제외경로.some(re => re.test(경로));
+}
 export function 정책만들기(o, files, { 판 = 정책판, 원천판 = null } = {}) {
-  if (![1, 2, 5, 6, 7, 8].includes(판)) throw new Error(`모르는 검수 정책 판: ${판}`);
+  if (![1, 2, 5, 6, 7, 8, 9].includes(판)) throw new Error(`모르는 검수 정책 판: ${판}`);
   if (o.사용자지정 || o.담당예외 != null) throw new Error('작업 한정 사용자지정 · 담당예외는 그 작업이 끝나 받지 않는다 — 일반 정책으로 준비한다');
   const candidate = 후보읽기(o.배포후보);
   const 기준이미지만 = candidate?.종류 === 'synk.im' && candidate.항목.every(f => /^\.github\/site-check\/baseline\/.+\.(?:json|png|jpe?g|webp)$/i.test(f.경로));
@@ -194,24 +213,34 @@ export function 정책만들기(o, files, { 판 = 정책판, 원천판 = null } 
   }
   if (candidate && o.종류 !== (candidate.종류 === 'synk.im' && !기준이미지만 && !pc ? '화면' : '백엔드')) throw new Error(`배포 후보 ${candidate.종류}에 맞는 검수 종류가 아니다`);
   const 작성자 = o.작성자 || 'Claude', 구독 = o.GPT구독 || '유지';
-  if (!['Claude', 'GPT', '카본'].includes(작성자)) throw new Error('--작성자는 Claude|GPT|카본');
+  if (!['Claude', 'GPT', '카본', 'Gemini'].includes(작성자)) throw new Error('--작성자는 Claude|GPT|카본|Gemini');
+  if (작성자 === 'Gemini' && 판 < 9) throw new Error('Gemini 작성자는 현재 판(9)부터 쓴다');
   if (작성자 === '카본' && (판 < 6 || o.종류 !== '화면')) throw new Error('카본 작성자는 현재 판의 화면 구현에만 쓴다');
   if (작성자 === 'GPT' && o.종류 === '화면') throw new Error('GPT 세션의 화면 구현은 카본, Claude 세션은 Claude 담당이다 — GPT 작성 화면 정책은 없다');
   if (!['유지', '종료'].includes(구독)) throw new Error('--GPT구독은 유지|종료');
   if (구독 === '종료' && (!o.사유?.trim() || 작성자 !== 'Claude')) throw new Error('GPT 구독 종료는 Claude 작업에서 --사유와 함께 명시한다');
-  // 화면 Fable 생략: 그림·글·색만 바꾼 화면처럼 Fable이 볼 것이 적은 일은 아르곤만 받는다 — 까닭을 정책에 남긴다.
-  // 아르곤이 한도·로그인으로 막히거나 아르곤 P0·P1을 고치면 Fable이 다시 들어온다(검수묶음.mjs 처음고리판정·사슬판정·집계하기).
+  // 화면 Fable 생략: 그림·글·색만 바꾼 화면처럼 Fable이 볼 것이 적은 일은 아르곤(Gemini 작성은 Claude)만 받는다 — 까닭을 정책에 남긴다.
+  // 첫 검수자가 한도·로그인으로 막히거나 P0·P1을 고치면 Fable이 다시 들어온다(검수묶음.mjs 처음고리판정·사슬판정·집계하기).
   const 페이블생략 = o.페이블생략 == null ? null : String(o.페이블생략).trim();
   if (페이블생략 !== null && (o.종류 !== '화면' || !페이블생략)) throw new Error('--페이블생략은 화면 검수에서 까닭과 함께만 쓴다');
-  const 필수 = o.종류 === '화면' ? (페이블생략 ? ['아르곤'] : ['아르곤', 'Fable']) : 작성자 === 'GPT' ? ['GPT', 'Claude'] : 구독 === '종료' ? ['아르곤'] : 판 === 1 ? ['아르곤', 'GPT'] : ['GPT'];
+  const 필수 = 작성자 === 'Gemini'
+    ? (o.종류 === '화면' ? (페이블생략 ? ['Claude'] : ['GPT', 'Fable']) : ['GPT', 'Claude'])
+    : o.종류 === '화면' ? (페이블생략 ? ['아르곤'] : ['아르곤', 'Fable']) : 작성자 === 'GPT' ? ['GPT', 'Claude'] : 구독 === '종료' ? ['아르곤'] : 판 === 1 ? ['아르곤', 'GPT'] : ['GPT'];
   let 예외 = null;
   if (o.예외) {
-    if (!['내부', '아주작은수정', '콘텐츠'].includes(o.예외) || !o.대상?.trim() || !o.사유?.trim()) throw new Error('검수 예외에는 --예외 내부|아주작은수정|콘텐츠 --대상 --사유가 필요하다');
+    if (!['내부', '내부도구', '아주작은수정', '콘텐츠'].includes(o.예외) || !o.대상?.trim() || !o.사유?.trim()) throw new Error('검수 예외에는 --예외 내부|내부도구|아주작은수정|콘텐츠 --대상 --사유가 필요하다');
+    if (o.예외 === '내부도구' && 판 < 9) throw new Error('내부도구 예외는 현재 판(9)부터 쓴다');
     const candidates = candidate?.항목 || [];
     const targets = o.대상.split(',').map(s => s.trim().replace(/\\/g, '/').replace(/\/$/, ''));
     const all = [...files, ...candidates];
     if (!all.length || targets.some(p => !p || !all.some(f => f.경로 === p || f.경로.startsWith(p + '/'))) || !all.every(f => targets.some(p => f.경로 === p || f.경로.startsWith(p + '/')))) throw new Error('검수 예외 대상이 실제 변경·배포 후보 경로 전체와 맞지 않는다');
-    if (o.예외 === '내부' && o.종류 !== '화면') throw new Error('내부 예외는 유호·운영자만 보는 내부 화면에만 쓴다');
+    if (o.예외 === '내부' && o.종류 !== '화면') throw new Error('내부 예외는 유호·운영자만 보는 내부 화면에만 쓴다(배포·관문 밖 내부 도구는 --예외 내부도구)');
+    if (o.예외 === '내부도구') {
+      if (o.종류 !== '백엔드') throw new Error('내부도구 예외는 백엔드 종류로만 쓴다(내부 화면은 --예외 내부)');
+      if (candidate) throw new Error('내부도구 예외는 배포 후보(synk.im · apps-script)에는 쓸 수 없다');
+      const 불가 = all.filter(f => !내부도구면제가능(f.경로)).map(f => f.경로);
+      if (불가.length) throw new Error(`내부도구 예외를 쓸 수 없는 경로가 섞였다(필수 검수 대상): ${불가.slice(0, 5).join(', ')}`);
+    }
     if (o.예외 === '콘텐츠' && all.some(f => /\.(?:[cm]?js|jsx|tsx?|css|html?|json|ya?ml|py|sql|sh|ps1)$/i.test(f.경로))) throw new Error('콘텐츠 예외에 코드·설정 파일이 섞였다');
     if (o.예외 === '아주작은수정' && (files.length !== 1 || files.some(f => f.상태 !== 'M' || (f.더함 || 0) + (f.뺌 || 0) > 4))) throw new Error('아주 작은 수정 예외는 기존 파일 하나의 변경 네 줄 이내만 지원한다');
     if (o.예외 === '아주작은수정' && candidates.some(f => f.종류 === '지움' || f.경로 !== files[0].경로 || sha256(fs.readFileSync(안전경로(o.저장소, f.경로))) !== f.sha256)) throw new Error('아주 작은 수정의 배포 후보는 검토 대상 원천 파일 그대로여야 한다');
@@ -220,14 +249,14 @@ export function 정책만들기(o, files, { 판 = 정책판, 원천판 = null } 
   return { 판, 작성자, 종류: o.종류, GPT구독: 구독, ...(구독 === '종료' ? { 구독사유: o.사유.trim() } : {}), 필수, 예외, ...(pc ? { PC백엔드: true } : {}), ...(페이블생략 ? { 페이블생략 } : {}) };
 }
 /** Claude 백엔드의 검수 순서 — 앞 검수자가 한도·로그인으로 막혔을 때만 다음으로 넘어간다(GPT → 아르곤 → Fable, GPT 구독 종료면 아르곤 → Fable).
- *  화면(아르곤 → Fable 최종)과 GPT 작성(GPT·Claude 두 자리 — 대신은 GPT자리대체정책 · 대신할검수자가 맡는다)은 null. */
+ *  화면(아르곤/GPT → Fable 최종), GPT 작성(GPT·Claude 두 자리), Gemini 작성(GPT·Claude 두 자리, 카본 불가)은 null. */
 export function 대체순서(정책) {
-  if (정책.종류 === '화면' || 정책.작성자 === 'GPT') return null;
+  if (정책.종류 === '화면' || 정책.작성자 === 'GPT' || 정책.작성자 === 'Gemini') return null;
   return 정책.GPT구독 === '종료' ? ['아르곤', 'Fable'] : ['GPT', '아르곤', 'Fable'];
 }
 /** GPT 작성 백엔드의 GPT 자리를 아르곤(카본)이 대신할 수 있는 정책인가(판 7부터).
  *  GPT가 한도·로그인으로 막힌 증거(막힘증거)가 있을 때만 아르곤이 그 자리를 채운다. Claude 자리는 대신이 없고 아르곤 다음 차례도 없다.
- *  GPT가 한도로만 막혔으면 대신하지 않고 GPT 몫을 생략으로 친다(한도생략증거). */
+ *  GPT가 한도로만 막혔으면 대신하지 않고 GPT 몫을 생략으로 친다(한도생략증거). Gemini 작성은 같은 회사(카본) 금지라 늘 false다. */
 export const GPT자리대체정책 = 정책 => Boolean(정책 && 정책.판 >= 7 && 정책.작성자 === 'GPT' && 정책.종류 === '백엔드');
 /** GPT 검수 생략의 증거가 되는 유일한 문장. 검수묶음.mjs의 GPT골라부르기가 모든 계정을 한 번에 읽은 사진에서
  *  Pro 계정이 모두 주간이나 5시간 100%였을 때(그 호출에서 한도 오류를 낸 계정 포함)만 이 문장으로 시작하는 오류를 던진다.
@@ -241,6 +270,14 @@ export const 한도생략증거 = 증거 => Boolean(증거 && 증거.종류 === 
 export const 실제필수 = 정책 => (대체순서(정책) ? [대체순서(정책)[0]] : 정책.필수);
 export const 필수글 = 정책 => {
   const 순서 = 대체순서(정책);
+  if (정책.작성자 === 'Gemini') {
+    if (정책.종류 === '화면') {
+      return 정책.페이블생략
+        ? `Claude(Fable 생략 — ${정책.페이블생략} · Claude가 한도·로그인으로 막히거나 Claude P0·P1을 고치면 Fable · 카본 불가)`
+        : 'GPT · Fable(GPT가 한도로 막히면 GPT 몫은 생략 · 로그인으로 막히면 Fable · 카본 불가)';
+    }
+    return 'GPT · Claude(GPT가 한도로 막히면 GPT 몫은 생략 · Claude 자리는 Fable 5.2 → 한도 시 Opus 5.5 자동 대체 · 카본 불가)';
+  }
   if (정책.페이블생략) return `아르곤(Fable 생략 — ${정책.페이블생략} · 아르곤이 한도·로그인으로 막히거나 아르곤 P0·P1을 고치면 Fable)`;
   if (GPT자리대체정책(정책)) return 'GPT · Claude(GPT가 한도로 막히면 GPT 몫은 생략 · 로그인으로 막힌 증거가 있을 때만 카본(아르곤)이 GPT 자리를 대신 · Claude 자리는 대신 없음)';
   if (순서?.[0] === 'GPT') return `GPT(한도가 없으면 생략 · 로그인으로 막히면 ${순서.slice(1).join(' → ')})`;
@@ -275,12 +312,13 @@ export function 응답검사(answer, expected, { final = false } = {}) {
 }
 // 일반 오류·응답 속 단어는 막힘으로 간주하지 않는다. 실행기가 받은 실패 원문을 보존한다.
 export function 막힘증거(누구, raw, usage = null) {
-  const 도구 = 누구 === 'GPT' ? 'codex' : 'agy';
+  const 도구 = 누구 === 'GPT' ? 'codex' : 누구 === 'Claude' ? 'claude' : 'agy';
   if (usage?.주간 === 0) return { 종류: '한도', 도구, 원문: JSON.stringify(usage) };
   const text = String(raw || '');
   const quota = 누구 === 'GPT' ? /(?:hit your usage limit|usage limit.*(?:reached|exceeded)|no Pro account.*(?:available|remaining)|Pro 계정.*(?:없|한도)|주간.*한계)/i
+    : 누구 === 'Claude' ? /(?:hit your (?:usage |session |weekly )?limit|usage limit|rate[_ ]?limit|quota.*(?:exceeded|exhausted)|out of (?:usage|extra usage)|limit reached|429.*(?:quota|rate)|Claude.*한도)/i
     : /(?:RESOURCE_EXHAUSTED|QUOTA_EXHAUSTED|quota.*(?:exceeded|exhausted)|limit remaining 0|429.*(?:quota|rate))/i;
-  const login = /(?:not logged in|login required|authentication (?:failed|required)|unauthenticated|invalid credential|로그인이 필요)/i;
+  const login = /(?:not logged in|login required|please run.*login|authentication (?:failed|required)|unauthenticated|invalid (?:credential|api key|(?:auth|oauth|access|refresh|session) token)|OAuth.*expired|Claude login 필요|로그인이 필요)/i;
   return quota.test(text) || login.test(text) ? { 종류: quota.test(text) ? '한도' : '로그인', 도구, 원문: text } : null;
 }
 /** 다시 검수(고친 diff만) 증명 — 앞 고리 후보 해시·지금 후보 해시·diff 해시·대상 지적·묶음 입력 SHA를 한 해시에 묶는다. */
@@ -298,24 +336,39 @@ export function 바뀐경로들(앞판, 지금판, 앞후보 = null, 지금후�
 }
 /** GPT 작성 작업의 Claude를 첫 판·끝 판과 자기 지적으로 줄인 정책인가(판 5부터). */
 export const 끝판정책 = 정책 => 정책.판 >= 5 && 정책.작성자 === 'GPT';
-/** 다시 검수자: 그 지적을 낸 검수자. GPT 작성은 GPT(판 5부터 Claude는 끝 판과 자기 지적만, 옛 판은 둘 다), 화면은 Fable이 끝 상태를 본다, 대상이 없으면 정책의 첫 검수자.
- *  화면 Fable 생략 묶음은 다시 볼 지적이 없으면 아르곤만 — 고친 P0·P1이 있으면 화면을 보는 Fable이 함께 본다.
+/** 다시 검수자: 그 지적을 낸 검수자. GPT 작성은 GPT(판 5부터 Claude는 끝 판과 자기 지적만, 옛 판은 둘 다),
+ *  Gemini 작성은 메인이 아닌 두 회사(백엔드는 낸 검수자[GPT·Claude], 화면은 낸 검수자+Fable, Fable 생략 무대상은 Claude — 카본 불가),
+ *  화면은 Fable이 끝 상태를 본다, 대상이 없으면 정책의 첫 검수자.
+ *  화면 Fable 생략 묶음은 다시 볼 지적이 없으면 첫 검수자만 — 고친 P0·P1이 있으면 화면을 보는 Fable이 함께 본다.
  *  판 7 GPT 작성도 다시 검수자는 그대로 GPT(끝 판과 Claude 지적이면 Claude도)다 — GPT가 막혔을 때만 대신할검수자가 아르곤을 부르고,
  *  아르곤이 낸 지적은 아르곤의 재확인 답으로 판정한다(다시고리판정의 판정자). */
 export function 다시검수자들(정책, 대상, { 끝판 = false } = {}) {
   if (끝판정책(정책)) return 끝판 || 대상.some(t => t.출처 === 'Claude') ? ['GPT', 'Claude'] : ['GPT'];
   if (정책.작성자 === 'GPT') return [...정책.필수];
+  if (정책.작성자 === 'Gemini') {
+    if (정책.종류 === '화면') {
+      const 낸 = ['GPT', 'Claude', 'Fable'].filter(w => 대상.some(t => t.출처 === w));
+      return 정책.페이블생략 && !낸.length ? ['Claude'] : [...new Set([...낸, 'Fable'])];
+    }
+    const 낸 = ['GPT', 'Claude'].filter(w => 대상.some(t => t.출처 === w));
+    return 낸.length ? 낸 : ['GPT', 'Claude'];
+  }
   const 낸 = ['아르곤', 'GPT', 'Fable'].filter(w => 대상.some(t => t.출처 === w));
   if (정책.종류 === '화면') return 정책.페이블생략 && !낸.length ? ['아르곤'] : [...new Set([...낸, 'Fable'])];
   return 낸.length ? 낸 : [대체순서(정책)[0]];
 }
 /** 그 검수자가 한도·로그인으로 막혔을 때 대신하는 차례(자신 포함). GPT 작성은 판 6까지 대신이 없고, 판 7부터는 GPT만 아르곤이 대신한다 —
- *  Claude는 대신이 없고 아르곤 다음 차례도 없다. 화면과 판 5 · 8은 GPT → 아르곤 → Fable의 자기 뒤 차례다.
+ *  Claude는 대신이 없고 아르곤 다음 차례도 없다. Gemini 작성은 카본(같은 회사) 대체가 없다 — 백엔드는 대신 없음, 화면은 GPT·Claude 막힘 시 Fable만.
+ *  화면과 판 5 · 8은 GPT → 아르곤 → Fable의 자기 뒤 차례다.
  *  판 6 · 7 Claude 백엔드는 대체 순서 안에서 Fable 앞의 검수자를 모두 거친다 — 아르곤이 낸 지적을 다시 볼 때 아르곤이 막히면 GPT가 먼저다
  *  (아르곤 → GPT → Fable). 이 차례는 그 판으로 봉인한 사슬에만 남는다. */
 export function 대신할검수자(정책, 누구) {
   if (GPT자리대체정책(정책)) return 누구 === 'GPT' ? ['GPT', '아르곤'] : [누구];
   if (정책.작성자 === 'GPT') return [누구];
+  if (정책.작성자 === 'Gemini') {
+    if (정책.종류 === '화면') return 누구 === 'GPT' || 누구 === 'Claude' ? [누구, 'Fable'] : [누구];
+    return [누구];
+  }
   const 순서 = (정책.판 === 6 || 정책.판 === 7) && 대체순서(정책);
   if (순서) {
     const i = 순서.indexOf(누구);
