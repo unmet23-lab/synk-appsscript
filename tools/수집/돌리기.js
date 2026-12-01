@@ -160,6 +160,9 @@ async function main(argv) {
   return 0;
 }
 
-if (require.main === module) main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 2; });
+if (require.main === module) {
+  try { require('../현장주입.js').도구안내({ 단계: ['수집', '디자인참고', '웹수집'], 도구: ['돌리기.js'], 최대: 3, 머리말: '수집 실행 주의', argv: process.argv.slice(2) }); } catch {}
+  main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 2; });
+}
 
 module.exports = { 목록읽기, 기록읽기, 오늘회차, 때인가, 알릴까, 알림문, 서울시각 };

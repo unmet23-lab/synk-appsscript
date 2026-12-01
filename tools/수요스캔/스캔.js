@@ -729,6 +729,7 @@ async function main(argv, 주입 = {}) {
 }
 
 if (require.main === module) {
+  try { require('../현장주입.js').도구안내({ 단계: ['수집', '유튜브'], 도구: ['스캔.js', 'yt-dlp'], 최대: 3, 머리말: '수요 스캔 수집 주의', argv: process.argv.slice(2) }); } catch {}
   main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => { console.error(`❌ ${error.message}`); process.exitCode = 1; });
 }
 

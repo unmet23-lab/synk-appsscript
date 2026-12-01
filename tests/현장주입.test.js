@@ -15,12 +15,12 @@ const 도구 = path.join(뿌리, 'tools', '현장주입.js');
 const 파이썬도우미 = path.join(뿌리, 'tools', 'lib', '현장주입.py');
 const 파이썬 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' }).status === 0;
 
-test('실제 docs/현장카드/*.json 네 원장이 스키마, 활성 스택, 유통기한(2026-12-01 기준)을 통과한다', () => {
-  const r = 점검({ 뿌리, 기준일: '2026-12-01', 노트확인: false });
-  assert.equal(r.원장수 >= 4, true, `원장수 부족: ${r.원장수}`);
-  assert.equal(r.활성수 >= 70, true, `활성수 부족: ${r.활성수}`);
+test('실제 docs/현장카드/*.json 다섯 원장이 스키마, 활성 스택, 유통기한(2026-12-02 기준)을 통과한다', () => {
+  const r = 점검({ 뿌리, 기준일: '2026-12-02', 노트확인: false });
+  assert.equal(r.원장수 >= 5, true, `원장수 부족: ${r.원장수}`);
+  assert.equal(r.활성수 >= 85, true, `활성수 부족: ${r.활성수}`);
   assert.equal(r.코드승격수 >= 3, true);
-  assert.equal(r.은퇴수 >= 4, true);
+  assert.equal(r.은퇴수 >= 5, true);
   assert.deepEqual(r.오류, [], `스키마 오류: ${r.오류.join(' / ')}`);
   assert.deepEqual(r.스택충돌, [], `스택 충돌: ${JSON.stringify(r.스택충돌)}`);
   assert.deepEqual(r.만료, [], `기준일 만료: ${JSON.stringify(r.만료)}`);
@@ -79,12 +79,22 @@ test('영상·브라우저·배포·운영 문맥마다 딱 필요한 5장(1,500
   assert.ok(검수묶음.some((c) => c.id === 'OPS-CLI-07'));
   assert.ok(검수묶음.some((c) => c.id === 'OPS-CLI-02'));
 
-  const 자동시험 = 뽑기({ 뿌리, 명령: 'node --test tests/현장주입.test.js', 기준일: '2026-12-01' });
+  const 자동시험 = 뽑기({ 뿌리, 명령: 'node --test tests/현장주입.test.js', 기준일: '2026-12-02' });
   assert.ok(자동시험.some((c) => c.id === 'OPS-TST-01'));
   assert.ok(자동시험.some((c) => c.id === 'OPS-TST-02'));
 
-  assert.deepEqual(뽑기({ 뿌리, 명령: 'git status', 기준일: '2026-12-01' }), []);
-  assert.deepEqual(뽑기({ 뿌리, 명령: 'echo hello', 기준일: '2026-12-01' }), []);
+  const 수요스캔 = 뽑기({ 뿌리, 명령: 'node tools/수요스캔/스캔.js lab-mn', 기준일: '2026-12-02' });
+  assert.ok(수요스캔.some((c) => c.id === 'COL-YT-01'));
+  assert.ok(수요스캔.some((c) => c.id === 'COL-YT-03'));
+
+  const 릴스수집 = 뽑기({ 뿌리, 명령: 'node tools/수요스캔/릴스.js 읽기 lab-mn', 기준일: '2026-12-02' });
+  assert.ok(릴스수집.some((c) => c.id === 'COL-IG-01'));
+
+  const 디자인수집 = 뽑기({ 뿌리, 명령: 'node tools/수집/디자인참고.js 전부', 기준일: '2026-12-02' });
+  assert.ok(디자인수집.some((c) => c.id === 'COL-WEB-01'));
+
+  assert.deepEqual(뽑기({ 뿌리, 명령: 'git status', 기준일: '2026-12-02' }), []);
+  assert.deepEqual(뽑기({ 뿌리, 명령: 'echo hello', 기준일: '2026-12-02' }), []);
 });
 
 test('코드승격, 은퇴스택, 유통기한 만료 카드는 자동 주입에서 빠지고 점검에서 잡힌다', (t) => {

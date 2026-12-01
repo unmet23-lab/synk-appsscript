@@ -1,6 +1,6 @@
 # 현장 지식 카드
 
-거대한 통짜 현장 노트(`docs/현장노트/*.md`)를 AI가 매번 찾아 읽다가 놓치는 문제를 구조적으로 풀기 위해 만든 실행 시점 자동 주입 원장이다(2026-12-01, 영상·브라우저·배포·운영 전 영역).
+거대한 통짜 현장 노트(`docs/현장노트/*.md`)를 AI가 매번 찾아 읽다가 놓치는 문제를 구조적으로 풀기 위해 만든 실행 시점 자동 주입 원장이다(2026-12-01, 영상·브라우저·배포·운영·수집 전 영역).
 
 ## 다섯 가지 운영 원칙
 
@@ -29,6 +29,7 @@
 | 브라우저·SNS·메일·웹 AI | [브라우저.json](브라우저.json) | 16장 (+은퇴 1) | `tools/돌림표.js`, `tools/작업실예약.js` 직접 연결 + `PreToolUse` 훅(`ego-browser`, `aside`, `sns-발행.js`, `카본조사.js`, `dreamina-canvas` 등) |
 | 배포·공개·서버·PC 앱 | [배포.json](배포.json) | 14장 (+은퇴 1) | `tools/공개.js`, `tools/deploy-security-check.js` 직접 연결 + `PreToolUse` 훅(`clasp`, `company-release`, `publish-platform-release.cjs` 등) |
 | Git·AI CLI·셸·자동 시험 | [운영_도구.json](운영_도구.json) | 19장 (+은퇴 1) | `tools/바로올리기.js`, `tools/검수묶음.mjs` 직접 연결 + `PreToolUse` 훅(`codex`, `agy`, `그록호출.js`, `pwsh`, `node --test`, `playwright` 등; 보호 파일 직접 수정 차단 경고 포함) |
+| 수집·리서치·리뷰·공모 | [수집.json](수집.json) | 10장 (+은퇴 1) | `tools/수요스캔/스캔.js`, `tools/수요스캔/릴스.js`, `tools/수집/디자인참고.js`, `tools/수집/돌리기.js` 직접 연결 + `PreToolUse` 훅(`yt-dlp`, `뜨는원본.js`, `공모찾기.js`, `datalab`, `ajaxappreviews` 등) |
 
 > **만료 자동 점검:** 매일 09:00 KST `tools/아침점검.js`가 `현장주입.점검`을 함께 돌려 오류·스택충돌·유통기한 만료가 1건 이상일 때만 무음 알림에 1줄을 싣는다.
 

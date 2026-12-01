@@ -142,6 +142,7 @@ function main(argv) {
 }
 
 if (require.main === module) {
+  try { require('../현장주입.js').도구안내({ 단계: ['수집', '인스타'], 도구: ['릴스.js', '릴스읽기.mjs'], 최대: 3, 머리말: '인스타 릴스 수집 주의', argv: process.argv.slice(2) }); } catch {}
   try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(`❌ ${error.message}`); process.exitCode = 1; }
 }
 

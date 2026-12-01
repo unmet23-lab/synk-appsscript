@@ -85,6 +85,13 @@ const 문맥규칙 = [
   { 식: /\bpwsh(?:\.exe)?\b|\bpowershell(?:\.exe)?\b|\btaskkill\b|\bnpx\b|MSYS_NO_PATHCONV/i, 단계: ['셸'], 도구: ['powershell', 'pwsh', 'taskkill', 'npx'] },
   { 식: /\bnode\s+--test\b|관련시험|ci읽기대조|conditional-qa/i, 단계: ['시험'], 도구: ['node --test', '관련시험.js', 'ci읽기대조.cjs', 'conditional-qa'] },
   { 식: /playwright|화면시험|화면배율/i, 단계: ['시험', '화면확인'], 도구: ['playwright', '화면시험.cjs', '화면배율.mjs'] },
+
+  // 수집·리서치·리뷰 크롤링 (수집.json)
+  { 식: /yt-dlp|수요수집|수요스캔[\\/]스캔|뜨는원본/i, 단계: ['수집', '유튜브'], 도구: ['yt-dlp', '수요수집.js', '스캔.js', '뜨는원본.js'] },
+  { 식: /수요스캔[\\/]릴스|릴스읽기/i, 단계: ['수집', '인스타'], 도구: ['릴스.js', '릴스읽기.mjs'] },
+  { 식: /수집[\\/](?:디자인참고|돌리기)|awwwards|recent\.design|cosmos\.so/i, 단계: ['수집', '디자인참고'], 도구: ['디자인참고.js', '돌리기.js'] },
+  { 식: /공모찾기|공개쪽읽기|공고첨부|datalab\.naver|sec\.gov/i, 단계: ['수집', '웹수집'], 도구: ['공모찾기.js', '공개쪽읽기.js', '공고첨부.cjs', 'sec-edgar'] },
+  { 식: /ajaxappreviews|itunes\.apple\.com|customerreviews/i, 단계: ['수집', '리뷰수집'], 도구: ['ajaxappreviews', 'itunes-rss'] },
 ];
 
 function 오늘문자열(now = new Date()) {
