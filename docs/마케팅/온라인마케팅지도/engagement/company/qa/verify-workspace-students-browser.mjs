@@ -254,7 +254,11 @@ try{
   await capture('care-work-1440.png');await writeFile(join(out,'text-care-work-1440.txt'),await root.innerText());report.screenshots.push(join(out,'text-care-work-1440.txt'));
   // ── 리포트 미리 보기(4조각, 설계 8절): 두 칸, 보내기 없음. 대학은 같은 대학 학생을 모으고, 부모는 몽골어 줄 아래 한국어를 단다 ──
   const reportBtn=kind=>root.locator(`[data-st-action="report"][data-kind="${kind}"]`),ymd=v=>v.replace(/-/g,'.');
-  const leaks=t=>['근무','허가','힘들','안부','메모','64'].filter(w=>t.includes(w));
+  // 메모가 새는지 재려고 간바의 재학 기록에 고유한 메모를 넣는다. 낱말표는 이름표만이 아니라 그 메모 글과 근무 · 허가 숫자를 직접 본다(Fable ws-care-report F3).
+  const secretNote='리포트에 나가면 안 되는 메모';
+  await fx.sql`update engine.synk_learner_stay set revision=revision+1,note=${secretNote} where learner_id=${K.간바.id}::uuid`;
+  await reloadCare();if(await root.locator('.st-more[aria-expanded="false"]').count())await root.locator('.st-more').click();await pickCard('간바');
+  const leaks=t=>[secretNote,'근무','허가','힘들','안부','메모','14시간','20시간','24시간','64'].filter(w=>t.includes(w));
   const cells=(await root.locator('.st-report').allTextContents()).map(t=>t.replace(/\s+/g,' '));
   check('간바 board has two report cells marked 「보내기 꺼짐 · 받는 곳 동의 전」, the university one addressed to 합성대학교, and no send button',
     cells.length===2&&cells.every(t=>t.includes('보내기 꺼짐 · 받는 곳 동의 전'))&&cells[0].includes('합성대학교 · 출석 · TOPIK · 체류')&&cells[1].includes('부모 안심 리포트 (몽골어)')
@@ -272,6 +276,17 @@ try{
     &&mn[0].startsWith('Сайн байна уу. 간바')&&parentText.includes('반 수업 출석: 최근 1회 가운데 100%')&&parentText.includes('담당 멘토:')&&(await flat(root.locator('#st-rp'))).includes('몽골어 검수 전'),{mn,parentText});
   check('neither sheet carries check-in answers, work hours, permits, record notes or the university\'s own rate',leaks(uniRows).length===0&&leaks(parentText).length===0,{uni:leaks(uniRows),parent:leaks(parentText)});
   await reportBtn('parent').click();check('pressing the open report again closes it',await root.locator('#st-rp').count()===0&&await reportBtn('parent').getAttribute('aria-expanded')==='false');
+  // 허가 칸에 적던 값은 「미리 보기」로 다시 그려도 남는다(Fable ws-care-report F2). 저장하지 않고 다른 학생으로 가면 남기지 않는다.
+  const permitHours=root.locator('[data-st-permit] input[name="weeklyHours"]');
+  await permitHours.fill('30');await reportBtn('university').click();await root.locator('#st-rp').waitFor();
+  check('typing a permit and then opening a report keeps the typed hours (Fable ws-care-report F2)',await permitHours.inputValue()==='30',await permitHours.inputValue());
+  await reportBtn('university').click();
+  const scoped=await page.evaluate(()=>{const base={stay:{university:'합성대학교'},attendanceRate:null,topikBest:null};
+    const me={...base,id:'a',classId:'c1',className:'가반',name:'같은 이름',stage:'enrolled'},twin={...base,id:'b',classId:'c2',className:'나반',name:'같은 이름',stage:'arrived'};
+    const before={...base,id:'p',classId:'c1',className:'가반',name:'수속 학생',stage:'path'},all=[me,twin,before];
+    return {rows:stUniversityReport(me,all,'2026-12-01').rows.map(x=>x.name+'/'+x.classShown),before:stUniversityReport(before,all,'2026-12-01')};});
+  check('the university sheet keeps pre-entry students out and names the class when one name shows twice (Fable ws-care-report F1 · F4)',
+    JSON.stringify(scoped.rows)===JSON.stringify(['같은 이름/가반','같은 이름/나반'])&&scoped.before?.before===true,scoped);
   await reportBtn('parent').click();await pickCard('오유나');
   check('picking another student closes the open sheet',await root.locator('#st-rp').count()===0);
   await reportBtn('university').click();const ounaRows=await flat(root.locator('#st-rp .st-rp-rows'));
@@ -280,6 +295,7 @@ try{
   check('오유나\'s parent report uses the attendance tile\'s pick (the university rate with its date) and, with no mentor, points to SYNK',
     ounaParent.includes(`대학 출석: 64% (${ymd(addDays(d,-3))}, 대학이 알려 준 값)`)&&ounaParent.includes('Их сургуулийн ирц: 64%')&&ounaParent.includes('궁금한 점은 SYNK로 연락해 주세요.')&&!ounaParent.includes('담당 멘토:'),ounaParent);
   await capture('care-report-1440.png');
+  await pickCard('간바');check('back on 간바 the unsaved 30 is gone and the saved 20 shows',await permitHours.inputValue()==='20',await permitHours.inputValue());
   await pickCard('엥흐');
   check('엥흐 has no university on record: the university cell says so and offers no preview',(await root.locator('.st-report').first().textContent()).includes('재학 기록에 대학이 없어요')&&await reportBtn('university').count()===0&&await reportBtn('parent').count()===1);
   await pickCard('바트');await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);await fits(390);

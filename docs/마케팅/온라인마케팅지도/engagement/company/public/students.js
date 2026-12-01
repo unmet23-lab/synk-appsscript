@@ -145,8 +145,19 @@ function studentsChanged(typed,base){
   for(const [name,value] of Object.entries(typed))if(String(value??'')!==String(base[name]??''))out[name]=value;
   return Object.keys(out).length?out:null;
 }
+// 판 안 허가 칸: 마지막으로 그린 값과 다르게 적은 칸만 적던 값으로 남긴다. 저장 성공 · 409처럼 코드가 비운 적던 값은
+// 그려진 값과 같아 되살리지 않는다(Fable ws-care-report F2: 「미리 보기」를 누르면 적던 허가 시간이 사라지던 자리).
+function studentsPermitKeep(root){
+  const form=root?.querySelector?.('[data-st-permit]');if(!form)return;
+  // 다른 학생을 고른 다시 그리기에서는 앞 학생의 칸을 남기지 않는다. 돌아왔을 때 저장하지 않은 값이 저장된 값처럼 서지 않게 한다.
+  const key=form.dataset.class+':'+form.dataset.learner;if(key!==students.pick)return;
+  const hours=form.elements.weeklyHours?.value??'',free=Boolean(form.elements.offtimeFree?.checked);
+  if(hours===form.dataset.baseHours&&free===Boolean(form.dataset.baseFree))return;
+  students.permitDraft={key,hours,free};
+}
 function studentsPaint(){
   const root=document.getElementById('students-root');if(!root)return;
+  studentsPermitKeep(root);
   const draft=studentsCardKeep(root),focus=studentsFocusRead(root),jelly=studentsJellyRead(root);
   if(students.card){if(draft&&!students.card.draftCleared)students.card.draft=studentsChanged(draft,students.card.base);students.card.draftCleared=false;}
   root.innerHTML=StudentsView.inner(studentsModel());studentsBars(root);studentsFocusWrite(root,focus);studentsJellyWrite(root,jelly);
@@ -323,12 +334,18 @@ const stYmd=value=>value?String(value).replace(/-/g,'.'):'';
 const stUni=value=>String(value||'').trim().replace(/\s+/g,' ');
 function stTopikText(t){return t?`TOPIK ${t.kind==='I'?'I':'II'} ${t.level}급 · ${stYmd(t.expiresOn)}${t.daysLeft<0?' 만료':'까지'}`:'유효한 TOPIK 성적 없음';}
 // 대학 국제처 월간 리포트: 재학 기록의 대학이 같은 학생을 한 장에 모은다. 대학이 알려 준 출석률은 대학이 가진 값이라 담지 않는다(설계 8-2).
+// 입국한 학생(입국 · 정착, 재학)만 모은다. 입국 전 학생의 재학 기록에 적힌 대학은 지원한 대학일 수 있다(Fable ws-care-report F1).
+const stInKorea=l=>l.stage==='arrived'||l.stage==='enrolled';
 function stUniversityReport(l,everyone,basis){
   const to=stUni(l.stay?.university);if(!to)return null;
+  if(!stInKorea(l))return {to,before:true};
   const ko=(a,b)=>String(a||'').localeCompare(String(b||''),'ko');
-  const rows=everyone.filter(x=>stUni(x.stay?.university)===to).map(x=>{
+  const mine=everyone.filter(x=>stInKorea(x)&&stUni(x.stay?.university)===to),named=new Map();
+  for(const x of mine)named.set(x.name||'',(named.get(x.name||'')||0)+1);
+  const rows=mine.map(x=>{
     const v=x.stay||{},r=x.attendanceRate,past=v.expiry&&v.expiry.daysLeft<0;
-    return {name:x.name||'이름 없음',className:x.className||'',me:x.classId===l.classId&&x.id===l.id,
+    // 같은 이름이 두 줄이면(두 반에 있는 한 사람이거나 동명이인) 반 이름을 단다. 개요가 사람 번호를 주지 않는다(Fable ws-care-report F4).
+    return {name:x.name||'이름 없음',className:x.className||'',classShown:named.get(x.name||'')>1?x.className||'반 이름 없음':'',me:x.classId===l.classId&&x.id===l.id,
       bits:[[v.program,v.visaKind].filter(Boolean).join(' · '),r?`반 출석 ${r.percent}% · 최근 ${r.recorded}회`:'반 출석 기록 없음',stTopikText(x.topikBest),
         v.stayExpiresOn?`체류 ${stYmd(v.stayExpiresOn)}${past?' 만료':'까지'}`:'체류 만료일 없음',v.mentorName?`담당 멘토 ${v.mentorName}`:''].filter(Boolean)};
   }).sort((a,b)=>ko(a.name,b.name)||ko(a.className,b.className));
@@ -356,11 +373,11 @@ function stParentReport(l,attendance,basis){
 }
 // 판 아래 리포트 줄 두 칸과 열린 미리 보기 하나. 다른 학생을 고르면 열린 미리 보기는 닫힌다(열린 것은 학생 키로 묶는다).
 function stReports(p,l,everyone,basis){
-  const key=p.classId+':'+p.learnerId,uni=stUniversityReport(l,everyone,basis);
-  if(students.report&&(students.report.key!==key||students.report.kind==='university'&&!uni))students.report=null;
+  const key=p.classId+':'+p.learnerId,uni=stUniversityReport(l,everyone,basis),uniReady=Boolean(uni&&!uni.before);
+  if(students.report&&(students.report.key!==key||students.report.kind==='university'&&!uniReady))students.report=null;
   const open=students.report?.kind||'';
   return {open,status:'보내기 꺼짐 · 받는 곳 동의 전',skip:ST_REPORT_SKIP,
-    cells:[{kind:'university',label:'대학 국제처 월간 리포트',to:uni?uni.to:'',what:'출석 · TOPIK · 체류',ready:Boolean(uni),none:'재학 기록에 대학이 없어요'},
+    cells:[{kind:'university',label:'대학 국제처 월간 리포트',to:uniReady?uni.to:'',what:'출석 · TOPIK · 체류',ready:uniReady,none:uni?'입국한 뒤에 대학 리포트가 열려요':'재학 기록에 대학이 없어요'},
       {kind:'parent',label:'부모 안심 리포트 (몽골어)',to:'부모님',what:'출석 · 성적 · 체류 · 담당 멘토',ready:true}],
     preview:open==='university'?{kind:'university',...uni}:open==='parent'?{kind:'parent',...stParentReport(l,p.tiles[0],basis)}:null};
 }
@@ -396,6 +413,8 @@ function studentsCareModel(learners,alerts,s,week,workWeek,everyone=learners.fil
   const key=p=>p.classId+':'+p.learnerId;
   let pick=shown.find(p=>students.pick&&key(p)===students.pick)||shown[0]||null;
   students.pick=pick?key(pick):null;
+  // 허가 칸에 적던 값은 그 학생을 고른 동안만 지킨다. 다른 학생으로 가면 버린다(Fable ws-care-report F2).
+  if(students.permitDraft&&students.permitDraft.key!==students.pick)students.permitDraft=null;
   const at=pick?shown.indexOf(pick):-1,open=students.railAll||at>=ST_RAIL;
   const visible=open?shown:shown.slice(0,ST_RAIL),rows=[];
   for(let i=0;i<visible.length;i+=ST_RAIL)rows.push(visible.slice(i,i+ST_RAIL).map(({stay,...p})=>({...p,picked:key(p)===students.pick})));

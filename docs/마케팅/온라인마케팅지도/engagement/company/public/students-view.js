@@ -109,7 +109,8 @@ const StudentsView=(()=>{
   function permitForm(b){
     // 저장 중이거나 실패한 뒤에는 적던 값(permitDraft)을 그대로 보인다(Fable F3).
     const p=b.permit,n=b.permitNote,d=b.permitDraft,hours=d?d.hours:p.hours===null?'':String(p.hours),free=d?d.free:p.offtimeFree;
-    return `<form class="st-permit" data-st-permit data-class="${esc(b.classId)}" data-learner="${esc(b.learnerId)}" aria-labelledby="st-permit-t"><h3 class="st-board-h" id="st-permit-t">시간제 취업 허가</h3>`
+    // 그린 값을 data-base-*에 적어 둔다. 다시 그리기 전에 화면이 이 값과 다른 칸을 적던 값으로 지킨다(Fable ws-care-report F2).
+    return `<form class="st-permit" data-st-permit data-class="${esc(b.classId)}" data-learner="${esc(b.learnerId)}" data-base-hours="${esc(hours)}" data-base-free="${free?'1':''}" aria-labelledby="st-permit-t"><h3 class="st-board-h" id="st-permit-t">시간제 취업 허가</h3>`
       +`<div class="st-permit-row"><label class="st-f st-permit-h">주당 허가 시간<input type="number" name="weeklyHours" min="0" max="40" step="1" inputmode="numeric" value="${esc(hours)}" data-st-focus="permit-hours"></label>`
       +`<label class="st-permit-free"><input type="checkbox" name="offtimeFree"${free?' checked':''} data-st-focus="permit-free">주말 · 공휴일 · 방학은 시간 제한 없음</label></div>`
       +`<p class="st-permit-s">허가대로 적어 주세요. 비우면 기록 전, 0은 허가 없음이에요.</p>`
@@ -125,7 +126,7 @@ const StudentsView=(()=>{
       return `<li class="st-report"><b class="st-report-k">${esc(x.label)}</b><span class="st-report-s">${x.ready?`${esc(x.to)} · ${esc(x.what)}`:esc(x.none)}</span><span class="st-report-st">${esc(r.status)}</span>${button}</li>`;
     }).join('');
     const p=r.preview;let body='';
-    if(p&&p.kind==='university')body=`<ul class="st-rp-rows">${p.rows.map(x=>`<li class="st-rp-row${x.me?' st-rp-me':''}"><b>${esc(x.name)}${x.me?' <small>고른 학생</small>':''}</b><span>${x.bits.map(t=>`<span class="st-rp-bit">${esc(t)}</span>`).join(' · ')}</span></li>`).join('')}</ul>`;
+    if(p&&p.kind==='university')body=`<ul class="st-rp-rows">${p.rows.map(x=>`<li class="st-rp-row${x.me?' st-rp-me':''}"><b>${esc(x.name)}${x.classShown?` <small>${esc(x.classShown)}</small>`:''}${x.me?' <small>고른 학생</small>':''}</b><span>${x.bits.map(t=>`<span class="st-rp-bit">${esc(t)}</span>`).join(' · ')}</span></li>`).join('')}</ul>`;
     else if(p)body=`<ol class="st-rp-lines">${p.lines.map(x=>`<li><span lang="mn">${esc(x.mn)}</span><small>${esc(x.ko)}</small></li>`).join('')}</ol><p class="st-rp-note">몽골어 틀은 아직 몽골어 검수 전이에요.</p>`;
     const preview=p?`<section class="st-rp" id="st-rp" aria-labelledby="st-rp-t"><header class="st-rp-top"><h4 id="st-rp-t">${esc(p.title)}</h4><p>${esc(p.sub)}</p></header>${body}<p class="st-rp-note">${esc(r.skip)}</p></section>`:'';
     return `<section class="st-reports-wrap" aria-labelledby="st-reports-t"><h3 class="st-board-h" id="st-reports-t">리포트</h3><ul class="st-reports">${cells}</ul>${preview}`
