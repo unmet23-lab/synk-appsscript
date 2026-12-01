@@ -123,7 +123,7 @@ try{
   check('the steady panel counts 1 of 4 arrived students',(await flat(root.locator('.st-stat-v'))).startsWith('1명 / 4명'),await flat(root.locator('.st-stat-v')));
   check('the first card is picked and the board reads 오기 streak with its signal name',await hc.first().getAttribute('aria-pressed')==='true'&&(await flat(root.locator('.st-read'))).includes('반 출석 수업 결석이 5회 이어졌어요.')&&(await flat(root.locator('.st-todo'))).includes('멘토 면담'),await flat(root.locator('.st-board')));
   check('the board says the reading is rule-based, not a diagnosis',(await root.locator('.st-board-note').textContent()).includes('진단이 아니에요'));
-  check('weekly check-in and part-time work tiles wait for the student app',(await flat(root.locator('.st-tile').nth(1))).includes('학생 앱에서 준비 중')&&(await flat(root.locator('.st-tile').nth(4))).includes('허가 시간 기록 전'));
+  check('weekly check-in and part-time work tiles wait for the student app',(await flat(root.locator('.st-tile').nth(1))).includes('학생 앱에서 준비 중')&&(await flat(root.locator('.st-tile').nth(4))).includes('학생 앱에서 준비 중'));
   await capture('care-1440.png');await fits(1440);
   await writeFile(join(out,'text-care-1440.txt'),await root.innerText());report.screenshots.push(join(out,'text-care-1440.txt'));
   const careTiny=await page.evaluate(()=>[...document.querySelectorAll('#students-root *')].filter(el=>el.getClientRects().length&&el.childElementCount===0&&el.textContent.trim()&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>el.textContent.trim()));
@@ -211,6 +211,43 @@ try{
   // 몸과 마음 동의를 거두면 그 답이 직원 화면에서 바로 사라진다(중앙이 답을 지운다).
   await withRevision(K.오유나,{action:'withdraw',scopes:['mind']});await reloadCare();await pickCard('오유나');
   check('after 오유나 withdraws 몸과 마음 the board no longer shows that answer',await tileLevel(1)==='st-l-ok'&&!(await flat(root.locator('.st-board'))).includes('몸과 마음'),await flat(root.locator('.st-board')));
+  // ── 시간제 취업(3조각): 시간제 취업 이전을 붓고, 지어낸 학생 셋이 근무 시간을 적고, 직원이 허가 시간을 적는다(설계 7절) ──
+  await fx.db.exec(await readFile(join(talk,'supabase/migrations','20261201100000_synk_care_work_c18.sql'),'utf8'));
+  const lastWeek=new Date(Date.parse(thisWeek+'T00:00:00Z')-7*86400000).toISOString().slice(0,10);
+  const workAgree=s=>withRevision(s,{action:'consent',scopes:['work'],textVersion:'care-v2',under18:false,guardianAck:false});
+  const workSay=async(s,week,weekday,weekend,vacation=false)=>{const now=await careApi(s);return careApi(s,{action:'work',week,weekday,weekend,vacation,consentRevision:now.consentRevision,baseRevision:now.work.weeks.find(w=>w.week===week)?.revision??0});};
+  const permitApi=async(s,weeklyHours,offtimeFree=false)=>{const view=await api('teacher',null,'/api/teacher/overview');const row=view.classes.flatMap(c=>c.learners||[]).find(l=>l.id===s.id);
+    return api('teacher',s.classId,'/api/teacher/work-permit',{learnerId:s.id,weeklyHours,offtimeFree,revision:row.work?.permit?.revision||0,sharingRevision:row.work.sharingRevision});};
+  await permitApi(K.바트,20);await workAgree(K.바트);await workSay(K.바트,lastWeek,24,0);
+  await workAgree(K.간바);await workSay(K.간바,lastWeek,10,4);
+  await permitApi(K.오유나,25,true);await workAgree(K.오유나);await workSay(K.오유나,thisWeek,15,20);
+  await reloadCare();
+  if(await root.locator('.st-more[aria-expanded="false"]').count())await root.locator('.st-more').click();
+  await pickCard('바트');
+  const batWork=await flat(root.locator('.st-board'));
+  // 바트는 체류도 지나 있어 카드 큰 글과 첫 할 일은 체류다. 근무 시간 할 일은 체류 바로 다음이다(설계 7-2).
+  const todos=await root.locator('.st-todo li').allTextContents();
+  check('바트 worked 24 hours last week on a 20-hour permit: tile 급함, the reading quotes both numbers, the work todo comes right after the stay one',
+    await tileLevel(4)==='st-l-bad'&&(await tileText(4)).startsWith('시간제 취업 24시간 허가 20시간 · 지난주')
+    &&batWork.includes('시간제 취업 지난주 24시간 일했다고 적었어요. 허가는 주당 20시간이에요.')&&todos[0].startsWith('체류 기간이 지났어요')&&todos[1].startsWith('지난주 근무 시간을 학생과 함께 확인'),{tile:await tileText(4),todos});
+  const leadTitles=await page.evaluate(()=>[stLeadTitle({key:'work',level:'bad',hours:20,counted:24}),stLeadTitle({key:'work',level:'bad',hours:0,counted:6}),stLeadTitle({key:'work',level:'warn',hours:null,total:14})]);
+  check('work card titles: 「근무 24시간 · 허가 20」, 「허가 없이 6시간」, 「근무 14시간 · 허가 기록 전」',JSON.stringify(leadTitles)===JSON.stringify(['근무 24시간 · 허가 20','허가 없이 6시간','근무 14시간 · 허가 기록 전']),leadTitles);
+  await pickCard('오유나');
+  check('오유나 has a 25-hour permit with weekends free: only the 15 weekday hours count and the tile stays 순조',await tileLevel(4)==='st-l-ok'&&(await tileText(4)).startsWith('시간제 취업 15시간 평일 · 허가 25시간 · 이번 주'),await tileText(4));
+  await pickCard('간바');
+  check('간바 wrote 14 hours with no permit on record: tile 살핌 「허가 시간 기록 전」 and the todo asks for the permit',await tileLevel(4)==='st-l-warn'&&(await tileText(4)).startsWith('시간제 취업 14시간 허가 시간 기록 전 · 지난주')&&(await flat(root.locator('.st-todo'))).includes('주당 허가 시간을 적어'),await tileText(4));
+  // 판 안의 허가 칸으로 직원이 허가 시간을 적으면 다시 읽고 타일이 순조로 바뀐다(회사 서버 → 중앙 /api/teacher/work-permit).
+  await root.locator('[data-st-permit] input[name="weeklyHours"]').fill('20');await root.locator('[data-st-permit] button[type="submit"]').click();
+  await page.waitForFunction(()=>!students.permitSaving&&!students.loading);
+  check('saving 20 hours in the board permit form turns 간바 to 순조 and says it saved',await tileLevel(4)==='st-l-ok'&&(await tileText(4)).includes('허가 20시간')&&(await flat(root.locator('.st-permit-note'))).includes('허가 시간을 저장했어요.'),{tile:await tileText(4),note:await flat(root.locator('.st-permit'))});
+  check('with work hours on, the foot says the check-in and work hours come from the student app',(await root.locator('.st-care-foot').textContent()).includes('주간 안부와 근무 시간은 학생이 앱에서 적은 값이에요'));
+  const workLine=await oneLine();check('every tile value stays on one line with the work tile filled',workLine.every(Boolean),workLine);
+  await capture('care-work-1440.png');await writeFile(join(out,'text-care-work-1440.txt'),await root.innerText());report.screenshots.push(join(out,'text-care-work-1440.txt'));
+  await pickCard('바트');await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);await fits(390);
+  const bat390=await oneLine();check('at 390 the work tile value stays on one line',bat390.every(Boolean),bat390);
+  await root.locator('.st-tiles-wrap').scrollIntoViewIfNeeded();await capture('care-work-390.png');
+  await root.locator('[data-st-permit]').scrollIntoViewIfNeeded();await capture('care-work-permit-390.png');
+  await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(200);
   careOn=false;await reloadCare();
   if(await root.locator('.st-more[aria-expanded="true"]').count())await root.locator('.st-more').click();
   check('with the switch off again the check-in tile goes back to waiting for the student app',(await tileText(1)).includes('학생 앱에서 준비 중')&&await tonePill('입국 전')==='5',await tileText(1));

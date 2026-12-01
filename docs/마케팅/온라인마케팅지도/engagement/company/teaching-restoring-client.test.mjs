@@ -26,6 +26,8 @@ const TEACHING_HOST_BUILDS=new Map([
   ['69d9d6982cfe724a3cf851c7edbb4ebafaf3c1824b5932f806ba7ad1dc13501d','반 출결 · TOPIK 시안 3 겉 ws-attendance-skin3-r3-20261127'],
   // 위 시안 3 겉을 학생 관리 판(802cb151…) 위에 다시 쌓고, 합침 검수 ws-attendance-skin3-merge-20261127 카본 A1(세 어절 이름 앞부분 뒤 상태)을 고쳐 지은 판.
   ['ffe0dff2655694bfac6d84dc12e37577f4adc018dd6838b87ecff4a9c3cd415b','출결 · TOPIK 시안 3 겉 + 학생 관리(합침)'],
+  // 밀착 관리 3조각(12-01): 위 합침 판에 교사 다리 허용 목록 workPermit(시간제 취업 허가 시간 저장)만 더해 지은 판. 화면 검수 ws-care-work-20261201 사슬.
+  ['172b661f012a8380982f15bb653fe195f8b0626c69c7c566f9fef1b3b6cd679e','밀착 관리 시간제 취업 workPermit (합침 판 위)'],
 ]);
 function teachingHostBytes(){
   const raw=readFileSync(new URL('./public/teaching-host.js',import.meta.url)),text=raw.toString('latin1');

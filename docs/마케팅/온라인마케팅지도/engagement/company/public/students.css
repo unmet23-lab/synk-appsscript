@@ -218,6 +218,8 @@
 .st-tile.st-l-ok{background:var(--st-canvas);color:var(--st-ink);box-shadow:0 0 0 1px var(--st-line)}
 .st-tile-k{font:650 12px/1.3 var(--st-sans)}
 .st-tile-v{padding-top:16px;font:700 23px/1 var(--st-num);letter-spacing:-.02em}
+/* 시간제 취업 타일의 단위: 다섯 칸 줄에서 「14시간」이 꺾이지 않게 단위를 작게 붙인다 */
+.st-tile-u{margin-left:1px;font:650 13px/1 var(--st-sans);letter-spacing:0}
 .st-tile-s{margin-top:6px;font:500 12px/1.3 var(--st-sans)}
 
 /* 고른 학생 판 */
@@ -235,6 +237,16 @@
 .st-todo{display:grid;gap:6px;margin:0;padding-left:20px;font:500 14px/1.6 var(--st-sans);color:var(--st-ink)}
 .st-board-note{margin:16px 0 0;font:500 12.5px/1.6 var(--st-sans);color:var(--st-muted)}
 .st-board-act{margin-top:16px}
+/* 판 안의 시간제 취업 허가 칸(밀착 관리 3조각) */
+.st-permit{margin-top:18px;display:grid;gap:10px;justify-items:start}
+.st-permit .st-board-h{margin:0}
+.st-permit-row{display:flex;flex-wrap:wrap;align-items:end;gap:10px 16px}
+.st-permit-h{width:140px}
+.st-permit-free{display:flex;align-items:center;gap:8px;min-height:40px;font:500 13.5px/1.4 var(--st-sans);color:var(--st-ink)}
+.st-permit-free input{width:18px;height:18px;margin:0}
+.st-permit-s{margin:0;font:500 12.5px/1.6 var(--st-sans);color:var(--st-muted)}
+.st-permit-note{margin:0;font:600 13px/1.5 var(--st-sans);color:var(--st-ink)}
+.st-permit-note.st-permit-err{color:var(--st-absent)}
 .st-board .st-card{margin:16px 0 0;padding-top:14px;border-radius:14px}
 .st-care-foot{margin:14px 0 0;font:500 12.5px/1.6 var(--st-sans);color:var(--st-muted)}
 
