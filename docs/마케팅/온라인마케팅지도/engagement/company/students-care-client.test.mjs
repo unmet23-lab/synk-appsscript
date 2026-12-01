@@ -73,3 +73,16 @@ test('허가 칸: 그린 값과 달라진 칸만 적던 값에 담고, 다른 �
   run(`students.permitDraft=null;students.pick='c2:l2';`);
   assert.equal(keep(form('30',true)),'null');
 });
+
+test('허가 저장: 저장을 시작할 때도 중앙 값과 달라진 칸만 적던 값에 담는다(Fable ws-care-followup F1)',async()=>{
+  const run=load();
+  run(`students.data={classes:[{id:'c1',learners:[{id:'l1',shared:true,work:{permit:{hours:20,offtimeFree:false,revision:3},sharingRevision:'s1'}}]}]};
+    studentsRequest=async()=>{throw Object.assign(new Error('잠시 뒤 다시 해 주세요.'),{status:503});};studentsPaint=()=>{};`);
+  const ctx=run('this');
+  ctx.__form={dataset:{class:'c1',learner:'l1'},reportValidity:()=>true,elements:{weeklyHours:{value:'30'},offtimeFree:{checked:false}}};
+  await run('studentsSavePermit(__form)');
+  assert.deepEqual(JSON.parse(run('JSON.stringify(students.permitDraft)')),{key:'c1:l1',hours:'30'});
+  ctx.__form.elements={weeklyHours:{value:'20'},offtimeFree:{checked:true}};
+  await run('studentsSavePermit(__form)');
+  assert.deepEqual(JSON.parse(run('JSON.stringify(students.permitDraft)')),{key:'c1:l1',free:true});
+});

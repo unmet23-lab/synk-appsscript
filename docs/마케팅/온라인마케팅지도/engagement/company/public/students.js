@@ -578,7 +578,11 @@ async function studentsSavePermit(form){
   const {c,l}=found,key=c.id+':'+l.id,raw=String(form.elements.weeklyHours?.value??'').trim(),w=l.work||{};
   const body={learnerId:l.id,weeklyHours:raw===''?null:Number(raw),offtimeFree:Boolean(form.elements.offtimeFree?.checked),revision:w.permit?.revision||0,...(w.sharingRevision!==undefined?{sharingRevision:w.sharingRevision}:{})};
   // 다시 그리는 동안과 실패한 뒤에도 적던 값을 지킨다. 저장되거나 409로 새 값을 읽으면 놓는다(Fable F3).
-  students.permitDraft={key,hours:raw,free:body.offtimeFree};
+  // 저장하는 동안에도 중앙 값과 달라진 칸만 적던 값으로 담는다. 실패한 뒤 새로 읽으면 손대지 않은 칸은 중앙 값으로 선다(Fable ws-care-followup F1).
+  const cur=w.permit||{},draft={key};
+  if(raw!==(Number.isInteger(cur.hours)?String(cur.hours):''))draft.hours=raw;
+  if(body.offtimeFree!==(cur.offtimeFree===true))draft.free=body.offtimeFree;
+  students.permitDraft='hours' in draft||'free' in draft?draft:null;
   students.permitSaving=true;students.permitNote={key,text:'',error:false};studentsPaint();
   try{
     await studentsRequest('workPermit',{classId:c.id,body});
