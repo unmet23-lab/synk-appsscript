@@ -249,6 +249,7 @@ test('보관 정리: 끝난 건은 76일에 알림 표시, 90일에 지움(내�
   assert.deepEqual(Object.keys(stone).sort(), ['closedDay', 'createdDay', 'erasedAt', 'id', 'kind', 'purged', 'reason', 'taskCount']);
   assert.equal(stone.taskCount, 2); assert.equal(stone.kind, 'act'); assert.equal(stone.reason, 'retention');
   // 급함 건은 학생이 확인(목록 읽기)해도 직원이 아무도 쓰지 않으면 180일에 끝낸다(updatedAt 기준).
+  assert.equal(f.cases.studentList(idleStudent).cases[0].id, idle.id);
   f.advance(90 * DAY + 1000); f.cases.maintain();
   assert.equal(f.store.get(PATH_CASE_KINDS.cases, idle.id).status, 'closed');
   f.advance(366 * DAY); f.cases.maintain();
@@ -299,8 +300,9 @@ test('계정 정리: 서명한 머리말로 묻고, gone은 지우고 leaving은
 test('두 단계 지우기: 회사 주인의 확인 번호가 있어야 지우고, 다시 불러도 같은 답', t => {
   const f = fixture(t), s = f.student(), made = f.cases.studentCreate(s, f.handoff(s)).body.case;
   const rev = f.store.get(PATH_CASE_KINDS.cases, made.id).revision;
-  assert.throws(() => f.cases.erase(f.users.owner, made.id, { revision: rev, token: '1'.repeat(13) + '.' + '0'.repeat(64) }), code('CASE_ERASE_CONFIRM'));
   const check = f.cases.eraseCheck(f.users.owner, made.id, { revision: rev }).erasure;
+  const altered = check.token.slice(0, -1) + (check.token.endsWith('a') ? 'b' : 'a');
+  assert.throws(() => f.cases.erase(f.users.owner, made.id, { revision: rev, token: altered }), code('CASE_ERASE_CONFIRM'));
   f.advance(11 * 60000);
   assert.throws(() => f.cases.erase(f.users.owner, made.id, { revision: rev, token: check.token }), code('CASE_ERASE_CONFIRM'));
   const fresh = f.cases.eraseCheck(f.users.owner, made.id, { revision: rev }).erasure;
@@ -436,7 +438,9 @@ test('위험 확인 필요: 알림은 일마다 하나이고 만든 까닭을 �
   assert.equal(merged.id, calm.id);
   assert.equal(f.cases.list(f.users.owner).items.find(row => row.id === calm.id).urgentWhy, 'danger');
   for (const id of seen) f.cases.readAlert(f.users.owner, id);
-  assert.ok(mine().filter(row => seen.includes(row.id)).every(row => row.title === 'PATH 위험 확인 필요' && !row.unread));
+  const read = mine().filter(row => seen.includes(row.id));
+  assert.equal(read.length, seen.length);
+  assert.ok(read.every(row => row.title === 'PATH 위험 확인 필요' && !row.unread));
   const fresh = mine().filter(row => !seen.includes(row.id));
   assert.equal(fresh.length, 1); assert.deepEqual([fresh[0].title, fresh[0].unread], ['PATH 급함 상담', true]);
   // 「위험 확인 필요」 알림이 55개 쌓여도 읽지 않은 급함 알림은 50개 안에 남는다.
@@ -549,4 +553,186 @@ test('판정 전에 직원이 끝낸 건이어도 위험이면 급함을 올리�
   await f.cases.waitForIdle();
   assert.equal(sent.slice(before).filter(x => x.judge).length, 1);
   assert.equal(f.store.get(PATH_CASE_KINDS.cases, ko.id).urgent, true);
+});
+
+
+test('계정 정리가 기다리는 동안 한 상담에서 학생을 다시 확인하면 같은 계정의 모든 상담을 보전한다', async t => {
+  let respond;
+  const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+  const f = fixture(t, { env, fetchImpl: () => new Promise(resolve => { respond = resolve; }) });
+  const student = f.student(), first = f.cases.studentCreate(student, f.handoff(student)).body.case;
+  f.cases.close(f.users.owner, first.id, { revision: f.store.get(PATH_CASE_KINDS.cases, first.id).revision });
+  const current = f.cases.studentCreate(student, f.urgent()).body.case;
+  f.advance(2 * DAY);
+  for (const status of ['leaving', 'gone']) {
+    const check = f.cases.liveness({ force: true });
+    f.cases.studentRead(student, current.id);
+    respond(Response.json({ results: { [student.synkUserId]: status } }));
+    await check;
+    for (const id of [first.id, current.id]) {
+      const row = f.store.get(PATH_CASE_KINDS.cases, id);
+      assert.ok(row, '다른 상담의 중앙 응답으로 계정의 기록을 지우지 않는다');
+      assert.equal(row.hidden, false, '같은 계정의 최근 확인을 다른 상담에도 적용한다');
+    }
+    f.advance(2 * DAY);
+  }
+});
+
+test('판정 실행이 끝나는 순간에 접수한 다음 글도 한 번 판정하고 대기 표시를 지운다', async t => {
+  let completeFirst;
+  const calls = [];
+  const translator = { configured: () => true, translate: texts => {
+    calls.push(...texts);
+    if (calls.length === 1) return new Promise(resolve => { completeFirst = resolve; });
+    return Promise.resolve({ translations: texts, danger: [true] });
+  } };
+  const f = fixture(t, { translator }), student = f.student();
+  const row = f.cases.studentCreate(student, f.handoff(student)).body.case;
+  const send = text => f.cases.studentMessage(student, row.id, { request_id: randomUUID(), text });
+  send('첫 질문');
+  completeFirst({ translations: ['첫 질문'], danger: [false] });
+  queueMicrotask(() => send('둘째 질문'));
+  await f.cases.waitForIdle();
+  assert.deepEqual(calls, ['첫 질문', '둘째 질문']);
+  const stored = f.store.get(PATH_CASE_KINDS.cases, row.id);
+  assert.equal(stored.urgentWhy, 'danger');
+  assert.ok(f.store.decrypt(stored.payload).messages.every(message => !message.judgePending));
+});
+
+test('급함 건의 담당자 소속이 바뀌면 새 담당의 미읽음에 한 번만 보인다', t => {
+  const f = fixture(t), counselor = f.users.counselor;
+  f.cases.configure(f.users.owner, { defaultAssigneeId: counselor.id });
+  f.cases.studentCreate(f.student(), f.urgent());
+  assert.equal(f.cases.notifications(counselor).length, 1);
+  f.store.put('users', counselor.id, { ...counselor, workspaceProfile: { ...counselor.workspaceProfile, memberships: [] } });
+  assert.equal(f.cases.maintain().reassigned, 1);
+  assert.equal(f.cases.maintain().reassigned, 0);
+  assert.deepEqual(f.cases.notifications(counselor), []);
+  assert.deepEqual(f.cases.notifications(f.users.owner).map(row => [row.title, row.unread]), [['PATH 급함 상담', true]]);
+});
+
+test('최대 30개인 할 일에서 하나를 지우면 새 할 일을 넣을 수 있다', t => {
+  const f = fixture(t), made = f.cases.studentCreate(f.student(), f.urgent()).body.case;
+  let c = f.cases.detail(f.users.owner, made.id).case;
+  const task = action => { c = f.cases.task(f.users.owner, made.id, { revision: c.revision, ...action }).case; };
+  while (c.tasks.length < 30) task({ action: 'add', do: '준비 확인' });
+  assert.throws(() => task({ action: 'add', do: '초과' }), code('CASE_BAD_TASK'));
+  const removed = c.tasks[0].id;
+  task({ action: 'done', taskId: removed, note: '기존 완료 메모' });
+  task({ action: 'remove', taskId: removed });
+  task({ action: 'add', do: '새 확인' });
+  assert.equal(c.tasks.length, 30);
+  assert.ok(!c.tasks.some(item => item.id === removed));
+  assert.equal(c.tasks.at(-1).do, '새 확인');
+  const body = f.store.decrypt(f.store.get(PATH_CASE_KINDS.cases, made.id).payload);
+  const history = body.tasks.find(item => item.id === removed);
+  assert.ok(history?.removed);
+  assert.deepEqual([history.done, history.note], [true, '기존 완료 메모']);
+});
+
+test('같은 밀리초에 직원이 보낸 새 답은 학생이 다시 읽을 때까지 미읽음으로 남는다', t => {
+  const f = fixture(t), student = f.student(), row = f.cases.studentCreate(student, f.handoff(student)).body.case;
+  const reply = text => f.cases.reply(f.users.owner, row.id, { revision: f.store.get(PATH_CASE_KINDS.cases, row.id).revision, request_id: randomUUID(), text });
+  reply('첫 답');
+  assert.equal(f.cases.studentRead(student, row.id).case.unread, 0);
+  reply('둘째 답');
+  assert.equal(f.cases.studentList(student).cases[0].unread, 1);
+  assert.equal(f.cases.studentRead(student, row.id).case.unread, 0);
+});
+
+test('중앙의 탈퇴 세 건은 기다리는 동안 한 학생이 돌아와도 전부 중단하고 관리자에게 알린다', async t => {
+  let respond;
+  const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+  const f = fixture(t, { env, fetchImpl: () => new Promise(resolve => { respond = resolve; }) });
+  const cases = Array.from({ length: 3 }, () => {
+    const student = f.student();
+    return { student, id: f.cases.studentCreate(student, f.urgent()).body.case.id };
+  });
+  f.advance(2 * DAY);
+  const checking = f.cases.liveness();
+  f.cases.studentRead(cases[0].student, cases[0].id);
+  respond(Response.json({ results: Object.fromEntries(cases.map(({ student }) => [student.synkUserId, 'gone'])) }));
+  const result = await checking;
+  assert.deepEqual([result.stopped, result.gone, f.ownerAlerts.length], [true, 3, 1]);
+  assert.ok(cases.every(({ id }) => f.store.get(PATH_CASE_KINDS.cases, id)));
+});
+
+test('최근에 읽은 다른 상담이 있어도 같은 학생의 오래된 숨김 상담은 중앙 확인으로 복구한다', async t => {
+  let response = 'leaving';
+  const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+  const f = fixture(t, { env, fetchImpl: async (_url, options) => Response.json({
+    results: Object.fromEntries(JSON.parse(options.body).ids.map(id => [id, response]))
+  }) });
+  const student = f.student(), closed = f.cases.studentCreate(student, f.handoff(student)).body.case;
+  f.cases.close(f.users.owner, closed.id, { revision: f.store.get(PATH_CASE_KINDS.cases, closed.id).revision });
+  const active = f.cases.studentCreate(student, f.urgent()).body.case;
+  f.advance(2 * DAY);
+  await f.cases.liveness();
+  assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id).hidden, true);
+  f.cases.studentRead(student, active.id);
+  response = 'present';
+  await f.cases.liveness({ force: true });
+  assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id).hidden, false);
+});
+
+
+test('학생이 확인한 상담을 대기 중 지워도 그 회차의 중앙 답으로 다른 상담까지 지우지 않는다', async t => {
+  let respond;
+  const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+  const f = fixture(t, { env, fetchImpl: () => new Promise(resolve => { respond = resolve; }) });
+  const student = f.student(), closed = f.cases.studentCreate(student, f.handoff(student)).body.case;
+  f.cases.close(f.users.owner, closed.id, { revision: f.store.get(PATH_CASE_KINDS.cases, closed.id).revision });
+  const active = f.cases.studentCreate(student, f.urgent()).body.case;
+  f.advance(2 * DAY);
+  const check = f.cases.liveness();
+  f.cases.studentRead(student, active.id);
+  f.cases.studentDelete(student, active.id);
+  const gone = () => Response.json({ results: { [student.synkUserId]: 'gone' } });
+  respond(gone()); await check;
+  assert.ok(f.store.get(PATH_CASE_KINDS.cases, closed.id));
+  assert.equal(f.store.get(PATH_CASE_KINDS.cases, active.id), null);
+  f.advance(2 * DAY);
+  const next = f.cases.liveness();
+  respond(gone()); await next;
+  assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id), null);
+});
+
+
+test('숨김 복구를 위해 최근 활동 계정을 물을 때 중앙의 부정 또는 누락 응답은 현재 상담을 바꾸지 않는다', async t => {
+  for (const response of ['leaving', 'gone', undefined, 'present']) {
+    let status = 'leaving';
+    const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+    const f = fixture(t, { env, fetchImpl: async (_url, options) => Response.json({
+      results: Object.fromEntries(JSON.parse(options.body).ids.flatMap(id => status ? [[id, status]] : []))
+    }) });
+    const student = f.student(), closed = f.cases.studentCreate(student, f.handoff(student)).body.case;
+    f.cases.close(f.users.owner, closed.id, { revision: f.store.get(PATH_CASE_KINDS.cases, closed.id).revision });
+    const active = f.cases.studentCreate(student, f.urgent()).body.case;
+    f.advance(2 * DAY);
+    await f.cases.liveness();
+    f.cases.studentRead(student, active.id);
+    f.advance(1);
+    status = response;
+    const result = await f.cases.liveness({ force: true });
+    assert.equal(result.asked, 1);
+    assert.equal(f.store.get(PATH_CASE_KINDS.cases, active.id)?.hidden, false, String(response));
+    assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id)?.hidden, response !== 'present', String(response));
+  }
+});
+
+
+test('조회 전에 지운 상담의 학생 확인 기록을 따로 남기지 않고 다음 중앙 응답을 적용한다', async t => {
+  const env = { ACCOUNT_LIVENESS_KEY: LIVENESS_KEY, PATH_ACCOUNT_LIVENESS_URL: 'https://central.example.test/liveness' };
+  const f = fixture(t, { env, fetchImpl: async (_url, options) => Response.json({
+    results: Object.fromEntries(JSON.parse(options.body).ids.map(id => [id, 'gone']))
+  }) });
+  const student = f.student(), closed = f.cases.studentCreate(student, f.handoff(student)).body.case;
+  f.cases.close(f.users.owner, closed.id, { revision: f.store.get(PATH_CASE_KINDS.cases, closed.id).revision });
+  const active = f.cases.studentCreate(student, f.urgent()).body.case;
+  f.advance(2 * DAY);
+  f.cases.studentRead(student, active.id);
+  f.cases.studentDelete(student, active.id);
+  f.advance(1);
+  assert.equal((await f.cases.liveness()).gone, 1);
+  assert.equal(f.store.get(PATH_CASE_KINDS.cases, closed.id), null);
 });

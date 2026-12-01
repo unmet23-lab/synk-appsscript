@@ -41,7 +41,7 @@ export function createPathStudentRoutes({ pathCases, identity, clientAddress, st
     if (path === PREFIX + 'status') {
       if (method !== 'GET') throw fail(405, 'PATH_STUDENT_METHOD', '요청 방법을 확인해 주세요.');
       statusAddress.reserve(clientAddress(req));
-      return write(res, 200, pathCases.status());
+      return write(res, 200, { open: identity.configured() && pathCases.status().open });
     }
     const caseRoute = CASE.exec(path);
     if (path !== PREFIX + 'cases' && !caseRoute) throw fail(404, 'PATH_STUDENT_PATH', '주소를 확인해 주세요.');

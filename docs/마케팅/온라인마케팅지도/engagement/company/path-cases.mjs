@@ -104,6 +104,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       for (const row of store.all(K.cases)) {
         if (!open(row) || (row.assigneeId && eligible(row.assigneeId)) || (!row.assigneeId && !owner) || row.assigneeId === owner) continue;
         store.put(K.cases, row.id, { ...row, assigneeId: owner, revision: row.revision + 1, updatedAt: row.updatedAt });
+        if (owner && row.urgent) putAlert(owner, row.id, whyOf(row), now());
         moved.push(owner);
       }
     });
@@ -191,12 +192,16 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
   }
 
   /* ── 학생 쪽 ── */
+  // 계정 상태를 묻는 동안의 확인은 조회 한 회차에서만 기억한다. 학생이 그 상담을 바로 지워도 확인 사실은 남는다.
+  let unconfirmedAccounts = null;
+  function studentConfirmed(identity) { unconfirmedAccounts?.delete(identity.synkUserId); }
   function touch(row, at) { return { ...row, lastStudentCheckAt: at, hidden: false }; }
   // PATH 앱 readCases(ask-flow.mjs)의 꼴: { id, kind, status, created_at, wants, unread(답 온 수), messages:[{ id, from, text, at }] }. 그 밖의 칸은 앱이 버린다.
   function studentView(row) {
     const body = bodyOf(row);
     const messages = body.messages.map(m => ({ id: m.id, from: m.from, text: m.from === 'staff' ? (m.textStudent || m.text) : m.text, at: m.at }));
-    const unread = body.messages.filter(m => m.from === 'staff' && (!body.studentReadAt || m.at > body.studentReadAt)).length;
+    const unread = body.messages.filter(m => m.from === 'staff' &&
+      (m.studentUnread ?? (!body.studentReadAt || m.at > body.studentReadAt))).length;
     const deleteAt = row.closedAt ? new Date(Date.parse(row.closedAt) + L.closedKeepDays * DAY).toISOString() : null;
     return { id: row.id, kind: row.kind, status: row.status, urgent: row.urgent === true && row.urgentWhy !== 'unchecked', created_at: row.createdAt, updated_at: row.updatedAt, closed_at: row.closedAt || null,
       answered_at: body.answeredAt || null, read_at: body.studentReadAt || null, wants: body.brief_student?.wants || null, unread,
@@ -206,6 +211,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
   const intakeOpen = () => { if (!enabled()) return false; const allowed = allowList(); return allowed.all || allowed.ok; };
   function status() { return { open: intakeOpen() }; }
   function studentList(identity) {
+    studentConfirmed(identity);
     const at = now();
     const rows = store.transaction(() => casesOf(identity.synkUserId).map(row => { const next = touch(row, at); store.put(K.cases, row.id, next); return next; }));
     const allowed = allowList();
@@ -233,6 +239,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     return message;
   }
   function studentCreate(identity, input) {
+    studentConfirmed(identity);
     if (!enabled()) throw fail(503, 'PATH_CASES_CLOSED', '지금은 사람 연결을 받지 않아요. hello@synk.im으로 연락해 주세요.');
     const allowed = allowList();
     if (!allowed.all && (!allowed.ok || !allowed.ids.includes(identity.synkUserId))) throw fail(403, 'PATH_CASES_NOT_ALLOWED', '아직 사람 연결을 쓸 수 없는 계정이에요. hello@synk.im으로 연락해 주세요.');
@@ -296,6 +303,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     return row;
   }
   function studentMessage(identity, id, input) {
+    studentConfirmed(identity);
     if (!enabled()) throw fail(503, 'PATH_CASES_CLOSED', '지금은 새 글을 받지 않아요. hello@synk.im으로 연락해 주세요.');
     if (!onlyKeys(input, ['request_id', 'text']) || typeof input.request_id !== 'string' || !UUID.test(input.request_id) || !goodText(input.text, L.messageChars))
       throw fail(400, 'CASE_BAD_MESSAGE', '글은 1,000자 안으로 써 주세요.');
@@ -323,16 +331,19 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     return { ok: true, case: studentView(row) };
   }
   function studentRead(identity, id) {
+    studentConfirmed(identity);
     const at = now();
     const row = store.transaction(() => {
       const current = studentCase(identity, id), body = bodyOf(current);
       body.studentReadAt = at;
+      for (const message of body.messages) if (message.from === 'staff') message.studentUnread = false;
       return save(touch({ ...current, updatedAt: current.updatedAt }, at), body, { allowOver: true });
     });
     return { ok: true, case: studentView(row) };
   }
   // 학생의 「이 상담 지우기」는 바로 지운다. 스위치가 꺼져 있어도 된다.
   function studentDelete(identity, id) {
+    studentConfirmed(identity);
     // 이미 지운 건을 다시 지우면(8일 안) 정리가 끝났는지 알려 준다.
     const key = typeof id === 'string' && UUID.test(id) ? erasedOwnerKey(intakeSubject(identity.synkUserId), id.toLowerCase()) : null;
     const mark = key && !store.get(K.cases, id.toLowerCase()) ? store.get(K.nonces, key) : null;
@@ -475,7 +486,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       // 한도에 닿아도 직원의 답 하나는 된다(마지막 글이 직원의 답이면 더는 쓰지 않는다).
       if (body.messages.length >= L.messages && body.messages.at(-1)?.from === 'staff') throw fail(409, 'CASE_FULL', '이 상담의 글 한도에 닿았어요. 끝내기만 할 수 있어요.');
       if (Buffer.byteLength(JSON.stringify(body)) > L.caseBytes && body.messages.at(-1)?.from === 'staff') throw fail(413, 'CASE_TOO_LARGE', '이 상담의 크기 한도에 닿았어요. 끝내기만 할 수 있어요.');
-      body.messages.push({ id: randomUUID(), from: 'staff', text: maskAsk(replyText), textStudent: studentText ? maskAsk(studentText) : null, at, requestId, authorId: me.user.id });
+      body.messages.push({ id: randomUUID(), from: 'staff', studentUnread: true, text: maskAsk(replyText), textStudent: studentText ? maskAsk(studentText) : null, at, requestId, authorId: me.user.id });
       body.answeredAt = at;
       return { ...current, status: 'answered' };
     });
@@ -486,8 +497,9 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     return mutate(actor, id, input, ({ current, body, who, at }) => {
       if (input.action === 'add') {
         if (!goodText(input.do, L.taskChars)) throw fail(400, 'CASE_BAD_TASK', '할 일은 200자 안으로 써 주세요.');
-        if (body.tasks.length >= L.tasks) throw fail(409, 'CASE_BAD_TASK', '할 일은 30개까지 둘 수 있어요.');
+        if (body.tasks.filter(item => !item.removed).length >= L.tasks) throw fail(409, 'CASE_BAD_TASK', '할 일은 30개까지 둘 수 있어요.');
         body.tasks.push({ id: randomUUID(), do: maskAsk(input.do), why: '', by: null, source: 'staff', done: false, note: '', doneAt: null, doneBy: null, removed: false, addedBy: who.user.id, addedAt: at });
+        if (Buffer.byteLength(JSON.stringify(body)) > L.caseBytes) throw fail(413, 'CASE_TOO_LARGE', '이 상담의 크기 한도에 닿았어요.');
         return current;
       }
       const item = body.tasks.find(t => t.id === input.taskId && !t.removed);
@@ -613,7 +625,14 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     // 판정이 붙은 일은 번역만 하는 일보다 앞에 넣는다(급함 알림이 번역 줄에 밀리지 않게).
     if (job.judge) { const i = translationQueue.findIndex(j => !j.judge); translationQueue.splice(i < 0 ? translationQueue.length : i, 0, { caseId, ...job }); }
     else translationQueue.push({ caseId, ...job });
-    if (!translating) translating = drainTranslations().finally(() => { translating = null; });
+    startTranslationWorker();
+  }
+  function startTranslationWorker() {
+    if (translating || stopped || !translationQueue.length) return;
+    translating = drainTranslations().finally(() => {
+      translating = null;
+      startTranslationWorker();
+    });
   }
   async function drainTranslations() {
     while (translationQueue.length && !stopped) {
@@ -680,7 +699,7 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
 
   /* ── 계정 정리(account-liveness) ── 하루 한 번. gone은 지우고, leaving은 숨기고, 모르거나 실패하면 그대로 둔다. */
   let livenessRun = null;
-  function liveness(options = {}) { if (!livenessRun) livenessRun = runLiveness(options).finally(() => { livenessRun = null; }); return livenessRun; }
+  function liveness(options = {}) { if (!livenessRun) livenessRun = runLiveness(options).finally(() => { unconfirmedAccounts = null; livenessRun = null; }); return livenessRun; }
   async function runLiveness({ force = false } = {}) {
     const url = env.PATH_ACCOUNT_LIVENESS_URL, key = env.ACCOUNT_LIVENESS_KEY, state = store.get('settings', STATE) || {};
     const anonKey = [env.SYNK_TALK_ANON_KEY, env.SYNK_ID_CUSTOMER_PUBLISHABLE_KEY].find(value => typeof value === 'string' && /^\S{16,4096}$/.test(value)) || null;
@@ -688,11 +707,17 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
     const atMs = nowMs();
     if (!force && state.livenessAt && atMs - Date.parse(state.livenessAt) < L.livenessEveryMs) return { skipped: 'not-due' };
     // 가장 오래 확인하지 않은 계정부터 묻는다(한 번에 다 못 물어도 다음 날 남은 계정이 앞에 온다).
-    const ids = [...new Set(store.all(K.cases).filter(row => !row.lastStudentCheckAt || Date.parse(row.lastStudentCheckAt) <= atMs - L.livenessStaleMs)
+    const beforeCheck = store.all(K.cases);
+    const checkedRecently = row => Date.parse(row.lastStudentCheckAt) > atMs - L.livenessStaleMs;
+    const recentAccounts = new Set(beforeCheck.filter(checkedRecently).map(row => row.synkUserId));
+    const ids = [...new Set(beforeCheck.filter(row => !recentAccounts.has(row.synkUserId) ||
+      (row.hidden && !checkedRecently(row)))
       .sort((a, b) => (a.livenessAskedAt || a.lastStudentCheckAt || '').localeCompare(b.livenessAskedAt || b.lastStudentCheckAt || '')).map(row => row.synkUserId))]
       .slice(0, L.livenessBatch * L.livenessBatches);
     const finish = patch => store.put('settings', STATE, { ...(store.get('settings', STATE) || {}), livenessAt: new Date(atMs).toISOString(), ...patch });
     if (!ids.length) { finish({ livenessStatus: 'ok', livenessAsked: 0, livenessGone: 0 }); return { asked: 0, gone: 0, leaving: 0, present: 0 }; }
+    // 숨김 복구 때문에 함께 물은 최근 활동 계정은 present만 적용한다.
+    unconfirmedAccounts = new Set(ids.filter(id => !recentAccounts.has(id)));
     const results = {};
     // 묶음이 실패하거나 결과 꼴이 틀리면, 앞 묶음까지 물은 계정은 물은 때를 남겨 다음 실행이 남은 계정부터 묻게 한다(숨기기 · 지우기는 하지 않는다).
     const failKeep = (upto) => {
@@ -720,6 +745,9 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       if (!plain(data?.results)) return failKeep(i + L.livenessBatch); // 꼴이 틀린 답을 주는 묶음은 다음 바퀴로 미루고 남은 계정부터 묻는다
       for (const id of batch) if (['present', 'leaving', 'gone'].includes(data.results[id])) results[id] = data.results[id];
     }
+    const askedAt = new Date(atMs).toISOString(), asked = new Set(ids);
+    const afterCheck = store.all(K.cases);
+    // 한꺼번에 지우는 것을 막는 기준은 중앙의 원래 답으로 센다.
     const gone = ids.filter(id => results[id] === 'gone');
     // 한 번에 gone이 3건 이상이거나 물은 계정의 20%를 넘으면 아무것도 바꾸지 않고 멈춘 뒤 관리자에게 알린다.
     // 한 번에 3건 이상, 또는 15명 넘게 물었을 때 20%를 넘으면 멈춘다(작은 규모에서 한두 명이 탈퇴해도 지운다).
@@ -728,19 +756,21 @@ export function createPathCases({ store, clock = () => new Date().toISOString(),
       try { ownerAlert(`PATH 상담 계정 정리를 멈췄어요. 계정을 지운 학생이 한 번에 ${gone.length}명(물은 ${ids.length}명 가운데)으로 보여 상담을 지우지 않았어요. 중앙 계정 상태를 확인해 주세요.`); } catch { /* 상태 줄에 남아 있다 */ }
       return { stopped: true, asked: ids.length, gone: gone.length };
     }
+    for (const row of afterCheck) if (row.lastStudentCheckAt >= askedAt) unconfirmedAccounts.delete(row.synkUserId);
     const at = new Date(nowMs()).toISOString();
     let leaving = 0, present = 0;
     // 묻는 사이에 학생이 앱을 열었으면(그 뒤의 확인 시각이 있으면) 늦게 온 답으로 숨기거나 지우지 않는다.
-    const askedAt = new Date(atMs).toISOString(), asked = new Set(ids);
-    for (const row of store.all(K.cases)) {
+    for (const row of afterCheck) {
       if (!asked.has(row.synkUserId)) continue;
       const answer = results[row.synkUserId];
-      if (!answer) { store.put(K.cases, row.id, { ...row, livenessAskedAt: askedAt }); continue; }
+      if (!answer || (answer !== 'present' && !unconfirmedAccounts.has(row.synkUserId))) {
+        store.put(K.cases, row.id, { ...row, livenessAskedAt: askedAt });
+        continue;
+      }
       row.livenessAskedAt = askedAt;
-      const seenSince = Boolean(row.lastStudentCheckAt && row.lastStudentCheckAt > askedAt);
-      if (answer === 'gone') { if (!seenSince) erase(row, 'account-gone'); }
-      else if (answer === 'leaving') { if (!row.hidden && !seenSince) { store.put(K.cases, row.id, { ...row, hidden: true }); leaving++; } else store.put(K.cases, row.id, row); }
-      else if (answer === 'present') { store.put(K.cases, row.id, { ...row, hidden: false, lastStudentCheckAt: seenSince ? row.lastStudentCheckAt : at }); present++; }
+      if (answer === 'gone') erase(row, 'account-gone');
+      else if (answer === 'leaving') { if (!row.hidden) { store.put(K.cases, row.id, { ...row, hidden: true }); leaving++; } else store.put(K.cases, row.id, row); }
+      else if (answer === 'present') { store.put(K.cases, row.id, { ...row, hidden: false, lastStudentCheckAt: row.lastStudentCheckAt > at ? row.lastStudentCheckAt : at }); present++; }
     }
     finish({ livenessStatus: 'ok', livenessAsked: ids.length, livenessGone: gone.length });
     return { asked: ids.length, gone: gone.length, leaving, present };

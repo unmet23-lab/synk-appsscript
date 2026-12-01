@@ -21,13 +21,16 @@ const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(Strin
  */
 export function pathStudentIdentityConfig(env = process.env) {
   const clientId = env.PATH_STUDENT_CLIENT_ID, issuer = env.SYNK_ID_CUSTOMER_SUPABASE_URL, accountApiUrl = env.SYNK_ID_CUSTOMER_ACCOUNT_API_URL, publishableKey = env.SYNK_ID_CUSTOMER_PUBLISHABLE_KEY;
-  if (!clientId) return null;
-  if (!issuer || !accountApiUrl || !publishableKey) throw Error('PATH 학생 확인에는 고객 SYNK ID의 중앙 주소 세 개가 필요합니다.');
-  if (!/^[A-Za-z0-9_.:-]{1,160}$/.test(clientId)) throw Error('PATH_STUDENT_CLIENT_ID 형식을 확인해 주세요.');
-  if (clientId === env.SYNK_ID_CUSTOMER_CLIENT_ID || clientId === env.SYNK_ID_MESSENGER_CLIENT_ID) throw Error('PATH 학생 확인에는 PATH 앱 전용 클라이언트가 필요합니다.');
+  if (!clientId || !issuer || !accountApiUrl || !publishableKey) return null;
+  function invalid(message) {
+    if (env.PATH_CASES_ENABLED !== 'true') return null;
+    throw Error(message);
+  }
+  if (!/^[A-Za-z0-9_.:-]{1,160}$/.test(clientId)) return invalid('PATH_STUDENT_CLIENT_ID 형식을 확인해 주세요.');
+  if (clientId === env.SYNK_ID_CUSTOMER_CLIENT_ID || clientId === env.SYNK_ID_MESSENGER_CLIENT_ID) return invalid('PATH 학생 확인에는 PATH 앱 전용 클라이언트가 필요합니다.');
   let issuerUrl, apiUrl;
-  try { issuerUrl = new URL(issuer); apiUrl = new URL(accountApiUrl); } catch { throw Error('PATH 학생 확인의 중앙 주소를 확인해 주세요.'); }
-  if (issuerUrl.protocol !== 'https:' || apiUrl.protocol !== 'https:' || apiUrl.origin !== issuerUrl.origin || apiUrl.pathname !== '/functions/v1/synk-account') throw Error('PATH 학생 확인의 중앙 주소를 확인해 주세요.');
+  try { issuerUrl = new URL(issuer); apiUrl = new URL(accountApiUrl); } catch { return invalid('PATH 학생 확인의 중앙 주소를 확인해 주세요.'); }
+  if (issuerUrl.protocol !== 'https:' || apiUrl.protocol !== 'https:' || apiUrl.origin !== issuerUrl.origin || apiUrl.pathname !== '/functions/v1/synk-account') return invalid('PATH 학생 확인의 중앙 주소를 확인해 주세요.');
   return Object.freeze({ clientId, issuer: issuerUrl.origin, accountApiUrl: apiUrl.href, publishableKey });
 }
 
