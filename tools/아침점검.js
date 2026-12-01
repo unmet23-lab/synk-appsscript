@@ -21,8 +21,102 @@ const { clean } = require('./hermes-synk/monitor.cjs');
 const { 되살리기 } = require('./크레딧작업/되살리기.js');
 const 텔레그램 = require('./lib/텔레그램보내기.js');
 const 현장주입 = require('./현장주입.js');
+const 기록닫기 = require('./기록닫기.js');
 
 const 대상 = 'telegram:6017495834';
+const 핵심문서상한 = [
+  { 경로: 'AGENTS.md', 단위: 'bytes', 상한: 12 * 1024, 표시: '12KB' },
+  { 경로: 'docs/AI_운영원칙.md', 단위: 'bytes', 상한: 38 * 1024, 표시: '38KB' },
+  { 경로: 'docs/AI_계정과_크레딧.md', 단위: 'bytes', 상한: 48 * 1024, 표시: '48KB' },
+  { 경로: '.claude/skills/synk-video/SKILL.md', 단위: 'chars', 상한: 6000, 표시: '6,000자' },
+];
+
+/**
+ * 24시간 넘은 %TEMP%/synk-* 임시 항목을 조용히 치운다(2026-12-02).
+ * - .git이 들어 있는 활성 임시 워크트리와 지금 잠긴 폴더는 건드리지 않는다.
+ */
+function 임시폴더정리({ 폴더 = os.tmpdir(), 기준시간MS = 24 * 3600_000, 지금 = new Date() } = {}) {
+  const 결과 = { 지움: 0, 건너뜀: 0 };
+  if (!폴더 || !fs.existsSync(폴더)) return 결과;
+  const 컷 = 지금.getTime() - 기준시간MS;
+  let 목록 = [];
+  try { 목록 = fs.readdirSync(폴더); } catch { return 결과; }
+  for (const 이름 of 목록) {
+    if (!이름.startsWith('synk-')) continue;
+    const 길 = path.join(폴더, 이름);
+    let st;
+    try { st = fs.lstatSync(길); } catch { continue; }
+    if (st.mtimeMs >= 컷) continue;
+    // 활성 임시 워크트리는 .git 파일/폴더가 있으므로 건드리지 않는다.
+    if (st.isDirectory() && fs.existsSync(path.join(길, '.git'))) {
+      결과.건너뜀 += 1;
+      continue;
+    }
+    try {
+      fs.rmSync(길, { recursive: true, force: true });
+      결과.지움 += 1;
+    } catch {
+      결과.건너뜀 += 1;
+    }
+  }
+  return 결과;
+}
+
+/**
+ * 늘 읽는 핵심 문서 크기 상한, 결정·트랙 장부 형식 깨짐, 거대 현장 노트 비대화를 빠르게 점검한다(2026-12-02).
+ * 문제가 없으면 빈 배열을 돌려준다.
+ */
+function 문서건강점검({ 뿌리 = path.join(__dirname, '..'), 오늘 } = {}) {
+  const 문제 = [];
+  if (!뿌리 || !fs.existsSync(뿌리)) return 문제;
+
+  for (const x of 핵심문서상한) {
+    const 길 = path.join(뿌리, x.경로);
+    if (!fs.existsSync(길)) continue;
+    try {
+      const 글 = fs.readFileSync(길, 'utf8').replace(/\r\n/g, '\n');
+      const 값 = x.단위 === 'chars' ? 글.length : Buffer.byteLength(글, 'utf8');
+      if (값 > x.상한) {
+        const 현재 = x.단위 === 'chars' ? `${값.toLocaleString('en-US')}자` : `${(값 / 1024).toFixed(1)}KB`;
+        문제.push(`${x.경로} ${현재}(상한 ${x.표시} 초과)`);
+      }
+    } catch { /* ignore */ }
+  }
+
+  const 결정길 = path.join(뿌리, 'docs', '_ops', '결정.md');
+  if (fs.existsSync(결정길)) {
+    try {
+      const r = 기록닫기.결정넘기기(fs.readFileSync(결정길, 'utf8'), () => null, { 오늘 });
+      const 깨짐수 = (r?.셈?.못읽음 || 0) + (r?.셈?.깨짐 || 0);
+      if (깨짐수 > 0) 문제.push(`결정.md 못 읽은/깨진 행 ${깨짐수}건`);
+    } catch { /* ignore */ }
+  }
+
+  const 트랙길 = path.join(뿌리, 'docs', '_ops', '트랙.md');
+  if (fs.existsSync(트랙길)) {
+    try {
+      const r = 기록닫기.트랙닫기(fs.readFileSync(트랙길, 'utf8'), null, { 오늘 });
+      if ((r?.남김?.length || 0) > 10) 문제.push(`트랙.md 닫힘 형식 어긋난 줄 ${r.남김.length}건`);
+    } catch { /* ignore */ }
+  }
+
+  const 노트방 = path.join(뿌리, 'docs', '현장노트');
+  if (fs.existsSync(노트방)) {
+    try {
+      for (const 이름 of fs.readdirSync(노트방).filter((f) => f.endsWith('.md') && f !== 'README.md').sort()) {
+        const 글 = fs.readFileSync(path.join(노트방, 이름), 'utf8').replace(/\r\n/g, '\n');
+        const 줄수 = 글.split('\n').length;
+        const 절 = /^## 먼저 볼 것[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(글)?.[1] || '';
+        const 항목수 = 절.split('\n').filter((l) => /^- /.test(l)).length;
+        if (줄수 > 3500 || 항목수 > 15) {
+          문제.push(`현장노트/${이름} 비대화(${줄수}줄 · 먼저볼것 ${항목수}개)`);
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
+  return 문제;
+}
 
 function 기본점검방(환경 = process.env) {
   if (환경.SYNK_MORNING_DIR) return 환경.SYNK_MORNING_DIR;
@@ -85,6 +179,14 @@ async function 실행(옵션 = {}) {
       });
       if (r?.예약) 되살림 = r;
     } catch { /* 되살리기 실패가 전체 아침 점검을 막지 않게 한다 */ }
+  }
+
+  // 1-b. 24시간 넘은 %TEMP%/synk-* 임시 폴더 조용히 정리 (마른실행 제외, 알림 없음)
+  let 임시정리 = { 지움: 0, 건너뜀: 0 };
+  if (!dryRun && 옵션.skipTempSweep !== true) {
+    try {
+      임시정리 = 임시폴더정리({ 폴더: 옵션.tempDir, 지금: now });
+    } catch { /* 임시 폴더 정리 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
   // 2. 핵심 3가지 + git 잠금 치움 안내 수집
@@ -190,6 +292,23 @@ async function 실행(옵션 = {}) {
     }
   } catch { /* 카드 점검 실패가 백업·SNS 아침 점검을 막지 않게 한다 */ }
 
+  // 핵심 문서 상한 · 결정/트랙 형식 깨짐 · 거대 현장 노트 비대화 점검 (건강하면 0건)
+  try {
+    const 문서문제 = 옵션.docHealthCheck
+      ? 옵션.docHealthCheck({ 오늘: kst날짜(now) })
+      : 문서건강점검({ 뿌리: 옵션.repoRoot || 옵션.fieldCardsRoot, 오늘: kst날짜(now) });
+    if (Array.isArray(문서문제) && 문서문제.length > 0) {
+      수집이벤트.push({
+        id: 'doc-bloat-audit',
+        kind: 'doc_health',
+        needs_attention: true,
+        notify: true,
+        title: `문서·장부 정리 필요 (${문서문제.length}건)`,
+        detail: 문서문제.slice(0, 4).join(' · '),
+      });
+    }
+  } catch { /* 문서 건강 점검 실패가 백업·SNS 아침 점검을 막지 않게 한다 */ }
+
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');
   const 본알림 = new Set(JSON읽기(본알림파일, []));
@@ -205,6 +324,7 @@ async function 실행(옵션 = {}) {
     day: kst날짜(now),
     dryRun,
     revived: 되살림?.예약 ? { task: 되살림.예약, result: 되살림.결과 } : null,
+    sweptTemp: 임시정리.지움,
     counts: {
       backupComponents: backup.components.length,
       snsConnections: sns.connections?.length || 0,
@@ -263,7 +383,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 본문만들기, 기본점검방, kst날짜 };
+module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

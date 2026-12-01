@@ -41,8 +41,11 @@ const 글 = {
 };
 
 // 편 폴더 하나를 임시로 짓는다 — 고침(seq, 편)으로 컷표 · 파일을 바꾼다
+const 생성임시 = new Set();
+test.after(() => { for (const d of 생성임시) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} } });
 function 편만들기(고침) {
   const 편 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-pack-'));
+  생성임시.add(편);
   const seq = 틀읽기();
   for (const 폴더 of ['정지', 'ref', '영상지시문', '음성']) fs.mkdirSync(path.join(편, 폴더));
   for (const 컷 of ['C1', 'C2', 'C3', 'C4']) {

@@ -300,8 +300,9 @@ print(json.dumps({"없는": 없는, "새": 새}, ensure_ascii=False))
   assert.deepEqual(값.새, ['detail.0.새로읽는칸', '새맨위칸']);
 });
 
-test('뼈대 탈 — 「틀」이 수가 아니거나 detail이 목록이 아니거나 줄이 객체가 아니거나 cut이 글이 아니면 걸림만 내고 값 검사를 돌리지 않는다(예외로 죽지 않는다)', 건너뜀, () => {
+test('뼈대 탈 — 「틀」이 수가 아니거나 detail이 목록이 아니거나 줄이 객체가 아니거나 cut이 글이 아니면 걸림만 내고 값 검사를 돌리지 않는다(예외로 죽지 않는다)', 건너뜀, (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cutshape-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const 틀 = () => JSON.parse(fs.readFileSync(틀경로, 'utf8'));
   const 경우 = [
     ['detail이 객체', (s) => { s.detail = { C1: s.detail[0] }; }, /「detail」은 컷을 한 줄씩 적는 목록이다 — 지금은 객체이다/],
@@ -539,8 +540,9 @@ def 본(고침, 받음=False):
     s = copy.deepcopy(틀); c = {d["cut"]: d for d in s["detail"]}; c["C1"]["고정"] = [0.1, 0.1, 0.5, 0.5]; 고침(c)
     r = m.결과()
     if 받음:
-        d = tempfile.mkdtemp(); open(os.path.join(d, "C1.mp4"), "wb").close()
-        m.고요항목(s, r, None, 받음=d)
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "C1.mp4"), "wb").close()
+            m.고요항목(s, r, None, 받음=d)
     else: m.고요항목(s, r, None, 영상="없는.mp4")
     return [[x["컷"], x["등급"], x["글"][:30]] for x in r.항목들 if x["컷"] == "C1"]
 out = {"영상 dur 없음": 본(lambda c: c["C1"].pop("dur")), "영상 t 글": 본(lambda c: c["C1"].__setitem__("t", "곧")),
@@ -578,7 +580,7 @@ print(json.dumps(out, ensure_ascii=False))
 // GA1 · GA2 — 영상 · 받은 판을 재는 항목이 컷 줄의 시각을 날것으로 셈하면 false가 0초로 읽혀 엉뚱한 프레임을 그 컷의 값으로 적는다
 test('매체 항목 — 컷 줄의 시각(t · dur · in · out)을 읽을 수 없으면 그 컷은 재지 않고 「확인」을 낸다(참 · 거짓 · 글 · NaN · 큰 정수 · 없음), 읽을 수 있으면 잰다', 건너뜀, () => {
   const 값 = 파(String.raw`
-import tempfile, os
+import tempfile, os, shutil, atexit
 from pathlib import Path
 class 표식(Exception): pass
 def 가짜한장(p, t): raise 표식(f"한장 {t:.2f}")
@@ -586,6 +588,7 @@ def 가짜프레임들(src, **kw): raise 표식(f"프레임들 {kw['t0']:.2f}~{k
 m.한장 = 가짜한장; m.프레임들 = 가짜프레임들      # 그림 · 영상을 읽는 자리에 닿았는지, 어느 시각으로 닿았는지 본다(「한장 3.90」 · 「프레임들 0.50~4.00」이 확인 글에 남는다)
 m._np = lambda: None; m._얼굴검출기 = lambda: None      # 프레임을 읽기 전에 부르는 의존성(NumPy · 얼굴 검출 모델)도 가짜로 — 그것이 없는 PC에서도 다섯 항목을 모두 본다
 받음폴더 = tempfile.mkdtemp(); 출력 = Path(tempfile.mkdtemp())
+atexit.register(lambda: [shutil.rmtree(p, ignore_errors=True) for p in (받음폴더, str(출력))])
 for 이름 in ("C1", "C2", "C3", "C4"): open(os.path.join(받음폴더, 이름 + ".mp4"), "wb").close()
 def 돌림(항목, 고침, 받음):
     s = copy.deepcopy(틀); c = {d["cut"]: d for d in s["detail"]}; c["C1"]["상태"] = "식탁"; c["C1"]["고정"] = [0.1, 0.1, 0.5, 0.5]; 고침(c["C1"])

@@ -1,18 +1,21 @@
 'use strict';
 // 11-25 알림해결: 감시가 남긴 오늘 요청을 한 번만 집고, 마지막 답을 감시가 읽는 진단 파일로 남긴다. 도구가 없고 고치지 않는다.
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { 만들기, 예약상태, 설정, 답가리기, 감시설명, 예약설명, 백업상태, 백업영수증, 운영기록 } = require('../tools/크레딧작업/알림해결.js');
 const monitor = require('../tools/hermes-synk/monitor.cjs');
+const 생성임시 = new Set();
+const 임시폴더 = (접두) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 접두)); 생성임시.add(d); return d; };
+after(() => { for (const d of 생성임시) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} } });
 // 이 PC의 진짜 운영 사본 상태를 읽지 않게 한다.
-process.env.SYNK_운영사본_상태 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-alert-fix-ops-'));
+process.env.SYNK_운영사본_상태 = 임시폴더('synk-alert-fix-ops-');
 
 function 준비({ 남은분 = 100 } = {}) {
-  const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-alert-fix-'));
-  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-alert-fix-room-'));
+  const 집 = 임시폴더('synk-alert-fix-');
+  const 방 = 임시폴더('synk-alert-fix-room-');
   const 자리 = path.join(집, 'runtime/synk-automation'), 보낼곳 = path.join(자리, 'outbox');
   fs.mkdirSync(보낼곳, { recursive: true });
   fs.mkdirSync(path.join(자리, 'diagnosis'), { recursive: true });
@@ -96,7 +99,7 @@ test('예약 상태는 가린 글로 넣고 못 읽으면 빈 글이다', () => 
 });
 
 test('백업 상태는 칸마다 한 줄로 줄이고 못 읽으면 빈 글이다', () => {
-  const 파일 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-backup-')), 'backup-health.json');
+  const 파일 = path.join(임시폴더('synk-backup-'), 'backup-health.json');
   fs.writeFileSync(파일, JSON.stringify({ checkedAt: '2026-11-25T12:00:00Z', status: 'pending', components: Array.from({ length: 12 }, (_, i) => ({ id: 'c' + i, label: '칸 ' + i, status: i ? 'ok' : 'failed',
     lastSuccessAt: '2026-11-24T03:10:00Z', codes: i ? [] : ['LATE'], receiptPath: 'C:/비밀/길', scope: '긴 글 '.repeat(200) })) }));
   const 글 = 백업상태(파일);
@@ -112,7 +115,7 @@ const 실패영수증 = { status: 'partial_failure', startedAt: '2026-11-24T20:3
 const 실패줄 = 'argon | 조사 서버 상태 암호화 백업 | failed | ARGON_DOC_MAPPING_CHANGED';
 
 test('백업 영수증은 알림이 가리키는 것의 실패한 단계만 싣는다', () => {
-  const 창고 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-receipts-'));
+  const 창고 = 임시폴더('synk-receipts-');
   const 쓰기 = (이름, 값) => fs.writeFileSync(path.join(창고, 이름), JSON.stringify(값));
   쓰기('backup-status.json', 실패영수증);
   // 업무 문서만 따로 돌린 결과는 제 영수증에만 남는다
@@ -145,7 +148,7 @@ test('백업 영수증은 알림이 가리키는 것의 실패한 단계만 싣�
 });
 
 test('운영 사본 기록은 저장소 경로와 정해진 까닭만 싣고, 오류 글의 경로와 계정 이름은 넣지 않는다', () => {
-  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-evidence-'));
+  const 방 = 임시폴더('synk-evidence-');
   const 멈춘글 = '운영 사본에서 고친 파일이 1개 있어 따라가지 않았다 — git -C "C:\\Users\\계정이름\\AppData\\Local\\synk\\ops" checkout -- <파일>로 되돌린다';
   fs.writeFileSync(path.join(방, '상태.json'), JSON.stringify({ state: 'stopped', reasonKey: '고친 파일', reason: 멈춘글, unpushedSince: '2026-11-22T20:39:22Z',
     unpushed: ['docs/마케팅/편/게시/작업실.json', 'docs/_ops/장부.jsonl', 'docs/_ops/둘.jsonl'] }));
@@ -158,7 +161,7 @@ test('운영 사본 기록은 저장소 경로와 정해진 까닭만 싣고, �
 });
 
 test('다시 시작하기 전의 실패 단계를 진단에 남기고, 시작하지 못한 것은 다시 돌렸다고 쓰지 않는다', async () => {
-  const f = 준비(), 창고 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-receipts-')), 영수증 = path.join(창고, 'backup-status.json');
+  const f = 준비(), 창고 = 임시폴더('synk-receipts-'), 영수증 = path.join(창고, 'backup-status.json');
   f.묶음.items.push({ id: 'backup-server', incident: 'i2', title: 'PC 백업', detail: '일부 실패' });
   fs.writeFileSync(path.join(f.자리, 'diagnosis/request.json'), JSON.stringify(f.묶음));
   fs.writeFileSync(영수증, JSON.stringify(실패영수증));
@@ -181,7 +184,7 @@ test('다시 시작하기 전의 실패 단계를 진단에 남기고, 시작하
   assert.match(지시, /SYNK 미디어 원본 백업 · 결과 시작하지 못함/);
   assert.doesNotMatch(지시, /이미 다시 돌린/);
   // 마른 실행은 실제 작업이 쓰는 방에서 되살린 기록을 읽고, 시도는 제 방에만 쓴다
-  const g = 준비(), 마른방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-alert-fix-dry-'));
+  const g = 준비(), 마른방 = 임시폴더('synk-alert-fix-dry-');
   const 마른 = await 만들기({ 집고정: g.집, 지금고정: g.지금, 되살리기: null, 되살린방: f.방 }).사전확인({ 방: 마른방 });
   assert.deepEqual(마른.되살린기록.map((x) => x.예약), ['SYNK 매일 백업', 'SYNK 미디어 원본 백업']);
   assert.ok(fs.existsSync(path.join(마른방, '시도.json')));

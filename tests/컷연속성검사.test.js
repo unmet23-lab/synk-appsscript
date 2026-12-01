@@ -15,7 +15,9 @@ const 파이썬 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys; pr
 const 그림라이브러리 = 파이썬 && spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import numpy, PIL, cv2, scipy'], { encoding: 'utf8' }).status === 0;
 const ffmpeg = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;
 
-const 임시 = () => fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cut-'));
+const 생성임시 = new Set();
+const 임시 = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cut-')); 생성임시.add(d); return d; };
+test.after(() => { for (const d of 생성임시) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} } });
 const 쓰기 = (dir, name, text) => { const p = path.join(dir, name); fs.writeFileSync(p, text, 'utf8'); return p; };
 function 돌리기(args) {
   const r = spawnSync('python', ['-I', '-X', 'utf8', 도구, ...args, '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 });

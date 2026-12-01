@@ -5,6 +5,9 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const {EventEmitter}=require('node:events');
+const _rmSync=fs.rmSync.bind(fs),_tmpDirs=new Set();
+const makeTmp=(prefix)=>{const d=fs.mkdtempSync(path.join(os.tmpdir(),prefix));_tmpDirs.add(d);return d;};
+test.after(()=>{for(const d of _tmpDirs){try{_rmSync(d,{recursive:true,force:true});}catch{}}});
 const {createAiSubscriptions,parseClaudeUsage,parseResetText,codexWindows,codexResets,parseAgyUsage,loginUrl,claudeNeedsLogin,commandFor,candidatePaths,HELP_LINKS}=require('../src/ai-subscriptions.cjs');
 
 const USAGE=`You are currently using your subscription to power your Claude Code usage
@@ -95,7 +98,7 @@ test('npm shims run through cmd with fixed quoted arguments and executables run 
 
 /* ---------- 가짜 공식 프로그램 ---------- */
 function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=null,withNpm=true}={}){
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'synk-subs-'));
+  const root=makeTmp('synk-subs-');
   const home=path.join(root,'home'),bin=path.join(home,'.local','bin'),npm=path.join(root,'npm'),agyBin=path.join(root,'local','agy','bin');
   fs.mkdirSync(bin,{recursive:true});fs.mkdirSync(npm,{recursive:true});fs.mkdirSync(agyBin,{recursive:true});
   for(const file of [path.join(bin,'claude.exe'),path.join(npm,'codex.cmd'),path.join(npm,'higgsfield.exe'),...(withNpm?[path.join(npm,'npm.cmd')]:[]),path.join(agyBin,'agy.exe')])fs.writeFileSync(file,'');
@@ -1326,7 +1329,7 @@ test('forgets the usage record of a removed account',async()=>{
 test('reads by itself every 6 hours, 10 minutes before a weekly reset and on a billing morning',async()=>{
   const HOUR=3600e3,start=new Date(2026,9,19,8,0).getTime(),reset=start+3*HOUR;
   const make=({check,clock})=>{
-    const root=fs.mkdtempSync(path.join(os.tmpdir(),'synk-subs-auto-'));fs.mkdirSync(path.join(root,'data'));
+    const root=makeTmp('synk-subs-auto-');fs.mkdirSync(path.join(root,'data'));
     fs.writeFileSync(path.join(root,'data','board.json'),JSON.stringify({version:1,settings:{usdKrw:1400},check:{at:check,total:2,ok:2},rows:[
       {id:'r-a',service:'claude',source:'auto',label:'Claude',kind:'weekly',state:'ok',stateAt:check,live:{readAt:check,weekly:{usedPercent:14,resetsAt:reset}}},
       {id:'r-t',service:'typecast',source:'auto',label:'Typecast',kind:'credit',state:'ok',stateAt:check,billDay:20,keyHint:'FjrE',live:{readAt:check,credits:5}},
@@ -1606,7 +1609,7 @@ test('the price table keeps only checked, known values and the newer check wins 
 });
 
 test('the price table comes from synk.im at most once a day, is checked before it is kept and asks for nothing else',async()=>{
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'synk-prices-')),data=path.join(root,'data');
+  const root=makeTmp('synk-prices-'),data=path.join(root,'data');
   let clock=new Date(2026,9,20,9,0).getTime(),reply=null;const asked=[],changes=[];
   const body=text=>({status:200,headers:{get:name=>(name==='content-length'?String(Buffer.byteLength(text)):null)},text:async()=>text});
   const priceFetch=async(url,options)=>{asked.push({url,options});return reply();};
