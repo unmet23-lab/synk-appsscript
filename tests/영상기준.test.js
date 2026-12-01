@@ -421,3 +421,61 @@ test('만족 사례 장부 — S 번호가 겹치지 않는다', () => {
   const 겹침 = 번호.filter((n, i) => 번호.indexOf(n) !== i);
   assert.deepEqual(겹침, [], `겹친 번호 ${겹침.join(' · ')} — 새 사례는 장부 끝 번호의 다음을 쓴다`);
 });
+
+// 12-01 유호님 「2단 분업으로 고정 … 실제 워크플로 문서와 도구에 반영해보자」 — 3사 동등 주전 및 타사 교차 검수 사전
+test('컨셉 주전 사전 — 아홉 컨셉과 일일 갈래가 다 있고, 영상기준이 출력하되 기존 기준판 지문은 흔들지 않는다', t => {
+  const 뿌리 = path.join(__dirname, '..');
+  const 사전경로 = path.join('docs', '마케팅', '제작양식', '영상양식', '컨셉주전.json');
+  const 사전 = JSON.parse(fs.readFileSync(path.join(뿌리, 사전경로), 'utf8'));
+  const 팩들 = fs.readdirSync(path.join(뿌리, 팩자리)).filter(f => f.endsWith('.json')).map(f => f.replace(/\.json$/, ''));
+  assert.deepEqual(Object.keys(사전.컨셉).sort(), 팩들.sort(), '컨셉 팩과 같은 아홉 컨셉');
+  for (const c of 팩들) {
+    const 줄 = 사전.컨셉[c];
+    for (const k of ['방식', '전반전', '후반전', '교차검수', '근거']) {
+      assert.ok(typeof 줄[k] === 'string' && 줄[k].trim(), `${c}.${k}`);
+    }
+    assert.ok(Array.isArray(줄.편집참여) && 줄.편집참여.length >= 1, `${c}.편집참여`);
+  }
+  assert.deepEqual(사전.컨셉.비주얼.편집참여, ['gemini', 'gpt']);
+  assert.deepEqual(사전.컨셉.스펙터클.편집참여, ['gemini', 'gpt']);
+  assert.match(사전.컨셉.비주얼.교차검수, /제미나이 · GPT는 독립 눈에서 제외/);
+  for (const g of ['LAB', '그래픽', '컷표영상']) assert.ok(사전.일일갈래?.[g], `일일갈래.${g}`);
+
+  const { 읽기, 편쓰기, 팩, 팩쓰기, 공용, 옛본 } = 팩시험(t);
+  편쓰기('코믹');
+  팩쓰기(팩());
+  const 전 = 읽기();
+  const 그래픽전 = 기준읽기('그래픽', { 작업본: 공용, 편이력: false });
+  assert.doesNotMatch(기준글(전), /3사 주전 배치/, '사전이 없는 저장소에서는 줄을 쓰지 않고 깨지지 않는다');
+
+  const 쓰기 = 글 => fs.writeFileSync(path.join(공용, 사전경로), 글);
+  쓰기(fs.readFileSync(path.join(뿌리, 사전경로), 'utf8'));
+  const 후 = 읽기();
+  const 그래픽후 = 기준읽기('그래픽', { 작업본: 공용, 편이력: false });
+  assert.equal(후.기준판, 전.기준판, '주전 사전이 추가되거나 바뀌어도 진행 중 편의 기준판은 그대로다');
+  assert.equal(그래픽후.기준판, 그래픽전.기준판, '일일 갈래 기준판도 주전 사전 추가 전후로 그대로다');
+  assert.equal(후.팩.주전.방식, '2단 분업');
+  assert.match(기준글(후), /3사 주전 배치 {2}\[2단 분업\] 전반전: 클로드 Opus 5\.5/);
+  assert.match(기준글(후), /타사 교차 검수 {2}GPT 6\.2 Sol Max.*\(제미나이 편집본은 카본 웹 맹검 생략\)/);
+
+  // 정본 스킬 원문이 바뀌면 기준판은 정상적으로 바뀐다(CA7: 상수 해시 대신 전후 비교로 회귀와 정당한 변경을 구분)
+  const 스킬경로 = path.join(공용, '.claude', 'skills', 'synk-video', 'SKILL.md');
+  const 원래스킬 = fs.readFileSync(스킬경로, 'utf8');
+  fs.writeFileSync(스킬경로, `${원래스킬}\n<!-- 기준판 변동 확인 -->\n`, 'utf8');
+  assert.notEqual(기준읽기('그래픽', { 작업본: 공용, 편이력: false }).기준판, 그래픽후.기준판, '정본 스킬 수정은 기준판에 반영된다');
+  fs.writeFileSync(스킬경로, 원래스킬, 'utf8');
+
+  const 일일 = 기준읽기('LAB', { 작업본: 옛본, 편이력: false });
+  assert.ok(일일.일일주전?.정기예약);
+  assert.match(기준글(일일), /\[3사 주전 배치 · LAB\]/);
+
+  // GA5: 컨셉이 있는 편을 --종류 그래픽(일일 갈래)으로 읽어도 컨셉 팩과 일일 갈래 배치가 함께 출력된다
+  const 복합 = 기준읽기(path.join(옛본, '오래된 편'), { 작업본: 옛본, 종류: '그래픽', 편이력: false });
+  assert.match(기준글(복합), /3사 주전 배치 {2}\[2단 분업\]/);
+  assert.match(기준글(복합), /\[3사 주전 배치 · 그래픽\]/);
+
+  쓰기('{ 깨진');
+  const 깨짐 = 읽기();
+  assert.equal(깨짐.팩.주전, undefined);
+  assert.equal(깨짐.기준판, 전.기준판);
+});

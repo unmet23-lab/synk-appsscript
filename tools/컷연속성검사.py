@@ -1204,49 +1204,210 @@ def 지시문지문(글):
     return hashlib.sha256("\n".join(줄).strip().encode("utf-8")).hexdigest()[:16]
 
 
+_검수영문회사표 = {
+    "gemini": "gemini", "carbon": "gemini", "neon": "gemini", "argon": "gemini", "flash": "gemini", "google": "gemini",
+    "gpt": "gpt", "codex": "gpt", "openai": "gpt", "sol": "gpt", "astra": "gpt", "o1": "gpt", "o3": "gpt", "o4": "gpt",
+    "claude": "claude", "opus": "claude", "fable": "claude", "sonnet": "claude", "haiku": "claude", "anthropic": "claude",
+}
+_검수한글회사식 = (
+    ("gemini", re.compile(r"(?:제미나이|카본|네온|아르곤|플래시)")),
+    ("gpt", re.compile(r"(?:오픈에이아이|코덱스)")),
+    ("claude", re.compile(r"(?:클로드|오퍼스|페이블|소넷|하이쿠|앤트로픽)")),
+)
+
+
+def _문자열회사들(글):
+    s = str(글 or "").strip().lower()
+    if not s:
+        return set()
+    out = set()
+    for t in re.findall(r"[a-z]+[0-9]*", s):
+        if t in _검수영문회사표:
+            out.add(_검수영문회사표[t])
+        else:
+            base = re.sub(r"[0-9]+$", "", t)
+            if base in _검수영문회사표 and base not in ("o", "sol"):
+                out.add(_검수영문회사표[base])
+    for 회사, 식 in _검수한글회사식:
+        if 식.search(s):
+            out.add(회사)
+    return out
+
+
+def _회사들찾기(값):
+    목록 = list(값) if isinstance(값, (list, tuple, set)) else ([값] if isinstance(값, str) and 값.strip() else [])
+    out = set()
+    for 항목 in 목록:
+        out |= _문자열회사들(항목)
+    return out
+
+
+def _단일회사(이름):
+    찾음 = _회사들찾기(이름)
+    return next(iter(찾음)) if len(찾음) == 1 else None
+
+
+def _현재편작성회사들(seq, 폴더, 날):
+    편칸 = seq.get("편") if isinstance(seq.get("편"), dict) else {}
+    현재 = _회사들찾기(편칸.get("지시문작성자")) | _회사들찾기(편칸.get("전반주전"))
+    if 날 and 날 >= "20261201":
+        컨셉 = str(seq.get("컨셉") or "").strip()
+        사전경로 = Path(__file__).resolve().parent.parent / "docs" / "마케팅" / "제작양식" / "영상양식" / "컨셉주전.json"
+        if 컨셉 and 사전경로.is_file():
+            try:
+                사전 = json.loads(사전경로.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                사전 = {}
+            항목 = (사전.get("컨셉") or {}).get(컨셉) or {}
+            기본 = _회사들찾기(항목.get("지시문주전")) or _회사들찾기(항목.get("전반전"))
+            공동 = len(기본) > 1 and ("공동" in str(항목.get("방식") or ""))
+            if 공동 and (not 현재 or 현재.issubset(기본)):
+                현재 |= 기본
+            elif not 현재 and len(기본) == 1:
+                현재 = set(기본)
+    return 현재
+
+
+def 그림지문열쇠(폴더, 경로):
+    import os as _os
+    import unicodedata
+    폴더본 = Path(폴더).resolve()
+    대상 = Path(경로)
+    q = (대상 if 대상.is_absolute() else (폴더본 / 대상)).resolve()
+    try:
+        상대 = q.relative_to(폴더본).as_posix()
+        return unicodedata.normalize("NFC", 상대)
+    except ValueError:
+        글 = unicodedata.normalize("NFC", q.as_posix())
+        return 글.lower() if _os.name == "nt" else 글
+
+
+def 판그림슬롯지문사전(폴더, seq, 컷들):
+    """판에 속한 컷들의 모든 토막 · 칸 · 순번별(컷\t토막\t칸\t순번\t경로) 파일 지문을 빠짐없이 모은다."""
+    k = 컷표읽기()
+    읽은 = 열기(seq, 폴더)
+    사전 = {}
+    for c in 컷들 or []:
+        for t_idx, d in enumerate(읽은.토막(c)):
+            for 칸 in ("시작그림", "끝그림"):
+                for idx, v in enumerate(k.그림글들(d, 칸)):
+                    p = k.그림경로(v, 폴더)
+                    if p is None:
+                        continue
+                    정규경로 = 그림지문열쇠(폴더, p)
+                    사전[f"{c}\t{t_idx}\t{칸}\t{idx}\t{정규경로}"] = k.파일지문(p) if p.is_file() else None
+    return 사전
+
+
 def 지시문검수기록(폴더):
-    """편 폴더 → {판 id: [(지문, 판정, 결과 파일 시각)]} — 폴더 이름(지시문검수_YYYYMMDD-HHmm) 순서가 시각 순서라 나중 기록이 앞에 온다. 못 읽은 결과는 건너뛴다."""
+    """편 폴더 → {판 id: [(지문, 판정, 결과 파일 시각, 그림지문 dict|None, 판본, 모델들, 기록작성자들)]}."""
     기록 = {}
     for f in sorted(Path(폴더).glob("검수/지시문검수_*/결과.json"), key=lambda p: p.parent.name, reverse=True):
-        try: r = json.loads(f.read_text(encoding="utf-8-sig")); 때 = f.stat().st_mtime
-        except (OSError, ValueError): continue
+        try:
+            r = json.loads(f.read_text(encoding="utf-8-sig"))
+            때 = f.stat().st_mtime
+        except (OSError, ValueError):
+            continue
         판 = r.get("판") if isinstance(r, dict) else None
-        if not isinstance(판, dict): continue
+        판본 = r.get("판본") if isinstance(r, dict) else None
+        검수자 = r.get("검수자") if isinstance(r, dict) and isinstance(r.get("검수자"), dict) else {}
+        상위모델들 = []
+        if isinstance(검수자.get("모델들"), list):
+            상위모델들.extend(str(m).strip() for m in 검수자["모델들"] if str(m).strip())
+        elif str(검수자.get("모델") or "").strip():
+            상위모델들.extend(s.strip() for s in str(검수자["모델"]).split(",") if s.strip())
+        기록작성 = _회사들찾기(검수자.get("작성자들") or 검수자.get("작성자"))
+        if not isinstance(판, dict):
+            continue
         for 이름, x in 판.items():
             if isinstance(x, dict) and isinstance(x.get("지문"), str):
-                기록.setdefault(str(이름), []).append((x["지문"], str(x.get("판정") or ""), 때))
+                그림지문 = x.get("그림지문") if isinstance(x.get("그림지문"), dict) else None
+                판모델 = [str(x["모델"]).strip()] if str(x.get("모델") or "").strip() else list(상위모델들)
+                기록.setdefault(str(이름), []).append((x["지문"], str(x.get("판정") or ""), 때, 그림지문, 판본, 판모델, 기록작성))
     return 기록
 
 
 def 지시문검수결과검사(seq, 폴더, 판들):
-    """판들: [(판 id, 지시문 글, 컷들)] — 틀 2 컷표에 이어진 판(소리만 · 프리비즈는 넣지 않는다). → [(등급, 판 id, 글)].
-    판마다 지금 글과 지문이 같은 가장 나중 기록의 판정이 「그대로」이고 그 뒤에 컷의 시작 · 끝 그림이 바뀌지 않았으면 지나간다.
-    그런 기록이 없으면 「검수 안 받음」, 다른 지문만 있으면 「검수 뒤 글이 바뀜」 — 검수자는 그 글과 그 그림을 함께 보고 판정했다."""
-    if not 판들: return []
+    """판들: [(판 id, 지시문 글, 컷들)] — 틀 2 컷표에 이어진 판(소리만 · 프리비즈는 넣지 않는다). → [(등급, 판 id, 글)]."""
+    if not 판들:
+        return []
     편 = seq.get("편") if isinstance(seq.get("편"), dict) else {}
     날 = 편날짜(seq, 폴더)
-    if 편.get("경계확인") == "필수" or (날 is not None and 날 >= 지시문검수부터): 등급 = "걸림"
-    elif 날 is not None: 등급 = "주의"   # 11-24까지 시작해 진행 중인 편 — 막지 않고 알린다
-    else: return []   # 날짜를 못 읽는 편(편 폴더 이름 끝 _YYYYMMDD도 「편.만든날」도 없는 옛 편 · 시험 표)은 보지 않는다
+    if 편.get("경계확인") == "필수" or (날 is not None and 날 >= 지시문검수부터):
+        등급 = "걸림"
+    elif 날 is not None:
+        등급 = "주의"
+    else:
+        return []
     기록 = 지시문검수기록(폴더)
-    k = 컷표읽기(); 읽은 = 열기(seq, 폴더)
+    k = 컷표읽기()
+    읽은 = 열기(seq, 폴더)
+    타사필수 = bool(날 is not None and 날 >= "20261201")
+    현재작성 = _현재편작성회사들(seq, 폴더, 날)
 
-    def 바뀐그림(컷들, 때):
+    def 바뀐그림(컷들, 때, 기대그림지문, 판본):
+        if 판본 == 2:
+            if 기대그림지문 is None:
+                return ["그림 지문 누락"]
+            기대정규 = {}
+            for 슬롯키, 값 in 기대그림지문.items():
+                조각 = str(슬롯키).split("\t", 4)
+                if len(조각) != 5:
+                    return ["그림 지문 구판 형식"]
+                기대정규[f"{조각[0]}\t{조각[1]}\t{조각[2]}\t{조각[3]}\t{그림지문열쇠(폴더, 조각[4])}"] = 값
+            지금사전 = 판그림슬롯지문사전(폴더, seq, 컷들)
+            if 지금사전 == 기대정규:
+                return []
+            변동슬롯 = (set(지금사전.keys()) ^ set(기대정규.keys())) | {s for s in 지금사전 if s in 기대정규 and 지금사전[s] != 기대정규[s]}
+            라벨들 = []
+            for s in sorted(변동슬롯):
+                조각 = s.split("\t", 4)
+                라벨 = f"{조각[0]} {조각[2]}" if len(조각) >= 3 else s
+                if 라벨 not in 라벨들:
+                    라벨들.append(라벨)
+            return 라벨들 or ["그림 지문 불일치"]
         out = []
         for c in 컷들:
-            for 칸 in ("시작그림", "끝그림"):   # 그 컷의 모든 토막 · 목록의 모든 장(읽은 표의 그림경로 — ~ · 절대 경로 · 편 폴더 기준)
+            for 칸 in ("시작그림", "끝그림"):   # 그림지문이 없는 11-25 옛 결과만 파일 시각으로 견준다
                 for v in dict.fromkeys(v for d in 읽은.토막(c) for v in k.그림글들(d, 칸)):
                     p = k.그림경로(v, 폴더)
-                    if p is not None and p.is_file() and p.stat().st_mtime > 때: out.append(f"{c} {칸}"); break
+                    if p is not None and p.is_file() and p.stat().st_mtime > 때:
+                        out.append(f"{c} {칸}")
+                        break
         return out
     out = []
     for 이름, 글, 컷들 in 판들:
-        지문 = 지시문지문(글); 있음 = 기록.get(str(이름)) or []
-        맞음 = next(((g, t) for f지문, g, t in 있음 if f지문 == 지문), None)
+        지문 = 지시문지문(글)
+        있음 = 기록.get(str(이름)) or []
+        맞음 = next(((g, t, fp, ver, mods, auths) for f지문, g, t, fp, ver, mods, auths in 있음 if f지문 == 지문), None)
         if 맞음 and 맞음[0] == "그대로":
-            바뀐 = 바뀐그림(컷들 or [], 맞음[1])
-            if not 바뀐: continue
-            왜 = f"지시문 검수 뒤에 그림이 바뀌었다({' · '.join(바뀐)}) — 그 판만 다시 받는다(tools/지시문검수판.py 판 <편> --판 {이름})"
+            _, 맞은때, 맞은지문, 맞은판본, 맞은모델들, 기록작성들 = 맞음
+            if 타사필수 and (맞은판본 != 2 or 맞은지문 is None):
+                왜 = f"12-01 이후 편은 그림 지문과 타사 검수 모델이 담긴 새 지시문 검수 결과(판본 2)가 필요하다 — 다시 받는다(tools/지시문검수판.py 검수 <편> --판 {이름})"
+            else:
+                비교작성 = 현재작성 | 기록작성들
+                타사오류 = None
+                if 타사필수 or (맞은판본 == 2 and 비교작성):
+                    if not 비교작성:
+                        타사오류 = "지시문 작성 회사가 기록되지 않았다"
+                    elif not 맞은모델들:
+                        타사오류 = "검수 모델이 기록되지 않았다"
+                    else:
+                        for m in 맞은모델들:
+                            mc = _단일회사(m)
+                            if not mc:
+                                타사오류 = f"검수 모델({m})의 회사를 판별할 수 없다"
+                                break
+                            if mc in 비교작성:
+                                타사오류 = f"같은 회사 모델({m})이 {', '.join(sorted(비교작성))} 작성 지시문을 자기 검수한 결과다"
+                                break
+                if 타사오류:
+                    왜 = f"{타사오류} — 타사 눈으로 다시 받는다(tools/지시문검수판.py 검수 <편> --판 {이름})"
+                else:
+                    바뀐 = 바뀐그림(컷들 or [], 맞은때, 맞은지문, 맞은판본)
+                    if not 바뀐:
+                        continue
+                    왜 = f"지시문 검수 뒤에 그림이 바뀌었다({' · '.join(바뀐)}) — 그 판만 다시 받는다(tools/지시문검수판.py 판 <편> --판 {이름})"
         elif 맞음: 왜 = f"지시문 검수가 「{맞음[0]}」으로 봤다 — 결과.json의 고칠 문장대로 고친 뒤 그 판만 다시 받는다"
         elif 있음: 왜 = f"지시문 검수 뒤에 글이 바뀌었다 — 바뀐 판만 다시 받는다(tools/지시문검수판.py 판 <편> --판 {이름})"
         else: 왜 = "지시문 검수를 받지 않았다"

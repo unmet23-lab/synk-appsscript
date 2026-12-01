@@ -802,3 +802,102 @@ test('화면 맹검의 지시문은 「이해」를 묻고, 「아니오」면 �
   assert.equal(맹검.끝코드(모음), 1);
   assert.match(맹검.결과글('x', 화면, 모음, { 참고: ['장부 1절 Linear → 첫 화면'] }), /^참고: 장부 1절 Linear/m);
 });
+
+test('12-02 제미나이 편집 편: 콘티 때 카본 기록이 남아 있어도 타사 눈(GPT · Opus) 기록을 막힘 없이 생성하고, 참여사 눈은 모두 거절한다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  const 판 = 시험판(t, '제미나이편집_20261201');
+  const 작업뿌리 = 저장소작업뿌리(t);
+  const 손 = {
+    ...판.손, ...띠손(판), 작업뿌리, 줄꺼짐: 막힌줄,
+    GPT묻기: async ({ 글, 답파일 }) => {
+      const 번호 = [...글.matchAll(/^- (\d\d): /gm)].map((m) => m[1]);
+      const 답 = JSON.stringify({ 낱장: 번호.map((n) => ({ 번호: n, 판정: '그대로 냄', 점수: 8 })), 쌍: [] });
+      fs.writeFileSync(답파일, 답);
+      return { 결과: '받음', 답, 초: 1 };
+    },
+  };
+  const v = 판.영상('CONTI');
+  const 순간 = ['--순간', '1', '--순간', '10', '--순간', '17', '--마스코트', '없음', '--편', 판.편];
+  // 1) 콘티 때 카본 기록(미학맹검.json)이 지문과 함께 남고, 비-제미나이 상태에서는 바뀐 영상에 --눈 gpt가 재료엇갈림으로 멈추는 대조군 확인(CA5)
+  assert.equal(await 맹검.main(['--영상', v, ...순간, '--이름', 'conti-p'], 손), 2);
+  assert.equal(판.기록().화면.length, 3);
+  assert.ok(판.기록().화면.every((h) => Boolean(h.지문)), '카본 기록에 비교용 화면 지문이 실제로 존재한다');
+  판.영상('FINAL_EDITED');
+  await assert.rejects(맹검.main(['--영상', v, ...순간, '--이름', 'ctrl-gpt', '--눈', 'gpt'], 손), /같은 컷과 다른 그림이다/);
+
+  // 제미나이 편집으로 기록된 뒤에는 기본 눈(카본) 호출은 자기 검수로 거절하고(GA2), 콘티 정지 그림 대체 기각이 있어도 최종 영상(--영상) 판정으로 잘못 이어붙이지 않는다(GA10 · CA8)
+  fs.writeFileSync(path.join(판.편, '컷표.json'), JSON.stringify({ 컨셉: '코믹', 편: { 편집주전: 'gemini' } }));
+  await assert.rejects(맹검.main(['--영상', v, ...순간, '--이름', 'self-argon'], 손), /후반 편집에 참여해 자기 결과물을 독립 맹검할 수 없다/);
+  fs.writeFileSync(path.join(판.편, '게시', 관문.대체이름), JSON.stringify({
+    판: 3, 만든때: new Date().toISOString(), 눈: 'gpt',
+    화면: [{ 번호: '01', 컷: 'C1', 파일: '정지/C1.png', 설명: '콘티', 지문: 'a'.repeat(40) }],
+    낱장: [{ 번호: '01', 판정: '기각', 점수: 2, 약점: ['옛 콘티 정지 기각'], 눈: 'gpt' }],
+    쌍: [], 빠짐: [], 적중: { 기각: '7/8' },
+  }));
+  assert.equal(await 맹검.main(['--영상', v, ...순간, '--이름', 'final-gpt', '--눈', 'gpt'], 손), 0, '콘티 정지 그림 기각이 최종 영상 기록으로 넘어오지 않는다');
+  assert.equal(판.있나(관문.대체이름), true);
+  assert.equal(판.기록(관문.대체이름).낱장.some((x) => x.판정 === '기각'), false);
+
+  // GA9: 카본이 일부 컷을 본 비-제미나이 상태에서 GPT를 부르는 사이 제미나이 편집으로 바뀌면 부분 기록을 저장하지 않는다
+  const 경합편 = 시험판(t, '경합부분_20261130');
+  const 경합v = 경합편.영상('RACE');
+  const 일부카본 = async (작업들) => {
+    fs.writeFileSync(작업들[0].답, JSON.stringify({ 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '02', 판정: '그대로 냄', 점수: 8 }], 쌍: [] }));
+    return '';
+  };
+  assert.equal(await 맹검.main(['--영상', 경합v, '--순간', '1', '--순간', '10', '--순간', '17', '--마스코트', '없음', '--편', 경합편.편, '--이름', 'race-c'], { ...경합편.손, ...띠손(경합편), 작업뿌리, 아르곤부르기: 일부카본 }), 2);
+  assert.equal(await 맹검.main(['--영상', 경합v, '--순간', '1', '--순간', '10', '--순간', '17', '--마스코트', '없음', '--편', 경합편.편, '--이름', 'race-g', '--눈', 'gpt'], {
+    ...경합편.손, ...띠손(경합편), 작업뿌리,
+    GPT묻기: async ({ 글, 답파일 }) => {
+      fs.writeFileSync(path.join(경합편.편, '컷표.json'), JSON.stringify({ 편: { 편집주전: 'gemini' } }));
+      const 번호 = [...글.matchAll(/^- (\d\d): /gm)].map((m) => m[1]);
+      const 답 = JSON.stringify({ 낱장: 번호.map((n) => ({ 번호: n, 판정: '그대로 냄', 점수: 8 })), 쌍: [] });
+      fs.writeFileSync(답파일, 답);
+      return { 결과: '받음', 답, 초: 1 };
+    },
+  }), 2, '호출 중 제미나이 편집으로 바뀌면 부분 결과를 쓰지 않는다');
+  assert.equal(경합편.있나(관문.대체이름), false);
+
+  // 2) GA3: 카본이 일부 컷을 본 비-제미나이 상태에서 만든 Opus 재료(아르곤본 포함)는 나중에 제미나이 편집으로 바뀐 뒤 --받기에서 거절된다
+  const 부분편 = 시험판(t, '부분아르곤_20261130');
+  const 부분손 = { ...부분편.손, ...띠손(부분편), 작업뿌리 };
+  const pv = 부분편.영상('PARTIAL');
+  const 부분카본 = async (작업들) => {
+    fs.writeFileSync(작업들[0].답, JSON.stringify({ 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '02', 판정: '그대로 냄', 점수: 8 }], 쌍: [] }));
+    return '';
+  };
+  assert.equal(await 맹검.main(['--영상', pv, '--순간', '1', '--순간', '10', '--순간', '17', '--마스코트', '없음', '--편', 부분편.편, '--이름', 'part-c'], { ...부분손, 아르곤부르기: 부분카본 }), 2);
+  assert.equal(await 맹검.main(['--영상', pv, '--순간', '1', '--순간', '10', '--순간', '17', '--마스코트', '없음', '--편', 부분편.편, '--이름', 'part-o', '--눈', 'opus'], 부분손), 4);
+  const 부분opus폴더 = path.join(작업뿌리, 'part-o');
+  const 부분묶음 = JSON.parse(fs.readFileSync(path.join(부분opus폴더, '묶음.json'), 'utf8'));
+  for (const w of 부분묶음.묶음) {
+    fs.writeFileSync(path.join(부분opus폴더, w.답), JSON.stringify({ 재료: w.꼬리, 낱장: w.번호들.map((n) => ({ 번호: n, 판정: '그대로 냄', 점수: 8 })), 쌍: [] }));
+  }
+  fs.writeFileSync(path.join(부분편.편, '컷표.json'), JSON.stringify({ 편: { 편집주전: 'gemini' } }));
+  await assert.rejects(맹검.main(['--눈', 'opus', '--받기', 부분opus폴더, '--편', 부분편.편], 부분손), /카본이 본 컷.*빼지 않고 전체 화면을 타사 눈으로 본다/);
+
+  // 3) 비주얼 공동 편집(gemini + gpt) 편에서는 --눈 gpt를 거절하고 전체 화면 Opus 재료 생성·받기는 통과하며, 클로드 단독 편집 편에서도 --눈 opus를 거절한다(GA2 · CA3)
+  fs.writeFileSync(path.join(판.편, '컷표.json'), JSON.stringify({ 컨셉: '비주얼', 편: { 편집주전: ['gemini', 'gpt'] } }));
+  await assert.rejects(맹검.main(['--영상', v, ...순간, '--이름', 'co-gpt', '--눈', 'gpt'], 손), /후반 편집에 참여해 자기 결과물을 독립 맹검할 수 없다/);
+  assert.equal(await 맹검.main(['--영상', v, ...순간, '--이름', 'co-opus', '--눈', 'opus'], 손), 4);
+  const opus폴더 = path.join(작업뿌리, 'co-opus');
+  const 묶음 = JSON.parse(fs.readFileSync(path.join(opus폴더, '묶음.json'), 'utf8'));
+  for (const w of 묶음.묶음) {
+    fs.writeFileSync(path.join(opus폴더, w.답), JSON.stringify({
+      재료: w.꼬리,
+      낱장: w.번호들.map((n) => ({ 번호: n, 판정: '그대로 냄', 점수: 8 })),
+      쌍: [],
+    }));
+  }
+  assert.equal(await 맹검.main(['--눈', 'opus', '--받기', opus폴더, '--편', 판.편], 손), 0);
+
+  const 클로드편 = 시험판(t, '클로드단독_20261130');
+  const cv = 클로드편.영상('CLAUDE_EDIT');
+  const 클로드손 = { ...클로드편.손, ...띠손(클로드편), 작업뿌리 };
+  // CA4: 재료를 만든 뒤 편집주전이 claude로 기록되어도 --받기에서도 참여사 눈을 거절한다
+  assert.equal(await 맹검.main(['--영상', cv, '--순간', '1', '--순간', '10', '--순간', '17', '--마스코트', '없음', '--편', 클로드편.편, '--이름', 'cl-opus', '--눈', 'opus'], 클로드손), 4);
+  fs.writeFileSync(path.join(클로드편.편, '컷표.json'), JSON.stringify({ 편: { 편집주전: 'claude' } }));
+  await assert.rejects(맹검.main(['--눈', 'opus', '--받기', path.join(작업뿌리, 'cl-opus'), '--편', 클로드편.편], 클로드손), /후반 편집에 참여해 자기 결과물을 독립 맹검할 수 없다/);
+  await assert.rejects(맹검.main(['--영상', cv, '--순간', '1', '--순간', '10', '--순간', '17', '--마스코트', '없음', '--편', 클로드편.편, '--눈', 'opus'], 클로드손), /후반 편집에 참여해 자기 결과물을 독립 맹검할 수 없다/);
+});

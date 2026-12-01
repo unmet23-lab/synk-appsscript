@@ -352,3 +352,92 @@ test('11-12 스위치는 부를 때마다 읽는다 — 같은 편이 SYNK_미�
   process.env.SYNK_미학관문 = '권고';
   assert.equal(aestheticBlock(b, []), null, '「막음」 말고는 모두 권고');
 });
+
+test('12-01 제미나이 편집 주전 편: 카본 중복 맹검을 생략하고 타사 눈(GPT · Opus) 기록을 직접 인정한다', (t) => {
+  const 편 = 판(t);
+  // 권고 모드: 준비.json 편집주전 또는 UTF-8 BOM이 있는 컷표.json 편.편집주전이 gemini이면 기록 없음 경고를 띄우지 않는다
+  권고(t);
+  const 준비제미나이 = 편('준비제미나이', { 편집주전: 'gemini' });
+  assert.equal(관문.제미나이편집인가(준비제미나이), true);
+  assert.deepEqual(레벨(aestheticFindings(준비제미나이, [])), []);
+
+  const 컷표제미나이 = 편('컷표제미나이');
+  fs.writeFileSync(path.join(컷표제미나이.dir, '컷표.json'), `\uFEFF${JSON.stringify({ 편: { 편집주전: 'Gemini 4 Carbon' } })}`, 'utf8');
+  assert.equal(관문.제미나이편집인가(컷표제미나이), true);
+  assert.deepEqual(레벨(aestheticFindings(컷표제미나이, [])), []);
+
+  // 콘티 때의 옛 카본 기록(P)이 남아 있어도 타사 눈 기록(S)만 보고 영상 바뀜 경고를 내지 않는다(GA2)
+  쓰기(컷표제미나이, 관문.기록이름, { 만든때: 때(-3_600_000), 낱장: [{ 번호: '01', 판정: '기각', 점수: 2, 약점: ['옛 콘티 기각'] }], 빠짐: [] });
+  쓰기(컷표제미나이, 관문.대체이름, 대체S([{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['자막 겹침'] }, { 번호: '02', 판정: '그대로 냄', 점수: 8 }]));
+  const 권고결과 = aestheticFindings(컷표제미나이, []);
+  assert.deepEqual(레벨(권고결과), ['확인할 것:aesthetic-reject']);
+  assert.match(권고결과[0].message, /자막 겹침/);
+
+  // 막음 모드: 옛 카본 기록(P)이 있든 없든 타사 기록(S)으로 통과하며, 둘 다 없으면 aesthetic-cross-missing을 낸다
+  막음(t);
+  // 콘티카본남음: 최종 영상이 있을 때 영상 칸 없는 정지 그림 기록만 있으면 막고(GA4), 영상 기록이 있는 타사 기록이면 통과
+  const 콘티카본남음 = 편('콘티카본남음', { 편집주전: 'gemini' });
+  const 새최종 = 영상(콘티카본남음, '최종.mp4', -10_000);
+  쓰기(콘티카본남음, 관문.기록이름, { 만든때: 때(-3_600_000), 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  쓰기(콘티카본남음, 관문.대체이름, { ...대체S(다냄), 만든때: 때(10_000) });
+  assert.deepEqual(레벨(aestheticFindings(콘티카본남음, [새최종])), ['고칠 것:aesthetic-stale'], '최종 영상이 있는 편에 정지 그림만 본 대체 기록은 통과시키지 않는다');
+  쓰기(콘티카본남음, 관문.대체이름, { ...대체S(다냄), 만든때: 때(10_000), 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4' }] });
+  assert.deepEqual(레벨(aestheticFindings(콘티카본남음, [새최종])), [], '콘티 때 카본 기록이 남아 있어도 최종 영상을 본 타사 기록으로 통과');
+
+  assert.deepEqual(레벨(aestheticFindings(준비제미나이, [])), ['고칠 것:aesthetic-cross-missing']);
+  assert.equal(aestheticBlock(준비제미나이, []), '타사 미학 맹검 없음');
+
+  쓰기(준비제미나이, 관문.대체이름, 대체S(다냄));
+  assert.deepEqual(레벨(aestheticFindings(준비제미나이, [])), []);
+  assert.equal(aestheticBlock(준비제미나이, []), null);
+
+  // 제미나이 + GPT 공동 편집본에서는 GPT 대체 맹검을 자기 검수로 거절하고, 답 빠짐 안내도 --눈 opus를 가리킨다(GA4 · GA6 · CA4 · GA11)
+  const 공동편집 = 편('공동편집_20261201', { 편집주전: 'gemini' });
+  fs.writeFileSync(path.join(공동편집.dir, '컷표.json'), JSON.stringify({ 컨셉: '비주얼', 편: { 편집주전: ['gemini', 'gpt'] } }));
+  assert.deepEqual([...관문.편집참여회사들(공동편집)].sort(), ['gemini', 'gpt'], '준비.json의 단일 값이 컷표 공동 편집 기록을 가리지 않는다');
+  쓰기(공동편집, 관문.대체이름, 대체S(다냄));
+  assert.deepEqual(레벨(aestheticFindings(공동편집, [])), ['고칠 것:aesthetic-eye']);
+  쓰기(공동편집, 관문.대체이름, { ...대체S([], { 빠짐: ['01'] }), 눈: 'opus', 적중: null });
+  const 빠짐안내 = aestheticFindings(공동편집, []);
+  assert.deepEqual(레벨(빠짐안내), ['고칠 것:aesthetic-incomplete']);
+  assert.match(빠짐안내[0].message, /--눈 opus/, '공동 편집본의 답 빠짐 안내는 참여사 gpt 대신 opus를 가리킨다');
+  쓰기(공동편집, 관문.대체이름, { ...대체S(다냄), 눈: 'opus', 적중: null });
+  assert.deepEqual(레벨(aestheticFindings(공동편집, [])), []);
+
+  // GA1 · GA7 · CA1 · CA2: 조사 연결(GPT와 제미나이)도 JS와 Python이 똑같이 읽고, 3사 전원 참여 시 맹검판단으로 확인할 것으로 내려간다
+  const 세출처 = 편('세출처_20261201', { 편집주전: 'claude', 맹검판단: '3사 공동 편집본이라 사람 눈으로 확인 완료' });
+  쓰기(세출처, '준비.json', { 편집주전: 'claude', 맹검판단: '3사 공동 편집본이라 사람 눈으로 확인 완료' });
+  fs.writeFileSync(path.join(세출처.dir, '컷표.json'), `\uFEFF${JSON.stringify({ 컨셉: '비주얼', 편: { 편집주전: 'GPT와 제미나이' } })}`);
+  assert.deepEqual([...관문.편집참여회사들(세출처)].sort(), ['claude', 'gemini', 'gpt']);
+  assert.deepEqual(레벨(aestheticFindings(세출처, [])), ['확인할 것:aesthetic-cross-missing']);
+
+  // GA7 · CA4: 여러 조합에서 JS 미학관문과 Python 최상급대조의 편집참여회사 산출이 반드시 일치한다(건너뜀 없이 단언)
+  const 사전공동 = 편('사전공동_20261201');
+  fs.writeFileSync(path.join(사전공동.dir, '컷표.json'), JSON.stringify({ 컨셉: '비주얼' }));
+  쓰기(공동편집, '준비.json', { 편집주전: 'gemini' });
+  const { spawnSync } = require('node:child_process');
+  for (const 대상 of [사전공동, 공동편집, 세출처]) {
+    const pyCheck = spawnSync('python', [
+      '-I', '-X', 'utf8', '-c',
+      'import sys, json; sys.path.insert(0, sys.argv[1]); import 최상급대조 as c; print(json.dumps(sorted(c.편집참여회사(sys.argv[2]))))',
+      path.join(__dirname, '..', 'tools'), 대상.dir,
+    ], { encoding: 'utf8' });
+    assert.equal(pyCheck.status, 0, pyCheck.stderr);
+    assert.deepEqual(JSON.parse(pyCheck.stdout.trim()), [...관문.편집참여회사들(대상)].sort());
+  }
+
+  // 제미나이 + 클로드 편집 편에서도 Opus 대체 맹검을 일반 규칙으로 거절하고 GPT만 인정한다
+  const 클로드공동 = 편('클로드공동_20261201', { 편집주전: ['gemini', 'claude'] });
+  쓰기(클로드공동, 관문.대체이름, { ...대체S(다냄), 눈: 'opus', 적중: null });
+  assert.deepEqual(레벨(aestheticFindings(클로드공동, [])), ['고칠 것:aesthetic-eye']);
+  쓰기(클로드공동, 관문.대체이름, 대체S(다냄));
+  assert.deepEqual(레벨(aestheticFindings(클로드공동, [])), []);
+
+  // GA2 · CA3: 클로드 단독 편집 편(편집주전: claude)에서도 카본 막힘 뒤 자기 회사인 Opus 대체 기록은 거절한다
+  const 클로드단독 = 편('클로드단독_20261130', { 편집주전: 'claude' });
+  쓰기(클로드단독, 관문.기록이름, 막힌P());
+  쓰기(클로드단독, 관문.대체이름, { ...대체S(다냄), 눈: 'opus', 적중: null });
+  assert.deepEqual(레벨(aestheticFindings(클로드단독, [])), ['고칠 것:aesthetic-eye']);
+  쓰기(클로드단독, 관문.대체이름, 대체S(다냄));
+  assert.deepEqual(레벨(aestheticFindings(클로드단독, [])), ['확인할 것:aesthetic-substitute']);
+});

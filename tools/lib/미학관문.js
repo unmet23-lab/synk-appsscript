@@ -27,6 +27,8 @@ const path = require('node:path');
 const { FIX, LOOK } = require('./게시글규칙.js');
 
 const AESTHETIC_FROM = '20261108'; // 관문을 건 날(기록용 — 날짜로 거르지 않는다)
+const 타사교차부터 = '20261201';
+const 컨셉주전경로 = path.join(__dirname, '..', '..', 'docs', '마케팅', '제작양식', '영상양식', '컨셉주전.json');
 const 기록이름 = '미학맹검.json';
 const 대체이름 = '미학맹검_대체.json';
 // 시각 대체 눈 — 순서대로. 이 밖의 눈(Fable · 그록 …)이 쓴 대체 결과는 받지 않는다.
@@ -40,10 +42,74 @@ const 뺀눈 = {
 // 막힌 증거의 꼴 — 미학맹검.js 막힘읽기()가 쓴다
 const 막힘꼴 = ['거절', '답 없음', '안 보내짐', '보내기 실패', '줄 꺼짐', '계정 없음', '한도', '부르기 실패'];
 
-const 읽기 = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+const 읽기 = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; } };
 const 바뀐때 = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 const 만든때of = (기록, 파일) => Date.parse(기록?.만든때 || '') || 바뀐때(파일);
 const 배열 = (x) => (Array.isArray(x) ? x : []);
+const 영문회사표 = {
+  gemini: 'gemini', carbon: 'gemini', neon: 'gemini', argon: 'gemini', flash: 'gemini', google: 'gemini',
+  gpt: 'gpt', codex: 'gpt', openai: 'gpt', sol: 'gpt', astra: 'gpt', o1: 'gpt', o3: 'gpt', o4: 'gpt',
+  claude: 'claude', opus: 'claude', fable: 'claude', sonnet: 'claude', haiku: 'claude', anthropic: 'claude',
+};
+const 한글회사식 = [
+  ['gemini', /(?:제미나이|카본|네온|아르곤|플래시)/],
+  ['gpt', /(?:오픈에이아이|코덱스)/],
+  ['claude', /(?:클로드|오퍼스|페이블|소넷|하이쿠|앤트로픽)/],
+];
+function 문자열회사들(글) {
+  const s = String(글 || '').trim().toLowerCase();
+  const out = new Set();
+  if (!s) return out;
+  for (const m of s.matchAll(/[a-z]+[0-9]*|[a-z]+/g)) {
+    const t = m[0];
+    if (영문회사표[t]) out.add(영문회사표[t]);
+    else {
+      const base = t.replace(/[0-9]+$/, '');
+      if (영문회사표[base] && !['o', 'sol'].includes(base)) out.add(영문회사표[base]);
+    }
+  }
+  for (const [회사, 식] of 한글회사식) if (식.test(s)) out.add(회사);
+  return out;
+}
+function 회사들뽑기(값) {
+  const 목록 = Array.isArray(값) ? 값 : (typeof 값 === 'string' && 값.trim() ? [값] : []);
+  const out = new Set();
+  for (const 항목 of 목록) for (const c of 문자열회사들(항목)) out.add(c);
+  return out;
+}
+function 눈회사(누가) {
+  const 뽑음 = [...문자열회사들(누가)];
+  return 뽑음.length === 1 ? 뽑음[0] : null;
+}
+function 편날짜(dir, 컷표) {
+  const 폴더이름 = dir ? path.basename(path.resolve(dir)) : '';
+  const m = /(20\d{6})$/.exec(폴더이름);
+  if (m) return m[1];
+  const 만든날 = String(컷표?.편?.만든날 || '').replace(/\D/g, '').slice(0, 8);
+  return /^20\d{6}$/.test(만든날) ? 만든날 : '';
+}
+function 편집참여회사들(bundle) {
+  const dir = bundle?.dir ? path.resolve(bundle.dir) : null;
+  const 디스크준비 = dir ? 읽기(path.join(dir, '게시', '준비.json')) : null;
+  const 컷표 = dir ? 읽기(path.join(dir, '컷표.json')) : null;
+  // 메모리 prep · 디스크 준비.json · 컷표.json · (12-01 이후 편) 컨셉주전.json의 편집 참여 회사를 모두 합집합으로 모은다.
+  const 합 = new Set([
+    ...회사들뽑기(bundle?.prep?.편집주전),
+    ...회사들뽑기(디스크준비?.편집주전),
+    ...회사들뽑기(컷표?.편?.편집주전),
+  ]);
+  const 날짜 = 편날짜(dir, 컷표);
+  const 컨셉 = String(컷표?.컨셉 || '').trim();
+  if (날짜 >= 타사교차부터 && 컨셉) {
+    const 사전 = 읽기(컨셉주전경로);
+    for (const c of 회사들뽑기(사전?.컨셉?.[컨셉]?.편집참여)) 합.add(c);
+  }
+  return 합;
+}
+// 12-01 타사 교차 원칙: 후반 편집에 제미나이(카본 · 네온)가 참여한 편은 같은 회사인 카본 웹 맹검을 중복으로 돌리지 않는다.
+function 제미나이편집인가(bundle) {
+  return 편집참여회사들(bundle).has('gemini');
+}
 // 글자 단위(코드 포인트)로 자른다(11-16) — UTF-16 단위로 자르면 이모지 가운데가 잘려 짝 잃은 대리 문자가 준비.json 「검사」에 남고,
 // 그 파일을 읽어 다시 쓰는 Python 도구가 「surrogates not allowed」로 멈추며 파일을 반쯤 쓴 채 남겼다(LAB M51).
 const 짧게글 = (s, n = 70) => { const t = [...String(s || '').replace(/\s+/g, ' ').trim()]; return t.length > n ? `${t.slice(0, n - 1).join('')}…` : t.join(''); };
@@ -154,6 +220,50 @@ function 막음판정(bundle, videoFiles = [], { 판본영상 = [] } = {}) {
   const P = 읽기(P파일), S = 읽기(S파일);
   const 영상들 = 배열(videoFiles);
   const 대신길 = 'node tools/미학맹검.js <같은 그림 · 같은 --영상 --순간> --편 <편 폴더> --눈 gpt(GPT도 막히면 --눈 opus로 재료를 만들어 하위 에이전트 Opus가 본다)';
+  const 참여회사 = 편집참여회사들(bundle);
+  if (제미나이편집인가(bundle)) {
+    const 가능한눈 = 대체눈.filter((x) => !참여회사.has(눈회사(x)));
+    const 추천눈 = 가능한눈[0];
+    const 타사길 = 추천눈
+      ? `node tools/미학맹검.js <대표 프레임 · 카드 또는 --영상 <최종.mp4> --순간 <초>…> --편 <편 폴더> --눈 ${추천눈}`
+      : '3사가 모두 편집에 참여한 편은 독립 타사 눈이 없으므로 준비.json 「맹검판단」과 사람 눈으로 확인한다';
+    if (!추천눈 && 판단) {
+      add(LOOK, 'aesthetic-cross-missing', `3사가 모두 후반 편집에 참여해 독립 타사 눈이 없다 — 「맹검판단」: ${판단}`);
+      return findings;
+    }
+    if (!S) {
+      add(FIX, 'aesthetic-cross-missing', `제미나이 편집 주전 편은 같은 회사 카본 맹검 대신 참여하지 않은 타사 눈(GPT · Opus)으로 본다 — ${타사길}`);
+      return findings;
+    }
+    if (S.앞눈) {
+      add(FIX, 'aesthetic-incomplete', `타사 맹검 기록이 카본 부분 맹검 뒤에 만든 일부 화면 기록이다 — 전체 화면을 타사 눈으로 다시 본다: ${타사길}`);
+      return findings;
+    }
+    const 눈 = String(S.눈 || '').toLowerCase();
+    if (!대체눈.includes(눈)) { add(FIX, 'aesthetic-eye', `타사 맹검 눈이 ${S.눈 || '(적지 않음)'}이다: ${뺀눈[눈] || `시각 대체는 ${대체눈.map((x) => 눈이름[x]).join(' → ')}만 받는다`}`); return findings; }
+    const 눈소속 = 눈회사(눈);
+    if (눈소속 && 참여회사.has(눈소속)) {
+      add(FIX, 'aesthetic-eye', `타사 맹검 눈이 ${눈이름[눈] || 눈}이다: 후반 편집에 참여한 회사(${눈소속})는 자기 결과물을 독립 맹검할 수 없다 — ${추천눈 ? `참여하지 않은 타사 눈(--눈 ${추천눈})으로 본다` : 타사길}`);
+      return findings;
+    }
+    if (눈 === 'gpt' && !(S.적중 && typeof S.적중 === 'object')) { add(FIX, 'aesthetic-eye', '타사 맹검 눈이 GPT이다: GPT 적중(11-08 눈가림 기각 사례)을 잰 기록이 대체 결과에 없다 — tools/미학맹검.js --적중시험으로 먼저 잰다'); return findings; }
+    if (영상들.length && !배열(S.영상).length) {
+      add(FIX, 'aesthetic-stale', `타사 맹검 기록에 최종 영상이 없다(정지 그림만 본 기록) — 최종 영상(--영상 <최종.mp4> --순간 …)으로 다시 본다: ${타사길}`);
+      return findings;
+    }
+    const 바S = 바뀐영상(S, S파일, 영상들, 판본영상);
+    if (바S.다른영상) add(FIX, 'aesthetic-stale', `타사 맹검한 영상(${바S.맹검영상.join(', ')})이 이 편의 판 영상이 아니다 — 판 영상으로 다시 본다`);
+    else if (바S.바뀜.length) add(FIX, 'aesthetic-stale', `타사 맹검 뒤 영상이 바뀌었다(${바S.바뀜.map((v) => path.basename(v)).join(', ')}) — 바뀐 판으로 다시 본다`);
+    const S낱장 = 배열(S.낱장), S빠짐 = 배열(S.빠짐).map(String);
+    if (!S낱장.length || S빠짐.length) { add(FIX, 'aesthetic-incomplete', `타사 맹검 답이 빠졌다${S빠짐.length ? `(화면 ${S빠짐.join(', ')})` : ''} — ${타사길}`); return findings; }
+    const 짧게S = (x) => `${x.번호}(${x.점수 ?? '—'}점${x.이어받음 ? ' · 지난 판정' : ''}${x.안봄 ? ' · 이번에 안 봄' : ''}) ${짧게글((x.약점 || [])[0], 70)}`;
+    const 기각S = S낱장.filter((x) => x.판정 === '기각');
+    if (기각S.length) add(판단 ? LOOK : FIX, 'aesthetic-reject', `${눈이름[눈]} 타사 맹검 「기각」 ${기각S.length}장 — ${기각S.slice(0, 3).map(짧게S).join(' · ')}${판단 ? ` · 「맹검판단」: ${판단}` : ' — 지적대로 고치거나 낼 까닭을 준비.json 「맹검판단」에 적는다'}`);
+    const 고쳐S = S낱장.filter((x) => x.판정 === '고쳐서 냄');
+    if (고쳐S.length) add(LOOK, 'aesthetic-fix', `${눈이름[눈]} 타사 맹검 「고쳐서 냄」 ${고쳐S.length}장 — ${고쳐S.slice(0, 3).map(짧게S).join(' · ')}`);
+    내력보기(S, `${눈이름[눈]} 타사`, add);
+    return findings;
+  }
   if (!P) {
     if (S) add(FIX, 'aesthetic-order', `대체 맹검(${눈이름[String(S.눈).toLowerCase()] || S.눈 || '?'})만 있고 카본 맹검 기록이 없다 — 대체 순서는 카본 → GPT → Opus. 카본으로 먼저 돌리면 막혀도 막힌 증거가 남는다: node tools/미학맹검.js … --편 <편 폴더>`);
     else if (못함) add(FIX, 'aesthetic-unverified', `「맹검못함」 글만으로는 못 넘는다(11-10 설계 18) — node tools/미학맹검.js <대표 프레임 · 카드 또는 --영상 --순간> --편 <편 폴더>로 카본을 부르면 막혀도 막힌 증거(보낸 시각 · 거절 첫 줄)가 남는다. 그다음 --눈 gpt → --눈 opus로 대신 보고, 셋 다 막히면 예비편으로 바꾼다`);
@@ -174,6 +284,10 @@ function 막음판정(bundle, videoFiles = [], { 판본영상 = [] } = {}) {
       add(FIX, 'aesthetic-incomplete', `맹검 답을 못 받은 화면 ${못본.join(', ')} — 통과로 치지 않는다. 막힌 증거(보낸 시각 · 거절 첫 줄)가 기록에 없다${증거.빈?.length ? `(화면 ${증거.빈.join(', ')})` : ''}: 다시 맹검한다(11-10부터 도구가 막힘을 적는다 — 그때도 막히면 대체 눈)${덧글 ? ` · ${덧글} — 글만으로는 못 넘는다` : ''}`);
     } else {
       대 = 대체판정(S, S파일, P, P파일, 못본, 영상들, 판본영상);
+      if (대.상태 === '받음' && 참여회사.has(눈회사(대.눈))) {
+        const 다른타사 = 대체눈.find((x) => !참여회사.has(눈회사(x)));
+        대 = { 상태: '눈아님', 눈: 눈이름[대.눈] || 대.눈, 까닭: `후반 편집에 참여한 회사(${눈회사(대.눈)})는 자기 결과물을 대체 맹검할 수 없다${다른타사 ? ` — 참여하지 않은 타사 눈(--눈 ${다른타사})으로 본다` : ''}` };
+      }
       const 앞 = `카본이 화면 ${못본.join(', ')}을 못 봤다(${증거.글})`;
       if (대.상태 === '받음') add(LOOK, 'aesthetic-substitute', `${앞} — 대체 눈 ${눈이름[대.눈]}의 판정을 쓴다${적중글(S) ? `(${적중글(S)})` : ''}. 대체 눈은 약한 눈이라 지적을 프레임과 대조한다${덧글 ? ` · ${덧글}` : ''}`);
       else if (대.상태 === '셋다막힘') add(FIX, 'aesthetic-swap', `${앞} · ${대.시도.map((t) => `${눈이름[String(t.눈).toLowerCase()] || t.눈} ${막힘한줄(t)}`).join(' · ')} — 셋 다 막혔다: 예비편으로 바꿔 건다(「맹검못함」으로 통과하지 않는다, 11-10 설계 18 · 21)`);
@@ -214,7 +328,7 @@ function 내력보기(기록, 누구, add) {
 
 // 예약 큐 · 게시 작업이 한 줄로 보이는 까닭 — 고칠 것만, 없으면 null
 const 짧은까닭 = {
-  'aesthetic-missing': '미학 맹검 없음', 'aesthetic-stale': '맹검 뒤 영상 바뀜', 'aesthetic-incomplete': '맹검 답 빠짐', 'aesthetic-reject': '맹검 기각',
+  'aesthetic-missing': '미학 맹검 없음', 'aesthetic-cross-missing': '타사 미학 맹검 없음', 'aesthetic-stale': '맹검 뒤 영상 바뀜', 'aesthetic-incomplete': '맹검 답 빠짐', 'aesthetic-reject': '맹검 기각',
   'aesthetic-unverified': '맹검 막힘 · 대체 맹검 없음', 'aesthetic-swap': '맹검 눈 셋 다 막힘 — 예비편', 'aesthetic-eye': '시각 대체 눈 아님', 'aesthetic-order': '카본 맹검 기록 없음',
 };
 function 막음까닭(bundle, videoFiles, opts = {}) {
@@ -233,15 +347,36 @@ function 권고판정(bundle) {
   const add = (code, message) => findings.push({ level: LOOK, code, where: '미학 맹검', message });
   const P파일 = path.join(bundle.dir, '게시', 기록이름), S파일 = path.join(bundle.dir, '게시', 대체이름);
   const P = 읽기(P파일), S = 읽기(S파일);
+  // 제미나이 편집 주전 편은 콘티 때의 옛 카본 기록(P)이 남아 있어도 최종본 카본 중복 맹검을 묻지 않고 타사 눈(S)만 본다(12-01 운영 원칙).
+  if (제미나이편집인가(bundle)) {
+    const 참여회사 = 편집참여회사들(bundle);
+    if (!S) return findings;
+    const 눈 = String(S.눈 || '').toLowerCase();
+    if (!대체눈.includes(눈)) return findings;
+    const 눈소속 = 눈회사(눈);
+    if (눈소속 && 참여회사.has(눈소속)) return findings;
+    const 낱장 = 배열(S.낱장);
+    const 더 = (n) => (n > 3 ? ` · 전체는 게시/${대체이름}` : '');
+    const 누구 = `${눈이름[눈] || S.눈 || '타사 눈'} 타사`;
+    const 기각 = 낱장.filter((x) => x && x.판정 === '기각');
+    if (기각.length) add('aesthetic-reject', `${누구} 맹검 「기각」 ${기각.length}장 — ${기각.slice(0, 3).map(낱장한줄).join(' · ')}${더(기각.length)} — 지적대로 고친다(고친 뒤 다시 맹검하지 않는다 · 막지 않음)`);
+    const 고쳐 = 낱장.filter((x) => x && x.판정 === '고쳐서 냄');
+    if (고쳐.length) add('aesthetic-fix', `${누구} 맹검 「고쳐서 냄」 ${고쳐.length}장 — ${고쳐.slice(0, 3).map(낱장한줄).join(' · ')}${더(고쳐.length)}`);
+    return findings;
+  }
   if (!P && !S) {
     add('aesthetic-missing', '미학 맹검 기록 없음 — 한 번 돌리면 고칠 목록이 나온다(막지 않음): node tools/미학맹검.js <대표 프레임 · 카드 또는 --영상 <최종.mp4> --순간 <초>…> --편 <편 폴더>');
     return findings;
   }
-  // 카본 기록, 그리고 대체 눈 기록(카본 기록과 같은 때나 그 뒤에 만든 것만 — 옛 대체 기록의 지적을 다시 꺼내지 않는다)
+  const 참여회사 = 편집참여회사들(bundle);
+  // 카본 기록, 그리고 대체 눈 기록(카본 기록과 같은 때나 그 뒤에 만든 것만, 편집 참여 회사 눈 제외)
   const 목록 = [];
   if (P) 목록.push([배열(P.낱장), '카본', 기록이름]);
   if (S && (!P || 만든때of(S, S파일) + 1000 >= 만든때of(P, P파일))) {
-    목록.push([배열(S.낱장), `${눈이름[String(S.눈 || '').toLowerCase()] || S.눈 || '대체 눈'} 대체`, 대체이름]);
+    const S눈 = String(S.눈 || '').toLowerCase();
+    if (대체눈.includes(S눈) && !참여회사.has(눈회사(S눈))) {
+      목록.push([배열(S.낱장), `${눈이름[S눈] || S.눈 || '대체 눈'} 대체`, 대체이름]);
+    }
   }
   for (const [낱장, 누구, 파일] of 목록) {
     const 더 = (n) => (n > 3 ? ` · 전체는 게시/${파일}` : '');
@@ -262,4 +397,4 @@ function aestheticBlock(bundle, videoFiles, opts = {}) {
   return 막음모드() ? 막음까닭(bundle, videoFiles, opts) : null;
 }
 
-module.exports = { aestheticFindings, aestheticBlock, 막음모드, AESTHETIC_FROM, 막힘됨, 막힘증거, 바뀐영상, 대체판정, 대체눈, 뺀눈, 막힘꼴, 기록이름, 대체이름, 눈이름 };
+module.exports = { aestheticFindings, aestheticBlock, 막음모드, 제미나이편집인가, 편집참여회사들, 눈회사, 회사들뽑기, AESTHETIC_FROM, 막힘됨, 막힘증거, 바뀐영상, 대체판정, 대체눈, 뺀눈, 막힘꼴, 기록이름, 대체이름, 눈이름 };
