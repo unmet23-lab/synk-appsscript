@@ -872,6 +872,9 @@ test('안전올리기 & 안전되돌리기 — 임시 bare 원격으로 빨리�
     const 새기점 = git(dir, ['rev-parse', 'HEAD']);
     const 사본3 = path.join(dir, '_copy3');
     git(dir, ['clone', '-q', dir, 사본3]);
+    // 이 사본에서는 아래에서 git commit을 직접 부른다. CI 러너에는 전역 작성자 정보가 없어 「Author identity unknown」으로 떨어졌다(12-02).
+    git(사본3, ['config', 'user.name', 'tester']);
+    git(사본3, ['config', 'user.email', 'tester@example.invalid']);
     const 대상노트3 = fs.readFileSync(path.join(사본3, 수정경로), 'utf8').replace(/^- .*11-01~05.*\r?\n/m, '');
     fs.writeFileSync(path.join(사본3, 수정경로), 대상노트3);
     알림관문.바뀐것(사본3, 새기점);
