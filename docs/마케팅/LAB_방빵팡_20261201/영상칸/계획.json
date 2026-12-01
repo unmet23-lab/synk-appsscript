@@ -1,15 +1,16 @@
 {
-  "_예산": 140,
+  "_예산": 170,
   "_배우는말": [
     {
       "말": "빵 주세요",
       "한글": "빵 주세요!",
       "읽기": "ppang ju-se-yo",
       "뜻": "Bread, please!",
-      "초": 3.8,
+      "초": 3.6,
       "칸": [
         "s7",
-        "s7b"
+        "s8",
+        "s8c"
       ],
       "음성": [
         "m3",
@@ -51,7 +52,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s4",
-    "key": "the red balloon bursts with a pop and vanishes"
+    "key": "The bottom of Mongle's body stays glued flat to the step the whole time"
   },
   "s5": {
     "model": "Omni 1.2 Flash",
@@ -95,8 +96,8 @@
     "cost": "12",
     "dur": "4초",
     "proj": "omni",
-    "start": "s8v2",
-    "key": "rolls softly down onto the step and heaps up around Mongle"
+    "start": "s8v3",
+    "key": "its whole face breaks into a giant joyful grin"
   },
   "s9": {
     "model": "Omni 1.2 Flash",
@@ -104,8 +105,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s9",
-    "key": "its eyes melt into blissful arcs and its blush grows pinker"
+    "start": "s9v2",
+    "key": "its little felt mouth slowly opens wide and shuts twice"
   },
   "s10": {
     "model": "Omni 1.2 Flash",
@@ -124,5 +125,32 @@
     "proj": "omni",
     "start": "s11",
     "key": "its dome gently rising and falling with each sleepy breath"
+  },
+  "s8b": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8b",
+    "key": "its face lights up in a giant joyful grin"
+  },
+  "s8c": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s8c",
+    "key": "its tiny felt mouth opens wide and shuts two times, unhurried"
+  },
+  "s6b": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "the thin white tissue whips up and flaps about"
   }
 }

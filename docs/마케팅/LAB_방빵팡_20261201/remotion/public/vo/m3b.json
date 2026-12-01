@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3b",
+ "text": "빵 주세요~",
+ "dur": 1.25,
+ "words": [
+  {
+   "text": "빵",
+   "start": 0.02,
+   "end": 0.161
+  },
+  {
+   "text": "주세요~",
+   "start": 0.321,
+   "end": 1.25
+  }
+ ],
+ "source": {
+  "key": "740b6265fbeb1e1b57db4ae86247d60f",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.8,
+   "seed": 5509,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "말하자마자 빵이 산처럼 쏟아져, 빵 더미 속에 파묻힌 작은 손님이 행복에 겨워 아까 그 말을 아주 천천히, 꿈꾸듯 한 번 더 되뇐다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 474
+ }
+}

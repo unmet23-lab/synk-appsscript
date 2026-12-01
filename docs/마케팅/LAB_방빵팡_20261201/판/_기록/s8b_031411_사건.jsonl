@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a232d0-7913-73b0-a250-e4e67ec48540"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one close-up image with Mongle still focused as the felt breads begin to fall.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle stays intensely focused, unaware of the felt breads tumbling toward it outside the snowy bakery."}}
+{"type":"turn.completed","usage":{"input_tokens":50907,"cached_input_tokens":37376,"cache_write_input_tokens":0,"output_tokens":1146,"reasoning_output_tokens":0}}

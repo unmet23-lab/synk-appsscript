@@ -27,6 +27,15 @@
    "words": 2
   },
   {
+   "id": "m3b",
+   "text": "빵 주세요~",
+   "dur": 1.25,
+   "syllablesPerSec": 3.2,
+   "src": "m3b.wav",
+   "key": "740b6265fbeb1e1b57db4ae86247d60f",
+   "words": 2
+  },
+  {
    "id": "b1",
    "text": "방이요? 여기요~",
    "dur": 1.857,

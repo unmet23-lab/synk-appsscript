@@ -17,7 +17,7 @@ SR = 48000
 os.makedirs(밖, exist_ok=True)
 뿌리 = os.path.abspath(os.path.join(여기, '..', '..', '..', '..'))
 rng = np.random.default_rng(1201)
-FILM = 27.0  # 편 길이(remotion data.ts FILM)와 같게
+FILM = 26.0  # 편 길이(remotion data.ts FILM)와 같게
 
 
 def 쓰기(이름, x, peak=0.85):

@@ -85,21 +85,21 @@ const End: React.FC = () => {
   const frame = useCurrentFrame();
   if (frame < fr(END.at) || frame >= fr(END.to)) return null;
   return (
-    <div style={{ position: 'absolute', left: 50, right: 50, top: 250, textAlign: 'center' }}>
-      <div style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 34, padding: '12px 44px 16px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)' }}>
-        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 38, color: INK, letterSpacing: 3, opacity: Math.min(1, pop(frame, END.at) * 1.5) }}>{END.head}</div>
-        {END.rows.map(([ko, read, en], i) => {
-          const p = pop(frame, END.at + i * 0.8);
-          if (frame < fr(END.at + i * 0.8)) return null; // 줄이 뜰 때 카드가 자란다(빈 틀을 남기지 않는다)
-          return (
-            <div key={ko} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 22, opacity: Math.min(1, p * 1.5), transform: `scale(${0.85 + 0.15 * p})` }}>
-              <span style={{ fontFamily: KO, fontWeight: 900, fontSize: 96, color: INK, lineHeight: 1.12 }}>{ko}</span>
-              <span style={{ fontFamily: EN, fontWeight: 700, fontSize: 54, color: '#4A3A30', minWidth: 150, textAlign: 'left' }}>{read}</span>
-              <span style={{ fontFamily: EN, fontWeight: 800, fontSize: 64, color: MEAN, minWidth: 230, textAlign: 'left' }}>= {en}</span>
-            </div>
-          );
-        })}
-      </div>
+    <div style={{ position: 'absolute', left: 0, right: 0, top: 250, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+      {END.rows.map(([ko, read, en, c], i) => {
+        const at = END.at + i * 0.8;
+        if (frame < fr(at)) return null;
+        const p = pop(frame, at);
+        const 색 = c === 'ok' ? OK : NG;
+        return (
+          <div key={ko} style={{ display: 'flex', alignItems: 'center', gap: 20, background: PAPER, border: `6px solid ${INK}`, borderRadius: 30, padding: '4px 30px 8px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)', opacity: Math.min(1, p * 1.5), transform: `scale(${0.85 + 0.15 * p})` }}>
+            <span style={{ fontFamily: KO, fontWeight: 900, fontSize: 100, color: 색, lineHeight: 1.1 }}>{ko}</span>
+            <span style={{ fontFamily: EN, fontWeight: 700, fontSize: 54, color: '#4A3A30', minWidth: 150 }}>{read}</span>
+            <span style={{ fontFamily: EN, fontWeight: 800, fontSize: 64, color: MEAN, minWidth: 230 }}>= {en}</span>
+            <span style={{ width: 70, height: 70, borderRadius: 35, background: 색, color: '#fff', fontFamily: EN, fontWeight: 900, fontSize: 46, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{c === 'ok' ? '✓' : '✗'}</span>
+          </div>
+        );
+      })}
     </div>
   );
 };
