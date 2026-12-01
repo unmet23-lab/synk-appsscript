@@ -42,15 +42,13 @@ export function createEntryDestinationReader({synkIdentity,pulseWorkspaces}){
   };
 }
 
-export function createEntryDestinations({origin,customerIdentity,customerConfig=null,synkIdentity,pulseWorkspaces,readStaffSession=()=>null,
-  fetch:fetcher=globalThis.fetch,now=()=>Date.now(),body,send,stopping=()=>false,clientAddress=createClientAddress()}){
-  const read=createEntryDestinationReader({synkIdentity,pulseWorkspaces});
-  const attempts=createAttemptLimiter({limit:60,windowMs:60_000,maxEntries:1000,now});
-  // customerConfig has already passed customerIdentityConfig/createCustomerIdentity validation.
-  // Reuse only the existing production project's API and public key, not its accepted client ID.
+// The platform PC app's own bearer check: central Auth must accept this exact access token, its session must be the current platform session,
+// and the account must be active. Returns the verified SYNK ID or throws an EntryFault (status, code). Other native routes reuse it
+// (solio-bizplan-review.mjs) so there is one copy of this check.
+export function createNativeBearerIdentity({customerConfig=null,fetch:fetcher=globalThis.fetch,now=()=>Date.now(),stopping=()=>false}={}){
   const nativeConfig=nativeConfiguration(customerConfig);
   const available=()=>{if(stopping())throw unavailable();};
-  async function bearerIdentity(req,clientId){
+  return async function bearerIdentity(req,clientId=NATIVE_ENTRY_IDENTITY.clientId){
     const token=/^Bearer ([^\s]+)$/i.exec(req.headers.authorization||'')?.[1];
     if(!token||token.length>16_384)throw fault(401,'AUTH_REQUIRED');
     if(!nativeConfig)throw unavailable();
@@ -77,7 +75,18 @@ export function createEntryDestinations({origin,customerIdentity,customerConfig=
     if(current.length!==1||current[0].revoked!==false||!UUID.test(current[0].id||''))throw unavailable();
     if(current[0].product!=='platform')throw fault(403,'CLIENT_FORBIDDEN');
     return data.account.synk_user_id;
-  }
+  };
+}
+export const isEntryFault=error=>error instanceof EntryFault;
+
+export function createEntryDestinations({origin,customerIdentity,customerConfig=null,synkIdentity,pulseWorkspaces,readStaffSession=()=>null,
+  fetch:fetcher=globalThis.fetch,now=()=>Date.now(),body,send,stopping=()=>false,clientAddress=createClientAddress()}){
+  const read=createEntryDestinationReader({synkIdentity,pulseWorkspaces});
+  const attempts=createAttemptLimiter({limit:60,windowMs:60_000,maxEntries:1000,now});
+  // customerConfig has already passed customerIdentityConfig/createCustomerIdentity validation.
+  // Reuse only the existing production project's API and public key, not its accepted client ID (createNativeBearerIdentity).
+  const available=()=>{if(stopping())throw unavailable();};
+  const bearerIdentity=createNativeBearerIdentity({customerConfig,fetch:fetcher,now,stopping});
   return async function entryDestinations(req,res,url){
     const native=url.pathname===NATIVE;
     if(!native&&url.pathname!==WEB)return false;

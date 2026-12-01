@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { privacyLine, SOLIO_PRIVACY, bizplanTodoItems, bizplanOneClick, bizplanHumanItems } from '../renderer/office-bizplan-model.mjs';
+import { solioBizplanScene, createSolioBizplanRoom, noticeText } from '../renderer/solio-bizplan-room.mjs';
+
+const CRITS = ['문제 인식', '현실성', '신뢰성', '시장성', '수익 구조', '팀 역량', '읽기 쉬움'];
+const MARKS = { '문제 인식': [3, 3], '현실성': [2, 2], '신뢰성': [1, 1], '시장성': [3, 3], '수익 구조': [2, 2], '팀 역량': [1, 2], '읽기 쉬움': [3, 3] };
+const judge = (id, k) => ({ id, name: id, provider: 'claude', status: 'ok', scores: CRITS.map(crit => ({ crit, score: MARKS[crit][k], strong: false, why: crit === '신뢰성' ? '매출에 근거가 없습니다.' : '근거가 보입니다.' })), line: '', reacts: [] });
+const paras = ['고객과 시장', '2025년 매출 10억 원을 달성했습니다.', '성장 전략', '앱으로 주문하면 다음 날 둡니다.', '팀', '대표가 직접 굽습니다.'].map((text, i) => ({ text, heading: i % 2 === 0 }));
+function view({ status = 'ok' } = {}) {
+  return {
+    read: { id: '20261202T034000Z-aaaa', at: Date.parse('2026-12-02T03:40:00Z'), status, plan: { name: '그래놀라_사업계획서.docx', kind: 'docx' },
+      paragraphs: paras, sections: [{ id: 1, title: '고객과 시장', head: 0, paras: [1] }, { id: 2, title: '성장 전략', head: 2, paras: [3] }, { id: 3, title: '팀', head: 4, paras: [5] }],
+      notes: [
+        { key: 'n0', kind: 'mismatch', para: 1, quote: '2025년 매출 10억 원을 달성했습니다.', fix: '2025년 매출은 3억 2천만 원입니다.', canReplace: true, evidence: '2025년 매출 · 320000000', why: '', choice: null },
+        { key: 'n1', kind: 'unsupported', para: 3, quote: '앱으로 주문하면 다음 날 둡니다.', fix: '', canReplace: true, why: '근거가 없습니다.', choice: null },
+        { key: 'n2', kind: 'unsupported', para: 5, quote: '대표가 직접 굽습니다.', fix: '대표가 굽습니다.', canReplace: false, why: '근거가 없습니다.', choice: null },
+        { key: 'n3', kind: 'unsupported', para: 5, quote: '대표가 직접', fix: '', canReplace: true, why: '', choice: { kind: 'keep' } },
+      ],
+      items: [{ item: '성장 전략', secs: [2], thin: true, why: '새 손님을 어디서 만날지가 빠졌습니다.', asks: [{ q: '어디서?', opts: [] }] }, { item: '문제 인식', secs: [1], thin: false, why: '', asks: [] }],
+      empty: [] },
+    scores: { at: 1, kind: 'read', status: 'ok', criteria: CRITS, rubric: [], sum: null, prev: null, judges: [judge('opus', 0), judge('sonnet', 1)] },
+    drafts: {}, saved: null,
+  };
+}
+
+test('정직한 문구: 무료 심사는 SYNK 서버를 거쳐 가고 저장하지 않는다고 말한다. 개발판 구독 길의 말은 그대로다', () => {
+  assert.equal(privacyLine(), SOLIO_PRIVACY);
+  assert.equal(privacyLine('solio'), '솔리오의 무료 심사로 읽습니다. 계획서와 고른 자료는 SYNK 서버를 거쳐 Claude를 만든 회사로 가고, 내 구독 사용량은 쓰지 않습니다. SYNK 서버는 계획서를 저장하지 않습니다.');
+  assert.match(privacyLine('claude'), /솔리오 서버로는 보내지 않습니다/);
+});
+
+test('bizplanTodoItems: 추천대로 바꾸지 않은 칸만 「한 번에 처리」 할 일 꼴로 낸다', () => {
+  const items = bizplanTodoItems({ ok: true, view: view() }, Date.parse('2026-12-02T05:00:00Z'));
+  assert.deepEqual(items.map(i => i.key), ['bizplan:20261202T034000Z-aaaa:n1', 'bizplan:20261202T034000Z-aaaa:n2', 'bizplan:20261202T034000Z-aaaa:i:성장 전략']);
+  for (const it of items) {
+    assert.equal(it.src, 'bizplan');
+    assert.equal(it.where, '사업계획서');
+    assert.equal(it.since, Date.parse('2026-12-02T03:40:00Z'));
+    assert.ok(it.say && it.then);
+    assert.equal(it.acts.length, 1);
+    assert.deepEqual(Object.keys(it.acts[0]).sort(), ['id', 'kind', 'label', 'run']);
+  }
+  assert.equal(items[0].say, '사업계획서의 「성장 전략」 문장은 근거를 직접 확인해 주세요.');
+  assert.equal(items[1].say, '사업계획서의 「팀」 문장은 Word에서 직접 고쳐야 합니다.');
+  assert.equal(items[2].say, '사업계획서의 「성장 전략」 항목이 빈약합니다.');
+  assert.deepEqual(items[0].acts[0].run, { bizplan: { open: 'n1' } });
+  // view만 줘도 같다. 읽지 못한 기록이면 할 일이 없다
+  assert.equal(bizplanTodoItems(view()).length, 3);
+  assert.deepEqual(bizplanTodoItems({ view: view({ status: 'failed' }) }), []);
+  assert.deepEqual(bizplanTodoItems(null), []);
+  // 같이 쓰기로 초안을 넣은 항목은 빠진다
+  const v = view(); v.drafts = { '성장 전략': { text: '…' } };
+  assert.equal(bizplanHumanItems(v).length, 2);
+});
+
+test('결과 한 장: 맨 위 한 문장, 표시 수, 받기 단추 아래 글, 고지', () => {
+  const r = bizplanOneClick(view(), { free: { limit: 3, used: 1, left: 2 } });
+  assert.deepEqual(r.head, ['✕가 나온 항목이 둘이고,', '가장 약한 항목은 신뢰성입니다.']);
+  assert.equal(r.sub, '매출에 근거가 없습니다.');
+  assert.deepEqual(r.tally, [['o', 6], ['t', 5], ['x', 3]]);
+  assert.equal(r.lab, '심사위원 둘이 일곱 항목에 단 표시 14개');
+  assert.equal(r.give.line, '고친 문장 1곳을 넣어 새 Word 파일을 원본 옆에 만듭니다. 원본은 그대로 둡니다.');
+  assert.equal(r.give.detail, '회사 자료와 다른 숫자 1곳은 자료대로 바꿉니다.');
+  assert.equal(r.todo.line, '직접 정할 것 셋은 솔리오 첫 화면의 「한 번에 처리」 줄에 올렸습니다.');
+  assert.equal(r.todo.names, '성장 전략 장의 문장, 팀 장의 문장, 성장 전략 항목. 사람이 정해야 해서 추천대로 바꾸지 않았습니다.');
+  assert.equal(r.fine, '연습 심사입니다. 실제 지원사업의 결과를 미리 알려 주지 않습니다. 솔리오의 무료 심사로 읽었고, 계획서는 SYNK 서버를 거쳐 Claude를 만든 회사로 갔습니다. 무료 심사 3번 가운데 1번을 썼습니다.');
+  assert.doesNotMatch(r.fine, /구독 사용량을 씁니다/);
+});
+
+test('장면: 동의 · 심사 중 · 한글 파일 · 무료 다 씀 · 결과 · 받은 뒤', () => {
+  const free = { limit: 3, used: 0, left: 3 };
+  const base = { ok: true, consent: null, free, busy: null, pending: null, notice: null, saved: null, view: { read: null, scores: null } };
+  const empty = solioBizplanScene(base);
+  assert.equal(empty.kind, 'empty');
+  assert.equal(empty.freeLine, '무료 심사 3번 남음');
+  assert.match(empty.drop.tell, /SYNK 서버를 거쳐 Claude를 만든 회사로 갑니다/);
+  const pending = { plan: { name: '그래놀라_사업계획서.docx', size: 86000, chars: 18420 }, data: [{ name: '2025_매출장부.xlsx', size: 22000 }], skipped: [] };
+  const c = solioBizplanScene({ ...base, pending }).consent;
+  assert.equal(c.title, '이 두 파일을 SYNK 서버를 거쳐 Claude를 만든 회사로 보냅니다.');
+  assert.deepEqual(c.path, ['이 PC', 'SYNK 서버', 'Claude를 만든 회사(Anthropic)']);
+  assert.equal(c.files[0].what, '본문 글 18,420자 전부');
+  assert.equal(c.files[1].what, '계획서 숫자와 겹치는 줄만');
+  assert.equal(c.promises.length, 4);
+  assert.equal(solioBizplanScene({ ...base, pending, consent: { at: 1 } }).consent, undefined, '동의했으면 다시 묻지 않는다');
+  const j = solioBizplanScene({ ...base, busy: { stage: 'reading', part: 2, total: 4, plan: pending.plan, data: pending.data } });
+  assert.equal(j.kind, 'judging');
+  assert.deepEqual(j.steps.map(s => s.state), ['done', 'now', 'wait', 'wait']);
+  const locked = solioBizplanScene({ ...base, notice: { code: 'PLAN_LOCKED', names: ['계획서.hwp'] } });
+  assert.equal(locked.kind, 'locked');
+  assert.equal(locked.head, '한글 파일은 아직 읽지 못합니다.');
+  assert.match(locked.sub, /보내지 않았고, 무료 심사도 그대로입니다/);
+  assert.equal(solioBizplanScene({ ...base, notice: { code: 'PLAN_LOCKED', names: ['소개.pdf'] } }).head, 'PDF는 아직 읽지 못합니다.');
+  const used = solioBizplanScene({ ...base, free: { limit: 3, used: 3, left: 0 }, notice: { code: 'FREE_USED_UP' }, view: view() });
+  assert.equal(used.kind, 'used-up');
+  assert.equal(used.main.act, 'past');
+  assert.equal(solioBizplanScene({ ...base, free: { limit: 3, used: 3, left: 0 }, notice: { code: 'FREE_USED_UP' }, view: view() }, { past: true }).kind, 'result');
+  const r = solioBizplanScene({ ...base, view: view() });
+  assert.equal(r.kind, 'result');
+  assert.equal(r.give.label, '추천대로 고친 새 파일 받기');
+  const saved = solioBizplanScene({ ...base, view: { ...view(), saved: { name: 'x_솔리오고침_.docx', at: 2 } }, saved: { name: 'x_솔리오고침_.docx', size: 87000, skipped: 0 } });
+  assert.equal(saved.kind, 'saved');
+  assert.deepEqual(saved.acts.map(a => a.act), ['open', 'reveal', 'rescore']);
+  assert.equal(noticeText({ code: 'FREE_TOO_LONG', names: ['긴.docx'], chars: 62000 }), '무료 심사는 계획서 5만 자까지 받습니다. 「긴.docx」는 62,000자라 보내지 않았고, 무료 심사도 그대로입니다.');
+});
+
+test('방: 동의하고 심사받기와 끌어 놓기는 본체 동작으로 간다', async () => {
+  const calls = [];
+  const api = { snapshot: async () => ({ ok: true, free: null, view: {}, pending: null }), act: async (...a) => { calls.push(a); return { ok: true }; }, dropFiles: async f => { calls.push(['drop', f]); return { ok: true }; } };
+  const room = createSolioBizplanRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open();
+  await room.act('consent');
+  await room.act('choose', 'n0|keep');
+  await room.drop(['file']);
+  await room.act('settings');
+  assert.deepEqual(calls, [['consent'], ['choose', { key: 'n0', kind: 'keep' }], ['drop', ['file']]]);
+  assert.equal(room.ui.settings, true);
+  room.close();
+});

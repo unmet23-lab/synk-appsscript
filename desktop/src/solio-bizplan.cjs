@@ -1,0 +1,234 @@
+'use strict';
+/*
+ * 솔리오 「사업계획서 원클릭」(시안 가 한 장, 결정 12-01 「첫 화면 가 · 사업계획서 원클릭 가 · 무료 심사 3번」).
+ * 개발판이 아니어도 돈다. 첫 심사는 솔리오 자체 키로 열고, 계획서는 이 PC → SYNK 서버 → Claude를 만든 회사(Anthropic)로 간다.
+ * - 놓기(파일 고르기 · 끌어 놓기) → 처음 한 번 동의 → 심사(서버) → 결과 한 장 → 추천대로 고친 새 파일 받기(AI를 다시 부르지 않음, 원본은 그대로)
+ * - 읽기 · 심사 · 저장은 기획부 사업계획서 본체(office-feature-bizplan.cjs)를 그대로 쓴다. 차례(tools.turn)만 회사 서버로 간다.
+ *   다른 회사 심사위원(Sol)은 이 길에서 앉지 않는다(차례를 부를 회사가 Claude 하나다).
+ * - 한글 · PDF처럼 읽지 못하는 파일은 보내지 않고 알린다. 무료 횟수도 쓰지 않는다. 계획서 5만 자를 넘으면 서버에 묻기 전에 멈춘다.
+ * - 저장: userData/Solio/Office/<계정>/features/bizplan/oneclick/ (list.json · reads · scores · state.json은 본체 꼴) + consent.json(동의한 때)
+ */
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {randomUUID}=require('node:crypto');
+const {createFeatureStore}=require('./office-features.cjs');
+const bizplan=require('./office-feature-bizplan.cjs');
+const {createBizplanServer}=require('./solio-bizplan-server.cjs');
+
+const DEPT=Object.freeze({id:'oneclick',folder:null,name:'사업계획서'});
+const PLAN_EXT=['.docx','.md','.txt'];
+const DATA_EXT=new Set(['.txt','.md','.csv','.docx','.xlsx']);
+const LOCKED_EXT=new Set(['.hwp','.hwpx','.pdf','.doc','.docm']);
+const MAX_FREE_CHARS=50000,MAX_DROP=20,FREE_TTL=60_000;
+const fail=code=>Object.assign(new Error(code),{code});
+// 서버 길의 실패 → 본체가 아는 차례 실패. 표 · 무료 · 키 문제는 그 심사 전체를 멈춘다(LIMIT)
+const TURN_CODE={CANCELLED:'CANCELLED',LOGIN:'LOGIN',TICKET:'LIMIT',FREE_USED_UP:'LIMIT',NOT_CONFIGURED:'LIMIT',DAILY_LIMIT:'LIMIT'};
+
+/* 놓은 파일을 가른다. 계획서는 .docx가 먼저, 없으면 .md, .txt. 나머지 읽는 파일은 회사 자료다 */
+function classify(paths){
+  const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&path.isAbsolute(p)))].slice(0,MAX_DROP);
+  const ext=p=>path.extname(p).toLowerCase();
+  let plan=null;
+  for(const e of PLAN_EXT){plan=list.find(p=>ext(p)===e)||null;if(plan)break;}
+  const data=list.filter(p=>p!==plan&&DATA_EXT.has(ext(p)));
+  const locked=list.filter(p=>LOCKED_EXT.has(ext(p)));
+  const other=list.filter(p=>p!==plan&&!DATA_EXT.has(ext(p))&&!LOCKED_EXT.has(ext(p)));
+  return {plan,data,locked,other};
+}
+const planChars=plan=>plan.paragraphs.reduce((n,p)=>n+String(p.text||'').slice(0,20000).length,0);
+
+function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=null,openPath=null,changed=()=>{},current=()=>null,io=fs,server=null,now=()=>Date.now()}={}){
+  const store=createFeatureStore(path.join(userData,'Solio'),io);
+  const api=server||createBizplanServer({getAccessToken,fetcher});
+  const live=new Map();   // 계정 → {busy, pending, notice, free:{at,value}, ac}
+  const slot=member=>{if(!live.has(member))live.set(member,{busy:null,pending:null,notice:null,free:null,freeLoading:null,ac:null});return live.get(member);};
+  const dirOf=member=>store.dir(member,'bizplan',DEPT.id);
+  const same=member=>()=>current()?.synk_user_id===member;
+  const ping=()=>{try{changed();}catch{}};
+
+  async function readConsent(member){
+    try{const v=await store.readJson(path.join(dirOf(member),'consent.json'));return v&&Number.isFinite(v.at)?{at:v.at}:null;}catch{return null;}
+  }
+  /* 무료 횟수는 서버가 센다. 1분 안에 읽은 값은 다시 묻지 않는다 */
+  function refreshFree(member,{force=false}={}){
+    const s=slot(member);
+    if(!force&&s.free&&now()-s.free.at<FREE_TTL)return s.freeLoading||Promise.resolve(s.free.value);
+    if(s.freeLoading)return s.freeLoading;
+    s.freeLoading=api.status().then(v=>{if(same(member)()){s.free={at:now(),value:v};ping();}return v;},e=>{s.free={at:now(),value:{error:e.code||'NETWORK'}};ping();return null;})
+      .finally(()=>{s.freeLoading=null;});
+    return s.freeLoading;
+  }
+  async function stats(p){try{const st=await io.stat(p);return st.isFile()?st.size:null;}catch{return null;}}
+  async function savedInfo(member){
+    try{
+      const st=await store.readJson(path.join(dirOf(member),'state.json'));
+      if(!st?.saved?.path)return null;
+      return {name:path.basename(st.saved.path),size:await stats(st.saved.path),at:st.saved.at||0,skipped:st.saved.skipped||0,readId:st.readId||null};
+    }catch{return null;}
+  }
+
+  async function snapshot(a){
+    const member=a?.synk_user_id;
+    if(!member)return {ok:false,code:'SIGN_IN_REQUIRED'};
+    const s=slot(member);
+    void refreshFree(member);
+    let view=null;
+    try{view=await bizplan.snapshot({store,member,dept:DEPT,io});}catch(e){return {ok:false,code:e.code||'STORAGE'};}
+    const free=s.free?.value&&!s.free.value.error?s.free.value:null;
+    return {ok:true,consent:await readConsent(member),free:free?.free||null,ready:free?free.ready:null,freeError:s.free?.value?.error||null,maxChars:MAX_FREE_CHARS,
+      busy:s.busy?{...s.busy}:null,pending:s.pending?{plan:s.pending.plan,data:s.pending.data}:null,notice:s.notice,saved:await savedInfo(member),view};
+  }
+
+  /* 놓은 파일을 목록에 올린다. 동의가 있으면 바로 심사하고, 없으면 동의를 기다린다 */
+  async function place(a,paths){
+    const member=a.synk_user_id,s=slot(member);
+    if(s.busy)return {ok:false,code:'BUSY'};
+    const c=classify(paths);
+    if(!c.plan){
+      s.pending=null;
+      s.notice=c.locked.length?{code:'PLAN_LOCKED',names:c.locked.map(p=>path.basename(p)).slice(0,4)}:{code:'PLAN_FORMAT'};
+      ping();return {ok:false,code:s.notice.code};
+    }
+    let plan;
+    try{plan=await bizplan.readPlan(io,c.plan);}catch(e){s.notice={code:e.code==='PLAN_FORMAT'||e.code==='PLAN_LOCKED'?e.code:'PLAN_READ',names:[path.basename(c.plan)]};ping();return {ok:false,code:s.notice.code};}
+    const chars=planChars(plan);
+    if(!plan.paragraphs.some(p=>String(p.text||'').trim())){s.notice={code:'PLAN_EMPTY',names:[path.basename(c.plan)]};ping();return {ok:false,code:'PLAN_EMPTY'};}
+    if(chars>MAX_FREE_CHARS){s.notice={code:'FREE_TOO_LONG',names:[path.basename(c.plan)],chars};ping();return {ok:false,code:'FREE_TOO_LONG'};}
+    const data=c.data.slice(0,bizplan.LIMIT.dataFiles);
+    const outline=plan.paragraphs.filter(x=>x.level!=null&&!x.toc&&String(x.text||'').trim()).slice(0,12).map(x=>x.text.trim().slice(0,80));
+    const list={plan:{path:c.plan,outline},data:data.map(p=>({path:p})),criteria:{mode:'default',text:''},settings:{others:false}};
+    await store.line(member,()=>store.writeJson(dirOf(member),'list.json',list,same(member)));
+    s.pending={plan:{name:path.basename(c.plan),size:await stats(c.plan),chars},data:await Promise.all(data.map(async p=>({name:path.basename(p),size:await stats(p)}))),
+      skipped:[...c.locked,...c.other].map(p=>path.basename(p)).slice(0,4)};
+    s.notice=null;
+    if(await readConsent(member))return start(a);
+    ping();
+    return {ok:true,ask:'consent'};
+  }
+
+  /* 심사 시작. 서버가 표를 열어야 돈다(무료가 남았는지, 5만 자 안인지 서버가 다시 본다) */
+  async function start(a){
+    const member=a.synk_user_id,s=slot(member);
+    if(s.busy)return {ok:false,code:'BUSY'};
+    const pending=s.pending;
+    if(!pending)return {ok:false,code:'PLAN_MISSING'};
+    s.busy={at:now(),stage:'open',part:0,total:0,title:'',plan:pending.plan,data:pending.data};s.notice=null;ping();
+    let opened;
+    try{opened=await api.start(pending.plan.chars);}
+    catch(e){s.busy=null;s.notice={code:e.code||'NETWORK'};if(e.code==='FREE_USED_UP')void refreshFree(member,{force:true});ping();return {ok:false,code:s.notice.code};}
+    if(!same(member)()){s.busy=null;void api.finish(opened.ticket,false).catch(()=>{});return {ok:false,code:'AUTH_CHANGED'};}
+    const ac=new AbortController();s.ac=ac;s.pending=null;
+    if(opened.free)s.free={at:now(),value:{free:opened.free,ready:true,maxChars:MAX_FREE_CHARS}};
+    s.busy={...s.busy,stage:'reading'};ping();
+    const spec={id:randomUUID(),member,departmentId:DEPT.id,provider:'claude',kind:'read',feature:'bizplan'};
+    const turn=async(prompt,schema,options={})=>{
+      if(options.provider&&options.provider!=='claude')throw fail('OFF');
+      if(typeof options.allow==='function'&&!options.allow())throw fail('OFF');
+      try{
+        const r=await api.turn(opened.ticket,prompt,schema,{signal:ac.signal});
+        try{options.onInit?.({model:r.model});}catch{}
+        return r.value;
+      }catch(e){throw fail(ac.signal.aborted?'CANCELLED':TURN_CODE[e.code]||'PROVIDER');}
+    };
+    const hooks={signal:ac.signal,checkpoint:async()=>!ac.signal.aborted&&same(member)(),changed:ping,
+      progress:p=>{if(s.ac===ac&&s.busy){s.busy={...s.busy,part:p.part,total:p.total,title:String(p.title||'')};ping();}}};
+    const tools={store,io,turn,asked:['claude'],providers:['claude'],gpuMemMb:async()=>null};
+    void (async()=>{
+      let ok=false,code=null;
+      try{
+        await bizplan.run(spec,hooks,tools);
+        const v=await bizplan.snapshot({store,member,dept:DEPT,io});
+        ok=!!v.read&&['ok','partial'].includes(v.read.status)&&(v.scores?.judges||[]).some(j=>j.status==='ok');
+        if(!ok)code=v.read?.status==='failed'?(v.read.reason||'READ_FAILED'):'JUDGES_FAILED';
+      }catch(e){code=ac.signal.aborted?'CANCELLED':e.code||'READ_FAILED';}
+      // 심사가 실패하거나 멈추면 서버가 횟수를 세지 않는다
+      try{const r=await api.finish(opened.ticket,ok);if(r.free)s.free={at:now(),value:{free:r.free,ready:true,maxChars:MAX_FREE_CHARS}};}catch{void refreshFree(member,{force:true});}
+      if(s.ac===ac){s.ac=null;s.busy=null;s.notice=ok?null:{code};}
+      ping();
+    })();
+    return {ok:true};
+  }
+
+  /* 추천대로 고친 새 파일 받기: 고친 문장이 있는 메모 가운데 손님이 아직 고르지 않은 것을 모두 「고친 문장으로」 두고 새 파일로 저장한다.
+     AI를 부르지 않는다. 원본은 그대로이고 새 파일은 원본 옆(쓸 수 없으면 실패)에 새 이름으로 선다 */
+  async function save(a){
+    const member=a.synk_user_id;
+    const f={state:path.join(dirOf(member),'state.json')};
+    const ctx={store,member,dept:DEPT,io,current:same(member),reveal};
+    const done=await store.line(member,async()=>{
+      const reads=path.join(dirOf(member),'reads');
+      let names=[];try{names=(await io.readdir(reads)).filter(n=>/^\d{8}T\d{6}Z-[0-9a-f-]{36}\.json$/.test(n)).sort();}catch{}
+      let read=null;
+      for(let i=names.length-1;i>=0&&!read;i--){try{const r=await store.readJson(path.join(reads,names[i]));if(r&&r.id===names[i].slice(0,-5))read=r;}catch{}}
+      if(!read||!['ok','partial'].includes(read.status))return {ok:false,code:'NOT_FOUND'};
+      let state={};try{state=await store.readJson(f.state)||{};}catch{state={};}
+      if(state.readId!==read.id)state={readId:read.id,choices:{},drafts:{},saved:null};
+      state.choices??={};
+      read.notes.forEach((n,i)=>{const key='n'+i;if(n.fix&&n.canReplace&&!state.choices[key])state.choices[key]={kind:'fix'};});
+      state.saved=null;
+      await store.writeJson(dirOf(member),'state.json',state,same(member));
+      return {ok:true};
+    });
+    if(!done.ok)return done;
+    const r=await bizplan.act({...ctx,action:'save',args:{}});
+    ping();
+    return r;
+  }
+
+  async function act(a,action,args={}){
+    const member=a?.synk_user_id;
+    if(!member)return {ok:false,code:'SIGN_IN_REQUIRED'};
+    const s=slot(member),ctx={store,member,dept:DEPT,io,current:same(member),reveal};
+    try{
+      switch(action){
+        case 'pick':{
+          if(typeof pick!=='function')return {ok:false,code:'NOT_AVAILABLE'};
+          const picked=await pick({multi:true,filters:[{name:'사업계획서와 회사 자료',extensions:['docx','md','txt','csv','xlsx','hwp','hwpx','pdf','doc']}]});
+          if(!Array.isArray(picked)||!picked.length)return {ok:false,code:'CANCELLED'};
+          if(!same(member)())return {ok:false,code:'AUTH_CHANGED'};
+          return place(a,picked);
+        }
+        case 'drop':return place(a,Array.isArray(args?.paths)?args.paths:[]);
+        case 'consent':{
+          if(!s.pending)return {ok:false,code:'PLAN_MISSING'};
+          await store.line(member,()=>store.writeJson(dirOf(member),'consent.json',{at:now()},same(member)));
+          return start(a);
+        }
+        case 'cancel':s.pending=null;s.notice=null;ping();return {ok:true};
+        case 'dismiss':s.notice=null;ping();return {ok:true};
+        case 'stop':{if(!s.ac)return {ok:false,code:'NOT_FOUND'};s.ac.abort();ping();return {ok:true};}
+        case 'revoke':
+          await store.line(member,()=>io.rm(path.join(dirOf(member),'consent.json'),{force:true}));
+          ping();return {ok:true};
+        case 'save':return save(a);
+        case 'choose':{
+          if(!['keep','undo','fix'].includes(args?.kind)||typeof args?.key!=='string')return {ok:false,code:'VALUE'};
+          const r=await bizplan.act({...ctx,action:'choose',args:{key:args.key,kind:args.kind}});ping();return r;
+        }
+        case 'reveal':return bizplan.act({...ctx,action:'reveal',args:{}});
+        case 'open':{
+          const st=await store.readJson(path.join(dirOf(member),'state.json')).catch(()=>null);
+          if(!st?.saved?.path)return {ok:false,code:'NOT_FOUND'};
+          if(typeof openPath!=='function')return {ok:false,code:'NOT_AVAILABLE'};
+          const err=await openPath(st.saved.path);
+          return err?{ok:false,code:'OPEN'}:{ok:true};
+        }
+        case 'rescore':{
+          // 고친 판으로 다시 심사받기: 받은 새 파일을 같은 길로 한 번 더 보낸다(무료 1번을 쓴다)
+          const st=await store.readJson(path.join(dirOf(member),'state.json')).catch(()=>null);
+          if(!st?.saved?.path)return {ok:false,code:'NOT_FOUND'};
+          const list=await store.readJson(path.join(dirOf(member),'list.json')).catch(()=>null);
+          return place(a,[st.saved.path,...(Array.isArray(list?.data)?list.data.map(d=>d.path):[])]);
+        }
+        case 'refresh':await refreshFree(member,{force:true});return {ok:true};
+        default:return {ok:false,code:'VALUE'};
+      }
+    }catch(e){return {ok:false,code:e.code||'STORAGE'};}
+  }
+  /* 로그인이 바뀌면 그 계정의 심사를 멈춘다 */
+  function accountChanged(login){
+    for(const [member,s] of live)if(login?.synk_user_id!==member){s.ac?.abort();s.pending=null;}
+  }
+  return {snapshot,act,accountChanged,classify,dispose:()=>{for(const s of live.values())s.ac?.abort();}};
+}
+module.exports={createSolioBizplan,classify,DEPT,MAX_FREE_CHARS};

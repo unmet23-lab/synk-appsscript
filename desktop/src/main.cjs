@@ -60,6 +60,7 @@ const {createEstimateWindow}=require('./estimate-window.cjs');
 const {createLocalServerGate}=require('./local-server-owner.cjs');
 const {createOffice,loadOfficeModel}=require('./office.cjs');
 const {enabled:officeTasksEnabled,createTaskRuntime}=require('./office-task-runtime.cjs');
+const {createSolioBizplan}=require('./solio-bizplan.cjs');
 const {quoteMailto}=require('./quote-mailto.cjs');
 const {createChatGPTConnection}=require('./chatgpt-connection.cjs');
 app.enableSandbox();
@@ -125,7 +126,7 @@ const suiteBindingKey=authConfig?suiteKey(authConfig,runtime.mode):null;
 // Workspace 로그인의 Suite 따라가기를 500ms 틈 없이 지금 플랫폼 기록에 묶는다. 묶지 않으면 계정을 바꾼 직후 새 계정의 뷰가 앞 계정의 로그인 상태와 계정 정보를 받는다(4단계 설계 검토 R2).
 // 따라가기를 아직 만들지 않았거나 닫은 뒤에 불려도 다음 따라가기가 다시 본다
 function followWorkspaceNow(){try{void workspaceFollower?.refresh();}catch{}}
-function publishAuthState(state){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));solioBackupSweep();pcProfileWarm();scheduleHiddenAuthRetry(state);void syncTrayApps();if(window&&!window.isDestroyed()&&trustedEntry(window.webContents.getURL(),entry,runtime.clientId))window.webContents.send('synk:auth-changed',state);}
+function publishAuthState(state){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));solioBizplanService?.accountChanged(officeLoginOf(state));solioBackupSweep();pcProfileWarm();scheduleHiddenAuthRetry(state);void syncTrayApps();if(window&&!window.isDestroyed()&&trustedEntry(window.webContents.getURL(),entry,runtime.clientId))window.webContents.send('synk:auth-changed',state);}
 // 설치 생명주기는 창 밖에서 만든다. 숨은 시작의 트레이 메뉴도 설치 여부를 본다(PC 0.5.0 설계 1.5)
 function ensureInstallations(){
   if(installations)return installations;
@@ -380,6 +381,20 @@ async function officePickFiles({multi=false,filters=[]}={}){
   return result&&!result.canceled&&Array.isArray(result.filePaths)?result.filePaths.filter(p=>typeof p==='string'&&path.isAbsolute(p)):[];
 }
 function officeReveal(file){if(typeof file!=='string'||!path.isAbsolute(file))return {ok:false,code:'VALUE'};shell.showItemInFolder(file);return {ok:true};}
+// 솔리오 「사업계획서 원클릭」(결정 12-01): 개발판이 아니어도 돈다. 첫 심사는 솔리오 자체 키로 회사 서버(workspace.synk.im)를 거친다(solio-bizplan.cjs).
+// 플랫폼 창에서 로그인한 계정만 묻는다. 파일은 본체가 고르기 창으로 받거나, 끌어 놓은 파일의 경로를 preload가 그 파일에서 읽어 건넨다
+let solioBizplanService=null;
+function solioBizplan(){if(!solioBizplanService)solioBizplanService=createSolioBizplan({userData:app.getPath('userData'),getAccessToken:()=>auth.getAccessToken(),
+  fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,pick:officePickFiles,reveal:officeReveal,openPath:p=>shell.openPath(p),
+  changed:()=>sendDesktop('synk:solio-bizplan-changed'),current:()=>officeLoginOf(accountStatus())});return solioBizplanService;}
+function solioBizplanCall(work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};return work(solioBizplan(),{...status.account,sessionGeneration:status.sessionGeneration});}
+const SOLIO_BIZPLAN_ACTIONS=new Set(['pick','drop','consent','cancel','dismiss','stop','revoke','save','choose','reveal','open','rescore','refresh']);
+function solioBizplanArgs(action,args){
+  if(!SOLIO_BIZPLAN_ACTIONS.has(action))return null;
+  if(action==='drop'){const paths=Array.isArray(args?.paths)?args.paths.filter(p=>typeof p==='string'&&p.length<=1024&&path.isAbsolute(p)).slice(0,20):[];return {paths};}
+  if(action==='choose')return typeof args?.key==='string'&&/^n\d{1,3}$/.test(args.key)&&['keep','undo','fix'].includes(args?.kind)?{key:args.key,kind:args.kind}:null;
+  return {};
+}
 const officeSameLogin=account=>{const now=officeLoginOf(accountStatus());return !!now&&now.synk_user_id===account?.synk_user_id&&now.sessionGeneration===account?.sessionGeneration;};
 // 견적 답장 「메일에 넣어 열기」(솔리오 첫 화면 12-02): 화면은 맡긴 일 번호만 보낸다. 받는 사람 · 제목 · 초안은 본체가 그 계정의 기록에서 읽어 mailto를 짓고(quote-mailto.cjs)
 // 손님의 메일 프로그램을 연다. 보내기는 손님이 그 프로그램에서 누른다. 본문이 길어 뺐으면 body:false로 답하고 화면이 초안을 복사해 둔다
@@ -457,7 +472,7 @@ app.on('before-quit',()=>aiSubscriptions?.dispose());
 app.on('before-quit',()=>{chatgptConnection?.close();chatgptConnection=undefined;});
 app.on('before-quit',()=>estimateWindow?.close());
 app.on('before-quit',()=>officeService?.close());
-app.on('before-quit',()=>officeEmployeeTasks?.close());
+app.on('before-quit',()=>{officeEmployeeTasks?.close();solioBizplanService?.dispose();});
 // 앱이 끝날 때 호스트에 bye만 보낸다. 죽이지 않는다. 하던 되살리기 · 옮겨 오기는 호스트가 마친다(SOLIO_ONE_CLIENT.md 2.1 「끝」)
 app.on('before-quit',()=>{try{solioDoorService?.dispose();}catch{}});
 app.on('browser-window-focus',(_event,focused)=>{if(officeTaskSource&&focused===window)sendDesktop('synk:office-changed');});
@@ -1115,6 +1130,9 @@ function createWindow(){
     'synk:solio-backup-update':()=>solioBackupCall((service,account)=>service.updateEngine(account)),
     'synk:solio-backup-window':()=>solioBackupWindow(),
     // 「이 PC에 이렇게 맞췄습니다」(PC 진단 설계 5.2): 넘기는 값은 없다. 저장 위치 열기는 Windows 설정의 정해진 화면 하나만 연다
+    // 솔리오 「사업계획서 원클릭」(12-01): 동작은 정해진 낱말과 그 꼴의 인자만 건너간다(solioBizplanArgs)
+    'synk:solio-bizplan-snapshot':()=>solioBizplanCall((service,account)=>service.snapshot(account)),
+    'synk:solio-bizplan-action':(action,args)=>{const value=typeof action==='string'?solioBizplanArgs(action,args):null;return value?solioBizplanCall((service,account)=>service.act(account,action,value)):{ok:false,code:'VALUE'};},
     'synk:pc-profile':()=>pcProfileCall(service=>pcProfileRead(service)),
     'synk:pc-profile-again':()=>pcProfileCall(service=>pcProfileRead(service,{full:true})),
     'synk:pc-profile-seen':()=>pcProfileCall(service=>service.seen()),

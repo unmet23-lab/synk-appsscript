@@ -1,0 +1,189 @@
+/* 솔리오 「사업계획서 원클릭」 가 한 장의 화면(시안 docs/디자인/솔리오_사업계획서_원클릭_20261201 가, 결정 12-01).
+   검정 방, 흰 알약 결정 단추는 그 순간 할 일 하나, 흰 종이는 두지 않는다. 계획서 문장만 명조, 세는 값은 고른 폭 숫자.
+   mountSolioBizplan(host, { api, onBack }): host 안에 방을 세운다. 열기 open(), 닫기 close(), 첫 화면 카드에서 온 줄 focus(key).
+   들어가는 자리(「SOLIO ⌄」 방 목록)는 첫 화면 갈래가 둔다. 모양은 solio-bizplan.css */
+import { createSolioBizplanRoom } from './solio-bizplan-room.mjs';
+
+const SVG = 'http://www.w3.org/2000/svg';
+function h(doc, tag, attrs = {}, ...kids) {
+  const el = doc.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v; else if (k === 'text') el.textContent = v; else if (k.startsWith('data-') || k.startsWith('aria-') || ['role', 'type', 'tabindex', 'title', 'id', 'hidden', 'disabled', 'colspan', 'scope'].includes(k)) el.setAttribute(k, v === true ? '' : String(v));
+    else el[k] = v;
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : doc.createTextNode(String(kid)));
+  return el;
+}
+function svg(doc, kind, size = 26) {
+  const s = doc.createElementNS(SVG, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size); s.setAttribute('height', size); s.setAttribute('aria-hidden', 'true');
+  s.setAttribute('class', 'sbz-ic sbz-ic-' + kind);
+  const add = (tag, a) => { const e = doc.createElementNS(SVG, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); s.append(e); };
+  if (kind === 'o') add('circle', { cx: 12, cy: 12, r: 9 });
+  else if (kind === 't') add('path', { d: 'M12 3.5 21 19.5H3z' });
+  else if (kind === 'x') { add('path', { d: 'M4.5 4.5l15 15' }); add('path', { d: 'M19.5 4.5l-15 15' }); }
+  else if (kind === 'v') add('path', { d: 'M4 12.5l5 5L20 6' });
+  else if (kind === 'file') { add('path', { d: 'M6 2.8h8l4.2 4.2V21.2H6z' }); add('path', { d: 'M13.8 2.8V7.2h4.4' }); add('path', { d: 'M8.8 12.2h6.4M8.8 15.2h6.4M8.8 18.2h4' }); }
+  return s;
+}
+const orb = (doc, small = false) => h(doc, 'span', { class: 'sbz-orb' + (small ? ' sm' : ''), 'aria-hidden': 'true' }, h(doc, 'i'), h(doc, 'i'));
+const btn = (doc, b, cls = 'sbz-ghost', extra = {}) => b ? h(doc, 'button', { type: 'button', class: cls, 'data-act': b.act, 'data-arg': b.arg ?? null, ...extra }, b.label) : null;
+const link = (doc, label, act, arg = null) => h(doc, 'button', { type: 'button', class: 'sbz-link', 'data-act': act, 'data-arg': arg }, label, h(doc, 'span', { class: 'sbz-chev', 'aria-hidden': 'true' }, '›'));
+
+function crumbOf(doc, sc, onBack) {
+  return h(doc, 'div', { class: 'sbz-crumb' },
+    onBack ? h(doc, 'button', { type: 'button', class: 'sbz-back', 'data-act': 'leave' }, h(doc, 'span', { 'aria-hidden': 'true' }, '‹'), '솔리오') : null,
+    sc.crumb?.name ? h(doc, 'span', { class: 'sbz-crumb-name' }, sc.crumb.name) : null,
+    // 시각만 고른 폭 숫자다. DM Mono에는 한글이 없어 「심사 중」은 SUIT로 둔다
+    sc.crumb?.when ? h(doc, 'span', { class: (/\d/.test(sc.crumb.when) ? 'sbz-mono ' : '') + 'sbz-crumb-when' }, sc.crumb.when) : null);
+}
+const headOf = (doc, sc) => [h(doc, 'h1', { class: 'sbz-h', tabindex: '-1' }, ...(Array.isArray(sc.head) ? sc.head.flatMap((l, i) => (i ? [h(doc, 'br'), l] : [l])) : [sc.head])),
+  sc.sub ? h(doc, 'p', { class: 'sbz-sub' }, sc.sub) : null];
+const noticeOf = (doc, text) => (text ? h(doc, 'p', { class: 'sbz-notice', role: 'status' }, text) : null);
+
+function emptyBody(doc, sc) {
+  const d = sc.drop;
+  return [
+    h(doc, 'div', { class: 'sbz-drop', 'data-drop': '' },
+      h(doc, 'div', { class: 'sbz-drop-top' }, svg(doc, 'file', 44),
+        h(doc, 'div', {}, h(doc, 'p', { class: 'sbz-drop-t' }, d.title), h(doc, 'p', { class: 'sbz-drop-h' }, d.hint))),
+      h(doc, 'div', { class: 'sbz-row' }, btn(doc, d.main, 'sbz-pill'), sc.freeLine ? h(doc, 'span', { class: 'sbz-free' }, sc.freeLine) : null),
+      h(doc, 'dl', { class: 'sbz-reads' }, ...d.reads.flatMap(([k, v]) => [h(doc, 'dt', {}, k), h(doc, 'dd', {}, v)])),
+      h(doc, 'p', { class: 'sbz-tell' }, orb(doc, true), d.tell)),
+    noticeOf(doc, sc.notice),
+  ];
+}
+function judgingBody(doc, sc) {
+  return [
+    h(doc, 'div', { class: 'sbz-chips' }, ...sc.files.map(f => h(doc, 'div', { class: 'sbz-chip' }, svg(doc, 'file', 20), h(doc, 'div', {}, h(doc, 'b', {}, f.name), h(doc, 'small', {}, f.meta))))),
+    h(doc, 'ol', { class: 'sbz-steps' }, ...sc.steps.map(s => h(doc, 'li', { class: 'sbz-step ' + s.state }, s.state === 'now' ? orb(doc, true) : h(doc, 'span', { class: 'sbz-dot', 'aria-hidden': 'true' }),
+      h(doc, 'span', { class: 'sbz-step-t' }, s.text), s.more ? h(doc, 'span', { class: 'sbz-mono sbz-step-m' }, s.more) : null))),
+    h(doc, 'div', { class: 'sbz-bar', 'aria-hidden': 'true' }, ...sc.bar.map(b => h(doc, 'i', { class: b }))),
+    h(doc, 'div', { class: 'sbz-row' }, btn(doc, { label: sc.stop.label, act: 'stop' }), h(doc, 'span', { class: 'sbz-free' }, sc.stop.note)),
+  ];
+}
+function resultBody(doc, sc) {
+  const out = [];
+  if (sc.tally.length) out.push(h(doc, 'div', { class: 'sbz-tally', 'data-rise': sc.id || '' }, ...sc.tally.map(t => h(doc, 'span', { class: 'sbz-mark m-' + t.mark, 'aria-label': `${t.t} ${t.n}개` }, svg(doc, t.mark, 28), h(doc, 'b', { class: 'sbz-num' }, String(t.n)))),
+    h(doc, 'span', { class: 'sbz-lab' }, sc.lab)));
+  if (sc.partial) out.push(noticeOf(doc, sc.partial));
+  const g = sc.give;
+  out.push(h(doc, 'section', { class: 'sbz-card' }, g.none ? h(doc, 'p', { class: 'sbz-line' }, g.none) : [
+    btn(doc, { label: g.label, act: g.act }, 'sbz-pill sbz-pill-big'),
+    h(doc, 'p', { class: 'sbz-line' }, g.line), g.detail ? h(doc, 'p', { class: 'sbz-detail' }, g.detail) : null,
+    link(doc, g.preview.label, 'preview'),
+    g.preview.open ? h(doc, 'ul', { class: 'sbz-diffs' }, ...g.preview.rows.map(r => h(doc, 'li', { class: r.kept ? 'kept' : '' },
+      h(doc, 'p', { class: 'sbz-where' }, r.where, r.kept ? ' · 그대로 둠' : ''), h(doc, 'p', { class: 'sbz-from' }, r.from), r.kept ? null : h(doc, 'p', { class: 'sbz-to' }, r.to),
+      btn(doc, r.act, 'sbz-mini')))) : null,
+  ]));
+  if (sc.todo) out.push(h(doc, 'section', { class: 'sbz-card sbz-todo' }, orb(doc, true), h(doc, 'div', {},
+    h(doc, 'p', { class: 'sbz-line' }, sc.todo.line), h(doc, 'p', { class: 'sbz-detail' }, sc.todo.names), link(doc, sc.todo.label, 'human'),
+    sc.todo.open ? h(doc, 'ul', { class: 'sbz-human' }, ...sc.todo.items.map(i => h(doc, 'li', { class: i.on ? 'on' : '', 'data-key': i.key }, h(doc, 'p', { class: 'sbz-line' }, i.say), h(doc, 'p', { class: 'sbz-detail' }, i.then)))) : null)));
+  out.push(h(doc, 'div', { class: 'sbz-boardbar' }, link(doc, sc.board.label, 'board')));
+  if (sc.board.open) out.push(h(doc, 'table', { class: 'sbz-board' },
+    h(doc, 'thead', {}, h(doc, 'tr', {}, h(doc, 'th', { scope: 'col' }, '항목'), ...sc.board.cols.map(c => h(doc, 'th', { scope: 'col' }, c)))),
+    h(doc, 'tbody', {}, ...sc.board.rows.flatMap(r => [h(doc, 'tr', { class: r.weak ? 'weak' : '' }, h(doc, 'th', { scope: 'row' }, r.crit, r.weak ? h(doc, 'small', {}, '가장 약함') : null),
+      ...r.cells.map(m => h(doc, 'td', {}, m ? svg(doc, m, 18) : '–'))), r.why ? h(doc, 'tr', { class: 'why' }, h(doc, 'td', { colspan: String(1 + sc.board.cols.length) }, r.why)) : null]))));
+  out.push(noticeOf(doc, sc.notice));
+  out.push(h(doc, 'p', { class: 'sbz-fine' }, sc.fine));
+  out.push(h(doc, 'div', { class: 'sbz-again' }, link(doc, sc.again.label, sc.again.act)));
+  return out;
+}
+function savedBody(doc, sc) {
+  return [
+    h(doc, 'section', { class: 'sbz-card' },
+      h(doc, 'div', { class: 'sbz-chip' }, svg(doc, 'file', 20), h(doc, 'div', {}, h(doc, 'b', {}, sc.file.name), h(doc, 'small', {}, sc.file.meta))),
+      h(doc, 'div', { class: 'sbz-row sbz-acts' }, ...sc.acts.map(a => btn(doc, a, a.main ? 'sbz-pill' : 'sbz-ghost'))),
+      h(doc, 'p', { class: 'sbz-detail' }, sc.note),
+      sc.diffs.length ? h(doc, 'ul', { class: 'sbz-diffs' }, ...sc.diffs.map(r => h(doc, 'li', {}, h(doc, 'p', { class: 'sbz-where' }, r.where), h(doc, 'p', { class: 'sbz-from' }, r.from), h(doc, 'p', { class: 'sbz-to' }, r.to)))) : null),
+    noticeOf(doc, sc.notice),
+    h(doc, 'div', { class: 'sbz-again' }, link(doc, sc.back.label, sc.back.act)),
+  ];
+}
+function simpleBody(doc, sc) {
+  return [sc.how ? h(doc, 'p', { class: 'sbz-sub' }, sc.how) : null,
+    h(doc, 'div', { class: 'sbz-row' }, btn(doc, sc.main, 'sbz-pill')),
+    sc.fine ? h(doc, 'p', { class: 'sbz-fine' }, sc.fine) : null];
+}
+function consentOf(doc, c) {
+  return h(doc, 'div', { class: 'sbz-veil' }, h(doc, 'div', { class: 'sbz-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sbz-consent-t' },
+    h(doc, 'h2', { id: 'sbz-consent-t', class: 'sbz-dh' }, c.title),
+    h(doc, 'p', { class: 'sbz-path' }, ...c.path.flatMap((p, i) => (i ? [h(doc, 'span', { class: 'sbz-arrow', 'aria-hidden': 'true' }, '›'), p] : [p]))),
+    h(doc, 'div', { class: 'sbz-sends' }, ...c.files.map(f => h(doc, 'div', { class: 'sbz-send' }, h(doc, 'span', { class: 'sbz-role' }, f.role), h(doc, 'div', {}, h(doc, 'b', {}, f.name), h(doc, 'small', {}, f.what))))),
+    c.skipped ? h(doc, 'p', { class: 'sbz-detail' }, c.skipped) : null,
+    h(doc, 'ul', { class: 'sbz-promises' }, ...c.promises.map(p => h(doc, 'li', {}, p))),
+    h(doc, 'div', { class: 'sbz-dfoot' }, h(doc, 'p', {}, c.foot), h(doc, 'div', { class: 'sbz-row' }, btn(doc, c.cancel, 'sbz-ghost'), btn(doc, c.ok, 'sbz-pill', { 'data-first': '' })))));
+}
+function settingsOf(doc, s) {
+  return h(doc, 'aside', { class: 'sbz-drawer', role: 'dialog', 'aria-label': s.title },
+    h(doc, 'div', { class: 'sbz-drawer-top' }, h(doc, 'h2', { class: 'sbz-dh' }, s.title), btn(doc, s.close, 'sbz-ghost', { 'data-first': '' })),
+    h(doc, 'p', { class: 'sbz-detail' }, s.sub),
+    ...s.rows.map(r => h(doc, 'section', { class: 'sbz-set' }, h(doc, 'p', { class: 'sbz-set-n' }, h(doc, 'b', {}, r.name), r.rec ? h(doc, 'small', {}, r.rec) : null),
+      h(doc, 'p', { class: 'sbz-detail' }, r.say),
+      r.pick ? h(doc, 'div', { class: 'sbz-jelly', role: 'radiogroup', 'aria-label': r.name }, ...r.pick.map(p => h(doc, 'span', { class: 'sbz-jel' + (p.on ? ' on' : '') + (p.locked ? ' locked' : ''), role: 'radio', 'aria-checked': p.on ? 'true' : 'false', 'aria-disabled': p.locked ? 'true' : null }, p.label))) : null,
+      r.act ? btn(doc, r.act, 'sbz-ghost') : null)));
+}
+
+export function renderSolioBizplan(doc, sc, { onBack = null } = {}) {
+  const top = h(doc, 'header', { class: 'sbz-top' }, h(doc, 'span', { class: 'sbz-brand' }, orb(doc), h(doc, 'span', { class: 'sbz-brand-t' }, '사업계획서')),
+    sc.kind === 'closed' || sc.kind === 'loading' ? null : link(doc, '설정', 'settings'));
+  const col = h(doc, 'main', { class: 'sbz-col', 'data-kind': sc.kind });
+  if (sc.kind === 'loading') col.append(h(doc, 'p', { class: 'sbz-sub' }, '불러오는 중입니다.'));
+  else if (sc.kind === 'closed') col.append(...headOf(doc, { head: sc.head, sub: sc.say }));
+  else {
+    col.append(crumbOf(doc, sc, onBack), ...headOf(doc, sc).filter(Boolean));
+    const body = sc.kind === 'judging' ? judgingBody(doc, sc) : sc.kind === 'result' ? resultBody(doc, sc) : sc.kind === 'saved' ? savedBody(doc, sc) : sc.kind === 'empty' ? emptyBody(doc, sc) : simpleBody(doc, sc);
+    col.append(...body.filter(Boolean));
+  }
+  const live = h(doc, 'p', { class: 'sbz-sr', 'aria-live': 'polite' }, sc.live || '');
+  const layers = [sc.consent ? consentOf(doc, sc.consent) : null, sc.settings ? settingsOf(doc, sc.settings) : null].filter(Boolean);
+  return [top, col, live, ...layers];
+}
+
+export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.solioBizplan || null, onBack = null, doc = globalThis.document } = {}) {
+  host.classList.add('sbz');
+  let risen = new Set(), dragDepth = 0, lastKind = '', lastLayer = '';
+  const room = createSolioBizplanRoom({ api, changed: () => paint() });
+  function paint() {
+    const sc = room.scene();
+    const keep = host.querySelector('.sbz-col')?.scrollTop;
+    host.replaceChildren(...renderSolioBizplan(doc, sc, { onBack }));
+    host.dataset.busy = sc.acting ? 'true' : 'false';
+    // 결과는 한 번 올라온다(12초 무대 대신). 움직임을 줄인 설정이면 그대로 둔다
+    const t = host.querySelector('.sbz-tally[data-rise]');
+    if (t && t.dataset.rise && !risen.has(t.dataset.rise)) { risen.add(t.dataset.rise); t.classList.add('rise'); }
+    const layer = sc.consent ? 'consent' : sc.settings ? 'settings' : '';
+    if (layer && layer !== lastLayer) host.querySelector('[data-first]')?.focus?.();
+    else if (sc.kind !== lastKind && lastKind) host.querySelector('.sbz-h')?.focus?.({ preventScroll: true });
+    if (keep && sc.kind === lastKind) { const c = host.querySelector('.sbz-col'); if (c) c.scrollTop = keep; }
+    lastKind = sc.kind; lastLayer = layer;
+  }
+  const onClick = e => {
+    const b = e.target?.closest?.('[data-act]');
+    if (!b || !host.contains(b) || b.disabled) return;
+    const act = b.dataset.act;
+    if (act === 'leave') { onBack?.(); return; }
+    void room.act(act, b.dataset.arg);
+  };
+  const onKey = e => {
+    if (e.key !== 'Escape') return;
+    const sc = room.scene();
+    if (sc.settings) void room.act('settings-close'); else if (sc.consent) void room.act('cancel');
+  };
+  const isFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
+  const onDragEnter = e => { if (!isFiles(e)) return; e.preventDefault(); dragDepth++; host.classList.add('dragging'); };
+  const onDragOver = e => { if (!isFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; };
+  const onDragLeave = e => { if (!isFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) host.classList.remove('dragging'); };
+  const onDrop = e => { if (!isFiles(e)) return; e.preventDefault(); dragDepth = 0; host.classList.remove('dragging'); void room.drop(e.dataTransfer.files); };
+  host.addEventListener('click', onClick); host.addEventListener('keydown', onKey);
+  host.addEventListener('dragenter', onDragEnter); host.addEventListener('dragover', onDragOver); host.addEventListener('dragleave', onDragLeave); host.addEventListener('drop', onDrop);
+  paint();
+  return {
+    room,
+    open() { room.open(); paint(); },
+    close() { room.close(); },
+    focus(key) { room.focus(key); },
+    dispose() { room.close(); host.removeEventListener('click', onClick); host.removeEventListener('keydown', onKey); host.removeEventListener('dragenter', onDragEnter); host.removeEventListener('dragover', onDragOver); host.removeEventListener('dragleave', onDragLeave); host.removeEventListener('drop', onDrop); host.replaceChildren(); host.classList.remove('sbz'); },
+  };
+}

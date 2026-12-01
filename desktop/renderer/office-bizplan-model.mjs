@@ -69,9 +69,14 @@ export function reasonText(reason, { provider = 'claude', failedChunks = 0, tota
   }
 }
 
-export function privacyLine(provider, others = false) {
+/* 솔리오의 무료 심사(원클릭, 결정 12-01)가 쓰는 정직한 문구. 계획서는 이 PC → SYNK 서버 → Claude를 만든 회사로 간다.
+   SYNK 서버가 계획서를 남기지 않는 것은 회사 서버의 심사 길(solio-bizplan-review.mjs)이 지킨다 */
+export const SOLIO_PRIVACY = '솔리오의 무료 심사로 읽습니다. 계획서와 고른 자료는 SYNK 서버를 거쳐 Claude를 만든 회사로 가고, 내 구독 사용량은 쓰지 않습니다. SYNK 서버는 계획서를 저장하지 않습니다.';
+export function privacyLine(provider = 'solio', others = false) {
   // 기술 이름(Claude Code, Anthropic, SYNK)을 빼고 쉬운 말로. 자료가 어디로 가는지는 그대로 말한다(11-23 미학 맹검 2차 「이해」)
   // 「다른 회사 심사위원도 부르기」를 켜면 심사에 쓰는 계획서가 다른 회사로도 간다(설계 14.7 유호님 답)
+  // 무료 심사(provider 'solio')는 SYNK 서버를 거친다. 개발판의 구독 길(claude · codex)은 내 구독으로 바로 가므로 그 말을 그대로 둔다
+  if (provider === 'solio') return SOLIO_PRIVACY;
   const also = !others ? '' : provider === 'codex'
     ? ' 심사에는 Claude를 만든 회사로도 계획서가 가고, 내 Claude 구독 사용량도 씁니다.'
     : ' 심사에는 GPT를 만든 회사로도 계획서가 가고, 내 ChatGPT 구독 사용량도 씁니다.';
@@ -717,3 +722,93 @@ export function bizplanLine(task, now = Date.now()) {
   return score ? { line: '이번에는 다시 심사하지 못했습니다', when: '고칠 곳' } : { line: '이번에는 읽지 못했습니다', when: '다시 읽기' };
 }
 export const attachesBizplan = dept => /기획/.test(String(dept?.name || ''));
+
+/* ── 솔리오 「사업계획서 원클릭」 가 한 장(시안 docs/디자인/솔리오_사업계획서_원클릭_20261201, 결정 12-01) ──
+   view: 본체 기능 판(office-feature-bizplan.cjs snapshot). 추천대로 바꾸는 것은 고친 문장이 있고 바꿀 수 있는 메모뿐이다.
+   사람이 정할 곳(고칠 문장이 없거나 Word에서 고쳐야 하는 메모, 빈약한 평가 항목, 비어 있는 장)은 추천대로 바꾸지 않고 「한 번에 처리」 줄로 간다 */
+const clipText = (t, n) => { const v = String(t ?? '').replace(/\s+/g, ' ').trim(); return v.length > n ? v.slice(0, n - 1).trimEnd() + '…' : v; };
+const secTitleOf = (read, para) => { const sec = (read?.sections || []).find(x => (x.paras || []).includes(para) || x.head === para); return sec?.title ? String(sec.title).trim() : ''; };
+const autoFix = n => !!(n && n.fix && n.canReplace);
+/* 사람이 정할 곳 하나하나: { k, kind, name, say, then } */
+export function bizplanHumanItems(view) {
+  const read = view?.read;
+  if (!read || !['ok', 'partial'].includes(read.status)) return [];
+  const drafts = view.drafts || {};
+  const out = [];
+  for (const n of read.notes || []) {
+    if (autoFix(n) || n.choice) continue;
+    const where = secTitleOf(read, n.para), name = where || clipText(n.quote, 24);
+    const say = n.fix && !n.canReplace ? `사업계획서의 「${name}」 문장은 Word에서 직접 고쳐야 합니다.`
+      : n.kind === 'mismatch' ? `사업계획서의 「${name}」 숫자가 회사 자료와 다릅니다.` : `사업계획서의 「${name}」 문장은 근거를 직접 확인해 주세요.`;
+    const then = n.fix && !n.canReplace ? `고친 문장: ${clipText(n.fix, 80)}`
+      : n.kind === 'mismatch' ? (n.evidence ? `「${clipText(n.quote, 40)}」 — 자료에는 ${clipText(n.evidence, 50)}` : clipText(n.why, 90))
+      : `「${clipText(n.quote, 40)}」 — 근거가 있으면 그대로 두고, 없으면 고쳐 주세요.`;
+    out.push({ k: n.key, kind: n.kind, name, label: where ? `${where} 장의 문장` : `「${name}」 문장`, say, then, quote: n.quote || '', why: n.why || '' });
+  }
+  for (const it of read.items || []) {
+    if (!it.thin || drafts[it.item]) continue;
+    const asks = Array.isArray(it.asks) ? it.asks.length : 0;
+    out.push({ k: 'i:' + it.item, kind: 'thin', name: it.item, label: `${it.item} 항목`, say: `사업계획서의 「${it.item}」 항목이 빈약합니다.`,
+      then: asks ? `물음 ${countWord(asks)}에 답하면 넣을 문단을 지어 드립니다. ${clipText(it.why, 70)}`.trim() : clipText(it.why, 90), quote: '', why: it.why || '' });
+  }
+  for (const e of Array.isArray(read.empty) ? read.empty : []) {
+    out.push({ k: 'e:' + e.chapter, kind: 'empty', name: e.name, label: `${e.name} 장`, say: `사업계획서의 「${e.name}」 장이 비어 있습니다.`, then: '직접 써 넣어야 심사위원이 이 장을 읽습니다.', quote: '', why: '' });
+  }
+  return out;
+}
+/* 추천대로 바꿀 문장: 고친 문장이 있고 손님이 「그대로 두기」하지 않은 메모. kept는 그대로 두기로 뺀 메모다 */
+export function bizplanFixes(view) {
+  const read = view?.read;
+  if (!read || !['ok', 'partial'].includes(read.status)) return [];
+  return (read.notes || []).filter(n => autoFix(n) && !['edit', 'handed'].includes(n.choice?.kind))
+    .map(n => ({ key: n.key, kind: n.kind, where: secTitleOf(read, n.para), label: kindLabel[n.kind] || '', from: n.quote, to: n.fix, evidence: n.evidence || '', source: n.sourceName || '', kept: n.choice?.kind === 'keep' }));
+}
+/* 결과 한 장: 맨 위 한 문장(두 줄), 그 까닭 한 줄, 표시 수, 받기 단추 아래 글, 사람이 정할 곳 한 줄, 심사표, 고지 */
+export function bizplanOneClick(view, { free = null, marks = 3 } = {}) {
+  const read = view?.read, scores = view?.scores;
+  if (!read || !['ok', 'partial'].includes(read.status)) return null;
+  const board = scores ? scoreBoard(scores, read, marks) : { ok: [], rows: [], n: { v: 0, o: 0, t: 0, x: 0 }, weak: null };
+  const byCrit = Object.fromEntries(board.rows.map(r => [r.crit, r]));
+  const xRows = board.rows.filter(r => r.n.x > 0).length;
+  let head;
+  if (!board.ok.length) head = ['이번에는 심사하지 못했습니다.'];
+  else if (xRows && board.weak) head = [`✕가 나온 항목이 ${countWord(xRows)}이고,`, `가장 약한 항목은 ${board.weak}입니다.`];
+  else if (board.weak) head = ['✕는 없고,', `가장 약한 항목은 ${board.weak}입니다.`];
+  else head = ['모든 항목을 갖췄습니다.'];
+  const sub = board.ok.length ? worstWhy(byCrit[board.weak]) : '심사위원이 답을 주지 못했습니다. 고칠 문장은 그대로 볼 수 있습니다.';
+  const count = marksIn(marks).reduce((a, m) => a + board.n[m], 0);
+  const crits = Array.isArray(scores?.criteria) ? scores.criteria.length : 0;
+  const fixes = bizplanFixes(view), live = fixes.filter(f => !f.kept), human = bizplanHumanItems(view);
+  const mism = live.filter(f => f.kind === 'mismatch').length, uns = live.filter(f => f.kind === 'unsupported').length;
+  const kindWord = read.plan?.kind === 'docx' ? 'Word ' : read.plan?.kind === 'md' ? '마크다운 ' : '';
+  const parts = [mism ? `회사 자료와 다른 숫자 ${mism}곳은 자료대로` : '', uns ? `근거를 찾지 못한 문장 ${uns}곳은 근거가 있는 말로` : ''].filter(Boolean);
+  const names = [...new Set(human.map(h => h.label))];
+  const used = free && Number.isInteger(free.used) ? free.used : null, limit = free && Number.isInteger(free.limit) ? free.limit : 3;
+  return {
+    head, sub, tally: board.ok.length ? marksIn(marks).map(m => [m, board.n[m]]) : [],
+    lab: board.ok.length ? `심사위원 ${iga(countWord(board.ok.length))} ${countWord(crits)} 항목에 단 표시 ${count}개` : '',
+    fixes, give: live.length ? {
+      line: `고친 문장 ${live.length}곳을 넣어 새 ${kindWord}파일을 원본 옆에 만듭니다. 원본은 그대로 둡니다.`,
+      detail: parts.length ? `${parts.join(', ')} 바꿉니다.${uns ? ' 사실이면 미리 보기에서 그대로 둘 수 있습니다.' : ''}` : '',
+    } : null,
+    human, todo: human.length ? { line: `직접 정할 것 ${eunneun(countWord(human.length))} 솔리오 첫 화면의 「한 번에 처리」 줄에 올렸습니다.`,
+      names: names.slice(0, 4).join(', ') + (names.length > 4 ? ` 외 ${names.length - 4}곳` : '') + '. 사람이 정해야 해서 추천대로 바꾸지 않았습니다.' } : null,
+    rows: board.rows.map(r => ({ crit: r.crit, weak: r.crit === board.weak, cells: r.cells.map(c => c.mark || ''), why: worstWhy(r) })),
+    cols: board.ok.map(j => judgeOf(j.id)?.eye || j.name || j.id),
+    fine: '연습 심사입니다. 실제 지원사업의 결과를 미리 알려 주지 않습니다. 솔리오의 무료 심사로 읽었고, 계획서는 SYNK 서버를 거쳐 Claude를 만든 회사로 갔습니다.' +
+      (used != null ? ` 무료 심사 ${limit}번 가운데 ${used}번을 썼습니다.` : ''),
+  };
+}
+/* 사람이 정할 곳을 솔리오 첫 화면 「한 번에 처리」의 할 일 꼴(solio-queue.mjs solioTodoItems와 같은 모양)로 낸다.
+   snap: 원클릭 판(main의 solioBizplan.snapshot) 또는 그 안의 view. 카드의 단추는 사업계획서 방의 그 줄을 연다 */
+export function bizplanTodoItems(snap, now = Date.now()) {
+  const view = snap && snap.view && typeof snap.view === 'object' ? snap.view : snap;
+  const read = view?.read;
+  if (!read || !['ok', 'partial'].includes(read.status) || typeof read.id !== 'string') return [];
+  const since = Number.isFinite(read.at) && read.at <= now ? read.at : null;
+  return bizplanHumanItems(view).map(h => ({
+    key: 'bizplan:' + read.id + ':' + h.k, src: 'bizplan', where: '사업계획서', since,
+    say: h.say, then: h.then,
+    acts: [{ id: 'open', label: '사업계획서에서 보기', kind: 'go', run: { bizplan: { open: h.k } } }],
+  }));
+}

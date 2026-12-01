@@ -139,7 +139,8 @@ import { createWebPushService, generateVapidKeys } from '../../../../../tools/co
 import { resolvePlatformUrl } from '../../../../../tools/company-messenger/platform-navigation.mjs';
 import { createSynkIdentity, synkIdentityConfig } from './synk-identity.mjs';
 import { createCustomerIdentity, customerIdentityConfig } from './customer-identity.mjs';
-import { createEntryDestinations } from './entry-destinations.mjs';
+import { createEntryDestinations, createNativeBearerIdentity } from './entry-destinations.mjs';
+import { createSolioBizplanReview, SOLIO_BIZPLAN_REVIEW_PATH } from './solio-bizplan-review.mjs';
 import { createCustomerComputerDraft } from './customer-computer-draft.mjs';
 import { createCustomerRoutes } from './customer-routes.mjs';
 import { createTeachingService, teachingServiceConfig } from './teaching-service.mjs';
@@ -650,6 +651,10 @@ export function createCompanyApp(options={}) {
   const customerRoutes=createCustomerRoutes({identity:customerIdentity,interpretation:computerInterpretation,drafts:customerDrafts,origin,send,body,stopping:()=>stopRequested});
   const entryDestinations=createEntryDestinations({origin,customerIdentity,customerConfig,synkIdentity,pulseWorkspaces,readStaffSession:rawSession,
     fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,body,send:writeResponse,stopping:()=>stopRequested,clientAddress});
+  // 솔리오 PC 앱의 사업계획서 무료 심사(결정 12-01). PC 앱 로그인 토큰만 받고, 계획서 글은 남기지 않고 횟수와 시각만 센다(solio-bizplan-review.mjs).
+  const solioBizplanReview=createSolioBizplanReview({store,env:options.solioBizplanEnv??process.env,fetchImpl:options.solioBizplanFetch??globalThis.fetch,
+    identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
+    now:()=>Date.parse(clock()),body,send:writeResponse,stopping:()=>stopRequested,clientAddress});
   const aiMarketRoutes=aiMarketEnabled?createAiMarketRoutes({identity:customerIdentity,market:createAiMarketStore({store,now:clock}),origin,send,body,stopping:()=>stopRequested,clientAddress}):null;
   // PULSE 내 모델 회원 경로(판 4, /api/customer/pulse/*): 고객 SYNK ID 세션만, 스위치 myModels가 꺼져 있으면 모두 404.
   const pulseMemberRoutes=createPulseMemberRoutes({identity:customerIdentity,workspaces:pulseWorkspaces,origin,send,body,stopping:()=>stopRequested,clientAddress,enabled:()=>pulseFeatures.read().myModels,serveMedia:(req,res,media,authorize)=>serveStudioMedia(req,res,store.directory,media,authorize)});
@@ -1069,6 +1074,7 @@ export function createCompanyApp(options={}) {
     // Entry reads precede employee session handling and messenger cleanup. They
     // create no company/customer/project session and always use writeResponse.
     if((path==='/api/native/entry/destinations'||path==='/api/customer/entry/destinations')&&await entryDestinations(req,res,url))return;
+    if(path===SOLIO_BIZPLAN_REVIEW_PATH&&await solioBizplanReview(req,res,url))return;
     // PATH 앱 학생 경로: Bearer만 받고 쿠키 · 세션을 만들지 않는다. 고객 경로와 직원 세션 확인보다 먼저 끝내고, 오류 답에도 CORS 머리말을 싣는다.
     if(path.startsWith('/api/path-student/')&&await pathStudentRoutes(req,res,url))return;
     // 공통 초대 조회(2026-11-14 계약 · 회사67 이후 별도 검수): 같은 출처의 작은 JSON {token} 하나만 받는다. 쿼리 · 임의 목적지 · 클라이언트가 주장한 종류는 받지 않는다.

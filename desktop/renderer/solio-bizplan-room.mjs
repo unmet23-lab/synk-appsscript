@@ -1,0 +1,230 @@
+/* 솔리오 「사업계획서 원클릭」 가 한 장의 상태와 장면(시안 docs/디자인/솔리오_사업계획서_원클릭_20261201, 결정 12-01). DOM이 없다.
+   api: window.synkDesktop.solioBizplan { snapshot(), act(action, args), dropFiles(files), onChanged(cb) }. 본체(main의 solio-bizplan.cjs)가 파일을 고르고 읽고 쓴다.
+   화면은 경로를 보내지 않는다. 끌어 놓은 파일의 경로는 preload가 그 파일에서 직접 읽는다.
+   장면 차례: 심사 중 → 처음 놓을 때(동의) → 못 읽는 파일 → 무료를 다 씀 → 받은 뒤 → 결과 → 놓기 전 */
+import { bizplanOneClick, bizplanHumanItems, countWord, eunneun, iga, eul, reasonText, privacyLine, MARKS } from './office-bizplan-model.mjs';
+
+const FREE_LIMIT = 3;
+const pad = n => String(n).padStart(2, '0');
+const stampOf = t => { const d = new Date(t); return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const sizeOf = b => (!Number.isFinite(b) ? '' : b < 1024 ? `${b}B` : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))}KB` : `${(b / 1024 / 1024).toFixed(1)}MB`);
+const charsOf = n => Number(n || 0).toLocaleString('ko-KR');
+const ADJ = ['', '', '두', '세', '네', '다섯'];
+const extOf = name => (/\.([^.]+)$/.exec(String(name || '')) || [])[1]?.toLowerCase() || '';
+
+/* 알림 code → 놓는 자리 아래 한 줄. 횟수를 쓰지 않은 실패는 그 사실을 함께 말한다 */
+export function noticeText(n) {
+  if (!n || !n.code) return '';
+  const name = n.names?.[0] ? `「${n.names[0]}」` : '계획서';
+  switch (n.code) {
+    case 'FREE_TOO_LONG': return `무료 심사는 계획서 5만 자까지 받습니다. ${eunneun(name)} ${charsOf(n.chars)}자라 보내지 않았고, 무료 심사도 그대로입니다.`;
+    case 'PLAN_FORMAT': return '계획서는 Word(.docx), 마크다운(.md), 글(.txt) 파일을 놓아 주세요. 보낸 것은 없습니다.';
+    case 'PLAN_EMPTY': return `${name} 본문에서 글을 찾지 못했습니다. 글상자에만 쓴 양식이면 본문에 옮겨 주세요.`;
+    case 'PLAN_READ': case 'PLAN_LOCKED': return `${eul(name)} 열지 못했습니다. 암호가 걸렸거나 다른 프로그램이 쓰는 중인지 봐 주세요.`;
+    case 'CANCELLED': return '심사를 멈췄습니다. 무료 심사는 쓰지 않았습니다.';
+    case 'LOGIN': return 'SYNK 로그인이 풀려 심사하지 못했습니다. 다시 로그인한 뒤 놓아 주세요. 무료 심사는 그대로입니다.';
+    case 'NOT_CONFIGURED': return '무료 심사를 아직 열지 못했습니다. 준비되면 이 자리에서 바로 됩니다. 보낸 것은 없습니다.';
+    case 'DAILY_LIMIT': return '오늘은 심사를 여러 번 열어 잠시 쉽니다. 내일 다시 놓아 주세요. 무료 심사는 그대로입니다.';
+    case 'NETWORK': case 'TICKET': return 'SYNK 서버에 닿지 못해 심사하지 못했습니다. 인터넷 연결을 본 뒤 다시 놓아 주세요. 무료 심사는 그대로입니다.';
+    case 'BUSY': return '이미 심사하고 있습니다.';
+    case 'SAVE': return '고친 파일을 저장하지 못했습니다. 원본 폴더에 쓸 수 있는지 봐 주세요. 원본은 그대로입니다.';
+    case 'PLAN_CHANGED': return '계획서가 심사한 뒤에 바뀌었습니다. 바뀐 파일을 다시 놓으면 그 판으로 심사합니다.';
+    case 'NOTHING': return '바꿀 문장이 없어 새 파일을 만들지 않았습니다.';
+    case 'FREE_USED_UP': return '';
+    case 'JUDGES_FAILED': return '심사위원이 답을 주지 못해 심사로 세지 않았습니다. 무료 심사는 그대로입니다.';
+    default: return `${reasonText(n.code, { provider: 'claude' }).replace(/다시 읽기로 다시 할 수 있습니다\.$/, '다시 놓으면 다시 심사합니다.')} 무료 심사는 쓰지 않았습니다.`;
+  }
+}
+
+/* 심사 중 걸음: 묶음 읽기, 평가 항목, 심사위원 둘. 본체의 진행(part/total/title)으로 지금 걸음을 고른다 */
+function judgingSteps(busy) {
+  const total = Number(busy?.total) || 0, part = Number(busy?.part) || 0;
+  const chunks = total > 3 ? total - 3 : 0, data = (busy?.data || []).length > 0;
+  const stepOf = () => {
+    if (!total || busy?.stage === 'open') return 0;
+    if (part <= chunks) return 0;
+    if (part === chunks + 1) return 1;
+    return part === chunks + 2 ? 2 : 3;
+  };
+  const now = stepOf();
+  const lines = [
+    chunks > 1 ? `계획서를 묶음 ${countWord(chunks)}로 나눠 ${data ? '회사 자료와 맞춰 ' : ''}읽습니다` : `계획서를 ${data ? '회사 자료와 맞춰 ' : ''}읽습니다`,
+    '평가 항목마다 빠진 곳을 봅니다',
+    '첫째 심사위원이 투자자의 눈으로 표시합니다',
+    '둘째 심사위원이 공공기관 심사위원의 눈으로 표시합니다',
+  ];
+  return lines.map((text, i) => ({ text, state: i < now ? 'done' : i === now ? 'now' : 'wait',
+    more: i === 0 && i === now && chunks > 1 && part > 0 ? `${part}/${chunks}` : i < now ? '마침' : '' }));
+}
+
+/* 장면. snap: main의 solioBizplan.snapshot() 답, ui: 방이 가진 화면 상태 */
+export function solioBizplanScene(snap, ui = {}) {
+  if (!snap) return { kind: 'loading' };
+  if (snap.ok === false) {
+    const say = snap.code === 'SIGN_IN_REQUIRED' ? 'SYNK ID로 로그인한 뒤 쓸 수 있습니다.' : snap.code === 'LAUNCHER_ONLY' ? 'SYNK Platform PC 앱에서 쓸 수 있습니다.' : '지금은 사업계획서 방을 열지 못했습니다. 잠시 뒤 다시 열어 주세요.';
+    return { kind: 'closed', head: '사업계획서', say };
+  }
+  const free = snap.free && Number.isInteger(snap.free.left) ? snap.free : null;
+  const view = snap.view || {}, read = view.read || null;
+  const freeLine = free ? `무료 심사 ${free.left}번 남음` : '';
+  const settings = ui.settings ? settingsScene(snap) : null;
+  const base = { free, freeLine, settings, privacy: privacyLine('solio') };
+  const planName = read?.plan?.name || '';
+  if (snap.busy) {
+    const b = snap.busy, steps = judgingSteps(b);
+    return { ...base, kind: 'judging', crumb: { name: b.plan?.name || planName, when: '심사 중' },
+      head: '심사위원 둘이 계획서를 읽고 있습니다.', sub: '3분쯤 걸립니다. 다른 방에 가셔도 심사는 이어집니다.',
+      files: [b.plan ? { name: b.plan.name, meta: ['계획서', sizeOf(b.plan.size), b.plan.chars ? `${charsOf(b.plan.chars)}자` : ''].filter(Boolean).join(', ') } : null,
+        ...(b.data || []).map(d => ({ name: d.name, meta: ['회사 자료', sizeOf(d.size)].filter(Boolean).join(', ') }))].filter(Boolean),
+      steps, bar: steps.map(s => s.state), stop: { label: '멈추기', note: '멈추면 무료 심사는 쓰지 않습니다' } };
+  }
+  const empty = emptyScene(snap, base);
+  if (snap.pending && !snap.consent) return { ...empty, crumb: { name: snap.pending.plan.name, when: '' }, consent: consentScene(snap.pending, free) };
+  const n = snap.notice;
+  if (n?.code === 'PLAN_LOCKED') {
+    const names = n.names || [], pdf = names.every(x => extOf(x) === 'pdf'), doc = names.every(x => extOf(x) === 'doc');
+    return { ...base, kind: 'locked', crumb: { name: names[0] || '', when: '' },
+      head: pdf ? 'PDF는 아직 읽지 못합니다.' : doc ? '옛 Word 파일(.doc)은 아직 읽지 못합니다.' : '한글 파일은 아직 읽지 못합니다.',
+      sub: `${names.map(x => `「${x}」`).join(', ')} 파일은 보내지 않았고, 무료 심사도 그대로입니다.`,
+      how: pdf ? 'PDF를 만든 원본 Word 파일(.docx)을 놓아 주세요.' : doc ? 'Word에서 「다른 이름으로 저장」을 눌러 Word 문서(.docx)로 저장해 놓아 주세요.' : '한글 프로그램의 「다른 이름으로 저장」에서 파일 형식을 Word 문서(.docx)로 바꿔 저장한 뒤 놓아 주세요.',
+      main: { label: '파일 고르기', act: 'pick' } };
+  }
+  const usedUp = n?.code === 'FREE_USED_UP' || (free && free.left === 0 && !read);
+  if (usedUp && !ui.past) {
+    return { ...base, kind: 'used-up', crumb: { name: planName, when: '' }, head: `무료 심사 ${free?.limit || FREE_LIMIT}번을 다 썼습니다.`,
+      sub: '지난 심사 결과와 고친 파일은 그대로 볼 수 있습니다. 내 Claude나 ChatGPT 구독을 이어 내 사용량으로 계속 심사하는 길은 준비하고 있습니다.',
+      main: read && ['ok', 'partial'].includes(read.status) ? { label: '지난 결과 보기', act: 'past' } : null,
+      fine: '고친 파일 받기와 미리 보기는 무료 심사와 따로 셉니다. AI를 다시 부르지 않기 때문입니다.' };
+  }
+  const result = read && ['ok', 'partial'].includes(read.status) ? bizplanOneClick(view, { free }) : null;
+  if (result && view.saved && snap.saved && !ui.back) {
+    const s = snap.saved, fixes = result.fixes.filter(f => !f.kept);
+    return { ...base, kind: 'saved', crumb: { name: planName, when: stampOf(view.saved.at || s.at) },
+      head: '고친 파일을 만들었습니다.', sub: '원본 옆에 새 이름으로 두었습니다. 원본은 그대로입니다. 고친 판으로 다시 심사받으면 ✕가 얼마나 줄었는지 보여 드립니다.',
+      file: { name: s.name, meta: ['원본 옆', sizeOf(s.size), `고친 문장 ${Math.max(0, fixes.length - (s.skipped || 0))}곳`].filter(Boolean).join(', ') },
+      acts: [{ label: '파일 열기', act: 'open', main: true }, { label: '폴더에서 보기', act: 'reveal' }, ...(free?.left === 0 ? [] : [{ label: '고친 판으로 다시 심사받기', act: 'rescore' }])],
+      note: free ? (free.left ? `다시 심사받으면 고친 판이 같은 길로 한 번 더 갑니다. 무료 심사 ${free.left}번 남음.` : '무료 심사를 다 써서 다시 심사는 하지 못합니다.') : '다시 심사받으면 고친 판이 같은 길로 한 번 더 갑니다.',
+      diffs: fixes.map(f => ({ where: [f.where ? `${f.where} 장` : '', f.label].filter(Boolean).join(', '), from: f.from, to: f.to })),
+      back: { label: '심사 결과 보기', act: 'back' }, notice: noticeText(n) };
+  }
+  if (result) {
+    const fixes = result.fixes;
+    return { ...base, kind: 'result', crumb: { name: planName, when: stampOf(read.at) }, id: read.id,
+      head: result.head, sub: result.sub, tally: result.tally.map(([m, k]) => ({ mark: m, t: MARKS[m].t, n: k })), lab: result.lab,
+      give: result.give ? { label: '추천대로 고친 새 파일 받기', act: 'save', line: result.give.line, detail: result.give.detail,
+        preview: { label: ui.preview ? '미리 보기 접기' : `바꿀 문장 ${result.fixes.filter(f => !f.kept).length}곳 미리 보기`, open: !!ui.preview,
+          rows: fixes.map(f => ({ key: f.key, where: [f.where ? `${f.where} 장` : '', f.label].filter(Boolean).join(', '), from: f.from, to: f.to, kept: f.kept,
+            act: f.kept ? { label: '고친 문장으로 바꾸기', act: 'choose', arg: f.key + '|undo' } : { label: '그대로 두기', act: 'choose', arg: f.key + '|keep' } })) } }
+        : { none: '추천대로 바꿀 문장이 없습니다. 고칠 곳은 아래 「직접 정할 것」에 있습니다.' },
+      todo: result.todo ? { line: result.todo.line, names: result.todo.names, label: ui.human ? '접기' : '여기서 하나씩 보기', open: !!ui.human,
+        items: result.human.map(h => ({ key: h.k, say: h.say, then: h.then, on: ui.focus === h.k })) } : null,
+      board: { label: ui.board ? '심사표 접기' : '심사표 보기', open: !!ui.board, cols: result.cols, rows: result.rows },
+      fine: result.fine, again: { label: '다른 계획서 심사받기', act: 'pick' }, notice: noticeText(n), partial: read.status === 'partial' ? '계획서 일부 묶음을 읽지 못해 읽은 곳만 심사했습니다.' : '' };
+  }
+  if (read?.status === 'failed' && !n) return { ...empty, notice: noticeText({ code: read.reason || 'READ_FAILED', names: [planName] }) };
+  return empty;
+}
+function emptyScene(snap, base) {
+  return { ...base, kind: 'empty', crumb: null, head: '사업계획서를 놓으면 바로 심사합니다.',
+    sub: '심사위원 둘이 일곱 항목에 ○ △ ✕를 매기고, 고친 문장을 넣은 새 파일을 만들어 드립니다. 평가 기준과 심사위원은 추천대로 정해 두었습니다.',
+    drop: { title: '계획서 파일을 여기에 놓으세요', hint: '매출 장부 같은 회사 자료도 함께 놓으면 숫자까지 맞춰 봅니다.', main: { label: '파일 고르기', act: 'pick' },
+      reads: [['읽는 파일', 'Word(.docx), 마크다운(.md), 글(.txt). 계획서 하나에 5만 자까지 무료로 심사합니다.'],
+        ['아직 못 읽는 파일', '한글(.hwp, .hwpx), PDF, 옛 Word(.doc). 한글에서는 「다른 이름으로 저장」에서 Word 문서로 저장해 넣어 주세요.']],
+      tell: '놓으면 계획서가 SYNK 서버를 거쳐 Claude를 만든 회사로 갑니다. 처음 한 번은 보내기 전에 여쭙니다.' },
+    notice: noticeText(snap.notice) };
+}
+function consentScene(p, free) {
+  const files = [{ role: '계획서', name: p.plan.name, what: `본문 글 ${charsOf(p.plan.chars)}자 전부` }, ...(p.data || []).map(d => ({ role: '회사 자료', name: d.name, what: '계획서 숫자와 겹치는 줄만' }))];
+  const k = files.length;
+  return {
+    title: k === 1 ? '이 파일을 SYNK 서버를 거쳐 Claude를 만든 회사로 보냅니다.' : `이 ${ADJ[k] || countWord(k)} 파일을 SYNK 서버를 거쳐 Claude를 만든 회사로 보냅니다.`,
+    path: ['이 PC', 'SYNK 서버', 'Claude를 만든 회사(Anthropic)'], files,
+    promises: [
+      `솔리오가 내는 무료 심사라 내 Claude 구독 사용량은 쓰지 않습니다. 이번 심사로 무료 ${free?.limit || FREE_LIMIT}번 가운데 1번을 씁니다.`,
+      'SYNK 서버는 계획서를 AI 회사에 전하고 답을 받아 올 뿐 저장하지 않습니다.',
+      '심사 결과와 고친 파일은 이 PC에만 남습니다.',
+      'AI 회사가 받은 글을 다루는 법은 그 회사의 약관을 따릅니다.',
+    ],
+    skipped: (p.skipped || []).length ? `${p.skipped.map(x => `「${x}」`).join(', ')} 파일은 읽지 못해 보내지 않습니다.` : '',
+    foot: '한 번 동의하면 다음부터 묻지 않습니다. 설정에서 언제든 거둘 수 있습니다.',
+    cancel: { label: '그만두기', act: 'cancel' }, ok: { label: '동의하고 심사받기', act: 'consent' },
+  };
+}
+function settingsScene(snap) {
+  const c = snap.consent;
+  const d = c ? new Date(c.at) : null;
+  return {
+    title: '설정', sub: '처음부터 추천대로 정해 두었습니다.',
+    rows: [
+      { name: '평가 기준', rec: '추천은 창업 지원사업 기준', say: '문제 인식, 현실성, 신뢰성, 시장성, 수익 구조, 팀 역량, 읽기 쉬움 일곱 항목으로 봅니다.' },
+      { name: '표시 방식', rec: '추천은 세 단계', say: '○ 갖춤, △ 보완, ✕ 빠짐으로 보입니다.' },
+      { name: '다른 회사 심사위원', rec: '추천은 부르지 않음', say: '무료 심사에는 Claude 심사위원 둘만 앉습니다. GPT 심사위원은 내 ChatGPT 구독을 이은 뒤 켤 수 있습니다.',
+        pick: [{ label: '부르지 않음', on: true }, { label: 'GPT 심사위원도 부르기', on: false, locked: true }] },
+      { name: '보내기 동의', say: c ? `${d.getMonth() + 1}월 ${d.getDate()}일에 동의하셨습니다. 계획서와 고른 자료는 SYNK 서버를 거쳐 Claude를 만든 회사로 갑니다.` : '아직 동의하지 않았습니다. 처음 계획서를 놓을 때 보내기 전에 여쭙니다.',
+        act: c ? { label: '동의 거두기', act: 'revoke' } : null },
+    ],
+    close: { label: '닫기', act: 'settings-close' },
+  };
+}
+
+/* 방: 판을 읽고, 본체 알림이 오면 다시 읽고, 누름을 본체 동작으로 옮긴다. 늦게 온 판은 버린다 */
+export function createSolioBizplanRoom({ api = null, changed = () => {}, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
+  let snap = null, gen = 0, poll = null, off = null, opened = false;
+  const ui = { settings: false, preview: false, human: false, board: false, focus: null, past: false, back: false, acting: null, live: '' };
+  const call = (name, ...a) => { try { return typeof api?.[name] === 'function' ? Promise.resolve(api[name](...a)) : Promise.resolve({ ok: false, code: 'NOT_AVAILABLE' }); } catch { return Promise.resolve({ ok: false, code: 'NOT_AVAILABLE' }); } };
+  async function load() {
+    const my = ++gen;
+    const next = await call('snapshot');
+    if (my !== gen || !opened) return;
+    const was = snap?.busy;
+    snap = next;
+    if (was && !snap?.busy) { ui.back = false; ui.past = false; ui.live = snap?.view?.read ? '심사를 마쳤습니다.' : ''; }
+    armPoll();
+    changed();
+  }
+  // 심사하는 동안은 본체 알림이 없어도 2초마다 다시 읽는다(진행 걸음)
+  function armPoll() { if (poll) clearTimer(poll); poll = null; if (opened && snap?.busy) poll = setTimer(() => { poll = null; void load(); }, 2000); }
+  async function act(action, arg) {
+    if (ui.acting && !['settings', 'settings-close', 'preview', 'human', 'board', 'focus', 'past', 'back'].includes(action)) return;
+    switch (action) {
+      case 'settings': ui.settings = true; changed(); return;
+      case 'settings-close': ui.settings = false; changed(); return;
+      case 'preview': ui.preview = !ui.preview; changed(); return;
+      case 'human': ui.human = !ui.human; changed(); return;
+      case 'board': ui.board = !ui.board; changed(); return;
+      case 'focus': ui.human = true; ui.focus = arg || null; changed(); return;
+      case 'past': ui.past = true; changed(); return;
+      case 'back': ui.back = true; changed(); return;
+      default: break;
+    }
+    const map = { pick: ['pick'], consent: ['consent'], cancel: ['cancel'], stop: ['stop'], revoke: ['revoke'], save: ['save'], open: ['open'], reveal: ['reveal'], rescore: ['rescore'], dismiss: ['dismiss'] };
+    let res;
+    ui.acting = action; changed();
+    try {
+      if (action === 'choose') { const [key, kind] = String(arg || '').split('|'); res = await call('act', 'choose', { key, kind }); }
+      else if (map[action]) res = await call('act', ...map[action]);
+      else return;
+    } finally { ui.acting = null; }
+    if (action === 'save' && res?.ok) { ui.back = false; ui.live = '고친 파일을 만들었습니다.'; }
+    if (['pick', 'rescore'].includes(action)) { ui.back = false; ui.past = false; ui.preview = false; }
+    if (res && res.ok === false && !['CANCELLED'].includes(res.code)) ui.live = noticeText({ code: res.code }) || '';
+    await load();
+  }
+  async function drop(files) {
+    if (ui.acting || snap?.busy) return;
+    ui.acting = 'drop'; ui.back = false; ui.past = false; changed();
+    try { await call('dropFiles', files); } finally { ui.acting = null; }
+    await load();
+  }
+  return {
+    open() { if (opened) return; opened = true; if (typeof api?.onChanged === 'function') { try { off = api.onChanged(() => { void load(); }); } catch { off = null; } } void load(); },
+    close() { opened = false; gen++; if (poll) clearTimer(poll); poll = null; try { off?.(); } catch {} off = null; },
+    /* 첫 화면의 「한 번에 처리」 카드에서 연 그 줄(bizplanTodoItems의 run.bizplan.open) */
+    focus(key) { ui.human = true; ui.focus = typeof key === 'string' ? key : null; ui.back = true; changed(); },
+    refresh: load, act, drop,
+    get snap() { return snap; },
+    get ui() { return { ...ui }; },
+    scene() { return { ...solioBizplanScene(snap, ui), acting: ui.acting, live: ui.live }; },
+    humanItems: () => bizplanHumanItems(snap?.view),
+  };
+}

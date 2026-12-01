@@ -1,5 +1,5 @@
 'use strict';
-const {contextBridge,ipcRenderer}=require('electron');
+const {contextBridge,ipcRenderer,webUtils}=require('electron');
 // Fixed operations only. Tokens, raw IPC, paths, URLs and commands stay in main.
 const SUBSCRIPTION_SERVICES=['claude','gpt','higgsfield','gemini'],SUBSCRIPTION_KEY_SERVICES=['typecast'],SUBSCRIPTION_HELP=['node','claude-plans','chatgpt-plans','claude-install','codex-install','higgsfield-install','gemini-plans','antigravity-install','typecast-api','higgsfield-credits','codex-resets','claude-resets','claude-usage','claude-api-credits','claude-console-billing','claude-benefit-settings','gpt-api-credits','gpt-credit-grants','gpt-benefit-settings','gemini-api-credits','gemini-ai-studio-billing','gemini-studio-usage','gemini-dev-benefits','flow-app','flow-activity','flow-credits','higgsfield-pricing','higgsfield-annual','typecast-api-pricing'];
 const unknownSubscription=code=>Promise.resolve({ok:false,code});
@@ -221,6 +221,22 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     update:()=>ipcRenderer.invoke('synk:solio-backup-update'),
     openWindow:()=>ipcRenderer.invoke('synk:solio-backup-window'),
     onChanged:callback=>subscribe('synk:solio-backup-changed',callback),
+  }),
+  // 솔리오 「사업계획서 원클릭」(12-01): 화면은 경로를 보내지 않는다. 끌어 놓은 파일은 여기서 그 파일의 경로를 읽어 건넨다(만든 File에는 경로가 없다).
+  // 그 밖의 동작은 정해진 낱말과 메모 열쇠 · 고름만 건너간다
+  solioBizplan:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:solio-bizplan-snapshot'),
+    act:(action,args)=>{
+      if(!['pick','consent','cancel','dismiss','stop','revoke','save','choose','reveal','open','rescore','refresh'].includes(action))return Promise.resolve({ok:false,code:'VALUE'});
+      if(action==='choose')return typeof args?.key==='string'&&/^n\d{1,3}$/.test(args.key)&&['keep','undo','fix'].includes(args?.kind)?ipcRenderer.invoke('synk:solio-bizplan-action','choose',{key:args.key,kind:args.kind}):Promise.resolve({ok:false,code:'VALUE'});
+      return ipcRenderer.invoke('synk:solio-bizplan-action',action,{});
+    },
+    dropFiles:files=>{
+      const paths=[];
+      for(const file of Array.from(files||[]).slice(0,20)){let p='';try{p=webUtils.getPathForFile(file);}catch{p='';}if(typeof p==='string'&&p)paths.push(p);}
+      return paths.length?ipcRenderer.invoke('synk:solio-bizplan-action','drop',{paths}):Promise.resolve({ok:false,code:'PLAN_FORMAT'});
+    },
+    onChanged:callback=>subscribe('synk:solio-bizplan-changed',callback),
   }),
   // 솔리오 「내 PC 진단」(11-24): 이 PC의 사양(수와 종류)만 받는다. 넘기는 값은 없다.
   pcProfile:Object.freeze({
