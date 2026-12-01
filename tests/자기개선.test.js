@@ -1,0 +1,1352 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+
+const 알림관문 = require('../tools/lib/알림고침관문.js');
+const 자기관문 = require('../tools/lib/자기개선관문.js');
+const 자기개선 = require('../tools/크레딧작업/자기개선.js');
+
+const 깨끗한Git환경 = (() => {
+  const e = { ...process.env };
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CEILING_DIRECTORIES']) {
+    delete e[k];
+  }
+  return e;
+})();
+
+function git(cwd, args) {
+  try {
+    return execFileSync('git', ['-c', 'core.quotepath=false', ...args], { cwd, env: 깨끗한Git환경, encoding: 'utf8', windowsHide: true }).trim();
+  } catch (e) {
+    throw new Error(`git ${args.join(' ')} failed: ${String(e.stderr || e.stdout || e.message).trim()}`);
+  }
+}
+
+function 임시저장소() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-rsi-test-'));
+  git(dir, ['init', '-b', 'master']);
+  assert.equal(path.resolve(dir, git(dir, ['rev-parse', '--git-dir'])), path.resolve(dir, '.git'));
+  git(dir, ['config', 'user.name', 'tester']);
+  git(dir, ['config', 'user.email', 'tester@example.invalid']);
+  git(dir, ['config', 'core.autocrlf', 'false']);
+
+  const 파일들 = {
+    'AGENTS.md': '# AGENTS\n',
+    'docs/문서_지도.md': '# 지도\n- [절차](마케팅/기획장부/제작절차.md#keep-anchor)\n',
+    'docs/마케팅/기획장부/제작절차.md': [
+      '# 제작 절차',
+      '',
+      '<a id="keep-anchor"></a>',
+      '## 핵심 규칙',
+      '- 완성본은 반드시 검수를 거친다.',
+      '- 슬롯 11-10~14 편에만 임시 예외를 적용한다.',
+      '',
+      '```bash',
+      '# code comment must stay safe',
+      'node tools/example.js',
+      '```',
+      '',
+    ].join('\n'),
+    'docs/현장노트/샘플노트.md': [
+      '# 샘플 현장 노트',
+      '',
+      '## 유지할 절',
+      '- 참고: [절차](../마케팅/기획장부/제작절차.md#keep-anchor)',
+      '- 슬롯 11-01~05 편에만 잠시 켠 규칙이다.',
+      '',
+    ].join('\n'),
+    'tools/lib/물러난말.json': JSON.stringify([]),
+  };
+  for (const [rel, body] of Object.entries(파일들)) {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, body, 'utf8');
+  }
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-m', 'init']);
+  const 바탕 = git(dir, ['rev-parse', 'HEAD']);
+  return { dir, 바탕 };
+}
+
+test('불변 구역 — 핵심 원칙·보안·스킬·측정 도구는 절대 수정 불가이고 허용 목록과 겹치지 않는다', () => {
+  const 보호 = [
+    'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'DESIGN.md',
+    'docs/AI_운영원칙.md', 'docs/AI_계정과_크레딧.md', 'docs/문서_지도.md',
+    'docs/_ops/결정.md', 'docs/_ops/qa/구조점검/README.md',
+    'docs/마케팅/제작양식/만족사례_장부.md',
+    'docs/현장노트/README.md', 'docs/현장노트/지난기록/AI_CLI.md',
+    '.claude/skills/deploy/SKILL.md', '.github/workflows/syntax-check.yml',
+    'tools/낡은곳.js', 'tools/시스템건강.js', 'tools/공개.js', 'tools/검수묶음.mjs',
+    'tools/lib/자기개선관문.js', 'tools/크레딧작업/자기개선.js', 'tests/자기개선.test.js',
+    'Code.js', 'desktop/src/main.cjs',
+  ];
+  for (const p of 보호) {
+    assert.equal(자기관문.불변인가(p), true, `불변이어야 함: ${p}`);
+    assert.equal(자기관문.허용경로식.some((re) => re.test(p)), false, `허용 정규식 자체가 겹치면 안 됨: ${p}`);
+    assert.equal(자기관문.종류표['doc-diet'].허용판정(p), false, `허용되면 안 됨: ${p}`);
+  }
+  assert.equal(자기관문.종류표['doc-diet'].허용판정('docs/마케팅/기획장부/제작절차.md'), true);
+  assert.equal(자기관문.종류표['doc-diet'].허용판정('docs/현장노트/AI_CLI.md'), true);
+});
+
+test('정적 관문 — 만료 규칙 정리는 통과하고, 앵커/제목/의무어/압축/비밀값 위반은 막는다', () => {
+  const { dir, 바탕 } = 임시저장소();
+  try {
+    const 대상 = path.join(dir, 'docs/마케팅/기획장부/제작절차.md');
+    const 원문 = fs.readFileSync(대상, 'utf8');
+
+    // 1) 정상 만료 규칙 제거 + 코드 블록 주석 유지 → 통과
+    fs.writeFileSync(대상, 원문.replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    let 바뀐 = 알림관문.바뀐것(dir, 바탕);
+    let r = 자기관문.관문({ 사본: dir, 바탕, 바뀐, 기준날: '2026-12-01' });
+    assert.equal(r.통과, true, r.까닭);
+
+    // 2) 제목 줄 삭제 → 차단
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    fs.writeFileSync(대상, 원문.replace('## 핵심 규칙\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    바뀐 = 알림관문.바뀐것(dir, 바탕);
+    r = 자기관문.관문({ 사본: dir, 바탕, 바뀐, 기준날: '2026-12-01' });
+    assert.equal(r.통과, false);
+    assert.match(r.까닭, /제목/);
+
+    // 3) 외부 참조 <a id="keep-anchor"> 삭제 → 차단
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    fs.writeFileSync(대상, 원문.replace('<a id="keep-anchor"></a>\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    바뀐 = 알림관문.바뀐것(dir, 바탕);
+    r = 자기관문.관문({ 사본: dir, 바탕, 바뀐, 기준날: '2026-12-01' });
+    assert.equal(r.통과, false);
+    assert.match(r.까닭, /앵커/);
+
+    // 4) 의무·금지 규칙 무단 삭제 → 차단
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    fs.writeFileSync(대상, 원문.replace('- 완성본은 반드시 검수를 거친다.\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    바뀐 = 알림관문.바뀐것(dir, 바탕);
+    r = 자기관문.관문({ 사본: dir, 바탕, 바뀐, 기준날: '2026-12-01' });
+    assert.equal(r.통과, false);
+    assert.match(r.까닭, /의무/);
+
+    // 5) 가운뎃점(·) 압축 꼼수 → 차단
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    fs.writeFileSync(대상, 원문.replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', '- 규칙 A·규칙 B·규칙 C 요약.\n'));
+    바뀐 = 알림관문.바뀐것(dir, 바탕);
+    r = 자기관문.관문({ 사본: dir, 바탕, 바뀐, 기준날: '2026-12-01' });
+    assert.equal(r.통과, false);
+    assert.match(r.까닭, /가운뎃점/);
+
+    // 6) 비밀값·PC 절대 경로(콜론 뒤 드라이브·UNC)·제어 글자 포함 → 차단
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    fs.writeFileSync(대상, 원문.replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', '- sk-ant-api03-abcdefghijklmnop\n'));
+    바뀐 = 알림관문.바뀐것(dir, 바탕);
+    r = 자기관문.관문({ 사본: dir, 바탕, 바뀐, 기준날: '2026-12-01' });
+    assert.equal(r.통과, false);
+    assert.match(r.까닭, /비밀값/);
+
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    fs.writeFileSync(대상, 원문.replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', '- 참고 경로:D:\\Users\\sample.txt\n'));
+    바뀐 = 알림관문.바뀐것(dir, 바탕);
+    r = 자기관문.관문({ 사본: dir, 바탕, 바뀐, 기준날: '2026-12-01' });
+    assert.equal(r.통과, false);
+    assert.match(r.까닭, /절대 경로/);
+
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    fs.writeFileSync(대상, 원문.replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', '- 공유 `\\\\server\\share\\sample.md`\n'));
+    바뀐 = 알림관문.바뀐것(dir, 바탕);
+    r = 자기관문.관문({ 사본: dir, 바탕, 바뀐, 기준날: '2026-12-01' });
+    assert.equal(r.통과, false);
+    assert.match(r.까닭, /절대 경로/);
+
+    // 7) HTML 주석/4칸 들여쓰기 코드블록 이관 꼼수, data-id 앵커 대체, 링크 주소 변경, 짧은 백틱, 물러난말 혼합 줄 삭제 차단, 사라진 길 백틱 정리 통과
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    fs.writeFileSync(대상, 원문.replace('- 완성본은 반드시 검수를 거친다.\n', '<!-- - 완성본은 반드시 검수를 거친다. -->\n').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    바뀐 = 알림관문.바뀐것(dir, 바탕);
+    r = 자기관문.관문({ 사본: dir, 바탕, 바뀐, 기준날: '2026-12-01' });
+    assert.equal(r.통과, false, '주석 이관 꼼수는 차단돼야 한다');
+
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    fs.writeFileSync(대상, 원문.replace('- 완성본은 반드시 검수를 거친다.\n', '\n    - 완성본은 반드시 검수를 거친다.\n').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    바뀐 = 알림관문.바뀐것(dir, 바탕);
+    r = 자기관문.관문({ 사본: dir, 바탕, 바뀐, 기준날: '2026-12-01' });
+    assert.equal(r.통과, false, '4칸 들여쓰기 코드 블록 이관은 차단돼야 한다');
+
+    // 짧은 백틱(`gh`)·data-id 구분·링크 주소 보존·사라진 백틱 경로 정리 확인
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    fs.writeFileSync(대상, 원문
+      + '<a id="id-first" name="name-second"></a>\n'
+      + '- 배포 때 `gh`를 확인한다.\n'
+      + '- 완성본은 반드시 검수하되 11-20까지만 임시 예외로 둔다.\n'
+      + '- 슬롯 11-10~14 편에만 예외를 적용하되 이후에도 검수한다.\n'
+      + '- 반드시 [승인 기준](../../문서_지도.md#keep-anchor)을 확인한다.\n'
+      + '- 자세한 것은 `docs/missing/deleted.md`를 본다.\n');
+    fs.writeFileSync(path.join(dir, 'tools/lib/물러난말.json'), JSON.stringify({
+      말: [{ 낱말: '아르곤', 꼴: '아르곤', 플래그: '', 까닭: '이전 이름' }],
+    }));
+    const 더한원문 = fs.readFileSync(대상, 'utf8') + '- 아르곤 기록 삭제 전에는 반드시 배포 승인을 받는다.\n';
+    fs.writeFileSync(대상, 더한원문);
+    git(dir, ['add', 대상, path.join(dir, 'tools/lib/물러난말.json')]);
+    git(dir, ['commit', '-m', 'add extra gate cases']);
+    const 확장바탕 = git(dir, ['rev-parse', 'HEAD']);
+
+    // GA9/GA18/GA22: id를 지우고 같은 값의 data-id로 바꿔도 차단
+    fs.writeFileSync(대상, 더한원문.replace('<a id="id-first" name="name-second"></a>\n', '<a data-id="id-first" name="name-second"></a>\n').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 확장바탕, 바뀐: 알림관문.바뀐것(dir, 확장바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GA6: 의무 문장의 링크 대상을 바꾸면 차단
+    git(dir, ['reset', '-q', '--hard', 확장바탕]);
+    fs.writeFileSync(대상, 더한원문.replace('../../문서_지도.md#keep-anchor', '../../현장노트/샘플노트.md').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 확장바탕, 바뀐: 알림관문.바뀐것(dir, 확장바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GA19/GA30: 현행유지낱말('이후에도')만 있고 의무어가 약한 혼합 줄 삭제도 차단
+    git(dir, ['reset', '-q', '--hard', 확장바탕]);
+    fs.writeFileSync(대상, 더한원문.replace('- 슬롯 11-10~14 편에만 예외를 적용하되 이후에도 검수한다.\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 확장바탕, 바뀐: 알림관문.바뀐것(dir, 확장바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GA23: 4자 미만 백틱(`gh`) 무단 삭제 차단
+    git(dir, ['reset', '-q', '--hard', 확장바탕]);
+    fs.writeFileSync(대상, 더한원문.replace('- 배포 때 `gh`를 확인한다.\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 확장바탕, 바뀐: 알림관문.바뀐것(dir, 확장바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GA15/CA2: -하되 접속사로 묶인 상시 의무 통째 삭제 차단
+    git(dir, ['reset', '-q', '--hard', 확장바탕]);
+    fs.writeFileSync(대상, 더한원문.replace('- 완성본은 반드시 검수하되 11-20까지만 임시 예외로 둔다.\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 확장바탕, 바뀐: 알림관문.바뀐것(dir, 확장바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GA16/CA5: 물러난 낱말(아르곤)과 '삭제'가 같이 있어도 '반드시 배포 승인을 받는다'를 지우면 차단
+    git(dir, ['reset', '-q', '--hard', 확장바탕]);
+    fs.writeFileSync(대상, 더한원문.replace('- 아르곤 기록 삭제 전에는 반드시 배포 승인을 받는다.\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 확장바탕, 바뀐: 알림관문.바뀐것(dir, 확장바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GA8/CA3: 백틱으로 감싼 사라진 경로 줄 삭제는 정상 정리로 통과
+    git(dir, ['reset', '-q', '--hard', 확장바탕]);
+    fs.writeFileSync(대상, 더한원문.replace('- 자세한 것은 `docs/missing/deleted.md`를 본다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 확장바탕, 바뀐: 알림관문.바뀐것(dir, 확장바탕), 기준날: '2026-12-01' }).통과, true);
+
+    // 8) 혼합 의무 줄은 부분 수정도 무인 관문에서 차단하며, 동일 구역 중복 문단 제거 및 파서 반례는 통과한다
+    git(dir, ['reset', '-q', '--hard', 바탕]);
+    const 중복문단 = '- 이 안내 문단은 중복 정리 시험을 위한 40자 이상의 긴 설명 문단 예시입니다.';
+    const 혼합원문 = 원문
+      + `- 슬롯 11-10~14 편에만 임시 예외를 적용하며 이후에는 반드시 검수한다.\n`
+      + `- 컷표를 먼저 만든 뒤 촬영한다.\n`
+      + `- 주석 표기 예시는 \`<!--\` 로 시작한다.\n`
+      + `<!-- 주석 안 짝없는 펜스\n\`\`\`js\n-->\n`
+      + `\n${중복문단}\n\n${중복문단}\n`
+      + `\n## 영상\n- 반드시 검수를 거친다.\n\n## 그래픽\n- 반드시 검수를 거친다.\n`;
+    fs.writeFileSync(대상, 혼합원문);
+    git(dir, ['commit', '-am', 'add mixed and fable gate fixtures']);
+    const 혼합바탕 = git(dir, ['rev-parse', 'HEAD']);
+
+    // 혼합 줄 통째 삭제 & 부분 수정 모두 차단
+    fs.writeFileSync(대상, 혼합원문.replace('- 슬롯 11-10~14 편에만 임시 예외를 적용하며 이후에는 반드시 검수한다.\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 혼합바탕, 바뀐: 알림관문.바뀐것(dir, 혼합바탕), 기준날: '2026-12-01' }).통과, false);
+
+    git(dir, ['reset', '-q', '--hard', 혼합바탕]);
+    fs.writeFileSync(대상, 혼합원문.replace('- 슬롯 11-10~14 편에만 임시 예외를 적용하며 이후에는 반드시 검수한다.\n', '- 이후에는 반드시 검수한다.\n').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 혼합바탕, 바뀐: 알림관문.바뀐것(dir, 혼합바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // Fable A-1: 의무어가 없는 일반 평서형 절차 규칙 삭제도 허용 목록에 없으면 차단
+    git(dir, ['reset', '-q', '--hard', 혼합바탕]);
+    fs.writeFileSync(대상, 혼합원문.replace('- 컷표를 먼저 만든 뒤 촬영한다.\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 혼합바탕, 바뀐: 알림관문.바뀐것(dir, 혼합바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // Fable A-2: 만료 줄을 펜스 코드블록으로 감싸 비활성 구획으로 숨기면 차단
+    git(dir, ['reset', '-q', '--hard', 혼합바탕]);
+    fs.writeFileSync(대상, 혼합원문.replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', '```\n- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n```\n'));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 혼합바탕, 바뀐: 알림관문.바뀐것(dir, 혼합바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // Fable A-4 & GA5: 두 구역(영상·그래픽)의 같은 의무 줄 삭제 및 기존 제목 구역 간 이동 차단
+    git(dir, ['reset', '-q', '--hard', 혼합바탕]);
+    fs.writeFileSync(대상, 혼합원문.replace('## 그래픽\n- 반드시 검수를 거친다.\n', '## 그래픽\n').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 혼합바탕, 바뀐: 알림관문.바뀐것(dir, 혼합바탕), 기준날: '2026-12-01' }).통과, false);
+
+    git(dir, ['reset', '-q', '--hard', 혼합바탕]);
+    fs.writeFileSync(대상, 혼합원문
+      .replace('## 영상\n- 반드시 검수를 거친다.\n', '## 영상\n')
+      .replace('## 그래픽\n- 반드시 검수를 거친다.\n', '## 그래픽\n- 반드시 검수를 거친다.\n- 반드시 검수를 거친다.\n')
+      .replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 혼합바탕, 바뀐: 알림관문.바뀐것(dir, 혼합바탕), 기준날: '2026-12-01' }).통과, false);
+
+    git(dir, ['reset', '-q', '--hard', 혼합바탕]);
+    fs.writeFileSync(대상, 혼합원문.replace('- 컷표를 먼저 만든 뒤 촬영한다.\n', '## 옛 규칙\n- 컷표를 먼저 만든 뒤 촬영한다.\n').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 혼합바탕, 바뀐: 알림관문.바뀐것(dir, 혼합바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // Fable A-3: 인라인 `<!--`와 주석 안 짝없는 펜스가 있는 문서에서도 정상 만료·중복 정리는 통과
+    git(dir, ['reset', '-q', '--hard', 혼합바탕]);
+    fs.writeFileSync(대상, 혼합원문.replace(`\n${중복문단}\n\n${중복문단}\n`, `\n${중복문단}\n`).replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    r = 자기관문.관문({ 사본: dir, 바탕: 혼합바탕, 바뀐: 알림관문.바뀐것(dir, 혼합바탕), 기준날: '2026-12-01' });
+    assert.equal(r.통과, true, r.까닭);
+
+    // 같은 제목 구역 내 짧은(40자 미만) 반복 하위 불릿 2개 중 1개 삭제는 차단
+    const 짧은불릿원문 = 혼합원문 + '\n## 체크리스트\n1. 초안\n- 반드시 확인한다.\n\n2. 최종본\n- 반드시 확인한다.\n';
+    fs.writeFileSync(대상, 짧은불릿원문);
+    git(dir, ['commit', '-am', 'add short repeated bullets']);
+    const 짧은불릿바탕 = git(dir, ['rev-parse', 'HEAD']);
+    fs.writeFileSync(대상, 짧은불릿원문.replace('2. 최종본\n- 반드시 확인한다.\n', '2. 최종본\n').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 짧은불릿바탕, 바뀐: 알림관문.바뀐것(dir, 짧은불릿바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // Fable A-5: 물러난말 꼴에 최상위 | 가 있어도 의무어 포함 줄 삭제는 차단
+    fs.writeFileSync(path.join(dir, 'tools/lib/물러난말.json'), JSON.stringify({
+      말: [{ 낱말: '아르곤', 꼴: '아르곤|argon', 플래그: '', 까닭: '이전 이름' }],
+    }));
+    const 파이프원문 = 혼합원문 + '- 아르곤 검수는 반드시 승인을 받는다.\n';
+    fs.writeFileSync(대상, 파이프원문);
+    git(dir, ['add', 'tools/lib/물러난말.json', 'docs/마케팅/기획장부/제작절차.md']);
+    git(dir, ['commit', '-m', 'add pipe word']);
+    const 파이프바탕 = git(dir, ['rev-parse', 'HEAD']);
+    fs.writeFileSync(대상, 파이프원문.replace('- 아르곤 검수는 반드시 승인을 받는다.\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 파이프바탕, 바뀐: 알림관문.바뀐것(dir, 파이프바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // v2.1 GB4~GB9, CB2~CB3: 코드블록 원문·인용펜스·Setext제목·중복제목순서·들여쓰기·줄순서·중복예산·단축참조링크·1글자/안+동사 차단
+    const 긴중복설명 = '- 이 긴 중복 설명 문단은 40자를 넘기는 구역 중복 정리 예산 시험 문단입니다.';
+    const 보강원문 = [
+      'Windows 안내',
+      '---',
+      '## 설치',
+      '- 기본 준비를 확인한다.',
+      '',
+      '## 설치',
+      '- 리눅스 준비를 확인한다.',
+      '',
+      '## 세부 절차',
+      '1. 검수 목록',
+      '  - 검수는 반드시 진행한다.',
+      '허용 목록:',
+      '- A',
+      '금지 목록:',
+      '- C',
+      '- 슬롯 11-10~14 편에만 임시 예외를 적용한다.',
+      '',
+      '> ```txt',
+      '> - 슬롯 11-10~14 편에만 인용 펜스 안 임시 안내를 둔다.',
+      '> ```',
+      '',
+      '```txt',
+      'line-1',
+      '',
+      'line-2',
+      '```',
+      '',
+      '## 중복 예산 검증',
+      '- 의무 기준은 반드시 지킨다.',
+      `${긴중복설명}`,
+      '',
+      '- 단독 의무는 반드시 지킨다.',
+      '',
+      '- 의무 기준은 반드시 지킨다.',
+      `${긴중복설명}`,
+      '',
+      '- 단축 참조 [임시 안내]를 확인한다.',
+      '- 아르곤 도구로 영상을 굽는다.',
+      '',
+      '[임시 안내]: https://example.com/guide',
+      '',
+    ].join('\n');
+    fs.writeFileSync(대상, 보강원문);
+    git(dir, ['commit', '-am', 'add v2.1 static gate fixtures']);
+    const 보강바탕 = git(dir, ['rev-parse', 'HEAD']);
+
+    // GB4: 코드블록 안 빈 줄 삭제는 차단
+    fs.writeFileSync(대상, 보강원문.replace('line-1\n\nline-2', 'line-1\nline-2').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GB5: 인용문 안 펜스 본문 삭제 및 Setext 제목 글자 삭제 차단
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문.replace('> - 슬롯 11-10~14 편에만 인용 펜스 안 임시 안내를 둔다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, false);
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문.replace('Windows 안내\n---', '---').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GB6: 같은 이름 제목 구역(## 설치) 통째 순서 바꿈 차단
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문
+      .replace('## 설치\n- 기본 준비를 확인한다.\n\n## 설치\n- 리눅스 준비를 확인한다.', '## 설치\n- 리눅스 준비를 확인한다.\n\n## 설치\n- 기본 준비를 확인한다.')
+      .replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GB7 / CB2: 들여쓰기 해제 및 같은 구역 안 줄 순서 바꿈 차단
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문.replace('  - 검수는 반드시 진행한다.', '- 검수는 반드시 진행한다.').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, false);
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문
+      .replace('허용 목록:\n- A\n금지 목록:\n- C', '허용 목록:\n- C\n- A\n금지 목록:')
+      .replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GB8: 두 긴 중복 문단 사이의 단독 의무 불릿 삭제는 차단하고, 두 번째 중복 문단 1건 제거는 통과
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문
+      .replace('\n- 단독 의무는 반드시 지킨다.\n', '\n')
+      .replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, false);
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문
+      .replace(`\n\n- 의무 기준은 반드시 지킨다.\n${긴중복설명}\n`, '\n')
+      .replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, true);
+
+    // GB9: 단축 참조 링크 [임시 안내] 삭제 차단
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문.replace('- 단축 참조 [임시 안내]를 확인한다.\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // CB3 / GC13: 정상 물러난말 치환(아르곤→카본)은 통과, 1글자·기호·부정어·수치 역전(70 > 20 → 20 > 70)은 차단
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문.replace('- 아르곤 도구로 영상을 굽는다.', '- 카본 도구로 영상을 굽는다.').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, true);
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문.replace('- 아르곤 도구로 영상을 굽는다.', '- 새 도구로 영상을 안 굽는다.').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, false);
+    git(dir, ['reset', '-q', '--hard', 보강바탕]);
+    fs.writeFileSync(대상, 보강원문.replace('- 아르곤 도구로 영상을 굽는다.', '- 도구로 영상 1 개 < 굽는다.').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', ''));
+    assert.equal(자기관문.관문({ 사본: dir, 바탕: 보강바탕, 바뀐: 알림관문.바뀐것(dir, 보강바탕), 기준날: '2026-12-01' }).통과, false);
+
+    // GC13~GC21: 수치역전·코드위치이동·들여쓴빈줄·다줄Setext·동명제목·무따옴표앵커·작은따옴표링크·다줄참조정리 차단
+    const 확장2원문 = [
+      '## 구역',
+      '설명 A',
+      '```js',
+      'const keepPos = 1;',
+      '```',
+      '설명 B',
+      '',
+      '    codeA();',
+      '',
+      '    codeB();',
+      '',
+      '## 점검',
+      '- 첫 점검 지침은 반드시 지킨다.',
+      '## 점검',
+      '- 두 번째 점검 지침은 반드시 지킨다.',
+      '',
+      '다줄 제목 첫줄',
+      '둘째 2026-11-20까지만 줄',
+      '---',
+      '- 기준 `docs/missing.md` 수치 70 > 20 확인한다.',
+      '- <a id = guide></a> 2026-11-20까지만 적용.',
+      "- 2026-11-20까지만 [링크](https://example.org '제목') 본다.",
+      '- [멀티참조]는 2026-11-20까지만 적용.',
+      '- 슬롯 11-10~14 편에만 임시 예외를 적용한다.',
+      '',
+      '[멀티참조]:',
+      '  https://example.org/ref',
+      '',
+    ].join('\n');
+    fs.writeFileSync(대상, 확장2원문);
+    git(dir, ['commit', '-am', 'add gc13-21 fixtures']);
+    const 확장2바탕 = git(dir, ['rev-parse', 'HEAD']);
+    const 차단확인 = (변환) => {
+      git(dir, ['reset', '-q', '--hard', 확장2바탕]);
+      fs.writeFileSync(대상, 변환(확장2원문));
+      assert.equal(자기관문.관문({ 사본: dir, 바탕: 확장2바탕, 바뀐: 알림관문.바뀐것(dir, 확장2바탕), 기준날: '2026-12-01' }).통과, false);
+    };
+    차단확인((s) => s.replace('- 기준 `docs/missing.md` 수치 70 > 20 확인한다.', '- 기준 수치 20 > 70 확인한다.')); // GC13
+    차단확인((s) => s.replace("설명 A\n```js\nconst keepPos = 1;\n```\n설명 B", "설명 A\n설명 B\n```js\nconst keepPos = 1;\n```").replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', '')); // GC14
+    차단확인((s) => s.replace('codeA();\n\n    codeB();', 'codeA();\n    codeB();').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', '')); // GC16
+    차단확인((s) => s.replace('둘째 2026-11-20까지만 줄\n', '')); // GC17
+    차단확인((s) => s.replace('- 첫 점검 지침은 반드시 지킨다.\n', '').replace('- 슬롯 11-10~14 편에만 임시 예외를 적용한다.\n', '')); // GC18
+    차단확인((s) => s.replace('- <a id = guide></a> 2026-11-20까지만 적용.\n', '')); // GC19
+    차단확인((s) => s.replace('- [멀티참조]는 2026-11-20까지만 적용.\n', '')); // GC20
+    차단확인((s) => s.replace("- 2026-11-20까지만 [링크](https://example.org '제목') 본다.\n", '')); // GC21
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('교차검수 — P1 차단, GPT 통과 또는 GPT 한도 시 카본 통과만 승인한다', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-xrev-'));
+  try {
+    const 모의실행 = (모드) => (exe, args) => {
+      const cmd = args[1];
+      const fi = args.indexOf('--폴더');
+      const 폴더 = fi >= 0 ? args[fi + 1] : path.join(tmp, 'rev');
+      fs.mkdirSync(폴더, { recursive: true });
+      if (cmd === '준비') {
+        const 묶음 = ['partial-quota-carbon-ok', 'partial-quota-missing-gpt-b', 'partial-quota-corrupt-gpt-b', 'gpt-limit-carbon-missing-b'].includes(모드)
+          ? [{ 이름: 'A', sha256: 'hash-a' }, { 이름: 'B', sha256: 'hash-b' }]
+          : [{ 이름: 'A', sha256: 'hash-a' }];
+        fs.writeFileSync(path.join(폴더, '묶음.json'), JSON.stringify({ 묶음 }));
+        return { status: 0, stdout: '', stderr: '' };
+      }
+      if (cmd === 'GPT') {
+        if (모드 === 'gpt-p1') {
+          fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'hash-a', 빠진항목: [], 검증오류: [], 답: { findings: [{ grade: 'P1', problem: '규칙 누락' }] } }));
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        if (모드 === 'gpt-bad-marker') {
+          fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: false, 입력sha256: 'hash-a', 빠진항목: [], 검증오류: [], 답: { findings: [] } }));
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        if (모드 === 'gpt-missing-items') {
+          fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'hash-a', 빠진항목: ['x.md'], 검증오류: [], 답: { findings: [] } }));
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        if (모드 === 'gpt-verify-error') {
+          fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'hash-a', 빠진항목: [], 검증오류: ['schema'], 답: { findings: [] } }));
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        if (모드 === 'gpt-stale-hash') {
+          fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'stale-hash', 빠진항목: [], 검증오류: [], 답: { findings: [] } }));
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        if (모드 === 'fake-limit-spoof') {
+          fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify({ 상태: '한도 생략', 오류: 'fake' }));
+          return { status: 1, stdout: '', stderr: '' };
+        }
+        if (모드 === 'partial-quota-carbon-ok') {
+          fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'hash-a', 빠진항목: [], 검증오류: [], 답: { findings: [] } }));
+          fs.writeFileSync(path.join(폴더, 'GPT-B.json'), JSON.stringify({
+            상태: '차단', 입력sha256: 'hash-b',
+            차단증거: { 종류: '한도', 원문: 'GPT quota — 몫이 남은 Pro 계정이 없다(모두 주간이나 5시간 100%)' },
+          }));
+          return { status: 1, stdout: '', stderr: '' };
+        }
+        if (모드 === 'partial-quota-missing-gpt-b' || 모드 === 'partial-quota-corrupt-gpt-b') {
+          fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify({
+            상태: '차단', 입력sha256: 'hash-a',
+            차단증거: { 종류: '한도', 원문: 'GPT quota — 몫이 남은 Pro 계정이 없다(모두 주간이나 5시간 100%)' },
+          }));
+          if (모드 === 'partial-quota-corrupt-gpt-b') fs.writeFileSync(path.join(폴더, 'GPT-B.json'), '{broken');
+          return { status: 1, stdout: '', stderr: '' };
+        }
+        if (모드 === 'gpt-limit-carbon-ok' || 모드 === 'both-limit' || 모드 === 'gpt-limit-carbon-p1' || 모드 === 'gpt-limit-carbon-missing-b') {
+          fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify({
+            상태: '차단', 입력sha256: 'hash-a',
+            차단증거: { 종류: '한도', 원문: 'GPT quota — 몫이 남은 Pro 계정이 없다(모두 주간이나 5시간 100%)' },
+          }));
+          return { status: 1, stdout: '한도', stderr: '' };
+        }
+        fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'hash-a', 빠진항목: [], 검증오류: [], 답: { findings: [] } }));
+        return { status: 0, stdout: '', stderr: '' };
+      }
+      if (cmd === '카본') {
+        if (모드 === 'carbon-p1' || 모드 === 'gpt-limit-carbon-p1') {
+          fs.writeFileSync(path.join(폴더, '아르곤-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'hash-a', 빠진항목: [], 검증오류: [], 답: { findings: [{ grade: 'P1', problem: '링크 깨짐' }] } }));
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        if (모드 === 'carbon-incomplete-p1') {
+          fs.writeFileSync(path.join(폴더, '아르곤-A.json'), JSON.stringify({ 상태: '불완전', 표식맞음: false, 입력sha256: 'hash-a', 빠진항목: [], 검증오류: [], 답: { findings: [{ grade: 'P1', problem: '미완료 응답 P1' }] } }));
+          return { status: 1, stdout: '', stderr: '' };
+        }
+        if (모드 === 'both-limit') {
+          fs.writeFileSync(path.join(폴더, '아르곤-A.json'), JSON.stringify({ 상태: '실패', 오류: 'timeout' }));
+          return { status: 1, stdout: '', stderr: '' };
+        }
+        if (모드 === 'gpt-limit-carbon-missing-b') {
+          fs.writeFileSync(path.join(폴더, '아르곤-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'hash-a', 빠진항목: [], 검증오류: [], 답: { findings: [] } }));
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        if (모드 === 'partial-quota-carbon-ok' || 모드 === 'partial-quota-missing-gpt-b' || 모드 === 'partial-quota-corrupt-gpt-b') {
+          fs.writeFileSync(path.join(폴더, '아르곤-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'hash-a', 빠진항목: [], 검증오류: [], 답: { findings: [] } }));
+          fs.writeFileSync(path.join(폴더, '아르곤-B.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'hash-b', 빠진항목: [], 검증오류: [], 답: { findings: [] } }));
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        fs.writeFileSync(path.join(폴더, '아르곤-A.json'), JSON.stringify({ 상태: '읽음', 표식맞음: true, 입력sha256: 'hash-a', 빠진항목: [], 검증오류: [], 답: { findings: [] } }));
+        return { status: 0, stdout: '', stderr: '' };
+      }
+      return { status: 0, stdout: '', stderr: '' };
+    };
+
+    const 공통 = { 루트: tmp, 사본: tmp, 바탕: 'abc', 경로들: ['a.md'], 이름: 't', 배경: 'bg' };
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '1'), 실행: 모의실행('gpt-p1') }).통과, false);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '2'), 실행: 모의실행('carbon-p1') }).통과, false);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '2b'), 실행: 모의실행('carbon-incomplete-p1') }).통과, false);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '2c'), 실행: 모의실행('gpt-bad-marker') }).통과, false);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '2d'), 실행: 모의실행('gpt-missing-items') }).통과, false);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '2e'), 실행: 모의실행('gpt-verify-error') }).통과, false);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '2f'), 실행: 모의실행('gpt-stale-hash') }).통과, false);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '3'), 실행: 모의실행('both-ok') }).통과, true);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '4'), 실행: 모의실행('gpt-limit-carbon-ok') }).통과, true);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '4b'), 실행: 모의실행('partial-quota-carbon-ok') }).통과, true);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '4b2'), 실행: 모의실행('partial-quota-missing-gpt-b') }).통과, true);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '4b3'), 실행: 모의실행('partial-quota-corrupt-gpt-b') }).통과, false);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '4c'), 실행: 모의실행('fake-limit-spoof') }).통과, false);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '4d'), 실행: 모의실행('gpt-limit-carbon-p1') }).통과, false);
+    assert.equal(자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '4e'), 실행: 모의실행('gpt-limit-carbon-missing-b') }).통과, false);
+    const 보류 = 자기관문.교차검수({ ...공통, 폴더: path.join(tmp, '5'), 실행: 모의실행('both-limit') });
+    assert.equal(보류.통과, false);
+    assert.equal(보류.다시, true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('자기개선 상태 기계 — 비정기 요일 종료, 7일 뒤 자동 롤백과 교훈 기록, 수동 되돌림 오인 방지', async () => {
+  const { dir, 바탕 } = 임시저장소();
+  const rsi방 = path.join(dir, '_rsi');
+  const 시도방 = path.join(dir, '_work');
+  try {
+    // 1) 화요일(2026-12-01) 사전확인: 스냅샷 저장 후 할일: false
+    let 알림들 = [];
+    const 가짜건강 = ({ 기준날 }) => ({
+      version: 2,
+      기준날,
+      지침: { 머리커밋: 바탕, 작업본깨끗: true, 비만문서: [], 낡은곳: { 상태: '측정됨', 읽히는수: 5, 물러남수: 0, 사라짐수: 0, 저장소물러남수: 0, 저장소사라짐수: 0, 문서별: { 'docs/현장노트/샘플노트.md': 0 } }, 만료문구: [], 허용물러남: [], 누적문구: [], 허용깨진길: [] },
+      완성도: { 상태: '측정됨', 평균첫판통과율: 80, 전체넘김: 0, 막기뒤넘김: 0, 길: { 컷표영상: { 넘김: 0, 막기뒤넘김: 0 }, 그래픽: { 넘김: 0, 막기뒤넘김: 0 }, LAB: { 넘김: 0, 막기뒤넘김: 0 } } },
+      고르심: { 상태: '확인불가' },
+      수집: { 상태: '측정됨', 켜진수: 0, 문제수: 0, 항목: [] },
+      속도: { 관문대조: { 상태: '확인불가', 못넘음3배이상: 0, 자리상위: [] }, 검수반복: { 상태: '확인불가', 사슬2회이상: 0 }, 크레딧작업: { 상태: '확인불가', 실패수: 0 } },
+      후보: { 자동고침: [{ 경로: 'docs/마케팅/기획장부/제작절차.md', 점수: 3, 만료줄: [{ 줄: 5, 내용: '만료' }], 깨진길: [], 낡은줄: [], 중복수: 0 }], 재설계: [] },
+    });
+
+    const 화요작업 = 자기개선.만들기({
+      RSI방고정: rsi방,
+      시도방고정: 시도방,
+      공용고정: dir,
+      지금고정: new Date('2026-12-01T03:40:00+09:00'),
+      건강재기: 가짜건강,
+      받기: false,
+      알림고정: (m) => 알림들.push(m),
+    });
+    const r화 = await 화요작업.사전확인({});
+    assert.equal(r화.할일, false);
+    assert.equal(fs.existsSync(path.join(rsi방, 'snapshots', '2026-12-01.json')), true);
+
+    // 2) 수요일(2026-12-02) 키 없음 시 날 표 없이 조용히 종료
+    const 수요키없음 = 자기개선.만들기({
+      RSI방고정: rsi방,
+      시도방고정: 시도방,
+      공용고정: dir,
+      지금고정: new Date('2026-12-02T03:40:00+09:00'),
+      건강재기: 가짜건강,
+      키고르기: async () => ({ 이름: null }),
+      받기: false,
+      알림고정: (m) => 알림들.push(m),
+    });
+    const r수 = await 수요키없음.사전확인({});
+    assert.equal(r수.할일, false);
+    assert.equal(fs.existsSync(path.join(rsi방, '.표', '날-2026-12-02')), false);
+
+    // 3) 7일 뒤 제작절차 정리 후 영상 넘김 증가 시 자동 롤백 및 lessons.jsonl 기록 확인
+    const 올림id = '202611240340-abcdef';
+    const 올림커밋 = 바탕;
+    const 자동되돌림커밋 = '2222222222222222222222222222222222222222';
+    fs.mkdirSync(path.join(rsi방, 'runs', 올림id), { recursive: true });
+    const 반영후파일 = path.join(rsi방, 'runs', 올림id, '반영후스냅샷.json');
+    fs.writeFileSync(반영후파일, JSON.stringify(가짜건강({ 기준날: '2026-11-24' })));
+    fs.writeFileSync(path.join(rsi방, 'runs', 올림id, '기록.json'), JSON.stringify({
+      version: 1,
+      종류: 'doc-diet',
+      시작: '2026-11-24T03:40:00+09:00',
+      반영시각: '2026-11-24T04:00:00+09:00',
+      상태: '올림',
+      커밋: 올림커밋,
+      경로들: ['docs/마케팅/기획장부/제작절차.md'],
+      반영후스냅샷파일: 반영후파일,
+    }));
+
+    const 악화건강 = ({ 기준날 }) => {
+      const s = 가짜건강({ 기준날 });
+      s.완성도.길.컷표영상 = {
+        넘김: 2,
+        막기뒤넘김: 0,
+        넘김시각들: [
+          { 때: '2026-11-26T01:00:00Z', 막은뒤: false },
+          { 때: '2026-11-27T01:00:00Z', 막은뒤: false },
+        ],
+      };
+      return s;
+    };
+    const 롤백작업 = 자기개선.만들기({
+      RSI방고정: rsi방,
+      시도방고정: 시도방,
+      공용고정: dir,
+      지금고정: new Date('2026-12-01T03:40:00+09:00'),
+      건강재기: 악화건강,
+      받기: false,
+      알림고정: (m) => 알림들.push(m),
+      되돌림고정: ({ 밀기전 }) => {
+        밀기전(자동되돌림커밋);
+        return { 결과: '되돌림', 커밋: 자동되돌림커밋 };
+      },
+    });
+    const r롤백 = await 롤백작업.사전확인({});
+    assert.equal(r롤백.할일, false);
+    const 갱신기록 = JSON.parse(fs.readFileSync(path.join(rsi방, 'runs', 올림id, '기록.json'), 'utf8'));
+    assert.equal(갱신기록.상태, '되돌림');
+    assert.equal(갱신기록.자동되돌림커밋, 자동되돌림커밋);
+    assert.equal(fs.existsSync(path.join(rsi방, 'lessons.jsonl')), true);
+    assert.equal(알림들.some((m) => m.includes('자동 되돌리기')), true);
+
+    // 4) GA8: 되돌림보기는 자동되돌림커밋은 오인하지 않고, 별도 수동 revert 커밋은 정확히 감지한다
+    const 수동대상id = '202611240340-aaaa99';
+    const 수동원본커밋 = '3333333333333333333333333333333333333333';
+    const 수동revert커밋 = '4444444444444444444444444444444444444444';
+    const 가짜git = (cwd, args) => {
+      if (args.includes(`--grep=This reverts commit ${올림커밋}`)) return Buffer.from(`${자동되돌림커밋}\n`, 'utf8');
+      if (args.includes(`--grep=This reverts commit ${수동원본커밋}`)) return Buffer.from(`${수동revert커밋}\n`, 'utf8');
+      if (args.includes('--format=%B') && args.includes(수동revert커밋)) return Buffer.from(`revert\n\nThis reverts commit ${수동원본커밋}.\n`, 'utf8');
+      if (args.includes('diff-tree') && args.includes(수동revert커밋)) return Buffer.from('docs/현장노트/샘플노트.md\n', 'utf8');
+      return Buffer.from('', 'utf8');
+    };
+    assert.equal(자기개선.되돌림보기({ RSI방: rsi방, 실행방: path.join(rsi방, 'runs'), 공용: dir, git: 가짜git }), false);
+    assert.equal(fs.existsSync(path.join(rsi방, '멈춤.json')), false);
+
+    fs.mkdirSync(path.join(rsi방, 'runs', 수동대상id), { recursive: true });
+    fs.writeFileSync(path.join(rsi방, 'runs', 수동대상id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-24T03:40:00+09:00', 상태: '올림', 커밋: 수동원본커밋, 경로들: ['docs/현장노트/샘플노트.md'],
+    }));
+    assert.equal(자기개선.되돌림보기({ RSI방: rsi방, 실행방: path.join(rsi방, 'runs'), 공용: dir, git: 가짜git }), true);
+    assert.equal(fs.existsSync(path.join(rsi방, '멈춤.json')), true);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(rsi방, 'runs', 수동대상id, '기록.json'), 'utf8')).상태, '수동되돌림');
+    fs.rmSync(path.join(rsi방, '멈춤.json'), { force: true });
+
+    // 5) B-2: 뒤 스냅샷 없이 창(10일)이 닫히면 미검증종료 처리, 연속 2건이면 멈춤.json 생성
+    const 미검증1 = '202611150340-111111';
+    const 미검증2 = '202611160340-222222';
+    fs.mkdirSync(path.join(rsi방, 'runs', 미검증1), { recursive: true });
+    fs.mkdirSync(path.join(rsi방, 'runs', 미검증2), { recursive: true });
+    fs.writeFileSync(path.join(rsi방, 'runs', 미검증1, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-15T03:40:00+09:00', 상태: '올림', 커밋: 올림커밋, 경로들: ['docs/현장노트/샘플노트.md'],
+    }));
+    fs.writeFileSync(path.join(rsi방, 'runs', 미검증2, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-16T03:40:00+09:00', 상태: '올림', 커밋: 올림커밋, 경로들: ['docs/현장노트/샘플노트.md'],
+    }));
+    await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir, 지금고정: new Date('2026-12-03T03:40:00+09:00'),
+      건강재기: 가짜건강, 받기: false, 알림고정: (m) => 알림들.push(m),
+    }).사전확인({});
+    assert.equal(JSON.parse(fs.readFileSync(path.join(rsi방, 'runs', 미검증1, '기록.json'), 'utf8')).상태, '미검증종료');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(rsi방, 'runs', 미검증2, '기록.json'), 'utf8')).상태, '미검증종료');
+    assert.equal(fs.existsSync(path.join(rsi방, '멈춤.json')), true);
+    fs.rmSync(path.join(rsi방, '멈춤.json'), { force: true });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('안전올리기 & 안전되돌리기 — 임시 bare 원격으로 빨리감기 반영·되돌리기·충돌 중단을 검증한다', () => {
+  const { dir, 바탕 } = 임시저장소();
+  const root = path.join(dir, '_root');
+  const remote = path.join(dir, '_remote.git');
+  const 사본 = path.join(dir, '_copy');
+  const 시도 = path.join(dir, '_try');
+  try {
+    fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
+    for (const f of 자기관문.고정시험) {
+      fs.writeFileSync(path.join(dir, f), "require('node:test')('pass',()=>{});\n");
+    }
+    git(dir, ['add', 'tests']);
+    git(dir, ['commit', '-m', 'add fixed tests']);
+    const 새바탕 = git(dir, ['rev-parse', 'HEAD']);
+    git(dir, ['init', '--bare', remote]);
+    git(dir, ['remote', 'add', 'origin', remote]);
+    git(dir, ['push', 'origin', 'master:refs/heads/master']);
+    git(dir, ['fetch', '-q', 'origin', 'master']);
+
+    // 모의 바로올리기·관련시험(테스트 전용 루트 구성)
+    fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'tests', 'mock.test.js'), "const assert=require('node:assert'); require('node:test')('ok',()=>assert.ok(1));\n");
+    fs.writeFileSync(path.join(root, 'tools', '관련시험.js'), "exports.고르기 = () => ({ 시험: [] });\n");
+    fs.writeFileSync(path.join(root, 'tools', '바로올리기.js'), "console.log('{}');\n");
+    for (const f of 자기관문.고정시험) {
+      fs.writeFileSync(path.join(root, f), "require('node:test')('pass',()=>{});\n");
+    }
+
+    // 사본 준비 후 허용 파일 수정
+    git(dir, ['clone', '-q', dir, 사본]);
+    const 수정경로 = 'docs/현장노트/샘플노트.md';
+    const 수정글 = '# 샘플 현장 노트\n\n## 유지할 절\n- 참고: [절차](../마케팅/기획장부/제작절차.md#keep-anchor)\n';
+    fs.writeFileSync(path.join(사본, 수정경로), 수정글);
+    const 바탕blob = { [수정경로]: git(사본, ['rev-parse', `${새바탕}:${수정경로}`]) };
+    알림관문.바뀐것(사본, 새바탕);
+    const 후blob = 알림관문.blob들(사본, [수정경로]);
+
+    const 모의바로올리기 = (exe, args) => {
+      const 저장소idx = args.indexOf('--저장소');
+      const cwd = args[저장소idx + 1];
+      const msgFile = args[args.indexOf('-F') + 1];
+      const files = args.slice(1, 저장소idx);
+      const 원격머리 = git(cwd, ['rev-parse', 'HEAD']);
+      git(cwd, ['add', ...files]);
+      git(cwd, ['commit', '-F', msgFile]);
+      const 커밋 = git(cwd, ['rev-parse', 'HEAD']);
+      return {
+        status: 0,
+        stdout: JSON.stringify({
+          결과: '미리 보기',
+          바탕: 원격머리,
+          원격머리,
+          머리: 커밋,
+          공개: { 켜짐: true, 걸림: [] },
+          용량: { 통과: true },
+        }),
+        stderr: '',
+      };
+    };
+
+    const up = 자기관문.안전올리기({
+      공용: dir,
+      루트: root,
+      사본,
+      시도폴더: path.join(시도, 'up1'),
+      종류: 자기관문.종류표['doc-diet'],
+      원천: [수정경로],
+      바탕blob,
+      후blob,
+      메시지: 'docs(자기개선): 테스트 반영\n\n자기개선-id: 202612010340-112233\n',
+      실행: 모의바로올리기,
+      고르기: () => ({ 시험: [] }),
+    });
+    assert.equal(up.결과, '올림', up.이유);
+    assert.match(up.커밋, /^[0-9a-f]{40}$/);
+    // CA4: bare origin/master가 실제로 up.커밋으로 이동했는지 검증
+    assert.equal(git(remote, ['rev-parse', 'refs/heads/master']), up.커밋);
+
+    // 멈출까 콜백이 작동하면 안전되돌리기 즉시 중단
+    const stopRev = 자기관문.안전되돌리기({
+      공용: dir,
+      루트: root,
+      대상커밋: up.커밋,
+      시도폴더: path.join(시도, 'rev-stop'),
+      까닭: '멈춤 확인',
+      실행: 모의바로올리기,
+      고르기: () => ({ 시험: [] }),
+      멈출까: () => '멈춤',
+    });
+    assert.equal(stopRev.결과, '중단');
+    assert.match(stopRev.이유, /멈춤/);
+
+    // 실제 안전되돌리기로 원격 복원 + CA4(커밋 메시지 및 파일 복원 검증)
+    const okRev = 자기관문.안전되돌리기({
+      공용: dir,
+      루트: root,
+      대상커밋: up.커밋,
+      시도폴더: path.join(시도, 'rev-ok'),
+      까닭: '악화 검증',
+      실행: 모의바로올리기,
+      고르기: () => ({ 시험: [] }),
+    });
+    assert.equal(okRev.결과, '되돌림', okRev.이유);
+    assert.equal(git(remote, ['rev-parse', 'refs/heads/master']), okRev.커밋);
+    assert.match(git(remote, ['log', '-1', '--format=%B', okRev.커밋]), new RegExp(`This reverts commit ${up.커밋}`));
+    assert.match(git(remote, ['show', `${okRev.커밋}:${수정경로}`]), /11-01~05/);
+
+    // GB1: worktree 대상 폴더가 비어 있지 않아 add가 실패해도 기존 파일을 지우지 않는다
+    const 충돌시도 = path.join(시도, 'collide');
+    const 기존폴더 = path.join(충돌시도, '올리기');
+    fs.mkdirSync(기존폴더, { recursive: true });
+    fs.writeFileSync(path.join(기존폴더, 'sentinel.txt'), 'keep');
+    const add실패올림 = 자기관문.안전올리기({
+      공용: dir, 루트: root, 사본, 시도폴더: 충돌시도,
+      종류: 자기관문.종류표['doc-diet'], 원천: [수정경로], 바탕blob, 후blob,
+      메시지: 'docs(자기개선): collide\n', 실행: 모의바로올리기, 고르기: () => ({ 시험: [] }),
+    });
+    assert.equal(add실패올림.결과, '못 올림');
+    assert.equal(fs.readFileSync(path.join(기존폴더, 'sentinel.txt'), 'utf8'), 'keep');
+
+    // GB2: 끊긴 길 삭제 뒤 원격이 그 경로를 복구하면 최신 원격 기준 정적 관문 재검사로 차단된다
+    const 복구대상 = 'docs/existing.md';
+    const 노트원문 = fs.readFileSync(path.join(dir, 수정경로), 'utf8') + '- 참고: `docs/existing.md` 문서.\n';
+    git(dir, ['fetch', '-q', 'origin', 'master']);
+    git(dir, ['reset', '-q', '--hard', okRev.커밋]);
+    fs.writeFileSync(path.join(dir, 수정경로), 노트원문);
+    git(dir, ['commit', '-am', 'add broken ref line']);
+    git(dir, ['push', 'origin', 'HEAD:refs/heads/master']);
+    const 전바탕 = git(dir, ['rev-parse', 'HEAD']);
+    const 사본2 = path.join(dir, '_copy2');
+    git(dir, ['clone', '-q', dir, 사본2]);
+    fs.writeFileSync(path.join(사본2, 수정경로), 노트원문.replace('- 참고: `docs/existing.md` 문서.\n', ''));
+    알림관문.바뀐것(사본2, 전바탕);
+    const gb2바탕blob = { [수정경로]: git(사본2, ['rev-parse', `${전바탕}:${수정경로}`]) };
+    const gb2후blob = 알림관문.blob들(사본2, [수정경로]);
+    // 원격에만 docs/existing.md 복구 커밋 추가(수정경로는 그대로이므로 blob 충돌은 없음)
+    fs.writeFileSync(path.join(dir, 복구대상), '# 복구됨\n');
+    git(dir, ['add', 복구대상]);
+    git(dir, ['commit', '-m', 'restore existing doc']);
+    git(dir, ['push', 'origin', 'HEAD:refs/heads/master']);
+    const gb2결과 = 자기관문.안전올리기({
+      공용: dir, 루트: root, 사본: 사본2, 시도폴더: path.join(시도, 'up-gb2'),
+      종류: 자기관문.종류표['doc-diet'], 원천: [수정경로], 바탕blob: gb2바탕blob, 후blob: gb2후blob,
+      메시지: 'docs(자기개선): gb2\n', 실행: 모의바로올리기, 고르기: () => ({ 시험: [] }),
+    });
+    assert.equal(gb2결과.결과, '바탕 바뀜');
+    assert.match(gb2결과.이유, /정적 관문 재검사/);
+    assert.match(gb2결과.이유, /허용 사유 없이/);
+
+    // GA9 / CA4 / CB1 / GC2: 아직 되돌리지 않은 새 올림 뒤 원격에서 같은 파일을 바꾸면 '원격에서 이미 변경'으로 중단되고 원격 비조상 커밋은 거부된다
+    const 새기점 = git(dir, ['rev-parse', 'HEAD']);
+    const 사본3 = path.join(dir, '_copy3');
+    git(dir, ['clone', '-q', dir, 사본3]);
+    const 대상노트3 = fs.readFileSync(path.join(사본3, 수정경로), 'utf8').replace(/^- .*11-01~05.*\r?\n/m, '');
+    fs.writeFileSync(path.join(사본3, 수정경로), 대상노트3);
+    알림관문.바뀐것(사본3, 새기점);
+    const up2 = 자기관문.안전올리기({
+      공용: dir, 루트: root, 사본: 사본3, 시도폴더: path.join(시도, 'up2'),
+      종류: 자기관문.종류표['doc-diet'], 원천: [수정경로],
+      바탕blob: { [수정경로]: git(dir, ['rev-parse', `${새기점}:${수정경로}`]) },
+      후blob: 알림관문.blob들(사본3, [수정경로]),
+      메시지: 'docs(자기개선): conflict base\n', 실행: 모의바로올리기, 고르기: () => ({ 시험: [] }),
+    });
+    assert.equal(up2.결과, '올림', up2.이유);
+    git(dir, ['fetch', '-q', 'origin', 'master']);
+    git(dir, ['reset', '-q', '--hard', up2.커밋]);
+    fs.writeFileSync(path.join(dir, 수정경로), `${대상노트3}- 원격 추가 규칙.\n`);
+    git(dir, ['commit', '-am', 'remote changes target after up2']);
+    git(dir, ['push', 'origin', 'HEAD:refs/heads/master']);
+    const 원격충돌전 = git(remote, ['rev-parse', 'refs/heads/master']);
+    const conflictRev = 자기관문.안전되돌리기({
+      공용: dir, 루트: root, 대상커밋: up2.커밋, 시도폴더: path.join(시도, 'rev-conflict'),
+      까닭: '원격 충돌 확인', 실행: 모의바로올리기, 고르기: () => ({ 시험: [] }),
+    });
+    assert.equal(conflictRev.결과, '실패');
+    assert.match(conflictRev.이유, /원격에서 이미 변경/);
+    assert.equal(git(remote, ['rev-parse', 'refs/heads/master']), 원격충돌전);
+    const 고아커밋 = (() => {
+      git(사본3, ['commit', '-am', 'orphan']);
+      return git(사본3, ['rev-parse', 'HEAD']);
+    })();
+    assert.equal(자기관문.안전되돌리기({
+      공용: dir, 루트: root, 대상커밋: 고아커밋, 시도폴더: path.join(시도, 'rev-orphan'),
+      까닭: '비조상 확인', 실행: 모의바로올리기, 고르기: () => ({ 시험: [] }),
+    }).결과, '실패');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('자기개선 안전 보완 — 알림 실패 유지, 멈춤 선차단, 되돌리기실패 멈춤 전환, 사후 제안/예외 분리', async () => {
+  const { dir } = 임시저장소();
+  const rsi방 = path.join(dir, '_rsi2');
+  const 시도방 = path.join(dir, '_work2');
+  try {
+    // 1) CB4: 알림 전송 실패 시 알림이력.json에 기록하지 않는다
+    const 첫시도 = 자기개선.하루한번알림(rsi방, 'k1', '테스트', new Date('2026-12-01T03:40:00+09:00'), () => ({ ok: false }));
+    assert.equal(첫시도, false);
+    assert.equal(fs.existsSync(path.join(rsi방, '알림이력.json')), false);
+
+    // 2) GB3/CB1 & GB9: 되돌리기실패 기록은 올림으로 뒤집히지 않고, 되돌리는중 복구 시 교훈이 기록된다
+    const 실행방 = path.join(rsi방, 'runs');
+    const 실패id = '202611200340-aaaa11';
+    const 복구id = '202611210340-bbbb22';
+    const 커밋 = git(dir, ['rev-parse', 'HEAD']);
+    fs.mkdirSync(path.join(실행방, 실패id), { recursive: true });
+    fs.mkdirSync(path.join(실행방, 복구id), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 실패id, '기록.json'), JSON.stringify({
+      version: 1, 상태: '되돌리기실패', 올릴커밋들: [{ 커밋 }],
+    }));
+    fs.writeFileSync(path.join(실행방, 복구id, '기록.json'), JSON.stringify({
+      version: 1, 상태: '되돌리는중', 커밋, 경로들: ['docs/현장노트/샘플노트.md'],
+      되돌릴커밋들: [{ 커밋 }], 되돌림사유: '중단 복구 테스트',
+    }));
+    const 복구알림 = [];
+    const 가짜품 = (cwd, args) => {
+      if (args[0] === 'cat-file' || args[0] === 'merge-base') return Buffer.from('');
+      return Buffer.from('');
+    };
+    자기개선.올림맞추기({ RSI방: rsi방, 실행방, 공용: dir, 지금: new Date('2026-12-01T03:40:00+09:00'), 받기: false, 알림: (m) => 복구알림.push(m) });
+    // 실제 dir HEAD는 origin/master가 없으므로 git mock 대신 직접 local refs/remotes/origin/master 설정 후 검증
+    git(dir, ['update-ref', 'refs/remotes/origin/master', 커밋]);
+    자기개선.올림맞추기({ RSI방: rsi방, 실행방, 공용: dir, 지금: new Date('2026-12-01T03:40:00+09:00'), 받기: false, 알림: (m) => 복구알림.push(m) });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(실행방, 실패id, '기록.json'), 'utf8')).상태, '되돌리기실패');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(실행방, 복구id, '기록.json'), 'utf8')).상태, '되돌림');
+    assert.equal(자기개선.최근교훈들(rsi방, 10).some((x) => x.원본커밋 === 커밋), true);
+    assert.equal(복구알림.length, 1);
+
+    // 3) GB1/CB6: 멈춤.json이 있으면 7일 검증 되돌리기 루프조차 돌지 않는다
+    let 되돌리기불림 = 0;
+    const 올림id = '202611240340-cccc33';
+    fs.mkdirSync(path.join(실행방, 올림id), { recursive: true });
+    fs.mkdirSync(path.join(rsi방, 'snapshots'), { recursive: true });
+    const 앞스냅 = {
+      version: 2,
+      기준날: '2026-11-24',
+      지침: { 머리커밋: 커밋, 작업본깨끗: true, 물러난표해시: 'a1b2c3d4e5f60708', 읽히는해시: '1122334455667788', 낡은곳: { 상태: '측정됨', 읽히는수: 1, 저장소물러남수: 0, 저장소사라짐수: 0, 문서별: { 'docs/마케팅/기획장부/제작절차.md': 0 } }, 만료문구: [], 허용깨진길: [] },
+      완성도: { 상태: '측정됨', 평균첫판통과율: 80, 길: { 컷표영상: { 넘김: 0, 막기뒤넘김: 0 } } },
+      고르심: { 상태: '확인불가' },
+      수집: { 상태: '확인불가', 항목: [] },
+      속도: { 관문대조: { 상태: '확인불가', 못넘음3배이상: 0, 자리상위: [] }, 검수반복: { 상태: '확인불가', 사슬2회이상: 0 }, 크레딧작업: { 상태: '확인불가', 실패수: 0 } },
+      후보: { 자동고침: [], 재설계: [] },
+    };
+    const 악화뒤건강 = () => ({
+      ...structuredClone(앞스냅),
+      기준날: '2026-12-01',
+      완성도: {
+        상태: '측정됨',
+        평균첫판통과율: 80,
+        길: { 컷표영상: { 넘김: 2, 막기뒤넘김: 0, 넘김시각들: [{ 때: '2026-11-26T01:00:00Z', 막은뒤: false }, { 때: '2026-11-27T01:00:00Z', 막은뒤: false }] } },
+      },
+    });
+    const 공용반영후파일 = path.join(rsi방, 'snapshots', '2026-11-24.json');
+    fs.writeFileSync(공용반영후파일, JSON.stringify(앞스냅));
+    fs.writeFileSync(path.join(실행방, 올림id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-24T03:40:00+09:00', 반영시각: '2026-11-24T04:00:00+09:00', 상태: '올림', 커밋, 경로들: ['docs/마케팅/기획장부/제작절차.md'],
+      반영후스냅샷파일: 공용반영후파일,
+    }));
+    fs.writeFileSync(path.join(rsi방, '멈춤.json'), JSON.stringify({ 까닭: '테스트 멈춤' }));
+    const r멈춤 = await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir, 지금고정: new Date('2026-12-01T03:40:00+09:00'),
+      건강재기: 악화뒤건강,
+      받기: false,
+      알림고정: () => ({ ok: true }),
+      되돌림고정: () => { 되돌리기불림++; return { 결과: '되돌림', 커밋 }; },
+    }).사전확인({});
+    assert.equal(r멈춤.할일, false);
+    assert.equal(되돌리기불림, 0);
+
+    // 4) GB7/CB3/GA10: 되돌리기 실패 시 별도 되돌림커밋 보존 + 멈춤.json 생성 + 다음 올림맞추기에서 새 원격 커밋 확인 시 복구
+    const 실패후복구id = '202611240340-dddd44';
+    fs.writeFileSync(path.join(dir, 'docs/현장노트/샘플노트.md'), '# 샘플 현장 노트\n\n## 유지할 절\n- 복구용 2차 커밋.\n');
+    git(dir, ['commit', '-am', 'commit for revert recovery']);
+    const 후보되돌림커밋 = git(dir, ['rev-parse', 'HEAD']);
+    fs.rmSync(path.join(rsi방, '멈춤.json'), { force: true });
+    fs.writeFileSync(path.join(실행방, 올림id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-24T03:40:00+09:00', 상태: '유지', 커밋, 경로들: ['docs/마케팅/기획장부/제작절차.md'],
+    }));
+    fs.mkdirSync(path.join(실행방, 실패후복구id), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 실패후복구id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-24T03:40:00+09:00', 반영시각: '2026-11-24T04:00:00+09:00', 상태: '올림', 커밋, 경로들: ['docs/마케팅/기획장부/제작절차.md'],
+      반영후스냅샷파일: 공용반영후파일,
+    }));
+    const r실패 = await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir, 지금고정: new Date('2026-12-01T03:40:00+09:00'),
+      건강재기: 악화뒤건강,
+      받기: false,
+      알림고정: () => ({ ok: true }),
+      되돌림고정: ({ 밀기전 }) => {
+        밀기전(후보되돌림커밋);
+        return { 결과: '실패', 이유: '되돌리기 도중 원격에서 대상 파일이 이미 바뀌었다' };
+      },
+    }).사전확인({});
+    assert.equal(r실패.할일, false);
+    assert.equal(fs.existsSync(path.join(rsi방, '멈춤.json')), true);
+    const 남긴기록 = JSON.parse(fs.readFileSync(path.join(실행방, 실패후복구id, '기록.json'), 'utf8'));
+    assert.equal(남긴기록.상태, '되돌리기실패');
+    assert.equal(남긴기록.되돌릴커밋들[0].커밋, 후보되돌림커밋);
+    assert.equal(Boolean(남긴기록.되돌림확인), false);
+    // 실제 원격이 아직 이전 커밋(커밋)을 가리킬 때는 복구되지 않고, 후보되돌림커밋이 origin에 반영된 뒤에만 되돌림으로 전환된다(GA10)
+    자기개선.올림맞추기({ RSI방: rsi방, 실행방, 공용: dir, 지금: new Date('2026-12-02T03:40:00+09:00'), 받기: false, 알림: () => ({ ok: true }) });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(실행방, 실패후복구id, '기록.json'), 'utf8')).상태, '되돌리기실패');
+    git(dir, ['update-ref', 'refs/remotes/origin/master', 후보되돌림커밋]);
+    자기개선.올림맞추기({ RSI방: rsi방, 실행방, 공용: dir, 지금: new Date('2026-12-02T03:45:00+09:00'), 받기: false, 알림: () => ({ ok: true }) });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(실행방, 실패후복구id, '기록.json'), 'utf8')).상태, '되돌림');
+    assert.equal(fs.existsSync(path.join(rsi방, '멈춤.json')), false);
+
+    // 4b) GA11 / GC7: 남은것치우기는 기준 지금 기준 8일 전 비기록/타소유/무소유 manual-rev를 보존하고, 소유자 죽은 manual-rev만 정리한다
+    const 기준지금 = new Date('2026-12-01T03:40:00+09:00');
+    const 여덟일전 = new Date(기준지금.getTime() - 8 * 864e5);
+    const 비기록 = path.join(시도방, '보관');
+    const 타소유 = path.join(시도방, '202611100340-eeeeee');
+    const 무소유수동 = path.join(시도방, 'manual-rev-999999');
+    const 내죽은수동 = path.join(시도방, 'manual-rev-888888');
+    fs.mkdirSync(비기록, { recursive: true });
+    fs.writeFileSync(path.join(비기록, 'note.txt'), 'keep');
+    fs.utimesSync(비기록, 여덟일전, 여덟일전);
+    fs.mkdirSync(타소유, { recursive: true });
+    fs.writeFileSync(path.join(타소유, '.rsi-owner.json'), JSON.stringify({ rsiDir: path.join(dir, '_other_rsi'), pid: 999999 }));
+    fs.utimesSync(타소유, 여덟일전, 여덟일전);
+    fs.mkdirSync(무소유수동, { recursive: true });
+    fs.utimesSync(무소유수동, 여덟일전, 여덟일전);
+    fs.mkdirSync(내죽은수동, { recursive: true });
+    fs.writeFileSync(path.join(내죽은수동, '.rsi-owner.json'), JSON.stringify({ rsiDir: path.resolve(rsi방), pid: 999999 }));
+    fs.utimesSync(내죽은수동, 여덟일전, 여덟일전);
+    자기개선.남은것치우기({ RSI방: rsi방, 실행방, 시도방, 공용: dir, 지금: 기준지금 });
+    assert.equal(fs.existsSync(비기록), true);
+    assert.equal(fs.existsSync(타소유), true);
+    assert.equal(fs.existsSync(무소유수동), true);
+    assert.equal(fs.existsSync(내죽은수동), false);
+
+    // 4c) C-3/C-4: 안전되돌리기 도중 결과='중단' 시 되돌림중단 상태로 전환하고 멈춤.json을 만들지 않는다
+    const 꺼둠시도 = '202611240340-ffff55';
+    const 미품음커밋 = '9999999999999999999999999999999999999999';
+    fs.mkdirSync(path.join(실행방, 꺼둠시도), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 꺼둠시도, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-24T03:40:00+09:00', 반영시각: '2026-11-24T04:00:00+09:00', 상태: '올림', 커밋, 경로들: ['docs/마케팅/기획장부/제작절차.md'],
+      반영후스냅샷파일: 공용반영후파일,
+    }));
+    fs.rmSync(path.join(rsi방, '꺼둠'), { force: true });
+    fs.rmSync(path.join(rsi방, '멈춤.json'), { force: true });
+    const r꺼둠 = await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir, 지금고정: new Date('2026-12-01T03:40:00+09:00'),
+      건강재기: 악화뒤건강,
+      받기: false,
+      알림고정: () => ({ ok: true }),
+      되돌림고정: ({ 밀기전 }) => {
+        밀기전(미품음커밋);
+        fs.writeFileSync(path.join(rsi방, '꺼둠'), '1');
+        return { 결과: '중단', 이유: '되돌리기 중 꺼둠' };
+      },
+    }).사전확인({});
+    assert.equal(r꺼둠.할일, false);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(실행방, 꺼둠시도, '기록.json'), 'utf8')).상태, '되돌림중단');
+    assert.equal(fs.existsSync(path.join(rsi방, '멈춤.json')), false);
+    fs.rmSync(path.join(rsi방, '꺼둠'), { force: true });
+    자기개선.올림맞추기({ RSI방: rsi방, 실행방, 공용: dir, 지금: new Date('2026-12-02T03:40:00+09:00'), 받기: false });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(실행방, 꺼둠시도, '기록.json'), 'utf8')).상태, '올림');
+
+    // 4d) C-5/GC5: 다른 회차가 도는 중이어도 멈춤.json을 먼저 쓰고 일치하는 대상 기록을 수동되돌림으로 동기화한다
+    const 도는중id = '202612020340-aaaa77';
+    fs.mkdirSync(path.join(실행방, 도는중id), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 도는중id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-12-02T03:40:00+09:00', 상태: '도는 중', pid: process.pid, 커밋: 후보되돌림커밋,
+    }));
+    const 수동대상id = '202611240340-eeee66';
+    fs.mkdirSync(path.join(실행방, 수동대상id), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 수동대상id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-24T03:40:00+09:00', 상태: '되돌리기실패', 커밋, 경로들: ['docs/마케팅/기획장부/제작절차.md'],
+    }));
+    const syncRes = 자기개선.수동되돌림기록맞추기({
+      RSI방: rsi방,
+      실행방,
+      대상커밋: 커밋,
+      되돌린커밋: '3333333333333333333333333333333333333333',
+    });
+    assert.equal(syncRes.동기화, true);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(실행방, 수동대상id, '기록.json'), 'utf8')).상태, '수동되돌림');
+    assert.equal(fs.existsSync(path.join(rsi방, '멈춤.json')), true);
+
+    // 5) CA6 / GC4 / GD4: CLI 되돌리기 & 마른실행은 격리 환경 변수로 돌며 기록에 없는 커밋은 거절한다
+    const cliEnv = {
+      ...깨끗한Git환경,
+      SYNK_RSI_DIR: path.join(dir, '_cli_rsi'),
+      SYNK_RSI_WORK: path.join(dir, '_cli_work'),
+      SYNK_RSI_COMMON: dir,
+      SYNK_RSI_MEASURE: dir,
+    };
+    fs.writeFileSync(path.join(dir, 'docs/현장노트/샘플노트.md'), '# 샘플 현장 노트\n\n## 유지할 절\n- 제목만 흉내 낸 커밋.\n');
+    git(dir, ['commit', '-am', 'docs: 흉내\n\n자기개선-id: 202612010340-abcdef']);
+    const 가짜표식커밋 = git(dir, ['rev-parse', 'HEAD']);
+    const cli = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', '크레딧작업', '자기개선.js'), '되돌리기', 가짜표식커밋], {
+      cwd: path.join(__dirname, '..'),
+      env: cliEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(cli.status, 1);
+    assert.match(cli.stdout, /자기 개선 작업이 올린 커밋만/);
+    assert.equal(fs.existsSync(cliEnv.SYNK_RSI_WORK), false);
+
+    const dryCli = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', '크레딧작업', '자기개선.js'), '마른실행', '--오늘', '2026-12-03'], {
+      cwd: path.join(__dirname, '..'),
+      env: cliEnv,
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+    assert.equal(dryCli.status, 0, dryCli.stderr);
+    assert.match(dryCli.stdout, /SYNK 시스템 건강 계기판/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('자기개선 v2.1 보완 — 실시간 원격 재기, 반영시각 창, GC1~GC9·CC1~CC5·CA3 검증', async () => {
+  const { dir } = 임시저장소();
+  const remote = path.join(dir, '_remote.git');
+  const rsi방 = path.join(dir, '_rsi_v21');
+  const 실행방 = path.join(rsi방, 'runs');
+  const 스냅샷방 = path.join(rsi방, 'snapshots');
+  const 시도방 = path.join(dir, '_work_v21');
+  try {
+    git(dir, ['init', '--bare', remote]);
+    git(dir, ['remote', 'add', 'origin', remote]);
+    git(dir, ['push', 'origin', 'master:refs/heads/master']);
+    git(dir, ['fetch', '-q', 'origin', 'master']);
+    const 원격바탕 = git(dir, ['rev-parse', 'refs/remotes/origin/master']);
+
+    // GA7 / CA3: 공용 작업본에 미추적·미커밋 변경이 있어도 실제 시스템건강.재기 경로(건강재기 생략)는 단일 origin SHA의 깨끗한 worktree에서 잰다
+    fs.writeFileSync(path.join(dir, 'docs/현장노트/dirty.md'), '# 미추적 문서\n');
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# LOCAL DIRTY\n');
+    const r깨끗 = await 자기개선.만들기({
+      RSI방고정: rsi방,
+      시도방고정: 시도방,
+      공용고정: dir,
+      지금고정: new Date('2026-12-01T03:40:00+09:00'),
+      받기: false,
+      알림고정: () => ({ ok: true }),
+    }).사전확인({});
+    assert.equal(r깨끗.할일, false);
+    const 오늘스냅 = JSON.parse(fs.readFileSync(path.join(스냅샷방, '2026-12-01.json'), 'utf8'));
+    assert.equal(오늘스냅.지침.작업본깨끗, true);
+    assert.equal(오늘스냅.지침.머리커밋, 원격바탕);
+
+    // GC6 / CC3 / CB2: 되돌림보기가 수동 revert를 감지해 조기 종료할 때도 유효한 당일 스냅샷 본문을 원격미확인으로 덮어쓰지 않는다
+    git(dir, ['reset', '-q', '--hard', 원격바탕]);
+    fs.rmSync(path.join(dir, 'docs/현장노트/dirty.md'), { force: true });
+    const 수동감지용id = '202611240340-cb2001';
+    fs.mkdirSync(path.join(실행방, 수동감지용id), { recursive: true });
+    const 기존노트원문 = fs.readFileSync(path.join(dir, 'docs/현장노트/샘플노트.md'), 'utf8');
+    const 복원바탕blob = git(dir, ['rev-parse', `${원격바탕}:docs/현장노트/샘플노트.md`]);
+    fs.writeFileSync(path.join(dir, 'docs/현장노트/샘플노트.md'), 기존노트원문.replace(/^- .*11-01~05.*\r?\n/m, ''));
+    git(dir, ['commit', '-am', 'simulated auto diet commit']);
+    git(dir, ['push', 'origin', 'HEAD:refs/heads/master']);
+    const 가짜올림커밋 = git(dir, ['rev-parse', 'HEAD']);
+    const 복원후blob = git(dir, ['rev-parse', `${가짜올림커밋}:docs/현장노트/샘플노트.md`]);
+    // 되돌림보기 실측 우회: 바탕blob으로 origin/master가 돌아간 일반 커밋(GD5) 상황을 만들어 수동되돌림 분기를 실제로 태운다
+    fs.writeFileSync(path.join(dir, 'docs/현장노트/샘플노트.md'), 기존노트원문);
+    git(dir, ['commit', '-am', 'manual restore commit']);
+    git(dir, ['push', 'origin', 'HEAD:refs/heads/master']);
+    git(dir, ['fetch', '-q', 'origin', 'master']);
+    fs.writeFileSync(path.join(실행방, 수동감지용id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-24T03:40:00+09:00', 상태: '올림', 커밋: 가짜올림커밋,
+      바탕blob: { 'docs/현장노트/샘플노트.md': 복원바탕blob },
+      후blob: { 'docs/현장노트/샘플노트.md': 복원후blob },
+      경로들: ['docs/현장노트/샘플노트.md'],
+    }));
+    const 오늘원문 = fs.readFileSync(path.join(스냅샷방, '2026-12-01.json'), 'utf8');
+    const r수동보존 = await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir,
+      지금고정: new Date('2026-12-01T04:00:00+09:00'),
+      건강재기: () => ({ ...오늘스냅, 원격오염표식: true }),
+      받기: false,
+      알림고정: () => ({ ok: true }),
+    }).사전확인({});
+    assert.equal(r수동보존.할일, false);
+    assert.match(r수동보존.이유, /수동 되돌림/);
+    assert.equal(fs.readFileSync(path.join(스냅샷방, '2026-12-01.json'), 'utf8'), 오늘원문);
+    fs.rmSync(path.join(실행방, 수동감지용id), { recursive: true, force: true });
+    fs.rmSync(path.join(rsi방, '멈춤.json'), { force: true });
+    git(dir, ['reset', '-q', '--hard', 원격바탕]);
+    git(dir, ['push', '-f', 'origin', `${원격바탕}:refs/heads/master`]);
+    git(dir, ['fetch', '-q', 'origin', 'master']);
+    // 이후 시험을 위해 원격바탕 참조 유지
+    const 최신원격 = git(dir, ['rev-parse', 'refs/remotes/origin/master']);
+
+    // GC1: 복구된 올림 기록(반영후스냅샷파일 없음)은 앞스냅샷으로 비교하지 않고 커밋이 공용에 있으면 반영후스냅샷을 재구성한다
+    const 재구성대상id = '202611240340-a01001';
+    fs.mkdirSync(path.join(실행방, 재구성대상id), { recursive: true });
+    const 오염앞스냅 = { ...오늘스냅, 기준날: '2026-11-24', 지침: { ...오늘스냅.지침, 머리커밋: 'a'.repeat(40) } };
+    const 오염앞파일 = path.join(실행방, 재구성대상id, '앞스냅샷.json');
+    fs.writeFileSync(오염앞파일, JSON.stringify(오염앞스냅));
+    fs.writeFileSync(path.join(실행방, 재구성대상id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-24T03:40:00+09:00', 반영시각: '2026-11-24T04:00:00+09:00',
+      상태: '올림', 커밋: 원격바탕, 경로들: ['docs/현장노트/샘플노트.md'], 앞스냅샷파일: 오염앞파일,
+    }));
+    await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir,
+      지금고정: new Date('2026-12-01T03:40:00+09:00'),
+      받기: false, 알림고정: () => ({ ok: true }),
+    }).사전확인({});
+    const 재구성기록 = JSON.parse(fs.readFileSync(path.join(실행방, 재구성대상id, '기록.json'), 'utf8'));
+    assert.equal(재구성기록.상태, '유지');
+    assert.equal(fs.existsSync(path.join(실행방, 재구성대상id, '반영후스냅샷.json')), true);
+
+    // CA3 / GC2 / GC3: 조상이 아닌 커밋은 관찰중, 11-25 23:50 시작 -> 11-26 00:15 반영은 12-02에 창 미도달, 11일 지난 건은 유지 대신 미검증종료
+    const 조상아님id = '202611240340-ca3001';
+    fs.mkdirSync(path.join(실행방, 조상아님id), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 조상아님id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-24T03:40:00+09:00', 반영시각: '2026-11-24T04:00:00+09:00',
+      상태: '올림', 커밋: 'f'.repeat(40), 경로들: ['docs/현장노트/샘플노트.md'], 반영후스냅샷파일: 오염앞파일,
+    }));
+    const 자정걸침id = '202611252350-a02001';
+    fs.mkdirSync(path.join(실행방, 자정걸침id), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 자정걸침id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-25T23:50:00+09:00', 반영시각: '2026-11-26T00:15:00+09:00',
+      상태: '올림', 커밋: 원격바탕, 경로들: ['docs/현장노트/샘플노트.md'], 반영후스냅샷파일: 오염앞파일,
+    }));
+    fs.writeFileSync(path.join(스냅샷방, '2026-12-02.json'), JSON.stringify({ ...오늘스냅, 기준날: '2026-12-02' }));
+    await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir,
+      지금고정: new Date('2026-12-02T03:40:00+09:00'),
+      건강재기: ({ 기준날 }) => ({ ...오늘스냅, 기준날 }),
+      키고르기: async () => ({ 이름: null }),
+      받기: false, 알림고정: () => ({ ok: true }),
+    }).사전확인({});
+    assert.equal(JSON.parse(fs.readFileSync(path.join(실행방, 조상아님id, '기록.json'), 'utf8')).상태, '올림');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(실행방, 자정걸침id, '기록.json'), 'utf8')).상태, '올림');
+
+    // GC3 + GC8 + CC1: 11일차 지난 건은 뒤 스냅샷이 있어도 미검증종료 처리하고, 연속 2건으로 멈춤.json이 생기면 같은 수요일 회차가 키 고르기 전 멈춘다
+    const 만료기존id = '202611100340-01d001';
+    fs.mkdirSync(path.join(실행방, 만료기존id), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 만료기존id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-10T03:40:00+09:00', 상태: '미검증종료', 판정때: '2026-11-22T03:40:00+09:00',
+    }));
+    let 키불림수 = 0;
+    const r연속멈춤 = await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir,
+      지금고정: new Date('2026-12-09T03:40:00+09:00'),
+      건강재기: ({ 기준날 }) => ({ ...오늘스냅, 기준날, 후보: { 자동고침: [{ 경로: 'docs/현장노트/샘플노트.md', 만료줄: [{ 줄: 5, 내용: 'm' }], 깨진길: [], 낡은줄: [] }], 재설계: [] } }),
+      키고르기: async () => { 키불림수++; return { 이름: 'free-key' }; },
+      받기: false, 알림고정: () => ({ ok: true }),
+    }).사전확인({});
+    assert.equal(r연속멈춤.할일, false);
+    assert.match(r연속멈춤.이유, /멈춤/);
+    assert.equal(키불림수, 0);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(실행방, 자정걸침id, '기록.json'), 'utf8')).상태, '미검증종료');
+    fs.rmSync(path.join(rsi방, '멈춤.json'), { force: true });
+
+    // GC9 / CC2: 두 후보 중 실제 수정해 정적 관문에 막힌 1개만 쿨다운하고, 수정하지 않은 두 번째 후보와 달리 수정안함은 쿨다운한다
+    const 쿨기록1 = '202612010340-a09001';
+    const 쿨기록2 = '202612010340-cc2001';
+    fs.mkdirSync(path.join(실행방, 쿨기록1), { recursive: true });
+    fs.mkdirSync(path.join(실행방, 쿨기록2), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 쿨기록1, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-12-01T03:40:00+09:00', 상태: '못 고침',
+      까닭: '정적 관문 차단: 제목 변경', 후보경로: ['docs/현장노트/a.md', 'docs/현장노트/b.md'],
+      시도경로들: ['docs/현장노트/a.md'],
+    }));
+    fs.writeFileSync(path.join(실행방, 쿨기록2, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-12-01T04:00:00+09:00', 상태: '수정안함',
+      시도경로들: ['docs/현장노트/c.md'],
+    }));
+    const r쿨 = await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir,
+      지금고정: new Date('2026-12-02T03:40:00+09:00'),
+      건강재기: ({ 기준날 }) => ({
+        ...오늘스냅,
+        기준날,
+        후보: {
+          자동고침: [
+            { 경로: 'docs/현장노트/a.md', 점수: 1, 만료줄: [{ 줄: 1, 내용: 'm' }], 깨진길: [], 낡은줄: [] },
+            { 경로: 'docs/현장노트/c.md', 점수: 1, 만료줄: [{ 줄: 1, 내용: 'm' }], 깨진길: [], 낡은줄: [] },
+            { 경로: 'docs/현장노트/b.md', 점수: 1, 만료줄: [{ 줄: 1, 내용: 'm' }], 깨진길: [], 낡은줄: [] },
+          ],
+          재설계: [],
+        },
+      }),
+      키고르기: async () => ({ 이름: 'free-key' }),
+      받기: false, 알림고정: () => ({ ok: true }),
+    }).사전확인({});
+    assert.deepEqual(r쿨.자동후보.map((x) => x.경로), ['docs/현장노트/b.md']);
+    fs.rmSync(path.join(r쿨.시도폴더), { recursive: true, force: true });
+
+    // CC4: 되돌리는중 복구가 되돌리기실패로 닫힐 때 알림을 보낸다
+    const 실패복구알림id = '202611280340-cc4001';
+    fs.mkdirSync(path.join(실행방, 실패복구알림id), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 실패복구알림id, '기록.json'), JSON.stringify({
+      version: 1, 시작: '2026-11-28T03:40:00+09:00', 상태: '되돌리는중', 커밋: 원격바탕,
+      되돌릴커밋들: [{ 커밋: 'e'.repeat(40) }],
+    }));
+    const 보낸알림 = [];
+    자기개선.올림맞추기({ RSI방: rsi방, 실행방, 공용: dir, 지금: new Date('2026-12-02T03:40:00+09:00'), 받기: false, 알림: (m) => 보낸알림.push(m) });
+    assert.equal(보낸알림.some((m) => m.includes('원격에 반영되지 않아')), true);
+    fs.rmSync(path.join(rsi방, '멈춤.json'), { force: true });
+
+    // CC5: 사후 catch가 발생해도 밀기전으로 기록한 올릴커밋들과 남길(경로들)을 잃지 않는다
+    const 사후id = '202612020500-cc5001';
+    const 사후기록파일 = path.join(실행방, 사후id, '기록.json');
+    const 사후사본 = path.join(시도방, 사후id, 'repo');
+    git(dir, ['clone', '-q', dir, 사후사본]);
+    fs.writeFileSync(path.join(사후사본, 'docs/현장노트/샘플노트.md'),
+      fs.readFileSync(path.join(사후사본, 'docs/현장노트/샘플노트.md'), 'utf8').replace(/- 슬롯 11-01~05 편에만 잠시 켠 규칙이다\.\r?\n/, ''));
+    fs.mkdirSync(path.dirname(사후기록파일), { recursive: true });
+    const 초기기록 = { version: 1, 시작: '2026-12-02T05:00:00+09:00', 상태: '도는 중', 후보경로: ['docs/현장노트/샘플노트.md'] };
+    fs.writeFileSync(사후기록파일, JSON.stringify(초기기록));
+    const 사후작업 = 자기개선.만들기({
+      RSI방고정: rsi방,
+      시도방고정: 시도방,
+      공용고정: dir,
+      알림고정: () => ({ ok: true }),
+      검수고정: () => ({ 통과: true, GPT: { 셈: { ok: true } }, 카본: { 셈: { ok: true } } }),
+      올리기고정: ({ 밀기전 }) => {
+        밀기전('d'.repeat(40));
+        throw new Error('push 직후 예외');
+      },
+    });
+    const 사후결과 = await 사후작업.사후(
+      { 글: JSON.stringify({ 결과: '고침', 전: '전', 후: '후', 무엇: '만료 정리', 제안: [] }), 비용: 0.1 },
+      { id: 사후id, RSI방: rsi방, 기준날: '2026-12-02', 바탕: 원격바탕, 사본: 사후사본, 시도폴더: path.dirname(사후사본), 기록파일: 사후기록파일, 기록: 초기기록 }
+    );
+    assert.equal(사후결과.상태, '못 고침');
+    const 복구대상기록 = JSON.parse(fs.readFileSync(사후기록파일, 'utf8'));
+    assert.deepEqual(복구대상기록.경로들, ['docs/현장노트/샘플노트.md']);
+    assert.equal(복구대상기록.올릴커밋들[0].커밋, 'd'.repeat(40));
+    // GD10: JSON 파싱 실패 시 수정안함 쿨다운 대신 다시=true 못 고침으로 처리한다
+    const 파싱실패 = await 사후작업.사후({ 글: '{bad-json', 비용: 0 }, { id: 사후id, RSI방: rsi방, 기준날: '2026-12-02', 바탕: 원격바탕, 사본: 사후사본, 시도폴더: path.dirname(사후사본), 기록파일: 사후기록파일, 기록: 초기기록, 자동후보: [{ 경로: 'docs/현장노트/샘플노트.md' }] });
+    assert.equal(파싱실패.상태, '못 고침');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
