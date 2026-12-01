@@ -336,6 +336,32 @@ describe('워크스페이스 동기화(--동기화)', () => {
     }
   });
 
+  // 12-02: 홈 밖 저장소 경로는 홈 가림에 걸리지 않아 그대로 실렸다. 위 시험은 임시 폴더가 사용자 폴더 아래인 Windows에서 우연히 가려져 통과했고 CI(Linux)만 잡았다.
+  it('홈 밖에 둔 저장소의 경로는 폴더 이름만 남기고, 홈 아래 저장소의 ~ 표시와 이름이 비슷한 이웃 폴더는 그대로 둔다', () => {
+    const homeDir = 'C:\\Users\\tester';
+    const build = (root, sep) => cli.buildUploadSnapshot({
+      repoRootDisplay: root,
+      githubAssets: [
+        { id: 'g1', kind: 'external-skill', name: 'tool', localPathDisplay: [root, '.claude', 'skills', 'tool'].join(sep) },
+        { id: 'g2', kind: 'external-skill', name: 'other', localPathDisplay: [root + '-old', 'skills'].join(sep) },
+      ],
+      workflows: [{ id: 'w1', name: '예약', status: 'active', codePath: [root, 'tools', 'a.js'].join(sep), description: '"' + root + '" 에서 돈다' }],
+    }, { homeDir });
+    for (const [root, sep] of [['D:\\work\\SYNK-appsscript', '\\'], ['D:\\work\\SYNK-appsscript', '/'], ['/tmp/synk-wf-board-x/repo', '/']]) {
+      const body = build(root, sep), name = root.split(/[\\/]/).pop(), other = root.includes('\\') ? root.replace(/\\/g, '/') : root;
+      const json = JSON.stringify(body).replace(/\\\\/g, '/');
+      assert.equal(json.split(other).length - 1, json.split(other + '-old').length - 1, root + ' 이 남았다');
+      assert.equal(body.sources.repo, name);
+      assert.equal(body.github[0].localPathDisplay, [name, '.claude', 'skills', 'tool'].join(sep));
+      assert.equal(body.github[1].localPathDisplay, [root + '-old', 'skills'].join(sep), '이름이 이어지는 이웃 폴더는 저장소가 아니다');
+      assert.equal(body.workflows[0].codePath, [name, 'tools', 'a.js'].join(sep));
+      assert.equal(body.workflows[0].description, '"' + name + '" 에서 돈다');
+    }
+    const inside = cli.buildUploadSnapshot({ repoRootDisplay: '~\\Documents\\SYNK-appsscript',
+      githubAssets: [{ id: 'g1', kind: 'own-repo', name: 'x', localPathDisplay: '~\\Documents\\SYNK-appsscript\\.claude' }] }, { homeDir });
+    assert.deepEqual([inside.sources.repo, inside.github[0].localPathDisplay], ['~\\Documents\\SYNK-appsscript', '~\\Documents\\SYNK-appsscript\\.claude']);
+  });
+
   it('보내기가 실패해도 로그아웃으로 정리하고 오류를 그대로 알린다', async () => {
     const env = makeTempEnv();
     try {

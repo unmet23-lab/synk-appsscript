@@ -347,6 +347,25 @@ function keepWorkflows(list) {
 const isLive = (w) => w && (w.status === 'active' || w.status === 'running');
 
 /**
+ * 올릴 스냅샷의 모든 글에서 저장소 뿌리를 폴더 이름으로 바꾼다. 홈 아래 저장소는 홈 가림이 이미 ~로 바꿔 그대로 둔다.
+ * 홈 밖에 둔 저장소(D: 작업 사본, CI의 /tmp)는 홈 가림에 걸리지 않아 스킬 폴더와 출처 칸에 실제 경로가 실렸다(12-02).
+ */
+function hideRepoRoot(upload, maskedRoot) {
+  const root = String(maskedRoot || '').replace(/[\\/]+$/, '');
+  if (root.length <= 3 || !/^(?:[A-Za-z]:[\\/]|[\\/])/.test(root)) return upload;
+  const name = root.split(/[\\/]/).filter(Boolean).pop();
+  const forms = new Set([root.replace(/\//g, '\\'), root.replace(/\\/g, '/')]);
+  const rules = [...forms].map((form) => new RegExp(escapeRegExp(form) + '(?=[\\\\/"\'<>|\\s]|$)', 'gi'));
+  const walk = (value) => {
+    if (typeof value === 'string') return rules.reduce((out, rule) => out.replace(rule, () => name), value);
+    if (Array.isArray(value)) return value.map(walk);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, walk(item)]));
+    return value;
+  };
+  return walk(upload);
+}
+
+/**
  * 스캐너 스냅샷을 서버가 받는 꼴로 바꾼다. 화면에 필요한 칸만 이름을 골라 옮기므로
  * rawPath, allowedPaths 같은 실제 경로는 처음부터 들어가지 않는다.
  * generatedAt은 스캔을 시작한 시각을 받는다(syncToWorkspace). 없으면 스캐너의 scannedAt이다.
@@ -402,7 +421,7 @@ function buildUploadSnapshot(snapshot, { homeDir = os.homedir(), generatedAt: st
     });
   }
   if (cut) summary.truncated = truncated;
-  return {
+  return hideRepoRoot({
     version: 1,
     generatedAt,
     summary,
@@ -420,7 +439,7 @@ function buildUploadSnapshot(snapshot, { homeDir = os.homedir(), generatedAt: st
       rsi: Boolean(snap.rsi?.connected),
       scannedAtKst: String(snap.scannedAtKst || ''),
     },
-  };
+  }, maskUploadText(snap.repoRootDisplay || '', homeDir));
 }
 
 /**
