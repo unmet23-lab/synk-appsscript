@@ -252,10 +252,45 @@ try{
   check('with work hours on, the foot says the check-in and work hours come from the student app',(await root.locator('.st-care-foot').textContent()).includes('주간 안부와 근무 시간은 학생이 앱에서 적은 값이에요'));
   const workLine=await oneLine();check('every tile value stays on one line with the work tile filled',workLine.every(Boolean),workLine);
   await capture('care-work-1440.png');await writeFile(join(out,'text-care-work-1440.txt'),await root.innerText());report.screenshots.push(join(out,'text-care-work-1440.txt'));
+  // ── 리포트 미리 보기(4조각, 설계 8절): 두 칸, 보내기 없음. 대학은 같은 대학 학생을 모으고, 부모는 몽골어 줄 아래 한국어를 단다 ──
+  const reportBtn=kind=>root.locator(`[data-st-action="report"][data-kind="${kind}"]`),ymd=v=>v.replace(/-/g,'.');
+  const leaks=t=>['근무','허가','힘들','안부','메모','64'].filter(w=>t.includes(w));
+  const cells=(await root.locator('.st-report').allTextContents()).map(t=>t.replace(/\s+/g,' '));
+  check('간바 board has two report cells marked 「보내기 꺼짐 · 받는 곳 동의 전」, the university one addressed to 합성대학교, and no send button',
+    cells.length===2&&cells.every(t=>t.includes('보내기 꺼짐 · 받는 곳 동의 전'))&&cells[0].includes('합성대학교 · 출석 · TOPIK · 체류')&&cells[1].includes('부모 안심 리포트 (몽골어)')
+    &&await root.locator('.st-board button',{hasText:/보내기|발송/}).count()===0,cells);
+  await reportBtn('university').click();await root.locator('#st-rp').waitFor();
+  const uniNames=await root.locator('#st-rp .st-rp-row b').allTextContents(),uniRows=await flat(root.locator('#st-rp .st-rp-rows'));
+  check('the university sheet gathers 간바 and 바트 at 합성대학교, leaves out 오유나 at 합성대학교 어학당, and marks the picked student',
+    (await root.locator('#st-rp h4').textContent())==='합성대학교 국제처 귀하'&&uniNames.length===2&&uniNames.some(t=>t.startsWith('간바')&&t.includes('고른 학생'))&&uniNames.some(t=>t.startsWith('바트'))&&!uniRows.includes('오유나')
+    &&await reportBtn('university').getAttribute('aria-expanded')==='true',{uniNames,uniRows});
+  check('the university sheet states class attendance, TOPIK and stay, with 바트\'s past stay as 만료',uniRows.includes('반 출석 100% · 최근 1회')&&uniRows.includes('TOPIK II 4급')&&uniRows.includes(`체류 ${ymd(addDays(d,-2))} 만료`)&&uniRows.includes(`체류 ${ymd(addDays(d,212))}까지`),uniRows);
+  await reportBtn('parent').click();await root.locator('#st-rp .st-rp-lines').waitFor();
+  const mn=await root.locator('#st-rp .st-rp-lines [lang="mn"]').allTextContents(),parentText=await flat(root.locator('#st-rp .st-rp-lines'));
+  check('opening the parent report closes the university one and shows Mongolian lines, each with Korean under it',
+    await reportBtn('university').getAttribute('aria-expanded')==='false'&&await reportBtn('parent').getAttribute('aria-expanded')==='true'&&mn.length===await root.locator('#st-rp .st-rp-lines li').count()&&mn.length===7
+    &&mn[0].startsWith('Сайн байна уу. 간바')&&parentText.includes('반 수업 출석: 최근 1회 가운데 100%')&&parentText.includes('담당 멘토:')&&(await flat(root.locator('#st-rp'))).includes('몽골어 검수 전'),{mn,parentText});
+  check('neither sheet carries check-in answers, work hours, permits, record notes or the university\'s own rate',leaks(uniRows).length===0&&leaks(parentText).length===0,{uni:leaks(uniRows),parent:leaks(parentText)});
+  await reportBtn('parent').click();check('pressing the open report again closes it',await root.locator('#st-rp').count()===0&&await reportBtn('parent').getAttribute('aria-expanded')==='false');
+  await reportBtn('parent').click();await pickCard('오유나');
+  check('picking another student closes the open sheet',await root.locator('#st-rp').count()===0);
+  await reportBtn('university').click();const ounaRows=await flat(root.locator('#st-rp .st-rp-rows'));
+  check('오유나 gets her own 합성대학교 어학당 sheet without the rate that university gave',(await root.locator('#st-rp h4').textContent())==='합성대학교 어학당 국제처 귀하'&&ounaRows.startsWith('오유나')&&!ounaRows.includes('64'),ounaRows);
+  await reportBtn('parent').click();const ounaParent=await flat(root.locator('#st-rp .st-rp-lines'));
+  check('오유나\'s parent report uses the attendance tile\'s pick (the university rate with its date) and, with no mentor, points to SYNK',
+    ounaParent.includes(`대학 출석: 64% (${ymd(addDays(d,-3))}, 대학이 알려 준 값)`)&&ounaParent.includes('Их сургуулийн ирц: 64%')&&ounaParent.includes('궁금한 점은 SYNK로 연락해 주세요.')&&!ounaParent.includes('담당 멘토:'),ounaParent);
+  await capture('care-report-1440.png');
+  await pickCard('엥흐');
+  check('엥흐 has no university on record: the university cell says so and offers no preview',(await root.locator('.st-report').first().textContent()).includes('재학 기록에 대학이 없어요')&&await reportBtn('university').count()===0&&await reportBtn('parent').count()===1);
   await pickCard('바트');await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);await fits(390);
   const bat390=await oneLine();check('at 390 the work tile value stays on one line',bat390.every(Boolean),bat390);
   await root.locator('.st-tiles-wrap').scrollIntoViewIfNeeded();await capture('care-work-390.png');
   await root.locator('[data-st-permit]').scrollIntoViewIfNeeded();await capture('care-work-permit-390.png');
+  await reportBtn('university').click();await root.locator('#st-rp').scrollIntoViewIfNeeded();await page.waitForTimeout(100);await fits(390);await capture('care-report-390.png');
+  await reportBtn('parent').click();await root.locator('#st-rp').scrollIntoViewIfNeeded();await page.waitForTimeout(100);await fits(390);await capture('care-report-parent-390.png');
+  const reportTiny=await page.evaluate(()=>[...document.querySelectorAll('#students-root .st-reports-wrap *')].filter(el=>el.getClientRects().length&&el.childElementCount===0&&el.textContent.trim()&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>el.textContent.trim().slice(0,20)));
+  check('no report text is drawn below 12px at 390',reportTiny.length===0,reportTiny);
+  await reportBtn('parent').click();
   await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(200);
   careOn=false;await reloadCare();
   if(await root.locator('.st-more[aria-expanded="true"]').count())await root.locator('.st-more').click();

@@ -7,7 +7,7 @@
 // 학생 카드는 시안 3 「한 장」대로 「챙길 차례」 목록 안에서 펼쳐진다. 목록을 다시 그릴 때 쓰던 칸 · 초점 · 고른 알약 자리를 지킨다.
 // view는 「밀착 관리」(care)와 「출결 · 만료」(records) 가운데 보는 판이다. tone · pick · railAll은 밀착 관리의 고른 알약 · 고른 학생 · 줄을 다 펼쳤는지다.
 const ST_FRESH=()=>({desktopOld:false,bridge:null,owner:null,canListen:false,unsubscribe:null,data:null,auth:null,loading:false,error:'',notice:'',branch:'all',stage:'',card:null,saving:false,away:false,others:false,focusNext:null,focusLater:null,
-  view:'care',tone:'',pick:null,railAll:false,permitSaving:false,permitNote:null,permitDraft:null,permitOld:false});
+  view:'care',tone:'',pick:null,railAll:false,permitSaving:false,permitNote:null,permitDraft:null,permitOld:false,report:null});
 const students={...ST_FRESH(),epoch:0};
 // 중앙 lib/synk-classroom-students.js의 STAGES · VISAS와 같은 값이다. 이름은 화면 글이다(맹검 「설명 없는 PATH」 지적으로 「유학 수속」).
 const ST_STAGES=[['academy','어학원 재원','반에서 TOPIK · 회화 · 영어 수업'],['path','유학 수속','PATH로 서류 점검 · 번역 초안 · 면접 연습'],['arrived','입국 · 정착','주거 계약 · 정착 멘토'],['enrolled','한국 재학','출석 · 체류 · TOPIK 유지']];
@@ -316,7 +316,55 @@ function stTodo(tiles,l){
   if(!l.stay?.mentorStaffId&&(l.stage==='arrived'||l.stage==='enrolled'))out.push('재학 기록에서 담당 멘토를 정해 주세요.');
   return out.slice(0,3);
 }
-function studentsCareModel(learners,alerts,s,week,workWeek){
+// ── 4조각: 대학 · 부모 리포트 미리 보기(설계 8절). 보내기는 없다. 화면이 받은 개요만 쓰고 저장하거나 보내지 않는다.
+// 주간 안부 답, 몸과 마음, 근무 시간과 허가 시간, 재학 기록 메모는 어느 리포트에도 담지 않는다(설계 8-4).
+const ST_REPORT_SKIP='주간 안부 답, 몸과 마음, 근무 시간과 허가 시간, 재학 기록 메모는 담지 않아요.';
+const stYmd=value=>value?String(value).replace(/-/g,'.'):'';
+const stUni=value=>String(value||'').trim().replace(/\s+/g,' ');
+function stTopikText(t){return t?`TOPIK ${t.kind==='I'?'I':'II'} ${t.level}급 · ${stYmd(t.expiresOn)}${t.daysLeft<0?' 만료':'까지'}`:'유효한 TOPIK 성적 없음';}
+// 대학 국제처 월간 리포트: 재학 기록의 대학이 같은 학생을 한 장에 모은다. 대학이 알려 준 출석률은 대학이 가진 값이라 담지 않는다(설계 8-2).
+function stUniversityReport(l,everyone,basis){
+  const to=stUni(l.stay?.university);if(!to)return null;
+  const ko=(a,b)=>String(a||'').localeCompare(String(b||''),'ko');
+  const rows=everyone.filter(x=>stUni(x.stay?.university)===to).map(x=>{
+    const v=x.stay||{},r=x.attendanceRate,past=v.expiry&&v.expiry.daysLeft<0;
+    return {name:x.name||'이름 없음',className:x.className||'',me:x.classId===l.classId&&x.id===l.id,
+      bits:[[v.program,v.visaKind].filter(Boolean).join(' · '),r?`반 출석 ${r.percent}% · 최근 ${r.recorded}회`:'반 출석 기록 없음',stTopikText(x.topikBest),
+        v.stayExpiresOn?`체류 ${stYmd(v.stayExpiresOn)}${past?' 만료':'까지'}`:'체류 만료일 없음',v.mentorName?`담당 멘토 ${v.mentorName}`:''].filter(Boolean)};
+  }).sort((a,b)=>ko(a.name,b.name)||ko(a.className,b.className));
+  return {to,title:`${to} 국제처 귀하`,sub:`월간 리포트 · ${stDateLabel(basis)} 기준`,rows};
+}
+// 부모 안심 리포트: 학생 한 명에 한 장. 줄마다 몽골어와 그 아래 직원이 읽을 한국어. 판정 말과 할 일은 담지 않는다(설계 8-3).
+// 몽골어는 정해 둔 틀이고 보내기를 열기 전에 몽골어 검수를 지난다.
+function stParentReport(l,attendance,basis){
+  const v=l.stay||{},name=l.name||'이름 없음',t=l.topikBest,r=l.attendanceRate,lines=[];
+  lines.push({mn:`Сайн байна уу. ${name} сурагчийн энэ сарын мэдээг хүргэж байна.`,ko:`안녕하세요. ${name} 학생의 이달 소식을 전해 드려요.`});
+  lines.push({mn:`Огноо: ${stYmd(basis)}`,ko:`기준일: ${stYmd(basis)}`});
+  // 출석은 다섯 신호의 출석 타일이 고른 값이다(대학 · 반 가운데 낮은 쪽, 연속 결석이면 반).
+  if(attendance.source==='university'){const on=v.universityAttendanceOn?`${stYmd(v.universityAttendanceOn)}, `:'';lines.push({mn:`Их сургуулийн ирц: ${attendance.uni}% (${on}их сургуулиас ирүүлсэн)`,ko:`대학 출석: ${attendance.uni}% (${on}대학이 알려 준 값)`});}
+  else if(attendance.source==='class'&&r)lines.push({mn:`Ангийн хичээлийн ирц: сүүлийн ${r.recorded} хичээлээс ${r.percent}%`,ko:`반 수업 출석: 최근 ${r.recorded}회 가운데 ${r.percent}%`});
+  else lines.push({mn:'Ирцийн бүртгэл одоогоор алга.',ko:'출석 기록은 아직 없어요.'});
+  if(t&&t.daysLeft>=0)lines.push({mn:`TOPIK ${t.level}-р түвшин, ${stYmd(t.expiresOn)} хүртэл хүчинтэй.`,ko:`TOPIK ${t.level}급, ${stYmd(t.expiresOn)}까지 유효해요.`});
+  else lines.push({mn:'TOPIK-ийн хүчинтэй оноо одоогоор байхгүй.',ko:'유효한 TOPIK 성적은 아직 없어요.'});
+  if(v.stayExpiresOn)lines.push({mn:`Визний хугацаа дуусах огноо: ${stYmd(v.stayExpiresOn)}`,ko:`체류 만료일: ${stYmd(v.stayExpiresOn)}`});
+  if(v.mentorName){
+    // 「ментор」는 맞춤법 사전에 없는 빌린 말이라 옛 부모 안내가 쓰던 「зөвлөх багш」(조언하는 선생님)로 적는다.
+    lines.push({mn:`Хариуцсан зөвлөх багш: ${v.mentorName}`,ko:`담당 멘토: ${v.mentorName}`});
+    lines.push({mn:'Асуух зүйл байвал хариуцсан зөвлөх багштай холбогдоно уу.',ko:'궁금한 점은 담당 멘토에게 연락해 주세요.'});
+  }else lines.push({mn:'Асуух зүйл байвал SYNK-тэй холбогдоно уу.',ko:'궁금한 점은 SYNK로 연락해 주세요.'});
+  return {title:`${name} 학생 부모님께`,sub:`부모 안심 리포트 · 몽골어 · ${stDateLabel(basis)} 기준`,lines};
+}
+// 판 아래 리포트 줄 두 칸과 열린 미리 보기 하나. 다른 학생을 고르면 열린 미리 보기는 닫힌다(열린 것은 학생 키로 묶는다).
+function stReports(p,l,everyone,basis){
+  const key=p.classId+':'+p.learnerId,uni=stUniversityReport(l,everyone,basis);
+  if(students.report&&(students.report.key!==key||students.report.kind==='university'&&!uni))students.report=null;
+  const open=students.report?.kind||'';
+  return {open,status:'보내기 꺼짐 · 받는 곳 동의 전',skip:ST_REPORT_SKIP,
+    cells:[{kind:'university',label:'대학 국제처 월간 리포트',to:uni?uni.to:'',what:'출석 · TOPIK · 체류',ready:Boolean(uni),none:'재학 기록에 대학이 없어요'},
+      {kind:'parent',label:'부모 안심 리포트 (몽골어)',to:'부모님',what:'출석 · 성적 · 체류 · 담당 멘토',ready:true}],
+    preview:open==='university'?{kind:'university',...uni}:open==='parent'?{kind:'parent',...stParentReport(l,p.tiles[0],basis)}:null};
+}
+function studentsCareModel(learners,alerts,s,week,workWeek,everyone=learners.filter(l=>l.shared)){
   const rules=s.rules,basis=s.basisDate,ko=(a,b)=>String(a||'').localeCompare(String(b||''),'ko');
   const alertOf=new Map(alerts.map(a=>[a.classId+':'+a.learnerId,a]));
   week=typeof week==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(week)?week:'';
@@ -356,6 +404,7 @@ function studentsCareModel(learners,alerts,s,week,workWeek){
   const board=pick?{...(({stay,...rest})=>rest)(pick),reading:stReading(pick.tiles,pick),todo:stTodo(pick.tiles,pick),
     permitNote:students.permitNote?.key===key(pick)?students.permitNote:null,permitSaving:students.permitSaving,permitOld:students.permitOld,
     permitDraft:students.permitDraft?.key===key(pick)?students.permitDraft:null,
+    reports:stReports(pick,learners.find(l=>l.classId===pick.classId&&l.id===pick.learnerId)||{},everyone,basis),
     meta:[pick.stageLabel,pick.enteredOn?`${pick.enteredOn.slice(0,4)}년 ${Number(pick.enteredOn.slice(5,7))}월 입국${stDays(pick.enteredOn,basis)<0?' 예정':''}`:'',pick.mentorName?`담당 멘토 ${pick.mentorName}`:(pick.stage==='arrived'||pick.stage==='enrolled')?'담당 멘토 정하지 않음':'',pick.className].filter(Boolean)}:null;
   const watching=count('bad')+count('warn');
   return {count:people.length,watching,watchingWords:stPeople(watching),tones,rows,more:shown.length-visible.length,open,canFold:open&&shown.length>ST_RAIL,shownCount:shown.length,
@@ -423,7 +472,9 @@ function studentsModel(){
   const scope=branch==='all'?'오늘':branch==='none'?'오늘 지점을 정하지 않은 반은':`오늘 ${branchLabel}${stJosa(branchLabel,'은','는')}`;
   const ending=what=>/[%\d]$/.test(what)?'예요':stJosa(what,'이에요','예요');
   // 밀착 관리는 지점 거르기만 따른다(학생 한 명의 길 거르기는 「출결 · 만료」 판의 것).
-  const care=studentsCareModel(learners,s.alerts.filter(a=>ids.has(a.classId)),s,o.checkinWeek,o.workWeek);
+  // 대학 리포트는 지점 거르기와 상관없이 이 직원에게 배정된 반의 공유 학생 전부에서 같은 대학을 모은다(설계 8-2).
+  const everyone=all.flatMap(c=>(c.learners||[]).filter(l=>l.shared).map(l=>({...l,classId:c.id,className:c.name||''})));
+  const care=studentsCareModel(learners,s.alerts.filter(a=>ids.has(a.classId)),s,o.checkinWeek,o.workWeek,everyone);
   return {phase:'ready',notice,view:students.view,care,ready:{basisDate:s.basisDate,dateLabel:stDateLabel(s.basisDate),assignedClassCount:s.assignedClassCount,loading:students.loading,chips,rules:s.rules,
     // 공결만 찍힌 날도 찍은 것으로 센다. 출석률은 공결을 뺀 셈이고, 모두 공결이면 그렇게 말한다(카본 A5).
     // 챙길 학생 수와 가장 급한 일은 오른쪽 단계 거르기를 따르므로 단계 이름을 함께 말한다(카본 A2).
@@ -560,6 +611,11 @@ document.addEventListener('click',event=>{
   else if(action==='rail-more'){
     if(students.railAll||target.getAttribute('aria-expanded')==='true'){if(!studentsMayDropCard())return;students.card=null;students.railAll=false;students.pick=null;}else students.railAll=true;
     studentsPaint();
+  }
+  // 리포트 미리 보기 열기 · 닫기(설계 8-1). 한 번에 하나만 연다. 보내기는 없다.
+  else if(action==='report'){
+    const key=target.dataset.class+':'+target.dataset.learner,kind=target.dataset.kind==='parent'?'parent':'university';
+    students.report=students.report?.key===key&&students.report.kind===kind?null:{key,kind};studentsPaint();
   }
   else if(action==='care-edit'){
     if(students.saving)return;

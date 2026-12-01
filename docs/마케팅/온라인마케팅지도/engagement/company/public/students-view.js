@@ -116,6 +116,21 @@ const StudentsView=(()=>{
       +`<button type="submit" class="st-secondary" data-st-focus="permit-save"${b.permitSaving||b.permitOld?' disabled':''}>${b.permitSaving?'저장하는 중':'허가 시간 저장'}</button>`
       +(n?.text?`<p class="st-permit-note${n.error?' st-permit-err':''}" role="status">${esc(n.text)}</p>`:'')+`</form>`;
   }
+  // 판 아래 리포트 줄(설계 8절). 미리 보기만 있고 보내기 단추는 없다.
+  function reports(b){
+    const r=b.reports;if(!r)return '';
+    const cells=r.cells.map(x=>{
+      const open=r.open===x.kind;
+      const button=x.ready?`<button type="button" class="st-secondary st-report-b" data-st-action="report" data-kind="${esc(x.kind)}" data-class="${esc(b.classId)}" data-learner="${esc(b.learnerId)}" data-st-focus="report:${esc(x.kind)}" aria-expanded="${open}"${open?' aria-controls="st-rp"':''}>${open?'미리 보기 닫기':'미리 보기'}</button>`:'';
+      return `<li class="st-report"><b class="st-report-k">${esc(x.label)}</b><span class="st-report-s">${x.ready?`${esc(x.to)} · ${esc(x.what)}`:esc(x.none)}</span><span class="st-report-st">${esc(r.status)}</span>${button}</li>`;
+    }).join('');
+    const p=r.preview;let body='';
+    if(p&&p.kind==='university')body=`<ul class="st-rp-rows">${p.rows.map(x=>`<li class="st-rp-row${x.me?' st-rp-me':''}"><b>${esc(x.name)}${x.me?' <small>고른 학생</small>':''}</b><span>${x.bits.map(t=>`<span class="st-rp-bit">${esc(t)}</span>`).join(' · ')}</span></li>`).join('')}</ul>`;
+    else if(p)body=`<ol class="st-rp-lines">${p.lines.map(x=>`<li><span lang="mn">${esc(x.mn)}</span><small>${esc(x.ko)}</small></li>`).join('')}</ol><p class="st-rp-note">몽골어 틀은 아직 몽골어 검수 전이에요.</p>`;
+    const preview=p?`<section class="st-rp" id="st-rp" aria-labelledby="st-rp-t"><header class="st-rp-top"><h4 id="st-rp-t">${esc(p.title)}</h4><p>${esc(p.sub)}</p></header>${body}<p class="st-rp-note">${esc(r.skip)}</p></section>`:'';
+    return `<section class="st-reports-wrap" aria-labelledby="st-reports-t"><h3 class="st-board-h" id="st-reports-t">리포트</h3><ul class="st-reports">${cells}</ul>${preview}`
+      +`<p class="st-rp-foot">미리 보기만 돼요. 받는 곳마다 학생 동의를 받고 처리방침을 공개한 뒤 보내기를 열어요.</p></section>`;
+  }
   function careInner(c,r){
     const head=`<div class="st-care-head"><h1 class="st-care-title">밀착 관리</h1>`
       +`<p class="st-care-count">${c.watching?`오늘은 ${esc(c.watchingWords)}.`:'오늘은 챙길 학생이 없어요.'}</p>`
@@ -137,7 +152,7 @@ const StudentsView=(()=>{
       const edit=r.card?card(r.card):`<div class="st-board-act"><button type="button" class="st-primary" data-st-action="care-edit" data-class="${esc(b.classId)}" data-learner="${esc(b.learnerId)}" data-st-focus="care-edit">${b.hasRecord?'재학 기록 고치기':'재학 기록 넣기'}</button></div>`;
       board=`<section class="st-board" aria-labelledby="st-board-t"><header class="st-board-top"><h2 id="st-board-t">${esc(b.name)}</h2><p>${b.meta.map(esc).join(' · ')}</p></header>`
         +`<h3 class="st-board-h">신호를 묶어 읽은 내용</h3>${reading}${todo}`
-        +`<p class="st-board-note">규칙으로 묶은 글이에요. 진단이 아니에요. 근거는 앞의 신호 이름이고, 학생 사정은 면담으로 확인해 주세요.</p>${edit}${b.permit&&!r.card?permitForm(b):''}</section>`;
+        +`<p class="st-board-note">규칙으로 묶은 글이에요. 진단이 아니에요. 근거는 앞의 신호 이름이고, 학생 사정은 면담으로 확인해 주세요.</p>${edit}${b.permit&&!r.card?permitForm(b):''}${r.card?'':reports(b)}</section>`;
     }
     const foot=`<p class="st-care-foot">${esc(r.dateLabel)} 기준 · ${c.workOn?'주간 안부와 근무 시간은 학생이 앱에서 적은 값이에요':c.checkinOn?'시간제 취업 신호는 아직 준비 중이에요':'주간 안부와 시간제 취업은 학생 앱이 열리면 채워져요'}${r.loading?' · 새로 읽는 중':''} <button type="button" class="st-link" data-st-action="reload" data-st-focus="reload">새로 고침</button></p>`
       +(r.others.off.length?`<p class="st-off">공유를 끈 학생 ${r.others.off.length}명은 기록하지 않아요.</p>`:'');

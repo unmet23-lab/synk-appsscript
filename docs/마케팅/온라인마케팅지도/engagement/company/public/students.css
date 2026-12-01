@@ -247,6 +247,30 @@
 .st-permit-s{margin:0;font:500 12.5px/1.6 var(--st-sans);color:var(--st-muted)}
 .st-permit-note{margin:0;font:600 13px/1.5 var(--st-sans);color:var(--st-ink)}
 .st-permit-note.st-permit-err{color:var(--st-absent)}
+/* 4조각 리포트 줄(설계 8절): 두 칸, 미리 보기는 그 아래에 하나만 선다. 보내기 단추는 없다 */
+.st-reports-wrap{margin-top:20px;padding-top:4px;border-top:1px solid var(--st-line)}
+.st-reports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.st-report{display:grid;gap:4px;align-content:start;justify-items:start;padding:12px 14px;border-radius:14px;background:var(--st-wash)}
+.st-report-k{font:700 14px/1.35 var(--st-sans);color:var(--st-ink)}
+.st-report-s{font:500 13px/1.5 var(--st-sans);color:var(--st-ink-2)}
+.st-report-st{font:600 12.5px/1.4 var(--st-sans);color:var(--st-muted)}
+.st-report-b{min-height:40px;margin-top:6px;padding:0 14px;background:var(--st-canvas);box-shadow:0 0 0 1px var(--st-line-2)}
+.st-rp{margin-top:12px;padding:14px 16px;border-radius:14px;box-shadow:0 0 0 1px var(--st-line-2)}
+.st-rp-top{display:grid;gap:2px}
+.st-rp-top h4{margin:0;font:700 16px/1.35 var(--st-sans);color:var(--st-ink)}
+.st-rp-top p{margin:0;font:500 13px/1.5 var(--st-sans);color:var(--st-muted)}
+.st-rp-rows,.st-rp-lines{display:grid;gap:10px;margin:12px 0 0;padding:0;list-style:none}
+.st-rp-row{display:grid;gap:2px;padding:8px 10px;border-radius:10px}
+.st-rp-row b{font:700 14px/1.4 var(--st-sans);color:var(--st-ink)}
+.st-rp-row b small{margin-left:6px;font:600 12px/1 var(--st-sans);color:var(--st-ink-2)}
+.st-rp-row span{font:500 13.5px/1.55 var(--st-sans);color:var(--st-ink-2)}
+/* 항목 하나(「반 출석 100% · 최근 1회」)는 한 덩이로 줄을 바꾼다. 폭보다 길 때만 안에서 접힌다 */
+.st-rp-bit{display:inline-block;max-width:100%}
+.st-rp-me{background:var(--st-wash)}
+.st-rp-lines li{display:grid;gap:2px}
+.st-rp-lines span{font:500 15px/1.55 var(--st-sans);color:var(--st-ink)}
+.st-rp-lines small{font:500 12.5px/1.5 var(--st-sans);color:var(--st-muted)}
+.st-rp-note,.st-rp-foot{margin:12px 0 0;font:500 12.5px/1.6 var(--st-sans);color:var(--st-muted)}
 .st-board .st-card{margin:16px 0 0;padding-top:14px;border-radius:14px}
 .st-care-foot{margin:14px 0 0;font:500 12.5px/1.6 var(--st-sans);color:var(--st-muted)}
 
@@ -281,4 +305,6 @@
   .st-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
   .st-board{padding:18px 16px}
   .st-read li{font-size:15px}
+  .st-reports{grid-template-columns:minmax(0,1fr)}
+  .st-rp{padding:12px}
 }
