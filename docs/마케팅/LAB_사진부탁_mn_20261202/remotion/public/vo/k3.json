@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k3",
+ "text": "히히, 히히!",
+ "dur": 0.954,
+ "words": [
+  {
+   "text": "히히,",
+   "start": 0.04,
+   "end": 0.282
+  },
+  {
+   "text": "히히!",
+   "start": 0.545,
+   "end": 0.954
+  }
+ ],
+ "source": {
+  "key": "e4e818d029b595180b36605bb0e8dca9",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "사진 정중앙에 자기가 윙크하며 끼어든 장난이 성공해 까몽이가 장난스럽게 키득거린다.",
+   "next": "내가 주인공이지."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 482
+ }
+}

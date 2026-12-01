@@ -2,24 +2,24 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "b2",
  "text": "좋아요! 좋아요!",
- "dur": 1.894,
+ "dur": 1.575,
  "words": [
   {
    "text": "좋아요!",
-   "start": 0.03,
-   "end": 0.433
+   "start": 0.35,
+   "end": 0.754
   },
   {
    "text": "좋아요!",
-   "start": 1.019,
-   "end": 1.894
+   "start": 0.976,
+   "end": 1.575
   }
  ],
  "source": {
-  "key": "e3184da8ad5c06639064fbd06bf4599e",
+  "key": "c73b44b49e6e7b993ebffa0d5c2d0d8e",
   "voice": {
-   "id": "tc_5c3c52cb5827e00008dd7f3b",
-   "name": "범수"
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
   },
   "settings": {
    "model": "ssfm-v30",
@@ -29,9 +29,9 @@
    "tempo": 1,
    "seed": 1202,
    "lufs": -16,
-   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
-   "prev": "잔디에 엎드린 채 프로 사진가처럼 각도를 바꿔 셔터를 누르고, 신이 나서 열정적으로 외친다.",
-   "next": "하나 더!"
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "잔디에 엎드려 진지하게 사진을 찍던 꼬마 다이버 마린이 마음에 들어서 조용히 감탄하며 연사를 누른다.",
+   "next": "촬영 완료."
   },
   "speed": 1,
   "cut": null
@@ -42,6 +42,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 208
+  "topPitchHz": 261
  }
 }

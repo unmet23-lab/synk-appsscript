@@ -2,19 +2,19 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "b1",
  "text": "여기요~!",
- "dur": 0.683,
+ "dur": 0.717,
  "words": [
   {
    "text": "여기요~!",
    "start": 0.02,
-   "end": 0.683
+   "end": 0.717
   }
  ],
  "source": {
-  "key": "6cb2ed991210a24a1f65361f2f49a2da",
+  "key": "187849e5d9e0fc9220fd0c63aaaa269e",
   "voice": {
-   "id": "tc_5c3c52cb5827e00008dd7f3b",
-   "name": "범수"
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
   },
   "settings": {
    "model": "ssfm-v30",
@@ -24,9 +24,9 @@
    "tempo": 1,
    "seed": 1202,
    "lufs": -16,
-   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
-   "prev": "공원에서 사진을 찍어 준 친절한 사람이 뿌듯한 얼굴로 폰 화면을 내밀며 밝게 말한다.",
-   "next": "잘 나왔죠?"
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "조용하고 차분한 꼬마 다이버 마린이 사진을 찍어 주고 담백하게 폰 화면을 내밀며 말한다.",
+   "next": "확인."
   },
   "speed": 1,
   "cut": null
@@ -37,6 +37,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 204
+  "topPitchHz": 511
  }
 }

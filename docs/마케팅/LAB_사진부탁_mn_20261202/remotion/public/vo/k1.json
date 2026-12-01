@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k1",
+ "text": "그냥 \"찍어!\" 해~",
+ "dur": 1.383,
+ "words": [
+  {
+   "text": "그냥",
+   "start": 0.02,
+   "end": 0.322
+  },
+  {
+   "text": "\"찍어!\"",
+   "start": 0.342,
+   "end": 0.765
+  },
+  {
+   "text": "해~",
+   "start": 1.349,
+   "end": 1.383
+  }
+ ],
+ "source": {
+  "key": "83bba1f9920b0b90653e5604aad471c0",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "장난꾸러기 아기 용 까몽이가 공원에서 몽글 곁으로 날아와 능글맞고 장난스럽게 귓속말로 부추긴다.",
+   "next": "사진 찍어!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

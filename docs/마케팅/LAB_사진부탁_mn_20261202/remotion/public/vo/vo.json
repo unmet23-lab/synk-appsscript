@@ -3,8 +3,8 @@
  "plan": "../../../음성/계획.json",
  "version": null,
  "voice": {
-  "id": "tc_666a9871abcf27a5169850d0",
-  "name": "소진"
+  "id": "tc_619d7eb59233f1f0771197ed",
+  "name": "모르"
  },
  "defaults": {
   "model": "ssfm-v30",
@@ -15,8 +15,17 @@
   "seed": 1202,
   "lufs": -16
  },
- "made": "2026-12-01T20:32:26.410Z",
+ "made": "2026-12-01T23:12:55.229Z",
  "lines": [
+  {
+   "id": "k1",
+   "text": "그냥 \"찍어!\" 해~",
+   "dur": 1.383,
+   "syllablesPerSec": 3.62,
+   "src": "k1.wav",
+   "key": "83bba1f9920b0b90653e5604aad471c0",
+   "words": 3
+  },
   {
    "id": "m0",
    "text": "사진 찍어!",
@@ -47,10 +56,19 @@
   {
    "id": "b1",
    "text": "여기요~!",
-   "dur": 0.683,
-   "syllablesPerSec": 4.39,
+   "dur": 0.717,
+   "syllablesPerSec": 4.18,
    "src": "b1.wav",
-   "key": "6cb2ed991210a24a1f65361f2f49a2da",
+   "key": "187849e5d9e0fc9220fd0c63aaaa269e",
+   "words": 1
+  },
+  {
+   "id": "k2",
+   "text": "다시!",
+   "dur": 0.517,
+   "syllablesPerSec": 3.87,
+   "src": "k2.wav",
+   "key": "c920d667a406e912a74a5b8e5f3a8ecd",
    "words": 1
   },
   {
@@ -74,10 +92,10 @@
   {
    "id": "b2",
    "text": "좋아요! 좋아요!",
-   "dur": 1.894,
-   "syllablesPerSec": 3.17,
+   "dur": 1.575,
+   "syllablesPerSec": 3.81,
    "src": "b2.wav",
-   "key": "e3184da8ad5c06639064fbd06bf4599e",
+   "key": "c73b44b49e6e7b993ebffa0d5c2d0d8e",
    "words": 2
   },
   {
@@ -99,6 +117,15 @@
    "words": 3
   },
   {
+   "id": "k3",
+   "text": "히히, 히히!",
+   "dur": 0.954,
+   "syllablesPerSec": 4.19,
+   "src": "k3.wav",
+   "key": "e4e818d029b595180b36605bb0e8dca9",
+   "words": 2
+  },
+  {
    "id": "m4",
    "text": "한 번만 더 찍어 주세요…!",
    "dur": 1.449,
@@ -106,27 +133,6 @@
    "src": "m4.wav",
    "key": "d1b67d2d9d46eecb1d0e2b14f2331d2b",
    "words": 5
-  },
-  {
-   "id": "k1",
-   "text": "그냥 찍어! 해~",
-   "dur": 1.965,
-   "src": "k1.wav",
-   "voice": "ElevenLabs v4 Taehyung"
-  },
-  {
-   "id": "k2",
-   "text": "다시!",
-   "dur": 0.563,
-   "src": "k2.wav",
-   "voice": "ElevenLabs v4 Taehyung"
-  },
-  {
-   "id": "k3",
-   "text": "히히.",
-   "dur": 2.409,
-   "src": "k3.wav",
-   "voice": "ElevenLabs v4 Taehyung"
   }
  ]
 }

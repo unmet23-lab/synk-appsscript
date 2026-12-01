@@ -566,8 +566,9 @@ const TANGLE_LIMIT = 15;
 const TANGLE_MIN_F0 = 165;
 // 남자 목소리는 이름으로도 뺀다(11-27). 기본음만으로 가르면 일레븐 v4 Taehyung(LAB 친구, 11-26 유호님이 들어 보고 「A로 하자」)이
 // 웃음 줄 · 보통 줄 모두 190~410Hz로 잡혀 문턱 안에 든다. 고르신 판(「추울 때」 v4b 다섯 줄)이 이 셈으로 23.6%, 「키읔」 웃음 줄 넷이 56.9%였다.
+// 12-02 유호님이 까몽 · 마린 정본으로 고정하신 Typecast 남자 어린이 캐릭터 모르(Moru) · 우니(Woony)도 같은 까닭으로 함께 뺀다(모르 기본음 430~470Hz, 웃음·외침 줄 19.5%).
 // 이 문턱은 Typecast 여자 목소리의 모음 지지직(하나 25~33%)을 가르려고 맞춘 것이다. 음높이 · 잘림 검사는 남자 목소리에도 그대로 한다.
-const MALE_VOICES = /^(범수|ElevenLabs v4 (Taehyung|MrK))$/;
+const MALE_VOICES = /^(범수|모르|Moru|우니|Woony|ElevenLabs v4 (Taehyung|MrK))$/;
 
 // 목소리엉킴.py 출력 「<경로>\t엉킨 프레임  12.1% · … · 프레임 66 · 최고 음높이 525Hz · 중앙 기본음 240Hz」 → { 경로: {pct, frames, f0} }
 function parseTangle(text) {

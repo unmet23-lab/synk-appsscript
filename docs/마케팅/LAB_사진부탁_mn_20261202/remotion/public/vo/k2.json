@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k2",
+ "text": "다시!",
+ "dur": 0.517,
+ "words": [
+  {
+   "text": "다시!",
+   "start": 0.02,
+   "end": 0.517
+  }
+ ],
+ "source": {
+  "key": "c920d667a406e912a74a5b8e5f3a8ecd",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "하늘만 찍힌 사진을 본 까몽이가 장난기 어린 투정과 허세로 툭 내뱉는다.",
+   "next": "똑바로 찍어!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

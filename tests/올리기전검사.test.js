@@ -659,8 +659,12 @@ test('⑭ 목소리 엉킴 — 기본음이 높게 잡히는 남자 목소리(�
     'C:/k/vo/n1.wav\t엉킨 프레임  28.6% · 최악 3프레임 0.53 · 중앙 0.13 · 프레임 28 · 최고 음높이 517Hz · 중앙 기본음 480Hz',
   ].join('\n');
   const m = 검사.parseTangle(out);
-  const files = [{ wav: 'C:/k/vo/f2.wav', voice: 'ElevenLabs v4 Taehyung' }, { wav: 'C:/k/vo/f4.wav', voice: 'ElevenLabs v4 Taehyung' }, { wav: 'C:/k/vo/n1.wav', voice: '하나' }];
-  assert.deepEqual(검사.tangledVoices(files, m), [{ voice: '하나', pct: 28.6, f0: 480, lines: 1 }], 'Taehyung 48%는 남자 목소리라 넘기고, 하나는 그대로 걸린다');
+  const files = [
+    { wav: 'C:/k/vo/f2.wav', voice: 'ElevenLabs v4 Taehyung' },
+    { wav: 'C:/k/vo/f4.wav', voice: '모르' },
+    { wav: 'C:/k/vo/n1.wav', voice: '하나' },
+  ];
+  assert.deepEqual(검사.tangledVoices(files, m), [{ voice: '하나', pct: 28.6, f0: 480, lines: 1 }], 'Taehyung · 모르(남자 캐릭터)는 넘기고, 하나는 그대로 걸린다');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), '목소리이름-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const vo = path.join(dir, 'remotion', 'public', 'vo');
