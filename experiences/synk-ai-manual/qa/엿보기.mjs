@@ -36,7 +36,7 @@ try {
     const h = Math.min(bottom - top, name === 'wide' ? 860 : 600);
     const png = path.join(tmp, `${name}.png`);
     await page.screenshot({ path: png, clip: { x: 0, y: top, width, height: h }, fullPage: true });
-    const r = spawnSync('python', ['-X', 'utf8', path.join(HERE, '../art.py'), 'peek', png, path.join(ASSETS, `peek-${name}.webp`), String(name === 'wide' ? 1100 : 780), String(name === 'wide' ? 150 : 60)], { encoding: 'utf8' });
+    const r = spawnSync('python', ['-X', 'utf8', path.join(HERE, '../art.py'), 'peek', png, path.join(ASSETS, `peek-${name}.webp`), String(name === 'wide' ? 1100 : 780), String(name === 'wide' ? 90 : 60)], { encoding: 'utf8' });
     if (r.status) throw new Error(r.stderr || r.stdout);
     process.stdout.write(r.stdout);
     await ctx.close();

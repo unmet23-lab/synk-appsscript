@@ -73,7 +73,8 @@ if (!PRE) {
 fs.rmSync(ROOT, { recursive: true, force: true });
 for (const d of PRE ? ['assets'] : ['data', 'assets']) fs.mkdirSync(path.join(OUT, d), { recursive: true });
 const write = (rel, data) => { const f = path.join(OUT, rel); fs.writeFileSync(f, data); return f; };
-const css = lf(fs.readFileSync(path.join(SRC, 'manual.css'), 'utf8'));
+// 원천 주석(결정 경과 · 시안 경로 같은 내부 메모)은 공개 산출물에 싣지 않는다(검수 ai-manual-pre-1201 Fable F3)
+const css = lf(fs.readFileSync(path.join(SRC, 'manual.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\/\n?/g, '');
 write('manual.css', css);
 // 강의장 그림: 홈 v12 「AI 활용 강의」 칸과 같은 파일(공개본 assets/v12/home/hall.webp)을 이 쪽 원천에 두고 옮긴다. 홈 판이 바뀌어도 이 쪽은 깨지지 않는다.
 write('assets/hall.webp', fs.readFileSync(path.join(SRC, 'assets/hall.webp')));
@@ -137,6 +138,7 @@ if (PRE) {
   refs = refs.concat(['copy.js?v=', 'manual.js?v=']);
 }
 for (const ref of refs) if (!html.includes(ref)) fail(`토큰을 못 붙였어요: ${ref}`);
+html = html.replace(/[ \t]*<!--[\s\S]*?-->\n?/g, '');   // 원천 주석은 싣지 않는다(위 CSS와 같다). 자료 블록은 <를 바꿔 넣어 주석 꼴이 없다
 write('index.html', html);
 fs.rmSync(tmp, { recursive: true, force: true });
 
