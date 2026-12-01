@@ -91,6 +91,7 @@ const 판목록틀 = {
     살펴볼움직임: 글들,
     도구: { type: 'array', items: { type: 'object', properties: { 이름: 글, 끝코드: { type: 'integer' }, 요약: 글 }, required: ['이름'] } },
     못함: 글들,
+    현장주의: 글들,
   },
   required: ['끝코드', '컷', '기준', '판', '숫자', '못함'],
 }
@@ -112,6 +113,7 @@ const 칸표 = {
   끝코드: 'k_exit_code', 장면: 'k_scene', 인물: 'k_people', 소품: 'k_props', 그림: 'k_images', 움직임: 'k_motion',
   기준: 'k_refs', 종류: 'k_kind', 이름: 'k_name', 판: 'k_boards', 전체: 'k_all', 얼굴: 'k_faces', 끝: 'k_end',
   숫자: 'k_numbers', 살펴볼움직임: 'k_motion_to_check', 도구: 'k_tools', 요약: 'k_summary', 못함: 'k_failed',
+  현장주의: 'k_field_notes',
   결과파일: 'k_result_file', 보고파일: 'k_report_file', 지적수: 'k_finding_count', 컷수: 'k_cut_count',
 }
 const 칸거꾸로 = Object.fromEntries(Object.entries(칸표).map(([k, v]) => [v, k]))
@@ -209,6 +211,7 @@ function 머리(관점, 할일) {
     'StructuredOutput 「모델」 칸에는 지금 너를 돌리는 모델 id를 시스템 안내에 적힌 그대로 적는다(예: claude-fable-5-2). 지어내지 않는다.',
     `편 폴더: ${A.편}\n컷표: ${A.컷표} — 「읽는법」 칸부터. 장면 · 인물 · 글자 · 끝 · detail(컷마다 장면 · 인물 · 구도 · 카메라 · 연기 · 소품 · 넘어옴) 줄이 기준이다.\n숫자: ${숫자파일} — 기계 숫자는 거르기용이다. 판정은 네 눈으로 한다.`,
     '기준 원문(필요한 곳만 찾아 읽는다): .claude/skills/synk-video/SKILL.md 「열두 원칙」 · docs/마케팅/제작양식/광고영상_슬롭점검표.md 점검표와 「심사 지시문」 · docs/마케팅/제작양식/AI광고영상_제작규칙.md 「인물 일관성」 · 「검수」. 컷표 맨 위에 「컨셉」이 있고 docs/마케팅/제작양식/영상양식/컨셉팩/<컨셉>.json이 있으면 그 팩도 기준이다 — 팩 줄에 「공통과다름」으로 적힌 점검표 번호는 이 편에서 점검표 대신 그 팩 줄로 판정한다.',
+    ...(Array.isArray(판.현장주의) && 판.현장주의.length ? [`현장 지식 카드(이번 관문에서 꼭 짚을 살아있는 함정):\n${줄바꿈(판.현장주의)}`] : []),
     할일,
     `지킬 것:
 - 파일은 고치지 않는다. 쓰기는 ${메모}/ 아래에만 — 알게 된 것을 그때그때 메모 파일에 덧붙여 둔다(한도로 끊겨도 남게).

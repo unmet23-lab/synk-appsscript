@@ -35,6 +35,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const os = require('node:os');
+const 현장주입 = require('./현장주입.js');
 
 const 실행기 = path.join(__dirname, '플로우영상');
 const OMNI = 'Omni 1.2 Flash';
@@ -265,6 +266,8 @@ function main(argv) {
   for (const p of 본.문제) console.log(`  ✗ ${p}`);
   for (const p of 본.알림) console.log(`  · ${p}`);
   if (본.문제.length) return 1;
+  const 현장글 = 현장주입.줄글(현장주입.뽑기({ 단계: ['플로우'], 도구: ['플로우영상.js', 'omni'], 최대: 3 }), { 머리말: 'Flow Omni 1.2 Flash 주의' });
+  if (현장글) console.log(`\n${현장글}`);
   if (명령 === '점검') return 0;
 
   const 고른계정 = 옵션.계정;

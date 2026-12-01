@@ -47,6 +47,7 @@
 #
 # 굽기 전 검사: 지은 꾸러미에 tools/컷연속성검사.py <컷표> --지시문 <꾸러미>를 바로 돌려 걸림 · 확인 · 주의를 같이 찍는다(내기 도구의 굽기전()과 같은 판정).
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -55,6 +56,19 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+
+def _현장카드출력():
+    try:
+        경로 = Path(__file__).resolve().parent / "lib" / "현장주입.py"
+        if not 경로.is_file():
+            return
+        spec = importlib.util.spec_from_file_location("현장주입", str(경로))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.출력(단계=["시댄스", "영상지시문"], 도구=["꾸러미만들기.py", "드리미나내기.py"], 최대=5, 머리말="Seedance 2.5 꾸러미·굽기 주의")
+    except Exception:
+        pass
 
 그림꼴 = (".jpg", ".jpeg", ".png", ".webp")
 소리꼴 = (".mp3", ".wav")
@@ -639,6 +653,7 @@ def main(argv=None):
         print("검사 통과 — --실행을 붙이면 꾸러미에 쓴다." if 끝 == 0 else "확인할 것이 있다 — 눈으로 본 뒤 --실행을 붙인다.")
     else:
         print(f"다음: 견적 미리 보기 — python -X utf8 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/시댄스무제한/크레딧내기.py \"{꾸러미}\"  (드리미나는 드리미나내기.py)")
+    _현장카드출력()
     return 끝
 
 

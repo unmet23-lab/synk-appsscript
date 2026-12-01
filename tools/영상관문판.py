@@ -869,6 +869,19 @@ def main(argv):
         "숫자": str((출력 / "숫자.json").resolve()),
         "살펴볼움직임": 살펴볼, "도구": 도구, "못함": 못함,
     }
+    try:
+        카드모듈경로 = 뿌리 / "tools" / "lib" / "현장주입.py"
+        if 카드모듈경로.is_file():
+            import importlib.util as _iu
+            _sp = _iu.spec_from_file_location("현장주입", str(카드모듈경로))
+            _cm = _iu.module_from_spec(_sp)
+            _sp.loader.exec_module(_cm)
+            관문단계 = ["굽기전검수", "시드림", "시댄스"] if o.관문 == "굽기전" else ["마감검수", "받은뒤검수"]
+            현장주의 = _cm.줄목록(단계=관문단계, 도구=["영상관문판.py"], 최대=5, 뿌리=뿌리)
+            if 현장주의:
+                판목록["현장주의"] = 현장주의
+    except Exception:
+        pass
     if 카본입력 is not None:
         마지막 = 최종.stat()
         if (영상상태.st_size, 영상상태.st_mtime_ns, 영상상태.st_ino) != (마지막.st_size, 마지막.st_mtime_ns, 마지막.st_ino) or 컷표.read_bytes() != 표내용:

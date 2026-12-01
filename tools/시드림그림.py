@@ -12,11 +12,25 @@
 #     · --상한을 주지 않으면 장수 × 9(2K 한 장 9크레딧)로 낸다. 0이면 견적만 받고 내지 않는다.
 #     · --지시문만: 드리미나를 부르지 않고 바꾼 지시문만 찍는다(시험 · 확인용).
 #   받은 그림은 <폴더>/<이름>_<n>.png. 끝 코드 0 받음 · 1 못 받음 · 2 잘못 부름.
-import argparse, json, os, re, subprocess, sys, time
+import argparse, importlib.util, json, os, re, subprocess, sys, time
+from pathlib import Path
 
 HOME = os.path.join(os.path.expanduser("~"), ".ai-tools", "dreamina-canvas")
 EXE = os.path.join(HOME, "dreamina-canvas.exe") if os.name == "nt" else "dreamina-canvas"
 장당 = 9
+
+
+def _현장카드출력(머리말="Seedream 5.5 그림 굽기 주의"):
+    try:
+        경로 = Path(__file__).resolve().parent / "lib" / "현장주입.py"
+        if not 경로.is_file():
+            return
+        spec = importlib.util.spec_from_file_location("현장주입", str(경로))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.출력(단계=["시드림", "그림지시문"], 도구=["시드림그림.py", "seedream"], 최대=4, 머리말=머리말)
+    except Exception:
+        pass
 
 
 def 참고표기(글, n):
@@ -82,6 +96,7 @@ def main():
     args += ["--prompt", 글, "--ratio", a.비율, "--resolution", a.해상도, "--count", str(a.장수), "--title", a.이름,
              "--project-id", 캔버스, "--run", "--credit-ceiling", str(상한), "--wait", "--timeout", "20m"]
     print(a.이름, "참고", len(ids), "장 · 지시문", len(글), "자 · 상한", 상한, "크레딧", flush=True)
+    _현장카드출력()
     rids = []
     for 번 in (1, 2, 3):
         made = cli(a.계정, *args, check=False)

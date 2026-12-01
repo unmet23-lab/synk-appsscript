@@ -9,6 +9,7 @@ const { spawnSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const 장부 = require('./흠장부.js');
+const 현장주입 = require('./현장주입.js');
 
 const 양식 = 'docs/마케팅/제작양식/';
 const 출처 = {
@@ -426,6 +427,11 @@ function 기준글(r) {
     const 자리 = r.경로기준.점검표.find(row => row.번호 === x.번호);
     if (자리?.올린곳.length) lines.push(`#${x.번호} 적용 위치  ${자리.올린곳.map(row => row.자리).join(' / ')}`);
   }
+  const 카드단계 = r.길 === 'LAB' ? ['플로우', '편집', '자막', '소리']
+    : r.길 === '그래픽' ? ['편집', '자막', '소리']
+    : ['시드림', '시댄스', '굽기전검수', '마감검수'];
+  const 현장글 = 현장주입.줄글(현장주입.뽑기({ 뿌리: r.공용작업본, 단계: 카드단계, 최대: 5 }), { 머리말: '이번 제작에서 자주 놓치는 살아있는 함정' });
+  if (현장글) lines.push('', 현장글);
   return lines.concat('', r.원문.map(x => `${x.이름}  ${x.Git원문 ? 'git show ' + x.Git원문 : x.경로}`)).join('\n');
 }
 
