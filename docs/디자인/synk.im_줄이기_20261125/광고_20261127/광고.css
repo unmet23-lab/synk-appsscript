@@ -140,6 +140,9 @@ body.y .foot{background:#F5E6A8}
   .y-card-t{padding:20px}
   .y-card-h{padding:0 16px;gap:10px}
   .y-card-h .len{display:none}
+  .y-card-h .co{display:none}
+  .y-stage.wide .y-scr{aspect-ratio:16/9}
+  .y-stage.wide .y-scr video{object-fit:contain}
   .y-stack .y-card[data-k="1"]{transform:translateY(-46px) scale(.955)}
   .y-stack .y-card[data-k="2"]{transform:translateY(-92px) scale(.91)}
   .y-stack{padding-top:92px}
