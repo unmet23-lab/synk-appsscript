@@ -8,11 +8,15 @@ const R = require('./closed-release.cjs');
 function compose({ parent, sealSha256, carryFile, carrySha256, output }) {
   a.ok([parent, carryFile, output].every(path.isAbsolute), 'ABSOLUTE_INPUT_REQUIRED');
   // One level: the parent's own record and files, not its chain (12-01 speed-first; the chain re-hash ran twice here and took most of the 9 minutes).
-  const base = R.verify(parent, sealSha256, 0, { shallow: true });
+  const files = new Map();
+  const base = R.verify(parent, sealSha256, 0, {
+    shallow: true,
+    onLightSourceFile: (name, raw) => files.set('candidate/' + name, raw)
+  });
   const rawCarry = R.read(carryFile, { sha256: carrySha256 }), carry = JSON.parse(rawCarry);
   a.equal(carry.parentManifestSha256, base.manifestSha256, 'CARRY_PARENT_CHANGED');
   a.ok(Array.isArray(carry.files) && carry.files.length > 0, 'CARRY_FILES_REQUIRED');
-  const files = new Map(), graph = new Map(base.source), changes = [], seen = new Set();
+  const graph = new Map(base.source), changes = [], seen = new Set();
   // A selected test whose subject left the source (its file was deleted in git) is retired explicitly: the parent file stays byte for
   // byte in the source and the image (this tool never removes a parent file) and only leaves the selection, with a written reason.
   const retired = new Set();
@@ -38,7 +42,9 @@ function compose({ parent, sealSha256, carryFile, carrySha256, output }) {
     a.ok(carry.files.some(file => file.path === row.path), 'ADOPTED_TEST_NOT_CARRIED ' + row.path);
     a.ok(typeof row.reason === 'string' && row.reason.trim().length >= 10, 'ADOPTED_TEST_REASON_REQUIRED ' + row.path);
   }
-  for (const row of base.source.values()) files.set('candidate/' + row.path, R.read(path.join(parent, 'candidate', row.path), row));
+  if (base.seal.schema !== R.LIGHT_SCHEMA) {
+    for (const row of base.source.values()) files.set('candidate/' + row.path, R.read(path.join(parent, 'candidate', row.path), row));
+  }
   for (const row of carry.files) {
     R.name(row.path); a.equal(seen.has(row.path), false, 'DUPLICATE_CARRY_PATH'); seen.add(row.path);
     a.equal(retired.has(row.path), false, 'RETIRED_TEST_ALSO_CARRIED ' + row.path);
@@ -81,8 +87,13 @@ function compose({ parent, sealSha256, carryFile, carrySha256, output }) {
   // Recheck all parent and donor inputs before creating any output.
   R.verify(parent, sealSha256, 0, { shallow: true }); R.read(carryFile, { sha256: carrySha256 });
   for (const row of carry.files) R.read(path.join(path.dirname(carryFile), 'files', row.path), row);
+  // Bind the manifest to the planned bytes. writeNew checks the staged files against a copy of these bytes before rename.
+  for (const row of sourceRows) {
+    const raw = files.get('candidate/' + row.path);
+    a.equal(raw.length, row.bytes, 'RELEASE_INPUT_BYTES');
+    a.equal(R.sha(raw), row.sha256, 'RELEASE_INPUT_SHA ' + row.path);
+  }
   R.writeNew(output, files, stage => {
-    for (const row of sourceRows) R.read(path.join(stage, 'candidate', row.path), row);
     R.exactDirectory(path.join(stage, 'candidate'), [...graph.keys(), 'release-manifest.json']);
   });
   return { status: composition.status, manifestSha256, sourceFiles: sourceRows.length, imageFiles: images.length, deltaFiles: delta.length, runtimeDeltaFiles: runtimeDeltaPaths.length, selectedTests: tests.length, output, remoteCalls: 0 };

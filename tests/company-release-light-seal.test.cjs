@@ -49,6 +49,28 @@ test('a candidate file changed after the record stops the parent', t => {
   a.throws(() => R.verify(root, sealSha, 0, { shallow: true }), /RELEASE_INPUT_SHA/);
 });
 
+test('compose rechecks the parent on disk after collecting its source bytes', t => {
+  const { compose } = require('../tools/company-release/compose.cjs');
+  const { root, sealSha, manSha } = folder(t);
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'light-compose-'));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const donor = Buffer.from('new file');
+  fs.mkdirSync(path.join(temp, 'files'));
+  fs.writeFileSync(path.join(temp, 'files/new.txt'), donor);
+  const carryFile = path.join(temp, 'carry.json');
+  const carry = R.encode({ parentManifestSha256: manSha, files: [{ ...R.record('new.txt', donor), beforeSha256: null }] });
+  fs.writeFileSync(carryFile, carry);
+  const output = path.join(temp, 'output');
+  const read = R.read;
+  t.mock.method(R, 'read', (file, expected) => {
+    const raw = read(file, expected);
+    if (file === path.join(temp, 'files/new.txt')) fs.writeFileSync(path.join(root, 'candidate/company/server.mjs'), 'changed');
+    return raw;
+  });
+  a.throws(() => compose({ parent: root, sealSha256: sealSha, carryFile, carrySha256: R.sha(carry), output }), /RELEASE_INPUT_SHA/);
+  a.equal(fs.existsSync(output), false);
+});
+
 test('a stray file in the record folder stops the parent', t => {
   const { root, sealSha } = folder(t);
   fs.writeFileSync(path.join(root, 'evidence/extra.json'), '{}');

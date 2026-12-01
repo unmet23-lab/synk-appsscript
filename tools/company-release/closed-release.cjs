@@ -285,7 +285,7 @@ function preserve({ root, pins, output }) {
 const LIGHT_SCHEMA = 'synk-completed-company-release-light/v1';
 const LIGHT_KEYS = ['manifest', 'images', 'composition', 'tests', 'swap', 'public'];
 const lightEvidencePath = key => ({ manifest: 'candidate/release-manifest.json', images: 'image-payload.json', composition: 'composition.json' })[key] || 'evidence/' + key + '.json';
-function verifyLight(root, seal, sealSha256) {
+function verifyLight(root, seal, sealSha256, onSourceFile) {
   a.equal(seal.armed, false, 'LIGHT_SEAL_ARMED'); a.ok(Number.isSafeInteger(seal.release) && seal.release > 0, 'LIGHT_SEAL_RELEASE');
   a.deepEqual(Object.keys(seal.evidence || {}).sort(), [...LIGHT_KEYS].sort(), 'LIGHT_EVIDENCE_KEYS');
   const raw = {};
@@ -301,7 +301,10 @@ function verifyLight(root, seal, sealSha256) {
   a.equal(swap.next, manifestSha, 'LIGHT_SWAP_RELEASE'); a.equal(swap.status, 'swapped', 'LIGHT_SWAP_NOT_DONE'); a.equal(swap.imageId, seal.imageId, 'LIGHT_SWAP_IMAGE');
   a.equal(pub.manifest, manifestSha, 'LIGHT_PUBLIC_RELEASE'); a.equal(pub.status, 'passed', 'LIGHT_PUBLIC_NOT_PASSED');
   a.match(seal.imageId || '', /^sha256:[a-f0-9]{64}$/, 'LIGHT_IMAGE_ID');
-  for (const row of source.values()) read(path.join(root, 'candidate', row.path), row);
+  for (const row of source.values()) {
+    const raw = read(path.join(root, 'candidate', row.path), row);
+    if (onSourceFile) onSourceFile(row.path, raw);
+  }
   exactDirectory(path.join(root, 'candidate'), [...source.keys(), 'release-manifest.json']);
   exactDirectory(root, ['completed-release.json', ...LIGHT_KEYS.map(lightEvidencePath).filter(p => !p.startsWith('candidate/')), ...[...source.keys(), 'release-manifest.json'].map(n => 'candidate/' + n)]);
   a.deepEqual([source.size, image.size, composition.tests.length], [seal.sourceFiles, seal.imageFiles, seal.selectedTests], 'LIGHT_SEAL_COUNTS');
@@ -312,7 +315,7 @@ function verifyLight(root, seal, sealSha256) {
 function verify(root, sealSha256, depth = 0, options = {}) {
   a.match(sealSha256 || '', /^[a-f0-9]{64}$/, 'EXPLICIT_SEAL_PIN_REQUIRED');
   const sealRaw = read(path.join(root, 'completed-release.json'), { sha256: sealSha256 }), seal = JSON.parse(sealRaw);
-  if (seal.schema === LIGHT_SCHEMA) return verifyLight(root, seal, sealSha256);
+  if (seal.schema === LIGHT_SCHEMA) return verifyLight(root, seal, sealSha256, options.onLightSourceFile);
   if (seal.schema === REST_SCHEMA) {
     a.equal(seal.haMode, 'rest', 'HA_REST_SEAL_MODE'); a.equal(seal.armed, false, 'HA_REST_SEAL_ARMED');
     for (const [key, pin] of Object.entries(seal.evidence)) a.equal(pin.path, restEvidencePath(key), 'HA_REST_SEAL_EVIDENCE_PATH ' + key);
