@@ -750,6 +750,46 @@ test('a fix that was tried but not pushed is one line with its reason',()=>{
   fs.rmSync(home,{recursive:true,force:true});
 });
 
+// 12-01 공간 지킴이가 오래된 git 유지 잠금을 치운 줄(notice-*)은 알리기만 한다: 진단을 묻지 않고, 혼자면 기다리지 않고, 한 번만 싣는다.
+test('a notice is told as its own line, is never diagnosed, alone does not wait, and is told once',async()=>{
+  const f=digestFixture('synk-digest-notice-');
+  const id='notice-git-lock-20261201050000';
+  const notice=(show=true)=>({id,kind:'notice',severity:'info',needs_attention:show,notify_recovery:false,
+    title:'공간 지킴이가 오래 남은 git 유지 잠금을 치웠어요',detail:'공용 작업본 .git/objects/maintenance.lock · 13시간 남아 있었음 · 도는 git 정리 없음',fingerprint:'n'+show});
+  f.box.rows=[f.ok('a')];
+  await f.run('2026-11-30T15:00:00Z');
+  f.box.rows=[f.ok('a'),notice()];
+  await f.run('2026-11-30T16:00:00Z');
+  const out=await f.run('2026-12-01T00:05:00Z');
+  assert.equal(f.request(),null,'nothing to diagnose');
+  assert.equal(out.notifications.length,1,'sent at once');
+  assert.match(out.notifications[0].text,/오늘 확인할 일\n- 공간 지킴이가 오래 남은 git 유지 잠금을 치웠어요\n  공용 작업본 \.git\/objects\/maintenance\.lock · 13시간 남아 있었음 · 도는 git 정리 없음\n/);
+  assert.doesNotMatch(out.notifications[0].text,/원인 진단은 이번에 오지 않았어요|그 밖에/);
+  // The next day another item opens: only it is diagnosed, and the notice is not told again.
+  f.box.rows=[f.bad('b','1'),notice()];
+  await f.run('2026-12-01T05:00:00Z');
+  assert.equal((await f.run('2026-12-02T00:05:00Z')).waiting,true);
+  assert.deepEqual(f.request().items.map(x=>x.id),['b']);
+  f.diagnose({b:{'원인':'x','해결':'y','상태':'확인 필요'}});
+  const next=await f.run('2026-12-02T00:10:00Z');
+  assert.doesNotMatch(next.notifications[0].text,/git 유지 잠금/);
+  // Three days on the row turns quiet and tells no recovery.
+  f.box.rows=[f.bad('b','1'),notice(false)];
+  assert.equal((await f.run('2026-12-04T06:00:00Z')).notifications.length,0);
+  assert.equal(f.state().attentionObserved[id],undefined);
+});
+// A notice next to an open item: the notice is told first, and only the item asks for and gets its diagnosis.
+test('a notice next to an open item does not take the missing-diagnosis note',()=>{
+  const {digestText,fixReports}=require('../tools/hermes-synk/monitor.cjs');
+  const items=[{id:'notice-git-lock-20261201050000',title:'공간 지킴이가 오래 남은 git 유지 잠금을 치웠어요',detail:'d',incident:'i'}];
+  const alone=digestText({id:digestId('2026-12-01'),items},null,fixReports(os.tmpdir(),items));
+  assert.doesNotMatch(alone,/원인 진단은 이번에 오지 않았어요/);
+  const both=[...items,{id:'b',title:'b 멈춤',incident:'j'}];
+  const text=digestText({id:digestId('2026-12-01'),items:both},null,fixReports(os.tmpdir(),both));
+  assert.match(text,/오늘 확인할 일\n- 공간 지킴이가 오래 남은 git 유지 잠금을 치웠어요\n  d\n- b 멈춤/);
+  assert.match(text,/원인 진단은 이번에 오지 않았어요/);
+});
+
 // 11-26 GA16: 멈춤 줄만 있는 묶음은 진단을 묻지 않았으니 「원인 진단은 이번에 오지 않았어요」를 붙이지 않는다.
 test('a stopped AI fix alone is told as its own line without the missing-diagnosis note',()=>{
   const {digestText,fixReports}=require('../tools/hermes-synk/monitor.cjs');

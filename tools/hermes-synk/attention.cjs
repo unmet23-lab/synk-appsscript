@@ -88,6 +88,7 @@ function guidance(event) {
   if (id.startsWith('gateway-')) return '게이트웨이 복구 설명은 tools/hermes-synk/runtime/README.md 에 있습니다.';
   if (id.startsWith('ops-')) return '운영 사본 상태는 PC에서 node tools/운영사본.js 로 확인할 수 있습니다.';
   if (id.startsWith('fix-')) return 'AI 알림 고침의 기록은 PC의 runtime/synk-automation/fixes 에 있습니다. 되돌리려면 Claude 세션에 커밋 번호와 함께 말씀해 주세요.';
+  if (id.startsWith('notice-git-lock-')) return '치운 기록은 PC의 Documents/SYNK_원본창고/상태/공간지킴이/git잠금치움.jsonl 에 있습니다. 하실 일은 없습니다. 설명은 docs/_ops/관문_자동화.md 의 「공간 지킴이가 하는 일」에 있습니다.';
   return '전체 상태는 /synk_today 에서 볼 수 있습니다.';
 }
 function incidentRows(home, state) {

@@ -92,6 +92,8 @@ function fixture(t) {
     backupHealthFile: path.join(directory, 'no-backup-health.json'), uptimeSeconds: 0,
     // 이 PC의 운영 사본 갱신 기록(%LOCALAPPDATA%\synk\ops\상태.json)도 읽지 않는다.
     opsStatusFile: path.join(directory, 'no-ops-status.json'),
+    // 공간 지킴이의 git 잠금 치움 기록(원본창고 상태/공간지킴이/git잠금치움.jsonl)도 읽지 않는다.
+    gitLockLogFile: path.join(directory, 'no-git-lock-log.jsonl'),
     readStatus: options => status.readStatus({ ...options, readClaude: UNAVAILABLE, readCodexStatus: UNAVAILABLE }) };
   return { directory, root, home, docs, options };
 }
@@ -1388,6 +1390,39 @@ test('fixSnapshot · fixEvents: a finished AI fix is shown for three days, kept 
     assert.match(row('fix-stopped').title, /멈췄어요/);
     assert.deepEqual(fixEvents(fixSnapshot({ hermesHome: path.join(home, '없음'), now })), []);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+// 12-01 공간 지킴이가 오래된 git 유지 잠금을 치운 줄: 사흘 동안 알리기만 하고, 30일까지 조용한 줄로 남고, 풀림 알림은 없다.
+test('gitLockSnapshot · gitLockEvents: a removed git maintenance lock is told for three days, then kept as a quiet row', async (t) => {
+  const { gitLockSnapshot, gitLockEvents } = require('../tools/hermes-synk/overview.cjs');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-git-lock-overview-'));
+  try {
+    const file = path.join(directory, 'git잠금치움.jsonl');
+    const now = new Date('2026-12-02T00:00:00Z');
+    assert.deepEqual(gitLockSnapshot({ now, gitLockLogFile: file }), { available: true, items: [] }, 'no file: never removed');
+    fs.writeFileSync(file, [
+      { schemaVersion: 1, at: '2026-12-01T05:00:00Z', ageHours: 13.4, bytes: 0 },
+      { schemaVersion: 1, at: '2026-12-01T05:00:00Z', ageHours: 13.4, bytes: 0 }, // written twice: counted once (GPT r2 GA2)
+      { schemaVersion: 1, at: '2026-11-20T05:00:00Z', ageHours: 300 },
+      { schemaVersion: 1, at: '2026-10-01T05:00:00Z', ageHours: 20 },
+      { schemaVersion: 1, at: '2026-12-02T03:00:00Z', ageHours: 13 },
+      { schemaVersion: 2, at: '2026-12-01T06:00:00Z' },
+    ].map(x => JSON.stringify(x)).join('\n') + '\nnot json\n');
+    const rows = gitLockEvents(gitLockSnapshot({ now, gitLockLogFile: file }));
+    // A row older than thirty days stays quiet (GPT GA6: a monitor waking after a long sleep must still see it); a future row is skipped.
+    assert.deepEqual(rows.map(x => [x.id, x.needs_attention]), [['notice-git-lock-20261201050000', true], ['notice-git-lock-20261120050000', false], ['notice-git-lock-20261001050000', false]]);
+    assert.equal(rows[0].kind, 'notice');
+    assert.equal(rows[0].notify_recovery, false);
+    assert.match(rows[0].title, /git 유지 잠금을 치웠어요/);
+    assert.match(rows[0].detail, /^공용 작업본 \.git\/objects\/maintenance\.lock · 13시간 남아 있었음 · 도는 git 정리 없음 · 2026-12-01 14:00 KST$/);
+    // readOverview carries the row, and a fixture without the file has none.
+    const f = fixture(t);
+    const report = await readOverview({ ...f.options, now, gitLockLogFile: file });
+    assert.equal(report.events.find(x => x.id === 'notice-git-lock-20261201050000')?.needs_attention, true);
+    assert.equal((await readOverview(f.options)).events.some(x => x.id.startsWith('notice-')), false);
+    fs.mkdirSync(path.join(directory, 'folder'));
+    assert.equal(gitLockSnapshot({ now, gitLockLogFile: path.join(directory, 'folder') }).available, false);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
 // 11-26 GA14 · 멈춤 까닭: 되돌린 고침은 「고쳐 올렸어요」로 다시 싣지 않고, 멈춤 줄은 멈춤.json의 까닭을 적는다.

@@ -524,6 +524,47 @@ function fixEvents(fixes) {
   return [...rows, stop];
 }
 
+// 공간 지킴이(원본창고 공간지킴이.py)는 점검마다 공용 작업본의 .git/objects/maintenance.lock을 본다. 12시간 넘었고 도는 git 정리가 없으면
+// 지우고 상태/공간지킴이/git잠금치움.jsonl에 한 줄 남긴다(12-01 — 남은 잠금 하나가 git 자동 유지를 2주 막았다). 여기서는 그 줄을 읽기만 한다.
+// 치운 뒤 사흘 동안 알리기만 하는 줄(notice-git-lock-<시각>)로 하루 한 통에 한 번 실린다. 진단 · 고침 후보 · 풀림 알림은 없다.
+// 그 뒤에는 나이로 빼지 않고 기록 끝 60줄 안에서 조용한 줄로 남긴다. 감시가 오래 쉰 뒤 깨도, 기다리던 초안이 「이전에 잡힌 일」로
+// 남지 않게 하려는 것이다(GPT GA6 — 30일로 빼던 첫 판은 그렇게 됐다). 치우는 일은 드물다. 파일이 없으면 치운 적이 없는 것이다.
+const gitLockLogDefault = () => process.env.SYNK_GIT_LOCK_LOG || path.join(os.homedir(), 'Documents', 'SYNK_원본창고', '상태', '공간지킴이', 'git잠금치움.jsonl');
+const NOTICE_SHOW_MS = 3 * 24 * 3600_000;
+function gitLockSnapshot({ now, gitLockLogFile }) {
+  let text;
+  try {
+    const file = gitLockLogFile || gitLockLogDefault(), stat = fs.lstatSync(file);
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 1_000_000) return { available: false, items: [] };
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) { return { available: error?.code === 'ENOENT', items: [] }; }
+  const items = [], seen = new Set();
+  for (const line of text.split('\n').slice(-60)) {
+    let row;
+    try { row = JSON.parse(line); } catch { continue; }
+    const at = iso(row?.at);
+    // 지킴이가 못 쓴 줄을 다음 점검에 다시 쓰다 끊기면 같은 줄이 둘 남을 수 있다 — 같은 시각의 줄은 하나로 센다
+    if (row?.schemaVersion !== 1 || !at || seen.has(at)) continue;
+    seen.add(at);
+    const age = now.getTime() - Date.parse(at);
+    if (age < -60_000) continue;
+    const hours = Number.isFinite(row.ageHours) && row.ageHours >= 0 && row.ageHours < 100_000 ? row.ageHours : null;
+    items.push({ at, hours, show: age <= NOTICE_SHOW_MS });
+  }
+  return { available: true, items };
+}
+function gitLockEvents(snapshot) {
+  if (!snapshot?.available) return [];
+  return snapshot.items.map(x => {
+    const id = 'notice-git-lock-' + x.at.replace(/\D/g, '').slice(0, 14);
+    const row = attention(event(id, 'notice', 'info', '공간 지킴이가 오래 남은 git 유지 잠금을 치웠어요',
+      `공용 작업본 .git/objects/maintenance.lock · ${x.hours === null ? '' : Math.round(x.hours) + '시간 남아 있었음 · '}도는 git 정리 없음 · ${formatTime(x.at)}`,
+      { at: x.at }), x.show, { id, at: x.at });
+    row.notify_recovery = false;
+    return row;
+  });
+}
+
 function opsCopySnapshot({ hermesHome, now, opsStatusFile }) {
   // 감시 상태를 못 읽으면 깨어 있던 시간을 지금부터 센다 — 갱신 예약이 멈췄다고 단정하지 않는다.
   let monitor = null;
@@ -922,7 +963,7 @@ function tipStatusEvents(worker, intake) {
   return rows;
 }
 
-function buildEvents({ track, tips, ledger, tasks, research, runtimes, now, backup, sns, gateway, ops, tipWorker, tipIntake, fixes }) {
+function buildEvents({ track, tips, ledger, tasks, research, runtimes, now, backup, sns, gateway, ops, tipWorker, tipIntake, fixes, gitLock }) {
   const events = [];
   if (!track.available || !track.complete) events.push(event('coverage-track', 'coverage', 'warning', '트랙 조회 범위 미완전', '읽지 못한 기록을 삭제·완료로 판정하지 않습니다.'));
   for (const row of track.items) events.push(event(row.id, 'track', 'info', row.title, row.summary, { text: row.fingerprint }));
@@ -999,7 +1040,7 @@ function buildEvents({ track, tips, ledger, tasks, research, runtimes, now, back
   }
   for (const runtime of runtimes) events.push(event('runtime-' + runtime.source, 'runtime', 'info', runtime.source + ' 작업 조회', runtime.note,
     { connected: runtime.connected, stale: runtime.stale }));
-  events.push(...backupEvents(backup), ...snsEvents(sns, now), ...snsHealthEvents(sns), ...gatewayRecoveryEvents(gateway), ...gatewayRecoveryTaskEvents(gateway), ...opsCopyEvents(ops), ...tipStatusEvents(tipWorker, tipIntake), ...fixEvents(fixes));
+  events.push(...backupEvents(backup), ...snsEvents(sns, now), ...snsHealthEvents(sns), ...gatewayRecoveryEvents(gateway), ...gatewayRecoveryTaskEvents(gateway), ...opsCopyEvents(ops), ...tipStatusEvents(tipWorker, tipIntake), ...fixEvents(fixes), ...gitLockEvents(gitLock));
   return events.sort((a, b) => a.id.localeCompare(b.id));
 }
 
@@ -1080,7 +1121,7 @@ function formatOverview(report) {
 
 async function readOverview({ root = ROOT, hermesHome = homeDefault(), now = new Date(), remoteRefresh = false,
   readStatus = status.readStatus, readLedger, readTasks = readTaskRecords, readArgon, readArgonRemote,
-  readSnsRemote, backupHealthFile, uptimeSeconds, persistState = false, opsStatusFile, tipWorkerRoot } = {}) {
+  readSnsRemote, backupHealthFile, uptimeSeconds, persistState = false, opsStatusFile, tipWorkerRoot, gitLockLogFile } = {}) {
   const clock = new Date(now);
   if (!Number.isFinite(clock.getTime())) throw new Error('INVALID_TIME');
   const invoke = operation => Promise.resolve().then(operation);
@@ -1095,7 +1136,8 @@ async function readOverview({ root = ROOT, hermesHome = homeDefault(), now = new
   const gateway = gatewayRecoverySnapshot({ hermesHome, now: clock });
   const ops = opsCopySnapshot({ hermesHome, now: clock, opsStatusFile });
   const fixes = fixSnapshot({ hermesHome, now: clock });
-  const source = sourceResult.status === 'fulfilled' ? sourceResult.value : {};
+  const gitLock = gitLockSnapshot({ now: clock, gitLockLogFile });
+  const source =sourceResult.status === 'fulfilled' ? sourceResult.value : {};
   const ledger = ledgerResult.status === 'fulfilled' ? ledgerResult.value : { available: false, stale: true, checkedAt: null, rows: [] };
   const tipWorker = tipWorkerSnapshot({ root, now: clock, sourceRoot: tipWorkerRoot });
   const track = source.snapshot?.track || { available: false, complete: false, items: [] };
@@ -1104,7 +1146,7 @@ async function readOverview({ root = ROOT, hermesHome = homeDefault(), now = new
   const tips = reconcileTips(cards, ledger);
   const tasks = taskResult.status === 'fulfilled' ? taskResult.value : { available: false, complete: false, items: [] };
   const research = researchResult.status === 'fulfilled' ? researchResult.value : { available: false, remoteVerified: false, items: [] };
-  const events = buildEvents({ track, tips, ledger, tasks, research, runtimes: source.runtimes || [], now: clock, backup, sns, gateway, ops, tipWorker, tipIntake, fixes });
+  const events = buildEvents({ track, tips, ledger, tasks, research, runtimes: source.runtimes || [], now: clock, backup, sns, gateway, ops, tipWorker, tipIntake, fixes, gitLock });
   const report = { version: 1, checkedAt: clock.toISOString(), notification_policy: NOTIFICATION_POLICY, integration_policy: INTEGRATION_POLICY,
     fingerprint: hash(events.map(row => [row.id, row.fingerprint, row.needs_attention])), events,
     snapshot: { track, tips, ledger, tasks, research, backup, sns, gateway, ops, tipWorker, tipIntake },
@@ -1133,6 +1175,6 @@ async function main(args = process.argv.slice(2)) {
 if (require.main === module) main().catch(() => { process.stderr.write('SYNK 오늘 조회를 확인하지 못했습니다. 원문·PC 연결을 확인해 주세요.\n'); process.exitCode = 1; });
 
 module.exports = { readOverview, formatOverview, sanitizeLedger, ledgerSnapshot, readLedgerCache, readTaskRecords, readArgonRecords, researchSnapshot, sanitizeArgon, refreshArgon, argonStatusSource, argonRoles, reconcileTips, buildEvents, tipStatusEvents,
-  readBackupHealth, backupSnapshot, sanitizeSns, refreshSns, snsSnapshot, snsHealthEvents, gatewayRecoverySnapshot, opsCopySnapshot, opsCopyEvents, fixSnapshot, fixEvents, FIX_DIR,
+  readBackupHealth, backupSnapshot, sanitizeSns, refreshSns, snsSnapshot, snsHealthEvents, gatewayRecoverySnapshot, opsCopySnapshot, opsCopyEvents, fixSnapshot, fixEvents, FIX_DIR, gitLockSnapshot, gitLockEvents,
   LEDGER_TTL_MS, LEDGER_CACHE, ARGON_TTL_MS, ARGON_CACHE, SNS_CACHE, SNS_REFRESH_MS, SNS_STALE_MS, BACKUP_CACHE, GATEWAY_RECOVERY_STATUS, GATEWAY_RECOVERY_STALE_MS,
   MONITOR_STATE, GATEWAY_RECOVERY_SILENT_MS, OPS_STALL_MS, OPS_UNPUSHED_MS };

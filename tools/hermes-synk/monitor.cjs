@@ -244,11 +244,14 @@ function readDiagnosis(folder, id) {
 const DIGEST_LIMIT = 3300;
 // An AI fix (tools/크레딧작업/알림고침.js) is told before the items, outside their six-line cap, from its record: what the AI says about
 // before and after, kept apart from what the machine measured.
+// A notice (notice-*, 12-01: the space guard removed a stale git maintenance lock) only tells what an automation already did.
+// Like the fix rows it is told as its own line and never asked about (TOLD_ONLY).
+const TOLD_ONLY = /^(?:fix|notice)-/;
 function fixReports(folder, items) {
   const out = new Map();
   for (const x of items) {
     // The stop row has no record: it is told as its own line, never as an item waiting for a diagnosis.
-    if (x.id === 'fix-stopped') { out.set(x.id, x.title + (x.detail ? '\n  ' + x.detail : '')); continue; }
+    if (x.id === 'fix-stopped' || String(x.id).startsWith('notice-')) { out.set(x.id, x.title + (x.detail ? '\n  ' + x.detail : '')); continue; }
     const rid = String(x.id).startsWith('fix-') ? String(x.id).slice(4) : '';
     if (!/^\d{12}-[0-9a-f]{6}$/.test(rid)) continue;
     let r = null;
@@ -415,8 +418,8 @@ async function collect({home, root, now = new Date(), readOverview, initial = fa
     const save = (status, extra) => { result.state.digest = {day:today,id,status,...extra}; writeJSON(stateFile,result.state); };
     // Nothing to tell: today's round is over, and whatever comes later waits for tomorrow.
     if (!active.length && !healed.length) { save('done'); return hold({digest:true}); }
-    // AI fix reports (fix-*) are told, never diagnosed: with only those there is nothing to wait for.
-    const asked = active.filter(x => !String(x.id).startsWith('fix-'));
+    // AI fix reports (fix-*) and notices (notice-*) are told, never diagnosed: with only those there is nothing to wait for.
+    const asked = active.filter(x => !TOLD_ONLY.test(String(x.id)));
     const diagnosis = asked.length ? readDiagnosis(folder, id) : null;
     // Ask for a diagnosis once a day. After a day that ended without its message, do not wait again.
     if (asked.length && stage === 'none' && !(last && last.status !== 'done')) {
