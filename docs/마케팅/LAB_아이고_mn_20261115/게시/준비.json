@@ -332,6 +332,17 @@
       "원고": "게시/판본/UZ/원고_telegram.json",
       "AI표시": false,
       "지문": "ff9367dcfe0a9b5c8360c4b28dbd3298904f715ce4b9e1d0b1e95e129ee8f031"
+    },
+    {
+      "계정": "lab-kh-facebook",
+      "파일": "게시/판본/KH/video.mp4",
+      "시각": "2026-12-04T13:00:00+07:00",
+      "언어": "km",
+      "돌림": true,
+      "표지": "게시/판본/KH/cover.png",
+      "원고": "게시/판본/KH/원고_facebook.json",
+      "AI표시": false,
+      "지문": "842e9dcae374e2b48aaefc47fb2e64dce80a55bb7e71ea0289bb9b5600995e47"
     }
   ],
   "미룰편": [],

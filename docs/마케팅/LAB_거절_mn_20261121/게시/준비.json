@@ -56,6 +56,28 @@
       "원고": "docs/마케팅/LAB_거절_mn_20261121/게시/02-youtube-mn/원고.json",
       "표지": "docs/마케팅/LAB_거절_mn_20261121/게시/01-ig-fb-mn/cover.png",
       "AI표시": false
+    },
+    {
+      "계정": "lab-tw-youtube",
+      "파일": "게시/판본/TW/video.mp4",
+      "시각": "2026-12-03T13:00:00+08:00",
+      "언어": "zh-Hant",
+      "돌림": true,
+      "표지": "게시/판본/TW/cover.png",
+      "원고": "게시/판본/TW/원고_youtube.json",
+      "AI표시": false,
+      "지문": "ccb0a3138db003005cbf4622c6dfc3722712c11a60a881895fcff5dc6adeee3a"
+    },
+    {
+      "계정": "lab-cn-douyin",
+      "파일": "게시/판본/CN/video.mp4",
+      "시각": "2026-12-04T13:00:00+08:00",
+      "언어": "zh-Hans",
+      "돌림": true,
+      "표지": "게시/판본/CN/cover.png",
+      "원고": "게시/판본/CN/원고_douyin.json",
+      "AI표시": false,
+      "지문": "4ba63222e0c65bc0cedc5d0698dc21c84b3d0c4cd9cf7333e94b80e76ee01f08"
     }
   ],
   "빠진판": {},

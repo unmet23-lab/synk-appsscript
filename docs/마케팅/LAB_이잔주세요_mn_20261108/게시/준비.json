@@ -342,6 +342,39 @@
       "원고": "게시/판본/VN/원고_youtube.json",
       "AI표시": false,
       "지문": "5f6329a99849ce4b870b2b54ad43f1873d9edf064547b75703276667d3570b19"
+    },
+    {
+      "계정": "lab-uz-instagram",
+      "파일": "게시/판본/UZ/video.mp4",
+      "시각": "2026-12-02T13:00:00+05:00",
+      "언어": "uz",
+      "돌림": true,
+      "표지": "게시/판본/UZ/cover.png",
+      "원고": "게시/판본/UZ/원고_instagram.json",
+      "AI표시": false,
+      "지문": "7cc11673e3d6820c436466a8a4d6fea8ca800886bef1f1d17ffd65aeb0c322d0"
+    },
+    {
+      "계정": "lab-kh-facebook",
+      "파일": "게시/판본/KH/video.mp4",
+      "시각": "2026-12-02T13:00:00+07:00",
+      "언어": "km",
+      "돌림": true,
+      "표지": "게시/판본/KH/cover.png",
+      "원고": "게시/판본/KH/원고_facebook.json",
+      "AI표시": false,
+      "지문": "436bc25b36ad7c8fa291aee002702cf2a158ee44150c5379d967dc613e38f53f"
+    },
+    {
+      "계정": "lab-uz-telegram",
+      "파일": "게시/판본/UZ/video.mp4",
+      "시각": "2026-12-06T13:00:00+05:00",
+      "언어": "uz",
+      "돌림": true,
+      "표지": "게시/판본/UZ/cover.png",
+      "원고": "게시/판본/UZ/원고_telegram.json",
+      "AI표시": false,
+      "지문": "7cc11673e3d6820c436466a8a4d6fea8ca800886bef1f1d17ffd65aeb0c322d0"
     }
   ],
   "미룰편": [],
