@@ -83,7 +83,7 @@ export function ossStatus(c, { hidden = false, planned = false } = {}) {
 }
 
 /* 맨 위 두 줄. 관심 없음으로 접은 것은 세지 않는다 */
-export function ossSummary(read, hidden = new Set()) {
+export function ossSummary(read, hidden = new Set(), deptName = '') {
   const fit = (read?.fit || []).filter(c => !hidden.has(c.id));
   // 이번에 권한 것을 손님이 모두 접었으면 그 사실을 말한다. 되돌리기는 아래 「관심 없음」에 있다
   if (!fit.length && (read?.fit || []).length) return ['권한 것을 모두 관심 없음으로 접었습니다.', '아래 「관심 없음」에서 되돌릴 수 있습니다.'];
@@ -93,7 +93,8 @@ export function ossSummary(read, hidden = new Set()) {
   const heavy = fit.filter(c => Number.isFinite(c.heavyGb)).length;
   const head = `우리 일에 쓸 만한 것이 ${countWord(fit.length)} 있습니다.`;
   const tail = !heavy ? '' : heavy === fit.length ? (fit.length === 1 ? ' 이 PC에서 무겁습니다.' : ' 모두 이 PC에서 무겁습니다.') : ` ${countWord(heavy)}${heavy === 1 || !COUNT[heavy] ? '는' : '은'} 이 PC에서 무겁습니다.`;
-  return [head + tail, '맨 위 것부터 읽고, 쓸 만하면 개발부에 계획을 맡기세요.'];
+  // 부서 이름은 사무실 판의 이름이다. 이름을 바꾼 부서도 이 화면에 들어온다(Fable 최종 F1, oss-used-screen)
+  return [head + tail, `맨 위 것부터 읽고, 쓸 만하면 ${deptName || '이 부서'}에 계획을 맡기세요.`];
 }
 
 /* 조사 중 다섯 칸. 지금 칸은 본체가 보낸 제목을 그대로 쓴다 */

@@ -389,8 +389,9 @@ async function officeWithTasks(service,account){
   if(!history.ok && !['STORAGE','STORAGE_FULL'].includes(history.code))return {ok:false,code:history.code};
   const mail=tasks.mail?await tasks.mail.snapshot(account):null;
   // 한 번 쓴 기능('oss/<부서 id>'). 부서 이름을 바꿔도 화면이 그 기능 줄을 세운다(조사관_오픈소스_설계.md 2절). 읽지 못하면 빈 목록이고 판은 그대로 선다
-  let used=[];
-  try{used=tasks.features?.used?[...await tasks.features.used(account)].filter(x=>typeof x==='string').sort():[];}catch{used=[];}
+  // 기능 폴더 읽기가 2초 안에 끝나지 않으면 빈 목록으로 판을 세운다(GPT 검수 GA1)
+  let used=[],usedTimer=null;
+  try{used=tasks.features?.used?[...await Promise.race([tasks.features.used(account),new Promise(r=>{usedTimer=setTimeout(()=>r([]),2000);})])].filter(x=>typeof x==='string').sort():[];}catch{used=[];}finally{clearTimeout(usedTimer);}
   return {...view,tasking:{tasks:history.tasks||[],used,...(history.code?{code:history.code}:{}),...(mail?{mail}:{})}};
 }
 const officeAccountOf=state=>{if(state?.signedIn===true&&state.account)return state.account;const renewing=renewingAccount();return renewing?{synk_user_id:renewing}:null;};

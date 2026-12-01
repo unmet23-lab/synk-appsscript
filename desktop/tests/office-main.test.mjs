@@ -586,7 +586,7 @@ test('preload: the feature bridge passes only the feature name, department, an a
 
 test('the office snapshot carries the features a department has used, so a renamed department keeps its row (오픈소스 설계 2절)', async () => {
   const fakeTasks = { snapshot: async () => ({ ok: true, tasks: [] }), features: { used: async a => (a.synk_user_id === YUHO.synk_user_id ? new Set(['oss/dev01', 'bizplan/plan01']) : new Set()) } };
-  const ctx = { officeTasks: () => fakeTasks };
+  const ctx = { officeTasks: () => fakeTasks, setTimeout, clearTimeout };
   const withTasks = vm.runInNewContext(source('async function officeWithTasks(') + '\nofficeWithTasks', ctx);
   const service = { snapshot: async () => ({ ok: true, available: true, departments: [{ id: 'dev01', name: '마케팅부' }] }) };
   assert.deepEqual(plain(await withTasks(service, YUHO)).tasking.used, ['bizplan/plan01', 'oss/dev01']);
@@ -595,6 +595,11 @@ test('the office snapshot carries the features a department has used, so a renam
   const failed = plain(await withTasks(service, YUHO));
   assert.equal(failed.available, true);
   assert.deepEqual(failed.tasking.used, []);
+  // 읽기가 끝나지 않아도 2초 뒤 빈 목록으로 판이 선다(GPT 검수 GA1)
+  fakeTasks.features.used = () => new Promise(() => {});
+  const t0 = Date.now(), hung = plain(await withTasks(service, YUHO));
+  assert.deepEqual(hung.tasking.used, []);
+  assert.ok(Date.now() - t0 < 4000);
   // 기능 틀이 없는 판(옛 런타임)도 빈 목록이다
   delete fakeTasks.features;
   assert.deepEqual(plain(await withTasks(service, YUHO)).tasking.used, []);

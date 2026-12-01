@@ -11,7 +11,7 @@ const LOCAL_ACTS = new Set(['oss-pick', 'oss-next', 'oss-prev', 'oss-tab', 'oss-
 // hidden(): 앱 창이 가려져 있는가. 가려진 동안은 진행을 다시 묻지 않고, 봤음도 적지 않는다
 export function createOssRoom({ api = null, changed = () => {}, hidden = () => false, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
   const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', cur: null, tab: 'fit', risks: new Set(), settings: false,
-    about: null, provider: null, dlg: null, dlgWhere: '', planned: new Set(), resetAsk: false, filtOpen: false, seenSent: null, taskSig: null, misses: 0 });
+    about: null, provider: null, dlg: null, dlgWhere: '', planned: new Set(), resetAsk: false, filtOpen: false, seenSent: null, taskSig: null, misses: 0, deptName: '' });
   let st = fresh(), gen = 0, timer = null, loadSeq = 0;
   // 본체가 던지거나 거부해도 실패 답 하나로 받는다. 읽기가 거부되면 「읽지 못했습니다」 화면으로 간다
   const call = (name, ...a) => { try { return typeof api?.[name] === 'function' ? Promise.resolve(api[name](...a)).catch(() => ({ ok: false })) : Promise.resolve({ ok: false, code: 'NOT_AVAILABLE' }); } catch { return Promise.resolve({ ok: false }); } };
@@ -110,7 +110,7 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
           if (!id) return true;
           if (!where) { st.live = '우리 일 어디에 쓸지 한 줄 적어 주세요.'; changed(); return true; }
           st.dlgWhere = where;
-          const res = await act('plan', { provider: provider(), repo: id, where }, '개발부에 계획을 맡겼습니다. 답은 사무실의 업무 카드에 옵니다.');
+          const res = await act('plan', { provider: provider(), repo: id, where }, `${st.deptName || '이 부서'}에 계획을 맡겼습니다. 답은 사무실의 업무 카드에 옵니다.`);
           if (res && res.ok !== false) { st.planned = new Set([...st.planned, id]); st.dlg = null; changed(); }
           return true;
         }
@@ -121,6 +121,7 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
     },
     /* 장면. task는 이 부서의 가장 새 오픈소스 업무 */
     scene(task, { deptName = '' } = {}) {
+      st.deptName = String(deptName || '');
       // 업무가 바뀌면(맡김 · 끝남 · 실패) 본체를 다시 읽는다. 조사가 폴링 사이에 끝나도 옛 판에 머물지 않는다
       const sig = task ? `${task.id ?? ''}:${task.status ?? ''}:${task.updatedAt ?? ''}` : '';
       if (st.departmentId && st.snap && sig !== st.taskSig) { const first = st.taskSig === null; st.taskSig = sig; if (!first) void load(); }
@@ -150,7 +151,7 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
       const hot = (read.hot || []).map((h, i) => ({ rank: i + 1, name: h.name || ossShortName(h.id), what: h.what || '', why: h.why || '', num: ossHotNumber(h), url: h.url || '' }));
       const filtered = (read.filtered || []).map(x => ({ name: ossShortName(x.id), reason: x.reason || '' }));
       const view = {
-        ...base, say: ossSummary(read, hiddenSet), at: read.at, readLevel: read.level === 1 ? 1 : 2, tab: stage === 'none' ? 'hot' : st.tab,
+        ...base, say: ossSummary(read, hiddenSet, st.deptName), at: read.at, readLevel: read.level === 1 ? 1 : 2, tab: stage === 'none' ? 'hot' : st.tab,
         counts: { fit: fit.filter(c => !c.hiddenNow).length, hot: hot.length, filt: filtered.length },
         items: fit.map((c, i) => ({ id: c.id, rank: i + 1, name: c.name, where: c.where || c.reason || '', status: ossStatus(c, { hidden: c.hiddenNow, planned: c.plannedNow }), current: !!pick && pick.id === c.id, gone: c.hiddenNow })),
         hot, filtered, filteredLine: read.filteredLine || '', filtOpen: st.filtOpen,

@@ -53,7 +53,8 @@ test('화면 고르기: 읽는 중 · 깨짐 · 조사 중 · 시작 전 · 결�
 
 test('맨 위 문장과 숫자 · 꼬리표 · 상태는 코드가 모은 칸에서만 온다', () => {
   const r = snapWith().read;
-  assert.deepEqual(ossSummary(r), ['우리 일에 쓸 만한 것이 셋 있습니다. 하나는 이 PC에서 무겁습니다.', '맨 위 것부터 읽고, 쓸 만하면 개발부에 계획을 맡기세요.']);
+  assert.deepEqual(ossSummary(r, new Set(), '개발부'), ['우리 일에 쓸 만한 것이 셋 있습니다. 하나는 이 PC에서 무겁습니다.', '맨 위 것부터 읽고, 쓸 만하면 개발부에 계획을 맡기세요.']);
+  assert.equal(ossSummary(r)[1], '맨 위 것부터 읽고, 쓸 만하면 이 부서에 계획을 맡기세요.');
   assert.equal(ossSummary(r, new Set(r.fit.map(c => c.id)))[0], '권한 것을 모두 관심 없음으로 접었습니다.');
   assert.equal(ossSummary({ ...r, fit: [] })[0], '이번에는 새로 권할 것이 없습니다.');
   assert.deepEqual(ossNumbers(r.fit[0]), ['★ 12,849', '이번 주 +3,016', '올림 11-30']);
@@ -268,6 +269,14 @@ test('방: 화면 안의 동작은 앞의 안내를 지운다(Fable FA1)', async
   assert.match(room.scene(null, {}).live, /한 줄 적어 주세요/);
   await room.handle({ act: 'oss-plan-close' });
   assert.equal(room.scene(null, {}).live, '');
+});
+
+test('방: 화면 글은 사무실 판의 부서 이름을 쓴다. 이름을 바꾼 부서도 그 이름이다(Fable 최종 F1, oss-used-screen)', async () => {
+  const { room } = await opened(snapWith());
+  assert.equal(room.scene(null, { deptName: '마케팅부' }).say[1], '맨 위 것부터 읽고, 쓸 만하면 마케팅부에 계획을 맡기세요.');
+  await room.handle({ act: 'oss-plan-open', arg: 'gh:a/one' });
+  await room.handle({ act: 'oss-plan-send', fields: { 'plan-where': '상품 영상 편집' } });
+  assert.equal(room.scene(null, { deptName: '마케팅부' }).live, '마케팅부에 계획을 맡겼습니다. 답은 사무실의 업무 카드에 옵니다.');
 });
 
 test('부서 줄: 한 번 쓴 부서는 이름을 바꿔도 「오픈소스」 줄이 남고, 사업계획서는 이름으로만 선다', async () => {

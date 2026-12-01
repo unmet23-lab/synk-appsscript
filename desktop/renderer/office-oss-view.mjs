@@ -35,6 +35,8 @@ export function createOssView(host, send, doc = host.ownerDocument) {
   const liveSpot = () => { const p = el('p', 'oss-tell'); p.dataset.ossLive = ''; p.setAttribute('aria-hidden', 'true'); p.hidden = true; return p; };
   liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite');
   let cur = null, lastSig = '', focusCurrent = false;
+  // 화면 글의 부서 이름. 이름을 바꾼 부서도 이 화면을 쓴다(Fable 최종 F1, oss-used-screen)
+  const deptOf = sc => sc?.deptName || '이 부서';
 
   const fields = () => { const f = {}; host.querySelectorAll('[data-oss-f]').forEach(n => { f[n.dataset.ossF] = n.value; }); return f; };
   host.addEventListener('click', e => {
@@ -103,7 +105,7 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     side.append(jelly('단계', [['가볍게', '1'], ['꼼꼼히', '2']], String(sc.level), 'oss-level'),
       el('p', 'oss-note', sc.level === 1 ? '30초쯤 걸립니다. 이름과 설명만 보고 고릅니다.' : '2분쯤 걸립니다. README를 읽고 근거 구절을 붙여 고릅니다.'),
       jelly('조사관', [['Claude', 'claude'], ['Codex', 'codex']], sc.provider, 'oss-provider'));
-    if (!sc.noticed) side.append(el('p', 'oss-notice', '이 세 칸은 개발부 직원이 쓰는 내 Claude Code나 Codex 구독으로 보내집니다. 사용량도 그 구독에서 나갑니다. SYNK 서버로는 보내지 않습니다.'));
+    if (!sc.noticed) side.append(el('p', 'oss-notice', `이 세 칸은 ${deptOf(sc)} 직원이 쓰는 내 Claude Code나 Codex 구독으로 보내집니다. 사용량도 그 구독에서 나갑니다. SYNK 서버로는 보내지 않습니다.`));
     const row = el('div', 'oss-row');
     row.append(btn('지금 조사', 'oss-scan', sc.noticed ? '' : 'notice', 'oss-pill', !!sc.busy));
     if (sc.back) row.append(btn('결과로 돌아가기', 'oss-settings', '', 'oss-link'));
@@ -158,8 +160,8 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     if (c.hidden) {
       const row = el('div', 'oss-hidden-row', '관심 없음으로 접었습니다. 다음 조사부터 권하지 않습니다.'); row.append(btn('되돌리기', 'oss-unhide', c.id, 'oss-link')); sec.append(row);
     } else {
-      if (c.planned) { const d = el('span', 'oss-done'); const m = el('span', 'oss-mini'); m.setAttribute('aria-hidden', 'true'); d.append(m, doc.createTextNode('개발부에 계획을 맡겼습니다 · 업무 카드에서 봅니다')); acts.append(d); }
-      else if (c.plan === 'ok') acts.append(kbd(btn('개발부에 계획 맡기기', 'oss-plan-open', c.id, 'oss-pill'), 'P'));
+      if (c.planned) { const d = el('span', 'oss-done'); const m = el('span', 'oss-mini'); m.setAttribute('aria-hidden', 'true'); d.append(m, doc.createTextNode(`${deptOf(cur)}에 계획을 맡겼습니다 · 업무 카드에서 봅니다`)); acts.append(d); }
+      else if (c.plan === 'ok') acts.append(kbd(btn(`${deptOf(cur)}에 계획 맡기기`, 'oss-plan-open', c.id, 'oss-pill'), 'P'));
       else acts.append(el('span', 'oss-why-not', c.planWhy));
       if (c.url) { const a = el('a', 'oss-ghost', '원문 열기 ›'); a.href = c.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; acts.append(a); }
       acts.append(kbd(btn('관심 없음', 'oss-hide', c.id, 'oss-link'), 'X'));
@@ -230,8 +232,8 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     const t = area('plan-where', sc.dialog.where, '우리 일 어디에 쓸지', 200, 3); t.id = 'oss-dlg-where';
     const row = el('div', 'oss-row end');
     row.append(btn('그만두기', 'oss-plan-close', '', 'oss-ghost'), btn('맡기기', 'oss-plan-send', '', 'oss-pill', !!sc.busy));
-    d.append(h, el('p', 'oss-sub', '개발부 직원이 README와 공식 문서를 읽고 계획만 적습니다. 설치하거나 파일을 바꾸지 않습니다.'), lab, t,
-      el('p', 'oss-warn', '직원은 내 개발부 폴더에서 일합니다. 설치나 명령은 승인 물음이 뜨면 거절해 주세요.'), liveSpot(), row);
+    d.append(h, el('p', 'oss-sub', `${deptOf(sc)} 직원이 README와 공식 문서를 읽고 계획만 적습니다. 설치하거나 파일을 바꾸지 않습니다.`), lab, t,
+      el('p', 'oss-warn', `직원은 ${sc.deptName ? '내 ' + sc.deptName : '이 부서'} 폴더에서 일합니다. 설치나 명령은 승인 물음이 뜨면 거절해 주세요.`), liveSpot(), row);
     back.append(d);
     return back;
   }
