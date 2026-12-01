@@ -352,6 +352,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
         }
         if(action==='cancel'){task.status='interrupted';task.reason='CANCELLED';}
         if(action==='resume')task.status='queued';
+        // 견적 답장 「메일에 넣어 열기」(솔리오 첫 화면 12-02): 메일 프로그램은 열지 않고 열었다고만 답한다(본문까지 넣음)
+        if(action==='mailDraft')return task.quoteOutcome==='draft'?{ok:true,body:true}:{ok:false,code:'NO_DRAFT'};
         return {ok:true};
       });
     },

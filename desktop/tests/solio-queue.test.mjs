@@ -2,7 +2,7 @@
 // 공개 저장소라 이름과 메일은 지어낸 것만 쓴다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { solioQueue, solioQueueTier, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioTodoEndThen, QUEUE_TIER, QUEUE_LATER_MS, QUEUE_FAILED_MS, BACKUP_UPDATE_KEY } from '../renderer/solio-queue.mjs';
+import { solioQueue, solioQueueTier, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioTodoEndThen, quoteAddress, QUEUE_TIER, QUEUE_LATER_MS, QUEUE_FAILED_MS, BACKUP_UPDATE_KEY } from '../renderer/solio-queue.mjs';
 import { solioBackupView } from '../renderer/solio-backup-model.mjs';
 import { officeState, officeReduce } from '../renderer/office-model.mjs';
 
@@ -56,8 +56,13 @@ test('AI work stays out of the line, later holds an item for three hours, done i
 
 test('the memo keeps only live later marks and done marks younger than thirty days', () => {
   const m = solioQueueMemoPrune({ later: { a: NOW - H, b: NOW - 4 * H, c: NOW + H, d: 'x' }, done: { e: NOW - 29 * D, f: NOW - 31 * D } }, NOW);
-  assert.deepEqual(m, { later: { a: NOW - H }, done: { e: NOW - 29 * D } });
-  assert.deepEqual(solioQueueMemoPrune(null, NOW), { later: {}, done: {} });
+  assert.deepEqual(m, { later: { a: NOW - H }, done: { e: NOW - 29 * D }, fin: [] });
+  assert.deepEqual(solioQueueMemoPrune(null, NOW), { later: {}, done: {}, fin: [] });
+  // 「한 번에 처리」에서 끝낸 일(첫 화면의 「오늘 솔리오가 끝낸 일」)은 이틀 안의 것만, 많아야 마흔 줄 남긴다(솔리오_첫화면_20261201)
+  const fin = solioQueueMemoPrune({ fin: [{ key: 'a', at: NOW - H, where: '구독', say: '다시 로그인했습니다.' }, { key: 'old', at: NOW - 3 * D, say: '오래된 일' }, { key: 'b', at: NOW + H, say: '앞선 시각' }, { key: 'c', at: NOW - 60e3, say: ' ' }, 'x'] }, NOW).fin;
+  assert.deepEqual(fin, [{ key: 'a', at: NOW - H, where: '구독', say: '다시 로그인했습니다.' }]);
+  const many = Array.from({ length: 50 }, (_, i) => ({ key: 'k' + i, at: NOW - (50 - i) * 60e3, say: i + '번째' }));
+  assert.deepEqual(solioQueueMemoPrune({ fin: many }, NOW).fin.map(f => f.key), many.slice(-40).map(f => f.key), '늦은 마흔 줄만 남는다');
 });
 
 /* 사무실 판(본체 office.snapshot의 꼴). 맡긴 일만 있고 세션은 없다(지금 실제 앱처럼) */
@@ -79,9 +84,21 @@ test('office tasks: a quote draft is a customer waiting, terminal and paused tas
   assert.deepEqual(r.ai.map(i => i.key), ['task:q4', 'task:q5']);
   const [q, t, p] = r.queue;
   assert.equal(q.say, '한가람님의 견적 문의에 보낼 답장 초안이 있습니다.');
-  assert.equal(q.then, '「12월 행사 촬영 견적」 · 초안을 복사해 메일에서 보내 주세요.');
-  assert.deepEqual(q.acts.map(a => [a.id, a.kind]), [['copy', 'copy'], ['sent', 'mark'], ['go', 'go']]);
-  assert.equal(q.acts[0].run.copy, '안녕하세요. 견적을 보내 드립니다.');
+  // 「메일에 넣어 열기」(솔리오 첫 화면 12-02): 받는 사람을 읽은 초안은 메일 창이 꽉 찬 단추다. 누르기 전에 나가는 것 한 줄이 선다
+  assert.equal(q.then, '「12월 행사 촬영 견적」 · 메일 프로그램에 넣어 보내 주세요.');
+  assert.equal(q.out, 'gaeram@example.com 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.');
+  assert.deepEqual(q.acts.map(a => [a.id, a.kind]), [['mail', 'mail'], ['copy', 'copy'], ['sent', 'mark'], ['go', 'go']]);
+  assert.deepEqual(q.acts[0].run, { task: { id: 'q1', kind: 'mailDraft' }, copy: '안녕하세요. 견적을 보내 드립니다.' }, '본체에는 맡긴 일 번호만 간다');
+  assert.equal(q.acts[1].run.copy, '안녕하세요. 견적을 보내 드립니다.');
+  assert.equal(q.done, '한가람님께 견적 답장을 보냈습니다.', '줄에서 빠지면 「오늘 솔리오가 끝낸 일」에 남는 한 줄');
+  assert.equal(t.done, '「랜딩 페이지 고치기」 일의 터미널 확인을 마쳤습니다.');
+  assert.equal(p.done, '「주간 보고 쓰기」 일을 다시 시작했습니다.');
+  // 주소를 읽지 못한 문의는 지금처럼 복사가 꽉 찬 단추이고 나가는 것 줄도 없다. 「%」가 든 주소는 받지 않는다
+  for (const from of ['한가람', '<not an address>', 'a%3Fcc%3Dx@example.com']) {
+    const [only] = solioQueue(solioTodoItems({ office: office([task({ id: 'q9', quoteSource: { parentId: 'p9', subject: '견적', from }, quoteOutcome: 'draft', answer: '초안' })]) }, NOW), NOW).queue;
+    assert.deepEqual([only.acts.map(a => a.id), only.out], [['copy', 'sent', 'go'], ''], from);
+  }
+  assert.equal(quoteAddress({ from: 'buyer@example.com' }), 'buyer@example.com');
   assert.equal(t.say, '「랜딩 페이지 고치기」 일을 맡은 Claude Code 직원이 공식 터미널에서 확인을 기다립니다.');
   assert.deepEqual(t.acts[0], { id: 'terminal', label: '터미널 열기', kind: 'open', run: { task: { id: 'q2', kind: 'terminal' } } });
   assert.equal(p.say, '「주간 보고 쓰기」 일이 멈춰 있습니다.');

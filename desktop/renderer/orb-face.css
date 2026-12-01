@@ -110,6 +110,21 @@
 #portal-entry .here-name svg{width:8px;height:5px;flex:none;opacity:.7}
 #portal-entry .here:hover .here-name,#portal-entry .here-name:focus-visible{color:var(--paper)}
 #portal-entry .here-name:focus-visible{outline:1px solid var(--ring);outline-offset:2px}
+/* 머리의 「일감 · 사무실」 젤리 홈(솔리오_첫화면_20261201). 사무실을 볼 계정에만 선다. 검정 방 위의 겉이고, 노란 첫 화면의 겉은 solio-lobby.css에 있다.
+   회색 홈 하나 안에 고른 칸만 말랑한 흰 알약이 떠 있다(유호님 11-27 젤리 알약). 알약의 자리는 보기가 고른 칸에 맞춰 옮긴다 */
+#portal-entry .seg{position:relative;isolation:isolate;display:inline-flex;gap:2px;margin-left:16px;padding:4px;border-radius:999px;background:rgba(255,255,255,.1);box-shadow:inset 0 1px 2px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.06);transition:opacity .25s ease}
+#portal-entry .seg[hidden]{display:none}
+#portal-entry .seg button{appearance:none;position:relative;z-index:1;height:30px;margin:0;padding:0 16px;border:0;border-radius:999px;background:none;font:600 13.5px/1 var(--orb-sans);color:rgba(243,241,236,.66);cursor:pointer;white-space:nowrap;transition:color .25s ease}
+#portal-entry .seg button:hover{color:var(--paper)}
+#portal-entry .seg button[aria-selected="true"]{color:#141414}
+#portal-entry .seg button:focus-visible{outline:1px solid var(--ring);outline-offset:2px}
+#portal-entry .seg .jelly{position:absolute;z-index:0;top:4px;bottom:4px;left:0;width:0;border-radius:999px;pointer-events:none;
+  background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);box-shadow:0 1px 1px rgba(0,0,0,.2),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
+#portal-entry .seg .jelly::before{content:"";position:absolute;left:9px;right:9px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+/* 사무실에 새 소식이 있으면 「사무실」 칸 오른쪽 위에 작은 점 하나(옛 오브제 줄의 느낌표 자리) */
+#portal-entry .seg-dot{position:absolute;top:6px;right:8px;width:5px;height:5px;border-radius:50%;background:var(--paper)}
+#portal-entry .seg button[aria-selected="true"] .seg-dot{background:#141414}
+#portal-entry .orb-stage[data-fan] .seg{opacity:0;pointer-events:none;visibility:hidden}
 #portal-entry .legacy-back{display:none;margin-left:22px}
 /* 이 공간의 프로그램: 구 옆에 놓인 작은 오브제. 다가가면 이름이 차례로 펼쳐진다(시안 .rail, 결정 표 11-16) */
 #portal-entry .rail{display:flex;align-items:center;gap:2px;margin-left:18px;transition:opacity .25s ease}
@@ -148,6 +163,19 @@
 /* 펼침의 배정 조회 까닭(PC 검수 F1). 오류 글보다 한 단계 옅다 */
 #portal-entry .fan-lead{margin:0 0 8px;max-width:22em;font:var(--small);color:rgba(243,241,236,.72)}
 #portal-entry .fan-lead:empty{display:none}
+/* 솔리오의 방 목록(「SOLIO ⌄」, 솔리오_첫화면_20261201). 솔리오 이름 아래에 조금 들여 선다. 사무실은 머리의 젤리 홈이라 여기 없다 */
+#portal-entry .fan-rooms{display:flex;flex-direction:column;align-items:flex-start;margin:0 0 8px;padding:0 0 0 16px;opacity:0;transform:translateX(-16px);transition:opacity .16s ease,transform .16s ease}
+#portal-entry .orb-stage[data-fan] .fan-rooms{opacity:1;transform:none;transition:opacity .34s ease calc(110ms + var(--k) * 60ms),transform .5s cubic-bezier(.2,.8,.2,1) calc(110ms + var(--k) * 60ms)}
+#portal-entry .fan-room{appearance:none;background:none;border:0;margin:0;padding:6px 14px 6px 0;display:flex;align-items:baseline;gap:14px;color:rgba(243,241,236,.7);cursor:pointer;text-align:left;border-radius:2px}
+#portal-entry .fan-rn{min-width:6.4em;font:400 14px/1.35 var(--orb-sans);transition:color .2s ease}
+#portal-entry .fan-rd{font:var(--small);color:var(--dim)}
+#portal-entry .fan-rd:empty{display:none}
+#portal-entry .fan-room:hover,#portal-entry .fan-room:focus-visible,#portal-entry .fan-room[aria-current="page"]{color:var(--paper)}
+#portal-entry .fan-room[aria-current="page"] .fan-rn{font-weight:600}
+#portal-entry .fan-room:focus-visible{outline:1px solid var(--ring);outline-offset:2px}
+#portal-entry .fan-room:disabled{cursor:default}
+@media (prefers-reduced-motion:reduce){#portal-entry .fan-rooms{transition-duration:.01s !important;transition-delay:0s !important}}
+html[data-motion="reduced"] #portal-entry .fan-rooms{transition-duration:.01s !important;transition-delay:0s !important}
 /* 펼친 동안 이름 단추와 오브제 줄은 물러나고, 방은 흐리고 눌리지 않는다. 바깥을 눌러 닫을 때 흐린 줄이나 단추가 같이 눌리지 않게 한다(설계 검토 1차 4) */
 #portal-entry .orb-stage[data-fan] .here-name,#portal-entry .orb-stage[data-fan] .rail{opacity:0;pointer-events:none}
 #portal-entry .orb-stage[data-fan] .room{opacity:.14;pointer-events:none}
@@ -1801,10 +1829,9 @@ html[data-motion="reduced"] #portal-entry .one-board *,html[data-motion="reduced
 #portal-entry .todo-main:focus-visible,#portal-entry .todo-alt:focus-visible{outline:1px solid var(--ring);outline-offset:5px}
 #portal-entry .todo-main[aria-disabled="true"],#portal-entry .todo-alt[aria-disabled="true"]{opacity:.45;cursor:default}
 #portal-entry .todo-note{margin:16px 0 0;min-height:1.45em;max-width:36em;font:400 14px/1.45 var(--orb-sans);color:var(--paper)}
-#portal-entry .todo-foot{display:flex;flex-wrap:wrap;gap:12px 26px;margin:clamp(18px,3.4vh,34px) 0 0}
-#portal-entry .todo-foot kbd{margin-left:8px;font:400 11px/1 var(--orb-sans);letter-spacing:.14em;color:var(--dim)}
-@media (hover:none),(max-width:640px){#portal-entry .todo-foot kbd{display:none}}
-#portal-entry .todo-left{margin:14px 0 0;max-width:40em;font:var(--small);color:var(--dim)}
+#portal-entry .todo-foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px 26px;margin:clamp(18px,3.4vh,34px) 0 0}
+/* 남은 일 수는 발치 줄 끝에 선다(시안 가). 「그만하기」는 12-02에 뺐다 — 카드가 곧 첫 화면이다 */
+#portal-entry .todo-left{margin:0 0 0 auto;max-width:40em;font:var(--small);color:var(--dim)}
 #portal-entry .todo-left:empty{display:none}
 #portal-entry .room-todo.end .todo-acts{margin-top:clamp(24px,4vh,40px)}
 /* 일이 바뀌면 한 장이 아래에서 떠오른다. 머리 줄 · 문장 · 단추 차례로 조금씩 늦게 */

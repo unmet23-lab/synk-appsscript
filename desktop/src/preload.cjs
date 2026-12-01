@@ -265,7 +265,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
         return ipcRenderer.invoke('synk:office-task-action',id,action,{reviewId:text.reviewId,filter,...Object.fromEntries(choices.map(key=>[key,text[key]])),
           ...(hasRoles?{roleDecisions:{...roles}}:{})});
       }
-      return ['cancel','resume','terminal'].includes(action)?ipcRenderer.invoke('synk:office-task-action',id,action):officeInvalid();
+      // mailDraft: 견적 초안을 메일 프로그램에 넣어 연다. 번호만 건너가고 받는 사람 · 글은 본체가 기록에서 읽는다(솔리오 첫 화면 12-02)
+      return ['cancel','resume','terminal','mailDraft'].includes(action)?ipcRenderer.invoke('synk:office-task-action',id,action):officeInvalid();
     },
     featureSnapshot:(feature,departmentId)=>OFFICE_FEATURE.test(feature||'')&&officeId(departmentId)?ipcRenderer.invoke('synk:office-feature-snapshot',feature,departmentId):officeInvalid(),
     featureAction:(feature,departmentId,action,args)=>{const value=OFFICE_FEATURE.test(feature||'')&&officeId(departmentId)?officeFeatureArgs(action,args):null;return value?ipcRenderer.invoke('synk:office-feature-action',feature,departmentId,action,value):officeInvalid();},

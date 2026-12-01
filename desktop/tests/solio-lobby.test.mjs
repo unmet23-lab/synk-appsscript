@@ -50,6 +50,21 @@ test('the lobby is only the sign-in ask and an open queue card, and the canvas p
   for (const hook of ['data-orb-act="signin"', 'data-orb-act="signup"', 'data-portal-pane="invite"', 'data-ask-status-box', 'data-ask-note', 'data-portal-auth-feedback', 'data-ask-unconf', 'data-ask-actions', 'data-todo-deck']) assert.ok(view.includes(hook), hook);
 });
 
+test('the first screen (12-02, 솔리오_첫화면_20261201): no 그만하기, a 나가는 것 line, the finished list beside the card and the 일감 · 사무실 groove', () => {
+  assert.ok(!view.includes('그만하기') && !view.includes('data-orb-act="todo-stop"'), '카드가 곧 첫 화면이라 그만둘 곳이 없다');
+  for (const hook of ['data-todo-wrap', 'data-todo-out', 'data-todo-done', 'data-done-list', 'data-done-all', 'data-done-ai', 'data-orb-seg', 'data-seg-jelly', 'data-seg-dot']) assert.ok(view.includes(hook), hook);
+  // 방은 「SOLIO ⌄」 펼침의 방 목록으로 옮겼다. 오브제 줄은 세우지 않는다
+  assert.match(view, /renderRail\(s, \[\], prog\);/);
+  assert.ok(view.includes("'data-orb-act': 'room-go', 'data-orb-arg': r.key"));
+  // 카드 칸 760px과 끝낸 일 칸 340px이 나란히 서고, 그만큼 넓지 않은 창은 끝낸 일을 카드 아래에 둔다(시안 1180px)
+  assert.ok(css.includes('#portal-entry .orb-stage[data-lobby="todo"][data-done] .todo-wrap{grid-template-columns:minmax(0,760px) 340px}'));
+  assert.match(css, /@media \(max-width:1179px\)\{\s*#portal-entry \.orb-stage\[data-lobby="todo"\]\[data-done\] \.todo-wrap\{grid-template-columns:minmax\(0,780px\)\}/);
+  // 끝낸 일 칸은 첫 화면(로비)에서만 선다. 다른 방 위에 남지 않는다
+  assert.ok(css.includes('#portal-entry .todo-done{display:none}'));
+  // 젤리 홈: 회색 홈 하나와 흰 알약(유호님 11-27). 노란 바탕 위에서는 먹색 글이다
+  assert.ok(css.includes('#portal-entry .orb-stage[data-lobby] .seg button:hover,#portal-entry .orb-stage[data-lobby] .seg button[aria-selected="true"]{color:var(--lobby-ink)}'));
+});
+
 test('the lobby stylesheet comes after the face sheet, its one font ships with the app, and every rule stays under #portal-entry', () => {
   const html = fs.readFileSync(new URL('../renderer/index.html', import.meta.url), 'utf8');
   assert.ok(html.indexOf('./solio-lobby.css') > html.indexOf('./orb-face.css'));

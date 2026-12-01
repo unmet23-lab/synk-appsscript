@@ -60,6 +60,7 @@ const {createEstimateWindow}=require('./estimate-window.cjs');
 const {createLocalServerGate}=require('./local-server-owner.cjs');
 const {createOffice,loadOfficeModel}=require('./office.cjs');
 const {enabled:officeTasksEnabled,createTaskRuntime}=require('./office-task-runtime.cjs');
+const {quoteMailto}=require('./quote-mailto.cjs');
 const {createChatGPTConnection}=require('./chatgpt-connection.cjs');
 app.enableSandbox();
 // workbackup-ui는 백업 방 안 엔진 화면의 파일이다. 처리기는 그 자리의 세션(persist:workbackup-ui)에만 단다(workbackup-view.cjs, 2.2 F12)
@@ -380,6 +381,15 @@ async function officePickFiles({multi=false,filters=[]}={}){
 }
 function officeReveal(file){if(typeof file!=='string'||!path.isAbsolute(file))return {ok:false,code:'VALUE'};shell.showItemInFolder(file);return {ok:true};}
 const officeSameLogin=account=>{const now=officeLoginOf(accountStatus());return !!now&&now.synk_user_id===account?.synk_user_id&&now.sessionGeneration===account?.sessionGeneration;};
+// 견적 답장 「메일에 넣어 열기」(솔리오 첫 화면 12-02): 화면은 맡긴 일 번호만 보낸다. 받는 사람 · 제목 · 초안은 본체가 그 계정의 기록에서 읽어 mailto를 짓고(quote-mailto.cjs)
+// 손님의 메일 프로그램을 연다. 보내기는 손님이 그 프로그램에서 누른다. 본문이 길어 뺐으면 body:false로 답하고 화면이 초안을 복사해 둔다
+async function officeMailDraft(account,id){
+  const tasks=officeTasks();if(!tasks)return {ok:false,code:'NOT_AVAILABLE'};
+  const history=await tasks.snapshot(account);if(!history?.ok)return {ok:false,code:history?.code||'NOT_AVAILABLE'};
+  const mail=quoteMailto((history.tasks||[]).find(t=>t&&String(t.id)===String(id)));if(!mail)return {ok:false,code:'NO_DRAFT'};
+  try{await shell.openExternal(mail.url);}catch{return {ok:false,code:'OPEN_FAILED'};}
+  return {ok:true,body:mail.body};
+}
 async function officeWithTasks(service,account){
   const view=await service.snapshot(account);
   const tasks=view?.available&&officeTasks();
@@ -1120,7 +1130,7 @@ function createWindow(){
     'synk:office-mail-disconnect':p=>officeCall((_s,a)=>officeTasks()?.mail?.disconnect(a,p)??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-mail-open':(task,item)=>officeCall((_s,a)=>officeTasks()?.mail?.openResult(a,task,item)??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-mail-more':(task,provider,page)=>officeCall((_s,a)=>officeTasks()?.mail?.moreMail(a,task,provider,page)??{ok:false,code:'NOT_AVAILABLE'}),
-    'synk:office-task-action':(id,action,text)=>officeCall((_service,account)=>officeTasks()?.action(account,id,action,text)??{ok:false,code:'NOT_AVAILABLE'}),
+    'synk:office-task-action':(id,action,text)=>officeCall((_service,account)=>action==='mailDraft'?officeMailDraft(account,id):(officeTasks()?.action(account,id,action,text)??{ok:false,code:'NOT_AVAILABLE'})),
     'synk:office-feature-snapshot':(feature,departmentId)=>officeCall((_service,account)=>officeTasks()?.features?.snapshot(account,{feature,departmentId})??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-feature-action':(feature,departmentId,action,args)=>officeCall((_service,account)=>officeTasks()?.features?.act(account,{feature,departmentId,action,args},()=>officeSameLogin(account))??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-watch':on=>officeCall((service,account)=>service.watch(on===true,account)),

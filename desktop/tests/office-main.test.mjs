@@ -339,6 +339,9 @@ test('preload exposes exactly the office bridge, frozen, and rebuilds every argu
   for(const change of [{provider:'gemini'},{id:'bad'},{departmentId:'../data'},{prompt:' '},{previousId:'bad'}])await refused(office.submitTask({...assignment,...change}),'invalid assignment');
   await office.taskAction(S1,'terminal');
   assert.deepEqual(last(),['synk:office-task-action',S1,'terminal']);
+  // 견적 답장 「메일에 넣어 열기」(솔리오 첫 화면 12-02): 번호만 건너간다. 받는 사람 · 글은 본체가 기록에서 읽는다
+  await office.taskAction(S1,'mailDraft','mailto:other@example.com');
+  assert.deepEqual(last(),['synk:office-task-action',S1,'mailDraft']);
   await office.taskAction(S1,'saveAnswer','직접 고른 답');
   assert.deepEqual(last(),['synk:office-task-action',S1,'saveAnswer','직접 고른 답']);
   await office.taskAction(S1,'reviewMail');assert.deepEqual(last(),['synk:office-task-action',S1,'reviewMail']);
