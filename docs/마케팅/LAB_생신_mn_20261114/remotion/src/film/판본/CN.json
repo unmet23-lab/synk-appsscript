@@ -158,6 +158,7 @@
   "scene": "奶奶过生日啦！",
   "sceneSize": 44,
   "level": "礼貌等级{n}",
+  "levelMax": "爆表",
   "reads": [
     "saeng-il chu-ka-hae",
     "saeng-il chu-ka-hae-yo",
@@ -206,6 +207,7 @@
   "_원문": {
     "scene": "할머니 생일을 맞았다!",
     "level": "예의 등급 {n}",
+    "levelMax": "눈금이 터짐(한도를 넘음)",
     "means.0": "생일 축하해!",
     "means.1": "(친구 사이 2인칭) 생일 축하해요!",
     "means.2": "삼가 (높임 2인칭)의 생일을 축하드려요!",
