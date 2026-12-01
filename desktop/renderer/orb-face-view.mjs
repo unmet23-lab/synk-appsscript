@@ -10,6 +10,7 @@ import { rowSpeech } from './site-visits-model.mjs';
 import { createOfficeFloor, floorSeatCount } from './office-floor.mjs';
 import { createOfficeTaskView } from './office-task-view.mjs';
 import { createBizplanView } from './office-bizplan-view.mjs';
+import { createOssView } from './office-oss-view.mjs';
 
 export const PORTAL_STATE_EVENT = 'synk:portal-state';
 export const QA_GUEST_EVENT = 'synk:qa-guest-entry';
@@ -200,6 +201,7 @@ function markup() {
         </div>
       </div>
       <div class="biz-host" data-off-feature hidden></div>
+      <div class="biz-host oss-host" data-off-oss hidden></div>
     </div>
     <div class="todo-deck" data-todo-deck aria-hidden="true" hidden></div>
     <section class="room room-top room-todo" data-room="solio-todo" aria-label="한 번에 처리" hidden>
@@ -1087,6 +1089,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   // 기획부 「사업계획서」 작업 화면(사업계획서_설계.md 6절). 열려 있는 동안 사무실의 다른 자리는 감춘다
   const featureHost = $('[data-off-feature]');
   const bizView = createBizplanView(featureHost, payload => onAction('room', { room: 'solio-office', key: 'd:' + (featureHost.dataset.dept || ''), ...payload }), doc);
+  const ossHost = $('[data-off-oss]');
+  const ossView = createOssView(ossHost, payload => onAction('room', { room: 'solio-office', key: 'd:' + (ossHost.dataset.dept || ''), ...payload }), doc);
   let featureWas = '';
   const officeTasks = createOfficeTaskView(taskHost, payload => onAction('room', { room: 'solio-office', ...payload }), { formHost: app.offCompose });
   const pickChat = (key, extra = {}) => onAction('room', { room: 'solio-office', act: 'chat-pick', arg: key, ...extra });
@@ -1289,11 +1293,15 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   function renderOffice(v, shown) {
     const on = !!(v && v.visible);
     const feature = on && v.feature ? v.feature : null;
-    featureHost.dataset.dept = feature?.departmentId || '';
+    // 기능 화면은 둘이다. 오픈소스(kind 'oss')는 제 자리에, 그 밖은 사업계획서 자리에 그린다
+    const isOss = feature?.kind === 'oss';
+    featureHost.dataset.dept = !isOss ? feature?.departmentId || '' : '';
+    ossHost.dataset.dept = isOss ? feature.departmentId || '' : '';
     if (app.ofc.hidden !== !!feature) app.ofc.hidden = !!feature;
-    bizView.render(feature);
-    const fkey = feature ? feature.departmentId : '';
-    if (fkey !== featureWas) { featureWas = fkey; if (feature) bizView.focusHead(); }
+    bizView.render(isOss ? null : feature);
+    ossView.render(isOss ? feature : null);
+    const fkey = feature ? (isOss ? 'oss:' : 'biz:') + feature.departmentId : '';
+    if (fkey !== featureWas) { featureWas = fkey; if (feature) (isOss ? ossView : bizView).focusHead(); }
     greets = on ? v.greets || null : null;
     if (feature || !shown) hush({ now: true });
     if (feature) { officeFloor.show(false); return; }

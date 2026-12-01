@@ -1,0 +1,283 @@
+/* 개발부 「오픈소스」 작업 화면 그리기(조사관_오픈소스_설계.md 9절, 시안 「나 받은편지함」 유호님 12-01).
+   왼쪽은 추천 목록, 오른쪽은 고른 카드다. J K로 옮기고 P로 맡기고 X로 접는다.
+   글은 모두 textContent로 넣는다. 장면이 그대로면 다시 그리지 않아 쓰던 칸의 글과 초점을 지킨다.
+   글자 역할: 솔리오 · 직원의 말은 SUIT, 바깥 원문(README 인용)은 명조, 이름과 숫자는 고른 폭 숫자 글꼴 */
+
+export function createOssView(host, send, doc = host.ownerDocument) {
+  const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null && text !== '') n.textContent = String(text); return n; };
+  const btn = (text, act, arg = '', cls = 'oss-ghost', disabled = false) => {
+    const b = el('button', cls, text); b.type = 'button'; b.dataset.ossAct = act; b.dataset.ossArg = String(arg);
+    if (disabled) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); }
+    return b;
+  };
+  const kbd = (b, k) => { const x = el('kbd', 'oss-k', k); x.setAttribute('aria-hidden', 'true'); b.append(x); b.setAttribute('aria-keyshortcuts', k); return b; };
+  const area = (name, value, label, max, rows = 2) => {
+    const t = el('textarea', 'oss-ta'); t.dataset.ossF = name; t.value = value || ''; t.rows = rows; t.maxLength = max; t.spellcheck = false; t.setAttribute('aria-label', label);
+    return t;
+  };
+  /* 조사관 글의 `코드`는 code로만 바꾼다. 나머지는 글 그대로(textContent) */
+  const rich = (tag, cls, text) => {
+    const n = el(tag, cls), parts = String(text ?? '').split(/`([^`\n]{1,80})`/);
+    parts.forEach((t, i) => { if (!t) return; n.append(i % 2 ? el('code', '', t) : doc.createTextNode(t)); });
+    return n;
+  };
+  /* 「이름 값」 숫자는 이름을 본문 글꼴로, 값만 고정폭으로 쓴다 */
+  const num = (cls, text) => {
+    const n = el('span', cls), s = String(text ?? ''), i = s.lastIndexOf(' ');
+    if (i > 0) n.append(doc.createTextNode(s.slice(0, i + 1)));
+    n.append(el('b', 'oss-mono', i > 0 ? s.slice(i + 1) : s));
+    return n;
+  };
+  // 화면 몸통은 tabindex -1이다. 글이나 빈 자리를 눌러도 초점이 화면 안에 남아 J K P X가 듣는다(Fable F6)
+  const body = el('div', 'oss'), liveEl = el('p', 'oss-live sr');
+  body.tabIndex = -1;
+  /* 안내와 거절 말을 보이는 자리. 읽어 주기는 liveEl이 하고 이 자리는 눈으로만 본다(Fable F1) */
+  const liveSpot = () => { const p = el('p', 'oss-tell'); p.dataset.ossLive = ''; p.setAttribute('aria-hidden', 'true'); p.hidden = true; return p; };
+  liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite');
+  let cur = null, lastSig = '', focusCurrent = false;
+
+  const fields = () => { const f = {}; host.querySelectorAll('[data-oss-f]').forEach(n => { f[n.dataset.ossF] = n.value; }); return f; };
+  host.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-oss-act]');
+    if (!b || !host.contains(b) || b.disabled) return;
+    e.preventDefault();
+    send({ act: b.dataset.ossAct, arg: b.dataset.ossArg || '', fields: fields() });
+  });
+  host.addEventListener('keydown', e => {
+    if (!cur) return;
+    if (e.key === 'Escape' && cur.dialog) { e.preventDefault(); send({ act: 'oss-plan-close' }); return; }
+    // 맡기기 칸 안에서 Tab은 칸의 처음과 끝을 돈다. 창의 다른 자리로 빠지지 않는다
+    if (e.key === 'Tab' && cur.dialog) {
+      const f = [...host.querySelectorAll('.oss-dlg textarea, .oss-dlg button:not([disabled])')];
+      if (!f.length) return;
+      const i = f.indexOf(doc.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+      return;
+    }
+    const typing = /^(?:TEXTAREA|INPUT|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable;
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || cur.dialog || cur.stage !== 'result' || cur.tab !== 'fit') return;
+    // 한글 입력 상태에서도 같은 글쇠로 듣게 자리(code)로 본다(Fable F8)
+    const k = /^Key[A-Z]$/.test(e.code || '') ? e.code.slice(3).toLowerCase() : String(e.key || '').toLowerCase(), c = cur.card;
+    const go = (act, arg = '') => { e.preventDefault(); send({ act, arg, fields: fields() }); };
+    if (k === 'j') { focusCurrent = true; go('oss-next'); }
+    else if (k === 'k') { focusCurrent = true; go('oss-prev'); }
+    else if (k === 'p' && c && c.plan === 'ok' && !c.hidden && !c.planned) go('oss-plan-open', c.id);
+    else if (k === 'x' && c && !c.hidden) go('oss-hide', c.id);
+  });
+
+  /* 위 줄: ← 사무실 · 조사관 · 오픈소스 · 단계 · 때 · 우리 일 · 단계 · 지금 조사 */
+  function top(sc) {
+    const t = el('div', 'oss-top');
+    t.append(btn('← 사무실', 'oss-close', '', 'oss-back'));
+    const who = el('span', 'oss-who'), mini = el('span', 'oss-mini'); mini.setAttribute('aria-hidden', 'true');
+    // 단계 말은 그 화면이 보이는 사실만. 결과가 없는 읽는 중 · 오류 · 깨짐 화면에는 붙이지 않는다
+    const where = sc.stage === 'run' ? '조사 중' : sc.stage === 'start' ? (sc.back ? '우리 일 · 단계' : '시작 전') : sc.readLevel ? (sc.readLevel === 1 ? '가볍게 고름' : 'README까지 읽음') : '';
+    who.append(mini, el('b', '', '조사관'), doc.createTextNode(' · 오픈소스' + (where ? ' · ' + where : '')));
+    if (sc.at) { const d = new Date(sc.at); who.append(doc.createTextNode(' · '), el('span', 'oss-mono', `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)); }
+    t.append(who, el('span', 'oss-sp'));
+    if (sc.stage === 'result' || sc.stage === 'none') {
+      const set = btn('우리 일 · 단계', 'oss-settings', '', 'oss-link'); set.append(el('span', 'oss-ch', '›')); t.append(set);
+      t.append(btn('지금 조사', 'oss-scan', '', 'oss-ghost', !!sc.busy));
+    }
+    return t;
+  }
+  const say = lines => { const h = el('h2', 'oss-say', lines[0]); h.tabIndex = -1; h.dataset.ossHead = ''; if (lines[1]) h.append(el('span', 'oss-then', lines[1])); return h; };
+  const jelly = (label, items, value, act) => {
+    const tr = el('div', 'oss-track'); tr.setAttribute('role', 'group'); tr.setAttribute('aria-label', label);
+    for (const [text, v, count] of items) {
+      const b = btn(text, act, v, '', false); b.setAttribute('aria-pressed', String(String(v) === String(value)));
+      if (count != null) b.append(el('b', 'oss-mono', String(count)));
+      tr.append(b);
+    }
+    return tr;
+  };
+
+  function startView(sc) {
+    const wrap = el('div', 'oss-about'), f = el('div', 'oss-fields'), side = el('div', 'oss-side');
+    for (const [k, label] of [['work', '무슨 일을 하시나요'], ['make', '무엇을 만들거나 파시나요'], ['tools', '자주 쓰는 도구는 무엇인가요']]) {
+      const box = el('div', 'oss-field'), id = 'oss-f-' + k, lab = el('label', '', label); lab.htmlFor = id;
+      const t = area('about-' + k, sc.about?.[k] || '', label, 400, 2); t.id = id;
+      box.append(lab, t); f.append(box);
+    }
+    side.append(jelly('단계', [['가볍게', '1'], ['꼼꼼히', '2']], String(sc.level), 'oss-level'),
+      el('p', 'oss-note', sc.level === 1 ? '30초쯤 걸립니다. 이름과 설명만 보고 고릅니다.' : '2분쯤 걸립니다. README를 읽고 근거 구절을 붙여 고릅니다.'),
+      jelly('조사관', [['Claude', 'claude'], ['Codex', 'codex']], sc.provider, 'oss-provider'));
+    if (!sc.noticed) side.append(el('p', 'oss-notice', '이 세 칸은 개발부 직원이 쓰는 내 Claude Code나 Codex 구독으로 보내집니다. 사용량도 그 구독에서 나갑니다. SYNK 서버로는 보내지 않습니다.'));
+    const row = el('div', 'oss-row');
+    row.append(btn('지금 조사', 'oss-scan', sc.noticed ? '' : 'notice', 'oss-pill', !!sc.busy));
+    if (sc.back) row.append(btn('결과로 돌아가기', 'oss-settings', '', 'oss-link'));
+    else row.append(btn('저장만', 'oss-about-save', '', 'oss-link', !!sc.busy));
+    side.append(row, liveSpot());
+    wrap.append(f, side);
+    return wrap;
+  }
+  function runView(sc) {
+    const ol = el('ol', 'oss-steps');
+    for (const s of sc.steps || []) {
+      const li = el('li', s.state);
+      if (s.state === 'now') { const seat = el('span', 'oss-seat oss-mini'); seat.setAttribute('aria-hidden', 'true'); li.append(seat); }
+      li.append(doc.createTextNode(s.text)); ol.append(li);
+    }
+    const out = el('div', 'oss-run'); out.append(ol);
+    if (sc.queued) out.append(el('p', 'oss-note', '앞의 일이 끝나면 시작합니다.'));
+    return out;
+  }
+  function brokenView(sc) {
+    const out = el('div', 'oss-row');
+    if (sc.resetAsk) out.append(el('span', 'oss-note', '우리 일과 관심 없음이 지워집니다. 지난 결과는 남습니다.'), btn('지우고 새로 시작', 'oss-reset', '', 'oss-pill', !!sc.busy), btn('그만두기', 'oss-reset-ask', '', 'oss-link'));
+    else out.append(btn('처음부터 하기', 'oss-reset-ask', '', 'oss-ghost'));
+    return out;
+  }
+  function hotList(sc) {
+    const ol = el('ol', 'oss-hot');
+    for (const h of sc.hot) {
+      const li = el('li');
+      li.append(el('span', 'oss-hr oss-mono', String(h.rank).padStart(2, '0')), el('span', 'oss-hn oss-mono', h.name), num('oss-hnum', h.num));
+      if (h.what) li.append(rich('span', 'oss-hw', h.what));
+      if (h.why) li.append(rich('span', 'oss-hy', h.why));
+      ol.append(li);
+    }
+    if (!sc.hot.length) ol.append(el('li', 'oss-empty', '이번에는 뜨는 목록을 읽지 못했습니다.'));
+    return ol;
+  }
+  function filtView(sc) {
+    const box = el('div', 'oss-filt');
+    if (!sc.filtered.length) { box.append(el('p', 'oss-note', '이번에는 거른 것이 없습니다.')); return box; }
+    box.append(el('p', 'oss-note', sc.filteredLine));
+    const ul = el('ul');
+    for (const x of sc.filtered) { const li = el('li'); li.append(el('span', 'oss-mono', x.name), el('span', '', x.reason)); ul.append(li); }
+    box.append(ul);
+    return box;
+  }
+  function card(c) {
+    const sec = el('section', 'oss-detail'); sec.setAttribute('aria-label', c.name);
+    sec.append(el('div', 'oss-src', c.source), el('div', 'oss-name', c.name));
+    const where = el('div', 'oss-where'); where.append(el('small', '', '우리 일 어디에'), ...rich('span', '', c.where).childNodes); sec.append(where);
+    const acts = el('div', 'oss-acts');
+    if (c.hidden) {
+      const row = el('div', 'oss-hidden-row', '관심 없음으로 접었습니다. 다음 조사부터 권하지 않습니다.'); row.append(btn('되돌리기', 'oss-unhide', c.id, 'oss-link')); sec.append(row);
+    } else {
+      if (c.planned) { const d = el('span', 'oss-done'); const m = el('span', 'oss-mini'); m.setAttribute('aria-hidden', 'true'); d.append(m, doc.createTextNode('개발부에 계획을 맡겼습니다 · 업무 카드에서 봅니다')); acts.append(d); }
+      else if (c.plan === 'ok') acts.append(kbd(btn('개발부에 계획 맡기기', 'oss-plan-open', c.id, 'oss-pill'), 'P'));
+      else acts.append(el('span', 'oss-why-not', c.planWhy));
+      if (c.url) { const a = el('a', 'oss-ghost', '원문 열기 ›'); a.href = c.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; acts.append(a); }
+      acts.append(kbd(btn('관심 없음', 'oss-hide', c.id, 'oss-link'), 'X'));
+      sec.append(acts);
+    }
+    if (c.quote) { const slip = el('div', 'oss-slip'); slip.append(el('q', '', c.quote), el('div', 'oss-said', '이 구절이 README에 있습니다')); sec.append(slip); }
+    else sec.append(el('div', 'oss-slip none', '가볍게 단계는 README를 읽지 않았습니다.'));
+    const nums = el('div', 'oss-nums'); for (const n of c.numbers) nums.append(num('', n)); sec.append(nums);
+    const tags = el('div', 'oss-tags');
+    for (const t of c.tags) { const g = el('span', 'oss-tag' + (t.kind ? ' ' + t.kind : '')); if (t.title) g.title = t.title; if (t.mono) g.append(el('span', 'oss-mono', t.mono)); g.append(doc.createTextNode(t.text)); tags.append(g); }
+    sec.append(tags);
+    if (c.how) {
+      const dl = el('dl', 'oss-facts');
+      dl.append(el('dt', '', '어떻게'), rich('dd', '', c.how), el('dt', '', '얻는 것'), rich('dd', '', c.gain));
+      if (c.risks.length) {
+        const dd = el('dd');
+        if (c.risksOpen) { const ul = el('ul'); for (const r of c.risks) ul.append(rich('li', '', r)); dd.append(ul); }
+        const t = btn(c.risksOpen ? '접기' : `${c.risks.length}가지 보기`, 'oss-risks', c.id, 'oss-link'); t.setAttribute('aria-expanded', String(c.risksOpen)); t.append(el('span', 'oss-ch', '›'));
+        dd.append(t); dl.append(el('dt', '', '걸리는 것'), dd);
+      }
+      sec.append(dl);
+    }
+    return sec;
+  }
+  function inbox(sc) {
+    const out = el('div', 'oss-inbox'), bar = el('div', 'oss-bar');
+    bar.append(jelly('목록', [['쓸 만한 것', 'fit', sc.counts.fit], ['뜨는 것', 'hot', sc.counts.hot], ['거른 것', 'filt', sc.counts.filt]], sc.tab, 'oss-tab'));
+    if (sc.tab === 'fit') bar.append(el('span', 'oss-hint', 'J K 옮기기 · P 계획 맡기기 · X 관심 없음'));
+    out.append(bar);
+    const grid = el('div', 'oss-grid' + (sc.tab === 'fit' ? '' : ' one'));
+    if (sc.tab === 'fit') {
+      const nav = el('nav', 'oss-list'); nav.setAttribute('aria-label', '쓸 만한 것');
+      for (const it of sc.items) {
+        const b = btn('', 'oss-pick', it.id, 'oss-item' + (it.gone ? ' gone' : ''));
+        b.setAttribute('aria-current', String(it.current));
+        const line = el('span', 'oss-in');
+        line.append(el('span', 'oss-rk oss-mono', String(it.rank).padStart(2, '0')), el('span', 'oss-iname oss-mono', it.name), el('span', 'oss-st' + (it.status.can ? ' can' : ''), it.status.text));
+        b.append(line, rich('span', 'oss-w', it.where));
+        nav.append(b);
+      }
+      grid.append(nav);
+      if (sc.card) grid.append(card(sc.card));
+    } else grid.append(sc.tab === 'hot' ? hotList(sc) : filtView(sc));
+    out.append(grid);
+    return out;
+  }
+  function noneView(sc) {
+    const out = el('div', 'oss-none');
+    // 이번 결과에서 접은 것. 모두 접어 이 화면이 되었어도 되돌릴 길을 둔다(Fable F5)
+    if (sc.hiddenItems?.length) {
+      const ul = el('ul', 'oss-gone');
+      for (const h of sc.hiddenItems) { const li = el('li'); li.append(el('span', 'oss-mono', h.name), btn('되돌리기', 'oss-unhide', h.id, 'oss-link')); ul.append(li); }
+      out.append(el('div', 'oss-sec', `관심 없음 ${sc.hiddenItems.length}개`), ul);
+    }
+    out.append(el('div', 'oss-sec', '지금 뜨는 것'), hotList(sc));
+    if (sc.filtered.length) {
+      const t = btn(`거른 것 ${sc.filtered.length}개 ${sc.filtOpen ? '접기' : '보기'}`, 'oss-filt', '', 'oss-link'); t.setAttribute('aria-expanded', String(sc.filtOpen));
+      out.append(t);
+      if (sc.filtOpen) out.append(filtView(sc));
+    }
+    return out;
+  }
+  function dialog(sc) {
+    const back = el('div', 'oss-sheet'), d = el('div', 'oss-dlg');
+    d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'oss-dlg-h');
+    const h = el('h3', '', `${sc.dialog.name} 계획 맡기기`); h.id = 'oss-dlg-h';
+    const lab = el('label', '', '우리 일 어디에 쓸지'); lab.htmlFor = 'oss-dlg-where';
+    const t = area('plan-where', sc.dialog.where, '우리 일 어디에 쓸지', 200, 3); t.id = 'oss-dlg-where';
+    const row = el('div', 'oss-row end');
+    row.append(btn('그만두기', 'oss-plan-close', '', 'oss-ghost'), btn('맡기기', 'oss-plan-send', '', 'oss-pill', !!sc.busy));
+    d.append(h, el('p', 'oss-sub', '개발부 직원이 README와 공식 문서를 읽고 계획만 적습니다. 설치하거나 파일을 바꾸지 않습니다.'), lab, t,
+      el('p', 'oss-warn', '직원은 내 개발부 폴더에서 일합니다. 설치나 명령은 승인 물음이 뜨면 거절해 주세요.'), liveSpot(), row);
+    back.append(d);
+    return back;
+  }
+
+  function render(sc) {
+    if (!sc) { cur = null; lastSig = ''; host.hidden = true; host.replaceChildren(); liveEl.textContent = ''; return; }
+    host.hidden = false;
+    const { live, ...rest } = sc, sig = JSON.stringify(rest);
+    cur = sc;
+    if (liveEl.textContent !== (live || '')) liveEl.textContent = live || '';
+    if (sig === lastSig && body.parentNode === host) { showLive(live); return; }
+    const wasIn = !!doc.activeElement && host.contains(doc.activeElement);
+    const hadDialog = !!host.querySelector('.oss-dlg'), focusKey = wasIn ? keyOf(doc.activeElement) : null;
+    lastSig = sig;
+    body.replaceChildren(top(sc), say(sc.say));
+    if (sc.stage !== 'run') for (const line of sc.notes || []) body.append(el('p', 'oss-fail', line));
+    if (sc.stage !== 'start') body.append(liveSpot());
+    if (sc.stage === 'start') body.append(startView(sc));
+    else if (sc.stage === 'run') body.append(runView(sc));
+    else if (sc.stage === 'broken') body.append(brokenView(sc));
+    else if (sc.stage === 'result') body.append(inbox(sc));
+    else if (sc.stage === 'none') body.append(noneView(sc));
+    // 맡기기 칸이 열린 동안 뒤의 위 줄 · 목록 · 카드는 inert로 둔다. Tab이 어두운 막 뒤로 빠지지 않는다
+    if (sc.dialog) { for (const n of body.children) n.inert = true; body.append(dialog(sc)); }
+    if (body.parentNode !== host || liveEl.parentNode !== host) host.replaceChildren(body, liveEl);
+    showLive(live);
+    // 초점: 맡기기 칸이 막 열렸으면 그 칸, 아니면 누른 단추와 같은 자리
+    if (sc.dialog && !hadDialog) host.querySelector('#oss-dlg-where')?.focus();
+    // 맡기기 칸이 닫히면 카드의 맡기기 단추로, 그 단추가 없으면 고른 줄로 돌아간다. 초점이 화면 밖으로 빠지면 J K P X가 듣지 않는다
+    else if (hadDialog && !sc.dialog) (sc.card && host.querySelector(`[data-oss-act="oss-plan-open"][data-oss-arg="${CSS.escape(sc.card.id)}"]`) || host.querySelector('.oss-item[aria-current="true"]'))?.focus();
+    else if (focusCurrent) host.querySelector('.oss-item[aria-current="true"]')?.focus();
+    else if (focusKey) host.querySelector(focusKey)?.focus();
+    // 초점이 있던 자리가 사라졌으면 고른 줄, 없으면 맨 위 문장으로. 키는 이 화면 안에서만 듣는다
+    if (wasIn && !host.contains(doc.activeElement)) (host.querySelector('.oss-item[aria-current="true"]') || host.querySelector('[data-oss-head]'))?.focus();
+    focusCurrent = false;
+  }
+  // 보이는 자리는 맨 나중 것 하나에만 쓴다. 맡기기 칸이 열려 있으면 칸 안, 아니면 화면의 자리다
+  function showLive(text) {
+    const spots = [...host.querySelectorAll('[data-oss-live]')];
+    spots.forEach((p, i) => { const t = i === spots.length - 1 ? text || '' : ''; if (p.textContent !== t) p.textContent = t; p.hidden = !t; });
+  }
+  const keyOf = n => {
+    if (n.dataset?.ossHead != null) return '[data-oss-head]';
+    if (n.dataset?.ossF) return `[data-oss-f="${n.dataset.ossF}"]`;
+    if (n.dataset?.ossAct) return `[data-oss-act="${n.dataset.ossAct}"][data-oss-arg="${CSS.escape(n.dataset.ossArg || '')}"]`;
+    return null;
+  };
+  return { render, focusHead: () => host.querySelector('[data-oss-head]')?.focus() };
+}

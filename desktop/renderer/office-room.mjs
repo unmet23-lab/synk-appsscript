@@ -9,6 +9,8 @@ import { officeSessions, officeHeadline, officeCapacity, officeSeats, countWord,
 import { createOfficeTaskRoom, officeTaskHeadline } from './office-task-room.mjs';
 import { createBizplanRoom } from './office-bizplan-room.mjs';
 import { bizplanLine, attachesBizplan } from './office-bizplan-model.mjs';
+import { createOssRoom } from './office-oss-room.mjs';
+import { ossLine, attachesOss } from './office-oss-model.mjs';
 import { limitGauge } from './subscriptions-model.mjs';
 import { josa, whenWords } from './solio-today.mjs';
 import { OFFICE_CHAT_ALL, officeChatContacts, officeChatFirst, officeChatPanes, officeChatKeyOk, officeChatDepartment, officeTaskChatKey } from './office-chat-model.mjs';
@@ -355,6 +357,11 @@ function departmentRow(d, staff, ui, tasking, tasks = [], place = {}) {
     const l = bizplanLine(featureTask(tasks, 'bizplan', d.id));
     more.push(['item', '사업계획서', l.line, false, 'bizplan', l.when, 'feature']);
   }
+  // 개발부 「오픈소스」(조사관_오픈소스_설계.md 2절). 사업계획서와 같은 기능 줄이다
+  if (tasking && attachesOss(d)) {
+    const l = ossLine(featureTask(tasks, 'oss', d.id));
+    more.push(['item', '오픈소스', l.line, false, 'oss', l.when, 'feature']);
+  }
   more.push(...deskItems(d, staff.length, ui, place));
   const open = !!ui.grps?.has?.(key + ':set'), asking = ui.asking === d.id;
   more.push(['item', '부서 설정', '이름 · 폴더 · 빼기', open, 'set', '']);
@@ -470,6 +477,7 @@ export function officeRoom(snap, ui = {}, now = Date.now(), { subs = null } = {}
 export function createOfficeRoom({ api = null, snapshot = () => null, reread = () => {}, changed = () => {}, hidden = () => false, todoDone = () => null } = {}) {
   const tasks = createOfficeTaskRoom({ api, reread, changed });
   const biz = createBizplanRoom({ api, changed, hidden });
+  const oss = createOssRoom({ api, changed, hidden });
   const fresh = () => ({ grps: new Set(), asking: null, notes: new Map(), busy: null, addName: '', addSeq: 0, view: null, viewSeq: 0, roomNote: '',
     skinWant: null, skinSeq: 0, lookWant: new Map(), pick: null, lookSeq: 0, lookOpen: false,
     // 부서별 책상: 눌렀지만 아직 판에 오지 않은 값, 조금 전까지 놓였던 수와 남기 시작한 때, 손님이 고른 차례
@@ -618,7 +626,10 @@ export function createOfficeRoom({ api = null, snapshot = () => null, reread = (
       return true;
     }
     // 기능의 작업 화면: 부서 줄의 기능 줄을 누르면 열리고, 「← 사무실」로 닫는다
-    if (p.act === 'feature-open' && String(p.key || '').startsWith('d:') && p.arg === 'bizplan') { biz.open(String(p.key).slice(2)); changed(); return true; }
+    if (p.act === 'feature-open' && String(p.key || '').startsWith('d:') && p.arg === 'bizplan') { oss.close(); biz.open(String(p.key).slice(2)); changed(); return true; }
+    if (p.act === 'feature-open' && String(p.key || '').startsWith('d:') && p.arg === 'oss') { biz.close(); oss.open(String(p.key).slice(2)); changed(); return true; }
+    if (p.act === 'oss-close') { const back = oss.departmentId; oss.close(); if (back && deptOf(back)) pickChat('d:' + back); focusReq = ask({ say: true }); changed(); return true; }
+    if (typeof p.act === 'string' && p.act.startsWith('oss-')) { await oss.handle(p); return true; }
     if (p.act === 'biz-close') { const back = biz.departmentId; biz.close({ fields: p.fields }); if (back && deptOf(back)) pickChat('d:' + back); focusReq = ask({ say: true }); changed(); return true; }
     if (typeof p.act === 'string' && p.act.startsWith('biz-')) { await biz.handle(p); return true; }
     const key = String(p.key || ''), act = String(p.act || ''), arg = p.arg == null ? '' : String(p.arg), fields = p.fields && typeof p.fields === 'object' ? p.fields : {};
@@ -836,20 +847,21 @@ export function createOfficeRoom({ api = null, snapshot = () => null, reread = (
       const plain = room.visible && snap.tasking && Array.isArray(snap.tasking.tasks) ? { ...snap.tasking, tasks: snap.tasking.tasks.filter(t => !t.feature) } : (room.visible ? snap.tasking : null);
       const chat = room.visible ? chatScene(room, plain, now, snap.assignments) : null;
       const tasking = tasks.scene(plain, snap?.departments);
-      const deptId = biz.departmentId, depts = Array.isArray(snap?.departments) ? snap.departments : [];
+      const deptId = biz.departmentId || oss.departmentId, depts = Array.isArray(snap?.departments) ? snap.departments : [];
       const dept = deptId && depts.find(d => d.id === deptId);
       // 작업 화면은 일 맡기기가 켜진 판에서 부서가 남아 있을 때만 선다. 부서를 빼면 사무실로 돌아간다
-      if (deptId && (!room.visible || !dept || !Array.isArray(snap?.tasking?.tasks))) biz.close();
+      if (deptId && (!room.visible || !dept || !Array.isArray(snap?.tasking?.tasks))) { biz.close(); oss.close(); }
       // 눌린 직원의 한마디(office-greet.mjs). 그림의 자료와 따로 둔다 — 분이 바뀔 때마다 그림을 다시 짓지 않게
       const greets = room.visible ? officeGreets(room.seated, { tasks: Array.isArray(plain?.tasks) ? plain.tasks : null, now, done: todoDone() }) : null;
-      const feature = biz.departmentId ? biz.scene(featureTask(snap.tasking.tasks, 'bizplan', deptId), { departments: depts, deptName: dept.name }) : null;
+      const feature = biz.departmentId ? biz.scene(featureTask(snap.tasking.tasks, 'bizplan', deptId), { departments: depts, deptName: dept.name })
+        : oss.departmentId ? oss.scene(featureTask(snap.tasking.tasks, 'oss', deptId), { deptName: dept.name }) : null;
       return room.visible ? { ...room, greets, ...(tasking ? {tasking} : {}), ...(feature ? { feature } : {}), ...(chat ? { chat } : {}), focus: focusReq, opening: openReq } : room;
     },
     /* 방을 떠날 때: 열어 둔 묶음과 물음, 알림 줄을 지운다(보기 고른 것은 남긴다).
        keepFeature: 앱 창이 가려졌을 뿐이면 사업계획서 작업 화면은 둔다. 읽는 동안 다른 창을 보고 와도 그 화면이고 쓰던 글이 남는다(11-26 개발판에서 닫히던 것) */
-    close({ keepFeature = false } = {}) { leaveChat(seenAt ?? Date.now(), { again: false }); st.grps.clear(); st.asking = null; st.notes.clear(); st.roomNote = ''; st.lookOpen = false; st.addOpen = false; st.deskHold.clear(); focusReq = null; openReq = null; if (!keepFeature) biz.close(); },
+    close({ keepFeature = false } = {}) { leaveChat(seenAt ?? Date.now(), { again: false }); st.grps.clear(); st.asking = null; st.notes.clear(); st.roomNote = ''; st.lookOpen = false; st.addOpen = false; st.deskHold.clear(); focusReq = null; openReq = null; if (!keepFeature) { biz.close(); oss.close(); } },
     /* 계정이 바뀌면 다 비운다 */
-    reset() { gen += 1; tasks.reset(); biz.reset(); st = fresh(); focusReq = null; openReq = null; },
+    reset() { gen += 1; tasks.reset(); biz.reset(); oss.reset(); st = fresh(); focusReq = null; openReq = null; },
     // 창이 가려지거나 닫힐 때 사업계획서 쓰기 화면의 쓰던 장을 남긴다(계정 생명주기 flushDraft)
     flushDrafts() { biz.flush(); },
     busy: () => st.busy,

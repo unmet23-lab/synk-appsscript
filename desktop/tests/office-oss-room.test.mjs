@@ -1,0 +1,244 @@
+// 개발부 「오픈소스」 작업 화면의 줄 자료와 방(office-oss-model.mjs · office-oss-room.mjs). DOM 없이 본다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ossLine, ossStage, ossSummary, ossNumbers, ossHotNumber, ossTags, ossStatus, ossSteps, ossFailLine, ossCollectLine, ossNoticeLine, ossStep, attachesOss } from '../renderer/office-oss-model.mjs';
+import { createOssRoom } from '../renderer/office-oss-room.mjs';
+
+const card = (id, extra = {}) => ({ id, name: id.replace(/^gh:|^hf:model:/, ''), url: 'https://github.com/' + id.slice(3), source: 'github', where: id + ' 쓰는 곳', how: '이렇게 쓴다.', gain: '빨라진다', effort: '하', risks: ['설치'],
+  quote: 'This tool cleans noisy recordings before publishing them', license: { name: 'MIT', label: '상업 이용 됨', says: 'MIT · GitHub에 적힌 코드 라이선스' },
+  numbers: { stars: 12849, weekStars: 3016, pushed: '2026-11-30', ageDays: 310 }, heavyGb: null, owner: 'ok', plan: 'ok', planWhy: '', ...extra });
+const READ_ID = '20261201T020000Z-0f8e2b44-1c5d-4c5e-9d7b-1a2b3c4d0001';
+const snapWith = (over = {}) => ({ ok: true, broken: false, notice: null, unseen: true, progress: null, last: null,
+  list: { about: { work: '쇼핑몰', make: '비누', tools: '엑셀' }, level: 2, hidden: [], noticed: true },
+  read: { id: READ_ID, at: Date.parse('2026-12-01T02:20:00Z'), level: 2, providers: ['claude'], summary: '', collected: {}, filteredLine: '모으면서 2개를 걸렀습니다.',
+    filtered: [{ id: 'gh:bad/aimbot', reason: '거름 낱말: 게임 치트' }], hot: [{ id: 'gh:a/hot', name: 'a/hot', what: '영상 도구', why: '뜬다', source: 'github', numbers: { stars: 10, weekStars: 5 } }],
+    fit: [card('gh:a/one'), card('gh:b/two', { plan: 'young', numbers: { stars: 3, ageDays: 12 } }), card('gh:c/three', { heavyGb: 24 })], dropped: [] }, ...over });
+
+function fakeApi(snap) {
+  const calls = [];
+  return { calls, snap,
+    featureSnapshot: async (f, d) => { calls.push(['snap', f, d]); return JSON.parse(JSON.stringify(snap)); },
+    featureAction: async (f, d, action, args) => { calls.push([action, args]); return action === 'scan' && !snap.list.noticed && !args.confirm ? { ok: false, code: 'NOTICE' } : { ok: true }; } };
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+async function opened(snap) {
+  const api = fakeApi(snap), room = createOssRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open('dev01'); await tick(); await tick();
+  return { api, room };
+}
+
+test('부서 줄: 개발부에만 붙고, 업무 상태마다 한 줄과 오른쪽 말이 있다', () => {
+  assert.equal(attachesOss({ name: '개발부' }), true);
+  assert.equal(attachesOss({ name: '기획부' }), false);
+  assert.deepEqual(ossLine(null), { line: '우리 일에 쓸 만한 오픈소스를 골라 드립니다', when: '시작' });
+  assert.equal(ossLine({ status: 'running' }).when, '조사 중');
+  const done = ossLine({ status: 'completed', answer: '우리 일에 쓸 만한 것이 셋 있습니다. 하나는 이 PC에서 무겁습니다.', updatedAt: Date.parse('2026-12-01T02:20:00Z'), featureAlert: true });
+  assert.equal(done.line, '우리 일에 쓸 만한 것이 셋 있습니다');
+  assert.match(done.when, /^\d\d:\d\d 조사$/);
+  assert.equal(done.alert, true);
+  assert.equal(ossLine({ status: 'failed' }).when, '열어 보기');
+});
+
+test('화면 고르기: 읽는 중 · 깨짐 · 조사 중 · 시작 전 · 결과 · 새로 없음', () => {
+  assert.equal(ossStage(null, null), 'loading');
+  assert.equal(ossStage({ ok: false }, null), 'error');
+  assert.equal(ossStage({ ok: true, broken: true }, null), 'broken');
+  assert.equal(ossStage(snapWith(), { status: 'running' }), 'run');
+  assert.equal(ossStage(snapWith({ read: null }), null), 'start');
+  assert.equal(ossStage(snapWith(), null, { settings: true }), 'start');
+  assert.equal(ossStage(snapWith(), null), 'result');
+  const s = snapWith(); s.list.hidden = s.read.fit.map(c => c.id);
+  assert.equal(ossStage(s, null), 'none');
+});
+
+test('맨 위 문장과 숫자 · 꼬리표 · 상태는 코드가 모은 칸에서만 온다', () => {
+  const r = snapWith().read;
+  assert.deepEqual(ossSummary(r), ['우리 일에 쓸 만한 것이 셋 있습니다. 하나는 이 PC에서 무겁습니다.', '맨 위 것부터 읽고, 쓸 만하면 개발부에 계획을 맡기세요.']);
+  assert.equal(ossSummary(r, new Set(r.fit.map(c => c.id)))[0], '권한 것을 모두 관심 없음으로 접었습니다.');
+  assert.equal(ossSummary({ ...r, fit: [] })[0], '이번에는 새로 권할 것이 없습니다.');
+  assert.deepEqual(ossNumbers(r.fit[0]), ['★ 12,849', '이번 주 +3,016', '올림 11-30']);
+  assert.deepEqual(ossNumbers(r.fit[1]), ['★ 3', '만든 지 12일']);
+  assert.deepEqual(ossTags(r.fit[2]).map(t => t.text), ['상업 이용 됨', '이 PC에서 무거움', '들어가는 일 · 한나절']);
+  assert.deepEqual(ossStatus(r.fit[1]), { text: '만든 지 12일', can: false });
+  assert.deepEqual(ossStatus(r.fit[0], { hidden: true }), { text: '관심 없음', can: false });
+});
+
+test('조사 중 다섯 칸은 지난 칸 · 지금 칸 · 남은 칸이고, 지금 칸은 본체 제목을 쓴다', () => {
+  const s = ossSteps({ part: 4, total: 5, title: 'README 2/5' }, 2);
+  assert.deepEqual(s.map(x => x.state), ['done', 'done', 'done', 'now', '']);
+  assert.equal(s[3].text, 'README 2/5');
+  assert.equal(ossSteps({ part: 1 }, 1).length, 3);
+  assert.equal(ossFailLine({ last: { status: 'failed', reason: 'COLLECT', proxy: true, at: Date.parse('2026-12-01T02:20:00Z') } }).endsWith('이 PC는 프록시를 거쳐 인터넷에 나가 읽지 못했습니다.'), true);
+});
+
+test('J K는 목록 끝에서 멈춘다', () => {
+  const fit = snapWith().read.fit;
+  assert.equal(ossStep(fit, 'gh:a/one', 1), 'gh:b/two');
+  assert.equal(ossStep(fit, 'gh:a/one', -1), 'gh:a/one');
+  assert.equal(ossStep(fit, 'gh:c/three', 1), 'gh:c/three');
+});
+
+test('방: 결과를 열면 첫 카드를 고르고 봤음을 한 번 적으며, J로 옮긴다', async () => {
+  const { api, room } = await opened(snapWith());
+  let sc = room.scene(null, { deptName: '개발부' });
+  assert.equal(sc.kind, 'oss');
+  assert.equal(sc.stage, 'result');
+  assert.equal(sc.card.id, 'gh:a/one');
+  assert.deepEqual(sc.items.map(i => i.status.text), ['맡길 수 있음', '만든 지 12일', '맡길 수 있음']);
+  await tick();
+  assert.equal(api.calls.filter(c => c[0] === 'seen').length, 1);
+  room.scene(null, { deptName: '개발부' });
+  assert.equal(api.calls.filter(c => c[0] === 'seen').length, 1);
+  await room.handle({ act: 'oss-next' });
+  assert.equal(room.scene(null, {}).card.id, 'gh:b/two');
+});
+
+test('방: 계획 맡기기는 확인 칸에서 고친 「어디에」를 보내고, 막힌 카드는 칸을 열지 않는다', async () => {
+  const { api, room } = await opened(snapWith());
+  await room.handle({ act: 'oss-plan-open', arg: 'gh:b/two' });
+  assert.equal(room.scene(null, {}).dialog, undefined);
+  await room.handle({ act: 'oss-plan-open', arg: 'gh:a/one' });
+  assert.equal(room.scene(null, {}).dialog.where, 'gh:a/one 쓰는 곳');
+  await room.handle({ act: 'oss-plan-send', fields: { 'plan-where': '상품 영상 편집' } });
+  assert.deepEqual(api.calls.find(c => c[0] === 'plan'), ['plan', { provider: 'claude', repo: 'gh:a/one', where: '상품 영상 편집' }]);
+  const sc = room.scene(null, {});
+  assert.equal(sc.dialog, undefined);
+  assert.equal(sc.card.planned, true);
+});
+
+test('방: 시작 화면의 「지금 조사」는 바뀐 우리 일을 먼저 저장하고, 안내를 본 뒤라 확인을 함께 보낸다', async () => {
+  const { api, room } = await opened(snapWith({ read: null, list: { about: { work: '', make: '', tools: '' }, level: 2, hidden: [], noticed: false } }));
+  assert.equal(room.scene(null, {}).stage, 'start');
+  await room.handle({ act: 'oss-scan', arg: 'notice', fields: { 'about-work': '', 'about-make': '', 'about-tools': '' } });
+  assert.equal(api.calls.some(c => c[0] === 'scan'), false);
+  await room.handle({ act: 'oss-scan', arg: 'notice', fields: { 'about-work': '온라인 쇼핑몰', 'about-make': '', 'about-tools': '' } });
+  const acts = api.calls.filter(c => c[0] !== 'snap');
+  assert.deepEqual(acts[0], ['about-save', { work: '온라인 쇼핑몰', make: '', tools: '' }]);
+  assert.deepEqual(acts[1], ['scan', { provider: 'claude', confirm: true }]);
+});
+
+test('방: 닫은 뒤 늦게 온 스냅숏은 버린다', async () => {
+  let release;
+  const api = { featureSnapshot: () => new Promise(r => { release = r; }), featureAction: async () => ({ ok: true }) };
+  const room = createOssRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open('dev01');
+  room.close();
+  release(snapWith());
+  await tick();
+  assert.equal(room.departmentId, null);
+});
+
+test('뜨는 것의 대표 숫자는 늘어난 별 · 별 · 내려받기 · 좋아요 가운데 하나이고 날짜가 아니다(카본 A2)', () => {
+  assert.equal(ossHotNumber({ source: 'github', numbers: { stars: 12, weekStars: 5, dayStars: 2 } }), '이번 주 +5');
+  assert.equal(ossHotNumber({ source: 'github', numbers: { stars: 12, dayStars: 2, pushed: '2026-11-30' } }), '오늘 +2');
+  assert.equal(ossHotNumber({ source: 'github', numbers: { stars: 1234, pushed: '2026-11-30', ageDays: 3 } }), '★ 1,234');
+  assert.equal(ossHotNumber({ source: 'hf-model', numbers: { likes: 7, created: '2026-11-14' } }), '♥ 7');
+  assert.equal(ossHotNumber({ source: 'hf-space', numbers: { likes: 7, downloads: 900 } }), '내려받기 900');
+});
+
+test('맨 위 문장은 여덟 · 아홉 · 열도 말로 세고, 무거운 수도 비지 않는다(카본 A5)', () => {
+  const fit = Array.from({ length: 8 }, (_, i) => card('gh:a/n' + i, { heavyGb: i < 7 ? 30 : null }));
+  assert.equal(ossSummary({ fit })[0], '우리 일에 쓸 만한 것이 여덟 있습니다. 일곱은 이 PC에서 무겁습니다.');
+  const many = Array.from({ length: 12 }, (_, i) => card('gh:a/m' + i, { heavyGb: i < 11 ? 30 : null }));
+  assert.equal(ossSummary({ fit: many })[0], '우리 일에 쓸 만한 것이 12개 있습니다. 11개는 이 PC에서 무겁습니다.');
+});
+
+test('방: 조사가 폴링 사이에 끝나도 업무가 바뀌면 본체를 다시 읽어 새 결과를 보인다(카본 A1)', async () => {
+  const snap = snapWith({ read: null, progress: null });
+  const { api, room } = await opened(snap);
+  const snaps = () => api.calls.filter(c => c[0] === 'snap').length;
+  room.scene({ id: 't1', status: 'queued', updatedAt: 1 }, {});
+  const before = snaps();
+  // 대기열에서 바로 끝났다. 본체에는 새 결과가 있다
+  snap.read = snapWith().read;
+  assert.equal(room.scene({ id: 't1', status: 'completed', updatedAt: 2 }, {}).stage, 'start');
+  await tick(); await tick();
+  assert.equal(snaps(), before + 1);
+  assert.equal(room.scene({ id: 't1', status: 'completed', updatedAt: 2 }, {}).stage, 'result');
+  await tick();
+  assert.equal(snaps(), before + 1);
+});
+
+test('방: 본체 읽기가 거부되면 읽지 못했다는 화면으로 간다(카본 A3)', async () => {
+  const api = { featureSnapshot: () => Promise.reject(new Error('STORAGE')), featureAction: async () => ({ ok: true }) };
+  const room = createOssRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open('dev01'); await tick(); await tick();
+  assert.equal(room.scene(null, {}).stage, 'error');
+});
+
+test('방: 저장 뒤 다시 읽는 사이에 방을 닫으면 조사를 보내지 않는다(카본 A4)', async () => {
+  const snap = snapWith({ read: null });
+  let hold = null;
+  const calls = [];
+  const api = {
+    featureSnapshot: () => hold ? new Promise(r => { const h = hold; hold = null; h.push(() => r(JSON.parse(JSON.stringify(snap)))); }) : Promise.resolve(JSON.parse(JSON.stringify(snap))),
+    featureAction: async (f, d, action, args) => { calls.push([action, d]); return { ok: true }; },
+  };
+  const room = createOssRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open('dev01'); await tick(); await tick();
+  const waiting = [];
+  hold = waiting;
+  const p = room.handle({ act: 'oss-scan', arg: 'notice', fields: { 'about-work': '온라인 쇼핑몰', 'about-make': '', 'about-tools': '' } });
+  await tick(); await tick();
+  room.close();
+  room.open('dev02'); await tick();
+  waiting.forEach(f => f());
+  await p;
+  assert.deepEqual(calls.map(c => c[0]), ['about-save']);
+});
+
+test('로그인 · 한도 · 도구 없음으로 멈춘 조사는 부서 줄과 화면이 까닭을 말한다(Fable F3)', () => {
+  const at = Date.parse('2026-12-01T03:00:00Z');
+  assert.deepEqual(ossLine({ status: 'failed', reason: 'LOGIN', provider: 'codex' }), { line: 'Codex에 로그인하면 조사합니다', when: '로그인 필요' });
+  assert.equal(ossLine({ status: 'failed', reason: 'LIMIT' }).when, '구독 한도');
+  const snap = snapWith();
+  assert.match(ossFailLine(snap, { status: 'failed', reason: 'LOGIN', provider: 'claude', updatedAt: at }), /· Claude Code에 로그인하면 조사합니다\.$/);
+  assert.match(ossFailLine(snap, { status: 'failed', reason: 'NO_CLI', provider: 'codex', updatedAt: at }), /Codex를 찾지 못했거나/);
+  assert.match(ossFailLine(snap, { status: 'interrupted', updatedAt: at }), /중간에 멈췄습니다/);
+  // 그 뒤에 새 결과가 있으면 지난 실패는 말하지 않는다
+  assert.equal(ossFailLine(snap, { status: 'failed', reason: 'LOGIN', updatedAt: snap.read.at - 1 }), '');
+  // 실패 기록이 있는 까닭(COLLECT)은 기록의 글을 쓴다
+  const rec = { ...snap, last: { status: 'failed', reason: 'COLLECT', at: at - 5000 } };
+  assert.match(ossFailLine(rec, { status: 'failed', reason: 'COLLECT', updatedAt: at }), /GitHub와 허깅페이스에 닿지 못했습니다/);
+});
+
+test('덜 읽은 조사와 기록 다시 시작은 맨 위 문장 아래 한 줄로 알린다(Fable F4)', () => {
+  const until = Date.parse('2026-12-01T05:20:00Z');
+  assert.match(ossCollectLine({ collected: { githubLimited: true, limitedUntil: until } }), /^GitHub가 한 시간 몫을 다 써서 \d\d:\d\d까지 허깅페이스와 뜨는 목록만 봤습니다\.$/);
+  assert.equal(ossCollectLine({ collected: { githubLimited: true, limitedUntil: null } }), 'GitHub 한도로 이번에는 GitHub 저장소를 권하지 못했습니다.');
+  assert.equal(ossCollectLine({ collected: { missed: ['GitHub 새 저장소'] } }), 'GitHub 새 저장소는 이번에 읽지 못했습니다.');
+  assert.equal(ossCollectLine({ collected: { missed: ['허깅페이스 Space', 'GitHub 뜨는 목록(주간)'] } }), '허깅페이스 Space, GitHub 뜨는 목록(주간)은 이번에 읽지 못했습니다.');
+  assert.equal(ossCollectLine({ collected: { missed: [] } }), '');
+  assert.match(ossNoticeLine({ notice: 'state-reset' }), /다시 보일 수 있습니다/);
+});
+
+test('방: 결과 장면에 덜 읽은 줄과 접은 카드 목록이 실린다(Fable F4 · F5)', async () => {
+  const s = snapWith();
+  s.read.collected = { missed: ['GitHub 새 저장소'] };
+  s.list.hidden = s.read.fit.map(c => c.id);
+  const { room } = await opened(s);
+  const sc = room.scene(null, {});
+  assert.equal(sc.stage, 'none');
+  assert.deepEqual(sc.notes, ['GitHub 새 저장소는 이번에 읽지 못했습니다.']);
+  assert.deepEqual(sc.hiddenItems.map(h => h.id), ['gh:a/one', 'gh:b/two', 'gh:c/three']);
+});
+
+test('방: 조사관을 바꿔도 적던 우리 일이 남는다(Fable F2)', async () => {
+  const { room } = await opened(snapWith({ read: null, list: { about: { work: '', make: '', tools: '' }, level: 2, hidden: [], noticed: false } }));
+  await room.handle({ act: 'oss-provider', arg: 'codex', fields: { 'about-work': '온라인 쇼핑몰', 'about-make': '비누', 'about-tools': '' } });
+  const sc = room.scene(null, {});
+  assert.equal(sc.provider, 'codex');
+  assert.deepEqual(sc.about, { work: '온라인 쇼핑몰', make: '비누', tools: '' });
+});
+
+test('방: 읽은 판이 있으면 한 번 실패한 다시 읽기는 버리고 그 판을 둔다(Fable F7)', async () => {
+  const s = snapWith({ progress: { part: 2, total: 5, title: '거릅니다' } });
+  let fail = false;
+  const api = { featureSnapshot: async () => (fail ? { ok: false } : JSON.parse(JSON.stringify(s))), featureAction: async () => ({ ok: true }) };
+  const room = createOssRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open('dev01'); await tick(); await tick();
+  assert.equal(room.scene({ id: 't', status: 'running', updatedAt: 1 }, {}).stage, 'run');
+  fail = true;
+  await room.handle({ act: 'oss-level', arg: '1', fields: {} });
+  assert.equal(room.scene({ id: 't', status: 'running', updatedAt: 1 }, {}).stage, 'run');
+});
