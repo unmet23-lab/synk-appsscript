@@ -123,9 +123,17 @@ test('복원한 모델별 출력의 확인 가능한 범위를 표시하고 동�
   const state = { ok: true, enabled: true, scannedAt: NOW, cells: [], tools: {}, error: 'UNCONFIRMED_LEGACY_USAGE',
     legacyRanges: [[day(0), 'claude-opus-5-5', 7, 12], [day(1), '<b>', 2, 4]] };
   const html = tokensSection({ state, now: NOW });
-  assert.match(html, /복원한 Claude 기록의 출력 범위 보기/);
+  assert.match(html, /응답 번호/);
+  assert.match(html, /선택한 기간의 기록만/);
+  assert.match(html, /기간 밖 기록은 더하지 않/);
+  assert.match(html, /<details[^>]*><summary>기록 2건 모두 보기/);
+  const unscanned = { ...state, scannedAt: null };
+  assert.doesNotMatch(tokensSection({ state: unscanned, now: NOW }), /세다가 멈췄어요/);
+  assert.match(tokensSection({ state: { ...unscanned, error: 'SCAN_FAILED' }, now: NOW }), /세다가 멈췄어요/);
   assert.match(html, /Opus 5.5 · 출력 7~12토큰/);
   assert.match(html, /&lt;b&gt;/);
+  const large = tokensSection({ state: { ...state, legacyRanges: [[day(0), 'claude-opus-5-5', 10001, 10002]] }, now: NOW });
+  assert.match(large, /10,001~10,002토큰/);
   assert.doesNotMatch(html, /지난번에 끝까지 세지 못했어요/);
   assert.match(tokensSection({ state: { ...state, error: 'SCAN_FAILED' }, now: NOW }), /지난번에 끝까지 세지 못했어요/);
 });

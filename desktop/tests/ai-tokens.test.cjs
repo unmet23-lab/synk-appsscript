@@ -13,7 +13,7 @@ const T = Date.parse('2026-11-15T03:00:00.000Z');
 const plain = ({ epoch, seq, ...rest } = {}) => rest;
 const iso = t => new Date(t).toISOString();
 // Claude Code 2.1.325 줄 모양(열쇠 순서 그대로): message의 첫 열쇠가 model · id, 맨 위 type은 끝 가까이.
-function claudeRow({ id = 'msg_1', model = 'claude-opus-5-5', out = 100, inp = 3, cr = 1000, cw = 50, think = 40, t = T, content = [{ type: 'text', text: 'hi' }], sidechain = false } = {}) {
+function claudeRow({ id = 'msg_1', model = 'claude-opus-5-5', out = 100, inp = 3, cr = 1000, cw = 50, think = 40, t = T, content = [{ type: 'text', text: 'private-assistant-example-payload' }], sidechain = false } = {}) {
   return JSON.stringify({ parentUuid: 'p', isSidechain: sidechain, message: { model, id, type: 'message', role: 'assistant', content, stop_reason: null, usage: { input_tokens: inp, cache_creation_input_tokens: cw, cache_read_input_tokens: cr, output_tokens: out, output_tokens_details: { thinking_tokens: think }, iterations: [{ input_tokens: inp, output_tokens: out }] } }, requestId: 'req_1', type: 'assistant', uuid: 'u-' + id + '-' + out, timestamp: iso(t), cwd: 'C:\\x', sessionId: 's', version: '2.1.325' });
 }
 const userRow = text => JSON.stringify({ parentUuid: 'p', isSidechain: false, promptId: 'x', type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: text }] }, uuid: 'uu', timestamp: iso(T) });
@@ -103,7 +103,7 @@ test('본체: 켜야 세고, 파일을 가로질러 날짜 · 도구 · 모델�
   try {
     let now = T + 3600e3;
     const events = [];
-    const main = write('.claude/projects/p/s1.jsonl', [claudeRow({ id: 'm1', out: 2 }), userRow('big'), claudeRow({ id: 'm1', out: 300 }), claudeRow({ id: 'm2', model: 'claude-fable-5-2', out: 40 })].join('\n') + '\n');
+    const main = write('.claude/projects/p/s1.jsonl', [claudeRow({ id: 'm1', out: 2 }), userRow('private-user-example-payload'), claudeRow({ id: 'm1', out: 300 }), claudeRow({ id: 'm2', model: 'claude-fable-5-2', out: 40 })].join('\n') + '\n');
     write('.claude/projects/p/s1/subagents/agent-a1.jsonl', claudeRow({ id: 'm3', model: 'claude-sonnet-5-5', out: 5, sidechain: true }) + '\n');
     write('.codex/sessions/2026/11/15/rollout-x.jsonl', [
       JSON.stringify({ timestamp: iso(T), type: 'turn_context', payload: { model: 'gpt-6-astra' } }),
@@ -128,8 +128,8 @@ test('본체: 켜야 세고, 파일을 가로질러 날짜 · 도구 · 모델�
     assert.ok(events.some(e => e.progress && e.progress.total === 4));
     // 저장 파일에는 숫자와 자리만 — 대화 글은 없다.
     const saved = fs.readFileSync(path.join(root, 'token-usage.json'), 'utf8');
-    assert.equal(saved.includes('big'), false);
-    assert.equal(saved.includes('hi'), false);
+    assert.equal(saved.includes('private-user-example-payload'), false);
+    assert.equal(saved.includes('private-assistant-example-payload'), false);
     // 이어 쓰기: 앞 회차 끝 응답(m2)의 뒤 줄과 새 응답(m4)만 더한다. 쓰는 중인 마지막 줄은 다음에.
     fs.appendFileSync(main, claudeRow({ id: 'm2', model: 'claude-fable-5-2', out: 45 }) + '\n' + claudeRow({ id: 'm4', out: 1 }) + '\n' + claudeRow({ id: 'm5', out: 1000 }));
     now += 10 * 60e3;
@@ -467,7 +467,13 @@ test('복원된 Claude 사본은 40일 후 재시작해도 한 번만 세고 새
       await usage.scan({ force: true });
       fs.unlinkSync(path.join(dir, 'a.jsonl'));
       await usage.scan({ force: true });
+      // 0.5.16에서 파일 정보와 지문이 살아 있는 채 0.5.17로 올린다.
+      usage.dispose();
+      const old = read(); delete old.claudeIdIndexVersion; delete old.goneClaudeIds; delete old.legacyClaudeCells; delete old.goneUnconfirmed;
+      fs.writeFileSync(path.join(root, 'token-usage.json'), JSON.stringify(old));
+      usage = open();
       now += 41 * 864e5; await usage.scan({ force: true });
+      assert.equal(read().claudeIdIndexVersion, 1);
       assert.equal(output(), 5);
       assert.equal(Object.hasOwn(read().files, path.join(dir, 'a.jsonl')), false);
       if (first === 'a.jsonl') {
@@ -486,7 +492,7 @@ test('복원된 Claude 사본은 40일 후 재시작해도 한 번만 세고 새
 });
 
 test('구판 또는 손상된 보존 지문에서 같은 날짜·모델의 복원분은 보류하고 다른 날의 응답은 센다', async () => {
-  for (const archive of ['absent', 'empty', 'both-empty', 'broken', 'earlier-damaged']) {
+  for (const archive of ['absent', 'empty', 'both-empty', 'broken', 'earlier-damaged', 'later-valid', 'marked-earlier-valid']) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tokens-legacy-'));
     const root = path.join(home, 'state'), dir = path.join(home, '.claude', 'projects', 'demo');
     const savedPath = path.join(root, 'token-usage.json'), open = () => createTokenUsage({ home, root, env: {}, now: () => T + 41 * 864e5 });
@@ -497,7 +503,14 @@ test('구판 또는 손상된 보존 지문에서 같은 날짜·모델의 복�
       usage = open(); await usage.setEnabled(true); await usage.scan({ force: true }); usage.dispose();
       const legacy = JSON.parse(fs.readFileSync(savedPath, 'utf8'));
       delete legacy.goneClaudeIds; delete legacy.legacyClaudeCells; delete legacy.goneUnconfirmed;
+      delete legacy.claudeIdIndexVersion;
       legacy.goneAgg[cell] = [3, 5, 1000, 50, 40, 1];
+      if (archive === 'marked-earlier-valid') {
+        legacy.claudeIdIndexVersion = 1;
+        legacy.legacyClaudeCells = {};
+        legacy.goneClaudeIds = { [dayKey(T - 864e5)]: [Buffer.from(new Float64Array([42]).buffer).toString('base64')] };
+      }
+      if (archive === 'later-valid') legacy.goneClaudeIds = { [dayKey(T + 864e5)]: [Buffer.from(new Float64Array([42]).buffer).toString('base64')] };
       if (archive === 'empty' || archive === 'both-empty') legacy.goneClaudeIds = {};
       if (archive === 'both-empty') legacy.legacyClaudeCells = {};
       if (archive === 'earlier-damaged') legacy.goneClaudeIds = { [dayKey(T - 864e5)]: null };
@@ -508,7 +521,7 @@ test('구판 또는 손상된 보존 지문에서 같은 날짜·모델의 복�
       usage = open();
       for (let turn = 0; turn < 2; turn++) {
         const state = await usage.scan({ force: true }), got = JSON.parse(fs.readFileSync(savedPath, 'utf8'));
-        assert.equal(state.error, 'UNCONFIRMED_LEGACY_USAGE');
+        assert.equal(state.error, 'UNCONFIRMED_LEGACY_USAGE', archive);
         assert.equal(got.goneAgg[cell][1], 5); assert.equal(got.files[f].agg[cell], undefined);
         assert.equal(got.files[f].unconfirmed[cell][1], 5);
         assert.equal(state.cells[0][4], 7);
@@ -561,7 +574,7 @@ test('출처 표시가 없던 구판의 보류 응답 3이 4가 되면 보관한
     usage = open(); await usage.setEnabled(true); await usage.scan({ force: true }); usage.dispose();
     const old = read(); delete old.goneClaudeIds; delete old.legacyClaudeCells;
     old.goneAgg[key] = [3, 5, 1000, 50, 40, 1]; fs.writeFileSync(save, JSON.stringify(old));
-    fs.writeFileSync(name, row(3));
+    fs.writeFileSync(name, row(3) + userRow('padding'.repeat(1000)) + '\n');
     usage = open(); await usage.scan({ force: true }); usage.dispose();
     const previous = read(); assert.equal(previous.files[name].unconfirmed[key][1], 3);
     delete previous.files[name].st.recent[0].legacyOverlap;
@@ -572,5 +585,10 @@ test('출처 표시가 없던 구판의 보류 응답 3이 4가 되면 보관한
       assert.equal(state.cells[0][4], 5); assert.equal(read().files[name].unconfirmed[key][1], 4);
       usage.dispose();
     }
+    // 같은 응답을 다시 기록하면서 파일이 줄어도 보류 집합의 새 응답만 더한다.
+    fs.writeFileSync(name, row(4) + claudeRow({ id: 'second-after-rewrite', out: 2 }) + '\n');
+    usage = open(); const rewritten = await usage.scan({ force: true });
+    assert.equal(read().goneAgg[key][1], 5); assert.equal(read().files[name].unconfirmed[key][1], 6);
+    assert.deepEqual(rewritten.legacyRanges, [[dayKey(T), 'claude-opus-5-5', 6, 11]]);
   } finally { usage?.dispose(); fs.rmSync(home, { recursive: true, force: true }); }
 });

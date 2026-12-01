@@ -27,7 +27,7 @@ const CHUNK = 4 << 20; // 한 번에 읽는 덩이(4MB).
 const PARALLEL = 6; // 함께 읽는 파일 수.
 const RECENT_IDS = 12; // 이어 읽을 때 앞 회차 끝의 응답이 다시 세지지 않게 남기는 마지막 id 수.
 const RECENT_FRESH = 3 * DAY; // 마지막 응답 몇 개는 사흘 안에 바뀐 파일만 남긴다(저장 파일이 커지지 않게).
-const GONE_KEEP = 40 * DAY; // 원래 파일이 지워진 뒤 그 파일의 응답 id와 읽은 자리를 들고 있는 기간. 그 뒤로는 숫자만 「지워진 기록」에 합친다.
+const GONE_KEEP = 40 * DAY; // 파일을 처음 못 본 날부터 개별 파일 항목을 두는 기간. 이후 Claude 응답 지문은 보관용 색인으로 옮긴다.
 const AUTO_EVERY = 3 * 3600e3; // 화면을 열지 않아도 켜져 있으면 이만큼마다 뒤에서 센다(Claude Code가 오래된 기록을 지우기 전에).
 // 실시간 지켜보기(11-16 유호님 「실시간으로 나오게 하고싶은데」): 화면이 열려 있는 동안 기록 폴더를 운영체제에 지켜봐 달라고 맡기고, 알림이 온 파일만 읽은 자리부터 읽는다.
 // 11-16 이 PC: Claude Code · Codex 기록이 바뀐 지 1초 안에 알림이 왔고(70초에 187번, 파일 15개), 그때 stat 크기는 이미 늘어 있었다.
@@ -345,8 +345,10 @@ const fileAggs = f => (f.service === 'gpt' ? [f.agg, f.alt] : [f.agg]).filter(Bo
 
 /* ---------- 본체 ---------- */
 // root: 이 PC 앱 데이터 폴더(AiSubscriptions). claudeDirs: 계정판이 연결한 Claude 계정 설정 폴더들(함수 — 그때그때 읽는다).
-// 저장 파일(token-usage.json): files[열쇠] = { service, path, mode, size, mtime, offset, agg, alt?, rec?, st?, ids?(Claude 응답 id 수 묶음), gone?(못 본 날) },
-//  goneAgg = 원래 파일이 지워진 지 40일이 지난 파일들의 숫자 합. 대화 글은 들어가지 않는다.
+// 저장 파일(token-usage.json): files[열쇠] = { service, path, mode, size, mtime, offset, agg, alt?, rec?, st?, ids?(Claude 응답 지문), unconfirmed?(구판과 겹칠 수 있는 날짜·모델별 수치), gone?(처음 못 본 날) },
+//  goneAgg는 못 본 지 40일이 지난 파일들의 집계다. goneUnconfirmed에는 그 파일의 미확정 수치를 따로 모은다.
+//  goneClaudeIds는 보관한 Claude 응답 지문을 파일의 마지막 집계 날짜별로 묶는다. claudeIdIndexVersion은 지문 색인의 형식 표식이다.
+//  legacyClaudeCells는 지문을 대조할 수 없는 구판의 날짜·모델별 기준 수치다. 대화 본문은 저장하지 않는다.
 // liveTiming: 실시간 지켜보기의 시간(시험이 줄여 쓴다) — { lease, settle, maxWait, save }.
 function createTokenUsage({ root, home, env = process.env, now = () => Date.now(), claudeDirs = () => [], onChange = () => {}, epoch = Date.now(), liveTiming = {} } = {}) {
   if (!root) throw new TypeError('root is required');
@@ -358,7 +360,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
   // flushing: 목록의 파일을 읽는 중의 약속, liveAt: 실시간으로 마지막으로 더한 때.
   let tracker = null, liveUntil = 0, flushing = null, liveAt = null, saveTimer = null, enabling = Promise.resolve();
   const dirsNow = () => { try { return claudeDirs() || []; } catch { return []; } };
-  const empty = () => ({ enabled: false, scannedAt: null, enabledAt: null, files: {}, goneAgg: {}, goneClaudeIds: {}, legacyClaudeCells: {}, goneUnconfirmed: {}, tools: {}, failed: 0 });
+  const empty = () => ({ enabled: false, scannedAt: null, enabledAt: null, files: {}, goneAgg: {}, claudeIdIndexVersion: 1, goneClaudeIds: {}, legacyClaudeCells: {}, goneUnconfirmed: {}, tools: {}, failed: 0 });
 
   function load() {
     if (data) return data;
@@ -390,7 +392,8 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
           const day = cell.slice(0, 10);
           const old = legacyClaudeCells[cell];
           // 유효한 묶음은 그 마지막 날까지만 증거가 된다. 지문이 하나도 없으면 어떤 보관분도 대조할 수 없다.
-          if (!Array.isArray(old) && (old || day <= unknownThrough || day > lastIndexedDay)) {
+          // 표식이 없는 저장물은 뒤 날짜의 지문만으로 앞 날짜의 보관분을 확정할 수 없다.
+          if (!Array.isArray(old) && (o.claudeIdIndexVersion !== 1 || old || day <= unknownThrough || day > lastIndexedDay)) {
             legacyClaudeCells[cell] = totals.slice();
           }
         }
@@ -430,6 +433,8 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     return owners;
   }
 
+  // 못 본 지 40일이 지난 파일은 집계와 Claude 지문을 옮긴 뒤 개별 항목을 지운다.
+  // 400일 기준일보다 오래된 집계는 날짜별로, 지문 묶음은 그 파일의 마지막 집계 날짜를 기준으로 지운다.
   function prune(d, at) {
     const oldest = dayKey(at - KEEP_DAYS * DAY), goneBefore = dayKey(at - GONE_KEEP);
     let n = 0;
@@ -565,7 +570,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     };
     await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, worker));
     if (stopping) { progress = null; return publicState(); }
-    // 이번에 못 본 파일: 못 본 날을 적고 이어 읽기용 마지막 응답은 버린다(다시 나타나면 그 자리에서 잇고, 40일 뒤에는 숫자만 남긴다).
+    // 이번에 못 본 파일은 첫 누락일을 적고 이어 읽기용 마지막 응답을 비운다. 40일 동안 읽은 자리를 보존한다.
     const today = dayKey(now());
     for (const [key, f] of Object.entries(d.files)) if (!byKey.has(key) && !f.gone) { f.gone = today; if (f.st?.recent) delete f.st.recent; changed++; }
     if (JSON.stringify(tools2) !== toolsBefore || failed !== d.failed) changed++;
@@ -757,6 +762,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     ranges.sort((a, b) => b[0].localeCompare(a[0]) || a[1].localeCompare(b[1]));
     return { rows, ranges };
   }
+  // 도구마다 가장 이른 기록 날(화면이 「GPT 기록은 n일부터」를 도구마다 말한다).
   function sinceBy() {
     const d = load(), first = {};
     const take = agg => { for (const key of Object.keys(agg)) { const day = key.slice(0, 10), service = key.slice(11, key.indexOf('|', 11)); if (!first[service] || day < first[service]) first[service] = day; } };

@@ -110,6 +110,10 @@ function notes(state) {
 }
 
 // view: { range, open:Set, all, offArmed }, busy: 진행 중인 행동 이름.
+export function hasTokenError(e) {
+  return Array.isArray(e) ? e.some(hasTokenError) : Boolean((e?.code ?? e) && (e?.code ?? e) !== 'UNCONFIRMED_LEGACY_USAGE');
+}
+
 export function tokensSection({ state, view = {}, now = Date.now(), number = '04', busy = '' }) {
   const head = (desc, body) => `<section class="ms-section mt-section" data-section="${number}" id="ms-tokens"><div class="ms-section-heading"><h2>모델별 토큰</h2><p>${desc}</p></div>${body}</section>`;
   if (!state?.ok) return '';
@@ -122,7 +126,7 @@ export function tokensSection({ state, view = {}, now = Date.now(), number = '04
     const pct = p?.total ? Math.round((p.done / p.total) * 100) : 0;
     const body = state.scanning
       ? `<div class="mt-first"><p>처음이라 기록 파일을 모두 세고 있어요.${counting}</p><span class="mt-progress" role="progressbar" aria-label="기록 세기" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></span><p class="mt-soft">기록이 많으면 몇 분 걸려요. 다른 화면을 봐도 계속 세고 있어요.</p></div>`
-      : `<div class="mt-first"><p>${state.error ? '세다가 멈췄어요. 다시 세어 주세요.' : '아직 세지 않았어요.'}</p><div class="ms-inline"><button type="button" class="ms-button" data-subs="tokens-scan" ${busy ? 'disabled' : ''}>다시 세기</button></div></div>`;
+      : `<div class="mt-first"><p>${hasTokenError(state.error) ? '세다가 멈췄어요. 다시 세어 주세요.' : '아직 세지 않았어요.'}</p><div class="ms-inline"><button type="button" class="ms-button" data-subs="tokens-scan" ${busy ? 'disabled' : ''}>다시 세기</button></div></div>`;
     return head('이 PC의 AI 도구 기록으로 센 출력 토큰이에요.', body + foot(state, view, now, busy));
   }
   const s = tokenSummary(state, view.range, now);
@@ -148,20 +152,26 @@ function foot(state, view, now, busy) {
   // 실시간(11-16): 본체가 기록 폴더를 지켜보는 동안. 처음 세는 중에는 위 칸이 진행을 보이니 붙이지 않는다.
   const liveTag = state.live && state.scannedAt ? '<span class="mt-live"><i aria-hidden="true"></i>실시간</span>' : '';
   const since = state.since ? `기록 ${md(state.since, now)}부터` : '';
-  const ranges = Array.isArray(state.legacyRanges) ? state.legacyRanges : [];
-  const legacyNote = ranges.length
-    ? '<details class="mt-soft"><summary>복원한 Claude 기록의 출력 범위 보기</summary><p>예전 기록에서 응답 번호가 사라져 같은 응답인지 확인할 수 없어요. 합계에는 확인 가능한 최솟값을 반영했어요.</p><ul>' +
-      ranges.map(([day, model, min, max]) => `<li>${esc(md(day, now))} · ${esc(modelLabel(model))} · 출력 ${Number(min).toLocaleString('ko-KR')}~${Number(max).toLocaleString('ko-KR')}토큰</li>`).join('') + '</ul></details>'
-    : '';
-  const warn = state.error && state.error !== 'UNCONFIRMED_LEGACY_USAGE' && state.scannedAt ? '<span class="ms-warn-text">지난번에 끝까지 세지 못했어요</span>' : '';
+  const warn = hasTokenError(state.error) && state.scannedAt ? '<span class="ms-warn-text">지난번에 끝까지 세지 못했어요</span>' : '';
   const failed = state.failed > 0 && !state.scanning ? `읽지 못한 파일 ${Number(state.failed).toLocaleString('ko-KR')}개` : '';
-  const off = view.offArmed
+  const off = view?.offArmed
     ? `<div class="mt-off-confirm"><span>끄면 모은 숫자를 지워요. 다시 켜면 처음부터 다시 세어요.</span><button type="button" class="ms-button ms-button-small ms-button-danger" data-subs="tokens-off" data-id="off-confirm" ${busy ? 'disabled' : ''}>끄고 지우기</button><button type="button" class="ms-button ms-button-small" data-subs="tokens-off-cancel">그대로 두기</button></div>`
     : '';
-  // 줄의 조각을 모아 가운뎃점으로 잇는다 — 앞 조각이 비어도 「· 끄기」처럼 점이 홀로 남지 않게(검수 지적).
+  const ranges = Array.isArray(state.legacyRanges) ? state.legacyRanges.filter(r => Array.isArray(r) && r.length >= 4) : [];
+  const legacyList = () => `<ul class="mt-legacy-list">${ranges.map(([day, model, min, max]) => {
+    const loNum = Math.max(0, Number(min) || 0);
+    const hiNum = Math.max(loNum, Number(max) || 0);
+    const range = `${loNum.toLocaleString('ko-KR')}~${hiNum.toLocaleString('ko-KR')}토큰`;
+    const row = [day ? esc(md(String(day), now)) : '', esc(modelLabel(model)), esc(`출력 ${range}`)].filter(Boolean).join(' · ');
+    return `<li>${row}</li>`;
+  }).join('')}</ul>`;
+  const legacy = ranges.length
+    ? `<div class="mt-legacy"><p class="mt-legacy-note">응답 번호가 남지 않아 중복을 확인할 수 없는 기록은 날짜별 가능한 범위를 보여 줘요. 위쪽 합계에는 선택한 기간의 기록만 계산하고 기간 밖 기록은 더하지 않아요.</p>${ranges.length > 1 ? `<details class="mt-legacy-more"><summary>기록 ${ranges.length.toLocaleString('ko-KR')}건 모두 보기</summary>${legacyList()}</details>` : legacyList()}</div>`
+    : '';
   // 처음 세다 멈춘 판은 위 칸에 「다시 세기」가 있으니 여기서는 되풀이하지 않는다.
   const scanBtn = state.scanning || !state.scannedAt ? '' : `<button type="button" class="ms-link" data-subs="tokens-scan" ${busy ? 'disabled' : ''}>다시 세기</button>`;
-  const offBtn = `<button type="button" class="ms-link" data-subs="tokens-off" data-id="off-link" ${busy || view.offArmed ? 'disabled' : ''}>끄기</button>`;
+  const offBtn = `<button type="button" class="ms-link" data-subs="tokens-off" data-id="off-link" ${busy || view?.offArmed ? 'disabled' : ''}>끄기</button>`;
+  // 줄의 조각을 모아 가운뎃점으로 잇는다 — 앞 조각이 비어도 「· 끄기」처럼 점이 홀로 남지 않게(검수 지적).
   const parts = [esc(since), liveTag, esc(status), warn, esc(failed), scanBtn, offBtn].filter(Boolean);
-  return `<div class="mt-foot"><p class="mt-foot-line">${parts.join(' · ')}</p>${legacyNote}${off}${notes(state)}</div>`;
+  return `<div class="mt-foot"><p class="mt-foot-line">${parts.join(' · ')}</p>${off}${legacy}${notes(state)}</div>`;
 }

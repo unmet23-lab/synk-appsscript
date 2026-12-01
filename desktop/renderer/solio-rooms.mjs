@@ -14,7 +14,7 @@
 // 줄의 watch가 참이면 화면이 그 줄을 열고 접을 때 알린다(모델별 토큰의 실시간, 계정 지우기 확인 묶음).
 import { ORDER, num, nameOf, planName, planKey, accountState, passesOf, passPlan, apiCreditPlan, apiCreditOf, apiCreditEndsAtBill, apiCredits, API_CREDIT_SERVICES, flowCreditOf, flowCredits, officialPrice, costOf, billList, nextMonthlyBill, monthSummary, summaryOn, shownAnnual, serviceGroups, isUsedUp, nextBill, pickUsageTips, restWeeks, DAY_MS } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa, joinNames, whenWords, korDate, benefitInfo } from './solio-today.mjs';
-import { TOKEN_RANGES, modelLabel, tokenSummary, tokenText } from './subscriptions-tokens.mjs';
+import { TOKEN_RANGES, hasTokenError, modelLabel, tokenSummary, tokenText } from './subscriptions-tokens.mjs';
 import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, sessionRows, signInMethods } from './account-page.mjs';
 import { pcSettingsRow } from './pc-fit-model.mjs';
 
@@ -867,9 +867,10 @@ export function tokRow(tokens, st = {}, now = Date.now()) {
         ['note', '기록이 많으면 몇 분 걸립니다. 다른 화면을 봐도 계속 셉니다.'],
         ['acts', [offBtn]], live] };
     }
-    const mid = tokens.error ? '세다가 멈췄습니다' : '아직 세지 않았습니다';
+    const stopped = hasTokenError(tokens.error);
+    const mid = stopped ? '세다가 멈췄습니다' : '아직 세지 않았습니다';
     return { ...base, mid, val: '', when: '', unread: true, label: rowLabel(['모델별 토큰', TOK_SUB, mid]), more: [
-      ['say', tokens.error ? '기록 파일을 세다가 멈췄습니다.' : '아직 기록 파일을 세지 않았습니다.'],
+      ['say', stopped ? '기록 파일을 세다가 멈췄습니다.' : '아직 기록 파일을 세지 않았습니다.'],
       ['acts', [['다시 세기', 'tok-scan', '', off('tok-scan')], offBtn]], live] };
   }
   const range = TOKEN_RANGES.some(([k]) => k === st.tokRange) ? st.tokRange : 'week';
@@ -890,19 +891,22 @@ export function tokRow(tokens, st = {}, now = Date.now()) {
   if (tools.agy) about.push('Antigravity CLI는 토큰 수를 남기지 않아 세지 못합니다.');
   more.push(['note', about.join(' ')]);
   const last = Math.max(Number(tokens.scannedAt) || 0, Number(tokens.liveAt) || 0), facts = [];
+  const legacyRanges = Array.isArray(tokens.legacyRanges) ? tokens.legacyRanges.filter(r => Array.isArray(r) && r.length >= 4) : [];
   if (tokens.scanning) facts.push('지금 다시 세고 있습니다' + (progress ? '(기록 파일 ' + progress + ')' : '') + '.');
   else if (last) facts.push((dayStart(last) === dayStart(now) ? '' : md(last) + ' ') + hm(last) + '에 마지막으로 셌습니다.');
   if (tokens.live) facts.push('구독 방을 열어 두면 답이 끝날 때마다 숫자를 더합니다.');
   if (tokens.failed > 0 && !tokens.scanning) facts.push('읽지 못한 파일이 ' + fmt(tokens.failed) + '개 있습니다.');
-  if (Array.isArray(tokens.legacyRanges) && tokens.legacyRanges.length) {
-    more.push(['say', '복원한 Claude 기록의 출력 범위']);
-    more.push(['note', '예전 기록에서 응답 번호가 사라져 같은 응답인지 확인할 수 없습니다. 합계에는 확인 가능한 최솟값을 반영했습니다.']);
-    for (const [day, model, min, max] of tokens.legacyRanges) {
-      more.push(['note', tokDay(day, now) + ' · ' + modelLabel(model) + ' · 출력 ' + fmt(min) + '~' + fmt(max) + '토큰']);
-    }
-  }
-  if (tokens.error && tokens.error !== 'UNCONFIRMED_LEGACY_USAGE') facts.push('지난번에는 끝까지 세지 못했습니다.');
+  if (hasTokenError(tokens.error)) facts.push('지난번에는 끝까지 세지 못했습니다.');
   if (facts.length) more.push(['note', facts.join(' ')]);
+  if (legacyRanges.length) {
+    more.push(['note', '응답 번호가 남지 않아 중복을 확인할 수 없는 기록은 날짜별 가능한 범위를 보여 줍니다. 위쪽 합계에는 선택한 기간의 기록만 계산하고 기간 밖 기록은 더하지 않습니다.']);
+    for (const [day, model, min, max] of st.tokAll ? legacyRanges : legacyRanges.slice(0, TOK_SHOWN)) {
+      const lo = Math.max(0, Number(min) || 0), hi = Math.max(lo, Number(max) || 0);
+      const line = [day ? tokDay(String(day), now) : '', modelLabel(model), '출력 ' + fmt(lo) + '~' + fmt(hi) + '토큰'].filter(Boolean).join(' · ');
+      more.push(['note', line]);
+    }
+    if (legacyRanges.length > TOK_SHOWN) more.push(['acts', [[st.tokAll ? '여섯 줄만 보기' : '기록 ' + fmt(legacyRanges.length) + '건 모두 보기', 'tok-all', '']]]);
+  }
   more.push(['acts', [['토큰 다시 세기', 'tok-scan', '', flags(tokens.scanning && 'off', off('tok-scan'))], offBtn]], live);
   return { ...base, mid, val, when, unread: !top, label: rowLabel(['모델별 토큰', TOK_SUB, mid, val && val + ' 토큰', when]), more };
 }
