@@ -188,7 +188,9 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 12-01 고침(Claude): 잠금만 지우면 Git 2.56의 기본 자동 전략이 낮에 팩 20GB를 통째로 다시 쓴다. 그때 2주 넘은 닿지 않는 객체도 지울 수 있다. 그래서 공용 `.git/config`에서 지우거나 통째로 다시 쓰는 자동 작업을 먼저 껐다. 끈 것은 gc, geometric-repack, reflog-expire, worktree-prune, rerere-gc다. 켠 것은 loose-objects, commit-graph, incremental-repack이고 loose-objects 문턱은 6700이다. 그 뒤 01:53에 잠금을 지우고 `git -c maintenance.loose-objects.batchSize=0 maintenance run --task=loose-objects`를 두 번, `--task=commit-graph`를 한 번 돌렸다.
 - 12-01 결과(Claude): 느슨한 객체가 151,778개(8.07GiB)에서 355개(17.5MiB)로 줄었다. 새 팩은 3.65GiB라 디스크가 4.4GiB쯤 비었다. 묶기는 36분, 두 번째는 3분이 걸렸다. 묶기 전에 적어 둔 느슨한 객체 151,818개는 묶은 뒤 하나도 빠지지 않았다. commit-graph도 이제 master 끝까지 덮는다.
 - 12-01 측정(Claude): 이력 전체 조회는 묶기 전 19.8초, 뒤 19.6초였다. 마지막 판 조회는 2.2초와 10.1초였고, 뒤 측정 때 CPU가 100%였다. 묶어도 조회 시간은 거의 그대로였다. 11-30 오후의 404초는 동시에 돈 조회와 디스크 대기열 탓이 컸다고 본다.
-- 다시 확인: `git count-objects -v`의 count가 수천 개를 넘어 며칠 동안 줄지 않으면 `.git/objects/maintenance.lock`이 남았는지 본다. 도는 `git maintenance`나 `git gc`가 없을 때만 지운다. 설정은 `git config --get-regexp "^maintenance\."`로 본다.
+- 12-01 지킴이(Claude): 같은 잠금이 다시 남으면 공간 지킴이가 치운다. 점검마다 잠금을 보고, 12시간 넘었고 도는 git 정리가 없을 때만 지운다. 치운 일은 아침 한 통에 한 줄로 온다. 조건은 [공간 지킴이가 하는 일](../_ops/관문_자동화.md#공간-지킴이가-하는-일)에 있다. 스크래치 저장소에서 진짜 git으로 세 경우를 시험했다. 13시간 된 잠금은 지웠다. 1시간 된 잠금은 두었다. 다른 저장소에서 `git maintenance run`이 40초 도는 동안에는 두었고, 끝난 뒤 지웠다. 시험은 원본창고 `공간지킴이_git잠금시험.py`다.
+- 12-01 덧붙임(Claude, 빈 명령줄): 같은 시험을 두 번째 돌리자 잠금을 지우지 못했다. `Win32_Process`에서 명령줄이 빈 git.exe가 점검 순간마다 두세 개 보였기 때문이다. 여러 세션이 git을 자주 띄워, 막 뜨거나 끝나는 git은 명령줄이 잠깐 비어 보인다. 빈 명령줄을 모두 「모름」으로 치면 잠금을 거의 못 치운다. 그래서 빈 것이 있으면 2초 뒤 다시 묻고(모두 네 번), 내내 빈 채로 남은 같은 pid만 「모름」으로 친다. 한 번이라도 읽힌 명령줄은 그 pid의 명령으로 기억한다. 실기 시험은 진짜 조회에서 시험이 띄운 pid만 지킴이에 넘긴다. 그래서 다른 세션의 git이 시험 결과를 바꾸지 못한다. 다시 확인은 실기 시험의 3번이 「시험 git이 A 잠금을 쥠 · 지킴이가 그 git을 정리로 셈 · GIT_CLEANUP_RUNNING」을 함께 내는지다.
+- 다시 확인: `git count-objects -v`의 count가 수천 개를 넘어 며칠 동안 줄지 않으면 `python -X utf8 공간지킴이.py 상태`의 「git 유지 잠금」 줄을 본다. 잠금이 12시간 넘게 남아 있으면 원본창고 `상태/공간지킴이/latest.json`의 `gitMaintenanceLock`에 둔 까닭이 있다. 설정은 `git config --get-regexp "^maintenance\."`로 본다.
 
 ## 줄끝(CRLF·LF)
 
