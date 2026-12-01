@@ -389,11 +389,21 @@ test('첫 읽기가 실패하면 잠시 뒤 다시 읽고, 읽기 실패 쪽에�
   h.nowMs += 61000;
   h.ctl.sync(); await tick();
   assert.ok(h.ctl.cardHtml().includes('id="cr-entry"'), '잠시 뒤 다시 읽어 입구가 생긴다');
-  const p = careHarness({ central: fakeCentral({ state: care() }) });
+  // 반을 바꾸다 읽기에 실패하면 다시 읽기 단추가 보이고, 곧바로 두드리지 않으며, 단추를 누르면 그 반을 다시 읽는다(검수 FA3).
+  const two = [{ id: 'c1', name: '1반', role: 'learner' }, { id: 'c2', name: '2반', role: 'learner' }];
+  const p = careHarness({ central: fakeCentral({ classes: two, state: care() }) });
   p.ctl.sync(); await tick(); p.ctl.actions.careOpen(); await tick();
-  p.central.fail['GET classes'] = { code: 'BUSY', status: 503, once: true };
-  p.ctl.change({ dataset: { action: 'careClass' }, value: 'c1', id: 'cr-class' });
+  p.central.fail['GET care'] = { code: 'BUSY', status: 503, once: true };
+  p.ctl.change({ dataset: { action: 'careClass' }, value: 'c2', id: 'cr-class' }); await tick();
   assert.ok(p.ctl.open());
+  assert.ok(p.ctl.page().includes('id="cr-reload"'), '읽기 실패 쪽에 다시 읽기 단추가 있다');
+  const m = p.central.calls.length;
+  for (let i = 0; i < 5; i++) { p.ctl.sync(); await tick(); }
+  assert.equal(p.central.calls.length, m, '그릴 때마다 다시 부르지 않는다');
+  p.ctl.actions.careReload(); await tick();
+  assert.ok(!p.ctl.page().includes('id="cr-reload"'));
+  assert.ok(p.ctl.page().includes('<option value="c2" selected>') && strip(p.ctl.page()).includes('이번 주는 어때요?'), '고른 반을 다시 읽었다');
+  assert.equal(p.central.calls.filter((c) => c.route === 'care' && c.classId === 'c2').length, 2);
 });
 
 test('보내는 중에 다른 읽기가 끼어들어도 「보내는 중」에 갇히지 않는다(F4)', async () => {
@@ -440,4 +450,70 @@ test('반이 둘일 때 쓰기에서 한 반의 공유가 꺼지면 그 반만 �
   one.pick('study', 'good'); one.pick('money', 'good');
   one.ctl.actions.careSend(); await tick();
   assert.equal(one.ctl.open(), false, '반이 하나면 숨긴다');
+});
+
+/* ── 다시 검수(path-care-screen-20261201-r2)의 후속 ── */
+
+const twoClasses = [{ id: 'c1', name: '1반', role: 'learner' }, { id: 'c2', name: '2반', role: 'learner' }];
+/** c1 · c2 가운데 closed에 든 반은 CARE_NOT_SHARED로 답하는 가짜 중앙. */
+function closingCentral(state) {
+  const central = fakeCentral({ classes: twoClasses, state }), real = central.classroom;
+  central.closed = new Set();
+  central.classroom = async (method, route, opts = {}) => {
+    if (route === 'care' && central.closed.has(opts.classId)) { central.calls.push({ method, route, classId: opts.classId }); throw Object.assign(new Error('x'), { code: 'CARE_NOT_SHARED', status: 403 }); }
+    return real(method, route, opts);
+  };
+  return central;
+}
+const sent = { week: '2026-11-30', study: 'hard', money: 'good', mind: null, revision: 1 };
+
+test('입구가 든 반이 닫히면 옛 안부를 버리고 열린 다른 반으로 입구를 잇는다(FA1)', async () => {
+  const h = careHarness({ central: closingCentral(care({ answer: sent })) });
+  h.ctl.sync(); await tick(); h.ctl.actions.careOpen(); await tick();
+  h.ctl.actions.careEdit(); h.pick('study', 'mid');
+  h.central.closed.add('c1');
+  h.central.state.answer = null;
+  h.ctl.actions.careSend(); await tick();
+  assert.ok(strip(h.ctl.page()).includes('이 반은 아직 안부가 열리지 않았어요'));
+  h.page = 'today';
+  const card = strip(h.ctl.cardHtml());
+  assert.ok(card.includes('이번 주 안부를 보내 주세요') && !card.includes('보냈어요'), '닫힌 반의 옛 안부를 입구에 남기지 않는다');
+  h.ctl.actions.careOpen(); await tick();
+  assert.equal(h.page, 'care');
+  assert.ok(h.ctl.page().includes('<option value="c2" selected>'), '열린 반으로 들어간다');
+
+  const none = careHarness({ central: closingCentral(care({ answer: sent })) });
+  none.ctl.sync(); await tick(); none.ctl.actions.careOpen(); await tick();
+  none.ctl.actions.careEdit(); none.pick('study', 'mid');
+  none.central.closed.add('c1'); none.central.closed.add('c2');
+  none.ctl.actions.careSend(); await tick();
+  none.page = 'today';
+  assert.equal(none.ctl.cardHtml(), '', '열린 반이 없으면 입구를 두지 않는다');
+  assert.ok(none.ctl.page().includes('id="cr-class"'), '쪽에는 반 고르기가 남는다');
+});
+
+test('안 열린 반을 본 채 주가 바뀌면 입구가 든 반을 다시 읽는다(FA2)', async () => {
+  const h = careHarness({ central: closingCentral(care({ answer: sent })) });
+  h.central.closed.add('c2');
+  h.ctl.sync(); await tick(); h.ctl.actions.careOpen(); await tick();
+  h.ctl.change({ dataset: { action: 'careClass' }, value: 'c2', id: 'cr-class' }); await tick();
+  h.page = 'today';
+  assert.ok(strip(h.ctl.cardHtml()).includes('이번 주 안부를 보냈어요'));
+  h.nowMs = new Date('2026-12-08T09:00:00+09:00').getTime();
+  h.central.state.week = '2026-12-07'; h.central.state.answer = null;
+  h.central.fail['GET care'] = { code: 'BUSY', status: 503, once: true };
+  assert.equal(h.ctl.weekChanged(), true);
+  h.ctl.sync(); await tick();
+  assert.ok(strip(h.ctl.cardHtml()).includes('이번 주 안부를 보냈어요'), '실패하면 앞서 읽은 입구를 둔다');
+  const n = h.central.calls.length;
+  h.ctl.sync(); h.ctl.sync(); await tick();
+  assert.equal(h.central.calls.length, n, '곧바로 두드리지 않는다');
+  h.nowMs += 61000;
+  h.ctl.sync(); await tick();
+  assert.ok(strip(h.ctl.cardHtml()).includes('이번 주 안부를 보내 주세요'), '새 주의 안부로 바뀐다');
+  assert.equal(h.ctl.weekChanged(), false);
+  h.ctl.sync(); await tick();
+  assert.equal(h.central.calls.length, n + 1, '한 번만 다시 읽는다');
+  h.ctl.actions.careOpen(); await tick();
+  assert.ok(h.ctl.page().includes('<option value="c1" selected>'));
 });

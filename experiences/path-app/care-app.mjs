@@ -40,8 +40,45 @@ export function createCareController(d) {
   const notOpenYet = () => L('이 반은 아직 안부가 열리지 않았어요. 담당 선생님과 반 공유를 켜면 열려요.', 'Check-ins are not open for this class yet. They open when class sharing is turned on with your teacher.');
 
   function hide() { phase = 'hidden'; hidden = true; opened = false; care = null; ui = freshUi(); lastOpen = null; }
-  /** 고른 반만 안 열렸다(반이 둘 이상일 때): 쪽은 열어 두고 알린다. */
-  function closeClass() { care = null; phase = 'closed'; ui = { ...freshUi(), note: notOpenYet() }; lastBody = null; }
+  /**
+   * 고른 반만 안 열렸다(반이 둘 이상일 때): 쪽은 열어 두고 알린다. 닫힌 반이 입구가 들고 있던 반이면 그 옛 안부를 버리고,
+   * 다른 반 가운데 열린 반을 찾아 입구를 잇는다(검수 FA1). 없으면 입구가 사라지고 쪽의 반 고르기만 남는다.
+   */
+  function closeClass() {
+    care = null; phase = 'closed'; ui = { ...freshUi(), note: notOpenYet() }; lastBody = null;
+    if (lastOpen && lastOpen.classId === classId) { lastOpen = null; void findOpen(classId); }
+  }
+  /** 고른 반을 바꾸지 않고 입구가 들 반을 찾는다. 다른 요청이 시작됐으면 그만둔다. */
+  async function findOpen(skip) {
+    const t = { seq, owner: me() };
+    try {
+      for (const c of classes) {
+        if (c.id === skip) continue;
+        const next = await readClass(t, c.id);
+        if (next === 'stale') return;
+        if (next === 'closed') continue;
+        lastOpen = { classId: c.id, care: next }; d.render(false); return;
+      }
+    } catch (err) { if (still(t) && careErrorKind(err) === 'hide') { hide(); d.render(false); } }
+  }
+  /**
+   * 안 열린 반이나 읽기 실패에 머문 채 주가 바뀌었다: 고른 반은 그대로 두고 입구가 든 반만 다시 읽는다(검수 FA2).
+   * 실패하면 정한 시간 뒤 sync가 다시 부르도록 readWeek를 되돌린다.
+   */
+  async function refreshLast() {
+    const t = { seq, owner: me() }, id = lastOpen.classId, before = readWeek;
+    readWeek = thisWeek();
+    try {
+      const next = await readClass(t, id);
+      if (next === 'stale') return;
+      if (next === 'closed') { lastOpen = null; await findOpen(id); d.render(false); return; }
+      lastOpen = { classId: id, care: next }; d.render(false);
+    } catch (err) {
+      if (!still(t)) return;
+      if (careErrorKind(err) === 'hide') { hide(); d.render(false); return; }
+      readWeek = before; retryAt = d.now() + RETRY_MS;
+    }
+  }
   const manyClasses = () => opened && classes.length > 1;
   /** 잘 읽은 안부를 적는다. 보내는 중이던 요청이 버려졌어도 단추가 「보내는 중」에 갇히지 않게 푼다(검수 F4). */
   function accept(next, id) { care = next; classId = id; phase = 'ready'; opened = true; readWeek = thisWeek(); lastOpen = { classId: id, care: next }; retryAt = 0; ui = { ...ui, sending: false }; }
@@ -284,7 +321,7 @@ export function createCareController(d) {
   }
 
   /** 서울의 주가 바뀌어 다시 읽어야 하는가(탭으로 돌아왔을 때만 다시 그리려고 쓴다). */
-  const weekChanged = () => ready() && readWeek !== null && readWeek !== thisWeek();
+  const weekChanged = () => (ready() || (isOpen() && !!lastOpen)) && readWeek !== null && readWeek !== thisWeek();
 
   /**
    * 그릴 때마다 부른다. 계정이 바뀌면 메모리를 비우고, 다룰 수 있게 되면 한 번 읽는다. 주가 바뀌었으면 다시 읽는다.
@@ -297,7 +334,8 @@ export function createCareController(d) {
     if (phase === 'idle') { void load(); return; }
     // 읽기 실패 뒤에는 정한 시간이 지나야 다시 읽는다(그릴 때마다 두드리지 않는다).
     if (phase === 'error' && !care && d.now() >= retryAt) { phase = 'loading'; void load(); return; }
-    if (weekChanged()) { readWeek = thisWeek(); void load(); }
+    if (!weekChanged() || d.now() < retryAt) return;
+    if (ready()) { readWeek = thisWeek(); void load(); } else if (phase !== 'loading') void refreshLast();
   }
 
   return {
