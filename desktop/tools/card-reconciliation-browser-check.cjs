@@ -34,10 +34,14 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
     '2026-02-05,합성서점,환불,6000,KRW,영수증,환불완료,B,2026-02-02,',
   ].join('\n'));
 
+  const originalReceipt = fs.readFileSync(receipt,'utf8');
+  const badHeader=path.join(dir,'synthetic-bad-header.csv');
+  fs.writeFileSync(badHeader,'형식시험\n합성상점');
   const dateStatement=path.join(dir,'synthetic-date-statement.csv'), dateReceipt=path.join(dir,'synthetic-date-receipt.csv');
   fs.writeFileSync(dateStatement,[
     '거래일,가맹점명,종류,금액,통화,출처,상태',
     '2026-03-01,합성서점,청구,10000,KRW,카드명세,청구확정',
+    '2026-03-01,합성 분리,청구,4300,KRW,카드명세,청구확정',
     '2026-03-01 10:00,합성차액,청구,10400,KRW,카드명세,청구확정',
     '2026-03-01 10:00,합성복수,청구,10000,KRW,카드명세,청구확정',
     '2026-03-01 15:00,합성복수,청구,20000,KRW,카드명세,청구확정',
@@ -45,6 +49,7 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
   fs.writeFileSync(dateReceipt,[
     '거래일,가맹점명,종류,금액,통화',
     '2026-03-01,합성서점,청구,10000,KRW',
+    '2026-03-01,합성분리,청구,4300,KRW',
     '2026-03-01 10:00,합성차액,청구,10000,KRW',
     '2026-03-01 10:00,합성복수,청구,10000,KRW',
   ].join('\n'));
@@ -80,7 +85,7 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
     if (!await w.js('(()=>{const e='+lookup+';if(!e||e.disabled)return false;e.scrollIntoView({block:"center"});e.focus();e.click();return true;})()')) throw Error('disabled '+words);
     await wait(160);
   }
-  async function setup(empty, size) {
+  async function setup(empty, size, input = {}) {
     const [width,height] = size;
     current = await open({width,height,cards:true});
     const w=current;
@@ -91,7 +96,7 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
         if (next.role!==role) throw Error('QA picker role');
         return next.path?{canceled:false,filePaths:[next.path]}:{canceled:true,filePaths:[]};
       }});
-    await boot(w,{subs:empty?{...subsRich,rows:[]}:subsRich},{restore:signedIn('none'),fold:true});
+    await boot(w,{subs:empty?{...subsRich,rows:[]}:subsRich,...input},{restore:signedIn('none'),fold:true});
     const entered=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:22000});
     if(!entered.ok)throw Error('Solio login '+JSON.stringify(entered.state));
     await wait(750);
@@ -145,6 +150,31 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
     await captureMessage(w,guidance,'card-help-matching-'+account+'-'+width);
     await click(w,action,'card-help');
   }
+  async function checkSubscriptionStates(size) {
+    const [width] = size;
+    const w = await setup(true,size,{holdSubscriptionRead:true,subs:null});
+    const ipcBefore = queries.length;
+    const room = '[data-room="solio"]';
+    async function captureState(state, expected) {
+      const condition = '(()=>{const room=document.querySelector('+q(room)+');const button=room?.querySelector('+q(cost)+');'
+        +'const say=room?.querySelector("[data-say]")?.textContent?.trim()||"";'
+        +'return {visible:('+visible+')(button),label:button?.textContent,say,page:document.documentElement.scrollWidth,width:innerWidth};})()';
+      const shown = await pauseFor(w,condition,proof=>proof.visible&&(expected ? proof.say.includes(expected) : proof.say === ''),'missing card entry '+state);
+      check('subscription '+state+' still shows local card entry '+width,
+        shown.label.includes('카드')&&shown.page<=shown.width+1&&queries.length===ipcBefore,shown);
+      await capture(w,'card-subscription-'+state+'-'+width);
+    }
+    try {
+      await pauseFor(w,"window.__orbFixture.calls().includes('subs-snapshot')",Boolean,'subscription read did not start');
+      await captureState('loading','');
+      await w.js('window.__orbFixture.releaseSubscriptionRead()');
+      await captureState('read-error','구독 자료를 읽지 못했습니다');
+      const errorAuth = {configured:true,status:'error',signedIn:false,sessionGeneration:11,
+        error:{code:'NETWORK',retryable:true}};
+      await w.js('window.__orbFixture.setAuth('+q(errorAuth)+')');
+      await captureState('account-error','계정 연결을 확인하지 못했습니다');
+    } finally { service.discard();w.win.destroy();current=null; }
+  }
   async function run(empty,size) {
     const [width]=size;
     const w=await setup(empty,size);
@@ -186,8 +216,33 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
       picked=[{role:'statement',path:receipt}];
       await pressed('명세.*(고르|선택|추가)|card-statement','select');
       check('invalid selection is rejected '+width,queries.at(-1).code==='CARD_INVALID_ROWS',queries.at(-1));
-      await captureMessage(w,'유효하지 않은 행','card-error-'+(empty?'empty':'populated')+'-'+width);
+      const detail=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes('형식 도움')&&t.includes('금액'))",Boolean,'invalid rows recovery missing');
+      check('invalid input names file role and format recovery '+width,/명세/.test(detail)&&/영수증/.test(detail)&&/날짜/.test(detail),{detail});
+      await captureMessage(w,detail,'card-error-'+(empty?'empty':'populated')+'-'+width);
       check('previous report retained after error '+width,await w.js("document.body.innerText.includes('차액 500원')"));
+      picked=[{role:'statement',path:badHeader}];
+      await pressed('card-statement','select');
+      const wrongHeader=queries.at(-1);
+      check('an unrecognized header is rejected '+width,wrongHeader.code==='CARD_FORMAT',wrongHeader);
+      await captureMessage(w,'형식 도움에서 확인해 주세요','card-format-error-'+(empty?'empty':'populated')+'-'+width);
+      const guide=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes('같은 파일')&&t.includes('다시'))",Boolean,'same-file instructions missing');
+      check('source changes require selecting the same file '+width,
+        /명세 추가/.test(guide)&&/영수증 추가/.test(guide)&&!await w.js("!!document.querySelector('[data-room-act=card-compare]')"),{guide});
+      await captureMessage(w,guide,'card-reselect-guide-'+(empty?'empty':'populated')+'-'+width);
+      // 택한 적 있는 파일을 같은 경로에 고쳐 저장한다. 다시 고를 때만 워커가 새 금액을 읽어야 한다.
+      const revised=originalReceipt.replace('합성스튜디오,청구,10000,KRW','합성스튜디오,청구,9700,KRW');
+      if(revised===originalReceipt)throw Error('Missing original receipt for replacement');
+      fs.writeFileSync(receipt,revised);
+      try {
+        check('editing receipt on disk preserves the previous report until selection '+width,
+          await w.js("document.body.innerText.includes('차액 500원')"));
+        picked=[{role:'receipt',path:receipt}];
+        await pressed('card-receipt','select');
+        const replacement=queries.at(-1);
+        check('same-path selection replaces one receipt and recalculates immediately '+width,
+          replacement.files.every(n=>n===1)&&replacement.items.some(x=>x[1]===800),replacement);
+        await captureMessage(w,'차액 800원','card-reselected-'+(empty?'empty':'populated')+'-'+width);
+      } finally { fs.writeFileSync(receipt,originalReceipt); }
       await pressed('초기화|비우기|지우기|card-clear','clear');
       check('clear removes both file roles '+width,queries.filter(x=>x.verb==='clear').at(-1)?.files.every(n=>n===0));
       await captureMessage(w,'이번 자료를 비웠습니다','card-cleared-'+(empty?'empty':'populated')+'-'+width);
@@ -199,6 +254,8 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
       check('date-only source stays a candidate '+(empty?'empty':'populated')+' '+width,
         candidate.includes('10,000원')&&candidate.includes('차액 미확인')&&!candidate.includes('명세 확인액'),{candidate});
       await captureMessage(w,candidate,'card-candidate-'+(empty?'empty':'populated')+'-'+width);
+      const unmatched=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes('띄어쓰기')&&t.includes('통화'))",Boolean,'unmatched guidance missing');
+      await captureMessage(w,unmatched,'card-unmatched-help-'+(empty?'empty':'populated')+'-'+width);
       for (const [merchant,kind,detail] of [['합성차액','different','추정 차액 400원'],['합성복수','multiple','카드 청구를 한 거래로 특정할 수 없음']]) {
         const row=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes("+q(merchant)+")&&t.includes('청구 후보'))",Boolean,'missing candidate '+merchant);
         check('candidate explains '+kind+' '+(empty?'empty':'populated')+' '+width,
@@ -208,6 +265,7 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
     } finally {service.discard();w.win.destroy();current=null;}
   }
   try {
+    if(!before) { for (const size of screens) await checkSubscriptionStates(size); }
     for (const size of screens) for (const empty of [false,true]) await run(empty,size);
   } finally {ipcMain.removeHandler('orb-qa-cards');}
 };

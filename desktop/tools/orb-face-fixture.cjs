@@ -17,6 +17,8 @@ let pcSnap=null;
 const listeners=new Set(),subsListeners=new Set(),calls=[];
 // 계정 관리 방(2단계 둘째 조각)이 부르는 구독 다리. 부른 것을 적고, 저장은 이 창의 합성 자료에만 고쳐 넣는다(실제 로그인 · 설치 · 브라우저 열기는 없다)
 let subsSeq=100;
+let heldSubscriptionRead = null;
+let releaseSubscriptionRead = null;
 const emitSubs=()=>{for(const fn of subsListeners){try{fn(subs);}catch{}}};
 const nextSubs=mutate=>{const base=subs?JSON.parse(JSON.stringify(subs)):{ok:true,rows:[]};mutate(base);subsSeq=Math.max(subsSeq,Number(base.seq)||0)+1;base.seq=subsSeq;subs=base;return base;};
 // 모델별 토큰(2단계 둘째 조각 3절). 켜기 · 끄기 · 세기 · 실시간 부탁을 적고, 판에 순서 번호를 붙여 알린다(본체 ai-tokens.cjs처럼 늦은 판이 새 판을 덮지 않게)
@@ -193,7 +195,13 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   setTrayShortcuts:async items=>{tray=items;return {ok:true};},
   // 본체(main.cjs subscriptionCall)처럼 계정이 signed-in이 아니면 구독 호출을 거절한다(Fable 다시 검수 -c)
   subscriptions:Object.freeze({
-    snapshot:async()=>{calls.push('subs-snapshot');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};if(subsFail>0){subsFail--;return {ok:false,code:'BOARD_BUSY'};}return subs||{ok:false,code:'READ_FAILED'};},
+    snapshot:async()=>{
+      calls.push('subs-snapshot');
+      if (heldSubscriptionRead) await heldSubscriptionRead;
+      if (auth.signedIn!==true) return {ok:false,code:'SIGN_IN_REQUIRED'};
+      if(subsFail>0){subsFail--;return {ok:false,code:'BOARD_BUSY'};}
+      return subs||{ok:false,code:'READ_FAILED'};
+    },
     check:async ids=>{calls.push(Array.isArray(ids)?'subs-check:'+ids.join(','):'subs-check');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};if(checkResult)return checkResult;return subs?{...subs,seq:(subs.seq||1)+1,check:{...(subs.check||{}),at:Date.now()}}:{ok:false,code:'READ_FAILED'};},
     onChanged:fn=>{subsListeners.add(fn);return ()=>subsListeners.delete(fn);},
     save:async patch=>{calls.push('subs-save:'+JSON.stringify(patch));if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};return nextSubs(b=>{if(patch?.remove)b.rows=b.rows.filter(x=>x.id!==patch.remove);if(patch?.row)b.rows=b.rows.map(x=>x.id===patch.row.id?{...x,...patch.row}:x);if(patch?.add)b.rows.push({id:'m-'+(subsSeq+1),source:'manual',...patch.add});if(patch?.settings)b.settings={...(b.settings||{}),...patch.settings};});},
@@ -372,7 +380,9 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   }),
 }));
 contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
-  configure:value=>{if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.office!==undefined)office=value.office;if(value?.tokens)tokens=value.tokens;configured();},
+  configure:value=>{
+    if(value?.holdSubscriptionRead) heldSubscriptionRead=new Promise(resolve=>{releaseSubscriptionRead=resolve;});
+    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.office!==undefined)office=value.office;if(value?.tokens)tokens=value.tokens;configured();},
   // 사무실의 판을 바꾸고 본체처럼 바뀜을 알린다. office()는 지금 판(짧은 꼴)이다
   setOffice:value=>{office=value||null;officeEmit();},
   failOffice:code=>{officeFail=code||null;},
@@ -404,6 +414,7 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   // 「다시 읽기」(subs.check)의 답을 정한다. null이면 지금 자료를 새로 읽은 것처럼 돌려준다
   setCheckResult:value=>{checkResult=value||null;},
   setInvite:value=>{inviteMode=value;},
+  releaseSubscriptionRead:()=>{heldSubscriptionRead=null;releaseSubscriptionRead?.();releaseSubscriptionRead=null;},
   setSubs:value=>{subs=value;emitSubs();},
   // 지금 구독 자료에 로그인 단계 하나를 얹어 알린다(계정 더하기의 단계를 흉내 낸다)
   setLogin:login=>{nextSubs(b=>{b.login=login||null;});emitSubs();},

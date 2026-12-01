@@ -229,3 +229,79 @@ test('same-member authentication renewal explains retry while preserving the pre
   assert.match(show(),/기존에 확인한 서점/);
   assert.doesNotMatch(show(),/로그인이 필요|회원이 변경/);
 });
+
+test('파일 선택이 즉시 대조되며 같은 파일을 다시 골라 변경 사항을 반영하도록 안내한다', async () => {
+  let price=10000,reads=0;
+  const {view,show}=screen({select:async()=>{
+    reads++;
+    return result([sample('합성 상점',{receiptAmount:price,chargeAmount:10500,receiptDifference:10500-price})]);
+  }});
+  await view.handle('card-open');
+  const buttons=view.lines().filter(([kind])=>kind==='acts').flatMap(([,controls])=>controls.map(control=>control[1]));
+  assert.ok(buttons.includes('card-statement')&&buttons.includes('card-receipt'));
+  assert.ok(!buttons.includes('card-compare'));
+  assert.match(show(),/같은 파일/);
+  await view.handle('card-receipt');
+  assert.match(show(),/차액 500원/);
+  price=9700;
+  await view.handle('card-compare');
+  assert.match(show(),/차액 500원/);
+  await view.handle('card-receipt');
+  assert.equal(reads,2);
+  assert.match(show(),/차액 800원/);
+});
+
+test('영수증과 명세의 차액을 고객 문구로 보여주고 보류된 행만 센다',async()=>{
+  const data=result([sample('합성 차액',{chargeAmount:10500,receiptDifference:500,
+    issues:['카드 청구액과 기준액이 다름']})]);
+  data.pending=2;
+  const {view,show}=screen({status:async()=>data,select:async()=>({ok:false,code:'CARD_INVALID_ROWS'})});
+  await view.handle('card-open');
+  assert.doesNotMatch(show(),/기준액|형식 제외/);
+  assert.match(show(),/영수증 금액이 다름/);
+  assert.match(show(),/보류·미확정 2행/);
+  await view.handle('card-statement');
+  const message=view.lines().find(([kind])=>kind==='live')[1];
+  for (const word of ['명세','영수증','출처','상태','날짜','금액','형식 도움']) assert.ok(message.includes(word),message);
+  assert.match(show(),/차액 500원/);
+});
+
+test('명세와 영수증의 가맹점 표기나 통화가 다르면 두 원자료를 확인하도록 안내한다',async()=>{
+  const parse=(role,merchant,currency)=>{
+    const isCard=role==='statement', hdr='거래일,가맹점명,종류,금액,통화,출처,상태,주문번호';
+    const row=['2026-04-01',merchant,'청구','3500',currency,...(isCard?['카드명세','청구확정']:['영수증','결제완료']),'TEST-A'];
+    const parsed=parseCardFile({role,name:'synthetic.csv',bytes:Buffer.from(hdr+'\n'+row.join(','))});
+    assert.equal(parsed.invalid,0);
+    return parsed.rows;
+  };
+  for(const [merchant,currency] of [['합성서점','KRW'],['합성 서점','USD'],['합성 서점','KRW']]){
+    const data=result([]);
+    data.report=reconcile([],parse('statement','합성 서점','KRW'),parse('receipt',merchant,currency),
+      {showReceiptMerchant:true,customerEvidence:true});
+    const {view}=screen({status:async()=>data});
+    await view.handle('card-open');
+    const notes=()=>view.lines().filter(([kind])=>kind==='note').map(([,line])=>line);
+    const mismatch=merchant!=='합성 서점'||currency!=='KRW';
+    assert.equal(data.report.items[0].chargeAmount==null,mismatch);
+    assert.equal(notes().some(line=>line.includes('가맹점')&&line.includes('통화')),mismatch);
+    await view.handle('card-help');
+    const help=notes().join(' ');
+    assert.match(help,/띄어쓰기/);
+    assert.match(help,/신한[^.]*KRW|KRW[^.]*신한/);
+  }
+});
+
+
+test('경고와 형식 도움에 고객이 할 일을 같은 말투로 안내한다',async()=>{
+  const errors=['CARD_FORMAT','INVALID_INPUT','CARD_TIMEOUT','AUTH_RENEWING'];
+  const {view,show}=screen({select:async()=>({ok:false,code:errors.shift()})});
+  await view.handle('card-open');
+  while(errors.length) {
+    await view.handle('card-statement');
+    const message=view.lines().find(([kind])=>kind==='live')[1];
+    assert.match(message,/해 주세요/);
+    assert.doesNotMatch(message,/확인하세요|시도하세요/);
+  }
+  await view.handle('card-help');
+  assert.doesNotMatch(show(),/첫 줄과 맞추세요|상태 값을 섞지 마세요/);
+});

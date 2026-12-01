@@ -1,17 +1,17 @@
 const PAGE_SIZE = 12;
 const COUNT_KEYS = ['statementFiles', 'receiptFiles', 'statementRows', 'receiptRows', 'pending', 'invalid'];
 const ERRORS = {
-  CARD_INVALID_ROWS: '유효하지 않은 행이 있어 처리하지 못했습니다.',
-  CARD_FORMAT: '파일 형식이 맞지 않습니다. 신한 이용내역 XLSX인지, CSV 머리줄(첫 줄 항목 이름)과 열 형식이 맞는지 형식 도움에서 확인하세요.',
+  CARD_INVALID_ROWS: '읽을 수 없는 행이 있어 선택한 파일은 전혀 반영하지 않았습니다. 형식 도움에서 현재 파일이 명세인지 영수증인지, 출처·상태·날짜·금액이 맞는지 확인해 주세요.',
+  CARD_FORMAT: '파일 형식이 맞지 않습니다. 신한 이용내역 XLSX인지, CSV 머리줄(첫 줄 항목 이름)과 열 형식이 맞는지 형식 도움에서 확인해 주세요.',
   CARD_READ: '선택한 파일을 읽지 못했습니다.',
   CARD_LOCAL_UNAVAILABLE: '이 PC에서는 로컬 카드 파일 확인 기능을 사용할 수 없습니다.',
   CARD_LIMIT: '처리 가능한 용량 또는 행 한도(최대 2만 행)를 초과했습니다.',
-  CARD_TIMEOUT: '처리 시간이 초과되었습니다. 잠시 후 다시 시도하세요.',
+  CARD_TIMEOUT: '처리 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
   CARD_BUSY: '이미 다른 대조 작업이 진행 중입니다.',
   SIGN_IN_REQUIRED: '로그인이 필요합니다.',
-  AUTH_RENEWING: '같은 회원의 로그인 갱신을 확인 중입니다. 기존 대조 자료는 유지되니 잠시 후 다시 시도하세요.',
+  AUTH_RENEWING: '같은 회원의 로그인 갱신을 확인 중입니다. 기존 대조 자료는 유지되니 잠시 후 다시 시도해 주세요.',
   AUTH_CHANGED: '로그인 회원이 변경되어 이전 작업을 중단했습니다.',
-  INVALID_INPUT: '요청 입력값을 확인하세요.',
+  INVALID_INPUT: '요청 입력값을 확인해 주세요.',
 };
 
 const countOf = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
@@ -59,7 +59,7 @@ function formatItem(it) {
   if (rs && rs !== '대상 아님') parts.push(`환불 상태 ${rs}`);
   if (it.refundExpected != null && (rs !== '대상 아님' || it.refundExpected !== 0)) parts.push(`환불 통보액 ${fmtMoney(it.refundExpected, cur)}`);
   if (it.refundAmount != null && (rs !== '대상 아님' || it.refundAmount !== 0)) parts.push(`명세 확인액 ${fmtMoney(it.refundAmount, cur)}`);
-  const issues = [...new Set((Array.isArray(it.issues) ? it.issues : []).map(koText).filter(Boolean))];
+  const issues = [...new Set((Array.isArray(it.issues) ? it.issues : []).map(koText).filter(Boolean).map(s => s === '카드 청구액과 기준액이 다름' ? '카드 청구액과 영수증 금액이 다름' : s))];
   if (issues.length) parts.push(issues.join(', '));
   const ambiguous = issues.includes('카드 청구를 한 거래로 특정할 수 없음') || issues.includes('영수증을 한 거래로 특정할 수 없음');
   const guide = chargeCandidateGuide(ambiguous, it.candidateChargeAmount, it.receiptAmount);
@@ -98,7 +98,7 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
   let doneSeq = 0;
   let activeOps = 0;
   const readOwner = () => { const v = getOwner?.(); return v === undefined || v === null || v === '' ? null : v; };
-  const readBridge = () => { const b = getBridge?.(); return b && ['status', 'select', 'compare', 'clear'].some((k) => typeof b[k] === 'function') ? b : null; };
+  const readBridge = () => { const b = getBridge?.(); return b && ['status', 'select', 'clear'].some((k) => typeof b[k] === 'function') ? b : null; };
   const wipe = (owner = null) => {
     sessionGen += 1;
     activeOps = 0;
@@ -177,34 +177,46 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
     if (!state.open) return [['acts', [['명세·영수증 대조', 'card-open', '', '']]]];
     const busy = state.pending;
     const out = [
-      ['acts', [['명세 추가', 'card-statement', '', busy ? 'off' : ''], ['영수증 추가', 'card-receipt', '', busy ? 'off' : ''], ['다시 대조', 'card-compare', '', busy ? 'off' : ''], ['자료 비우기', 'card-clear', '', ''], ['닫기', 'card-close', '', '']]],
+      ['acts', [['명세 추가', 'card-statement', '', busy ? 'off' : ''], ['영수증 추가', 'card-receipt', '', busy ? 'off' : ''], ['자료 비우기', 'card-clear', '', ''], ['닫기', 'card-close', '', '']]],
       ['note', '신한 이용내역 XLSX와 명세·영수증 CSV 파일을 대조합니다.'],
+      ['note', '파일을 추가하면 바로 대조합니다. 파일을 고쳤다면 ‘명세 추가’ 또는 ‘영수증 추가’에서 같은 파일을 다시 선택해 주세요.'],
       ['note', '선택한 파일은 이 PC에서만 읽습니다. 로그아웃하거나 앱을 종료하면 대조 자료가 지워집니다.'],
       ['acts', [[state.help ? '형식 도움 접기' : '형식 도움', 'card-help', '', '']]],
     ];
     if (state.help) out.push(
-      ['note', '명세와 영수증 CSV는 두 파일로 따로 저장합니다. 첫 줄에 정확한 항목 이름을 공백 없이 넣고(열 순서 자유), 각 행의 열 수를 첫 줄과 맞추세요. 아래 머리줄과 예시 줄은 한 줄씩 복사할 수 있습니다.'],
+      ['note', '명세와 영수증 CSV는 두 파일로 따로 저장합니다. 첫 줄에 정확한 항목 이름을 공백 없이 넣고(열 순서 자유), 각 행의 열 수를 첫 줄과 맞춰 주세요. 아래 머리줄과 예시 줄은 한 줄씩 복사할 수 있습니다.'],
       ['note', '명세 CSV 필수 항목은 거래일,가맹점명,종류,금액,통화,출처,상태이며 주문번호·원거래일은 선택입니다. 출처는 카드명세이고, 청구는 종류 청구·상태 청구확정, 환불은 종류 환불·상태 환불확정으로 입력합니다.'],
       ['cmd', '거래일,가맹점명,종류,금액,통화,출처,상태,주문번호'],
       ['cmd', '2026-01-02,합성상점,청구,10000,KRW,카드명세,청구확정,ORD-1001'],
       ['note', '영수증 CSV 필수 항목은 거래일,가맹점명,종류,금액,통화이며 출처·상태·주문번호·원거래일은 선택입니다. 출처·상태를 쓰면 출처는 영수증이고, 청구는 종류 청구·상태 결제완료, 환불은 종류 환불·상태 환불완료로 입력합니다.'],
       ['cmd', '거래일,가맹점명,종류,금액,통화,출처,상태,주문번호'],
       ['cmd', '2026-01-02,합성상점,청구,10000,KRW,영수증,결제완료,ORD-1001'],
-      ['note', '수치 계산은 각 거래가 단일 주문으로 먼저 연결되어야 확정할 수 있습니다. 같은 가맹점·통화에서 양쪽 주문번호가 같으면 위 예시처럼 날짜만 있어도 구매를 연결해 카드 청구액과 청구 차액까지 볼 수 있습니다. 환불은 연결된 원청구와 카드사의 확정 환불 명세 행이 따로 확인되어야 실제 반영액으로 보이며, 업체 환불 통보만 있으면 실제 반영액을 알 수 없습니다.'],
-      ['note', '양쪽 주문번호를 맞출 수 없으면 같은 가맹점·통화·금액이고 실제 거래 날짜·시각까지 정확히 같아야 한 건을 연결할 수 있습니다. 신한 XLSX에는 주문번호 칸이 없으니 영수증과 XLSX 양쪽에 실제 거래시각이 있으면 영수증 CSV 거래일에 시각까지 적으세요(예: 2026-01-02 14:30 또는 2026-01-02 14:30:25). 영수증이 실제로 기록한 시각·주문번호만 쓰며, 없는 시각이나 주문번호는 만들어 넣지 마세요.'],
+      ['note', '각 거래가 단일 주문으로 먼저 연결되어야 수치 계산을 확정할 수 있습니다. 가맹점명은 명세에 적힌 띄어쓰기를 포함해 그대로 적고, 통화도 명세와 같게 맞춰 주세요. 신한 XLSX의 통화는 KRW입니다. 같은 가맹점·통화에서 양쪽 주문번호가 일치하면 위 예시처럼 날짜만 있어도 구매를 연결해 카드 청구액과 차액까지 볼 수 있습니다. 환불은 연결된 원청구와 카드사의 확정 환불 명세 행이 따로 확인되어야 명세 확인액으로 보이며, 업체 환불 통보만으로는 명세 확인액을 알 수 없습니다.'],
+      ['note', '양쪽 주문번호를 맞출 수 없으면 가맹점·통화·금액이 같고 실제 거래 날짜·시각까지 정확히 일치해야 한 건을 연결할 수 있습니다. 신한 XLSX에는 주문번호 칸이 없으니, 영수증과 XLSX 양쪽에 실제 거래시각이 있으면 영수증 CSV 거래일에 시각까지 적어 주세요(예: 2026-01-02 14:30 또는 2026-01-02 14:30:25). 영수증에 실제로 기록된 시각·주문번호만 쓰고, 없는 시각이나 주문번호는 만들어 넣지 말아 주세요.'],
       ['note', '카드 후보가 여럿이거나 영수증과 금액이 다를 때는 거래 시각만으로 확정할 수 없으며, 원자료에 있는 주문번호로 한 건을 구별해야 합니다.'],
       ['note', '날짜만 있거나 거래시각을 확인할 수 없어 날짜·가맹점·통화·금액만 같은 건은 후보이며, 명세에 금액이 있어도 특정 영수증의 카드 청구·차액·환불로 확정할 수 없습니다.'],
-      ['note', '업체 영수증의 환불완료는 카드 환불확정을 뜻하지 않습니다. 업체 영수증(결제완료·환불완료)과 카드 명세(청구확정·환불확정)의 청구·환불 상태 값을 섞지 마세요.'],
+      ['note', '업체 영수증의 환불완료는 카드 환불확정을 뜻하지 않습니다. 업체 영수증(결제완료·환불완료)과 카드 명세(청구확정·환불확정)의 청구·환불 상태 값을 섞지 말아 주세요.'],
     );
     if (state.live) out.push(['live', state.live]);
     if (!state.data) return out;
     const d = state.data;
     out.push(['say', `명세 ${d.statementFiles}개(${d.statementRows}행) · 영수증 ${d.receiptFiles}개(${d.receiptRows}행)`]);
-    if (d.pending || d.invalid) out.push(['note', `보류·미확정 ${d.pending}행 · 형식 제외 ${d.invalid}행`]);
-    if (!d.report) { out.push(['note', '명세 또는 영수증을 추가해 대조를 실행하세요.']); return out; }
+    if (d.pending > 0) out.push(['note', `보류·미확정 ${d.pending}행`]);
+    if (!d.report) { out.push(['note', '명세 또는 영수증 파일을 추가해 주세요.']); return out; }
     const sum = d.report.summary && typeof d.report.summary === 'object' ? d.report.summary : d.report;
     const [ds, dr, ss, sr] = ['duplicateStatements', 'duplicateReceipts', 'suspectedDuplicateStatements', 'suspectedDuplicateReceipts'].map((k) => countOf(sum[k] ?? d.report[k]));
     if (ds || dr || ss || sr) out.push(['note', `중복 명세 ${ds}·영수증 ${dr}건 / 중복 의심 명세 ${ss}·영수증 ${sr}건`]);
+    if (
+      d &&
+      d.statementFiles > 0 &&
+      d.receiptFiles > 0 &&
+      d.report &&
+      Array.isArray(d.report.unmatchedEntries) &&
+      d.report.unmatchedEntries.some((e) => e && e.source === 'statement') &&
+      !(Array.isArray(d.report.items) && d.report.items.some((e) => e && e.chargeAmount != null))
+    ) {
+      out.push(['note', '가맹점명의 띄어쓰기와 통화가 명세와 같은지 확인해 주세요. 같은 주문번호 또는 거래 날짜와 시각도 확인해 주세요.']);
+    }
     const paged = pageRows(d.report, state.page);
     state.page = paged.cur;
     if (!paged.total) { out.push(['note', '표시할 대조 내역이 없습니다.']); return out; }
@@ -243,7 +255,6 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
     if (state.pending) return void (ownerChanged && changed?.());
     if (act === 'card-statement') return typeof bridge.select === 'function' ? run('select', (b, o) => b.select('statement', o), '명세 자료를 반영했습니다.') : undefined;
     if (act === 'card-receipt') return typeof bridge.select === 'function' ? run('select', (b, o) => b.select('receipt', o), '영수증 자료를 반영했습니다.') : undefined;
-    if (act === 'card-compare') return typeof bridge.compare === 'function' ? run('compare', (b, o) => b.compare(o), '대조 결과를 갱신했습니다.') : undefined;
   }
 
   return { lines, handle, reset: () => wipe(null) };
