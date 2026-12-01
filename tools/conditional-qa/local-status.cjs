@@ -21,6 +21,20 @@ const VERDICT_MS = 24 * 3600_000;
 // (a pass, or a failure no longer red). The worker takes the oldest ready commit every other turn, so nothing older still waits behind such a run;
 // an old commit that is waiting or failed afresh keeps the read going. Reading the activation commit also ends it.
 const HORIZON_MS = OVERDUE_MS + FAILURE_RED_MS, SETTLED_RUN = 50;
+// The worker's schedule can be switched off on purpose (12-02: no scheduled local tests until there are customers), and paused.json says since when.
+// While it is off, its silence, the age of the backlog and a read that ends early are the expected state, so they are not alerts. A new failure,
+// a pass that does not match its manifest and a broken diagnosed range still are. Nothing is counted as passed: waiting commits stay waiting and
+// the report says how many. The backlog only grows meanwhile, so the read stops at the newest commits; that is where a requested verification lands.
+const PAUSED_COMMITS = 300;
+function readPaused(file = path.join(__dirname, 'paused.json'), now = Date.now()) {
+  if (!fs.existsSync(file)) return null;
+  const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (record.version !== 1) throw Error('Invalid paused record');
+  if (record.since === null) return null;
+  const since = typeof record.since === 'string' ? Date.parse(record.since) : NaN;
+  if (!Number.isFinite(since) || since > now || typeof record.reason !== 'string' || !record.reason.trim()) throw Error('Invalid paused record');
+  return { since: new Date(since).toISOString(), reason: record.reason.trim() };
+}
 function settledLongAgo(node, now) {
   const found = (node.status?.contexts || []).find(row => row.context === CONTEXT);
   if (!found || (found.description || '').startsWith(WAITING_PREFIX)) return false;
@@ -148,7 +162,7 @@ function failureLine(row, manifestCases) {
   return { text: `${text}: ${label}`, location: first?.file, cases: named.ids };
 }
 // Every state other than an exact PASS of that commit's own manifest stays unfinished. Pending, absent, offline or not run never passes.
-function judge(rows, { now = Date.now(), reachedFirst = true, truncated = false, diagnosed = [], manifestCases = new Map() } = {}) {
+function judge(rows, { now = Date.now(), reachedFirst = true, truncated = false, diagnosed = [], manifestCases = new Map(), paused = null } = {}) {
   const passed = [], notRun = [], waiting = [], failed = [], invalid = [], explained = [], details = new Map(); let activityAt = 0, verdictAt = 0, notRunAt = 0;
   for (const row of rows) {
     const { status: value, manifest } = row, at = value ? Date.parse(value.createdAt) : 0;
@@ -169,17 +183,21 @@ function judge(rows, { now = Date.now(), reachedFirst = true, truncated = false,
     problems.push(line.text); details.set(line.text, { ...line, commit: row.commit });
   }
   for (const row of invalid) problems.push(`local success does not match the manifest of ${row.commit}`);
-  if (waiting.length && now - activityAt > STALL_MS) problems.push('local worker published no new result within the limit');
-  if (oldest && now - Date.parse(oldest.committedAt) > OVERDUE_MS) problems.push('local backlog is older than the limit');
-  if (notRunAt && notRunAt - verdictAt > VERDICT_MS) problems.push('local worker marked commits not run but completed no verification within 24 hours');
-  // reachedFirst is fetchHistory's `complete`: the activation commit, or a settled run past the horizon.
-  if (!reachedFirst) problems.push('the status window ended before the first queued commit or a settled run past the alert horizon');
-  return { ok: problems.length === 0, problems, details, explained, failedCases: new Map(failed.map(row => [row.commit, failedCases(row.status.description)?.ids || []])), passed: passed.length, notRun: notRun.length, waiting: waiting.length, failed: failed.map(row => row.commit), invalid: invalid.length, oldest: oldest?.commit || null, oldestAt: oldest?.committedAt || null, activityAt: activityAt ? new Date(activityAt).toISOString() : null };
+  // The four checks below watch a worker that is meant to run. They are off while paused.json says it is switched off.
+  if (!paused) {
+    if (waiting.length && now - activityAt > STALL_MS) problems.push('local worker published no new result within the limit');
+    if (oldest && now - Date.parse(oldest.committedAt) > OVERDUE_MS) problems.push('local backlog is older than the limit');
+    if (notRunAt && notRunAt - verdictAt > VERDICT_MS) problems.push('local worker marked commits not run but completed no verification within 24 hours');
+    // reachedFirst is fetchHistory's `complete`: the activation commit, or a settled run past the horizon.
+    if (!reachedFirst) problems.push('the status window ended before the first queued commit or a settled run past the alert horizon');
+  }
+  return { ok: problems.length === 0, paused, problems, details, explained, failedCases: new Map(failed.map(row => [row.commit, failedCases(row.status.description)?.ids || []])), passed: passed.length, notRun: notRun.length, waiting: waiting.length, failed: failed.map(row => row.commit), invalid: invalid.length, oldest: oldest?.commit || null, oldestAt: oldest?.committedAt || null, activityAt: activityAt ? new Date(activityAt).toISOString() : null };
 }
 // TAP lines: tools/ci빨간불.js names each problem from them, so only a new failure sends a new alert.
 function report(result) {
   const lines = [`local statuses: ${result.passed} passed, ${result.notRun} not run, ${result.waiting} waiting, ${result.failed.length} failed`, `newest worker result: ${result.activityAt || 'none'}`];
   if (result.oldest) lines.push(`oldest waiting: ${result.oldest} committed ${result.oldestAt}`);
+  if (result.paused) lines.push(`local worker switched off since ${result.paused.since}: ${result.paused.reason}`, `  while it is off: the ${result.waiting} waiting commits among the newest read are not verified; silence, backlog age and the end of the read are not alerts`);
   for (const commit of result.failed) lines.push(`failed, kept until a retry passes: ${commit}${(result.failedCases?.get(commit) || []).map(id => ` ${id}`).join('')}`);
   for (const row of result.explained || []) lines.push(`diagnosed, no alert: ${row.commit} ${row.cases.join(' ')} — ${row.ranges.map(range => `${range.cause} (fixed by ${range.fixedBy.slice(0, 12)})`).join(' · ')}`);
   result.problems.forEach((problem, index) => {
@@ -191,10 +209,10 @@ function report(result) {
   if (result.ok) lines.push('Unfinished commits stay pending until the worker verifies them; this check does not pass them.');
   return lines.join('\n');
 }
-function check({ now = Date.now(), query = graphql, api = request, diagnosed = readDiagnosed(), manifestCases = new Map(readManifest(path.resolve(__dirname, '../..')).cases.map(row => [row.id, row])) } = {}) {
-  const { line, complete, reachedFirst } = fetchHistory({ query, now }), cache = new Map();
+function check({ now = Date.now(), query = graphql, api = request, diagnosed = readDiagnosed(), manifestCases = new Map(readManifest(path.resolve(__dirname, '../..')).cases.map(row => [row.id, row])), paused = readPaused(undefined, now) } = {}) {
+  const { line, complete, reachedFirst } = fetchHistory({ query, now, ...(paused ? { limit: PAUSED_COMMITS } : {}) }), cache = new Map();
   const rows = line.map(node => toRow(node, node.file ? manifestAt(node.file.oid, { api, cache }) : { count: -1, digest: '' }));
-  return judge(rows, { now, reachedFirst: complete, truncated: !reachedFirst, diagnosed, manifestCases });
+  return judge(rows, { now, reachedFirst: complete, truncated: !reachedFirst, diagnosed, manifestCases, paused });
 }
 if (require.main === module) {
   try {
@@ -204,4 +222,4 @@ if (require.main === module) {
     if (!result.ok) process.exitCode = 1;
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { fetchHistory, manifestAt, toRow, judge, report, check, readDiagnosed, FIRST_COMMIT, STALL_MS, OVERDUE_MS, FAILURE_RED_MS, VERDICT_MS, NOT_RUN_PREFIX };
+module.exports = { fetchHistory, manifestAt, toRow, judge, report, check, readDiagnosed, readPaused, PAUSED_COMMITS, FIRST_COMMIT, STALL_MS, OVERDUE_MS, FAILURE_RED_MS, VERDICT_MS, NOT_RUN_PREFIX };

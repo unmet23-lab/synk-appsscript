@@ -3,6 +3,7 @@ name: conditional-qa-local
 # master 커밋별 로컬 판정(conditional-qa/local 상태)을 짧게 읽는다. 시험을 돌리지 않고 통과를 쓰지 않으며, push 코드를 받아 돌리지 않는다(11-04).
 # conditional-qa의 local-coverage는 기다리는 동안 자기 run을 취소하고 취소는 빨강이 아니어서, PC가 멈춰도 그쪽에는 신호가 없다.
 # 빨강: 새 실패(24시간)·판 불일치·대기가 있는데 일꾼 14시간 무소식·72시간 넘은 대기. tools/ci빨간불.js가 이 빨강을 알린다.
+# 로컬 일꾼 예약을 꺼 둔 동안(12-02, tools/conditional-qa/paused.json)은 새 실패와 판 불일치만 빨강이다. 대기 커밋은 통과로 세지 않는다.
 # 주 신호는 conditional-qa run이 끝날 때(workflow_run)다. 12-01 워크플로우 다이어트로 30분 cron(하루 48회)을 12시간 주기(하루 2회) 뒷받침으로 축소해, 새 push가 없어도 14시간 무소식·늦은 로컬 실패를 놓치지 않게 유지한다.
 on:
   workflow_run:

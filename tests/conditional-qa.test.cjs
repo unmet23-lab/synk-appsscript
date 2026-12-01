@@ -681,6 +681,46 @@ test('a stopped worker and an overdue backlog turn red; a queue that is still mo
   assert.match(localStatus.judge([statusRow('a', 'success', statusPass, '2026-11-04T00:29:00Z'), old], { now: statusNow }).problems.join(), /older than the limit/);
   assert.match(localStatus.judge([last], { now: statusNow, reachedFirst: false }).problems.join(), /window ended/);
 });
+// 12-02 the worker's schedule was switched off until there are customers. Its watchdog would then stay red for a state someone chose.
+test('while paused.json says the worker is switched off, its silence, backlog age and short read are no alerts; a new failure and a wrong pass still are', () => {
+  const paused = { since: '2026-11-03T00:00:00.000Z', reason: 'schedule off' };
+  const last = statusRow('a', 'success', statusPass), late = Date.parse(last.status.createdAt) + localStatus.STALL_MS * 10;
+  const old = statusRow('b', null, undefined, undefined, new Date(statusNow - localStatus.OVERDUE_MS - 1).toISOString());
+  const marking = statusRow('c', 'pending', 'NOT RUN: tested paths unchanged; not a pass', new Date(late - localStatus.STALL_MS - 1).toISOString());
+  const rows = [marking, old, last];
+  assert.equal(localStatus.judge(rows, { now: late, reachedFirst: false }).problems.length, 4, 'the same rows are four alerts while the worker is meant to run');
+  const quiet = localStatus.judge(rows, { now: late, reachedFirst: false, paused });
+  assert.deepEqual([quiet.ok, quiet.passed, quiet.waiting, quiet.notRun], [true, 1, 1, 1], 'a waiting commit is still not a pass');
+  assert.match(localStatus.report(quiet), /switched off since 2026-11-03T00:00:00\.000Z: schedule off\n  while it is off: the 1 waiting commits among the newest read are not verified/);
+  assert.doesNotMatch(localStatus.report(localStatus.judge([last], { now: statusNow })), /switched off/);
+  const failed = statusRow('d', 'failure', 'FAIL 78/79: S070', new Date(late - 1).toISOString());
+  assert.match(localStatus.judge([failed, ...rows], { now: late, paused }).problems.join(), /local verification failed/);
+  assert.equal(localStatus.judge([statusRow('e', 'success', github.description(78, manifest.digest)), ...rows], { now: late, paused }).ok, false, 'a pass that does not match its manifest stays red');
+  const range = { cases: ['S070'], from: 'b'.repeat(40), fixedBy: 'z'.repeat(40), cause: 'x' };
+  assert.match(localStatus.judge(rows, { now: late, paused, diagnosed: [range] }).problems.join(), /not on the master line/, 'a broken diagnosed range stays red');
+  // The read: every commit waits, so no settled run ends it. Off, it stops at the newest commits and that is not an alert.
+  const nodes = Array.from({ length: 800 }, (_, n) => ({ oid: String(n).padStart(40, 'a'), committedDate: new Date(late - n * 60_000).toISOString(), parents: { nodes: [{ oid: String(n + 1).padStart(40, 'a') }] }, file: { oid: 'blob' }, status: null }));
+  let pages = 0; const query = (text, { after }) => { const from = Number(after || 0), end = from + Number(text.match(/history\(first:(\d+)/)[1]); pages++; return { data: { repository: { object: { history: { pageInfo: { hasNextPage: end < nodes.length, endCursor: String(end) }, nodes: nodes.slice(from, end) } } } } }; };
+  const bytes = fs.readFileSync(path.join(root, 'tools/conditional-qa/cases.json')), api = () => ({ content: bytes.toString('base64') });
+  const off = localStatus.check({ now: late, query, api, diagnosed: [], paused });
+  assert.deepEqual([off.ok, off.waiting, off.passed, pages], [true, localStatus.PAUSED_COMMITS, 0, localStatus.PAUSED_COMMITS / 100]);
+  pages = 0;
+  const on = localStatus.check({ now: late, query, api, diagnosed: [], paused: null });
+  assert.equal(on.waiting, 800); assert.match(on.problems.join(), /no new result.*window ended/);
+});
+test('paused.json is off only with a past time and a reason; null or no file means the worker is meant to run', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cqa-paused-')), file = path.join(dir, 'paused.json'), now = Date.parse('2026-12-02T00:00:00Z');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const read = record => { fs.writeFileSync(file, JSON.stringify(record)); return localStatus.readPaused(file, now); };
+  assert.equal(localStatus.readPaused(file, now), null, 'no file');
+  assert.equal(read({ version: 1, since: null }), null);
+  assert.deepEqual(read({ version: 1, since: '2026-12-01T20:12:41Z', reason: ' why ' }), { since: '2026-12-01T20:12:41.000Z', reason: 'why' });
+  for (const record of [{ version: 2, since: null }, { version: 1 }, { version: 1, since: '2026-12-03T00:00:00Z', reason: 'later' }, { version: 1, since: 'soon', reason: 'x' }, { version: 1, since: 1, reason: 'x' }, { version: 1, since: '2026-12-01T00:00:00Z', reason: ' ' }, { version: 1, since: '2026-12-01T00:00:00Z' }])
+    assert.throws(() => read(record), /Invalid paused record/, JSON.stringify(record));
+  // The repository's own record must read, whichever way it is set.
+  const own = localStatus.readPaused();
+  assert.ok(own === null || (Date.parse(own.since) <= Date.now() && own.reason));
+});
 test('a commit the worker did not run is neither passed nor waiting, and a worker that only marks commits turns red after a day', () => {
   const untouched = 'NOT RUN: tested paths unchanged; not a pass', later = `NOT RUN: later master ${'a'.repeat(12)} passed in full; not a pass`;
   const old = new Date(statusNow - localStatus.OVERDUE_MS - 1).toISOString();

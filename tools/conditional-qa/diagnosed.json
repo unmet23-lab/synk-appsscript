@@ -2,6 +2,14 @@
   "version": 1,
   "ranges": [
     {
+      "cases": ["S113"],
+      "exactCases": true,
+      "from": "6b9dc651b9790e929734ae7d3ffc48bb1b4badaa",
+      "fixedBy": "950ce81dc4dcc784cb3f1c2a8cd43152f7f93dd9",
+      "cause": "Higgsfield 스킬 폴더를 지우면서 이 시험이 읽던 참고 문서가 사라졌고, 원문이 없으면 건너뛰던 시험이 로컬 검증에서 건너뜀으로 떨어졌다. 합성 문서로 같은 규칙을 보게 고친 커밋의 내용으로 이 시험을 직접 돌려 건너뜀 없이 통과했다. 일꾼 전체 검증은 예약이 꺼지고 PC가 포화해 돌리지 못했다",
+      "evidence": "tools/conditional-qa/README.md#diagnosed-failures"
+    },
+    {
       "cases": ["S070", "S082", "S083", "S084", "S085", "S086", "S087", "S088", "S097", "S098"],
       "exactCases": true,
       "from": "df7fdd815f3f3dee3c3965e4c135099999c02bf7",
