@@ -1,0 +1,365 @@
+{
+ "version": 1,
+ "items": [
+  {
+   "id": "파김치가 되다",
+   "idiom": "파김치가 되다",
+   "literal": "파로 담근 김치가 되다",
+   "answer": "몹시 지치다",
+   "wrong": [
+    "매운 음식을 잘 먹다",
+    "얼굴이 빨개지다"
+   ],
+   "dict": {
+    "headword": "파김치(가) 되다",
+    "sense": "몹시 지쳐서 기운이 아주 느른하게 되다.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=524618&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "체육 시간에 오래 달려서 [파김치가 됐어요].",
+    "say": "파김치가 됐어요"
+   },
+   "blankWrong": [
+    "바가지를 쓰다",
+    "엉덩이가 무겁다"
+   ]
+  },
+  {
+   "id": "그림의 떡",
+   "idiom": "그림의 떡",
+   "literal": "그림 속의 떡",
+   "answer": "가질 수 없는 것",
+   "wrong": [
+    "아주 쉬운 일",
+    "아주 맛있는 음식"
+   ],
+   "dict": {
+    "headword": "그림의 떡",
+    "sense": "아무리 마음에 들어도 이용할 수 없거나 차지할 수 없는 경우를 이르는 말.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=519950&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "그 운동화는 너무 비싸서 저한테는 [그림의 떡이에요].",
+    "say": "그림의 떡이에요"
+   },
+   "blankWrong": [
+    "바람을 넣다",
+    "원숭이도 나무에서 떨어진다"
+   ]
+  },
+  {
+   "id": "수박 겉 핥기",
+   "idiom": "수박 겉 핥기",
+   "literal": "수박 껍질을 핥기",
+   "answer": "겉만 대충 하기",
+   "wrong": [
+    "아주 꼼꼼하게 하기",
+    "맛있는 걸 아껴 먹기"
+   ],
+   "dict": {
+    "headword": "수박 겉 핥기",
+    "sense": "맛있는 수박을 먹는다는 것이 딱딱한 겉만 핥고 있다는 뜻으로, 사물의 속 내용은 모르고 겉만 건드리는 일을 비유적으로 이르는 말.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=529912&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "제 시험공부는 [수박 겉 핥기였어요].",
+    "say": "수박 겉 핥기였어요"
+   },
+   "blankWrong": [
+    "고래 싸움에 새우 등 터진다",
+    "찬물을 끼얹다"
+   ]
+  },
+  {
+   "id": "비행기를 태우다",
+   "idiom": "비행기를 태우다",
+   "literal": "비행기에 태우다",
+   "answer": "지나치게 칭찬하다",
+   "wrong": [
+    "약속을 어기다",
+    "아주 빨리 하다"
+   ],
+   "dict": {
+    "headword": "비행기(를) 태우다",
+    "sense": "남을 지나치게 칭찬하거나 높이 추어올려 주다.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=528938&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "제 그림을 보고 친구들이 [비행기를 태웠어요].",
+    "say": "비행기를 태웠어요"
+   },
+   "blankWrong": [
+    "오지랖이 넓다",
+    "도토리 키 재기"
+   ]
+  },
+  {
+   "id": "바가지를 쓰다",
+   "idiom": "바가지를 쓰다",
+   "literal": "(머리에) 바가지를 쓰다",
+   "answer": "값을 너무 비싸게 내다",
+   "wrong": [
+    "물건을 싸게 잘 사다",
+    "모자를 새로 사다"
+   ],
+   "dict": {
+    "headword": "바가지(를) 쓰다",
+    "sense": "요금이나 물건값을 실제 가격보다 비싸게 지불하여 억울한 손해를 보다.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=528171&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "축제에서 떡볶이를 샀는데 [바가지를 썼어요].",
+    "say": "바가지를 썼어요"
+   },
+   "blankWrong": [
+    "엉덩이가 무겁다",
+    "등잔 밑이 어둡다"
+   ]
+  },
+  {
+   "id": "바람을 넣다",
+   "idiom": "바람을 넣다",
+   "literal": "바람(공기)을 넣다",
+   "answer": "하고 싶게 부추기다",
+   "wrong": [
+    "몹시 화를 내다",
+    "몰래 비밀을 말하다"
+   ],
+   "dict": {
+    "headword": "바람(을) 넣다",
+    "sense": "남을 부추겨서 무슨 행동을 하려는 마음이 생기게 만들다.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=527932&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "친구가 [바람을 넣어서] 새 게임기를 샀어요.",
+    "say": "바람을 넣었어요"
+   },
+   "blankWrong": [
+    "원숭이도 나무에서 떨어진다",
+    "찬물을 끼얹다"
+   ]
+  },
+  {
+   "id": "사공이 많으면 배가 산으로 간다",
+   "idiom": "사공이 많으면 배가 산으로 간다",
+   "literal": "뱃사공이 많으면 배가 산으로 올라간다",
+   "answer": "저마다 우기면 일이 엉망이 된다",
+   "wrong": [
+    "사람이 많으면 일이 빨리 끝난다",
+    "산에 가면 기분이 좋아진다"
+   ],
+   "dict": {
+    "headword": "사공이 많으면 배가 산으로 간다[올라간다]",
+    "sense": "여러 사람이 저마다 제 주장대로 배를 몰려고 하면 결국에는 배가 물로 못 가고 산으로 올라간다는 뜻으로, 주관하는 사람 없이 여러 사람이 자기주장만 내세우면 일이 제대로 되기 어려움을 비유적으로 이르는 말.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=522176&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "조별 과제에서 다들 자기 말만 해서 [배가 산으로 갔어요].",
+    "say": "배가 산으로 갔어요"
+   },
+   "blankWrong": [
+    "깨가 쏟아지다",
+    "등잔 밑이 어둡다"
+   ]
+  },
+  {
+   "id": "오지랖이 넓다",
+   "idiom": "오지랖이 넓다",
+   "literal": "웃옷 앞자락(오지랖)이 넓다",
+   "answer": "남의 일에 참견을 잘하다",
+   "wrong": [
+    "돈을 잘 쓰다",
+    "겁이 아주 많다"
+   ],
+   "dict": {
+    "headword": "오지랖(이) 넓다",
+    "sense": "쓸데없이 지나치게 아무 일에나 참견하는 면이 있다.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=523327&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "제 짝은 [오지랖이 넓어서] 반 친구들 일에 다 참견해요.",
+    "say": "오지랖이 넓어요"
+   },
+   "blankWrong": [
+    "도토리 키 재기",
+    "파김치가 되다"
+   ]
+  },
+  {
+   "id": "엉덩이가 무겁다",
+   "idiom": "엉덩이가 무겁다",
+   "literal": "엉덩이가 무겁다",
+   "answer": "한번 앉으면 잘 안 일어나다",
+   "wrong": [
+    "말이 아주 많다",
+    "의자를 자주 부수다"
+   ],
+   "dict": {
+    "headword": "엉덩이가 무겁다[질기다]",
+    "sense": "한번 자리를 잡고 앉으면 좀처럼 일어나지 아니하다.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=530697&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "우리 형은 [엉덩이가 무거워서] 한번 앉으면 몇 시간씩 공부해요.",
+    "say": "엉덩이가 무거워요"
+   },
+   "blankWrong": [
+    "등잔 밑이 어둡다",
+    "그림의 떡"
+   ]
+  },
+  {
+   "id": "원숭이도 나무에서 떨어진다",
+   "idiom": "원숭이도 나무에서 떨어진다",
+   "literal": "원숭이도 나무에서 떨어진다",
+   "answer": "잘하는 사람도 실수한다",
+   "wrong": [
+    "늦게 시작해도 괜찮다",
+    "힘센 사람이 늘 이긴다"
+   ],
+   "dict": {
+    "headword": "원숭이도 나무에서 떨어진다",
+    "sense": "아무리 익숙하고 잘하는 사람이라도 간혹 실수할 때가 있음을 비유적으로 이르는 말.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=530843&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "1등도 실수할 수 있어요. [원숭이도 나무에서 떨어지잖아요].",
+    "say": "원숭이도 나무에서 떨어져요"
+   },
+   "blankWrong": [
+    "찬물을 끼얹다",
+    "수박 겉 핥기"
+   ]
+  },
+  {
+   "id": "고래 싸움에 새우 등 터진다",
+   "idiom": "고래 싸움에 새우 등 터진다",
+   "literal": "고래 싸움에 새우 등이 터진다",
+   "answer": "센 사람들 싸움에 약한 사람이 다친다",
+   "wrong": [
+    "바다는 위험하다",
+    "작아도 힘이 세다"
+   ],
+   "dict": {
+    "headword": "고래 싸움에 새우 등 터진다",
+    "sense": "강한 자들끼리 싸우는 통에 아무 상관도 없는 약한 자가 중간에 끼어 피해를 입게 됨을 비유적으로 이르는 말.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=525613&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "형들이 싸우는데 제가 혼났어요. [고래 싸움에 새우 등 터졌어요].",
+    "say": "새우 등 터졌어요"
+   },
+   "blankWrong": [
+    "깨가 쏟아지다",
+    "비행기를 태우다"
+   ]
+  },
+  {
+   "id": "도토리 키 재기",
+   "idiom": "도토리 키 재기",
+   "literal": "도토리끼리 키를 재다",
+   "answer": "다 비슷비슷하다",
+   "wrong": [
+    "키가 쑥쑥 자란다",
+    "작은 것이 더 소중하다"
+   ],
+   "dict": {
+    "headword": "도토리 키 재기",
+    "sense": "비슷비슷하여 견주어 볼 필요가 없음을 이르는 말.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=520737&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "우리 반 수학 점수는 다 [도토리 키 재기]예요.",
+    "say": "도토리 키 재기예요"
+   },
+   "blankWrong": [
+    "파김치가 되다",
+    "바가지를 쓰다"
+   ]
+  },
+  {
+   "id": "등잔 밑이 어둡다",
+   "idiom": "등잔 밑이 어둡다",
+   "literal": "등잔(기름 등) 바로 밑이 어둡다",
+   "answer": "가까이 있는 것을 더 모른다",
+   "wrong": [
+    "비밀은 꼭 들킨다",
+    "밤에는 불을 켜야 한다"
+   ],
+   "dict": {
+    "headword": "등잔 밑이 어둡다",
+    "sense": "대상에서 가까이 있는 사람이 도리어 대상에 대하여 잘 알기 어렵다는 말.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=520972&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "찾던 휴대폰이 바로 제 옆에 있었어요. [등잔 밑이 어둡네요].",
+    "say": "등잔 밑이 어둡네요"
+   },
+   "blankWrong": [
+    "그림의 떡",
+    "바람을 넣다"
+   ]
+  },
+  {
+   "id": "찬물을 끼얹다",
+   "idiom": "찬물을 끼얹다",
+   "literal": "찬물을 끼얹다",
+   "answer": "좋은 분위기를 깨다",
+   "wrong": [
+    "깜짝 선물을 주다",
+    "열심히 응원하다"
+   ],
+   "dict": {
+    "headword": "찬물을 끼얹다",
+    "sense": "잘되어 가고 있는 일에 뛰어들어 분위기를 흐리거나 공연히 트집을 잡아 헤살을 놓다.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=532101&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "다들 신났는데 동생이 숙제 얘기로 [찬물을 끼얹었어요].",
+    "say": "찬물을 끼얹었어요"
+   },
+   "blankWrong": [
+    "수박 겉 핥기",
+    "사공이 많으면 배가 산으로 간다"
+   ]
+  },
+  {
+   "id": "깨가 쏟아지다",
+   "idiom": "깨가 쏟아지다",
+   "literal": "깨가 쏟아지다",
+   "answer": "둘 사이가 아주 다정하고 재미있다",
+   "wrong": [
+    "크게 싸우다",
+    "돈을 많이 벌다"
+   ],
+   "dict": {
+    "headword": "깨가 쏟아지다",
+    "sense": "몹시 아기자기하고 재미가 나다.",
+    "source": "표준국어대사전",
+    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=520062&searchKeywordTo=3"
+   },
+   "example": {
+    "ko": "삼촌네 부부는 신혼이라 [깨가 쏟아져요].",
+    "say": "깨가 쏟아져요"
+   },
+   "blankWrong": [
+    "오지랖이 넓다",
+    "고래 싸움에 새우 등 터진다"
+   ]
+  }
+ ]
+}

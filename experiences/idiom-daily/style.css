@@ -1,0 +1,136 @@
+/* 하루 세 문제 관용구. 색과 글꼴은 LAB 학습 허브(experiences/learning-hub, scrapbook.css 토큰)와 같다.
+   색 역할: 먹 = 배울 말과 본문, 파랑 = 지금 누를 단추 하나, 초록 = 맞음(✓), 빨강 = 틀림(✗), 버터 = 끝낸 날 도장, 분홍 = 다시 나온 말. */
+@font-face{font-family:'SUIT Variable';src:url('./assets/suit-idiom.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url('./assets/InterTight-700.woff2') format('woff2');font-weight:700;font-display:swap}
+:root{
+  --paper:#fff;--ink:#10131a;--muted:#565a61;--faint:#6f747c;--line:rgba(0,0,0,.12);
+  --brand:#3d6bc9;--brand-ink:#24448c;
+  --meadow-deep:#3f6b2e;--meadow-soft:#d3e8be;--meadow-wash:#eef6e6;
+  --coral:#f96859;--coral-deep:#ae322a;--coral-wash:#fef0e9;
+  --butter:#f5c445;--butter-deep:#7e5a10;
+  --pop-deep:#99295d;--pop-wash:#fdeaf3;
+  --groove:#ebe9e4;--well:#f5f6f8;
+  --felt-press:inset 0 -3px 0 var(--brand-ink),0 2px 0 rgba(16,19,26,.14),0 10px 18px -12px rgba(36,68,140,.9);
+  --sans:'SUIT Variable',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  font-family:var(--sans);color:var(--ink);background:var(--paper);font-synthesis:none;
+  -webkit-text-size-adjust:100%;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper)}
+body{word-break:keep-all;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
+main{max-width:520px;margin:0 auto;padding:18px 20px calc(36px + env(safe-area-inset-bottom))}
+[lang=en]{font-family:'Inter Tight','SUIT Variable',system-ui,sans-serif}
+.en{display:block;font-size:13px;font-weight:700;color:var(--faint);letter-spacing:0;margin-top:3px}
+:focus-visible{outline:3px solid var(--brand-ink);outline-offset:3px}
+
+/* 머리 */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
+.brand{font-family:'Inter Tight','SUIT Variable',sans-serif;font-size:14px;font-weight:850;letter-spacing:.04em;color:var(--ink);text-decoration:none}
+.brand small{font-family:'SUIT Variable',sans-serif;font-weight:700;letter-spacing:0;color:var(--muted);margin-left:6px;font-size:13px}
+.steps{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--muted)}
+.steps i{display:block;width:20px;height:6px;border-radius:3px;background:#e3e5e8}
+.steps i.on{background:var(--ink)}
+.steps i.now{background:#9a9da3}
+.steps b{margin-left:4px;font-weight:700;min-width:28px;text-align:right}
+
+/* 문제 */
+.q{padding-top:22px}
+.tag{display:inline-flex;align-items:baseline;gap:6px;margin:0 0 12px;padding:6px 11px;border-radius:999px;background:var(--pop-wash);color:var(--pop-deep);font-size:13px;font-weight:750}
+.tag span[lang=en]{font-weight:700;opacity:.85}
+.ask{margin:0;font-size:16px;font-weight:750;color:var(--ink)}
+.idiom{margin:10px 0 0;font-size:34px;line-height:1.22;font-weight:850;letter-spacing:-.035em;color:var(--ink)}
+.idiom.long{font-size:28px}
+.literal{margin:14px 0 0;padding:12px 14px;border-radius:14px;background:var(--well);font-size:15px;line-height:1.5;color:var(--ink);font-weight:600}
+.literal small{display:block;font-size:12px;font-weight:750;color:var(--muted);margin-bottom:2px}
+.literal small span{font-weight:700}
+.sentence{margin:12px 0 0;font-size:23px;line-height:1.55;font-weight:750;letter-spacing:-.02em}
+.slot{display:inline-block;vertical-align:-.18em;width:4.2em;height:1.25em;border-radius:9px;background:var(--groove);box-shadow:inset 0 1px 2px rgba(17,17,19,.1)}
+.sentence b{font-weight:900}
+.then{margin:18px 0 0;font-size:16px;font-weight:750}
+
+/* 고르는 줄: 회색 홈 하나, 고른 칸만 말랑한 젤리 알약 */
+.groove{display:grid;gap:3px;margin:18px 0 0;padding:5px;border-radius:26px;background:var(--groove);box-shadow:inset 0 1px 2px rgba(17,17,19,.09),inset 0 0 0 1px rgba(17,17,19,.04)}
+.groove.two{grid-template-columns:1fr 1fr}
+.pick{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0;padding:12px 18px;border:0;border-radius:21px;background:rgba(255,255,255,.5);font:inherit;font-size:17px;font-weight:700;line-height:1.35;color:var(--ink);text-align:left;cursor:pointer;touch-action:manipulation}
+.groove.two .pick{justify-content:center;text-align:center;min-height:104px;padding:14px 14px}
+.groove.idioms .pick{font-weight:800}
+.pick .txt{flex:1 1 auto;min-width:0}
+.pick .mark{flex:none;order:2;display:flex;align-items:center;justify-content:center;width:22px;height:22px}
+.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.verdict .ico{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
+.groove.two .pick .txt{flex:0 1 auto}
+.groove.two .pick .mark{position:absolute;top:10px;right:14px}
+.pick:not([disabled]):active{background:#fff}
+@media(hover:hover){.pick:not([disabled]):hover{background:rgba(255,255,255,.85)}}
+.pick[disabled]{cursor:default}
+.answered .pick{color:rgba(16,19,26,.42)}
+.pick.chosen,.pick.right{color:var(--ink)}
+.pick.chosen{background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);box-shadow:0 1px 1px rgba(17,17,19,.07),0 10px 18px -10px rgba(17,17,19,.45),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
+.pick.chosen::before{content:'';position:absolute;left:12px;right:12px;top:2px;height:44%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,0));pointer-events:none}
+.pick.chosen.right{background:linear-gradient(180deg,#f6fbf1 0%,#e6f2da 52%,#d3e8be 100%);color:#1f3a16}
+.pick.chosen.wrong{background:linear-gradient(180deg,#fff7f3 0%,#fde3da 52%,#f9cbbd 100%);color:#5e1913}
+.pick.right .mark{color:var(--meadow-deep)}
+.pick.wrong .mark{color:var(--coral-deep)}
+.pick.right:not(.chosen){background:var(--meadow-wash);box-shadow:inset 0 0 0 1.5px var(--meadow-soft)}
+
+/* 답한 뒤 */
+.after{margin-top:16px;padding:16px 16px 14px;border-radius:20px;background:var(--well)}
+.verdict{margin:0;font-size:17px;font-weight:850}
+.verdict.ok{color:var(--meadow-deep)}
+.verdict.no{color:var(--coral-deep)}
+.verdict .en{font-size:12px;margin-top:1px}
+.eq{margin:10px 0 0;font-size:18px;line-height:1.45;font-weight:850;letter-spacing:-.02em}
+.eq span{font-weight:650;color:var(--ink)}
+.dict{margin:8px 0 0;font-size:14px;line-height:1.6;color:var(--ink);font-weight:500}
+.lbl{display:block;font-size:12px;font-weight:750;color:var(--muted);margin:12px 0 2px}
+.lbl span{font-weight:700}
+.ex{margin:0;font-size:16px;line-height:1.6;font-weight:550}
+.ex b{font-weight:900}
+.say{margin:0;font-size:18px;font-weight:850;letter-spacing:-.01em}
+.src{display:inline-block;margin-top:12px;padding:4px 0;font-size:12px;font-weight:650;color:var(--muted);text-decoration:none}
+.src:hover{color:var(--ink)}
+
+/* 단추 */
+.primary{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:56px;margin:18px 0 0;padding:12px 20px;border:0;border-radius:14px;background:var(--brand);box-shadow:var(--felt-press);color:#fff;font:inherit;font-size:17px;font-weight:800;cursor:pointer;touch-action:manipulation}
+.primary:active{transform:translateY(2px);box-shadow:inset 0 2px 5px rgba(16,19,26,.3)}
+.primary .en{display:inline;margin:0;color:rgba(255,255,255,.82);font-size:13px}
+
+/* 끝 화면 */
+.done{padding-top:22px}
+.done h1{margin:0;font-size:32px;line-height:1.25;font-weight:850;letter-spacing:-.04em}
+.done .score{margin:8px 0 0;font-size:17px;font-weight:700}
+.card{margin-top:20px;padding:16px 14px 14px;border-radius:20px;background:var(--well)}
+.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 2px 12px}
+.card-head h2{margin:0;font-size:16px;font-weight:850}
+.card-head p{margin:0;font-size:14px;font-weight:750;color:var(--butter-deep);text-align:right}
+.card-head p .en{display:inline;margin-left:4px;font-size:12px;color:var(--butter-deep)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:0;padding:0;list-style:none}
+.week li{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--muted)}
+.week .tile{display:flex;align-items:center;justify-content:center;width:100%;max-width:44px;aspect-ratio:1;border-radius:12px;background:#e8eaed;color:#8a8e95;font-size:15px;font-weight:800}
+.week .stamp .tile{background:var(--butter);color:var(--butter-deep);box-shadow:inset 0 -3px 0 rgba(126,90,16,.25)}
+.week .today{color:var(--ink)}
+.week .today b{font-weight:850}
+.learned{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.learned li{padding:11px 12px;border-radius:14px;background:#fff}
+.learned .w{display:block;font-size:17px;font-weight:850;letter-spacing:-.02em}
+.learned .m{display:block;margin-top:2px;font-size:14px;font-weight:600;color:var(--ink)}
+.learned .again{display:inline-block;margin-top:6px;padding:3px 9px;border-radius:999px;background:var(--pop-wash);color:var(--pop-deep);font-size:12px;font-weight:750}
+.share-note{margin:10px 2px 0;font-size:13px;font-weight:650;color:var(--muted);min-height:1em}
+.copy-box{width:100%;margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;color:var(--ink);background:#fff}
+.tomorrow{text-wrap:balance;margin:26px 0 0;text-align:center;font-size:20px;font-weight:850;letter-spacing:-.02em}
+.tomorrow .en{font-size:13px}
+.note{margin:18px 0 0;font-size:12px;line-height:1.7;color:var(--muted);text-align:center;text-wrap:balance}
+.note .en{font-size:12px;font-weight:700;margin-top:0}
+.loading{margin-top:40vh;text-align:center;color:var(--muted);font-size:14px}
+
+@media(prefers-reduced-motion:no-preference){
+  .after,.done .card{animation:show .18s ease-out both}
+  .pick,.primary{transition:background-color .15s,color .15s,box-shadow .15s}
+}
+@keyframes show{from{opacity:0}to{opacity:1}}
+@media(max-width:360px){
+  main{padding-left:16px;padding-right:16px}
+  .idiom{font-size:30px}.idiom.long{font-size:25px}
+  .sentence{font-size:21px}
+  .pick{font-size:16px;padding:12px 14px}
+}

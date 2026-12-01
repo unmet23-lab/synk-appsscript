@@ -31,6 +31,8 @@
  * 공용 쪽을 이 판으로 바꾼다. 복사는 옆 이름(<파일>.예약사본)에 끝낸 뒤 바꿔 끼우고 수정 시각을 지킨다(검사 기록의 시각 대조가 그대로 산다). node_modules 안은 걷지 않는다.
  * 여러 회차가 같은 파일을 같이 넘기면 옆 이름을 먼저 만든 쪽만 넘기고 다른 쪽은 「열려 있음」이다. 바꾸기 직전에 공용 쪽을 다시 본다.
  * 남은사본은 최근 30분 안에 쓴 파일을 넘기지 않는다 — 도는 회차가 쓰는 중인 영상을 공용 자리에 내놓지 않는다.
+ * 빠르기(12-02, 사본 열여섯에 들기가 15분): 30분 넘게 그대로인 파일의 해시는 공용 git 폴더에 기억하고(해시 기억), 사본별 일은 일꾼 스레드 넷이 나눠 보며,
+ *   한 사본의 git 무시 목록은 한 번만 받고, 회차 표시 자리는 git을 띄우지 않고 .git 파일에서 읽는다. 판정은 그대로다.
  * 지워도 되는지: git 밖 파일 가운데 docs/마케팅은 넘기고, .tmp · node_modules · 빌드 결과는 버리는 것으로 보며, 그 밖 자리의 영상 · 소리 · 그림 · 문서가 있으면 「남은 것」이다.
  *   다만 공용 작업본의 같은 자리나 「앞판_…」 보존 폴더에 바이트가 같은 사본이 있는 것은 세지 않는다(11-17, 앱이 다시 준 사본에 남은 앞 세션의 qa 화면).
  *   「버림」으로 세는 것(11-19 유호님 「저절로 지워」 — 사본 쪽을 지워도 잃지 않는다): 공용 작업본 같은 자리의 판이 이 파일보다 나중에 쓰였고 30분 넘게 그대로인 것 ·
@@ -39,8 +41,10 @@
  */
 const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { Worker, MessageChannel, receiveMessageOnPort, isMainThread, workerData } = require('worker_threads');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 
 const 넘길곳 = 'docs/마케팅';
@@ -77,7 +81,17 @@ function 사본자리(옵션 = {}) { return path.resolve(옵션.자리 || 기본
 function 같은길(가, 나) { return path.resolve(가).toLowerCase() === path.resolve(나).toLowerCase(); }
 /** EnterWorktree(name)로 들어간 회차 사본인가 — 이 사본만 ExitWorktree가 지운다. 그 밖은 앱이 만들어 앱이 지운다 */
 function 이름으로든사본(폴더) { return /[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/i.test(폴더) && 예약이름.test(path.basename(폴더)); }
-function 회차표시자리(폴더) { return path.resolve(폴더, git(폴더, ['rev-parse', '--git-dir']).trim(), 회차표시이름); }
+/** 이 작업본의 git 폴더 — .git 파일(gitdir: …)이나 폴더를 바로 읽는다. 남은사본이 사본 수십 개마다 git을 띄우지 않게(12-02). 꼴이 다르면 git에 묻는다 */
+function git폴더(폴더) {
+  const 점git = path.join(폴더, '.git');
+  try {
+    if (fs.statSync(점git).isDirectory()) return 점git;
+    const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(점git, 'utf8'));
+    if (m) { const 자리 = path.resolve(폴더, m[1]); if (fs.existsSync(자리)) return 자리; }
+  } catch {}
+  return path.resolve(폴더, git(폴더, ['rev-parse', '--git-dir']).trim());
+}
+function 회차표시자리(폴더) { return path.join(git폴더(폴더), 회차표시이름); }
 /** 표시 읽기 — 표시가 없으면 null. 있는데 못 읽거나 꼴이 다르면 {}(회차 사본으로는 보되 끝난 사본으로는 안 본다) */
 function 회차표시읽기(폴더) {
   let 자리;
@@ -121,8 +135,8 @@ function 끝난뒤그대로인가(폴더, 표시) {
   try {
     const 지금 = 결과물모습(폴더);
     if (지금 === null || JSON.stringify(지금) !== JSON.stringify(끝.파일)) return false;
-    if (미커밋들(폴더).length) return false;
     if (git(폴더, ['rev-list', '-n', '1', 'HEAD', '--not', '--remotes=origin']).trim()) return false;
+    if (미커밋들(폴더).length) return false;
     return 안넘긴결과물(폴더, 공용작업본(폴더)).length === 0;
   } catch { return false; }
 }
@@ -167,10 +181,20 @@ function 옆링크맞추기(자리, 메인, 실행) {
   return 줄;
 }
 
+/**
+ * 남은사본 한 번 동안 사본별 무시 목록을 한 번만 받는다(12-02) — 끝난뒤그대로인가와 넘기기가 같은 사본에 같은 목록을 다시 물었다.
+ * 무시 목록은 작업본 전체를 걸어 바쁜 PC에서 한 번에 5~30초 걸린다. 남은사본은 남의 사본을 읽고 공용 쪽으로 복사만 해서 그동안 사본 쪽 목록이 바뀌지 않는다.
+ * `끝`은 쓰지 않는다 — 넘기는 동안 새로 생긴 파일을 넘기지 않은 채 「지워도 됨」을 내면 안 된다.
+ */
+let 목록기억 = null;
 /** git 밖 항목 목록(같은 항목을 두 번 내기도 한다 — Windows Git 2.55, 무시된 파일) */
 function 무시항목(나, 아래 = null) {
+  const 열쇠 = `${path.resolve(나).toLowerCase()}\0${아래 || ''}`;
+  if (목록기억 && 목록기억.has(열쇠)) return 목록기억.get(열쇠);
   const r = git(나, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', ...(아래 ? ['--', 아래] : [])]);
-  return [...new Set(r.split('\0').filter(Boolean).map((x) => x.replace(/\/$/, '')))];
+  const 목록 = [...new Set(r.split('\0').filter(Boolean).map((x) => x.replace(/\/$/, '')))];
+  if (목록기억) 목록기억.set(열쇠, 목록);
+  return 목록;
 }
 
 /** 편 폴더 안에서도 넘기지 않는 폴더 — 도구가 다시 만드는 캐시다. 넘길 결과물로 세면 공용 쪽이 더 새것일 때 끝난 사본이 「남은 것 있음」으로 남는다(11-15, 7.7GiB 사본이 .pyc 하나로 남음) */
@@ -200,7 +224,78 @@ function 링크대상(절대) {
   try { return fs.readlinkSync(절대); } catch { return null; }
 }
 
+/**
+ * 해시 기억(12-02) — 30분 넘게 그대로인 파일의 sha256을 경로 · 크기 · mtime ns · ctime ns · 아이노드로 기억한다.
+ * 들기가 회차마다 남은 사본 십여 개의 영상 수 GB를 다시 읽어 5분을 넘겼다(04:20 회차). 다섯 값 가운데 하나라도 다르면 다시 읽는다 —
+ * 덮어쓰기 · 시각 되돌리기 · 옮겨 오기는 ctime이나 경로 · 아이노드가 달라진다(끝난뒤그대로인가와 같은 근거). 최근 30분 안에 쓴 파일은 기억하지도 꺼내지도 않는다.
+ * 자리는 공용 git 폴더의 synk-sched-hash.json(작업본에 안 보이고 올라가지 않는다). SYNK_SCHED_HASH_CACHE로 다른 파일을 줄 수 있다(시험 · 재기).
+ * 바깥 함수(들기 · 넘기기 · 끝 · 남은사본)가 한 번 열고 끝에 한 번 쓴다. 기억이 열려 있지 않으면(하나넘기기를 바로 부를 때) 매번 읽는다.
+ */
+const 해시기억이름 = 'synk-sched-hash.json';
+const 기억보관ms = 14 * 24 * 60 * 60_000;
+let 지금기억 = null;
+function 해시기억자리(메인) {
+  if (process.env.SYNK_SCHED_HASH_CACHE) return path.resolve(process.env.SYNK_SCHED_HASH_CACHE);
+  const 점git = path.join(메인, '.git');
+  try { return fs.statSync(점git).isDirectory() ? path.join(점git, 해시기억이름) : null; } catch { return null; }
+}
+function 해시기억읽기(자리) {
+  try { const 값 = JSON.parse(fs.readFileSync(자리, 'utf8')); return 값 && typeof 값 === 'object' && !Array.isArray(값) ? 값 : {}; } catch { return {}; }
+}
+/** 바깥 함수의 몸을 해시 기억과 함께 돈다 — 안쪽에서 다시 불리면(들기 → 남은사본 → 넘기기) 연 기억을 그대로 쓴다 */
+function 기억과함께(메인, f) {
+  if (지금기억) return f();
+  const 자리 = 해시기억자리(메인);
+  지금기억 = { 자리, 표: 자리 ? 해시기억읽기(자리) : {}, 바뀜: false };
+  try { return f(); } finally {
+    const 기억 = 지금기억;
+    지금기억 = null;
+    if (기억.자리 && 기억.바뀜) 해시기억쓰기(기억);
+  }
+}
+/** 같이 도는 회차가 그새 쓴 것과 합쳐 옆 이름에 다 쓴 뒤 바꿔 끼운다. 못 쓰면 다음에 다시 읽을 뿐이라 멈추지 않는다 */
+function 해시기억쓰기(기억) {
+  const 지금 = Date.now();
+  const 표 = { ...해시기억읽기(기억.자리), ...기억.표 };
+  for (const [k, v] of Object.entries(표)) if (!Array.isArray(v) || v.length !== 6 || 지금 - v[5] > 기억보관ms) delete 표[k];
+  const 임시 = `${기억.자리}.${process.pid}.tmp`;
+  try { fs.writeFileSync(임시, JSON.stringify(표)); fs.renameSync(임시, 기억.자리); } catch {} finally { fs.rmSync(임시, { force: true }); }
+}
+function 해시열쇠(파일) { const p = path.resolve(파일); return process.platform === 'win32' ? p.toLowerCase() : p; }
+/** 기억할 만큼 오래 그대로인 파일의 모습 — [크기, mtime ns, ctime ns, 아이노드](글자). 최근 30분 안에 바뀌었으면 null */
+function 굳은모습(파일) {
+  const st = fs.statSync(파일, { bigint: true });
+  const 바뀐때 = Number((st.mtimeNs > st.ctimeNs ? st.mtimeNs : st.ctimeNs) / 1_000_000n);
+  if (Date.now() - 바뀐때 < 쓰는중ms) return null;
+  return [String(st.size), String(st.mtimeNs), String(st.ctimeNs), String(st.ino)];
+}
+
 function 해시(파일) {
+  if (!지금기억) return 해시읽기(파일);
+  const 열쇠 = 해시열쇠(파일);
+  let 모습 = null;
+  try { 모습 = 굳은모습(파일); } catch {}
+  const 있던 = 지금기억.표[열쇠];
+  if (모습 && Array.isArray(있던) && 있던.length === 6 && 모습.every((x, i) => x === 있던[i])) {
+    // 쓴 날을 하루에 한 번만 고친다 — 매 회차 기억 파일을 다시 쓰지 않게
+    if (Date.now() - 있던[5] > 24 * 60 * 60_000) { 있던[5] = Date.now(); 기억더하기(열쇠, 있던); }
+    return 있던[4];
+  }
+  const 값 = 해시읽기(파일);
+  // 읽는 동안 바뀌지 않았을 때만 기억한다
+  let 뒤 = null;
+  try { 뒤 = 굳은모습(파일); } catch {}
+  if (모습 && 뒤 && 모습.every((x, i) => x === 뒤[i])) 기억더하기(열쇠, [...모습, 값, Date.now()]);
+  return 값;
+}
+/** 새로 기억한 것은 따로도 적는다 — 일꾼(사본들보기)이 본 것을 바깥 기억에 돌려준다 */
+function 기억더하기(열쇠, 값) {
+  지금기억.표[열쇠] = 값;
+  지금기억.바뀜 = true;
+  if (지금기억.새것) 지금기억.새것[열쇠] = 값;
+}
+
+function 해시읽기(파일) {
   const h = crypto.createHash('sha256');
   const fd = fs.openSync(파일, 'r');
   try {
@@ -273,6 +368,9 @@ function 검사기록시각(나, 상대) {
 
 function 넘기기(옵션 = {}) {
   const { 나, 메인 } = 짝(옵션.저장소 || process.cwd());
+  return 기억과함께(메인, () => 넘기기몸(나, 메인, 옵션));
+}
+function 넘기기몸(나, 메인, 옵션) {
   const { 파일, 링크 } = git밖(나);
   const 셈 = {};
   const 공용이더새것 = [];
@@ -459,6 +557,9 @@ function 안넘긴결과물(나, 메인 = null) { return 안넘긴결과물나�
 
 function 끝(옵션 = {}) {
   const { 나, 메인 } = 짝(옵션.저장소 || process.cwd());
+  return 기억과함께(메인, () => 끝몸(나, 메인, 옵션));
+}
+function 끝몸(나, 메인, 옵션) {
   const 앱사본 = !이름으로든사본(나);
   // 넘기기 전에 찍는다 — 넘기는 동안이나 그 뒤에 바뀐 것은 이 모습과 달라져 다음 회차가 다시 본다
   const 앞모습 = 옵션.실행 && 앱사본 ? 결과물모습(나) : null;
@@ -525,11 +626,14 @@ function 들기(옵션 = {}) {
 
 function 남은사본(옵션 = {}) {
   const 시작 = path.resolve(옵션.저장소 || process.cwd());
-  const 메인 = 공용작업본(뿌리(시작));
-  const 지금 = 뿌리(시작).toLowerCase();
+  const 나 = 뿌리(시작);
+  const 메인 = 공용작업본(나);
+  return 기억과함께(메인, () => 남은사본몸(나, 메인, 옵션));
+}
+function 남은사본몸(나, 메인, 옵션) {
+  const 지금 = 나.toLowerCase();
   const 자리 = 사본자리(옵션);
-  const 결과 = [];
-  let 끝난그대로 = 0;
+  const 볼것 = [];
   for (const { 폴더 } of 등록사본(메인)) {
     const 이름 = path.basename(폴더);
     const 회차자리 = /[\\/]\.claude[\\/]worktrees[\\/]/i.test(폴더) || 같은길(path.dirname(폴더), 자리);
@@ -537,16 +641,103 @@ function 남은사본(옵션 = {}) {
     // 표시 없는 앱 사본은 사람이 여는 세션일 수 있다 — 그 영상을 넘기거나 이어 받으라고 보이지 않는다
     const 표시 = 회차표시읽기(폴더);
     if (!예약이름.test(이름) && 표시 === null) continue;
-    if (표시 !== null && 끝난뒤그대로인가(폴더, 표시)) { 끝난그대로 += 1; continue; }
+    볼것.push({ 폴더, 표시 });
+  }
+  const 결과 = [];
+  let 끝난그대로 = 0;
+  for (const 줄 of 사본들보기(볼것, 메인, 옵션)) {
+    if (줄 === '끝난그대로') 끝난그대로 += 1;
+    else 결과.push(줄);
+  }
+  return { 결과: 옵션.실행 ? '넘김' : '미리 보기', 공용작업본: 메인, 사본: 결과, 끝난그대로 };
+}
+
+/** 남은 회차 사본 하나 — 끝난 뒤 그대로면 '끝난그대로', 아니면 보일 줄. 무시 목록은 이 사본 안에서 한 번만 받는다 */
+function 사본하나보기(폴더, 표시, 메인, 옵션) {
+  const 앞기억 = 목록기억;
+  목록기억 = new Map();
+  try {
+    if (표시 !== null && 끝난뒤그대로인가(폴더, 표시)) return '끝난그대로';
     let 미커밋목록 = null;
     try { 미커밋목록 = git(폴더, ['status', '--porcelain=v1', '--untracked-files=normal']).split('\n').filter(Boolean).map((l) => l.slice(3)); } catch {}
     let 넘김;
-    try { 넘김 = 넘기기({ 저장소: 폴더, 실행: 옵션.실행, 쓰는중건너뜀: true }); } catch (e) { 넘김 = { 결과: `못 넘김 — ${e.message}` }; }
+    // 등록된 사본의 뿌리라 짝(git rev-parse)을 다시 묻지 않는다 — 공용 git 폴더가 같아 공용 작업본도 같다
+    try { 넘김 = 넘기기몸(폴더, 메인, { 실행: 옵션.실행, 쓰는중건너뜀: true }); } catch (e) { 넘김 = { 결과: `못 넘김 — ${e.message}` }; }
     // 반쯤 만든 편은 파일이 수백이라 편 폴더를 따로 보인다 — 다음 회차가 어디서 이어 받을지 바로 알게
     const 미커밋편 = [...new Set((미커밋목록 || []).map((p) => (/^docs\/마케팅\/[^/]+/.exec(p.replace(/^"|"$/g, '')) || [])[0]).filter(Boolean))];
-    결과.push({ 이름, 폴더, 미커밋: 미커밋목록 && 미커밋목록.length, 미커밋편, 미커밋목록: 미커밋목록 && 미커밋목록.slice(0, 20), 넘김: { 결과: 넘김.결과, 파일: 넘김.파일, 셈: 넘김.셈, 공용이더새것: 넘김.공용이더새것 } });
+    return { 이름: path.basename(폴더), 폴더, 미커밋: 미커밋목록 && 미커밋목록.length, 미커밋편, 미커밋목록: 미커밋목록 && 미커밋목록.slice(0, 20), 넘김: { 결과: 넘김.결과, 파일: 넘김.파일, 셈: 넘김.셈, 공용이더새것: 넘김.공용이더새것 } };
+  } finally { 목록기억 = 앞기억; }
+}
+
+/**
+ * 사본들을 일꾼 스레드 몇 개가 나눠 본다(12-02) — 사본마다 git 목록 · 상태가 작업본 전체를 걸어 한 줄로 돌면 사본 수만큼 기다렸다.
+ * 바깥에서는 그대로 동기 함수다: 일꾼이 줄을 보낼 때마다 깨어 받는다(Atomics.wait + receiveMessageOnPort). 차례는 공유 칸에서 하나씩 집어 간다.
+ * 해시 기억은 바깥 것을 복사해 주고 일꾼이 새로 기억한 것을 돌려받아 바깥이 한 번에 쓴다. 일꾼이 못 뜨거나 못 본 사본은 여기서 한 줄로 본다.
+ * SYNK_SCHED_WORKERS로 일꾼 수를 바꾼다(1이면 한 줄로 돈다).
+ */
+const 일꾼표 = '예약사본 사본보기';
+function 사본들보기(볼것, 메인, 옵션) {
+  const 한줄 = () => 볼것.map(({ 폴더, 표시 }) => 사본하나보기(폴더, 표시, 메인, 옵션));
+  const 수 = Math.min(Number(process.env.SYNK_SCHED_WORKERS) || 4, 볼것.length, Math.max(1, os.cpus().length));
+  if (수 <= 1) return 한줄();
+  // [0] 다음 차례 · [1] 끝낸 일꾼 수 · [2] 뜬 일꾼 수
+  const 공유 = new Int32Array(new SharedArrayBuffer(12));
+  const 일꾼들 = [];
+  for (let k = 0; k < 수; k++) {
+    const { port1, port2 } = new MessageChannel();
+    try {
+      const w = new Worker(__filename, { workerData: { 종류: 일꾼표, 볼것, 메인, 옵션: { 실행: Boolean(옵션.실행) }, 공유: 공유.buffer, 해시표: 지금기억 ? 지금기억.표 : null, 포트: port2 }, transferList: [port2] });
+      w.unref();
+      일꾼들.push({ w, 포트: port1 });
+    } catch { port1.close(); }
   }
-  return { 결과: 옵션.실행 ? '넘김' : '미리 보기', 공용작업본: 메인, 사본: 결과, 끝난그대로 };
+  const 결과 = new Array(볼것.length);
+  let 받은 = 0, 마지막소식 = Date.now();
+  const 시작 = Date.now();
+  const 받기 = () => {
+    for (const { 포트 } of 일꾼들) {
+      for (let m = receiveMessageOnPort(포트); m; m = receiveMessageOnPort(포트)) {
+        const { i, 줄, 오류, 새해시 } = m.message;
+        마지막소식 = Date.now();
+        if (새해시 && 지금기억) for (const [k, v] of Object.entries(새해시)) { 지금기억.표[k] = v; 지금기억.바뀜 = true; }
+        // 일꾼이 놓친 사본(오류)도 받은 것으로 센다 — 아래에서 여기서 다시 본다
+        받은 += 1;
+        if (!오류) 결과[i] = 줄;
+      }
+    }
+  };
+  while (일꾼들.length) {
+    받기();
+    if (받은 === 볼것.length || Atomics.load(공유, 1) >= 일꾼들.length) break;
+    // 하나도 못 떴거나 오래 소식이 없으면 남은 것은 여기서 본다
+    if (Atomics.load(공유, 2) === 0 && Date.now() - 시작 > 60_000) break;
+    if (Date.now() - 마지막소식 > 20 * 60_000) break;
+    Atomics.wait(공유, 1, Atomics.load(공유, 1), 500);
+  }
+  받기();
+  for (const { w, 포트 } of 일꾼들) { 포트.close(); w.terminate(); }
+  return 볼것.map(({ 폴더, 표시 }, i) => (결과[i] !== undefined ? 결과[i] : 사본하나보기(폴더, 표시, 메인, 옵션)));
+}
+
+/** 일꾼 스레드 — 차례를 집어 사본 하나씩 보고 줄을 보낸다 */
+function 일꾼() {
+  const { 볼것, 메인, 옵션, 해시표, 포트 } = workerData;
+  const 공유 = new Int32Array(workerData.공유);
+  Atomics.add(공유, 2, 1);
+  try {
+    if (해시표) 지금기억 = { 자리: null, 표: 해시표, 바뀜: false, 새것: null };
+    for (let i = Atomics.add(공유, 0, 1); i < 볼것.length; i = Atomics.add(공유, 0, 1)) {
+      if (지금기억) 지금기억.새것 = {};
+      let 줄 = null, 오류 = null;
+      try { 줄 = 사본하나보기(볼것[i].폴더, 볼것[i].표시, 메인, 옵션); } catch (e) { 오류 = String((e && e.message) || e); }
+      포트.postMessage({ i, 줄, 오류, 새해시: 지금기억 ? 지금기억.새것 : null });
+      Atomics.notify(공유, 1);
+    }
+  } finally {
+    Atomics.add(공유, 1, 1);
+    Atomics.notify(공유, 1);
+    포트.close();
+  }
 }
 
 function 인자읽기(argv) {
@@ -608,6 +799,7 @@ function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (require.main === module) process.exitCode = main();
+if (!isMainThread && workerData && workerData.종류 === 일꾼표) 일꾼();
+else if (require.main === module && isMainThread) process.exitCode = main();
 
 module.exports = { 들기, 넘기기, 끝, 남은사본, git밖, 링크끊기, 안넘긴결과물, 하나넘기기, 인자읽기, main, 예약이름 };
