@@ -32,7 +32,9 @@ function maskDisplay(value, homeDir = os.homedir()) {
     text = text.replace(new RegExp(escapedWin, 'gi'), '~').replace(new RegExp(escapedPosix, 'gi'), '~');
   }
   text = text
-    .replace(/\b(?:sk-ant-|sk-|ghp_|gho_|hf_)[A-Za-z0-9_-]{8,}\b/g, '[비공개키]')
+    .replace(/\b(https?:\/\/)([^/\s@]+)@/gi, '$1[계정]@')
+    .replace(/\b(?:sk-ant-|sk-|ghp_|gho_)[A-Za-z0-9_-]{8,}\b/g, '[비공개키]')
+    .replace(/\bhf_[A-Za-z0-9]{20,}\b/g, '[비공개키]')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[계정]');
   return text;
 }

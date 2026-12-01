@@ -1,0 +1,222 @@
+// 워크플로우 계기판(2026-12-02): PC의 로컬 통합 계기판(tools/워크플로우계기판.js)이 만든 마스킹 스냅샷을
+// 관리자 더보기 서랍에서 웹과 휴대폰으로 언제든 보게 한다. PC가 「node tools/워크플로우계기판.js --동기화 --실행」으로 판 하나를 통째로 올리고
+// 서버는 최신 판 하나만 둔다. 저장은 documents 표의 한 종류(workflowBoardSnapshot / latest)라 스키마가 바뀌지 않는다.
+// 서버는 받은 판을 그대로 믿지 않는다. 제어 문자를 지우고, 절대 경로 열쇠(rawPath 같은 것)는 버리고,
+// 남은 글에 사용자 폴더(C:\Users\<이름>, /c/Users, /mnt/c/Users, /Users, /home)가 있으면 ~로 가리고,
+// 링크는 자격 증명과 비밀 쿼리, 사용자 폴더가 없는 http(s)만 남긴다.
+
+export const WORKFLOW_BOARD_KIND='workflowBoardSnapshot';
+export const WORKFLOW_BOARD_ID='latest';
+export const WORKFLOW_BOARD_LIMITS=Object.freeze({bytes:2000000,workflows:600,github:300,huggingface:300,stages:40,actors:40,
+  array:600,keys:120,depth:7,text:4000,futureSkewMs:5*60000});
+
+export const workflowBoardError=(message,status,code)=>Object.assign(new Error(message),{status,code});
+const invalid=field=>{throw workflowBoardError(`계기판 스냅샷의 ${field} 값을 확인해 주세요.`,400,'SYNK_WORKFLOW_BOARD_INVALID');};
+const plain=value=>!!value&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
+
+// 줄바꿈과 탭만 남기고 제어 문자, 방향 뒤집기 문자를 지운다. 짝 없는 대리 문자는 바꿔 둔다.
+const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+function cleanText(value){
+  const text=String(value).replace(CONTROL,'');
+  return (typeof text.toWellFormed==='function'?text.toWellFormed():text).slice(0,WORKFLOW_BOARD_LIMITS.text);
+}
+
+// 사용자 폴더. 이름은 Windows 계정 이름에 못 쓰는 글자(" / \ [ ] : ; | = , + * ? < >)와 공백에서 끊는다.
+// 공백이 든 계정(C:\Users\Jane Doe)은 낱말을 이어 붙이되, 뒤가 경로 구분자나 따옴표, 줄 끝, 글 끝일 때만 통째로 가린다.
+// 그 꼴이 아니면 첫 낱말만 가린다. Git Bash(/c/Users), WSL(/mnt/c/Users), macOS(/Users), 리눅스(/home)도 같다.
+// 앞에 글자가 붙은 주소 경로(https://github.com/Users/x)는 사용자 폴더가 아니다.
+const HOME_RULES=[
+  /[A-Za-z]:[\\/]+[Uu]sers[\\/]+[^\\/\s"'<>|:;,=+*?[\]]+(?:[ \t]+[^\\/\s"'<>|:;,=+*?[\]]+)*(?=[\\/"'<>|\r\n]|$)/g,
+  /[A-Za-z]:[\\/]+[Uu]sers[\\/]+[^\\/\s"'<>|:;,=+*?[\]]+/g,
+  /(?<![A-Za-z0-9._~-])(?:\/mnt)?\/[A-Za-z]\/[Uu]sers\/[^\\/\s"'<>|:;,=+*?[\]]+(?:[ \t]+[^\\/\s"'<>|:;,=+*?[\]]+)*(?=[\\/"'<>|\r\n]|$)/g,
+  /(?<![A-Za-z0-9._~-])(?:\/mnt)?\/[A-Za-z]\/[Uu]sers\/[^\\/\s"'<>|:;,=+*?[\]]+/g,
+  /(?<![A-Za-z0-9._~-])\/(?:Users|home)\/[^\\/\s"'<>|:;,=+*?[\]]+(?:[ \t]+[^\\/\s"'<>|:;,=+*?[\]]+)*(?=[\\/"'<>|\r\n]|$)/g,
+  /(?<![A-Za-z0-9._~-])\/(?:Users|home)\/[^\\/\s"'<>|:;,=+*?[\]]+/g,
+];
+export function workflowBoardMaskHome(value){return HOME_RULES.reduce((text,rule)=>text.replace(rule,'~'),String(value));}
+
+// 주소 쿼리에서 이 낱말이 든 칸은 비밀로 본다. 낱말로 나눠 맞추므로 keyword, design, author 같은 이름은 그대로 둔다.
+const SECRET_PARAM_WORDS=new Set(['token','auth','key','apikey','secret','password','passwd','pwd','sig','signature','credential','credentials',
+  'session','sessionid','accesstoken','authtoken','idtoken','refreshtoken','clientsecret','jwt']);
+export function workflowBoardSecretParam(name){
+  const words=String(name||'').replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return words.some(word=>SECRET_PARAM_WORDS.has(word))||SECRET_PARAM_WORDS.has(words.join(''));
+}
+// 알려진 열쇠 모양. 허깅페이스 토큰은 hf_ 뒤에 밑줄 없는 영숫자가 20자 이상일 때만 본다(hf_transfer, hf_hub_download, hf_model_scan.py는 그대로).
+// 일반 sk- 열쇠도 20자 이상만 본다(sk-learn 같은 저장소 이름은 그대로).
+export const WORKFLOW_BOARD_SECRET_SHAPES=Object.freeze([
+  /\b(?:sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{20,}|(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9_-]{8,}|github_pat_[A-Za-z0-9_-]{8,}|xox[abpr]-[A-Za-z0-9_-]{8,})/g,
+  /\bhf_[A-Za-z0-9]{20,}\b/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/g,
+]);
+const EMAIL=/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// 주소의 사용자 정보(https://user:pass!word@host)는 마지막 @까지 지운다. 메일 가림보다 먼저 해야 비밀번호 조각이 남지 않는다.
+const USERINFO=/\b([a-z][a-z0-9+.-]*:\/\/)[^\/\s?#"'<>]*@/gi;
+// 글 속 http(s) 주소는 # 뒤를 떼고 비밀 쿼리 값을 가린다. 한글이 나오면 주소가 끝난 것으로 본다.
+const WEB_URL=/\bhttps?:\/\/[^\s"'<>\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]+/gi;
+// 명령줄 플래그(--api-key, --hf-token=..., --password ...), 환경 변수 꼴(API_KEY=, HF_TOKEN:), 인증 머리말 뒤의 값
+const FLAG_SECRET=/(--(?:[A-Za-z0-9]+[-_])*(?:api[-_]?key|access[-_]?token|auth[-_]?token|token|secret|password|passwd|pwd|auth)(?:=|[ \t]+))(?!--)("[^"]*"|'[^']*'|[^\s"'&;,]+)/gi;
+const ENV_SECRET=/\b([A-Za-z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD)[ \t]*[=:][ \t]*)("[^"]*"|'[^']*'|[^\s"'&;,]+)/gi;
+const AUTH_HEADER=/(Authorization[ \t]*[:=][ \t]*)(?:(?:Bearer|Basic|Token)[ \t]+)?[^\s"',;]+/gi;
+const BEARER=/\b(Bearer)[ \t]+[A-Za-z0-9._~+\/=-]{6,}/gi;
+function maskUrlText(url){
+  const hash=url.indexOf('#'),bare=hash<0?url:url.slice(0,hash);
+  return bare.replace(/([?&;])([^=&#;?]+)=([^&#;]*)/g,(all,sep,name)=>workflowBoardSecretParam(name)?`${sep}${name}=[비공개키]`:all);
+}
+
+// 표시용 글에 남은 사용자 폴더와 열쇠, 메일 주소를 가린다(PC 동기화 도구의 maskUploadText와 같은 결, 서버에서 한 번 더).
+export function workflowBoardMask(value){
+  let text=workflowBoardMaskHome(cleanText(value).replace(USERINFO,'$1'))
+    .replace(WEB_URL,maskUrlText)
+    .replace(AUTH_HEADER,'$1[비공개키]').replace(BEARER,'$1 [비공개키]')
+    .replace(FLAG_SECRET,'$1[비공개키]').replace(ENV_SECRET,'$1[비공개키]');
+  for(const shape of WORKFLOW_BOARD_SECRET_SHAPES)text=text.replace(shape,'[비공개키]');
+  return text.replace(EMAIL,'[계정]');
+}
+
+// 링크 경로와 쿼리에 사용자 폴더, 알려진 열쇠, 메일 주소가 있는지 본다. 퍼센트 인코딩을 푼 글도 본다.
+const LINK_HOME=[/[A-Za-z]:[\\/]+[Uu]sers[\\/]/,/(?:^|[^A-Za-z0-9._~-])\/(?:mnt\/)?[A-Za-z]\/[Uu]sers\//,/(?:^|[^A-Za-z0-9._~-])\/(?:Users|home)\/[^\/\s]+/];
+const once=rule=>new RegExp(rule.source,rule.flags.replace('g',''));
+const LINK_LEAKS=[...LINK_HOME,...WORKFLOW_BOARD_SECRET_SHAPES.map(once),once(EMAIL)];
+function linkLeaks(text){
+  let decoded=text;try{decoded=decodeURIComponent(text);}catch{}
+  return [text,decoded].some(value=>LINK_LEAKS.some(rule=>rule.test(value)));
+}
+// 링크는 http, https이고 자격 증명이 없을 때만 남긴다. 비밀 쿼리 칸과 # 뒤는 떼고,
+// 남은 경로나 쿼리에 사용자 폴더, 열쇠, 메일 주소가 있으면 빈 글이다(판 전체를 거절하지 않는다).
+export function workflowBoardLink(value){
+  if(typeof value!=='string'||!value||value.length>2000)return '';
+  let parsed;try{parsed=new URL(cleanText(value).trim());}catch{return '';}
+  if(!['http:','https:'].includes(parsed.protocol)||!parsed.hostname||parsed.username||parsed.password)return '';
+  parsed.hash='';
+  for(const name of [...new Set(parsed.searchParams.keys())].filter(workflowBoardSecretParam))parsed.searchParams.delete(name);
+  if(linkLeaks(parsed.pathname+parsed.search))return '';
+  return parsed.href;
+}
+
+// 절대 경로나 비밀을 담을 수 있는 열쇠는 무조건 버린다. 마스킹된 표시용 경로 열쇠만 남긴다.
+const KEEP_PATH_KEYS=new Set(['pathDisplay','localPathDisplay','sourcePath','codePath','location','repoRootDisplay']);
+const DROP_KEY=/(?:path|paths|dir|dirs|root|home|cwd)$/i;
+const SECRET_KEY=/(?:token|password|passwd|secret|cookie|credential|credentials|apikey|api_key|authorization|session|env)$/i;
+const LINK_KEY=/(?:url|href|homepage)$/i;
+const SAFE_KEY=/^[\p{L}_][\p{L}\p{N}_-]{0,63}$/u;
+const BLOCKED_KEYS=new Set(['__proto__','constructor','prototype']);
+export function workflowBoardKeyKept(key){
+  if(typeof key!=='string'||!SAFE_KEY.test(key)||BLOCKED_KEYS.has(key))return false;
+  if(KEEP_PATH_KEYS.has(key))return true;
+  return !DROP_KEY.test(key)&&!SECRET_KEY.test(key);
+}
+
+function clean(value,field,depth,key=''){
+  if(value===null)return null;
+  if(typeof value==='string')return LINK_KEY.test(key)?workflowBoardLink(value):workflowBoardMask(value);
+  if(typeof value==='number')return Number.isFinite(value)?value:null;
+  if(typeof value==='boolean')return value;
+  if(typeof value!=='object')return undefined;
+  if(depth>=WORKFLOW_BOARD_LIMITS.depth)invalid(field);
+  if(Array.isArray(value)){
+    if(value.length>WORKFLOW_BOARD_LIMITS.array)invalid(field);
+    return value.map((item,i)=>clean(item,`${field}[${i}]`,depth+1)).filter(item=>item!==undefined);
+  }
+  if(!plain(value))invalid(field);
+  const keys=Object.keys(value);
+  if(keys.length>WORKFLOW_BOARD_LIMITS.keys)invalid(field);
+  const out={};
+  for(const name of keys){
+    if(!workflowBoardKeyKept(name))continue;
+    const next=clean(value[name],`${field}.${name}`,depth+1,name);
+    if(next!==undefined)out[name]=next;
+  }
+  return out;
+}
+
+function items(value,max,field){
+  if(!Array.isArray(value)||value.length>max)invalid(field);
+  return value.map((item,i)=>{if(!plain(item))invalid(`${field}[${i}]`);return clean(item,`${field}[${i}]`,1);});
+}
+function optionalItems(value,max,field){return value===undefined?undefined:items(value,max,field);}
+function optionalObject(value,field,{nullable=false,array=false}={}){
+  if(value===undefined)return undefined;
+  if(value===null&&nullable)return null;
+  if(array&&Array.isArray(value))return clean(value,field,0);
+  if(!plain(value))invalid(field);
+  return clean(value,field,0);
+}
+
+// ISO 시각을 나노초까지 읽는다(Z 또는 +09:00 같은 시간대 표기 포함). 밀리초로 자르면 .0019Z와 .0011Z가 같아져
+// 늦게 온 옛 판이 새 판을 덮으므로 소수부 아홉 자리를 그대로 비교한다. 없는 날과 없는 시각은 받지 않는다.
+const ISO_INSTANT=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,9}))?)?(Z|[+-]\d\d:\d\d)$/;
+export function workflowBoardInstant(value){
+  if(typeof value!=='string'||value.length>40)return null;
+  const m=ISO_INSTANT.exec(value);
+  if(!m||Number(m[4])>23||Number(m[5])>59||Number(m[6]||0)>59)return null;
+  const day=`${m[1]}-${m[2]}-${m[3]}`,check=Date.parse(day+'T00:00:00Z');
+  if(!Number.isFinite(check)||new Date(check).toISOString().slice(0,10)!==day)return null;
+  const base=Date.parse(`${day}T${m[4]}:${m[5]}:${m[6]||'00'}${m[8]}`);
+  if(!Number.isFinite(base))return null;
+  const fraction=(m[7]||'').padEnd(9,'0');
+  return {ns:BigInt(base)*1000000n+BigInt(fraction),ms:base+Math.floor(Number(fraction)/1e6),exact:`${new Date(base).toISOString().slice(0,19)}.${fraction}Z`};
+}
+// 두 ISO 시각의 앞뒤. 읽지 못하는 시각이 있으면 null이다.
+export function compareIsoInstant(a,b){
+  const x=workflowBoardInstant(a),y=workflowBoardInstant(b);
+  if(!x||!y)return null;
+  return x.ns<y.ns?-1:x.ns>y.ns?1:0;
+}
+
+function normalizeWithInstant(input,now){
+  if(!plain(input))invalid('body');
+  let bytes;try{bytes=Buffer.byteLength(JSON.stringify(input),'utf8');}catch{invalid('body');}
+  if(bytes>WORKFLOW_BOARD_LIMITS.bytes)throw workflowBoardError('계기판 스냅샷이 너무 커요. 항목 수를 줄여 다시 올려 주세요.',413,'SYNK_WORKFLOW_BOARD_TOO_LARGE');
+  if(input.version!==1)invalid('version');
+  const instant=workflowBoardInstant(input.generatedAt);
+  if(!instant)invalid('generatedAt');
+  if(instant.ms>now+WORKFLOW_BOARD_LIMITS.futureSkewMs)invalid('generatedAt');
+  if(!plain(input.summary))invalid('summary');
+  const snapshot={version:1,generatedAt:new Date(instant.ms).toISOString(),summary:clean(input.summary,'summary',0),
+    workflows:items(input.workflows,WORKFLOW_BOARD_LIMITS.workflows,'workflows'),
+    github:items(input.github,WORKFLOW_BOARD_LIMITS.github,'github'),
+    huggingface:items(input.huggingface,WORKFLOW_BOARD_LIMITS.huggingface,'huggingface')};
+  const rsi=optionalObject(input.rsi,'rsi',{nullable:true});if(rsi!==undefined)snapshot.rsi=rsi;
+  const stages=optionalItems(input.stages,WORKFLOW_BOARD_LIMITS.stages,'stages');if(stages)snapshot.stages=stages;
+  const actors=optionalItems(input.actors,WORKFLOW_BOARD_LIMITS.actors,'actors');if(actors)snapshot.actors=actors;
+  const guide=optionalObject(input.guide,'guide',{nullable:true});if(guide!==undefined)snapshot.guide=guide;
+  if(input.scanMs!==undefined){if(typeof input.scanMs!=='number'||!Number.isFinite(input.scanMs)||input.scanMs<0)invalid('scanMs');snapshot.scanMs=Math.round(input.scanMs);}
+  const sources=optionalObject(input.sources,'sources',{nullable:true,array:true});if(sources!==undefined)snapshot.sources=sources;
+  return {snapshot,instant};
+}
+export function normalizeWorkflowBoardSnapshot(input,{now=Date.now()}={}){return normalizeWithInstant(input,now).snapshot;}
+
+export function createWorkflowBoardService({store,clock=()=>Date.now()}){
+  const nowMs=()=>{const value=clock();const ms=typeof value==='number'?value:Date.parse(value);if(!Number.isFinite(ms))throw workflowBoardError('서버 시각을 읽지 못했어요.',500,'SYNK_WORKFLOW_BOARD_CLOCK');return ms;};
+  function admin(user){
+    if(!user)throw workflowBoardError('먼저 로그인해 주세요.',401,'SYNK_WORKFLOW_BOARD_LOGIN');
+    if(user.role!=='admin')throw workflowBoardError('관리자만 볼 수 있어요.',403,'SYNK_WORKFLOW_BOARD_ADMIN');
+  }
+  const current=()=>store.get(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID);
+  const countsOf=snapshot=>({workflows:snapshot?.workflows?.length||0,github:snapshot?.github?.length||0,huggingface:snapshot?.huggingface?.length||0});
+
+  function getSnapshot(user){
+    admin(user);
+    const doc=current();
+    if(!doc||!plain(doc.snapshot))return {hasSnapshot:false,snapshot:null,syncedAt:null,syncedBy:null};
+    return {hasSnapshot:true,snapshot:doc.snapshot,syncedAt:doc.syncedAt||null,syncedBy:doc.syncedBy||null};
+  }
+
+  // PC 동기화 도구가 부른다. 판을 통째로 갈아 끼운다. 겹친 두 실행에서 늦게 읽은 옛 판이 새 판을 덮지 않게, 더 이른 판은 받지 않는다.
+  // 비교는 저장해 둔 원래 시각(generatedAtExact, 나노초 아홉 자리)으로 한다. 같은 시각이면 갈아 끼운다.
+  function saveSnapshot(user,input){
+    admin(user);
+    const now=nowMs(),{snapshot,instant}=normalizeWithInstant(input,now),syncedAt=new Date(now).toISOString();
+    return store.transaction(()=>{
+      const prev=current();
+      const prevAt=workflowBoardInstant(prev?.generatedAtExact||'')||workflowBoardInstant(prev?.generatedAt||'');
+      if(prevAt&&prevAt.ns>instant.ns)return {stored:false,syncedAt:prev.syncedAt||null,counts:countsOf(snapshot)};
+      store.put(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID,{version:1,generatedAt:snapshot.generatedAt,generatedAtExact:instant.exact,syncedAt,syncedBy:user.id,snapshot});
+      return {stored:true,syncedAt,counts:countsOf(snapshot)};
+    });
+  }
+
+  return {getSnapshot,saveSnapshot};
+}

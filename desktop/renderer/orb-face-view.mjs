@@ -36,6 +36,8 @@ const PROGRAM_ICON = Object.freeze({
   health: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 10.5h3.2l1.8-4.5 3 8 2-5.5 1.2 2h3.8" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   /* 사무실: 방 하나와 점 눈 둘(솔리오 사무실 시안의 오브제) */
   office: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.4" y="5" width="13.2" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><circle cx="7.6" cy="10" r="1.2" fill="currentColor"/><circle cx="12.4" cy="10" r="1.2" fill="currentColor"/></svg>',
+  /* 워크플로우: 앞 칸에서 다음 칸으로 꺾여 내려가는 흐름 한 줄(12-02) */
+  workflows: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.6" y="3.4" width="5.8" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><rect x="11.6" y="12.2" width="5.8" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8.4 5.6h4.1a2 2 0 0 1 2 2v4.2M12.9 10.4l1.6 1.6 1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 });
 /* 다가가서 잠깐 머물러야 열리고, 벗어나서 잠깐 지나야 닫힌다(시안 NEAR). pad는 오브제 줄에 다가갔다고 보는 거리(px) */
 const NEAR = Object.freeze({ row: 120, prog: 180, close: 400, pad: 64, open: 150, fast: 260, orb: 18, name: 10, zone: 44 });
@@ -44,6 +46,30 @@ const NEAR = Object.freeze({ row: 120, prog: 180, close: 400, pad: 64, open: 150
  * (사이트방문 설계 6절, 맡긴 세션 11-18, 계정건강 PC앱_구현설계 10절) */
 export function railSettleMs(count) {
   return 460 + 70 * Math.max(0, count - 1) + 20;
+}
+/* 워크플로우 방 안 계기판 자리의 위아래(CSS px)를 화면 요소의 실제 자리에서 잰다(12-02, GPT 검수 GA5 · Claude 검수 CA3).
+ * band는 솔리오 머리 줄(.here · .rail), bar는 「다음 일」 줄(.todo-bar), height는 창 안의 높이(innerHeight)다.
+ * - top: 머리 줄 아래 12px(76~160). 머리 줄에 선 「다음 일」 줄도 머리 줄로 친다. 머리 줄을 잴 수 없으면 null이다
+ * - bottom: 창 아래로 내려간 「다음 일」 줄(좁은 창, 760px 이하 · 150% 확대한 960px 창)의 위에서 12px 띄운 창 아래까지의 높이(0~160). 계기판 자리가 그만큼 짧아져 단추를 덮지 않는다
+ * 방이 보이지 않으면 null이다 */
+export function workflowBoardBounds({ room = null, band = [], bar = null, height = 0 } = {}) {
+  if (!room || room.hidden) return null;
+  const rectOf = el => {
+    if (!el || el.hidden) return null;
+    let r = null;
+    try { r = el.getBoundingClientRect?.(); } catch { r = null; }
+    return r && r.height > 0 && Number.isFinite(r.top) && Number.isFinite(r.bottom) ? r : null;
+  };
+  const under = y => Math.max(76, Math.min(160, Math.ceil(y + 12)));
+  let head = 0;
+  for (const el of band) { const r = rectOf(el); if (r) head = Math.max(head, r.bottom); }
+  if (!(head > 0)) return null;
+  let top = under(head);
+  // 계기판 자리의 위끝보다 위에서 시작하는 「다음 일」 줄은 머리 줄에 선 것이다. 그 줄 아래로 자리를 내린다
+  const b = rectOf(bar);
+  if (b && b.top < top) top = under(Math.max(head, b.bottom));
+  const low = !!b && b.top >= top && Number.isFinite(height) && height > b.top;
+  return { top, bottom: low ? Math.max(0, Math.min(160, Math.ceil(height - b.top + 12))) : 0 };
 }
 const CHEVRON = '<svg viewBox="0 0 8 5" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" d="M1 1l3 3 3-3"/></svg>';
 
@@ -111,6 +137,7 @@ function markup() {
         <button class="obj" type="button" data-orb-prog="visits" aria-current="false" style="--k:2">${PROGRAM_ICON.visits}<span class="obj-n"></span></button>
         <button class="obj" type="button" data-orb-prog="health" aria-current="false" style="--k:3">${PROGRAM_ICON.health}<span class="obj-n"></span></button>
         <button class="obj" type="button" data-orb-prog="office" aria-current="false" style="--k:4">${PROGRAM_ICON.office}<span class="obj-n"></span></button>
+        <button class="obj" type="button" data-orb-prog="workflows" aria-current="false" style="--k:5">${PROGRAM_ICON.workflows}<span class="obj-n"></span></button>
       </nav>
       <button class="quiet legacy-back" type="button" data-orb-act="legacy-back">돌아가기</button>
       <button class="quiet band-close" type="button" data-orb-act="band-close" hidden>PULSE 닫기</button>
@@ -171,6 +198,11 @@ function markup() {
       <p class="say rise" style="--i:1"><span data-hea-say></span><span class="then" data-hea-then></span></p>
       <div class="rows vis hea rise" style="--i:3" role="group" aria-label="SNS 계정 건강" data-hea-rows></div>
       <p class="read rise" style="--i:5"><span data-hea-when></span><span data-hea-scope></span></p>
+    </div>
+    <div class="room room-top" data-room="solio-workflows" hidden>
+      <p class="say rise" style="--i:1"><span data-wf-say></span><span class="then" data-wf-then></span></p>
+      <div class="rows vis rise" style="--i:3" role="group" aria-label="워크플로우" data-wf-rows hidden></div>
+      <p class="read rise" style="--i:5"><span data-wf-when></span><span data-wf-scope></span></p>
     </div>
     <div class="room room-top room-office" data-room="solio-office" hidden>
       <div class="ofc rise" style="--i:1" data-ofc>
@@ -283,6 +315,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     bakDoor: $('[data-bak-door]'), bakDoorNm: $('[data-bak-door-nm]'), bakDoorBack: $('[data-orb-act="backup-view-close"]'), bakFoot: $('[data-bak-foot]'), bakFootSay: $('[data-bak-foot-say]'), bakFootGo: $('[data-bak-foot-go]'),
     bakAloneAsk: $('[data-bak-alone]'), bakAloneApp: $('[data-bak-alone-app]'),
     health: $('[data-room="solio-health"]'), heaSay: $('[data-hea-say]'), heaThen: $('[data-hea-then]'), heaRows: $('[data-hea-rows]'), heaWhen: $('[data-hea-when]'), heaScope: $('[data-hea-scope]'),
+    workflows: $('[data-room="solio-workflows"]'), wfSay: $('[data-wf-say]'), wfThen: $('[data-wf-then]'), wfRows: $('[data-wf-rows]'), wfWhen: $('[data-wf-when]'), wfScope: $('[data-wf-scope]'), here: $('.here'),
     office: $('[data-room="solio-office"]'), offHead: $('[data-off-head]'), offSay: $('[data-off-say]'), offThen: $('[data-off-then]'), offHint: $('[data-off-hint]'), offSlot: $('[data-off-slot]'), offFloor: $('[data-off-floor]'), offRows: $('[data-off-rows]'), offFoot: $('[data-off-foot]'),
     ofc: $('[data-ofc]'), offNm: $('[data-off-nm]'), offChats: $('[data-off-chats]'), offAddBtn: $('[data-off-add-btn]'), offAdd: $('[data-off-add]'), offCap: $('[data-off-cap]'), offCenter: $('[data-off-center]'), offThread: $('[data-off-thread]'),
     offCompose: $('[data-off-compose]'), offOffSay: $('[data-off-offsay]'), offEmpty: $('[data-off-empty]'), offEmptySay: $('[data-off-empty-say]'), offEmptyAdd: $('[data-off-empty-add]'), offSide: $('[data-off-side]'), offSideBtn: $('[data-off-side-btn]'), offNew: $('[data-off-new]'),
@@ -302,6 +335,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const readRooms = {
     visits: { room: app.visits, say: app.visSay, then: app.visThen, rows: app.visRows, when: app.visWhen, scope: app.visScope, key: '' },
     health: { room: app.health, say: app.heaSay, then: app.heaThen, rows: app.heaRows, when: app.heaWhen, scope: app.heaScope, key: '' },
+    // 워크플로우 방의 글은 계기판 자리가 뜨기 전과 뜨지 못했을 때만 보인다. 계기판은 본체가 방 위에 띄운다(workflow-board-view.cjs)
+    workflows: { room: app.workflows, say: app.wfSay, then: app.wfThen, rows: app.wfRows, when: app.wfWhen, scope: app.wfScope, key: '' },
     // 백업 방은 할 일 단추 줄(acts)이 더 있다. 단추는 정해진 동작과 낱말만 넘긴다(src/solio-backup.cjs가 다시 확인한다)
     backup: { room: app.backup, say: app.bakSay, then: app.bakThen, rows: app.bakRows, when: app.bakWhen, scope: app.bakScope, acts: app.bakActs, key: '' },
   };
@@ -1033,7 +1068,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     }
     renderAsides(asideName, s.rooms);
     // 방이 가려진 동안(옛 화면, 다른 공간) 스크롤은 사건 없이 0으로 돌아온다. 그릴 때마다 위쪽 흐림 표시를 지금 스크롤에 맞춘다(0.4.97 검수 A3)
-    for (const r of [app.solio, app.backup, app.visits, app.health, app.office, ...Object.values(app.asides).map(a => a.room)]) if (r.classList.contains('scrolled') && !(r.scrollTop > 0)) r.classList.remove('scrolled');
+    for (const r of [app.solio, app.backup, app.visits, app.health, app.workflows, app.office, ...Object.values(app.asides).map(a => a.room)]) if (r.classList.contains('scrolled') && !(r.scrollTop > 0)) r.classList.remove('scrolled');
     layers.app.setAttribute('aria-label', solio ? '솔리오' : room.space === 'workspace' ? 'Workspace' : 'PULSE');
     if (solio) {
       const t = room.solio;
@@ -1577,6 +1612,12 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const r = app.bakDoor.getBoundingClientRect?.();
     return r && r.height > 0 ? Math.ceil(r.bottom + 10) : null;
   }
+  /* 워크플로우 방에서 솔리오 머리 줄(작은 구 · 이름 · 오브제 줄) 아래 높이(CSS px, 76~160). 방이 보이지 않으면 null이다.
+     본체는 이 아래에 계기판을 붙인다. 머리 줄의 구와 단추는 그대로 보이고 눌린다 */
+  const boardBounds = () => workflowBoardBounds({ room: app.workflows, band: [app.here, app.rail], bar: app.todoBar, height: win.innerHeight });
+  function workflowBoardTop() { return boardBounds()?.top ?? null; }
+  /* 계기판 자리 아래에 비워 둘 높이(CSS px, 0~160). 창 아래로 내려간 「다음 일」 줄이 있을 때만 0보다 크다(GPT 검수 GA5) */
+  function workflowBoardBottom() { return boardBounds()?.bottom ?? 0; }
   /* 백업 방의 할 일 단추. 다시 그려도 누르던 단추(같은 동작과 낱말)에 초점을 되돌린다 */
   function renderActs(box, acts, main = null) {
     const fa = doc.activeElement, had = fa && box.contains(fa) ? `${fa.dataset.orbAct}|${fa.dataset.orbArg || ''}` : null;
@@ -1946,7 +1987,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     app.fan.inert = !open;
     // 펼친 동안 물러난 이름 단추와 오브제 줄, 흐린 방은 Tab 차례에서도 빠진다. 그 안에 있던 초점은 보이는 구 단추로 먼저 옮긴다(검수 A1)
     // 「한 번에 처리」의 머리 줄 단추와 카드도 같다(물러난 단추를 Tab이 밟지 않게)
-    const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.office, app.space, app.todoBar, app.todo, app.todoDone, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
+    const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.workflows, app.office, app.space, app.todoBar, app.todo, app.todoDone, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
     // 다가가 머물러 연(고정하지 않은) 펼침이면 옮기기 전 자리를 기억해 두고, 닫을 때 초점이 구에 그대로 있으면 그 자리로 돌려놓는다(최종 검수 F5)
     if (open) { const a = doc.activeElement; if (a && back.some(x => x.contains(a))) { fanReturn = f.pin ? null : a; app.orbBtn.focus?.({ preventScroll: true }); } }
     if (open && f.pin) fanReturn = null;
@@ -2962,7 +3003,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const onPageShow = event => { onAction('pageshow', event?.persisted === true); };
   const onPageHide = () => { if (ask.input) ask.input.value = ''; stage.pause(); };
   const onQaGuest = () => { onAction('qa-guest'); };
-  const resizeObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { if (!app.backup.hidden) placeHelper(board.at); placeTodoBar(); if (scene?.layer === 'switch') layoutSwitch(); if (fanShown()) layoutFan(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); }) : null;
+  const resizeObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { if (!app.backup.hidden) placeHelper(board.at); placeTodoBar(); if (app.workflows && !app.workflows.hidden) onAction('workflow-board-place'); if (scene?.layer === 'switch') layoutSwitch(); if (fanShown()) layoutFan(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); }) : null;
 
   root.addEventListener('click', onClick);
   root.addEventListener('scroll', onRoomScroll, true);
@@ -3043,6 +3084,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     isHidden: () => doc?.hidden === true,
     /* 백업 방 안 엔진 화면 자리의 높이와, 띠로 돌아오는 F6의 초점(「← 원클릭」) */
     backupDoorTop,
+    /* 워크플로우 방 안 계기판 자리의 높이(솔리오 머리 줄 아래)와 아래 여백(창 아래로 내려간 「다음 일」 줄) */
+    workflowBoardTop,
+    workflowBoardBottom,
     focusBackupBack() { try { app.bakDoorBack?.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ } },
     /* 설치 명령과 로그인 주소 복사(옛 구독 판처럼 렌더러의 클립보드를 쓴다). 복사했으면 true */
     copyText(text) {

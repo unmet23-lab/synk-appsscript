@@ -238,6 +238,12 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     },
     onChanged:callback=>subscribe('synk:solio-bizplan-changed',callback),
   }),
+  // 솔리오 워크플로우(12-02): 오브제를 세울지만 묻는다(넘기는 값 없음). 방 안 계기판의 자리는 {shown, top}, 창 아래로 내려간 「다음 일」 줄이 있으면 {shown, top, bottom}으로만 건넌다
+  // (bottom은 0~160 CSS px, GPT 검수 GA5. 본체 workflow-board-view.cjs doorPlacement가 다시 거른다)
+  workflowBoard:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:workflow-board-status'),
+    place:input=>input&&typeof input==='object'&&typeof input.shown==='boolean'&&typeof input.top==='number'&&Number.isFinite(input.top)&&input.top>=0&&input.top<=160&&(input.bottom===undefined||(typeof input.bottom==='number'&&Number.isFinite(input.bottom)&&input.bottom>=0&&input.bottom<=160))?ipcRenderer.invoke('synk:workflow-board-place',input.bottom>0?{shown:input.shown,top:input.top,bottom:input.bottom}:{shown:input.shown,top:input.top}):Promise.resolve({ok:false,code:'INVALID_INPUT'}),
+  }),
   // 솔리오 「내 PC 진단」(11-24): 이 PC의 사양(수와 종류)만 받는다. 넘기는 값은 없다.
   pcProfile:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:pc-profile'),

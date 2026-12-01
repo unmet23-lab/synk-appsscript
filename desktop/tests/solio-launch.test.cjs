@@ -35,8 +35,8 @@ test('debug switches: remote debugging, with -- · - · / heads, before the -- s
   assert.equal(L.debugSwitch([EXE], () => { throw Error('no command line'); }), true, 'a failed check counts as a switch');
 });
 
-test('main.cjs: the workbackup-ui scheme before ready, the guard right after the runtime check, synk-solio only in the packaged Windows platform', () => {
-  assert.match(MAIN, /protocol\.registerSchemesAsPrivileged\(\[\{scheme:'synk-desktop',privileges:\{standard:true,secure:true,supportFetchAPI:true\}\},\{scheme:'workbackup-ui',privileges:\{standard:true,secure:true\}\}\]\);/);
+test('main.cjs: the workbackup-ui and workflow-board-ui schemes before ready, the guard right after the runtime check, synk-solio only in the packaged Windows platform', () => {
+  assert.match(MAIN, /protocol\.registerSchemesAsPrivileged\(\[\{scheme:'synk-desktop',privileges:\{standard:true,secure:true,supportFetchAPI:true\}\},\{scheme:'workbackup-ui',privileges:\{standard:true,secure:true\}\},\{scheme:'workflow-board-ui',privileges:\{standard:true,secure:true\}\}\]\);/);
   assert.equal((MAIN.match(/registerSchemesAsPrivileged\(/g) || []).length, 1, 'registered once');
   const guard = MAIN.indexOf("if(packaged&&runtime.clientId==='platform'&&debugSwitch(process.argv,app.commandLine?name=>app.commandLine.hasSwitch(name):undefined))process.exit(1);");
   assert.ok(guard > 0, 'the guard is there');

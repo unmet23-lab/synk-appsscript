@@ -21,20 +21,24 @@ function pulseViewPlacement(input){
 function bandKey(input){return !!input&&input.type==='keyDown'&&input.key==='F6'&&!input.control&&!input.alt&&!input.shift&&!input.meta&&!input.isAutoRepeat;}
 
 // onHidden은 본체가 스스로 뷰를 숨겼을 때 화면에 알린다. 화면은 보낸 값을 잊고 다시 보낸다(설계 검토 R13)
-function createSpaceViewHost({WebContentsView,getWindow,onChange=()=>{},onFocusBand=()=>{},onHidden=()=>{},timers=globalThis,exitAnswerMs=EXIT_ANSWER_MS}){
+// bottomInset은 뷰 아래에 비워 둘 높이(CSS px, 0~160)를 돌려준다. 워크플로우 계기판만 쓴다(창 아래로 내려간 「다음 일」 줄을 덮지 않게, 12-02 GPT 검수 GA5).
+// 넘기지 않으면 0이라 PULSE · Workspace · 백업 방의 자리는 그대로 띠 아래 끝까지 채운다. place의 {visible, top} 약속은 바뀌지 않는다
+function createSpaceViewHost({WebContentsView,getWindow,onChange=()=>{},onFocusBand=()=>{},onHidden=()=>{},bottomInset=()=>0,timers=globalThis,exitAnswerMs=EXIT_ANSWER_MS}){
   let current=null,exiting=null;
   const wanted={visible:false,top:0};
   const alive=()=>!!current&&!current.closed&&!current.contents.isDestroyed()&&!current.parent.isDestroyed();
   const state=()=>({open:alive()});
   function zoomOf(parent){try{const z=parent.webContents.getZoomFactor();return Number.isFinite(z)&&z>0?z:1;}catch{return 1;}}
+  function insetOf(){try{const v=bottomInset();return typeof v==='number'&&Number.isFinite(v)&&v>0?Math.min(v,BAND_MAX):0;}catch{return 0;}}
   // 띠 아래를 뷰가 채운다. 보일 때 초점은 옮기지 않는다. 초점은 화면이 focusView로 정한다(Esc로 펼침을 닫으면 작은 구에 남는다, 설계 검토 R3).
   // 보임에서 숨김으로 바뀔 때 뷰에 있던 초점은 플랫폼 화면에 돌려준다
   function layout(){
     if(!alive())return;
     const {parent,view,contents}=current;
     const [width,height]=parent.getContentSize();
-    const y=Math.min(height,Math.round(wanted.top*zoomOf(parent)));
-    view.setBounds({x:0,y,width,height:Math.max(0,height-y)});
+    const zoom=zoomOf(parent);
+    const y=Math.min(height,Math.round(wanted.top*zoom));
+    view.setBounds({x:0,y,width,height:Math.max(0,height-y-Math.round(insetOf()*zoom))});
     if(view.getVisible()===wanted.visible)return;
     const hadFocus=!wanted.visible&&contents.isFocused();
     view.setVisible(wanted.visible);

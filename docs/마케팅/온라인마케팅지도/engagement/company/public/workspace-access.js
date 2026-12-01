@@ -89,7 +89,7 @@ function waViewAllowed(view,section=''){
   if(view==='students')return waFeature('teaching');
   if(['content','studio'].includes(view))return waFeature('production');
   if(['social','marketing','mine','team','all','overview','analysis','history','summary','channels','collection'].includes(view))return waFeature('social');
-  if(view==='admin'||view==='tips'||view==='collected')return isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode());
+  if(view==='admin'||view==='tips'||view==='collected'||view==='workflow-board')return isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode());
   if(view==='members')return Boolean(state.user);if(view==='settings')return isAdmin();
   return true;
 }

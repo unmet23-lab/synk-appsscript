@@ -51,6 +51,9 @@ const {createSnsHealth}=require('./sns-health.cjs');
 const {createSolioBackup}=require('./solio-backup.cjs');
 // 업무 백업 한 몸(11-26, experiences/solo-backup-rust/SOLIO_ONE_CLIENT.md): 방 안의 엔진 화면 자리, synk-solio: 주소, 원격 디버깅 거절
 const {createWorkbackupDoor}=require('./workbackup-view.cjs');
+// 솔리오 「워크플로우」(12-02): tools/workflow-board/ 계기판을 방 안의 격리된 자리에 연다(workflow-board.cjs · workflow-board-view.cjs)
+const {createWorkflowBoard}=require('./workflow-board.cjs');
+const {createWorkflowBoardDoor}=require('./workflow-board-view.cjs');
 const {solioTopic,debugSwitch,SOLIO_SCHEME}=require('./solio-launch.cjs');
 const {createPcProfile}=require('./pc-profile.cjs');
 const {createMacApplicationLocationGate}=require('./mac-application-location.cjs');
@@ -65,7 +68,8 @@ const {quoteMailto}=require('./quote-mailto.cjs');
 const {createChatGPTConnection}=require('./chatgpt-connection.cjs');
 app.enableSandbox();
 // workbackup-ui는 백업 방 안 엔진 화면의 파일이다. 처리기는 그 자리의 세션(persist:workbackup-ui)에만 단다(workbackup-view.cjs, 2.2 F12)
-protocol.registerSchemesAsPrivileged([{scheme:'synk-desktop',privileges:{standard:true,secure:true,supportFetchAPI:true}},{scheme:'workbackup-ui',privileges:{standard:true,secure:true}}]);
+// workflow-board-ui는 워크플로우 방 안 계기판의 파일이다. 처리기는 그 자리의 세션(persist:workflow-board)에만 단다(workflow-board-view.cjs)
+protocol.registerSchemesAsPrivileged([{scheme:'synk-desktop',privileges:{standard:true,secure:true,supportFetchAPI:true}},{scheme:'workbackup-ui',privileges:{standard:true,secure:true}},{scheme:'workflow-board-ui',privileges:{standard:true,secure:true}}]);
 const packaged=app.isPackaged;
 let runtime,developmentAuthConfigPath;
 if(packaged)runtime=JSON.parse(fs.readFileSync(path.join(app.getAppPath(),'runtime.json'),'utf8'));
@@ -126,7 +130,7 @@ const suiteBindingKey=authConfig?suiteKey(authConfig,runtime.mode):null;
 // Workspace 로그인의 Suite 따라가기를 500ms 틈 없이 지금 플랫폼 기록에 묶는다. 묶지 않으면 계정을 바꾼 직후 새 계정의 뷰가 앞 계정의 로그인 상태와 계정 정보를 받는다(4단계 설계 검토 R2).
 // 따라가기를 아직 만들지 않았거나 닫은 뒤에 불려도 다음 따라가기가 다시 본다
 function followWorkspaceNow(){try{void workspaceFollower?.refresh();}catch{}}
-function publishAuthState(state){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));solioBizplanService?.accountChanged(officeLoginOf(state));solioBackupSweep();pcProfileWarm();scheduleHiddenAuthRetry(state);void syncTrayApps();if(window&&!window.isDestroyed()&&trustedEntry(window.webContents.getURL(),entry,runtime.clientId))window.webContents.send('synk:auth-changed',state);}
+function publishAuthState(state){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));solioBizplanService?.accountChanged(officeLoginOf(state));solioBackupSweep();pcProfileWarm();workflowBoardSweep();scheduleHiddenAuthRetry(state);void syncTrayApps();if(window&&!window.isDestroyed()&&trustedEntry(window.webContents.getURL(),entry,runtime.clientId))window.webContents.send('synk:auth-changed',state);}
 // 설치 생명주기는 창 밖에서 만든다. 숨은 시작의 트레이 메뉴도 설치 여부를 본다(PC 0.5.0 설계 1.5)
 function ensureInstallations(){
   if(installations)return installations;
@@ -307,6 +311,21 @@ function solioDoor(){
     jobRunning:()=>solioBackupService?.jobRunning?.()===true,onChange:value=>sendDesktop('synk:solio-backup-changed',{type:value?.event==='focus-band'?'focus-band':'changed'})});
   return solioDoorService;
 }
+// 솔리오 「워크플로우」(12-02): 이 PC의 예약 작업 · AI 에이전트 · GitHub 도구 · 허깅페이스 모델 계기판(tools/workflow-board/).
+// 볼 계정은 방문자 분석과 같은 viewers.json이고, 계기판 파일이 있는 PC(저장소 작업본이나 운영 사본)에서만 선다. 서비스와 자리는 처음 부를 때 만든다.
+// 서명된 설치 앱(packaged)은 SYNK_WORKFLOW_BOARD_ROOT를 읽지 않고 운영 사본만 본다(Claude 검수 CA4).
+// 계기판의 부름은 자리가 받아 지금 로그인한 계정을 다시 보고 서비스에 넘긴다. 폴더는 스캔이 찾은 id만 탐색기로 연다
+let workflowBoardService=null,workflowBoardDoorService=null;
+function workflowBoard(){if(runtime.clientId!=='platform'||smoke)return null;if(!workflowBoardService)workflowBoardService=createWorkflowBoard({packaged,openPath:dir=>shell.openPath(dir),showItemInFolder:file=>shell.showItemInFolder(file)});return workflowBoardService;}
+function workflowBoardDoor(){
+  const service=workflowBoard();if(!service)return null;
+  if(!workflowBoardDoorService)workflowBoardDoorService=createWorkflowBoardDoor({WebContentsView,session,ipcMain,getWindow:()=>window,createSpaceViewHost,preload:path.join(__dirname,'workflow-board-preload.cjs'),service,packaged,
+    getAccount:()=>{const state=accountStatus();return state?.signedIn===true?state.account||null:null;},openExternal:url=>shell.openExternal(url)});
+  return workflowBoardDoorService;
+}
+function workflowBoardCall(work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};const service=workflowBoard();return service?work(service,status.account):{ok:false,code:'LAUNCHER_ONLY'};}
+// 로그인 알림마다 자리에 알린다. 다른 계정이거나 로그아웃이면 자리를 닫고 캐시를 버린다. 같은 계정의 토큰 갱신은 그 계정 그대로 본다(officeAccountOf)
+function workflowBoardSweep(){try{workflowBoardDoorService?.accountChanged(officeAccountOf(accountStatus()));}catch{}}
 // synk-solio:backup?topic=<낱말>(엔진이 인자 없이 켜지거나 알림이 눌렸을 때, SOLIO_ONE_CLIENT.md 2.5). 받은 낱말과 때를 둔다.
 // 로그아웃했거나 방이 없는 계정이면 화면이 로그인 화면 위에 「백업 창 따로 열기」 한 줄을 둔다. 그 줄은 받은 뒤 30분 동안만 로그인 없이 비상 창을 연다
 let solioAsk=null;
@@ -475,6 +494,7 @@ app.on('before-quit',()=>officeService?.close());
 app.on('before-quit',()=>{officeEmployeeTasks?.close();solioBizplanService?.dispose();});
 // 앱이 끝날 때 호스트에 bye만 보낸다. 죽이지 않는다. 하던 되살리기 · 옮겨 오기는 호스트가 마친다(SOLIO_ONE_CLIENT.md 2.1 「끝」)
 app.on('before-quit',()=>{try{solioDoorService?.dispose();}catch{}});
+app.on('before-quit',()=>{try{workflowBoardDoorService?.dispose();}catch{}});
 app.on('browser-window-focus',(_event,focused)=>{if(officeTaskSource&&focused===window)sendDesktop('synk:office-changed');});
 app.on('will-quit',event=>{
   if(platformUpdate?.needsInstallHandoff()){
@@ -967,6 +987,8 @@ function createWindow(){
   if(isPlatform){placementControl=windowPlacement.attach(window,{maximized:placement.maximized});contents.on('did-finish-load',()=>desktopPreferences.applyWindow(window));}
   // 호스트의 확인 창은 이 창을 주인으로 뜬다. 창이 새로 생기면 핸들을 다시 보낸다(SOLIO_ONE_CLIENT.md 2.6 window)
   if(isPlatform)solioDoorService?.windowChanged();
+  // 워크플로우 계기판 자리는 앞 창에 붙어 있던 것을 닫는다. 새 화면이 자리를 다시 알린다
+  if(isPlatform)workflowBoardDoorService?.windowChanged();
   // A new document committed in the platform window drops the company assignment its former document confirmed and
   // ends that document's lookup in flight (company-entry-destinations.cjs invalidate). Electron sends did-navigate only
   // for a main-frame document that actually changed: a move inside the same document, a subframe, and a navigation
@@ -1129,6 +1151,9 @@ function createWindow(){
     'synk:solio-backup-close-view':()=>solioBackupCall((service,account)=>service.closeView(account)),
     'synk:solio-backup-update':()=>solioBackupCall((service,account)=>service.updateEngine(account)),
     'synk:solio-backup-window':()=>solioBackupWindow(),
+    // 솔리오 「워크플로우」(12-02): 오브제를 세울지와 방 안 계기판의 자리(꼭 {shown, top}). 계기판의 부름은 자리의 세 채널이 받는다(workflow-board-view.cjs)
+    'synk:workflow-board-status':()=>workflowBoardCall((service,account)=>service.status(account)),
+    'synk:workflow-board-place':input=>workflowBoardCall((_service,account)=>workflowBoardDoor()?.place(account,input)??{ok:false,code:'LAUNCHER_ONLY'}),
     // 「이 PC에 이렇게 맞췄습니다」(PC 진단 설계 5.2): 넘기는 값은 없다. 저장 위치 열기는 Windows 설정의 정해진 화면 하나만 연다
     // 솔리오 「사업계획서 원클릭」(12-01): 동작은 정해진 낱말과 그 꼴의 인자만 건너간다(solioBizplanArgs)
     'synk:solio-bizplan-snapshot':()=>solioBizplanCall((service,account)=>service.snapshot(account)),
