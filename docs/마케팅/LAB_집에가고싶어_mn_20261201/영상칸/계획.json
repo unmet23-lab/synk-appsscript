@@ -19,10 +19,11 @@
       "말": "고향에도 가고 싶어",
       "한글": "…고향에도 가고 싶어",
       "읽기": "…гохянэдо гаго сипо",
-      "뜻": "…Нутагтаа ч бас очмоор байна",
+      "뜻": "…Нутагтаа ч очмоор байна",
       "초": 4.6,
       "칸": [
-        "h8"
+        "h8",
+        "h8p"
       ],
       "음성": [
         "m3",
@@ -75,14 +76,23 @@
     "start": "h5",
     "key": "pushes the plane ticket firmly forward toward the camera"
   },
+  "h5n": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h5n",
+    "key": "tips its whole soft dome forward and pushes the friend"
+  },
   "h6": {
     "model": "Omni 1.2 Flash",
     "n": 1,
     "cost": "12",
     "dur": "4초",
     "proj": "omni",
-    "start": "h6",
-    "key": "stares straight at the camera with a flat deadpan face"
+    "start": "h6n",
+    "key": "gazes straight ahead into the lens, flat and deadpan"
   },
   "h7": {
     "model": "Omni 1.2 Flash",
@@ -90,7 +100,7 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "h7",
+    "start": "h7g",
     "key": "stays frozen in awkward surprise, the felt tear stopped on his cheek"
   },
   "h8": {
@@ -99,8 +109,17 @@
     "cost": "15",
     "dur": "5초",
     "proj": "omni",
-    "start": "h8",
+    "start": "h8g",
     "key": "gazes down at the plane ticket in front of it"
+  },
+  "h8p": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h8p",
+    "key": "gazes at the snowy land far below"
   },
   "h9": {
     "model": "Omni 1.2 Flash",

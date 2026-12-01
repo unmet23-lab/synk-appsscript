@@ -69,6 +69,15 @@ PANELS.update({
   "h8g": ("Attached images in order: (1) the panel to copy, (2) the ticket panel (the new ticket with the airplane and the small ger).", LIB, EDIT.format(t=TICKET)),
 })
 
+# v3(이해 시험 v1 — 같은 그림에서 「고향에도 가고 싶어」를 두 번 말해 22초에 넘김(haiku · GPT), 볼 이유 심사 답 4 「표를 쥐고 비행기에 오르는 짧은 컷」,
+# GPT 「25초 갑자기 몽골 — 실제로 간 건지 상상인지」): 둘째 말을 비행기 창가 자리 칸으로 옮긴다. 창은 둥근 구멍이 아닌 둥근 모서리 네모.
+PLANE = """WORLD (this panel only): inside a small passenger airplane cabin by day, all needle-felt. A soft navy-blue felt window seat with a cream felt headrest cover, the curved cream felt cabin wall beside it with ONE tall window shaped as a softly rounded rectangle (not a circle), showing bright white wool clouds and, far below, a wide snowy white plain with gentle hills under a pale blue sky. Bright soft daylight comes in from the window.
+"""
+PANELS.update({
+  "h8p": ("Attached images in order: (1) " + MG + ", (2) the ticket panel (copy the plain cream felt ticket with the navy airplane and the small white ger exactly).", PLANE,
+    f"""CLOSE shot at seat level from the aisle side: MONGLE sits in its normal soft round dome shape (about as tall as it is wide) on the navy felt window seat, and {TICKET} lies on the seat right beside it. Mongle turns toward the window and gazes out at the snowy land far below — its glossy black bead eyes shining with small matte felt teardrops in the corners, a small soft hopeful smile, a gentle pink blush (its feeling has changed: homesick tears turning into hope). Mongle sits in the LOWER-MIDDLE of the frame; the window is in the upper-left part. Nobody else is in this panel."""),
+})
+
 def build(name):
     if name == "친구뿌리":
         return ROOT

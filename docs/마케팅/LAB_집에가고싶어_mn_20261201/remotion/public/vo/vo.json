@@ -15,7 +15,7 @@
   "seed": 1201,
   "lufs": -16
  },
- "made": "2026-11-30T22:57:25.162Z",
+ "made": "2026-12-01T00:50:12.181Z",
  "lines": [
   {
    "id": "m0",
@@ -46,12 +46,12 @@
   },
   {
    "id": "m2",
-   "text": "아니… 원룸 침대…",
-   "dur": 1.5,
-   "syllablesPerSec": 4,
+   "text": "아니… 내 방 침대…",
+   "dur": 2.333,
+   "syllablesPerSec": 2.57,
    "src": "m2.wav",
-   "key": "69ade61cf4d202feb5704f531aa4a335",
-   "words": 3
+   "key": "6e73df4db9bb8512f303c75eaca86d45",
+   "words": 4
   },
   {
    "id": "m3",

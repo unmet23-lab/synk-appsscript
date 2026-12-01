@@ -19,6 +19,7 @@ const fr = (s: number) => Math.round(s * FPS);
 export type 조각 = { t: string; c?: 'ok' | 'ng' };
 export type 말풍선말 = {
   at: number; // 시작 초
+  key?: string; // 배우는 말(영상칸/계획.json _배우는말의 「말」) — 플로우영상 점검이 이 칸의 at · to를 잰다
   to: number; // 끝 초
   ko?: string[]; // 한글 줄(두 줄까지)
   koParts?: 조각[][]; // 한글 줄을 조각으로(색칠) — 있으면 ko 대신

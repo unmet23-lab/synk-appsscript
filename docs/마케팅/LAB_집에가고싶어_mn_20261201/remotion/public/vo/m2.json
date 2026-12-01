@@ -1,27 +1,32 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "m2",
- "text": "아니… 원룸 침대…",
- "dur": 1.5,
+ "text": "아니… 내 방 침대…",
+ "dur": 2.333,
  "words": [
   {
    "text": "아니…",
-   "start": 0,
-   "end": 0.203
+   "start": 0.3,
+   "end": 0.562
   },
   {
-   "text": "원룸",
-   "start": 0.304,
-   "end": 0.628
+   "text": "내",
+   "start": 0.944,
+   "end": 1.044
+  },
+  {
+   "text": "방",
+   "start": 1.145,
+   "end": 1.326
   },
   {
    "text": "침대…",
-   "start": 0.689,
-   "end": 1.479
+   "start": 1.386,
+   "end": 2.271
   }
  ],
  "source": {
-  "key": "69ade61cf4d202feb5704f531aa4a335",
+  "key": "6e73df4db9bb8512f303c75eaca86d45",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -47,6 +52,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 390
+  "topPitchHz": 460
  }
 }

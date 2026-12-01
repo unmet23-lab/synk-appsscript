@@ -44,17 +44,27 @@ const Cuts: React.FC<{ from?: number; to?: number }> = ({ from = 0, to = FILM })
 );
 
 // 머리 글 — 첫 줄 한국어 크게, 둘째 줄 몽골어 물음(교훈 L02 — 「네 마디」 머리 글 꼴을 쓰지 않는다)
+// 머리 글과 끝 줄 — 책상에 붙인 노란 쪽지 한 장(이해 시험 v1 haiku · GPT 「「한입만」과 머리 글 꼴이 같다」 → 흰 가운데 상자 대신).
+// 처음 쪽지가 묻고(「집에 가고 싶어」 = 몽골로?) 끝 쪽지가 답한다(집 = 지금 사는 곳 / 고향 = 태어난 곳).
+const NOTE = '#FFE48A';
+const Note: React.FC<{ tilt: number; children: React.ReactNode }> = ({ tilt, children }) => (
+  <div style={{ position: 'relative', display: 'inline-block', background: NOTE, borderRadius: 10, padding: '30px 34px 24px', boxShadow: '0 12px 24px rgba(0,0,0,0.38)', transform: `rotate(${tilt}deg)`, textAlign: 'left' }}>
+    <div style={{ position: 'absolute', left: '50%', top: -18, width: 170, height: 40, marginLeft: -85, background: 'rgba(255,255,255,0.62)', borderRadius: 4, transform: 'rotate(-3deg)', boxShadow: '0 2px 4px rgba(0,0,0,0.12)' }} />
+    {children}
+  </div>
+);
+
 const Head: React.FC = () => {
   const frame = useCurrentFrame();
   if (frame < fr(HEAD.at) || frame >= fr(HEAD.to)) return null;
   const p = pop(frame, HEAD.at);
   const o = interpolate(frame, [fr(HEAD.to) - 5, fr(HEAD.to)], [1, 0], clamp);
   return (
-    <div style={{ position: 'absolute', left: 60, right: 60, top: 280, textAlign: 'center', opacity: o, transform: `scale(${0.9 + 0.1 * p})` }}>
-      <div style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 30, padding: '14px 34px 18px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)' }}>
-        <div style={{ fontFamily: KO, fontWeight: 900, fontSize: 90, color: INK, lineHeight: 1.12 }}>{HEAD.l1}</div>
-        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 56, color: INK, lineHeight: 1.18 }}>{HEAD.l2}</div>
-      </div>
+    <div style={{ position: 'absolute', left: 80, right: 170, top: 300, opacity: o, transform: `scale(${0.9 + 0.1 * p})`, transformOrigin: '20% 0%' }}>
+      <Note tilt={-2.5}>
+        <div style={{ fontFamily: KO, fontWeight: 900, fontSize: 86, color: INK, lineHeight: 1.12 }}>{HEAD.l1}</div>
+        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 54, color: '#2F4BA0', lineHeight: 1.2, whiteSpace: 'pre-line', marginTop: 4 }}>{HEAD.l2}</div>
+      </Note>
     </div>
   );
 };
@@ -103,9 +113,9 @@ const Thought: React.FC<{ g: 생각 }> = ({ g }) => {
         <div style={{ position: 'absolute', left: 0, right: 0, top: 42, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <Img
             src={staticFile('img/bed.jpg')}
-            style={{ width: g.크기, height: g.크기 - 30, objectFit: 'cover', display: 'block', filter: 'saturate(0.9) brightness(1.06)', WebkitMaskImage: 'radial-gradient(ellipse at center, black 58%, transparent 78%)', maskImage: 'radial-gradient(ellipse at center, black 58%, transparent 78%)' }}
+            style={{ width: g.크기, height: g.크기 - 30, objectFit: 'cover', display: 'block', filter: 'saturate(1.05) contrast(1.06)', WebkitMaskImage: 'radial-gradient(ellipse at center, black 68%, transparent 84%)', maskImage: 'radial-gradient(ellipse at center, black 68%, transparent 84%)' }}
           />
-          {g.이름 ? <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 40, color: INK, lineHeight: 1.2, marginTop: 2, whiteSpace: 'nowrap' }}>{g.이름}</div> : null}
+          {g.이름 ? <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 36, color: INK, lineHeight: 1.2, marginTop: 2, whiteSpace: 'nowrap' }}>{g.이름}</div> : null}
         </div>
       </div>
     </>
@@ -131,7 +141,7 @@ const Band: React.FC = () => {
   const p = pop(frame, BAND.at);
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, top: 300, textAlign: 'center', opacity: Math.min(1, p * 1.5) }}>
-      <span style={{ display: 'inline-block', background: PAPER, color: INK, fontFamily: EN, fontWeight: 800, fontSize: 56, lineHeight: 1.2, padding: '10px 30px 14px', borderRadius: 26, border: `5px solid ${INK}`, boxShadow: '0 8px 20px rgba(0,0,0,0.3)' }}>{BAND.t}</span>
+      <span style={{ display: 'inline-block', background: PAPER, color: INK, fontFamily: EN, fontWeight: 800, fontSize: 64, lineHeight: 1.2, padding: '12px 34px 16px', borderRadius: 28, border: `5px solid ${INK}`, boxShadow: '0 8px 20px rgba(0,0,0,0.3)' }}>{BAND.t}</span>
     </div>
   );
 };
@@ -142,11 +152,11 @@ const End: React.FC = () => {
   const p = pop(frame, END.at);
   const p2 = pop(frame, END.at + 0.8);
   return (
-    <div style={{ position: 'absolute', left: 40, right: 165, top: 270, textAlign: 'center', transform: `scale(${0.85 + 0.15 * p})`, opacity: Math.min(1, p * 1.5) }}>
-      <div style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 34, padding: '16px 26px 20px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)', textAlign: 'left' }}>
+    <div style={{ position: 'absolute', left: 70, right: 160, top: 285, transform: `scale(${0.85 + 0.15 * p})`, transformOrigin: '20% 0%', opacity: Math.min(1, p * 1.5) }}>
+      <Note tilt={-1.5}>
         <div style={{ fontFamily: KO, fontWeight: 900, fontSize: 52, color: INK, lineHeight: 1.25, whiteSpace: 'nowrap' }}>{END.l1}</div>
         <div style={{ fontFamily: KO, fontWeight: 900, fontSize: 52, color: '#2F4BA0', lineHeight: 1.25, whiteSpace: 'nowrap', opacity: Math.min(1, p2 * 1.5) }}>{END.l2}</div>
-      </div>
+      </Note>
     </div>
   );
 };
