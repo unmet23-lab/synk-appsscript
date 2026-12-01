@@ -1,0 +1,35 @@
+{
+  "판본": "CN",
+  "컴포지션": "m68-CN",
+  "언어": "zh-Hans",
+  "글": "docs/마케팅/LAB_거절_mn_20261121/remotion/src/film/판본/CN.json",
+  "글sha256": "c463097b355f56c25cbe4928f9d500cbe1fcd5058e5dc307febffb171bc9aba1",
+  "시각": "2026-12-01T03:16:32.260Z",
+  "영상": "docs/마케팅/LAB_거절_mn_20261121/게시/판본/CN/video.mp4",
+  "표지": "docs/마케팅/LAB_거절_mn_20261121/게시/판본/CN/cover.png",
+  "표지초": 4.4,
+  "돌림판본": {
+    "언어": "zh-Hans",
+    "파일": "게시/판본/CN/video.mp4",
+    "표지": "게시/판본/CN/cover.png",
+    "글": "게시/판본/CN/글.json",
+    "원고": {
+      "douyin": "게시/판본/CN/원고_douyin.json",
+      "xiaohongshu": "게시/판본/CN/원고_xiaohongshu.json"
+    }
+  },
+  "음량": {
+    "LUFS": -14.6,
+    "봉우리dBFS": -1.2,
+    "리미터": 0.84
+  },
+  "길이초": 23.317,
+  "프레임": 699,
+  "영상Mbps": 11.91,
+  "소리kbps": 384,
+  "영상sha256": "4ba63222e0c65bc0cedc5d0698dc21c84b3d0c4cd9cf7333e94b80e76ee01f08",
+  "자산sha256": "ede702008d3bf982e0869e63f4cdf263b1f533ecd00d85ef54db8879fea214b4",
+  "자산수": 60,
+  "구운때": "2026-12-01T03:16:31.652Z",
+  "표지프레임": 132
+}
