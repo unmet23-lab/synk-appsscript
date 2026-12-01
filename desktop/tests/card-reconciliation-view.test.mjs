@@ -617,7 +617,7 @@ test('원청구가 빠진 환불에는 구매 기간 명세 추가와 검증한 
   const notes=view.lines().filter(([kind])=>kind==='note').map(x=>x[1]);
   assert.ok(notes.some(s=>s.includes('청구')&&s.includes('명세 추가')));
   assert.ok(notes.some(s=>s.includes('명세 확인액')&&s.includes('원거래일')&&s.includes('다시 선택')));
-  assert.ok(notes.some(s=>s.includes('환불')&&s.includes('1건')&&s.includes('1쪽')));
+  assert.ok(notes.some(s=>s.includes('미대조 카드 환불')&&s.includes('1건')));
 });
 
 test('여러 주문에서 떨어져 있는 미대조 카드 환불의 실제 건수와 첫 쪽을 표시한다',async()=>{
@@ -663,4 +663,47 @@ test('사본의 이름이나 폴더가 다르면 선택한 파일과 함께 대�
   const note=view.lines().find(([k,s])=>k==='note'&&s.includes('자료 비우기')&&s.includes('사본'))[1];
   assert.match(note,/이름/);assert.match(note,/폴더/);assert.match(note,/함께/);
   assert.doesNotMatch(note,/기존 파일에 추가/);
+});
+
+test('원청구 기간 안내는 환불 통보가 있고 청구 후보도 찾지 못한 주문에만 나온다',async()=>{
+  const base={merchant:'합성점포',currency:'KRW',kind:'charge',date:'2026-02-03'};
+  const notice={...base,kind:'refund',date:'2026-02-08',amount:7000,reference:'R',originalDate:base.date};
+  const orphan={...notice,amount:4000,reference:'',originalDate:''};
+  for(const [charges,receiptAmount,missing] of [
+    [[],10000,true],[[10000],10000,false],[[12000,11000],10000,false],[[10000,11000],10000,false],[[0],0,false],
+  ]){
+    const bank=[...charges.map(amount=>({...base,amount})),orphan];
+    const compare=()=>reconcile([],bank,[{...base,reference:'R',amount:receiptAmount},notice],{customerEvidence:true,showReceiptMerchant:true});
+    if (receiptAmount===0) {
+      assert.throws(compare,/금액/);
+      const data=result([sample('기존 화면의 0원 후보',{chargeAmount:null,candidateChargeAmount:0,receiptAmount:0,refundStatus:'미확인',refundExpected:7000})]);
+      data.report.unmatchedEntries=[{...orphan,source:'statement'}];
+      const {view}=screen({status:async()=>data});await view.handle('card-open');
+      assert.ok(view.lines().some(([k,s])=>k==='say'&&s.includes('청구 후보 0원')));
+      assert.ok(!view.lines().some(([k,s])=>k==='note'&&s.includes('원래 구매 청구')&&s.includes('명세 추가')));
+      continue;
+    }
+    const report=compare();
+    const item=report.items[0];
+    assert.equal(item.chargeAmount,null);
+    assert.equal(item.refundAmount,null);
+    assert.equal(item.refundExpected,7000);
+    const {view}=screen({status:async()=>({...result(report.items),report})});
+    await view.handle('card-open');
+    const notes=view.lines().filter(([k])=>k==='note').map(x=>x[1]);
+    const rows=view.lines().filter(([k])=>k==='say').map(x=>x[1]);
+    assert.equal(notes.some(s=>s.includes('원래 구매 청구')&&s.includes('명세 추가')),missing,JSON.stringify(charges));
+    if(charges.length===1){assert.equal(item.candidateChargeAmount,charges[0]);assert.ok(rows.some(s=>s.includes('청구 후보')&&s.includes('원자료')));}
+    if(charges.length>1){assert.ok(item.issues.includes('카드 청구를 한 거래로 특정할 수 없음'));assert.ok(rows.some(s=>s.includes('주문번호가 없으면')));}
+  }
+});
+
+test('한 쪽뿐인 환불 안내는 건수만 주고, 여러 쪽 중 한 건이면 첫 환불이라고 반복하지 않는다',async()=>{
+  for(const [length,word] of [[1,'미대조 카드 환불 1건'],[12,'미대조 카드 환불 1건은 2쪽에 있습니다.']]){
+    const res=result(Array.from({length},(_,i)=>sample('기본 '+i,{refundStatus:i?'대상 아님':'미확인',refundExpected:i?null:7000})));
+    res.report.unmatchedEntries=[{source:'statement',kind:'refund',merchant:'합성',amount:4000,currency:'KRW',date:'2026-01-03'}];
+    const {view}=screen({status:async()=>res});await view.handle('card-open');
+    const location=view.lines().find(([k,s])=>k==='note'&&s.startsWith('미대조 카드 환불'))?.[1];
+    assert.equal(location,word);
+  }
 });

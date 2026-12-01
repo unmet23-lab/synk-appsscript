@@ -35,8 +35,12 @@ const CARD_HINTS = {
   receipt: "같은 영수증을 두 번 담았다면 사본에 하나만 남겨 주세요. 서로 다른 주문은 시각만으로 구분할 수 없으니 원본의 서로 다른 주문번호를 각각 적어 주세요.",
   reload: "이름이나 폴더가 다른 사본은 이미 선택한 파일과 함께 대조되므로, ‘자료 비우기’ 후 고친 사본과 필요한 나머지 파일을 ‘명세 추가’와 ‘영수증 추가’로 다시 선택해 주세요.",
   refund: "원본의 주문번호나 원거래일로 어느 구매인지 확인한 뒤, 명세 CSV라면 그 값만 환불 행에 적고 같은 파일을 다시 선택해 주세요. 원래 구매와 연결되기 전에는 명세 확인액에 더하지 않습니다.",
-  missing: "원래 구매 청구가 포함된 기간의 카드 명세를 ‘명세 추가’에서 선택해 주세요.",
-  location: (count, page) => `미대조 카드 환불 ${count}건 중 첫 환불은 ${page}쪽에 있습니다.`,
+  missing: "청구 후보가 없는 주문은 원래 구매 청구가 포함된 기간의 카드 명세를 ‘명세 추가’에서 선택해 주세요.",
+  location: (count, page, totalRows) => {
+    const label = `미대조 카드 환불 ${count}건`;
+    if (totalRows <= PAGE_SIZE) return label;
+    return count === 1 ? `${label}은 ${page}쪽에 있습니다.` : `${label} 중 첫 환불은 ${page}쪽에 있습니다.`;
+  },
   ambiguous: "양쪽 원본의 주문번호로 후보를 구별해 주세요. 주문번호가 없으면 카드 청구액과 차액을 확인할 수 없습니다.",
 };
 
@@ -160,8 +164,8 @@ function makeReportHints(d) {
     let needsPurchaseStatement = false;
     for (const item of items) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-      if (hasUnmatchedCharge && item.chargeAmount == null && item.candidateChargeAmount == null &&
-          !hasMultipleChargeCandidates(item)) {
+      const missingPurchase = item.chargeAmount == null && item.candidateChargeAmount == null && !hasMultipleChargeCandidates(item);
+      if (hasUnmatchedCharge && missingPurchase) {
         needsChargeGuide = true;
       }
       if (!unmatchedRefunds) {
@@ -174,7 +178,7 @@ function makeReportHints(d) {
         item.refundAmount >= 0 && item.refundAmount < item.refundExpected;
       if (unresolved || partial) {
         needsRefundGuide = true;
-        if (item.chargeAmount == null) needsPurchaseStatement = true;
+        if (missingPurchase) needsPurchaseStatement = true;
         if (needsPurchaseStatement && (!hasUnmatchedCharge || needsChargeGuide)) break;
       }
     }
@@ -183,7 +187,7 @@ function makeReportHints(d) {
     }
     if (needsRefundGuide) {
       const page = Math.floor((items.length + firstRefundIndex) / PAGE_SIZE) + 1;
-      hints.push(CARD_HINTS.location(unmatchedRefunds, page));
+      hints.push(CARD_HINTS.location(unmatchedRefunds, page, items.length + unmatched.length));
       if (needsPurchaseStatement) hints.push(CARD_HINTS.missing);
       hints.push(CARD_HINTS.refund);
     }
