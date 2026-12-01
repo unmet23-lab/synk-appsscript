@@ -13,8 +13,16 @@
  *   node tools/현장주입.js 훅                                 Claude Code PreToolUse 훅(stdin JSON) — 끝 코드 늘 0
  *   node tools/현장주입.js 점검 [--기준일 YYYY-MM-DD] [--노트제외] [--json]
  *   node tools/현장주입.js 훅설치 [--실행] [--설정 <경로>] [--운영사본 <경로>] [--json]
+ *   node tools/현장주입.js 수확 [--시간 24] [--최대 30] [--기록폴더 <경로>] [--실행] [--json]
+ *
+ * 수확(2026-12-02): 카드는 사람이 손으로 쓰지 않으면 생기지 않아 같은 실수가 처음 한 번은 꼭 다시 터진다.
+ *   최근 N시간의 Claude Code 세션 기록에서 유호님의 지적과 같은 명령 머리의 반복 오류를 찾아 「후보」 카드를 만든다.
+ *   기본은 미리 보기이고 --실행일 때만 docs/현장카드/후보.json에 덧붙인다. 후보는 뽑기와 훅이 꽂지 않는다.
+ *   세션 기록에는 개인정보와 비밀값이 섞이므로 40자 안쪽 요약, 도구 이름, 명령 머리만 남기고 비밀처럼 보이는 글은 지운다.
+ *   수확은 훅에서 부르지 않는다(훅은 빠르고 끝 코드 0이어야 한다).
  *
  * 일시 끄기: SYNK_FIELD_CARDS=off. 시험: node --test tests/현장주입.test.js
+ * 시험용 환경 변수: SYNK_FIELD_CARDS_ROOT(원장 뿌리), SYNK_FIELD_CARDS_STATE(발동 기록 폴더), SYNK_FIELD_HARVEST_DIR(세션 기록 뿌리)
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -28,7 +36,8 @@ const 기본유통일 = 45;
 const 재주입간격MS = 30 * 60 * 1000;
 const 행동최대글자 = 280;
 const 꼬리바이트 = 2 * 1024 * 1024;
-const 허용상태 = new Set(['활성', '코드승격', '은퇴']);
+const 허용상태 = new Set(['활성', '코드승격', '은퇴', '후보']);
+const 후보원장이름 = '후보.json';
 const 허용중요도 = new Set(['높음', '보통', '낮음']);
 
 const 문맥규칙 = [
@@ -126,11 +135,12 @@ function 저장소찾기(cwd) {
   return null;
 }
 
-/** docs/현장카드/*.json 읽기. 없으면 []. strict=true면 깨진 JSON을 던진다. */
-function 원장읽기(뿌리 = 기본뿌리(), { strict = false } = {}) {
+/** docs/현장카드/*.json 읽기. 없으면 []. strict=true면 깨진 JSON을 던진다. 제외에 든 파일 이름은 읽지 않는다. */
+function 원장읽기(뿌리 = 기본뿌리(), { strict = false, 제외 = [] } = {}) {
   const 폴더 = path.join(뿌리, 'docs', '현장카드');
   if (!fs.existsSync(폴더)) return [];
-  const 파일들 = fs.readdirSync(폴더).filter((f) => f.endsWith('.json')).sort();
+  const 뺄것 = new Set(제외);
+  const 파일들 = fs.readdirSync(폴더).filter((f) => f.endsWith('.json') && !뺄것.has(f)).sort();
   const out = [];
   for (const 이름 of 파일들) {
     const 경로 = path.join(폴더, 이름);
@@ -205,7 +215,8 @@ function 뽑기(옵션 = {}) {
   if (!단계들.size && !도구들.size) return [];
 
   const 후보 = [];
-  for (const { 이름, 내용 } of 원장읽기(뿌리)) {
+  // 후보 원장(후보.json)은 대기실이라 읽지도 않는다. 활성 카드만, 그것도 영역 원장에 옮겨진 것만 꽂는다.
+  for (const { 이름, 내용 } of 원장읽기(뿌리, { 제외: [후보원장이름] })) {
     const 카드들 = Array.isArray(내용.카드) ? 내용.카드 : [];
     for (const c of 카드들) {
       if (!c || c.상태 !== '활성') continue;
@@ -402,12 +413,18 @@ function 훅처리(입력, 옵션 = {}) {
 
 // ── 자동 최신화·유통기한·스택 충돌 점검 ──────────────────────────────────
 
+/** 발동 사건 하나의 열쇠. 수확이 잰 재발(재발.json)과 점검의 발동 기록을 이 열쇠로 잇는다. */
+function 발동열쇠(session, ts, id) {
+  return `${session}|${ts}|${id}`;
+}
+
 function 발동집계읽기(폴더, 기준일) {
   const 파일 = path.join(폴더, '기록.jsonl');
-  if (!fs.existsSync(파일)) return { 있음: false, 첫날: null, 횟수: new Map() };
+  if (!fs.existsSync(파일)) return { 있음: false, 첫날: null, 횟수: new Map(), 열쇠: new Map() };
   const 기준ms = 날파싱(기준일) || Date.now();
   const 한달전 = 기준ms - 30 * 86400000;
   const 횟수 = new Map();
+  const 열쇠 = new Map();
   let 첫ms = Infinity;
   for (const 줄 of fs.readFileSync(파일, 'utf8').split('\n')) {
     if (!줄.trim()) continue;
@@ -417,12 +434,29 @@ function 발동집계읽기(폴더, 기준일) {
       if (Number.isFinite(t)) {
         if (t < 첫ms) 첫ms = t;
         if (t >= 한달전 && Array.isArray(o.ids)) {
-          for (const id of o.ids) 횟수.set(id, (횟수.get(id) || 0) + 1);
+          for (const id of o.ids) {
+            횟수.set(id, (횟수.get(id) || 0) + 1);
+            if (o.session) {
+              if (!열쇠.has(id)) 열쇠.set(id, []);
+              열쇠.get(id).push(발동열쇠(o.session, o.ts, id));
+            }
+          }
         }
       }
     } catch { /* ignore */ }
   }
-  return { 있음: Number.isFinite(첫ms), 충분함: Number.isFinite(첫ms) && (기준ms - 첫ms) >= 30 * 86400000, 횟수 };
+  return { 있음: Number.isFinite(첫ms), 충분함: Number.isFinite(첫ms) && (기준ms - 첫ms) >= 30 * 86400000, 횟수, 열쇠 };
+}
+
+function 재발기록경로(폴더) {
+  return path.join(폴더, '재발.json');
+}
+
+function 재발기록읽기(폴더) {
+  try {
+    const o = JSON.parse(fs.readFileSync(재발기록경로(폴더), 'utf8'));
+    return { 갱신: o.갱신 || null, 사건: o.사건 && typeof o.사건 === 'object' ? o.사건 : {} };
+  } catch { return { 갱신: null, 사건: {} }; }
 }
 
 function 현장노트비대화점검(뿌리) {
@@ -454,12 +488,13 @@ function 점검(옵션 = {}) {
   let 활성수 = 0;
   let 코드승격수 = 0;
   let 은퇴수 = 0;
+  let 후보수 = 0;
   const 본아이디 = new Set();
   const 활성카드들 = [];
 
   const 폴더 = path.join(뿌리, 'docs', '현장카드');
   if (!fs.existsSync(폴더)) {
-    return { 기준일, 원장수: 0, 활성수: 0, 코드승격수: 0, 은퇴수: 0, 오류: ['docs/현장카드 폴더가 없다'], 스택충돌, 만료, 미사용, 노트경보: [] };
+    return { 기준일, 원장수: 0, 활성수: 0, 코드승격수: 0, 은퇴수: 0, 후보수: 0, 오류: ['docs/현장카드 폴더가 없다'], 스택충돌, 만료, 미사용, 카드별: [], 재발측정: { 갱신: null }, 노트경보: [] };
   }
 
   for (const 이름 of fs.readdirSync(폴더).filter((f) => f.endsWith('.json')).sort()) {
@@ -498,6 +533,13 @@ function 점검(옵션 = {}) {
 
       if (c.상태 === '코드승격') { 코드승격수 += 1; continue; }
       if (c.상태 === '은퇴') { 은퇴수 += 1; continue; }
+      if (c.상태 === '후보') { 후보수 += 1; continue; }
+      if (이름 === 후보원장이름) {
+        // 뽑기는 후보.json을 읽지 않으므로 여기서 활성으로 바꿔도 꽂히지 않는다.
+        오류.push(`${id}: ${후보원장이름}에서 「${c.상태}」로 올렸지만 꽂히지 않는다 — 행동을 고쳐 쓰고 영역 원장으로 옮긴다`);
+        continue;
+      }
+      if (c.상태 !== '활성') continue;
       활성수 += 1;
       활성카드들.push({ id, 제목: c.제목, 원장: 이름 });
 
@@ -508,14 +550,666 @@ function 점검(옵션 = {}) {
     }
   }
 
-  const 집계 = 발동집계읽기(옵션.상태폴더 || 상태폴더(), 기준일);
+  const 기록폴더 = 옵션.상태폴더 || 상태폴더();
+  const 집계 = 발동집계읽기(기록폴더, 기준일);
   if (집계.충분함) {
     for (const c of 활성카드들) {
       if (!집계.횟수.get(c.id)) 미사용.push(c);
     }
   }
+  // 카드별 발동 횟수(30일)와 재발. 재발은 수확이 세션 기록을 읽어 재발.json에 남긴 사건만 센다.
+  // 잰 사건이 없으면(세션 없는 CLI 발동, 아직 수확 전) 「재지 못함」.
+  const 재발표 = 재발기록읽기(기록폴더);
+  const 카드별 = 활성카드들.map((c) => {
+    const 열쇠들 = 집계.열쇠.get(c.id) || [];
+    let 잰 = 0;
+    let 재발 = 0;
+    for (const k of 열쇠들) {
+      const r = 재발표.사건[k];
+      if (!r) continue;
+      잰 += 1;
+      if (r.재발) 재발 += 1;
+    }
+    return { id: c.id, 제목: c.제목, 원장: c.원장, 발동: 집계.횟수.get(c.id) || 0, 잰, 재발, 재발칸: 잰 ? `${재발}/${잰}` : '재지 못함' };
+  });
   const 노트경보 = 노트확인 ? 현장노트비대화점검(뿌리) : [];
-  return { 기준일, 원장수, 활성수, 코드승격수, 은퇴수, 오류, 스택충돌, 만료, 미사용, 노트경보 };
+  return { 기준일, 원장수, 활성수, 코드승격수, 은퇴수, 후보수, 오류, 스택충돌, 만료, 미사용, 카드별, 재발측정: { 갱신: 재발표.갱신 }, 노트경보 };
+}
+
+// ── 수확: 세션 기록의 지적과 반복 오류에서 후보 카드 만들기 ─────────────────
+
+const 요약최대 = 40;
+const 기본수확시간 = 24;
+const 기본수확최대 = 30;
+const 줄최대바이트 = 8 * 1024 * 1024;
+const 기록줄머리 = Buffer.from('{"parentUuid"');
+
+// 유호님 지적 표지. 강한 표지는 길이와 상관없이, 약한 표지(아니·왜·다시)는 짧은 말에서만 지적으로 본다.
+const 강한지적 = /하지\s?마|하지\s?말|잘못|몇\s?번(?:을|이나|째)?\s?(?:말|얘기|이야기)|몇번말|틀렸|틀린|말했잖|했잖아|그랬잖|아니라고|아니잖|왜\s?자꾸|왜\s?또|또\s?그러|제대로\s?(?:해|하|안)|엉뚱|멋대로|마음대로/;
+const 약한지적 = /(?:^|[^가-힣])(?:아니(?!면|었|겠|던|라면|더라도|어도|지만)|왜(?!곡|소)|다시)/;
+// 직전 행동으로 치지 않는 기록용 도구(계획표 · 마무리 · 장 표시 · 도구 찾기).
+const 기록용도구 = /^(?:mcp__ccd_turn__|mcp__ccd_session__mark_chapter$|ToolSearch$|TodoWrite$|TaskStop$|Monitor$|SubagentHandback$)/;
+const 약한지적최대글자 = 200;
+// 앱의 재시도 단추 · 이어서 깨우기처럼 사람이 친 지적이 아닌 말. 같은 글이 10분 안에 세 세션 이상 들어오면 일괄 발송으로 본다.
+const 자동말 = /^(?:다시 ?시도해 ?(?:주세요|줘)|이어서 ?(?:해|해줘|해 ?주세요)?|계속(?: ?해| ?해줘| ?진행해)?|continue|retry|try again)[.!。\s]*$/i;
+const 일괄발송세션 = 3;
+const 일괄발송간격MS = 10 * 60 * 1000;
+const 답줄여유MS = 30 * 60 * 1000;
+
+// 사람 손이 막은 것과 연결 끊김은 실수가 아니다(지적은 사람 말에서 따로 줍는다).
+const 오류제외 = /^(?:The user doesn't want to proceed|The user declined|\[Request interrupted|\[Tool call interrupted|Permission for this action was denied|The server-side auto mode classifier|Sibling tool call errored|Cancelled|Interrupted by user)/i;
+const 없음이정상인명령 = new Set(['grep', 'rg', 'test', '[', 'diff', 'cmp', 'findstr', 'select-string', 'where', 'which']);
+const 해석기 = new Set(['node', 'python', 'python3', 'py', 'bash', 'sh', 'pwsh', 'powershell', 'deno', 'bun', 'npx', 'tsx', 'uv', 'uvx']);
+const 값받는깃발 = new Set(['-X', '-W', '--test-name-pattern', '--test-reporter', '--test-reporter-destination', '--test-concurrency', '-r', '--require', '--import', '--loader', '--max-old-space-size', '-File', '-ExecutionPolicy']);
+const 건너뛸명령 = new Set(['cd', 'set-location', 'push-location', 'pop-location', 'pushd', 'popd', 'export', 'set', 'echo', 'printf', 'write-host', 'write-output', 'sleep', 'start-sleep', 'true', ':', 'local', 'if', 'for', 'foreach', 'while', 'fi', 'done', 'esac', '}', '{', 'mkdir', 'new-item', 'date', 'get-date', 'pwd', 'whoami', 'hostname', 'clear']);
+const 앞말 = new Set(['&', 'env', 'time', 'then', 'do', 'else', 'sudo', 'exec', '!', 'nohup', 'stdbuf']);
+
+const 조사꼬리 = /(?:으로|에서|에게|까지|부터|처럼|보다|이나|으면|하면|해서|하고|이다|였다|한다|된다|는|은|이|가|을|를|에|의|로|와|과|도|만|면)$/;
+const 불용어 = new Set([
+  'the', 'and', 'for', 'with', 'not', 'was', 'this', 'that', 'from', 'are', 'you', 'your', 'has', 'have', 'been', 'but', 'its', 'use',
+  'file', 'error', 'exit', 'code', 'line', 'node', 'tools', 'docs', 'json', 'md', 'js', 'py', 'tmp',
+  '하다', '있다', '없다', '먼저', '다시', '지금', '그것', '이것', '때문', '경우', '그리고', '그래서', '하지만', '그냥', '이번', '해줘', '해요', '입니다', '합니다',
+]);
+
+/** 경로는 마지막 이름만 남긴다(사용자 폴더 이름이 새지 않게). */
+function 경로줄이기(글) {
+  return String(글 || '').replace(/(?:[A-Za-z]:)?(?:[\\/]?[^\s\\/"'`<>|:*?]+)?(?:[\\/][^\s\\/"'`<>|:*?]+)+[\\/]?/g, (m) => {
+    const 끝 = m.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+    return 끝 || m;
+  });
+}
+
+/**
+ * API 키 · 토큰 · 비밀번호 · 메일 · 전화 · 주민번호처럼 보이는 글을 지운다. 주소는 호스트만, 경로는 마지막 이름만 남긴다.
+ * 순서: 이름 있는 비밀 → 빗금 섞인 긴 base64 → 경로 줄이기 → 빗금 없는 긴 토큰(경로가 먼저 잘려야 폴더 이름이 토큰으로 오인되지 않는다).
+ */
+function 비밀지우기(글) {
+  const 앞 = String(글 || '')
+    .replace(/-----BEGIN [A-Z ]+-----[\s\S]*?(?:-----END [A-Z ]+-----|$)/g, '[지움]')
+    .replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}/g, '[지움]')
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|xox[abprs]-[A-Za-z0-9-]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{12,}|ya29\.[0-9A-Za-z_-]{10,})/g, '[지움]')
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]{4,})?/g, '[지움]')
+    .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [지움]')
+    .replace(/((?<![A-Za-z])(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|key|token|secret|password|passwd|pwd|비밀번호|비번|암호|토큰|키)["']?\s*[:=]\s*)("[^"]*"|'[^']*'|\S+)/gi, '$1[지움]')
+    .replace(/((?:비밀번호|비번|암호|password)\s*(?:은|는|이|가)?\s+)\S+/gi, '$1[지움]')
+    .replace(/https?:\/\/([^\s/?#]+)\S*/gi, '$1')
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[메일]')
+    .replace(/\b01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}\b/g, '[전화]')
+    .replace(/\b\d{6}-?[1-4]\d{6}\b/g, '[지움]')
+    .replace(/[A-Za-z0-9+/]{40,}={0,2}/g, '[지움]');
+  return 경로줄이기(앞).replace(/[A-Za-z0-9+_-]{32,}={0,2}/g, '[지움]');
+}
+
+function 자르기(글, 최대 = 요약최대) {
+  const s = String(글 || '').trim();
+  if (s.length <= 최대) return s;
+  return `${s.slice(0, 최대 - 1).trimEnd()}…`;
+}
+
+/** 세션 글 → 남겨도 되는 40자 안쪽 요약. 비밀을 먼저 지우고 경로를 줄인 뒤 자른다. */
+function 요약하기(글, 최대 = 요약최대) {
+  const 정리 = 비밀지우기(String(글 || '')
+    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<[^>\n]{1,80}>/g, ' '))
+    .replace(/[`*#>]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return 자르기(정리, 최대);
+}
+
+function 낱말들(글) {
+  const out = new Set();
+  for (let w of String(글 || '').toLowerCase().split(/[^0-9a-z가-힣._-]+/)) {
+    w = w.replace(/^[._-]+|[._-]+$/g, '');
+    if (/[가-힣]/.test(w) && w.length > 2) w = w.replace(조사꼬리, '');
+    if (w.length < 2 || 불용어.has(w) || /^[\d._-]+$/.test(w)) continue;
+    out.add(w);
+  }
+  return out;
+}
+
+/** 한글 낱말은 어간이 같으면(짧은 쪽이 2자 이상이고 긴 쪽의 앞머리) 같은 낱말로 본다. 예: 만료 · 만료되면, 로그인 · 로그인하세요 */
+function 낱말같음(a, b) {
+  if (a === b) return true;
+  if (!/[가-힣]/.test(a) || !/[가-힣]/.test(b)) return false;
+  const [짧, 긴] = a.length <= b.length ? [a, b] : [b, a];
+  return 짧.length >= 2 && 긴.startsWith(짧);
+}
+
+function 겹친낱말수(가, 나) {
+  let n = 0;
+  for (const w of 가) {
+    if (나.has(w)) { n += 1; continue; }
+    for (const v of 나) {
+      if (낱말같음(w, v)) { n += 1; break; }
+    }
+  }
+  return n;
+}
+
+function 토큰나누기(마디) {
+  return (마디.match(/"[^"]*"|'[^']*'|\S+/g) || []).map((t) => t.replace(/^["']|["']$/g, ''));
+}
+
+function 해석기머리(프로그램, 토큰) {
+  let 시험 = false;
+  for (let i = 1; i < 토큰.length; i += 1) {
+    const t = 토큰[i];
+    if (t === '-') return `${프로그램} -`;
+    if ((프로그램.startsWith('python') || 프로그램 === 'py') && (t === '-m' || t === '-c')) {
+      return t === '-m' && 토큰[i + 1] ? `${프로그램} -m ${path.basename(토큰[i + 1])}` : `${프로그램} -c`;
+    }
+    if (프로그램 === 'node' && (t === '-e' || t === '--eval' || t === '-p')) return 'node -e';
+    if (t === '--test') { 시험 = true; continue; }
+    if (t.startsWith('-')) { if (값받는깃발.has(t)) i += 1; continue; }
+    if (/^[<>]/.test(t)) break;
+    const 대본 = path.basename(t.replace(/\\/g, '/'));
+    const 다음 = 토큰[i + 1];
+    const 부명령 = !시험 && 다음 && /^[a-z가-힣][a-z가-힣_-]{1,15}$/i.test(다음) ? ` ${다음}` : '';
+    return `${프로그램}${시험 ? ' --test' : ''} ${대본}${부명령}`;
+  }
+  return `${프로그램}${시험 ? ' --test' : ''}`;
+}
+
+/**
+ * 셸 명령 → { 머리, 마디 }. 머리는 「프로그램 대본 부명령」, 마디는 그 머리가 나온 명령 조각(문맥 추론용).
+ * 예: `cd x && timeout 600 python -I -X utf8 tools/시드림그림.py C1` → 머리 `python 시드림그림.py`
+ */
+function 명령풀기(명령) {
+  for (const 줄 of String(명령 || '').split(/\r?\n/)) {
+    for (const 원마디 of 줄.split(/&&|\|\||;|\|/)) {
+      const 마디 = 원마디.trim();
+      if (!마디 || 마디.startsWith('#')) continue;
+      let 토큰 = 토큰나누기(마디);
+      for (;;) {
+        if (토큰.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(토큰[0]) || 앞말.has(토큰[0].toLowerCase()))) { 토큰.shift(); continue; }
+        // timeout 600 <명령>, timeout -k 5 60 <명령>: 감싼 명령을 본다.
+        if (토큰.length && 토큰[0].toLowerCase() === 'timeout') {
+          토큰.shift();
+          while (토큰.length && (/^-/.test(토큰[0]) || /^\d+(?:\.\d+)?[smhd]?$/.test(토큰[0]))) 토큰.shift();
+          continue;
+        }
+        break;
+      }
+      if (토큰.length >= 2 && /^\$[\w:]+$/.test(토큰[0]) && 토큰[1] === '=') 토큰 = 토큰.slice(2);
+      if (!토큰.length) continue;
+      const 프로그램 = path.basename(토큰[0].replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase();
+      if (!프로그램 || 건너뛸명령.has(프로그램) || /^[$(]/.test(프로그램)) continue;
+      if (해석기.has(프로그램)) return { 머리: 해석기머리(프로그램, 토큰), 마디 };
+      const 다음 = 토큰.slice(1).find((t) => !t.startsWith('-'));
+      const 머리 = 다음 && /^[a-z가-힣][a-z가-힣0-9_-]{1,20}$/i.test(다음) ? `${프로그램} ${다음.toLowerCase()}` : 프로그램;
+      return { 머리, 마디 };
+    }
+  }
+  return { 머리: '', 마디: '' };
+}
+
+function 명령머리(명령) {
+  return 명령풀기(명령).머리;
+}
+
+/** 명령 머리에서 카드 도구로 쓸 이름(대본 파일 이름 또는 프로그램). */
+function 머리도구(머리) {
+  const 토큰 = String(머리 || '').split(' ').filter(Boolean);
+  const 대본 = 토큰.slice(1).find((t) => /\.[A-Za-z0-9]{1,5}$/.test(t));
+  return 대본 || 토큰[0] || '';
+}
+
+function 결과글(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((b) => (b && b.type === 'text' ? String(b.text || '') : '')).join('\n');
+  return '';
+}
+
+/** 오류 결과 글 → { 끝코드, 요약, 머리글(묶음용 정규화) } */
+function 오류풀기(글) {
+  const 원 = String(글 || '').replace(/<\/?tool_use_error>/g, '').trim();
+  const m = /^Exit code (\d+)\s*/.exec(원);
+  const 줄들 = (m ? 원.slice(m[0].length) : 원).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  // 스택 줄 · 코드 줄 · 꺾쇠 표시는 원인 설명이 아니므로 건너뛴다.
+  const 설명줄 = 줄들.filter((s) => !/^(?:at\s|throw\s|\^+$|\d+\s*[|:]\s|node:internal|[{}()[\];]+$|[-+]\s|Node\.js v\d)/.test(s));
+  const 고른줄 = (m && (설명줄.find((s) => /^\w*(?:Error|Exception)\b|오류|실패|fatal|denied|not found|no such|없|cannot|can't|failed|✖|✗|멈춤|invalid/i.test(s)) || 설명줄[0])) || 줄들[0] || '';
+  const 요약 = 요약하기(고른줄) || (m ? `끝 코드 ${m[1]}` : '');
+  const 머리글 = 자르기(비밀지우기(줄들[0] || '')
+    .replace(/"[^"]*"|'[^']*'|「[^」]*」/g, '…')
+    .replace(/\d+/g, 'N')
+    .replace(/\s+/g, ' '), 요약최대);
+  return { 끝코드: m ? Number(m[1]) : null, 요약, 머리글 };
+}
+
+/** 사람 말에서 지적이 담긴 문장 하나를 고른다. 지적이 아니면 ''. */
+function 지적문장(글) {
+  const 본문 = String(글 || '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, ' ').trim();
+  if (!본문 || 본문.startsWith('<') || 본문.startsWith('/') || 자동말.test(본문)) return '';
+  const 강함 = 강한지적.test(본문);
+  if (!강함 && !(본문.length <= 약한지적최대글자 && 약한지적.test(본문))) return '';
+  const 문장들 = 본문.split(/(?<=[.!?。])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+  return 문장들.find((s) => 강한지적.test(s)) || 문장들.find((s) => 약한지적.test(s)) || 문장들[0] || '';
+}
+
+/** 큰 기록 파일을 동기 조각 읽기로 훑는다. `{"parentUuid"`로 시작하는 줄(대화 줄)만, 최대 8MB까지 넘긴다. */
+function 대화줄훑기(파일, 할일) {
+  let fd;
+  try { fd = fs.openSync(파일, 'r'); } catch { return 0; }
+  const 머리맞음 = (b) => b.length >= 기록줄머리.length && b.compare(기록줄머리, 0, 기록줄머리.length, 0, 기록줄머리.length) === 0;
+  const buf = Buffer.allocUnsafe(4 * 1024 * 1024);
+  let 남은 = [];
+  let 남은길이 = 0;
+  let 버림 = false;
+  let pos = 0;
+  try {
+    for (;;) {
+      const n = fs.readSync(fd, buf, 0, buf.length, pos);
+      if (n <= 0) break;
+      pos += n;
+      const 판 = buf.subarray(0, n);
+      let s = 0;
+      for (;;) {
+        const e = 판.indexOf(10, s);
+        if (e === -1) {
+          if (!버림 && s < n) {
+            const 조각 = 판.subarray(s, n);
+            if (!남은길이 && 조각.length >= 기록줄머리.length && !머리맞음(조각)) 버림 = true;
+            else if (남은길이 + 조각.length > 줄최대바이트) { 버림 = true; 남은 = []; 남은길이 = 0; }
+            else { 남은.push(Buffer.from(조각)); 남은길이 += 조각.length; }
+          }
+          break;
+        }
+        if (!버림) {
+          const 끝조각 = 판.subarray(s, e);
+          const 줄 = 남은길이 ? Buffer.concat([...남은, 끝조각]) : 끝조각;
+          if (줄.length <= 줄최대바이트 && 머리맞음(줄)) 할일(줄);
+        }
+        남은 = [];
+        남은길이 = 0;
+        버림 = false;
+        s = e + 1;
+      }
+    }
+    if (!버림 && 남은길이) {
+      const 줄 = Buffer.concat(남은);
+      if (머리맞음(줄)) 할일(줄);
+    }
+  } finally { fs.closeSync(fd); }
+  return pos;
+}
+
+/** Claude Code 프로젝트 폴더 이름(경로의 영숫자 밖 글자를 -로). */
+function 프로젝트폴더이름(경로) {
+  return path.resolve(경로).replace(/[^A-Za-z0-9]/g, '-');
+}
+
+function 기록뿌리기본() {
+  return process.env.SYNK_FIELD_HARVEST_DIR || path.join(os.homedir(), '.claude', 'projects');
+}
+
+/** 공용 작업본과 그 워크트리들의 프로젝트 폴더 접두. */
+function 기록접두들(뿌리) {
+  const 접두 = new Set();
+  try { 접두.add(프로젝트폴더이름(공용작업본(뿌리))); } catch { /* ignore */ }
+  접두.add(프로젝트폴더이름(path.join(os.homedir(), 'Documents', 'SYNK-appsscript')));
+  return [...접두];
+}
+
+function 기록파일찾기(기록뿌리, 접두들, 이후ms) {
+  const 결과 = [];
+  let 폴더들;
+  try { 폴더들 = fs.readdirSync(기록뿌리, { withFileTypes: true }); } catch { return 결과; }
+  for (const d of 폴더들) {
+    if (!d.isDirectory()) continue;
+    if (!접두들.some((p) => d.name === p || d.name.startsWith(`${p}-`))) continue;
+    const 폴더 = path.join(기록뿌리, d.name);
+    let 파일들;
+    try { 파일들 = fs.readdirSync(폴더, { withFileTypes: true }); } catch { continue; }
+    for (const f of 파일들) {
+      if (!f.isFile() || !f.name.endsWith('.jsonl')) continue;
+      const 경로 = path.join(폴더, f.name);
+      try {
+        const st = fs.statSync(경로);
+        if (st.mtimeMs >= 이후ms) 결과.push({ 경로, 크기: st.size, 세션: f.name.slice(0, -'.jsonl'.length) });
+      } catch { /* ignore */ }
+    }
+  }
+  return 결과.sort((a, b) => a.경로.localeCompare(b.경로));
+}
+
+const 시각열쇠 = '"timestamp":"';
+
+/** 줄 버퍼에서 맨 위 timestamp를 JSON 풀기 없이 읽는다. 사람·결과 줄은 앞쪽, 답 줄은 message 뒤 끝쪽에 있다. */
+function 줄시각(줄, 끝에서) {
+  const i = 끝에서 ? 줄.lastIndexOf(시각열쇠) : 줄.indexOf(시각열쇠);
+  if (i < 0) return NaN;
+  const 시작 = i + 시각열쇠.length;
+  return Date.parse(줄.toString('latin1', 시작, Math.min(줄.length, 시작 + 40)).split('"')[0]);
+}
+
+/** 세션 기록 하나를 훑어 지적과 오류를 모은다. 창 밖의 줄은 JSON을 풀지 않고 넘긴다. */
+function 세션훑기(파일, 세션, 이후ms, 모음) {
+  const 쓰임 = new Map();
+  let 직전 = null;
+  return 대화줄훑기(파일, (줄) => {
+    const 앞 = 줄.subarray(0, 400);
+    if (앞.includes('"isSidechain":true')) return;
+    const 사용자줄 = 앞.includes('"type":"user"');
+    const 결과줄 = 사용자줄 && 줄.includes('"is_error":true');
+    const 사람줄 = 사용자줄 && !결과줄 && 줄.includes('"origin":{"kind":"human"');
+    const 답줄 = !사용자줄 && 앞.includes('"message":{');
+    if (!결과줄 && !사람줄 && !답줄) return;
+    const 미리시각 = 줄시각(줄, 답줄);
+    if (Number.isFinite(미리시각)) {
+      if (사람줄 && 미리시각 < 이후ms) { 직전 = null; return; }
+      if (결과줄 && 미리시각 < 이후ms) return;
+      if (답줄 && 미리시각 < 이후ms - 답줄여유MS) return;
+    }
+    let o;
+    try { o = JSON.parse(줄.toString('utf8')); } catch { return; }
+    const t = Date.parse(o.timestamp || '');
+    const 내용 = o.message && o.message.content;
+
+    if (o.type === 'assistant' && Array.isArray(내용)) {
+      for (const b of 내용) {
+        if (!b) continue;
+        if (b.type === 'tool_use') {
+          const 입력 = b.input && typeof b.input === 'object' ? b.input : {};
+          const 명령 = typeof 입력.command === 'string' ? 입력.command.slice(0, 4000) : '';
+          const 파일경로 = typeof (입력.file_path || 입력.notebook_path) === 'string' ? (입력.file_path || 입력.notebook_path) : '';
+          const 풀이 = 명령 ? 명령풀기(명령) : { 머리: '', 마디: '' };
+          const 기록 = { 도구: String(b.name || ''), 머리: 풀이.머리, 마디: 풀이.마디, 파일: 파일경로 };
+          쓰임.set(b.id, 기록);
+          if (!기록용도구.test(기록.도구)) 직전 = { ...기록, 글: (직전 && 직전.글) || '' };
+        } else if (b.type === 'text' && String(b.text || '').trim()) {
+          직전 = { ...(직전 || { 도구: '', 머리: '', 마디: '', 파일: '' }), 글: String(b.text).slice(0, 2000) };
+        }
+      }
+      return;
+    }
+
+    if (o.type !== 'user') return;
+
+    if (사람줄 && o.origin && o.origin.kind === 'human') {
+      const 글 = typeof 내용 === 'string' ? 내용 : 결과글(내용);
+      if (Number.isFinite(t) && t >= 이후ms && 직전) {
+        const 문장 = 지적문장(글);
+        const 요약 = 문장 ? 요약하기(문장) : '';
+        if (요약) {
+          const 행동요약 = 직전.도구
+            ? 자르기(비밀지우기(`${직전.도구} ${직전.머리 || (직전.파일 ? path.basename(직전.파일.replace(/\\/g, '/')) : '')}`.trim()))
+            : 요약하기(직전.글);
+          모음.지적.push({
+            세션, t,
+            요약,
+            행동요약,
+            문맥: 문맥추론([직전.마디, 문장].filter(Boolean).join('\n'), 직전.파일),
+            직전도구: 직전.도구,
+            직전머리: 직전.머리,
+          });
+        }
+      }
+      직전 = null;
+      return;
+    }
+
+    if (!결과줄 || !Array.isArray(내용) || !Number.isFinite(t) || t < 이후ms) return;
+    for (const b of 내용) {
+      if (!b || b.type !== 'tool_result' || !b.is_error) continue;
+      const 글 = 결과글(b.content);
+      if (!글.trim() || 오류제외.test(글.trim())) continue;
+      const 쓴것 = 쓰임.get(b.tool_use_id);
+      if (!쓴것) continue; // 창보다 30분 넘게 앞선 부름의 결과는 무엇을 불렀는지 몰라 넘긴다
+      const 풀이 = 오류풀기(글);
+      const 셸 = 쓴것.도구 === 'Bash' || 쓴것.도구 === 'PowerShell';
+      const 프로그램 = (쓴것.머리 || '').split(' ')[0];
+      if (셸 && 풀이.끝코드 === 1 && 없음이정상인명령.has(프로그램)) continue;
+      const 머리 = 셸 && 풀이.끝코드 !== null && 쓴것.머리 ? 비밀지우기(쓴것.머리) : '';
+      const 묶음 = `${쓴것.도구}|${머리 || 풀이.머리글}`;
+      const 문맥 = 문맥추론(쓴것.마디, 쓴것.파일);
+      const 도구들 = [...new Set([...문맥.도구, ...(머리 ? [머리도구(머리)] : []), ...(셸 ? [] : [쓴것.도구])].filter(Boolean))];
+      모음.오류.push({ 세션, t, 도구: 쓴것.도구, 머리, 묶음, 요약: 풀이.요약, 머리글: 풀이.머리글, 문맥: { 단계: 문맥.단계, 도구: 도구들 } });
+    }
+  });
+}
+
+function 수확지문(종류, 열쇠) {
+  return require('node:crypto').createHash('sha1').update(`${종류}|${열쇠}`).digest('hex');
+}
+
+function 지적카드(묶음, 확인일) {
+  const x = 묶음.대표;
+  const 도구 = x.문맥.도구.length ? x.문맥.도구 : [x.직전도구 || '대화'];
+  const 단계 = x.문맥.단계.length ? x.문맥.단계 : ['지적'];
+  return {
+    id: `CAND-${묶음.지문.slice(0, 8)}`,
+    단계,
+    도구,
+    스택: '',
+    상태: '후보',
+    중요도: '보통',
+    확인일,
+    제목: `${x.행동요약 || '직전 행동'} 뒤 지적: 「${x.요약}」`,
+    행동: `(초안) 「${x.요약}」 지적을 받은 직전 행동(${x.행동요약 || '알 수 없음'})을 되풀이하지 않는다. 활성으로 올릴 때 바른 행동 한 줄로 고쳐 쓴다.`,
+    원문: `docs/현장카드/${후보원장이름}`,
+    수확: { 종류: '지적', 지문: 묶음.지문, 횟수: 묶음.횟수, 세션수: 묶음.세션.size, 처음: new Date(묶음.처음).toISOString(), 마지막: new Date(묶음.마지막).toISOString(), 직전행동: x.행동요약 },
+  };
+}
+
+function 오류카드(묶음, 확인일) {
+  const x = 묶음.대표;
+  const 무엇 = x.머리 || `${x.도구} 도구`;
+  const 도구 = x.문맥.도구.length ? x.문맥.도구 : [x.도구];
+  const 단계 = x.문맥.단계.length ? x.문맥.단계 : ['미분류'];
+  return {
+    id: `CAND-${묶음.지문.slice(0, 8)}`,
+    단계,
+    도구,
+    스택: '',
+    상태: '후보',
+    중요도: '보통',
+    확인일,
+    제목: `${무엇} ${묶음.횟수}번 실패(${묶음.세션.size}세션): ${x.요약 || x.머리글}`,
+    행동: `(초안) ${무엇} 실행 전에 「${x.요약 || x.머리글}」의 원인을 먼저 확인한다. 활성으로 올릴 때 바른 행동 한 줄로 고쳐 쓴다.`,
+    원문: `docs/현장카드/${후보원장이름}`,
+    수확: { 종류: '반복오류', 지문: 묶음.지문, 횟수: 묶음.횟수, 세션수: 묶음.세션.size, 처음: new Date(묶음.처음).toISOString(), 마지막: new Date(묶음.마지막).toISOString(), 도구: x.도구, 명령머리: x.머리 },
+  };
+}
+
+/** 이미 있는 카드(후보 말고 활성·코드승격)와 도구 하나 이상, 핵심 낱말 둘 이상이 겹치면 그 카드 id. */
+function 겹친카드찾기(도구, 낱말, 기존) {
+  const 도구집합 = new Set(도구.map((x) => String(x).toLowerCase()));
+  for (const c of 기존) {
+    if (!c.도구.some((t) => 도구집합.has(t))) continue;
+    if (겹친낱말수(낱말, c.낱말) >= 2) return c.id;
+  }
+  return '';
+}
+
+function 후보원장쓰기(뿌리, 새카드들) {
+  const 폴더 = path.join(뿌리, 'docs', '현장카드');
+  const 경로 = path.join(폴더, 후보원장이름);
+  let 원장;
+  let 줄끝 = '\n';
+  if (fs.existsSync(경로)) {
+    const raw = fs.readFileSync(경로, 'utf8');
+    if (raw.includes('\r\n')) 줄끝 = '\r\n';
+    원장 = JSON.parse(raw.replace(/^﻿/, ''));
+    if (!원장 || !Array.isArray(원장.카드)) throw Error(`${경로}: 카드 배열이 없다`);
+  } else {
+    fs.mkdirSync(폴더, { recursive: true });
+    원장 = {
+      판: 1,
+      설명: '수확(node tools/현장주입.js 수확 --실행)이 세션 기록의 지적과 반복 오류에서 만든 후보 카드 대기실. 뽑기와 훅은 이 원장을 읽지 않는다. 사람이나 오리진이 행동을 고쳐 쓰고 스택을 정해 영역 원장으로 옮기며 상태를 활성으로 올린다. 버릴 후보는 상태를 은퇴로 둔다(같은 후보가 다시 수확되지 않게).',
+      기본유통일: 30,
+      활성스택: {},
+      은퇴스택: [],
+      카드: [],
+    };
+  }
+  원장.카드.push(...새카드들);
+  const 임시 = `${경로}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(임시, JSON.stringify(원장, null, 2).replace(/\n/g, 줄끝) + 줄끝, 'utf8');
+  fs.renameSync(임시, 경로);
+  return 경로;
+}
+
+function 재발기록쓰기(폴더, 새사건, 지금) {
+  const 옛 = 재발기록읽기(폴더);
+  const 한도 = 지금 - 45 * 86400000;
+  const 사건 = {};
+  for (const [k, v] of Object.entries({ ...옛.사건, ...새사건 })) {
+    const t = Date.parse((v && v.t) || '');
+    if (Number.isFinite(t) && t >= 한도) 사건[k] = v;
+  }
+  try {
+    fs.mkdirSync(폴더, { recursive: true });
+    const 임시 = `${재발기록경로(폴더)}.tmp-${process.pid}`;
+    fs.writeFileSync(임시, JSON.stringify({ 갱신: new Date(지금).toISOString(), 사건 }), 'utf8');
+    fs.renameSync(임시, 재발기록경로(폴더));
+  } catch { /* 재발 기록 실패로 수확을 깨지 않는다 */ }
+}
+
+/**
+ * 최근 N시간 세션 기록에서 지적과 반복 오류를 찾아 후보 카드를 만든다. 실행: true일 때만 후보.json에 덧붙인다.
+ * 함께 발동 기록(기록.jsonl)의 창 안 사건마다 「발동 뒤 같은 세션에서 카드 도구와 낱말이 겹치는 오류가 났는지」를 재서 재발.json에 남긴다.
+ */
+function 수확(옵션 = {}) {
+  const 시작 = Date.now();
+  const 지금 = typeof 옵션.현재ms === 'number' ? 옵션.현재ms : Date.now();
+  const 시간 = Number(옵션.시간) > 0 ? Math.min(Number(옵션.시간), 24 * 60) : 기본수확시간;
+  const 이후ms = 지금 - 시간 * 3600 * 1000;
+  const 뿌리 = 옵션.뿌리 || 기본뿌리();
+  const 기록뿌리 = 옵션.기록뿌리 || 기록뿌리기본();
+  const 접두들 = Array.isArray(옵션.접두들) && 옵션.접두들.length ? 옵션.접두들 : 기록접두들(뿌리);
+  const 최대 = Number.isInteger(옵션.최대) && 옵션.최대 > 0 ? 옵션.최대 : 기본수확최대;
+  const 확인일 = 오늘문자열(new Date(지금));
+  const 폴더 = 옵션.상태폴더 || 상태폴더();
+
+  const 파일들 = 기록파일찾기(기록뿌리, 접두들, 이후ms);
+  const 모음 = { 지적: [], 오류: [] };
+  let 읽은바이트 = 0;
+  const 읽은세션 = new Set();
+  for (const f of 파일들) {
+    읽은바이트 += 세션훑기(f.경로, f.세션, 이후ms, 모음);
+    읽은세션.add(f.세션);
+  }
+
+  // 지적은 요약 글로, 오류는 도구와 명령 머리(셸 끝 코드) 또는 오류 첫 줄로 묶는다.
+  const 지적묶음 = new Map();
+  for (const x of 모음.지적) {
+    const 지문 = 수확지문('지적', x.요약.replace(/\s+/g, ' ').toLowerCase());
+    const g = 지적묶음.get(지문) || { 지문, 횟수: 0, 세션: new Set(), 처음: x.t, 마지막: x.t, 대표: x };
+    g.횟수 += 1; g.세션.add(x.세션);
+    if (x.t < g.처음) g.처음 = x.t;
+    if (x.t >= g.마지막) { g.마지막 = x.t; g.대표 = x; }
+    지적묶음.set(지문, g);
+  }
+  const 오류묶음 = new Map();
+  for (const x of 모음.오류) {
+    const 지문 = 수확지문('반복오류', x.묶음);
+    const g = 오류묶음.get(지문) || { 지문, 횟수: 0, 세션: new Set(), 처음: x.t, 마지막: x.t, 대표: x, 요약들: new Map() };
+    g.횟수 += 1; g.세션.add(x.세션);
+    if (x.t < g.처음) g.처음 = x.t;
+    if (x.t >= g.마지막) g.마지막 = x.t;
+    if (x.요약) g.요약들.set(x.요약, (g.요약들.get(x.요약) || 0) + 1);
+    오류묶음.set(지문, g);
+  }
+  for (const g of 오류묶음.values()) {
+    // 가장 자주 나온 오류 요약을 대표로 쓴다.
+    const 많은 = [...g.요약들.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (많은) g.대표 = { ...g.대표, 요약: 많은[0] };
+  }
+
+  // 이미 있는 카드: 지문이 같은 후보(어느 상태든)와, 도구·핵심 낱말이 겹치는 활성·코드승격 카드는 넣지 않는다.
+  const 본지문 = new Set();
+  const 기존 = [];
+  const 카드표 = new Map();
+  for (const { 내용 } of 원장읽기(뿌리)) {
+    for (const c of Array.isArray(내용.카드) ? 내용.카드 : []) {
+      if (!c || !c.id) continue;
+      if (c.수확 && c.수확.지문) 본지문.add(c.수확.지문);
+      const 도구 = (Array.isArray(c.도구) ? c.도구 : []).map((x) => String(x).toLowerCase());
+      const 낱말 = 낱말들(`${c.제목 || ''} ${c.행동 || ''}`);
+      카드표.set(c.id, { 도구: new Set(도구), 낱말 });
+      if (c.상태 === '활성' || c.상태 === '코드승격') 기존.push({ id: c.id, 도구, 낱말 });
+    }
+  }
+
+  const 후보 = [];
+  const 겹침 = [];
+  let 이미후보 = 0;
+  const 넣기 = (카드, 낱말원) => {
+    if (본지문.has(카드.수확.지문)) { 이미후보 += 1; return; }
+    const 도구이름 = new Set(카드.도구.map((x) => String(x).toLowerCase()));
+    const 낱말 = new Set([...낱말들(낱말원)].filter((w) => !도구이름.has(w)));
+    const 겹친 = 겹친카드찾기(카드.도구, 낱말, 기존);
+    if (겹친) { 겹침.push({ id: 카드.id, 제목: 카드.제목, 겹친카드: 겹친 }); return; }
+    본지문.add(카드.수확.지문);
+    후보.push(카드);
+  };
+  const 일괄발송 = (g) => g.세션.size >= 일괄발송세션 && (g.마지막 - g.처음) <= 일괄발송간격MS;
+  const 지적들 = [...지적묶음.values()].filter((g) => !일괄발송(g)).sort((a, b) => b.마지막 - a.마지막);
+  for (const g of 지적들) {
+    const x = g.대표;
+    넣기(지적카드(g, 확인일), `${x.요약} ${x.행동요약}`);
+  }
+  const 오류들 = [...오류묶음.values()].filter((g) => g.횟수 >= 2).sort((a, b) => (b.세션.size - a.세션.size) || (b.횟수 - a.횟수) || (b.마지막 - a.마지막));
+  for (const g of 오류들) {
+    const x = g.대표;
+    넣기(오류카드(g, 확인일), `${x.요약} ${x.머리글}`);
+  }
+  const 남긴후보 = 후보.slice(0, 최대);
+
+  // 재발: 창 안의 발동 사건마다, 같은 세션에서 발동 뒤 카드 도구와 낱말이 겹치는 오류가 났는지.
+  const 세션오류 = new Map();
+  for (const x of 모음.오류) {
+    if (!세션오류.has(x.세션)) 세션오류.set(x.세션, []);
+    // 재발 비교에는 부른 도구 이름(PowerShell 등)도 넣는다. 셸 카드가 그 이름으로 묶여 있다.
+    세션오류.get(x.세션).push({ t: x.t, 도구: new Set([...x.문맥.도구, x.도구].map((s) => String(s).toLowerCase())), 낱말: 낱말들(x.요약) });
+  }
+  const 새사건 = {};
+  let 잰사건 = 0;
+  let 재발사건 = 0;
+  const 기록파일 = path.join(폴더, '기록.jsonl');
+  if (fs.existsSync(기록파일)) {
+    for (const 줄 of fs.readFileSync(기록파일, 'utf8').split('\n')) {
+      if (!줄.trim()) continue;
+      let ev;
+      try { ev = JSON.parse(줄); } catch { continue; }
+      const t = Date.parse(ev.ts || '');
+      if (!ev.session || !Number.isFinite(t) || t < 이후ms || !읽은세션.has(ev.session) || !Array.isArray(ev.ids)) continue;
+      const 오류목록 = 세션오류.get(ev.session) || [];
+      for (const id of ev.ids) {
+        const c = 카드표.get(id);
+        if (!c) continue;
+        // 도구 이름 자체(powershell 등)가 겹치는 것은 낱말 겹침으로 치지 않는다.
+        const 재발 = 오류목록.some((e) => e.t > t && [...e.도구].some((d) => c.도구.has(d))
+          && 겹친낱말수(new Set([...e.낱말].filter((w) => !c.도구.has(w))), c.낱말) >= 1);
+        새사건[발동열쇠(ev.session, ev.ts, id)] = { t: ev.ts, 재발 };
+        잰사건 += 1;
+        if (재발) 재발사건 += 1;
+      }
+    }
+  }
+  if (잰사건) 재발기록쓰기(폴더, 새사건, 지금);
+
+  let 저장 = null;
+  if (옵션.실행 && 남긴후보.length) 저장 = 후보원장쓰기(뿌리, 남긴후보);
+
+  return {
+    시간,
+    읽은파일: 파일들.length,
+    읽은바이트,
+    지적수: 모음.지적.length,
+    오류수: 모음.오류.length,
+    반복오류묶음: 오류들.length,
+    후보: 남긴후보,
+    더있음: Math.max(0, 후보.length - 남긴후보.length),
+    겹침,
+    이미후보,
+    재발: { 잰사건, 재발사건 },
+    실행: Boolean(옵션.실행),
+    저장,
+    ms: Date.now() - 시작,
+  };
 }
 
 // ── Claude Code PreToolUse 훅 안전 설치 ──────────────────────────────────
@@ -659,10 +1353,13 @@ function 인자풀기(argv) {
     대상명령: '',
     파일: '',
     최대: 기본최대,
+    최대지정: false,
     기준일: '',
     설정: '',
     운영사본: '',
     노드: '',
+    시간: 기본수확시간,
+    기록폴더: '',
     실행: false,
     json: false,
     노트제외: false,
@@ -673,7 +1370,9 @@ function 인자풀기(argv) {
     else if (a === '--도구') o.도구 = argv[++i] || '';
     else if (a === '--명령') o.대상명령 = argv[++i] || '';
     else if (a === '--파일') o.파일 = argv[++i] || '';
-    else if (a === '--최대') o.최대 = Number(argv[++i]) || 기본최대;
+    else if (a === '--최대') { o.최대 = Number(argv[++i]) || 기본최대; o.최대지정 = true; }
+    else if (a === '--시간') o.시간 = Number(argv[++i]) || 기본수확시간;
+    else if (a === '--기록폴더') o.기록폴더 = argv[++i] || '';
     else if (a === '--기준일') o.기준일 = argv[++i] || '';
     else if (a === '--설정') o.설정 = argv[++i] || '';
     else if (a === '--운영사본') o.운영사본 = argv[++i] || '';
@@ -712,12 +1411,15 @@ function main(argv = process.argv.slice(2)) {
     if (o.json) {
       console.log(JSON.stringify(r, null, 2));
     } else {
-      console.log(`[현장 카드 점검] 기준일 ${r.기준일} | 원장 ${r.원장수}개 | 활성 ${r.활성수} · 코드승격 ${r.코드승격수} · 은퇴 ${r.은퇴수}`);
+      console.log(`[현장 카드 점검] 기준일 ${r.기준일} | 원장 ${r.원장수}개 | 활성 ${r.활성수} · 코드승격 ${r.코드승격수} · 은퇴 ${r.은퇴수} · 후보 ${r.후보수}`);
       for (const e of r.오류) console.log(`  ✗ 오류: ${e}`);
       for (const s of r.스택충돌) console.log(`  ✗ 스택충돌 [${s.id}] ${s.제목} (${s.까닭})`);
       for (const m of r.만료) console.log(`  ? 유통기한 만료 [${m.id}] ${m.제목} (${m.까닭})`);
       for (const u of r.미사용) console.log(`  · 30일 미발동 [${u.id}] ${u.제목}`);
       for (const n of r.노트경보) console.log(`  · 비대화 노트 ${n.파일}: ${n.줄수}줄, 먼저 볼 것 ${n.먼저볼것항목수}개`);
+      const 발동한것 = r.카드별.filter((c) => c.발동 > 0).sort((a, b) => (b.발동 - a.발동) || a.id.localeCompare(b.id));
+      console.log(`  발동(30일) ${발동한것.length}장 / 활성 ${r.활성수}장 · 재발 측정 ${r.재발측정.갱신 ? `${r.재발측정.갱신} 수확 기준` : '없음(수확 전)'}`);
+      for (const c of 발동한것) console.log(`    ${String(c.발동).padStart(3)}회 · 재발 ${c.재발칸.padEnd(5)} [${c.id}] ${c.제목}`);
       if (!r.오류.length && !r.스택충돌.length && !r.만료.length) console.log('  통과 — 모든 활성 카드가 현재 스택과 유통기한 안에 있습니다.');
     }
     if (r.오류.length || r.스택충돌.length) return 1;
@@ -741,9 +1443,40 @@ function main(argv = process.argv.slice(2)) {
     }
     return (r.상태 === '스크립트없음' || r.상태 === '설정없음' || r.상태 === '설정오류') ? 1 : 0;
   }
-  console.error('사용: node tools/현장주입.js <뽑기|훅|점검|훅설치> [옵션]');
+  if (o.명령 === '수확') {
+    let r;
+    try {
+      r = 수확({
+        시간: o.시간,
+        최대: o.최대지정 ? o.최대 : 기본수확최대,
+        기록뿌리: o.기록폴더 || undefined,
+        실행: o.실행,
+      });
+    } catch (e) {
+      console.error(`[현장 카드 수확] 실패: ${e.message}`);
+      return 1;
+    }
+    if (o.json) {
+      console.log(JSON.stringify(r, null, 2));
+      return 0;
+    }
+    const 크기 = r.읽은바이트 >= 1e9 ? `${(r.읽은바이트 / 1e9).toFixed(1)}GB` : `${(r.읽은바이트 / 1e6).toFixed(1)}MB`;
+    console.log(`[현장 카드 수확] 최근 ${r.시간}시간 · 세션 기록 ${r.읽은파일}개(${크기}) · 지적 ${r.지적수} · 오류 ${r.오류수}(두 번 이상 묶음 ${r.반복오류묶음}) → 후보 ${r.후보.length}장${r.더있음 ? ` (+${r.더있음}장 더, --최대로 늘림)` : ''} · 겹쳐서 뺌 ${r.겹침.length} · 이미 후보 ${r.이미후보} · ${(r.ms / 1000).toFixed(1)}초`);
+    for (const c of r.후보) {
+      console.log(`  + [${c.id}] (${c.수확.종류} ${c.수확.횟수}회/${c.수확.세션수}세션 · ${c.도구.join(', ')}) ${c.제목}`);
+    }
+    for (const x of r.겹침) console.log(`  = 겹침 [${x.겹친카드}] ${x.제목}`);
+    if (r.재발.잰사건) console.log(`  재발 측정: 발동 ${r.재발.잰사건}건 중 같은 실수로 보이는 오류 ${r.재발.재발사건}건(점검에 반영)`);
+    if (r.실행) console.log(r.저장 ? `  후보 ${r.후보.length}장을 ${r.저장}에 덧붙였습니다.` : '  덧붙일 새 후보가 없습니다.');
+    else if (r.후보.length) console.log(`  미리 보기입니다. --실행을 붙이면 docs/현장카드/${후보원장이름}에 덧붙입니다.`);
+    return 0;
+  }
+  console.error('사용: node tools/현장주입.js <뽑기|훅|점검|훅설치|수확> [옵션]');
   return 2;
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { 뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, 문맥추론, 원장읽기, 스택판정, 만료판정, MARK };
+module.exports = {
+  뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, 수확, 문맥추론, 원장읽기, 스택판정, 만료판정, MARK,
+  명령머리, 비밀지우기, 요약하기, 지적문장, 프로젝트폴더이름,
+};

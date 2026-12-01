@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { 뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, MARK } = require('../tools/현장주입.js');
+const { 뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, 수확, 명령머리, 비밀지우기, 지적문장, 프로젝트폴더이름, MARK } = require('../tools/현장주입.js');
 
 const 뿌리 = path.join(__dirname, '..');
 const 도구 = path.join(뿌리, 'tools', '현장주입.js');
@@ -261,4 +261,305 @@ test('도구안내는 시험 문맥·json에서 생략하고, 실제 실행에�
     테스트생략: false, 출력: false, 상태폴더, 현재ms: 기준ms + 31 * 60 * 1000, 기준일: '2026-12-01',
   });
   assert.match(삼십일분뒤, /DEP-WEB-/);
+});
+
+// ── 수확: 세션 기록의 지적과 반복 오류 → 후보 카드 ─────────────────────────
+// 시험은 이 PC의 실제 세션 기록(~/.claude/projects)을 읽지 않는다. 가짜 기록 뿌리를 옵션(기록뿌리)이나
+// 환경 변수(SYNK_FIELD_HARVEST_DIR)로 준다.
+
+function KST오늘() {
+  return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function 가짜원장(뿌리, 카드들) {
+  fs.mkdirSync(path.join(뿌리, 'docs', '현장카드'), { recursive: true });
+  fs.mkdirSync(path.join(뿌리, 'docs', '현장노트'), { recursive: true });
+  fs.writeFileSync(path.join(뿌리, 'docs', '현장노트', '샘플.md'), '# 샘플\n');
+  fs.writeFileSync(path.join(뿌리, 'docs', '현장카드', '운영.json'), JSON.stringify({
+    판: 1, 기본유통일: 60, 활성스택: { git: 'barooligi' }, 은퇴스택: [], 카드: 카드들,
+  }, null, 2));
+}
+
+function 가짜카드(id, 도구, 제목, 행동, 단계 = ['git']) {
+  return { id, 단계, 도구, 스택: 'barooligi', 상태: '활성', 중요도: '높음', 확인일: KST오늘(), 제목, 행동, 원문: 'docs/현장노트/샘플.md' };
+}
+
+// 세션 기록 한 줄씩 만드는 도우미. Claude Code 기록과 같은 키 순서(parentUuid · isSidechain · … · type · message)를 지킨다.
+function 기록짓기(세션, 시작ms) {
+  const 줄들 = [];
+  let n = 0;
+  const 시각 = (분) => new Date(시작ms + 분 * 60000).toISOString();
+  return {
+    줄들,
+    답(분, 블록들, { 곁가지 = false } = {}) {
+      줄들.push(JSON.stringify({ parentUuid: `p${n}`, isSidechain: 곁가지, message: { role: 'assistant', content: 블록들 }, type: 'assistant', uuid: `a${n++}`, timestamp: 시각(분), sessionId: 세션 }));
+    },
+    부름(분, id, 이름, 입력) {
+      this.답(분, [{ type: 'tool_use', id, name: 이름, input: 입력 }]);
+    },
+    결과(분, id, 글, 오류 = true) {
+      줄들.push(JSON.stringify({ parentUuid: `p${n}`, isSidechain: false, promptId: 'q', type: 'user', message: { role: 'user', content: [{ tool_use_id: id, type: 'tool_result', content: 글, is_error: 오류 }] }, uuid: `u${n++}`, timestamp: 시각(분), sessionId: 세션 }));
+    },
+    사람(분, 글, { 출처 = 'human', 곁가지 = false } = {}) {
+      줄들.push(JSON.stringify({ parentUuid: `p${n}`, isSidechain: 곁가지, promptId: 'q', type: 'user', message: { role: 'user', content: 글 }, uuid: `h${n++}`, timestamp: 시각(분), origin: { kind: 출처 }, promptSource: 'sdk', sessionId: 세션 }));
+    },
+    잡줄() {
+      줄들.push(JSON.stringify({ type: 'api-request-blob', sessionId: 세션, message: 'x'.repeat(200_000) }));
+    },
+    쓰기(폴더) {
+      fs.mkdirSync(폴더, { recursive: true });
+      fs.writeFileSync(path.join(폴더, `${세션}.jsonl`), 줄들.join('\n') + '\n');
+    },
+  };
+}
+
+/** 지적 1건, 반복 오류(바로올리기 3회/2세션 · Grep 2회 · 그림굽기 2회)와 걸러야 할 잡음을 담은 가짜 기록 뿌리. */
+function 가짜세션기록(기록뿌리, 접두, 지금) {
+  const 시작 = 지금 - 2 * 3600 * 1000; // 분 0 = 두 시간 전
+  const s1 = 기록짓기('sess-main-1', 시작);
+  // 창(24시간) 밖의 옛 오류는 세지 않는다
+  s1.부름(-30 * 60, 'old1', 'Bash', { command: 'node tools/바로올리기.js docs/a.md --실행' });
+  s1.결과(-30 * 60 + 1, 'old1', 'Exit code 1\n[멈춤] 올릴 판 검사에 걸렸다');
+  s1.잡줄();
+  s1.부름(0, 'tu1', 'Bash', { command: 'cd "C:/Users/someone/repo" && node tools/바로올리기.js docs/a.md --실행' });
+  s1.결과(1, 'tu1', 'Exit code 1\n[멈춤] 올릴 판 검사에 걸렸다 sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+  s1.부름(10, 'tu2', 'Bash', { command: 'node tools/바로올리기.js docs/a.md --실행' });
+  s1.결과(11, 'tu2', 'Exit code 1\n[멈춤] 올릴 판 검사에 걸렸다');
+  s1.부름(15, 'tu3', 'Grep', { pattern: 'x', path: 'C:/Users/someone/repo' });
+  s1.결과(16, 'tu3', 'Ripgrep search timed out after 20 seconds. The search may have matched files.');
+  s1.부름(17, 'tu4', 'Grep', { pattern: 'y' });
+  s1.결과(18, 'tu4', 'Ripgrep search timed out after 20 seconds. The search may have matched files.');
+  s1.부름(20, 'tu5', 'Bash', { command: 'node tools/그림굽기.js 굽기 C1' });
+  s1.결과(21, 'tu5', 'Exit code 1\ncodex 로그인 만료: 다시 로그인하세요');
+  s1.부름(22, 'tu6', 'Bash', { command: 'node tools/그림굽기.js 굽기 C2' });
+  s1.결과(23, 'tu6', 'Exit code 1\ncodex 로그인 만료: 다시 로그인하세요');
+  // 사람이 막은 부름은 실수가 아니다
+  s1.부름(25, 'tu7', 'mcp__ccd_session_mgmt__archive_session', { id: 'x' });
+  s1.결과(26, 'tu7', "The user doesn't want to proceed with this tool use. The tool use was rejected.");
+  s1.부름(27, 'tu8', 'mcp__ccd_session_mgmt__archive_session', { id: 'y' });
+  s1.결과(28, 'tu8', "The user doesn't want to proceed with this tool use. The tool use was rejected.");
+  // grep 끝 코드 1(찾은 것 없음)은 오류가 아니다
+  s1.부름(29, 'tu9', 'Bash', { command: 'grep -n foo a.txt' });
+  s1.결과(29, 'tu9', 'Exit code 1');
+  s1.부름(29, 'tu10', 'Bash', { command: 'grep -n foo b.txt' });
+  s1.결과(29, 'tu10', 'Exit code 1');
+  // 지적: 직전 행동은 git push, 기록용 도구(계획표)는 직전 행동으로 치지 않는다
+  s1.답(30, [{ type: 'text', text: 'master에 올렸습니다.' }, { type: 'tool_use', id: 'tu11', name: 'Bash', input: { command: 'git push origin master' } }]);
+  s1.결과(31, 'tu11', 'ok', false);
+  s1.부름(31, 'tu12', 'mcp__ccd_turn__update_plan', { advance: true });
+  s1.사람(32, '아니 왜 또 master에 바로 올렸어 비밀번호는 hunter2 메일 me@example.com 토큰 ghp_ABCDEFGHIJKLMNOPQRSTUVWX 몇번말해');
+  // 사람 말이 아닌 것들: 작업 알림, 곁가지(하위 에이전트), 앱의 재시도 단추
+  s1.답(33, [{ type: 'text', text: '다시 해 보겠습니다.' }]);
+  s1.사람(34, '<task-notification>다시 하지마</task-notification> 하지마', { 출처: 'task-notification' });
+  s1.사람(35, '하지마 잘못했어', { 곁가지: true });
+  s1.사람(36, '다시 시도해 주세요');
+  s1.쓰기(path.join(기록뿌리, 접두));
+
+  const s2 = 기록짓기('sess-wt-2', 시작);
+  s2.부름(40, 'w1', 'Bash', { command: 'node tools/바로올리기.js docs/b.md --실행' });
+  s2.결과(41, 'w1', 'Exit code 1\n[멈춤] 올릴 판 검사에 걸렸다');
+  s2.쓰기(path.join(기록뿌리, `${접두}--claude-worktrees-abc`));
+
+  // 다른 프로젝트 폴더는 읽지 않는다
+  const s9 = 기록짓기('sess-other-9', 시작);
+  for (const id of ['o1', 'o2']) {
+    s9.부름(50, id, 'Bash', { command: 'node tools/바로올리기.js docs/c.md --실행' });
+    s9.결과(51, id, 'Exit code 1\n[멈춤] 올릴 판 검사에 걸렸다');
+  }
+  s9.사람(52, '하지마 잘못했어');
+  s9.쓰기(path.join(기록뿌리, 'C--Other-project'));
+  return { 시작 };
+}
+
+test('명령 머리는 cd · timeout · 환경 변수를 벗기고 「프로그램 대본 부명령」만 남기며, 비밀은 지운다', () => {
+  assert.equal(명령머리('cd "C:/x y" && python -I -X utf8 tools/시드림그림.py C1 prompt.txt'), 'python 시드림그림.py');
+  assert.equal(명령머리('node tools/공개.js 올리기 --실행'), 'node 공개.js 올리기');
+  assert.equal(명령머리('node --test --test-name-pattern "11-30" tests/현장주입.test.js'), 'node --test 현장주입.test.js');
+  assert.equal(명령머리('timeout 600 node tools/바로올리기.js a.md --실행'), 'node 바로올리기.js');
+  assert.equal(명령머리('MSYS_NO_PATHCONV=1 git push origin master'), 'git push');
+  assert.equal(명령머리('& "C:\\Program Files\\nodejs\\node.exe" tools/x.js 점검'), 'node x.js 점검');
+  assert.equal(명령머리("node - <<'EOF'\nconsole.log(1)\nEOF"), 'node -');
+
+  const 지운 = 비밀지우기('key=abc123 sk-ant-api03-ZZZZZZZZZZZZZZZZZZZZ ghp_ABCDEFGHIJKLMNOPQRSTUV 비밀번호는 hunter2 me@example.com 010-1234-5678 https://x.example.com/a?token=zz C:/Users/someone/Documents/repo/tools/공개.js');
+  for (const 샌것 of ['abc123', 'sk-ant', 'ghp_', 'hunter2', 'me@example.com', '1234-5678', 'token=zz', 'someone']) {
+    assert.ok(!지운.includes(샌것), `${샌것}이(가) 남음: ${지운}`);
+  }
+  assert.match(지운, /공개\.js/);
+  assert.match(지운, /x\.example\.com/);
+
+  assert.equal(지적문장('이번 주 콘텐츠 만들어줘'), '');
+  assert.equal(지적문장('아니면 이걸로 해도 돼'), '');
+  assert.equal(지적문장('다시 시도해 주세요'), '');
+  assert.equal(지적문장('좋아. 근데 왜 또 master에 올렸어? 고마워'), '근데 왜 또 master에 올렸어?');
+});
+
+test('수확은 지적과 같은 명령 머리의 반복 오류만 후보로 만들고, 잡음 · 다른 프로젝트 · 겹치는 카드는 뺀다(미리 보기는 쓰지 않음)', (t) => {
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'field-harvest-'));
+  t.after(() => fs.rmSync(임시, { recursive: true, force: true }));
+  const 원장뿌리 = path.join(임시, 'repo');
+  const 기록뿌리 = path.join(임시, 'projects');
+  const 상태 = path.join(임시, 'state');
+  가짜원장(원장뿌리, [
+    가짜카드('OPS-T-01', ['그림굽기.js', 'codex'], 'codex 로그인 만료되면 그림굽기가 멈춘다', 'codex 로그인을 먼저 갱신하고 굽는다.', ['AI_CLI']),
+  ]);
+  const 지금 = Date.now();
+  가짜세션기록(기록뿌리, 'C--fake-SYNK', 지금);
+
+  const r = 수확({ 뿌리: 원장뿌리, 기록뿌리, 접두들: ['C--fake-SYNK'], 상태폴더: 상태, 현재ms: 지금, 시간: 24 });
+  assert.equal(r.읽은파일, 2, '공용 작업본과 워크트리 폴더의 두 기록만 읽는다');
+  assert.equal(r.실행, false);
+  assert.equal(fs.existsSync(path.join(원장뿌리, 'docs', '현장카드', '후보.json')), false, '미리 보기는 후보.json을 만들지 않는다');
+
+  const 지적 = r.후보.filter((c) => c.수확.종류 === '지적');
+  assert.equal(지적.length, 1, JSON.stringify(지적.map((c) => c.제목)));
+  assert.equal(지적[0].상태, '후보');
+  assert.equal(지적[0].수확.직전행동, 'Bash git push');
+  assert.ok(지적[0].도구.includes('git'));
+  assert.match(지적[0].제목, /왜 또 master/);
+
+  const 반복 = r.후보.filter((c) => c.수확.종류 === '반복오류');
+  const 올리기 = 반복.find((c) => c.수확.명령머리 === 'node 바로올리기.js');
+  assert.ok(올리기, JSON.stringify(반복.map((c) => c.제목)));
+  assert.equal(올리기.수확.횟수, 3, '창 밖 옛 오류와 다른 프로젝트 오류는 세지 않는다');
+  assert.equal(올리기.수확.세션수, 2);
+  assert.ok(올리기.도구.includes('바로올리기.js'));
+  assert.ok(올리기.단계.includes('git'));
+  const 검색 = 반복.find((c) => c.수확.도구 === 'Grep');
+  assert.ok(검색 && 검색.도구.includes('Grep'));
+  assert.equal(반복.length, 2, `사람이 막은 부름과 grep 끝 코드 1은 오류로 세지 않는다: ${반복.map((c) => c.제목).join(' / ')}`);
+
+  assert.deepEqual(r.겹침.map((x) => x.겹친카드), ['OPS-T-01'], '도구와 핵심 낱말이 겹치는 기존 카드가 있으면 넣지 않는다');
+
+  // 후보에는 40자 안쪽 요약 · 도구 이름 · 명령 머리만 남고 비밀과 개인정보는 없다
+  const 글 = JSON.stringify(r);
+  for (const 샌것 of ['hunter2', 'me@example.com', 'ghp_', 'sk-ant', 'someone', '하지마 잘못했어', '다시 시도해']) {
+    assert.ok(!글.includes(샌것), `${샌것}이(가) 후보에 남음`);
+  }
+  for (const c of r.후보) {
+    assert.ok(c.id.startsWith('CAND-'));
+    assert.ok(c.행동.length <= 280);
+    const 따옴 = /「([^」]*)」/.exec(c.제목);
+    if (따옴) assert.ok(따옴[1].length <= 40, `요약이 40자를 넘음: ${따옴[1]}`);
+  }
+});
+
+test('수확 --실행은 후보.json에 덧붙이고 다시 돌려도 겹쳐 넣지 않으며, 후보 카드는 뽑기와 훅이 꽂지 않는다', (t) => {
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'field-harvest-run-'));
+  t.after(() => fs.rmSync(임시, { recursive: true, force: true }));
+  const 원장뿌리 = path.join(임시, 'repo');
+  const 기록뿌리 = path.join(임시, 'projects');
+  const 상태 = path.join(임시, 'state');
+  가짜원장(원장뿌리, [가짜카드('OPS-T-09', ['ego-browser'], '브라우저 카드', '브라우저 행동.', ['브라우저'])]);
+  const 지금 = Date.now();
+  가짜세션기록(기록뿌리, 'C--fake-SYNK', 지금);
+
+  const 첫 = 수확({ 뿌리: 원장뿌리, 기록뿌리, 접두들: ['C--fake-SYNK'], 상태폴더: 상태, 현재ms: 지금, 실행: true });
+  const 후보파일 = path.join(원장뿌리, 'docs', '현장카드', '후보.json');
+  assert.ok(첫.저장 && fs.existsSync(후보파일));
+  const 저장된 = JSON.parse(fs.readFileSync(후보파일, 'utf8'));
+  assert.equal(저장된.카드.length, 첫.후보.length);
+  assert.ok(저장된.카드.every((c) => c.상태 === '후보'));
+  assert.ok(!fs.readFileSync(후보파일, 'utf8').includes('hunter2'));
+
+  const 두번째 = 수확({ 뿌리: 원장뿌리, 기록뿌리, 접두들: ['C--fake-SYNK'], 상태폴더: 상태, 현재ms: 지금, 실행: true });
+  assert.equal(두번째.후보.length, 0);
+  assert.equal(두번째.이미후보, 첫.후보.length);
+  assert.equal(JSON.parse(fs.readFileSync(후보파일, 'utf8')).카드.length, 첫.후보.length);
+
+  // 점검은 후보를 오류 없이 센다
+  const 진 = 점검({ 뿌리: 원장뿌리, 상태폴더: 상태, 기준일: KST오늘(), 노트확인: true });
+  assert.deepEqual(진.오류, []);
+  assert.equal(진.후보수, 첫.후보.length);
+  assert.equal(진.활성수, 1);
+
+  // 후보 카드의 도구와 딱 맞는 명령이어도 뽑기와 훅은 꽂지 않는다
+  const 후보아이디 = new Set(첫.후보.map((c) => c.id));
+  const 뽑힌 = 뽑기({ 뿌리: 원장뿌리, 명령: 'node tools/바로올리기.js docs/a.md --실행', 단계: ['git', '미분류', '지적'], 도구: ['Grep', 'git', '바로올리기.js'], 기준일: KST오늘() });
+  assert.ok(뽑힌.every((c) => !후보아이디.has(c.id)), JSON.stringify(뽑힌.map((c) => c.id)));
+  const 훅 = 훅처리({ session_id: 's', cwd: 원장뿌리, tool_name: 'Bash', tool_input: { command: 'node tools/바로올리기.js docs/a.md --실행' } }, { 뿌리: 원장뿌리, 상태폴더: 상태, 기준일: KST오늘() });
+  assert.ok(!훅 || 훅.ids.every((id) => !후보아이디.has(id)));
+
+  // 후보.json 안에서 상태만 활성으로 바꾸면 꽂히지 않으므로 점검이 영역 원장으로 옮기라고 알린다
+  const 바꾼 = JSON.parse(fs.readFileSync(후보파일, 'utf8'));
+  바꾼.카드[0].상태 = '활성';
+  바꾼.카드[0].스택 = 'barooligi';
+  fs.writeFileSync(후보파일, JSON.stringify(바꾼, null, 2));
+  const 진2 = 점검({ 뿌리: 원장뿌리, 상태폴더: 상태, 기준일: KST오늘(), 노트확인: true });
+  assert.equal(진2.오류.length, 1);
+  assert.match(진2.오류[0], /영역 원장으로 옮긴다/);
+  assert.ok(뽑기({ 뿌리: 원장뿌리, 도구: 바꾼.카드[0].도구, 단계: 바꾼.카드[0].단계, 기준일: KST오늘() }).every((c) => c.id !== 바꾼.카드[0].id));
+});
+
+test('점검은 카드별 30일 발동 횟수와, 수확이 잰 재발(발동 뒤 같은 세션의 같은 도구 · 같은 낱말 오류)을 한 칸에 보인다', (t) => {
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'field-recur-'));
+  t.after(() => fs.rmSync(임시, { recursive: true, force: true }));
+  const 원장뿌리 = path.join(임시, 'repo');
+  const 기록뿌리 = path.join(임시, 'projects');
+  const 상태 = path.join(임시, 'state');
+  가짜원장(원장뿌리, [
+    가짜카드('OPS-T-01', ['그림굽기.js', 'codex'], 'codex 로그인 만료되면 그림굽기가 멈춘다', 'codex 로그인을 먼저 갱신하고 굽는다.', ['AI_CLI']),
+    가짜카드('OPS-T-02', ['ego-browser'], '브라우저 탭을 닫지 않으면 쌓인다', '탭을 닫는다.', ['브라우저']),
+    가짜카드('OPS-T-03', ['바로올리기.js'], '가지 작업에 --가지를 빼면 master로 간다', '--가지를 붙인다.'),
+    가짜카드('OPS-T-04', ['playwright'], '한 번도 안 꽂힌 카드', '행동.', ['시험']),
+  ]);
+  const 지금 = Date.now();
+  const { 시작 } = 가짜세션기록(기록뿌리, 'C--fake-SYNK', 지금);
+  const 분 = (m) => new Date(시작 + m * 60000).toISOString();
+  fs.mkdirSync(상태, { recursive: true });
+  fs.writeFileSync(path.join(상태, '기록.jsonl'), [
+    // 그림굽기 카드가 꽂힌 뒤(19분) 같은 세션에서 codex 로그인 만료 오류가 두 번 났다 → 재발
+    { ts: 분(19), session: 'sess-main-1', tool: 'Bash', ids: ['OPS-T-01'] },
+    // 브라우저 카드는 꽂힌 뒤 같은 도구 오류가 없다 → 재발 없음
+    { ts: 분(19), session: 'sess-main-1', tool: 'Bash', ids: ['OPS-T-02'] },
+    // 세션 없는 CLI 발동은 잴 수 없다
+    { ts: 분(5), source: 'cli', tool: '바로올리기.js', ids: ['OPS-T-03'] },
+  ].map((x) => JSON.stringify(x)).join('\n') + '\n');
+
+  const r = 수확({ 뿌리: 원장뿌리, 기록뿌리, 접두들: ['C--fake-SYNK'], 상태폴더: 상태, 현재ms: 지금 });
+  assert.deepEqual(r.재발, { 잰사건: 2, 재발사건: 1 });
+  assert.ok(fs.existsSync(path.join(상태, '재발.json')));
+
+  const 진 = 점검({ 뿌리: 원장뿌리, 상태폴더: 상태, 기준일: KST오늘(), 노트확인: false });
+  const 칸 = Object.fromEntries(진.카드별.map((c) => [c.id, c]));
+  assert.equal(칸['OPS-T-01'].발동, 1);
+  assert.equal(칸['OPS-T-01'].재발칸, '1/1');
+  assert.equal(칸['OPS-T-02'].재발칸, '0/1');
+  assert.equal(칸['OPS-T-03'].발동, 1);
+  assert.equal(칸['OPS-T-03'].재발칸, '재지 못함');
+  assert.equal(칸['OPS-T-04'].발동, 0);
+  assert.equal(칸['OPS-T-04'].재발칸, '재지 못함');
+  assert.ok(진.재발측정.갱신);
+});
+
+test('CLI 수확은 환경 변수로 받은 가짜 기록만 읽고, 기본은 미리 보기이며 끝 코드 0이다', (t) => {
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'field-harvest-cli-'));
+  t.after(() => fs.rmSync(임시, { recursive: true, force: true }));
+  const 원장뿌리 = path.join(임시, 'repo');
+  const 기록뿌리 = path.join(임시, 'projects');
+  const 상태 = path.join(임시, 'state');
+  가짜원장(원장뿌리, [가짜카드('OPS-T-09', ['ego-browser'], '브라우저 카드', '브라우저 행동.', ['브라우저'])]);
+  // 기본 접두는 원장 뿌리(공용 작업본)의 Claude Code 프로젝트 폴더 이름이다
+  가짜세션기록(기록뿌리, 프로젝트폴더이름(원장뿌리), Date.now());
+  const env = { ...process.env, SYNK_FIELD_HARVEST_DIR: 기록뿌리, SYNK_FIELD_CARDS_ROOT: 원장뿌리, SYNK_FIELD_CARDS_STATE: 상태 };
+
+  const 제이슨 = spawnSync(process.execPath, [도구, '수확', '--시간', '24', '--json'], { encoding: 'utf8', env });
+  assert.equal(제이슨.status, 0, 제이슨.stderr);
+  const r = JSON.parse(제이슨.stdout);
+  assert.equal(r.읽은파일, 2);
+  assert.ok(r.후보.length >= 3);
+  assert.equal(fs.existsSync(path.join(원장뿌리, 'docs', '현장카드', '후보.json')), false);
+
+  const 글 = spawnSync(process.execPath, [도구, '수확'], { encoding: 'utf8', env });
+  assert.equal(글.status, 0, 글.stderr);
+  assert.match(글.stdout, /\[현장 카드 수확\] 최근 24시간/);
+  assert.match(글.stdout, /미리 보기입니다/);
+
+  const 실행 = spawnSync(process.execPath, [도구, '수확', '--실행'], { encoding: 'utf8', env });
+  assert.equal(실행.status, 0, 실행.stderr);
+  assert.ok(fs.existsSync(path.join(원장뿌리, 'docs', '현장카드', '후보.json')));
+
+  const 진 = spawnSync(process.execPath, [도구, '점검', '--노트제외'], { encoding: 'utf8', env });
+  assert.equal(진.status, 0, 진.stdout + 진.stderr);
+  assert.match(진.stdout, /후보 \d+/);
+  assert.match(진.stdout, /발동\(30일\)/);
 });
