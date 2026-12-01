@@ -55,7 +55,10 @@ function officeTaskInput(input){
 }
 // 기능(사업계획서_설계.md 9절): 기능 이름, 부서 번호, 정해 둔 동작과 그 동작의 칸만 건너간다. 경로는 건너가지 않는다(파일은 본체가 고르기 창으로 받는다)
 const OFFICE_FEATURE=/^[a-z][a-z0-9-]{1,31}$/;
-const OFFICE_FEATURE_ACTIONS=['pick-plan','pick-data','remove-data','criteria','start','choose','draft','save','reveal','handoff','clear','write-save','write-done','rescore','setting','compose','revise','undo','export','reveal-export'];
+const OFFICE_FEATURE_ACTIONS=['pick-plan','pick-data','remove-data','criteria','start','choose','draft','save','reveal','handoff','clear','write-save','write-done','rescore','setting','compose','revise','undo','export','reveal-export',
+  // 개발부 「오픈소스」(조사관_오픈소스_설계.md 13절). 후보 id는 repo 칸으로만 건너간다
+  'about-save','level','scan','hide','unhide','plan','reset','seen'];
+const OFFICE_OSS_ID=/^(?:gh:[\w-][\w.-]{0,99}\/[\w-][\w.-]{0,99}|hf:(?:model|space):[\w-][\w.-]{0,99}\/[\w-][\w.-]{0,99})$/;
 const officeText=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v);
 function officeFeatureArgs(action,a){
   if(a==null)a={};
@@ -68,7 +71,9 @@ function officeFeatureArgs(action,a){
     take('departmentId',officeId)&&take('extra',v=>officeText(v,2000))&&take('confirm',v=>typeof v==='boolean')&&
     take('chapter',v=>Number.isInteger(v)&&v>=0&&v<7)&&take('skipped',v=>typeof v==='boolean')&&
     take('name',v=>['others','marks','use','calc','paper'].includes(v))&&take('value',v=>typeof v==='boolean'||v===3||v===4||v==='summary'||v==='submit'||v==='white'||v==='dark')&&
-    take('id',v=>typeof v==='string'&&/^\d{8}T\d{6}Z-[0-9a-f-]{36}$/.test(v))&&take('part',v=>Number.isInteger(v)&&v>=1&&v<=40);
+    take('id',v=>typeof v==='string'&&/^\d{8}T\d{6}Z-[0-9a-f-]{36}$/.test(v))&&take('part',v=>Number.isInteger(v)&&v>=1&&v<=40)&&
+    take('work',v=>officeText(v,400))&&take('make',v=>officeText(v,400))&&take('tools',v=>officeText(v,400))&&take('level',v=>v===1||v===2)&&
+    take('repo',v=>typeof v==='string'&&v.length<=220&&OFFICE_OSS_ID.test(v))&&take('where',v=>officeText(v,200));
   return ok&&Object.keys(a).every(k=>k in out)&&OFFICE_FEATURE_ACTIONS.includes(action)?out:null;
 }
 // 번호가 있는 부서는 이름이나 폴더 가운데 하나만 건너갈 수 있다. 뺀 칸은 본체가 저장된 값으로 채운다(GPT 검수 GA3)

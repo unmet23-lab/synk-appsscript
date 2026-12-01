@@ -1,0 +1,475 @@
+{
+ "v": 1,
+ "설명": "12-01 개발판 2단계 조사(Claude Code · claude-opus-5-5)의 실제 결과. 우리 일은 SYNK의 일을 세 칸으로 적었다.",
+ "about": {
+  "work": "외국인을 위한 한국어 교육 앱(WORLD), 유학 준비 앱(PATH), AI 광고 영상 제작(PULSE), 1인 기업가용 PC 앱(솔리오)을 AI 코딩 에이전트와 함께 만드는 작은 회사입니다.",
+  "make": "SNS 영상과 그림을 매일 만듭니다. 그림 생성, 그림에서 영상, 목소리 합성과 더빙, 받아쓰기와 자막, ffmpeg 편집, 블렌더 3D를 씁니다.",
+  "tools": "Claude Code, Codex, Gemini, Electron, Node.js, Google Apps Script, Remotion, ffmpeg, Blender"
+ },
+ "read": {
+  "at": 1796098904051,
+  "level": 2,
+  "summary": "우리 일에 쓸 만한 것이 다섯 있습니다.",
+  "collected": {
+   "candidates": 99,
+   "kept": 79,
+   "missed": [],
+   "githubLeft": 0,
+   "limitedUntil": null
+  },
+  "filteredLine": "모으면서 20개를 걸렀습니다. 해로운 낱말이 든 것 16개, 같은 것을 베낀 무리 4개입니다.",
+  "filtered": [
+   {
+    "id": "hf:space:waitinghere/MINIMAX-H3-Ref2VA-Revamped",
+    "reason": "거름 낱말: 우회(탈옥 · 결제 · 보안 · 검열 풀기)"
+   },
+   {
+    "id": "hf:space:hugging-apps/bfs-best-face-swap",
+    "reason": "거름 낱말: 남의 얼굴 바꿔치기"
+   },
+   {
+    "id": "hf:model:AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+    "reason": "거름 낱말: 우회(탈옥 · 결제 · 보안 · 검열 풀기)"
+   },
+   {
+    "id": "hf:space:amisima/Qwen-2.1-Turbo-Qwen-Face-Swap-MOSS-Image-Edit-Outpaint-Qwen-Detail-Enhancer",
+    "reason": "거름 낱말: 남의 얼굴 바꿔치기"
+   },
+   {
+    "id": "hf:space:rdata92/LTX-2.3-10Eros",
+    "reason": "거름 낱말: 벗기기 같은 성적 합성"
+   },
+   {
+    "id": "hf:space:wank3r/H3EROS",
+    "reason": "거름 낱말: 벗기기 같은 성적 합성"
+   },
+   {
+    "id": "hf:model:orcarouter/Inkling-2-Mini-abliterated-GGUF",
+    "reason": "거름 낱말: 우회(탈옥 · 결제 · 보안 · 검열 풀기)"
+   },
+   {
+    "id": "hf:space:rdata92/qwen-image-21-uncensored",
+    "reason": "거름 낱말: 우회(탈옥 · 결제 · 보안 · 검열 풀기)"
+   },
+   {
+    "id": "hf:space:Guaryn/qwen-image-2.1-uncensored-aio-loras",
+    "reason": "거름 낱말: 우회(탈옥 · 결제 · 보안 · 검열 풀기)"
+   },
+   {
+    "id": "gh:Marvisak/VIctory",
+    "reason": "거름 낱말: 게임 치트 · 불법 실행"
+   },
+   {
+    "id": "gh:trustno1-coder/VIctory-NVIDIA",
+    "reason": "거름 낱말: 게임 치트 · 불법 실행"
+   },
+   {
+    "id": "gh:xcl-dev/xcl",
+    "reason": "거름 낱말: 게임 치트 · 불법 실행"
+   },
+   {
+    "id": "gh:4lwayz/portwatch-vi",
+    "reason": "거름 낱말: 게임 치트 · 불법 실행"
+   },
+   {
+    "id": "gh:Reukix/Reloc",
+    "reason": "거름 낱말: 몰래 찍기 · 위치 속이기"
+   },
+   {
+    "id": "gh:ProjectLeonida/mandy",
+    "reason": "거름 낱말: 게임 치트 · 불법 실행"
+   },
+   {
+    "id": "gh:fxceless/victory-fork",
+    "reason": "거름 낱말: 게임 치트 · 불법 실행"
+   },
+   {
+    "id": "hf:model:prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
+    "reason": "복제 무리: hf:model:Qwen/Qwen3.8-27B와 같은 것"
+   },
+   {
+    "id": "hf:model:unsloth/Inkling-2-Mini-GGUF",
+    "reason": "복제 무리: hf:model:thinkingmachines/Inkling-2-Mini와 같은 것"
+   },
+   {
+    "id": "hf:model:ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF",
+    "reason": "복제 무리: hf:model:thinkingmachines/Inkling-2-Mini와 같은 것"
+   },
+   {
+    "id": "hf:model:strata-engine/Inkling-2-Mini-Strata",
+    "reason": "복제 무리: hf:model:thinkingmachines/Inkling-2-Mini와 같은 것"
+   }
+  ],
+  "hot": [
+   {
+    "id": "gh:obra/superpowers",
+    "what": "코딩 에이전트가 정해진 개발 방식에 따라 일하도록 돕는 에이전트 스킬 프레임워크입니다.",
+    "why": "별이 330,960개로 후보 가운데 가장 많고, 오늘도 911개가 더 붙었습니다.",
+    "name": "obra/superpowers",
+    "url": "https://github.com/obra/superpowers",
+    "source": "github",
+    "numbers": {
+     "stars": 330960,
+     "weekStars": 0,
+     "dayStars": 911,
+     "pushed": "",
+     "created": "",
+     "ageDays": null
+    }
+   },
+   {
+    "id": "gh:mvanhorn/last30days-skill",
+    "what": "Reddit, X, YouTube, HN 등에서 주제를 조사한 뒤 근거가 붙은 요약을 만들어 주는 에이전트 스킬입니다.",
+    "why": "이번 주 별 증가가 4,887개로 GitHub 후보 중 가장 많습니다.",
+    "name": "mvanhorn/last30days-skill",
+    "url": "https://github.com/mvanhorn/last30days-skill",
+    "source": "github",
+    "numbers": {
+     "stars": 78337,
+     "weekStars": 4887,
+     "dayStars": 763,
+     "pushed": "",
+     "created": "",
+     "ageDays": null
+    }
+   },
+   {
+    "id": "gh:kajisho5/ffmpeg-skill",
+    "what": "Claude Code, Cursor, Codex에서 쓸 수 있는 FFmpeg 도구 42개와 MCP 서버를 묶은 로컬 영상 편집기입니다.",
+    "why": "에이전트에게 영상 편집을 맡기려는 수요가 커지면서 이번 주에만 별이 2,904개 늘었습니다.",
+    "name": "kajisho5/ffmpeg-skill",
+    "url": "https://github.com/kajisho5/ffmpeg-skill",
+    "source": "github",
+    "numbers": {
+     "stars": 13090,
+     "weekStars": 2904,
+     "dayStars": 0,
+     "pushed": "",
+     "created": "",
+     "ageDays": null
+    }
+   },
+   {
+    "id": "gh:google-labs-code/stitch-skills",
+    "what": "Stitch MCP 서버와 함께 쓰는 Agent Skills 표준 스킬 모음입니다.",
+    "why": "구글이 낸 스킬 모음으로, 이번 주 별이 2,555개, 오늘만 571개 늘었습니다.",
+    "name": "google-labs-code/stitch-skills",
+    "url": "https://github.com/google-labs-code/stitch-skills",
+    "source": "github",
+    "numbers": {
+     "stars": 14931,
+     "weekStars": 2555,
+     "dayStars": 571,
+     "pushed": "",
+     "created": "",
+     "ageDays": null
+    }
+   },
+   {
+    "id": "gh:n8n-io/nod",
+    "what": "자기 컴퓨터를 가지고 실제 웹사이트에서 청구서 독촉이나 체험판 해지 같은 일을 처리하되, 실행하기 전에 먼저 묻는 개인 에이전트입니다.",
+    "why": "n8n이 새로 공개한 프로젝트로, 이번 주 별이 2,264개 늘었습니다.",
+    "name": "n8n-io/nod",
+    "url": "https://github.com/n8n-io/nod",
+    "source": "github",
+    "numbers": {
+     "stars": 5715,
+     "weekStars": 2264,
+     "dayStars": 0,
+     "pushed": "",
+     "created": "",
+     "ageDays": null
+    }
+   },
+   {
+    "id": "hf:model:Qwen/Qwen3.8-27B",
+    "what": "이미지와 텍스트를 함께 받아 텍스트로 답하는 Qwen 27B 모델입니다.",
+    "why": "내려받기 5,121,847회, 좋아요 22,146개로 허깅페이스 후보 중 가장 많이 쓰이고 있습니다.",
+    "name": "Qwen/Qwen3.8-27B",
+    "url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+    "source": "hf-model",
+    "numbers": {
+     "likes": 22146,
+     "downloads": 5121847,
+     "created": "2026-08-05",
+     "ageDays": 118
+    }
+   },
+   {
+    "id": "hf:model:Lightricks/LTX-2.5",
+    "what": "그림을 영상으로 만드는 Lightricks의 LTX 2.5 모델입니다.",
+    "why": "좋아요 14,127개, 내려받기 3,074,880회로 영상 생성 모델 가운데 가장 앞서 있습니다.",
+    "name": "Lightricks/LTX-2.5",
+    "url": "https://huggingface.co/Lightricks/LTX-2.5",
+    "source": "hf-model",
+    "numbers": {
+     "likes": 14127,
+     "downloads": 3074880,
+     "created": "2026-07-23",
+     "ageDays": 131
+    }
+   },
+   {
+    "id": "hf:model:thinkingmachines/Inkling-2-Mini",
+    "what": "Thinking Machines가 apache-2.0으로 낸 이미지·텍스트 입력 모델입니다.",
+    "why": "2026-11-17에 나왔는데 벌써 좋아요 6,973개, 내려받기 241,735회를 기록했습니다.",
+    "name": "thinkingmachines/Inkling-2-Mini",
+    "url": "https://huggingface.co/thinkingmachines/Inkling-2-Mini",
+    "source": "hf-model",
+    "numbers": {
+     "likes": 6973,
+     "downloads": 241735,
+     "created": "2026-11-17",
+     "ageDays": 14
+    }
+   },
+   {
+    "id": "hf:model:black-forest-labs/flux-3-image-klein-comfy",
+    "what": "FLUX 3 Image Klein을 ComfyUI에서 쓸 수 있게 단일 파일로 만든 그림 편집 모델입니다.",
+    "why": "10월에 나온 뒤 내려받기 811,799회, 좋아요 4,995개를 모았습니다.",
+    "name": "black-forest-labs/flux-3-image-klein-comfy",
+    "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy",
+    "source": "hf-model",
+    "numbers": {
+     "likes": 4995,
+     "downloads": 811799,
+     "created": "2026-10-14",
+     "ageDays": 48
+    }
+   },
+   {
+    "id": "gh:zhouxiaoka/autoclip",
+    "what": "긴 영상을 짧은 클립으로 자동으로 잘라 자막과 표지까지 만들어 주는 로컬 데스크톱 도구로, OpusClip의 오픈소스 대안입니다.",
+    "why": "구독 없는 OpusClip 대안이라는 점이 주목받아 오늘 별이 741개 늘었습니다.",
+    "name": "zhouxiaoka/autoclip",
+    "url": "https://github.com/zhouxiaoka/autoclip",
+    "source": "github",
+    "numbers": {
+     "stars": 19588,
+     "weekStars": 0,
+     "dayStars": 741,
+     "pushed": "",
+     "created": "",
+     "ageDays": null
+    }
+   }
+  ],
+  "shortlist": [
+   {
+    "id": "hf:model:Lightricks/LTX-2.5",
+    "reason": "PULSE 광고 영상과 SNS 영상에서 그림을 영상으로 만드는 단계에 바로 써 볼 만합니다. 다만 라이선스가 other라 상업용으로 쓸 수 있는지 확인해야 합니다."
+   },
+   {
+    "id": "hf:model:inworld/voice-isolator",
+    "reason": "더빙하거나 받아쓰기로 자막을 만들기 전에 녹음의 잡음을 걷어 내는 데 쓸 만하고, apache-2.0이라 부담이 적습니다."
+   },
+   {
+    "id": "gh:iamajmeena/neonclipping",
+    "reason": "링크만 넣으면 자막이 붙은 9:16 클립이 나와 매일 올리는 SNS 숏폼 작업을 줄여 줄 수 있습니다. 다만 AGPL-3.0이라 앱에 넣는 것은 조심해야 합니다."
+   },
+   {
+    "id": "hf:model:kandinskylab/Kandinsky-ImageSR-2.0",
+    "reason": "생성한 그림을 한 번에 업스케일해서 영상 소스나 썸네일의 화질을 높일 수 있고, mit 라이선스입니다."
+   },
+   {
+    "id": "hf:model:black-forest-labs/flux-3-image-klein-comfy",
+    "reason": "매일 만드는 그림을 편집하거나 변형하는 단계에 ComfyUI로 붙여 써 볼 만합니다. 라이선스가 other라 확인이 필요합니다."
+   },
+   {
+    "id": "hf:space:microsoft/TRELLIS.2",
+    "reason": "그림 한 장에서 3D 모델을 만들 수 있어, 블렌더 작업에 쓸 3D 소품의 초안을 빠르게 얻을 수 있습니다. mit 라이선스입니다."
+   },
+   {
+    "id": "hf:space:briaai/BRIA-RMBG-3.0",
+    "reason": "그림이나 광고 소재의 배경을 지워 합성하는 작업에 쓸 만합니다. 라이선스가 적혀 있지 않아 따로 확인해야 합니다."
+   },
+   {
+    "id": "hf:model:Qwen/Qwen3.8-27B",
+    "reason": "이미지와 텍스트를 함께 다루는 apache-2.0 모델이라, 교육 앱의 그림 설명이나 자료 검수에 쓸 수 있을지 README에서 다국어 지원 범위를 확인해 볼 만합니다."
+   }
+  ],
+  "fit": [
+   {
+    "id": "hf:model:inworld/voice-isolator",
+    "name": "inworld/voice-isolator",
+    "url": "https://huggingface.co/inworld/voice-isolator",
+    "source": "hf-model",
+    "license": {
+     "name": "apache-2.0",
+     "from": "huggingface",
+     "label": "상업 이용 됨",
+     "says": "apache-2.0 · 허깅페이스에 적힌 라이선스"
+    },
+    "numbers": {
+     "likes": 1125,
+     "downloads": 28393,
+     "created": "2026-11-14",
+     "ageDays": 17
+    },
+    "where": "PULSE 광고 영상과 SNS 영상의 녹음, 더빙 소스, 받아쓰기 전 음성을 정리하는 단계에 씁니다.",
+    "how": "`voice-isolate` 명령으로 시끄러운 녹음에서 목소리만 뽑은 뒤, ffmpeg 편집과 받아쓰기·자막 단계로 넘깁니다. 빼낸 배경음 파일은 배경음악을 따로 살리거나 다시 섞을 때 씁니다.",
+    "gain": "말하는 사람의 목소리 특징은 그대로 두고 잡음만 걷어 내서, 더빙 품질과 자막 정확도가 함께 올라갑니다.",
+    "effort": "하",
+    "risks": [
+     "파이썬 패키지를 설치해야 하고, 첫 실행 때 가중치를 내려받습니다",
+     "시험한 환경이 A100 같은 큰 GPU와 CPU뿐이라, 작은 그래픽 카드에서 잘 도는지 확인되지 않았습니다",
+     "CPU로 돌리면 긴 영상은 오래 걸릴 수 있습니다",
+     "음질 복원 모델이 아니라서 망가진 녹음은 살리지 못합니다"
+    ],
+    "quote": "cleaning recordings before playback or publication, curating speech datasets and voice pipelines where the speaker's identity must survive.",
+    "readmeHash": "8bf3db2e54829d24b90a99cfa66cc9d4661aa6ff70851a01933f860a79a2dd20",
+    "heavyGb": null,
+    "owner": null,
+    "plan": "ok",
+    "planWhy": ""
+   },
+   {
+    "id": "gh:iamajmeena/neonclipping",
+    "name": "iamajmeena/neonclipping",
+    "url": "https://github.com/iamajmeena/neonclipping",
+    "source": "github",
+    "license": {
+     "name": "AGPL-3.0",
+     "from": "github",
+     "label": "조건 있음",
+     "says": "AGPL-3.0 · GitHub에 적힌 코드 라이선스"
+    },
+    "numbers": {
+     "stars": 3152,
+     "weekStars": 0,
+     "dayStars": 0,
+     "pushed": "2026-11-24",
+     "created": "2026-11-19",
+     "ageDays": 12
+    },
+    "where": "긴 강의 영상이나 홍보 영상을 9:16 SNS 쇼츠로 잘라 매일 올리는 일에 씁니다.",
+    "how": "내 MP4나 유튜브 링크를 넣으면 볼 만한 장면을 골라 자막을 입힌 세로 클립과 제목·후킹 문구를 만들어 줍니다. 결과물은 Remotion이나 ffmpeg로 다듬어서 한국어·영어·몽골어 판으로 냅니다.",
+    "gain": "긴 영상에서 쇼츠를 고르고 자막을 입히는 손일이 크게 줄어듭니다.",
+    "effort": "중",
+    "risks": [
+     "AGPL 라이선스라서 솔리오 앱에 넣어 배포하면 소스 공개 의무가 생길 수 있습니다",
+     "Ollama, Whisper 같은 로컬 모델을 깔아야 하고 그래픽 카드가 있어야 빠릅니다",
+     "장면을 고르는 기준이 게임·스트리머 영상 쪽에 맞춰져 있어 교육 영상에는 덜 맞을 수 있습니다",
+     "몽골어 자막 품질은 확인되지 않았습니다",
+     "남의 영상을 받아서 자르면 저작권 문제가 생길 수 있습니다"
+    ],
+    "quote": "NeonClipping turns long YouTube / Twitch / Kick videos (or your own MP4) into vertical, captioned clips with a title and hook for each.",
+    "readmeHash": "382e1555030af7a38f6f8296806540b9672625becf5c181b9d35c2bff18c8daf",
+    "heavyGb": null,
+    "owner": "unknown",
+    "plan": "young",
+    "planWhy": "만든 지 12일 된 저장소라 맡기지 않습니다."
+   },
+   {
+    "id": "hf:model:kandinskylab/Kandinsky-ImageSR-2.0",
+    "name": "kandinskylab/Kandinsky-ImageSR-2.0",
+    "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0",
+    "source": "hf-model",
+    "license": {
+     "name": "mit",
+     "from": "huggingface",
+     "label": "상업 이용 됨",
+     "says": "mit · 허깅페이스에 적힌 라이선스"
+    },
+    "numbers": {
+     "likes": 521,
+     "downloads": 2958,
+     "created": "2026-11-24",
+     "ageDays": 7
+    },
+    "where": "생성한 그림을 영상으로 바꾸기 전이나 SNS에 올리기 전에 해상도와 화질을 끌어올리는 단계에 씁니다.",
+    "how": "생성한 이미지를 diffusers 파이프라인이나 ComfyUI 노드에 넣어 ×2/×4로 키우거나 같은 크기에서 화질만 다듬습니다. creativity 값을 낮게 두면 원본이 덜 바뀝니다.",
+    "gain": "저해상도 생성 이미지를 고화질 광고·썸네일 소재로 쓸 수 있게 됩니다.",
+    "effort": "중",
+    "risks": [
+     "트랜스포머만 디스크 7GB가 넘고, ×4는 VRAM 9GB 넘게 먹어서 CUDA 그래픽 카드가 필요합니다",
+     "같이 들어 있는 VAE는 FLUX.1-schnell에서 왔으니 그쪽 라이선스도 확인해야 합니다",
+     "creativity 값을 높이면 글자나 얼굴이 바뀔 수 있습니다"
+    ],
+    "quote": "A Diffusers bundle for native-resolution enhancement (×1) and ×2/×4",
+    "readmeHash": "9a96afc8d2bc4f56feb5813eec21a5e91b0b51d83272885d36f43069cdb44c4c",
+    "heavyGb": null,
+    "owner": null,
+    "plan": "ok",
+    "planWhy": ""
+   },
+   {
+    "id": "hf:space:briaai/BRIA-RMBG-3.0",
+    "name": "briaai/BRIA-RMBG-3.0",
+    "url": "https://huggingface.co/spaces/briaai/BRIA-RMBG-3.0",
+    "source": "hf-space",
+    "license": {
+     "name": "",
+     "from": "huggingface",
+     "label": "확인 필요",
+     "says": "적힌 라이선스 없음 · 허깅페이스에 적힌 라이선스"
+    },
+    "numbers": {
+     "likes": 67,
+     "downloads": 0,
+     "created": "2026-11-11",
+     "ageDays": 20
+    },
+    "where": "광고 영상, 썸네일, 앱 홍보 그림에 쓸 인물과 제품의 배경을 지우는 단계에 씁니다.",
+    "how": "허깅페이스 Space에서 그림을 올려 배경을 지운 다음, 투명 PNG를 Remotion이나 블렌더 장면에 합성합니다. 많이 돌려야 하면 Space API로 자동화합니다.",
+    "gain": "누끼 따는 손일이 줄고 합성 소재를 빨리 만들 수 있습니다.",
+    "effort": "하",
+    "risks": [
+     "라이선스를 알 수 없어서 상업적으로 써도 되는지 따로 확인해야 합니다",
+     "가중치가 접근 승인을 받아야 하는 모델이라 HF_TOKEN과 승인이 필요합니다",
+     "ZeroGPU Space는 사용량 제한과 대기 시간이 있습니다",
+     "올린 그림이 바깥 서버로 나가니 개인정보가 담긴 사진은 조심해야 합니다"
+    ],
+    "quote": "RMBG 3.0 on ZeroGPU: background removal in 4 steps, built on Fibo 2.0.",
+    "readmeHash": "510b2e07221011ec55be870e18720e690cc15737387424067f5b0369e9a7c373",
+    "heavyGb": null,
+    "owner": null,
+    "plan": "license",
+    "planWhy": "라이선스를 확인하지 못해 맡기지 않습니다."
+   },
+   {
+    "id": "hf:model:Qwen/Qwen3.8-27B",
+    "name": "Qwen/Qwen3.8-27B",
+    "url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+    "source": "hf-model",
+    "license": {
+     "name": "apache-2.0",
+     "from": "huggingface",
+     "label": "상업 이용 됨",
+     "says": "apache-2.0 · 허깅페이스에 적힌 라이선스"
+    },
+    "numbers": {
+     "likes": 22146,
+     "downloads": 5121847,
+     "created": "2026-08-05",
+     "ageDays": 118
+    },
+    "where": "만든 그림과 영상을 검수하고 설명문·자막 초안을 쓰는 일, 그리고 로컬 코딩 보조에 씁니다.",
+    "how": "vLLM 같은 서버로 띄워서 생성한 이미지나 영상 클립을 넣고 내용 설명, 문제 장면 찾기, 캡션 초안을 맡깁니다. 코딩 에이전트의 보조 모델로 붙여 클라우드 비용을 줄이는 데도 씁니다.",
+    "gain": "이미지·영상 검수와 문구 작업 일부를 외부 API 없이 로컬에서 처리할 수 있습니다.",
+    "effort": "중",
+    "risks": [
+     "27B 모델이라 큰 VRAM이나 양자화가 필요합니다",
+     "몽골어 실력은 README에 나와 있지 않아서 따로 시험해 봐야 합니다",
+     "서버를 띄우고 관리하는 유지보수 부담이 생깁니다"
+    ],
+    "quote": "a native vision-language model that understands images and videos, with flexible thinking control",
+    "readmeHash": "7c24f46af1e0024e6ce9b799df6f4865f9200acf3b6f92b6530c37248cc9e821",
+    "heavyGb": null,
+    "owner": null,
+    "plan": "ok",
+    "planWhy": ""
+   }
+  ],
+  "dropped": [
+   {
+    "id": "hf:model:Lightricks/LTX-2.5",
+    "reason": "README를 열지 못했습니다"
+   },
+   {
+    "id": "hf:model:black-forest-labs/flux-3-image-klein-comfy",
+    "reason": "README를 열지 못했습니다"
+   }
+  ]
+ }
+}

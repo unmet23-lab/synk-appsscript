@@ -50,9 +50,32 @@ function createFeatureStore(userData,io=fs){
   return {dir,line,readJson,writeJson,io};
 }
 
-/* 기능 목록. 둘째 기능부터 이 줄에 더한다 */
+/* 기능 목록. 둘째 기능부터 이 줄에 더한다. oss는 개발부의 「오픈소스」(조사관_오픈소스_설계.md) */
 function features(){
-  return {bizplan:require('./office-feature-bizplan.cjs')};
+  return {bizplan:require('./office-feature-bizplan.cjs'),oss:require('./office-feature-oss.cjs')};
+}
+/* 한 번 쓴 기능(설정 파일이 있는 부서)을 'oss/<부서>' 꼴로 모은다. 부서 이름을 바꿔도 줄이 남게 attached()의 used로 넘긴다(오픈소스 설계 2절) */
+async function usedFeatures(userData,member,io=fs){
+  const out=new Set();
+  if(typeof member!=='string'||!MEMBER.test(member)||['.','..'].includes(member))return out;
+  for(const id of Object.keys(features())){
+    let depts;
+    try{depts=await io.readdir(path.join(userData,'Office',member,'features',id));}catch{continue;}
+    for(const d of depts){
+      if(!DEPT_ID.test(d))continue;
+      try{await io.stat(path.join(userData,'Office',member,'features',id,d,'list.json'));out.add(id+'/'+d);}catch{}
+    }
+  }
+  return out;
+}
+/* 「내 PC 진단」의 그래픽 메모리(MB). 기능이 「이 PC에서 무거움」을 셈할 때만 쓰고 AI에 보내지 않는다(pc-profile.cjs 4행의 약속) */
+async function gpuMemMb(userData,io=fs){
+  try{
+    const file=path.join(userData,'solio','pc-profile.json');
+    if((await io.stat(file)).size>64*1024)return null;
+    const m=JSON.parse(await io.readFile(file,'utf8'))?.profile?.gpu?.memMb;
+    return Number.isFinite(m)&&m>0?m:null;
+  }catch{return null;}
 }
 /* 부서에 붙는 기능(기능줄_경쟁사_설계.md 3.2). 이름으로 붙고, 한 번 쓰면 부서 번호로 남는다 */
 function attached(department,used=new Set()){
@@ -102,10 +125,10 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
     if(!f)throw fail('PROVIDER');
     const k=spec.member+'/'+spec.feature+'/'+spec.departmentId;
     const withProgress={...hooks,progress:p=>{progress.set(k,{...p,taskId:spec.id});hooks.progress?.(p);hooks.changed?.();}};
-    try{return await f.run(spec,withProgress,{...tools,store,io});}
+    try{return await f.run(spec,withProgress,{...tools,store,io,gpuMemMb:()=>gpuMemMb(userData,io)});}
     finally{progress.delete(k);hooks.changed?.();}
   }
-  return {snapshot,act,run,store,attached};
+  return {snapshot,act,run,store,attached,used:a=>usedFeatures(userData,a?.synk_user_id,io)};
 }
 
-module.exports={createOfficeFeatures,createFeatureStore,features,attached,FEATURE_ID,DEPT_ID};
+module.exports={createOfficeFeatures,createFeatureStore,features,attached,usedFeatures,gpuMemMb,FEATURE_ID,DEPT_ID};

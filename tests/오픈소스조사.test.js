@@ -240,3 +240,65 @@ test('알림 글: 첫 줄이 결론이고 쓸 만한 것 다섯까지와 보고�
   ]);
   assert.equal(조사.인자(['전부', '--알림']).알림, true);
 });
+
+test('시험 자료: 주인 이름을 같은 주인은 같은 이름으로 가리고, id · 주소 · 바탕 · 주제 · 계정 열쇠까지 바꾼다', () => {
+  const 모은 = [
+    { id: 'gh:alice/tool', 곳: 'GitHub', 이름: 'alice/tool', 주소: 'https://github.com/alice/tool', 주제: ['Alice', 'video'], 뜬곳: ['새 저장소'] },
+    { id: 'gh:alice/other', 곳: 'GitHub', 이름: 'alice/other', 주소: 'https://github.com/alice/other', 뜬곳: ['주간'] },
+    { id: 'hf:model:bob/m-ft', 곳: '허깅페이스 모델', 이름: 'bob/m-ft', 주소: 'https://huggingface.co/bob/m-ft', 바탕: 'carol/m', 바탕들: ['carol/m'], 뜬곳: ['허깅페이스 모델'] },
+  ];
+  const 자료 = 조사.시험자료(모은, { alice: { created_at: '2026-11-01T00:00:00Z', public_repos: 1, followers: 0, type: 'User' } }, Date.parse('2026-12-01T00:00:00Z'));
+  assert.deepEqual(자료.후보.map((c) => [c.id, c.이름, c.주소]), [
+    ['gh:o001/tool', 'o001/tool', 'https://github.com/o001/tool'],
+    ['gh:o001/other', 'o001/other', 'https://github.com/o001/other'],
+    ['hf:model:o002/m-ft', 'o002/m-ft', 'https://huggingface.co/o002/m-ft'],
+  ]);
+  assert.deepEqual(자료.후보[0].주제, ['o001', 'video']);
+  assert.deepEqual([자료.후보[2].바탕, 자료.후보[2].바탕들], ['o003/m', ['o003/m']]);
+  assert.deepEqual(Object.keys(자료.계정), ['o001']);
+  assert.ok(!JSON.stringify(자료).includes('alice') && !JSON.stringify(자료).includes('bob/'));
+  assert.equal(모은[0].이름, 'alice/tool', '원본은 그대로 둔다');
+});
+
+test('시험 자료: 설명 글 속 계정 주소와 @이름도 가린다(GPT 검수 GB2). 낱말 가운데의 같은 글자는 둔다', () => {
+  const 모은 = [
+    { id: 'gh:review-owner/video-tool', 곳: 'GitHub', 이름: 'review-owner/video-tool', 주소: 'https://github.com/review-owner/video-tool',
+      설명: 'Fork of https://github.com/review-owner by @review-owner — not preview-ownership', 뜬곳: ['새 저장소'] },
+  ];
+  const 자료 = 조사.시험자료(모은, { 'review-owner': { created_at: '2026-11-01T00:00:00Z', public_repos: 1, followers: 44, type: 'User' } }, Date.parse('2026-12-01T00:00:00Z'));
+  assert.equal(자료.후보[0].설명, 'Fork of https://github.com/o001 by @o001 — not preview-ownership');
+  assert.ok(!/github.com.review-owner|@review-owner|"review-owner/.test(JSON.stringify(자료)));
+});
+
+test('시험 자료: 두 글자 이름은 주소 뒤와 @ 뒤에서만 가린다(GPT 다시 검수 GA17)', () => {
+  const 모은 = [{ id: 'gh:ab/tool', 곳: 'GitHub', 이름: 'ab/tool', 주소: 'https://github.com/ab/tool', 설명: 'Made by @ab, see https://github.com/ab — abc and ab testing', 뜬곳: ['주간'] }];
+  const 자료 = 조사.시험자료(모은, {}, Date.parse('2026-12-01T00:00:00Z'));
+  assert.equal(자료.후보[0].설명, 'Made by @o001, see https://github.com/o001 — abc and ab testing');
+});
+
+test('시험 자료: --시험자료는 값을 받지 않고, 쓰는 자리가 링크면 거절한다(Fable 설계 검토 C)', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  assert.equal(조사.인자(['모으기', '--시험자료']).시험자료, true);
+  assert.throws(() => 조사.인자(['모으기', '--시험자료', 'C:/x/본것.json']), /값을 받지 않는다/);
+  const 보관함 = fs.mkdtempSync(path.join(os.tmpdir(), '오픈소스-보관함-'));
+  assert.equal(조사.시험자료자리(보관함), path.join(보관함, '시험자료', 'oss-filter-fixture.json'));
+  const 딴곳 = fs.mkdtempSync(path.join(os.tmpdir(), '오픈소스-딴곳-'));
+  fs.symlinkSync(딴곳, path.join(보관함, '시험자료'), 'junction');
+  assert.throws(() => 조사.시험자료자리(보관함), /링크/);
+});
+
+test('시험 자료: 임시 자리에 무엇이 있으면 따라가지 않고 멈춘다(GPT 4차 GA5)', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const 보관함 = fs.mkdtempSync(path.join(os.tmpdir(), '오픈소스-보관함-'));
+  const 자리 = 조사.시험자료자리(보관함);
+  fs.mkdirSync(path.dirname(자리), { recursive: true });
+  const 그때 = Date.now, 고정 = 1764547200000;
+  const 임시 = `${자리}.${process.pid}.${고정}.tmp`;
+  fs.writeFileSync(임시, '남의 파일');
+  Date.now = () => 고정;
+  try { assert.throws(() => 조사.새로쓰기(자리, { v: 1 }), { code: 'EEXIST' }); } finally { Date.now = 그때; }
+  assert.equal(fs.readFileSync(임시, 'utf8'), '남의 파일');
+  assert.equal(fs.existsSync(자리), false);
+  조사.새로쓰기(자리, { v: 1 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(자리, 'utf8')), { v: 1 });
+});

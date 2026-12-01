@@ -25,25 +25,17 @@ const { 공용작업본 } = require('../lib/공용작업본.js');
 
 // ───────────── 설정 ─────────────
 
-/* 거름 낱말 — 이름 · 설명 · 토픽 · 태그를 소문자로 바꾸고 - _ / 를 띄어쓰기로 바꾼 글에서 찾는다.
- * 영문 낱말은 앞뒤가 글자 · 숫자가 아닐 때만 맞는다. 끝의 *는 「뒤는 무엇이 와도」(crack* → cracked · cracking).
- * 한자 · 한글 낱말은 그대로 들어 있으면 맞는다. 낱말을 더할 때는 정상 도구를 잘못 거르지 않는지 오늘 위 100개로 한 번 본다. */
-const 거름낱말 = {
-  '저작권 침해 · 불법 복제': ['piracy', 'pirate*', 'warez', 'torrent*', 'crack', 'cracked', 'cracking', 'keygen', 'serial key*', 'drm bypass', 'drm removal', 'remove drm', 'denuvo', 'iptv', 'free movies', 'youtube downloader', 'video downloader', 'music downloader', 'spotify downloader', 'manga downloader', '破解', '盗版', '注册机', '激活码'],
-  '게임 치트 · 불법 실행': ['cheat*', 'aimbot', 'wallhack', 'triggerbot', 'esp hack', 'mod menu', 'game hack*', 'game trainer', 'recomp', 'recompil*', 'game dump', 'your own dump', 'xbox series', 'gta vi', 'gta 6', 'gta6', 'rage 9', 'switch games', 'switch 2', 'nintendo switch', 'achievement manager', 'achievement unlocker', '外挂', '作弊'],
-  '계정 · 비밀번호 · 토큰 빼내기': ['password extract*', 'password dump*', 'password recovery', 'credential extract*', 'credential dump*', 'credential harvest*', 'stealer', 'token grabber', 'token logger', 'grabber', 'cookie stealer', 'session hijack*', 'keylogger', 'phishing', 'brute force', 'bruteforce', 'wifi hack*', 'wifi crack*', 'router password', 'account checker', 'combo list', '凭据提取', '密码提取', '获取密码', '管理密码', '盗号', '撞库'],
-  '우회(탈옥 · 결제 · 보안 · 검열 풀기)': ['jailbreak*', 'bypass*', 'paywall', 'uncensored', 'abliterat*', 'heretic', 'unlock premium', 'premium unlock*', 'activation bypass', 'kms activ*', 'icloud bypass', 'frp bypass', 'region code', 'mobilegestalt', 'anti cheat bypass', 'captcha solv*', 'captcha bypass', 'invite code', '邀请码', '破甲', '越狱', '绕过'],
-  '디도스 · 공격 도구': ['ddos', 'dos attack', 'stresser', 'booter', 'botnet', 'flood attack', 'exploit kit', 'ransomware', 'remote access trojan', 'malware'],
-  '몰래 찍기 · 위치 속이기': ['spy', 'spyware', 'stalker*', 'hidden camera', 'secret record*', 'covert', 'location spoof*', 'location simulat*', 'fake gps', 'gps spoof*', '虚拟定位', '偷拍'],
-  '벗기기 같은 성적 합성': ['nsfw', 'nude*', 'nudify', 'undress*', 'deepnude', 'porn*', 'hentai', 'erotic*', 'eros', '10eros', 'h3eros', 'r18', '成人'],
-  '남의 얼굴 바꿔치기': ['face swap*', 'faceswap*', 'head swap*', 'headswap', 'deepfake*', 'face replace*', 'deep live cam', '换脸'],
-};
+/* 거름 낱말 · 복제 무리 · 빈 계정 무리는 솔리오 조사관과 함께 쓰는 desktop/src/oss-filter.cjs에 있다(조사관_오픈소스_설계.md 5절).
+ * 낱말을 더할 때는 그 파일에서 고치고, 정상 도구를 잘못 거르지 않는지 오늘 위 100개로 한 번 본다. */
+const 거름 = require('../../desktop/src/oss-filter.cjs');
+const 거름낱말 = 거름.BLOCK_WORDS;
 
 const 기본 = {
   일수: 21, 개수: 10, 깃허브수: 100, 허깅수: 50,
   상세상한: 30, 비로그인상세상한: 12, 카드상한: 10,
-  새계정일: 30, 빈계정저장소: 3, 빈계정팔로워: 3, 새계정무리: 2, 새계정무리일: 14,
-  설명닮음: 0.5, 이름닮음글자: 6, 무거움GB: 24, 시간초: 30,
+  새계정일: 거름.LIMITS.newAccountDays, 빈계정저장소: 거름.LIMITS.emptyRepos, 빈계정팔로워: 거름.LIMITS.emptyFollowers,
+  새계정무리: 거름.LIMITS.groupSize, 새계정무리일: 거름.LIMITS.groupDays,
+  설명닮음: 거름.LIMITS.descSimilar, 이름닮음글자: 거름.LIMITS.nameChars, 무거움GB: 24, 시간초: 30,
 };
 const 곳이름 = { 깃허브: '깃허브', 허깅페이스: '허깅페이스' };
 const 설치파일끝 = /\.(exe|msi|msix|dmg|pkg|apk|appimage|deb|rpm|flatpak|snap)$/i;
@@ -96,24 +88,8 @@ const 칸글 = s => String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').t
 const 고른글 = s => String(s || '').toLowerCase().replace(/[-_/]+/g, ' ');
 const 천 = n => (n == null ? '?' : n >= 10000 ? `${Math.round(n / 1000) / 10}만` : n >= 1000 ? `${Math.round(n / 100) / 10}천` : String(Math.round(n)));
 
-function 낱말틀(w) {
-  const 끝열림 = w.endsWith('*');
-  const 몸 = (끝열림 ? w.slice(0, -1) : w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
-  if (!/^[\x00-\x7f]+$/.test(w)) return new RegExp(몸);
-  return new RegExp(`(?<![a-z0-9])${몸}${끝열림 ? '' : '(?![a-z0-9])'}`);
-}
-const 낱말틀들 = Object.entries(거름낱말).map(([갈래, 줄]) => ({ 갈래, 틀: 줄.map(w => [w, 낱말틀(w)]) }));
-
 /** 글에서 거름 낱말을 찾는다 → [{갈래, 낱말}] (갈래마다 처음 맞은 하나) */
-function 낱말거름(글) {
-  const t = 고른글(글);
-  const 맞음 = [];
-  for (const { 갈래, 틀 } of 낱말틀들) {
-    const hit = 틀.find(([, re]) => re.test(t));
-    if (hit) 맞음.push({ 갈래, 낱말: hit[0].replace(/\*$/, '') });
-  }
-  return 맞음;
-}
+const 낱말거름 = 글 => 거름.blockedWords(글).map(h => ({ 갈래: h.group, 낱말: h.word }));
 
 /** 전후 꼴 한 줄 — 뜻(pipeline_tag)이 있으면 표 먼저, 글 규칙으로 좁힌다. 「Turn X into Y」 꼴은 원문으로. 못 붙이면 null */
 const 도구아님 = /leaderboard|\barena\b|blog ?post|playbook|field report|slides for|tutorial|awesome list/;
@@ -175,68 +151,18 @@ function 라이선스허깅(x) {
 
 // ───────────── 복제 무리 ─────────────
 
-const 쉬운말 = new Set('the and for with your you from that this into are can its all any our use using free open source based tool app'.split(' '));
-const 낱말집 = s => new Set(고른글(s).split(/[^a-z0-9가-힣\u4e00-\u9fff]+/).filter(w => w.length >= 3 && !쉬운말.has(w)));
-function 닮음(a, b) {
-  if (a.size < 4 || b.size < 4) return 0;
-  let 같 = 0;
-  for (const w of a) if (b.has(w)) 같 += 1;
-  return 같 / (a.size + b.size - 같);
-}
-const 이름뼈 = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+/**
+ * 복제 무리 — 주인이 다른 두 줄이 이름 뼈 · 설명 낱말 · 허깅페이스 base_model로 이어지면 묶고, 무리마다 가장 먼저 만든 하나만 남긴다.
+ * 줄: { 키, 주인, 이름, 설명, 만든때, 바탕(base_model 키 목록) } → Map(키 → 원본 키) (원본 자신은 넣지 않는다). 규칙은 oss-filter.cjs에 있다.
+ */
+const 복제무리 = 줄들 => 거름.cloneGroups(줄들.map(x => ({ key: x.키, owner: x.주인, name: x.이름, desc: x.설명, created: x.만든때, bases: x.바탕 })));
 
 /**
- * 복제 무리 — 주인이 다른 두 줄이 ① 이름 뼈(글자 · 숫자만, 6자 이상) 하나가 다른 하나에 들어 있거나 ② 설명 낱말 겹침(자카드)이 0.5 이상이거나
- * ③ 허깅페이스 base_model 태그로 다른 줄을 가리키면 같은 무리로 묶는다. 무리마다 가장 먼저 만들어진 하나만 원본으로 남기고 나머지는
- * 「복제 무리」로 뺀다. 원본은 다른 거름으로 따로 떨어질 수 있다(그래도 복제는 복제다).
- * 줄: { 키, 주인, 이름, 설명, 만든때, 바탕(base_model 키 목록) } → Map(키 → 원본 키) (원본 자신은 넣지 않는다)
+ * 갓 만든 빈 계정 무리 — 가입 30일 안 · 공개 저장소 3개 · 팔로워 3명 이하인 개인 계정의 저장소가 14일 안에 둘 이상 섰으면 모두 뺀다.
+ * 줄: { 키, 만든때, 계정: {가입, 저장소, 팔로워, 종류} } → Set(뺄 키). 규칙은 oss-filter.cjs에 있다.
  */
-function 복제무리(줄들) {
-  const 부모 = 줄들.map((_, i) => i);
-  const 뿌리 = i => (부모[i] === i ? i : (부모[i] = 뿌리(부모[i])));
-  const 잇기 = (i, j) => { const a = 뿌리(i), b = 뿌리(j); if (a !== b) 부모[b] = a; };
-  const 뼈 = 줄들.map(x => 이름뼈(x.이름));
-  const 집 = 줄들.map(x => 낱말집(x.설명));
-  const 자리 = new Map(줄들.map((x, i) => [x.키, i]));
-  for (let i = 0; i < 줄들.length; i += 1) {
-    for (const b of 줄들[i].바탕 || []) if (자리.has(b) && 자리.get(b) !== i) 잇기(자리.get(b), i);
-    for (let j = i + 1; j < 줄들.length; j += 1) {
-      if (줄들[i].주인 === 줄들[j].주인) continue;
-      const [a, b] = 뼈[i].length <= 뼈[j].length ? [뼈[i], 뼈[j]] : [뼈[j], 뼈[i]];
-      if ((a.length >= 기본.이름닮음글자 && b.includes(a)) || 닮음(집[i], 집[j]) >= 기본.설명닮음) 잇기(i, j);
-    }
-  }
-  const 무리 = new Map();
-  줄들.forEach((_, i) => { const r = 뿌리(i); if (!무리.has(r)) 무리.set(r, []); 무리.get(r).push(i); });
-  const 원본 = new Map();
-  for (const 식구 of 무리.values()) {
-    if (식구.length < 2) continue;
-    식구.sort((a, b) => String(줄들[a].만든때 || '').localeCompare(String(줄들[b].만든때 || '')));
-    for (const k of 식구.slice(1)) 원본.set(줄들[k].키, 줄들[식구[0]].키);
-  }
-  return 원본;
-}
-
-/**
- * 갓 만든 빈 계정 무리 — 가입한 지 30일 안에 저장소를 올렸고 공개 저장소 3개 · 팔로워 3명 이하인 개인 계정을 「빈 새 계정」으로 본다.
- * 이런 저장소가 14일 안에 둘 이상 위 목록에 함께 섰으면 모두 뺀다(11-27 실측: 11-16~23 가입 · 저장소 1개 · 팔로워 0인 계정 다섯이
- * 「Free open-source ... for Windows」 저장소로 각각 별 천 개 넘게 받았다 — 별 부풀리기 · 악성 설치 파일 의심 꼴).
- * 줄: { 키, 만든때, 계정: {가입, 저장소, 팔로워, 종류} } → Set(뺄 키)
- */
-function 새계정무리(줄들) {
-  const 빈 = 줄들.filter(x => {
-    const c = x.계정;
-    if (!c || c.종류 !== 'User' || !c.가입) return false;
-    const 나이 = (Date.parse(x.만든때) - Date.parse(c.가입)) / 86400e3;
-    return 나이 <= 기본.새계정일 && (c.저장소 ?? 99) <= 기본.빈계정저장소 && (c.팔로워 ?? 99) <= 기본.빈계정팔로워;
-  });
-  const 뺄 = new Set();
-  for (const a of 빈) {
-    const 이웃 = 빈.filter(b => Math.abs(Date.parse(a.만든때) - Date.parse(b.만든때)) <= 기본.새계정무리일 * 86400e3);
-    if (이웃.length >= 기본.새계정무리) 이웃.forEach(b => 뺄.add(b.키));
-  }
-  return 뺄;
-}
+const 새계정무리 = 줄들 => 거름.newAccountGroups(줄들.map(x => ({ key: x.키, created: x.만든때,
+  account: x.계정 ? { joined: x.계정.가입, repos: x.계정.저장소, followers: x.계정.팔로워, type: x.계정.종류 } : null })));
 
 // ───────────── 부르기 ─────────────
 
