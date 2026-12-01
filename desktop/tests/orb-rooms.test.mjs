@@ -418,7 +418,9 @@ test('switching tokens on says it may take minutes; the range and 「모두 보�
   assert.equal(h.row().more.at(-1)[1], '켰습니다. 기록이 많으면 처음 세는 데 몇 분 걸립니다.');
   // 오늘 쓴 모델 여덟 개. 처음에는 여섯 개만 보이고 「모두 보기」가 선다(화면 검수 E7)
   const cells = Array.from({ length: 8 }, (_, i) => [tokenDay(NOW), 'gpt', 'gpt-6.' + i, 10, 9 + i, 0, 0, 0, 1]);
-  h.push({ ...h.state, seq: 50, scanning: false, scannedAt: NOW, cells });
+  const legacyRanges = Array.from({ length: 9 }, (_, i) => [tokenDay(NOW), 'old-model-' + i, 7, 12]);
+  h.push({ ...h.state, seq: 50, scanning: false, scannedAt: NOW, cells, legacyRanges });
+  const visibleRanges = () => h.row().more.filter(([kind, line]) => kind === 'note' && line.includes('출력 7~12토큰')).length;
   const gauges = () => h.row().more.filter(x => x[0] === 'gauge').length;
   await h.press('tok-range', 'today');
   assert.equal(h.row().more.find(x => x[0] === 'pick')[3], 'today');
@@ -426,8 +428,17 @@ test('switching tokens on says it may take minutes; the range and 「모두 보�
   assert.equal(h.row().more.find(x => x[0] === 'pick')[3], 'today', 'an unknown range is ignored');
   assert.equal(gauges(), 6);
   assert.ok(h.acts().some(a => a[1] === 'tok-all' && a[0] === '모델 8개 모두 보기'));
+  assert.equal(visibleRanges(), 6);
+  const restoreAction = h.acts().find(a => a[0] === '기록 9건 모두 보기')[1];
   await h.press('tok-all');
-  assert.equal(gauges(), 8, '「모두 보기」 shows every model');
+  assert.deepEqual([gauges(), visibleRanges()], [8, 6], 'expanding models keeps the first six restored ranges');
+  await h.press(restoreAction);
+  assert.deepEqual([gauges(), visibleRanges()], [8, 9]);
+  await h.press('tok-all');
+  assert.deepEqual([gauges(), visibleRanges()], [6, 9], 'collapsing models keeps restored ranges expanded');
+  await h.press(restoreAction);
+  assert.deepEqual([gauges(), visibleRanges()], [6, 6]);
+  await h.press('tok-all');
   h.rooms.close();
   assert.equal(h.row().more.find(x => x[0] === 'pick')[3], 'today', 'closing a room keeps the range while the app runs');
   assert.deepEqual([gauges(), h.acts().find(a => a[1] === 'tok-all')[0]], [8, '여섯 개만 보기'], 'and keeps 「모두 보기」');

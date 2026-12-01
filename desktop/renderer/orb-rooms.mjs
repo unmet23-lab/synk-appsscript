@@ -44,7 +44,7 @@ const hasRows = res => !!res && res.ok !== false && Array.isArray(res.rows);
    pc: 설정 방의 어댑터 { desktop{get, update, onChange}, drafts{status, set, onChange}, notices{get, set}, care{status, configure, onChange}, updates{status, check, download, install, confirmInstall, onChange}, environment(), copyDiagnostics() }.
        없는 칸은 그 줄을 세우지 않는다 */
 export function createOrbRooms({ subs = null, account = null, pc = {}, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
-  const st = { armed: null, grps: new Set(), add: { svc: '' }, relogin: null, kinds: {}, installing: new Set(), busy: null, notes: new Map(), ended: null, roomNote: '', tokRange: 'week', tokAll: false, tipDone: new Map(), restChoice: '' };
+  const st = { armed: null, grps: new Set(), add: { svc: '' }, relogin: null, kinds: {}, installing: new Set(), busy: null, notes: new Map(), ended: null, roomNote: '', tokRange: 'week', tokAll: false, tokLegacyAll: false, tipDone: new Map(), restChoice: '' };
   const dev = pc && typeof pc === 'object' ? pc : {};
   const card = createCardReconciliationView({ getOwner, changed });
   let gen = 0, armTimer = null, lastLogin, loginEmail;
@@ -862,6 +862,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
       // 기간을 고르면 줄이 열린 채 서고 초점은 고른 단추에 남는다(화면이 같은 동작의 단추로 초점을 되살린다)
       case 'tok-range': if (TOK_RANGE_KEYS.includes(arg)) st.tokRange = arg; changed(); return true;
       case 'tok-all': st.tokAll = !st.tokAll; changed(); return true;
+      case 'tok-legacy-all': st.tokLegacyAll = !st.tokLegacyAll; changed(); return true;
       case 'tok-scan': {
         const res = await run(key, act, () => subs.tokensScan({ force: true }));
         if (res === null) return true;
@@ -880,6 +881,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
         if (res.ok === false) { note(key, res.code === 'SIGN_IN_REQUIRED' ? CODE_SAY.SIGN_IN_REQUIRED : CODE_SAY.DELETE_FAILED); changed(); return true; }
         tok.state = res;
         st.tokAll = false;
+        st.tokLegacyAll = false;
         note(key, '모델별 토큰을 끄고 모은 숫자를 지웠습니다.');
         changed(); return true;
       }
@@ -1038,7 +1040,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
     accGen += 1;
     close();
     st.notes.clear();
-    Object.assign(st, { add: { svc: '' }, relogin: null, kinds: {}, busy: null, tokAll: false, restChoice: '' });
+    Object.assign(st, { add: { svc: '' }, relogin: null, kinds: {}, busy: null, tokAll: false, tokLegacyAll: false, restChoice: '' });
     st.tipDone.clear();
     setStop();
     st.installing.clear();

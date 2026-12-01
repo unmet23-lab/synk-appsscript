@@ -734,7 +734,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
   }
 
   // 화면에 넘길 판: 최근 SHOW_DAYS일의 날짜 · 도구 · 모델 칸(파일을 가로질러 합친 것).
-  function usageSnapshot(d, at = now()) {
+  function usageSnapshot(d, at = now(), files = Object.values(d.files)) {
     const from = dayKey(at - (SHOW_DAYS - 1) * DAY), merged = {}, pending = {}, ranges = [];
     // 구판이 잃은 지문은 복구할 수 없다. 당시 합계와 복원분 중 큰 쪽까지는 둘이 전부 겹쳐도 확실하다.
     // 확정된 현역 파일과 이후에 쌓인 보관분은 이 두 집합 밖이므로 범위의 양 끝에 그대로 더한다.
@@ -745,7 +745,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     };
     take(d.goneAgg);
     mergeAgg(pending, d.goneUnconfirmed);
-    for (const f of Object.values(d.files)) {
+    for (const f of files) {
       for (const agg of fileAggs(f)) take(agg);
       if (f.unconfirmed) mergeAgg(pending, f.unconfirmed);
     }
@@ -763,10 +763,10 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     return { rows, ranges };
   }
   // 도구마다 가장 이른 기록 날(화면이 「GPT 기록은 n일부터」를 도구마다 말한다).
-  function sinceBy() {
-    const d = load(), first = {};
+  function sinceBy(d, files) {
+    const first = {};
     const take = agg => { for (const key of Object.keys(agg)) { const day = key.slice(0, 10), service = key.slice(11, key.indexOf('|', 11)); if (!first[service] || day < first[service]) first[service] = day; } };
-    for (const f of Object.values(d.files)) for (const agg of fileAggs(f)) take(agg);
+    for (const f of files) for (const agg of fileAggs(f)) take(agg);
     take(d.goneAgg);
     return first;
   }
@@ -775,7 +775,8 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
   function publicState() {
     const d = load(), order = { epoch, seq: ++stateSeq };
     if (!d.enabled) return { ok: true, enabled: false, ...order };
-    const by = sinceBy(), days = Object.values(by).sort(), snapshot = usageSnapshot(d);
+    const files = Object.values(d.files);
+    const by = sinceBy(d, files), days = Object.values(by).sort(), snapshot = usageSnapshot(d, now(), files);
     // live: 화면이 실시간을 부탁했고 지켜보는 기록 폴더가 하나라도 있는지(폴더가 하나도 없으면 「실시간」이라 하지 않는다 — 검수 지적),
     // liveAt: 실시간으로 마지막으로 더한 때(화면의 「마지막으로 센 때」는 scannedAt과 이것 중 늦은 것).
     return { ok: true, enabled: true, ...order, scanning: !!scanning || !!progress, progress: progress ? { ...progress } : null, scannedAt: d.scannedAt, enabledAt: d.enabledAt, live: isLive() && tracker?.watchers.size > 0, liveAt, since: days[0] || null, sinceBy: by, tools: { ...d.tools }, failed: d.failed || 0, error: lastError || (snapshot.ranges.length ? 'UNCONFIRMED_LEGACY_USAGE' : null), ...(snapshot.ranges.length ? { legacyRanges: snapshot.ranges } : {}), fields: FIELDS, cells: snapshot.rows };

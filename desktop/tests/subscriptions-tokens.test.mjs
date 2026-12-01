@@ -126,7 +126,17 @@ test('복원한 모델별 출력의 확인 가능한 범위를 표시하고 동�
   assert.match(html, /응답 번호/);
   assert.match(html, /선택한 기간의 기록만/);
   assert.match(html, /기간 밖 기록은 더하지 않/);
-  assert.match(html, /<details[^>]*><summary>기록 2건 모두 보기/);
+  assert.doesNotMatch(html, /<summary>[^<]*기록/);
+  const renderRanges = count => tokensSection({
+    state: { ...state, legacyRanges: Array.from({ length: count }, (_, i) => [day(0), 'restored-' + i, 7, 12]) },
+    now: NOW,
+  });
+  assert.doesNotMatch(renderRanges(6), /<summary>[^<]*기록/);
+  const [visible, folded] = renderRanges(8).split('<summary>');
+  assert.ok(visible.includes('restored-5'));
+  assert.ok(!visible.includes('restored-6'));
+  assert.match(folded, /2건/);
+  assert.ok(folded.includes('restored-6') && folded.includes('restored-7'));
   const unscanned = { ...state, scannedAt: null };
   assert.doesNotMatch(tokensSection({ state: unscanned, now: NOW }), /세다가 멈췄어요/);
   assert.match(tokensSection({ state: { ...unscanned, error: 'SCAN_FAILED' }, now: NOW }), /세다가 멈췄어요/);

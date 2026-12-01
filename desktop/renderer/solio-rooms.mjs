@@ -831,7 +831,7 @@ function loginSteps(snapshot, svc, st, key, ctx, { relogin = null } = {}) {
 }
 
 /* ── 구독 방의 「모델별 토큰」 줄(설계 3절, 설계 검토 D8). 기간 묶기와 모델 이름은 subscriptions-tokens.mjs를 그대로 쓴다.
-   st: { tokRange, tokAll, armed, busy, notes }. 토큰 자료가 없거나(아직 읽지 않음, 본체가 거절) ok가 아니면 줄을 세우지 않는다 ── */
+   st: { tokRange, tokAll, tokLegacyAll, armed, busy, notes }. 토큰 자료가 없거나(아직 읽지 않음, 본체가 거절) ok가 아니면 줄을 세우지 않는다 ── */
 export const TOK_SHOWN = 6;
 // 오른쪽 칸의 프로그램 이름. 본체가 기록을 읽는 도구 넷이다
 const TOK_TOOLS = Object.freeze({ claude: 'Claude Code', gpt: 'Codex', grok: 'Grok CLI', gemini: 'Gemini CLI' });
@@ -900,12 +900,12 @@ export function tokRow(tokens, st = {}, now = Date.now()) {
   if (facts.length) more.push(['note', facts.join(' ')]);
   if (legacyRanges.length) {
     more.push(['note', '응답 번호가 남지 않아 중복을 확인할 수 없는 기록은 날짜별 가능한 범위를 보여 줍니다. 위쪽 합계에는 선택한 기간의 기록만 계산하고 기간 밖 기록은 더하지 않습니다.']);
-    for (const [day, model, min, max] of st.tokAll ? legacyRanges : legacyRanges.slice(0, TOK_SHOWN)) {
+    for (const [day, model, min, max] of st.tokLegacyAll ? legacyRanges : legacyRanges.slice(0, TOK_SHOWN)) {
       const lo = Math.max(0, Number(min) || 0), hi = Math.max(lo, Number(max) || 0);
       const line = [day ? tokDay(String(day), now) : '', modelLabel(model), '출력 ' + fmt(lo) + '~' + fmt(hi) + '토큰'].filter(Boolean).join(' · ');
       more.push(['note', line]);
     }
-    if (legacyRanges.length > TOK_SHOWN) more.push(['acts', [[st.tokAll ? '여섯 줄만 보기' : '기록 ' + fmt(legacyRanges.length) + '건 모두 보기', 'tok-all', '']]]);
+    if (legacyRanges.length > TOK_SHOWN) more.push(['acts', [[st.tokLegacyAll ? '여섯 줄만 보기' : '기록 ' + fmt(legacyRanges.length) + '건 모두 보기', 'tok-legacy-all', '']]]);
   }
   more.push(['acts', [['토큰 다시 세기', 'tok-scan', '', flags(tokens.scanning && 'off', off('tok-scan'))], offBtn]], live);
   return { ...base, mid, val, when, unread: !top, label: rowLabel(['모델별 토큰', TOK_SUB, mid, val && val + ' 토큰', when]), more };

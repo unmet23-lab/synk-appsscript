@@ -919,7 +919,7 @@ test('실제 구독 방의 모델별 토큰 줄은 복원 출력 범위를 표�
     assert.match(row.more.flat().join(' '), /선택한 기간의 기록만.*기간 밖 기록은 더하지 않/);
   }
   const many = { ...tokens, legacyRanges: Array.from({ length: 60 }, (_, i) => ['2026-10-21', 'model-' + i, 7, 12]) };
-  const countRanges = expanded => tokRow(many, { tokAll: expanded }, now).more.filter(([kind, line]) => kind === 'note' && line.includes('7~12토큰')).length;
+  const countRanges = expanded => tokRow(many, { tokLegacyAll: expanded }, now).more.filter(([kind, line]) => kind === 'note' && line.includes('7~12토큰')).length;
   assert.equal(countRanges(false), 6);
   assert.equal(countRanges(true), 60);
   assert.match(text(many), /기록 60건 모두 보기/);

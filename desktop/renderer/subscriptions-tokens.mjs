@@ -109,11 +109,11 @@ function notes(state) {
   return `<ul class="mt-notes">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
 }
 
-// view: { range, open:Set, all, offArmed }, busy: 진행 중인 행동 이름.
 export function hasTokenError(e) {
   return Array.isArray(e) ? e.some(hasTokenError) : Boolean((e?.code ?? e) && (e?.code ?? e) !== 'UNCONFIRMED_LEGACY_USAGE');
 }
 
+// view: { range, open:Set, all, offArmed }, busy: 진행 중인 행동 이름.
 export function tokensSection({ state, view = {}, now = Date.now(), number = '04', busy = '' }) {
   const head = (desc, body) => `<section class="ms-section mt-section" data-section="${number}" id="ms-tokens"><div class="ms-section-heading"><h2>모델별 토큰</h2><p>${desc}</p></div>${body}</section>`;
   if (!state?.ok) return '';
@@ -158,7 +158,7 @@ function foot(state, view, now, busy) {
     ? `<div class="mt-off-confirm"><span>끄면 모은 숫자를 지워요. 다시 켜면 처음부터 다시 세어요.</span><button type="button" class="ms-button ms-button-small ms-button-danger" data-subs="tokens-off" data-id="off-confirm" ${busy ? 'disabled' : ''}>끄고 지우기</button><button type="button" class="ms-button ms-button-small" data-subs="tokens-off-cancel">그대로 두기</button></div>`
     : '';
   const ranges = Array.isArray(state.legacyRanges) ? state.legacyRanges.filter(r => Array.isArray(r) && r.length >= 4) : [];
-  const legacyList = () => `<ul class="mt-legacy-list">${ranges.map(([day, model, min, max]) => {
+  const legacyList = (items = ranges) => `<ul class="mt-legacy-list">${items.map(([day, model, min, max]) => {
     const loNum = Math.max(0, Number(min) || 0);
     const hiNum = Math.max(loNum, Number(max) || 0);
     const range = `${loNum.toLocaleString('ko-KR')}~${hiNum.toLocaleString('ko-KR')}토큰`;
@@ -166,7 +166,7 @@ function foot(state, view, now, busy) {
     return `<li>${row}</li>`;
   }).join('')}</ul>`;
   const legacy = ranges.length
-    ? `<div class="mt-legacy"><p class="mt-legacy-note">응답 번호가 남지 않아 중복을 확인할 수 없는 기록은 날짜별 가능한 범위를 보여 줘요. 위쪽 합계에는 선택한 기간의 기록만 계산하고 기간 밖 기록은 더하지 않아요.</p>${ranges.length > 1 ? `<details class="mt-legacy-more"><summary>기록 ${ranges.length.toLocaleString('ko-KR')}건 모두 보기</summary>${legacyList()}</details>` : legacyList()}</div>`
+    ? `<div class="mt-legacy"><p class="mt-legacy-note">응답 번호가 남지 않아 중복을 확인할 수 없는 기록은 날짜별 가능한 범위를 보여 줘요. 위쪽 합계에는 선택한 기간의 기록만 계산하고 기간 밖 기록은 더하지 않아요.</p>${legacyList(ranges.slice(0, SHOWN))}${ranges.length > SHOWN ? `<details class="mt-legacy-more"><summary>나머지 기록 ${(ranges.length - SHOWN).toLocaleString('ko-KR')}건 보기</summary>${legacyList(ranges.slice(SHOWN))}</details>` : ''}</div>`
     : '';
   // 처음 세다 멈춘 판은 위 칸에 「다시 세기」가 있으니 여기서는 되풀이하지 않는다.
   const scanBtn = state.scanning || !state.scannedAt ? '' : `<button type="button" class="ms-link" data-subs="tokens-scan" ${busy ? 'disabled' : ''}>다시 세기</button>`;
