@@ -2030,7 +2030,11 @@ if(!process.versions.electron){
     }catch(error){check('run',false,{error:String(error?.stack||error).slice(0,1200)});}
     check('console errors',consoleErrors.length===0,{consoleErrors});
     check('blocked requests',blockedRequests.length===0,{blockedRequests});
-    process.stdout.write('SYNK_ORB_QA '+JSON.stringify({ok:checks.every(c=>c.ok),mode,checks,consoleErrors,blockedRequests,timings,loadFailures,only:ONLY})+'\n');
+    const evidenceFiles = ONLY.includes('card') || ONLY.includes('card-before')
+      ? [__filename, require.resolve('./card-reconciliation-browser-check.cjs'), require.resolve('./orb-face-fixture.cjs')] : [];
+    const sourceHashes = Object.fromEntries(evidenceFiles.map(file => [path.basename(file),
+      require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex')]));
+    process.stdout.write('SYNK_ORB_QA '+JSON.stringify({ok:checks.every(c=>c.ok),mode,electron:process.versions.electron,sourceHashes,checks,consoleErrors,blockedRequests,timings,loadFailures,only:ONLY})+'\n');
     app.exit(0);
   });
 }

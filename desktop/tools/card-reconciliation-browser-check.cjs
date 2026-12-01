@@ -13,6 +13,9 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
   const statement = path.join(dir,'synthetic-statement.csv'), receipt = path.join(dir,'synthetic-receipt.csv');
   const header = '거래일,가맹점명,종류,금액,통화,출처,상태,주문번호,원거래일,서비스\n';
   fs.writeFileSync(statement,header+[
+    '2026-02-08,합성우루과이,청구,1.0001,UYW,카드명세,청구확정,UYW-QA,,',
+    '2026-02-08,합성칠레,청구,1.0001,CLF,카드명세,청구확정,CLF-QA,,',
+    '2026-02-03,합성달러,청구,10.50,USD,카드명세,청구확정,USD-Q,,',
     '2026-02-03,합성정밀양수,청구,1.2346,CLF,카드명세,청구확정,CLF-P,,',
     '2026-02-03,합성정밀음수,청구,1.2345,UYW,카드명세,청구확정,UYW-N,,',
     '2026-02-03,합성세자리,청구,2.001,KWD,카드명세,청구확정,KWD-P,,',
@@ -23,6 +26,9 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
     '2026-02-02,합성서점,청구,6000,KRW,카드명세,청구확정,B,,',
   ].join('\n'));
   fs.writeFileSync(receipt,header+[
+    '2026-02-08,합성우루과이,청구,1.0000,UYW,영수증,결제완료,UYW-QA,,우루과이 정밀 대조',
+    '2026-02-08,합성칠레,청구,1.0000,CLF,영수증,결제완료,CLF-QA,,칠레 정밀 대조',
+    '2026-02-03,합성달러,청구,10.00,USD,영수증,결제완료,USD-Q,,달러 구독',
     '2026-02-03,합성정밀양수,청구,1.2345,CLF,영수증,결제완료,CLF-P,,합성정밀양수',
     '2026-02-03,합성정밀음수,청구,1.2346,UYW,영수증,결제완료,UYW-N,,합성정밀음수',
     '2026-02-03,합성세자리,청구,2,KWD,영수증,결제완료,KWD-P,,합성세자리',
@@ -34,12 +40,26 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
     '2026-02-05,합성서점,환불,6000,KRW,영수증,환불완료,B,2026-02-02,',
   ].join('\n'));
 
+  const invalidWorkbook = path.join(dir,'synthetic-formula.xlsx');
+  const {writeZip} = require('../src/office-ooxml.cjs');
+  const bankColumns = ['거래일','이용카드','가맹점명','승인번호','금액','매입구분','거래통화','최초결제일자','해외이용금액','취소상태'];
+  const headings = bankColumns.map((name,i) => '<c r="'+String.fromCharCode(65+i)+'1" t="inlineStr"><is><t>'+name+'</t></is></c>').join('');
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const parts = new Map([
+    ['xl/workbook.xml','<workbook xmlns:r="'+rel+'"><sheets><sheet name="신한" r:id="s"/></sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels','<Relationships><Relationship Id="s" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'],
+    ['xl/worksheets/sheet1.xml','<worksheet><sheetData><row r="1">'+headings+'</row><row r="2"><c r="E2"><f>1+1</f><v>2</v></c></row></sheetData></worksheet>'],
+  ]);
+  fs.writeFileSync(invalidWorkbook,writeZip({entries:[...parts.keys()].map(name=>({name}))},parts));
+  const missingFile = path.join(dir,'absent-statement.csv');
   const originalReceipt = fs.readFileSync(receipt,'utf8');
   const badHeader=path.join(dir,'synthetic-bad-header.csv');
   fs.writeFileSync(badHeader,'형식시험\n합성상점');
   const dateStatement=path.join(dir,'synthetic-date-statement.csv'), dateReceipt=path.join(dir,'synthetic-date-receipt.csv');
   fs.writeFileSync(dateStatement,[
     '거래일,가맹점명,종류,금액,통화,출처,상태',
+    '2026-03-01 09:00:06.125,합성정시,청구,5100,KRW,카드명세,청구확정',
+    '2026-03-01 08:00:01.345,합성초차이,청구,2200,KRW,카드명세,청구확정',
     '2026-03-01,합성서점,청구,10000,KRW,카드명세,청구확정',
     '2026-03-01,합성 분리,청구,4300,KRW,카드명세,청구확정',
     '2026-03-01 10:00,합성차액,청구,10400,KRW,카드명세,청구확정',
@@ -48,6 +68,8 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
   ].join('\n'));
   fs.writeFileSync(dateReceipt,[
     '거래일,가맹점명,종류,금액,통화',
+    '2026-03-01 09:00:06.125,합성정시,청구,5100,KRW',
+    '2026-03-01 08:00:02.678,합성초차이,청구,2200,KRW',
     '2026-03-01,합성서점,청구,10000,KRW',
     '2026-03-01,합성분리,청구,4300,KRW',
     '2026-03-01 10:00,합성차액,청구,10000,KRW',
@@ -161,7 +183,7 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
         +'return {visible:('+visible+')(button),label:button?.textContent,say,page:document.documentElement.scrollWidth,width:innerWidth};})()';
       const shown = await pauseFor(w,condition,proof=>proof.visible&&(expected ? proof.say.includes(expected) : proof.say === ''),'missing card entry '+state);
       check('subscription '+state+' still shows local card entry '+width,
-        shown.label.includes('카드')&&shown.page<=shown.width+1&&queries.length===ipcBefore,shown);
+        shown.label.includes('명세·영수증 대조')&&shown.page<=shown.width+1&&queries.length===ipcBefore,shown);
       await capture(w,'card-subscription-'+state+'-'+width);
     }
     try {
@@ -181,6 +203,20 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
     try {
       if(before){await capture(w,'before-subscriptions-'+(empty?'empty':'populated')+'-'+width);return;}
       await capture(w,'card-entry-'+(empty?'empty':'populated')+'-'+width);
+      if (!empty) {
+        const details = '[data-room="solio"] [data-details]';
+        const collapsed = await w.js('(()=>{const e=document.querySelector('+q(details)+');e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return {text:e.textContent,collapsed:e.getAttribute("aria-expanded")==="false",visible:e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};})()');
+        check('subscriber discovers named feature before expanding details '+width,
+          collapsed.collapsed && collapsed.visible && collapsed.text.includes('명세·영수증 대조'),collapsed);
+        const readHeight = await w.js('(()=>{const text=document.querySelector("[data-room=solio] [data-read]");return text.getBoundingClientRect().height/parseFloat(getComputedStyle(text).lineHeight);})()');
+      check('read timestamp beside feature name stays within two lines '+width,Number.isFinite(readHeight)&&readHeight>=0.9&&readHeight<=2.1,{readHeight});
+      await capture(w,'card-discovery-populated-'+width);
+        await click(w,details);
+        const row = await w.js('(()=>{const e=document.querySelector('+q(cost)+');e.scrollIntoView({block:"center"});return {text:e.textContent,label:e.getAttribute("aria-label"),visible:('+visible+')(e)};})()');
+        check('existing fee row names the feature visually and accessibly '+width,row.visible &&
+          [row.text,row.label].every(s=>s&&s.includes('명세·영수증 대조')),row);
+        await capture(w,'card-cost-entry-populated-'+width);
+      }
       if(empty){
         const entry = await w.js('Array.from(document.querySelectorAll('+q(action)+')).some('+visible+')');
         if(!entry) await showCost(w);
@@ -210,6 +246,17 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
         check('currency precision '+merchant+' '+(empty?'empty':'populated')+' '+width,line.includes(expected),{line});
         if(name) await captureMessage(w,expected,'card-precision-'+name+'-'+(empty?'empty':'populated')+'-'+width);
       }
+      const usd=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes('달러 구독')&&t.includes('USD'))",Boolean,'USD matched report missing');
+      check('customer sees USD charge receipt and difference '+width,usd.includes('카드 청구 10.5 USD')&&usd.includes('영수증 10 USD')&&usd.includes('차액 0.5 USD'),{usd});
+      await captureMessage(w,'차액 0.5 USD','card-usd-'+(empty?'empty':'populated')+'-'+width);
+      for(const [code,label] of [['CLF','칠레 정밀 대조'],['UYW','우루과이 정밀 대조']]) {
+        const search="Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes("+JSON.stringify(label)+")&&t.includes("+JSON.stringify(code)+"))";
+        const row=await pauseFor(w,search,Boolean,code+' currency report missing');
+        const needle='차액 0.0001 '+code;
+        const full=row.includes('카드 청구 1.0001 '+code)&&new RegExp('영수증 1(?:\\.0{1,4})? '+code).test(row)&&row.includes(needle);
+        check('four-decimal charge receipt and difference '+code+' '+width,full,{row});
+        if(full) await captureMessage(w,needle,'card-four-decimal-'+code+'-'+(empty?'empty':'populated')+'-'+width);
+      }
       await captureMessage(w,'차액 500원','card-report-'+(empty?'empty':'populated')+'-'+width);
       const bounds=await w.js("(()=>{const room=[...document.querySelectorAll('[data-room]')].find(x=>!x.hidden&&x.querySelector('[data-room-act^=card-]'));return {viewport:innerWidth,page:document.documentElement.scrollWidth,room:room?.clientWidth,content:room?.scrollWidth,actions:[...document.querySelectorAll('[data-room-act^=card-]')].filter("+visible+").map(x=>{const b=x.getBoundingClientRect();return [x.dataset.roomAct,Math.round(b.left),Math.round(b.right)]})}})()");
       check('card controls fit '+width,bounds.page<=bounds.viewport+1&&bounds.content<=bounds.room+1&&bounds.actions.every(x=>x[1]>=-1&&x[2]<=bounds.viewport+1),bounds);
@@ -220,6 +267,20 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
       check('invalid input names file role and format recovery '+width,/명세/.test(detail)&&/영수증/.test(detail)&&/날짜/.test(detail),{detail});
       await captureMessage(w,detail,'card-error-'+(empty?'empty':'populated')+'-'+width);
       check('previous report retained after error '+width,await w.js("document.body.innerText.includes('차액 500원')"));
+      picked=[{role:'statement',path:invalidWorkbook}];
+      await pressed('card-statement','select');
+      check('spreadsheet formula row is rejected '+width,queries.at(-1).code==='CARD_INVALID_ROWS',queries.at(-1));
+      const workbookHelp=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes('수식')&&t.includes('XLSX'))",Boolean,'workbook recovery not shown');
+      check('customer can recover from invalid workbook without losing prior rows '+width,
+        /오류/.test(workbookHelp)&&/머리줄|머리글|헤더/.test(workbookHelp)&&/원본/.test(workbookHelp)&&await w.js("document.body.innerText.includes('차액 500원')"),{workbookHelp});
+      await captureMessage(w,workbookHelp,'card-workbook-recovery-'+(empty?'empty':'populated')+'-'+width);
+      picked=[{role:'statement',path:missingFile}];
+      await pressed('card-statement','select');
+      const readFailure=queries.at(-1);
+      check('unreadable file has the general read error '+width,readFailure.code==='CARD_READ',readFailure);
+      const readHelp=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes('복사')&&t.includes('폴더'))",Boolean,'local copy instructions not shown');
+      check('read error offers local copy and selection '+width,/네트워크|공유/.test(readHelp)&&/다시 선택/.test(readHelp),{readHelp});
+      await captureMessage(w,readHelp,'card-read-recovery-'+(empty?'empty':'populated')+'-'+width);
       picked=[{role:'statement',path:badHeader}];
       await pressed('card-statement','select');
       const wrongHeader=queries.at(-1);
@@ -255,12 +316,25 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
         candidate.includes('10,000원')&&candidate.includes('차액 미확인')&&!candidate.includes('명세 확인액'),{candidate});
       await captureMessage(w,candidate,'card-candidate-'+(empty?'empty':'populated')+'-'+width);
       const unmatched=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes('띄어쓰기')&&t.includes('통화'))",Boolean,'unmatched guidance missing');
+      const mixed = await w.js("Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes('합성정시')&&t.includes('카드 청구 5,100원'))");
+      check('confirmed and unmatched transactions coexist with scoped help '+width,!!mixed&&/명세/.test(unmatched),{mixed,unmatched});
       await captureMessage(w,unmatched,'card-unmatched-help-'+(empty?'empty':'populated')+'-'+width);
       for (const [merchant,kind,detail] of [['합성차액','different','추정 차액 400원'],['합성복수','multiple','카드 청구를 한 거래로 특정할 수 없음']]) {
         const row=await pauseFor(w,"Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes("+q(merchant)+")&&t.includes('청구 후보'))",Boolean,'missing candidate '+merchant);
         check('candidate explains '+kind+' '+(empty?'empty':'populated')+' '+width,
-          row.includes(detail)&&row.includes('주문번호')&&row.includes('차액 미확인')&&!/시각|시간/.test(row),{row});
+          row.includes(detail)&&row.includes('주문번호')&&row.includes('차액 미확인')&&!/시각|시간/.test(row.split(' · ').at(-1)),{row});
         await captureMessage(w,row,'card-candidate-'+kind+'-'+(empty?'empty':'populated')+'-'+width);
+      }
+      for (const [name,words,expected] of [
+        ['confirmed-time','합성정시',['영수증 거래 시각','카드 청구 시각','09:00:06.125']],
+        ['candidate-time','합성초차이',['영수증 거래 시각','08:00:02.678','청구 후보 시각','08:00:01.345','차액 미확인']],
+        ['unmatched-time','15:00:00',['미대조','합성복수','2026-03-01 15:00:00']],
+      ]) {
+        const lookup="Array.from(document.querySelectorAll('.more:not([inert]) p')).map(e=>e.textContent).find(t=>t.includes("+q(words)+")&&t.includes("+q(expected[0])+"))";
+        const line=await w.js(lookup);
+        if(line) await captureMessage(w,line,'card-'+name+'-'+(empty?'empty':'populated')+'-'+width);
+        check('transaction evidence '+name+' '+width,!!line&&expected.every(text=>line.includes(text))&&
+          (name!=='candidate-time'||!line.includes('카드 청구 시각')),{line});
       }
     } finally {service.discard();w.win.destroy();current=null;}
   }

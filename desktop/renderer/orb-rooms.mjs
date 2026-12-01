@@ -1061,9 +1061,32 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
     costRow: () => {
       const snap = snapshot(), base = snap ? costRow(snap, view(), now()) : null;
       const lines = card.lines();
-      if (base) return lines.length ? { ...base, more: [...(base.more || []), ...lines] } : base;
-      if (!lines.length) return null;
-      return { key: 'cost', gap: true, nm: '요금', mid: '', val: '카드 대조', when: '', unread: false, label: '요금 · 카드 대조', more: [...lines] };
+      if (!lines || !lines.length) return base ?? null;
+      const featureName = '명세·영수증 대조';
+      if (base) {
+        const val = base.val ? `${base.val} · ${featureName}` : featureName;
+        const baseLabel = base.label || [base.nm, base.mid, base.val, base.when].filter(Boolean).join(' · ');
+        const label = baseLabel ? `${baseLabel} · ${featureName}` : `요금 · ${featureName}`;
+        return {
+          ...base,
+          val,
+          label,
+          more: [...lines, ...(base.more || [])],
+          cardFeatureName: featureName,
+        };
+      }
+      return {
+        key: 'cost',
+        gap: true,
+        nm: '요금',
+        mid: '',
+        val: featureName,
+        when: '',
+        unread: false,
+        label: `요금 · ${featureName}`,
+        more: [...lines],
+        cardFeatureName: featureName,
+      };
     },
     tokRow: () => tokRow(tok.state, view(), now()),
     /* 구독 방 맨 위의 「지금 출력」 한 줄(솔리오 구독 비서 설계 3.3) */

@@ -139,7 +139,7 @@ function markup() {
       </div>
       <div class="details-top" id="orb-details-top" data-details-top hidden></div>
       <div class="rows rise" id="orb-sub-rows" style="--i:3" role="group" aria-label="구독별 남은 양" data-rows></div>
-      <p class="read rise" style="--i:5"><span data-read></span><button class="reread" type="button" data-orb-act="subs-manage" hidden>계정 관리</button><button class="reread" type="button" data-orb-act="reread">다시 읽기</button><button class="reread" type="button" data-orb-act="connect" hidden>구독 연결하기</button><button class="reread" type="button" data-orb-act="recheck-auth" hidden>다시 확인</button></p>
+      <p class="read rise" style="--i:5;flex-wrap:wrap"><span data-read style="flex-basis:auto"></span><button class="reread" type="button" data-orb-act="subs-manage" hidden>계정 관리</button><button class="reread" type="button" data-orb-act="reread">다시 읽기</button><button class="reread" type="button" data-orb-act="connect" hidden>구독 연결하기</button><button class="reread" type="button" data-orb-act="recheck-auth" hidden>다시 확인</button></p>
       <button type="button" class="reread" data-orb-act="open-estimate" hidden>견적 비서 열기</button>
       <span data-estimate-note aria-live="polite" hidden></span>
     </div>
@@ -580,11 +580,12 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
 
   /* ── 비서 판(솔리오 구독 비서 설계 3절) ── 상세내역을 펼쳤는지는 화면이 앱을 켜 둔 동안 기억한다(설계 3.5) */
   let detailsOpen = false, liveOut = null, liveFlash = null;
+  let detailsClosedLabel = '상세내역';
   const soonItem = i => { const li = el('li'); li.append(el('span', 'w', i.when), el('span', 't', i.text)); return li; };
   function setDetails(open) {
     detailsOpen = open;
     app.details.setAttribute('aria-expanded', String(open));
-    setText(app.details, open ? '상세내역 접기' : '상세내역');
+    setText(app.details, open ? '상세내역 접기' : detailsClosedLabel);
     const fa = doc.activeElement;
     app.rows.hidden = !open || !app.rows.children.length;
     app.detailsTop.hidden = !open || !app.detailsTop.children.length;
@@ -744,7 +745,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     app.details.hidden = !fold;
     if (!fold) { app.detailsTop.hidden = true; return; }
     app.details.setAttribute('aria-expanded', String(detailsOpen));
-    setText(app.details, detailsOpen ? '상세내역 접기' : '상세내역');
+    setText(app.details, detailsOpen ? '상세내역 접기' : detailsClosedLabel);
     app.detailsTop.hidden = !detailsOpen || !app.detailsTop.children.length;
   }
   /* 상세내역 맨 위: 보고의 나머지와 48시간 안의 일 모두(계정판이 있을 때), 다가오는 일 모두(첫 화면에 다 못 보였을 때), 진단 모두 */
@@ -920,6 +921,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       // 비서 판(솔리오 구독 비서 설계 3절). 줄은 상세내역 안에 접혀 있다가 단추를 누르면 펼쳐진다(설계 3.5, 설계 검토 D9)
       const hasRows = Boolean((t.rows && t.rows.length) || (t.extra && t.extra.length)), fold = Boolean(t.brief?.fold) && hasRows;
       const fa = doc.activeElement, wasIn = fa && (app.rows.contains(fa) || app.detailsTop.contains(fa));
+      const cardFeatureName = t.extra?.find(row => row?.cardFeatureName)?.cardFeatureName;
+      detailsClosedLabel = cardFeatureName ? "상세내역 · " + cardFeatureName : "상세내역";
       renderBrief(t.brief || null, fold);
       app.rows.hidden = !hasRows || (fold && !detailsOpen);
       // 상태가 바뀌어(check → ready) 줄이 접히면 줄 안의 초점은 상세내역 단추로 옮긴다(화면 검수 A8)

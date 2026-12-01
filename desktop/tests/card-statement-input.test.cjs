@@ -44,7 +44,7 @@ test('영수증은 업체 증거로 읽고 보완 입력을 보존한다. 손상
 const bankHeader = ['거래일','이용카드','가맹점명','승인번호','금액','매입구분','거래통화','최초결제일자','해외이용금액','취소상태'];
 const iso = '2026-02-01T03:12:00';
 function bankBook({external=false,serial=false,otherSheet=false,date1904=false,badPart=false,bankCurrency='USD',midnight=false,formatId=22,customFormat=null,cellSerial=null,extraStyles='',
-  statementHeader=bankHeader,extraRows=[],otherRows=[['별도 확인표']]}={}) {
+  statementHeader=bankHeader,extraRows=[],bankRows,otherRows=[['별도 확인표']]}={}) {
   function row(n, cells) {
     return '<row r="'+n+'">'+cells.map((value,i) => {
       if (value === null) return '';
@@ -57,14 +57,16 @@ function bankBook({external=false,serial=false,otherSheet=false,date1904=false,b
   const serialDay = Date.parse((midnight ? '2026-02-01T00:00:00' : iso)+'Z')/86400000 + (date1904 ? 24107 : 25569);
   const dateCell = serial ? {attr:'s="1"',xml:'<v>'+(cellSerial ?? serialDay)+'</v>'} : '2026.02.01 03:12';
   const shared = {attr:'t="s"',xml:'<v>0</v>'};
-  const worksheet = '<worksheet><sheetData>'+[
-    row(1,statementHeader),row(2,[dateCell,'본인테스트',shared,'000A',10000,'결제확정',bankCurrency,null,7,null]),
-    row(3,['2026.02.05','본인테스트',shared,'000A',-5000,'취소매입',null,'2026.02.01',null,'취소']),
-    row(4,['2026.02.05','본인테스트',shared,'000B',-5000,'승인취소',null,'2026.02.01',null,'취소']),
-    row(5,['2026.02.01','본인테스트',shared,'000F',{xml:'<f>1+2</f><v>3</v>'},'결제확정']),
-    row(6,[null,null,'총 4건',null,5000]),
-    ...extraRows.map((cells,i) => row(7+i,cells)),
-  ].join('')+'</sheetData></worksheet>';
+  const transactions = bankRows ?? [
+    [dateCell,'본인테스트',shared,'000A',10000,'결제확정',bankCurrency,null,7,null],
+    ['2026.02.05','본인테스트',shared,'000A',-5000,'취소매입',null,'2026.02.01',null,'취소'],
+    ['2026.02.05','본인테스트',shared,'000B',-5000,'승인취소',null,'2026.02.01',null,'취소'],
+    ['2026.02.01','본인테스트',shared,'000F',{xml:'<f>1+2</f><v>3</v>'},'결제확정'],
+    [null,null,'총 4건',null,5000],
+    ...extraRows,
+  ];
+  const worksheet = '<worksheet><sheetData>'+[statementHeader,...transactions]
+    .map((cells,i) => row(i+1,cells)).join('')+'</sheetData></worksheet>';
   const wb = '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr date1904="'+Number(date1904)+'"/><sheets><sheet name="신한" r:id="b"/>'+
     (otherSheet ? '<sheet name="기타" r:id="u"/>' : '')+'</sheets></workbook>';
   const rels = '<Relationships><Relationship Id="b" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"'+
@@ -217,4 +219,45 @@ test('경과 시간, 잘못된 조건 및 충돌한 사용자 서식으로 거�
   assert.equal(read('yyyy-mm-dd',{extraStyles:dxf}).occurredAt,undefined);
   assert.equal(read(['yyyy-mm-dd','yyyy-mm-dd hh:mm']),undefined);
   assert.equal(read(['yyyy-mm-dd','yyyy-mm-dd']).date,'2026-02-01');
+});
+
+function postedBankRow(amount, status, date = '2026.03.01', merchant = '합성 가맹점', currency = 'KRW') {
+  return [date,'합성 카드',merchant,'SYNTH-1',amount,status,currency,null,null,null];
+}
+
+test('신한 확정 행은 정상 금액과 필드를 확인한 뒤 부호가 반대일 때만 보류한다', () => {
+  function counts(bankRow) {
+    const {rows,invalid,pending} = parseBank({bankRows:[bankRow]});
+    return [rows.length,invalid,pending];
+  }
+  for (const status of ['결제확정','취소매입','매입취소','환불확정']) {
+    const isCharge = status === '결제확정';
+    for (const amount of ['', '오류', '-', '-오류', '12,34', '0', '-0', '1.2', '-1.2', '9007199254740992', '-9007199254740992']) {
+      assert.deepEqual(counts(postedBankRow(amount,status)), [0,1,0], status+' '+amount);
+    }
+    const wrongSign = isCharge ? '-1,000.00' : '1,000.00';
+    assert.deepEqual(counts(postedBankRow(wrongSign,status)), [0,0,1]);
+    assert.deepEqual(counts(postedBankRow(isCharge ? '1,000.00' : '-1,000.00',status)), [1,0,0]);
+    for (const fields of [['2026.02.31','합성 가맹점','KRW'],['2026.03.01','','KRW'],['2026.03.01','합성 가맹점','KWR']]) {
+      assert.deepEqual(counts(postedBankRow(wrongSign,status,...fields)), [0,1,0], status+' '+fields);
+    }
+  }
+  assert.deepEqual(counts(postedBankRow('','승인취소')), [0,0,1]);
+  assert.deepEqual(counts(postedBankRow('-1','취소매입','2026.03.01','합성 가맹점','')), [1,0,0]);
+});
+
+test('신한 확정 환불 금액이 손상된 파일을 다시 고르면 이전 대조 자료가 보존된다', async () => {
+  const {processCardTask} = require('../src/card-reconciliation-service.cjs');
+  const charge = postedBankRow('1000','결제확정','2026.03.01 12:00');
+  const statement = 'synthetic.xlsx', receipt = 'synthetic.csv';
+  let workbook = bankBook({bankRows:[charge]});
+  const receiptBytes = Buffer.from('거래일,가맹점명,종류,금액,통화\n2026-03-01 12:00,합성 가맹점,청구,1000,KRW');
+  const deps = {parseCardFile,reconcile,read:async file => file === statement ? workbook : receiptBytes};
+  const first = await processCardTask({records:[],paths:[statement],role:'statement'},deps);
+  const previous = await processCardTask({records:first.records,paths:[receipt],role:'receipt'},deps);
+  assert.equal(previous.state.report.items[0].chargeAmount,1000);
+  workbook = bankBook({bankRows:[charge,postedBankRow('오류','환불확정')]});
+  await assert.rejects(processCardTask({records:previous.records,paths:[statement],role:'statement'},deps),{code:'CARD_INVALID_ROWS'});
+  const restored = await processCardTask({records:previous.records,paths:[]},deps);
+  assert.deepEqual(restored.state,previous.state);
 });

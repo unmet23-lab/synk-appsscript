@@ -1,10 +1,10 @@
 const PAGE_SIZE = 12;
 const COUNT_KEYS = ['statementFiles', 'receiptFiles', 'statementRows', 'receiptRows', 'pending', 'invalid'];
 const ERRORS = {
-  CARD_INVALID_ROWS: '읽을 수 없는 행이 있어 선택한 파일은 전혀 반영하지 않았습니다. 형식 도움에서 현재 파일이 명세인지 영수증인지, 출처·상태·날짜·금액이 맞는지 확인해 주세요.',
+  CARD_INVALID_ROWS: '읽을 수 없는 행이 있어 기존 대조는 그대로 유지하고 선택한 파일은 전혀 반영하지 않았습니다. CSV는 형식 도움에서 명세·영수증 구분과 출처·상태·날짜·금액이 맞는지 확인해 주세요. 신한 XLSX는 수식·오류 셀이나 명세 머리줄이 없는 다른 시트가 있는지 확인하고 카드사에서 다시 내려받은 원본을 선택해 주세요.',
   CARD_FORMAT: '파일 형식이 맞지 않습니다. 신한 이용내역 XLSX인지, CSV 머리줄(첫 줄 항목 이름)과 열 형식이 맞는지 형식 도움에서 확인해 주세요.',
-  CARD_READ: '선택한 파일을 읽지 못했습니다.',
-  CARD_LOCAL_UNAVAILABLE: '이 PC에서는 로컬 카드 파일 확인 기능을 사용할 수 없습니다.',
+  CARD_READ: '선택한 파일을 읽지 못했습니다. 파일이 네트워크 드라이브나 공유 폴더에 있다면 이 PC의 로컬 폴더로 복사한 뒤 다시 선택해 주세요.',
+  CARD_LOCAL_UNAVAILABLE: '이 PC에서는 로컬 파일 위치 확인을 할 수 없어 명세·영수증 대조 기능을 사용할 수 없습니다.',
   CARD_LIMIT: '처리 가능한 용량 또는 행 한도(최대 2만 행)를 초과했습니다.',
   CARD_TIMEOUT: '처리 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
   CARD_BUSY: '이미 다른 대조 작업이 진행 중입니다.',
@@ -43,6 +43,13 @@ function chargeCandidateGuide(ambiguous, candidate, receipt) {
   return "금액이 같은 단일 후보라도 양쪽 원자료의 실제 주문번호를 확인하거나, 가맹점·통화·금액과 실제 거래 날짜·시각까지 같아야 한 건을 연결할 수 있습니다.";
 }
 
+function displayCardTime(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}$/.test(value)) {
+    return '';
+  }
+  return value.replace('T', ' ').replace(/\.000$/, '');
+}
+
 function formatItem(it) {
   const cur = it.currency || '';
   const st = koText(it.status);
@@ -59,6 +66,14 @@ function formatItem(it) {
   if (rs && rs !== '대상 아님') parts.push(`환불 상태 ${rs}`);
   if (it.refundExpected != null && (rs !== '대상 아님' || it.refundExpected !== 0)) parts.push(`환불 통보액 ${fmtMoney(it.refundExpected, cur)}`);
   if (it.refundAmount != null && (rs !== '대상 아님' || it.refundAmount !== 0)) parts.push(`명세 확인액 ${fmtMoney(it.refundAmount, cur)}`);
+  for (const [label, value] of [
+    ['영수증 거래 시각', it.receiptOccurredAt],
+    ['카드 청구 시각', it.chargeOccurredAt],
+    ['청구 후보 시각', it.candidateChargeOccurredAt],
+  ]) {
+    const formatted = displayCardTime(value);
+    if (formatted) parts.push(label + ' ' + formatted);
+  }
   const issues = [...new Set((Array.isArray(it.issues) ? it.issues : []).map(koText).filter(Boolean).map(s => s === '카드 청구액과 기준액이 다름' ? '카드 청구액과 영수증 금액이 다름' : s))];
   if (issues.length) parts.push(issues.join(', '));
   const ambiguous = issues.includes('카드 청구를 한 거래로 특정할 수 없음') || issues.includes('영수증을 한 거래로 특정할 수 없음');
@@ -71,7 +86,7 @@ function formatEntry(e, label) {
   const src = e.source === 'statement' ? '명세' : e.source === 'receipt' ? '영수증' : koText(e.source);
   const kind = e.kind === 'refund' ? '환불' : e.kind === 'charge' ? '청구' : koText(e.kind);
   const badge = [label, src, e.candidateOnly ? '후보만' : '', e.uncertain ? '모호·미확인' : ''].filter(Boolean).join('·');
-  return `[${badge}] ${[e.label || e.merchant || '미상', e.date].filter(Boolean).join(' · ')} — ${kind ? `${kind} ` : ''}${fmtMoney(e.amount, e.currency)}`;
+  return `[${badge}] ${[e.label || e.merchant || '미상', (e.occurredAt && displayCardTime(e.occurredAt)) || e.date].filter(Boolean).join(' · ')} — ${kind ? `${kind} ` : ''}${fmtMoney(e.amount, e.currency)}`;
 }
 
 function pageRows(r, page) {
@@ -212,10 +227,12 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
       d.receiptFiles > 0 &&
       d.report &&
       Array.isArray(d.report.unmatchedEntries) &&
-      d.report.unmatchedEntries.some((e) => e && e.source === 'statement') &&
-      !(Array.isArray(d.report.items) && d.report.items.some((e) => e && e.chargeAmount != null))
+      d.report.unmatchedEntries.some((row) => row && row.source === 'statement')
     ) {
-      out.push(['note', '가맹점명의 띄어쓰기와 통화가 명세와 같은지 확인해 주세요. 같은 주문번호 또는 거래 날짜와 시각도 확인해 주세요.']);
+      out.push([
+        'note',
+        '연결되지 않은 명세의 가맹점명 띄어쓰기와 통화를 원본에서 확인해 주세요. 주문번호 또는 거래 날짜와 시각도 확인해 주세요.'
+      ]);
     }
     const paged = pageRows(d.report, state.page);
     state.page = paged.cur;

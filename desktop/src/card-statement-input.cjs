@@ -66,10 +66,10 @@ function dateTime(value) {
   return date.toISOString().slice(0,-1);
 }
 
-function money(value, negative) {
+function money(value, allowNegative = false) {
   const text = clean(value);
   if (text.length > 40 || !/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text) ||
-      text.startsWith('-') !== negative) throw fail();
+      (!allowNegative && text.startsWith('-'))) throw fail();
   return text.replace(/[,-]/g,'');
 }
 
@@ -95,7 +95,7 @@ function csvTransaction(row, role) {
   const refund = kind === '환불';
   const posted = role === 'statement' ? (refund ? '환불확정' : '청구확정') : (refund ? '환불완료' : '결제완료');
   if (Object.hasOwn(row,'상태') && clean(row['상태']) !== posted) return null;
-  const out = transaction(row,refund ? 'refund' : 'charge',clean(row['통화']).toUpperCase(),money(row['금액'],false),row['원거래일']);
+  const out = transaction(row,refund ? 'refund' : 'charge',clean(row['통화']).toUpperCase(),money(row['금액']),row['원거래일']);
   for (const [column,key] of [['주문번호','reference'],['거래ID','id'],['서비스','service']]) {
     const value = clean(row[column]);
     if (value.length > 512) throw fail();
@@ -110,10 +110,15 @@ function bankTransaction(row) {
   const status = clean(row['매입구분']), cancel = clean(row['취소상태']);
   const refund = ['취소매입','매입취소','환불확정'].includes(status);
   if (refund ? !['','취소','취소완료'].includes(cancel) : status !== '결제확정' || cancel) return null;
-  if (clean(row['금액']).startsWith('-') !== refund) return null;
   const originalCurrency = clean(row['거래통화']).toUpperCase();
   if (originalCurrency && currencyDigits(originalCurrency) === null) throw fail();
-  const out = transaction(row, refund ? 'refund' : 'charge','KRW',money(row['금액'],refund),row['최초결제일자']);
+  const amount = clean(row['금액']);
+  const out = transaction(row, refund ? 'refund' : 'charge','KRW',money(amount,true),row['최초결제일자']);
+  if (amount.startsWith('-') !== refund) {
+    // 부호가 반대여도 원화의 최소 단위와 표현 범위를 벗어난 금액은 오류로 센다.
+    if (!normalizeAmounts([out],{invalid:0}).length) throw fail();
+    return null;
+  }
   const card = clean(row['이용카드']), approval = clean(row['승인번호']);
   out.scope = card ? digest(JSON.stringify(['신한',card])) : null;
   if (approval) out.id = 'shinhan-' + digest(JSON.stringify([card,dateTime(row['거래일']),approval,out.kind]));

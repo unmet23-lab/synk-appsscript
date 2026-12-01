@@ -95,7 +95,8 @@ test('pages include unmatched posted rows and ambiguous amounts are identified a
   assert.match(show(),/차액 미확인/);
   assert.match(show(),/청구 후보 10,400원/);
   assert.match(show(),/주문번호/);
-  assert.doesNotMatch(show(),/시각|시간/);
+  const candidateLine=view.lines().find(([kind,text])=>kind==='say'&&text.includes('모호한 금액'))[1];
+  assert.doesNotMatch(candidateLine.split(' · ').at(-1),/시각|시간/);
   assert.doesNotMatch(show(),/미연결 상점/);
   view.handle('card-next');
   assert.match(show(),/미연결 상점/);
@@ -129,9 +130,9 @@ test('청구 후보의 금액 차이와 복수 거래에 맞는 확인 방법을
   }
   assert.match(single,/시각|시간/);
   assert.match(different,/추정 차액 400원/);
-  assert.doesNotMatch(different,/시각|시간/);
+  assert.doesNotMatch(different.split(' · ').at(-1),/시각|시간/);
   assert.match(ambiguous,/카드 청구를 한 거래로 특정할 수 없음/);
-  assert.doesNotMatch(ambiguous,/시각|시간/);
+  assert.doesNotMatch(ambiguous.split(' · ').at(-1),/시각|시간/);
 });
 
 test('구독이 없어도 사용 가능한 카드 기능만 보이고 회원이 바뀌면 기존 대조를 지운다', async (t) => {
@@ -143,6 +144,8 @@ test('구독이 없어도 사용 가능한 카드 기능만 보이고 회원이 
   assert.equal(rooms.costRow(),null);
   globalThis.synkDesktop.cardReconciliation.status=async()=>result([sample('첫 회원 전용')]);
   assert.match(JSON.stringify(rooms.costRow()),/card-open/);
+  assert.equal(rooms.costRow().cardFeatureName,'명세·영수증 대조');
+  assert.equal(rooms.costRow().val,rooms.costRow().cardFeatureName);
   await rooms.handle({room:'subs',key:'cost',act:'card-open'});
   assert.match(JSON.stringify(rooms.costRow()),/첫 회원 전용/);
   owner=null;
@@ -304,4 +307,61 @@ test('경고와 형식 도움에 고객이 할 일을 같은 말투로 안내한
   }
   await view.handle('card-help');
   assert.doesNotMatch(show(),/첫 줄과 맞추세요|상태 값을 섞지 마세요/);
+});
+
+test('후보의 실제 현지 시각과 영수증 시각을 구분하고 날짜만 있는 행에 시각을 만들지 않는다',async()=>{
+  const data=result([
+    sample('확정 합성',{receiptOccurredAt:'2026-01-02T10:00:00.000',chargeOccurredAt:'2026-01-02T10:00:00.000'}),
+    sample('후보 합성',{receiptOccurredAt:'2026-01-02T10:00:01.234',candidateChargeOccurredAt:'2026-01-02T10:00:01.345',
+      chargeAmount:null,receiptDifference:null,candidateChargeAmount:10000}),
+    sample('날짜 합성'),
+  ]);
+  data.report.unmatchedEntries=[
+    {source:'statement',kind:'charge',currency:'KRW',merchant:'미연결 오후',date:'2026-01-02',occurredAt:'2026-01-02T15:00:00.000',amount:3000},
+    {source:'receipt',kind:'charge',currency:'KRW',merchant:'미연결 날짜',date:'2026-01-02',amount:3000},
+  ];
+  const {view}=screen({status:async()=>data});
+  await view.handle('card-open');
+  const line=name=>view.lines().find(([kind,text])=>kind==='say'&&text.includes(name))[1];
+  assert.match(line('확정 합성'),/영수증 거래 시각 2026-01-02 10:00:00/);
+  assert.match(line('확정 합성'),/카드 청구 시각 2026-01-02 10:00:00/);
+  assert.doesNotMatch(line('확정 합성'),/\.000|청구 후보 시각/);
+  assert.match(line('후보 합성'),/영수증 거래 시각 2026-01-02 10:00:01\.234/);
+  assert.match(line('후보 합성'),/청구 후보 시각 2026-01-02 10:00:01\.345/);
+  assert.doesNotMatch(line('후보 합성'),/카드 청구 시각/);
+  assert.doesNotMatch(line('날짜 합성'),/시각|\d\d:\d\d/);
+  assert.match(line('미연결 오후'),/2026-01-02 15:00:00/);
+  assert.doesNotMatch(line('미연결 날짜'),/\d\d:\d\d/);
+});
+
+test('둘 다 선택했을 때 확정 건이 섞여 있어도 미대조 명세가 남으면 원자료 확인을 안내한다',async()=>{
+  for(const [source,statementFiles,receiptFiles,expected] of [
+    ['statement',1,1,true],['receipt',1,1,false],['statement',0,1,false],['statement',1,0,false],
+  ]) {
+    const data=result([sample('확정 합성')]);
+    Object.assign(data,{statementFiles,receiptFiles});
+    data.report.unmatchedEntries=[{source,kind:'charge',currency:'KRW',date:'2026-01-02',merchant:'합성 분리',amount:3000}];
+    const {view}=screen({status:async()=>data});
+    await view.handle('card-open');
+    const note=view.lines().find(([kind,text])=>kind==='note'&&text.includes('띄어쓰기')&&text.includes('통화'));
+    assert.equal(!!note,expected);
+    if(note) assert.match(note[1],/명세/);
+  }
+});
+
+test('파일 위치와 XLSX 원본을 확인하는 방법을 알려 주고 이전 합성 결과를 보존한다',async()=>{
+  let code;
+  const {view,show}=screen({items:[sample('이전 승인')],select:async()=>({ok:false,code})});
+  await view.handle('card-open');
+  for(const [error,words] of [
+    ['CARD_READ',[/공유|네트워크/,/로컬|이 PC/,/복사/,/다시 선택/]],
+    ['CARD_LOCAL_UNAVAILABLE',[/이 PC/,/명세·영수증 대조/]],
+    ['CARD_INVALID_ROWS',[/신한/,/XLSX/,/원본/,/수식/,/오류/,/머리글|머리줄|헤더/,/CSV/]],
+  ]) {
+    code=error;
+    await view.handle('card-statement');
+    const message=view.lines().find(([kind])=>kind==='live')[1];
+    for(const word of words) assert.match(message,word);
+    assert.match(show(),/이전 승인/);
+  }
 });
