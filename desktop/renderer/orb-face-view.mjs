@@ -12,6 +12,7 @@ import { createOfficeTaskView } from './office-task-view.mjs';
 import { createBizplanView } from './office-bizplan-view.mjs';
 import { createOssView } from './office-oss-view.mjs';
 import { FINISHED_SHOWN } from './solio-finished.mjs';
+import { mountSolioBizplan } from './solio-bizplan-view.mjs';
 
 export const PORTAL_STATE_EVENT = 'synk:portal-state';
 export const QA_GUEST_EVENT = 'synk:qa-guest-entry';
@@ -237,6 +238,7 @@ function markup() {
       <div class="biz-host" data-off-feature hidden></div>
       <div class="biz-host oss-host" data-off-oss hidden></div>
     </div>
+    <section class="room room-bizplan" data-room="solio-bizplan" aria-label="사업계획서" hidden><div data-bizplan-host></div></section>
     <div class="todo-wrap" data-todo-wrap>
       <div class="todo-col">
         <div class="todo-deck" data-todo-deck aria-hidden="true" hidden></div>
@@ -341,6 +343,31 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     backup: { room: app.backup, say: app.bakSay, then: app.bakThen, rows: app.bakRows, when: app.bakWhen, scope: app.bakScope, acts: app.bakActs, key: '' },
   };
   const readBoxes = Object.values(readRooms).map(r => r.rows);
+  /* 솔리오 「사업계획서 원클릭」 방(솔리오_사업계획서_원클릭_20261201 가 한 장). 처음 보일 때 solio-bizplan-view.mjs로 세우고, 보이면 열고 숨으면 닫는다.
+     계정이 바뀌거나 회원이 아니게 되면 세운 방을 버린다(앞 계정의 판이 다음 계정의 첫 장에 남지 않게). 「‹ 솔리오」는 첫 화면(카드)으로 간다 */
+  const bizRoom = $('[data-room="solio-bizplan"]'), bizHost = $('[data-bizplan-host]');
+  let biz = null, bizAccount = null, bizOpen = false, bizFocusSeq = 0;
+  function dropBizplan() {
+    if (!biz) return;
+    try { biz.dispose(); } catch { /* 방의 일이다 */ }
+    biz = null; bizAccount = null; bizOpen = false;
+  }
+  /* b: 장면의 room.bizplan. null이면 회원이 아니거나 로그아웃이라 세운 방을 버리고, undefined(다른 공간)면 닫기만 한다 */
+  function renderBizplan(b, show) {
+    if (biz && b !== undefined && (!b || b.account !== bizAccount)) dropBizplan();
+    if (bizRoom.hidden !== !show) bizRoom.hidden = !show;
+    if (!show) { if (biz && bizOpen) { bizOpen = false; try { biz.close(); } catch { /* 방의 일이다 */ } } return; }
+    if (!biz) {
+      biz = mountSolioBizplan(bizHost, { api: options.solioBizplan || null, onBack: () => onAction('bizplan-back'), doc });
+      bizAccount = b.account;
+    }
+    if (!bizOpen) { bizOpen = true; biz.open(); }
+    // 「한 번에 처리」 카드에서 온 줄은 한 번만 따른다
+    if (b.focus && b.focus.seq !== bizFocusSeq) { bizFocusSeq = b.focus.seq; biz.focus(b.focus.key); }
+    // 카드에서 온 줄로 방이 내려갔을 수 있다. 스크롤 사건을 기다리지 않고 위 끝 흐림을 지금 자리에 맞춘다
+    const down = bizHost.scrollTop > 0;
+    if (bizRoom.classList.contains('scrolled') !== down) bizRoom.classList.toggle('scrolled', down);
+  }
 
   let disposed = false;
   // 구의 움직임 세대. 점 로고가 도는 동안 다른 움직임(로그아웃으로 묻는 화면에 돌아가기 따위)이 시작되면
@@ -1036,6 +1063,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       lastProg = null;
       renderAsides(null, null);
       renderOffice(null, false);
+      renderBizplan(null, false);
       return;
     }
     const solio = room.space === 'solio';
@@ -1053,6 +1081,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 곁방(계정 관리 따위)이 열려 있어도 머리 줄의 「다음 일」은 남는다. 그 방에서 끝낸 뒤 한 번 눌러 줄을 잇는다
     const todoOpen = renderTodo(solio && s.layer === 'app' && s.mode === 'app' && room.todo ? (asideName ? { ...room.todo, open: false } : room.todo) : null);
     if (todoOpen) { app.solio.hidden = true; app.estimateBtn.hidden = true; app.estimateNote.hidden = true; for (const r of Object.values(readRooms)) r.room.hidden = true; app.office.hidden = true; }
+    // 사업계획서 방은 열린 동안 그 한 방만 보인다. 곁방이나 카드가 서면 숨기고 닫는다(다시 보이면 연다)
+    renderBizplan(solio ? room.bizplan || null : undefined, solio && s.mode === 'app' && prog === 'bizplan' && !!room.bizplan?.open && !asideName && !todoOpen);
     // 방은 「SOLIO ⌄」 펼침의 방 목록으로 옮겼고 사무실은 머리의 젤리 홈이다(솔리오_첫화면_20261201, 결정 12-01 「첫 화면 가」). 오브제 줄은 세우지 않는다
     renderRail(s, [], prog);
     renderSeg(s);
@@ -1197,7 +1227,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   }
   /* 다른 프로그램의 방이 뜰 때 안의 것들이 차례로 떠오른다(시안 flashRoom) */
   function enterRoom(prog) {
-    const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : null) || app.solio;
+    const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : prog === 'bizplan' ? bizRoom : null) || app.solio;
     el.scrollTop = 0;
     el.classList.remove('scrolled');
     el.classList.remove('enter');
@@ -1232,6 +1262,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const r = event.target;
     // 첫 화면 판(카드와 끝낸 일)도 같다. 좁은 창에서 내리면 머리(SOLIO · 젤리 홈) 밑으로 지나는 글을 흐려 겹쳐 보이지 않게 한다
     if (r && r.nodeType === 1 && (r.classList.contains('room') || r.classList.contains('todo-wrap'))) r.classList.toggle('scrolled', r.scrollTop > 0);
+    // 사업계획서 방은 안쪽(방 화면)이 스크롤한다. 방에 표시를 붙여 위 끝을 흐린다
+    else if (r === bizHost) bizRoom.classList.toggle('scrolled', r.scrollTop > 0);
   };
   const onRailFocus = event => {
     const o = event.target?.closest?.('.obj[data-orb-prog]');
@@ -1987,7 +2019,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     app.fan.inert = !open;
     // 펼친 동안 물러난 이름 단추와 오브제 줄, 흐린 방은 Tab 차례에서도 빠진다. 그 안에 있던 초점은 보이는 구 단추로 먼저 옮긴다(검수 A1)
     // 「한 번에 처리」의 머리 줄 단추와 카드도 같다(물러난 단추를 Tab이 밟지 않게)
-    const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.workflows, app.office, app.space, app.todoBar, app.todo, app.todoDone, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
+    const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.workflows, app.office, bizRoom, app.space, app.todoBar, app.todo, app.todoDone, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
     // 다가가 머물러 연(고정하지 않은) 펼침이면 옮기기 전 자리를 기억해 두고, 닫을 때 초점이 구에 그대로 있으면 그 자리로 돌려놓는다(최종 검수 F5)
     if (open) { const a = doc.activeElement; if (a && back.some(x => x.contains(a))) { fanReturn = f.pin ? null : a; app.orbBtn.focus?.({ preventScroll: true }); } }
     if (open && f.pin) fanReturn = null;
@@ -2534,6 +2566,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (s.layer === 'app' && s.aside === 'settings') return '설정';
     // 단추와 방이 같은 이름을 쓴다. 맞춰 주는 기능이 없는 계정에도 맞는 유호님의 이름이다(Fable 다시 검수 r3 FA1)
     if (s.layer === 'app' && s.aside === 'pc') return '내 PC 진단';
+    if (s.layer === 'app' && s.space === 'solio' && s.room?.prog === 'bizplan' && !s.aside && !s.room?.todo?.open) return '사업계획서';
     if (s.layer === 'app') return s.space === 'solio' ? '솔리오' : s.space === 'workspace' ? 'Workspace' : 'PULSE';
     if (s.phase === 'welcome') return 'SYNK Platform';
     return '';
@@ -2627,6 +2660,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       case 'todo': return (!app.todo.hidden && (app.todoActs.querySelector('.todo-main') || app.todoHead)) || null;
       case 'todo-return': return isVisible(app.todoGo) ? app.todoGo : app.orbBtn;
       case 'office-head': return isVisible(app.offHead) ? app.offHead : null;
+      // 「‹ 솔리오」로 돌아오면 카드의 문장(낭독기는 그 일부터 읽는다). 사업계획서 방이 열리면 그 방의 맨 위 문장, 아직 읽는 중이면 「‹ 솔리오」 · 방 자체다
+      case 'todo-head': return (!app.todo.hidden && app.todoHead) || null;
+      case 'bizplan': return bizRoom.hidden ? null : bizHost.querySelector('.sbz-h') || bizHost.querySelector('.sbz-back') || null;
       default: return null;
     }
   }
@@ -3117,6 +3153,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       clearTimeout(swapTimer); clearTimeout(talkTimer); clearTimeout(talkGone);
       officeFloor.dispose();
       officeTasks.dispose();
+      dropBizplan();
       for (const box of [app.offChats, app.offRows, app.offCenter]) { box.removeEventListener('pointerover', onOfficeOver); box.removeEventListener('pointerleave', onOfficeLeave); }
       app.office.removeEventListener('click', onOfficeClick, true);
       app.offChats.removeEventListener('keydown', onChatsKey);

@@ -1204,6 +1204,25 @@ html[data-orb-client] #leave-dialog .ghost-button{background:none;color:#F3F1EC;
 .host-fallback [data-maximized=true] .when-normal,.host-fallback [data-maximized=false] .when-maximized{display:none}
 .host-fallback p{margin:0;padding:0 24px;text-align:center}
 
+/* ── 솔리오 「사업계획서 원클릭」 방(솔리오_사업계획서_원클릭_20261201 가 한 장, 12-02 첫 화면에 이음). 방 안의 겉은 solio-bizplan.css다.
+   머리 줄(구 · SOLIO · 할 일) 아래를 창 끝까지 쓰고, 방 안에서만 스크롤한다. 동의 칸과 설정 칸은 이 방 안에 선다(머리 줄과 창 단추를 덮지 않게).
+   왼쪽 위의 구는 앱의 구 하나만 둔다. 방 머리의 작은 구는 빼고 「사업계획서」와 「설정」만 머리 줄 아래에 남긴다 */
+#portal-entry .room.room-bizplan{top:clamp(64px,calc(3.4vh + 50px),92px);bottom:0;left:0;right:0;transform:none;max-height:none;overflow:hidden;padding:0;contain:layout paint}
+#portal-entry .room-bizplan > [data-bizplan-host]{height:100%;scrollbar-width:thin}
+#portal-entry .room-bizplan .sbz .sbz-top{padding:4px clamp(20px,9.5vw,168px) 0}
+#portal-entry .room-bizplan .sbz .sbz-brand .sbz-orb{display:none}
+#portal-entry .room-bizplan .sbz .sbz-col{padding-top:clamp(14px,3vh,34px)}
+/* 내렸으면 머리 줄 바로 밑에서 글이 잘려 보이지 않게 위 끝을 흐린다(다른 방의 .scrolled와 같은 뜻). 동의 · 설정 칸은 이 흐림 위에 선다 */
+#portal-entry .room-bizplan::before,#portal-entry .room-bizplan::after{content:"";position:absolute;left:0;right:14px;z-index:1;pointer-events:none;opacity:0}
+#portal-entry .room-bizplan::before{top:0;height:36px;background:linear-gradient(#000,rgba(0,0,0,0))}
+#portal-entry .room-bizplan.scrolled::before{opacity:1}
+/* 좁은 창에서는 「할 일 · 다음 일」 줄이 창 아래 오른쪽에 선다. 그 줄이 서 있는 동안은 방을 그 위에서 끝내 글이 단추 밑으로 지나지 않게 하고, 아래 끝을 흐린다 */
+@media (max-width:760px){
+  #portal-entry [data-layer="app"]:has(> .todo-bar:not([hidden])) .room.room-bizplan{bottom:76px}
+  #portal-entry [data-layer="app"]:has(> .todo-bar:not([hidden])) .room-bizplan::after{bottom:0;height:28px;background:linear-gradient(rgba(0,0,0,0),#000);opacity:1}
+}
+#portal-entry [data-layer="app"]:has(> .todo-bar.low:not([hidden])) .room.room-bizplan{bottom:76px}
+
 /* ── 기획부 「사업계획서」 작업 화면(사업계획서_설계.md 14.1, 검토 화면 새 시안) ──
    흰 종이를 두지 않는다(결정 11-26). 놓는 자리 하나, 고칠 곳은 한 번에 한 장.
    글자: 계획서 문장은 명조, 화면 글은 SUIT. 색: 청금석은 짚은 곳, 메도우는 고친 곳, 흰 알약은 지금 할 일 하나. 밑줄 · 형광펜은 쓰지 않는다 */

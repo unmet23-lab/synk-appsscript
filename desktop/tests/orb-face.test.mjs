@@ -1788,7 +1788,7 @@ test('the view opens the fan only on Enter, Space or the down arrow, never on fo
 
 test('while the fan is open the hidden name, the object row and the dimmed rooms leave the Tab order; hidden rooms do not take Esc (카본 A1 · A6)', () => {
   const src = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
-  assert.match(src, /const back = \[app\.nameBtn, app\.rail, app\.seg, app\.solio, app\.backup, app\.visits, app\.health, app\.workflows, app\.office, app\.space, app\.todoBar, app\.todo, app\.todoDone, \.\.\.Object\.values\(app\.asides\)\.map\(a => a\.room\)\]\.filter\(Boolean\);/, 'the rooms opened from the fan leave the Tab order too, the office room, the 한 번에 처리 bar and card, the 일감 · 사무실 groove and the finished list among them (공간 지도 검수 c FA1, solio-todo 카본 A3, 솔리오_첫화면_20261201)');
+  assert.match(src, /const back = \[app\.nameBtn, app\.rail, app\.seg, app\.solio, app\.backup, app\.visits, app\.health, app\.workflows, app\.office, bizRoom, app\.space, app\.todoBar, app\.todo, app\.todoDone, \.\.\.Object\.values\(app\.asides\)\.map\(a => a\.room\)\]\.filter\(Boolean\);/, 'the rooms opened from the fan leave the Tab order too, the office room, the 사업계획서 room, the 한 번에 처리 bar and card, the 일감 · 사무실 groove and the finished list among them (공간 지도 검수 c FA1, solio-todo 카본 A3, 솔리오_첫화면_20261201)');
   assert.match(src, /if \(open\) \{ const a = doc\.activeElement; if \(a && back\.some\(x => x\.contains\(a\)\)\) \{ fanReturn = f\.pin \? null : a; app\.orbBtn\.focus/, 'focus inside them moves to the visible orb before they turn inert');
   assert.match(src, /for \(const x of back\) if \(x\.inert !== open\) x\.inert = open;/);
   assert.match(src, /\[\.\.\.root\.querySelectorAll\('\.more\.open:not\(\.fixed\)'\)\]\.some\(m => !m\.closest\('\[hidden\]'\)\)/, 'a pinned row left in a hidden room does not swallow Esc, and a row that always stays open (사무실 대화 짜임) is not one to fold');
@@ -3167,18 +3167,12 @@ test('첫 화면 (12-02): the 「SOLIO ⌄」 fan lists Solio’s rooms, 사업�
   s = plain.view.last();
   assert.deepEqual([s.room.prog, s.room.todo.open, s.fan.open], ['subs', false, false], '구독 방이 열리고 펼침은 닫힌다');
   assert.deepEqual(s.fan.rooms.filter(r => r.current).map(r => r.key), ['subs']);
-  // 사업계획서를 열 수 없는 계정은 펼침에 까닭을 말한다(열리는 길은 사무실 기획부에만 있다)
-  assert.equal(plain.face.handle('room-go', 'bizplan'), false);
-  await settle();
-  s = plain.view.last();
-  assert.equal(s.fan.open, true);
-  assert.equal(s.fan.error, '사업계획서는 아직 이 계정에서 열 수 없습니다. 준비되면 이 자리에서 바로 열립니다.');
   assert.equal(plain.face.handle('room-go', 'todo'), true, '「일감」은 첫 화면(카드)이다');
   await settle();
   assert.equal(plain.view.last().room.todo.open, true);
   assert.equal(plain.face.handle('room-go', 'office'), false, '사무실을 볼 수 없는 계정은 사무실로 가지 않는다');
 
-  // 사무실을 볼 수 있는 계정: 젤리 홈이 서고, 기획부가 있으면 사업계획서가 그 작업 화면을 연다
+  // 사무실을 볼 수 있는 계정: 젤리 홈이 서고, 「SOLIO ⌄」의 사업계획서는 사무실 기획부가 아니라 원클릭 방이다(12-02). 기획부 작업 화면은 사무실 안에서 그대로 연다
   const board = { ...todoBoard([]), departments: [{ id: 'dp1', name: '기획부', folder: 'C:\\qa\\기획' }] };
   const office = officeFake(() => board);
   const h = harness(t, { options: { office: office.api } });
@@ -3192,6 +3186,9 @@ test('첫 화면 (12-02): the 「SOLIO ⌄」 fan lists Solio’s rooms, 사업�
   await settle();
   s = h.view.last();
   assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on], ['office', false, 'office'], '사무실은 지금 사무실 방 그대로다');
+  assert.equal(h.face.handle('room', { room: 'solio-office', key: 'd:dp1', act: 'feature-open', arg: 'bizplan' }), true, '사무실 기획부의 사업계획서 기능은 사무실 안에 그대로 있다');
+  await settle();
+  assert.ok(h.view.last().room.office.feature, '기획부의 사업계획서 작업 화면이 열린다');
   assert.equal(h.face.handle('seg', 'work'), true);
   await settle();
   s = h.view.last();
@@ -3199,8 +3196,164 @@ test('첫 화면 (12-02): the 「SOLIO ⌄」 fan lists Solio’s rooms, 사업�
   assert.equal(h.face.handle('room-go', 'bizplan'), true);
   await settle();
   s = h.view.last();
-  assert.deepEqual([s.room.prog, s.room.todo.open, s.focus], ['office', false, 'office-head']);
-  assert.ok(s.room.office.feature, '기획부의 사업계획서 작업 화면이 열린다');
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on, s.focus, s.room.bizplan.open], ['bizplan', false, 'work', 'bizplan', true], '사무실 계정도 원클릭 방이 열린다');
+});
+
+/* ── 사업계획서 원클릭 방을 첫 화면에 잇기(12-02, 솔리오_사업계획서_원클릭_20261201 「앱에 옮긴 것」) ──
+   판(main의 solioBizplan.snapshot)은 사람이 정할 곳 둘(근거를 볼 문장 하나, 빈약한 평가 항목 하나)을 가진 결과다 */
+const BIZ_READ_AT = TODO_NOW - 40 * 60e3;
+const bizView = (notes = {}) => ({ drafts: {}, read: { status: 'ok', id: 'r-qa1', at: BIZ_READ_AT, plan: { name: '그래놀라_사업계획서.md', kind: 'md' },
+  sections: [{ id: 's4', title: '성장 전략', paras: [7] }],
+  notes: [{ key: 'n4', kind: 'unsupported', para: 7, quote: '앱으로 주문하면 다음 날 아침 문 앞에 둡니다.', why: '앱 주문이 있다는 근거를 찾지 못했습니다.', fix: '', ...notes }],
+  items: [{ item: '팀 구성', thin: true, why: '누가 무엇을 맡는지가 짧습니다.', asks: [{ q: '포장은 누가 맡나요?' }] }], empty: [] } });
+const bizSnap = (extra = {}) => ({ ok: true, consent: { at: BIZ_READ_AT - 60e3 }, free: { limit: 3, used: 1, left: 2 }, busy: null, pending: null, notice: null, saved: null, view: bizView(), ...extra });
+function bizFake(answer = bizSnap()) {
+  const calls = [], listeners = new Set();
+  let current = answer;
+  return {
+    calls, set: next => { current = next; }, emit: () => { for (const fn of listeners) fn({ type: 'changed' }); },
+    reads: () => calls.filter(c => c === 'snapshot').length,
+    api: {
+      snapshot: async () => { calls.push('snapshot'); return typeof current === 'function' ? current() : current; },
+      act: async action => { calls.push('act:' + action); return { ok: true }; },
+      dropFiles: async () => ({ ok: true }),
+      onChanged: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+    },
+  };
+}
+
+test('사업계획서 (12-02): a plain member opens the one-click room from 「SOLIO ⌄」, the fan marks it, and 「‹ 솔리오」 comes back to the card stack', async t => {
+  const biz = bizFake(bizSnap({ view: null }));
+  const h = harness(t, { options: { solioBizplan: biz.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(20);
+  assert.ok(biz.reads() >= 1, '솔리오에 들어오면 사업계획서 판도 읽는다');
+  let s = h.view.last();
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.bizplan], ['subs', true, { open: false, account: ACCOUNT, focus: null }]);
+  h.face.handle('open-switch');
+  await settle();
+  const reads0 = biz.reads();
+  assert.equal(h.face.handle('room-go', 'bizplan'), true, '사무실이 없는 회원도 사업계획서가 열린다');
+  await settle();
+  s = h.view.last();
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.fan.open, s.focus, s.room.bizplan.open, s.room.bizplan.focus], ['bizplan', false, false, 'bizplan', true, null], '방이 열리고 펼침과 카드는 물러난다');
+  assert.equal(s.fan.error, '', '옛 거절 문구는 없다');
+  assert.ok(biz.reads() > reads0, '방을 열 때 판을 다시 읽는다');
+  h.face.handle('open-switch');
+  await settle();
+  assert.deepEqual(h.view.last().fan.rooms.filter(r => r.current).map(r => r.key), ['bizplan'], '「SOLIO ⌄」에서 사업계획서가 지금 방이다');
+  h.face.handle('close-switch');
+  await settle();
+  assert.equal(h.view.last().room.bizplan.open, true, '펼침을 닫아도 방은 그대로다');
+  // 「‹ 솔리오」: 첫 화면 카드 더미로 돌아가고 방은 닫힌다. 초점은 카드의 문장이다
+  assert.equal(h.face.handle('bizplan-back'), true);
+  await settle();
+  s = h.view.last();
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.bizplan.open, s.focus], ['subs', true, false, 'todo-head']);
+  assert.equal(h.face.handle('bizplan-back'), false, '닫힌 방의 「‹ 솔리오」는 아무것도 하지 않는다');
+  // 일감도 방을 닫는다
+  h.face.handle('room-go', 'bizplan');
+  await settle();
+  assert.equal(h.face.handle('room-go', 'todo'), true);
+  await settle();
+  assert.deepEqual([h.view.last().room.prog, h.view.last().room.bizplan.open], ['subs', false]);
+  // 곁방을 열면 가려지고, 닫으면 있던 사업계획서 방으로 돌아온다
+  h.face.handle('room-go', 'bizplan');
+  await settle();
+  h.face.handle('foot', 'settings');
+  await settle();
+  assert.deepEqual([h.view.last().aside, h.view.last().room.prog], ['settings', 'bizplan']);
+  assert.ok(h.face.handle('escape'));
+  await settle();
+  s = h.view.last();
+  assert.deepEqual([s.aside, s.room.prog, s.room.bizplan.open, s.room.todo.open], [null, 'bizplan', true, false]);
+  assert.equal(h.face.handle('escape'), false, '다른 방처럼 Esc로 닫지 않는다(방 안의 동의 · 설정 칸은 방이 닫는다)');
+});
+
+test('사업계획서 (12-02): the room closes when the account changes or signs out, and another account never sees the first one’s plan', async t => {
+  const biz = bizFake();
+  const h = harness(t, { options: { solioBizplan: biz.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(20);
+  h.face.handle('room-go', 'bizplan');
+  await settle();
+  assert.equal(h.view.last().room.bizplan.open, true);
+  h.face.setState(signedIn(OTHER, 2));
+  await settle(20);
+  const s = h.view.last();
+  assert.ok(!s.room || s.room.bizplan === null || (s.room.bizplan.open === false && s.room.bizplan.account === OTHER), '앞 계정의 방은 닫히고 다음 계정의 방은 그 계정 것이다');
+  h.face.setState({ status: 'signed-out', generation: 3 });
+  await settle(20);
+  assert.equal(h.view.last().room?.bizplan ?? null, null, '로그아웃하면 방 장면이 없다');
+});
+
+test('한 번에 처리 (12-02): 사업계획서 lines from the one-click plan join the queue, 「사업계획서에서 보기」 opens the room on that line, and 「다음 일」 moves on', async t => {
+  const tasks = [todoPaused()];
+  const office = todoOffice(() => tasks);
+  const biz = bizFake();
+  const h = harness(t, { options: { office: office.api, solioBizplan: biz.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(20);
+  const todo = () => h.view.last().room?.todo;
+  assert.equal(todo().count, 3, '맡긴 일 하나에 사업계획서의 사람이 정할 곳 둘이 더해진다');
+  assert.equal(todo().card.key, 'task:q3:paused', '내 결정을 기다리는 맡긴 일이 먼저다');
+  assert.deepEqual(todo().card.next.map(n => [n.where, n.say]), [['사업계획서', '사업계획서의 「팀 구성」 항목이 빈약합니다.'], ['사업계획서', '사업계획서의 「성장 전략」 문장은 근거를 직접 확인해 주세요.']], '뒤 카드도 사업계획서 줄이다');
+  h.face.handle('todo-skip');
+  await settle();
+  let c = todo().card;
+  assert.deepEqual(pickOf(c, ['key', 'where', 'say']), { key: 'bizplan:r-qa1:i:팀 구성', where: '사업계획서', say: '사업계획서의 「팀 구성」 항목이 빈약합니다.' });
+  assert.deepEqual(c.acts.map(a => [a.id, a.label, a.primary]), [['open', '사업계획서에서 보기', true]]);
+  h.face.handle('todo-act', 'open');
+  await settle();
+  let s = h.view.last();
+  assert.deepEqual([s.room.prog, todo().open, todo().paused, todo().label, s.room.bizplan.open, s.room.bizplan.focus?.key, s.focus], ['bizplan', false, true, '다음 일', true, 'i:팀 구성', 'bizplan'], '방이 열리고 그 줄에 초점이 가며 머리 줄은 「다음 일」이다');
+  const seq1 = s.room.bizplan.focus.seq;
+  // 「다음 일」: 다녀온 일은 이번 차례의 끝으로 가고 다음 일이 선다. 방은 닫힌다
+  assert.equal(h.face.handle('todo-start'), true);
+  await settle();
+  s = h.view.last();
+  c = todo().card;
+  assert.deepEqual([s.room.prog, s.room.bizplan.open, todo().open, c.key], ['subs', false, true, 'bizplan:r-qa1:n4']);
+  h.face.handle('todo-act', 'open');
+  await settle();
+  s = h.view.last();
+  assert.equal(s.room.bizplan.focus.key, 'n4');
+  assert.ok(s.room.bizplan.focus.seq > seq1, '새 줄의 초점은 새 차례로 한 번만 따른다');
+  // 방에서 그 문장을 정해 판이 바뀌면(본체 알림) 다시 읽고, 그 일은 줄에서 빠져 끝낸 것으로 센다
+  const flash0 = todo().flash;
+  biz.set(bizSnap({ view: bizView({ choice: { kind: 'edit' } }) }));
+  biz.emit();
+  await settle(20);
+  assert.deepEqual([todo().count, todo().flash], [2, flash0 + 1], '정한 줄은 빠지고 구가 웃는다');
+  assert.equal(h.face.handle('bizplan-back'), true);
+  await settle();
+  assert.deepEqual([todo().open, todo().card.key, h.view.last().room.prog], [true, 'task:q3:paused', 'subs'], '돌아오면 남은 일부터 다시 선다');
+});
+
+test('한 번에 처리 (12-02): a plan board that cannot be read says so with the other rooms, a board on another app is no room at all, and 다시 불러오기 reads it again', async t => {
+  const biz = bizFake({ ok: false, code: 'STORAGE' });
+  const h = harness(t, { options: { solioBizplan: biz.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(20);
+  const todo = () => h.view.last().room?.todo;
+  assert.deepEqual(pickOf(todo().card, ['key', 'say']), { key: 'end:failed', say: '사업계획서 일을 불러오지 못했습니다.' });
+  const reads0 = biz.reads();
+  biz.set(bizSnap());
+  h.face.handle('todo-act', 'reload');
+  await settle(20);
+  assert.ok(biz.reads() > reads0);
+  assert.equal(todo().card.key, 'bizplan:r-qa1:i:팀 구성', '다시 읽으면 사업계획서 줄이 선다');
+  // 플랫폼 PC 앱이 아닌 판은 이 계정에 없는 방이다(못 읽음이 아니다)
+  const other = bizFake({ ok: false, code: 'LAUNCHER_ONLY' });
+  const g = harness(t, { options: { solioBizplan: other.api } });
+  await settle();
+  g.face.setState(signedIn());
+  await settle(20);
+  assert.deepEqual(pickOf(g.view.last().room.todo.card, ['key', 'clear']), { key: 'end', clear: true });
 });
 
 test('첫 화면 (12-02): a room opened from the card screen comes back to it, and coming back into Solio from another space opens the card again', async t => {

@@ -3,6 +3,8 @@
 // 설계: docs/디자인/솔리오_첫화면_20261201/README.md 「앱에 옮길 때」(유호님 12-01 「추천대로 가」), 카드 규칙은 docs/디자인/솔리오_한번에처리_20261124/README.md.
 // 들어오자마자 1순위 카드가 서고, 오른쪽(좁은 창은 아래)에 오늘 솔리오가 끝낸 일이 늦은 시각부터 선다. 「메일에 넣어 열기」로 견적 답장을 넘기고,
 // 「SOLIO ⌄」 펼침의 방 목록과 머리의 「일감 · 사무실」 젤리 홈으로 오가며, 다 끝내면 「오늘 손이 갈 일은 다 끝냈습니다.」까지 간다.
+// 끝에는 사업계획서 원클릭 판(tests/fixtures/solio-bizplan-result-v1.json, 본체를 가짜 서버로 돌려 만든 그래놀라 예시)을 얹어
+// 사람이 정할 곳이 카드에 서고, 「SOLIO ⌄」와 카드에서 원클릭 방이 열리며, 「‹ 솔리오」로 카드에 돌아오는지 본다(12-02 첫 화면 잇기).
 // 자료는 모두 지어낸 것이다(공개 저장소). 넘침 · 콘솔 오류 · 막힌 요청은 부르는 쪽의 capture와 끝 집계가 본다.
 module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wait, click, key, capture, check, calls, visits = null, health = null }) {
   const now = Date.now(), H = 3600e3, D = 864e5, iso = ms => new Date(now - ms).toISOString();
@@ -46,6 +48,9 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
       cardBox:box(card),doneBox:box(done),nameBox:box($('.here-name')),segBox:box(seg),
       focus:a&&card.contains(a)?a.textContent:a?.matches?.('[data-todo-go]')?'bar':a?.tagName||null,
       rooms:[...document.querySelectorAll('#portal-entry .room')].filter(vis).map(r=>r.dataset.room),feature:vis($('[data-off-feature]')),
+      biz:vis($('[data-room="solio-bizplan"]')),bizKind:$('[data-room="solio-bizplan"] .sbz-col')?.dataset.kind||'',bizHead:($('[data-room="solio-bizplan"] .sbz-h')?.textContent||''),
+      bizBack:vis($('[data-room="solio-bizplan"] .sbz-back')),bizOn:(()=>{const li=$('[data-room="solio-bizplan"] .sbz-human li.on'),sc=$('[data-room="solio-bizplan"] .sbz');if(!li||!sc)return null;const r=li.getBoundingClientRect(),c=sc.getBoundingClientRect();return {say:li.querySelector('.sbz-line')?.textContent||'',inView:r.top>=c.top-1&&r.bottom<=c.bottom+1};})(),
+      bizFade:(()=>{const r=$('[data-room="solio-bizplan"]');return r?getComputedStyle(r,'::before').opacity:'';})(),bizBox:box($('[data-room="solio-bizplan"]')),barBox:vis($('[data-todo-bar]'))?box($('[data-todo-bar]')):null,heading:document.querySelector('#portal-entry [data-orb-heading]').textContent,
       fanRooms:[...document.querySelectorAll('#portal-entry .fan-room')].map(b=>(b.getAttribute('aria-current')==='page'?'*':'')+b.querySelector('.fan-rn').textContent)};})()`);
   const sizeTo = async (W, Hh) => { w.win.setContentSize(W, Hh); for (let i = 0; i < 40 && (await w.js("innerWidth+'x'+innerHeight")) !== W + 'x' + Hh; i++) await wait(50); await wait(420); };
   const settle = async (ok, tries = 60, ms = 80) => { let s = await read(); for (let i = 0; i < tries && !ok(s); i++) { await wait(ms); s = await read(); } return s; };
@@ -108,10 +113,10 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     const want = ['*일감', '구독', '원클릭', ...(visits ? ['방문자 분석'] : []), ...(health ? ['계정 건강'] : []), '사업계획서'];
     check('first 6 the fan lists Solio’s rooms with 일감 marked, 사업계획서 included and no 사무실, and the lobby steps aside', s.fanRooms.join('|') === want.join('|') && s.lobby === '' && !s.card, s);
     await capture(w, 'first-fan-1440');
-    // 사업계획서: 사무실 기획부의 작업 화면이 열리고 젤리 홈이 「사무실」이다
+    // 사업계획서: 모든 회원의 원클릭 방이 열린다(12-02). 사무실 계정이어도 기획부 작업 화면이 아니고, 젤리 홈은 「일감」 그대로다
     await w.js("[...document.querySelectorAll('#portal-entry .fan-room')].find(b=>b.textContent.startsWith('사업계획서'))?.click();true");
-    s = await settle(x => x.rooms.includes('solio-office') && x.feature);
-    check('first 7 사업계획서 opens the 기획부 plan screen in the office room', s.rooms.includes('solio-office') && s.feature && s.seg?.join('|') === '일감|*사무실' && s.lobby === '', s);
+    s = await settle(x => x.biz && x.bizKind === 'empty');
+    check('first 7 사업계획서 opens the one-click plan room, not the office plan screen', s.biz && s.bizKind === 'empty' && s.rooms.join('|') === 'solio-bizplan' && !s.feature && !s.card && s.seg?.join('|') === '*일감|사무실' && s.lobby === '' && s.heading === '사업계획서' && s.bizBack, s);
     await capture(w, 'first-bizplan-1440');
     // 8. 젤리 홈: 일감 → 카드, 사무실 → 지금 사무실 방 그대로
     await w.js("document.querySelector('#portal-entry [data-orb-seg] [data-orb-arg=\"work\"]').click();true");
@@ -138,6 +143,69 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     await capture(w, 'first-clear-390');
     await sizeTo(1440, 900);
     check('first 11 Esc does not fold the first screen', await (async () => { await key(w, 'Escape'); const x = await read(); return x.card && x.lobby === 'todo'; })());
+
+    // 12. 사업계획서 원클릭 판이 오면 사람이 정할 곳이 카드에 선다(a)
+    const plan = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'tests', 'fixtures', 'solio-bizplan-result-v1.json'), 'utf8'));
+    plan.view.read.at = now - 40 * 60e3;
+    await w.js(`window.__orbFixture.setBizplan(${JSON.stringify(plan)})`);
+    s = await settle(x => x.card && x.where === '사업계획서', 80, 100);
+    check('bizplan 12 the plan lines stand as cards with 사업계획서에서 보기 as the one filled button', s.card && s.where === '사업계획서' && s.say === '사업계획서의 「성장 전략」 항목이 빈약합니다.' && s.acts.join('|') === '*사업계획서에서 보기' && s.left === '남은 일 2개' && s.backs === 2 && s.lobby === 'todo', s);
+    await capture(w, 'bizplan-card-1440');
+    await sizeTo(390, 844);
+    s = await read();
+    check('bizplan 12b at 390 the plan card stands under the SOLIO name', s.card && s.where === '사업계획서' && s.cardBox && s.nameBox && s.cardBox.t >= s.nameBox.b && (await deckClear()), s);
+    await capture(w, 'bizplan-card-390');
+    await sizeTo(1440, 900);
+
+    // 13. 「SOLIO ⌄」의 사업계획서: 결과 한 장이 서고, 펼침에서 지금 방으로 표시된다(b)
+    await click(w, q('.here-name'));
+    await settle(x => x.fanRooms.length > 0);
+    await wait(500);
+    await w.js("[...document.querySelectorAll('#portal-entry .fan-room')].find(b=>b.textContent.startsWith('사업계획서'))?.click();true");
+    s = await settle(x => x.biz && x.bizKind === 'result');
+    check('bizplan 13 the fan opens the result sheet with ‹ 솔리오, the room fills below the header and nothing else stands', s.biz && s.bizKind === 'result' && s.bizBack && s.bizFade === '0' && s.rooms.join('|') === 'solio-bizplan' && !s.card && s.lobby === '' && s.heading === '사업계획서'
+      && s.bizBox && s.nameBox && s.bizBox.t >= s.nameBox.b && s.bizBox.b === 900 && s.bizBox.l === 0 && s.bizBox.r === 1440 && s.bar && s.go === '다음 일' && s.barBox && s.barBox.b <= s.bizBox.t, s);
+    await capture(w, 'bizplan-from-fan-1440');
+    await click(w, q('.here-name'));
+    const fanNow = (await settle(x => x.fanRooms.length > 0)).fanRooms;
+    await click(w, q('.here-name'));
+    await wait(500);
+    check('bizplan 13b the fan marks 사업계획서 as here', fanNow.includes('*사업계획서') && fanNow.filter(r => r.startsWith('*')).length === 1, { fanNow });
+    await sizeTo(390, 844);
+    s = await read();
+    check('bizplan 13c at 390 the room sits between the header and the 다음 일 bar, so no line runs under the button', s.biz && s.bizBox && s.nameBox && s.bizBox.t >= s.nameBox.b && s.barBox && s.barBox.b <= 844 && s.bizBox.b <= s.barBox.t, s);
+    await capture(w, 'bizplan-from-fan-390');
+    await sizeTo(1440, 900);
+
+    // 14. 「‹ 솔리오」: 카드 더미로 돌아오고 방은 닫힌다. 초점은 카드 문장이다
+    await click(w, q('[data-room="solio-bizplan"] .sbz-back'));
+    s = await settle(x => x.card && !x.biz);
+    check('bizplan 14 ‹ 솔리오 comes back to the card stack with the focus on the card sentence', s.card && !s.biz && s.lobby === 'todo' && s.where === '사업계획서' && s.heading === '솔리오' && (await w.js("document.activeElement===document.querySelector('#portal-entry [data-todo-head]')")), s);
+
+    // 15. 카드의 「사업계획서에서 보기」: 방이 열리고 그 줄이 「직접 정할 것」 목록에서 밝혀져 보인다(c)
+    await click(w, q('.todo-main'));
+    s = await settle(x => x.biz && x.bizOn && x.bizOn.inView, 80, 100);
+    check('bizplan 15 사업계획서에서 보기 opens the room on that line, lit and in view, with 다음 일 in the header', s.biz && s.bizKind === 'result' && s.bizOn?.say === '사업계획서의 「성장 전략」 항목이 빈약합니다.' && s.bizOn.inView && s.bar && s.go === '다음 일' && s.bizFade === '1', s);
+    await capture(w, 'bizplan-from-card-1440');
+    await sizeTo(390, 844);
+    s = await settle(x => x.biz && x.bizOn);
+    // 창을 줄이면 그 줄이 방 아래로 밀린다. 사람이 내리듯 그 줄이 보이게 내린 뒤 찍는다
+    await w.js("(()=>{const li=document.querySelector('#portal-entry .room-bizplan .sbz-human li.on'),sc=document.querySelector('#portal-entry .room-bizplan .sbz');if(li&&sc){const t=li.getBoundingClientRect().top-sc.getBoundingClientRect().top;sc.scrollTop+=t-Math.round(sc.clientHeight/3);}return true;})()");
+    s = await read();
+    check('bizplan 15b at 390 the lit line fits in the room', s.biz && s.bizOn?.inView, s);
+    await capture(w, 'bizplan-from-card-390');
+    await sizeTo(1440, 900);
+
+    // 16. 「‹ 솔리오」로 돌아오면 다녀온 일은 줄 끝으로 가고 다음 일이 선다(d)
+    await click(w, q('[data-room="solio-bizplan"] .sbz-back'));
+    s = await settle(x => x.card && !x.biz);
+    check('bizplan 16 back from the line, the next plan line stands and the visited one goes to the end of this round', s.card && !s.biz && s.lobby === 'todo' && s.say === '사업계획서의 「팀 구성」 항목이 빈약합니다.' && s.left === '남은 일 2개', s);
+    await capture(w, 'bizplan-back-1440');
+    await sizeTo(390, 844);
+    await capture(w, 'bizplan-back-390');
+    await sizeTo(1440, 900);
+    const c16 = await calls(w);
+    check('bizplan 17 opening and leaving the room never acted on the plan', !c16.some(c => c.startsWith('bizplan-act:') || c === 'bizplan-drop') && c16.filter(c => c === 'bizplan-snapshot').length >= 3, { n: c16.filter(c => c.startsWith('bizplan')).length });
   } finally {
     w.win.destroy();
   }

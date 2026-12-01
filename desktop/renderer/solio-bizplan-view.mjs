@@ -143,11 +143,13 @@ export function renderSolioBizplan(doc, sc, { onBack = null } = {}) {
 
 export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.solioBizplan || null, onBack = null, doc = globalThis.document } = {}) {
   host.classList.add('sbz');
-  let risen = new Set(), dragDepth = 0, lastKind = '', lastLayer = '';
+  let risen = new Set(), dragDepth = 0, lastKind = '', lastLayer = '', lastLine = null;
   const room = createSolioBizplanRoom({ api, changed: () => paint() });
   function paint() {
     const sc = room.scene();
     const keep = host.querySelector('.sbz-col')?.scrollTop;
+    // 다시 그려도 초점은 같은 자리(누른 단추, 맨 위 문장)에 둔다. 판이 늦게 와 다시 그릴 때 초점이 body로 빠지지 않게 한다
+    const a = doc.activeElement, was = a && a !== host && host.contains(a) ? (a.classList?.contains('sbz-h') ? { head: true } : { act: a.dataset?.act || null, arg: a.dataset?.arg ?? null }) : null;
     host.replaceChildren(...renderSolioBizplan(doc, sc, { onBack }));
     host.dataset.busy = sc.acting ? 'true' : 'false';
     // 결과는 한 번 올라온다(12초 무대 대신). 움직임을 줄인 설정이면 그대로 둔다
@@ -156,7 +158,18 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
     const layer = sc.consent ? 'consent' : sc.settings ? 'settings' : '';
     if (layer && layer !== lastLayer) host.querySelector('[data-first]')?.focus?.();
     else if (sc.kind !== lastKind && lastKind) host.querySelector('.sbz-h')?.focus?.({ preventScroll: true });
+    else if (was) {
+      const same = was.act ? [...host.querySelectorAll('[data-act]')].find(b => b.dataset.act === was.act && (b.dataset.arg ?? null) === was.arg) : null;
+      (same || host.querySelector('.sbz-h'))?.focus?.({ preventScroll: true });
+    }
     if (keep && sc.kind === lastKind) { const c = host.querySelector('.sbz-col'); if (c) c.scrollTop = keep; }
+    // 첫 화면 카드에서 온 줄(focus)은 그 줄이 처음 그려질 때 한 번 방 안에서 보이는 자리로 내린다. 방 밖(앱 화면)은 움직이지 않는다
+    const line = room.ui.focus, on = line ? host.querySelector('.sbz-human li.on') : null;
+    if (line !== lastLine && on) {
+      lastLine = line;
+      const top = on.getBoundingClientRect().top - host.getBoundingClientRect().top;
+      if (top < 0 || top > host.clientHeight * 0.66) host.scrollTop = Math.max(0, host.scrollTop + top - Math.round(host.clientHeight / 3));
+    } else if (!line) lastLine = null;
     lastKind = sc.kind; lastLayer = layer;
   }
   const onClick = e => {
@@ -169,7 +182,8 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
   const onKey = e => {
     if (e.key !== 'Escape') return;
     const sc = room.scene();
-    if (sc.settings) void room.act('settings-close'); else if (sc.consent) void room.act('cancel');
+    // 닫은 Esc는 여기서 끝낸다. 바깥 화면(솔리오 얼굴)이 같은 Esc로 다른 것을 닫지 않게 한다
+    if (sc.settings) { e.preventDefault(); void room.act('settings-close'); } else if (sc.consent) { e.preventDefault(); void room.act('cancel'); }
   };
   const isFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
   const onDragEnter = e => { if (!isFiles(e)) return; e.preventDefault(); dragDepth++; host.classList.add('dragging'); };
@@ -183,7 +197,7 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
     room,
     open() { room.open(); paint(); },
     close() { room.close(); },
-    focus(key) { room.focus(key); },
+    focus(key) { lastLine = null; room.focus(key); },
     dispose() { room.close(); host.removeEventListener('click', onClick); host.removeEventListener('keydown', onKey); host.removeEventListener('dragenter', onDragEnter); host.removeEventListener('dragover', onDragOver); host.removeEventListener('dragleave', onDragLeave); host.removeEventListener('drop', onDrop); host.replaceChildren(); host.classList.remove('sbz'); },
   };
 }

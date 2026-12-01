@@ -10,6 +10,9 @@ let auth={configured:true,status:'restoring',signedIn:false,sessionGeneration:0,
 let env={platform:'win32',arch:'x64',version:'0.4.95',mode:'development',publicAppsAvailable:[],qaGuestEntry:false};
 let assignmentHold=null,assignmentRelease=null;
 let assignment={status:'resolved',destinations:[],unavailable:[]},inviteMode='received',subs=null,subsFail=0,checkResult=null,tray=[],visits=null,health=null,backup=null,backupOneClick=null;
+// 솔리오 「사업계획서 원클릭」 판(main.cjs synk:solio-bizplan-*). 정하지 않으면 아직 심사한 적 없는 빈 판이다. 바꾸면 본체처럼 바뀜을 알린다
+let bizplan=null;const bizplanListeners=new Set();
+const bizplanEmpty=()=>({ok:true,consent:null,free:{limit:3,used:0,left:3},ready:true,freeError:null,maxChars:50000,busy:null,pending:null,notice:null,saved:null,view:null});
 // 「이 PC에 맞춘 것」 판(main.cjs synk:pc-profile*). 정하지 않으면 두 드라이브 노트북 견본이다(값은 꾸민 것)
 const pcSample=()=>{const G=1024**3,t=new Date(Date.now()-60e3).toISOString();return {ok:true,available:true,reading:false,changed:[],profile:{readAt:t,slowAt:t,cpu:{cores:16},mem:{totalGb:31.7,freeGb:12.3},gpu:{adapters:1,memMb:8192},drives:{shown:[{letter:'C',size:953*G,free:118*G},{letter:'D',size:1907*G,free:299*G}],hidden:[{letter:'G',why:'virtual'}],unread:0,removable:0,network:0},power:{laptop:true,battery:true},net:{kind:'wifi',metered:false},os:{build:26100,version:'Windows 11 24H2',arm:false},screen:{width:2560,height:1600,scale:150,narrow:false},tools:{claude:{installed:true,signedIn:true},codex:{installed:true,signedIn:true},gemini:{installed:false,signedIn:false},vscode:true,cursor:false,node:true,python:true,git:true,wsl:false},failed:[]}};};
 const pcBlank=()=>({ok:true,available:true,reading:false,changed:[],profile:null});
@@ -241,6 +244,13 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     openWindow:async()=>{calls.push('backup-window');return {ok:true};},
     onChanged:fn=>{backupChanged.add(fn);return ()=>backupChanged.delete(fn);},
   }),
+  // 사업계획서 원클릭(main.cjs solioBizplanCall)도 로그인한 회원에게만 답한다. 단추는 부른 것만 적고 판은 그대로 둔다(파일 고르기 · 심사는 없다)
+  solioBizplan:Object.freeze({
+    snapshot:async()=>{calls.push('bizplan-snapshot');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};return bizplan?JSON.parse(JSON.stringify(bizplan)):bizplanEmpty();},
+    act:async action=>{calls.push('bizplan-act:'+action);return {ok:true};},
+    dropFiles:async()=>{calls.push('bizplan-drop');return {ok:false,code:'PLAN_FORMAT'};},
+    onChanged:fn=>{bizplanListeners.add(fn);return ()=>bizplanListeners.delete(fn);},
+  }),
   // 「내 PC 진단」 판(main.cjs synk:pc-profile*). 본체처럼 로그인한 회원에게만 재고, 로그인하지 않았으면 재지 않고 지금 값만 준다(PC 0.5.11). 정한 값이 없으면 손님에게는 아직 재지 않은 PC다. 본 것으로 알리면 바뀜을 지운다
   pcProfile:Object.freeze({
     snapshot:async()=>{calls.push('pc-snapshot');return pcSnap||(auth.signedIn===true?pcSample():pcBlank());},
@@ -384,7 +394,9 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
 contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   configure:value=>{
     if(value?.holdSubscriptionRead) heldSubscriptionRead=new Promise(resolve=>{releaseSubscriptionRead=resolve;});
-    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.office!==undefined)office=value.office;if(value?.tokens)tokens=value.tokens;configured();},
+    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.tokens)tokens=value.tokens;configured();},
+  // 사업계획서 판을 바꾸고 본체처럼 바뀜을 알린다
+  setBizplan:value=>{bizplan=value||null;setTimeout(()=>{for(const fn of bizplanListeners){try{fn({type:'changed'});}catch{}}},0);},
   // 사무실의 판을 바꾸고 본체처럼 바뀜을 알린다. office()는 지금 판(짧은 꼴)이다
   setOffice:value=>{office=value||null;officeEmit();},
   failOffice:code=>{officeFail=code||null;},
