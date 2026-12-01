@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "옷 사기 전엔, 셀카로 먼저 입어 보세요.",
+ "dur": 2.035,
+ "words": [
+  {
+   "text": "옷",
+   "start": 0.02,
+   "end": 0.084
+  },
+  {
+   "text": "사기",
+   "start": 0.131,
+   "end": 0.29
+  },
+  {
+   "text": "전엔,",
+   "start": 0.337,
+   "end": 0.591
+  },
+  {
+   "text": "셀카로",
+   "start": 0.765,
+   "end": 1.114
+  },
+  {
+   "text": "먼저",
+   "start": 1.162,
+   "end": 1.352
+  },
+  {
+   "text": "입어",
+   "start": 1.399,
+   "end": 1.526
+  },
+  {
+   "text": "보세요.",
+   "start": 1.574,
+   "end": 2.035
+  }
+ ],
+ "source": {
+  "key": "214bc0e708168bcb2abbfb25d914151f",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1201,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 149
+ }
+}

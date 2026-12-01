@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "사진을 올리고, 이 한 줄만 보냈어요.",
+ "dur": 2.245,
+ "words": [
+  {
+   "text": "사진을",
+   "start": 0.02,
+   "end": 0.362
+  },
+  {
+   "text": "올리고,",
+   "start": 0.422,
+   "end": 0.643
+  },
+  {
+   "text": "이",
+   "start": 1.145,
+   "end": 1.165
+  },
+  {
+   "text": "한",
+   "start": 1.246,
+   "end": 1.326
+  },
+  {
+   "text": "줄만",
+   "start": 1.386,
+   "end": 1.587
+  },
+  {
+   "text": "보냈어요.",
+   "start": 1.648,
+   "end": 2.245
+  }
+ ],
+ "source": {
+  "key": "e22b48df6c8221dcfb0ecc7d7d0a242c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1201,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 167
+ }
+}

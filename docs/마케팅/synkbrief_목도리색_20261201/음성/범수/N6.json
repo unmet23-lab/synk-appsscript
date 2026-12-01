@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "네이비는 무겁고, 저라면 버건디. 여러분은요?",
+ "dur": 2.999,
+ "words": [
+  {
+   "text": "네이비는",
+   "start": 0.01,
+   "end": 0.453
+  },
+  {
+   "text": "무겁고,",
+   "start": 0.514,
+   "end": 0.836
+  },
+  {
+   "text": "저라면",
+   "start": 1.138,
+   "end": 1.5
+  },
+  {
+   "text": "버건디.",
+   "start": 1.561,
+   "end": 1.923
+  },
+  {
+   "text": "여러분은요?",
+   "start": 2.326,
+   "end": 2.999
+  }
+ ],
+ "source": {
+  "key": "4d4263264a199088e1aabb37b998e626",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1201,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 153
+ }
+}

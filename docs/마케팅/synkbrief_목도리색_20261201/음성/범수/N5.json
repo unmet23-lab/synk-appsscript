@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "무난할 줄 알았던 베이지는, 코트 색에 묻혀 버렸고요.",
+ "dur": 2.646,
+ "words": [
+  {
+   "text": "무난할",
+   "start": 0.02,
+   "end": 0.292
+  },
+  {
+   "text": "줄",
+   "start": 0.331,
+   "end": 0.435
+  },
+  {
+   "text": "알았던",
+   "start": 0.474,
+   "end": 0.746
+  },
+  {
+   "text": "베이지는,",
+   "start": 0.785,
+   "end": 1.213
+  },
+  {
+   "text": "코트",
+   "start": 1.55,
+   "end": 1.719
+  },
+  {
+   "text": "색에",
+   "start": 1.758,
+   "end": 1.913
+  },
+  {
+   "text": "묻혀",
+   "start": 1.965,
+   "end": 2.134
+  },
+  {
+   "text": "버렸고요.",
+   "start": 2.173,
+   "end": 2.646
+  }
+ ],
+ "source": {
+  "key": "fe271c17797c4a66f27c28f19a3c65a1",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1201,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 155
+ }
+}

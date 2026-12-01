@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1201,
+  "lufs": -17
+ },
+ "made": "2026-11-30T23:41:15.777Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "목도리 색 고민될 땐, 셀카 한 장이면 돼요.",
+   "dur": 2.415,
+   "syllablesPerSec": 6.63,
+   "src": "N1.wav",
+   "key": "50b42fb2ec5bc11fd300870f6f488ebb",
+   "words": 8
+  },
+  {
+   "id": "N2",
+   "text": "사진을 올리고, 이 한 줄만 보냈어요.",
+   "dur": 2.245,
+   "syllablesPerSec": 6.24,
+   "src": "N2.wav",
+   "key": "e22b48df6c8221dcfb0ecc7d7d0a242c",
+   "words": 6
+  },
+  {
+   "id": "N3",
+   "text": "얼굴은 그대로, 목도리 색만 바꿔서 나란히.",
+   "dur": 2.91,
+   "syllablesPerSec": 5.84,
+   "src": "N3.wav",
+   "key": "818392d7765d1ccbdc5af4be5bd76ee3",
+   "words": 6
+  },
+  {
+   "id": "N4",
+   "text": "삼십 초쯤 만에 세 색이 왔는데, 눈 밑 점까지 그대로예요.",
+   "dur": 3.216,
+   "syllablesPerSec": 6.84,
+   "src": "N4.wav",
+   "key": "b4f809cf9a57adfda6f09ffe6954724d",
+   "words": 10
+  },
+  {
+   "id": "N5",
+   "text": "무난할 줄 알았던 베이지는, 코트 색에 묻혀 버렸고요.",
+   "dur": 2.646,
+   "syllablesPerSec": 7.94,
+   "src": "N5.wav",
+   "key": "fe271c17797c4a66f27c28f19a3c65a1",
+   "words": 8
+  },
+  {
+   "id": "N6",
+   "text": "네이비는 무겁고, 저라면 버건디. 여러분은요?",
+   "dur": 2.999,
+   "syllablesPerSec": 6,
+   "src": "N6.wav",
+   "key": "4d4263264a199088e1aabb37b998e626",
+   "words": 5
+  },
+  {
+   "id": "N7",
+   "text": "옷 사기 전엔, 셀카로 먼저 입어 보세요.",
+   "dur": 2.035,
+   "syllablesPerSec": 7.37,
+   "src": "N7.wav",
+   "key": "214bc0e708168bcb2abbfb25d914151f",
+   "words": 7
+  },
+  {
+   "id": "N8",
+   "text": "색만 바꿔 쓰는 한 줄, 영상 아래 설명에 남겨 뒀어요.",
+   "dur": 3.133,
+   "syllablesPerSec": 6.38,
+   "src": "N8.wav",
+   "key": "ab34cf13b4a09315ef726d846c540c14",
+   "words": 10
+  }
+ ]
+}

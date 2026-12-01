@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "삼십 초쯤 만에 세 색이 왔는데, 눈 밑 점까지 그대로예요.",
+ "dur": 3.216,
+ "words": [
+  {
+   "text": "삼십",
+   "start": 0.02,
+   "end": 0.301
+  },
+  {
+   "text": "초쯤",
+   "start": 0.346,
+   "end": 0.553
+  },
+  {
+   "text": "만에",
+   "start": 0.598,
+   "end": 0.761
+  },
+  {
+   "text": "세",
+   "start": 0.835,
+   "end": 0.909
+  },
+  {
+   "text": "색이",
+   "start": 0.953,
+   "end": 1.116
+  },
+  {
+   "text": "왔는데,",
+   "start": 1.161,
+   "end": 1.472
+  },
+  {
+   "text": "눈",
+   "start": 1.872,
+   "end": 1.976
+  },
+  {
+   "text": "밑",
+   "start": 2.02,
+   "end": 2.094
+  },
+  {
+   "text": "점까지",
+   "start": 2.139,
+   "end": 2.509
+  },
+  {
+   "text": "그대로예요.",
+   "start": 2.553,
+   "end": 3.216
+  }
+ ],
+ "source": {
+  "key": "b4f809cf9a57adfda6f09ffe6954724d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1201,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 139
+ }
+}

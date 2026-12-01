@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a22ea9-f297-72b3-9fb7-2246605258a2"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll use the imagegen skill to create the selfie with natural skin texture, visible facial marks, and the scarf below her chin.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":121419,"cached_input_tokens":108160,"cache_write_input_tokens":0,"output_tokens":789,"reasoning_output_tokens":119}}
