@@ -32,7 +32,7 @@ const 루트 = process.env.CLAUDE_PROJECT_DIR || path.resolve(__dirname, '..');
 const 정본 = path.join(루트, 'docs', '_ops', '결정.md');
 
 /** 최근성 표시 기준. 구속일은 예전 소비자를 위한 호환 이름이며 재검토 대기기간이 아니다. */
-const 관찰일 = 14;
+const 관찰일 = 7;
 const 구속일 = 관찰일;
 const 정책 = Object.freeze({
   기준: '2026-09-09', 관찰일, 재검토대기일: 0,

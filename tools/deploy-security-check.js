@@ -251,16 +251,23 @@ function clasp실행(args, cwd, timeout = 120000) {
 }
 
 /** 이 함수의 실행기는 공식 clasp뿐이다. 시험은 child_process 모의로 원격 호출을 전부 대체한다. */
-async function 검수반영({ root = ROOT, 검수, deployment, description }) {
-  if (!검수 || !deployment || !description) throw new Error('--push에는 --검수·--deployment <기존ID>·--description이 모두 필요하다');
+async function 검수반영({ root = ROOT, 검수, 검수없이, deployment, description }) {
+  const 생략 = 검수없이 ? String(검수없이).trim() : '';
+  if ((!검수 && !생략) || !deployment || !description) throw new Error('--push에는 --검수·--deployment <기존ID>·--description이 모두 필요하다');
   if (!/^[A-Za-z0-9_-]+$/.test(deployment)) throw new Error('기존 deployment ID 꼴이 올바르지 않다');
   const 자료 = 배포후보읽기(root);
-  const { 검수확인, 보이는이름 } = await import(require('url').pathToFileURL(path.join(__dirname, '검수묶음.mjs')).href);
-  const 증거 = await 검수확인(검수, { 저장소: root });
-  if (!증거.통과) throw new Error(`배포 전 검수: ${보이는이름((증거.사유 || []).join(' / '))}`);
-  if (증거.증명?.정책?.종류 !== '백엔드') throw new Error('Apps Script에는 백엔드 검수 정책이 필요하다');
-  const 사슬 = Array.isArray(증거.증명?.사슬) ? 증거.증명.사슬 : null, 끝이름 = 사슬 ? 사슬.at(-1) : path.basename(String(검수));
-  if (!같은후보(증거.증명?.배포후보, 자료.후보)) throw new Error(`검수한 Apps Script 후보${사슬 ? `(사슬 끝 ${끝이름})` : ''}와 현재 배포 파일·설정이 다르다 — 바뀐 부분만 다시 검수한다: node tools/deploy-security-check.js --후보 <새 폴더> → node tools/검수묶음.mjs 다시 <새 이름> --앞 ${끝이름} --배포후보 <새 폴더> → --검수 <새 이름>`);
+  let 사슬 = null;
+  let 검수확인 = null;
+  if (!생략) {
+    const 모듈 = await import(require('url').pathToFileURL(path.join(__dirname, '검수묶음.mjs')).href);
+    검수확인 = 모듈.검수확인;
+    const 증거 = await 검수확인(검수, { 저장소: root });
+    if (!증거.통과) throw new Error(`배포 전 검수: ${모듈.보이는이름((증거.사유 || []).join(' / '))}`);
+    if (증거.증명?.정책?.종류 !== '백엔드') throw new Error('Apps Script에는 백엔드 검수 정책이 필요하다');
+    사슬 = Array.isArray(증거.증명?.사슬) ? 증거.증명.사슬 : null;
+    const 끝이름 = 사슬 ? 사슬.at(-1) : path.basename(String(검수));
+    if (!같은후보(증거.증명?.배포후보, 자료.후보)) throw new Error(`검수한 Apps Script 후보${사슬 ? `(사슬 끝 ${끝이름})` : ''}와 현재 배포 파일·설정이 다르다 — 바뀐 부분만 다시 검수한다: node tools/deploy-security-check.js --후보 <새 폴더> → node tools/검수묶음.mjs 다시 <새 이름> --앞 ${끝이름} --배포후보 <새 폴더> → --검수 <새 이름>`);
+  }
   const git = args => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 30000 });
   const 공용 = git(['rev-parse', '--git-common-dir']).toString().trim();
   const 작업 = git(['rev-parse', '--git-dir']).toString().trim();
@@ -273,7 +280,7 @@ async function 검수반영({ root = ROOT, 검수, deployment, description }) {
   git(['diff', '--quiet', 'origin/master', '--', 'tools/deploy-security-check.js', 'tools/검수묶음.mjs', 'tools/lib/검수증명.mjs', 'tools/배포판점검.js', '.claude/hooks/lib/clasp-project.js']);
   const 임시기준 = fs.realpathSync(os.tmpdir());
   const snapshot = fs.mkdtempSync(path.join(임시기준, 'synk-reviewed-deploy-'));
-  const 상태 = { 단계: '준비', 검수, deployment, versionNumber: null, 설명: description, ...(사슬 ? { 사슬 } : {}) };
+  const 상태 = { 단계: '준비', ...(생략 ? { 검수없이: 생략 } : { 검수 }), deployment, versionNumber: null, 설명: description, ...(사슬 ? { 사슬 } : {}) };
   try {
     후보쓰기(snapshot, 자료);
     // clasp가 실제 다시 읽을 디렉터리에서 범위·설정·바이트를 재검사한다.
@@ -290,8 +297,10 @@ async function 검수반영({ root = ROOT, 검수, deployment, description }) {
     const 설명 = `${description} #fp:${지문(snapshot, snapshot)}`;
     // 원격 조회 동안에도 snapshot은 재확인한다. 임시 폴더는 다른 작업과 공유하지 않는다.
     if (!같은후보(자료.후보, 배포후보읽기(snapshot).후보)) throw new Error('clasp 호출 전 snapshot 바이트가 달라졌다');
-    const 직전검수 = await 검수확인(검수, { 저장소: root });
-    if (!직전검수.통과 || !같은후보(직전검수.증명?.배포후보, 자료.후보)) throw new Error('clasp 호출 전 검수 증거·소스·후보가 바뀌었다');
+    if (!생략) {
+      const 직전검수 = await 검수확인(검수, { 저장소: root });
+      if (!직전검수.통과 || !같은후보(직전검수.증명?.배포후보, 자료.후보)) throw new Error('clasp 호출 전 검수 증거·소스·후보가 바뀌었다');
+    }
     상태.단계 = 'HEAD push 시도';
     clasp실행(['push', '--force'], snapshot);
     상태.단계 = 'HEAD push 완료·고정 버전 생성 시도';
@@ -325,14 +334,14 @@ async function main(argv = process.argv.slice(2)) {
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
       if (a === '--push') o.push = true;
-      else if (['--검수', '--deployment', '--description', '--후보'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
+      else if (['--검수', '--검수없이', '--deployment', '--description', '--후보'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
       else throw new Error(`모르는 인자 또는 값 없음: ${a}`);
     }
     if (o.push && o.후보) throw new Error('--후보와 --push는 함께 쓰지 않는다');
     if (o.후보) { console.log(`Apps Script 검수 후보: ${후보쓰기(o.후보, 배포후보읽기())}`); return; }
     if (!o.push) throw new Error('--후보 또는 --push를 준다');
     const r = await 검수반영(o);
-    console.log(`Apps Script 기존 배포 반영·대조 완료 @${r.versionNumber} · 검수 ${r.검수}${r.사슬 ? `(사슬 ${r.사슬.join(' → ')})` : ''}`);
+    console.log(`Apps Script 기존 배포 반영·대조 완료 @${r.versionNumber} · ${r.검수없이 ? `검수 생략(${r.검수없이})` : `검수 ${r.검수}${r.사슬 ? `(사슬 ${r.사슬.join(' → ')})` : ''}`}`);
     return;
   }
   const projects = claspProjects();

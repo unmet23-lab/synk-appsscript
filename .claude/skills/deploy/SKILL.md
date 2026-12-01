@@ -24,11 +24,8 @@ description: SYNK Apps Script를 고친 작업의 마감으로 검증·커밋·p
 2. **배포 대상 검증**
    - 버전 대상 파일에 `[vNEXT]`가 있으면 검사보다 먼저 `node tools/bump-version.js --desc "한 줄 요약" --종류 <수리|보강|신설>`로 채번한다. 채번이 `Code.js`를 고치므로 아래 검사는 그 뒤에 돌아야 마지막 고침 뒤의 검사가 된다.
    - 루트 Apps Script `.js`에 `node --check`를 실행하고 `appsscript.json`을 JSON으로 파싱한다.
-   - `node tools/test-ci.js`와 `node tools/deploy-security-check.js`를 실행한다. 전체 저장소의 기존 실패와 이번 변경 때문에 생긴 실패를 나눠 보고, 이번 변경의 관련 실패나 P0·P1은 해결 전 배포하지 않는다.
-   - `node tools/보안검토과녁.js`로 미커밋과 미배포 범위를 확인한다. 데이터·인증·익명 웹앱·소급 불가 변경은 현재 사용 가능한 공식/네이티브 검토 통로로 판단 검토까지 한다. 실행하지 못한 검토를 통과로 쓰지 않는다.
-   - 필요한 검토는 현재 공식 앱·CLI에서 한다. 역할은 `docs/AI_운영원칙.md`를 따르고 기존 `검수묶음`에 원문·완독 범위·입력 해시를 남긴다.
-   - **최종 배포 후보를 먼저 고정한다(2026-10-23):** `node tools/deploy-security-check.js --후보 .tmp/<이름>-후보`로 실제 clasp 파일과 두 설정 파일의 후보를 만든다. 미검수 상태에서도 이 준비는 가능하다. `node tools/검수묶음.mjs 준비 <이름> --종류 백엔드 --작성자 <Claude|GPT> --바탕 <커밋> --배포후보 .tmp/<이름>-후보`로 최종 diff와 후보를 함께 검수한다. 같은 이름의 기존 후보 폴더를 덮어쓰지 않는다.
-   - **배포 전 검수:** Claude 작성은 GPT 하나(GPT가 한도·로그인으로 막히거나 도구가 주간 몫 문턱으로 계정을 고르지 못하면 카본 → Fable 순서로 대신한다), GPT 작성은 GPT·Claude 검수를 받는다([운영 원칙 「검수 판정표」](../../../docs/AI_운영원칙.md#review-rules)). 한도·로그인 대체는 막힘 증거(실패 원문이나 도구가 남긴 주간 몫 문턱 기록)가 남은 것만 인정하며, 단순 실패나 응답 누락은 통과가 아니다. 재현되는 P0·P1을 고쳐 후보가 바뀌면 묶음을 통째로 다시 만들지 않는다 — 새 후보(`--후보 .tmp/<이름>-후보2`)를 고정하고 `node tools/검수묶음.mjs 다시 <새 이름> --앞 <이름> --배포후보 .tmp/<이름>-후보2`로 바뀐 diff와 그 지적만 같은 검수자에게 다시 받는다(P0·P1이 없는 회차에서 멈추고, P2·P3는 막지 않는다). 최종 `node tools/검수묶음.mjs 확인 <마지막 이름>`이 통과해야 반영하고 4단계 `--검수`에도 그 이름을 준다 — 사슬(처음 검수 → 다시 검수 …)의 끝 후보가 지금 배포 파일과 같아야 한다. 소규모·내부 화면의 후검수 예외는 명시 정책·사유·대상을 갖춘 증거에만 적용하며, Apps Script 백엔드에 그 화면 예외를 가져오지 않는다. 예외도 후보 내용 일치 검사를 생략하지 않는다.
+   - `node tools/test-ci.js`와 `node tools/deploy-security-check.js`를 실행한다. 전체 저장소의 기존 실패와 이번 변경 때문에 생긴 실패를 나눠 보고, 이번 변경의 관련 실패나 비밀값 노출은 해결 전 배포하지 않는다.
+   - **검수 정지 기간(2026-12-01 ~ 손님·매출 생기기 전):** 별도 AI 검수 묶음(`검수묶음.mjs`)과 보안 검토를 돌리지 않고, 위 시험과 `deploy-security-check.js` 기본 검사를 통과하면 바로 4단계 `--검수없이` 경로로 반영한다. 손님·매출이 생겨 검수를 다시 켠 뒤에만 `--후보` · `검수묶음.mjs` · `--검수 <이름>` 절차를 쓴다([검수 판정표 보관](../../../docs/_ops/보관/검수판정표_보관.md)).
 
 3. **이력과 GitHub**
    - 2단계에서 채번했으면 `node tools/bump-version.js --check`로 대조한다.
@@ -36,11 +33,14 @@ description: SYNK Apps Script를 고친 작업의 마감으로 검증·커밋·p
    - `node tools/원격ci.js <올린 머리>`로 대상 커밋의 원격 상태를 확인한다. 인자를 빼면 로컬 HEAD를 보므로, 올리기가 커밋을 다시 쌓았으면 출력의 새 커밋(원래 → 새)을 준다. 기존의 관련 없는 적색은 그대로 밝혀 구분하고, 이번 배포 대상의 관련 실패는 라이브 전에 막는다.
 
 4. **라이브 반영과 대조**
-   - 메인 checkout에서 검수한 파일·설정이 origin/master와 같은지 확인한 뒤, 다음 명령 하나로 반영한다. 검수 이름 또는 폴더와 **기존 고정 deployment ID**를 필수로 준다. ID는 `clasp deployments --json`이나 `node tools/배포판점검.js --라이브`로 확인한다.
+   - 메인 checkout에서 배포 파일·설정이 origin/master와 같은지 확인한 뒤, 다음 명령 하나로 반영한다. **기존 고정 deployment ID**를 필수로 준다. ID는 `clasp deployments --json`이나 `node tools/배포판점검.js --라이브`로 확인한다.
 
      ```powershell
      Set-Location C:\Users\q1212\Documents\SYNK-appsscript
-     node tools/deploy-security-check.js --push --검수 "<이름·폴더>" --deployment "<기존ID>" --description "<설명>"
+     # 검수 정지 기간(현재 기본):
+     node tools/deploy-security-check.js --push --검수없이 "2026-12-01 검수 정지" --deployment "<기존ID>" --description "<설명>"
+     # 검수 재개 후:
+     # node tools/deploy-security-check.js --push --검수 "<이름·폴더>" --deployment "<기존ID>" --description "<설명>"
      ```
 
    - 명령은 검수 원문과 최종 소스·후보의 해시, `.claspignore` 명시 범위와 `.clasp.json`의 현재 폴더 rootDir, origin/master 일치, 배포 표면과 임시 runner 배포 잔존을 확인한다. 무관한 HEAD 이동은 허용하지만 검수한 파일·설정·모드가 바뀌면 멈춘다. 다른 작업의 미커밋이 배포 파일에 섞이면 먼저 해결한다.

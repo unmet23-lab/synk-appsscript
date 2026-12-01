@@ -64,6 +64,24 @@ function 판정만들기(낱말들, 또는) {
 /** 한 곳에서 찾은 줄들 — { 파일, 줄, 요약 }. 결정 표는 날짜 · 성격 · 결정 칸을, 현장 노트는 그 줄이 든 항목의 제목을 보인다. */
 function 한곳찾기(곳, 길들, 맞나) {
   const 찾음 = [];
+  if (곳 === '현장') {
+    const 카드폴더 = path.join(뿌리, 'docs', '현장카드');
+    if (fs.existsSync(카드폴더)) {
+      let 파일목록 = [];
+      try { 파일목록 = fs.readdirSync(카드폴더).filter((f) => f.endsWith('.json') && f !== '후보.json').sort(); } catch {}
+      for (const f of 파일목록) {
+        const p = path.join(카드폴더, f);
+        try {
+          const j = JSON.parse(읽기(p).replace(/^\uFEFF/, ''));
+          for (const c of Array.isArray(j.카드) ? j.카드 : []) {
+            if (!c || c.상태 !== '활성') continue;
+            const 합 = `${c.id || ''} ${(c.단계 || []).join(' ')} ${(c.도구 || []).join(' ')} ${c.제목 || ''} ${c.행동 || ''}`;
+            if (맞나(합)) 찾음.push({ 파일: 상대(p), 줄: 1, 요약: `[${c.id}] ${c.제목} → ${c.행동}` });
+          }
+        } catch {}
+      }
+    }
+  }
   for (const p of 길들) {
     const 줄들 = 읽기(p).split('\n');
     const 파일 = 상대(p);

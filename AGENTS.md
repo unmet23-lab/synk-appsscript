@@ -20,7 +20,7 @@
 
 ## 맡은 작업에 맞는 입구
 
-- Apps Script의 배포 파일은 `Code.js`와 `엔진_synkbrief.js`다. 두 파일의 전역 이름 충돌을 확인한다. 익명 웹앱의 `doGet`은 HtmlService를 반환하지 않는다. `node --test tests/<파일>`로 시험하고 [deploy 스킬](.claude/skills/deploy/SKILL.md)에 따라 `deploy-security-check.js --push --검수 <ID>`로 라이브까지 반영한다. `clasp pull`로 작업본을 덮지 않는다.
+- Apps Script의 배포 파일은 `Code.js`와 `엔진_synkbrief.js`다. 두 파일의 전역 이름 충돌을 확인한다. 익명 웹앱의 `doGet`은 HtmlService를 반환하지 않는다. `node --test tests/<파일>`로 시험하고 [deploy 스킬](.claude/skills/deploy/SKILL.md)에 따라 `deploy-security-check.js --push --검수없이 "<까닭>"`(검수 정지 기간)로 라이브까지 반영한다. `clasp pull`로 작업본을 덮지 않는다.
 - Atlas는 [8개 담당 엔진](docs/엔진8종_상향설계_v3.md#engine-owner-sources)과 [Atlas 설계](docs/아틀라스_설계.md#atlas-engine-ownership)를 따른다. 별도 LLM 하네스나 선택기를 만들지 않는다.
 - 영상은 시작, 재개, 지적 반영 때 공용 작업본의 `node tools/영상기준.js <편 폴더>`를 쓴다. 광고, 공모전, 포트폴리오, 사람이 나오는 SNS는 [synk-video](.claude/skills/synk-video/SKILL.md)로 시작하고 문맥 압축 뒤 다시 읽는다. 영상과 이미지의 승인 사례와 지적 반영은 [취향 학습과 재발 방지](docs/AI_운영원칙.md#style-learning), 도구 범위는 [제작 도구 선택](docs/마케팅/콘텐츠_제작방식_v2_20261002.md#video-tool-selection)을 따른다.
 - 마스코트는 `tools/lib/마스코트자산.js`의 정본을 생김새 참고로만 쓴다. [현재 마스코트 모델](docs/AI_계정과_크레딧.md#current-ai-settings)로 장면과 함께 새로 굽는다.
@@ -39,7 +39,7 @@
 - 이 저장소는 **공개**다. 비밀값, 학생 정보, 미공개 특허 내용과 다른 사람의 개인정보를 커밋하지 않는다. 원본은 [Git 자산 보관](docs/_ops/github-storage/README.md)을 따른다.
 - 마치면 `node tools/바로올리기.js <경로…> -m "…" --실행`으로 내 변경을 커밋하고 push한다. 공용 작업본에서 트랙과 결정 같은 공용 문서는 `--조각`으로 내 줄만 올린다. 공용 작업본은 origin을 따라가며 다른 세션의 변경을 보존한다. 따라가기, 잠금, 검사 절차는 [git 현장 노트](docs/현장노트/git_줄끝_잠금.md#먼저-볼-것)를 따른다.
 - Windows 예약과 헤르메스는 운영 사본의 코드를 쓴다. 수정은 자기 작업본에서 하고 상태는 `node tools/운영사본.js`로 본다. 감시 검사기 `automation.py`나 플러그인을 바꾼 세션은 `install-automation.cjs --apply`를 실행한다.
-- 배포, 공개, 매일 판 SNS는 [검수 판정표](docs/AI_운영원칙.md#review-rules)와 [비용과 권한](docs/AI_운영원칙.md#비용과-권한)의 조건을 채우면 다시 묻지 않고 진행해 결과 위치를 보고한다. 그 밖의 게시, 비용, 삭제, 계정과 동의는 같은 절의 권한 구분을 따른다. synk.im은 공용 작업본의 `tools/공개.js`로만 올린다. 회사 이미지 판은 `.tmp/company-ha-release-order-20261020.md`에 따라 06시·17시 묶음에 싣는다.
+- 배포, 공개, 매일 판 SNS는 [비용과 권한](docs/AI_운영원칙.md#비용과-권한)의 조건을 채우면 다시 묻지 않고 진행해 결과 위치를 보고한다(손님·매출이 생기기 전에는 검수 관문 없이 바로 반영). 그 밖의 게시, 비용, 삭제, 계정과 동의는 같은 절의 권한 구분을 따른다. synk.im은 공용 작업본의 `tools/공개.js`(`--검수없이 "<까닭>"`)로 올리고, 회사 서버 판은 `.tmp/company-release-light/올리기.cjs --실행`으로 바로 올린다.
 
 ## 작업을 끝낼 때
 
