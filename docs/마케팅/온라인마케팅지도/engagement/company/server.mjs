@@ -448,7 +448,8 @@ export function createCompanyApp(options={}) {
     return live?.active&&!hasWorkspaceFeature(live,feature)?empty():service.workspace(user);
   }};}
   const clientProjectSources=optionalWorkspace(clientProjects,'clients',()=>({projects:[]}));
-  socialMarketing=createSocialMarketingService({store,studio,publicationPackages,clientProjects:clientProjectSources,performance:postPerformance,clock,...options.socialMarketingOptions});
+  const directSalesReady=user=>socialInquiries?.settings(user).ready===true&&['https://synk.im','https://www.synk.im'].some(url=>socialTracking.allowOrigin(url));
+  socialMarketing=createSocialMarketingService({store,studio,publicationPackages,clientProjects:clientProjectSources,performance:postPerformance,directSalesReady,clock,...options.socialMarketingOptions});
   const authorizeSocialPublish=input=>{socialProvider.assertUnique?.(input.channel);return socialPublishing.assertExecution({...input,continuation:input.continuation===true||input.phase==='media-fetch'});};
   const socialPublishMedia=createSocialPublishMedia({store,clock,origin,resolveMedia:socialMarketing.resolveMedia,authorizePublish:authorizeSocialPublish,...options.socialPublishMediaOptions});
   const socialProvider=options.socialProvider??(options.socialProviderFactory||createSocialPublishingProvider)({store,clock,getProviderConfig:providerConfig,getCredentials:credentialsFor,resolveMedia:socialMarketing.resolveMedia,issueMediaUrl:(ref,input)=>socialPublishMedia.issue(ref,input),authorizePublish:authorizeSocialPublish,allowedBaseUrls:(process.env.SYNK_SOCIAL_PROVIDER_ALLOWED_URLS||'').split(',').map(x=>x.trim()).filter(Boolean),...options.socialProviderOptions});
@@ -572,7 +573,7 @@ export function createCompanyApp(options={}) {
   function readWeeklySummary(user,options={}){const result=weeklySummary.get(user,options);return {...result,schedule:{...result.schedule,enabled:weeklySummarySchedule,serverMustStayRunning:true,status:weeklySummaryError?'error':weeklySummarySchedule?'enabled':'disabled'}};}
   const publicationAbort=new AbortController();
   const websiteInquiryReader=options.websiteInquiryReader??createGoogleFormsInquiryReader({getCredentials:()=>store.secret(WEBSITE_INQUIRY_SECRET),fetchImpl:options.websiteInquiryFetch,clock});
-  const websiteInquiries=createWebsiteInquiryService({store,reader:websiteInquiryReader,origin,clock,directReady:user=>socialInquiries?.settings(user).ready===true&&['https://synk.im','https://www.synk.im'].some(url=>socialTracking.allowOrigin(url)),tasks:{
+  const websiteInquiries=createWebsiteInquiryService({store,reader:websiteInquiryReader,origin,clock,directReady:directSalesReady,tasks:{
     options:u=>messenger.taskOptionsForCompanyUser(u.id),
     create:(u,input)=>messenger.createTaskForCompanyUser(u.id,input),
     find:(u,input)=>messenger.findTaskForCompanyUser(u.id,input),

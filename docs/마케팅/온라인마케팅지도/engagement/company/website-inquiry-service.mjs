@@ -149,7 +149,7 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     let scrubbed=false;
     const result=secure(()=>store.transaction(()=>{
       const direct=id.startsWith('web-'),row=store.get(direct?'socialInbox':ROWS,id);
-      const candidate=direct?directInquiryCandidate(store,user,row,now,true):row&&storedFormCandidate(row);
+      const candidate=direct?(directReady(user)===true&&directInquiryCandidate(store,user,row,now,true)):row&&storedFormCandidate(row);
       if(!candidate||(!changePurpose&&!candidate.purpose.eligible))throw fail('INQUIRY_NOT_FOUND','영업 결과를 기록할 실제 문의를 찾지 못했어요.',404);
       if(!Number.isSafeInteger(input?.revision)||input.revision!==row.revision)throw fail('INQUIRY_REVISION','그사이 문의가 바뀌었어요. 새로 읽어 주세요.',409);
       const at=now();let patch;
@@ -183,13 +183,14 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       const fact=storedFormCandidate(row);
       if(fact)facts.push({...fact,outcome:row.salesOutcome});
     }
+    const receiptsLive=directReady(user)===true;
     let invalidDirectDates=false;
-    for(const receipt of store.all('socialInquiryReceipts')){
+    for(const receipt of receiptsLive?store.all('socialInquiryReceipts'):[]){
       if(receipt.deletedAt)continue;
       const fact=directInquiryCandidate(store,user,store.get('socialInbox',receipt.id),now,false,()=>{invalidDirectDates=true;});
       if(fact)facts.push(fact);
     }
-    const run=state(),formsConnected=reader.configured?.()===true,receiptsLive=directReady(user)===true;
+    const run=state(),formsConnected=reader.configured?.()===true;
     const collectionIncomplete=!!run.continuation||['failed','catching-up'].includes(run.lastCollectionStatus)||['failed','catching-up'].includes(run.status);
     const formsState=!formsConnected||!config().enabled?'미연결':collectionIncomplete||!run.lastSuccessAt||
       Date.parse(at)-Date.parse(run.lastSuccessAt)>30*60000?'못 읽음':'됨';

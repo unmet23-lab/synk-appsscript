@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve,dirname} from 'node:path';
 import {createCompanyApp} from './server.mjs';
@@ -132,10 +133,21 @@ test('editing a form preserves exclusions and confirmed milestones until an auth
   assert.equal((await f.request(report)).data.용도확인대기,0);
   assert.deepEqual((await f.request(report)).data.채널별,[]);
 });
-test('direct homepage intake and its verified event count once, and erasing the receipt removes its sales facts',async t=>{
+const hasDirectReceiver=existsSync(new URL('./social-inquiries.mjs',import.meta.url));
+const directReceiverTest=hasDirectReceiver?
+  'installed direct intake counts a verified event once and erasure removes its sales facts':
+  'an absent direct receiver rejects configuration and reports direct intake as disconnected';
+test(directReceiverTest,async t=>{
   const f=await fixture(t,{linked:true}),store=f.app.store;
   store.put('channels','sales-channel',{id:'sales-channel',platform:'youtube',active:true,ownerIds:[f.users.admin.id]});
   const origin='https://synk.im',context={origin,client:'synthetic-fixture'};
+  assert.equal(Boolean(f.app.socialInquiries),hasDirectReceiver);
+  if(!hasDirectReceiver){
+    assert.equal((await f.request('/api/social/inquiries/configure',{body:{revision:0,enabled:true,channelId:'sales-channel'}})).status,404);
+    const absent=(await f.request('/api/website-inquiries/funnel?start=2026-10-20&end=2026-10-20')).data;
+    assert.equal(absent.직접접수기간,'미연결');assert.equal(absent.집계범위,'확인 불가');
+    return;
+  }
   f.app.socialTracking.configure(f.users.admin,{enabled:true,allowedOrigins:[origin]});
   const post=f.app.socialPublishing.savePost(f.users.admin,{title:'합성',body:'합성',variants:[{channelId:'sales-channel',text:'합성'}]}).post;
   const link=f.app.socialTracking.createLink(f.users.admin,{postId:post.id,channelId:'sales-channel',destination:origin+'/lab/'}).link;
@@ -172,6 +184,42 @@ test('direct homepage intake and its verified event count once, and erasing the 
   store.put('socialInquiryReceipts','missing-date',{id:'missing-date'});
   const invalid=(await f.request(report)).data;
   assert.equal(invalid.직접접수시각누락,false);
+});
+test('a disconnected direct receiver leaves ordinary inbox and Forms available without exposing or counting legacy receipts',async t=>{
+  const f=await fixture(t,{linked:true}),{store,socialMarketing,socialTracking,socialInquiries}=f.app,admin=f.users.admin;
+  store.put('channels','sales-channel',{id:'sales-channel',platform:'youtube',active:true,ownerIds:[admin.id]});
+  const manual=socialMarketing.saveInbox(admin,{channelId:'sales-channel',text:'일반 문의'}).item;
+  const imported={...manual,id:'existing-import',source:'meta-comment',author:'합성 작성자',text:'기존 수집 문의'};
+  store.put('socialInbox',imported.id,imported);
+  const persisted=socialMarketing.saveInbox(admin,{revision:imported.revision,author:imported.author,text:imported.text,replyDraft:'합성 초안'},imported.id).item;
+  assert.equal(persisted.text,imported.text);assert.equal(persisted.author,imported.author);
+  assert.throws(()=>socialMarketing.saveInbox(admin,{revision:persisted.revision,text:'원문 변경'},imported.id),error=>error.status===400);
+
+  const id='web-'+'a'.repeat(64),at=new Date().toISOString(),day=new Date(Date.parse(at)+9*3600000).toISOString().slice(0,10);
+  store.put('socialInbox',id,{...manual,id,source:'website-inquiry',inquiryOrigin:'https://synk.im',createdAt:at,updatedAt:at});
+  store.put('socialInquiryReceipts',id,{id,createdAt:at,salesPurpose:'product',salesOutcome:{channel:'유튜브',consultation:day,contract:false}});
+  store.setSecret('social-inquiry:'+id,{name:'합성 문의자',message:'SYNTHETIC_RECEIPT',email:'synthetic@example.test'});
+  if(socialInquiries)socialInquiries.configure(admin,{revision:0,enabled:true,channelId:'sales-channel'});
+  socialTracking.configure(admin,{enabled:true,allowedOrigins:['https://example.test']});
+  const inbox=socialMarketing.inbox(admin),legacy=inbox.find(row=>row.id===id);
+  assert.ok(inbox.some(row=>row.id===manual.id));assert.ok(inbox.some(row=>row.id===imported.id));
+  if(socialInquiries){assert.match(legacy.text,/SYNTHETIC_RECEIPT/);assert.equal(legacy.salesPurpose,undefined);}
+  else{
+    assert.equal(legacy,undefined);
+    for(const actor of [admin,f.users.member])for(const revision of [0,1]){
+      assert.throws(()=>socialMarketing.saveInbox(actor,{revision,status:'resolved'},id),error=>error.status===404);
+    }
+  }
+  assert.equal((await f.request('/api/website-inquiries/'+id+'/purpose',{body:{revision:1,decision:'product'}})).status,404);
+  const report='/api/website-inquiries/funnel?start='+day+'&end='+day;
+  const disconnected=(await f.request(report)).data;
+  assert.equal(disconnected.직접접수기간,'미연결');assert.equal(disconnected.집계범위,'확인 불가');
+  assert.equal(disconnected.용도확인대기,0);assert.deepEqual(disconnected.채널별,[]);
+  await f.request('/api/website-inquiries/configure',{body:{enabled:true,revision:0}});
+  assert.equal((await f.request('/api/website-inquiries/collect',{body:{}})).status,200);
+  assert.ok((await f.request('/api/website-inquiries')).data.items.length);
+  const forms=(await f.request(report)).data;
+  assert.equal(forms.양식상태,'됨');assert.equal(forms.직접접수기간,'미연결');assert.equal(forms.집계범위,'일부');
 });
 test('company HTTP routes enforce admin, CSRF and live sessions while collection links a single task',async t=>{
   const f=await fixture(t);

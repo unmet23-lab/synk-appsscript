@@ -1,5 +1,5 @@
 import {randomUUID,createHash} from 'node:crypto';
-import {websiteInquiryView} from './social-inquiries.mjs';
+import {loadOptionalFeature} from './optional-feature-modules.mjs';
 import {directInquiryCandidate,eligibleFact,salesOutcomeView} from './website-inquiry-funnel.mjs';
 import {readFile,lstat,realpath} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
@@ -13,6 +13,9 @@ import {inboxReplyState} from './social-reply-observations.mjs';
 import {normalizePerformancePostUrl} from './post-performance.mjs';
 // A post address in one canonical form (reel and /p/, youtu.be and watch, query strings) so a published job meets its record.
 const publicationKey=value=>{try{return normalizePerformancePostUrl(value).identity||value;}catch{return value;}};
+
+const directModules=await loadOptionalFeature('socialInquiriesModules',[{file:'./social-inquiries.mjs',exports:['createSocialInquiries','websiteInquiryView']}]);
+const directView=directModules?.[0].websiteInquiryView;
 
 const run=promisify(execFile),fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const clean=(value,max=200)=>{if(value==null)return '';if(typeof value!=='string'||value.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value))throw fail('입력 길이와 문자를 확인해 주세요.');return value.trim();};
@@ -31,7 +34,7 @@ const safeAsset=row=>({...Object.fromEntries(['id','fileName','mimeType','byteSi
 const isNumber=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0;
 const attention=new Set(['failed','blocked','unknown','missed','manual','manual_required','manual-required','reconnect_required']);
 
-export function createSocialMarketingService({store,studio,publicationPackages,clientProjects,performance,clock=()=>new Date().toISOString(),ffprobe=process.env.SYNK_FFPROBE_EXE||'ffprobe'}={}){
+export function createSocialMarketingService({store,studio,publicationPackages,clientProjects,performance,directSalesReady=()=>false,clock=()=>new Date().toISOString(),ffprobe=process.env.SYNK_FFPROBE_EXE||'ffprobe'}={}){
   function current(user,write=false){const u=store.get('users',user?.id);if(!u?.active||!['admin','manager','member','viewer'].includes(u.role))throw fail('먼저 로그인해 주세요.',401);if(write&&u.role==='viewer')throw fail('열람 계정에서는 바꿀 수 없어요.',403);return u;}
   function channel(user,id,write=false){const u=current(user,write),c=store.get('channels',id);if(!c||c.active===false||c.hidden===true||!(write?canWriteChannel:canReadChannel)(u,c))throw fail('접근할 수 있는 SNS 계정을 선택해 주세요.',403);return c;}
   function accounts(user){user=current(user);return store.all('channels').filter(c=>c.active!==false&&c.hidden!==true&&canReadChannel(user,c)).map(c=>({id:c.id,name:c.displayName||c.handle||c.platform,displayName:c.displayName,platform:c.platform,handle:c.handle||'',canonicalUrl:c.canonicalUrl||'',ownerIds:c.ownerIds||[],teamId:c.teamId||null,brand:c.brandId||'',brandId:c.brandId||'',language:c.language||'ko',timeZone:c.timeZone||'Asia/Seoul',category:c.category||'',campaign:c.campaignId||'',campaignId:c.campaignId||'',metaRevision:c.metaRevision||0,canEdit:canWriteChannel(user,c),collectionStatus:c.status||'not-connected'}));}
@@ -40,25 +43,32 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
   function readCampaign(user,id,write=false){user=current(user,write);const c=store.get('socialCampaigns',id);if(!c||!readableCampaign(user,c)||(write&&c.channelIds.some(id=>!canWriteChannel(user,store.get('channels',id)))))throw fail('캠페인 접근 권한을 확인해 주세요.',403);return c;}
   function campaigns(user){user=current(user);return store.all('socialCampaigns').filter(c=>readableCampaign(user,c)).map(c=>({...c,canEdit:user.role!=='viewer'&&c.channelIds.every(id=>canWriteChannel(user,store.get('channels',id)))}));}
   function saveCampaign(user,input={},id){user=current(user,true);const old=id?readCampaign(user,id,true):null;if(old&&input.revision!==old.revision)throw fail('다른 사람이 캠페인을 먼저 수정했어요. 새로고침해 주세요.',409);const ids=input.channelIds??old?.channelIds??[];if(!Array.isArray(ids)||ids.length>100)throw fail('캠페인 계정 목록을 확인해 주세요.');const channelIds=[...new Set(ids)];channelIds.forEach(id=>channel(user,id,true));const name=clean(input.name??old?.name,120);if(!name)throw fail('캠페인 이름을 입력해 주세요.');const startAt=date(input.startAt??old?.startAt),endAt=date(input.endAt??old?.endAt);if(startAt&&endAt&&Date.parse(startAt)>Date.parse(endAt))throw fail('캠페인 종료일은 시작일 이후로 정해 주세요.');const row={id:old?.id||randomUUID(),revision:(old?.revision||0)+1,ownerId:old?.ownerId||user.id,name,goal:clean(input.goal??old?.goal,1000),channelIds,startAt,endAt,language:clean(input.language??old?.language,30),purpose:clean(input.purpose??old?.purpose,300),createdAt:old?.createdAt||clock(),updatedAt:clock()};store.put('socialCampaigns',row.id,row);return {campaign:row};}
+  function inboxView(row){
+    if(row.source!=='website-inquiry')return row;
+    if(!directView)throw fail('문의 기록을 찾을 수 없어요.',404);
+    return directView(store,row,clock);
+  }
   function inbox(user){
     user=current(user);const channels=new Map(),items=[];
     for(const row of store.all('socialInbox')){
+      if(row.source==='website-inquiry'&&!directView)continue;
       if(!channels.has(row.channelId))channels.set(row.channelId,store.get('channels',row.channelId));const c=channels.get(row.channelId);
       if(!c||c.active===false||c.hidden===true||!canReadChannel(user,c))continue;
       const {metaReplyProofIds,metaReplyCompleteAt,metaAccountReply,...publicRow}=row;
-      const candidate=directInquiryCandidate(store,user,row,clock,true),fact=eligibleFact(candidate);
-      items.push({...websiteInquiryView(store,publicRow,clock),...inboxReplyState(row,c),canEdit:canWriteChannel(user,c),
+      const candidate=row.source==='website-inquiry'&&user.role==='admin'&&directSalesReady(user)?directInquiryCandidate(store,user,row,clock,true):null,fact=eligibleFact(candidate);
+      items.push({...inboxView(publicRow),...inboxReplyState(row,c),canEdit:canWriteChannel(user,c),
         ...(candidate?{salesPurpose:{...candidate.purpose,revision:row.revision},salesOutcome:salesOutcomeView(fact,fact?.outcome,row.revision)}:{})});
     }
     return items.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
   }
   function saveInbox(user,input={},id){
     user=current(user,true);
-    const old=id?store.get('socialInbox',id):null;if(id&&!old)throw fail('문의 기록을 찾을 수 없어요.',404);
+    const old=id?store.get('socialInbox',id):null;
+    if(id&&(!old||(old.source==='website-inquiry'&&!directView)))throw fail('문의 기록을 찾을 수 없어요.',404);
     const c=channel(user,old?.channelId||input.channelId,true);
     if(old&&input.revision!==old.revision)throw fail('다른 사람이 문의를 먼저 수정했어요. 새로고침해 주세요.',409);
     if(old&&input.channelId&&input.channelId!==old.channelId)throw fail('문의가 들어온 계정은 바꿀 수 없어요.');
-    const imported=old?.source&&old.source!=='manual',original=imported?websiteInquiryView(store,old,clock):old;
+    const imported=old?.source&&old.source!=='manual',original=imported?inboxView(old):old;
     if(imported&&['text','author','url','kind','postId'].some(key=>input[key]!=null&&input[key]!==original[key]))throw fail('수집한 문의 원문은 바꿀 수 없어요. 담당자·처리 상태·답변 초안만 고쳐 주세요.');
     const assigneeId=clean(input.assigneeId??old?.assigneeId??user.id,100),assignee=store.get('users',assigneeId);
     if(!assignee?.active||!canWriteChannel(assignee,c))throw fail('이 계정을 담당할 수 있는 크루를 선택해 주세요.');
@@ -68,7 +78,7 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
     const postId=clean(input.postId??old?.postId,100);
     if(postId&&!imported){const post=store.get('socialPosts',postId);if(!post?.variants?.some(v=>v.channelId===c.id)||!post.variants.every(v=>{const target=store.get('channels',v.channelId);return target&&target.active!==false&&!target.hidden&&canReadChannel(user,target);}))throw fail('접근 가능한 이 계정의 게시물을 연결해 주세요.');}
     const row={...old,id:old?.id||randomUUID(),revision:(old?.revision||0)+1,channelId:c.id,postId,kind,author:clean(imported?old.author:input.author??old?.author,120),text,url:href(input.url??old?.url),status,assigneeId,replyDraft:clean(input.replyDraft??old?.replyDraft,10000),source:old?.source||'manual',outboundSent:old?.outboundSent===true,createdBy:old?.createdBy||user.id,createdAt:old?.createdAt||clock(),updatedAt:clock()};
-    store.put('socialInbox',row.id,row);return {item:websiteInquiryView(store,row,clock)};
+    store.put('socialInbox',row.id,row);return {item:inboxView(row)};
   }
   function clientReference(user,id){
     const stored=store.all('clientProjects').find(p=>p.versions?.some(v=>v.media?.id===id));
