@@ -2,7 +2,7 @@
 // 관리자 더보기 서랍에서 웹과 휴대폰으로 언제든 보게 한다. PC가 「node tools/워크플로우계기판.js --동기화 --실행」으로 판 하나를 통째로 올리고
 // 서버는 최신 판 하나만 둔다. 저장은 documents 표의 한 종류(workflowBoardSnapshot / latest)라 스키마가 바뀌지 않는다.
 // 서버는 받은 판을 그대로 믿지 않는다. 제어 문자를 지우고, 절대 경로 열쇠(rawPath 같은 것)는 버리고,
-// 남은 글에 사용자 폴더(C:\Users\<이름>, /c/Users, /mnt/c/Users, /Users, /home)가 있으면 ~로 가리고,
+// 남은 글에 사용자 폴더(C:\Users\<이름>, /c/Users, /mnt/c/Users, /Users, /home)가 있으면 ~로 가리고, 쿠키와 인증 머리말 값도 가린다.
 // 링크는 자격 증명과 비밀 쿼리, 사용자 폴더가 없는 http(s)만 남긴다.
 
 export const WORKFLOW_BOARD_KIND='workflowBoardSnapshot';
@@ -25,11 +25,12 @@ function cleanText(value){
 // 공백이 든 계정(C:\Users\Jane Doe)은 낱말을 이어 붙이되, 뒤가 경로 구분자나 따옴표, 줄 끝, 글 끝일 때만 통째로 가린다.
 // 그 꼴이 아니면 첫 낱말만 가린다. Git Bash(/c/Users), WSL(/mnt/c/Users), macOS(/Users), 리눅스(/home)도 같다.
 // 앞에 글자가 붙은 주소 경로(https://github.com/Users/x)는 사용자 폴더가 아니다.
+// Windows 드라이브(C:\USERS\x)와 Git Bash, WSL(/c/USERS/x)의 Users는 대소문자를 가리지 않는다(Windows 경로는 대소문자를 구별하지 않는다).
 const HOME_RULES=[
-  /[A-Za-z]:[\\/]+[Uu]sers[\\/]+[^\\/\s"'<>|:;,=+*?[\]]+(?:[ \t]+[^\\/\s"'<>|:;,=+*?[\]]+)*(?=[\\/"'<>|\r\n]|$)/g,
-  /[A-Za-z]:[\\/]+[Uu]sers[\\/]+[^\\/\s"'<>|:;,=+*?[\]]+/g,
-  /(?<![A-Za-z0-9._~-])(?:\/mnt)?\/[A-Za-z]\/[Uu]sers\/[^\\/\s"'<>|:;,=+*?[\]]+(?:[ \t]+[^\\/\s"'<>|:;,=+*?[\]]+)*(?=[\\/"'<>|\r\n]|$)/g,
-  /(?<![A-Za-z0-9._~-])(?:\/mnt)?\/[A-Za-z]\/[Uu]sers\/[^\\/\s"'<>|:;,=+*?[\]]+/g,
+  /[A-Za-z]:[\\/]+users[\\/]+[^\\/\s"'<>|:;,=+*?[\]]+(?:[ \t]+[^\\/\s"'<>|:;,=+*?[\]]+)*(?=[\\/"'<>|\r\n]|$)/gi,
+  /[A-Za-z]:[\\/]+users[\\/]+[^\\/\s"'<>|:;,=+*?[\]]+/gi,
+  /(?<![A-Za-z0-9._~-])(?:\/mnt)?\/[A-Za-z]\/users\/[^\\/\s"'<>|:;,=+*?[\]]+(?:[ \t]+[^\\/\s"'<>|:;,=+*?[\]]+)*(?=[\\/"'<>|\r\n]|$)/gi,
+  /(?<![A-Za-z0-9._~-])(?:\/mnt)?\/[A-Za-z]\/users\/[^\\/\s"'<>|:;,=+*?[\]]+/gi,
   /(?<![A-Za-z0-9._~-])\/(?:Users|home)\/[^\\/\s"'<>|:;,=+*?[\]]+(?:[ \t]+[^\\/\s"'<>|:;,=+*?[\]]+)*(?=[\\/"'<>|\r\n]|$)/g,
   /(?<![A-Za-z0-9._~-])\/(?:Users|home)\/[^\\/\s"'<>|:;,=+*?[\]]+/g,
 ];
@@ -42,6 +43,19 @@ export function workflowBoardSecretParam(name){
   const words=String(name||'').replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   return words.some(word=>SECRET_PARAM_WORDS.has(word))||SECRET_PARAM_WORDS.has(words.join(''));
 }
+// 쿼리 칸 이름의 퍼센트 인코딩(%73ession, 두 번 싼 %2573ession)을 풀어서도 본다. 통째로 풀리지 않는 이름(%ZZ가 섞인 이름)은
+// 원문을 두고 ASCII 조각만 풀어 본다. 원문과 푼 이름 중 하나라도 비밀이면 비밀이다.
+function decodeParamName(name){
+  let text=String(name??'');
+  for(let round=0;round<4;round++){
+    let next;
+    try{next=decodeURIComponent(text);}catch{next=text.replace(/%([0-7][0-9A-Fa-f])/g,(_,hex)=>String.fromCharCode(parseInt(hex,16)));}
+    if(next===text)break;
+    text=next;
+  }
+  return text;
+}
+const secretQueryName=name=>workflowBoardSecretParam(name)||workflowBoardSecretParam(decodeParamName(name));
 // 알려진 열쇠 모양. 허깅페이스 토큰은 hf_ 뒤에 밑줄 없는 영숫자가 20자 이상일 때만 본다(hf_transfer, hf_hub_download, hf_model_scan.py는 그대로).
 // 일반 sk- 열쇠도 20자 이상만 본다(sk-learn 같은 저장소 이름은 그대로).
 export const WORKFLOW_BOARD_SECRET_SHAPES=Object.freeze([
@@ -60,15 +74,18 @@ const FLAG_SECRET=/(--(?:[A-Za-z0-9]+[-_])*(?:api[-_]?key|access[-_]?token|auth[
 const ENV_SECRET=/\b([A-Za-z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD)[ \t]*[=:][ \t]*)("[^"]*"|'[^']*'|[^\s"'&;,]+)/gi;
 const AUTH_HEADER=/(Authorization[ \t]*[:=][ \t]*)(?:(?:Bearer|Basic|Token)[ \t]+)?[^\s"',;]+/gi;
 const BEARER=/\b(Bearer)[ \t]+[A-Za-z0-9._~+\/=-]{6,}/gi;
+// 쿠키 머리말(Cookie:, Set-Cookie:)은 세션 값이 여럿 붙으므로 줄 끝이나 따옴표까지 통째로 가린다.
+const COOKIE_HEADER=/\b((?:Set-)?Cookie\s*:\s*)[^\r\n"']+/gi;
 function maskUrlText(url){
   const hash=url.indexOf('#'),bare=hash<0?url:url.slice(0,hash);
-  return bare.replace(/([?&;])([^=&#;?]+)=([^&#;]*)/g,(all,sep,name)=>workflowBoardSecretParam(name)?`${sep}${name}=[비공개키]`:all);
+  return bare.replace(/([?&;])([^=&#;?]+)=([^&#;]*)/g,(all,sep,name)=>secretQueryName(name)?`${sep}${name}=[비공개키]`:all);
 }
 
 // 표시용 글에 남은 사용자 폴더와 열쇠, 메일 주소를 가린다(PC 동기화 도구의 maskUploadText와 같은 결, 서버에서 한 번 더).
 export function workflowBoardMask(value){
   let text=workflowBoardMaskHome(cleanText(value).replace(USERINFO,'$1'))
     .replace(WEB_URL,maskUrlText)
+    .replace(COOKIE_HEADER,'$1[비공개키]')
     .replace(AUTH_HEADER,'$1[비공개키]').replace(BEARER,'$1 [비공개키]')
     .replace(FLAG_SECRET,'$1[비공개키]').replace(ENV_SECRET,'$1[비공개키]');
   for(const shape of WORKFLOW_BOARD_SECRET_SHAPES)text=text.replace(shape,'[비공개키]');
@@ -76,7 +93,7 @@ export function workflowBoardMask(value){
 }
 
 // 링크 경로와 쿼리에 사용자 폴더, 알려진 열쇠, 메일 주소가 있는지 본다. 퍼센트 인코딩을 푼 글도 본다.
-const LINK_HOME=[/[A-Za-z]:[\\/]+[Uu]sers[\\/]/,/(?:^|[^A-Za-z0-9._~-])\/(?:mnt\/)?[A-Za-z]\/[Uu]sers\//,/(?:^|[^A-Za-z0-9._~-])\/(?:Users|home)\/[^\/\s]+/];
+const LINK_HOME=[/[A-Za-z]:[\\/]+users[\\/]/i,/(?:^|[^A-Za-z0-9._~-])\/(?:mnt\/)?[A-Za-z]\/users\//i,/(?:^|[^A-Za-z0-9._~-])\/(?:Users|home)\/[^\/\s]+/];
 const once=rule=>new RegExp(rule.source,rule.flags.replace('g',''));
 const LINK_LEAKS=[...LINK_HOME,...WORKFLOW_BOARD_SECRET_SHAPES.map(once),once(EMAIL)];
 function linkLeaks(text){
@@ -90,7 +107,7 @@ export function workflowBoardLink(value){
   let parsed;try{parsed=new URL(cleanText(value).trim());}catch{return '';}
   if(!['http:','https:'].includes(parsed.protocol)||!parsed.hostname||parsed.username||parsed.password)return '';
   parsed.hash='';
-  for(const name of [...new Set(parsed.searchParams.keys())].filter(workflowBoardSecretParam))parsed.searchParams.delete(name);
+  for(const name of [...new Set(parsed.searchParams.keys())].filter(secretQueryName))parsed.searchParams.delete(name);
   if(linkLeaks(parsed.pathname+parsed.search))return '';
   return parsed.href;
 }
@@ -196,25 +213,31 @@ export function createWorkflowBoardService({store,clock=()=>Date.now()}){
   }
   const current=()=>store.get(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID);
   const countsOf=snapshot=>({workflows:snapshot?.workflows?.length||0,github:snapshot?.github?.length||0,huggingface:snapshot?.huggingface?.length||0});
+  // 판 번호. 저장할 때마다 1씩 오른다. 화면은 이 번호가 바뀌면 새 판으로 보고 열린 상세를 닫는다(번호가 없던 예전 판은 0에서 센다).
+  const revisionOf=doc=>Number.isSafeInteger(doc?.revision)&&doc.revision>0?doc.revision:null;
 
   function getSnapshot(user){
     admin(user);
     const doc=current();
-    if(!doc||!plain(doc.snapshot))return {hasSnapshot:false,snapshot:null,syncedAt:null,syncedBy:null};
-    return {hasSnapshot:true,snapshot:doc.snapshot,syncedAt:doc.syncedAt||null,syncedBy:doc.syncedBy||null};
+    if(!doc||!plain(doc.snapshot))return {hasSnapshot:false,snapshot:null,syncedAt:null,syncedBy:null,revision:null};
+    return {hasSnapshot:true,snapshot:doc.snapshot,syncedAt:doc.syncedAt||null,syncedBy:doc.syncedBy||null,revision:revisionOf(doc)};
   }
 
   // PC 동기화 도구가 부른다. 판을 통째로 갈아 끼운다. 겹친 두 실행에서 늦게 읽은 옛 판이 새 판을 덮지 않게, 더 이른 판은 받지 않는다.
-  // 비교는 저장해 둔 원래 시각(generatedAtExact, 나노초 아홉 자리)으로 한다. 같은 시각이면 갈아 끼운다.
+  // 비교는 저장해 둔 원래 시각(generatedAtExact, 나노초 아홉 자리)으로 한다. 같은 시각이라도 내용이 다르면 갈아 끼우고,
+  // 같은 시각에 같은 내용(같은 판을 다시 보낸 것)이면 저장하지 않는다. 그래야 옛 판을 다시 보내도 동기화 시각이 새로워지지 않는다.
   function saveSnapshot(user,input){
     admin(user);
     const now=nowMs(),{snapshot,instant}=normalizeWithInstant(input,now),syncedAt=new Date(now).toISOString();
     return store.transaction(()=>{
       const prev=current();
       const prevAt=workflowBoardInstant(prev?.generatedAtExact||'')||workflowBoardInstant(prev?.generatedAt||'');
-      if(prevAt&&prevAt.ns>instant.ns)return {stored:false,syncedAt:prev.syncedAt||null,counts:countsOf(snapshot)};
-      store.put(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID,{version:1,generatedAt:snapshot.generatedAt,generatedAtExact:instant.exact,syncedAt,syncedBy:user.id,snapshot});
-      return {stored:true,syncedAt,counts:countsOf(snapshot)};
+      const sameBoard=()=>prevAt.ns===instant.ns&&JSON.stringify(prev.snapshot)===JSON.stringify(snapshot);
+      if(prevAt&&(prevAt.ns>instant.ns||sameBoard()))
+        return {stored:false,syncedAt:prev.syncedAt||null,revision:revisionOf(prev),counts:countsOf(plain(prev.snapshot)?prev.snapshot:snapshot)};
+      const revision=(revisionOf(prev)||0)+1;
+      store.put(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID,{version:1,revision,generatedAt:snapshot.generatedAt,generatedAtExact:instant.exact,syncedAt,syncedBy:user.id,snapshot});
+      return {stored:true,syncedAt,revision,counts:countsOf(snapshot)};
     });
   }
 

@@ -25,9 +25,10 @@ function snapshotInput(over={}){
       {id:'g2',kind:'comfy-node',kindLabel:'ComfyUI 커스텀 노드',name:'ComfyUI-SeedVR2',category:'영상 업스케일',sourceUrl:'https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler',localPathDisplay:'D:\\SYNK-LoRA\\tools\\ComfyUI\\custom_nodes\\seedvr2',sizeBytes:9000,usedInWorkflow:true,usageLabel:'워크플로우 연결됨',shortRole:'영상을 선명하게 키워요'},
       {id:'g3',kind:'own-repo',kindLabel:'내 프로젝트 저장소',name:'SYNK-appsscript',sourceUrl:'https://github.com/example/synk',localPathDisplay:'~\\Documents\\SYNK-appsscript',sizeBytes:0,usedInWorkflow:true,usageLabel:'워크플로우 연결됨',shortRole:'회사 코드 저장소예요'},
     ],
+    // 작은 모델을 일부러 앞에 둔다. 화면이 용량 큰 순서로 실제로 다시 늘어놓는지 보려는 것이다(GB5)
     huggingface:[
-      {id:'h1',kind:'hf-model',kindLabel:'허깅페이스 모델',task:'음원 분리',name:'adefossez/HTDemucs',sourceUrl:'https://huggingface.co/adefossez/HTDemucs',localPathDisplay:'~\\.cache\\huggingface\\hub\\models--adefossez--HTDemucs',sizeBytes:4096,sizeLabel:'4.0 KB',usedInWorkflow:true,usageLabel:'워크플로우 연결됨',shortRole:'음원을 나눠요',beginnerTip:'자막 전에 목소리만 떼요'},
       {id:'h2',kind:'ollama',kindLabel:'Ollama 로컬 LLM',task:'글 쓰기',name:'qwen3.8',sourceUrl:'https://ollama.com/library/qwen3.8',localPathDisplay:'D:\\data\\.ollama\\models',sizeBytes:2048,usedInWorkflow:false,usageLabel:'보관 / 실험용',shortRole:'PC에서 도는 작은 언어 모델이에요'},
+      {id:'h1',kind:'hf-model',kindLabel:'허깅페이스 모델',task:'음원 분리',name:'adefossez/HTDemucs',sourceUrl:'https://huggingface.co/adefossez/HTDemucs',localPathDisplay:'~\\.cache\\huggingface\\hub\\models--adefossez--HTDemucs',sizeBytes:4096,sizeLabel:'4.0 KB',usedInWorkflow:true,usageLabel:'워크플로우 연결됨',shortRole:'음원을 나눠요',beginnerTip:'자막 전에 목소리만 떼요'},
     ],
     rsi:{connected:true,snapshotDate:'2026-12-01',summaryText:'기준일 2026-12-01 지표를 연동해 표시 중입니다.',metrics:{bloatedDocs:['AGENTS.md'],staleOldCount:1,expiredClauses:0,firstPassRate:92,tasteHitRate:85,collectionIssues:0,repeatedReviews:1,autoFixCandidates:2,redesignCandidates:['검수 사슬 줄이기']}},
     stages:[{id:'ops',order:5,name:'원격 지시와 실시간 감시',count:1,activeCount:0},{id:'backup',order:6,name:'백업과 저장공간 관리',count:1,activeCount:1}],
@@ -51,7 +52,7 @@ function fixture(t){
 // ── 서비스 ──
 test('only admins read or save, and the board starts empty',t=>{
   const f=fixture(t);
-  assert.deepEqual(f.service.getSnapshot(f.admin),{hasSnapshot:false,snapshot:null,syncedAt:null,syncedBy:null});
+  assert.deepEqual(f.service.getSnapshot(f.admin),{hasSnapshot:false,snapshot:null,syncedAt:null,syncedBy:null,revision:null});
   assert.throws(()=>f.service.getSnapshot(null),{status:401,code:'SYNK_WORKFLOW_BOARD_LOGIN'});
   assert.throws(()=>f.service.getSnapshot(f.member),{status:403,code:'SYNK_WORKFLOW_BOARD_ADMIN'});
   assert.throws(()=>f.service.saveSnapshot(f.member,snapshotInput()),{status:403});
@@ -61,9 +62,9 @@ test('only admins read or save, and the board starts empty',t=>{
 test('a valid snapshot is stored in the documents table and read back with its sync time',t=>{
   const f=fixture(t);
   const saved=f.service.saveSnapshot(f.admin,snapshotInput());
-  assert.deepEqual(saved,{stored:true,syncedAt:f.iso(),counts:{workflows:2,github:3,huggingface:2}});
+  assert.deepEqual(saved,{stored:true,syncedAt:f.iso(),revision:1,counts:{workflows:2,github:3,huggingface:2}});
   const read=f.service.getSnapshot(f.admin);
-  assert.equal(read.hasSnapshot,true);assert.equal(read.syncedAt,f.iso());assert.equal(read.syncedBy,f.admin.id);
+  assert.equal(read.hasSnapshot,true);assert.equal(read.syncedAt,f.iso());assert.equal(read.syncedBy,f.admin.id);assert.equal(read.revision,1);
   assert.equal(read.snapshot.generatedAt,'2026-12-02T04:00:00.000Z');
   assert.equal(read.snapshot.workflows[1].name,'수집 감시');
   assert.equal(read.snapshot.github[0].sourceUrl,'https://github.com/facebookresearch/demucs');
@@ -178,6 +179,74 @@ test('GB3: generatedAt is compared to the nanosecond, so a board a fraction of a
   assert.equal(f.service.saveSnapshot(f.admin,snapshotInput({generatedAt:'2026-12-02T04:29:59.9999Z'})).stored,false);
 });
 
+test('GA1: Windows home folders in capitals (C:\\USERS, /c/USERS) are masked in text and refused in links',t=>{
+  for(const [input,expected] of [
+    ['C:\\USERS\\Demo User\\work\\report.ps1','~\\work\\report.ps1'],
+    ['"C:\\USERS\\Demo User\\work\\report.ps1"','"~\\work\\report.ps1"'],
+    ['c:/users/tester/a.txt','~/a.txt'],
+    ['C:\\uSeRs\\tester','~'],
+    ['/c/USERS/Demo User/repo/a.js','~/repo/a.js'],
+    ['/mnt/c/USERS/tester/repo','~/repo'],
+  ])assert.equal(workflowBoardMask(input),expected,input);
+  for(const bad of ['https://example.test/?file=C:%5CUSERS%5CDemo%20User%5Cwork%5Creport.ps1','https://example.test/view?f=C:/USERS/tester/a',
+    'https://example.test/c/USERS/tester/a','https://example.test/mnt/c/USERS/tester/a','https://example.test/?p=%2Fc%2FUSERS%2Ftester'])assert.equal(workflowBoardLink(bad),'',bad);
+  // 주소 경로의 users는 그대로 연다(GitHub 사용자 쪽)
+  assert.equal(workflowBoardLink('https://github.com/users/octocat'),'https://github.com/users/octocat');
+  const f=fixture(t);
+  f.service.saveSnapshot(f.admin,snapshotInput({workflows:[{id:'w1',name:'보고',codePath:'C:\\USERS\\Demo User\\work\\report.ps1',description:'C:\\USERS\\Demo User\\work\\report.ps1 실행'}],
+    github:[{id:'g1',name:'tool',sourceUrl:'https://example.test/?file=C:%5CUSERS%5CDemo%20User%5Ca.txt'}]}));
+  const snap=f.service.getSnapshot(f.admin).snapshot;
+  assert.deepEqual([snap.workflows[0].codePath,snap.workflows[0].description,snap.github[0].sourceUrl],['~\\work\\report.ps1','~\\work\\report.ps1 실행','']);
+  assert.equal(/Demo User|USERS/i.test(JSON.stringify(f.store.get(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID))),false,'nothing of the account name is stored');
+});
+
+test('GA2·GA3: cookie headers and percent-encoded secret query names are hidden before saving',t=>{
+  for(const [input,expected] of [
+    ['Cookie: sid=abc; theme=dark','Cookie: [비공개키]'],
+    ['Set-Cookie: session=abc; Path=/; HttpOnly','Set-Cookie: [비공개키]'],
+    ['curl -H "Cookie: sid=abc; csrf=def" https://example.test/','curl -H "Cookie: [비공개키]" https://example.test/'],
+    ['set-cookie:sid=1\n다음 줄','set-cookie:[비공개키]\n다음 줄'],
+    ['sessionCookie 칸 이름','sessionCookie 칸 이름'],
+    ['https://example.test/cb?%73ession=abc&q=1','https://example.test/cb?%73ession=[비공개키]&q=1'],
+    ['https://example.test/cb?%2573ession=abc&q=1','https://example.test/cb?%2573ession=[비공개키]&q=1'],
+    ['https://example.test/cb?api%5Fkey=abc&q=1','https://example.test/cb?api%5Fkey=[비공개키]&q=1'],
+    ['https://example.test/cb?%74oken%ZZ=abc&q=1','https://example.test/cb?%74oken%ZZ=[비공개키]&q=1'],
+    ['https://example.test/cb?%E2%9C%93=ok&keyword=1&%ZZ=2','https://example.test/cb?%E2%9C%93=ok&keyword=1&%ZZ=2'],
+  ])assert.equal(workflowBoardMask(input),expected,input);
+  // 링크에서는 두 번 싼 이름(%2573ession)도 비밀 칸으로 보고 뗀다
+  assert.equal(workflowBoardLink('https://example.test/cb?%2573ession=abc&keep=1'),'https://example.test/cb?keep=1');
+  assert.equal(workflowBoardLink('https://example.test/cb?%73ession=abc&keep=1'),'https://example.test/cb?keep=1');
+  const f=fixture(t);
+  f.service.saveSnapshot(f.admin,snapshotInput({workflows:[{id:'w1',name:'쿠키',description:'Cookie: sid=synthetic-cookie-value; theme=dark',
+    detail:{note:'https://example.test/cb?%73ession=synthetic-session-value&q=1'}}]}));
+  const stored=JSON.stringify(f.store.get(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID));
+  for(const leak of ['synthetic-cookie-value','synthetic-session-value','theme=dark'])assert.equal(stored.includes(leak),false,leak);
+});
+
+test('GA4·GA5: the same board sent again keeps its sync time and revision, a changed board gets the next revision, and reads carry it',t=>{
+  const f=fixture(t);
+  const first=f.service.saveSnapshot(f.admin,snapshotInput());
+  assert.equal(first.stored,true);assert.equal(first.revision,1);
+  f.advance(3600000);
+  const again=f.service.saveSnapshot(f.admin,snapshotInput());
+  assert.deepEqual(again,{stored:false,syncedAt:first.syncedAt,revision:1,counts:{workflows:2,github:3,huggingface:2}});
+  const read=f.service.getSnapshot(f.admin);
+  assert.equal(read.syncedAt,first.syncedAt,'an old board sent again does not look freshly synced');assert.equal(read.revision,1);
+  // 같은 시각을 다른 시간대로 적어 보내도 같은 판이다
+  assert.equal(f.service.saveSnapshot(f.admin,snapshotInput({generatedAt:'2026-12-02T13:00:00+09:00'})).stored,false);
+  // 같은 시각이라도 내용이 바뀌면 갈아 끼우고 판 번호가 오른다
+  const changed=f.service.saveSnapshot(f.admin,snapshotInput({workflows:[snapshotInput().workflows[0]]}));
+  assert.deepEqual(changed,{stored:true,syncedAt:f.iso(),revision:2,counts:{workflows:1,github:3,huggingface:2}});
+  const older=f.service.saveSnapshot(f.admin,snapshotInput({generatedAt:'2026-12-02T03:00:00.000Z',workflows:[]}));
+  assert.deepEqual(older,{stored:false,syncedAt:changed.syncedAt,revision:2,counts:{workflows:1,github:3,huggingface:2}},'counts describe the board that stays');
+  assert.equal(f.service.saveSnapshot(f.admin,snapshotInput({generatedAt:'2026-12-02T04:10:00.000Z'})).revision,3);
+  assert.equal(f.store.get(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID).revision,3);assert.equal(f.service.getSnapshot(f.admin).revision,3);
+  // 판 번호가 없던 예전 판을 읽으면 번호는 비어 있고, 그다음 판은 1부터 센다
+  f.store.put(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID,{version:1,generatedAt:'2026-12-02T04:20:00.000Z',syncedAt:f.iso(),syncedBy:f.admin.id,snapshot:normalizeWorkflowBoardSnapshot(snapshotInput(),{now:NOW})});
+  assert.equal(f.service.getSnapshot(f.admin).revision,null);
+  assert.equal(f.service.saveSnapshot(f.admin,snapshotInput({generatedAt:'2026-12-02T04:25:00.000Z'})).revision,1);
+});
+
 test('malformed or oversized snapshots are refused with 400, and a body over two million bytes with 413',t=>{
   const f=fixture(t);
   const bad=over=>()=>f.service.saveSnapshot(f.admin,snapshotInput(over));
@@ -277,24 +346,51 @@ test('a snapshot post needs the same origin and the session CSRF token, is cappe
   await assert.rejects(noOrigin({method:'POST',headers:{'x-csrf-token':'c'},payload:snapshotInput()},{setHeader(){}},{url:new URL('/api/workflow-board/snapshot',ORIGIN)}),{code:'SYNK_WORKFLOW_BOARD_CSRF'});
 });
 
+// 실제 서버 시험의 자식 프로세스 환경. 호스트에 깔린 회사 서버 배포 설정(SYNK_COMPANY_*)과 메신저 경로(MESSENGER_DATA_DIR)는
+// 모두 빼서 호스트 설정이 시험 서버에 스며들지 않게 한다(GB1). Windows 환경 변수 이름은 대소문자를 가리지 않으므로 이름도 그렇게 비교한다.
+function isolatedServerEnv(base=process.env){
+  return Object.fromEntries(Object.entries(base).filter(([name])=>!/^SYNK_COMPANY_/i.test(name)&&!/^MESSENGER_DATA_DIR$/i.test(name)));
+}
+
+test('GB1: the real server child never inherits company deployment settings or the host messenger folder',()=>{
+  const env=isolatedServerEnv({PATH:'p',SYNK_COMPANY_REQUIRE_EXISTING_DATA:'1',SYNK_COMPANY_ORIGIN:'https://host.example',SYNK_COMPANY_DATA:'D:\\live',
+    synk_company_port:'80',MESSENGER_DATA_DIR:'D:\\m',Messenger_Data_Dir:'x',SYNK_OTHER:'kept',MESSENGER_DATA_DIR_OLD:'kept'});
+  assert.deepEqual(env,{PATH:'p',SYNK_OTHER:'kept',MESSENGER_DATA_DIR_OLD:'kept'});
+});
+
 test('the real company server serves the board API and screen files to an admin login with its CSRF token',{timeout:65000},async()=>{
   const run=async function(){
     const {default:assert}=await import('node:assert/strict');
-    const {mkdtemp,rm}=await import('node:fs/promises'),{existsSync}=await import('node:fs'),{tmpdir}=await import('node:os'),{join,dirname,resolve}=await import('node:path');
+    const {mkdtemp,mkdir,rm}=await import('node:fs/promises'),{existsSync}=await import('node:fs'),{tmpdir}=await import('node:os'),{join,dirname,resolve}=await import('node:path');
     const {createServer}=await import('node:net');
     const {createCompanyApp}=await import(process.argv[1]);
-    const directory=await mkdtemp(join(tmpdir(),'synk-workflow-board-server-')),probe=createServer();
-    await new Promise(done=>probe.listen(0,'127.0.0.1',done));const port=probe.address().port;await new Promise(done=>probe.close(done));
+    // 부모가 호스트 배포 설정을 일부러 얹어 보냈어도 자식에는 하나도 남지 않는다(GB1)
+    assert.deepEqual(Object.keys(process.env).filter(name=>/^SYNK_COMPANY_|^MESSENGER_DATA_DIR$/i.test(name)),[]);
+    const directory=await mkdtemp(join(tmpdir(),'synk-workflow-board-server-'));
     // 메신저 자료는 시험 폴더 안에만 둔다(GC1). 호스트에 MESSENGER_DATA_DIR이 있어도 그 DB를 열지 않는지 가짜 호스트 경로로 확인한다.
-    const messengerDataDir=join(directory,'messenger'),hostMessenger=join(directory,'host-messenger-must-stay-untouched');
+    const hostMessenger=join(directory,'host-messenger-must-stay-untouched');
     process.env.MESSENGER_DATA_DIR=hostMessenger;
-    let app;
+    const listenAt=async server=>{await new Promise(done=>server.listen(0,'127.0.0.1',done));return server.address().port;};
+    const freePort=async()=>{const probe=createServer(),port=await listenAt(probe);await new Promise(done=>probe.close(done));return port;};
+    // 빈 포트를 골라 닫은 뒤 다시 여는 사이에 다른 프로그램이 그 포트를 잡을 수 있다(GB4). 포트 0은 서버의 기본 출처 주소가 :0으로 굳어
+    // 로그인 검사가 어긋나므로 쓰지 않고, 겹치면(EADDRINUSE) 새 자료 폴더와 새 포트로 다시 띄운다. 첫 포트는 일부러 막아 두어 다시 띄우는 길을 매번 지난다.
+    const blocker=createServer(),busyPort=await listenAt(blocker);
+    const password='synthetic-workflow-board-password';
+    let app,admin,member,messengerDataDir,base,attempts=0;
     try{
-      app=createCompanyApp({dataDir:directory,messengerDataDir,port,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
-      const password='synthetic-workflow-board-password';
-      const admin=app.store.createUser({name:'Synthetic operator',email:'board-admin@example.test',role:'admin',password});
-      const member=app.store.createUser({name:'Synthetic member',email:'board-member@example.test',role:'member',password});
-      await app.start();const base='http://127.0.0.1:'+port;
+      try{
+        for(const pick=[busyPort];;){
+          attempts++;
+          const port=pick.shift()??await freePort(),root=join(directory,`attempt-${attempts}`);
+          await mkdir(root,{recursive:true});messengerDataDir=join(root,'messenger');
+          const candidate=createCompanyApp({dataDir:root,messengerDataDir,port,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+          admin=candidate.store.createUser({name:'Synthetic operator',email:'board-admin@example.test',role:'admin',password});
+          member=candidate.store.createUser({name:'Synthetic member',email:'board-member@example.test',role:'member',password});
+          try{await candidate.start();app=candidate;base='http://127.0.0.1:'+port;break;}
+          catch(error){await candidate.stop().catch(()=>{});if(error?.code!=='EADDRINUSE'||attempts>=5)throw error;}
+        }
+      }finally{await new Promise(done=>blocker.close(done));}
+      assert.ok(attempts>=2,'a port taken between the probe and the listen is retried on a new port');
       const login=async user=>{const r=await fetch(base+'/api/login',{method:'POST',headers:{Origin:base,'content-type':'application/json'},body:JSON.stringify({email:user.email,password})});
         assert.equal(r.status,200);return {details:await r.json(),cookie:r.headers.get('set-cookie').split(';')[0]};};
       const call=async(who,path,method='GET',body,raw)=>{
@@ -307,13 +403,27 @@ test('the real company server serves the board API and screen files to an admin 
       assert.equal((await call(person,'/api/workflow-board')).status,403);
       const board={version:1,generatedAt:new Date().toISOString(),summary:{totalWorkflows:1},workflows:[{id:'w1',name:'백업 예약',rawPath:'C:\\Users\\tester\\a.js',codePath:'C:\\Users\\tester\\a.js'}],github:[],huggingface:[]};
       const pushed=await call(tool,'/api/workflow-board/snapshot','POST',board);
-      assert.equal(pushed.status,200);assert.equal(pushed.body.stored,true);
+      assert.equal(pushed.status,200);assert.equal(pushed.body.stored,true);assert.equal(pushed.body.revision,1);
       const read=await call(tool,'/api/workflow-board');
       assert.equal(read.body.hasSnapshot,true);assert.equal(read.body.snapshot.workflows[0].codePath,'~\\a.js');assert.equal(read.body.snapshot.workflows[0].rawPath,undefined);
+      assert.equal(read.body.revision,1);
+      // 같은 판을 다시 보내면 저장하지 않고 동기화 시각과 판 번호를 그대로 둔다(GA4)
+      const resent=await call(tool,'/api/workflow-board/snapshot','POST',board);
+      assert.equal(resent.status,200);assert.deepEqual([resent.body.stored,resent.body.syncedAt,resent.body.revision],[false,pushed.body.syncedAt,1]);
       assert.equal((await call(tool,'/api/workflow-board?x=1')).status,400);
       assert.equal((await call(tool,'/api/workflow-board/snapshot','POST',{version:1})).status,400);
-      const huge=JSON.stringify({...board,pad:'x'.repeat(2000001)});
-      assert.equal((await call(tool,'/api/workflow-board/snapshot','POST',undefined,huge)).status,413);
+      // 본문 한도는 HTTP에서 바이트로 잰다(GB2). 작은 정상 판 앞뒤를 JSON 공백으로 채워 크기만 다르게 한다.
+      // 2,000,001바이트는 413이고, 한도와 꼭 같은 2,000,000바이트는 받아서 저장한다.
+      const padded=(value,total)=>{
+        const json=JSON.stringify(value),free=total-Buffer.byteLength(json,'utf8'),front=Math.floor(free/2);
+        const text=' '.repeat(front)+json+' '.repeat(free-front);assert.equal(Buffer.byteLength(text,'utf8'),total);return text;
+      };
+      const paddedBoard=name=>({...board,generatedAt:new Date().toISOString(),workflows:[{id:'w1',name}]});
+      assert.equal((await call(tool,'/api/workflow-board/snapshot','POST',undefined,padded(paddedBoard('한도를 넘은 판'),2000001))).status,413);
+      assert.equal((await call(tool,'/api/workflow-board')).body.revision,1,'the refused body changed nothing');
+      const atLimit=await call(tool,'/api/workflow-board/snapshot','POST',undefined,padded(paddedBoard('한도에 꼭 맞춘 판'),2000000));
+      assert.equal(atLimit.status,200);assert.equal(atLimit.body.stored,true);assert.equal(atLimit.body.revision,2);
+      assert.equal((await call(tool,'/api/workflow-board')).body.snapshot.workflows[0].name,'한도에 꼭 맞춘 판');
       const demo=await fetch(base+'/api/workflow-board',{headers:{Origin:base,Cookie:tool.cookie,'X-Synk-Demo':'1'}});
       assert.equal(demo.status,403);await demo.arrayBuffer();
       for(const [path,type] of [['/workflow-board.js','text/javascript'],['/workflow-board.css','text/css']]){
@@ -330,8 +440,10 @@ test('the real company server serves the board API and screen files to an admin 
     }
   };
   const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
-  // 자식 프로세스는 호스트의 메신저 경로와 회사 자료 경로를 물려받지 않는다(GC1)
-  const env={...process.env};delete env.MESSENGER_DATA_DIR;delete env.SYNK_COMPANY_DATA;
+  // 자식 프로세스는 호스트의 회사 서버 설정과 메신저 경로를 하나도 물려받지 않는다(GC1, GB1).
+  // 호스트가 배포 설정을 깔아 둔 상황을 일부러 얹어서 보낸다. 하나라도 새어 들어가면 빈 자료 거절이나 출처 불일치로 서버가 뜨지 않는다.
+  const env=isolatedServerEnv({...process.env,SYNK_COMPANY_REQUIRE_EXISTING_DATA:'1',SYNK_COMPANY_ORIGIN:'https://host-deploy.example.invalid',
+    SYNK_COMPANY_DATA:join(tmpdir(),'host-company-data-must-stay-untouched'),MESSENGER_DATA_DIR:join(tmpdir(),'host-messenger-must-stay-untouched')});
   const result=await promisify(execFile)(process.execPath,['--input-type=module','-e','('+run.toString()+')()',new URL('./server.mjs',import.meta.url).href],{encoding:'utf8',timeout:60000,maxBuffer:1024*1024,env});
   assert.match(result.stdout,/workflow board api verified/);
 });
@@ -341,25 +453,64 @@ const screenSource=readFileSync(new URL('./public/workflow-board.js',import.meta
 const screenCss=readFileSync(new URL('./public/workflow-board.css',import.meta.url),'utf8');
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tick=()=>new Promise(done=>setImmediate(done));
-const served=(snapshot=normalizeWorkflowBoardSnapshot(snapshotInput(),{now:NOW}),syncedAt=new Date().toISOString())=>({hasSnapshot:true,snapshot,syncedAt,syncedBy:'u1'});
+// 화면 시험의 판은 PC가 방금 만들어 방금 올린 판이다(generatedAt을 syncedAt에 맞춘다).
+// 화면은 두 시각 중 이른 쪽으로 24시간 경고를 판단하므로, 이렇게 해야 시험을 돌리는 날짜와 상관없이 결과가 같다.
+const served=(snapshot=normalizeWorkflowBoardSnapshot(snapshotInput(),{now:NOW}),syncedAt=new Date().toISOString())=>({hasSnapshot:true,snapshot:{...snapshot,generatedAt:syncedAt},syncedAt,syncedBy:'u1'});
+
+// 가짜 DOM 요소. matches와 closest는 선택자의 조건([data-*]는 dataset, [role] 같은 속성은 attrs, .이름은 class)을 실제로 맞춰 본다.
+// 선택자가 맞지 않으면 null이라, 화면 코드가 엉뚱한 선택자를 써도 시험이 우연히 통과하지 않는다(GB3).
+const SELECTOR_PART=/\[([a-z-]+)(?:="([^"]*)")?\]|\.([A-Za-z0-9_-]+)/g;
+function fakeMatches(node,selector){
+  return selector.split(',').map(part=>part.trim()).some(part=>{
+    if(!part||part.replace(SELECTOR_PART,'')!=='')throw new Error(`가짜 DOM이 모르는 선택자: ${selector}`);
+    return [...part.matchAll(SELECTOR_PART)].every(([,attr,value,cls])=>{
+      if(cls)return Boolean(node?.classList?.contains(cls));
+      const actual=attr.startsWith('data-')?node?.dataset?.[attr.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]:node?.attrs?.[attr];
+      return actual!==undefined&&actual!==null&&(value===undefined||String(actual)===value);
+    });
+  });
+}
+function fakeElement(dataset={},{attrs={},classes=[],parent=null}={}){
+  const node={disabled:false,dataset,attrs,parentElement:parent,classList:{contains:name=>classes.includes(name)},
+    matches:selector=>fakeMatches(node,selector),
+    closest(selector){for(let at=node;at;at=at.parentElement)if(fakeMatches(at,selector))return at;return null;}};
+  return node;
+}
 
 function client({user={id:'u1',role:'admin'},tab='workflow-board',demo=false,reply}={}){
-  const listeners={},calls=[],notices=[],copies=[];
+  const listeners={},calls=[],notices=[],copies=[],timers=new Map();let timerId=0;
   const context=vm.createContext({
     state:{user,tab},escape:escapeHtml,icon:name=>`<svg data-icon="${name}"></svg>`,notify:message=>notices.push(message),
     isAdmin:()=>user?.role==='admin',isDemoMode:()=>demo,
     api:async(...args)=>{calls.push(args);return (reply||(()=>served()))(...args);},
     queueMicrotask,setTimeout,clearTimeout,URL,Intl,CSS:{escape:s=>s},
+    // 1분 시계는 가짜 시계로 받는다. 시험이 직접 한 번씩 돌린다
+    setInterval:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;},clearInterval:id=>{timers.delete(id);},
     navigator:{clipboard:{writeText:async text=>{copies.push(text);}}},
-    document:{activeElement:null,addEventListener(type,fn){(listeners[type]||=[]).push(fn);},querySelector:()=>null,querySelectorAll:()=>[]},
+    document:{hidden:false,activeElement:null,addEventListener(type,fn){(listeners[type]||=[]).push(fn);},querySelector:()=>null,querySelectorAll:()=>[]},
   });
   vm.runInContext(screenSource,context);
   const fire=(type,target,extra={})=>{for(const fn of listeners[type]||[])fn({target,preventDefault(){},...extra});};
-  const click=dataset=>{const target={disabled:false,dataset,closest:()=>target};fire('click',target);};
+  const click=(dataset,options)=>{const target=fakeElement(dataset,options);fire('click',target);return target;};
   const run=code=>vm.runInContext(code,context);
   const allTabs=()=>['overview','workflows','github','models','guide'].map(id=>{run(`workflowBoard.tab=${JSON.stringify(id)}`);return [id,run('workflowBoardBody()')];});
-  return {context,calls,notices,copies,fire,click,run,allTabs,load:()=>run('workflowBoardLoad()')};
+  const clock=()=>{for(const {fn} of [...timers.values()])fn();};
+  return {context,calls,notices,copies,timers,clock,fire,click,run,allTabs,load:()=>run('workflowBoardLoad()')};
 }
+
+test('GB3: the fake DOM only finds an element when the selector really matches it',()=>{
+  const button=fakeElement({wfbAction:'open',wfbKind:'workflow'}),inner=fakeElement({},{parent:button});
+  assert.equal(inner.closest('[data-wfb-action]'),button,'a click inside a button finds the button');
+  assert.equal(inner.closest('[data-wfb-copy]'),null);
+  assert.equal(button.closest('[data-wfb-action="open"]'),button);assert.equal(button.closest('[data-wfb-action="copy"]'),null);
+  const tab=fakeElement({wfbTab:'overview'},{attrs:{role:'tab'}});
+  assert.equal(tab.closest('[role="tab"][data-wfb-tab]'),tab);
+  assert.equal(fakeElement({wfbTab:'overview'}).closest('[role="tab"][data-wfb-tab]'),null,'a tab id without the tab role is not a tab');
+  const row=fakeElement({tab:'workflow-board'},{classes:['ws-side-link']});
+  assert.equal(row.matches('.ws-side-link[data-tab="workflow-board"],.ws-tools-link[data-tab="workflow-board"]'),true);
+  assert.equal(row.matches('.ws-tools-link[data-tab="workflow-board"]'),false);
+  assert.throws(()=>row.matches('div > a'),/모르는 선택자/);
+});
 
 test('the screen is only for admins outside the demo, and opening it reads the board once',async()=>{
   for(const f of [client({user:{id:'m',role:'member'}}),client({user:{id:'v',role:'viewer'}}),client({demo:true}),client({user:null})]){
@@ -396,7 +547,9 @@ test('five jelly tabs render their own content from the snapshot',async()=>{
   assert.match(body.github,/data-wfb-action="copy" data-wfb-copy="D:\\SYNK-LoRA\\tools\\demucs"/);
   assert.equal(body.github.includes('폴더 열기'),false,'the web shows a copy button instead of opening a folder');
   assert.match(body.models,/blobs 기준 실용량/);assert.match(body.models,/모델 캐시<span class="wfb-tab-count">1<\/span>/);assert.match(body.models,/Ollama<span class="wfb-tab-count">1<\/span>/);
-  assert.ok(body.models.indexOf('adefossez/HTDemucs')<body.models.indexOf('qwen3.8'),'models are sorted by size');
+  // 표본에서는 작은 qwen3.8(2048B)이 앞이다. 화면은 큰 HTDemucs(4096B)를 앞으로 옮겨야 한다(GB5)
+  assert.deepEqual(Array.from(f.run('wfbSnap().huggingface.map(item=>item.name)')),['qwen3.8','adefossez/HTDemucs']);
+  assert.ok(body.models.indexOf('adefossez/HTDemucs')>0&&body.models.indexOf('adefossez/HTDemucs')<body.models.indexOf('qwen3.8'),'models are sorted by size, largest first');
   assert.match(body.guide,/시장 데이터를 먼저 모으세요/);assert.match(body.guide,/텔레그램 원격 지휘/);assert.match(body.guide,/1단계 바깥 정보 수집/);
   // GitHub 하위 구분
   f.run("workflowBoard.tab='github'");f.click({wfbAction:'gh-sub',wfbValue:'own'});
@@ -441,14 +594,20 @@ test('a row opens a detail sheet that Escape closes, and the copy button copies 
   const focused=[],first={focus:()=>focused.push('first')},last={focus:()=>focused.push('last')};
   const fakeSheet={querySelectorAll:()=>[first,last],contains:node=>node===first||node===last};
   f.context.document.querySelector=selector=>selector==='[data-wfb-root] .wfb-sheet'?fakeSheet:null;
-  f.context.document.activeElement=last;f.fire('keydown',{closest:()=>null},{key:'Tab'});
-  f.context.document.activeElement=first;f.fire('keydown',{closest:()=>null},{key:'Tab',shiftKey:true});
-  f.context.document.activeElement=null;f.fire('keydown',{closest:()=>null},{key:'Tab'});
+  f.context.document.activeElement=last;f.fire('keydown',fakeElement(),{key:'Tab'});
+  f.context.document.activeElement=first;f.fire('keydown',fakeElement(),{key:'Tab',shiftKey:true});
+  f.context.document.activeElement=null;f.fire('keydown',fakeElement(),{key:'Tab'});
   assert.deepEqual(focused,['first','last','first']);
   f.context.document.querySelector=()=>null;f.context.document.activeElement=null;
-  f.fire('keydown',{closest:()=>null},{key:'Escape'});
+  f.fire('keydown',fakeElement(),{key:'Escape'});
   assert.equal(f.run('workflowBoard.detail'),null);assert.equal(f.run('workflowBoardDetail()'),'');
-  f.click({wfbAction:'open',wfbKind:'model',wfbIndex:'0',wfbKey:'open:model:0'});
+  // 단추가 아닌 곳을 누르면 아무것도 열리지 않고, 단추 안의 글자나 그림을 눌러도 그 단추가 열린다
+  f.click({wfbKind:'workflow',wfbIndex:'0'});assert.equal(f.run('workflowBoard.detail'),null);
+  f.fire('click',fakeElement({},{parent:fakeElement({wfbAction:'open',wfbKind:'workflow',wfbIndex:'1',wfbKey:'open:workflow:1'})}));
+  assert.equal(JSON.stringify(f.run('workflowBoard.detail')),'{"kind":"workflow","index":1}');
+  f.click({wfbAction:'close'});
+  // 표본에서 허깅페이스 모델은 두 번째 줄이다(작은 Ollama 모델이 앞)
+  f.click({wfbAction:'open',wfbKind:'model',wfbIndex:'1',wfbKey:'open:model:1'});
   sheet=f.run('workflowBoardDetail()');
   assert.match(sheet,/4.0 KB \(blobs 기준 실용량\)/);assert.match(sheet,/href="https:\/\/huggingface.co\/adefossez\/HTDemucs" target="_blank" rel="noopener noreferrer"/);
   f.click({wfbAction:'close'});assert.equal(f.run('workflowBoard.detail'),null);
@@ -569,24 +728,29 @@ test('CB5: an unknown workflow status counts as needing a look, not as running',
 });
 
 // 메뉴 줄 하나를 흉내 낸다. 서랍 줄은 이름 칸과 끝 화살표로 시작하고, 왼쪽 메뉴 줄은 끝에 아무것도 없다.
-function fakeMenuRow(kind){
-  const row={kind,children:[],classList:{contains:name=>name===kind},
-    querySelector(selector){return selector==='[data-wfb-badge]'?row.children.find(node=>node.badge)||null:null;},
+// 줄은 실제 클래스와 data-tab을 갖고, 줄 안 조회도 선택자를 실제로 맞춰 본다(GB3).
+function fakeMenuRow(kind,tab='workflow-board'){
+  const row={kind,children:[],dataset:{tab},attrs:{},classList:{contains:name=>name===kind},
+    querySelector(selector){return row.children.find(node=>fakeMatches(node,selector))||null;},
     insertAdjacentHTML(where,html){
-      const node={html,badge:html.includes('data-wfb-badge'),classList:{contains:()=>false},remove(){row.children=row.children.filter(item=>item!==node);}};
+      assert.equal(where,'beforeend');
+      const node={html,dataset:html.includes('data-wfb-badge')?{wfbBadge:''}:{},attrs:{},classList:{contains:()=>false},remove(){row.children=row.children.filter(item=>item!==node);}};
       Object.defineProperty(node,'innerHTML',{get:()=>node.html,set:value=>{node.html=value;}});
       row.children.push(node);
     },
     text(){return row.children.map(node=>node.html||'[main]').join('');}};
-  if(kind==='ws-tools-link'){row.children.push({classList:{contains:name=>name==='ws-tools-link-main'},remove(){throw new Error('the label stays');}});row.insertAdjacentHTML('beforeend','<svg data-icon="right"></svg>');}
+  if(kind==='ws-tools-link'){row.children.push({dataset:{},attrs:{},classList:{contains:name=>name==='ws-tools-link-main'},remove(){throw new Error('the label stays');}});row.insertAdjacentHTML('beforeend','<svg data-icon="right"></svg>');}
   return row;
 }
+const fakeMenu=rows=>selector=>rows.filter(row=>fakeMatches(row,selector));
 
 test('GB7·CB6·CB7: the menu mark reads the board quietly once before the tab is opened, shows nothing extra when all is well, and swaps the drawer arrow in place',async()=>{
   let board=snapshotInput();
   const f=client({tab:'home',reply:()=>served(normalizeWorkflowBoardSnapshot(board,{now:NOW}))});
   const side=fakeMenuRow('ws-side-link'),drawer=fakeMenuRow('ws-tools-link');
-  f.context.document.querySelectorAll=selector=>selector.includes('[data-tab="workflow-board"]')?[side,drawer]:[];
+  // 다른 메뉴 줄(수집 자료)과, 계기판 data-tab을 가졌지만 메뉴 줄 클래스가 아닌 요소는 건드리지 않아야 한다
+  const otherRow=fakeMenuRow('ws-side-link','collected'),notMenu=fakeMenuRow('ws-other-link');
+  f.context.document.querySelectorAll=fakeMenu([side,drawer,otherRow,notMenu]);
   // 아직 읽은 판이 없으면 표시는 빈 글이다(서랍 줄은 drawerButton이 화살표를 단다). 그리는 김에 조용히 한 번 읽는다
   assert.equal(f.run('workflowBoardBadge()'),'');
   assert.equal(f.run('workflowBoardBadge()'),'','a second paint does not queue a second read');
@@ -596,6 +760,7 @@ test('GB7·CB6·CB7: the menu mark reads the board quietly once before the tab i
   assert.equal(drawer.text().includes('data-icon="right"'),false,'the drawer arrow gives way to the mark');
   assert.match(drawer.text(),/^\[main\]<span class="wfb-drawer-badge" data-wfb-badge>/);
   assert.match(f.run('workflowBoardBadge()'),/확인 필요 1건/);
+  assert.deepEqual([otherRow.text(),notMenu.text()],['',''],'only the board rows of the menu are touched');
   f.run('workflowBoardBadge()');await tick();assert.equal(f.calls.length,1,'read again only after ten minutes');
   // 확인할 것이 없어지면 표시를 빼고, 서랍 줄에는 다른 줄처럼 화살표를 돌려 둔다. 왼쪽 메뉴 줄에는 화살표가 붙지 않는다
   board=snapshotInput({generatedAt:'2026-12-02T04:30:00.000Z',workflows:[snapshotInput().workflows[0]]});
@@ -606,6 +771,7 @@ test('GB7·CB6·CB7: the menu mark reads the board quietly once before the tab i
   // 하루 넘게 멈춘 동기화는 ! 표시다
   f.run(`workflowBoard.data.syncedAt=${JSON.stringify(new Date(Date.now()-30*3600000).toISOString())};workflowBoardPaint()`);
   assert.match(side.text(),/wfb-nav-stale/);assert.match(f.run('workflowBoardBadge()'),/PC 동기화가 하루 넘게 멈춰 있어요/);
+  assert.deepEqual([otherRow.text(),notMenu.text()],['','']);
   // 서랍을 열 때 부르는 확인은 10분이 지나야 다시 읽는다
   f.run('workflowBoardBadgeEnsure()');await tick();assert.equal(f.calls.length,2);
   f.run('workflowBoard.loadedAt=Date.now()-11*60000;workflowBoard.triedAt=0;workflowBoardBadgeEnsure()');await tick();await tick();assert.equal(f.calls.length,3);
@@ -639,6 +805,96 @@ test('GB8: switching tabs keeps the sideways scroll of the tab row and pulls onl
   // 판을 새로 그리기만 할 때는 아무것도 끌어오지 않는다(세로로 화면이 튀지 않게)
   track.scrollLeft=180;f.run('workflowBoardPaint()');
   assert.equal(reveals.length,1);assert.equal(track.scrollLeft,180);
+});
+
+test('GB3: arrow keys move between tabs only from a real tab element',async()=>{
+  const f=client();await f.load();
+  f.fire('keydown',fakeElement({wfbTab:'overview'}),{key:'ArrowRight'});
+  assert.equal(f.run('workflowBoard.tab'),'overview','an element without the tab role is ignored');
+  f.fire('keydown',fakeElement({},{parent:fakeElement({wfbTab:'overview'},{attrs:{role:'tab'}})}),{key:'ArrowRight'});
+  assert.equal(f.run('workflowBoard.tab'),'workflows','a key from inside a tab moves to the next tab');
+  f.fire('keydown',fakeElement({wfbTab:'workflows'},{attrs:{role:'tab'}}),{key:'End'});
+  assert.equal(f.run('workflowBoard.tab'),'guide');
+  f.fire('keydown',fakeElement({wfbTab:'overview'},{attrs:{role:'tab'}}),{key:'ArrowLeft'});
+  assert.equal(f.run('workflowBoard.tab'),'guide','left from the first tab wraps to the last');
+});
+
+test('GA4: an old board sent again still looks old, because the time and the 24-hour warning follow when the PC made it',async()=>{
+  const made=new Date(Date.now()-30*3600000).toISOString(),arrived=new Date().toISOString();
+  const calm=normalizeWorkflowBoardSnapshot(snapshotInput({workflows:[snapshotInput().workflows[0]]}),{now:NOW});
+  const f=client({reply:()=>({hasSnapshot:true,snapshot:{...calm,generatedAt:made},syncedAt:arrived,syncedBy:'u1',revision:4})});await f.load();
+  assert.equal(f.run('wfbStale()'),true,'a fresh arrival time does not hide a board made 30 hours ago');
+  assert.match(f.run('workflowBoardBody()'),/PC 동기화가 24시간 넘게 멈춰 있어요.<\/b> 아래 내용은 30시간 전 기준이라/);
+  assert.match(f.run('workflowBoardStatus()'),/^<span class="wfb-fresh is-stale">마지막 PC 동기화 \d+월 \d+일 \d\d:\d\d, 자료는 \d+월 \d+일 \d\d:\d\d 기준 \(30시간 전\)<\/span>$/);
+  assert.match(f.run('workflowBoardBadge()'),/PC 동기화가 하루 넘게 멈춰 있어요/);
+  // 평소처럼 만들자마자 올린 판은 동기화 시각 하나만 적는다
+  const usual=client({reply:()=>({hasSnapshot:true,snapshot:{...calm,generatedAt:new Date(Date.now()-60000).toISOString()},syncedAt:arrived,syncedBy:'u1'})});await usual.load();
+  assert.match(usual.run('workflowBoardStatus()'),/^<span class="wfb-fresh">마지막 PC 동기화 \d+월 \d+일 \d\d:\d\d \(1분 전\)<\/span>$/);
+  // 판 시각을 읽지 못하면 올라온 시각을 따른다
+  const odd=client({reply:()=>({hasSnapshot:true,snapshot:{...calm,generatedAt:'not a time'},syncedAt:made,syncedBy:'u1'})});await odd.load();
+  assert.equal(odd.run('wfbStale()'),true);assert.match(odd.run('workflowBoardStatus()'),/\(30시간 전\)/);
+});
+
+test('GA5: a new revision closes the open detail even when the board time is the same, and the same revision keeps it open',async()=>{
+  let at=new Date().toISOString(),revision=1,name='백업 예약';
+  const board=()=>{const snap=normalizeWorkflowBoardSnapshot(snapshotInput(),{now:NOW});snap.workflows[0].name=name;return {...snap,generatedAt:at};};
+  const f=client({reply:()=>({hasSnapshot:true,snapshot:board(),syncedAt:at,syncedBy:'u1',...(revision===undefined?{}:{revision})})});await f.load();
+  const open=()=>f.click({wfbAction:'open',wfbKind:'workflow',wfbIndex:'0',wfbKey:'open:workflow:0'});
+  open();assert.equal(JSON.stringify(f.run('workflowBoard.detail')),'{"kind":"workflow","index":0}');
+  await f.load();assert.notEqual(f.run('workflowBoard.detail'),null,'the same revision keeps the detail open');
+  revision=2;name='같은 시각에 바뀐 이름';await f.load();
+  assert.equal(f.run('workflowBoard.detail'),null,'a new revision at the same board time closes it');
+  // 판 번호를 주지 않는 예전 서버에서는 판 시각으로 본다
+  revision=undefined;await f.load();open();
+  await f.load();assert.notEqual(f.run('workflowBoard.detail'),null);
+  at=new Date(Date.parse(at)+1000).toISOString();await f.load();
+  assert.equal(f.run('workflowBoard.detail'),null);
+});
+
+// 계기판 뿌리 하나를 흉내 낸다. 본문에 경고 문단이 그려져 있을 때만 .wfb-stale을 돌려준다. 칸마다 다시 그린 횟수를 센다.
+function fakeBoardRoot(){
+  const writes={};
+  const sink=name=>{let html='';return {get innerHTML(){return html;},set innerHTML(value){html=value;writes[name]=(writes[name]||0)+1;}};};
+  const parts={'[data-wfb-status]':sink('status'),'[data-wfb-tabs]':sink('tabs'),'[data-wfb-body]':sink('body'),'[data-wfb-detail]':sink('detail')},note=sink('note');
+  const root={contains:()=>false,querySelectorAll:()=>[],
+    querySelector:selector=>selector==='.wfb-stale'?(parts['[data-wfb-body]'].innerHTML.includes('class="wfb-stale"')?note:null):parts[selector]||null};
+  return {root,status:parts['[data-wfb-status]'],body:parts['[data-wfb-body]'],note,writes};
+}
+
+test('GA6: while the board is on screen a one-minute clock redraws the time and the 24-hour warning without calling the server, and stops off the board, when hidden or after logout',async()=>{
+  const f=client();await f.load();
+  const board=fakeBoardRoot();
+  f.context.document.querySelector=selector=>selector==='[data-wfb-root]'?board.root:null;
+  f.run('workflowBoardPage()');
+  assert.equal(f.timers.size,1);assert.equal([...f.timers.values()][0].ms,60000);
+  f.run('workflowBoardPage();workflowBoardPaint();workflowBoardBadge()');assert.equal(f.timers.size,1,'one clock at a time');
+  const age=hours=>f.run(`{const at=new Date(Date.now()-${hours}*3600000).toISOString();workflowBoard.data.syncedAt=at;workflowBoard.data.snapshot.generatedAt=at;}`);
+  const bodyWrites=board.writes.body;
+  age(0.1);f.clock();
+  assert.match(board.status.innerHTML,/\(6분 전\)/);assert.equal(board.writes.body,bodyWrites,'only the time is redrawn, the list keeps its place');
+  age(25);f.clock();
+  assert.match(board.body.innerHTML,/PC 동기화가 24시간 넘게 멈춰 있어요/,'crossing 24 hours draws the warning');
+  assert.match(board.status.innerHTML,/class="wfb-fresh is-stale"/);
+  const staleWrites=board.writes.body;
+  age(26);f.clock();
+  assert.equal(board.writes.body,staleWrites);assert.match(board.note.innerHTML,/26시간 전 기준/);assert.match(board.status.innerHTML,/\(26시간 전\)/);
+  age(0.05);f.clock();
+  assert.equal(board.body.innerHTML.includes('24시간 넘게'),false,'a new board takes the warning away');
+  // 창이 숨으면 멈추고, 다시 보이면 흐른 시간을 바로 그린 뒤 다시 건다
+  f.context.document.hidden=true;f.fire('visibilitychange',null);
+  assert.equal(f.timers.size,0,'a hidden window stops the clock');
+  age(27);f.context.document.hidden=false;f.fire('visibilitychange',null);
+  assert.equal(f.timers.size,1);assert.match(board.status.innerHTML,/\(27시간 전\)/,'coming back redraws at once');
+  // 다른 탭으로 옮기면 메뉴가 다시 그려지며 곧바로 멈춘다
+  f.run("state.tab='home';workflowBoardBadge()");assert.equal(f.timers.size,0);
+  f.run("state.tab='workflow-board';workflowBoardPage()");assert.equal(f.timers.size,1);
+  // 메뉴를 다시 그리지 않고 옮겨도 다음 째깍에 스스로 멈추고 아무것도 그리지 않는다
+  const before=board.status.innerHTML;age(28);
+  f.run("state.tab='home'");f.clock();assert.equal(f.timers.size,0);assert.equal(board.status.innerHTML,before);
+  // 로그아웃하면 멈춘다
+  f.run("state.tab='workflow-board';workflowBoardPage()");assert.equal(f.timers.size,1);
+  f.run('state.user=null');f.clock();assert.equal(f.timers.size,0);
+  assert.equal(f.calls.length,1,'the clock never calls the server');
 });
 
 // ── 메뉴(workspace.js, app.js, index.html, server.mjs) ──

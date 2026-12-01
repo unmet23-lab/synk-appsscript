@@ -14,10 +14,16 @@ const WORKFLOW_BOARD_MODELS=[['all','전체',()=>true],['hf-model','모델 캐�
 const WORKFLOW_BOARD_STATUS_LABELS={active:'가동 중',running:'실행 중',attention:'확인 필요',paused:'꺼짐',one_off:'1회성 완료'};
 const WORKFLOW_BOARD_STALE_MS=24*3600000;
 const WORKFLOW_BOARD_REFRESH_MS=5*60000;
+// 계기판을 보고 있는 동안 「몇 분 전」과 24시간 경고만 1분마다 다시 그린다. 서버는 다시 부르지 않는다.
+const WORKFLOW_BOARD_CLOCK_MS=60000;
+// 판 자료와 시차가 이보다 크면 동기화 시각 옆에 자료 기준 시각을 함께 적는다
+const WORKFLOW_BOARD_BASIS_GAP_MS=10*60000;
+let workflowBoardClock=null;
 
 function workflowBoardIdentity(){
   const id=state.user?.id||null;
   if(workflowBoard.userId===id)return;
+  workflowBoardClockStop();
   Object.assign(workflowBoard,{userId:id,data:null,loading:false,queued:false,error:'',request:workflowBoard.request+1,loadedAt:0,triedAt:0,reveal:'',
     tab:'overview',search:'',beginner:true,stage:'all',actor:'all',status:'all',ghSub:'external',hfSub:'all',detail:null,focus:'',opener:''});
 }
@@ -61,7 +67,20 @@ function wfbWhen(iso){
   return `${d.getUTCMonth()+1}월 ${d.getUTCDate()}일 ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
 }
 function wfbSnap(){return workflowBoard.data?.hasSnapshot?wfbObj(workflowBoard.data.snapshot):{};}
-function wfbStale(){const ms=Date.parse(workflowBoard.data?.syncedAt||'');return Boolean(workflowBoard.data?.hasSnapshot)&&Number.isFinite(ms)&&Date.now()-ms>WORKFLOW_BOARD_STALE_MS;}
+// 판이 언제 기준인지. PC가 판을 만든 시각(generatedAt)과 서버에 올라온 시각(syncedAt) 중 더 이른 쪽이다.
+// 오래된 판을 다시 보내 올라온 시각만 새로워져도 「몇 분 전」과 24시간 경고는 자료가 만들어진 때를 따른다.
+function wfbBasisIso(){
+  if(!workflowBoard.data?.hasSnapshot)return '';
+  const times=[wfbSnap().generatedAt,workflowBoard.data.syncedAt].filter(iso=>typeof iso==='string'&&Number.isFinite(Date.parse(iso)));
+  return times.sort((a,b)=>Date.parse(a)-Date.parse(b))[0]||'';
+}
+function wfbStale(){const ms=Date.parse(wfbBasisIso());return Number.isFinite(ms)&&Date.now()-ms>WORKFLOW_BOARD_STALE_MS;}
+// 새로고침 전후가 같은 판인지 보는 표식. 서버가 주는 판 번호가 있으면 그것을, 없으면(예전 서버) 판 생성 시각을 쓴다.
+function wfbBoardMark(data){
+  const revision=data?.revision;
+  if(revision!==undefined&&revision!==null&&revision!=='')return `revision:${revision}`;
+  return `generated:${data?.snapshot?.generatedAt||''}`;
+}
 const wfbIndexed=list=>wfbList(list).map((item,index)=>({item:wfbObj(item),index}));
 const wfbWorkflows=()=>wfbIndexed(wfbSnap().workflows);
 const wfbGithub=()=>wfbIndexed(wfbSnap().github);
@@ -90,10 +109,10 @@ async function workflowBoardLoad({quiet=false}={}){
   try{
     const data=await api('/api/workflow-board');
     if(request!==workflowBoard.request||user!==workflowBoard.userId)return;
-    const before=workflowBoard.data?.snapshot?.generatedAt||'';
+    const before=wfbBoardMark(workflowBoard.data);
     workflowBoard.data=wfbObj(data);workflowBoard.loadedAt=Date.now();workflowBoard.error='';
-    // 새 판이 오면 열린 상세의 번호가 다른 줄을 가리킬 수 있으니 닫는다
-    if(before!==(workflowBoard.data.snapshot?.generatedAt||''))workflowBoard.detail=null;
+    // 새 판이 오면(판 번호가 바뀌면, 같은 시각에 내용만 바뀐 판도) 열린 상세의 번호가 다른 줄을 가리킬 수 있으니 닫는다
+    if(before!==wfbBoardMark(workflowBoard.data))workflowBoard.detail=null;
     workflowBoardFitFilters();
   }catch(error){
     if(request!==workflowBoard.request||user!==workflowBoard.userId)return;
@@ -119,6 +138,8 @@ function ensureWorkflowBoard(){
 // 계기판 탭을 아직 열지 않았어도 메뉴를 그리거나 서랍을 열 때 조용히 한 번 읽어 수를 맞춘다(수집 자료, 공유한 게시물 표시와 같은 결).
 function workflowBoardBadge(){
   workflowBoardIdentity();
+  // 메뉴는 탭을 옮길 때마다 다시 그려지므로, 여기서 1분 시계를 맞추면 다른 탭으로 옮기는 즉시 시계가 멈춘다
+  workflowBoardClockSync();
   if(!workflowBoardAllowed())return '';
   workflowBoardBadgeEnsure();
   const inner=workflowBoardBadgeInner();
@@ -161,8 +182,11 @@ function workflowBoardStatus(){
   const data=workflowBoard.data;
   if(!data)return workflowBoard.loading?'<span class="wfb-fresh">불러오는 중이에요</span>':'';
   if(!data.hasSnapshot)return '<span class="wfb-fresh">아직 PC 동기화 전이에요</span>';
-  const ago=wfbAgo(data.syncedAt);
-  return `<span class="wfb-fresh${wfbStale()?' is-stale':''}">마지막 PC 동기화 ${escape(wfbWhen(data.syncedAt))}${ago?` (${escape(ago)})`:''}</span>`;
+  const basis=wfbBasisIso(),synced=Number.isFinite(Date.parse(data.syncedAt||''))?data.syncedAt:basis,ago=wfbAgo(basis);
+  // 평소에는 PC가 판을 만들자마자 올리므로 두 시각이 같다. 오래된 판이 늦게 올라왔을 때만 자료 기준 시각을 따로 적는다.
+  const gap=Date.parse(synced)-Date.parse(basis)>WORKFLOW_BOARD_BASIS_GAP_MS;
+  const when=gap?`${wfbWhen(synced)}, 자료는 ${wfbWhen(basis)} 기준`:wfbWhen(synced);
+  return `<span class="wfb-fresh${wfbStale()?' is-stale':''}">마지막 PC 동기화 ${escape(when)}${ago?` (${escape(ago)})`:''}</span>`;
 }
 function workflowBoardTabs(){
   return `<div class="wfb-track" role="tablist" aria-label="계기판 화면">${WORKFLOW_BOARD_TABS.map(([id,label])=>{
@@ -438,6 +462,7 @@ function workflowBoardDetail(){
 }
 
 // 본문
+function wfbStaleNote(){return `<b>PC 동기화가 24시간 넘게 멈춰 있어요.</b> 아래 내용은 ${escape(wfbAgo(wfbBasisIso()))} 기준이라 지금과 다를 수 있어요.`;}
 function workflowBoardBody(){
   const data=workflowBoard.data;
   if(!data){
@@ -448,15 +473,44 @@ function workflowBoardBody(){
   if(!data.hasSnapshot){
     return `${error}<div class="wfb-state wfb-empty-state"><p class="wfb-state-title">아직 PC에서 올린 계기판이 없어요.</p><p>PC가 계기판 스냅샷을 처음 올리면 여기서 웹과 휴대폰으로 언제든 볼 수 있어요.</p><p>올릴 때 내 PC 폴더 경로와 계정 정보는 가려서 보내요.</p></div>`;
   }
-  const stale=wfbStale()?`<p class="wfb-stale" role="status"><b>PC 동기화가 24시간 넘게 멈춰 있어요.</b> 아래 내용은 ${escape(wfbAgo(data.syncedAt))} 기준이라 지금과 다를 수 있어요.</p>`:'';
+  const stale=wfbStale()?`<p class="wfb-stale" role="status">${wfbStaleNote()}</p>`:'';
   const panel={overview:wfbOverview,workflows:wfbWorkflowsTab,github:wfbGithubTab,models:wfbModelsTab,guide:wfbGuideTab}[workflowBoard.tab]||wfbOverview;
   return `${error}${stale}<div class="wfb-panel" id="wfb-panel" role="tabpanel" aria-labelledby="wfb-tab-${escape(workflowBoard.tab)}">${panel()}</div>`;
+}
+
+// 1분 시계. 계기판 탭이 보이는 동안만 돈다. 다른 탭으로 옮기거나, 로그아웃하거나, 창이 숨으면 멈춘다.
+function workflowBoardClockWanted(){
+  return workflowBoardAllowed()&&state.tab==='workflow-board'&&!(typeof document!=='undefined'&&document.hidden);
+}
+function workflowBoardClockStop(){
+  if(workflowBoardClock===null)return;
+  if(typeof clearInterval==='function')clearInterval(workflowBoardClock);
+  workflowBoardClock=null;
+}
+function workflowBoardClockSync(){
+  if(!workflowBoardClockWanted()){workflowBoardClockStop();return;}
+  if(workflowBoardClock!==null||typeof setInterval!=='function')return;
+  workflowBoardClock=setInterval(workflowBoardClockTick,WORKFLOW_BOARD_CLOCK_MS);
+  // Node에서 화면 코드를 시험할 때 시계가 프로세스를 붙잡지 않게 한다(브라우저가 주는 번호에는 unref가 없어 그냥 지나간다)
+  workflowBoardClock?.unref?.();
+}
+// 경고가 새로 생기거나 사라질 때만 본문을 다시 그린다. 그 밖에는 시각 글, 경고 글, 메뉴 표시만 바꿔
+// 목록 스크롤과 입력 중인 찾기 칸, 열린 고르기 칸을 건드리지 않는다.
+function workflowBoardClockTick(){
+  if(!workflowBoardClockWanted()){workflowBoardClockStop();return;}
+  const root=document.querySelector?.('[data-wfb-root]'),note=root?.querySelector?.('.wfb-stale'),stale=wfbStale();
+  if(root&&Boolean(note)!==stale){workflowBoardPaint();return;}
+  workflowBoardPaintBadges();
+  const status=root?.querySelector?.('[data-wfb-status]');
+  if(status)status.innerHTML=workflowBoardStatus();
+  if(note)note.innerHTML=wfbStaleNote();
 }
 
 function workflowBoardPage(){
   workflowBoardIdentity();
   if(!workflowBoardAllowed())return '';
   ensureWorkflowBoard();
+  workflowBoardClockSync();
   return `<section class="wfb" aria-labelledby="wfb-title" data-wfb-root>
     <header class="wfb-head">
       <div class="wfb-head-copy">
@@ -492,6 +546,7 @@ function wfbRestoreScroll(root,saved){
 }
 function workflowBoardPaint(){
   workflowBoardPaintBadges();
+  workflowBoardClockSync();
   const root=document.querySelector?.('[data-wfb-root]');
   if(!root||state.tab!=='workflow-board')return;
   const active=document.activeElement,activeKey=root.contains?.(active)?active?.dataset?.wfbKey||'':'';
@@ -571,6 +626,11 @@ document.addEventListener('change',event=>{
   const value=String(select.value||'all');
   workflowBoard[field]=field==='status'?(WORKFLOW_BOARD_STATUS.some(([id])=>id===value)?value:'all'):value;
   workflowBoardPaintResults();
+});
+// 창이 숨으면 시계를 멈추고, 다시 보이면 그동안 흐른 시간을 바로 반영한 뒤 시계를 다시 건다
+document.addEventListener('visibilitychange',()=>{
+  if(!workflowBoardClockWanted()){workflowBoardClockStop();return;}
+  workflowBoardClockTick();workflowBoardClockSync();
 });
 document.addEventListener('keydown',event=>{
   if(!workflowBoardAllowed()||state.tab!=='workflow-board')return;
