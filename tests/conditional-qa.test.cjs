@@ -252,6 +252,21 @@ test('an unregistered future skip fails even if an older failure baseline allows
   assert.equal(c.unknownSkips(manifest, [{ 파일: row.file, 시험: row.name, 종류: 'test' }], root).length, 0);
   assert.equal(c.unknownSkips(manifest, [{ 파일: row.file, 시험: 'new conditional test', 종류: 'test' }], root).length, 1);
   assert.equal(c.unknownSkips(manifest, [{ 파일: row.file, 시험: row.name + ' renamed', 종류: 'test' }], root).length, 1);
+  // 12-01 워크플로우 다이어트: 미등록 skip 즉시 빨강은 핵심 제품/보안/관문 계약(닫힌 기본값)으로 두고, 내부 도구 전용 시험만 경고로 내린다
+  const split = c.partitionUnknownSkips(manifest, [
+    { 파일: row.file, 시험: 'core backup skip', 종류: 'test' },
+    { 파일: 'experiences/synk-world-app/sample.test.mjs', 시험: 'product skip', 종류: 'test' },
+    { 파일: 'tests/Code.test.js', 시험: 'root product skip', 종류: 'test' },
+    { 파일: 'tests/수집제품/Code.test.js', 시험: 'nested product skip', 종류: 'test' },
+    { 파일: 'tests/수집_Code.test.js', 시험: 'prefixed product skip', 종류: 'test' },
+    { 파일: 'tests/ci넓은시험.test.js', 시험: 'gate skip', 종류: 'test' },
+    { 파일: 'tests/수집_보안.test.js', 시험: 'security override skip', 종류: 'test' },
+    { 파일: 'tests/음악층.test.js', 시험: 'internal tool skip', 종류: 'test' },
+    { 파일: 'tests/수집.test.js', 시험: 'collection tool skip', 종류: 'test' },
+  ], root);
+  assert.equal(split.blocking.length, 7);
+  assert.equal(split.advisory.length, 2);
+  assert.deepEqual(split.advisory.map(x => x.file), ['tests/음악층.test.js', 'tests/수집.test.js']);
 });
 test('private inputs are hash-checked, cannot escape, and cannot replace tracked source', t => {
   const dir = scratch(t), state = path.join(dir, 'private'), target = path.join(dir, 'checkout');
@@ -405,6 +420,8 @@ test('the scheduled worker runs at normal priority, and only a logged sleep turn
   write(path.join(state, 'owner.json'), { version: 1, purpose: 'synk-conditional-qa', state });
   write(path.join(state, 'config.json'), { version: 1, repo: github.REPO, state, root: path.join(state, 'workspace/SYNK-appsscript') });
   assert.match(plan({ state, ops, pythonw }).script, /New-ScheduledTaskSettingsSet [^\n]* -Priority 4\n/);
+  assert.match(plan({ state, ops, pythonw }).script, /-RepetitionInterval \(New-TimeSpan -Hours 6\)/);
+  assert.equal(localStatus.STALL_MS, 14 * 3600_000);
   const asked = [], run = (command, args) => { asked.push(args.join(' ')); return asked.length === 1 ? "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System/></Event>" : ''; };
   assert.equal(sleptDuring('2026-11-01T12:55:27.726Z', '2026-11-01T13:12:00.909Z', { platform: 'win32', run }), true);
   assert.match(asked[0], /Microsoft-Windows-Kernel-Power'\] and \(EventID=42 or EventID=107\) and TimeCreated\[@SystemTime>='2026-11-01T12:55:27\.726Z' and @SystemTime<='2026-11-01T13:12:00\.909Z'\]/);
@@ -761,7 +778,7 @@ test('no conditional job polls the PC; the status check is read-only', () => {
   assert.match(push, /local-coverage:\n\s+needs: hosted/); assert.doesNotMatch(push, /timeout-minutes: 160/);
   assert.doesNotMatch(push, /cancel-in-progress: true|paths(-ignore)?:/, 'no commit is cancelled or filtered out of hosted verification');
   assert.match(status, /workflow_run:\n\s+workflows: \[conditional-qa\]\n\s+types: \[completed\]\n\s+branches: \[master\]/, 'a delayed schedule cannot be the only trigger');
-  assert.match(status, /schedule:/); assert.doesNotMatch(status, /^on:\n\s+push:/m, 'a push trigger would make 원격ci wait on it'); assert.match(status, /timeout-minutes: 10/); assert.doesNotMatch(status, /: write/);
+  assert.match(status, /schedule:\n\s+- cron: '23 1,13 \* \* \*'/, '12-01 워크플로우 다이어트: 30분 cron을 하루 2회(12시간) 뒷받침으로 축소'); assert.doesNotMatch(status, /\*\/30/, '30분 cron은 두지 않는다'); assert.doesNotMatch(status, /^on:\n\s+push:/m, 'a push trigger would make 원격ci wait on it'); assert.match(status, /timeout-minutes: 10/); assert.doesNotMatch(status, /: write/);
   const { 판정하기 } = require('../tools/ci빨간불.js');
   const seen = 판정하기([{ workflowName: 'conditional-qa-local', event: 'workflow_run', status: 'completed', conclusion: 'failure', createdAt: '2026-11-04T00:00:00Z', headSha: 'a', databaseId: 1 }]);
   assert.equal(seen[0].상태, '빨강', 'the alert reads this trigger');

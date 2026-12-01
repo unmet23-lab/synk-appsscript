@@ -250,3 +250,50 @@ test('관련 시험: 서버에서 실제로 깨진 판을 이 PC가 끝까지 �
   assert.equal(공.원격머리(), 공전, '아무것도 올라가지 않았다');
 });
 
+test('12-01 워크플로우 다이어트: 문서·내부 도구만 바뀐 push는 GCP 일꾼 VM 부팅을 생략하고 이 PC에서 바로 돌며, 핵심 제품·관문 변경은 일꾼을 부른다', async (t) => {
+  const 핵심 = require('../tools/lib/git-publish-core.cjs');
+  assert.equal(핵심.일꾼생략대상(['docs/_ops/트랙.md', 'tools/음악층.js', 'tests/음악층.test.js']), true);
+  assert.equal(핵심.일꾼생략대상(['Code.js']), false);
+  assert.equal(핵심.일꾼생략대상(['experiences/synk-account/src/a.js']), false);
+  assert.equal(핵심.일꾼생략대상(['tools/검수묶음.mjs']), false);
+  assert.equal(핵심.일꾼생략대상(['docs/마케팅/온라인마케팅지도/engagement/company/server.mjs']), false);
+  assert.equal(핵심.일꾼생략대상(['tools/backup-command.py']), false);
+  assert.equal(핵심.일꾼생략대상(['tools/daily-backup.py']), false);
+  assert.equal(핵심.일꾼생략대상(['tools/google-auth.js']), false);
+  assert.equal(핵심.일꾼생략대상(['tests/company-auth.test.js']), false);
+  assert.equal(핵심.일꾼생략대상(['.github/workflows/conditional-qa.yml']), false);
+  assert.equal(핵심.일꾼생략대상(['tools/ci넓은시험.js']), false);
+  assert.equal(핵심.일꾼생략대상(['tools/company-messenger/server.mjs']), false);
+  assert.equal(핵심.일꾼생략대상(['tests/conditional-qa.test.cjs']), false);
+
+  const 판 = 새판(t);
+  const 통과 = { 통과함: true, 시험: 1, 통과: 1, 실패수: 0, 취소: 0, 초: 1, 실패: [] };
+  판.쓰기('tools/값.json', '{"값":2}\n');
+  let 일꾼호출 = 0;
+  let 피씨시험호출 = 0;
+  const r1 = await 도구.올리기({
+    저장소: 판.워, 경로들: ['tools/값.json'], 메시지: '내부 도구 변경', 실행: true,
+    일꾼생략검사: true,
+    일꾼준비: async () => { 일꾼호출++; return { 실행: () => null }; },
+    관련시험돌리기: () => { 피씨시험호출++; return 통과; },
+  });
+  assert.equal(r1.결과, '올림', JSON.stringify(r1));
+  assert.equal(일꾼호출, 0, '내부 도구만 바뀌면 일꾼 VM을 깨우지 않는다');
+  assert.equal(피씨시험호출, 1, '일꾼 생략 분기에서도 이 PC의 관련 시험은 실제로 호출된다');
+  assert.equal(r1.관련시험.결과.일꾼.결과, '생략');
+  assert.match(도구._시험.올리기글(r1), /일꾼 생략\(문서·내부 도구 변경\) — 이 PC에서 돌았다/);
+
+  // 핵심 제품(Code.js)이 섞이면 일꾼 VM을 정상 호출한다
+  판.쓰기('tools/값.json', '{"값":3}\n');
+  판.쓰기('Code.js', 'function ok() { return 1; }\n');
+  const r2 = await 도구.올리기({
+    저장소: 판.워, 경로들: ['tools/값.json', 'Code.js'], 메시지: '제품 코드 변경', 실행: true,
+    일꾼생략검사: true,
+    일꾼준비: async () => { 일꾼호출++; return { 실행: () => null }; },
+    관련시험돌리기: () => { 피씨시험호출++; return 통과; },
+  });
+  assert.equal(r2.결과, '올림', JSON.stringify(r2));
+  assert.equal(일꾼호출, 1, '핵심 제품 변경은 일꾼 VM을 부른다');
+  assert.equal(피씨시험호출, 2);
+});
+

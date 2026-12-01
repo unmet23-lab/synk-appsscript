@@ -6,7 +6,7 @@ const { REPO, request, accepted, failedCases, failureDescription, traceDescripti
 // a failure on an older commit would make no signal at all. This reads every queued commit's status; it never runs a test or writes a pass.
 const FIRST_COMMIT = 'df9ec0dff34be52fc0fabff03381a0a2e59e639f'; // The worker's activation point; older commits were never queued.
 const MAX_COMMITS = 3000, PAGE = 100, READ_ATTEMPTS = 3;
-const STALL_MS = 155 * 60_000; // Current verification, one backlog turn, one newest turn (each <=50 min), and a scheduler interval.
+const STALL_MS = 14 * 3600_000; // 6-hour scheduler interval (12-01 workflow diet): 2 intervals + 2-hour verification turn margin so a single sleep/queued turn does not false-alert.
 const OVERDUE_MS = 72 * 3600_000; // The backlog may not outlast this: half the worker's turns go to the oldest commit.
 const FAILURE_RED_MS = 24 * 3600_000; // A failure stays listed until retried; red only while new, so a later failure is not buried.
 const WAITING_PREFIX = 'WAIT '; // Written by local-coverage, not by the worker.

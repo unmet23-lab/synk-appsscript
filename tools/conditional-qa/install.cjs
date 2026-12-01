@@ -12,7 +12,7 @@ function plan({ state = defaultState(), ops, pythonw }) {
   // Priority 4 is normal CPU, I/O and memory priority. The default 7 is below-normal CPU, low I/O and memory priority 2,
   // which every test, server and browser inherits; on a busy PC those processes starved and timed out.
   const script = `$ErrorActionPreference='Stop'\n$action=New-ScheduledTaskAction -Execute ${quote(pythonw)} -Argument ${quote(args)} -WorkingDirectory ${quote(ops)}\n` +
-    `$trigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)\n` +
+    `$trigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Hours 6)\n` +
     `$settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew -Priority 4\n` +
     `$principal=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited\n` +
     `Register-ScheduledTask -TaskName ${quote(TASK)} -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description 'SYNK trusted master: complete registered local test coverage and publish exact-commit status' -Force | Out-Null\n` +
