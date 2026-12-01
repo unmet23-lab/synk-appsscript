@@ -2,26 +2,26 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m2b",
  "text": "크, 크, 크…",
- "dur": 1.604,
+ "dur": 1.032,
  "words": [
   {
    "text": "크,",
    "start": 0.02,
-   "end": 0.244
+   "end": 0.221
   },
   {
    "text": "크,",
-   "start": 0.383,
-   "end": 0.578
+   "start": 0.322,
+   "end": 0.563
   },
   {
    "text": "크…",
-   "start": 0.746,
-   "end": 1.604
+   "start": 0.623,
+   "end": 1.032
   }
  ],
  "source": {
-  "key": "35916ab3933a7579782de1ca04e47d6c",
+  "key": "ada1d0436fa2b44303071f28bf9ed9ab",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -31,14 +31,14 @@
    "lang": "ko",
    "emotion": "smart",
    "intensity": 1,
-   "tempo": 1,
+   "tempo": 0.85,
    "seed": 5120,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0",
    "prev": "한 글자씩 또박또박 아주 천천히, 차분하고 낮은 목소리로 다시 따라 읽어 본다.",
    "next": "아, 웃음이구나!"
   },
-  "speed": 0.72,
+  "speed": 1,
   "cut": null
  },
  "level": {
@@ -47,6 +47,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 489
+  "topPitchHz": 515
  }
 }

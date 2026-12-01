@@ -22,8 +22,10 @@
  *   지시문.json { "공통": "<모든 칸 뒤에 붙는 글>", "클립": [{ "id": "<칸>", "prompt": "<칸 글>" }] }
  *   시작/<start>.jpg · 시작/<end>.jpg  1080×1920(9:16) 시작 · 끝 그림 — 그 샷의 GPT 판을 맞춘 것
  *   계획.json의 _배우는말(11-26 편부터 꼭): [{ "말": "시려", "한글": "손 시려…", "읽기": "сон сирё…", "뜻": "Гар даарч байна…", "초": 3.5, "칸": ["s04"], "음성": ["f2", "f2b"] }]
- *     배우는 말 칸은 3.5초 넘게, 글(한글 · 읽기 · 뜻)은 초당 13자 안, 뜻은 한 줄, 목소리는 초당 3.5음절 안으로 두 번(제작 절차 「배우는 말 칸은 천천히」 — 11-26 유호님).
- *     편 코드(remotion/src)와 목소리(public/vo의 vo.json)가 있으면 실제 at · to와 음절 빠르기까지 본다. 그래서 렌더하기 전에 점검을 한 번 더 돌린다.
+ *     배우는 말 칸은 3.5초 넘게, 글(한글 · 읽기 · 뜻)은 초당 13자 안, 뜻은 한 줄, 목소리는 두 번(제작 절차 「배우는 말 칸은 천천히」 — 11-26 유호님).
+ *     목소리 첫째는 Typecast tempo 0.9~1.0, 천천히 한 번 더는 0.8~0.9로 굽고, 나레이션굽기 speed(ffmpeg atempo) 감속은 쓰지 않는다(12-02 유호님 — 감속한 목소리가 찌그러짐).
+ *     음성/계획.json(나레이션굽기 계획)이 있으면 굽기 전에 그 줄의 tempo · speed를 보고, 편 코드(remotion/src)와 목소리(public/vo의 vo.json · <id>.json)가
+ *     있으면 실제 at · to, 구운 tempo · speed, 둘째가 첫째보다 빠르지 않은지까지 본다. 그래서 렌더하기 전에 점검을 한 번 더 돌린다.
  * 지키는 것: 모델은 Omni 1.2 Flash만, 값은 720p 1초 3크레딧(4초 12 · 8초 24)이라 계획 값이 「길이 × 3」이 아니면 멈춘다.
  *   접수 뒤 계정에 남을 크레딧이 1,000 밑이면 내지 않는다(실행기 FLOOR — 그 편은 정지 그림 판으로).
  *   _예산(기본 360)은 첫 굽기 계획 합의 상한이라 점검만 본다. 크레딧을 아끼는 선이 아니라 값 오타를 막는 선이다(11-26 유호님 「크레딧 아끼지 마」 — 샷마다 두 판을 굽고 고른다). 떨어진 샷은 계정 바닥까지 다시 굽는다(11-25 유호님 「크레딧 모자라는거 아니면 끝까지 진행해」).
@@ -49,8 +51,11 @@ const 경고쉼 = 3 * 3600 * 1000;
 const 상태파일 = () => process.env.SYNK_FLOW_ACCOUNTS || path.join(os.homedir(), 'Documents', 'synk-vendor', '_공용차례', 'flow_계정.json');
 const 열쇠 = (계정, 기본 = 'omni') => (계정 === '77yuhbs' ? 기본 : `${기본}@${계정}`);
 const 올림열쇠 = (계정) => (계정 === '77yuhbs' ? '_올림' : `_올림@${계정}`);
-// 배우는 말 칸(11-26 유호님 「너무 빨라서 조금만 천천히」 → 「넣어 줘」). 글 빠르기 13자는 넷플릭스 어린이 자막 상한(여러 언어 판 — 빈칸까지 센다)이다
-const 배움 = { 시작일: '20261126', 초: 3.5, 글: 13, 음절: 3.5, 틈: 0.05 };
+// 배우는 말 칸(11-26 유호님 「너무 빨라서 조금만 천천히」 → 「넣어 줘」). 글 빠르기 13자는 넷플릭스 어린이 자막 상한(여러 언어 판 — 빈칸까지 센다)이다.
+// 목소리는 음절 수로 재지 않는다(12-02 유호님 「속도가 너무 늦어지면서 음성이 너무 이상해졌거든」 → 「전부 자연스럽게 타입캐스트로」) —
+// 초당 3.5음절 기준이 Typecast 정상 속도(초당 5.5~7음절)보다 낮아 tempo 0.75에 ffmpeg atempo 0.66까지 겹쳐 목소리가 찌그러졌다.
+// 그래서 Typecast tempo가 최소템포 밑이거나 나레이션굽기 speed가 1 밑(atempo 감속)인 목소리를 막는다. 둘째 목소리 비교 여유는 15%다.
+const 배움 = { 시작일: '20261126', 초: 3.5, 글: 13, 틈: 0.05, 최소템포: 0.8, 둘째여유: 1.15 };
 
 const 슬래시 = (p) => path.resolve(p).split(path.sep).join('/');
 const 읽기 = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -148,8 +153,9 @@ function 배움점검(편, 계획, 문제, 알림) {
   const 코드 = 파일들(path.join(편, 'remotion', 'src'), (n) => /\.(ts|tsx|js|jsx)$/.test(n)).map((f) => fs.readFileSync(f, 'utf8'));
   const 목소리 = {};
   for (const f of 파일들(path.join(편, 'remotion', 'public', 'vo'), (n) => n === 'vo.json', 2)) {
-    try { for (const l of 읽기(f).lines || []) 목소리[l.id] ||= l; } catch { 알림.push(`목소리 기록을 못 읽음: ${path.basename(path.dirname(f))}/vo.json`); }
+    try { for (const l of 읽기(f).lines || []) 목소리[l.id] ||= { ...l, 폴더: path.dirname(f) }; } catch { 알림.push(`목소리 기록을 못 읽음: ${path.basename(path.dirname(f))}/vo.json`); }
   }
+  const 음성계획 = 음성계획읽기(편, 알림);
   for (const [i, w] of 말들.entries()) {
     const 이름 = `배우는 말 「${(w && w.말) || i + 1}」`;
     if (!w || !w.말 || !w.한글 || !w.뜻) { 문제.push(`${이름}: 말 · 한글 · 뜻을 적는다`); continue; }
@@ -172,17 +178,60 @@ function 배움점검(편, 계획, 문제, 알림) {
     } else if (코드.length) 알림.push(`${이름}: 편 코드에서 key가 이 말인 칸의 at · to(숫자)를 못 찾음 — 칸 길이를 눈으로 잼`);
     const 음성 = [].concat(w.음성 == null ? [] : w.음성);
     if (음성.length < 2) 문제.push(`${이름}: 음성에 첫째와 천천히 한 번 더, 두 줄을 적음`);
-    const 빠르기 = 음성.map((id) => {
-      const l = 목소리[id];
-      if (!l) { 알림.push(`${이름}: 목소리 ${id}를 아직 못 잼(vo.json에 없음)`); return null; }
-      const 음절 = (String(l.text || '').match(/[가-힣]/g) || []).length;
-      const v = Number(l.syllablesPerSec) || (l.dur > 0 ? 음절 / l.dur : 0);
-      if (!(v > 0)) { 알림.push(`${이름}: 목소리 ${id}의 빠르기를 못 잼`); return null; }
-      if (v > 배움.음절 + 배움.틈) 문제.push(`${이름}: 목소리 ${id}가 초당 ${둘째자리(v)}음절 — ${배움.음절} 안으로`);
-      return v;
-    });
-    if (빠르기[0] && 빠르기[1] && 빠르기[1] > 빠르기[0] + 0.2) 문제.push(`${이름}: 둘째 목소리가 첫째보다 빠름(${둘째자리(빠르기[1])} > ${둘째자리(빠르기[0])}음절)`);
+    const [첫, 둘] = 음성.map((id) => 목소리점검(편, 이름, id, 목소리[id], 음성계획[id], 문제, 알림));
+    // 한쪽이 이미 걸렸으면(감속 · 낮은 tempo) 견주지 않는다 — 고쳐 구운 뒤 다시 본다
+    if (첫 && 둘 && !첫.걸림 && !둘.걸림) {
+      // 둘 다 tempo를 알고 다르면 tempo(× 가속 speed)로 견준다 — 첫째 0.9~1.0, 둘째 0.8~0.9는 그대로 지나간다
+      if (첫.배속 != null && 둘.배속 != null && 첫.배속 !== 둘.배속) {
+        if (둘.배속 > 첫.배속) 문제.push(`${이름}: 둘째 목소리가 첫째보다 빠름(Typecast tempo ${둘째자리(둘.배속)} > ${둘째자리(첫.배속)})`);
+      } else if (첫.음절 && 둘.음절 && 둘.음절 > 첫.음절 * 배움.둘째여유) {
+        문제.push(`${이름}: 둘째 목소리가 첫째보다 빠름(${둘째자리(둘.음절)} > ${둘째자리(첫.음절)}음절)`);
+      }
+    }
   }
+}
+
+/** 음성/계획.json(나레이션굽기 계획)에서 줄마다 Typecast tempo와 speed — 판(versions)이 여럿이면 먼저 나온 줄 */
+function 음성계획읽기(편, 알림) {
+  const f = path.join(편, '음성', '계획.json');
+  if (!fs.existsSync(f)) return {};
+  let raw;
+  try { raw = 읽기(f); } catch (e) { 알림.push(`음성/계획.json을 못 읽음 — ${e.message}`); return {}; }
+  const 기본 = (raw && raw.defaults) || {};
+  const 판들 = raw && raw.versions && typeof raw.versions === 'object' ? Object.values(raw.versions)
+    : [{ lines: [...(raw.lines || raw.segments || []), ...Object.entries(raw.variants || {}).map(([id, x]) => ({ ...x, id }))] }];
+  const 줄 = {};
+  for (const v of 판들) {
+    const 판기본 = (v && v.defaults) || {};
+    for (const l of (v && v.lines) || []) {
+      if (!l || l.id == null || 줄[l.id]) continue;
+      줄[l.id] = { tempo: l.tempo ?? 판기본.tempo ?? 기본.tempo ?? 1, speed: l.speed };
+    }
+  }
+  return 줄;
+}
+
+/** 배우는 말 목소리 하나 — 구운 줄(<id>.json의 source)과 계획 줄의 speed 감속 · 낮은 tempo를 막고, 견줄 빠르기를 돌려준다 */
+function 목소리점검(편, 이름, id, l, 계획줄, 문제, 알림) {
+  let 구운 = null;
+  const 메타 = [l && path.join(l.폴더, `${id}.json`), path.join(편, 'remotion', 'public', 'vo', `${id}.json`)].filter(Boolean).find((f) => fs.existsSync(f));
+  if (메타) { try { 구운 = 읽기(메타).source || null; } catch { 알림.push(`${이름}: 목소리 ${id}의 줄 기록을 못 읽음`); } }
+  const 수 = (x) => (x == null || x === '' ? null : Number(x));
+  const 구운speed = 수(구운 && 구운.speed), 구운tempo = 수(구운 && 구운.settings && 구운.settings.tempo);
+  const 계획speed = 수(계획줄 && 계획줄.speed), 계획tempo = 수(계획줄 && 계획줄.tempo);
+  // 구운 줄이 먼저(렌더에 들어가는 소리), 거기서 걸리지 않으면 다음에 구울 계획 줄
+  const 감속 = 구운speed != null && 구운speed < 1 ? 구운speed : 계획speed != null && 계획speed < 1 ? 계획speed : null;
+  if (감속 != null) 문제.push(`${이름}: 목소리 ${id}에 ffmpeg atempo 감속(speed ${감속})이 들어감 — speed를 빼고 Typecast tempo(0.8~1.0)로 다시 구움`);
+  const 느림 = 구운tempo != null && 구운tempo < 배움.최소템포 ? 구운tempo : 계획tempo != null && 계획tempo < 배움.최소템포 ? 계획tempo : null;
+  if (느림 != null) 문제.push(`${이름}: 목소리 ${id}의 Typecast tempo가 ${느림} — ${배움.최소템포} 이상으로 자연스럽게 구움`);
+  const tempo = 구운tempo ?? 계획tempo, speed = (구운 ? 구운speed : 계획speed) ?? 1;
+  const 배속 = tempo != null && Number.isFinite(tempo) ? 둘째자리(tempo * (Number.isFinite(speed) ? speed : 1)) : null;
+  const 걸림 = 감속 != null || 느림 != null;
+  if (!l) { 알림.push(`${이름}: 목소리 ${id}를 아직 못 잼(vo.json에 없음)`); return { 배속, 음절: null, 걸림 }; }
+  const 음절수 = (String(l.text || '').match(/[가-힣]/g) || []).length;
+  const v = Number(l.syllablesPerSec) || (l.dur > 0 ? 음절수 / l.dur : 0);
+  if (!(v > 0)) 알림.push(`${이름}: 목소리 ${id}의 빠르기를 못 잼`);
+  return { 배속, 음절: v > 0 ? v : null, 걸림 };
 }
 
 /** JPEG 머리에서 가로 · 세로 */

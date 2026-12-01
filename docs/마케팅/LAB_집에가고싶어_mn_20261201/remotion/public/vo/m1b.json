@@ -2,26 +2,26 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m1b",
  "text": "집에… 가고 싶어…",
- "dur": 2.189,
+ "dur": 2.025,
  "words": [
   {
    "text": "집에…",
-   "start": 0.26,
-   "end": 0.622
+   "start": 0.01,
+   "end": 0.332
   },
   {
    "text": "가고",
-   "start": 0.722,
-   "end": 1.084
+   "start": 0.412,
+   "end": 0.735
   },
   {
    "text": "싶어…",
-   "start": 1.145,
-   "end": 2.189
+   "start": 0.795,
+   "end": 2.003
   }
  ],
  "source": {
-  "key": "8f6b342e37d8fe4da408590b817f3d1b",
+  "key": "660b452b571b682318e06afe11ea4fd4",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -31,7 +31,7 @@
    "lang": "ko",
    "emotion": "smart",
    "intensity": 1,
-   "tempo": 0.75,
+   "tempo": 0.85,
    "seed": 1201,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0",
@@ -47,6 +47,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 455
+  "topPitchHz": 497
  }
 }

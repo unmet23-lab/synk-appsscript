@@ -6,8 +6,8 @@ OUT = os.path.normpath(os.path.join(HERE, '..', 'remotion', 'public', 'vo'))
 KEY = open(os.path.expanduser('~/SYNK_보안/elevenlabs.txt'), encoding='utf-8').read().strip().splitlines()[-1].split()[-1]
 VOICE = 'm3gJBS8OofDJfycyA2Ip'  # Taehyung
 LINES = json.load(open(os.path.join(HERE, '일레븐.json'), encoding='utf-8'))
-# 12-01: 배우는 말 둘째 번(f2 「빵 주세요~」)은 첫째(몽글 m3)보다 천천히 — 플로우영상 점검 「초당 3.5음절 안 · 둘째가 첫째보다 느리게」. 음높이는 그대로 atempo로만 늦춘다
-SPEED = {'f2': 0.75}
+# 12-02: atempo 감속 금지(유호님 지시) — 일레븐 v4 원래 속도 그대로 쓴다
+SPEED = {}
 
 def dur(p):
     r = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', p], capture_output=True, text=True)

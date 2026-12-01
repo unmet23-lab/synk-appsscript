@@ -2,26 +2,26 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m1",
  "text": "집에 가고 싶어…",
- "dur": 1.769,
+ "dur": 1.459,
  "words": [
   {
    "text": "집에",
-   "start": 0.18,
-   "end": 0.463
+   "start": 0.02,
+   "end": 0.241
   },
   {
    "text": "가고",
-   "start": 0.557,
-   "end": 0.863
+   "start": 0.361,
+   "end": 0.562
   },
   {
    "text": "싶어…",
-   "start": 0.933,
-   "end": 1.769
+   "start": 0.622,
+   "end": 1.459
   }
  ],
  "source": {
-  "key": "01e8fdb4da2a12275ddce6be35013695",
+  "key": "3f7586490105c2df1edfed0e0f5de2a0",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -31,14 +31,14 @@
    "lang": "ko",
    "emotion": "smart",
    "intensity": 1,
-   "tempo": 0.85,
-   "seed": 1201,
+   "tempo": 0.95,
+   "seed": 2201,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0",
-   "prev": "밤늦은 도서관, 시험공부에 지쳐 책 위에 녹아내린 몽글이 힘없이 칭얼거린다. 외국인 친구도 따라 할 수 있게 또박또박.",
+   "prev": "밤늦은 도서관, 시험공부에 지쳐 책 위에 녹아내린 몽글이 힘없이 낮고 부드럽게 칭얼거린다. 외국인 친구도 따라 할 수 있게 또박또박.",
    "next": "침대에 눕고 싶어."
   },
-  "speed": 0.86,
+  "speed": 1,
   "cut": null
  },
  "level": {
@@ -47,6 +47,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 519
+  "topPitchHz": 514
  }
 }

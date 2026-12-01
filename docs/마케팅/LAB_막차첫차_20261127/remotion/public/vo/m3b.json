@@ -2,21 +2,21 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m3b",
  "text": "막… 차…",
- "dur": 1.831,
+ "dur": 1.207,
  "words": [
   {
    "text": "막…",
    "start": 0.02,
-   "end": 0.463
+   "end": 0.261
   },
   {
    "text": "차…",
-   "start": 0.929,
-   "end": 1.831
+   "start": 0.624,
+   "end": 1.207
   }
  ],
  "source": {
-  "key": "a795ea4ab83a778eaf2b6d997e0cb128",
+  "key": "0105b2d7ee0761e58e119a1410299806",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -26,14 +26,14 @@
    "lang": "ko",
    "emotion": "smart",
    "intensity": 1,
-   "tempo": 0.75,
+   "tempo": 0.85,
    "seed": 1127,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0",
    "prev": "외국인 친구가 따라 할 수 있게 한 글자씩 아주 천천히, 힘없이 다시 중얼거린다.",
    "next": "흑."
   },
-  "speed": 0.86,
+  "speed": 1,
   "cut": null
  },
  "level": {
@@ -42,6 +42,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 475
+  "topPitchHz": 460
  }
 }

@@ -2,12 +2,12 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m2",
  "text": "크크크!",
- "dur": 0.893,
+ "dur": 0.786,
  "words": [
   {
    "text": "크크크!",
    "start": 0.02,
-   "end": 0.893
+   "end": 0.786
   }
  ],
  "source": {
@@ -28,7 +28,7 @@
    "prev": "친구가 보낸 글자가 웃음소리라는 걸 막 알아챘다. 신이 나서 밝게, 하지만 너무 빠르지 않게 따라 웃는다.",
    "next": "아, 웃음이구나!"
   },
-  "speed": 0.86,
+  "speed": 1,
   "cut": null
  },
  "level": {
@@ -37,6 +37,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 544
+  "topPitchHz": 543
  }
 }

@@ -24,7 +24,10 @@
 //              "wav": "take/take.wav", "mp3": "듣기/take.mp3"} }   ← 이어 붙인 듣기 판(판이 없을 때)
 //   옛 모양도 읽는다: segments(= lines)·variants(이어 붙이지 않는 추가 줄)·voices+role·previous(= prev)·smart:true(= emotion smart).
 //   emotion은 normal·happy·sad·angry·whisper·toneup·tonedown 또는 smart(앞뒤 글 prev·next를 읽고 감정을 정함, ssfm-v30만).
-//   speed는 굽고 나서 atempo(음높이 그대로, 요청에 안 들어가 다시 사지 않음), cut은 받아쓰기로 잰 말끝에서 자르고 0.06초 페이드.
+//   speed는 가속(1~2)만 받는다 — 굽고 나서 atempo(음높이 그대로, 요청에 안 들어가 다시 사지 않음). 감속(1 미만)은 ffmpeg atempo가
+//   목소리를 물먹은 기계음으로 찌그러뜨려 계획 단계에서 막는다(12-02 LAB 편들이 tempo 0.75 위에 speed 0.66을 겹쳐 0.5배속으로 망가짐).
+//   느리게 읽을 때는 speed를 빼고 Typecast tempo(0.8~0.95)로 다시 굽는다. tempo 0.8 미만은 미리보기와 다듬기에서 알린다.
+//   cut은 받아쓰기로 잰 말끝에서 자르고 0.06초 페이드.
 //   lufs는 줄 파일의 크기다(2026-10-28부터). Typecast에는 늘 requestLufs(기본 −26)로 요청하고, 다듬을 때 그 차이만큼 키운 뒤
 //   리미터(−1 dBFS)로 봉우리만 누른다 — Typecast는 목표 크기를 맞추며 0 dBFS를 넘는 봉우리를 그냥 잘라 보내서다(−15.5로 산 줄의 70%).
 //   lufs만 바꾸면 다시 사지 않는다. 옛 계획을 그때 산 원본 그대로 다시 다듬을 때만 계획에 "requestLufs": "line"(줄의 lufs로 요청, 키우기 없음).
@@ -43,6 +46,9 @@ const FFMPEG = process.env.SYNK_FFMPEG_EXE || 'ffmpeg', FFPROBE = process.env.SY
 const DEFAULTS = { model: 'ssfm-v30', lang: 'ko', emotion: 'normal', intensity: 1, tempo: 1, seed: 1003, lufs: -17 };
 // 요청 크기: 말소리 봉우리는 크기보다 15~17 dB 위라 −15.5·−17로 요청하면 0 dBFS를 넘어 잘린다. −26이면 26 dB 여유.
 export const REQUEST_LUFS = -26, LIMIT = 0.89, CLIP_WARN = 3, PITCH_WARN = 560;
+// Typecast tempo가 이보다 낮으면 늘어져 들린다(12-02 — 0.75로 산 배우는 말이 어색했다). 막지는 않고 알린다(옛 계획 호환).
+export const SLOW_TEMPO = 0.8;
+const slowTempoWarning = (l) => (l.settings.tempo < SLOW_TEMPO ? `${l.id}: Typecast tempo ${l.settings.tempo}는 ${SLOW_TEMPO} 미만이라 지나치게 느릴 수 있습니다 — 자연스러운 0.8~1.0 범위를 권장합니다` : null);
 const ID = /^[A-Za-z0-9가-힣._-]{1,60}$/;
 const TOOL = 'tools/나레이션굽기.mjs';
 const hangul = (text) => [...String(text)].filter((c) => /[가-힣]/.test(c)).length;
@@ -73,7 +79,8 @@ function normLine(raw, base, voices, problems, where, forced = null, requestLufs
   if (!T.language(s.lang)) problems.push(`${where}/${id}: 모르는 언어 ${s.lang}`);
   if (!(s.tempo >= 0.5 && s.tempo <= 2)) problems.push(`${where}/${id}: tempo는 0.5~2 ${s.tempo}`);
   if (s.emotion !== 'smart' && !(s.intensity >= 0 && s.intensity <= 2)) problems.push(`${where}/${id}: 감정 세기는 0~2 ${s.intensity}`);
-  if (l.speed !== undefined && !(l.speed >= 0.5 && l.speed <= 2)) problems.push(`${where}/${id}: speed는 0.5~2 ${l.speed}`);
+  if (l.speed !== undefined && l.speed < 1) problems.push(`${where}/${id}: speed 감속(${l.speed})은 ffmpeg atempo로 음성이 찌그러집니다 — 느리게 읽을 때는 speed를 빼고 Typecast tempo(0.8~0.95)로 다시 구우세요`);
+  else if (l.speed !== undefined && !(l.speed >= 1 && l.speed <= 2)) problems.push(`${where}/${id}: speed는 1~2(가속만) ${l.speed}`);
   if (l.cut !== undefined && !(l.cut > 0.1)) problems.push(`${where}/${id}: cut은 0.1초보다 커야 함 ${l.cut}`);
   const settings = { model: s.model, lang: s.lang, emotion: s.emotion, intensity: s.intensity, tempo: s.tempo, seed: s.seed, lufs: s.lufs,
     voiceId: voice?.id, ...(s.emotion === 'smart' ? { prev: s.prev || '', next: s.next || '' } : {}) };
@@ -141,6 +148,7 @@ function printSurvey(plan, s) {
       console.log(`  ${l.id.padEnd(12)} ${String(l.chars).padStart(4)}자 ${state.padEnd(8)} ${l.voice?.name || '?'} ${l.settings.emotion}·${l.settings.tempo} ${l.text}`);
     }
   }
+  for (const l of s.wanted) { const w = slowTempoWarning(l); if (w) console.log(`⚠ ${s.chosen.length > 1 && l.version ? `${l.version}/` : ''}${w}`); }
   console.log(`\n고른 줄 ${s.wanted.length}개(같은 요청은 한 번) · 캐시에 있음 ${s.unique.length - s.todo.length}개${s.fromLegacy ? `(옛 캐시 ${s.fromLegacy})` : ''} · 새로 살 줄 ${s.todo.length}개 ${s.newChars}자 ≈ ${s.newChars}크레딧`);
   if (!s.cacheExists) console.log(`⚠ 공용 캐시 폴더가 아직 없습니다: ${s.cacheRoot}\n  새 PC라면 옛 PC의 같은 폴더(Documents/synk-vendor/typecast-cache)를 먼저 옮겨 오세요. 안 옮기면 산 줄을 또 삽니다.`);
 }
@@ -309,6 +317,7 @@ async function processVersion(plan, v, say) {
       ...(meta ? {} : { note: '옛 캐시라 Typecast 낱말 시각이 없음' }), source: { key, voice: l.voice, settings: l.settings, speed: l.speed || 1, cut: l.cut || null },
       level: { requestLufs: requested, gainDb: gain, limit: gain === null ? null : LIMIT, clippedSource: sourceClipped, clippedOut: outClipped, topPitchHz: pitch } }, null, 1) + '\n');
     const w = rateWarning(l, dur); if (w) warnings.push(w);
+    const slow = slowTempoWarning(l); if (slow) warnings.push(slow);
     made.push({ id: l.id, text: l.text, ...(l.show ? { show: l.show } : {}), ...(l.scene ? { scene: l.scene } : {}), ...(l.at !== undefined ? { at: l.at } : {}),
       dur, syllablesPerSec: hangul(l.text) ? +(hangul(l.text) / dur).toFixed(2) : null, src: rel(plan.srcBase || plan.out, wav), key, words: words.length, ...(l.variant ? { variant: true } : {}) });
   }

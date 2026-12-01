@@ -11,7 +11,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import T from '../tools/lib/타입캐스트.cjs';
-import { onsetSeconds, shiftWords, filterFor, loadPlan, readWavMono16, clippedSamples, topPitch, REQUEST_LUFS, PITCH_WARN } from '../tools/나레이션굽기.mjs';
+import { onsetSeconds, shiftWords, filterFor, loadPlan, readWavMono16, clippedSamples, topPitch, REQUEST_LUFS, PITCH_WARN, SLOW_TEMPO } from '../tools/나레이션굽기.mjs';
 
 const run = promisify(execFile);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -107,7 +107,8 @@ test('낱말 시각은 다듬은 줄 파일의 첫 소리에 맞춰 옮기고 sp
   assert.match(filterFor({ speed: 1.05, cut: 1.06 }, 'both'), /^atempo=1\.05,silenceremove.*areverse.*,atrim=end=1\.06,afade=t=out:st=1\.000:d=0\.06$/);
   assert.doesNotMatch(filterFor({}, 'start'), /areverse/);
   // 크기 맞춤은 무음 자르기 앞(자르기 문턱이 말소리에 견줘 옛 판과 같은 자리), 옛 원본(gain null)은 손대지 않는다
-  assert.match(filterFor({ speed: 0.85, gain: 9 }, 'both'), /^atempo=0\.85,volume=9dB,alimiter=limit=0\.89:attack=5:release=50:level=false:latency=1,silenceremove/);
+  // speed는 가속(1~2)만 계획에 들어온다(감속은 loadPlan이 막는다 — 12-02)
+  assert.match(filterFor({ speed: 1.1, gain: 9 }, 'both'), /^atempo=1\.1,volume=9dB,alimiter=limit=0\.89:attack=5:release=50:level=false:latency=1,silenceremove/);
   assert.doesNotMatch(filterFor({ gain: null }, 'both'), /volume|alimiter/);
   assert.equal(clippedSamples({ x: Float32Array.from([0.2, 1, -1, 32766 / 32768, 0.99]) }), 3);
 });
@@ -200,6 +201,47 @@ test('옛 계획 모양(segments·variants·previous·smart)도 읽고 틀린 �
   fs.writeFileSync(w.planFile, JSON.stringify({ voice: VOICE, lines: [{ id: 'a', text: '가', emotion: 'smart', model: 'ssfm-v21' }, { id: 'a', text: '' }, { id: 'b/c', text: '나', tempo: 3 }] }));
   const bad = loadPlan(w.planFile).problems.join('\n');
   for (const why of [/smart 감정은 ssfm-v30만/, /같은 id가 두 번/, /읽을 글\(text\)이 비었음/, /파일 이름에 못 쓰는 글자/, /tempo는 0\.5~2/]) assert.match(bad, why);
+});
+
+// 12-02 유호님 「속도가 너무 늦어지면서 음성이 너무 이상해졌거든」 — LAB 편들이 Typecast tempo 0.75 위에 speed(atempo) 0.66을 겹쳐 0.5배속으로 찌그러졌다
+test('speed 감속(1 미만)은 굽기 전에 막고 가속(1~2)만 받으며, tempo 0.8 미만은 막지 않고 미리보기에서 알린다', async () => {
+  const w = workspace({ voice: VOICE, lines: [
+    { id: 'm1', text: '올 한 해 감사했습니다!', speed: 0.66, tempo: 0.75 },
+    { id: 'm1b', text: '감사했습니다!', speed: 0.99 },
+    { id: 'f1', text: '빨리 말해요.', speed: 1.05 },
+    { id: 'f2', text: '아주 빨리.', speed: 2.5 },
+    { id: 'f3', text: '보통 빠르기.', speed: 1 },
+  ] });
+  const problems = loadPlan(w.planFile).problems;
+  assert.equal(problems.filter((p) => /speed 감속/.test(p)).length, 2);
+  const all = problems.join('\n');
+  assert.match(all, /줄\/m1: speed 감속\(0\.66\)은 ffmpeg atempo로 음성이 찌그러집니다 — 느리게 읽을 때는 speed를 빼고 Typecast tempo\(0\.8~0\.95\)로 다시 구우세요/);
+  assert.match(all, /줄\/f2: speed는 1~2\(가속만\) 2\.5/);
+  assert.doesNotMatch(all, /f1|f3|tempo는/, '가속 speed와 tempo 0.75(옛 계획)는 계획 문제가 아니다');
+  const cli = await tool([w.planFile], { SYNK_TYPECAST_CACHE: path.join(w.dir, 'cache') });
+  assert.equal(cli.code, 1, cli.out);
+  assert.match(cli.out, /계획 파일 문제:[\s\S]*m1: speed 감속/);
+  // 감속을 빼고 tempo만 낮춘 계획은 지나가되, 0.8 미만은 미리보기에서 알린다(사기 전에 보이게)
+  assert.equal(SLOW_TEMPO, 0.8);
+  fs.writeFileSync(w.planFile, JSON.stringify({ voice: VOICE, defaults: { tempo: 1 }, lines: [{ id: 'm1', text: '올 한 해 감사했습니다!', tempo: 0.75 }, { id: 'm1b', text: '감사했습니다!', tempo: 0.85 }] }));
+  assert.deepEqual(loadPlan(w.planFile).problems, []);
+  const preview = await tool([w.planFile], { SYNK_TYPECAST_CACHE: path.join(w.dir, 'cache') });
+  assert.equal(preview.code, 0, preview.out);
+  assert.match(preview.out, /⚠ m1: Typecast tempo 0\.75는 0\.8 미만이라 지나치게 느릴 수 있습니다 — 자연스러운 0\.8~1\.0 범위를 권장합니다/);
+  assert.doesNotMatch(preview.out, /m1b: Typecast tempo/);
+});
+
+test('가짜 Typecast로: tempo 0.8 미만으로 구운 줄은 다듬을 때도 알린다', { skip: !hasFfmpeg && 'ffmpeg 없음', timeout: 120000 }, async () => {
+  const m = await mockTypecast();
+  try {
+    const w = workspace({ voice: VOICE, defaults: { tempo: 1 }, out: 'vo', lines: [{ id: 'm1', text: '올 한 해 감사했습니다!', tempo: 0.75 }, { id: 'm1b', text: '감사했습니다!', tempo: 0.85 }] });
+    const baked = await tool([w.planFile, '--굽기', '--키파일', w.key, '--json'], { SYNK_TYPECAST_API: m.origin, SYNK_TYPECAST_CACHE: w.cache });
+    assert.equal(baked.code, 0, baked.out);
+    const warnings = JSON.parse(baked.out.trim().split('\n').pop()).warnings;
+    assert.ok(warnings.some((x) => /^m1: Typecast tempo 0\.75는 0\.8 미만이라 지나치게 느릴 수 있습니다/.test(x)), warnings.join('\n'));
+    assert.ok(!warnings.some((x) => /^m1b: Typecast tempo/.test(x)));
+    assert.deepEqual(m.bodies.map((b) => b.output.audio_tempo), [0.75, 0.85]);
+  } finally { m.server.close(); }
 });
 
 test('가짜 Typecast로: 미리보기는 부르지 않고, --굽기는 없는 줄만 한 번씩 사고, 다시 굽기는 0줄', { skip: !hasFfmpeg && 'ffmpeg 없음', timeout: 120000 }, async () => {

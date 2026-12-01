@@ -2,16 +2,16 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m5",
  "text": "첫차!",
- "dur": 0.649,
+ "dur": 0.855,
  "words": [
   {
    "text": "첫차!",
    "start": 0.02,
-   "end": 0.649
+   "end": 0.855
   }
  ],
  "source": {
-  "key": "3268be32c42fb802a48a31da9c969f87",
+  "key": "0240c884665eab63956a801aad340ef0",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -21,7 +21,7 @@
    "lang": "ko",
    "emotion": "smart",
    "intensity": 1,
-   "tempo": 0.85,
+   "tempo": 0.95,
    "seed": 1127,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0",
@@ -37,6 +37,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 546
+  "topPitchHz": 558
  }
 }

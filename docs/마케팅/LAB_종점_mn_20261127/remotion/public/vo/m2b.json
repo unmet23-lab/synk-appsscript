@@ -2,21 +2,21 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m2b",
  "text": "여기가… 어디예요?",
- "dur": 2.019,
+ "dur": 1.653,
  "words": [
   {
    "text": "여기가…",
-   "start": 0.24,
-   "end": 0.781
+   "start": 0.01,
+   "end": 0.436
   },
   {
    "text": "어디예요?",
-   "start": 1.117,
-   "end": 2.019
+   "start": 0.598,
+   "end": 1.571
   }
  ],
  "source": {
-  "key": "4a490cca81e61530bf7e914d7d36dd1c",
+  "key": "ef4dba1f3dd656a4daceda948eadd61a",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -26,14 +26,14 @@
    "lang": "ko",
    "emotion": "smart",
    "intensity": 1,
-   "tempo": 1,
+   "tempo": 0.85,
    "seed": 1127,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0",
    "prev": "몽글이 한 번 더, 또박또박 천천히 묻는다.",
    "next": ""
   },
-  "speed": 0.78,
+  "speed": 1,
   "cut": null
  },
  "level": {
@@ -42,6 +42,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 439
+  "topPitchHz": 446
  }
 }

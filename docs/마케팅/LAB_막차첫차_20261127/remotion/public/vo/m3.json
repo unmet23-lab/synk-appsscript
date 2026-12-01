@@ -2,16 +2,16 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m3",
  "text": "막차…",
- "dur": 0.639,
+ "dur": 0.766,
  "words": [
   {
    "text": "막차…",
-   "start": 0.02,
-   "end": 0.639
+   "start": 0.19,
+   "end": 0.766
   }
  ],
  "source": {
-  "key": "1f8ccb370cdca4c6f9e7396d832f2c8a",
+  "key": "d770078b795c96c61cdf981b6e3baef2",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -21,7 +21,7 @@
    "lang": "ko",
    "emotion": "normal",
    "intensity": 1,
-   "tempo": 0.85,
+   "tempo": 0.95,
    "seed": 5503,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0"
@@ -35,6 +35,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 333
+  "topPitchHz": null
  }
 }

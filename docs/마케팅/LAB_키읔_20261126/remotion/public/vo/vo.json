@@ -15,7 +15,7 @@
   "seed": 1126,
   "lufs": -16
  },
- "made": "2026-11-25T23:58:06.136Z",
+ "made": "2026-12-01T20:06:58.916Z",
  "lines": [
   {
    "id": "m1",
@@ -29,8 +29,8 @@
   {
    "id": "m2",
    "text": "크크크!",
-   "dur": 0.893,
-   "syllablesPerSec": 3.36,
+   "dur": 0.786,
+   "syllablesPerSec": 3.82,
    "src": "m2.wav",
    "key": "37f9935bc04d6668563c11ed35909143",
    "words": 1
@@ -38,10 +38,10 @@
   {
    "id": "m2b",
    "text": "크, 크, 크…",
-   "dur": 1.604,
-   "syllablesPerSec": 1.87,
+   "dur": 1.032,
+   "syllablesPerSec": 2.91,
    "src": "m2b.wav",
-   "key": "35916ab3933a7579782de1ca04e47d6c",
+   "key": "ada1d0436fa2b44303071f28bf9ed9ab",
    "words": 3
   },
   {

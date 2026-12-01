@@ -2,21 +2,21 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m3",
  "text": "빵 주세요!",
- "dur": 1.239,
+ "dur": 1.091,
  "words": [
   {
    "text": "빵",
    "start": 0.02,
-   "end": 0.427
+   "end": 0.346
   },
   {
    "text": "주세요!",
-   "start": 0.517,
-   "end": 1.239
+   "start": 0.427,
+   "end": 1.091
   }
  ],
  "source": {
-  "key": "945e5a39b41222985c9768882b510b3a",
+  "key": "1f91a989e913c6f0d6c0110deae6bf5f",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -26,14 +26,14 @@
    "lang": "ko",
    "emotion": "smart",
    "intensity": 1,
-   "tempo": 0.8,
+   "tempo": 0.9,
    "seed": 5505,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0",
    "prev": "친구가 바람 없이 목에 힘을 꽉 주라고 알려 주자, 작은 손님이 입을 꼭 다물었다가 아주 또박또박 천천히, 단단하게 말한다.",
    "next": ""
   },
-  "speed": 0.9,
+  "speed": 1,
   "cut": null
  },
  "level": {
@@ -42,6 +42,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 470
+  "topPitchHz": 466
  }
 }

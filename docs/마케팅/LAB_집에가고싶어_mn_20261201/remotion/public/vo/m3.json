@@ -2,26 +2,26 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m3",
  "text": "…고향에도 가고 싶어.",
- "dur": 2.383,
+ "dur": 1.627,
  "words": [
   {
    "text": "…고향에도",
    "start": 0.02,
-   "end": 0.851
+   "end": 0.523
   },
   {
    "text": "가고",
-   "start": 0.927,
-   "end": 1.305
+   "start": 0.584,
+   "end": 0.825
   },
   {
    "text": "싶어.",
-   "start": 1.406,
-   "end": 2.383
+   "start": 0.886,
+   "end": 1.627
   }
  ],
  "source": {
-  "key": "5acb87ffda88c1e432405d92655a4bea",
+  "key": "d172d3173f97a9df203b116f0e3a19aa",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -31,14 +31,14 @@
    "lang": "ko",
    "emotion": "smart",
    "intensity": 1,
-   "tempo": 0.7,
+   "tempo": 0.95,
    "seed": 1201,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0",
    "prev": "책상 위의 비행기 표를 내려다보다 눈가가 촉촉해진다. 사실은 몽골 가족이 보고 싶다. 작고 다정하게, 또박또박.",
    "next": "엄마 보고 싶다."
   },
-  "speed": 0.8,
+  "speed": 1,
   "cut": null
  },
  "level": {
@@ -47,6 +47,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 493
+  "topPitchHz": 436
  }
 }

@@ -155,33 +155,93 @@ test('칸은 계획의 샷이어야 하고 샷 합보다 길 수 없으며, 목�
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test('편 코드의 at · to와 목소리 빠르기까지 본다 — 같은 말이 다시 나오면 긴 칸으로 본다', () => {
-  const { base, 편폴더 } = 배움편([말(), 말({ 말: '깜짝이야', 한글: '깜짝이야!', 음성: ['m1', 's1'] }), 말({ 말: '엄마야', 한글: '엄마야!', 음성: ['m3', 'm3b'] })]);
+// 목소리 속도(12-02 유호님 「속도가 너무 늦어지면서 음성이 너무 이상해졌거든」 → 「전부 자연스럽게 타입캐스트로」):
+// 초당 음절 상한은 없애고, ffmpeg atempo 감속(speed < 1)과 Typecast tempo 0.8 미만, 둘째가 첫째보다 빠른 것만 막는다
+/** 나레이션굽기가 남기는 줄 기록(remotion/public/vo/<id>.json)의 source 부분만 */
+const 줄기록 = (vo, id, tempo, speed = 1) => fs.writeFileSync(path.join(vo, `${id}.json`), JSON.stringify({ tool: 'tools/나레이션굽기.mjs', id, source: { settings: { tempo }, speed } }));
+function 목소리편(말들, { 코드 = null, 줄들 = null, 기록 = {}, 계획 = null } = {}) {
+  const x = 배움편(말들);
+  const vo = path.join(x.편폴더, 'remotion', 'public', 'vo');
+  if (코드) { fs.mkdirSync(path.join(x.편폴더, 'remotion', 'src', 'film'), { recursive: true }); fs.writeFileSync(path.join(x.편폴더, 'remotion', 'src', 'film', 'data.ts'), 코드.join('\n')); }
+  if (줄들) { fs.mkdirSync(vo, { recursive: true }); fs.writeFileSync(path.join(vo, 'vo.json'), JSON.stringify({ lines: 줄들 })); }
+  for (const [id, [tempo, speed]] of Object.entries(기록)) { fs.mkdirSync(vo, { recursive: true }); 줄기록(vo, id, tempo, speed); }
+  if (계획) { fs.mkdirSync(path.join(x.편폴더, '음성'), { recursive: true }); fs.writeFileSync(path.join(x.편폴더, '음성', '계획.json'), JSON.stringify(계획)); }
+  return x;
+}
+
+test('자연스러운 Typecast 속도(첫째 tempo 0.9~1.0 · 둘째 0.8~0.9)는 초당 6음절이 넘어도 지나간다', () => {
+  const { base, 편폴더 } = 목소리편([말(), 말({ 말: '깜짝이야', 한글: '깜짝이야!', 음성: ['m1', 'm1b'] })], {
+    줄들: [
+      { id: 'f5', text: '얼어 죽겠다!', dur: 0.85, syllablesPerSec: 5.88 }, { id: 'f5b', text: '얼어… 죽겠다!', dur: 0.9, syllablesPerSec: 5.56 },
+      // 둘째가 짧은 낱말이라 초당 음절은 더 높게 나와도 tempo가 낮으면 천천히 한 번 더로 본다
+      { id: 'm1', text: '깜짝이야!', dur: 0.66, syllablesPerSec: 6.06 }, { id: 'm1b', text: '깜짝이야!', dur: 0.6, syllablesPerSec: 6.67 },
+    ],
+    기록: { f5: [1, 1], f5b: [0.85, 1], m1: [0.95, 1], m1b: [0.85, 1] },
+  });
   try {
-    const src = path.join(편폴더, 'remotion', 'src', 'film');
-    const vo = path.join(편폴더, 'remotion', 'public', 'vo');
-    fs.mkdirSync(src, { recursive: true });
-    fs.mkdirSync(vo, { recursive: true });
-    fs.writeFileSync(path.join(src, 'data.ts'), [
+    const r = 점검(편폴더);
+    assert.deepEqual(r.문제, []);
+    assert.doesNotMatch(r.알림.join('\n'), /못 잼/);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('구운 목소리의 atempo 감속(speed < 1) · tempo 0.8 미만 · 둘째가 빠름은 걸린다 — 편 코드 at · to도 본다', () => {
+  const { base, 편폴더 } = 목소리편([
+    말(), 말({ 말: '깜짝이야', 한글: '깜짝이야!', 음성: ['m1', 's1'] }), 말({ 말: '엄마야', 한글: '엄마야!', 음성: ['m3', 'm3b'] }), 말({ 말: '아이고', 한글: '아이고!', 음성: ['a1', 'a1b'] }),
+  ], {
+    코드: [
       "export const P = [",
       "  { at: 14.4, to: 17.2, ko: ['얼어 죽겠다!'], key: '얼어 죽겠다', x: 650, y: 618 },",
       "  { n: 1, at: 1.1, to: 4.7, ko: '깜짝이야!', key: '깜짝이야', tip: [815, 1110] },",
+      "  { at: 20, to: 24, ko: '아이고!', key: '아이고' },",
       "];",
       "export const STAFF = { at: 17.15, to: 19.05, key: '깜짝이야' };",
-    ].join('\n'));
-    fs.writeFileSync(path.join(vo, 'vo.json'), JSON.stringify({ lines: [
-      { id: 'f5', text: '[shivering] 얼어 죽겠다!', dur: 1.5 }, { id: 'f5b', text: '얼어… 죽겠다!', dur: 1.0 },
-      { id: 'm1', text: '깜짝이야!', dur: 0.915, syllablesPerSec: 4.37 }, { id: 's1', text: '깜짝이야!', dur: 1.3, syllablesPerSec: 3.08 },
+    ],
+    줄들: [
+      { id: 'f5', text: '얼어 죽겠다!', dur: 0.9, syllablesPerSec: 5.56 }, { id: 'f5b', text: '얼어… 죽겠다!', dur: 1.0, syllablesPerSec: 5 },
+      { id: 'm1', text: '깜짝이야!', dur: 1.3, syllablesPerSec: 3.08 }, { id: 's1', text: '깜짝이야!', dur: 1.5, syllablesPerSec: 2.67 },
       { id: 'm3', text: '엄마야!', dur: 1.2, syllablesPerSec: 2.5 }, { id: 'm3b', text: '엄마야!', dur: 0.9, syllablesPerSec: 3.33 },
-    ] }));
+      { id: 'a1', text: '아이고!', dur: 0.6, syllablesPerSec: 5 }, { id: 'a1b', text: '아이고!', dur: 0.55, syllablesPerSec: 5.45 },
+    ],
+    // m1은 12-02에 망가진 판 그대로(tempo 0.75 위에 atempo 0.66). a1b는 tempo가 첫째보다 높다
+    기록: { f5: [1, 1], f5b: [0.85, 1], m1: [0.75, 0.66], s1: [0.85, 1], a1: [0.85, 1], a1b: [0.95, 1] },
+    // 계획은 이미 고쳤어도 구운 소리가 그대로면 다시 구우라고 막는다
+    계획: { voice: { id: 'tc_666a9871abcf27a5169850d0' }, defaults: { tempo: 1 }, lines: [{ id: 'm1', text: '깜짝이야!', tempo: 0.95 }, { id: 's1', text: '깜짝이야!', tempo: 0.85 }] },
+  });
+  try {
     const r = 점검(편폴더);
     const 글 = r.문제.join('\n');
     assert.match(글, /「얼어 죽겠다」: 편 코드의 칸이 2\.8초 — 3\.5초 넘게/);
-    assert.match(글, /「얼어 죽겠다」: 목소리 f5b가 초당 5음절/);
-    assert.match(글, /「깜짝이야」: 목소리 m1가 초당 4\.37음절/);
+    assert.doesNotMatch(글, /「얼어 죽겠다」: 목소리/);
+    assert.doesNotMatch(글, /음절 — /, '초당 음절 상한은 없다');
+    assert.match(글, /「깜짝이야」: 목소리 m1에 ffmpeg atempo 감속\(speed 0\.66\)이 들어감 — speed를 빼고 Typecast tempo\(0\.8~1\.0\)로 다시 구움/);
+    assert.match(글, /「깜짝이야」: 목소리 m1의 Typecast tempo가 0\.75 — 0\.8 이상으로 자연스럽게 구움/);
     assert.doesNotMatch(글, /「깜짝이야」: 편 코드/);
+    assert.doesNotMatch(글, /「깜짝이야」: 둘째/, 'm1이 이미 걸렸으면 둘째와 견주지 않는다');
     assert.match(글, /「엄마야」: 둘째 목소리가 첫째보다 빠름\(3\.33 > 2\.5음절\)/);
+    assert.match(글, /「아이고」: 둘째 목소리가 첫째보다 빠름\(Typecast tempo 0\.95 > 0\.85\)/);
     assert.match(r.알림.join('\n'), /「엄마야」: 편 코드에서 key가 이 말인 칸의 at · to\(숫자\)를 못 찾음/);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('굽기 전에도 음성/계획.json의 speed 감속 · 낮은 tempo · 거꾸로 된 tempo를 잡는다(판 계획 · 기본값 포함)', () => {
+  const { base, 편폴더 } = 목소리편([말(), 말({ 말: '손', 음성: ['h1', 'h1b'] }), 말({ 말: '발', 음성: ['k1', 'k1b'] })], {
+    계획: { voice: { id: 'tc_666a9871abcf27a5169850d0' }, defaults: { tempo: 1 },
+      versions: { 기본: { defaults: { tempo: 0.95 }, lines: [
+        { id: 'f5', text: '얼어 죽겠다!' }, { id: 'f5b', text: '얼어… 죽겠다!', speed: 0.7, tempo: 0.75 },
+        { id: 'h1', text: '손!', tempo: 0.85 }, { id: 'h1b', text: '손!' },
+        { id: 'k1', text: '발!' }, { id: 'k1b', text: '발!', tempo: 0.85, speed: 1.05 },
+      ] } } },
+  });
+  try {
+    const r = 점검(편폴더);
+    const 글 = r.문제.join('\n');
+    assert.match(글, /「얼어 죽겠다」: 목소리 f5b에 ffmpeg atempo 감속\(speed 0\.7\)/);
+    assert.match(글, /「얼어 죽겠다」: 목소리 f5b의 Typecast tempo가 0\.75/);
+    assert.doesNotMatch(글, /목소리 f5에|목소리 f5의/);
+    assert.match(글, /「손」: 둘째 목소리가 첫째보다 빠름\(Typecast tempo 0\.95 > 0\.85\)/);
+    assert.doesNotMatch(글, /「발」/, '가속 speed 1.05는 쓸 수 있고 0.85 × 1.05 < 0.95');
+    assert.match(r.알림.join('\n'), /목소리 f5를 아직 못 잼/);
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 

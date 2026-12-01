@@ -2,22 +2,22 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m3",
  "text": "첫차… 몇 시예요?",
- "dur": 1.726,
+ "dur": 1.568,
  "words": [
   {
    "text": "첫차…",
    "start": 0.02,
-   "end": 0.38
+   "end": 0.344
   },
   {
    "text": "몇",
-   "start": 0.897,
-   "end": 1.099
+   "start": 0.809,
+   "end": 0.991
   },
   {
    "text": "시예요?",
-   "start": 1.166,
-   "end": 1.726
+   "start": 1.051,
+   "end": 1.568
   }
  ],
  "source": {
@@ -38,7 +38,7 @@
    "prev": "몽글이 힘이 쭉 빠져서 낮고 작은 목소리로 천천히 묻는다. 울지 않고 조용히 말한다.",
    "next": ""
   },
-  "speed": 0.9,
+  "speed": 1,
   "cut": null
  },
  "level": {
@@ -47,6 +47,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 509
+  "topPitchHz": 507
  }
 }

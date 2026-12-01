@@ -15,7 +15,7 @@
   "seed": 5501,
   "lufs": -16
  },
- "made": "2026-11-26T23:14:59.599Z",
+ "made": "2026-12-01T20:07:12.973Z",
  "lines": [
   {
    "id": "m1",
@@ -38,19 +38,19 @@
   {
    "id": "m3",
    "text": "막차…",
-   "dur": 0.639,
-   "syllablesPerSec": 3.13,
+   "dur": 0.766,
+   "syllablesPerSec": 2.61,
    "src": "m3.wav",
-   "key": "1f8ccb370cdca4c6f9e7396d832f2c8a",
+   "key": "d770078b795c96c61cdf981b6e3baef2",
    "words": 1
   },
   {
    "id": "m3b",
    "text": "막… 차…",
-   "dur": 1.831,
-   "syllablesPerSec": 1.09,
+   "dur": 1.207,
+   "syllablesPerSec": 1.66,
    "src": "m3b.wav",
-   "key": "a795ea4ab83a778eaf2b6d997e0cb128",
+   "key": "0105b2d7ee0761e58e119a1410299806",
    "words": 2
   },
   {
@@ -65,19 +65,19 @@
   {
    "id": "m5",
    "text": "첫차!",
-   "dur": 0.649,
-   "syllablesPerSec": 3.08,
+   "dur": 0.855,
+   "syllablesPerSec": 2.34,
    "src": "m5.wav",
-   "key": "3268be32c42fb802a48a31da9c969f87",
+   "key": "0240c884665eab63956a801aad340ef0",
    "words": 1
   },
   {
    "id": "m5b",
    "text": "첫… 차.",
-   "dur": 1.231,
-   "syllablesPerSec": 1.62,
+   "dur": 0.871,
+   "syllablesPerSec": 2.3,
    "src": "m5b.wav",
-   "key": "24de8a571c8ec06436f1d303c6d70f08",
+   "key": "50d6eaf6dbf1bea26d8abe1c67f841db",
    "words": 2
   },
   {

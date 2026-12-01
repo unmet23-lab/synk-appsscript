@@ -2,21 +2,21 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "m5b",
  "text": "첫… 차.",
- "dur": 1.231,
+ "dur": 0.871,
  "words": [
   {
    "text": "첫…",
    "start": 0.02,
-   "end": 0.327
+   "end": 0.081
   },
   {
    "text": "차.",
-   "start": 0.679,
-   "end": 1.231
+   "start": 0.607,
+   "end": 0.647
   }
  ],
  "source": {
-  "key": "24de8a571c8ec06436f1d303c6d70f08",
+  "key": "50d6eaf6dbf1bea26d8abe1c67f841db",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -26,14 +26,14 @@
    "lang": "ko",
    "emotion": "smart",
    "intensity": 1,
-   "tempo": 0.75,
+   "tempo": 0.85,
    "seed": 1127,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0",
    "prev": "외국인 친구가 따라 할 수 있게 한 글자씩 아주 천천히 또박또박 다시 말한다.",
    "next": "좋아."
   },
-  "speed": 0.86,
+  "speed": 1,
   "cut": null
  },
  "level": {

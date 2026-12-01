@@ -15,7 +15,7 @@
   "seed": 5531,
   "lufs": -16
  },
- "made": "2026-12-01T08:54:07.144Z",
+ "made": "2026-12-01T20:07:21.025Z",
  "lines": [
   {
    "id": "m1",
@@ -56,10 +56,10 @@
   {
    "id": "m3",
    "text": "빵 주세요!",
-   "dur": 1.239,
-   "syllablesPerSec": 3.23,
+   "dur": 1.091,
+   "syllablesPerSec": 3.67,
    "src": "m3.wav",
-   "key": "945e5a39b41222985c9768882b510b3a",
+   "key": "1f91a989e913c6f0d6c0110deae6bf5f",
    "words": 2
   },
   {
@@ -90,18 +90,18 @@
    "words": 1
   },
   {
+   "id": "f2",
+   "text": "빵 주세요~",
+   "dur": 1.075,
+   "src": "f2.wav",
+   "voice": "ElevenLabs v4 Taehyung"
+  },
+  {
    "id": "f1",
    "text": "빵! 바람 없이!",
    "dur": 1.563,
    "src": "f1.wav",
    "voice": "ElevenLabs v4 Taehyung"
-  },
-  {
-   "id": "f2",
-   "text": "빵 주세요~",
-   "dur": 1.403,
-   "src": "f2.wav",
-   "voice": "ElevenLabs v4 Taehyung · atempo 0.75"
   }
  ]
 }
