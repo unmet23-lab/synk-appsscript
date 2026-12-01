@@ -279,6 +279,11 @@ async function main(argv = process.argv.slice(2)) {
   return 좋은결과.has(r.결과) || r.결과 === '계획' ? 0 : 1;
 }
 
-if (require.main === module) main().then((code) => { process.exitCode = code; });
+if (require.main === module) main().then((code) => {
+  process.exitCode = code;
+  if (code === 0 && !process.argv.includes('--json')) {
+    try { require('./현장주입.js').도구안내({ 단계: ['git', '올리기'], 도구: ['바로올리기.js'], 최대: 3, 머리말: '공용 작업본 올리기 주의' }); } catch {}
+  }
+});
 
 module.exports = { 올리기, 따라가기, 가볍게, 인자읽기, main, 가볍게뺄, _시험: { 따라가기잠금, 따라가기계획, 따라가기실행, 공용따라가기, 상태읽기, 맥락, 올리기글, origin판들, 가까운바탕, 받은것만바탕, 꺼낸바이트, 꺼낸바이트미리 } };

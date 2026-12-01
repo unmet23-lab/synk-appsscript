@@ -250,6 +250,56 @@ function 줄글(카드들, { 머리말 = '', 말머리 = '[현장 지식 카드]
   return [머리, ...카드들.map(한줄모양)].join('\n');
 }
 
+/**
+ * CLI 도구 실행 시 stderr에 살아있는 현장 지식 카드를 30분 중복 억제와 함께 안전하게 띄운다.
+ * - Antigravity(Gemini)·Codex(GPT)처럼 PreToolUse 훅이 없는 실행 환경에서도 핵심 CLI에서 자동 안내를 받게 한다.
+ * - --json, NODE_TEST_CONTEXT(자동 시험), SYNK_FIELD_CARDS=off 일 때는 조용히 생략한다.
+ */
+function 도구안내(옵션 = {}) {
+  try {
+    if (process.env.SYNK_FIELD_CARDS === 'off' && !옵션.강제) return '';
+    if (옵션.json) return '';
+    if (옵션.테스트생략 !== false && process.env.NODE_TEST_CONTEXT) return '';
+    const 카드들 = 뽑기({
+      뿌리: 옵션.뿌리,
+      단계: 옵션.단계,
+      도구: 옵션.도구,
+      명령: 옵션.명령,
+      파일: 옵션.파일,
+      최대: 옵션.최대 || 3,
+      기준일: 옵션.기준일,
+      강제: 옵션.강제,
+    });
+    if (!카드들.length) return '';
+    const 지금 = typeof 옵션.현재ms === 'number' ? 옵션.현재ms : Date.now();
+    const 폴더 = 옵션.상태폴더 || 상태폴더();
+    const 도구라벨 = Array.isArray(옵션.도구) ? 옵션.도구[0] : (옵션.도구 || 'cli');
+    const 상태파일 = 세션상태경로(옵션.세션키 || `cli_${도구라벨}`, 폴더);
+    const 상태 = 세션상태읽기(상태파일);
+    if (!상태.주입됨 || typeof 상태.주입됨 !== 'object') 상태.주입됨 = {};
+    const 새카드 = 옵션.중복허용
+      ? 카드들
+      : 카드들.filter((c) => {
+        const 이전 = Number(상태.주입됨[c.id] || 0);
+        return !이전 || (지금 - 이전) >= 재주입간격MS;
+      });
+    if (!새카드.length) return '';
+    for (const c of 새카드) 상태.주입됨[c.id] = 지금;
+    세션상태쓰기(상태파일, 상태);
+    발동기록쓰기(폴더, {
+      ts: new Date(지금).toISOString(),
+      source: 'cli',
+      tool: 도구라벨,
+      ids: 새카드.map((c) => c.id),
+    });
+    const 글 = 줄글(새카드, { 머리말: 옵션.머리말 });
+    if (글 && 옵션.출력 !== false) process.stderr.write(`\n${글}\n`);
+    return 글;
+  } catch {
+    return '';
+  }
+}
+
 // ── Claude Code PreToolUse 훅 ────────────────────────────────────────────
 
 function 마지막압축시각(transcriptPath) {
@@ -696,4 +746,4 @@ function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { 뽑기, 줄글, 훅처리, 점검, 훅설치, 문맥추론, 원장읽기, 스택판정, 만료판정, MARK };
+module.exports = { 뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, 문맥추론, 원장읽기, 스택판정, 만료판정, MARK };

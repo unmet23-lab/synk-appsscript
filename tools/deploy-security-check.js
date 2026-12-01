@@ -344,4 +344,6 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = { check, checkCode, checkDeployments, claspProjects, looksSecret, topLevelFunctions, parseDeploymentLine, 배포후보읽기, 후보쓰기, 같은후보, 검수반영, main };
 
-if (require.main === module) main().catch(e => { console.error(e.message); process.exitCode = 1; });
+if (require.main === module) main().then(() => {
+  try { require('./현장주입.js').도구안내({ 단계: ['앱스스크립트'], 도구: ['deploy-security-check.js', 'clasp'], 최대: 2, 머리말: 'Apps Script 배포 주의' }); } catch {}
+}).catch(e => { console.error(e.message); process.exitCode = 1; });

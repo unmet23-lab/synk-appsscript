@@ -881,4 +881,9 @@ function main() {
 }
 
 module.exports = { rotationAccounts, versionState, bookedVersionProblem, bookedTextProblem, bookedSha, localCheckState, loadPieces, existingPlates, staleWhy, cellOwners, ledgerRows, plateFor, checkStops, holdsOf, sameLanguageReport, 뜻기록들, 뜻기록비우기 };
-if (require.main === module) main();
+if (require.main === module) {
+  main();
+  if (!process.exitCode && !process.argv.includes('--json')) {
+    try { require('./현장주입.js').도구안내({ 단계: ['SNS게시'], 도구: ['돌림표.js'], 최대: 3, 머리말: 'SNS 돌림표 주의' }); } catch {}
+  }
+}

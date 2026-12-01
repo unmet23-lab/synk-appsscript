@@ -3005,5 +3005,10 @@ async function main(argv) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => { const 말 = 보이는이름(error.message || ''); console.error(error.stack ? error.stack.replace(error.message, 말) : 말); process.exitCode = 2; });
+  main(process.argv.slice(2)).then(code => {
+    process.exitCode = code;
+    if (code === 0) {
+      try { require('./현장주입.js').도구안내({ 단계: ['검수', 'AI_CLI'], 도구: ['검수묶음.mjs'], 최대: 3, 머리말: '검수 사슬 주의' }); } catch {}
+    }
+  }, error => { const 말 = 보이는이름(error.message || ''); console.error(error.stack ? error.stack.replace(error.message, 말) : 말); process.exitCode = 2; });
 }

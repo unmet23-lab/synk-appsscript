@@ -1072,6 +1072,10 @@ async function main() {
   if (o.json) console.log(JSON.stringify(results, null, 2));
 }
 
-if (require.main === module) main().catch((error) => { console.error(error.message); process.exitCode = error.code === 'NO_CREDENTIAL' ? 3 : error.code === 'USAGE' ? 2 : 1; });
+if (require.main === module) main().then(() => {
+  if (!process.exitCode && !process.argv.includes('--json')) {
+    try { require('./현장주입.js').도구안내({ 단계: ['SNS게시'], 도구: ['작업실예약.js'], 최대: 3, 머리말: '작업실 예약 주의' }); } catch {}
+  }
+}).catch((error) => { console.error(error.message); process.exitCode = error.code === 'NO_CREDENTIAL' ? 3 : error.code === 'USAGE' ? 2 : 1; });
 
 module.exports = { Workspace, connect, planBundle, register, handleOne, status, cancel, matchChannel, checkedFile, readyFolders, queueFolders, 다른자리등록, sharedBundle, cachedJobs, sendLink, resendPending, notifyFailureOnce, resendFailureNotices, clearFailureNotice, checkFailureTelegram: () => 텔레그램한번.check(TELEGRAM), companions, 명령이름, STATUS, LOCAL_DIR, FAILURE_DIR, mergeResults, jobOf, publishedPlan, applyPublished, fillPublished, 게시주소쓰기자리 };

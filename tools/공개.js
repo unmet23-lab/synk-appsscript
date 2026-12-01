@@ -2615,6 +2615,9 @@ async function main(argv = process.argv.slice(2)) {
   }
   if (옵션.json) console.log(JSON.stringify(r, null, 2));
   else console.log(옵션.명령 === '올리기' ? 올리기글(r, argv) : 옵션.명령 === '확인' ? 확인결과글(r) : 옵션.명령 === '기준' ? 기준글(r, argv) : 채우기글(r));
+  if (!옵션.json && 좋은결과.has(r.결과)) {
+    try { require('./현장주입.js').도구안내({ 단계: ['공개'], 도구: ['공개.js'], 최대: 3, 머리말: 'synk.im 공개 주의' }); } catch {}
+  }
   return 좋은결과.has(r.결과) ? 0 : 1;
 }
 

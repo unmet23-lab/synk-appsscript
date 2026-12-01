@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { 뽑기, 줄글, 훅처리, 점검, 훅설치, MARK } = require('../tools/현장주입.js');
+const { 뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, MARK } = require('../tools/현장주입.js');
 
 const 뿌리 = path.join(__dirname, '..');
 const 도구 = path.join(뿌리, 'tools', '현장주입.js');
@@ -222,4 +222,43 @@ test('훅설치는 운영 사본 존재 확인, 미리보기, 백업 후 등록(
   assert.equal(두번째.상태, '이미설치됨');
   assert.equal(두번째.적용됨, false);
   assert.equal(JSON.parse(fs.readFileSync(설정, 'utf8')).hooks.PreToolUse.length, 2);
+});
+
+test('도구안내는 시험 문맥·json에서 생략하고, 실제 실행에서는 30분 중복 억제와 발동 기록을 남긴다', (t) => {
+  const 상태폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'field-cli-guide-'));
+  t.after(() => fs.rmSync(상태폴더, { recursive: true, force: true }));
+
+  // NODE_TEST_CONTEXT 안에서는 기본(테스트생략: true)으로 출력하지 않는다
+  const 생략 = 도구안내({ 뿌리, 단계: ['공개'], 도구: ['공개.js'], 상태폴더, 출력: false, 기준일: '2026-12-01' });
+  assert.equal(생략, '');
+
+  // --json이면 테스트생략: false여도 생략한다
+  const 제이슨 = 도구안내({ 뿌리, 단계: ['공개'], 도구: ['공개.js'], json: true, 테스트생략: false, 상태폴더, 출력: false, 기준일: '2026-12-01' });
+  assert.equal(제이슨, '');
+
+  // 첫 호출은 카드를 돌려주고 기록.jsonl에 남긴다
+  const 기준ms = Date.parse('2026-12-01T10:00:00.000Z');
+  const 첫글 = 도구안내({
+    뿌리, 단계: ['공개', '배포'], 도구: ['공개.js'], 최대: 3, 머리말: 'synk.im 공개 주의',
+    테스트생략: false, 출력: false, 상태폴더, 현재ms: 기준ms, 기준일: '2026-12-01',
+  });
+  assert.match(첫글, /\[현장 지식 카드\] synk\.im 공개 주의/);
+  assert.match(첫글, /DEP-WEB-/);
+  const 기록파일 = path.join(상태폴더, '기록.jsonl');
+  assert.ok(fs.existsSync(기록파일));
+  assert.match(fs.readFileSync(기록파일, 'utf8'), /"source":"cli"/);
+
+  // 10분 뒤 같은 도구 재호출은 중복 억제
+  const 십분뒤 = 도구안내({
+    뿌리, 단계: ['공개', '배포'], 도구: ['공개.js'], 최대: 3,
+    테스트생략: false, 출력: false, 상태폴더, 현재ms: 기준ms + 10 * 60 * 1000, 기준일: '2026-12-01',
+  });
+  assert.equal(십분뒤, '');
+
+  // 31분 뒤 재호출은 다시 띄운다
+  const 삼십일분뒤 = 도구안내({
+    뿌리, 단계: ['공개', '배포'], 도구: ['공개.js'], 최대: 3,
+    테스트생략: false, 출력: false, 상태폴더, 현재ms: 기준ms + 31 * 60 * 1000, 기준일: '2026-12-01',
+  });
+  assert.match(삼십일분뒤, /DEP-WEB-/);
 });

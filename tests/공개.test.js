@@ -2374,8 +2374,8 @@ test('공개 전 점검: --실행도 push 전에 다시 잰다 — 미리 보기
 test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master와 다르면 사본을 열기 전에 멈춘다 — 판정기 앞머리 git diff는 공개.js만 본다(2026-11-09)', async () => {
   const 속 = 원도구._시험;
   // 공개.js에서 따라가며 부르는 저장소 안 모듈은 다 목록에 있어야 한다 — 새 모듈을 부르면 여기서 걸려 목록(과 허용 줄의 설명)을 함께 본다.
-  // 검수자를 부르는 통로는 묶음을 만들 때만 쓰고 --실행의 판정에는 안 쓰여 뺀다.
-  const 통로 = new Set(['tools/codex계정.js', 'desktop/src/ai-subscriptions.cjs', 'tools/lib/그록호출.js', 'tools/lib/제미나이구독호출.js']);
+  // 검수자를 부르는 통로와 끝 stderr 안내(현장주입.js)는 --실행의 판정에 안 쓰여 뺀다.
+  const 통로 = new Set(['tools/codex계정.js', 'desktop/src/ai-subscriptions.cjs', 'tools/lib/그록호출.js', 'tools/lib/제미나이구독호출.js', 'tools/현장주입.js']);
   const 본 = new Set(), 줄 = ['tools/공개.js'];
   while (줄.length) {
     const 파일 = 줄.pop();
