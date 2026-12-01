@@ -197,9 +197,11 @@ test('로그인 · 한도 · 도구 없음으로 멈춘 조사는 부서 줄과 
   assert.match(ossFailLine(snap, { status: 'interrupted', updatedAt: at }), /중간에 멈췄습니다/);
   // 그 뒤에 새 결과가 있으면 지난 실패는 말하지 않는다
   assert.equal(ossFailLine(snap, { status: 'failed', reason: 'LOGIN', updatedAt: snap.read.at - 1 }), '');
-  // 실패 기록이 있는 까닭(COLLECT)은 기록의 글을 쓴다
+  // 본체가 실패를 기록한 조사는 업무가 「완료」로 끝나고, 화면은 기록의 글을 쓴다
   const rec = { ...snap, last: { status: 'failed', reason: 'COLLECT', at: at - 5000 } };
-  assert.match(ossFailLine(rec, { status: 'failed', reason: 'COLLECT', updatedAt: at }), /GitHub와 허깅페이스에 닿지 못했습니다/);
+  assert.match(ossFailLine(rec, { status: 'completed', updatedAt: at }), /GitHub와 허깅페이스에 닿지 못했습니다/);
+  // 기록 없이 모르는 까닭으로 멈춘 업무도 한 줄을 쓴다(Fable FA2)
+  assert.match(ossFailLine({ ok: true, last: null, read: null }, { status: 'failed', reason: 'PROVIDER', updatedAt: at }), /이번에는 조사하지 못했습니다\. 잠시 뒤 다시 눌러 주세요\.$/);
 });
 
 test('덜 읽은 조사와 기록 다시 시작은 맨 위 문장 아래 한 줄로 알린다(Fable F4)', () => {
@@ -241,4 +243,29 @@ test('방: 읽은 판이 있으면 한 번 실패한 다시 읽기는 버리고 
   fail = true;
   await room.handle({ act: 'oss-level', arg: '1', fields: {} });
   assert.equal(room.scene({ id: 't', status: 'running', updatedAt: 1 }, {}).stage, 'run');
+});
+
+test('방: 다시 읽기가 세 번 이어서 실패하면 읽지 못했다는 화면으로 간다(Fable FA3)', async () => {
+  const s = snapWith({ progress: { part: 2, total: 5, title: '거릅니다' } });
+  let fail = false;
+  const api = { featureSnapshot: async () => (fail ? { ok: false } : JSON.parse(JSON.stringify(s))), featureAction: async () => ({ ok: true }) };
+  const room = createOssRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open('dev01'); await tick(); await tick();
+  fail = true;
+  const task = { id: 't', status: 'running', updatedAt: 1 };
+  for (const n of [2, 3]) { await room.handle({ act: 'oss-level', arg: '1', fields: {} }); assert.equal(room.scene({ ...task, updatedAt: 1 }, {}).stage, 'run', n + '번째'); }
+  await room.handle({ act: 'oss-level', arg: '1', fields: {} });
+  assert.equal(room.scene(task, {}).stage, 'error');
+});
+
+test('방: 화면 안의 동작은 앞의 안내를 지운다(Fable FA1)', async () => {
+  const { room } = await opened(snapWith());
+  await room.handle({ act: 'oss-hide', arg: 'gh:b/two' });
+  assert.match(room.scene(null, {}).live, /관심 없음으로 접었습니다/);
+  await room.handle({ act: 'oss-plan-open', arg: 'gh:a/one' });
+  assert.equal(room.scene(null, {}).live, '');
+  await room.handle({ act: 'oss-plan-send', fields: { 'plan-where': '' } });
+  assert.match(room.scene(null, {}).live, /한 줄 적어 주세요/);
+  await room.handle({ act: 'oss-plan-close' });
+  assert.equal(room.scene(null, {}).live, '');
 });

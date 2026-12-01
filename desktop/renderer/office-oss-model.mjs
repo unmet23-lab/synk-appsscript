@@ -115,7 +115,8 @@ export function ossFailLine(snap, task = null) {
   // 업무가 실패 기록 없이 멈췄고 그 뒤의 결과나 기록이 없으면 업무의 까닭을 쓴다(Fable F3)
   const t = task && (task.status === 'failed' || task.status === 'interrupted') ? task : null, tAt = Number(t?.updatedAt) || 0;
   if (t && tAt && !(snap?.read?.at >= tAt) && !(snap?.last?.at >= tAt)) {
-    const say = STOP_SAY[t.reason]?.(t.provider) || (t.status === 'interrupted' ? '조사가 중간에 멈췄습니다. 「지금 조사」를 다시 눌러 주세요.' : '');
+    // 본체가 실패를 기록한 조사는 업무가 「완료」로 끝난다. 「실패」 업무는 기록 없이 멈춘 것이라 까닭을 몰라도 한 줄을 쓴다(Fable FA2)
+    const say = STOP_SAY[t.reason]?.(t.provider) || (t.status === 'interrupted' ? '조사가 중간에 멈췄습니다. 「지금 조사」를 다시 눌러 주세요.' : '이번에는 조사하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
     if (say) return `${md(tAt)} ${hm(tAt)} · ${say}`;
   }
   const l = snap?.last;

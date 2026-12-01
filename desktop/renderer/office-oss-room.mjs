@@ -6,11 +6,12 @@ import { OSS_FEATURE, OSS_SOURCE, ossCodeSay, ossCollectLine, ossFailLine, ossNo
 const ABOUT_KEYS = ['work', 'make', 'tools'];
 const ABOUT_MAX = 400, WHERE_MAX = 200;
 const clip = (v, n) => String(v ?? '').slice(0, n);
+const LOCAL_ACTS = new Set(['oss-pick', 'oss-next', 'oss-prev', 'oss-tab', 'oss-risks', 'oss-filt', 'oss-settings', 'oss-provider', 'oss-plan-open', 'oss-plan-close', 'oss-reset-ask']);
 
 // hidden(): 앱 창이 가려져 있는가. 가려진 동안은 진행을 다시 묻지 않고, 봤음도 적지 않는다
 export function createOssRoom({ api = null, changed = () => {}, hidden = () => false, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
   const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', cur: null, tab: 'fit', risks: new Set(), settings: false,
-    about: null, provider: null, dlg: null, dlgWhere: '', planned: new Set(), resetAsk: false, filtOpen: false, seenSent: null, taskSig: null });
+    about: null, provider: null, dlg: null, dlgWhere: '', planned: new Set(), resetAsk: false, filtOpen: false, seenSent: null, taskSig: null, misses: 0 });
   let st = fresh(), gen = 0, timer = null, loadSeq = 0;
   // 본체가 던지거나 거부해도 실패 답 하나로 받는다. 읽기가 거부되면 「읽지 못했습니다」 화면으로 간다
   const call = (name, ...a) => { try { return typeof api?.[name] === 'function' ? Promise.resolve(api[name](...a)).catch(() => ({ ok: false })) : Promise.resolve({ ok: false, code: 'NOT_AVAILABLE' }); } catch { return Promise.resolve({ ok: false }); } };
@@ -21,11 +22,14 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
     const snap = await call('featureSnapshot', OSS_FEATURE, dept);
     if (my !== gen || st.departmentId !== dept || seq !== loadSeq) return;
     const next = snap && typeof snap === 'object' ? snap : { ok: false };
-    // 이미 읽은 판이 있으면 한 번 실패한 다시 읽기는 버린다. 다음 차례에 다시 묻는다(Fable F7)
-    if (next.ok === false && st.snap && st.snap.ok !== false) { changed(); return; }
+    // 이미 읽은 판이 있으면 실패한 다시 읽기 두 번까지는 버리고 다음 차례에 다시 묻는다(Fable F7).
+    // 세 번 이어지면 읽지 못했다는 화면으로 간다. 옛 판의 「조사 중」이 끝없이 서지 않는다(Fable FA3)
+    if (next.ok === false && st.snap && st.snap.ok !== false && ++st.misses < 3) { changed(); return; }
+    if (next.ok !== false) st.misses = 0;
     const before = st.snap?.read?.id ?? null;
     st.snap = next;
     // 새 결과가 오면 고른 카드와 펼친 걸림돌을 비운다. 맡긴 표시는 이번 결과 안에서만 둔다
+    if ((st.snap.read?.id ?? null) !== before && before !== null) st.live = '';
     if ((st.snap.read?.id ?? null) !== before) { st.cur = null; st.risks = new Set(); st.planned = new Set(); st.dlg = null; st.tab = 'fit'; st.filtOpen = false; }
     if (st.about == null && st.snap.list?.about) st.about = { ...st.snap.list.about };
     changed();
@@ -74,6 +78,8 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
     async handle(p) {
       const a = String(p?.act || ''), arg = p?.arg == null ? '' : String(p.arg), fields = p?.fields && typeof p.fields === 'object' ? p.fields : {};
       const s = st.snap, fit = s?.read?.fit || [];
+      // 화면 안에서만 바뀌는 동작은 앞의 안내를 지운다. 지난 말이 상관없는 자리에 남지 않는다(Fable FA1)
+      if (LOCAL_ACTS.has(a) && st.live) st.live = '';
       switch (a) {
         case 'oss-pick': if (fit.some(c => c.id === arg)) { st.cur = arg; st.tab = 'fit'; changed(); } return true;
         case 'oss-next': case 'oss-prev': { const n = ossStep(fit, ossPick(fit, st.cur)?.id, a === 'oss-next' ? 1 : -1); if (n) { st.cur = n; changed(); } return true; }
