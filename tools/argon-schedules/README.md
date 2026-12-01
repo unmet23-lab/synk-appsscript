@@ -1,4 +1,6 @@
-# Argon 예약 운영 소스
+# 예비 서버 자동 조사 예약 운영 소스
+
+> 2026-12-02 보이는 이름을 「예비 서버 자동 조사」로 통일했다(유호님 「헷갈리니까 이름 바꿔 웅웅」). 실제 실행 모델은 카본(`gemini-4-carbon-high`)이며, 폴더(`tools/argon-schedules`)와 서버 서비스(`synk-argon-ultra-*`)·백업·알림 이름만 호환성을 위해 옛 모델명(Argon)을 유지한다.
 
 2026-10-18 12:12 KST 운영 전환을 마쳤다. 기존 Gemini 예약 4개는 일시중지했고, 서버 타이머 4개는 enabled·active로 확인했다. 전환 뒤 첫 정규 회차인 10-18 14:00 YouTube·TikTok 조사가 실제 타이머로 시작해 Argon 실행과 기존 Google Docs의 새 저장까지 성공했다. 장애 알림 메일 실제 수신도 확인해 요청한 운영 검증 목표를 충족했다. [YouTube·TikTok 결과 문서](https://docs.google.com/document/d/1aYwO_1qBcUs5uzeeRoeePBRo_qkWSFBwjr4Xj-LUXmI/edit), 최신 운영 결과는 아래 「상태와 실패 확인」의 조회로 본다(트랙의 「Argon 운영」 항목은 남은 일이 끝나 10-25에 [보관](../../docs/_ops/보관/트랙_2026-10.md)으로 옮겼다). 지금 예약 표는 [관문·자동화](../../docs/_ops/관문_자동화.md) 「회사 서버 예약」에도 있다.
 

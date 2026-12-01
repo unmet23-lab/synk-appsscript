@@ -146,6 +146,13 @@ describe('워크플로우 통합 계기판', () => {
       assert.ok(snapshot.workflows.some((w) => w.actor === 'claude'));
       assert.ok(snapshot.workflows.some((w) => w.actor === 'gemini'));
       assert.ok(snapshot.workflows.some((w) => w.actor === 'github_ci'));
+      assert.equal(catalog.ACTORS.gemini.name, 'Gemini / 카본');
+      const serverResearch = snapshot.workflows.find((w) => w.id === 'argon:full');
+      assert.ok(serverResearch && serverResearch.name === '예비 서버 자동 조사 (full)' && serverResearch.sourceTag === '예비 서버');
+      for (const w of snapshot.workflows) {
+        assert.doesNotMatch(w.name, /\bArgon\b|아르곤/i);
+        assert.doesNotMatch(w.sourceTag || '', /\bArgon\b|아르곤/i);
+      }
 
       const htdemucs = snapshot.huggingfaceAssets.find((m) => m.name === 'adefossez/HTDemucs');
       assert.ok(htdemucs);

@@ -567,10 +567,10 @@ function scanWorkflows(opts) {
     }
   }
 
-  // E. Gemini / Argon / Antigravity
+  // E. Gemini / 카본 / Antigravity (예비 서버 자동 조사)
   const argonDir = path.join(repoRoot, 'tools', 'argon-schedules');
   const argonPaused = safeReadJson(path.join(argonDir, 'configuration', 'paused.json')) || {};
-  const argonDocRows = tables['회사 서버 예약 — Argon 조사(systemd)'] || [];
+  const argonDocRows = tables['회사 서버 예약 — 예비 서버 자동 조사(systemd)'] || tables['회사 서버 예약 — Argon 조사(systemd)'] || [];
   const argonDocMap = new Map(argonDocRows.map((r) => [(r['역할'] || '').trim(), r]));
 
   for (const entry of safeReadDir(path.join(argonDir, 'production-units'))) {
@@ -582,7 +582,7 @@ function scanWorkflows(opts) {
     const docRow = argonDocMap.get(role) || {};
     items.push(makeWorkflowItem({
       id: `argon:${role}`,
-      name: `Argon 서버 조사 (${role})`,
+      name: `예비 서버 자동 조사 (${role})`,
       actor: 'gemini',
       stage: 'collect',
       status: isPaused ? 'paused' : 'active',
@@ -591,7 +591,7 @@ function scanWorkflows(opts) {
       model: 'Gemini Carbon (agy CLI)',
       codePath: `tools/argon-schedules/production-units/${entry.name}`,
       description: docRow['하는 일'] || `${role} 영역 웹 조사 및 제작 가이드 자동 생성`,
-      sourceTag: 'Argon 서버',
+      sourceTag: '예비 서버',
     }, homeDir));
   }
 
@@ -669,7 +669,7 @@ function scanWorkflows(opts) {
       const name = (row[sec.nameCol] || '').trim();
       if (!name) continue;
       const isGrok = /그록/.test(name);
-      const isGemini = /아르곤|미학|제미나이/.test(name);
+      const isGemini = /아르곤|카본|네온|미학|제미나이/.test(name);
       const isGpt = /codex|GPT|그림검사|합성미리보기/i.test(name);
       const isClaude = /크레딧실행|헤르메스/.test(name);
       const actor = sec.actor === 'gates' && sec.tag === 'AI 호출 통로'

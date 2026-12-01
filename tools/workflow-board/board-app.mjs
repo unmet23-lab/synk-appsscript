@@ -577,7 +577,7 @@ function renderGuide() {
             <td>서버 로직, 결제/데이터 검증, 그리고 Claude가 짠 코드나 영상 첫 컷의 허점을 잡는 데 강합니다.</td>
           </tr>
           <tr>
-            <td><strong>Gemini / Argon</strong></td>
+            <td><strong>Gemini / 카본</strong></td>
             <td>웹 딥리서치, 디자인과 영상 맹검</td>
             <td>방대한 웹 검색 요약과 시각 자료 평가에 강해 디자인 수집과 미학 맹검을 담당합니다.</td>
           </tr>

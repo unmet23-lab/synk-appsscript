@@ -88,7 +88,7 @@ const ACTORS = Object.freeze({
   },
   gemini: {
     id: 'gemini',
-    name: 'Gemini / Argon',
+    name: 'Gemini / 카본',
     subtitle: '심층 웹 조사 및 미학 맹검',
     roleSummary: '외부 웹 딥리서치, 디자인과 영상의 미학 맹검, 오픈소스 탐색, Antigravity 메인 작업과 서버 조사를 담당합니다.',
     beginnerTip: '방대한 웹 자료를 훑어 요약하거나, 이미지와 화면을 사람 눈처럼 평가하는 데 최적화되어 있습니다.',
