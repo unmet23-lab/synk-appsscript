@@ -2188,6 +2188,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       if (!Array.isArray(item)) continue;
       const [kind, a, b, c, d, e, g] = item;
       if (kind === 'say') out.push(el('p', 'more-say', a));
+      else if (kind === 'head') out.push(el('h3','more-head',a));
       else if (kind === 'note') out.push(el('p', 'more-note', a));
       else if (kind === 'cmd') { const p = el('p', 'more-note more-cmd'); p.append(el('code', '', a)); out.push(p); }
       else if (kind === 'live') { const p = el('p', 'more-note more-live', a || ''); p.id = liveId; p.setAttribute('role', 'status'); p.setAttribute('aria-live', 'polite'); out.push(p); }

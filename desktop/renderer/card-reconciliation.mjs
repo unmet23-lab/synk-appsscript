@@ -32,7 +32,7 @@ const koText = (v) => (typeof v === 'string' && /[가-힣]/.test(v) ? v.trim() :
 
 function chargeCandidateGuide(ambiguous, candidate, receipt) {
   if (ambiguous) {
-    return "여러 후보가 있거나 거래를 특정할 수 없을 때는 각 원자료에 있는 거래별 고유 주문번호로 어느 한 거래인지 구별할 수 있어야 하며, 주문번호가 없으면 후보로 남습니다.";
+    return "카드 후보가 여럿일 때는 양쪽 원본의 거래별 실제 주문번호로 어느 한 거래인지 가려야 하며, 확인할 수 없으면 카드 청구액과 차액은 미확정으로 남습니다. 특히 같은 날·가맹점·통화·금액의 명세가 여럿이면 같은 결제의 중복일 수 있으므로 명세마다 서로 다른 주문번호가 각각의 영수증에서 확인되어야 별개 청구로 인정되고, 이 경우 그중 한 건만 대조되면 청구액과 차액 모두 미확정으로 남습니다.";
   }
   if (typeof candidate !== "number" || !Number.isFinite(candidate) || typeof receipt !== "number" || !Number.isFinite(receipt)) {
     return "";
@@ -222,17 +222,28 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
     const [ds, dr, ss, sr] = ['duplicateStatements', 'duplicateReceipts', 'suspectedDuplicateStatements', 'suspectedDuplicateReceipts'].map((k) => countOf(sum[k] ?? d.report[k]));
     if (ds || dr || ss || sr) out.push(['note', `중복 명세 ${ds}·영수증 ${dr}건 / 중복 의심 명세 ${ss}·영수증 ${sr}건`]);
     if (
-      d &&
+      d.receiptFiles > 0 &&
+      sr > 0 &&
+      Array.isArray(d.report.unmatchedEntries) &&
+      d.report.unmatchedEntries.some(function (entry) {
+        return entry !== null && typeof entry === 'object' && !Array.isArray(entry) && entry.source === 'receipt' && entry.uncertain === true;
+      })
+    ) {
+      out.push(['note', '중복 의심 영수증 원본의 주문번호와 거래 날짜·시각을 비교해 주세요. 같은 영수증을 두 번 담았다면 한 번만 포함한 사본을 다시 선택해 주세요. 서로 다른 주문이라면 실제 주문번호가 각각 있는지 확인해 주세요.']);
+    }
+    if (
       d.statementFiles > 0 &&
       d.receiptFiles > 0 &&
-      d.report &&
       Array.isArray(d.report.unmatchedEntries) &&
-      d.report.unmatchedEntries.some((row) => row && row.source === 'statement')
+      d.report.unmatchedEntries.some(function (entry) {
+        return entry !== null && typeof entry === 'object' && !Array.isArray(entry) && entry.source === 'statement';
+      }) &&
+      Array.isArray(d.report.items) &&
+      d.report.items.some(function (item) {
+        return item !== null && typeof item === 'object' && !Array.isArray(item) && item.chargeAmount == null;
+      })
     ) {
-      out.push([
-        'note',
-        '연결되지 않은 명세의 가맹점명 띄어쓰기와 통화를 원본에서 확인해 주세요. 주문번호 또는 거래 날짜와 시각도 확인해 주세요.'
-      ]);
+      out.push(['note', '연결되지 않은 명세의 가맹점명 띄어쓰기와 통화를 원본에서 확인해 주세요. 주문번호 또는 거래 날짜와 시각도 확인해 주세요.']);
     }
     const paged = pageRows(d.report, state.page);
     state.page = paged.cur;

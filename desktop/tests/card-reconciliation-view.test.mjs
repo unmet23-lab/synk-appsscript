@@ -334,11 +334,13 @@ test('후보의 실제 현지 시각과 영수증 시각을 구분하고 날짜�
   assert.doesNotMatch(line('미연결 날짜'),/\d\d:\d\d/);
 });
 
-test('둘 다 선택했을 때 확정 건이 섞여 있어도 미대조 명세가 남으면 원자료 확인을 안내한다',async()=>{
-  for(const [source,statementFiles,receiptFiles,expected] of [
-    ['statement',1,1,true],['receipt',1,1,false],['statement',0,1,false],['statement',1,0,false],
+test('미대조 명세와 미확정 주문이 함께 남은 경우에만 두 원자료 확인을 안내한다',async()=>{
+  for(const [source,statementFiles,receiptFiles,chargeAmounts,expected] of [
+    ['statement',1,1,[1000,null],true],['statement',1,1,[null],true],['statement',1,1,[1000],false],
+    ['statement',1,1,[0],false],['statement',1,1,[],false],['receipt',1,1,[null],false],
+    ['statement',0,1,[null],false],['statement',1,0,[null],false],
   ]) {
-    const data=result([sample('확정 합성')]);
+    const data=result(chargeAmounts.map((chargeAmount,index)=>sample('합성 주문 '+index,{chargeAmount})));
     Object.assign(data,{statementFiles,receiptFiles});
     data.report.unmatchedEntries=[{source,kind:'charge',currency:'KRW',date:'2026-01-02',merchant:'합성 분리',amount:3000}];
     const {view}=screen({status:async()=>data});
@@ -363,5 +365,82 @@ test('파일 위치와 XLSX 원본을 확인하는 방법을 알려 주고 이�
     const message=view.lines().find(([kind])=>kind==='live')[1];
     for(const word of words) assert.match(message,word);
     assert.match(show(),/이전 승인/);
+  }
+});
+
+test('각 행의 영수증 주문번호를 확인할 때까지 같은 금액의 별도 청구를 보류한다고 안내한다',async()=>{
+  const base={date:'2026-08-01',merchant:'합성 서점',currency:'KRW',kind:'charge',amount:1000};
+  const cards=[{...base,reference:'A'},{...base,reference:'B'}];
+  const screenFor=async receipts=>{
+    const report=reconcile([],cards,receipts,{customerEvidence:true,showReceiptMerchant:true});
+    const data=result(report.items);
+    data.report=report;
+    const {view}=screen({status:async()=>data});
+    await view.handle('card-open');
+    return {items:report.items,rows:view.lines().filter(([kind])=>kind==='say').map(([,text])=>text)};
+  };
+  const one=await screenFor([{...base,reference:'A'}]);
+  assert.equal(one.items[0].chargeAmount,null);
+  const uncertain=one.rows.find(row=>row.includes('카드 청구 미확인'));
+  assert.match(uncertain,/중복/);
+  assert.match(uncertain,/각각|각 명세/);
+  assert.match(uncertain,/영수증/);
+  assert.match(uncertain,/주문번호/);
+  const both=await screenFor(cards);
+  assert.deepEqual(both.items.map(item=>item.chargeAmount),[1000,1000]);
+  assert.ok(both.rows.every(row=>!row.includes('중복')));
+});
+
+test('요금 요약과 카드 자료를 구별하고 요금 줄의 화면 순서를 낭독 이름에 보존한다',async(t)=>{
+  const desk=Object.getOwnPropertyDescriptor(globalThis,'synkDesktop');
+  t.after(()=>{if(desk)Object.defineProperty(globalThis,'synkDesktop',desk);else delete globalThis.synkDesktop;});
+  const snap={ok:true,rows:[{id:'test-c',service:'claude',source:'manual',label:'합성 서비스',state:'ok',price:12000,currency:'KRW',billDay:2}],settings:{}};
+  const rooms=createOrbRooms({snapshot:()=>snap, getOwner:()=>'synthetic-owner'});
+  Object.defineProperty(globalThis,'synkDesktop',{value:{},configurable:true,writable:true});
+  const base=rooms.costRow();
+  const button=['명세·영수증 대조','card-open','',''];
+  globalThis.synkDesktop.cardReconciliation={status:async()=>result([sample('합성 영수증')])};
+  const closed=rooms.costRow();
+  assert.deepEqual(closed.more.slice(0,3),[['head','구독 요금 요약'],base.more[0],['acts',[button]]]);
+  assert.deepEqual(closed.more.slice(3),[['head','구독 요금 상세'],...base.more.slice(1)]);
+  assert.equal(closed.label,[closed.nm,closed.sub,closed.mid,closed.val,closed.when].filter(Boolean).join(', ')+'. 자세한 내용은 이 줄 아래에 펼쳐집니다.');
+  await rooms.handle({room:'solio',key:'cost',act:'card-open'});
+  const opened=rooms.costRow();
+  assert.deepEqual(opened.more.slice(0,3),[['head','구독 요금 요약'],base.more[0],['head','명세·영수증 대조']]);
+  assert.ok(opened.more.findIndex(([kind,text])=>kind==='say'&&text.includes('합성 영수증'))<opened.more.findIndex(([kind,text])=>kind==='head'&&text==='구독 요금 상세'));
+  assert.deepEqual(opened.more.slice(-base.more.slice(1).length),base.more.slice(1));
+});
+
+test('금액이 다른 복수 명세에서 먼저 일반 거래 식별 방법을 안내한다',async()=>{
+  const base={date:'2026-02-03',merchant:'금액 다른 후보',currency:'KRW',kind:'charge'};
+  const report=reconcile([], [{...base,amount:1000},{...base,amount:1300}], [{...base,amount:1100}], {customerEvidence:true,showReceiptMerchant:true});
+  assert.equal(report.items[0].chargeAmount,null);
+  const data={...result(report.items),report};
+  const {view}=screen({status:async()=>data});
+  await view.handle('card-open');
+  const line=view.lines().find(([kind,text])=>kind==='say'&&text.includes('카드 청구 미확인'))[1];
+  const exampleAt=line.indexOf('같은 날');
+  assert.ok(exampleAt>0);
+  assert.match(line.slice(0,exampleAt),/주문번호/);
+  assert.match(line.slice(exampleAt),/중복/);
+  assert.match(line.slice(exampleAt),/한 건|하나/);
+});
+
+test('중복이 의심되는 영수증이 미대조로 남은 경우에만 영수증 원본 확인 방법을 보여 준다',async()=>{
+  const base={date:'2026-02-03',merchant:'영수증 중복',currency:'KRW',kind:'charge',amount:1200,reference:'X'};
+  for(const [receipts,expected] of [[[base,base],true],[[base],false]]){
+    const report=reconcile([], [base,{...base,merchant:'다른 가게',reference:'Y'}],receipts,{customerEvidence:true,showReceiptMerchant:true});
+    if(expected){
+      assert.deepEqual(report.items,[]);
+      assert.equal(report.unmatchedEntries.filter(e=>e.source==='receipt'&&e.uncertain).length,2);
+    }else{
+      assert.equal(report.items[0].chargeAmount,1200);
+      assert.ok(report.unmatchedEntries.some(e=>e.source==='statement'));
+    }
+    const {view}=screen({status:async()=>({...result(report.items),report})});
+    await view.handle('card-open');
+    const note=view.lines().find(([kind,s])=>kind==='note'&&s.includes('영수증')&&s.includes('주문번호')&&s.includes('다시 선택'));
+    assert.equal(Boolean(note),expected);
+    if(note){assert.match(note[1],/시각/);assert.match(note[1],/한 번|하나|1건/);}
   }
 });

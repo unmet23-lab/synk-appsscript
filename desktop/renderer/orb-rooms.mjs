@@ -1064,14 +1064,22 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
       if (!lines || !lines.length) return base ?? null;
       const featureName = '명세·영수증 대조';
       if (base) {
-        const val = base.val ? `${base.val} · ${featureName}` : featureName;
-        const baseLabel = base.label || [base.nm, base.mid, base.val, base.when].filter(Boolean).join(' · ');
-        const label = baseLabel ? `${baseLabel} · ${featureName}` : `요금 · ${featureName}`;
+        const feeLines = base.more || [];
+        const hasSummary = feeLines[0]?.[0] === 'say';
+        const feeDetail = hasSummary ? feeLines.slice(1) : feeLines;
+        const val = [base.val, featureName].filter(Boolean).join(' · ');
+        const label = [base.nm, base.sub, base.mid, val, base.when].filter(Boolean).join(', ') + '. 자세한 내용은 이 줄 아래에 펼쳐집니다.';
+        const isCardOpen = lines[0]?.[1]?.[0]?.[1] === 'card-statement';
+        const more = [];
+        if (hasSummary) more.push(['head', '구독 요금 요약'], feeLines[0]);
+        if (isCardOpen) more.push(['head', featureName]);
+        more.push(...lines);
+        if (feeDetail.length > 0) more.push(['head', '구독 요금 상세'], ...feeDetail);
         return {
           ...base,
           val,
           label,
-          more: [...lines, ...(base.more || [])],
+          more,
           cardFeatureName: featureName,
         };
       }
