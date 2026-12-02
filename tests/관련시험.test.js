@@ -1233,6 +1233,151 @@ test('일꾼 — 일꾼에서 깨지면 고른 시험 전부를 이 PC에서 다
   assert.deepEqual(둘.실패.map((x) => x.이름), ['됨', '일부러 깨짐']);
 });
 
+test('일꾼에 준비물이 없는 세 파일만 PC에 맡기고, 서버 전용 결과와 PC의 실제 실패를 보존한다', (t) => {
+  const pc = ['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs'];
+  const 보통 = 'tests/다른.test.js';
+  const root = 저장소(t, Object.fromEntries([...pc, 보통].map((파일, i) => [파일,
+    `require('node:test')('시험 ${i}', () => { ${i === 1 ? "throw Error('PC 실패')" : ''} });\n`])));
+  const 기록 = [];
+  const 일꾼 = { 실행: (입력) => {
+    기록.push([입력.시험, 입력.이PC전용]);
+    return 일꾼답(입력.시험.map(() => [일꾼TAP([['서버 시험', true]]), 0]));
+  } };
+  assert.deepEqual(관련.이PC볼파일(root, [보통, ...pc], {}), pc);
+  const 섞임 = 관련.돌리기({ root, 시험: [pc[0], 보통, ...pc.slice(1)], 자리: false, 일꾼 });
+  assert.deepEqual(기록[0], [[보통], pc]);
+  assert.equal(섞임.일꾼.결과, '통과');
+  assert.equal(섞임.일꾼.이PC.파일, 3);
+  assert.equal(섞임.통과함, false);
+  assert.equal(섞임.실패[0].파일, pc[1]);
+  assert.deepEqual([섞임.시험, 섞임.통과, 섞임.실패수], [4, 3, 1]);
+  assert.equal(섞임.초, 섞임.일꾼.초 + 섞임.일꾼.이PC.초);
+  const 전부 = 관련.돌리기({ root, 시험: [pc[0], pc[2]], 자리: false, 일꾼 });
+  assert.deepEqual(기록[1], [[], [pc[0], pc[2]]]);
+  assert.equal(전부.통과함, true);
+  assert.equal(전부.통과, 2, '서버에 보낼 파일이 없어도 이 PC의 실제 통과 수를 센다');
+  const 중복 = 관련.돌리기({ root, 시험: [pc[0], 보통], 자리: false, 일꾼: { 실행: () =>
+    일꾼답([[일꾼TAP([['서버에도 있는 시험', true], ['서버에서 건너뜀', true, true]]), 0]]) } });
+  assert.equal(중복.통과함, true);
+  assert.equal(중복.일꾼.이PC.파일, 2);
+  assert.deepEqual([중복.시험, 중복.통과, 중복.건너뜀], [3, 2, 1], '두 곳에서 본 파일은 한 번만, 이 PC 전용 시험은 실제 셈대로 더한다');
+  const 중복실패 = 관련.돌리기({ root, 시험: [pc[1], 보통], 자리: false, 일꾼: { 실행: () =>
+    일꾼답([[일꾼TAP([['서버에도 있는 시험', true], ['서버에서 건너뜀', true, true]]), 0]]) } });
+  assert.deepEqual([중복실패.시험, 중복실패.통과, 중복실패.실패수, 중복실패.건너뜀], [2, 1, 1, 0], '실패한 PC 판의 셈에 양쪽이 본 파일을 다시 더하지 않는다');
+});
+
+test('일꾼 CLI는 같은 크기·수정 시각·숨긴 변경과 실행 중 편집이 있어도 지정 커밋만 읽고 임시 사본을 정리한다', (t) => {
+  const cli = require('../tools/일꾼시험.js');
+  const 파일 = 'tests/hermes-synk-validation-data.test.cjs', 도우미 = 'tests/도우미.cjs';
+  const root = 저장소(t, {
+    [파일]: "module.exports = () => require('node:assert/strict').equal(require('./도우미.cjs'), 2);\n",
+    [도우미]: 'module.exports = 1;\n',
+    '.gitattributes': '*.cjs text eol=crlf\n',
+    '희소확인.txt': '전체 체크아웃 확인용',
+    '중간확인.txt': '중간 커밋의 희소 규칙 확인용',
+    'tools/관련시험.js': `
+      const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process');
+      exports.돌리기 = ({root, 시험}) => {
+        const origin = cp.execFileSync('git', ['remote', 'get-url', 'origin'], {cwd:root, encoding:'utf8'}).trim();
+        const 원본 = path.join(origin, 'tests/도우미.cjs'), 원래내용 = fs.readFileSync(원본), 시각 = fs.statSync(원본);
+        try {
+          fs.writeFileSync(원본, 'module.exports = 2;\\r\\n');
+          fs.utimesSync(원본, 시각.atime, 시각.mtime);
+          let 통과함 = true;
+          try { require(path.join(root, 시험[0]))(); } catch { 통과함 = false; }
+          const ref = cp.execFileSync('git', ['rev-parse', 'origin/master'], {cwd:root, encoding:'utf8'}).trim();
+          const CRLF = fs.readFileSync(path.join(root, 'tests/도우미.cjs'), 'utf8').endsWith('\\r\\n');
+          return {통과함, ref, CRLF, root, 독립:fs.statSync(path.join(root,'.git')).isDirectory(),
+            확인파일:['희소확인.txt','중간확인.txt'].map((p) => fs.existsSync(path.join(root,p)))};
+        } finally { fs.writeFileSync(원본, 원래내용); fs.utimesSync(원본, 시각.atime, 시각.mtime); }
+      };
+    `,
+  });
+  const g = (...a) => execFileSync('git', a, {cwd: root, encoding:'utf8', stdio:'pipe'}).trim();
+  const 옛판 = g('rev-parse', 'HEAD');
+  const 실행기파일 = path.join(root, 'tools', '일꾼시험.js');
+  fs.copyFileSync(require.resolve('../tools/일꾼시험.js'), 실행기파일);
+  const 실행기 = require(실행기파일);
+  assert.deepEqual(실행기.PC커밋시험(root, 옛판, [파일]).확인파일, [true,true], '시험 커밋과 실행기 HEAD에 규칙이 없으면 전부 꺼낸다');
+  const 규칙 = path.join(root, 'tools/lib/일꾼자리희소.txt');
+  fs.mkdirSync(path.dirname(규칙), {recursive:true});
+  fs.writeFileSync(규칙, '/*\n!/중간확인.txt\n');
+  fs.writeFileSync(path.join(root, 도우미), 'module.exports = 2;\r\n');
+  g('add', '--', 도우미, 'tools/lib/일꾼자리희소.txt');
+  g('-c', 'user.name=시험', '-c', 'user.email=t@example.invalid', 'commit', '-qm', '고친 판');
+  const 중간판 = g('rev-parse', 'HEAD');
+  fs.writeFileSync(규칙, '/*\n!/희소확인.txt\n');
+  g('add', '--', 'tools/lib/일꾼자리희소.txt');
+  g('-c', 'user.name=시험', '-c', 'user.email=t@example.invalid', 'commit', '-qm', '실행기 HEAD의 다른 규칙');
+  const 새판 = g('rev-parse', 'HEAD');
+  fs.writeFileSync(규칙, '/*\n!/tools/관련시험.js\n');
+  const 시각 = fs.statSync(path.join(root, 도우미));
+  g('update-index', '--assume-unchanged', '--', 도우미);
+  g('update-index', '--skip-worktree', '--', 파일);
+  fs.writeFileSync(path.join(root, 도우미), 'module.exports = 9;\r\n');
+  fs.utimesSync(path.join(root, 도우미), 시각.atime, 시각.mtime);
+  for (const [머리, 통과, 확인파일] of [[옛판, false, [false,true]], [중간판, true, [true,false]], [새판, true, [false,true]]]) {
+    const 판 = 실행기.PC커밋시험(root, 머리, [파일]);
+    assert.deepEqual([판.통과함, 판.ref, 판.CRLF, 판.독립], [통과, 머리, true, true]);
+    assert.deepEqual(판.확인파일, 확인파일, '규칙이 없는 옛판에서만 실행기 HEAD를 사용하고, 중간판의 규칙이 HEAD보다 우선한다');
+    assert.equal(fs.existsSync(판.root), false);
+  }
+  assert.equal(fs.readFileSync(path.join(root, 도우미), 'utf8'), 'module.exports = 9;\r\n');
+  const 잘못된원천 = 저장소(t, {'tools/일꾼시험.js':fs.readFileSync(실행기파일), 'tools/lib/일꾼자리희소.txt/잘못된종류':'폴더'});
+  const 잘못된실행기 = require(path.join(잘못된원천, 'tools/일꾼시험.js'));
+  assert.throws(() => 잘못된실행기.PC커밋시험(root, 옛판, [파일]), /HEAD 희소 규칙 읽기 실패/, '경로가 있어도 blob을 읽지 못하면 중단한다');
+  execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/없는판'], {cwd:잘못된원천});
+  assert.throws(() => 잘못된실행기.PC커밋시험(root, 옛판, [파일]), /HEAD 희소 규칙 조회 실패/, 'HEAD 트리를 읽지 못하면 중단한다');
+  const 한도 = { 통과함: false, 시간넘김: true, 실패수: 0, 취소: 0, 실패: [] };
+  const 실패 = { 통과함: false, 실패수: 1, 실패: [{ 이름: 'PC 단언' }] };
+  assert.equal(cli.실패판([한도, 실패]), 실패);
+  assert.equal(cli.실패판([{ 통과함: true }, 한도]), 한도);
+});
+
+test('일꾼 PC 사본에서는 원본 node_modules와 외부 NODE_OPTIONS를 물려받지 않고 명시한 런타임을 쓴다', (t) => {
+  const pkg = {name:'pc-fixture', version:'1.0.0'}, 파일 = 'tests/operations-home-automation-browser.test.cjs';
+  const root = 저장소(t, {
+    [파일]: '', 'package.json': JSON.stringify(pkg),
+    'package-lock.json': JSON.stringify({...pkg, lockfileVersion:3, requires:true, packages:{'':pkg}}),
+    'tools/관련시험.js': `
+      const path=require('node:path'), cp=require('node:child_process');
+      exports.돌리기 = ({root}) => {
+        const 명시한런타임 = path.resolve(root,'..','명시한런타임');
+        const 선택 = require(require.resolve('pc-only-package', {paths:[root, 명시한런타임]}));
+        let cjs = ''; try { require('pc-only-package'); } catch (e) { cjs = e.code; }
+        let 홈 = ''; try { require('worker-global-path-fixture'); } catch (e) { 홈 = e.code; }
+        const esm = cp.spawnSync(process.execPath, ['--input-type=module','-e',
+          "try { await import('pc-only-package'); } catch(e) { console.log(e.code); }"], {encoding:'utf8'});
+        return {선택, cjs, 홈, esm:esm.stdout.trim(), 기존환경:process.env.NODE_PATH || null};
+      };`,
+  });
+  for (const [dir, 값] of [[root, '원본'], [path.join(root,'.tmp','명시한런타임'), '명시한 런타임']]) {
+    const 모듈 = path.join(dir,'node_modules','pc-only-package');
+    fs.mkdirSync(모듈, {recursive:true});
+    fs.writeFileSync(path.join(모듈,'index.js'), 'module.exports=' + JSON.stringify(값));
+  }
+  const g = (...a) => execFileSync('git',a,{cwd:root,encoding:'utf8',stdio:'pipe'}).trim();
+  const cli = require('../tools/일꾼시험.js');
+  const 가짜홈 = path.join(root,'.tmp','시험홈'), 홈패키지 = path.join(가짜홈,'.node_modules','worker-global-path-fixture');
+  fs.mkdirSync(홈패키지,{recursive:true});
+  fs.writeFileSync(path.join(홈패키지,'index.js'),"module.exports='홈 패키지';");
+  const 이전 = {NODE_OPTIONS:process.env.NODE_OPTIONS, NODE_PATH:process.env.NODE_PATH, HOME:process.env.HOME, USERPROFILE:process.env.USERPROFILE};
+  try {
+    process.env.HOME = 가짜홈; process.env.USERPROFILE = 가짜홈;
+    const 기본 = execFileSync(process.execPath,['-p',"require('worker-global-path-fixture')"], {cwd:root,encoding:'utf8',env:{...process.env,NODE_OPTIONS:'',NODE_PATH:''}});
+    assert.equal(기본.trim(), '홈 패키지', '기본 Node 탐색에서는 임시 홈의 패키지를 읽는다');
+    process.env.NODE_OPTIONS = '--require=pc-no-such-preload';
+    process.env.NODE_PATH = path.join(root,'node_modules');
+    const 결과 = cli.PC커밋시험(root,g('rev-parse','HEAD'),[파일]);
+    assert.deepEqual(결과,{선택:'명시한 런타임',cjs:'MODULE_NOT_FOUND',홈:'MODULE_NOT_FOUND',esm:'ERR_MODULE_NOT_FOUND',기존환경:null});
+    g('rm','--','package-lock.json');
+    g('-c','user.name=시험','-c','user.email=t@example.invalid','commit','-qm','잠금 없음');
+    assert.throws(() => cli.PC커밋시험(root,g('rev-parse','HEAD'),[파일]), /package-lock[.]json/);
+  } finally {
+    for (const [k,v] of Object.entries(이전)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
 test('일꾼 — 시험이 안 돌았거나(되돌림) 일꾼이 던지거나 시간을 넘기거나 장부 · TAP을 믿을 수 없으면 이 PC에서 돈다', (t) => {
   const root = 일꾼저장소(t);
   const 되돌림 = 관련.돌리기({ root, 시험: ['tests/깨짐.test.js'], 자리: false, 일꾼: { 실행: () => ({ 되돌림: '일꾼 준비 실패 202' }) } });

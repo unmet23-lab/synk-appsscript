@@ -2,12 +2,15 @@
 # 일꾼 서버(tools/일꾼서버.js)의 시험 환경을 맞춘다. synk 사용자로 돌고, 몇 번 돌려도 같다(2026-11-26).
 #   PC에서: node tools/일꾼서버.js --명령 "bash -s" < tools/일꾼/준비.sh
 # 저장소는 공개라 열쇠 없이 받는다. 내용(blob)은 쓸 때 받는 판이다(CI syntax-check와 같은 filter=blob:none).
-# 자리 셋(~/slot/0..2)이 저마다 작업본이다. 받는 파일은 CI wide-tests와 같은 무늬다(큰 PNG 셋 폴더만 뺀다).
+# 자리 셋(~/slot/0..2)이 저마다 작업본이다. 받는 파일은 tools/lib/일꾼자리희소.txt가 정한다.
 set -euo pipefail
 cd ~
 export PATH="/usr/local/bin:$PATH" ELECTRON_SKIP_BINARY_DOWNLOAD=1
 REPO_URL=https://github.com/unmet23-lab/synk-appsscript.git
 GIT_V=2.56.1
+mkdir -p ~/slot
+exec 6>>~/slot/.maintenance.lock
+flock -s 6
 
 # 0) git — 바로올리기와 그 시험은 merge-file --object-id(2.43+), 검수증명은 cat-file --batch의 %(objectmode)를 쓴다.
 #    Debian 13의 git 2.47에는 %(objectmode)가 없어 소스로 지어 /usr/local에 둔다(유호님 11-26 「응, 깔아줘」). 2.56은 기본이 Rust 빌드라 NO_RUST=1.
@@ -47,27 +50,58 @@ if [ ! -d "$deps/node_modules/parse5" ] || [ ! -d "$deps/node_modules/postcss" ]
   mkdir -p "$deps"
   (cd "$deps" && { [ -f package.json ] || npm init -y >/dev/null; } && npm install --no-audit --no-fund --ignore-scripts --loglevel=error parse5@8.0.1 postcss@8.5.28 >/dev/null)
 fi
-mkdir -p ~/slot ~/jobs
+mkdir -p ~/jobs
 # 잇기는 늘 다시 건다(ln -sfn) — 집 폴더를 옮기면 옛 절대 경로를 가리키는 깨진 링크가 남는다
 for s in ~/slot/SYNK-talk ~/slot/SYNK-website; do mkdir -p "$s"; ln -sfn "$deps/node_modules" "$s/node_modules"; done
 
-# 4) 자리 셋 — 무늬는 origin/master의 wide-tests.yml 첫 sparse-checkout 덩이에서 읽는다(CI와 어긋나지 않게)
-pattern=$(git -C ~/repo show origin/master:.github/workflows/wide-tests.yml | awk '
-  /sparse-checkout: \|/ && !done { on=1; next }
-  on && /^ *[^ ]/ { line=$0; sub(/^ +/, "", line); if (line ~ /^[\/!]/) { print line; next } else { on=0; done=1 } }')
-[ -n "$pattern" ] || { echo "wide-tests.yml에서 sparse 무늬를 못 읽었다" >&2; exit 1; }
+# 4) 자리 셋 — 시험.sh와 같은 함수를 쓰고 도우미와 규칙은 같은 커밋에서 읽는다.
+자리오류() { echo "자리 $n 준비 실패. $*" >&2; exit 1; }
+rev=$(git -C ~/repo rev-parse origin/master)
+entry=$(git -C ~/repo ls-tree "$rev" -- tools/일꾼/자리.sh)
+if [ -n "$entry" ]; then
+  helper=$(git -C ~/repo show "$rev:tools/일꾼/자리.sh")
+  source /dev/stdin <<< "$helper"
+else
+  # 구판 PC도 첫 시험 때 checkout할 수 있게 등록한다. 구판의 CI 규칙만 설정하고 파일은 아직 풀지 않는다.
+  old_pattern=$(git -C ~/repo show "$rev:.github/workflows/wide-tests.yml" | awk '
+    /sparse-checkout: \|/ && !done { on=1; next }
+    on && /^ *[^ ]/ { sub(/^ +/, ""); if (/^[\/!]/) { print; next } on=0; done=1 }')
+  [ -n "$old_pattern" ] || { echo '구판의 CI 희소 규칙을 찾을 수 없다.' >&2; exit 1; }
+fi
 # 시험(시험.sh)이 쥔 자리는 그 시험이 끝날 때까지 기다린다 — 시험 중에 자리를 origin/master로 되돌리지 않는다.
 # 의존성은 시험.sh와 같은 목록 · 같은 표(.synk-lock = package-lock.json의 해시)로 미리 깐다 — 첫 시험이 npm ci를 기다리지 않게.
 for n in 0 1 2; do
   d=~/slot/$n
   exec 9>~/slot/$n.lock
   flock 9
-  if [ ! -e "$d/.git" ]; then
-    git -C ~/repo worktree add -q --detach --no-checkout "$d" origin/master
+  if [ -z "$entry" ]; then
+    [ ! -L "$d" ] || { echo "자리 $n 경로가 심볼릭 링크다." >&2; exit 1; }
+    if [ ! -e "$d/.git" ]; then
+      git -C ~/repo worktree add -q --force --detach --no-checkout "$d" "$rev"
+    fi
+    [ -f "$d/.git" ] && [ ! -L "$d/.git" ] || 자리오류 '.git이 작업본 등록 파일이 아니다.'
+    common=$(git -C "$d" rev-parse --path-format=absolute --git-common-dir) || 자리오류 '.git에서 공용 저장소를 찾지 못했다.'
+    admin=$(git -C "$d" rev-parse --absolute-git-dir) || 자리오류 '.git에서 작업본 등록을 찾지 못했다.'
+    [ "$common" -ef "$HOME/repo/.git" ] && [ "$(dirname -- "$admin")" -ef "$common/worktrees" ] || 자리오류 '공용 저장소의 작업본 등록과 일치하지 않는다.'
+    IFS= read -r back < "$admin/gitdir" || 자리오류 '등록된 gitdir 역참조를 읽지 못했다.'
+    (cd "$admin" && [ "${back##*/}" = .git ] && [ "$(dirname -- "$back")" -ef "$d" ]) || 자리오류 'gitdir 역참조가 이 자리를 가리키지 않는다.'
+    # --no-checkout 등록 뒤 중단되면 색인이 없다. 아직 빈 자리일 때만 설정을 마치며, 이미 쓴 규칙은 보존한다.
+    rules="$admin/info/sparse-checkout"
+    active=$(git -C "$d" config --bool --default false core.sparseCheckout)
+    if [ ! -e "$admin/index" ] && { [ ! -s "$rules" ] || [ "$active" != true ]; }; then
+      if [ -e "$rules.lock" ] || [ -L "$rules.lock" ]; then 자리오류 "Git 잠금 파일이 있어 준비를 멈췄다 ($rules.lock)."; fi
+      other=$(find "$d" -mindepth 1 -maxdepth 1 ! -name .git -print -quit)
+      [ -z "$other" ] || { echo "자리 $n에 등록 이외의 파일이 있어 초기 설정을 멈춘다." >&2; exit 1; }
+      if [ ! -s "$rules" ]; then
+        printf '%s\n' "$old_pattern" | git -C "$d" sparse-checkout set --no-cone --stdin
+      elif [ "$active" != true ]; then
+        git -C "$d" sparse-checkout set --no-cone --stdin < "$rules"
+      fi
+    fi
+    exec 9>&-
+    continue
   fi
-  git -C ~/repo worktree repair "$d" 2>/dev/null || true  # 집 폴더를 옮겼으면 작업본과 저장소의 서로 가리키는 경로를 고친다
-  printf '%s\n' "$pattern" | git -C "$d" sparse-checkout set --no-cone --stdin
-  git -C "$d" checkout -q -f --detach origin/master
+  자리맞추기 "$HOME/repo" "$d" "$rev"
   for p in . desktop experiences/synk-account experiences/solo-backup experiences/solo-backup-rust/engine packages/atlas 영상; do
     [ -f "$d/$p/package-lock.json" ] || continue
     h=$(sha256sum "$d/$p/package-lock.json" | cut -c1-16)

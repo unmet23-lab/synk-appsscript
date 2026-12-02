@@ -643,13 +643,19 @@ function 보고서판정(글) {
     까닭: 상태 === '미확인' ? (꼬리 ? 'TAP 마지막 줄이 끝나지 않았다' : 'TAP에 확인한 시험 결과가 없다') : 완료 ? null : 'TAP 완료 요약이 없다(잘렸거나 Node 출력이 바뀌었다)' };
 }
 
+function 셈더하기(합계, 요약) {
+  for (const k of ['시험', '통과', '실패수', '취소', '건너뜀', '할일']) {
+    합계[k] = 합계[k] === null || 요약[k] === null ? null : 합계[k] + 요약[k];
+  }
+}
+
 /** 몰이 장부(tools/lib/관련시험몰이.cjs)와 파일별 TAP으로 판정한다 → 돌리기 결과(초 · 자리는 돌리기가 붙인다).
  *  끝난 파일: 그 실행기의 종료 코드와 TAP이 Node의 판정이다(Node의 실패 셈을 흉내 내지 않는다). 종료 0이고 TAP이 완료 요약까지 깨끗할 때만 통과다.
  *  한도에 끊긴 때 돌던 파일: TAP에 이미 찍힌 실패가 있으면 깨짐, 없으면 「끝까지 못 봄」이다. 끝나지 않은 시험은 깨진 시험이 아니다.
  *  끊긴 실행은 끝까지 통과한 파일이나 돌던 파일 TAP의 통과 줄이 하나도 없으면 확인한 것이 없어 막는다(TAP오류 — 10-22 규칙 그대로).
  *  돌던 파일 TAP의 끝나지 않은 마지막 줄도 막는다(11-15 GPT — 미완결 꼬리는 근거가 아니다). 실패의 파일은 늘 그 시험 파일이다.
  *  tap: 번호 → TAP 글(없으면 null). 몰이: 몰이를 띄운 spawnSync 결과. */
-function 몰이판정({ 장부글, tap, 시험, root = null, 몰이 = {}, 한도ms = 15 * 60e3 }) {
+function 몰이판정({ 장부글, tap, 시험, root = null, 몰이 = {}, 한도ms = 15 * 60e3, 파일별셈 }) {
   const 합계 = { 시험: 0, 통과: 0, 실패수: 0, 취소: 0, 건너뜀: 0, 할일: 0, 실패: [] };
   const 상태 = 시험.map(() => ({ 시작: false, 끝: null }));
   let 장부오류 = null, 끊김 = false, 끝 = false;
@@ -685,7 +691,10 @@ function 몰이판정({ 장부글, tap, 시험, root = null, 몰이 = {}, 한도
     if (!읽기글 && 칸.끝 && !띄움오류 && 글 === null) 읽기글 = 'TAP이 없다';
     if (읽기글) 읽기오류 ??= `${파일} ${읽기글}`;
     const P = 보고서판정(글);
-    if (P.요약) for (const k of ['시험', '통과', '실패수', '취소', '건너뜀', '할일']) 합계[k] = 합계[k] === null || P.요약[k] === null ? null : 합계[k] + P.요약[k];
+    if (P.요약) {
+      셈더하기(합계, P.요약);
+      파일별셈?.(파일, P.요약);
+    }
     const 깨짐 = (까닭) => {
       const 본 = P.본실패 > 0 ? tap읽기(글, root).실패.map((x) => ({ ...x, 파일 })) : [];
       if (본.length) { 합계.실패.push(...본); return; }
@@ -830,20 +839,30 @@ const 몰이파일 = path.join(__dirname, 'lib', '관련시험몰이.cjs');
  *  (git-publish-core, 일꾼몰이-3 GA1 · GA6 · GA8).
  *  일꾼에서 시험이 안 돌았으면(되돌림) 이 PC에서 돈다. 결과의 일꾼 = { 결과, 초, 건너뜀, 이PC, 깨진시험 | 까닭 }.
  *  push가 거절돼 다시 쌓은 판은 여기서 다시 돌지 않는다 — git-publish-core가 첫 판의 결과로 올린다(일꾼 이전과 같다). */
-function 돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, 새파일 = [], 자리 = undefined, 일꾼 = null }) {
+function 돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, 새파일 = [], 자리 = undefined, 일꾼 = null, 파일별셈 }) {
   if (!시험.length) return { 통과함: true, 시험: 0, 통과: 0, 실패수: 0, 실패: [], 초: 0 };
   if (일꾼 && typeof 일꾼.실행 === 'function') {
-    const 여기서 = (목록) => 돌리기({ root, 시험: 목록, 워크트리, 한도ms, 새파일, 자리 });
+    const 여기서 = (목록, 셈) => 돌리기({ root, 시험: 목록, 워크트리, 한도ms, 새파일, 자리, 파일별셈: 셈 });
+    const 서버파일셈 = [];
     let 원격;
-    try { 원격 = 일꾼으로({ root, 시험, 새파일, 한도ms, 일꾼 }); } catch (e) { 원격 = { 되돌림: `일꾼 오류 — ${e.message}` }; }
+    try { 원격 = 일꾼으로({ root, 시험, 새파일, 한도ms, 일꾼, 파일별셈: (파일, 셈) => 서버파일셈.push([파일, 셈]) }); } catch (e) { 원격 = { 되돌림: `일꾼 오류 — ${e.message}` }; }
     if (원격.되돌림) return { ...여기서(시험), 일꾼: { 결과: '못 씀', 까닭: 원격.되돌림 } };
     const 표 = { 결과: 판정글(원격), 초: 원격.초, ...(원격.건너뜀 ? { 건너뜀: 원격.건너뜀 } : {}) };
     if (원격.통과함) {
       const 볼것 = 이PC볼파일(root, 시험, 원격);
       if (!볼것.length) return { ...원격, 일꾼: 표 };
-      const 여기 = 여기서(볼것);
+      const 합계 = { ...원격 };
+      const 여기 = 여기서(볼것, (파일, 셈) => {
+        if (원격.이PC전용?.includes(파일)) 셈더하기(합계, 셈);
+      });
       const 판 = { ...표, 이PC: { 파일: 볼것.length, 결과: 판정글(여기), 초: 여기.초 } };
-      return 여기.통과함 ? { ...원격, 초: 원격.초 + 여기.초, 일꾼: 판 } : { ...여기, 일꾼: 판 };
+      const 초 = 원격.초 + 여기.초;
+      if (여기.통과함) return { ...합계, 초, 일꾼: 판 };
+      // 두 곳에서 본 파일은 실패를 확인한 PC 결과를 쓰고, 서버에서만 본 파일의 셈도 보존한다.
+      const 실패판 = { ...여기, 초, 일꾼: 판 };
+      const PC에서본 = new Set(볼것);
+      for (const [파일, 셈] of 서버파일셈) if (!PC에서본.has(파일)) 셈더하기(실패판, 셈);
+      return 실패판;
     }
     const 깨진 = { ...표, 깨진시험: 원격.실패.slice(0, 5).map((x) => x.이름) };
     const 여기 = 여기서(시험);
@@ -876,7 +895,7 @@ function 돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, �
     let 장부글 = null;
     try { 장부글 = fs.readFileSync(path.join(폴더, '장부.jsonl'), 'utf8'); } catch { /* 몰이판정이 「몰이 장부가 없다」로 본다 */ }
     const tap = (번호) => { try { return fs.readFileSync(path.join(폴더, `${번호}.tap`), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
-    판정 = 몰이판정({ 장부글, tap, 시험, root, 몰이, 한도ms });
+    판정 = 몰이판정({ 장부글, tap, 시험, root, 몰이, 한도ms, 파일별셈 });
   } catch (error) {
     const 까닭 = `관련 시험 준비 실패 (${error.code || error.message})`;
     판정 = { 시험: 0, 통과: 0, 실패수: 0, 취소: 0, 건너뜀: 0, 할일: 0, 실패: [], 통과함: false, TAP오류: 까닭, 이유: 까닭 };
@@ -894,9 +913,14 @@ function 돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, �
  *  도구의 process.platform 윈도우 갈래도 서버(리눅스)에서는 돌지 않는다(Fable 설계 검토 일꾼몰이 — tools/git잠금.js ↔ tests/git잠금.test.js).
  *  못 읽으면 기댄다고 본다(이 PC에서 한 번 더 도는 쪽이 안전하다). */
 const 환경무늬 = /SYNK-talk|SYNK_TALK|SYNK_REQUIRE_TALK|SYNK_CHROME|크롬|chrome|chromium|playwright|process[.]platform|\bplatform\s*\(\s*\)|win32|_git밖/i;
+// 이 시험들은 준비물이 없을 때 skip하지 않고 실패한다. 일꾼의 공용 ~/repo에는
+// 영상의 TypeScript 및 영상기준 원문이 없고, 서버에는 브라우저 시험이 띄우는 Chrome이 없다.
+const 이PC전용 = new Set(['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs']);
+const 이PC전용인가 = (파일) => 이PC전용.has(path.posix.normalize(파일.replace(/\\/g, '/')));
 function 환경시험(root, 시험) {
   const 찾기 = 불러오는파일찾기(root);
   return 시험.filter((t) => {
+    if (이PC전용인가(t)) return true;
     const 이어진 = 찾기(t);
     const 볼것 = [String(t).replace(/\\/g, '/'), ...(이어진 ? [...이어진] : [])];
     return 볼것.some((p) => { try { return 환경무늬.test(fs.readFileSync(path.join(root, p), 'utf8')); } catch { return true; } });
@@ -926,15 +950,21 @@ function 건너뜀있나(글) {
  *  서버는 자기 한도(일꾼.한도ms, 5분)로 끊는다 — 시간 넘김 까닭도 그 한도로 쓴다.
  *  몰이는 장부 끝 줄을 쓰고 종료 0으로 끝난다. 그 밖의 종료 · 신호나 끝 줄 없는 장부면 판정이 통과여도 통과로 치지 않는다(일꾼몰이 GPT GA1 · GA2).
  *  결과에 더하는 것: 건너뛴파일(서버에서 건너뛴 시험이 있는 파일), 서버환경(서버가 그 커밋에서 셈한 환경시험, 못 셈이면 null). */
-function 일꾼으로({ root, 시험, 새파일, 한도ms, 일꾼 }) {
+function 일꾼으로({ root, 시험, 새파일, 한도ms, 일꾼, 파일별셈 }) {
   const 쓴한도 = Number.isFinite(일꾼.한도ms) && 일꾼.한도ms > 0 ? Math.min(한도ms, 일꾼.한도ms) : 한도ms;
-  const 원격 = 일꾼.실행({ 시험, 새파일, 한도ms: 쓴한도 });
+  const 이PC = [], 서버시험 = [];
+  for (const 파일 of 시험) {
+    if (이PC전용인가(파일)) 이PC.push(파일);
+    else 서버시험.push(파일);
+  }
+  const 분기 = 이PC.length ? { 이PC전용: 이PC } : {};
+  const 원격 = 일꾼.실행({ 시험: 서버시험, ...분기, 새파일, 한도ms: 쓴한도 });
   if (원격.되돌림) return 원격;
   const tap = (번호) => (Object.hasOwn(원격.taps || {}, String(번호)) ? 원격.taps[String(번호)] : null);
   const 몰이 = 원격.몰이 || {};
-  const 판정 = 몰이판정({ 장부글: 원격.장부글, tap, 시험, root, 몰이, 한도ms: 쓴한도 });
-  const 건너뛴파일 = 시험.filter((p, i) => { const g = tap(i); return typeof g === 'string' && 건너뜀있나(g); });
-  const 결과 = { ...판정, 초: 원격.초, 서버환경: Array.isArray(원격.환경) ? 원격.환경 : null, ...(건너뛴파일.length ? { 건너뛴파일 } : {}) };
+  const 판정 = 몰이판정({ 장부글: 원격.장부글, tap, 시험: 서버시험, root, 몰이, 한도ms: 쓴한도, 파일별셈 });
+  const 건너뛴파일 = 서버시험.filter((p, i) => { const g = tap(i); return typeof g === 'string' && 건너뜀있나(g); });
+  const 결과 = { ...판정, ...분기, 초: 원격.초, 서버환경: Array.isArray(원격.환경) ? 원격.환경 : null, ...(건너뛴파일.length ? { 건너뛴파일 } : {}) };
   const 끝줄 = 장부끝(원격.장부글);
   if (몰이.status !== 0 || 몰이.error || 몰이.signal || !끝줄) {
     const 까닭 = `서버 몰이가 제대로 끝나지 않았다(${몰이.error ? 몰이.error.code || 몰이.error.message : 몰이.signal ? `신호 ${몰이.signal}` : `종료 ${몰이.status}`}${끝줄 ? '' : ' · 장부 끝 줄 없음'})`;

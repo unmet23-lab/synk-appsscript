@@ -40,6 +40,8 @@ finish() {
   echo "@@끝"
   exit 0
 }
+# 자리 선택 전의 fetch와 마지막 ref 정리까지 업로드 정리와 겹치지 않게 한다.
+exec 6>>~/slot/.maintenance.lock && flock -s -w "${SLOT_WAIT:-120}" 6 || { rm -f -- "$bundle"; finish 204; }
 trap 'rm -rf "$bundle" "$jd"; git -C ~/repo update-ref -d "$ref" 2>/dev/null || true' EXIT
 
 timeout 60 git -C ~/repo fetch -q origin master || log "origin fetch 실패 — 있는 판으로 간다"
@@ -53,29 +55,33 @@ slot=
 for n in 0 1 2; do exec 9>~/slot/$n.lock; if flock -n 9; then slot=$n; break; fi; done
 if [ -z "$slot" ]; then exec 9>~/slot/0.lock; flock -w "${SLOT_WAIT:-120}" 9 || finish 204; slot=0; fi
 s=~/slot/$slot
-git -C "$s" checkout -q -f --detach "$HEAD_SHA" || { log "자리 $slot 꺼내기 실패"; finish 205; }
+자리맞추기 "$HOME/repo" "$s" "$HEAD_SHA" || { log "자리 $slot 희소 규칙 적용 또는 꺼내기 실패"; finish 205; }
 git -C "$s" clean -q -ffdx -e node_modules || true
-# CI wide-tests · syntax-check가 시험 전에 까는 폴더와 같다(.github/workflows/wide-tests.yml 「install dependencies」)
-for p in . desktop experiences/synk-account experiences/solo-backup experiences/solo-backup-rust/engine packages/atlas 영상 tools/공모최종조립; do
-  [ -f "$s/$p/package-lock.json" ] || continue
-  h=$(sha256sum "$s/$p/package-lock.json" | cut -c1-16)
-  if [ "$(cat "$s/$p/node_modules/.synk-lock" 2>/dev/null)" != "$h" ]; then
-    log "npm ci $p"
-    t=$(( $(남은) - $(몰이몫) )); [ "$t" -ge 20 ] || { log "마감 안에 설치할 시간이 없다"; finish 211; }
-    (cd "$s/$p" && timeout "$t" npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >&2) || { log "npm ci 실패 $p"; finish 206; }
-    if [ "$p" = "." ]; then
-      t=$(( $(남은) - $(몰이몫) )); [ "$t" -ge 20 ] || { log "마감 안에 설치할 시간이 없다"; finish 211; }
-      (cd "$s" && timeout "$t" npm install --no-save --no-audit --no-fund --ignore-scripts --loglevel=error source-map@0.5.7 >&2) || { log "source-map 설치 실패"; finish 206; }
-    fi
-    echo "$h" > "$s/$p/node_modules/.synk-lock"
-  fi
-done
 mapfile -t tests < <(printf '%s' "$TESTS_B64" | base64 -d)
+mapfile -t pc_tests < <(printf '%s' "${PC_TESTS_B64:-}" | base64 -d)
 ntests=${#tests[@]}
-[ "$ntests" -gt 0 ] || finish 207
+[ "$((ntests + ${#pc_tests[@]}))" -gt 0 ] || finish 207
 # node --test는 없는 파일을 말없이 건너뛴다 — 하나라도 없으면 PC에서 돈다(작업본과 커밋이 다르다는 뜻이다)
-for t in "${tests[@]}"; do [ -f "$s/$t" ] || { log "커밋에 시험 파일이 없다: $t"; finish 208; }; done
+for t in "${tests[@]}" "${pc_tests[@]}"; do [ -f "$s/$t" ] || { log "커밋에 시험 파일이 없다: $t"; finish 208; }; done
 [ -f "$s/tools/lib/관련시험몰이.cjs" ] || { log "커밋에 관련시험몰이가 없다"; finish 209; }
+# PC 전용 파일만 있으면 빈 몰이는 Node 기본 모듈로 장부를 쓴다.
+if [ "$ntests" -gt 0 ]; then
+  # CI wide-tests · syntax-check가 시험 전에 까는 폴더와 같다(.github/workflows/wide-tests.yml 「install dependencies」)
+  for p in . desktop experiences/synk-account experiences/solo-backup experiences/solo-backup-rust/engine packages/atlas 영상 tools/공모최종조립; do
+    [ -f "$s/$p/package-lock.json" ] || continue
+    h=$(sha256sum "$s/$p/package-lock.json" | cut -c1-16)
+    if [ "$(cat "$s/$p/node_modules/.synk-lock" 2>/dev/null)" != "$h" ]; then
+      log "npm ci $p"
+      t=$(( $(남은) - $(몰이몫) )); [ "$t" -ge 20 ] || { log "마감 안에 설치할 시간이 없다"; finish 211; }
+      (cd "$s/$p" && timeout "$t" npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >&2) || { log "npm ci 실패 $p"; finish 206; }
+      if [ "$p" = "." ]; then
+        t=$(( $(남은) - $(몰이몫) )); [ "$t" -ge 20 ] || { log "마감 안에 설치할 시간이 없다"; finish 211; }
+        (cd "$s" && timeout "$t" npm install --no-save --no-audit --no-fund --ignore-scripts --loglevel=error source-map@0.5.7 >&2) || { log "source-map 설치 실패"; finish 206; }
+      fi
+      echo "$h" > "$s/$p/node_modules/.synk-lock"
+    fi
+  done
+fi
 rm -rf "$jd" && mkdir -p "$jd"
 # 마감 안에서 시험 한도를 줄인다 — 몰이 끝 기다림(50초) · 환경 셈(120초) · 여유를 남긴다
 l=$(( $(남은) - 60 - 130 )); [ "$l" -ge 30 ] || { log "마감 안에 시험할 시간이 없다"; finish 211; }
@@ -98,6 +104,10 @@ for p in $(pgrep -u "$(id -u)"); do
   tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -qxF "SYNK_일꾼작업=$JOB" && kill -KILL "$p" 2>/dev/null
 done
 # 이 PC가 봐야 할 파일을 이 커밋 그대로 셈한다 — PC 작업본은 다시 쌓은 새 머리를 품지 않는다(일꾼몰이-5 GA3). 못 셈이면 파일을 쓰지 않는다(null)
+if [ "$ntests" -eq 0 ]; then
+  printf '[]' > "$jd/환경.json"
+  finish "$rc"
+fi
 et=$(( $(남은) - 10 )); [ "$et" -gt 120 ] && et=120; [ "$et" -ge 5 ] || et=5
 TESTS_B64="$TESTS_B64" timeout "$et" node -e '
   const 관련 = require(process.argv[1] + "/tools/관련시험.js");

@@ -13,7 +13,7 @@
  *   일꾼을 못 씀(꺼 둠 · 열쇠 없음 · 서버를 못 켬 · 꾸러미 300MB 넘음 · SSH 실패 · 준비 실패 · 응답 끝 표가 없음) → 이 PC에서 돈다.
  * 끄기: SYNK_일꾼=끔. origin이 GitHub의 이 저장소(unmet23-lab/synk-appsscript)가 아니면 쓰지 않는다(시험의 가짜 저장소).
  *
- *   node tools/일꾼시험.js <시험 파일…> [--커밋 <rev>]   그 커밋(기본 HEAD)을 일꾼에서만 돌려 결과를 보인다(이 PC에서 다시 돌지 않는다)
+ *   node tools/일꾼시험.js <시험 파일…> [--커밋 <rev>]   일꾼과 PC 전용 시험 모두 지정한 커밋(기본 HEAD)에서 확인한다.
  */
 const { spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -48,6 +48,59 @@ function 못쓰는까닭(root, 원격 = 'origin') {
   return null;
 }
 
+// 준비와 시험은 첫 git부터 공유 잠금을 쥔다. 정리는 배타 잠금과 구판의 자리 셋을 잡고 다른 셸의 작업도 확인한다.
+// 이미 끝난 좀비는 묶음을 쓰지 못한다. 잠금이나 조회가 실패하면 정리는 다음 올리기로 미룬다.
+function 올리기명령(작업) {
+  const 유휴확인 = `tasks=$(ps -eo stat= -o comm= -o args=) && [ -n "$tasks" ] || exit 1
+    printf '%s\\n' "$tasks" | awk '
+      $1 ~ /^[ZX]/ {next}
+      $2 ~ /^git(-|$)/ {busy=1}
+      ($2 ~ /^node(js)?(-MainThread)?$/ || $3 ~ "(^|/)node(js)?$") && /(--test([=[:space:]]|$)|관련시험몰이[.]cjs|[.]test[.][cm]?js([[:space:]]|$))/ {busy=1}
+      END {exit busy ? 1 : 0}
+    '`;
+  const 치우기 = fs.readFileSync(path.join(__dirname, '일꾼', '임시묶음.py'), 'utf8').replace(/\r\n/g, '\n');
+  return `
+if [ -d ~/slot ]; then
+  (
+    flock -n 6 && flock -n 7 && flock -n 8 && flock -n 9 || exit 0
+    (${유휴확인}) || exit 0
+    packdir=~/repo/.git/objects/pack
+    for pack in "$packdir"/tmp_pack_* "$packdir"/.synk-worker-pack-*; do
+      [ ! -L "$pack" ] || continue
+      case "\${pack##*/}" in
+        tmp_pack_*) [ -f "$pack" ] || continue ;;
+        .synk-worker-pack-*) [ -d "$pack" ] && [ -f "$pack/.synk-worker-pack-v1" ] || continue ;;
+      esac
+      python3 -c ${홑따옴(치우기)} "$HOME/repo/.git" ${홑따옴(유휴확인)} || (${유휴확인}) || exit 0
+      break
+    done
+    find ~/jobs -maxdepth 1 -regextype posix-extended -regex '.*/[0-9]{13}-[0-9]+-[0-9a-f]{6}([.]bundle|[.]tap|[.]d)' -mmin +120 -exec rm -rf {} +
+    n=$(date +%s%3N)
+    git -C ~/repo for-each-ref --format='%(refname:lstrip=2)' refs/synk-worker/ | while read -r j; do
+      t=\${j%%-*}; case $t in ''|*[!0-9]*) continue ;; esac
+      [ $((n - t)) -gt 7200000 ] && git -C ~/repo update-ref -d "refs/synk-worker/$j"
+    done
+  ) 6>>~/slot/.maintenance.lock 7>>~/slot/0.lock 8>>~/slot/1.lock 9>>~/slot/2.lock
+fi
+mkdir -p ~/jobs && cat > ~/jobs/${홑따옴(작업)}.bundle
+rc=$?
+disk=~/jobs; [ -d "$disk" ] || disk=$HOME
+LC_ALL=C df -B1 --output=avail "$disk" | awk 'NR == 2 && $1 ~ /^[0-9]+$/ {print "@@free-bytes", $1}'
+exit "$rc"`;
+}
+
+function 올리기응답(p, 경고 = console.warn) {
+  const 오류 = [];
+  for (const 줄 of String(p.stderr || '').split(/\r?\n/)) {
+    if (줄.startsWith('[일꾼] 임시 팩 복구 대기. ')) 경고(줄);
+    else 오류.push(줄);
+  }
+  const 여유 = /^@@free-bytes (\d+)\r?$/m.exec(String(p.stdout || ''));
+  if (여유 && Number(여유[1]) < 5_000_000_000) 경고('[일꾼] 경고: 서버 디스크 여유가 5GB 미만입니다.');
+  if (p.status !== 0) return { 못씀: `꾸러미를 못 올렸다 — ${String(오류.join('\n').trim() || p.error?.code || '').slice(0, 160)}` };
+  return null;
+}
+
 /** 일꾼을 켜고 꾸러미를 올린다 → { 실행(입력), 한도ms } 또는 { 못씀: 까닭 }. 머리는 바탕의 자손이고, 바탕은 GitHub origin에 있는 커밋이어야 한다. */
 async function 준비({ root, 머리, 바탕, 원격 = 'origin', 켜기기다림초 = 150 }) {
   const 까닭 = 못쓰는까닭(root, 원격);
@@ -73,14 +126,10 @@ async function 준비({ root, 머리, 바탕, 원격 = 'origin', 켜기기다림
     if (b.status !== 0) return { 못씀: `꾸러미를 못 만들었다 — ${(b.stderr || '').trim().slice(0, 160)}` };
     const 크기 = fs.statSync(파일).size;
     if (크기 > 꾸러미한도) return { 못씀: `꾸러미가 ${Math.round(크기 / 1048576)}MB라 이 PC에서 돈다` };
-    // 올리기 전에 두 시간 넘은 이 도구의 꾸러미 · 작업 폴더만 치운다(작업 이름 꼴 <시각>-<pid>-<임의>). 올린 뒤 시험 접속이 실패하면 남는다
-    // 꾸러미를 받은 뒤 강제로 끝나 trap이 못 돈 판의 임시 참조(refs/synk-worker/<작업>)도 이름의 시각으로 두 시간이 지났으면 지운다(일꾼몰이 GPT GA10)
-    const 치우기 = "find ~/jobs -maxdepth 1 -regextype posix-extended -regex '.*/[0-9]{13}-[0-9]+-[0-9a-f]{6}([.]bundle|[.]tap|[.]d)' -mmin +120 -exec rm -rf {} +; "
-      + "n=$(date +%s%3N); git -C ~/repo for-each-ref --format='%(refname:lstrip=2)' refs/synk-worker/ 2>/dev/null | while read -r j; do "
-      + "t=${j%%-*}; case $t in ''|*[!0-9]*) continue ;; esac; [ $((n - t)) -gt 7200000 ] && git -C ~/repo update-ref -d \"refs/synk-worker/$j\"; done";
-    const up = spawnSync('ssh', [...서버.ssh인자(주소), `mkdir -p ~/jobs && ${치우기}; cat > ~/jobs/${작업}.bundle`],
+    const up = spawnSync('ssh', [...서버.ssh인자(주소), 올리기명령(작업)],
       { input: fs.readFileSync(파일), windowsHide: true, timeout: 10 * 60e3, maxBuffer: 1 << 20 });
-    if (up.status !== 0) return { 못씀: `꾸러미를 못 올렸다 — ${String(up.stderr || up.error?.code || '').trim().slice(0, 160)}` };
+    const 실패 = 올리기응답(up);
+    if (실패) return 실패;
   } finally {
     try { fs.rmSync(파일, { force: true }); } catch { /* 이미 없다 */ }
   }
@@ -93,14 +142,17 @@ const 홑따옴 = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 /** 일꾼에서 한 판 → { 몰이, 장부글, taps, 초 } 또는 { 되돌림: 까닭 }(시험이 안 돌았다 — 이 PC에서 돈다).
  *  서버는 그 커밋의 tools/lib/관련시험몰이.cjs로 돈다. 판정은 관련시험.js 일꾼으로가 이 PC와 같은 몰이판정으로 한다. */
-function 실행({ 주소, 작업, 머리, ssh인자, 시험, 새파일 = [], 한도ms }) {
+function 실행({ 주소, 작업, 머리, ssh인자, 시험, 이PC전용 = [], 새파일 = [], 한도ms }) {
   const 한도초 = Math.max(30, Math.min(서버한도초, Math.floor(한도ms / 1000)));
   // SSH 한도 = 자리 기다림 · 설치 · 시험 · 몰이 끝 기다림 · 환경 셈 · 여유. 서버는 그보다 마감여유초 앞의 마감(DEADLINE, 스크립트 시작부터 초) 안에서
   // 설치 · 시험 · 환경 셈 한도를 줄여 결과가 SSH 한도 전에 닿게 한다(일꾼몰이-6 GA2 · -7 GA3)
   const ssh한도초 = 자리기다림초 + 설치초 + 한도초 + 60 + 환경셈초 + 마감여유초;
   const 머리말 = [`JOB=${홑따옴(작업)}`, `HEAD_SHA=${홑따옴(머리)}`, `TESTS_B64=${홑따옴(b64(시험))}`,
+    `PC_TESTS_B64=${홑따옴(b64(이PC전용.map((p) => p.replace(/\\/g, '/'))))}`,
     `NEW_JSON=${홑따옴(JSON.stringify(새파일))}`, `CONC=${동시}`, `LIMIT=${한도초}`, `SLOT_WAIT=${자리기다림초}`, `DEADLINE=${ssh한도초 - 마감여유초}`].join('\n');
-  const 글 = fs.readFileSync(path.join(__dirname, '일꾼', '시험.sh'), 'utf8').replace(/\r\n/g, '\n'); // 작업본이 CRLF여도 bash가 읽게
+  const 규칙 = fs.readFileSync(path.join(__dirname, 'lib', '일꾼자리희소.txt'), 'utf8').replace(/\r\n/g, '\n');
+  const 셸글 = (이름) => fs.readFileSync(path.join(__dirname, '일꾼', 이름), 'utf8').replace(/\r\n/g, '\n');
+  const 글 = [`LEGACY_SPARSE_B64=${홑따옴(b64([규칙]))}`, 셸글('자리.sh'), 셸글('시험.sh')].join('\n');
   const 시작 = Date.now();
   const p = spawnSync('ssh', [...ssh인자(주소), 'bash -s'], { input: `${머리말}\n${글}`, encoding: 'utf8', windowsHide: true, timeout: ssh한도초 * 1000, maxBuffer: 256 << 20 });
   return 응답읽기(p, Math.round((Date.now() - 시작) / 1000));
@@ -130,6 +182,151 @@ function 응답읽기(p, 초) {
   return { 몰이, 장부글: 자료.장부, taps: 자료.taps, 환경: Array.isArray(자료.환경) ? 자료.환경 : null, 초 };
 }
 
+// 사본의 .git에 복사해 시험 Node 프로세스에만 미리 읽힌다. 외부 준비물을 명시적으로 부르는 길은 그대로 쓴다.
+function PC모듈경계() {
+  const fs = require('node:fs'), path = require('node:path'), Module = require('node:module');
+  const { fileURLToPath } = require('node:url');
+  const 사본 = path.dirname(__dirname), 상위 = [];
+  for (let p = path.dirname(사본); ; p = path.dirname(p)) {
+    상위.push(path.join(p, 'node_modules'));
+    if (p === path.dirname(p)) break;
+  }
+  const 안 = (부모, 파일) => {
+    const r = path.relative(부모, 파일);
+    return !path.isAbsolute(r) && r !== '..' && !r.startsWith('..' + path.sep);
+  };
+  // require.resolve(..., {paths:[사본, Codex 런타임]})도 사본 위를 뛰어넘어 다음 명시적 위치를 확인한다.
+  const 탐색 = Module._nodeModulePaths;
+  Module._nodeModulePaths = function (from) {
+    return 탐색.call(this, from).filter((p) => !상위.some((dir) => path.relative(dir, p) === ''));
+  };
+  Module.registerHooks({ resolve(spec, context, next) {
+    const 결과 = next(spec, context);
+    if (!결과.url.startsWith('file:')) return 결과;
+    const 파일 = fileURLToPath(결과.url);
+    if (안(사본, 파일)) return 결과;
+    const 이름 = /^(@[^/]+\/[^/]+|[\w-][^/:]*)(?:\/|$)/.exec(spec)?.[1];
+    // ESM은 CommonJS 탐색 경로를 쓰지 않는다. 상위 node_modules가 패키지에 연결한 심볼릭 링크도 확인한다.
+    if (상위.some((dir) => {
+      if (안(dir, 파일)) return true;
+      if (!이름) return false;
+      try { return 안(fs.realpathSync(path.join(dir, 이름)), 파일); } catch { return false; }
+    })) {
+      const e = Error(`임시 사본에 설치되지 않은 상위 작업본 패키지: ${spec}`);
+      e.code = [...context.conditions].includes('require') ? 'MODULE_NOT_FOUND' : 'ERR_MODULE_NOT_FOUND';
+      throw e;
+    }
+    return 결과;
+  } });
+}
+
+/** 강제 종료돼도 다음 번에 회수할 수 있도록 빈 사본 옆에 소유 표식을 먼저 쓴다. */
+function PC사본빌리기(원본) {
+  const tmp = path.join(원본, '.tmp');
+  fs.mkdirSync(tmp, { recursive: true });
+  if (fs.realpathSync(tmp) !== tmp) throw Error('PC 시험 임시 폴더가 작업본 밖을 가리킨다');
+  const 접미 = '.owner.json';
+  const 회수 = (사본, 내표) => {
+    const 표 = 사본 + 접미;
+    const 상태 = fs.lstatSync(표);
+    if (!상태.isFile() || 상태.nlink !== 1 || 상태.size > 4096) throw Error('PC 시험 소유 표식을 확인할 수 없다');
+    if (!내표 && Date.now() - 상태.mtimeMs < 24 * 60 * 60e3) return;
+    const 글 = fs.readFileSync(표, 'utf8'), 주인 = JSON.parse(글);
+    if (주인.도구 !== '일꾼시험-PC' || 주인.호스트 !== os.hostname() || 주인.사본 !== 사본 ||
+      !Number.isSafeInteger(주인.pid) || 주인.pid < 1 || (내표 && 글 !== 내표)) throw Error('PC 시험 사본의 주인이 다르다');
+    if (!내표) {
+      try { process.kill(주인.pid, 0); return; } catch (e) { if (e.code !== 'ESRCH') return; }
+    }
+    const d = fs.lstatSync(사본, { bigint: true });
+    if (!d.isDirectory() || fs.realpathSync(사본) !== 사본 || (!내표 && !d.ino) ||
+      String(d.dev) !== 주인.dev || String(d.ino) !== 주인.ino || String(d.birthtimeNs) !== 주인.생성ns) {
+      throw Error('PC 시험 사본의 정리 경로가 달라졌다');
+    }
+    fs.rmSync(사본, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 });
+    fs.unlinkSync(표);
+  };
+  for (const 이름 of fs.readdirSync(tmp)) {
+    if (!/^worker-pc-[a-zA-Z0-9]{6}[.]owner[.]json$/.test(이름)) continue;
+    try { 회수(path.join(tmp, 이름.slice(0, -접미.length))); } catch { /* 남의 표식, 바뀐 경로, 사용 중인 파일은 보존한다 */ }
+  }
+  const 사본 = fs.mkdtempSync(path.join(tmp, 'worker-pc-'));
+  const d = fs.lstatSync(사본, { bigint: true });
+  const 내표 = JSON.stringify({ 도구: '일꾼시험-PC', 호스트: os.hostname(), pid: process.pid, 사본,
+    dev: String(d.dev), ino: String(d.ino), 생성ns: String(d.birthtimeNs) });
+  try { fs.writeFileSync(사본 + 접미, 내표, { flag: 'wx', mode: 0o600 }); }
+  catch (e) { fs.rmdirSync(사본); throw e; }
+  return { 사본, 반납: () => 회수(사본, 내표) };
+}
+
+/** PC 전용 시험도 지정한 커밋의 소스로 실행한다. 별도 .git을 둬 공용작업본()이 이 임시 사본을 가리킨다. */
+function PC커밋시험(root, 머리, 시험) {
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(머리)) throw Error('PC 시험에 확정된 커밋 해시가 필요하다');
+  const 원본 = fs.realpathSync(root);
+  const { 사본, 반납 } = PC사본빌리기(원본);
+  // 훅에서 부른 경우에도 git이 원래 작업본/Git 색인을 향하지 않게 한다.
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (/^GIT_|^NODE_(?:OPTIONS|PATH)$/i.test(k)) delete env[k];
+  delete env.NODE_TEST_CONTEXT;
+  const 확인 = (p, 단계) => {
+    if (p.status !== 0 || p.error) throw Error(`PC 시험 ${단계} 실패 — ${(p.error?.message || String(p.stderr || '').trim()).slice(-500)}`);
+    return p.stdout;
+  };
+  const git실행 = (args, opts) => 확인(git(사본, args, { env, timeout: 600000, ...opts }), args[0]);
+  try {
+    git실행(['clone', '-q', '--shared', '--no-checkout', '--single-branch', '--no-tags', '--', 원본, '.']);
+    git실행(['config', 'core.longpaths', 'true']);
+    git실행(['config', 'core.hooksPath', path.join(사본, '.git', '빈훅')]);
+    git실행(['update-ref', '--no-deref', 'HEAD', 머리]);
+    git실행(['update-ref', 'refs/remotes/origin/master', 머리]);
+    const 규칙파일 = 'tools/lib/일꾼자리희소.txt';
+    const 커밋규칙 = (폴더, 판) => {
+      const 객체 = 확인(git(폴더, ['ls-tree', '--format=%(objectname)', 판, '--', 규칙파일], { env }), `${판} 희소 규칙 조회`).trim();
+      return 객체 ? 확인(git(폴더, ['cat-file', 'blob', 객체], { env }), `${판} 희소 규칙 읽기`) : undefined;
+    };
+    // 두 커밋의 트리를 모두 읽었고 양쪽에 파일이 없을 때만 전부 꺼낸다.
+    const 규칙 = 커밋규칙(사본, 머리) ?? 커밋규칙(path.resolve(__dirname, '..'), 'HEAD');
+    if (규칙 === undefined) git실행(['sparse-checkout', 'disable']);
+    else git실행(['sparse-checkout', 'set', '--no-cone', '--stdin'], { input: 규칙.replace(/\r\n/g, '\n') });
+    git실행(['checkout', '--detach', '-q', 머리]);
+
+    const 설치 = ['.'];
+    if (시험.some((p) => path.posix.basename(p.replace(/\\/g, '/')) === 'hermes-synk-validation-data.test.cjs')) 설치.push('영상');
+    for (const 상대 of 설치) {
+      const cwd = path.join(사본, 상대);
+      const 패키지 = fs.existsSync(path.join(cwd, 'package.json')), 잠금 = fs.existsSync(path.join(cwd, 'package-lock.json'));
+      if (!패키지 && !잠금) continue;
+      if (!패키지 || !잠금) throw Error(`PC 시험 ${상대}에 package.json과 package-lock.json이 함께 있어야 한다`);
+      const args = ['ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--no-fund'];
+      const npmcli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+      const node로 = fs.existsSync(npmcli);
+      if (node로) args.unshift(npmcli);
+      확인(spawnSync(node로 ? process.execPath : 'npm', args, { cwd, env, shell: !node로 && process.platform === 'win32', windowsHide: true, encoding: 'utf8', timeout: 600000 }), `npm ci ${상대}`);
+    }
+    const 실행글 = `
+      const fs = require('node:fs'), 관련 = require('./tools/관련시험.js');
+      const 시험 = JSON.parse(fs.readFileSync(0, 'utf8'));
+      const 결과 = 관련.돌리기({root: process.cwd(), 시험, 워크트리: true, 자리: false});
+      fs.writeFileSync(process.argv[1], JSON.stringify(결과));`;
+    const 결과 = path.join(사본, '.git', 'worker-pc-result.json');
+    const 경계 = path.join(사본, '.git', 'worker-pc-modules.cjs');
+    fs.writeFileSync(경계, `'use strict';\n(${PC모듈경계.toString()})();\n`);
+    const 시험환경 = { ...env, NODE_OPTIONS: '--no-global-search-paths --require=' + JSON.stringify(경계.split(path.sep).join('/')) };
+    확인(spawnSync(process.execPath, ['-e', 실행글, 결과], { cwd: 사본, env: 시험환경, input: JSON.stringify(시험),
+      windowsHide: true, encoding: 'utf8', timeout: 17 * 60e3 }), '실행');
+    return JSON.parse(fs.readFileSync(결과, 'utf8'));
+  } finally {
+    // Windows의 EBUSY · EPERM 등으로 지우지 못해도 이미 얻은 결과나 원래 오류를 덮지 않는다. 남은 사본은 하루 뒤 다음 실행이 회수한다.
+    try { 반납(); } catch (e) {
+      process.stderr.write(`[일꾼] 경고: PC 시험 임시 사본을 치우지 못했다 (${사본}) — ${e.code || e.message}\n`);
+    }
+  }
+}
+
+function 실패판(판들) {
+  const { 시간만넘김 } = require('./관련시험.js');
+  return 판들.find((판) => !판.통과함 && !시간만넘김(판)) || 판들.find((판) => !판.통과함);
+}
+
 async function main(argv = process.argv.slice(2)) {
   const root = path.resolve(__dirname, '..');
   const i = argv.indexOf('--커밋');
@@ -141,15 +338,26 @@ async function main(argv = process.argv.slice(2)) {
   const 바탕 = git(root, ['merge-base', 머리, 'origin/master']).stdout.trim();
   const 일꾼 = await 준비({ root, 머리, 바탕 });
   if (일꾼.못씀) { console.log(`일꾼을 못 씀 — ${일꾼.못씀}`); return 1; }
-  // 이 PC로 되돌리지 않는다 — 지정한 커밋의 결과만 본다(작업본은 다른 판일 수 있다)
+  // 서버에서 실패한 시험은 그 결과를 보인다. PC 전용 파일은 같은 커밋의 임시 사본에서만 확인한다.
   const 관련시험 = require('./관련시험.js');
   const r = 관련시험.일꾼으로({ root, 시험, 새파일: [], 한도ms: 15 * 60e3, 일꾼 });
   if (r.되돌림) { console.log(`일꾼에서 시험이 돌지 않았다 — ${r.되돌림}`); return 1; }
-  console.log(`${r.통과함 ? '통과' : 관련시험.시간만넘김(r) ? '시간 넘김' : '깨짐'} — ${r.통과}/${r.시험} · 건너뜀 ${r.건너뜀 ?? '?'} · 일꾼 ${r.초}초 · 준비 ${일꾼.준비초}초${r.이유 ? ` · ${r.이유}` : ''}`);
-  for (const x of r.실패) console.log(`  ✗ ${x.이름}${x.위치 ? ` (${x.위치})` : ''}`);
-  return r.통과함 ? 0 : 1;
+  let pc = null, 차이 = null;
+  if (r.이PC전용?.length) {
+    try { pc = PC커밋시험(root, 머리, r.이PC전용); } catch (e) { 차이 = e.message; }
+  }
+  const 판들 = pc ? [r, pc] : [r];
+  const 깨진판 = 실패판(판들);
+  const 결과글 = !깨진판 ? (차이 ? '확인 실패' : '통과') : 관련시험.시간만넘김(깨진판) ? '시간 넘김' : '깨짐';
+  const pc글 = pc ? ` · 서버에서 건너뛴 ${r.이PC전용.length}파일은 이 PC의 지정 커밋에서 ${pc.통과}/${pc.시험} (건너뜀 ${pc.건너뜀 ?? '?'}, ${pc.초}초)` : '';
+  console.log(`${결과글} — ${pc ? '일꾼 ' : ''}${r.통과}/${r.시험} · 건너뜀 ${r.건너뜀 ?? '?'} · 일꾼 ${r.초}초 · 준비 ${일꾼.준비초}초${pc글}${깨진판?.이유 ? ` · ${깨진판.이유}` : ''}`);
+  if (차이) console.error(`확인 실패 — ${차이}`);
+  for (const 판 of 판들) {
+    for (const x of 판.실패) console.log(`  ✗ ${x.이름}${x.위치 ? ` (${x.위치})` : ''}`);
+  }
+  return 깨진판 || 차이 ? 1 : 0;
 }
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 
-module.exports = { 준비, 실행, 응답읽기, 못쓰는까닭, 우리저장소인가 };
+module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판 };
