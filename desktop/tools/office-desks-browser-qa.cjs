@@ -18,6 +18,19 @@ module.exports = async function checkOfficeDesks({ open, boot, signedIn, subsNon
   // 그림에서 따뜻한 점(호두나무)과 켜진 점을 센다
   const pixels = w => w.js("(()=>{const c=" + ROOM + ".querySelector('[data-off-floor]'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let warm=0,lit=0;for(let i=0;i<d.length;i+=4){if(d[i]>20)lit++;if(d[i]>d[i+2]+18&&d[i]>34)warm++;}return {lit,warm,w:c.width,h:c.height};})()");
   const overflow = w => w.js("(()=>{const r=" + ROOM + ",vis=n=>!n.closest('[hidden]')&&n.getClientRects().length>0;return Math.max(document.documentElement.scrollWidth-innerWidth,r.scrollWidth-r.clientWidth,...[...r.querySelectorAll('.ofc-list,.ofc-center,.ofc-side')].filter(vis).map(n=>n.scrollWidth-n.clientWidth));})()");
+  /* 그림이 다 움직였는지 본다. 숨은 시험 창에는 프레임이 1초에 한두 번만 와서, 고른 부서에 다가갔던 그림이 전체로 물러나기 전에 누르면 옛 자리를 누른다.
+     물러나는 시간(FLOOR_MOTION.leanMs 620)이 지난 뒤 프레임이 두 번 온 다음 잰 책상 자리가 바로 앞에 잰 것과 같고, 캔버스가 그림 칸과 같은 크기면 다 움직인 것이다 */
+  const stopped = async w => {
+    await wait(700);
+    let last = null, now = null;
+    for (let i = 0; i < 10; i++) {
+      const frames = await w.js("new Promise(ok=>{let n=0;const f=()=>{if(++n>=2)ok(n);else requestAnimationFrame(f);};requestAnimationFrame(f);setTimeout(()=>ok(0),5000);})");
+      now = await w.js("(()=>{const c=" + ROOM + ".querySelector('[data-off-floor]'),b=c.parentElement.getBoundingClientRect(),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let x0=1e9,x1=-1,y0=1e9,y1=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){const i=(y*c.width+x)*4;if(d[i]>d[i+2]+34&&d[i]>60){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}}return {fits:c.width===Math.round(b.width)&&c.height===Math.round(b.height),top:Math.round(b.top),box:[x0,x1,y0,y1]};})()");
+      if (frames && now.fits && last && now.top === last.top && now.box.every((v, k) => Math.abs(v - last.box[k]) <= 2)) return { ok: true, tries: i + 1, ...now };
+      last = now;
+    }
+    return { ok: false, ...now };
+  };
   const shoot = async (w, name, sizes = [[1440, 900], [1180, 860], [960, 680], [1920, 1080], [420, 760]]) => {
     const over = [], thread = [];
     for (const [W, H] of sizes) {
@@ -93,12 +106,18 @@ module.exports = async function checkOfficeDesks({ open, boot, signedIn, subsNon
   await press(w, '#portal-entry [data-off-rows] [data-pv="qlaw|4"][data-room-act="desk-size"]'); await wait(1600);
   await shoot(w, 'desks-mixed');
 
-  await chat(w, 'all'); await wait(900);
+  await chat(w, 'all');
+  const ready = await stopped(w);
   // 그림에서 눌러 부서를 고르면 그 부서의 줄이 선다. 늘어난 호두나무 책상 가운데 맨 오른쪽을 실제 마우스로 누른다(카본 B1)
   const spot = await w.js("(()=>{const c=" + ROOM + ".querySelector('[data-off-floor]'),b=c.getBoundingClientRect(),k=c.width/b.width,d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,at=[];for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){const i=(y*c.width+x)*4;if(d[i]>d[i+2]+34&&d[i]>60)at.push([x,y]);}if(!at.length)return null;const xs=at.map(p=>p[0]).sort((m,n)=>m-n),right=xs[Math.floor(xs.length*0.97)],near=at.filter(p=>p[0]>right-14*k&&p[0]<right);if(!near.length)return null;const n=near.length;return {x:Math.round(b.left+near.reduce((s,p)=>s+p[0],0)/n/k),y:Math.round(b.top+near.reduce((s,p)=>s+p[1],0)/n/k)};})()");
-  if (spot) { for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) w.win.webContents.sendInputEvent({ type, x: spot.x, y: spot.y, button: 'left', clickCount: 1 }); await wait(900); }
-  const pr = await row(w), chosen = await w.js(ROOM + ".querySelector('[data-off-chats] > [aria-current=\"true\"]')?.dataset.chat||''");
-  check('desks: a press on one of the added desks in the picture picks its department', !!spot && chosen === 'd:qmkt' && pr.mid === '1인 책상 다섯', { spot, chosen, pr });
+  const over = spot ? await w.js(`document.elementFromPoint(${spot.x},${spot.y})===` + ROOM + ".querySelector('[data-off-floor]')") : false;
+  if (spot) { for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) w.win.webContents.sendInputEvent({ type, x: spot.x, y: spot.y, button: 'left', clickCount: 1 }); }
+  const picked = async () => ({ pr: await row(w), chosen: await w.js(ROOM + ".querySelector('[data-off-chats] > [aria-current=\"true\"]')?.dataset.chat||''") });
+  // 고른 부서의 줄은 다음 프레임에 선다. 설 때까지 6초 안에서 기다린다
+  await wait(900);
+  let { pr, chosen } = await picked();
+  for (let i = 0; i < 17 && !(chosen === 'd:qmkt' && pr.mid === '1인 책상 다섯'); i++) { await wait(300); ({ pr, chosen } = await picked()); }
+  check('desks: a press on one of the added desks in the picture picks its department', ready.ok && !!spot && over && chosen === 'd:qmkt' && pr.mid === '1인 책상 다섯', { ready, spot, over, chosen, pr });
   await chat(w, 'all'); await wait(700);
   const look = await w.js("(()=>{const r=" + ROOM + ";return [...r.querySelectorAll('[data-off-rows] > button.row')].map(b=>b.dataset.key);})()");
   check('desks: 사무실 keeps its own side rows', JSON.stringify(look) === JSON.stringify(['cap', 'cfg', 'look']), { look });
