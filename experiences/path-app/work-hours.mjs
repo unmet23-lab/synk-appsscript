@@ -32,9 +32,9 @@ const CONDITIONS = Object.freeze([
 
 const COURSES = new Map([
   ['language',      { visas: ['D-4', 'D-4-1', 'D-4-7'], required: 2, below: 10, qualified: 20 }],
-  ['associate',     { visas: ['D-2', 'D-2-1', 'D-2-6', 'D-2-7', 'D-2-8'], required: 3, below: 10, qualified: 25 }],
-  ['undergraduate', { visas: ['D-2', 'D-2-2', 'D-2-6', 'D-2-7', 'D-2-8'], required: 3, below: 10, qualified: 25 }],
-  ['graduate',      { visas: ['D-2', 'D-2-3', 'D-2-4', 'D-2-6', 'D-2-7', 'D-2-8'], required: 4, below: 15, qualified: 30 }]
+  ['associate',     { visas: ['D-2', 'D-2-1', 'D-2-7'], required: 3, below: 10, qualified: 25 }],
+  ['undergraduate', { visas: ['D-2', 'D-2-2', 'D-2-7'], required: 3, below: 10, qualified: 25 }],
+  ['graduate',      { visas: ['D-2', 'D-2-3', 'D-2-4', 'D-2-7'], required: 4, below: 15, qualified: 30 }]
 ]);
 
 /**
@@ -43,7 +43,7 @@ const COURSES = new Map([
  * @param {string} input.course
  * @param {number} [input.year]  학사 1~4학년. 그 밖의 과정은 학년을 쓰지 않는다.
  * @param {number} input.topik  현재 유효한 급수(0~6). 0은 급수가 없음을 확인한 경우다.
- * @param {boolean} [input.equivalentKorean]  이 과정·학년에서 한국어 대체 증빙을 인정받았으면 true.
+ * @param {boolean|null} [input.equivalentKorean]  해당 과정에서 대체 증빙 인정은 true, 확인 전은 null, 생략은 TOPIK만 대조.
  * @param {boolean} input.certified  이 과정에 적용되는 인증 대학 여부.
  * @param {boolean} [input.recognizedExcellence]  성적·한국어 우대 대상으로 확인됐으면 true.
  * @param {'semester'|'vacation'} input.period
@@ -65,26 +65,33 @@ export function calculateWorkHours(input = {}) {
     policy: POLICY, announcement: ANNOUNCEMENT, conditions: CONDITIONS
   });
 
-  if (!row?.visas.includes(visa)) return result('needs-check', 'unsupported-visa-course');
+  // Study in Korea 원문의 「대상」은 교환·방문학생의 신청 자격을 설명하지만
+  // 바로 아래 시간표에는 두 자격에 적용할 과정 행이 지정돼 있지 않다.
+  const visitingOrExchange = visa === 'D-2-6' || visa === 'D-2-8';
+  if (!visitingOrExchange && !row?.visas.includes(visa)) return result('needs-check', 'unsupported-visa-course');
   if (permitGranted === false) return result('blocked', 'permit-required', 0, 'whole-week');
-  if (course === 'language' || visa === 'D-2-8') {
+  if (visa === 'D-2-8' || (!visitingOrExchange && course === 'language')) {
     if (!Number.isSafeInteger(monthsSinceStatus) || monthsSinceStatus < 0) {
       return result('needs-check', 'months-since-status');
     }
     if (monthsSinceStatus < 6) return result('blocked', 'six-month-wait', 0, 'whole-week');
   }
   if (permitGranted !== true) return result('needs-check', 'permit-unknown');
+  if (visitingOrExchange) return result('needs-check', 'exchange-visit-hour-table');
   if (!['semester', 'vacation'].includes(period)) return result('needs-check', 'period');
   if (course === 'undergraduate' && (!Number.isInteger(year) || year < 1 || year > 4)) {
     return result('needs-check', 'undergraduate-year');
   }
-  if (typeof equivalentKorean !== 'boolean') return result('needs-check', 'equivalent-korean');
+  if (equivalentKorean !== null && typeof equivalentKorean !== 'boolean') return result('needs-check', 'equivalent-korean');
   if (!equivalentKorean && (!Number.isInteger(topik) || topik < 0 || topik > MAX_TOPIK)) {
     return result('needs-check', 'topik');
   }
 
   const required = course === 'undergraduate' && year >= 3 ? 4 : row.required;
-  if (!equivalentKorean && topik < required) return result('limited', 'below-korean-standard', row.below, 'whole-week');
+  if (!equivalentKorean && topik < required) {
+    if (equivalentKorean === null) return result('needs-check', 'equivalent-korean');
+    return result('limited', 'below-korean-standard', row.below, 'whole-week');
+  }
   if (period === 'vacation' && course !== 'language') return result('uncapped', 'degree-vacation', null, 'whole-week');
 
   if (certified !== true && recognizedExcellence !== true &&

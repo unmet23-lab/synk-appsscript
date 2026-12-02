@@ -104,3 +104,87 @@ test('정수 원화 범위 안에서는 곱셈 오차가 없고 합계가 범위
   input.policy.stages.enrollment.feeWon = 1;
   assert.throws(() => calculateServiceFees(input), RangeError);
 });
+
+test('결제 취소 후 재납부하면 유효한 납부액에 한 번만 환불률을 적용한다', () => {
+  const input = fixture();
+  input.policy.stages.admission = { feeWon: 200000, visaRefusalBps: 10000 };
+  const payment = input.payments.stages.admission = { paidWon: 400000, refundedWon: 200000 };
+  assert.equal(calculateServiceFees(input).refundDueWon, 200000);
+  payment.refundedWon += 200000;
+  assert.equal(calculateServiceFees(input).refundDueWon, 0);
+  input.policy.stages.admission.visaRefusalBps = 7500;
+  payment.refundedWon = 200000;
+  assert.equal(calculateServiceFees(input).refundDueWon, 150000);
+  payment.refundedWon += 50000;
+  assert.equal(calculateServiceFees(input).status, 'payment-breakdown-unknown');
+  payment.reversedWon = 200000;
+  assert.equal(calculateServiceFees(input).refundDueWon, 100000);
+  payment.refundedWon += 100000;
+  assert.equal(calculateServiceFees(input).refundDueWon, 0);
+  for (const reversedWon of [-1, null, 199999, 350001]) {
+    payment.reversedWon = reversedWon;
+    assert.throws(() => calculateServiceFees(input), /payment reversal/);
+  }
+});
+
+test('원 미만의 올림 상한까지 이미 지급했다면 약정 반올림 방식이 없어도 추가 환불은 0원이다', () => {
+  const input = fixture();
+  input.policy.stages.admission = { feeWon: 100001, visaRefusalBps: 7500 };
+  input.payments.stages.admission = { paidWon: 100001, refundedWon: 75001 };
+  assert.equal(calculateServiceFees(input).refundDueWon, 0);
+  input.payments.stages.admission.refundedWon--;
+  assert.equal(calculateServiceFees(input).status, 'rounding-unconfirmed');
+  input.policy.rounding = 'ceil';
+  assert.equal(calculateServiceFees(input).refundDueWon, 1);
+});
+
+test('소액 계약의 재납부와 부분 환불을 모든 가능한 취소 내역과 반올림 방식에 대조한다', () => {
+  const input = fixture();
+  const terms = input.policy.stages.admission;
+  terms.feeWon = 5;
+  for (const bps of [0, 2500, 3333, 5000, 7500, 10000]) {
+    terms.visaRefusalBps = bps;
+    for (let paid = 5; paid <= 10; paid++) {
+      for (let refunded = paid - 5; refunded <= paid; refunded++) {
+        const payment = input.payments.stages.admission = { paidWon: paid, refundedWon: refunded };
+        const byRounding = { ceil: new Set(), floor: new Set(), nearest: new Set() };
+        for (let reversed = paid - 5; reversed <= refunded; reversed++) {
+          const numerator = (paid - reversed) * bps;
+          const due = rounding => Math.max(0, rounding(numerator / 10000) - (refunded - reversed));
+          payment.reversedWon = reversed;
+          for (const [name, rounding] of [['ceil', Math.ceil], ['floor', Math.floor], ['nearest', Math.round]]) {
+            input.policy.rounding = name;
+            assert.equal(calculateServiceFees(input).refundDueWon, due(rounding));
+            if (paid > 5 || reversed === 0) byRounding[name].add(due(rounding));
+          }
+        }
+        delete payment.reversedWon;
+        const all = new Set();
+        for (const [name, amounts] of Object.entries(byRounding)) {
+          input.policy.rounding = name;
+          const quote = calculateServiceFees(input);
+          assert.equal(quote.status, amounts.size === 1 ? 'calculated' : 'payment-breakdown-unknown');
+          assert.equal(quote.refundDueWon, amounts.size === 1 ? [...amounts][0] : null);
+          for (const amount of amounts) all.add(amount);
+        }
+        delete input.policy.rounding;
+        const quote = calculateServiceFees(input);
+        const needsBreakdown = Object.values(byRounding).some(amounts => amounts.size > 1);
+        assert.equal(quote.status, needsBreakdown ? 'payment-breakdown-unknown'
+          : all.size === 1 ? 'calculated' : 'rounding-unconfirmed');
+        assert.equal(quote.refundDueWon, all.size === 1 ? [...all][0] : null);
+      }
+    }
+  }
+});
+
+test('취소 금액을 몰라도 반올림 방식 하나만 확인하면 환불액이 정해진다', () => {
+  const input = fixture();
+  input.policy.stages.admission = { feeWon: 200002, visaRefusalBps: 7500 };
+  input.payments.stages.admission = { paidWon: 400004, refundedWon: 200003 };
+  assert.equal(calculateServiceFees(input).status, 'rounding-unconfirmed');
+  for (const [rounding, amount] of [['floor', 150000], ['nearest', 150001], ['ceil', 150001]]) {
+    input.policy.rounding = rounding;
+    assert.equal(calculateServiceFees(input).refundDueWon, amount);
+  }
+});

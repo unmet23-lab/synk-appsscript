@@ -6,8 +6,8 @@ export const STUDY_KEY = 'synk-path-study-v1';
 export const STUDY_VERSION = 1;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const currentProfile = raw => isObj(raw) && raw.v === STUDY_VERSION;
 const intIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
-const cleanDoc = (d) => (isObj(d) && typeof d.id === 'string' && ID_RE.test(d.id) && isStamp(d.doneAt) ? { id: d.id, doneAt: d.doneAt } : null);
 const cleanDate = (d) => (isObj(d) && typeof d.id === 'string' && DATE_ID_RE.test(d.id) && isDay(d.start) && isDay(d.end) && d.end >= d.start ? { id: d.id, start: d.start, end: d.end } : null);
 // 조건의 주인: 'guest' 또는 계정 ID. 공용 기기에서 앞 사람의 성적과 돈이 다음 사람에게 보이지 않게 한다.
 export const GUEST_OWNER = 'guest';
@@ -20,10 +20,34 @@ export function createProfile() {
   return { v: STUDY_VERSION, topik: null, gradePct: null, fundsWon: null, education: null, compare: [], dates: [], channelsOff: [], target: null, docs: [] };
 }
 
+export function profileTarget(raw) {
+  return currentProfile(raw) && typeof raw.target === 'string' && ID_RE.test(raw.target) ? raw.target : null;
+}
+
+/** 첫 유효 표시를 보존한다. checklist를 주면 그 서류에 사용할 표시만 돌려준다. */
+export function profileDocumentMarks(raw, checklist) {
+  const marks = new Map();
+  if (!currentProfile(raw) || !Array.isArray(raw.docs) || !raw.docs.length) return marks;
+  const wanted = checklist && new Set(checklist.map(doc => doc.id));
+  // 한도 안이면 다른 과정의 날짜를 읽을 필요가 없다. 넘친 저장값은 다른 과정까지 세어
+  // 유효하고 서로 다른 첫 MAX_DOCS개만 복구한 뒤 이번 서류를 고른다.
+  const oversized = raw.docs.length > MAX_DOCS;
+  for (const doc of raw.docs) {
+    if (!isObj(doc) || (!oversized && wanted && !wanted.has(doc.id)) || marks.has(doc.id)) continue;
+    if (typeof doc.id !== 'string' || !ID_RE.test(doc.id) || !isStamp(doc.doneAt)) continue;
+    marks.set(doc.id, doc.doneAt);
+    if (marks.size === MAX_DOCS) break;
+  }
+  if (oversized && wanted) {
+    for (const id of marks.keys()) if (!wanted.has(id)) marks.delete(id);
+  }
+  return marks;
+}
+
 /** 저장값을 고쳐 쓴다. 틀린 칸은 비우고, 꼴이 아예 다르면 빈 조건을 낸다. 던지지 않는다. */
 export function normalizeProfile(raw) {
   const out = createProfile();
-  if (!isObj(raw) || raw.v !== STUDY_VERSION) return out;
+  if (!currentProfile(raw)) return out;
   if (intIn(raw.topik, 0, MAX_TOPIK)) out.topik = raw.topik;
   if (intIn(raw.gradePct, 0, 100)) out.gradePct = raw.gradePct;
   if (intIn(raw.fundsWon, 0, MAX_FUNDS_WON)) out.fundsWon = raw.fundsWon;
@@ -40,11 +64,8 @@ export function normalizeProfile(raw) {
     if (typeof id === 'string' && ID_RE.test(id) && !out.channelsOff.includes(id) && out.channelsOff.length < MAX_CHANNELS_OFF) out.channelsOff.push(id);
   }
   // 3단계 칸. 없던 옛 저장값은 빈 값으로 읽는다.
-  if (typeof raw.target === 'string' && ID_RE.test(raw.target)) out.target = raw.target;
-  if (Array.isArray(raw.docs)) for (const d of raw.docs) {
-    const c = cleanDoc(d);
-    if (c && !out.docs.some((x) => x.id === c.id) && out.docs.length < MAX_DOCS) out.docs.push(c);
-  }
+  out.target = profileTarget(raw);
+  out.docs = Array.from(profileDocumentMarks(raw), ([id, doneAt]) => ({ id, doneAt }));
   return out;
 }
 

@@ -66,7 +66,7 @@ for (const { course, visa, year, hours } of profiles) {
 test('비자 대분류와 과정이 맞아야 하며 세부 자격을 접두사로 뭉뚱그리지 않는다', () => {
   for (const [course, visa, accepted] of [
     ['language', 'D-4', true], ['language', 'D-4-7', true], ['associate', 'D-2', true],
-    ['undergraduate', 'D-2-6', true], ['graduate', 'D-2-7', true],
+    ['undergraduate', 'D-2-2', true], ['graduate', 'D-2-7', true],
     ['undergraduate', 'D-2-5', false], ['language', 'D-4-3', false], ['language', 'D-2', false],
     ['graduate', 'D-2-2', false], ['associate', 'D-4', false], ['graduate', 'D-10', false],
     ['toString', 'D-2', false], [null, 'D-2-3', false], ['undergraduate', null, false]
@@ -89,7 +89,7 @@ test('어학연수와 방문학생의 6개월 경계는 두 기간과 실제 허
         } else if (monthsSinceStatus < 6) {
           assert.deepEqual([result.kind, result.weeklyHours, result.reason], ['blocked', 0, 'six-month-wait']);
         } else {
-          assert.equal(result.kind, course === 'undergraduate' && period === 'vacation' ? 'uncapped' : 'limited');
+          assert.equal(result.kind, visa === 'D-2-8' ? 'needs-check' : 'limited');
         }
       }
     }
@@ -97,12 +97,43 @@ test('어학연수와 방문학생의 6개월 경계는 두 기간과 실제 허
   assert.equal(calculateWorkHours({ ...base, monthsSinceStatus: 0 }).weeklyHours, 25);
 });
 
+test('교환·방문학생은 허가가 있어도 일반 학위과정의 주중·방학 상한을 적용하지 않는다', () => {
+  for (const visa of ['D-2-6', 'D-2-8']) {
+    for (const course of ['language', 'associate', 'undergraduate', 'graduate', null]) {
+      for (const period of ['semester', 'vacation']) {
+        const input = { ...base, course, visa, period, monthsSinceStatus: 6, topik: 6, certified: true };
+        const checked = calculateWorkHours(input);
+        assert.deepEqual([checked.kind, checked.reason, checked.weeklyHours], ['needs-check', 'exchange-visit-hour-table', null]);
+        const noPermit = calculateWorkHours({ ...input, permitGranted: false });
+        assert.deepEqual([noPermit.kind, noPermit.weeklyHours], ['blocked', 0]);
+      }
+    }
+  }
+  assert.equal(calculateWorkHours({ ...base, visa: 'D-2-6', monthsSinceStatus: 1 }).reason, 'exchange-visit-hour-table');
+  assert.equal(calculateWorkHours({ ...base, visa: 'D-2-8', course: null, monthsSinceStatus: 5 }).reason, 'six-month-wait');
+});
+
+test('한국어 대체 증빙 미확인은 TOPIK만으로 답할 수 없는 경우에만 판정에 영향을 준다', () => {
+  for (const { course, visa, year, hours } of profiles) {
+    for (const topik of hours.keys()) {
+      const input = { ...base, course, visa, year, topik, monthsSinceStatus: 6, certified: true };
+      const result = calculateWorkHours({ ...input, equivalentKorean: null });
+      if (hours[topik] === 10 || hours[topik] === 15) {
+        assert.deepEqual([result.kind, result.reason, result.weeklyHours], ['needs-check', 'equivalent-korean', null]);
+        assert.equal(calculateWorkHours(input).weeklyHours, hours[topik]); // 대체 증빙 생략
+      } else {
+        assert.equal(result.weeklyHours, hours[topik] + 5);
+      }
+    }
+  }
+});
+
 test('모르는 값은 0급이나 우대로 바뀌지 않으며 해당 판정에 필요한 칸만 요구한다', () => {
   for (const [key, invalid] of [
     ['year', [null, 0, 5, '3', 2.5]], ['topik', [null, -1, 7, '4', NaN, Infinity, 1.5]],
     ['period', [null, 'winter']], ['permitGranted', [null, 'true', 1]],
     ['certified', [null, 'false', 0]], ['recognizedExcellence', [null, 'yes']],
-    ['equivalentKorean', [null, 'yes']]
+    ['equivalentKorean', ['yes']]
   ]) {
     for (const value of invalid) {
       const result = calculateWorkHours({ ...base, [key]: value });

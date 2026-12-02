@@ -274,32 +274,46 @@ export function monthDay(d, en, baseYear) {
   return en ? `${MON[m - 1]} ${day}${yr ? `, ${y}` : ''}` : `${yr ? `${y}년 ` : ''}${m}월 ${day}일`;
 }
 
-/** 「대학 소식」 글: 실제 과정마다 한 편. 접수 차수가 날이 되고, 날의 id는 차수의 시작 날이다. */
+/** 대학 소식과 내 길이 함께 쓰는 요강 일정. 차수 시작일로 원서와 서류 기한을 연결한다. */
+export function programDates(program) {
+  const rounds = program.applyRounds;
+  if (program.example || !Array.isArray(rounds) || !rounds.length) return [];
+  const who = L(`${program.name.ko}${program.level !== 'language' ? ' 학부' : ''}`, `${program.name.en}${program.level !== 'language' ? ' undergraduate' : ''}`);
+  const dates = rounds.map(([start, end], i) => ({
+    id: `univ-${program.id}-${start}`, kind: 'apply', start, end,
+    label: rounds.length > 1 ? L(`${i + 1}차 원서 접수`, `Round ${i + 1} applications`) : L('원서 접수', 'Applications'), who
+  }));
+  for (const deadline of deadlineDates(program.id)) dates.push({ ...deadline, who });
+  return dates.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+}
+
+/** 「대학 소식」 글: 접수 차수가 있는 실제 과정마다 한 편. */
 export function univPosts(programs) {
-  return programs.filter((p) => !p.example && Array.isArray(p.applyRounds) && p.applyRounds.length).map((p) => {
+  const posts = [];
+  programs.forEach((p) => {
+    const dates = programDates(p);
+    if (!dates.length) return;
     const rounds = p.applyRounds, many = rounds.length > 1, base = Number(rounds[0][0].slice(0, 4));
     const span = (r, en) => `${monthDay(r[0], en, base)} – ${monthDay(r[1], en, base)}`;
     // 차수가 지나도 맞는 말(「접수 기간」)로 쓰고, 첫 해를 밝힌다(이듬해에 열어도 해가 헷갈리지 않게).
     const roundsText = L(
       `접수 기간(${base}년): ${rounds.map((r, i) => `${many ? `${i + 1}차 ` : ''}${span(r, false)}`).join(', ')}.`,
       `Application periods (${base}): ${rounds.map((r, i) => `${many ? `round ${i + 1} ` : ''}${span(r, true)}`).join(', ')}.`);
-    const who = L(`${p.name.ko}${p.level !== 'language' ? ' 학부' : ''}`, `${p.name.en}${p.level !== 'language' ? ' undergraduate' : ''}`);
     const korean = p.requires.topik ? L(`TOPIK ${p.requires.topik}급 이상이 필요해요. 다른 길도 있는지 요강에서 확인하세요.`, `TOPIK level ${p.requires.topik} or higher is required. Check the guide for other ways to qualify.`)
       : L('한국어 성적이 없어도 지원할 수 있어요.', 'You can apply without a Korean test score.');
     const ug = p.level !== 'language';
-    return freezePost({
+    posts.push(freezePost({
       id: 'univ-' + p.id, channel: 'univ', status: 'official',
       title: L(`${p.name.ko}${ug ? ' 학부' : ''}${p.term ? ` ${p.term.ko}` : ''} 원서 접수`, `${p.name.en}${ug ? ' undergraduate' : ''}${p.term ? `, ${p.term.en}` : ''}: applications`),
       points: [roundsText, korean, L('대학이 공개한 모집 요강에서 옮겼어요. SYNK와 협약한 대학은 아니에요.', 'Taken from the university’s published admissions guide. Not a SYNK partner university.')],
       // 새 글 판단은 요강을 실은 날로 한다. 확인일(checkedAt)은 하루 두 번 오르므로 쓰지 않는다(자료갱신 설계 검토 D3).
       source: p.source, checkedAt: p.checkedAt, postedAt: p.postedAt,
-      // 원서 차수에 서류 기한(3단계 docs-data)을 더해 날짜순으로 둔다. 서류 기한의 id는 그 차수에 매달려 있다.
-      dates: [...rounds.map((r, i) => ({ id: `univ-${p.id}-${r[0]}`, kind: 'apply', start: r[0], end: r[1], label: many ? L(`${i + 1}차 원서 접수`, `Round ${i + 1} applications`) : L('원서 접수', 'Applications'), who })),
-        ...deadlineDates(p.id).map((d) => ({ ...d, who }))].sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)),
+      dates,
       // 과정 자료에는 요강 주소만 있고 접수처 주소가 없다(원광대 학부는 방문 · 우편 접수). 접수처 단추를 걸지 않는다.
       forYou: 'program', programId: p.id, action: null
-    });
+    }));
   });
+  return posts;
 }
 
 /** 화면에 쓰는 글 전부: 손으로 적은 글 + 대학 소식. */

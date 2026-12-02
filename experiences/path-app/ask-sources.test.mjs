@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildAskSources, allAskSources, askSourceText, askSourceIndex, programDates, ASK_KINDS } from './ask-sources.mjs';
+import { buildAskSources, allAskSources, askSourceText, askSourceIndex, programDates, scholarshipLine, ASK_KINDS } from './ask-sources.mjs';
 import { ASK_HELP, HELP_CONTACT } from './ask-help.mjs';
 import { RULES, PROGRAMS, programsFor } from './study-data.mjs';
 import { PROGRAM_DOCS, VISA_DOCS } from './docs-data.mjs';
@@ -154,6 +154,42 @@ test('요강이 두 가지로 읽히는 항목은 unclear다', () => {
   assert.ok(allText(byId.get('doc-visa-d2-deposit'), 'ko').startsWith('서류: '));
   assert.ok(allText(byId.get('doc-visa-d2-deposit'), 'ko').includes('KVAC에 확인할 것'));
   for (const it of items) if (it.unclear) assert.ok(/두 가지로 읽혀요|KVAC에 확인할 것/.test(allText(it, 'ko')), it.id);
+});
+
+test('공식 근거는 실제 대학의 첫 학기 장학금과 그 적용 기간을 두 언어로 전한다', () => {
+  for (const [id, level, expected] of [
+    ['jbnu-ug', 5, '820,500'], ['wku-ug', 5, '3,248,000'], ['jj-ug', 0, '1,466,000']
+  ]) {
+    const item = byId.get('prog-' + id + '-scholarship');
+    const ko = item.lines.ko.find(line => line.startsWith(level ? 'TOPIK ' + level + '급 이상' : '모든 신입생'));
+    const en = item.lines.en.find(line => line.startsWith(level ? 'For students with TOPIK level ' + level : 'For all freshmen'));
+    assert.ok(ko.includes('첫해 장학금은 ' + expected + '원') && ko.includes('첫 학기 금액만'), id);
+    assert.ok(en.includes('first-year scholarship is ₩' + expected) && en.includes('first semester'), id);
+  }
+});
+
+const twoSemesters = { ...PROGRAMS.find(p => p.id === 'wku-ug'), scholarshipTerms: 2 };
+for (const [label, step, expected, koBasis, enBasis] of [
+  ['학기당 정액', { won: 500000 }, '1,000,000', '학기당 500,000원', '₩500,000 per semester for the first 2 semesters'],
+  ['연간 정액', { won: 500000, period: 'perYear' }, '500,000', '연간 금액', 'annual amount'],
+  ['한 번 지급', { won: 500000, period: 'oneTime' }, '500,000', '한 번 지급', 'one-time award'],
+  ['학기마다 다른 등록금과 소수점 비율', { tuitionRate: 0.125 }, '797,375', '학기별 등록금의 12.5%', '12.5% of each semester’s tuition'],
+  ['연간 등록금에 적용하는 비율', { tuitionRate: 0.125, period: 'perYear' }, '797,375', '연간 등록금의 12.5%', '12.5% of annual tuition']
+]) {
+  test('상담 장학금의 기간과 첫해 합계가 일치한다 (' + label + ')', () => {
+    const line = scholarshipLine(twoSemesters, { topik: 4, ...step });
+    assert.ok(line.ko.includes('첫해 장학금은 ' + expected + '원') && line.ko.includes(koBasis), line.ko);
+    assert.ok(line.en.includes('first-year scholarship is ₩' + expected) && line.en.includes(enBasis), line.en);
+  });
+}
+
+test('상담 금액도 학기별 원 단위 반올림과 등록금 상한을 적용한다', () => {
+  const program = { ...twoSemesters, tuitionBySemester: [101, 101], costs: { ...twoSemesters.costs, tuition: 202 } };
+  assert.match(scholarshipLine(program, { topik: 3, tuitionRate: 0.5 }).ko, /첫해 장학금은 102원/);
+  assert.match(scholarshipLine(program, { topik: 3, tuitionRate: 0.5, period: 'perYear' }).ko, /첫해 장학금은 101원/);
+  // 원광대 요강의 첫 학기는 3,248,000원, 다음 학기는 3,131,000원이다.
+  assert.throws(() => scholarshipLine(twoSemesters, { topik: 4, won: 3131001 }), /exceeds semester tuition/);
+  assert.match(scholarshipLine(twoSemesters, { topik: 4, won: 3131000 }).ko, /첫해 장학금은 6,262,000원/);
 });
 
 test('도움말이 가리키는 단추 이름과 문의처가 화면 글에 있다', () => {

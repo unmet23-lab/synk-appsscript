@@ -235,9 +235,13 @@ export function financeRule(rules, visa, region) {
 export function announcedRules(rules, kind) {
   return rules.filter((r) => r.status === 'announced' && r.kind === kind);
 }
+/** 단계에 따로 적힌 단위가 있으면 과정 공통 단위보다 먼저 적용한다. */
+export function scholarshipPeriod(program, step) {
+  return Object.hasOwn(step, 'period') ? step.period : program.periods?.[step.won !== undefined ? 'won' : 'tuitionRate'];
+}
 /** 첫해 장학금. 비율은 지급 대상 학기의 실제 등록금에만 적용하고, 학기별로 원 단위로 반올림한다. */
 export function scholarshipAmount(program, step) {
-  const { periods, semestersPerYear, scholarshipTerms, tuitionBySemester, costs } = program;
+  const { semestersPerYear, scholarshipTerms, tuitionBySemester, costs } = program;
   if (!isObj(step) || !isWon(costs?.tuition)) fail('scholarship amount ' + program.id);
   const fixed = step.won !== undefined;
   if (fixed) {
@@ -247,8 +251,7 @@ export function scholarshipAmount(program, step) {
   } else if (typeof step.tuitionRate !== 'number' || !(step.tuitionRate > 0 && step.tuitionRate <= 1)) {
     fail('scholarship rate ' + program.id);
   }
-  // 같은 과정에 지급 단위가 다른 단계가 있으면 그 단계에 period를 명시한다.
-  const period = Object.hasOwn(step, 'period') ? step.period : periods?.[fixed ? 'won' : 'tuitionRate'];
+  const period = scholarshipPeriod(program, step);
   if (period !== 'perSemester') {
     if (!fixed && period !== 'perYear') fail('scholarship rate period ' + program.id);
     return annualizeWon(fixed ? step.won : Math.round(costs.tuition * step.tuitionRate), period);

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildAdmissionPlan } from './admission-plan.mjs';
+import { buildAdmissionPlan, needsDocumentRecheck } from './admission-plan.mjs';
 import { PROGRAM_DOCS, VISA_DOCS, validateDocsData } from './docs-data.mjs';
 import { PROGRAMS } from './study-data.mjs';
+import { MAX_DOCS, normalizeProfile } from './study-profile.mjs';
 
 // 공개 요강에서 옮긴 차수와 그 차수에 붙은 서류 기한. 엔진의 날짜 선택 로직을 사용하지 않는다.
 const rounds = [
@@ -103,6 +104,29 @@ test('연도 경계를 넘어 서류 도착 준비일을 역산하고 원서 마
   assert.ok(prepare.every(d => !('source' in d)));
 });
 
+test('같은 12월 17일에 전주대 2차 지원자는 내일의 서류 도착 기한을, 새 지원자는 3차 접수를 본다', () => {
+  const day = { ...request, asOf: '2026-12-17' };
+  const applied = buildAdmissionPlan({ ...day, roundStart: '2026-12-01' });
+  const preparing = buildAdmissionPlan(day);
+  assert.equal(applied.round.status.state, 'past');
+  assert.equal(preparing.round.start, '2027-01-04');
+  assert.equal(preparing.round.status.state, 'before');
+  const deadline = applied.timeline.find(d => d.id === 'univ-jj-ug-2026-12-01-docs');
+  assert.equal(deadline.start, '2026-12-18');
+  assert.deepEqual(deadline.status, { state: 'soon', days: 1 });
+  assert.ok(!preparing.timeline.some(d => d.id === deadline.id));
+  assert.ok(preparing.timeline.some(d => d.id === 'univ-jj-ug-2027-01-04-docs'));
+});
+
+test('한국 날짜로 조건 변경일보다 앞서 표시한 서류만 다시 확인한다', () => {
+  const changedAt = '2027-01-01';
+  assert.equal(needsDocumentRecheck('2026-12-31T14:59:59.999Z', changedAt), true, '한국 자정 1밀리초 전');
+  assert.equal(needsDocumentRecheck('2026-12-31T15:00:00Z', changedAt), false, '한국 자정');
+  assert.equal(needsDocumentRecheck('2027-01-01T15:00:00Z', changedAt), false, '한국 날짜로 그다음 날');
+  assert.equal(needsDocumentRecheck(null, changedAt), false, '준비 표시 없음');
+  assert.equal(needsDocumentRecheck('2026-12-31T14:59:59.999Z', undefined), false, '기록된 조건 변경 없음');
+});
+
 test('앱의 서류 표시와 조건부 항목, 확인이 필요한 내용, 자료 출처와 판 정보를 보존한다', () => {
   const doneAt = '2026-12-01T16:00:00Z';
   const saved = { v: 1, target: 'wku-ug', docs: [{ id: 'wku-ug-grad', doneAt }, { id: 'missing', doneAt }] };
@@ -138,6 +162,40 @@ test('몽골 KVAC의 확인 범위와 대학 서류 출처는 따로 유지한�
   assert.equal(language.visa.type, 'D-4-1');
   assert.notEqual(language.documentGuide.source.url, language.applicationGuide.source.url);
   assert.equal(language.visaGuide.source, VISA_DOCS['D-4-1'].source);
+});
+
+test('준비 표시는 저장 판과 전체 서류 한도를 지키고 첫 유효 표시를 고른다', () => {
+  const id = 'wku-ug-grad', doneAt = '2026-12-01T16:00:00Z';
+  const mark = { id, doneAt };
+  const other = Array.from({ length: MAX_DOCS }, (_, i) => ({ id: 'other-' + i, doneAt }));
+  const fixtures = [
+    [{ v: 0, target: 'wku-ug', docs: [mark] }, null],
+    [{ v: 1, target: 'wku-ug' }, null],
+    [{ v: 1, docs: 'broken' }, null],
+    [{ v: 1, docs: [null, { id, doneAt: '2026-02-30T00:00:00Z' }, mark, { id, doneAt: '2026-12-02T00:00:00Z' }] }, doneAt],
+    [{ v: 1, docs: [...other.slice(0, -1), mark] }, doneAt],
+    [{ v: 1, docs: [...other, mark] }, null],
+    [{ v: 1, docs: [other[0], { id: 'BAD ID', doneAt }, ...other.slice(0, -1), mark] }, doneAt]
+  ];
+  for (const [profile, expected] of fixtures) {
+    const req = { ...request, programId: 'wku-ug', profile };
+    const normalized = normalizeProfile(profile);
+    const plan = buildAdmissionPlan(req);
+    assert.equal(plan.checklist.find(d => d.id === id).selfMarkedAt, expected);
+    assert.deepEqual(plan, buildAdmissionPlan({ ...req, profile: normalized }));
+  }
+  assert.equal(buildAdmissionPlan({ ...request, programId: null, profile: fixtures[0][0] }).programId, null);
+  assert.equal(buildAdmissionPlan({ ...request, programId: null, profile: { v: 1, target: '../wku-ug' } }).programId, null);
+});
+
+test('입학 일정은 사용하지 않는 프로필 기록을 읽지 않는다', () => {
+  const profile = { v: 1, target: 'wku-ug', docs: [] };
+  for (const key of ['dates', 'channelsOff', 'compare', 'gradePct', 'education', 'fundsWon', 'topik']) {
+    Object.defineProperty(profile, key, { get() { assert.fail('일정에서 읽지 않는 필드 ' + key); } });
+  }
+  assert.equal(buildAdmissionPlan({ ...request, programId: null, profile }).status, 'available');
+  Object.defineProperty(profile, 'docs', { get() { assert.fail('학기 요강이 없으면 준비 표시를 읽지 않는다'); } });
+  assert.equal(buildAdmissionPlan({ ...request, programId: null, targetTerm: '2027-fall', profile }).reason, 'no-guide-for-term');
 });
 
 test('유효하지 않은 달력 날짜, 학기 키, 준비 기간은 계산하지 않는다', () => {

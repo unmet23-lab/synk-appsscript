@@ -56,6 +56,7 @@ test('대학 소식: 실제 과정마다 한 편, 날은 접수 차수와 같고
     assert.match(post.points[2].ko, /협약한 대학은 아니에요/);
   }
   assert.equal(univPosts(PROGRAMS.filter((p) => p.example)).length, 0, '예시 과정은 글을 만들지 않는다');
+  assert.deepEqual(univPosts([, REAL[0], , REAL[1]]), univPosts(REAL.slice(0, 2)), '비어 있는 칸을 건너뛰고 과정 순서를 보존한다');
   const jj = programById(REAL, 'jj-ug');
   const before = univPosts([jj])[0].dates.map((d) => d.id);
   const added = univPosts([{ ...jj, applyRounds: [['2026-09-01', '2026-09-05'], ...jj.applyRounds] }])[0].dates.map((d) => d.id);

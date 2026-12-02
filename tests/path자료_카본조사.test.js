@@ -48,11 +48,92 @@ test('지시문 — 갈래마다 지금 앱 값을 넣어 채우면 4,000자 안
     const 글 = 카.지시문채우기(fs.readFileSync(설정.틀경로, 'utf8'), { 기간시작: 'x', 기간끝: 'x', 앞회차: '2026년 11월 27일 17시 회차', 날짜: '2026-11-28', 회차: `${갈래}-05`, ...설정.값 });
     assert.ok(글.length <= 4000, `${갈래} ${글.length}자`);
     assert.ok(!/\n/.test(글));
-    assert.ok(글.includes(현재.slice(0, 40)), `${갈래}: 지금 앱 값이 들어간다`);
+    assert.ok(글.includes(현재), `${갈래}: 지금 앱 값이 끝까지 들어간다`);
     assert.match(글, /공식 누리집|공식 원문/);
     assert.match(글, /확인 못 함/);
   }
   assert.match(요약('일자리', 모듈), /개별 채용 공고는 앱에 싣지 않는다/);
+});
+
+function 대학요약(요약, 모듈, PROGRAMS) {
+  return 요약('대학', { ...모듈, 유학: { ...모듈.유학, PROGRAMS } });
+}
+
+test('대학 조사 요약은 실제 공개 과정마다 요강 주소와 모든 첫해 장학 금액을 싣는다', async () => {
+  const { 요약, 모듈읽기, 상한 } = await import('../tools/path자료/현재자료.mjs');
+  const 모듈 = await 모듈읽기();
+  const 현재 = 요약('대학', 모듈);
+  assert.ok(현재.length <= 상한);
+  for (const p of 모듈.유학.PROGRAMS.filter(p => !p.example)) {
+    const 행 = 대학요약(요약, 모듈, [p]);
+    assert.ok(현재.includes(행), p.id);
+    assert.ok(행.includes(p.source.url), p.id);
+    assert.equal(p.periods.tuition, 'perYear');
+    assert.equal(p.periods.dorm, 'perYear');
+    assert.ok(행.includes('연간 등록금 ' + p.costs.tuition.toLocaleString('ko-KR') + '원'));
+    const 기숙사비 = p.costs.dorm === null ? '안내 없음' : p.costs.dorm.toLocaleString('ko-KR') + '원';
+    assert.ok(행.includes('연간 기숙사비 ' + 기숙사비));
+    for (const 단계 of p.scholarship) {
+      const 첫해금액 = 모듈.유학.scholarshipAmount(p, 단계);
+      const 대상 = 단계.topik === 0 ? '모든 신입생' : `TOPIK ${단계.topik}급 이상`;
+      assert.ok(행.includes(대상 + ' ' + 첫해금액.toLocaleString('ko-KR') + '원'), p.id + ': ' + 대상);
+    }
+    if (p.scholarship.length) assert.match(행, /첫해 장학금/);
+  }
+});
+
+test('대학 조사 요약은 지급 횟수, 단계별 기간과 소수 비율에 따라 첫해 금액을 구분한다', async () => {
+  const { 요약, 모듈읽기 } = await import('../tools/path자료/현재자료.mjs');
+  const 모듈 = await 모듈읽기();
+  const 원본 = 모듈.유학.PROGRAMS.find(p => p.id === 'wku-ug');
+  const 기준 = { ...원본, semestersPerYear: 2, tuitionBySemester: [3248000, 3131000],
+    costs: { ...원본.costs, tuition: 6379000 }, periods: { ...원본.periods, won: 'perSemester', tuitionRate: 'perSemester' } };
+  for (const [단계, 횟수, 단서들] of [
+    [{ topik: 0, won: 500000 }, 2, ['모든 신입생', '첫 2학기 반영', '학기당 500,000원', '1,000,000원']],
+    [{ topik: 3, tuitionRate: 0.125 }, 1, ['3급', '첫 학기만 반영', '12.5%', '406,000원']],
+    [{ topik: 4, tuitionRate: 0.125, period: 'perYear' }, 2, ['4급', '연간 기준', '12.5%', '797,375원']],
+    [{ topik: 5, won: 700000, period: 'oneTime' }, 2, ['5급', '1회 지급', '700,000원']]
+  ]) {
+    const 행 = 대학요약(요약, 모듈, [{ ...기준, scholarshipTerms: 횟수, scholarship: [단계] }]);
+    for (const 단서 of ['첫해 장학금', ...단서들]) assert.ok(행.includes(단서), `${단서}: ${행}`);
+  }
+  const 혼합 = 대학요약(요약, 모듈, [{ ...기준, scholarshipTerms: 2, scholarship: [
+    { topik: 3, won: 100000 }, { topik: 4, won: 300000, period: 'oneTime' }, { topik: 5, won: 400000 }
+  ] }]);
+  assert.match(혼합, /첫 2학기 반영.*3급.*200,000원.*1회 지급.*4급.*300,000원.*첫 2학기 반영.*5급.*800,000원/);
+});
+
+test('대학 목록이 요약 상한을 넘으면 과정의 처음과 요강 주소를 함께 싣고 생략한 수를 알린다', async () => {
+  const { 요약, 모듈읽기, 상한 } = await import('../tools/path자료/현재자료.mjs');
+  const 모듈 = await 모듈읽기();
+  const 원본 = 모듈.유학.PROGRAMS.find(p => !p.example);
+  const 과정들 = Array.from({ length: 20 }, (_, i) => ({ ...원본,
+    name: { ko: `견본-${String(i).padStart(2, '0')}-대학교`, en: 'Fixture' },
+    source: { ...원본.source, url: `https://example.test/university/${String(i).padStart(2, '0')}/guide` } }));
+  const 현재 = 대학요약(요약, 모듈, 과정들);
+  assert.ok(현재.length <= 상한);
+  let 수록 = 0;
+  for (const p of 과정들) {
+    const 완전 = 현재.includes(대학요약(요약, 모듈, [p]));
+    assert.equal(현재.includes(p.name.ko), 완전, p.name.ko);
+    assert.equal(현재.includes(p.source.url), 완전, p.source.url);
+    if (완전) 수록++;
+  }
+  assert.ok(수록 > 0 && 수록 < 과정들.length);
+  const 누락 = 과정들.length - 수록;
+  assert.match(현재, new RegExp(`(?:${누락}\\s*개?\\s*과정[^/]*생략|생략[^/]*${누락}\\s*개?)`));
+
+  // 앞 행을 실은 뒤 10개가 남는다. 중간 9개는 넘치고 마지막 짧은 행은 한도에 꼭 맞는다.
+  const [첫, 끝] = 과정들;
+  const 짧은행 = 대학요약(요약, 모듈, [끝]);
+  const 꼬리 = ' / … 9개 과정 생략';
+  const 여백 = 상한 - (대학요약(요약, 모듈, [첫]) + ' / ' + 짧은행 + 꼬리).length;
+  assert.ok(여백 > 0);
+  const 첫과정 = { ...첫, source: { ...첫.source, url: 첫.source.url + 'a'.repeat(여백) } };
+  const 긴과정들 = 과정들.slice(2, 11).map(p => ({ ...p, source: { ...p.source, url: p.source.url + 'a'.repeat(상한) } }));
+  const 경계 = 대학요약(요약, 모듈, [첫과정, ...긴과정들, 끝]);
+  assert.equal(경계, 대학요약(요약, 모듈, [첫과정]) + ' / ' + 짧은행 + 꼬리);
+  assert.equal(경계.length, 상한);
 });
 
 test('도는 대화 — 같은 계정이면 다른 갈래의 보낸목록까지 넷을 센다', { skip: !설정있음 && '카본조사.js에 갈래 설정이 아직 없다' }, () => {

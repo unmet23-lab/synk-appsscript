@@ -18,9 +18,26 @@ const config = () => ({ version: 1, supabaseUrl: 'https://synthetic-auth.example
 const output = () => path.join(fixture, '.tmp', 'out-' + randomUUID());
 let built;
 
+const selectPrograms = 'export const programsFor = programs => programs.filter(p => !p.example);';
+const tableModules = {
+  'study-data.mjs': 'export const PROGRAMS = [], RULES = []; ' + selectPrograms,
+  'docs-data.mjs': `export const PROGRAM_DOCS = Object.create(null), VISA_DOCS = {}, TRANSLATE_DOCS = {};
+    if (typeof window === 'undefined' && ![Object.prototype, Array.prototype].every(Object.isFrozen))
+      throw Error('Candidate evaluation requires stable record prototypes');`,
+  'channel-data.mjs': 'export const CHANNELS = [], POSTS = []; export const allPosts = (_programs, posts = POSTS) => posts;',
+  'content.mjs': 'export const OFFICIAL_LINKS = [];'
+};
+
+function tableImports(exclude) {
+  const files = Object.keys(tableModules).filter(name => name !== exclude);
+  const imports = files.map((name, i) => `import * as table${i} from './${name}';`);
+  return [...imports, `window.fixtureTables = [${files.map((_, i) => 'table' + i).join(', ')}];`].join('\n');
+}
+
 before(async () => {
   await fs.mkdir(app, { recursive: true }); await fs.mkdir(account, { recursive: true });
-  await fs.writeFile(path.join(app, 'app.mjs'), "import { start } from './account.mjs'; import { marker } from './future-ui.mjs'; globalThis.fixture = marker; start();");
+  for (const [name, source] of Object.entries(tableModules)) await fs.writeFile(path.join(app, name), source);
+  await fs.writeFile(path.join(app, 'app.mjs'), tableImports() + "\nimport { start } from './account.mjs'; import { marker } from './future-ui.mjs'; globalThis.fixture = marker; start();");
   await fs.writeFile(path.join(app, 'account.mjs'), "export { start } from '../synk-account/src/product-account.mjs';");
   await fs.writeFile(path.join(app, 'future-ui.mjs'), "export const marker = 'NEW_DEPENDENCY_INCLUDED';");
   await fs.writeFile(path.join(account, 'product-account.mjs'), "export async function start(){ const core = await import('./core.mjs'); return core.value; }");
@@ -170,4 +187,186 @@ test('뒷걸음 검사: 공개본보다 이른 확인일로 지은 묶음은 멈
   assert.deepEqual(checkNoRegression('nothing here', items), { compared: 0 }, '공개본에 없는 항목은 견주지 않는다');
   const now = checkNoRegression(live('2026-01-01', '2026-01-01'));
   assert.ok(now.compared >= 2, '기본 항목 목록은 지금 자료 전체(공식 안내 포함)');
+});
+
+async function createCandidate(name) {
+  const root = path.join(TEMP, name);
+  const candidateApp = path.join(root, 'experiences/path-app');
+  await fs.cp(path.join(fixture, 'experiences'), path.join(root, 'experiences'), { recursive: true });
+  await fs.cp(path.join(fixture, 'docs'), path.join(root, 'docs'), { recursive: true });
+  await fs.writeFile(path.join(candidateApp, 'app.mjs'), tableImports());
+  const build = (out, publicApp) => preparePathAppPublic({ root, config: config(), out: path.join(root, '.tmp', out), publicApp });
+  return { root, candidateApp, build };
+}
+
+// 공개본의 날짜 판독기가 읽는 실제 원본 꼴(id: '…', checkedAt: '…')이다.
+function rowLiteral({ id, checkedAt, ...fields }) {
+  const checked = checkedAt === undefined ? '' : `checkedAt: ${JSON.stringify(checkedAt)}, `;
+  return `{ id: ${JSON.stringify(id)}, ${checked}...${JSON.stringify(fields)} }`;
+}
+
+test('후보 진입점이 읽는 비용 표를 매번 검사하고 그 자료로 확인일과 대학 그림을 정한다', async () => {
+  const { PROGRAMS, RULES } = await import('../experiences/path-app/study-data.mjs');
+  const { root, candidateApp, build } = await createCandidate('candidate-workspace');
+  const program = { ...structuredClone(PROGRAMS.find(p => p.id === 'jbnu-ug')),
+    id: 'candidate-ug', name: { ko: '시험 과정', en: 'Candidate program' }, checkedAt: '2027-01-12', image: 'univ-a' };
+  const rounds = program.applyRounds;
+  delete program.applyRounds;
+  const rule = RULES.find(r => r.kind === 'finance' && r.visa === program.visa && r.region === program.region);
+  const rowsFile = path.join(candidateApp, 'candidate-rows.mjs');
+  const writeRow = p => fs.writeFile(rowsFile, `export const PROGRAMS = [${rowLiteral(p)}];\n`);
+  await fs.copyFile(path.join(ROOT, 'experiences/path-app/assets/univ-a.webp'), path.join(candidateApp, 'assets/univ-a.webp'));
+  // 표 원본만 바꾼다. 진입점과 재수출 모듈은 모든 빌드에서 바이트까지 같다.
+  await fs.writeFile(path.join(candidateApp, 'study-data.mjs'), `export { PROGRAMS } from './candidate-rows.mjs';\nexport const RULES = [${rowLiteral(rule)}];\n${selectPrograms}`);
+  await writeRow(program);
+  const first = await build('first');
+  const live = await fs.readFile(path.join(first.output, 'app.mjs'), 'utf8');
+  assert.match(live, /candidate-ug/);
+  assert.ok(first.manifest.files.some(f => f.name === 'assets/univ-a.webp'));
+  const sourceName = 'experiences/path-app/candidate-rows.mjs';
+  assert.equal(first.manifest.sourceFiles.find(f => f.file === sourceName).sha256, sha(await fs.readFile(rowsFile)));
+
+  for (const [remove, expected] of [
+    [p => delete p.periods.tuition, /annual cost period/],
+    [p => delete p.periods.won, /period/i],
+    [p => delete p.source, /source/],
+    [p => delete p.checkedAt, /source/],
+  ]) {
+    const invalid = structuredClone(program);
+    remove(invalid);
+    await writeRow(invalid);
+    await assert.rejects(build('rebuilt', live), expected);
+    await assert.rejects(fs.access(path.join(root, '.tmp/rebuilt')), { code: 'ENOENT' });
+  }
+
+  await writeRow({ ...program, checkedAt: '2027-01-11' });
+  await assert.rejects(build('rebuilt', live), /backwards.*candidate-ug 2027-01-11 < 2027-01-12/);
+  await writeRow({ ...program, checkedAt: '2027-01-13', image: null });
+  const rebuilt = await build('rebuilt', live);
+  assert.equal(rebuilt.manifest.regression.compared, 2);
+  assert.deepEqual(rebuilt.manifest.files.filter(f => f.name.endsWith('.webp')).map(f => f.name), ['assets/jelly-study.webp']);
+  assert.equal(rebuilt.manifest.sourceFiles.find(f => f.file === sourceName).sha256, sha(await fs.readFile(rowsFile)));
+  assert.match(await fs.readFile(path.join(rebuilt.output, 'app.mjs'), 'utf8'), /2027-01-13/);
+  await writeRow({ ...program, applyRounds: rounds });
+  await assert.rejects(build('missing-round-post'), /Missing or changed public post: univ-candidate-ug/);
+  await writeRow(program);
+  await fs.writeFile(path.join(candidateApp, 'study-data.mjs'), `export { PROGRAMS } from './candidate-rows.mjs';
+    export const RULES = [${rowLiteral(rule)}]; export const programsFor = () => [];`);
+  await fs.writeFile(path.join(candidateApp, 'channel-data.mjs'), `import { PROGRAMS } from './study-data.mjs';
+    export const CHANNELS = [], POSTS = [];
+    export function allPosts(selected) { selected.push(PROGRAMS[0]); return POSTS; }`);
+  await assert.rejects(build('changed-selection'), /Candidate projection changed PATH source data/);
+  await fs.writeFile(path.join(candidateApp, 'study-data.mjs'), `export { PROGRAMS } from './candidate-rows.mjs';
+    export const RULES = [${rowLiteral(rule)}]; ${selectPrograms}`);
+  await fs.writeFile(path.join(candidateApp, 'channel-data.mjs'), `export const CHANNELS = [], POSTS = [];
+    export function allPosts(selected) { Object.setPrototypeOf(selected[0], { applyRounds: ${JSON.stringify(rounds)} }); return POSTS; }`);
+  await assert.rejects(build('inherited-rounds'), error =>
+    error.stderr?.toString().split(/\r?\n/).includes('Error: Candidate data must contain plain records'));
+});
+
+test('후보의 서류와 채널 자료만 잘못된 경우에도 공개를 막는다', async () => {
+  const { root, candidateApp, build } = await createCandidate('bad-public-tables');
+  const { CHANNELS, POSTS } = await import('../experiences/path-app/channel-data.mjs');
+  const validPost = POSTS.find(post => post.forYou === null);
+  assert.ok(validPost);
+  for (const [file, invalid, expected] of [
+    ['docs-data.mjs', "export const PROGRAM_DOCS = { 'candidate-only': {} }, VISA_DOCS = {}, TRANSLATE_DOCS = {};", /Invalid docs data/],
+    ['docs-data.mjs', "export const PROGRAM_DOCS = {}, VISA_DOCS = {}, TRANSLATE_DOCS = { missing: 'grad' };", /translate doc missing/],
+    ['channel-data.mjs', "export const CHANNELS = [], POSTS = [{ id: 'candidate-only' }]; export const allPosts = (_programs, posts = POSTS) => posts;", /Invalid channel data/],
+    ['channel-data.mjs', `export const CHANNELS = ${JSON.stringify(CHANNELS)}, POSTS = ${JSON.stringify([validPost])};
+      export const allPosts = (_programs, posts = POSTS) => posts.map(({ id }) => ({ id }));`, /Invalid channel data: post text/],
+    ['channel-data.mjs', `export const CHANNELS = ${JSON.stringify(CHANNELS)}, POSTS = ${JSON.stringify([validPost])};
+      export const allPosts = () => [];`, /Missing or changed public post/],
+    ['channel-data.mjs', `export const CHANNELS = ${JSON.stringify(CHANNELS)}, POSTS = ${JSON.stringify([validPost])};
+      export const allPosts = () => { POSTS[0].checkedAt = '2027-01-01'; return POSTS; };`, /Candidate projection changed PATH source data/],
+  ]) {
+    await fs.writeFile(path.join(candidateApp, file), invalid);
+    await assert.rejects(build('invalid'), expected);
+    await assert.rejects(fs.access(path.join(root, '.tmp/invalid')), { code: 'ENOENT' });
+    await fs.writeFile(path.join(candidateApp, file), tableModules[file]);
+  }
+});
+
+test('allPosts가 원래 게시글의 출처를 제자리에서 고쳐도 후보 원자료 오류로 거부한다', async () => {
+  const { root, candidateApp, build } = await createCandidate('mutated-channel-post');
+  const { CHANNELS, POSTS, validateChannelData } = await import('../experiences/path-app/channel-data.mjs');
+  const valid = POSTS.find(post => post.forYou === null);
+  assert.ok(valid);
+  const post = { ...valid, id: 'candidate-source-post', source: { ...valid.source, url: '' } };
+  const expected = /Invalid channel data: post source candidate-source-post/;
+  assert.throws(() => validateChannelData(CHANNELS, [post]), expected);
+  assert.equal(validateChannelData(CHANNELS, [{ ...post, source: valid.source }]), true);
+
+  await fs.writeFile(path.join(candidateApp, 'channel-data.mjs'), `
+    export const CHANNELS = ${JSON.stringify(CHANNELS)}, POSTS = ${JSON.stringify([post])};
+    export function allPosts(_programs, posts = POSTS) {
+      Object.assign(posts[0].source, { url: ${JSON.stringify(valid.source.url)} });
+      return posts;
+    }`);
+  await assert.rejects(build('invalid-source'), expected);
+  await assert.rejects(fs.access(path.join(root, '.tmp/invalid-source')), { code: 'ENOENT' });
+});
+
+test('필수 표가 디스크에 있어도 후보 진입점이 그중 하나를 읽지 않으면 거부한다', async () => {
+  const { root, candidateApp, build } = await createCandidate('missing-table-import');
+  for (const name of Object.keys(tableModules)) {
+    await fs.writeFile(path.join(candidateApp, 'app.mjs'), tableImports(name));
+    const expected = 'Error: Missing PATH candidate module: snapshot:///experiences/path-app/' + name;
+    await assert.rejects(build('missing'), error => error.stderr?.toString().split(/\r?\n/).includes(expected));
+    await assert.rejects(fs.access(path.join(root, '.tmp/missing')), { code: 'ENOENT' });
+  }
+});
+
+test('공식 안내가 디스크에서 잠시 새 판으로 바뀌어도 이미 번들에 들어간 확인일 퇴행을 막는다', async t => {
+  const { root, candidateApp, build } = await createCandidate('swapped-source');
+  const { OFFICIAL_LINKS } = await import('../experiences/path-app/content.mjs');
+  const rows = path.join(candidateApp, 'notice-rows.mjs');
+  await fs.writeFile(path.join(candidateApp, 'content.mjs'), "export { OFFICIAL_LINKS } from './notice-rows.mjs?v=1#published';");
+  const source = checkedAt => `export const OFFICIAL_LINKS = [${rowLiteral({ ...OFFICIAL_LINKS[0], id: 'candidate-notice', checkedAt })}];`;
+  await fs.writeFile(rows, source('2027-01-12'));
+  const first = await build('published');
+  const published = await fs.readFile(path.join(first.output, 'app.mjs'), 'utf8');
+  assert.match(published, /candidate-notice/);
+
+  const older = source('2027-01-11'), newer = source('2027-01-13');
+  await fs.writeFile(rows, older);
+  await assert.rejects(build('older', published), /backwards.*candidate-notice 2027-01-11 < 2027-01-12/);
+  // 번들 입력(첫 읽기)과 그 해시 확인(둘째 읽기)은 A를 받는다. 검증 중 디스크만 B이고,
+  // 출력 직전의 해시 확인(셋째 읽기)에는 A가 돌아와 있다. 읽기 횟수 대신 시간에 기대지 않는다.
+  const read = fs.readFile.bind(fs);
+  let reads = 0, swapped = false, restored = false;
+  const hook = t.mock.method(fs, 'readFile', async (file, ...args) => {
+    if (file !== rows) return read(file, ...args);
+    reads++;
+    if (reads === 3) {
+      assert.equal(await read(rows, 'utf8'), newer);
+      await fs.writeFile(rows, older);
+      restored = true;
+    }
+    const bytes = await read(file, ...args);
+    if (reads === 2) {
+      assert.equal(bytes.toString(), older);
+      await fs.writeFile(rows, newer);
+      swapped = true;
+    }
+    return bytes;
+  });
+  let error, accepted;
+  try {
+    accepted = await build('raced', published);
+  } catch (cause) {
+    error = cause;
+  } finally {
+    hook.mock.restore();
+    await fs.writeFile(rows, older);
+  }
+  assert.ok(swapped, 'A 바이트로 번들을 만든 직후 디스크에 B를 놓았다');
+  if (accepted) {
+    assert.ok(restored, '기존 빌더의 최종 디스크 해시 검사 전 A로 되돌아왔다');
+    const js = await read(path.join(accepted.output, 'app.mjs'), 'utf8');
+    assert.match(js, /2027-01-11/);
+    assert.fail('검사는 B를 읽어 통과했고 공개 후보에는 A의 2027-01-11이 남았다');
+  }
+  assert.match(error.message, /backwards.*candidate-notice 2027-01-11 < 2027-01-12/);
+  await assert.rejects(fs.access(path.join(root, '.tmp/raced')), { code: 'ENOENT' });
 });

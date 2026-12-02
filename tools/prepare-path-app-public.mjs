@@ -2,9 +2,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { execFile } from 'node:child_process';
+import { isDeepStrictEqual, promisify } from 'node:util';
+import { pipeline } from 'node:stream/promises';
+import { deserialize, serialize } from 'node:v8';
 import { fileURLToPath } from 'node:url';
 import { readConfig, isLoopback } from '../experiences/synk-account/src/core.mjs';
-import { PROGRAMS, RULES, IMAGE_IDS, programsFor } from '../experiences/path-app/study-data.mjs';
+import { PROGRAMS, RULES, IMAGE_IDS, programsFor, validateStudyData } from '../experiences/path-app/study-data.mjs';
 import { CHANNELS, POSTS, allPosts, validateChannelData } from '../experiences/path-app/channel-data.mjs';
 import { PROGRAM_DOCS, VISA_DOCS, validateDocsData } from '../experiences/path-app/docs-data.mjs';
 import { OFFICIAL_LINKS } from '../experiences/path-app/content.mjs';
@@ -47,14 +51,102 @@ function builder() {
 /** Project only canonical browser-safe fields. Never copy the input file verbatim. */
 /** 채널 글을 공개 전에 검사한다. 앱은 브라우저에서 검사하지 않으므로 틀린 글이면 여기서 묶음을 만들지 않는다. */
 /** 「내 길」 서류 자료를 공개 전에 검사한다. 공개판에 싣는 과정의 서류만 있어야 한다. */
-export function checkDocsData(programDocs = PROGRAM_DOCS, visaDocs = VISA_DOCS, programs = PROGRAMS) {
-  return validateDocsData(programDocs, visaDocs, programsFor(programs, true).map((p) => p.id));
+export function checkDocsData(programDocs = PROGRAM_DOCS, visaDocs = VISA_DOCS, programs = PROGRAMS, translations) {
+  return validateDocsData(programDocs, visaDocs, programsFor(programs, true).map((p) => p.id), programs, translations);
 }
 
 export function checkChannelData(posts = POSTS, programs = PROGRAMS) {
   // 공개판에 싣는 과정만 넘긴다: 손 글이 예시 과정을 가리키면 공개판에서 빈 연결이 되므로 여기서 막는다.
   const shown = programsFor(programs, true);
   return validateChannelData(CHANNELS, allPosts(shown, posts), shown.map((p) => p.id));
+}
+
+// Node 24의 ESM 훅으로 esbuild가 실제 읽은 원문만 불러온다. 디스크와 화면 진입점에는 접근하지 않는다.
+const readTableSnapshot = `
+  import { registerHooks } from 'node:module';
+  import { isDeepStrictEqual, types } from 'node:util';
+  import { deserialize, serialize } from 'node:v8';
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  const modules = deserialize(Buffer.concat(chunks));
+  const sourceKey = url => url.split(/[?#]/, 1)[0];
+  // 후보 자료의 모든 사전과 배열이 공유하는 기본 동작은 모듈 평가 전 확정한다.
+  Object.freeze(Object.prototype);
+  Object.freeze(Array.prototype);
+  registerHooks({
+    resolve(specifier, { parentURL }) {
+      const url = new URL(specifier, parentURL).href;
+      if (!modules.has(sourceKey(url))) throw Error('Missing PATH candidate module: ' + url);
+      return { url, shortCircuit: true };
+    },
+    load(url) { return { format: 'module', source: modules.get(sourceKey(url)), shortCircuit: true }; }
+  });
+  const [study, docs, channel, content] = await Promise.all(
+    ['study-data.mjs', 'docs-data.mjs', 'channel-data.mjs', 'content.mjs']
+      .map(file => import('snapshot:///experiences/path-app/' + file)));
+  const { RULES, PROGRAMS } = study;
+  const { PROGRAM_DOCS, VISA_DOCS, TRANSLATE_DOCS } = docs;
+  const { CHANNELS, POSTS } = channel;
+  // 원본과 화면용 변환 결과를 각각 검사한다. 변환이 입력 객체를 수정해도 원래 값을 보존한다.
+  const tables = { RULES, PROGRAMS, PROGRAM_DOCS, VISA_DOCS, TRANSLATE_DOCS, CHANNELS, POSTS, OFFICIAL_LINKS: content.OFFICIAL_LINKS };
+  function snapshot(data) {
+    const seen = new Set();
+    function visit(value) {
+      if (value === null || typeof value !== 'object' || seen.has(value)) return;
+      if (types.isProxy(value)) throw Error('Candidate data must contain plain records');
+      const proto = Object.getPrototypeOf(value);
+      if (Array.isArray(value) ? proto !== Array.prototype : proto !== null && proto !== Object.prototype)
+        throw Error('Candidate data must contain plain records');
+      seen.add(value);
+      for (const key of Reflect.ownKeys(value)) {
+        if (Array.isArray(value) && key === 'length') continue;
+        const field = Object.getOwnPropertyDescriptor(value, key);
+        if (typeof key !== 'string' || !field.enumerable || !Object.hasOwn(field, 'value'))
+          throw Error('Candidate data must contain plain fields');
+        visit(field.value);
+      }
+    }
+    visit(data);
+    return structuredClone(data);
+  }
+  const raw = snapshot(tables);
+  const sameData = (value, saved) => isDeepStrictEqual(snapshot(value), saved);
+  const selection = study.programsFor(PROGRAMS, true);
+  const shown = snapshot(selection);
+  const selectorChangedSource = !sameData(tables, raw);
+  const publicPosts = channel.allPosts(selection);
+  const changed = selectorChangedSource || !sameData(tables, raw) || !sameData(selection, shown);
+  process.stdout.write(serialize({ raw, shown, publicPosts: snapshot(publicPosts), changed }));
+`;
+const execNode = promisify(execFile);
+async function candidateTables(modules) {
+  const reader = execNode(process.execPath, ['--permission', '--input-type=module', '--eval', readTableSnapshot],
+    { env: {}, encoding: 'buffer', timeout: 120_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+  const [{ stdout }] = await Promise.all([reader, pipeline([serialize(modules)], reader.child.stdin)]);
+  const { raw: tables, shown, publicPosts, changed } = deserialize(stdout);
+  for (const [name, value] of Object.entries(tables)) {
+    if (value === null || typeof value !== 'object') throw Error('Missing candidate data: ' + name);
+  }
+  validateStudyData(tables.RULES, tables.PROGRAMS);
+  checkDocsData(tables.PROGRAM_DOCS, tables.VISA_DOCS, tables.PROGRAMS, tables.TRANSLATE_DOCS);
+  const expectedPrograms = programsFor(tables.PROGRAMS, true);
+  const programIds = expectedPrograms.map(p => p.id);
+  validateChannelData(tables.CHANNELS, tables.POSTS, programIds);
+  if (changed) throw Error('Candidate projection changed PATH source data');
+  if (!isDeepStrictEqual(shown, expectedPrograms)) throw Error('Candidate public programs disagree with the study catalog');
+  validateChannelData(tables.CHANNELS, publicPosts, programIds);
+  const byId = new Map(publicPosts.map(post => [post.id, post]));
+  for (const post of tables.POSTS) {
+    if (!isDeepStrictEqual(post, byId.get(post.id))) throw Error('Missing or changed public post: ' + post.id);
+  }
+  const programsWithRounds = expectedPrograms.filter(p => p.applyRounds?.length);
+  for (const program of programsWithRounds) {
+    const id = 'univ-' + program.id, post = byId.get(id);
+    if (!post || post.checkedAt !== program.checkedAt || post.postedAt !== program.postedAt || post.source.url !== program.source.url)
+      throw Error('Missing or changed public post: ' + id);
+  }
+  if (byId.size !== tables.POSTS.length + programsWithRounds.length) throw Error('Unexpected public posts');
+  return tables;
 }
 
 /**
@@ -109,7 +201,7 @@ async function readCanonical(file, workspace, sources) {
 }
 
 /** Both preview and public artifacts use this fully bundled dependency graph. */
-export async function bundlePathApp({ root = ROOT, appRoot = path.join(root, APP) } = {}) {
+export async function bundlePathApp({ root = ROOT, appRoot = path.join(root, APP) } = {}, moduleSnapshot) {
   const workspace = await fs.realpath(root), application = await fs.realpath(appRoot), sources = new Map();
   const compiler = builder();
   const compiled = await compiler.build({ absWorkingDir: workspace, entryPoints: [path.join(application, 'app.mjs')], outfile: 'app.mjs',
@@ -119,7 +211,9 @@ export async function bundlePathApp({ root = ROOT, appRoot = path.join(root, APP
         const appName = path.relative(application, args.path), accountName = path.relative(path.join(workspace, ACCOUNT), args.path);
         const ownModule = /^[a-z][a-z0-9_-]*\.mjs$/i.test(appName) && !/^(?:server|.*\.test)\.mjs$/i.test(appName);
         if (!ownModule && !ACCOUNT_MODULES.has(accountName)) throw Error('Module outside the PATH source allowlist: ' + slash(path.relative(workspace, args.path)));
-        return { contents: (await readCanonical(args.path, workspace, sources)).toString('utf8'), loader: 'js' };
+        const contents = (await readCanonical(args.path, workspace, sources)).toString('utf8');
+        moduleSnapshot?.set('snapshot:///' + slash(path.relative(workspace, args.path)), contents);
+        return { contents, loader: 'js' };
       });
     } }],
   });
@@ -182,15 +276,15 @@ function publicHtml(html, files, config, { workspace = true } = {}) {
 
 /** Produce a new isolated candidate only. Registration and deployment are separate. */
 export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLIC_URL, root = ROOT, publicApp } = {}) {
-  checkChannelData();
-  checkDocsData();
-  // 문자열을 주면 뒷걸음 검사를 한다. 명령줄은 늘 공개본을 받아 준다(아래). 시험만 비워 둔다.
-  const regression = typeof publicApp === 'string' ? checkNoRegression(publicApp) : null;
   const publicConfig = validatePathConfig(config, { targetUrl });
   const workspace = await fs.realpath(root), output = await destination(out, workspace);
-  const compiled = await bundlePathApp({ root: workspace }), sources = compiled.sources, files = new Map([['app.mjs', compiled.bytes]]);
+  const moduleSnapshot = new Map();
+  const compiled = await bundlePathApp({ root: workspace }, moduleSnapshot), sources = compiled.sources, files = new Map([['app.mjs', compiled.bytes]]);
+  const tables = await candidateTables(moduleSnapshot);
+  const programs = tables.PROGRAMS;
+  const regression = typeof publicApp === 'string' ? checkNoRegression(publicApp, 항목목록(tables)) : null;
   for (const [name, source] of Object.entries(FONTS)) files.set(name, await readCanonical(path.join(workspace, source), workspace, sources));
-  for (const name of publicImages()) files.set(name, await readCanonical(path.join(workspace, APP, name), workspace, sources));
+  for (const name of publicImages(programs)) files.set(name, await readCanonical(path.join(workspace, APP, name), workspace, sources));
   for (const name of UI_IMAGES) files.set(name, await readCanonical(path.join(workspace, APP, name), workspace, sources));
   const css = (await readCanonical(path.join(workspace, APP, 'styles.css'), workspace, sources)).toString('utf8');
   files.set('styles.css', publicCss(css, files));

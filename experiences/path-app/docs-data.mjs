@@ -272,7 +272,7 @@ const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const fail = (m) => { throw new TypeError('Invalid docs data: ' + m); };
 
 /** 공개 묶음은 실제로 싣는 programIds를 넘긴다. catalog는 이 id들의 학기와 차수 원문이다. */
-export function validateDocsData(programDocs = PROGRAM_DOCS, visaDocs = VISA_DOCS, programIds = Object.keys(programDocs), catalog = PROGRAMS) {
+export function validateDocsData(programDocs = PROGRAM_DOCS, visaDocs = VISA_DOCS, programIds = Object.keys(programDocs), catalog = PROGRAMS, translations = TRANSLATE_DOCS) {
   const ids = new Set();
   const published = new Map(catalog.filter(p => !p.example && programIds.includes(p.id)).map(p => [p.id, p]));
   for (const p of published.values()) if (!isIntake(p.intake)) fail('program intake ' + p.id);
@@ -311,7 +311,7 @@ export function validateDocsData(programDocs = PROGRAM_DOCS, visaDocs = VISA_DOC
     for (const d of vd.docs) { checkDoc(d, visa); if (d.stage !== 'visa') fail('non-visa doc in visa ' + d.id); }
   }
   // 번역 단추를 다는 줄은 실제로 있는 서류여야 하고, 종류는 첫 판의 둘뿐이다.
-  for (const [id, kind] of Object.entries(TRANSLATE_DOCS)) if (!ids.has(id) || !['grad', 'transcript', 'either'].includes(kind)) fail('translate doc ' + id);
+  for (const [id, kind] of Object.entries(translations)) if (!ids.has(id) || !['grad', 'transcript', 'either'].includes(kind)) fail('translate doc ' + id);
   return true;
 }
 

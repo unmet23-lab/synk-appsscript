@@ -12,7 +12,7 @@
 //   path/<과정 id>        → 그 과정을 고른 「내 길」(pathPick 뒤 nav path)
 //   path                  → 지금 고른 과정의 「내 길」(비자 서류 묶음은 고른 과정의 비자를 따른다)
 //   profile · help        → nav(data-page)
-import { RULES, PROGRAMS, programsFor, daysUntil } from './study-data.mjs';
+import { RULES, PROGRAMS, programsFor, daysUntil, scholarshipAmount, scholarshipPeriod } from './study-data.mjs';
 import { PROGRAM_DOCS, VISA_DOCS } from './docs-data.mjs';
 import { POSTS } from './channel-data.mjs';
 import { ASK_HELP } from './ask-help.mjs';
@@ -81,6 +81,33 @@ function ruleItems(rules) {
 
 const fullName = (p) => L(`${p.name.ko}${p.level !== 'language' ? ' 학부' : ''}`, `${p.name.en}${p.level !== 'language' ? ' (undergraduate)' : ''}`);
 
+const percent = new Intl.NumberFormat('en', { style: 'percent', maximumSignificantDigits: 16, useGrouping: false });
+
+/** 상담 근거 한 줄. 첫해 금액은 대학 비교와 같은 계산기를 쓰고 그 금액의 산정 기간을 붙인다. */
+export function scholarshipLine(program, step) {
+  const firstYear = scholarshipAmount(program, step);
+  const period = scholarshipPeriod(program, step);
+  const rate = step.tuitionRate === undefined ? null : percent.format(step.tuitionRate);
+  const who = step.topik === 0 ? L('모든 신입생', 'all freshmen')
+    : L(`TOPIK ${step.topik}급 이상`, `students with TOPIK level ${step.topik} or higher`);
+  let basis;
+  if (period === 'perSemester') {
+    const count = program.scholarshipTerms;
+    const span = count === 1 ? L('첫 학기', 'the first semester') : L(`첫 ${count}개 학기`, `the first ${count} semesters`);
+    if (rate) basis = L(`${span.ko}에 해당하는 학기별 등록금의 ${rate}를 적용했어요.`,
+      `It uses ${rate} of each semester’s tuition for ${span.en}.`);
+    else if (count === 1) basis = L('첫 학기 금액만 반영했어요.', 'Only the first semester is counted.');
+    else basis = L(`학기당 ${wonKo(step.won)}을 ${span.ko}에 적용했어요.`, `It uses ${wonEn(step.won)} per semester for ${span.en}.`);
+  } else if (period === 'perYear') {
+    basis = rate ? L(`연간 등록금의 ${rate}를 적용했어요.`, `It uses ${rate} of annual tuition.`)
+      : L('요강에 적힌 연간 금액이에요.', 'This is the annual amount in the guide.');
+  } else {
+    basis = L('한 번 지급하는 금액이에요.', 'This is a one-time award.');
+  }
+  return L(`${who.ko} 기준으로 계산한 첫해 장학금은 ${wonKo(firstYear)}이에요. ${basis.ko}`,
+    `For ${who.en}, the calculated first-year scholarship is ${wonEn(firstYear)}. ${basis.en}`);
+}
+
 function programItems(p) {
   const n = fullName(p), docs = PROGRAM_DOCS[p.id] || null, ask = docs && docs.ask ? docs.ask : null;
   const base = { kind: 'program', program: p.id, source: p.source.url, checked: p.checkedAt, screen: 'univDetail/' + p.id, ask };
@@ -111,11 +138,7 @@ function programItems(p) {
       p.costsNote || null
     ])
   });
-  const steps = p.scholarship.map((s) => {
-    const amt = Number.isInteger(s.won) ? [wonKo(s.won), wonEn(s.won)] : [`등록금의 ${Math.round(s.tuitionRate * 100)}%`, `${Math.round(s.tuitionRate * 100)}% of tuition`];
-    return s.topik === 0 ? L(`모든 신입생: 장학금 ${amt[0]}.`, `Every freshman: scholarship of ${amt[1]}.`)
-      : L(`TOPIK ${s.topik}급부터: 장학금 ${amt[0]}.`, `From TOPIK level ${s.topik}: scholarship of ${amt[1]}.`);
-  });
+  const steps = p.scholarship.map(step => scholarshipLine(p, step));
   const scholarship = entry({
     ...base, id: 'prog-' + p.id + '-scholarship', title: L(`${n.ko} · 장학금`, `${n.en}: scholarships`),
     ...split([...steps, steps.length ? null : L('이 과정은 한국어 급수 장학금이 없어요.', 'This program has no Korean-level scholarship.'), p.scholarshipNote || null])
