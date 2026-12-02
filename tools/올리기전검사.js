@@ -2,7 +2,7 @@
 'use strict';
 /* 올리기 전 검사(2026-10-21) — 1일 1편 편 폴더 하나의 올릴 묶음을 명령 하나로 본다. 영상·글은 바꾸지 않는다.
  *
- *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기]
+ *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기]
  *
  * 묶은 검사(게시/준비.json의 판마다, 같은 영상 파일은 한 번):
  *   ① 영상사전검사(tools/영상사전검사.mjs) — 디코드·프레임 시각·소리 길이, 올림 화질(1080 이상이면 8Mbps·H.264·yuv420p, v2 §2-4)
@@ -31,6 +31,9 @@
  *      16:9 편(쇼츠·릴스 9:16 검사)과 끝 로고처럼 일부러 둔 한 구성은 준비.json 「가로판」 · 「한구성판단」에 까닭(고칠 것 → 확인할 것, 11-19)
  *   ⑭ 목소리(10-28) — 편 폴더의 나레이션 줄 파일(나레이션굽기 vo.json 줄 · remotion/public/vo, 또는 준비.json 「목소리」에 적은 폴더)마다
  *      최고 음높이 560Hz 넘음 · Typecast 원본 잘림 · 영상보다 새 줄 파일(다시 산 목소리가 렌더에 안 들어감)을 고칠 것으로.
+ *      12-02부터 목소리 감속도 고칠 것이다 — 구운 줄 기록과 음성/계획.json의 speed < 1(ffmpeg atempo 감속) · Typecast tempo < 0.8,
+ *      편의 별도 파이썬 음성 스크립트(음성/*.py — 일레븐.py 등)의 atempo=0.x · SPEED = {…: 0.x} 감속. 일부러 둔 속도는 준비.json 「목소리속도판단」에 까닭(확인할 것)
+ *      (12-02 유호님 「속도가 너무 늦어지면서 음성이 너무 이상해졌거든」 — tempo 0.75 위에 atempo 0.66까지 겹쳐 물먹은 기계음이 됐다).
  *      ⑤에 더해 판 · 테두리 · 그림자 없이 그림 위에 바로 얹은 흰 글자(흰 기본 글자)도 고칠 것이다
  *   ⑮ 원본과 나란히(10-28, tools/오마주.js — 제작 절차 「오마주」) — 편 폴더 오마주.json의 원본 박자 · 뼈대와 우리 영상을 같은 셈으로 견줘
  *      뼈대(길이 · 칸 수 · 첫 2초 · 박자 · 반전 · 끝 자리)가 어긋나면 고칠 것 — 완전 일치는 보지 않는다(유호님 10-28 「완전 똑같이 할 필요는
@@ -78,6 +81,13 @@
  *      평탄한 칸(1~12kHz 평탄도 0.30 넘음)이 20% 넘거나 가운데 평탄도가 0.20 넘으면, 11-27부터 만든 LAB 편은 고칠 것 · 그 밖은 확인할 것.
  *      편의 remotion/public에서 잡음 같은 긴 바탕 파일을 이름으로 짚는다. 일부러 둔 소리는 준비.json 「바탕소리판단」에 까닭(고칠 것 → 확인할 것) —
  *      11-27 유호님 「화이트노이즈 소리랑 …」: E64 「서비스」의 분식집 바탕(sfx/bunsik.wav)이 합성 잡음이라 말 없는 끝 5초에 쉬익 소리만 남았다
+ *   ㉕ 오디오 청취(12-02, tools/lib/오디오청취관문.js v4) — LAB · synkbrief · yuhobuilds 편을 구독 통로 네온(agy `gemini-4-neon-medium`)으로 순수 목소리 wav
+ *      (voiceFiles 목록 — remotion/public/vo, 큰 것부터 12개, 3개씩 배치. 없으면 최종본 mp4마다 앞 60초 모노 wav)에 정상 2 + 불량 1 양극단 기준을 블라인드로 섞어
+ *      빈 임시방에서 직접 귀로 청취하고 들린말·속도·음질·판정을 받는다(양방향 자가 검증 + 1회 자동 재시도, 중복 기준 자동 제외). 기계음 왜곡·과도한 감속·깨짐이
+ *      하나라도 있으면 「불합격」 — 편 폴더 날짜 12-02부터 고칠 것 · 그 앞 편은 확인할 것, 「확인」은 확인할 것. 일부러 둔 소리는 준비.json 「오디오청취판단」에 까닭
+ *      (고칠 것 → 확인할 것). agy 없음 · 몫 · 로그인 · 답 꼴 · 자가 검증 불통은 확인할 것 한 줄로 내려 게시를 멈추지 않는다. 목소리 wav 묶음 지문(또는 영상 SHA-256) ·
+ *      기준 지문 · 모델 · 스키마 판(4)이 같으면 게시/오디오청취.json의 판정을 다시 쓴다. 끄기: --오디오청취건너뛰기 · SYNK_오디오청취=끔.
+ *      — 12-02 유호님 「최근 올라간 lab 계정들 보면 속도가 너무 늦어지면서 음성이 너무 이상해졌거든?」: 숫자로 재는 ④ · ⑭ · ⑰ · ㉔가 모두 넘긴 소리였다
  *
  * 「고칠 것」은 올리기 전에 꼭 고칠 것(서버·API가 거절하거나 기준을 어김), 「확인할 것」은 기계가 확신하지 못해 눈으로 볼 것이다.
  * 결과는 그 편 게시/준비.json의 「검사」 칸에 남긴다(--저장안함이면 안 남김). 영상마다 크기·수정 시각·SHA-256을 같이 적어 두어,
@@ -101,6 +111,7 @@ const 반복 = require('./무대반복.js');
 const { aestheticFindings, AESTHETIC_FROM } = require('./lib/미학관문.js');
 const { musicLayerFindings } = require('./lib/음악층관문.js');
 const { bedNoiseFindings } = require('./lib/바탕소리관문.js');
+const { audioAuditFindings } = require('./lib/오디오청취관문.js');
 const { finalCutFindings, 까닭관문, 글자까닭올림 } = require('./lib/최종본관문.js');
 const { mnPickFindings } = require('./lib/몽골고르기관문.js');
 const { rightWrongFindings } = require('./lib/맞음틀림관문.js');
@@ -636,21 +647,125 @@ function voiceFiles(bundle) {
   return [...found.values()];
 }
 
+// ── 목소리 감속(12-02) ──
+// ffmpeg atempo 감속(나레이션굽기 speed < 1)은 소리 조각을 겹쳐 늘려 목소리가 물먹은 듯 울리고 떨린다. Typecast tempo 0.8 미만도 축 늘어진다.
+// 11-26 뒤 LAB 편들이 tempo 0.7~0.75 위에 speed 0.66~0.86을 겹쳐 0.5배속처럼 망가졌다(12-02 유호님 「속도가 너무 늦어지면서 음성이 너무 이상해졌거든」).
+// 구운 줄 기록(<id>.json) · 음성/계획.json · 편의 별도 음성 스크립트(음성/*.py — 일레븐.py가 SPEED 표로 atempo를 걸었다)를 모두 본다.
+const SLOW_SPEED = 1;
+const SLOW_TEMPO = 0.8;
+const 수값 = (x) => (typeof x === 'number' ? x : typeof x === 'string' && x.trim() !== '' ? Number(x) : NaN);
+const 느린값 = (list, limit) => list.map(수값).find((x) => Number.isFinite(x) && x < limit);
+
+// 음성/계획.json(나레이션굽기 계획) 줄마다 speed < 1 · tempo < 0.8 → { speed: ['id(speed 0.8)'], tempo: [...] }.
+// lines(또는 줄 · segments) · variants · versions 꼴을 다 받고, tempo는 줄 → 판 defaults → 계획 defaults 차례로 물려받는다(나레이션굽기와 같다)
+function planSlowdown(dir) {
+  const out = { speed: [], tempo: [], error: null };
+  const f = path.join(dir, '음성', '계획.json');
+  if (!fs.existsSync(f)) return out;
+  let raw;
+  try { raw = 묶음.readJson(f); } catch (e) { out.error = String(e.message).slice(0, 120); return out; }
+  if (!raw || typeof raw !== 'object') return out;
+  const 줄들 = (x) => [...(Array.isArray(x.lines) ? x.lines : []), ...(Array.isArray(x.줄) ? x.줄 : []), ...(Array.isArray(x.segments) ? x.segments : []),
+    ...Object.entries(x.variants && typeof x.variants === 'object' ? x.variants : {}).map(([id, l]) => ({ ...l, id: l && l.id != null ? l.id : id }))];
+  const 기본 = (raw.defaults && typeof raw.defaults === 'object') ? raw.defaults : {};
+  const 판들 = raw.versions && typeof raw.versions === 'object' ? Object.values(raw.versions).filter((v) => v && typeof v === 'object') : [raw];
+  const 본speed = new Set(), 본tempo = new Set();
+  for (const v of 판들) {
+    const 판기본 = v !== raw && v.defaults && typeof v.defaults === 'object' ? v.defaults : {};
+    for (const l of 줄들(v)) {
+      if (!l || typeof l !== 'object') continue;
+      const id = l.id != null ? String(l.id) : '?';
+      const sp = 느린값([l.speed], SLOW_SPEED);
+      if (sp !== undefined && !본speed.has(id)) { 본speed.add(id); out.speed.push(`${id}(speed ${sp})`); }
+      const tp = 느린값([l.tempo ?? l.settings?.tempo ?? 판기본.tempo ?? 기본.tempo], SLOW_TEMPO);
+      if (tp !== undefined && !본tempo.has(id)) { 본tempo.add(id); out.tempo.push(`${id}(tempo ${tp})`); }
+    }
+  }
+  return out;
+}
+
+// 파이썬 소스에서 문자열 밖의 # 주석만 걷는다. '…' · "…" · '''…''' · """…"""(역슬래시 이스케이프 포함, 접두 r · b · f도 같은 따옴표 규칙)는
+// 그대로 남겨 "take#1.wav" 같은 문자열 속 #가 뒤의 실제 코드(atempo=0.66)를 지우지 않게 한다. 닫히지 않은 한 줄 문자열은 그 줄 끝에서 끝난 것으로 본다.
+function stripPythonComments(src) {
+  const s = String(src ?? '');
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '#') {
+      while (i < s.length && s[i] !== '\n' && s[i] !== '\r') i += 1; // 줄바꿈은 남긴다
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      const 셋 = s.startsWith(c.repeat(3), i);
+      const 끝 = 셋 ? c.repeat(3) : c;
+      let j = i + 끝.length;
+      while (j < s.length) {
+        if (s[j] === '\\') { j += 2; continue; }
+        if (s.startsWith(끝, j)) { j += 끝.length; break; }
+        if (!셋 && (s[j] === '\n' || s[j] === '\r')) break;
+        j += 1;
+      }
+      j = Math.min(j, s.length);
+      out += s.slice(i, j);
+      i = j;
+      continue;
+    }
+    out += c;
+    i += 1;
+  }
+  return out;
+}
+
+// 파이썬 숫자 리터럴 전체(.7 · 7e-1 · 0.2e1 · 1.)를 잡는다 — 뒤에 글자 · 숫자 · 점이 붙으면 숫자 리터럴이 아니다
+const PY_NUMBER = String.raw`((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(?![\w.])`;
+const 감속수 = (raw) => { const n = Number(raw); return Number.isFinite(n) && n > 0 && n < 1; };
+
+// 편 폴더 음성/*.py의 감속 — 문자열 밖 # 주석을 걷은 코드에서 atempo=<0과 1 사이>, 그리고 atempo를 쓰는 파일의 SPEED = {키: <0과 1 사이>} 항목
+// → ['일레븐.py:f2=0.75', …]. 값은 파이썬 숫자 리터럴 전체를 읽어 판단한다(.7 · 7e-1은 감속, 0.2e1 = 2.0은 가속이라 걸지 않는다)
+function scanVoiceScriptSlowdown(dir) {
+  const out = [];
+  const voiceDir = path.join(dir, '음성');
+  let names = [];
+  try { names = fs.readdirSync(voiceDir).filter((n) => /\.py$/i.test(n)).sort(); } catch { return out; }
+  for (const name of names) {
+    let text;
+    try { text = fs.readFileSync(path.join(voiceDir, name), 'utf8'); } catch { continue; }
+    const code = stripPythonComments(text);
+    const 본 = new Set();
+    const add = (s) => { if (!본.has(s)) { 본.add(s); out.push(s); } };
+    for (const m of code.matchAll(new RegExp(String.raw`atempo\s*=\s*` + PY_NUMBER, 'g'))) if (감속수(m[1])) add(`${name}:atempo=${m[1]}`);
+    if (/atempo/.test(code)) {
+      for (const m of code.matchAll(/SPEED\s*=\s*\{([\s\S]*?)\}/g)) {
+        for (const e of m[1].matchAll(new RegExp(String.raw`['"]?([^'"\s:,{}]+)['"]?\s*:\s*` + PY_NUMBER, 'g'))) if (감속수(e[2])) add(`${name}:${e[1]}=${e[2]}`);
+      }
+    }
+  }
+  return out;
+}
+
 // 줄 파일마다 최고 음높이 · 잘림 · 영상보다 새것인지 → 고칠 것. 「영상보다 새것」은 나레이션굽기가 vo.json에 적은 만든 때(made)와
 // 영상 파일 수정 시각(git 밖이라 체크아웃 · 따라가기가 안 건드린다)으로 본다 — wav 수정 시각은 git이 다시 쓰면 바뀌어 못 믿는다
 // (퀴즈 #5 줄 57개가 렌더 뒤 시각으로 나왔다). vo.json 없이 구운 줄은 이 셈을 하지 않는다.
+// 12-02부터 줄 기록 · 음성/계획.json · 음성/*.py의 감속(speed < 1 · tempo < 0.8 · atempo 0.x)도 고칠 것이다(「목소리속도판단」이 있으면 확인할 것).
 async function voiceFindings(bundle, videoFiles, { files = voiceFiles(bundle), scriptText = '' } = {}) {
   const 굽기 = await import(pathToFileURL(path.join(__dirname, '나레이션굽기.mjs')).href);
   const out = [];
   const high = [], clipped = [], newer = [], unread = [];
+  const slowSpeed = [], slowTempo = [];
   let top = null;
   const times = videoFiles.filter((f) => fs.existsSync(f)).map((f) => fs.statSync(f).mtimeMs);
   const videoTime = times.length ? Math.min(...times) : null;
   for (const v of files) {
-    let x;
-    try { x = 굽기.readWavMono16(v.wav); } catch { unread.push(v.id); continue; }
     let meta = null;
     try { meta = v.json ? 묶음.readJson(v.json) : null; } catch { /* 줄 기록 없이 wav만 본다 */ }
+    // 감속은 wav를 못 읽어도 줄 기록으로 본다
+    const sp = 느린값([meta?.speed, meta?.source?.speed, meta?.line?.speed, meta?.fx?.speed], SLOW_SPEED);
+    if (sp !== undefined) slowSpeed.push(`${v.id}(speed ${sp})`);
+    const tp = 느린값([meta?.tempo, meta?.source?.tempo, meta?.source?.settings?.tempo, meta?.line?.tempo, meta?.source?.prompt?.tempo], SLOW_TEMPO);
+    if (tp !== undefined) slowTempo.push(`${v.id}(tempo ${tp})`);
+    let x;
+    try { x = 굽기.readWavMono16(v.wav); } catch { unread.push(v.id); continue; }
     const voiceKey = meta?.source?.voice?.name || meta?.source?.voice?.id || (typeof meta?.source?.voice === 'string' ? meta.source.voice : null);
     v.voice = voiceKey || v.declared || path.relative(bundle.dir, path.dirname(v.wav)).split(path.sep).join('/') || '.';
     const pitch = 굽기.topPitch(x);
@@ -679,6 +794,26 @@ async function voiceFindings(bundle, videoFiles, { files = voiceFiles(bundle), s
   if (clipped.length) out.push({ level: FIX, code: 'voice-clipped', where: '목소리', message: `원본이 잘린 줄 ${clipped.length}개 — ${where(clipped)} — node tools/나레이션굽기.mjs <계획> --굽기 --줄 <id>로 낮은 크기로 다시 산다` });
   if (newer.length) out.push({ level: FIX, code: 'voice-newer', where: '목소리', message: `영상보다 나중에 바뀐 줄 파일 ${newer.length}개 — ${where(newer)} — 다시 산 목소리가 영상에 안 들어갔을 수 있다(10-28 E8). 다시 렌더한다` });
   if (unread.length) out.push({ level: LOOK, code: 'voice-unread', where: '목소리', message: `16비트 wav가 아니라 못 잰 줄 ${unread.length}개 — ${where(unread)} — 귀로 듣는다` });
+  // 감속 — 구운 줄 기록에 이미 있는 id는 계획 줄에서 다시 세지 않는다
+  const plan = planSlowdown(bundle.dir);
+  const idOf = (s) => s.replace(/\((?:speed|tempo) [^)]*\)$/, '');
+  for (const s of plan.speed) if (!slowSpeed.some((x) => idOf(x) === idOf(s))) slowSpeed.push(s);
+  for (const s of plan.tempo) if (!slowTempo.some((x) => idOf(x) === idOf(s))) slowTempo.push(s);
+  const scriptSlow = scanVoiceScriptSlowdown(bundle.dir);
+  if (slowSpeed.length || slowTempo.length || scriptSlow.length) {
+    const prep = bundle.prep || {};
+    const why = typeof prep.목소리속도판단 === 'string' && prep.목소리속도판단.trim() ? prep.목소리속도판단.trim() : '';
+    const parts = [
+      slowSpeed.length && `ffmpeg atempo 감속 ${slowSpeed.length}줄: ${where(slowSpeed)}`,
+      slowTempo.length && `Typecast tempo 0.8 미만 ${slowTempo.length}줄: ${where(slowTempo)}`,
+      scriptSlow.length && `별도 음성 스크립트 감속: ${where(scriptSlow)}`,
+    ].filter(Boolean);
+    out.push({
+      level: why ? LOOK : FIX, code: 'voice-slowdown', where: '목소리',
+      message: `목소리 과감속/atempo 감속 — ${parts.join(' · ')} — ffmpeg atempo 감속(speed < 1)과 Typecast tempo 0.8 미만은 물먹은 기계음을 만든다. speed를 빼고 Typecast tempo 0.8~1.0으로 다시 굽는다(12-02 유호님 「속도가 너무 늦어지면서 음성이 너무 이상해졌거든」)${why ? ` · 「목소리속도판단」: ${why}` : ' — 일부러 둔 속도면 준비.json 「목소리속도판단」에 까닭'}`,
+    });
+  }
+  if (plan.error) out.push({ level: LOOK, code: 'voice-plan-unread', where: '목소리', message: `음성/계획.json을 못 읽어 감속을 못 봤다(${plan.error}) — 계획 줄의 speed · tempo를 눈으로 본다` });
   if (!files.length && String(scriptText).trim()) {
     out.push({ level: LOOK, code: 'voice-none', where: '목소리', message: '목소리 줄 파일(나레이션굽기 vo.json · remotion/public/vo)을 못 찾아 음높이 · 잘림을 못 쟀다 — 준비.json 「목소리」에 렌더에 쓴 줄 파일 폴더를 적는다' });
   }
@@ -1169,6 +1304,9 @@ async function run(dir, opts = {}) {
   findings.push(...aestheticFindings(bundle, [...videos.keys()], { 판본영상 }));
   findings.push(...musicLayerFindings(bundle, [...videos.keys()]));
   findings.push(...bedNoiseFindings(bundle, [...videos.keys()]));
+  // ㉕ 오디오 청취(12-02 v4) — BGM 없는 순수 목소리 wav(⑭와 같은 voiceFiles 목록)를 구독 네온에게 양극단 기준과 블라인드로 들린다(기준 없을 때만 대본 참고)
+  const script = 묶음.scriptText(bundle);
+  findings.push(...await audioAuditFindings(bundle, [...videos.keys()], { save: !opts.noSave, skipAudioAudit: opts.skipAudioAudit, scriptText: script.text, voiceList: voiceFiles(bundle) }));
   // 까닭 관문(11-23): 최종 확인 전 두 브랜드 편의 글자 가림 · 같은 구도 · 되풀이 · 끝소리 확인할 것은 「최종본판단」 까닭이 없으면 고칠 것(tools/lib/최종본관문.js).
   // 끝 화면 길이(end-card)는 폴더 날짜 12-02부터 시작한 편만(12-01) — 앞서 시작한 편은 확인할 것 그대로 알림만
   const 까닭 = 까닭관문(bundle);
@@ -1234,7 +1372,6 @@ async function run(dir, opts = {}) {
     for (const [message, accounts] of byMessage) add(LOOK, 'cover-safe-area', `표지(${accounts.join(' · ')})`, message);
   }
   findings.push(...mergeAcrossFiles(ocrFindings));
-  const script = 묶음.scriptText(bundle);
   let voice = { findings: [], summary: null };
   try { voice = await voiceFindings(bundle, [...videos.keys()], { scriptText: script.text }); } catch (error) {
     voice.findings.push({ level: LOOK, code: 'voice-failed', where: '목소리', message: `목소리 검사를 못 했다(${error.message}) — 귀로 듣는다` });
@@ -1264,7 +1401,7 @@ async function run(dir, opts = {}) {
     도구: 'tools/올리기전검사.js', 시각: kst(), 결과: result,
     고칠것: fixes.map(line), 확인할것: looks.map(line), 파일: fileSummaries, ...(voice.summary ? { 목소리: voice.summary } : {}),
     ...(repeat.summary?.지난편?.length ? { 지난편: repeat.summary.지난편 } : {}),
-    ...(opts.skipOcr || opts.skipLinks ? { 건너뜀: [opts.skipOcr && '글자 인식', opts.skipLinks && '링크'].filter(Boolean) } : {}),
+    ...(opts.skipOcr || opts.skipLinks || opts.skipAudioAudit ? { 건너뜀: [opts.skipOcr && '글자 인식', opts.skipLinks && '링크', opts.skipAudioAudit && '오디오 청취'].filter(Boolean) } : {}),
     기록: path.relative(bundle.repo, out).split(path.sep).join('/'),
   };
   fs.writeFileSync(path.join(out, '검사.json'), JSON.stringify({ ...record, 항목: findings, 대본: script.files }, null, 2) + '\n');
@@ -1296,7 +1433,7 @@ function 이력남기기(bundle, result, findings, files) {
 }
 
 function parseArgs(argv) {
-  const opts = { json: argv.includes('--json'), noSave: argv.includes('--저장안함'), skipLinks: argv.includes('--링크건너뛰기'), skipOcr: argv.includes('--글자인식건너뛰기') };
+  const opts = { json: argv.includes('--json'), noSave: argv.includes('--저장안함'), skipLinks: argv.includes('--링크건너뛰기'), skipOcr: argv.includes('--글자인식건너뛰기'), skipAudioAudit: argv.includes('--오디오청취건너뛰기') };
   const dirs = argv.filter((a) => !a.startsWith('--'));
   return { opts, dirs };
 }
@@ -1304,7 +1441,7 @@ function parseArgs(argv) {
 async function main() {
   const { opts, dirs } = parseArgs(process.argv.slice(2));
   if (dirs.length !== 1) {
-    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기]');
+    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기]');
     process.exitCode = 2;
     return;
   }
@@ -1324,4 +1461,5 @@ async function main() {
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
 module.exports = { run, landscapeReason, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
+  scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings,
   homageFindings, aestheticFindings, AESTHETIC_FROM, compositionLikeOriginal, stillLikeOriginal, gapFinding, SAFE };

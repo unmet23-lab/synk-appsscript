@@ -859,3 +859,148 @@ test('⑩-2 칸 시각 — 손으로 단 LAB 판이 그 계정 현지 칸에서 
   assert.deepEqual(codes([p('lab-mm-tiktok', '2026-11-14T22:30:00+09:00')], { posted: new Set(['lab-mm-tiktok']) }), [], '이미 건 판은 옮기지 않는다');
   assert.deepEqual(검사.slotTimeFindings({ prep: { 브랜드: 'PULSE' }, accounts: acc }, [p('lab-mm-tiktok', '2026-11-14T22:30:00+09:00')]), []);
 });
+
+// ⑭ 목소리 감속(12-02) — 줄 기록 · 음성/계획.json · 음성/*.py의 speed < 1 · tempo < 0.8 · atempo 0.x를 막는다
+function 감속편(root, { voJson = {}, plan = null, py = null, prep = {} } = {}) {
+  const 편 = path.join(root, 'docs', '마케팅', 'LAB_감속_20261202');
+  fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
+  fs.mkdirSync(path.join(편, '게시'), { recursive: true });
+  fs.writeFileSync(path.join(편, '게시', '준비.json'), JSON.stringify({ 브랜드: 'LAB', 슬롯: '2026-12-06', 판: [], ...prep }));
+  const vo = path.join(편, 'remotion', 'public', 'vo');
+  const ids = Object.keys(voJson);
+  for (const id of ids) {
+    wav(path.join(vo, `${id}.wav`), 사인(220, 0.3, 0.3));
+    fs.writeFileSync(path.join(vo, `${id}.json`), JSON.stringify(voJson[id]));
+  }
+  fs.writeFileSync(path.join(vo, 'vo.json'), JSON.stringify({ tool: 'tools/나레이션굽기.mjs', made: '2026-12-02T00:00:00Z', lines: ids.map((id) => ({ id, src: `${id}.wav` })) }));
+  if (plan) { fs.mkdirSync(path.join(편, '음성'), { recursive: true }); fs.writeFileSync(path.join(편, '음성', '계획.json'), JSON.stringify(plan)); }
+  if (py) { fs.mkdirSync(path.join(편, '음성'), { recursive: true }); fs.writeFileSync(path.join(편, '음성', '일레븐.py'), py); }
+  return 묶음.load(편);
+}
+
+test('⑭ 목소리 감속 — 줄 기록 speed 0.72 · tempo 0.75, 음성/계획.json speed 0.8, 일레븐.py SPEED 0.75 + atempo는 고칠 것(voice-slowdown, 12-02)', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '올리기전검사-감속-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const py = [
+    '# 12-01: atempo=0.5로 늦췄다가 되돌림 — 주석은 세지 않는다',
+    "SPEED = {'f2': 0.75, 'f3': 1.0}",
+    'import subprocess',
+    "af = 'loudnorm' + (',atempo=%s' % SPEED[k] if k in SPEED else '')  # atempo=0.6 주석도 세지 않는다",
+  ].join('\n');
+  const bundle = 감속편(root, {
+    voJson: {
+      a1: { source: { speed: 0.72, settings: { tempo: 1 } } },
+      a2: { source: { speed: 1, settings: { tempo: 0.75 } } },
+      a3: { tempo: 0.7 },
+      a4: { source: { speed: 1, settings: { tempo: 0.9 } } },
+    },
+    plan: { defaults: { tempo: 1 }, lines: [{ id: 'p1', text: '천천히', speed: 0.8 }, { id: 'a1', text: '중복', speed: 0.72 }, { id: 'p2', text: '보통', tempo: 0.85 }] },
+    py,
+  });
+  const video = path.join(bundle.dir, '게시', 'video.mp4');
+  fs.writeFileSync(video, 'x');
+  const r = await 검사.voiceFindings(bundle, [video]);
+  const slow = r.findings.filter((f) => f.code === 'voice-slowdown');
+  assert.equal(slow.length, 1);
+  assert.equal(slow[0].level, '고칠 것');
+  const m = slow[0].message;
+  assert.match(m, /^목소리 과감속\/atempo 감속 — /);
+  assert.match(m, /ffmpeg atempo 감속 2줄: a1\(speed 0\.72\) · p1\(speed 0\.8\)/, '같은 id(a1)는 계획 줄에서 다시 세지 않는다');
+  assert.match(m, /Typecast tempo 0\.8 미만 2줄: a2\(tempo 0\.75\) · a3\(tempo 0\.7\)/);
+  assert.match(m, /별도 음성 스크립트 감속: 일레븐\.py:f2=0\.75/);
+  assert.doesNotMatch(m, /a4|p2|f3|0\.5|0\.6\b/, '정상 줄 · 1.0 · 주석 속 atempo는 세지 않는다');
+  assert.match(m, /speed를 빼고 Typecast tempo 0\.8~1\.0으로 다시 굽는다/);
+  assert.match(m, /일부러 둔 속도면 준비\.json 「목소리속도판단」에 까닭$/);
+  // 「목소리속도판단」이 있으면 확인할 것
+  bundle.prep.목소리속도판단 = '로봇 역이라 일부러 늦췄다';
+  const 판단 = (await 검사.voiceFindings(bundle, [video])).findings.find((f) => f.code === 'voice-slowdown');
+  assert.equal(판단.level, '확인할 것');
+  assert.match(판단.message, / · 「목소리속도판단」: 로봇 역이라 일부러 늦췄다$/);
+});
+
+test('⑭ 목소리 감속 — 별도 스크립트의 atempo=0.x 직접 값도 잡고, 정상(tempo 0.85 · speed 1 · SPEED = {})은 걸지 않는다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '올리기전검사-감속정상-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bundle = 감속편(root, {
+    voJson: { m1: { source: { speed: 1, settings: { tempo: 0.85 } } }, m2: { source: { speed: 1.1, settings: { tempo: 1 } } } },
+    plan: { defaults: { tempo: 1 }, lines: [{ id: 'm1', text: '천천히', tempo: 0.85, speed: 1 }, { id: 'm2', text: '보통', speed: 1.1 }] },
+    py: ['# 12-02: atempo 감속 금지(유호님 지시) — 원래 속도 그대로 쓴다', 'SPEED = {}', "af = 'loudnorm' + (',atempo=%s' % SPEED[k] if k in SPEED else '')"].join('\n'),
+  });
+  const video = path.join(bundle.dir, '게시', 'video.mp4');
+  fs.writeFileSync(video, 'x');
+  const r = await 검사.voiceFindings(bundle, [video]);
+  assert.equal(r.findings.some((f) => f.code === 'voice-slowdown'), false, JSON.stringify(r.findings));
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), []);
+  // 직접 적은 atempo=0.66은 SPEED 표 없이도 걸린다
+  fs.writeFileSync(path.join(bundle.dir, '음성', '느리게.py'), "subprocess.run(['ffmpeg', '-af', 'atempo=0.66', out])\nok = 'atempo=1.1'\n");
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), ['느리게.py:atempo=0.66']);
+  // atempo를 안 쓰는 스크립트의 SPEED 표는 감속이 아니다
+  fs.writeFileSync(path.join(bundle.dir, '음성', '느리게.py'), "SPEED = {'x': 0.5}\nprint(SPEED)\n");
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), []);
+  // 계획의 defaults tempo가 0.8 밑이면 tempo를 안 적은 줄도 걸린다(나레이션굽기와 같은 물려받기)
+  fs.writeFileSync(path.join(bundle.dir, '음성', '계획.json'), JSON.stringify({ defaults: { tempo: 0.75 }, lines: [{ id: 'q1', text: '가' }, { id: 'q2', text: '나', tempo: 0.9 }] }));
+  assert.deepEqual(검사.planSlowdown(bundle.dir).tempo, ['q1(tempo 0.75)']);
+  // 「줄」 배열 · versions 꼴도 읽는다
+  fs.writeFileSync(path.join(bundle.dir, '음성', '계획.json'), JSON.stringify({ versions: { a: { lines: [{ id: 'v1', speed: 0.9 }] }, b: { lines: [{ id: 'v1', speed: 0.9 }] } } }));
+  assert.deepEqual(검사.planSlowdown(bundle.dir).speed, ['v1(speed 0.9)']);
+  fs.writeFileSync(path.join(bundle.dir, '음성', '계획.json'), JSON.stringify({ 줄: [{ id: 'k1', tempo: '0.7' }] }));
+  assert.deepEqual(검사.planSlowdown(bundle.dir).tempo, ['k1(tempo 0.7)']);
+});
+
+test('⑭ 목소리 감속 — 일레븐.py 문자열 속 #(take#1.wav) 뒤의 atempo=0.66을 놓치지 않고, 문자열 밖 # 주석 속 atempo · SPEED는 여전히 세지 않는다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '올리기전검사-감속샵-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const py = 'import subprocess\nsubprocess.run(["ffmpeg", "-i", "take#1.wav", "-af", "atempo=0.66", out])\n';
+  const bundle = 감속편(root, { voJson: { m1: { source: { speed: 1, settings: { tempo: 0.9 } } } }, py });
+  const video = path.join(bundle.dir, '게시', 'video.mp4');
+  fs.writeFileSync(video, 'x');
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), ['일레븐.py:atempo=0.66'], '문자열 속 #가 같은 줄 뒤의 감속을 지우지 않는다');
+  const slow = (await 검사.voiceFindings(bundle, [video])).findings.filter((f) => f.code === 'voice-slowdown');
+  assert.equal(slow.length, 1);
+  assert.equal(slow[0].level, '고칠 것');
+  assert.match(slow[0].message, /별도 음성 스크립트 감속: 일레븐\.py:atempo=0\.66/);
+  const py파일 = path.join(bundle.dir, '음성', '일레븐.py');
+  // 문자열 밖 # 주석 속 atempo=0.66 · SPEED 표는 세지 않는다(줄 전체 주석 · 줄 끝 주석 · 따옴표가 든 주석 모두)
+  fs.writeFileSync(py파일, [
+    'import subprocess',
+    "# SPEED = {'m1': 0.7}",
+    "subprocess.run(['ffmpeg', '-i', 'take#1.wav', out])  # atempo=0.66 은 쓰지 않는다",
+    "af = 'loudnorm'  # don't: atempo=0.5 · SPEED = {'m2': 0.6}",
+  ].join('\n'));
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), []);
+  assert.equal((await 검사.voiceFindings(bundle, [video])).findings.some((f) => f.code === 'voice-slowdown'), false);
+  // 역슬래시로 닫히지 않은 따옴표 · 세 따옴표 안의 홑따옴표와 #도 문자열로 남긴다
+  fs.writeFileSync(py파일, "label = 'it\\'s take #2'; af = 'atempo=0.7'\n");
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), ['일레븐.py:atempo=0.7']);
+  fs.writeFileSync(py파일, "af = '''-i take '#4' -af atempo=0.75'''\n");
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), ['일레븐.py:atempo=0.75']);
+  fs.writeFileSync(py파일, 'DOC = """여러 줄\n# 문자열 안 #\n"""\naf = "x" # atempo=0.5\n');
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), [], '여러 줄 문자열이 끝난 뒤의 주석은 걷는다');
+  // stripPythonComments — 문자열은 그대로, 문자열 밖 주석만 걷고 줄바꿈은 남긴다
+  assert.equal(검사.stripPythonComments('a = "x#y"  # 주석\n# 줄 주석\nb = \'#\'\n'), 'a = "x#y"  \n\nb = \'#\'\n');
+  assert.equal(검사.stripPythonComments("s = 'a\\'#b' # c"), "s = 'a\\'#b' ");
+  assert.equal(검사.stripPythonComments('t = """x\n#y\n""" # z\r\nu = 1'), 't = """x\n#y\n""" \r\nu = 1');
+});
+
+test('⑭ 목소리 감속 — 일레븐.py의 파이썬 숫자 리터럴 전체를 읽어 .7 · 7e-1은 감속으로 잡고, 0.2e1(=2.0) · 1.2 · 1.0 · 0은 감속으로 보지 않는다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '올리기전검사-감속수-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const 쓰기 = (...줄) => fs.writeFileSync(path.join(bundle.dir, '음성', '일레븐.py'), 줄.join('\n') + '\n');
+  const 사용 = "af = 'loudnorm' + (',atempo=%s' % SPEED[k] if k in SPEED else '')";
+  const bundle = 감속편(root, { voJson: { m1: { source: { speed: 1, settings: { tempo: 0.9 } } } }, py: [`SPEED = {'m1': .7, 'm2': 7e-1}`, 사용].join('\n') });
+  const video = path.join(bundle.dir, '게시', 'video.mp4');
+  fs.writeFileSync(video, 'x');
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), ['일레븐.py:m1=.7', '일레븐.py:m2=7e-1'], '앞 0 없는 소수 · 지수 표기 감속을 놓치지 않는다');
+  const slow = (await 검사.voiceFindings(bundle, [video])).findings.filter((f) => f.code === 'voice-slowdown');
+  assert.equal(slow.length, 1);
+  assert.match(slow[0].message, /별도 음성 스크립트 감속: 일레븐\.py:m1=\.7 · 일레븐\.py:m2=7e-1/);
+  // 0.2e1은 2.0(가속) — 앞 0.2만 읽어 감속으로 오탐하지 않는다
+  쓰기(`SPEED = {'m3': 0.2e1, 'm4': 1.2}`, 사용, "subprocess.run(['ffmpeg', '-af', 'atempo=0.2e1', out])");
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), []);
+  assert.equal((await 검사.voiceFindings(bundle, [video])).findings.some((f) => f.code === 'voice-slowdown'), false);
+  // 1.0 · 1. · 0 · 0.0은 감속이 아니고, atempo=.5 · 5E-1 · 0.66은 감속이다
+  쓰기(`SPEED = {'a': 1.0, 'b': 1., 'c': 0, 'd': 0.0}`, 사용, "x = 'atempo=1.0'", "y = 'atempo=0'");
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), []);
+  쓰기("x = 'atempo=.5'", "y = 'atempo=5E-1'", "z = 'atempo=0.66'");
+  assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), ['일레븐.py:atempo=.5', '일레븐.py:atempo=5E-1', '일레븐.py:atempo=0.66']);
+});

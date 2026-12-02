@@ -72,8 +72,12 @@ function 몫읽기(status, 본문) {
   return { 몫: true, 하루: 하루 || (다시초 != null && 다시초 >= 60), 다시초, 사유: 말.slice(0, 200) };
 }
 
+// 첨부(opts.parts — 소리 · 그림 inlineData)가 있는 호출은 구독 대체를 하지 않는다. 구독 통로는 글만 넘기므로
+// 첨부 없이 지시문만 보내면 듣지도 보지도 않은 답이 「들었다」로 돌아온다(12-02 오디오 청취 관문). 무료 API 재시도까지만 한다.
+const 첨부있음 = (opts = {}) => Array.isArray(opts.parts) && opts.parts.length > 0;
+
 function 구독대체허용(opts = {}, 용도, env = opts.환경 || process.env) {
-  return !!opts.구독대체 && 정책.제미나이 && 정책.제미나이.구독대체 === true && 용도 === '글'
+  return !!opts.구독대체 && !첨부있음(opts) && 정책.제미나이 && 정책.제미나이.구독대체 === true && 용도 === '글'
     && !env.CI && !env.GITHUB_ACTIONS && env.SYNK_GEMINI_NO_SUBSCRIPTION_FALLBACK !== '1';
 }
 
@@ -138,11 +142,14 @@ function 응답읽기(본문, model) {
 
 /** 답 텍스트(기본) 또는 `opts.상세` 면 { text, modelVersion, finishReason, usage }.
  *  @param opts.용도 '글'(기본 · AI Studio 무료 문) | '돈'(명시 승인 전용 · Vertex)
- *  @param opts.구독대체 true면 무료 몫 429에서 같은 모델로 구독 통로를 부른다(위 설명). 상세에는 `대체`가 붙는다. */
+ *  @param opts.구독대체 true면 무료 몫 429에서 같은 모델로 구독 통로를 부른다(위 설명). 상세에는 `대체`가 붙는다.
+ *  @param opts.parts 지시문 뒤에 붙일 첨부 조각 배열(예: [{ inlineData: { mimeType: 'audio/mp3', data: base64 } }]).
+ *         비어 있지 않으면 contents[0].parts = [{ text: prompt }, ...parts]로 보내고 구독 대체는 하지 않는다. */
 async function 제미나이(key, model, prompt, opts = {}) {
   const 타임아웃 = Number(opts.timeoutMs) || 호출타임아웃;
   const 용도 = opts.용도 || 정책.기본용도();
   const 지연 = Array.isArray(opts.재시도지연) ? opts.재시도지연 : 재시도지연;
+  const 조각 = 첨부있음(opts) ? [{ text: prompt }, ...opts.parts] : [{ text: prompt }];
   // 비용 차단·자격 실패는 재시도로 풀리지 않는다. 전송 루프 밖에서 한 번 확인한다.
   const headers = await 정책.제미나이헤더(용도);
   for (let 회 = 0; ; 회++) {
@@ -154,7 +161,7 @@ async function 제미나이(key, model, prompt, opts = {}) {
         headers,
         body: JSON.stringify({
           // 🔑 `role` 은 Vertex 문이 요구한다(없으면 400 · 09-04) — AI Studio 도 받는 형태다.
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          contents: [{ role: 'user', parts: 조각 }],
           // 사고 수준은 정책 픽의 모델일 때만 싣는다 — 딴 모델을 골랐으면 그 모델이 이 파라미터를
           // 받는지 모르므로 안 보낸다(조용한 400 방지).
           ...(opts.schema || opts.thinking
