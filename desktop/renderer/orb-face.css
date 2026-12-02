@@ -1222,6 +1222,7 @@ html[data-orb-client] #leave-dialog .ghost-button{background:none;color:#F3F1EC;
   #portal-entry [data-layer="app"]:has(> .todo-bar:not([hidden])) .room-bizplan::after{bottom:0;height:28px;background:linear-gradient(rgba(0,0,0,0),#000);opacity:1}
 }
 #portal-entry [data-layer="app"]:has(> .todo-bar.low:not([hidden])) .room.room-bizplan{bottom:76px}
+#portal-entry [data-layer="app"]:has(> .todo-bar.low:not([hidden])) .room-bizplan::after{bottom:0;height:28px;background:linear-gradient(rgba(0,0,0,0),#000);opacity:1}
 
 /* ── 기획부 「사업계획서」 작업 화면(사업계획서_설계.md 14.1, 검토 화면 새 시안) ──
    흰 종이를 두지 않는다(결정 11-26). 놓는 자리 하나, 고칠 곳은 한 번에 한 장.

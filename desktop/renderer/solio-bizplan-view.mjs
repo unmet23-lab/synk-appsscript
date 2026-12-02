@@ -3,13 +3,14 @@
    mountSolioBizplan(host, { api, onBack }): host 안에 방을 세운다. 열기 open(), 닫기 close(), 첫 화면 카드에서 온 줄 focus(key).
    들어가는 자리(「SOLIO ⌄」 방 목록)는 첫 화면 갈래가 둔다. 모양은 solio-bizplan.css */
 import { createSolioBizplanRoom } from './solio-bizplan-room.mjs';
+import { MARKS } from './office-bizplan-model.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
 function h(doc, tag, attrs = {}, ...kids) {
   const el = doc.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
-    if (k === 'class') el.className = v; else if (k === 'text') el.textContent = v; else if (k.startsWith('data-') || k.startsWith('aria-') || ['role', 'type', 'tabindex', 'title', 'id', 'hidden', 'disabled', 'colspan', 'scope'].includes(k)) el.setAttribute(k, v === true ? '' : String(v));
+    if (k === 'class') el.className = v; else if (k === 'text') el.textContent = v; else if (k.startsWith('data-') || k.startsWith('aria-') || ['role', 'type', 'tabindex', 'title', 'id', 'hidden', 'disabled', 'colspan', 'scope', 'inert'].includes(k)) el.setAttribute(k, v === true ? '' : String(v));
     else el[k] = v;
   }
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : doc.createTextNode(String(kid)));
@@ -84,7 +85,7 @@ function resultBody(doc, sc) {
   if (sc.board.open) out.push(h(doc, 'table', { class: 'sbz-board' },
     h(doc, 'thead', {}, h(doc, 'tr', {}, h(doc, 'th', { scope: 'col' }, '항목'), ...sc.board.cols.map(c => h(doc, 'th', { scope: 'col' }, c)))),
     h(doc, 'tbody', {}, ...sc.board.rows.flatMap(r => [h(doc, 'tr', { class: r.weak ? 'weak' : '' }, h(doc, 'th', { scope: 'row' }, r.crit, r.weak ? h(doc, 'small', {}, '가장 약함') : null),
-      ...r.cells.map(m => h(doc, 'td', {}, m ? svg(doc, m, 18) : '–'))), r.why ? h(doc, 'tr', { class: 'why' }, h(doc, 'td', { colspan: String(1 + sc.board.cols.length) }, r.why)) : null]))));
+      ...r.cells.map(m => h(doc, 'td', m && MARKS[m] ? { 'aria-label': MARKS[m].t } : {}, m ? svg(doc, m, 18) : '–'))), r.why ? h(doc, 'tr', { class: 'why' }, h(doc, 'td', { colspan: String(1 + sc.board.cols.length) }, r.why)) : null]))));
   out.push(noticeOf(doc, sc.notice));
   out.push(h(doc, 'p', { class: 'sbz-fine' }, sc.fine));
   out.push(h(doc, 'div', { class: 'sbz-again' }, link(doc, sc.again.label, sc.again.act)));
@@ -103,11 +104,12 @@ function savedBody(doc, sc) {
 }
 function simpleBody(doc, sc) {
   return [sc.how ? h(doc, 'p', { class: 'sbz-sub' }, sc.how) : null,
-    h(doc, 'div', { class: 'sbz-row' }, btn(doc, sc.main, 'sbz-pill')),
+    sc.main ? h(doc, 'div', { class: 'sbz-row' }, btn(doc, sc.main, 'sbz-pill')) : null,
+    noticeOf(doc, sc.notice),
     sc.fine ? h(doc, 'p', { class: 'sbz-fine' }, sc.fine) : null];
 }
 function consentOf(doc, c) {
-  return h(doc, 'div', { class: 'sbz-veil' }, h(doc, 'div', { class: 'sbz-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sbz-consent-t' },
+  return h(doc, 'div', { class: 'sbz-veil', tabindex: '-1' }, h(doc, 'div', { class: 'sbz-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sbz-consent-t' },
     h(doc, 'h2', { id: 'sbz-consent-t', class: 'sbz-dh' }, c.title),
     h(doc, 'p', { class: 'sbz-path' }, ...c.path.flatMap((p, i) => (i ? [h(doc, 'span', { class: 'sbz-arrow', 'aria-hidden': 'true' }, '›'), p] : [p]))),
     h(doc, 'div', { class: 'sbz-sends' }, ...c.files.map(f => h(doc, 'div', { class: 'sbz-send' }, h(doc, 'span', { class: 'sbz-role' }, f.role), h(doc, 'div', {}, h(doc, 'b', {}, f.name), h(doc, 'small', {}, f.what))))),
@@ -116,7 +118,7 @@ function consentOf(doc, c) {
     h(doc, 'div', { class: 'sbz-dfoot' }, h(doc, 'p', {}, c.foot), h(doc, 'div', { class: 'sbz-row' }, btn(doc, c.cancel, 'sbz-ghost'), btn(doc, c.ok, 'sbz-pill', { 'data-first': '' })))));
 }
 function settingsOf(doc, s) {
-  return h(doc, 'aside', { class: 'sbz-drawer', role: 'dialog', 'aria-label': s.title },
+  return h(doc, 'aside', { class: 'sbz-drawer', role: 'dialog', 'aria-label': s.title, tabindex: '-1' },
     h(doc, 'div', { class: 'sbz-drawer-top' }, h(doc, 'h2', { class: 'sbz-dh' }, s.title), btn(doc, s.close, 'sbz-ghost', { 'data-first': '' })),
     h(doc, 'p', { class: 'sbz-detail' }, s.sub),
     ...s.rows.map(r => h(doc, 'section', { class: 'sbz-set' }, h(doc, 'p', { class: 'sbz-set-n' }, h(doc, 'b', {}, r.name), r.rec ? h(doc, 'small', {}, r.rec) : null),
@@ -126,9 +128,11 @@ function settingsOf(doc, s) {
 }
 
 export function renderSolioBizplan(doc, sc, { onBack = null } = {}) {
-  const top = h(doc, 'header', { class: 'sbz-top' }, h(doc, 'span', { class: 'sbz-brand' }, orb(doc), h(doc, 'span', { class: 'sbz-brand-t' }, '사업계획서')),
+  // 동의 칸이나 설정 칸이 서 있는 동안 뒤의 머리와 본문은 누를 수도, Tab으로 닿을 수도 없다(검수 B6)
+  const under = sc.consent || sc.settings ? true : null;
+  const top = h(doc, 'header', { class: 'sbz-top', inert: under }, h(doc, 'span', { class: 'sbz-brand' }, orb(doc), h(doc, 'span', { class: 'sbz-brand-t' }, '사업계획서')),
     sc.kind === 'closed' || sc.kind === 'loading' ? null : link(doc, '설정', 'settings'));
-  const col = h(doc, 'main', { class: 'sbz-col', 'data-kind': sc.kind });
+  const col = h(doc, 'main', { class: 'sbz-col', 'data-kind': sc.kind, inert: under });
   if (sc.kind === 'loading') col.append(h(doc, 'p', { class: 'sbz-sub' }, '불러오는 중입니다.'));
   else if (sc.kind === 'closed') col.append(...headOf(doc, { head: sc.head, sub: sc.say }));
   else {
@@ -147,7 +151,8 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
   const room = createSolioBizplanRoom({ api, changed: () => paint() });
   function paint() {
     const sc = room.scene();
-    const keep = host.querySelector('.sbz-col')?.scrollTop;
+    // 스크롤하는 것은 host(.sbz)다. 같은 장면을 다시 그리면 그 자리를 지키고, 장면이 바뀌면 맨 위에서 시작한다(검수 B3)
+    const keep = host.scrollTop;
     // 다시 그려도 초점은 같은 자리(누른 단추, 맨 위 문장)에 둔다. 판이 늦게 와 다시 그릴 때 초점이 body로 빠지지 않게 한다
     const a = doc.activeElement, was = a && a !== host && host.contains(a) ? (a.classList?.contains('sbz-h') ? { head: true } : { act: a.dataset?.act || null, arg: a.dataset?.arg ?? null }) : null;
     host.replaceChildren(...renderSolioBizplan(doc, sc, { onBack }));
@@ -157,12 +162,12 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
     if (t && t.dataset.rise && !risen.has(t.dataset.rise)) { risen.add(t.dataset.rise); t.classList.add('rise'); }
     const layer = sc.consent ? 'consent' : sc.settings ? 'settings' : '';
     if (layer && layer !== lastLayer) host.querySelector('[data-first]')?.focus?.();
-    else if (sc.kind !== lastKind && lastKind) host.querySelector('.sbz-h')?.focus?.({ preventScroll: true });
+    else if (sc.kind !== lastKind && lastKind) { host.scrollTop = 0; host.querySelector('.sbz-h')?.focus?.({ preventScroll: true }); }
     else if (was) {
       const same = was.act ? [...host.querySelectorAll('[data-act]')].find(b => b.dataset.act === was.act && (b.dataset.arg ?? null) === was.arg) : null;
       (same || host.querySelector('.sbz-h'))?.focus?.({ preventScroll: true });
     }
-    if (keep && sc.kind === lastKind) { const c = host.querySelector('.sbz-col'); if (c) c.scrollTop = keep; }
+    if (keep && sc.kind === lastKind && host.scrollTop !== keep) host.scrollTop = keep;
     // 첫 화면 카드에서 온 줄(focus)은 그 줄이 처음 그려질 때 한 번 방 안에서 보이는 자리로 내린다. 방 밖(앱 화면)은 움직이지 않는다
     const line = room.ui.focus, on = line ? host.querySelector('.sbz-human li.on') : null;
     if (line !== lastLine && on) {

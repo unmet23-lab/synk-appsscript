@@ -41,7 +41,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
   const store=createFeatureStore(path.join(userData,'Solio'),io);
   const api=server||createBizplanServer({getAccessToken,fetcher});
   const live=new Map();   // 계정 → {busy, pending, notice, free:{at,value}, ac}
-  const slot=member=>{if(!live.has(member))live.set(member,{busy:null,pending:null,notice:null,free:null,freeLoading:null,ac:null});return live.get(member);};
+  const slot=member=>{if(!live.has(member))live.set(member,{busy:null,pending:null,notice:null,free:null,freeLoading:null,freeSeq:0,ac:null});return live.get(member);};
   const dirOf=member=>store.dir(member,'bizplan',DEPT.id);
   const same=member=>()=>current()?.synk_user_id===member;
   const ping=()=>{try{changed();}catch{}};
@@ -54,7 +54,10 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     const s=slot(member);
     if(!force&&s.free&&now()-s.free.at<FREE_TTL)return s.freeLoading||Promise.resolve(s.free.value);
     if(s.freeLoading)return s.freeLoading;
-    s.freeLoading=api.status().then(v=>{if(same(member)()){s.free={at:now(),value:v};ping();}return v;},e=>{s.free={at:now(),value:{error:e.code||'NETWORK'}};ping();return null;})
+    // 묻는 사이 표를 열거나 닫아 더 새 남은 수가 섰으면 늦게 온 조회 답으로 덮지 않는다(심사 뒤 판이 옛 「3번 남음」으로 돌아가지 않게)
+    const seq=s.freeSeq;
+    // 묻는 사이 계정이 바뀌었으면 답(성공이든 실패든)을 그 계정 칸에 남기지 않는다. 남기면 다시 로그인해도 1분 동안 옛 실패를 보인다(검수 C3)
+    s.freeLoading=api.status().then(v=>{if(same(member)()&&s.freeSeq===seq){s.free={at:now(),value:v};ping();}return v;},e=>{if(same(member)()&&s.freeSeq===seq){s.free={at:now(),value:{error:e.code||'NETWORK'}};ping();}return null;})
       .finally(()=>{s.freeLoading=null;});
     return s.freeLoading;
   }
@@ -112,17 +115,33 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     if(s.busy)return {ok:false,code:'BUSY'};
     const pending=s.pending;
     if(!pending)return {ok:false,code:'PLAN_MISSING'};
+    // 멈추기는 표를 여는 동안에도 듣는다. 화면은 심사 중 장면(멈추기 단추)을 바로 보이므로, 표를 연 뒤에야 멈출 수 있으면 누른 멈춤이 버려지고 심사가 돈다(검수 C1)
+    const ac=new AbortController();s.ac=ac;
     s.busy={at:now(),stage:'open',part:0,total:0,title:'',plan:pending.plan,data:pending.data};s.notice=null;ping();
     let opened;
-    try{opened=await api.start(pending.plan.chars);}
-    catch(e){s.busy=null;s.notice={code:e.code||'NETWORK'};if(e.code==='FREE_USED_UP')void refreshFree(member,{force:true});ping();return {ok:false,code:s.notice.code};}
-    if(!same(member)()){s.busy=null;void api.finish(opened.ticket,false).catch(()=>{});return {ok:false,code:'AUTH_CHANGED'};}
-    const ac=new AbortController();s.ac=ac;s.pending=null;
-    if(opened.free)s.free={at:now(),value:{free:opened.free,ready:true,maxChars:MAX_FREE_CHARS}};
+    try{opened=await api.start(pending.plan.chars,{signal:ac.signal});}
+    catch(e){
+      if(s.ac===ac)s.ac=null;
+      s.busy=null;
+      const code=ac.signal.aborted?'CANCELLED':e.code||'NETWORK';
+      // 표를 열기 전에 멈췄으면 서버는 아직 답을 돌려주지 않았다. 무료 심사는 그대로다
+      s.notice=code==='CANCELLED'?{code,counted:false}:{code};
+      if(code==='FREE_USED_UP')void refreshFree(member,{force:true});ping();return {ok:false,code};
+    }
+    if(ac.signal.aborted||!same(member)()){
+      if(s.ac===ac)s.ac=null;
+      s.busy=null;void api.finish(opened.ticket,false).catch(()=>{});
+      if(!same(member)())return {ok:false,code:'AUTH_CHANGED'};
+      s.notice={code:'CANCELLED',counted:false};ping();return {ok:false,code:'CANCELLED'};
+    }
+    s.pending=null;
+    if(opened.free){s.free={at:now(),value:{free:opened.free,ready:true,maxChars:MAX_FREE_CHARS}};s.freeSeq++;}
     s.busy={...s.busy,stage:'reading'};ping();
     const spec={id:randomUUID(),member,departmentId:DEPT.id,provider:'claude',kind:'read',feature:'bizplan'};
     // 서버는 이 표가 첫 답을 돌려준 때 무료 1번으로 센다(회사 서버 ee2a860f58). 그 뒤의 멈춤 · 끊김은 횟수를 쓴다. 화면이 멈추기 단추 옆에 알리도록 판에 싣는다
     let answered=false;
+    // 차례가 서버와의 연결 끊김(NETWORK)이나 사라진 표(TICKET)로 실패했으면 그 까닭을 남긴다. 본체는 이를 공급자 실패 · 한도로만 알아서, 끝의 알림이 「연결이 끊겨」를 말하지 못했다(검수 C2)
+    let cut=null;
     const turn=async(prompt,schema,options={})=>{
       if(options.provider&&options.provider!=='claude')throw fail('OFF');
       if(typeof options.allow==='function'&&!options.allow())throw fail('OFF');
@@ -131,7 +150,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
         if(!answered){answered=true;if(s.ac===ac&&s.busy){s.busy={...s.busy,answered:true};ping();}}
         try{options.onInit?.({model:r.model});}catch{}
         return r.value;
-      }catch(e){throw fail(ac.signal.aborted?'CANCELLED':TURN_CODE[e.code]||'PROVIDER');}
+      }catch(e){if(!ac.signal.aborted&&(e.code==='NETWORK'||e.code==='TICKET'))cut=e.code;throw fail(ac.signal.aborted?'CANCELLED':TURN_CODE[e.code]||'PROVIDER');}
     };
     const hooks={signal:ac.signal,checkpoint:async()=>!ac.signal.aborted&&same(member)(),changed:ping,
       progress:p=>{if(s.ac===ac&&s.busy){s.busy={...s.busy,part:p.part,total:p.total,title:String(p.title||'')};ping();}}};
@@ -144,10 +163,11 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
         ok=!!v.read&&['ok','partial'].includes(v.read.status)&&(v.scores?.judges||[]).some(j=>j.status==='ok');
         if(!ok)code=v.read?.status==='failed'?(v.read.reason||'READ_FAILED'):'JUDGES_FAILED';
       }catch(e){code=ac.signal.aborted?'CANCELLED':e.code||'READ_FAILED';}
+      if(!ok&&cut&&code!=='CANCELLED')code=cut;
       // 실패로 닫아도 서버가 첫 답을 돌려준 뒤였으면 횟수를 쓴다(되돌림은 서버가 겪은 공급자 쪽 실패뿐). 쓴 것인지는 서버의 답(counted)을 따르고,
       // 닫기가 닿지 못했으면 첫 답을 받았는지로 짐작한다(받았으면 이미 세었다). 화면은 이 값으로 「썼습니다 · 남은 수」나 「그대로」를 고른다
       let counted=answered;
-      try{const r=await api.finish(opened.ticket,ok);counted=r.counted===true;if(r.free)s.free={at:now(),value:{free:r.free,ready:true,maxChars:MAX_FREE_CHARS}};}catch{void refreshFree(member,{force:true});}
+      try{const r=await api.finish(opened.ticket,ok);counted=r.counted===true;if(r.free){s.free={at:now(),value:{free:r.free,ready:true,maxChars:MAX_FREE_CHARS}};s.freeSeq++;}}catch{void refreshFree(member,{force:true});}
       if(s.ac===ac){s.ac=null;s.busy=null;s.notice=ok?null:{code,counted};}
       ping();
     })();
@@ -233,6 +253,9 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
   /* 로그인이 바뀌면 그 계정의 심사를 멈춘다 */
   function accountChanged(login){
     for(const [member,s] of live)if(login?.synk_user_id!==member){s.ac?.abort();s.pending=null;}
+    // 새로 들어온 계정의 옛 조회 실패(로그인 풀림 따위)는 버리고 다시 묻는다(검수 C3)
+    const back=login?.synk_user_id?live.get(login.synk_user_id):null;
+    if(back?.free?.value?.error)back.free=null;
   }
   return {snapshot,act,accountChanged,classify,dispose:()=>{for(const s of live.values())s.ac?.abort();}};
 }

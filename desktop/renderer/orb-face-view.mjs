@@ -345,7 +345,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const readBoxes = Object.values(readRooms).map(r => r.rows);
   /* 솔리오 「사업계획서 원클릭」 방(솔리오_사업계획서_원클릭_20261201 가 한 장). 처음 보일 때 solio-bizplan-view.mjs로 세우고, 보이면 열고 숨으면 닫는다.
      계정이 바뀌거나 회원이 아니게 되면 세운 방을 버린다(앞 계정의 판이 다음 계정의 첫 장에 남지 않게). 「‹ 솔리오」는 첫 화면(카드)으로 간다 */
-  const bizRoom = $('[data-room="solio-bizplan"]'), bizHost = $('[data-bizplan-host]');
+  const bizRoom = $('[data-room="solio-bizplan"]'), bizHost = $('[data-bizplan-host]'), todoWrap = $('[data-todo-wrap]');
   let biz = null, bizAccount = null, bizOpen = false, bizFocusSeq = 0;
   function dropBizplan() {
     if (!biz) return;
@@ -1098,7 +1098,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     }
     renderAsides(asideName, s.rooms);
     // 방이 가려진 동안(옛 화면, 다른 공간) 스크롤은 사건 없이 0으로 돌아온다. 그릴 때마다 위쪽 흐림 표시를 지금 스크롤에 맞춘다(0.4.97 검수 A3)
-    for (const r of [app.solio, app.backup, app.visits, app.health, app.workflows, app.office, ...Object.values(app.asides).map(a => a.room)]) if (r.classList.contains('scrolled') && !(r.scrollTop > 0)) r.classList.remove('scrolled');
+    for (const r of [app.solio, app.backup, app.visits, app.health, app.workflows, app.office, todoWrap, ...Object.values(app.asides).map(a => a.room)]) if (r.classList.contains('scrolled') && !(r.scrollTop > 0)) r.classList.remove('scrolled');
     layers.app.setAttribute('aria-label', solio ? '솔리오' : room.space === 'workspace' ? 'Workspace' : 'PULSE');
     if (solio) {
       const t = room.solio;
@@ -1230,6 +1230,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : prog === 'bizplan' ? bizRoom : null) || app.solio;
     el.scrollTop = 0;
     el.classList.remove('scrolled');
+    // 사업계획서 방은 안쪽(방 화면)이 스크롤하고 그 자리를 지킨다(카드에서 온 줄). 위 끝 흐림은 안쪽 자리에 다시 맞춘다(검수 A1)
+    if (el === bizRoom && bizHost.scrollTop > 0) el.classList.add('scrolled');
     el.classList.remove('enter');
     if (el === app.solio) app.board.classList.remove('still');
     void el.offsetWidth;

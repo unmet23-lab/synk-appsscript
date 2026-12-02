@@ -21,7 +21,8 @@ function quoteMailto(task, { max = MAILTO_MAX } = {}) {
   const text = typeof task.answer === 'string' ? task.answer.trim() : '';
   const to = q ? quoteAddress(q.from) : '';
   if (!to || !text) return null;
-  const subj = String(q.subject ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  // 200자는 글자(코드 포인트)로 센다. UTF-16으로 자르면 이모지 반쪽이 남아 encodeURIComponent가 URIError를 던진다(검수 C5)
+  const subj = Array.from(String(q.subject ?? '').toWellFormed().replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200).join('');
   const subject = subj ? (/^re\s*:/i.test(subj) ? subj : 'Re: ' + subj) : '견적 문의 답장';
   const head = 'mailto:' + to + '?subject=' + encodeURIComponent(subject);
   // 줄바꿈은 메일 규칙대로 CRLF로 보낸다(RFC 6068)

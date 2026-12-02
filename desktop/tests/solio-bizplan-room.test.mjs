@@ -127,6 +127,24 @@ test('알림은 무료 심사를 썼으면 쓴 사실과 남은 수를, 아니�
   assert.match(solioBizplanScene({ ok: true, free, notice: { code: 'CANCELLED', counted: true }, view: view() }).notice, /남은 무료 심사는 2번입니다\.$/);
 });
 
+test('마지막 무료 심사가 실패로 끝나 다 쓴 화면도 까닭과 쓴 사실을 말한다(검수 B1)', () => {
+  const sc = solioBizplanScene({ ok: true, free: { limit: 3, used: 3, left: 0 }, notice: { code: 'CANCELLED', counted: true }, view: {} });
+  assert.equal(sc.kind, 'used-up');
+  assert.equal(sc.notice, '심사를 멈췄습니다. 이미 심사가 시작돼 무료 심사 1번을 썼습니다. 무료 심사를 모두 썼습니다.');
+  assert.equal(solioBizplanScene({ ok: true, free: { limit: 3, used: 3, left: 0 }, notice: { code: 'FREE_USED_UP' }, view: {} }).notice, '');
+});
+
+test('못 읽는 파일 장면은 형식대로 말하고, 암호 걸린 Word는 놓는 자리 알림이다(검수 B4)', () => {
+  const at = names => solioBizplanScene({ ok: true, free: null, notice: { code: 'PLAN_LOCKED', names }, view: {} });
+  assert.equal(at(['소개.pdf']).head, 'PDF는 아직 읽지 못합니다.');
+  assert.equal(at(['옛.doc']).head, '옛 Word 파일(.doc)은 아직 읽지 못합니다.');
+  assert.equal(at(['소개.pdf', '옛.doc']).head, 'PDF와 옛 Word 파일은 아직 읽지 못합니다.');
+  assert.equal(at(['소개.pdf', '계획.hwp']).head, '한글 파일은 아직 읽지 못합니다.');
+  const docx = at(['계획.docx']);
+  assert.equal(docx.kind, 'empty');
+  assert.equal(docx.notice, '「계획.docx」를 열지 못했습니다. 암호가 걸렸거나 다른 프로그램이 쓰는 중인지 봐 주세요.');
+});
+
 test('심사 중 멈추기 옆 글은 첫 답을 받기 전과 뒤를 가른다', () => {
   const busy = { stage: 'reading', part: 1, total: 4, plan: { name: '계획.docx', size: 1, chars: 10 }, data: [] };
   assert.equal(solioBizplanScene({ ok: true, free: null, busy }).stop.note, '지금 멈추면 무료 심사는 쓰지 않습니다');

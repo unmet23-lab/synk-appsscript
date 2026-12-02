@@ -84,7 +84,7 @@ function subsDone(snap, now) {
 /* 「한 번에 처리」에서 사람이 끝낸 일(컨트롤러가 이 PC에 적은 기록) */
 function humanDone(fin, now) {
   return (Array.isArray(fin) ? fin : []).filter(f => f && typeof f.say === 'string' && f.say.trim() && today(timeOf(f.at), now))
-    .map(f => ({ key: 'fin:' + f.key + ':' + f.at, at: f.at, where: typeof f.where === 'string' ? f.where : '', say: f.say }));
+    .map(f => ({ key: 'fin:' + f.key + ':' + f.at, at: timeOf(f.at), where: typeof f.where === 'string' ? f.where : '', say: f.say }));
 }
 
 /* 오늘 끝낸 일 모두. 늦은 시각이 위이고, 같은 때면 열쇠 차례다. 줄마다 「09:40」 꼴의 시각을 붙인다 */

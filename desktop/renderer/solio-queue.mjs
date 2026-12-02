@@ -260,7 +260,7 @@ function backupItems(scene, raw, now) {
   const update = raw?.update;
   if (update && typeof update.available === 'string' && !['running', 'installing'].includes(update.phase)) {
     const failed = update.phase === 'error';
-    out.push({ key: BACKUP_UPDATE_KEY, src: 'backup', where, since: null, done: `백업 부품을 새 판 ${update.available}로 올렸습니다.`, say: `백업 부품 새 판 ${update.available} — Windows 확인 한 번`,
+    out.push({ key: BACKUP_UPDATE_KEY, src: 'backup', where, since: null, done: `백업 부품을 새 판 ${update.available}${/[036]$/.test(update.available) ? '으로' : '로'} 올렸습니다.`, say: `백업 부품 새 판 ${update.available} — Windows 확인 한 번`,
       then: failed ? (update.code === 'RUN_ACTIVE' ? '백업이 끝난 뒤 다시 눌러 주세요.' : update.code === 'UPDATE_START' ? '관리자 확인을 받지 못했습니다. 관리자 계정이 아니면 관리자에게 부탁해 주세요.' : '백업 부품을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요.')
         : '누르면 백업 부품을 새 판으로 올립니다. 매시간 백업은 끝나는 대로 그대로 이어집니다.',
       acts: [{ id: 'backup-update:', label: '업데이트', kind: 'open', run: { backup: ['backup-update', ''] } }], wait: 'Windows가 물으면 「예」를 눌러 주세요. 다 올라가면 여기서 다음 일로 넘어갑니다.' });

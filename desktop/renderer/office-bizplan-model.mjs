@@ -727,7 +727,8 @@ export const attachesBizplan = dept => /기획/.test(String(dept?.name || ''));
    view: 본체 기능 판(office-feature-bizplan.cjs snapshot). 추천대로 바꾸는 것은 고친 문장이 있고 바꿀 수 있는 메모뿐이다.
    사람이 정할 곳(고칠 문장이 없거나 Word에서 고쳐야 하는 메모, 빈약한 평가 항목, 비어 있는 장)은 추천대로 바꾸지 않고 「한 번에 처리」 줄로 간다 */
 const clipText = (t, n) => { const v = String(t ?? '').replace(/\s+/g, ' ').trim(); return v.length > n ? v.slice(0, n - 1).trimEnd() + '…' : v; };
-const secTitleOf = (read, para) => { const sec = (read?.sections || []).find(x => (x.paras || []).includes(para) || x.head === para); return sec?.title ? String(sec.title).trim() : ''; };
+// 문단 번호가 없는 메모는 장을 찾지 않는다. 머리가 비어 있는 장(head 없음)과 잘못 맞지 않게 한다(검수 A5)
+const secTitleOf = (read, para) => { if (para == null) return ''; const sec = (read?.sections || []).find(x => (x.paras || []).includes(para) || x.head === para); return sec?.title ? String(sec.title).trim() : ''; };
 const autoFix = n => !!(n && n.fix && n.canReplace);
 /* 사람이 정할 곳 하나하나: { k, kind, name, say, then } */
 export function bizplanHumanItems(view) {
@@ -735,10 +736,12 @@ export function bizplanHumanItems(view) {
   if (!read || !['ok', 'partial'].includes(read.status)) return [];
   const drafts = view.drafts || {};
   const out = [];
+  // 바꿔 넣지 못하는 문장은 계획서를 연 프로그램에서 고친다. Word 계획서만 「Word에서」라고 말한다(검수 A4)
+  const editIn = read.plan?.kind === 'docx' ? 'Word에서' : '계획서 파일에서';
   for (const n of read.notes || []) {
     if (autoFix(n) || n.choice) continue;
     const where = secTitleOf(read, n.para), name = where || clipText(n.quote, 24);
-    const say = n.fix && !n.canReplace ? `사업계획서의 「${name}」 문장은 Word에서 직접 고쳐야 합니다.`
+    const say = n.fix && !n.canReplace ? `사업계획서의 「${name}」 문장은 ${editIn} 직접 고쳐야 합니다.`
       : n.kind === 'mismatch' ? `사업계획서의 「${name}」 숫자가 회사 자료와 다릅니다.` : `사업계획서의 「${name}」 문장은 근거를 직접 확인해 주세요.`;
     const then = n.fix && !n.canReplace ? `고친 문장: ${clipText(n.fix, 80)}`
       : n.kind === 'mismatch' ? (n.evidence ? `「${clipText(n.quote, 40)}」 — 자료에는 ${clipText(n.evidence, 50)}` : clipText(n.why, 90))
@@ -786,7 +789,8 @@ export function bizplanOneClick(view, { free = null, marks = 3 } = {}) {
   const used = free && Number.isInteger(free.used) ? free.used : null, limit = free && Number.isInteger(free.limit) ? free.limit : 3;
   return {
     head, sub, tally: board.ok.length ? marksIn(marks).map(m => [m, board.n[m]]) : [],
-    lab: board.ok.length ? `심사위원 ${iga(countWord(board.ok.length))} ${countWord(crits)} 항목에 단 표시 ${count}개` : '',
+    // 사람은 「하나」로 세지 않는다. 한 명만 답한 때는 「심사위원 한 명이」다(검수 A3)
+    lab: board.ok.length ? `심사위원 ${board.ok.length === 1 ? '한 명이' : iga(countWord(board.ok.length))} ${countWord(crits)} 항목에 단 표시 ${count}개` : '',
     fixes, give: live.length ? {
       line: `고친 문장 ${live.length}곳을 넣어 새 ${kindWord}파일을 원본 옆에 만듭니다. 원본은 그대로 둡니다.`,
       detail: parts.length ? `${parts.join(', ')} 바꿉니다.${uns ? ' 사실이면 미리 보기에서 그대로 둘 수 있습니다.' : ''}` : '',

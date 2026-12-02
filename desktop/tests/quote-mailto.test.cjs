@@ -46,3 +46,11 @@ test('main opens the mail program only through this builder, from the task recor
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
   assert.match(preload, /\['cancel','resume','terminal','mailDraft'\]\.includes\(action\)\?ipcRenderer\.invoke\('synk:office-task-action',id,action\)/);
 });
+
+test('a subject with emoji is cut by characters, so the mailto never breaks on half an emoji (review C5)', () => {
+  const subject = '가'.repeat(199) + '😀😀';
+  const m = quoteMailto(draft({ quoteSource: { from: 'a@example.com', subject } }));
+  assert.equal(new URL(m.url).searchParams.get('subject'), 'Re: ' + '가'.repeat(199) + '😀');
+  const lone = quoteMailto(draft({ quoteSource: { from: 'a@example.com', subject: '견적 \uD83D 문의' } }));
+  assert.match(new URL(lone.url).searchParams.get('subject'), /^Re: 견적 .+ 문의$/);
+});

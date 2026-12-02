@@ -11,6 +11,7 @@ const sizeOf = b => (!Number.isFinite(b) ? '' : b < 1024 ? `${b}B` : b < 1024 * 
 const charsOf = n => Number(n || 0).toLocaleString('ko-KR');
 const ADJ = ['', '', '두', '세', '네', '다섯'];
 const extOf = name => (/\.([^.]+)$/.exec(String(name || '')) || [])[1]?.toLowerCase() || '';
+const LOCKED_EXT = new Set(['hwp', 'hwpx', 'pdf', 'doc', 'docm']);
 
 /* 무료 심사를 이미 쓴 실패의 꼬리. 회사 서버는 심사가 첫 답을 돌려준 때 무료 1번으로 세고, 서버가 직접 겪은 공급자 쪽 실패만 되돌린다(회사 서버 ee2a860f58).
    그래서 첫 답을 받은 뒤 멈추거나 끊기면 1번을 쓴다. 본체가 서버의 finish 답(counted)을 알림에 싣고, 남은 수는 판의 free로 말한다 */
@@ -91,12 +92,14 @@ export function solioBizplanScene(snap, ui = {}) {
   const empty = emptyScene(snap, base);
   if (snap.pending && !snap.consent) return { ...empty, crumb: { name: snap.pending.plan.name, when: '' }, consent: consentScene(snap.pending, free) };
   const n = snap.notice;
-  if (n?.code === 'PLAN_LOCKED') {
-    const names = n.names || [], pdf = names.every(x => extOf(x) === 'pdf'), doc = names.every(x => extOf(x) === 'doc');
+  // 못 읽는 형식(한글 · PDF · 옛 Word)만 이 장면이다. 암호가 걸린 .docx 같은 PLAN_LOCKED는 놓는 자리 아래 알림으로 말한다(검수 B4)
+  const lockedNames = n?.code === 'PLAN_LOCKED' ? (n.names || []).filter(x => LOCKED_EXT.has(extOf(x))) : [];
+  if (lockedNames.length) {
+    const names = lockedNames, hwp = names.some(x => ['hwp', 'hwpx'].includes(extOf(x))), pdf = names.every(x => extOf(x) === 'pdf'), doc = names.every(x => ['doc', 'docm'].includes(extOf(x)));
     return { ...base, kind: 'locked', crumb: { name: names[0] || '', when: '' },
-      head: pdf ? 'PDF는 아직 읽지 못합니다.' : doc ? '옛 Word 파일(.doc)은 아직 읽지 못합니다.' : '한글 파일은 아직 읽지 못합니다.',
+      head: hwp ? '한글 파일은 아직 읽지 못합니다.' : pdf ? 'PDF는 아직 읽지 못합니다.' : doc ? '옛 Word 파일(.doc)은 아직 읽지 못합니다.' : 'PDF와 옛 Word 파일은 아직 읽지 못합니다.',
       sub: `${names.map(x => `「${x}」`).join(', ')} 파일은 보내지 않았고, 무료 심사도 그대로입니다.`,
-      how: pdf ? 'PDF를 만든 원본 Word 파일(.docx)을 놓아 주세요.' : doc ? 'Word에서 「다른 이름으로 저장」을 눌러 Word 문서(.docx)로 저장해 놓아 주세요.' : '한글 프로그램의 「다른 이름으로 저장」에서 파일 형식을 Word 문서(.docx)로 바꿔 저장한 뒤 놓아 주세요.',
+      how: hwp ? '한글 프로그램의 「다른 이름으로 저장」에서 파일 형식을 Word 문서(.docx)로 바꿔 저장한 뒤 놓아 주세요.' : pdf ? 'PDF를 만든 원본 Word 파일(.docx)을 놓아 주세요.' : doc ? 'Word에서 「다른 이름으로 저장」을 눌러 Word 문서(.docx)로 저장해 놓아 주세요.' : '한글 프로그램의 「다른 이름으로 저장」에서 파일 형식을 Word 문서(.docx)로 바꿔 저장한 뒤 놓아 주세요.',
       main: { label: '파일 고르기', act: 'pick' } };
   }
   const usedUp = n?.code === 'FREE_USED_UP' || (free && free.left === 0 && !read);
@@ -104,7 +107,9 @@ export function solioBizplanScene(snap, ui = {}) {
     return { ...base, kind: 'used-up', crumb: { name: planName, when: '' }, head: `무료 심사 ${free?.limit || FREE_LIMIT}번을 다 썼습니다.`,
       sub: '지난 심사 결과와 고친 파일은 그대로 볼 수 있습니다. 내 Claude나 ChatGPT 구독을 이어 내 사용량으로 계속 심사하는 길은 준비하고 있습니다.',
       main: read && ['ok', 'partial'].includes(read.status) ? { label: '지난 결과 보기', act: 'past' } : null,
-      fine: '고친 파일 받기와 미리 보기는 무료 심사와 따로 셉니다. AI를 다시 부르지 않기 때문입니다.' };
+      fine: '고친 파일 받기와 미리 보기는 무료 심사와 따로 셉니다. AI를 다시 부르지 않기 때문입니다.',
+      // 마지막 무료 심사가 멈춤 · 끊김으로 끝나 다 쓴 때도 왜 끝났는지와 1번을 쓴 사실을 함께 말한다(검수 B1)
+      notice: n?.code === 'FREE_USED_UP' ? '' : noticeText(n, free) };
   }
   const result = read && ['ok', 'partial'].includes(read.status) ? bizplanOneClick(view, { free }) : null;
   if (result && view.saved && snap.saved && !ui.back) {
@@ -230,7 +235,8 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     open() { if (opened) return; opened = true; if (typeof api?.onChanged === 'function') { try { off = api.onChanged(() => { void load(); }); } catch { off = null; } } void load(); },
     close() { opened = false; gen++; if (poll) clearTimer(poll); poll = null; try { off?.(); } catch {} off = null; },
     /* 첫 화면의 「한 번에 처리」 카드에서 연 그 줄(bizplanTodoItems의 run.bizplan.open) */
-    focus(key) { ui.human = true; ui.focus = typeof key === 'string' ? key : null; ui.back = true; changed(); },
+    // 첫 화면 카드에서 온 줄은 결과 한 장의 그 줄로 바로 간다. 받은 뒤 화면 · 무료를 다 쓴 화면 · 설정 칸에 막히지 않는다(검수 B2)
+    focus(key) { ui.human = true; ui.focus = typeof key === 'string' ? key : null; ui.back = true; ui.past = true; ui.settings = false; changed(); },
     refresh: load, act, drop,
     get snap() { return snap; },
     get ui() { return { ...ui }; },

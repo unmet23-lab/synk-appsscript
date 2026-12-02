@@ -25,15 +25,21 @@ const code=c=>Object.assign(new Error(c),{code:c});
 
 /* 회사 서버(ee2a860f58)처럼 센다: 표가 첫 답을 돌려줄 때 무료 1번을 쓰고, 공급자 쪽 실패를 겪은 표를 앱이 실패로 닫을 때만 되돌린다.
    hold: 그 차례(0부터)부터는 답하지 않고 멈춤(abort)을 기다린다 */
-function fakeServer({left=3,failTurns=false,hold=null}={}){
+function fakeServer({left=3,failTurns=false,hold=null,holdStart=false,netAfter=null}={}){
   const calls=[];let used=3-left,answered=0,provider=false,counted=false;
   const free=()=>({limit:3,used,left:3-used});
   return {calls,used:()=>used,
     status:async()=>({free:free(),ready:true,maxChars:50000}),
-    start:async chars=>{calls.push(['start',chars]);if(used>=3)throw code('FREE_USED_UP');answered=0;provider=false;counted=false;return {ticket:'ticket-1',free:free()};},
+    start:async(chars,opts={})=>{
+      calls.push(['start',chars]);
+      // holdStart: 표를 여는 답이 오지 않는다. 멈추면(신호) 끊긴다
+      if(holdStart)await new Promise((_,reject)=>{const stop=()=>reject(code('CANCELLED'));if(opts.signal?.aborted)stop();else opts.signal?.addEventListener('abort',stop,{once:true});});
+      if(used>=3)throw code('FREE_USED_UP');answered=0;provider=false;counted=false;return {ticket:'ticket-1',free:free()};},
     turn:async(ticket,prompt,schema,opts={})=>{
       calls.push(['turn',schema.properties.scores?'judge':schema.properties.notes?'notes':'items']);
       if(failTurns){provider=true;throw code('PROVIDER');}
+      // netAfter: 그만큼 답한 뒤 앱과 서버 사이가 끊긴다. 서버가 겪은 공급자 실패가 아니라 되돌리지 않는다
+      if(netAfter!=null&&answered>=netAfter)throw code('NETWORK');
       if(hold!=null&&answered>=hold)return new Promise((_,reject)=>{const stop=()=>reject(code('CANCELLED'));if(opts.signal?.aborted)stop();else opts.signal?.addEventListener('abort',stop,{once:true});});
       answered++;if(!counted){counted=true;used++;}
       return {value:answerFor(prompt,schema),model:'claude-opus-5-5'};
@@ -149,6 +155,28 @@ test('첫 답을 받은 뒤에 멈추면 무료 1번을 썼다고 알리고 남�
   const v=await t.idle();
   assert.deepEqual(t.server.calls.at(-1),['finish',false]);
   assert.deepEqual(v.notice,{code:'CANCELLED',counted:true});
+  assert.equal(t.server.used(),1);
+  assert.deepEqual(v.free,{limit:3,used:1,left:2});
+});
+
+test('표를 여는 동안 멈춰도 멈춤이 듣고 심사는 돌지 않는다(검수 C1)', async () => {
+  const t=await setup({holdStart:true});
+  await t.s.act(t.a,'pick');
+  const going=t.s.act(t.a,'consent');
+  await waitBusy(t,b=>b.stage==='open');
+  assert.deepEqual(await t.s.act(t.a,'stop'),{ok:true});
+  assert.deepEqual(await going,{ok:false,code:'CANCELLED'});
+  const v=await t.idle();
+  assert.deepEqual(v.notice,{code:'CANCELLED',counted:false});
+  assert.equal(t.server.calls.filter(c=>c[0]==='turn').length,0,'차례를 하나도 부르지 않는다');
+  assert.equal(t.server.used(),0);
+});
+test('첫 답 뒤 서버와 끊기면 「연결이 끊겨」 알림과 무료 1번을 쓴 사실이 선다(검수 C2)', async () => {
+  const t=await setup({netAfter:1});
+  await t.s.act(t.a,'pick');
+  await t.s.act(t.a,'consent');
+  const v=await t.idle();
+  assert.deepEqual(v.notice,{code:'NETWORK',counted:true});
   assert.equal(t.server.used(),1);
   assert.deepEqual(v.free,{limit:3,used:1,left:2});
 });
