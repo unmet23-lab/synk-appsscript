@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-10",
+  "updatedAt": "2026-12-03",
   "registrationStatus": "계정_가입현황.md",
   "labInternationalSetup": "온라인마케팅지도/youtube-setup-20260920.json",
   "labInternationalSocialSetup": "온라인마케팅지도/intl-social/execution-20260920.json",
@@ -59,7 +59,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진 및 러시아 RUTUBE 집중으로 중단",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진 및 러시아 RUTUBE 집중으로 중단",
       "dailyFrom": "2026-11-17",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -555,7 +557,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-16",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -749,7 +753,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-17",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -807,7 +813,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-19",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -865,7 +873,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-16",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -921,7 +931,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 추천 유입 없는 메신저라 중단 · 우즈벡 인스타와 유튜브 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 추천 유입 없는 메신저라 중단 · 우즈벡 인스타와 유튜브 집중",
       "dailyFrom": "2026-11-17",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -963,7 +975,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1004,7 +1018,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 중앙값 부진(2~4회)으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 중앙값 부진(2~4회)으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1045,7 +1061,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1086,7 +1104,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진 및 스페인어 멕시코 일원화로 중단",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진 및 스페인어 멕시코 일원화로 중단",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1127,7 +1147,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1168,7 +1190,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1211,7 +1235,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1295,7 +1321,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1336,7 +1364,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 중앙값 부진(2~4회)으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 중앙값 부진(2~4회)으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-17",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1377,7 +1407,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 중앙값 부진(2~4회)으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 중앙값 부진(2~4회)으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-17",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1418,7 +1450,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진으로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-17",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1459,7 +1493,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 반응 부진 및 미얀마 틱톡 집중으로 중단",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 반응 부진 및 미얀마 틱톡 집중으로 중단",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1951,7 +1987,9 @@
       "publisher": "direct-after-connection",
       "connection": "needs-bot-admin",
       "profileStatus": "bio-218-of-255-saved-and-full-four-line-new-public-page-rechecked-2026-09-14; channel-photo-name-personal-info-visibility-bot-permissions-links-unchanged; existing-copy-reused; native-language-review-incomplete; no-posts-sent",
-      "dailyLine": "LAB 몽골",
+      "previousDailyLine": "LAB 몽골",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 구독자 1명 · 추천 유입 없는 메신저라 중단",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 구독자 1명 · 추천 유입 없는 메신저라 중단",
       "loginIdentityRef": "telegram-owner",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "countryCode": "MN",
@@ -2246,7 +2284,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-16",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -2291,7 +2331,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-17",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -2336,7 +2378,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-17",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -2406,7 +2450,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
+      "dailyBlocked": "2026-12-03 발행 중단(유호님 확정) — 틱톡 중복 제재(조회 0)로 중단 · 5개국 보강 집중",
       "dailyFrom": "2026-11-17",
       "dailyFormatsFrom": {
         "노래": "미정"

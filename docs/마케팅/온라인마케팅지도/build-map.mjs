@@ -172,9 +172,10 @@ const countries = production.countries.map(country => ({
   localReviewStatus:'역번역 세 겹 + 언어판 뜻 검사(설계 12 · 13항)',
   contentStatus:`현지 ${slotLabel(country.code)}`,
   uploadPlan:uploadPlan.countries[country.code].current || `하루 두 편 준비 중 — ${uploadPlan.bufferDays}일 비축 · 돌림표`,
-  publishStatus:(() => { const rows = ledgerOf(country.code), done = rows.filter(row => row.publicProfileComplete === true).length, open = rows.filter(row => row.publicProfileComplete === false).length; return `매일 흐름 ${rows.filter(row => row.dailyLine).length}/${rows.length}곳 · 프로필 완성 ${done} · 미완 ${open}` + (rows.length - done - open ? ` · 기록 없음 ${rows.length - done - open}` : ''); })(),
+  publishStatus:(() => { const rows = ledgerOf(country.code), done = rows.filter(row => row.publicProfileComplete === true).length, open = rows.filter(row => row.publicProfileComplete === false).length, stopped = rows.filter(row => row.dailyOff).length; return `매일 흐름 ${rows.filter(row => row.dailyLine).length}/${rows.length}곳` + (stopped ? ` · 발행 중단 ${stopped}` : '') + ` · 프로필 완성 ${done} · 미완 ${open}` + (rows.length - done - open ? ` · 기록 없음 ${rows.length - done - open}` : ''); })(),
   appStatus:'출시 계획 · 공개 출시 미확인',
-  nextAction:(uploadPlan.countries[country.code].current ? `지금: ${uploadPlan.countries[country.code].current}. ` : '') + `계획: 현지 ${slotLabel(country.code)}, ${uploadPlan.bufferDays}일치를 계정마다 순서를 섞어 예약(설계 11-10). ` + (ledgerOf(country.code).every(row => row.dailyLine) && ledgerOf(country.code).length ? '계정이 매일 흐름에 들어가 있다 — 현지 시각으로 옮기고 둘째 칸을 더한다.' : '계정 장부에 줄 · 현지 시각 · 시간대 · 언어를 넣고, 빈 프로필을 채운 뒤 현지어판을 건다.'),
+  // 발행을 멈춘 계정(원장 dailyOff — 12-03 LAB 재편)은 「줄을 넣으라」는 다음 할 일에서 뺀다. 계정은 원장에 그대로 둔다
+  nextAction:(uploadPlan.countries[country.code].current ? `지금: ${uploadPlan.countries[country.code].current}. ` : '') + `계획: 현지 ${slotLabel(country.code)}, ${uploadPlan.bufferDays}일치를 계정마다 순서를 섞어 예약(설계 11-10). ` + (() => { const rows = ledgerOf(country.code), live = rows.filter(row => !row.dailyOff); return rows.length && !live.length ? '이 나라 계정은 모두 매일 발행을 멈췄다(원장 dailyOff) — 계정은 두고 판을 걸지 않는다.' : live.length && live.every(row => row.dailyLine) ? '계정이 매일 흐름에 들어가 있다 — 현지 시각으로 옮기고 둘째 칸을 더한다.' : '계정 장부에 줄 · 현지 시각 · 시간대 · 언어를 넣고, 빈 프로필을 채운 뒤 현지어판을 건다.'; })(),
   condition:country.localConditionsStatus,
   sourceLabel:country.sourceType === 'previous-conversation-plan' ? '2026-09-20 대화의 국가별 2플랫폼 계획 · 수요 순위 아님' : `${country.planStatus} · 수요 순위 아님`
 }));

@@ -540,13 +540,22 @@ test('실제 sns-계정.json — 모든 계정이 매일 판 줄 · 매일 판 �
 });
 
 // 11-10 LAB 하루 두 편 · 39계정(설계 1): LAB 모든 계정에 줄 · 현지 칸 · IANA 시간대 · 언어 · 나라 · 예약 경로가 있다 — 예약큐 · 검사 ⑩ · ⑫ · ⑯ · 돌림표가 읽는다.
-test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡이 더해짐) 모두 줄 · 현지 칸(13:00 이야기 · 21:00 노래, 텔레그램은 21:00 노래 하나 — 11-10 밤 퀴즈에서 노래로, 우즈베크 텔레그램은 11-20부터 13:00 이야기도) · 시간대 · 언어 · 경로', () => {
+test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡이 더해짐) 모두 줄(12-03부터 23곳은 발행 중단 · 옛 줄 보존) · 현지 칸(13:00 이야기 · 21:00 노래, 텔레그램은 21:00 노래 하나 — 11-10 밤 퀴즈에서 노래로, 우즈베크 텔레그램은 11-20부터 13:00 이야기도) · 시간대 · 언어 · 경로', () => {
   const T = require('../tools/lib/계정시간.js');
   const real = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'docs', '마케팅', 'sns-계정.json'), 'utf8').replace(/^﻿/, '')).accounts;
   const lab = Object.entries(real).filter(([, a]) => a.brand === 'LAB');
   assert.equal(lab.length, 40); // 11-19 쉬던 yuhobuilds 틱톡을 LAB 캄보디아 틱톡(lab-kh-tiktok)으로 바꿨다
+  // 12-03 유호님 확정 — 중복 제재 · 반응 부진 23곳은 매일 판에서 뺐다(계정은 원장에 둔다). 매일 판 LAB은 17곳
+  assert.equal(lab.filter(([, a]) => a.dailyLine).length, 17, '매일 판 LAB 계정 수');
+  assert.equal(lab.filter(([, a]) => a.dailyOff).length, 23, '발행 중단 LAB 계정 수');
   for (const [key, a] of lab) {
-    assert.ok(a.dailyLine, `${key}: 줄`);
+    // 중단한 계정은 줄을 지우고 옛 줄을 previousDailyLine에 남기며, 남은 미예약 판이 걸리지 않게 dailyBlocked도 함께 적는다
+    if (a.dailyOff) {
+      assert.equal(a.dailyLine, undefined, `${key}: 중단한 계정은 줄이 없다`);
+      assert.ok(a.previousDailyLine, `${key}: 옛 줄 보존`);
+      assert.ok(a.dailyBlocked, `${key}: 중단한 계정은 막힘도 적는다`);
+    } else assert.ok(a.dailyLine, `${key}: 줄`);
+    const line = a.dailyLine || a.previousDailyLine;
     assert.ok(T.validZone(a.timeZone) && /\//.test(a.timeZone), `${key}: IANA 시간대 ${a.timeZone}`);
     assert.match(String(a.language), /^[a-z]{2,3}(-[A-Za-z]+)?$/, `${key}: 언어`);
     // 겨누는 나라는 하나 — 나라 코드, 아니면 「전 세계」(audience global · 판본 키). 둘 다이거나 둘 다 없으면 안 된다(유호님 11-10 「국가타겟을 정해서 헷갈리면 절대 안 돼」)
@@ -562,10 +571,10 @@ test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡이 더해�
     if (a.dailyFormatsFrom) assert.equal('퀴즈' in a.dailyFormatsFrom, false, `${key}: 닫아 둔 칸 열쇠도 노래다(퀴즈 열쇠가 남으면 21:00 칸이 열린다)`);
     // 현지 시각: 몽골 네 계정은 11-09 결정 시각(한국 13:00 · 21:00) 그대로, 나머지는 현지 13:00 · 21:00
     const korea = a.dailyTimes.map((t) => T.localTime(T.zonedMs('2026-11-20', t, a.timeZone), 'Asia/Seoul'));
-    if (a.countryCode === 'MN' && a.dailyLine === 'LAB 몽골') assert.deepEqual(korea, 한칸 ? ['21:00'] : ['13:00', '21:00'], `${key}: 몽골은 한국 시각 그대로`);
+    if (a.countryCode === 'MN' && line === 'LAB 몽골') assert.deepEqual(korea, 한칸 ? ['21:00'] : ['13:00', '21:00'], `${key}: 몽골은 한국 시각 그대로`);
     else assert.deepEqual(a.dailyTimes, 한칸 ? ['21:00'] : ['13:00', '21:00'], `${key}: 현지 13:00 · 21:00`);
     // 시작은 여는 날(그 전엔 「미정」)
-    if (a.dailyLine === 'LAB 나라별') assert.ok(a.dailyFrom === '미정' || /^\d{4}-\d{2}-\d{2}$/.test(a.dailyFrom), `${key}: dailyFrom ${a.dailyFrom}`);
+    if (line === 'LAB 나라별') assert.ok(a.dailyFrom === '미정' || /^\d{4}-\d{2}-\d{2}$/.test(a.dailyFrom), `${key}: dailyFrom ${a.dailyFrom}`);
   }
   assert.equal(new Set(lab.map(([, a]) => a.language)).size, 21);
   assert.equal(new Set(lab.map(([, a]) => a.countryCode).filter(Boolean)).size, 25);
