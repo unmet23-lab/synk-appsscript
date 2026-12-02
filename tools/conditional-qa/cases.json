@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 258,
+  "expectedCount": 259,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2067,6 +2067,14 @@
       "file": "experiences/solo-backup-rust/tests/host-exe.test.cjs",
       "name": "WorkBackup.exe --solio: hello first, calls as the window answers them, busy for a second host, the end at bye or the input end",
       "group": "솔리오 백업 호스트의 종료와 재기동",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S259",
+      "file": "tests/작업실예약.test.mjs",
+      "name": "Windows 실행기는 이전 로그가 잠겨도 다음 단계까지 실행하고 시간 초과를 보존한다",
+      "group": "예약큐 Windows 실행기의 로그 잠금과 시간 초과",
       "route": "windows",
       "profile": "default"
     }
