@@ -349,8 +349,8 @@
     {
       "id": "sits.4",
       "칸": "진행",
-      "글": "Tungi 3 da hali vazifa…",
-      "원문": "새벽 3시에 아직 과제…",
+      "글": "Tungi soat 3,\nvazifa hali tugamadi…",
+      "원문": "새벽 3시,\n과제가 아직 안 끝났어…",
       "초": [
         17.5,
         19.4
@@ -602,8 +602,8 @@
     {
       "id": "sits.5",
       "칸": "진행",
-      "글": "Tun boʻyi qoʻshiq…\nyana dars…",
-      "원문": "밤새 노래…\n또 수업…",
+      "글": "Tun boʻyi qoʻshiq aytib…\nyana dars…",
+      "원문": "밤새 노래 부르고…\n또 수업…",
       "초": [
         28.6,
         30.4
