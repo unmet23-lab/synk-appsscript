@@ -305,9 +305,34 @@ test('returning after an off-screen save rereads server status and totals',async
   assert.equal(f.api.state.draft.status,'closed');assert.equal(f.api.state.draft.revision,2);assert.equal(f.api.state.dirty,false);assert.equal(f.api.state.data.registrations.products[0].records,0);assert.equal(f.api.state.registrationStale,false);
 });
 
+// 솔리오 앱의 「피드백 · 문의」 글(서버 solio-feedback.mjs)
+const solioRow=(status='new',extra={})=>({id:'b'.repeat(64),source:'solio-app',kind:'bug',email:'',accountId:'11111111-1111-4111-8111-111111111111',appVersion:'0.5.23',receiptNo:'BBBBBBBB',type:'솔리오 앱 · 고장',
+  message:'<b>지어낸 글</b> 글이 겹쳐 보여요',createdAt:'2026-12-02T03:00:00Z',revision:1,status,registration:null,salesPurpose:null,salesOutcome:null,replyDraft:'',task:null,
+  classification:{category:'solio',label:'솔리오 고장',reason:'솔리오 앱의 「피드백 · 문의」에서 「고장」 종류로 보낸 글이에요.',nextAction:'무엇을 눌렀고 어떻게 됐는지 읽어요.',isTest:false},...extra});
+test('a Solio note shows its account, app version and receipt instead of an email, with no reply draft or sales form',async()=>{
+  const f=fixture(),view=data();view.items=[solioRow()];f.api.state.data=view;f.api.select(view.items[0].id);
+  let html=f.api.panel();
+  assert.match(html,/솔리오 고장/);assert.match(html,/계정 11111111 · /);assert.match(html,/보낸 계정 번호<\/dt><dd class="wi-email">11111111-1111-4111-8111-111111111111/);assert.match(html,/0\.5\.23 · BBBBBBBB/);
+  assert.match(html,/&lt;b&gt;지어낸 글/);assert.doesNotMatch(html,/<b>지어낸|undefined|data-wi-draft|초안 복사|data-sales-form|답변받을 이메일|후속 할 일/);
+  assert.match(html,/name="status" value="closed"/);assert.match(html,/type="submit"/);
+  assert.match(html,/data-search="[^"]*bbbbbbbb/,'the receipt number is searchable');
+  const saved=[];f.context.FormData=class{constructor(form){this.form=form;}get(name){return this.form.values[name]??null;}};
+  f.context.api=async(path,body)=>{saved.push({path,body});return path==='/api/website-inquiries'?view:{item:{...view.items[0],status:'closed',revision:2}};};
+  f.api.state.draft.status='closed';
+  await f.listeners.submit({target:{matches:selector=>selector==='[data-wi-form]',closest:()=>null,values:{status:'closed'}},preventDefault(){}});
+  assert.deepEqual({...saved[0].body},{revision:1,status:'closed'},'closing needs no purpose and sends no reply text');
+});
+test('erasing a Solio note never mentions a Google original or a task',()=>{
+  const f=fixture(),view=data(),row=solioRow();view.items=[row];f.api.state.data=view;f.api.select(row.id);
+  assert.match(f.api.panel(),/Google에는 이 글이 없어요/);
+  f.api.state.erasure={id:row.id,revision:1,google:'none',task:null,isTest:false,expiresAt:'2026-12-02T03:10:00Z',token:'t'};
+  const html=f.api.panel(),erase=html.slice(html.indexOf('data-wi-erase '));
+  assert.match(erase,/글 · 계정 번호 · 앱 버전을 지워요/);assert.doesNotMatch(erase,/Google 원본|함께 지워요/);assert.match(erase,/data-wi-action="erase"[^>]*>지우기</);
+});
+
 test('every sentence the inquiry screen writes itself is in the polite 해요 style',()=>{
   const f=fixture(),states=[data(),{...data(),settings:{enabled:false,revision:1,intervalMinutes:5},connection:{configured:true,formId:'form-id'},run:{status:'paused',lastSuccessAt:null}},{...data(),settings:{enabled:true,revision:1,intervalMinutes:5},connection:{configured:true,formId:'form-id'},run:{status:'ready',lastSuccessAt:'2026-10-21T01:05:00Z'}}];
-  for(const status of ['new','reviewing','replied','closed'])states.push({...states[2],items:[inquiry('x-'+status,status)]});
+  for(const status of ['new','reviewing','replied','closed'])states.push({...states[2],items:[inquiry('x-'+status,status)]},{...states[2],items:[solioRow(status)]});
   for(const view of states){f.api.state.data=view;f.api.state.scope='all';if(view.items.length)f.api.select(view.items[0].id);else f.api.select(null);
     const text=f.api.panel().replace(/<[^>]+>/g,' ');
     assert.doesNotMatch(text,/[가-힣](습니다|합니다|입니다|됩니다)[.!?]?(\s|$)/,text.slice(0,200));

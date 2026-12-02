@@ -1,6 +1,7 @@
 import {createHash,createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
 import {WEBSITE_INQUIRY_FORM_ID} from './website-inquiry-google.mjs';
 import {websiteInquiryRegistration,summarizeWebsiteRegistrations} from './website-inquiry-registration.mjs';
+import {pruneSolioFeedbackSends,receiveSolioFeedback,SOLIO_FEEDBACK_SOURCE} from './solio-feedback.mjs';
 import {directInquiryCandidate,directRetentionPeriod,eligibleFact,formInquiryCandidate,formInquiryChannel,funnelPeriod,funnelSummary,mergeSalesCounts,salesContribution,normalizeSalesOutcome,salesOutcomeView} from './website-inquiry-funnel.mjs';
 
 const ROWS='websiteInquiries',STATE='websiteInquiryState',CONFIG='websiteInquiryConfig',ERASED='websiteInquiryErasures',FINALIZED='websiteInquiryFinalCounts',LEGACY_PENDING='websiteInquiryHistoricalUnconfirmed',CONFIRM_MINUTES=10;
@@ -114,13 +115,16 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     if(!room||!person)throw fail('INQUIRY_TASK_TARGET','할 일을 받을 「나에게」 대화방을 찾지 못했어요. 이 관리자 계정이 메신저 계정과 이어져 있는지 봐 주세요.',409);
     return {roomId:room.id,taskUserId:person.id};
   }
+  // 솔리오 앱의 「피드백 · 문의」 줄(solio-feedback.mjs). 홈페이지 글 분류, 영업 집계, Google 확인, 할 일을 거치지 않는다.
+  const fromSolio=row=>row?.source===SOLIO_FEEDBACK_SOURCE;
   function rowClassification(row,data){
+    if(fromSolio(row))return row.classification;
     // Preserve known excluded records while interpreting historical types from the current form.
     return websiteInquiryClassificationView(row.salesFinalized||row.classification?.isTest||['test','privacy'].includes(row.classification?.category)?row.classification:classifyWebsiteInquiry(data));
   }
   const finalizedForm=row=>row.salesFinalized===true;
   function storedFormCandidate(row){
-    if(finalizedForm(row))return null;
+    if(finalizedForm(row)||fromSolio(row))return null;
     const data=store.decrypt(row.payload);
     return formInquiryCandidate(data,rowClassification(row,data),row.salesPurpose);
   }
@@ -131,7 +135,7 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     const classification=row.salesPurpose==='privacy'?classifyWebsiteInquiry(data,{confirmedPrivacy:true}):original;
     const draft=classification!==original&&!row.draftEdited?classification.draft:row.replyDraft;
     const registration=websiteInquiryRegistration({...data,classification});
-    const candidate=finalizedForm(row)?null:formInquiryCandidate(data,original,row.salesPurpose);
+    const candidate=finalizedForm(row)||fromSolio(row)?null:formInquiryCandidate(data,original,row.salesPurpose);
     return {id:row.id,revision:row.revision,...data,status:row.status,classification,registration,salesPurpose:candidate?{...candidate.purpose,revision:row.revision}:null,salesOutcome:salesOutcomeView(eligibleFact(candidate),row.salesOutcome,row.revision),replyDraft:draft,draftEdited:row.draftEdited===true,
       importedAt:row.importedAt,updatedAt:row.updatedAt,sourceHref:sourceHref(row.id),task:row.task?.state==='linked'?{state:'linked',href:taskHref(row.task.roomId,row.task.messageId),id:row.task.taskId}:row.task?{state:row.task.state}:null};
   }
@@ -229,6 +233,8 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     return {settings:next};
   }
   function finalizeForm(row){
+    // 솔리오 글은 영업 집계가 아니라 옮길 값이 없다. 닫은 것만 적는다.
+    if(fromSolio(row))return {...row,salesFinalized:true};
     const data=store.decrypt(row.payload);
     const candidate=formInquiryCandidate(data,rowClassification(row,data),row.salesPurpose);
     if(candidate?.purpose.pending)throw fail('INQUIRY_PURPOSE_PENDING','종결하기 전에 문의 목적을 골라 저장해 주세요. 확인 대기로 둔 문의의 상담·계약 기록은 보존돼요.',409);
@@ -259,8 +265,9 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     if(input.status!==undefined&&!STATES.has(input.status))throw fail('INQUIRY_STATUS','처리 상태 값이 맞지 않아요. 상태를 다시 골라 주세요.');
     if(input.replyDraft!==undefined&&(typeof input.replyDraft!=='string'||input.replyDraft.length>6000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(input.replyDraft)))throw fail('INQUIRY_INVALID','답변 초안이 너무 길거나 쓸 수 없는 글자가 있어요. 6,000자 안으로 줄여 주세요.');
     if(!row.salesFinalized&&input.status==='closed'&&row.status!=='closed')row=finalizeForm(row);
-    const draft=input.replyDraft===undefined?row.replyDraft:input.replyDraft.trim();
-    const next={...row,status:input.status||row.status,replyDraft:draft,draftEdited:row.draftEdited||input.replyDraft!==undefined,revision:row.revision+1,updatedAt:now()};
+    // 솔리오 글에는 답변 초안이 없다. 옛 화면이 빈 초안을 보내도 남기지 않는다.
+    const edited=!fromSolio(row)&&input.replyDraft!==undefined,draft=edited?input.replyDraft.trim():row.replyDraft;
+    const next={...row,status:input.status||row.status,replyDraft:draft,draftEdited:row.draftEdited||edited,revision:row.revision+1,updatedAt:now()};
     store.put(ROWS,id,next);return next;
   }
   // Erasing one inquiry (a deletion request, or the end of a cohort) takes two calls. checkErase() states what
@@ -282,14 +289,15 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
   }
   async function checkErase(user,id,input,context={}){
     user=current(user,context);
-    const {responseId}=store.decrypt(erasable(id,input,['revision']).payload);
-    let google='unknown';
+    const found=erasable(id,input,['revision']),solio=fromSolio(found),{responseId}=store.decrypt(found.payload);
+    // 솔리오 글은 Google에 원본이 없다.
+    let google=solio?'none':'unknown';
     // Read with the responseId field only. A failed check never blocks the erasure; it is shown as unknown.
-    if(reader.configured?.()===true&&typeof reader.responseState==='function'){
+    if(!solio&&reader.configured?.()===true&&typeof reader.responseState==='function'){
       try{google=await reader.responseState({responseId,signal:context.signal});}catch{context.signal?.throwIfAborted();}
     }
     user=current(user,context);const row=erasable(id,input,['revision']),until=Date.parse(now())+CONFIRM_MINUTES*60000;
-    return {erasure:{id,revision:row.revision,google:['present','deleted'].includes(google)?google:'unknown',task:taskPlan(row),isTest:row.classification?.isTest===true,
+    return {erasure:{id,revision:row.revision,google:['present','deleted','none'].includes(google)?google:'unknown',task:taskPlan(row),isTest:row.classification?.isTest===true,
       expiresAt:new Date(until).toISOString(),token:confirmation(user,row,until)}};
   }
   // What erase() will do with the task: remove (linked · pending), leave it in a room nobody can open (unreachable), or none.
@@ -322,6 +330,8 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       secure(()=>store.transaction(()=>{
         if(store.get(ROWS,id)?.revision!==row.revision)throw fail('INQUIRY_REVISION','그사이 문의가 바뀌었어요. 새로 읽어 주세요.',409);
         store.remove(ROWS,id);store.put(ERASED,id,{id,erasedAt});
+        // 솔리오 글: 같은 글로 이어 둔 번호(solio-feedback.mjs aliases)로 다시 와도 되살아나지 않게 한다.
+        for(const alias of row.aliases||[])store.put(ERASED,alias,{id:alias,erasedAt,of:id});
       }));
     }catch(error){
       // The task is gone already: mark it, so the screen offers no dead link and the next try goes straight to the row.
@@ -362,6 +372,13 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,
       ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||now(),updatedAt:now(),task:prior?.task||null};
     putRow(id,row);return row;
+  }
+  // 솔리오 앱에서 온 글 한 건. 관리자 화면의 동작이 아니라 로그인한 회원의 접수라 current()를 거치지 않는다(누구인지는 solio-feedback.mjs가 Bearer로 확인했다).
+  // 확인과 저장은 한 거래 안이다. 할 일도 알림도 만들지 않는다.
+  function receiveSolio(input){
+    if(stopped)throw fail('INQUIRY_STOPPED','문의 수집을 멈추는 중이에요. 잠시 뒤 다시 해 주세요.',503);
+    return secure(()=>store.transaction(()=>receiveSolioFeedback({store,rows:ROWS,erased:ERASED,at:now(),write:(id,row)=>store.put(ROWS,id,row),
+      rights:message=>{const hint=rightsHint(message);return hint.direct||hint.review;}},input)));
   }
   function linkTask(row,user){
     if(row.classification.isTest)return;
@@ -438,6 +455,8 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     }
   }
   function tick(options={}){
+    // 솔리오 글의 하루 횟수 기록에서 하루가 지난 때를 지운다. 못 지워도 수집은 이어 간다.
+    if(!stopped)try{pruneSolioFeedbackSends(store,now());}catch{}
     if(pending)return pending;
     pending=scan(options).finally(()=>{pending=null;});return pending;
   }
@@ -472,5 +491,5 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     return legacy.length;
   });
   if(secure(migrateClosed))cleanWal(true);
-  return {workspace,get,verify,configure,update,sales,funnel,checkErase,erase,tick,health,close};
+  return {workspace,get,verify,configure,update,sales,funnel,checkErase,erase,receiveSolio,tick,health,close};
 }

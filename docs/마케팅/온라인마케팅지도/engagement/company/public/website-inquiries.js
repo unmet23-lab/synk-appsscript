@@ -51,6 +51,9 @@ function wiSelect(id){
 }
 function wiCanLeave(){return !websiteInquiryState.dirty||confirm('저장하지 않은 답변 초안 변경을 버릴까요?');}
 const wiTest=row=>row?.classification?.isTest===true;
+// 솔리오 앱의 「피드백 · 문의」에서 온 글(서버 solio-feedback.mjs): 이메일이 없고 계정 번호 · 앱 버전이 있다. 앱 안 답장 길이 없어 답변 초안을 두지 않는다.
+const wiSolio=row=>row?.source==='solio-app';
+const wiWho=row=>wiSolio(row)?'계정 '+String(row.accountId||'').slice(0,8):row.email;
 const wiRegistration=row=>!wiTest(row)&&!['privacy','test'].includes(row?.classification?.category)&&wiProducts.includes(row?.registration?.productId)?row.registration:null;
 const wiProductMatch=(row,id)=>row.status!=='closed'&&wiRegistration(row)?.productId===id;
 // 집계는 서버 값만 쓴다. 연결·첫 전체 수집·최신 GET이 확인되기 전에는 0건으로 단정하지 않는다.
@@ -85,7 +88,7 @@ function wiTime(value){return wiWhen(value)||'아직 없어요';}
 function wiStamp(value){const date=wiDate(value);if(!date)return '';const day=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(d);return day(date)===day(new Date())?wiClock(value):wiWhen(value);}
 function wiEvery(data){const minutes=Number(data?.settings?.intervalMinutes);return Number.isInteger(minutes)&&minutes>0?minutes:null;}
 function wiButton(action,label,disabled=false,classes='small'){return `<button class="btn${classes?' '+classes:''}" type="button" data-wi-action="${escape(action)}" ${disabled?'disabled':''}>${escape(label)}</button>`;}
-function wiSearchText(row){return [row.email,row.type,row.classification?.label,row.message].filter(Boolean).join(' ').toLowerCase();}
+function wiSearchText(row){return [row.email,row.accountId,row.receiptNo,row.type,row.classification?.label,row.message].filter(Boolean).join(' ').toLowerCase();}
 function wiStopped(data){return !!data.settings?.enabled&&data.schedulerEnabled===false&&!['failed','running','not-connected'].includes(data.run?.status);}
 // 왼쪽 메뉴 숫자: 불러온 자료가 있을 때만, 새 고객 문의 수(내 차례라 코랄을 쓰지 않는다).
 function websiteInquiriesNavCount(){const s=websiteInquiryState;if(!s.data||s.identity!==wiIdentity()||state.user?.role!=='admin')return null;return {value:wiCounts(s.data.items).new,tone:'',label:'새 문의'};}
@@ -93,7 +96,7 @@ function wiHead(){
   const s=websiteInquiryState,data=s.data,busy=s.saving||s.loading,counts=data?wiCounts(data.items):null;
   const actions=data?`${wiButton('collect','지금 수집',busy||!data.settings?.enabled||!data.connection?.configured,'')}<button type="button" class="btn icon" data-wi-action="reload" aria-label="새로 읽기" title="새로 읽기" ${busy?'disabled':''}>${mtIcon('refresh')}</button>${data.connection?.formId?`<a class="mt-link" href="https://docs.google.com/forms/d/${escape(data.connection.formId)}/edit#responses" target="_blank" rel="noopener noreferrer">Google 원본 열기</a>`:''}`:'';
   const meter=counts?mtMeter([{label:'새 문의',value:counts.new,unit:'건',tone:counts.new?'wait':''},{label:'검토 중',value:counts.reviewing,unit:'건'},{label:'답변 완료',value:counts.replied,unit:'건'},{label:'종결',value:counts.closed,unit:'건'}]):'';
-  return mtHead({tool:'inquiries',title:'문의 접수',desc:'홈페이지 문의를 모아 분류와 답변 초안까지 준비해요. 답장은 직접 보내요.',actions,meter,layout:'desk'});
+  return mtHead({tool:'inquiries',title:'문의 접수',desc:'홈페이지 문의를 모아 분류와 답변 초안까지 준비해요. 솔리오 앱에서 온 글도 여기서 읽어요. 답장은 직접 보내요.',actions,meter,layout:'desk'});
 }
 // 수집 줄: 서버 상태 값대로. 주기는 서버 설정(intervalMinutes)에서만 읽는다.
 function wiSync(){
@@ -128,9 +131,9 @@ function wiList(){
   const customers=wiCustomer(items),tests=items.filter(wiTest),all=s.scope==='all';
   const groups=[['new','새 문의',wiOldest(customers.filter(row=>row.status==='new'))],['reviewing','검토 중',wiOldest(customers.filter(row=>row.status==='reviewing'))],...(all?[['replied','답변 완료',customers.filter(row=>row.status==='replied')],['closed','종결',customers.filter(row=>row.status==='closed')],['test','기능 점검 응답',tests]]:[])].filter(([,,rows])=>rows.length);
   // 줄 하나: 첫 줄은 분류(무엇), 둘째 줄은 이메일 · 문의 첫 줄(누가 · 무엇이라고), 끝에 받은 때. 상태는 점 색과 묶음 이름으로 함께 보인다.
-  const item=(row,key)=>{const text=wiSearchText(row),test=wiTest(row),tone=test?'off':wiTones[row.status]||'';return `<button type="button" class="mt-item wi-item" data-wi-open="${escape(row.id)}" data-wi-row="${key}" data-search="${escape(text)}" aria-current="${s.selected===row.id}" ${hit(row)?'':'hidden'}>${test?mtLed(tone):mtLed(tone,wiStatus[row.status]||'')}<span><strong>${escape(test?'기능 점검 응답':row.classification?.label||'분류 확인')}</strong><small><span class="mt-item-text">${escape(row.email)} · ${escape(wiShortText(row.message))}</span></small></span><span class="mt-item-end">${escape(wiShort(row.createdAt))}</span></button>`;};
+  const item=(row,key)=>{const text=wiSearchText(row),test=wiTest(row),tone=test?'off':wiTones[row.status]||'';return `<button type="button" class="mt-item wi-item" data-wi-open="${escape(row.id)}" data-wi-row="${key}" data-search="${escape(text)}" aria-current="${s.selected===row.id}" ${hit(row)?'':'hidden'}>${test?mtLed(tone):mtLed(tone,wiStatus[row.status]||'')}<span><strong>${escape(test?'기능 점검 응답':row.classification?.label||'분류 확인')}</strong><small><span class="mt-item-text">${escape(wiWho(row))} · ${escape(wiShortText(row.message))}</span></small></span><span class="mt-item-end">${escape(wiShort(row.createdAt))}</span></button>`;};
   const html=groups.map(([key,title,rows],index)=>`<h2 class="mt-list-group" data-wi-group="${key}" ${rows.some(hit)?'':'hidden'}><span class="mt-num">${String(index+1).padStart(2,'0')}</span>${escape(title)} <b>${mtNum(rows.length)}</b></h2>${rows.map(row=>item(row,key)).join('')}`).join('');
-  const tools=items.length?`<div class="mt-list-tools"><label class="mt-search">${mtIcon('search')}<input type="search" data-wi-search value="${escape(s.query)}" placeholder="이메일 · 유형 · 내용 찾기" aria-label="문의 찾기" autocomplete="off"></label><div class="mt-seg" role="group" aria-label="목록 범위">${[['open','처리 중',counts.open,!all],['all','모두',counts.all,all]].map(([id,label,count,on])=>`<button type="button" data-wi-action="scope" data-scope="${id}" aria-pressed="${on}">${label} <b>${mtNum(count)}</b></button>`).join('')}</div></div>`:'';
+  const tools=items.length?`<div class="mt-list-tools"><label class="mt-search">${mtIcon('search')}<input type="search" data-wi-search value="${escape(s.query)}" placeholder="이메일 · 계정 번호 · 내용 찾기" aria-label="문의 찾기" autocomplete="off"></label><div class="mt-seg" role="group" aria-label="목록 범위">${[['open','처리 중',counts.open,!all],['all','모두',counts.all,all]].map(([id,label,count,on])=>`<button type="button" data-wi-action="scope" data-scope="${id}" aria-pressed="${on}">${label} <b>${mtNum(count)}</b></button>`).join('')}</div></div>`:'';
   const found=groups.some(([,,rows])=>rows.some(hit));
   const empty=!items.length?`<p class="mt-list-empty">${s.product?'이 제품의 진행 중인 관심 등록이 없어요.':!data.connection?.configured?'연결 전이라 비어 있어요.':data.run?.lastSuccessAt?`${escape(wiWhen(data.run.lastSuccessAt))} 수집 · 받은 문의가 없어요.`:'첫 수집 결과를 기다리고 있어요.'}</p>`:!groups.length?`<p class="mt-list-empty">처리할 문의가 없어요.</p>`:'';
   const foot=!all&&(counts.replied+counts.closed+counts.tests)?`<p class="mt-note mt-list-foot">답변 완료 · 종결${counts.tests?` · 기능 점검 응답 ${mtNum(counts.tests)}건`:''}은 「모두」에서 봐요.</p>`:'';
@@ -148,17 +151,19 @@ function wiDetail(){
   const test=wiTest(row),c=row.classification||{},key=escape(row.id),lock=s.saving||s.loading?'disabled':'',tone=test?'off':wiTones[row.status]||'';
   const href=wiTaskHref(row),registration=wiRegistration(row);
   const chips=`${mtBadge(wiStatus[row.status]||'상태 모름',tone)}${test?mtBadge('기능 점검 · 고객 문의에서 빠짐','off'):''}${registration?mtBadge(registration.waitlistOnly?'관심 등록 · 대기':'관심 등록 · 답장 검토',registration.waitlistOnly?'off':'info'):''}${registration?.resubmitted?mtBadge('재등록 · 수동 확인','info'):''}${row.draftEdited?'<span>초안 고침</span>':''}`;
-  const task=href?`<div class="mt-actions"><a class="mt-link" href="${escape(href)}">내 할 일에서 열기</a></div>`:test||registration?.waitlistOnly&&!row.task?'':`<p class="mt-note">${row.task?.state==='unavailable'?'후속 할 일이 지워져 있어요. 자동으로 다시 만들지 않아요.':'후속 할 일을 잇는 중이에요. 다시 수집하면 겹치지 않게 이어요.'}</p>`;
+  const solio=wiSolio(row);
+  const task=solio?'':href?`<div class="mt-actions"><a class="mt-link" href="${escape(href)}">내 할 일에서 열기</a></div>`:test||registration?.waitlistOnly&&!row.task?'':`<p class="mt-note">${row.task?.state==='unavailable'?'후속 할 일이 지워져 있어요. 자동으로 다시 만들지 않아요.':'후속 할 일을 잇는 중이에요. 다시 수집하면 겹치지 않게 이어요.'}</p>`;
   const registrationNote=registration?`<p class="mt-note wi-registration-note">${escape(registration.label)} · 유입 ${escape(registration.source)}${registration.resubmitted?' · 이메일이 바뀌었어도 자동으로 합치지 않아요. 원문을 보고 확인해요.':''}${row.status==='closed'?' · 종결되어 집계에서 빠져요.':''}</p>`:'';
   const head=`<div class="mt-detail-head is-plain"><div><div class="mt-chips">${chips}</div><h2>${escape(c.label||'분류 확인')}</h2>${c.reason?`<p>${escape(c.reason)}</p>`:''}${task}</div></div>`;
-  const facts=`<dl class="mt-facts wi-facts" data-cols="3"><div><dt>답변받을 이메일</dt><dd class="wi-email">${escape(row.email)}</dd></div><div><dt>접수</dt><dd>${escape(wiTime(row.createdAt))}</dd></div><div><dt>고른 문의 유형</dt><dd>${escape(row.type||'—')}</dd></div></dl>`;
+  const facts=solio?`<dl class="mt-facts wi-facts" data-cols="3"><div><dt>보낸 계정 번호</dt><dd class="wi-email">${escape(row.accountId||'—')}</dd></div><div><dt>접수</dt><dd>${escape(wiTime(row.createdAt))}</dd></div><div><dt>앱 버전 · 받은 번호</dt><dd>${escape(row.appVersion||'—')} · ${escape(row.receiptNo||'—')}</dd></div></dl>`:`<dl class="mt-facts wi-facts" data-cols="3"><div><dt>답변받을 이메일</dt><dd class="wi-email">${escape(row.email)}</dd></div><div><dt>접수</dt><dd>${escape(wiTime(row.createdAt))}</dd></div><div><dt>고른 문의 유형</dt><dd>${escape(row.type||'—')}</dd></div></dl>`;
   const sec=(name,num,title,sum,body,open)=>mtSec({num,title,sum,open:s.folds[name]??open,body,attrs:`id="wi-sec-${name}-${key}" data-wi-fold="${name}"`});
   const status=`<div class="wi-status" role="radiogroup" aria-label="처리 상태">${Object.entries(wiStatus).map(([id,label])=>`<label><input type="radio" name="status" value="${id}" ${draft.status===id?'checked':''}><span>${label}</span></label>`).join('')}</div>`;
   const copied=s.copied[row.id];
   const reply=`${c.nextAction&&!test&&row.status==='reviewing'?`<p class="mt-note wi-hint">${escape(c.nextAction)}</p>`:''}<div class="wi-draft"><p class="wi-draft-bar"><span>초안 · 저장하거나 복사해도 고객에게 보내지 않아요</span><span data-wi-copied>${copied?escape(wiClock(copied)+'에 복사했어요'):''}</span></p><label class="mt-field"><span class="sr-only">답변 초안</span><textarea name="replyDraft" maxlength="6000" rows="9" data-wi-draft placeholder="${test?'기능 점검 응답이라 초안이 없어요.':'고객에게 보낼 답장 초안'}">${escape(draft.replyDraft)}</textarea></label></div><div class="wi-status-row"><span class="wi-status-label">처리 상태</span>${status}</div><p class="mt-note">답변 완료는 메일을 보낸 뒤, 종결은 더 할 일이 없을 때 골라요.</p>`;
   const erasing=wiErasing(row);
-  const body=`<fieldset class="wi-fields" ${lock}>${sec('message','01','문의 내용',wiShortText(row.message),`<pre class="wi-original">${escape(row.message)}</pre>`,true)}${sec('reply','02','답변 초안',draft.replyDraft?`${mtNum(draft.replyDraft.length)}자`:'비어 있어요',reply,true)}${sec('erase','03','문의 지우기',erasing?'지우기 전 확인 중':test?'기능 점검을 다 봤으면':'삭제 요청이 왔을 때',wiErase(row),erasing||s.eraseError?.id===row.id)}</fieldset>`;
-  const foot=`<div class="mt-form-foot"><span class="mt-note" data-wi-dirty>${s.dirty?'저장하지 않은 변경이 있어요.':'고객 연락처는 관리자에게만 보여요.'}</span>${wiButton('copy','초안 복사',s.saving||!draft.replyDraft)}<button class="btn primary" type="submit" ${lock}>${wiBusy('save')?'저장 중…':'저장'}</button></div>`;
+  const handle=`<div class="wi-status-row"><span class="wi-status-label">처리 상태</span>${status}</div><p class="mt-note">더 할 일이 없으면 종결을 골라요. 이 화면에서 손님에게 나가는 것은 없어요.</p>`;
+  const body=`<fieldset class="wi-fields" ${lock}>${sec('message','01','문의 내용',wiShortText(row.message),`<pre class="wi-original">${escape(row.message)}</pre>`,true)}${solio?sec('reply','02','처리 상태',wiStatus[draft.status]||'상태 모름',handle,true):sec('reply','02','답변 초안',draft.replyDraft?`${mtNum(draft.replyDraft.length)}자`:'비어 있어요',reply,true)}${sec('erase','03','문의 지우기',erasing?'지우기 전 확인 중':test?'기능 점검을 다 봤으면':'삭제 요청이 왔을 때',wiErase(row),erasing||s.eraseError?.id===row.id)}</fieldset>`;
+  const foot=`<div class="mt-form-foot"><span class="mt-note" data-wi-dirty>${s.dirty?'저장하지 않은 변경이 있어요.':solio?'이 글은 관리자에게만 보여요.':'고객 연락처는 관리자에게만 보여요.'}</span>${solio?'':wiButton('copy','초안 복사',s.saving||!draft.replyDraft)}<button class="btn primary" type="submit" ${lock}>${wiBusy('save')?'저장 중…':'저장'}</button></div>`;
   return `<div class="mt-detail"><form class="wi-sheet" data-wi-form data-wi-detail="${key}">${head}${registrationNote}${wiNow(row,draft)}${facts}${body}${foot}</form>${purposeForm(row,'google')}${salesForm(row,'google')}</div>`;
 }
 function wiShortText(value){const text=value?String(value).replace(/\s+/g,' ').trim():'';return text?text.length>40?text.slice(0,40)+'…':text:'비어 있어요';}
@@ -171,18 +176,20 @@ function wiErase(row){
   const s=websiteInquiryState,e=s.erasure,busy=s.saving||s.loading;
   // 확인 · 지우기가 실패한 글은 위 머리가 아니라 이 구역 안에 둔다 — 「지우기 전에 확인」을 다시 누를 자리 바로 위.
   const failed=s.eraseError?.id===row.id?mtError(s.eraseError.text,'','wi-erase-error'):'';
-  const lead=wiTest(row)?'기능 점검 응답이에요. 다 봤으면 지워도 돼요. Google 원본에서도 그 응답을 지우면 깔끔해요.':'개인정보 삭제 요청이 오면 이 문의를 지워요. Google 원본에서 그 응답을 먼저 지운 뒤 여기서 지워요.';
+  const solio=wiSolio(row);
+  const lead=solio?'삭제 요청이 오면 이 글을 지워요. Google에는 이 글이 없어요.':wiTest(row)?'기능 점검 응답이에요. 다 봤으면 지워도 돼요. Google 원본에서도 그 응답을 지우면 깔끔해요.':'개인정보 삭제 요청이 오면 이 문의를 지워요. Google 원본에서 그 응답을 먼저 지운 뒤 여기서 지워요.';
   if(!wiErasing(row))return `${failed}<p class="mt-note wi-erase-lead">${escape(lead)}</p><div class="mt-actions">${wiButton('erase-check',wiBusy('erase-check')?'확인 중…':'지우기 전에 확인',busy,'small danger')}</div>`;
   const google={deleted:'Google 원본에서는 이미 지웠어요.',present:'Google 원본에 이 응답이 아직 있어요. 원본에서 먼저 지우는 게 순서예요.'}[e.google]||'Google 원본을 확인하지 못했어요. 원본에서 지웠는지 직접 봐요.';
   const formId=s.data?.connection?.formId,source=e.google!=='deleted'&&formId?` <a class="mt-link" href="https://docs.google.com/forms/d/${escape(formId)}/edit#responses" target="_blank" rel="noopener noreferrer">Google 원본 열기</a>`:'';
   const task=['linked','pending'].includes(e.task)?' 이 문의로 만든 「홈페이지 문의 답변 검토」 할 일도 함께 지워요.':e.task==='unreachable'?' 그 할 일은 이제 쓰지 않는 관리자 계정의 방에 있어 그대로 둬요.':'';
-  return `<div class="wi-erase" data-wi-erase tabindex="-1" role="group" aria-label="문의 지우기 확인"><strong>이 문의를 지울까요? 되돌릴 수 없어요.</strong><ul><li>이 서버에 있는 문의 내용 · 답변 이메일 · 답변 초안을 지워요.${escape(task)}</li><li data-wi-google="${escape(e.google)}">${escape(google)}${source}</li><li>지운 시각과 줄 번호만 남아요. 같은 응답은 다시 들어오지 않아요.</li></ul><div class="mt-actions">${wiButton('erase',wiBusy('erase')?'지우는 중…':e.google==='present'?'Google 원본은 두고 지우기':'지우기',busy,'small danger')}${wiButton('erase-cancel','그만두기',busy)}</div><p class="mt-note">확인하고 10분이 지나면 다시 확인해요.</p></div>`;
+  return `<div class="wi-erase" data-wi-erase tabindex="-1" role="group" aria-label="문의 지우기 확인"><strong>이 문의를 지울까요? 되돌릴 수 없어요.</strong><ul>${solio?'<li>이 서버에 있는 글 · 계정 번호 · 앱 버전을 지워요.</li>':`<li>이 서버에 있는 문의 내용 · 답변 이메일 · 답변 초안을 지워요.${escape(task)}</li><li data-wi-google="${escape(e.google)}">${escape(google)}${source}</li>`}<li>지운 시각과 줄 번호만 남아요. 같은 응답은 다시 들어오지 않아요.</li></ul><div class="mt-actions">${wiButton('erase',wiBusy('erase')?'지우는 중…':e.google==='present'?'Google 원본은 두고 지우기':'지우기',busy,'small danger')}${wiButton('erase-cancel','그만두기',busy)}</div><p class="mt-note">확인하고 10분이 지나면 다시 확인해요.</p></div>`;
 }
 // 「지금 할 일」: 저장된 상태로 고른다 — 새 문의 · 검토 중이면 포스터(흰 알약이 화면의 주 단추), 끝났거나 기능 점검이면 옅은 판.
 // 이 화면은 메일을 보내지 않으니, 복사한 뒤 「답변 완료로 표시」를 바로 누르게 하고 복사한 시각만 남긴다(「보냄」이라고 쓰지 않는다).
 function wiNow(row,draft){const s=websiteInquiryState,tool='inquiries',attrs='data-wi-now',c=row.classification||{},copied=s.copied[row.id],href=wiTaskHref(row),busy=s.saving||s.loading,empty=!String(draft.replyDraft||'').trim(),lock=busy||empty?'disabled':'',noDraft=busy||!draft.replyDraft?'disabled':'';
   const done=`<button type="button" class="mt-link" data-wi-action="replied" ${lock}>답변 완료로 표시</button>`;
   if(wiTest(row))return mtNow({tool,label:'기능 점검',title:'고객 문의가 아니에요',body:escape(c.nextAction||'기능 점검 응답이라 고객 문의 수에서 빠져요.'),tone:'quiet',attrs});
+  if(wiSolio(row))return mtNow({tool,label:'솔리오',title:row.status==='closed'?'끝난 글이에요':'솔리오 앱에서 온 글이에요',body:escape(row.status==='closed'?'다시 이어 가려면 상태를 「검토 중」으로 바꿔 저장해요.':c.nextAction||'글을 읽고 처리 상태를 골라요.'),tone:'quiet',attrs});
   if(row.status!=='closed'&&wiRegistration(row)?.waitlistOnly)return mtNow({tool,label:'관심 등록',title:'안내를 기다리는 등록이에요',body:escape('질문이 없는 대기 등록이에요. 지금 답장할 필요는 없어요. 기존 처리 상태와 연결된 할 일은 그대로 둬요.'),tone:'quiet',attrs});
   if(['new','reviewing'].includes(row.status)&&copied)return mtNow({tool,label:'내 차례',title:'복사한 초안을 메일로 보냈나요?',body:escape(`${wiClock(copied)}에 초안을 복사했어요. 보냈으면 「답변 완료」로 표시해요.`),actions:`${mtPill('답변 완료로 표시',`data-wi-action="replied" ${lock}`)}<button type="button" class="mt-link" data-wi-action="copy" ${noDraft}>다시 복사</button>`,word:'문의',attrs});
   if(row.status==='new')return mtNow({tool,label:'내 차례',title:'답변 초안을 다듬어요',body:escape(c.nextAction||'문의 내용을 읽고 초안을 다듬어요.'),actions:`${mtPill('초안 다듬기','data-wi-action="draft"')}${done}`,word:'문의',attrs});
@@ -234,6 +241,8 @@ document.addEventListener('submit',async event=>{
   if(!event.target.matches?.('[data-wi-form]'))return;event.preventDefault();
   const s=websiteInquiryState;if(s.saving||s.loading||!s.selected||!s.draft||s.identity!==wiIdentity())return;
   const values=new FormData(event.target),body={...s.draft,replyDraft:String(values.get('replyDraft')||''),status:String(values.get('status')||'')};
+  // 솔리오 글에는 답변 초안 칸이 없다. 빈 초안을 보내 「초안 고침」으로 남기지 않는다.
+  if(wiSolio(s.data?.items?.find(row=>row.id===s.selected)))delete body.replyDraft;
   if (body.status === 'closed') { const item = s.data?.items?.find((x) => x.id === s.selected); if (item && item.status !== 'closed' && item.salesPurpose) { if (item.salesPurpose.pending) { notify('먼저 문의 목적을 골라 저장해 주세요.'); return; } if (item.salesPurpose.eligible && !confirm('기존 개인별 유입/상담/계약이 삭제되며 접수일별 채널 합계만 보관됩니다. 다시 열어도 복원 불가합니다. 종료하시겠습니까?')) return; } }
   const result=await wiMutate(encodeURIComponent(s.selected),body);if(result){wiAccept(result);await wiLoad();}
 });
