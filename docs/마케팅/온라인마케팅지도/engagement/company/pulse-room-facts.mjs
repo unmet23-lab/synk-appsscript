@@ -33,8 +33,8 @@ const COPY={
   make:{turn:'us',title:'확인하신 컷으로 만들고 있어요',text:'목소리와 음악을 먼저 만들고 그 박자에 컷을 맞춰요. 다음에 받으실 것은 소리까지 들어간 영상이에요.'},
   review:{turn:'you',title:'영상이 도착했어요',text:'영상을 보면서 고칠 시점에 의견을 남겨 주세요.'},
   deliver:{turn:'you',title:'완성본을 받으세요',text:'올릴 곳에 맞는 파일을 내려받으실 수 있어요.'},
-  pay:{turn:'you',title:'글 콘티를 확인해 주셨어요',text:'이제 크몽에서 결제해 주세요. 결제가 확인되면 장면 이미지를 만들기 시작해요.'},
-  done:{turn:'done',title:'완성본을 받으셨어요',text:'함께 만들어 주셔서 고마워요. 크몽에서 작업물을 확인하시고 구매확정을 눌러 주시면 이 의뢰가 끝나요.'},
+  pay:{turn:'you',title:'글 콘티를 확인해 주셨어요',text:'결제 안내를 곧 「나눈 말」에 남겨 드려요. 결제가 확인되면 장면 이미지를 만들기 시작해요.'},
+  done:{turn:'done',title:'완성본을 받으셨어요',text:'함께 만들어 주셔서 고마워요. 받은 파일을 확인하고 따로 보관해 주시면 이 의뢰가 끝나요.'},
 };
 const requestOf=p=>p?.studio?.request&&typeof p.studio.request==='object'?p.studio.request:null;
 const versionsOf=(p,kind)=>(Array.isArray(p?.versions)?p.versions:[]).filter(v=>v?.kind===kind);
@@ -70,12 +70,12 @@ function copyOf(state,r,photo,seat){
   const chosen=!!d&&Array.isArray(d.options)&&d.options.some(option=>option?.id===d.chosenId),last=!!d&&d.round>=2,options=Array.isArray(d?.options)?d.options.length:0;
   if(state==='pay'){
     if(pay==='cancelled')return {turn:'you',title:'결제가 취소됐어요',text:'다시 진행하시려면 담당자에게 알려 주세요. 보내 주신 자료와 글 콘티는 그대로 있어요.'};
-    if(pay==='requested')return {turn:'you',title:'크몽에서 결제해 주세요',text:photo?'크몽 메시지로 결제 요청을 보내 드렸어요. 결제가 확인되면 나머지 장을 만들어요.':'크몽 메시지로 결제 요청을 보내 드렸어요. 결제가 확인되면 장면 이미지를 만들기 시작해요.'};
-    if(seat)return {turn:'you',title:photo?'첫 장을 확인해 주셨어요':'글 콘티를 확인해 주셨어요',text:'지금은 제작 자리가 차 있어 결제 요청은 자리가 나는 대로 보내 드려요. 그 전에 크몽에서 「문의하기」로 접수 번호를 보내 두시면 바로 이어져요.'};
-    if(photo)return {turn:'you',title:'첫 장을 확인해 주셨어요',text:'이제 크몽에서 결제해 주세요. 결제가 확인되면 나머지 장을 만들어요.'};
+    if(pay==='requested')return {turn:'you',title:'결제해 주세요',text:photo?'결제 안내를 「나눈 말」에 남겨 드렸어요. 안내대로 결제해 주시면 확인한 뒤 나머지 장을 만들어요.':'결제 안내를 「나눈 말」에 남겨 드렸어요. 안내대로 결제해 주시면 확인한 뒤 장면 이미지를 만들기 시작해요.'};
+    if(seat)return {turn:'you',title:photo?'첫 장을 확인해 주셨어요':'글 콘티를 확인해 주셨어요',text:'지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요.'};
+    if(photo)return {turn:'you',title:'첫 장을 확인해 주셨어요',text:'결제 안내를 곧 「나눈 말」에 남겨 드려요. 결제가 확인되면 나머지 장을 만들어요.'};
   }
   if(state==='prepare-images'&&pay==='confirmed')return {turn:'us',title:'결제를 확인했어요',text:'확인하신 글 콘티대로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.'};
-  if(state==='prepare'&&chosen)return {turn:'us',title:'이 방향으로 정했어요',text:'광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 보시고 마음에 드시면 그때 크몽 결제를 안내해 드려요.'};
+  if(state==='prepare'&&chosen)return {turn:'us',title:'이 방향으로 정했어요',text:'광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 보시고 마음에 드시면 그때 결제를 안내해 드려요.'};
   if(state==='redirect'&&last)return {turn:'us',title:'담당자가 직접 연락드려요',text:'주신 말씀을 들고 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.'};
   if(state==='model'&&photo)return {...COPY.model,text:'첫 장을 만들기 전에 모델부터 정해요. 마음에 들면 그대로, 아니면 다른 모델을 골라 주세요.'};
   if(state==='images'&&photo)return {...COPY.images,title:'첫 장이 도착했어요',text:'첫 장을 보고 의견을 남겨 주세요. 방향이 맞으면 나머지 장을 만들어요.'};
@@ -98,7 +98,7 @@ function dueOf(r,pkg,seat=null){
   if(paying)return `결제한 날부터 ${pkg.days}일`;
   if(due)return `${longDay(due)} · 방향 제안에 적힌 날`;
   if(r.directionProposal?.seat==='queue'&&pkg?.days)return seat?`결제한 날부터 ${pkg.days}일 · 결제 안내는 자리가 나는 대로 드려요`:`결제한 날부터 ${pkg.days}일`;
-  if(pkg?.days)return pkg.photo?`자료가 다 모인 날부터 ${pkg.days}일`:`자료가 다 모인 날부터 ${pkg.days}일 · 날짜는 방향을 보내 드릴 때 알려 드려요`;
+  if(pkg?.days)return pkg.photo?`결제한 날부터 ${pkg.days}일`:`결제한 날부터 ${pkg.days}일 · 날짜는 방향을 보내 드릴 때 알려 드려요`;
   return '구성에 맞춰 함께 정해요';
 }
 // 결제 카드의 자리 한 줄(film-views.mjs payCard — 결제 요청 전 · 이 건이 제작 자리 차례를 기다릴 때).
@@ -107,8 +107,8 @@ export function roomSeatLine(seat){
 }
 // 결제하는 법(결제 카드 film-views.mjs payCard): 영상은 「결제 · 취소 · 증빙」의 결제 글 그대로, 사진은 결제 카드의 세 걸음(사진 글)을 이은 것.
 export function roomPayHow(photo){
-  return photo?'결제는 크몽에서 해요. 크몽 상품에서 「문의하기」로 접수 번호를 보내 주시면, 담당자가 같은 값 · 기간 · 수정 횟수로 결제 요청을 보내 드려요. 결제하시면 확인한 뒤 나머지 장을 만들어요.'
-    :'결제는 크몽에서 해요. 글 콘티를 보시고 승인하신 뒤 크몽 상품에서 「문의하기」로 접수 번호를 보내 주시면, 담당자가 같은 값 · 기간 · 수정 횟수의 결제 요청을 보내 드려요. 결제가 확인되면 장면 이미지를 만들기 시작해요. 글 콘티까지는 값을 받지 않아요.';
+  return photo?'담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요. 안내대로 결제하실 때 접수 번호를 함께 적어 주세요. 결제하시면 확인한 뒤 나머지 장을 만들어요.'
+    :'글 콘티를 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요. 안내대로 결제해 주시면 확인한 뒤 장면 이미지를 만들기 시작해요. 글 콘티까지는 값을 받지 않아요.';
 }
 // 손님 보기 하나에서 고객 방이 보이는 것. 의뢰서가 없는 프로젝트면 null.
 // seat: 손님 보기의 project.seat(운영 조각 6-B — 이 건이 제작 자리 차례를 기다릴 때만, room-view.mjs payModel과 같은 조건).
@@ -118,7 +118,7 @@ export function customerRoomFacts(p){
   const state=roomStateOf(p),pkg=Object.hasOwn(ROOM_PACKAGES,r.answers?.package??'')?ROOM_PACKAGES[r.answers.package]:null,photo=r.answers?.package==='photo',copy=copyOf(state,r,photo,seat);
   // 정한 수정 횟수: 방향 제안에 적힌 것, 없으면 패키지 것(feedback-rounds-view.mjs · room-view.mjs payModel과 같은 값).
   const proposed=r.directionProposal?.revisions,revisions=Number.isSafeInteger(proposed)?proposed:pkg?.revisions??null;
-  // 접수 번호: 고객 방 머리 · 결제 카드에 보이는 번호(크몽 「문의하기」에 손님이 보낸다).
+  // 접수 번호: 고객 방 머리 · 결제 카드에 보이는 번호(결제할 때 입금 메모에 손님이 적는다).
   const number=typeof r.number==='string'&&/^P-[0-9A-Z-]{4,20}$/.test(r.number)?r.number:'';
   return {state,stage:(photo?PHOTO_STAGE_NAMES:ROOM_STAGE_NAMES)[STAGE_OF[state]||'check'],turn:copy.turn,title:copy.title,text:copy.text,photo,pkg,due:dueOf(r,pkg,seat),revisions,number,seat};
 }

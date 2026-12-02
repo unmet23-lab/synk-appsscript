@@ -92,7 +92,7 @@ test('실제 회사 서버 길: 방향을 고른 뒤 → 결제 차례 → 결�
   assert.equal(chosen.model.state,'prepare');sameAsScreen(chosen);
   assert.equal(chosen.facts.의뢰.지금.화면제목,'이 방향으로 정했어요');assert.equal(chosen.facts.의뢰.지금.단계,'03 영상 전 확인');assert.equal(chosen.facts.의뢰.지금.차례,'제작팀 차례');
   assert.match(chosen.facts.의뢰.받으실날,/방향 제안에 적힌 날/);
-  assert.equal(chosen.facts.의뢰.결제.상태,'아직 결제 전이에요. 글 콘티를 확인하신 뒤 크몽 결제를 안내해 드려요.');
+  assert.equal(chosen.facts.의뢰.결제.상태,'아직 결제 전이에요. 글 콘티를 확인하신 뒤 결제를 안내해 드려요.');
   assert.deepEqual([chosen.facts.의뢰.수정.정한횟수,chosen.facts.의뢰.수정.쓴횟수,chosen.facts.의뢰.수정.남은횟수],[2,0,2]);
   assert.equal(chosen.facts.의뢰.상품,'15초 영상 · 한 편');
   assert.match(chosen.facts.오늘,/^\d{4}-\d{2}-\d{2} \([일월화수목금토]\)$/);assert.equal(chosen.facts.오늘.slice(0,10),kst(f.clock()).slice(0,10),'오늘은 서버 시계의 한국 날짜');
@@ -105,13 +105,13 @@ test('실제 회사 서버 길: 방향을 고른 뒤 → 결제 차례 → 결�
   assert.equal(paying.facts.의뢰.지금.화면제목,'글 콘티를 확인해 주셨어요');assert.equal(paying.facts.의뢰.지금.차례,'고객 차례');
   assert.match(paying.facts.의뢰.결제.상태,/^결제할 차례예요/);assert.equal(paying.facts.의뢰.받으실날,'결제한 날부터 10일');
   // 결제하는 법 · 접수 번호(조각 5 보강): 고객 방 결제 카드에 보이는 글 · 번호 그대로.
-  assert.ok(paying.html.includes(paying.facts.의뢰.결제.방법),'결제 방법 = 결제 카드 「결제 · 취소 · 증빙」 글');assert.match(paying.facts.의뢰.결제.방법,/「문의하기」로 접수 번호를 보내 주시면/);
+  assert.ok(paying.html.includes(paying.facts.의뢰.결제.방법),'결제 방법 = 결제 카드 「결제 · 취소 · 증빙」 글');assert.match(paying.facts.의뢰.결제.방법,/결제 안내를 「나눈 말」에 남겨 드려요/);
   assert.equal(paying.facts.의뢰.접수번호,paying.screen.studio.request.number);assert.match(paying.facts.의뢰.접수번호,/^P-[0-9]{4}-[0-9A-F]{4}$/);assert.ok(paying.html.includes(paying.facts.의뢰.접수번호),'결제 카드에 보이는 번호');
   await f.act({action:'payment_request',amount:290000});
   const requested=await f.ask('결제 요청 받았어요. 이제 뭐 하면 돼요?');
   sameAsScreen(requested);
-  assert.equal(requested.facts.의뢰.지금.화면제목,'크몽에서 결제해 주세요');
-  assert.equal(requested.facts.의뢰.결제.상태,'크몽 결제 요청을 보냈고, 아직 결제 확인 전이에요.');assert.equal(requested.facts.의뢰.결제.금액,'290,000원');
+  assert.equal(requested.facts.의뢰.지금.화면제목,'결제해 주세요');
+  assert.equal(requested.facts.의뢰.결제.상태,'결제 안내를 남겼고, 아직 결제 확인 전이에요.');assert.equal(requested.facts.의뢰.결제.금액,'290,000원');
   assert.equal(requested.facts.의뢰.결제.요청한때,kst(f.row.studio.request.payment.requestedAt));
   // 앞 문의(이번에 답하는 문의가 아닌 것)는 대화 기록에 한국 시간으로.
   const earlier=(await f.room()).project.messages.find(m=>m.text==='결제는 어떻게 해요?');
@@ -166,7 +166,7 @@ test('사진 상품 · 결제 상태 · 끝난 의뢰: 고객 방 글 그대로,
   // 사진 상품 결제 요청: 「나머지 장」 글(영상의 「장면 이미지」가 아니다).
   const sheet={round:1,kind:'images',sentAt:T(2),approvedAt:T(3)};
   const paying=facts(project({answers:photo(),rounds:[sheet],payment:{status:'requested',requestedAt:T(4),amount:99000}}));
-  assert.equal(paying.의뢰.지금.화면안내,'크몽 메시지로 결제 요청을 보내 드렸어요. 결제가 확인되면 나머지 장을 만들어요.');
+  assert.equal(paying.의뢰.지금.화면안내,'결제 안내를 「나눈 말」에 남겨 드렸어요. 안내대로 결제해 주시면 확인한 뒤 나머지 장을 만들어요.');
   assert.equal(paying.의뢰.상품,'사진 · 모델이 제품을 든 사진 5장');assert.equal(paying.의뢰.결제.금액,'99,000원');
   assert.equal(paying.의뢰.지금.화면안내,screenOf(project({answers:photo(),rounds:[{...sheet,scenes:[]}],payment:{status:'requested',requestedAt:T(4),amount:99000}})).text);
   // 사진 상품 결제 전: 「첫 장을 확인하신 뒤」.
@@ -288,7 +288,7 @@ test('고객 방 일치: 상태 · 단계 · 차례 표시 · 제목 · 왼쪽 �
   // 결제하는 법: 영상은 결제 카드 「결제 · 취소 · 증빙」의 결제 글 그대로, 사진은 결제 카드 세 걸음(사진 글)을 이은 것.
   assert.ok(unescape(roomView(roomModel(cases['결제 차례(요청 전)']),{bar:false})).includes(roomPayHow(false)));
   const photoPay=unescape(roomView(roomModel(cases['결제 차례 · 사진']),{bar:false}));
-  for(const step of ['크몽 상품에서 「문의하기」로 접수 번호를 보내','같은 값 · 기간 · 수정 횟수로 결제 요청을 보내 드려요','결제하시면 확인한 뒤 나머지 장을 만들어요']){assert.ok(photoPay.includes(step),step);assert.ok(roomPayHow(true).includes(step),step);}
+  for(const step of ['담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요','안내대로 결제하실 때 접수 번호를 함께 적어 주세요','결제하시면 확인한 뒤 나머지 장을 만들어요']){assert.ok(photoPay.includes(step),step);assert.ok(roomPayHow(true).includes(step),step);}
   assert.doesNotMatch(roomPayHow(true),/글 콘티|장면 이미지/,'사진 상품 결제 글에 영상 낱말이 없다');
   // 접수 번호: 고객 방 머리 · 결제 카드의 번호, 꼴이 다르면 넣지 않는다.
   assert.equal(customerRoomFacts(cases['결제 요청']).number,'P-2026-ABCD');assert.equal(customerRoomFacts(project({number:'<b>x</b>'})).number,'');
@@ -302,8 +302,8 @@ test('제작 자리 대기(운영 조각 6-B · 서버 검수 GA2): 결제 차�
   const queue=noticeDate=>({seat:{state:'queue',noticeDate}});
   const req={directionProposal:{round:1,status:'chosen',chosenId:'o1',options:[{id:'o1',name:'가'}],price:290000,dueDate:'2026-11-24',revisions:2},rounds:[{round:1,kind:'script',sentAt:T(2),approvedAt:T(3),scenes:[]}],scriptApprovedAt:T(3)};
   const dated=facts(project(req,queue('2026-11-20')));
-  assert.equal(dated.의뢰.지금.화면안내,'지금은 제작 자리가 차 있어 결제 요청은 자리가 나는 대로 보내 드려요. 그 전에 크몽에서 「문의하기」로 접수 번호를 보내 두시면 바로 이어져요.');
-  assert.match(dated.의뢰.결제.상태,/^결제할 차례지만 지금은 제작 자리가 차 있어, 담당자의 크몽 결제 요청은 자리가 나는 대로 가요\./);
+  assert.equal(dated.의뢰.지금.화면안내,'지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요.');
+  assert.match(dated.의뢰.결제.상태,/^결제할 차례지만 지금은 제작 자리가 차 있어, 담당자의 결제 안내는 자리가 나는 대로 가요\./);
   assert.equal(dated.의뢰.결제.제작자리,'지금은 제작 자리가 차 있어요. 결제 안내는 11월 20일쯤 드려요.');
   assert.ok(unescape(roomView(roomModel(project(req,queue('2026-11-20'))),{bar:false})).includes(dated.의뢰.결제.제작자리),'결제 카드에 보이는 줄 그대로');
   assert.equal(dated.의뢰.결제.방법,roomPayHow(false),'접수 번호를 먼저 보내 두는 법은 그대로');
@@ -314,7 +314,7 @@ test('제작 자리 대기(운영 조각 6-B · 서버 검수 GA2): 결제 차�
   assert.match(before.의뢰.결제.상태,/^아직 결제 전이에요/);assert.equal(before.의뢰.결제.제작자리,'지금은 제작 자리가 차 있어요. 결제 안내는 자리가 나는 대로 드려요.');
   // 결제 요청을 보낸 뒤 · 자리가 있으면(seat 없음 · queue 아님) 줄도 대기 글도 없다.
   const requested=facts(project({...req,payment:{status:'requested',requestedAt:T(4),amount:290000}},queue('')));
-  assert.equal(requested.의뢰.결제.제작자리,undefined);assert.equal(requested.의뢰.지금.화면제목,'크몽에서 결제해 주세요');
+  assert.equal(requested.의뢰.결제.제작자리,undefined);assert.equal(requested.의뢰.지금.화면제목,'결제해 주세요');
   for(const extra of [{},{seat:{state:'open'}},{seat:null}]){const got=facts(project(req,extra));assert.equal(got.의뢰.결제.제작자리,undefined);assert.match(got.의뢰.결제.상태,/^결제할 차례예요/);}
   assert.match(PULSE_AUTO_REPLY_SYSTEM,/「의뢰\.결제\.제작자리」가 있으면 제작 자리가 찬 동안 결제 요청이 미뤄진다는 뜻입니다\. 결제 안내가 언제 가는지는 그 줄 그대로 말하고, 더 이른 때를 약속하지 않습니다\./);
 });
@@ -332,14 +332,14 @@ test('실제 회사 서버 길(운영 조각 6-B · 서버 검수 GA2): 영상 �
   await f.act(scene());await f.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});await f.customerAct({action:'approve_draft',round:1});
   const waiting=await f.ask('결제는 어떻게 해요?');
   assert.equal(waiting.model.state,'pay');assert.deepEqual(waiting.screen.seat,{state:'queue',noticeDate:''});sameAsScreen(waiting);
-  assert.equal(waiting.facts.의뢰.지금.화면안내,'지금은 제작 자리가 차 있어 결제 요청은 자리가 나는 대로 보내 드려요. 그 전에 크몽에서 「문의하기」로 접수 번호를 보내 두시면 바로 이어져요.');
-  assert.doesNotMatch(waiting.raw,/이제 크몽에서 결제해 주세요/);
+  assert.equal(waiting.facts.의뢰.지금.화면안내,'지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요.');
+  assert.doesNotMatch(waiting.raw,/결제 안내를 곧 「나눈 말」에 남겨 드려요/);
   assert.equal(waiting.facts.의뢰.결제.제작자리,'지금은 제작 자리가 차 있어요. 결제 안내는 자리가 나는 대로 드려요.');assert.ok(waiting.html.includes(waiting.facts.의뢰.결제.제작자리));
-  // 담당자가 자리 경고를 보고 결제 요청을 보내면(막지 않는다 — 설계 S2, 확인 overSeat는 GA1) 자리 줄 없이 「크몽에서 결제해 주세요」.
+  // 담당자가 자리 경고를 보고 결제 요청을 보내면(막지 않는다 — 설계 S2, 확인 overSeat는 GA1) 자리 줄 없이 「결제해 주세요」.
   await f.act({action:'payment_request',amount:290000},409);
   await f.act({action:'payment_request',amount:290000,overSeat:true});
   const requested=await f.ask('결제 요청 받았어요');
-  sameAsScreen(requested);assert.equal(requested.facts.의뢰.지금.화면제목,'크몽에서 결제해 주세요');assert.equal(requested.facts.의뢰.결제.제작자리,undefined);
+  sameAsScreen(requested);assert.equal(requested.facts.의뢰.지금.화면제목,'결제해 주세요');assert.equal(requested.facts.의뢰.결제.제작자리,undefined);
 });
 
 test('서버 규칙 모듈은 화면 파일을 가져오지 않는다(정적 묶음 교체로 서버 동작이 바뀌지 않게)',async()=>{

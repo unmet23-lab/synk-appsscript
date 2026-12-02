@@ -163,7 +163,7 @@ test('의뢰 시트: 채널 줄 아래에 펴고, 막히는 때는 까닭 한 �
   const html=peopleScreen({entries:[channel()],kind:'food',hasVideo:true,sheet:'ch_cafe01'});
   assert.match(html,/aria-expanded="true"/);assert.match(html,/<form class="sx-ppl-sheet" data-form="people-request" data-id="ch_cafe01"/);
   assert.match(html,/<textarea name="note" rows="3" maxlength="500"/);assert.match(html,/채널 게시물에는 「광고」 표시를 붙여요\./);
-  assert.match(html,/값에 동의하시면 크몽에서 결제해요/);assert.match(html,/게시 한 번 300,000원/);
+  assert.match(html,/값에 동의하시면 결제 안내를 「나눈 말」에 남겨 드려요/);assert.match(html,/게시 한 번 300,000원/);
   assert.match(html,/data-room-do="journal" data-journal-say="「합성 카페」/,'먼저 물어보기는 나눈 말의 묻기 칸으로');
   // 열린 의뢰는 프로젝트마다 한 건 — 다른 채널 줄도 같은 까닭으로 막는다.
   const other=req({id:'pr_o',channel:{...req().channel,id:'ch_other01'}});
@@ -210,7 +210,7 @@ test('desk 칸: 상태마다 다음 양식 하나, 닫기는 까닭과 함께, �
   assert.match(html,/data-form="desk-people-quote" data-id="pr_sent"/);assert.match(html,/손님에게 값 보내기/);assert.match(html,/data-form="desk-people-quote" data-id="pr_q"[\s\S]*?value="350000"/);
   assert.match(html,/data-form="desk-people-paid" data-id="pr_a"/);assert.match(html,/data-form="desk-people-posted" data-id="pr_paid"[\s\S]*?name="disclosed" required/);
   assert.match(html,/data-form="desk-people-done" data-id="pr_post"/);assert.match(html,/결제 확인 [^<]* · 크몽 123/);
-  assert.match(html,/data-form="desk-people-close" data-id="pr_paid"[\s\S]*?환불은 크몽에서 따로 처리해 주세요/);
+  assert.match(html,/data-form="desk-people-close" data-id="pr_paid"[\s\S]*?환불은 받은 곳에서 따로 처리해 주세요/);
   assert.match(html,/<summary>지난 의뢰 1<\/summary>/);assert.doesNotMatch(html,/data-form="desk-people-[a-z]+" data-id="pr_done"/,'끝난 의뢰에는 양식이 없다');
   assert.doesNotMatch(html,/name="includesTr"/);
   const english=deskView({...base,translation:{locale:'en',entries:{}},people:[req(),req({id:'pr_post',status:'posted'})]},{bar:false});

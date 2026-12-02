@@ -295,10 +295,10 @@ test('the desk shows staff what to do at each stage and never reaches the custom
   assert.match(confirmed,/data-action="desk-send"/);assert.match(confirmed,/data-action="desk-propose"/);assert.match(confirmed,/data-tab="storyboard"/);
   assert.doesNotMatch(deskView(model({confirmed:true,rounds:[{round:1,kind:'images',approvedAt:'t'}]}),{bar:false}),/data-action="desk-send"/,'nothing to send after the pictures are approved');
   assert.match(deskView(model({canEdit:false,confirmed:false}),{bar:false}),/보기만 할 수 있어요/);
-  // 판 4: 결제 · 크몽 줄은 결제 상태를 아는 서버(paymentFlow)에서만 — 화면 묶음이 서버보다 먼저 나가도 옛 서버에 없는 동작 단추를 띄우지 않는다.
-  assert.doesNotMatch(deskView(model({confirmed:true}),{bar:false}),/desk-pay|결제 · 크몽/,'no payment row on a server without the payment flow');
+  // 판 4: 결제 줄은 결제 상태를 아는 서버(paymentFlow)에서만 — 화면 묶음이 서버보다 먼저 나가도 옛 서버에 없는 동작 단추를 띄우지 않는다.
+  assert.doesNotMatch(deskView(model({confirmed:true}),{bar:false}),/desk-pay|<h2>결제<\/h2>/,'no payment row on a server without the payment flow');
   const paying=deskView(model({confirmed:true,paymentFlow:true,payWaiting:true}),{bar:false});
-  assert.match(paying,/<h2>결제 · 크몽<\/h2>/);assert.match(paying,/data-action="desk-pay-request"/);assert.match(paying,/손님 화면에 결제 안내가 떠 있어요/);
+  assert.match(paying,/<h2>결제<\/h2>/);assert.match(paying,/data-action="desk-pay-request"/);assert.match(paying,/손님 화면에 결제 차례가 떠 있어요/);
   assert.match(deskView(model({confirmed:true,paymentFlow:true}),{bar:false}),/결제 안내 전 · 손님이 글 콘티\(사진은 첫 장\)를 승인하면 결제 안내가 떠요/);
   const staff={mode:'staff',tab:'desk',live:{},canEdit:true,workspace:{projects:[]},project:project(request())};
   assert.match(projectView(staff),/의뢰서를 불러오고 있어요/,'the module loads only when opened');

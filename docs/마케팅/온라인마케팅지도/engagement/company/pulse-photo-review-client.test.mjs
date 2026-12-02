@@ -125,12 +125,12 @@ test('the staff desk names a photo order in photo words, and a film order as bef
   assert.equal(model.photo,true);assert.equal('photo' in deskModel(film),false,'a film order keeps the earlier shape');
   const desk=deskView({...model,queue:[],canEdit:true},{bar:false});
   assert.match(desk,/<b>1판 · 첫 장<\/b>/);
-  assert.match(desk,/<p class="desk-at">첫 장은 결제 전에도 보내요\. 첫 장을 승인받은 뒤의 판과 시안은 결제를 확인한 뒤에 보내요\. 크몽에서는/);
+  assert.match(desk,/<p class="desk-at">첫 장은 결제 전에도 보내요\. 첫 장을 승인받은 뒤의 판과 시안은 결제를 확인한 뒤에 보내요\. 「나눈 말」에 결제할 금액과 받을 계좌를 남기고/);
   assert.match(desk,/손님에게 올림 · [^<]* · 사진 · 납품<\/b>/);
   assert.match(desk,/<li>첫 장 · Gmail에 넘김 [^<]*<\/li><li>사진 확인 · 보낼 차례<\/li>/);
   assert.doesNotMatch(desk.replace(/data-tab="review">영상 확인</,''),/장면 이미지|영상 · 납품|영상 확인/,'only the staff tab keeps its tool name');
   const filmDesk=deskView({...deskModel({...film,studio:{...film.studio,request:{...film.studio.request,progressFeed:true,progress:[{id:'n1',state:'posted',stage:'review',text:'고르는 중이에요',at,postedAt:at,assets:[]}]}},mail:{connection:'on',recipient:'set',moments:{images_ready:{state:'sent',at},preview_ready:{state:'pending'}}}}),queue:[],canEdit:true},{bar:false});
-  assert.match(filmDesk,/<b>1판 · 장면 이미지<\/b>/);assert.match(filmDesk,/<p class="desk-at">장면 이미지 판과 시안은 결제를 확인한 뒤에 보내요\. 크몽에서는/);assert.match(filmDesk,/ · 영상 · 납품<\/b>/);assert.match(filmDesk,/<li>장면 이미지 · Gmail에 넘김 [^<]*<\/li><li>영상 확인 · 보낼 차례<\/li>/);
+  assert.match(filmDesk,/<b>1판 · 장면 이미지<\/b>/);assert.match(filmDesk,/<p class="desk-at">장면 이미지 판과 시안은 결제를 확인한 뒤에 보내요\. 「나눈 말」에 결제할 금액과 받을 계좌를 남기고/);assert.match(filmDesk,/ · 영상 · 납품<\/b>/);assert.match(filmDesk,/<li>장면 이미지 · Gmail에 넘김 [^<]*<\/li><li>영상 확인 · 보낼 차례<\/li>/);
   // 담당자 창: 작업 소식의 단계 이름 · 결제 확인 · 결제 취소.
   assert.match(dialogContent('desk-progress',{photo:true,stage:'review'}),/<option value="review" selected>사진 · 납품<\/option>/);
   assert.match(dialogContent('desk-progress',{stage:'review'}),/<option value="review" selected>영상 · 납품<\/option>/);
@@ -208,13 +208,13 @@ test('the leftover film words on a photo order: install note, the send dialog, t
   assert.match(app,/openDialog\('desk-send',\{\.\.\.trOf\(\),\.\.\.\(st\.request\?\.answers\?\.package==='photo'\?\{photo:true,confirmed:st\.request\?\.payment\?\.status==='confirmed'\}:\{\}\),flow:/);
   // 새 판 보내기 창: 사진 의뢰는 「첫 장 · n장」, 다음 걸음은 결제 전 · 뒤에 맞게(결제 전 승인은 제작을 시작하지 않는다 — 서버 approve_draft).
   const send=item=>dialogContent('desk-send',{count:1,oneLine:'한 줄',flow:true,...item});
-  assert.match(send({photo:true,kind:'images',paid:true,confirmed:false}),/<h2 id="dialog-title">고객에게 첫 장을 보낼까요\?<\/h2><p>1장을 보내요\. 모든 장에 그림이 있어요\. 고객이 승인해도 제작은 크몽 결제를 확인한 뒤에 시작해요\.<\/p>/);
+  assert.match(send({photo:true,kind:'images',paid:true,confirmed:false}),/<h2 id="dialog-title">고객에게 첫 장을 보낼까요\?<\/h2><p>1장을 보내요\. 모든 장에 그림이 있어요\. 고객이 승인해도 제작은 결제를 확인한 뒤에 시작해요\.<\/p>/);
   assert.match(send({photo:true,kind:'images',paid:true,confirmed:true}),/<p>1장을 보내요\. 모든 장에 그림이 있어요\. 고객이 승인하면 제작을 시작해요\.<\/p>/);
-  assert.match(send({photo:true,kind:'images',paid:false,confirmed:false}),/첫 장을 승인받은 뒤의 판은 크몽 결제를 확인한 뒤에 보낼 수 있어요 — 지금은 글 콘티 판으로 보내요\.<\/p>/);
+  assert.match(send({photo:true,kind:'images',paid:false,confirmed:false}),/첫 장을 승인받은 뒤의 판은 결제를 확인한 뒤에 보낼 수 있어요 — 지금은 글 콘티 판으로 보내요\.<\/p>/);
   assert.match(send({photo:true,kind:'script',paid:true}),/<h2 id="dialog-title">고객에게 글 콘티를 보낼까요\?<\/h2><p>1장을 보내요\. 그림이 빠진 장이 있어 글 콘티로 보내요\. 고객이 확인하면 첫 장을 준비해요\.<\/p>/);
   for(const item of [{kind:'images',paid:true,confirmed:false},{kind:'images',paid:true,confirmed:true},{kind:'images',paid:false},{kind:'script',paid:true}])assert.doesNotMatch(send({photo:true,...item}).split('<form')[0],/장면 이미지|컷/);
   assert.match(send({kind:'images',paid:true}),/<h2 id="dialog-title">고객에게 장면 이미지를 보낼까요\?<\/h2><p>1컷을 보내요\. 모든 컷에 장면 이미지가 있어요\. 고객이 확인하면 제작 단계로 넘어가요\.<\/p>/);
-  assert.match(send({kind:'images',paid:false}),/장면 이미지 판은 크몽 결제를 확인한 뒤에 보낼 수 있어요 — 지금은 글 콘티 판으로 보내요\.<\/p>/);
+  assert.match(send({kind:'images',paid:false}),/장면 이미지 판은 결제를 확인한 뒤에 보낼 수 있어요 — 지금은 글 콘티 판으로 보내요\.<\/p>/);
   assert.match(send({kind:'script',paid:true}),/<h2 id="dialog-title">고객에게 글 콘티를 보낼까요\?<\/h2><p>1컷을 보내요\. 그림이 빠진 컷이 있어 글 콘티로 보내요\. 고객이 확인하면 장면 이미지를 준비해요\.<\/p>/);
   // 시안 · 최종본 올리기 양식: 사진 의뢰에만 올리는 법 한 줄(판 하나에 파일 하나 — 서버 addVersion).
   const views=read('views.mjs');

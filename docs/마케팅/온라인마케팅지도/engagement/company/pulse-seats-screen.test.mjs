@@ -107,9 +107,9 @@ test('방향 제안 · 고객 방: 자리가 모자란 때 날짜 없이 굳힌 
   const openedHtml=directionView(roomModel(opened));
   assert.match(openedHtml,/<dl class="sx-dp-kv is-queued">/,'줄 바꿈 칸은 굳힌 값으로');assert.doesNotMatch(openedHtml,/sx-dp-seat/);
   assert.equal(dueRow(opened),'결제한 날부터 10일');assert.equal(customerRoomFacts(opened).due,'결제한 날부터 10일');
-  // 자리가 나서 결제 차례가 되면 머리 글 「이제 크몽에서 결제해 주세요」와 어긋나는 말이 같은 방에 없다.
+  // 자리가 나서 결제 차례가 되면 머리 글 「결제 안내를 곧 「나눈 말」에 남겨 드려요」와 어긋나는 말이 같은 방에 없다.
   const payNow=roomView(roomModel(project({scriptApprovedAt:T(3),directionProposal:proposal({status:'chosen',chosenId:'o1'})})));
-  assert.match(text(payNow),/이제 크몽에서 결제해 주세요/);assert.doesNotMatch(text(payNow),/결제 안내는 자리가 나는 대로|sx-dp-seat|sx-pay-seat/);
+  assert.match(text(payNow),/결제 안내를 곧 「나눈 말」에 남겨 드려요/);assert.doesNotMatch(text(payNow),/결제 안내는 자리가 나는 대로|sx-dp-seat|sx-pay-seat/);
   // 날짜를 적어 보낸 제안 · 굳힘 없는 옛 제안은 그대로.
   const dated=project({directionProposal:proposal({dueDate:'2026-12-01',seat:undefined})});
   assert.equal(directionModel(dated).due,'12월 1일');assert.equal(directionModel(dated).queued,false);assert.doesNotMatch(directionView(roomModel(dated)),/sx-dp-seat|is-queued/);
@@ -122,10 +122,10 @@ test('결제 카드: 서버가 이 건에 자리 대기(project.seat)를 실을 
   const line=html=>html.match(/<p class="sx-small sx-pay-seat" data-seat>([^<]*)<\/p>/)?.[1]||'';
   const dated=paying({seat:{state:'queue',noticeDate:'2026-11-20'}});
   assert.equal(dated.state,'pay');
-  // 머리 글도 같은 뜻 — 「이제 크몽에서 결제해 주세요」가 아니라 결제 요청이 자리가 나는 대로 온다는 말.
-  assert.match(text(roomView(dated)),/지금은 제작 자리가 차 있어 결제 요청은 자리가 나는 대로 보내 드려요\. 그 전에 크몽에서 「문의하기」로 접수 번호를 보내 두시면 바로 이어져요\./);
-  assert.doesNotMatch(text(roomView(dated)),/이제 크몽에서 결제해 주세요/);
-  assert.match(text(roomView(paying())),/이제 크몽에서 결제해 주세요/,'자리가 있으면 그대로');
+  // 머리 글도 같은 뜻 — 「결제 안내를 곧 남겨 드려요」가 아니라 결제 안내가 자리가 나는 대로 온다는 말.
+  assert.match(text(roomView(dated)),/지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요\./);
+  assert.doesNotMatch(text(roomView(dated)),/결제 안내를 곧 「나눈 말」에 남겨 드려요/);
+  assert.match(text(roomView(paying())),/결제 안내를 곧 「나눈 말」에 남겨 드려요/,'자리가 있으면 그대로');
   assert.equal(line(roomView(dated)),'지금은 제작 자리가 차 있어요. 결제 안내는 11월 20일쯤 드려요.');
   assert.equal(line(roomView(paying({seat:{state:'queue',noticeDate:''}}))),'지금은 제작 자리가 차 있어요. 결제 안내는 자리가 나는 대로 드려요.');
   assert.equal(line(roomView(paying())),'','자리가 있으면 없다');
@@ -189,9 +189,9 @@ test('직원 첫 화면: 큰 숫자 아래 자리 한 줄(종류마다 제작 �
 test('직원 결제 칸 · 창: 결제 전이면 이 건 종류의 자리 줄, 차례를 기다리는 건은 손님 화면 말까지 · 결제 요청 · 확인 창에 경고(막지 않음)',()=>{
   const desk=(extra,request={})=>deskView({...deskModel(project({scriptApprovedAt:T(3),...request},extra)),queue:[]},{bar:false});
   assert.match(desk({seat:{state:'queue',noticeDate:''},seats:SEATS}),/<p class="desk-at desk-seat is-wait">제작 자리 영상 3\/3 · 대기 1\/6 · 이 건은 자리 차례를 기다려요\(손님 화면: 결제 안내 자리가 나는 대로\)<\/p>/);
-  // 6-B 카본 A2: 날은 손님 결제 카드 줄과 같은 꼴(요일 · 연도 없이), 결제 요청을 보낸 뒤에는 손님 화면 말 대신 「결제 요청은 보냄」.
+  // 6-B 카본 A2: 날은 손님 결제 카드 줄과 같은 꼴(요일 · 연도 없이), 결제 요청을 보낸 뒤에는 손님 화면 말 대신 「결제 안내는 보냄」.
   assert.match(desk({seat:{state:'queue',noticeDate:'2026-11-20'},seats:SEATS}),/이 건은 자리 차례를 기다려요\(손님 화면: 결제 안내 11월 20일쯤\)<\/p>/);
-  assert.match(desk({seat:{state:'queue',noticeDate:''},seats:SEATS},{payment:{status:'requested',requestedAt:T(4),amount:290000}}),/이 건은 자리 차례를 기다려요\(결제 요청은 보냄\)<\/p>/);
+  assert.match(desk({seat:{state:'queue',noticeDate:''},seats:SEATS},{payment:{status:'requested',requestedAt:T(4),amount:290000}}),/이 건은 자리 차례를 기다려요\(결제 안내는 보냄\)<\/p>/);
   assert.deepEqual(deskModel(project({},{seat:{state:'queue',noticeDate:'2026-11-05'}})).seat,{noticeDate:'2026-11-05',when:'11월 5일쯤'});
   assert.equal(deskModel(project({},{seat:{state:'queue',noticeDate:'깨진 날'}})).seat.when,'자리가 나는 대로');
   assert.match(desk({seats:SEATS}),/<p class="desk-at desk-seat">제작 자리 영상 3\/3 · 대기 1\/6<\/p>/);
@@ -231,7 +231,7 @@ test('6-B 화면 Fable F2 · F3 · F4 · F5: 쓰던 의뢰서는 연 단계에 �
   const flow=read('request-flow.mjs'),app=read('app.mjs');
   assert.ok(flow.includes('const seatAt=index;')&&flow.includes("if(index===seatAt&&backend.seat&&s.id!=='when')(form.querySelector('.sx-q-lead')"),'이번에 열어 처음 서는 단계(쓰던 의뢰서는 저장된 단계)');
   assert.ok(app.includes(".catch(async error=>{if(error?.code==='SYNK_PULSE_SEAT_WAIT'&&s.project)await loadProject(s.project.id).catch(()=>{});throw error;})"),'자리 확인 409만(판 번호 충돌 409는 아님 — 다시 검수 P3) 다시 읽어 창을 다시 열면 경고가 선다');
-  assert.ok(app.includes("seatWarn:model.payment?.status==='requested'?`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제 요청은 이미 보냈어요 — 다시 적어도 자리 수를 넘겨 받아요.`:"),'요청을 보낸 뒤에는 손님 화면 줄 말을 하지 않는다');
+  assert.ok(app.includes("seatWarn:model.payment?.status==='requested'?`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제 안내는 이미 남겼어요 — 다시 적어도 자리 수를 넘겨 받아요.`:"),'요청을 보낸 뒤에는 손님 화면 줄 말을 하지 않는다');
   const sheet=picker({...base,staffIntake:INTAKE,seatsSheet:true});
   assert.match(sheet,/<input[^>]*name="note"[^>]*required/);assert.match(sheet,/메모\(꼭\) · 직원만 봐요/);
 });

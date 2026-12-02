@@ -105,8 +105,8 @@ export const ROOM_COPY={
   make:{turn:'us',title:k('확인하신 컷으로 만들고 있어요'),text:k('목소리와 음악을 먼저 만들고 그 박자에 컷을 맞춰요. 다음에 받으실 것은 소리까지 들어간 영상이에요.')},
   review:{turn:'you',title:k('영상이 도착했어요'),text:k('영상을 보면서 고칠 시점에 의견을 남겨 주세요.'),action:{label:k('영상 보기'),go:'review'}},
   deliver:{turn:'you',title:k('완성본을 받으세요'),text:k('올릴 곳에 맞는 파일을 내려받으실 수 있어요.'),action:{label:k('파일 받기'),go:'review'}},
-  pay:{turn:'you',title:k('글 콘티를 확인해 주셨어요'),text:k('이제 크몽에서 결제해 주세요. 결제가 확인되면 장면 이미지를 만들기 시작해요.')},
-  done:{turn:'done',title:k('완성본을 받으셨어요'),text:k('함께 만들어 주셔서 고마워요. 크몽에서 작업물을 확인하시고 구매확정을 눌러 주시면 이 의뢰가 끝나요.'),action:{label:k('완성본 다시 보기'),go:'review'}},
+  pay:{turn:'you',title:k('글 콘티를 확인해 주셨어요'),text:k('결제 안내를 곧 「나눈 말」에 남겨 드려요. 결제가 확인되면 장면 이미지를 만들기 시작해요.')},
+  done:{turn:'done',title:k('완성본을 받으셨어요'),text:k('함께 만들어 주셔서 고마워요. 받은 파일을 확인하고 따로 보관해 주시면 이 의뢰가 끝나요.'),action:{label:k('완성본 다시 보기'),go:'review'}},
 };
 export const modelCard=id=>{const item=CASTING_MODELS.find(model=>model.id===id);return item?{id,name:item.name,line:MODEL_LINES[id]?.line||item.description,image:item.image}:null;};
 // 옷 · 머리(11-10): 그 모델의 옷 · 머리 id를 이름(카탈로그 한국어 — 그리는 자리에서 번역)과 사진으로. 고르지 않았거나 그 모델에 없는 값은 ''(맡김).
@@ -135,7 +135,7 @@ function roomBrief(r,answers,waiting=false){
   // 판 4(화면 검수 F1): 결제를 확인한 뒤에는 그때 정한 날(payment.dueDate — 결제일 + 기간, 담당자가 고칠 수 있음), 결제 차례에는 날짜 대신 결제 카드와 같은 「결제한 날부터 N일」.
   const due=r.directionProposal?.dueDate,paidDue=r.payment?.status==='confirmed'?r.payment.dueDate||'':'',paying=payState(r)&&pkg?.days;
   // 담당자가 결제 뒤 받으실 날을 고쳤으면(운영 조각 6-A · payment.dueChangedAt) 「다시 정한 날」로 — 결제 확인 때 정한 날이 아니다.
-  if(r.submittedAt&&at>=0)rows.splice(at+1,0,[k('받으실 날'),paidDue?(r.payment.dueChangedAt?t('{date} · 담당자가 다시 정한 날',{date:longDay(paidDue)}):t('{date} · 결제 확인 때 정한 날',{date:longDay(paidDue)})):paying?t('결제한 날부터 {days}일',{days:pkg.days}):due?t('{date} · 방향 제안에 적힌 날',{date:longDay(due)}):r.directionProposal?.seat==='queue'&&pkg?.days?(waiting?t('결제한 날부터 {days}일 · 결제 안내는 자리가 나는 대로 드려요',{days:pkg.days}):t('결제한 날부터 {days}일',{days:pkg.days})):pkg?.days?(pkg.photo?t('자료가 다 모인 날부터 {days}일',{days:pkg.days}):t('자료가 다 모인 날부터 {days}일 · 날짜는 방향을 보내 드릴 때 알려 드려요',{days:pkg.days})):t('구성에 맞춰 함께 정해요')]);
+  if(r.submittedAt&&at>=0)rows.splice(at+1,0,[k('받으실 날'),paidDue?(r.payment.dueChangedAt?t('{date} · 담당자가 다시 정한 날',{date:longDay(paidDue)}):t('{date} · 결제 확인 때 정한 날',{date:longDay(paidDue)})):paying?t('결제한 날부터 {days}일',{days:pkg.days}):due?t('{date} · 방향 제안에 적힌 날',{date:longDay(due)}):r.directionProposal?.seat==='queue'&&pkg?.days?(waiting?t('결제한 날부터 {days}일 · 결제 안내는 자리가 나는 대로 드려요',{days:pkg.days}):t('결제한 날부터 {days}일',{days:pkg.days})):pkg?.days?(pkg.photo?t('결제한 날부터 {days}일',{days:pkg.days}):t('결제한 날부터 {days}일 · 날짜는 방향을 보내 드릴 때 알려 드려요',{days:pkg.days})):t('구성에 맞춰 함께 정해요')]);
   return rows;
 }
 export function roomModel(p){
@@ -316,7 +316,7 @@ function paymentLines(r){
 const paymentWhat=entry=>{
   // 값은 한 덩어리로 — 휴대폰 영어에서 「KRW」와 숫자 사이가 갈리지 않게 붙는 빈칸(조각 2-A 화면 검수 F5).
   const amount=Number.isSafeInteger(entry.amount)&&entry.amount>0?won(entry.amount).replace(/ /g,' '):'';
-  if(entry.kind==='requested')return amount?t('크몽 결제 요청을 보냈어요 · {amount}',{amount}):t('크몽 결제 요청을 보냈어요');
+  if(entry.kind==='requested')return amount?t('결제 안내를 남겼어요 · {amount}',{amount}):t('결제 안내를 남겼어요');
   if(entry.kind==='confirmed')return entry.dueDate&&longDay(entry.dueDate)?t('결제를 확인했어요 · 받으실 날 {date}',{date:longDay(entry.dueDate)}):t('결제를 확인했어요',null,'journal');
   if(entry.kind==='due_changed')return Object.hasOwn(DUE_WHY,entry.reason??'')?t('받으실 날을 {date}로 다시 정했어요 · {why}',{date:longDay(entry.dueDate),why:DUE_WHY[entry.reason]()}):t('받으실 날을 {date}로 다시 정했어요',{date:longDay(entry.dueDate)});
   return entry.paid?t('결제를 취소했어요'):t('결제 요청을 취소했어요');
@@ -440,7 +440,7 @@ const DESK_STATE={write:'의뢰서 쓰는 중',check:'새 의뢰',ask:'답을 �
 // 사진 상품은 「장면 이미지 · 영상」이 아니라 「첫 장 · 사진」이다(손님 화면과 같은 말).
 const DESK_STATE_PHOTO={'prepare-images':'첫 장 준비 중',images:'첫 장을 보는 중',review:'사진 확인 중'};
 // 결제 차례는 결제 상태로 가른다(판 4 화면 검수 F3 — 결제 확인은 담당자 손 단계라 목록에서 보여야 한다).
-const PAY_DESK={requested:'크몽 결제 요청 보냄',cancelled:'결제 취소'};
+const PAY_DESK={requested:'결제 안내 보냄',cancelled:'결제 취소'};
 const deskState=(p,state=roomState(p))=>{const r=p.studio.request,a=r.answers||{};return state==='pay'&&PAY_DESK[r.payment?.status]||a.package==='photo'&&DESK_STATE_PHOTO[state]||DESK_STATE[state]||'';};
 export function deskQueue(projects=[],when=value=>value){
   return projects.filter(p=>p.studio?.request&&p.studio.request.status!=='retired'&&!['archived','delivered'].includes(p.stage)).sort((a,b)=>String(b.studio.request.submittedAt||b.updatedAt).localeCompare(String(a.studio.request.submittedAt||a.updatedAt))).map(p=>{const state=roomState(p),a=p.studio.request.answers||{};return {id:p.id,title:p.title,meta:[KINDS.find(item=>item.id===a.kind)?.label,when(p.studio.request.submittedAt)].filter(Boolean).join(' · '),state:deskState(p,state),tone:state==='check'?'is-new':''};});

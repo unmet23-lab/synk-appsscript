@@ -69,8 +69,11 @@ const part=(step,index,total)=>`<p class="sx-q-part"><span class="sx-no">${Strin
 // 세 막(11-26): 질문 머리(.sx-q-head — 단계 · 제목 · 한 줄)와 답하는 칸(.sx-q-body)을 나눠 그린다. 막마다 둘의 자리가 다르다(film.css .sx-q[data-act]).
 const ask=(step,index,total,title,lead,body)=>`<div class="sx-q-head">${part(step,index,total)}<h1 class="sx-q-title sx-serif" tabindex="-1" data-title>${esc(title)}</h1>${lead?`<p class="sx-body sx-q-lead" data-in>${esc(lead)}</p>`:''}</div><div class="sx-q-body">${body}</div>`;
 const badge=on=>on?`<span class="sx-badge">${esc(t('추천'))}</span>`:'';
-// 보내기 전 확인의 받으실 날 · 수정 한 줄(결정 11-07). 날은 달력 기준이고 자료가 다 모인 날부터 센다.
-const dueLine=a=>{const pkg=pkgOf(a);if(!pkg)return '';return `<p class="sx-small sx-q-due" data-in>${pkg.days?`${esc(t('받으실 날은 사진 · 로고 · 꼭 넣을 말이 다 모인 날부터 {days}일이에요(주말 · 공휴일 포함).',{days:pkg.days}))} ${boldAt(t('오늘 다 모이면 {day}이에요.',{day:MARK}),dueDay(pkg))} ${esc(t('수정은 {note}.',{note:revisionNote(pkg)}))}`:esc(t('받으실 날과 수정 횟수는 구성에 맞춰 함께 정해요.'))}</p>`;};
+// 보내기 전 확인의 받으실 날 · 수정 한 줄(결정 11-07). 날은 달력 기준이고 서버(pulse-requests payment_confirm)처럼 결제한 날부터 센다.
+// 12-03: 「자료가 다 모인 날부터」라 적고 「오늘 다 모이면」 날짜를 크게 보였는데 서버는 결제일부터 다시 세어, 손님이 처음 본 날보다 일주일쯤 늦게 받았다.
+// 오늘 보내면 받는 날은 결제 전에 방향 · 글 콘티(사진은 첫 장)를 주고받는 일주일(PAY_LEAD)을 더한 어림이라 「쯤」으로만 말한다. 달력의 넉넉한 날 · 추천 날짜도 같은 셈이다.
+const PAY_LEAD=7;
+const dueLine=a=>{const pkg=pkgOf(a);if(!pkg)return '';return `<p class="sx-small sx-q-due" data-in>${pkg.days?`${esc(t('받으실 날은 결제한 날부터 {days}일이에요(주말 · 공휴일 포함).',{days:pkg.days}))} ${boldAt(pkg.photo?t('결제는 첫 장을 보신 뒤에 해서, 오늘 보내시면 {day}쯤 받으실 수 있어요.',{day:MARK}):t('결제는 방향과 글 콘티를 보신 뒤에 해서, 오늘 보내시면 {day}쯤 받으실 수 있어요.',{day:MARK}),dueDay({days:pkg.days+PAY_LEAD}))} ${esc(t('수정은 {note}.',{note:revisionNote(pkg)}))}`:esc(t('받으실 날과 수정 횟수는 구성에 맞춰 함께 정해요.'))}</p>`;};
 const row=({i,label,note,on,attr,meta='',rec=false})=>`<button type="button" class="sx-row ${on?'is-on':''}" role="radio" aria-checked="${on?'true':'false'}" ${attr} data-in><span class="sx-no">${String(i+1).padStart(2,'0')}</span><span class="sx-row-main"><b class="sx-serif">${esc(label)}${badge(rec)}</b>${note?`<small class="sx-small">${esc(note)}</small>`:''}</span>${meta?`<span class="sx-row-meta">${meta}</span>`:''}<span class="sx-row-mark" aria-hidden="true"></span></button>`;
 const field=({bind,label,value,placeholder='',help='',type='text',rows=0,max=400,auto='',big=false})=>`<label class="sx-field${big?' is-big':''}" data-in><span class="sx-small">${esc(label)}</span>${rows?`<textarea data-bind="${bind}" rows="${rows}" maxlength="${max}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`:`<input data-bind="${bind}" type="${type}" value="${esc(value)}" maxlength="${max}" placeholder="${esc(placeholder)}" ${auto?`autocomplete="${auto}"`:''}>`}${help?`<small class="sx-small">${esc(help)}</small>`:''}</label>`;
 // 칩 글은 부르는 자리에서 번역해 넘긴다(저장값 칩은 data-id에 한국어 값 그대로).
@@ -141,12 +144,13 @@ const DAY_MS=86400000;
 const todayKst=()=>{const now=new Date(Date.now()+9*3600000);return Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());};
 const isoOf=time=>new Date(time).toISOString().slice(0,10);
 const dayLabel=iso=>{const at=new Date(iso+'T00:00:00Z');return Number.isFinite(at.getTime())?new Intl.DateTimeFormat(intlLocale(locale()),{month:'long',day:'numeric',weekday:'long',timeZone:'UTC'}).format(at):iso;};
-const needDays=a=>pkgOf(a)?.days||0;
+const needDays=a=>{const days=pkgOf(a)?.days;return days?days+PAY_LEAD:0;};
 const recDay=a=>needDays(a)?isoOf(todayKst()+needDays(a)*DAY_MS):'';
 function calendarView(a,page){
   const today=todayKst(),first=today-new Date(today).getUTCDay()*DAY_MS+page*35*DAY_MS,need=needDays(a);
   const month=time=>new Intl.DateTimeFormat(intlLocale(locale()),{month:'long',timeZone:'UTC'}).format(new Date(time));
-  const head=month(first)===month(first+34*DAY_MS)?month(first):`${month(first)} · ${month(first+34*DAY_MS)}`;
+  // 머리의 달은 다섯 주 가운데 날이 든 달이다(12-03 — 11월 29일부터 다섯 주면 「11월 · 1월」로 정작 12월이 빠졌다). 달이 바뀌는 날은 칸에 「1.1」처럼 적힌다.
+  const head=month(first+17*DAY_MS);
   const week=Array.from({length:7},(_,i)=>new Intl.DateTimeFormat(intlLocale(locale()),{weekday:'narrow',timeZone:'UTC'}).format(new Date(Date.UTC(2026,10,22+i))));
   const days=Array.from({length:35},(_,i)=>{const time=first+i*DAY_MS,iso=isoOf(time),n=Math.round((time-today)/DAY_MS),d=new Date(time).getUTCDate(),tag=n===0?t('오늘'):need&&n===need?t('{days}일 뒤',{days:need}):'';
     return `<button type="button" class="sx-cal-day${need&&n>=need?' is-ok':''}${tag?' has-tag':''}" data-do="day" data-id="${iso}" aria-pressed="${a.date===iso?'true':'false'}" aria-label="${esc(dayLabel(iso))}"${n<=0?' disabled':''}>${d===1&&i?`${new Date(time).getUTCMonth()+1}.1`:d}${tag?`<small>${esc(tag)}</small>`:''}</button>`;}).join('');
@@ -234,7 +238,8 @@ const views={
       // 목소리는 모델 단계가 있는 의뢰(내 모델 · 맞춤 인물)면 그 단계에서 묻는다.
       (ctx.hasModel?'':voiceBlock(a))+
       noticeBlock(a)+
-      `<details class="sx-more" data-in><summary class="sx-small">${esc(t('더 알려 주실 것 · 선택'))}</summary>`+
+      // sx-q-more(12-03): 방 머리 「더 보기」 차림(.sx-more — 절대 위치 · 검은 판)과 이름이 같아 넓은 화면에서는 칩 위 검은 상자로, 휴대폰에서는 「다음」 밑에 깔려 열리지 않았다.
+      `<details class="sx-q-more" data-in><summary class="sx-small">${esc(t('더 알려 주실 것 · 선택'))}</summary>`+
         field({bind:'audience',label:t('이 제품은 누가, 언제 찾나요?'),value:a.audience,placeholder:t('예) 운동 끝나고 목마른 20대, 출근 전 시간이 없는 직장인'),rows:2,max:300})+
         field({bind:'oneThing',label:t('딱 하나만 남긴다면요?'),value:a.oneThing,placeholder:t('예) 한 캔에 맛이 다섯 번 바뀐다'),rows:2,max:300})+
         field({bind:'facts',label:t('그 말을 믿게 할 사실 · 선택'),value:a.facts,placeholder:t('예) 누적 판매 12만 개, ○○ 인증'),max:300})+
@@ -273,7 +278,7 @@ const views={
       `<div class="sx-q-brief" data-in>${rows.map(item=>`<div class="sx-brief-row ${item.missing?'is-missing':''}"><span class="sx-small">${esc(t(item.key))}</span><span class="sx-brief-val"${item.lang?` lang="${item.lang}"`:''}>${item.missing?`<em>${esc(t(item.missing))}</em>`:esc(item.value)}</span><button type="button" class="sx-small sx-brief-edit" data-do="goto" data-id="${item.step}" aria-label="${esc(t('{label} 고치기',{label:t(item.key)}))}">${esc(t('고치기'))}</button></div>`).join('')}</div>`+
       `${dueLine(a)}${a.modelChoice==='custom'?`<p class="sx-small sx-q-due" data-in>${esc(t('맞춤 인물 값은 검토한 뒤 따로 견적을 보내 드려요. 견적을 확인하시기 전에는 비용이 생기지 않아요.'))}</p>`:a.modelChoice==='persona'?`<p class="sx-small sx-q-due" data-in>${esc(t('내 모델로 의뢰하면 사진을 다시 보내지 않아도 돼요. 이번 광고에 쓸 범위는 담당자가 정리해 따로 확인받아요.'))}</p>`:''}`+
       `<label class="sx-tick" data-in><input type="checkbox" data-bind="consent" ${a.consent?'checked':''}><span>${esc(t('이 내용과 연락처를 의뢰 확인과 제작에 쓰는 데 동의해요'))}</span><small class="sx-small">${esc(t('제작으로 이어지지 않으면 90일 뒤 지워요.'))}</small></label>`+
-      `<label class="sx-tick" data-in><input type="checkbox" data-bind="rights" ${a.rights?'checked':''}><span>${esc(t('보내는 사진 · 로고 · 음악 · 문구를 쓸 권리가 있어요'))}</span><small class="sx-small">${esc(ctx.flags?.real?t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실제 인물은 출연하실 분의 동의를 확인한 뒤에만 만들어요.'):t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실존 인물을 닮게 만드는 요청은 받지 않아요.'))}</small></label><p class="sx-small sx-q-terms" data-in>${esc(t('결제는 글 콘티를 보신 뒤 크몽에서 해요. 결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드리고, 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요 — 원하지 않으시면 담당자에게 알려 주세요.'))}</p>`);
+      `<label class="sx-tick" data-in><input type="checkbox" data-bind="rights" ${a.rights?'checked':''}><span>${esc(t('보내는 사진 · 로고 · 음악 · 문구를 쓸 권리가 있어요'))}</span><small class="sx-small">${esc(ctx.flags?.real?t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실제 인물은 출연하실 분의 동의를 확인한 뒤에만 만들어요.'):t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실존 인물을 닮게 만드는 요청은 받지 않아요.'))}</small></label><p class="sx-small sx-q-terms" data-in>${esc(t('결제는 글 콘티를 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드리고, 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'))}</p>`);
   },
 };
 // 모델 칸 아래: 고른 사람 · 고른 길(추천 · 사람 없이)의 설명. 맞춤 인물을 고르면 그 자리가 요청 칸으로 바뀐다(판 3).
@@ -508,7 +513,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     const note=$('[data-date-advice]');if(!note)return;
     const need=needDays(a);note.hidden=false;note.classList.remove('is-tight');
     if(a.dateFree){note.textContent=t('날짜는 저희가 먼저 제안할게요.');return;}
-    if(!a.date){note.textContent=need?t('색이 칠해진 날은 넉넉해요. 고르신 길이는 보통 {days}일 걸려요.',{days:need}):t('기간은 담당자와 정해요. 원하시는 날을 골라 주세요.');return;}
+    if(!a.date){note.textContent=need?(pkgOf(a).photo?t('색이 칠해진 날은 넉넉해요. 첫 장을 주고받는 일주일쯤에 결제한 날부터 만드는 {days}일을 더했어요.',{days:pkgOf(a).days}):t('색이 칠해진 날은 넉넉해요. 방향과 글 콘티를 주고받는 일주일쯤에 결제한 날부터 만드는 {days}일을 더했어요.',{days:pkgOf(a).days})):t('기간은 담당자와 정해요. 원하시는 날을 골라 주세요.');return;}
     const days=Math.round((Date.parse(a.date+'T00:00:00Z')-todayKst())/DAY_MS);
     if(!need){note.textContent=days<0?t('지난 날짜예요. 다시 골라 주세요.'):t('{date}로 받아 두고, 기간은 담당자와 정해요.',{date:dayLabel(a.date)});return;}
     note.classList.toggle('is-tight',days<need);
@@ -716,7 +721,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     const stamp=locale()==='ko'?`${when.getFullYear()}.${String(when.getMonth()+1).padStart(2,'0')}.${String(when.getDate()).padStart(2,'0')} ${String(when.getHours()).padStart(2,'0')}:${String(when.getMinutes()).padStart(2,'0')}`:Number.isFinite(when.getTime())?new Intl.DateTimeFormat(intlLocale(locale()),{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(when):'';
     // 맞춤 인물이면 「모델」 다음에 보낸 인물 사진 장수(판 3 화면 검수 F2 — 확인 단계 요약과 같은 줄).
     const personaCount=a.modelChoice==='custom'?PERSONA_SLOTS.reduce((sum,slot)=>sum+filesOf(a,slot.id).length,0):0;
-    const rows=[[k('광고할 것'),a.name],[k('길이'),pkg?t('{label} · {price}부터',{label:t(pkg.label),price:price(pkg.price)}):t('추천해 주세요')],[k('받으실 날'),pkg?.days?t('자료가 다 모인 날부터 {days}일',{days:pkg.days}):pkg?t('구성에 맞춰 함께 정해요'):''],[k('수정'),pkg&&!pkg.days?t('구성에 맞춰 함께 정해요'):revisionNote(pkg)],[k('올릴 곳'),channelText(a)||t('제안해 주세요')],[k('모델'),a.modelChoice==='none'?t('사람 없이 제품만'):a.modelChoice==='custom'?t('맞춤 인물 요청 · {kind}',{kind:personaKindLabel(a)}):a.modelChoice==='persona'?pickedLabel(a):modelList(a)||t('추천해 주세요')],[k('인물 사진'),personaCount?t('{count}장',{count:personaCount}):''],[k('받은 자료'),t('{count}개',{count:slotCount(a)})],[k('연락받을 곳'),a.email||a.phone||'']].filter(([,value])=>value);
+    const rows=[[k('광고할 것'),a.name],[k('길이'),pkg?t('{label} · {price}부터',{label:t(pkg.label),price:price(pkg.price)}):t('추천해 주세요')],[k('받으실 날'),pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days}):pkg?t('구성에 맞춰 함께 정해요'):''],[k('수정'),pkg&&!pkg.days?t('구성에 맞춰 함께 정해요'):revisionNote(pkg)],[k('올릴 곳'),channelText(a)||t('제안해 주세요')],[k('모델'),a.modelChoice==='none'?t('사람 없이 제품만'):a.modelChoice==='custom'?t('맞춤 인물 요청 · {kind}',{kind:personaKindLabel(a)}):a.modelChoice==='persona'?pickedLabel(a):modelList(a)||t('추천해 주세요')],[k('인물 사진'),personaCount?t('{count}장',{count:personaCount}):''],[k('받은 자료'),t('{count}개',{count:slotCount(a)})],[k('연락받을 곳'),a.email||a.phone||'']].filter(([,value])=>value);
     // 다음에 일어날 일: 사진 상품은 첫 장 → 나머지, 영상은 방향 두 안 → 제작.
     // 맞춤 인물(판 3)은 확인 다음에 인물 검토 한 걸음 — 견적 전에는 비용이 생기지 않고, 기준 얼굴 · 동작 시안을 확인받은 인물만 광고에 쓴다.
     const next=[[k('저희가 내용을 확인해요'),k('평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요.')],...(a.modelChoice==='custom'?[[k('맞춤 인물을 검토해요'),k('보내 주신 글과 사진으로 만들 수 있는지 보고 견적을 보내 드려요. 기준 얼굴과 동작 시안을 확인하신 인물만 광고에 써요.')]]:a.modelChoice==='persona'?[[k('내 모델 연결을 확인해요'),k('브랜드와 고르신 모델을 확인하고, 이번 광고에 쓸 범위를 정리해 보내 드려요. 그 범위를 확인하신 뒤에 만들어요.')]]:[]),...(pkg?.photo?[[k('첫 장을 먼저 보내 드려요'),a.modelChoice==='none'?k('제품만 담은 첫 장으로 방향을 맞춰요. 의견을 주시면 그 결로 나머지를 만들어요.'):k('모델이 제품을 든 첫 장으로 방향을 맞춰요. 의견을 주시면 그 결로 나머지를 만들어요.')],[k('나머지 사진을 보내 드려요'),k('사진이 나온 뒤에도 정해진 횟수만큼 고칠 수 있어요.')]]:[[k('방향 두 안을 보내 드려요'),k('무엇으로 기억에 남길지 두 방향과 모델, 값 · 받으실 날 · 수정 횟수예요. 고르시면 한 문장과 글 콘티, 컷마다 장면 이미지를 차례로 보내 드려요. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있어요.')],[k('의견을 반영한 뒤 제작해요'),k('확인하시기 전에는 영상을 만들지 않아요.')]])];

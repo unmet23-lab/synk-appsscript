@@ -77,7 +77,7 @@ test('메일 글: 제목 · 본문에 프로젝트 이름과 순간 줄, 줄바�
   const images=pulseMailCompose(rounds,'images_ready','ko',{id:'client:p:3:draft_ready:3'});
   assert.equal(images.subject,'〔SYNK PULSE〕 오미톡 광고 장면 이미지가 왔어요');assert.match(images.body,/받으실 날\(11월 20일\)은 확인을 기다리는 날만큼 늦어져요\./);
   const paid={studio:{request:{answers:{name:'오미톡'},payment:{status:'requested',amount:290000},directionProposal:{dueDate:'2026-11-20'}}}};
-  assert.match(pulseMailCompose(paid,'payment_requested').body,/결제 요청\(29만 원\)을 보내 드렸어요/);
+  assert.match(pulseMailCompose(paid,'payment_requested').body,/결제 안내\(29만 원\)를 앱의 「담당자와 나눈 말」에 남겨 드렸어요/);
   const confirmed={studio:{request:{answers:{name:'오미톡'},payment:{status:'confirmed',dueDate:'2026-11-24'},directionProposal:{dueDate:'2026-11-20'}}}};
   assert.match(pulseMailCompose(confirmed,'images_ready').body,/받으실 날\(11월 24일\)/,'결제 확인 때 정한 날이 방향 제안의 날을 대신한다');
   assert.equal(pulseMailCompose({studio:{request:{answers:{package:'photo'},rounds:[{round:1,kind:'images'}]}}},'images_ready','ko',{id:'client:p:1:draft_ready:1'}).subject,'〔SYNK PULSE〕 요청하신 광고 첫 장이 왔어요');

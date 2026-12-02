@@ -42,7 +42,7 @@ function sheet(item){
   return `<form class="sx-ppl-sheet" data-form="people-request" data-id="${esc(item.id)}" aria-label="${esc(t('「{name}」 채널에 의뢰하기',{name:item.name}))}">
     <h4 class="sx-serif">${esc(t('「{name}」 채널에 의뢰하기',{name:item.name}))}</h4>
     <p class="sx-small sx-ppl-sheet-price">${esc(priceLine(item))}</p>
-    <ol class="sx-ppl-how sx-small"><li>${esc(t('담당자가 채널과 값 · 일정을 확인해 알려 드려요'))}</li><li>${esc(t('값에 동의하시면 크몽에서 결제해요'))}</li><li>${esc(t('채널에 올라가면 게시물 링크를 보내 드려요'))}</li></ol>
+    <ol class="sx-ppl-how sx-small"><li>${esc(t('담당자가 채널과 값 · 일정을 확인해 알려 드려요'))}</li><li>${esc(t('값에 동의하시면 결제 안내를 「나눈 말」에 남겨 드려요'))}</li><li>${esc(t('채널에 올라가면 게시물 링크를 보내 드려요'))}</li></ol>
     <label class="sx-field"><span class="sx-small">${esc(t('담당자에게 남길 말(비워 두셔도 돼요)'))}</span><textarea name="note" rows="3" maxlength="500" placeholder="${esc(t('예) 주말 오전에 올려 주시면 좋겠어요.'))}"></textarea></label>
     <p class="sx-small sx-ppl-hint">${esc(t('채널이 직접 찍는 후기나 채널 이름을 붙여 우리 광고에 다시 쓰기를 원하시면 적어 주세요. 담당자가 채널과 확인해 값에 넣어 드려요.'))}</p>
     <p class="sx-small sx-ppl-hint">${esc(t('채널 게시물에는 「광고」 표시를 붙여요.'))}</p>
@@ -73,7 +73,7 @@ function row(item,{preview,requests,hasVideo,open:sheetOpen}){
 function nowLine(r){
   if(r.status==='sent')return t('담당자가 채널과 값 · 일정을 확인하고 있어요. 확인되면 이 자리에 값이 올라와요.');
   if(r.status==='quoted')return t('값이 나왔어요. 보시고 진행할지 정해 주세요.');
-  if(r.status==='agreed')return t('동의해 주셨어요. 크몽 메시지로 결제 요청을 보내 드려요. 결제가 확인되면 채널에 넘겨요. 진행을 멈추려면 담당자에게 알려 주세요.');
+  if(r.status==='agreed')return t('동의해 주셨어요. 결제 안내를 「나눈 말」에 남겨 드려요. 결제가 확인되면 채널에 넘겨요. 진행을 멈추려면 담당자에게 알려 주세요.');
   if(r.status==='paid')return r.quote?.postBy&&day(r.quote.postBy)?t('결제를 확인했어요. 채널이 {date}쯤 올릴 예정이에요.',{date:day(r.quote.postBy)}):t('결제를 확인했어요. 채널이 게시를 준비하고 있어요.');
   if(r.status==='posted')return t('채널에 올라갔어요. 게시물을 확인해 주세요. 결과는 담당자가 정리해 알려 드려요.');
   if(r.status==='done')return t('광고를 마쳤어요.');
@@ -87,7 +87,7 @@ function track(r){
 function quoteBox(r){
   const q=r.quote;if(!q||!amountOk(q.amount))return '';
   const rows=[[t('값'),won(q.amount)],q.includes?[t('포함된 것'),q.includes]:null,q.postBy&&day(q.postBy)?[t('게시 예정일'),day(q.postBy)]:null].filter(Boolean);
-  return `<dl class="sx-ppl-quote">${rows.map(([key,value])=>`<div><dt class="sx-small">${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${r.status==='quoted'?`<p class="sx-small sx-ppl-hint">${esc(t('크몽 결제 때 크몽 구매 수수료가 더해지고, 부가세는 따로 받지 않아요.'))}</p>`:''}`;
+  return `<dl class="sx-ppl-quote">${rows.map(([key,value])=>`<div><dt class="sx-small">${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${r.status==='quoted'?`<p class="sx-small sx-ppl-hint">${esc(t('부가세는 따로 받지 않아요.'))}</p>`:''}`;
 }
 function requestCard(r,{preview}){
   const ch=r.channel||{},meta=[platformName(ch.platform),ch.handle].filter(Boolean).join(' · ');

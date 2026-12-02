@@ -23,12 +23,12 @@ const TRAIL=[{kind:'requested',at:T(2),amount:290000},{kind:'cancelled',at:T(3),
 test('일지 결제 줄: 다시 요청해도 앞 요청 · 취소 줄이 남고, 새 것이 위, 줄마다 담당자 이름 · 값 · 받으실 날',()=>{
   const j=journalModel(project({payment:{status:'confirmed',requestedAt:T(4),confirmedAt:T(5),amount:300000,dueDate:'2026-11-22'},paymentTrail:TRAIL}));
   const lines=pay(j);
-  assert.deepEqual(lines.map(line=>line.what),['결제를 확인했어요 · 받으실 날 11월 22일','크몽 결제 요청을 보냈어요 · 30만원','결제 요청을 취소했어요','크몽 결제 요청을 보냈어요 · 29만원']);
+  assert.deepEqual(lines.map(line=>line.what),['결제를 확인했어요 · 받으실 날 11월 22일','결제 안내를 남겼어요 · 30만원','결제 요청을 취소했어요','결제 안내를 남겼어요 · 29만원']);
   assert.ok(lines.every(line=>line.who==='staff'&&line.name==='김하늘'&&line.kind==='event'),'담당자가 한 일 — 이름은 이 프로젝트의 담당자(손님 보기에는 결제한 담당자 이름이 없다)');
   assert.ok(lines.every(line=>line.go===null),'결제가 끝났으면 결제 카드로 가는 줄이 없다');
   assert.equal(new Set(j.items.map(item=>item.id)).size,j.items.length,'줄 id가 겹치지 않는다');
   const refunded=pay(journalModel(project({payment:{status:'cancelled',requestedAt:T(4),confirmedAt:T(5),cancelledAt:T(6),amount:300000},paymentTrail:[...TRAIL,{kind:'cancelled',at:T(6),amount:300000}]})));
-  assert.deepEqual(refunded.slice(0,3).map(line=>line.what),['결제를 취소했어요','결제를 확인했어요 · 받으실 날 11월 22일','크몽 결제 요청을 보냈어요 · 30만원'],'확인한 결제의 취소(환불)는 결제 취소, 앞의 요청 취소는 결제 요청 취소');
+  assert.deepEqual(refunded.slice(0,3).map(line=>line.what),['결제를 취소했어요','결제를 확인했어요 · 받으실 날 11월 22일','결제 안내를 남겼어요 · 30만원'],'확인한 결제의 취소(환불)는 결제 취소, 앞의 요청 취소는 결제 요청 취소');
   assert.equal(refunded[3].what,'결제 요청을 취소했어요');
   // 다른 줄 사이 제자리(때 순서): 의뢰서 확인(T1)보다 위.
   const ids=j.items.map(item=>item.id);
@@ -38,7 +38,7 @@ test('일지 결제 줄: 다시 요청해도 앞 요청 · 취소 줄이 남고,
 
 test('일지 결제 줄: 아직 열린 마지막 요청 줄만 결제 카드(고객 방)로 가고, 값이 없거나 받으실 날이 없으면 그 조각을 빼고 쓴다',()=>{
   const open=pay(journalModel(project({payment:{status:'requested',requestedAt:T(4),amount:300000},paymentTrail:TRAIL.slice(0,3)})));
-  assert.deepEqual(open.map(line=>[line.what,line.go]),[['크몽 결제 요청을 보냈어요 · 30만원',{tab:'overview'}],['결제 요청을 취소했어요',null],['크몽 결제 요청을 보냈어요 · 29만원',null]]);
+  assert.deepEqual(open.map(line=>[line.what,line.go]),[['결제 안내를 남겼어요 · 30만원',{tab:'overview'}],['결제 요청을 취소했어요',null],['결제 안내를 남겼어요 · 29만원',null]]);
   const bare=pay(journalModel(project({payment:{status:'confirmed',confirmedAt:T(5)},paymentTrail:[{kind:'confirmed',at:T(5)}]})));
   assert.deepEqual(bare.map(line=>line.what),['결제를 확인했어요']);
   // 취소된 요청이 마지막이면 갈 곳이 없다.
@@ -48,13 +48,13 @@ test('일지 결제 줄: 아직 열린 마지막 요청 줄만 결제 카드(고
 
 test('일지 결제 줄: 옛 서버(paymentTrail 없음)는 지금 결제 상태의 때로 그린다 — 깨지지 않고, 확인 때 바뀌었을 수 있는 값은 요청 줄에 붙이지 않는다',()=>{
   const requested=pay(journalModel(project({payment:{status:'requested',requestedAt:T(4),amount:300000}})));
-  assert.deepEqual(requested.map(line=>[line.what,line.go]),[['크몽 결제 요청을 보냈어요 · 30만원',{tab:'overview'}]]);
+  assert.deepEqual(requested.map(line=>[line.what,line.go]),[['결제 안내를 남겼어요 · 30만원',{tab:'overview'}]]);
   const confirmed=pay(journalModel(project({payment:{status:'confirmed',requestedAt:T(4),confirmedAt:T(5),amount:310000,dueDate:'2026-11-22'}})));
-  assert.deepEqual(confirmed.map(line=>line.what),['결제를 확인했어요 · 받으실 날 11월 22일','크몽 결제 요청을 보냈어요']);
+  assert.deepEqual(confirmed.map(line=>line.what),['결제를 확인했어요 · 받으실 날 11월 22일','결제 안내를 남겼어요']);
   const refunded=pay(journalModel(project({payment:{status:'cancelled',requestedAt:T(4),confirmedAt:T(5),cancelledAt:T(6),amount:300000}})));
-  assert.deepEqual(refunded.map(line=>line.what),['결제를 취소했어요','결제를 확인했어요','크몽 결제 요청을 보냈어요']);
+  assert.deepEqual(refunded.map(line=>line.what),['결제를 취소했어요','결제를 확인했어요','결제 안내를 남겼어요']);
   const dropped=pay(journalModel(project({payment:{status:'cancelled',requestedAt:T(4),cancelledAt:T(6),amount:300000}})));
-  assert.deepEqual(dropped.map(line=>line.what),['결제 요청을 취소했어요','크몽 결제 요청을 보냈어요 · 30만원'],'요청만 하고 취소한 결제(낸 돈 없음)는 결제 요청 취소 · 그 값이 요청한 값이다');
+  assert.deepEqual(dropped.map(line=>line.what),['결제 요청을 취소했어요','결제 안내를 남겼어요 · 30만원'],'요청만 하고 취소한 결제(낸 돈 없음)는 결제 요청 취소 · 그 값이 요청한 값이다');
   // 결제가 없는 프로젝트 · 이상한 칸은 줄을 만들지 않고 깨지지 않는다.
   for(const request of [{},{payment:null},{payment:'x'},{paymentTrail:'x'},{paymentTrail:[null,{kind:'refunded',at:T(2)},{kind:'requested',at:'어제'},{kind:'requested'}]},{paymentTrail:[]}]){
     const j=journalModel(project(request));
@@ -67,7 +67,7 @@ test('일지 결제 줄: 옛 서버(paymentTrail 없음)는 지금 결제 상태
 
 test('일지 결제 줄: 그리면 줄마다 한 줄씩 서고, 열린 요청 줄만 「열기」가 붙는다',()=>{
   const html=journalView(journalModel(project({payment:{status:'requested',requestedAt:T(4),amount:300000},paymentTrail:TRAIL.slice(0,3)})),{all:true});
-  for(const text of ['크몽 결제 요청을 보냈어요 · 30만원','결제 요청을 취소했어요','크몽 결제 요청을 보냈어요 · 29만원'])assert.ok(html.includes(text),text);
+  for(const text of ['결제 안내를 남겼어요 · 30만원','결제 요청을 취소했어요','결제 안내를 남겼어요 · 29만원'])assert.ok(html.includes(text),text);
   assert.equal((html.match(/data-journal-go="overview"/g)||[]).length,1,'열린 요청 줄 하나만 결제 카드로 간다');
   assert.equal((journalView(journalModel(project({payment:{status:'requested',requestedAt:T(4),amount:300000},paymentTrail:TRAIL.slice(0,3)})),{all:true,here:{tab:'overview',versionId:''}}).match(/data-journal-go="overview"/g)||[]).length,0,'고객 방에서 보면 「지금 화면」');
   assert.doesNotMatch(html,/undefined|NaN/);
@@ -77,7 +77,7 @@ test('일지 결제 줄 · 영어: 담당자 이름 뒤에 서는 동사 문장,
   await setLocale('en');
   try{
     const lines=pay(journalModel(project({payment:{status:'confirmed',requestedAt:T(4),confirmedAt:T(5),amount:300000,dueDate:'2026-11-22'},paymentTrail:TRAIL})));
-    assert.deepEqual(lines.map(line=>line.what),['confirmed your payment · delivery on Nov 22','sent a payment request on Kmong · KRW 300,000','cancelled the payment request','sent a payment request on Kmong · KRW 290,000']);
+    assert.deepEqual(lines.map(line=>line.what),['confirmed your payment · delivery on Nov 22','left the payment details · KRW 300,000','cancelled the payment request','left the payment details · KRW 290,000']);
     assert.equal(pay(journalModel(project({payment:{status:'confirmed',confirmedAt:T(5)},paymentTrail:[{kind:'confirmed',at:T(5)}]})))[0].what,'confirmed your payment','일지 문맥 — 결제 카드의 「Payment confirmed」와 다르다');
     assert.ok(lines.every(line=>!/[가-힣]/.test(line.what)));
     assert.equal(pay(journalModel(project({payment:{status:'cancelled',requestedAt:T(4),confirmedAt:T(5),cancelledAt:T(6),amount:300000},paymentTrail:[...TRAIL,{kind:'cancelled',at:T(6),amount:300000}]})))[0].what,'cancelled the payment','확인한 결제의 취소(환불)');

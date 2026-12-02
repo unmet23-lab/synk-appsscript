@@ -1865,6 +1865,9 @@ html.has-brief-open{overflow:hidden}
 /* 1판 후속(휴대폰 390): 「내 모델」이 붙어 문 판이 길어지면 발판 줄(「처음이세요? 광고 의뢰하기」)이 오른쪽 아래 쪽 번호와 겹쳤다 — 발판 줄 오른쪽에 쪽 번호 폭만큼 자리를 비운다.
    쪽 번호는 휴대폰에서 오른쪽 여백에 붙은 일곱 칸(22px)과 양옆 6px(1쪽의 어두운 바탕)이다 — 그 폭에 10px을 더 비운다. 쪽 번호는 화면에 붙어 있어, 낮은 휴대폰(390×667)에서 내리는 중간에도 같은 세로 자리를 지나므로 가로로 비켜 둔다. */
 @media (max-width:820px),(max-aspect-ratio:1/1){.sx-door-foot{padding-right:calc(7*22px + 12px + 10px)}}
+/* 12-03 휴대폰 첫 화면: 메일 양식이 길어 「처음이세요? 광고 의뢰하기」가 375×812에서 803px까지 밀려 첫 화면 밖이었다.
+   처음 온 사람의 줄을 모델 띠 바로 아래(문 판 맨 위)로 올리고, 아래 「내 광고 방」과는 가는 줄로 나눈다. 넓은 화면은 그대로 문 판 아래다. */
+@media (max-width:820px),(max-aspect-ratio:1/1){.sx-door-foot{order:-1;padding-top:0;padding-bottom:16px;border-top:0;border-bottom:1px solid var(--sx-rule)}}
 /* ── 의뢰서 세 막(2026-11-26 — 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/의뢰서_설계.md 「F판」 · 시안 의뢰서F.html) ──
    1막 고르기: 노란 바탕, 왼쪽에 질문과 솔리오, 오른쪽 흰 판에서 고른다. 2막 적기: 왼쪽 흰 양식이 문이고, 오른쪽 시스루 장면 속 사람이 다음을 누를 때마다 한 걸음씩 나온다.
    3막 보내기: 그 문이 선 하늘, 고른 날짜가 하늘에 적힌다. 바탕은 막이 바뀔 때만 바뀌고(0.6초), 칸 크기 · 단추 자리는 세 막이 같다.
@@ -2025,9 +2028,9 @@ html.has-brief-open{overflow:hidden}
 .sx-rec div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:15px 0;border-top:1px solid var(--sx-rule);font-size:17px}
 .sx-rec div:last-child{border-bottom:1px solid var(--sx-rule)}
 .sx-rec dt{font-weight:700}.sx-rec dd{margin:0;font-weight:500}
-.sx-more>summary{cursor:pointer;padding:10px 0;font-size:15px;font-weight:700;color:var(--sx-ink);list-style:none;text-decoration:underline;text-underline-offset:4px}
-.sx-more>summary::-webkit-details-marker{display:none}
-.sx-more[open]{display:flex;flex-direction:column;gap:12px}
+.sx-q-more>summary{cursor:pointer;padding:10px 0;font-size:15px;font-weight:700;color:var(--sx-ink);list-style:none;text-decoration:underline;text-underline-offset:4px}
+.sx-q-more>summary::-webkit-details-marker{display:none}
+.sx-q-more[open]{display:flex;flex-direction:column;gap:12px}
 .sx-q-note{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:18px 20px;border-radius:var(--q-r);background:var(--q-fill)}
 .sx-q-note b{font-size:17px;font-weight:800;letter-spacing:-.03em}
 .sx-q-note p{margin:0;font-size:15px;color:var(--sx-ink)}

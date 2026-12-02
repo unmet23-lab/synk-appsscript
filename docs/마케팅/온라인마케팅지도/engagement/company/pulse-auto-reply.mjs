@@ -47,7 +47,7 @@ export const PULSE_AUTO_REPLY_SYSTEM=`당신은 영상 제작 스튜디오 PULSE
 - 「의뢰」가 있는 프로젝트는 그것이 이 의뢰의 지금 상태이고, 다음을 따릅니다.
   - 「의뢰.지금」은 고객 화면이 지금 보여 주는 차례와 안내입니다. 지금 누구 차례인지, 고객이 무엇을 하면 되는지, 다음에 무엇이 오는지는 이것을 근거로 답합니다. 「의뢰.담당자안내」는 담당자가 따로 적어 둔 글이라, 지금 차례와 어긋나면 지금 차례를 따릅니다.
   - 받으실 날은 「의뢰.받으실날」에 적힌 그대로 말합니다.
-  - 결제는 크몽에서 합니다. 결제 상태는 「의뢰.결제」만 근거로 말하고, 결제하는 법을 물으면 「의뢰.결제.방법」대로 안내합니다. 결제가 들어왔는지 확인해 달라는 요청, 환불, 금액 · 결제 방법을 바꾸는 일은 담당자에게 넘깁니다.
+  - 결제는 담당자가 고객 방 「나눈 말」에 남기는 결제 안내대로 합니다. 결제 상태는 「의뢰.결제」만 근거로 말하고, 결제하는 법을 물으면 「의뢰.결제.방법」대로 안내합니다. 결제가 들어왔는지 확인해 달라는 요청, 환불, 금액 · 결제 방법을 바꾸는 일은 담당자에게 넘깁니다.
   - 「의뢰.결제.제작자리」가 있으면 제작 자리가 찬 동안 결제 요청이 미뤄진다는 뜻입니다. 결제 안내가 언제 가는지는 그 줄 그대로 말하고, 더 이른 때를 약속하지 않습니다.
   - 남은 수정 횟수는 「의뢰.수정」에 적힌 수 그대로 말합니다.
   - 「의뢰.작업소식」은 담당자가 올린 작업 중 화면 소식입니다. 완성본이 아니라고 여기고 말합니다.
@@ -68,22 +68,22 @@ const TURN=Object.freeze({you:'고객 차례',us:'제작팀 차례',done:'끝남
 const PROGRESS_SHOWN=5;
 const won=value=>`${Number(value).toLocaleString('ko-KR')}원`;
 // 결제: 손님 보기의 결제 칸(상태 · 때 · 값 · 받으실 날)에서. 취소는 무엇을 취소했는지 가른다 — 확인한 결제의 취소(환불)와 결제 요청의 취소(낸 돈 없음).
-// 결제를 확인하기 전에는 결제하는 법(고객 방 결제 카드 글 — 크몽 「문의하기」로 접수 번호 → 담당자 결제 요청 → 결제)을 함께 넣는다.
+// 결제를 확인하기 전에는 결제하는 법(고객 방 결제 카드 글 — 담당자가 「나눈 말」에 결제 안내 → 접수 번호를 적어 결제 → 확인)을 함께 넣는다.
 // seat(운영 조각 6-B): 이 건이 제작 자리 차례를 기다리면 결제 요청을 미룬다는 것과 결제 카드의 자리 한 줄을 넣는다 — 대기 손님에게 「지금 결제하세요」로 답하지 않게(6-B 서버 검수 GA2).
 function paymentFacts(r,state,photo,seat){
   const pay=r.payment&&typeof r.payment==='object'?r.payment:null,amount=Number.isSafeInteger(pay?.amount)&&pay.amount>0?won(pay.amount):'';
   const at=(label,value)=>kstTime(value)?{[label]:kstTime(value)}:{},how={방법:roomPayHow(photo)},wait=seat?{제작자리:roomSeatLine(seat)}:{};
   if(!pay||!['requested','confirmed','cancelled'].includes(pay.status)){
-    if(state==='pay')return seat?{상태:'결제할 차례지만 지금은 제작 자리가 차 있어, 담당자의 크몽 결제 요청은 자리가 나는 대로 가요. 그 전에 크몽 「문의하기」로 접수 번호를 보내 두면 바로 이어져요.',...wait,...how}:{상태:'결제할 차례예요. 담당자의 크몽 결제 요청은 아직 가지 않았어요.',...how};
+    if(state==='pay')return seat?{상태:'결제할 차례지만 지금은 제작 자리가 차 있어, 담당자의 결제 안내는 자리가 나는 대로 가요.',...wait,...how}:{상태:'결제할 차례예요. 담당자의 결제 안내는 아직 가지 않았어요.',...how};
     // 「아직 결제 전」은 결제 차례 앞(영상은 글 콘티를, 사진은 첫 장을 아직 확인하지 않음)일 때만 말한다. 결제 기록 없이 그 뒤로 간 옛 의뢰
     // (글 콘티 확인 기록만 판에 남은 것 · 장면 이미지 판이 온 것 · 제작 · 납품)는 결제를 말하지 않는다 — 모르는 것을 「결제 전」으로 짐작하지 않게(조각 5 끝 판 카본 A1).
     const rounds=Array.isArray(r.rounds)?r.rounds:[];
     const past=photo?rounds.some(round=>round?.kind==='images'&&round.approvedAt):!!r.scriptApprovedAt||rounds.some(round=>round?.kind==='images'||round?.kind==='script'&&round.approvedAt);
     if(past||['make','review','deliver','done'].includes(state))return null;
-    return {상태:photo?'아직 결제 전이에요. 첫 장을 확인하신 뒤 크몽 결제를 안내해 드려요.':'아직 결제 전이에요. 글 콘티를 확인하신 뒤 크몽 결제를 안내해 드려요.',...wait,...how};
+    return {상태:photo?'아직 결제 전이에요. 첫 장을 확인하신 뒤 결제를 안내해 드려요.':'아직 결제 전이에요. 글 콘티를 확인하신 뒤 결제를 안내해 드려요.',...wait,...how};
   }
   const money=amount?{금액:amount}:{};
-  if(pay.status==='requested')return {상태:'크몽 결제 요청을 보냈고, 아직 결제 확인 전이에요.',...money,...at('요청한때',pay.requestedAt),...how};
+  if(pay.status==='requested')return {상태:'결제 안내를 남겼고, 아직 결제 확인 전이에요.',...money,...at('요청한때',pay.requestedAt),...how};
   if(pay.status==='confirmed')return {상태:'결제를 확인했어요.',...money,...at('확인한때',pay.confirmedAt)};
   return pay.confirmedAt?{상태:'확인했던 결제를 취소했어요. 환불과 다시 진행은 담당자가 안내해요.',...money,...at('취소한때',pay.cancelledAt)}:{상태:'결제 요청을 취소했어요. 결제된 돈은 없어요.',...at('취소한때',pay.cancelledAt),...wait,...how};
 }

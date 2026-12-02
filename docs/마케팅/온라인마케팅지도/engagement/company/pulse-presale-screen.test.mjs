@@ -34,7 +34,7 @@ test('F2: once receipt is confirmed the room screen still plays the customer’s
 test('F3: the staff list names the payment wait by its state',()=>{
   const row=p=>deskQueue([p])[0]?.state;
   assert.equal(row(project()),'결제 안내 중');
-  assert.equal(row(project({request:{payment:{status:'requested',requestedAt:'t',amount:290000}}})),'크몽 결제 요청 보냄');
+  assert.equal(row(project({request:{payment:{status:'requested',requestedAt:'t',amount:290000}}})),'결제 안내 보냄');
   assert.equal(row(project({request:{payment:{status:'cancelled',cancelledAt:'t'}}})),'결제 취소');
 });
 

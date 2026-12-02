@@ -142,7 +142,7 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null){
   // 접수 확인은 사람 손 없이 손님이 적은 주소로 바로 나가는 메일이라 손님이 적은 글(이름 · 제품 이름)을 넣지 않는다(판 4 Fable 설계 검토 2).
   if(moment==='request_received'){
     const number=/^P-\d{4}-[0-9A-F]{4}$/.test(request.number||'')?request.number:'';
-    return {subject:number?tx('〔SYNK PULSE〕 의뢰를 받았어요 · {number}',{number}):tx('〔SYNK PULSE〕 의뢰를 받았어요'),body:[tx('안녕하세요, SYNK PULSE입니다.'),'',tx('보내 주신 광고 의뢰를 받았어요.'),...(number?[tx('접수 번호: {number}',{number})]:[]),tx('평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 결제는 글 콘티를 보신 뒤에 크몽에서 해요.'),'',...links,'',tx('의뢰하신 적이 없으면 이 메일은 지우셔도 돼요. 궁금한 점은 이 메일에 답장해 주세요.')].join('\n')};
+    return {subject:number?tx('〔SYNK PULSE〕 의뢰를 받았어요 · {number}',{number}):tx('〔SYNK PULSE〕 의뢰를 받았어요'),body:[tx('안녕하세요, SYNK PULSE입니다.'),'',tx('보내 주신 광고 의뢰를 받았어요.'),...(number?[tx('접수 번호: {number}',{number})]:[]),tx('평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 결제는 글 콘티를 보신 뒤에 해요.'),'',...links,'',tx('의뢰하신 적이 없으면 이 메일은 지우셔도 돼요. 궁금한 점은 이 메일에 답장해 주세요.')].join('\n')};
   }
   const title=product?tx('{product} 광고',{product}):tx('요청하신 광고');
   const entry=moment==='draft_ready'||moment==='images_ready'?roundOf(row,latest):null,revised=revisedRound(row,entry);
@@ -152,7 +152,7 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null){
     request_asked:[tx('{title}, 몇 가지만 더 여쭐게요',{title}),tx('의뢰서를 확인했어요. 빠진 몇 칸만 알려 주시면 바로 다음 단계로 넘어가요.'),tx('다음 할 일: 앱의 「이것만 더 알려 주세요」 칸에 글이나 파일로 답해 주세요.')],
     direction_proposed:[tx('{title}, 방향을 골라 주세요',{title}),tx('요청하신 내용은 그대로 두고, 무엇으로 기억에 남길지만 방향을 나눠 보내 드렸어요. 하나를 고르시면 글 콘티를 만들어 드려요.'),tx('다음 할 일: 마음에 드는 방향 하나를 골라 주세요. 둘 다 아니면 「둘 다 아니에요」에 한 줄 남겨 주세요.')],
     draft_ready:[tx(revised?'{title} 고친 글 콘티가 왔어요':'{title} 글 콘티가 왔어요',{title}),tx(revised?'보내 주신 의견을 반영해 글 콘티를 고쳤어요. 컷마다 다시 보시고 의견을 남기시거나, 괜찮으면 다음 단계로 넘겨 주세요.':'장면마다 무엇을 보여 주고 어떤 말을 할지 글로 먼저 정리했어요. 컷마다 의견을 남기시거나, 괜찮으면 다음 단계로 넘겨 주세요.'),tx('다음 할 일: 컷마다 좋아요 · 고칠 곳을 남기고 「의견 보내기」나 「이대로 장면 이미지 만들기」를 눌러 주세요.')],
-    payment_requested:[tx('{title}, 크몽에서 결제해 주세요',{title}),amount?tx('크몽 메시지로 결제 요청({amount})을 보내 드렸어요. 결제가 확인되면 다음 단계를 만들기 시작해요.',{amount:won(amount,loc)}):tx('크몽 메시지로 결제 요청을 보내 드렸어요. 결제가 확인되면 다음 단계를 만들기 시작해요.'),tx('다음 할 일: 크몽 메시지의 결제 요청에서 결제해 주세요. 크몽 결제 때 크몽 구매 수수료가 더해져요.')],
+    payment_requested:[tx('{title}, 결제해 주세요',{title}),amount?tx('결제 안내({amount})를 앱의 「담당자와 나눈 말」에 남겨 드렸어요. 결제가 확인되면 다음 단계를 만들기 시작해요.',{amount:won(amount,loc)}):tx('결제 안내를 앱의 「담당자와 나눈 말」에 남겨 드렸어요. 결제가 확인되면 다음 단계를 만들기 시작해요.'),tx('다음 할 일: 「담당자와 나눈 말」의 안내대로 결제해 주세요. 결제하실 때 접수 번호를 함께 적어 주세요.')],
     images_ready:photo?[tx(revised?'{title} 고친 첫 장이 왔어요':'{title} 첫 장이 왔어요',{title}),tx(revised?'보내 주신 의견을 반영해 첫 장을 고쳤어요. 이 결이 맞는지 봐 주세요.':'나머지 장을 같은 결로 만들기 전에 첫 장을 먼저 보내 드렸어요.'),tx('다음 할 일: 첫 장을 보시고 괜찮으면 승인을, 고칠 곳이 있으면 의견을 보내 주세요.')]:[tx(revised?'{title} 고친 장면 이미지가 왔어요':'{title} 장면 이미지가 왔어요',{title}),tx(revised?'보내 주신 의견을 반영해 장면 이미지를 고쳤어요. 컷마다 다시 봐 주세요.':'영상에 들어갈 컷마다 첫 화면을 완성 화질로 보내 드렸어요. 확인하신 컷으로만 영상을 만들어요.'),tx('다음 할 일: 컷마다 보시고 「이대로 제작 시작」이나 「의견 보내기」를 눌러 주세요.')],
     preview_ready:[tx(photo?'{title} 사진을 확인해 주세요':'{title} 영상을 확인해 주세요',{title}),tx(photo?'사진을 보시고, 바꾸고 싶은 곳에 의견을 남기시거나 승인해 주세요.':'영상을 재생해 보시고, 바꾸고 싶은 장면에 의견을 남기시거나 승인해 주세요.'),tx(photo?'다음 할 일: 사진을 보시고 「이 시안 최종 승인」을 누르시거나 바꿀 곳에 의견을 남겨 주세요.':'다음 할 일: 영상을 보시고 「이 시안 최종 승인」을 누르시거나 바꿀 장면에 의견을 남겨 주세요.')],
     final_ready:[tx('{title} 최종 파일이 준비됐어요',{title}),tx('최종 파일을 받아 보시고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.'),tx('다음 할 일: 파일을 받아 보시고 「수령 확인 남기기」를 눌러 주세요.')],

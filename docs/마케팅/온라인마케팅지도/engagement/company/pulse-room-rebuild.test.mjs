@@ -32,8 +32,8 @@ test('the request form shows days and revisions next to the price and before sen
   const flow=read('request-flow.mjs');
   // 다국어 판 2: 글은 번역 틀을 지나고(한국어 화면은 글자 그대로) 자리 · 조건은 그대로다.
   assert.ok(flow.includes("meta:`<span class=\"sx-small\">${esc(t('{price}부터',{price:price(item.price)}))}</span><span class=\"sx-small sx-row-terms\">${esc(termsOf(item))}</span>`"));
-  assert.ok(flow.includes("boldAt(t('오늘 다 모이면 {day}이에요.',{day:MARK}),dueDay(pkg))"),'only the check before sending names a day, and only on a condition');
-  assert.ok(flow.includes("[k('받으실 날'),pkg?.days?t('자료가 다 모인 날부터 {days}일',{days:pkg.days})"),'the receipt carries the rule, not a date');
+  assert.ok(flow.includes("t('결제는 방향과 글 콘티를 보신 뒤에 해서, 오늘 보내시면 {day}쯤 받으실 수 있어요.',{day:MARK}),dueDay({days:pkg.days+PAY_LEAD}))"),'only the check before sending names a day, and only as an estimate counted from payment');
+  assert.ok(flow.includes("[k('받으실 날'),pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days})"),'the receipt carries the rule, not a date');
   assert.doesNotMatch(flow,/data-cuts-line/,'세 막(11-26): 길이는 그림 칸의 막대로 보여 「컷 0」 줄이 없다');
   assert.ok(flow.includes("[k('수정'),pkg&&!pkg.days?t('구성에 맞춰 함께 정해요'):revisionNote(pkg)]"),'a company campaign receipt still says how revisions are agreed (argon A4)');
   const a={...emptyAnswers(),name:'오미톡',kind:'food',package:'s15'};
@@ -45,7 +45,7 @@ test('example model shots under a kind are labelled as examples, not as a chosen
 const roomProject=(extra={})=>({id:'p1',title:'오미톡',ownerName:'김하늘',stage:'received',versions:[],messages:[],requestFlow:true,studio:{assets:[],scenes:[],strategy:{revision:1,data:{},request:null,confirmation:null},request:{status:'submitted',number:'P-2026-ABCD',submittedAt:'2026-11-07T03:00:00.000Z',answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:'s15'},files:[],asks:[],notes:[],rounds:[],...extra}}});
 test('the room lists the receiving rule under length and price, and says the date comes with the direction',()=>{
   const brief=roomModel(roomProject()).brief,at=brief.findIndex(([key])=>key==='길이 · 구성');
-  assert.deepEqual(brief[at+1],['받으실 날','자료가 다 모인 날부터 10일 · 날짜는 방향을 보내 드릴 때 알려 드려요']);
+  assert.deepEqual(brief[at+1],['받으실 날','결제한 날부터 10일 · 날짜는 방향을 보내 드릴 때 알려 드려요']);
   assert.equal(roomModel(roomProject({submittedAt:''})).brief.some(([key])=>key==='받으실 날'),false,'a draft has no receiving line');
 });
 test('the room never sends its customer to the old strategy form, and the desk warns when one was requested',()=>{

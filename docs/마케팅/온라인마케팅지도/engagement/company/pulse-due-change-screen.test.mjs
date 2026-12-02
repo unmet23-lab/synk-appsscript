@@ -26,7 +26,7 @@ const confirmedPay={status:'confirmed',requestedAt:T(2),confirmedAt:T(3),amount:
 
 test('일지: 받으실 날 고침 줄은 새 날 · 까닭(모르는 까닭은 빼고), 날을 못 읽는 줄은 없고, 그 뒤 취소는 확인한 결제의 취소(환불)',()=>{
   const lines=pay(journalModel(project({payment:{...confirmedPay,status:'cancelled',cancelledAt:T(7)},paymentTrail:TRAIL})));
-  assert.deepEqual(lines.map(line=>line.what),['결제를 취소했어요','받으실 날을 12월 2일로 다시 정했어요','받으실 날을 11월 30일로 다시 정했어요 · 고칠 범위가 바뀌어서','결제를 확인했어요 · 받으실 날 11월 22일','크몽 결제 요청을 보냈어요 · 29만원']);
+  assert.deepEqual(lines.map(line=>line.what),['결제를 취소했어요','받으실 날을 12월 2일로 다시 정했어요','받으실 날을 11월 30일로 다시 정했어요 · 고칠 범위가 바뀌어서','결제를 확인했어요 · 받으실 날 11월 22일','결제 안내를 남겼어요 · 29만원']);
   assert.ok(lines.every(line=>line.who==='staff'&&line.name==='김하늘'&&line.kind==='event'&&line.go===null));
   assert.equal(new Set(lines.map(line=>line.id)).size,lines.length,'줄 id가 겹치지 않는다');
   const why={waiting:'확인을 기다린 날만큼',scope:'고칠 범위가 바뀌어서',agreed:'말씀 나눈 날로',ours:'저희 쪽 사정으로'};

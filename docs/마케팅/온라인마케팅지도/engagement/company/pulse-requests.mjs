@@ -796,7 +796,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   if(action==='payment_confirm'){
     if(request.status!=='confirmed')throw fail('의뢰서 확인을 먼저 끝내 주세요.',409);
     if(requestPaid(request))throw fail('결제를 이미 확인했어요.',409);
-    if(input.ref!==undefined&&typeof input.ref!=='string')throw fail('크몽 주문 번호를 확인해 주세요.');
+    if(input.ref!==undefined&&typeof input.ref!=='string')throw fail('입금 메모를 확인해 주세요.');
     const ref=text(input.ref||'',40);
     // 받으실 날: 크몽 작업일이 결제부터 세므로 오늘(KST) + 패키지 일수가 기본이고 담당자가 고칠 수 있다. 일수가 없는 패키지(기업 · 상담)는 방향 제안의 날을 쓴다.
     const days=PACKAGE_DAYS[request.answers?.package],today=new Date(Date.parse(now)+9*3600000);
