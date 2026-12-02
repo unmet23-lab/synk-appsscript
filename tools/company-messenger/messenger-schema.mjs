@@ -1,7 +1,7 @@
 // Core message, collaboration and productivity schema initialization lives here.
 // Voice, integration and push services retain their own schema initialization.
 // Call these functions before constructing the corresponding services.
-// Existing table names, defaults, indexes and backfills are deliberately unchanged.
+// Add lookup indexes only after any legacy columns they use have been upgraded.
 export function initializeMessengerBaseSchema(db, { teamDescription, legacyTeamDescription }) {
   db.exec(`
     PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
@@ -22,6 +22,8 @@ export function initializeMessengerBaseSchema(db, { teamDescription, legacyTeamD
     CREATE TABLE IF NOT EXISTS message_send_requests (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, request_id TEXT NOT NULL, payload_hash TEXT NOT NULL, message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL, state TEXT NOT NULL DEFAULT 'sent' CHECK(state IN ('sent','cancelled')), created_at TEXT NOT NULL, PRIMARY KEY(user_id,channel_id,request_id));
     CREATE TABLE IF NOT EXISTS file_upload_requests (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, request_id TEXT NOT NULL, payload_hash TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','failed','complete','cancelled')), file_id TEXT REFERENCES files(id) ON DELETE SET NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,channel_id,request_id));
     CREATE TABLE IF NOT EXISTS file_deletion_receipts (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, file_id TEXT NOT NULL, channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, deleted_at TEXT NOT NULL, PRIMARY KEY(user_id,file_id));
+    CREATE INDEX IF NOT EXISTS memberships_user_channel ON memberships(user_id,channel_id);
+    CREATE INDEX IF NOT EXISTS receipts_user_request ON message_send_requests(user_id,request_id);
   `);
   const existingFileColumns = new Set(db.prepare('PRAGMA table_info(files)').all().map(column => column.name));
   for (const [name, type] of [['storage_provider', "TEXT NOT NULL DEFAULT 'local'"], ['storage_connection_id', 'TEXT'], ['storage_remote_id', 'TEXT'], ['md5', 'TEXT']]) {
@@ -71,6 +73,8 @@ export function initializeCollaborationSchema(db) {
     CREATE TABLE IF NOT EXISTS saved_messages (message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL,PRIMARY KEY(message_id,user_id));
     CREATE TABLE IF NOT EXISTS message_reminders (id TEXT PRIMARY KEY,message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,remind_at TEXT NOT NULL,created_at TEXT NOT NULL,delivered_at TEXT,UNIQUE(message_id,user_id));
     CREATE INDEX IF NOT EXISTS reminders_due ON message_reminders(delivered_at,remind_at);
+    CREATE INDEX IF NOT EXISTS reminders_user_time ON message_reminders(user_id,remind_at,id);
+    CREATE INDEX IF NOT EXISTS saved_user_time ON saved_messages(user_id,created_at DESC,message_id DESC);
   `);
   initializeProductivitySchema(db);
 }
@@ -115,6 +119,15 @@ export function initializeProductivitySchema(db) {
     );
   `);
   if (!all('PRAGMA table_info(message_decisions)').some(row => row.name === 'superseded_by_id')) db.exec('ALTER TABLE message_decisions ADD COLUMN superseded_by_id TEXT');
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS tasks_assignee_due ON message_tasks(assignee_id,(due_date IS NULL),due_date,created_at DESC);
+    CREATE INDEX IF NOT EXISTS tasks_reviewer ON message_tasks(reviewer_id);
+    CREATE INDEX IF NOT EXISTS tasks_creator ON message_tasks(creator_id);
+    CREATE INDEX IF NOT EXISTS tasks_review_result ON message_tasks(result_message_id) WHERE result_message_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS decisions_final_result ON message_decisions(result_message_id) WHERE kind='final' AND superseded_by_id IS NULL;
+    CREATE INDEX IF NOT EXISTS decisions_timeline ON message_decisions(created_at DESC,id DESC);
+    CREATE INDEX IF NOT EXISTS decisions_message ON message_decisions(message_id);
+  `);
 }
 
 // Keep statements scoped to the open database. Some routes build variable SQL,

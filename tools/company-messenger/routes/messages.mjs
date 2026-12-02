@@ -51,7 +51,7 @@ export function createMessagesRoutes({ AppError, EMOJI, all, assert, canonical, 
       return (async () => {
       if (action === 'pins' && method === 'GET') {
         const rows = all('SELECT m.* FROM messages m JOIN message_pins p ON p.message_id=m.id WHERE m.channel_id=? ORDER BY p.created_at DESC,m.id DESC', channelId);
-        return respond(200, { messages: rows.map(message => messageShape(message, context.user.id)) });
+        return respond(200, { messages: collaboration.messageShapes(rows, context.user.id) });
       }
       if (action === 'messages' && method === 'GET') {
         const requested = url.searchParams.get('limit');
@@ -131,7 +131,8 @@ export function createMessagesRoutes({ AppError, EMOJI, all, assert, canonical, 
         assert(Number.isInteger(limit) && limit >= 1 && limit <= 100, 400, '답글은 한 번에 1~100개까지 불러올 수 있어요.');
         if (before !== null) assert(/^[1-9]\d*$/.test(before) && one('SELECT 1 FROM messages WHERE id=? AND channel_id=? AND reply_to_id=?', before, message.channel_id, message.id), 400, '이전 답글 위치를 찾지 못했어요. 답글을 새로 불러와 주세요.');
         const rows = all('SELECT * FROM messages WHERE reply_to_id=? AND channel_id=? AND id<? ORDER BY id DESC LIMIT ?', message.id, message.channel_id, before ? Number(before) : Number.MAX_SAFE_INTEGER, limit + 1);
-        return respond(200, { parent: messageShape(message, context.user.id), messages: rows.slice(0, limit).reverse().map(reply => messageShape(reply, context.user.id)), hasMore: rows.length > limit });
+        const [parent, ...messages] = collaboration.messageShapes([message, ...rows.slice(0, limit).reverse()], context.user.id);
+        return respond(200, { parent, messages, hasMore: rows.length > limit });
       }
       if (match[2] === '/pin' && ['POST', 'DELETE'].includes(method)) {
         if (method === 'POST') await readBody();

@@ -2,6 +2,7 @@ import { createCipheriv, createECDH, createHash, createPrivateKey, hkdfSync, ran
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
+import { createQueries } from './messenger-schema.mjs';
 
 const TTL_MS = 60 * 60 * 1000;
 const TOPIC = 'synk-company-notifications';
@@ -143,13 +144,14 @@ export function createWebPushService({ db, enabled = false, publicKey = null, pr
     CREATE INDEX IF NOT EXISTS web_push_user ON web_push_subscriptions(user_id);
     CREATE TABLE IF NOT EXISTS web_push_queue (subscription_id TEXT NOT NULL REFERENCES web_push_subscriptions(id) ON DELETE CASCADE,notification_id TEXT NOT NULL,source_created_at TEXT NOT NULL,expires_at TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN ('baseline','pending','sending','accepted','skipped','failed')),attempts INTEGER NOT NULL DEFAULT 0,next_attempt_at TEXT NOT NULL,lease_until TEXT,last_status INTEGER,PRIMARY KEY(subscription_id,notification_id));
     CREATE INDEX IF NOT EXISTS web_push_due ON web_push_queue(state,next_attempt_at);
+    CREATE INDEX IF NOT EXISTS web_push_session ON web_push_subscriptions(session_hash);
+    CREATE INDEX IF NOT EXISTS web_push_open ON web_push_queue(subscription_id,state,source_created_at,notification_id) WHERE state IN ('pending','sending');
+    CREATE INDEX IF NOT EXISTS web_push_closed_expiry ON web_push_queue(expires_at) WHERE state IN ('baseline','accepted','skipped','failed');
   `);
   // Rows from before the key columns stay valid; their device sends its keys again on the next signed-in visit.
   const columns = new Set(db.prepare('PRAGMA table_info(web_push_subscriptions)').all().map(row => row.name));
   for (const name of ['p256dh', 'auth_secret']) if (!columns.has(name)) db.exec(`ALTER TABLE web_push_subscriptions ADD COLUMN ${name} TEXT`);
-  const all = (sql, ...args) => db.prepare(sql).all(...args);
-  const one = (sql, ...args) => db.prepare(sql).get(...args);
-  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  const { all, one, run } = createQueries(db);
   const transaction = action => { db.exec('BEGIN IMMEDIATE'); try { const value = action(); db.exec('COMMIT'); return value; } catch (error) { db.exec('ROLLBACK'); throw error; } };
   const controllers = new Map();
   let stopped = false, running = null, again = false;
@@ -173,6 +175,24 @@ export function createWebPushService({ db, enabled = false, publicKey = null, pr
     typeof source.expiresAt === 'string' && Number.isFinite(Date.parse(source.expiresAt)) ? Date.parse(source.expiresAt) : Infinity);
   const usable = row => configured && row?.enabled === 1 && row.public_key === publicKey && !!row.endpoint;
   const metadata = (row, sessionHash, active) => ({ id: row.id, label: row.label, endpointHash: row.endpoint_hash, createdAt: row.created_at, lastAcceptedAt: row.last_accepted_at || null, enabled: usable(row) && active, currentSession: row.session_hash === sessionHash, callAlerts: !!(row.p256dh && row.auth_secret) });
+  // Called inside the discovery/opt-in transaction. Bounded bindings preserve
+  // the first duplicate and keep SQLite's statement size independent of inbox size.
+  function enqueueSources(subscriptionId, sources, state, at, expiresAtFor) {
+    let values = [];
+    function flush() {
+      if (!values.length) return;
+      const placeholders = values.map(() => '(?,?,?,?,?,?)').join(',');
+      run('INSERT OR IGNORE INTO web_push_queue(subscription_id,notification_id,source_created_at,expires_at,state,next_attempt_at) VALUES ' + placeholders, ...values.flat());
+      values = [];
+    }
+    for (const source of sources) {
+      const expiresAt = expiresAtFor(source);
+      if (expiresAt === null) continue;
+      values.push([subscriptionId, source.id, source.createdAt, expiresAt, state, at]);
+      if (values.length === 100) flush();
+    }
+    flush();
+  }
   function disable(id) {
     if (stopped) return;
     controllers.get(id)?.abort();
@@ -220,7 +240,8 @@ export function createWebPushService({ db, enabled = false, publicKey = null, pr
       const id = randomUUID();
       run('INSERT INTO web_push_subscriptions(id,user_id,session_hash,endpoint_hash,endpoint,label,created_at,enabled,public_key,p256dh,auth_secret) VALUES(?,?,?,?,?,?,?,1,?,?,?)', id, userId, sessionHash, endpointHash, endpoint, label.trim(), at, publicKey, keys?.p256dh ?? null, keys?.auth ?? null);
       // Exact IDs also exclude old unread rows with the same millisecond as opt-in.
-      for (const source of sources) run("INSERT OR IGNORE INTO web_push_queue(subscription_id,notification_id,source_created_at,expires_at,state,next_attempt_at) VALUES(?,?,?,?,'baseline',?)", id, source.id, source.createdAt, iso(Date.parse(at) + TTL_MS), at);
+      const expiresAt = iso(Date.parse(at) + TTL_MS);
+      enqueueSources(id, sources, 'baseline', at, () => expiresAt);
       return one('SELECT * FROM web_push_subscriptions WHERE id=?', id);
     });
     return { subscription: metadata(row, sessionHash, true) };
@@ -238,11 +259,12 @@ export function createWebPushService({ db, enabled = false, publicKey = null, pr
     const visible = new Map(sources.filter(row => !row.readAt && row.unread !== false).map(row => [row.id, row]));
     transaction(() => {
       run("UPDATE web_push_queue SET state='pending',lease_until=NULL WHERE subscription_id=? AND state='sending' AND lease_until<=?", subscription.id, at);
-      for (const source of visible.values()) {
-        if (Date.parse(source.createdAt) < Date.parse(subscription.created_at) || Date.parse(source.createdAt) > Date.parse(at) || sourceExpiry(source) <= Date.parse(at)) continue;
-        run("INSERT OR IGNORE INTO web_push_queue(subscription_id,notification_id,source_created_at,expires_at,state,next_attempt_at) VALUES(?,?,?,?,'pending',?)", subscription.id, source.id, source.createdAt, iso(sourceExpiry(source)), at);
-      }
-      for (const row of all("SELECT * FROM web_push_queue WHERE subscription_id=? AND state IN ('pending','sending')", subscription.id)) {
+      const start = Date.parse(subscription.created_at), end = Date.parse(at);
+      enqueueSources(subscription.id, visible.values(), 'pending', at, source => {
+        const created = Date.parse(source.createdAt), expiry = sourceExpiry(source);
+        return created < start || created > end || expiry <= end ? null : iso(expiry);
+      });
+      for (const row of all("SELECT notification_id,expires_at FROM web_push_queue WHERE subscription_id=? AND state IN ('pending','sending')", subscription.id)) {
         if (!visible.has(row.notification_id) || row.expires_at <= at) run("UPDATE web_push_queue SET state='skipped',lease_until=NULL WHERE subscription_id=? AND notification_id=?", subscription.id, row.notification_id);
       }
     });

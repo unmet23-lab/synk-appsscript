@@ -2,12 +2,18 @@ import { createHash } from 'node:crypto';
 
 // Reuse the original message/task/receipt tables. Only publication leaves the
 // transaction; task and ordinary chat notifications are durable together.
-export function createDirectTaskService({ db, assert, textField, validateRequestId, now, requirePosting, channelShape, channelMembers, collaboration, messageShape, publish = () => {}, onPublishError = () => {} }) {
+export function createDirectTaskService({ db, assert, textField, validateRequestId, now, requirePosting, channelShape, channelMembers, readChannelList, collaboration, messageShape, publish = () => {}, onPublishError = () => {} }) {
   const { unitOfWork } = collaboration;
   const one = (sql, ...args) => db.prepare(sql).get(...args);
   const fields = new Set(['requestId', 'channelId', 'title', 'body', 'assigneeId', 'reviewerId', 'dueDate']);
   function options(userId) {
     const date = new Date(Date.parse(now()) + 9 * 3600000).toISOString().slice(0, 10);
+    if (readChannelList) {
+      const { channels, membersFor, canPost } = readChannelList(userId, { creationOrder: true });
+      return { date, channels: channels.filter(channel => canPost(channel.id, userId)).map(channel => ({
+        ...channel, taskAssignees: membersFor(channel.id).filter(person => canPost(channel.id, person.id)),
+      })) };
+    }
     const channels = db.prepare('SELECT c.* FROM channels c JOIN memberships m ON m.channel_id=c.id WHERE m.user_id=? ORDER BY c.created_at,c.id').all(userId).flatMap(channel => {
       try { requirePosting(userId, channel.id); } catch { return []; }
       const taskAssignees = channelMembers(channel.id).filter(person => {

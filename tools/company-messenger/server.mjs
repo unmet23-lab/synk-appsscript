@@ -157,7 +157,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   let rosterRead = null;
   function members() {
     if (rosterRead?.people && rosterRead.revision === bridge?.revision) return rosterRead.people;
-    const people = (bridge ? bridge.members() : all('SELECT * FROM users ORDER BY created_at,id')).map(publicUser);
+    const people = (bridge ? bridge.members() : all('SELECT id,username,name,role,created_at FROM users ORDER BY created_at,id')).map(publicUser);
     if (rosterRead) Object.assign(rosterRead, { people, revision: bridge?.revision });
     return people;
   }
@@ -177,14 +177,14 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   const activeUploadRequests = new Set();
   initializeCollaborationSchema(db);
   const readMessagePage = createMessagePageReader({ all, assert, members, publicUser, fileShape, membershipVisible, roleCanPost, integrated: Boolean(bridge) });
-  const collaboration = createCollaborationService({ db, assert, textField, now, transaction, members, withMemberSnapshot, authorizedChannelIds, readMessagePage, requireChannel, requireMessage, requirePosting, messageShape: baseMessageShape, publish, fileTypeSql: FILE_TYPE_SQL, integrated: Boolean(integration), origin: () => integration?.origin || `http://${host}:${listeningPort}`, resolveLink: resolveWorkspaceLink, backgroundJobsEnabled, workNotificationsEnabled,
+  const collaboration = createCollaborationService({ db, assert, textField, now, transaction, members, withMemberSnapshot, membershipVisible, roleCanPost, authorizedChannelIds, readMessagePage, requireChannel, requireMessage, requirePosting, messageShape: baseMessageShape, publish, fileTypeSql: FILE_TYPE_SQL, integrated: Boolean(integration), origin: () => integration?.origin || `http://${host}:${listeningPort}`, resolveLink: resolveWorkspaceLink, backgroundJobsEnabled, workNotificationsEnabled,
     externalNotifications: integration?.notifications ? {
       list: userId => integration.notifications.list(bridge.companyUserId(userId)),
       read: (userId, notificationId) => integration.notifications.read(bridge.companyUserId(userId), notificationId),
       readAll: userId => integration.notifications.readAll(bridge.companyUserId(userId)),
     } : null,
   });
-  const directTasks = createDirectTaskService({ db, assert, textField, validateRequestId: requestId, now, requirePosting, channelShape, channelMembers, collaboration, messageShape, publish,
+  const directTasks = createDirectTaskService({ db, assert, textField, validateRequestId: requestId, now, requirePosting, channelShape, channelMembers, readChannelList, collaboration, messageShape, publish,
     onPublishError: error => console.error('[messenger] Committed task update publication:', String(error?.code || error?.name || 'Error').replace(/[^A-Za-z0-9_]/g, '').slice(0, 80)),
   });
   const voiceService = createVoiceService({ ...voice, db, assert, validateRequestId: requestId, publish, invitationVisible: voiceInvitationVisible });
@@ -202,7 +202,8 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
       const channel = requireChannel(userId, channelId);
       assert(channel.lifecycle_version === lifecycle && departureVersion(channelId, userId) === departure && bridge?.accessKey(userId) === access, 409, '동료의 대화방 참여가 바뀌었어요. 다시 불러 주세요.');
       const user = one('SELECT * FROM users WHERE id=?', userId);
-      const companyUser = integration?.listUsers().find(row => row.id === bridge.companyUserId(userId) && row.active !== false);
+      const companyUserId = bridge?.companyUserId(userId);
+      const companyUser = integration?.listUsers().find(row => row.id === companyUserId && row.active !== false);
       const identity = companyUser ? { role: companyUser.role, canWrite: companyUser.canWrite ?? companyUser.role !== 'viewer', canManage: companyUser.role === 'admin' } : null;
       const permission = voicePermissions({ user, identity }, channel);
       if (collaboration.notificationMode(userId, channelId) === 'mute') return { ...permission, canJoin: false };
@@ -245,7 +246,10 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
 
   function resolveWorkspaceLink({ userId, channelId, workspaceLink, recipientIds, purpose = 'share' }) {
     if (integration?.resolveWorkspaceLink) {
-      const memberIds = members().filter(member => recipientIds ? recipientIds.includes(member.id) : one('SELECT 1 FROM memberships WHERE channel_id=? AND user_id=?', channelId, member.id)).map(member => bridge.companyUserId(member.id)).filter(Boolean);
+      const selected = recipientIds ? new Set(recipientIds) : null;
+      const recipients = selected ? members().filter(member => selected.has(member.id)) : channelMembers(channelId);
+      const companyIds = bridge.companyUserIdMap(recipients.map(member => member.id));
+      const memberIds = recipients.map(member => companyIds.get(member.id)).filter(Boolean);
       try { return integration.resolveWorkspaceLink({ companyUserId: bridge.companyUserId(userId), recipientCompanyUserIds: memberIds, workspaceLink, purpose }); }
       catch (error) {
         if (error?.status === 403) throw new AppError(403, '이 대화방에 기획을 볼 수 없는 크루가 있어요. 기획을 볼 수 있는 크루나 다른 대화방을 골라 주세요.');
@@ -347,14 +351,21 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   }
   function selectedProject(channel) { return channel.kind === 'channel' && channel.scope === 'private' && channel.category === 'project'; }
   function projectChannel(channel) { return !channel.system_key && channel.kind === 'channel' && channel.category === 'project' && ['public', 'private'].includes(channel.scope); }
-  function projectManager(channel) {
-    if (channel.creator_id && one('SELECT 1 FROM memberships WHERE channel_id=? AND user_id=?', channel.id, channel.creator_id) && canPostInChannel({ ...channel, deleted_at: null }, channel.creator_id)) return channel.creator_id;
-    const eligible = channelMembers(channel.id).filter(member => canPostInChannel({ ...channel, deleted_at: null }, member.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const liveChannelAccess = {
+    isMember: (channelId, userId) => Boolean(one('SELECT 1 FROM memberships WHERE channel_id=? AND user_id=?', channelId, userId)),
+    canPost: canPostInChannel,
+    membersFor: channelMembers,
+    isOwner: userId => one('SELECT role FROM users WHERE id=?', userId)?.role === 'owner',
+  };
+  function projectManager(channel, access = liveChannelAccess) {
+    const open = channel.deleted_at ? { ...channel, deleted_at: null } : channel;
+    if (channel.creator_id && access.isMember(channel.id, channel.creator_id) && access.canPost(open, channel.creator_id)) return channel.creator_id;
+    const eligible = access.membersFor(channel.id).filter(member => access.canPost(open, member.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     return eligible[0]?.id || null;
   }
   function departureVersion(channelId, userId) { return one('SELECT revision FROM channel_departures WHERE channel_id=? AND user_id=?', channelId, userId)?.revision || 0; }
-  function canManageChannel(channel, userId, allowDeleted = false) {
-    return !channel.system_key && channel.kind === 'channel' && (channel.scope === 'public' || selectedProject(channel)) && canPostInChannel(allowDeleted ? { ...channel, deleted_at: null } : channel, userId) && Boolean(one('SELECT 1 FROM memberships WHERE channel_id=? AND user_id=?', channel.id, userId)) && ((projectChannel(channel) ? projectManager(channel) === userId : channel.creator_id === userId) || one('SELECT role FROM users WHERE id=?', userId)?.role === 'owner');
+  function canManageChannel(channel, userId, allowDeleted = false, access = liveChannelAccess) {
+    return !channel.system_key && channel.kind === 'channel' && (channel.scope === 'public' || selectedProject(channel)) && access.canPost(allowDeleted ? { ...channel, deleted_at: null } : channel, userId) && access.isMember(channel.id, userId) && ((projectChannel(channel) ? projectManager(channel, access) === userId : channel.creator_id === userId) || access.isOwner(userId));
   }
   function managedProject(channel, userId) { return channel.category === 'project' && canManageChannel(channel, userId, true); }
   function canRestoreProject(channel, userId) {
@@ -369,7 +380,10 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     assert(ids.every(id => activeIds.has(id)), 400, '고른 크루 가운데 지금 들어올 수 없는 사람이 있어요. 크루 목록을 새로 불러와 주세요.');
     return ids;
   }
-  function channelMembers(channelId) { return members().filter(member => one('SELECT 1 FROM memberships WHERE channel_id=? AND user_id=?', channelId, member.id)); }
+  function channelMembers(channelId) {
+    const ids = new Set(all('SELECT user_id FROM memberships WHERE channel_id=?', channelId).map(row => row.user_id));
+    return members().filter(member => ids.has(member.id));
+  }
   function verifyProjectHistoryAudience(channel, userId, recipientIds, purpose = 'share') {
     for (const row of all('SELECT workspace_link FROM messages WHERE channel_id=? AND workspace_link IS NOT NULL', channel.id)) {
       try { resolveWorkspaceLink({ userId, channelId: channel.id, recipientIds, workspaceLink: JSON.parse(row.workspace_link), purpose }); }
@@ -386,11 +400,58 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     const unread = c.deleted_at ? 0 : one('SELECT COUNT(*) AS n FROM messages WHERE channel_id=? AND user_id<>? AND id>COALESCE((SELECT last_read FROM memberships WHERE channel_id=? AND user_id=?),0)', c.id, userId, c.id, userId).n;
     const canManage = canManageChannel(c, userId);
     const canInvite = canManage && (selectedProject(c) || (projectChannel(c) && Boolean(one('SELECT 1 FROM channel_departures WHERE channel_id=? AND rejoined_at IS NULL', c.id))));
-    return { id: c.id, name: c.kind === 'self' ? '나에게' : other?.name || c.name, description: c.description, kind: c.kind, scope: c.kind === 'channel' ? c.scope : 'private', teamId: c.team_id || null, category: c.kind === 'channel' ? c.category : null, systemKey: c.system_key || null, canPost: canPostInChannel(c, userId), canManage, canInvite, canLeave: !c.deleted_at && projectChannel(c) && memberIds.includes(userId), canDelete: !c.deleted_at && projectChannel(c) && canManage, canRestore: Boolean(c.deleted_at) && canRestoreProject(c, userId), archivedByLeave: Boolean(c.archived_by_leave), deletedAt: c.deleted_at || null, deletedBy: c.deleted_by ? publicUser(one('SELECT * FROM users WHERE id=?', c.deleted_by)) : null, notificationMode: collaboration.notificationMode(userId, c.id), memberIds, activeMemberCount, unread, lastMessageAt: c.deleted_at ? null : one('SELECT created_at FROM messages WHERE channel_id=? ORDER BY id DESC LIMIT 1', c.id)?.created_at || null };
+    return formatChannel(c, userId, {
+      memberIds, activeMemberCount, otherName: other?.name, unread, canManage, canInvite,
+      canPost: canPostInChannel(c, userId), notificationMode: collaboration.notificationMode(userId, c.id),
+      lastMessageAt: c.deleted_at ? null : one('SELECT created_at FROM messages WHERE channel_id=? ORDER BY id DESC LIMIT 1', c.id)?.created_at || null,
+    });
   }
-  function channelsFor(userId) {
-    return all("SELECT c.* FROM channels c JOIN memberships m ON m.channel_id=c.id WHERE m.user_id=? AND c.deleted_at IS NULL ORDER BY CASE c.kind WHEN 'channel' THEN 0 WHEN 'self' THEN 1 ELSE 2 END,c.created_at,c.id", userId).filter(c => c.scope !== 'team' || bridge?.inTeam(c.team_id, userId)).map(c => channelShape(c, userId));
+  function formatChannel(c, userId, { memberIds, activeMemberCount, otherName, unread, canManage, canInvite, canPost, notificationMode, lastMessageAt }) {
+    return { id: c.id, name: c.kind === 'self' ? '나에게' : otherName || c.name, description: c.description, kind: c.kind, scope: c.kind === 'channel' ? c.scope : 'private', teamId: c.team_id || null, category: c.kind === 'channel' ? c.category : null, systemKey: c.system_key || null, canPost, canManage, canInvite, canLeave: !c.deleted_at && projectChannel(c) && memberIds.includes(userId), canDelete: !c.deleted_at && projectChannel(c) && canManage, canRestore: Boolean(c.deleted_at) && canRestoreProject(c, userId), archivedByLeave: Boolean(c.archived_by_leave), deletedAt: c.deleted_at || null, deletedBy: c.deleted_by ? publicUser(one('SELECT * FROM users WHERE id=?', c.deleted_by)) : null, notificationMode, memberIds, activeMemberCount, unread, lastMessageAt };
   }
+  function readChannelList(userId, { creationOrder = false } = {}) {
+    // Keep read markers, membership and metering of unread messages at the same SQLite snapshot.
+    db.exec('SAVEPOINT channel_list');
+    try {
+      const order = creationOrder ? 'c.created_at,c.id' : "CASE c.kind WHEN 'channel' THEN 0 WHEN 'self' THEN 1 ELSE 2 END,c.created_at,c.id";
+      const rows = all(`SELECT c.*,
+          (SELECT COUNT(*) FROM messages msg WHERE msg.channel_id=c.id AND msg.id>m.last_read AND msg.user_id<>m.user_id) AS unread,
+          (SELECT created_at FROM messages WHERE channel_id=c.id ORDER BY id DESC LIMIT 1) AS last_message,
+          (SELECT mode FROM channel_notifications WHERE channel_id=c.id AND user_id=m.user_id) AS notification_mode,
+          EXISTS(SELECT 1 FROM channel_departures WHERE channel_id=c.id AND rejoined_at IS NULL) AS has_departures,
+          CASE WHEN c.kind='dm' THEN (SELECT u.name FROM memberships peer JOIN users u ON u.id=peer.user_id
+            WHERE peer.channel_id=c.id AND peer.user_id<>m.user_id ORDER BY peer.user_id LIMIT 1) END AS peer_name
+        FROM memberships m JOIN channels c ON c.id=m.channel_id
+        WHERE m.user_id=? AND c.deleted_at IS NULL ORDER BY ${order}`, userId).filter(row => membershipVisible(row, userId));
+      const rooms = new Map(rows.map(channel => [channel.id, channel]));
+      const people = members();
+      const byId = new Map(people.map(person => [person.id, person]));
+      const ids = new Map(rows.map(channel => [channel.id, new Set()]));
+      const memberships = all(`SELECT channel_id,user_id FROM memberships WHERE channel_id IN (SELECT value FROM json_each(?))
+        ORDER BY channel_id,user_id`, JSON.stringify([...rooms.keys()]));
+      for (const row of memberships) ids.get(row.channel_id).add(row.user_id);
+      const access = {
+        isMember: (channelId, id) => ids.get(channelId)?.has(id),
+        membersFor: channelId => people.filter(person => ids.get(channelId)?.has(person.id)),
+        canPost: (channel, id) => roleCanPost(channel, bridge ? byId.get(id)?.companyRole : byId.get(id)?.role),
+        isOwner: id => byId.get(id)?.role === 'owner',
+      };
+      const channels = rows.map(channel => {
+        const memberIds = [...ids.get(channel.id)];
+        const canManage = canManageChannel(channel, userId, false, access);
+        return formatChannel(channel, userId, {
+          memberIds, activeMemberCount: bridge ? memberIds.filter(id => byId.has(id)).length : memberIds.length,
+          otherName: channel.peer_name, unread: channel.unread, canManage,
+          canInvite: canManage && (selectedProject(channel) || (projectChannel(channel) && Boolean(channel.has_departures))),
+          canPost: access.canPost(channel, userId), notificationMode: channel.notification_mode || 'mentions',
+          lastMessageAt: channel.last_message || null,
+        });
+      });
+      return { channels, membersFor: access.membersFor, canPost: (channelId, id) => access.isMember(channelId, id)
+        && membershipVisible(rooms.get(channelId), id) && access.canPost(rooms.get(channelId), id) };
+    } finally { db.exec('RELEASE channel_list'); }
+  }
+  function channelsFor(userId) { return readChannelList(userId).channels; }
   async function bootstrap(user, identity) {
     const active = await drive.active();
     syncDirectory();
@@ -424,7 +485,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
           run('UPDATE channels SET system_key=? WHERE id=?', room.key, channel.id);
         }
       }
-      for (const userId of userIds) run('INSERT OR IGNORE INTO memberships(channel_id,user_id) VALUES(?,?)', channel.id, userId);
+      run('INSERT OR IGNORE INTO memberships(channel_id,user_id) SELECT ?,value FROM json_each(?)', channel.id, JSON.stringify(userIds));
     }
   }
   function createUser(input, password, role) {
@@ -798,25 +859,27 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     taskOptionsForCompanyUser(companyUserId) {
       assert(bridge, 403, '회사 작업실에서 확인해 주세요.');
       syncDirectory();
-      const member = members().find(row => bridge.companyUserId(row.id) === companyUserId);
+      const member = bridge.resolveActive(companyUserId);
       assert(member, 403, '이 계정의 업무를 불러오지 못했어요. 새로고침한 뒤 다시 해 주세요.');
       const options = directTasks.options(member.id);
+      const ids = new Set(options.channels.flatMap(channel => channel.memberIds));
+      const companyIds = bridge.companyUserIdMap([...ids]);
       return {...options, channels: options.channels.map(channel => ({...channel,
-        companyUserIds: channel.memberIds.map(id => bridge.companyUserId(id) || null),
-        taskAssignees: channel.taskAssignees.map(person => ({...person, companyUserId: bridge.companyUserId(person.id) || null})),
+        companyUserIds: channel.memberIds.map(id => companyIds.get(id) || null),
+        taskAssignees: channel.taskAssignees.map(person => ({...person, companyUserId: companyIds.get(person.id) || null})),
       }))};
     },
     createTaskForCompanyUser(companyUserId, input) {
       assert(bridge, 403, '회사 작업실에서 확인해 주세요.');
       syncDirectory();
-      const member = members().find(row => bridge.companyUserId(row.id) === companyUserId);
+      const member = bridge.resolveActive(companyUserId);
       assert(member, 403, '이 계정의 업무를 불러오지 못했어요. 새로고침한 뒤 다시 해 주세요.');
       return directTasks.create(member.id, input);
     },
     findTaskForCompanyUser(companyUserId, {requestId: registrationId}) {
       assert(bridge, 403, '회사 작업실에서 확인해 주세요.');
       syncDirectory();
-      const member = members().find(row => bridge.companyUserId(row.id) === companyUserId);
+      const member = bridge.resolveActive(companyUserId);
       assert(member, 403, '이 계정의 업무를 불러오지 못했어요. 새로고침한 뒤 다시 해 주세요.');
       const receipt = one('SELECT state,message_id FROM message_send_requests WHERE user_id=? AND request_id=?', member.id, 'direct-task:' + requestId(registrationId, '업무 등록'));
       if(!receipt)return null;
@@ -829,14 +892,14 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     removeTaskForCompanyUser(companyUserId, input) {
       assert(bridge, 403, '회사 작업실에서 확인해 주세요.');
       syncDirectory();
-      const member = members().find(row => bridge.companyUserId(row.id) === companyUserId);
+      const member = bridge.resolveActive(companyUserId);
       assert(member, 403, '이 계정의 업무를 불러오지 못했어요. 새로고침한 뒤 다시 해 주세요.');
       return directTasks.remove(member.id, input);
     },
     taskForCompanyUser(companyUserId, {messageId}) {
       assert(bridge, 403, '회사 작업실에서 확인해 주세요.');
       syncDirectory();
-      const member = members().find(row => bridge.companyUserId(row.id) === companyUserId);
+      const member = bridge.resolveActive(companyUserId);
       assert(member, 403, '이 계정의 업무를 불러오지 못했어요. 새로고침한 뒤 다시 해 주세요.');
       const message = requireMessage(String(messageId), member.id);
       const task = collaboration.productivity.getTask(String(message.id), member.id);
@@ -846,19 +909,21 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     notificationsForCompanyUser(companyUserId) {
       if (!bridge) return [];
       syncDirectory();
-      const member = members().find(row => bridge.companyUserId(row.id) === companyUserId);
+      const member = bridge.resolveActive(companyUserId);
       return member ? collaboration.notificationsForPush(member.id) : [];
     },
     notifyCompanyUsers(companyUserIds) {
       if (!bridge || !Array.isArray(companyUserIds)) return;
       syncDirectory();
       const ids = new Set(companyUserIds);
-      for (const member of members()) if (ids.has(bridge.companyUserId(member.id))) publish('notification', null, member.id);
+      const people = members();
+      const companyIds = bridge.companyUserIdMap(people.map(member => member.id));
+      for (const member of people) if (ids.has(companyIds.get(member.id))) publish('notification', null, member.id);
     },
     weeklySummaryForCompanyUser(companyUserId, period) {
       assert(bridge, 403, '회사 작업실에서 확인해 주세요.');
       syncDirectory();
-      const member = members().find(row => bridge.companyUserId(row.id) === companyUserId);
+      const member = bridge.resolveActive(companyUserId);
       assert(member, 403, '이 계정의 업무를 불러오지 못했어요. 새로고침한 뒤 다시 해 주세요.');
       return collaboration.productivity.weeklySummary(member.id, period);
     },
@@ -871,7 +936,9 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     assistantDirectory(req, { include, query = '', completed = false } = {}) {
       const auth = session(req); assert(auth, 401, '회사 계정으로 로그인해 주세요.');
       const channels = channelsFor(auth.user.id).map(channel => ({ id: channel.id, name: channel.name, kind: channel.kind, scope: channel.scope }));
-      const result = { channels, members: members().map(member => ({ id: member.id, name: member.name, teamName: member.teamName || null, companyUserId: bridge?.companyUserId(member.id) || null })) };
+      const people = members();
+      const companyIds = bridge?.companyUserIdMap(people.map(member => member.id));
+      const result = { channels, members: people.map(member => ({ id: member.id, name: member.name, teamName: member.teamName || null, companyUserId: companyIds?.get(member.id) || null })) };
       if (!['files', 'tasks'].includes(include)) return result;
       const ids = channels.map(channel => channel.id); if (!ids.length) return { ...result, items: [], hasMore: false };
       const placeholders = ids.map(() => '?').join(','), pattern = `%${String(query).slice(0,200).replace(/[\\%_]/g, '\\$&')}%`;
@@ -882,8 +949,9 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     },
     workspaceShareTargets(req) {
       const auth = session(req); assert(auth, 401, '회사 계정으로 로그인해 주세요.');
-      const people = members(), activeIds = new Set(people.map(member => member.id));
-      return { channels: channelsFor(auth.user.id).filter(channel => channel.canPost).map(channel => ({ ...channel, companyUserIds: channel.memberIds.filter(id => activeIds.has(id)).map(id => bridge?.companyUserId(id)).filter(Boolean) })), members: people.map(member => ({ ...member, companyUserId: bridge?.companyUserId(member.id) || null })) };
+      const people = members();
+      const companyIds = bridge?.companyUserIdMap(people.map(member => member.id));
+      return { channels: channelsFor(auth.user.id).filter(channel => channel.canPost).map(channel => ({ ...channel, companyUserIds: channel.memberIds.map(id => companyIds?.get(id)).filter(Boolean) })), members: people.map(member => ({ ...member, companyUserId: companyIds?.get(member.id) || null })) };
     },
     endConnections() { for (const client of subscribers) client.res.end(); subscribers.clear(); },
     summary(req) {
