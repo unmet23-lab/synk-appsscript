@@ -809,3 +809,106 @@ test('진행 — 영역의 첫 문항을 내다 코치가 던지면 시작 시�
   session.start();
   assert.deepEqual(session.answer('r1.1'), { verdict: 'correct' }, '다시 시작하면 그 문항을 내고 답을 받는다');
 });
+
+// 판을 닫은 뒤(finish)에는 조작이 새 제시 · 답 · 전달을 남기지 않고 영역을 덮어쓰지 않는다(5-3 ② m 검수 아르곤 L3 — 진단 세션의 l 검수 GQ7과 같은 꼴).
+test('진행 — 판을 닫은 뒤에는 재생 · 전달 · 답 · 이동 · 영역 마치기 · 영역 시작 · 그만두기가 코치를 부르지 않고 영역을 덮어쓰지 않는다(m 검수 아르곤 L3)', () => {
+  const coach = fakeCoach();
+  let now = T0;
+  const session = createMockNextSession({ coach, sections: SECTIONS(), exam: 'topik1', plays: fakePlays, clock: () => now });
+  session.start();
+  session.go(2);
+  assert.equal(session.play(), 'first');
+  assert.equal(session.delivery('completed'), true, 'l3을 한 번 다 들었다');
+  assert.equal(session.play(), 'allowed', '허용 2회짜리의 둘째 재생이 돈다');
+  assert.ok(session.finish(), '영역을 마치기 전에 판을 닫았다');
+  const mark = coach.calls.length;
+  coach.gone('p1'); // 닫을 때 제시가 사라졌다 — 다시 내지 않는다
+  assert.equal(session.delivery('completed'), false, '닫은 뒤 끝난 재생은 받지 않는다');
+  assert.equal(session.play(), false, '재생을 받지 않는다');
+  assert.equal(session.answer('l3.1'), null, '답을 받지 않는다');
+  assert.equal(session.go(1).index, 2, '자리를 옮기지 않는다');
+  assert.equal(session.finishSection(), null, '영역을 마치지 않는다');
+  assert.equal(session.start(), null, '영역을 시작하지 않는다');
+  now += 11 * 60_000; // 마감을 넘겨도 닫힌 판의 영역을 닫지 않는다
+  void session.current;
+  session.stop();
+  assert.deepEqual(since(coach, mark), [], '닫은 뒤에는 코치를 부르지 않는다');
+  assert.equal(session.parts[0].ended, null, '그만두기도 마감도 영역을 덮어쓰지 않는다');
+});
+
+// 같은 영역의 다른 문항으로 갈 때 제시에 성공한 뒤에만 자리를 옮긴다 — 먼저 옮기면 제시가 없는 문항이 지금 문항이 되어 답을 받지 못했다(5-3 ② m 검수
+// 아르곤 U1 · GPT GU1).
+test('진행 — 다른 문항을 내다 코치가 던지면 자리를 옮기지 않는다: 앞 문항에 그대로 답하고, 다시 고르면 그 문항을 낸다(m 검수 아르곤 U1 · GPT GU1)', () => {
+  const coach = fakeCoach();
+  const present = coach.present;
+  let fails = 0;
+  coach.present = (item, context) => {
+    if (fails > 0) {
+      fails -= 1;
+      throw Object.assign(new Error('busy'), { code: 'BUSY' });
+    }
+    return present(item, context);
+  };
+  const session = createMockNextSession({ coach, sections: [SECTIONS()[1]], exam: 'topik1', plays: fakePlays, clock: () => T0 });
+  session.start();
+  fails = 1;
+  assert.throws(() => session.go(1), { code: 'BUSY' });
+  assert.equal(session.current.index, 0, '자리를 옮기지 않았다');
+  assert.deepEqual(session.answer('r1.1'), { verdict: 'correct' }, '앞 문항에 그대로 답한다');
+  assert.equal(session.go(1).index, 1, '다시 고르면 그 문항을 낸다');
+  assert.deepEqual(session.answer('r2.2'), { verdict: 'incorrect' });
+});
+
+// 다 들은 대본의 세트 문항은 제시와 듣기 완료 전달을 따로 본다 — 전달이 던지면 제시만 남고, 같은 문항을 다시 열어도 전달을 건너뛰어 듣기 완료 없이
+// 답이 들어갔다(5-3 ② m 검수 GPT GU2).
+test('진행 — 듣기 완료 전달이 던지면 다시 열 때 다시 보내고, 전달 없이 답하지 않는다(m 검수 GPT GU2)', () => {
+  const shaky = () => {
+    const coach = fakeCoach();
+    const delivery = coach.delivery;
+    coach.fails = 0;
+    coach.delivery = (pid, status) => {
+      if (coach.fails > 0 && status.audio === 'completed') {
+        coach.fails -= 1;
+        throw Object.assign(new Error('busy'), { code: 'BUSY' });
+      }
+      return delivery(pid, status);
+    };
+    return coach;
+  };
+  // 세트 둘째 문항을 처음 열 때의 전달
+  {
+    const coach = shaky();
+    const session = createMockNextSession({ coach, sections: [SECTIONS()[0]], exam: 'topik1', plays: fakePlays, clock: () => T0 });
+    session.start();
+    assert.equal(session.play(), 'first');
+    assert.equal(session.delivery('completed'), true, 'l1의 대본을 다 들었다');
+    coach.fails = 1;
+    assert.throws(() => session.go(1), { code: 'BUSY' }, '세트 둘째 문항의 듣기 완료 전달이 던졌다');
+    assert.equal(session.current.index, 0, '자리를 옮기지 않았다');
+    const mark = coach.calls.length;
+    session.go(1);
+    assert.deepEqual(since(coach, mark), [['delivery', 'p2', 'completed']], '다시 열 때 듣기 완료를 다시 보낸다(다시 내지는 않는다)');
+    assert.equal(session.current.index, 1);
+    assert.deepEqual(session.answer('l2.1'), { verdict: 'correct' });
+  }
+  // 지금 문항의 재생이 끝난 전달
+  {
+    const coach = shaky();
+    const session = createMockNextSession({ coach, sections: [SECTIONS()[0]], exam: 'topik1', plays: fakePlays, clock: () => T0 });
+    session.start();
+    session.go(2);
+    assert.equal(session.play(), 'first');
+    coach.fails = 1;
+    assert.throws(() => session.delivery('completed'), { code: 'BUSY' });
+    const mark = coach.calls.length;
+    assert.deepEqual(session.answer('l3.1'), { verdict: 'correct' });
+    assert.deepEqual(
+      since(coach, mark).map(call => call.slice(0, 3)),
+      [
+        ['delivery', 'p2', 'completed'],
+        ['answer', 'p2', true],
+      ],
+      '답보다 먼저 듣기 완료를 남긴다',
+    );
+  }
+});

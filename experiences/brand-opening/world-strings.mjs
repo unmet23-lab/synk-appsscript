@@ -705,9 +705,10 @@ export default {
  // 새 길 생활 화면(4-2 — 단계4_계획 §19-1 ①): 판이 바뀌어 생활 코치가 닫히면 열린 레슨 · 복습 화면을 이 한 줄과 함께 닫는다(진도는 남아 다시 열면 이어진다).
  'life.next.changed':{ko:'학습 기록 설정이 바뀌어서 이 화면을 닫았어요. 하던 자리는 그대로 남아요.',en:'Your learning record settings changed, so this screen was closed. Your place is saved.',mn:'Таны сургалтын бүртгэлийн тохиргоо өөрчлөгдсөн тул энэ дэлгэцийг хаалаа. Зогссон хэсэг тань хадгалагдсан.'},
  'practice.next.more':{ko:'새 말 더 배우기',en:'Learn more new expressions',mn:'Шинэ үг хэллэг нэмж сурах'},
- // 다음 판 단추 — n은 다음 판의 길이(「최대」, 문항 화면의 진행 글과 같은 수). 다음 판은 처음 보는 문항 말고도 놓친 말의 「다시」와 채우기를
- // 내므로 남은 처음 보는 문항 수로 약속하지 않는다(4-1 화면 다시 FA3).
- 'practice.next.again':{ko:'최대 {n}문항 더 하기',en:{one:'Practice up to 1 more',other:'Practice up to {n} more'},mn:'Дахиад ихдээ {n} асуултад хариулах'},
+ // 다음 판 단추 — 수를 적지 않는다. 남은 처음 보는 문항 수(freshLeft)는 어림이고(한 답이 같은 지문 · 같은 계열의 문항을 함께 닫는다 — 한계
+ // 잣대 21), 다음 판은 처음 보는 문항 말고도 놓친 말의 「다시」와 채우기를 내므로 어느 수도 약속이 되지 않는다(설계 주인 12-02 06시 20분 —
+ // 앞 「최대 N」 · 4-1 화면 다시 FA3를 갈음). 몽골어는 앞 문장에서 「ихдээ {n}」만 뺐다 — 새 낱말이 없다.
+ 'practice.next.again':{ko:'더 연습하기',en:'Practice more',mn:'Дахиад асуултад хариулах'},
  // idle로 끝난 판(돌아온 것을 냈고 처음 보는 문항도 다 씀) — 엔진의 idle 문장(「가볍게 이어가요」) 대신(A1). 몽골어는 검문을 지난 두 문장
  // (Vellum idle 첫 문장 · practice.shortage 첫 문장)을 이었다.
  'practice.next.idle':{ko:'오늘 돌아온 말은 다 만났어요. 이 항목의 새 문항도 지금은 여기까지예요.',en:'You’ve covered everything due for review today, and that’s all the new questions for this skill for now.',mn:'Өнөөдөр давтах ёстой бүхнээ давтлаа. Энэ чадварын шинэ асуулт одоогоор ингээд дууслаа.'},

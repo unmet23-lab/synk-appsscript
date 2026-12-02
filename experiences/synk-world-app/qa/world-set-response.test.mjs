@@ -55,7 +55,9 @@ function stage(){
  box.trigger=selector=>{const fn=once.get(selector);assert.ok(fn,`${selector} 단추가 이어져 있다`);once.delete(selector);fn();};
  return box;
 }
-function setup({owner='account-a',responses=true,audio='off',values={},atlasNext=null,homeNext=null,create=createWorldEducation}={}){
+// fill: 가짜 입구에 연습 화면의 듣기 술어를 채운다 — 실제 셸의 겉을 쓰는 갈래는 채우지 않는다(셸이 술어를 넘기지 않아도 도우미가 채워 통과했다 —
+// 5-3 ② l 검수 GPT GH1 · m 검수 GPT GH2).
+function setup({owner='account-a',responses=true,audio='off',values={},atlasNext=null,homeNext=null,create=createWorldEducation,fill=true}={}){
  const panels=[],toasts=[],storage=memory();let now=Date.parse('2026-10-22T03:00:00Z'),box=null;
  const progress={owner,learningProfile:()=>({profile:{status:'active',revision:1,consent:true}}),learningProfileValues:()=>({audio,...values}),
   status:()=>({phase:'synced',rejected:false,scoped:owner!=='guest',message:''}),exportSnapshot:()=>({}),flush:async()=>{},hangulReading:()=>({answer:'reads'})};
@@ -65,7 +67,7 @@ function setup({owner='account-a',responses=true,audio='off',values={},atlasNext
  const target={localStorage:storage,addEventListener(){},removeEventListener(){},setTimeout,
   document:{querySelector:selector=>/data-(practice|position|mock)-stage/.test(selector)?box:null},...(owner==='guest'?{}:{SYNKLearningHost:host})};
  const education=create({home,getProgress:()=>progress,engine:worldLearning,createPlan:()=>({selected:null,reason:''}),launchGame(){},startLesson(){},startReview(){},
-  position:worldPosition,responses,target,...(atlasNext?{atlasNext:{listeningOf,...atlasNext}}:{}),...(homeNext?{homeNext}:{})});
+  position:worldPosition,responses,target,...(atlasNext?{atlasNext:fill?{listeningOf,...atlasNext}:atlasNext}:{}),...(homeNext?{homeNext}:{})});
  const events=()=>JSON.parse(storage.getItem(KEY)||'{"events":[]}').events;
  return {education,panels,toasts,storage,events,box:()=>box,tick:ms=>{now+=ms;},now:()=>now};
 }
@@ -343,10 +345,16 @@ test('공개 직후 캐시로 판이 섞여도 소리를 끈 날 연습 화면�
   const nextCoach={finishSet:()=>null,feedback:()=>null,responses:()=>({complete:true,rows:[]})};
   const quiet={current:null,next:()=>null,preHelp(){},answer(){},unknown(){},skip(){},replay:()=>null,delivery(){},stop(){},results:()=>[],settled:async()=>[],freshLeft:()=>3,ending:{kind:'done'}};
   const entry={practiceCoach:async()=>nextCoach,createPracticeNextSession:options=>{pools.push(options.pool.map(item=>item.itemKey));return quiet;}};
-  // 옛 입구는 실제 셸의 입구 겉(app-shell.mjs의 lazyAtlasNext 원문)이 listeningOf가 없는 입구를 감싸 준다 — 셸이 감싸는 단계부터 돈다(i 검수 GPT D323)
-  const atlasNext=shell?realShell(entry):{...entry,...given};
-  if(shell)shells.push(atlasNext);
-  const env=setup({create,atlasNext});
+  // 옛 입구는 실제 셸의 입구 겉(app-shell.mjs의 lazyAtlasNext 원문)이 listeningOf가 없는 입구를 감싸 준다 — 셸이 감싸는 단계부터 돈다(i 검수 GPT D323).
+  // 셸이 넘긴 술어는 그대로 두고 부름만 센다 — 도우미가 술어를 채우지 않는다(5-3 ② l 검수 GPT GH1 · m 검수 GPT GH2).
+  let atlasNext={...entry,...given};
+  if(shell){
+   const real=realShell(entry),seen={real,calls:0};
+   shells.push(seen);
+   atlasNext=Object.create(real);
+   if(typeof real.listeningOf==='function')Object.defineProperty(atlasNext,'listeningOf',{value:item=>{seen.calls+=1;return real.listeningOf(item);}});
+  }
+  const env=setup({create,atlasNext,fill:!shell});
   env.tick(60000);
   await env.education.practice(listening?heard:freshestSkill(env)[0]);
   return {pools,toasts:[...env.toasts]};
@@ -361,7 +369,11 @@ test('공개 직후 캐시로 판이 섞여도 소리를 끈 날 연습 화면�
   if(name==='옛 learning-ui')assert.equal(asked,0,'옛 learning-ui는 새 셸의 술어를 받지 않고 제 식으로 거른다');
  }
  assert.equal(shells.length,2,'옛 입구는 실제 셸의 겉으로 두 번(읽기 · 듣기) 열었다');
- for(const shell of shells)assert.throws(()=>shell.listeningOf(worldPosition.practice.pool[0]),TypeError,'실제 셸의 술어는 옛 입구에 listeningOf가 없어 던진다 — 연습 화면이 제 식으로 거른 것이다');
+ for(const {real} of shells){
+  assert.equal(typeof real.listeningOf,'function','실제 셸의 겉은 연습 화면에 술어를 넘긴다');
+  assert.throws(()=>real.listeningOf(worldPosition.practice.pool[0]),TypeError,'실제 셸의 술어는 옛 입구에 listeningOf가 없어 던진다');
+ }
+ assert.ok(shells.some(row=>row.calls>0),'연습 화면이 셸이 넘긴 술어를 부른 뒤 제 식으로 걸렀다 — 같은 풀이 그 증거다');
 });
 
 test('「내 계정」을 홈 코치가 서기 전에 열면 코치가 선 뒤 한 번 읽어 그 결과를 준다 · 지금 판으로 정해지면 읽지 않고 끝낸다(4-5 코드 검수 GPT)',async()=>{

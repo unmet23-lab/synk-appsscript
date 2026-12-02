@@ -727,6 +727,40 @@ test('한 수 — 형식이 틀린 답이 섞여 셈이 null로 끝나도 다른
   }
 });
 
+// 빈 항목이 섞여도 셈이 던지지 않는다 — 다른 답의 거절에 처리기를 붙인 뒤 null이다. then을 읽다 던지는 값도 그 답만 세지 않는다(5-3 ② m 검수 GPT
+// GI2 · GO2 · GI3 · GO3).
+test('한 수 — 빈 항목이 섞이면 던지지 않고 null이다(다른 답의 거절도 받아 둔다) · then을 읽다 던지는 evidence는 그 답만 세지 않는다(m 검수 GPT GI2 · GO2 · GI3 · GO3)', async () => {
+  const unhandled = [];
+  const listen = reason => unhandled.push(reason);
+  process.on('unhandledRejection', listen);
+  try {
+    const rejected = () => Promise.reject(Object.assign(Error('closed'), { code: 'CLOSED' }));
+    assert.equal(
+      await door.countedModalities([null, { pid: 'b', recorded: { verdict: 'correct', modality: 'reading', evidence: rejected() } }]),
+      null,
+      '빈 항목은 형식이 틀린 값이다',
+    );
+    const broken = {
+      get then() {
+        throw Object.assign(Error('broken'), { code: 'BROKEN' });
+      },
+    };
+    assert.deepEqual(
+      await door.countedModalities([
+        { pid: 'a', recorded: { verdict: 'correct', modality: 'listening', evidence: broken } },
+        { pid: 'b', recorded: { verdict: 'correct', modality: 'reading', evidence: Promise.resolve({ stored: true, delivered: true }) } },
+      ]),
+      ['reading'],
+      'then을 읽다 던진 답은 세지 않고 다른 답으로 센다',
+    );
+    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(unhandled, [], '거절은 모두 받아 두었다');
+  } finally {
+    process.off('unhandledRejection', listen);
+  }
+});
+
 test('한 수 — 같은 제시의 둘째 답을 건너뛸 때도 그 evidence의 거절을 받아 둔다: 셈은 첫 답으로 끝나고 처리되지 않은 거절이 나지 않는다(k 검수 K147)', async () => {
   const unhandled = [];
   const listen = reason => unhandled.push(reason);

@@ -202,11 +202,12 @@ function dueOf(coach) {
   }
 }
 const NO_DUE = new Set();
+// 문항의 단위(itemUnits의 unit) — 읽다 던지면 null(읽지 못함)이다. 이어진 단위가 없는 문항(빈 배열)과 가른다(5-3 ② m 검수 GS1).
 const unitsOf = (itemUnits, key) => {
   try {
     return (typeof itemUnits === 'function' ? (itemUnits(key) ?? []) : []).map(row => row?.unit).filter(Boolean);
   } catch {
-    return [];
+    return null;
   }
 };
 const listOf = items => (Array.isArray(items) ? items.filter(item => item && typeof item === 'object') : []);
@@ -340,10 +341,15 @@ export function createRoutes({ coach, practice = [], diagnostic = [], mock = [],
   const gameEntries = [];
   let at = 0;
   for (const game of gameList) for (const item of game.items) gameEntries.push({ game, item, row: rows.games[at++] });
+  // 단위 읽기는 문항마다 한 번 붙든다. 읽다 던진 답은 붙들지 않는다 — 실패 때의 빈 답을 길 표가 다시 설 때까지 쓰면 돌아온 단위가 든 처음 보는
+  // 문항이 숙제 후보에 남았다(5-3 ② m 검수 GS1). 그 그리기에서는 단위를 모르는 문항이고, 다음 그리기에서 다시 읽는다.
   const unitCache = new Map();
   const units = key => {
-    if (!unitCache.has(key)) unitCache.set(key, unitsOf(itemUnits, key));
-    return unitCache.get(key);
+    if (unitCache.has(key)) return unitCache.get(key);
+    const read = unitsOf(itemUnits, key);
+    if (read === null) return [];
+    unitCache.set(key, read);
+    return read;
   };
   // 능력 하나의 길. dueNow(): 홈 코치의 돌아온 단위 — 처음 보는 문항(짧은 연습 · 게임)의 걸림을 판정하므로, 이 능력에 처음 보는 문항이 없으면
   // 읽지 않는다. 짧은 연습 문항의 걸림도 길 답에 싣는다 — 홈 숙제 줄이 따로 다시 판정하지 않게(설계 주인 11-30 22시 10분).

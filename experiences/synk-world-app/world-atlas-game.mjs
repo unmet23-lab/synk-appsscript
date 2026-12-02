@@ -140,8 +140,13 @@ const JUDGED = new Set(['correct', 'incorrect']);
 // 판을 적지 않는다(지금과 같다).
 export async function countedModalities(answers) {
   // 모든 답의 evidence에 거절 처리기를 형식 검사보다 먼저 붙인다 — 건너뛸 답(같은 제시의 둘째 답 — k 검수 K147)도, 형식이 틀린 답이 섞여 null로
-  // 끝나는 판의 답(l 검수 GI1)도 처리되지 않은 거절로 남지 않게. 셈은 한 번 감싼 같은 약속으로 한다(GI2).
-  const list = (Array.isArray(answers) ? answers : []).map(({ pid, recorded } = {}) => ({ pid, recorded, pending: guardEvidence(recorded?.evidence) }));
+  // 끝나는 판의 답(l 검수 GI1)도 처리되지 않은 거절로 남지 않게. 셈은 답을 받을 때 한 번 감싼 그 약속(pending)으로 한다 — 다시 감싸면 같은 then을
+  // 두 번 불러, 첫 부름에만 「기록됨 · 전달됨」을 주는 값이면 판 끝 셈에서 그 답이 빠졌다(5-3 ② m 검수 O1 · GI1 · GO1). 감싼 약속이 없는
+  // 항목(바로 부른 셈)만 여기서 감싼다. 빈 항목(null)도 형식이 틀린 값이다 — 구조 분해로 던지지 않고 다른 답에 처리기를 붙인 뒤 null이다(GI2 · GO2).
+  const list = (Array.isArray(answers) ? answers : []).map(row => {
+    const recorded = row?.recorded;
+    return { pid: row?.pid, recorded, pending: row && Object.hasOwn(row, 'pending') ? row.pending : guardEvidence(recorded?.evidence) };
+  });
   if (list.some(({ recorded, pending }) => typeof recorded?.modality !== 'string' || !pending)) return null;
   const counted = new Set();
   const kinds = new Set();
@@ -161,10 +166,19 @@ export async function countedModalities(answers) {
 }
 
 // 답의 evidence를 한 번 감싼다 — then이 있는 값이면 거절 처리기를 붙인 약속이고, 아니면 null이다. 부르면 곧바로 던지는 then도 거절된 약속이
-// 되어 셈 전체를 깨지 않는다(l 검수 GI2). 같은 약속을 다시 감싸면 같은 약속이다.
+// 되어 셈 전체를 깨지 않는다(l 검수 GI2). then을 읽다 던지는 값도 그 답의 거절된 약속이다 — 읽기에서 던지면 답을 받는 자리가 답을 목록에 넣기
+// 전에 멈췄다(5-3 ② m 검수 GI3 · GO3). then은 한 번 읽어 한 번 부른다. 이 창의 약속은 감싸지 않고 그대로다.
 function guardEvidence(evidence) {
-  if (typeof evidence?.then !== 'function') return null;
-  const pending = Promise.resolve(evidence);
+  let then;
+  try {
+    then = evidence?.then;
+  } catch (error) {
+    then = () => {
+      throw error;
+    };
+  }
+  if (typeof then !== 'function') return null;
+  const pending = evidence instanceof Promise ? evidence : new Promise((resolve, reject) => then.call(evidence, resolve, reject));
   pending.then(undefined, () => {});
   return pending;
 }
@@ -338,9 +352,8 @@ export function createGameDoor({ entry, gameId, later = fn => setTimeout(fn, 0) 
       noteAnswer: (pid, recorded) => {
         slot.touched = true;
         // 거절 처리기는 답을 받는 자리에서 바로 붙인다 — 판을 닫을 때의 셈에서만 붙이면 판이 열린 동안이나 판을 다시 정해 답 목록을 비운 뒤의
-        // 거절이 처리되지 않은 거절로 남았다(l 검수 N1 · GN1).
-        guardEvidence(recorded?.evidence);
-        slot.answers.push({ pid, recorded });
+        // 거절이 처리되지 않은 거절로 남았다(l 검수 N1 · GN1). 감싼 약속은 답과 함께 두어 판 끝 셈이 그대로 쓴다(m 검수 O1).
+        slot.answers.push({ pid, recorded, pending: guardEvidence(recorded?.evidence) });
       },
       touch: () => {
         slot.touched = true;
@@ -388,9 +401,11 @@ export function createGameDoor({ entry, gameId, later = fn => setTimeout(fn, 0) 
     return slot.facade.api;
   }
 
-  async function open({ gameId: asked, banks } = {}) {
+  // 물음은 구조 분해하지 않고 받는다 — 매개변수 자리에서 풀면 null 물음이 본문 앞에서 code 없는 TypeError로 거절되어, 닫힌 문의 open이 RUN_ENDED를
+  // 던진다는 약속과 모든 오류를 code로 가른다는 약속을 어겼다(5-3 ② m 검수 O2).
+  async function open(ask = {}) {
     if (closed) throw ended();
-    const list = checkAsk(asked, banks);
+    const list = checkAsk(ask?.gameId, ask?.banks);
     runs += 1;
     const run = runs;
     const doc = frameNow();

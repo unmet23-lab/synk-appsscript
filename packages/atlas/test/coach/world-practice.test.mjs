@@ -293,12 +293,12 @@ test('「N문항 더 하기」는 처음 보는 문항이 남았을 때만 — i
   // 모르면(null) 판 길이를 다 낸 판에만 단추(지금 판과 같은 뜻)
   assert.match(done('done', null), /data-practice-again/);
   assert.doesNotMatch(done('idle', null), /data-practice-again/);
-  // 단추의 수는 다음 판의 길이(「최대」 — 진행 글과 같은 수). 남은 처음 보는 문항 수로 약속하면 놓치는 학습자에게는 그보다 많이
-  // 나왔다(「다시」 · 채우기 — Fable 5.2 다시 FA3, 앞 F4를 갈음)
-  assert.match(done('done', 3), /최대 5문항 더 하기/);
-  assert.match(
+  // 단추 글에는 수를 적지 않는다 — 남은 처음 보는 문항 수는 어림이고 다음 판은 「다시」 · 채우기도 내어 어느 수도 약속이 되지 않는다(한계 잣대 21 ·
+  // 설계 주인 12-02 06시 20분 — 앞 「최대 N」 · Fable 5.2 다시 FA3를 갈음)
+  assert.match(done('done', 3), /data-practice-again>더 연습하기 </);
+  assert.doesNotMatch(
     view.renderPracticeNextDone({ results: [], ending: { kind: 'done' }, more: 9, count: 3 }),
-    /최대 3문항 더 하기/,
+    /\d+\s*문항/,
   );
   // 끈질긴 단위 몫으로 끝난 판은 「다음 판에」를 말하므로 다음 판 단추(F5), 하루 상한은 내일이라 단추 없음
   assert.match(done('stubborn', 0), /data-practice-again/);

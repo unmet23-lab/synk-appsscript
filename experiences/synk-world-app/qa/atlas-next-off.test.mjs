@@ -116,6 +116,70 @@ test('첫 화면 · 생활 묶음에 실리는 모듈은 새 길을 부르지 �
  }
 });
 
+// 셸의 닫힘 전체로 잰다 — 위 시험은 손으로 적은 파일만 읽어, 목록 밖 파일(world-learning-ui가 정적으로 받는 world-position-page 따위)에 새 길이
+// 들어와도 지나간다(5-3 ② Fable 최종 F2 — A 전 묶음). 뿌리는 셸과, 셸이 worldUrl('brand-opening/…')로 늘 부르는 홈 · 첫 화면 모듈이다. 새 길 모듈
+// 목록은 입구(world-atlas-next.mjs)의 정적 닫힘에서 짓는다 — 두 닫힘이 겹치는 것은 공유 모듈 셋뿐이어야 한다.
+// 셸 닫힘은 글자 그대로의 상대 동적 import도 따라간다 — 말하기 연습 · 사진 · 옷장은 꺼진 판에서 학생이 열면 도는 화면이다. 따라가지 않는 것은
+// 새 길의 문(door — ./world-atlas-next.mjs) 하나다(5-3 ② 설계 주인 12-02 09시 50분 — F2 더함). 입구 닫힘은 정적 닫힘 그대로다.
+const SHARED_WITH_NEXT=['life-content.mjs','world-account.bundle.mjs','world-month-answer.mjs'];
+const APP_DIR=new URL('../',import.meta.url),EXPERIENCES=new URL('../../',import.meta.url);
+// 공개 빌드는 앱 폴더 밖 모듈 몇을 /world/ 아래로 옮겨 싣는다(enrollment · social-conversion · play-common) — 그 짝을 빌드 원문에서 읽는다.
+const COPIED=new Map([...fs.readFileSync(new URL('../../../tools/build-world-app-public.mjs',import.meta.url),'utf8').matchAll(/copyFile\(path\.join\(root,'experiences\/([^']+)'\),'([^']+)'\)/g)]
+ .filter(([,from])=>!from.startsWith('synk-world-app/')).map(([,from,to])=>[new URL(to,APP_DIR).href,new URL(from,EXPERIENCES).href]));
+function closureOf(roots,{door=null}={}){
+ const files=new Set(),stack=roots.map(url=>url.href),rest=[];
+ while(stack.length){
+  let href=stack.pop();
+  if(!fs.existsSync(new URL(href))){if(COPIED.has(href))href=COPIED.get(href);else{rest.push({file:href,kind:'missing',specifier:href});continue;}}
+  if(files.has(href))continue;
+  files.add(href);
+  const walk=[parse(fs.readFileSync(new URL(href),'utf8'))];
+  while(walk.length){
+   const node=walk.pop();
+   if(!node||typeof node.type!=='string')continue;
+   if(['ImportDeclaration','ExportAllDeclaration','ExportNamedDeclaration'].includes(node.type)&&node.source){
+    const specifier=String(node.source.value),bare=specifier.split(/[?#]/)[0];
+    if(bare.startsWith('.')){if(/\.m?js$/.test(bare))stack.push(new URL(bare,href).href);}
+    else rest.push({file:href,kind:'static',specifier});
+   }
+   if(node.type==='ImportExpression'){
+    const src=node.source;
+    // worldUrl('brand-opening/…')는 공개 사이트의 /world/ 아래 — 저장소의 experiences/ 아래 같은 경로다.
+    if(src.type==='CallExpression'&&src.callee?.name==='worldUrl'&&src.arguments[0]?.type==='Literal')stack.push(new URL(String(src.arguments[0].value),EXPERIENCES).href);
+    else{
+     // new URL('…',import.meta.url).href도 글자 그대로의 주소다(옷장의 소리 모듈).
+     const meta=src.type==='MemberExpression'&&src.property?.name==='href'&&src.object?.type==='NewExpression'&&src.object.callee?.name==='URL'
+      &&src.object.arguments[0]?.type==='Literal'&&src.object.arguments[1]?.type==='MemberExpression'&&src.object.arguments[1].object?.type==='MetaProperty'
+      &&src.object.arguments[1].property?.name==='url';
+     const literal=src.type==='Literal'||meta,specifier=src.type==='Literal'?String(src.value):meta?String(src.object.arguments[0].value):'(식)',bare=specifier.split(/[?#]/)[0];
+     rest.push({file:href,kind:'dynamic',specifier});
+     if(door&&literal&&bare.startsWith('.')&&/\.m?js$/.test(bare)&&new URL(bare,href).href!==door)stack.push(new URL(bare,href).href);
+    }
+   }
+   for(const value of Object.values(node))if(value&&typeof value==='object')walk.push(...(Array.isArray(value)?value:[value]));
+  }
+ }
+ const name=href=>href.startsWith(APP_DIR.href)?href.slice(APP_DIR.href.length):'../'+href.slice(EXPERIENCES.href.length);
+ return {files:new Set([...files].map(name)),rest:rest.map(row=>({...row,file:name(row.file)}))};
+}
+test('셸의 닫힘 전체(정적 import · 늘 부르는 홈 모듈)에 새 길 모듈과 /atlas/가 없다 — 새 길 모듈 목록은 입구의 정적 닫힘에서 짓는다(5-3 ② Fable 최종 F2)',()=>{
+ const door=new URL('world-atlas-next.mjs',APP_DIR).href;
+ const shell=closureOf([new URL('app-shell.mjs',APP_DIR)],{door}),entry=closureOf([new URL('world-atlas-next.mjs',APP_DIR)]);
+ const fresh=[...entry.files].filter(file=>!SHARED_WITH_NEXT.includes(file)).sort();
+ assert.ok(COPIED.size>=3,'공개 빌드가 옮겨 싣는 짝을 읽었다');
+ assert.deepEqual([...shell.rest,...entry.rest].filter(row=>row.kind==='missing').map(row=>row.specifier),[],'닫힘의 상대 import는 모두 저장소 파일 또는 공개 빌드가 옮겨 싣는 짝이다');
+ assert.ok(fresh.includes('world-atlas-next.mjs')&&fresh.includes('world-today.mjs')&&fresh.length>=13,`새 길 모듈을 입구 닫힘에서 지었다(${fresh.length})`);
+ assert.ok(shell.files.size>=50&&shell.files.has('world-position-page.mjs')&&shell.files.has('../brand-opening/home.mjs'),`셸 닫힘을 끝까지 읽었다(${shell.files.size})`);
+ for(const screen of ['world-speaking-practice.mjs','me2-photo.mjs','../synk-world-home/wardrobe-studio.mjs','../synk-world-home/wardrobe-stage.mjs','../brand-opening/world-sound.mjs'])
+  assert.ok(shell.files.has(screen),`셸 닫힘이 글자 그대로의 동적 import를 따라갔다: ${screen}`);
+ assert.ok(!shell.files.has('world-atlas-next.mjs'),'새 길의 문은 따라가지 않는다');
+ assert.deepEqual([...shell.files].filter(file=>entry.files.has(file)).sort(),[...SHARED_WITH_NEXT].sort(),'셸 닫힘과 입구 닫힘이 겹치는 것은 공유 모듈 셋뿐');
+ assert.deepEqual(shell.rest.filter(row=>row.kind==='static').map(row=>`${row.file} → ${row.specifier}`),[],'셸 닫힘의 정적 import는 모두 상대 경로의 모듈이다 — /atlas/ · 절대 주소가 없다');
+ const named=row=>{const bare=row.specifier.split(/[?#]/)[0];return /(^|\/)atlas\//.test(bare)||fresh.some(file=>bare===`./${file}`||bare.endsWith(`/${file}`));};
+ assert.deepEqual(shell.rest.filter(row=>row.kind==='dynamic'&&named(row)).map(row=>`${row.file} → ${row.specifier}`),['app-shell.mjs → ./world-atlas-next.mjs'],'새 길을 동적으로 부르는 곳은 셸의 입구 하나(lazyAtlasNext)');
+ assert.deepEqual(shell.rest.filter(row=>row.specifier==='(식)').map(row=>row.file),[],'셸 닫힘에 주소를 풀 수 없는 동적 import가 없다 — 생기면 이 시험이 따라가게 고친다');
+});
+
 // 선택 공개 ③ (나)(설계 주인 11-23 조건 1): ③은 첫 화면 모듈 열 하나 · 새 파일 하나(world-month-answer) · 셸 · 글꼴표 둘 · HTML 셋만 싣는다. 엔진 다섯
 // (/atlas/0.1.0/ · /atlas/loader.*)과 새 길 모듈 열둘은 켜는 공개(5-3)에 싣는다. 남는 파일이 뺀 파일을 정적으로 부르면 ③ 뒤 첫 화면이 404로 서지
 // 못한다. 뺀 파일을 동적으로 부르는 곳은 셸의 입구 하나(lazyAtlasNext)다 — 꺼진 판은 부르지 않고, 깃발이 잘못 켜져 404면 부르는 곳이 지금 판으로 간다.
@@ -344,7 +408,19 @@ const codeOf=line=>{
  }
  return line;
 };
-const keysIn=file=>new Set([...read(file).split(/\r?\n/).filter(line=>!line.trim().startsWith('//')).map(codeOf).join('\n').matchAll(/(['"`])(synk\.[^'"`$]*)/g)].map(match=>match[2]));
+// 열쇠 글은 구문 나무에서 모은다 — 줄마다 주석을 걷던 글자 훑기는 정규식 /^\// 안의 두 빗금을 주석으로 읽어 같은 줄의 열쇠를 놓쳤다(5-3 ② m 검수 GPT GH1).
+// 문자열은 'synk.'로 시작하는 것, 템플릿은 첫 조각이 'synk.'로 시작하는 것을 그 조각까지(${ 앞) 모은다 — 앞의 글 무늬와 같은 몫이다.
+const keysIn=file=>{
+ const found=new Set(),stack=[parse(read(file))];
+ while(stack.length){
+  const node=stack.pop();
+  if(!node||typeof node.type!=='string')continue;
+  if(node.type==='Literal'&&typeof node.value==='string'&&node.value.startsWith('synk.'))found.add(node.value.split('$')[0]);
+  if(node.type==='TemplateLiteral'&&node.quasis[0]?.value.cooked?.startsWith('synk.'))found.add(node.quasis[0].value.cooked.split('$')[0]);
+  for(const value of Object.values(node))if(value&&typeof value==='object')stack.push(...(Array.isArray(value)?value:[value]));
+ }
+ return found;
+};
 test('꺼진 판 시험이 보는 표지 머리는 새 길 입구가 기기에 적는 열쇠 전부다 — 원문의 열쇠 글을 상수 이름 · 내보내기 · 선언 꼴과 상관없이 찾아 지금 판의 자리만 뺀다(길 읽기 표 포함)',()=>{
  const entry=keysIn('world-atlas-next.mjs');
  assert.deepEqual([...entry].filter(key=>!OLD_PLACES.includes(key)).sort(),[...NEW_MARKS].sort(),'입구가 새 열쇠 머리를 더하면 NEW_MARKS(세 장면이 보는 목록)에 더한다');

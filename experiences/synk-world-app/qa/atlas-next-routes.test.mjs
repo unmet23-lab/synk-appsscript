@@ -110,6 +110,8 @@ test('길 표는 묶음 만남 한 번에 진단 · 짧은 연습 · 시험 형�
     .map(row => ({ itemKey: row[col('itemKey')], skillId: row[col('skillId')], modality: 'reading' }));
   assert.equal(entry.length, 3);
   await answer(coach, entry[1]);
+  // 진단 · 짧은 연습 · 시험 형식 풀의 첫 문항과 끝 문항도 답해 둔다 — 자르는 자리가 한 칸 어긋나면 그 몫의 줄이 달라진다(5-3 ② m 검수 Fable F5).
+  for (const pool of [DIAGNOSTIC, PRACTICE, MOCK]) for (const item of [pool[0], pool.at(-1)]) await answer(coach, item);
   for (const [name, pool] of Object.entries({ DIAGNOSTIC, PRACTICE, MOCK, gameItems }))
     for (const part of [pool.slice(0, 3), pool.slice(-3)]) assert.notDeepEqual(coach.exposures(entry), coach.exposures(part), `${name} 묶음의 만남과 다르다`);
   const routes = createRoutes({ coach: counting, diagnostic: DIAGNOSTIC, practice: PRACTICE, mock: MOCK, entry, games, itemUnits: key => coach.itemUnits(key) });
@@ -119,9 +121,9 @@ test('길 표는 묶음 만남 한 번에 진단 · 짧은 연습 · 시험 형�
   const metOf = items => coach.exposures(items);
   assert.deepEqual(routes.rows.entry, metOf(entry), '입장 검사 몫의 줄은 그 문항들의 만남이다');
   assert.deepEqual(routes.rows.games, metOf(gameItems), '게임 몫의 줄은 게임 문항들의 만남이다');
-  assert.deepEqual(routes.rows.mock, metOf(MOCK));
-  assert.equal(routes.rows.diagnostic.length, DIAGNOSTIC.length);
-  assert.equal(routes.rows.practice.length, PRACTICE.length);
+  assert.deepEqual(routes.rows.mock, metOf(MOCK), '시험 형식 몫의 줄은 그 풀의 만남이다');
+  assert.deepEqual(routes.rows.diagnostic, metOf(DIAGNOSTIC), '진단 몫의 줄은 그 풀의 만남이다');
+  assert.deepEqual(routes.rows.practice, metOf(PRACTICE), '짧은 연습 몫의 줄은 그 풀의 만남이다');
   assert.equal(routes.rows.mock.length, MOCK.length, '시험 형식 몫은 그 풀의 길이만큼 — 「나머지 전부」가 아니다');
   assert.equal(routes.rows.games.length, gameItems.length);
   assert.equal(routes.rows.entry.length, entry.length);
@@ -299,6 +301,30 @@ test('게임 길 — 처음 보는 문항이 남은 게임의 차례. 앞 게임
   assert.deepEqual(after.games.map(game => [game.gameId, game.left > 0]), [['rhythm', true], ['runner', false]], '바람길의 처음 보는 문항이 모두 돌아온 단위에 걸렸다');
   assert.equal(after.gameId, 'rhythm');
   assert.equal(after.games[1].items.length, 4, '돌아온 단위에 걸린 문항도 처음 보는 문항이다(그날 복습 칸이 맡는다)');
+  coach.dispose();
+});
+
+// 단위 읽기가 한 번 던지면 그 빈 답을 길 표에 묵히지 않는다 — 다음 그리기(새 reader)에서 다시 읽는다. 묵히면 돌아온 단위가 든 처음 보는 문항이
+// 숙제 후보에 남았다(5-3 ② m 검수 GPT GS1).
+test('길 표 — 문항의 단위 읽기가 한 번 던져도 다음 그리기에서 다시 읽는다: 돌아온 단위가 든 처음 보는 문항을 그날 복습 몫으로 가른다(m 검수 GPT GS1)', async () => {
+  const { coach, time } = await homeCoach();
+  const practice = PRACTICE.filter(item => item.skillId !== DETAIL);
+  await answer(coach, itemOf(G211_READING), false);
+  for (let hours = 0; hours < 48 && !coach.due().some(row => row.unit === 'ko.grammar.G211'); hours += 1) time.advance(HOUR);
+  assert.ok(coach.due().some(row => row.unit === 'ko.grammar.G211'), 'G211이 돌아왔다');
+  const failed = new Set();
+  const itemUnits = key => {
+    if (!failed.has(key)) {
+      failed.add(key);
+      throw Error('units failed');
+    }
+    return coach.itemUnits(key);
+  };
+  const routes = routesOf(coach, { practice, itemUnits });
+  assert.equal(routes.reader()(DETAIL).gameId, 'runner', '첫 그리기 — 단위를 읽지 못해 돌아온 단위를 모른다');
+  const again = routes.reader()(DETAIL);
+  assert.equal(again.gameId, 'rhythm', '다음 그리기 — 다시 읽어 바람길의 처음 보는 문항이 모두 돌아온 단위에 걸린다');
+  assert.equal(again.games.find(game => game.gameId === 'runner').left, 0);
   coach.dispose();
 });
 

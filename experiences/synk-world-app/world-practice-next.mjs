@@ -108,7 +108,9 @@ export function createPracticeNextSession({
   let current = null;
   let stopped = false;
   let ending = null;
-  const view = () =>
+  // 첫 화면의 다음 재생 값은 제시 앞에 셀 수 있다(next) — 셈을 넘기지 않으면 지금 문항에서 센다.
+  const UNCOUNTED = Symbol('uncounted');
+  const view = (first = UNCOUNTED) =>
     current && {
       index,
       total: length,
@@ -120,7 +122,7 @@ export function createPracticeNextSession({
       heard: current.heard,
       audio: current.audio,
       plays: { ...current.plays },
-      next: nextPlay(current.plays, { heard: current.heard }),
+      next: first !== UNCOUNTED ? first : nextPlay(current.plays, { heard: current.heard }),
       why: current.why,
       fresh: current.fresh,
       stubborn: current.stubborn,
@@ -217,7 +219,15 @@ export function createPracticeNextSession({
   // 끝났다(i 검수 GN253). 「새 말 더 배우기」로 연 판(more)과 그 뒤 판은 새 말 한도에 걸리지 않는데 plan은 한도가 있는 판으로 재므로 묻지
   // 않는다(limitedNext와 같다). 물을 수 없으면(plan이 없거나 던짐) 거르지 않는다 — 처음 보는 문항 전부다.
   function servableFresh() {
-    const left = pool.filter(fresh);
+    // 만남 조회가 던지면(닫힌 코치 · 기록부 실패) 남은 처음 보는 문항을 확인하지 못한 것이다 — 빈 표로 두어 판 끝이 「더 하기」 없이 그려지게
+    // 한다. 판 끝 갈래(limitedNext)는 같은 예외를 받아 판을 닫는데 남은 수를 셀 때만 던졌다(5-3 ② m 검수 M1 · GM2 · GV1). plan만
+    // 던질 때(아래 — 거르지 않음)와 다르다.
+    let left;
+    try {
+      left = pool.filter(fresh);
+    } catch {
+      return new Set();
+    }
     if (more || !left.length || typeof coach.plan !== 'function') return new Set(left);
     try {
       const byId = new Map(left.map((item, i) => [`fresh.${i}`, item]));
@@ -265,7 +275,9 @@ export function createPracticeNextSession({
     // 세트의 문항은 한 번만 센다 — 한 문항에 답하면 세트의 다른 문항은 처음 보는 문항이 아니다(setSeen). 한 세트의 두 문항을 둘로 세면
     // 「2문항 더 하기」가 한 문항 판으로 끝났다(5-3 ② 일곱째 검수 GG2). 같은 계열(familyKey — 없으면 문항 열쇠)도 한 번만 센다 — 측정 만남은
     // 계열로 적혀 한 답이 그 계열의 다른 문항도 처음 보는 문항에서 뺀다(코치 exposure의 met). 세트가 달라도 계열이 같은 두 문항을 둘로 세면
-    // 같은 끝이었다(5-3 ② 여덟째 검수 GH2).
+    // 같은 끝이었다(5-3 ② 여덟째 검수 GH2). 이 수는 어림이다 — 한 문항에 답하면 같은 지문 · 같은 계열 · 그 계열이 든 다른 지문의 문항이 함께
+    // 닫혀 남는 수가 하나 많거나 적을 수 있다(한계 잣대 21 — 5-3 ② l 검수 U1 · GL1 · GU1). 그래서 판 끝은 이 수로 단추를 둘지만 가르고
+    // 단추 글에는 수를 적지 않는다(설계 주인 12-02 06시 20분).
     freshLeft: () => {
       const sets = new Set();
       const families = new Set();
@@ -316,12 +328,14 @@ export function createPracticeNextSession({
         }
         if (picked.status !== 'ready' && !freshFill) return end(picked);
         const item = picked.selected;
-        // 재생 셈은 제시 앞에 한다 — 제시 뒤에 던지면 자리만 되돌아가 다시 부를 때 같은 자리를 두 번 냈다(l 검수 GL3).
+        // 재생 셈은 제시 앞에 한다 — 제시 뒤에 던지면 자리만 되돌아가 다시 부를 때 같은 자리를 두 번 냈다(l 검수 GL3). 듣기 판정과 첫 화면의
+        // 다음 재생 값(nextPlay)도 제시 앞에 센다 — 제시 뒤에 그 셈이 던지면 같은 문항의 제시를 코치에 두 번 물었다(5-3 ② m 검수 V1 · GV2).
         const plays = { allowed: allowedPlays(item), completed: 0, extra: 0 };
+        const listening = listeningOf(item);
+        const firstNext = nextPlay(plays, { heard: !listening });
         const pid = coach.present(item, setSeen(setPool, item, met) ? { firstExposure: false } : {});
         // 낸 뒤에만 센다 — 내다 던진 문항은 낸 것이 아니다.
         if (picked.tier === 1) served.due = true;
-        const listening = listeningOf(item);
         current = {
           item,
           pid,
@@ -340,7 +354,7 @@ export function createPracticeNextSession({
           // 「모르겠어요」는 지도 문항에 그 표지가 있을 때만(코치가 실어 준다 — 제품 문항 객체의 칸이 아니다).
           unknown: picked.unknownOption === true,
         };
-        return view();
+        return view(firstNext);
       } catch (error) {
         index -= 1;
         current = was;

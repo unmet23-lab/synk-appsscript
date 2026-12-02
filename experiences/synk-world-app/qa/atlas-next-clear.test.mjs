@@ -346,6 +346,9 @@ test('비우기 문이 공유가 켜진 계정을 거절하면(#25 전 talk 막�
 
 // ── 갈래 — 가짜 코치(reset을 시험마다 정한다) · 가짜 계정 줄 ──────────────────────────────────────────
 // 계정 줄 — 부를 때마다 지금 값을 준다. lastClear()는 state.lastClear가 정한다(없으면 그 줄에 읽기가 없다).
+// 가짜 엔진이 정한 서버 비우기의 답(차례대로) — 가짜 엔진 reset의 스크립트가 받은 clear를 부르지 않고 서버까지 간 결과(성공 · 비우기 실패)를
+// 돌려주면, 그 결과를 이 서버의 답으로 입구의 문을 한 번 지난다(fakeLoader). 그 답은 가짜 서버의 판을 바꾸지 않는다 — 판은 스크립트가 정한다.
+const serverReplies = [];
 function accountLine({ enabled = true, revision = 1, learningSync = true } = {}) {
   const state = { enabled, revision, learningSync, clears: [], lastClear: async () => ({ ok: true, revision: state.revision, lastClear: null }) };
   state.trail = async () => ({
@@ -354,8 +357,13 @@ function accountLine({ enabled = true, revision = 1, learningSync = true } = {})
     transport: at => ({
       get: async () => ({ summary: null, serverTime: 0 }),
       post: async () => ({ accepted: [], clamped: [], summary: null, serverTime: 0 }),
-      // 서버 비우기는 판을 올린다(talk · 리허설과 같다).
+      // 서버 비우기는 판을 올린다(talk · 리허설과 같다). 가짜 엔진이 정한 답이 있으면 그 답을 준다.
       clear: async () => {
+        if (serverReplies.length) {
+          const said = await serverReplies.shift();
+          if (said?.ok !== true) throw Object.assign(new Error(said?.code ?? 'CLEAR_FAILED'), { code: said?.code ?? 'CLEAR_FAILED' });
+          return { ok: true, revision: said.revision };
+        }
         state.clears.push(at);
         state.revision = at + 1;
         return { ok: true, revision: at + 1 };
@@ -368,6 +376,8 @@ function accountLine({ enabled = true, revision = 1, learningSync = true } = {})
 }
 // 가짜 코치 — reset(options)는 script가 답한다(options.settle이면 남은 걸음).
 const CLEARED = (revision = 2, guest = { ok: true, dropped: 0, legacy: 'none' }) => ({ ok: true, path: 'upload', revision, guest });
+// 서버까지 간 결과인가 — 성공이거나, 비우기 걸음에서 서버의 답으로 실패했다(문이 막은 PLAN_CHANGED · 부를 수 없는 NO_CLEAR는 보내지 않은 것이다).
+const reachedServer = result => result?.ok === true || (result?.step === 'clear' && !['NO_CLEAR', 'PLAN_CHANGED'].includes(result?.code));
 function fakeLoader(script = () => CLEARED()) {
   const opened = [];
   const engine = { storeName: atlas.storeName };
@@ -379,9 +389,27 @@ function fakeLoader(script = () => CLEARED()) {
       ready: Promise.resolve(),
       summary: () => ({ storage: { base: true } }),
       synced: async () => ({ ok: true, base: true }),
+      // 엔진 reset처럼 서버 비우기는 받은 clear(입구의 서버 비우기를 보내는 문)로만 보낸다. 스크립트가 그 clear를 부르면 가짜 서버가 비운다.
+      // 부르지 않고 서버까지 간 결과를 돌려주면 그 결과를 서버의 답으로 문을 한 번 지난다 — 문을 건너뛰면 입구가 보낸 때를 몰라 보내지 않은
+      // 비우기로 보았다(5-3 ② m 검수 카본 G1 · GPT GG1 · GH4 — A 전 묶음).
       reset: async given => {
         made.resets.push(given);
-        return script(given, made);
+        if (given?.settle || typeof given?.clear !== 'function') return script(given, made);
+        let called = false;
+        const passed = { ...given, clear: (...args) => ((called = true), given.clear(...args)) };
+        const result = await script(passed, made);
+        if (!called && reachedServer(result)) {
+          serverReplies.push(result);
+          try {
+            await given.clear();
+          } catch {
+            // 문이 막았거나 서버의 답이 실패다 — 돌려줄 결과는 스크립트의 것이다.
+          } finally {
+            const left = serverReplies.indexOf(result);
+            if (left >= 0) serverReplies.splice(left, 1);
+          }
+        }
+        return result;
       },
       dispose() {
         made.disposed += 1;
@@ -1028,19 +1056,27 @@ for (const way of ['door', 'net'])
 
 // 기기 길로 비운 뒤 적는 「새 길 간 적 있음」 표지는 다른 탭이 이미 확인한 새 판의 길을 덮지 않는다. 서버가 비운 직후(입구가 표지를 적기 전)와
 // 비운 뒤의 계정 읽기(settleDevice)를 기다리는 동안 두 때를 본다(5-3 ② i 검수 GJ1020 · 같은 종류 훑기 셋째 (라)).
+// 시계는 시험이 쥔다 — 입구의 읽기와 다른 탭의 확인이 같은 때(clock)라 길 표의 같은 때 규칙(이미 적힌 값이 이김)으로 다른 탭의 길이 남는다.
+// 벽시계를 쓰면 두 읽기가 같은 밀리초에 들 때만 통과하고, 그사이 시계가 넘어가면 닫힌 기기 길 읽기가 더 늦게 떠난 읽기가 되어 표지를 덮었다(m 검수
+// 카본 H1). 「비운 뒤의 계정 읽기를 기다리는 동안」은 그
+// 읽기가 붙든 자리에 닿은 신호를 기다린다 — 판 2 표지만 기다리면 읽기가 떠나기 전에도 다른 탭의 값을 써서 그 장면을 거치지 않고도 통과했다(GPT GH3).
 test('기기 길로 비운 뒤 적는 표지는 다른 탭이 이미 확인한 새 판의 길을 덮지 않는다 — 비운 직후 · 비운 뒤의 계정 읽기를 기다리는 동안(i 검수 GJ1020)', async () => {
   for (const when of ['cleared', 'settling']) {
+    const clock = Date.parse('2026-12-02T09:00:00+09:00');
     const storage = filledStorage();
     const line = accountLine({ enabled: false });
     const old = oldEngine(storage);
     let hold = null;
     const trail = async () => {
-      if (hold && line.clears.length) await hold.promise; // 비운 뒤의 계정 읽기(settleDevice)를 붙든다
+      if (hold && line.clears.length) {
+        hold.reached = true; // 비운 뒤의 계정 읽기(settleDevice)가 붙든 자리에 닿았다
+        await hold.promise;
+      }
       return line.trail();
     };
-    // 다른 탭이 새 판(2)의 올리는 길을 확인했다 — 길 표와 표지를 적는다
+    // 다른 탭이 새 판(2)의 올리는 길을 확인했다 — 길 표와 표지를 적는다(입구의 읽기와 같은 때)
     const other = () => {
-      storage.setItem(PATH_READ_MARK + A_ID, JSON.stringify({ revision: 2, sent: Date.now(), path: 'upload' }));
+      storage.setItem(PATH_READ_MARK + A_ID, JSON.stringify({ revision: 2, sent: clock, path: 'upload' }));
       storage.setItem(NEXT_MARK + A_ID, JSON.stringify({ went: true, path: 'upload', revision: 2 }));
     };
     const { load } = fakeLoader(async given => {
@@ -1048,14 +1084,15 @@ test('기기 길로 비운 뒤 적는 표지는 다른 탭이 이미 확인한 �
       if (when === 'cleared') other(); // 서버가 비운 직후 — 입구가 비운 뒤의 표지를 적기 전
       return { ok: true, path: 'device', revision: answer.revision, guest: { ok: true, dropped: 0, legacy: 'none' } };
     });
-    const next = createAtlasNext({ owner: A_ID, storage, trail, load, health: recorder(), oldEngine: old });
+    const next = createAtlasNext({ owner: A_ID, storage, trail, load, health: recorder(), oldEngine: old, now: () => clock, mono: () => clock });
     try {
       assert.equal((await next.practiceCoach(POOL))?.options.host.guest, true, `${when}: 기기 길`);
       let release = () => {};
-      if (when === 'settling') hold = { promise: new Promise(resolve => { release = resolve; }) };
+      if (when === 'settling') hold = { reached: false, promise: new Promise(resolve => { release = resolve; }) };
       const clearing = next.clearPractice();
       if (when === 'settling') {
-        await until(() => JSON.parse(storage.getItem(NEXT_MARK + A_ID) ?? 'null')?.revision === 2);
+        await until(() => hold.reached);
+        assert.deepEqual(JSON.parse(storage.getItem(NEXT_MARK + A_ID) ?? 'null')?.revision, 2, 'settling: 비운 뒤의 표지를 적은 뒤 계정 읽기가 붙들렸다');
         other();
         release();
       }
@@ -1502,6 +1539,78 @@ test('결과를 모르는 비우기 뒤의 마지막 비우기가 누르기 전�
   }
 });
 
+// 서버 비우기의 사실은 문 하나가 적는다(설계 주인 12-01 19시 — 5-3 ② m 검수 GPT GR1 · 카본 L1 · R1, A 전 묶음). 다른 기기의 비우기와 가르는 때는
+// 문이 요청을 보낸 때다 — 누른 때로 견주면 누른 때와 보낸 때 사이(새 길의 대기열 올리기)에 끝난 다른 기기의 비우기를 이 비우기로 보았다.
+test('결과를 모르는 비우기는 문이 보낸 때로 견준다 — 누른 뒤 · 보내기 전(대기열을 올리는 사이)에 끝난 다른 기기의 비우기는 이 비우기가 아니고, 보낸 뒤면 「비웠어요」(m 검수 GPT GR1)', async () => {
+  const skew = 3_600_000; // 서버 시계가 기기보다 한 시간 앞선다
+  const realNow = Date.now;
+  for (const [name, between, expected] of [
+    ['누른 뒤 · 보내기 전', true, { ok: false, path: 'upload', step: 'clear', code: 'PLAN_CHANGED', known: true }],
+    ['보낸 뒤', false, { ok: true, path: 'upload', revision: 2, partial: false }],
+  ]) {
+    let shift = 0;
+    Date.now = () => realNow() + shift;
+    try {
+      const storage = filledStorage();
+      const line = accountLine();
+      let pressed = null;
+      line.lastClear = async () => {
+        const server = Date.now() + skew;
+        if (line.revision < 2) return { ok: true, revision: line.revision, serverTime: server, lastClear: null };
+        // 다른 기기의 비우기 — 대기열을 올리는 1분의 가운데(누른 뒤 30초)거나, 보낸 뒤(누른 뒤 70초)
+        const at = pressed + skew + (between ? 30_000 : 70_000);
+        return { ok: true, revision: 2, serverTime: server, lastClear: { revision: 2, at } };
+      };
+      const { load } = fakeLoader(
+        engineReset(async () => {
+          shift += 60_000; // 새 길의 대기열을 올리는 데 1분 — 그 뒤에 문이 보낸다
+          line.revision = 2; // 다른 기기가 판 2로 비웠다
+          serverReplies.push({ ok: false, code: 'NETWORK' }); // 이 요청은 닿지 못한다(결과 모름)
+        }),
+      );
+      const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: flushed });
+      pressed = Date.now();
+      assert.deepEqual(await next.clearPractice(), expected, name);
+      assert.deepEqual(serverReplies, [], `${name} — 문이 서버 비우기를 한 번 보냈다`);
+      assertSettled(storage);
+      next.dispose();
+    } finally {
+      Date.now = realNow;
+      serverReplies.length = 0;
+    }
+  }
+});
+
+// 보내지 않은 비우기는 누르지 않은 것과 같다 — 나르개를 마련하다 던지면(표지로 연 올리는 길의 계정 확인 읽기 실패) 마지막 비우기를 읽지 않고
+// 그 자리에서 결과가 확실한 실패다(m 검수 카본 L1 · R1). 앞에서는 서버 비우기 도중의 실패로 보고 결과 모름(known: false)을 돌려주었다.
+test('나르개를 마련하다 던진 비우기는 보내지 않은 비우기다 — 마지막 비우기를 읽지 않고 결과가 확실한 실패(known: true)다(m 검수 카본 L1 · R1)', async () => {
+  const storage = filledStorage([[NEXT_MARK + A_ID, JSON.stringify({ went: true, path: 'upload', revision: 1 })]]);
+  const line = accountLine({ revision: 1 });
+  let lastReads = 0;
+  line.lastClear = async () => {
+    lastReads += 1;
+    return { ok: true, revision: line.revision, lastClear: null };
+  };
+  const trail = async () => {
+    throw Object.assign(new Error('NETWORK'), { code: 'NETWORK', retryable: true });
+  };
+  const { load } = fakeLoader(engineReset());
+  const next = createAtlasNext({ owner: A_ID, storage, trail, load, health: recorder() });
+  try {
+    const coach = await next.practiceCoach(POOL);
+    assert.equal(typeof coach?.options.host.transport?.get, 'function', '오프라인 — 표지로 연 올리는 길');
+    const done = await next.clearPractice();
+    assert.equal(done.ok, false);
+    assert.equal(done.known, true, '보내지 않았다 — 결과가 확실하다');
+    assert.equal(done.step, 'clear');
+    assert.deepEqual(line.clears, [], '서버를 비우지 않았다');
+    assert.equal(lastReads, 0, '마지막 비우기를 읽지 않았다');
+    assert.equal(markOf(storage), null, '아무것도 적지 않았다');
+  } finally {
+    next.dispose();
+  }
+});
+
 test('앞 판의 열쇠를 못 지웠으면 「일부만 비움」이고 표지에 쓸기를 남겨 다음 다시 정하기가 다시 쓴다 — 쓸기만 남았으면 손님 코치는 열지 않는다(4-5 끝 판 GPT GC6)', async () => {
   const storage = filledStorage();
   const stuck = zone(A_ID, 1) + LEGACY_KEY;
@@ -1625,18 +1734,29 @@ test('결과를 모르는 비우기를 맞추기 전에 다시 비워도 앞 비
     const doc1 = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: first.load, health: recorder(), oldEngine: flushed });
     assert.equal((await doc1.clearPractice()).known, false);
     doc1.dispose();
-    // 새로 연다 — 계정은 읽었고(판 2) 마지막 비우기만 못 읽어, 맞추지 못한 채 판 2의 코치가 선다.
-    const second = fakeLoader(given => {
-      if (given.settle) return settled;
-      if (!reaches) {
-        calls.push('clear');
-        return { ok: false, path: 'upload', step: 'clear', code: 'NETWORK', known: false };
-      }
-      line.revision = 3;
-      line.last = { revision: 3, at: 2 };
-      return CLEARED(3);
-    });
-    const doc2 = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: second.load, health: recorder(), oldEngine: flushed });
+    // 새로 연다 — 계정은 읽었고(판 2) 마지막 비우기만 못 읽어, 맞추지 못한 채 판 2의 코치가 선다. 다시 비우기는 전송 대역(그 판 나르개의 clear)이
+    // 「clear」를 적는다 — 가짜 reset이 받은 clear(입구의 문)를 불러 그 답으로 결과를 짓는다(m 검수 GPT GH4 — 스크립트가 적으면 문이 빠져도 같은
+    // 차례가 섰다).
+    const trail = async () => {
+      const value = await line.trail();
+      return {
+        ...value,
+        transport: at => {
+          const carrier = value.transport(at);
+          return {
+            ...carrier,
+            clear: () => {
+              calls.push('clear');
+              if (!reaches) return Promise.reject(Object.assign(Error('NETWORK'), { code: 'NETWORK', retryable: true }));
+              line.last = { revision: at + 1, at: 2 };
+              return carrier.clear();
+            },
+          };
+        },
+      };
+    };
+    const second = fakeLoader(engineReset());
+    const doc2 = createAtlasNext({ owner: A_ID, storage, trail, load: second.load, health: recorder(), oldEngine: flushed });
     assert.equal((await doc2.practiceCoach(POOL))?.options.host.revision, 2);
     assert.equal(storage.getItem(log(1)), 'engine-r1', '아직 맞추지 못했다');
     // 판 2에서 고른 화면 값 — 다시 비우기가 닿으면 가장 가까운 판(2)의 값을 옮겨야 한다(입구 다시 검수 GPT GA7).

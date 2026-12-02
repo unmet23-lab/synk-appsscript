@@ -488,6 +488,8 @@ test('짧은 연습 next — 판 끝에서 처음 보는가를 묻다 코치가 
   assert.equal(session.next(), null, '판 길이를 다 냈다');
   assert.equal(session.ending?.kind, 'done', '물을 수 없으면 거르지 않는다 — done');
   assert.equal(finished.length, 1, '판을 닫았다');
+  // 이어 판 끝이 남은 수를 세도 같은 조회의 예외로 던지지 않는다 — 확인하지 못했으니 0(「더 하기」 없음)이다(5-3 ② m 검수 카본 M1 · GPT GM2 · GV1)
+  assert.equal(session.freshLeft(), 0, '만남 조회가 던지면 남은 수는 0이다');
 });
 
 // 재생 셈이 던지면 제시 앞에서 멈춘다 — 다시 부르면 같은 자리를 한 번만 낸다(l 검수 GPT GL3).
@@ -517,4 +519,36 @@ test('짧은 연습 next — 재생 셈이 던지면 제시 앞에서 멈춘다:
   assert.deepEqual(presented, [], '재생 셈이 던지면 내지 않았다');
   assert.equal(session.next()?.index, 0);
   assert.equal(presented.length, 1, '같은 자리를 한 번만 냈다');
+});
+
+// 첫 화면의 다음 재생 값(nextPlay)도 제시 앞에 센다 — 제시 뒤에 그 셈이 던지면 자리만 되돌아가 같은 문항의 제시를 코치에 두 번 물었다(5-3 ② m 검수
+// 카본 V1 · GPT GV2).
+test('짧은 연습 next — 첫 화면의 다음 재생 셈이 던져도 제시 앞에서 멈춘다: 다시 부르면 같은 문항을 한 번만 낸다(m 검수 카본 V1 · GPT GV2)', () => {
+  const presented = [];
+  let throwOnce = true;
+  const plays = {
+    allowedPlays,
+    nextPlay: (...args) => {
+      if (throwOnce) {
+        throwOnce = false;
+        throw Error('next play failed');
+      }
+      return nextPlay(...args);
+    },
+  };
+  const coach = {
+    recommend: pool => ({ status: 'ready', selected: pool[0], tier: 1, why: null }),
+    present: item => (presented.push(item.itemKey), `p${presented.length}`),
+    answer: () => ({ verdict: 'correct', eventId: 'a', evidence: Promise.resolve({ stored: true }) }),
+    help: () => true,
+    delivery: () => true,
+    exposure: () => ({ seen: false, met: false }),
+  };
+  const session = createPracticeNextSession({ plays, coach, pool: plainItems('w'), length: 1 });
+  assert.throws(() => session.next(), /next play failed/);
+  assert.deepEqual(presented, [], '다음 재생 셈이 던지면 내지 않았다');
+  const shown = session.next();
+  assert.equal(shown?.index, 0);
+  assert.deepEqual(shown.next, nextPlay(shown.plays, { heard: shown.heard }), '첫 화면의 다음 재생 값은 지금 문항의 셈과 같다');
+  assert.equal(presented.length, 1, '같은 문항을 한 번만 냈다');
 });

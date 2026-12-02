@@ -29,6 +29,11 @@ const PRACTICE_SUPPORTS = Object.freeze(['choose', 'step', 'independent']);
 const DAY_START_HOUR = 4; // 엔진과 같은 하루(기기 현지 새벽 4시 경계)
 // 조건에 걸려 줄이 하나도 없을 때의 이유 — 지금 판(Core · atlas/vellum.js activity.none)과 같은 문장이다. 화면이 tMessage로 화면 언어로 바꾼다.
 const NO_FIT = '지금 조건에 맞는 활동이 없어요. 시간이나 소리 설정을 바꿔 볼 수 있어요.';
+// 걸린 까닭이 소리가 아니라 도움 방식이면 그 문장이다(지금 판 msg.conditionsReason과 같은 글 — 화면이 화면 언어로 바꾼다). 설정으로 풀 수 없는
+// 까닭(손님에게 닫힌 한글 만나기 — activity.unavailable)뿐이면 설정을 바꾸라고 하지 않는다 — 두 설정을 바꿔도 풀리지 않았다(5-3 ② l 검수 GV1).
+const NO_FIT_SUPPORT = '지금 조건에 맞는 활동이 없어요. 시간이나 도움 방식을 바꿀 수 있어요.';
+const noFitOf = causes =>
+  causes.has('audio.unavailable') ? NO_FIT : causes.has('support.mismatch') ? NO_FIT_SUPPORT : causes.has('time.limit') ? NO_FIT : '';
 
 const quiet = fn => {
   try {
@@ -103,15 +108,18 @@ function activity(kind, open, facts, candidates, settings, role = null) {
 
 // 생활 판정(lifeDue) → 생활 복습 사실(§20-6의 5). ①(soon)이 있으면 missed, 없고 ②(first)가 있으면 bridge. 단위는 lifeDue 차례에서
 // 이름이 될 단위가 있는 첫 ①(없으면 첫 ②)이고, 생활 단위가 없는 ①뿐이면 단위 없이 넘긴다(이름 없는 문장 — 설계 주인 11-15 조건 2).
+// 단위는 빈 글 · 빈칸뿐인 글이 아닌 것만 센다 — ②도 첫 항목 하나만 보지 않고 단위가 있는 첫 항목을 고른다(5-3 ② m 검수 W1).
 export function reviewFact(items = []) {
+  const named = list => list.find(item => typeof item?.unit === 'string' && item.unit.trim() !== '');
   const missed = items.filter(item => item?.why === 'soon');
   if (missed.length) {
-    const named = missed.find(item => typeof item.unit === 'string');
-    return { kind: 'missed', ...(named ? { unit: named.unit } : {}) };
+    const unit = named(missed);
+    return { kind: 'missed', ...(unit ? { unit: unit.unit } : {}) };
   }
-  const bridge = items.find(item => item?.why === 'first');
-  if (!bridge) return null;
-  return { kind: 'bridge', ...(typeof bridge.unit === 'string' ? { unit: bridge.unit } : {}) };
+  const bridge = items.filter(item => item?.why === 'first');
+  if (!bridge.length) return null;
+  const unit = named(bridge);
+  return { kind: 'bridge', ...(unit ? { unit: unit.unit } : {}) };
 }
 
 // 짧은 연습의 어림 시간(분) — 실제 판은 그 항목의 문항(items — 아래 practiceSessionItems)에서 분량만큼 내고, 문항이 모자라면 그 수에서 끝난다.
@@ -120,9 +128,13 @@ export function reviewFact(items = []) {
 // 2분으로 보였다(5-3 ② 여섯째 검수 F1).
 // 오늘 낼 수 있는가의 표(can — servableTable)가 있으면 그 문항 가운데 두뇌가 오늘 낼 수 있는 것만 센다. 풀 수로만 세면 하루 새 단위 한도로
 // 여섯 문항만 낼 수 있는 날에도 7문항의 시간으로 잡아 줄을 잠갔다(j 검수 H122). 표에 없는 문항은 낼 수 있는 것으로 센다(모르면 막지 않는다).
+// 같은 문항 열쇠는 한 번만 센다 — 풀에 겹쳐 든 문항을 두 번 세면 3문항으로 끝날 판을 6문항의 시간으로 잡아 줄을 잠갔다(5-3 ② m 검수 W3 ·
+// GN1 · GW1). 분량으로 세는 것은 그 항목의 문항이 없을 때뿐이다 — 문항은 있는데 오늘 모두 막혔으면 최소치다. 낼 수 있는 수가 0일 때 분량으로
+// 세면 막힌 활동이 분량 전체의 시간으로 부풀었다(m 검수 W2).
 function practiceMinutes(items, length, listening, can = null) {
-  const count = can instanceof Map ? items.filter(item => can.get(item?.itemKey) !== false).length : items.length;
-  return Math.max(2, Math.ceil((count > 0 ? Math.min(length, count) : length) * (listening ? 0.8 : 0.5)));
+  const open = can instanceof Map ? items.filter(item => can.get(item?.itemKey) !== false) : items;
+  const count = new Set(open.map(item => item?.itemKey ?? item)).size;
+  return Math.max(2, Math.ceil((items.length > 0 ? Math.min(length, count) : length) * (listening ? 0.8 : 0.5)));
 }
 
 // 실제 짧은 연습 판이 받는 그 능력의 문항 — 셸(runPracticeNext)은 짧은 연습 풀 전체(학생의 시험으로 거르기 전)에서 능력으로 골라 판에 넘기고,
@@ -830,8 +842,10 @@ const checkRank = entry => {
   return at < 0 ? CHECK_ORDER.length : at;
 };
 // 점검 칸의 차례 돌리기(설계 주인 11-17 저녁 — 끝 판 F16의 답 1). 늘어놓은 줄 가운데 잠기지 않은 줄 n개에서 오늘의 줄은 shift mod n번째다
-// (shift는 아래 checkShift). 잠긴 줄은 돌리지 않고 뒤에 둔다 — 조건에 걸린 날의 규칙은 그대로다.
-function checkOrdered(entries, byId, shift = 0) {
+// (shift는 아래 checkShift). 잠긴 줄은 돌리지 않고 뒤에 둔다 — 조건에 걸린 날의 규칙은 그대로다. n은 실제로 설 줄(stands — 이유 문장이 있는 줄)만
+// 센다. 이유 문장이 없어 빠질 줄까지 세면 두 줄로 돌릴 날에 세 후보로 돌려 같은 줄이 다시 나왔다(5-3 ② m 검수 GW3). 서지 못할 줄은 잠긴 줄처럼
+// 뒤에 둔다.
+function checkOrdered(entries, byId, shift = 0, stands = entry => !entry.locked) {
   const isCheck = entry => byId.get(entry?.id)?.role === 'check';
   const checks = entries.filter(isCheck);
   if (checks.length < 2) return entries;
@@ -841,9 +855,9 @@ function checkOrdered(entries, byId, shift = 0) {
     for (let i = 0; i < x.length; i += 1) if (x[i] !== y[i]) return x[i] - y[i];
     return checkRank(a) - checkRank(b);
   });
-  const open = sorted.filter(entry => !entry.locked);
+  const open = sorted.filter(entry => !entry.locked && stands(entry));
   const turn = open.length > 1 ? shift % open.length : 0;
-  const turned = [...open.slice(turn), ...open.slice(0, turn), ...sorted.filter(entry => entry.locked)];
+  const turned = [...open.slice(turn), ...open.slice(0, turn), ...sorted.filter(entry => !open.includes(entry))];
   let next = 0;
   return entries.map(entry => (isCheck(entry) ? turned[next++] : entry));
 }
@@ -859,15 +873,18 @@ const HOUR_MS = 3_600_000;
 // 그 한 시간 뒤에 한 번만 다시 그린다. 그때도 실패하면 더 걸지 않는다 — 실패가 이어지는 판에 한 시간 예약을 되풀이하지 않는다(다섯째 검수 A4).
 // 그 뒤로는 다음 학습일 · 생활 판정의 때 · 판 감시가 다시 그린다. 계획이 서면 지운다 — 다음 실패에 다시 한 번 건다.
 const failedPlans = new WeakMap();
+// 이 문서의 단조 시계(밀리초) — 기기 시계를 되돌려도 뒤로 가지 않는다. 다시 그리기 예약은 단조 시계로 울린다.
+const monoNow = () => (typeof globalThis.performance?.now === 'function' ? globalThis.performance.now() : Date.now());
 function failedPlanRetry(coach, now) {
   let row = failedPlans.get(coach);
   if (!row) {
-    row = { first: now, ran: false };
+    row = { first: now, mono: monoNow(), ran: false };
     failedPlans.set(coach, row);
   }
   // 한 시간 뒤의 다시 그리기를 한 번 돌았으면(그때를 지난 그리기가 있었다) 기기 시계를 그 앞으로 되돌려도 다시 걸지 않는다 — 첫 실패의 때만
-  // 남기면 이미 돈 한 번을 몰라 되돌린 시계에서 또 걸었다(l 검수 GM2).
-  if (now >= row.first + HOUR_MS) row.ran = true;
+  // 남기면 이미 돈 한 번을 몰라 되돌린 시계에서 또 걸었다(l 검수 GM2). 그때를 지났는가는 단조 시계로도 본다 — 예약 뒤에 기기 시계를 되돌리면
+  // 예약한 다시 그리기가 울려도 기기 시각이 그때 앞이라 그 한 번을 적지 않고 다시 걸었다(5-3 ② m 검수 GW4).
+  if (now >= row.first + HOUR_MS || monoNow() >= row.mono + HOUR_MS) row.ran = true;
   return row.ran ? null : row.first + HOUR_MS;
 }
 function checkShift(week, now) {
@@ -921,9 +938,10 @@ function gamesBehind(entries, byId) {
 // 줄이다. 문장이 없는 까닭이 그 화면 언어의 틈이든(줄은 B 켜기 전 원어민 확인으로 채운다 — 설계 주인 11-26 · 엔진 고침 검수 b GA2) 이름 없는
 // 단위(표시 이름이 없는 TOPIK 문항 계열)든 같다 — 짧은 연습이 서지 않으면 그 문항이 돌아온 날 홈이 다 한 날로 보였다(설계 주인 11-26 (다) ·
 // 5-3 ② 다섯째 검수 E1). 그 밖의 줄은 이유 문장이 없으면 줄이 아니다. 홈의 조건 셈(잠근 활동을 풀면 줄이 서는가)도 이 판단을 쓴다(넷째 검수 GE2).
+// 빈 문장('')도 문장이 없는 것이다 — bare만 null로 가르면 빈 문장을 받은 숙제 연습 · 생활 복습 · 짧은 연습 줄이 서지 못했다(5-3 ② m 검수 W4).
 function standingWhy(entry, act, ctx) {
   const why = rowWhy(entry, act, ctx);
-  const bare = Boolean(why) && why.line == null && (act.role === 'homework' || act.open.id === LIFE_REVIEW_ID || act.open.route === 'practice');
+  const bare = Boolean(why) && !why.line && (act.role === 'homework' || act.open.id === LIFE_REVIEW_ID || act.open.route === 'practice');
   if (!why?.line && !bare) return null;
   return why;
 }
@@ -931,11 +949,17 @@ function standingWhy(entry, act, ctx) {
 // due: 코치 due()의 줄(단위 → 줄, Map) · lang: 화면 언어 — 게임 줄의 이유를 맡은 단위로 지을 때 쓴다(gameWhy).
 export function todayRows({ entries = [], activities = [], opened = new Set(), say = () => null, dayCapped, shift = 0, due = null, lang = 'ko' } = {}) {
   const byId = new Map(activities.map(act => [act.plan.id, act]));
-  entries = gamesBehind(checkOrdered(Array.isArray(entries) ? entries : [], byId, shift), byId);
+  const listed = Array.isArray(entries) ? entries : [];
   // 하루 복습 상한(§20-3): plan 쪽 칸(dayCapped — plan 머리에서 한 번 센 엔진 전체의 값)을 먼저 읽는다(설계 주인 11-15, §20-14). 그 칸이 없는
   // 옛 엔진이면 어느 항목의 capped로든 읽는다. 생활 복습 항목만 보면 생활 복습 없이 짧은 연습이나 다음 레슨만 있는 상한 날을 「다 만났어요」로
   // 잘못 말한다(끝 판 GB1).
-  const capped = typeof dayCapped === 'boolean' ? dayCapped : entries.some(entry => Boolean(entry?.capped));
+  const capped = typeof dayCapped === 'boolean' ? dayCapped : listed.some(entry => Boolean(entry?.capped));
+  // 점검 칸의 차례는 실제로 설 줄만 세어 돌린다(GW3) — 설 줄은 아래 줄 짓기와 같은 판단(standingWhy)이다.
+  const stands = entry => {
+    const act = byId.get(entry?.id);
+    return Boolean(act) && Boolean(standingWhy(entry, act, { capped, say, due, lang }));
+  };
+  entries = gamesBehind(checkOrdered(listed, byId, shift, stands), byId);
   const rows = [];
   const taken = new Set();
   for (const entry of entries) {
@@ -949,7 +973,7 @@ export function todayRows({ entries = [], activities = [], opened = new Set(), s
       activityId: act.plan.id,
       route: act.open.route,
       title: act.open.label,
-      why: { code: why.code, slots: why.slots ?? {}, evidence: why.evidence ?? {}, text: why.line ?? null },
+      why: { code: why.code, slots: why.slots ?? {}, evidence: why.evidence ?? {}, text: why.line || null },
       minutes: act.open.minutes,
       open: act.open,
       opened: opened.has(act.kind),
@@ -1046,9 +1070,10 @@ export function createWorldTodayPlan({
       const entry = Array.isArray(again) ? again[0] : null;
       if (entry && !standingWhy(entry, act, { capped, say, due: dueRows, lang })) dry.add(act.plan.id);
     }
-  const blocked = activities.some(
+  const stuck = activities.filter(
     act => act.blocked && !dry.has(act.plan.id) && !(capped && act.kind === 'again' && !act.open.resume),
   );
+  const blocked = stuck.length > 0;
   const firstDay =
     !Object.values(snapshot.lessons ?? {}).some(run => Number.isFinite(run?.completedAt)) &&
     !Object.keys(snapshot.reviews ?? {}).length;
@@ -1073,7 +1098,7 @@ export function createWorldTodayPlan({
     status,
     selected: selected?.open ?? null,
     selectedKind: selected?.kind ?? null,
-    reason: selected ? selected.why.text : status === 'unavailable' ? NO_FIT : '',
+    reason: selected ? selected.why.text : status === 'unavailable' ? noFitOf(new Set(stuck.map(act => act.blocked))) : '',
     resume: selected?.open?.resume ? selected.open : null,
     candidates: activities.map(act => act.open),
     // 이번 주 계획(4-4b) — 엔진 판이고 시험을 고른 학생만. 확인 중이면 싣지 않는다(새 칸이 자리를 잡기 전이다).
@@ -1143,6 +1168,7 @@ export function watchHomePlan({
     coach = null;
     opening = null;
     stopSettle();
+    settleWait = every; // 새로 열 코치의 첫 확인은 처음 간격부터(m 검수 W5 — 늘어난 간격이 남았다)
   }
   function stopSettle() {
     settleTimer = clear(settleTimer);
@@ -1227,6 +1253,12 @@ export function watchHomePlan({
     if (!settled(quiet(() => coach.summary()))) {
       settle();
       return 'checking';
+    }
+    // 자리를 잡았다 — 걸어 둔 기다림을 거둔다. 알림 · 타이머보다 먼저 이 물음이 자리를 보면 기다림이 남아 늦게 다시 그리기를 한 번 더 불렀다(5-3 ②
+    // m 검수 W5).
+    if (settleTimer || offSettle) {
+      stopSettle();
+      settleWait = every;
     }
     return 'engine';
   }

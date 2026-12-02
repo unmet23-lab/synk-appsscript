@@ -2017,7 +2017,16 @@ test('엔진 판 — 다시 확인 카드: 홈 코치의 계획이 그 카드의
   const named = line => line?.unit && line.kind !== 'family' && typeof line.label === 'string' && line.label;
   const run = async held => {
     let unit = null;
+    const pools = [];
+    const entry = practiceHold();
     const app = shell({
+      focusing: true,
+      // 카드가 여는 짧은 연습(only)은 새 길 입구의 연습 코치로 연다 — 곧바로 주는 가짜 입구다. 판에 넘긴 문항을 적는다.
+      atlasNext: {
+        ...entry,
+        practiceCoach: async () => ({}),
+        createPracticeNextSession: args => (pools.push((args.pool ?? []).map(item => item.itemKey)), entry.createPracticeNextSession(args)),
+      },
       wrap: made => {
         const item = worldPosition.practice.pool.find(
           row => !(row.audioRequired ?? row.modality === 'listening') && (made.itemUnits(row.itemKey) ?? []).some(named),
@@ -2044,13 +2053,55 @@ test('엔진 판 — 다시 확인 카드: 홈 코치의 계획이 그 카드의
       const html = app.last();
       const at = html.indexOf(`<li class="wfol-card" data-unit="${unit}"`);
       assert.ok(at >= 0, '돌아온 단위의 카드를 그린다');
-      return html.slice(at, html.indexOf('>', at) + 1);
+      const card = html.slice(at, html.indexOf('</li>', at) + 5);
+      // 카드를 여는 조작까지 본다 — 막힌 카드에는 여는 단추가 없고, 열린 카드의 단추는 짧은 연습의 첫 문항을 연다. 카드 태그의 data-why만 보면
+      // 막힌 카드가 열리거나 열린 카드의 열기가 끊겨도 통과했다(5-3 ② l 검수 GPT GG4 · m 검수 GPT GG7).
+      const button = card.includes(`data-position-recheck="${unit}"`);
+      let practice = false;
+      if (button) {
+        app.click('data-position-recheck', unit);
+        await until(() => /data-practice-stage/.test(app.last()), '짧은 연습의 첫 문항');
+        practice = pools.length === 1 && pools[0].length > 0;
+      }
+      return { card, button, practice };
     } finally {
       app.dispose();
     }
   };
   const held = await run(true);
-  assert.match(held, /data-source="practice"/);
-  assert.match(held, /data-why="limited"/, '계획이 하나도 내지 않으면 까닭은 limited');
-  assert.match(await run(false), /data-why=""/, '계획이 내면 열린다');
+  assert.match(held.card, /data-source="practice"/);
+  assert.match(held.card, /data-why="limited"/, '계획이 하나도 내지 않으면 까닭은 limited');
+  // 셸이 새 길 보기에 화면 언어를 넘겨 한국어 화면은 까닭을 한 줄로 알린다(5-3 ② m 검수 GPT GM1)
+  assert.ok(held.card.includes('<p class="wfol-note">오늘 새로 배울 말은 여기까지예요. 내일 확인할 수 있어요.</p>'), '한국어 화면의 까닭 줄');
+  assert.deepEqual([held.button, held.practice], [false, false], '막힌 카드는 여는 단추가 없어 짧은 연습을 시작하지 않는다');
+  const open = await run(false);
+  assert.match(open.card, /data-why=""/, '계획이 내면 열린다');
+  assert.deepEqual([open.button, open.practice], [true, true], '열린 카드의 단추가 짧은 연습의 첫 문항을 연다');
+});
+
+// 길 표를 짓지 못하는 앞 판 플래너(createRoutes 없음)와 짝이 되면 「기록 확인 중」에 머물지 않고 다시 열 수 있는 오류 판을 그린다(5-3 ② l 검수 GPT GZ1).
+test('엔진 판 — createRoutes가 없는 앞 판 플래너와 짝이 되면 「기록 확인 중」 대신 다시 열 수 있는 오류 판이다(l 검수 GPT GZ1)', async () => {
+  const app = shell({ planner: { ...PLANNER, createRoutes: undefined } });
+  try {
+    await tick();
+    await app.education.position();
+    await until(() => /data-position-next="failed"/.test(app.last()), '오류 판');
+    const html = app.last();
+    assert.ok(!html.includes('aria-busy="true"'), '기다리는 판이 아니다');
+    assert.ok(html.includes('내 위치를 열지 못했어요'), '다시 열어 달라는 한 줄');
+  } finally {
+    app.dispose();
+  }
+});
+
+// 플래너의 게임 목록에서 문항 풀이 배열이 아닌 게임은 빈 풀로 본다 — 길 표의 열쇠를 짓다 던져 내 위치가 「기록 확인 중」에 머물렀다(5-3 ② m 검수 GPT GT1).
+test('엔진 판 — 플래너가 문항 풀이 배열이 아닌 게임을 주어도 내 위치를 그린다(m 검수 GPT GT1)', async () => {
+  const app = shell({ planner: { ...PLANNER, games: () => [{ id: 'world.play.g', gameId: 'g', items: {} }, null] } });
+  try {
+    await tick();
+    await app.education.position();
+    await until(() => /data-position-next="engine"/.test(app.last()), '엔진 판');
+  } finally {
+    app.dispose();
+  }
 });

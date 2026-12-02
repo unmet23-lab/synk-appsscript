@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import * as atlas from '../../../packages/atlas/src/index.mjs';
+// 입구가 셸에 주는 듣기 술어를 실제로 받아 본다(5-3 ② m 검수 GPT GB5).
+import { createAtlasNext } from '../world-atlas-next.mjs';
+import { listeningOf } from '../world-practice-next.mjs';
 
 const P = await import(
   process.env.SYNK_POSITION_NEXT_MODULE
@@ -485,23 +488,28 @@ test('카드 — 소리를 끈 날의 limited는 소리 없이 낼 수 있는 �
 });
 
 test('소리를 끈 날의 「낼 수 있나」 판정(길의 silentItems)과 연습 화면의 풀은 한 술어를 쓴다 — 연습 판 모듈의 listeningOf를 길이 받고, 입구 · 셸 감싸개를 지나 연습 화면이 거른다. 따로 지으면 판정과 풀이 다른 문항 집합을 볼 수 있다(설계 주인 11-30 조건 6)',()=>{
- const read=file=>fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n').split('\n').filter(line=>!line.trim().startsWith('//')).join('\n');
+ // 주석을 걷고 본다 — 줄 주석과 블록 주석(/* */) 모두다. 블록 주석 안에 둔 줄도 원문 검사를 통과했다(5-3 ② m 검수 GPT GB5).
+ const read=file=>fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n').replace(/\/\*[\s\S]*?\*\//g,'').split('\n').filter(line=>!line.trim().startsWith('//')).join('\n');
  const near=name=>new URL(`../${name}`,import.meta.url);
  const position=read(process.env.SYNK_POSITION_NEXT_MODULE??near('world-position-next.mjs'));
  const practice=read(near('world-practice-next.mjs'));
- // 연산자 둘레의 빈칸 · 줄바꿈과 상관없이 같은 술어를 센다(l 검수 GPT B 492).
- const literal=/audioRequired\s*\?\?\s*item\??\.modality\s*===\s*'listening'/g;
- assert.match(practice,/^export const listeningOf = item => item\.audioRequired \?\? item\.modality === 'listening';$/m,'술어는 연습 판 모듈에 있다');
- assert.equal((practice.match(literal)??[]).length,1,'연습 판 모듈은 그 술어 하나만 쓴다');
- assert.match(position,/^import \{ listeningOf \} from '\.\/world-practice-next\.mjs';$/m,'길은 그 술어를 받는다');
- assert.equal((position.match(literal)??[]).length,0,'길은 술어를 따로 짓지 않는다');
- assert.match(position,/if \(!listeningOf\(item\)\) \{\n\s+route\.silent = true;\n\s+route\.silentItems\.push\(item\.itemKey\);/,'silentItems는 그 술어로 짓는다');
- assert.match(read(near('world-atlas-next.mjs')),/^\s+listeningOf,$/m,'입구가 그 술어를 셸에 준다');
+ // 빈칸 · 줄바꿈을 모두 걷은 글로 정의와 같은 식을 센다 — 점 앞의 빈칸이나 ?? 둘레의 빈칸 하나로 결과가 바뀌지 않는다(l 검수 GPT B 492 ·
+ // 5-3 ② m 검수 GPT GB4).
+ const squash=text=>text.replace(/\s+/g,'');
+ const literal=text=>['audioRequired??item.modality===\'listening\'','audioRequired??item?.modality===\'listening\''].reduce((sum,body)=>sum+squash(text).split(body).length-1,0);
+ assert.ok(squash(practice).includes("exportconstlisteningOf=item=>item.audioRequired??item.modality==='listening';"),'술어는 연습 판 모듈에 있다');
+ assert.equal(literal(practice),1,'연습 판 모듈은 그 술어 하나만 쓴다');
+ assert.ok(squash(position).includes("import{listeningOf}from'./world-practice-next.mjs';"),'길은 그 술어를 받는다');
+ assert.equal(literal(position),0,'길은 술어를 따로 짓지 않는다');
+ assert.ok(squash(position).includes('if(!listeningOf(item)){route.silent=true;route.silentItems.push(item.itemKey);'),'silentItems는 그 술어로 짓는다');
+ // 입구가 실제로 돌려준 술어가 연습 판 모듈의 그 함수다 — 원문 줄 검사는 블록 주석 안의 줄도 통과했다(5-3 ② m 검수 GPT GB5).
+ const entry=createAtlasNext({owner:'guest',storage:null,load:async()=>({}),health:{note(){},snapshot:()=>({})}});
+ try{assert.equal(entry.listeningOf,listeningOf,'입구가 그 술어를 셸에 준다');}finally{entry.dispose?.();}
  assert.match(read(near('app-shell.mjs')),/listeningOf:item=>made\.listeningOf\(item\)/,'셸 감싸개가 입구의 술어를 넘긴다');
  const shell=/const hears=item=>\{try\{return atlasNext\.listeningOf\(item\);\}catch\{return (.+?);\}\};\n\s+const all=position\.practice\.pool,fits=item=>audioAvailable\|\|!hears\(item\);/.exec(read(near('world-learning-ui.mjs')));
  assert.ok(shell,'연습 화면의 풀이 입구의 술어로 듣기 문항을 거른다');
  // 공개 직후 캐시로 판이 섞여 술어가 안 오면(옛 셸 · 옛 입구) 같은 식으로 본다 — 그 식은 술어의 몸과 글자까지 같다(설계 주인 11-30 04시 반).
- assert.equal(shell[1],/^export const listeningOf = item => (.+);$/m.exec(practice)[1].replace(/ /g,''),'술어가 안 올 때의 식은 술어와 같다');
+ assert.equal(squash(shell[1]),squash(/export\s+const\s+listeningOf\s*=\s*item\s*=>\s*([^;]+);/.exec(practice)[1]),'술어가 안 올 때의 식은 술어와 같다');
 });
 
 test('두뇌가 지금 낼 수 있는 문항(servableItems) — 문항마다 후보 하나인 활동으로 계획을 한 번 묻는다: 열쇠는 겹치지 않게 한 번씩, 계획이 낼 것이 없다(none)고 한 문항만 거짓, 묻지 못하면 null(5-3 ② 여덟째 검수 GC4 · GH1)', () => {
@@ -737,21 +745,36 @@ test('새 판 그림 — 다시 확인 카드의 단추: 짧은 연습 카드는
   const t = key => key;
   const view = createPositionNextView({ t });
   const board = { exam: 'topik1', skills: [], attention: [], counts: { independent: 0, practicing: 0, notyet: 0 }, total: 0, complete: true, unfolded: false, catching: false, domains: {}, carried: null };
-  const card = (unit, source) => ({ unit, label: unit, source, open: true, why: null, dueNow: true, dueAt: null, lapses: 1, sittings: 2, items: source === 'life' ? [] : ['blank-slice.v01.v1'] });
-  const html = view.board({ board, estimate: null, mock: null, cards: [card('ko.word.w0001', 'practice'), card('ko.life.cafe-order', 'life')] });
+  const card = (unit, source, label = unit) => ({ unit, label, source, open: true, why: null, dueNow: true, dueAt: null, lapses: 1, sittings: 2, items: source === 'life' ? [] : ['blank-slice.v01.v1'] });
+  // 「지금 확인」 카드 둘은 이름이 서로 다르다 — 이름 칸의 글을 그 카드의 단위 이름과 견준다(5-3 ② m 검수 GPT GC1)
+  const cards = [card('ko.word.w0001', 'practice', '사과'), card('ko.word.w0002', 'practice', '배'), card('ko.life.cafe-order', 'life', '카페 주문')];
+  const html = view.board({ board, estimate: null, mock: null, cards });
   assert.match(html, /data-position-recheck="ko.word.w0001">followup.step.due </, '짧은 연습 카드');
   assert.match(html, /data-position-recheck="ko.life.cafe-order">followup.openReview </, '생활 카드');
   // 단추마다 이름표가 단추 글과 그 카드의 단위 이름이다 — 같은 「지금 확인」 단추 여럿을 화면 읽기가 가른다(5-3 ② 일곱째 검수 GF2)
   const named = [...html.matchAll(/<button[^>]*\sid="([^"]+)" aria-labelledby="([^"]+)" data-position-recheck="([^"]+)"/g)].map(([, id, by, unit]) => [by.split(' '), id, unit]);
-  assert.equal(named.length, 2, '다시 확인 단추 둘 다 이름표가 있다');
+  assert.equal(named.length, 3, '다시 확인 단추 셋 다 이름표가 있다');
   for (const [[self, name], id, unit] of named) {
     assert.equal(self, id, '이름표의 앞은 단추 자신(단추 글)');
     const label = html.match(new RegExp(`<strong lang="ko" id="${name}">([^<]*)</strong>`))?.[1];
-    assert.ok(label, `${unit} — 이름표의 뒤는 그 카드의 단위 이름 칸`);
+    assert.equal(label, cards.find(row => row.unit === unit).label, `${unit} — 이름표의 뒤는 그 카드의 단위 이름 칸`);
     assert.ok(html.indexOf(`id="${name}"`) < html.indexOf(`data-position-recheck="${unit}"`), '같은 카드 안의 이름 칸');
   }
-  assert.notEqual(named[0][0][1], named[1][0][1], '카드마다 다른 이름 칸');
+  assert.equal(new Set(named.map(([[, name]]) => name)).size, 3, '카드마다 다른 이름 칸');
   assert.ok(!/>followup.open </.test(html), '「새 문항으로 확인하기」를 쓰지 않는다');
+});
+// 오늘의 새 단위 한도(limited)로 막힌 카드는 까닭을 화면 언어로 알린다 — 한국어만 이 묶음이고, 영어 · 몽골어와 언어를 모르는 셸에서는 비운다(5-3 ② m
+// 검수 GPT GM1 · 설계 주인 12-02 06시 20분 답 3).
+test('새 판 그림 — 하루 새 단위 한도로 막힌 카드는 한국어 화면에서 까닭을 알린다 · 영어 · 몽골어 · 언어를 모르는 셸은 비운다(m 검수 GPT GM1)', () => {
+  const t = key => key;
+  const board = { exam: 'topik1', skills: [], attention: [], counts: { independent: 0, practicing: 0, notyet: 0 }, total: 0, complete: true, unfolded: false, catching: false, domains: {}, carried: null };
+  const card = { unit: 'ko.word.pear', label: '배', source: 'practice', open: false, why: 'limited', dueNow: true, dueAt: null, lapses: 1, sittings: 2, items: ['p.1'] };
+  const noteOf = lang =>
+    createPositionNextView({ t, ...(lang === undefined ? {} : { lang: () => lang }) })
+      .board({ board, estimate: null, mock: null, cards: [card] })
+      .match(/<p class="wfol-note">([^<]*)<\/p>/)?.[1] ?? null;
+  assert.equal(noteOf('ko'), '오늘 새로 배울 말은 여기까지예요. 내일 확인할 수 있어요.');
+  for (const lang of ['en', 'mn', undefined]) assert.equal(noteOf(lang), null, `${lang ?? '언어 모름'} — 까닭 줄을 비운다`);
 });
 test('새 판 그림 — 고정 영문 표제(MY POSITION · LOOK FIRST · QUICK CHECK · CHECK AGAIN · ESTIMATE)는 lang="en"이다: 한국어 문서에서 화면 읽기가 한국어로 읽지 않게(5-3 ② 여덟째 검수 GG2)', () => {
   const t = key => key;

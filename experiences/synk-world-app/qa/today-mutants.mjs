@@ -49,12 +49,7 @@ export const TODAY_MUTANTS = [
     "capped ? 'day.capped' : 'done',",
   ],
   ['상한', '상한 날에도 복습 줄을 세운다', '  if (capped || entry.none) return null;\n', '  if (entry.none) return null;\n'],
-  [
-    '상한',
-    'plan 쪽 칸을 읽지 않고 항목에서만 읽는다(설계 주인 11-15 · §20-14)',
-    "  const capped = typeof dayCapped === 'boolean' ? dayCapped : entries.some(entry => Boolean(entry?.capped));\n",
-    '  const capped = entries.some(entry => Boolean(entry?.capped));\n',
-  ],
+  ["상한", "plan 쪽 칸을 읽지 않고 항목에서만 읽는다(설계 주인 11-15 · §20-14)", "  const capped = typeof dayCapped === 'boolean' ? dayCapped : listed.some(entry => Boolean(entry?.capped));\n", "  const capped = listed.some(entry => Boolean(entry?.capped));\n"],
   [
     '상한',
     '홈 계획이 plan 쪽 칸을 줄 규칙에 넘기지 않는다(§20-14)',
@@ -86,12 +81,7 @@ export const TODAY_MUTANTS = [
     '      retryWait = every;\n      drop();\n',
     '      retryWait = every;\n',
   ],
-  [
-    '상한',
-    '상한을 생활 복습 항목에서만 읽는다 — 짧은 연습만 상한인 날을 다 한 날로 적는다(GPT 끝 판 GB1)',
-    "  const capped = typeof dayCapped === 'boolean' ? dayCapped : entries.some(entry => Boolean(entry?.capped));\n",
-    "  const capped = typeof dayCapped === 'boolean' ? dayCapped : Boolean(entries.find(entry => entry.id === LIFE_REVIEW_ID)?.capped);\n",
-  ],
+  ["상한", "상한을 생활 복습 항목에서만 읽는다 — 짧은 연습만 상한인 날을 다 한 날로 적는다(GPT 끝 판 GB1)", "  const capped = typeof dayCapped === 'boolean' ? dayCapped : listed.some(entry => Boolean(entry?.capped));\n", "  const capped = typeof dayCapped === 'boolean' ? dayCapped : Boolean(listed.find(entry => entry.id === LIFE_REVIEW_ID)?.capped);\n"],
   [
     '상한',
     '상한 문장을 짓지 않는다',
@@ -166,12 +156,7 @@ export const TODAY_MUTANTS = [
     '  if (open.id === LIFE_REVIEW_ID) return entry.fact >= 0 || entry.tier <= 2 ? entry.why : null;\n',
     '  if (open.id === LIFE_REVIEW_ID) return entry.why;\n',
   ],
-  [
-    '생활 복습 사실',
-    '①의 단위 이름을 첫 ①에서만 찾는다(이름 없는 ①이 먼저면 이름을 잃는다)',
-    "    const named = missed.find(item => typeof item.unit === 'string');\n",
-    "    const named = typeof missed[0].unit === 'string' ? missed[0] : null;\n",
-  ],
+  ["생활 복습 사실", "①의 단위 이름을 첫 ①에서만 찾는다(이름 없는 ①이 먼저면 이름을 잃는다)", "    const unit = named(missed);\n", "    const unit = named(missed.slice(0, 1));\n"],
   ['학습일', '학습일 경계를 자정으로 둔다', 'const DAY_START_HOUR = 4;', 'const DAY_START_HOUR = 0;'],
   [
     '학습일',
@@ -210,25 +195,15 @@ export const TODAY_MUTANTS = [
     ' : failedPlanRetry(coach, now);\n',
     ' : null;\n',
   ],
-  ["다시 그리기", "그 사이의 다시 그리기가 첫 실패 때를 덮는다 — 한 시간 뒤가 밀리며 실패하는 동안 되풀이된다(여섯째 검수 GA3)", "  if (!row) {\n    row = { first: now, ran: false };\n", "  if (true) {\n    row = { first: now, ran: false };\n"],
+  ["다시 그리기", "그 사이의 다시 그리기가 첫 실패 때를 덮는다 — 한 시간 뒤가 밀리며 실패하는 동안 되풀이된다(여섯째 검수 GA3)", "  if (!row) {\n    row = { first: now, mono: monoNow(), ran: false };\n", "  if (true) {\n    row = { first: now, mono: monoNow(), ran: false };\n"],
   [
     '다시 그리기',
     '계획이 서도 첫 실패 때를 지우지 않는다 — 다음 실패를 다시 그리지 않는다(여섯째 검수 GA3)',
     '  if (live) failedPlans.delete(coach);\n',
     '',
   ],
-  [
-    '짧은 연습 시간',
-    '짧은 연습 · 숙제 연습의 시간을 분량 상한으로만 센다 — 6문항으로 끝날 판을 7문항의 시간으로 잠근다(5-3 ② 다섯째 검수 E2)',
-    '  return Math.max(2, Math.ceil((count > 0 ? Math.min(length, count) : length) * (listening ? 0.8 : 0.5)));\n',
-    '  return Math.max(2, Math.ceil(length * (listening ? 0.8 : 0.5)));\n',
-  ],
-  [
-    '짧은 연습 시간',
-    '풀에 그 항목의 문항이 없는 숙제를 0문항으로 세어 2분으로 보인다(5-3 ② 여섯째 검수 F1)',
-    '(count > 0 ? Math.min(length, count) : length)',
-    'Math.min(length, count)',
-  ],
+  ["짧은 연습 시간", "짧은 연습 · 숙제 연습의 시간을 분량 상한으로만 센다 — 6문항으로 끝날 판을 7문항의 시간으로 잠근다(5-3 ② 다섯째 검수 E2)", "  return Math.max(2, Math.ceil((items.length > 0 ? Math.min(length, count) : length) * (listening ? 0.8 : 0.5)));\n", "  return Math.max(2, Math.ceil(length * (listening ? 0.8 : 0.5)));\n"],
+  ["짧은 연습 시간", "풀에 그 항목의 문항이 없는 숙제를 0문항으로 세어 2분으로 보인다(5-3 ② 여섯째 검수 F1)", "(items.length > 0 ? Math.min(length, count) : length)", "Math.min(length, count)"],
   ["짧은 연습 대표 문항","대표 문항을 풀 차례로만 고른다 — 새 단위가 든 문항이 대표가 되어 한도를 다 쓴 날 줄이 사라진다(여섯째 검수 GF1)","    .sort((a, b) => a.held - b.held || a.unknown - b.unknown || a.at - b.at)\n","    .sort((a, b) => a.at - b.at)\n"],
   ["짧은 연습 대표 문항","단위가 모두 기억에 있는 문항만 앞에 두고 나머지는 풀 차례다 — 새 단위가 둘 든 문항이 대표가 되어 한도에 하나만 남은 날 줄이 사라진다(일곱째 검수 GG1)","|| a.unknown - b.unknown ||","|| Math.min(a.unknown, 1) - Math.min(b.unknown, 1) ||"],
   ["짧은 연습 대표 문항","홈 계획이 코치의 기억 목록을 넘기지 않는다(여섯째 검수 GF1)","    knownUnits,\n    servable: engine ? keys => servableItems(coach, keys) : null,\n","    servable: engine ? keys => servableItems(coach, keys) : null,\n"],
@@ -491,12 +466,7 @@ export const TODAY_MUTANTS = [
     '    .filter(act => rank(act) < 3)\n',
   ],
   // ── 점검 칸 넷(4-4d — 단계4_계획 §21-23의 3, 설계 주인 11-17 답 3 · 4): 시험 형식 · 쓰기 · 말하기 줄, 제품 차례, 계획 목표의 범위 ──
-  [
-    '점검 칸 넷',
-    "같은 자리의 점검 칸을 두뇌 차례(활동 id 사전 순)로 둔다 — 제품 차례를 뺀다(설계 주인 11-17 답 3)",
-    "  entries = gamesBehind(checkOrdered(Array.isArray(entries) ? entries : [], byId, shift), byId);\n",
-    "  entries = gamesBehind(Array.isArray(entries) ? entries : [], byId);\n",
-  ],
+  ["점검 칸 넷", "같은 자리의 점검 칸을 두뇌 차례(활동 id 사전 순)로 둔다 — 제품 차례를 뺀다(설계 주인 11-17 답 3)", "  entries = gamesBehind(checkOrdered(listed, byId, shift, stands), byId);\n", "  entries = gamesBehind(listed, byId);\n"],
   [
     '점검 칸 넷',
     "제품 차례에서 시험 형식과 쓰기를 바꾼다",
@@ -662,12 +632,7 @@ export const TODAY_MUTANTS = [
     '  let done = mock;\n',
     '  let done = 0;\n',
   ],
-  [
-    '점검 칸 돌리기',
-    '잠긴 줄도 돌린다 — 조건에 걸린 줄이 오늘의 줄 자리에 선다',
-    '  const open = sorted.filter(entry => !entry.locked);\n',
-    '  const open = sorted;\n',
-  ],
+  ["점검 칸 돌리기", "잠긴 줄도 돌린다 — 조건에 걸린 줄이 오늘의 줄 자리에 선다", "  const open = sorted.filter(entry => !entry.locked && stands(entry));\n", "  const open = sorted;\n"],
   // ── 복습 칸의 게임(4-6e-1 — 단계4_계획 §25-1): 장면 시험(qa/atlas-next-home.test.mjs의 4-6e-1 절)이 잡는다. ──
   [
     '게임',
@@ -735,12 +700,7 @@ export const TODAY_MUTANTS = [
     '    for (const pure of [true, false])\n',
     '    for (const pure of [false])\n',
   ],
-  [
-    '게임',
-    '게임 뒤로 보내기를 뺀다 — 두뇌의 사전 순 차례로 게임이 생활 복습 · 짧은 연습을 앞지른다',
-    '  entries = gamesBehind(checkOrdered(Array.isArray(entries) ? entries : [], byId, shift), byId);\n',
-    '  entries = checkOrdered(Array.isArray(entries) ? entries : [], byId, shift);\n',
-  ],
+  ["게임", "게임 뒤로 보내기를 뺀다 — 두뇌의 사전 순 차례로 게임이 생활 복습 · 짧은 연습을 앞지른다", "  entries = gamesBehind(checkOrdered(listed, byId, shift, stands), byId);\n", "  entries = checkOrdered(listed, byId, shift, stands);\n"],
   [
     '게임',
     '게임 뒤로 보내기가 목표 수 · 할 것의 수까지 본다 — 맡은 단위가 많은 게임이 앞에 남는다',
@@ -810,7 +770,7 @@ export const TODAY_MUTANTS = [
   ["게임 줄 대표 문항","게임 줄의 후보를 게임의 문항 차례로 둔다 — 맡은 차례(첫 걸음의 낼 수 있는 문항 먼저)와 어긋난다(설계 주인 11-30 (나))","    if (items.length) out.push({ ...activity('again', game.open, {}, items, settings), assigned: Object.freeze(assigned) });\n","    if (items.length) out.push({ ...activity('again', game.open, {}, game.items.filter(item => items.some(one => one.itemKey === item.itemKey)).map(item => ({ itemKey: item.itemKey })), settings), assigned: Object.freeze(assigned) });\n"],
   ["게임 줄 대표 문항","게임 활동을 목록의 거꾸로 넘긴다 — 활동 차례는 목록 차례다(설계 주인 11-30 (나))","  for (const { game, items, assigned } of boards)\n","  for (const { game, items, assigned } of [...boards].reverse())\n"],
   // ── 5-3 ② j 검수 판정의 변형 줄(대체 설계 검토 A2 ~ A8 · B · C · j 검수 N265) ──
-  ["짧은 연습 시간","짧은 연습 · 숙제 연습의 어림 시간을 풀 수로 센다 — 오늘 여섯 문항만 낼 수 있는 날 5분을 고른 학생의 줄을 잠근다(j 검수 H122 · 대체 설계 검토 B)","  const count = can instanceof Map ? items.filter(item => can.get(item?.itemKey) !== false).length : items.length;\n","  const count = items.length;\n"],
+  ["짧은 연습 시간", "짧은 연습 · 숙제 연습의 어림 시간을 풀 수로 센다 — 오늘 여섯 문항만 낼 수 있는 날 5분을 고른 학생의 줄을 잠근다(j 검수 H122 · 대체 설계 검토 B)", "  const open = can instanceof Map ? items.filter(item => can.get(item?.itemKey) !== false) : items;\n", "  const open = items;\n"],
   ["짧은 연습 시간","숙제 줄에 「오늘 낼 수 있는가」 표를 넘기지 않는다 — 숙제 줄의 시간과 길이 풀 수로 선다(j 검수 H122 · L-2 · 대체 설계 검토 B · C)","        length: Number.isInteger(practiceLength) && practiceLength > 0 ? practiceLength : 5,\n        can: canServe,\n","        length: Number.isInteger(practiceLength) && practiceLength > 0 ? practiceLength : 5,\n"],
   ["숙제의 길","홈 숙제 줄이 오늘 거름 없이 길을 고른다 — 짧은 연습이 모두 막힌 날 계획 판 단추와 다른 길을 연다(j 검수 L-2 · 대체 설계 검토 C)","    const way = todayRoute(route, true, can);\n","    const way = todayRoute(route, true);\n"],
   ["게임 줄 대표 문항","맡은 단위가 막힌 문항에서 맡았는지를 들지 않는다 — 게임 줄의 말이 오늘 그 게임에 나오지 않는 단위를 고른다(j 검수 N265)","            board.assigned.push(Object.freeze({ unit, label: row.labels.get(unit), ready: step === 0 }));\n","            board.assigned.push(Object.freeze({ unit, label: row.labels.get(unit), ready: true }));\n"],
@@ -843,7 +803,26 @@ export const TODAY_MUTANTS = [
   ["숙제의 길","숙제가 없어도 길 표의 읽개를 받는다(l 검수 GPT GV3)","  const homework = engine && Array.isArray(week?.examPlan?.homework) && week.examPlan.homework.length ? week.examPlan.homework : null;\n","  const homework = engine && Array.isArray(week?.examPlan?.homework) ? week.examPlan.homework : null;\n"],
   ["짧은 연습","배열이 아닌 풀로 단위를 세다 멈춘다(l 검수 GPT GV2)","(Array.isArray(items) ? items : []).flatMap(","(items ?? []).flatMap("],
   ["짧은 연습","같은 능력 · 같은 문항 열쇠가 겹쳐 든 풀에서 같은 문항이 복습 후보에 두 번 든다(l 검수 GPT GM1)","    if (keyed.has(key)) return false;\n",""],
-  ["다시 그리기","한 시간 뒤의 다시 그리기를 돈 뒤 시계를 되돌리면 또 건다(l 검수 GPT GM2)","  if (now >= row.first + HOUR_MS) row.ran = true;\n",""],
+  ["다시 그리기", "한 시간 뒤의 다시 그리기를 돈 뒤 시계를 되돌리면 또 건다(l 검수 GPT GM2)", "  if (now >= row.first + HOUR_MS || monoNow() >= row.mono + HOUR_MS) row.ran = true;\n", ""],
+  // ── A 전 묶음(설계 주인 12-02 06시 20분 — 5-3 ② l · m 검수의 문 밖 후속) ──
+  ["생활 복습 사실", "②의 단위 이름을 첫 ②에서만 찾는다 — 단위 없는 ②가 먼저면 뒤 ②의 단위를 잃는다(5-3 ② m 검수 카본 W1)", "  const unit = named(bridge);\n", "  const unit = named(bridge.slice(0, 1));\n"],
+  ["생활 복습 사실", "빈 글 단위도 단위로 싣는다(5-3 ② m 검수 카본 W1)", "typeof item?.unit === 'string' && item.unit.trim() !== ''", "typeof item?.unit === 'string'"],
+  ["짧은 연습 시간", "어림 시간에 같은 문항 열쇠를 두 번 센다 — 겹쳐 든 문항으로 판을 부풀려 줄을 잠근다(5-3 ② m 검수 카본 W3 · GPT GN1 · GW1)", "  const count = new Set(open.map(item => item?.itemKey ?? item)).size;\n", "  const count = open.length;\n"],
+  ["짧은 연습 시간", "낼 수 있는 문항이 0이면 분량으로 센다 — 오늘 모두 막힌 활동을 분량 전체의 시간으로 잠근다(5-3 ② m 검수 카본 W2)", "(items.length > 0 ? Math.min(length, count) : length)", "(count > 0 ? Math.min(length, count) : length)"],
+  ["이유 문장", "빈 문장('')을 받은 숙제 연습 · 생활 복습 · 짧은 연습 줄이 서지 못한다(5-3 ② m 검수 카본 W4)", "Boolean(why) && !why.line && (", "Boolean(why) && why.line == null && ("],
+  ["줄이 없음", "줄이 없을 때의 안내가 걸린 까닭을 보지 않는다 — 설정으로 풀 수 없는 활동뿐인 날에도 시간 · 소리를 바꾸라고 한다(5-3 ② l 검수 GPT GV1)", "status === 'unavailable' ? noFitOf(new Set(stuck.map(act => act.blocked))) : ''", "status === 'unavailable' ? NO_FIT : ''"],
+  ["점검 칸 돌리기", "점검 칸의 차례를 설 줄이 아닌 후보까지 세어 돌린다 — 이유 문장이 없어 빠질 줄 때문에 같은 줄이 다시 나온다(5-3 ② m 검수 GPT GW3)", "  const open = sorted.filter(entry => !entry.locked && stands(entry));\n", "  const open = sorted.filter(entry => !entry.locked);\n"],
+  ["다시 그리기", "예약한 다시 그리기가 돈 것을 기기 시계로만 잰다 — 예약 뒤 시계를 되돌리면 그 한 번을 적지 않고 또 건다(5-3 ② m 검수 GPT GW4)", "  if (now >= row.first + HOUR_MS || monoNow() >= row.mono + HOUR_MS) row.ran = true;\n", "  if (now >= row.first + HOUR_MS) row.ran = true;\n"],
+  ["자리 잡기", "요약이 자리를 잡은 뒤에도 기다림(받기 알림 · 타이머)을 남긴다 — 늦게 다시 그리기를 한 번 더 부른다(5-3 ② m 검수 카본 W5)", "    if (settleTimer || offSettle) {\n      stopSettle();\n      settleWait = every;\n    }\n    return 'engine';\n", "    return 'engine';\n"],
+  ["자리 잡기", "코치를 내려놓아도 늘어난 기다림 간격이 남는다 — 새로 연 코치의 첫 확인이 늦다(5-3 ② m 검수 카본 W5)", "    settleWait = every; // 새로 열 코치의 첫 확인은 처음 간격부터(m 검수 W5 — 늘어난 간격이 남았다)\n", ""],
+  // ── 5-3 ② m 검수 A 전 묶음의 문 밖 줄 ──
+  [
+    "길 표",
+    "단위 읽기 실패도 붙든다 — 실패 때의 빈 답을 길 표가 다시 설 때까지 써 돌아온 단위가 든 처음 보는 문항이 숙제 후보에 남는다(m 검수 GPT GS1)",
+    "    if (read === null) return [];\n    unitCache.set(key, read);\n    return read;\n",
+    "    unitCache.set(key, read ?? []);\n    return read ?? [];\n",
+    GAMES_FILE,
+  ],
 ];
 
 // 시험 묶음 안에서 이 실행기를 불러도 장면 시험이 돌게 NODE_TEST_CONTEXT를 지운다 — 두면 node가 「겹쳐 부른 시험」으로 보고 파일을 하나도

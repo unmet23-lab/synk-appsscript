@@ -905,3 +905,82 @@ test('판이 열린 채 낸 답의 evidence 거절은 처리되지 않은 거절
     process.off('unhandledRejection', listen);
   }
 });
+
+// 판 끝 셈은 답을 받을 때 감싼 약속을 그대로 쓴다 — 다시 감싸면 같은 then을 두 번 불러, 첫 부름에만 「기록됨 · 전달됨」을 주는 값이면 판 끝 셈에서
+// 그 답이 빠졌다(5-3 ② m 검수 카본 O1 · GPT GI1 · GO1).
+test('판 끝 셈은 답을 받을 때 감싼 약속을 쓴다 — evidence의 then을 한 번만 불러 첫 부름의 「기록됨 · 전달됨」으로 센다(m 검수 카본 O1 · GPT GI1 · GO1)', async () => {
+  let calls = 0;
+  const once = {
+    then(resolve, reject) {
+      calls += 1;
+      if (calls === 1) resolve({ stored: true, delivered: true });
+      else reject(Object.assign(Error('again'), { code: 'AGAIN' }));
+    },
+  };
+  const coach = fakeCoach();
+  coach.answer = () => ({ verdict: 'correct', modality: 'reading', evidence: once });
+  const ends = [];
+  const entry = fakeEntry({ coach });
+  entry.ended = (made, end) => ends.push(end);
+  const clock = tasks();
+  const door = createGameDoor({ entry, gameId: 'talk-rally', later: clock.later });
+  const facade = await door.api.open({ gameId: 'talk-rally', banks: ['talk-rally'] });
+  const pid = facade.present({ itemKey: 'a' });
+  facade.answer(pid, { correct: true, assessable: true });
+  facade.finishSet({});
+  assert.equal(ends.length, 1, '판 끝을 한 번 알렸다');
+  assert.deepEqual(await ends[0].counted, ['reading'], '첫 부름의 「기록됨 · 전달됨」으로 센다');
+  assert.equal(calls, 1, 'then을 한 번만 불렀다');
+  door.dispose();
+  clock.run();
+});
+
+// then을 읽다 던지는 evidence도 그 답의 실패일 뿐이다 — 읽기에서 던지면 답을 받는 자리가 답을 목록에 넣기 전에 멈추고 게임의 answer까지 던졌다(5-3
+// ② m 검수 GPT GI3 · GO3).
+test('then을 읽다 던지는 evidence도 답을 받는 자리를 멈추지 않는다 — 게임에 답을 그대로 돌려주고 판 끝은 다른 답으로 센다(m 검수 GPT GI3 · GO3)', async () => {
+  const unhandled = [];
+  const listen = reason => unhandled.push(reason);
+  process.on('unhandledRejection', listen);
+  try {
+    const broken = {
+      get then() {
+        throw Object.assign(Error('broken'), { code: 'BROKEN' });
+      },
+    };
+    const given = [
+      { verdict: 'correct', modality: 'listening', evidence: broken },
+      { verdict: 'correct', modality: 'reading', evidence: Promise.resolve({ stored: true, delivered: true }) },
+    ];
+    const coach = fakeCoach();
+    coach.answer = () => given.shift();
+    const ends = [];
+    const entry = fakeEntry({ coach });
+    entry.ended = (made, end) => ends.push(end);
+    const clock = tasks();
+    const door = createGameDoor({ entry, gameId: 'talk-rally', later: clock.later });
+    const facade = await door.api.open({ gameId: 'talk-rally', banks: ['talk-rally'] });
+    const first = facade.present({ itemKey: 'a' });
+    assert.equal(facade.answer(first, { correct: true, assessable: true }).evidence, broken, '답은 그대로 돌려준다');
+    const second = facade.present({ itemKey: 'b' });
+    facade.answer(second, { correct: true, assessable: true });
+    facade.finishSet({});
+    assert.equal(ends.length, 1, '판 끝을 한 번 알렸다');
+    assert.deepEqual(await ends[0].counted, ['reading'], 'then을 읽다 던진 답은 세지 않고 다른 답으로 센다');
+    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(unhandled, [], '거절은 모두 받아 두었다');
+    door.dispose();
+    clock.run();
+  } finally {
+    process.off('unhandledRejection', listen);
+  }
+});
+
+// 물음이 null이어도 오류는 code로 가른다 — 매개변수 자리에서 풀면 본문 앞에서 code 없는 TypeError로 거절됐다(5-3 ② m 검수 카본 O2).
+test('open(null)도 code로 거절한다 — 열린 문은 DOOR_GAME, 닫힌 문은 RUN_ENDED(m 검수 카본 O2)', async () => {
+  const door = createGameDoor({ entry: fakeEntry(), gameId: 'talk-rally' });
+  await assert.rejects(door.api.open(null), { code: 'DOOR_GAME' });
+  await assert.rejects(door.api.open(), { code: 'DOOR_GAME' });
+  door.dispose();
+  await assert.rejects(door.api.open(null), { code: 'RUN_ENDED' });
+});

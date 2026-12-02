@@ -537,6 +537,93 @@ test('알림 갈래 — 스위치 꺼짐은 표지와 닫기(다음은 지금 �
  n2.dispose();
 });
 
+// 쓰기 꺼짐의 받기(설계 주인 12-01 18시 50분 — 5-3 ② m 검수 GPT GQ1, A 전 묶음). 엔진은 올리기의 403 FEATURE_DISABLED를 쓰기 문 닫힘(writes)으로 알린다.
+// 입구는 그 판의 나르개로 받기를 한 번 보내 답을 엔진의 받기 갈래 그대로 넣는다 — 꺼짐은 스위치 답이고, 성공은 스위치 답이 아니다.
+const writesOff=coach=>coach.options.host.onAccount({kind:'writes',code:'FEATURE_DISABLED',status:403});
+const nullGets=line=>line.gets.filter(row=>row.since===null).length;
+test('쓰기 꺼짐의 받기 — 올리기가 먼저 403 FEATURE_DISABLED를 받으면 받기 한 번 뒤에 스위치 표가 꺼짐이고 코치가 물러난다: 다음 연습은 지금 판이다(m 검수 GPT GQ1)',async()=>{
+ const owner='acct-gq1a',storage=memoryStorage();let off=false;
+ const line=accountLine({get:async since=>{if(since===null&&off)throw fail(403,'FEATURE_DISABLED');return {summary:null,serverTime:0};}});
+ const {load}=fakeLoader();
+ const next=createAtlasNext({owner,storage,trail:line.trail,load,health:recorder()});
+ try{
+  const coach=await next.practiceCoach(POOL);
+  assert.ok(coach&&!coach.options.host.guest,'올리는 길');
+  off=true;const before=nullGets(line);
+  writesOff(coach);
+  await until(()=>coach.disposed===1);
+  assert.equal(nullGets(line)-before,1,'그 판의 나르개로 받기 한 번');
+  assert.equal(switchOf(storage,owner).on,false,'스위치 표가 꺼짐이다');
+  assert.equal(await next.practiceCoach(POOL),null,'다음 연습은 지금 판이다');
+ }finally{next.dispose();}
+});
+
+test('쓰기 꺼짐의 받기 — 옛 talk 꼴(올리기는 403 FEATURE_DISABLED, 받기는 성공)에서는 지금과 같다: 코치를 두고 스위치 표에 켜짐을 새로 적지 않는다(m 검수 GPT GQ1)',async()=>{
+ const owner='acct-gq1b',storage=memoryStorage(),line=accountLine(),{load}=fakeLoader();
+ const next=createAtlasNext({owner,storage,trail:line.trail,load,health:recorder()});
+ try{
+  const coach=await next.practiceCoach(POOL);
+  const table=storage.getItem(SWITCH_MARK+owner),before=nullGets(line),reads=line.reads;
+  writesOff(coach);
+  await until(()=>nullGets(line)>before&&line.reads>reads);await settle();
+  assert.equal(nullGets(line)-before,1,'받기 한 번 · 계정 다시 읽기는 나란히');
+  assert.equal(coach.disposed,0,'코치를 둔다');
+  assert.equal(storage.getItem(SWITCH_MARK+owner),table,'스위치 표는 그대로다 — 성공한 받기는 스위치 답이 아니다(한계 잣대 19)');
+ }finally{next.dispose();}
+});
+
+test('쓰기 꺼짐의 받기 — 받기가 망 오류면 코치를 두고, 다음 올리기가 다시 403을 받으면 다시 묻는다(m 검수 GPT GQ1)',async()=>{
+ const owner='acct-gq1c',storage=memoryStorage();let answer='net';
+ const line=accountLine({get:async since=>{
+  if(since===null&&answer==='net')throw fail(0,'NETWORK',{retryable:true});
+  if(since===null&&answer==='off')throw fail(403,'FEATURE_DISABLED');
+  return {summary:null,serverTime:0};
+ }});
+ const {load}=fakeLoader();
+ const next=createAtlasNext({owner,storage,trail:line.trail,load,health:recorder()});
+ try{
+  const coach=await next.practiceCoach(POOL);
+  const before=nullGets(line);
+  writesOff(coach);
+  await until(()=>nullGets(line)===before+1);await settle();
+  assert.equal(coach.disposed,0,'망 오류면 코치를 둔다');
+  answer='off';
+  writesOff(coach); // 엔진이 5분 뒤 다시 올려 또 403을 받았다
+  await until(()=>coach.disposed===1);
+  assert.equal(nullGets(line)-before,2,'다시 묻는다');
+  assert.equal(switchOf(storage,owner).on,false);
+ }finally{next.dispose();}
+});
+
+// 받기가 떠 있는 동안 판을 다시 정했어도 그 받기의 꺼짐은 스위치 답이다 — 떠난 차례로 견주고(heardOff), 더 새 답이 없으면 적용된다. 꺼짐은 정한 판이
+// 뒤로 가는 유일한 자리라 무를 것이 있으면 곧바로 무른다(§6 물음 1의 3 · takeSwitch) — 새 세대의 코치도 무른다. 새 차례 규칙은 짓지 않는다(설계 주인
+// 12-01 18시 50분 고칠 길 3). 올리는 길의 성공한 받기는 스위치 답이 아니어서 새 세대에는 더 새 켜짐이 없다.
+test('쓰기 꺼짐의 받기 — 겹친 쓰기 알림 둘에 받기는 하나다 · 받기가 떠 있는 동안 판을 다시 정했어도 늦게 온 꺼짐은 스위치 표에 적히고, 더 새 답이 없으면 새 세대의 코치도 무른다(m 검수 GPT GQ1)',async()=>{
+ const owner='acct-gq1d',storage=memoryStorage();let hold=null;
+ const line=accountLine({get:async since=>{
+  if(since===null&&hold){const wait=hold.promise;await wait;throw fail(403,'FEATURE_DISABLED');}
+  return {summary:null,serverTime:0};
+ }});
+ const {load}=fakeLoader();
+ const next=createAtlasNext({owner,storage,trail:line.trail,load,health:recorder()});
+ try{
+  const first=await next.practiceCoach(POOL);
+  let release;hold={promise:new Promise(resolve=>{release=resolve;})};
+  const before=nullGets(line);
+  writesOff(first);writesOff(first);
+  await until(()=>nullGets(line)===before+1);await settle();
+  assert.equal(nullGets(line)-before,1,'겹친 쓰기 알림 둘에 받기는 하나다');
+  hold=null; // 새 세대의 받기는 붙들지 않는다
+  next.redecide();
+  const second=await next.practiceCoach(POOL);
+  assert.ok(second&&second!==first,'새 세대의 코치');
+  release();
+  await until(()=>switchOf(storage,owner).on===false);
+  await until(()=>second.disposed===1);
+  assert.equal(await next.practiceCoach(POOL),null,'다음 연습은 지금 판이다');
+ }finally{next.dispose();}
+});
+
 test('여는 사이에 판을 다시 정하면 앞 판에서 열던 코치는 돌려주지 않고 닫는다 — 그 면은 한 번 다시 정해 그 판의 코치를 받는다(지금 판으로 떨어지지 않는다, 카본 합친 끝 판 C1)',async()=>{
  let release;const slow=new Promise(resolve=>{release=resolve;});
  const line=accountLine();
@@ -2654,15 +2741,23 @@ const SCENES=[
   }finally{next.dispose();}
  }],
  ['f-C1 ② — 판 견줌의 마지막 비우기 읽기가 일시 실패한 뒤, 비우기 실패의 맞추기(본인 값 옮기기 뒤 계정 읽기)가 거절을 받으면 연 코치를 닫는다',async()=>{
-  const owner='acct-sc-c1b',storage=memoryStorage([markAt(owner,'upload',2)]);let down=true;
-  const answer=lastClearAnswer(2),lastClear=async()=>{if(down)throw NET();return answer();};
-  const t=scriptedTrail(accountLine({revision:2}),['line'],{lastClear});
-  const {load}=fakeLoader(()=>Object.assign(fakeCoach({base:true}),{reset:async()=>({ok:false,path:'upload',step:'clear',code:'NETWORK',known:false})}));
-  const next=createAtlasNext({owner,storage,trail:t.trail,load,health:recorder()});
+  const owner='acct-sc-c1b',storage=memoryStorage([markAt(owner,'upload',2)]);let down=true,refuse=false,lastReads=0,sent=0,resets=0;
+  // 마지막 비우기의 첫 읽기는 비우기의 판 정하기가 다시 건 판 견줌이다(판 2 — 그대로 받는다). 비우기 실패 뒤의 읽기는 판 3으로 비워진 것을 보고 맞추기를
+  // 한다 — 거절은 그 뒤의 계정 읽기부터다. 앞의 계정 읽기에 거절을 주면 비우기 전에 코치를 닫아도 단언 셋이 섰다(m 검수 GPT GD2).
+  const lastClear=async()=>{if(down)throw NET();lastReads+=1;if(lastReads>=2)refuse=true;return lastClearAnswer(lastReads>=2?3:2)();};
+  // 서버 비우기 요청은 닿지 못한다(결과 모름) — 엔진 reset처럼 받은 clear(입구의 서버 비우기를 보내는 문)로 보낸다(A 전 묶음 ③).
+  const transport=()=>({get:async()=>({summary:null,serverTime:0}),post:async()=>({accepted:[],clamped:[],summary:null,serverTime:0}),clear:async()=>{sent+=1;throw NET();}});
+  const t=scriptedTrail(accountLine({revision:2}),['line'],{lastClear,transport});
+  const trail=()=>(refuse?Promise.reject(AUTH()):t.trail());
+  const reset=async given=>{if(given?.settle)return {ok:true,path:'upload',settled:given.settle,guest:{ok:true,dropped:0,legacy:'none'}};resets+=1;try{await given.clear();}catch(error){return {ok:false,path:'upload',step:'clear',code:error?.code??'CLEAR_FAILED',known:error?.code!=='NETWORK'};}return {ok:false,path:'upload',step:'clear',code:'UNEXPECTED',known:true};};
+  const {load}=fakeLoader(()=>Object.assign(fakeCoach({base:true}),{reset}));
+  const next=createAtlasNext({owner,storage,trail,load,health:recorder()});
   try{
    const a=await next.practiceCoach(POOL);assert.ok(a,'마지막 비우기를 못 읽어도 연다');
-   down=false;t.script=[AUTH()];
-   assert.equal((await next.clearPractice()).ok,false,'서버 비우기의 결과를 모른다');
+   down=false;
+   const done=await next.clearPractice();
+   assert.equal(done.ok,false,'비웠다고 하지 않는다');
+   assert.deepEqual([resets,sent,lastReads],[1,1,2],'엔진 reset이 문으로 서버 비우기를 한 번 보냈고, 결과를 모르는 실패 뒤 마지막 비우기를 읽었다');
    await settle();assert.equal(a.disposed,1,'맞추기의 계정 읽기가 받은 거절이 연 코치를 무른다');
    assert.equal(await next.practiceCoach(POOL),null,'다음 연습은 계정을 다시 읽어 거절을 본다');
   }finally{next.dispose();}
@@ -5385,10 +5480,11 @@ async function randomRun(seed,{steps=40,seenFails=false,device=false}={}){
   if(auto)queueMicrotask(()=>entry.release());
   return held.promise;
  }
- const serverClear=path=>{
-  if(!server.net||server.session!=='own')return {ok:false,path,step:'clear',code:'NETWORK',known:false};
+ // 서버 비우기 요청의 답 — 입구의 문(clearDoor)이 나르개로 보낸다. 망이 끊겼거나 세션이 이 계정이 아니면 닿지 못한다(결과 모름).
+ const serverClear=()=>{
+  if(!server.net||server.session!=='own')throw NET();
   server.revision+=1;server.cleared={revision:server.revision,at:clock};heard(server.revision);
-  return {ok:true,path,revision:server.revision,guest:{ok:true,dropped:0,legacy:'none'}};
+  return {ok:true,revision:server.revision};
  };
  const transportOf=()=>({
   // 스위치 묻기는 get(null)이다(askSwitch). 코치의 받기(since가 있음)는 곧바로 된다 — 스위치 답으로 세지 않는다.
@@ -5400,7 +5496,7 @@ async function randomRun(seed,{steps=40,seenFails=false,device=false}={}){
    return pend(`스위치 받기 ${ask}(${said})`,answer,()=>{if(said!=='unknown'&&(departed>ref.switchAt||(departed===ref.switchAt&&said==='off'))){ref.switch=said;ref.switchAt=departed;}});
   },
   post:async()=>({accepted:[],clamped:[],summary:null,serverTime:clock}),
-  clear:async()=>serverClear('device'),
+  clear:async()=>serverClear(),
  });
  const lastClear=()=>{
   const snap={...server},answer=snap.net?{value:{ok:true,revision:snap.revision,lastClear:snap.cleared,serverTime:clock}}:{error:NET()};
@@ -5421,8 +5517,16 @@ async function randomRun(seed,{steps=40,seenFails=false,device=false}={}){
  const coach=options=>{
   const ready=gate();
   const made={options,disposed:0,ready:ready.promise,summary:()=>({storage:{base:true}}),synced:async()=>({ok:true,base:true}),guestRecords:async()=>null,
-   // 남은 걸음(settle)의 reset은 서버를 비우지 않는다 — 손님 저장소의 걸음만 한다.
-   reset:async given=>given?.settle?{ok:true,path:options.host.guest?'device':'upload',settled:given.settle,guest:{ok:true,dropped:0,legacy:'none'}}:serverClear(options.host.guest?'device':'upload'),
+   // 남은 걸음(settle)의 reset은 서버를 비우지 않는다 — 손님 저장소의 걸음만 한다. 새 비우기는 엔진 reset처럼 받은 clear(입구의 서버 비우기를 보내는
+   // 문)로만 서버를 비우고 그 답으로 결과를 짓는다 — 문을 건너뛰면 코치 준비를 기다리는 사이 스위치가 꺼지거나 더 새 판 · 거절이 닿아 문이 막아야
+   // 할 차례에도 서버 판을 올렸다(5-3 ② m 검수 카본 G1 · GPT GG1 — A 전 묶음).
+   reset:async given=>{
+    const path=options.host.guest?'device':'upload';
+    if(given?.settle)return {ok:true,path,settled:given.settle,guest:{ok:true,dropped:0,legacy:'none'}};
+    if(typeof given?.clear!=='function')return {ok:false,path,step:'clear',code:'NO_CLEAR',known:true};
+    try{const answer=await given.clear();return {ok:true,path,revision:answer.revision,guest:{ok:true,dropped:0,legacy:'none'}};}
+    catch(error){return {ok:false,path,step:'clear',code:error?.code??'CLEAR_FAILED',known:error?.code!=='NETWORK'};}
+   },
    dispose(){made.disposed+=1;}};
   const entry={label:`코치 준비(${options.gameId})`,release(){const at=pending.indexOf(entry);if(at<0)return;pending.splice(at,1);ready.resolve();}};
   pending.push(entry);if(auto)queueMicrotask(()=>entry.release());
@@ -5565,7 +5669,8 @@ function bodyOf(source,head){
   for(;k<source.length;k+=1){
    const c=source[k],d=source[k+1];
    if(c==='/'&&d==='/'){k=source.indexOf('\n',k)-1;continue;}
-   if(c==='/'&&d==='*'){k=source.indexOf('*/',k)+1;continue;}
+   // 블록 주석은 공백 하나로 바꾼다 — 그냥 걷으면 await/* … */read()가 awaitread()로 붙어 기다림 세기를 지났다(5-3 ② m 검수 GPT GG3).
+   if(c==='/'&&d==='*'){k=source.indexOf('*/',k)+1;text+=' ';continue;}
    if(c==='"'||c==="'"){for(k+=1;source[k]!==c;k+=1)if(source[k]==='\\')k+=1;text+='""';continue;}
    if(c==='`'){
     text+='""';
@@ -5688,6 +5793,12 @@ test('끝 그물은 하나다 — staleWhy를 부르는 곳은 planNow의 그물
  const door=bodyOf(source,'async function clearDoor(').split('\n').filter(line=>!line.trim().startsWith('//')).join('\n');
  const check=door.indexOf('disposed ?'),send=door.indexOf('return to.clear()');
  assert.ok(check>=0&&send>check&&door.indexOf('staleWhy(')>check&&door.indexOf('staleWhy(')<send,'문은 닫힘 · 세대 · 끝 그물을 읽은 뒤 서버 비우기를 보낸다');
+ // 세대 견줌도 보내기 앞의 막는 조건에 든다 — 위 단언은 세 자리의 차례만 보아 세대 견줌을 지워도 지났다(5-3 ② m 검수 GPT GG5).
+ assert.match(door.slice(check,send),/\bat\s*!==\s*generation\b/,'보내기 앞의 막는 조건에 세대 견줌이 든다');
+ // 보낸 때는 문이 막는 조건을 지난 뒤 · 요청 바로 앞에 적는다 — 비우기의 사실은 문 하나가 적는다(설계 주인 12-01 19시 — m 검수 GPT GR1 · A 전 묶음).
+ const stamp=door.indexOf('gate.sent = Date.now()');
+ assert.ok(stamp>door.indexOf('if (gate.blocked)')&&stamp<send,'보낸 때는 막는 조건 뒤 · 요청 바로 앞에 적는다');
+ assert.doesNotMatch(bodyOf(source,'async function clearAccount('),/\.sent\s*=(?!=)/,'보낸 때를 문 밖에서 적지 않는다');
  assert.equal((door.slice(check,send).match(/\bawait\b/g)??[]).length,0,'검사와 서버 비우기 요청 사이에 기다림이 없다');
  assert.equal((door.match(/\.clear\(\)/g)??[]).length,1,'문은 서버 비우기를 한 번 보낸다');
  assert.equal((code.match(/\bto\.clear\(\)|transport\.clear\(\)/g)??[]).length,1,'서버 비우기 요청을 보내는 곳은 문 하나다');

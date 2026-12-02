@@ -23,11 +23,14 @@ export function pickMonth({ month = [], routes = new Map(), day = 0 } = {}) {
     .map(row => ({ row, label: routes instanceof Map ? (routes.get(row.unit)?.label ?? null) : null }))
     .filter(entry => typeof entry.label === 'string' && entry.label.trim());
   if (!named.length) return null;
+  // 합은 두 차이의 합으로 견준다 — 두 수를 먼저 더하면 정수 한계 근처에서 합이 반올림되어 합이 더 작은 단위가 해시 차례로 뽑혔다. 두 차이는
+  // 정확하고 그 합은 반올림되어도 부호가 같다(5-3 ② m 검수 GT2). 같은 단위가 겹쳐 와도 마지막 견줌은 0이다 — 둘 다 1을 돌려주면 정렬의 약속을
+  // 어겼다(T1).
   named.sort(
     (a, b) =>
-      b.row.misses + b.row.reviews - (a.row.misses + a.row.reviews) ||
+      b.row.misses - a.row.misses + (b.row.reviews - a.row.reviews) ||
       hash(`${day}|${a.row.unit}`) - hash(`${day}|${b.row.unit}`) ||
-      (a.row.unit < b.row.unit ? -1 : 1),
+      (a.row.unit < b.row.unit ? -1 : a.row.unit > b.row.unit ? 1 : 0),
   );
   const { row, label } = named[0];
   return Object.freeze({

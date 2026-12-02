@@ -73,7 +73,8 @@ function msIndex(events){
   // 뺀 답(「제가 한 말과 달라요」 · record.excluded): 그 시도 · 그 제시 · 그 결정을 뺐으면 기록이 받쳐 주지 않는 답이다(Trail summarize의 omitted와 같은 가름).
   omitted:row=>{if(!msRecord(row))return true;const presentation=shown.get(row.presentationId);return excluded.has(row.id)||excluded.has(row.presentationId)||!!presentation&&excluded.has(presentation.decisionId);},
   // 그 제시에 이 답보다 먼저 도움이 남았나(차례나 시각 가운데 하나라도 앞서면). Trail은 기록 순서나 시각으로 가르는데, 여기 차례는 판 4부터
-  // 시각 순서라 기기 시계가 크게 뒤로 간 드문 경우에만 Trail과 갈린다 — 그때는 「도움 받아 맞힘」 대신 덜 말하는 「만남」이 된다.
+  // 시각 순서다. 기록 순서와 시각 순서가 다를 때 Trail과 갈린다 — 기기 시계가 크게 뒤로 간 때와, 가져오기로 나중에 붙은 앞 시각의 답(같은
+  // 제시의 10:10 도움 뒤에 붙은 10:00 답)이 그렇다(5-3 ② l 검수 GZ3). 그때는 「도움 받아 맞힘」 대신 덜 말하는 「만남」이 된다.
   helped:row=>{const hit=help.get(row?.presentationId);if(!hit)return false;const index=order.get(row.id),time=Date.parse(row.at);
    return hit.index<(index??Infinity)||Number.isFinite(time)&&hit.at<time;}};
 }

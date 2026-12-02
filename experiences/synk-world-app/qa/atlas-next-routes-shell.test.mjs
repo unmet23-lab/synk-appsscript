@@ -992,6 +992,12 @@ test('대조 — 홈이 짧은 연습 어림 시간에 세는 문항(practiceSes
       if (home.pool.filter(item => item.skillId === skillId).length !== shellKeys.length) narrowed += 1;
     }
     assert.ok(narrowed > 0, '급수 풀로 셌다면 갈렸을 능력이 있다');
+    // 홈의 어림 시간을 세는 자리(짧은 연습 줄 · 숙제 줄)마다 위의 함수로 센다 — 호출부만 급수 풀로 되돌려도 위 대조는 그대로였다(5-3 ② l 검수
+    // GPT GH3). 그 분 자체는 홈 시험(R124 — 급수 풀 6 · 전체 풀 7 · 분량 7)이 잰다.
+    const todaySource = (process.env.SYNK_TODAY_MODULE ? fs.readFileSync(process.env.SYNK_TODAY_MODULE, 'utf8') : read('world-today.mjs')).replace(/\s+/g, '');
+    const minuteCalls = (todaySource.match(/(?<!function)practiceMinutes\(/g) ?? []).length;
+    assert.ok(minuteCalls >= 2, '어림 시간을 세는 자리가 둘 이상이다');
+    assert.equal(todaySource.split('practiceMinutes(practiceSessionItems(pool,routes,skillId),').length - 1, minuteCalls, '어림 시간을 세는 자리마다 실제 판의 풀로 센다');
   } finally {
     app.dispose();
   }

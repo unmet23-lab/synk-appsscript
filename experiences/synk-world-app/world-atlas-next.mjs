@@ -1779,7 +1779,9 @@ export function createAtlasNext({
     if (kind === 'writes' || kind === 'other' || kind == null) {
       // 쓰기 문만 닫힘 · 그 밖(426 · 404 등 그 밖의 4xx) — 호스트는 올리기 · 받기만 멈췄다. 계정을 다시 읽어 판 · 동의 · 쓰기 문이 달라졌을
       // 때만 닫는다. 그대로면 코치를 둔다 — 사건은 기기에 쌓이고 다음에 연 호스트가 다시 올린다(넘친 #7 — 같은 답이 이어지는 동안
-      // 연습이 열자마자 닫히던 것).
+      // 연습이 열자마자 닫히던 것). 올리기의 403 FEATURE_DISABLED는 스위치 꺼짐일 수 있어 그 판의 나르개로 받기를 한 번 보낸다 — 기다리지 않고
+      // 계정 다시 읽기와 나란히 간다(probeSwitch).
+      if (kind === 'writes' && detail?.code === 'FEATURE_DISABLED') probeSwitch(plan, at);
       void recheckLine(at, kind === 'writes' ? 'writes' : 'other', plan);
       return;
     }
@@ -1799,6 +1801,33 @@ export function createAtlasNext({
       return;
     }
     retire(kind);
+  }
+  // 쓰기 꺼짐의 받기(설계 주인 12-01 18시 50분 — 5-3 ② m 검수 GQ1, A 전 묶음). 엔진은 올리기의 403 FEATURE_DISABLED를 쓰기 문 닫힘(writes)으로
+  // 알리고 올리기만 멈춘다. 받기는 처음 · 다시 온라인 · 화면 복귀 때만 돌아, 올리는 길 문서는 스위치 꺼짐을 몰랐고 계정 줄에는 스위치가 없다. 그래서
+  // 그 판의 나르개(carrierOf — 받기가 떠난 차례와 때를 재고 꺼짐을 그 나르개의 표에 남기는 감싸개)로 받기를 한 번 보내고, 그 답을 엔진의 받기 갈래
+  // 그대로 changed에 넣는다. 403 FEATURE_DISABLED는 switch, 409 REVISION_CONFLICT · 403 LEARNING_DISABLED는 account다. 그 밖의 답과 성공은 버린다 —
+  // 성공한 받기는 스위치 답이 아니다(한계 잣대 19). 받은 본문은 읽지 않는다. 겹친 받기는 나르개마다 하나다. 서버가 닫혔다고 답한 뒤에만 떠나고 엔진이
+  // 올리기를 5분에 한 번 다시 보내므로 그 간격을 넘지 않는다 — 기기 길의 15분 막이와 하루 물음 셈은 걸지 않는다. 입구가 닫혔거나 나르개에 받는 길이
+  // 없으면 보내지 않는다.
+  const probing = new WeakSet(); // 쓰기 꺼짐의 받기가 떠 있는 나르개(맨 나르개)
+  function probeSwitch(plan, at) {
+    const real = plan?.transport;
+    if (disposed || !real || typeof real.get !== 'function' || probing.has(real)) return;
+    const carrier = carrierOf(plan);
+    probing.add(real);
+    void Promise.resolve()
+      .then(() => carrier.get(null))
+      .then(
+        () => {},
+        error => {
+          const status = error?.status,
+            code = error?.code;
+          if (status === 403 && code === 'FEATURE_DISABLED') changed({ kind: 'switch', code, status }, at, plan);
+          else if ((status === 409 && code === 'REVISION_CONFLICT') || (status === 403 && code === 'LEARNING_DISABLED'))
+            changed({ kind: 'account', code, status, revision: Number.isSafeInteger(error?.revision) ? error.revision : null }, at, plan);
+        },
+      )
+      .finally(() => probing.delete(real));
   }
   // 셸 알림의 다시 읽기 — 같은 판(세대)의 겹친 알림은 읽기 하나로 묶는다. 읽기가 떠 있는 동안 온 알림은 표시만 하고, 읽기가 「그대로」로
   // 끝났는데 표시가 남았으면 다시 읽는다 — 버리면 첫 읽기가 닫히기 전의 열림을 싣고 늦게 왔을 때 닫힌 뒤의 알림이 사라져 닫힌 올리는 길 코치가
@@ -2624,11 +2653,15 @@ export function createAtlasNext({
   // 차례로 읽고, 기다림 없이 곧바로 요청을 보낸다. 검사를 reset 앞에 두면 대기열을 올리는 사이 다른 탭이 같은 판의 다른 길을 확인한 것을 지나
   // 비웠다. 막으면 보내지 않고 막은 까닭을 gate.blocked에 남긴 채 던진다 — 서버에 닿지 않은 것이 분명하다. 무르기와 끝맺음은 reset이 돌아온
   // 뒤 부르는 쪽(clearAccount)이 한다 — 비우는 중인 코치를 그 reset 안에서 닫지 않게.
+  // 서버 비우기의 사실은 이 문만 적는다(설계 주인 12-01 19시 — m 검수 GR1 · L1 · R1). 보낸 때(gate.sent)는 요청을 부르기 바로 앞에 적고
+  // 그 사이에 기다림을 두지 않는다. sent가 없으면 보내지 않은 것이다 — 나르개를 마련하다 던진 것(계정 확인 읽기 실패)도 그렇다. 누른 때를 문 밖에서
+  // 재면 누른 때와 보낸 때 사이(대기열 올리기)에 끝난 다른 기기의 비우기를 이 비우기로 보았다.
   async function clearDoor(gate, plan, at, carrier) {
     const to = await carrier();
     if (typeof to?.clear !== 'function') throw Object.assign(new Error('NO_CLEAR'), { code: 'NO_CLEAR' });
     gate.blocked = disposed ? 'disposed' : at !== generation ? 'generation' : staleWhy(plan);
     if (gate.blocked) throw Object.assign(new Error('PLAN_CHANGED'), { code: 'PLAN_CHANGED' });
+    gate.sent = Date.now();
     return to.clear();
   }
   // 그 판의 나르개 — 표지로 연 올리는 길은 계정 확인 읽기를 지난 나르개다(readyOf). 확인하지 못하면 그 실패로 던진다.
@@ -2695,15 +2728,14 @@ export function createAtlasNext({
     }
     // 1 — 서버를 비운다. 결과를 모르는 비우기를 따로 적지 않는다 — 다음 다시 정하기의 판 견줌이 맞춘다(계정 판이 오르면 마지막 비우기를
     // 읽는다). 앞 비우기의 남은 걸음 표지는 건드리지 않는다: 이 비우기가 서버에 닿지 않고 끝나도, 결과를 몰라도 그대로 남는다(4-5 코드 다시
-    // 검수 -c GA3 · 끝 판 F3). 누른 때(began)는 이 문서만 안다 — 다른 기기의 비우기와 가를 때 쓴다(GC4). 이 기기의 몫을 적을
+    // 검수 -c GA3 · 끝 판 F3). 보낸 때(gate.sent)는 문이 적는다 — 다른 기기의 비우기와 가를 때 쓴다(GC4 · m 검수 GR1). 이 기기의 몫을 적을
     // 저장소가 없으면 비우지 않는다. 스위치 먼저 묻기(§6 「1단계 켜기」 4) 뒤로는 저장소가 없는 기기의 계정이 스위치 답을 적지 못해 지금 판으로
     // 열리므로 여기 닿지 않는다 — 판 정하기가 바뀌어도 서버를 비우지 않게 두는 막이다.
     if (!store) return { ok: false, path, code: 'MARK_FAILED', known: true };
     // 서버 비우기를 보내는 문 — 두 길 모두 엔진 reset이 이 문을 부른다(clearDoor). 문이 보내기 바로 앞에서 닫힘 · 세대 · 끝 그물을 읽는다 —
     // 다른 탭이 그사이 올린 본 판 · 비운 판 · 스위치 표 · 길 표는 이 문서의 문을 지나지 않는다(설계 주인 11-30 23시 10분 지을 것 2 · 12-01
     // 12시 40분). 기기 길은 확인 읽기를 지난 줄의 나르개로, 올리는 길은 판의 나르개로 보낸다.
-    const gate = { blocked: null }; // 문이 막은 까닭 — 문(clearDoor)이 적는다
-    const began = Date.now();
+    const gate = { blocked: null, sent: null }; // 문 표시 — 문(clearDoor)만 적는다: 막은 까닭 · 서버 비우기를 보낸 때
     let done;
     try {
       done = await made.reset({
@@ -2720,21 +2752,24 @@ export function createAtlasNext({
       if (gate.blocked !== 'disposed' && gate.blocked !== 'generation' && at === generation) retire(gate.blocked);
       return { ok: false, path, step: 'clear', code: 'PLAN_CHANGED', known: true };
     }
+    // 문이 보내지 않았다 — 올리기에서 멈췄거나, 나르개를 마련하다 던졌거나(계정 확인 읽기 실패 — m 검수 L1), 서버 비우기를 부를 수 없었다. 서버에
+    // 닿지 않은 것이 분명하다. 보내지 않은 비우기는 누르지 않은 것과 같다 — 아무것도 바꾸지 않고, 마지막 비우기를 읽지도 판을 무르지도 않는다.
+    // 다른 기기가 비웠으면 다음 판 정하기의 판 견줌이 몫을 한다(설계 주인 12-01 19시).
+    if (gate.sent === null) {
+      if (disposed) return stopped(path);
+      return {
+        ok: false,
+        path,
+        step: done?.step ?? 'clear',
+        code: done?.code ?? 'CLEAR_FAILED',
+        known: true,
+        ...(Number.isSafeInteger(done?.skipped) && done.skipped > 0 ? { skipped: done.skipped } : {}),
+      };
+    }
     // 비운 뒤의 새 판도 판 알림이다(보기의 문 — 설계 검토 F2) — 이 문서의 앞 판 코치를 곧바로 무른다.
     if (done?.ok) {
       heardNotice({ revision: done.revision }, 'cleared');
       return cleared(path, done.revision, leftOf(done.guest));
-    }
-    // 올리기에서 멈췄거나 서버 비우기를 부를 수 없었다 — 서버에 닿지 않은 것이 분명하다. 아무것도 바꾸지 않는다.
-    if (done?.step === 'upload' || done?.code === 'NO_CLEAR') {
-      return {
-        ok: false,
-        path,
-        step: done.step,
-        code: done.code,
-        known: true,
-        ...(Number.isSafeInteger(done.skipped) && done.skipped > 0 ? { skipped: done.skipped } : {}),
-      };
     }
     // 서버 비우기가 실패했다(409 · 닿지 못함 · 답 끊김) — 같은 계정의 마지막 비우기를 읽어 판 견줌으로 맞춘다. 이 기기가 아직 몫을 하지 않은
     // 비우기면 누가 비웠든 몫을 한다(followClear — 결과를 모르던 앞 비우기도 여기서 맞는다, 설계 검토 F1).
@@ -2744,10 +2779,10 @@ export function createAtlasNext({
       await followClear(path, last, plan.revision);
       if (disposed) return stopped(path);
       if (last.revision > plan.revision) {
-        // 고른 판 뒤에 비워졌다. 그 비우기가 이 비우기가 아닌 것이 분명하면(서버가 받지 않았다 — 409 등, 또는 누르기 전에 끝났다) 「비웠어요」가
-        // 아니다: 그사이 새 판에 쌓인 기록이 남았을 수 있어 판이 바뀌었다고 알린다. 다시 누르면 새 판을 비운다(4-5 끝 판 GC4).
+        // 고른 판 뒤에 비워졌다. 그 비우기가 이 비우기가 아닌 것이 분명하면(서버가 받지 않았다 — 409 등, 또는 보내기 전에 끝났다) 「비웠어요」가
+        // 아니다: 그사이 새 판에 쌓인 기록이 남았을 수 있어 판이 바뀌었다고 알린다. 다시 누르면 새 판을 비운다(4-5 끝 판 GC4 · m 검수 GR1).
         const after = await afterClear(path, last.revision, leftFor(last.revision));
-        if (done?.known === true || clearedBefore(last, began))
+        if (done?.known === true || clearedBefore(last, gate.sent))
           return { ok: false, path, step: 'clear', code: 'PLAN_CHANGED', known: true };
         return after;
       }

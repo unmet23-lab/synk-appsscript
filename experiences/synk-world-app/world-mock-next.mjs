@@ -175,6 +175,8 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
   let represented = 0;
   // 판 닫기(finishSet)의 두 표지 — closed: 닫기를 불렀다(닫지 못했어도 다시 부르지 않는다) · stopped: 그만뒀다(끝내기가 기록하는 닫기를
   // 부르지 않는다). 닫힘을 closedSet의 값으로만 짐작하면 닫지 못한 판을 다시 닫았고, 그만두기가 닫지 못한 판을 끝내기가 기록하며 닫았다(i 검수 GL319).
+  // 판을 닫은 뒤(closed)에는 영역 시작 · 이동 · 재생 · 전달 · 답 · 영역 마치기와 그만두기의 영역 닫기를 받지 않는다 — 끝내기 전에 판을 닫으면 닫은
+  // 판 뒤에 제시 · 답 · 전달이 남고 그만두기가 영역을 덮어썼다(5-3 ② m 검수 L3 — 진단 세션의 l 검수 GQ7과 같은 꼴).
   let closed = false;
   let stopped = false;
   let closedSet = null;
@@ -188,7 +190,7 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
 
   // 문항 하나에 일 하나 — 제시가 사라졌으면 그 문항을 다시 내고 끝까지 들은 전달을 이어 남긴 뒤 한 번 더, 코치가 닫혔으면 아무것도 남기지 않는다(null).
   function onCell(cell, call) {
-    if (disposed) return null;
+    if (disposed || closed) return null;
     try {
       return call(cell.pid);
     } catch (error) {
@@ -241,23 +243,26 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
     );
     return result;
   }
+  // 다 들은 대본의 세트 문항이 듣기 완료 전달을 아직 남기지 못했나 — 제시와 전달을 따로 본다(5-3 ② m 검수 GU2).
+  const owed = cell => cell.item.modality === 'listening' && Boolean(cell.pid) && cell.track.heard && cell.delivered === 0;
   function show(row, index) {
     const cell = row.cells[index];
-    if (cell.pid || disposed) return cell;
-    try {
-      cell.pid = coach.present(cell.item);
-    } catch (error) {
-      if (error?.code !== 'DISPOSED') throw error;
-      end();
-      return cell;
+    if (disposed || closed) return cell;
+    if (!cell.pid) {
+      try {
+        cell.pid = coach.present(cell.item);
+      } catch (error) {
+        if (error?.code !== 'DISPOSED') throw error;
+        end();
+        return cell;
+      }
+      cell.shownAt = clock();
+      presented = true;
+      if (cell.item.modality === 'listening' && !cell.track.heard && cell.track.audio === 'none') cell.track.audio = 'pending';
     }
-    cell.shownAt = clock();
-    presented = true;
-    if (cell.item.modality === 'listening') {
-      // 다 들은 대본의 세트 문항은 그 전달을 한 번 남긴다(대본은 이미 들었다).
-      if (cell.track.heard) deliver(cell, 'completed');
-      else if (cell.track.audio === 'none') cell.track.audio = 'pending';
-    }
+    // 다 들은 대본의 세트 문항은 그 전달을 한 번 남긴다(대본은 이미 들었다). 전달이 던졌으면 남기지 못한 것이다 — 같은 문항을 다시 열 때 다시
+    // 보낸다. 제시만 보고 돌아가면 다시 열어도 전달을 건너뛰어 듣기 완료 없이 답이 들어갔다(5-3 ② m 검수 GU2).
+    if (owed(cell)) deliver(cell, 'completed');
     return cell;
   }
   const setRange = (row, cell) => {
@@ -270,7 +275,7 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
   // 시간을 넘겼으면 그 영역을 닫는다(답 · 이동 때마다 확인한다).
   function expire() {
     const row = part();
-    if (row && row.startedAt !== null && row.ended === null && clock() >= deadline(row)) close(row, 'time');
+    if (!closed && row && row.startedAt !== null && row.ended === null && clock() >= deadline(row)) close(row, 'time');
   }
   // 영역을 닫는다 — 열어 보고 답하지 않은 문항은 평가할 수 없는 답(이유 unanswered · audio)으로 남긴다. 열어 보지 않은 문항은 기록하지 않는다.
   function close(row, reason) {
@@ -360,7 +365,7 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
     },
     // 영역 시작: 시계를 켜고 첫 문항을 연다.
     start() {
-      if (finished || disposed) return null;
+      if (finished || disposed || closed) return null;
       const row = part();
       if (!row || row.startedAt !== null) return view();
       row.startedAt = clock();
@@ -381,6 +386,7 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
       const row = part();
       if (
         disposed ||
+        closed ||
         !row ||
         row.startedAt === null ||
         row.ended !== null ||
@@ -389,8 +395,9 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
         index >= row.cells.length
       )
         return view();
-      cursor = index;
+      // 자리는 제시가 선 뒤에 옮긴다 — 먼저 옮기면 제시가 던진 뒤에도 제시 없는 문항이 지금 문항이 되어 답을 받지 못했다(5-3 ② m 검수 U1 · GU1).
       show(row, index);
+      cursor = index;
       return view();
     },
     // 재생 한 번 시작 — 'first' · 'allowed'. 허용 횟수를 넘긴 재생('closed')은 받지 않는다. 한 번에 소리 하나다. 영역을 시작하기 전 · 영역
@@ -399,7 +406,7 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
       expire();
       const row = part();
       const cell = row?.cells[cursor];
-      if (!cell || disposed || row.startedAt === null || !cell.pid || row.ended !== null || cell.result || cell.item.modality !== 'listening' || sounding)
+      if (!cell || disposed || closed || row.startedAt === null || !cell.pid || row.ended !== null || cell.result || cell.item.modality !== 'listening' || sounding)
         return false;
       const kind = nextPlay(cell.track.plays, { heard: cell.track.heard, exam: true });
       if (kind === 'closed') return false;
@@ -417,7 +424,7 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
       expire();
       const now = sounding;
       sounding = null;
-      if (!now || disposed || now.row.ended !== null) return false;
+      if (!now || disposed || closed || now.row.ended !== null) return false;
       const { row, cell } = now;
       const track = cell.track;
       if (status === 'completed') {
@@ -438,8 +445,10 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
       expire();
       const row = part();
       const cell = row?.cells[cursor];
-      if (!cell || disposed || row.startedAt === null || !cell.pid || row.ended !== null || cell.result || !cell.track.heard) return null;
+      if (!cell || disposed || closed || row.startedAt === null || !cell.pid || row.ended !== null || cell.result || !cell.track.heard) return null;
       if (!cell.item.choices.some(choice => choice.id === choiceId)) throw TypeError('WORLD mock next: unknown choice');
+      // 듣기 완료 전달을 남기지 못한 문항은 답보다 먼저 남긴다 — 세트의 공용 heard만 보면 전달 없는 제시에 답이 들어갔다(5-3 ② m 검수 GU2).
+      if (owed(cell) && !deliver(cell, 'completed')) return null;
       const out = onCell(cell, pid =>
         coach.answer(pid, {
           correct: choiceId === cell.item.correctId,
@@ -457,7 +466,7 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
     finishSection() {
       expire();
       const row = part();
-      if (!row || finished || disposed) return null;
+      if (!row || finished || disposed || closed) return null;
       if (row.startedAt === null) row.startedAt = clock();
       close(row, row.ended ?? 'submitted');
       sounding = null;
@@ -469,7 +478,7 @@ export function createMockNextSession({ coach, sections = [], exam, plays, clock
     // 그만두기: 지금 영역을 닫고(열어 본 문항은 답하지 않음) 남은 영역은 시작하지 않는다. 문항을 냈으면 판을 기록 없이 한 번 닫고 그 결과
     // (folded 포함)를 돌려준다 — 닫지 않으면 손님 요약이 그 답으로 다시 접히지 않는다(진단 끝 판 F2와 같다). 닫힌 코치의 예외는 삼킨다.
     stop() {
-      if (!finished) {
+      if (!finished && !closed) {
         // 마감 시각을 먼저 본다 — 시간이 다 된 영역은 「그만둠」이 아니라 「시간」이다(5-3 ② 넷째 검수 D).
         expire();
         const row = part();

@@ -308,10 +308,10 @@ export function createPositionView({t,has=()=>true,formatDate=null,lang=()=>'ko'
   const canMore=more==null?kind==='done':more>0;
   const engineLine=['capped','stubborn'].includes(kind)?ending?.why:null;
   const line=engineLine||(kind==='followup'?t('followup.finished'):kind==='exhausted'||(kind==='done'&&!canMore)?t('practice.shortage'):kind==='limited'?t('practice.next.limited'):kind==='idle'?t('practice.next.idle'):['none','capped','stubborn'].includes(kind)?t('practice.next.none'):'');
-  // 「최대 N문항 더 하기」의 N은 다음 판의 길이 — 문항 화면의 진행 글(「최대 {total}문항」)과 같은 수다. 다음 판은 처음 보는 문항 말고도
-  // 놓친 단위의 「다시」와 그 사이 채우기를 내므로 남은 처음 보는 문항 수로 약속하지 않는다(4-1 화면 다시 FA3 — 앞 F4의 「남은 수」는
-  // 다 맞히는 길에서만 맞았다). 끈질긴 단위 몫으로 끝난 판(stubborn)은 문장이 「다음 판에」를 말하므로 다음 판 단추를 둔다(F5 — 다음 판은
-  // 몫이 새로 선다). 하루 상한(capped)은 「내일」이라 단추가 없다.
+  // 다음 판 단추(「더 연습하기」)의 글에는 수를 적지 않는다 — 남은 처음 보는 문항 수는 어림이고 다음 판은 「다시」와 채우기도 낸다(한계 잣대
+  // 21 · 설계 주인 12-02 06시 20분, 앞 「최대 N」 · 4-1 화면 다시 FA3를 갈음). n은 옛 글을 받은 판이 쓰던 값이라 그대로 넘긴다. 끈질긴 단위
+  // 몫으로 끝난 판(stubborn)은 문장이 「다음 판에」를 말하므로 다음 판 단추를 둔다(F5 — 다음 판은 몫이 새로 선다). 하루 상한(capped)은
+  // 「내일」이라 단추가 없다.
   const againN=Number.isInteger(count)&&count>0?count:5;
   const showAgain=kind==='stubborn'||(['done','idle'].includes(kind)&&canMore);
   const itemOf=id=>items?.get?.(id)||null;

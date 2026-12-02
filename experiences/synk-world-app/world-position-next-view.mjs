@@ -2,11 +2,13 @@
 // 부르지 않는다 — 입구(world-atlas-next.mjs)가 정적으로 받아 홈 플래너로 넘긴다(world-today.mjs와 같다). 판단은 하지 않는다 — 계약
 // (world-position-next.mjs · world-diagnostic-next.mjs가 지은 꼴)을 그대로 그린다.
 // 화면 글과 화면 검수는 리디자인에서 한다(유호님 11-15 · 21-12). 그래서 새 글을 만들지 않고 지금 판 화면 글 표(world-strings.mjs)의 열쇠만 빌린다.
-// 지금 판에 맞는 글이 없는 표지(칸이 따라오는 중 · 아직 칸에 들지 않은 답 · 하루 상한 카드 · 뺀 레이싱 문항 · 칸의 수)는 data-* 칸으로만 싣는다.
+// 지금 판에 맞는 글이 없는 표지(칸이 따라오는 중 · 아직 칸에 들지 않은 답 · 뺀 레이싱 문항 · 칸의 수)는 data-* 칸으로만 싣는다. 하루 상한 카드만
+// 한국어 안내 한 줄을 이 파일에 둔다(아래 LIMITED — 5-3 ② m 검수 GM1 · 설계 주인 12-02).
 // 지금 판 그림(world-position-ui.mjs)은 계정 묶음에 실려 있어 고치지 않는다 — 시범(11-19 ~ 11-30)이 그 묶음으로 돈다. 진단 문항 판과 끝 화면은
 // 계약의 꼴이 같아 지금 판 그림(renderDiagnosticItem · renderDiagnosticDone)을 그대로 쓴다(world-learning-ui.mjs). 확인 중 판은 플래너를 받기 전에도
 // 그려야 해서 셸(world-learning-ui.mjs nextChecking)에 있다.
-// t(키, 값) · has(키) · formatDate(ms, Intl 옵션)는 화면 쪽(world-learning-ui.mjs)이 넘긴다(world-position-ui.mjs와 같은 방식).
+// t(키, 값) · has(키) · formatDate(ms, Intl 옵션) · lang()은 화면 쪽(world-learning-ui.mjs)이 넘긴다(world-position-ui.mjs와 같은 방식). lang은
+// world-lang.mjs의 currentLang이다 — 넘기지 않으면 화면 언어를 모르는 것으로 보고 한국어 안내를 쓰지 않는다.
 
 const escape = value =>
   String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -17,9 +19,23 @@ const led = tone => `<i class="w-led${tone ? ` ${tone}` : ''}" aria-hidden="true
 const fill = (value, max) => (Math.max(0, Math.min(1, max ? value / max : 0)) * 100).toFixed(1);
 const flag = value => (value ? 'true' : 'false');
 const count = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
+// 오늘의 새 단위 한도(limited)로 지금 열 수 없는 카드의 까닭 — 한국어만 이 묶음이다. 영어 · 몽골어는 B 전 묶음 1에서 짓고, 그때까지 까닭 줄을
+// 비운다(5-3 ② m 검수 GM1 · 설계 주인 12-02 06시 20분 답 3). 빈 줄이면 학생이 카드를 지금 열 수 없는 까닭을 몰랐다.
+const LIMITED = Object.freeze({ ko: '오늘 새로 배울 말은 여기까지예요. 내일 확인할 수 있어요.' });
 
-export function createPositionNextView({ t, has = () => true, formatDate = null } = {}) {
+export function createPositionNextView({ t, has = () => true, formatDate = null, lang = null } = {}) {
   if (typeof t !== 'function') throw TypeError('WORLD position next view needs the screen-language t()');
+  const screenLang = () => {
+    try {
+      return typeof lang === 'function' ? lang() : null;
+    } catch {
+      return null;
+    }
+  };
+  const limitedNote = () => {
+    const at = screenLang();
+    return typeof at === 'string' && Object.hasOwn(LIMITED, at) ? LIMITED[at] : '';
+  };
   // 능력 이름 — 번역이 없으면 내부 id(ko.reading.main) 대신 그 능력의 영역 이름(읽기 · 듣기)이다. 단추의 이름표(aria-labelledby)도 이 칸을
   // 읽는다. 짧은 연습 줄 제목(world-today.mjs practiceLabel)이 이름을 모르면 종류만 쓰는 것과 같다(i 검수 GM23). 영역도 모르면 빈 글이다.
   const skillName = id => {
@@ -110,7 +126,7 @@ export function createPositionNextView({ t, has = () => true, formatDate = null 
   }
 
   // 돌아올 단위 카드(§21-4) — 이름은 그 단위를 싣는 문항이 낸 한국어 이름(학습 내용)이다. 열 수 있으면 단추, 아니면 까닭: 아직 돌아올 때가 아님은
-  // 그때의 날짜, 낼 문항 없음 · 소리를 끈 날은 지금 판의 글. 하루 상한은 맞는 글이 없어 data-why로만(글은 리디자인).
+  // 그때의 날짜, 낼 문항 없음 · 소리를 끈 날은 지금 판의 글, 하루 상한은 이 파일의 한국어 안내다(영어 · 몽골어는 비운다 — m 검수 GM1).
   function cardsBlock(cards) {
     const list = cards
       .map((card, i) => {
@@ -121,7 +137,9 @@ export function createPositionNextView({ t, has = () => true, formatDate = null 
               ? t('followup.noSupply')
               : card.why === 'audio'
                 ? t('practice.audioOff')
-                : '';
+                : card.why === 'limited'
+                  ? limitedNote()
+                  : '';
         // 연습 카드의 단추는 「지금 확인」이다 — 카드의 문항에는 이미 푼 문항도 들어(그 단위가 든 짧은 연습 문항 전부 — unitRoutes) 「새 문항으로
         // 확인하기」는 이미 푼 문항 하나뿐인 카드에서 틀린 말이었다(5-3 ② 여섯째 검수 GE1 · 설계 주인 11-27). 생활 카드는 새 장면 복습을 연다.
         // 단추의 이름표는 단추 글과 그 카드의 단위 이름이다(aria-labelledby) — 카드마다 같은 「지금 확인」이라 화면 읽기의 단추 목록에서 무엇을

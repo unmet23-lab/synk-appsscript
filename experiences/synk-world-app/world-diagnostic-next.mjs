@@ -88,17 +88,24 @@ export function selectDiagnosticNext({
     };
   const met = new Map(pool.map((item, i) => [item.id, exposures[i]?.met ?? null]));
   const open = pool.filter(item => !withheldItem(item, policy));
-  // 세트 — 한 문항이라도 만났거나 모르면 그 세트 전체가 처음이 아니다(지문을 읽었다 — freshBySet과 같다). 만남은 보류 은행 문항까지 전체
-  // 입력에서 모으고, 보류 은행 거름은 낼 후보에만 건다 — 낼 후보에서만 모으면 보류 은행 문항으로 읽은 지문의 나머지를 처음 보는 문항으로
-  // 골랐다(l 검수 GQ5).
-  const touched = new Set(
-    pool.filter(item => item.setId && met.get(item.id) !== false).map(item => item.setId),
-  );
-  const fresh = new Set(
-    open
-      .filter(item => met.get(item.id) === false && !(item.setId && touched.has(item.setId)))
-      .map(item => item.id),
-  );
+  // 지문 만남 표 — 지문(setId)마다 만남 상태를 보류 은행 문항까지 전체 입력에서 한 번 짓는다. 측정용으로 만난 문항이 하나라도 있으면 읽음,
+  // 그런 문항이 없고 만남을 모르는(null) 문항이 있으면 모름, 모두 만나지 않았으면(false) 처음이다. 지문이 없는 문항은 제 만남이 곧 상태다.
+  // 낼 후보(처음)와 빠진 까닭(모름 · 다 봄)이 이 표 하나만 읽는다. 후보는 전체 입력에서, 까닭은 보류 은행을 뺀 문항에서 따로 읽으면 보류 은행
+  // 문항과 지문을 나눠 가진 능력에서 둘이 어긋났다(5-3 ② m 검수 GL1 · L2 · R2 · GR2 · F1 — A 전 묶음). 보류 은행 거름은
+  // 낼 후보에만 건다 — 보류 은행 문항으로 읽은 지문의 나머지도 처음 보는 문항이 아니다(l 검수 GQ5).
+  const passage = new Map();
+  for (const item of pool) {
+    if (!item.setId) continue;
+    const seen = met.get(item.id),
+      was = passage.get(item.setId);
+    passage.set(item.setId, seen === true || was === 'read' ? 'read' : seen == null || was === 'unknown' ? 'unknown' : 'fresh');
+  }
+  const stateOf = item => {
+    if (item.setId) return passage.get(item.setId);
+    const seen = met.get(item.id);
+    return seen === true ? 'read' : seen === false ? 'fresh' : 'unknown';
+  };
+  const fresh = new Set(open.filter(item => stateOf(item) === 'fresh').map(item => item.id));
   const format = item => policy.formats.indexOf(item.responseFormat ?? 'unknown');
   // 능력 차례 그대로의 줄. 빠지는 능력은 까닭을, 고를 능력은 처음 보는 후보를 정렬한 차례로 든다.
   const rows = [];
@@ -115,17 +122,9 @@ export function selectDiagnosticNext({
       continue;
     }
     // 처음 보는 후보가 없을 때의 까닭이다. 처음 보는 후보가 있었는데 지문 배정에서 진 능력은 아래에서 set-taken으로 따로 적는다.
-    // 처음 보는 문항이 같은 지문의 만남을 모르는(null) 다른 문항 때문에 빠졌으면 모름이다 — 지문을 읽었는지 모른다. 다 봄으로 적으면 내 위치 판이
-    // 그 능력을 「다 봄」 안내로 묶었다(j 검수 K116).
-    // 같은 지문에 측정용으로 만난 문항이 있으면 지문을 읽은 것이 확실하다 — 그 지문의 문항은 제 만남을 몰라도, 다른 문항의 만남을 몰라도 모름이
-    // 아니다(k 검수 H119 · N118).
-    const setRead = item => !!item.setId && open.some(other => other.setId === item.setId && met.get(other.id) === true);
-    const unknownSet = item => !!item.setId && open.some(other => other.setId === item.setId && met.get(other.id) == null);
-    const reason = playable.some(
-      item => !setRead(item) && (met.get(item.id) == null || (met.get(item.id) === false && unknownSet(item))),
-    )
-      ? 'unknown'
-      : 'all-seen';
+    // 지문 만남 표에서 모름인 문항이 하나라도 있으면 모름이다 — 지문을 읽었는지 모른다. 다 봄으로 적으면 내 위치 판이 그 능력을 「다 봄」 안내로
+    // 묶었다(j 검수 K116). 같은 지문에 측정용으로 만난 문항이 있으면 그 지문은 읽음이라 모름이 아니다(k 검수 H119 · N118).
+    const reason = playable.some(item => stateOf(item) === 'unknown') ? 'unknown' : 'all-seen';
     const left = playable.filter(item => fresh.has(item.id));
     if (!left.length) {
       rows.push({ skillId: skill.id, reason });
@@ -221,7 +220,9 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
   // 불렀다(k 검수 N235).
   let presented = false;
 
-  const view = () =>
+  // 첫 화면의 다음 재생 값은 제시 앞에 셀 수 있다(next) — 셈을 넘기지 않으면 지금 문항에서 센다.
+  const UNCOUNTED = Symbol('uncounted');
+  const view = (first = UNCOUNTED) =>
     current && {
       index,
       total: queue.length,
@@ -231,7 +232,7 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
       replayed: current.replayed,
       audio: current.audio,
       plays: { ...current.plays },
-      next: nextPlay(current.plays, { heard: current.heard }),
+      next: first !== UNCOUNTED ? first : nextPlay(current.plays, { heard: current.heard }),
     };
   const end = () => {
     disposed = true;
@@ -353,6 +354,11 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
         return null;
       }
       const item = queue[at];
+      // 듣기 판정과 재생 셈(허용 횟수 · 첫 화면의 다음 재생 값)은 제시 앞에 한다 — 제시 뒤에 그 셈이 던지면 코치에는 제시가 남고 자리만 올라,
+      // 다시 부를 때 화면에 뜨지 않은 문항을 건너뛰었다(5-3 ② m 검수 R3 · GR3 — 짧은 연습의 l 검수 GL3 · m 검수 V1과 같은 자리).
+      const listening = listeningOf(item);
+      const plays = { allowed: allowedPlays(item), completed: 0, extra: 0 };
+      const firstNext = nextPlay(plays, { heard: !listening });
       let pid = null;
       try {
         pid = coach.present(item);
@@ -363,7 +369,6 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
         return null;
       }
       index = at;
-      const listening = listeningOf(item);
       current = {
         item,
         pid,
@@ -371,9 +376,9 @@ export function createDiagnosticNextSession({ coach, items, plays } = {}) {
         heard: !listening,
         answered: false,
         replayed: false,
-        plays: { allowed: allowedPlays(item), completed: 0, extra: 0 },
+        plays,
       };
-      return view();
+      return view(firstNext);
     },
     // 실제 재생기의 결과만 받는다. 끝까지 들은 재생은 처음이든 다시든 매번 남긴다(실제 재생 수). 다 들은 뒤의 실패는 앞서 들은 사실을 지우지 않는다.
     delivery(status) {

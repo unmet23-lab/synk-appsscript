@@ -60,6 +60,17 @@ test('수가 정수가 아니거나 음수인 줄은 고르지 않는다 · 마�
   assert.equal(pick.last, null);
 });
 
+// 합의 견줌은 정수 한계 근처에서도 반올림하지 않는다 — 두 수를 먼저 더하면 두 합이 같은 수로 반올림되어 합이 더 작은 단위가 해시 차례로
+// 뽑혔다(5-3 ② m 검수 GPT GT2).
+test('합의 견줌은 정수 한계 근처에서도 정확하다 — 날과 받은 차례에 상관없이 합이 더 큰 단위를 고른다(m 검수 GPT GT2)', () => {
+  const routes = routesOf({ a: '가', b: '나' });
+  const MAX = Number.MAX_SAFE_INTEGER;
+  for (let day = 1; day <= 40; day += 1) {
+    assert.equal(pickMonth({ month: [row('a', MAX, 1), row('b', MAX, 2)], routes, day }).unit, 'b', `합이 큰 b(${day})`);
+    assert.equal(pickMonth({ month: [row('b', MAX, 2), row('a', MAX, 1)], routes, day }).unit, 'b', `받은 차례와 상관없이 b(${day})`);
+  }
+});
+
 test('이유는 엔진의 monthReason과 같은 꼴이고, 엔진의 Vellum이 승인된 한국어 문장으로 짓는다(영어 · 몽골어는 줄이 없어 null)', () => {
   const routes = routesOf({ 'ko.grammar.seyo': '-(으)세요' });
   const pick = pickMonth({ month: [row('ko.grammar.seyo', 3, 7)], routes, day: 1 });

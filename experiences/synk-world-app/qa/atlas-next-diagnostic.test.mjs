@@ -802,6 +802,38 @@ test('고르기 — 보류 은행 문항을 만난 지문의 다른 문항은 �
   assert.deepEqual(out.items, [], '보류 은행 문항으로 지문을 읽었다 — w2는 처음이 아니다');
 });
 
+// 낼 후보와 빠진 까닭이 지문 만남 표 하나를 읽는다 — 까닭만 보류 은행을 뺀 문항에서 읽으면 둘이 어긋났다(5-3 ② m 검수 GPT GL1 · 카본 L2 · R2 · GPT GR2 ·
+// Fable F1 — A 전 묶음).
+test('고르기 — 보류 은행 문항과 지문을 나눠 가진 능력의 빠진 까닭도 지문 만남 표로 가른다: 보류 문항의 만남을 모르면 「모름」, 만났으면 「다 봄」(m 검수 GPT GL1)', () => {
+  const pool = [
+    { ...item('w1', 'ko.listening.a', 1, { setId: 'set-w' }), itemKey: 'korean-racing.w1' },
+    item('w2', 'ko.listening.b', 1, { setId: 'set-w' }),
+  ];
+  assert.ok(withheldItem(pool[0]) && !withheldItem(pool[1]), '장면의 전제 — 하나는 보류 은행 문항');
+  const position = positionOf([['ko.listening.a'], ['ko.listening.b']]);
+  const reasons = met => {
+    const out = selectDiagnosticNext({ position, items: pool, exposures: exposuresOf(pool, met) });
+    assert.deepEqual(out.items, [], 'w2는 처음이 아니다');
+    return out.missing.map(row => [row.skillId, row.reason]);
+  };
+  assert.deepEqual(
+    reasons({ w1: null }),
+    [
+      ['ko.listening.a', 'withheld'],
+      ['ko.listening.b', 'unknown'],
+    ],
+    '보류 문항 w1의 만남을 몰라 지문을 읽었는지 모른다 — w2(만나지 않음)가 빠진 까닭은 다 봄이 아니다',
+  );
+  assert.deepEqual(
+    reasons({ w1: true, w2: null }),
+    [
+      ['ko.listening.a', 'withheld'],
+      ['ko.listening.b', 'all-seen'],
+    ],
+    '보류 문항 w1을 측정용으로 만나 지문을 읽었다 — w2 자신의 만남을 몰라도 모름이 아니다',
+  );
+});
+
 // 다음 문항을 내다 코치가 던지면 자리를 올리지 않는다(l 검수 아르곤 Q1 · GPT GQ6).
 test('진행 — 다음 문항을 내다 코치가 던지면 자리를 올리지 않는다: 다시 부르면 그 문항부터 낸다(l 검수 아르곤 Q1 · GPT GQ6)', () => {
   const coach = fakeCoach();
@@ -819,6 +851,34 @@ test('진행 — 다음 문항을 내다 코치가 던지면 자리를 올리지
   assert.equal(session.current, null, '어긋난 자리를 보이지 않는다');
   const first = session.next();
   assert.deepEqual([first.item.id, first.index], ['r1', 0], '실패한 문항부터 다시 낸다');
+});
+
+// 재생 셈(허용 횟수 · 첫 화면의 다음 재생 값)도 제시 앞에 한다 — 제시 뒤에 그 셈이 던지면 코치에 제시가 남고 자리만 올라, 다시 부를 때 화면에 뜨지
+// 않은 문항을 건너뛰었다(5-3 ② m 검수 아르곤 R3 · GPT GR3).
+test('진행 — 재생 셈이 던져도 제시 앞에서 멈춘다: 다시 부르면 같은 문항을 한 번만 낸다(m 검수 아르곤 R3 · GPT GR3)', () => {
+  for (const broken of ['allowedPlays', 'nextPlay']) {
+    const coach = fakeCoach();
+    let fails = 1;
+    const shaky = {
+      ...plays,
+      [broken]: (...args) => {
+        if (fails > 0) {
+          fails -= 1;
+          throw Error(`${broken} failed`);
+        }
+        return plays[broken](...args);
+      },
+    };
+    const presents = () => coach.calls.filter(([name]) => name === 'present').length;
+    const session = createDiagnosticNextSession({ coach, items: [playableItem('r1', 'ko.reading.a'), playableItem('r2', 'ko.reading.a')], plays: shaky });
+    assert.throws(() => session.next(), new RegExp(`${broken} failed`));
+    assert.equal(presents(), 0, `${broken}: 셈이 던지면 내지 않았다`);
+    assert.equal(session.current, null, `${broken}: 어긋난 자리를 보이지 않는다`);
+    const first = session.next();
+    assert.deepEqual([first.item.id, first.index], ['r1', 0], `${broken}: 그 문항부터 다시 낸다`);
+    assert.equal(presents(), 1, `${broken}: 같은 문항을 한 번만 냈다`);
+    assert.deepEqual(first.next, plays.nextPlay(first.plays, { heard: first.heard }), `${broken}: 첫 화면의 다음 재생 값은 지금 문항의 셈과 같다`);
+  }
 });
 
 // 판을 닫은 뒤에는 조작이 새 제시나 기록을 만들지 않는다(l 검수 GPT GQ7).

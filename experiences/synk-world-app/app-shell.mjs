@@ -1186,7 +1186,9 @@ document.addEventListener('change',event=>{const control=event.target;if(control
 // 2단 알림(단계4 계획 §24-6의 5): 떠날 때와 화면이 숨을 때 1단의 모으던 다시 잡기를 먼저 돌리고(막 낸 답의 「오늘 공부함」) 받히지 않은 설정 · 요약을
 // keepalive로 보낸다 — 안드로이드 크롬은 밀어 닫을 때 pagehide 없이 끝나는 일이 많다. 망이 돌아오거나 화면이 다시 보이면 바로 다시 보낸다(retry는 새 이름이라 캐시에 남은 옛 world-push에는 없다 — ?.()로 부른다).
 // 떠날 때 1단의 모으던 다시 잡기를 world-push의 「떠나는 중」 안에서 돌린다 — 그 안에서 나가는 요약도 토큰 갱신을 기다리지 않는다(기기 판 설계 관문 GA1).
-const flushReminders=()=>{const pending=()=>life.reminders?.flushPending?.();if(worldPush)worldPush.flush(pending);else pending();};
+// worldPush가 꺼진 갈래의 비우기도 try로 감싼다 — 알림 모듈의 비우기가 던지면 같은 pagehide의 life.close() · releaseSheet() · account?.stop()이
+// 돌지 않았다(5-3 ② m 검수 F3).
+const flushReminders=()=>{const pending=()=>life.reminders?.flushPending?.();if(worldPush)worldPush.flush(pending);else try{pending();}catch{/* 떠나는 정리를 막지 않는다 */}};
 window.addEventListener('pagehide',()=>{authBoundary++;flushReminders();writing?.dispose();speaking?.dispose();life.close();releaseSheet();account?.stop();});
 window.addEventListener('online',()=>{worldPush?.retry?.();if(client.snapshot)client.refresh().then(refreshTutorAccount).catch(()=>{});});
 // Switching between side-by-side web and desktop windows need not hide either

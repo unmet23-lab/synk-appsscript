@@ -913,10 +913,15 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   heard.panel=false;
  }
  function stopHearing(){watchClock.clear(heard.timer);try{heard.off?.();}catch{/* 닫힌 코치 */}heard={coach:null,off:null,home:false,panel:false,timer:null};}
- const nextViewOf=()=>nextView||=homePlanner?.position?.createView?.({t,has:hasString,formatDate})||null;
+ // 새 길 보기에도 화면 언어를 넘긴다 — 지금 판 보기를 만드는 자리(position.createView)와 같은 꼴이다. 넘기지 않으면 하루 상한 카드의 까닭 줄이
+ // 빈다(5-3 ② m 검수 GM1).
+ const nextViewOf=()=>nextView||=homePlanner?.position?.createView?.({t,has:hasString,formatDate,lang:currentLang})||null;
  // 확인 중 판 — 판을 아직 못 정했거나(플래너를 받기 전 · 생활 판정이 확인 중) 홈 코치의 요약이 자리를 잡기 전. 줄 없이 「기록 확인 중」(21-2).
  // 고정 영문 표제(MY POSITION)는 lang="en"이다 — 새 판 그림과 같다(i 검수 L913 · 여덟째 검수 GG2와 같은 종류).
- const nextChecking=()=>`<div class="wpos life-heading" data-position-next="checking" tabindex="-1" aria-busy="true"><div class="life-poster wpos-poster"><span class="w-print wpos-print" data-print="position" aria-hidden="true"><i></i></span><small class="life-poster-label" lang="en">MY POSITION</small><strong class="life-poster-word">${escape(t('position.title'))}</strong><p class="life-poster-sub">${escape(t('homeTutor.checking'))}</p></div></div>`;
+ // 앞 판 플래너와 짝이 되어 판을 짓지 못한 판(failed)도 같은 머리다 — 기다리는 판(aria-busy)이 아니라 다시 열어 달라는 한 줄이다(5-3 ② l 검수 GZ1).
+ const nextPoster=(state,sub)=>`<div class="wpos life-heading" data-position-next="${state}" tabindex="-1"${state==='checking'?' aria-busy="true"':''}><div class="life-poster wpos-poster"><span class="w-print wpos-print" data-print="position" aria-hidden="true"><i></i></span><small class="life-poster-label" lang="en">MY POSITION</small><strong class="life-poster-word">${escape(t('position.title'))}</strong><p class="life-poster-sub">${escape(sub)}</p></div></div>`;
+ const nextChecking=()=>nextPoster('checking',t('homeTutor.checking'));
+ const nextFailed=()=>nextPoster('failed',t('position.failed'));
  // 엔진 판 한 장의 자료(계약): 칸 셋 · 짧은 진단 · 다시 확인 카드. 만남 줄은 길 표의 묶음 만남이다(4-6e-2 — 판을 열 때 길 표가 열쇠를 보고 다시 선다).
  function nextData(coachNow,P){
   let values={};try{values=getProgress().learningProfileValues()||{};}catch{values={};}
@@ -993,6 +998,9 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
  // 오면 바뀐다)이다. 시험 관문 밖에서 짓는다 — 시험을 고르지 않은 학생의 「이 항목 연습하기」도 같은 표를 읽는다. 계획(weekNext) · 홈 숙제 줄 ·
  // 내 위치(nextData)와 그 칸 규칙은 이 표의 만남 줄과 길만 읽고 만남을 따로 묻지 않는다. 화면은 표의 답을 붙들지 않고 그릴 때마다 묻는다.
  let routesNow={coach:null,key:null,pools:[],routes:null};
+ // 길 표를 짓지 못하는 앞 판 플래너(홈 플래너에 길 표 짓개가 없다)와 짝이 되었나 — 길 표를 지을 때 적고, 내 위치가 「기록 확인 중」 대신 다시 열 수
+ // 있는 오류 판을 그릴 때 본다(5-3 ② l 검수 GZ1). 길 표 짓개의 이름은 아래 받는 자리 하나에만 쓴다.
+ let routesGap=false;
  // 지금 게임 목록(4-6e-1 — 입구가 준 homeGames). 홈 세 줄과 길 표가 같은 목록을 읽는다. 플래너에 목록이 없으면 빈 목록이다.
  function gamesNow(values,now=Date.now()){
   if(typeof homePlanner?.games!=='function')return [];
@@ -1000,12 +1008,15 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   try{progress=getProgress().exportSnapshot()??{};}catch{progress={};}
   try{openGames=homeNext?.openGames?.()??null;}catch{openGames=null;}
   try{storage=target.localStorage??null;}catch{storage=null;}
-  try{const list=homePlanner.games({progress,settings:values,now,openGames,storage});return Array.isArray(list)?list:[];}catch{return [];}
+  // 게임마다 문항 풀이 배열인지 거른다 — 배열 검사를 목록에만 하면 풀이 배열이 아닌 게임 하나가 길 표의 열쇠를 짓다 던져 홈의 이번 주 계획이
+  // 빠지고 내 위치가 「기록 확인 중」에 머물렀다(5-3 ② m 검수 GT1). 풀이 배열이 아니면 빈 풀이고, 게임이 아닌 칸은 뺀다.
+  try{const list=homePlanner.games({progress,settings:values,now,openGames,storage});return Array.isArray(list)?list.filter(game=>game&&typeof game==='object').map(game=>Array.isArray(game.items)?game:{...game,items:[]}):[];}catch{return [];}
  }
  // 시험 형식 풀이 없을 때의 빈 풀 — 늘 같은 배열이라 길 표 캐시가 풀 참조로 빗나가지 않는다(4-6e-2 검수 GC4).
  const NO_MOCK=Object.freeze([]);
  function routesFor(coachNow,values,now=Date.now(),games=gamesNow(values,now)){
   const make=homePlanner?.createRoutes;
+  routesGap=Boolean(homePlanner)&&typeof make!=='function';
   if(typeof make!=='function'||!coachNow||typeof coachNow.exposures!=='function'||!position?.practice)return null;
   const diagnostic=position.items,practice=position.practice.pool,mock=Array.isArray(position.mock?.pool)?position.mock.pool:NO_MOCK;
   const summary=coachNow.summary(),synced=nextSync.coach===coachNow?nextSync.value:null;
@@ -1219,6 +1230,9 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   const scroller=keepScroll?panelNode('[data-position-next]')?.closest?.('#panel-content'):null,scrollTop=scroller?.scrollTop||0,focusKey=keepScroll?nextFocusOf(panelNode('[data-position-next]')):null,openRows=keepScroll?openRowsOf(panelNode('[data-position-next]')):[];
   // 확인 중에 받은 「짧은 진단 시작」은 남겨 두고, 판 감시가 엔진 판으로 다시 그릴 때(redrawNext) 그 사이 다른 학습을 열지 않았으면 한 번 시작한다
   // (검수 s3e1 GB2 — 확인 중이면 내 위치만 열리고 시작이 사라졌다). 판을 그리면 남긴 시작을 지운다(쓰거나 버린다).
+  // 길 표를 짓지 못하는 앞 판 플래너(createRoutes 없음 — 공개 직후 캐시가 섞인 문서)는 기다려도 판이 서지 않는다 — 「기록 확인 중」에 머물지 않고
+  // 다시 열 수 있는 오류 판을 그린다(5-3 ② l 검수 GZ1). 새로 열면 짝이 맞는다.
+  if(!data&&coachNow&&P&&draw&&routesGap){show(t('position.title'),nextFailed(),PANEL);panelNode('[data-position-next]')?.focus?.({preventScroll:true});return;}
   if(!data){if(start)startWanted=asked;show(t('position.title'),nextChecking(),PANEL);panelNode('[data-position-next]')?.focus?.({preventScroll:true});return;}
   const wanted=start||startWanted!==0&&startWanted===asked;startWanted=0;
   const two=topik2Domains(),exams=studentExam(data.values)==='topik2'||two.listening||two.reading?['topik1','topik2']:null;
@@ -1439,8 +1453,11 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   const mapNow=()=>{try{return position.buildPositionMap({summary:coachNow.summary(),events:coachNow.events?.()||[],policy:engine.POLICY,exam:data.map.exam});}catch{return data.map;}};
   return {status:'ready',session,total:session.total,skillName,audioUrl,map:data.map,
    stop(){if(ended)return;ended=true;try{session.stop();}catch{}try{coachNow.flush?.();}catch{}if(session.results().length)diagnosed=true;queueMicrotask(()=>refresh());},
+   // 문항을 하나도 내지 않고 끝낸 판은 진단 끝 기록(finishSet)과 완료 알림(evidenced)을 남기지 않는다 — 답이 없어도 둘을 불렀다(5-3 ② l 검수 GZ2).
+   // 낸 문항은 답 · 건너뜀(results)이거나 지금 문항(current)이다.
    finish(){if(ended)return null;ended=true;try{coachNow.flush?.();}catch{}const results=session.results();if(results.length)diagnosed=true;
-    const set=finishSet(coachNow,'diagnostic');refresh();evidenced();return {set,map:mapNow(),results};}};
+    let shown=results.length>0;if(!shown){try{shown=session.current!=null;}catch{shown=false;}}
+    const set=shown?finishSet(coachNow,'diagnostic'):null;refresh();if(shown)evidenced();return {set,map:mapNow(),results};}};
  }
  // 동아리 튜터의 사흘마다 내 위치 알림이 그날의 칸을 센다(문항 · 세션 없이 지도만, 새 길이면 없음)
  async function clubMap(){
