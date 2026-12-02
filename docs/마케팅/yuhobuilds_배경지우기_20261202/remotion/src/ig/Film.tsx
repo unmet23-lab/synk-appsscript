@@ -30,7 +30,7 @@ const appear = (t: number, a: number, len = 0.22) => interpolate(t, [a, a + len]
 // ───────────────────────── 부품 ─────────────────────────
 
 /** 큰 머리 글 — GPT 이미지로 그린 손글씨(public/hand). h는 글자 높이, 폭이 maxW를 넘으면 줄인다. 들어올 때 한 번 튀어 오른다. */
-const Hand: React.FC<{ t: number; at: number; n: string; top: number; left?: number; h?: number; color?: 'ink' | 'white' | 'butter'; out?: number; center?: boolean; maxW?: number; style?: React.CSSProperties }> = ({ t, at, n, top, left = LEFT - 6, h = 104, color = 'white', out, center = false, maxW = 846, style }) => {
+const Hand: React.FC<{ t: number; at: number; n: string; top: number; left?: number; h?: number; color?: 'ink' | 'white' | 'butter'; out?: number; center?: boolean; maxW?: number; style?: React.CSSProperties }> = ({ t, at, n, top, left = LEFT - 6, h = 104, color = 'ink', out, center = false, maxW = 846, style }) => {
   const [w0, h0] = HAND[n];
   const k = Math.min(h / h0, maxW / w0);
   const a = interpolate(t, [at, at + 0.12], [0, 1], clamp) * (out ? interpolate(t, [out - 0.06, out], [1, 0], clamp) : 1);
@@ -135,14 +135,13 @@ export const Sock: React.FC<{ vid?: string; from: number }> = ({ vid, from }) =>
 const Tool: React.FC<{ t: number }> = ({ t }) => {
   const k = 855 / 1080;
   return (
-    <AbsoluteFill style={{ backgroundColor: INK }}>
+    <AbsoluteFill style={{ backgroundColor: BUTTER }}>
       <Hand t={t} at={T.tool + 0.03} n="o1" top={278} h={112} />
-      <Hand t={t} at={T.free} n="o2" top={396} h={122} color="butter" />
-      <Card w={855} h={1000 * k} style={{ left: 65, top: 560 + (1 - appear(t, T.tool, 0.25)) * 40, opacity: appear(t, T.tool, 0.25), transform: `scale(${1 + 0.035 * interpolate(t, [T.tool, T.use], [0, 1], clamp)})`, transformOrigin: '427px 200px' }}>
+      <Hand t={t} at={T.free} n="o2" top={396} h={122} />
+      <Card w={855} h={960 * k} style={{ left: 65, top: 556 + (1 - appear(t, T.tool, 0.25)) * 40, opacity: appear(t, T.tool, 0.25), transform: `scale(${1 + 0.035 * interpolate(t, [T.tool, T.use], [0, 1], clamp)})`, transformOrigin: '427px 200px' }}>
         <OffthreadVideo src={staticFile(REC.open.src)} muted style={{ width: 855, height: 1500 * k }} />
       </Card>
-      <div style={{ position: 'absolute', left: 0, top: 1180, width: 1080, height: 300, background: 'linear-gradient(180deg, rgba(10,10,10,0) 0, rgba(10,10,10,0.9) 110px, rgba(10,10,10,1) 100%)', opacity: appear(t, T.nolog) }} />
-      <Small t={t} at={T.nolog} top={1330} size={52} color={WHITE}>
+      <Small t={t} at={T.nolog} top={1352} size={54} color={INK}>
         로그인 없이 열고 바로 썼어요
       </Small>
     </AbsoluteFill>
@@ -155,16 +154,16 @@ const Use: React.FC<{ t: number }> = ({ t }) => {
   const kr = 855 / REC.run.w;
   const kw = 740 / REC.result.w;
   return (
-    <AbsoluteFill style={{ backgroundColor: INK }}>
+    <AbsoluteFill style={{ backgroundColor: BUTTER }}>
       {inWin(t, T.use, T.wait) && (
         <>
           <Hand t={t} at={T.use + 0.03} n="u1" top={278} h={112} out={T.wait} />
-          <Hand t={t} at={T.run} n="u2" top={396} h={118} color="butter" out={T.wait} />
+          <Hand t={t} at={T.run} n="u2" top={396} h={118} out={T.wait} />
         </>
       )}
       {inWin(t, T.use, T.run) && (
         <Card w={600} h={REC.upload.h * ku} style={{ left: 192, top: 536 + (1 - appear(t, T.use, 0.2)) * 30, opacity: appear(t, T.use, 0.2) }}>
-          <OffthreadVideo src={staticFile(REC.upload.src)} muted playbackRate={2} trimBefore={F(1.95)} style={{ width: 600, height: REC.upload.h * ku }} />
+          {t < T.use + 0.3 ? <OffthreadVideo src={staticFile('rec/ui_upA.mp4')} muted style={{ width: 600, height: REC.upload.h * ku }} /> : <OffthreadVideo src={staticFile('rec/ui_upB.mp4')} muted style={{ width: 600, height: REC.upload.h * ku }} />}
           <Box p={interpolate(t, [T.use, T.use + 0.12, T.use + 0.3, T.use + 0.4], [0, 1, 1, 0], clamp)} k={ku} r={REC.upload.box} pad={2} />
         </Card>
       )}
@@ -178,16 +177,16 @@ const Use: React.FC<{ t: number }> = ({ t }) => {
       {inWin(t, T.wait, T.feat) && (
         <>
           <Hand t={t} at={T.wait} n="u3" top={278} h={108} />
-          <Hand t={t} at={T.secs} n="u4" top={392} h={128} color="butter" />
+          <Hand t={t} at={T.secs} n="u4" top={392} h={128} />
           <Card w={740} h={REC.result.h * kw} style={{ left: 122, top: 528 + (1 - appear(t, T.wait, 0.25)) * 30, opacity: appear(t, T.wait, 0.25) }}>
             <OffthreadVideo src={staticFile(REC.result.src)} muted playbackRate={2.4} trimBefore={F(0.5)} style={{ width: 740, height: REC.result.h * kw }} />
           </Card>
         </>
       )}
-      <Small t={t} at={T.use + 0.1} top={1272} size={36} color={BUTTER}>
+      <Small t={t} at={T.use + 0.1} top={1272} size={38} color={INK}>
         들어가는 주소
       </Small>
-      <Small t={t} at={T.use + 0.15} top={1318} size={46} color={WHITE}>
+      <Small t={t} at={T.use + 0.15} top={1318} size={46} color={INK}>
         huggingface.co/spaces/
         <br />
         briaai/BRIA-RMBG-3.0
@@ -209,36 +208,36 @@ const Fur: React.FC<{ t: number }> = ({ t }) => {
       <CamImg src="img/plush_before.jpg" w={PX.w} h={PX.h} cam={c2} clip={`inset(0 0 0 ${p * 100}%)`} opacity={p >= 1 ? 0 : 1} />
       <CamImg src="img/plush_cut.png" w={PX.w} h={PX.h} cam={c2} clip={`inset(0 ${(1 - p) * 100}% 0 0)`} />
       {p > 0.005 && p < 0.995 && <div style={{ position: 'absolute', left: p * 1080 - 4, top: 0, width: 8, height: 1920, backgroundColor: WHITE, boxShadow: '0 0 22px rgba(0,0,0,0.5)' }} />}
-      <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 516, backgroundColor: INK }} />
+      <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 560, background: `linear-gradient(180deg, ${BUTTER} 0, ${BUTTER} 500px, rgba(245,196,69,0) 560px)` }} />
       <Hand t={t} at={T.feat + 0.03} n="f1" top={270} h={104} />
-      <Hand t={t} at={T.fur} n="f2" top={382} h={112} color="butter" />
+      <Hand t={t} at={T.fur} n="f2" top={382} h={112} />
     </AbsoluteFill>
   );
 };
-const GW = 405;
-const GK = GW / 560; // 사진에서 유리병 둘레 560px 폭을 405로
+const GW = 380;
+const GK = GW / 560; // 사진에서 유리병 둘레 560px 폭을 380으로
 const GX = 255;
 const GY = 150;
 const GH = 1150 * GK;
-const GlassCard: React.FC<{ src: string; left: number; a: number; label: string; field?: boolean; children?: React.ReactNode }> = ({ src, left, a, label, field = false, children }) => (
-  <div style={{ position: 'absolute', left, top: 548 + (1 - a) * 24, opacity: a }}>
-    <div style={{ width: GW, height: GH, borderRadius: 18, overflow: 'hidden', position: 'relative', backgroundColor: field ? BUTTER : INK }}>
+const GlassCard: React.FC<{ src: string; left: number; a: number; label: string; children?: React.ReactNode }> = ({ src, left, a, label, children }) => (
+  <div style={{ position: 'absolute', left, top: 526 + (1 - a) * 24, opacity: a }}>
+    <div style={{ width: GW, height: GH, borderRadius: 18, overflow: 'hidden', position: 'relative', backgroundColor: WHITE, boxShadow: '0 12px 34px rgba(60,40,0,0.35)' }}>
       <Img src={staticFile(src)} style={{ position: 'absolute', left: -GX * GK, top: -GY * GK, width: PX.w * GK, height: PX.h * GK }} />
       {children}
     </div>
-    <div style={{ marginTop: 14, fontFamily: KO, fontSize: 42, fontWeight: 800, letterSpacing: '-0.03em', color: field ? BUTTER : WHITE }}>{label}</div>
+    <div style={{ marginTop: 14, fontFamily: KO, fontSize: 42, fontWeight: 800, letterSpacing: '-0.03em', color: INK }}>{label}</div>
   </div>
 );
 const Glass: React.FC<{ t: number }> = ({ t }) => {
   const push = interpolate(t, [T.glass, T.crop], [0, 1], clamp);
   const ring = appear(t, T.kitchen, 0.2);
   return (
-    <AbsoluteFill style={{ backgroundColor: INK }}>
-      <Hand t={t} at={T.glass + 0.03} n="g1" top={278} h={104} />
-      <Hand t={t} at={T.kitchen} n="g2" top={392} h={118} color="butter" />
-      <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + 0.035 * push})`, transformOrigin: '492px 900px' }}>
-        <GlassCard src="img/glass_before.jpg" left={76} a={appear(t, T.glass, 0.2)} label="넣은 사진" />
-        <GlassCard src="img/glass_cut.png" left={503} a={appear(t, T.glass + 0.25, 0.25)} label="배경 지운 결과" field>
+    <AbsoluteFill style={{ backgroundColor: BUTTER }}>
+      <Hand t={t} at={T.glass + 0.03} n="g1" top={282} left={90} h={98} />
+      <Hand t={t} at={T.kitchen} n="g2" top={390} left={90} h={108} />
+      <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + 0.02 * push})`, transformOrigin: '492px 900px' }}>
+        <GlassCard src="img/glass_before.jpg" left={96} a={appear(t, T.glass, 0.2)} label="넣은 사진" />
+        <GlassCard src="img/glass_cut.png" left={494} a={appear(t, T.glass + 0.25, 0.25)} label="배경 지운 결과">
           {ring > 0 && <div style={{ position: 'absolute', left: (324 - GX) * GK - 8, top: (430 - GY) * GK, width: 430 * GK + 14, height: 560 * GK, borderRadius: 40, border: `9px solid ${INK}`, opacity: ring, transform: `scale(${1.06 - 0.06 * ring})` }} />}
         </GlassCard>
       </div>
@@ -258,33 +257,53 @@ const Crop: React.FC<{ t: number }> = ({ t }) => {
   const Y = (y: number) => cam.cy + (y - cam.y) * cam.s;
   const l = X(C.x * f), r = X(PH.w + (C.x + C.s - PH.w) * f), tp = Y(C.y * f), b = Y(PH.h + (C.y + C.s - PH.h) * f);
   return (
-    <AbsoluteFill style={{ backgroundColor: INK }}>
-      <CamImg src="img/room_before.jpg" cam={cam} opacity={0.28} />
+    <AbsoluteFill style={{ backgroundColor: BUTTER }}>
+      <AbsoluteFill style={{ filter: 'brightness(0.42)' }}>
+        <CamImg src="img/room_before.jpg" cam={cam} />
+      </AbsoluteFill>
       <CamImg src="img/room_before.jpg" cam={cam} clip={`inset(${Math.max(0, tp)}px ${Math.max(0, 1080 - r)}px ${Math.max(0, 1920 - b)}px ${Math.max(0, l)}px)`} />
-      <div style={{ position: 'absolute', left: l - 5, top: tp - 5, width: r - l + 10, height: b - tp + 10, border: `9px solid ${BUTTER}`, borderRadius: 10 }} />
-      <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 480, background: `linear-gradient(180deg, ${INK} 0, ${INK} 440px, rgba(10,10,10,0) 480px)` }} />
+      <div style={{ position: 'absolute', left: l - 5, top: tp - 5, width: r - l + 10, height: b - tp + 10, border: `9px solid ${WHITE}`, borderRadius: 10 }} />
+      {/* 손가락이 오른쪽 아래 모서리를 잡아 끈다 */}
+      {f > 0 && u < 0.3 && <div style={{ position: 'absolute', left: r - 46, top: b - 46, width: 92, height: 92, borderRadius: 46, backgroundColor: 'rgba(10,10,10,0.62)', border: `7px solid ${WHITE}`, opacity: 1 - u / 0.3 }} />}
+      <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 540, background: `linear-gradient(180deg, ${BUTTER} 0, ${BUTTER} 496px, rgba(245,196,69,0) 540px)` }} />
       <Hand t={t} at={T.crop + 0.03} n="c1" top={270} h={104} />
-      <Hand t={t} at={T.frame - 0.05} n="c2" top={382} h={108} color="butter" />
+      <Hand t={t} at={T.frame - 0.05} n="c2" top={382} h={108} />
+      <div style={{ position: 'absolute', left: 0, top: 1346, width: 984, textAlign: 'center', opacity: appear(t, T.crop + 0.5) }}>
+        <span style={{ fontFamily: KO, fontSize: 46, fontWeight: 800, letterSpacing: '-0.035em', color: WHITE, backgroundColor: 'rgba(10,10,10,0.82)', borderRadius: 16, padding: '12px 26px' }}>휴대폰 사진 앱의 「자르기」면 돼요</span>
+      </div>
     </AbsoluteFill>
   );
 };
 
 /** ⑥ 결과 — 실제 화면(s2): 신발만 자른 사진의 결과에서 막대를 끈다 · 위에 「빨래 5개 → 0개」. */
 const Ok: React.FC<{ t: number }> = ({ t }) => {
-  const k = 855 / REC.ok.w;
+  const W = 408, H = 520;
+  const k = 590 / REC.ok.w;
+  const l = appear(t, T.ok, 0.2);
+  const r = appear(t, T.gone - 0.2, 0.2);
+  const lab = (txt: string, n: string) => (
+    <div style={{ marginTop: 16, fontFamily: KO, fontWeight: 800, letterSpacing: '-0.035em', color: INK }}>
+      <div style={{ fontSize: 42 }}>{txt}</div>
+      <div style={{ fontSize: 76, letterSpacing: '-0.05em', lineHeight: 1.1 }}>{n}</div>
+    </div>
+  );
   return (
-    <AbsoluteFill style={{ backgroundColor: INK }}>
-      <Hand t={t} at={T.ok + 0.03} n="k1" top={270} h={108} />
-      <Hand t={t} at={T.gone - 0.75} n="k2" top={384} h={122} maxW={400} />
-      <Hand t={t} at={T.gone} n="k3" top={384} h={122} left={640} maxW={230} color="butter" />
-      {appear(t, T.gone - 0.06) > 0 && (
-        <svg viewBox="0 0 24 24" style={{ position: 'absolute', left: 486, top: 400, width: 120, height: 92, opacity: appear(t, T.gone - 0.06) }} fill="none" stroke={WHITE} strokeWidth={3.4} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M2 12.6c6-.9 13-1 19.4-.4M14.6 5.4c2 2.600 4.300 5 7 6.800-2.800 1.400-5.200 3.600-7.200 6.400" />
-        </svg>
-      )}
-      <Card w={855} h={REC.ok.h * k} style={{ left: 65, top: 530 + (1 - appear(t, T.ok, 0.25)) * 30, opacity: appear(t, T.ok, 0.25), transform: `scale(${1 + 0.03 * interpolate(t, [T.ok, T.m1], [0, 1], clamp)})` }}>
-        <OffthreadVideo src={staticFile(REC.ok.src)} muted playbackRate={1.75} trimBefore={F(0.9)} style={{ width: 855, height: REC.ok.h * k }} />
-      </Card>
+    <AbsoluteFill style={{ backgroundColor: BUTTER }}>
+      <Hand t={t} at={T.ok + 0.03} n="k1" top={300} h={124} />
+      <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + 0.03 * interpolate(t, [T.ok, T.m1], [0, 1], clamp)})`, transformOrigin: '492px 800px' }}>
+        <div style={{ position: 'absolute', left: 74, top: 520 + (1 - l) * 30, opacity: l }}>
+          <div style={{ width: W, height: H, borderRadius: 20, overflow: 'hidden', position: 'relative', backgroundColor: WHITE, boxShadow: '0 12px 34px rgba(60,40,0,0.35)' }}>
+            <Img src={staticFile('img/room_cut.png')} style={{ position: 'absolute', left: -50, top: -190, width: 510, height: (510 * PH.h) / PH.w }} />
+          </div>
+          {lab('그냥 올렸을 때', '빨래 5개')}
+        </div>
+        <div style={{ position: 'absolute', left: 502, top: 520 + (1 - r) * 30, opacity: r }}>
+          <div style={{ width: W, height: H, borderRadius: 20, overflow: 'hidden', position: 'relative', backgroundColor: WHITE, boxShadow: '0 12px 34px rgba(60,40,0,0.35)' }}>
+            <OffthreadVideo src={staticFile(REC.ok.src)} muted playbackRate={1.75} trimBefore={F(0.9)} style={{ position: 'absolute', left: -91, top: -13, width: 590, height: REC.ok.h * k }} />
+          </div>
+          {lab('잘라서 올렸을 때', '빨래 0개')}
+        </div>
+      </div>
     </AbsoluteFill>
   );
 };
@@ -306,10 +325,10 @@ const Made: React.FC<{ t: number }> = ({ t }) => {
   const a = appear(t, T.card, 0.28);
   const s = 1 + 0.03 * interpolate(t, [T.card, T.again], [0, 1], clamp);
   return (
-    <AbsoluteFill style={{ backgroundColor: INK }}>
+    <AbsoluteFill style={{ backgroundColor: BUTTER }}>
       <Hand t={t} at={T.card + 0.03} n="m1" top={270} h={106} />
-      <Hand t={t} at={T.end7 - 0.3} n="m2" top={384} h={122} color="butter" />
-      <div style={{ position: 'absolute', left: 122, top: 536 + (1 - a) * 40, width: 740, height: 860, opacity: a, transform: `scale(${s})`, transformOrigin: '370px 430px', borderRadius: 28, overflow: 'hidden', backgroundColor: MINT, boxShadow: '0 18px 50px rgba(0,0,0,0.5)' }}>
+      <Hand t={t} at={T.end7 - 0.3} n="m2" top={384} h={122} />
+      <div style={{ position: 'absolute', left: 122, top: 536 + (1 - a) * 40, width: 740, height: 860, opacity: a, transform: `scale(${s})`, transformOrigin: '370px 430px', borderRadius: 28, overflow: 'hidden', backgroundColor: MINT, boxShadow: '0 16px 44px rgba(60,40,0,0.4)' }}>
         <div style={{ position: 'absolute', left: 48, top: 48, fontFamily: KO, fontSize: 58, fontWeight: 800, letterSpacing: '-0.045em', color: INK }}>흰 운동화 나눔합니다</div>
         {/* 그림자 — 신발 아래 부드러운 타원 */}
         <div style={{ position: 'absolute', left: 130, top: 690, width: 480, height: 70, borderRadius: 999, background: 'radial-gradient(closest-side, rgba(10,10,10,0.28), rgba(10,10,10,0))' }} />
@@ -333,39 +352,35 @@ const Again: React.FC<{ t: number }> = ({ t }) => {
       <CamImg src="img/room_before.jpg" cam={cam} clip={`inset(0 0 0 ${p * 100}%)`} opacity={p >= 1 ? 0 : 1} />
       {p > 0.005 && p < 0.995 && <div style={{ position: 'absolute', left: p * 1080 - 4, top: 0, width: 8, height: 1920, backgroundColor: WHITE, boxShadow: '0 0 22px rgba(0,0,0,0.5)' }} />}
       <TopShade solid={400} fade={600} o={1 - p} />
-      <Hand t={t} at={T.again + 0.02} n="a1" top={278} h={108} out={T.again + 0.75} />
+      <Hand t={t} at={T.again + 0.02} n="a1" top={278} h={108} color="white" out={T.again + 0.75} />
       <Hand t={t} at={T.again + 0.8} n="a2" top={278} h={108} color="ink" />
       <Hand t={t} at={T.again + 1.1} n="a3" top={392} h={124} color="ink" />
     </AbsoluteFill>
   );
 };
 
-/** ⑨ 자료 안내 — 나눔 상자 옆 몽글이(Omni e1) 위에 받는 것 세 줄과 자료 PDF 첫 장. */
-const NOTE = ['뒤에 물건이 남을 때', '유리 속이 남을 때', '나눔 글 쓰는 법'];
+/** ⑨ 자료 안내 — 나눔 상자 옆 몽글이(Omni e1) 위에 받는 것 세 줄(크게). */
+const NOTE = ['뒤에 물건까지 남을 때', '유리 속에 부엌이 남을 때', '나눔 글 쓰는 요청문'];
 const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
   const t = useCurrentFrame() / FPS + T.cta;
   const len = ending === 'post' ? LEN_POST : LEN;
   const end = len - ENDING_SECONDS;
-  const note = appear(t, T.cta + 0.25, 0.3);
   const word = ending === 'post' ? TG.word : T.word;
   return (
-    <AbsoluteFill style={{ backgroundColor: INK }}>
+    <AbsoluteFill style={{ backgroundColor: BUTTER }}>
       <AbsoluteFill style={{ transform: 'translateY(330px)' }}>
         <Shot vid={PICK.end.vid} still="img/i_box.jpg" from={PICK.end.from} zoom={1 + 0.04 * interpolate(t, [T.cta, end], [0, 1], clamp)} ox={540} oy={1150} />
       </AbsoluteFill>
-      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,10,10,1) 0, rgba(10,10,10,1) 440px, rgba(10,10,10,0.84) 880px, rgba(10,10,10,0) 1140px)' }} />
+      <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, ${BUTTER} 0, ${BUTTER} 700px, rgba(245,196,69,0) 1010px)` }} />
       <Hand t={t} at={T.cta + 0.05} n="t1" top={274} h={104} />
-      <Hand t={t} at={word} n={ending === 'post' ? 't3' : 't2'} top={388} h={108} color="butter" />
-      <div style={{ position: 'absolute', left: LEFT, top: 540 + (1 - note) * 20, opacity: note }}>
-        <div style={{ fontFamily: KO, fontSize: 34, fontWeight: 700, letterSpacing: '-0.02em', color: SOFT }}>{ending === 'post' ? '자료 주소에 담은 것' : 'DM으로 받는 PDF'}</div>
-        <div style={{ marginTop: 10, fontFamily: KO, fontSize: 50, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.3, color: WHITE, whiteSpace: 'nowrap', textShadow: '0 2px 18px rgba(0,0,0,0.6)' }}>
-          {NOTE.map((l) => (
-            <div key={l}>{l}</div>
-          ))}
-        </div>
-      </div>
-      <div style={{ position: 'absolute', left: 660, top: 516 + (1 - note) * 30, opacity: note, transform: 'rotate(4deg)', width: 250, height: 444, borderRadius: 10, overflow: 'hidden', boxShadow: '0 14px 40px rgba(0,0,0,0.6)', outline: '2px solid rgba(255,255,255,0.5)', backgroundColor: INK }}>
-        <Img src={staticFile('img/pdf1.png')} style={{ width: 250, height: 444 }} />
+      <Hand t={t} at={word} n={ending === 'post' ? 't3' : 't2'} top={388} h={112} />
+      <div style={{ position: 'absolute', left: LEFT, top: 552, fontFamily: KO, fontSize: 50, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.36, color: INK, whiteSpace: 'nowrap' }}>
+        {NOTE.map((l, i) => (
+          <div key={l} style={{ opacity: appear(t, T.cta + 0.3 + i * 0.22), transform: `translateX(${(1 - appear(t, T.cta + 0.3 + i * 0.22)) * -18}px)` }}>
+            {l}
+          </div>
+        ))}
+        <div style={{ marginTop: 6, fontSize: 38, fontWeight: 700, opacity: appear(t, word) }}>{ending === 'post' ? '자료 주소는 게시글에' : 'PDF 한 장을 DM으로 보내 드려요'}</div>
       </div>
     </AbsoluteFill>
   );
@@ -403,11 +418,12 @@ export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }
       </Sequence>
       {inWin(t, T.card, T.again) && <Made t={t} />}
       {inWin(t, T.again, T.cta) && <Again t={t} />}
-      <Sequence from={F(T.cta)} durationInFrames={F(end) - F(T.cta)} name="자료 안내">
-        <Cta ending={ending} />
-      </Sequence>
       <Sequence from={F(end)} durationInFrames={F(len) - F(end)} name="고정 엔딩">
         <Ending channel="yuhobuilds" voice={voice} />
+      </Sequence>
+      {/* 엔딩 첫 장이 빈 검정이라(이해 시험 r1 h · G 「26초에 화면이 빈다」) 자료 칸을 그 위에 0.2초 더 두고, 글이 선 뒤에 넘긴다 */}
+      <Sequence from={F(T.cta)} durationInFrames={F(end) - F(T.cta) + 6} name="자료 안내">
+        <Cta ending={ending} />
       </Sequence>
 
       {bgm && <Audio src={staticFile(BGM.file)} volume={(f: number) => MASTER * BGM.vol * interpolate(f, [F(end - 0.3), F(end + 0.6)], [1, 0.45], clamp) * interpolate(f, [F(len - BGM.fadeOut), F(len)], [1, 0], clamp)} />}

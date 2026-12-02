@@ -31,7 +31,7 @@ export const T = {
   ok: 15.80,
   // ⑥ 결과 — V6 15.55 「빨래 다섯 개가, 싹 빠졌어요」
   gone: 16.75, // 「싹」
-  m1: 17.35,
+  m1: 17.65,
   card: 18.60,
   // ⑦ 이걸로 만든 것 — V7 18.35 「이대로 나눔 글에 올리면 끝」
   end7: 19.64, // 「끝」
@@ -60,7 +60,7 @@ export const VO: { id: string; at: number }[] = [
 /** 실제 화면 조각(remotion/public/rec) — 녹화 s1 · s2(540×960 화면을 배율 2로 찍은 장)를 실제 시간대로 이어 자른 것(시안/녹화/장잇기.py). */
 export const REC = {
   open: { src: 'rec/ui_open.mp4', w: 1080, h: 1500, dur: 0 }, // a4 장 0~33 · y 0부터 — 도구의 첫 화면
-  upload: { src: 'rec/ui_upload.mp4', w: 1080, h: 1240, dur: 0, box: { x: 64, y: 119, w: 952, h: 720 } }, // a4 · y 660부터
+  upload: { src: 'rec/ui_upB.mp4', w: 1080, h: 1240, dur: 0, box: { x: 64, y: 119, w: 952, h: 720 } }, // a4 · y 660부터
   run: { src: 'rec/ui_run.mp4', w: 1080, h: 620, dur: 0, btn: { x: 64, y: 285, w: 952, h: 108 } }, // a4 · y 620부터
   result: { src: 'rec/ui_result.mp4', w: 1080, h: 1060, dur: 0 }, // a4 장 138~210 · y 430부터 — 결과가 뜨고 막대를 끈다
   ok: { src: 'rec/ui_ok.mp4', w: 1080, h: 1000, dur: 0 }, // a3 장 122~196 · y 460부터 — 신발만 자른 사진의 결과와 막대
@@ -94,7 +94,7 @@ export const SFX: { file: string; at: number; v: number }[] = [
   { file: 'swish', at: 15.00, v: 0.38 },
   { file: 'swish', at: 15.80, v: 0.3 },
   { file: 'thud', at: 16.75, v: 0.46 },
-  { file: 'swish', at: 17.35, v: 0.28 },
+  { file: 'swish', at: 17.65, v: 0.28 },
   { file: 'tok', at: 18.60, v: 0.36 },
   { file: 'tok', at: 19.64, v: 0.42 },
   { file: 'swish', at: 20.25, v: 0.34 },
@@ -109,4 +109,4 @@ export const SFX_END: Record<'dm' | 'post', { file: string; at: number; v: numbe
   post: [{ file: 'tok', at: 23.58, v: 0.42 }],
 };
 
-export const BGM = { file: 'bgm.wav', vol: 0.34, fadeOut: 0.6 };
+export const BGM = { file: 'bgm.wav', vol: 0.38, fadeOut: 0.6 };
