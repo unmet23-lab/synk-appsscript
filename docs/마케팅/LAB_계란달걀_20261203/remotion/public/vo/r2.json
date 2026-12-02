@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r2",
+ "text": "계란, 달걀, 같은 거야!",
+ "dur": 1.658,
+ "words": [
+  {
+   "text": "계란,",
+   "start": 0.02,
+   "end": 0.423
+  },
+  {
+   "text": "달걀,",
+   "start": 0.484,
+   "end": 0.827
+  },
+  {
+   "text": "같은",
+   "start": 0.887,
+   "end": 1.231
+  },
+  {
+   "text": "거야!",
+   "start": 1.311,
+   "end": 1.658
+  }
+ ],
+ "source": {
+  "key": "b5be66cd5f543852c951eb217aa27024",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 6005,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "다정한 친구가 웃으며, 이름만 둘이고 같은 달걀이라고 또박또박 쉽게 알려 준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 466
+ }
+}

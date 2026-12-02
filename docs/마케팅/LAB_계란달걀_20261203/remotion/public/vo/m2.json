@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "뭐가 달라?",
+ "dur": 0.999,
+ "words": [
+  {
+   "text": "뭐가",
+   "start": 0.2,
+   "end": 0.465
+  },
+  {
+   "text": "달라?",
+   "start": 0.547,
+   "end": 0.999
+  }
+ ],
+ "source": {
+  "key": "76c5f45b71d58276fb5123e7e722e7c1",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6002,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "둘이 똑같아 보이는데 이름이 달라서, 작은 친구가 진짜 궁금하고 살짝 당황한 목소리로 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

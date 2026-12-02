@@ -1,0 +1,100 @@
+{
+  "_예산": 100,
+  "_배우는말": [
+    {
+      "말": "계란, 달걀, 같은 거야",
+      "한글": "계란 = 달걀",
+      "읽기": "gye-ran = dal-gyal",
+      "뜻": "Same egg, two names!",
+      "초": 3.8,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "r2",
+        "r2b"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "turns its dome toward the right egg carton and looks at it, puzzled"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "tilts its whole dome slowly to one side"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "knocks both eggs softly on the edge of the pan together"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "its eyes grow even bigger and rounder in amazement"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "gestures with one small arm toward the frying pan, then toward the two egg cartons"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "bounces once proudly"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "flutters a little closer toward Mongle"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "stretches up even taller in shock"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "stays squashed flat and dizzy between the frying pan and the egg tart plate"
+  }
+}

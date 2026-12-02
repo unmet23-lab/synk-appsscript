@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "계란? 달걀?",
+ "dur": 1.65,
+ "words": [
+  {
+   "text": "계란?",
+   "start": 0.2,
+   "end": 0.643
+  },
+  {
+   "text": "달걀?",
+   "start": 1.025,
+   "end": 1.65
+  }
+ ],
+ "source": {
+  "key": "1e3dad709ed7cb1d189489fdcb4c1264",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6001,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "부엌 조리대에 똑같이 생긴 달걀 상자 두 개가 놓여 있는데 이름표가 서로 다르다. 작은 친구가 두 상자를 번갈아 보며 고개를 갸웃하고 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 458
+ }
+}

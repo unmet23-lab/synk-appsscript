@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r1",
+ "text": "깨 볼까?",
+ "dur": 1.294,
+ "words": [
+  {
+   "text": "깨",
+   "start": 0.15,
+   "end": 0.331
+  },
+  {
+   "text": "볼까?",
+   "start": 0.472,
+   "end": 1.294
+  }
+ ],
+ "source": {
+  "key": "87e4e7f9e1bacb3b7dcd711374bc0475",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6003,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "다정한 친구가 양손에 달걀을 하나씩 들고 프라이팬 위에서, 장난스럽고 밝게 제안한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 330
+ }
+}

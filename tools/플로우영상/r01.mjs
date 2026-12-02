@@ -16,6 +16,7 @@ try {
   await L.unmin(page, R);
   await L.fixInput(page, R);
   res._projects = res._projects || {};
+  let 크레딧은프로젝트에서 = false; // 첫 화면에 계정 창이 없으면 프로젝트를 연 뒤 읽는다(12-03)
   if (!res._projects[PJ]) {
     await page.goto(L.FLOW_HOME);
     try { await page.waitForLoadState(); } catch {}
@@ -27,9 +28,22 @@ try {
     }
     L.step(R, "첫 화면", home);
     if (!home.home) throw new Error("멈춤 — Flow 첫 화면이 아님");
-    const c0 = await L.readCredits(page, R, "시작 전 " + PJ, R + "_계정창");
-    Object.assign(res, { _creditsStart: c0.credits, _creditsStartAt: c0.at });
-    L.saveRes(res);
+    // 12-03: Flow 첫 화면이 flow.google.com으로 바뀌며 오른쪽 위 「계정 세부정보」 단추가 없어지고 구글 공통 계정 링크(「Google 계정: 이름 (메일)」)만 남았다.
+    // 프로젝트 화면에는 그 단추가 그대로라, 첫 화면에서는 계정 링크로 메일만 확인하고 크레딧은 프로젝트를 연 뒤 읽는다(현장 노트 브라우저_게시 「Google Flow」).
+    try {
+      const c0 = await L.readCredits(page, R, "시작 전 " + PJ, R + "_계정창");
+      Object.assign(res, { _creditsStart: c0.credits, _creditsStartAt: c0.at });
+      L.saveRes(res);
+    } catch (e) {
+      if (!/계정 창 단추/.test(String(e))) throw e;
+      const who = await page.evaluate((mail) => {
+        const links = [...document.querySelectorAll('a[aria-label^="Google 계정"]')].map((a) => a.getAttribute("aria-label") || "");
+        return { n: links.length, ok: links.some((s) => s.includes(mail)) };
+      }, L.EMAIL);
+      L.step(R, "첫 화면 계정 링크", who); // 링크 글에는 계정 주인 이름이 들어 있어 적지 않는다(공개 저장소)
+      if (!who.ok) throw new Error("멈춤 — 첫 화면 계정이 " + L.ACCOUNT + "가 아님");
+      크레딧은프로젝트에서 = true;
+    }
     const np = await page.evaluate(() => {
       const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
       const c = [...document.querySelectorAll("button, a, [role=button]")].filter(vis).filter((e) => /새 프로젝트/.test(e.innerText || ""));
@@ -58,6 +72,11 @@ try {
     const ready = await page.evaluate(() => !!document.querySelector("[role=textbox], [contenteditable=true]") && !!document.querySelector('button[aria-label="설정 트리거"]'));
     if (ready) break;
     await page.waitForTimeout(1500);
+  }
+  if (크레딧은프로젝트에서) {
+    const c0 = await L.readCredits(page, R, "시작 전(프로젝트) " + PJ, R + "_계정창");
+    Object.assign(res, { _creditsStart: c0.credits, _creditsStartAt: c0.at });
+    L.saveRes(res);
   }
   // 설정 창 읽기
   await L.openSettings(page);

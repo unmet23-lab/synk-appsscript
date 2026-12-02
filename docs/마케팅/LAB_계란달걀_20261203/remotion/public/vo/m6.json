@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6",
+ "text": "계란… 달걀… 에그…",
+ "dur": 1.548,
+ "words": [
+  {
+   "text": "계란…",
+   "start": 0.19,
+   "end": 0.575
+  },
+  {
+   "text": "달걀…",
+   "start": 0.636,
+   "end": 1.061
+  },
+  {
+   "text": "에그…",
+   "start": 1.122,
+   "end": 1.548
+  }
+ ],
+ "source": {
+  "key": "1e7e8e96efb8d5ffe9cf5d4883bed2bd",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6110,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "머리가 핑 돌아 납작하게 주저앉은 작은 친구가, 기운 없이 낮고 조용하게 세 이름을 천천히 중얼거린다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 440
+ }
+}

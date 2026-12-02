@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a23906-49b6-72b1-ba3f-b149705bf498"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll generate one portrait felt-diorama image using the three character references and your scene layout.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"A cozy felt kitchen scene with flattened Mongle, laughing Marin, and grinning Kkamong beside breakfast treats."}}
+{"type":"turn.completed","usage":{"input_tokens":98139,"cached_input_tokens":84864,"cache_write_input_tokens":0,"output_tokens":1399,"reasoning_output_tokens":238}}

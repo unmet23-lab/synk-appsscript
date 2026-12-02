@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a238fc-23df-7712-b464-131b2dc55bb9"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one portrait image using Mongle’s reference, with the tilted pose, small wavy mouth, and blue felt sweat drop.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle tilts in confusion with a blue felt sweat drop in the warm miniature kitchen."}}
+{"type":"turn.completed","usage":{"input_tokens":66952,"cached_input_tokens":60160,"cache_write_input_tokens":0,"output_tokens":1057,"reasoning_output_tokens":80}}

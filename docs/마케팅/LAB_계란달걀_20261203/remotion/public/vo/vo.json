@@ -1,0 +1,111 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 6001,
+  "lufs": -16
+ },
+ "made": "2026-12-02T22:56:55.860Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "계란? 달걀?",
+   "dur": 1.65,
+   "syllablesPerSec": 2.42,
+   "src": "m1.wav",
+   "key": "1e3dad709ed7cb1d189489fdcb4c1264",
+   "words": 2
+  },
+  {
+   "id": "m2",
+   "text": "뭐가 달라?",
+   "dur": 0.999,
+   "syllablesPerSec": 4,
+   "src": "m2.wav",
+   "key": "76c5f45b71d58276fb5123e7e722e7c1",
+   "words": 2
+  },
+  {
+   "id": "r1",
+   "text": "깨 볼까?",
+   "dur": 1.294,
+   "syllablesPerSec": 2.32,
+   "src": "r1.wav",
+   "key": "87e4e7f9e1bacb3b7dcd711374bc0475",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "똑같아?!",
+   "dur": 0.668,
+   "syllablesPerSec": 4.49,
+   "src": "m3.wav",
+   "key": "52f4259412534601a5284b886a257ccc",
+   "words": 1
+  },
+  {
+   "id": "r2",
+   "text": "계란, 달걀, 같은 거야!",
+   "dur": 1.658,
+   "syllablesPerSec": 4.83,
+   "src": "r2.wav",
+   "key": "b5be66cd5f543852c951eb217aa27024",
+   "words": 4
+  },
+  {
+   "id": "r2b",
+   "text": "계란, 달걀.",
+   "dur": 1.745,
+   "syllablesPerSec": 2.29,
+   "src": "r2b.wav",
+   "key": "8f577ca0b208804877df067dd969a9b9",
+   "words": 2
+  },
+  {
+   "id": "m4",
+   "text": "아하! 알았어!",
+   "dur": 1.547,
+   "syllablesPerSec": 3.23,
+   "src": "m4.wav",
+   "key": "a134473f67d0ebfee303eed0d6bc45c2",
+   "words": 2
+  },
+  {
+   "id": "k1",
+   "text": "에그타르트!",
+   "dur": 0.974,
+   "syllablesPerSec": 5.13,
+   "src": "k1.wav",
+   "key": "8143cde6a68515e11b0c3f20b7d40e46",
+   "words": 1
+  },
+  {
+   "id": "m5",
+   "text": "에그?! 셋째 이름?!",
+   "dur": 1.437,
+   "syllablesPerSec": 4.18,
+   "src": "m5.wav",
+   "key": "a18391d50474d644335b47c8b16158cc",
+   "words": 3
+  },
+  {
+   "id": "m6",
+   "text": "계란… 달걀… 에그…",
+   "dur": 1.548,
+   "syllablesPerSec": 3.88,
+   "src": "m6.wav",
+   "key": "1e7e8e96efb8d5ffe9cf5d4883bed2bd",
+   "words": 3
+  }
+ ]
+}

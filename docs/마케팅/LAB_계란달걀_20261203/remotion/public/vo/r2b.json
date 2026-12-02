@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r2b",
+ "text": "계란, 달걀.",
+ "dur": 1.745,
+ "words": [
+  {
+   "text": "계란,",
+   "start": 0.05,
+   "end": 0.592
+  },
+  {
+   "text": "달걀.",
+   "start": 0.993,
+   "end": 1.745
+  }
+ ],
+ "source": {
+  "key": "8f577ca0b208804877df067dd969a9b9",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 6006,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "다정한 친구가 한 번 더, 두 낱말을 천천히 따라 하기 좋게 들려준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 330
+ }
+}
