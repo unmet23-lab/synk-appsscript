@@ -12,7 +12,7 @@ export const REGIONS = Object.freeze(['local', 'metro']);
 export const VISAS = Object.freeze(['D-2', 'D-4']);
 export const IMAGE_IDS = Object.freeze(['univ-a', 'univ-b', 'univ-c']);
 export const TONES = Object.freeze(['lapis', 'meadow', 'ink', 'coral']);
-import { MAX_TOPIK } from './study-shape.mjs';
+import { isDay as isDate, MAX_TOPIK } from './study-shape.mjs';
 export { MAX_TOPIK };
 
 // 출처는 금액을 지금 직접 읽은 문서다(2026-11-21). 금액은 2023-07-03에 시행됐다(법무부 2023-06-23 보도자료).
@@ -44,11 +44,46 @@ export const RULES = Object.freeze([
 
 const L = (ko, en) => Object.freeze({ ko, en });
 
+export const MONEY_PERIODS = Object.freeze(['perSemester', 'perYear', 'oneTime']);
+// costs는 비교 화면과 상담 자료도 직접 읽는 연간 원화다. 원자료의 금액은 annualizeWon으로 환산한다.
+// 출처와 확인일은 같은 과정의 source와 checkedAt을 공유한다.
+const YEARLY_COSTS = Object.freeze({ tuition: 'perYear', dorm: 'perYear', living: 'perYear' });
+const ENTRY_AWARDS = Object.freeze({ ...YEARLY_COSTS, won: 'perSemester', tuitionRate: 'perSemester' });
+const EXAMPLE_AWARDS = Object.freeze({ ...YEARLY_COSTS, won: 'oneTime', tuitionRate: 'perSemester' });
+const ONE_TIME_LABELS = Object.freeze({
+  application: L('전형료', 'Application fee'),
+  'application-and-books': L('전형료와 교재비', 'Application and textbooks'),
+  insurance: L('보험료', 'Insurance')
+});
+// 전북대 어학당은 일반 과정 안내에 연결된 인상 공지에서 2027년 봄 금액을 확인했다.
+const JBNU_LANGUAGE_FEE_NOTICE = Object.freeze({
+  title: L('전북대학교 한국어 연수과정 등록금 및 전형료 인상 안내', 'Jeonbuk National University Korean language tuition and application fee increase'),
+  url: 'https://wz3.jbnu.ac.kr/bbs/lec_korean/1603/400331/artclView.do'
+});
+
+/** 첫해에 해당하는 원화로 환산한다. 학기당 금액은 실제 학기 수가 필요하며, 한 번 내는 금액은 한 번만 센다. */
+export function annualizeWon(won, period, { semestersPerYear, paidSemesters } = {}) {
+  if (!Number.isSafeInteger(won) || won < 0 || !MONEY_PERIODS.includes(period)) {
+    throw new TypeError('Invalid study data: amount or period');
+  }
+  if (period !== 'perSemester') {
+    if (paidSemesters !== undefined) throw new TypeError('Invalid study data: paidSemesters for ' + period);
+    return won;
+  }
+  const count = paidSemesters === undefined ? semestersPerYear : paidSemesters;
+  if (!Number.isSafeInteger(semestersPerYear) || semestersPerYear < 1 ||
+      !Number.isSafeInteger(count) || count < 1 || count > semestersPerYear || !Number.isSafeInteger(won * count)) {
+    throw new TypeError('Invalid study data: semester count or amount');
+  }
+  return won * count;
+}
+
 export const PROGRAMS = Object.freeze([
   {
     id: 'example-a-ug', example: true, name: L('예시대학 A', 'Example University A'), place: L('전북 전주', 'Jeonju, Jeonbuk'),
     region: 'local', level: 'undergraduate', visa: 'D-2', majors: L('경영 · 컴퓨터 · 간호', 'Business · Computing · Nursing'), image: 'univ-a',
     requires: { education: 'highschool', gradePct: 70, topik: 3 },
+    periods: EXAMPLE_AWARDS, semestersPerYear: 2, tuitionBySemester: 'equal', scholarshipTerms: 2,
     costs: { tuition: 6400000, dorm: 1800000, living: 6000000 },
     scholarship: [{ topik: 3, tuitionRate: 0.3 }, { topik: 4, tuitionRate: 0.5 }],
     applyOpens: '2027-01-21', certified: false, source: null, checkedAt: null
@@ -57,7 +92,7 @@ export const PROGRAMS = Object.freeze([
     id: 'example-b-lang', example: true, name: L('예시대학 B 한국어교육원', 'Example University B Korean Language Institute'), place: L('전북 익산', 'Iksan, Jeonbuk'),
     region: 'local', level: 'language', visa: 'D-4', majors: L('한국어 과정 1년', 'One-year Korean language program'), image: 'univ-b',
     requires: { education: 'highschool', gradePct: 60, topik: 0 },
-    costs: { tuition: 5200000, dorm: 1600000, living: 5400000 },
+    periods: YEARLY_COSTS, costs: { tuition: 5200000, dorm: 1600000, living: 5400000 },
     scholarship: [],
     applyOpens: '2026-12-31', certified: false, source: null, checkedAt: null
   },
@@ -65,6 +100,7 @@ export const PROGRAMS = Object.freeze([
     id: 'example-c-ug', example: true, name: L('예시대학 C', 'Example University C'), place: L('충남 천안', 'Cheonan, Chungnam'),
     region: 'local', level: 'undergraduate', visa: 'D-2', majors: L('기계 · 호텔 · 디자인', 'Mechanical · Hospitality · Design'), image: 'univ-c',
     requires: { education: 'highschool', gradePct: 75, topik: 4 },
+    periods: EXAMPLE_AWARDS, semestersPerYear: 2, tuitionBySemester: 'equal', scholarshipTerms: 2,
     costs: { tuition: 6800000, dorm: 2000000, living: 6600000 },
     scholarship: [{ topik: 4, tuitionRate: 0.4 }, { topik: 5, tuitionRate: 0.6 }],
     applyOpens: '2027-02-04', certified: false, source: null, checkedAt: null
@@ -75,11 +111,13 @@ export const PROGRAMS = Object.freeze([
   {
     id: 'jbnu-ug', example: false, partner: false, name: L('전북대학교', 'Jeonbuk National University'), place: L('전북 전주', 'Jeonju, Jeonbuk'),
     region: 'local', level: 'undergraduate', visa: 'D-2', majors: L('신입학 · 외국인 전형', 'Freshman · international admission'),
-    term: L('2027년 3월 입학', 'March 2027 intake'), image: null, tone: 'lapis',
+    intake: '2027-spring', term: L('2027년 3월 입학', 'March 2027 intake'), image: null, tone: 'lapis',
     requires: { education: 'highschool', gradePct: 0, topik: 2 },
     requiresNote: L('TOPIK 2급으로 입학하면 입학 직후 전북대 한국어연수과정 2개 학기를 꼭 들어야 해요. 국내 한국어학당 4급반 수료나 전북대 자체시험 2급으로도 지원할 수 있어요. 고교 성적의 최저 기준은 없고 서류와 면접 총점 60점 이상이 합격 기준이에요. 검정고시는 인정하지 않아요. 졸업하려면 TOPIK 4급이 필요해요.',
       'If you enter with TOPIK level 2, you must complete two terms of the university’s Korean language program right after admission. Completing level 4 at a Korean language institute in Korea, or level 2 on the university’s own test, also qualifies. There is no minimum school grade; you need 60 points or more across document review and interview. School-leaving equivalency exams are not accepted. TOPIK level 4 is required to graduate.'),
-    costs: { tuition: 4032000, dorm: 2809260, living: null }, dormLabel: L('두 학기 · 3인실 · 평일 세 끼 포함', 'Two semesters · triple room · weekday meals included'),
+    periods: ENTRY_AWARDS, semestersPerYear: 2, tuitionBySemester: 'equal', scholarshipTerms: 1,
+    costs: { tuition: annualizeWon(2016000, 'perSemester', { semestersPerYear: 2 }), dorm: annualizeWon(1404630, 'perSemester', { semestersPerYear: 2 }), living: null }, dormLabel: L('두 학기 · 3인실 · 평일 세 끼 포함', 'Two semesters · triple room · weekday meals included'),
+    oneTimeCosts: [{ kind: 'application', won: 80000, period: 'oneTime' }],
     costsNote: L('등록금은 인문 · 사회과학 · 경상대학 기준이에요(한 학기 2,016,000원). 공과대학은 한 학기 2,704,000원, 예술대학은 2,779,000원이에요. 기숙사는 참빛관 3인실, 평일 세 끼 포함 한 학기 1,404,630원 기준이에요. 남학생은 식사 없는 대동관(한 학기 580,000원)도 신청할 수 있어요. 모두 2026학년도 2학기 금액이라 2027년에는 달라질 수 있어요.',
       'Tuition is for humanities, social sciences and commerce (₩2,016,000 per semester). Engineering is ₩2,704,000 and arts ₩2,779,000 per semester. The dormitory figure is Chambit Hall, triple room with three weekday meals, ₩1,404,630 per semester. Male students can also apply for Daedong Hall without meals (₩580,000 per semester). All amounts are for the second semester of 2026 and may change in 2027.'),
     scholarship: [{ topik: 5, won: 820500 }, { topik: 6, won: 2016000 }],
@@ -93,11 +131,13 @@ export const PROGRAMS = Object.freeze([
   {
     id: 'jbnu-lang', example: false, partner: false, name: L('전북대학교 한국어학당', 'Jeonbuk National University Korean Language Institute'), place: L('전북 전주', 'Jeonju, Jeonbuk'),
     region: 'local', level: 'language', visa: 'D-4', majors: L('한 학기 10주', '10 weeks per term'),
-    term: L('2027년 봄학기', 'Spring term 2027'), image: null, tone: 'lapis',
+    intake: '2027-spring', term: L('2027년 봄학기', 'Spring term 2027'), image: null, tone: 'lapis',
     requires: { education: 'highschool', gradePct: 0, topik: 0 },
     requiresNote: L('한국어를 전혀 몰라도 지원할 수 있고 배치시험으로 반을 정해요. 고등학교 졸업(예정) 이상이면 돼요. 2개 학기 이상 등록하면 어학연수(D-4) 비자를 신청할 수 있어요.',
       'You can apply with no Korean at all; a placement test decides your class. A high school diploma (or expected graduation) is enough. Registering for two or more terms lets you apply for the language training (D-4) visa.'),
-    costs: { tuition: 5600000, dorm: null, living: null },
+    periods: YEARLY_COSTS, semestersPerYear: 4,
+    costs: { tuition: annualizeWon(1400000, 'perSemester', { semestersPerYear: 4 }), dorm: null, living: null },
+    oneTimeCosts: [{ kind: 'application', won: 70000, period: 'oneTime', source: JBNU_LANGUAGE_FEE_NOTICE }],
     costsNote: L('수업료는 한 학기 1,400,000원이고 한 해 네 학기예요(2027년 봄학기부터 오른 금액). 전형료는 70,000원이에요. 기숙사비는 2인실, 평일 세 끼 포함 「1학기 약 100만 원」이라고만 안내해 한 해 금액을 알 수 없어서 합계에 넣지 않았어요.',
       'Tuition is ₩1,400,000 per term, four terms a year (raised from spring 2027). The application fee is ₩70,000. The institute only says the dormitory is “about ₩1,000,000 per term” for a double room with three weekday meals, so the yearly cost is unknown and not included in the total.'),
     scholarship: [],
@@ -109,11 +149,13 @@ export const PROGRAMS = Object.freeze([
   {
     id: 'wku-ug', example: false, partner: false, name: L('원광대학교', 'Wonkwang University'), place: L('전북 익산', 'Iksan, Jeonbuk'),
     region: 'local', level: 'undergraduate', visa: 'D-2', majors: L('신입학 · 외국인 전형', 'Freshman · international admission'),
-    term: L('2027년 3월 입학', 'March 2027 intake'), image: null, tone: 'meadow',
+    intake: '2027-spring', term: L('2027년 3월 입학', 'March 2027 intake'), image: null, tone: 'meadow',
     requires: { education: 'highschool', gradePct: 0, topik: 0 },
     requiresNote: L('입학할 때 TOPIK은 필수가 아니에요(성적이 있는 사람만 내요). 졸업하려면 TOPIK 4급(예체능 3급) 이상이나 그에 맞는 조건 하나를 채워야 해요. 고교 성적의 최저 기준은 없고 서류와 면접 총점 60점 이상이 합격 기준이에요.',
       'TOPIK is not required for admission (submit a score only if you have one). To graduate you need TOPIK level 4 (level 3 for arts and sports) or one equivalent condition. There is no minimum school grade; you need 60 points or more across document review and interview.'),
-    costs: { tuition: 6379000, dorm: 1618000, living: null }, dormLabel: L('두 학기 · 2인실 · 식비 별도', 'Two semesters · double room · meals extra'),
+    periods: ENTRY_AWARDS, semestersPerYear: 2, tuitionBySemester: Object.freeze([3248000, 3131000]), scholarshipTerms: 1,
+    costs: { tuition: 6379000, dorm: annualizeWon(809000, 'perSemester', { semestersPerYear: 2 }), living: null }, dormLabel: L('두 학기 · 2인실 · 식비 별도', 'Two semesters · double room · meals extra'),
+    oneTimeCosts: [{ kind: 'application', won: 100000, period: 'oneTime' }],
     costsNote: L('등록금은 인문 · 사회 계열 기준이에요(첫 학기 3,248,000원, 다음 학기 3,131,000원). 공학 · 예능 계열은 첫 학기 4,375,000원이에요. 기숙사는 학생생활관 2인실 관리비 한 학기 809,000원 기준이고 식비는 따로예요(하루 세 끼 한 학기 1,075,000원). 모두 2026학년도 금액이라 2027년에는 오를 수 있어요.',
       'Tuition is for humanities and social sciences (₩3,248,000 for the first semester, ₩3,131,000 after). Engineering and arts are ₩4,375,000 for the first semester. The dormitory figure is the residence hall double room fee, ₩809,000 per semester; meals are extra (₩1,075,000 per semester for three meals a day). All amounts are for 2026 and may rise in 2027.'),
     scholarship: [{ topik: 3, won: 1624000 }, { topik: 4, won: 1948800 }, { topik: 5, won: 3248000 }],
@@ -128,11 +170,16 @@ export const PROGRAMS = Object.freeze([
   {
     id: 'wku-lang', example: false, partner: false, name: L('원광대학교 한국문화교육센터', 'Wonkwang University Korean Culture Education Center'), place: L('전북 익산', 'Iksan, Jeonbuk'),
     region: 'local', level: 'language', visa: 'D-4', majors: L('한 학기 10주', '10 weeks per term'),
-    term: L('2027년 봄학기', 'Spring term 2027'), image: null, tone: 'meadow',
+    intake: '2027-spring', term: L('2027년 봄학기', 'Spring term 2027'), image: null, tone: 'meadow',
     requires: { education: 'highschool', gradePct: 0, topik: 0 },
     requiresNote: L('고등학교 졸업 이상이면 지원할 수 있고 한국어 조건은 없어요. 어학연수(D-4-1) 비자를 받으려면 두 학기 이상 등록해야 해요.',
       'A high school diploma is enough and there is no Korean requirement. To get the language training (D-4-1) visa you must register for at least two terms.'),
-    costs: { tuition: 4400000, dorm: null, living: null },
+    periods: YEARLY_COSTS, semestersPerYear: 4,
+    costs: { tuition: annualizeWon(1100000, 'perSemester', { semestersPerYear: 4 }), dorm: null, living: null },
+    oneTimeCosts: [
+      { kind: 'application-and-books', won: 100000, period: 'oneTime' },
+      { kind: 'insurance', won: 100000, period: 'oneTime' }
+    ],
     costsNote: L('수강료는 한 학기 1,100,000원이고 한 해 네 학기예요. 처음 한 번 전형료 · 교재비 100,000원과 보험료 100,000원을 더 내요(요강의 한 해 합계 4,600,000원). 기숙사 2인실 관리비는 대학 정규 학기(방학 제외) 한 학기에 809,000원이고 식비는 따로예요. 연수는 방학에도 이어져 한 해 기숙사비를 알 수 없어서 합계에 넣지 않았어요.',
       'Tuition is ₩1,100,000 per term, four terms a year. You also pay a one-time ₩100,000 for application and textbooks and ₩100,000 for insurance (the guide’s yearly total is ₩4,600,000). The double-room dormitory fee is ₩809,000 per regular university semester (excluding vacations), with meals extra. Language terms continue through vacations, so the yearly dormitory cost is unknown and not included in the total.'),
     scholarship: [],
@@ -146,11 +193,13 @@ export const PROGRAMS = Object.freeze([
   {
     id: 'jj-ug', example: false, partner: false, name: L('전주대학교', 'Jeonju University'), place: L('전북 전주', 'Jeonju, Jeonbuk'),
     region: 'local', level: 'undergraduate', visa: 'D-2', majors: L('신입학 · 외국인 전형', 'Freshman · international admission'),
-    term: L('2027년 3월 입학', 'March 2027 intake'), image: null, tone: 'ink',
+    intake: '2027-spring', term: L('2027년 3월 입학', 'March 2027 intake'), image: null, tone: 'ink',
     requires: { education: 'highschool', gradePct: 0, topik: 2 },
     requiresNote: L('TOPIK 2급이 없어도 세종학당 초급2 이상, 사회통합프로그램 2단계, 전주대 한국어학당 3급 이상 수료, 대학 자체 시험(JJ-TOPIK) 합격 같은 조건 가운데 하나로 지원할 수 있어요. TOPIK 2급 이하로 입학하면 두 학기, 3급이면 한 학기 동안 한국어 집중교육을 꼭 들어야 해요. 고교 성적의 최저 기준은 없고 서류평가 60점 이상이 합격 기준이에요. 졸업 전까지 TOPIK 4급을 따야 하고, 따지 못하면 국제처가 정한 기준을 채워야 졸업할 수 있어요.',
       'Without TOPIK level 2 you can still apply through one of several alternatives, such as King Sejong Institute Beginner 2 or higher, KIIP level 2, completing level 3 at the university’s Korean language institute, or passing the university’s own test (JJ-TOPIK). Entering with TOPIK level 2 or lower requires two semesters of intensive Korean; level 3 requires one. There is no minimum school grade; you need 60 points or more in document review. You need TOPIK level 4 before graduating; without it you can graduate only by meeting criteria set by the Office of International Affairs.'),
-    costs: { tuition: 7330000, dorm: 1738000, living: null }, dormLabel: L('두 학기 · 2인실 · 식비 별도', 'Two semesters · double room · meals extra'),
+    periods: ENTRY_AWARDS, semestersPerYear: 2, tuitionBySemester: 'equal', scholarshipTerms: 1,
+    costs: { tuition: annualizeWon(3665000, 'perSemester', { semestersPerYear: 2 }), dorm: annualizeWon(869000, 'perSemester', { semestersPerYear: 2 }), living: null }, dormLabel: L('두 학기 · 2인실 · 식비 별도', 'Two semesters · double room · meals extra'),
+    oneTimeCosts: [{ kind: 'application', won: 120000, period: 'oneTime' }],
     costsNote: L('등록금은 인문 · 사회과학 · 경영 계열 기준이에요(한 학기 3,665,000원). 관광 · 의과학 · 체육 계열은 한 학기 4,302,000원, 공학 · 디자인 · 소프트웨어 계열은 4,788,000원이에요. 보험료와 기타경비는 들어 있지 않아요. 기숙사는 스타빌 2인실 한 학기(16주) 869,000원 기준이고 식비는 들어 있지 않아요. 모두 2026학년도 금액이라 달라질 수 있어요.',
       'Tuition is for humanities, social sciences and business (₩3,665,000 per semester). Tourism, medical sciences and sports are ₩4,302,000 and engineering, design and software ₩4,788,000 per semester. Insurance and other fees are not included. The dormitory figure is a Star Ville double room, ₩869,000 per 16-week semester, without meals. All amounts are for 2026 and may change.'),
     scholarship: [{ topik: 0, won: 1466000 }, { topik: 3, won: 1832500 }, { topik: 4, won: 2565500 }, { topik: 5, won: 3665000 }],
@@ -161,10 +210,15 @@ export const PROGRAMS = Object.freeze([
     certified: false, checkedAt: '2026-12-02', postedAt: '2026-11-21',
     source: { title: L('2027학년도 전주대학교 전기 외국인 신 · 편입학 특별전형 모집요강', 'Jeonju University, Spring 2027 international admissions guide'), url: 'https://www.jj.ac.kr/global/admission/guidelines.do' }
   }
-].map((p) => Object.freeze({ ...p, requires: Object.freeze(p.requires), costs: Object.freeze(p.costs), scholarship: Object.freeze(p.scholarship.map(Object.freeze)) })));
+].map(p => Object.freeze({
+  ...p, requires: Object.freeze(p.requires), costs: Object.freeze(p.costs), scholarship: Object.freeze(p.scholarship.map(Object.freeze)),
+  // 요강 하나의 수치를 옮긴 항목은 그 과정의 근거와 확인일을 함께 갱신한다.
+  oneTimeCosts: Object.freeze((p.oneTimeCosts ?? []).map(item => Object.freeze({
+    source: p.source, checkedAt: p.checkedAt, label: ONE_TIME_LABELS[item.kind], ...item
+  })))
+})));
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z'));
 const isText = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 200;
 const isPair = (v) => isObj(v) && isText(v.ko) && isText(v.en);
 const isLong = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 600;
@@ -181,10 +235,36 @@ export function financeRule(rules, visa, region) {
 export function announcedRules(rules, kind) {
   return rules.filter((r) => r.status === 'announced' && r.kind === kind);
 }
-/** 장학금 한 단계가 한 해에 깎아 주는 금액. scholarshipTerms가 1이면 비율 장학금은 한 학기 몫만이다. */
+/** 첫해 장학금. 비율은 지급 대상 학기의 실제 등록금에만 적용하고, 학기별로 원 단위로 반올림한다. */
 export function scholarshipAmount(program, step) {
-  if (Number.isInteger(step.won)) return step.won;
-  return Math.round(program.costs.tuition * step.tuitionRate * (program.scholarshipTerms === 1 ? 0.5 : 1));
+  const { periods, semestersPerYear, scholarshipTerms, tuitionBySemester, costs } = program;
+  if (!isObj(step) || !isWon(costs?.tuition)) fail('scholarship amount ' + program.id);
+  const fixed = step.won !== undefined;
+  if (fixed) {
+    if (!isWon(step.won) || step.won <= 0 || step.won > costs.tuition || step.tuitionRate !== undefined) {
+      fail('scholarship amount ' + program.id);
+    }
+  } else if (typeof step.tuitionRate !== 'number' || !(step.tuitionRate > 0 && step.tuitionRate <= 1)) {
+    fail('scholarship rate ' + program.id);
+  }
+  // 같은 과정에 지급 단위가 다른 단계가 있으면 그 단계에 period를 명시한다.
+  const period = Object.hasOwn(step, 'period') ? step.period : periods?.[fixed ? 'won' : 'tuitionRate'];
+  if (period !== 'perSemester') {
+    if (!fixed && period !== 'perYear') fail('scholarship rate period ' + program.id);
+    return annualizeWon(fixed ? step.won : Math.round(costs.tuition * step.tuitionRate), period);
+  }
+  if (!Number.isSafeInteger(scholarshipTerms) || scholarshipTerms < 1 || scholarshipTerms > semestersPerYear) {
+    fail('scholarship terms ' + program.id);
+  }
+  const atTuition = (tuition) => {
+    if (!isWon(tuition) || (fixed && step.won > tuition)) fail('scholarship exceeds semester tuition ' + program.id);
+    return fixed ? step.won : Math.round(tuition * step.tuitionRate);
+  };
+  if (tuitionBySemester === 'equal') {
+    return annualizeWon(atTuition(costs.tuition / semestersPerYear), period, { semestersPerYear, paidSemesters: scholarshipTerms });
+  }
+  if (!Array.isArray(tuitionBySemester) || tuitionBySemester.length !== semestersPerYear) fail('tuition schedule ' + program.id);
+  return tuitionBySemester.slice(0, scholarshipTerms).reduce((sum, tuition) => sum + atTuition(tuition), 0);
 }
 export function proofRule(rules, visa) {
   return rules.find((r) => r.kind === 'finance-proof' && r.status === 'in-force' && !r.stale && r.visa === visa) || null;
@@ -222,22 +302,43 @@ export function validateStudyData(rules, programs) {
     if (!(p.tone === undefined || TONES.includes(p.tone))) fail('program tone ' + p.id);
     for (const key of ['term', 'requiresNote', 'costsNote', 'scholarshipNote', 'applyNote', 'dormLabel']) if (!(p[key] === undefined || p[key] === null || isNote(p[key]))) fail('program ' + key + ' ' + p.id);
     if (!(p.partner === undefined || typeof p.partner === 'boolean') || (p.example && p.partner)) fail('program partner ' + p.id);
-    if (!(p.scholarshipTerms === undefined || p.scholarshipTerms === 1 || p.scholarshipTerms === 2)) fail('program scholarship terms ' + p.id);
+    if (p.semestersPerYear !== undefined && !(Number.isSafeInteger(p.semestersPerYear) && p.semestersPerYear > 0)) fail('program semesters per year ' + p.id);
+    if (p.scholarshipTerms !== undefined && !(Number.isSafeInteger(p.scholarshipTerms) && p.scholarshipTerms > 0 && p.scholarshipTerms <= p.semestersPerYear)) fail('program scholarship terms ' + p.id);
     if ((p.level === 'language') !== (p.visa === 'D-4')) fail('program visa ' + p.id);
     const q = p.requires;
     if (!isObj(q) || q.education !== 'highschool' || !Number.isInteger(q.gradePct) || q.gradePct < 0 || q.gradePct > 100 || !isLevel(q.topik)) fail('program requires ' + p.id);
     const c = p.costs;
     const known = (v) => isWon(v) || (!p.example && v === null);
     if (!isObj(c) || !isWon(c.tuition) || !known(c.dorm) || !known(c.living)) fail('program costs ' + p.id);
+    if (!Array.isArray(p.oneTimeCosts)) fail('one-time costs ' + p.id);
+    const chargeKinds = new Set();
+    for (const item of p.oneTimeCosts) {
+      if (!isObj(item) || !Object.hasOwn(ONE_TIME_LABELS, item.kind) || chargeKinds.has(item.kind) || !isPair(item.label) ||
+          !isWon(item.won) || item.period !== 'oneTime' || !isSource(item.source) || !isDate(item.checkedAt)) {
+        fail('one-time cost ' + p.id);
+      }
+      chargeKinds.add(item.kind);
+    }
+    if (chargeKinds.has('application') && chargeKinds.has('application-and-books')) fail('duplicate application fee ' + p.id);
+    if (!isObj(p.periods) || Object.keys(YEARLY_COSTS).some(key => p.periods[key] !== 'perYear')) fail('annual cost period ' + p.id);
+    for (const kind of ['won', 'tuitionRate']) {
+      if (Object.hasOwn(p.periods, kind) && !MONEY_PERIODS.includes(p.periods[kind])) fail('scholarship period ' + p.id);
+    }
+    if (p.tuitionBySemester === 'equal') {
+      if (!Number.isInteger(c.tuition / p.semestersPerYear)) fail('unequal semester tuition ' + p.id);
+    } else if (p.tuitionBySemester !== undefined) {
+      const fees = p.tuitionBySemester;
+      if (!Array.isArray(fees) || fees.length !== p.semestersPerYear || !Array.from(fees).every(isWon) ||
+          fees.reduce((sum, fee) => sum + fee, 0) !== c.tuition) fail('tuition schedule ' + p.id);
+    }
     if (!Array.isArray(p.scholarship)) fail('program scholarship ' + p.id);
-    // 장학금 단계는 비율(tuitionRate) 또는 한 해 금액(won) 가운데 하나로 적는다. 급수가 오를수록 금액이 커야 한다.
+    // 정액과 비율 모두 periods에 기준 단위가 있어야 한다. 해당 단계에서 받는 첫해 금액끼리 비교한다.
     let last = -1, lastAmount = 0;
     for (const s of p.scholarship) {
-      const byRate = typeof s.tuitionRate === 'number' && s.tuitionRate > 0 && s.tuitionRate <= 1 && s.won === undefined;
-      const byWon = isWon(s.won) && s.won > 0 && s.won <= c.tuition && s.tuitionRate === undefined;
-      if (!isObj(s) || !isLevel(s.topik) || s.topik <= last || (s.topik !== 0 && s.topik < q.topik) || !(byRate || byWon)) fail('scholarship steps ' + p.id);
+      if (!isObj(s)) fail('scholarship steps ' + p.id);
+      if (!isLevel(s.topik) || s.topik <= last || (s.topik !== 0 && s.topik < q.topik)) fail('scholarship steps ' + p.id);
       const amount = scholarshipAmount(p, s);
-      if (!(amount > lastAmount)) fail('scholarship steps ' + p.id);
+      if (!(amount > lastAmount && amount <= c.tuition)) fail('scholarship steps ' + p.id);
       last = s.topik; lastAmount = amount;
     }
     if (!(p.applyOpens === null || isDate(p.applyOpens)) || typeof p.certified !== 'boolean') fail('program dates ' + p.id);

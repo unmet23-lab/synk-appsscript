@@ -1,5 +1,5 @@
 // PATH 조건 대조기. 순수 함수만 둔다. 결과는 판정이 아닌 대조다(입학 · 비자를 약속하지 않는다).
-import { financeRule, scholarshipAmount, applyWindow, MAX_TOPIK } from './study-data.mjs';
+import { annualizeWon, financeRule, scholarshipAmount, applyWindow, MAX_TOPIK } from './study-data.mjs';
 
 export const MATCH_KEYS = Object.freeze(['education', 'grade', 'topik', 'finance']);
 
@@ -50,12 +50,11 @@ export function matchProgram(profile, program, rules) {
 
 
 /**
- * 한 해에 드는 돈. 장학금은 내 급수 이하에서 가장 높은 단계의 비율을 등록금에 곱한다
- * (scholarshipTerms가 1이면 한 해 두 학기 가운데 한 학기에만 준다).
+ * 첫해에 드는 돈. 장학금은 내 급수 이하에서 가장 높은 단계의 첫해 지급액을 한 번 뺀다.
  * 대학이 안내하지 않은 비용(null)은 합계에 넣지 않고 missing에 이름을 적는다.
  */
 export function programCost(profile, program) {
-  const topik = Number.isInteger(profile?.topik) ? profile.topik : null;
+  const topik = Number.isInteger(profile?.topik) ? num(profile.topik, 0, MAX_TOPIK) : null;
   const level = topik ?? 0;   // 급수 0 단계(신입생 모두)는 급수를 안 넣어도 받는다
   const { tuition, dorm, living } = program.costs;
   let step = null;
@@ -66,9 +65,12 @@ export function programCost(profile, program) {
   const known = tuition + (dorm ?? 0) + (living ?? 0);
   const missing = ['dorm', 'living'].filter((k) => program.costs[k] === null);
   const total = known - scholarship;
+  const oneTimeCosts = program.oneTimeCosts ?? [];
+  const oneTimeWon = oneTimeCosts.reduce((sum, item) => sum + annualizeWon(item.won, item.period), 0);
   const next = program.scholarship.find((s) => s.topik > level && scholarshipAmount(program, s) > scholarship) || null;
   const nextLevel = next ? { topik: next.topik, total: known - scholarshipAmount(program, next) } : null;
-  return { tuition, dorm, living, scholarship, rate, stepTopik: step ? step.topik : null, total, nextLevel, missing };
+  return { tuition, dorm, living, scholarship, rate, stepTopik: step ? step.topik : null, total, nextLevel, missing,
+    period: 'perYear', source: program.source, checkedAt: program.checkedAt, oneTimeCosts, oneTimeWon, knownFirstYearWon: total + oneTimeWon };
 }
 
 /**

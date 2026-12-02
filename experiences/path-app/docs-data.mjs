@@ -1,5 +1,7 @@
 // PATH 「내 길」 서류 자료. 대학 요강과 KVAC 몽골 누리집에서 2026-11-22에 직접 읽은 것만 적는다.
 // 확인하지 못한 것은 적지 않고, 요강이 둘로 읽히는 곳은 unclear로 그대로 보인다. 학생의 「준비했어요」는 확인이 아니다.
+import { isDay } from './study-shape.mjs';
+import { PROGRAMS } from './study-data.mjs';
 
 const L = (ko, en) => Object.freeze({ ko, en });
 const freeze = (o) => Object.freeze(o);
@@ -18,6 +20,7 @@ const only = (ko, en) => freeze({ cond: L(ko, en) });
 const JBNU_UG = freeze({
   source: freeze({ title: L('전북대학교 2027학년도 전기 학부 외국인특별전형 모집요강', 'Jeonbuk National University, Spring 2027 undergraduate international admissions guide'), url: 'https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do' }),
   id: 'docs-jbnu-ug',
+  intake: '2027-spring',
   checkedAt: '2026-12-02',
   term: L('2027학년도 전기 요강 기준', 'Based on the Spring 2027 guide'),
   ask: L('전북대 국제협력과(admissionu@jbnu.ac.kr, 요강 15쪽)', 'JBNU Office of International Affairs (admissionu@jbnu.ac.kr, guide p. 15)'), // 공개허용: 대학이 공개 요강에 적은 입학 업무 연락처
@@ -63,6 +66,7 @@ const JBNU_UG = freeze({
 const JBNU_LANG = freeze({
   source: freeze({ title: L('전북대학교 한국어학당 입학신청 · 제출서류', 'Jeonbuk National University Korean Language Institute: application and documents'), url: 'https://wz3.jbnu.ac.kr/lec_korean/10899/subview.do' }),
   id: 'docs-jbnu-lang',
+  intake: '2027-spring',
   checkedAt: '2026-12-02',
   term: L('2027 봄학기 접수 기준(학당 누리집)', 'Based on the spring 2027 intake (institute pages)'),
   how: L('온라인으로 접수하고 서류는 스캔해서 올려요. 전형료는 70,000원이에요(2027년 봄학기부터 오른 금액). 낸 서류와 전형료는 돌려주지 않아요.', 'Apply online and upload scanned documents. The application fee is ₩70,000 (raised from spring 2027). Documents and the fee are not returned.'),
@@ -86,6 +90,7 @@ const JBNU_LANG = freeze({
 const WKU_UG = freeze({
   source: freeze({ title: L('원광대학교 2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강(안)', 'Wonkwang University, Spring 2027 undergraduate international admissions guide (draft)'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786' }),
   id: 'docs-wku-ug',
+  intake: '2027-spring',
   checkedAt: '2026-12-02',
   term: L('2027학년도 1학기 요강 기준', 'Based on the Spring 2027 guide'),
   ask: L('원광대 국제교류과(063-850-5843, 요강 문의처)', 'Wonkwang University Office of International Affairs (+82-63-850-5843, from the guide)'),
@@ -122,6 +127,7 @@ const WKU_UG = freeze({
 const WKU_LANG = freeze({
   source: freeze({ title: L('2026 원광대학교 한국문화교육센터 모집요강', 'Wonkwang University Korean Culture Education Center admissions guide, 2026'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060' }),
   id: 'docs-wku-lang',
+  intake: '2027-spring',
   checkedAt: '2026-12-02',
   term: L('2026학년도 요강의 2027 봄학기 일정', 'Spring 2027 dates from the 2026 guide'),
   ask: L('원광대 한국문화교육센터(063-850-5504, 요강 문의처)', 'Wonkwang University Korean Culture Education Center (+82-63-850-5504, from the guide)'),
@@ -147,6 +153,7 @@ const WKU_LANG = freeze({
 const JJ_UG = freeze({
   source: freeze({ title: L('2027학년도 전주대학교 전기 외국인 신 · 편입학 특별전형 모집요강', 'Jeonju University, Spring 2027 international admissions guide'), url: 'https://www.jj.ac.kr/global/admission/guidelines.do' }),
   id: 'docs-jj-ug',
+  intake: '2027-spring',
   checkedAt: '2026-12-02',
   term: L('2027학년도 전기 요강 기준', 'Based on the Spring 2027 guide'),
   how: L('oia.jj.ac.kr에서 온라인 원서를 내고 서류와 면접 동영상을 올린 뒤, 서류는 기한까지 국제교육관에 도착하게 보내요. 이메일로는 받지 않아요. 전형료는 120,000원이에요.', 'Apply online at oia.jj.ac.kr and upload the documents and interview video, then send the documents so they arrive at the International Education Center by the deadline. Email is not accepted. The fee is ₩120,000.'),
@@ -259,23 +266,25 @@ export function docsFor(program) {
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v, max = 600) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 const isPair = (v, max) => isObj(v) && isText(v.ko, max) && isText(v.en, max);
-const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z'));
+export const isIntake = (v) => typeof v === 'string' && /^\d{4}-(spring|summer|fall|winter)$/.test(v);
 const isHttps = (v) => { try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password; } catch { return false; } };
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const fail = (m) => { throw new TypeError('Invalid docs data: ' + m); };
 
-/** 서류 자료의 약속을 검사한다. programIds는 실제로 싣는 과정 id. 어기면 던진다. */
-export function validateDocsData(programDocs = PROGRAM_DOCS, visaDocs = VISA_DOCS, programIds = Object.keys(programDocs)) {
+/** 공개 묶음은 실제로 싣는 programIds를 넘긴다. catalog는 이 id들의 학기와 차수 원문이다. */
+export function validateDocsData(programDocs = PROGRAM_DOCS, visaDocs = VISA_DOCS, programIds = Object.keys(programDocs), catalog = PROGRAMS) {
   const ids = new Set();
+  const published = new Map(catalog.filter(p => !p.example && programIds.includes(p.id)).map(p => [p.id, p]));
+  for (const p of published.values()) if (!isIntake(p.intake)) fail('program intake ' + p.id);
   const checkDoc = (d, where) => {
     if (!isObj(d) || !ID_RE.test(d.id) || ids.has(d.id) || !DOC_STAGES.includes(d.stage) || !isPair(d.name, 200)) fail('doc ' + where + ' ' + (d && d.id));
     for (const k of ['from', 'when', 'note', 'unclear']) if (!(d[k] === null || isPair(d[k]))) fail('doc text ' + d.id + ' ' + k);
     if (!(d.only === null || (isObj(d.only) && isPair(d.only.cond, 200)))) fail('doc only ' + d.id);
-    if (!(d.changedAt === undefined || isDate(d.changedAt))) fail('doc changedAt ' + d.id);
+    if (!(d.changedAt === undefined || isDay(d.changedAt))) fail('doc changedAt ' + d.id);
     ids.add(d.id);
   };
   const checkSet = (set, where, id) => {
-    if (!isObj(set) || set.id !== id || !isObj(set.source) || !isPair(set.source.title) || !isHttps(set.source.url) || !isDate(set.checkedAt)) fail('source ' + where);
+    if (!isObj(set) || set.id !== id || !isObj(set.source) || !isPair(set.source.title) || !isHttps(set.source.url) || !isDay(set.checkedAt)) fail('source ' + where);
     if (!Array.isArray(set.docs) || !set.docs.length) fail('docs ' + where);
     if (!(set.rules === undefined || (Array.isArray(set.rules) && set.rules.every((r) => isPair(r))))) fail('rules ' + where);
     if (!(set.unclear === undefined || (Array.isArray(set.unclear) && set.unclear.every((r) => isPair(r))))) fail('unclear ' + where);
@@ -283,13 +292,16 @@ export function validateDocsData(programDocs = PROGRAM_DOCS, visaDocs = VISA_DOC
   for (const [pid, pd] of Object.entries(programDocs)) {
     if (!programIds.includes(pid)) fail('unknown program ' + pid);
     checkSet(pd, pid, `docs-${pid}`);
+    const owner = published.get(pid);
+    if (!isIntake(pd.intake) || (owner && pd.intake !== owner.intake)) fail('intake ' + pid);
     if (!isPair(pd.how) || !isPair(pd.term) || !(pd.status === undefined || isPair(pd.status)) || !(pd.ask === undefined || isPair(pd.ask))) fail('program text ' + pid);
     for (const d of pd.docs) { checkDoc(d, pid); if (d.stage === 'visa') fail('visa doc in program ' + d.id); if (!d.id.startsWith(pid + '-')) fail('doc id prefix ' + d.id); }
     if (!Array.isArray(pd.deadlines)) fail('deadlines ' + pid);
     const seen = new Set();
     for (const x of pd.deadlines) {
       const key = `${x && x.round}-${x && x.key}`;
-      if (!isObj(x) || !isDate(x.round) || !['docs', 'originals'].includes(x.key) || !isDate(x.start) || x.start < x.round || !isPair(x.label) || seen.has(key)) fail('deadline ' + pid);
+      if (!isObj(x) || !isDay(x.round) || !['docs', 'originals'].includes(x.key) || !isDay(x.start) || x.start < x.round || !isPair(x.label) || seen.has(key)) fail('deadline ' + pid);
+      if (owner && !owner.applyRounds?.some(([start]) => start === x.round)) fail('deadline round ' + pid);
       seen.add(key);
     }
   }
