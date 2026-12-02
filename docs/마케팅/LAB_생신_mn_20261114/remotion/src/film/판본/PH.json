@@ -157,7 +157,7 @@
   "boss": "👵",
   "scene": "Birthday ni Lola!",
   "sceneSize": 40,
-  "level": "Galang {n}",
+  "level": "Galang level {n}",
   "reads": [
     "saeng-il chu-ka-hae",
     "saeng-il chu-ka-hae-yo",
@@ -169,7 +169,7 @@
     "Maligayang kaarawan po!",
     "Muli, maligayang\nkaarawan po, Lola!!!",
     "Pero…",
-    "Hipan ko na!",
+    "Ako na!",
     "Fuuu!",
     "Akin din ang cake!"
   ],
@@ -191,7 +191,7 @@
     "",
     "",
     "",
-    ""
+    "Walang “po” — pang-kaibigan ’yan!"
   ],
   "endCard": "Kaibigan → 생일 축하해\nLola → 생신 축하드려요",
   "endSize": 40,
@@ -205,13 +205,13 @@
   "helloSec": 1,
   "_원문": {
     "scene": "할머니 생일이다!",
-    "level": "존중 {n}",
+    "level": "존중 레벨 {n}",
     "means.0": "생일 축하해!",
     "means.1": "생일 축하해요(po — 공손한 말끝)!",
     "means.2": "생신 축하드려요(po)!(birthday 대신 격식 낱말 kaarawan)",
     "means.3": "다시 한번, 생신 축하드려요(po),\n할머니!!!",
     "means.4": "근데…",
-    "means.5": "내가 불게!(po 없는 반말)",
+    "means.5": "내가 할게!(po 없는 반말 — 촛불은 내가 불게)",
     "means.6": "후우!(촛불 부는 소리)",
     "means.7": "케이크도 내 거야!(po 없는 반말)",
     "tags.0": "친구에게",
@@ -219,7 +219,7 @@
     "tags.2": "할머니께는 「birthday」(생일)까지 다른 말이 된다!",
     "tags.3": "인사말은 맞는데, 큰절(절 인사)은 오버야!",
     "tags.5": "",
-    "tags.7": "",
+    "tags.7": "「po」가 없어 — 그건 친구한테 하는 말투야!",
     "tags.4": "",
     "tags.6": "",
     "endCard": "친구 → 생일 축하해\n할머니 → 생신 축하드려요"
