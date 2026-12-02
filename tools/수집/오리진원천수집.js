@@ -6,15 +6,19 @@
  * 받은 줄을 저장소 밖에 쌓는다. 고르고 저장소(docs/오리진/수집함/)에 넣는 일은 기획 회차가 한다.
  * Windows 「SYNK 수집」(tools/수집/돌리기.js)이 목록.json의 「오리진원천-<부서>」 줄로 부른다. AI 세션 없이 돈다.
  *
- *   node tools/수집/오리진원천수집.js <LAB|SHIFT|PULSE|PATH> [--마른] [--다시] [--시간분 40]
+ *   node tools/수집/오리진원천수집.js <LAB|SHIFT|PULSE|PATH> [--마른] [--다시] [--시간분 55]
  *     --마른    요청문과 부를 명령만 보이고 부르지 않는다(아무것도 쓰지 않는다).
  *     --다시    같은 날 이미 받았어도 다시 받는다. 앞 회차 파일은 <날짜>/이전-<시각>/으로 옮겨 둔다.
- *     --시간분  부서 하나의 전체 한도(기본 40). 부름마다 남은 시간을 한도로 준다. 넘긴 담당은 「시간 넘김」으로 적고 남은 답으로 끝낸다.
+ *     --시간분  부서 하나의 전체 한도(기본 55). 부름마다 남은 시간을 한도로 준다. 넘긴 담당은 「시간 넘김」으로 적고 남은 답으로 끝낸다.
+ *               12-02 agy 웹 검색으로 바꾼 뒤 첫 LAB 회차가 36분(카본 2,168초, 도구 148번) 걸렸다. 첫 판의 40분은 빠듯해 그 1.5배로 잡았다.
  *
  * 요청문 = docs/오리진/수집_지시문.md의 틀 + docs/오리진/본질.md의 그 부서 절(「모을 인정 지표」) + 오늘의 초점 + 다시 내지 말 출처.
  *   오늘의 초점: docs/오리진/수집함/요청.md 「## <부서>」 절에서 위에서부터 안 한 줄(- [ ]) 둘까지. 없으면 지표 갈래를 날짜로 돌려 하나.
  *   다시 내지 말 출처: docs/오리진/수집함/<부서>.jsonl과 지난 날짜의 <부서>_줄.jsonl에서 최근 200개(거르기는 전부로 한다).
- * 담당: SOL은 tools/codex계정.js exec(웹 검색 live), 카본은 tools/lib/제미나이구독호출.js. 모델 값은 tools/수집/모델.js에서 읽는다.
+ * 담당: SOL은 tools/codex계정.js exec(웹 검색 live), 카본은 `agy -p`(웹 검색과 웹 읽기 도구만, 공모찾기.js의 Gemini 길). 모델 값은 tools/수집/모델.js에서 읽는다.
+ *   첫 판은 카본을 tools/lib/제미나이구독호출.js로 불렀는데, 그 길은 「도구 없이 답한다」를 붙이는 검수용 길이라 카본이 검색하지 않고 기억으로 답했다
+ *   (12-02 첫 LAB 회차 게시물 단위 주소 15%). 그래서 공모찾기.js처럼 agy를 직접 부르고, 요청문 앞에 파일 도구를 막는 앞머리를 붙인다.
+ *   agy는 요청문을 명령줄 인자로 받으므로 길면 「다시 내지 말 출처」를 뒤에서부터 덜어 낸다. 부름마다 --log-file을 받아 도구를 몇 번 불렀는지 로그에 적는다.
  *   카본이 빈 답이면 한 번만 다시 부른다(12-02 바퀴의 첫 부름이 비었다). 한쪽이 막혀도 남은 쪽 답으로 끝낸다.
  * 결과: <공용 작업본>/.tmp/수집/오리진/<날짜>/(SYNK_COLLECT_DIR가 있으면 그 아래 오리진/)
  *   <부서>_요청문.txt · <부서>_sol.txt · <부서>_sol.log · <부서>_carbon.json · <부서>_carbon.log · <부서>_줄.jsonl
@@ -42,6 +46,7 @@ const 별칭 = Object.freeze({
   시험: ['시험', 'test', 'experiment'],
 });
 const 다시내지말최대 = 200;
+const 기본시간분 = 55; // 12-02 실측 LAB 36분(머리말 --시간분)의 1.5배
 const 막힘상태 = ['한도', '로그인', '설치'];
 const 한도말 = /usage limit|usage_limit|rate limit|quota|resource_exhausted|\b429\b|한도|credit balance/i;
 const 로그인말 = /not logged in|login required|please (re-?)?log ?in|unauthori[sz]ed|\b401\b|auth(entication)? (timed out|failed|required)|refresh token|token (has )?expired|로그인/i;
@@ -65,7 +70,7 @@ function 글로(v, n = 500) {
 function 줄수(파일) { return 줄로(읽기(파일)).split('\n').filter((l) => l.trim()).length; }
 const 기본저장뿌리 = () => path.join(process.env.SYNK_COLLECT_DIR || 공용임시('수집'), '오리진');
 
-/** 카본 모델 값(모델.js의 'gemini-4-carbon-high')을 제미나이구독호출.js의 --model · --thinking으로 가른다. */
+/** 카본 모델 값(모델.js의 'gemini-4-carbon-high')을 모델과 수준으로 가른다(줄의 「수집」 칸에 쓴다). */
 function 카본모델() {
   const m = String(수집모델.카본.모델).match(/^(.+)-(low|medium|high|xhigh)$/);
   return m ? { 모델: m[1], 수준: m[2] } : { 모델: String(수집모델.카본.모델), 수준: 'high' };
@@ -381,10 +386,33 @@ function SOL인자(방, 답파일) {
   return [path.join(뿌리, 'tools', 'codex계정.js'), 'exec', '--skip-git-repo-check', '-C', 방, '-s', 'read-only',
     '-m', 수집모델.SOL.모델, '-c', `model_reasoning_effort="${수집모델.SOL.추론}"`, '-c', 'web_search="live"', '-o', 답파일, '-'];
 }
-/** 카본 부르는 인자 — 12-02 바퀴가 쓴 통로(agy 구독). 제한ms는 agy의 print 한도다. */
-function 카본인자(출력, 제한ms) {
-  const c = 카본모델();
-  return [path.join(뿌리, 'tools', 'lib', '제미나이구독호출.js'), '--model', c.모델, '--thinking', c.수준, '-o', 출력, '--timeout', String(Math.round(제한ms))];
+/** 카본 앞머리 — 공모찾기.js의 제미나이머리와 같은 막음(파일 도구를 부르면 「soft-denying」으로 빈 답, 현장 노트 AI_CLI 11-30)에 기억으로 답하지 말라는 한 줄을 더했다. */
+const 카본머리 = '이 실행에서는 웹 검색과 웹 페이지 읽기 도구만 쓸 수 있다. ReadFile 같은 파일 도구와 명령 실행은 막혀 있어서, 부르면 답이 비어 끝난다. 웹 주소도 파일 도구로 열지 않는다. '
+  + '기억으로 답하지 말고, 이번에 웹에서 검색해 실제로 연 글로만 줄을 쓴다. 출처에는 그 글 하나가 실린 쪽의 주소를 쓴다.\n\n';
+const 명령줄한도 = 28_000; // agy는 요청문을 명령줄 인자로 받는다. Windows 명령줄은 32,767자까지다(오픈소스조사.js와 같은 값)
+
+/** 카본에 줄 글 — 앞머리 + 요청문. 명령줄 한도를 넘으면 「다시 내지 말 출처」 목록을 뒤(오래된 것)부터 덜어 낸다. */
+function 카본글(요청문, 한도 = 명령줄한도) {
+  const 줄들 = `${카본머리}${요청문}`.split('\n');
+  const 머리 = 줄들.findIndex((l) => /^이 출처는 다시 내지 말 것/.test(l));
+  if (머리 >= 0) {
+    let 끝 = 머리 + 1;
+    while (끝 < 줄들.length && /^- https?:\/\//.test(줄들[끝])) 끝 += 1;
+    while (줄들.join('\n').length > 한도 && 끝 > 머리 + 1) { 줄들.splice(끝 - 1, 1); 끝 -= 1; }
+  }
+  return 줄들.join('\n');
+}
+
+/** agy 실행 파일 — 공모찾기.js와 같은 자리 찾기. SYNK_AGY_BIN이 .js면 node로 띄운다(시험의 가짜 agy). → [파일, 앞인자] */
+function agy실행() {
+  const bin = process.env.SYNK_AGY_BIN || [path.join(os.homedir(), 'AppData', 'Local', 'agy', 'bin', 'agy.exe')].find((p) => fs.existsSync(p)) || 'agy';
+  return /\.(c?js|mjs)$/i.test(bin) ? [process.execPath, [bin]] : [bin, []];
+}
+
+/** 카본 부르는 인자 — 공모찾기.js의 Gemini 길(agy -p, 샌드박스, JSON 출력). 제한초는 agy의 print 한도, 기록파일은 이 부름만의 agy 기록이다. */
+function 카본인자(글, 제한초, 기록파일) {
+  return ['-p', 글, '--model', 수집모델.카본.모델, '--sandbox', '--disable-slash-commands', '--output-format', 'json',
+    '--print-timeout', `${Math.max(60, Math.round(제한초))}s`, ...(기록파일 ? ['--log-file', 기록파일] : [])];
 }
 
 /** 빈 답 · 실패한 부름의 까닭을 가른다. */
@@ -421,14 +449,43 @@ async function SOL기본(요청문, { 시간ms }) {
   } finally { 방지우기(방); }
 }
 
-/** 기본 카본 — 제미나이구독호출.js가 쓴 JSON(text 칸)을 그대로 돌려준다. agy 한도는 남은 시간보다 1분 짧게. */
-async function 카본기본(요청문, { 시간ms }) {
-  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-origin-carbon-'));
-  const 출력 = path.join(방, '답.json');
+/** agy JSON 출력(끝 줄)을 읽는다. 없거나 깨졌으면 null. */
+function agy끝줄(out) {
   try {
-    const r = await 돌리기(process.execPath, 카본인자(출력, Math.max(60_000, 시간ms - 60_000)), { 입력: 요청문, cwd: 방, env: process.env, 시간ms });
-    const 답 = 읽기(출력);
-    return { ...판정(r, 본문꺼내기(답), '카본'), 답, 로그: 로그글(r), 초: r.초 };
+    const j = JSON.parse(String(out || '').trim().split(/\r?\n/).filter(Boolean).pop() || '');
+    return j && typeof j === 'object' && !Array.isArray(j) ? j : null;
+  } catch { return null; }
+}
+
+/** 카본 부름의 결과를 가른다(시험이 가짜 agy 출력으로 본다). → { 상태, 까닭?, 답, 부분? }
+ *  SUCCESS + 답 = 받음. SUCCESS + 빈 답 = 빈 답(허용 밖 도구를 골랐으면 그 이름). SUCCESS가 아니어도 답에 줄이 있으면 받음(부분 답 — agy print 한도에 끊긴 때).
+ *  나머지는 판정()이 시간 넘김 · 설치 · 로그인 · 한도 · 실패로 가른다. agy JSON의 숫자가 한도 꼴(429)로 잘못 읽히지 않게 오류 칸만 넘긴다. */
+function 카본판정(r, 거절기록 = []) {
+  const j = agy끝줄(r.out);
+  const 답글 = j && typeof j.response === 'string' ? j.response : '';
+  const 성공 = Boolean(j) && /SUCCESS/i.test(String(j.status || ''));
+  const 거절 = [...new Set([...(Array.isArray(j?.denied_actions) ? j.denied_actions.map((x) => 글로(x?.action ?? x, 40)) : []), ...거절기록].filter(Boolean))];
+  const 원줄 = j ? JSON.stringify(j) : '';
+  if (답글.trim() && (성공 || 객체들(답글).length)) return { 상태: '받음', 답: 원줄, ...(성공 ? {} : { 부분: true }) };
+  if (성공 && !r.넘김) return { 상태: '빈 답', 까닭: 거절.length ? `허용되지 않은 도구를 골라 답 없이 끝났다: ${거절.join(', ')}` : 'agy가 SUCCESS로 끝났지만 답이 비었다', 답: 원줄 };
+  const 오류말 = j ? 글로([j.status, j.error, j.message, 답글].filter((x) => typeof x === 'string' && x.trim()).join(' — ') || '상태 없음', 300) : '';
+  return { ...판정(j ? { ...r, err: `${r.err || ''}\n${오류말}`, out: '' } : r, '', '카본'), 답: 원줄 };
+}
+
+/** 기본 카본 — agy -p를 웹 검색 · 웹 읽기 도구만으로 부른다(공모찾기.js의 Gemini 길). agy print 한도는 남은 시간보다 30초 짧게 줘서 agy가 먼저 스스로 끝내게 한다. */
+async function 카본기본(요청문, { 시간ms }) {
+  const 방 = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-origin-carbon-')));
+  const 기록파일 = path.join(방, 'agy-cli.log');
+  try {
+    const [파일, 앞] = agy실행();
+    const r = await 돌리기(파일, [...앞, ...카본인자(카본글(요청문), Math.floor(시간ms / 1000) - 30, 기록파일)],
+      { cwd: 방, env: { ...깨끗한환경(), AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, 시간ms });
+    const 기록 = 읽기(기록파일);
+    const 도구 = (기록.match(/agy_tool_safety FINISHED/g) || []).length;
+    const 거절기록 = [...기록.matchAll(/soft-denying tool confirmation "([^"]+)"/g)].map((m) => m[1]);
+    const 결과 = 카본판정(r, 거절기록);
+    const 로그 = `${로그글(r)}--- agy 도구 ${도구}번${거절기록.length ? ` · 거절 ${[...new Set(거절기록)].join(', ')}` : ''}${결과.부분 ? ' · 부분 답' : ''} ---\n`;
+    return { ...결과, 로그, 초: r.초, 도구 };
   } finally { 방지우기(방); }
 }
 
@@ -453,7 +510,7 @@ async function 담당돌리기(부르기, 요청문, { 마감, 다시횟수 = 0 
 /* ── 실행 ──────────────────────────────────────────────────── */
 
 function 인자(argv) {
-  const o = { 부서: '', 마른: false, 다시: false, 시간분: 40 };
+  const o = { 부서: '', 마른: false, 다시: false, 시간분: 기본시간분 };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--마른') o.마른 = true;
@@ -514,7 +571,7 @@ async function main(argv, 옵션 = {}) {
     찍기(준비.요청문);
     찍기('---');
     찍기(`SOL: node ${상대(SOL인자('<임시 폴더>', '<임시 폴더>/답.txt'))}   (요청문은 표준입력)`);
-    찍기(`카본: node ${상대(카본인자('<임시 폴더>/답.json', o.시간분 * 60e3 - 120_000))}   (요청문은 표준입력, 빈 답이면 한 번 더)`);
+    찍기(`카본: agy ${카본인자('<앞머리 + 요청문>', o.시간분 * 60 - 90, '<임시 폴더>/agy-cli.log').join(' ')}   (요청문 ${카본글(준비.요청문).length}자, 빈 답이면 한 번 더)`);
     찍기(`저장: ${날폴더}${!o.다시 && 있는줄 > 0 ? `   (오늘 이미 받음 — 줄 ${있는줄}, --다시 없이 돌리면 건너뛴다)` : ''}`);
     찍기(JSON.stringify({
       ...머리, 결과: '받음', 마른: true, 건너뛸것: !o.다시 && 있는줄 > 0, 초점: 준비.초점, 초점출처: 준비.어디서,
@@ -548,12 +605,18 @@ async function main(argv, 옵션 = {}) {
     const 객 = 끝.상태 === '받음' ? 객체들(끝.본문) : [];
     후보.push(...객.map((x) => 줄맞추기(x, { 날짜, 부서: o.부서, 수집: 수집이름(이름) })));
     const 상태 = 끝.상태 === '받음' && !객.length ? '꼴 아님' : 끝.상태;
-    담당[이름] = { 상태, 건진: 객.length, 부름: 시도.length, 초: 시도.reduce((a, s) => a + (Number(s.초) || 0), 0), ...(상태 !== '받음' && 끝.까닭 ? { 까닭: 글로(끝.까닭, 160) } : {}) };
+    const 도구 = 시도.reduce((a, s) => a + (Number(s.도구) || 0), 0);
+    담당[이름] = { 상태, 건진: 객.length, 부름: 시도.length, 초: 시도.reduce((a, s) => a + (Number(s.초) || 0), 0), ...(도구 ? { 도구 } : {}), ...(상태 !== '받음' && 끝.까닭 ? { 까닭: 글로(끝.까닭, 160) } : {}) };
   }
   const { 남은, 뺌 } = 거르기(후보, 준비.모은.열쇠들);
   const 셈 = { SOL: 남은.filter((x) => x.수집 === 수집이름('SOL')).length, 카본: 남은.filter((x) => x.수집 === 수집이름('카본')).length };
   const 뺀수 = 뺌.출처없음 + 뺌.이미모음 + 뺌.겹침;
   const 게시물 = 남은.filter((x) => 게시물단위(x.출처)).length;
+  for (const 이름 of ['SOL', '카본']) {
+    // 담당별 게시물 단위 비율 — 장 261202-전체-collect-web-search의 완료 조건은 카본 줄만 센다
+    const 그쪽 = 남은.filter((x) => x.수집 === 수집이름(이름));
+    if (그쪽.length) 담당[이름].게시물비율 = Math.round((그쪽.filter((x) => 게시물단위(x.출처)).length / 그쪽.length) * 100);
+  }
   const 막힌담당 = Object.entries(담당).filter(([, v]) => v.상태 !== '받음').map(([k, v]) => ({ 담당: k, 상태: v.상태, ...(v.까닭 ? { 까닭: v.까닭 } : {}) }));
   const 상태들 = Object.values(담당).map((v) => v.상태);
 
@@ -589,5 +652,5 @@ if (require.main === module) {
 module.exports = {
   부서들, 인자, main, 요청준비, 요청문짓기, 틀읽기, 부서절, 절풀기, 갈래나누기, 요청초점, 오늘초점, 모은출처,
   본문꺼내기, 객체들, 줄맞추기, 거르기, 주소꺼내기, 주소열쇠, 게시물단위, 판정, 담당돌리기, 앞회차옮기기,
-  SOL인자, 카본인자, 카본모델, 수집이름, 기본저장뿌리,
+  SOL인자, 카본인자, 카본글, 카본판정, 카본머리, 카본기본, agy실행, 카본모델, 수집이름, 기본저장뿌리,
 };

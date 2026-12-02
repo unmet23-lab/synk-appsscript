@@ -68,6 +68,8 @@ const 요청문서 = `# 수집 요청
 `;
 
 const 줄 = (o) => JSON.stringify({ 제목: '사례', 대상: '사장님', 칭찬: '좋다', 불만: '', 지표: '숫자 확인 못 함', 시험: '일주일 시험', ...o });
+/** agy -p --output-format json의 끝 줄 꼴 — 카본의 답은 response 칸에 있다. */
+const agy답 = (response, 덧 = {}) => JSON.stringify({ status: 'SUCCESS', response, ...덧 });
 
 /** 임시 저장소 꼴 — docs/오리진/…만 가짜로 둔다. */
 function 가짜문서({ 요청 = 요청문서, 수집함 = {} } = {}) {
@@ -109,7 +111,7 @@ const 셈부르기 = (답들) => {
 };
 
 test('인자: 부서 하나와 --마른 · --다시 · --시간분만 받는다', () => {
-  assert.deepEqual(수.인자(['pulse']), { 부서: 'PULSE', 마른: false, 다시: false, 시간분: 40 });
+  assert.deepEqual(수.인자(['pulse']), { 부서: 'PULSE', 마른: false, 다시: false, 시간분: 55 }, '기본 한도는 12-02 실측 LAB 36분의 1.5배');
   assert.equal(수.인자(['LAB', '--마른', '--다시', '--시간분', '30']).시간분, 30);
   assert.throws(() => 수.인자([]), /부서/);
   assert.throws(() => 수.인자(['PR']), /부서/);
@@ -214,11 +216,12 @@ test('줄 건지기: 글 · 코드 울타리 · 여러 줄 객체 · 끝 쉼표�
   assert.deepEqual(수.객체들('JSON이 하나도 없는 글'), []);
 });
 
-test('카본 답: 제미나이구독호출.js의 JSON 한 덩어리에서 text 칸을 풀어 줄을 건진다', () => {
-  const 원문 = JSON.stringify({ text: `${줄({ 제목: '카1', 출처: 'https://d.example.com/1' })}\n${줄({ 제목: '카2', 출처: 'https://d.example.com/2' })}`, modelVersion: 'gemini-4-carbon-high', route: 'google-ai-subscription' });
+test('카본 답: agy JSON 끝 줄의 response 칸을 풀어 줄을 건진다', () => {
+  const 원문 = agy답(`${줄({ 제목: '카1', 출처: 'https://d.example.com/1' })}\n${줄({ 제목: '카2', 출처: 'https://d.example.com/2' })}`, { stats: { tool_calls: 12 } });
   const 본문 = 수.본문꺼내기(원문);
   assert.deepEqual(수.객체들(본문).map((o) => o.제목), ['카1', '카2']);
-  assert.equal(수.본문꺼내기(JSON.stringify({ text: '' })), '');
+  assert.equal(수.본문꺼내기(agy답('')), '');
+  assert.equal(수.본문꺼내기(JSON.stringify({ text: '옛 판 답' })), '옛 판 답', '첫 판(제미나이구독호출.js)이 쓴 carbon.json도 읽힌다');
   assert.equal(수.본문꺼내기('그냥 글'), '그냥 글');
   const 한줄 = 줄({ 출처: 'https://d.example.com/9' });
   assert.equal(수.본문꺼내기(한줄), 한줄, '출처 칸이 있는 객체는 풀지 않는다');
@@ -257,7 +260,7 @@ test('돌리기: 두 답을 합쳐 줄 파일을 쓰고, 끝줄 JSON에 부서 �
     const 전 = 찍어두기(판.문서뿌리);
     const 받은요청 = [];
     const SOL = async (요청문) => { 받은요청.push(요청문); return { 상태: '받음', 답: `${줄({ 제목: 'S1', 출처: 'https://g.example.com/s1' })}\n${줄({ 제목: 'S2', 출처: 'https://g.example.com/old' })}`, 로그: 'sol 로그' }; };
-    const 카본 = async (요청문) => { 받은요청.push(요청문); return { 상태: '받음', 답: JSON.stringify({ text: `${줄({ 제목: 'C1', 출처: 'https://g.example.com/c1' })}\n${줄({ 제목: 'C2', 출처: 'https://g.example.com/s1/' })}\n${줄({ 제목: 'C3', 출처: '모름' })}` }) }; };
+    const 카본 = async (요청문) => { 받은요청.push(요청문); return { 상태: '받음', 도구: 7, 답: agy답(`${줄({ 제목: 'C1', 출처: 'https://g.example.com/c1' })}\n${줄({ 제목: 'C2', 출처: 'https://g.example.com/s1/' })}\n${줄({ 제목: 'C3', 출처: '모름' })}`) }; };
     const { 코드, 끝줄 } = await 돌려보기(['LAB'], { ...판, SOL, 카본 });
     assert.equal(코드, 0);
     assert.equal(받은요청.length, 2);
@@ -273,6 +276,9 @@ test('돌리기: 두 답을 합쳐 줄 파일을 쓰고, 끝줄 JSON에 부서 �
     assert.deepEqual(끝줄.막힌담당, []);
     assert.equal(typeof 끝줄.초, 'number');
     assert.match(끝줄.한줄, /^LAB 줄 2\(SOL 1 · 카본 1\) · 뺌 3 · 게시물 주소 \d+% · 막힘 없음 · \d+초$/);
+    assert.equal(끝줄.게시물비율, 100);
+    assert.equal(끝줄.담당.카본.게시물비율, 100, '담당별 게시물 단위 비율(장의 완료 조건은 카본 줄만 센다)');
+    assert.equal(끝줄.담당.카본.도구, 7, 'agy가 부른 도구 수');
     const 폴더 = path.join(판.저장뿌리, 날짜);
     const 줄들 = fs.readFileSync(path.join(폴더, 'LAB_줄.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
     assert.deepEqual(줄들.map((x) => [x.제목, x.수집]), [['S1', 수.수집이름('SOL')], ['C1', 수.수집이름('카본')]]);
@@ -285,7 +291,7 @@ test('돌리기: 두 답을 합쳐 줄 파일을 쓰고, 끝줄 JSON에 부서 �
 test('한쪽 막힘: 남은 쪽 답으로 끝내고(종료 0) 막힌 담당을 적는다. 둘 다 막히면 종료 3, 로그인이 섞이면 막힘은 로그인', async () => {
   const 판 = 가짜문서();
   try {
-    const 좋은답 = { 상태: '받음', 답: JSON.stringify({ text: 줄({ 출처: 'https://h.example.com/1' }) }) };
+    const 좋은답 = { 상태: '받음', 답: agy답(줄({ 출처: 'https://h.example.com/1' })) };
     const 한쪽 = await 돌려보기(['PULSE'], { ...판, SOL: async () => ({ 상태: '한도', 까닭: 'usage limit' }), 카본: async () => 좋은답 });
     assert.equal(한쪽.코드, 0);
     assert.equal(한쪽.끝줄.결과, '받음');
@@ -307,7 +313,7 @@ test('한쪽 막힘: 남은 쪽 답으로 끝내고(종료 0) 막힌 담당을 �
 test('카본 빈 답은 한 번만 다시 부른다. 두 번 비면 SOL 답으로 끝낸다', async () => {
   const 판 = 가짜문서();
   try {
-    const 카본 = 셈부르기([{ 상태: '받음', 답: JSON.stringify({ text: '' }) }, { 상태: '받음', 답: JSON.stringify({ text: 줄({ 출처: 'https://i.example.com/c' }) }) }]);
+    const 카본 = 셈부르기([{ 상태: '받음', 답: agy답('') }, { 상태: '받음', 답: agy답(줄({ 출처: 'https://i.example.com/c' })) }]);
     const SOL = 셈부르기([{ 상태: '받음', 답: 줄({ 출처: 'https://i.example.com/s' }) }]);
     const r1 = await 돌려보기(['LAB'], { ...판, SOL, 카본 });
     assert.equal(카본.수, 2);
@@ -369,24 +375,146 @@ test('판정: 막힌 부름의 까닭을 한도 · 로그인 · 설치 · 빈 �
   const 막힌SOL = 수.판정({ code: 3, err: '[codex계정] 쓸 수 있는 굽기 계정이 없다.\n  a la***@x.com — 12-08 12:47에 풀림\n  b q1***@y.com — 12-06 11:14에 풀림' }, '', 'SOL');
   assert.deepEqual(막힌SOL, { 상태: '한도', 까닭: 'Codex 굽기 계정이 모두 한도(가장 빠른 풀림 12-06 11:14)' }, '까닭에 메일을 옮기지 않는다');
   assert.equal(수.판정({ code: 3, err: '[codex계정] 쓸 수 있는 굽기 계정이 없다.\n  a — 로그인 필요' }, '', 'SOL').상태, '로그인');
-  assert.equal(수.판정({ code: 2, err: '확인 불가: 제미나이 구독 호출 실패 — agy가 빈 답을 냈다' }, '', '카본').상태, '빈 답');
-  assert.equal(수.판정({ code: 2, err: '확인 불가: 제미나이 구독 호출 실패 — agy 실행 실패: spawn agy ENOENT' }, '', '카본').상태, '설치');
-  assert.equal(수.판정({ code: 2, err: 'RESOURCE_EXHAUSTED quota' }, '', '카본').상태, '한도');
-  assert.equal(수.판정({ code: 2, err: 'auth timed out' }, '', '카본').상태, '로그인');
+  assert.equal(수.판정({ code: 1, err: 'spawn agy ENOENT' }, '', '카본').상태, '설치');
+  assert.equal(수.판정({ code: 1, err: 'RESOURCE_EXHAUSTED quota' }, '', '카본').상태, '한도');
+  assert.equal(수.판정({ code: 1, err: 'authentication failed or timed out' }, '', '카본').상태, '로그인');
   assert.equal(수.판정({ code: null, 넘김: true }, '', '카본').상태, '시간 넘김');
   assert.equal(수.판정({ code: 1, err: '알 수 없는 오류' }, '', 'SOL').상태, '실패');
 });
 
-test('부르는 인자: 모델 값은 모델.js에서 읽고 SOL은 웹 검색 live · 읽기 전용, 카본은 제미나이구독호출.js', () => {
+test('카본 판정: agy JSON 끝 줄을 받음 · 빈 답(거절 도구 이름) · 부분 답 · 로그인 · 한도 · 시간 넘김으로 가른다', () => {
+  const 답 = `${줄({ 출처: 'https://k.example.com/1' })}\n${줄({ 출처: 'https://k.example.com/2' })}`;
+  const 받 = 수.카본판정({ code: 0, out: `진행 글\n${agy답(답)}\n` });
+  assert.equal(받.상태, '받음');
+  assert.equal(수.본문꺼내기(받.답), 답, '답에는 agy JSON 그대로 — 본문꺼내기가 response를 푼다');
+  const 빈 = 수.카본판정({ code: 0, out: agy답('', { denied_actions: [{ action: 'ReadFile' }] }) }, ['ReadFile']);
+  assert.equal(빈.상태, '빈 답');
+  assert.match(빈.까닭, /ReadFile/);
+  assert.equal(수.카본판정({ code: 0, out: agy답('   ') }).상태, '빈 답');
+  const 부분 = 수.카본판정({ code: 1, out: JSON.stringify({ status: 'ERROR', response: `print timeout after 30m0s, partial output\n${줄({ 출처: 'https://k.example.com/3' })}` }) });
+  assert.deepEqual([부분.상태, 부분.부분], ['받음', true], 'agy print 한도에 끊겨도 건진 줄은 쓴다');
+  assert.equal(수.카본판정({ code: 1, out: JSON.stringify({ status: 'ERROR', error: 'authentication failed or timed out' }) }).상태, '로그인');
+  assert.equal(수.카본판정({ code: 1, out: JSON.stringify({ status: 'ERROR', error: 'RESOURCE_EXHAUSTED: quota' }) }).상태, '한도');
+  assert.equal(수.카본판정({ code: 1, out: JSON.stringify({ status: 'ERROR', error: 'stream was interrupted', duration_ms: 429 }) }).상태, '실패', 'JSON의 숫자 429를 한도로 읽지 않는다');
+  assert.equal(수.카본판정({ code: null, 넘김: true, out: '' }).상태, '시간 넘김');
+  assert.equal(수.카본판정({ code: 1, out: '', err: 'Usage limit reached' }).상태, '한도');
+});
+
+test('카본 글: 앞머리로 파일 도구를 막고, 명령줄 한도를 넘으면 다시 내지 말 출처를 뒤에서부터 덜어 낸다', () => {
+  const 판 = 가짜문서();
+  try {
+    const 주소들 = Array.from({ length: 50 }, (_, i) => `https://l.example.com/${'a'.repeat(60)}/${i}`);
+    const 요청문 = 수.요청문짓기({ 틀: 수.틀읽기(틀문서), 풀린: 수.절풀기(수.부서절(본질문서, 'LAB')), 초점: ['초점'], 다시내지말: 주소들 });
+    const 그대로 = 수.카본글(요청문);
+    assert.ok(그대로.startsWith(수.카본머리) && 그대로.endsWith(요청문));
+    assert.match(수.카본머리, /웹 검색과 웹 페이지 읽기 도구만/);
+    assert.match(수.카본머리, /ReadFile/);
+    const 한도 = 그대로.length - 1500;
+    const 준 = 수.카본글(요청문, 한도);
+    assert.ok(준.length <= 한도, `${준.length} <= ${한도}`);
+    assert.ok(준.includes(주소들[0]) && !준.includes(`${주소들[49]}\n`), '새것(앞)은 남기고 뒤부터 덜어 낸다');
+    assert.match(준, /출력 형식/, '출력 형식은 남는다');
+  } finally { 판.치우기(); }
+});
+
+test('부르는 인자: 모델 값은 모델.js에서 읽고 SOL은 웹 검색 live · 읽기 전용, 카본은 agy -p(샌드박스 · JSON · 이 부름만의 기록 파일)', () => {
   const 모델 = require('../tools/수집/모델.js');
   const s = 수.SOL인자('C:/방', 'C:/방/답.txt');
   assert.ok(s[0].endsWith(path.join('tools', 'codex계정.js')));
   assert.deepEqual(s.slice(s.indexOf('-m'), s.indexOf('-m') + 2), ['-m', 모델.SOL.모델]);
   assert.ok(s.includes(`model_reasoning_effort="${모델.SOL.추론}"`) && s.includes('web_search="live"') && s.includes('read-only'));
-  const c = 수.카본인자('C:/방/답.json', 120_000);
-  assert.ok(c[0].endsWith(path.join('tools', 'lib', '제미나이구독호출.js')));
-  assert.equal(`${c[c.indexOf('--model') + 1]}-${c[c.indexOf('--thinking') + 1]}`, 모델.카본.모델);
+  const c = 수.카본인자('글', 1770, 'C:/방/agy-cli.log');
+  assert.deepEqual(c.slice(0, 2), ['-p', '글']);
+  assert.equal(c[c.indexOf('--model') + 1], 모델.카본.모델);
+  assert.ok(c.includes('--sandbox') && c.includes('--disable-slash-commands'));
+  assert.equal(c[c.indexOf('--output-format') + 1], 'json');
+  assert.equal(c[c.indexOf('--print-timeout') + 1], '1770s');
+  assert.equal(c[c.indexOf('--log-file') + 1], 'C:/방/agy-cli.log');
+  assert.ok(!c.some((a) => /제미나이구독호출/.test(a)), '검수용 「도구 없이」 길을 쓰지 않는다');
+  assert.equal(수.카본인자('글', 10)[수.카본인자('글', 10).indexOf('--print-timeout') + 1], '60s', 'print 한도는 1분 아래로 내리지 않는다');
   assert.equal(수.수집이름('SOL'), `${모델.SOL.모델} ${모델.SOL.추론}`);
+});
+
+/* 가짜 agy — SYNK_AGY_BIN에 .js를 주면 카본기본이 node로 띄운다. 행동은 FAKE_AGY_MODE로 고른다. 진짜 모델은 부르지 않는다. */
+const 가짜agy글 = `'use strict';
+const fs = require('node:fs');
+const a = process.argv.slice(2);
+const 값 = (k) => a[a.indexOf(k) + 1];
+const 기록 = 값('--log-file');
+const 모드 = process.env.FAKE_AGY_MODE;
+if (process.env.FAKE_AGY_ARGS) fs.writeFileSync(process.env.FAKE_AGY_ARGS, JSON.stringify(a));
+if (기록) fs.writeFileSync(기록, 'I runner.go:961] Monitor agy_tool_safety FINISHED: triggered=false, reason="allowed_tool"\\n'.repeat(3)
+  + (모드 === '거절' ? 'W Print mode: soft-denying tool confirmation "ReadFile" at step 2\\n' : ''));
+const 줄 = (u) => JSON.stringify({ 제목: '가짜', 출처: u, 대상: '', 칭찬: '', 불만: '', 지표: '숫자 확인 못 함', 시험: '' });
+if (모드 === '받음') console.log(JSON.stringify({ status: 'SUCCESS', response: [줄('https://m.example.com/r/x/comments/1/'), 줄('https://m.example.com/')].join('\\n') }));
+else if (모드 === '빈' || 모드 === '거절') console.log(JSON.stringify({ status: 'SUCCESS', response: '', ...(모드 === '거절' ? { denied_actions: [{ action: 'ReadFile' }] } : {}) }));
+else if (모드 === '로그인') { console.error('Print mode: auth timed out'); console.log(JSON.stringify({ status: 'ERROR', error: 'authentication failed or timed out' })); process.exitCode = 1; }
+else if (모드 === '잠') setTimeout(() => console.log(JSON.stringify({ status: 'SUCCESS', response: 줄('https://m.example.com/late') })), 30_000);
+`;
+
+async function 가짜agy로(모드, 할일) {
+  const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-fake-agy-'));
+  const bin = path.join(집, 'agy.js');
+  fs.writeFileSync(bin, 가짜agy글);
+  const 앞 = { bin: process.env.SYNK_AGY_BIN, 모드: process.env.FAKE_AGY_MODE, 인자: process.env.FAKE_AGY_ARGS };
+  process.env.SYNK_AGY_BIN = 모드 === '없음' ? path.join(집, '없는-agy.exe') : bin;
+  process.env.FAKE_AGY_MODE = 모드;
+  process.env.FAKE_AGY_ARGS = path.join(집, '인자.json');
+  try { return await 할일(집); } finally {
+    for (const [k, v] of [['SYNK_AGY_BIN', 앞.bin], ['FAKE_AGY_MODE', 앞.모드], ['FAKE_AGY_ARGS', 앞.인자]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(집, { recursive: true, force: true });
+  }
+}
+
+test('카본기본(가짜 agy): 앞머리 붙인 요청문을 -p로 넘기고, 받은 줄과 도구 수 · 빈 답의 거절 도구를 돌려준다', async () => {
+  await 가짜agy로('받음', async (집) => {
+    const r = await 수.카본기본('요청문 본문', { 시간ms: 60_000 });
+    assert.equal(r.상태, '받음');
+    assert.equal(r.도구, 3);
+    assert.equal(수.객체들(수.본문꺼내기(r.답)).length, 2);
+    const 인자 = JSON.parse(fs.readFileSync(path.join(집, '인자.json'), 'utf8'));
+    assert.equal(인자[인자.indexOf('-p') + 1], `${수.카본머리}요청문 본문`);
+    assert.ok(인자.includes('--sandbox') && 인자.includes('--log-file'));
+  });
+  await 가짜agy로('거절', async () => {
+    const r = await 수.카본기본('요청문', { 시간ms: 60_000 });
+    assert.equal(r.상태, '빈 답');
+    assert.match(r.까닭, /ReadFile/);
+    assert.match(r.로그, /agy 도구 3번 · 거절 ReadFile/);
+  });
+});
+
+test('카본 빈 답 · 시간 넘김 · 로그인 · 설치에도 끝줄 JSON과 종료 코드 약속을 지킨다(가짜 agy, SOL은 한도)', async () => {
+  const SOL = async () => ({ 상태: '한도', 까닭: 'Codex 굽기 계정이 모두 한도' });
+  const 끝줄칸 = ['때', '종류', '부서', '날짜', '결과', '줄', 'SOL', '카본', '뺌', '게시물단위', '게시물비율', '막힌담당', '담당', '폴더', '초', '한줄'];
+  const 판 = 가짜문서();
+  try {
+    // 빈 답 두 번(한 번 다시 부름) → 실패 1
+    const 빈 = await 가짜agy로('빈', () => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: 수.카본기본 }));
+    assert.equal(빈.코드, 1);
+    assert.equal(빈.끝줄.결과, '실패');
+    assert.equal(빈.끝줄.담당.카본.부름, 2, '빈 답은 한 번 더 부른다');
+    assert.match(빈.끝줄.까닭, /카본 빈 답/);
+    for (const k of 끝줄칸) assert.ok(k in 빈.끝줄, `빈 답 끝줄의 ${k}`);
+    // 시간 넘김 — agy가 끝나지 않으면 묶음째 끄고 실패 1
+    const 넘김 = await 가짜agy로('잠', () => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: (요청문) => 수.카본기본(요청문, { 시간ms: 1_500 }) }));
+    assert.equal(넘김.코드, 1);
+    assert.equal(넘김.끝줄.결과, '실패');
+    assert.deepEqual(넘김.끝줄.막힌담당.map((x) => [x.담당, x.상태]), [['SOL', '한도'], ['카본', '시간 넘김']]);
+    for (const k of 끝줄칸) assert.ok(k in 넘김.끝줄, `시간 넘김 끝줄의 ${k}`);
+    // 로그인이 풀렸으면 못 부름 3(막힘 로그인)
+    const 로그인 = await 가짜agy로('로그인', () => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: 수.카본기본 }));
+    assert.deepEqual([로그인.코드, 로그인.끝줄.결과, 로그인.끝줄.막힘], [3, '못 부름', '로그인']);
+    // agy가 없으면 못 부름 3(막힘 설치)
+    const 없음 = await 가짜agy로('없음', () => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: 수.카본기본 }));
+    assert.deepEqual([없음.코드, 없음.끝줄.결과, 없음.끝줄.막힘], [3, '못 부름', '설치']);
+    // 받으면 0, 카본 게시물 비율이 끝줄에
+    const 받음 = await 가짜agy로('받음', () => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: 수.카본기본 }));
+    assert.equal(받음.코드, 0);
+    assert.equal(받음.끝줄.카본, 2);
+    assert.equal(받음.끝줄.담당.카본.게시물비율, 50);
+    assert.equal(받음.끝줄.담당.카본.도구, 3);
+  } finally { 판.치우기(); }
 });
 
 test('저장소 안에 아무것도 쓰지 않는다: 기본 저장 자리는 공용 작업본의 git 무시 .tmp, --마른은 아무것도 쓰지 않는다', () => {
@@ -409,7 +537,7 @@ test('저장소 안에 아무것도 쓰지 않는다: 기본 저장 자리는 �
     assert.equal(끝.마른, true);
     assert.equal(끝.부서, 'LAB');
     assert.match(r.stdout, /SOL: node tools\/codex계정\.js exec/);
-    assert.match(r.stdout, /카본: node tools\/lib\/제미나이구독호출\.js --model/);
+    assert.match(r.stdout, /카본: agy -p <앞머리 \+ 요청문> --model \S+ --sandbox/);
     assert.deepEqual(fs.readdirSync(집), [], '--마른은 저장 자리에 아무것도 쓰지 않는다');
     assert.deepEqual(찍어두기(path.join(뿌리, 'docs', '오리진', '수집함')), 문서전);
   } finally { fs.rmSync(집, { recursive: true, force: true }); }
