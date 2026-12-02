@@ -53,7 +53,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s1",
-    "key": "flutters closer to Mongle's right side, leans in with a sly grin"
+    "key": "flaps softly closer to Mongle's right side and leans in with a mischievous smirk"
   },
   "s2": {
     "model": "Omni 1.2 Flash",
@@ -62,7 +62,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s2",
-    "key": "puffs its coral felt body up proudly and tips its dome slightly forward"
+    "key": "swells its coral felt dome up smugly while staying flat on the mat"
   },
   "s3": {
     "model": "Omni 1.2 Flash",
@@ -71,7 +71,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s3",
-    "key": "uncrosses its beige felt arms, its yellow felt lens eyes soften warmly"
+    "key": "lowers and uncrosses its beige felt arms, its yellow felt lens eyes brighten warmly"
   },
   "s4": {
     "model": "Omni 1.2 Flash",
@@ -80,7 +80,7 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s4",
-    "key": "swoops eagerly in from the right edge, hovering and flapping its lime-green wings hard"
+    "key": "remains completely motionless like a printed card; from 2.0 to 3.2 s Kkamong swoops"
   },
   "s5": {
     "model": "Omni 1.2 Flash",
@@ -89,7 +89,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s5",
-    "key": "holds its polite pleading bow while the small blue felt sweat drop slides slowly down"
+    "key": "stays on Mongle's right forehead and slides slowly downward"
   },
   "s6": {
     "model": "Omni 1.2 Flash",
@@ -98,7 +98,7 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s6",
-    "key": "wiggles energetically on its belly, shifting its torso slightly left then right"
+    "key": "shifts enthusiastically left then right on its elbows like an excited photographer"
   },
   "s7": {
     "model": "Omni 1.2 Flash",
@@ -107,7 +107,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s7",
-    "key": "gently lowers the pale-mint felt phone flat onto the yellow gingham mat"
+    "key": "places the pale-mint felt phone flat down onto the yellow gingham picnic mat"
   },
   "s8": {
     "model": "Omni 1.2 Flash",
@@ -116,7 +116,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s8",
-    "key": "walks steadily farther away to the right while glancing warmly back over its shoulder"
+    "key": "Mongle is a completely smooth armless coral dome cushion resting flat beside the mint phone"
   },
   "s9": {
     "model": "Omni 1.2 Flash",
@@ -125,7 +125,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s9",
-    "key": "leans gently closer toward the screen, then from 1.4 to 3.0 s freezes dead still in pure shock"
+    "key": "stays completely frozen, crisp, and unchanged like a printed picture"
   },
   "s10": {
     "model": "Omni 1.2 Flash",
@@ -134,6 +134,6 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s10",
-    "key": "stretches its soft coral dome tall and forward toward the distant path, bouncing frantically once"
+    "key": "stays firmly pressed flat onto the yellow gingham mat"
   }
 }
