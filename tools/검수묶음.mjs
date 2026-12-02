@@ -9,11 +9,15 @@
 //   node tools/검수묶음.mjs 카본 <이름> [--수준 high|medium] [--묶음 A …] [--다시]         묶음마다 하나씩 보내고 입력 SHA·끝 표식·읽은 항목을 대조
 //     (Gemini 검수자의 보이는 이름은 「카본」이다. 옛 이름 「아르곤」의 명령과 --검수자 값도 같게 받는다. 정책 · 지적표 · 기록의 키와 파일 이름은
 //      옛 이름 그대로이고, 화면과 md로 나가는 글만 보이는이름()이 카본으로 바꾼다)
-//   node tools/검수묶음.mjs GPT <이름> [--수준 high|xhigh…] [--묶음 A …] [--다시]          백엔드 검수 — 카본과 같은 묶음·같은 대조
+//   node tools/검수묶음.mjs GPT <이름> [--수준 high|xhigh…] [--묶음 A …] [--다시] [--API크레딧안씀]   백엔드 검수 — 카본과 같은 묶음·같은 대조
 //     (모델 · 추론은 tools/lib/GPT검수모델.js 한 곳에서 정한다. --수준은 추론만 바꾼다.
 //      환경변수 SYNK_GPT_REVIEW_MODEL=gpt-…가 있으면 그 모델 — 도구는 이 값을 지우지 않아 셸에 남은 동안 GPT 검수마다 적용되고,
 //      계정·보내기·완료 안내와 결과의 「모델설정」에 적힌다. 모델 이름 꼴이 아니면 계정도 읽지 않고 멈춘다.
 //      기본 모델이 같은 묶음에서 시간 초과로 두 번 끝났으면 묶음을 작게 나누라고 알린다)
+//     (모든 Pro 계정이 주간이나 5시간 100%면 같은 묶음을 API 크레딧 길로 보낸다 — Codex 없이 tools/lib/오픈AI키.mjs가 허용 목록
+//      ~/SYNK_보안/openai_검수몫.json의 조직 키로 Responses API를 부르고 조직별 31일 · 하루 상한과 장부를 지킨다. 결과에 「GPT(API 크레딧 · <조직>)」와
+//      어림 달러가 남는다. 허용 목록이 없거나 상한 · 크레딧 바닥 · 시간 초과로 답을 못 받으면 지금처럼 「생략(한도 없음)」에 까닭을 덧붙인다.
+//      --API크레딧안씀: 사람 없이 되풀이되는 실행(자기 개선 관문 · 알림 고침)은 이 길을 타지 않는다)
 //   node tools/검수묶음.mjs Claude <이름> [--모델 <모델>] [--수준 low|medium|high|max] [--묶음 A …] [--다시]   공식 Claude CLI(`claude -p`, 구독 로그인)로 읽기 전용 검수
 //     (기본 모델은 claude-fable-5-2(추론 high). 한도 오류 시 운영 원칙 「한도」대로 claude-opus-5-5로 1회 자동 대체 검수하고 근거를 남긴다. claude-fable-5-1은 거절한다)
 //   node tools/검수묶음.mjs 처리 <이름> [<출처>:]<번호>=<반영|일부|안함|재현안됨|후속|한계>[:<이유>] … [<번호>=재확인] [--승인 <한계 승인 기록>]   지적마다 처리를 적는다
@@ -67,6 +71,7 @@ import * as 캡처도구 from './lib/검수캡처.mjs';
 import { 정규해시, 파일상태, 소스스냅샷, 후보읽기, 후보앞판읽기, 정책만들기, 정책판, 대체순서, GPT자리대체정책, GPT한도생략문장, 한도생략증거, 실제필수, 필수글, 응답검사, 막힘증거, 입력증명, 안전경로,
   맞춘내용, 다시증명, 바뀐경로들, 다시검수자들, 끝판정책, 대신할검수자, 합침대조, 합침거절, 합침증명, 원격참조 } from './lib/검수증명.mjs';
 import { 생성물명세읽기, 생성물해시, 생성물해시다시, 생성물증명, 생성물재현, 생성물증거쓰기, 생성물항목들, 생성물바꿔넣기, 생성물새버리기, 생성물근사인가, 근사항목들, 생성물근사확인 } from './lib/검수생성물.mjs';
+import { 가리기 as 오픈AI가리기 } from './lib/오픈AI키.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -1143,7 +1148,8 @@ const 몫글 = m => (m?.앞 || m?.뒤 ? ` · 주간 몫 ${퍼(m.앞?.주간)} �
 
 // ── GPT ────────────────────────────────────────────────────────────
 // Claude 백엔드의 검수는 GPT 하나다(로그인으로 막히면 아르곤 → Fable, 한도면 생략 — 운영 원칙 「한도」). 계정은 Pro 계정(본 계정 + 굽기 장부 ~/.codex-bake)
-// 가운데 주간 몫이 가장 넉넉한 것이고, 주간이나 5시간 몫이 100%에 닿은 계정만 뺀다. 쓸 계정이 없으면 GPT 검수는 생략(한도 없음)으로 적힌다.
+// 가운데 주간 몫이 가장 넉넉한 것이고, 주간이나 5시간 몫이 100%에 닿은 계정만 뺀다. 쓸 계정이 없으면 먼저 API 크레딧 길(GPT_API부르기, 12-02)로 받아 보고,
+// 그 길도 답을 못 받으면 GPT 검수는 생략(한도 없음)으로 적힌다.
 // 묶음은 표준입력으로만 준다 — Windows 읽기 전용 실행은 파일 읽기도 거절해서(현장 노트 AI_CLI) -C는 빈 폴더다. 그래서 GPT도 카본과 같은 바이트만 본다.
 const require코덱스 = () => require('./codex계정.js');
 // GPT 검수의 모델·추론은 tools/lib/GPT검수모델.js 한 곳에서 정한다(GPT 앱 설정과 떼어 두어 앱 기본값이 바뀌어도 검수는 그대로다). --수준은 추론만 바꾼다.
@@ -1222,10 +1228,17 @@ const GPT부르는중한도 = /^GPT 한도\(quota\) — /;
  *  끝없이 돌지 않게 한 호출에서 부르는 횟수는 「첫 사진의 계정 수 × 4 + 4」까지이고, 넘으면 한도로 치지 않는 실패다(생략하지 않는다).
  *  한도가 아닌 오류(시간 초과 · 로그인 · 종료 코드)는 다시 부르지 않는다. 묶음 사이에 남는 상태는 없다.
  *  돌려주는 기록과 던지는 오류에 몫을 붙인다(앞: 사진의 그 계정 값, 뒤: 마지막으로 부른 계정만 따로 읽은 값) — 공용 보내기는 이 값을 그대로 쓴다.
- *  고를 계정이 없을 때 생략 증거(GPT한도생략문장)를 던지는 것은 마지막 사진 자체가 모든 Pro 계정을 다 찬 것으로 보일 때뿐이다. */
-export async function GPT골라부르기(인자, { 읽기 = GPT계정들읽기, 하나읽기 = GPT계정읽기, 부르기 = GPT부르기, 몫읽기 = GPT몫읽기, 알리기 = () => {} } = {}) {
+ *  고를 계정이 없을 때 생략 증거(GPT한도생략문장)를 던지는 것은 마지막 사진 자체가 모든 Pro 계정을 다 찬 것으로 보일 때뿐이다.
+ *  API 크레딧 길(2026-12-02 유호님 「GPT 구독제 한도 없으면 이렇게 적용해줘」): API길(그 실행의 상태 { 실패, 까닭 })을 받았을 때만, 생략 증거를 던질
+ *  바로 그 조건에서 같은 묶음을 API부르기(GPT_API부르기 — 허용 목록 조직의 무료 월 크레딧)로 한 번 보낸다. 계정 고르기(계정말 · GPT몫읽기)를 거치지 않는다.
+ *  성공 기록의 몫은 { 앞: null, 뒤: null }이다(주간 0으로 읽혀 막힘 증거가 되지 않게). 답을 못 받으면 API길.실패를 켜 그 실행의 남은 묶음은 이 길을 다시
+ *  타지 않고, 요청을 보냈으면 계정을 다시 읽는다 — 몫이 돌아온 계정이 있으면 그 계정으로, 없으면 지금과 같은 생략 증거에 까닭을 덧붙여 던진다.
+ *  끝 글은 마지막으로 읽은 사진을 따른다 — 다시 읽은 사진도 모두 100%일 때만 생략 증거이고, 읽기 실패 · 로그인처럼 한도가 아닌 까닭으로 읽히면 그 까닭이
+ *  끝 글이다(앞 사진의 한도로 생략 증거를 만들지 않는다 — 12-02 GPT 검수 G1). 끝 기록의 모델은 API든 구독이든 가장 나중에 시작한 호출의 것이다(G2). */
+export async function GPT골라부르기(인자, { 읽기 = GPT계정들읽기, 하나읽기 = GPT계정읽기, 부르기 = GPT부르기, 몫읽기 = GPT몫읽기, 알리기 = () => {}, API길 = null, API부르기 = GPT_API부르기 } = {}) {
   const 뺀 = new Set(), 다시 = new Map();   // 이 호출에서 부르는 중 한도였던 계정(계정말), 그 뒤 다시 부른 횟수
-  let 앞계정 = null, 마지막 = null, 부른수 = 0, 최대 = null;
+  let 앞계정 = null, 마지막 = null, 부른수 = 0, 최대 = null, API이번 = null;   // API이번: 이 호출에서 API 길이 답을 못 받았다 — { 까닭, 시작, selectedModel }
+  let 끝모델 = null;   // API든 구독이든 가장 나중에 시작한 호출의 모델 글
   for (;;) {
     const 때 = new Date().toISOString(), 사진 = [];
     for (const a of await 읽기()) 사진.push(못읽음(a) ? await 하나읽기(a.이름).catch(() => a) : a);
@@ -1238,13 +1251,36 @@ export async function GPT골라부르기(인자, { 읽기 = GPT계정들읽기, 
       if (계정) 다시.set(계정말(계정), (다시.get(계정말(계정)) || 0) + 1);
     }
     if (!계정 || 부른수 >= 최대) {
+      const 사진글 = 계정 ? null : GPT계정없음글(사진);
+      if (!계정 && 사진글 === GPT한도생략문장 && API길 && !API길.실패 && !API이번) {
+        알리기('GPT: 몫이 남은 Pro 계정이 없다 — 같은 묶음을 API 크레딧 길(허용 목록 조직의 무료 월 크레딧)로 보낸다');
+        try {
+          const 기록 = await API부르기({ ...인자, 알리기 });
+          return { ...기록, 몫: { 앞: null, 뒤: null } };
+        } catch (e) {
+          const 까닭 = 오픈AI가리기(e instanceof Error ? e.message : String(e)).slice(0, 400);
+          API길.실패 = true; API길.까닭 = 까닭;
+          API이번 = { 까닭, 시작: Boolean(e?.invocationStarted), selectedModel: typeof e?.selectedModel === 'string' ? e.selectedModel : null };
+          if (API이번.시작 && API이번.selectedModel) 끝모델 = API이번.selectedModel;
+          알리기(`GPT API 크레딧 길: 답을 받지 못했다 — ${까닭} · 이 실행의 남은 묶음은 이 길을 다시 타지 않는다${e?.보내기전 ? '' : ' · 계정을 다시 읽는다'}`);
+          if (!e?.보내기전) continue;   // 요청을 보내고 기다렸다 — 그사이 몫이 돌아온 계정이 있는지 다시 읽는다
+        }
+      }
       const 글 = 계정
         ? `GPT 계정 바꾸기 횟수 초과 — 같은 묶음에서 ${부른수}번 불렀다. 부르는 중 한도였던 계정이 사진에는 몫이 남아 보여 다시 불렀지만 모두 한도였다. 한도로 치지 않고 실패로 둔다 — 다시 보내면 새 사진으로 고른다`
-        : GPT계정없음글(사진);
+        : 사진글 === GPT한도생략문장
+          ? (API이번
+            ? `${GPT한도생략문장} · API 크레딧 길도 답을 받지 못했다(${API이번.까닭})`
+            : API길?.실패
+              ? `${GPT한도생략문장} · API 크레딧 길은 이 실행에서 앞서 답을 받지 못해 다시 타지 않았다(${API길.까닭})`
+              : 사진글)
+          // 마지막 사진이 한도가 아닌 까닭(읽기 실패 · 로그인)이면 그 까닭이 끝 글이다 — 생략 증거가 되지 않는다
+          : (API이번 ? `${사진글} · 앞서 읽은 사진은 모든 Pro 계정이 100%여서 API 크레딧 길로 보냈지만 답을 받지 못했다(${API이번.까닭})` : 사진글);
       const e = new Error(`${글}${뺀.size ? ` · 이번 호출에서 한도로 뺀 계정: ${[...뺀].join(', ')}` : ''}`);
       // 한도로 뺀 계정이 있으면 그 호출은 시작됐다 — 마지막으로 부른 모델 글을 남긴다. 몫은 없다(사전 몫 0 증거로 바뀌지 않게).
-      Object.assign(e, { invocationStarted: Boolean(마지막?.invocationStarted), 몫: { 앞: null, 뒤: null } });
-      if (마지막?.selectedModel) e.selectedModel = 마지막.selectedModel;
+      Object.assign(e, { invocationStarted: Boolean(마지막?.invocationStarted || API이번?.시작), 몫: { 앞: null, 뒤: null } });
+      if (끝모델) e.selectedModel = 끝모델;
+      else if (마지막?.selectedModel) e.selectedModel = 마지막.selectedModel;
       throw e;
     }
     // 다시 부른다는 알림은 횟수 상한을 지나 실제로 부를 때만 찍는다
@@ -1258,6 +1294,7 @@ export async function GPT골라부르기(인자, { 읽기 = GPT계정들읽기, 
     } catch (e) {
       if (e instanceof Error && GPT부르는중한도.test(e.message)) {
         뺀.add(계정말(계정)); 앞계정 = 계정; 마지막 = e;
+        if (typeof e.selectedModel === 'string') 끝모델 = e.selectedModel;
         알리기(`GPT ${계정말(계정)}: 부르는 중 한도 — ${e.message.slice(0, 200)} · 이 묶음은 몫이 남은 다른 Pro 계정으로 다시 부른다`);
         continue;
       }
@@ -1279,6 +1316,8 @@ function codex실행(args, 입력, timeoutMs, home = null) {
   return new Promise(resolve => {
     const { command, argv, verbatim } = codex명령(args);
     const env = { ...process.env };
+    // 구독(ChatGPT 로그인) 폴더는 forced_login_method = "chatgpt"다 — API 키 변수가 섞이면 로그인이 풀리거나 API 크레딧으로 샌다(12-02)
+    require코덱스().구독키지우기(env);
     if (home) env.CODEX_HOME = home; else delete env.CODEX_HOME;
     const 끝 = { 출력: '', 오류: '' };
     const 담기 = (곳, d) => { 끝[곳] = (끝[곳] + d).slice(-1 << 20); };
@@ -1342,6 +1381,45 @@ export async function GPT부르기({ prompt, schema, thinking = null, timeoutMs 
       catch (error) { console.error(`GPT 검수 임시 폴더 정리 실패 (${error.code || 'UNKNOWN'})`); }
     }
   }
+}
+/** Responses 답에서 글을 꺼낸다(REST 답에는 output_text 칸이 없을 수 있어 output의 message 조각을 잇는다). 모델이 거절했으면 던진다. */
+function API응답글(답) {
+  if (typeof 답?.output_text === 'string' && 답.output_text.trim()) return 답.output_text;
+  const 글들 = [];
+  for (const item of 답?.output || []) {
+    if (item?.type !== 'message') continue;
+    for (const c of item.content || []) {
+      if (c?.type === 'refusal') throw new Error(`API 크레딧 길: 모델이 답을 거절했다 — ${String(c.refusal || '').slice(0, 200)}`);
+      if (c?.type === 'output_text' && typeof c.text === 'string') 글들.push(c.text);
+    }
+  }
+  return 글들.join('');
+}
+/** API 크레딧 길의 GPT 검수 한 번 — GPT부르기와 같은 꼴({ prompt, schema, thinking, timeoutMs, 설정 } → { text, selectedModel, usage, invocationStarted })에
+ *  API크레딧({ 조직, 어림USD, 예약USD, 정산, 초 })을 더한다. Codex를 거치지 않고 tools/lib/오픈AI키.mjs의 차례로부르기(용도 '검수')로 Responses API를
+ *  한 번 부른다 — 허용 목록 · 조직 상한 · 장부 예약 · 단가 확인 · 출력 위(max_output_tokens) · 바탕 모드 물어 받기는 그 문이 강제한다.
+ *  모델 · 추론 · 묶음 글 · 답 꼴(끝 표식 · 읽은 항목 · 지적 JSON)은 구독 검수와 같다. 키는 이 프로세스 밖으로 나가지 않는다.
+ *  실패하면 Error를 던진다 — 보내기전(요청을 하나도 보내지 않고 닫힘)과 invocationStarted · selectedModel(보냈을 때)을 붙인다. */
+export async function GPT_API부르기({ prompt, schema, thinking = null, timeoutMs = GPT제한분 * 60_000, 설정 = null, 알리기 = () => {}, 물음간격ms } = {}) {
+  const { 모델, 추론 } = 설정 || GPT검수설정(thinking);
+  if (!/^gpt-[a-z0-9][a-z0-9.-]{0,40}$/.test(모델) || !추론들.includes(추론)) throw Object.assign(new Error(`GPT 검수 설정이 모델·추론 꼴이 아니다: ${JSON.stringify({ 모델, 추론 }).slice(0, 120)} — 어느 모델도 부르지 않았다`), { 보내기전: true, invocationStarted: false });
+  const { 차례로부르기, 바탕주소 } = await import('./lib/오픈AI키.mjs');
+  const 몸 = JSON.stringify({ model: 모델, reasoning: { effort: 추론 }, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
+    text: { format: { type: 'json_schema', name: 'synk_review', strict: true, schema } } });
+  const 이름 = `${모델}-${추론} · API 크레딧`;
+  let r;
+  try {
+    r = await 차례로부르기(() => ({ 주소: `${바탕주소()}/responses`, 몸, json: true }), { 용도: '검수', 제한ms: timeoutMs, 알림: (말) => 알리기(오픈AI가리기(말)), 메모: 'GPT 검수', ...(물음간격ms != null ? { 물음간격ms } : {}) });
+  } catch (e) {
+    const 보내기전 = Boolean(e?.보내기전);
+    throw Object.assign(new Error(`API 크레딧 길: ${오픈AI가리기(e?.message ?? e)}`), { 보내기전, invocationStarted: !보내기전, ...(보내기전 ? {} : { selectedModel: 이름 }) });
+  }
+  const selectedModel = `${이름} ${r.쓴키}`;
+  let text;
+  try { text = API응답글(r.답); } catch (e) { throw Object.assign(e, { invocationStarted: true, selectedModel }); }
+  if (!text.trim()) throw Object.assign(new Error(`API 크레딧 길: 글 답이 비었다(${r.쓴키})`), { invocationStarted: true, selectedModel });
+  return { text, selectedModel, usage: r.답?.usage ?? null, invocationStarted: true,
+    API크레딧: { 조직: r.쓴키, 어림USD: r.USD ?? r.어림USD, 예약USD: r.어림USD, 정산: r.USD != null, 초: r.초 } };
 }
 /** 그 계정의 주간·5시간 몫(app-server, 토큰 0). 남은 몫으로 아르곤과 같은 꼴. 못 읽으면 null. */
 export async function GPT몫읽기(계정 = { 이름: null }) {
@@ -1692,7 +1770,8 @@ export async function 검수보내기(누구, 폴더, 목록, { 수준, 모델 =
       알리기(`${자.출처} 묶음 ${묶음.이름} 보냄 · ${설정 && 자.설정글 ? 자.설정글(설정) : 수준 || '설정 그대로'} · ${Math.round(입력.length / 1024)}KB · 항목 ${묶음.항목.length}개${앞몫 ? ` · 주간 몫 ${퍼(앞몫.주간)}` : ''}`);
       try { 기록 = await call({ model: 부를모델, thinking: 수준, prompt: 입력.toString('utf8'), schema: 목록.갈래 === '델타' ? 다시답꼴 : 답꼴, timeoutMs: 자.제한분(수준) * 60_000, ...(설정 ? { 설정 } : {}) }); 부른몫 = 기록?.몫 || null; }
       catch (e) {
-        오류 = e.message;
+        // GPT: API 크레딧 길의 오류 글에는 가려진 키 조각 · 조직 ID가 섞여 온다 — 결과의 오류 · 실패원문 · 차단증거 · 알림에 남기기 전에 지운다
+        오류 = 누구 === 'GPT' ? 오픈AI가리기(e.message) : e.message;
         부른몫 = e?.몫 || null;
         if (설정) {
           if (typeof e?.selectedModel === 'string') 부른모델 = e.selectedModel;
@@ -1709,10 +1788,12 @@ export async function 검수보내기(누구, 폴더, 목록, { 수준, 모델 =
     const 대조 = 답 ? 답대조(묶음, 답) : { 상태: 차단증거 ? '막힘' : '실패', 표식맞음: false, 빠진항목: [] };
     // 호출 전 실패는 모델 null·호출시작 false로 남기고 예정값은 모델설정에만 둔다. 시작 정보를 주지 않는 가짜·옛 call은 null(미확인)이다.
     const r = { 묶음: 묶음.이름, 입력sha256: 입력sha, 표식: 묶음.표식, 수준, 모델: 설정 && 호출시작 === false ? null : 기록?.selectedModel || 부른모델 || (부를모델 ? `${부를모델}-${수준}` : 자.출처), ...(설정 ? { 모델설정: 설정, 호출시작 } : {}), 보낸때: new Date(시작).toISOString(),
-      초: Math.round((Date.now() - 시작) / 1000), ...대조, 오류, 실패원문: 오류, 원문: 기록?.text ?? null, 차단증거, usage: 기록?.usage ?? null, 몫: 부른몫 ? { 앞: 앞몫, 뒤: 부른몫.뒤 ?? null } : { 앞: 앞몫, 뒤: 기록 || 오류 ? await 몫() : 앞몫 }, 답 };
+      초: Math.round((Date.now() - 시작) / 1000), ...대조, 오류, 실패원문: 오류, 원문: 기록?.text ?? null, 차단증거, usage: 기록?.usage ?? null, 몫: 부른몫 ? { 앞: 앞몫, 뒤: 부른몫.뒤 ?? null } : { 앞: 앞몫, 뒤: 기록 || 오류 ? await 몫() : 앞몫 }, 답,
+      // API 크레딧 길로 받은 답: 검수자 표시와 쓴 조직 · 어림 달러는 몫 칸이 아니라 여기에 적는다(몫 칸은 비워 둔다 — 주간 0으로 읽히면 막힘이 된다)
+      ...(누구 === 'GPT' && 기록?.API크레딧 ? { 검수자: `GPT(API 크레딧 · ${기록.API크레딧.조직})`, API크레딧: 기록.API크레딧 } : {}) };
     // 기본 모델(환경 바꿈이 아닌)로 부른 이번 시도가 시간 초과면 하나 더한다. 쓸 만한 답이 오면 0으로 돌아간다.
     if (시간초과추적) r.기본시간초과 = 쓸만한가(r) ? 0 : 앞초과 + (!설정.환경바꿈 && GPT시간초과글.test(오류 || '') ? 1 : 0);
-    알리기(`${자.출처} 묶음 ${묶음.이름} · ${r.초}초 · ${r.상태}${r.빠진항목.length ? ` · 빠진 항목 ${r.빠진항목.join(',')}` : ''}${Array.isArray(답?.findings) ? ` · 지적 ${답.findings.length}건` : ''}${오류 ? ` · ${오류.slice(0, 240)}` : ''}${몫글(r.몫)}`);
+    알리기(`${자.출처} 묶음 ${묶음.이름} · ${r.초}초 · ${r.상태}${r.빠진항목.length ? ` · 빠진 항목 ${r.빠진항목.join(',')}` : ''}${Array.isArray(답?.findings) ? ` · 지적 ${답.findings.length}건` : ''}${오류 ? ` · ${오류.slice(0, 240)}` : ''}${몫글(r.몫)}${r.API크레딧 ? ` · ${r.검수자} 어림 $${Number(r.API크레딧.어림USD).toFixed(2)}${r.API크레딧.정산 ? '' : '(토큰 수 없음 — 예약 어림)'}` : ''}`);
     // 다시 보내는 명령은 남는 결과의 상태를 따른다 — 앞의 「읽음」 답을 지키면 --묶음만으로는 건너뛰니 --다시
     if (시간초과추적 && !쓸만한가(r) && !설정.환경바꿈 && r.기본시간초과 >= GPT시간초과횟수) {
       // 같은 묶음을 또 보내면 또 넘기기 쉬우니 묶음을 나누라고 알린다
@@ -2997,7 +3078,13 @@ export function 집계하기(목록, 결과들, 표, G결과들 = [], C결과들
     const 검수자별 = ['아르곤', 'GPT', 'Claude', 'Fable'].filter(w => 필수.includes(w) || (최종페(w) ? 페이블있음 || 페.건 : 결과별[w].length || 셈별[w].건)).map(이름 => {
       const 상태 = 최종페(이름) ? [] : 상태표(결과별[이름]);
       const 막힌들 = 최종페(이름) ? [] : 결과별[이름].filter(x => x.상태 === '막힘');
-      return { 이름, 필수: 필수.includes(이름), 셈: 셈별[이름], 묶음상태: 상태, 보냄: 최종페(이름) ? 페이블있음 : 결과별[이름].length > 0, 막힘: 상태.some(b => b.상태 === '막힘'), 로그인막힘: 막힌들.length > 0 && 막힌들.every(x => x.차단증거?.종류 === '로그인') && 상태.every(b => ['읽음', '막힘', '안 보냄'].includes(b.상태) && b.입력같음 !== false), 다읽음: 최종페(이름) ? 페이블있음 : 상태.length > 0 && !덜읽음(상태).length,
+      // GPT: API 크레딧 길로 받은 묶음 — 생략이 아니라 받은 검수로 세고, 검수자 표시와 어림 달러를 한 줄에 적는다
+      const API들 = 이름 === 'GPT' ? 결과별.GPT.filter(x => x?.API크레딧 && 쓸만한가(x)) : [];
+      const 쓴묶음수 = 최종페(이름) ? 0 : 결과별[이름].filter(쓸만한가).length;
+      const API = API들.length ? { 조직: [...new Set(API들.map(x => x.API크레딧.조직))], 어림USD: API들.reduce((a, x) => a + (Number(x.API크레딧.어림USD) || 0), 0), 묶음: API들.map(x => x.묶음) } : null;
+      const 보일이름 = !API ? 이름 : API들.length === 쓴묶음수 ? `GPT(API 크레딧 · ${API.조직.join('·')})` : `GPT(구독 · API 크레딧 ${API.조직.join('·')} 묶음 ${API.묶음.join('·')})`;
+      return { 이름, 보일이름, API크레딧: API, 받은묶음: 상태.filter(b => b.상태 === '읽음' && b.입력같음 !== false).length, 필수: 필수.includes(이름), 셈: 셈별[이름], 묶음상태: 상태, 보냄: 최종페(이름) ? 페이블있음 : 결과별[이름].length > 0, 막힘: 상태.some(b => b.상태 === '막힘'), 로그인막힘: 막힌들.length > 0 && 막힌들.every(x => x.차단증거?.종류 === '로그인') && 상태.every(b => ['읽음', '막힘', '안 보냄'].includes(b.상태) && b.입력같음 !== false), 다읽음: 최종페(이름) ? 페이블있음 : 상태.length > 0 && !덜읽음(상태).length,
+        API실패: 이름 === 'GPT' && 막힌들.some(x => 한도생략증거(x.차단증거) && String(x.차단증거.원문).slice(GPT한도생략문장.length).includes(' · API 크레딧 길')),
         // GPT 한도 생략: 막힌 묶음이 모두 한도 증거면 그 고리의 GPT 몫은 생략 — 대신 보는 검수자를 요구하지 않는다(판정은 검수확인이 원문으로 다시 본다)
         // 검수확인과 같게: 실패 · 잘림 · 입력 SHA 다름이 섞였으면 생략이 아니다
         생략: 이름 === 'GPT' && 막힌들.length > 0 && 막힌들.every(x => 한도생략증거(x.차단증거))
@@ -3047,7 +3134,8 @@ export function 집계하기(목록, 결과들, 표, G결과들 = [], C결과들
       if (앞필수.some(r => r.막힘 && !r.생략) && !앞필수.some(r => r.다읽음) && !페이블있음) 조건.push('필수 검수가 막혀 Fable 검수로 대신해야 한다');
     }
     for (const x of 열린) 조건.push(`${x.번호} ${x.등급} ${x.처리 ? (x.처리 === '반영' ? (델타 || 생략고침 ? `반영 — 고친 diff를 다시 검수받는다(다시 <새 이름> --앞 ${목록.이름}${생략고침 ? ` — Fable 생략 묶음이라 ${목록.정책.작성자 === 'Gemini' ? 'Claude' : '아르곤'}·Fable이 본다` : ''})` : '반영 — 같은 Fable 재확인 전') : x.처리) : '처리 미정'}`);
-    const 한줄 = 검수자별.map(r => `${r.이름} ${!r.보냄 && !r.셈.건 ? '미실행' : r.생략 ? (r.셈.건 ? `${r.셈.건}건(반영 ${r.셈.반영}) · 남은 묶음 생략(한도 없음)` : '생략(한도 없음)') : r.막힘 && !r.셈.건 ? '막힘(한도·로그인)' : `${r.셈.건}건(반영 ${r.셈.반영})`}`).join(' · ');
+    const 생략글 = r => `생략(한도 없음${r.API실패 ? ' · API 크레딧 길도 못 받음' : ''})`;
+    const 한줄 = 검수자별.map(r => `${r.보일이름 ?? r.이름} ${!r.보냄 && !r.셈.건 ? '미실행' : r.생략 ? (r.셈.건 || r.받은묶음 ? `${r.셈.건}건(반영 ${r.셈.반영}) · 남은 묶음 ${생략글(r)}` : 생략글(r)) : r.막힘 && !r.셈.건 ? '막힘(한도·로그인)' : `${r.셈.건}건(반영 ${r.셈.반영})`}${r.API크레딧 ? ` · 어림 $${r.API크레딧.어림USD.toFixed(2)}` : ''}`).join(' · ');
     return { 한줄, 검수자별, 아르곤: 아, GPT: 지, Claude: 씨, 페이블: 페, 묶음상태, G묶음상태, C묶음상태: 상태표(C결과들), 막힘, G보냄, G막힘, 페이블있음, 열린, 조건, 배포조건충족: !조건.length,
       안함: 표.지적.filter(x => x.처리 && x.처리 !== '반영'), 미정: 표.지적.filter(x => !x.처리) };
   }
@@ -3079,7 +3167,7 @@ function 집계글(목록, 결과들, 표, s) {
         ? `- 다시 검수: 앞 「${목록.앞.이름}」 · 다시 볼 지적 ${목록.대상.length}건 · 다시 검수자 ${목록.검수자들.join('·')} · 바뀐 파일 ${목록.바뀐경로.소스.length}개${목록.바뀐경로.후보.length ? ` · 배포 후보 ${목록.바뀐경로.후보.length}개` : ''}${s.사슬 ? ` · 사슬 ${s.사슬.join(' → ')}` : ''}`
         : `- 작성자 ${목록.정책.작성자} · 필수 검수: ${필수글(목록.정책)}${목록.정책.예외 ? ` · 예외 ${목록.정책.예외.종류}` : ''}`,
       `- 바탕 ${목록.바탕.커밋.slice(0, 9)} → ${목록.끝 === '작업본' ? '작업본' : 목록.끝.커밋.slice(0, 9)} · 묶음 ${목록.묶음.length}개: ${s.검수자별.map(r => `${r.이름} ${r.이름 === 'Fable' && 목록.갈래 !== '델타' ? (r.보냄 ? '최종 답 받음' : '안 받음') : 상태글(r.묶음상태)}`).join(' / ')}`,
-      ...s.검수자별.map(r => `- ${r.이름}: ${셈글(r.셈)}${r.이름 === 'Fable' && 표.페이블 ? ` · ${표.페이블.회차}회 받음` : ''}`),
+      ...s.검수자별.map(r => `- ${r.보일이름 ?? r.이름}: ${셈글(r.셈)}${r.이름 === 'Fable' && 표.페이블 ? ` · ${표.페이블.회차}회 받음` : ''}${r.API크레딧 ? ` · API 크레딧 어림 $${r.API크레딧.어림USD.toFixed(2)}(${r.API크레딧.조직.join('·')} · 묶음 ${r.API크레딧.묶음.join('·')})` : ''}`),
     ] : [
       `- 바탕 ${목록.바탕.커밋.slice(0, 9)} → ${목록.끝 === '작업본' ? '작업본' : 목록.끝.커밋.slice(0, 9)} · 묶음 ${목록.묶음.length}개: 아르곤 ${상태글(s.묶음상태)}${s.G보냄 ? ` / GPT ${상태글(s.G묶음상태)}` : ''}`,
       `- 아르곤: ${셈글(s.아르곤)}`,
@@ -3124,7 +3212,7 @@ export function 대체안내(순서, 이름) {
 // ── 명령 ───────────────────────────────────────────────────────────
 const 값칸 = new Set(['--종류', '--바탕', '--끝', '--저장소', '--배경', '--시험결과', '--장면', '--시각', '--캡처', '--크기', '--폴더', '--수준', '--모델', '--작성자', '--GPT구독', '--배포후보', '--예외', '--대상', '--사유', '--검수자', '--앞', '--페이블생략', '--설계검토', '--한계잣대', '--이어감', '--함께올림', '--생성물', '--승인']);
 const 목록칸 = new Set(['--경로', '--곁', '--시험', '--화면', '--주소뿌리', '--뺌', '--넣음', '--묶음']);
-const 켜기칸 = new Set(['--다시', '--시험안함', '--캡처안함', '--새로', '--끝판', '--합침만']);
+const 켜기칸 = new Set(['--다시', '--시험안함', '--캡처안함', '--새로', '--끝판', '--합침만', '--API크레딧안씀']);
 export function 인자읽기(argv) {
   const [명령, 이름, ...나머지] = argv;
   const o = { 명령, 이름, 경로: [], 남은: [] };
@@ -3248,10 +3336,16 @@ async function main(argv) {
     // 이 사진은 안내에만 쓴다 — 묶음마다 GPT골라부르기가 다시 읽어 고르고, 부르는 중 한도면 다른 Pro 계정으로 다시 부른다
     const 계정들 = await GPT계정들읽기();
     const 계정 = GPT계정가리기(계정들);
-    알리기(`GPT 계정: ${계정들.map(a => `${계정말(a)} ${a.요금제 || '?'} 주간 ${a.주간사용 ?? '?'}%${a.다섯시간사용 != null ? ` · 5시간 ${a.다섯시간사용}%` : ''}`).join(' · ')} → ${계정 ? 계정말(계정) : `없음(${GPT계정없음글(계정들)})`} · 모델 ${GPT설정글(설정)} · 묶음마다 다시 읽어 고른다`);
-    await GPT보내기(폴더, 목록, { 수준: o.수준 || null, 고른: o.묶음 || null, 다시: Boolean(o.다시), call: a => GPT골라부르기(a, { 알리기 }), 몫: async () => null, 알리기 });
+    // API 크레딧 길: 사람이 기다리는 검수와 판의 장 검수만 탄다. 사람 없이 되풀이되는 실행(자기 개선 관문 · 알림 고침)은 --API크레딧안씀으로 끈다.
+    // 상태는 이 실행 하나의 것이다 — 한 묶음에서 답을 못 받으면 남은 묶음은 이 길을 다시 타지 않는다
+    const API길 = o.API크레딧안씀 ? null : { 실패: false, 까닭: null };
+    const 없음글 = 계정 ? null : GPT계정없음글(계정들);
+    알리기(`GPT 계정: ${계정들.map(a => `${계정말(a)} ${a.요금제 || '?'} 주간 ${a.주간사용 ?? '?'}%${a.다섯시간사용 != null ? ` · 5시간 ${a.다섯시간사용}%` : ''}`).join(' · ')} → ${계정 ? 계정말(계정) : `없음(${없음글})${없음글 === GPT한도생략문장 ? (API길 ? ' — API 크레딧 길(허용 목록 조직)로 받아 본다' : ' — API 크레딧 길은 끔(--API크레딧안씀)') : ''}`} · 모델 ${GPT설정글(설정)} · 묶음마다 다시 읽어 고른다`);
+    await GPT보내기(폴더, 목록, { 수준: o.수준 || null, 고른: o.묶음 || null, 다시: Boolean(o.다시), call: a => GPT골라부르기(a, { 알리기, API길 }), 몫: async () => null, 알리기 });
     const 표 = 지적표읽기(폴더), 상태들 = 묶음상태들(폴더, 목록, 'GPT');
     찍기(`GPT ${상태들.map(b => `${b.이름} ${b.상태}`).join(' · ')} · 지적 ${표.지적.filter(x => x.출처 === 'GPT').length}건 · 이번 모델 ${GPT설정글(설정)} → ${path.join(폴더, '지적표.md')}`);
+    const API결과 = 결과들읽기(폴더, 목록, 'GPT').filter(r => r.API크레딧 && 쓸만한가(r));
+    if (API결과.length) 찍기(`  API 크레딧으로 받은 묶음 ${API결과.map(r => r.묶음).join('·')} · ${[...new Set(API결과.map(r => r.API크레딧.조직))].join('·')} · 어림 $${API결과.reduce((a, r) => a + (Number(r.API크레딧.어림USD) || 0), 0).toFixed(2)}`);
     찍기(`다음: 재현되는 지적만 고치고 node tools/검수묶음.mjs 처리 ${목록.이름} GA1=반영 "GA2=재현안됨:<이유>" … → 집계 ${목록.이름}${목록.갈래 === '델타' ? '' : ` — 고친 뒤에는 다시 <새 이름> --앞 ${목록.이름}로 고친 diff만 다시 본다`}`);
     return 상태들.every(b => b.상태 === '읽음') ? 0 : 1;
   }

@@ -61,6 +61,38 @@ test('듣기 시험 녹음: OpenAI 갈래는 키를 내주지 않고 코드 3으
   }
 });
 
+// 2026-12-02 용도 「검수」(GPT 구독 몫이 다 찬 날의 GPT 검수)를 더해도 받아쓰기(말하기) · 사진의 키 차례와 OPENAI_KEY_FILE 동작은 그대로다.
+// 검수 자체의 허용 목록 · 상한 · 장부는 tests/오픈AI검수몫.test.mjs가 본다.
+test('검수 용도가 더해져도 받아쓰기(말하기) 키 차례 · 「안씀」 · 「까지」 · OPENAI_KEY_FILE은 그대로이고, 검수는 키 차례를 따로 내주지 않는다', async (t) => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '크레딧길-'));
+  const 옛 = Object.fromEntries(['SYNK_OPENAI_BASE', 'SYNK_OPENAI_KEYLIST', 'OPENAI_KEY_FILE', 'SYNK_OPENAI_REVIEW_BUDGET', 'SYNK_OPENAI_REVIEW_LEDGER'].map((k) => [k, process.env[k]]));
+  t.after(() => {
+    fs.rmSync(폴더, { recursive: true, force: true });
+    for (const [k, v] of Object.entries(옛)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  });
+  for (const n of ['a', 'b', 'c', 'd']) fs.writeFileSync(path.join(폴더, `${n}.txt`), `sk-test-order-${n}-0123456789\n`);
+  fs.writeFileSync(path.join(폴더, '목록.json'), JSON.stringify([
+    { 이름: 'synk.yuh', 파일: 'a.txt' }, { 이름: 'q121235', 파일: 'b.txt' }, { 이름: '사진전용', 파일: 'c.txt', 안씀: ['말하기'] }, { 이름: '지난', 파일: 'd.txt', 까지: '2020-01-01' }]));
+  const { 키차례, 차례로부르기, 부르기오류 } = await import(pathToFileURL(path.join(저장소, 'tools/lib/오픈AI키.mjs')).href);
+  process.env.SYNK_OPENAI_BASE = 'http://127.0.0.1:9/v1';
+  process.env.SYNK_OPENAI_KEYLIST = path.join(폴더, '목록.json');
+  delete process.env.OPENAI_KEY_FILE;
+  assert.deepEqual(키차례('말하기').map((k) => k.이름), ['synk.yuh', 'q121235'], '받아쓰기는 목록 차례 그대로 · 「안씀」 · 「까지」만 뺀다');
+  assert.deepEqual(키차례('사진').map((k) => k.이름), ['synk.yuh', 'q121235', '사진전용']);
+  process.env.OPENAI_KEY_FILE = path.join(폴더, 'c.txt');
+  assert.deepEqual(키차례('말하기').map((k) => k.이름), ['c.txt'], 'OPENAI_KEY_FILE은 받아쓰기에서 전처럼 듣는다');
+  assert.throws(() => 키차례('검수'), (e) => e instanceof 부르기오류 && e.코드 === 3, '검수는 키 차례를 따로 내주지 않는다(OPENAI_KEY_FILE이 있어도)');
+  // 실제 자리(임시 허용 목록 · 장부를 주지 않음)에서는 시험 중 ~/SYNK_보안을 읽지 않고 닫힌다 — 만들기도 부르지 않는다
+  await assert.rejects(차례로부르기(() => { throw new Error('부르면 안 된다'); }, { 용도: '검수' }), (e) => e instanceof 부르기오류 && e.코드 === 3 && e.보내기전 === true);
+  // 임시 키 목록 없이 준 임시 허용 목록 · 장부 자리는 듣지 않는다
+  delete process.env.SYNK_OPENAI_KEYLIST;
+  process.env.SYNK_OPENAI_REVIEW_BUDGET = path.join(폴더, '몫.json');
+  process.env.SYNK_OPENAI_REVIEW_LEDGER = path.join(폴더, '장부.jsonl');
+  const { 검수몫파일, 검수장부파일 } = await import(pathToFileURL(path.join(저장소, 'tools/lib/오픈AI키.mjs')).href);
+  assert.notEqual(검수몫파일(), path.join(폴더, '몫.json'));
+  assert.notEqual(검수장부파일(), path.join(폴더, '장부.jsonl'));
+});
+
 test('상황극 키 통로: 키차례 + 키읽기로 바로 불러도 값을 내주지 않는다', async (t) => {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '크레딧길-'));
   const 파일 = path.join(폴더, '키.txt');

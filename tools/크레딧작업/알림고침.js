@@ -333,7 +333,8 @@ function GPT검수({ 사본, 바탕, 경로들, 이름, 폴더, 배경, 실행 =
   const 부르기 = (args, 한도) => 실행(process.execPath, [path.join(루트, 'tools', '검수묶음.mjs'), ...args], { cwd: 루트, encoding: 'utf8', windowsHide: true, timeout: 한도, maxBuffer: 64 << 20 });
   const 준비 = 부르기(['준비', 이름, '--종류', '백엔드', '--저장소', 사본, '--바탕', 바탕, '--폴더', 폴더, '--배경', 배경파일, ...경로들], 준비한도ms);
   if (준비.status !== 0) return { 받음: false, 이유: `검수 묶음을 만들지 못했다(종료 ${준비.status ?? 준비.error?.code})` };
-  const 보냄 = 부르기(['GPT', 이름, '--폴더', 폴더], 한도ms);
+  // 사람 없이 되풀이되는 실행이라 GPT 구독 몫이 다 찬 날의 API 크레딧 길을 타지 않는다 — 그날은 지금처럼 생략으로 받지 못한다(12-02)
+  const 보냄 = 부르기(['GPT', 이름, '--폴더', 폴더, '--API크레딧안씀'], 한도ms);
   if (보냄.status !== 0) return { 받음: false, 이유: `GPT 검수가 끝까지 돌지 않았다(종료 ${보냄.status ?? 보냄.error?.code})` };
   const 목록 = JSON읽기(path.join(폴더, '묶음.json'));
   const 묶음들 = 목록?.묶음 || [];

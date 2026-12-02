@@ -78,9 +78,20 @@ function codex(args) {
   return commandFor(파일, args, { platform: process.platform, env: process.env });
 }
 
-/** 이름이 없으면 본 계정(~/.codex)이다. */
+/** 구독(ChatGPT 로그인)으로 부르는 codex에 넘기지 않는 API 키 변수 — 계정 폴더가 forced_login_method = "chatgpt"라 키가 섞이면
+ *  로그인이 풀리거나 API 크레딧으로 새어 나갈 수 있다(2026-12-02 GPT 검수 API 크레딧 길 설계 검토). */
+const 구독에서뺄키 = ['OPENAI_API_KEY', 'CODEX_API_KEY'];
+/** 환경 복사본에서 위 변수를 지운다. Windows의 환경 변수는 대소문자를 가리지 않지만 복사한 객체의 키는 가린다 —
+ *  `openai_api_key`처럼 적힌 것도 자식 프로세스로 넘어가므로 이름을 대문자로 맞춰 본다(12-02 카본 검수 A4). */
+function 구독키지우기(env) {
+  for (const k of Object.keys(env)) if (구독에서뺄키.includes(k.toUpperCase())) delete env[k];
+  return env;
+}
+
+/** 이름이 없으면 본 계정(~/.codex)이다. API 키 변수는 늘 지운다. */
 function 환경(이름) {
   const env = { ...process.env };
+  구독키지우기(env);
   if (이름) env.CODEX_HOME = path.join(뿌리, 이름);
   else delete env.CODEX_HOME;
   return env;
@@ -346,7 +357,7 @@ async function main(argv) {
   return 2;
 }
 
-module.exports = { 풀리는시각, 코덱스오류, 한도문구, 로그인문구, 묻기, 메일가림 };
+module.exports = { 풀리는시각, 코덱스오류, 한도문구, 로그인문구, 묻기, 메일가림, 구독에서뺄키, 구독키지우기 };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then(

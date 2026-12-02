@@ -1366,14 +1366,16 @@ test('집계(백엔드): 아르곤이 막혀도 GPT가 끝까지 읽었으면 �
 //  exec: 인자·CODEX_HOME·표준입력·답 꼴을 args.json에 적고, FAKE_CODEX가 limit·login이면 그 오류로 끝난다.
 //        답은 받은 묶음의 끝 표식·항목 번호를 그대로 돌려준다(없으면 END_X · D01-aaaa).
 //  app-server: 계정 읽기(Pro)·몫 읽기(주간 10% 사용)만 흉내 낸다 — GPT 명령이 계정을 고르고 몫을 읽게.
-// CODEX_BIN · CODEX_HOME · CODEX_BAKE_DIR(빈 굽기 장부) · FAKE_CODEX · SYNK_GPT_REVIEW_MODEL은 시험이 끝나면 되돌린다.
+// CODEX_BIN · CODEX_HOME · CODEX_BAKE_DIR(빈 굽기 장부) · FAKE_CODEX · FAKE_USED · SYNK_GPT_REVIEW_MODEL은 시험이 끝나면 되돌린다.
+//  FAKE_USED: app-server가 읽어 주는 주간 사용률(기본 10 — 100이면 모든 Pro 계정이 다 찬 날). 띄울 때마다 API 키 변수가 넘어왔는지 키.log에 적는다.
 function 가짜코덱스(t) {
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-fake-codex-'));
   t.after(() => fs.rmSync(뿌리, { recursive: true, force: true, maxRetries: 5 }));
-  const 가짜 = path.join(뿌리, 'codex.js'), 기록 = path.join(뿌리, 'args.json'), 부름 = path.join(뿌리, '부름.log');
+  const 가짜 = path.join(뿌리, 'codex.js'), 기록 = path.join(뿌리, 'args.json'), 부름 = path.join(뿌리, '부름.log'), 키로그 = path.join(뿌리, '키.log');
   fs.writeFileSync(가짜, `
 const fs = require('fs');
 const a = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(키로그)}, JSON.stringify({ a0: a[0], 키: ['OPENAI_API_KEY', 'CODEX_API_KEY'].filter(k => process.env[k] != null) }) + '\\n');
 fs.appendFileSync(${JSON.stringify(부름)}, JSON.stringify(a) + '\\n');
 process.stdin.setEncoding('utf8');
 let 입력 = '';
@@ -1387,7 +1389,7 @@ if (a[0] === 'app-server') {
       try { m = JSON.parse(줄); } catch { continue; }
       if (m.id == null) continue;
       const result = m.method === 'account/read' ? { account: { planType: 'pro' } }
-        : m.method === 'account/rateLimits/read' ? { rateLimits: { primary: { usedPercent: 10, windowDurationMins: 10080 } } } : {};
+        : m.method === 'account/rateLimits/read' ? { rateLimits: { primary: { usedPercent: Number(process.env.FAKE_USED || 10), windowDurationMins: 10080 } } } : {};
       process.stdout.write(JSON.stringify({ id: m.id, result }) + '\\n');
     }
   });
@@ -1404,13 +1406,14 @@ if (a[0] === 'app-server') {
     process.stdout.write(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 12, output_tokens: 3 } }) + '\\n');
   });
 }`);
-  const 옛 = Object.fromEntries(['CODEX_BIN', 'CODEX_HOME', 'CODEX_BAKE_DIR', 'FAKE_CODEX', 'SYNK_GPT_REVIEW_MODEL'].map(k => [k, process.env[k]]));
+  const 옛 = Object.fromEntries(['CODEX_BIN', 'CODEX_HOME', 'CODEX_BAKE_DIR', 'FAKE_CODEX', 'FAKE_USED', 'SYNK_GPT_REVIEW_MODEL'].map(k => [k, process.env[k]]));
   t.after(() => { for (const [k, v] of Object.entries(옛)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
   Object.assign(process.env, { CODEX_BIN: 가짜, CODEX_HOME: path.join(뿌리, '다른계정'), CODEX_BAKE_DIR: path.join(뿌리, '굽기장부없음') });
   delete process.env.FAKE_CODEX;
+  delete process.env.FAKE_USED;
   delete process.env.SYNK_GPT_REVIEW_MODEL;
   const 읽기 = () => JSON.parse(fs.readFileSync(기록, 'utf8'));
-  return { 뿌리, 읽기,
+  return { 뿌리, 읽기, 키로그: () => (fs.existsSync(키로그) ? fs.readFileSync(키로그, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []),
     부른것: () => { const { a } = 읽기(); return { 모델: a[a.indexOf('-m') + 1], 추론: a.find(x => x.startsWith('model_reasoning_effort=')) }; },
     부름수: () => (fs.existsSync(부름) ? fs.readFileSync(부름, 'utf8').split('\n').filter(Boolean).length : 0) };
 }
@@ -2271,6 +2274,11 @@ test('GPT 한도 생략 후속(11-18 GA1~GA7): 까닭 글 · 옛 90% 기록 · �
   assert.equal(섞임.검수자별.find(x => x.이름 === 'GPT').생략, false); assert.equal(섞임.배포조건충족, false, '실패한 묶음이 있으면 생략이 아니다');
   const 반쯤 = api.집계하기(두묶음, [], 한건표, [결과('A', '읽음'), 결과('B', '막힘', { 차단증거: 한도증거 })]);
   assert.equal(반쯤.한줄, 'GPT 1건(반영 0) · 남은 묶음 생략(한도 없음)');
+  // 12-02 GPT 검수 G3: 받은 묶음의 지적이 0건이어도 받은 묶음이 있으면 「남은 묶음 생략」이다 — 받은 묶음까지 생략된 것처럼 적지 않는다
+  const 반쯤영 = api.집계하기(두묶음, [], 빈표, [결과('A', '읽음'), 결과('B', '막힘', { 차단증거: 한도증거 })]);
+  assert.equal(반쯤영.한줄, 'GPT 0건(반영 0) · 남은 묶음 생략(한도 없음)');
+  const 다생략 = api.집계하기(두묶음, [], 빈표, [결과('A', '막힘', { 차단증거: 한도증거 }), 결과('B', '막힘', { 차단증거: 한도증거 })]);
+  assert.equal(다생략.한줄, 'GPT 생략(한도 없음)', '받은 묶음이 하나도 없을 때만 통째로 생략이다');
   // GA6: 읽은 답이 있는 묶음을 --다시로 보내다 한도면 앞 답이 남는다 — 생략이라고 알리지 않는다
   const k = await 준비('keep-read');
   await api.GPT보내기(k.폴더, k.목록, { call: 답하기(), 몫: 몫충분 });
@@ -2684,4 +2692,274 @@ test('판 9 내부도구 예외(--예외 내부도구): 허용/차단 경로와 
   fs.writeFileSync(path.join(tmp, 'Code.js'), body);
   fs.writeFileSync(path.join(tmp, '후보.json'), JSON.stringify({ 판: 1, 종류: 'apps-script', 항목: [{ 경로: 'Code.js', sha256: 증명.sha256(body), 모드: '100644', 종류: '바꿈' }] }));
   assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 배포후보: tmp, 예외: '내부도구', 대상: 'Code.js', 사유: '내부' }, [{ 경로: 'Code.js' }]), /배포 후보/);
+});
+
+// ── 12-02 GPT 구독 몫이 다 찬 날의 API 크레딧 길(판의 장 261202-전체-gpt-review-api) ─────────────────────────────
+// 실제 OpenAI는 부르지 않는다: 골라부르기는 가짜 API부르기, 명령 끝까지 시험은 가짜 codex(FAKE_USED=100) + 이 프로세스의 가짜 OpenAI 서버
+// (SYNK_OPENAI_BASE) + 임시 키 목록 · 허용 목록 · 장부(SYNK_OPENAI_KEYLIST · SYNK_OPENAI_REVIEW_BUDGET · _LEDGER). 키 값은 지어낸 시험 값이다.
+const API키A = 'sk-test-gptreview-alpha-0123456789abcd', API키B = 'sk-test-gptreview-bravo-0123456789abcd';
+const API결과 = (조직 = 'synk.yuh', 어림USD = 0.4213) => ({ selectedModel: `gpt-6.2-sol-max · API 크레딧 ${조직}`, invocationStarted: true, usage: { input_tokens: 1200, output_tokens: 3400 },
+  API크레딧: { 조직, 어림USD, 예약USD: 0.9, 정산: true, 초: 3 } });
+
+test('GPT 골라부르기 · API 크레딧 길(12-02): 모든 Pro 계정이 100%일 때만 타고, 몫이 남은 계정이 하나라도 있으면 타지 않는다 · 답을 못 받으면 생략 증거에 까닭을 덧붙인다', async () => {
+  const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const 계정 = (이름, 주간사용, 덧 = {}) => ({ 이름, home: 이름, 요금제: 'pro', 주간사용, 다섯시간사용: 0, 응답: true, ...덧 });
+  const 생략 = 글 => 증명.한도생략증거(증명.막힘증거('GPT', 글));
+  const 던짐 = p => p.then(() => assert.fail('던져야 한다'), e => e);
+  // 가짜 세계: 읽을 때마다 사진들의 다음 장(마지막 장은 되풀이), 따로 읽기는 늘 실패, 구독 부르기는 늘 성공
+  const 세계 = (사진들, { API = async () => API결과() } = {}) => {
+    const 부른 = [], API부른 = [];
+    let 읽은수 = 0;
+    return { 부른, API부른, 읽은수: () => 읽은수, 덧: {
+      읽기: async () => 사진들[Math.min(읽은수++, 사진들.length - 1)].map(a => ({ ...a })),
+      하나읽기: async () => { throw new Error('따로 읽기 실패'); },
+      부르기: async ({ 계정: a }) => { 부른.push(a.이름); return { text: '{}', selectedModel: `m · ${a.이름}`, invocationStarted: true }; },
+      몫읽기: async () => ({ 주간: 0.5 }),
+      API부르기: async a => { API부른.push(a); return API(a); },
+    } };
+  };
+  const 다참 = [계정('bake2', 100), 계정('bake3', 40, { 다섯시간사용: 100 })];
+  // 1: 모두 100% — 같은 묶음 글과 답 꼴을 API 길로 보내고, 몫은 비운다(주간 0으로 읽혀 막힘 증거가 되지 않게)
+  const w1 = 세계([다참]), 알림 = [];
+  const r1 = await api.GPT골라부르기({ prompt: '묶음 글', schema: { x: 1 } }, { ...w1.덧, API길: { 실패: false, 까닭: null }, 알리기: m => 알림.push(m) });
+  assert.equal(w1.API부른.length, 1); assert.equal(w1.API부른[0].prompt, '묶음 글'); assert.deepEqual(w1.API부른[0].schema, { x: 1 });
+  assert.deepEqual(w1.부른, []); assert.deepEqual(r1.몫, { 앞: null, 뒤: null }); assert.equal(r1.API크레딧.조직, 'synk.yuh');
+  assert.ok(알림.some(m => /API 크레딧 길/.test(m)), 알림.join('\n'));
+  // 2: 몫이 남은 계정이 하나라도 있으면 타지 않는다
+  const w2 = 세계([[계정('bake2', 100), 계정('bake3', 99.5)]]);
+  await api.GPT골라부르기({}, { ...w2.덧, API길: { 실패: false } });
+  assert.deepEqual(w2.부른, ['bake3']); assert.equal(w2.API부른.length, 0);
+  // 3: API길을 주지 않으면(--API크레딧안씀 · 옛 부름) 지금과 같은 생략 증거 그대로
+  const w3 = 세계([다참]);
+  const e3 = await 던짐(api.GPT골라부르기({}, w3.덧));
+  assert.equal(e3.message, 증명.GPT한도생략문장); assert.equal(w3.API부른.length, 0);
+  // 4: 보내기 전에 닫힘(허용 목록 없음) — 계정을 다시 읽지 않고 방금 사진으로 생략 증거 + 까닭
+  const 길4 = { 실패: false };
+  const w4 = 세계([다참], { API: async () => { throw Object.assign(new Error('API 크레딧 길: GPT 검수의 API 크레딧 길이 닫혀 있다 — 허용 목록(openai_검수몫.json)이 없다'), { 보내기전: true, invocationStarted: false }); } });
+  const e4 = await 던짐(api.GPT골라부르기({}, { ...w4.덧, API길: 길4 }));
+  assert.equal(생략(e4.message), true, e4.message); assert.match(e4.message, /API 크레딧 길도 답을 받지 못했다\(.*허용 목록/);
+  assert.equal(w4.읽은수(), 1, '보내기 전 실패는 계정을 다시 읽지 않는다'); assert.equal(길4.실패, true);
+  assert.deepEqual(e4.몫, { 앞: null, 뒤: null }); assert.equal(e4.invocationStarted, false);
+  // 5: 보낸 뒤 실패(시간 초과) — 계정을 다시 읽어 여전히 모두 100%면 생략 증거 + 까닭, 부른 모델 글을 남긴다
+  const 보낸실패 = async () => { throw Object.assign(new Error('API 크레딧 길: 검수 API 시간 초과(45분, synk.yuh)'), { invocationStarted: true, selectedModel: 'gpt-6.2-sol-max · API 크레딧' }); };
+  const w5 = 세계([다참, 다참], { API: 보낸실패 });
+  const e5 = await 던짐(api.GPT골라부르기({}, { ...w5.덧, API길: { 실패: false } }));
+  assert.equal(생략(e5.message), true, e5.message); assert.match(e5.message, /시간 초과/); assert.doesNotMatch(e5.message, /다시 읽은 사진/);
+  assert.equal(w5.읽은수(), 2); assert.equal(e5.invocationStarted, true); assert.equal(e5.selectedModel, 'gpt-6.2-sol-max · API 크레딧');
+  // 6: 다시 읽은 사진에 몫이 돌아온 계정이 있으면 그 계정(구독)으로 받는다
+  const w6 = 세계([다참, [계정('bake2', 100), 계정('bake3', 20)]], { API: 보낸실패 });
+  const r6 = await api.GPT골라부르기({}, { ...w6.덧, API길: { 실패: false } });
+  assert.deepEqual(w6.부른, ['bake3']); assert.equal(r6.selectedModel, 'm · bake3');
+  // 7(12-02 GPT 검수 G1): 끝 글은 마지막 사진을 따른다 — 다시 읽은 사진이 읽기 실패면 그 까닭이 끝 글이고, 앞 사진의 한도로 생략 증거를 만들지 않는다
+  const w7 = 세계([다참, [계정('bake2', 100), 계정('bake3', null, { 응답: false, 요금제: null })]], { API: 보낸실패 });
+  const e7 = await 던짐(api.GPT골라부르기({}, { ...w7.덧, API길: { 실패: false } }));
+  assert.equal(생략(e7.message), false, e7.message); assert.match(e7.message, /^GPT 계정 읽기 실패/); assert.match(e7.message, /API 크레딧 길로 보냈지만 답을 받지 못했다\(.*시간 초과/);
+  assert.equal(e7.message.startsWith(증명.GPT한도생략문장), false); assert.equal(e7.invocationStarted, true);
+  // 7′(G2): 끝 기록의 모델은 가장 나중에 시작한 호출의 것이다 — API가 실패한 뒤 몫이 돌아온 계정을 불렀다가 부르는 중 한도였으면 그 구독 호출의 모델 글
+  const w7b = 세계([다참, [계정('bake2', 100), 계정('bake3', 20)], 다참], { API: 보낸실패 });
+  const 구독한도 = async ({ 계정: a }) => { w7b.부른.push(a.이름); throw Object.assign(new Error('GPT 한도(quota) — usage limit reached'), { invocationStarted: true, selectedModel: `m · ${a.이름}` }); };
+  const e7b = await 던짐(api.GPT골라부르기({}, { ...w7b.덧, 부르기: 구독한도, API길: { 실패: false } }));
+  assert.deepEqual(w7b.부른, ['bake3']); assert.equal(생략(e7b.message), true, e7b.message);
+  assert.equal(e7b.selectedModel, 'm · bake3', '앞선 API 호출이 아니라 나중에 부른 구독 호출의 모델'); assert.match(e7b.message, /한도로 뺀 계정: .*bake3/);
+  // 8: 한 실행에서 한 번 실패하면 남은 묶음은 이 길을 다시 타지 않는다(같은 API길을 받는 다음 묶음)
+  const w8 = 세계([다참]);
+  const e8 = await 던짐(api.GPT골라부르기({}, { ...w8.덧, API길: 길4 }));
+  assert.equal(w8.API부른.length, 0); assert.equal(생략(e8.message), true); assert.match(e8.message, /앞서 답을 받지 못해 다시 타지 않았다/);
+  // 9: API 길 오류의 키 조각 · 조직 ID는 던지는 글 · 알림에서 지운다
+  const 알림9 = [];
+  const w9 = 세계([다참, 다참], { API: async () => { throw Object.assign(new Error(`API 크레딧 길: 401 Incorrect API key provided: sk-test-****WXYZ · org-FAKEORG1234567890abcd · ${API키A}`), { invocationStarted: true }); } });
+  const e9 = await 던짐(api.GPT골라부르기({}, { ...w9.덧, API길: { 실패: false }, 알리기: m => 알림9.push(m) }));
+  for (const 비밀 of ['WXYZ', 'FAKEORG', API키A]) { assert.equal(e9.message.includes(비밀), false, e9.message); assert.equal(알림9.join('\n').includes(비밀), false, 알림9.join('\n')); }
+});
+
+test('API 크레딧 길의 결과(12-02): 성공한 묶음은 몫 칸이 비어 막힘으로 판정되지 않고 확인을 통과하며 「GPT(API 크레딧 · 조직)」와 어림 달러가 집계에 적힌다 · 실패한 묶음은 생략(한도 없음)으로 끝난다', async t => {
+  const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
+  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, ...덧 });
+  const API답 = async x => ({ ...(await 답하기()(x)), ...API결과(), 몫: { 앞: null, 뒤: null } });
+  // 성공
+  const a = await 준비('api-ok');
+  const 알림 = [];
+  const ga = await api.GPT보내기(a.폴더, a.목록, { 몫: async () => null, 알리기: m => 알림.push(m), call: API답 });
+  assert.equal(ga[0].상태, '읽음'); assert.equal(ga[0].차단증거, null); assert.deepEqual(ga[0].몫, { 앞: null, 뒤: null });
+  assert.equal(ga[0].검수자, 'GPT(API 크레딧 · synk.yuh)'); assert.equal(ga[0].API크레딧.어림USD, 0.4213); assert.equal(ga[0].모델, 'gpt-6.2-sol-max · API 크레딧 synk.yuh');
+  assert.ok(알림.some(m => /GPT\(API 크레딧 · synk\.yuh\) 어림 \$0\.42/.test(m)), 알림.join('\n'));
+  assert.deepEqual(api.검수확인(a.폴더).사유, []);
+  const 집a = api.집계하기(a.목록, [], api.지적표읽기(a.폴더), api.결과들읽기(a.폴더, a.목록, 'GPT'));
+  assert.equal(집a.한줄, 'GPT(API 크레딧 · synk.yuh) 0건(반영 0) · 어림 $0.42'); assert.equal(집a.배포조건충족, true);
+  execFileSync(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), '집계', a.폴더], { encoding: 'utf8' });
+  const 보고 = fs.readFileSync(path.join(a.폴더, '보고.md'), 'utf8');
+  assert.match(보고, /GPT\(API 크레딧 · synk\.yuh\) 0건\(반영 0\) · 어림 \$0\.42/); assert.match(보고, /API 크레딧 어림 \$0\.42\(synk\.yuh · 묶음 A\)/);
+  // 같은 성공 결과라도 몫.앞.주간이 0으로 적혀 있으면 막힘 증거가 된다 — 그래서 API 길은 몫 칸을 비운다(설계 검토가 짚은 자리)
+  assert.equal(증명.막힘증거('GPT', null, { 주간: 0 })?.종류, '한도');
+  // 실패 — 생략 증거에 까닭을 덧붙인 글: 생략으로 끝나 확인을 통과하고, 집계에 API 길도 못 받았다고 적힌다
+  const b = await 준비('api-fail');
+  await api.GPT보내기(b.폴더, b.목록, { 몫: async () => null, call: async () => { throw Object.assign(new Error(`${증명.GPT한도생략문장} · API 크레딧 길도 답을 받지 못했다(API 크레딧 길: 검수 API 시간 초과(45분, synk.yuh))`), { invocationStarted: true, 몫: { 앞: null, 뒤: null } }); } });
+  const gb = api.결과들읽기(b.폴더, b.목록, 'GPT')[0];
+  assert.equal(gb.상태, '막힘'); assert.equal(증명.한도생략증거(gb.차단증거), true);
+  assert.deepEqual(api.검수확인(b.폴더).사유, [], 'API 길이 실패해도 「필수 GPT 검수 미완료」로 닫히지 않는다');
+  assert.equal(api.집계하기(b.목록, [], api.지적표읽기(b.폴더), [gb]).한줄, 'GPT 생략(한도 없음 · API 크레딧 길도 못 받음)');
+  // GPT 작성(판 7+) 묶음은 API 길로 GPT 자리가 차도 Claude 자리는 그대로 받는다
+  const g = await 준비('api-gpt-owner', { 작성자: 'GPT' });
+  await api.GPT보내기(g.폴더, g.목록, { 몫: async () => null, call: API답 });
+  const g사유 = api.검수확인(g.폴더).사유.join(' / ');
+  assert.match(g사유, /필수 Claude 검수 미완료/); assert.doesNotMatch(g사유, /GPT 검수 미완료/);
+});
+
+/** API 크레딧 길 끝까지 시험의 자리: 이 프로세스의 가짜 OpenAI 서버 + 임시 키 목록 · 허용 목록 · 장부. 처리(요청) → { 상태, json } */
+async function 가짜오픈AI(t, 처리, { 조직들 = ['synk.yuh'] } = {}) {
+  const 자리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-fake-openai-'));
+  t.after(() => fs.rmSync(자리, { recursive: true, force: true, maxRetries: 5 }));
+  const 키값 = { 'synk.yuh': API키A, bake1: API키B };
+  for (const 이름 of 조직들) fs.writeFileSync(path.join(자리, `${이름}.txt`), `${키값[이름]}\n`);
+  fs.writeFileSync(path.join(자리, '목록.json'), JSON.stringify(조직들.map(이름 => ({ 이름, 파일: `${이름}.txt` }))));
+  const 오늘 = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  // 승인은 키에 묶인다(12-02 GPT 검수 GA3) — 키지문 = 키 값 sha256 hex의 앞 16자
+  const 키지문 = 값 => crypto.createHash('sha256').update(값).digest('hex').slice(0, 16);
+  fs.writeFileSync(path.join(자리, '몫.json'), JSON.stringify({ 조직: 조직들.map(이름 => ({ 이름, 키지문: 키지문(키값[이름]), '31일상한USD': 20, 하루상한USD: 5, 결제수단없음확인: 오늘 })),
+    단가: { 'gpt-6.2-sol': { 입력: 2, 캐시입력: 0.5, 캐시쓰기: 2.5, 출력: 10 } } }));
+  const 받은 = [];
+  const s = require('node:http').createServer((req, res) => {
+    let 글 = '';
+    req.on('data', d => { 글 += d; });
+    req.on('end', () => {
+      let 몸 = null;
+      try { 몸 = 글 ? JSON.parse(글) : null; } catch { /* 몸 없음 */ }
+      const q = { 방법: req.method, url: req.url, 키: String(req.headers.authorization || '').replace(/^Bearer /, ''), 몸 };
+      받은.push(q);
+      const 답 = 처리(q) || { json: {} };
+      res.writeHead(답.상태 ?? 200, { 'Content-Type': 'application/json', 'x-request-id': 'req_fake' });
+      res.end(JSON.stringify(답.json));
+    });
+  });
+  await new Promise(ok => s.listen(0, '127.0.0.1', ok));
+  t.after(() => { s.closeAllConnections?.(); s.close(); });
+  return { 받은, 장부: path.join(자리, '장부.jsonl'), env: { SYNK_OPENAI_BASE: `http://127.0.0.1:${s.address().port}/v1`, SYNK_OPENAI_KEYLIST: path.join(자리, '목록.json'),
+    SYNK_OPENAI_REVIEW_BUDGET: path.join(자리, '몫.json'), SYNK_OPENAI_REVIEW_LEDGER: path.join(자리, '장부.jsonl') } };
+}
+/** 가짜 OpenAI가 묶음 글의 끝 표식 · 항목 번호를 그대로 돌려주는 완료 응답 */
+const 묶음답응답 = 몸 => {
+  const 글 = 몸.input[0].content[0].text;
+  const 표식 = /자료 끝 표식: (\S+)\s*$/.exec(글)[1], seen = [...글.matchAll(/^### \[([^\]]+)\]/gm)].map(m => m[1]);
+  return { id: 'resp_gpt', object: 'response', status: 'completed',
+    output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ findings: [], seen, coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker: 표식 }) }] }],
+    usage: { input_tokens: 21000, input_tokens_details: { cached_tokens: 0 }, output_tokens: 15000, output_tokens_details: { reasoning_tokens: 14000 } } };
+};
+/** 명령 그대로(node tools/검수묶음.mjs …)를 비동기로 — 가짜 OpenAI가 이 프로세스에 있어 spawnSync로는 답하지 못한다 */
+const 검수명령 = (args, 더 = {}) => new Promise(resolve => {
+  const c = require('node:child_process').spawn(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), ...args], { env: { ...process.env, ...더 }, windowsHide: true });
+  let 출력 = '', 알림 = '';
+  c.stdout.on('data', d => { 출력 += d; });
+  c.stderr.on('data', d => { 알림 += d; });
+  const 시계 = setTimeout(() => c.kill(), 120_000);
+  c.on('close', code => { clearTimeout(시계); resolve({ 종료: code, 출력, 알림 }); });
+});
+const 폴더글 = 폴더 => fs.readdirSync(폴더).filter(f => fs.statSync(path.join(폴더, f)).isFile()).map(f => fs.readFileSync(path.join(폴더, f), 'utf8')).join('\n');
+
+test('GPT 명령 끝까지(12-02): 모든 Pro 계정이 100%면 API 크레딧 길로 같은 묶음을 받아 확인을 통과한다 — 키는 어디에도 남지 않고 구독 codex에 키 변수가 넘어가지 않는다', async t => {
+  const api = await tool();
+  const 가짜 = 가짜코덱스(t);
+  const o = await 가짜오픈AI(t, q => (q.방법 === 'POST' && q.url === '/v1/responses' ? { json: 묶음답응답(q.몸) } : { json: { deleted: true } }));
+  const r = 임시저장소(t, { 'a.js': 'export const a = 1;\n' }); r.쓰기('a.js', 'export const a = 2;\n');
+  const x = await api.준비하기({ 이름: 'api-e2e', 폴더: path.join(r.뿌리, 'api-e2e'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  const p = await 검수명령(['GPT', x.폴더], { ...o.env, FAKE_USED: '100', OPENAI_API_KEY: 'sk-test-envleak-0123456789', CODEX_API_KEY: 'sk-test-envleak2-0123456789' });
+  assert.equal(p.종료, 0, p.알림);
+  assert.match(p.알림, /API 크레딧 길\(허용 목록 조직\)로 받아 본다/);
+  const 결과 = JSON.parse(fs.readFileSync(path.join(x.폴더, 'GPT-A.json'), 'utf8'));
+  assert.equal(결과.상태, '읽음'); assert.equal(결과.검수자, 'GPT(API 크레딧 · synk.yuh)'); assert.deepEqual(결과.몫, { 앞: null, 뒤: null }); assert.equal(결과.차단증거, null);
+  assert.equal(결과.모델, 'gpt-6.2-sol-max · API 크레딧 synk.yuh'); assert.equal(결과.API크레딧.정산, true);
+  const 만들기 = o.받은.find(q => q.방법 === 'POST' && q.url === '/v1/responses');
+  assert.equal(만들기.키, API키A);
+  assert.equal(만들기.몸.model, 'gpt-6.2-sol'); assert.deepEqual(만들기.몸.reasoning, { effort: 'max' });
+  assert.deepEqual(만들기.몸.text.format, { type: 'json_schema', name: 'synk_review', strict: true, schema: api.답꼴 });
+  assert.equal(만들기.몸.input[0].content[0].text, fs.readFileSync(path.join(x.폴더, x.목록.묶음[0].파일), 'utf8'), '구독 검수와 같은 바이트');
+  assert.equal(만들기.몸.background, true); assert.equal(만들기.몸.max_output_tokens, 48000);
+  assert.ok(o.받은.some(q => q.방법 === 'DELETE' && q.url === '/v1/responses/resp_gpt'), '저장된 응답을 지운다');
+  assert.deepEqual(api.검수확인(x.폴더).사유, []);
+  const 확인 = spawnSync(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), '확인', x.폴더], { encoding: 'utf8', timeout: 120_000, windowsHide: true });
+  assert.equal(확인.status, 0, 확인.stdout); assert.equal(JSON.parse(확인.stdout).통과, true, '검수묶음.mjs 확인을 통과한다');
+  const 장부 = fs.readFileSync(o.장부, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual(장부.map(l => l.단계), ['예약', '끝']); assert.equal(장부[1].USD, 결과.API크레딧.어림USD);
+  assert.match(p.출력, /API 크레딧으로 받은 묶음 A · synk\.yuh · 어림 \$/);
+  const 모두 = [p.출력, p.알림, 폴더글(x.폴더), fs.readFileSync(o.장부, 'utf8')].join('\n');
+  for (const 비밀 of [API키A, 'sk-test-envleak']) assert.equal(모두.includes(비밀), false, 비밀);
+  // 구독 codex(계정 읽기 app-server)에는 API 키 변수가 넘어가지 않았다
+  const 키 = 가짜.키로그();
+  assert.ok(키.length > 0); assert.ok(키.every(l => l.키.length === 0), JSON.stringify(키));
+  // 몫이 남은 Pro 계정이 있으면(주간 10%) 같은 가짜 서버 · 허용 목록이 있어도 API 길을 타지 않고 구독으로 받는다
+  const y = await api.준비하기({ 이름: 'api-e2e-quota-left', 폴더: path.join(r.뿌리, 'api-e2e-quota-left'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  const 앞 = o.받은.length;
+  const s = await 검수명령(['GPT', y.폴더], { ...o.env, FAKE_USED: '10' });
+  assert.equal(s.종료, 0, s.알림);
+  assert.equal(o.받은.length, 앞, '서버를 부르지 않는다');
+  const 구독결과 = JSON.parse(fs.readFileSync(path.join(y.폴더, 'GPT-A.json'), 'utf8'));
+  assert.equal(구독결과.모델, 'gpt-6.2-sol-max · 본 계정(~/.codex)'); assert.equal(구독결과.API크레딧, undefined);
+});
+
+test('GPT 명령 끝까지(12-02): API 크레딧 길이 답을 못 받으면 생략(한도 없음)으로 끝나 확인을 통과하고, 키 조각 · 조직 ID는 결과 · 출력 · 지적표 · 장부에 남지 않는다 · --API크레딧안씀이면 이 길을 타지 않는다', async t => {
+  const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  가짜코덱스(t);
+  const o = await 가짜오픈AI(t, q => (q.키 === API키A
+    ? { 상태: 401, json: { error: { code: 'invalid_api_key', message: `Incorrect API key provided: sk-test-****************WXYZ. You can find your API key at https://platform.openai.com/account/api-keys. ${API키A}` } } }
+    : { 상태: 429, json: { error: { code: 'rate_limit_exceeded', message: `Rate limit reached for gpt-6.2-sol in organization org-FAKEORG1234567890abcd on tokens per min. ${API키B}` } } }), { 조직들: ['synk.yuh', 'bake1'] });
+  const r = 임시저장소(t, { 'a.js': 'export const a = 1;\n' }); r.쓰기('a.js', 'export const a = 2;\n');
+  const x = await api.준비하기({ 이름: 'api-e2e-fail', 폴더: path.join(r.뿌리, 'api-e2e-fail'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  const p = await 검수명령(['GPT', x.폴더], { ...o.env, FAKE_USED: '100' });
+  assert.equal(p.종료, 1, p.알림);
+  const 결과 = JSON.parse(fs.readFileSync(path.join(x.폴더, 'GPT-A.json'), 'utf8'));
+  assert.equal(결과.상태, '막힘'); assert.equal(증명.한도생략증거(결과.차단증거), true); assert.match(결과.실패원문, /API 크레딧 길도 답을 받지 못했다/);
+  assert.match(결과.실패원문, /429/);
+  assert.deepEqual(api.검수확인(x.폴더).사유, [], 'API 길이 실패해도 「필수 GPT 검수 미완료」로 닫히지 않는다');
+  const 모두 = [p.출력, p.알림, 폴더글(x.폴더), fs.readFileSync(o.장부, 'utf8')].join('\n');
+  for (const 비밀 of [API키A, API키B, 'WXYZ', 'FAKEORG1234567890abcd', 'sk-test-']) assert.equal(모두.includes(비밀), false, `${비밀}이 남았다`);
+  assert.deepEqual(fs.readFileSync(o.장부, 'utf8').trim().split('\n').map(l => { const j = JSON.parse(l); return `${j.조직}:${j.단계}`; }),
+    ['synk.yuh:예약', 'synk.yuh:취소', 'bake1:예약', 'bake1:취소'], '거절된 부름의 예약은 취소로 닫힌다');
+  // --API크레딧안씀: 서버를 부르지 않고 지금과 같은 생략 증거 그대로
+  const y = await api.준비하기({ 이름: 'api-off', 폴더: path.join(r.뿌리, 'api-off'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  const 앞 = o.받은.length;
+  const q = await 검수명령(['GPT', y.폴더, '--API크레딧안씀'], { ...o.env, FAKE_USED: '100' });
+  assert.equal(q.종료, 1, q.알림);
+  assert.equal(o.받은.length, 앞, '서버를 부르지 않는다');
+  assert.match(q.알림, /API 크레딧 길은 끔/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(y.폴더, 'GPT-A.json'), 'utf8')).실패원문, 증명.GPT한도생략문장);
+});
+
+test('구독 codex exec의 환경에는 API 키 변수(OPENAI_API_KEY · CODEX_API_KEY)가 넘어가지 않는다 — 검수묶음 GPT · codex계정 exec(12-02)', async t => {
+  const { 준비하기 } = await tool();
+  const 가짜 = 가짜코덱스(t);
+  const r = 임시저장소(t, { 'a.js': 'export const a = 1;\n' }); r.쓰기('a.js', 'export const a = 2;\n');
+  const x = await 준비하기({ 이름: 'env-scrub', 폴더: path.join(r.뿌리, 'env-scrub'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  const env = { ...process.env, OPENAI_API_KEY: 'sk-test-envleak-0123456789', CODEX_API_KEY: 'sk-test-envleak2-0123456789' };
+  const p = spawnSync(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), 'GPT', x.폴더], { encoding: 'utf8', env, timeout: 120_000, windowsHide: true });
+  assert.equal(p.status, 0, p.stderr);
+  const c = spawnSync(process.execPath, [path.join(root, 'tools/codex계정.js'), 'exec', '--skip-git-repo-check', '-'], { encoding: 'utf8', input: 'x', env, timeout: 60_000, windowsHide: true });
+  assert.ok(c.status !== null, c.stderr);
+  const 키 = 가짜.키로그();
+  assert.ok(키.filter(l => l.a0 === 'exec').length >= 2, JSON.stringify(키));
+  assert.ok(키.some(l => l.a0 === 'app-server'));
+  assert.ok(키.every(l => l.키.length === 0), JSON.stringify(키));
+});
+
+test('사람 없이 되풀이되는 실행(자기 개선 관문 · 알림 고침)은 GPT 명령에 --API크레딧안씀을 붙인다(12-02)', t => {
+  const 자기관문 = require(path.join(root, 'tools/lib/자기개선관문.js'));
+  const 알림고침 = require(path.join(root, 'tools/크레딧작업/알림고침.js'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-api-off-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const 받은 = [];
+  const 모의 = 폴더 => (exe, args) => {
+    받은.push(args.slice(1));
+    if (args[1] === '준비') {
+      fs.mkdirSync(폴더, { recursive: true });
+      fs.writeFileSync(path.join(폴더, '묶음.json'), JSON.stringify({ 묶음: [{ 이름: 'A', sha256: 'a'.repeat(64) }] }));
+      fs.writeFileSync(path.join(폴더, '지적표.json'), JSON.stringify({ 지적: [] }));
+      return { status: 0, stdout: '', stderr: '' };
+    }
+    return { status: 1, stdout: '', stderr: '' };
+  };
+  const 폴더1 = path.join(tmp, 'self', 'x'), 폴더2 = path.join(tmp, 'alert', 'x');
+  자기관문.교차검수({ 루트: tmp, 사본: tmp, 바탕: 'abc', 경로들: ['a.md'], 이름: 'x', 배경: 'bg', 폴더: 폴더1, 실행: 모의(폴더1) });
+  알림고침.GPT검수({ 사본: tmp, 바탕: 'abc', 경로들: ['a.md'], 이름: 'x', 폴더: 폴더2, 배경: 'bg', 실행: 모의(폴더2) });
+  const GPT부름 = 받은.filter(a => a[0] === 'GPT');
+  assert.equal(GPT부름.length, 2, JSON.stringify(받은));
+  assert.ok(GPT부름.every(a => a.includes('--API크레딧안씀')), JSON.stringify(GPT부름));
 });
