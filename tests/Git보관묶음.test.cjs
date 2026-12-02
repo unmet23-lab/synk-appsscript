@@ -89,12 +89,31 @@ function fixtureGit() {
   const direct = path.resolve(bin, '../mingw64/bin/git.exe');
   return path.basename(bin).toLowerCase() === 'cmd' && fs.existsSync(direct) ? direct : 'git';
 }
-function fixture(t, { baseOnly = false } = {}) {
+// Write a real tree and commit in one Git call, including arbitrary binary content.
+function importFile(git, repo, branch, parent, name, bytes) {
+  const prefix = [
+    'commit refs/heads/' + branch, 'mark :1', 'committer Synthetic restore <test@example.invalid> 1700000000 +0000',
+    'data ' + Buffer.byteLength(name), name, ...(parent ? ['from ' + parent] : []), 'M 100644 inline ' + name, 'data ' + bytes.length, ''
+  ].join('\n');
+  const input = Buffer.concat([Buffer.from(prefix), bytes, Buffer.from('\n\nget-mark :1\ndone\n')]);
+  return git(['fast-import', '--quiet'], repo, input).toString().trim();
+}
+function fixture(t, { baseOnly = false, publicOrigin = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'git-bundle-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = path.join(root, 'source'), restore = path.join(root, 'restore');
   const executable = fixtureExecutable ??= fixtureGit();
   function git(args, cwd = source, input) { return execFileSync(executable, args, { cwd, input, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); }
+  if (publicOrigin) {
+    // Start the remote with only published objects. Later local imports cannot be fetched from it.
+    const remote = path.join(root, 'public.git');
+    git(['init', '--bare', '-b', 'main', remote], root);
+    const base = importFile(git, remote, 'main', null, 'README.md', Buffer.from('# remote base\n'));
+    git(['clone', remote, source], root);
+    const head = importFile(git, source, 'archive-source', base, 'history.bin', crypto.randomBytes(200000));
+    git(['switch', 'archive-source']);
+    return { root, source, git, base, head, remote };
+  }
   git(['init', '-b', 'main', source], root);
   git(['config', 'user.name', 'Synthetic restore']); git(['config', 'user.email', 'test@example.invalid']);
   fs.writeFileSync(path.join(source, 'README.md'), '# remote base\n');
@@ -226,9 +245,7 @@ test('detached commits bundle from isolated refs without changing any original r
 });
 test('public unpublished heads, stash, and detached history archive only what the public origin lacks, without a remote write (10-19)',
   { skip: !crypt && 'local archive encryption module unavailable' }, async t => {
-  const f = fixture(t), remote = path.join(f.root, 'public.git'), empty = path.join(f.root, 'empty.git');
-  f.git(['init', '--bare', remote], f.root); f.git(['remote', 'add', 'origin', remote]);
-  f.git(['push', 'origin', 'main']); // Synthetic setup represents already-public history.
+  const f = fixture(t, { publicOrigin: true }), remote = f.remote, empty = path.join(f.root, 'empty.git');
   f.git(['update-ref', 'refs/stash', f.head]); f.git(['switch', '--detach', f.head]);
   const beforeRemote = f.git(['show-ref'], remote).toString(), beforeLocal = f.git(['show-ref']).toString();
   const beforeIndex = fs.readFileSync(path.join(f.source, '.git', 'index'));
@@ -273,12 +290,11 @@ test('public unpublished heads, stash, and detached history archive only what th
   f.git(['init', '--bare', empty], f.root);
   assert.throws(() => f.git(['bundle', 'verify', restored], empty), 'an empty repository lacks the public prerequisite');
   f.git(['clone', '--bare', remote, publicClone], f.root); f.git(['bundle', 'verify', restored], publicClone);
-  for (let i = 0; i < receipt.heads.length; i++) {
-    const head = receipt.heads[i], target = 'refs/heads/recovered-' + i;
-    f.git(['fetch', restored, head.ref + ':' + target], publicClone);
-    assert.equal(f.git(['rev-parse', target], publicClone).toString().trim(), f.head);
-    assert.deepEqual(f.git(['show', target + ':history.bin'], publicClone), fs.readFileSync(path.join(f.source, 'history.bin')));
-  }
+  const targets = receipt.heads.map((_, i) => 'refs/heads/recovered-' + i);
+  f.git(['fetch', restored, ...receipt.heads.map((head, i) => head.ref + ':' + targets[i])], publicClone);
+  assert.deepEqual(f.git(['rev-parse', ...targets], publicClone).toString().trim().split(/\s+/), targets.map(() => f.head));
+  // All three recovered refs name the same immutable commit, so inspect that commit's blob once.
+  assert.deepEqual(f.git(['show', targets[0] + ':history.bin'], publicClone), fs.readFileSync(path.join(f.source, 'history.bin')));
   assert.equal(f.git(['show-ref'], remote).toString(), beforeRemote);
   assert.equal(f.git(['show-ref']).toString(), beforeLocal);
   assert.deepEqual(fs.readFileSync(path.join(f.source, '.git', 'index')), beforeIndex);
@@ -401,10 +417,9 @@ async function driveVerified(vault, receipts) {
 }
 test('a Drive-verified bundle becomes the base: the next bundle holds only new objects, names its chain, and restores after it (10-20)',
   { skip: !crypt && 'local archive encryption module unavailable' }, async t => {
-  const f = fixture(t), keys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), pub = path.join(f.root, 'public.pem');
+  const f = fixture(t, { publicOrigin: true }), keys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), pub = path.join(f.root, 'public.pem');
   fs.writeFileSync(pub, keys.publicKey.export({ type: 'spki', format: 'pem' }));
-  const remote = path.join(f.root, 'public.git');
-  f.git(['init', '--bare', remote], f.root); f.git(['remote', 'add', 'origin', remote]); f.git(['push', 'origin', 'main']);
+  const remote = f.remote;
   const identity = 'unmet23-lab/public-fixture', cryptoTool = { PUB: () => pub, encryptStream: crypt.encryptStream };
   const dependencies = { github: { private: false, full_name: identity }, git(args, input) {
     if (args[0] === 'remote' && args[1] === 'get-url') return Buffer.from('git@github.com:unmet23-lab/public-fixture.git\n');
@@ -417,8 +432,7 @@ test('a Drive-verified bundle becomes the base: the next bundle holds only new o
   // Drive 검증을 마치기 전에는 바탕이 아니다 — 같은 머리면 그 영수증을 다시 쓴다.
   assert.equal((await preserveRecord(record([[f.head, 'refs/heads/archive-source']]), f.root, cryptoTool, () => {}, dependencies)).reused, true);
   await driveVerified(f.root, [first]);
-  fs.writeFileSync(path.join(f.source, 'later.md'), '# later\n'); f.git(['add', 'later.md']); f.git(['commit', '-m', 'later']);
-  const later = f.git(['rev-parse', 'HEAD']).toString().trim();
+  const later = importFile(f.git, f.source, 'archive-source', f.head, 'later.md', Buffer.from('# later\n'));
   f.git(['branch', 'copy', f.head]);
   const current = record([[later, 'refs/heads/archive-source'], [f.head, 'refs/heads/copy']]);
   const second = await preserveRecord(current, f.root, cryptoTool, () => {}, dependencies);
