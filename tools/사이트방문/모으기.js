@@ -24,7 +24,7 @@ const 셈 = require('./방문셈.js');
 const 구글 = require('./구글.js');
 const AI = require('./AI재기.js');
 const 요약 = require('./요약.js');
-const { 범위읽기, 행동수집범위, 앞행동수집범위 } = require('./측정범위.js');
+const { 범위읽기, 행동수집범위, 앞행동수집범위, 유효행동하한 } = require('./측정범위.js');
 const 보는쪽 = require('../../desktop/src/site-visits.cjs'); // 대기 파일을 읽는 법과 계정 번호 꼴을 PC 앱과 하나로 쓴다
 
 const 저장소 = path.resolve(__dirname, '..', '..');
@@ -179,6 +179,10 @@ function 급증(풀기, 폴더 = 장부폴더()) {
 
 function 숫자줄(s) {
   const 날 = 셈.한국날(Date.parse(s.만든때));
+  const 범위 = s.행동수집범위;
+  const 하한보존 = !s.방문.낡음 && s.방문.상태 === '됨' && s.방문.받은때 === s.만든때 &&
+    범위?.받은때 === s.만든때 && 유효행동하한(범위?.하한, s.만든때) &&
+    (범위.measured?.length || 범위.retired?.length || Object.keys(범위.하한).length);
   const 화면별 = (Array.isArray(s.행동.화면별) ? s.행동.화면별 : []).flatMap(화면 => {
     const 칸 = Array.isArray(화면?.날마다) && 화면.날마다.find(r => r?.날 === 날);
     return 칸 ? [{ 쪽: 화면.쪽, ...칸 }] : [];
@@ -189,6 +193,7 @@ function 숫자줄(s) {
     ...(!s.행동.낡음 && 화면별.length ? { 화면별행동: 화면별 } : {}),
     ...(Number.isInteger(s.방문.유효줄) && !s.방문.낡음 ? { 방문원자료줄: s.방문.유효줄 } : {}),
     ...(s.범위?.measured?.length ? { 방문범위: { measured: s.범위.measured, retiredMeasured: s.범위.retiredMeasured || [] } } : {}),
+    ...(하한보존 ? { 행동하한: { ...범위.하한 } } : {}),
     ...(s.방문.낡음 ? { 방문낡음: true } : {}),
     사람: s.방문.상태 === '됨' ? s.방문.사람 : null,
     문의: s.행동.상태 === '됨' ? s.행동.문의.합 : null,
