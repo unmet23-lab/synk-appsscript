@@ -79,8 +79,12 @@ async function 동기화실행(folder, config, { 수신 = 브라우저수신, �
   const summary = { map, reports: null, imported: 0, candidates: 0, failedReports: [] };
   let trial = null;
   let rawGrok = [];
-  try { trial = openTrial(folder); } catch (error) { summary.pilotError = error.message; }
-  try {
+  // 12-03 유호님 「그록이 하고있는거 전부 없애자」: 공모지도.json의 grok이 false면 그록 수신과 그록 · Gemini 회차 비교를 건너뛴다.
+  // 다른 찾기(Sol · Gemini)가 이미 넣은 보고서로 지도와 자격 확인은 그대로 돈다.
+  const grokOff = config.grok === false;
+  if (grokOff) summary.grok = 'off';
+  else try { trial = openTrial(folder); } catch (error) { summary.pilotError = error.message; }
+  if (!grokOff) try {
     const known = 보고서읽기(folder).map(report => report.reportId);
     // 지도에 먼저 들어갔어도 비교용 원본이 비어 있으면 같은 정기 보고서를 다시 받는다.
     const now = 비교옵션.now || new Date();

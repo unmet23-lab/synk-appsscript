@@ -15,6 +15,23 @@ const { 열쇠: 자격열쇠 } = require('../tools/lib/contest-eligibility.cjs')
 
 const 도구 = path.join(__dirname, '..', 'tools', '공모지도.js');
 
+test('그록을 끄면(grok: false) 수신 없이 지도만 그리고 실패로 세지 않는다(12-03)', async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-contest-sync-off-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(folder, '신청현황.json'), JSON.stringify(장부()));
+  fs.writeFileSync(path.join(folder, '통합목록.json'), JSON.stringify(목록()));
+  let called = false;
+  const off = await 지도동기화(folder, { grok: false, artifact_sync: {} }, {
+    수신: () => { called = true; throw Error('부르면 안 된다'); },
+    웹갱신: () => ({ status: 'current', version: 1 }),
+  });
+  assert.equal(called, false);
+  assert.equal(off.grok, 'off');
+  assert.ok(!Object.hasOwn(off, 'grokError'));
+  assert.equal(off.pc, 'rendered');
+  assert.equal(off.exitCode, 0);
+});
+
 test('수신이 끊겨도 장부를 그리고, 잘못된 회차 뒤의 정상 회차는 한 번만 저장한다', async t => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-contest-sync-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
