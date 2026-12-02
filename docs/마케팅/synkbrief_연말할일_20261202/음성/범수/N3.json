@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "그래서 끝에 한 줄을 붙였어요. 나누기 전에 나한테 하나씩, 세 번만 물어봐.",
+ "dur": 3.788,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.03,
+   "end": 0.253
+  },
+  {
+   "text": "끝에",
+   "start": 0.292,
+   "end": 0.515
+  },
+  {
+   "text": "한",
+   "start": 0.554,
+   "end": 0.62
+  },
+  {
+   "text": "줄을",
+   "start": 0.659,
+   "end": 0.816
+  },
+  {
+   "text": "붙였어요.",
+   "start": 0.856,
+   "end": 1.275
+  },
+  {
+   "text": "나누기",
+   "start": 1.668,
+   "end": 1.943
+  },
+  {
+   "text": "전에",
+   "start": 1.983,
+   "end": 2.153
+  },
+  {
+   "text": "나한테",
+   "start": 2.218,
+   "end": 2.467
+  },
+  {
+   "text": "하나씩,",
+   "start": 2.507,
+   "end": 2.887
+  },
+  {
+   "text": "세",
+   "start": 2.939,
+   "end": 3.031
+  },
+  {
+   "text": "번만",
+   "start": 3.07,
+   "end": 3.293
+  },
+  {
+   "text": "물어봐.",
+   "start": 3.332,
+   "end": 3.788
+  }
+ ],
+ "source": {
+  "key": "5367d8c910e25aaf90b0da304143532d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1202,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 183
+ }
+}

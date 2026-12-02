@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "연말 할 일이 너무 많아서, 어디부터 할지 모를 때.",
+ "dur": 2.702,
+ "words": [
+  {
+   "text": "연말",
+   "start": 0.02,
+   "end": 0.258
+  },
+  {
+   "text": "할",
+   "start": 0.302,
+   "end": 0.392
+  },
+  {
+   "text": "일이",
+   "start": 0.466,
+   "end": 0.57
+  },
+  {
+   "text": "너무",
+   "start": 0.615,
+   "end": 0.778
+  },
+  {
+   "text": "많아서,",
+   "start": 0.823,
+   "end": 1.136
+  },
+  {
+   "text": "어디부터",
+   "start": 1.597,
+   "end": 1.924
+  },
+  {
+   "text": "할지",
+   "start": 1.969,
+   "end": 2.118
+  },
+  {
+   "text": "모를",
+   "start": 2.162,
+   "end": 2.371
+  },
+  {
+   "text": "때.",
+   "start": 2.415,
+   "end": 2.702
+  }
+ ],
+ "source": {
+  "key": "4c577f13762dded82cf3c3b14d44e825",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1202,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 160
+ }
+}

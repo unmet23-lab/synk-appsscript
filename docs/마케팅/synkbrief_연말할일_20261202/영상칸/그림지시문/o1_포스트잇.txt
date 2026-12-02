@@ -1,0 +1,11 @@
+Generate ONE photorealistic vertical photograph, exactly 9:16 portrait (1080 x 1920).
+
+Scene: a small home desk late at night in December, around 11 pm, after work. The room is dark. The only light is a warm small desk lamp on the left and the soft cool glow of a closed laptop's edge. On the wall right behind the desk, at eye level, about twenty-four square sticky notes (mostly pale yellow, a few pale pink and pale blue) are stuck in a messy, overlapping cluster that fills the middle of the frame — some crooked, some half covering others, a few curling at the corners. Each note has a few handwritten black pen marks; only these six notes are clearly readable, written by hand in neat Korean: "택배 반품", "송년회 예약", "보고서", "엄마 선물", "헬스장", "대청소". Every other note has short handwritten scribbles that are too small and blurry to read.
+
+In front of the notes, one person's right hand enters from the lower right: we see ONLY the hand and a little of the wrist with the edge of a dark grey hoodie cuff — no face, no head, no shoulders, no other person. The index finger is raised and points toward the cluster, hovering about 5 cm in front of the notes, frozen mid-air between two notes, undecided. Relaxed fingers, five fingers, no ring, no watch.
+
+On the desk below (bottom 15% of the frame): the closed laptop, a mug, a phone lying face down, a pen. Wooden desk, warm lamp light, deep shadows at the edges.
+
+Camera: straight on, slightly below eye level, 35 mm lens, gentle depth of field. The note cluster and the hand sit between 38% and 85% of the frame height and are sharp. Upper 35% of the frame: keep it calm and dark (dark plain wall above the notes), with no bright spots and no notes, so large white text can be placed over it later.
+
+Real photo, natural skin texture, only one hand in the frame, no logos, no brand names, no clock, no screen content, no captions, no watermark, no other text anywhere except the six handwritten Korean notes above.

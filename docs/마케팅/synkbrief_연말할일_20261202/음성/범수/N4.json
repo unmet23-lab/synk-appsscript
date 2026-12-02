@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "마감은 언제냐, 시간은 얼마나 되냐고 묻길래 답했더니,",
+ "dur": 3.234,
+ "words": [
+  {
+   "text": "마감은",
+   "start": 0.02,
+   "end": 0.342
+  },
+  {
+   "text": "언제냐,",
+   "start": 0.39,
+   "end": 0.728
+  },
+  {
+   "text": "시간은",
+   "start": 1.226,
+   "end": 1.564
+  },
+  {
+   "text": "얼마나",
+   "start": 1.612,
+   "end": 1.902
+  },
+  {
+   "text": "되냐고",
+   "start": 1.95,
+   "end": 2.207
+  },
+  {
+   "text": "묻길래",
+   "start": 2.271,
+   "end": 2.593
+  },
+  {
+   "text": "답했더니,",
+   "start": 2.641,
+   "end": 3.234
+  }
+ ],
+ "source": {
+  "key": "79eaf7c3eebb6fd8c6ba79786c9af5d8",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1202,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}

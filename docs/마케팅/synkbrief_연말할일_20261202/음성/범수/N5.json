@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "미루면 마음에 걸리는 게 있냐길래, 헬스장은 삼 년째 미루는 중이라 괜찮다고 했어요.",
+ "dur": 4.333,
+ "words": [
+  {
+   "text": "미루면",
+   "start": 0.02,
+   "end": 0.35
+  },
+  {
+   "text": "마음에",
+   "start": 0.401,
+   "end": 0.656
+  },
+  {
+   "text": "걸리는",
+   "start": 0.694,
+   "end": 0.961
+  },
+  {
+   "text": "게",
+   "start": 0.999,
+   "end": 1.05
+  },
+  {
+   "text": "있냐길래,",
+   "start": 1.101,
+   "end": 1.482
+  },
+  {
+   "text": "헬스장은",
+   "start": 1.838,
+   "end": 2.271
+  },
+  {
+   "text": "삼",
+   "start": 2.309,
+   "end": 2.436
+  },
+  {
+   "text": "년째",
+   "start": 2.474,
+   "end": 2.716
+  },
+  {
+   "text": "미루는",
+   "start": 2.78,
+   "end": 3.021
+  },
+  {
+   "text": "중이라",
+   "start": 3.059,
+   "end": 3.301
+  },
+  {
+   "text": "괜찮다고",
+   "start": 3.39,
+   "end": 3.81
+  },
+  {
+   "text": "했어요.",
+   "start": 3.848,
+   "end": 4.333
+  }
+ ],
+ "source": {
+  "key": "c1d773625b9a42ac35aee104453aa464",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1202,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 190
+ }
+}

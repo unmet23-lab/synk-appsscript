@@ -1,0 +1,14 @@
+{
+  "모델": "B84 연말 할 일 — 첫 칸: 밤 책상 벽의 할 일 포스트잇 앞에서 어디부터 할지 몰라 허공에 멈춘 손가락(제작 절차 daily-omni-20261126). 두 판(o1 · o2)을 굽고 고른다",
+  "공통": "One continuous shot, no cuts. Photorealistic, exactly like the start frame. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the same warm desk lamp light, colours, sticky notes, laptop, mug, phone and pen as the start frame to the last frame. The sticky notes stay stuck to the wall exactly where they are: none of them moves, flutters, falls, peels or changes, and the handwriting on every note stays exactly the same, letter for letter. Only one hand with a dark grey hoodie cuff, with five fingers, the same size and shape the whole time; no second hand. The finger never touches the notes. No face, no head and no other person ever comes into the frame. Nothing new appears that is not in the start frame. No new text, no captions, no logos. No flash of light, no speed lines, no cartoon effects, no steam, no smoke. No sound.",
+  "클립": [
+    {
+      "id": "o1",
+      "prompt": "Late at night at a home desk lit by one warm lamp: a wall covered with about twenty-four handwritten sticky notes, and a right hand pointing at them from the lower right, from the start frame. ACTION: from 0 to 0.6 s the hand is still, the index finger pointing near the note in the lower middle; from 0.6 s to 2.0 s the finger glides slowly to the left above the notes and stops in mid-air in front of the upper-left note, without touching it; from 2.0 s to 3.0 s it hesitates there, curls slightly and drifts back a little to the right, undecided; from 3.0 s to the end the hand stays frozen in mid-air, the finger half raised. The notes, lamp, mug, laptop and phone stay exactly where they are."
+    },
+    {
+      "id": "o2",
+      "prompt": "Home desk at about 11 pm, a dark wall with a messy cluster of yellow, pink and blue handwritten sticky notes, a right hand with a dark grey hoodie cuff pointing from the lower right, as in the start frame. ACTION: from 0 to 0.8 s everything is still; from 0.8 s to 2.0 s the pointing finger drifts up and to the left over the cluster, then freezes in front of the notes, not touching; from 2.0 s to 3.2 s it stays frozen there, with one small hesitant twitch of the fingertip; from 3.2 s to the end the hand lowers slightly and stays still. Every sticky note stays still and unchanged. The lamp light does not change."
+    }
+  ]
+}

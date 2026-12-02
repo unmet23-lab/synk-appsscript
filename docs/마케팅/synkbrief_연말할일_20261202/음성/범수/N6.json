@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "그랬더니 오늘 할 일은, 딱 두 개.",
+ "dur": 1.597,
+ "words": [
+  {
+   "text": "그랬더니",
+   "start": 0.02,
+   "end": 0.361
+  },
+  {
+   "text": "오늘",
+   "start": 0.45,
+   "end": 0.602
+  },
+  {
+   "text": "할",
+   "start": 0.64,
+   "end": 0.741
+  },
+  {
+   "text": "일은,",
+   "start": 0.817,
+   "end": 0.969
+  },
+  {
+   "text": "딱",
+   "start": 1.007,
+   "end": 1.172
+  },
+  {
+   "text": "두",
+   "start": 1.222,
+   "end": 1.324
+  },
+  {
+   "text": "개.",
+   "start": 1.387,
+   "end": 1.597
+  }
+ ],
+ "source": {
+  "key": "b2ca4bc0aeb8ea864551f7165b2e4cdc",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1202,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}
