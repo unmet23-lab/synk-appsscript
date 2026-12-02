@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     cell::Cell,
     cmp::Reverse,
-    collections::{BinaryHeap, HashMap},
+    collections::{BinaryHeap, HashMap, VecDeque},
     error::Error,
     fmt, fs,
     path::{Path, PathBuf},
@@ -17,6 +17,7 @@ use std::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Job = Box<dyn FnOnce(&Repository) + Send>;
 const LIMIT: Duration = Duration::from_secs(5);
+const FIRST_PARENT_CACHE_SIZE: usize = 8;
 const ENTRANCES: [&str; 2] = ["AGENTS.md", "docs/AI_운영원칙.md"];
 
 #[derive(Debug)]
@@ -106,9 +107,12 @@ impl History {
         let path = self.cache_dir.join("first-parent.json");
         let key = format!("{head}:{second}");
         self.call(move |repo| {
-            if let Some(stored) = cache::read::<Memo<Option<String>>>(&path) {
-                if stored.key == key {
-                    return Ok(stored.value.map(|s| Oid::from_str(&s)).transpose()?);
+            // Older releases persisted a single object here. An incompatible or
+            // damaged optional cache is a miss; only a successful walk replaces it.
+            let mut recent: VecDeque<Memo<Option<String>>> = cache::read(&path).unwrap_or_default();
+            if let Some(stored) = recent.iter().find(|entry| entry.key == key) {
+                if let Ok(value) = stored.value.as_deref().map(Oid::from_str).transpose() {
+                    return Ok(value);
                 }
             }
             let mut commit = repo.find_commit(head)?;
@@ -121,13 +125,13 @@ impl History {
                 }
                 commit = commit.parent(0)?;
             };
-            cache::write(
-                &path,
-                &Memo {
-                    key,
-                    value: found.map(|id| id.to_string()),
-                },
-            );
+            recent.retain(|entry| entry.key != key);
+            recent.truncate(FIRST_PARENT_CACHE_SIZE - 1);
+            recent.push_front(Memo {
+                key,
+                value: found.map(|id| id.to_string()),
+            });
+            cache::write(&path, &recent);
             Ok(found)
         })
     }
@@ -168,7 +172,7 @@ impl History {
         let path = self.cache_dir.join(format!("paths-{slot}.json"));
         let paths = paths.to_vec();
         let key = format!(
-            "{}..{head}",
+            "log-v2:{}..{head}",
             base.map(|id| id.to_string()).unwrap_or_default()
         );
         self.call(move |repo| {
@@ -217,6 +221,20 @@ fn response<T>(receive: Receiver<std::result::Result<T, String>>, limit: Duratio
 }
 
 fn open_repository(root: &Path) -> Result<Repository> {
+    // Git CLI inherits these overrides even when invoked with -C. Opening
+    // root directly with libgit2 could otherwise read a different history.
+    if [
+        "GIT_DIR",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_ICASE_PATHSPECS",
+    ]
+    .iter()
+    .any(|name| std::env::var_os(name).is_some())
+    {
+        return Err("Git repository or pathspec override requires Node".into());
+    }
     let repo = Repository::open(root)?;
     // The reference program applies shallow boundaries and revision replacements.
     // Delegate these repository formats to Node before reading or saving hook state.
@@ -553,9 +571,11 @@ fn commit_row(commit: &git2::Commit<'_>) -> Result<Commit> {
     let message = commit.message().ok_or("non-UTF8 commit message")?;
     let subject = message
         .lines()
-        .skip_while(|s| s.trim().is_empty())
-        .take_while(|s| !s.trim().is_empty())
+        // Git's subject formatter discards only these trailing bytes. A line
+        // containing a nonbreaking space is still part of the first paragraph.
         .map(|s| s.trim_end_matches([' ', '\t', '\r']))
+        .skip_while(|s| s.is_empty())
+        .take_while(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
     Ok(Commit {
@@ -673,6 +693,53 @@ mod tests {
     }
 
     #[test]
+    fn alternating_first_parent_cutoffs_reuse_both_cached_results() {
+        let f = Fixture::new();
+        let repo = Repository::open(&f.root).unwrap();
+        let tree = repo.treebuilder(None).unwrap().write().unwrap();
+        let start_ms = 1_600_000_000_000;
+        let root = commit(&repo, &[], tree, 0, 0);
+        let head = commit(&repo, &[root], tree, 1, 2);
+        let history = History::open(&f.root, &f.root).unwrap();
+        let path = history.cache_dir.join("first-parent.json");
+        let cutoffs = [(start_ms, Some(root)), (start_ms - 1, None)];
+
+        cache::write(
+            &path,
+            &Memo {
+                key: format!("{head}:{}", start_ms / 1000),
+                value: Some(root.to_string()),
+            },
+        );
+        for (when, expected) in cutoffs {
+            assert_eq!(history.before(head, when).unwrap(), expected);
+        }
+        drop(history);
+        let warmed = fs::read(&path).unwrap();
+        let reopened = History::open(&f.root, &f.root).unwrap();
+        for (when, expected) in cutoffs {
+            assert_eq!(reopened.before(head, when).unwrap(), expected);
+            assert!(
+                fs::read(&path).unwrap() == warmed,
+                "a warm lookup rewrote the cache"
+            );
+        }
+        let other = commit(&repo, &[], tree, 2, 0);
+        assert_eq!(reopened.before(other, start_ms).unwrap(), Some(other));
+        for second in 2..=2 + FIRST_PARENT_CACHE_SIZE as i64 {
+            assert_eq!(
+                reopened.before(head, start_ms + second * 1000).unwrap(),
+                Some(head)
+            );
+        }
+        let saved: Vec<Memo<Option<String>>> = cache::read(&path).unwrap();
+        assert_eq!(saved.len(), FIRST_PARENT_CACHE_SIZE);
+        assert!(saved
+            .iter()
+            .all(|entry| entry.key != format!("{head}:1600000002")));
+    }
+
+    #[test]
     fn long_first_parent_and_range_over_merges_match_git() {
         let f = Fixture::new();
         let repo = Repository::open(&f.root).unwrap();
@@ -753,6 +820,29 @@ mod tests {
                 check(None, id);
             }
         }
+    }
+
+    #[test]
+    fn subject_keeps_non_ascii_whitespace_like_git() {
+        let f = Fixture::new();
+        let repo = Repository::open(&f.root).unwrap();
+        let tree = repo.treebuilder(None).unwrap().write().unwrap();
+        let signer = git2::Signature::now("fixture", "fixture@example.invalid").unwrap();
+        let id = repo
+            .commit(
+                None,
+                &signer,
+                &signer,
+                "before\n\u{a0}\nafter\t\r\n\nbody",
+                &repo.find_tree(tree).unwrap(),
+                &[],
+            )
+            .unwrap();
+        let expected = f.git(&["show", "-s", "--format=%s", &id.to_string()]);
+        assert_eq!(
+            [commit_row(&repo.find_commit(id).unwrap()).unwrap().subject],
+            expected.as_slice()
+        );
     }
 
     #[test]

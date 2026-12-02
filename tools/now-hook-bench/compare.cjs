@@ -19,6 +19,8 @@ function option(name, fallback) {
 const source = path.resolve(option('--repo', path.join(__dirname, '../..')));
 const binary = path.resolve(option('--binary', path.join(__dirname, 'target/release', 'synk-now-hook-bench' + (process.platform === 'win32' ? '.exe' : ''))));
 const nodeHook = path.resolve(option('--hook', path.join(__dirname, '../지금상태.js')));
+const launcher = args.includes('--launcher');
+const requireTarget = args.includes('--require-target');
 const pairs = Number(option('--pairs', '12'));
 if (!Number.isSafeInteger(pairs) || pairs < 4) throw new Error('비교 회차는 4회 이상이어야 합니다.');
 const priority = option('--priority', 'normal');
@@ -38,7 +40,9 @@ const nodeState = path.join(scratch, 'node-state');
 const rustState = path.join(scratch, 'rust-state');
 const timestamp = new Date().toISOString();
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const logPath = name => name === 'node' ? path.join(nodeState, '기록.jsonl') : path.join(rustState, 'rust-prototype', '벤치.jsonl');
+const binaryHash = hash(fs.readFileSync(binary));
+const logPath = name => name === 'node' ? path.join(nodeState, '기록.jsonl')
+  : launcher ? path.join(rustState, '기록.jsonl') : path.join(rustState, 'rust-prototype', '벤치.jsonl');
 const samples = [];
 
 function createTranscript(kind) {
@@ -56,19 +60,24 @@ function createTranscript(kind) {
 }
 function run(name, kind, file, i) {
   const startup = kind === 'startup';
-  const command = name === 'node' ? process.execPath : binary;
-  const flags = name === 'node' ? (startup ? ['-e',''] : [nodeHook]) : (startup ? [] : ['--repo',root,'--state-dir',rustState]);
-  const env = { ...process.env, SYNK_지금상태폴더:nodeState, SYNK_지금상태뿌리:root, SYNK_지금상태_받은때검사:'1' };
+  const viaNode = name === 'node' || launcher;
+  const command = viaNode ? process.execPath : binary;
+  const flags = viaNode ? (startup ? ['-e',''] : [nodeHook]) : (startup ? [] : ['--repo',root,'--state-dir',rustState]);
+  const env = { ...process.env, SYNK_지금상태폴더:name === 'node' ? nodeState : rustState,
+    SYNK_지금상태뿌리:root, SYNK_지금상태_받은때검사:'1', SYNK_NOW_HOOK_ENGINE:name, SYNK_NOW_HOOK_BINARY:binary };
   const input = startup ? '' : JSON.stringify({ cwd:root, session_id:kind, transcript_path:file, hook_event_name:'SessionStart', source:'resume' });
   const start = performance.now();
   const child = cp.spawnSync(command, flags, { env, input, windowsHide:true, timeout:30000, maxBuffer:2*1024*1024 });
   const elapsed = performance.now() - start;
-  if (child.error || child.status !== 0) throw new Error(name + ' ' + kind + ' 실행 실패 ' + (child.error?.message || child.stderr?.toString().slice(0,300)));
+  if (child.error || child.status !== 0) throw new Error(`${name} ${kind} 실행 실패 (exit=${child.status}, signal=${child.signal}): ` +
+    (child.error?.message || child.stderr?.toString().slice(0,300)));
   const record = startup ? null : JSON.parse(fs.readFileSync(logPath(name),'utf8').trimEnd().split('\n').at(-1));
-  if (record?.오류) throw new Error(name + ' 훅 기록에 오류가 있습니다.');
+  if (record?.오류) throw new Error(`${name} ${kind} #${i+1}: ${record.오류} (Rust폴백=${record.Rust폴백 ?? '없음'}, Git 시간 초과=${record.git시간초과 ?? 0})`);
+  if (!startup && launcher && name === 'rust' && record.엔진 !== 'rust')
+    throw new Error('측정 중 Rust가 Node로 폴백했습니다: ' + (record.Rust폴백 || '실행 기록 확인'));
   samples.push({ name, kind, pair:i + 1, wallMs:Math.round(elapsed * 10) / 10,
     hookMs:record?.ms, reason:record?.까닭, gitCLI:record?.gitCLI,
-    timeout:name === 'node' && !startup ? (record.git시간초과 ?? 0) : null,
+    timeout:startup ? null : record.git시간초과 ?? (name === 'node' ? 0 : null),
     outputBytes:child.stdout.length, outputHash:hash(child.stdout) });
   return { bytes:child.stdout, reason:record?.까닭 };
 }
@@ -105,12 +114,17 @@ try {
     }
   }
   const injected = samples.filter(r => r.kind === 'edit' && r.name === 'node' && r.outputBytes).length;
-  const result = { startedAt:timestamp, finishedAt:new Date().toISOString(), head, sessionStart:started,
-    pairs, priority, measuredPriority:os.getPriority(), node:process.version, binaryHash:hash(fs.readFileSync(binary)),
+  const hooks = samples.filter(r => r.name === 'rust' && r.kind !== 'startup');
+  const wallMs = distribution(hooks.map(r => r.wallMs));
+  const timeouts = hooks.every(r => Number.isInteger(r.timeout)) ? hooks.reduce((sum,r) => sum + r.timeout, 0) : null;
+  const target = { wallMs, timeouts, met:wallMs.p50 < 500 && wallMs.p90 < 1500 && timeouts === 0 };
+  if (hash(fs.readFileSync(binary)) !== binaryHash) throw new Error('측정하는 동안 실행 파일이 바뀌었습니다.');
+  const result = { startedAt:timestamp, finishedAt:new Date().toISOString(), head, sessionStart:started, targetPath,
+    pairs, priority, launcher, target, measuredPriority:os.getPriority(), node:process.version, binaryHash,
     injected, mismatches, summary, samples };
   if (output) fs.writeFileSync(output, JSON.stringify(result,null,2)+'\n', {flag:'wx'});
-  console.log(JSON.stringify({pairs,priority,injected,mismatches,summary},null,2));
-  if (mismatches.length || !injected) process.exitCode = 1;
+  console.log(JSON.stringify({pairs,priority,launcher,injected,mismatches,summary,target},null,2));
+  if (mismatches.length || injected !== pairs || (requireTarget && !target.met)) process.exitCode = 1;
 } finally {
   fs.rmSync(scratch, {recursive:true,force:true,maxRetries:3,retryDelay:100});
 }

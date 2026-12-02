@@ -31,7 +31,7 @@ pub struct Transcript {
     pub start_time: Option<String>,
     pub last_injection: Option<String>,
     pub size: Option<u64>,
-    pub context: String,
+    pub context: index::Context,
 }
 
 static ROOTS: LazyLock<[Regex; 3]> = LazyLock::new(|| {
