@@ -102,6 +102,43 @@ test('왼쪽 제목과 오른쪽 쪽번호를 차례로 쓰고 각각 덮은 페
   await assert.rejects(pdfDocument(pdf),{code:'PDF_SCANNED'});
 });
 
+const pdfString=value=>'<'+Buffer.from(value,'utf16le').swap16().toString('hex')+'>';
+const titleParts=[pdfString('사업'),pdfString('계획서')];
+const folioText=pdfString('쪽 7');
+const positionVariants=[
+  ['Word식 Td와 TJ','40 420 Td ['+titleParts.join(' -10 ')+'] TJ','420 45 Td ['+folioText+'] TJ'],
+  ['TD와 T*','40 430 TD 10 TL T* '+titleParts[0]+' Tj '+titleParts[1]+' Tj','420 55 TD 10 TL T* '+folioText+' Tj'],
+  ['작은따옴표와 큰따옴표','40 430 Td 10 TL '+pdfString('사업계획서')+" '",
+    '420 55 Td 10 TL 0 0 '+folioText+' "'],
+  ['한 Tm 다음의 여러 Tj','1 0 0 1 40 420 Tm '+titleParts.join(' Tj ')+' Tj',
+    '1 0 0 1 420 45 Tm '+pdfString('쪽')+' Tj '+pdfString(' 7')+' Tj'],
+];
+const textObject=ops=>'BT /F 11 Tf '+ops+' ET';
+for (const [name,titleOp,folioOp] of positionVariants) {
+  test(name+'로 쓰고 번갈아 덮은 제목과 쪽번호는 보이는 본문에서 제외한다',async()=>{
+    const drawing=[textObject(titleOp),splitCover[0],textObject(folioOp),splitCover[1]];
+    await assert.rejects(pdfDocument(makePdf([[]],{underlay:halves,drawing})),{code:'PDF_SCANNED'});
+    drawing.push(textObject('50 420 Td ['+titleParts.join(' 0 ')+'] TJ'));
+    const visible=await pdfDocument(makePdf([[]],{underlay:halves,drawing}));
+    assert.deepEqual(visible.paragraphs.map(p=>p.text),['사업계획서']);
+    assert.deepEqual(visible.warnings,[]);
+  });
+}
+
+test('Td로 그린 스캔 표제와 멀리 있는 쪽번호 사이의 작은 가림은 제목을 본문으로 승격하지 않는다',async()=>{
+  const drawing=[textObject('40 420 Td ['+titleParts.join(' 0 ')+'] TJ'),
+    textObject('420 45 Td '+folioText+' Tj'),'q 1 g 330 200 18 20 re f Q'];
+  await assert.rejects(pdfDocument(makePdf([[]],{underlay:halves,drawing})),{code:'PDF_SCANNED'});
+});
+
+test('한 추출 단어의 두 글자가 가림 앞뒤로 나뉘면 나중에 그린 글을 숨기지 않는다',async()=>{
+  const drawing=[textObject('40 420 Td '+pdfString('전')+' Tj'),cover,
+    textObject('51 420 Td '+pdfString('략')+' Tj')];
+  const doc=await pdfDocument(makePdf([[]],{underlay:halves,drawing}));
+  assert.equal(doc.paragraphs.map(p=>p.text).join(''),'전략');
+  assert.deepEqual(doc.warnings,[{code:'PDF_PARTIAL_TEXT',pages:[1]}]);
+});
+
 test('왼쪽 흰 칠 이후 새로 쓴 실제 문장과 오른쪽 흰 칠 바깥의 문장을 함께 보존한다',async()=>{
   const first='지역 사업 일정을 확인했습니다.',second='협약 내용을 함께 점검했습니다.';
   const drawing=[splitCover[0],drawText(first,40,450),drawText('쪽 7',420,45),splitCover[1],drawText(second,320,410)];

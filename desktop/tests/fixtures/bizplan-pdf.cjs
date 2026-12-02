@@ -38,9 +38,12 @@ function makePdf(pages, { encoding = 'UniKS-UCS2-H', compress = true, rotation =
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
   ];
   pages.forEach((lines, i) => {
-    const commands = lines.map(({ text, x, y, mark, bytes, size = 11 }) => {
-      const hex = bytes || Buffer.from(text, 'utf16le').swap16().toString('hex');
-      const op = `BT /F ${size} Tf 1 0 0 1 ${x} ${y} Tm <${hex}> Tj ET`;
+    const commands = lines.map(item => {
+      const {mark} = item;
+      const op = (item.runs || [item]).map(({text,x,y,bytes,size=11})=>{
+        const hex = bytes || Buffer.from(text, 'utf16le').swap16().toString('hex');
+        return `BT /F ${size} Tf 1 0 0 1 ${x} ${y} Tm <${hex}> Tj ET`;
+      }).join('\n');
       return mark == null ? op : `/${role(mark)} << /MCID ${mark} >> BDC ${op} EMC`;
     });
     if (scan === true || scan === i || (Array.isArray(scan) && scan.includes(i))) commands.push('q 500 0 0 600 30 60 cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID ffffaaff> EI Q');
@@ -51,25 +54,30 @@ function makePdf(pages, { encoding = 'UniKS-UCS2-H', compress = true, rotation =
     }
     const background = typeof underlay === 'function' ? underlay(i) : underlay;
     objects.push(stream([...background,...commands,...drawing].join('\n'), compress));
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Rotate ${rotation} /Resources << /Font << /F 3 0 R >> >> /Contents ${contentId(i)} 0 R ${tagged ? '/StructParents 0' : ''} >>`);
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Rotate ${rotation} /Resources << /Font << /F 3 0 R >> >> /Contents ${contentId(i)} 0 R ${tagged ? '/StructParents '+i : ''} >>`);
   });
   if (tagged) {
-    const marks = pages[0].flatMap(o => o.mark == null ? [] : [o.mark]).sort((a, b) => a - b);
-    const ref = m => extra + 2 + m;
-    const tableRef = extra + 2 + marks.length;
-    const rowRef = r => tableRef + 1 + r;
     const refs = ids => ids.map(id => id + ' 0 R').join(' ');
-    const rootKids = [...new Set(marks.map(m => tableRow.has(m) ? tableRef : ref(m)))];
+    const rootKids=[], parentEntries=[], children=[];
+    pages.forEach((page,i)=>{
+      const marks = page.flatMap(o => o.mark == null ? [] : [o.mark]).sort((a,b)=>a-b);
+      const first = extra + 2 + children.length;
+      const ref = m => first + m;
+      const tableRef = first + marks.length;
+      const rowRef = r => tableRef + 1 + r;
+      rootKids.push(...new Set(marks.map(m=>tableRow.has(m) ? tableRef : ref(m))));
+      parentEntries.push(`${i} [${refs(marks.map(ref))}]`);
+      for (const m of marks) {
+        const parent = tableRow.has(m) ? rowRef(tableRow.get(m)) : extra;
+        children.push(`<< /Type /StructElem /S /${role(m)} /P ${parent} 0 R /Pg ${pageId(i)} 0 R /K ${m} >>`);
+      }
+      if (tableRows.length) {
+        children.push(`<< /Type /StructElem /S /Table /P ${extra} 0 R /K [${refs(tableRows.map((_,r) => rowRef(r)))}] >>`);
+        for (const row of tableRows) children.push(`<< /Type /StructElem /S /TR /P ${tableRef} 0 R /K [${refs(row.map(ref))}] >>`);
+      }
+    });
     objects.push(`<< /Type /StructTreeRoot /K [${refs(rootKids)}] /ParentTree ${extra + 1} 0 R >>`);
-    objects.push(`<< /Nums [0 [${marks.map(m => ref(m) + ' 0 R').join(' ')}]] >>`);
-    for (const m of marks) {
-      const parent = tableRow.has(m) ? rowRef(tableRow.get(m)) : extra;
-      objects.push(`<< /Type /StructElem /S /${role(m)} /P ${parent} 0 R /Pg ${pageId(0)} 0 R /K ${m} >>`);
-    }
-    if (tableRows.length) {
-      objects.push(`<< /Type /StructElem /S /Table /P ${extra} 0 R /K [${refs(tableRows.map((_,r) => rowRef(r)))}] >>`);
-      for (const row of tableRows) objects.push(`<< /Type /StructElem /S /TR /P ${tableRef} 0 R /K [${refs(row.map(ref))}] >>`);
-    }
+    objects.push(`<< /Nums [${parentEntries.join(' ')}] >>`,...children);
   }
   if (badEncoding) {
     const code = badEncoding === 'private' ? 'E000' : 'FFFD';

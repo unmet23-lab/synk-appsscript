@@ -10,11 +10,26 @@ const fail = code => Object.assign(new Error(code), { code });
 const vendor = path.join(__dirname, 'vendor', 'pdfjs');
 const MAX_ITEMS = 240000;
 const MAX_PAGES = 1200;
-const pageNumber = /^(?:(?:page|쪽)\s*)?[-–—·\s]*\d{1,4}(?:\s*(?:\/|of)\s*\d{1,4})?[-–—·\s]*(?:쪽)?$/iu;
-const namedDate = /^(?:작성일자?|발행일|기준일|날짜)\s*[:：]?\s*[\d\s.:/년월일시분초–—-]*$/u;
+// The separator classes already contain whitespace and the ASCII colon. A
+// single quantifier per gap keeps long blank runs from backtracking.
+const pageNumber = /^(?:page|쪽)?[-–—·\s]*\d{1,4}(?:\s*(?:\/|of)\s*\d{1,4})?[-–—·\s]*(?:쪽)?$/iu;
+const namedDate = /^(?:작성일자?|발행일|기준일|날짜)(?:\s*：)?[\d\s.:/년월일시분초–—-]*$/u;
 const calendarDate = /^\d{4}\s*[./년-]\s*\d{1,2}\s*[./월-]\s*\d{1,2}\s*[.일]?$/u;
 const bareNumber = text => /^\d+$/u.test(text.trim());
 const folio = text => pageNumber.test(text.trim()) && (!bareNumber(text) || Number(text)<=MAX_PAGES);
+// A running imprint can print the sheet's folio in its own text run or P.
+// Return the longest whitespace-separated folio ending the line, if any.
+function trailingFolio(text) {
+  text=text.trimEnd();
+  let found=null;
+  for (let i=text.length-1; i>0 && text.length-i<=24; i--) {
+    if (!/\s/u.test(text[i-1]) || /\s/u.test(text[i])) continue;
+    const tail=text.slice(i);
+    if (/\d/u.test(tail) && folio(tail)) found={prefix:text.slice(0,i).trimEnd(),tail};
+  }
+  return found?.prefix ? found : null;
+}
+const companyImprint = /^(?:\(주\)|㈜|주식회사)\s*[\p{L}\p{N}&.-]+$/u;
 function planTitle(text) {
   const name = text.normalize('NFKC').trim().replace(/\s/gu,'');
   if (name.length > 90) return false;
@@ -22,39 +37,70 @@ function planTitle(text) {
   const qualified = name.replace(/\([\p{L}\p{N}]{1,16}\)/gu,'');
   return /^(?:20\d{2}|모집|[\p{L}\p{N}]*사업(?:추진|참여|지원))[\p{L}\p{N}]*(?:사업계획서?|신청서작성안내)$/u.test(qualified);
 }
+const letterCount = text => (text.match(/[\p{L}\p{N}]/gu) || []).length;
+// A page whose only body text is a title this short reads as a bare heading.
+// A longer title can be a running header; only its repetition is evidence.
+const shortPlanTitle = text => planTitle(text) && letterCount(text) <= 12;
 const receiptFields = /^(?:접수|문서|공고|신청|발급|관리)\s*번호\s*[:：#]?\s*([A-Z0-9]+(?:[./_-][A-Z0-9]+)*)(?:\s+(?:\(주\)|㈜|주식회사)\s*(.+))?$/iu;
-function issuerRole(issuer) {
-  const words = issuer.split(/\s+/u);
-  const nameWord = /^\p{L}[\p{L}\p{N}]*(?:[.&·-][\p{L}\p{N}]+)*$/u;
-  if (words.length===1 && /^[\p{L}\p{N}]+(?:[.&·-][\p{L}\p{N}]+)*$/u.test(issuer)) {
-    return /[.·].+[다요]$/u.test(issuer) ? 'caption' : 'name';
-  }
-  const ending = /(?:[은는이가을를와과의에다요함됨임중]|에서|에게|으로|부터|까지)$/u;
-  if (words.length<2 || !words.every(w=>nameWord.test(w) && !ending.test(w) && !/^[a-z]+(?:ed|ing)$/u.test(w))) return 'caption';
-  return words.every(w=>/^[A-Z]/u.test(w)) || words.every(w=>/^[가-힣]/u.test(w)) ? 'name' : 'possibleIssuer';
+function explicitCaption(text, withinIssuer = false) {
+  // A company can end in 이 or 함, contain brackets, or use English words
+  // ending in -ing. None of those spellings establishes a sentence.
+  return /[.!?。！？]$|\s[-–—]\s|[:：]\s|(?:습니다|합니다|했다|됐다|했음|되었음|완료|진행\s+중)$/u.test(text) ||
+    ((!withinIssuer || /\s/u.test(text)) && /(?:였다|이다)$/u.test(text)) ||
+    // Start a quantity only at the beginning of its run of digits and
+    // separators, so a long run without a unit is scanned once, not per digit.
+    /(?:[₩$€]\s*\d|(?<![\d,.])[,.]*\d[\d,.]*\s*(?:원|만원|억원|%|명|건|개|개월|월|일)(?:\s|$))/u.test(text);
 }
-function receiptRole(text, nearEdge = false, singleField = false) {
+function issuerRole(issuer) {
+  if (explicitCaption(issuer, true)) return 'caption';
+  // Additional words after a corporate name may describe this application.
+  // Repetition at the same position supplies evidence of a running imprint.
+  return /^[\p{L}\p{N}]+(?:[.&·-][\p{L}\p{N}]+)*$/u.test(issuer) ? 'name' : 'possibleIssuer';
+}
+function receiptRole(text, nearEdge = false) {
   if (text === '대외비' || text === '기밀') return 'stamp';
   const fields = receiptFields.exec(text);
   if (!fields) return null;
   const [,identifier,issuer] = fields;
   if (!issuer) return 'stamp';
-  const role = issuerRole(issuer);
-  if (role==='name' && !/\s/u.test(issuer)) return 'stamp';
+  // A folio printed after a single-word issuer does not describe the
+  // application. Any other trailing number, such as the day of a date, can
+  // belong to the issuer's text, so classify the issuer as printed.
+  const named = trailingFolio(issuer)?.prefix;
+  const role = named && issuerRole(named)==='name' ? 'name' : issuerRole(issuer);
+  if (role==='name') return 'stamp';
   if (!nearEdge || !/\d/u.test(identifier)) return null;
-  return role==='name' ? (singleField ? 'stamp' : 'possibleIssuer') : role;
+  // A single paragraph can contain both the issuer and an unpunctuated
+  // status. Preserve that observation unless the text and position repeat.
+  return role==='caption' ? 'caption' : 'possibleIssuer';
 }
 const isReceiptStamp = (text,nearEdge) => receiptRole(text,nearEdge)==='stamp';
 function receiptLines(cells) {
-  if (cells.length<2 || cells.some(c=>c.inTable)) return [cells];
+  if (cells.some(c=>c.inTable)) return [cells];
+  // A producer can put multiple complete references into a single text run.
+  // Drop that evidence only when every entire segment is an independent stamp.
+  cells=cells.filter(c=>{
+    const first=c.text.indexOf('번호');
+    if (first===-1 || c.text.indexOf('번호',first+2)===-1) return true;
+    const parts=c.text.split(/\s+(?=\S+\s*번호)/u);
+    return !(parts.length>1 && parts.every(part=>receiptRole(part)==='stamp'));
+  });
+  if (!cells.length) return [];
+  if (cells.length===1) return [cells];
   const fields = cells.map(c=>receiptFields.exec(c.text));
-  if (!fields.some(Boolean)) return [cells];
-  // A complete stamped issuer already ends in its own printed field. Text
-  // in the next field, or in a distinct author-tagged paragraph, stands alone.
-  if (fields.some(f=>f?.[2]) || cells.some(c=>c.block!==cells[0].block)) {
-    return cells.map((c,i)=>[{...c,besideReceipt:!fields[i]}]);
+  const stamp=cells.filter((_,i)=>fields[i]).map(c=>c.text);
+  if (!stamp.length) return [cells];
+  // A shared P can continue one field across several cells. Two independently
+  // labeled IDs already have their own boundaries, even within that same P.
+  const shared=stamp.length===1 && cells[0].block && cells.every(c=>c.block===cells[0].block);
+  if (!shared && (stamp.length>1 || fields.some(f=>f?.[2]) || cells.some(c=>c.block!==cells[0].block))) {
+    return cells.map((c,i)=>[{...c,besideReceipt:fields[i] ? null : stamp}]);
   }
-  return [cells];
+  // A folio, a date or a heading on that line does not continue the issuer.
+  // Joining it would turn a complete stamp into an unclassified imprint.
+  const marks=cells.filter((c,i)=>!fields[i] && (!substantive(c.text) || planTitle(c.text)));
+  if (!marks.length) return [cells];
+  return [cells.filter(c=>!marks.includes(c)),...marks.map(c=>[{...c,besideReceipt:stamp}])];
 }
 const substantive = text => /[\p{L}\p{N}]/u.test(text) && !folio(text) && !isReceiptStamp(text) &&
   !namedDate.test(text) && !calendarDate.test(text) && !/^(?:page|of|쪽)$/iu.test(text.trim());
@@ -65,11 +111,18 @@ function marginLineSignature(text,page) {
   const labelled = /\s*\(\s*(?:쪽|page)\s*(\d{1,4})\s*\)$/iu.exec(value);
   if (labelled) return ['labelled',value.slice(0,labelled.index),Number(labelled[1])-page];
   const fraction = /\s+(?:(page|쪽)\s*)?([1-9]\d{0,3})\s*\/\s*([1-9]\d{0,3})(?:\s*(쪽))?$/iu.exec(value);
-  if (!fraction) return value;
+  if (!fraction) {
+    // A folio attached to a stamped issuer or a company imprint advances with
+    // the physical page. Any other trailing number remains document text.
+    const running = trailingFolio(value);
+    if (!running || !(receiptFields.exec(running.prefix)?.[2] || companyImprint.test(running.prefix))) return value;
+    const [number] = /\d{1,4}/u.exec(running.tail);
+    return [running.prefix,running.tail.replace(number,'#'),Number(number)-page];
+  }
   const prefix = value.slice(0,fraction.index);
   // Without a folio label, only recognize the fraction attached to a company
   // imprint. An equally formatted result or identifier remains document text.
-  if (!fraction[1] && !fraction[4] && !/^(?:\(주\)|㈜|주식회사)\s*[\p{L}\p{N}&.-]+$/u.test(prefix)) return value;
+  if (!fraction[1] && !fraction[4] && !companyImprint.test(prefix)) return value;
   const current = Number(fraction[2]), total = Number(fraction[3]);
   if (current > total) return value;
   // An excerpt can start at 3/10. Match only when the numerator advances
@@ -79,19 +132,41 @@ function marginLineSignature(text,page) {
 
 function marginEntry(cell,text,page,viewport) {
   const [x,y] = viewport.convertToViewportPoint(...cell.start);
-  return {signature:marginLineSignature(text,page),x:x/viewport.width,y:y/viewport.height};
+  const anchors=cell.besideReceipt?.map(stamp=>{
+    const fields=receiptFields.exec(stamp);
+    // Only a separate, complete stamp has an identifiable number. Other
+    // numbers may be business values and remain part of the comparison.
+    if (!fields || !isReceiptStamp(stamp)) return stamp;
+    const offset=stamp.indexOf(fields[1]);
+    // A folio in the stamp's own run changes with the page, like the number.
+    const end=fields[2] ? trailingFolio(stamp)?.prefix.length ?? stamp.length : stamp.length;
+    return [stamp.slice(0,offset),stamp.slice(offset+fields[1].length,end)];
+  });
+  if (anchors) return {signatures:[['beside',anchors,text]],x:x/viewport.width,y:y/viewport.height};
+  const signature = marginLineSignature(text,page);
+  // A number read as the sheet's folio can instead end a fixed date or code
+  // that every page prints alike. Keep the line as printed too; a match under
+  // either reading on several pages identifies the same running line.
+  const signatures = Array.isArray(signature) ? [signature,text.trim().replace(/\s+/gu,' ')] : [signature];
+  return {signatures,x:x/viewport.width,y:y/viewport.height};
 }
 
-function recordMargin(signatures, entries, readableAlone = true) {
-  const key = JSON.stringify(entries.map(entry=>entry.signature));
-  const placements = signatures.get(key) || [];
-  // Small variations in printing or PDF rounding may shift a running line.
-  // Compare its position on the displayed sheet as well as its contents.
-  const match = placements.find(p => p.entries.every((a,i) =>
-    Math.abs(a.x-entries[i].x)<=0.02 && Math.abs(a.y-entries[i].y)<=0.01));
-  if (match) match.count++;
-  else placements.push({entries,count:1,readableAlone});
-  signatures.set(key,placements);
+function recordMargin(signatures, entry, page, readableAlone = true) {
+  const placements = entry.signatures.map(signature => {
+    const key = JSON.stringify(signature);
+    const placed = signatures.get(key) || [];
+    // Small variations in printing or PDF rounding may shift a running line.
+    // Compare its position on the displayed sheet as well as its contents.
+    let match = placed.find(p => Math.abs(p.x-entry.x)<=0.02 && Math.abs(p.y-entry.y)<=0.01);
+    if (!match) placed.push(match={x:entry.x,y:entry.y,lastPage:page,count:1});
+    else if (match.lastPage!==page) {
+      match.lastPage=page;
+      match.count++;
+    }
+    signatures.set(key,placed);
+    return match;
+  });
+  return {placements,readableAlone};
 }
 
 // The text-only core retains image placement without requesting pixel data.
@@ -107,7 +182,7 @@ async function pageImageCoverage(page, pdfjs, items) {
   let remainingImages=[], sawImage=false, white=false, simplePaint=true, optionalDepth=0;
   let sawText=false, textBounds, remainingText;
   const maxRegions=64;
-  let textDraws=[], textCovers=[], textOrigin;
+  let textDraws=[], textCovers=[], drawCharacters=0;
   const fontExtents=new Map();
   function extendBounds(bounds,[l,b,r,t]) {
     bounds[0]=Math.min(bounds[0],l); bounds[1]=Math.min(bounds[1],b);
@@ -158,34 +233,27 @@ async function pageImageCoverage(page, pdfjs, items) {
   function textVisibility() {
     if (!sawText || textCovers?.length===0) return {};
     const candidates=items.map((item,index)=>({item,index})).filter(({item})=>item.str.trim());
-    // PDF.js may split a single draw into several words. Require its exact
-    // decoded text and starting position, and consume words in source order.
+    // Both PDF.js streams traverse paint order, but one draw can yield several
+    // words or several draws can yield one item. Align their full Unicode
+    // streams, keeping each item's earliest and latest contributing draw.
     if (!textDraws || !textCovers || candidates.length>maxRegions*4) return {uncertainText:true};
-    let cursor=0;
-    const positions=[];
-    for (const draw of textDraws) {
-      const first=candidates[cursor]?.item;
-      if (!first || !draw.origin || Math.abs(draw.origin[0]-first.transform[4])>=0.01 ||
-          Math.abs(draw.origin[1]-first.transform[5])>=0.01) return {uncertainText:true};
-      let offset=0;
-      while (offset<draw.text.length) {
-        const item=candidates[cursor++]?.item;
-        if (!item || item.fontName!==first.fontName) return {uncertainText:true};
-        const word=item.str.normalize('NFC').replace(/\s+/gu,'');
-        if (!draw.text.startsWith(word,offset)) return {uncertainText:true};
-        positions.push(draw.position);
-        offset+=word.length;
-      }
-    }
-    if (cursor!==candidates.length) return {uncertainText:true};
+    const drawn=textDraws.map(d=>d.text).join('');
+    const words=candidates.map(({item})=>item.str.normalize('NFC').replace(/\s+/gu,''));
+    if (words.join('')!==drawn) return {uncertainText:true};
     const hiddenItems=new Set();
-    let uncertainText=false;
+    let uncertainText=false, draw=0, offset=0;
     for (let i=0;i<candidates.length;i++) {
       const {item,index}=candidates[i];
+      while (textDraws[draw].end<=offset) draw++;
+      const first=textDraws[draw].position;
+      offset+=words[i].length;
+      while (textDraws[draw].end<offset) draw++;
+      const last=textDraws[draw].position;
       let regions=[textFrame(item)], touched=false;
       for (const {position,box} of textCovers) {
-        if (position>positions[i] && regions.some(r=>intersects(r,box))) {
-          regions=subtractCover(regions,box);
+        if (position>first && regions.some(r=>intersects(r,box))) {
+          // A cover between two contributors cannot erase the whole item.
+          if (position>last) regions=subtractCover(regions,box);
           touched=true;
         }
       }
@@ -326,25 +394,22 @@ async function pageImageCoverage(page, pdfjs, items) {
       if (optionalDepth || (fn===ops.beginMarkedContentProps && args[0]==='OC')) optionalDepth++;
     }
     else if (fn===ops.endMarkedContent && optionalDepth) optionalDepth--;
-    else if (fn===ops.setTextMatrix) {
-      const m=args[0], [a,b,c,d,x,y]=matrix;
-      textOrigin=[a*m[4]+c*m[5]+x,b*m[4]+d*m[5]+y];
-    }
-    else if (fn===ops.beginText || fn===ops.moveText || fn===ops.setLeadingMoveText || fn===ops.nextLine) textOrigin=undefined;
     else if (fn===ops.showText || fn===ops.showSpacedText || fn===ops.nextLineShowText ||
              fn===ops.nextLineSetSpacingShowText) {
       sawText=true;
       remainingText=undefined;
       if (textDraws) {
-        const glyphs=args[0];
-        if (textDraws.length===maxRegions || !Array.isArray(glyphs) || glyphs.length>8192 ||
+        const glyphs=args.at(-1);
+        if (textDraws.length===maxRegions*4 || !Array.isArray(glyphs) || glyphs.length>8192 ||
             glyphs.some(g=>typeof g!=='number' && typeof g?.unicode!=='string')) textDraws=null;
         else {
           const text=glyphs.map(g=>typeof g==='number'?'':g.unicode).join('').normalize('NFC').replace(/\s+/gu,'');
-          if (text) textDraws.push({text,origin:fn===ops.showText?textOrigin:undefined,position:i});
+          if (text) {
+            drawCharacters+=text.length;
+            textDraws.push({text,end:drawCharacters,position:i});
+          }
         }
       }
-      textOrigin=undefined;
     }
     else if (fn === ops.transform) matrix=Util.transform(matrix,args);
     else if (fn===ops.clip || fn===ops.eoClip) pendingClip=true;
@@ -416,7 +481,7 @@ async function extract({ data, maxChars }) {
     const paragraphs = [], sparsePages = [], uncertainPages = [];
     let rawChars = 0, outputChars = 0, itemCount = 0;
     let anyText = false, readableBody = false, hasUnreadableImage = false;
-    const marginSignatures = new Map();
+    const marginSignatures = new Map(), marginLines = [];
     for (let n = 1; n <= pdf.numPages; n++) {
       const page = await pdf.getPage(n);
       let items = [];
@@ -476,7 +541,7 @@ async function extract({ data, maxChars }) {
           // A long issuer can arrive as many separate PDF.js words. Compare
           // the reconstructed paragraph before skipping the image check.
           const role=receiptRole(p.text,true);
-          return role==='stamp' || role==='possibleIssuer';
+          return Boolean(role && role!=='caption');
         })) {
         coverage = await pageImageCoverage(page,pdfjs,items);
         if (coverage.allTextCovered) {
@@ -517,9 +582,16 @@ async function extract({ data, maxChars }) {
           const edgeIssuers = [];
           const rows = bodyRows.flatMap(receiptLines).map(row => {
             const text = row.map(c=>c.text).join(' ');
-            const role = receiptRole(text,row.every(c=>!inCenter(c)),pdf.numPages===1 && row.length===1);
+            const nearEdge=row.every(c=>!inCenter(c));
+            const role = receiptRole(text,nearEdge);
             if (role==='stamp') return [];
-            if (role==='possibleIssuer' && row.every(c=>!c.inTable)) {
+            // As in the outer margins, a folio, a date or a short heading beside
+            // the stamp is no evidence of a one-time caption in this band
+            // either. The heading is left to the bare-heading check below; a
+            // longer title stays here and counts only if it repeats.
+            const besideStamp=nearEdge && row[0].besideReceipt && substantive(text) && !shortPlanTitle(text) &&
+              !explicitCaption(text);
+            if ((role==='possibleIssuer' || besideStamp) && row.every(c=>!c.inTable)) {
               edgeIssuers.push(marginEntry(row[0],text,n,viewport));
               return [];
             }
@@ -568,14 +640,14 @@ async function extract({ data, maxChars }) {
             if (substantive(c.text)) return true;
             return bareNumber(c.text) && inCenter(c);
           });
-          const bodyChars = content.reduce((count,c) => count+(c.text.match(/[\p{L}\p{N}]/gu) || []).length,0);
+          const bodyChars = content.reduce((count,c) => count+letterCount(c.text),0);
           const bodyValues = content.filter(c=>!planTitle(c.text));
           const valueChars = bodyValues.length===content.length ? bodyChars :
             bodyValues.reduce((count,c)=>count+(c.text.match(/[\p{L}\p{N}]/gu) || []).length,0);
           if (coverage.total >= 0.5 || valueChars < 12 || pageLetters < 12) sparsePages.push(n);
           // Image coverage alone cannot distinguish an OCR title from a real
           // sentence over a product photo. Keep unrecognized text with a notice.
-          const shortHeading = bodyChars <= 12 && content.length === 1 && planTitle(content[0].text);
+          const shortHeading = content.length === 1 && shortPlanTitle(content[0].text);
           if (!hasTableValues) {
             // An isolated numeric cell towards either edge may be the folio of
             // an excerpt. Require consecutive numbers at the same position
@@ -594,10 +666,11 @@ async function extract({ data, maxChars }) {
                 // distinct objects. Joining them would invent a caption.
                 if (!cells.some(c=>substantive(c.text) && !planTitle(c.text) && !isReceiptStamp(c.text,true))) continue;
                 const text = cells.map(c=>c.text).join(' ');
-                const role = receiptRole(text,true,pdf.numPages===1 && cells.length===1);
+                const role = receiptRole(text,true);
                 if (substantive(text) && !planTitle(text) && role!=='stamp') {
                   const entry = marginEntry(cells[0],text,n,viewport);
-                  if (role==='caption' || cells.some(c=>c.besideReceipt)) entry.hasNarrative=true;
+                  entry.onImage=cells.every(c=>coverage.coversSpan(...c.start,...c.end));
+                  if (role==='caption' || (cells.some(c=>c.besideReceipt) && explicitCaption(text))) entry.hasNarrative=true;
                   marginEntries.push(entry);
                 }
               }
@@ -609,12 +682,15 @@ async function extract({ data, maxChars }) {
           // A lone company imprint can be the only readable caption. On a
           // full-page scan with a known central cover title it identifies
           // the issuer, provided there is no other margin text.
-          if (headingOnImage && coverage.confirmed===1 && inCenter(content[0]) && marginEntries?.length===1) {
-            const key = marginEntries[0].signature;
+          if (headingOnImage && inCenter(content[0]) && marginEntries?.length===1 && marginEntries[0].onImage) {
+            const [signature] = marginEntries[0].signatures;
+            // The neighbouring receipt belongs to the comparison key only.
+            // Classify the actual line's issuer and any trailing folio.
+            const key = Array.isArray(signature) && signature[0]==='beside' ? marginLineSignature(signature[2],n) : signature;
             const name = Array.isArray(key) ? (key[0]==='labelled' ? key[1] : key[0]) : key;
             const issuer = /^(?:\(주\)|㈜|주식회사)\s*(.+)$/u.exec(name);
             if (issuer && issuerRole(issuer[1])==='name') {
-              recordMargin(marginSignatures,marginEntries,false);
+              marginLines.push(recordMargin(marginSignatures,marginEntries[0],n,false));
               marginEntries=[];
             }
           }
@@ -626,11 +702,6 @@ async function extract({ data, maxChars }) {
         }
         if (coverage.uncertainText) {
           if (sparsePages.at(-1)!==n) sparsePages.push(n);
-          if (pageText.some(p=>substantive(p.text))) {
-            readablePage=true;
-            bodyEvidence=true;
-            marginEntries=undefined;
-          }
         }
       }
       if (pageText.some(p => (p.pdfRow || p.pdfRows) && p.pdfOrderUncertain !== false)) uncertainPages.push(n);
@@ -646,8 +717,13 @@ async function extract({ data, maxChars }) {
         const glyphs=pageText.reduce((count,p)=>count+p.text.replace(/\s/g,'').length,0);
         if (broken>=glyphs*0.035) throw fail('PDF_ENCODING');
       }
-      if (marginEntries?.length && readablePage && !marginEntries.some(e=>e.hasNarrative)) {
-        recordMargin(marginSignatures,marginEntries);
+      if (marginEntries?.length && readablePage) {
+        for (const entry of marginEntries) {
+          if (entry.hasNarrative) {
+            anyText=true;
+            readableBody=true;
+          } else marginLines.push(recordMargin(marginSignatures,entry,n));
+        }
       } else {
         anyText ||= readablePage;
         readableBody ||= readablePage && bodyEvidence;
@@ -656,11 +732,9 @@ async function extract({ data, maxChars }) {
     }
     // A unique margin caption can be meaningful. Only matching margin-only
     // text on separate raster pages supplies evidence of a running header.
-    for (const placements of marginSignatures.values()) {
-      for (const {count,readableAlone} of placements) {
-        if (count === 1 && readableAlone) {anyText = true; readableBody = true;}
-        else hasUnreadableImage = true;
-      }
+    for (const {placements,readableAlone} of marginLines) {
+      if (readableAlone && placements.every(p=>p.count===1)) {anyText = true; readableBody = true;}
+      else hasUnreadableImage = true;
     }
     if (!anyText || (hasUnreadableImage && !readableBody)) throw fail('PDF_SCANNED');
     const warnings = sparsePages.length ? [{ code: 'PDF_PARTIAL_TEXT', pages: sparsePages }] : [];
