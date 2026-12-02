@@ -47,6 +47,7 @@ import re
 import subprocess
 import sys
 import time
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
@@ -267,9 +268,9 @@ class 얼굴찾개:
         return 그림.crop((int(cx - half), int(cy - half), int(cx + half), int(cy + half))).resize((256, 256), Image.LANCZOS)
 
 
-def 돌리기(명령, 시간=1200):
+def 돌리기(명령, 시간=1200, 입력=None):
     try:
-        r = subprocess.run([str(x) for x in 명령], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=시간)
+        r = subprocess.run([str(x) for x in 명령], input=입력, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=시간)
         return r.returncode, r.stdout, r.stderr
     except subprocess.TimeoutExpired:
         return None, "", f"{시간}초 넘게 걸려 멈춤"
@@ -338,8 +339,7 @@ def 컷시간(표):
     return out
 
 
-def 고른컷(표, 컷인자):
-    컷들 = 컷표읽기().열기(표).컷들   # 겹치지 않게 · 표 순서(같은 컷의 토막은 한 번)
+def 고른컷(컷들, 컷인자):
     if not 컷인자:
         return 컷들, []
     원함 = [c.strip() for c in 컷인자.split(",") if c.strip()]
@@ -371,25 +371,9 @@ def 시작그림(읽은, 컷):
     return g.경로, g.탈
 
 
-def 끝그림(읽은, 컷):
-    """그 컷의 끝 그림 → (경로 | None, 알림 | None). 콘티 그림과 같은 판을 쓰는 토막들에서 비지 않은 「끝그림」 첫 장이다
-    (꾸러미가 굽는 끝 그림과 같은 칸 · 같은 경로 풀이). 칸이 비면 (None, None)이다 — 폴더에서 <컷>_끝을 찾아 대지 않는다."""
-    k = 컷표읽기()
-    토막들 = 읽은.토막(컷)
-    if not 토막들:
-        return None, None
-    판값 = k.판(토막들[0])
-    for d in [x for x in 토막들 if k.판(x) == 판값] or 토막들:
-        글들 = k.그림글들(d, "끝그림")
-        if not 글들:
-            continue
-        p = k.그림경로(글들[0], 읽은.편)
-        if p is None:
-            return None, f"{컷}: 편 폴더를 몰라 「끝그림」 칸의 파일을 찾지 못했다 — {글들[0]}"
-        if p.is_file():
-            return p.resolve(), None
-        return None, f"{컷}: 「끝그림」 칸의 파일이 없다 — {글들[0]}"
-    return None, None
+def 끝그림(읽은, 컷, 판값=None):
+    g = 읽은.콘티끝그림(컷, 판값)
+    return g.경로, g.탈
 
 
 def 최종본받기(일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목록, 편항목, 도구, 못함):
@@ -459,6 +443,11 @@ def 최종본받기(일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목�
 
 
 def main(argv):
+    with tempfile.TemporaryDirectory(prefix="synk-cut-gate-") as 사본폴더:
+        return 판만들기(argv, Path(사본폴더))
+
+
+def 판만들기(argv, 사본폴더):
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("컷표")
     ap.add_argument("--관문", required=True, choices=["굽기전", "마감"])
@@ -478,6 +467,14 @@ def main(argv):
         return 1
     표내용 = 컷표.read_bytes()
     표 = json.loads(표내용)
+    k = 컷표읽기()
+    탈 = k.뼈대검사(표)
+    if not 탈 and 표.get("틀") is not None and float(표["틀"]) == 2:
+        탈 = k.꼴검사(표)
+    if 탈:
+        for 어디, 글 in 탈:
+            print(f"컷표 {어디}: {글}", file=sys.stderr)
+        return 1
     편 = 컷표.parent
     출력 = Path(o.출력).resolve() if o.출력 else 편 / "검수" / f"판_{o.관문}"
     검수폴더 = 출력.parent if 출력.name == "판" and re.fullmatch(r"(굽기전|마감)_\d{8}-\d{4}.*", 출력.parent.name) else None
@@ -509,7 +506,9 @@ def main(argv):
         print(f"이미 지은 검수 판이다: {검수폴더}(판지음.json) — 새 검수는 새 시각의 폴더에 짓는다", file=sys.stderr)
         return 1
     출력.mkdir(parents=True, exist_ok=True)
-    컷들, 없는컷 = 고른컷(표, o.컷)
+    읽은 = k.열기(표, 편, o.그림)
+    정지 = 읽은.그림폴더
+    컷들, 없는컷 = 고른컷(읽은.컷들, o.컷)
     못함 = [f"{c}: 컷표에 없는 컷" for c in 없는컷]
     최종본일 = None
     if o.관문 == "마감":   # 오래 걸려 처음부터 함께 돌리고 끝에서 받는다 — 결과는 출력 폴더 최종본검사.json
@@ -521,9 +520,6 @@ def main(argv):
                                         stdout=나감, stderr=오류)
         except OSError as e:
             못함.append(f"최종본검사를 못 띄움: {e}")
-    k = 컷표읽기()
-    정지 = Path(o.그림).resolve() if o.그림 else 편 / "정지"
-    읽은 = k.열기(표, 편, 정지)   # 편 폴더 · 그림 폴더는 여기서 한 번 — 컷연속성검사(T28)는 같은 정지 폴더를 --그림으로 받는다
     줄 = {c: 읽은.토막(c)[0] for c in 읽은.컷들}   # 컷의 장면 · 시각은 첫 토막에서
     순서 = [str(x.get("cut")) for x in detail]
     토막줄 = {c: [(i, d) for i, d in enumerate(detail) if str(d.get("cut")) == c] for c in 읽은.컷들}
@@ -551,6 +547,7 @@ def main(argv):
     숫자 = {c: {} for c in 컷들}
     컷목록, 기준목록, 판 = [], [], {"전체": [], "장면": [], "얼굴": [], "끝": ""}
     그림지문표 = {}   # 컷 → {판: sha1 앞 16자} — 굽기전 판에 실은 그림
+    관문그림 = {}     # 판에 실은 원본 바이트와 경로. 하위 검사가 작업 도중 새로 생긴 다른 판을 고르지 않게 한다.
     대표 = {}      # 컷 → 대표 그림(굽기전: 시작 그림, 마감: 컷 가운데 장)
     첫장 = {}      # 컷 → 겹침을 잴 그림(굽기전: 시작 그림, 마감: 컷 첫 장)
     끝장 = {}      # 컷 → 끝 그림(굽기전에서 컷표 「끝그림」이 있는 컷 — 시작 그림과 같은 크기)
@@ -595,10 +592,12 @@ def main(argv):
                 못함.append(f"시작 그림 폴더가 없다: {정지}")
             for c in 컷들:
                 그림들 = []
-                판값들 = list(dict.fromkeys(k.판(d) for _, d in 토막줄[c]))   # 한 컷이 판을 둘 쓰면(C2 · C2b) 판마다 그 판의 콘티 그림을 싣는다(11-30)
+                판값들 = list(dict.fromkeys(k.판(d) for _, d in 토막줄[c]))
                 본지문 = {}
                 for 몇, 판값 in enumerate(판값들):
                     g콘티 = 읽은.콘티그림(c, 판값); p, 알림 = g콘티.경로, g콘티.탈
+                    # 파일이 없거나 열리지 않은 판도 기록해, 하위 검사가 다른 파일로 대신하지 않게 한다.
+                    관문그림.setdefault(c, {})[판값] = g콘티._replace(경로=None)._asdict()
                     if 알림:
                         못함.append(알림 if len(판값들) == 1 else f"{알림} (판 {판값})")
                     if not p:
@@ -621,6 +620,10 @@ def main(argv):
                             continue
                     # 검수가 본 그림 — 판에 실은 그림의 sha1 앞 16자를 검수 폴더의 그림지문.json에 이 도구가 직접 쓴다(에이전트가 옮기지 않는다 · 설계 검토 11-30 지침 1)
                     숫자[c].setdefault("판들", {})[str(판값)] = {"원본파일": str(p), "원본지문": 지문값}
+                    사본 = 사본폴더 / 지문값
+                    if not 사본.exists():
+                        사본.write_bytes(바이트)
+                    관문그림[c][판값] = g콘티._replace(사본=사본)._asdict()
                     그림지문표.setdefault(c, {})[str(판값)] = 지문값[:16]
                     if 지문값 in 본지문: continue   # 같은 그림을 쓰는 판은 한 번만 싣는다
                     본지문[지문값] = 판값
@@ -633,20 +636,24 @@ def main(argv):
                         숫자[c]["엔진흔적"] = 엔진흔적(p)
                         숫자[c]["원본파일"] = str(p)
                         숫자[c]["원본지문"] = 지문값
-                끝p, 끝알림 = 끝그림(읽은, c)
-                if 끝알림:
-                    못함.append(끝알림)
-                if 끝p:
+                본끝 = set()
+                for 판값 in 판값들:
+                    끝p, 끝알림 = 끝그림(읽은, c, 판값)
+                    if 끝알림: 못함.append(끝알림)
+                    if not 끝p or 끝p in 본끝: continue
                     try:
                         끝g = Image.open(끝p)
                         끝g.load()
                         끝g = 끝g.convert("RGB")
                         if c in 대표 and 끝g.size != 대표[c].size:
                             끝g = 맞춤(끝g, *대표[c].size)   # 시작 그림과 같은 크기 — 나란히 열면 카메라가 움직인 만큼만 달라 보이게
-                        끝장[c] = 끝g
-                        그림들.append(저장(끝g, 출력 / 고유(f"그림_{파일이름(c)}_끝.jpg")))
-                        숫자[c]["끝엔진흔적"] = 엔진흔적(끝p)
-                        숫자[c]["끝원본파일"] = str(끝p)
+                        꼬리 = f"__판{파일이름(판값)}" if 본끝 else ""
+                        그림들.append(저장(끝g, 출력 / 고유(f"그림_{파일이름(c)}{꼬리}_끝.jpg")))
+                        if not 본끝:
+                            끝장[c] = 끝g
+                            숫자[c]["끝엔진흔적"] = 엔진흔적(끝p)
+                            숫자[c]["끝원본파일"] = str(끝p)
+                        본끝.add(끝p)
                     except OSError as 탈:
                         못함.append(f"{c}: 끝 그림을 못 엶 — {탈}")
                 컷목록.append({"cut": c, "장면": str(줄[c].get("장면") or ""), "인물": 사람들(c)[0], "소품": 나온소품(c), "그림": 그림들, "움직임": ""})
@@ -790,11 +797,9 @@ def main(argv):
     # ── 도구 ──
     연속성출력 = 출력 / "연속성"
     if o.관문 == "굽기전":
-        명령 = [sys.executable, "-I", "-X", "utf8", 연속성도구, 컷표]
+        명령 = [sys.executable, "-I", "-X", "utf8", 연속성도구, "--관문입력", 컷표, "--그림", 정지]
         그림지시문 = Path(o.그림지시문).resolve() if o.그림지시문 else 편 / "이미지지시문"
         꾸러미 = Path(o.꾸러미).resolve() if o.꾸러미 else 편 / "꾸러미"
-        if 정지.is_dir():
-            명령 += ["--그림", 정지]
         if 그림지시문.is_dir():
             명령 += ["--그림지시문", 그림지시문]
         else:
@@ -808,7 +813,11 @@ def main(argv):
     결과파일 = 연속성출력 / "결과.json"
     if 결과파일.exists():
         결과파일.unlink()
-    코드, 나옴, 오류 = 돌리기(명령 + ["--출력", 연속성출력, "--json"])
+    입력 = None
+    if o.관문 == "굽기전":
+        읽은.관문칸열쇠기록(관문그림)
+        입력 = json.dumps({"표": 표, "그림": 관문그림}, default=str)
+    코드, 나옴, 오류 = 돌리기(명령 + ["--출력", 연속성출력, "--json"], 입력=입력)
     항목들 = []
     try:
         항목들 = json.loads(결과파일.read_text(encoding="utf-8")).get("항목", []) if 결과파일.exists() else json.loads(나옴)

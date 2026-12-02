@@ -33,12 +33,21 @@ def 줄들(seq, 폴더=None, 그림폴더=None, 항목=None):
     r = m.결과(); m.표검사(m.장면실내채움(seq), r, 항목 or m.기본항목, 폴더=폴더, 그림폴더=그림폴더)
     return [(x["항목"], str(x["컷"]), x["등급"], x["글"]) for x in r.항목들]
 class 그림판:
-    def __init__(self, w, h, 이름): self.shape = (h, w, 3); self.이름 = 이름
+    def __init__(self, w, h, 이름, x=0, y=0):
+        self.shape = (h, w, 3); self.이름 = 이름; self.x = x; self.y = y
+    def __getitem__(self, 창):
+        y, x = 창
+        return 그림판(x.stop - x.start, y.stop - y.start, self.이름, self.x + x.start, self.y + y.start)
 얼굴표 = {}; 읽힌 = []
 def 가짜읽기(p): 읽힌.append(Path(p).name); w, h, _ = 얼굴표.get(Path(p).name, (720, 1280, [])); return 그림판(w, h, Path(p).name)
 def 가짜상자들(rgb, 긴변=720, 소수=False):
-    w, h, 상자들 = 얼굴표.get(rgb.이름, (720, 1280, [])); s = 긴변 / max(w, h)
-    return [tuple(v * s for v in b) for b in 상자들], 그림판(round(w * s), round(h * s), rgb.이름)
+    h, w = rgb.shape[:2]
+    상자들 = []
+    for x0, y0, x1, y1 in 얼굴표.get(rgb.이름, (0, 0, []))[2]:
+        x0, y0 = max(0, x0 - rgb.x), max(0, y0 - rgb.y)
+        x1, y1 = min(w, x1 - rgb.x), min(h, y1 - rgb.y)
+        if x0 < x1 and y0 < y1: 상자들.append((x0, y0, x1, y1))
+    return 상자들, rgb
 m.그림읽기 = 가짜읽기; m.얼굴상자들 = 가짜상자들; m._얼굴검출기 = lambda: None
 def 얼굴(seq, 폴더=None, 그림폴더=None):
     r = m.결과(); m.감정자리항목(seq, r, 그림폴더, 폴더)
@@ -210,7 +219,7 @@ print(json.dumps({
   assert.deepEqual(값.T17, ['C2'], '17 — ~와 절대 경로로 적은 같은 파일');
   assert.deepEqual(값.T29사본, [], '타당성 다시1 GA7 — 같은 그림을 다른 이름으로 저장해도 한 판');
   assert.deepEqual(값.T29빈칸, [], '다시2 GA2 — 빈 칸의 컷은 관문이 여는 폴더 그림으로 견준다');
-  assert.deepEqual(값.T29빈칸_그림없음, ['C2'], '그림 폴더를 모르면 같은 그림인지 모른다 — 걸림 쪽');
+  assert.deepEqual(값.T29빈칸_그림없음, [], '그림 폴더 인자를 생략해도 관문과 같은 편/정지 폴더를 연다');
   assert.deepEqual(값.T29떨어짐, ['C2'], '같은판을 밝히지 않으면 예외가 없다');
 });
 
@@ -496,7 +505,7 @@ print(json.dumps([k.편날짜({}, d[0]), k.편날짜({}, d[1]), k.편날짜({}, 
     '네 층 아래 컷표도 윗폴더 날짜를 읽고, 마케팅 · .git 위로는 올라가지 않고, 옛 날짜 폴더 아래 새 편은 「만든날」이 먼저다(설계 검토 11-30 지침 9)');
 });
 
-test('남은 넷 ② 감정자리의 누구 — 인물 표의 이름이나 「부름」으로 읽어, 그 컷에 없는 사람이면 표에서 걸고, 시작 그림에 그 사람만 있으면 사람이 둘인 컷도 T28을 통과로 잰다', 건너뜀, () => {
+test('감정 자리의 배역은 이름과 「부름」으로 찾고, 두 사람이 나오는 컷은 확인한다', 건너뜀, () => {
   const 편 = 편폴더();
   const 값 = 파(String.raw`
 얼굴표["C3.png"] = (720, 1280, [가운데얼굴(720, 1280, 300)])      # 세로 그림 얼굴 하나 41.7%
@@ -545,7 +554,7 @@ print(json.dumps(out, ensure_ascii=False))
 `, 편);
   assert.deepEqual(값.누구, [['수아'], ['출사동이', '출사둥이'], ['하린', '지호'], ['이랑', '지우'], null, null, null, null, null, null],
     '빈칸을 둔 「및」으로 가르고(「이랑」을 토씨로 자르지 않는다 · 영상남은넷b GA6), 토씨가 붙은 「솔롱고와 지우」 · 「두 사람」 · 「모두」는 누구인지 모른다');
-  assert.deepEqual(값.그사람, ['통과'], '사람이 둘인 컷이어도 시작 그림에 감정을 맡은 사람만 있으면 그 얼굴을 잰다');
+  assert.deepEqual(값.그사람, ['확인'], '시작 그림에 주인공만 적었어도 두 사람이 나오는 감정 컷은 사람이 확인한다');
   assert.deepEqual(값.그사람앞선, ['확인'], '감정누구부터 앞선 편은 T28 판정을 바꾸지 않는다');
   assert.deepEqual(값.딴사람, ['확인'], '시작 그림의 사람이 감정을 맡은 사람이 아니면 통과로 두지 않는다');
   assert.deepEqual(값.새, [['C2', '걸림']], '감정누구부터 시작한 편은 그 컷에 없는 사람을 감정자리에 적으면 걸림');

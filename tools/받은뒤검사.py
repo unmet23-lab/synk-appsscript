@@ -102,7 +102,6 @@ FLOW_PY = os.environ.get("SYNK_FLOW_PY") or str(HERE / "최종본검사.py")   #
 흐름항목 = ("흐름갈림", "멈췄다감", "제자리바퀴")
 흐름판 = 2         # 흐름 · 잔상 측정의 판 — 문턱이나 재는 법을 바꾸면 올린다. 앞 기록의 「조건」이 이 값과 다르면 그 판을 다시 잰다(2: 시작 잔상을 더했다)
 잔상문턱 = 1.0     # 구간이 시작하는 자리에서 제자리에 선 채 옅어지는 덩어리가 화면의 몇 % 넘으면 확인인가
-CUT_PY = os.environ.get("SYNK_CUT_PY") or str(HERE / "컷연속성검사.py")   # 무리 컷을 가르는 함수(무리컷)를 빌리는 곳
 둘레판 = 4         # 둘레 굳음 측정의 판 — 문턱이나 재는 법을 바꾸면 올린다. 무리 컷 판의 「조건」에만 든다(재는 컷 · 구간 · 창과 함께 — 다르면 그 판을 다시 잰다)(4: 선 장의 몫 · 한 장 걸음 · 가로 320으로 맞춤)
 둘레창 = 1.0       # 초 — 이 창마다 둘레의 굳은 칸 몫을 센다
 둘레선장 = 0.9     # 칸마다 창 안 「선 장」(움직임이 둘레굳은칸 아래)의 몫이 이 값 이상이면 굳은 칸
@@ -458,8 +457,8 @@ def 구간모으기(rows):
     """→ (구간 [[in, out, 사람?]] — 같은 구간은 하나로, 차례대로 · in · out을 못 읽은 컷 [이름])"""
     구간, 못읽은 = {}, []
     for d in rows:
-        a, b = d.get("in"), d.get("out")
-        if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b)) and b > a >= 0:
+        a, b = _초(d.get("in")), _초(d.get("out"))
+        if a is not None and b is not None and b > a >= 0:
             k = (float(a), float(b))
             # 그 판에 보이는 사람(읽은 표의 「컷」 사람 — 인물 ∪ 그림인물 ∪ 끝그림인물). 깨진 칸("수아" · {"수아": 1})은 사람이 있는 것으로 본다
             구간[k] = 구간.get(k, False) or 컷표읽기().사람있음(d, "컷")
@@ -504,7 +503,7 @@ def 고를파일(파일들):
 
 
 def _초(v):
-    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return 컷표읽기().유한수(v)
 
 
 def 눈일감(편, seq, 받음, 결과판, 잰판, 판찾기):
@@ -595,31 +594,17 @@ def 주문대조(편, 컷표, seq, 받음, 결과판, 잰판, 판찾기, 동시=
     return len(일)
 
 
-_검사모듈 = None
-
-
 def 무리줄(rows):
-    """판을 쓰는 컷 줄 가운데 둘레에 무리가 있는 줄 — 컷연속성검사.무리컷으로 가른다. 그 도구를 못 읽으면 「둘레」 칸이 있는 줄만 본다."""
-    global _검사모듈
-    if _검사모듈 is None:
-        try:
-            spec = importlib.util.spec_from_file_location("컷연속성검사_무리", CUT_PY)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            _검사모듈 = mod if hasattr(mod, "무리컷") else False
-        except Exception:   # noqa: BLE001
-            _검사모듈 = False
-    if _검사모듈:
-        return [d for d in rows if _검사모듈.무리컷(d)]
-    return [d for d in rows if isinstance(d.get("둘레"), list) and d["둘레"]]
+    """표의 T31과 같은 무리 컷만 받아 영상에서 잰다."""
+    return [d for d in rows if 컷표읽기().무리컷(d)]
 
 
 def 무리구간들(rows):
     """판을 쓰는 줄 가운데 무리 컷의 쓰는 구간 → [[컷, in, out, 창(컷표 그대로 | None)]] (in · out을 읽을 수 있는 줄만, 차례대로)"""
     out = []
     for d in 무리줄(rows):
-        a, b = d.get("in"), d.get("out")
-        if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b)) and b > a >= 0:
+        a, b = _초(d.get("in")), _초(d.get("out"))
+        if a is not None and b is not None and b > a >= 0:
             out.append([str(d.get("cut")), float(a), float(b), d.get("창")])
     return sorted(out, key=lambda x: (x[1], x[2], x[0]))
 
@@ -764,8 +749,11 @@ def 한파일(mp4, 판, rows, 편비율, 흐름=True):
     창들 = [(d, 컷표읽기().창읽기(d.get("창"))) for d in rows]
     모두창 = bool(rows) and all(isinstance(c, dict) for _, c in 창들)
     m = re.fullmatch(r"\s*(\d+)\s*:\s*(\d+)\s*", str(편비율 or ""))
-    if m and 본["가로"] and 본["세로"] and not 모두창:
-        바람, 실제 = int(m.group(1)) / int(m.group(2)), 본["가로"] / 본["세로"]
+    바람 = 편비율값(편비율) if m else None
+    if m and 바람 is None:
+        r["확인"].append(f"편.비율({편비율})을 읽지 못해 판의 가로세로 비율을 확인해야 한다")
+    if 바람 and 본["가로"] and 본["세로"] and not 모두창:
+        실제 = 본["가로"] / 본["세로"]
         if abs(실제 / 바람 - 1) > 비율허용:
             r["걸림"].append(f"화면이 {본['가로']}×{본['세로']}로 「편.비율」 {편비율.strip()}과 다르다 — 잘라 키우지 말고 그 비율로 다시 낸다")
     if 판["소리"] == "켬" and not 본["소리"]:
@@ -813,8 +801,8 @@ def 한파일(mp4, 판, rows, 편비율, 흐름=True):
     if 흐름 and 구간 and 잴만함:   # 사람이 굳은 판도 잰다 — 다시 낼 지시문에 탈것 · 배경도 함께 고치게
         편몫, 흐름구간 = 편비율값(편비율), []
         for d, c in 창들:
-            a, b = d.get("in"), d.get("out")
-            if not (all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b)) and b > a >= 0):
+            a, b = _초(d.get("in")), _초(d.get("out"))
+            if a is None or b is None or not b > a >= 0:
                 continue
             if isinstance(c, str):
                 r["확인"].append(f"컷표 {d['cut']}의 「창」을 읽지 못해({c}) 그 구간은 전체 화면으로 흐름을 쟀다 — 편집이 잘라 쓰는 창과 칸이 달라 흠이 빠질 수 있다")
@@ -879,8 +867,12 @@ def main(argv=None):
         seq = json.loads(컷표.read_text(encoding="utf-8-sig"))
     except Exception as e:   # noqa: BLE001
         raise SystemExit(f"컷표를 읽지 못했다: {e}")
-    if not isinstance(seq, dict) or seq.get("틀") != 2:
+    읽기 = 컷표읽기()
+    if not isinstance(seq, dict) or 읽기.유한수(seq.get("틀")) != 2:
         raise SystemExit("이 도구는 컷표 틀 2에서만 돈다(맨 위 \"틀\": 2) — 옛 틀 편은 사람움직임.py · 편집전점검.py를 판 이름으로 부른다")
+    탈 = 읽기.뼈대검사(seq) or 읽기.꼴검사(seq, 범위=읽기.무리검사범위)
+    if 탈:
+        raise SystemExit("\n".join(f"컷표 {어디}: {글}" for 어디, 글 in 탈))
     받음 = Path(o["받음"]).resolve() if o["받음"] else 편 / "받음"
     꾸러미 = Path(o["꾸러미"]).resolve() if o["꾸러미"] else 편 / "꾸러미"
     첫줄 = {}

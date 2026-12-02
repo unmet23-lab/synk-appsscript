@@ -2797,6 +2797,7 @@ print(json.dumps({"판정": [m.감정자리판정(*x, 사람수=1)[0] for x in j
   };
   const 새 = 돌('라면_20261120', true); const 옛 = 돌('라면_20261119', true); const 표만 = 돌('라면_20261120', false);
   // 감정 자리는 C2 · C3인데 C3은 손이라 재지 않고 그 까닭을 알림 한 줄로 남긴다(면제의 흔적 — 11-29 설계 검토). 표만 돌려도 시작그림 파일이 있으면 잰다
+  // C3은 두 사람(수아 · 옆집)이 나오는 컷이지만 재지 않는 토막이라 다인물 확인을 붙이지 않는다 — 옛 편의 끝 코드도 그대로 0이다
   for (const x of [새, 표만]) { assert.deepEqual(x.줄.map((y) => [y.컷, y.등급]), [['C2', '확인'], ['C3', '알림']], JSON.stringify(x.줄)); assert.equal(x.코드, 2); }
   assert.deepEqual(옛.줄.map((y) => [y.컷, y.등급]), [['C2', '알림'], ['C3', '알림']]); assert.equal(옛.코드, 0);
   assert.match(새.줄[1].글, /「감정부위」에 「손」를 적어 얼굴 폭을 재지 않았다/);
@@ -2872,10 +2873,10 @@ print(json.dumps({
   // GA5 — 손(풀이를 붙여도)은 재지 않고, 정한 낱말이 아니면 잰다(표 검사가 건다), 눈은 얼굴이라 잰다
   assert.deepEqual(값.GA5, [{ C2: 'C2.png' }, { C2: 'C2.png' }, { C2: 'C2.png', C3: 'C3.png' }, { C2: 'C2.png', C3: 'C3.png' }]);
   // GA3 — 얼굴이 둘이면 통과가 아니라 확인(통과는 허용 목록 — 얼굴이 하나일 때만), 잰 폭을 모두 적는다
-  assert.deepEqual(값.GA3.map((x) => x[0]), ['확인', '확인', '걸림', '통과', '확인', '확인']);
+  assert.deepEqual(값.GA3.map((x) => x[0]), ['확인', '확인', '확인', '통과', '확인', '확인']);
   assert.match(값.GA3[0][1], /얼굴이 2개 잡혔다\(40\.0% · 10\.0%\).*아래선 35%에 못 미치는 얼굴이 있다/);
   assert.match(값.GA3[2][1], /10\.0% · 8\.0%/);
-  assert.equal(값.GA3옛, '알림');
+  assert.equal(값.GA3옛, '확인');
   // GA9 — 24.86%는 「24.9%」로 적고 걸림. 24.96%도 걸림이고 「25.0%」로 올려 적지 않는다(다시1 GA3 — 잰 값 그대로 견주고, 적은 값이 판정과 어긋나지 않게 자릿수를 늘린다)
   assert.equal(값.GA9[0][0], '걸림'); assert.match(값.GA9[0][1], /얼굴 폭이 그림 폭의 24\.9%다/);
   assert.equal(값.GA9[1][0], '걸림'); assert.match(값.GA9[1][1], /얼굴 폭이 그림 폭의 24\.96%다/);
@@ -2948,8 +2949,8 @@ print(json.dumps({
   assert.deepEqual(값.GA7, [{ C2: 'C2.png' }, { C2: 'C2.png' }, { C2: 'C2.png' }], 'GA7');
   // GA3 — 34.954%는 35%에 못 미친다(35.0%로 올려 통과시키지 않는다), 적는 값도 35 아래로 보인다
   assert.equal(값.GA3[0][0], '걸림'); assert.match(값.GA3[0][1], /얼굴 폭이 그림 폭의 34\.95%다/); assert.equal(값.GA3[1][0], '통과');
-  // GA6 — 사람이 둘이면 얼굴이 몇 개 잡혀도 통과가 아니라 확인(감정을 맡은 얼굴이 어느 것인지 기계가 모른다), 앞선 편은 알림
-  assert.deepEqual(값.GA6.map((x) => x[0]), ['확인', '확인', '통과', '알림']);
+  // GA6 — 사람이 둘이면 얼굴 수나 편 날짜와 관계없이 감정 담당자를 확인한다
+  assert.deepEqual(값.GA6.map((x) => x[0]), ['확인', '확인', '통과', '확인']);
   assert.match(값.GA6[0][1], /사람은 2명인데 얼굴은 1개만 잡혔다\(40\.0%\)/);
   // GA8 — 감정자리와 앵글.까닭은 글이다(글이 든 배열 · 객체도 칸을 채운 것이 아니다)
   assert.match(값.GA8[0][0] || '', /^사람이 나오는 편인데 감정 자리가 하나도 없다/); assert.deepEqual(값.GA8[1], ['C1']);
@@ -3009,8 +3010,8 @@ print(json.dumps({
   assert.equal(답.status, 0, 답.stderr);
   const 값 = JSON.parse(답.stdout);
   // 콘티 그림 — 칸의 첫 장 · 절대 경로 · ~ · 없는 파일(다른 그림으로 넘어가지 않는다) · 칸이 빈 컷의 <컷>.png · 파일 이름으로 바꾼 컷 · 가장 새 판. 관문 판 도구 · 꾸러미 · T28이 이 한 곳에서 받는다
-  assert.deepEqual(값.H1, ['C2_승인.png', 'C1.png', null, 'C3.png', 'C3.png', null, 'C2.png', 'C2.png', 'C2.png', 'C5_v2.png', 'C_6.png', 'C7.png', null, null, null]);
-  assert.deepEqual(값.H1어디, ['칸', '칸', '칸', '칸', '칸', '칸', '폴더', '폴더', '폴더', '새판', '폴더', '폴더', null, null, null]);
+  assert.deepEqual(값.H1, ['C2_승인.png', 'C1.png', null, 'C3.png', 'C3.png', null, 'C2.png', 'C2.png', 'C2.png', 'C5_v2.png', 'C_6.png', 'C7.png', null, 'C2.png', null]);
+  assert.deepEqual(값.H1어디, ['칸', '칸', '칸', '칸', '칸', '칸', '폴더', '폴더', '폴더', '새판', '폴더', '폴더', null, '폴더', null]);
   // 창 읽기 — 받은 뒤 검사와 같은 함수(tools/lib/컷표읽기.py 창읽기)
   assert.equal(값.H2수, 6);
   // 감정 자리는 토막 단위 — 창으로 잘라 쓰는 토막도 잰다(자른 상자 안에서). 사건 표의 「C2#2」는 둘째 토막이다
