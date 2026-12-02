@@ -26,7 +26,8 @@ function fixture() {
     if (offline) throw new TypeError('network offline');
     const reply = () => ({ owner, server_rev: rev, reset_rev: reset, events: structuredClone(events), full: true });
     if (body && ['push', 'import', 'reset'].includes(path)) {
-      if (body.base_rev !== rev || path === 'import' && reset) return Response.json({ error: 'conflict' }, { status: 409 });
+      if (body.base_rev !== rev) return Response.json({ error: 'REVISION_CONFLICT' }, { status: 409 });
+      if (path === 'import' && reset) return Response.json({ error: 'GUEST_RESET_CONFLICT' }, { status: 409 });
       if (path === 'reset') { events = []; reset = rev + 1; }
       else for (const e of body.events) {
         if (!events.some(old => old.id === e.id)) events.push({ ...e, seq: events.length + 1 });

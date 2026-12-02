@@ -380,6 +380,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .panel.plain { background: var(--paper); border: 1.5px solid var(--line-soft); }
 
 .envelope { background: var(--surface); border-radius: 18px; padding: 20px 22px; display: flex; flex-direction: column; gap: 8px; outline: none; }
+/* 16:9 장면을 자르지 않고 그대로 보여 몽글 머리와 밑단 물결이 잘리지 않게 한다. */
+.scene-art { width: 100%; max-width: 340px; height: auto; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 14px; display: block; margin: 0 auto 4px; }
+.scene-banner { margin: 0; padding: 12px; border-radius: 18px; background: var(--surface); display: flex; justify-content: center; }
+.scene-banner .scene-art { margin: 0; max-width: 320px; }
 .envelope-title { font-weight: 800; font-size: 17px; color: var(--ink); }
 /* 맞혔을 때만 축하 포인트 색. 빗나감은 오류처럼 보이지 않게 검정. */
 .envelope-title.is-hit { color: var(--coral-ink); }
@@ -547,6 +551,8 @@ body.drawer-open { overflow: hidden; }
   /* 휴대폰에서는 끝줄이 잘리지 않게 높이 제한을 푼다. */
   .code { font-size: 13px; padding: 16px; max-height: none; overflow: visible; }
   .toast { bottom: 16px; left: 16px; right: 16px; transform: none; width: auto; max-width: none; }
+  .scene-art { max-width: 260px; }
+  .scene-banner { padding: 8px; }
 }
 
 @media (max-width: 480px) {

@@ -420,7 +420,8 @@ describe('지니 서버 (체험 모드)', () => {
 
   test('공개 화면 코드는 innerHTML을 쓰지 않는다', async () => {
     const dir = path.join(HERE, '..', 'public');
-    for (const f of await readdir(dir)) {
+    for (const f of await readdir(dir, { recursive: true })) {
+      if (!/\.(?:m?js|html?|css|svg)$/i.test(f)) continue;
       const text = await readFile(path.join(dir, f), 'utf8');
       assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(text), `${f}에 HTML 문자열 주입이 있다`);
     }

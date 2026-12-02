@@ -11,9 +11,24 @@ import { applyRedactions } from '../../../packages/genie/src/ledger.mjs';
  */
 /** @typedef {{owner:string, server_rev:number, reset_rev:number, full:boolean, events:object[]}} LedgerReply */
 const fail = (code, status = 0) => Object.assign(new Error(code), { code, status });
-const guestClaim = 'synk-genie:guest-claim:v1';
-const guestVisit = 'synk-genie:guest-visit:v1';
+import { guestClaim, guestVisit, withGuestLock } from './local-ledger.mjs';
 const generateRoutes = new Set(['generate-ab', 'before-after', 'refine', 'proof-task']);
+// Only these status/code pairs are emitted before an import writes or after its transaction rolls back.
+const importRefusals = new Map([
+  [400, new Set(['INVALID_GUEST_TICKET','FORBIDDEN_FIELD','INVALID_EVENT','INVALID_EVENTS','INVALID_FIELDS',
+    'INVALID_CHANNEL','INVALID_DEPTH','INVALID_JSON','INVALID_QUERY','INVALID_REQUEST','INVALID_REVISION','INVALID_TEXT','INVALID_UTF8'])],
+  [409, new Set(['GUEST_CONTEXT_REQUIRED','GUEST_RESET_CONFLICT'])],
+  [413, new Set(['BODY_TOO_LARGE','EVENT_TOO_LARGE','TOO_MANY_EVENTS','LEDGER_TOO_LARGE'])],
+  [415, new Set(['JSON_REQUIRED'])],
+]);
+
+function refusedImport(error) {
+  if (!importRefusals.get(error.status)?.has(error.code)) return null;
+  if (error.status === 413) return 'guest_too_large';
+  if (error.code === 'GUEST_CONTEXT_REQUIRED') return 'guest_context_required';
+  if (error.code === 'GUEST_RESET_CONFLICT') return 'guest_conflict';
+  return 'guest_rejected';
+}
 
 export function trustedGenieApiBase(value, page = globalThis.location?.href) {
   if (!value) throw fail('API_BASE_REQUIRED');
@@ -34,24 +49,24 @@ function readVisit(guest) {
 
 /** 새 게스트 체험이 시작되기 전의 서버 시각표. 기존 사건이나 백업을 새 표에 편입시키지 않는다. */
 export async function prepareGuestVisit(config, guest, { locks = globalThis.navigator?.locks, fetcher = globalThis.fetch } = {}) {
-  if (!config?.apiBase || config.getSession() || !guest?.store || !locks) return;
+  if (!config?.apiBase || config.getSession() || !guest?.store || !(guest.db || locks)) return;
   try {
-    await locks.request(guestClaim, async () => {
-      const start = guest.load();
-      if (start.corrupt || start.events.length || guest.store.getItem(guestClaim)
-          || readVisit(guest)?.emptyRev === start.rev) return;
-      const base = trustedGenieApiBase(config.apiBase);
-      const res = await fetcher(base + '/guest-start', {
-        credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
-        headers: config.apikey ? { apikey: config.apikey } : {}, signal: AbortSignal.timeout(3500),
-      });
-      if (!res.ok) return;
-      const visit = await res.json();
+    const start = guest.load();
+    if (start.corrupt || start.events.length || guest.store.getItem(guestClaim)
+        || readVisit(guest)?.emptyRev === start.rev) return;
+    const res = await fetcher(trustedGenieApiBase(config.apiBase) + '/guest-start', {
+      credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+      headers: config.apikey ? { apikey: config.apikey } : {}, signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return;
+    const visit = await res.json();
+    await withGuestLock(locks, () => {
       const now = guest.load();
       if (config.getSession() || now.corrupt || now.rev !== start.rev || now.events.length
+          || guest.store.getItem(guestClaim) || readVisit(guest)?.emptyRev === now.rev
           || !/^[a-f0-9]{32}$/.test(visit?.guest_id) || typeof visit.guest_ticket !== 'string' || !visit.guest_ticket) return;
       guest.store.setItem(guestVisit, JSON.stringify({ emptyRev: now.rev, guest_id: visit.guest_id, guest_ticket: visit.guest_ticket }));
-    });
+    }, guest);
   } catch { /* 시각표가 없어도 로컬 체험은 계속된다. */ }
 }
 
@@ -163,49 +178,78 @@ export class GenieCloudAdapter {
     this.receive(await this.request('ledger'));
     let imported = false;
     let status = 'ready';
-    if (guest?.load().events.length) {
-      if (!this.locks || !guest.store) status = 'guest_busy';
-      else await this.locks.request(guestClaim, async () => {
-        const record = guest.load();
-        if (!record.events.length || record.corrupt) return;
-        let claim;
-        try {
+    if (guest) {
+      if (!(guest.db || this.locks) || !guest.store) {
+        if (guest.load().events.length) status = 'guest_busy';
+      }
+      else {
+        const snapshot = await withGuestLock(this.locks, () => {
+          const record = guest.load();
+          if (record.corrupt) return null;
+          if (!record.events.length) return {empty:true};
           const prior = guest.store.getItem(guestClaim);
-          claim = prior ? JSON.parse(prior) : {
+          let existing;
+          try { existing = prior ? JSON.parse(prior) : null; } catch { return null; }
+          const claim = existing ?? {
             owner: this.owner, base_rev: this.serverRev, reset_rev: this.resetRev, guest_rev: record.rev,
           };
-          if (claim.owner !== this.owner || claim.guest_rev !== record.rev) { status = 'guest_busy'; return; }
+          if (claim.owner !== this.owner || claim.guest_rev !== record.rev) return null;
+          if (claim.denied) return {denied:claim.reason};
           guest.store.setItem(guestClaim, JSON.stringify(claim));
-        } catch { status = 'guest_busy'; return; }
-        const visit = readVisit(guest);
-        const hasTicket = visit && record.events.every(e => typeof e?.id === 'string' && e.id.startsWith(visit.guest_id + '.'));
-        for (let attempt = 0; ; attempt++) {
-          try {
-            this.receive(await this.request('import', {
-              base_rev: claim.base_rev, events: record.events, channel: this.config.channel ?? 'web',
-              ...(hasTicket ? { guest_ticket: visit.guest_ticket } : {}),
-            }));
-            break;
-          } catch (error) {
-            if (error.status !== 409) throw error;
-            if (error.code === 'GUEST_CONTEXT_REQUIRED') { status = 'guest_context_required'; return; }
-            this.receive(await this.request('ledger'));
-            if (claim.reset_rev !== this.resetRev || error.code === 'GUEST_RESET_CONFLICT') {
-              status = 'guest_conflict'; return;
+          const visit = readVisit(guest);
+          const ticket = visit && record.events.every(e => typeof e?.id === 'string' && e.id.startsWith(visit.guest_id + '.'))
+            ? visit.guest_ticket : null;
+          return {record, claim, ticket};
+        }, guest).catch(() => null);
+        if (!snapshot) status = 'guest_busy';
+        else if (snapshot.denied) status = snapshot.denied;
+        else if (!snapshot.empty) {
+          const {record, claim, ticket} = snapshot;
+          const stillClaimed = () => {
+            const current = JSON.parse(guest.store.getItem(guestClaim) ?? 'null');
+            return current?.owner === this.owner && current.guest_rev === record.rev && guest.load().rev === record.rev;
+          };
+          for (let attempt = 0; ; attempt++) {
+            try {
+              this.receive(await this.request('import', {base_rev: claim.base_rev, events: record.events,
+                channel: this.config.channel ?? 'web', ...(ticket ? {guest_ticket: ticket} : {})}));
+              break;
+            } catch (error) {
+              if (error.status === 409 && error.code === 'GENIE_REFERENCE_PENDING') {
+                status = 'guest_reference_pending';
+                break;
+              }
+              const refusal = refusedImport(error);
+              if (refusal) { status = refusal; break; }
+              if (error.status !== 409 || error.code !== 'REVISION_CONFLICT') throw error;
+              this.receive(await this.request('ledger'));
+              if (claim.reset_rev !== this.resetRev) {
+                status = 'guest_conflict'; break;
+              }
+              if (record.events.every(e => this.confirmed.has(e.id))) break;
+              if (attempt >= 2 || !await withGuestLock(this.locks, () => {
+                if (!stillClaimed()) return false;
+                claim.base_rev = this.serverRev;
+                guest.store.setItem(guestClaim, JSON.stringify(claim));
+                return true;
+              }, guest).catch(() => false)) { status = 'guest_busy'; break; }
             }
-            // 응답만 잃은 경우. 같은 세대에 현재 게스트 사건이 모두 받아들여졌다.
-            if (record.events.every(e => this.confirmed.has(e.id))) break;
-            if (guest.load().rev !== record.rev) { status = 'guest_busy'; return; }
-            claim.base_rev = this.serverRev;
-            guest.store.setItem(guestClaim, JSON.stringify(claim));
-            if (attempt >= 2) { status = 'guest_busy'; return; }
+          }
+          if (status === 'ready') {
+            imported = await withGuestLock(this.locks, () => {
+              if (!stillClaimed() || !guest.reset(record.rev).ok) return false;
+              guest.store.removeItem(guestClaim);
+              guest.store.removeItem(guestVisit);
+              return true;
+            }, guest).catch(() => false);
+            if (!imported && guest.load().events.length) status = 'guest_busy';
+          } else if (status !== 'guest_busy' && status !== 'guest_reference_pending') {
+            await withGuestLock(this.locks, () => {
+              if (stillClaimed()) guest.store.setItem(guestClaim, JSON.stringify({...claim, denied:true, reason:status}));
+            }, guest);
           }
         }
-        if (guest.load().rev !== record.rev || !guest.reset(record.rev).ok) { status = 'guest_busy'; return; }
-        guest.store.removeItem(guestClaim);
-        guest.store.removeItem(guestVisit);
-        imported = true;
-      });
+      }
     }
     this.publish();
     this.ready = true;

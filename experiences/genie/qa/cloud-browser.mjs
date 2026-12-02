@@ -1,5 +1,6 @@
 // 두 개의 독립 브라우저 저장소와 같은 합성 HTTP 계정을 사용한다. 운영 세션/모델 호출 없음.
 import assert from 'node:assert/strict';
+import { guestRecord } from './guest-record.mjs';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -61,8 +62,9 @@ try {
       await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body });
     });
     await context.addInitScript(({ events, identities }) => {
-      if (events && localStorage.getItem('synk-genie:v1') === null) {
+      if (events && !localStorage.getItem('qa:legacy-guest-seeded')) {
         localStorage.setItem('synk-genie:v1', JSON.stringify({ events, rev: 3, settings: {} }));
+        localStorage.setItem('qa:legacy-guest-seeded', '1');
       }
       let listener;
       window.SYNK_GENIE = {
@@ -86,7 +88,9 @@ try {
   assert.equal(await pc.locator('#topic').inputValue(), text);
   const phone = await open({ width: 390, height: 844 }, null);
   assert.equal(await phone.locator('#topic').inputValue(), text);
-  assert.equal(await pc.evaluate(() => JSON.parse(localStorage.getItem('synk-genie:v1')).events.length), 0);
+  await pc.waitForFunction(guestRecord, {field:'matchesCount', expected:0});
+  const legacy = await pc.evaluate(() => JSON.parse(localStorage.getItem('synk-genie:v1')));
+  assert.deepEqual(legacy, { events: [], rev: Number.MAX_SAFE_INTEGER, migrated: 'indexeddb' });
   await pc.locator('#open-drawer').click();
   const [download] = await Promise.all([pc.waitForEvent('download'), pc.locator('[data-qa="backup-download"]').click()]);
   const bytes = await readFile(await download.path());

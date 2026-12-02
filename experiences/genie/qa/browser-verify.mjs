@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guestRecord } from './guest-record.mjs';
 
 process.env.GENIE_MODE = 'demo';
 
@@ -17,7 +18,9 @@ const REPO = path.resolve(HERE, '..', '..', '..');
 const { 화면시험, 닫기 } = require(path.join(REPO, 'tools', 'lib', '화면시험.cjs'));
 const { createGenieServer } = await import('../server.mjs');
 
-const OUT = path.join(REPO, '.tmp', 'genie-qa');
+// Set GENIE_QA_OUTPUT to a new directory to retain earlier verification runs.
+const customOutput = process.env.GENIE_QA_OUTPUT;
+const OUT = customOutput ? path.resolve(customOutput) : path.join(REPO, '.tmp', 'genie-qa');
 const SHOTS_PER_VIEWPORT = 16;
 
 const VIEWPORTS = [
@@ -76,7 +79,7 @@ async function run(vp, baseUrl) {
     page.on('requestfailed', (req) => failedRequests.push(`${req.method()} ${req.url()} ${req.failure()?.errorText ?? ''}`));
     page.on('response', (res) => { if (res.status() >= 400) failedRequests.push(`${res.status()} ${res.request().method()} ${res.url()}`); });
 
-    const events = () => page.evaluate(() => JSON.parse(localStorage.getItem('synk-genie:v1') || '{"events":[]}').events);
+    const events = () => page.evaluate(guestRecord, {field:'events'});
 
     async function audit(step, { shot = true } = {}) {
       await page.waitForFunction(() => [...document.images].every((img) => img.complete));
@@ -312,7 +315,8 @@ async function run(vp, baseUrl) {
         check(await page.locator('.pill.primary:visible').count() === 1, `${vp.name}: chatgpt 화면의 검정 주 단추가 하나가 아님`, problems);
         await page.click('[data-qa="chatgpt-about-copy"]');
         await page.waitForSelector('[data-qa="chatgpt-about-copy"]:has-text("복사했어요")');
-        await page.waitForSelector('[data-qa="chatgpt-how-copy"].primary', { timeout: 5000 });
+        // The success label stays visible for two seconds before the second button becomes primary.
+        await page.waitForSelector('[data-qa="chatgpt-how-copy"].primary');
         check((await page.textContent('[data-qa="chatgpt-about-copy"]')).includes('칸 1 복사됨'), `${vp.name}: 칸 1 복사됨 표시가 없음`, problems);
         check(await page.locator('.pill.primary:visible').count() === 1, `${vp.name}: 칸 1 복사 뒤 주 단추가 하나가 아님`, problems);
         check(await page.isVisible('[data-qa="download"].text-link'), `${vp.name}: ChatGPT .md 내려받기가 보조 글 단추가 아님`, problems);
@@ -413,7 +417,7 @@ async function run(vp, baseUrl) {
       const [before] = await Promise.all([page.waitForEvent('download'), page.click('[data-qa="restore-confirm-yes"]')]);
       check(before.suggestedFilename().startsWith('synk-genie-before-restore-'), `${vp.name}: 직전 백업이 내려받아지지 않음(${before.suggestedFilename()})`, problems);
       const restored = JSON.parse(await readFile(backupPath, 'utf8')).events.length;
-      await page.waitForFunction((want) => JSON.parse(localStorage.getItem('synk-genie:v1')).events.length === want, restored);
+      await page.waitForFunction(guestRecord, {field:'matchesCount', expected:restored});
     }
     await page.click('#close-drawer');
     await page.waitForSelector('#drawer', { state: 'hidden' });
@@ -435,10 +439,21 @@ async function run(vp, baseUrl) {
       await page.click('#close-drawer');
       await page.click('[data-qa="to-export"], [data-qa="skip-to-export"]').catch(() => {});
       await page.waitForSelector('.toggle');
+      const baseVersion = await page.evaluate(guestRecord, {field:'version'});
+      await other.evaluate(version => {
+        window.toggleObserved = false;
+        function observe(e) {
+          if (e.key !== 'synk-genie:changed:v1' || Number(e.newValue) <= version) return;
+          window.toggleObserved = true;
+          removeEventListener('storage', observe);
+        }
+        addEventListener('storage', observe);
+      }, baseVersion);
       await page.click('.toggle');
-      const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('synk-genie:v1')));
+      await other.waitForFunction(() => window.toggleObserved);
+      const stored = await events();
       const [vLayer, ...vRest] = victimKey.split('::');
-      check(stored.events.some((e) => e.type === 'memory.retracted' && e.payload.targetLayer === vLayer && e.payload.canonicalKey === vRest.join('::')), `${vp.name}: 다른 탭의 철회가 이 탭 저장으로 사라짐`, problems);
+      check(stored.some((e) => e.type === 'memory.retracted' && e.payload.targetLayer === vLayer && e.payload.canonicalKey === vRest.join('::')), `${vp.name}: 다른 탭의 철회가 이 탭 저장으로 사라짐`, problems);
       await other.click('[data-qa="reset-all"]');
       await other.click('[data-qa="reset-all"]');
       await page.waitForSelector('[data-qa="act1"]');
@@ -499,7 +514,7 @@ async function runRegressionCases(baseUrl) {
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     page.on('pageerror', (err) => consoleErrors.push(`regress pageerror: ${err.message}`));
-    const events = () => page.evaluate(() => JSON.parse(localStorage.getItem('synk-genie:v1') || '{"events":[]}').events);
+    const events = () => page.evaluate(guestRecord, {field:'events'});
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.fill('[data-qa="topic"]', '주간 업무 보고 메일 쓰기');
     await page.click('[data-qa="start"]');
@@ -531,11 +546,7 @@ async function runRegressionCases(baseUrl) {
     await other.close();
 
     // P2-3: 저장이 다른 탭과 부딪혀 기록이 그 판으로 맞춰지면, 버려진 선택과 라운드를 화면에 얹지 않는다.
-    await page.evaluate(() => {
-      const data = JSON.parse(localStorage.getItem('synk-genie:v1'));
-      data.rev += 5;
-      localStorage.setItem('synk-genie:v1', JSON.stringify(data));
-    });
+    await page.evaluate(guestRecord, {field:'advanceRev'});
     await page.click('[data-qa="next-round"]');
     await page.waitForSelector('#toast >> text=다른 탭에서 먼저 바뀐 기록');
     const stayed = await page.waitForSelector('[data-qa="round-label"]:has-text("라운드 1 / 3")', { timeout: 5000 }).then(() => true, () => false);
@@ -590,8 +601,13 @@ async function runRegressionCases(baseUrl) {
 }
 
 화면시험({ 분: 8 }, async () => {
-  await rm(OUT, { recursive: true, force: true });
-  await mkdir(OUT, { recursive: true });
+  if (customOutput) {
+    await mkdir(path.dirname(OUT), {recursive:true});
+    await mkdir(OUT);
+  } else {
+    await rm(OUT, { recursive: true, force: true });
+    await mkdir(OUT, { recursive: true });
+  }
   const app = createGenieServer({ port: 0, mode: 'demo' });
   const { url } = await app.listen(0);
   const results = [];

@@ -1,6 +1,7 @@
 // Real /id/ UI and SDK, real Genie Edge handler and PostgreSQL; only GoTrue
 // and the account portal's unrelated profile widgets use synthetic HTTP replies.
 import assert from 'node:assert/strict';
+import { guestRecord } from './guest-record.mjs';
 import { randomUUID, createHmac } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -12,8 +13,9 @@ import { createGenieServer } from '../server.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const mobile = process.argv.includes('--mobile');
+const staticHost = process.argv.includes('--static');
 const viewport = mobile ? {width:390,height:844} : {width:1440,height:900};
-const screenshotDir = path.join(root,'.tmp','genie-id-host-qa');
+const screenshotDir = process.env.GENIE_QA_OUTPUT || path.join(root,'.tmp','genie-id-host-qa');
 const talk = process.env.SYNK_TALK_ROOT || path.resolve(root,'../SYNK-talk');
 const { createGenieBackend } = await import(pathToFileURL(path.join(talk,'supabase/functions/synk-genie/genie-runtime.mjs')));
 const { createGenieDb } = await import(pathToFileURL(path.join(talk,'tests/lib/genie-db.mjs')));
@@ -105,12 +107,64 @@ const host = http.createServer((req,res)=>serve(req,res).catch(e=>{
   if (!res.headersSent) res.writeHead(500);
   res.end();
 }));
+
+async function verifyStaticGuestFlow(browser, permitted) {
+  const guest = await browser.newContext({locale:'ko-KR', viewport, isMobile:mobile, hasTouch:mobile});
+  try {
+    guest.setDefaultTimeout(9000);
+    await guest.route('**/*', route => {
+      const url = new URL(route.request().url());
+      const allowed = url.origin === app.url || (permitted.has(url.origin) && url.pathname.endsWith('/guest-start'));
+      if (allowed && !url.pathname.startsWith('/api/')) return route.continue();
+      errors.push('Unexpected guest request ' + url.pathname);
+      return route.abort();
+    });
+    const page = await guest.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('response', res => { if (res.status() >= 400) errors.push('Guest HTTP ' + res.status() + ' ' + new URL(res.url()).pathname); });
+    await page.goto(app.url + '/genie/');
+    await page.getByRole('link', {name:'SYNK ID로 로그인'}).waitFor();
+    await page.locator('[data-qa=topic]').fill('정적 체험 합성 과제');
+    await page.locator('[data-qa=start]').click();
+    for (let round = 1; round <= 3; round++) {
+      await page.locator('[data-qa=round-label]').filter({hasText:'라운드 ' + round + ' / 3'}).waitFor();
+      await page.locator('[data-qa=ab-choose]').first().click();
+      await page.locator('[data-qa=reject-tag]').first().click();
+      await page.locator('[data-qa=next-round]').click();
+    }
+    for (let i = 1; i <= 3; i++) {
+      await page.locator('[data-qa=dilemma-label]').filter({hasText:'질문 ' + i + ' / 3'}).waitFor();
+      await page.locator('[data-qa=dilemma-choice]:enabled').first().click();
+    }
+    await page.locator('[data-qa=proof-fetch]').click();
+    await page.locator('[data-qa=proof-card]').nth(1).waitFor();
+    assert.equal(await page.locator('[data-qa=proof-origin]').count(),0);
+    await page.locator('[data-qa=proof-choose]').first().click();
+    await page.locator('[data-qa=proof-reveal]').waitFor();
+    await page.locator('[data-qa=proof-fix]').fill('결론부터 말해 줘요');
+    await page.locator('[data-qa=proof-fix]').press('Enter');
+    await page.locator('[data-qa=proof-fix-apply]').click();
+    await page.locator('[data-qa=proof-fix-saved]').waitFor();
+    await page.locator('[data-qa=to-export]').click();
+    for (const id of ['genieMd','claude','chatgpt','gemini']) {
+      const tab = page.locator('[data-qa=export-tabs] [data-id="' + id + '"]');
+      await tab.click();
+      await page.locator('[data-qa=export-tabs] [data-id="' + id + '"][aria-selected=true]').waitFor();
+    }
+  } finally { await guest.close(); }
+}
+
 try {
   await new Promise(resolve=>host.listen(0,'127.0.0.1',resolve));
   origin = 'http://127.0.0.1:'+host.address().port;
-  app = createGenieServer({port:0,mode:'demo',env:{GENIE_CLOUD_API_BASE:origin+'/functions/v1/synk-genie',
-    GENIE_AUTH_URL:origin,GENIE_AUTH_PUBLISHABLE_KEY:key}});
-  await app.listen(0);
+  if (staticHost) {
+    const {openStaticSite} = await import('./static-site.mjs');
+    app = await openStaticSite(origin, key);
+  } else {
+    app = createGenieServer({port:0,mode:'demo',env:{GENIE_CLOUD_API_BASE:origin+'/functions/v1/synk-genie',
+      GENIE_AUTH_URL:origin,GENIE_AUTH_PUBLISHABLE_KEY:key}});
+    await app.listen(0);
+  }
   for (const a of accounts) {
     await sql`insert into engine.synk_accounts(synk_user_id) values(${a.owner}::uuid)`;
     await sql`insert into engine.synk_auth_links(auth_user_id,synk_user_id) values(${a.id}::uuid,${a.owner}::uuid)`;
@@ -123,19 +177,36 @@ try {
   const context = await browser.newContext({locale:'ko-KR',viewport,isMobile:mobile,hasTouch:mobile});
   context.setDefaultTimeout(9000);
   const permitted = new Set([origin,app.url]);
+  if (staticHost) await verifyStaticGuestFlow(browser, permitted);
   await context.route('**/*',route=>permitted.has(new URL(route.request().url()).origin)?route.continue():route.abort());
   context.on('page',page=>page.on('pageerror',error=>errors.push(error.message)));
   const genie = await context.newPage(), topic = '로그인 전 입력한 합성 출판 과제';
-  await genie.goto(app.url);
+  if (staticHost) {
+    genie.on('request', req => {
+      const url = new URL(req.url());
+      if (!permitted.has(url.origin) || url.pathname.startsWith('/api/')) errors.push('unexpected Genie request ' + url.pathname);
+    });
+    genie.on('response', res => {
+      if (new URL(res.url()).pathname.startsWith('/genie/') && !res.ok()) errors.push('package asset HTTP ' + res.status());
+    });
+  }
+  await genie.goto(staticHost ? app.url + '/genie/' : app.url);
   const loginLink = genie.getByRole('link',{name:'SYNK ID로 로그인'});
   await loginLink.waitFor();
+  await genie.waitForFunction(() => document.getElementById('genie-face')?.src.endsWith('/scenes/mongle-welcome.webp'));
+  await genie.locator('#genie-face').evaluate(img => img.decode());
+  const openingFaces = await genie.evaluate(() => performance.getEntriesByType('resource')
+    .filter(entry => entry.initiatorType === 'img')
+    .map(entry => decodeURIComponent(new URL(entry.name).pathname)));
+  assert.ok(openingFaces.some(name => name.endsWith('/scenes/mongle-welcome.webp')));
+  assert.ok(!openingFaces.some(name => name.endsWith('/몽글_눈웃음.webp')), 'The initial HTML must load the welcome scene directly');
   const box = await loginLink.boundingBox();
   assert.ok(box && box.x>=0 && box.y>=0 && box.x+box.width<=viewport.width+1 && box.y+box.height<=viewport.height,
     'Login control must be inside the initial viewport');
   if (process.argv.includes('--screenshots')) {
     await mkdir(screenshotDir,{recursive:true});
     await genie.evaluate(()=>document.fonts.ready);
-    await genie.screenshot({path:path.join(screenshotDir,mobile?'mobile-login.png':'pc-login.png')});
+    await genie.screenshot({path:path.join(screenshotDir,(staticHost?'static-':'')+(mobile?'mobile-login.png':'pc-login.png'))});
   }
   assert.equal(await genie.locator('meta[name=genie-api-base]').getAttribute('content'),origin+'/functions/v1/synk-genie');
   assert.equal(await genie.evaluate(()=>Object.hasOwn(window,'SYNK_GENIE')),false);
@@ -158,7 +229,9 @@ try {
   }
   const imported = genie.waitForResponse(r=>r.url().endsWith('/import') && r.ok());
   await Promise.all([imported,login(accounts[0])]);
-  await genie.waitForFunction(()=>JSON.parse(localStorage.getItem('synk-genie:v1'))?.events?.length===0);
+  await genie.waitForFunction(guestRecord, {field:'matchesCount', expected:0});
+  const legacy = await genie.evaluate(() => JSON.parse(localStorage.getItem('synk-genie:v1')));
+  assert.deepEqual(legacy, { events: [], rev: Number.MAX_SAFE_INTEGER, migrated: 'indexeddb' });
   await genie.waitForFunction(expected=>document.getElementById('topic')?.value===expected,topic);
   const verifiedSession = owner=>calls.some(c=>c.op==='session' && c.owner===owner && c.returnedOwner===owner && c.status===200);
   assert.ok(verifiedSession(accounts[0].owner));
@@ -179,7 +252,7 @@ try {
   for (const a of accounts) for (const op of ['login','user','portal-account','session','ledger']) assert.ok(calls.some(c=>c.op===op && c.owner===a.owner),op);
   assert.ok(calls.some(c=>c.op==='logout' && c.owner===accounts[0].owner));
   assert.deepEqual(errors,[]);
-  console.log(viewport.width+'×'+viewport.height+' 단독 지니 서버 /id/ 로그인·로그아웃, 게스트 과제 복원, 두 번째 계정 격리 통과');
+  console.log(viewport.width+'×'+viewport.height+(staticHost?' 정적 /genie/ 네 단계 체험·정정·내보내기,':' 단독 지니 서버')+' 몽글 첫 장면, /id/ 로그인·로그아웃, 게스트 과제 복원, 두 번째 계정 격리 통과');
 } catch(error) {
   throw new Error(error.message+'\nLocal calls: '+calls.map(c=>c.op+(c.status?'@'+c.status:'')).join(', ')+'\n'+errors.join('\n'),{cause:error});
 } finally {

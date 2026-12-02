@@ -1,60 +1,14 @@
 // SYNK 지니 1차 시제품 화면. 엔진 코어(packages/genie)를 브라우저에서 그대로 불러 쓴다.
 // 모든 동적 글은 textContent와 createElement로만 그린다(HTML 문자열로 그리지 않는다).
 
-import * as G from '/packages/genie/src/index.mjs';
+import * as G from '../../../packages/genie/src/index.mjs';
 import { GenieCloudAdapter, guestEventId, prepareGuestVisit } from './cloud-adapter.mjs';
 import { pageIdSession } from './id-session.mjs';
+import { geniePortrait, genieScene, mascotUrl } from './portrait.mjs';
 
-// ─── 저장소 어댑터 ──────────────────────────────────────────────────
-// StorageAdapter 인터페이스: load() → { events, settings, rev }, save({ events, settings }, baseRev) → { ok, rev, conflict },
-// reset(baseRev) → 빈 원장을 새 판 번호로 적는다(지운 기록이 다른 탭에서 되살아나지 않게 키를 지우지 않는다).
-// 2단계에서 SYNK ID 서버 동기화 어댑터로 바꿔 끼운다.
-
-const STORAGE_KEY = 'synk-genie:v1';
+import { BrowserLedger, LocalStorageAdapter, STORAGE_KEY, editGuestLedger, noticeKey } from './local-ledger.mjs';
+export { LocalStorageAdapter };
 const DRAFT_KEY = 'synk-genie:draft';
-
-export class LocalStorageAdapter {
-  constructor(key = STORAGE_KEY, store = window.localStorage) {
-    this.key = key;
-    this.store = store;
-  }
-  load() {
-    try {
-      const raw = this.store.getItem(this.key);
-      if (!raw) return { events: [], settings: {}, rev: 0 };
-      const data = JSON.parse(raw);
-      if (!data || typeof data !== 'object' || !Array.isArray(data.events)) return { events: [], settings: {}, rev: 0, corrupt: true };
-      const rev = Number.isInteger(data.rev) && data.rev >= 0 ? data.rev : 0;
-      return { events: data.events, settings: data.settings && typeof data.settings === 'object' ? data.settings : {}, rev };
-    } catch {
-      // 읽지 못한 저장본은 그대로 둔다(부팅이 빈 원장으로 덮어쓰지 않도록 corrupt를 알린다).
-      return { events: [], settings: {}, rev: 0, corrupt: true };
-    }
-  }
-  /** 지금 저장된 판 번호. 읽을 수 없으면 -1. */
-  peekRev() {
-    const saved = this.load();
-    return saved.corrupt ? -1 : saved.rev;
-  }
-  /**
-   * 쓰기 직전에 저장된 판 번호를 다시 읽어, 내 판보다 새 판이 있으면 덮어쓰지 않는다.
-   * force는 깨진 저장본을 초기화하거나 백업으로 덮어쓸 때만 쓴다.
-   */
-  save({ events, settings }, baseRev = 0, { force = false } = {}) {
-    try {
-      const stored = this.peekRev();
-      if (!force && stored > baseRev) return { ok: false, conflict: true, rev: stored };
-      const rev = Math.max(stored, baseRev) + 1;
-      this.store.setItem(this.key, JSON.stringify({ format: G.LEDGER_FORMAT, schemaVersion: G.SCHEMA_VERSION, rev, events, settings }));
-      return { ok: true, rev };
-    } catch (error) {
-      return { ok: false, error };
-    }
-  }
-  reset(baseRev = 0) {
-    return this.save({ events: [], settings: {} }, baseRev, { force: true });
-  }
-}
 
 export class MemoryStorageAdapter {
   constructor() { this.data = { events: [], settings: {}, rev: 0 }; }
@@ -78,15 +32,10 @@ function createStorage() {
   } catch {
     return { adapter: new MemoryStorageAdapter(), writable: false };
   }
-  let writable = true;
   try {
-    const probe = `${STORAGE_KEY}:probe`;
-    store.setItem(probe, '1');
-    store.removeItem(probe);
-  } catch {
-    writable = false;
-  }
-  return { adapter: new LocalStorageAdapter(STORAGE_KEY, store), writable };
+    if (window.indexedDB) return {adapter: new BrowserLedger(store, window.indexedDB), writable: true};
+  } catch { /* Storage access is restricted. */ }
+  return {adapter: new LocalStorageAdapter(STORAGE_KEY, store), writable: false};
 }
 
 function readDraft() {
@@ -94,6 +43,10 @@ function readDraft() {
   try {
     const raw = window.sessionStorage.getItem(DRAFT_KEY);
     const data = raw ? JSON.parse(raw) : null;
+    if (data && (data.rev ?? 0) < (guestStorage.load().privacyRev ?? 0)) {
+      window.sessionStorage.removeItem(DRAFT_KEY);
+      return null;
+    }
     return data && typeof data === 'object' ? data : null;
   } catch {
     return null;
@@ -103,7 +56,7 @@ function readDraft() {
 function writeDraft(value) {
   if (cloud) return;
   try {
-    if (value) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(value));
+    if (value) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...value, rev: state.rev }));
     else window.sessionStorage.removeItem(DRAFT_KEY);
   } catch { /* 이 브라우저는 임시 저장을 막았다 */ }
 }
@@ -113,6 +66,7 @@ function writeDraft(value) {
 const $ = (sel) => document.querySelector(sel);
 const TOKEN = document.querySelector('meta[name="genie-token"]')?.content ?? '';
 const BOOT_MODE = document.querySelector('meta[name="genie-mode"]')?.content === 'live' ? 'live' : 'demo';
+const STATIC_HOST = document.querySelector('meta[name="genie-host"]')?.content === 'static';
 
 function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
@@ -156,10 +110,6 @@ const clip = (text, max) => [...String(text ?? '')].slice(0, max).join('');
 /** 지금 고른 캐릭터를 부르는 말(몽글이가, 까몽이가, 마린이가). */
 function characterSubject() {
   return G.characterSubject(state.character);
-}
-
-function mascotUrl(file) {
-  return `/assets/mascot/${encodeURIComponent(file)}`;
 }
 
 /** 공개 순간의 결과나 제목으로 화면을 옮기고 초점을 둔다(움직임 줄이기 설정이면 바로). */
@@ -261,7 +211,7 @@ const EXPORT_TABS = Object.freeze([
 const GENIE_MD_GUIDE = [
   '30초면 끝나요.',
   '1. 「복사」 단추를 누르세요.',
-  '2. Claude Code나 Codex처럼 폴더의 파일을 읽는 도구라면 작업 폴더에 GENIE.md로 저장하세요.',
+  '2. 작업 폴더의 파일을 읽는 AI 도구라면 그 폴더에 GENIE.md로 저장하세요.',
   '3. 저장한 뒤 그 도구에 「작업 폴더의 GENIE.md를 읽고 그대로 따라 줘」라고 한 번 말해 주세요.',
   '4. 그 밖의 AI에는 새 대화의 첫 메시지로 붙여 넣으면 돼요.',
 ].join('\n');
@@ -362,10 +312,34 @@ function compileNow() {
 }
 
 /** 영속 저장. 성공했을 때만 true. 다른 탭이 먼저 새 판을 썼으면 덮어쓰지 않고 그 판을 불러온다. */
-function persist({ force = false } = {}) {
+function mutate(action, { baseRev = state.rev, force = false, discard = false } = {}) {
+  if (cloud || !state.storageWritable) return action();
+  const generation = gens.ledger;
+  return editGuestLedger(guestStorage, navigator.locks, baseRev, () => {
+    if (generation !== gens.ledger || cloud || state.rev !== baseRev) return false;
+    return action();
+  }, { force, discard }).then(result => {
+    if (result.ok) return result.value;
+    if (result.unavailable) {
+      state.storageWritable = false;
+      syncFromStorage({force:true});
+      renderBanner();
+      return false;
+    }
+    state.ui.resetArmed = false;
+    state.ui.pendingRestore = null;
+    syncFromStorage({ force: true });
+    toast(result.discardable ? '계정으로 옮길 수 없는 체험 기록이에요. 기억 서랍에서 백업하거나 전체 초기화로 지울 수 있어요.'
+      : result.claimed ? '로그인한 계정으로 이관 중인 체험 기록이에요. 로그인한 화면에서 이어 주세요.'
+      : '다른 탭에서 먼저 바뀐 기록이 있어 그 기록을 불러왔어요. 방금 한 일을 한 번 더 해 주세요.');
+    return false;
+  });
+}
+
+function persist({ force = false, reset = false } = {}) {
   if (state.saveBlocked && !force) return false;
   if (!state.storageWritable) return false;
-  const res = storage.save({ events: state.ledger.events, settings: { includeTask: state.ui.includeTask } }, state.rev, { force });
+  const res = storage.save({ events: state.ledger.events, settings: { includeTask: state.ui.includeTask } }, state.rev, { force, reset });
   if (res.ok) {
     state.rev = res.rev;
     return true;
@@ -445,7 +419,11 @@ function syncFromStorage({ force = false, reset = false } = {}) {
   const before = new Map(state.ledger.events.map((e) => [e.id, e]));
   const after = new Map(next.events.map((e) => [e.id, e]));
   const priorTask = latestTask(state.profile);
-  const destructive = reset || [...before.values()].some(e => {
+  const localErasure = !cloud && (saved.privacyRev ?? 0) > state.rev;
+  const taskErased = localErasure && next.events.some(e => !before.has(e.id) && e.type === 'memory.retracted'
+    && e.payload?.targetLayer === 'context' && e.payload?.canonicalKey?.startsWith('task:'));
+  const localReset = !cloud && (saved.resetRev ?? 0) > state.rev;
+  const destructive = reset || localErasure || [...before.values()].some(e => {
     const updated = after.get(e.id);
     return !updated || (updated.redacted && (!e.redacted ||
       JSON.stringify(updated.payload) !== JSON.stringify(e.payload) ||
@@ -459,8 +437,8 @@ function syncFromStorage({ force = false, reset = false } = {}) {
   compileNow();
   if (destructive) {
     bumpLedger();
-    if (!next.events.length || cloud) {
-      // 다른 탭에서 전체 초기화했다.
+    if (!next.events.length || cloud || localReset || taskErased) {
+      // A draft can contain part of an erased task even if the user has edited its title.
       stopMic();
       state.ui = freshUi();
       state.character = 'mongle';
@@ -470,6 +448,9 @@ function syncFromStorage({ force = false, reset = false } = {}) {
       renderBanner();
       if (next.events.length) resumeFromLedger();
     } else {
+      if (localErasure && state.profile.retractedKeys.some(r => r.targetLayer === 'context' && r.canonicalKey === 'skill')) {
+        state.ui.skill = freshUi().skill;
+      }
       const key = topicKey();
       if (key && state.profile.retractedKeys.some((r) => r.targetLayer === 'context' && r.canonicalKey === key)) forgetCurrentTopic(key);
       dropRetractedRounds();
@@ -503,6 +484,11 @@ async function api(path, body, { channel = 'main' } = {}) {
   let res;
   try {
     if (cloud) return await cloud.generate(path.slice('/api/'.length), body, { signal: ctrl.signal });
+    if (STATIC_HOST) {
+      const { staticGuestReply } = await import('../public-host/guest.mjs');
+      ctrl.signal.throwIfAborted();
+      return staticGuestReply(path, body);
+    }
     res = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Genie-Token': TOKEN },
@@ -546,8 +532,8 @@ function noteFallback(data) {
 }
 
 async function loadHealth() {
-  if (cloud) {
-    state.serverMode = 'live';
+  if (cloud || STATIC_HOST) {
+    state.serverMode = cloud ? 'live' : 'demo';
     renderBadge();
     renderBanner();
     render();
@@ -578,10 +564,8 @@ function genieMode(stage, { withDistress = false } = {}) {
 }
 
 function setFace(expressionKey) {
-  const img = $('#genie-face');
   const file = G.expressionFileName(state.character, expressionKey);
-  img.src = mascotUrl(file);
-  img.alt = `${G.CHARACTER_NAMES[state.character]} ${file.replace(/^.*_|\.webp$/g, '')} 표정`;
+  Object.assign($('#genie-face'), geniePortrait(state.character, file));
 }
 
 function say(stage, opts = {}) {
@@ -589,10 +573,9 @@ function say(stage, opts = {}) {
   const speech = G.getGenieSpeech(state.character, stage, {
     mode: mode.mode, branch: mode.branch, variant: opts.variant, tie: opts.tie, loading: opts.loading, questionIndex: opts.questionIndex,
   });
-  const img = $('#genie-face');
-  const file = speech.expressionFile;
-  img.src = mascotUrl(file);
-  img.alt = `${G.CHARACTER_NAMES[state.character]} ${file.replace(/^.*_|\.webp$/g, '')} 표정`;
+  Object.assign($('#genie-face'), geniePortrait(state.character, speech.expressionFile, {
+    stage, firstActGreeting: opts.firstActGreeting && state.ui.act === 1,
+  }));
   $('#genie-name').textContent = G.CHARACTER_NAMES[state.character];
   $('#genie-mode').textContent = MODE_LABELS[mode.mode] ?? '';
   $('#genie-speech').textContent = speech.text;
@@ -633,6 +616,9 @@ function renderBanner() {
     guest_busy: '이 브라우저의 체험 기록을 이관하지 못했어요. 기존 기록은 브라우저에 보관했어요.',
     guest_conflict: '계정 기록이 초기화되어 이전 체험 기록은 브라우저에 보관했어요.',
     guest_context_required: '체험 기록에 어느 과제에서 나온 글인지 확인하기 어려운 항목이 있어요. 체험 기록은 이 브라우저에 보관했어요.',
+    guest_too_large: '체험 기록을 합치면 계정 원장의 크기나 개수 한도를 넘어요. 계정은 계속 쓸 수 있고, 체험 기록은 로그아웃 후 백업하거나 전체 초기화로 지울 수 있어요.',
+    guest_rejected: '체험 기록의 형식이나 방문 표를 확인하지 못해 이관하지 않았어요. 계정은 계속 쓸 수 있고, 체험 기록은 로그아웃 후 백업하거나 전체 초기화로 지울 수 있어요.',
+    guest_reference_pending: '체험 기록에 필요한 앞선 사건이 아직 계정에 없어요. 다른 기기에서 동기화한 뒤 이 계정에서 다시 열면 이관을 이어가요.',
   };
   if (cloud && syncMessages[cloudStatus]) rows.push(h('div', { class: 'banner-row' }, h('p', { text: syncMessages[cloudStatus] })));
   const reload = () => h('button', { type: 'button', class: 'pill primary small', 'data-qa': 'reload', onclick: () => window.location.reload() }, '새로 고침');
@@ -643,7 +629,7 @@ function renderBanner() {
   }
   if (!state.storageWritable) {
     rows.push(h('div', { class: 'banner-row', 'data-qa': 'banner-storage' },
-      h('p', { text: '이 브라우저에 기억을 저장하지 못하고 있어요. 창을 닫으면 사라지니 기억 서랍에서 백업 파일을 받아 두세요.' })));
+      h('p', { text: '이 브라우저에서는 기억을 안전하게 저장할 수 없어 이 탭에서만 체험해요. 창을 닫기 전에 기억 서랍에서 백업 파일을 받아 두세요.' })));
   }
   if (state.fallbackReason && state.serverMode === 'live') {
     rows.push(h('div', { class: 'banner-row', 'data-qa': 'banner-fallback' },
@@ -881,16 +867,19 @@ async function startJourney() {
   if (!ui.topic.trim()) return;
   stopMic();
   bumpTask();
-  const hasSession = state.ledger.events.some((e) => e.type === 'session.started');
-  if (!hasSession) add('session.started', { character: state.character, domain: ui.domain });
-  else if (state.profile?.session?.domain !== ui.domain) add('domain.changed', { domain: ui.domain });
-  add('context.stated', {
-    topic: ui.topic.trim(),
-    frustration: ui.frustration.trim(),
-    skillLevel: ui.skill,
-    inputMethod: ui.inputMethod,
-    capturedDate: today(),
+  const recorded = await mutate(() => {
+    const hasSession = state.ledger.events.some((e) => e.type === 'session.started');
+    if (!hasSession) add('session.started', { character: state.character, domain: ui.domain });
+    else if (state.profile?.session?.domain !== ui.domain) add('domain.changed', { domain: ui.domain });
+    return add('context.stated', {
+      topic: ui.topic.trim(),
+      frustration: ui.frustration.trim(),
+      skillLevel: ui.skill,
+      inputMethod: ui.inputMethod,
+      capturedDate: today(),
+    }).kept;
   });
+  if (!recorded || state.ui !== ui) return;
   saveDraft();
   ui.rounds = [];
   ui.winners = { 1: null, 2: null };
@@ -949,8 +938,9 @@ async function loadRound(roundIndex, { commit = null } = {}) {
     releaseStale(ui, { loading: loadingText, round: prevAt });
     return;
   }
-  const committed = commit ? commit() !== false : true;
-  if (!committed || !presentRound(roundIndex, data)) {
+  const presented = await mutate(() => stillCurrent(snap) && state.ui === ui &&
+    (!commit || commit() !== false) && presentRound(roundIndex, data));
+  if (!presented) {
     // 다른 탭과 저장이 부딪혀 그 판으로 다시 맞췄다. 버려진 라운드는 화면에 얹지 않고, 앞 라운드를 다시 열어 둔다.
     if (state.ui !== ui) return;
     ui.loading = null;
@@ -1066,9 +1056,17 @@ function predictionName() {
   return `${G.CHARACTER_NAMES[state.character]}의 예측`;
 }
 
+function sceneArt(scene, qa) {
+  return h('img', { class: 'scene-art', src: scene.src, alt: scene.alt, width: scene.width, height: scene.height,
+    loading: 'lazy', decoding: 'async', 'data-qa': qa });
+}
+
 function envelope(r) {
   const opened = Boolean(r.chosenId) && r.revealed;
   const box = h('div', { class: `envelope${opened ? ' is-open' : ''}`, 'data-qa': 'envelope', 'aria-live': 'polite' });
+  // 여는 중에도 봉인 장면을 유지해 레이아웃이 튀지 않게 한다.
+  const scene = genieScene(state.character, opened ? 'envelope-opened' : 'envelope-sealed');
+  if (scene) box.append(sceneArt(scene, 'envelope-scene'));
   if (!opened) {
     if (r.revealing) {
       box.append(h('p', { class: 'envelope-title' }, '봉투를 열고 있어요.'));
@@ -1163,7 +1161,7 @@ async function commitRound() {
     ui.winners[2] = focus;
     await loadRound(3, { commit: appendChoice });
   } else {
-    if (!appendChoice()) { render(); return; }
+    if (!await mutate(appendChoice)) { render(); return; }
     if (allDilemmasAnswered()) await enterAct4();
     else enterAct3();
   }
@@ -1285,12 +1283,16 @@ async function answerDilemma(dilemmaId, opt) {
   if (ui.dilemmaPicked) return;
   const snap = snapshot();
   ui.dilemmaPicked = opt.id;
-  add('dilemma.answered', { dilemmaId, axis: G.DILEMMAS[dilemmaId].axis, choiceId: opt.id, label: opt.label, shortRule: opt.shortText, note: '' });
-  // 서랍에서 지운 딜레마에 3막에서 다시 답했다면 그 답이 곧 복구 승인이다. 묘비 뒤 「복구 대기」에 두면
-  // 답한 것으로 세지 않아 같은 질문이 끝없이 다시 나온다.
-  const key = `dilemma:${dilemmaId}`;
-  const pending = state.profile?.pendingRevivals?.find((r) => r.canonicalKey === key);
-  if (pending) apply(G.reviveMemory(state.ledger, { targetLayer: pending.targetLayer, canonicalKey: key, ...stamp() }));
+  const recorded = await mutate(() => {
+    add('dilemma.answered', { dilemmaId, axis: G.DILEMMAS[dilemmaId].axis, choiceId: opt.id, label: opt.label, shortRule: opt.shortText, note: '' });
+    // 서랍에서 지운 딜레마에 3막에서 다시 답했다면 그 답이 곧 복구 승인이다. 묘비 뒤 「복구 대기」에 두면
+    // 답한 것으로 세지 않아 같은 질문이 끝없이 다시 나온다.
+    const key = `dilemma:${dilemmaId}`;
+    const pending = state.profile?.pendingRevivals?.find((r) => r.canonicalKey === key);
+    if (pending) apply(G.reviveMemory(state.ledger, { targetLayer: pending.targetLayer, canonicalKey: key, ...stamp() }));
+    return true;
+  });
+  if (!recorded) { releaseStale(ui); return; }
   render();
   say('abChosen');
   await sleep(reducedMotion() ? 150 : 700);
@@ -1610,7 +1612,7 @@ function proofView() {
         p.chosenSide ? h('span', { class: 'origin-tag', 'data-qa': 'proof-origin' }, source === 'genie' ? '내 지니 적용' : '일반 AI') : null),
       h('p', { class: 'card-text' }, p.pair[source]));
     if (!p.chosenSide) {
-      card.append(h('div', { class: 'row' }, h('button', { type: 'button', class: 'pill line', 'data-qa': 'proof-choose', onclick: () => judge(side) }, '이 답이 더 나 같아요')));
+      card.append(h('div', { class: 'row' }, h('button', { type: 'button', class: 'pill line', 'data-qa': 'proof-choose', onclick: () => mutate(() => judge(side)) }, '이 답이 더 나 같아요')));
     }
     grid.append(card);
   });
@@ -1637,7 +1639,7 @@ function correctionPanel(p) {
         h('p', { class: 'label' }, '이렇게 이해했어요'),
         list,
         h('div', { class: 'row' },
-          h('button', { type: 'button', class: 'pill primary small', 'data-qa': 'proof-fix-apply', onclick: () => confirmCorrection() }, '이대로 반영'),
+          h('button', { type: 'button', class: 'pill primary small', 'data-qa': 'proof-fix-apply', onclick: () => mutate(confirmCorrection) }, '이대로 반영'),
           h('button', { type: 'button', class: 'pill line small', 'data-qa': 'proof-fix-cancel', onclick: () => { p.pendingRules = null; render(); } }, '취소'))));
     return panel;
   }
@@ -1723,16 +1725,18 @@ function exportView() {
   const view = h('section', { class: 'view', 'data-qa': 'export' },
     h('h1', { class: 'title', tabindex: '-1' }, '내 지니 지침이 완성됐어요'),
     h('p', { class: 'lead' }, '쓰는 곳을 고르고 복사해서 붙여 넣으면 끝나요.'));
+  const scene = genieScene(state.character, 'export-ready');
+  if (scene) view.append(h('figure', { class: 'scene-banner', 'data-qa': 'export-scene' }, sceneArt(scene)));
 
   view.append(jelly(EXPORT_TABS, ui.exportTab, (id) => { closeToast(); ui.exportTab = id; render(); }, { label: '붙여 넣을 곳', grid4: true, qa: 'export-tabs', controls: 'export-panel' }));
 
   const panel = h('div', { class: 'export-panel', id: 'export-panel', role: 'tabpanel', 'aria-labelledby': `export-tabs-tab-${tab.id}`, 'data-qa': 'export-panel' });
   const toggleInput = h('input', { type: 'checkbox', checked: ui.includeTask, 'data-qa': 'include-task' });
-  toggleInput.addEventListener('change', () => {
+  toggleInput.addEventListener('change', () => mutate(() => {
     ui.includeTask = toggleInput.checked;
     refresh();
     render();
-  });
+  }));
   panel.append(h('label', { class: 'toggle' }, toggleInput, h('span', { class: 'track', 'aria-hidden': 'true' }), h('span', {}, '지금 하는 일도 함께 넣기 (그 주제를 물을 때만 참고하게 해요)')));
 
   const guide = tab.id === 'genieMd' ? GENIE_MD_GUIDE : c[tab.id].instructions;
@@ -1815,7 +1819,7 @@ function clearUndo() {
 function offerUndo(before, tombId, wasTask) {
   clearUndo();
   undo = { ledger: before, tombId, wasTask, timer: setTimeout(clearUndo, 5000) };
-  toast('방금 지운 기억을 되돌릴까요?', { action: { label: '되돌리기', run: runUndo }, duration: 5000 });
+  toast('방금 지운 기억을 되돌릴까요?', { action: { label: '되돌리기', run: () => mutate(runUndo) }, duration: 5000 });
 }
 
 function runUndo() {
@@ -1843,7 +1847,7 @@ function memoryRow(item) {
     li.append(input, h('div', { class: 'row' },
       h('button', {
         type: 'button', class: 'pill line small', 'data-qa': 'memory-edit-save',
-        onclick: () => {
+        onclick: () => mutate(() => {
           const v = input.value.trim();
           if (!v) return;
           const s = stamp();
@@ -1852,7 +1856,7 @@ function memoryRow(item) {
           ui.editing = null;
           render();
           toast(saved ? '고친 내용을 저장했어요.' : NOT_SAVED);
-        },
+        }),
       }, '저장'),
       h('button', { type: 'button', class: 'pill line small', 'data-qa': 'memory-edit-cancel', onclick: () => { ui.editing = null; renderDrawer(); } }, '취소')));
     requestAnimationFrame(() => input.focus());
@@ -1868,7 +1872,7 @@ function memoryRow(item) {
         h('button', { type: 'button', class: 'pill line small', 'data-qa': 'memory-edit', onclick: () => { ui.editing = key; renderDrawer(); } }, '고치기'),
         h('button', {
           type: 'button', class: 'pill line small', 'data-qa': 'memory-retract',
-          onclick: () => retractItem(item),
+          onclick: () => mutate(() => retractItem(item)),
         }, '지우기'))));
   return li;
 }
@@ -1952,14 +1956,14 @@ function tensionsSection() {
   const pf = state.profile;
   const ui = state.ui;
   if (!pf.tensions.length) return null;
-  const resolve = (args, done) => {
+  const resolve = (args, done) => mutate(() => {
     const s = stamp();
     const saved = apply(G.resolveTension(state.ledger, { ...args, ...s }));
     ui.tensionEditing = null;
     ui.tensionDraft = '';
     render();
     toast(saved ? done : NOT_SAVED);
-  };
+  });
   return h('div', { class: 'drawer-section', 'data-qa': 'tensions' },
     h('h3', {}, '서로 엇갈리는 기억'),
     pf.tensions.map((t) => {
@@ -2017,17 +2021,17 @@ function revivalsSection() {
       h('div', { class: 'row' },
         h('button', {
           type: 'button', class: 'pill line small', 'data-qa': 'revive',
-          onclick: () => {
+          onclick: () => mutate(() => {
             const s = stamp();
             const saved = apply(G.reviveMemory(state.ledger, { targetLayer: r.targetLayer, canonicalKey: r.canonicalKey, ...s }));
             render();
             toast(saved ? '다시 넣었어요.' : NOT_SAVED);
-          },
+          }),
         }, '다시 넣기')))));
 }
 
 /** 복원 뒤 화면 상태를 원장에 맞춘다(진행 중인 요청은 모두 끊는다). */
-function adoptLedger(ledger) {
+function adoptLedger(ledger, replace = false) {
   const prev = state.ui;
   bumpLedger();
   bumpTask();
@@ -2037,7 +2041,7 @@ function adoptLedger(ledger) {
   state.saveBlocked = false;
   state.ui = { ...freshUi(), domain: prev.domain, skill: prev.skill, includeTask: prev.includeTask, pendingRestore: null };
   compileNow();
-  const saved = persist({ force: true });
+  const saved = persist({ force: true, reset: replace });
   resumeFromLedger();
   return saved;
 }
@@ -2046,11 +2050,12 @@ function backupSection() {
   const ui = state.ui;
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', 'data-qa': 'restore-file', 'aria-label': '백업 파일 고르기' });
   let mode = 'merge';
+  let expectedRev;
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     if (!file) return;
     try {
-      const expectedRev = cloud?.serverRev;
+      if (expectedRev === undefined) expectedRev = cloud?.serverRev ?? state.rev;
       if (cloud && file.size > 8 * 1024 * 1024) throw new Error('file_too_large');
       const text = cloud ? new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()) : await file.text();
       const result = G.restoreLedger(state.ledger, text, { mode });
@@ -2061,7 +2066,7 @@ function backupSection() {
       }
       if (mode === 'replace') {
         ui.pendingRestore = { ledger: result.ledger, report: result.report, name: file.name,
-          ...(cloud ? { backup: JSON.parse(text), expectedRev } : {}) };
+          expectedRev, ...(cloud ? { backup: JSON.parse(text) } : {}) };
         renderDrawer();
         reveal('[data-qa="restore-confirm"]');
         return;
@@ -2071,7 +2076,7 @@ function backupSection() {
         toast('계정 원장에 합쳐서 복원했어요.');
         return;
       }
-      const saved = adoptLedger(result.ledger);
+      const saved = await mutate(() => adoptLedger(result.ledger), {baseRev: expectedRev, force: true});
       render();
       toast(saved
         ? `합쳐서 복원했어요. 새로 ${result.report.added}개, 겹친 ${result.report.duplicates}개, 건너뛴 ${result.report.rejected}개.`
@@ -2083,7 +2088,7 @@ function backupSection() {
       fileInput.value = '';
     }
   });
-  const pickFile = (m) => { mode = m; ui.pendingRestore = null; fileInput.click(); };
+  const pickFile = (m) => { mode = m; expectedRev = cloud?.serverRev ?? state.rev; ui.pendingRestore = null; fileInput.click(); };
   const section = h('div', { class: 'drawer-section', 'data-qa': 'backup' },
     h('h3', {}, '백업과 복원'),
     h('p', { class: 'sub' }, cloud ? '같은 SYNK ID로 로그인한 기기에서 이 기억을 이어 쓸 수 있어요.' : '기억은 이 브라우저에만 저장돼요. 다른 기기로 옮기거나 안전하게 보관하려면 백업 파일을 받아 두세요.'),
@@ -2127,7 +2132,7 @@ function backupSection() {
               return;
             }
             download(`synk-genie-before-restore-${stampText}.json`, G.exportLedger(state.ledger), 'application/json;charset=utf-8');
-            const saved = adoptLedger(pending.ledger);
+            const saved = await mutate(() => adoptLedger(pending.ledger, true), {baseRev: pending.expectedRev, force: true});
             render();
             toast(saved ? `덮어써서 복원했어요. 기록 ${n}개, 건너뛴 ${pending.report.rejected}개.` : NOT_SAVED);
           },
@@ -2142,14 +2147,14 @@ function characterSection() {
     h('h3', {}, '함께할 친구'),
     h('div', { class: 'row' }, G.CHARACTERS.map((c) => h('button', {
       type: 'button', class: 'chip', 'aria-pressed': String(state.character === c), 'data-id': c, 'data-qa': 'character-pick',
-      onclick: () => {
+      onclick: () => mutate(() => {
         if (state.character === c) return;
         state.character = c;
         if (state.ledger.events.some((e) => e.type === 'session.started')) add('character.changed', { character: c });
         // 본문 문구(「몽글이가 …」)도 바로 새 친구 이름으로 다시 그린다.
         render();
         say('greeting');
-      },
+      }),
     }, G.CHARACTER_NAMES[c]))));
 }
 
@@ -2162,14 +2167,14 @@ function resetSection() {
       h('button', {
         type: 'button', class: 'pill line small', 'data-qa': 'reset-all',
         onclick: () => {
-          if (!ui.resetArmed) { ui.resetArmed = true; renderDrawer(); return; }
-          resetAll();
+          if (!ui.resetArmed) { ui.resetArmed = true; ui.resetBaseRev = cloud?.serverRev ?? state.rev; renderDrawer(); return; }
+          resetAll(ui.resetBaseRev);
         },
       }, ui.resetArmed ? '정말 모두 지우기' : '전체 초기화'),
       ui.resetArmed ? h('button', { type: 'button', class: 'pill line small', onclick: () => { ui.resetArmed = false; renderDrawer(); } }, '그만두기') : null));
 }
 
-async function resetAll() {
+async function resetAll(baseRev) {
   stopMic();
   bumpLedger();
   bumpTask();
@@ -2177,15 +2182,19 @@ async function resetAll() {
   // 키를 지우지 않고 빈 원장을 새 판 번호로 적어 다른 탭이 옛 기록으로 덮어쓰지 못하게 한다.
   let saved = false;
   if (cloud) {
-    try { await cloud.resetRemote(); saved = true; }
-    catch { toast('계정 초기화를 완료하지 못했어요. 최신 기록을 확인해 주세요.'); return; }
-  } else if (state.storageWritable) {
-    const res = storage.reset(state.rev);
-    if (res.ok) {
-      state.rev = res.rev;
-      saved = true;
-      if (cloudConfig) void prepareGuestVisit(cloudConfig, guestStorage);
+    try { await cloud.resetRemote(baseRev); saved = true; }
+    catch {
+      state.ui.resetArmed = false;
+      renderDrawer();
+      toast('계정 초기화를 완료하지 못했어요. 최신 기록을 확인해 주세요.');
+      return;
     }
+  } else if (state.storageWritable) {
+    const res = await mutate(() => storage.reset(baseRev), {baseRev, force: true, discard: true});
+    if (!res?.ok) return;
+    state.rev = res.rev;
+    saved = true;
+    if (cloudConfig) void prepareGuestVisit(cloudConfig, guestStorage);
   }
   writeDraft(null);
   state.saveBlocked = false;
@@ -2197,7 +2206,7 @@ async function resetAll() {
   closeDrawer();
   renderBanner();
   render();
-  say('greeting');
+  say('greeting', { firstActGreeting: true });
   toast(saved ? '모두 지웠어요. 처음부터 다시 시작해요.' : NOT_SAVED);
 }
 
@@ -2382,22 +2391,53 @@ function boot() {
     trapFocus(e);
   });
   // 다른 탭이 저장하면 이 탭의 원장과 화면을 바로 맞춘다(지운 원문이 되살아나지 않게).
-  window.addEventListener('storage', (e) => {
-    if (cloud) return;
-    if (e.key !== null && e.key !== STORAGE_KEY) return;
-    syncFromStorage();
+  const refreshGuest = async () => {
+    if (cloud || !guestStorage.db) return;
+    try { await guestStorage.reload(); syncFromStorage(); } catch { /* Retry on the next focus. */ }
+  };
+  window.addEventListener('storage', e => {
+    if (e.key === noticeKey || e.key === null) void refreshGuest();
   });
+  window.addEventListener('pageshow', refreshGuest);
+  window.addEventListener('focus', refreshGuest);
   window.addEventListener('pagehide', () => { clearUndo(); stopMic(); abortChannel(null); });
 
   renderBadge();
   renderBanner();
   render();
-  say(state.ui.act === 4 ? 'proofIntro' : 'greeting');
+  say(state.ui.act === 4 ? 'proofIntro' : 'greeting', { firstActGreeting: true });
   if (bootProblem) toast('저장된 기록을 읽지 못해 손대지 않고 두었어요. 기억 서랍에서 백업을 복원하거나 초기화해 주세요.');
+  else if (guestStorage.migrationOutcome === 'conflict') toast('이전 탭의 변경을 확인할 수 없어 원본을 보관했어요. 이전 탭에서 백업을 받은 뒤 새로 고쳐 주세요.');
   loadHealth();
 }
 
 async function start() {
+  if (guestStorage.open) {
+    let opening = true;
+    const opened = guestStorage.open().catch(() => { state.storageWritable = false; });
+    const protectLegacy = async (observed, previous) => {
+      const duringOpen = opening;
+      await opened;
+      try {
+        const result = await guestStorage.protectLegacy(observed, previous, duringOpen);
+        if (result === 'erased' && !cloud) syncFromStorage();
+        if (result === 'conflict') {
+          if (!cloud) state.storageWritable = false;
+          renderBanner();
+          toast('이전 탭의 변경을 확인할 수 없어 원본을 보관했어요. 이전 탭에서 백업을 받은 뒤 새로 고쳐 주세요.');
+        }
+        else if (result) toast('이전 버전의 지니가 열려 있다면 그 탭을 새로 고친 뒤 이어 주세요.');
+      } catch { /* The authoritative ledger remains in IndexedDB. */ }
+    };
+    window.addEventListener('storage', e => {
+      if (e.key === STORAGE_KEY) void protectLegacy(e.newValue, e.oldValue);
+      else if (e.key === null) void protectLegacy();
+    });
+    window.addEventListener('focus', () => { void protectLegacy(); });
+    await opened;
+    opening = false;
+    if (guestStorage.migrationOutcome === 'conflict') state.storageWritable = false;
+  }
   if (!cloudConfig) {
     const provider = pageIdSession();
     if (provider) {
@@ -2454,7 +2494,8 @@ async function start() {
         onChange: options => { if (appReady) syncFromStorage({ force: true, ...options }); },
         onStatus: code => { cloudStatus = code; if (appReady) renderBanner(); },
       });
-      const { imported } = await cloud.connect({ guest: guestStorage });
+      const guest = state.storageWritable ? guestStorage : {load: () => guestStorage.load()};
+      const { imported } = await cloud.connect({ guest });
       if (!checkAccount()) return;
       if (imported) {
         try { window.sessionStorage.removeItem(DRAFT_KEY); } catch { /* 임시 저장이 막힌 브라우저 */ }
@@ -2469,7 +2510,7 @@ async function start() {
       return;
     }
   } else {
-    await prepareGuestVisit(cloudConfig, guestStorage);
+    if (state.storageWritable) await prepareGuestVisit(cloudConfig, guestStorage);
     if (!checkAccount()) return;
   }
   appReady = true;
