@@ -19,6 +19,7 @@ const nodeHook = path.join(__dirname, '..', '지금상태.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-hook-parity-'));
 const repo = path.join(tmp, 'SYNK-appsscript');
 const nodeState = path.join(tmp, 'node-state');
+const launcherState = path.join(tmp, 'launcher-state');
 const rustRoot = path.join(tmp, 'rust-state');
 const rustState = path.join(rustRoot, 'rust-prototype');
 const transcript = path.join(tmp, 'session.jsonl');
@@ -88,7 +89,7 @@ const edit = place => ({ type: 'assistant', timestamp: started, cwd: repo,
   message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: filepath(place) } }] } });
 const rows = (...list) => list.map(row => JSON.stringify(row) + '\n').join('');
 function seed(id, state) {
-  for (const dir of [nodeState, rustState]) fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify(state));
+  for (const dir of [nodeState, rustState, launcherState]) fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify(state));
 }
 function logicalState(dir, id) {
   const p = path.join(dir, id + '.json');
@@ -97,26 +98,55 @@ function logicalState(dir, id) {
   return Object.fromEntries(['본때', '본판', '기록크기', '넣은때', '밖넣은때', '곳들', '보류판']
     .map(key => [key, state[key] ?? (key === '곳들' || key === '보류판' ? [] : null)]));
 }
-function compare(label, id, event, extra, { include = [], exclude = [], empty = false, at = now } = {}) {
+function logs(dir) {
+  const filename = path.join(dir, '기록.jsonl');
+  return fs.existsSync(filename) ? fs.readFileSync(filename, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+}
+function compare(label, id, event, extra, { include = [], exclude = [], empty = false, at = now,
+  directRejected = false, fault = '', fallback = null } = {}) {
   const input = Buffer.from(JSON.stringify({ cwd: repo, session_id: id, transcript_path: transcript, hook_event_name: event, ...extra }));
   const options = { env: { ...env, PARITY_TIME_MS: String(Date.parse(at)) }, cwd: tmp, input, windowsHide: true, timeout: 30000 };
-  const expected = execFileSync(process.execPath, ['--require', clock, nodeHook], options);
+  const oldNodeLogs = logs(nodeState).length, oldLauncherLogs = logs(launcherState).length;
+  const flags = ['--require', clock, nodeHook];
+  const expected = execFileSync(process.execPath, flags, { ...options, env: { ...options.env, SYNK_NOW_HOOK_ENGINE: 'node' } });
+  const referenceLogs = logs(nodeState).slice(oldNodeLogs);
   const rendered = expected.length ? JSON.parse(expected).hookSpecificOutput.additionalContext : '';
   assert.equal(!expected.length, empty, label + '의 기준 출력 유무');
   for (const s of include) assert.ok(rendered.includes(s), label + '의 기준 출력에 필요한 글: ' + s + '\n' + rendered);
   for (const s of exclude) assert.ok(!rendered.includes(s), label + '의 기준 출력에서 빠져야 하는 글: ' + s);
   const result = { label, bytes: expected.length, sha256: sha256(expected) };
   try {
-    const actual = execFileSync(binary, ['--repo', repo, '--state-dir', rustRoot, '--now', at], options);
-    if (!actual.equals(expected)) {
-      let pos = 0;
-      while (pos < Math.min(actual.length, expected.length) && actual[pos] === expected[pos]) pos++;
-      const sample = b => b.subarray(Math.max(0, pos - 16), pos + 100).toString('utf8');
-      result.mismatch = { byte: pos, node: sample(expected), rust: sample(actual), rustBytes: actual.length };
+    const runDirect = () => execFileSync(binary, ['--repo', repo, '--state-dir', rustRoot, '--now', at],
+      { ...options, stdio: ['pipe', 'pipe', 'pipe'] });
+    const referenceState = logicalState(nodeState, id);
+    if (directRejected) {
+      assert.throws(runDirect, e => e.status === 1 && e.stdout.length === 0, '지원하지 않는 이력은 출력을 남기기 전에 Node에 넘긴다');
+      result.direct = 'rejected';
+    } else {
+      const actual = runDirect();
+      assert.ok(actual.equals(expected), 'Rust stdout SHA-256 ' + sha256(actual) + ', Node ' + sha256(expected));
+      assert.deepEqual(logicalState(rustState, id), referenceState, 'Rust 논리 상태');
+      result.direct = 'matched';
     }
-    const node = logicalState(nodeState, id), rust = logicalState(rustState, id);
-    if (JSON.stringify(node) !== JSON.stringify(rust)) result.stateMismatch = { node, rust };
-  } catch (error) { result.error = String(error.stderr || error.message).slice(0, 500); }
+    const actual = execFileSync(process.execPath, flags, { ...options, env: { ...options.env, SYNK_NOW_HOOK_BINARY: binary,
+      SYNK_지금상태폴더: launcherState, PARITY_WORKER_FAULT: fault } });
+    assert.ok(actual.equals(expected), '등록 훅 stdout SHA-256 ' + sha256(actual) + ', Node ' + sha256(expected));
+    assert.deepEqual(logicalState(launcherState, id), referenceState, '등록 훅 논리 상태');
+    const observed = logs(launcherState).slice(oldLauncherLogs);
+    assert.equal(observed.length, referenceLogs.length, '한 회차의 로그 수');
+    assert.ok(observed.length <= 1);
+    if (observed.length) {
+      const [row] = observed;
+      assert.equal(row.Rust폴백 ?? null, fallback);
+      if (!fallback) assert.equal(row.엔진, 'rust', '표준출력 일치가 Node 폴백으로 가려지지 않는다');
+      assert.equal(row.git시간초과 ?? 0, fault === 'timeout-status' ? 1 : 0);
+      for (const field of ['까닭', '글자', '수', '곳']) assert.deepEqual(row[field], referenceLogs[0][field], field);
+      result.launcher = fallback || 'rust';
+    } else {
+      assert.equal(fallback, null);
+      result.launcher = 'skipped';
+    }
+  } catch (error) { result.error = String(error.stderr?.toString() || error.message).slice(0, 900); }
   results.push(result);
 }
 function touched(date) {
@@ -125,8 +155,21 @@ function touched(date) {
   fs.utimesSync(fetchHead, t, t);
 }
 try {
-  for (const dir of [repo, nodeState, rustState]) fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(clock, "Date.now = () => Number(process.env.PARITY_TIME_MS);\n");
+  for (const dir of [repo, nodeState, rustState, launcherState]) fs.mkdirSync(dir, { recursive: true });
+  // The Rust unit test blocks one native Git operation for five seconds. At the process
+  // boundary, discard a real proposal to reproduce its timeout status or a broken pipe.
+  fs.writeFileSync(clock, `Date.now = () => Number(process.env.PARITY_TIME_MS);
+if (process.env.PARITY_WORKER_FAULT) {
+  const cp = require('node:child_process');
+  const spawn = cp.spawnSync;
+  cp.spawnSync = function(command, args, options) {
+    const child = spawn(command, args, options);
+    if (command !== process.env.SYNK_NOW_HOOK_BINARY || child.status !== 0) return child;
+    return process.env.PARITY_WORKER_FAULT === 'timeout-status'
+      ? { ...child, status: 124, stdout: '' } : { ...child, stdout: '{' };
+  };
+}
+`);
   const { base, main, merged } = makeHistory();
   touched(now);
   fs.writeFileSync(transcript, rows(user('시작')));
@@ -147,6 +190,10 @@ try {
   compare('간격 안 남은 일 질문', 'pending', ASK, { prompt: '남은 일은?' }, { include: ['한글 확인'], exclude: [text] });
   seed('wide', older);
   compare('간격 안 판단 질문·바깥 결정', 'wide', ASK, { prompt: '다른 세션도 포함해서 판단해줘' }, { include: ['바깥 연구', '검수 규칙'] });
+  seed('release', older);
+  compare('간격 안 다음 배포 질문', 'release', ASK, { prompt: '다음 PC판은?' }, { include: ['한글 확인'] });
+  seed('rules', older);
+  compare('간격 안 옛 규칙 질문', 'rules', ASK, { prompt: '옛 규칙이야?' }, { include: ['바깥 연구', '검수 규칙'] });
   const latin = 'experiences/Atlas';
   fs.writeFileSync(transcript, rows(user('시작'), edit(latin), edit(first), edit(second)));
   compare('한글·영문 점수 동점 순서', 'ties', START, { source: 'startup' }, { include: [[second, first, latin].join(' · ')] });
@@ -172,6 +219,33 @@ try {
   compare('빈 회차에서 판 되돌림', 'deferred', ASK, { prompt: '이어서' }, { empty: true, at: later });
   fs.writeFileSync(transcript, rows(user('시작'), edit(first)));
   compare('고칠 곳 복귀 뒤 보류판 해소', 'deferred', ASK, { prompt: '이어서' }, { include: ['한글 확인', text], at: '2020-01-04T12:22:00.000Z' });
+  const editBytes = Buffer.from(rows(edit(second)));
+  const split = editBytes.indexOf(Buffer.from('다음')) + 1;
+  fs.writeFileSync(transcript, rows(user('시작')));
+  fs.appendFileSync(transcript, editBytes.subarray(0, split));
+  compare('한글 문자 중간에서 끊긴 마지막 줄', 'partial', START, { source: 'resume' }, { empty: true });
+  fs.appendFileSync(transcript, editBytes.subarray(split));
+  compare('덧붙여 완성된 마지막 편집 줄', 'partial', START, { source: 'resume' }, { include: ['다음 확인'] });
+  const entrance = '새 운영 원칙의 해당 조항을 확인한 뒤 작업을 시작한다.';
+  write('AGENTS.md', '# 안내\n' + entrance + '\n');
+  commit('입구 문서만 변경', '2020-01-03T12:00:00Z');
+  fs.writeFileSync(transcript, rows(user('시작'), edit(first)));
+  seed('entry', { 본판: merged, 본때: started, 넣은때: '2020-01-03T09:00:00.000Z',
+    기록크기: fs.statSync(transcript).size, 곳들: [first] });
+  compare('일반 질문에서 입구 문서만 변경', 'entry', ASK, { prompt: '계속해' }, { include: [entrance, 'AGENTS.md'] });
+  fs.appendFileSync(transcript, rows(user(entrance)));
+  compare('재개할 때 이미 본 입구 문장 제외', 'entry', START, { source: 'resume' }, { include: [text], exclude: [entrance] });
+  fs.writeFileSync(transcript, rows(user('시작'), edit(first)));
+  for (const [fault, fallback] of [['truncated-reply', 'invalid-reply'], ['timeout-status', 'exit-124']]) {
+    compare('Rust 응답 폐기 후 같은 입력으로 Node 복구 ' + fault, fault, START, { source: 'resume' },
+      { fault, fallback, include: [text] });
+    compare('폴백 뒤 상태로 간격 안 중복 주입 방지 ' + fault, fault, ASK, { prompt: '계속해' }, { empty: true });
+  }
+  const grafts = path.join(repo, '.git', 'info', 'grafts');
+  fs.writeFileSync(grafts, '# fixture\n');
+  compare('graft 저장소에서 실제 Node 폴백', 'grafted', START, { source: 'resume' },
+    { directRejected: true, fallback: 'exit-1', include: [text] });
+  fs.unlinkSync(grafts);
   touched('2020-01-04T11:00:00Z');
   fs.writeFileSync(transcript, rows(user('시작')));
   compare('낡은 사본·곳 없음', 'stale', START, { source: 'resume' }, { include: ['origin을 따라가지 못해'] });
