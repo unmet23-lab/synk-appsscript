@@ -153,11 +153,11 @@
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "Đã nói “배불러요” rồi,\nmà cô vẫn xới thêm cơm!",
   "headSize": 60,
   "pills": [
-    "",
-    ""
+    "✗ Bị hiểu là khách sáo",
+    "✓ Nói khi ăn xong"
   ],
   "reads": [
     "deo meo-geo~",
@@ -172,16 +172,16 @@
     "geu-reom gwa-il meo-geo~"
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Ăn thêm đi con~",
+    "Con no rồi ạ~",
+    "Ôi dào~ ăn nữa đi!",
+    "Con no thật rồi mà!",
+    "Thêm chút xíu thôi~",
+    "Nói “잘 먹었습니다” đi!",
+    "Cảm ơn cô bữa cơm ạ!",
+    "Ừ ừ, cô biết rồi~",
+    "Phù~ thoát!",
+    "Vậy ăn trái cây nhé~"
   ],
   "meanSizes": [
     56,
@@ -216,5 +216,20 @@
   "helloName": "",
   "helloRead": "",
   "helloVo": "",
-  "helloSec": 1
+  "helloSec": 1,
+  "_원문": {
+    "head": "「배불러요」라고 이미 말했는데,\n아주머니는 그래도 밥을 더 퍼 준다!",
+    "pills.0": "✗ 사양하는 것(예의 차리는 것)으로 받아들여진다",
+    "pills.1": "✓ 다 먹었을 때 하는 말",
+    "means.0": "더 먹으렴~",
+    "means.1": "저 배불러요~",
+    "means.2": "아이고~ 더 먹으렴!",
+    "means.3": "저 진짜 배불러요!",
+    "means.4": "아주 조금만 더~",
+    "means.5": "「잘 먹었습니다」라고 말해!",
+    "means.6": "아주머니, 밥 감사합니다!",
+    "means.7": "그래그래, 알았어~",
+    "means.8": "휴~ 빠져나왔다!",
+    "means.9": "그럼 과일 먹으렴~"
+  }
 }

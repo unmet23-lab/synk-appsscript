@@ -153,11 +153,11 @@
   "lang": "fil",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "Sinabi kong “배불러요”,\npero dinagdagan pa rin!",
   "headSize": 60,
   "pills": [
-    "",
-    ""
+    "✗ Parang nahihiya lang",
+    "✓ Pagkatapos kumain"
   ],
   "reads": [
     "deo meo-geo~",
@@ -172,16 +172,16 @@
     "geu-reom gwa-il meo-geo~"
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Kain pa~",
+    "Busog na po ako~",
+    "Naku~ kain pa!",
+    "Busog na po talaga!",
+    "Sige na, konti pa~",
+    "Sabihin mo: “잘 먹었습니다”!",
+    "Salamat po sa pagkain!",
+    "O sige, sige~",
+    "Hay salamat~",
+    "Prutas naman, anak~"
   ],
   "meanSizes": [
     56,
@@ -189,7 +189,7 @@
     56,
     56,
     56,
-    52,
+    48,
     54,
     56,
     56,
@@ -216,5 +216,20 @@
   "helloName": "",
   "helloRead": "",
   "helloVo": "",
-  "helloSec": 1
+  "helloSec": 1,
+  "_원문": {
+    "head": "「배불러요」라고 했는데,\n그래도 또 더 퍼 줬어!",
+    "pills.0": "✗ 그냥 쑥스러워하는 것처럼 들린다",
+    "pills.1": "✓ 밥을 다 먹은 뒤에(하는 말)",
+    "means.0": "더 먹어~",
+    "means.1": "저 배불러요~",
+    "means.2": "아이고~ 더 먹어!",
+    "means.3": "정말 배불러요!",
+    "means.4": "자, 조금만 더~",
+    "means.5": "「잘 먹었습니다」라고 말해!",
+    "means.6": "음식 감사합니다!",
+    "means.7": "그래, 그래~",
+    "means.8": "휴~ 다행이다",
+    "means.9": "그럼 이번엔 과일이야, 얘야~"
+  }
 }

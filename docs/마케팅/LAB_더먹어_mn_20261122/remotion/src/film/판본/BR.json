@@ -153,11 +153,11 @@
   "lang": "pt-BR",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "Falei “배불러요”…\ne a tia pôs mais arroz!",
   "headSize": 60,
   "pills": [
-    "",
-    ""
+    "✗ Parece só educação",
+    "✓ Depois de comer"
   ],
   "reads": [
     "deo meo-geo~",
@@ -172,16 +172,16 @@
     "geu-reom gwa-il meo-geo~"
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Come mais~",
+    "Tô satisfeita, tia~",
+    "Imagina~ come mais!",
+    "Tô cheia mesmo, tia!",
+    "Só mais um pouquinho~",
+    "Fala “잘 먹었습니다”!",
+    "Obrigada pela comida!",
+    "Tá bom, tá bom~",
+    "Ufa~ escapei",
+    "Então come uma fruta~"
   ],
   "meanSizes": [
     56,
@@ -216,5 +216,20 @@
   "helloName": "",
   "helloRead": "",
   "helloVo": "",
-  "helloSec": 1
+  "helloSec": 1,
+  "_원문": {
+    "head": "「배불러요」라고 했는데…\n아주머니가 밥을 더 얹어 줬다!",
+    "pills.0": "✗ 그냥 예의로 하는 말 같다",
+    "pills.1": "✓ 다 먹은 뒤에(하는 말)",
+    "means.0": "더 먹어~",
+    "means.1": "충분히 먹었어요, 아주머니~",
+    "means.2": "무슨 소리~ 더 먹어!",
+    "means.3": "진짜 배불러요, 아주머니!",
+    "means.4": "딱 조금만 더~",
+    "means.5": "「잘 먹었습니다」라고 말해!",
+    "means.6": "음식 감사합니다!",
+    "means.7": "그래그래, 알았어~",
+    "means.8": "휴~ 빠져나왔다",
+    "means.9": "그럼 과일 하나 먹어~"
+  }
 }
