@@ -13,6 +13,7 @@
  * 설계: docs/마케팅/사이트방문_분석/설계.md 5절.
  */
 const 값 = require('./값.js');
+const 핵심행동목록 = require('./핵심행동목록.json');
 
 const 하루 = 24 * 60 * 60 * 1000;
 
@@ -49,6 +50,8 @@ const 글 = (v) => String(v == null ? '' : v).trim();
 /** 방문 기록 칸(「기록」)에 든 JSON 한 줄의 열쇠 — 사이트 쪽 세기 코드(site-v10/visit-count.js)와 같다 */
 const 열쇠들 = Object.freeze(['판', '기록', '쪽', '쪽 언어', '들어온 곳', '들어온 곳 이름', '처음 들어온 곳', '기기', '꼬리표', '머문 시간', '내려 본 곳', '다음', '누른 것', '다시 연 쪽']);
 const 판들 = Object.freeze(['visit-v1']);
+const 기록목록 = Object.values(값.기록);
+const 다음목록 = Object.values(값.다음);
 
 /**
  * 방문 기록 시트의 한 줄 → 정리한 줄. 셀 줄이 아니면 null, 허용 목록 밖이면 { 버림: 까닭 }.
@@ -63,6 +66,17 @@ function 방문줄(r, 시간대분 = 540, 옵션 = {}) {
   if (!j || typeof j !== 'object' || Array.isArray(j)) return { 버림: 'JSON이 아님' };
   const 값읽기 = (k) => (typeof j[k] === 'string' ? j[k] : '');
   const 판 = 값읽기('판');
+  if (판 === 'action-v1') {
+    if (Object.keys(j).some(k => !['판', '쪽', '행동'].includes(k))) return { 행동버림: '추가 필드' };
+    const 쪽 = 값읽기('쪽'), 행동 = 값읽기('행동');
+    if (!Object.hasOwn(핵심행동목록, 쪽) || (옵션.세는쪽 && !옵션.세는쪽.includes(쪽))) return { 행동버림: '화면 경로' };
+    if (!핵심행동목록[쪽].includes(행동)) return { 행동버림: '행동 이름' };
+    const 시각 = 시각읽기(r.타임스탬프, 시간대분);
+    if (시각 == null || !Number.isFinite(+new Date(시각))) return { 행동버림: '시각' };
+    if (시각 < (옵션.행동하한?.get(쪽) ?? -Infinity)) return { 행동버림: '화면 경로' };
+    if (시각 >= (옵션.퇴역때?.get(쪽) ?? Infinity)) return { 행동버림: '퇴역한 쪽' };
+    return { 시각, 판, 쪽, 행동 };
+  }
   if (!판들.includes(판)) return { 버림: '판' };
   const 꼬리표 = 값읽기('꼬리표');
   if (꼬리표 && !값.꼬리표꼴.test(꼬리표)) return { 버림: '꼬리표' };
@@ -85,49 +99,75 @@ function 방문줄(r, 시간대분 = 540, 옵션 = {}) {
     다시연쪽: 값읽기('다시 연 쪽'),
   };
   const 안 = (v, 목록, 빈칸 = false) => (빈칸 && v === '') || 목록.includes(v);
-  const 들어온곳들 = Object.keys(값.갈래표);
-  if (!Object.values(값.기록).includes(줄.기록)) return { 버림: '기록' };
+  if (!기록목록.includes(줄.기록)) return { 버림: '기록' };
   if (옵션.세는쪽 ? !옵션.세는쪽.includes(줄.쪽) : !/^\/[a-z0-9/_.-]{0,79}$/.test(줄.쪽)) return { 버림: '쪽' };
   if (시각 >= (옵션.퇴역때?.get(줄.쪽) ?? Infinity)) return { 버림: '퇴역한 쪽' };
   if (!안(줄.쪽언어, 값.쪽언어)) return { 버림: '쪽 언어' };
-  if (!안(줄.들어온곳, 들어온곳들)) return { 버림: '들어온 곳' };
+  if (!Object.hasOwn(값.갈래표, 줄.들어온곳)) return { 버림: '들어온 곳' };
   if (!안(줄.들어온곳이름, 값.들어온곳이름, true)) return { 버림: '들어온 곳 이름' };
-  if (!안(줄.처음들어온곳, 들어온곳들)) return { 버림: '처음 들어온 곳' };
+  if (!Object.hasOwn(값.갈래표, 줄.처음들어온곳)) return { 버림: '처음 들어온 곳' };
   if (!안(줄.기기, 값.기기)) return { 버림: '기기' };
   if (!안(줄.다시연쪽, 값.다시연쪽, true)) return { 버림: '다시 연 쪽' };
-  if (줄.기록 === 값.기록.떠남 && !(값.머문시간.includes(줄.머문시간) && 값.내려본곳.includes(줄.내려본곳) && Object.values(값.다음).includes(줄.다음))) return { 버림: '떠남 칸' };
+  if (줄.기록 === 값.기록.떠남 && !(값.머문시간.includes(줄.머문시간) && 값.내려본곳.includes(줄.내려본곳) && 다음목록.includes(줄.다음))) return { 버림: '떠남 칸' };
   if (줄.기록 === 값.기록.누름 && !값.누른것.includes(줄.누른것)) return { 버림: '누른 것' };
   return 줄;
 }
 
-/** 시트의 줄들 → { 줄들, 버림(목록 밖 줄 수), 버림까닭 } */
+/** 기존 방문 줄과 핵심 행동을 분리해 방문 원자료 수와 급증 기준을 보존한다. */
 function 방문줄들(rows, 시간대분 = 540, 옵션 = {}) {
-  const 줄들 = [], 까닭 = new Map();
+  const 줄들 = [], 행동줄들 = [], 까닭 = new Map(), 분별수 = new Map();
+  const 행동까닭 = new Map(), 한도초과 = new Map();
+  const 더하기 = (표, 키) => 표.set(키, (표.get(키) || 0) + 1);
   for (const r of rows) {
     const x = 방문줄(r, 시간대분, 옵션);
     if (!x) continue;
-    if (x.버림) { 까닭.set(x.버림, (까닭.get(x.버림) || 0) + 1); continue; }
-    줄들.push(x);
+    if (x.버림) { 더하기(까닭, x.버림); continue; }
+    if (x.행동버림) { 더하기(행동까닭, x.행동버림); continue; }
+    if (x.판 !== 'action-v1') { 줄들.push(x); continue; }
+    if (x.시각 < 옵션.시작) continue;
+    const 묶음 = `${Math.floor(x.시각 / 60000)}|${x.쪽}|${x.행동}`;
+    const 수 = 분별수.get(묶음) || 0;
+    if (수 >= 30) {
+      더하기(행동까닭, '분당 한도');
+      더하기(한도초과, `${한국날(x.시각)}|${x.쪽}`);
+      continue;
+    }
+    분별수.set(묶음, 수 + 1);
+    행동줄들.push(x);
   }
-  return { 줄들, 버림: [...까닭.values()].reduce((a, b) => a + b, 0), 버림까닭: Object.fromEntries(까닭) };
+  return { 줄들, 행동줄들, 한도초과, 행동버림까닭: Object.fromEntries(행동까닭),
+    버림: [...까닭.values()].reduce((a, b) => a + b, 0), 버림까닭: Object.fromEntries(까닭) };
 }
 
 /** 설문지가 받은 시각을 기준으로 마감한다. 마감 뒤 도착한 줄은 조회가 몇 초 늦어도 다음 회차에 센다. */
-function 마감판독(값들, 설정, 세는쪽, 마감, 퇴역목록 = []) {
+function 마감판독(값들, 설정, 세는쪽, 마감, 퇴역목록 = [], 행동하한 = new Map()) {
   if (!Array.isArray(값들?.[0]) || !값들[0].includes('타임스탬프') || !값들[0].includes('기록')) {
     throw new Error('방문 기록의 응답 열을 확인할 수 없습니다.');
   }
   const 분 = 설정.시간대분;
-  let 시각미상 = 0;
-  const 관측 = 줄들읽기(값들).filter(r => {
-    const 때 = 시각읽기(r.타임스탬프, 분);
-    if (때 == null) { 시각미상++; return false; }
-    return 때 < 마감;
-  });
+  // 같은 이름의 열이 두 개면 줄들읽기와 같이 마지막 열을 쓴다.
+  const 머리 = 값들[0].map((h, i) => String(h || '').trim() || (i === 0 ? '타임스탬프' : ''));
+  const 시각열 = 머리.lastIndexOf('타임스탬프'), 기록열 = 머리.lastIndexOf('기록'), 빼기열 = 머리.lastIndexOf('빼기');
+  let 시각미상 = 0, 행동시각미상 = 0;
+  function* 관측줄() {
+    for (let i = 1; i < 값들.length; i++) {
+      const 행 = 값들[i], 때 = 시각읽기(행[시각열], 분);
+      if (때 == null) {
+        let 판;
+        try { 판 = JSON.parse(행[기록열])?.판; } catch { /* 구판의 시각 미상에 포함한다. */ }
+        if (판 === 'action-v1') {
+          if (!글(행[빼기열])) 행동시각미상++;
+        } else 시각미상++;
+      } else if (때 < 마감) {
+        yield { 타임스탬프: 행[시각열], 기록: 행[기록열], 빼기: 행[빼기열] };
+      }
+    }
+  }
   const 퇴역때 = new Map(퇴역목록.map(x => [x.path, Date.parse(x.until)]));
-  const 판독 = 방문줄들(관측, 분, { 세는쪽: [...세는쪽, ...퇴역때.keys()], 퇴역때 });
   const 시작 = Date.parse(설정.켠때 || `${설정.켠날}T00:00:00+09:00`);
   if (!Number.isFinite(시작)) throw new Error('방문 수집 시작 시각을 확인할 수 없습니다.');
+  const 판독 = 방문줄들(관측줄(), 분, { 세는쪽: [...세는쪽, ...퇴역때.keys()], 퇴역때, 시작, 행동하한 });
+  if (행동시각미상) 판독.행동버림까닭.시각 = (판독.행동버림까닭.시각 || 0) + 행동시각미상;
   const 정리 = 판독.줄들.filter(r => r.시각 >= 시작);
   return { ...판독, 시각미상, 켜기전: 판독.줄들.length - 정리.length, 줄들: 정리 };
 }
@@ -146,6 +186,55 @@ function 가운데구간(목록, 차례) {
 }
 
 const 비율 = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 1000 : null);
+
+/** 한국 날짜별 화면 방문과 행동 수. 방문은 내부 이동과 새로 고침을 포함한 들어옴 횟수다. */
+function 화면별행동({ 줄들, 행동줄들, 한도초과 }, 범위, 앞화면, 지금, 행동하한, 확인된첫수신) {
+  const 오늘 = 한국날(+지금);
+  const 날짜들 = Array.from({ length: 7 }, (_, i) => 한국날(+지금 - (6 - i) * 하루));
+  const 첫자정 = Date.parse(날짜들[0] + 'T00:00:00+09:00');
+  const 날짜칸 = 시각 => Math.floor((시각 - 첫자정) / 하루);
+  const 화면들 = [];
+  for (const [쪽, 이름들] of Object.entries(핵심행동목록)) {
+    const 퇴역 = 범위.retiredMeasured.find(r => r.path === 쪽);
+    if (!범위.measured.includes(쪽) && !퇴역) continue;
+    const 이쪽행동 = 행동줄들.filter(r => r.쪽 === 쪽);
+    const 앞날들 = 앞화면.find(r => r.쪽 === 쪽)?.날마다;
+    const 증거 = Array.isArray(앞날들) ? 앞날들.filter(r => Number.isInteger(r?.핵심행동) && r.핵심행동 > 0).map(r => r.날) : [];
+    증거.push(확인된첫수신[쪽]);
+    const 이전 = 증거.filter(날 => typeof 날 === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(날) && 날 <= 오늘).sort()[0];
+    const 하한 = 행동하한.get(쪽) ?? -Infinity;
+    const 하한날 = Number.isFinite(하한) ? 한국날(하한) : null;
+    let 첫집계날 = 이전 && (!하한날 || 이전 >= 하한날) ? 이전 : null;
+    if (이쪽행동.length) {
+      const 처음 = 이쪽행동.reduce((최소, r) => Math.min(최소, r.시각), Infinity);
+      const 날 = 한국날(처음);
+      if (!첫집계날 || 날 < 첫집계날) 첫집계날 = 날;
+    }
+    const 날짜별 = new Map();
+    for (const 날 of 날짜들) {
+      if ((하한날 && 날 < 하한날) || (퇴역 && Date.parse(날 + 'T00:00:00+09:00') >= Date.parse(퇴역.until))) continue;
+      const 행동측정 = 첫집계날 && 날 >= 첫집계날;
+      날짜별.set(날, { 날, 방문: 0, 핵심행동: 행동측정 ? 0 : null,
+        행동별: 행동측정 ? Object.fromEntries(이름들.map(k => [k, 0])) : null,
+        한도초과: 한도초과.get(`${날}|${쪽}`) || 0, 전환율: null });
+    }
+    for (const r of 줄들) {
+      if (r.쪽 !== 쪽 || r.기록 !== 값.기록.들어옴 || r.시각 < 하한) continue;
+      const 칸 = 날짜별.get(날짜들[날짜칸(r.시각)]);
+      if (칸) 칸.방문++;
+    }
+    for (const r of 이쪽행동) {
+      const 칸 = 날짜별.get(날짜들[날짜칸(r.시각)]);
+      if (칸) { 칸.핵심행동++; 칸.행동별[r.행동]++; }
+    }
+    for (const 칸 of 날짜별.values()) {
+      if (칸.핵심행동 !== null && !칸.한도초과) 칸.전환율 = 비율(칸.핵심행동, 칸.방문);
+    }
+    const 날마다 = [...날짜별.values()].filter(r => r.날 === 오늘 || r.방문 > 0 || r.핵심행동 !== null);
+    화면들.push({ 쪽, 첫집계날, 날마다 });
+  }
+  return 화면들;
+}
 
 /** 사람 방문인가 — 들어옴 줄이고, 사이트 안에서 옮겨 온 것도 새로 고침 · 뒤로 가기로 다시 연 것도 아니다 */
 const 사람방문인가 = (r) => r.기록 === 값.기록.들어옴 && r.들어온곳 && r.들어온곳 !== 'SYNK 안' && !r.다시연쪽;
@@ -168,27 +257,35 @@ function 방문셈(줄들, 옵션 = {}) {
   // 앞으로 옮긴 같은 길이다 — 이번이 엿새와 오늘 몇 시간이면 앞도 그렇다(설계 검토 2차 P3-6, 꽉 찬 7일과 견주면 이번이 늘 적어 보였다).
   const 오늘0시 = Date.parse(`${한국날(지금, 시간대분)}T00:00:00Z`) - 시간대분 * 60000;
   const 끝 = 지금, 시작 = 오늘0시 - (날수 - 1) * 하루, 앞시작 = 시작 - 날수 * 하루, 앞끝 = 끝 - 날수 * 하루;
-  const 이번 = 줄들.filter((r) => r.시각 >= 시작 && r.시각 < 끝);
-  const 앞 = 줄들.filter((r) => r.시각 >= 앞시작 && r.시각 < 앞끝);
-  const 마지막 = 줄들.reduce((m, r) => Math.max(m, r.시각), 0);
-
-  const 사람 = 이번.filter(사람방문인가);
+  const 들어옴 = [], 떠남 = [], 누름 = [];
+  let 마지막 = 0, 앞사람 = 0, 유효줄 = 0, 다시연쪽 = 0;
+  const 칸날 = Array.from({ length: 날수 * 2 }, (_, i) => 한국날(지금 - i * 하루, 시간대분));
+  const 칸줄 = Array(칸날.length).fill(0);
+  for (const r of 줄들) {
+    마지막 = Math.max(마지막, r.시각);
+    const 며칠전 = -Math.floor((r.시각 - 오늘0시) / 하루);
+    if (며칠전 >= 0 && 며칠전 < 칸줄.length) 칸줄[며칠전]++;
+    if (r.시각 >= 앞시작 && r.시각 < 앞끝 && 사람방문인가(r)) 앞사람++;
+    if (!(r.시각 >= 시작 && r.시각 < 끝)) continue;
+    유효줄++;
+    if (r.기록 === 값.기록.들어옴) {
+      들어옴.push(r);
+      if (r.다시연쪽) 다시연쪽++;
+    } else if (r.기록 === 값.기록.떠남) 떠남.push(r);
+    else if (r.기록 === 값.기록.누름 && 값.누른것.includes(r.누른것)) 누름.push(r);
+  }
+  const 사람 = 들어옴.filter(사람방문인가);
   const 갈래수 = new Map(값.갈래차례.map((g) => [g, 0]));
-  for (const r of 사람) { const g = 값.갈래표[r.들어온곳]; if (g) 갈래수.set(g, 갈래수.get(g) + 1); }
-
-  const 날마다 = [];
-  for (let i = 날수 - 1; i >= 0; i--) {
-    const 날 = 한국날(지금 - i * 하루, 시간대분);
-    날마다.push({ 날, 수: 사람.filter((r) => 한국날(r.시각, 시간대분) === 날).length });
+  const 날마다 = Array.from({ length: 날수 }, (_, i) => ({ 날: 한국날(시작 + i * 하루, 시간대분), 수: 0 }));
+  for (const r of 사람) {
+    const g = 값.갈래표[r.들어온곳];
+    if (g) 갈래수.set(g, 갈래수.get(g) + 1);
+    날마다[Math.floor((r.시각 - 시작) / 하루)].수++;
   }
 
   // 급증 — 남이 공개 설문지에 줄을 넣었을 수 있다. 「지난 날수」 칸의 날마다, 그 날의 줄 수를 다른 13일(지난 7칸과 그 앞 7일)의
   // 가운데값과 견준다. 가운데값의 5배와 20줄을 함께 넘는 날이 칸 안에 있는 동안 계속 알린다. 모으기가 도는 날만 보면
   // 전날 넣은 줄이 빠지고, 평균으로 견주면 그 줄이 다음 문턱을 올린다(설계 검토 2차 P2).
-  const 날별줄 = new Map();
-  for (const r of 줄들) { const 날 = 한국날(r.시각, 시간대분); 날별줄.set(날, (날별줄.get(날) || 0) + 1); }
-  const 칸날 = Array.from({ length: 날수 * 2 }, (_, i) => 한국날(지금 - i * 하루, 시간대분));
-  const 칸줄 = 칸날.map((날) => 날별줄.get(날) || 0);
   let 급증 = null;
   for (let i = 0; i < 날수; i++) {
     const 다른 = 칸줄.filter((_, j) => j !== i).sort((a, b) => a - b);
@@ -204,15 +301,15 @@ function 방문셈(줄들, 옵션 = {}) {
     켠날: 옵션.켠날 || null,
     마지막기록: 마지막 ? new Date(마지막).toISOString() : null,
     사람: 사람.length,
-    앞사람: 켠때 != null && 켠때 > 앞시작 ? null : 앞.filter(사람방문인가).length,
-    본쪽: 이번.filter((r) => r.기록 === 값.기록.들어옴).length,
-    유효줄: 이번.length,
+    앞사람: 켠때 != null && 켠때 > 앞시작 ? null : 앞사람,
+    본쪽: 들어옴.length,
+    유효줄,
     갈래: 값.갈래차례.map((이름) => ({ 이름, 수: 갈래수.get(이름) })),
     들어온곳: 세기(사람, 들어온곳표시).slice(0, 6),
     첫쪽: 세기(사람, (r) => r.쪽).slice(0, 3).map(({ 이름, 수 }) => ({ 쪽: 이름, 이름: 값.쪽이름(이름), 수 })),
     날마다,
     AI방문: 갈래수.get('AI 답변'),
-    다시연쪽: 이번.filter((r) => r.기록 === 값.기록.들어옴 && r.다시연쪽).length,
+    다시연쪽,
     버림: 옵션.버림 || 0,
     버림까닭: 옵션.버림까닭 || {},
     시각미상: 옵션.시각미상 || 0,
@@ -220,8 +317,6 @@ function 방문셈(줄들, 옵션 = {}) {
   };
 
   // 쪽: 본 수 많은 차례로 다섯. 비율은 떠남 줄이 5개 이상인 쪽만.
-  const 들어옴 = 이번.filter((r) => r.기록 === 값.기록.들어옴);
-  const 떠남 = 이번.filter((r) => r.기록 === 값.기록.떠남);
   const 쪽들 = 세기(들어옴, (r) => r.쪽).slice(0, 5).map(({ 이름: 쪽, 수: 본수 }) => {
     const 이쪽떠남 = 떠남.filter((r) => r.쪽 === 쪽);
     const 충분 = 이쪽떠남.length >= 5;
@@ -235,7 +330,6 @@ function 방문셈(줄들, 옵션 = {}) {
   const 쪽 = { 상태: '됨', 까닭: null, 쪽들 };
 
   // 행동: 누름 줄을 뜻 묶음으로
-  const 누름 = 이번.filter((r) => r.기록 === 값.기록.누름 && 값.누른것.includes(r.누른것));
   const 묶음 = (이름들) => {
     const 줄 = 누름.filter((r) => 이름들.includes(r.누른것));
     return { 합: 줄.length, 나눔: 이름들.map((이름) => ({ 이름, 수: 줄.filter((r) => r.누른것 === 이름).length })) };
@@ -276,4 +370,4 @@ function 목적셈(줄들, 옵션 = {}) {
   return { 상태: '됨', 까닭: null, 방문, 고른방문: 고른.length, 고른칸: 세기(고른, (r) => r.칸) };
 }
 
-module.exports = { 하루, 열쇠들, 판들, 시각읽기, 한국날, 줄들읽기, 방문줄, 방문줄들, 마감판독, 방문셈, 목적셈, 가운데구간, 세기, 비율 };
+module.exports = { 하루, 열쇠들, 판들, 시각읽기, 한국날, 줄들읽기, 방문줄, 방문줄들, 마감판독, 방문셈, 화면별행동, 목적셈, 가운데구간, 세기, 비율 };

@@ -1,0 +1,208 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'acorn';
+import { buildSync } from 'esbuild';
+import { parse as parseHtml } from 'parse5';
+import 범위도구 from './측정범위.js';
+import 행동목록 from './핵심행동목록.json' with { type: 'json' };
+
+const 도구폴더 = import.meta.dirname;
+const 임시루트 = path.resolve(도구폴더, '../../.tmp');
+const 방문자산 = '/assets/v10/visit-count.js?v=37cff7e301e4';
+const 관용구 = '/korean/idioms/';
+const 업무 = '/shift/ai-one-task/';
+
+function 하나(목록, 무엇) {
+  if (목록.length !== 1) throw new Error(무엇 + ' 한 곳을 기대했는데 ' + 목록.length + '곳입니다. 원본을 확인하세요.');
+  return 목록[0];
+}
+
+function 함수문장(문장들, 이름) {
+  return 하나(문장들.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === 이름), 이름).body.body;
+}
+
+// 기존 함수 안의 실제 JS 문장만 고른다. 주석이나 다른 함수에 같은 문자열이 있어도 주입하지 않는다.
+export function 화면앱(쪽, 원문) {
+  const 코드 = 원문.replaceAll('\r\n', '\n');
+  if (코드.includes('./core-action.mjs')) throw new Error('이미 행동 송신이 들어간 사본입니다.');
+  const 문장들 = parse(코드, { ecmaVersion: 'latest', sourceType: 'module' }).body;
+  const 소스 = n => 코드.slice(n.start, n.end);
+  const 위치 = (문장들, 본문) => 하나(문장들.filter(n => 소스(n) === 본문), 본문);
+  if (쪽 === 관용구) {
+    const 몸 = 함수문장(문장들, 'pick');
+    const 답 = 위치(몸, 'state = answer(state, today, index, opt.correct);');
+    const 저장 = 위치(몸, 'store.save(state);');
+    const 날 = 위치(몸, 'const day = state.days[today];');
+    const 끝 = 위치(몸, 'const last = isDone(day);');
+    if (!(답.end <= 저장.start && 저장.end <= 날.start && 날.end <= 끝.start)) throw new Error('답 확정 순서가 달라졌습니다.');
+    return 코드.slice(0, 답.start) + "const wasDone = isDone(state.days[today]);" + '\n  ' + 코드.slice(답.start, 끝.end)
+      + '\n  ' + "if (!wasDone && last) import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});" + 코드.slice(끝.end);
+  }
+  if (쪽 !== 업무) throw new Error('등록되지 않은 화면입니다.');
+  const 몸 = 함수문장(함수문장(문장들, 'renderFill'), 'doCopy');
+  const 복사 = 위치(몸, 'const ok = await copyText(p.text);');
+  const 성공 = 하나(몸.filter(n => n.type === 'IfStatement' && n.test.type === 'Identifier' && n.test.name === 'ok'), '복사 성공 분기');
+  if (몸.indexOf(성공) !== 몸.indexOf(복사) + 1 || 성공.consequent.type !== 'BlockStatement' || !성공.alternate) {
+    throw new Error('복사 성공과 실패 분기 구조가 달라졌습니다.');
+  }
+  const 자리 = 성공.consequent.start + 1;
+  return 코드.slice(0, 자리) + '\n      ' + "import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});" + 코드.slice(자리);
+}
+
+const 전역이름 = new Set(['window', 'self', 'globalThis']);
+const 고정값 = 식 => 식?.type === 'TemplateLiteral' && !식.expressions.length ? 식.quasis[0].value.cooked : 식?.value;
+
+function 전역별칭(패턴) {
+  if (패턴.type !== 'ObjectPattern') return true;
+  return 패턴.properties.some(항목 => {
+    const 키 = 항목.computed ? 고정값(항목.key) : 항목.key?.name ?? 항목.key?.value;
+    return typeof 키 !== 'string' || 키 === 'fetch' || 전역이름.has(키);
+  });
+}
+
+function 스크립트참조(노드, 이름, 확인, 부모 = null) {
+  const 전역속성 = 노드.type === 'MemberExpression' && 전역이름.has(노드.object.name);
+  const 속성명 = 전역속성 && (노드.computed ? 고정값(노드.property) : 노드.property.name);
+  const 속성이름자리 = !부모?.computed && (부모?.type === 'MemberExpression' && 부모.property === 노드 ||
+    부모?.type === 'Property' && 부모.key === 노드 && !부모.shorthand);
+  const fetch참조 = 속성명 === 'fetch' || (노드.type === 'Identifier' && 노드.name === 'fetch' && !속성이름자리);
+  if (fetch참조 && 부모?.type === 'UnaryExpression' && 부모.operator === 'typeof') return;
+  if (fetch참조 && !(부모?.type === 'CallExpression' && 부모.callee === 노드)) {
+    throw new Error(이름 + '에서 간접 fetch 호출을 확정할 수 없습니다. fetch를 직접 호출하세요.');
+  }
+  const 간접전역 = 노드.type === 'VariableDeclarator' && 전역이름.has(노드.init?.name) && 전역별칭(노드.id) ||
+    ['AssignmentExpression', 'AssignmentPattern'].includes(노드.type) && 전역이름.has(노드.right?.name) && 전역별칭(노드.left);
+  if ((전역속성 && 속성명 === undefined) || 간접전역) {
+    throw new Error(이름 + '에서 전역 객체의 간접 참조를 확정할 수 없습니다.');
+  }
+  if (노드.source || fetch참조) {
+    const 주소 = 고정값(노드.source || 부모.arguments[0]);
+    if (typeof 주소 !== 'string') throw new Error(이름 + '의 import 또는 fetch 주소를 확정할 수 없습니다.');
+    확인(주소, 이름, Boolean(노드.source));
+  }
+  for (const 자식 of Object.values(노드)) {
+    if (Array.isArray(자식)) {
+      for (const 항목 of 자식) if (항목?.type) 스크립트참조(항목, 이름, 확인, 노드);
+    } else if (자식?.type) 스크립트참조(자식, 이름, 확인, 노드);
+  }
+}
+
+function 모아읽기(원본, 쪽) {
+  // 공개할 파일만 옮긴다. 원본의 기획, 점검 대본, 개인 파일은 사본에 섞이지 않는다.
+  const 필수 = ['index.html', 'app.js', 'core.mjs', 'style.css', ...(쪽 === 관용구
+    ? ['data.json', 'assets/suit-idiom.woff2', 'assets/InterTight-700.woff2'] : ['data.mjs', 'assets/suit-one-task.woff2', 'assets/OFL.txt'])];
+  const 파일들 = new Map();
+  const 없음 = [];
+  for (const 이름 of 필수) {
+    const 경로 = path.join(원본, 이름);
+    if (fs.existsSync(경로) && fs.realpathSync(경로) === 경로 && fs.statSync(경로).isFile()) {
+      const 바이트 = fs.readFileSync(경로);
+      if (바이트.length) { 파일들.set(이름, 바이트); continue; }
+    }
+    없음.push(이름);
+  }
+  if (없음.length) throw new Error('공개에 필요한 파일을 읽을 수 없습니다: ' + 없음.join(', '));
+  // 소스가 새 정적 자산을 참조하면 목록에도 함께 추가한 뒤에만 공개한다.
+  const 기준주소 = new URL(쪽, 'https://synk.im');
+  const 확인 = (url, 이름, 모듈 = false) => {
+    const 대상 = URL.parse(url, 기준주소);
+    if (대상?.username || 대상?.password) throw new Error(이름 + '에서 사용자 정보가 있는 자산 URL을 사용할 수 없습니다.');
+    // 모듈의 bare specifier는 파일 경로가 아니다. fetch와 CSS의 상대 주소는 브라우저처럼 푼다.
+    if (!대상 || (모듈 && !/^(?:\.{1,2}\/|\/)/.test(url)) || 대상.origin !== 기준주소.origin ||
+        !대상.pathname.startsWith(쪽) || !파일들.has(대상.pathname.slice(쪽.length))) {
+      throw new Error(이름 + '에서 참조한 자산이 공개 사본에 없습니다: ' + url);
+    }
+  };
+  for (const [이름, 내용] of 파일들) {
+    if (/\.m?js$/.test(이름)) {
+      const ast = parse(내용.toString('utf8'), { ecmaVersion: 'latest', sourceType: 'module' });
+      스크립트참조(ast, 이름, 확인);
+    }
+    if (이름.endsWith('.css')) {
+      // 모든 참조를 external로 남겨 @import와 url()의 경로만 읽고, 디스크나 외부에서 가져오지 않는다.
+      const css = buildSync({ stdin: { contents: 내용.toString('utf8'), loader: 'css' },
+        bundle: true, external: ['*'], write: false, metafile: true, logLevel: 'silent' });
+      if (css.warnings.length) throw new Error(이름 + ' 구문을 확인하세요: ' + css.warnings[0].text);
+      for (const 참조 of css.metafile.inputs['<stdin>'].imports) 확인(참조.path, 이름);
+    }
+  }
+  return 파일들;
+}
+
+export function 화면HTML(문서, 파일들, 쪽) {
+  const 노드들 = [];
+  function 모으기(n) { 노드들.push(n); n.childNodes?.forEach(모으기); }
+  모으기(parseHtml(문서, { sourceCodeLocationInfo: true }));
+  const 스크립트 = 노드들.filter(n => n.tagName === 'script');
+  const 속성 = (n, k) => n.attrs?.find(a => a.name === k)?.value;
+  const 앱 = 하나(스크립트.filter(n => 속성(n,'type') === 'module' && /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'))), '화면 앱');
+  const 방문 = 스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
+  if (방문.length > 1 || (방문.length && (속성(방문[0],'src') !== 방문자산 || 속성(방문[0],'type') !== 'module'))) throw new Error('방문 송신 파일의 판이나 로드 횟수가 달라졌습니다.');
+  if (쪽 === 관용구 && !방문.length) throw new Error('관용구 원본의 방문 송신 파일을 찾을 수 없습니다.');
+  for (const n of 노드들) {
+    if (!['script','link','img','source'].includes(n.tagName)) continue;
+    const url = 속성(n,'src') || 속성(n,'href');
+    if (!url || url === 방문자산) continue;
+    if (!url.startsWith('./') || !파일들.has(url.slice(2).split(/[?#]/)[0])) throw new Error('공개 사본에 없는 자산: ' + url);
+  }
+  if (방문.length) return 문서;
+  const 자리 = 앱.sourceCodeLocation.endOffset;
+  return 문서.slice(0, 자리) + '\n<script type="module" src="' + 방문자산 + '"></script>' + 문서.slice(자리);
+}
+
+export function 행동모듈(경로) {
+  const 행동 = 경로 === 관용구 ? 'idiom_daily_complete' : 'ai_one_task_copy';
+  if (!Object.hasOwn(행동목록, 경로) || !행동목록[경로].includes(행동)) throw new Error('화면의 성공 동작이 허용 목록에 없습니다.');
+  const 송신 = fs.readFileSync(path.join(도구폴더, '행동송신.mjs'), 'utf8');
+  return 송신.replace('__PAGE_PATH__', 경로).replace('__ACTION_NAME__', 행동);
+}
+
+export function 새출력자리(출력) {
+  const 새폴더 = path.resolve(출력);
+  const 부모 = fs.realpathSync(path.dirname(새폴더));
+  const 루트 = fs.realpathSync(임시루트);
+  const 안쪽 = path.relative(루트, 부모);
+  if ((루트 !== 임시루트) || 부모 !== path.dirname(새폴더) || 안쪽.startsWith('..') || path.isAbsolute(안쪽)) {
+    throw new Error('이 작업본의 .tmp 안에 실제로 존재하는 폴더 아래의 새 출력 이름을 지정하세요.');
+  }
+  if (fs.existsSync(새폴더)) throw new Error('출력 자리가 이미 있습니다. 새 이름을 지정하세요.');
+  return 새폴더;
+}
+
+export function 공개사본({ 원본, 기준, 경로, 출력 }) {
+  const 범위 = 범위도구.공개사본범위(JSON.parse(fs.readFileSync(기준, 'utf8')), 경로);
+  const 새폴더 = 새출력자리(출력);
+  const 부모 = path.dirname(새폴더);
+  const 원본폴더 = fs.realpathSync(원본);
+  const 원본거리 = path.relative(원본폴더, 새폴더);
+  if (!원본거리.startsWith('..' + path.sep) && !path.isAbsolute(원본거리)) throw new Error('원본 안에는 출력할 수 없습니다.');
+  const 파일들 = 모아읽기(원본폴더, 경로);
+  파일들.set('app.js', 화면앱(경로, 파일들.get('app.js').toString('utf8')));
+  파일들.set('index.html', 화면HTML(파일들.get('index.html').toString('utf8'), 파일들, 경로));
+  파일들.set('core-action.mjs', 행동모듈(경로));
+  const 임시 = fs.mkdtempSync(path.join(부모, '.core-action-'));
+  try {
+    const 화면폴더 = path.join(임시, 경로.slice(1));
+    for (const [이름, 내용] of 파일들) {
+      const 대상 = path.join(화면폴더, 이름);
+      fs.mkdirSync(path.dirname(대상), { recursive: true });
+      fs.writeFileSync(대상, 내용);
+    }
+    fs.writeFileSync(path.join(임시, 'site-visit-scope.json'), JSON.stringify(범위, null, 2) + '\n');
+    fs.renameSync(임시, 새폴더);
+  } finally {
+    // mkdtemp로 직접 만든 .tmp 하위 작업 폴더만 정리한다.
+    if (path.dirname(임시) === 부모) fs.rmSync(임시, { recursive: true, force: true });
+  }
+  return 새폴더;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const { values } = parseArgs({ options: Object.fromEntries(['원본','기준','경로','출력'].map(k => [k, { type: 'string' }])) });
+    if (!values.원본 || !values.기준 || !values.경로 || !values.출력) throw new Error('--원본 <화면 폴더> --기준 <현재 공개 목록.json> --경로 <화면 경로> --출력 <.tmp 아래 새 폴더>');
+    console.log('공개 후보를 만들었습니다. ' + 공개사본(values));
+  } catch (e) { console.error(e.message); process.exitCode = 1; }
+}
