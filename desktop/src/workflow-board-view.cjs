@@ -1,5 +1,5 @@
 'use strict';
-// 솔리오 「워크플로우」 방 안의 계기판 자리(2026-12-02). tools/workflow-board/의 다섯 탭 계기판을 WebContentsView 하나(space-view.cjs 짜임)에 띄운다.
+// 솔리오 「워크플로우」 방 안의 계기판 자리(2026-12-02). tools/workflow-board/의 네 탭 계기판(12-03부터 검정 방 겉)을 WebContentsView 하나(space-view.cjs 짜임)에 띄운다.
 // 짜임은 백업 방의 엔진 화면 자리(workbackup-view.cjs)와 같다.
 // - 세션은 따로(persist:workflow-board), 샌드박스 · 문맥 격리 · Node 없음, 새 창 거절, 쪽 옮기기 막기, workflow-board-ui://app/ 밖 요청 모두 막기.
 // - workflow-board-ui 처리기는 이 세션에만 단다. 정해진 파일 아홉 자리(ROUTES)만 내주고 그 밖은 모두 404다. 스킴 등록(standard · secure)은 main.cjs가 앱 준비 전에 한다.
@@ -159,7 +159,8 @@ function createWorkflowBoardDoor({
     if (alive()) return surface;
     ensureSession();
     const created = viewHost.createSurface({
-      backgroundColor: '#F6F6F4',
+      // 계기판은 솔리오 검정 방 겉이다(12-03 시안 가). 문서가 뜨기 전 빈 자리도 검정이어야 흰 번쩍임이 없다
+      backgroundColor: '#000000',
       webPreferences: { partition: PARTITION, preload, sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: false, nodeIntegrationInWorker: false, webviewTag: false, spellcheck: false, navigateOnDragDrop: false, safeDialogs: true, devTools: !packaged },
     });
     const contents = created.webContents;

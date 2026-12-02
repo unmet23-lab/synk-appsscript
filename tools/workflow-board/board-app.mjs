@@ -1,7 +1,15 @@
 import { createWorkflowBoardAdapter } from './solio-adapter.mjs';
 
+/* 솔리오 「워크플로우」 방의 계기판 화면(2026-12-03 다시 지음, 시안 가 「멈춘 것부터」, 유호님 「가로 넣어줘」).
+   맨 위 큰 문장이 멈춘 예약을 말하고, 그 아래 「지금 볼 일」, 단계마다 한 줄, 도구와 모델 용량, 시스템 건강이 이어진다.
+   탭은 넷(한눈에, 모든 예약, 도구와 모델, 쉬운 설명)이다. 시안과 까닭: docs/디자인/솔리오_워크플로우계기판_20261203/README.md
+   - 도구 줄(탭, 찾기, 쉬운 설명, 다시 읽기)은 index.html에 한 번만 있고 다시 그리지 않는다. 한글을 치는 동안 찾기 칸이 바뀌면 조합이 끊긴다
+   - 자료 통로는 solio-adapter.mjs 하나다(솔리오 앱, 로컬 서버, 저장된 HTML). 오프라인 내보내기(tools/워크플로우계기판.js)가 이 파일을
+     함수 안에 그대로 넣으므로 모듈 밖 문법(import.meta, 맨 위 await)을 쓰지 않는다 */
+
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const arr = (v) => (Array.isArray(v) ? v : []);
 
 // 오프라인 HTML 내보내기용 내장 JSON 읽기
 try {
@@ -13,813 +21,527 @@ try {
 
 const adapter = createWorkflowBoardAdapter(window);
 
+/* ── 주기 글 풀기 ── 스캐너가 주는 주기 글(cron, systemd, RRULE, 한글 글)을 셀 수 있는 꼴로. 시안 짓기.js의 parseSchedule과 같다 */
+const DOW = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+const KDOW = { 일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6 };
+const pad = (n) => String(n).padStart(2, '0');
+function expand(f, lo, hi) {
+  const out = new Set();
+  for (const part of f.split(',')) {
+    let m;
+    if (part === '*') for (let i = lo; i <= hi; i++) out.add(i);
+    else if ((m = /^\*\/(\d+)$/.exec(part))) for (let i = lo; i <= hi; i += Math.max(1, +m[1])) out.add(i);
+    else if ((m = /^(\d+)-(\d+)(?:\/(\d+))?$/.exec(part))) for (let i = +m[1]; i <= +m[2]; i += Math.max(1, +(m[3] || 1))) out.add(i);
+    else if (/^\d+$/.test(part)) out.add(+part);
+    else return null;
+  }
+  return [...out].sort((a, b) => a - b);
+}
+function parseSchedule(raw, name) {
+  const s = String(raw || '').replace(/\*\*/g, '').trim();
+  /* Windows 예약은 주기 글이 「Windows 예약 주기」뿐이고 이름 앞 【매일 22:10, 09:10】에 실제 주기가 있다 */
+  if (/Windows 예약 주기/.test(s)) {
+    const b = /^\s*[【[]([^】\]]+)[】\]]/.exec(String(name || ''));
+    const r = b ? parseSchedule(b[1]) : null;
+    return r && r.kind !== 'event' ? r : { kind: 'unknown' };
+  }
+  let m;
+  if (/꺼 둠/.test(s)) return { kind: 'off' };
+  if ((m = /^([\d*/,-]+)\s+([\d*/,-]+)\s+([\d*/,-]+)\s+([\d*/,-]+)\s+([\d*/,-]+)(\s|$)/.exec(s))) {
+    const mins = expand(m[1], 0, 59), hours = expand(m[2], 0, 23);
+    if (!mins || !hours || m[3] !== '*' || m[4] !== '*') return { kind: 'unknown' };
+    const days = m[5] === '*' ? null : expand(m[5], 0, 7);
+    if (m[5] !== '*' && !(days && days.length)) return { kind: 'unknown' };
+    const dow = days ? [...new Set(days.map((d) => d % 7))].sort((a, b) => a - b) : null;
+    return { kind: 'times', mins: hours.flatMap((h) => mins.map((x) => h * 60 + x)), dow };
+  }
+  if ((m = /^(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?\*-\*-\*\s+(\d{1,2}):(\d{2})/.exec(s))) return { kind: 'times', mins: [+m[2] * 60 + +m[3]], dow: m[1] ? [DOW[m[1]]] : null };
+  if ((m = /FREQ=MINUTELY;INTERVAL=(\d+)/.exec(s))) return { kind: 'every', min: Math.max(1, +m[1]) };
+  if ((m = /FREQ=HOURLY;INTERVAL=(\d+)/.exec(s))) return { kind: 'every', min: Math.max(1, +m[1]) * 60 };
+  if ((m = /^every\s+(\d+)m\b/.exec(s))) return { kind: 'every', min: Math.max(1, +m[1]) };
+  if ((m = /^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})/.exec(s))) return { kind: 'once', at: `${m[1]} ${pad(m[2])}:${m[3]}` };
+  if ((m = /^(?:매주\s*)?([월화수목금토일])(?:요일)?\s+(\d{1,2}):(\d{2})/.exec(s))) return { kind: 'times', mins: [+m[2] * 60 + +m[3]], dow: [KDOW[m[1]]] };
+  if ((m = /(\d+)일마다/.exec(s))) return { kind: 'every', min: Math.max(1, +m[1]) * 1440 };
+  if (/이틀에 한 번/.test(s)) return { kind: 'every', min: 2880 };
+  if (/^매일/.test(s)) { const t = [...s.replace(/\(.*$/, '').matchAll(/(\d{1,2}):(\d{2})/g)].map((x) => +x[1] * 60 + +x[2]); if (t.length) return { kind: 'times', mins: t, dow: null }; }
+  if ((m = /^(\d+)분(마다|\()/.exec(s))) return { kind: 'every', min: Math.max(1, +m[1]) };
+  if ((m = /^(\d+)시간(마다|\(|$)/.exec(s))) return { kind: 'every', min: Math.max(1, +m[1]) * 60 };
+  return { kind: 'event' };
+}
+
+/* ── 때 ── 자료의 때는 모두 한국 시각 「YYYY-MM-DD HH:MM」이다. 분 단위 수로 바꿔 셈한다 */
+const toMin = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : null; };
+const kstNow = () => Math.floor((Date.now() + 9 * 3600000) / 60000);
+let NOW = kstNow();
+const hm = (min) => { const d = new Date(min * 60000); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+const day = (min) => Math.floor(min / 1440);
+const md = (min) => { const d = new Date(min * 60000); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; };
+function whenLabel(t) {
+  if (t == null) return '';
+  const dd = day(NOW) - day(t);
+  return dd <= 0 ? hm(t) : dd === 1 ? `어제 ${hm(t)}` : md(t);
+}
+function stampLabel(t) {
+  if (t == null) return '';
+  const dd = day(NOW) - day(t);
+  return dd <= 0 ? hm(t) : dd === 1 ? `어제 ${hm(t)}` : `${md(t)} ${hm(t)}`;
+}
+function whenSpoken(t) {
+  if (t == null) return '';
+  const d = new Date(t * 60000), h = d.getUTCHours(), m = d.getUTCMinutes();
+  const part = h < 6 ? '새벽' : h < 12 ? '오전' : h < 18 ? '오후' : '밤';
+  const hh = h % 12 === 0 ? 12 : h % 12;
+  const dd = day(NOW) - day(t);
+  const dayWord = dd === 0 ? '오늘' : dd === 1 ? '어제' : dd === -1 ? '내일' : md(t);
+  return `${dayWord} ${part} ${hh}시${m ? ` ${m}분` : ''}`;
+}
+
+/* ── 상태 ── */
 const state = {
-  snapshot: null,
-  tab: 'overview',
-  search: '',
-  beginnerMode: true,
-  wfActor: 'all',
-  wfStage: 'all',
-  wfStatus: 'active_only',
-  ghSub: 'external',
-  hfSub: 'all',
-  selectedItem: null,
+  snapshot: null, tab: 'flow', q: '', roles: true,
+  stageA: null, st: 'all', actor: 'all', stage: 'all', grp: 'gh', sub: 'all',
+  side: null, sideFrom: null, busy: false,
 };
 
-function showToast(msg) {
-  const el = $('#toast');
-  if (!el) return;
-  el.textContent = msg;
-  el.hidden = false;
-  clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => { el.hidden = true; }, 4000);
-}
-
-function positionJellyIndicator(trackEl) {
-  if (!trackEl) return;
-  const indicator = trackEl.querySelector('.jelly-indicator');
-  const active = trackEl.querySelector('.jelly-tab.is-active');
-  if (!indicator || !active) return;
-  indicator.style.width = `${active.offsetWidth}px`;
-  indicator.style.transform = `translateX(${active.offsetLeft}px)`;
-}
-
-function statusBadge(status, label) {
-  const cls = status === 'active' || status === 'running'
-    ? 'is-ok'
-    : status === 'attention'
-      ? 'is-warn'
-      : status === 'one_off'
-        ? 'is-oneoff'
-        : 'is-off';
-  return `<span class="badge ${cls}">${esc(label || status)}</span>`;
-}
-
-// 검색용 소문자 합본. 스냅샷을 받을 때 항목마다 한 번만 만들고, 항목 객체에는 칸을 더하지 않는다(WeakMap).
-// 칸 사이는 검색창에 들어올 수 없는 NUL로 이어, 두 칸에 걸친 글이 잘못 걸리지 않는다.
-const SEARCH_FIELDS = {
-  workflow: (w) => [w.name, w.actorLabel, w.stageLabel, w.shortRole, w.description, w.model, w.codePath, w.sourceTag],
-  github: (a) => [a.name, a.category, a.shortRole, a.sourceDisplay, a.localPathDisplay],
-  huggingface: (m) => [m.name, m.task, m.shortRole, m.kindLabel, m.localPathDisplay],
-};
-const searchHay = new WeakMap();
+/* ── 자료 다듬기 ── 항목 객체에는 칸을 더하지 않는다(WeakMap). 주기 풀이와 찾기용 소문자 합본은 받을 때 한 번만 만든다 */
+const spMap = new WeakMap();
+const hayMap = new WeakMap();
+const clean = (s) => String(s || '').replace(/\*\*/g, '').trim();
 const hayOf = (fields) => fields.map((f) => String(f || '')).join('\u0000').toLowerCase();
+const wfFields = (w) => [w.name, w.actorLabel, w.stageLabel, w.shortRole, w.description, w.model, w.codePath, w.sourceTag, clean(w.schedule)];
+const assetFields = (a) => [a.name, a.category, a.task, a.shortRole, a.kindLabel, a.sourceDisplay, a.localPathDisplay];
 
-function prepareSearchIndex(snap) {
-  if (!snap || typeof snap !== 'object') return snap;
-  const index = (list, fieldsOf) => {
-    for (const item of Array.isArray(list) ? list : []) {
-      if (item && typeof item === 'object') searchHay.set(item, hayOf(fieldsOf(item)));
-    }
+function prepare(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('계기판 자료를 읽지 못했습니다.');
+  const snap = {
+    ...raw,
+    summary: raw.summary && typeof raw.summary === 'object' ? raw.summary : {},
+    rsi: raw.rsi && typeof raw.rsi === 'object' ? raw.rsi : {},
+    stages: arr(raw.stages).filter((s) => s && typeof s === 'object').slice().sort((a, b) => (a.order || 0) - (b.order || 0)),
+    actors: arr(raw.actors).filter((a) => a && typeof a === 'object'),
+    workflows: arr(raw.workflows).filter((w) => w && typeof w === 'object'),
+    githubAssets: arr(raw.githubAssets).filter((a) => a && typeof a === 'object'),
+    huggingfaceAssets: arr(raw.huggingfaceAssets).filter((a) => a && typeof a === 'object'),
+    hfTaskBreakdown: arr(raw.hfTaskBreakdown).filter((r) => r && typeof r === 'object'),
   };
-  index(snap.workflows, SEARCH_FIELDS.workflow);
-  index(snap.githubAssets, SEARCH_FIELDS.github);
-  index(snap.huggingfaceAssets, SEARCH_FIELDS.huggingface);
+  for (const w of snap.workflows) {
+    spMap.set(w, parseSchedule(w.schedule, w.name));
+    hayMap.set(w, hayOf(wfFields(w)));
+  }
+  for (const a of [...snap.githubAssets, ...snap.huggingfaceAssets]) hayMap.set(a, hayOf(assetFields(a)));
   return snap;
 }
+const spOf = (w) => spMap.get(w) || { kind: 'event' };
+const match = (item, q) => !q || (hayMap.get(item) || '').includes(q);
+const needle = () => state.q.trim().toLowerCase();
 
-/** 지금 검색어(앞뒤 공백을 떼고 소문자). 화면을 한 번 그릴 때 한 번만 구한다. */
-function searchNeedle() {
-  return state.search.trim().toLowerCase();
-}
-
-function matchesSearch(item, q, kind) {
-  if (!q) return true;
-  let hay = searchHay.get(item);
-  if (hay === undefined) {
-    hay = hayOf(SEARCH_FIELDS[kind](item));
-    searchHay.set(item, hay);
+const STATUS = { active: '가동 중', running: '가동 중', attention: '확인 필요', paused: '꺼 둠', one_off: '한 번만' };
+const isOn = (w) => w.status === 'active' || w.status === 'running';
+const stCls = (w) => (w.status === 'attention' ? 'bad' : w.status === 'paused' ? 'off' : w.status === 'one_off' ? '' : 'on');
+const lit = (w) => w.status !== 'paused';
+const byRecent = (a, b) => (b.status === 'attention') - (a.status === 'attention') || (toMin(b.lastRun) ?? -1) - (toMin(a.lastRun) ?? -1) || String(a.name).localeCompare(String(b.name), 'ko');
+/* 이름 앞에 붙은 【매일 19:30】 같은 주기 꼬리는 일정 칸이 따로 말하므로 뗀다 */
+const NAME_SCHED = /^\s*[【[]([^】\]]*(?:\d{1,2}:\d{2}|마다|매일|매주)[^】\]]*)[】\]]\s*/;
+const nm = (w) => clean(w.name).replace(NAME_SCHED, '') || clean(w.name) || '이름 없는 예약';
+/* 하는 일 칸에 실행 파일 경로만 들어 있는 예약은 줄에서 비운다(옆 칸의 「자리」가 보인다) */
+const roleOf = (w) => { const r = clean(w.shortRole); return /^[A-Za-z]:\\|^\//.test(r) ? '' : r; };
+/* 받침이 있으면 이, 없으면 가 */
+const ga = (t) => { const s = String(t), c = s.charCodeAt(s.length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? '이' : '가'; };
+/* 처음 보는 사람도 알게: 멈춘 예약은 하는 일을 먼저 말하고 이름은 괄호에 둔다. 오류 번호는 옆 칸에만 */
+const doing = (w) => { const r = roleOf(w); if (!r) return ''; return /(등록|실행|확인|수집|동기화|정리|점검|감시|발행|게시|백업|생성|갱신|기록|알림|처리|분류|판정|조사)$/.test(r) ? `${r}하는 일` : ''; };
+const whoFailed = (w) => { const d = doing(w); return d ? `${esc(d)}(<em>${esc(nm(w))}</em>)이` : `<em>${esc(nm(w))}</em>${ga(nm(w))}`; };
+const resultWord = (w) => (w.status === 'attention' ? `실패${w.lastResult ? `(${w.lastResult})` : ''}` : (w.lastResult || '기록 있음'));
+const DOWK = '일월화수목금토';
+function sched(w) {
+  const sp = spOf(w);
+  if (sp.kind === 'every') { const m = sp.min; return m % 1440 === 0 ? (m === 1440 ? '하루에 한 번' : `${m / 1440}일마다`) : m % 60 === 0 ? `${m / 60}시간마다` : `${m}분마다`; }
+  if (sp.kind === 'times') {
+    const ms = [...new Set(sp.mins)].sort((a, b) => a - b);
+    const step = ms.length > 2 ? ms[1] - ms[0] : 0;
+    const even = step && ms.every((v, i) => !i || v - ms[i - 1] === step) && ms.length * step === 1440;
+    const at = even ? (step % 60 ? `${step}분마다` : `${step / 60}시간마다`) : ms.length > 3 ? `하루 ${ms.length}번` : ms.map(hm).join(', ');
+    if (!sp.dow) return even || ms.length > 3 ? at : `매일 ${at}`;
+    return `${sp.dow.map((d) => DOWK[d]).join(', ')}요일 ${at}`;
   }
-  return hay.includes(q);
+  if (sp.kind === 'once') { const t = toMin(sp.at); return t == null ? '한 번' : `${md(t)} ${hm(t)} 한 번`; }
+  if (sp.kind === 'unknown') return 'Windows 예약표대로';
+  if (sp.kind === 'off') return '정해진 때 없음';
+  return clean(w.schedule).split(/[(,]/)[0].replace(/\s*\/\s*/g, ' 또는 ').trim() || '일이 생길 때';
 }
-
-function openDrawer(item, kind) {
-  state.selectedItem = { item, kind };
-  const drawer = $('#detail-drawer');
-  const backdrop = $('#drawer-backdrop');
-  $('#drawer-kind').textContent = kind === 'workflow'
-    ? `${item.actorLabel} / ${item.stageLabel}`
-    : kind === 'github'
-      ? item.kindLabel
-      : `${item.kindLabel} / ${item.task}`;
-  $('#drawer-title').textContent = item.name;
-
-  let html = '';
-  html += `<div class="drawer-box"><h3>무슨 역할을 하나요</h3><p>${esc(item.shortRole || item.description)}</p></div>`;
-  if (kind === 'workflow') {
-    html += `<div class="drawer-box"><h3>왜 이 워크플로우가 필요한가요</h3><p>${esc(item.whyNeeded)}</p></div>`;
-    html += `<div class="drawer-box"><h3>초보자와 1인 기업가 활용 팁</h3><p>${esc(item.founderTip)}</p></div>`;
-    html += `
-      <dl class="drawer-kv">
-        <dt>담당 주체</dt><dd>${esc(item.actorLabel)}</dd>
-        <dt>단계</dt><dd>${esc(item.stageLabel)}</dd>
-        <dt>현재 상태</dt><dd>${statusBadge(item.status, item.statusLabel)}</dd>
-        <dt>실행 주기</dt><dd>${esc(item.schedule)}</dd>
-        <dt>사용 모델</dt><dd>${esc(item.model)}</dd>
-        ${item.lastRun ? `<dt>최근 실행</dt><dd>${esc(item.lastRun)} (${esc(item.lastResult || '기록 있음')})</dd>` : ''}
-        <dt>위치</dt><dd class="mono">${esc(item.codePath || '내부 정의')}</dd>
-      </dl>
-    `;
-    if (item.description && item.description !== item.shortRole) {
-      html += `<div class="drawer-box"><h3>세부 동작 설명</h3><p>${esc(item.description)}</p></div>`;
+/* 창 안에서 그 예약이 돌 때(분). 다음 실행을 셀 때만 쓴다 */
+function planned(w, from, to) {
+  const sp = spOf(w); const out = [];
+  if (!lit(w)) return out;
+  if (sp.kind === 'every') {
+    const a = toMin(w.lastRun); if (a == null) return out;
+    const step = sp.min; const k = Math.ceil((from - a) / step);
+    for (let t = a + k * step; t <= to && out.length < 400; t += step) out.push(t);
+  } else if (sp.kind === 'times') {
+    for (let d = day(from); d <= day(to); d++) {
+      const dow = new Date(d * 86400000).getUTCDay();
+      if (sp.dow && !sp.dow.includes(dow)) continue;
+      for (const m of sp.mins) { const t = d * 1440 + m; if (t >= from && t <= to) out.push(t); }
     }
-  } else {
-    html += `<div class="drawer-box"><h3>1인 기업가 실전 팁</h3><p>${esc(item.beginnerTip)}</p></div>`;
-    html += `
-      <dl class="drawer-kv">
-        <dt>분류</dt><dd>${esc(kind === 'github' ? item.category : item.task)}</dd>
-        <dt>연결 상태</dt><dd><span class="badge ${item.usedInWorkflow ? 'is-ok' : 'is-info'}">${esc(item.usageLabel)}</span></dd>
-        <dt>용량</dt><dd class="mono">${esc(item.sizeLabel)}</dd>
-        ${item.updatedAt ? `<dt>최근 갱신</dt><dd>${esc(item.updatedAt)}</dd>` : ''}
-        ${item.licenseNote ? `<dt>참고</dt><dd>${esc(item.licenseNote)}</dd>` : ''}
-        <dt>로컬 경로</dt><dd class="mono">${esc(item.localPathDisplay)}</dd>
-      </dl>
-      <div class="asset-actions">
-        ${item.sourceUrl ? `<a class="btn-quiet" href="${esc(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">원본 페이지 열기</a>` : ''}
-        ${item.canOpenFolder && adapter.canOpenFolder ? `<button type="button" class="btn-quiet" data-open-folder="${esc(item.id)}">내 PC 폴더 열기</button>` : ''}
-      </div>
-    `;
+    out.sort((a, b) => a - b);
+  } else if (sp.kind === 'once') {
+    const t = toMin(sp.at); if (t != null && t >= from && t <= to) out.push(t);
   }
+  return out;
+}
+function nextRun(w) { const p = planned(w, NOW + 1, NOW + 2880); return p.length ? p[0] : null; }
+const gb = (b) => (b >= 1e9 ? `${(b / 1073741824).toFixed(2)} GB` : `${Math.round(b / 1048576)} MB`);
 
-  $('#drawer-body').innerHTML = html;
-  drawer.hidden = false;
-  backdrop.hidden = false;
-  drawer.setAttribute('aria-hidden', 'false');
+/* ── 공통 부품 ── */
+function seg(id, items, cur, label, sm) {
+  return `<div class="seg${sm ? ' sm' : ''}" id="${id}" role="tablist" aria-label="${esc(label)}"><span class="jelly" aria-hidden="true"></span>${items.map((it) => `<button type="button" role="tab" data-k="${esc(it.k)}" aria-selected="${it.k === cur}">${esc(it.label)}${it.n != null ? `<small>${it.n}</small>` : ''}</button>`).join('')}</div>`;
+}
+/* 젤리는 화면을 다시 그려도 앞 자리에서 새 자리로 옮겨 간다. 처음 서는 젤리는 움직이지 않고 바로 선다 */
+const lastJelly = {};
+function placeJelly(el) {
+  if (!el) return;
+  const j = el.querySelector('.jelly'), b = el.querySelector('button[aria-selected="true"]');
+  if (!j || !b || !b.offsetWidth) return;
+  const to = { left: b.offsetLeft, top: b.offsetTop, width: b.offsetWidth };
+  const set = (p) => { j.style.left = `${p.left}px`; j.style.top = `${p.top}px`; j.style.width = `${p.width}px`; };
+  if (!j.style.width) { j.style.transition = 'none'; set(lastJelly[el.id] || to); void j.offsetWidth; j.style.transition = ''; }
+  set(to); lastJelly[el.id] = to;
+}
+const SEGS = ['#tabs', '#grp', '#f-st', '#f-sub'];
+const placeAll = () => SEGS.forEach((s) => placeJelly($(s)));
+
+function wfLine(w, opt = {}) {
+  const D = state.snapshot;
+  const ac = D.actors.find((a) => a.id === w.actor), role = roleOf(w);
+  return `<li><button type="button" class="ln${opt.big ? ' big' : ''}" data-wf="${esc(w.id)}">
+    <span class="w">${esc(whenLabel(toMin(w.lastRun)) || '—')}</span>
+    <span class="t">${opt.tag ? `<span class="tag${w.status === 'attention' ? ' bad' : ''}">${esc(opt.tag)}</span>` : ''}${esc(opt.title || nm(w))}${state.roles && role && !opt.big ? `<small>${esc(role)}</small>` : ''}</span>
+    <span class="m" title="${esc(clean(w.schedule))}"><b>${esc(sched(w))}</b><small>${esc(ac ? ac.name : w.actorLabel)}</small></span>
+    ${opt.go ? `<span class="go btn">${esc(opt.go)}</span>` : `<span class="s ${stCls(w)}">${esc(STATUS[w.status] || w.statusLabel || '')}</span>`}
+  </button></li>`;
+}
+function barRow(n, v, small, bytes, max, top) {
+  return `<div class="br${top ? ' top' : ''}"><span class="n">${esc(n)}</span><span class="bb"><i style="--v:${Math.max(2, Math.round(bytes / Math.max(1, max) * 100))}%"></i></span><span class="v">${esc(v)}${small ? `<small>${esc(small)}</small>` : ''}</span></div>`;
+}
+const ghBytes = (D) => D.githubAssets.filter((a) => a.kind !== 'own-repo').reduce((s, a) => s + (a.sizeBytes || 0), 0);
+const hfBytes = (D) => (Number.isFinite(D.summary.hfTotalBytes) ? D.summary.hfTotalBytes : D.huggingfaceAssets.reduce((s, a) => s + (a.sizeBytes || 0), 0));
+/* 「꺼 둔 6개와 한 번만 도는 7개는 쉬는 중입니다」. 없는 쪽은 말하지 않는다 */
+function resting(paused, once) {
+  const parts = [];
+  if (paused) parts.push(`꺼 둔 ${paused}개`);
+  if (once) parts.push(`한 번만 도는 ${once}개`);
+  return parts.length ? `${parts.join('와 ')}는 쉬는 중입니다.` : '';
 }
 
-function closeDrawer() {
-  const drawer = $('#detail-drawer');
-  const backdrop = $('#drawer-backdrop');
-  drawer.hidden = true;
-  backdrop.hidden = true;
-  drawer.setAttribute('aria-hidden', 'true');
-  state.selectedItem = null;
-}
+/* ── 한눈에: 멈춘 것부터 ── 솔리오 알림함 · 구독 방 그대로. 맨 위 한 문장이 멈춘 것을 말하고, 그 아래 단계마다 한 줄 */
+function viewFlow(D) {
+  const W = D.workflows, S = D.stages;
+  const attention = W.filter((w) => w.status === 'attention').sort(byRecent);
+  const att = attention[0];
+  const on = W.filter(isOn).length, paused = W.filter((w) => w.status === 'paused').length, once = W.filter((w) => w.status === 'one_off').length;
+  const rest = resting(paused, once);
+  const onLine = rest ? `가동 중인 ${on}개는 제때 돌고 있고, ${rest}` : `가동 중인 ${on}개는 제때 돌고 있습니다.`;
+  let say;
+  if (!W.length) say = `아직 찾은 예약이 없습니다.<span class="then">이 PC의 Windows 예약, 헤르메스, Claude와 GPT 예약을 찾지 못했습니다. 잠시 뒤 다시 읽어 보세요.</span>`;
+  else if (att) {
+    const when = whenSpoken(toMin(att.lastRun));
+    say = `예약 ${W.length}개 중 ${attention.length}개가 멈췄습니다.<span class="then">${attention.length > 1 ? '가장 최근에는 ' : ''}${whoFailed(att)} ${when ? `${esc(when)}에 ` : ''}<span class="bad">실패</span>했습니다. ${onLine}</span>`;
+  } else say = `예약 ${W.length}개 가운데 멈춘 것이 없습니다.<span class="then">${onLine}</span>`;
 
-function renderOverview(snap) {
-  const { summary, rsi, stages, actors, workflows, huggingfaceAssets } = snap;
-  const attentionList = workflows.filter((w) => w.status === 'attention');
-  const idleHeavyModels = huggingfaceAssets
-    .filter((m) => !m.usedInWorkflow && m.sizeBytes > 100 * 1024 * 1024)
-    .sort((a, b) => b.sizeBytes - a.sizeBytes)
-    .slice(0, 4);
+  const stageOf = (id) => S.find((s) => s.id === id);
+  const stageTag = (w) => { const s = stageOf(w.stage); return s ? `${s.order}단계 ${s.shortName || s.name}, 확인 필요` : '확인 필요'; };
+  const open = state.stageA;
+  const stageRows = S.map((s) => {
+    const list = W.filter((w) => w.stage === s.id).sort(byRecent);
+    const bad = list.some((w) => w.status === 'attention');
+    const last = list.map((w) => toMin(w.lastRun)).filter((v) => v != null).sort((a, b) => b - a)[0];
+    const allEvent = list.length > 0 && list.every((w) => spOf(w).kind === 'event');
+    const ex = open === s.id;
+    const count = Number.isFinite(s.count) ? s.count : list.length, active = Number.isFinite(s.activeCount) ? s.activeCount : list.filter(isOn).length;
+    return `<button type="button" class="row${bad ? ' hot' : ''}" data-stage-a="${esc(s.id)}" aria-expanded="${ex}">
+        <span class="nm">${esc(s.name)}${state.roles && s.role ? `<small>${esc(s.role)}</small>` : ''}</span>
+        <span class="gauge"><i style="--v:${Math.round(active / Math.max(1, count) * 100)}%"></i></span>
+        <span class="val">${active}<small> / ${count}</small></span>
+        <span class="when${bad ? ' bad' : ''}">${bad ? '멈춘 것 있음' : last != null ? `마지막 ${esc(whenLabel(last))}` : allEvent ? '일이 생길 때 돎' : '실행 기록 없음'}</span>
+        <span class="chev" aria-hidden="true"></span>
+      </button>${ex ? `<div class="fold"><ul class="list">${list.length ? list.slice(0, 8).map((w) => wfLine(w)).join('') : '<li class="empty">이 단계에는 아직 예약이 없습니다.</li>'}${list.length > 8 ? `<li><button type="button" class="ln more-ln" data-jump-stage="${esc(s.id)}"><span class="w"></span><span class="t">이 단계 예약 ${list.length}개 모두 보기 ›</span></button></li>` : ''}</ul></div>` : ''}`;
+  }).join('');
 
-  const rsiHtml = rsi.connected && rsi.metrics
-    ? `
-      <div class="rsi-grid">
-        <div class="rsi-axis">
-          <h3>마감과 지침 군살</h3>
-          <div class="rsi-metric">${rsi.metrics.bloatedDocs.length}개 비만 문서</div>
-          <div class="rsi-detail">낡은 표현 ${rsi.metrics.staleOldCount}건, 만료 문구 ${rsi.metrics.expiredClauses}건</div>
-        </div>
-        <div class="rsi-axis">
-          <h3>완성도와 슬롭 방지</h3>
-          <div class="rsi-metric">${rsi.metrics.firstPassRate != null ? rsi.metrics.firstPassRate + '%' : '집계 대기'}</div>
-          <div class="rsi-detail">첫 판 통과율, 취향 적중 ${rsi.metrics.tasteHitRate != null ? rsi.metrics.tasteHitRate + '%' : '집계 중'}, 수집 점검 ${rsi.metrics.collectionIssues}건</div>
-        </div>
-        <div class="rsi-axis">
-          <h3>속도와 관문 가성비</h3>
-          <div class="rsi-metric">${rsi.metrics.repeatedReviews}건 반복 검수</div>
-          <div class="rsi-detail">자동 고침 후보 ${rsi.metrics.autoFixCandidates}곳, 재설계 제안 ${rsi.metrics.redesignCandidates.length}건</div>
-        </div>
-      </div>
-    `
-    : `<div class="rsi-wait-box">${esc(rsi.summaryText)}</div>`;
-
-  return `
-    <section class="kpi-grid" aria-label="핵심 현황 요약">
-      <div class="kpi-card">
-        <span class="kpi-label">전체 워크플로우</span>
-        <span class="kpi-value">${summary.totalWorkflows}개</span>
-        <span class="kpi-sub">가동 중 ${summary.activeWorkflows}개, 꺼짐 ${summary.pausedWorkflows}개, 1회성 ${summary.oneOffWorkflows}개</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">지금 확인할 항목</span>
-        <span class="kpi-value">${summary.attentionWorkflows}건</span>
-        <span class="kpi-sub">${summary.attentionWorkflows === 0 ? '실패하거나 멈춘 예약 없음' : '오류 또는 대기 상태 확인 필요'}</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">GitHub 자산</span>
-        <span class="kpi-value">${summary.githubTotal}개</span>
-        <span class="kpi-sub">외부 도구/스킬 ${summary.githubExternalCount}개 (${esc(summary.githubTotalSizeLabel)}), 내 저장소 ${summary.githubOwnRepoCount}개</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">허깅페이스와 로컬 AI</span>
-        <span class="kpi-value">${summary.hfTotal}개</span>
-        <span class="kpi-sub">총 용량 ${esc(summary.hfTotalSizeLabel)} (모델 ${summary.hfModelsCount}, 스페이스 ${summary.hfSpacesCount})</span>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>RSI 시스템 건강 계기판 연동</h2>
-          <p>${esc(rsi.summaryText)}</p>
-        </div>
-        <span class="badge ${rsi.connected ? 'is-ok' : 'is-oneoff'}">${rsi.connected ? '스냅샷 연결됨' : '스냅샷 대기 중'}</span>
-      </div>
-      ${rsiHtml}
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>한눈에 보는 7단계 자동화 흐름</h2>
-          <p>초보자도 이해할 수 있도록 수집부터 자가개선까지 순서대로 나누었습니다. 카드를 누르면 해당 단계 작업만 바로 봅니다.</p>
-        </div>
-      </div>
-      <div class="pipeline-flow">
-        ${stages.map((st) => `
-          <button type="button" class="stage-card" data-jump-stage="${esc(st.id)}">
-            <span class="stage-num">STEP ${st.order}</span>
-            <span class="stage-title">${esc(st.name)}</span>
-            <span class="stage-count">${st.activeCount}개 가동 / 전체 ${st.count}</span>
-            ${state.beginnerMode ? `<span class="stage-role">${esc(st.role)}</span>` : ''}
-          </button>
-        `).join('')}
-      </div>
-    </section>
-
-    <div class="two-col">
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>주체별 역할 분담</h2>
-            <p>각 AI 모델과 실행 도구가 맡은 전문 영역입니다. 누르면 해당 주체 작업으로 이동합니다.</p>
-          </div>
-        </div>
-        <div class="actor-cards">
-          ${actors.map((ac) => `
-            <button type="button" class="actor-card" data-jump-actor="${esc(ac.id)}">
-              <div class="actor-top">
-                <span class="actor-name">${esc(ac.name)}</span>
-                <span class="actor-cnt">${ac.activeCount}/${ac.count}</span>
-              </div>
-              <span class="actor-sub">${esc(ac.subtitle)}</span>
-              ${state.beginnerMode ? `<span class="actor-desc">${esc(ac.roleSummary)}</span>` : ''}
-            </button>
-          `).join('')}
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>지금 살펴보면 좋은 점</h2>
-            <p>확인이 필요한 예약이나 용량이 큰 미연결 모델만 추렸습니다.</p>
-          </div>
-        </div>
-        ${attentionList.length ? `
-          <h3 style="margin:0 0 8px;font-size:13.5px;">확인 필요 워크플로우</h3>
-          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
-            ${attentionList.slice(0, 5).map((w) => `
-              <button type="button" class="actor-card" data-inspect-wf="${esc(w.id)}">
-                <div class="actor-top">
-                  <span class="actor-name">${esc(w.name)}</span>
-                  ${statusBadge(w.status, w.statusLabel)}
-                </div>
-                <span class="actor-desc">${esc(w.lastResult || w.shortRole)}</span>
-              </button>
-            `).join('')}
-          </div>
-        ` : '<p style="margin:0 0 14px;color:var(--meadow-deep);font-weight:600;">현재 오류로 멈춰 있는 주요 워크플로우가 없습니다.</p>'}
-
-        ${idleHeavyModels.length ? `
-          <h3 style="margin:0 0 8px;font-size:13.5px;">용량이 큰 미연결 로컬 모델</h3>
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            ${idleHeavyModels.map((m) => `
-              <button type="button" class="actor-card" data-inspect-hf="${esc(m.id)}">
-                <div class="actor-top">
-                  <span class="actor-name">${esc(m.name)}</span>
-                  <span class="mono">${esc(m.sizeLabel)}</span>
-                </div>
-                <span class="actor-desc">${esc(m.shortRole)}</span>
-              </button>
-            `).join('')}
-          </div>
-        ` : ''}
-      </section>
+  const gh = ghBytes(D), hf = hfBytes(D), max = Math.max(gh, hf);
+  const r = D.rsi.connected ? D.rsi.metrics : null;
+  const doc = r && arr(r.bloatedDocs)[0];
+  const pct = (v) => (v == null ? '집계 중' : `${v}%`);
+  const body = `
+    ${att ? `<h2 class="h">지금 볼 일 <small>${attention.length}</small></h2>
+      <ul class="list">${attention.map((w) => wfLine(w, { big: true, tag: stageTag(w), title: `${nm(w)}${ga(nm(w))} 실패했습니다.`, go: '기록 보기' })).join('')}</ul>` : ''}
+    <h2 class="h">단계마다 <small>가동 중 / 전체</small></h2>
+    <div class="stg">${stageRows || '<p class="empty" style="grid-column:1 / -1">단계 자료가 없습니다.</p>'}</div>
+    <h2 class="h">도구와 모델 <small>이 PC에 받아 둔 것</small><button type="button" class="quiet more" data-tab="assets">모두 보기</button></h2>
+    <div class="bars">
+      ${barRow('GitHub 도구', D.summary.githubTotalSizeLabel || gb(gh), `${D.githubAssets.length}개`, gh, max, gh >= hf)}
+      ${barRow('허깅페이스와 로컬 모델', D.summary.hfTotalSizeLabel || gb(hf), `${D.huggingfaceAssets.length}개`, hf, max, hf > gh)}
     </div>
-  `;
+    ${r ? `<h2 class="h">시스템 건강 ${D.rsi.snapshotDate ? `<small>${esc(D.rsi.snapshotDate)} 기준</small>` : ''}</h2>
+    <div class="diag">
+      <div class="dl"><span>지침 문서 무게</span><b>${arr(r.bloatedDocs).length}개</b><span>${doc ? `${esc(doc.경로 || '문서 하나')}가 ${doc.상한비율 ? `상한의 ${esc(doc.상한비율)}%입니다.` : '상한을 넘었습니다.'}` : '상한에 닿은 문서가 없습니다.'}</span></div>
+      <div class="dl"><span>첫 판 통과율</span><b>${esc(pct(r.firstPassRate))}</b><span>취향 적중 ${esc(pct(r.tasteHitRate))}, 수집 점검 ${esc(r.collectionIssues ?? 0)}건</span></div>
+      <div class="dl"><span>다시 한 검수</span><b>${esc(r.repeatedReviews ?? 0)}건</b><span>자동으로 고칠 수 있는 곳 ${esc(r.autoFixCandidates ?? 0)}곳, 다시 짤 곳 ${arr(r.redesignCandidates).length}건</span></div>
+    </div>` : ''}`;
+  return { say, body };
 }
 
-function renderWorkflows(snap) {
-  const { workflows, actors, stages } = snap;
-  const q = searchNeedle();
-  const filtered = workflows.filter((w) => {
-    if (state.wfActor !== 'all' && w.actor !== state.wfActor) return false;
-    if (state.wfStage !== 'all' && w.stage !== state.wfStage) return false;
-    if (state.wfStatus === 'active_only' && !['active', 'running', 'attention'].includes(w.status)) return false;
-    if (state.wfStatus === 'paused' && w.status !== 'paused') return false;
-    if (state.wfStatus === 'one_off' && w.status !== 'one_off') return false;
-    return matchesSearch(w, q, 'workflow');
-  });
-
-  return `
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>전체 워크플로우 (${filtered.length}건)</h2>
-          <p>헤르메스, GPT, Claude, Gemini, Grok, Windows 예약, 서버 타이머, 품질 관문을 한곳에서 필터링합니다. 줄을 누르면 상세 역할이 열립니다.</p>
-        </div>
-      </div>
-
-      <div class="filter-bar">
-        <div class="filter-selects">
-          <select id="wf-actor-sel" class="filter-select" aria-label="주체 필터">
-            <option value="all" ${state.wfActor === 'all' ? 'selected' : ''}>모든 주체</option>
-            ${actors.map((a) => `<option value="${esc(a.id)}" ${state.wfActor === a.id ? 'selected' : ''}>${esc(a.name)} (${a.count})</option>`).join('')}
-          </select>
-
-          <select id="wf-stage-sel" class="filter-select" aria-label="단계 필터">
-            <option value="all" ${state.wfStage === 'all' ? 'selected' : ''}>모든 단계</option>
-            ${stages.map((s) => `<option value="${esc(s.id)}" ${state.wfStage === s.id ? 'selected' : ''}>${s.order}단계 ${esc(s.name)} (${s.count})</option>`).join('')}
-          </select>
-
-          <select id="wf-status-sel" class="filter-select" aria-label="상태 필터">
-            <option value="active_only" ${state.wfStatus === 'active_only' ? 'selected' : ''}>상시 가동 및 주의 항목만</option>
-            <option value="all" ${state.wfStatus === 'all' ? 'selected' : ''}>1회성과 꺼짐 포함 전체</option>
-            <option value="paused" ${state.wfStatus === 'paused' ? 'selected' : ''}>꺼짐 항목만</option>
-            <option value="one_off" ${state.wfStatus === 'one_off' ? 'selected' : ''}>1회성 예약만</option>
-          </select>
-        </div>
-      </div>
-
-      ${filtered.length === 0
-        ? '<div class="empty-state">조건에 맞는 워크플로우가 없습니다. 필터를 넓히거나 검색어를 지워 보세요.</div>'
-        : `
-          <table class="list-table">
-            <thead>
-              <tr>
-                <th style="width:120px;">주체</th>
-                <th>이름과 쉬운 역할</th>
-                <th style="width:170px;">실행 주기</th>
-                <th style="width:150px;">사용 모델</th>
-                <th style="width:110px;">상태</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${filtered.map((w) => `
-                <tr class="list-row" data-inspect-wf="${esc(w.id)}">
-                  <td>
-                    <span class="badge is-info">${esc(w.actorLabel)}</span>
-                    <div style="margin-top:4px;font-size:11.5px;color:var(--ink-3);">${esc(w.stageLabel)}</div>
-                  </td>
-                  <td>
-                    <span class="item-title">${esc(w.name)}</span>
-                    ${state.beginnerMode ? `<div class="item-role">${esc(w.shortRole)}</div>` : ''}
-                  </td>
-                  <td>
-                    <div>${esc(w.schedule)}</div>
-                    ${w.lastRun ? `<div style="font-size:11.5px;color:var(--ink-3);">최근 ${esc(w.lastRun)}</div>` : ''}
-                  </td>
-                  <td>${esc(w.model)}</td>
-                  <td>${statusBadge(w.status, w.statusLabel)}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        `}
-    </section>
-  `;
+/* ── 모든 예약 ── */
+function viewAll(D) {
+  const W = D.workflows, q = needle();
+  const okSt = (w, k) => (k === 'on' ? isOn(w) : k === 'bad' ? w.status === 'attention' : k === 'paused' ? w.status === 'paused' : k === 'once' ? w.status === 'one_off' : true);
+  const rows = W.filter((w) => okSt(w, state.st) && (state.actor === 'all' || w.actor === state.actor) && (state.stage === 'all' || w.stage === state.stage) && match(w, q)).sort(byRecent);
+  const c = (k) => W.filter((w) => okSt(w, k)).length;
+  const say = `예약 ${W.length}개${q ? ` 중 「${esc(state.q.trim())}」 ${rows.length}개` : ''}<span class="then">가동 중 ${c('on')}개, 확인 필요 <span class="${c('bad') ? 'bad' : ''}">${c('bad')}개</span>, 꺼 둔 것 ${c('paused')}개, 한 번만 도는 것 ${c('once')}개입니다. 줄을 누르면 하는 일과 기록이 열립니다.</span>`;
+  const body = `
+    <div class="picks">
+      ${seg('f-st', [{ k: 'all', label: '모두', n: W.length }, { k: 'bad', label: '확인 필요', n: c('bad') }, { k: 'on', label: '가동 중', n: c('on') }, { k: 'paused', label: '꺼 둠', n: c('paused') }, { k: 'once', label: '한 번만', n: c('once') }], state.st, '상태', true)}
+      <label><span class="sr">맡은 쪽</span><select id="f-actor"><option value="all">맡은 쪽 모두</option>${D.actors.map((a) => `<option value="${esc(a.id)}"${state.actor === a.id ? ' selected' : ''}>${esc(a.name)} ${esc(a.count ?? '')}</option>`).join('')}</select></label>
+      <label><span class="sr">단계</span><select id="f-stage"><option value="all">단계 모두</option>${D.stages.map((s) => `<option value="${esc(s.id)}"${state.stage === s.id ? ' selected' : ''}>${esc(s.order)} ${esc(s.name)} ${esc(s.count ?? '')}</option>`).join('')}</select></label>
+    </div>
+    <ul class="list ruled" style="margin-top:8px">${rows.length ? rows.map((w) => wfLine(w)).join('') : '<li class="empty">맞는 예약이 없습니다. 찾는 말을 지우거나 고른 칸을 「모두」로 바꿔 보세요.</li>'}</ul>`;
+  return { say, body };
 }
 
-function renderGithub(snap) {
-  const { githubAssets } = snap;
-  const subTabs = [
-    { id: 'external', label: '외부 오픈소스 도구' },
-    { id: 'comfy', label: 'ComfyUI 노드' },
-    { id: 'skills', label: '외부 반입 스킬과 플러그인' },
-    { id: 'own-skill', label: '자작 스킬' },
-    { id: 'own-repo', label: '내 프로젝트 저장소' },
-  ];
-
-  const matchSub = (a) => {
-    if (state.ghSub === 'external') return a.kind === 'external-tool';
-    if (state.ghSub === 'comfy') return a.kind === 'comfy-node';
-    if (state.ghSub === 'skills') return a.kind === 'external-skill' || a.kind === 'plugin';
-    if (state.ghSub === 'own-skill') return a.kind === 'own-skill';
-    if (state.ghSub === 'own-repo') return a.kind === 'own-repo';
-    return true;
-  };
-
-  const q = searchNeedle();
-  const filtered = githubAssets.filter((a) => matchSub(a) && matchesSearch(a, q, 'github'));
-
-  return `
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>GitHub 자산 분리 보기</h2>
-          <p>외부에서 받아 온 오픈소스 도구, ComfyUI 노드, 외부 스킬과 내 프로젝트 저장소를 깔끔하게 분리했습니다.</p>
-        </div>
-      </div>
-
-      <div class="nav-wrap" style="margin-bottom:18px;">
-        <div id="gh-sub-tabs" class="jelly-track is-sub" role="tablist" aria-label="GitHub 자산 구분">
-          <div class="jelly-indicator" aria-hidden="true"></div>
-          ${subTabs.map((t) => `
-            <button type="button" role="tab" class="jelly-tab ${state.ghSub === t.id ? 'is-active' : ''}" data-gh-sub="${t.id}" aria-selected="${state.ghSub === t.id}">${esc(t.label)}</button>
-          `).join('')}
-        </div>
-      </div>
-
-      ${filtered.length === 0
-        ? '<div class="empty-state">해당 구분에 표시할 GitHub 자산이 없습니다.</div>'
-        : `
-          <div class="asset-grid">
-            ${filtered.map((a) => `
-              <article class="asset-card">
-                <div class="asset-head">
-                  <div>
-                    <span class="badge ${a.usedInWorkflow ? 'is-ok' : 'is-info'}" style="margin-bottom:6px;">${esc(a.usageLabel)}</span>
-                    <h3 class="asset-name">${esc(a.name)}</h3>
-                  </div>
-                  ${a.sizeBytes > 0 ? `<span class="mono">${esc(a.sizeLabel)}</span>` : ''}
-                </div>
-                ${state.beginnerMode ? `<p style="margin:0;font-size:13px;color:var(--ink-2);">${esc(a.shortRole)}</p>` : ''}
-                <div class="asset-meta">
-                  <span>분류: ${esc(a.category)}</span>
-                  ${a.updatedAt ? `<span>수정: ${esc(a.updatedAt)}</span>` : ''}
-                  ${a.sourceDisplay ? `<span class="mono">${esc(a.sourceDisplay)}</span>` : ''}
-                </div>
-                <div class="asset-actions">
-                  <button type="button" class="btn-quiet" data-inspect-gh="${esc(a.id)}">자세히 보기</button>
-                  ${a.sourceUrl ? `<a class="btn-quiet" href="${esc(a.sourceUrl)}" target="_blank" rel="noopener noreferrer">GitHub 열기</a>` : ''}
-                  ${a.canOpenFolder && adapter.canOpenFolder ? `<button type="button" class="btn-quiet" data-open-folder="${esc(a.id)}">폴더 열기</button>` : ''}
-                </div>
-              </article>
-            `).join('')}
-          </div>
-        `}
-    </section>
-  `;
+/* ── 도구와 모델 ── */
+const GH_SUB = [['all', '모두'], ['external-tool', '외부 도구'], ['comfy-node', 'ComfyUI 노드'], ['skill', '스킬과 플러그인'], ['own-skill', '자작 스킬'], ['own-repo', '내 저장소']];
+const HF_SUB = [['all', '모두'], ['hf-model', '허깅페이스 모델'], ['hf-space', '스페이스'], ['lora-model', '로컬 가중치'], ['ollama', 'Ollama']];
+const subOk = (a, k) => k === 'all' || (k === 'skill' ? (a.kind === 'external-skill' || a.kind === 'plugin') : a.kind === k);
+function viewAssets(D) {
+  const q = needle();
+  const gh = state.grp === 'gh';
+  const pool = gh ? D.githubAssets : D.huggingfaceAssets;
+  const subs = (gh ? GH_SUB : HF_SUB).map(([k, l]) => ({ k, label: l, n: pool.filter((a) => subOk(a, k)).length })).filter((x) => x.k === 'all' || x.n);
+  const sub = subs.some((x) => x.k === state.sub) ? state.sub : 'all';
+  const rows = pool.filter((a) => subOk(a, sub) && match(a, q)).sort((a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0));
+  const total = ghBytes(D) + hfBytes(D);
+  const tb = D.hfTaskBreakdown, max = tb[0]?.bytes || 1;
+  const count = D.githubAssets.length + D.huggingfaceAssets.length;
+  const say = `도구와 모델 ${count}개가 ${gb(total)}를 씁니다.<span class="then">GitHub 도구 ${D.githubAssets.length}개(${esc(D.summary.githubTotalSizeLabel || gb(ghBytes(D)))})와 허깅페이스, 로컬 모델 ${D.huggingfaceAssets.length}개(${esc(D.summary.hfTotalSizeLabel || gb(hfBytes(D)))})입니다. 예약에서 쓰지 않는 큰 것부터 지우면 공간이 가장 많이 납니다.</span>`;
+  const body = `
+    ${gh || !tb.length ? '' : `<h2 class="h">모델이 쓰는 공간 <small>같은 파일은 한 번만 셉니다</small></h2><div class="bars">${tb.map((r, i) => `<div class="br${i === 0 ? ' top' : ''}"><span class="n">${esc(r.task)}</span><span class="bb"><i style="--v:${Math.max(2, Math.round((r.bytes || 0) / max * 100))}%"></i></span><span class="v">${esc(r.sizeLabel)}</span></div>`).join('')}</div>`}
+    <h2 class="h bare">${seg('grp', [{ k: 'gh', label: 'GitHub 도구', n: D.githubAssets.length }, { k: 'hf', label: '허깅페이스와 로컬 모델', n: D.huggingfaceAssets.length }], state.grp, '자산 묶음')}</h2>
+    <div class="picks">${seg('f-sub', subs, sub, '갈래', true)}</div>
+    <ul class="list ruled">${rows.length ? rows.map((a) => `<li><button type="button" class="ln" data-asset="${esc(a.id)}">
+      <span class="w">${esc(a.sizeBytes > 0 ? a.sizeLabel : '—')}</span>
+      <span class="t">${esc(a.name)}${state.roles && a.shortRole ? `<small>${esc(a.shortRole)}</small>` : ''}</span>
+      <span class="m">${esc(gh ? a.category : a.task)}</span>
+      <span class="s ${a.usedInWorkflow ? 'on' : 'off'}">${a.usedInWorkflow ? '예약에서 씀' : '쓰지 않음'}</span>
+    </button></li>`).join('') : '<li class="empty">맞는 도구나 모델이 없습니다.</li>'}</ul>`;
+  return { say, body };
 }
 
-function renderHuggingFace(snap) {
-  const { huggingfaceAssets, hfTaskBreakdown, summary } = snap;
-  const subTabs = [
-    { id: 'all', label: `전체 (${huggingfaceAssets.length})` },
-    { id: 'hf-model', label: `허깅페이스 모델 (${summary.hfModelsCount})` },
-    { id: 'hf-space', label: `허깅페이스 스페이스 (${summary.hfSpacesCount})` },
-    { id: 'lora-model', label: `로컬 가중치 / LoRA (${summary.loraCount})` },
-    { id: 'ollama', label: `Ollama LLM (${summary.ollamaCount})` },
-  ];
-
-  const q = searchNeedle();
-  const filtered = huggingfaceAssets.filter((m) => {
-    if (state.hfSub !== 'all' && m.kind !== state.hfSub) return false;
-    return matchesSearch(m, q, 'huggingface');
-  });
-
-  const maxBytes = hfTaskBreakdown[0]?.bytes || 1;
-
-  return `
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>어떤 기능의 AI 모델이 디스크 용량을 가장 많이 차지하나요?</h2>
-          <p>허깅페이스 캐시 중복 링크를 제외하고 실제 저장된 용량만 합산했습니다. 총 ${esc(summary.hfTotalSizeLabel)} 사용 중입니다.</p>
-        </div>
-      </div>
-      <div class="bar-list">
-        ${hfTaskBreakdown.map((row, idx) => `
-          <div class="bar-row">
-            <span class="bar-label">${esc(row.task)}</span>
-            <div class="bar-track">
-              <div class="bar-fill ${idx === 0 ? 'is-top' : ''}" style="width:${Math.max(3, Math.round((row.bytes / maxBytes) * 100))}%"></div>
-            </div>
-            <span class="bar-val">${esc(row.sizeLabel)}</span>
-          </div>
-        `).join('')}
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>허깅페이스 및 로컬 AI 모델 목록</h2>
-          <p>모델 캐시, 스페이스(개인 포크 포함), LoRA 가중치, Ollama 로컬 모델을 분리해 역할과 사용 여부를 보여줍니다.</p>
-        </div>
-      </div>
-
-      <div class="nav-wrap" style="margin-bottom:18px;">
-        <div id="hf-sub-tabs" class="jelly-track is-sub" role="tablist" aria-label="허깅페이스 자산 구분">
-          <div class="jelly-indicator" aria-hidden="true"></div>
-          ${subTabs.map((t) => `
-            <button type="button" role="tab" class="jelly-tab ${state.hfSub === t.id ? 'is-active' : ''}" data-hf-sub="${t.id}" aria-selected="${state.hfSub === t.id}">${esc(t.label)}</button>
-          `).join('')}
-        </div>
-      </div>
-
-      ${filtered.length === 0
-        ? '<div class="empty-state">조건에 맞는 허깅페이스 또는 로컬 모델이 없습니다.</div>'
-        : `
-          <div class="asset-grid">
-            ${filtered.map((m) => `
-              <article class="asset-card">
-                <div class="asset-head">
-                  <div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-                      <span class="badge ${m.isOwnSpace ? 'is-solio' : m.usedInWorkflow ? 'is-ok' : 'is-off'}">${esc(m.usageLabel)}</span>
-                      <span class="badge is-info">${esc(m.task)}</span>
-                    </div>
-                    <h3 class="asset-name">${esc(m.name)}</h3>
-                  </div>
-                  <span class="mono">${esc(m.sizeLabel)}</span>
-                </div>
-                ${state.beginnerMode ? `<p style="margin:0;font-size:13px;color:var(--ink-2);">${esc(m.shortRole)}</p>` : ''}
-                <div class="asset-meta">
-                  <span>구분: ${esc(m.kindLabel)}</span>
-                  ${m.updatedAt ? `<span>갱신: ${esc(m.updatedAt)}</span>` : ''}
-                </div>
-                <div class="asset-actions">
-                  <button type="button" class="btn-quiet" data-inspect-hf="${esc(m.id)}">역할과 팁 보기</button>
-                  ${m.sourceUrl ? `<a class="btn-quiet" href="${esc(m.sourceUrl)}" target="_blank" rel="noopener noreferrer">허깅페이스 열기</a>` : ''}
-                  ${m.canOpenFolder && adapter.canOpenFolder ? `<button type="button" class="btn-quiet" data-open-folder="${esc(m.id)}">폴더 열기</button>` : ''}
-                </div>
-              </article>
-            `).join('')}
-          </div>
-        `}
-    </section>
-  `;
+/* ── 쉬운 설명 ── */
+const GUIDE = [
+  ['모으기는 자동으로', '맨땅에서 만들지 말고 시장 자료부터 모읍니다', '인기 영상, X 반응, 디자인 사이트, 새 오픈소스를 정해진 시간에 모아 두면 AI가 뻔한 틀 대신 이미 통한 소재로 일합니다.'],
+  ['AI 비용 나누기', '반복은 AI 없이, 어려운 판단만 비싼 모델에', '파일 정리, 디스크 확인, 서버 상태 같은 반복은 스크립트와 Windows 예약으로 돌려 0원으로 묶고, AI는 기획과 검수에만 씁니다.'],
+  ['교차 검수', '만든 AI와 검사하는 AI를 다른 회사로', 'Claude가 만든 것은 GPT나 Gemini가 보고, 개인정보 유출이나 파일 크기 폭주는 코드로 된 관문이 막아야 혼자 두어도 사고가 나지 않습니다.'],
+  ['도구 정리와 자가개선', '쓰는 것과 실험용을 나누고 지침 군살을 뺍니다', 'GitHub 도구와 모델을 실제로 쓰는 것과 시험용으로 나눠 두고, 지침이 길어지면 시스템 건강 숫자를 보고 낡은 규칙을 덜어 냅니다.'],
+];
+function viewGuide(D) {
+  const say = `혼자서도 팀처럼 일하게 만드는 네 단계<span class="then">이 계기판의 예약 ${D.workflows.length}개가 모두 이 순서 위에 있습니다. 위에서부터 차례로 갖추면 됩니다.</span>`;
+  const body = `
+    <h2 class="h">순서</h2>
+    <ul class="list">${GUIDE.map((g, i) => `<li><div class="ln still step"><span class="w">${i + 1}</span><span class="t"><span class="tag">${esc(g[0])}</span>${esc(g[1])}<small>${esc(g[2])}</small></span></div></li>`).join('')}</ul>
+    <h2 class="h">누가 무엇을 맡나 <small>가동 중 / 전체</small></h2>
+    <ul class="list">${D.actors.map((a) => `<li><button type="button" class="ln" data-jump-actor="${esc(a.id)}"><span class="w">${esc(a.activeCount ?? 0)} / ${esc(a.count ?? 0)}</span><span class="t">${esc(a.name)}<small>${esc(state.roles ? (a.roleSummary || a.subtitle) : a.subtitle)}</small></span><span class="m">${esc(a.subtitle)}</span><span class="go">예약 보기 ›</span></button></li>`).join('')}</ul>`;
+  return { say, body };
 }
 
-function renderGuide() {
-  return `
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>초보자와 1인 기업가를 위한 AI 자동화 설계 지도</h2>
-          <p>단순히 챗봇에게 질문하는 수준을 넘어, 혼자서도 대기업 팀처럼 일하게 만드는 4단계 구축 순서입니다.</p>
-        </div>
-      </div>
-
-      <div class="guide-steps">
-        <div class="guide-card">
-          <span class="guide-step-num">1단계 수집 자동화</span>
-          <h3>맨땅에서 만들지 말고 시장 데이터를 먼저 모으세요</h3>
-          <p>인기 유튜브, 릴스, X 반응, 디자인 사이트, 최신 오픈소스를 정해진 시간에 자동 수집해 두면 AI가 촌스러운 기본 템플릿 대신 검증된 소재로 작업합니다.</p>
-        </div>
-        <div class="guide-card">
-          <span class="guide-step-num">2단계 AI 비용 분리</span>
-          <h3>단순 반복은 AI 없이, 어려운 판단만 비싼 모델에 맡기세요</h3>
-          <p>파일 정리, 디스크 확인, 서버 상태 조회 같은 반복 작업은 AI 없이 스크립트와 Windows 예약으로 돌려 비용을 0원으로 묶고, AI 크레딧은 기획과 검수에만 씁니다.</p>
-        </div>
-        <div class="guide-card">
-          <span class="guide-step-num">3단계 교차 검수 관문</span>
-          <h3>코드를 짠 AI와 검사하는 AI를 반드시 다른 회사로 나누세요</h3>
-          <p>Claude가 만든 결과는 GPT나 Gemini가 검사하고, 개인정보 유출이나 파일 크기 폭주는 코드로 된 관문이 자동 차단하게 해야 무인 발행 사고가 나지 않습니다.</p>
-        </div>
-        <div class="guide-card">
-          <span class="guide-step-num">4단계 로컬 자산 분리와 RSI</h3>
-          <h3>외부 도구와 모델을 정리하고 지침 군살을 주기적으로 빼세요</h3>
-          <p>GitHub 도구와 허깅페이스 모델을 실제 쓰는 것과 실험용으로 나눠 관리하고, 지침 문서가 길어지면 RSI 계기판으로 낡은 규칙을 덜어내야 품질이 유지됩니다.</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>AI 주체별 실전 역할 분담표</h2>
-          <p>한 모델에 모든 일을 몰아주지 않고 강점에 따라 역할을 나누면 속도와 품질이 함께 올라갑니다.</p>
-        </div>
-      </div>
-      <table class="list-table">
-        <thead>
-          <tr>
-            <th style="width:150px;">담당</th>
-            <th style="width:200px;">주력 임무</th>
-            <th>1인 기업가가 이렇게 나누는 이유</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>헤르메스</strong></td>
-            <td>텔레그램 원격 지휘, 5분 감시</td>
-            <td>외출 중에도 휴대폰 한 통으로 내 PC 작업을 확인하고 필요한 보고만 아침에 한 번 받기 위함입니다.</td>
-          </tr>
-          <tr>
-            <td><strong>Claude</strong></td>
-            <td>메인 제작, 다국어 판본, 최종 검수</td>
-            <td>긴 맥락과 뉘앙스 이해가 뛰어나 실제 콘텐츠와 화면 제작, 그리고 다른 모델 검수의 최종 확인을 맡깁니다.</td>
-          </tr>
-          <tr>
-            <td><strong>GPT / Codex</strong></td>
-            <td>백엔드 구현, 깐깐한 교차 검수</td>
-            <td>서버 로직, 결제/데이터 검증, 그리고 Claude가 짠 코드나 영상 첫 컷의 허점을 잡는 데 강합니다.</td>
-          </tr>
-          <tr>
-            <td><strong>Gemini / 카본</strong></td>
-            <td>웹 딥리서치, 디자인과 영상 맹검</td>
-            <td>방대한 웹 검색 요약과 시각 자료 평가에 강해 디자인 수집과 미학 맹검을 담당합니다.</td>
-          </tr>
-          <tr>
-            <td><strong>Grok</strong></td>
-            <td>X 실시간 여론 및 공고 보충</td>
-            <td>실시간 X 트렌드와 경쟁 계정 흐름을 가장 빠르게 읽어냅니다.</td>
-          </tr>
-          <tr>
-            <td><strong>로컬 모델 (HF/LoRA)</strong></td>
-            <td>자막 인식, 음원 분리, 캐릭터 학습</td>
-            <td>Whisper 받아쓰기나 Demucs 음원 분리, LoRA 캐릭터 고정은 내 PC GPU로 돌리면 무료이고 빠릅니다.</td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>향후 솔리오(Solio) PC 앱 편입 안내</h2>
-          <p>이 계기판은 이미 솔리오 앱의 어댑터 규격(<span class="mono">window.synkDesktop.workflowBoard</span>)에 맞춰 설계되어 있습니다.</p>
-        </div>
-      </div>
-      <p style="margin:0;font-size:13.5px;color:var(--ink-2);">
-        솔리오 PC 앱에 정식으로 붙일 때는 앱 본체(<span class="mono">desktop/src/main.cjs</span>)가 읽기 전용 스캐너(<span class="mono">scanner.js</span>)를 IPC로 연결하기만 하면 지금 보시는 5개 화면과 초보자 가이드가 그대로 솔리오 안에 열립니다.
-      </p>
-    </section>
-  `;
-}
-
-function render() {
-  const snap = state.snapshot;
-  if (!snap) return;
-
-  $('#meta-line').textContent = `기준 시각 ${snap.scannedAtKst} (스캔 ${snap.scanDurationMs}ms) | 환경: ${adapter.mode === 'solio' ? '솔리오 앱' : adapter.mode === 'offline' ? '저장된 HTML 보기' : '로컬 실시간 서버'}`;
-
-  const rescanBtn = $('#rescan-btn');
-  if (rescanBtn) rescanBtn.hidden = !adapter.canRescan;
-
-  const main = $('#main');
-  if (state.tab === 'overview') main.innerHTML = renderOverview(snap);
-  else if (state.tab === 'workflows') main.innerHTML = renderWorkflows(snap);
-  else if (state.tab === 'github') main.innerHTML = renderGithub(snap);
-  else if (state.tab === 'huggingface') main.innerHTML = renderHuggingFace(snap);
-  else main.innerHTML = renderGuide();
-
-  requestAnimationFrame(() => {
-    positionJellyIndicator($('#main-tabs'));
-    positionJellyIndicator($('#gh-sub-tabs'));
-    positionJellyIndicator($('#hf-sub-tabs'));
-  });
-}
-
-function setTab(tab) {
-  state.tab = tab;
-  for (const btn of document.querySelectorAll('#main-tabs .jelly-tab')) {
-    const active = btn.dataset.tab === tab;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-selected', String(active));
+/* ── 옆 칸(자세히) ── */
+function sideHtml() {
+  const s = state.side, D = state.snapshot;
+  if (!s || !D) return '';
+  let h = '';
+  if (s.kind === 'wf') {
+    const w = D.workflows.find((x) => x.id === s.id); if (!w) return '';
+    const n = nextRun(w), sc = sched(w), raw = clean(w.schedule);
+    h = `<span class="kind">${esc([w.stageLabel, w.actorLabel].filter(Boolean).join(', '))}</span><h2 id="side-title">${esc(nm(w))}</h2><span class="st ${stCls(w)}">${esc(STATUS[w.status] || w.statusLabel || '')}${w.status === 'attention' ? ', 실패' : ''}</span>
+      <section><h4>하는 일</h4><p>${esc(roleOf(w) || w.description || w.shortRole || '적힌 설명이 없습니다.')}</p></section>
+      ${state.roles && w.whyNeeded ? `<section><h4>왜 있나요</h4><p>${esc(w.whyNeeded)}</p></section>` : ''}
+      ${state.roles && w.founderTip ? `<section><h4>혼자 일할 때 쓰는 법</h4><p>${esc(w.founderTip)}</p></section>` : ''}
+      <section><dl>
+        <dt>주기</dt><dd>${esc(sc)}${raw && sc !== raw ? `<small>${esc(raw)}</small>` : ''}</dd>
+        ${w.lastRun ? `<dt>마지막 실행</dt><dd>${esc(whenSpoken(toMin(w.lastRun)) || w.lastRun)}, ${esc(resultWord(w))}</dd>` : ''}
+        ${n != null ? `<dt>다음 실행</dt><dd>${esc(whenSpoken(n))}</dd>` : ''}
+        ${w.model ? `<dt>모델</dt><dd>${esc(w.model)}</dd>` : ''}
+        <dt>자리</dt><dd class="mono">${esc(w.codePath || '안에 정의됨')}</dd>
+      </dl></section>
+      ${w.description && w.description !== w.shortRole ? `<section><h4>자세히</h4><p>${esc(w.description)}</p></section>` : ''}`;
+  } else {
+    const a = [...D.githubAssets, ...D.huggingfaceAssets].find((x) => x.id === s.id); if (!a) return '';
+    h = `<span class="kind">${esc(a.kindLabel)}${a.task ? `, ${esc(a.task)}` : ''}</span><h2 id="side-title">${esc(a.name)}</h2><span class="st ${a.usedInWorkflow ? '' : 'off'}">${esc(a.usageLabel || (a.usedInWorkflow ? '예약에서 씀' : '쓰지 않음'))}</span>
+      <section><h4>하는 일</h4><p>${esc(a.shortRole || '적힌 설명이 없습니다.')}</p></section>
+      ${state.roles && a.beginnerTip ? `<section><h4>혼자 일할 때 쓰는 법</h4><p>${esc(a.beginnerTip)}</p></section>` : ''}
+      <section><dl>
+        <dt>크기</dt><dd>${esc(a.sizeLabel || '—')}</dd>
+        ${a.updatedAt ? `<dt>바뀐 때</dt><dd>${esc(a.updatedAt)}</dd>` : ''}
+        ${a.licenseNote ? `<dt>참고</dt><dd>${esc(a.licenseNote)}</dd>` : ''}
+        ${a.localPathDisplay ? `<dt>자리</dt><dd class="mono">${esc(a.localPathDisplay)}</dd>` : ''}
+      </dl></section>
+      <div class="acts">${/^https?:\/\//i.test(String(a.sourceUrl || '')) ? `<a class="quiet" href="${esc(a.sourceUrl)}" target="_blank" rel="noopener noreferrer">원본 쪽 열기</a>` : ''}${a.canOpenFolder && adapter.canOpenFolder ? `<button type="button" class="quiet" data-open-folder="${esc(a.id)}">이 PC 폴더 열기</button>` : ''}</div>`;
   }
+  return `<div class="side-back" data-act="close"></div><aside class="side" role="dialog" aria-modal="true" aria-labelledby="side-title" tabindex="-1"><button type="button" class="quiet x" data-act="close">닫기</button>${h}</aside>`;
+}
+function renderSide() { $('#side-host').innerHTML = sideHtml(); }
+function openSide(kind, id, from) {
+  state.side = { kind, id };
+  state.sideFrom = from ? focusKey(from) : null;
+  renderSide();
+  $('.side')?.focus();
+}
+function closeSide() {
+  state.side = null;
+  renderSide();
+  const back = state.sideFrom && document.querySelector(state.sideFrom);
+  state.sideFrom = null;
+  back?.focus();
+}
+
+/* 다시 그린 뒤에도 누르던 단추에 초점을 돌려준다(줄 펼치기, 걸러 보기) */
+const FOCUS_KEYS = ['stageA', 'wf', 'asset', 'jumpStage', 'jumpActor', 'tab'];
+const kebab = (k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+function focusKey(el) {
+  if (!el || !el.dataset) return null;
+  const segEl = el.closest('.seg');
+  if (segEl && segEl.id && el.dataset.k != null) return `#${segEl.id} button[data-k="${CSS.escape(el.dataset.k)}"]`;
+  for (const k of FOCUS_KEYS) if (el.dataset[k] != null) return `#body [data-${kebab(k)}="${CSS.escape(el.dataset[k])}"]`;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  return null;
+}
+
+/* ── 그리기 ── */
+function render() {
+  const D = state.snapshot;
+  if (!D) return;
+  NOW = kstNow();
+  const active = document.activeElement;
+  const keep = active && active !== document.body && $('#body').contains(active) ? focusKey(active) : null;
+  const view = state.tab === 'all' ? viewAll(D) : state.tab === 'assets' ? viewAssets(D) : state.tab === 'guide' ? viewGuide(D) : viewFlow(D);
+  $('#say').innerHTML = view.say;
+  $('#body').innerHTML = view.body;
+
+  for (const b of document.querySelectorAll('#tabs button[data-k]')) b.setAttribute('aria-selected', String(b.dataset.k === state.tab));
+  $('[data-count="all"]').textContent = String(D.workflows.length);
+  $('[data-count="assets"]').textContent = String(D.githubAssets.length + D.huggingfaceAssets.length);
+  const roles = $('#roles');
+  roles.textContent = state.roles ? '쉬운 설명 끄기' : '쉬운 설명 켜기';
+  roles.setAttribute('aria-pressed', String(state.roles));
+  const read = stampLabel(toMin(D.scannedAtKst));
+  $('#stamp').innerHTML = read ? `<b>${esc(read)}</b>에 읽음` : '';
+  $('#rescan').hidden = !adapter.canRescan;
+  $('#tools').hidden = false;
+  placeAll();
+  if (keep) document.querySelector(keep)?.focus({ preventScroll: true });
+  if (state.side) renderSide();
+}
+function setTab(tab, { top = false } = {}) {
+  state.tab = tab;
   render();
+  if (top) window.scrollTo({ top: 0 });
+}
+
+/* ── 손 ── */
+let toastTimer = 0;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+}
+
+async function rescan() {
+  if (state.busy || !adapter.canRescan) return;
+  const btn = $('#rescan');
+  state.busy = true; btn.disabled = true; btn.textContent = '읽는 중';
+  try {
+    state.snapshot = prepare(await adapter.rescan());
+    render();
+    const ms = state.snapshot.scanDurationMs;
+    toast(Number.isFinite(ms) ? `이 PC를 다시 읽었습니다(${(ms / 1000).toFixed(1)}초).` : '이 PC를 다시 읽었습니다.');
+  } catch (err) {
+    toast(err?.message || '다시 읽지 못했습니다.');
+  } finally {
+    state.busy = false; btn.disabled = false; btn.textContent = '다시 읽기';
+  }
 }
 
 function bindEvents() {
   document.addEventListener('click', async (e) => {
-    const mainTab = e.target.closest('#main-tabs .jelly-tab');
-    if (mainTab) {
-      setTab(mainTab.dataset.tab);
+    const t = e.target.closest('button, [data-act]');
+    if (!t) return;
+    const d = t.dataset;
+    if (t.closest('#tabs') && d.k) { setTab(d.k); return; }
+    if (t.closest('#grp') && d.k) { state.grp = d.k; state.sub = 'all'; render(); return; }
+    if (t.closest('#f-st') && d.k) { state.st = d.k; render(); return; }
+    if (t.closest('#f-sub') && d.k) { state.sub = d.k; render(); return; }
+    if (t.id === 'roles') { state.roles = !state.roles; render(); return; }
+    if (t.id === 'rescan') { void rescan(); return; }
+    if (d.act === 'close') { closeSide(); return; }
+    if (d.act === 'retry') { void init(); return; }
+    if (d.openFolder != null) {
+      const res = await adapter.openFolder(d.openFolder);
+      toast(res?.ok ? '탐색기에서 폴더를 열었습니다.' : (res?.error || '폴더를 열지 못했습니다.'));
       return;
     }
-
-    const ghSub = e.target.closest('[data-gh-sub]');
-    if (ghSub) {
-      state.ghSub = ghSub.dataset.ghSub;
-      render();
-      return;
-    }
-
-    const hfSub = e.target.closest('[data-hf-sub]');
-    if (hfSub) {
-      state.hfSub = hfSub.dataset.hfSub;
-      render();
-      return;
-    }
-
-    const jumpStage = e.target.closest('[data-jump-stage]');
-    if (jumpStage) {
-      state.wfStage = jumpStage.dataset.jumpStage;
-      state.wfActor = 'all';
-      state.wfStatus = 'all';
-      setTab('workflows');
-      return;
-    }
-
-    const jumpActor = e.target.closest('[data-jump-actor]');
-    if (jumpActor) {
-      state.wfActor = jumpActor.dataset.jumpActor;
-      state.wfStage = 'all';
-      state.wfStatus = 'all';
-      setTab('workflows');
-      return;
-    }
-
-    const wfEl = e.target.closest('[data-inspect-wf]');
-    if (wfEl && state.snapshot) {
-      const item = state.snapshot.workflows.find((w) => w.id === wfEl.dataset.inspectWf);
-      if (item) openDrawer(item, 'workflow');
-      return;
-    }
-
-    const ghEl = e.target.closest('[data-inspect-gh]');
-    if (ghEl && state.snapshot) {
-      const item = state.snapshot.githubAssets.find((a) => a.id === ghEl.dataset.inspectGh);
-      if (item) openDrawer(item, 'github');
-      return;
-    }
-
-    const hfEl = e.target.closest('[data-inspect-hf]');
-    if (hfEl && state.snapshot) {
-      const item = state.snapshot.huggingfaceAssets.find((m) => m.id === hfEl.dataset.inspectHf);
-      if (item) openDrawer(item, 'huggingface');
-      return;
-    }
-
-    const openBtn = e.target.closest('[data-open-folder]');
-    if (openBtn) {
-      const res = await adapter.openFolder(openBtn.dataset.openFolder);
-      if (!res?.ok) showToast(res?.error || '폴더를 열지 못했습니다.');
-      else showToast('탐색기에서 폴더를 열었습니다.');
-      return;
-    }
-
-    if (e.target.closest('#drawer-close') || e.target.id === 'drawer-backdrop') {
-      closeDrawer();
-    }
+    if (!state.snapshot) return;
+    if (d.jumpStage) { state.stage = d.jumpStage; state.st = 'all'; state.actor = 'all'; setTab('all', { top: true }); return; }
+    if (d.jumpActor) { state.actor = d.jumpActor; state.st = 'all'; state.stage = 'all'; setTab('all', { top: true }); return; }
+    if (d.stageA) { state.stageA = state.stageA === d.stageA ? null : d.stageA; render(); return; }
+    if (d.tab) { setTab(d.tab, { top: true }); return; }
+    if (d.wf) { openSide('wf', d.wf, t); return; }
+    if (d.asset) { openSide('asset', d.asset, t); }
   });
 
   document.addEventListener('change', (e) => {
-    if (e.target.id === 'wf-actor-sel') { state.wfActor = e.target.value; render(); }
-    else if (e.target.id === 'wf-stage-sel') { state.wfStage = e.target.value; render(); }
-    else if (e.target.id === 'wf-status-sel') { state.wfStatus = e.target.value; render(); }
+    if (e.target.id === 'f-actor') { state.actor = e.target.value; render(); }
+    else if (e.target.id === 'f-stage') { state.stage = e.target.value; render(); }
   });
 
-  // 글자를 칠 때마다 다시 그리지 않고 80ms 멈추면 한 번 그린다. 지울 때(빈 칸)는 바로 전체 목록을 보인다.
+  // 글자를 칠 때마다 다시 그리지 않고 80ms 멈추면 한 번 그린다. 지울 때(빈 칸)는 바로 그린다.
+  // 「한눈에」와 「쉬운 설명」에서 찾기 시작하면 「모든 예약」으로 옮겨 맞는 줄을 보인다
   let searchTimer = null;
-  $('#search-input')?.addEventListener('input', (e) => {
+  $('#q').addEventListener('input', (e) => {
     const value = e.target.value;
     clearTimeout(searchTimer);
     const apply = () => {
       searchTimer = null;
-      if (value === state.search) return;
-      state.search = value;
+      if (value === state.q) return;
+      state.q = value;
+      if (state.q.trim() && (state.tab === 'flow' || state.tab === 'guide')) state.tab = 'all';
       render();
     };
     if (!value.trim()) apply();
     else searchTimer = setTimeout(apply, 80);
   });
 
-  $('#toggle-beginner')?.addEventListener('click', () => {
-    state.beginnerMode = !state.beginnerMode;
-    const btn = $('#toggle-beginner');
-    btn.classList.toggle('is-on', state.beginnerMode);
-    btn.setAttribute('aria-pressed', String(state.beginnerMode));
-    render();
-  });
-
-  $('#rescan-btn')?.addEventListener('click', async () => {
-    const btn = $('#rescan-btn');
-    btn.disabled = true;
-    btn.textContent = '스캔 중...';
-    try {
-      state.snapshot = prepareSearchIndex(await adapter.rescan());
-      render();
-      showToast(`최신 상태로 다시 스캔했습니다 (${state.snapshot.scanDurationMs}ms).`);
-    } catch (err) {
-      showToast(err.message || '다시 스캔하지 못했습니다.');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = '지금 다시 스캔';
-    }
-  });
-
   document.addEventListener('keydown', (e) => {
-    if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'SELECT') {
+    if (e.key === 'Escape' && state.side) { e.preventDefault(); closeSide(); return; }
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) {
       e.preventDefault();
-      $('#search-input')?.focus();
-    } else if (e.key === 'Escape' && state.selectedItem) {
-      closeDrawer();
+      $('#q').focus();
     }
   });
 
-  window.addEventListener('resize', () => {
-    positionJellyIndicator($('#main-tabs'));
-    positionJellyIndicator($('#gh-sub-tabs'));
-    positionJellyIndicator($('#hf-sub-tabs'));
-  });
+  window.addEventListener('resize', placeAll);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeAll).catch(() => {});
 }
 
 async function init() {
-  bindEvents();
+  $('#say').innerHTML = '이 PC의 예약과 도구를 읽고 있습니다.<span class="then">예약 작업, AI 에이전트, GitHub 도구, 허깅페이스 모델을 한 번에 살펴봅니다. 몇 초 걸립니다.</span>';
+  $('#body').innerHTML = '';
   try {
-    state.snapshot = prepareSearchIndex(await adapter.getSnapshot());
+    state.snapshot = prepare(await adapter.getSnapshot());
     render();
   } catch (err) {
-    $('#main').innerHTML = `<div class="loading-box">${esc(err.message || '계기판 데이터를 불러오지 못했습니다.')}</div>`;
+    $('#tools').hidden = true;
+    $('#say').innerHTML = `계기판을 읽지 못했습니다.<span class="then">${esc(err?.message || '계기판 자료를 불러오지 못했습니다.')}</span>`;
+    $('#body').innerHTML = adapter.canRescan ? '<p><button type="button" class="quiet" data-act="retry">다시 읽기</button></p>' : '';
   }
 }
 
+bindEvents();
 void init();
