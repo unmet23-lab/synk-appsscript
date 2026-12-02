@@ -52,11 +52,23 @@ function decodeText(buf){
   return t;
 }
 async function readFileLimited(io,file,max){
-  const handle=await io.open(file,'r').catch(e=>{throw fail(['ENOENT','EISDIR'].includes(e.code)?'PLAN_MISSING':'PLAN_READ');});
-  try{
-    const st=await handle.stat();
+  const readError=e=>fail(['ENOENT','EISDIR'].includes(e.code)?'PLAN_MISSING':'PLAN_READ');
+  const checkedStat=st=>{
     if(!st.isFile())throw fail('PLAN_MISSING');
     if(st.size>max)throw fail('TOO_BIG');
+    return {size:st.size,mtimeMs:Math.round(st.mtimeMs)};
+  };
+  // 앞 판의 읽기 전용 I/O 어댑터도 지원한다. 실제 디스크에서는 같은 핸들로 제한해 읽는다.
+  if(typeof io.open!=='function'){
+    const stat=checkedStat(await io.stat(file).catch(e=>{throw readError(e);}));
+    const buf=await io.readFile(file).catch(e=>{throw readError(e);});
+    if(buf.length>max)throw fail('TOO_BIG');
+    if(buf.length!==stat.size)throw fail('PLAN_READ');
+    return {buf,stat};
+  }
+  const handle=await io.open(file,fsSync.constants.O_RDONLY|fsSync.constants.O_NONBLOCK).catch(e=>{throw readError(e);});
+  try{
+    const st=checkedStat(await handle.stat());
     // 같은 핸들에서 한 바이트만 더 확인한다. 읽는 동안 파일이 자라도 할당량은 고정이다.
     const buf=Buffer.allocUnsafe(st.size+1);
     let used=0;
@@ -67,8 +79,12 @@ async function readFileLimited(io,file,max){
     }
     if(used>max)throw fail('TOO_BIG');
     if(used!==st.size)throw fail('PLAN_READ');
-    return {buf:buf.subarray(0,used),stat:{size:used,mtimeMs:Math.round(st.mtimeMs)}};
+    return {buf:buf.subarray(0,used),stat:st};
   }finally{await handle.close();}
+}
+function paragraphSource(p){
+  return {...(p.role?{role:p.role}:{}),...(p.cell?{cell:p.cell}:{}),
+    ...(p.pdfRow?{pdfRow:p.pdfRow}:{}),...(p.pdfRows?{pdfRows:p.pdfRows}:{})};
 }
 async function readPlan(io,file){
   const ext=path.extname(file).toLowerCase();
@@ -79,9 +95,9 @@ async function readPlan(io,file){
     const budget={maxChars:LIMIT.planChars};
     const doc=kind==='hwpx'?hwpx.hwpxDocument(buf,budget):kind==='hwp'?hwpDocument(buf,budget):await pdfDocument(buf,budget);
     const paragraphs=doc.paragraphs.map(p=>({text:p.text,level:p.level??null,toc:!!p.toc,inTable:!!p.inTable,
-      empty:!p.text.trim(),...(p.role?{role:p.role}:{}),...(p.cell?{cell:p.cell}:{})}));
+      empty:!p.text.trim(),...paragraphSource(p)}));
     if(paragraphs.reduce((n,p)=>n+p.text.length,0)>LIMIT.planChars)throw fail('PLAN_TOO_LONG');
-    return {kind,doc,paragraphs,guides:doc.guides,sha256:sha(buf),stat,buf};
+    return {kind,doc,paragraphs,guides:doc.guides,warnings:doc.warnings||[],sha256:sha(buf),stat,buf};
   }
   if(ext==='.docx'){
     let doc;
@@ -99,6 +115,10 @@ async function readPlan(io,file){
     at+=line.length+1;
   }
   return {kind:ext==='.md'?'md':'txt',raw,paragraphs,guides:[],sha256:sha(buf),stat,buf};
+}
+function outlineOf(plan){
+  return plan.paragraphs.filter(p=>!p.toc&&p.text.trim()&&
+    (p.level!=null||(!p.inTable&&(!p.role||p.role==='body')&&ck.isHeading(p)))).slice(0,12).map(p=>p.text.trim().slice(0,80));
 }
 async function readData(io,file){
   const ext=path.extname(file).toLowerCase();
@@ -263,10 +283,10 @@ async function snapshot({store,member,dept,io}){
   }
   return {
     broken,
-    list:{plan:list.plan?{name:path.basename(list.plan.path),outline:Array.isArray(list.plan.outline)?list.plan.outline.filter(x=>typeof x==='string').slice(0,12):[]}:null,data:list.data.map(x=>({name:path.basename(x.path)})),criteria:list.criteria,items:itemsOf(list),settings:settingsOf(list)},
+    list:{plan:list.plan?{name:path.basename(list.plan.path),outline:Array.isArray(list.plan.outline)?list.plan.outline.filter(x=>typeof x==='string').slice(0,12):[],...(list.plan.warnings?.length?{warnings:list.plan.warnings}:{})}:null,data:list.data.map(x=>({name:path.basename(x.path)})),criteria:list.criteria,items:itemsOf(list),settings:settingsOf(list)},
     read:read?{id:read.id,at:read.at,status:read.status,reason:read.reason||null,provider:read.provider,failedChunks:read.failedChunks||0,totalChunks:read.totalChunks||0,dataName:read.dataName||'',
       // 계획서를 열지 못한 실패 기록은 plan이 없다(코드 검수 P1-1)
-      plan:{name:read.plan?.name||'',kind:read.plan?.kind||'',canSaveCopy:!!read.plan&&!isReadOnly(read.plan),samePlan:!!list.plan&&!!read.plan&&read.plan.path===list.plan.path},dataNames:(read.data||[]).map(d=>d.name),
+      plan:{name:read.plan?.name||'',kind:read.plan?.kind||'',canSaveCopy:!!read.plan&&!isReadOnly(read.plan),warnings:read.plan?.warnings||[],samePlan:!!list.plan&&!!read.plan&&read.plan.path===list.plan.path},dataNames:(read.data||[]).map(d=>d.name),
       paragraphs:read.paragraphs,sections:read.sections,items:read.items,fromDraft:!!read.fromDraft,empty:Array.isArray(read.empty)?read.empty:[],
       notes:read.notes.map((n,i)=>({...n,key:'n'+i,sourceName:n.source?read.data[n.source-1]?.name||'':'',handoff:n.kind==='unsupported'?ck.handoffText(n):'',choice:own?state.choices?.['n'+i]||null:null}))}:null,
     drafts:own?state.drafts||{}:{},
@@ -343,10 +363,10 @@ async function act(ctx){
           const file=picked[0],ext=path.extname(file).toLowerCase();
           if(!PLAN_EXTENSIONS.includes(ext))return {ok:false,code:'PLAN_FORMAT'};
           // 고를 때 목차를 미리 읽어 처음 화면의 종이에 보인다. 열리지 않는 파일은 여기서 알린다(11-23 미학 맹검 「빈 흰 상자」)
-          let outline=[];
-          try{const p=await readPlan(io,file);outline=p.paragraphs.filter(x=>x.level!=null&&!x.toc&&x.text.trim()).slice(0,12).map(x=>x.text.trim().slice(0,80));}
+          let outline=[],warnings=[];
+          try{const p=await readPlan(io,file);outline=outlineOf(p);warnings=p.warnings||[];}
           catch(e){if(localFormat(ext)||['PLAN_FORMAT','PLAN_LOCKED'].includes(e.code))return {ok:false,code:e.code||'PLAN_READ'};}
-          list.plan={path:file,outline};
+          list.plan={path:file,outline,...(warnings.length?{warnings}:{})};
         }else{
           for(const file of picked){
             if(!DATA_EXT.has(path.extname(file).toLowerCase()))return {ok:false,code:'DATA_FORMAT'};
@@ -795,7 +815,8 @@ async function run(spec,hooks,tools){
   try{plan=await readPlan(io,list.plan.path);}catch(e){return failed(e.code||'PLAN_READ');}
   const paragraphs=plan.paragraphs.map(p=>({text:p.text.slice(0,20000),level:p.level,toc:p.toc,inTable:p.inTable}));
   const total=paragraphs.reduce((n,p)=>n+p.text.length,0);
-  const planInfo={path:list.plan.path,name:path.basename(list.plan.path),kind:plan.kind,sha256:plan.sha256,stat:plan.stat,...(plan.doc?.signed?{signed:true}:{})};
+  const planInfo={path:list.plan.path,name:path.basename(list.plan.path),kind:plan.kind,sha256:plan.sha256,stat:plan.stat,
+    ...(plan.doc?.signed?{signed:true}:{}),...(plan.warnings?.length?{warnings:plan.warnings}:{})};
   if(spec.expectedPlanSha256&&spec.expectedPlanSha256!==plan.sha256)return failed('PLAN_CHANGED',{plan:planInfo});
   if(total>LIMIT.planChars)return failed('PLAN_TOO_LONG',{plan:planInfo});
   if(!paragraphs.some(p=>p.text.trim()&&!p.toc))return failed('PLAN_EMPTY',{plan:planInfo});
@@ -819,7 +840,8 @@ async function run(spec,hooks,tools){
   const empty=dh?dh.heads.map((h,j)=>({h,end:chapterEnd(j)})).filter(({h,end})=>!paragraphs.slice(h.i+1,end).some(p=>p.level==null&&p.text.trim()))
     .map(({h})=>({chapter:h.k,name:CHAPTERS[h.k],sec:secs.find(x=>x.head===h.i)?.id??null})):[];
   const headSet=new Set(secs.map(s=>s.head).filter(v=>v!=null));
-  const shown=paragraphs.map((p,i)=>({text:p.text,heading:headSet.has(i),toc:p.toc,inTable:p.inTable}));
+  const shown=paragraphs.map((p,i)=>({text:p.text,heading:headSet.has(i),toc:p.toc,inTable:p.inTable,
+    ...paragraphSource(plan.paragraphs[i])}));
   const parts=ck.chunks(secs,paragraphs);
   const items=itemsOf(list);
   const allData=new Set();for(const d of data)for(const v of ck.numbers(d.text,{scale:d.scale}).set)allData.add(v);
@@ -1549,6 +1571,6 @@ async function revise(spec,hooks,tools){
 
 module.exports={id:'bizplan',name:'사업계획서',
   attach:dept=>/기획/.test(String(dept?.name||'')),
-  snapshot,act,run,PLAN_EXTENSIONS,isReadOnly,localFormat,
+  snapshot,act,run,PLAN_EXTENSIONS,isReadOnly,localFormat,outlineOf,
   // 시험용
   readPlan,readData,saveCopy,plannedChanges,mergeParagraphChanges,draftAnchor,draftMarkdown,CHAPTERS,LIMIT,seenOf,quoteFinder,keepSaid,judgedOf};

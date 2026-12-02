@@ -23,7 +23,7 @@ function stream(body, compressed) {
   return Buffer.concat([Buffer.from(`<< /Length ${data.length}${compressed ? ' /Filter /FlateDecode' : ''} >>\nstream\n`), data, Buffer.from('\nendstream')]);
 }
 const line = (text, x = 40, y = 740, mark = null) => ({ text, x, y, mark });
-function makePdf(pages, { encoding = 'UniKS-UCS2-H', compress = true, rotation = 0, scan = false, tagged = false, badEncoding = false } = {}) {
+function makePdf(pages, { encoding = 'UniKS-UCS2-H', compress = true, rotation = 0, scan = false, outlines = false, tagged = false, badEncoding = false, grid = null, drawing = [], underlay = [] } = {}) {
   const contentId = i => 7 + 2 * i;
   const pageId = i => contentId(i) + 1;
   const extra = pageId(pages.length - 1) + 1;
@@ -36,13 +36,18 @@ function makePdf(pages, { encoding = 'UniKS-UCS2-H', compress = true, rotation =
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
   ];
   pages.forEach((lines, i) => {
-    const commands = lines.map(({ text, x, y, mark, bytes }) => {
+    const commands = lines.map(({ text, x, y, mark, bytes, size = 11 }) => {
       const hex = bytes || Buffer.from(text, 'utf16le').swap16().toString('hex');
-      const op = `BT /F 11 Tf 1 0 0 1 ${x} ${y} Tm <${hex}> Tj ET`;
+      const op = `BT /F ${size} Tf 1 0 0 1 ${x} ${y} Tm <${hex}> Tj ET`;
       return mark == null ? op : `/P << /MCID ${mark} >> BDC ${op} EMC`;
     });
-    if (scan === true || scan === i) commands.push('q 500 0 0 600 30 60 cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID ffffaaff> EI Q');
-    objects.push(stream(commands.join('\n'), compress));
+    if (scan === true || scan === i || (Array.isArray(scan) && scan.includes(i))) commands.push('q 500 0 0 600 30 60 cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID ffffaaff> EI Q');
+    if (outlines) commands.push('q 10 w 50 520 m 170 520 l 170 390 l S 65 455 m 125 455 l 125 410 l S Q');
+    if (grid) {
+      if (!grid.horizontalOnly) for (const x of grid.xs) commands.push(`${x} ${grid.ys[0]} m ${x} ${grid.ys.at(-1)} l S`);
+      for (const y of grid.ys) commands.push(`${grid.xs[0]} ${y} m ${grid.xs.at(-1)} ${y} l S`);
+    }
+    objects.push(stream([...underlay,...commands,...drawing].join('\n'), compress));
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Rotate ${rotation} /Resources << /Font << /F 3 0 R >> >> /Contents ${contentId(i)} 0 R ${tagged ? '/StructParents 0' : ''} >>`);
   });
   if (tagged) {
@@ -52,7 +57,10 @@ function makePdf(pages, { encoding = 'UniKS-UCS2-H', compress = true, rotation =
     objects.push(`<< /Nums [0 [${marks.map(m => ref(m) + ' 0 R').join(' ')}]] >>`);
     for (const m of marks) objects.push(`<< /Type /StructElem /S /P /P ${extra} 0 R /Pg ${pageId(0)} 0 R /K ${m} >>`);
   }
-  if (badEncoding) objects.push(stream('/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <AC00> <FFFD> endbfchar endcmap end end', false));
+  if (badEncoding) {
+    const code = badEncoding === 'private' ? 'E000' : 'FFFD';
+    objects.push(stream(`/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <AC00> <${code}> endbfchar endcmap end end`, false));
+  }
   return serialize(objects);
 }
 
@@ -60,4 +68,13 @@ function koreanPlan() {
   return makePdf([[line('사업계획서'), line('지역 서점의 주문을 한곳에서 받습니다.', 40, 710)]]);
 }
 
-module.exports = { line, makePdf, koreanPlan };
+function ambiguousPlan() {
+  const rows = [
+    ['분야', '고객 요구', '실행 방안'],
+    ['지역 서점의 온라인 주문', '원하는 책의 재고를 확인하기', '가까운 서점을 안내하는 서비스'],
+    ['동네 식당의 단체 예약', '원하는 시간에 예약을 확정하기', '예약 가능한 곳을 알려주는 화면'],
+  ];
+  return makePdf([rows.flatMap((cells,r) => cells.map((text,c) => line(text,15+195*c+(r%2)*2,750-20*r)))]);
+}
+
+module.exports = { line, makePdf, koreanPlan, ambiguousPlan };

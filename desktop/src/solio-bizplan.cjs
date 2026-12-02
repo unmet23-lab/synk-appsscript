@@ -42,10 +42,16 @@ function classify(paths){
 const planChars=plan=>plan.paragraphs.reduce((n,p)=>n+p.text.length,0);
 
 function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=null,openPath=null,changed=()=>{},current=()=>null,io=fs,server=null,now=()=>Date.now()}={}){
-  const store=createFeatureStore(path.join(userData,'Solio'),io);
+  const files=createFeatureStore(path.join(userData,'Solio'),io);
   const api=server||createBizplanServer({getAccessToken,fetcher});
   const live=new Map();   // 계정 → {busy, pending, notice, free:{at,value}, ac}
-  const slot=member=>{if(!live.has(member))live.set(member,{busy:null,pending:null,notice:null,free:null,freeLoading:null,freeSeq:0,ac:null});return live.get(member);};
+  const slot=member=>{if(!live.has(member))live.set(member,{busy:null,pending:null,notice:null,free:null,freeLoading:null,freeSeq:0,ac:null,diskRevision:0});return live.get(member);};
+  // 원클릭과 심사 본체의 파일 쓰기는 같은 계정별 대기열을 쓴다. 홀수는 쓰는 중이다.
+  const store={...files,line:(member,work)=>files.line(member,async()=>{
+    const s=slot(member);
+    s.diskRevision++;
+    try{return await work();}finally{s.diskRevision++;}
+  })};
   const dirOf=member=>store.dir(member,'bizplan',DEPT.id);
   const same=member=>()=>current()?.synk_user_id===member;
   const ping=()=>{try{changed();}catch{}};
@@ -82,9 +88,15 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     // 심사 도중 로그아웃하거나 앱을 꺼서 끝맺지 못한 표가 있으면 목록을 앞 판으로 맞춘다. 닫기를 못 보낸 표는 다시 보낸다
     if(!s.busy)await store.line(member,()=>settleRun(member)).catch(()=>{});
     void sendLate(member);
-    let view=null;
-    try{view=await bizplan.snapshot({store,member,dept:DEPT,io});}catch(e){return {ok:false,code:e.code||'STORAGE'};}
-    const consent=await readConsent(member),saved=await savedInfo(member);
+    const read=()=>Promise.all([bizplan.snapshot({store,member,dept:DEPT,io}),readConsent(member),savedInfo(member)]);
+    let view,consent,saved;
+    try{
+      // 대부분은 쓰기를 막지 않고 읽는다. 같은 계정의 쓰기가 겹쳤으면 대기열에서 딱 한 번 읽는다.
+      const before=s.diskRevision;
+      let result=before%2===0?await read():null;
+      if(!result||before!==s.diskRevision)result=await files.line(member,read);
+      [view,consent,saved]=result;
+    }catch(e){return {ok:false,code:e.code||'STORAGE'};}
     // 남은 수 · 심사 중 · 알림은 기다림이 다 끝난 뒤 한꺼번에 읽는다. 사이에 심사가 끝나면 옛 남은 수와 새 「심사 끝」이 섞인 판이 나갔다
     const free=s.free?.value&&!s.free.value.error?s.free.value:null;
     return {ok:true,consent,free:free?.free||null,ready:free?free.ready:null,freeError:s.free?.value?.error||null,maxChars:MAX_FREE_CHARS,
@@ -119,11 +131,11 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     if(!plan.paragraphs.some(p=>String(p.text||'').trim())){s.notice={code:'PLAN_EMPTY',names:[path.basename(c.plan)]};ping();return {ok:false,code:'PLAN_EMPTY'};}
     if(chars>MAX_FREE_CHARS){s.notice={code:'FREE_TOO_LONG',names:[path.basename(c.plan)],chars};ping();return {ok:false,code:'FREE_TOO_LONG'};}
     const data=c.data.slice(0,bizplan.LIMIT.dataFiles);
-    const outline=plan.paragraphs.filter(x=>x.level!=null&&!x.toc&&String(x.text||'').trim()).slice(0,12).map(x=>x.text.trim().slice(0,80));
-    const list={plan:{path:c.plan,outline},data:data.map(p=>({path:p})),criteria:{mode:'default',text:''},settings:{others:false}};
+    const warnings=plan.warnings||[];
+    const list={plan:{path:c.plan,outline:bizplan.outlineOf(plan),...(warnings.length?{warnings}:{})},data:data.map(p=>({path:p})),criteria:{mode:'default',text:''},settings:{others:false}};
     // 목록(list.json)은 서버가 표를 연 뒤에 쓴다. 놓기만 하고 심사가 시작되지 못하면(무료 다 씀, 동의 그만두기, 끊김, 멈춤)
     // 지난 결과와 목록이 어긋나 「추천대로 고친 새 파일 받기」가 막히기 때문이다(검수 F2)
-    const pending={list,sha256:plan.sha256,plan:{name:path.basename(c.plan),size:plan.stat.size,chars,canSaveCopy:!bizplan.isReadOnly(plan)},data:await Promise.all(data.map(async p=>({name:path.basename(p),size:await stats(p)}))),
+    const pending={list,sha256:plan.sha256,plan:{name:path.basename(c.plan),size:plan.stat.size,chars,canSaveCopy:!bizplan.isReadOnly(plan),warnings},data:await Promise.all(data.map(async p=>({name:path.basename(p),size:await stats(p)}))),
       skipped:[...c.locked,...c.other].map(p=>path.basename(p)).slice(0,4)};
     if(!active())return {ok:false,code:'CANCELLED'};
     s.pending=pending;

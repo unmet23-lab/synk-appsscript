@@ -10,7 +10,7 @@ const {createBizplanServer,fit}=require('../src/solio-bizplan-server.cjs');
 const bizplan=require('../src/office-feature-bizplan.cjs');
 const {makeHwpx}=require('./fixtures/bizplan-hwpx.cjs');
 const {makeHwp}=require('./fixtures/bizplan-hwp.cjs');
-const {koreanPlan,makePdf}=require('./fixtures/bizplan-pdf.cjs');
+const {koreanPlan,makePdf,line,ambiguousPlan}=require('./fixtures/bizplan-pdf.cjs');
 
 const PLAN=['# 지금까지 한 일','2025년 9월부터 온라인으로 팔아 왔습니다. 단골 손님 300명이 매달 다시 삽니다.','홈페이지에서 주문합니다. 휴대폰에서 바로 주문할 수 있습니다.','# 3년 뒤','3년 뒤 매출 5억 원을 목표로 합니다.'].join('\n');
 const answers={
@@ -145,6 +145,55 @@ test('새 파일을 확인하다 실패하면 이전 파일의 동의 대기도 
   assert.equal(t.server.calls.length,0);
 });
 
+test('원클릭은 심사 동의 전과 심사 후에 스캔 부록의 쪽 번호를 알려준다',async()=>{
+  const t=await setup(),file=path.join(t.docs,'부록.pdf');
+  await fs.writeFile(file,makePdf([[line('지역 서점의 주문을 받고 다음 날 배송하는 계획입니다.',40,440)],[]],{scan:1}));
+  await t.s.act(t.a,'drop',{paths:[file]});
+  const warnings=[{code:'PDF_PARTIAL_TEXT',pages:[2]}];
+  const before=await t.s.snapshot(t.a);
+  assert.deepEqual(before.pending.plan.warnings,warnings);
+  assert.equal(before.view.list.plan,null);
+  await t.s.act(t.a,'consent');
+  const after=await t.idle();
+  assert.deepEqual(after.view.list.plan.warnings,warnings);
+  assert.deepEqual(after.view.read.plan.warnings,warnings);
+});
+
+test('표와 단이 모호한 PDF에서 안내한 쪽과 실제 글 조각의 위치를 심사 뒤에도 보존한다',async()=>{
+  const t=await setup(),file=path.join(t.docs,'표 또는 단.pdf');
+  await fs.writeFile(file,ambiguousPlan());
+  assert.equal((await t.s.act(t.a,'drop',{paths:[file]})).ok,true);
+  const warning=[{code:'PDF_LAYOUT_UNCERTAIN',pages:[1]}];
+  assert.deepEqual((await t.s.snapshot(t.a)).pending.plan.warnings,warning);
+  await t.s.act(t.a,'consent');
+  const result=(await t.idle()).view.read;
+  assert.deepEqual(result.plan.warnings,warning);
+  const row=result.paragraphs.find(p=>p.pdfRow);
+  assert.equal(row.pdfRow.page,1);
+  assert.equal(row.inTable,false);
+  assert.ok(Number.isFinite(row.pdfRow.y));
+  assert.equal(row.text,row.pdfRow.cells.map(c=>c.text).join('\t'));
+  assert.ok(row.pdfRow.cells.every(c=>Number.isFinite(c.x)));
+});
+
+test('한 PDF 셀 안에서 줄바꿈된 금액의 원래 조각과 좌표는 저장한 심사 기록에서도 유지한다',async()=>{
+  const t=await setup(),file=path.join(t.docs,'금액.pdf');
+  const lines=[line('예산 항목',35,745),line('금액',205,745),
+    line('조사비',35,712),line('12,345,',205,712),line('678원',205,698)];
+  await fs.writeFile(file,makePdf([lines],{grid:{xs:[20,190,400],ys:[765,730,685]}}));
+  assert.equal((await t.s.act(t.a,'drop',{paths:[file]})).ok,true);
+  await t.s.act(t.a,'consent');
+  const read=(await t.idle()).view.read;
+  const row=read.paragraphs.find(p=>p.text==='조사비\t12,345,678원');
+  assert.ok(row?.inTable);
+  assert.deepEqual(row.pdfRows,[
+    {page:1,y:-712,cells:[{x:35,text:'조사비'},{x:205,text:'12,345,'}]},
+    {page:1,y:-698,cells:[{x:205,text:'678원'}]},
+  ]);
+  assert.equal(row.pdfRow,undefined);
+  assert.deepEqual(read.plan.warnings,[]);
+});
+
 test('동의 전 파일이 바뀌면 새 본문을 심사에 보내지 않는다',async()=>{
   const t=await setup(),file=path.join(t.docs,'계획.hwpx');
   await fs.writeFile(file,makeHwpx(['처음 본 계획입니다.']));
@@ -155,6 +204,89 @@ test('동의 전 파일이 바뀌면 새 본문을 심사에 보내지 않는다
   assert.equal(v.notice.code,'PLAN_CHANGED');
   assert.equal(t.server.used(),0);
   assert.equal(t.server.calls.filter(c=>c[0]==='turn').length,0);
+});
+
+test('PDF 심사가 조회 도중 끝나도 완료 상태와 같은 읽기 결과를 돌려준다',async testContext=>{
+  const t=await setup(),file=path.join(t.docs,'계획.pdf');
+  await fs.writeFile(file,koreanPlan());
+  await t.s.act(t.a,'drop',{paths:[file]});
+  const atTurn=Promise.withResolvers(),resumeTurn=Promise.withResolvers();
+  const oldRead=Promise.withResolvers(),resumeRead=Promise.withResolvers();
+  const turn=t.server.turn;
+  testContext.mock.method(t.server,'turn',async(...args)=>{
+    atTurn.resolve();await resumeTurn.promise;return turn(...args);
+  });
+  await t.s.act(t.a,'consent');
+  await atTurn.promise;
+  const view=bizplan.snapshot;
+  let first=true;
+  testContext.mock.method(bizplan,'snapshot',async args=>{
+    const result=await view(args);
+    if(first){first=false;oldRead.resolve();await resumeRead.promise;}
+    return result;
+  });
+  const pending=t.s.snapshot(t.a);
+  try{
+    await oldRead.promise;
+    resumeTurn.resolve();
+    await t.idle();
+  }finally{resumeTurn.resolve();resumeRead.resolve();}
+  const done=await pending;
+  assert.equal(done.busy,null);
+  assert.equal(done.view.read.plan.kind,'pdf');
+});
+
+test('조회 도중 동의하고 심사를 열면 진행 정보와 최신 동의 시각을 함께 돌려준다',async testContext=>{
+  const t=await setup();
+  await t.s.act(t.a,'pick');
+  await t.s.snapshot(t.a);
+  const entered=Promise.withResolvers(),release=Promise.withResolvers(),hold=Promise.withResolvers();
+  const view=bizplan.snapshot;
+  let first=true;
+  testContext.mock.method(bizplan,'snapshot',async args=>{
+    const result=await view(args);
+    if(first){first=false;entered.resolve();await release.promise;}
+    return result;
+  });
+  const turn=t.server.turn;
+  testContext.mock.method(t.server,'turn',async(...args)=>{await hold.promise;return turn(...args);});
+  const old=t.s.snapshot(t.a);
+  let result;
+  try{
+    await entered.promise;
+    await t.s.act(t.a,'consent');
+    release.resolve();
+    result=await old;
+  }finally{release.resolve();hold.resolve();await t.idle();}
+  assert.ok(result.busy);
+  assert.ok(result.consent?.at);
+});
+
+test('진행 알림이나 무료 횟수 갱신은 원클릭 조회의 파일 읽기를 반복하지 않는다',async t=>{
+  const ctx=await setup();
+  const running=Promise.withResolvers(),finish=Promise.withResolvers();
+  t.mock.method(bizplan,'run',async(spec,hooks)=>{running.resolve(hooks);await finish.promise;});
+  await ctx.s.act(ctx.a,'pick');
+  await ctx.s.act(ctx.a,'consent');
+  const hooks=await running.promise;
+  const entered=Promise.withResolvers(),release=Promise.withResolvers();
+  const read=bizplan.snapshot;
+  let reads=0;
+  t.mock.method(bizplan,'snapshot',async args=>{
+    reads++;
+    const view=await read(args);
+    entered.resolve();await release.promise;
+    return view;
+  });
+  const pending=ctx.s.snapshot(ctx.a);
+  try{
+    await entered.promise;
+    for(let part=1;part<=4;part++)hooks.progress({part,total:5,title:'본문 확인'});
+    await ctx.s.act(ctx.a,'refresh');
+    release.resolve();
+    assert.equal((await pending).busy.part,4);
+    assert.equal(reads,1);
+  }finally{release.resolve();finish.resolve();await ctx.idle();}
 });
 
 test('원클릭 5만 자 상한은 한 문단에 긴 글이 들어 있어도 적용한다',async()=>{

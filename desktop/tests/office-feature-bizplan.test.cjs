@@ -260,6 +260,29 @@ test('한도·로그인은 실패 읽기를 남기고 멈추며, 취소는 아�
   assert.equal(snap.read,null);
 });
 
+test('기존 읽기 전용 어댑터로 계획서를 열고 실제 읽은 크기에 상한을 적용한다',async()=>{
+  const bytes=Buffer.from('사업계획서');
+  const io={stat:async()=>({size:bytes.length,mtimeMs:0,isFile:()=>true}),readFile:async()=>bytes};
+  assert.equal((await bp.readPlan(io,'계획.txt')).paragraphs[0].text,'사업계획서');
+  await assert.rejects(bp.readPlan({...io,readFile:async()=>Buffer.alloc(bp.LIMIT.planBytes+1)},'계획.txt'),{code:'TOO_BIG'});
+});
+
+test('부서 선택창은 한글과 PDF를 표시하고 손상된 입력의 오류를 보존한다',async()=>{
+  const s=await setup();
+  let file=path.join(s.docs,'사업.hwpx'),filters;
+  const {makeHwpx}=require('./fixtures/bizplan-hwpx.cjs');
+  await fs.writeFile(file,makeHwpx(['1. 시장 분석','가게에서 판매합니다.']));
+  const feature=createOfficeFeatures({userData:s.userData,departments:async()=>[s.dept],pick:async opts=>{filters=opts.filters;return [file];}});
+  const args={feature:'bizplan',departmentId:s.dept.id,action:'pick-plan',args:{}};
+  assert.equal((await feature.act(s.a,args)).ok,true);
+  for(const ext of ['hwpx','hwp','pdf'])assert.ok(filters[0].extensions.includes(ext));
+  const view=await feature.snapshot(s.a,{feature:'bizplan',departmentId:s.dept.id});
+  assert.deepEqual(view.list.plan.outline,['1. 시장 분석']);
+  file=path.join(s.docs,'깨진.pdf');await fs.writeFile(file,'읽을 수 없는 파일');
+  assert.equal((await feature.act(s.a,args)).code,'PDF_INVALID');
+  assert.equal((await feature.snapshot(s.a,{feature:'bizplan',departmentId:s.dept.id})).list.plan.name,'사업.hwpx');
+});
+
 test('받지 않는 파일과 깨진 목록', async () => {
   const s=await setup();
   const f2=createOfficeFeatures({userData:s.userData,departments:async()=>[s.dept],pick:async()=>[path.join(s.docs,'계획.doc')]});

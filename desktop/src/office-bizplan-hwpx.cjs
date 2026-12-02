@@ -27,13 +27,20 @@ function spine(zip, root, base) {
   if (!opf.has(root.uri) || root.local !== 'package') throw invalid();
   const manifest = partsOf(root, 'manifest'), order = partsOf(root, 'spine');
   if (manifest.length !== 1 || order.length !== 1) throw invalid();
+  const spineIDs = partsOf(order[0], 'itemref').map(n => n.attrs.idref);
+  const required = new Set(spineIDs);
   const byID = new Map();
   for (const item of partsOf(manifest[0], 'item')) {
-    if (!item.attrs.id || byID.has(item.attrs.id)) throw invalid();
-    byID.set(item.attrs.id, resolveRef(zip, base, item.attrs.href));
+    const {id, href, isEmbeded} = item.attrs;
+    if (!id || !href || byID.has(id)) throw invalid();
+    // Linked illustrations need no local file to read or edit body text. Keep the
+    // original reference opaque; never open the target on disk or the network.
+    const linkedImage = !required.has(id) && /^(?:0|false)$/.test(isEmbeded) &&
+      /^image\//i.test(item.attrs['media-type'] || '');
+    byID.set(id, linkedImage ? null : resolveRef(zip, base, href));
   }
-  const names = partsOf(order[0], 'itemref').map(n => byID.get(n.attrs.idref));
-  if (!names.length || new Set(names).size !== names.length) throw invalid();
+  const names = spineIDs.map(id => byID.get(id));
+  if (!names.length || names.some(n => !n) || new Set(names).size !== names.length) throw invalid();
   return names;
 }
 

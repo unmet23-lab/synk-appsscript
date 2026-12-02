@@ -7,6 +7,18 @@ const {readZip} = require('../src/office-ooxml.cjs');
 const {makeHwpx, makeParts, fromParts, section, para, manifest} = require('./fixtures/bizplan-hwpx.cjs');
 
 const partName = 'Contents/section0.xml';
+test('외부 연결 그림은 역참조 없이 본문과 함께 보존하고 누락된 내장 그림은 거절한다', () => {
+  const parts = makeParts(section(para('첫 문장')));
+  const name = 'Contents/content.hpf';
+  const ref = '<opf:item id="img" href="https://example.invalid/illustration.png" media-type="image/png" isEmbeded="0"/>';
+  parts[name] = parts[name].replace('</opf:manifest>',ref+'</opf:manifest>');
+  const linked = read(fromParts(parts));
+  const saved = patch(linked,[{para:0,from:0,to:1,text:'새'}]);
+  assert.equal(read(saved).paragraphs[0].text,'새 문장');
+  assert.equal(readZip(saved).text(name),parts[name]);
+  parts[name] = parts[name].replace('isEmbeded="0"','isEmbeded="1"').replace('https://example.invalid/illustration.png','BinData/missing.png');
+  assert.throws(()=>read(fromParts(parts)),{code:'HWPX_INVALID'});
+});
 const wrap = body => fromParts(makeParts(section(body)));
 const texts = doc => doc.paragraphs.map(p => p.text);
 const cell = (r, c, rs, cs, body) => '<hp:tc><hp:subList>' + body + '</hp:subList>' +

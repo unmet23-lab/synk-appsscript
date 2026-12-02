@@ -4,6 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { parentPort, workerData } = require('node:worker_threads');
 const pageParagraphs = require('./office-bizplan-pdf-layout.cjs');
+const paintedRules = require('./office-bizplan-pdf-rules.cjs');
 
 const fail = code => Object.assign(new Error(code), { code });
 const vendor = path.join(__dirname, 'vendor', 'pdfjs');
@@ -64,8 +65,8 @@ async function extract({ data, maxChars }) {
     const pdf = await load.promise;
     if ((await pdf.getMetadata()).info.EncryptFilterName) throw fail('PDF_ENCRYPTED');
     if (pdf.numPages > MAX_PAGES) throw fail('PDF_LIMIT');
-    const paragraphs = [];
-    let rawChars = 0, outputChars = 0, itemCount = 0, bodyLetters = 0;
+    const paragraphs = [], sparsePages = [], uncertainPages = [];
+    let rawChars = 0, outputChars = 0, itemCount = 0, readableLetters = 0;
     for (let n = 1; n <= pdf.numPages; n++) {
       const page = await pdf.getPage(n);
       const items = [], marks = [];
@@ -97,7 +98,11 @@ async function extract({ data, maxChars }) {
       if (missingMap) throw fail('PDF_ENCODING');
       const tree = items.some(i => i.markId) ? await page.getStructTree() : null;
       let pageLetters = 0, glyphCount = 0, broken = 0;
-      for (const p of pageParagraphs(items, tree)) {
+      const readRules = async (rows,project) => paintedRules(await page.getOperatorList({ annotationMode: pdfjs.AnnotationMode.DISABLE }), pdfjs, {rows,project});
+      const pageText = await pageParagraphs(items, tree, n, readRules);
+      if (pageText.some(p => (p.pdfRow || p.pdfRows) && p.pdfOrderUncertain !== false)) uncertainPages.push(n);
+      for (const p of pageText) {
+        delete p.pdfOrderUncertain;
         p.text = p.text.normalize('NFC');
         outputChars += p.text.length;
         if (outputChars > maxChars) throw fail('PLAN_TOO_LONG');
@@ -112,12 +117,14 @@ async function extract({ data, maxChars }) {
       // Page numbers and running headers on a scan are not a usable plan.
       const [, bottom,, top] = page.view;
       const hasBody = items.some(i => i.str.trim() && i.transform[5] > bottom + (top-bottom)*0.1 && i.transform[5] < top - (top-bottom)*0.1);
-      if ((pageLetters < 12 || !hasBody && pageLetters < 80) && await containsPageImage(page, pdfjs)) throw fail('PDF_SCANNED');
-      bodyLetters += pageLetters;
+      if ((pageLetters < 12 || !hasBody && pageLetters < 80) && await containsPageImage(page, pdfjs)) sparsePages.push(n);
+      else readableLetters += pageLetters;
       page.cleanup();
     }
-    if (!bodyLetters) throw fail('PDF_SCANNED');
-    return { paragraphs, guides: [] };
+    if (!readableLetters || (sparsePages.length && readableLetters < 12)) throw fail('PDF_SCANNED');
+    const warnings = sparsePages.length ? [{ code: 'PDF_PARTIAL_TEXT', pages: sparsePages }] : [];
+    if (uncertainPages.length) warnings.push({ code: 'PDF_LAYOUT_UNCERTAIN', pages: uncertainPages });
+    return { paragraphs, guides: [], warnings };
   } catch (e) {
     if (e.name === 'PasswordException' || /(?:unsupported|unknown) encryption/i.test(e.message)) throw fail('PDF_ENCRYPTED');
     if (missingMap) throw fail('PDF_ENCODING');
