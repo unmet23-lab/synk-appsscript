@@ -65,8 +65,19 @@ function normalizeParsedEvent(input) {
 // Used on both sides of the database boundary. Extra keys never reach SQLite.
 function storedEvent(input, fromDisk = false) {
   function invalid() { throw new TypeError('Invalid normalized billing event'); }
-  if (!input || !fields.every(k => Object.hasOwn(input, k) || laterFields.has(k))) invalid();
-  const e = Object.fromEntries(fields.map(k => [k, laterFields.has(k) ? input[k] ?? null : input[k]]));
+  if (!input) invalid();
+  const e = {};
+  for (const field of fields) {
+    if (laterFields.has(field)) e[field] = input[field] ?? null;
+    else if (Object.hasOwn(input, field)) e[field] = input[field];
+    else invalid();
+  }
+  // Legacy and connector rows carry no manual marker. Arbitrary source text
+  // (including values embedded in an imported file) cannot be persisted.
+  if (Object.hasOwn(input, 'source')) {
+    if (input.source !== 'manual') invalid();
+    e.source = 'manual';
+  }
   if (!validMetadata(e) || typeof e.mailId !== 'string' || !hashShape.test(e.mailId) ||
       !optionalHash(e.accountKey) || !optionalHash(e.scopeKey) || !optionalHash(e.itemKey)) invalid();
   if (e.invoiceId !== null && !(typeof e.invoiceId === 'string' && invoiceHashShape.test(e.invoiceId))) {

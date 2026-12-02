@@ -1,0 +1,266 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+// Exercise the renderer in plain Node. Each button and listener belongs to its
+// mounted document, as it does in the isolated Electron window.
+class Element extends EventTarget {
+  constructor(tag, doc) {
+    super();
+    this.tag = tag;
+    this.ownerDocument = doc;
+    this.attributes = new Map();
+    this.children = [];
+    this.label = '';
+  }
+  setAttribute(name, value) { this.attributes.set(name, value); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
+  hasAttribute(name) { return this.attributes.has(name); }
+  removeAttribute(name) { this.attributes.delete(name); }
+  set textContent(value) { this.label = value; this.children = []; }
+  get textContent() { return this.label + this.children.map(child => child.textContent).join(' '); }
+  append(...nodes) { this.children.push(...nodes); }
+  appendChild(node) { this.append(node); return node; }
+  replaceChildren(...nodes) { this.label = ''; this.children = nodes; }
+  get firstChild() { return this.children[0] ?? null; }
+  button(label) {
+    if (this.tag === 'button' && this.textContent.includes(label)) return this;
+    for (const child of this.children) {
+      const found = child.button(label);
+      if (found) return found;
+    }
+    return null;
+  }
+}
+
+async function mount(api, doc = {}) {
+  doc.createElement = tag => new Element(tag, doc);
+  const host = doc.createElement('section');
+  const {mountBillingAssistant} = await import('../renderer/billing-assistant-view.mjs');
+  return {host, view:mountBillingAssistant(host, api)};
+}
+
+function pending() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return {promise, resolve};
+}
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const snapshot = service => ({
+  ok:true, totals:[], alerts:[],
+  subscriptions:service ? [{service,status:'active',currency:'USD',amountMinor:1200,cycle:'monthly'}] : []
+});
+
+function roomClock() {
+  const doc = new EventTarget();
+  const win = doc.defaultView = new EventTarget();
+  let now = new Date(2026, 11, 2, 23, 59, 59).getTime();
+  win.Date = class extends Date { constructor(value = now) { super(value); } };
+  let timer;
+  win.setTimeout = (callback, delay) => { timer = {callback, delay}; return timer; };
+  win.clearTimeout = id => { if (id === timer) timer = null; };
+  return {
+    doc, win, timer: () => timer,
+    advance: ms => { now += ms; },
+    visible(value) { doc.hidden = !value; doc.dispatchEvent(new Event('visibilitychange')); }
+  };
+}
+
+test('the open room switches to the new local day once and defers reads while hidden', async () => {
+  const clock = roomClock();
+  let reads = 0;
+  const {host,view} = await mount({async snapshot() { return snapshot('day-' + ++reads); }}, clock.doc);
+  await view.show('owner');
+  assert.equal(clock.timer().delay, 1000);
+  clock.advance(1000);
+  clock.timer().callback();
+  clock.win.dispatchEvent(new Event('focus'));
+  await tick();
+  assert.match(host.textContent, /day-2/);
+  assert.equal(reads, 2);
+  clock.visible(false);
+  assert.equal(clock.timer(), null);
+  clock.advance(48 * 3600_000);
+  clock.win.dispatchEvent(new Event('focus'));
+  assert.equal(reads, 2);
+  clock.visible(true);
+  clock.win.dispatchEvent(new Event('focus'));
+  await tick();
+  assert.match(host.textContent, /day-3/);
+  assert.equal(reads, 3);
+  await view.show(null);
+  assert.equal(clock.timer(), null);
+  view.dispose();
+  clock.advance(24 * 3600_000);
+  clock.visible(true);
+  assert.equal(reads, 3);
+});
+
+test('midnight during file selection waits for cancellation and keeps the action focusable', async () => {
+  const clock = roomClock();
+  const choice = pending();
+  let imports = 0, reads = 0;
+  const {host,view} = await mount({
+    async snapshot() { return snapshot('day-' + ++reads); },
+    importMail() { imports++; return choice.promise; }
+  }, clock.doc);
+  await view.show('owner');
+  const button = host.button('가져오기');
+  button.dispatchEvent(new Event('click'));
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  assert.ok(!button.disabled);
+  button.dispatchEvent(new Event('click'));
+  clock.advance(1000);
+  clock.timer().callback();
+  clock.win.dispatchEvent(new Event('focus'));
+  assert.equal(imports, 1);
+  assert.equal(reads, 1);
+  choice.resolve({ok:true,cancelled:true});
+  await tick();
+  assert.equal(reads, 2);
+  assert.match(host.textContent, /day-2/);
+  assert.equal(button.getAttribute('aria-disabled'), null);
+  view.dispose();
+  assert.equal(clock.timer(), null);
+});
+
+test('slow snapshots cannot repopulate a switched, signed-out or disposed billing room', async () => {
+  const calls = [];
+  const {host,view} = await mount({
+    snapshot() { const call = pending(); calls.push(call); return call.promise; },
+    async importMail() { throw Error('Unexpected import'); }
+  });
+  view.show('owner-one');
+  view.show('owner-one');
+  view.show('owner-two');
+  assert.equal(calls.length, 2);
+  calls[1].resolve(snapshot('Figma'));
+  await tick();
+  calls[0].resolve(snapshot('Notion'));
+  await tick();
+  assert.match(host.textContent, /Figma/);
+  assert.doesNotMatch(host.textContent, /Notion/);
+  host.button('결제 내역 다시 읽기').dispatchEvent(new Event('click'));
+  view.show(null);
+  calls[2].resolve(snapshot('Old Service'));
+  await tick();
+  assert.equal(host.hidden, true);
+  assert.doesNotMatch(host.textContent, /Figma|Old Service/);
+  view.show('owner-three');
+  view.dispose();
+  calls[3].resolve(snapshot('Last Service'));
+  await tick();
+  assert.equal(host.hidden, true);
+  assert.doesNotMatch(host.textContent, /Last Service/);
+});
+
+test('an import is single-flight and its response cannot refresh or identify the previous account', async () => {
+  const importResult = pending();
+  let reads = 0, imports = 0;
+  const {host,view} = await mount({
+    async snapshot() { return snapshot(++reads === 1 ? 'Notion' : 'Figma'); },
+    importMail() { imports++; return importResult.promise; }
+  });
+  view.show('first');
+  await tick();
+  const button = host.button('가져오기');
+  button.dispatchEvent(new Event('click'));
+  button.dispatchEvent(new Event('click'));
+  assert.equal(imports, 1);
+  view.show('second');
+  await tick();
+  importResult.resolve({ok:true,inserted:1,duplicates:0,ignored:0});
+  await tick();
+  assert.equal(reads, 2);
+  assert.match(host.textContent, /Figma/);
+  assert.doesNotMatch(host.textContent, /Notion|추가 1건/);
+  view.dispose();
+});
+
+test('balances preserve currency units, and cancelling the picker preserves the current ledger', async () => {
+  let reads = 0;
+  const sample = {
+    ...snapshot('GitHub'),
+    subscriptions:[
+      ...snapshot('GitHub').subscriptions,
+      {service:'Ended plan',status:'ended',amountMinor:12000,currency:null,nextBillingDate:null}
+    ],
+    totals:[
+      {currency:'USD',monthlyMinor:1250,yearlyMinor:15000},
+      {currency:'JPY',monthlyMinor:980,yearlyMinor:11760},
+      {currency:'KRW',monthlyMinor:9900,yearlyMinor:118800}
+    ],
+    alerts:[{service:'GitHub',type:'trial_ending',dueDate:'2026-12-09',daysUntil:7}]
+  };
+  const {host,view} = await mount({
+    async snapshot() { reads++; return sample; },
+    async importMail() { return {ok:true,cancelled:true,inserted:0,duplicates:0,ignored:0}; }
+  });
+  view.show('owner');
+  await tick();
+  for (const value of ['12.50','150.00','980','11,760','9,900','118,800','2026-12-09','7일']) {
+    assert.ok(host.textContent.includes(value), 'Missing value ' + value);
+  }
+  host.button('가져오기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(reads,1);
+  assert.match(host.textContent,/취소/);
+  assert.match(host.textContent,/GitHub/);
+  assert.match(host.textContent,/Ended plan[^]*통화 미상/);
+  assert.doesNotMatch(host.textContent,/120\.00원|Ended plan[^]*다음 결제일 미상/);
+  view.dispose();
+});
+
+test('an import that finds no receipt says so instead of reporting a finished import', async () => {
+  const results = [{ok:true,inserted:0,duplicates:0,ignored:2}, {ok:true,inserted:0,duplicates:1,ignored:1}];
+  const {host,view} = await mount({
+    async snapshot() { return snapshot('Notion'); },
+    async importMail() { return results.shift(); }
+  });
+  view.show('owner');
+  await tick();
+  host.button('가져오기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.match(host.textContent, /선택한 메일에서 결제 내역을 찾지 못했습니다 \(제외 2건\)/);
+  assert.doesNotMatch(host.textContent, /가져오기 완료/);
+  // A duplicate means the receipt was found before, so that import did finish.
+  host.button('가져오기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.match(host.textContent, /메일 가져오기 완료 \(추가 0건 · 중복 1건 · 제외 1건\)/);
+  view.dispose();
+});
+
+test('the room reads in plain Korean and its reread button is told apart from the room reread', async () => {
+  const importing = pending();
+  const {host,view} = await mount({
+    async snapshot() {
+      return {
+        ok:true, subscriptions:[],
+        totals:[{currency:'KRW',monthlyMinor:9900,yearlyMinor:118800}, {currency:'USD',monthlyMinor:1000,yearlyMinor:12000}],
+        alerts:[
+          {service:'GitHub',type:'trial_ending',dueDate:'2026-12-03',daysUntil:0},
+          {service:'Figma',type:'price_increase',amountMinor:1500,deltaMinor:300,currency:'USD',date:'2026-12-01',dueDate:'2027-01-01'}
+        ]
+      };
+    },
+    importMail() { return importing.promise; }
+  });
+  view.show('owner');
+  await tick();
+  const reread = host.button('결제 내역 다시 읽기');
+  assert.ok(reread);
+  assert.equal(reread.getAttribute('aria-label'), null);
+  for (const words of ['원화 합계', '달러 합계', '오늘 예정', '날짜 2026-12-01', '예정일 2027-01-01']) {
+    assert.ok(host.textContent.includes(words), 'Missing ' + words);
+  }
+  assert.doesNotMatch(host.textContent, /KRW 합계|USD 합계|0일 남음|일자/);
+  host.button('가져오기').dispatchEvent(new Event('click'));
+  assert.match(host.textContent, /메일 파일을 확인하고 가져오는 중/);
+  assert.doesNotMatch(host.textContent, /로컬|\.eml 메일 파일/);
+  importing.resolve({ok:false,code:'INVALID_FILE'});
+  await tick();
+  assert.doesNotMatch(host.textContent, /로컬/);
+  view.dispose();
+});

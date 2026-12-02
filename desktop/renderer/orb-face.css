@@ -69,7 +69,7 @@
 #portal-entry .way:hover:not(:disabled){border-color:var(--paper);background:#1A1A19}
 #portal-entry .way-main{background:var(--paper);border-color:var(--paper);color:var(--void)}
 #portal-entry .way-main:hover:not(:disabled){background:#FFFFFF;border-color:#FFFFFF}
-#portal-entry .way:focus-visible,#portal-entry .sw:focus-visible,#portal-entry .back:focus-visible,#portal-entry .here-orb:focus-visible,#portal-entry .reread:focus-visible{outline:1px solid var(--ring);outline-offset:5px}
+#portal-entry .way:focus-visible,#portal-entry .sw:focus-visible,#portal-entry .back:focus-visible,#portal-entry .here-orb:focus-visible,#portal-entry .reread:focus-visible,#portal-entry [data-billing-assistant] button:focus-visible{outline:1px solid var(--ring);outline-offset:5px}
 #portal-entry .ask-feedback{margin:14px 0 0;font:var(--small);color:rgba(243,241,236,.86);text-align:center;max-width:30em}
 #portal-entry .invite{margin-top:clamp(26px,4.8vh,46px);width:min(520px,100%);display:flex;flex-direction:column;align-items:center;gap:12px}
 #portal-entry .invite label{font:400 14px/1.3 var(--orb-sans);color:rgba(243,241,236,.78)}
@@ -205,9 +205,9 @@ html[data-motion="reduced"] #portal-entry .fan-rooms{transition-duration:.01s !i
 #portal-entry .when{font:var(--small);font-variant-numeric:tabular-nums;text-align:right;color:var(--dim);white-space:nowrap}
 #portal-entry .read{margin:16px 0 0;display:flex;align-items:center;justify-content:space-between;gap:14px;font:var(--small);color:var(--dim)}
 #portal-entry .read span:empty{flex:1}
-#portal-entry .reread{appearance:none;background:none;border:0;border-bottom:1px solid rgba(243,241,236,.4);padding:0 0 4px;font:var(--small);color:var(--paper);cursor:pointer;border-radius:0;white-space:nowrap}
-#portal-entry .reread:hover:not(:disabled):not([aria-disabled="true"]){border-bottom-color:var(--paper)}
-#portal-entry .reread:disabled,#portal-entry .reread[aria-disabled="true"]{opacity:.45;cursor:default}
+#portal-entry .reread,#portal-entry [data-billing-assistant] button{appearance:none;background:none;border:0;border-bottom:1px solid rgba(243,241,236,.4);padding:0 0 4px;font:var(--small);color:var(--paper);cursor:pointer;border-radius:0;white-space:nowrap}
+#portal-entry .reread:hover:not(:disabled):not([aria-disabled="true"]),#portal-entry [data-billing-assistant] button:hover:not(:disabled){border-bottom-color:var(--paper)}
+#portal-entry .reread:disabled,#portal-entry .reread[aria-disabled="true"],#portal-entry [data-billing-assistant] button:disabled{opacity:.45;cursor:default}
 /* 백업 방의 할 일 단추 줄(11-20). 결론 바로 아래에 왼쪽부터 놓고, 맨 앞 단추만 밝게 둔다 */
 #portal-entry .read.acts{justify-content:flex-start;flex-wrap:wrap;gap:12px 28px;margin:18px 0 6px}
 #portal-entry .read.acts[hidden]{display:none}
@@ -585,6 +585,23 @@ html[data-motion="reduced"] #portal-entry .rows > button.row::after{transition:n
 /* 구독 방에서 맨 아래 글이 비면(구독이 없어 모델별 토큰 줄만 선 때) 단추 하나가 문장 아래 왼쪽에 선다 */
 #portal-entry .room[data-room="solio"] .read:has(> [data-read]:empty){justify-content:flex-start}
 #portal-entry .room[data-room="solio"] .read > [data-read]:empty{display:none}
+
+#portal-entry [data-billing-assistant]:not([hidden]){
+  grid-column:1/-1;min-width:0;max-width:54rem;margin:24px 0 8px;padding:20px 0 4px;
+  border-top:1px solid rgba(243,241,236,.22);color:var(--paper);text-align:left;
+  font:400 15px/1.55 var(--orb-sans);overflow-wrap:anywhere
+}
+/* 결제 비서의 제목은 방의 종이 · 메모 색을 쓴다. 금색은 이 방에서 다른 일을 맡으니 제목에 겹쳐 칠하지 않는다(독립 검수 3차 P2-3) */
+#portal-entry [data-billing-assistant] h3{margin:0;font:600 22px/1.3 var(--orb-sans);color:var(--paper)}
+#portal-entry [data-billing-assistant] h4{margin:18px 0 4px;font:600 14px/1.45 var(--orb-sans);color:var(--note)}
+#portal-entry [data-billing-assistant] p{margin:6px 0}
+#portal-entry [data-billing-assistant] ul{list-style:none;margin:0;padding:0;font-variant-numeric:tabular-nums}
+#portal-entry [data-billing-assistant] li+li{margin-top:5px}
+#portal-entry [data-billing-assistant] button[aria-disabled="true"]{opacity:.5;cursor:wait}
+/* 두 단추는 방의 「다시 읽기」와 같은 밑줄 글 단추다(.reread 규칙을 함께 쓴다). 꽉 찬 단추는 이 방에서 「구독 연결하기」 하나다(DESIGN 11-23) */
+#portal-entry [data-billing-assistant] .billing-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;margin:14px 0 10px}
+#portal-entry [data-billing-assistant] .billing-status{color:var(--note);font-size:13px}
+#portal-entry [data-billing-assistant] .billing-status:empty{display:none}
 /* 연결한 구독이 없을 때 먼저 할 일 하나(11-23 맹검: 작은 글 단추라 할 일이 안 보였다). 꽉 찬 단추는 이 방에서 이것 하나다(DESIGN 11-23 「꽉 찬 단추는 먼저 할 일 하나」) */
 #portal-entry .sub-start{margin:clamp(28px,5.4vh,52px) 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
 #portal-entry .sub-start[hidden]{display:none}

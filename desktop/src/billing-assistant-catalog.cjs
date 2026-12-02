@@ -53,7 +53,7 @@ function identifyService(domain, address, subject, body) {
   if (domain === 'google.com' && !/\bgoogle\s*play\b|구글\s*플레이/i.test(address + ' ' + context)) return null;
 
   if (!processors.has(sender) && !marketplaces.has(sender)) return sender;
-  const named = context.match(/(?:receipt from|invoice from|merchant(?: name)?\s*[:：]|sold by\s*[:：]?|가맹점(?:명)?\s*[:：]|상점(?:명)?\s*[:：]|판매자\s*[:：])\s*([^\r\n|]{1,90})/i);
+  const named = context.match(/(?:receipt from|invoice from|merchant(?: name)?[ \t]*[:：]|sold by(?:[ \t]*[:：])?|가맹점(?:명)?[ \t]*[:：]|상점(?:명)?[ \t]*[:：]|판매자[ \t]*[:：])[ \t]*(?:\r?\n[ \t]*)?([^\s|][^\r\n|]{0,89})/i);
   if (named) {
     const match = sources.find(([, , alias]) => alias.test(named[1].trim()));
     if (match) return match[0];

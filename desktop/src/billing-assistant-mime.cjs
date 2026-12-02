@@ -53,6 +53,7 @@ function entity(wire) {
     const key = line.slice(0, colon).toLowerCase();
     if (!/^[a-z0-9-]+$/.test(key)) throw INVALID;
     if (headers.has(key)) {
+      if (key === 'to') headers.set(key, ''); // Multiple recipient fields have no unique mailbox scope.
       if (['from', 'subject', 'message-id', 'content-type', 'content-transfer-encoding', 'content-disposition'].includes(key)) throw INVALID;
     } else {
       headers.set(key, line.slice(colon + 1).trim());
@@ -121,6 +122,14 @@ function visibleHtml(html) {
   });
 }
 
+// Some clients export a plain part whose entire content is a viewing instruction.
+// A substantive plain part still wins, including any promotional or warning text.
+const viewingNotice = /^(?:view (?:this (?:email|message) (?:in (?:your|a) browser|online)|in (?:your|a) browser)|this (?:email|message) (?:is (?:available |viewable )?(?:only )?in HTML(?: format)?(?: only)?|requires an HTML(?:-capable)? (?:email |mail )?client)|(?:브라우저에서|웹에서) (?:이 )?(?:메일 )?보기)[.!:]?(?:\s+https?:\/\/\S+)?$/iu;
+function hasPlainContent(text) {
+  const value = text.trim();
+  return value.length > 0 && (value.length > 1024 || !viewingNotice.test(value));
+}
+
 function mimeText(part, budget, depth = 0) {
   if (++budget.count > 128 || depth > 10) throw INVALID;
   const type = part.headers.get('content-type') || 'text/plain';
@@ -145,7 +154,9 @@ function mimeText(part, budget, depth = 0) {
       start = m.index + m[0].length + 1;
     }
     if (!closed) throw INVALID;
-    if (media === 'multipart/alternative') return children.find(c => c.plain) ?? children[0] ?? null;
+    if (media === 'multipart/alternative') {
+      return children.find(c => c.plain && hasPlainContent(c.text)) ?? children.find(c => !c.plain) ?? children[0] ?? null;
+    }
     if (media === 'multipart/related' || media === 'multipart/signed') return children[0] ?? null;
     return {plain: children.every(c => c.plain), text: children.map(c => c.text).join('\n')};
   }
@@ -162,7 +173,7 @@ function readMail(mail) {
     const from = str(mail.from), subject = str(mail.subject);
     const plain = str(mail.text), html = str(mail.html);
     if (from.length > 2048 || subject.length > 4096 || plain.length + html.length > MAX_BYTES || /[\r\n]/.test(from)) return null;
-    return {from, subject, text: plain.trim() ? plain : visibleHtml(html),
+    return {from, subject, text: hasPlainContent(plain) || !html ? plain : visibleHtml(html),
       date: str(mail.receivedAt), messageId: str(mail.id), bulk: mail.bulk === true};
   }
   if (typeof mail.raw !== 'string' && !Buffer.isBuffer(mail.raw)) return null;
@@ -170,7 +181,7 @@ function readMail(mail) {
   try {
     const part = entity(Buffer.from(mail.raw).toString('latin1'));
     const h = name => part.headers.get(name) || '';
-    return {from:h('from'), subject:decodedHeader(h('subject')), text:mimeText(part, {count:0})?.text || '',
+    return {from:h('from'), to:h('to'), subject:decodedHeader(h('subject')), text:mimeText(part, {count:0})?.text || '',
       date:h('date'), messageId:h('message-id'), bulk:/^(?:bulk|list|junk)$/i.test(h('precedence')) || Boolean(h('list-id'))};
   } catch (err) {
     if (err !== INVALID) throw err;

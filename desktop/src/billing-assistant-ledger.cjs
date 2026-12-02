@@ -63,6 +63,16 @@ function settings({ asOf, highRenewalMinor, absoluteIncreaseMinor, percentIncrea
   };
 }
 
+function eventSignature(e) {
+  return JSON.stringify([e.service, e.kind, e.occurredOn, e.nextBillingDate, e.amountMinor, e.currency,
+    e.cycle, e.cardLast4, e.invoiceId, e.partialRefund, e.scopeKey, e.itemKey]);
+}
+
+function compareEvents(a, b) {
+  return compare(a.occurredOn, b.occurredOn) || kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind)
+    || compare(a.mailId, b.mailId);
+}
+
 function orderedEvents(events, asOf) {
   if (!Array.isArray(events)) throw new TypeError('events must be an array');
   const sorted = [];
@@ -79,18 +89,21 @@ function orderedEvents(events, asOf) {
       throw new TypeError('Invalid normalized billing event');
     }
     if (e.occurredOn > asOf) continue;
-    const key = JSON.stringify([e.accountKey, e.mailId]);
-    const signature = JSON.stringify([e.service, e.kind, e.occurredOn, e.nextBillingDate, e.amountMinor, e.currency,
-      e.cycle, e.cardLast4, e.invoiceId, e.partialRefund, e.scopeKey, e.itemKey]);
-    if (seen.has(key)) {
-      if (seen.get(key) !== signature) throw new Error('Conflicting copies of a billing message');
+    const account = e.accountKey ?? null;
+    let mailbox = seen.get(account);
+    if (!mailbox) {
+      mailbox = new Map();
+      seen.set(account, mailbox);
+    }
+    const previous = mailbox.get(e.mailId);
+    if (previous) {
+      if (eventSignature(previous) !== eventSignature(e)) throw new Error('Conflicting copies of a billing message');
       continue;
     }
-    seen.set(key, signature);
+    mailbox.set(e.mailId, e);
     sorted.push(e);
   }
-  return sorted.sort((a, b) => compare(a.occurredOn, b.occurredOn) || kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind)
-    || compare(a.mailId, b.mailId));
+  return sorted.sort(compareEvents);
 }
 
 // Unlabelled store plans at different prices keep separate rows. Each row's first
@@ -219,6 +232,7 @@ function settle(group, e, alerts, options) {
   }
   if (cycle === 'once' || (!cycle && !e.nextBillingDate && !samePlan)) return;
   if (e.amountMinor === 0) return startTrial(group, e, cycle, continuing);
+  group.paidThroughAfterRefund = null;
   if (!continuing) reset(group);
   const previous = group.lastCharge;
   const increase = comparable(group) ? priceAlert(row, e, previous, cycle, options) : null;
@@ -258,19 +272,66 @@ function end(group, e) {
   group.lastCharge = null;
   group.recentCharges.clear();
   group.charges = [];
+  group.forecastInvoiceId = null;
+  group.paidThroughAfterRefund = null;
+}
+
+function expireRefundedRenewal(group, day) {
+  if (group.paidThroughAfterRefund && group.paidThroughAfterRefund <= day) {
+    end(group, {occurredOn:group.paidThroughAfterRefund});
+  }
 }
 
 // A refund ends the plan only when it returns a whole charge and no other charge
 // still pays for the current period. A refunded duplicate charge leaves the plan paid.
-function refund(group, e) {
+function refund(group, e, alerts) {
   const { row } = group;
   if (e.partialRefund || e.cycle === 'once' || !row.status) return;
   let target = null;
   if (e.invoiceId && group.invoices.has(e.invoiceId)) {
     target = group.charges.find(c => c.invoiceId === e.invoiceId);
     // The refunded order was a one-off purchase or paid for an earlier, ended plan.
-    if (!target) return;
+    if (!target || target.refunded) return;
+  } else if (e.invoiceId && e.invoiceId === group.forecastInvoiceId) {
+    // A refund can arrive without a receipt for the quoted renewal. Compare
+    // its quoted amount, which can differ from the price of the previous period.
+    if (row.nextAmountMinor != null && e.amountMinor != null &&
+        (e.currency !== row.nextCurrency || e.amountMinor < row.nextAmountMinor)) return;
+    group.invoices.set(e.invoiceId, e);
+    group.forecastInvoiceId = null;
+    clearUpcoming(row);
+    let paidThrough = null;
+    for (const charge of group.charges) {
+      if (!charge.refunded && charge.until > e.occurredOn && (!paidThrough || charge.until > paidThrough)) paidThrough = charge.until;
+    }
+    if (paidThrough) {
+      group.paidThroughAfterRefund = paidThrough;
+      row.lastEventOn = e.occurredOn;
+    } else end(group, e);
+    return;
+  } else if (e.invoiceId && group.charges.length) {
+    // A stated invoice cannot refund a different numbered charge. Some older
+    // receipts omit the number; match one only when its currency and amount agree.
+    const candidates = group.charges.filter(c => !c.refunded && !c.invoiceId &&
+      e.amountMinor != null && c.amountMinor === e.amountMinor && c.currency === e.currency);
+    if (candidates.length !== 1) {
+      // Equal monthly amounts alone cannot tell a late refund from a refund of the current period.
+      if (candidates.length > 1) {
+        group.unresolvedRefunds ??= new Set();
+        if (!group.unresolvedRefunds.has(e.invoiceId)) {
+          group.unresolvedRefunds.add(e.invoiceId);
+          alerts.push(alert('refund_review', row, e.occurredOn, e.invoiceId, {
+            mailId:e.mailId, amountMinor:e.amountMinor, currency:e.currency
+          }));
+        }
+      }
+      return;
+    }
+    target = candidates[0];
+    target.invoiceId = e.invoiceId;
+    group.invoices.set(e.invoiceId, e);
   } else {
+    if (e.invoiceId) return;
     target = group.charges.findLast(c => !c.refunded) ?? null;
   }
   // Less than the original charge in the same currency is a partial refund, as after a downgrade.
@@ -290,8 +351,9 @@ function refund(group, e) {
 function update(group, e, alerts, options) {
   const { row } = group;
   if (e.kind === 'receipt') return settle(group, e, alerts, options);
-  if (e.kind === 'refund') return refund(group, e);
+  if (e.kind === 'refund') return refund(group, e, alerts);
   if (e.kind === 'cancellation') return end(group, e);
+  if (e.kind === 'renewal' && e.invoiceId && group.invoices.get(e.invoiceId)?.kind === 'refund') return;
   if (e.cycle === 'once' || (row.status === 'ended' && e.kind !== 'trial_end')) return;
   if (e.kind === 'trial_end' && group.lastCharge) return;
   if (e.kind === 'trial_end' && row.status === 'ended') reset(group);
@@ -324,6 +386,7 @@ function update(group, e, alerts, options) {
       ? { ...e, amountMinor: row.nextAmountMinor, currency: row.nextCurrency } : e;
     quote(row, event, due, e.nextBillingDate ? 'mail' : row.nextBillingDateSource);
     if (e.nextBillingDate) group.forecastInvoiceId = e.invoiceId ?? null;
+    if (e.kind === 'renewal' && e.nextBillingDate && row.nextBillingDate) group.paidThroughAfterRefund = null;
   }
 }
 
@@ -372,8 +435,22 @@ function totalsByCurrency(annualByCurrency) {
  */
 function buildBillingLedger(events, options = {}) {
   const config = settings(options);
+  return replay(orderedEvents(events, config.asOf), config);
+}
+
+// readEvents validates every persisted row (including future rows) and verifies
+// its ID against the unique SQLite primary key. Only cutoff and ordering remain.
+function readBillingLedger(store, options) {
+  const config = settings(options);
+  const events = store.readEvents().filter(e => e.occurredOn <= config.asOf);
+  return replay(events.sort(compareEvents), config);
+}
+
+function replay(events, config) {
   const groups = new Map();
-  const byService = new Map();
+  const accountsByService = new Map();
+  const labelledOwners = new Map();
+  const ambiguous = Symbol('multiple accounts');
   const alerts = [];
   const keyOf = (service, accountKey, itemKey, slot = null) =>
     JSON.stringify([service, accountKey, itemKey, ...(slot ? [slot] : [])]);
@@ -390,39 +467,64 @@ function buildBillingLedger(events, options = {}) {
       };
       groups.set(key, group);
       if (slot) rowSlots.set(group.row, slot);
-      if (!byService.has(e.service)) byService.set(e.service, []);
-      byService.get(e.service).push(group);
+      if (!accountsByService.has(e.service)) accountsByService.set(e.service, new Map());
+      const accounts = accountsByService.get(e.service);
+      if (!accounts.has(accountKey)) accounts.set(accountKey, []);
+      accounts.get(accountKey).push(group);
     }
     return groups.get(key);
   }
 
+  // A plan with any status, including an ended plan, remains evidence of account
+  // ownership. Record the first such event for notices with and without a product.
+  function indexLabel(group) {
+    const items = group.itemKey ? [null, group.itemKey] : [null];
+    for (const item of items) {
+      const key = keyOf(group.service, group.scopeKey, item);
+      if (!labelledOwners.has(key)) labelledOwners.set(key, group.accountKey);
+      else if (labelledOwners.get(key) !== group.accountKey) labelledOwners.set(key, ambiguous);
+    }
+  }
+
   // Returns the plan a message belongs to, or no group when it could mean several plans.
   function resolve(e) {
-    const all = byService.get(e.service) ?? [];
-    const sameItem = g => !e.itemKey || g.itemKey === e.itemKey;
+    const accounts = accountsByService.get(e.service);
     let accountKey = e.accountKey ?? null;
     const scopeKey = e.scopeKey === undefined ? undefined : e.scopeKey ?? null;
     // Reminders and cancellations often omit the account label their receipts carried.
     // With exactly one labelled account in this mailbox they belong to it.
     if (e.kind !== 'receipt' && scopeKey !== undefined && accountKey === scopeKey &&
-        !all.some(g => g.accountKey === accountKey && g.row.status && sameItem(g))) {
-      const labelled = new Set(all.filter(g => g.labeled && g.scopeKey === scopeKey && g.row.status && sameItem(g))
-        .map(g => g.accountKey));
-      if (labelled.size === 1) [accountKey] = labelled;
+        !accounts?.get(accountKey)?.some(g => g.row.status && (!e.itemKey || g.itemKey === e.itemKey))) {
+      const owner = labelledOwners.get(keyOf(e.service, scopeKey, e.itemKey || null));
+      if (owner !== undefined && owner !== ambiguous) accountKey = owner;
     }
     if (!isMarketplace(e.service)) return { group: groupAt(e, accountKey, e.itemKey ?? null), accountKey };
 
-    const siblings = all.filter(g => g.accountKey === accountKey);
+    const siblings = accounts?.get(accountKey) ?? [];
     const owner = e.invoiceId && siblings.find(g => g.invoices.has(e.invoiceId));
     if (owner) return { group: owner, accountKey };
-    if (e.itemKey && (groups.has(keyOf(e.service, accountKey, e.itemKey)) ||
-        ['receipt', 'renewal', 'trial_end'].includes(e.kind))) {
-      return { group: groupAt(e, accountKey, e.itemKey), accountKey };
+
+    // A paid plan is still eligible on its last day after a refunded renewal.
+    const isCurrent = g => live(g.row.status) &&
+      (!g.paidThroughAfterRefund || g.paidThroughAfterRefund >= e.occurredOn);
+    const named = e.itemKey && groups.get(keyOf(e.service, accountKey, e.itemKey));
+    if (e.kind === 'refund' && e.invoiceId) {
+      const quotes = siblings.filter(g => isCurrent(g) && g.forecastInvoiceId === e.invoiceId);
+      if (quotes.length) {
+        const [quote] = quotes;
+        const matchesItem = (!named || named === quote) &&
+          (!e.itemKey || !quote.itemKey || e.itemKey === quote.itemKey);
+        return { group: quotes.length === 1 && matchesItem ? quote : null, accountKey };
+      }
+    }
+
+    if (e.itemKey && (named || ['receipt', 'renewal', 'trial_end'].includes(e.kind))) {
+      return { group: named || groupAt(e, accountKey, e.itemKey), accountKey };
     }
     // Without a known product line, attach the message only to the one plan it can mean.
     // A message naming a product we have not seen may still mean a plan whose receipts
     // named none, but never another named product in the same account.
-    const current = siblings.filter(g => live(g.row.status) && (!e.itemKey || !g.itemKey));
+    const current = siblings.filter(g => isCurrent(g) && (!e.itemKey || !g.itemKey));
     if (e.kind === 'receipt') {
       const matches = current.filter(g => samePrice(g.row, e));
       if (matches.length === 1) return { group: matches[0], accountKey };
@@ -439,7 +541,7 @@ function buildBillingLedger(events, options = {}) {
       // Any other periodic receipt at another price is another app's plan and gets its own
       // row instead of overwriting the live one. A one-off purchase only records its charge.
       const base = groups.get(keyOf(e.service, accountKey, null));
-      const slot = base && live(base.row.status) && !matches.includes(base) && opensPlan ? e.mailId : null;
+      const slot = base && isCurrent(base) && !matches.includes(base) && opensPlan ? e.mailId : null;
       return { group: groupAt(e, accountKey, null, slot), accountKey };
     }
     const candidates = e.kind === 'trial_end' ? current.filter(g => g.row.status === 'trial') : current;
@@ -448,17 +550,26 @@ function buildBillingLedger(events, options = {}) {
     return { group: null, accountKey };
   }
 
-  for (const e of orderedEvents(events, config.asOf)) {
+  for (const e of events) {
     const { group, accountKey } = resolve(e);
-    if (group) update(group, e, alerts, config);
+    if (group) {
+      // A normal receipt on the renewal day may omit its cycle. Let it use
+      // the paid plan's price before expiring that plan at the end of the day.
+      if (group.paidThroughAfterRefund < e.occurredOn) expireRefundedRenewal(group, e.occurredOn);
+      const needsLabel = group.labeled && !group.row.status;
+      update(group, e, alerts, config);
+      if (needsLabel && group.row.status) indexLabel(group);
+    }
     // A price notice that could mean several store plans still informs, without a comparison.
     else if (e.kind === 'price_increase') alerts.push(notice(rowFor(e.service, accountKey), e));
   }
 
   const subscriptions = [];
-  const accountsByService = new Map();
+  const activeAccounts = new Map();
   const annualByCurrency = new Map();
-  for (const { row } of groups.values()) {
+  for (const group of groups.values()) {
+    expireRefundedRenewal(group, config.asOf);
+    const {row} = group;
     if (!row.status) continue;
     if (row.status === 'trial' && row.nextBillingDate && row.nextBillingDate < config.asOf) row.status = 'trial_expired';
     row.monthlyMinor = row.yearlyMinor = null;
@@ -472,13 +583,13 @@ function buildBillingLedger(events, options = {}) {
     if (row.accountKey && (row.status === 'active' || row.status === 'trial' ||
         (row.status === 'past_due' && row.amountMinor != null))) {
       // Several products in one store account are still one account.
-      if (!accountsByService.has(row.service)) accountsByService.set(row.service, new Set());
-      accountsByService.get(row.service).add(row.accountKey);
+      if (!activeAccounts.has(row.service)) activeAccounts.set(row.service, new Set());
+      activeAccounts.get(row.service).add(row.accountKey);
     }
     subscriptions.push(row);
     upcoming(row, config, alerts);
   }
-  for (const [service, keys] of accountsByService) {
+  for (const [service, keys] of activeAccounts) {
     if (keys.size < 2) continue;
     const accountKeys = [...keys].sort();
     alerts.push(alert('duplicate_accounts', { service, accountKey: null }, config.asOf, accountKeys, { accountKeys }));
@@ -489,4 +600,4 @@ function buildBillingLedger(events, options = {}) {
   return { subscriptions, totals: totalsByCurrency(annualByCurrency), alerts };
 }
 
-module.exports = { buildBillingLedger };
+module.exports = { buildBillingLedger, readBillingLedger };

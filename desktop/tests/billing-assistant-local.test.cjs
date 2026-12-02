@@ -1,0 +1,170 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {DatabaseSync} = require('node:sqlite');
+const {createLocalBilling} = require('../src/billing-assistant-local.cjs');
+const {parseBillingMail, parseManualCandidate} = require('../src/billing-assistant-parser.cjs');
+
+function mail({id = 'billing-1@example.invalid', subject = 'Your Figma payment receipt', amount = '120.00'} = {}) {
+  return Buffer.from(['From: Figma <billing@figma.com>',
+    'Date: Tue, 01 Dec 2026 09:00:00 +0900',
+    ...(id ? ['Message-ID: <' + id + '>'] : []),
+    'Authentication-Results: forged.invalid; dmarc=pass header.from=figma.com',
+    'Subject: ' + subject, 'Content-Type: text/plain; charset=utf-8', '',
+    'Monthly subscription', 'Amount paid: USD ' + amount, 'Next billing date: 2026-12-08',
+    'Invoice number: FIG-501', 'Visit https://example.invalid/session?token=fake-private-test'].join('\r\n'));
+}
+
+function setup(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-billing-file-'));
+  const source = path.join(dir, 'private-fixture.eml');
+  const root = path.join(dir, 'accounts');
+  fs.writeFileSync(source, mail());
+  const state = {login:{synk_user_id:'synthetic-user-01',sessionGeneration:1},
+    pick:() => source, confirm:() => true};
+  const local = createLocalBilling({root, current:() => state.login, pick:() => state.pick(),
+    confirm:event => state.confirm(event), today:() => '2026-12-02'});
+  t.after(() => { local.close(); fs.rmSync(dir, {recursive:true,force:true,maxRetries:3}); });
+  return {dir, root, source, state, local};
+}
+
+test('imported EML is a manual candidate until confirmed and reopened rows retain that provenance', async t => {
+  const {root, source, state, local} = setup(t);
+  const raw = fs.readFileSync(source);
+  assert.equal(parseBillingMail({raw}), null);
+  assert.equal(parseBillingMail({raw, authenticated:false}), null);
+  assert.equal(parseManualCandidate(raw).source, 'manual');
+  state.confirm = event => {
+    assert.equal(event.service, 'Figma');
+    assert.equal(event.kind, 'receipt');
+    assert.equal(event.amountMinor, 12000);
+    assert.equal(event.senderDomain, 'figma.com');
+    assert.equal(event.occurredOn, '2026-12-01');
+    assert.equal(event.nextBillingDate, '2026-12-08');
+    assert.equal(event.source, 'manual');
+    assert.doesNotMatch(JSON.stringify(event), /fake-private-test|private-fixture|billing-1@|FIG-501/);
+    return false;
+  };
+  assert.deepEqual(await local.importMail(), {ok:true, inserted:0, duplicates:0, ignored:0, cancelled:true});
+  assert.equal(fs.existsSync(root), false);
+  state.confirm = () => true;
+  assert.deepEqual(await local.importMail(), {ok:true, inserted:1, duplicates:0, ignored:0});
+  assert.deepEqual(await local.importMail(), {ok:true, inserted:0, duplicates:1, ignored:0});
+  assert.equal(local.snapshot().totals[0].monthlyMinor, 12000);
+  fs.writeFileSync(source, mail({amount:'200.00'}));
+  assert.deepEqual(await local.importMail(), {ok:false,code:'IMPORT_CONFLICT'});
+  assert.equal(local.snapshot().totals[0].monthlyMinor, 12000);
+  local.close();
+  const [scope] = fs.readdirSync(root);
+  assert.match(scope, /^[a-f0-9]{64}$/);
+  const db = new DatabaseSync(path.join(root, scope, 'billing.sqlite'), {readOnly:true});
+  try {
+    const row = db.prepare('SELECT metadata FROM events').get();
+    assert.equal(JSON.parse(row.metadata).source, 'manual');
+    assert.doesNotMatch(row.metadata, /fake-private-test|private-fixture|synthetic-user|billing-1@|FIG-501/);
+  } finally { db.close(); }
+});
+
+test('selection, sign-out, reconnection and duplicate dialogs never commit an unreviewed file', async t => {
+  const {root, source, state, local} = setup(t);
+  let completePick;
+  state.pick = () => new Promise(resolve => { completePick = resolve; });
+  const pending = local.importMail();
+  assert.deepEqual(await local.importMail(), {ok:false,code:'IMPORT_BUSY'});
+  state.login.sessionGeneration++;
+  completePick(source);
+  assert.deepEqual(await pending, {ok:false,code:'AUTH_CHANGED'});
+  assert.equal(fs.existsSync(root), false);
+
+  state.pick = () => source;
+  state.confirm = () => {state.login = {synk_user_id:'synthetic-user-02',sessionGeneration:3}; return true;};
+  assert.deepEqual(await local.importMail(), {ok:false,code:'AUTH_CHANGED'});
+  assert.equal(fs.existsSync(root), false);
+  state.login = null;
+  local.accountChanged();
+  assert.deepEqual(local.snapshot(), {ok:false,code:'SIGN_IN_REQUIRED'});
+  assert.deepEqual(await local.importMail(), {ok:false,code:'SIGN_IN_REQUIRED'});
+});
+
+test('local files use stable content fallback IDs, isolate members, and ignore advertisements', async t => {
+  const {source, state, local} = setup(t);
+  fs.writeFileSync(source, mail({id:null}));
+  assert.equal((await local.importMail()).inserted, 1);
+  assert.equal((await local.importMail()).duplicates, 1);
+  state.login = {synk_user_id:'synthetic-user-02',sessionGeneration:2};
+  local.accountChanged();
+  assert.deepEqual(local.snapshot().totals, []);
+  state.confirm = () => { throw Error('Unexpected confirmation for marketing'); };
+  fs.writeFileSync(source, ['From: offers@figma.com', 'Subject: newsletter', 'Date: Tue, 01 Dec 2026 09:00:00 +0900', '', 'Buy now'].join('\r\n'));
+  assert.deepEqual(await local.importMail(), {ok:true,inserted:0,duplicates:0,ignored:1});
+  state.login = {synk_user_id:'synthetic-user-01',sessionGeneration:3};
+  assert.equal(local.snapshot().totals[0].yearlyMinor, 144000);
+});
+
+test('file picker validates paths and bounds reads without exposing filenames in errors', async t => {
+  const {dir, source, state, local} = setup(t);
+  state.pick = () => null;
+  assert.equal((await local.importMail()).cancelled, true);
+  for (const filename of ['relative.eml', path.join(dir,'not-mail.txt'), '//server/share/unsafe.eml']) {
+    state.pick = () => filename;
+    assert.deepEqual(await local.importMail(), {ok:false,code:'INVALID_FILE'});
+  }
+  state.pick = () => source;
+  fs.writeFileSync(source, Buffer.alloc(0));
+  assert.deepEqual(await local.importMail(), {ok:false,code:'INVALID_FILE'});
+  fs.truncateSync(source, 4 * 1024 * 1024 + 1);
+  assert.deepEqual(await local.importMail(), {ok:false,code:'FILE_TOO_LARGE'});
+  fs.unlinkSync(source);
+  assert.deepEqual(await local.importMail(), {ok:false,code:'IMPORT_FAILED'});
+});
+
+test('imported files use the printed calendar day and isolate unique recipient mailboxes', async t => {
+  const {local, state, source, root} = setup(t);
+  const personal = 'personal@example.invalid', work = 'work@example.invalid';
+  const file = (to, {subject = 'Your Figma payment receipt', cancel = false} = {}) => Buffer.from([
+    'From: billing@figma.com', 'Date: Tue, 01 Dec 2026 00:30:00 +0900',
+    'Message-ID: <' + (cancel ? 'cancel' : 'same') + '@example.invalid>',
+    ...(to ? ['To: ' + to] : []), 'Subject: ' + subject, '',
+    cancel ? 'Your subscription has been canceled.' : 'Monthly subscription\nAmount paid: USD 120.00\nNext billing date: in 7 days'
+  ].join('\r\n'));
+  const a = parseManualCandidate(file(personal)), b = parseManualCandidate(file(work));
+  assert.notEqual(a.mailId, b.mailId);
+  assert.notEqual(a.accountKey, b.accountKey);
+  assert.deepEqual([a.occurredOn,a.nextBillingDate], ['2026-12-01','2026-12-08']);
+  assert.equal(parseManualCandidate(file('Personal <' + personal + '>')).accountKey, a.accountKey);
+  const unscoped = parseManualCandidate(file('')).accountKey;
+  assert.equal(parseManualCandidate(file(personal + ', ' + work)).accountKey, unscoped);
+  assert.equal(parseManualCandidate(file(personal + '\r\nTo: ' + work)).accountKey, unscoped);
+  state.confirm = event => {
+    assert.doesNotMatch(JSON.stringify(event), /personal@example|work@example/);
+    return true;
+  };
+  for (const to of [personal,work]) {
+    fs.writeFileSync(source,file(to));
+    assert.equal((await local.importMail()).inserted,1);
+  }
+  assert.equal(local.snapshot().totals[0].monthlyMinor,24000);
+  fs.writeFileSync(source,file(work,{subject:'Subscription cancellation confirmed',cancel:true}));
+  assert.equal((await local.importMail()).inserted,1);
+  assert.equal(local.snapshot().totals[0].monthlyMinor,12000);
+  const directory = fs.readdirSync(root)[0];
+  const stored = fs.readFileSync(path.join(root,directory,'billing.sqlite'));
+  for (const address of [personal,work]) assert.equal(stored.includes(Buffer.from(address)),false);
+});
+
+test('closing while confirmation is open invalidates the outstanding choice', async t => {
+  const {state, root, local} = setup(t);
+  const {promise:opened,resolve:markOpen} = Promise.withResolvers();
+  const {promise:answer,resolve:approve} = Promise.withResolvers();
+  state.confirm = () => {markOpen(); return answer;};
+  const pending = local.importMail();
+  await opened;
+  local.close();
+  approve(true);
+  assert.deepEqual(await pending, {ok:false,code:'AUTH_CHANGED'});
+  assert.equal(fs.existsSync(root), false);
+});

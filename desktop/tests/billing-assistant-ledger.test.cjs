@@ -141,7 +141,7 @@ test('중복 계정 후보는 현재 살아 있는 식별 계정끼리만 만든
 
 test('해지와 전액 환불은 해당 구독을 끝내고 다음 결제 경보에서 제외한다', () => {
   for (const kind of ['cancellation', 'refund']) {
-    const end = event('m2', '2026-02-26', { kind, cycle: null });
+    const end = event('m2', '2026-02-26', { kind, cycle: null, invoiceId: sample.invoiceId });
     const out = build([end, renewal(), sample], '2026-02-27');
     assert.equal(out.subscriptions[0].status, 'ended');
     assert.equal(out.subscriptions[0].nextBillingDate, null);
@@ -149,6 +149,36 @@ test('해지와 전액 환불은 해당 구독을 끝내고 다음 결제 경보
     assert.deepEqual(ofType(out, 'high_renewal'), []);
     assert.equal(build([sample, end], '2026-02-25').subscriptions[0].status, 'active');
   }
+});
+
+test('서로 다른 인보이스의 전액 환불은 현재 구독과 갱신 경보를 유지한다', () => {
+  const late = event('refund', '2026-02-25', { kind: 'refund', cycle: null, invoiceId: 'INV-PREV' });
+  const expected = build([sample], '2026-02-26');
+  assert.equal(expected.subscriptions[0].status, 'active');
+  assert.equal(ofType(expected, 'high_renewal').length, 1);
+  assert.deepEqual(build([sample, late], '2026-02-26'), expected);
+  assert.deepEqual(build([late, sample], '2026-02-26'), expected);
+
+  const previous = event('prior', '2025-12-31', { invoiceId: 'INV-PREV' });
+  assert.deepEqual(build([late, sample, previous], '2026-02-26'), expected);
+  const currentRefund = { ...late, invoiceId: sample.invoiceId };
+  assert.equal(build([currentRefund, sample], '2026-02-26').subscriptions[0].status, 'ended');
+});
+
+test('번호 없는 영수증은 금액과 통화가 맞는 청구 한 건에만 환불 번호를 연결한다', () => {
+  const legacy = { ...sample, invoiceId: null };
+  const refund = event('refund', '2026-02-25', { kind: 'refund', cycle: null, invoiceId: 'INV-LEGACY' });
+  assert.equal(build([legacy, refund]).subscriptions[0].status, 'ended');
+  assert.equal(build([legacy, { ...refund, currency: 'EUR' }]).subscriptions[0].status, 'active');
+  assert.equal(build([legacy, { ...refund, amountMinor: 11000 }]).subscriptions[0].status, 'active');
+  const second = { ...legacy, mailId: 'another', occurredOn: '2026-02-01' };
+  const unresolved = build([legacy, refund, second, {...refund, mailId:'copy'}]);
+  assert.deepEqual(unresolved.subscriptions, build([legacy, second]).subscriptions);
+  assert.equal(ofType(unresolved, 'refund_review').length, 1);
+  assert.equal(ofType(unresolved, 'refund_review')[0].amountMinor, refund.amountMinor);
+  const restarted = { ...legacy, mailId: 'resumed', occurredOn: '2026-02-26' };
+  const resent = { ...refund, mailId: 'resent', occurredOn: '2026-02-27' };
+  assert.equal(build([legacy, refund, restarted, resent], '2026-02-28').subscriptions[0].status, 'active');
 });
 
 test('부분 환불과 일회성 구매 환불은 활성 구독을 바꾸지 않는다', () => {
@@ -347,6 +377,110 @@ test('review3 P1 / 상품 줄 없는 마켓 구독의 요금 변경이 결제일
   assert.equal(build([m1, { ...m2, cycle: 'yearly', amountMinor: 44000 }], '2026-02-10').subscriptions.length, 2);
   const twin = build([m1, { ...u2, occurredOn: '2026-01-05' }, m2], '2026-02-10');
   assert.deepEqual(twin.subscriptions.map(s => s.amountMinor).sort((a, b) => a - b), [3300, 4400, 9900]);
+});
+
+test('an unlinked order refund does not terminate a subscription known only from a renewal notice', () => {
+  const notice = {mailId:'notice',service:'Figma',accountKey:'one',kind:'renewal',occurredOn:'2026-12-01',
+    nextBillingDate:'2026-12-08',cycle:'monthly',currency:'USD',amountMinor:12000,invoiceId:null};
+  const refund = {...notice,mailId:'refund',kind:'refund',occurredOn:'2026-12-02',nextBillingDate:null,
+    cycle:null,invoiceId:'INV-ONEOFF'};
+  const ledger = buildBillingLedger([notice,refund],{asOf:'2026-12-04'});
+  assert.equal(ledger.subscriptions[0].status,'active');
+  assert.equal(ledger.totals[0].monthlyMinor,12000);
+  assert.equal(ledger.alerts.some(a => a.type === 'high_renewal'),true);
+});
+
+test('a receipt without a product renews the remaining marketplace plan after another plan expires', () => {
+  const play = (id, day, number, fields) => event(id, day, {
+    service: 'Google Play', senderDomain: 'google.com', amountMinor: 1200,
+    invoiceId: 'GPA.1234-5678-9012-' + number, ...fields,
+  });
+  const pass = play('pass', '2026-01-01', '10001', {
+    itemKey: 'play-pass', nextBillingDate: '2026-02-01',
+  });
+  const premium = play('premium', '2026-01-05', '10002', {
+    itemKey: 'youtube-premium', nextBillingDate: '2026-02-05',
+  });
+  const forecast = play('forecast-pass', '2026-01-25', '20001', {
+    kind: 'renewal', itemKey: pass.itemKey, nextBillingDate: pass.nextBillingDate,
+  });
+  const refund = play('refund-pass', '2026-01-28', '20001', {
+    kind: 'refund', cycle: null,
+  });
+  const premiumReceipt = play('premium-feb', '2026-02-05', '20002', { nextBillingDate: '2026-03-05' });
+  const passHistory = [pass, forecast, refund];
+  const active = build([...passHistory, premium, premiumReceipt], '2026-02-05');
+  assert.deepEqual(active.subscriptions.map(s => [s.itemKey, s.status, s.nextBillingDate]), [
+    ['play-pass', 'ended', null],
+    ['youtube-premium', 'active', '2026-03-05'],
+  ]);
+  assert.equal(active.totals[0].monthlyMinor, 1200);
+
+  const resend = play('pass-late-receipt', '2026-02-05', '20001');
+  assert.deepEqual(build([...passHistory, premium, premiumReceipt, resend], '2026-02-05'), active);
+
+  const finalDay = play('pass-feb', '2026-02-01', '20003', { cycle: null });
+  const renewed = build([...passHistory, finalDay], '2026-02-01');
+  assert.equal(renewed.subscriptions.length, 1);
+  assert.equal(renewed.subscriptions[0].itemKey, 'play-pass');
+  assert.equal(renewed.subscriptions[0].nextBillingDate, '2026-03-01');
+  assert.equal(renewed.totals[0].monthlyMinor, 1200);
+});
+
+test('marketplace refunds preserve the paid invoice owner and reject ambiguous or conflicting quotes', () => {
+  const apple = (id, day, fields) => event(id, day, {
+    service: 'Apple', senderDomain: 'email.apple.com', amountMinor: 1200, ...fields,
+  });
+  const cloud = apple('cloud', '2026-01-01', {
+    invoiceId: 'APP-1101', itemKey: 'icloud-plus', nextBillingDate: '2026-02-01',
+  });
+  const music = apple('music', '2026-01-05', {
+    invoiceId: 'APP-1102', itemKey: 'apple-music', nextBillingDate: '2026-02-05',
+  });
+  const quote = apple('cloud-quote', '2026-01-25', {
+    kind: 'renewal', invoiceId: 'APP-2201', itemKey: cloud.itemKey, nextBillingDate: cloud.nextBillingDate,
+  });
+  const refund = apple('refund', '2026-01-28', {
+    kind: 'refund', invoiceId: quote.invoiceId, cycle: null,
+  });
+  const day = '2026-02-03';
+  const history = [cloud, music, quote];
+  assert.deepEqual(build([...history, { ...refund, itemKey: music.itemKey }], day), build(history, day));
+
+  const sharedQuote = { ...quote, mailId: 'music-quote', itemKey: music.itemKey, nextBillingDate: music.nextBillingDate };
+  const bothQuotes = [...history, sharedQuote];
+  for (const itemKey of [null, cloud.itemKey]) {
+    assert.deepEqual(build([...bothQuotes, { ...refund, itemKey }], day), build(bothQuotes, day));
+  }
+
+  const settledInvoice = music.invoiceId;
+  const paidOwner = build([cloud, music, { ...quote, invoiceId: settledInvoice }, { ...refund, invoiceId: settledInvoice }], day);
+  assert.equal(paidOwner.subscriptions.find(s => s.itemKey === music.itemKey).status, 'ended');
+  assert.equal(paidOwner.subscriptions.find(s => s.itemKey === cloud.itemKey).status, 'active');
+  assert.equal(paidOwner.totals[0].monthlyMinor, 1200);
+});
+
+test('a refund of the quoted renewal respects both its new price and any remaining paid period', () => {
+  const paid = event('paid', '2026-01-01', {invoiceId:'INV-A',amountMinor:2000});
+  const notice = event('notice', '2026-01-25', {kind:'renewal',invoiceId:'INV-B',amountMinor:2500,nextBillingDate:'2026-02-01'});
+  const refund = event('refund', '2026-02-02', {kind:'refund',invoiceId:'INV-B',amountMinor:2500,cycle:null});
+  assert.equal(build([paid,notice,refund], '2026-02-02').subscriptions[0].status, 'ended');
+  const partial = {...refund,amountMinor:2000};
+  assert.equal(build([paid,notice,partial], '2026-02-02').subscriptions[0].status, 'active');
+  const early = {...refund,occurredOn:'2026-01-28'};
+  const history = [paid,notice,early];
+  const remaining = build(history,'2026-01-30');
+  assert.equal(remaining.subscriptions[0].status, 'active');
+  assert.equal(remaining.subscriptions[0].nextBillingDate, null);
+  assert.deepEqual(build(history,'2026-02-01').totals, []);
+  const copy = {...notice, mailId:'copy', occurredOn:'2026-01-29'};
+  assert.equal(build([...history,copy],'2026-02-02').subscriptions[0].status,'ended');
+  const replacement = {...paid, mailId:'replacement', invoiceId:'INV-C', occurredOn:'2026-01-31'};
+  assert.equal(build([...history,replacement],'2026-02-02').subscriptions[0].status,'active');
+  const renewalDay = {...replacement,occurredOn:'2026-02-01',cycle:null,nextBillingDate:null};
+  const renewed = build([...history,renewalDay],'2026-02-02');
+  assert.equal(renewed.subscriptions[0].nextBillingDate,'2026-03-01');
+  assert.equal(renewed.totals[0].monthlyMinor,2000);
 });
 
 test('명시한 기준일과 유효 금액이 필요하고 정수 범위를 벗어난 합계를 보고하지 않는다', () => {

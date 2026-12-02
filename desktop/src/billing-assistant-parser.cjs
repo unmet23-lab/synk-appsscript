@@ -1,6 +1,7 @@
 'use strict';
 
 const { readMail } = require('./billing-assistant-mime.cjs');
+const { createHash } = require('node:crypto');
 const { normalizeParsedEvent } = require('./billing-assistant-schema.cjs');
 const { identifyService, isProcessor, isMarketplace, isBillingSender } = require('./billing-assistant-catalog.cjs');
 
@@ -27,8 +28,8 @@ const statusRules = [
   ['cancellation', /\b(?:subscription|membership|plan|auto.renewal) (?:has been |was |is |successfully )?(?:cancell?ed|terminated)|\bcancellation (?:confirmed|confirmation|complete)|\byour subscription will not renew|(?:구독|정기\s*결제|자동\s*결제|서비스)\s*(?:해지|취소)(?:가|를)?\s*(?:완료|확정|되었습니다)|해지(?:가)?\s*완료/iu],
   ['trial_end', /\btrial (?:is |will |period (?:is |will )?)?(?:end(?:s|ing)?|expir(?:e|es|ing|ation))\b|\bend of your (?:free )?trial\b|(?:무료\s*)?체험(?:\s*기간)?(?:이|가)?\s*(?:종료|만료|끝)/iu],
   ['price_increase', /\b(?:price|pricing|rate|subscription fee)(?:s)? (?:is |will (?:be )?|are |has |have )?(?:increas(?:e|es|ed|ing)|ris(?:e|ing)|going up)|\b(?:price|rate) increase\b|\bnew (?:subscription )?(?:price|rate) for your|(?:가격|요금|이용료|구독료)(?:이|가)?\s*인상/iu],
-  ['receipt', /\b(?:receipt|(?:payment|purchase|transaction|order) (?:was |has been |is )?(?:successful|confirmed|received|complete[d]?)|payment confirmation|successfully (?:paid|charged|renewed)|we(?:.ve| have) (?:charged|received your payment)|you(?:.ve| have) (?:paid|been charged)|invoice (?:is |was )?paid|paid invoice|amount paid|total paid)\b|영수증|(?:결제|납부|구매)(?:가|를)?\s*(?:완료|하셨습니다|되었습니다)|카드\s*승인\s*(?:완료|내역)/iu],
-  ['renewal', /\b(?:upcoming (?:subscription |auto.)?renewal|upcoming (?:payment|charge)|(?:will|automatically) renew\b|subscription renews|auto.renewal reminder|renewal (?:reminder|notice|is due)|next billing date|will be charged)\b|(?:정기\s*)?결제\s*(?:갱신|예정)|구독\s*갱신\s*(?:안내|예정)|다음\s*결제일/iu]
+  ['receipt', /\b(?:receipt|(?:payment|purchase|transaction|order) (?:was |has been |is )?(?:successful|confirmed|received|complete[d]?)|payment confirmation|(?:subscription|membership|plan) (?:has been|was) (?:automatically |successfully )?renewed|successfully (?:paid|charged|renewed)|we(?:.ve| have) (?:charged|received your payment)|you(?:.ve| have) (?:paid|been charged)|invoice (?:is |was )?paid|paid invoice|amount paid|total paid)\b|영수증|(?:결제|납부|구매)(?:가|를)?\s*(?:완료|하셨습니다|되었습니다)|카드\s*승인\s*(?:완료|내역)/iu],
+  ['renewal', /\b(?:upcoming (?:subscription |auto.)?renewal|upcoming (?:payment|charge)|(?:will|automatically) renew\b|(?:subscription|membership|plan) will be (?:automatically )?renewed|subscription renews|auto.renewal reminder|renewal (?:reminder|notice|is due)|next billing date|will be charged)\b|(?:정기\s*)?결제\s*(?:갱신|예정)|구독\s*갱신\s*(?:안내|예정)|다음\s*결제일/iu]
 ];
 
 // Mentions, comments, invitations, shared and edited pages quote whatever the user wrote,
@@ -129,11 +130,13 @@ function cycleOf(text) {
 
 const currencyAliases = new Map(Object.entries({ USD:'USD', 'US$':'USD', '$':'USD', EUR:'EUR', '€':'EUR', KRW:'KRW', '₩':'KRW', '원':'KRW', JPY:'JPY', '¥':'JPY', '円':'JPY' }));
 // French and other locales group thousands with (narrow) spaces: "1 234,56".
-// Only accept that form with a decimal part so "€20 300 users" stays two numbers.
+// For whole amounts, require a price boundary; "€9 100 GB" is not €9,100.
 const groupSpace = '[ \\u00a0\\u202f\\u2009]';
-// Bounded so a long run of "123 123 …" cannot make every start position rescan the rest.
-const amountNumber = `-?\\d{1,3}(?:${groupSpace}\\d{3}){1,6}[.,]\\d{1,2}(?!\\d)|-?\\d+(?:[.,]\\d+)*`;
-const moneyToken = new RegExp(`(?<![\\p{L}\\d$])(?:((?:USD|US\\$|EUR|KRW|JPY|[$₩€¥]))\\s*(${amountNumber}))(?![\\d.,]\\d)|(?<![\\d.,\\w])(${amountNumber})\\s*(USD|EUR|KRW|JPY|원|円)(?![A-Za-z])`, 'giu');
+const thousands = `\\d{1,3}(?:${groupSpace}\\d{3}){1,6}`;
+const wholeEnds = '(?=[ \\t]*(?:$|[\\r\\n;:!?)|/]|[.,](?!\\d)|(?:USD|EUR|KRW|JPY|원|円|€)(?![\\p{L}\\d])|(?:monthly|yearly|annually|quarterly|per (?:month|year|quarter))\\b))';
+const amountNumber = `-?${thousands}(?:[.,]\\d{1,2}(?!\\d)|${wholeEnds})|-?\\d+(?:[.,]\\d+)*`;
+// "Qty 1 €12.99" and "24,99 €" use the same symbol on opposite sides.
+const moneyToken = new RegExp(`(?<![\\p{L}\\d$])((?:USD|US\\$|EUR|KRW|JPY|[$₩€¥]))\\s*(${amountNumber})(?![\\d.,]\\d)|(?<![\\d.,\\w])(${amountNumber})(?:\\s*(USD|EUR|KRW|JPY|원|円)(?![A-Za-z])|[ \\t]*(€)(?![A-Za-z\\d]))`, 'giu');
 // "$" and "¥" are shared by many currencies. A qualifier such as "CAD $49.95",
 // "C$49.95", "CNY ¥130" or "49.95 CAD" is not USD or JPY and must not be shown as one.
 const foreignCodes = 'AUD|CAD|NZD|HKD|SGD|TWD|MXN|BRL|ARS|CLP|COP|CNY|CNH|RMB|GBP|CHF|INR|SEK|NOK|DKK|PLN|CZK|HUF|RUB|ZAR|THB|IDR|MYR|VND|ILS|AED|SAR';
@@ -174,17 +177,58 @@ const amountLabels = {
 const secondaryAmount = /(?:\b(?:tax|subtotal|discount|previous price|original (?:payment|price|amount|charge)|balance remaining)|(?:부가세|할인|기존\s*요금|(?<![\p{L}\d])원[ \t]*결제[ \t]*금액))\s*[:：]?\s*$/iu;
 const originalAmount = /(?:\boriginal (?:payment|amount|charge|price|total)(?: amount)?|(?:(?<![\p{L}\d])원|최초)[ \t]*(?:결제|거래)[ \t]*금액)\s*[:：]?\s*$/iu;
 
-function amountsIn(text) {
+const nextColumnNumber = new RegExp('[ \\t]+(?:' + amountNumber + ')', 'iyu');
+const nextColumnCurrency = /[ \t]*(?:€|EUR|USD|KRW|JPY|원|円)(?![\p{L}\d])/iyu;
+const quantityUnit = /[ \t]*(?:[KMGT]i?B|seats?|licen[cs]es?|users?|minutes?|months?|명|개월|분)(?![\p{L}\d])/iyu;
+
+// Receipt tables put the currency on either side of each price. A run ending
+// in a currency has suffixes ("9,99 € 1,90 €"). A run ending in a price can
+// start with a quantity or date ("Qty 1 € 12,99 € 12,99").
+function suffixRunEnd(text, token, end, kind) {
+  if (token[4] === '원' || token[4] === '円') return end;
+  let suffixEnd = end;
+  while (true) {
+    nextColumnNumber.lastIndex = suffixEnd;
+    const number = nextColumnNumber.exec(text);
+    if (!number) return suffixEnd;
+    nextColumnCurrency.lastIndex = nextColumnNumber.lastIndex;
+    if (nextColumnCurrency.test(text)) {
+      suffixEnd = nextColumnCurrency.lastIndex;
+      continue;
+    }
+    // Keep labelled totals and decimal prices followed by a whole quantity
+    // ("Total: 9 € 2 seats", "9,99 € 9,99 € 100 GB").
+    quantityUnit.lastIndex = nextColumnNumber.lastIndex;
+    if (quantityUnit.test(text)) return suffixEnd;
+    if (/[.,]\d{1,2}$/.test(token[3]) && !/[.,]/.test(number[0])) return suffixEnd;
+    if (amountLabels[kind]?.test(text.slice(Math.max(0,token.index-64),token.index))) return suffixEnd;
+    return null;
+  }
+}
+
+function amountsIn(text, kind) {
   // Both match lists come out in text order without overlaps within a list,
   // so one forward pointer finds every overlap in linear time.
   const foreign = [...text.matchAll(foreignMoney)].map(m => ({ index: m.index, end: m.index + m[0].length, foreign: true }));
   const known = [];
   let next = 0;
-  for (const m of text.matchAll(moneyToken)) {
+  let suffixEnd = 0;
+  const tokens = new RegExp(moneyToken);
+  let m;
+  while ((m = tokens.exec(text))) {
     const end = m.index + m[0].length;
+    // Each run is inspected once, even in a long line of suffix prices.
+    if (!m[1] && m.index >= suffixEnd) {
+      const last = suffixRunEnd(text, m, end, kind);
+      if (last === null) {
+        tokens.lastIndex = end - (m[4] || m[5]).length;
+        continue;
+      }
+      suffixEnd = last;
+    }
     while (next < foreign.length && foreign[next].end <= m.index) next++;
     if (next < foreign.length && foreign[next].index < end) continue;
-    const currency = currencyAliases.get((m[1] || m[4]).toUpperCase());
+    const currency = currencyAliases.get((m[1] || m[4] || m[5]).toUpperCase());
     const raw = m[2] || m[3];
     known.push({ index: m.index, end, raw, currency, amountMinor: minorUnits(raw, currency) });
   }
@@ -195,7 +239,7 @@ function chargeOf(text, kind) {
   let bestRank = -1;
   let best = null;
   let ambiguous = false;
-  for (const m of amountsIn(text)) {
+  for (const m of amountsIn(text, kind)) {
     if (!m.foreign && (m.amountMinor === null || (m.raw.startsWith('-') && kind !== 'refund'))) continue;
     const prefix = text.slice(Math.max(0,m.index-64),m.index);
     // With multiple prices use the semantic label closest to this amount.
@@ -219,7 +263,7 @@ function chargeOf(text, kind) {
 // A refund smaller than the labelled original charge in the same currency is partial.
 function refundsPart(text, charge) {
   if (charge.amountMinor === null) return false;
-  return amountsIn(text).some(m => !m.foreign && m.currency === charge.currency && m.amountMinor !== null &&
+  return amountsIn(text, 'refund').some(m => !m.foreign && m.currency === charge.currency && m.amountMinor !== null &&
     m.amountMinor > charge.amountMinor && originalAmount.test(text.slice(Math.max(0, m.index - 64), m.index)));
 }
 
@@ -241,7 +285,7 @@ function invoiceOf(text) {
 
 // Several subscriptions at one store are told apart by the product line. The name
 // stays in memory and only its digest is stored, like the account and invoice.
-const itemLabel = /(?:^|\n)[ \t]*(?:item(?:[ \t]+name)?|product(?:[ \t]+name)?|subscription(?:[ \t]+name)?|app(?:[ \t]+name)?|plan|상품[ \t]*(?:명|이름)?|구독[ \t]*(?:상품|항목|명)|항목|앱[ \t]*(?:이름)?)[ \t]*[:：][ \t]*([^\r\n]{1,120})/iu;
+const itemLabel = /(?:^|\n)[ \t]*(?:item(?:[ \t]+name)?|product(?:[ \t]+name)?|subscription(?:[ \t]+name)?|app(?:[ \t]+name)?|plan|상품(?:[ \t]*(?:명|이름))?|구독[ \t]*(?:상품|항목|명)|항목|앱(?:[ \t]*이름)?)[ \t]*[:：][ \t]*([^\r\n]{1,120})/iu;
 const itemPhrase = /\b(?:thanks for subscribing to|you(?:.ve| have) subscribed to|(?:your )?subscription (?:to|for)|refund (?:of[ \t]+\S+[ \t]+)?for)[ \t]+([^\r\n.,;!?]{1,80})/iu;
 const itemNoise = new RegExp([
   `\\s+(?:was|were|has|have|is|are|will|renews?|ends?|expires?)\\b.*$`,
@@ -266,14 +310,34 @@ function parseBillingMail(mail) {
   // Set only by the trusted connector after validating sender alignment.
   // Authentication-Results and other attacker-supplied headers are not proof.
   if (mail?.authenticated !== true) return null;
-  const message = readMail(mail);
+  return parseMessage(mail, readMail(mail));
+}
+
+// A file has no trusted transport envelope. Only a native user confirmation can
+// commit this candidate, and its source remains manual when it reaches disk.
+function parseManualCandidate(raw) {
+  if (!Buffer.isBuffer(raw)) return null;
+  const message = readMail({raw});
+  if (!message) return null;
+  const id = message.messageId || createHash('sha256').update(raw).digest('hex');
+  // A mail file's relative dates refer to the calendar day printed in its own Date header.
+  const occurredOn = messageDay(message.date) && dateIn(message.date);
+  if (!occurredOn) return null;
+  const recipient = mailbox(message.to);
+  const mailboxId = recipient ? 'local-eml-v1/' + recipient : 'local-eml-v1';
+  const candidate = parseMessage({id, mailboxId, receivedAt:occurredOn}, message);
+  return candidate ? {...candidate, source:'manual'} : null;
+}
+
+function parseMessage(mail, message) {
   if (!message || message.bulk) return null;
   const address = mailbox(message.from);
   if (!address) return null;
   const senderDomain = address.split('@')[1];
   const subject = message.subject.normalize('NFKC').trim();
   const body = message.text.normalize('NFKC').replace(/\r/g,'').trim();
-  const service = identifyService(senderDomain, address, subject, body);
+  const scanned = body.slice(0, SCAN_LIMIT);
+  const service = identifyService(senderDomain, address, subject, scanned);
   if (!service) return null;
   const localPart = address.slice(0,address.indexOf('@'));
   if (/^(?:marketing|offers|news(?:letter)?|community|noreply-issues)(?:[+._-]|$)/i.test(localPart)) return null;
@@ -288,7 +352,6 @@ function parseBillingMail(mail) {
   if (!mailId || !occurredOn) return null;
 
   // A body date takes precedence over relative language in the subject.
-  const scanned = body.slice(0, SCAN_LIMIT);
   const text = scanned + '\n' + subject;
   const nextBillingDate = dueDate(text,kind,occurredOn);
   const cycle = cycleOf(text);
@@ -317,4 +380,4 @@ function parseBillingMail(mail) {
   });
 }
 
-module.exports = { parseBillingMail };
+module.exports = { parseBillingMail, parseManualCandidate };

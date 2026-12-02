@@ -1,0 +1,275 @@
+// Use the same four minor units as the local ledger and reuse these formatters across rows.
+const moneyFormats = new Map(['KRW', 'JPY', 'USD', 'EUR'].map(currency => [
+  currency, new Intl.NumberFormat('ko-KR', {style:'currency', currency})
+]));
+const STATUS_KO = { active: '이용 중', trial: '체험 중', trial_expired: '체험 만료', past_due: '미납', ended: '종료됨' };
+const CYCLE_KO = { monthly: '월간', yearly: '연간', quarterly: '분기', once: '1회성' };
+const CURRENCY_KO = { KRW: '원화', USD: '달러', JPY: '엔화', EUR: '유로' };
+const ERROR_KO = {
+  SIGN_IN_REQUIRED: '로그인이 필요합니다. 로그인한 뒤 다시 시도하세요.',
+  AUTH_CHANGED: '계정 상태가 변경되었습니다. 계정을 다시 확인하세요.',
+  IMPORT_BUSY: '이미 메일 파일을 가져오는 중입니다. 잠시 후 다시 시도하세요.',
+  FILE_TOO_LARGE: '파일이 너무 큽니다. 더 작은 메일 파일을 선택하세요.',
+  INVALID_FILE: '메일 파일이 아닙니다. 확장자가 .eml인 파일을 선택하세요.',
+  FILE_CHANGED: '저장 전에 선택한 파일이 변경되었습니다. 파일을 다시 선택하세요.',
+  IMPORT_CONFLICT: '가져오기 작업이 충돌했습니다. 다시 읽은 뒤 재시도하세요.',
+  FILE_NOT_FOUND: '선택한 메일 파일을 찾을 수 없습니다. 다시 선택하세요.',
+  PERMISSION_DENIED: '파일 읽기 권한이 없습니다. 권한을 확인한 뒤 다시 시도하세요.',
+};
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const fmtDate = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v.trim()) ? v.trim().slice(0, 10) : typeof v === 'string' ? v.trim() : '');
+const errorText = (code) => (code && ERROR_KO[code]) || '요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.';
+
+function ownerKey(v) {
+  if (!v) return '';
+  if (typeof v === 'object') return String(v.id ?? v.userId ?? v.accountId ?? v.ownerId ?? v.email ?? '').trim();
+  return String(v).trim();
+}
+
+function fmtMoney(minor, currency, signed = false) {
+  if (!isNum(minor)) return '금액 미상';
+  const formatter = moneyFormats.get(currency);
+  if (!formatter) return '통화 미상';
+  const amount = currency === 'USD' || currency === 'EUR' ? minor / 100 : minor;
+  return (signed && minor > 0 ? '+' : '') + formatter.format(amount);
+}
+
+function fmtTotal(t) {
+  const code = (typeof t?.currency === 'string' && t.currency.trim().toUpperCase()) || '통화 미상';
+  return `${CURRENCY_KO[code] || code} 합계 · 월간 ${fmtMoney(t?.monthlyMinor, code)} · 연간 ${fmtMoney(t?.yearlyMinor, code)}`;
+}
+
+function fmtSub(s) {
+  const svc = (typeof s?.service === 'string' && s.service.trim()) || '서비스 미상';
+  const next = fmtDate(s?.nextBillingDate);
+  return [svc, STATUS_KO[s?.status] || '상태 확인 필요', CYCLE_KO[s?.cycle] || '', fmtMoney(s?.amountMinor, s?.currency), next ? `다음 결제일 ${next}` : (s?.status === 'ended' || s?.cycle === 'once' ? '' : '다음 결제일 미상')]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function fmtAlert(a) {
+  const svc = typeof a?.service === 'string' ? a.service.trim() : '';
+  const amt = isNum(a?.amountMinor) ? fmtMoney(a.amountMinor, a.currency) : '';
+  const delta = isNum(a?.deltaMinor) ? `${fmtMoney(a.deltaMinor, a.currency, true)} 변동` : '';
+  const date = fmtDate(a?.date);
+  const due = fmtDate(a?.dueDate);
+  const when = [date && date !== due && `날짜 ${date}`, due && `예정일 ${due}`].filter(Boolean).join(' / ');
+  const days = isNum(a?.daysUntil) ? (a.daysUntil === 0 ? '오늘 예정' : `${a.daysUntil}일 남음`) : '';
+  const accts = Array.isArray(a?.accountKeys) && a.accountKeys.length > 0 ? `${a.accountKeys.length}개 계정` : '';
+  const rows = {
+    price_increase: ['요금 인상', svc || '서비스 미상', amt, delta, when],
+    duplicate_accounts: ['중복 계정', svc || '서비스 미상', accts, amt, when],
+    double_charge: ['중복 결제', svc || '서비스 미상', amt, when],
+    trial_ending: ['체험 종료 임박', svc || '서비스 미상', days, when, amt && `예정 요금 ${amt}`],
+    high_renewal: ['고액 갱신 예정', svc || '서비스 미상', amt, days, when],
+    refund_review: ['찾지 못한 환불 연결', svc, amt, when, '어느 결제의 환불인지 원래 영수증을 확인하세요'],
+  };
+  return (rows[a?.type] || ['결제 알림', svc || '서비스 미상', amt, when]).filter(Boolean).join(' · ');
+}
+
+export function mountBillingAssistant(host, api) {
+  if (!host) return { show() {}, dispose() {} };
+  const doc = host.ownerDocument || document;
+  if (!host.hasAttribute('data-billing-assistant')) host.setAttribute('data-billing-assistant', '');
+  host.setAttribute('role', 'region');
+  host.setAttribute('aria-label', '결제 비서');
+
+  const heading = doc.createElement('h3');
+  heading.textContent = '결제 비서';
+  const guide = doc.createElement('p');
+  guide.className = 'billing-guide';
+  guide.textContent = '영수증이나 결제 안내 메일(.eml)을 선택한 뒤, 내역을 확인하고 저장하세요.';
+  const actions = doc.createElement('div');
+  actions.className = 'billing-actions';
+  const importBtn = doc.createElement('button');
+  importBtn.type = 'button';
+  importBtn.className = 'import-mail-button';
+  importBtn.textContent = '메일 파일 가져오기';
+  const rereadBtn = doc.createElement('button');
+  rereadBtn.type = 'button';
+  rereadBtn.className = 'reread-button';
+  rereadBtn.textContent = '결제 내역 다시 읽기';
+  actions.append(importBtn, rereadBtn);
+
+  const statusEl = doc.createElement('p');
+  statusEl.className = 'billing-status';
+  statusEl.setAttribute('role', 'status');
+  statusEl.setAttribute('aria-live', 'polite');
+  const detailsEl = doc.createElement('div');
+  detailsEl.className = 'billing-details';
+
+  let activeOwner = '';
+  let gen = 0;
+  let busy = false;
+  let disposed = false;
+  const win = doc.defaultView;
+  const Clock = win?.Date ?? Date;
+  let readDay = '';
+  let midnightTimer = null;
+  let dayCheckPending = false;
+
+  function clearMidnightTimer() {
+    if (midnightTimer !== null) win.clearTimeout(midnightTimer);
+    midnightTimer = null;
+  }
+
+  function checkDay() {
+    clearMidnightTimer();
+    if (!win || disposed || !activeOwner || doc.hidden) return;
+    const now = new Clock();
+    const midnight = new Clock(now.getTime());
+    midnight.setHours(24, 0, 0, 0);
+    midnightTimer = win.setTimeout(checkDay, midnight - now);
+    if (readDay === now.toDateString()) return;
+    if (busy) dayCheckPending = true;
+    else void loadSnapshot();
+  }
+
+  const hasBridge = () => Boolean(api && typeof api.snapshot === 'function');
+  const setBusy = (next) => {
+    busy = next;
+    // The handlers reject repeat activation while the focused button stays in place.
+    for (const button of [importBtn, rereadBtn]) {
+      if (next) button.setAttribute('aria-disabled', 'true');
+      else button.removeAttribute('aria-disabled');
+    }
+    if (next) host.setAttribute('aria-busy', 'true');
+    else host.removeAttribute('aria-busy');
+    if (!next && dayCheckPending) {
+      dayCheckPending = false;
+      queueMicrotask(checkDay);
+    }
+  };
+
+  function hideAndClear() {
+    gen += 1;
+    activeOwner = '';
+    clearMidnightTimer();
+    dayCheckPending = false;
+    setBusy(false);
+    statusEl.textContent = '';
+    detailsEl.replaceChildren();
+    host.replaceChildren();
+    host.hidden = true;
+  }
+
+  function addSection(title, items, fmt) {
+    if (!items.length) return;
+    const h4 = doc.createElement('h4');
+    h4.textContent = title;
+    const ul = doc.createElement('ul');
+    for (const item of items) {
+      const li = doc.createElement('li');
+      li.textContent = fmt(item);
+      ul.appendChild(li);
+    }
+    detailsEl.append(h4, ul);
+  }
+
+  async function loadSnapshot(prefix = '') {
+    const reqGen = ++gen;
+    readDay = new Clock().toDateString();
+    setBusy(true);
+    statusEl.textContent = prefix ? `${prefix} 최신 내역을 불러오는 중…` : '결제 및 구독 내역을 불러오는 중…';
+    let res;
+    try {
+      res = await api.snapshot();
+    } catch (err) {
+      res = { ok: false, code: err?.code };
+    }
+    if (disposed || reqGen !== gen) return;
+    setBusy(false);
+    if (!res?.ok) {
+      if (res?.code === 'SIGN_IN_REQUIRED' || res?.code === 'AUTH_CHANGED') detailsEl.replaceChildren();
+      const msg = errorText(res?.code);
+      statusEl.textContent = prefix ? `${prefix} ${msg}` : msg;
+      return;
+    }
+    detailsEl.replaceChildren();
+    const totals = Array.isArray(res.totals) ? res.totals : [];
+    const alerts = Array.isArray(res.alerts) ? res.alerts : [];
+    const subs = Array.isArray(res.subscriptions) ? res.subscriptions : [];
+    if (!totals.length && !alerts.length && !subs.length) {
+      const empty = doc.createElement('p');
+      empty.textContent = '저장된 구독이나 결제 내역이 없습니다.';
+      detailsEl.appendChild(empty);
+      statusEl.textContent = prefix;
+      return;
+    }
+    addSection('월간·연간 합계', totals, fmtTotal);
+    addSection('주의 알림', alerts, fmtAlert);
+    addSection('구독 목록', subs, fmtSub);
+    statusEl.textContent = prefix || `구독 ${subs.length}건 · 알림 ${alerts.length}건을 불러왔습니다.`;
+  }
+
+  async function onImport() {
+    if (disposed || busy || !activeOwner) return;
+    if (!hasBridge() || typeof api.importMail !== 'function') return hideAndClear();
+    const reqGen = ++gen;
+    setBusy(true);
+    statusEl.textContent = '메일 파일을 확인하고 가져오는 중…';
+    let res;
+    try {
+      res = await api.importMail();
+    } catch (err) {
+      res = { ok: false, code: err?.code };
+    }
+    if (disposed || reqGen !== gen) return;
+    if (res?.cancelled || res?.code === 'CANCELLED' || res?.code === 'USER_CANCELLED') {
+      setBusy(false);
+      statusEl.textContent = '메일 파일 가져오기를 취소했습니다.';
+      return;
+    }
+    if (!res?.ok) {
+      setBusy(false);
+      if (res?.code === 'SIGN_IN_REQUIRED' || res?.code === 'AUTH_CHANGED') detailsEl.replaceChildren();
+      statusEl.textContent = errorText(res?.code);
+      return;
+    }
+    const [added, duplicates, ignored] = [res.inserted, res.duplicates, res.ignored].map(n => (isNum(n) ? n : 0));
+    // A file with no receipt in it is not a finished import. Say why nothing was added.
+    const summary = added === 0 && duplicates === 0 && ignored > 0
+      ? `선택한 메일에서 결제 내역을 찾지 못했습니다 (제외 ${ignored}건).`
+      : `메일 가져오기 완료 (추가 ${added}건 · 중복 ${duplicates}건 · 제외 ${ignored}건).`;
+    await loadSnapshot(summary);
+  }
+
+  const onReread = () => {
+    if (!disposed && !busy && activeOwner && hasBridge()) loadSnapshot();
+  };
+
+  importBtn.addEventListener('click', onImport);
+  rereadBtn.addEventListener('click', onReread);
+  doc.addEventListener?.('visibilitychange', checkDay);
+  win?.addEventListener('focus', checkDay);
+  hideAndClear();
+
+  return {
+    show(ownerOrNull) {
+      if (disposed) return Promise.resolve();
+      const key = ownerKey(ownerOrNull);
+      if (!hasBridge() || !key) {
+        if (!host.hidden || activeOwner) hideAndClear();
+        return Promise.resolve();
+      }
+      if (!host.hidden && activeOwner === key) return Promise.resolve();
+      activeOwner = key;
+      if (host.firstChild !== heading) host.replaceChildren(heading, guide, actions, statusEl, detailsEl);
+      host.hidden = false;
+      detailsEl.replaceChildren();
+      const loaded = loadSnapshot();
+      checkDay();
+      return loaded;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      importBtn.removeEventListener('click', onImport);
+      rereadBtn.removeEventListener('click', onReread);
+      doc.removeEventListener?.('visibilitychange', checkDay);
+      win?.removeEventListener('focus', checkDay);
+      hideAndClear();
+    },
+  };
+}

@@ -9,7 +9,7 @@ const {spawnSync, execFile} = require('node:child_process');
 const {promisify} = require('node:util');
 const {DatabaseSync} = require('node:sqlite');
 const {openBillingStore} = require('../src/billing-assistant-store.cjs');
-const {normalizeParsedEvent} = require('../src/billing-assistant-schema.cjs');
+const {normalizeParsedEvent, storedEvent} = require('../src/billing-assistant-schema.cjs');
 const {openBillingAssistant, parseBillingMail} = require('../src/billing-assistant-api.cjs');
 
 function location(t) {
@@ -113,6 +113,33 @@ test('concurrent independent processes preserve distinct rows and deduplicate sh
     ['-e', script, modulePath, file, JSON.stringify([sample('same'), sample('worker-' + n)])], {windowsHide:true})));
   const store = openBillingStore(file);
   try { assert.equal(store.readEvents().length, 5); } finally { store.close(); }
+});
+
+test('opening, reading and ignoring mail can proceed during another uncommitted write', t => {
+  const file = location(t);
+  const api = openBillingAssistant(file);
+  const writer = new DatabaseSync(file);
+  let reader;
+  try {
+    api.ingest([envelope]);
+    const day = {asOf:'2026-12-03'};
+    const cancelled = storedEvent(parseBillingMail({...envelope, id:'cancel', receivedAt:day.asOf,
+      subject:'Subscription cancellation confirmed', text:'Your subscription has been canceled.'}));
+    writer.exec('BEGIN IMMEDIATE');
+    writer.prepare('INSERT INTO events(mail_id, metadata) VALUES (?, ?)').run(cancelled.mailId, JSON.stringify(cancelled));
+    reader = openBillingAssistant(file);
+    assert.equal(reader.snapshot(day).subscriptions[0].status, 'active');
+    assert.deepEqual(api.ingest([]), {inserted:0, duplicates:0, ignored:0});
+    const ad = {...envelope, id:'promo', from:'offers@kt.com', subject:'(광고) 할인 혜택', text:'이번 달 할인 행사'};
+    assert.deepEqual(reader.ingest([ad]), {inserted:0, duplicates:0, ignored:1});
+    writer.exec('COMMIT');
+    assert.equal(reader.snapshot(day).subscriptions[0].status, 'ended');
+  } finally {
+    reader?.close();
+    writer.close();
+    api.close();
+  }
+  assert.throws(() => api.ingest([]));
 });
 
 test('foreign and future SQLite files are rejected without replacing user data', t => {

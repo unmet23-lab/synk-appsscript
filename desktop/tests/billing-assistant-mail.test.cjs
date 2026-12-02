@@ -305,6 +305,42 @@ example('french-grouped-euros', 'billing@figma.com', 'Your Figma receipt',
   'Invoice: FIG-724\nAmount paid: EUR 1\u202f234,56',
   { kind: 'receipt', service: 'Figma', invoiceId: 'FIG-724', amountMinor: 123456, currency: 'EUR' });
 
+example('euro-whole-group-suffix', 'billing@figma.com', 'Your Figma receipt',
+  'Annual subscription\nAmount paid: 1 234 EUR\nInvoice: FIG-725',
+  { kind: 'receipt', service: 'Figma', cycle: 'yearly', amountMinor: 123400, currency: 'EUR' });
+
+example('euro-whole-group-prefix', 'billing@figma.com', 'Your Figma receipt',
+  'Annual subscription\nAmount paid: EUR 1 234\nInvoice: FIG-726',
+  { kind: 'receipt', service: 'Figma', cycle: 'yearly', amountMinor: 123400, currency: 'EUR' });
+
+example('euro-symbol-after-price', 'billing@figma.com', 'Your Figma receipt',
+  'Monthly subscription\nAmount paid: 24,99 €\nInvoice: FIG-727',
+  { kind: 'receipt', service: 'Figma', cycle: 'monthly', amountMinor: 2499, currency: 'EUR' });
+
+example('euro-amount-and-users', 'billing@figma.com', 'Your Figma receipt',
+  'Amount paid: €20 300 users\nInvoice: FIG-728',
+  { kind: 'receipt', service: 'Figma', amountMinor: 2000, currency: 'EUR' });
+
+example('two-denominated-totals', 'billing@figma.com', 'Your Figma receipt',
+  'Amount paid: 1 234 €\nAmount paid: USD 1,300.00\nInvoice: FIG-729',
+  { kind: 'receipt', service: 'Figma', amountMinor: null, currency: null });
+
+example('renewal-paid-in-past', 'billing@figma.com', 'Your subscription has been renewed',
+  'Your monthly subscription has been renewed.\nTotal: USD 24.99\nInvoice ID: FIG-730',
+  { kind: 'receipt', service: 'Figma', cycle: 'monthly', amountMinor: 2499, currency: 'USD', invoiceId: 'FIG-730' });
+
+example('renewal-to-be-billed', 'billing@figma.com', 'Your subscription will be renewed',
+  'Renewal amount: EUR 19,99\nMonthly plan\nNext billing date: 2026-12-09',
+  { kind: 'renewal', service: 'Figma', cycle: 'monthly', amountMinor: 1999, currency: 'EUR', nextBillingDate: '2026-12-09' });
+
+example('renewal-example-promotion', 'billing@figma.com', 'Newsletter: Your subscription has been renewed',
+  'Annual subscription\nAmount paid: EUR 1 234\nSample invoice: FIG-731',
+  null);
+
+example('renewal-did-not-happen', 'billing@figma.com', 'Your subscription has not been renewed',
+  'Your subscription has not been renewed. Monthly plan: EUR 19,99',
+  null);
+
 example('refund-less-than-original', 'billing@figma.com', 'Your refund from Figma',
   'Original payment: $20.00\nRefunded amount: $2.00\nInvoice: FIG-662',
   { kind: 'refund', service: 'Figma', invoiceId: 'FIG-662', amountMinor: 200, currency: 'USD', partialRefund: true });
@@ -317,6 +353,42 @@ example('trial-end-date-unspecified', 'billing@notion.so', 'Your free trial is e
   'After your trial ends, your workspace will move to the free plan. No payment is due.',
   { kind: 'trial_end', service: 'Notion', amountMinor: null, currency: null, nextBillingDate: null });
 
+
+for (const [name, line, currency, amountMinor] of [
+  ['euro-after-quantity', 'Pro plan Qty 1 €12.99', 'EUR', 1299],
+  ['invoice-before-euro', 'Receipt #2043-1187\n€12.99', 'EUR', 1299],
+  ['euro-after-year', 'Paid December 3, 2026 €12.99', 'EUR', 1299],
+  ['dutch-quantity-before-price', 'Aantal 1 € 12,99', 'EUR', 1299],
+  ['euro-after-invoice-date', 'Spotify Premium 01-12-2026 € 12,99', 'EUR', 1299],
+  ['currency-code-after-count', 'Qty 1 EUR 12.99', 'EUR', 1299],
+  ['quantity-unit-price-and-total', 'Aantal 1 € 12,99 € 12,99', 'EUR', 1299],
+  ['date-unit-price-and-total', 'Spotify Premium 01-12-2026 € 12,99 € 12,99', 'EUR', 1299],
+  ['quantity-unit-code-and-total', 'Qty 1 EUR 12.99 EUR 12.99', 'EUR', 1299],
+  ['unlabelled-quantity-and-prices', 'Premium 1 € 12,99 € 12,99', 'EUR', 1299],
+  ['quantity-and-discounted-total', 'Qty 2 EUR 12.99 EUR 23.00\nTotal: EUR 23.00', 'EUR', 2300],
+  ['ambiguous-unit-and-total', 'Qty 2 € 12,99 € 25,98\nInvoice: FIG-731', null, null],
+  ['labelled-unit-and-total', 'Qty 2 € 12,99 € 25,98\nTotal: 25,98 €', 'EUR', 2598],
+  ['trailing-currency-and-capacity', '9,99 € 9,99 € 100 GB', 'EUR', 999],
+  ['trailing-code-and-seat-count', '12.99 EUR 12.99 EUR 1 seat', 'EUR', 1299],
+  ['whole-prices-and-seat-count', '12 € 12 € 1 seat', 'EUR', 1200],
+  ['three-suffix-prices', '9,99 € 1,90 € 11,89 €\nTotal: 11,89 €', 'EUR', 1189],
+  ['amount-before-quantity', 'Total: 9,99 € 100 GB', 'EUR', 999],
+  ['suffix-price-before-storage', 'Espace disque 9,99 € 100 GB', 'EUR', 999],
+  ['storage-after-price', 'Storage plan €9 100 GB', 'EUR', 900],
+  ['minutes-after-price', 'Mobile plan $15 500 minutes', 'USD', 1500],
+  ['yen-before-capacity', 'Storage plan ¥980 200GB', 'JPY', 980],
+  ['grouped-yearly-price', 'Amount paid: EUR 1 234 per year', 'EUR', 123400]
+]) {
+  example(name, 'billing@figma.com', 'Your payment receipt', line,
+    {kind:'receipt', service:'Figma', currency, amountMinor});
+}
+
+test('a flattened line of suffix prices keeps the same total through the final seat count', () => {
+  const row = '12,99 € '.repeat(4000) + '2 seats';
+  const result = parseBillingMail(letter('long-price-row', 'billing@figma.com', 'Your payment receipt', row));
+  assert.equal(result.currency, 'EUR');
+  assert.equal(result.amountMinor, 1299);
+});
 
 for (const { name, mail, expected } of corpus) {
   test(`mail / ${expected?.kind ?? 'excluded'} / ${name}`, () => {
@@ -616,6 +688,24 @@ test('review2 P3-① / 공백이나 개행이 64K 이어진 본문도 1초 안�
     assert.ok(elapsedMs < 1000, `took ${elapsedMs}ms`);
     assert.equal(event.amountMinor, 100);
   }
+});
+
+test('review3 P2-1 / 마켓 메일의 「상품」 · 「앱」 뒤에 공백이 65,000개 이어져도 1초 안에 끝난다', () => {
+  const senders = ['Apple <no_reply@email.apple.com>', 'Google Play <googleplay-noreply@google.com>'];
+  for (const from of senders) {
+    for (const label of ['상품', '앱']) {
+      const started = process.hrtime.bigint();
+      const event = parseBillingMail(letter('item-blank', from, 'Your receipt', 'Total: $1.00\n' + label + ' '.repeat(65000) + 'x'));
+      const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
+      assert.ok(elapsedMs < 1000, `${from} ${label} took ${elapsedMs}ms`);
+      assert.equal(event.amountMinor, 100);
+    }
+  }
+  // The labels with and without a spaced suffix still name the same product line.
+  const keyOf = line => parseBillingMail(letter('item-label', senders[1], 'Your Google Play order receipt', 'Total: $1.00\n' + line)).itemKey;
+  assert.ok(keyOf('상품: YouTube Premium'));
+  for (const line of ['상품명: YouTube Premium', '상품 이름 : YouTube Premium']) assert.equal(keyOf(line), keyOf('상품: YouTube Premium'), line);
+  for (const line of ['앱 이름: Duolingo', '앱이름: Duolingo']) assert.equal(keyOf(line), keyOf('앱: Duolingo'), line);
 });
 
 

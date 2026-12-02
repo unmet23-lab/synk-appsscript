@@ -12,6 +12,7 @@ import { createOfficeTaskView } from './office-task-view.mjs';
 import { createBizplanView } from './office-bizplan-view.mjs';
 import { createOssView } from './office-oss-view.mjs';
 import { FINISHED_SHOWN } from './solio-finished.mjs';
+import { mountBillingAssistant } from './billing-assistant-view.mjs';
 import { mountSolioBizplan } from './solio-bizplan-view.mjs';
 import { mountSolioFirstrun } from './solio-firstrun-view.mjs';
 import { mountSolioInbox } from './solio-inbox-view.mjs';
@@ -179,6 +180,7 @@ function markup() {
       <p class="read rise" style="--i:5;flex-wrap:wrap"><span data-read style="flex-basis:auto"></span><button class="reread" type="button" data-orb-act="subs-manage" hidden>계정 관리</button><button class="reread" type="button" data-orb-act="reread">다시 읽기</button><button class="reread" type="button" data-orb-act="connect" hidden>구독 연결하기</button><button class="reread" type="button" data-orb-act="recheck-auth" hidden>다시 확인</button></p>
       <button type="button" class="reread" data-orb-act="open-estimate" hidden>견적 비서 열기</button>
       <span data-estimate-note aria-live="polite" hidden></span>
+      <section data-billing-assistant hidden></section>
     </div>
     <div class="room room-top" data-room="solio-visits" hidden>
       <p class="say rise" style="--i:1"><span data-vis-say></span><span class="then" data-vis-then></span></p>
@@ -307,6 +309,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   root.innerHTML = markup();
 
   const $ = sel => root.querySelector(sel);
+  const billingView = mountBillingAssistant($('[data-billing-assistant]'), options.billingAssistant);
   const stageEl = $('.orb-stage');
   const heading = $('[data-orb-heading]');
   const layers = { ask: $('[data-layer="ask"]'), switch: $('[data-layer="switch"]'), app: $('[data-layer="app"]') };
@@ -2683,6 +2686,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (disposed) return;
     scene = next;
     const s = next;
+    const billingRoomOpen = s.mode === 'app' && s.layer === 'app' && s.space === 'solio' &&
+      s.room?.prog === 'subs' && !s.aside && !s.room.todo?.open;
+    billingView.show(billingRoomOpen ? s.billingOwner : null);
     // 옛 화면으로 바뀌는 그리기에서 지금 초점의 자리를 적어 둔다. 옛 런처가 제 제목으로 초점을 옮기기 전이다
     if (s.mode === 'legacy' && lastModeSeen !== 'legacy') { const a = doc.activeElement; legacyReturn = a && a !== doc.body && root.contains(a) ? a : null; }
     lastModeSeen = s.mode;
@@ -3270,6 +3276,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     debug: () => ({ stage: stage.state(), sigActive: sig.active }),
     dispose() {
       if (disposed) return;
+      billingView.dispose();
       disposed = true;
       clearTimeout(settleTimer);
       clearTimeout(enterTimer);

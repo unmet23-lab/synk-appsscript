@@ -1218,6 +1218,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       mode,
       phase: state.phase,
       authStatus: state.authStatus,
+      billingOwner: state.authStatus === 'signed-in' ? state.accountKey : null,
       active: state.active || holding,
       blockShortcuts: state.blockShortcuts || holding,
       workspaceStatus: state.phase === 'workspace' && state.workspace ? state.workspace.status : null,

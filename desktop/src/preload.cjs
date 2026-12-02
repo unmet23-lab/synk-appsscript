@@ -208,6 +208,10 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     compare:owner=>ipcRenderer.invoke('synk:card-reconciliation-compare',owner),
     clear:owner=>ipcRenderer.invoke('synk:card-reconciliation-clear',owner)
   }),
+  billingAssistant:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:billing-assistant-snapshot'),
+    importMail:()=>ipcRenderer.invoke('synk:billing-assistant-import')
+  }),
   subscriptions:Object.freeze({
     snapshot:(options={})=>ipcRenderer.invoke('synk:subscriptions-snapshot',{refreshTools:options?.refreshTools===true}),
     check:(ids)=>ipcRenderer.invoke('synk:subscriptions-check',Array.isArray(ids)?ids.filter(id=>typeof id==='string').slice(0,200).map(id=>id.slice(0,80)):null),

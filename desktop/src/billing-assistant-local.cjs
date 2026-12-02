@@ -1,0 +1,129 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const {createHash} = require('node:crypto');
+const {openBillingAssistant} = require('./billing-assistant-api.cjs');
+const {parseManualCandidate} = require('./billing-assistant-parser.cjs');
+
+const maxFileBytes = 4 * 1024 * 1024;
+const counts = {inserted:0, duplicates:0, ignored:0};
+const fail = code => ({ok:false, code});
+const cancelled = () => ({ok:true, ...counts, cancelled:true});
+const fault = code => Object.assign(new Error(code), {billingCode:code});
+
+function localDay() {
+  const d = new Date();
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+}
+
+function sameLogin(a, b) {
+  return Boolean(a && b && a.id === b.id && a.generation === b.generation);
+}
+
+async function readSelectedFile(filename, checkLogin) {
+  if (typeof filename !== 'string' || !path.isAbsolute(filename) ||
+      /^(?:\\\\|\/\/)/.test(filename) || path.extname(filename).toLowerCase() !== '.eml') throw fault('INVALID_FILE');
+  const file = await fs.promises.open(filename, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+  try {
+    checkLogin();
+    const stat = await file.stat();
+    checkLogin();
+    if (!stat.isFile() || stat.size === 0) throw fault('INVALID_FILE');
+    if (stat.size > maxFileBytes) throw fault('FILE_TOO_LARGE');
+    // A file can grow after stat. Read at most one extra byte from the same handle.
+    const buffer = Buffer.allocUnsafe(stat.size + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const {bytesRead} = await file.read(buffer, length, buffer.length - length, length);
+      checkLogin();
+      if (!bytesRead) break;
+      length += bytesRead;
+    }
+    if (length !== stat.size) throw fault('FILE_CHANGED');
+    return buffer.subarray(0, length);
+  } finally {
+    await file.close();
+  }
+}
+
+function confirmationDetails(event) {
+  const {source, service, senderDomain, kind, occurredOn, amountMinor, currency, cycle, nextBillingDate, cardLast4, partialRefund} = event;
+  return {source, service, senderDomain, kind, occurredOn, amountMinor, currency, cycle, nextBillingDate, cardLast4, partialRefund};
+}
+
+// pick and confirm are main-process native dialogs. No path, authenticated flag,
+// event or yes/no answer is accepted from the renderer.
+function createLocalBilling({root, current, pick, confirm, today = localDay}) {
+  if (typeof root !== 'string' || !path.isAbsolute(root)) throw new TypeError('Expected an absolute billing directory');
+  let active = null;
+  let closed = false;
+  let importing = false;
+
+  function release() {
+    const previous = active;
+    active = null;
+    previous?.api.close();
+  }
+
+  function login() {
+    const session = closed ? null : current();
+    const id = session?.synk_user_id;
+    const generation = session?.sessionGeneration;
+    const valid = typeof id === 'string' && id.trim() && generation != null;
+    const value = valid ? {id, generation} : null;
+    if (active && !sameLogin(active.login, value)) release();
+    return value;
+  }
+
+  function database(owner) {
+    if (!active) {
+      const scope = createHash('sha256').update(owner.id).digest('hex');
+      active = {login:owner, api:openBillingAssistant(path.join(root, scope, 'billing.sqlite'))};
+    }
+    return active.api;
+  }
+
+  function snapshot() {
+    try {
+      const owner = login();
+      if (!owner) return fail('SIGN_IN_REQUIRED');
+      return {ok:true, ...database(owner).snapshot({asOf:today()})};
+    } catch {
+      return fail('BILLING_UNAVAILABLE');
+    }
+  }
+
+  async function importMail() {
+    const owner = login();
+    if (!owner) return fail('SIGN_IN_REQUIRED');
+    if (importing) return fail('IMPORT_BUSY');
+    importing = true;
+    const checkLogin = () => {
+      if (!sameLogin(owner, login())) throw fault('AUTH_CHANGED');
+    };
+    try {
+      const filename = await pick();
+      checkLogin();
+      if (filename == null) return cancelled();
+      const raw = await readSelectedFile(filename, checkLogin);
+      checkLogin();
+      const event = parseManualCandidate(raw);
+      if (!event) return {ok:true, ...counts, ignored:1};
+      const approved = await confirm(confirmationDetails(event));
+      checkLogin();
+      if (approved !== true) return cancelled();
+      return {ok:true, ...database(owner).recordConfirmedImport(event), ignored:0};
+    } catch (error) {
+      if (!sameLogin(owner, login())) return fail('AUTH_CHANGED');
+      if (error.message === 'Conflicting metadata for the same billing mail') return fail('IMPORT_CONFLICT');
+      return fail(error.billingCode || 'IMPORT_FAILED');
+    } finally {
+      importing = false;
+    }
+  }
+
+  return {snapshot, importMail, accountChanged() { login(); }, close() { closed = true; release(); }};
+}
+
+module.exports = {createLocalBilling};

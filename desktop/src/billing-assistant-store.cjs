@@ -17,8 +17,8 @@ function openBillingStore(file) {
     if (err.code !== 'EEXIST') throw err;
   }
   const db = new DatabaseSync(file);
-  function transaction(action) {
-    db.exec('BEGIN IMMEDIATE');
+  function transaction(begin, action) {
+    db.exec(begin);
     try {
       const result = action();
       db.exec('COMMIT');
@@ -30,20 +30,27 @@ function openBillingStore(file) {
   }
   try {
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL; PRAGMA trusted_schema = OFF');
-    transaction(() => {
+    function isInitialized() {
       const id = db.prepare('PRAGMA application_id').get().application_id;
       const version = db.prepare('PRAGMA user_version').get().user_version;
-      const tables = db.prepare('SELECT count(*) AS n FROM sqlite_schema').get().n;
-      if (id === 0 && version === 0 && tables === 0) {
+      if (id === APPLICATION_ID && version === 1) return true;
+      if (id === 0 && version === 0 && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) return false;
+      throw new Error('Unrecognized billing database or version');
+    }
+
+    // Read both header fields in one snapshot. Only a new database needs a writer.
+    if (!transaction('BEGIN', isInitialized)) {
+      transaction('BEGIN IMMEDIATE', () => {
+        // Another opener may have created the schema after our read transaction ended.
+        if (isInitialized()) return;
         db.exec('CREATE TABLE events (mail_id TEXT PRIMARY KEY, metadata TEXT NOT NULL) WITHOUT ROWID');
         db.exec('PRAGMA application_id = ' + APPLICATION_ID + '; PRAGMA user_version = 1');
-      } else if (id !== APPLICATION_ID || version !== 1) {
-        throw new Error('Unrecognized billing database or version');
-      }
-    });
+      });
+    }
     const insert = db.prepare('INSERT INTO events(mail_id, metadata) VALUES(?, ?) ON CONFLICT(mail_id) DO NOTHING');
     const existing = db.prepare('SELECT metadata FROM events WHERE mail_id = ?');
     const all = db.prepare('SELECT mail_id, metadata FROM events ORDER BY mail_id');
+    const version = db.prepare('PRAGMA data_version');
 
     // A row from before a field was added compares in its current normalized form.
     function stored(metadata) {
@@ -52,13 +59,18 @@ function openBillingStore(file) {
 
     function append(events) {
       if (!Array.isArray(events)) throw new TypeError('Expected an array of billing events');
-      return transaction(() => {
+      if (events.length === 0 && db.isOpen) return {inserted: 0, duplicates: 0};
+      return transaction('BEGIN IMMEDIATE', () => {
         let inserted = 0;
         for (const event of events) {
           const safe = storedEvent(event);
           const metadata = JSON.stringify(safe);
-          if (insert.run(safe.mailId, metadata).changes) inserted++;
-          else if (stored(existing.get(safe.mailId).metadata) !== metadata) throw new Error('Conflicting metadata for the same billing mail');
+          if (insert.run(safe.mailId, metadata).changes) {
+            inserted++;
+          } else {
+            const prior = existing.get(safe.mailId).metadata;
+            if (prior !== metadata && stored(prior) !== metadata) throw new Error('Conflicting metadata for the same billing mail');
+          }
         }
         return {inserted, duplicates: events.length - inserted};
       });
@@ -73,7 +85,7 @@ function openBillingStore(file) {
       });
     }
 
-    return {append, readEvents, close: () => db.close()};
+    return {append, readEvents, dataVersion: () => version.get().data_version, close: () => db.close()};
   } catch (err) {
     db.close();
     throw err;
