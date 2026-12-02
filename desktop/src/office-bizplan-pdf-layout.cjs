@@ -27,7 +27,7 @@ function positions(items) {
   return { positioned, project };
 }
 
-function rowsOf(items) {
+function rowsOf(items, taggedCells, textBlocks) {
   const rows = [];
   for (const item of items.slice().sort((a, b) => a.y - b.y || a.x - b.x)) {
     let row = rows.at(-1);
@@ -41,13 +41,17 @@ function rowsOf(items) {
     for (const item of row.items.sort((a, b) => a.x - b.x)) {
       let cell = cells.at(-1);
       const gap = cell ? item.x - cell.end : Infinity;
+      const tag = taggedCells?.get(item.order);
+      const block = textBlocks?.get(item.order);
       if (!item.text.trim()) {
         if (cell && gap < item.h && item.end - item.x < item.h * 1.7 && !/\s$/.test(cell.text)) cell.text += ' ';
         continue;
       }
-      if (!cell || gap > item.h * 1.7) {
+      if (!cell || gap > item.h * 1.7 || tag !== cell.tag || block !== cell.block) {
         cells.push(cell = { x: item.x, end: item.end, text: item.text, h: item.h, font: item.font,
           first: item.order, last: item.order });
+        if (tag) cell.tag = tag;
+        if (block) cell.block = block;
       } else {
         if (gap > item.h * 0.14 && !/\s$/.test(cell.text) && !/^\s/.test(item.text)) cell.text += ' ';
         cell.text += item.text;
@@ -90,6 +94,40 @@ function axisRules(rules, fixed) {
     i=j;
   }
   return joined;
+}
+
+// A field separator belongs to the outer text, or to a single set of brackets
+// enclosing the whole field. Colons in a title's notes belong to the note.
+function hasFieldLabel(line) {
+  const normalized = line.normalize('NFKC');
+  if (!normalized.includes(':')) return false;
+  // A clock after a date or AM/PM may be part of a heading. Without that
+  // context, "품목 2:30 개" could be a separate field: keep its physical row.
+  const text = normalized.replace(/((?:오전|오후|\d(?:년|월|일))\s*(?:[01]?\d|2[0-3])):[0-5]\d(?::[0-5]\d)?(?=$|[\s)\]}]|[,.](?:$|\s))/gu,'$1시');
+  const closing = {'(':')','[':']','{':'}'};
+  const frame = (end,eligible,separator) => ({end,eligible,separator,directText:false,hasLetter:false});
+  const stack = [frame('',true,false)];
+  for (const match of text.matchAll(/[()[\]{}:]|[^()[\]{}:]+/gu)) {
+    const part = match[0];
+    const current = stack.at(-1);
+    if (Object.hasOwn(closing,part)) {
+      // Leading brackets can enclose a field. Brackets after heading text
+      // enclose an annotation, as in "매출 현황(기준: 2025년)".
+      // Once a field separator is seen, its value can be enclosed at any depth.
+      stack.push(frame(closing[part],current.eligible && !current.directText,current.separator));
+    } else if (part === current.end && stack.length > 1) {
+      stack.pop();
+      const parent = stack.at(-1);
+      parent.hasLetter ||= current.hasLetter;
+    } else if (part === ':') {
+      if (current.eligible && current.hasLetter && !text.startsWith('//',match.index+1)) current.separator = true;
+    } else if (part.trim()) {
+      if (current.separator) return true;
+      current.directText = true;
+      current.hasLetter ||= /\p{L}/u.test(part);
+    }
+  }
+  return false;
 }
 
 function readRuledBand(band, xs, page, order) {
@@ -149,10 +187,7 @@ function readRuledBand(band, xs, page, order) {
     // A unit note can qualify a heading or a value, including an accounting
     // negative. If the previous line already names a field, keep both fields.
     const unitNote=s=>/^\(\s*단위\s*[:：]\s*[^()\s][^()]*\)$/u.test(s);
-    if (values.length===2 && unitNote(values[1])) {
-      const labelEnd = values[0].search(/[:：]\s*\S/u);
-      return labelEnd > 0 && /\p{L}/u.test(values[0].slice(0,labelEnd));
-    }
+    if (values.length===2 && unitNote(values[1])) return hasFieldLabel(values[0]);
     if (values.every(s=>/^\([^()]+\)$/u.test(s)) && !values.every(numericValue)) return true;
     if (!values.every(s=>!/\s/u.test(s)) || values.filter(numericValue).length>=2) return false;
     return !values.slice(1).every((word,i)=>{
@@ -839,10 +874,13 @@ function geometric(rows, rules, page, depth = 0, order = null) {
 
 // Prefer author-provided logical order when it accounts for every text object.
 // Partially tagged PDFs fall back as a whole so untagged cells are never lost.
-function tagged(items, tree) {
-  if (!tree || items.some(i => !i.id)) return null;
+function tagged(items, tree, tableItemIndices, textBlocks) {
+  if (!tree) return null;
+  const partial=items.some(i=>!i.id);
+  if (partial && !tableItemIndices) return null;
   const byId = new Map();
   for (const item of items) {
+    if (!item.id) continue;
     if (!byId.has(item.id)) byId.set(item.id, []);
     byId.get(item.id).push(item);
   }
@@ -854,38 +892,69 @@ function tagged(items, tree) {
     if (rows.length) result.push(paragraph(rows.map(r => r.cells.map(c => c.text.trim()).join(' ')).join(' '), inTable, level));
     group = [];
   }
-  const stack = [{ node: tree, block: tree, inCell: false, heading: null }];
+  const stack = [{ node: tree, block: tree, cell: null, table: null, row: null, heading: null }];
   let visits = 0;
   while (stack.length) {
-    const { node, block, inCell, heading } = stack.pop();
+    let {node,block,cell,table,row,heading} = stack.pop();
     if (++visits > 300000) return null;
     if (node.type === 'content') {
       const found = byId.get(node.id);
       if (!found || used.has(node.id)) continue;
+      if (textBlocks && block!==tree) for (const item of found) textBlocks.set(item.order,block);
+      if (cell && tableItemIndices) for (const item of found) {
+        if (tableItemIndices instanceof Map) tableItemIndices.set(item.order,cell);
+        else tableItemIndices.add(item.order);
+        if (cell.role === 'TH' && table) {
+          table.headers[cell.column] = cell;
+          cell.text = (cell.text || '') + item.text;
+        }
+      }
+      if (partial) {used.add(node.id);continue;}
       if (block !== previousBlock) flush();
       previousBlock = block;
-      inTable = inCell;
+      inTable = Boolean(cell);
       level = heading;
       for (const item of found) group.push(item);
       used.add(node.id);
       continue;
     }
-    const cell = inCell || node.role === 'TD' || node.role === 'TH';
+    if (node.role === 'Table') {table = {headers:[]}; row = null; cell = null;}
+    if (node.role === 'TR') row = {table,columns:0};
+    if (node.role === 'TD' || node.role === 'TH') cell = {role:node.role,row,column:row ? row.columns++ : 0};
     const semanticBlock = /^(P|H[1-6]?|TD|TH|LI|Caption|Figure|LBody)$/.test(node.role) ? node : block;
     const nextHeading = /^H[1-6]$/.test(node.role) ? Number(node.role[1]) - 1 : heading;
     for (let i = (node.children || []).length - 1; i >= 0; i--) {
-      stack.push({ node: node.children[i], block: semanticBlock, inCell: cell, heading: nextHeading });
+      stack.push({node:node.children[i],block:semanticBlock,cell,table,row,heading:nextHeading});
     }
   }
   flush();
-  return used.size === byId.size && result.length ? result : null;
+  return !partial && used.size === byId.size && result.length ? result : null;
 }
 
-module.exports = async function pageParagraphs(items, tree, page, readRules) {
+module.exports = async function pageParagraphs(items, tree, page, readRules, tableItemIndices, textBlocks) {
   const {positioned,project} = positions(items);
-  const semantic = tagged(positioned, tree);
+  const semantic = tagged(positioned, tree, tableItemIndices, textBlocks);
   if (semantic) return semantic;
   const rows = rowsOf(positioned);
   const rules = rows.length >= 2 && rows.some(row => row.cells.length > 1) ? await readRules(rows,project) : [];
   return geometric(rows,rules.map(([a,b]) => [project(a),project(b)]),page);
+};
+
+// Group adjacent PDF.js text runs by baseline and return their spans in PDF coordinates.
+module.exports.scanRows = function scanRows(items, {include,taggedCells,textBlocks,paragraphs=[]} = {}) {
+  const {positioned,project} = positions(items);
+  // Match physical cells already attributed to a table by layout. A table
+  // elsewhere on the page cannot establish ownership of a matching string.
+  const bounds = new Map();
+  for (const p of paragraphs) if (p.inTable) {
+    for (const r of p.pdfRows || (p.pdfRow ? [p.pdfRow] : [])) {
+      if (!bounds.has(r.y)) bounds.set(r.y,new Set());
+      for (const c of r.cells) bounds.get(r.y).add(c.x);
+    }
+  }
+  const selected = include ? positioned.filter(i=>include(items[i.order])) : positioned;
+  return rowsOf(selected,taggedCells,textBlocks).map(row => row.cells.map(c => ({
+    text:c.text.trim(),start:project([c.x,row.y]),end:project([c.end,row.y]),
+    tag:c.tag,block:c.block,inTable:Boolean(c.tag || bounds.get(row.y)?.has(c.x)),
+  })));
 };

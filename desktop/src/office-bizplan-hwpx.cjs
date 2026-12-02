@@ -184,6 +184,9 @@ function readDocument(bytes) {
     visited.add(name);
     return {...part, name, root: parseXml(part.xml, budget, keep)};
   }
+  // A protected package or section contains ciphertext, so inspect its
+  // encryption metadata before trying to decode any protected XML.
+  if (zip.has('META-INF/manifest.xml')) load('META-INF/manifest.xml', false);
   let packagePath = 'Contents/content.hpf';
   if (zip.has('META-INF/container.xml')) {
     const {root} = load('META-INF/container.xml');

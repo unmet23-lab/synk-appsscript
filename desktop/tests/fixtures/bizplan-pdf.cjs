@@ -23,10 +23,12 @@ function stream(body, compressed) {
   return Buffer.concat([Buffer.from(`<< /Length ${data.length}${compressed ? ' /Filter /FlateDecode' : ''} >>\nstream\n`), data, Buffer.from('\nendstream')]);
 }
 const line = (text, x = 40, y = 740, mark = null) => ({ text, x, y, mark });
-function makePdf(pages, { encoding = 'UniKS-UCS2-H', compress = true, rotation = 0, scan = false, outlines = false, tagged = false, badEncoding = false, grid = null, drawing = [], underlay = [] } = {}) {
+function makePdf(pages, { encoding = 'UniKS-UCS2-H', compress = true, rotation = 0, scan = false, outlines = false, tagged = false, tableRows = [], pageWidth = 600, pageHeight = 800, badEncoding = false, grid = null, drawing = [], underlay = [] } = {}) {
   const contentId = i => 7 + 2 * i;
   const pageId = i => contentId(i) + 1;
   const extra = pageId(pages.length - 1) + 1;
+  const tableRow = new Map(tableRows.flatMap((marks,r) => marks.map(mark => [mark,r])));
+  const role = mark => tableRow.has(mark) ? (tableRow.get(mark) === 0 ? 'TH' : 'TD') : 'P';
   const objects = [
     `<< /Type /Catalog /Pages 2 0 R ${tagged ? '/MarkInfo << /Marked true >> /StructTreeRoot ' + extra + ' 0 R' : ''} >>`,
     `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => pageId(i) + ' 0 R').join(' ')}] >>`,
@@ -39,7 +41,7 @@ function makePdf(pages, { encoding = 'UniKS-UCS2-H', compress = true, rotation =
     const commands = lines.map(({ text, x, y, mark, bytes, size = 11 }) => {
       const hex = bytes || Buffer.from(text, 'utf16le').swap16().toString('hex');
       const op = `BT /F ${size} Tf 1 0 0 1 ${x} ${y} Tm <${hex}> Tj ET`;
-      return mark == null ? op : `/P << /MCID ${mark} >> BDC ${op} EMC`;
+      return mark == null ? op : `/${role(mark)} << /MCID ${mark} >> BDC ${op} EMC`;
     });
     if (scan === true || scan === i || (Array.isArray(scan) && scan.includes(i))) commands.push('q 500 0 0 600 30 60 cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID ffffaaff> EI Q');
     if (outlines) commands.push('q 10 w 50 520 m 170 520 l 170 390 l S 65 455 m 125 455 l 125 410 l S Q');
@@ -47,15 +49,27 @@ function makePdf(pages, { encoding = 'UniKS-UCS2-H', compress = true, rotation =
       if (!grid.horizontalOnly) for (const x of grid.xs) commands.push(`${x} ${grid.ys[0]} m ${x} ${grid.ys.at(-1)} l S`);
       for (const y of grid.ys) commands.push(`${grid.xs[0]} ${y} m ${grid.xs.at(-1)} ${y} l S`);
     }
-    objects.push(stream([...underlay,...commands,...drawing].join('\n'), compress));
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Rotate ${rotation} /Resources << /Font << /F 3 0 R >> >> /Contents ${contentId(i)} 0 R ${tagged ? '/StructParents 0' : ''} >>`);
+    const background = typeof underlay === 'function' ? underlay(i) : underlay;
+    objects.push(stream([...background,...commands,...drawing].join('\n'), compress));
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Rotate ${rotation} /Resources << /Font << /F 3 0 R >> >> /Contents ${contentId(i)} 0 R ${tagged ? '/StructParents 0' : ''} >>`);
   });
   if (tagged) {
     const marks = pages[0].flatMap(o => o.mark == null ? [] : [o.mark]).sort((a, b) => a - b);
     const ref = m => extra + 2 + m;
-    objects.push(`<< /Type /StructTreeRoot /K [${marks.map(m => ref(m) + ' 0 R').join(' ')}] /ParentTree ${extra + 1} 0 R >>`);
+    const tableRef = extra + 2 + marks.length;
+    const rowRef = r => tableRef + 1 + r;
+    const refs = ids => ids.map(id => id + ' 0 R').join(' ');
+    const rootKids = [...new Set(marks.map(m => tableRow.has(m) ? tableRef : ref(m)))];
+    objects.push(`<< /Type /StructTreeRoot /K [${refs(rootKids)}] /ParentTree ${extra + 1} 0 R >>`);
     objects.push(`<< /Nums [0 [${marks.map(m => ref(m) + ' 0 R').join(' ')}]] >>`);
-    for (const m of marks) objects.push(`<< /Type /StructElem /S /P /P ${extra} 0 R /Pg ${pageId(0)} 0 R /K ${m} >>`);
+    for (const m of marks) {
+      const parent = tableRow.has(m) ? rowRef(tableRow.get(m)) : extra;
+      objects.push(`<< /Type /StructElem /S /${role(m)} /P ${parent} 0 R /Pg ${pageId(0)} 0 R /K ${m} >>`);
+    }
+    if (tableRows.length) {
+      objects.push(`<< /Type /StructElem /S /Table /P ${extra} 0 R /K [${refs(tableRows.map((_,r) => rowRef(r)))}] >>`);
+      for (const row of tableRows) objects.push(`<< /Type /StructElem /S /TR /P ${tableRef} 0 R /K [${refs(row.map(ref))}] >>`);
+    }
   }
   if (badEncoding) {
     const code = badEncoding === 'private' ? 'E000' : 'FFFD';

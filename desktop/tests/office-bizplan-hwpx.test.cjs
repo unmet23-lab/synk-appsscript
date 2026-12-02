@@ -181,6 +181,22 @@ for (const [name, edit, code] of malformedCases) test(name, () => {
   const p = example(); edit(p);
   assert.throws(()=>read(fromParts(p)), {code});
 });
+
+test('암호화된 본문과 패키지 색인은 XML 손상보다 HWPX_ENCRYPTED를 먼저 반환한다', () => {
+  const manifestPath = 'META-INF/manifest.xml';
+  const ns = 'urn:oasis:names:tc:opendocument:xmlns:manifest:1.0';
+  const parts = makeParts(section(para('지원사업 신청서')));
+  parts[manifestPath] = `<m:manifest xmlns:m="${ns}"><m:file-entry m:full-path="${partName}"/></m:manifest>`;
+  assert.equal(read(fromParts(parts)).paragraphs[0].text,'지원사업 신청서');
+  const opaque = Buffer.from([0x80,0x91,0xa2,0xb3]);
+  for (const protectedPart of [partName,'Contents/content.hpf']) {
+    const input = {...parts,[protectedPart]:opaque};
+    assert.throws(()=>read(fromParts(input)),{code:'HWPX_INVALID'});
+    input[manifestPath] = `<m:manifest xmlns:m="${ns}"><m:file-entry m:full-path="${protectedPart}"><m:encryption-data/></m:file-entry></m:manifest>`;
+    assert.throws(()=>read(fromParts(input)),{code:'HWPX_ENCRYPTED'});
+  }
+});
+
 test('큰 메모리를 할당하지 않고 압축 폭탄 크기 상한을 확인한다', () => {
   const b = makeHwpx(['작은 표본']);
   const dir = b.readUInt32LE(b.length-22+16);

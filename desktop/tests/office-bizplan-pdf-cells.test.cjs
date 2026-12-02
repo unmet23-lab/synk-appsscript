@@ -275,3 +275,51 @@ for (const [available,start] of [[112,108],[110,110]]) {
     assert.deepEqual(doc.warnings,[{code:'PDF_LAYOUT_UNCERTAIN',pages:[1]}]);
   });
 }
+
+for (const [scenario,title,join] of [
+  ['기준일을 괄호에 쓴 제목','매출 현황(기준: 2025년)',true],
+  ['시각을 괄호에 쓴 제목','매출 집계(오전 10:30)',true],
+  ['괄호 안에 부제를 쓴 제목','매출 현황(부제: 전망)',true],
+  ['연도와 시각이 있는 제목','2025년 10:30 집계',true],
+  ['초까지 표시한 집계 시각','오전 10:30:15 집계',true],
+  ['집계 시각 뒤에 속성값이 있는 경우','오전 10:30 집계: 완료',false],
+  ['콜론 없는 제목','연도별 매출 현황',true],
+  ['괄호로 표시한 금액','(1,000)',true],
+  ['최상위 속성','규격: A4',false],
+  ['전체를 괄호로 감싼 속성','(규격: A4)',false],
+  ['속성 이름에 숫자가 포함된 경우','제2규격: A4',false],
+  ['최상위 부제 속성','부제: 매출 전망',false],
+  ['괄호를 포함한 규격 속성명','용지 규격(제출용): A4',false],
+  ['영문 직책을 괄호에 쓴 속성명','담당자(PM): 홍길동',false],
+  ['가운뎃점이 있는 속성명','업태·종목: 제조업',false],
+  ['빗금이 있는 속성명','규격/사양: A4',false],
+  ['마침표를 포함한 번호 속성명','No.: 3',false],
+  ['번호 바로 뒤에 천 단위 수량이 있는 속성','품목 2:30,000개',false],
+  ['번호 바로 뒤에 소수 수량이 있는 속성','품목 2:30.25개',false],
+  ['번호 바로 뒤에 단위가 붙은 속성','품목 2:30개',false],
+  ['수량과 단위 사이에 공백이 있는 속성','품목 2:30 개',false],
+  ['두 겹의 괄호로 감싼 속성','((규격: A4))',false],
+  ['속성값만 중첩 괄호에 든 경우','첨부 서류: [(별첨 1)]',false],
+  ['여러 겹 괄호에 든 숫자 속성값','지원 한도: ({[30]})',false],
+  ['두 속성이 연달아 놓인 괄호','(규격: A4)(담당: 운영팀)',false],
+  ['별도 괄호 주석이 둘 있는 제목','매출(시범: 1차)(기준: 전년)',true],
+  ['전체와 부제를 각각 괄호로 감싼 제목','(매출 현황(기준: 2025년))',true],
+]) {
+  test(scenario+' 뒤의 단위 주석과 다음 행의 위치를 보존한다',async()=>{
+    const note='(단위: 천원)';
+    const page=[line('자료',20,750),line(title,130,750),line(note,130,736),line('올해',20,702),line('500',130,702)];
+    const doc=await pdfDocument(makePdf([page],{grid:{xs:[10,120,590],ys:[765,723,686]}}));
+    const first={page:1,y:-750,cells:[{x:20,text:'자료'},{x:130,text:title}]};
+    const second={page:1,y:-736,cells:[{x:130,text:note}]};
+    const next={page:1,y:-702,cells:[{x:20,text:'올해'},{x:130,text:'500'}]};
+    assert.deepEqual(doc.paragraphs.map(p=>p.text),join?['자료\t'+title+' '+note,'올해\t500']:['자료\t'+title,'\t'+note,'올해\t500']);
+    assert.ok(doc.paragraphs.every(p=>p.inTable));
+    assert.deepEqual(doc.warnings,join?[]:[{code:'PDF_LAYOUT_UNCERTAIN',pages:[1]}]);
+    if (join) {
+      assert.deepEqual(doc.paragraphs[0].pdfRows,[first,second]);
+      assert.deepEqual(doc.paragraphs[1].pdfRow,next);
+    } else {
+      assert.deepEqual(doc.paragraphs.map(p=>p.pdfRow),[first,second,next]);
+    }
+  });
+}

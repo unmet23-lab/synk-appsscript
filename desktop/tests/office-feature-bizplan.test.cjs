@@ -171,7 +171,7 @@ const turnWith=(over={})=>async(prompt,schema)=>{
 const hooks=()=>({signal:new AbortController().signal,checkpoint:async()=>true,progress:()=>{}});
 const spec=s=>({id:'0f8e2b44-1c5d-4c5e-9d7b-1a2b3c4d5e6f',feature:'bizplan',member:s.member,departmentId:s.dept.id,provider:'codex'});
 
-test('흐름: 넣기 → 읽기 → 고르기 → 같이 쓰기 → 새 파일 저장, 원본은 바이트 그대로', async () => {
+test('흐름: 넣기 → 읽기 → 고르기 → 같이 쓰기 → 새 파일 저장, 원본은 바이트 그대로', async t => {
   const s=await setup();
   const call=(action,args={})=>s.features.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action,args});
   assert.deepEqual(await call('pick-plan'),{ok:true});
@@ -198,6 +198,9 @@ test('흐름: 넣기 → 읽기 → 고르기 → 같이 쓰기 → 새 파일 �
   assert.equal(task.mailSearch,false);
   assert.equal(task.prompt,n1.handoff+'\n\n덧붙이는 말: 급하지 않아요');
   const before=await fs.readFile(path.join(s.docs,'사업계획서_v3.docx'));
+  // Both saves must request the same minute-stamped name to exercise a collision.
+  const savedAt=Date.now();
+  t.mock.method(Date,'now',()=>savedAt);
   const saved=await call('save');
   assert.equal(saved.ok,true,JSON.stringify(saved));
   assert.match(saved.name,/^사업계획서_v3_솔리오고침_\d{8}-\d{4}\.docx$/);
