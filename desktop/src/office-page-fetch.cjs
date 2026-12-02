@@ -108,9 +108,15 @@ function decodeKorean(bytes) {
 }
 
 function decodePage(bytes, header = '') {
+  // An explicit byte-order mark also covers UTF-16 XML where the declaration is not ASCII.
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return new TextDecoder('utf-8').decode(bytes);
   const charset = /charset\s*=\s*["']?\s*([a-z0-9._-]+)/i;
-  const meta = bytes.subarray(0, 8192).toString('latin1').match(/<meta\b[^>]*\bcharset\s*=[^>]*>/i);
-  const label = (header.match(charset) || meta?.[0].match(charset))?.[1]?.toLowerCase();
+  const head = bytes.subarray(0, 8192).toString('latin1');
+  const meta = head.match(/<meta\b[^>]*\bcharset\s*=[^>]*>/i);
+  const declaration = /^\s*<\?xml\b[^?>]*\bencoding\s*=\s*["']([a-z0-9._-]+)["']/i.exec(head);
+  const label = (header.match(charset) || declaration || meta?.[0].match(charset))?.[1]?.toLowerCase();
   if (label) {
     try {
       if (/^(?:cp949|ms949|windows-949|ks_c_5601-1987|euc-?kr)$/.test(label)) return decodeKorean(bytes);
@@ -205,7 +211,7 @@ async function requestOnce(url, { request, lookup, timeoutMs, parentSignal, robo
       req.end();
     });
     const httpCode = res.statusCode || 0;
-    const result = { http: httpCode, location: res.headers.location, contentType: '', text: '' };
+    const result = { http: httpCode, location: res.headers.location, retryAfter: res.headers['retry-after'], contentType: '', text: '' };
     if (httpCode < 200 || httpCode >= 300) { res.destroy(); return result; }
     try {
       const header = res.headers['content-type'] || '';
@@ -271,7 +277,10 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
       const origin = url.origin;
       if (unavailable.has(origin)) throw problem(...unavailable.get(origin));
       const saved = robotsCache.get(origin);
-      if (saved && saved.until > now()) return saved.rules;
+      if (saved && saved.until > now()) {
+        if (saved.rateLimited) throw problem('blocked', 429);
+        return saved.rules;
+      }
       robotsCache.delete(origin);
       let next = new URL('/robots.txt', origin);
       try {
@@ -282,6 +291,12 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
             continue;
           }
           let rules;
+          if (response.http === 429) {
+            const wait = response.retryAfter;
+            const until = /^\d+$/.test(wait || '') ? now() + Number(wait) * 1000 : Date.parse(wait || '');
+            if (Number.isFinite(until) && until > now()) robotsCache.set(origin, {until, rateLimited: true});
+            throw problem('blocked', 429);
+          }
           if (response.http >= 400 && response.http < 500) rules = [];
           else if (response.http >= 200 && response.http < 300) {
             if (securityPage(response.text)) throw problem('blocked', response.http);

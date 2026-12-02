@@ -45,14 +45,31 @@ function stage(view) {
   if (view.error === 'BROKEN' || view.code === 'BROKEN' || view.listError || view.broken) return 'broken';
   if (task?.status === 'running') return 'reading';
   if (task?.status === 'queued') return 'queued';
+  if (weekly?.reason === 'FEATURE_EXTRA_USAGE' || read?.reason === 'FEATURE_EXTRA_USAGE' &&
+      (!weekly?.slot || Date.parse(read.readAt) >= weekly.slot)) return 'extraUsage';
   if (weekly?.state === 'failed') return 'failed';
-  if (weekly?.state === 'deferred') return 'deferred';
+  if (weekly?.state === 'deferred') {
+    if (['UNREAD','RESTART','NATIVE','PROVIDER','FEATURE_AI','FEATURE_TIMEOUT'].includes(weekly.reason)) return 'missed';
+    return 'deferred';
+  }
   if (!read) return 'start';
+  if (read.reason === 'LOGIN' || read.reason === 'LIMIT') return 'providerStopped';
   if (!read.counted) return 'missed';
   if (read.changes?.length) return 'changed';
   if (!read.pages?.some(p => p.status === 'ok')) return 'unread';
   if (!read.pages.some(p => p.baseline)) return 'first';
   return 'same';
+}
+
+function scheduledRetry(view) {
+  return view.list?.weekly?.on === true &&
+    (view.state?.weekly?.state === 'deferred' || view.read?.retryPlanned === true);
+}
+
+function confirmedBeforeStop(read, reason, slot) {
+  if (!reason || !read?.counted || !read.changes?.length || read.reason !== reason ||
+      (slot && !(Date.parse(read.readAt) >= slot))) return '';
+  return '읽은 페이지에서 바뀐 항목 ' + read.changes.length + '개를 확인했습니다. ';
 }
 
 function timeOf(value, day = true) {
@@ -71,12 +88,14 @@ function deferCopy(weekly, provider) {
     case 'LOW_WEEKLY': case 'LIMIT':
       return [percent ? '구독이 ' + percent + ' 남아 이번 주 읽기를 미뤘습니다' : '이번 주 구독을 다 써서 읽기를 미뤘습니다',
         (percent ? '구독이 ' + percent + ' 남았습니다. ' : '') + (at ? at + '에 다시 차면 읽습니다.' : '구독이 다시 차면 읽습니다.')];
-    case 'LOW_WINDOW': case 'LOW_5H': case 'LOW_FIVE_HOUR':
+    case 'LOW_SESSION': case 'LOW_WINDOW': case 'LOW_5H': case 'LOW_FIVE_HOUR':
       return ['구독의 5시간 몫이 ' + (percent || '조금') + ' 남아 미뤘습니다', time ? time + '에 다시 봅니다.' : '다음 읽기 때 다시 봅니다.'];
     case 'NO_CLI': case 'LOGIN':
       return [(provider === 'codex' ? 'Codex' : 'Claude Code') + '에 로그인하면 읽습니다', '로그인한 뒤 지금 읽기를 눌러 주세요.'];
     case 'PROXY': return [statusText('proxy'), '이 PC의 인터넷 연결을 확인해 주세요.'];
-    default: return ['구독 남은 양을 몰라 미뤘습니다', '구독 방에서 계정을 이으면 읽습니다.'];
+    case 'UNKNOWN': return ['구독 남은 양을 몰라 미뤘습니다', '구독 방에서 계정을 이으면 읽습니다.'];
+    case 'FEATURE_FENCE': return ['직원의 실행 설정을 확인할 수 없어 읽기를 미뤘습니다', '안전하게 실행할 수 있는지 30분 뒤에 다시 확인합니다.'];
+    default: return ['이번 주 읽기를 미뤘습니다', '다음 읽기 때 다시 확인합니다.'];
   }
 }
 
@@ -112,13 +131,24 @@ export function line(view) {
       return {text: places(n) + '을 읽고 있습니다', when: '읽는 중' + counts};
     }
     case 'queued': return {text: '자리가 비면 읽습니다', when: '기다림'};
+    case 'extraUsage': return {text: confirmedBeforeStop(view.read, 'FEATURE_EXTRA_USAGE', weekly.slot) +
+      'Claude 설정에서 추가 사용량을 끄면 읽을 수 있습니다', when: '지금 읽기'};
+    case 'providerStopped': return {text: confirmedBeforeStop(view.read, view.read.reason) +
+      (view.read.reason === 'LOGIN' ? deferCopy({reason:'LOGIN'},view.provider)[0] :
+        '구독 한도에 닿아 읽기를 멈췄습니다'), when: ''};
     case 'changed': return {text: changes.length === 1 ? changeSentence(changes[0], view.list, false).slice(0, -1) :
       '바뀐 것이 ' + count(changes.length) + '입니다. ' + changes.map(c => labels(c, view.list).shop + ' ' + shortKind(c)).join(', '), when: seenAt};
-    case 'deferred': return {text: deferCopy(weekly, view.provider)[0], when: timeOf(weekly.until) ? timeOf(weekly.until) + ' 다시' : ''};
-    case 'missed': return {text: '이번에는 페이지를 읽지 못했습니다', when: '30분 뒤 다시'};
+    case 'deferred': return {text: confirmedBeforeStop(view.read, weekly.reason, weekly.slot) + deferCopy(weekly, view.provider)[0],
+      when: timeOf(weekly.until) ? timeOf(weekly.until) + ' 다시' : ''};
+    case 'missed': return {text: '이번에는 페이지를 읽지 못했습니다', when: scheduledRetry(view) ? '30분 뒤 다시' : '지금 읽기'};
     case 'unread': return {text: '등록한 페이지를 읽지 못했습니다', when: seenAt};
     case 'failed': return {text: ['WRITE', 'STORAGE', 'STORAGE_FULL'].includes(weekly.reason) ? '결과를 저장하지 못했습니다' : '이번 주에는 읽지 못했습니다', when: '지금 읽기'};
-    default: return {text: (view.read.summary || places(n) + ' 모두 지난번과 같습니다').replace(/\.$/u, ''), when: seenAt};
+    default: {
+      const rows=view.read.pages || [];
+      const all=n>0 && view.list.rivals.every(r=>r.pages?.length && r.pages.every(p=>
+        rows.some(row=>row.page===p.id && row.owner===r.id && row.status==='ok' && row.baseline && !row.partialComparison)));
+      return {text:(view.read.summary || (all ? places(n)+' 모두 지난번과 같습니다' : '읽은 페이지에서 바뀐 값을 찾지 못했습니다')).replace(/\.$/u,''),when:seenAt};
+    }
   }
 }
 
@@ -131,7 +161,12 @@ export function headline(view) {
     case 'reading': return [particle(dept, '이', '가') + ' ' + n + (read ? '을 다시 읽고 있습니다.' : '을 처음 읽고 있습니다.'), '오른쪽에서 어느 페이지까지 읽었는지 보입니다.'];
     case 'first': return [n + (list.own?.pages?.length ? '과 우리 가게' : '') + '의 지금 값을 적어 두었습니다.',
       weekly.on ? at + '부터 바뀐 것만 알려 드립니다.' : '매주 읽기를 켜면 다음 주부터 바뀐 것만 알려 드립니다.'];
-    case 'deferred': return ['이번 주 읽기를 미뤘습니다.', deferCopy(view.state.weekly, view.provider)[1]];
+    case 'extraUsage': return [confirmedBeforeStop(read, 'FEATURE_EXTRA_USAGE', view.state?.weekly?.slot) +
+      'Claude의 추가 사용량이 켜져 있어 읽기를 멈췄습니다.', 'Claude 설정에서 추가 사용량을 끈 뒤 지금 읽기를 눌러 주세요.'];
+    case 'providerStopped': return [line(view).text + '.', read.reason === 'LOGIN' ? '로그인한 뒤 지금 읽기를 눌러 주세요.' :
+      '구독이 다시 차면 읽을 수 있습니다.'];
+    case 'deferred': return [confirmedBeforeStop(read, view.state.weekly.reason, view.state.weekly.slot) +
+      '이번 주 읽기를 미뤘습니다.', deferCopy(view.state.weekly, view.provider)[1]];
     case 'failed': return [line(view).text + '.', ['WRITE', 'STORAGE', 'STORAGE_FULL'].includes(view.state.weekly.reason) ?
       '저장 공간을 확인한 뒤 지금 읽기로 다시 할 수 있습니다.' : (view.state.weekly.tries >= 3 ? '세 번 읽어 보았지만 페이지가 열리지 않았습니다. ' : '') + '지금 읽기로 다시 할 수 있습니다.'];
     case 'changed': {
@@ -140,8 +175,7 @@ export function headline(view) {
       return [changeSentence(one, list, false), second];
     }
     case 'same': return [line(view).text + '.', weekly.on ? '다음 읽기는 ' + at + '입니다.' : '매주 읽기는 꺼져 있습니다.'];
-    case 'missed': return ['이번에는 페이지를 읽지 못했습니다.', '30분 뒤에 다시 읽습니다.'];
+    case 'missed': return ['이번에는 페이지를 읽지 못했습니다.', scheduledRetry(view) ? '30분 뒤에 다시 읽습니다.' : '지금 읽기를 눌러 다시 읽을 수 있습니다.'];
     default: return [line(view).text + '.', ''];
   }
 }
-

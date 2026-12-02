@@ -1,6 +1,6 @@
 'use strict';
 const {randomUUID} = require('node:crypto');
-const {repository,updateList,pagesOf,textOK,REF,fail} = require('./office-competitors-store.cjs');
+const {repository,updateList,pagesOf,REF,fail} = require('./office-competitors-store.cjs');
 const {lastSlot,decideWeekly,liveRead,readQuota} = require('./office-features-due.cjs');
 const X = require('./office-page-extract.cjs');
 const {compareRead} = require('./office-competitors-compare.cjs');
@@ -14,6 +14,7 @@ const stamp=ms=>new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z
 const stampId=(ms,taskId)=>stamp(ms)+'-'+taskId;
 const ok = {ok:true};
 const busy = (tasks,dept) => tasks.some(t=>liveRead(t,dept));
+const stopsReading = reason => ['LIMIT','LOGIN','NO_CLI','FEATURE_FENCE','FEATURE_EXTRA_USAGE'].includes(reason);
 function makeTask(list,dept,trigger='manual'){
   if(!list.rivals.some(r=>r.pages.length))throw fail('EMPTY');
   return {kind:'unattended',feature:id,departmentId:dept.id,provider:providerOf(dept),trigger,
@@ -29,8 +30,9 @@ async function snapshot(ctx){
     const reads=[...new Set([...(state.reads||[]),...[...saved].reverse()])].filter(ref=>saved.has(ref));
     if(state.lastRead && reads.includes(state.lastRead))reads.unshift(...reads.splice(reads.indexOf(state.lastRead),1));
     const read=reads.length?await repo.readResult(reads[0]):null;
-    const rows=await ctx.taskRows?.()||[];
-    return {list,state,read,reads,provider:providerOf(ctx.dept),departmentName:ctx.dept.name,task:rows.find(t=>liveRead(t,ctx.dept.id))||null};
+    const rows=await ctx.taskRows?.()||[], quota=await readQuota(ctx.quota,providerOf(ctx.dept));
+    const manual=rows.find(t=>t.feature===id&&t.departmentId===ctx.dept.id&&t.trigger==='manual'&&t.status==='paused');
+    return {list,state,read,reads,pausedManual:manual||null,weeklyRemaining:quota.weekly?.left??null,provider:providerOf(ctx.dept),departmentName:ctx.dept.name,task:rows.find(t=>liveRead(t,ctx.dept.id))||null};
   });
 }
 
@@ -57,10 +59,14 @@ function responseText(list,read,index){
   return facts;
 }
 
+const actionKeys={
+  read:['requestId'], seen:[], clear:['confirm'], 'response-draft':['ref','index'], 'response-submit':['text','confirm'],
+};
 async function act(ctx){
   const {dept,args:a,action}=ctx, repo=currentRepo(ctx), now=ctx.now||Date.now;
   return repo.transaction(async()=>{
     const list=await repo.list();
+    if(Object.hasOwn(actionKeys,action)&&Object.keys(a).some(k=>!actionKeys[action].includes(k)))throw fail('VALUE');
     if(action==='read'){
       const spec=makeTask(list,dept);
       return ctx.submitFeature(spec.provider,{trigger:'manual',prompt:spec.prompt,id:a.requestId});
@@ -71,11 +77,18 @@ async function act(ctx){
       return ok;
     }
     if(action==='clear'){
-      if(busy(await ctx.taskRows(),dept.id))throw fail('BUSY');
+      const tasks=await ctx.taskRows();
+      if(busy(tasks,dept.id))throw fail('BUSY');
       const key=ctx.member+'/'+dept.id, previous=ctx.confirmations.get(key);
-      if(!a.confirm){ctx.confirmations.set(key,{at:now(),token:randomUUID()});return {ok:true,confirm:ctx.confirmations.get(key).token};}
+      if(a.confirm===undefined){ctx.confirmations.set(key,{at:now(),token:randomUUID()});return {ok:true,confirm:ctx.confirmations.get(key).token};}
       if(!previous || previous.token!==a.confirm || now()-previous.at>5*60_000)throw fail('VALUE');
-      ctx.confirmations.delete(key);await repo.commit({clear:true});return ok;
+      const state=await repo.state(), weekly=state.weekly;
+      const row=weekly?.taskId&&tasks.find(t=>t.id===weekly.taskId);
+      const closed=weekly?.state==='failed'||row?.reason==='CANCELLED'||(row?.status==='completed'&&row.featureCounted);
+      const handledThrough=Math.max(state.lastSlotDone||0,closed?weekly.slot:0);
+      ctx.confirmations.delete(key);
+      await repo.commit({clear:true,...(list.weekly.on && handledThrough>0?{handledThrough}:{})});
+      return ok;
     }
     if(action==='response-draft'){
       if(!REF.test(a.ref)||!Number.isSafeInteger(a.index)||a.index<0)throw fail('VALUE');
@@ -151,10 +164,18 @@ async function readPage(page,tools,reader,signal,usage,kind=page.kind){
     const prompt=X.buildPrompt(x);
     if(prompt){
       usage.aiPages++;
-      const answer=await tools.turn(prompt,schema,{...tools.model,signal,timeoutMs:90_000,onUsage:counts=>{
-        for(const key of ['inputTokens','outputTokens'])if(Number.isFinite(counts?.[key]))usage[key]=(usage[key]||0)+counts[key];
-      }});
-      x=X.applyAnswer(x,answer);
+      try{
+        const answer=await tools.turn(prompt,schema,{...tools.model,signal,timeoutMs:90_000,onUsage:counts=>{
+          for(const key of ['inputTokens','outputTokens'])if(Number.isFinite(counts?.[key]))usage[key]=(usage[key]||0)+counts[key];
+        }});
+        x=X.applyAnswer(x,answer);
+      }catch(e){
+        signal.throwIfAborted();
+        if(e.code==='CANCELLED'||e.code==='AUTH_CHANGED')throw e;
+        const partial=X.toPage(x,meta);
+        if(!Object.keys(partial.fields).length && e.code==='FEATURE_TIMEOUT')partial.status='timeout';
+        return {...partial,aiFailure:e.code||'FEATURE_AI'};
+      }
     }
   }
   return X.toPage(x,meta);
@@ -162,14 +183,25 @@ async function readPage(page,tools,reader,signal,usage,kind=page.kind){
 
 async function run(spec,hooks,tools){
   const now=tools.now||Date.now, start=now(), budget=tools.budgetMs??20*60_000;
-  const repo=repository(tools.store,spec.member,spec.departmentId,hooks.current||(()=>!hooks.signal.aborted));
+  const current=()=>{
+    if(hooks.signal.aborted)throw fail('CANCELLED');
+    return !hooks.current||hooks.current();
+  };
+  const deadline=AbortSignal.timeout(budget);
+  const repo=repository(tools.store,spec.member,spec.departmentId,current);
   const {list,known}=await repo.transaction(async()=>({list:await repo.list(),known:(await repo.state()).pages}));
   if(spec.trigger==='weekly'&&(!list.weekly.on||list.weekly.since>spec.slot))throw fail('CANCELLED');
   makeTask(list,{id:spec.departmentId,tool:spec.provider},spec.trigger);
   const all=pagesOf(list), pages=[], usage={aiPages:0};
-  const reader=tools.fetcher.newRun(), deadline=AbortSignal.timeout(budget);
+  const reader=tools.fetcher.newRun();
   const signal=AbortSignal.any([hooks.signal,deadline]);
-  let stopped=null;
+  let stopped=null,confirmedExtraUsageOff=false;
+  // Claude calls allow only after /usage reported off and the same subscription was confirmed again.
+  const pageTools=spec.provider==='claude' && spec.trigger==='manual'?{...tools,model:{...tools.model,allow:()=>{
+    if(tools.model?.allow&&!tools.model.allow())return false;
+    confirmedExtraUsageOff=true;
+    return true;
+  }}}:tools;
   for(const page of all){
     if(!await hooks.checkpoint())throw fail('CANCELLED');
     const meta={owner:page.owner,page:page.id,finalUrl:page.url,http:null};
@@ -178,12 +210,13 @@ async function run(spec,hooks,tools){
     else if(stopped)row={...meta,status:'no_answer'};
     else{
       hooks.progress?.({pageId:page.id,state:'reading',fields:{},index:pages.length+1,total:all.length});
-      try{row=await readPage(page,tools,reader,signal,usage,kindOf(page,Object.hasOwn(known,page.id)?known[page.id]:null));}
+      try{row=await readPage(page,pageTools,reader,signal,usage,kindOf(page,Object.hasOwn(known,page.id)?known[page.id]:null));}
       catch(e){
         if(hooks.signal.aborted)throw fail('CANCELLED');
-        if(['LIMIT','LOGIN','NO_CLI','FEATURE_FENCE'].includes(e.code))stopped=e.code;
-        row={...meta,status:deadline.aborted||e.code==='FEATURE_TIMEOUT'?'timeout':'no_answer'};
+        if(e.code==='CANCELLED'&&!deadline.aborted||e.code==='AUTH_CHANGED')throw e;
+        row={...meta,status:deadline.aborted?'timeout':'error'};
       }
+      if(stopsReading(row.aiFailure))stopped=row.aiFailure;
     }
     pages.push(row);
     hooks.progress?.({pageId:page.id,state:row.status==='ok'?'read':'missed',fields:row.fields||{},index:pages.length,total:all.length});
@@ -195,14 +228,24 @@ async function run(spec,hooks,tools){
     const ids=new Set(pagesOf(latest).map(p=>p.id));
     const valid=pages.filter(p=>ids.has(p.page));
     if(!valid.length)throw fail('CANCELLED');
-    const compared=compareRead({list:latest,state,pages:valid,readId:ref});
+    const reservation=state.weekly;
+    const retryPlanned=spec.trigger==='weekly' && !stopped && reservation?.taskId===spec.id &&
+      reservation.tries<3 && lastSlot(latest.weekly,at)===spec.slot;
+    const compared=compareRead({list:latest,state,pages:valid,readId:ref,retryPlanned});
     const slot=spec.trigger==='weekly'?spec.slot:lastSlot(latest.weekly,at);
     const older=state.reads|| (await repo.names()).reverse().map(n=>n.slice(0,-5));
     state.reads=[ref,...older.filter(r=>r!==ref)].slice(0,12);
     state.unseen=state.unseen.filter(r=>state.reads.includes(r));
     const record={v:1,id:ref,readAt:new Date(at).toISOString(),taskId:spec.id,trigger:spec.trigger,slot,
-      provider:spec.provider,usage,counted:compared.counted,pages:compared.pages,changes:compared.changes,summary:compared.summary,...(stopped?{reason:stopped}:{})};
+      provider:spec.provider,usage,counted:compared.counted,...(!compared.counted?{retryPlanned}:{}),pages:compared.pages,changes:compared.changes,
+      summary:stopped==='FEATURE_EXTRA_USAGE'?'Claude 설정에서 추가 사용량을 끈 뒤 지금 읽기를 눌러 주세요.':compared.summary,...(stopped?{reason:stopped}:{})};
     state.lastRead=ref;
+    if(stopped==='FEATURE_EXTRA_USAGE' && spec.trigger==='manual' && slot!==null && slot>(state.lastSlotDone||0)){
+      state.weekly={slot,tries:state.weekly?.slot===slot?state.weekly.tries:0,state:'deferred',reason:stopped,until:null};
+    }else if(confirmedExtraUsageOff && reservation?.reason==='FEATURE_EXTRA_USAGE' && reservation.slot===slot){
+      // The scheduler reconciles this manual receipt with its normal login, quota, and retry rules.
+      state.weekly={slot,tries:reservation.tries,state:'queued',taskId:spec.id};
+    }
     if(compared.counted){
       state.pages=Object.fromEntries(Object.entries(compared.nextPages).filter(([key])=>ids.has(key)));
       if(slot!==null&&!stopped){
@@ -218,4 +261,4 @@ async function run(spec,hooks,tools){
   if(stopped)throw fail(stopped);
   return receipt;
 }
-module.exports={id,name:'경쟁사',attach:dept=>dept?.name==='마케팅부',makeTask,snapshot,act,due,run,responseText};
+module.exports={id,name:'경쟁사',attach:dept=>dept?.name==='마케팅부',makeTask,snapshot,act,due,run,readPage,responseText,stopsReading};

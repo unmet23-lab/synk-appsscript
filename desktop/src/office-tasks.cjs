@@ -215,6 +215,26 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
     }
     return tasks;
   }
+  // Weekly scheduling needs states and permits, never encrypted mail, console transcripts or task prompts.
+  function featureRows(a){
+    return safe(async()=>{
+      if(!await allowed(a))return problem('NOT_ALLOWED');
+      const member=owner(a), tasks=await store.read(member,{metadataOnly:true});
+      let dirty=false;
+      for(const t of tasks){
+        if(t.feature!=='competitors'||!['queued','running','terminal'].includes(t.status))continue;
+        const k=key(member,t.id);
+        if(same(permits.get(k),a)||same(live.get(k)?.account,a))continue;
+        const reason=permits.has(k)||live.has(k)?'AUTH_CHANGED':'RESTART';
+        Object.assign(editMetadata(t),{status:t.status==='queued'&&t.trigger==='manual'?'paused':'interrupted',reason,updatedAt:now()});
+        dirty=true;
+      }
+      if(!present(a))return problem('AUTH_CHANGED');
+      if(dirty)await store.write(member,tasks,()=>present(a));
+      return {ok:true,tasks:tasks.filter(t=>t.feature==='competitors' || t.status==='queued'&&same(permits.get(key(member,t.id)),a))
+        .map(({id,feature,departmentId,trigger,status,reason,featureCounted})=>({id,feature,departmentId,trigger,status,reason,featureCounted}))};
+    });
+  }
   function snapshot(a) {
     return safe(async()=>{
       if (!await allowed(a)) return problem('NOT_ALLOWED');
@@ -264,14 +284,14 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
   const FEATURE_KINDS=['read','score','compose','revise'];
   function submitFeature(a,input){
     const feature=input?.feature,departmentId=input?.departmentId,provider=input?.provider,kind=input?.kind??'read',others=input?.others===true;
-    if(!goodId(input?.id)||!Object.hasOwn(FEATURE_PROMPT,feature)||!['claude','codex'].includes(provider)||!FEATURE_KINDS.includes(kind)||(input?.others!=null&&typeof input.others!=='boolean')||typeof departmentId!=='string'||!/^[A-Za-z0-9_-]{4,32}$/.test(departmentId))return Promise.resolve(problem('VALUE'));
-    const id=input.id.toLowerCase(), trigger=input.trigger??'manual';
+    if(!goodId(input?.id??input?.requestId)||(input?.requestId!=null&&input?.id!=null&&input.requestId!==input.id)||!Object.hasOwn(FEATURE_PROMPT,feature)||!['claude','codex'].includes(provider)||!FEATURE_KINDS.includes(kind)||(input?.others!=null&&typeof input.others!=='boolean')||typeof departmentId!=='string'||!/^[A-Za-z0-9_-]{4,32}$/.test(departmentId))return Promise.resolve(problem('VALUE'));
+    const id=(input.id??input.requestId).toLowerCase(), trigger=input.trigger??'manual';
     if(input.previousId!=null || !['weekly','manual'].includes(trigger) || trigger==='weekly' && (feature!=='competitors'||!Number.isSafeInteger(input.slot)) ||
        feature==='competitors' && (kind!=='read'||others))return Promise.resolve(problem('VALUE'));
     return safe(async()=>{
       if (!await allowed(a)) return problem('NOT_ALLOWED');
       const member=owner(a);
-      let tasks=await rows(a);
+      let tasks=await rows(a,feature==='competitors'?new Set():null);
       const existing=tasks.find(t=>t.id===id);
       if(existing)return existing.feature===feature&&existing.departmentId===departmentId&&existing.provider===provider && existing.trigger===trigger?{ok:true,id}:problem('ID_CONFLICT');
       // A busy subscription board means "unknown", not a failed request (readQuota).
@@ -639,7 +659,7 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
           return mail.run(a,spec,hooks,(draft,protectedHooks)=>run(draft?{...spec,quoteDraft:draft}:spec,protectedHooks||hooks),previous?.mailReceipt,prepared?.excludedMailboxes,prepared?.omittedConditions);
         }
         return run(spec,hooks);
-      }).then(value=>finish(value,null),err=>finish(null,t.feature!=='competitors' && ['FEATURE_AI','FEATURE_TIMEOUT','FEATURE_FENCE'].includes(err?.code)?'PROVIDER':errorCode(err),err?.review)).catch(()=>{});
+      }).then(value=>finish(value,null),err=>finish(null,t.feature!=='competitors' && ['FEATURE_AI','FEATURE_TIMEOUT','FEATURE_FENCE','FEATURE_EXTRA_USAGE','STORAGE','STORAGE_FULL','BROKEN'].includes(err?.code)?'PROVIDER':errorCode(err),err?.review)).catch(()=>{});
       function changedMailbox(final){
         delete final.mailReceipt;final.answer='';
         if(t.mailDecision==='mailbox')requireSelection(final,'MAIL_CHANGED');
@@ -906,6 +926,6 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
     closingAccount=present(a)?a:null;
     closed=true;preparedPlans.clear();accountChanged(null);
   }
-  return {snapshot,submit,submitFeature,action,accountChanged,close,mail};
+  return {snapshot,featureRows,submit,submitFeature,action,accountChanged,close,mail};
 }
 module.exports = {createOfficeTasks};

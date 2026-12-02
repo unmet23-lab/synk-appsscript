@@ -16,6 +16,22 @@ test('지난 여러 주는 가장 가까운 한 자리로 합치고 시작과 �
   assert.deepEqual(choose(),{enqueue:true,slot,tries:1});
   assert.equal(choose({state:{weekly:{state:'failed',slot:slot-7*day,tries:3}}}).slot,slot);
 });
+test('서머타임 전환일에 실행해도 지난 토요일과 지난주의 시각을 그대로 찾는다',()=>{
+  const {execFileSync}=require('node:child_process');
+  const script=`
+    const {lastSlot}=require(process.argv[1]);
+    const schedule={on:true,since:0,hour:2};
+    const slot=(day,now)=>new Date(lastSlot({...schedule,day},Date.parse(now))).toISOString();
+    console.log(JSON.stringify([slot(6,'2026-03-08T08:00:00Z'),slot(0,'2026-03-08T06:45:00Z'),
+      slot(0,'2026-03-08T07:05:00Z'),new Date(lastSlot({...schedule,day:0,hour:1},Date.parse('2026-11-01T06:30:00Z'))).toISOString()]));
+  `;
+  const modulePath=require.resolve('../src/office-features-due.cjs');
+  const slots=JSON.parse(execFileSync(process.execPath,['-e',script,modulePath],{
+    env:{...process.env,TZ:'America/New_York'},encoding:'utf8',windowsHide:true,
+  }));
+  assert.deepEqual(slots,['2026-03-07T07:00:00.000Z','2026-03-01T07:00:00.000Z',
+    '2026-03-08T07:00:00.000Z','2026-11-01T05:00:00.000Z']);
+});
 test('기존 로그인(folders 없는 auto)과 두 창의 실측 일시, 20% 경계만 사용한다',()=>{
   const row={service:'gpt',source:'auto',folder:false,state:'ok',stateAt:slot,live:{weekly:{usedPercent:80},session:{usedPercent:80}}};
   const get=(r,at=slot)=>defaultQuota({rows:r},'codex',at);
@@ -39,8 +55,15 @@ test('실제 업무 영수증, 재시작, 취소, 로그인 변경, 읽기 실�
     assert.equal(next.until,slot+31*minute);assert.equal(next.tries,1);
     assert.equal(withJob('failed',reason,{},3).weekly.state,'failed');
   }
-  for(const reason of ['WRITE','STORAGE','STORAGE_FULL','CANCELLED'])assert.equal(withJob('failed',reason).weekly.state,'failed');
+  for(const reason of ['WRITE','STORAGE','STORAGE_FULL'])assert.equal(withJob('failed',reason).weekly.state,'failed');
+  const cancelled=withJob('interrupted','CANCELLED').weekly;
+  assert.equal(cancelled.state,'failed');
+  assert.equal(choose({state:{weekly:cancelled}}),null);
   assert.equal(withJob('failed','LIMIT').weekly.reason,'LIMIT');
+  const extraUsage=withJob('failed','FEATURE_EXTRA_USAGE').weekly;
+  assert.deepEqual(extraUsage,{slot,tries:1,state:'deferred',reason:'FEATURE_EXTRA_USAGE',until:null});
+  assert.equal(choose({state:{weekly:extraUsage},now:slot+2*day}),null);
+  assert.deepEqual(choose({state:{weekly:extraUsage},now:slot+7*day}),{enqueue:true,slot:slot+7*day,tries:1});
   for(const reason of ['LOGIN','NO_CLI'])assert.equal(withJob('failed',reason).weekly.until,slot+361*minute);
   assert.equal(withJob('paused','AUTH_CHANGED').enqueue,true);
   assert.equal(choose({state:{weekly:{slot,tries:1,taskId:'missing'}}}).weekly.reason,'RESTART');

@@ -47,13 +47,27 @@ function stopTree(child,{spawn,platform=process.platform}={}){
 
 /* 실행과 같은 폴더·설정으로 구독 로그인인지 보고 계정 지문을 돌려준다. 구독이 아니면 null.
    기능은 차례마다 이 지문을 첫 차례와 견준다(사업계획서_설계.md 5절, 설계 검토 13) */
-async function claudeAccount({file,cwd,env,signal,safeMode=false,exec=promisify(execFile)}){
+function processAccountTag(email,organization){
+  if(typeof email!=='string'||!email.trim()||typeof organization!=='string'||!organization.trim())return null;
+  return createHash('sha256').update(JSON.stringify(['solio:claude-process',email.trim().toLowerCase(),organization])).digest('hex');
+}
+const initializeRequest=()=>({type:'control_request',request_id:randomUUID(),request:{subtype:'initialize'}});
+const userFrame=content=>({type:'user',session_id:'',parent_tool_use_id:null,message:{role:'user',content}});
+function sameProcessAccount(frame,id,expected){
+  const reply=frame?.response,account=reply?.response?.account;
+  return !!expected&&frame?.type==='control_response'&&reply?.request_id===id&&reply.subtype==='success'&&
+    account?.apiProvider==='firstParty'&&(!account.apiKeySource||account.apiKeySource==='none')&&
+    processAccountTag(account.email,account.organization)===expected;
+}
+
+async function claudeAccount({file,cwd,env,signal,safeMode=false,onProcessTag,exec=promisify(execFile)}){
   try{
     const {stdout}=await exec(file,[...(safeMode?['--safe-mode']:[]),'--setting-sources','project','auth','status','--json'],{cwd,env,signal,timeout:15000,maxBuffer:65536,windowsHide:true,shell:false});
     const status=JSON.parse(stdout);
     if(!claudeSubscriber(status))return null;
     const account=status.accountId||status.accountUuid||status.email;
     if(typeof account!=='string'||!account.trim())return null;
+    if(onProcessTag)onProcessTag(processAccountTag(status.email,status.orgName));
     return createHash('sha256').update(JSON.stringify(['solio:feature',account.trim().toLowerCase(),status.orgId||''])).digest('hex');
   }catch(e){
     if(signal?.aborted)throw fail('CANCELLED');
@@ -62,10 +76,14 @@ async function claudeAccount({file,cwd,env,signal,safeMode=false,exec=promisify(
   }
 }
 
+
 function claudeSchemaTurn({file,env,spawn,cwd,prompt,schema,model=null,signal,timeoutMs=90_000,codes,onInit=null,
-  onUsage=null,safeMode=false,platform=process.platform}){
+  onUsage=null,safeMode=false,processTag=null,verifyAccount=null,platform=process.platform}){
   return new Promise((resolve,reject)=>{
     let child,done=false,receivedBytes=0,result=null,inited=false,limited=false;
+    const initRequest=processTag?initializeRequest():null;
+    const usageId=initRequest?randomUUID():null;
+    let pendingControl=initRequest?.request_id;
     const finish=(err,value)=>{
       if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',onAbort);
       if(err){stopTree(child,{spawn,platform});reject(err);}else resolve(value);
@@ -74,14 +92,47 @@ function claudeSchemaTurn({file,env,spawn,cwd,prompt,schema,model=null,signal,ti
     const timer=setTimeout(()=>finish(fail(codes.timeout)),timeoutMs);
     if(signal?.aborted){finish(fail('CANCELLED'));return;}
     signal?.addEventListener('abort',onAbort,{once:true});
-    try{child=spawn(file,claudeArgs(schema,model,{safeMode}),{cwd,env,stdio:['pipe','pipe','pipe'],shell:false,windowsHide:true});}
+    const args=claudeArgs(schema,model,{safeMode});
+    if(initRequest)args.push('--input-format','stream-json');
+    try{child=spawn(file,args,{cwd,env,stdio:['pipe','pipe','pipe'],shell:false,windowsHide:true});}
     catch{finish(fail('NATIVE'));return;}
     function line(text){
       let m;try{m=JSON.parse(text);}catch{return;}
+      if(initRequest&&m?.type==='rate_limit_event'&&m.rate_limit_info?.isUsingOverage===true){
+        finish(fail('FEATURE_EXTRA_USAGE'));return;
+      }
+      if(pendingControl){
+        if(m?.type==='system'&&['ui_invalidate','status'].includes(m.subtype))return;
+        if(m?.type==='rate_limit_event')return;
+        if(m?.type!=='control_response'||m.response?.request_id!==pendingControl){finish(fail(codes.fence||codes.ai));return;}
+        if(pendingControl===initRequest.request_id){
+          if(!sameProcessAccount(m,pendingControl,processTag)){finish(fail('LOGIN'));return;}
+          pendingControl=usageId;
+          // Ask this model process for its own live plan before it sees a page.
+          try{child.stdin.write(JSON.stringify({type:'control_request',request_id:usageId,request:{subtype:'get_usage',skip_behaviors:true}})+'\n');}
+          catch{finish(fail('NATIVE'));}
+          return;
+        }
+        const report=m.response.response,enabled=report?.rate_limits?.extra_usage?.is_enabled;
+        if(m.response.subtype!=='success'||report?.rate_limits_available!==true||report.session?.total_cost_usd!==0){
+          finish(fail(codes.fence||codes.ai));return;
+        }
+        if(enabled===true){finish(fail('FEATURE_EXTRA_USAGE'));return;}
+        if(enabled!==false||typeof verifyAccount!=='function'){finish(fail(codes.fence||codes.ai));return;}
+        pendingControl='verifying-account';
+        // The PC account check also covers the organization UUID, which SDK initialize omits.
+        Promise.resolve().then(verifyAccount).then(()=>{
+          if(done)return;
+          pendingControl=null;
+          child.stdin.end(JSON.stringify(userFrame(String(prompt)))+'\n');
+        }).catch(e=>finish(fail(e.code||'NATIVE')));
+        return;
+      }
       if(m?.type==='system'&&m.subtype==='init'){
         inited=true;
         const tools=Array.isArray(m.tools)?m.tools:null, mcp=Array.isArray(m.mcp_servers)?m.mcp_servers:null;
         if(m.apiKeySource!=='none'){finish(fail('LOGIN'));return;}
+        if(safeMode && model && m.model!==model){finish(fail(codes.fence||codes.ai));return;}
         if(!tools||tools.some(t=>!CLAUDE_ALLOWED_TOOLS.has(t))||!mcp||mcp.length){finish(fail(codes.fence||codes.ai));return;}
         // 손님이 깐 플러그인이 실리면 끝낸다. 내장 플러그인만 받는다(11-23 실측: cc-plugin-*@builtin)
         if(Array.isArray(m.plugins)&&m.plugins.some(x=>x?.path!=='builtin')){finish(fail(codes.fence||codes.ai));return;}
@@ -106,7 +157,7 @@ function claudeSchemaTurn({file,env,spawn,cwd,prompt,schema,model=null,signal,ti
       while((cut=tail.indexOf('\n'))>=0){const l=tail.slice(0,cut).trim();tail=tail.slice(cut+1);if(l)line(l);if(done)return;}
     });
     child.stderr.on('data',()=>{});
-    child.stdin.on('error',()=>{});
+    child.stdin.on('error',()=>{if(initRequest)finish(fail('NATIVE'));});
     child.on('error',()=>finish(fail('NATIVE')));
     child.on('close',()=>{
       if(done)return;
@@ -125,7 +176,10 @@ function claudeSchemaTurn({file,env,spawn,cwd,prompt,schema,model=null,signal,ti
       if(JSON.stringify(v).length>MAX_ANSWER)return finish(fail(codes.ai));
       finish(null,v);
     });
-    try{child.stdin.end(String(prompt));}catch{finish(fail('NATIVE'));}
+    try{
+      if(initRequest)child.stdin.write(JSON.stringify(initRequest)+'\n');
+      else child.stdin.end(String(prompt));
+    }catch{finish(fail('NATIVE'));}
   });
 }
 
@@ -134,7 +188,8 @@ function notifyUsage(onUsage,inputTokens,outputTokens){
   const counts={};
   if(Number.isSafeInteger(inputTokens)&&inputTokens>=0)counts.inputTokens=inputTokens;
   if(Number.isSafeInteger(outputTokens)&&outputTokens>=0)counts.outputTokens=outputTokens;
-  if(Object.keys(counts).length)onUsage(counts);
+  // Usage is optional telemetry. Its listener must not invalidate a completed provider turn.
+  if(Object.keys(counts).length){try{onUsage(counts);}catch{}}
 }
 
 /* ── Codex ── */
@@ -157,30 +212,34 @@ async function servers(rpc,threadId,codes){
 }
 /* 연결 하나의 소식 받이. ask마다 스레드·차례 상태를 새로 잡는다(경쟁사 설계 P1-3) */
 function schemaTurn(providerError,codes,{mail=false}={}){
-  let guarded=false,problem=null,cur=null,recheck=false,serverNames=null;
+  let guarded=false,problem=null,cur=null,recheck=false,serverNames=null,rejectPending=null;
+  function invalidate(code){
+    problem??=fail(code);
+    rejectPending?.(problem);
+  }
   function receive(message){
     // 토큰을 새로 받으면 account/updated가 온다(11-23 실측). 바로 멈추지 않고 차례가 끝난 뒤 계정 지문을 다시 견준다
     if(guarded&&message.method==='account/updated'){
-      if(mail)problem=fail('LOGIN');else recheck=true;
+      if(mail)invalidate('LOGIN');else recheck=true;
       return;
     }
-    if(guarded&&['account/login/completed','account/logout/completed'].includes(message.method)){problem=fail('LOGIN');return;}
-    if(message.id!=null){problem=fail(/auth|login/i.test(message.method)?'LOGIN':codes.ai);return;}
+    if(guarded&&['account/login/completed','account/logout/completed'].includes(message.method)){invalidate('LOGIN');return;}
+    if(message.id!=null){invalidate(/auth|login/i.test(message.method)?'LOGIN':codes.fence||codes.ai);return;}
     const p=message.params;
     if(!cur||!cur.threadId||p?.threadId!==cur.threadId)return;
     const id=p.turnId||p.turn?.id;
     if(!goodId(id)||cur.active&&cur.active!==id)return;
     let state=cur.turns.get(id);
-    if(!state){if(cur.turns.size>=4){problem=fail(codes.ai);return;}state={};cur.turns.set(id,state);}
+    if(!state){if(cur.turns.size>=4){invalidate(codes.ai);return;}state={};cur.turns.set(id,state);}
     if(message.method==='item/started'||message.method==='item/completed'){
-      if(!['userMessage','agentMessage','reasoning'].includes(p.item?.type)){problem=fail(codes.fence||codes.ai);return;}
+      if(!['userMessage','agentMessage','reasoning'].includes(p.item?.type)){invalidate(codes.fence||codes.ai);return;}
       if(message.method==='item/completed'&&p.item.type==='agentMessage'&&(!p.item.phase||p.item.phase==='final_answer'))state.answer=p.item.text;
     }
     if(message.method==='thread/tokenUsage/updated')state.usage=p.tokenUsage?.total||p.tokenUsage?.last;
     if(message.method==='turn/completed')state.end=p.turn;
   }
   function check(){if(problem)throw problem;}
-  async function ask(client,{cwd,id,workspace,signal,verify,timeoutMs=mail?100_000:90_000,model=null,effort=null,allow=null,onUsage},prompt,outputSchema){
+  async function askOnce(client,{cwd,id,workspace,signal,verify,timeoutMs=mail?100_000:90_000,model=null,effort=null,allow=null,onUsage},prompt,outputSchema){
     // For features the page budget includes discovery, identity checks and the start RPC.
     const deadline=mail?null:AbortSignal.timeout(timeoutMs);
     const stop=deadline?AbortSignal.any([signal,deadline]):signal;
@@ -189,12 +248,16 @@ function schemaTurn(providerError,codes,{mail=false}={}){
       return fail(codes.timeout);
     }
     async function bounded(work){
+      if(codes.fence)check();
       if(stop.aborted)throw stopped();
       let rejectAbort;
-      const aborted=new Promise((_,reject)=>{rejectAbort=()=>reject(stopped());});
+      const aborted=new Promise((_,reject)=>{
+        rejectAbort=()=>reject(stopped());
+        if(codes.fence)rejectPending=reject;
+      });
       stop.addEventListener('abort',rejectAbort,{once:true});
       try{return await Promise.race([aborted,work()]);}
-      finally{stop.removeEventListener('abort',rejectAbort);}
+      finally{rejectPending=null;stop.removeEventListener('abort',rejectAbort);}
     }
     const rpc=(...args)=>bounded(()=>client.rpc(...args));
     cur={threadId:null,active:null,turns:new Map()};
@@ -215,10 +278,19 @@ function schemaTurn(providerError,codes,{mail=false}={}){
     await bounded(verify);check();if(stop.aborted)throw stopped();
     // 곁 회사 동의는 보내기 바로 앞에 동기로 본다(사업계획서 설계 검토 D1). rpc는 이 차례 안에서 바로 쓴다
     if(typeof allow==='function'&&!allow())throw fail('OFF');
-    const result=await rpc('turn/start',{threadId,clientUserMessageId:mail?id:randomUUID(),approvalPolicy:'never',environments:[],
-      sandboxPolicy:{type:'readOnly',networkAccess:false},outputSchema,input:[{type:'text',text:prompt,text_elements:[]}]});
-    const active=result?.turn?.id;
-    if(!goodId(active))throw fail(codes.ai);
+    let active;
+    try{
+      const result=await rpc('turn/start',{threadId,clientUserMessageId:mail?id:randomUUID(),approvalPolicy:'never',environments:[],
+        sandboxPolicy:{type:'readOnly',networkAccess:false},outputSchema,input:[{type:'text',text:prompt,text_elements:[]}]});
+      active=result?.turn?.id;
+      if(!goodId(active))throw fail(codes.ai);
+    }catch(e){
+      // The server may already be running a turn whose ID we never received.
+      if(codes.fence&&(problem||!['LIMIT','LOGIN'].includes(e.code))){
+        try{await client.stopUnconfirmed();}finally{check();}
+      }
+      throw e;
+    }
     cur.active=active;
     client.active({threadId,turnId:active});
     const until=performance.now()+timeoutMs;
@@ -232,7 +304,7 @@ function schemaTurn(providerError,codes,{mail=false}={}){
         if(response.end.status!=='completed')throw fail(response.end.status==='interrupted'?'CANCELLED':codes.ai);
         let answer=response.answer;
         for(const item of response.end.items||[]){
-          if(!['userMessage','agentMessage','reasoning'].includes(item.type))throw fail(codes.ai);
+          if(!['userMessage','agentMessage','reasoning'].includes(item.type))throw fail(codes.fence||codes.ai);
           if(item.type==='agentMessage'&&(!item.phase||item.phase==='final_answer'))answer=item.text;
         }
         if(typeof answer!=='string'||answer.length>(mail?4096:MAX_ANSWER))throw fail(codes.ai);
@@ -242,10 +314,17 @@ function schemaTurn(providerError,codes,{mail=false}={}){
         return value;
       }
       if(performance.now()>=until){client.interruptActive();throw fail(codes.timeout);}
-      await pause(80,undefined,{signal:stop}).catch(()=>{client.interruptActive();throw stopped();});
+      await pause(80,undefined,{signal:stop}).catch(()=>{client.interruptActive();if(codes.fence)check();throw stopped();});
     }
+  }
+  let asking=false;
+  async function ask(client,options,prompt,schema){
+    if(asking)throw fail('BUSY');
+    asking=true;
+    try{return await askOnce(client,options,prompt,schema);}
+    finally{asking=false;}
   }
   return {receive,ask,check,guard(){guarded=true;}};
 }
 
-module.exports={claudeSchemaTurn,claudeAccount,claudeArgs,schemaTurn,classify,CLAUDE_ALLOWED_TOOLS};
+module.exports={claudeSchemaTurn,claudeAccount,claudeArgs,schemaTurn,stopTree,classify,CLAUDE_ALLOWED_TOOLS};

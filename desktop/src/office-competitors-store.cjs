@@ -32,7 +32,8 @@ function checkList(list){
   return list;
 }
 function urlKey(value){
-  const u=validatePageUrl(value);
+  let u;
+  try{u=validatePageUrl(value);}catch{throw fail('VALUE');}
   u.hash='';
   u.pathname=u.pathname.replace(/\/+$/,'')||'/';
   return u.href;
@@ -86,7 +87,11 @@ function updateList(list,action,a,at){
 function repository(store,member,departmentId,current){
   const dir=store.dir(member,'competitors',departmentId), reads=path.join(dir,'reads');
   const read=(name,missing)=>store.readJson(path.join(dir,name),{missing});
-  const write=(name,value)=>store.writeJson(dir,name,value,current);
+  async function writeFile(folder,name,value,allowed=current){
+    try{await store.writeJson(folder,name,value,allowed);}
+    catch(e){if(e.code==='ENOSPC'||e.code==='EDQUOT')throw fail('STORAGE_FULL');if(['AUTH_CHANGED','CANCELLED'].includes(e.code))throw e;throw fail('WRITE');}
+  }
+  const write=(name,value)=>writeFile(dir,name,value);
   const unlink=async file=>{if(!current())throw fail('AUTH_CHANGED');await store.io.rm(file,{force:true});};
   async function names(){
     try{return (await store.io.readdir(reads)).filter(n=>n.endsWith('.json')&&REF.test(n.slice(0,-5))).sort();}
@@ -94,11 +99,18 @@ function repository(store,member,departmentId,current){
   }
   async function finish(pending){
     if(pending.clear){
+      if(Number.isSafeInteger(pending.handledThrough) && pending.handledThrough>0){
+        const list=checkList(await read('list.json',emptyList()));
+        if(list.weekly.on && list.weekly.since<=pending.handledThrough){
+          list.weekly.since=pending.handledThrough+1;
+          await write('list.json',list);
+        }
+      }
       for(const file of await names())await unlink(path.join(reads,file));
       await unlink(path.join(dir,'state.json'));
     }else{
       if(!REF.test(pending.ref)||!pending.read||!pending.state)throw fail('STORAGE');
-      await store.writeJson(reads,pending.ref+'.json',pending.read,current);
+      await writeFile(reads,pending.ref+'.json',pending.read);
       await write('state.json',pending.state);
       const keep=new Set(pending.state.reads||[]);
       if(keep.size)for(const file of await names())if(!keep.has(file.slice(0,-5)))await unlink(path.join(reads,file));
@@ -125,7 +137,7 @@ function repository(store,member,departmentId,current){
   return {transaction,list:async()=>checkList(await read('list.json',emptyList())),state,
     saveList:v=>write('list.json',v),saveState:v=>write('state.json',v),
     readResult:ref=>REF.test(ref)?store.readJson(path.join(reads,ref+'.json')):null,
-    async commit(change,allowed=current){await store.writeJson(dir,'pending.json',change,()=>current()&&allowed());await finish(change);},
+    async commit(change,allowed=current){await writeFile(dir,'pending.json',change,()=>current()&&allowed());await finish(change);},
     names};
 }
 module.exports={repository,updateList,pagesOf,ownersOf,emptyList,emptyState,textOK,REF,fail};

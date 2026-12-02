@@ -8,11 +8,14 @@ const liveRead = (row, dept) => row.departmentId === dept && row.feature === 'co
 
 function lastSlot(schedule, now) {
   if (!schedule?.on) return null;
-  const time = new Date(now);
-  time.setHours(schedule.hour, 0, 0, 0);
-  time.setDate(time.getDate() - (time.getDay() - schedule.day + 7) % 7);
-  if (+time > now) time.setDate(time.getDate() - 7);
-  return +time >= schedule.since ? +time : null;
+  const today = new Date(now);
+  const daysBack = (today.getDay() - schedule.day + 7) % 7;
+  // Construct each candidate at the requested local hour on its own date. A DST gap on
+  // the day of the tick must not shift a valid slot on a different day or week.
+  const candidate = back => new Date(today.getFullYear(), today.getMonth(), today.getDate() - back, schedule.hour).getTime();
+  let slot = candidate(daysBack);
+  if (slot > now) slot = candidate(daysBack + 7);
+  return slot >= schedule.since ? slot : null;
 }
 
 function defaultQuota(snapshot, provider, now) {
@@ -58,10 +61,11 @@ function decideWeekly({list, state, dept, tasks, quota, now, proxy}) {
     if (job?.status === 'completed' && job.featureCounted === true) return {done:slot};
     if (['WRITE','STORAGE','STORAGE_FULL','CANCELLED','BROKEN'].includes(reason)) return failed(reason);
     if (['LOGIN','NO_CLI'].includes(reason)) return defer(reason, now+LOGIN_DELAY);
+    if (reason === 'FEATURE_EXTRA_USAGE') return defer(reason, null);
     if (reason === 'LIMIT') return defer(reason, [quota.weekly,quota.session].filter(w=>w?.left<20 && w?.reset>now).map(w=>w.reset).sort((a,b)=>a-b)[0] || now+RETRY);
     if (reason !== 'AUTH_CHANGED') return retry(job?.status === 'completed' ? 'UNREAD' : reason);
   }
-  if (previous?.state === 'deferred' && (previous.reason === 'PROXY' || previous.until > now)) return null;
+  if (previous?.state === 'deferred' && (['PROXY','FEATURE_EXTRA_USAGE'].includes(previous.reason) || previous.until > now)) return null;
   if (tasks.some(t => liveRead(t,dept) || t.status === 'queued' && t.trigger !== 'weekly')) return null;
   if (quota.reason) return defer(quota.reason, now+LOGIN_DELAY);
   for (const kind of ['weekly','session']) {

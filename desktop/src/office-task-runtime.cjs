@@ -129,24 +129,29 @@ async function featureRun({spec,hooks,file,env,cwd,run},deps={}){
   const codes=competitors?{ai:'FEATURE_AI',timeout:'FEATURE_TIMEOUT',fence:'FEATURE_FENCE'}:{ai:'PROVIDER',timeout:'PROVIDER'};
   const also=(Array.isArray(spec.alsoProviders)?spec.alsoProviders:[]).filter(p=>['claude','codex'].includes(p)&&p!==spec.provider);
   let claudeReady=null;
-  const claudeOpen=()=>claudeReady??=(async()=>{
+  const claudeOpen=(signal=hooks.signal)=>claudeReady??=(async()=>{
     const exe=spec.provider==='claude'?file:await d.native('claude',env);
-    const {stdout}=await d.exec(exe,['--version'],{env,signal:hooks.signal,timeout:10000,maxBuffer:8192,windowsHide:true,shell:false});
+    const {stdout}=await d.exec(exe,['--version'],{env,signal,timeout:10000,maxBuffer:8192,windowsHide:true,shell:false});
     if(!supportsSchema(stdout))throw fail('NO_CLI');
-    const first=await d.claudeAccount({file:exe,cwd,env,signal:hooks.signal,safeMode:competitors});
-    if(!first)throw fail('LOGIN');
-    return {exe,first};
-  })();
+    let processTag;
+    const first=await d.claudeAccount({file:exe,cwd,env,signal,safeMode:competitors,
+      onProcessTag:competitors?tag=>{processTag=tag;}:undefined});
+    if(!first||competitors&&!processTag)throw fail('LOGIN');
+    return {exe,first,processTag};
+  })().catch(e=>{claudeReady=null;throw e;});
   const claudeTurn=async(prompt,schema,options)=>{
-    const {exe,first}=await claudeOpen();
-    if(await d.claudeAccount({file:exe,cwd,env,signal:options.signal||hooks.signal,safeMode:competitors})!==first)throw fail('LOGIN');
-    // 곁 회사 동의는 보내기 바로 앞에 동기로 본다. 이 뒤로 기다림 없이 프롬프트를 쓴다(설계 검토 D1)
-    if(typeof options.allow==='function'&&!options.allow())throw fail('OFF');
+    const signal=options.signal||hooks.signal;
+    const {exe,first,processTag}=await claudeOpen(signal);
+    const verifyAccount=async()=>{
+      if(await d.claudeAccount({file:exe,cwd,env,signal,safeMode:competitors})!==first)throw fail('LOGIN');
+      if(typeof options.allow==='function'&&!options.allow())throw fail('OFF');
+    };
+    if(!competitors)await verifyAccount();
     return d.claudeSchemaTurn({file:exe,env,spawn:d.spawn,cwd,prompt,schema,model:typeof options.model==='string'?options.model:null,signal:options.signal||hooks.signal,
-      safeMode:competitors,onUsage:options.onUsage,
+      safeMode:competitors,processTag,verifyAccount,onUsage:options.onUsage,
       timeoutMs:options.timeoutMs,codes,onInit:typeof options.onInit==='function'?options.onInit:null});
   };
-  if(spec.provider==='claude')await claudeOpen();
+  if(spec.provider==='claude'&&!competitors)await claudeOpen();
   let codexDown='LOGIN';
   const go=ask=>run({providers:[spec.provider,...also].filter(p=>p!=='codex'||ask),asked:[spec.provider,...also],turn:async(prompt,schema,options={})=>{
     const {provider=spec.provider,...rest}=options;
@@ -155,7 +160,14 @@ async function featureRun({spec,hooks,file,env,cwd,run},deps={}){
       if(rest.signal?.aborted||hooks.signal.aborted)throw fail('CANCELLED');
       rest.signal=rest.signal?AbortSignal.any([hooks.signal,rest.signal]):hooks.signal;
     }
-    if(provider==='claude'&&(spec.provider==='claude'||also.includes('claude')))return claudeTurn(prompt,schema,rest);
+    if(provider==='claude'&&(spec.provider==='claude'||also.includes('claude'))){
+      if(!competitors)return claudeTurn(prompt,schema,rest);
+      // The 90-second page budget covers the preflight account lookup as well as inference.
+      const deadline=AbortSignal.timeout(rest.timeoutMs??90_000);
+      const signal=AbortSignal.any([rest.signal,deadline]);
+      try{return await claudeTurn(prompt,schema,{...rest,signal});}
+      catch(e){if(deadline.aborted&&!rest.signal.aborted)throw fail(codes.timeout);throw e;}
+    }
     if(provider==='codex'&&ask){const {onInit,...codex}=rest;return ask(prompt,schema,codex);}
     return Promise.reject(fail(provider==='codex'?codexDown:'LOGIN'));
   }});

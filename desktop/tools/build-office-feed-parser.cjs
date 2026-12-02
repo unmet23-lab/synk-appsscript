@@ -6,6 +6,12 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 const saxes = require.resolve('saxes');
 const xmlchars = path.dirname(require.resolve('xmlchars', {paths: [path.dirname(saxes)]}));
+const locked = require('../../package-lock.json').packages;
+for (const [name, from] of [['esbuild', __dirname], ['saxes', __dirname], ['xmlchars', path.dirname(saxes)]]) {
+  const manifest = require(require.resolve(name + '/package.json', {paths: [from]}));
+  if (manifest.version !== locked['node_modules/' + name]?.version)
+    throw Error(name + ' 설치 버전과 잠금 파일의 버전이 다릅니다.');
+}
 const licenses = [
   'saxes 6.0.0. Copyright Louis-Dominique Dubeau, licensed under ISC.\n' +
     'Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.\n' +
@@ -19,7 +25,8 @@ const bundle = esbuild.buildSync({
 }).outputFiles[0].contents;
 const output = path.resolve(__dirname, '../src/office-feed-xml.cjs');
 if (process.argv.includes('--check')) {
-  if (!readFileSync(output).equals(Buffer.from(bundle))) throw Error('피드 XML 파서가 잠금 파일의 버전과 다릅니다.');
+  const checkedIn = readFileSync(output, 'utf8').replace(/\r\n/g, '\n');
+  if (checkedIn !== Buffer.from(bundle).toString('utf8')) throw Error('피드 XML 파서가 잠금 파일의 버전과 다릅니다.');
 } else {
   writeFileSync(output, bundle);
 }

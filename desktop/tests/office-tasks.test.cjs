@@ -935,6 +935,21 @@ test('손님 일이 뒤에 와서 기다려도 매주 줄보다 먼저 시작하
   read.resolve({summary:'읽었습니다.'});
 });
 
+test('추가 사용량이 켜진 경쟁사 업무는 종료 사유를 저장하고 일반 업무는 기존 공급자 오류로 끝낸다',async t=>{
+  const f=await setup(t);
+  const error=()=>Object.assign(new Error('extra usage'),{code:'FEATURE_EXTRA_USAGE'});
+  const job={id:randomUUID(),provider:'claude',feature:'competitors',departmentId:'dept1'};
+  assert.equal((await f.service.submitFeature(memberA,job)).ok,true);
+  (await f.call(job.id)).reject(error());
+  assert.equal((await f.row(job.id,'failed')).reason,'FEATURE_EXTRA_USAGE');
+  const reopened=createTaskStore(f.root);
+  assert.equal((await reopened.read(memberA.synk_user_id)).find(r=>r.id===job.id).reason,'FEATURE_EXTRA_USAGE');
+  const plain=request('claude','일반 업무');
+  assert.equal((await f.service.submit(memberA,plain)).ok,true);
+  (await f.call(plain.id)).reject(error());
+  assert.equal((await f.row(plain.id,'failed')).reason,'PROVIDER');
+});
+
 test('앱을 다시 켜면 주간 줄은 닫고 수동 대기 줄은 재개 여부를 묻는다',async t=>{
   const f=await setup(t);f.state.cap=0;
   const weekly={id:randomUUID(),provider:'claude',departmentId:'dept1',feature:'competitors',trigger:'weekly',slot:Date.now()};
@@ -960,4 +975,148 @@ test('구독 판이 잠깐 바빠 남은 양을 못 읽어도 경쟁사 업무�
     assert.deepEqual(await f.service.submitFeature(memberA,input),{ok:true,id:input.id});
     assert.equal((await f.snap()).find(r=>r.id===input.id)?.feature,'competitors');
   }
+});
+
+test('경쟁사 결과를 확정한 직후 업무를 취소해도 새 글 영수증과 안 본 알림이 남는다',async t=>{
+  const {createOfficeFeatures}=require('../src/office-features.cjs');
+  const dept={id:'marketing',name:'마케팅부',tool:'codex'};
+  const params={feature:'competitors',departmentId:dept.id};
+  const cancelId=randomUUID(), release=deferred();
+  let features, saved, returned=false, finished=false;
+  t.after(()=>release.resolve());
+  const f=await setup(t,{
+    changed(){if(returned)finished=true;},
+    async run(spec,hooks){
+      const receipt=await features.run(spec,hooks,{turn:()=>assert.fail('RSS는 모델을 호출하지 않는다')});
+      if(spec.id===cancelId){
+        saved=receipt; // Feature files have been committed. The task queue is still waiting for its copy.
+        await release.promise;
+        returned=true;
+      }
+      return receipt;
+    }
+  });
+  let post='first';
+  const options={userData:f.root,tasks:()=>f.service,departments:async()=>[dept],fetcher:{
+    newRun:()=>({read:async url=>({status:'ok',http:200,finalUrl:url,contentType:'application/rss+xml',
+      text:'<rss><channel><item><guid>'+post+'</guid><title>공지 '+post+'</title></item></channel></rss>'})})
+  }};
+  features=createOfficeFeatures(options);
+  const act=(action,args)=>features.act(memberA,{...params,action,args},()=>true);
+  assert.equal((await act('page-add',{name:'상점',url:'https://shop.example/news',kind:'posts'})).ok,true);
+  const first=await act('read',{requestId:randomUUID()});
+  assert.equal(first.ok,true);
+  const baseline=await f.row(first.id,'completed');
+  post='second';
+  assert.equal((await act('read',{requestId:cancelId})).ok,true);
+  await eventually(()=>saved,'경쟁사 읽기가 결과를 확정하지 못했습니다');
+  assert.equal(saved.alert,true);
+  assert.equal((await f.row(cancelId,'running')).id,cancelId);
+  assert.deepEqual(await f.service.action(memberA,cancelId,'cancel'),{ok:true});
+  release.resolve();
+  await eventually(()=>finished,'업무 줄이 취소 뒤 늦게 도착한 영수증을 처리하지 못했습니다');
+  assert.equal((await f.row(cancelId,'interrupted')).reason,'CANCELLED');
+
+  const reopened=await createOfficeFeatures(options).snapshot(memberA,params);
+  assert.equal(reopened.read.id,saved.ref);
+  assert.equal(reopened.read.taskId,cancelId);
+  assert.equal(reopened.read.pages[0].baseline,baseline.featureRef);
+  assert.deepEqual(reopened.read.changes.map(c=>[c.field,c.count,c.items[0].key]),[['posts',1,'second']]);
+  assert.deepEqual(reopened.state.unseen,[saved.ref]);
+  assert.equal(reopened.state.pages[reopened.read.pages[0].page].lastGood.readId,saved.ref);
+});
+
+test('기능 채널의 수동 읽기와 주간 틱이 같은 업무 줄과 기준값을 쓰고 다른 메일 영수증은 열지 않는다', async t=>{
+  const {createOfficeFeatures}=require('../src/office-features.cjs');
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'solio-competitors-dispatch-'));
+  const slot=+new Date(2026,10,30,9), dept={id:'marketing',name:'마케팅부',tool:'codex'};
+  let at=slot-60_000, mailReads=0, requests=0, tasks;
+  const proxy=Object.entries(process.env).filter(([name])=>/^(http|https|all)_proxy$/i.test(name));
+  for(const [name] of proxy)delete process.env[name];
+  t.after(async()=>{
+    for(const [name,value] of proxy)process.env[name]=value;
+    tasks?.close();
+    await fs.rm(root,{recursive:true,force:true});
+  });
+  const store=createTaskStore(root,fs,{vault:{async read(){mailReads++;return {groups:[],bindings:[]};}}});
+  const otherMail={...request('codex','별도 메일 찾기'),mailSearch:true,departmentId:null,
+    departmentName:'사무실',previousId:null,status:'completed',reason:null,answer:'',sessionId:null,createdAt:at,updatedAt:at};
+  await store.write(memberA.synk_user_id,[otherMail]);
+  const quota=async()=>({weekly:{left:80},session:{left:80}});
+  const reads=[];
+  const features=createOfficeFeatures({userData:root,tasks:()=>tasks,departments:async()=>[dept],quota,now:()=>at,
+    fetcher:{newRun:()=>({async read(url){
+      requests++;
+      if(at>=slot+7*24*60*60_000)return {status:'timeout',http:0,finalUrl:url};
+      const post=at<slot?'first':'second';
+      return {status:'ok',http:200,finalUrl:url,contentType:'application/rss+xml',
+        text:'<rss version="2.0"><channel><item><guid>'+post+'</guid><title>공지 '+post+'</title><link>https://shop.example/notice/'+post+'</link></item></channel></rss>'};
+    }})}});
+  tasks=createOfficeTasks({userData:root,store,current:()=>memberA,authorized:async()=>true,now:()=>at,quota,
+    context:async(account,deptId,options)=>{
+      assert.equal(account.synk_user_id,memberA.synk_user_id);
+      assert.equal(deptId,dept.id);assert.equal(options.folder,false);
+      return {ok:true,name:dept.name,cap:1,cwd:''};
+    },
+    run(spec,hooks){
+      reads.push(spec.trigger);
+      return features.run(spec,hooks,{turn:()=>assert.fail('피드에 모델이 호출됨')});
+    }});
+  const args={feature:'competitors',departmentId:dept.id};
+  const act=(action,input={})=>features.act(memberA,{...args,action,args:input},()=>true);
+  async function completed(trigger,except=[]){
+    return eventually(async()=>{
+      const rows=await tasks.featureRows(memberA);
+      assert.equal(rows.ok,true);assert.ok(!rows.tasks.some(r=>r.id===otherMail.id));
+      return rows.tasks.find(r=>r.trigger===trigger&&r.status==='completed'&&!except.includes(r.id));
+    },trigger+' 경쟁사 업무가 완료되지 않음');
+  }
+  assert.equal((await act('page-add',{name:'상점',url:'https://shop.example/notice',kind:'posts'})).ok,true);
+  assert.equal((await act('weekly',{on:true,day:1,hour:9})).ok,true);
+  await features.tick(memberA);
+  assert.equal(requests,0);
+  const submitted=await act('read',{requestId:randomUUID()});
+  assert.equal(submitted.ok,true);assert.equal((await completed('manual')).id,submitted.id);
+  const initial=await features.snapshot(memberA,args);
+  assert.deepEqual(initial.state.unseen,[]);assert.equal(initial.read.provider,'codex');
+
+  at=slot+60_000;
+  await features.tick(memberA);
+  const weekly=await completed('weekly');
+  await features.tick(memberA);
+  const after=await features.snapshot(memberA,args);
+  assert.equal(after.read.taskId,weekly.id);assert.equal(after.read.pages[0].baseline,initial.read.id);
+  assert.equal(after.read.changes[0].field,'posts');assert.equal(after.read.changes[0].count,1);
+  assert.deepEqual(after.state.unseen,[after.read.id]);assert.equal(after.state.lastSlotDone,slot);
+  assert.equal(requests,2);assert.deepEqual(reads,['manual','weekly']);
+  const saved=await store.read(memberA.synk_user_id,{mailIds:new Set()});
+  const row=saved.find(item=>item.id===weekly.id);
+  assert.equal(row.answer,after.read.summary);assert.equal(row.featureRef,after.read.id);
+  assert.equal(row.featureAlert,true);assert.equal(row.sessionId,null);
+  assert.equal(saved.find(item=>item.id===otherMail.id).status,'completed');
+
+  at+=7*24*60*60_000;
+  await features.tick(memberA);
+  const unread=await completed('weekly',[weekly.id]);
+  const stored=await store.read(memberA.synk_user_id,{mailIds:new Set()});
+  assert.equal(stored.find(item=>item.id===unread.id).featureCounted,false);
+  await features.tick(memberA);
+  const missed=await features.snapshot(memberA,args);
+  assert.equal(missed.read.counted,false);
+  assert.equal(missed.state.weekly.reason,'UNREAD');
+  assert.equal(missed.state.weekly.until,at+30*60_000);
+  assert.equal(missed.state.lastSlotDone,slot);
+  const earlier=[weekly.id,unread.id];
+  for(const tries of [2,3]){
+    at+=30*60_000;
+    await features.tick(memberA);
+    const job=await completed('weekly',earlier);
+    earlier.push(job.id);
+    const receipt=(await features.snapshot(memberA,args)).read;
+    assert.equal(receipt.retryPlanned,tries<3);
+    assert.equal(receipt.summary.includes('30분'),tries<3);
+    await features.tick(memberA);
+  }
+  assert.equal((await features.snapshot(memberA,args)).state.weekly.state,'failed');
+  assert.equal(mailReads,0);
 });

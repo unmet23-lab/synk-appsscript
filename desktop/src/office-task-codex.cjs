@@ -33,7 +33,7 @@ function connect(spec, hooks, tools, receive, args=['app-server','--stdio','-c',
   try { child = tools.spawn(tools.file,args,{cwd:spec.cwd,env:tools.env,stdio:['pipe','pipe','pipe'],shell:false,windowsHide:true}); }
   catch { throw error('NATIVE'); }
   const pending = new Map();
-  let tail = '', next = 0, ended = false, fault = null, finishClose, activeTurn;
+  let tail = '', next = 0, ended = false, fault = null, finishClose, activeTurn, retired = false;
   const closed = new Promise(resolve=>{ finishClose = resolve; });
   const fail = e => {
     fault ??= e;
@@ -102,6 +102,13 @@ function connect(spec, hooks, tools, receive, args=['app-server','--stdio','-c',
   if (hooks.signal.aborted) abort();
   return {
     rpc, send, get fault(){return fault;}, active(turn){activeTurn=turn;}, interruptActive,
+    get retired(){return retired;},
+    async stopUnconfirmed(){
+      fail(error('NATIVE'));
+      require('./office-schema-turn.cjs').stopTree(child,tools);
+      if(!await waitClosed(closed,3000))throw error('FEATURE_FENCE');
+      retired=true;
+    },
     async close() {
       hooks.signal.removeEventListener('abort',abort);
       try {
@@ -395,19 +402,74 @@ async function withSchemaAccount(spec,hooks,tools,work,codes) {
   if(!goodId(spec.id))throw error('SESSION');
   const salt='solio:office:feature:v1\0'+spec.id;
   await checkpoint(hooks);
-  const turn=schemaTurn(providerError,codes),client=connect(spec,hooks,tools,turn.receive,mailServerArgs());
-  let workspace;
+  let workspace,account,client,turn;
   const capture=current=>{if(workspace&&workspace!==current)throw error('LOGIN');workspace=current;};
+  async function open(signal){
+    const nextTurn=schemaTurn(providerError,codes);
+    const nextClient=connect(spec,hooks,tools,nextTurn.receive,mailServerArgs());
+    // Opening a replacement only reads identity. Abort those RPCs if the new page expires.
+    const cancel=()=>nextClient.close();
+    signal?.addEventListener('abort',cancel,{once:true});
+    try{
+      if(signal?.aborted)throw error('CANCELLED');
+      const current=await openAccount(nextClient,salt,capture);
+      if(!current||account&&!sameAccount(account,current))throw error('LOGIN');
+      account=current;
+      nextTurn.guard();
+      turn=nextTurn;
+      client=nextClient;
+    }catch(e){await nextClient.close();throw e;}
+    finally{signal?.removeEventListener('abort',cancel);}
+  }
+  const verify=async()=>{await checkpoint(hooks);if(!sameAccount(account,await readAccount(client,salt,capture)))throw error('LOGIN');turn.check();};
+  let currentAsk=null,accepting=true;
+  async function askPage(prompt,schema,options={}){
+    turn?.check();
+    if(!client||client.retired){
+      const timeoutMs=options.timeoutMs??90_000;
+      const start=performance.now(),deadline=AbortSignal.timeout(timeoutMs);
+      const signal=AbortSignal.any([hooks.signal,options.signal||hooks.signal,deadline]);
+      try{
+        if(client){await client.close();turn.check();}
+        await checkpoint(hooks);
+        await open(signal);
+      }catch(e){
+        turn?.check();
+        if(e.code==='LOGIN')throw e;
+        if(hooks.signal.aborted||options.signal?.aborted)throw error('CANCELLED');
+        if(deadline.aborted)throw error(codes.timeout);
+        throw e;
+      }
+      turn.check();
+      if(hooks.signal.aborted||options.signal?.aborted)throw error('CANCELLED');
+      const remaining=timeoutMs-(performance.now()-start);
+      if(deadline.aborted||remaining<=0)throw error(codes.timeout);
+      options={...options,timeoutMs:Math.ceil(remaining)};
+    }
+    return turn.ask(client,{cwd:spec.cwd,workspace,signal:hooks.signal,verify,...options},prompt,schema);
+  }
+  function ask(prompt,schema,options){
+    if(!accepting)return Promise.reject(error('CANCELLED'));
+    if(currentAsk)return Promise.reject(error('BUSY'));
+    currentAsk=askPage(prompt,schema,options);
+    const release=()=>{currentAsk=null;};
+    currentAsk.then(release,release);
+    return currentAsk;
+  }
   try{
-    const account=await openAccount(client,salt,capture);
-    if(!account)throw error('LOGIN');
-    turn.guard();
-    await checkpoint(hooks);
-    const verify=async()=>{await checkpoint(hooks);if(!sameAccount(account,await readAccount(client,salt,capture)))throw error('LOGIN');turn.check();};
-    const result=await work((prompt,schema,options={})=>turn.ask(client,{cwd:spec.cwd,workspace,signal:hooks.signal,verify,...options},prompt,schema));
-    await verify();
+    if(!codes.fence){await open();await checkpoint(hooks);}
+    const result=await work(ask);
+    accepting=false;
+    if(currentAsk)await currentAsk;
+    turn?.check();
+    if(!client||client.retired)await checkpoint(hooks);
+    else await verify();
     return result;
-  }finally{client.interruptActive();await client.close();}
+  }finally{
+    accepting=false;
+    if(currentAsk)await currentAsk.catch(()=>{});
+    if(client){client.interruptActive();await client.close();}
+  }
 }
 module.exports={runCodex,nativePrompt,withMailPlannerAccount,withSchemaAccount};
 

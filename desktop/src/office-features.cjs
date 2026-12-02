@@ -86,7 +86,7 @@ function attached(department,used=new Set()){
   return out;
 }
 
-const LIGHT_MODELS=Object.freeze({claude:{model:'haiku'},codex:{model:'gpt-6-luna',effort:'low'}});
+const LIGHT_MODELS=Object.freeze({claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}});
 function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,departments=async()=>[],
   authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null}){
   const confirmations=new Map();
@@ -104,7 +104,7 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
     return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,
       quota:provider=>quota(provider,now()),departments:()=>departments(a),
       taskRows:async()=>{
-        const result=await T()?.snapshot(a);
+        const tasks=T(), result=await (tasks?.featureRows?tasks.featureRows(a):tasks?.snapshot(a));
         if(!result?.ok)throw fail(result?.code||'NOT_AVAILABLE');
         return result.tasks;
       },

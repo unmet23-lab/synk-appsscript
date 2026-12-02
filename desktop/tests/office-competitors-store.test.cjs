@@ -7,7 +7,6 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {createFeatureStore,createOfficeFeatures}=require('../src/office-features.cjs');
 const feature=require('../src/office-feature-competitors.cjs');
-const {repository}=require('../src/office-competitors-store.cjs');
 const {createPageFetcher}=require('../src/office-page-fetch.cjs');
 
 async function setup(t,io=fs){
@@ -22,7 +21,7 @@ async function setup(t,io=fs){
   const spec={member:ctx.member,departmentId:ctx.dept.id,id:randomUUID(),provider:'codex',trigger:'manual'};
   const rss=(title='공지합니다',key='first')=>({status:'ok',http:200,finalUrl:'https://shop.example/feed',contentType:'application/rss+xml',
     text:'<rss version="2.0"><channel><item><title>'+title+'</title><guid>'+key+'</guid><link>https://shop.example/post/'+key+'</link></item></channel></rss>'});
-  const run=(read,h={},more={})=>feature.run({...spec,id:randomUUID()},{signal:new AbortController().signal,checkpoint:async()=>true,current:ctx.current,...h},
+  const run=(read,h={},more={},taskId=randomUUID())=>feature.run({...spec,id:taskId},{signal:new AbortController().signal,checkpoint:async()=>true,current:ctx.current,...h},
     {store,now:Date.now,fetcher:{newRun:()=>({read})},turn:()=>assert.fail('structured feed must bypass the model'),...more});
   return {root,ctx,folder,act,add,snap,spec,run,rss};
 }
@@ -43,11 +42,19 @@ test('동시 목록 변경과 최근 12회 보관, Windows 파일 이름, 첫 �
   assert.equal(next.alert,true);
   assert.deepEqual((await f.snap()).state.unseen,[next.ref]);
   await f.act('seen');assert.deepEqual((await f.snap()).state.unseen,[]);
-  for(let n=0;n<12;n++)await f.run(async()=>f.rss('둘째 공지','second'));
+  const kept=[], fixed=Date.now()+60_000;
+  for(let n=0;n<13;n++){
+    const id='22222222-aaaa-4aaa-8aaa-'+String(13-n).padStart(12,'0');
+    const receipt=await f.run(async()=>f.rss('둘째 공지','second'),{},{now:()=>fixed},id);
+    kept.unshift(receipt.ref);
+  }
+  kept.length=12;
   const names=await fs.readdir(path.join(f.folder,'reads'));
   assert.equal(names.length,12);assert.ok(names.every(n=>!n.includes(':')));
   snapshot=await f.snap();
-  assert.ok(snapshot.read,'same-second retention must include the latest receipt');
+  assert.deepEqual(snapshot.reads,kept);
+  assert.equal(snapshot.read.id,kept[0]);
+  assert.deepEqual(names.sort(),kept.map(ref=>ref+'.json').sort());
 });
 
 test('깨진 목록은 보존하고 깨진 state만 복구한다. 모르는 칸은 편집을 견딘다',async t=>{
@@ -78,14 +85,64 @@ test('두 번 확인한 기록 지우기는 대기 및 진행 중 거절하고 �
   assert.equal(snapshot.read,null);assert.equal(snapshot.list.rivals.length,1);
 });
 
+test('기록 삭제 도중 앱이 닫혀도 목록을 보존하고 완료한 주를 다시 읽지 않는다',async t=>{
+  let interrupted=false;
+  const io={...fs,async rm(file,options){
+    if(interrupted && path.basename(file)==='state.json')throw Object.assign(new Error(),{code:'EBUSY'});
+    return fs.rm(file,options);
+  }};
+  const f=await setup(t,io), slot=+new Date(2026,10,30,9);
+  let at=slot-60_000;
+  f.ctx.now=()=>at;f.ctx.env={};
+  f.ctx.quota=async()=>({weekly:{left:80},session:{left:80}});
+  const submitted=[];
+  f.ctx.submitFeature=async(_,task)=>{submitted.push(task.slot);return {ok:true};};
+  await f.add();await f.act('weekly',{on:true,day:1,hour:9});
+  const before=(await f.snap()).list;
+  at=slot;
+  await f.run(async()=>f.rss(),{},{now:f.ctx.now});
+  assert.equal((await f.snap()).state.lastSlotDone,slot);
+  const confirm=(await f.act('clear')).confirm;
+  interrupted=true;
+  await assert.rejects(f.act('clear',{confirm}),{code:'EBUSY'});
+  interrupted=false;
+  const reopened={...f.ctx,store:createFeatureStore(f.root)};
+  await feature.due(reopened);
+  const after=await feature.snapshot(reopened);
+  assert.deepEqual(after.list,{...before,weekly:{...before.weekly,since:slot+1}});
+  assert.equal(after.read,null);assert.deepEqual(after.state.pages,{});
+  await assert.rejects(fs.stat(path.join(f.folder,'state.json')),{code:'ENOENT'});
+  await assert.rejects(fs.stat(path.join(f.folder,'pending.json')),{code:'ENOENT'});
+  assert.deepEqual(submitted,[]);
+  at=+new Date(2026,11,7,9);
+  const second=(await f.act('clear')).confirm;await f.act('clear',{confirm:second});
+  await feature.due(reopened);
+  assert.deepEqual(submitted,[at],'아직 읽지 않은 새 자리는 기록 삭제 뒤에도 유효하다');
+});
+
 test('취소와 계정 변경이 확정 직전에 일어나면 읽은 파일을 쓰지 않는다',async t=>{
-  const f=await setup(t);await f.add();
-  const controller=new AbortController();
-  await assert.rejects(f.run(async()=>{controller.abort();return f.rss();},{signal:controller.signal,checkpoint:async()=>!controller.signal.aborted}));
-  assert.equal((await f.snap()).read,null);
-  const repo=repository(f.ctx.store,f.ctx.member,f.ctx.dept.id,()=>false);
-  await assert.rejects(repo.saveList({}),{code:'AUTH_CHANGED'});
-  assert.equal((await f.snap()).list.rivals.length,1);
+  let beforeRename=null;
+  const io={...fs,async open(file,...options){
+    const handle=await fs.open(file,...options);
+    if(!beforeRename || !path.basename(file).startsWith('.pending.json.'))return handle;
+    return {
+      writeFile:(...args)=>handle.writeFile(...args),sync:()=>handle.sync(),
+      close:async()=>{await handle.close();beforeRename();beforeRename=null;},
+    };
+  }};
+  const f=await setup(t,io);await f.add();
+  const good=await f.run(async()=>f.rss());
+  const before=await fs.readFile(path.join(f.folder,'state.json'),'utf8');
+  for(const reason of ['CANCELLED','AUTH_CHANGED']){
+    const controller=new AbortController();let same=true,read=false;
+    beforeRename=()=>{if(reason==='CANCELLED')controller.abort();else same=false;};
+    await assert.rejects(f.run(async()=>{read=true;return f.rss('새 글','second');},
+      {signal:controller.signal,current:()=>same,checkpoint:async()=>same&&!controller.signal.aborted}),{code:reason});
+    assert.equal(read,true);assert.equal(beforeRename,null);
+    assert.deepEqual(await fs.readdir(path.join(f.folder,'reads')),[good.ref+'.json']);
+    assert.equal(await fs.readFile(path.join(f.folder,'state.json'),'utf8'),before);
+    assert.deepEqual((await fs.readdir(f.folder)).sort(),['list.json','reads','state.json']);
+  }
 });
 
 test('확정 뒤 업무 취소나 앱 재시작 시 원본에서 결과와 안 본 알림을 복구한다',async t=>{
@@ -111,8 +168,50 @@ test('권한이 없는 계정은 IPC에서 목록 읽기와 추가가 모두 거
   await assert.rejects(fs.stat(f.folder),{code:'ENOENT'});
 });
 
+test('AI 한도를 만나면 확인한 구조 가격을 보존하고 남은 페이지를 요청하지 않는다',async t=>{
+  const f=await setup(t);
+  const url='https://shop.example/item/price';
+  await f.act('page-add',{url,kind:'product'});
+  await f.add(2);
+  const seen=[];
+  const markup='<script type="application/ld+json">'+JSON.stringify({'@type':'Product',offers:{price:29000,priceCurrency:'KRW'}})+'</script><p>판매가 29,000원</p>';
+  await assert.rejects(f.run(async requested=>{seen.push(requested);return html(requested,markup);},{},{
+    turn:async()=>{throw Object.assign(new Error('LIMIT'),{code:'LIMIT'});}
+  }),{code:'LIMIT'});
+  assert.deepEqual(seen,[url]);
+  const {read}=await f.snap();
+  assert.equal(read.reason,'LIMIT');assert.equal(read.pages[0].fields.price.value,29000);
+  assert.equal(read.pages[1].status,'no_answer');assert.equal(read.usage.aiPages,1);
+});
+
 const busyBoard=()=>Object.assign(new Error('board file is busy'),{code:'BOARD_BUSY'});
 const html=(url,text)=>({status:'ok',http:200,finalUrl:url,contentType:'text/html',text});
+
+test('Claude 추가 사용량이 켜지면 수동 읽기의 다음 페이지와 이번 주 자동 실행을 멈추고 수동으로 재개한다',async t=>{
+  const f=await setup(t);
+  const slot=+new Date(2026,10,30,9);
+  f.ctx.now=()=>slot-60_000;
+  await f.act('page-add',{url:'https://shop.example/delivery',kind:'shipping'});
+  await f.add(2);
+  await f.act('weekly',{on:true,day:1,hour:9});
+  f.ctx.now=()=>slot+60_000;
+  let requests=0, submissions=0;
+  const read=async url=>{requests++;return html(url,'<p>배송비 3,000원</p>');};
+  await assert.rejects(f.run(read,{},{now:f.ctx.now,turn:async()=>{
+    throw Object.assign(new Error('추가 사용량 켜짐'),{code:'FEATURE_EXTRA_USAGE'});
+  }}),{code:'FEATURE_EXTRA_USAGE'});
+  assert.equal(requests,1);
+  const stopped=await f.snap();
+  assert.equal(stopped.read.reason,'FEATURE_EXTRA_USAGE');assert.match(stopped.read.summary,/추가 사용량을 끈 뒤/);
+  assert.equal(stopped.read.pages[1].status,'no_answer');
+  assert.deepEqual(stopped.state.weekly,{slot,tries:0,state:'deferred',reason:'FEATURE_EXTRA_USAGE',until:null});
+  await feature.due({...f.ctx,env:{},submitFeature:async()=>{submissions++;return {ok:true};}});
+  assert.equal(submissions,0);
+  await f.run(read,{},{now:f.ctx.now,turn:async()=>({price:'',shipping:'배송비 3,000원',posts:[]})});
+  const after=await f.snap();
+  assert.equal(after.read.pages[0].fields.shipping.fee,3000);
+  assert.equal(after.state.lastSlotDone,slot);assert.equal(after.state.weekly,undefined);
+});
 
 // 검수 P1-1: robots.txt를 못 읽으면 영구 사유 robots로 적혀 counted가 참이 되고 매주 자리를 썼다.
 test('robots.txt를 이름 풀기 실패로 못 읽은 읽기는 한때의 실패라 읽은 것으로 세지 않고 기준도 쓰지 않는다',async t=>{
@@ -124,7 +223,7 @@ test('robots.txt를 이름 풀기 실패로 못 읽은 읽기는 한때의 실�
   assert.equal(receipt.counted,false);
   const {read,state}=await f.snap();
   assert.deepEqual(read.pages.map(p=>p.status),['error','error']);
-  assert.equal(read.summary,'이번에는 페이지를 읽지 못했습니다. 30분 뒤에 다시 읽습니다.');
+  assert.equal(read.summary,'이번에는 페이지를 읽지 못했습니다. 지금 읽기를 눌러 다시 읽을 수 있습니다.');
   assert.deepEqual(state.pages,{});
 });
 
@@ -187,17 +286,43 @@ test('자동 종류는 첫 읽기에서 정해 다음 읽기에 그대로 쓰고
   assert.equal(latest.pages[0].key,'shop.example/item/1|posts');
 });
 
-// 검수 P2-4: 답은 정상인데 값이 없는 페이지가 한때의 실패로 세져 매주 「이번에는 읽지 못했습니다」를 되풀이했다.
-test('AI가 답했지만 값이 없는 페이지는 읽은 것으로 세고, AI 호출이 실패한 페이지는 다시 읽게 둔다',async t=>{
+test('값이 없는 AI 답과 AI 실패는 마지막 좋은 값과 주간 자리를 쓰지 않고 30분 뒤 새 업무로 재시도한다',async t=>{
   const f=await setup(t);
+  const slot=+new Date(2026,10,30,9), delay=30*60_000;
+  let at=slot-60_000;
+  f.ctx.now=()=>at;
+  f.ctx.env={};
+  f.ctx.quota=async()=>({weekly:{left:80},session:{left:80}});
   await f.act('page-add',{url:'https://shop.example/guide',name:'가게',kind:'shipping'});
+  const good=await f.run(async url=>html(url,'<p>배송비 3,000원</p>'),{},
+    {now:f.ctx.now,turn:async()=>({price:'',shipping:'배송비 3,000원',posts:[]})});
+  assert.equal(good.counted,true);
+  const baseline=(await f.snap()).state.pages;
+  await f.act('weekly',{on:true,day:1,hour:9});
   const read=async url=>html(url,'<p>매장 안내 페이지입니다</p>');
-  const answered=await f.run(read,{},{turn:async()=>({price:'',shipping:'',posts:[]})});
-  assert.equal(answered.counted,true);
-  assert.equal((await f.snap()).read.pages[0].status,'no_answer');
-  const failed=await f.run(read,{},{turn:async()=>{throw Object.assign(new Error('FEATURE_AI'),{code:'FEATURE_AI'});}});
-  assert.equal(failed.counted,false);
-  assert.equal((await f.snap()).read.pages[0].status,'no_answer');
+  const jobs=[];
+  f.ctx.submitFeature=async(_provider,task)=>{jobs.push(task);return {ok:true};};
+  const taskRows=[];
+  f.ctx.taskRows=async()=>taskRows;
+  at=slot;
+  for(const [i,turn] of [async()=>({price:'',shipping:'',posts:[]}),async()=>{throw Object.assign(new Error('FEATURE_AI'),{code:'FEATURE_AI'});}].entries()){
+    await feature.due(f.ctx);
+    assert.equal(jobs.length,i+1);
+    Object.assign(f.spec,{slot:jobs[i].slot,trigger:'weekly'});
+    const result=await f.run(read,{},{now:f.ctx.now,turn});
+    assert.equal(result.counted,false);
+    taskRows.push({id:jobs[i].id,status:'completed',featureCounted:result.counted});
+    await feature.due(f.ctx);
+    const {state,read:receipt}=await f.snap();
+    assert.equal(receipt.pages[0].status,'no_answer');
+    assert.deepEqual(state.pages,baseline);
+    assert.equal(state.lastSlotDone,0);
+    assert.deepEqual([state.weekly.slot,state.weekly.tries,state.weekly.until],[slot,i+1,at+delay]);
+    at+=delay-1;await feature.due(f.ctx);assert.equal(jobs.length,i+1);
+    at+=1;
+  }
+  await feature.due(f.ctx);assert.equal(jobs.length,3);
+  assert.equal(new Set(jobs.map(j=>j.id)).size,3);
 });
 
 // 검수 P2-5: 구독 판이 잠깐 바쁠 때(BOARD_BUSY) 남은 양 조회가 던져 켜기 응답과 매주 판단이 실패했다.
@@ -213,4 +338,67 @@ test('구독 판을 잠깐 못 읽어도 매주 읽기 켜기와 예약 판단�
   const {list,state}=await f.snap();
   assert.equal(list.weekly.on,true);
   assert.deepEqual([state.weekly.state,state.weekly.reason],['deferred','UNKNOWN']);
+});
+
+test('Claude 추가 사용량으로 미룬 뒤 수동 복구에서 실제 확인한 설정과 새 실패 이유로 예약을 다시 판단한다',async t=>{
+  const {featureRun}=require('../src/office-task-runtime.cjs');
+  const {line}=await import('../src/office-competitors-model.mjs');
+  const at=+new Date(2026,10,30,9,1), slot=at-60_000;
+  for(const outcome of ['FEATURE_TIMEOUT','LOGIN','LIMIT','empty','beforeCheck','beforeModel']){
+    const f=await setup(t),cwd=path.join(f.root,'worker');
+    await fs.mkdir(cwd);
+    f.ctx.now=()=>slot-60_000;
+    f.ctx.quota=async()=>({weekly:{left:90},session:{left:90}});
+    await f.act('page-add',{url:'https://shop.example/delivery',kind:'shipping'});
+    await f.act('weekly',{on:true,day:1,hour:9});f.ctx.now=()=>at;
+    let retry=false,checks=0,modelCalls=0;
+    const fail=code=>Object.assign(new Error(code),{code});
+    const hooks={signal:new AbortController().signal,checkpoint:async()=>true,current:()=>true};
+    const run=id=>{
+      const spec={...f.spec,id,feature:'competitors',provider:'claude'};
+      let accounts=0;
+      return featureRun({spec,file:'fixture',env:{},cwd,hooks,run:tools=>feature.run(spec,hooks,{
+        ...tools,now:f.ctx.now,store:f.ctx.store,fetcher:{newRun:()=>({read:url=>html(url,'<p>배송비 3,000원</p>')})}
+      })},{
+        exec:async()=>({stdout:'2.1.323 (Claude Code)'}),
+        claudeAccount:async({onProcessTag})=>{
+          accounts++;onProcessTag?.('process');
+          if(retry&&outcome==='beforeModel'&&accounts===2)return 'other-account';
+          return 'fixture-account';
+        },
+        claudeSchemaTurn:async({verifyAccount})=>{
+          if(!retry)throw fail('FEATURE_EXTRA_USAGE');
+          if(outcome==='beforeCheck')throw fail('FEATURE_FENCE');
+          checks++;
+          await verifyAccount();
+          modelCalls++;
+          if(outcome==='empty')return {price:'',shipping:'',posts:[]};
+          throw fail(outcome);
+        }
+      });
+    };
+    await assert.rejects(run(randomUUID()),{code:'FEATURE_EXTRA_USAGE'});
+    assert.equal((await f.snap()).state.weekly.reason,'FEATURE_EXTRA_USAGE');
+    retry=true;
+    const id=randomUUID();
+    const expected={beforeCheck:'FEATURE_FENCE',beforeModel:'LOGIN',LOGIN:'LOGIN',LIMIT:'LIMIT'}[outcome];
+    if(expected)await assert.rejects(run(id),{code:expected});else assert.equal((await run(id)).counted,false);
+    const next=await f.snap();
+    const proven=outcome!=='beforeCheck'&&outcome!=='beforeModel';
+    assert.equal(checks,outcome==='beforeCheck'?0:1);
+    assert.equal(modelCalls,proven?1:0);
+    if(!proven){
+      assert.equal(next.state.weekly.reason,'FEATURE_EXTRA_USAGE');
+      continue;
+    }
+    assert.notEqual(next.state.weekly.reason,'FEATURE_EXTRA_USAGE',outcome);
+    assert.doesNotMatch(line(next).text,/추가 사용량/,outcome);
+    if(outcome==='LOGIN')assert.match(line(next).text,/로그인/);
+    if(outcome==='LIMIT')assert.match(line(next).text,/구독 한도/);
+    f.ctx.taskRows=async()=>[{id,status:expected?'failed':'completed',reason:expected||null,featureCounted:false}];
+    await feature.due({...f.ctx,env:{},submitFeature:()=>assert.fail('대기 중인 회차가 중복 제출됨')});
+    const after=await f.snap();
+    assert.equal(after.state.weekly.reason,expected||'UNREAD');
+    assert.equal(after.state.weekly.until,at+(expected==='LOGIN'?6*60:30)*60_000);
+  }
 });

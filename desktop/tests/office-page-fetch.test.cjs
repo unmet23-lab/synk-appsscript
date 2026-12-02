@@ -71,6 +71,27 @@ test('checks every DNS answer including mixed A/AAAA and rejects later DNS chang
   assert.equal(queries, 2);
 });
 
+test('the Node HTTP socket receives the address returned by the verified resolver',async()=>{
+  const selected=[];
+  const resolver=async(host)=>{
+    assert.equal(host,'pin.test');
+    return [{address:'8.8.8.8',family:4}];
+  };
+  const agent=new http.Agent();
+  agent.createConnection=options=>{
+    const socket=new (require('node:net').Socket)();
+    socket.once('lookup',(err,address,family)=>{
+      selected.push({err,address,family});
+      socket.destroy(new Error('DNS assertion completed'));
+    });
+    return socket.connect(options);
+  };
+  const request=(target,opts,callback)=>http.request(target,{...opts,agent,family:4,autoSelectFamily:false},callback);
+  const fetcher=createPageFetcher({resolver,request,env:{},gapMs:0,timeoutMs:1000});
+  assert.equal((await fetcher.read('http://pin.test/')).status,'error');
+  assert.deepEqual(selected,[{err:null,address:'8.8.8.8',family:4}]);
+});
+
 test('follows at most three redirects and rechecks the target even for a literal address', async t => {
   const f = await site(t, (req, res) => {
     if (req.url === '/internal') return res.writeHead(302, { Location: 'http://[64:ff9b::7f00:1]/' }).end();
@@ -212,6 +233,32 @@ test('host starts are at least two seconds apart including robots, with deadline
   const result = f.read(url + '/slow', { signal: ctrl.signal });
   ctrl.abort(new Error('CANCELLED'));
   await assert.rejects(result, /CANCELLED/);
+});
+
+test('robots 429 respects Retry-After across runs and rechecks the rules before requesting a page', async t => {
+  let at=0;
+  const f=await site(t,(req,res)=>{
+    if(req.url==='/robots.txt'){
+      if(at===0)return res.writeHead(429,{'Retry-After':'60'}).end();
+      return res.writeHead(200,{'Content-Type':'text/plain'}).end('User-agent: *\nDisallow: /');
+    }
+  },{now:()=>at});
+  assert.equal((await f.read(url)).http,429);
+  at=59999;
+  assert.equal((await f.newRun().read(url)).status,'blocked');
+  at=60000;
+  assert.equal((await f.newRun().read(url)).status,'robots');
+  assert.deepEqual(f.seen.map(r=>r.path),['/robots.txt','/robots.txt']);
+});
+
+test('XML declaration selects the feed charset unless the response specifies one', () => {
+  const prefix='<?xml version="1.0" encoding="ISO-8859-1"?><rss><title>';
+  const unicode=Buffer.from('\ufeff<rss><title>배송</title></rss>','utf16le');
+  assert.equal(decodePage(unicode,'text/xml'),'<rss><title>배송</title></rss>');
+  assert.equal(decodePage(Buffer.from(unicode).swap16(),'text/xml'),'<rss><title>배송</title></rss>');
+  const src=Buffer.from(prefix+'Café</title></rss>','latin1');
+  assert.equal(decodePage(src,'application/rss+xml'),prefix+'Café</title></rss>');
+  assert.equal(decodePage(Buffer.from(prefix+'배송</title></rss>'),'text/xml; charset=utf-8'),prefix+'배송</title></rss>');
 });
 
 test('response charset, HTML meta and UTF-8 fallback decode EUC-KR/CP949', () => {

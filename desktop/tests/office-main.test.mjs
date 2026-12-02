@@ -585,6 +585,26 @@ test('preload: the feature bridge passes only the feature name, department, an a
   await refused(office.featureAction('bizplan', 'plan01', 'write-save', { chapter: 7, text: 'a' }), 'a chapter out of range');
   await refused(office.featureAction('bizplan', 'plan01', 'write-save', { chapter: 0, text: 'x'.repeat(4001) }), 'a chapter too long');
   await refused(office.featureSnapshot('bizplan', 'x'), 'a short department id');
+  await office.featureAction('competitors','dept01','page-add',{url:'https://example.org/',kind:'product'});
+  assert.deepEqual(last(),['synk:office-feature-action','competitors','dept01','page-add',{url:'https://example.org/',kind:'product'}]);
+  await office.featureAction('competitors','dept01','weekly',{on:true,day:1,hour:9});
+  assert.deepEqual(last(),['synk:office-feature-action','competitors','dept01','weekly',{on:true,day:1,hour:9}]);
+  const requestId='550e8400-e29b-41d4-a716-446655440000';
+  for(const [action,args] of [
+    ['page-edit',{owner:'r1',page:'p1',label:'상품'}],['page-remove',{owner:'r1',page:'p1'}],
+    ['owner-rename',{owner:'r1',name:'두루상점'}],['owner-remove',{owner:'r1'}],
+    ['read',{requestId}],['seen',{}],['clear',{}],['clear',{confirm:requestId}],
+    ['response-draft',{ref:'20261202T090000Z-'+requestId,index:0}],
+    ['response-submit',{confirm:true,text:'배송비 변경에 대응할 문구를 적어 주세요.'}]
+  ]){
+    await office.featureAction('competitors','dept01',action,args);
+    assert.deepEqual(last(),['synk:office-feature-action','competitors','dept01',action,args]);
+  }
+  await refused(office.featureAction('competitors','dept01','weekly',{on:true,day:7,hour:9}),'invalid weekday');
+  await refused(office.featureAction('competitors','dept01','page-add',{url:'x'.repeat(2049)}),'oversized URL');
+  await refused(office.featureAction('competitors','dept01','page-add',{url:'https://example.org',headers:{}}),'unexpected request options');
+  await refused(office.featureAction('competitors','dept01','response-submit',{confirm:true,text:'x'.repeat(2001)}),'oversized response');
+  await refused(office.featureAction('competitors','dept01','response-submit',{confirm:false,text:'초안'}),'no confirmation');
 });
 
 test('the office snapshot carries the features a department has used, so a renamed department keeps its row (오픈소스 설계 2절)', async () => {
