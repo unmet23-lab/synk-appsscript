@@ -15,6 +15,7 @@ import * as studyUi from './study-ui.mjs';
 import * as channelData from './channel-data.mjs';
 import * as channelUi from './channel-ui.mjs';
 import * as pathUi from './path-ui.mjs';
+import { handleServiceFeesEvent } from './service-fees-ui.mjs';
 import * as docsData from './docs-data.mjs';
 import * as studyAccount from './study-account.mjs';
 import * as consentUi from './consent-ui.mjs';
@@ -61,6 +62,7 @@ class Element {
   set innerHTML(html) { parseInto(this, html); }
   get innerHTML() { return this.textContent; }
   getAttribute(name) { return this.attributes[name] ?? null; }
+  hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
   setAttribute(name, value) { this.attributes[name] = String(value); }
   removeAttribute(name) { delete this.attributes[name]; }
   focus() { if (this.ownerDocument) this.ownerDocument.activeElement = this; }
@@ -135,7 +137,7 @@ function fixture() {
   }, '2026-11-09T10:01:00.000Z');
 }
 
-async function boot(t, { translateServer = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, classroom = null, remoteGoal = null } = {}) {
+async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, classroom = null, remoteGoal = null } = {}) {
   const initial = raw ?? JSON.stringify(legacy ? fixture() : { ...createPathDocument('ko'), state: fixture() });
   const originalKey = legacy ? LEGACY_KEY : GUEST_KEY;
   const records = new Map([[originalKey, initial]]);
@@ -210,7 +212,7 @@ async function boot(t, { translateServer = null, failRead = false, failWrite = f
   const document = {
     activeElement: null, body,
     documentElement: { lang: 'ko' },
-    getElementById: id => id === 'app' ? root : id === 'announcer' ? announcer : root.querySelector(`#${id}`),
+    getElementById: id => id === 'app' ? root : id === 'announcer' ? announcer : root.querySelectorAll('[id]').find(el => el.id === id) ?? null,
     querySelector: selector => publicWeb && selector === 'meta[name="synk-path-runtime"]' ? new Element('meta', { name: 'synk-path-runtime', content: 'public-web' }) : null,
     createElement(tag) {
       const element = new Element(tag); element.ownerDocument = document;
@@ -231,7 +233,7 @@ async function boot(t, { translateServer = null, failRead = false, failWrite = f
     validateTranslateReply: translateShape.validateTranslateReply, validateCheckReply: translateShape.validateCheckReply, draftRows: translateShape.draftRows,
     TRANSLATE_CONSENT_VERSION: translateShape.TRANSLATE_CONSENT_VERSION, crypto: globalThis.crypto,
     docCheckItems: docCheck.docCheckItems, docCheckRows: docCheck.docCheckRows, validateDocCheckRequest: docCheck.validateDocCheckRequest, validateDocCheckReply: docCheck.validateDocCheckReply, DOC_CHECK_CONSENT_VERSION: docCheck.DOC_CHECK_CONSENT_VERSION,
-    createAskController, createSettleController, createCareController,
+    createAskController, createSettleController, createCareController, handleServiceFeesEvent,
     renderDocCheck: docCheckUi.renderDocCheck, dcCanSend: docCheckUi.dcCanSend, dcMarkKey: docCheckUi.dcMarkKey, DC_ERROR_TEXT: docCheckUi.DC_ERROR_TEXT, INTERVIEW_PROGRAMS: interviewShape.INTERVIEW_PROGRAMS, freshText: freshness.freshText,
     location: { assign: to => { visits.push(to); } },
     createPathSession: options => {
@@ -240,7 +242,7 @@ async function boot(t, { translateServer = null, failRead = false, failWrite = f
         accountOptions: { getUrl: () => 'https://synk.im/path/app/', replaceUrl() {}, navigate() {} } });
       return { ...session, status: () => statusOverride || session.status(), useRemote: async () => { useRemoteCalls++; return session.useRemote(); } };
     },
-    createJobsFeed: options => (jobsFeed = jobsUi.createJobsFeed({ ...options, fetcher, getUrl: () => 'https://synk.im/path/app/' })),
+    createJobsFeed: options => (jobsFeed = jobsUi.createJobsFeed({ ...options, fetcher: jobsFetcher ?? fetcher, getUrl: () => 'https://synk.im/path/app/' })),
     document,
     navigator: { language: 'ko' },
     sessionStorage: storage,
@@ -256,7 +258,7 @@ async function boot(t, { translateServer = null, failRead = false, failWrite = f
   // Let real account/config startup settle before interacting with the UI.
   for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve));
   const event = (type, target, extra = {}) => {
-    for (const callback of root.events.get(type) || []) callback({ target, preventDefault() {}, ...extra });
+    for (const callback of root.events.get(type) || []) callback({ type, target, preventDefault() {}, ...extra });
   };
   const click = (action, extra = '') => {
     const button = root.querySelector(`button[data-action="${action}"]${extra}`);
@@ -737,6 +739,114 @@ test('달력 파일을 못 만들면 날짜 목록 위에 보이는 경고가 �
   assert.doesNotMatch(pageText(app), /cannot create the calendar file/, '다른 쪽으로 가면 지운다');
 });
 
+function selectAdmissionField(app, field, value) {
+  const el = app.root.querySelector(`[data-admission-field="${field}"]`);
+  assert.ok(el, field);
+  assert.ok(el.id, '선택을 바꿔도 같은 입력칸에 초점을 돌려준다');
+  el.value = value;
+  el.focus();
+  app.event('change', el);
+  assert.equal(app.document.activeElement, app.root.querySelector(`[data-admission-field="${field}"]`));
+}
+
+test('늦게 끝난 채용 요청은 읽는 글을 보존하고 찾기와 취업 홈에 피드 상태를 반영한다', async t => {
+  const config = {
+    version: 1, supabaseUrl: 'https://auth.example', accountApiUrl: 'https://jobs.example',
+    supabasePublishableKey: 'sb_publishable_synthetic_only', portalUrl: 'https://synk.im/id/',
+    clients: { 'path-app': { clientId: 'test-path', redirectUri: 'https://synk.im/path/app/' } }
+  };
+  let respond;
+  const app = await boot(t, { jobsFetcher: async url => {
+    if (new URL(url).pathname.endsWith('/config.json')) return Response.json(config);
+    assert.equal(new URL(url).searchParams.get('action'), 'jobs');
+    return new Promise(resolve => { respond = resolve; });
+  } });
+  app.click('nav', '[data-page="explore"]');
+  await settle();
+  app.click('nav', '[data-page="channels"]');
+  app.click('channelOpen', '[data-id="jobs"]');
+  app.click('postOpen', '[data-id="jobs-parttime-d2-d4"]');
+  const rules = () => app.root.querySelector('.sx-domain-panel').querySelector('details');
+  rules().open = true;
+  rules().querySelector('summary').focus();
+  respond(new Response(null, { status: 503 }));
+  await settle();
+  assert.equal(rules().open, true, '피드 오류가 열어 둔 근거 설명을 닫지 않는다');
+  assert.ok(app.document.activeElement === rules().querySelector('summary'));
+
+  app.click('nav', '[data-page="explore"]');
+  assert.match(pageText(app), /공고를 불러오지 못했습니다/);
+  app.click('refreshJobs');
+  assert.equal(app.root.querySelector('.jobs').getAttribute('aria-busy'), 'true');
+  await settle();
+  respond(new Response(null, { status: 503 }));
+  await settle();
+  assert.equal(app.root.querySelector('.jobs').getAttribute('aria-busy'), 'false');
+  assert.match(pageText(app), /공고를 불러오지 못했습니다/);
+
+  app.click('refreshJobs');
+  await settle();
+  app.click('nav', '[data-page="today"]');
+  assert.doesNotMatch(pageText(app), /채용 공고 연결을 준비/);
+  respond(Response.json({ ok: true, scope: 'synk-path-jobs', availability: 'disabled', jobs: [], sources: [] }));
+  await settle();
+  assert.match(pageText(app), /채용 공고 연결을 준비/);
+});
+
+test('취업 채널의 계산기는 조건이 바뀌면 결과를 갱신하고 계정 문서에 입력을 저장하지 않는다', async t => {
+  const app = await boot(t, { raw: studyGoalDocument() });
+  app.click('nav', '[data-page="channels"]');
+  app.click('channelOpen', '[data-id="jobs"]');
+  app.click('postOpen', '[data-id="jobs-parttime-d2-d4"]');
+  const saved = app.saved();
+  const change = (key, value) => {
+    const el = app.root.querySelector(`#work-${key}`);
+    assert.ok(el, key);
+    el.value = value;
+    el.focus();
+    app.event('change', el);
+    assert.equal(app.document.activeElement.id, el.id);
+  };
+  assert.ok(app.root.querySelector('[data-work-result="needs-check"]'));
+  app.root.querySelector('[data-fold="work-hours-rules"]').open = true;
+  change('visa', 'D-2-2');
+  assert.equal(app.root.querySelector('[data-fold="work-hours-rules"]').open, true, '조건을 바꿔도 펼쳐 둔 근거를 닫지 않는다');
+  change('course', 'undergraduate');
+  change('permitGranted', 'no');
+  assert.ok(app.root.querySelector('[data-work-result="blocked"]'));
+  assert.match(app.announcer.textContent, /0시간/);
+  change('permitGranted', 'yes');
+  change('year', '3');
+  change('period', 'vacation');
+  change('topik', '4');
+  assert.ok(app.root.querySelector('[data-work-result="uncapped"]'));
+  assert.equal(app.saved(), saved);
+});
+
+function selectMongolianVisaGuide(app) {
+  selectAdmissionField(app, 'visaApplicationCountry', 'MN');
+  selectAdmissionField(app, 'nationality', 'MN');
+}
+
+test('내 길에서 작성한 계약 초안은 화면 갱신 때 복원되고 다른 화면으로 이동하면 사라진다', async t => {
+  const app = await openTranslate(t);
+  const selector = 'input[data-stage="contract"][data-fee-field="feeWon"]';
+  const details = app.root.querySelector('[data-fee-calculator]');
+  details.open = true;
+  app.event('toggle', details);
+  const fee = app.root.querySelector(selector);
+  fee.value = '12345';
+  fee.focus();
+  app.event('input', fee);
+  app.notifyStatus();
+  assert.equal(app.root.querySelector(selector).value, '12345');
+  assert.ok(app.document.activeElement === app.root.querySelector(selector), '계약 금액 입력칸의 초점을 복원한다');
+  assert.equal(app.keys().some(key => app.record(key)?.includes('12345')), false);
+  app.click('nav', '[data-page="today"]');
+  app.click('nav', '[data-page="path"]');
+  assert.equal(app.root.querySelector(selector).value, '');
+});
+
 test('내 길: 대학 자세히에서 과정을 고르면 오늘에 카드가 생기고, 서류를 표시하고, 과정을 바꾸기 전에 묻는다', async t => {
   const real = studyData.programsFor(studyData.PROGRAMS, true);
   const app = await boot(t, { raw: studyGoalDocument(), programs: real });
@@ -763,6 +873,8 @@ test('내 길: 대학 자세히에서 과정을 고르면 오늘에 카드가 �
   assert.equal(app.root.querySelector('[data-fold="docs-apply"]').open, true, '펼쳐 둔 접힘은 다시 그려도 펼친 채다');
   assert.equal(app.document.activeElement.getAttribute('data-id'), 'wku-ug-translator', '접힌 서류를 눌러도 초점이 그 단추에 남는다');
   app.click('docToggle', '[data-id="wku-ug-translator"]');
+  assert.equal(app.root.querySelector('[data-id="visa-d2-photo"]'), null);
+  selectMongolianVisaGuide(app);
   app.click('docToggle', '[data-id="visa-d2-photo"]');
   assert.deepEqual(JSON.parse(app.record(STUDY_KEY)).docs.map(d => d.id), ['wku-ug-passport', 'visa-d2-photo']);
   // 다른 과정으로 바꾸면 그 과정에 없는 표시를 지운다. 묻고, 아니라고 하면 그대로 둔다.
@@ -1038,6 +1150,10 @@ function fillTranslate(app, { age = 'adult', agree = true, text = PASTE } = {}) 
 
 test('번역 초안: 졸업 · 성적증명서 줄에만 단추가 있고, 손님은 로그인 안내만 본다', async t => {
   const app = await openTranslate(t);
+  selectAdmissionField(app, 'visaApplicationCountry', 'MN');
+  assert.match(app.announcer.textContent, /비자 서류는 국적과 비자 신청 국가를 모두 몽골로 고르면 보여요/, '일정 칸을 바꾸면 바뀐 상태를 읽어 준다');
+  selectAdmissionField(app, 'nationality', 'MN');
+  assert.match(app.announcer.textContent, /비자 서류도 함께 보여요/);
   const ids = app.root.querySelectorAll('button[data-action="trOpen"]').map(b => b.getAttribute('data-id'));
   assert.deepEqual(ids.sort(), ['visa-d2-school', 'wku-ug-grad', 'wku-ug-transcript']);
   app.click('trOpen', '[data-id="wku-ug-grad"]');
@@ -1127,6 +1243,7 @@ test('번역 초안: 비자 줄만 서류 종류를 고르고, 복사 표시는 
   await settle();
   assert.doesNotMatch(pageText(app), /초안을 복사했어요|복사하지 못했어요/, '새 초안에는 앞 초안의 복사 표시가 없다');
   app.click('trLeave');
+  selectMongolianVisaGuide(app);
   app.click('trOpen', '[data-id="visa-d2-school"]');
   const radio = app.root.querySelector('input[data-action="trKind"][value="transcript"]');
   assert.ok(radio, '비자 줄은 졸업 · 성적증명서를 함께 가리켜 종류를 고른다');
@@ -1187,6 +1304,19 @@ test('번역 초안: 손님이 로그인하고 돌아오면 같은 서류의 번
   assert.equal(back.document.activeElement?.getAttribute('id'), 'tr-title', '돌아오면 쪽 제목에 초점');
   assert.equal(back.record(KEY), undefined, '한 번만 쓴다');
 
+  const visaBack = await comeBack(JSON.stringify({ id: 'visa-d2-school', at: Date.now() }));
+  await settle();
+  visaBack.notifyStatus();
+  assert.ok(visaBack.root.querySelector('#tr-text'), '계정 상태가 갱신된 뒤에도 같은 비자 서류에서 번역을 이어간다');
+  assert.equal(visaBack.root.querySelector('#tr-text').value, '');
+  assert.match(pageText(visaBack), /국적과 신청 국가에 따라/);
+  visaBack.click('trLeave');
+  assert.equal(visaBack.root.querySelector('button[data-id="visa-d2-school"]'), null, '국적과 신청 국가 선택은 이어받지 않는다');
+
+  const wrongVisa = await comeBack(JSON.stringify({ id: 'visa-d4-school', at: Date.now() }));
+  await settle();
+  assert.equal(wrongVisa.root.querySelector('#tr-text'), null, '현재 준비하는 비자에 해당하는 서류만 복원한다');
+
   for (const [what, value] of [['10분이 지난 값', JSON.stringify({ id: 'wku-ug-grad', at: Date.now() - 11 * 60 * 1000 })], ['앞선 시각', JSON.stringify({ id: 'wku-ug-grad', at: Date.now() + 60 * 60 * 1000 })], ['번역 단추가 없는 서류', JSON.stringify({ id: 'wku-ug-passport', at: Date.now() })], ['깨진 값', '{"id":']]) {
     const app = await comeBack(value);
     await settle();
@@ -1223,6 +1353,36 @@ test('번역 초안: 손님이 로그인하고 돌아오면 같은 서류의 번
   const cancelled = await boot(t, { raw: studyGoalDocument(), programs: real, seed: { ...seed, [KEY]: JSON.stringify({ id: 'wku-ug-grad', at: Date.now() }) } });
   await settle();
   assert.equal(cancelled.record(KEY), undefined, '로그인을 그만두고 손님으로 돌아오면 지운다');
+});
+
+test('번역 초안: 로그인 뒤 돌아온 비자 서류에서 「새로 쓰기」를 눌러도 내 길로 튕기지 않는다', async t => {
+  const KEY = 'synk-path-translate-return';
+  const guest = await openTranslate(t);
+  guest.click('trOpen', '[data-id="wku-ug-grad"]');
+  guest.click('accountSignIn');
+  await settle();
+  const seed = Object.fromEntries(guest.keys().map(key => [key, guest.record(key)]));
+  const real = studyData.programsFor(studyData.PROGRAMS, true);
+  const { server, calls } = fakeTranslateServer();
+  const app = await boot(t, { raw: studyGoalDocument(), programs: real, signedIn: true, translateServer: server, seed: { ...seed, [KEY]: JSON.stringify({ id: 'visa-d2-school', at: Date.now() }) } });
+  await settle();
+  assert.ok(app.root.querySelector('#tr-text'), '로그인 복귀로 비자 서류의 번역 쪽이 열린다');
+  fillTranslate(app);
+  app.click('trSend');
+  await settle();
+  assert.equal(calls.filter(c => c.action === 'translate').length, 1);
+  assert.match(pageText(app), /번역 초안 — 번역본이 아니에요/);
+  app.setConfirmation(true);
+  app.click('trFresh');
+  assert.match(app.confirmations.at(-1) || '', /붙여 넣은 글과 초안을 모두 지울까요/);
+  const area = app.root.querySelector('#tr-text');
+  assert.ok(area, '내 길로 튕기지 않고 같은 비자 서류의 붙여 넣기 칸에 남는다');
+  assert.equal(area.value, '', '글과 초안은 지운다');
+  assert.equal(app.document.activeElement, area, '붙여 넣기 칸에 초점');
+  assert.match(pageText(app), /국적과 신청 국가에 따라/);
+  assert.doesNotMatch(pageText(app), /번역 초안 — 번역본이 아니에요/);
+  app.notifyStatus();
+  assert.ok(app.root.querySelector('#tr-text'), '같은 계정의 상태 갱신 뒤에도 남는다');
 });
 
 test('번역 초안: 한도 · 쉼 · 대조 실패를 알리고, 계정이 바뀌면 지운다', async t => {

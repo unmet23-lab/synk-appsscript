@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PROGRAM_DOCS, VISA_DOCS, DOC_STAGES, docsFor, visaFor, validateDocsData, deadlineDates } from './docs-data.mjs';
-import { renderPath, renderPathCard, renderPathPick, pathTarget, stageCounts } from './path-ui.mjs';
-import { allPosts } from './channel-data.mjs';
+import { renderPath, renderPathCard, renderPathPick, pathTarget, pathPlanSay, stageCounts } from './path-ui.mjs';
+import { allPosts, findDate } from './channel-data.mjs';
 import { PROGRAMS, programsFor, programById } from './study-data.mjs';
 import { createProfile, normalizeProfile, setTarget, toggleDoc, hasDoc, createProfileStore, MAX_DOCS, STUDY_KEY } from './study-profile.mjs';
 
@@ -13,6 +13,7 @@ const textOf = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 const view = (profile, extra = {}) => ({ lang: 'ko', profile: normalizeProfile(profile), posts: ALL, programs: REAL, now: NOW, ...extra });
 const memory = () => ({ data: {}, getItem(k) { return Object.hasOwn(this.data, k) ? this.data[k] : null; }, setItem(k, v) { this.data[k] = String(v); }, removeItem(k) { delete this.data[k]; } });
 const withTarget = (id, fields = {}) => ({ ...createProfile(), target: id, ...fields });
+const mongolianVisa = { admission: { nationality: 'MN', visaApplicationCountry: 'MN' } };
 
 test('서류 자료: 실제 과정마다 출처와 확인한 날이 있고, 학부는 D-2 · 어학은 D-4-1 비자 묶음을 쓴다', () => {
   assert.equal(validateDocsData(PROGRAM_DOCS, VISA_DOCS, REAL.map((p) => p.id)), true);
@@ -93,7 +94,7 @@ test('주인 규칙 그대로: 고른 과정만 있는 손님도 로그인하면
 test('내 길 화면: 고른 과정이 없으면 대학 탭으로, 있으면 세 묶음과 묶음마다의 진행 줄', () => {
   assert.match(textOf(renderPath(view(createProfile()))), /준비할 과정을 골라 주세요/);
   assert.match(renderPath(view(createProfile())), /data-action="nav" data-page="univ"/);
-  const html = renderPath(view(withTarget('wku-ug', { docs: [{ id: 'wku-ug-forms', doneAt: NOW.toISOString() }] }))), text = textOf(html);
+  const html = renderPath(view(withTarget('wku-ug', { docs: [{ id: 'wku-ug-forms', doneAt: NOW.toISOString() }] }), mongolianVisa)), text = textOf(html);
   assert.match(text, /준비 중인 과정/);
   assert.match(text, /원광대학교 학부/);
   for (const s of ['apply', 'admitted', 'visa']) assert.match(html, new RegExp(`id="sx-stage-${s}"`));
@@ -119,14 +120,83 @@ test('내 길 화면: 고른 과정이 없으면 대학 탭으로, 있으면 세
   assert.match(textOf(renderPath(view(withTarget('wku-ug'), { docFull: true }))), /표시가 예순 개라/);
 });
 
-test('원서 접수가 끝난 과정은 끝났다고 먼저 말하고, 접수 전 · 중의 날은 시작 · 마감을 가른다', () => {
+test('접수가 끝나면 남은 서류 기한을 알리고, 접수 전과 접수 중에는 시작일과 마감일을 가른다', () => {
   const closed = textOf(renderPath(view(withTarget('jbnu-ug'))));
-  assert.match(closed, /이번 원서 접수 끝남/);
-  assert.match(closed, /이번 원서 접수는 끝났어요\. 이미 원서를 냈다면 남은 기한은 2차 서류 제출 마감\(2차 원서를 낸 사람만\) 11월 27일이에요/);
-  assert.match(textOf(renderPathCard(view(withTarget('jbnu-ug')))), /이번 원서 접수는 끝났어요 · 이미 냈다면 2차 서류 제출 마감/);
+  assert.match(closed, /이번 원서 접수는 끝났어요\. 이 차수에 원서를 냈다면/);
+  assert.match(closed, /이 차수에 원서를 냈다면 다음 기한을 챙겨 주세요\. 2차 서류 제출 마감\(2차 원서를 낸 사람만\) 11월 27일/);
+  assert.match(textOf(renderPathCard(view(withTarget('jbnu-ug')))), /이미 원서를 냈다면 · 2차 서류 제출 마감/);
   assert.match(textOf(renderPathCard(view(withTarget('jj-ug')))), /다음: 2차 원서 접수 · 12월 1일 시작/);
   assert.match(textOf(renderPathCard(view(withTarget('jj-ug'), { now: new Date('2026-12-05T12:00:00+09:00') }))), /다음: 2차 원서 접수 · 12월 11일 마감/);
   assert.doesNotMatch(textOf(renderPath(view(withTarget('jj-ug')))), /이번 원서 접수는 끝났어요/);
+});
+
+test('다른 차수가 남아도 선택한 전주대 2차 서류 마감을 한국 마감일이 끝날 때까지 먼저 보여 준다', () => {
+  const selected = now => view(withTarget('jj-ug'), { now: new Date(now), admission: { roundStart: '2026-12-01' } });
+  const deadline = '2차 서류 도착 기한(2차 원서를 낸 사람만 · 대학 도착 기준) 12월 18일';
+  for (const now of ['2026-12-12T00:00:00+09:00', '2026-12-18T23:59:59+09:00']) {
+    const v = selected(now);
+    const html = renderPath(v);
+    assert.ok(html.includes(`<span class="jb-due">${deadline}</span>`));
+    assert.ok(html.includes(`다음 기한을 챙겨 주세요. ${deadline}</p>`));
+    assert.ok(textOf(renderPathCard(v)).includes(deadline));
+    assert.doesNotMatch(html, /다른 차수의 접수 기간도 살펴보세요/);
+  }
+  const ended = selected('2026-12-19T00:00:00+09:00');
+  assert.match(renderPath(ended), /<span class="jb-due">선택한 차수 접수 끝남<\/span>/);
+  assert.match(renderPath(ended), /다른 차수의 접수 기간도 살펴보세요/);
+  assert.match(renderPathCard(ended), /선택한 차수 접수 끝남/);
+  assert.ok(!renderPathCard(ended).includes(deadline));
+});
+
+test('차수를 고르지 않으면 앞 차수에 원서를 낸 학생의 남은 서류 기한도 보이고, 차수를 고르면 그 차수 일정만 보인다', () => {
+  const now = new Date('2026-12-15T12:00:00+09:00');
+  const docsId = 'univ-jj-ug-2026-12-01-docs';
+  const label = '2차 서류 도착 기한(2차 원서를 낸 사람만 · 대학 도착 기준)';
+  const base = view(withTarget('jj-ug'), { now });
+  const html = renderPath(base);
+  assert.match(html, /data-action="dateIcs" data-id="univ-jj-ug-2027-01-04"/, '기본 차수는 3차 원서 접수');
+  assert.match(textOf(html), /3차 원서 접수/);
+  const [main, earlier] = html.split('<h3 class="sx-h" id="sx-dates-earlier-h" tabindex="-1">');
+  assert.ok(earlier, '앞 차수의 남은 서류 기한을 따로 묶는다');
+  assert.ok(!main.includes(docsId), '3차 일정 묶음에는 2차 서류 기한을 섞지 않는다');
+  assert.match(earlier, /^이미 앞 차수에 원서를 냈다면 남은 서류 기한<\/h3>/);
+  assert.ok(textOf(earlier).includes(label));
+  assert.match(textOf(earlier), /12월 18일/);
+  assert.match(earlier, new RegExp(`aria-pressed="false" data-action="dateToggle" data-id="${docsId}"`), '내 길에 넣기');
+  assert.match(earlier, new RegExp(`data-action="dateIcs" data-id="${docsId}"`), '달력 파일');
+  assert.equal(findDate(ALL, docsId)?.date.start, '2026-12-18', '두 단추가 찾는 날이 자료에 있다');
+  assert.equal((html.match(/id="sx-dates-h"/g) || []).length, 1, '날짜 묶음 제목 id는 하나');
+  assert.equal((html.match(/sx-store-line/g) || []).length, 1, '저장 안내는 한 번만');
+  const marked = renderPath(view(withTarget('jj-ug', { dates: [{ id: docsId, start: '2026-12-18', end: '2026-12-18' }] }), { now }));
+  assert.match(marked, new RegExp(`aria-pressed="true" data-action="dateToggle" data-id="${docsId}"`), '넣은 뒤에는 눌린 단추로 보인다');
+
+  const third = renderPath(view(withTarget('jj-ug'), { now, admission: { roundStart: '2027-01-04' } }));
+  assert.match(third, /data-action="dateIcs" data-id="univ-jj-ug-2027-01-04"/);
+  assert.ok(!third.includes(docsId), '3차를 직접 고르면 2차 서류 기한은 빠진다');
+  assert.ok(!third.includes('sx-dates-earlier-h'));
+  const passed = renderPath(view(withTarget('jj-ug'), { now: new Date('2026-12-19T00:00:00+09:00') }));
+  assert.ok(!passed.includes('sx-dates-earlier-h'), '2차 서류 기한이 지나면 묶음을 거둔다');
+
+  const text = textOf(html);
+  assert.match(text, /이미 원서를 냈다면 지원 차수에서 그 차수를 골라 주세요\. 그 차수의 일정만 볼 수 있어요\./);
+  assert.match(text, /위에서 국적과 비자 신청 국가를 모두 몽골로 고르면 비자 서류도 함께 보여요\./);
+  assert.doesNotMatch(textOf(renderPath(view(withTarget('jj-ug'), { now, ...mongolianVisa }))), /모두 몽골로 고르면/);
+  const say = pathPlanSay(base);
+  assert.match(say, /^다음: 3차 원서 접수 · 2027년 1월 4일 시작\./);
+  assert.match(say, /앞 차수에 원서를 냈다면 챙길 서류 기한 1개도 함께 보여요\./);
+  assert.match(say, /비자 서류는 국적과 비자 신청 국가를 모두 몽골로 고르면 보여요\./);
+  assert.match(pathPlanSay(view(withTarget('jj-ug'), { now, ...mongolianVisa })), /비자 서류도 함께 보여요\./);
+  assert.equal(pathPlanSay(view(createProfile())), '');
+});
+
+test('요강 출처 링크는 새 탭에서 열린다고 읽어 준다', () => {
+  const html = renderPath(view(withTarget('jj-ug'), { now: new Date('2026-12-15T12:00:00+09:00') }));
+  const blank = html.match(/<a [^>]*target="_blank"[^>]*>[\s\S]*?<\/a>/g) || [];
+  assert.ok(blank.length > 0);
+  for (const link of blank) assert.match(link, /<span class="sr-only"> \(새 탭에서 열림\)<\/span><\/a>$/, link);
+  const en = renderPath(view(withTarget('jj-ug'), { lang: 'en', now: new Date('2026-12-15T12:00:00+09:00') }));
+  assert.match(en, /Remaining document deadlines if you already applied in an earlier round<\/h3>/);
+  assert.match(en, /<span class="sr-only"> \(opens in new tab\)<\/span><\/a>/);
 });
 
 test('원서 묶음을 다 표시하면 접힌 서류와 둘로 읽히는 곳의 수를 함께 적는다', () => {
@@ -158,7 +228,7 @@ test('내 길 머리 판(시안 B 마감, 11-30): 꼭 내는 서류 전체의 �
   const prof = withTarget('wku-ug', { docs: [{ id: 'wku-ug-forms', doneAt: NOW.toISOString() }] });
   const set = docsFor(programById(REAL, 'wku-ug'), createProfile()), c = stageCounts(set, normalizeProfile(prof));
   const total = set.mine.length;
-  const html = renderPath(view(prof)), text = textOf(html);
+  const html = renderPath(view(prof, mongolianVisa)), text = textOf(html);
   assert.match(text, new RegExp(`꼭 내는 서류 ${total}개 가운데 1개를 준비했어요`));
   const segs = html.match(/<div class="jb-segs" aria-hidden="true">([\s\S]*?)<\/div>/)[1];
   assert.equal((segs.match(/<i[ >]/g) || []).length, total, '칸 수는 꼭 내는 서류 수(접힌 서류는 세지 않는다)');
@@ -166,4 +236,50 @@ test('내 길 머리 판(시안 B 마감, 11-30): 꼭 내는 서류 전체의 �
   assert.match(text, new RegExp(`원서와 함께 ${c.apply.n}/${c.apply.total} 합격 뒤 ${c.admitted.n}/${c.admitted.total} 비자 ${c.visa.n}/${c.visa.total}`));
   assert.match(html, /<li class="sx-docrow jb-doc is-on">/);
   assert.doesNotMatch(html, /\sstyle=|undefined|NaN/);
+});
+
+test('몽골에서 신청하는 몽골 국적 학생만 KVAC 서류를 보고 원래 표시를 이어간다', () => {
+  const prof = withTarget('wku-ug', { docs: [{ id: 'visa-d2-photo', doneAt: NOW.toISOString() }] });
+  for (const nationality of ['', 'MN', 'other']) {
+    for (const visaApplicationCountry of ['', 'MN', 'other']) {
+      const v = view(prof, { admission: { nationality, visaApplicationCountry } });
+      const showVisa = nationality === 'MN' && visaApplicationCountry === 'MN';
+      const html = renderPath(v);
+      assert.equal(pathTarget(v).set.all.some(d => d.id === 'visa-d2-photo'), showVisa);
+      assert.equal(html.includes('data-id="visa-d2-photo"'), showVisa);
+      if (showVisa) assert.match(html, /aria-pressed="true" data-action="docToggle" data-id="visa-d2-photo"/);
+      else assert.match(html, /data-action="docToggle" data-id="wku-ug-forms"/);
+    }
+  }
+});
+
+test('선택 차수에서만 원서와 대학 서류 기한을 찾고 개인 준비일을 따로 표시한다', () => {
+  const prof = withTarget('jj-ug');
+  const v = view(prof, { now: new Date('2026-12-06T22:00:00Z'), admission: { targetTerm: '2027-spring', roundStart: '2026-12-01', prepareDaysBefore: '7' } });
+  const html = renderPath(v);
+  assert.match(html, /data-action="dateIcs" data-id="univ-jj-ug-2026-12-01-docs"/);
+  assert.doesNotMatch(html, /data-action="date(?:Ics|Toggle)" data-id="univ-jj-ug-2027-01-04/);
+  assert.match(textOf(html), /12월 4일|2026-12-04/);
+  for (const field of ['targetTerm', 'roundStart', 'prepareDaysBefore', 'nationality', 'visaApplicationCountry']) {
+    assert.ok(html.includes(`data-admission-field="${field}"`), field);
+  }
+});
+
+test('미확인 학기에 앞 학기 자료나 번역·서류 버튼이 보이지 않는다', () => {
+  const v = view(withTarget('jj-ug'), { ...mongolianVisa, admission: { ...mongolianVisa.admission, targetTerm: '2027-fall' } });
+  const html = renderPath(v);
+  assert.doesNotMatch(html, /data-action="(?:docToggle|dcOpen|trOpen|dateIcs|dateToggle)"/);
+  assert.deepEqual(pathTarget(v).set.all, []);
+  assert.match(html, /data-admission-field="targetTerm"/);
+});
+
+test('한국에서 자정이 지나면 내 길 카드와 서류 화면이 같은 차수를 연다', () => {
+  const prof = withTarget('jbnu-lang');
+  const before = view(prof, { now: new Date('2026-12-11T14:59:59Z') });
+  const after = view(prof, { now: new Date('2026-12-11T15:00:00Z') });
+  assert.match(renderPath(before), /data-action="dateIcs" data-id="univ-jbnu-lang-2026-11-30"/);
+  assert.match(renderPath(after), /data-action="dateIcs" data-id="univ-jbnu-lang-2026-12-12"/);
+  assert.match(textOf(renderPathCard(after)), /2차 원서 접수/);
+  const first = { ...after, admission: { roundStart: '2026-11-30' } };
+  assert.doesNotMatch(textOf(renderPathCard(first)), /2차 원서 접수/);
 });

@@ -1334,3 +1334,19 @@ body:has(.jb){background:#f2f3f5}
 .cr-sos-list b{font:700 17px/1 var(--font)}
 .cr-sos-list small{font-size:13px;line-height:1.5;color:var(--sd-dim)}
 @media (max-width:380px){.cr-opt{flex-basis:100%}}
+
+/* 아르바이트 시간, 입학 일정, 계약 수수료 입력 */
+.sx .sx-domain-panel :is(select,input[type=text],input[type=date],input[type=number]){
+  box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:44px;
+  padding:8px 10px;border:1px solid #737984;border-radius:10px;
+  background-color:#fff;color:var(--ink);color-scheme:light;font:inherit;
+}
+.sx .sx-domain-panel :is(select,input,summary):focus-visible{outline:2px solid var(--lapis-deep);outline-offset:2px}
+.sx .sx-domain-panel fieldset,.sx .sx-domain-panel .sx-row2>*{min-width:0}
+.sx .sx-domain-panel .sx-row2{align-items:end;gap:12px 16px}
+.sx .sx-domain-panel .sx-row2>.sx-field{margin-top:0}
+.sx .sx-domain-panel .sx-domain-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px 16px;margin-top:14px}
+.sx .sx-domain-panel .sx-domain-fields>label{display:grid;align-content:end;gap:5px;min-width:0}
+.sx .sx-domain-panel summary{min-height:44px;padding-block:10px;cursor:pointer}
+.sx .sx-domain-panel .sx-fee-stage{display:grid;gap:10px;margin:12px 0;padding:12px;border:1px solid #c3c6cb;border-radius:12px}
+.sx .sx-domain-panel .sx-fee-field{display:grid;gap:4px;min-width:0}

@@ -10,7 +10,8 @@ import { createStudyAccount } from './study-account.mjs';
 import { renderStudyConsent, renderStudyNotices, renderStudyAccountSettings } from './consent-ui.mjs';
 import { POSTS, allPosts, findDate, endDay, dateStatus } from './channel-data.mjs';
 import { renderChannels, renderPost, renderUpcoming, renderNews, icsText } from './channel-ui.mjs';
-import { renderPath, renderPathCard, renderPathPick, pathTarget, stageCounts } from './path-ui.mjs';
+import { renderPath, renderPathCard, renderPathPick, pathTarget, pathPlanSay, stageCounts } from './path-ui.mjs';
+import { handleServiceFeesEvent } from './service-fees-ui.mjs';
 import { docsFor, translateKindOf, translateKindChoice } from './docs-data.mjs';
 import { renderTranslate, draftText, countText as trCountText, ERROR_TEXT } from './translate-ui.mjs';
 import { splitPasted, maskLines, validateTranslateRequest, validateTranslateReply, validateCheckReply, draftRows, TRANSLATE_CONSENT_VERSION } from './translate-shape.mjs';
@@ -137,8 +138,11 @@ let state, blocked = false, storageError = false, localMutation = false, hadDoc 
 let composingEl = null, composingOwner = null, deferredRender = false, deferredFocus = false, compTimer = null, pendingBackup = null;
 function cancelComposition() { composingEl = null; composingOwner = null; deferredRender = false; deferredFocus = false; if (compTimer) { clearTimeout(compTimer); compTimer = null; } }
 const ownerKey = () => { const st = session.status(); return `${st.mode ?? ''}:${st.accountId ?? ''}`; };
+const ownerAccount = (key) => { const s = String(key ?? ''); return s.slice(s.indexOf(':') + 1); };
 function resetForDoc(doc) {
   cancelComposition(); pendingBackup = null;
+  S.workHours = {}; resetPathDraft(null);
+  S.tr = null; S.dc = null;
   S.taskId = null; S.oppId = null; S.compare = []; S.step = 1; S.error = null; S.draft = newDraft();
   S.filter = state.primaryGoal || 'all'; S.help = state.primaryGoal || 'study';
   if (!doc?.state) S.page = 'profile';
@@ -304,6 +308,7 @@ hadDoc = !!session.document()?.state;
 
 const S = { consentAsk: false, consentRefused: false, consentMinor: null, consentGuardian: false, consentBusy: false, consentError: '', consentReturn: null, studyChoice: false, page: state.onboarded ? 'today' : 'onboard', step: 1, draft: null, filter: state.primaryGoal || 'all', compare: [], oppId: null, taskId: null, help: state.primaryGoal || 'study', flash: null, copyMsg: null, error: null, drop: MOTION, practiceOpen: false, univId: null, univFilter: 'all', studyText: {}, studyErrors: {}, channelId: null, postId: null, dateNote: null, docFull: false };
 activeOwner = ownerKey(); wasOnboarded = !!state.onboarded;
+S.workHours = {}; resetPathDraft(null);
 
 function persist() { return commit(state); }
 function commit(next) {
@@ -602,7 +607,7 @@ const DATE_NOTES = {
 const dateNoteText = () => (DATE_NOTES[S.dateNote] ? accL(...DATE_NOTES[S.dateNote]) : '');
 const channelView = () => ({ ...studyView(), posts: CHANNEL_POSTS, condOn: STUDY_ON, persisted: study.persisted(), note: dateNoteText() });
 const channels = () => renderChannels({ ...channelView(), channelId: S.channelId });
-const post = () => renderPost({ ...channelView(), postId: S.postId });
+const post = () => renderPost({ ...channelView(), postId: S.postId, workHours: S.workHours });
 // 다가오는 날은 넣은 날이 하나라도 있으면 카드와 상관없이 오늘 화면에 둔다.
 const upcomingHtml = () => (CHANNEL_ON ? renderUpcoming(channelView()) : '');
 // 새 소식도 카드와 상관없이 둔다. 채널 탭은 모두에게 열리고, 채널의 「오늘 화면에 보이기」가 이 자리를 가리킨다.
@@ -610,17 +615,32 @@ const newsHtml = () => (CHANNEL_ON ? renderNews(channelView()) : '');
 const univ = () => renderUniv({ ...studyView(), filter: S.univFilter });
 // 「이 과정으로 준비하기」 상자는 path-ui가 짓고 대학 자세히에 끼운다(study-ui ↔ path-ui가 서로 부르지 않게).
 const univDetail = () => { const v = { ...channelView(), programId: S.univId }; return renderUnivDetail({ ...v, pathPick: renderPathPick(v, STUDY_PROGRAMS.find((p) => p.id === S.univId)) }); };
-const path = () => renderPath({ ...channelView(), docFull: S.docFull }) + askCtl.markerHtml();
-const pathHtml = () => (STUDY_ON ? renderPathCard(channelView()) : '');
+function resetPathDraft(target) {
+  S.admission = {}; S.serviceFees = {}; S.pathDraftTarget = target;
+}
+function pathView() {
+  const view = channelView();
+  if (S.pathDraftTarget !== view.profile.target) resetPathDraft(view.profile.target);
+  return { ...view, admission: S.admission, serviceFees: S.serviceFees, docFull: S.docFull };
+}
+const path = () => renderPath(pathView()) + askCtl.markerHtml();
+const pathHtml = () => (STUDY_ON ? renderPathCard(pathView()) : '');
 const univCompare = () => renderUnivCompare(studyView());
 const cond = () => renderCond(condView());
 const studyConsent = () => renderStudyConsent({ lang: state.lang, minor: S.consentMinor, guardian: S.consentGuardian, busy: S.consentBusy, error: S.consentError });
 // 서류 번역 초안(번역초안_설계.md). 원문과 초안은 이 메모리(S.tr)에만 둔다. 탭 저장 · 계정 문서 · 서버 어디에도 남기지 않는다.
 // 다른 쪽으로 가면(초안이 있으면 확인받고) 지우고, 계정이 바뀌거나 로그아웃하면 지우며 그동안 온 응답은 버린다.
 const trDoc = () => {
-  const t = S.tr && pathTarget(channelView());
+  const t = S.tr && pathTarget(pathView());
   const d = t ? t.set.all.find((x) => x.id === S.tr.docId) : null;
-  return d ? { doc: d, rules: d.stage === 'visa' ? (t.set.visa.rules || []) : [...(t.set.program.rules || []), ...(t.set.program.unclear || [])] } : null;
+  if (d) return { doc: d, rules: d.stage === 'visa' ? (t.set.visa.rules || []) : [...(t.set.program.rules || []), ...(t.set.program.unclear || [])] };
+  // 로그인 복귀에는 서류 ID만 남는다. 번역할 서류는 복원하되 앞사람의 비자 조건은 이어받지 않는다.
+  if (!S.tr?.loginReturn || t?.plan.status !== 'available') return null;
+  const doc = docsFor(t.program)?.visa?.docs.find(item => item.id === S.tr.docId);
+  return doc ? { doc, rules: [{
+    ko: '비자 제출용 번역 기준은 국적과 신청 국가에 따라 달라요. 내 길에서 두 항목을 선택해 확인하세요.',
+    en: 'Visa translation requirements depend on your nationality and where you apply. Select both in My path to check the guide.'
+  }] } : null;
 };
 const translate = () => {
   const found = trDoc();
@@ -670,7 +690,7 @@ async function trSend() {
 }
 // 서류 점검(서류점검_모의면접_설계.md 1절). 붙여 넣은 글 · 찾은 줄 · 누른 표시는 이 메모리(S.dc)에만 둔다. 지우는 때는 번역 초안과 같다.
 const dcDoc = () => {
-  const t = S.dc && pathTarget(channelView());
+  const t = S.dc && pathTarget(pathView());
   const doc = t ? t.set.all.find((x) => x.id === S.dc.docId && x.stage !== 'visa') : null;
   return doc ? { doc, src: t.set.program, program: t.program } : null;
 };
@@ -755,6 +775,7 @@ function trResume() {
     if (!dcDoc()) { S.dc = null; return false; }
   } else {
     S.tr = newTr(back.id);
+    S.tr.loginReturn = true;
     if (!trDoc()) { S.tr = null; return false; }
   }
   S.page = back.to;
@@ -793,9 +814,12 @@ function render(focus = true) {
   if (!CHANNEL_ON && (S.page === 'channels' || S.page === 'post')) S.page = 'today';
   // 번역 초안: 계정이 바뀌었거나 로그아웃했으면 메모리의 원문과 초안을 지운다. 고른 서류가 없으면 내 길로.
   // 글도 초안도 없는 빈 쪽이면(손님이 이 쪽에서 로그인한 경우) 지우지 않고 새 계정의 빈 쪽으로 남긴다. 고른 나이 · 동의는 넘기지 않는다.
+  // 빈 쪽을 새로 만들 때 로그인 복귀 표시는 같은 계정 ID일 때만 잇는다. 다른 계정이나 손님이 되면 비운다.
   if (S.tr && S.tr.owner !== ownerKey()) {
     const had = S.tr.phase !== 'edit' || S.tr.text;
-    if (had) { S.tr = null; if (S.page === 'translate') S.flash = esc(trMsg('account')); } else S.tr = newTr(S.tr.docId);
+    const sameAccount = ownerAccount(S.tr.owner) !== '' && ownerAccount(S.tr.owner) === ownerAccount(ownerKey());
+    if (had) { S.tr = null; if (S.page === 'translate') S.flash = esc(trMsg('account')); }
+    else S.tr = { ...newTr(S.tr.docId), ...(S.tr.loginReturn && sameAccount ? { loginReturn: true } : {}) };
   }
   if (S.page === 'translate' && (!S.tr || !trDoc())) { S.tr = null; S.page = STUDY_ON ? 'path' : 'today'; }
   // 서류 점검도 같다: 계정이 바뀌면 붙여 넣은 글과 찾은 줄을 지운다. 글이 없으면 새 계정의 빈 쪽으로 남긴다.
@@ -848,6 +872,7 @@ function go(page) {
     if (S.dc?.phase === 'sending' && !confirm(accL('글에서 찾는 중이에요. 지금 떠나면 결과는 버려지고 오늘 한 번이 쓰일 수 있어요. 떠날까요?', 'The search is still running. If you leave, the result is discarded and one of today’s 10 may still be used. Leave?'))) return;
     S.dc = null; trReturnClear();
   } else if (!TR_WAIT_PAGES.includes(page)) trReturnClear();
+  if (S.page === 'path' && page !== 'path') S.serviceFees = {};
   S.drop = MOTION && page !== S.page && (page === 'onboard' || page === 'today'); S.page = page; S.flash = null; S.dateNote = null; S.docFull = false; S.error = null; S.copyMsg = null; S.studyText = {}; S.studyErrors = {}; render(); toTop(); }
 
 function ensureTask(oppId) {
@@ -858,7 +883,14 @@ function ensureTask(oppId) {
   return id;
 }
 
-const jobsFeed = createJobsFeed({ configUrl: './config.json', onChange: () => render(false) });
+const jobsFeed = createJobsFeed({
+  configUrl: './config.json',
+  onChange(feed) {
+    const homeNoticeChanged = S.page === 'today' && state.primaryGoal === 'job'
+      && Boolean(root.querySelector('p.off')) !== (feed.status === 'disabled');
+    if (homeNoticeChanged || root.querySelector('#jobs-heading')) render(false);
+  }
+});
 // 물어보기(AI 상담) · 사람 연결 · 내 상담(AI상담_설계.md). 대화는 이 탭에 가린 글로만 두고, 상태와 그리기는 ask-app.mjs가 맡는다.
 const askCtl = createAskController({
   S, root, session, render, go, say, page: () => S.page, lang: () => state.lang, confirm: (m) => confirm(m), uuid: () => crypto.randomUUID(), now: () => Date.now(),
@@ -1031,6 +1063,7 @@ const ACT = {
       msg = drop ? accL(`이 과정으로 준비해요. 앞 과정의 표시 ${drop}개를 지웠어요.`, `Now preparing for this program. Removed ${drop} earlier mark${drop === 1 ? '' : 's'}.`)
         : accL('이 과정으로 준비해요. 오늘 화면의 「내 길」에서 서류를 챙길 수 있어요.', 'Now preparing for this program. Track the documents in “My path” on Today.');
     }
+    resetPathDraft(studyProfile().target);
     render(false); (root.querySelector(`[data-action="pathPick"][data-id="${id}"]`) || root.querySelector('.page-title'))?.focus(); say(msg);
   },
   trOpen(el) {
@@ -1100,15 +1133,16 @@ const ACT = {
   trFresh() {
     if (!S.tr) return;
     if ((S.tr.phase === 'draft' || S.tr.text) && !confirm(accL('붙여 넣은 글과 초안을 모두 지울까요?', 'Delete the pasted text and the draft?'))) return;
-    const id = S.tr.docId, keep = { age: S.tr.age, remaining: S.tr.remaining };
-    S.tr = { ...newTr(id), remaining: keep.remaining, age: keep.age };
+    const id = S.tr.docId, keep = { age: S.tr.age, remaining: S.tr.remaining, loginReturn: S.tr.loginReturn };
+    // 로그인 복귀로 연 비자 서류는 loginReturn이 있어야 trDoc()이 찾는다. 빠지면 내 길로 튕긴다.
+    S.tr = { ...newTr(id), remaining: keep.remaining, age: keep.age, ...(keep.loginReturn ? { loginReturn: true } : {}) };
     render(false); root.querySelector('#tr-text')?.focus();
   },
   docToggle(el) {
     const id = el.dataset.id, cur = studyProfile(), r = toggleDoc(cur, id, new Date());
     if (r.full) { S.docFull = true; render(false); root.querySelector(`[data-action="docToggle"][data-id="${id}"]`)?.focus(); say(accL('표시가 예순 개라 더 넣을 수 없어요. 다른 과정의 표시를 뺀 뒤 넣어 주세요.', 'You already have 60 marks. Remove some from another program first.')); return; }
     S.docFull = false;
-    const next = studyWrite(r.profile), t = pathTarget({ ...channelView(), profile: next });
+    const next = studyWrite(r.profile), t = pathTarget({ ...pathView(), profile: next });
     render(false);
     const btn = root.querySelector(`[data-action="docToggle"][data-id="${id}"]`), fold = btn && btn.closest('details');
     if (fold) fold.open = true;
@@ -1409,7 +1443,7 @@ Object.assign(ACT, {
   clearGuest: () => {
     if (!confirm(accL('이 탭에 저장된 게스트 자료를 지울까요? 계정에 저장된 자료에는 영향이 없습니다.', 'Clear the guest data saved in this tab? Data saved in your account is not affected.'))) return;
     const r = session.clearGuest();
-    if (accOk(r)) { study.clear(); settleCtl.clear(); S.studyText = {}; S.studyErrors = {}; S.flash = accL('이 탭의 게스트 자료를 지웠습니다.', 'Cleared guest data in this tab.'); say(S.flash); }
+    if (accOk(r)) { study.clear(); settleCtl.clear(); S.workHours = {}; resetPathDraft(null); S.studyText = {}; S.studyErrors = {}; S.flash = accL('이 탭의 게스트 자료를 지웠습니다.', 'Cleared guest data in this tab.'); say(S.flash); }
     render(false);
   },
 });
@@ -1420,7 +1454,14 @@ root.addEventListener('click', (e) => {
   const fail = (err) => { const m = getAccountErrorMessage(err, state.lang); S.flash = esc(m); render(false); say(m); };
   try { Promise.resolve(ACT[el.dataset.action](el)).catch(fail); } catch (err) { fail(err); }
 });
-root.addEventListener('toggle', (e) => { if (e.target?.classList?.contains('practice')) S.practiceOpen = !!e.target.open; }, true);
+function feeEvent(event) {
+  return S.page === 'path' && root.contains(event.target) &&
+    handleServiceFeesEvent(event, { lang: state.lang, serviceFees: S.serviceFees });
+}
+root.addEventListener('toggle', (e) => {
+  if (feeEvent(e)) return;
+  if (e.target?.classList?.contains('practice')) S.practiceOpen = !!e.target.open;
+}, true);
 root.addEventListener('compositionstart', (e) => {
   if (!root.contains(e.target)) return;
   if (compTimer) { clearTimeout(compTimer); compTimer = null; }
@@ -1441,6 +1482,7 @@ root.addEventListener('input', (e) => {
   if (!root.contains(e.target)) return;
   if (e.isComposing) { if (composingEl !== e.target) { composingEl = e.target; composingOwner = ownerKey(); } }
   if (composingEl === e.target && composingOwner !== ownerKey()) return;
+  if (feeEvent(e)) return;
   if (e.target.dataset.action === 'jobQuery') { S.jobQueryText = e.target.value; return; }
   if (askCtl.input(e.target)) return;
   if (settleCtl.input(e.target)) return;
@@ -1479,6 +1521,23 @@ root.addEventListener('input', (e) => {
 });
 root.addEventListener('change', (e) => {
   const a = e.target.dataset.action;
+  if (feeEvent(e)) return;
+  if (a === 'workHoursChange' && S.page === 'post') {
+    S.workHours[e.target.dataset.key] = e.target.value;
+    render(false);
+    const result = root.querySelector('[data-work-result]')?.querySelector('strong');
+    if (result) say(result.textContent);
+    return;
+  }
+  if (e.target.dataset.admissionField && S.page === 'path') {
+    const key = e.target.dataset.admissionField;
+    S.admission[key] = e.target.value;
+    if (key === 'targetTerm') delete S.admission.roundStart;
+    render(false);
+    const summary = pathPlanSay(pathView());
+    if (summary) say(summary);
+    return;
+  }
   if (askCtl.change(e.target)) return;
   if (settleCtl.change(e.target)) return;
   if (careCtl.change(e.target)) return;
@@ -1514,6 +1573,7 @@ root.addEventListener('pointerover', (e) => {
   if (b && !b.hot) { b.v += (e.movementX >= 0 ? -1 : 1) * 22; b.hot = true; setTimeout(() => { b.hot = false; }, 600); }
 });
 root.addEventListener('submit', (e) => {
+  if (feeEvent(e)) return;
   if (!e.target.classList?.contains('jobs-filters')) return;
   e.preventDefault();
   ACT.searchJobs();

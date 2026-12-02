@@ -5,6 +5,7 @@ import { CHANNELS, COLLECTING, monthDay, dateStatus, upcomingDates, featuredPost
 import { financeRule, programById, proofRule, announcedRules } from './study-data.mjs';
 import { matchProgram } from './match.mjs';
 import { isEmptyProfile } from './study-profile.mjs';
+import { renderWorkHours } from './work-hours-ui.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const svg = (p) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${p}</svg>`;
@@ -206,14 +207,16 @@ function showButton(c, off, T) {
 }
 
 /** 글의 날 목록(제목 · 경고 · 저장 안내 · 날 줄). 채널 글과 3단계 「내 길」이 같이 쓴다. */
-function datesBlock(p, T, saved, title) {
+// 한 화면에 날짜 묶음을 둘 둘 때는 둘째 묶음에 다른 id와 단계를 주고, 경고와 저장 안내는 한 번만 보인다.
+function datesBlock(p, T, saved, title, { id = 'sx-dates-h', level = 2, note = true, store = true } = {}) {
   if (!p.dates.length) return '';
   const live = p.dates.some((d) => { const st = dateStatus(d, T.now).state; return st !== 'past' && st !== 'cancelled'; });
-  return `<h2 class="sx-h" id="sx-dates-h" tabindex="-1">${title || T.L('날짜', 'Dates')}</h2>${T.note ? `<p class="sx-store is-warn sx-date-note">${esc(T.note)}</p>` : ''}${live ? storeLine(T) : ''}<ul class="sx-days">${p.dates.map((d) => dateRow(p, d, T, saved)).join('')}</ul>`;
+  const h = level === 3 ? 'h3' : 'h2';
+  return `<${h} class="sx-h" id="${esc(id)}" tabindex="-1">${title || T.L('날짜', 'Dates')}</${h}>${note && T.note ? `<p class="sx-store is-warn sx-date-note">${esc(T.note)}</p>` : ''}${store && live ? storeLine(T) : ''}<ul class="sx-days">${p.dates.map((d) => dateRow(p, d, T, saved)).join('')}</ul>`;
 }
-export function renderDates(view, post, title) {
+export function renderDates(view, post, title, options) {
   const T = ctx(view);
-  return post ? datesBlock(post, T, (T.profile && T.profile.dates) || [], title) : '';
+  return post ? datesBlock(post, T, (T.profile && T.profile.dates) || [], title, options) : '';
 }
 
 export function renderPost(view) {
@@ -229,6 +232,7 @@ export function renderPost(view) {
 <div class="sx-photo is-hero sx-post-hero">${cover(c, T)}${tag ? `<span class="sx-photo-body"><span class="sx-tag white">${esc(tag)}</span></span>` : ''}</div>
 <p class="sx-kicker">${esc(T.pick(c.name))} · ${T.L('올린 날', 'Posted')} ${esc(p.postedAt)}${p.status === 'announced' ? ` <span class="sx-tag is-check">${T.L('계획 발표 · 시행일 미정', 'Announced plan · no start date')}</span>` : ''}</p>
 <h1 class="sx-title page-title" tabindex="-1">${esc(T.pick(p.title))}</h1>${stale}
+${p.id === 'jobs-parttime-d2-d4' ? renderWorkHours(view) : ''}
 <ol class="sx-points">${p.points.map((x) => `<li>${esc(T.pick(x))}</li>`).join('')}</ol>
 ${p.note ? `<p class="sx-note is-box">${esc(T.pick(p.note))}</p>` : ''}
 <p class="sx-src"><b>${T.L('출처', 'Source')}</b> <a href="${esc(p.source.url)}" target="_blank" rel="noopener noreferrer">${esc(T.pick(p.source.title))}${newTab(T)}</a> · ${T.L('확인', 'checked')} ${esc(p.checkedAt)}</p>
