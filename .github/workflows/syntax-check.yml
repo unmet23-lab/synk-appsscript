@@ -93,6 +93,7 @@ jobs:
             /docs/라디오/DJ장면_20261019/구운판/**
             /docs/라디오/무대/**
             /tools/편틀/public/**
+            /tools/lib/오디오청취기준/**
       - name: checkout authorized Talk source inputs
         if: ${{ vars.SYNK_TALK_CI == 'on' }}
         uses: actions/checkout@v5
