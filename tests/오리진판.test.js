@@ -14,14 +14,15 @@ process.env.SYNK_ORIGIN_BOARD_DIR = 기본임시;
 // --원격이 실수로라도 실제 저장소의 원격을 받아 오지 않게, 기본 저장소 뿌리를 없는 자리로 둔다.
 process.env.SYNK_ORIGIN_BOARD_GIT = path.join(기본임시, '없는-저장소');
 // 고객 화면 · 백엔드 장을 반영할 때 부르는 검수 묶음 확인은 시험 안에서 늘 가짜다(실제 검수 도구를 부르지 않게).
-// 가짜는 이름이 ok-로 시작하는 묶음만 지나게 하고, 부른 인자를 곁의 불린.jsonl에 한 줄씩 남긴다.
+// 가짜는 이름(경로 꼴이면 마지막 폴더 이름)이 ok-로 시작하는 묶음만 지나게 하고, 부른 인자를 곁의 불린.jsonl에 한 줄씩 남긴다.
 const 가짜확인 = path.join(기본임시, '가짜확인.js');
 const 가짜확인기록 = path.join(기본임시, '불린.jsonl');
 fs.writeFileSync(가짜확인, [
   "const fs = require('node:fs');",
   "const 인자 = process.argv.slice(2);",
   `fs.appendFileSync(${JSON.stringify(가짜확인기록)}, JSON.stringify(인자) + '\\n');`,
-  "if (String(인자[1]).startsWith('ok-')) { console.log(JSON.stringify({ 통과: true, 사유: [] })); process.exit(0); }",
+  "const 끝이름 = String(인자[1]).split(/[\\\\/]+/).filter(Boolean).pop() || '';",
+  "if (끝이름.startsWith('ok-')) { console.log(JSON.stringify({ 통과: true, 사유: [] })); process.exit(0); }",
   "console.log(JSON.stringify({ 통과: false, 사유: [`${인자[1]}: GPT 답 없음`, '둘째 사유'] }));",
   'process.exit(1);',
 ].join('\n'));
@@ -112,6 +113,12 @@ function 지문(옵션 = {}) {
 
 function 읽기(폴더, id) {
   return fs.readFileSync(path.join(폴더, `${id}.md`), 'utf8');
+}
+
+/** 검토자가 지금 장을 읽은 것으로 설계 검토를 적는다(--지문은 꼭 있어야 하므로, 지금 설계의 지문을 읽어 넘긴다). */
+function 설계검토적기(폴더, id, 값 = {}) {
+  const 지금지문 = 판.설계지문(판.장불러오기(path.join(폴더, `${id}.md`)));
+  return 판.적기({ 폴더, id, 설계검토: true, 지문: 지금지문, ...값 });
 }
 
 function 오류잡기(fn) {
@@ -271,10 +278,12 @@ test('손으로 옮겨 온 장(머리 값 뒤 빈칸, 완료 조건 아래 메�
 
   판.상태옮기기({ 폴더, id, 새상태: '만드는중', 누가: '구현 · 1회차', 현재ms: 지금 });
   const 후 = 읽기(폴더, id);
+  // 만드는중 줄에는 도구가 집을 때의 설계 지문을 적는다
+  const 집은줄 = `- 2026-12-02 12:00 구현 · 1회차: 만드는중 — 설계 「${판.설계지문(판.장풀기(글, `${id}.md`))}」\n`;
   assert.ok(후.includes('- 상태: 만드는중\n'));
   assert.ok(후.includes('- 결과: \n- 검수: \n- 유호님: \n'), '건드리지 않은 머리 줄은 뒤 빈칸까지 그대로');
-  assert.ok(후.endsWith('- 2026-12-02 09:50 총괄: 기획됨 — 판으로 옮김\n- 2026-12-02 12:00 구현 · 1회차: 만드는중\n'));
-  assert.equal(후.replace('- 상태: 만드는중', '- 상태: 기획됨').replace('- 2026-12-02 12:00 구현 · 1회차: 만드는중\n', ''), 글);
+  assert.ok(후.endsWith(`- 2026-12-02 09:50 총괄: 기획됨 — 판으로 옮김\n${집은줄}`), 후);
+  assert.equal(후.replace('- 상태: 만드는중', '- 상태: 기획됨').replace(집은줄, ''), 글);
 });
 
 test('옮김표의 허용된 옮김은 모두 되고, 그 밖의 옮김은 모두 끝 코드 3으로 거절된다', (t) => {
@@ -365,9 +374,10 @@ test('조건이 붙은 옮김: 검수 없이 반영됨, 큼인데 보셨음 없�
   assert.equal(거절코드(() => 옮겨('261202-PULSE-big', '만드는중', { 유호님: '보일 것: 시안 세 장' })), 3);
   // 큼은 보셨음에 더해 설계 검토 기록이 있어야 한다
   assert.match(오류잡기(() => 옮겨('261202-PULSE-big', '만드는중', { 유호님: '보셨음: 12-02 둘째 시안' })).message, /크기 큼인 장은 설계 검토 기록/);
-  판.적기({ 폴더, id: '261202-PULSE-big', 설계검토: true, 글: 'Fable 설계 검토: 흐름 둘 줄임', 누가: 'Fable', 현재ms: 지금 });
+  설계검토적기(폴더, '261202-PULSE-big', { 글: 'Fable 설계 검토: 흐름 둘 줄임', 누가: 'Fable', 현재ms: 지금 });
+  // 집는 줄에 보셨음을 함께 적으면 그 줄(지금 설계)이 보신 설계다
   assert.equal(옮겨('261202-PULSE-big', '만드는중', { 유호님: '보셨음: 12-02 둘째 시안' }).새상태, '만드는중');
-  assert.match(읽기(폴더, '261202-PULSE-big'), /- 유호님: 보셨음: 12-02 둘째 시안\n[\s\S]*만드는중 — 유호님 「보셨음: 12-02 둘째 시안」\n$/);
+  assert.match(읽기(폴더, '261202-PULSE-big'), /- 유호님: 보셨음: 12-02 둘째 시안\n[\s\S]*만드는중 — 유호님 「보셨음: 12-02 둘째 시안」 설계 「[0-9a-f]{12}」\n$/);
 
   장쓰기(폴더, '261202-PULSE-ask', { 상태: '유호님께', 유호님: '보일 것: 시안' });
   assert.equal(거절코드(() => 옮겨('261202-PULSE-ask', '기획됨')), 3);
@@ -425,7 +435,7 @@ test('상태는 머리 값과 기록 한 줄만 바꾸고 나머지 글자는 �
     const 전 = 꾸밈(장글({ 줄끝, 기록: [첫기록] }));
     fs.writeFileSync(경로, 전);
     const r = 판.상태옮기기({ 폴더, id, 새상태: '만드는중', 누가: '구현 · 1회차', 결과: 'docs/x/결과.html', 현재ms: 한국시각('2026-12-02T13:05:00') });
-    assert.equal(r.기록줄, '- 2026-12-02 13:05 구현 · 1회차: 만드는중 — 결과 「docs/x/결과.html」');
+    assert.equal(r.기록줄, `- 2026-12-02 13:05 구현 · 1회차: 만드는중 — 결과 「docs/x/결과.html」 설계 「${지문()}」`, '설계 지문은 줄끝 · BOM과 상관없다');
     const 후 = fs.readFileSync(경로, 'utf8');
     if (줄끝 === '\r\n') assert.ok(!/(^|[^\r])\n/.test(후), `${이름}: 맨 LF가 섞였다`);
     else assert.ok(!후.includes('\r'), `${이름}: CR이 생겼다`);
@@ -463,8 +473,8 @@ test('다음은 끊긴 만드는중을 먼저, 그다음 기획됨을 차례 · 
   // 마지막 기록이 딱 3시간 전이면 아직 누가 만드는 중이다
   장쓰기(폴더, '261129-LAB-stale-2', { 상태: '만드는중', 차례: 1, 만든날: '2026-11-29', 기록: ['- 2026-11-29 10:00 기획: 기획됨', '- 2026-12-02 09:00 구현 · 2회차: 만드는중'] });
   장쓰기(폴더, '261201-PULSE-big-1', { 크기: '큼', 차례: 1, 만든날: '2026-12-01' });
-  // 설계 검토 줄에는 지금 설계의 지문이 있어야 집힌다(지문은 머리와 기록을 보지 않는다)
-  장쓰기(폴더, '261201-PULSE-big-2', { 크기: '큼', 차례: 3, 만든날: '2026-12-01', 유호님: '보셨음: 12-01 좋다', 기록: ['- 2026-12-01 09:00 기획: 기획됨 — 새로 만듦', `- 2026-12-01 10:00 Fable: 설계검토 — 설계 「${지문()}」 글: 흐름 둘 줄임`] });
+  // 설계 검토 줄과 「보셨음:」 줄에는 지금 설계의 지문이 있어야 집힌다(지문은 머리와 기록을 보지 않는다)
+  장쓰기(폴더, '261201-PULSE-big-2', { 크기: '큼', 차례: 3, 만든날: '2026-12-01', 유호님: '보셨음: 12-01 좋다', 기록: [`- 2026-12-01 09:00 기획: 기획됨 — 유호님 「보셨음: 12-01 좋다」 설계 「${지문()}」`, `- 2026-12-01 10:00 Fable: 설계검토 — 설계 「${지문()}」 글: 흐름 둘 줄임`] });
   장쓰기(폴더, '261201-SHIFT-thin-1', { 차례: 1, 만든날: '2026-12-01', 완료: ['- [ ] 하나'] });
   장쓰기(폴더, '261201-LAB-hold', { 상태: '보류', 차례: 1 });
   장쓰기(폴더, '261201-LAB-review', { 상태: '검수중', 차례: 1, 기록: ['- 2026-12-02 11:00 구현: 검수중'] });
@@ -477,7 +487,7 @@ test('다음은 끊긴 만드는중을 먼저, 그다음 기획됨을 차례 · 
   assert.ok(전부.장.slice(1).every((x) => x.이어받기 === false));
   const 뺀 = Object.fromEntries(전부.뺀것.map((x) => [x.id, x.까닭.join(' / ')]));
   assert.deepEqual(Object.keys(뺀).sort(), ['261201-PULSE-big-1', '261201-SHIFT-thin-1']);
-  assert.match(뺀['261201-PULSE-big-1'], /크기 큼인데 유호님 값이 「보셨음:」이 아니다/);
+  assert.match(뺀['261201-PULSE-big-1'], /크기 큼인데 유호님이 보신 기록이 없다/);
   assert.match(뺀['261201-SHIFT-thin-1'], /점검: 「완료 조건」이 1줄이다/);
 
   assert.deepEqual(판.다음({ 폴더, 현재ms: 지금 }).장.map((x) => x.id), ['261129-LAB-stale-1', '261202-LAB-pick-2'], '기본 수는 2');
@@ -498,7 +508,7 @@ test('다음은 끊긴 만드는중을 먼저, 그다음 기획됨을 차례 · 
   assert.deepEqual(r.장.map((x) => x.id), ['261202-LAB-only']);
   assert.deepEqual(r.뺀것.map((x) => x.id), ['261202-PULSE-big']);
   const 글 = 실행(['다음'], 둘째);
-  assert.match(글.stdout, /^\[다음\] 집을 장 1개\n1\. 261202-LAB-only {2}LAB, 작음, 차례 1 {2}시험 장\n뺀 장 1개\n {2}261202-PULSE-big: 크기 큼인데/);
+  assert.match(글.stdout, /^\[다음\] 집을 장 1개\n1\. 261202-LAB-only {2}LAB, 작음, 차례 1 {2}시험 장\n뺀 장 1개\n {2}261202-PULSE-big: 크기 큼인데 유호님이 보신 기록이 없다/);
   장쓰기(둘째, '261202-LAB-only', { 상태: '검수중' });
   const 없음 = 실행(['다음'], 둘째);
   assert.equal(없음.status, 0);
@@ -875,7 +885,7 @@ test('크기 중간 · 큼은 설계 검토 기록이 있어야 만들기 시작
   assert.deepEqual(뺀.까닭, ['설계 검토 기록이 없다']);
   assert.match(오류잡기(() => 판.상태옮기기({ 폴더, id: '261202-PULSE-mid-card', 새상태: '만드는중', 누가: '구현', 현재ms: 지금 })).message, /크기 중간인 장은 설계 검토 기록\(적기 --설계검토\)이 있어야/);
 
-  const r = 판.적기({ 폴더, id: '261202-PULSE-mid-card', 설계검토: true, 글: 'Fable: 데이터 칸 하나 줄이고 시험 계획 더함', 누가: 'Fable', 현재ms: 지금 });
+  const r = 설계검토적기(폴더, '261202-PULSE-mid-card', { 글: 'Fable: 데이터 칸 하나 줄이고 시험 계획 더함', 누가: 'Fable', 현재ms: 지금 });
   assert.equal(r.기록줄, `- 2026-12-02 12:00 Fable: 설계검토 — 설계 「${지문({ 크기: '중간', 차례: 1 })}」 글: Fable: 데이터 칸 하나 줄이고 시험 계획 더함`);
   const 진 = 판.점검({ 폴더, ids: ['261202-PULSE-mid-card'] }).장[0];
   assert.deepEqual([진.까닭, 진.경고], [[], []], '설계검토 줄은 상태 줄로도, 꼴이 다른 줄로도 보지 않는다');
@@ -887,11 +897,11 @@ test('크기 중간 · 큼은 설계 검토 기록이 있어야 만들기 시작
   for (const 상태 of 판.상태목록) {
     const id = `261202-LAB-review-at-${판.상태목록.indexOf(상태)}`;
     장쓰기(폴더, id, { 상태 });
-    const 부르기 = () => 판.적기({ 폴더, id, 설계검토: true, 글: '설계 검토' });
+    const 부르기 = () => 설계검토적기(폴더, id, { 글: '설계 검토' });
     if (['설계중', '유호님께', '기획됨', '보류'].includes(상태)) assert.equal(부르기().종류, '설계검토', 상태);
     else assert.equal(거절코드(부르기), 3, 상태);
   }
-  const c = 실행(['적기', '261202-LAB-review-at-3', '--설계검토', '--글', 'x'], 폴더);
+  const c = 실행(['적기', '261202-LAB-review-at-3', '--설계검토', '--지문', 지문(), '--글', 'x'], 폴더);
   assert.equal(c.status, 3);
   assert.match(c.stderr, /^거절: --설계검토는 설계중, 유호님께, 기획됨, 보류인 장에만 적는다\(지금 만드는중\)/);
 });
@@ -1071,7 +1081,8 @@ test('생략(한도 없음)은 검수 행이 백엔드 하나인 장만, 검수�
   const 생략 = '생략(한도 없음)';
   const 빠짐 = 'GPT 구독 몫과 API 몫 모두 한도라 GPT 검수 생략, Claude 검수는 받음';
   // 필수 GPT 검수가 한도로만 막히고 아무도 끝까지 읽지 않은 백엔드 묶음들
-  for (const 이름 of ['ok-skip-1', 'skip-made-up', 'ok-skip-cli']) 가짜묶음(이름, '백엔드', { GPT: 한도답 });
+  // 묶음 이름에는 그 장의 slug(backend, backend-cli)가 들어 있다(다른 장의 묶음으로 반영하지 못하게)
+  for (const 이름 of ['ok-backend-skip-1', 'backend-skip-made-up', 'ok-backend-cli-skip']) 가짜묶음(이름, '백엔드', { GPT: 한도답 });
   장쓰기(폴더, '261202-전체-backend', { 상태: '검수중', 검수행: '백엔드' });
   장쓰기(폴더, '261202-LAB-content', { 상태: '검수중' });
   장쓰기(폴더, '261202-LAB-both', { 상태: '검수중', 검수행: '고객 화면 + 백엔드', 재는값: 화면재는값 });
@@ -1084,14 +1095,14 @@ test('생략(한도 없음)은 검수 행이 백엔드 하나인 장만, 검수�
   // 내부 도구 장은 통과 값이 「검수 없음(내부 도구)」뿐이라는 앞 규칙에 먼저 걸린다
   assert.match(오류잡기(() => 옮겨('261202-전체-tool', { 검수: 생략, 검수자: 빠짐 })).message, /검수 행이 내부 도구인 장의 통과 값은 「검수 없음\(내부 도구\)」뿐이다/);
   const 전 = 읽기(폴더, '261202-전체-backend');
-  assert.match(오류잡기(() => 옮겨('261202-전체-backend', { 검수: 생략, 검수묶음: 'ok-skip-1' })).message, /--검수자로 무엇이 왜 빠졌는지/);
+  assert.match(오류잡기(() => 옮겨('261202-전체-backend', { 검수: 생략, 검수묶음: 'ok-backend-skip-1' })).message, /--검수자로 무엇이 왜 빠졌는지/);
   assert.match(오류잡기(() => 옮겨('261202-전체-backend', { 검수: 생략, 검수자: 빠짐 })).message, /--검수묶음으로 검수 묶음 이름을 적어야/);
-  assert.match(오류잡기(() => 옮겨('261202-전체-backend', { 검수: 생략, 검수자: 빠짐, 검수묶음: 'skip-made-up' })).message, /검수묶음 「skip-made-up」이 검수 도구의 확인/);
+  assert.match(오류잡기(() => 옮겨('261202-전체-backend', { 검수: 생략, 검수자: 빠짐, 검수묶음: 'backend-skip-made-up' })).message, /검수묶음 「backend-skip-made-up」이 검수 도구의 확인/);
   assert.equal(읽기(폴더, '261202-전체-backend'), 전);
-  assert.equal(옮겨('261202-전체-backend', { 검수: 생략, 검수자: 빠짐, 검수묶음: 'ok-skip-1' }).새상태, '반영됨');
+  assert.equal(옮겨('261202-전체-backend', { 검수: 생략, 검수자: 빠짐, 검수묶음: 'ok-backend-skip-1' }).새상태, '반영됨');
   const 글 = 읽기(폴더, '261202-전체-backend');
   assert.match(글, /- 검수: 생략\(한도 없음\)\n/);
-  assert.ok(글.endsWith(`구현: 반영됨 — 검수 「생략(한도 없음)」 검수자 「${빠짐}」 검수묶음 「ok-skip-1」\n`), 글);
+  assert.ok(글.endsWith(`구현: 반영됨 — 검수 「생략(한도 없음)」 검수자 「${빠짐}」 검수묶음 「ok-backend-skip-1」\n`), 글);
   assert.deepEqual(판.점검({ 폴더, ids: ['261202-전체-backend'] }).장[0].까닭, []);
   // 머리에 손으로 생략을 적은 다른 행의 장은 점검이 잡는다
   장쓰기(폴더, '261202-LAB-hand-skip', { 상태: '반영됨', 검수: 생략 });
@@ -1103,7 +1114,7 @@ test('생략(한도 없음)은 검수 행이 백엔드 하나인 장만, 검수�
 
   // CLI: 예전에는 --검수 "생략(한도 없음)"이 쓰는 법 틀림(2)이었다
   장쓰기(폴더, '261202-전체-backend-cli', { 상태: '검수중', 검수행: '백엔드' });
-  const c = 실행(['상태', '261202-전체-backend-cli', '반영됨', '--누가', '구현', '--검수', 생략, '--검수자', 'GPT 한도로 생략', '--검수묶음', 'ok-skip-cli'], 폴더);
+  const c = 실행(['상태', '261202-전체-backend-cli', '반영됨', '--누가', '구현', '--검수', 생략, '--검수자', 'GPT 한도로 생략', '--검수묶음', 'ok-backend-cli-skip'], 폴더);
   assert.equal(c.status, 0, c.stderr);
   const 줄 = 실행(['숫자'], 폴더).stdout;
   assert.match(줄, /통과 못 함 0건, 검수 생략\(한도 없음\) 2건, 반영 뒤 다시 지적 0건/);
@@ -1113,7 +1124,8 @@ test('고객 화면 · 백엔드 장의 반영은 --검수묶음이 있어야 �
   const 폴더 = 임시판(t);
   const 저장소 = 임시판(t);
   // 끝까지 읽힌 묶음들(확인을 지나는지는 가짜 확인이 이름의 ok-로 가른다)
-  for (const 이름 of ['made-up-1', 'made-up-2', 'ok-screen-1', 'made-up-cli', 'ok-cli']) 가짜묶음(이름, '화면');
+  // 묶음 이름에는 그 장의 slug(screen, server, screen-cli)가 들어 있다
+  for (const 이름 of ['made-up-screen-1', 'made-up-screen-2', 'ok-screen-1', 'made-up-screen-cli', 'ok-screen-cli']) 가짜묶음(이름, '화면');
   가짜묶음('ok-server-1', '백엔드');
   const 옮겨 = (id, 값 = {}) => 판.상태옮기기({ 폴더, id, 새상태: '반영됨', 누가: '검수', 현재ms: 지금, 저장소, 검수: '첫 검수 통과', 검수자: '카본 → Fable', ...값 });
   장쓰기(폴더, '261202-LAB-screen', { 상태: '검수중', 검수행: '고객 화면', 재는값: 화면재는값 });
@@ -1122,17 +1134,17 @@ test('고객 화면 · 백엔드 장의 반영은 --검수묶음이 있어야 �
   assert.match(오류잡기(() => 옮겨('261202-LAB-screen')).message, /^검수 행이 고객 화면인 장은 --검수묶음으로 검수 묶음 이름을 적어야 반영된다/);
   assert.match(오류잡기(() => 옮겨('261202-전체-server', { 검수묶음: ' , ' })).message, /--검수묶음에 묶음 이름이 없다/);
   // 지어낸 묶음 이름은 확인이 막고, 확인이 낸 까닭의 앞부분을 보인다(예전에는 그대로 반영되고 첫 통과로 셌다)
-  const 지어냄 = 오류잡기(() => 옮겨('261202-LAB-screen', { 검수묶음: 'made-up-1' }));
+  const 지어냄 = 오류잡기(() => 옮겨('261202-LAB-screen', { 검수묶음: 'made-up-screen-1' }));
   assert.equal(지어냄.코드, 3);
-  assert.equal(지어냄.message, '검수묶음 「made-up-1」이 검수 도구의 확인(검수묶음.mjs 확인)을 지나지 못했다: made-up-1: GPT 답 없음 / 둘째 사유');
+  assert.equal(지어냄.message, '검수묶음 「made-up-screen-1」이 검수 도구의 확인(검수묶음.mjs 확인)을 지나지 못했다: made-up-screen-1: GPT 답 없음 / 둘째 사유');
   assert.equal(읽기(폴더, '261202-LAB-screen'), 전);
   // 적힌 묶음마다 확인한다. 하나라도 못 지나면 옮기지 않는다
-  assert.match(오류잡기(() => 옮겨('261202-LAB-screen', { 검수묶음: 'ok-screen-1,made-up-2' })).message, /검수묶음 「made-up-2」이/);
+  assert.match(오류잡기(() => 옮겨('261202-LAB-screen', { 검수묶음: 'ok-screen-1,made-up-screen-2' })).message, /검수묶음 「made-up-screen-2」이/);
   assert.equal(옮겨('261202-LAB-screen', { 검수묶음: 'ok-screen-1' }).새상태, '반영됨');
   assert.equal(옮겨('261202-전체-server', { 검수묶음: 'ok-server-1' }).새상태, '반영됨');
   // 확인은 「확인 <이름> --저장소 <이 저장소>」로 불린다
-  assert.deepEqual(불린확인(['ok-screen-1', 'made-up-1', 'ok-server-1']), [
-    ['확인', 'made-up-1', '--저장소', path.resolve(저장소)],
+  assert.deepEqual(불린확인(['ok-screen-1', 'made-up-screen-1', 'ok-server-1']), [
+    ['확인', 'made-up-screen-1', '--저장소', path.resolve(저장소)],
     ['확인', 'ok-screen-1', '--저장소', path.resolve(저장소)],
     ['확인', 'ok-screen-1', '--저장소', path.resolve(저장소)],
     ['확인', 'ok-server-1', '--저장소', path.resolve(저장소)],
@@ -1149,10 +1161,10 @@ test('고객 화면 · 백엔드 장의 반영은 --검수묶음이 있어야 �
 
   // CLI도 같은 길로 막고, 거절 한 줄에 까닭을 보인다
   장쓰기(폴더, '261202-LAB-screen-cli', { 상태: '검수중', 검수행: '고객 화면', 재는값: 화면재는값 });
-  const c = 실행(['상태', '261202-LAB-screen-cli', '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본 → Fable', '--검수묶음', 'made-up-cli'], 폴더);
+  const c = 실행(['상태', '261202-LAB-screen-cli', '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본 → Fable', '--검수묶음', 'made-up-screen-cli'], 폴더);
   assert.equal(c.status, 3);
-  assert.match(c.stderr, /^거절: 검수묶음 「made-up-cli」이 검수 도구의 확인\(검수묶음\.mjs 확인\)을 지나지 못했다: made-up-cli: GPT 답 없음/);
-  assert.equal(실행(['상태', '261202-LAB-screen-cli', '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본 → Fable', '--검수묶음', 'ok-cli'], 폴더).status, 0);
+  assert.match(c.stderr, /^거절: 검수묶음 「made-up-screen-cli」이 검수 도구의 확인\(검수묶음\.mjs 확인\)을 지나지 못했다: made-up-screen-cli: GPT 답 없음/);
+  assert.equal(실행(['상태', '261202-LAB-screen-cli', '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본 → Fable', '--검수묶음', 'ok-screen-cli'], 폴더).status, 0);
 
   // 가짜 확인 스크립트는 시험 실행 안에서만 듣는다(밖에서는 늘 tools/검수묶음.mjs)
   const 본다 = (env) => spawnSync(process.execPath, ['-e', `process.stdout.write(require(${JSON.stringify(도구)}).검수확인스크립트())`], { encoding: 'utf8', env }).stdout;
@@ -1181,15 +1193,15 @@ test('검수 행: 고객 화면 + 백엔드 한 줄을 받고(다른 묶음은 �
   for (const slug of ['content-screen', 'backend-twice', 'three-rows']) assert.match(까닭[`261202-LAB-${slug}`].join(''), /둘 묶을 수 있는 것은 「고객 화면 \+ 백엔드」뿐이다/, slug);
   assert.deepEqual(판.검수행풀기(판.장불러오기(path.join(폴더, '261202-LAB-both-flipped.md'))), { 값: '고객 화면 + 백엔드', 행들: ['고객 화면', '백엔드'], 까닭: null });
 
-  가짜묶음('ok-both-screen', '화면');
-  가짜묶음('made-up-server', '백엔드');
-  가짜묶음('ok-both-server', '백엔드');
+  가짜묶음('ok-both-review-screen', '화면');
+  가짜묶음('made-up-both-review-server', '백엔드');
+  가짜묶음('ok-both-review-server', '백엔드');
   장쓰기(폴더, '261202-LAB-both-review', { 상태: '검수중', 검수행: '고객 화면 + 백엔드', 재는값: 화면재는값 });
   const 옮겨 = (검수묶음) => 판.상태옮기기({ 폴더, id: '261202-LAB-both-review', 새상태: '반영됨', 누가: '검수', 검수: '고쳐서 통과(1회)', 검수자: '카본 → Fable', 검수묶음, 현재ms: 지금 });
-  assert.match(오류잡기(() => 옮겨('ok-both-screen')).message, /^검수 행이 고객 화면 \+ 백엔드인 장은 --검수묶음에 묶음 이름이 둘 이상\(쉼표로\) 있어야 한다/);
-  assert.match(오류잡기(() => 옮겨('ok-both-screen, made-up-server')).message, /검수묶음 「made-up-server」이/);
-  assert.equal(옮겨('ok-both-screen,ok-both-server').새상태, '반영됨');
-  assert.match(읽기(폴더, '261202-LAB-both-review'), / 검수자 「카본 → Fable」 검수묶음 「ok-both-screen, ok-both-server」\n$/);
+  assert.match(오류잡기(() => 옮겨('ok-both-review-screen')).message, /^검수 행이 고객 화면 \+ 백엔드인 장은 --검수묶음에 묶음 이름이 둘 이상\(쉼표로\) 있어야 한다/);
+  assert.match(오류잡기(() => 옮겨('ok-both-review-screen, made-up-both-review-server')).message, /검수묶음 「made-up-both-review-server」이/);
+  assert.equal(옮겨('ok-both-review-screen,ok-both-review-server').새상태, '반영됨');
+  assert.match(읽기(폴더, '261202-LAB-both-review'), / 검수자 「카본 → Fable」 검수묶음 「ok-both-review-screen, ok-both-review-server」\n$/);
 });
 
 test('같은 장을 두 쪽이 함께 고쳐도 잠금이 차례를 세워 어느 기록도 사라지지 않고, 잠금을 못 얻으면 종료 3이며 잠금 파일을 남기지 않는다', async (t) => {
@@ -1246,12 +1258,12 @@ test('같은 장을 두 쪽이 함께 고쳐도 잠금이 차례를 세워 어�
   assert.deepEqual(fs.readdirSync(둘째).filter((f) => !f.endsWith('.md')), []);
 });
 
-test('설계 검토 줄은 그때의 설계 지문을 적고, 중간 · 큼 장은 그 지문이 지금 설계와 같을 때만 집힌다(지문 없는 옛 줄은 맞지 않고, 만드는중 뒤의 장은 그대로)', (t) => {
+test('설계 검토 줄은 검토한 설계 지문을 적고, 중간 · 큼 장은 그 지문이 지금 설계와 같을 때만 집히고 이어받힌다(지문 없는 옛 줄은 어느 쪽도 맞지 않는다)', (t) => {
   const 폴더 = 임시판(t);
   const id = '261202-PULSE-mid';
   const 경로 = 장쓰기(폴더, id, { 크기: '중간' });
   const 옮겨 = (새상태, 값 = {}) => 판.상태옮기기({ 폴더, id, 새상태, 누가: '기획', 현재ms: 지금, ...값 });
-  const 첫 = 판.적기({ 폴더, id, 설계검토: true, 글: 'Fable: 칸 하나 줄임', 누가: 'Fable', 현재ms: 지금 });
+  const 첫 = 설계검토적기(폴더, id, { 글: 'Fable: 칸 하나 줄임', 누가: 'Fable', 현재ms: 지금 });
   const 처음지문 = 판.설계지문(판.장불러오기(경로));
   assert.match(처음지문, /^[0-9a-f]{12}$/);
   assert.equal(첫.기록줄, `- 2026-12-02 12:00 Fable: 설계검토 — 설계 「${처음지문}」 글: Fable: 칸 하나 줄임`);
@@ -1274,19 +1286,27 @@ test('설계 검토 줄은 그때의 설계 지문을 적고, 중간 · 큼 장�
   assert.equal(막힘.코드, 3);
   assert.match(막힘.message, /^크기 중간인 장은 지금 설계를 본 설계 검토가 있어야 만들기 시작한다: 설계가 검토 뒤에 바뀌었다/);
   // 바뀐 설계로 다시 검토를 적으면 집힌다
-  판.적기({ 폴더, id, 설계검토: true, 글: 'Fable: 결제 화면 흐름 봄', 누가: 'Fable', 현재ms: 지금 });
+  설계검토적기(폴더, id, { 글: 'Fable: 결제 화면 흐름 봄', 누가: 'Fable', 현재ms: 지금 });
   assert.deepEqual(판.다음({ 폴더, 수: 10, 현재ms: 지금 }).장.map((x) => x.id), [id]);
   assert.equal(옮겨('만드는중').새상태, '만드는중');
 
-  // 지문 없는 옛 설계 검토 줄은 맞지 않는 것으로 본다. 이미 만드는중 뒤로 간 장의 이어받기는 검토 줄이 있기만 하면 된다
-  장쓰기(폴더, '261202-SHIFT-old-review', { 크기: '큼', 유호님: '보셨음: 12-02 좋다', 기록: ['- 2026-12-02 09:00 기획: 기획됨', '- 2026-12-02 09:30 Fable: 설계검토 — 옛 꼴 검토'] });
+  // 지문 없는 옛 설계 검토 줄은 새로 집을 때 맞지 않는 것으로 본다(유호님이 보신 줄은 지금 설계를 본 것이어도)
+  장쓰기(폴더, '261202-SHIFT-old-review', { 크기: '큼', 유호님: '보셨음: 12-02 좋다', 기록: [`- 2026-12-02 09:00 기획: 기획됨 — 유호님 「보셨음: 12-02 좋다」 설계 「${지문()}」`, '- 2026-12-02 09:30 Fable: 설계검토 — 옛 꼴 검토'] });
+  // 이미 집은 옛 장(만드는중 줄에도 검토 줄에도 지문이 없다)은 이어받기를 막지 않고 알림 한 줄을 붙인다(넷째 판 앞 절반은 이 장을 뺐다)
   장쓰기(폴더, '261201-전체-old-build', { 크기: '중간', 상태: '만드는중', 기록: ['- 2026-12-01 09:00 기획: 기획됨', '- 2026-12-01 09:30 Fable: 설계검토 — 옛 꼴 검토', '- 2026-12-01 10:00 구현: 만드는중'] });
   const r = 판.다음({ 폴더, 수: 10, 현재ms: 지금 });
   assert.deepEqual(r.장.map((x) => [x.id, x.이어받기]), [['261201-전체-old-build', true]]);
-  assert.match(r.뺀것.find((x) => x.id === '261202-SHIFT-old-review').까닭.join(' / '), /^마지막 설계 검토 줄에 설계 지문이 없다/);
-  const c = 실행(['다음'], 폴더);
+  const 옛알림 = `집을 때의 설계 지문이 기록에 없는 장이다(이 판 전에 집은 장). 설계가 그대로인지 대 보지 않고 지나간다(지금 설계 ${지문()})`;
+  assert.deepEqual(r.장[0].알림, [옛알림]);
+  assert.deepEqual(r.뺀것.find((x) => x.id === '261202-SHIFT-old-review').까닭, ['마지막 설계 검토 줄에 설계 지문이 없다(지문을 적기 전 줄이라 지금 설계를 본 것인지 모른다). 설계 검토를 다시 받아 적는다']);
+  const c = 실행(['다음', '--수', '10'], 폴더);
   assert.equal(c.status, 0, c.stderr);
+  assert.ok(c.stdout.includes(`261201-전체-old-build  전체, 중간, 차례 1  시험 장\n   알림: ${옛알림}\n`), c.stdout);
   assert.match(c.stdout, /\n {2}261202-SHIFT-old-review: 마지막 설계 검토 줄에 설계 지문이 없다/);
+  // 적기 --이어받음도 같은 답이다(받고, 같은 알림을 stderr에 찍는다)
+  const 이 = 실행(['적기', '261201-전체-old-build', '--이어받음', '--글', '이어받음', '--누가', '구현 · 2회차'], 폴더);
+  assert.equal(이.status, 0, 이.stderr);
+  assert.equal(이.stderr.trim(), `알림: ${옛알림}`);
 });
 
 test('놓임은 이어받음이나 상태 옮김이 적힐 때까지 이어지고, 적기 --이어받음은 만드는중 · 검수중에만 받는다(같은 상태로 옮기는 명령은 여전히 거절)', (t) => {
@@ -1478,35 +1498,39 @@ test('반영은 검수 행을 읽을 수 있어야 한다: 줄이 없거나 둘�
 
 test('반영할 때 묶음 폴더를 읽어 종류를 검수 행과 맞춰 보고, 같은 이름 두 번과 종류를 못 읽는 묶음은 확인 전에 거절한다', (t) => {
   const 폴더 = 임시판(t);
-  가짜묶음('ok-kind-screen', '화면');
-  가짜묶음('ok-kind-screen-2', '화면');
-  가짜묶음('ok-kind-server', '백엔드');
-  const 이상한종류 = 가짜묶음('ok-kind-doc', '문서');
-  const 깨진 = 가짜묶음('ok-kind-broken', '백엔드');
+  // 묶음 이름에는 그 장의 slug(both, server)가 들어 있다
+  가짜묶음('ok-both-kind-screen', '화면');
+  가짜묶음('ok-both-kind-screen-2', '화면');
+  가짜묶음('ok-both-kind-backend', '백엔드');
+  가짜묶음('ok-server-kind-screen', '화면');
+  가짜묶음('ok-server-kind-backend', '백엔드');
+  const 이상한종류 = 가짜묶음('ok-server-kind-doc', '문서');
+  const 깨진 = 가짜묶음('ok-server-kind-broken', '백엔드');
   fs.writeFileSync(path.join(깨진, '묶음.json'), '{ 깨진 JSON');
   const 반영 = (id, 검수묶음) => 판.상태옮기기({ 폴더, id, 새상태: '반영됨', 누가: '검수', 검수: '첫 검수 통과', 검수자: '카본 → Fable', 검수묶음, 현재ms: 지금 });
   장쓰기(폴더, '261202-LAB-both', { 상태: '검수중', 검수행: '고객 화면 + 백엔드', 재는값: 화면재는값 });
   장쓰기(폴더, '261202-전체-server', { 상태: '검수중', 검수행: '백엔드' });
-  const 전불린 = 불린확인(['ok-kind-screen', 'ok-kind-screen-2', 'ok-kind-server']).length;
+  const 이름들 = ['ok-both-kind-screen', 'ok-both-kind-screen-2', 'ok-both-kind-backend', 'ok-server-kind-screen', 'ok-server-kind-backend'];
+  const 전불린 = 불린확인(이름들).length;
 
   // 같은 화면 묶음을 두 번 줘서 화면 + 백엔드 장을 넘기던 길
-  assert.equal(오류잡기(() => 반영('261202-LAB-both', 'ok-kind-screen, ok-kind-screen')).message, '--검수묶음에 같은 묶음이 두 번 있다: ok-kind-screen');
+  assert.equal(오류잡기(() => 반영('261202-LAB-both', 'ok-both-kind-screen, ok-both-kind-screen')).message, '--검수묶음에 같은 묶음이 두 번 있다: ok-both-kind-screen');
   // 화면 묶음 둘로는 백엔드 행이 비고, 백엔드 장에 화면 묶음만 주면 백엔드 행이 빈다
-  assert.equal(오류잡기(() => 반영('261202-LAB-both', 'ok-kind-screen, ok-kind-screen-2')).message, '검수 행 「백엔드」를 채울 백엔드 묶음이 없다(적힌 묶음: ok-kind-screen 화면, ok-kind-screen-2 화면)');
-  assert.equal(오류잡기(() => 반영('261202-전체-server', 'ok-kind-screen')).message, '검수 행 「백엔드」를 채울 백엔드 묶음이 없다(적힌 묶음: ok-kind-screen 화면)');
+  assert.equal(오류잡기(() => 반영('261202-LAB-both', 'ok-both-kind-screen, ok-both-kind-screen-2')).message, '검수 행 「백엔드」를 채울 백엔드 묶음이 없다(적힌 묶음: ok-both-kind-screen 화면, ok-both-kind-screen-2 화면)');
+  assert.equal(오류잡기(() => 반영('261202-전체-server', 'ok-server-kind-screen')).message, '검수 행 「백엔드」를 채울 백엔드 묶음이 없다(적힌 묶음: ok-server-kind-screen 화면)');
   // 종류를 읽지 못하는 묶음(폴더 없음, 깨진 목록, 화면 · 백엔드가 아닌 종류)
-  assert.match(오류잡기(() => 반영('261202-전체-server', 'ok-kind-missing')).message, /^검수묶음 「ok-kind-missing」을 읽지 못해 반영할 수 없다: 묶음 목록\(.*ok-kind-missing.묶음\.json\)을 읽지 못했다$/);
-  assert.match(오류잡기(() => 반영('261202-전체-server', 'ok-kind-broken')).message, /^검수묶음 「ok-kind-broken」을 읽지 못해 반영할 수 없다: 묶음 목록\(/);
-  assert.equal(오류잡기(() => 반영('261202-전체-server', 'ok-kind-doc')).message, '검수묶음 「ok-kind-doc」을 읽지 못해 반영할 수 없다: 묶음 목록의 종류가 화면이나 백엔드가 아니다(문서)');
-  assert.equal(불린확인(['ok-kind-screen', 'ok-kind-screen-2', 'ok-kind-server']).length, 전불린, '종류가 안 맞으면 확인을 부르기 전에 멈춘다');
+  assert.match(오류잡기(() => 반영('261202-전체-server', 'ok-server-kind-missing')).message, /^검수묶음 「ok-server-kind-missing」을 읽지 못해 반영할 수 없다: 묶음 목록\(.*ok-server-kind-missing.묶음\.json\)을 읽지 못했다$/);
+  assert.match(오류잡기(() => 반영('261202-전체-server', 'ok-server-kind-broken')).message, /^검수묶음 「ok-server-kind-broken」을 읽지 못해 반영할 수 없다: 묶음 목록\(/);
+  assert.equal(오류잡기(() => 반영('261202-전체-server', 'ok-server-kind-doc')).message, '검수묶음 「ok-server-kind-doc」을 읽지 못해 반영할 수 없다: 묶음 목록의 종류가 화면이나 백엔드가 아니다(문서)');
+  assert.equal(불린확인(이름들).length, 전불린, '종류가 안 맞으면 확인을 부르기 전에 멈춘다');
   assert.ok(fs.existsSync(이상한종류));
 
   // 맞는 종류가 다 있으면 옮긴다(남는 종류의 묶음이 더 있어도 된다)
-  assert.equal(반영('261202-LAB-both', 'ok-kind-server, ok-kind-screen').새상태, '반영됨');
-  assert.equal(반영('261202-전체-server', 'ok-kind-screen, ok-kind-server').새상태, '반영됨');
+  assert.equal(반영('261202-LAB-both', 'ok-both-kind-backend, ok-both-kind-screen').새상태, '반영됨');
+  assert.equal(반영('261202-전체-server', 'ok-server-kind-screen, ok-server-kind-backend').새상태, '반영됨');
   // 묶음 이름이 경로 꼴이면 그 폴더를 그대로 읽는다(검수묶음.mjs와 같은 자리)
-  assert.equal(판.검수폴더(path.join(가짜검수뿌리, 'ok-kind-server')), path.join(가짜검수뿌리, 'ok-kind-server'));
-  assert.equal(판.검수폴더('ok-kind-server'), path.join(가짜검수뿌리, 'ok-kind-server'));
+  assert.equal(판.검수폴더(path.join(가짜검수뿌리, 'ok-server-kind-backend')), path.join(가짜검수뿌리, 'ok-server-kind-backend'));
+  assert.equal(판.검수폴더('ok-server-kind-backend'), path.join(가짜검수뿌리, 'ok-server-kind-backend'));
 });
 
 test('통과 값은 묶음마다 끝까지 읽은 검수자가 있을 때만, 생략(한도 없음)은 아무도 끝까지 읽지 않고 한도 생략 증거가 있을 때만 받는다', (t) => {
@@ -1549,10 +1573,11 @@ test('통과 값은 묶음마다 끝까지 읽은 검수자가 있을 때만, �
     assert.equal(오류잡기(() => 반영(id, 이름, 생략)).message, `검수묶음 「${이름}」에는 한도로 생략된 증거가 없다. 「생략(한도 없음)」은 필수 검수가 한도로 빠졌을 때만 쓴다`, 이름);
   }
   // 화면 + 백엔드 장의 백엔드 묶음이 한도로 생략됐으면 통과로도 생략으로도 적지 못한다(생략은 백엔드 하나인 장만)
-  가짜묶음('ok-both-screen-read', '화면');
+  가짜묶음('ok-both-skip-screen-read', '화면');
+  가짜묶음('ok-both-skip-backend', '백엔드', { GPT: 한도답 });
   장쓰기(폴더, '261202-LAB-both-skip', { 상태: '검수중', 검수행: '고객 화면 + 백엔드', 재는값: 화면재는값 });
-  assert.match(오류잡기(() => 반영('261202-LAB-both-skip', 'ok-both-screen-read, ok-skip-only', '첫 검수 통과')).message, /「ok-skip-only」은 끝까지 읽은 검수자가 없다/);
-  assert.match(오류잡기(() => 반영('261202-LAB-both-skip', 'ok-both-screen-read, ok-skip-only', 생략)).message, /백엔드 하나인 장에만 쓴다/);
+  assert.match(오류잡기(() => 반영('261202-LAB-both-skip', 'ok-both-skip-screen-read, ok-both-skip-backend', '첫 검수 통과')).message, /「ok-both-skip-backend」은 끝까지 읽은 검수자가 없다/);
+  assert.match(오류잡기(() => 반영('261202-LAB-both-skip', 'ok-both-skip-screen-read, ok-both-skip-backend', 생략)).message, /백엔드 하나인 장에만 쓴다/);
   // 읽은 결과를 그대로 돌려준다
   assert.deepEqual(판.검수묶음읽기('ok-claude-read'), { 이름: 'ok-claude-read', 폴더: path.join(가짜검수뿌리, 'ok-claude-read'), 종류: '백엔드', 읽은: ['Claude'], 생략: true, 까닭: null });
 });
@@ -1584,44 +1609,48 @@ test('이어받음은 놓였거나 끊긴 장만 받고, 이미 주인이 있으
   assert.match(c.stderr, /^거절: 이 장은 지금 주인이 있다: 구현 · 3회차\(2026-12-02 16:01에 이어받음\)/);
 });
 
-test('크기 큼인 장을 설계중으로 되돌리면 「보셨음:」을 「다시 보여 드릴 것(되돌림 전: …)」으로 바꾸고, 유호님께를 다시 거쳐야 집힌다', (t) => {
+test('크기 큼인 장을 설계중으로 되돌려도 머리의 「보셨음:」은 그대로 두고, 설계를 고치지 않았으면 다시 여쭙지 않으며, 고쳤으면 유호님께를 다시 거쳐야 집힌다', (t) => {
   const 폴더 = 임시판(t);
   const id = '261202-PULSE-big-back';
-  const 경로 = 장쓰기(폴더, id, { 크기: '큼', 상태: '만드는중', 유호님: '보셨음: 12-01 가입 설계 「좋다」', 기록: ['- 2026-12-02 10:00 구현: 만드는중'] });
+  const 경로 = 장쓰기(폴더, id, { 크기: '큼', 상태: '설계중', 기록: ['- 2026-12-02 09:00 기획: 설계중 — 새로 만듦'] });
   const 옮겨 = (새상태, 값 = {}) => 판.상태옮기기({ 폴더, id, 새상태, 누가: '구현', 현재ms: 지금, ...값 });
+  // 대화에서 바로 보시고 좋다고 하신 설계(설계중 → 기획됨에 보셨음): 그 줄의 지문이 보신 설계다
+  설계검토적기(폴더, id, { 글: 'Fable: 가입 흐름 봄', 누가: 'Fable', 현재ms: 지금 });
+  const 보신지문 = 지문();
+  assert.ok(옮겨('기획됨', { 유호님: '보셨음: 12-01 가입 설계 좋다' }).기록줄.endsWith(`기획됨 — 유호님 「보셨음: 12-01 가입 설계 좋다」 설계 「${보신지문}」`));
+  옮겨('만드는중');
   // 되돌리며 보셨음을 새로 적지는 못한다
   assert.match(오류잡기(() => 옮겨('설계중', { 글: '결제를 더한다', 유호님: '보셨음: 12-02 결제도 좋다' })).message, /^크기 큼인 장을 설계중으로 되돌릴 때는 --유호님에 「보셨음:」을 적지 않는다/);
-  const r = 옮겨('설계중', { 글: '결제를 더한다' });
-  const 바뀐값 = '다시 보여 드릴 것(되돌림 전: 보셨음: 12-01 가입 설계 좋다)';
-  assert.equal(r.기록줄, `- 2026-12-02 12:00 구현: 설계중 — 유호님 「${바뀐값}」 글: 결제를 더한다`);
-  assert.match(읽기(폴더, id), new RegExp(`\\n- 유호님: ${바뀐값.replace(/[()]/g, '\\$&')}\\n`));
-  assert.deepEqual(판.점검({ 폴더, ids: [id] }).장[0].까닭, [], '바뀐 유호님 값도 점검을 지난다');
-  // 바뀐 설계로 설계 검토를 받고 기획됨으로 올려도, 보셨음이 없어 집히지 않는다(예전에는 옛 보셨음으로 다시 집혔다)
+  // 되돌려도 머리의 유호님 칸은 건드리지 않는다(예전에는 「다시 보여 드릴 것(…)」으로 바꿨다)
+  const r = 옮겨('설계중', { 글: '결제를 더할지 본다' });
+  assert.equal(r.기록줄, '- 2026-12-02 12:00 구현: 설계중 — 글: 결제를 더할지 본다');
+  assert.match(읽기(폴더, id), /\n- 유호님: 보셨음: 12-01 가입 설계 좋다\n/);
+  // 설계를 고치지 않고 기획됨으로 올리면 보신 설계 그대로라 다시 여쭙지 않고 집힌다
+  옮겨('기획됨', { 글: '그대로 간다' });
+  assert.deepEqual(판.다음({ 폴더, 수: 10, 현재ms: 지금 }).장.map((x) => x.id), [id]);
+  // 고쳐서 설계 검토를 다시 받고 기획됨으로 올리면, 보신 설계가 아니라 집히지 않는다
+  옮겨('설계중', { 글: '결제를 더한다' });
   fs.writeFileSync(경로, 읽기(폴더, id).replace('- 하루 한 장면 카드\n', '- 하루 한 장면 카드와 결제\n'));
-  판.적기({ 폴더, id, 설계검토: true, 글: 'Fable: 결제 흐름 봄', 누가: 'Fable', 현재ms: 지금 });
+  const 바뀐지문 = 판.설계지문(판.장불러오기(경로));
+  설계검토적기(폴더, id, { 글: 'Fable: 결제 흐름 봄', 누가: 'Fable', 현재ms: 지금 });
   옮겨('기획됨', { 글: '결제를 더함' });
-  assert.deepEqual(판.다음({ 폴더, 수: 10, 현재ms: 지금 }).뺀것.find((x) => x.id === id).까닭, ['크기 큼인데 유호님 값이 「보셨음:」이 아니다']);
-  assert.match(오류잡기(() => 옮겨('만드는중')).message, /크기 큼인 장은 유호님 값이 「보셨음:」일 때만 만드는중으로 간다/);
-  // 유호님께 보여 드리고 보셨음을 받으면 다시 집힌다
+  const 까닭 = `유호님이 보신 뒤 설계가 바뀌었다(보신 설계 ${보신지문}, 지금 ${바뀐지문}). 유호님께 다시 올린다`;
+  assert.deepEqual(판.다음({ 폴더, 수: 10, 현재ms: 지금 }).뺀것.find((x) => x.id === id).까닭, [까닭]);
+  assert.equal(오류잡기(() => 옮겨('만드는중')).message, `크기 큼인 장은 유호님이 지금 설계를 보셨어야 만드는중으로 간다: ${까닭}`);
+  // 유호님께 보여 드리고 보셨음을 받으면 다시 집힌다(올리는 줄과 보셨음 줄에 지문이 적힌다)
   옮겨('설계중', { 글: '유호님께 보여 드린다' });
-  옮겨('유호님께', { 유호님: '보일 것: 결제를 더한 설계' });
+  assert.ok(옮겨('유호님께', { 유호님: '보일 것: 결제를 더한 설계' }).기록줄.endsWith(`유호님 「보일 것: 결제를 더한 설계」 설계 「${바뀐지문}」`));
   옮겨('기획됨', { 유호님: '보셨음: 12-02 결제 좋다' });
   assert.deepEqual(판.다음({ 폴더, 수: 10, 현재ms: 지금 }).장.map((x) => x.id), [id]);
 
-  // 검수중에서 되돌려도 같고, --유호님에 보셨음이 아닌 값을 주면 그 값을 쓴다
+  // 검수중에서 되돌려도 머리 값은 그대로이고, --유호님에 보셨음이 아닌 값을 주면 그 값을 쓴다(그 줄에 지문도 적는다)
   장쓰기(폴더, '261202-PULSE-big-review', { 크기: '큼', 상태: '검수중', 유호님: '보셨음: 12-01 좋다' });
   판.상태옮기기({ 폴더, id: '261202-PULSE-big-review', 새상태: '설계중', 누가: '검수', 검수: '통과 못 함', 검수자: '카본', 글: '흐름이 틀림', 현재ms: 지금 });
-  assert.match(읽기(폴더, '261202-PULSE-big-review'), /\n- 유호님: 다시 보여 드릴 것\(되돌림 전: 보셨음: 12-01 좋다\)\n/);
+  assert.match(읽기(폴더, '261202-PULSE-big-review'), /\n- 유호님: 보셨음: 12-01 좋다\n/);
   장쓰기(폴더, '261202-PULSE-big-own', { 크기: '큼', 상태: '만드는중', 유호님: '보셨음: 12-01 좋다' });
-  판.상태옮기기({ 폴더, id: '261202-PULSE-big-own', 새상태: '설계중', 누가: '구현', 글: '바꾼다', 유호님: '보일 것: 결제 흐름', 현재ms: 지금 });
+  const 자기값 = 판.상태옮기기({ 폴더, id: '261202-PULSE-big-own', 새상태: '설계중', 누가: '구현', 글: '바꾼다', 유호님: '보일 것: 결제 흐름', 현재ms: 지금 });
   assert.match(읽기(폴더, '261202-PULSE-big-own'), /\n- 유호님: 보일 것: 결제 흐름\n/);
-  // 크기 중간이나, 보셨음이 아닌 큼은 그대로 둔다
-  장쓰기(폴더, '261202-PULSE-mid-back', { 크기: '중간', 상태: '만드는중', 유호님: '보셨음: 12-01 좋다' });
-  판.상태옮기기({ 폴더, id: '261202-PULSE-mid-back', 새상태: '설계중', 누가: '구현', 글: '바꾼다', 현재ms: 지금 });
-  assert.match(읽기(폴더, '261202-PULSE-mid-back'), /\n- 유호님: 보셨음: 12-01 좋다\n/);
-  장쓰기(폴더, '261202-PULSE-big-wait', { 크기: '큼', 상태: '만드는중', 유호님: '차례: 결제 계정' });
-  판.상태옮기기({ 폴더, id: '261202-PULSE-big-wait', 새상태: '설계중', 누가: '구현', 글: '바꾼다', 현재ms: 지금 });
-  assert.match(읽기(폴더, '261202-PULSE-big-wait'), /\n- 유호님: 차례: 결제 계정\n/);
+  assert.equal(자기값.기록줄, `- 2026-12-02 12:00 구현: 설계중 — 유호님 「보일 것: 결제 흐름」 설계 「${지문()}」 글: 바꾼다`);
 });
 
 test('설계 검토에 --지문을 주면 그 값이 지금 설계와 같을 때만 적고, 보기 --json은 장마다 설계 지문을 보인다', (t) => {
@@ -1652,4 +1681,476 @@ test('설계 검토에 --지문을 주면 그 값이 지금 설계와 같을 때
   assert.equal(실행(['적기', id, '--지문', 맡긴지문, '--글', '메모'], 폴더).status, 2);
   assert.equal(실행(['적기', id, '--설계검토', '--지문', 'abc', '--글', 'x'], 폴더).status, 2);
   assert.equal(거절코드(() => 판.적기({ 폴더, id, 놓음: true, 지문: 맡긴지문, 글: 'x' })), 2);
+});
+
+// ── 12-02 GPT 셋째 검수(origin-roles-20261202-c) 고침 ──────────────────────
+
+test('적기 --설계검토는 --지문이 꼭 있어야 한다: 없으면 종료 2와 맡기는 법을 알리고 장을 건드리지 않는다', (t) => {
+  const 폴더 = 임시판(t);
+  const id = '261202-PULSE-need-fp';
+  장쓰기(폴더, id, { 크기: '중간' });
+  const 전 = 읽기(폴더, id);
+  const 안내 = '--설계검토에는 --지문이 꼭 있어야 한다. 검토를 맡길 때 보기 --json의 설계지문 값을 검토자에게 넘기고 그 값을 준다';
+  // 예전에는 --지문을 빼면 도구가 적는 순간의 지문을 찍어, 검토 뒤에 바뀐 설계가 검토받은 것으로 적혔다
+  const e = 오류잡기(() => 판.적기({ 폴더, id, 설계검토: true, 글: 'Fable: 봄', 누가: 'Fable', 현재ms: 지금 }));
+  assert.deepEqual([e.코드, e.message], [2, 안내]);
+  const c = 실행(['적기', id, '--설계검토', '--글', 'Fable: 봄', '--누가', 'Fable'], 폴더);
+  assert.equal(c.status, 2);
+  assert.equal(c.stderr.trim(), 안내);
+  // 설계검토를 받지 않는 상태의 장이어도 쓰는 법(2)이 먼저다
+  장쓰기(폴더, '261202-PULSE-need-fp-build', { 크기: '중간', 상태: '만드는중' });
+  assert.equal(실행(['적기', '261202-PULSE-need-fp-build', '--설계검토', '--글', 'x'], 폴더).status, 2);
+  assert.equal(읽기(폴더, id), 전);
+  assert.deepEqual(판.다음({ 폴더, 수: 10, 현재ms: 지금 }).뺀것.find((x) => x.id === id).까닭, ['설계 검토 기록이 없다']);
+  assert.deepEqual(fs.readdirSync(폴더).filter((f) => !f.endsWith('.md')), [], '잠금 파일을 남기지 않는다');
+  // 쓰는 법도 --지문을 --설계검토의 짝으로 보인다
+  assert.match(실행(['모르는명령'], 폴더).stderr, /\[--지적 \| --놓음 \| --이어받음 \| --설계검토 --지문 <검토한 설계 지문>\]/);
+});
+
+test('설계 지문은 목록 줄의 완료 표시([x] · [X])를 보지 않고, 표시가 없는 글의 지문은 고치기 전 값 그대로다', () => {
+  const 완료 = ['- [ ] 카드 7장', '  - [ ] 들여 쓴 하위 조건', '* [ ] 별표 목록 조건', '- [ ] 글 안의 [ ] 표시는 그대로'];
+  const 글 = 장글({ 크기: '중간', 완료 });
+  const 지문값 = (g) => 판.설계지문(판.장풀기(g, '261202-PULSE-x.md'));
+  // 고치기 전 도구(bba65b0d8a 판)가 이 글에 낸 값이다. 이미 적힌 설계검토 줄이 그대로 맞으려면 표시가 없는 글은 한 글자도 다르지 않아야 한다
+  assert.equal(지문값(글), '21adec222431');
+  const 표시 = 글.replace('- [ ] 카드 7장', '- [x] 카드 7장').replace('  - [ ] 들여 쓴', '  - [X] 들여 쓴').replace('* [ ] 별표', '* [x] 별표');
+  assert.notEqual(표시, 글);
+  assert.equal(지문값(표시), '21adec222431', '완료 표시는 지문을 바꾸지 않는다');
+  assert.equal(지문값(표시.replace(/\n/g, '\r\n')), '21adec222431');
+  // 목록 표시 자리가 아닌 [x](줄 가운데)와 「+ 」 목록은 고르지 않는다(설계 글을 바꾼 것으로 본다)
+  assert.notEqual(지문값(글.replace('글 안의 [ ] 표시', '글 안의 [x] 표시')), '21adec222431');
+  const 더하기 = 글.replace('* [ ] 별표', '+ [ ] 별표');
+  assert.notEqual(지문값(더하기.replace('+ [ ] 별표', '+ [x] 별표')), 지문값(더하기));
+});
+
+test('이어받기는 집을 때의 설계와 대조한다(크기를 가리지 않는다): 완료 표시만 바뀌면 이어받고, 집은 뒤 본문을 고치면 뺀 장에 두고 --이어받음 · --놓음도 되돌리는 길을 알리며 거절한다', (t) => {
+  const 폴더 = 임시판(t);
+  const 시각 = (s) => 한국시각(`2026-12-02T${s}:00`);
+  const 경로 = (id) => path.join(폴더, `${id}.md`);
+  const 지문지금 = (id) => 판.설계지문(판.장불러오기(경로(id)));
+  const 되돌림글 = (id, 집은, 지금지문) => `집은 뒤 장의 본문이 바뀌었다(집을 때 ${집은}, 지금 ${지금지문}). \`git log -p -- ${경로(id)}\`로 바뀐 줄을 보고 집을 때의 글로 되돌린다(완료 조건의 표시는 둬도 된다). 덧붙일 것은 적기로 기록에 남긴다. 설계를 정말 바꿔야 하면 설계중으로 되돌린다`;
+  const 옛알림 = (id) => `집을 때의 설계 지문이 기록에 없는 장이다(이 판 전에 집은 장). 설계가 그대로인지 대 보지 않고 지나간다(지금 설계 ${지문지금(id)})`;
+  // 08:30 설계 검토(검토자가 읽은 지문), 09:00 집음(도구가 만드는중 줄에 지문을 적는다), 11:00 못 끝내고 놓음
+  const 집기 = (id, 크기 = '중간', 덧 = {}) => {
+    장쓰기(폴더, id, { 크기, 기록: ['- 2026-12-02 08:00 기획: 기획됨 — 새로 만듦'], ...덧 });
+    if (크기 !== '작음') 설계검토적기(폴더, id, { 글: 'Fable: 봄', 누가: 'Fable', 현재ms: 시각('08:30') });
+    판.상태옮기기({ 폴더, id, 새상태: '만드는중', 누가: '구현 · 1회차', 현재ms: 시각('09:00'), ...(크기 === '큼' ? { 유호님: '보셨음: 12-02 좋다' } : {}) });
+  };
+  const 놓기 = (id) => 판.적기({ 폴더, id, 놓음: true, 글: '한도로 멈춤', 누가: '구현 · 1회차', 현재ms: 시각('11:00') });
+  const 고치기 = (id, 앞, 뒤) => { const 전 = 읽기(폴더, id); fs.writeFileSync(경로(id), 전.replace(앞, 뒤)); assert.notEqual(읽기(폴더, id), 전); };
+
+  // ① 구현이 완료 조건을 표시하고 놓은 장: 지문이 그대로라 이어받기로 나온다
+  const 표시 = '261202-PULSE-mid-marked';
+  집기(표시);
+  const 표시전 = 지문지금(표시);
+  assert.match(읽기(폴더, 표시), new RegExp(`구현 · 1회차: 만드는중 — 설계 「${표시전}」\\n$`));
+  고치기(표시, '- [ ] 카드 7장', '- [x] 카드 7장');
+  고치기(표시, '- [ ] 낯선 사람 시험 통과', '- [X] 낯선 사람 시험 통과');
+  assert.equal(지문지금(표시), 표시전);
+  놓기(표시);
+  // ② 만드는 사이 「만들 것」을 고친 중간 장: 놓으려 해도 되돌리는 길을 알리며 거절한다(끊긴 장으로 남는다)
+  const 고침 = '261202-PULSE-mid-drift';
+  집기(고침);
+  const 집은지문 = 지문지금(고침);
+  고치기(고침, '- 하루 한 장면 카드\n', '- 하루 한 장면 카드와 새 결제 화면\n');
+  const 바뀐지문 = 지문지금(고침);
+  const 바뀐까닭 = 되돌림글(고침, 집은지문, 바뀐지문);
+  const 놓음전 = 읽기(폴더, 고침);
+  assert.deepEqual((({ 코드, message }) => [코드, message])(오류잡기(() => 놓기(고침))), [3, 바뀐까닭]);
+  assert.equal(읽기(폴더, 고침), 놓음전);
+  // ③ 검수중에 「하지 않을 것」을 고친 큼 장(끊긴 장)
+  const 큼 = '261202-PULSE-big-drift';
+  집기(큼, '큼');
+  판.상태옮기기({ 폴더, id: 큼, 새상태: '검수중', 누가: '구현 · 1회차', 현재ms: 시각('09:10') });
+  const 큼집은 = 지문지금(큼);
+  고치기(큼, '- 문법 해설 긴 글', '- 문법 해설 긴 글과 광고');
+  // ④ 이 판 전에 집은 옛 장(만드는중 줄에 지문 없음): 설계 검토 줄이 없는 중간 장과 작음 장은 막지 않고 알린다
+  장쓰기(폴더, '261202-PULSE-mid-none', { 크기: '중간', 상태: '만드는중', 기록: ['- 2026-12-02 09:00 구현: 만드는중'] });
+  장쓰기(폴더, '261202-PULSE-small-drift', { 상태: '만드는중', 기록: ['- 2026-12-02 09:00 구현: 만드는중'] });
+  고치기('261202-PULSE-small-drift', '- 하루 한 장면 카드\n', '- 하루 두 장면 카드\n');
+  // ⑤ 이 판이 집은 작음 장: 집은 뒤 검수 행을 고치면 작음이어도 이어받지 못한다(예전에는 작음은 보지 않았다)
+  const 작음 = '261202-PULSE-small-picked';
+  집기(작음, '작음');
+  const 작음집은 = 지문지금(작음);
+  고치기(작음, '검수 행: 콘텐츠.', '검수 행: 내부 도구.');
+
+  const r = 판.다음({ 폴더, 수: 10, 현재ms: 시각('12:30') });
+  assert.deepEqual(r.장.map((x) => [x.id, x.이어받기, x.놓임, x.알림]), [
+    ['261202-PULSE-mid-marked', true, true, []],
+    ['261202-PULSE-mid-none', true, false, [옛알림('261202-PULSE-mid-none')]],
+    ['261202-PULSE-small-drift', true, false, [옛알림('261202-PULSE-small-drift')]],
+  ]);
+  assert.deepEqual(Object.fromEntries(r.뺀것.map((x) => [x.id, x.까닭])), {
+    '261202-PULSE-big-drift': [되돌림글(큼, 큼집은, 지문지금(큼))],
+    '261202-PULSE-mid-drift': [바뀐까닭],
+    '261202-PULSE-small-picked': [되돌림글(작음, 작음집은, 지문지금(작음))],
+  });
+  const 글 = 실행(['다음', '--수', '10'], 폴더, { SYNK_ORIGIN_BOARD_NOW: String(시각('12:30')) });
+  assert.equal(글.status, 0, 글.stderr);
+  assert.ok(글.stdout.includes(`\n  261202-PULSE-mid-drift: ${바뀐까닭}\n`), 글.stdout);
+
+  // 적기 --이어받음도 같은 판정으로 거절하고(종료 3) 장을 건드리지 않는다. 완료 표시만 바뀐 장과 옛 장은 이어받는다(옛 장은 알림과 함께)
+  const 전글 = 읽기(폴더, 고침);
+  const e = 오류잡기(() => 판.적기({ 폴더, id: 고침, 이어받음: true, 글: '이어받음', 누가: '구현 · 2회차', 현재ms: 시각('12:31') }));
+  assert.deepEqual([e.코드, e.message], [3, 바뀐까닭]);
+  const c = 실행(['적기', 고침, '--이어받음', '--글', '이어받음', '--누가', '구현 · 2회차'], 폴더, { SYNK_ORIGIN_BOARD_NOW: String(시각('12:31')) });
+  assert.equal(c.status, 3);
+  assert.equal(c.stderr.trim(), `거절: ${바뀐까닭}`);
+  assert.equal(읽기(폴더, 고침), 전글);
+  assert.match(오류잡기(() => 판.적기({ 폴더, id: 큼, 이어받음: true, 글: '이어받음', 현재ms: 시각('12:31') })).message, /^집은 뒤 장의 본문이 바뀌었다/);
+  assert.match(오류잡기(() => 판.적기({ 폴더, id: 작음, 이어받음: true, 글: '이어받음', 현재ms: 시각('12:31') })).message, /^집은 뒤 장의 본문이 바뀌었다/);
+  assert.deepEqual(판.적기({ 폴더, id: '261202-PULSE-mid-none', 이어받음: true, 글: '이어받음', 현재ms: 시각('12:31') }).알림, [옛알림('261202-PULSE-mid-none')]);
+  assert.equal(판.적기({ 폴더, id: 표시, 이어받음: true, 글: '이어받음: 검수부터', 누가: '구현 · 2회차', 현재ms: 시각('12:32') }).종류, '이어받음');
+  assert.equal(판.적기({ 폴더, id: '261202-PULSE-small-drift', 이어받음: true, 글: '이어받음', 누가: '구현 · 2회차', 현재ms: 시각('12:32') }).종류, '이어받음');
+
+  // 설계중으로 되돌려 바뀐 설계로 검토를 다시 받고 기획됨으로 올리면 다시 집힌다
+  판.상태옮기기({ 폴더, id: 고침, 새상태: '설계중', 누가: '구현 · 2회차', 글: '만드는 사이 설계가 바뀜', 현재ms: 시각('12:40') });
+  설계검토적기(폴더, 고침, { 글: 'Fable: 결제 화면 봄', 누가: 'Fable', 현재ms: 시각('12:50') });
+  판.상태옮기기({ 폴더, id: 고침, 새상태: '기획됨', 누가: '기획', 현재ms: 시각('12:55') });
+  assert.deepEqual(판.다음({ 폴더, 수: 10, 현재ms: 시각('13:00') }).장.map((x) => x.id), [고침]);
+});
+
+test('검수 묶음은 이름에 이 장의 slug가 있어야 반영된다: 다른 장의 묶음은 종류와 읽음이 맞아도 거절하고, 경로 꼴은 마지막 폴더 이름으로 본다', (t) => {
+  const 폴더 = 임시판(t);
+  const 반영 = (id, 검수묶음) => 판.상태옮기기({ 폴더, id, 새상태: '반영됨', 누가: '검수', 검수: '첫 검수 통과', 검수자: '카본 → Fable', 검수묶음, 현재ms: 지금 });
+  const 화면장 = (slug) => { const id = `261202-LAB-${slug}`; 장쓰기(폴더, id, { 상태: '검수중', 검수행: '고객 화면', 재는값: 화면재는값 }); return id; };
+  const 퀴즈 = 화면장('quiz-screen');
+  const 남장 = 화면장('other-card');
+  // 다른 장(other-card)을 위해 준비한, 종류(화면)와 끝까지 읽음이 모두 맞는 묶음
+  const 남묶음 = 'ok-origin-261202-LAB-other-card-a';
+  가짜묶음(남묶음, '화면');
+  const 전 = 읽기(폴더, 퀴즈);
+  const 전불린 = 불린확인([남묶음]).length;
+  const 남의 = 오류잡기(() => 반영(퀴즈, 남묶음));
+  assert.equal(남의.코드, 3);
+  assert.equal(남의.message, `검수묶음 「${남묶음}」의 이름에 이 장의 이름(quiz-screen)이 없다. 다른 장의 묶음으로 보인다. 묶음은 origin-261202-LAB-quiz-screen-<a,b,…> 꼴의 이름으로 준비한다`);
+  assert.equal(읽기(폴더, 퀴즈), 전);
+  assert.equal(불린확인([남묶음]).length, 전불린, '이름이 틀리면 검수 도구의 확인을 부르지 않는다');
+  // 묶음 폴더를 읽기 전에 본다: 폴더가 없는 이름도 「읽지 못해」가 아니라 이름 까닭으로 거절한다
+  assert.match(오류잡기(() => 반영(퀴즈, 'ok-no-folder-anywhere')).message, /^검수묶음 「ok-no-folder-anywhere」의 이름에 이 장의 이름\(quiz-screen\)이 없다/);
+  // 그 묶음은 제 장에서는 지난다
+  assert.equal(반영(남장, 남묶음).새상태, '반영됨');
+
+  // 경로 꼴은 마지막 폴더 이름으로 본다(부모 폴더 이름에 slug가 있어도 안 된다)
+  const 부모만 = path.join(가짜검수뿌리, 'ok-origin-261202-LAB-quiz-screen-x', 'ok-other-c');
+  assert.equal(오류잡기(() => 반영(퀴즈, 부모만)).message, `검수묶음 「${부모만}」의 이름에 이 장의 이름(quiz-screen)이 없다. 다른 장의 묶음으로 보인다. 묶음은 origin-261202-LAB-quiz-screen-<a,b,…> 꼴의 이름으로 준비한다`);
+  // 대소문자는 가리지 않는다
+  가짜묶음('ok-Origin-261202-LAB-Quiz-Screen-a', '화면');
+  assert.equal(반영(퀴즈, 'ok-Origin-261202-LAB-Quiz-Screen-a').새상태, '반영됨');
+  // 경로 꼴(끝 구분자 포함)도 마지막 폴더 이름에 slug가 있으면 지난다
+  const 경로장 = 화면장('path-card');
+  const 경로묶음 = `${가짜묶음('ok-origin-261202-LAB-path-card-b', '화면')}${path.sep}`;
+  assert.equal(반영(경로장, 경로묶음).새상태, '반영됨');
+
+  // 고객 화면 + 백엔드 장은 두 묶음 모두 이 장의 slug가 있어야 한다
+  const 둘장 = '261202-LAB-quiz-both';
+  장쓰기(폴더, 둘장, { 상태: '검수중', 검수행: '고객 화면 + 백엔드', 재는값: 화면재는값 });
+  가짜묶음('ok-origin-261202-LAB-quiz-both-a', '화면');
+  가짜묶음('ok-origin-261202-LAB-quiz-both-b', '백엔드');
+  가짜묶음('ok-origin-261202-LAB-other-card-b', '백엔드');
+  assert.match(오류잡기(() => 반영(둘장, 'ok-origin-261202-LAB-quiz-both-a, ok-origin-261202-LAB-other-card-b')).message, /^검수묶음 「ok-origin-261202-LAB-other-card-b」의 이름에 이 장의 이름\(quiz-both\)이 없다/);
+  assert.equal(반영(둘장, 'ok-origin-261202-LAB-quiz-both-a, ok-origin-261202-LAB-quiz-both-b').새상태, '반영됨');
+
+  // CLI도 같은 거절 한 줄(종료 3)
+  const cli장 = 화면장('quiz-cli');
+  const c = 실행(['상태', cli장, '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본 → Fable', '--검수묶음', 남묶음], 폴더);
+  assert.equal(c.status, 3);
+  assert.equal(c.stderr.trim(), `거절: 검수묶음 「${남묶음}」의 이름에 이 장의 이름(quiz-cli)이 없다. 다른 장의 묶음으로 보인다. 묶음은 origin-${cli장}-<a,b,…> 꼴의 이름으로 준비한다`);
+});
+
+// ── 12-02 설계 검토(.tmp/오리진/검수/역할줄_설계검토_20261202.md) 구조 고침 ─────────
+// 약속을 옮김마다가 아니라 장의 상태로 본다: 집을 때의 설계(본문 지문)가 반영까지 가고, 유호님이 보신 설계는 지문으로 적히며,
+// 반영 판정과 이어받기 판정은 저마다 한 함수다. 아래 시험은 검토 기록 「붙임」의 판 쪽 차림을 옮긴 것이다.
+
+/** 장 파일의 글 한 토막을 바꾼다(손으로 본문을 고치는 것). */
+function 본문고치기(폴더, id, 앞, 뒤) {
+  const 경로 = path.join(폴더, `${id}.md`);
+  const 전 = fs.readFileSync(경로, 'utf8');
+  assert.ok(전.includes(앞), `${id}에 「${앞}」이 없다`);
+  fs.writeFileSync(경로, 전.replace(앞, 뒤));
+}
+const 되돌림머리 = /^집은 뒤 장의 본문이 바뀌었다\((?:집을 때|검토한 설계) [0-9a-f]{12}, 지금 [0-9a-f]{12}\)\. `git log -p -- [^`]+`로 바뀐 줄을 보고 집을 때의 글로 되돌린다\(완료 조건의 표시는 둬도 된다\)\. 덧붙일 것은 적기로 기록에 남긴다\. 설계를 정말 바꿔야 하면 설계중으로 되돌린다$/;
+
+test('구조: 설계 지문은 일곱 절 밖에 쓴 글(「## 설계」 같은 절, 머리와 첫 절 사이의 글, 두 번째로 나온 같은 이름의 절)도 보고, 그런 글이 없는 장의 지문은 그대로다', (t) => {
+  const 지문값 = (g) => 판.설계지문(판.장풀기(g, '261202-PULSE-x.md'));
+  const 기본 = 장글({ 크기: '중간' });
+  // 일곱 절만 있는 장은 덧붙일 글이 없다. 제목 · 머리 줄 · 머리 사이 빈 줄 · 기록은 보지 않는다
+  assert.deepEqual(판.설계밖글(판.장풀기(기본, 'x.md')), []);
+  assert.equal(지문값(기본.replace('# 시험 장', '# 다른 제목').replace('- 결과:', '- 결과: docs/x.html').replace('- 유호님:\n', '- 유호님:\n\n\n')), 지문값(기본));
+  assert.equal(지문값(`${기본}- 2026-12-02 13:00 구현: 적음 — 메모\n`), 지문값(기본));
+  // 머리와 첫 절 사이의 글
+  const 사이 = 기본.replace('- 유호님:\n\n## 한 문장', '- 유호님:\n\n요구: 결제는 하지 않는다.\n\n## 한 문장');
+  assert.notEqual(지문값(사이), 지문값(기본));
+  assert.notEqual(지문값(사이.replace('결제는 하지 않는다', '결제도 한다')), 지문값(사이));
+  // 이름이 여덟 절이 아닌 절과, 두 번째로 나온 같은 이름의 절(점검은 겹친 설계 절을 잡지만 집은 뒤에 더해도 지문이 본다)
+  const 설계절글 = 기본.replace('## 기록', '## 설계\n\n- 가입 → 확인 두 단계\n\n## 기록');
+  assert.notEqual(지문값(설계절글), 지문값(기본));
+  assert.notEqual(지문값(설계절글.replace('두 단계', '두 단계 → 결제')), 지문값(설계절글));
+  const 겹친절 = 기본.replace('## 기록', '## 만들 것\n\n- 결제 화면\n\n## 기록');
+  assert.notEqual(지문값(겹친절), 지문값(기본));
+  assert.notEqual(지문값(기본.replace('## 기록', '## 기록\n\n- 메모\n\n## 기록')), 지문값(기본), '두 번째 「기록」 절도 도구가 적는 자리가 아니다');
+
+  // 붙임의 차림: 설계를 「## 설계」 절이나 머리 뒤에 쓴 중간 장은 점검을 지나고, 검토 뒤 그 글을 고치면 집히지 않는다(예전에는 집혔다)
+  const 폴더 = 임시판(t);
+  for (const [id, 꾸밈, 앞, 뒤] of [
+    ['261202-PULSE-design-sec', (g) => g.replace('## 기록', '## 설계\n\n- 가입 → 확인 두 단계\n\n## 기록'), '- 가입 → 확인 두 단계', '- 가입 → 확인 → 결제 세 단계'],
+    ['261202-PULSE-head-gap', (g) => g.replace('- 유호님:\n\n## 한 문장', '- 유호님:\n\n요구: 결제는 하지 않는다.\n\n## 한 문장'), '결제는 하지 않는다', '결제도 받는다'],
+  ]) {
+    fs.writeFileSync(path.join(폴더, `${id}.md`), 꾸밈(장글({ 부서: 'PULSE', 크기: '중간' })));
+    assert.deepEqual(판.점검({ 폴더, ids: [id] }).장[0].까닭, [], id);
+    설계검토적기(폴더, id, { 글: 'Fable: 봄', 누가: 'Fable', 현재ms: 지금 });
+    본문고치기(폴더, id, 앞, 뒤);
+    assert.match(판.다음({ 폴더, 수: 10, 현재ms: 지금 }).뺀것.find((x) => x.id === id).까닭.join(''), /^설계가 검토 뒤에 바뀌었다/, id);
+    assert.match(오류잡기(() => 판.상태옮기기({ 폴더, id, 새상태: '만드는중', 누가: '구현', 현재ms: 지금 })).message, /지금 설계를 본 설계 검토가 있어야 만들기 시작한다: 설계가 검토 뒤에 바뀌었다/, id);
+  }
+});
+
+test('구조: 집은 뒤 검수 행을 「내부 도구」로 낮춘 고객 화면 · 백엔드 장은 묶음 없이 반영되지 않는다(작음 · 중간 모두, --미리도 같은 거절)', (t) => {
+  const 폴더 = 임시판(t);
+  const 옮겨 = (id, 새상태, 값 = {}) => 판.상태옮기기({ 폴더, id, 새상태, 누가: '구현', 현재ms: 지금, ...값 });
+  for (const [id, 크기, 행] of [['261202-전체-lower-small', '작음', '백엔드'], ['261202-전체-lower-mid', '중간', '백엔드'], ['261202-LAB-lower-screen', '작음', '고객 화면']]) {
+    장쓰기(폴더, id, { 크기, 검수행: 행, 재는값: 화면재는값 });
+    if (크기 === '중간') 설계검토적기(폴더, id, { 글: 'Fable: 봄', 누가: 'Fable', 현재ms: 지금 });
+    옮겨(id, '만드는중');
+    옮겨(id, '검수중');
+    본문고치기(폴더, id, `검수 행: ${행}.`, '검수 행: 내부 도구.');
+    const 전 = 읽기(폴더, id);
+    const e = 오류잡기(() => 옮겨(id, '반영됨', { 검수: '검수 없음(내부 도구)' }));
+    assert.equal(e.코드, 3, id);
+    assert.match(e.message, 되돌림머리, id);
+    assert.equal(읽기(폴더, id), 전, id);
+    const c = 실행(['상태', id, '반영됨', '--누가', '구현', '--검수', '검수 없음(내부 도구)', '--미리'], 폴더);
+    assert.equal(c.status, 3, `${id}: ${c.stdout}${c.stderr}`);
+    assert.equal(c.stderr.trim(), `거절: ${e.message}`, id);
+    // 거절 글대로 되돌리면 원래 검수 행의 판정으로 돌아온다(검수 없음은 내부 도구 장만)
+    본문고치기(폴더, id, '검수 행: 내부 도구.', `검수 행: ${행}.`);
+    assert.match(오류잡기(() => 옮겨(id, '반영됨', { 검수: '검수 없음(내부 도구)' })).message, /검수 행이 내부 도구인 장에만 쓴다/, id);
+  }
+});
+
+test('구조: 집은 회차가 설계를 고친 채로는 검수중 · 반영됨 · 다시 만드는중으로 가지 못하고, 설계중 · 보류로 되돌리는 길은 늘 열려 있다', (t) => {
+  const 폴더 = 임시판(t);
+  const 옮겨 = (id, 새상태, 값 = {}) => 판.상태옮기기({ 폴더, id, 새상태, 누가: '구현', 현재ms: 지금, ...값 });
+  const 통과 = { 검수: '첫 검수 통과', 검수자: '카본 → Fable' };
+  const 집기 = (id) => {
+    장쓰기(폴더, id, { 부서: 'PULSE', 크기: '중간' });
+    설계검토적기(폴더, id, { 글: 'Fable: 봄', 누가: 'Fable', 현재ms: 지금 });
+    옮겨(id, '만드는중');
+  };
+  // 만드는중에서 만들 것과 완료 조건을 줄이면 검수중으로 못 간다(예전에는 반영됨까지 갔다)
+  const a = '261202-PULSE-drift-build';
+  집기(a);
+  본문고치기(폴더, a, '- 하루 한 장면 카드', '- 하루 한 장면 카드(세 장만)');
+  본문고치기(폴더, a, '- [ ] 카드 7장', '- [ ] 카드 3장');
+  assert.match(오류잡기(() => 옮겨(a, '검수중')).message, 되돌림머리);
+  assert.equal(옮겨(a, '보류', { 글: '다른 장과 겹침' }).새상태, '보류', '보류로 나가는 길은 막지 않는다');
+  // 검수중에 고치면 반영됨도, 다시 만드는중도 못 간다. 설계중으로 되돌리는 것은 된다
+  const b = '261202-PULSE-drift-review';
+  집기(b);
+  옮겨(b, '검수중');
+  본문고치기(폴더, b, '- 문법 해설 긴 글', '- 문법 해설 긴 글과 광고');
+  assert.match(오류잡기(() => 옮겨(b, '반영됨', 통과)).message, 되돌림머리);
+  assert.match(오류잡기(() => 옮겨(b, '만드는중')).message, 되돌림머리);
+  assert.equal(옮겨(b, '설계중', { 검수: '통과 못 함', 검수자: '카본', 글: '설계를 바꾼다' }).새상태, '설계중');
+  // 반영된 뒤 본문을 고치면 다시 만드는중으로 열지 못한다(닫기는 된다)
+  const c = '261202-PULSE-drift-shipped';
+  집기(c);
+  옮겨(c, '검수중');
+  옮겨(c, '반영됨', 통과);
+  본문고치기(폴더, c, '- 7일 이어 본 비율', '- 7일 이어 본 비율과 결제 수');
+  assert.match(오류잡기(() => 옮겨(c, '만드는중', { 글: '유호님 지적' })).message, 되돌림머리);
+  assert.equal(옮겨(c, '닫음').새상태, '닫음');
+});
+
+test('구조: 정직한 흐름은 멈추지 않는다 — 완료 조건 표시만 바꾼 장은 검수중 · 반영됨 · 이어받기가 되고, 줄 끝에 메모를 단 장은 되돌리는 길을 먼저 알리며 거절한다', (t) => {
+  const 폴더 = 임시판(t);
+  const 옮겨 = (id, 새상태, 값 = {}) => 판.상태옮기기({ 폴더, id, 새상태, 누가: '구현', 현재ms: 지금, ...값 });
+  const id = '261202-LAB-honest';
+  장쓰기(폴더, id);
+  const 집음 = 옮겨(id, '만드는중');
+  assert.equal(집음.기록줄, `- 2026-12-02 12:00 구현: 만드는중 — 설계 「${지문()}」`);
+  assert.deepEqual(집음.알림, []);
+  // 완료 조건을 하나씩 표시한다(지문이 그대로)
+  본문고치기(폴더, id, '- [ ] 카드 7장', '- [x] 카드 7장');
+  본문고치기(폴더, id, '- [ ] 낯선 사람 시험 통과', '- [X] 낯선 사람 시험 통과');
+  // 줄 끝에 확인 메모를 달면 거절하되, 거절 글의 첫 할 일이 되돌리는 길이다
+  본문고치기(폴더, id, '- [x] 카드 7장', '- [x] 카드 7장 — 7장 다 확인함');
+  const e = 오류잡기(() => 옮겨(id, '검수중'));
+  assert.match(e.message, 되돌림머리);
+  assert.ok(e.message.indexOf('되돌린다(완료 조건의 표시는 둬도 된다)') < e.message.indexOf('설계중으로 되돌린다'), e.message);
+  // 메모는 기록으로 옮기고 표시는 둔 채 되돌리면 그대로 간다
+  본문고치기(폴더, id, '- [x] 카드 7장 — 7장 다 확인함', '- [x] 카드 7장');
+  판.적기({ 폴더, id, 글: '완료 조건 1: 7장 다 확인함', 누가: '구현', 현재ms: 지금 });
+  assert.equal(옮겨(id, '검수중').새상태, '검수중');
+  // 검수중에 놓고 이어받아도 된다
+  판.적기({ 폴더, id, 놓음: true, 글: '검수 한도로 멈춤', 누가: '구현', 현재ms: 지금 });
+  assert.deepEqual(판.다음({ 폴더, 수: 10, 현재ms: 지금 }).장.map((x) => [x.id, x.이어받기, x.알림]), [[id, true, []]]);
+  assert.equal(판.적기({ 폴더, id, 이어받음: true, 글: '이어받음', 누가: '구현 · 2회차', 현재ms: 지금 }).종류, '이어받음');
+  assert.equal(옮겨(id, '반영됨', { 검수: '첫 검수 통과', 검수자: 'Fable 마감작업' }).새상태, '반영됨');
+});
+
+test('구조: 크기 큼인 장의 「보셨음」은 그때의 설계 지문에 묶인다 — 보신 뒤 설계가 바뀌는 네 길이 모두 막힌다', (t) => {
+  const 폴더 = 임시판(t);
+  const 옮겨 = (id, 새상태, 값 = {}) => 판.상태옮기기({ 폴더, id, 새상태, 누가: '기획', 현재ms: 지금, ...값 });
+  const 결제 = ['- 하루 한 장면 카드\n', '- 하루 한 장면 카드와 결제\n'];
+  /** 설계 검토를 받고 유호님이 대화에서 보시고 좋다고 하신 큼 장(설계중 → 기획됨에 보셨음). */
+  const 보신장 = (id) => {
+    장쓰기(폴더, id, { 크기: '큼', 상태: '설계중', 기록: ['- 2026-12-02 09:00 기획: 설계중 — 새로 만듦'] });
+    설계검토적기(폴더, id, { 글: 'Fable: 봄', 누가: 'Fable', 현재ms: 지금 });
+    옮겨(id, '기획됨', { 유호님: '보셨음: 12-02 좋다' });
+  };
+  const 집기막힘 = (id) => {
+    const 뺀 = 판.다음({ 폴더, 수: 20, 현재ms: 지금 }).뺀것.find((x) => x.id === id);
+    assert.ok(뺀, `${id}가 뺀 장에 없다`);
+    assert.match(뺀.까닭.join(' / '), /^유호님이 보신 뒤 설계가 바뀌었다\(보신 설계 [0-9a-f]{12}, 지금 [0-9a-f]{12}\)\. 유호님께 다시 올린다$/, id);
+    assert.match(오류잡기(() => 옮겨(id, '만드는중')).message, /^크기 큼인 장은 유호님이 지금 설계를 보셨어야 만드는중으로 간다: 유호님이 보신 뒤 설계가 바뀌었다/, id);
+  };
+  // ① 보셨음 뒤 기획됨인 채로 만들 것에 결제를 더하고 설계 검토만 다시 받음
+  보신장('261202-PULSE-big-one');
+  assert.deepEqual(판.다음({ 폴더, 수: 20, 현재ms: 지금 }).장.map((x) => x.id), ['261202-PULSE-big-one'], '보신 그대로면 집힌다');
+  본문고치기(폴더, '261202-PULSE-big-one', ...결제);
+  설계검토적기(폴더, '261202-PULSE-big-one', { 글: 'Fable: 결제 봄', 누가: 'Fable', 현재ms: 지금 });
+  집기막힘('261202-PULSE-big-one');
+  // ② 기획됨(보셨음)에서 설계중으로 내려 고치고 설계 검토를 받아 바로 기획됨으로 올림
+  보신장('261202-PULSE-big-two');
+  옮겨('261202-PULSE-big-two', '설계중', { 글: '결제를 더한다' });
+  본문고치기(폴더, '261202-PULSE-big-two', ...결제);
+  설계검토적기(폴더, '261202-PULSE-big-two', { 글: 'Fable: 결제 봄', 누가: 'Fable', 현재ms: 지금 });
+  옮겨('261202-PULSE-big-two', '기획됨');
+  집기막힘('261202-PULSE-big-two');
+  // ③ 만드는중에서 보류로 간 뒤 고치고 설계 검토를 받아 기획됨으로 돌아옴
+  보신장('261202-PULSE-big-three');
+  옮겨('261202-PULSE-big-three', '만드는중');
+  옮겨('261202-PULSE-big-three', '보류', { 글: '다른 장을 기다린다' });
+  본문고치기(폴더, '261202-PULSE-big-three', ...결제);
+  설계검토적기(폴더, '261202-PULSE-big-three', { 글: 'Fable: 결제 봄', 누가: 'Fable', 현재ms: 지금 });
+  옮겨('261202-PULSE-big-three', '기획됨');
+  집기막힘('261202-PULSE-big-three');
+  // ④ 유호님께 올린 뒤 고치고 설계 검토를 받은 다음 「보셨음」으로 기획됨: 유호님께 → 기획됨에서 막는다
+  const 넷 = '261202-PULSE-big-four';
+  장쓰기(폴더, 넷, { 크기: '큼', 상태: '설계중', 기록: ['- 2026-12-02 09:00 기획: 설계중 — 새로 만듦'] });
+  옮겨(넷, '유호님께', { 유호님: '보일 것: 가입 설계' });
+  본문고치기(폴더, 넷, ...결제);
+  설계검토적기(폴더, 넷, { 글: 'Fable: 결제 봄', 누가: 'Fable', 현재ms: 지금 });
+  const 전 = 읽기(폴더, 넷);
+  assert.match(오류잡기(() => 옮겨(넷, '기획됨', { 유호님: '보셨음: 12-02 좋다' })).message, /^유호님께 올린 뒤 설계가 바뀌었다\(올린 설계 [0-9a-f]{12}, 지금 [0-9a-f]{12}\)\. 바뀐 설계로 다시 올린다: 유호님께 → 설계중 → 유호님께로 다시 올린다$/);
+  assert.equal(읽기(폴더, 넷), 전);
+  // 바뀐 설계로 다시 올리면 받고, 그 보셨음 줄로 집힌다
+  옮겨(넷, '설계중', { 글: '결제를 더한 설계로 다시 올린다' });
+  옮겨(넷, '유호님께', { 유호님: '보일 것: 결제를 더한 설계' });
+  옮겨(넷, '기획됨', { 유호님: '보셨음: 12-02 결제도 좋다' });
+  assert.ok(판.다음({ 폴더, 수: 20, 현재ms: 지금 }).장.some((x) => x.id === 넷));
+  // 크기 중간 · 작음은 유호님께 → 기획됨에서 지문을 대 보지 않는다(보셨음을 집을 때 쓰지 않는다)
+  장쓰기(폴더, '261202-PULSE-mid-ask', { 크기: '중간', 상태: '설계중', 기록: ['- 2026-12-02 09:00 기획: 설계중'] });
+  옮겨('261202-PULSE-mid-ask', '유호님께', { 유호님: '차례: 결제 계정' });
+  본문고치기(폴더, '261202-PULSE-mid-ask', ...결제);
+  assert.equal(옮겨('261202-PULSE-mid-ask', '기획됨', { 유호님: '보셨음: 계정 만듦' }).새상태, '기획됨');
+});
+
+test('구조: 이어받기 판정은 다음과 적기 --이어받음이 한 함수로 같게 답한다 — 머리의 유호님 칸을 「차례」로 덮은 큼 장과 점검에 걸린 이미 집은 장', (t) => {
+  const 폴더 = 임시판(t);
+  const 옮겨 = (id, 새상태, 값 = {}) => 판.상태옮기기({ 폴더, id, 새상태, 누가: '구현 · 1회차', 현재ms: 지금, ...값 });
+  // 큼 장이 검수중으로 가며 「차례」를 적어 머리의 보셨음이 덮였다(예전에는 다음은 빼고 적기는 받았다)
+  const 큼 = '261202-PULSE-big-turn';
+  장쓰기(폴더, 큼, { 크기: '큼', 상태: '설계중', 기록: ['- 2026-12-02 09:00 기획: 설계중'] });
+  설계검토적기(폴더, 큼, { 글: 'Fable: 봄', 누가: 'Fable', 현재ms: 지금 });
+  옮겨(큼, '기획됨', { 유호님: '보셨음: 12-02 좋다' });
+  옮겨(큼, '만드는중');
+  옮겨(큼, '검수중', { 유호님: '차례: 결제 계정을 만들어 주신다' });
+  assert.match(읽기(폴더, 큼), /\n- 유호님: 차례: 결제 계정을 만들어 주신다\n/);
+  판.적기({ 폴더, id: 큼, 놓음: true, 글: '계정을 기다린다', 누가: '구현 · 1회차', 현재ms: 지금 });
+  // 이미 집은 옛 장(만드는중 줄에 지문 없음)의 완료 조건을 「[예]」로 적어 점검에 걸렸다(예전에는 다음은 빼고 적기는 받았다)
+  const 예 = '261202-LAB-yes-mark';
+  장쓰기(폴더, 예, { 상태: '만드는중', 완료: ['- [예] 카드 7장', '- [예] 낯선 사람 시험 통과', '- [예] 원본 링크 붙음'], 기록: ['- 2026-12-02 08:00 구현: 만드는중'] });
+  // 이 판이 집은 장에 「[예]」를 적으면 본문이 바뀐 것이라 둘 다 거절한다
+  const 새예 = '261202-LAB-yes-new';
+  장쓰기(폴더, 새예, { 기록: ['- 2026-12-02 08:00 기획: 기획됨'] });
+  판.상태옮기기({ 폴더, id: 새예, 새상태: '만드는중', 누가: '구현 · 1회차', 현재ms: 한국시각('2026-12-02T08:30:00') });
+  본문고치기(폴더, 새예, '- [ ] 카드 7장', '- [예] 카드 7장');
+
+  const 다음답 = 판.다음({ 폴더, 수: 10, 현재ms: 지금 });
+  const 판정 = (id) => {
+    try {
+      return { 받음: true, 알림: 판.적기({ 폴더, id, 이어받음: true, 글: '이어받음', 누가: '구현 · 2회차', 현재ms: 지금 }).알림 };
+    } catch (e) {
+      assert.ok(e instanceof 판.판오류, e.stack);
+      return { 받음: false, 까닭: e.message };
+    }
+  };
+  const 예까닭 = 판.장점검(판.장불러오기(path.join(폴더, `${예}.md`))).map((x) => `점검: ${x}`);
+  assert.ok(예까닭.length, '「[예]」 장은 점검에 걸린다');
+  for (const id of [큼, 예, 새예]) {
+    const 나옴 = 다음답.장.find((x) => x.id === id);
+    const 뺌 = 다음답.뺀것.find((x) => x.id === id);
+    const 답 = 판정(id);
+    assert.equal(Boolean(나옴), 답.받음, `${id}: 다음과 적기 --이어받음의 답이 다르다`);
+    if (나옴) assert.deepEqual(나옴.알림, 답.알림, id);
+    else assert.deepEqual(뺌.까닭, [답.까닭], id);
+  }
+  assert.ok(다음답.장.some((x) => x.id === 큼) && 다음답.장.some((x) => x.id === 예));
+  assert.deepEqual(다음답.장.find((x) => x.id === 예).알림.slice(1), 예까닭, '점검은 이미 집은 장을 막지 않고 알린다');
+  assert.match(다음답.뺀것.find((x) => x.id === 새예).까닭[0], 되돌림머리);
+});
+
+test('구조: 상태 … 반영됨 --미리는 반영 판정을 확인까지 끝까지 돌리고 쓰지 않으며, 검수중으로 옮길 때 묶음 이름에 넣을 slug를 알린다', (t) => {
+  const 폴더 = 임시판(t);
+  const id = '261202-LAB-quiz-pre';
+  장쓰기(폴더, id, { 검수행: '고객 화면', 재는값: 화면재는값 });
+  assert.equal(실행(['상태', id, '만드는중', '--누가', '구현'], 폴더).status, 0);
+  // --미리는 반영됨으로 옮길 때만
+  const 틀림 = 실행(['상태', id, '검수중', '--누가', '구현', '--미리'], 폴더);
+  assert.equal(틀림.status, 2);
+  assert.match(틀림.stderr, /--미리는 「상태 <id> 반영됨 …」에만 쓴다/);
+  // 고객 화면 · 백엔드 장을 검수중으로 옮기면 묶음 이름에 넣을 이 장의 이름을 알린다(콘텐츠 장은 알리지 않는다)
+  const 검수로 = 실행(['상태', id, '검수중', '--누가', '구현'], 폴더);
+  assert.equal(검수로.status, 0, 검수로.stderr);
+  assert.equal(검수로.stdout, `${id}: 만드는중 → 검수중\n검수 묶음 이름에는 이 장의 이름(quiz-pre)이 들어가야 한다(예: origin-${id}-a)\n`);
+  장쓰기(폴더, '261202-LAB-video-pre', { 상태: '만드는중' });
+  assert.equal(실행(['상태', '261202-LAB-video-pre', '검수중', '--누가', '구현'], 폴더).stdout, '261202-LAB-video-pre: 만드는중 → 검수중\n');
+
+  const 기본 = ['상태', id, '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본 → Fable'];
+  const 전 = 읽기(폴더, id);
+  // 거절되는 경우마다 --미리와 실제 옮김이 같은 까닭(한 함수)을 낸다: 남의 묶음, 아무도 끝까지 읽지 않은 묶음, 확인을 못 지나는 묶음
+  가짜묶음('ok-origin-261202-LAB-other-pre-a', '화면');
+  가짜묶음('ok-origin-261202-LAB-quiz-pre-unread', '화면', { GPT: 한도답 });
+  가짜묶음('origin-261202-LAB-quiz-pre-fails', '화면');
+  for (const 묶음 of ['ok-origin-261202-LAB-other-pre-a', 'ok-origin-261202-LAB-quiz-pre-unread', 'origin-261202-LAB-quiz-pre-fails']) {
+    const 미리 = 실행([...기본, '--검수묶음', 묶음, '--미리'], 폴더);
+    assert.equal(미리.status, 3, `${묶음}: ${미리.stdout}${미리.stderr}`);
+    const 진짜 = 실행([...기본, '--검수묶음', 묶음], 폴더);
+    assert.equal(진짜.status, 3, 묶음);
+    assert.equal(미리.stderr, 진짜.stderr, 묶음);
+    assert.equal(읽기(폴더, id), 전, 묶음);
+  }
+  // 통과하면 「반영할 수 있다」와 종료 0, 장은 그대로이고 확인은 한 번 돈다. 그 뒤 실제 옮김도 된다
+  const 묶음 = 'ok-origin-261202-LAB-quiz-pre-a';
+  가짜묶음(묶음, '화면');
+  const 확인전 = 불린확인([묶음]).length;
+  const 됨 = 실행([...기본, '--검수묶음', 묶음, '--미리'], 폴더);
+  assert.equal(됨.status, 0, 됨.stderr);
+  assert.equal(됨.stdout, `${id}: 반영할 수 있다(검수중 → 반영됨, 아무것도 쓰지 않았다)\n`);
+  assert.equal(읽기(폴더, id), 전);
+  assert.equal(불린확인([묶음]).length, 확인전 + 1);
+  assert.deepEqual(fs.readdirSync(폴더).filter((f) => !f.endsWith('.md')), [], '잠금 파일을 만들지 않는다');
+  assert.equal(판.상태옮기기({ 폴더, id, 새상태: '반영됨', 누가: '검수', 검수: '첫 검수 통과', 검수자: '카본 → Fable', 검수묶음: 묶음, 현재ms: 지금, 미리: true }).미리, true);
+  assert.equal(실행([...기본, '--검수묶음', 묶음], 폴더).status, 0);
+
+  // 「고객 화면 + 백엔드」 장의 백엔드 묶음이 한도로 생략됐으면 내보내기 전에 --미리가 막는다(예전에는 내보낸 뒤에야 거절됐다)
+  const 둘 = '261202-LAB-both-pre';
+  장쓰기(폴더, 둘, { 상태: '검수중', 검수행: '고객 화면 + 백엔드', 재는값: 화면재는값 });
+  가짜묶음('ok-origin-261202-LAB-both-pre-a', '화면');
+  가짜묶음('ok-origin-261202-LAB-both-pre-b', '백엔드', { GPT: 한도답 });
+  const 둘미리 = 실행(['상태', 둘, '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본', '--검수묶음', 'ok-origin-261202-LAB-both-pre-a, ok-origin-261202-LAB-both-pre-b', '--미리'], 폴더);
+  assert.equal(둘미리.status, 3);
+  assert.match(둘미리.stderr, /^거절: 검수묶음 「ok-origin-261202-LAB-both-pre-b」은 끝까지 읽은 검수자가 없다\(필수 검수가 한도로 생략됐다\)/);
+  // 쓰는 법에도 보인다
+  assert.match(실행(['모르는명령'], 폴더).stderr, /\[--유호님 "<값>"\] \[--미리\]\n {4}\(--미리는 반영됨으로 옮길 때만/);
+});
+
+test('구조: 판 도구가 들고 있는 한도 생략 문장은 tools/lib/검수증명.mjs의 값과 같다(다르면 한도로 생략된 정직한 장이 조용히 거절된다)', async () => {
+  const { pathToFileURL } = require('node:url');
+  const 증명 = await import(pathToFileURL(path.join(__dirname, '..', 'tools', 'lib', '검수증명.mjs')).href);
+  assert.equal(typeof 증명.GPT한도생략문장, 'string');
+  assert.equal(판.GPT한도생략문장, 증명.GPT한도생략문장);
+  assert.ok(한도답.차단증거.원문.startsWith(판.GPT한도생략문장), '시험의 한도 답도 같은 문장으로 시작한다');
 });
