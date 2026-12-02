@@ -9,21 +9,30 @@
  *   node tools/수집/오리진원천수집.js <LAB|SHIFT|PULSE|PATH> [--마른] [--다시] [--시간분 55]
  *     --마른    요청문과 부를 명령만 보이고 부르지 않는다(아무것도 쓰지 않는다).
  *     --다시    같은 날 이미 받았어도 다시 받는다. 앞 회차 파일은 <날짜>/이전-<시각>/으로 옮겨 둔다.
- *     --시간분  부서 하나의 전체 한도(기본 55). 부름마다 남은 시간을 한도로 준다. 넘긴 담당은 「시간 넘김」으로 적고 남은 답으로 끝낸다.
- *               12-02 agy 웹 검색으로 바꾼 뒤 첫 LAB 회차가 36분(카본 2,168초, 도구 148번) 걸렸다. 첫 판의 40분은 빠듯해 그 1.5배로 잡았다.
+ *     --시간분  부서 하나의 전체 한도(기본 55, 주소 열기까지). 부름마다 남은 시간을 한도로 준다. 넘긴 담당은 「시간 넘김」으로 적고 남은 답으로 끝낸다.
+ *               12-02 agy 웹 검색으로 바꾼 뒤 첫 LAB 회차가 36분(카본 2,168초, 도구 148번), 19:21 둘째 LAB 회차가 28분(1,663초: 카본 1,654초 · 도구 146번,
+ *               SOL 1,039초, 주소 열기 9초) 걸렸다. 첫 판의 40분은 빠듯해, 두 실측 가운데 긴 36분의 1.5배로 55분을 둔다.
+ *               55분에서 끝 여유 1분과 주소 열기 몫 4분을 빼면 담당에게는 50분이 간다.
  *
  * 요청문 = docs/오리진/수집_지시문.md의 틀 + docs/오리진/본질.md의 그 부서 절(「모을 인정 지표」) + 오늘의 초점 + 다시 내지 말 출처.
  *   오늘의 초점: docs/오리진/수집함/요청.md 「## <부서>」 절에서 위에서부터 안 한 줄(- [ ]) 둘까지. 없으면 지표 갈래를 날짜로 돌려 하나.
- *   다시 내지 말 출처: docs/오리진/수집함/<부서>.jsonl과 지난 날짜의 <부서>_줄.jsonl에서 최근 200개(거르기는 전부로 한다).
+ *   다시 내지 말 출처: docs/오리진/수집함/<부서>.jsonl과 지난 날짜의 <부서>_줄.jsonl에서 최근 200개(거르기는 전부로 한다). 버린 주소(<부서>_버림.jsonl)는 넣지 않는다.
+ *   이 목록을 「같은 주소는 받아도 버린다」고 적었더니 같은 글의 비슷한 새 주소를 지어냈다(12-02). 그래서 같은 글을 다시 내지 말고 주소를 짓지 말라고 적는다.
  * 담당: SOL은 tools/codex계정.js exec(웹 검색 live), 카본은 `agy -p`(웹 검색과 웹 읽기 도구만, 공모찾기.js의 Gemini 길). 모델 값은 tools/수집/모델.js에서 읽는다.
  *   첫 판은 카본을 tools/lib/제미나이구독호출.js로 불렀는데, 그 길은 「도구 없이 답한다」를 붙이는 검수용 길이라 카본이 검색하지 않고 기억으로 답했다
  *   (12-02 첫 LAB 회차 게시물 단위 주소 15%). 그래서 공모찾기.js처럼 agy를 직접 부르고, 요청문 앞에 파일 도구를 막는 앞머리를 붙인다.
  *   agy는 요청문을 명령줄 인자로 받으므로 길면 「다시 내지 말 출처」를 뒤에서부터 덜어 낸다. 부름마다 --log-file을 받아 도구를 몇 번 불렀는지 로그에 적는다.
  *   카본이 빈 답이면 한 번만 다시 부른다(12-02 바퀴의 첫 부름이 비었다). 한쪽이 막혀도 남은 쪽 답으로 끝낸다.
+ * 주소 열기: 거르고 남은 줄의 주소를 도구가 한 번씩 연다(12-02 카본이 낸 23개 가운데 8개가 없는 글이었다). 한 번에 넷, 하나에 15초.
+ *   줄의 `주소확인`에 「열림」(200대) · 「없음」(404 · 410) · 「못 엶」(403 · 429 · 시간 넘김 · 사이트 첫 쪽으로 돌려보냄 · 그 밖)을, 열림이 아니면 `주소까닭`을 적는다.
+ *   200이어도 글 대신 로봇 확인 쪽이 오거나 글자가 거의 없으면 「못 엶」이다(12-02 레딧 글 둘과 「Checking your browser」 쪽 하나가 200이었다). 버리지는 않는다.
+ *   「없음」은 줄 파일에서 빼고 <부서>_버림.jsonl에 남긴다. 「못 엶」은 로봇을 막는 사이트가 많아 표시만 한다. 글의 내용이 줄과 맞는지는 보지 않는다(기획 회차의 몫).
+ *   담당 부름의 마감을 4분(한도가 짧으면 한도의 5분의 1) 앞당겨 주소 열기에 쓴다. 그래도 모자라면 남은 줄은 「못 엶」이다.
  * 결과: <공용 작업본>/.tmp/수집/오리진/<날짜>/(SYNK_COLLECT_DIR가 있으면 그 아래 오리진/)
- *   <부서>_요청문.txt · <부서>_sol.txt · <부서>_sol.log · <부서>_carbon.json · <부서>_carbon.log · <부서>_줄.jsonl
- *   줄은 수집함과 같은 칸(날짜 · 부서 · 수집 · 제목 · 출처 · 대상 · 칭찬 · 불만 · 지표 · 시험)이다. 출처가 http(s) 주소가 아닌 줄,
+ *   <부서>_요청문.txt · <부서>_sol.txt · <부서>_sol.log · <부서>_carbon.json · <부서>_carbon.log · <부서>_줄.jsonl · <부서>_버림.jsonl(없는 글이 있을 때만)
+ *   줄은 수집함과 같은 칸(날짜 · 부서 · 수집 · 제목 · 출처 · 대상 · 칭찬 · 불만 · 지표 · 시험)에 주소확인 · 주소까닭을 더한 꼴이다. 출처가 http(s) 주소가 아닌 줄,
  *   이미 모은 출처, 이번 회차 안에서 주소가 겹친 줄은 뺀다. 저장소에 커밋되는 자리에는 아무것도 쓰지 않는다.
+ *   끝줄 JSON의 줄 수와 게시물 단위 비율은 「없음」을 뺀 줄로 센다. 받은 줄이 모두 「없음」이어도 담당이 답한 회차이니 「받음」(줄 0)이고, 줄이 0이라 같은 날 다시 돌 때 건너뛰지 않는다.
  * 끝줄 JSON과 종료 코드는 돌리기.js 계약이다: 0 받음 · 1 실패 또는 꼴 아님(결과 「꼴 아님」) · 3 못 부름(막힘 한도 · 로그인 · 설치) · 2 오류.
  * 시험: node --test tests/오리진원천수집.test.js
  */
@@ -47,6 +56,21 @@ const 별칭 = Object.freeze({
 });
 const 다시내지말최대 = 200;
 const 기본시간분 = 55; // 12-02 실측 LAB 36분(머리말 --시간분)의 1.5배
+/** 기다리는 값. 시험은 main의 옵션.기다림으로 줄인다. */
+const 기다림기본 = Object.freeze({
+  끝여유ms: 60_000, // 부서 한도에서 파일 쓰기와 끝줄에 남기는 몫
+  최소부름ms: 30_000, // 담당을 부를 때 주는 가장 짧은 한도
+  다시부름ms: 3 * 60e3, // 빈 답을 다시 부르려면 남아 있어야 하는 시간
+  주소ms: 15_000, // 주소 하나(돌려보낸 곳 따라가기와 본문 앞부분까지)
+  주소몫ms: 4 * 60e3, // 주소 열기에 떼어 두는 몫 — 50줄을 넷씩 15초 꽉 채워도 195초다
+});
+const 주소동시 = 4;
+const 글자문턱 = 100; // 태그를 뗀 글자가 이만큼은 있어야 글이 온 쪽이다(레딧 로봇 확인 쪽은 8자)
+const 쪽한도 = 512 * 1024; // 이만큼 받도록 판가름이 안 나면 글이 온 것으로 친다(큰 본문은 로봇 확인 쪽이 아니다)
+const 제목기다림 = 64 * 1024; // 글자는 넘쳤는데 쪽 제목도 머리 끝도 안 보일 때 더 받아 보는 크기
+const 로봇제목 = /^(checking (your|if the site)|just a moment|attention required|are you (a )?(robot|human)|robot (check|or human)|access denied|security (check|verification)|verify(ing)? (that )?you are|human verification|bot verification|verification required|pardon our interruption|one moment, please|ddos-guard)/i;
+const 주소상태 = Object.freeze(['열림', '없음', '못 엶']);
+const 브라우저UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'; // 디자인참고.js와 같은 값
 const 막힘상태 = ['한도', '로그인', '설치'];
 const 한도말 = /usage limit|usage_limit|rate limit|quota|resource_exhausted|\b429\b|한도|credit balance/i;
 const 로그인말 = /not logged in|login required|please (re-?)?log ?in|unauthori[sz]ed|\b401\b|auth(entication)? (timed out|failed|required)|refresh token|token (has )?expired|로그인/i;
@@ -137,6 +161,91 @@ function 게시물단위(u) {
   return true;
 }
 
+/* ── 주소 열기 ─────────────────────────────────────────────── */
+
+/** 글 주소를 열었는데 길이 빈 주소(사이트 첫 쪽)로 돌려보내졌는가. 처음부터 첫 쪽인 주소는 해당하지 않는다. */
+function 첫쪽으로갔나(낸주소, 간주소) {
+  try {
+    const [a, b] = [new URL(낸주소), new URL(간주소)];
+    const 빈길 = (x) => !x.pathname.replace(/\/+/g, '');
+    return 빈길(b) && (!빈길(a) || Boolean(a.search && !b.search));
+  } catch { return false; }
+}
+
+/** 여기까지 받은 HTML이 글인가 로봇 확인 쪽인가. 아직 모르면 null(더 받는다). */
+function 쪽판정(html, 끝났나) {
+  const 제목 = html.match(/<title\b[^>]*>([\s\S]*?)<\/title/i)?.[1].replace(/\s+/g, ' ').trim();
+  if (제목 && 로봇제목.test(제목)) return { 확인: '못 엶', 까닭: '로봇 확인 쪽' };
+  const 글자 = html.replace(/<!--[\s\S]*?(-->|$)/g, ' ').replace(/<(script|style)\b[\s\S]*?(<\/\1\s*>|$)/gi, ' ').replace(/<[^>]*(>|$)/g, ' ').replace(/\s+/g, ' ').trim().length;
+  if (글자 >= 글자문턱 && (끝났나 || 제목 !== undefined || html.length >= 제목기다림 || /<\/head\b|<body\b/i.test(html))) return { 확인: '열림' };
+  return 끝났나 ? { 확인: '못 엶', 까닭: '글이 비어 있음' } : null;
+}
+
+/** 본문을 조각씩 받으며 본다. 판가름이 나면 거기서 멈춘다. HTML이 아니면(PDF 등) 첫 조각만 받는다. */
+async function 본문판정(r, 읽개) {
+  if (!/html|^\s*$/i.test(r.headers.get('content-type') || '')) { await 읽개?.read(); return { 확인: '열림' }; }
+  const 풀개 = new TextDecoder();
+  let html = '';
+  for (let 받은 = 0; 받은 < 쪽한도;) {
+    const 조각 = 읽개 ? await 읽개.read() : { done: true };
+    html += 조각.done ? 풀개.decode() : 풀개.decode(조각.value, { stream: true });
+    const 판정난 = 쪽판정(html, 조각.done);
+    if (판정난) return 판정난;
+    받은 += 조각.value.byteLength;
+  }
+  return { 확인: '열림' };
+}
+
+/** 주소 하나를 연다 — HEAD를 막는 사이트가 많아 GET이고, 본문은 글이 왔는지 알 만큼만 받고 버린다. → { 확인: 열림 | 없음 | 못 엶, 까닭? } */
+async function 주소열기(u, { 시간ms = 기다림기본.주소ms } = {}) {
+  try {
+    const r = await fetch(u, {
+      redirect: 'follow', signal: AbortSignal.timeout(Math.max(1, Math.ceil(시간ms))),
+      headers: { 'user-agent': 브라우저UA, accept: 'text/html,application/xhtml+xml,*/*;q=0.8', 'accept-language': 'en-US,en;q=0.9,ko;q=0.8' },
+    });
+    const 읽개 = r.body?.getReader();
+    try {
+      if (r.status === 404 || r.status === 410) return { 확인: '없음', 까닭: `HTTP ${r.status}` };
+      if (!r.ok) return { 확인: '못 엶', 까닭: `HTTP ${r.status}` };
+      if (첫쪽으로갔나(u, r.url)) return { 확인: '못 엶', 까닭: '사이트 첫 쪽으로 돌려보냄' };
+      return await 본문판정(r, 읽개);
+    } finally { 읽개?.cancel().catch(() => { /* 이미 끊긴 본문 */ }); }
+  } catch (e) {
+    if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return { 확인: '못 엶', 까닭: '시간 넘김' };
+    return { 확인: '못 엶', 까닭: 글로(e?.cause?.code || e?.cause?.message || e?.message || e, 80) };
+  }
+}
+
+/** 줄들의 출처를 한 번에 넷씩 연다. 마감에 닿으면 남은 줄은 「못 엶」이고, 여는 일이 죽거나 끝나지 않아도 던지지 않는다. → 줄과 같은 차례의 { 확인, 까닭? } */
+async function 주소들열기(줄들, { 마감, 열기 = 주소열기, 주소ms = 기다림기본.주소ms }) {
+  const 결과 = 줄들.map(() => ({ 확인: '못 엶', 까닭: '부서 시간 한도에 닿아 열지 못함' }));
+  let 다음 = 0;
+  const 일꾼 = async () => {
+    while (다음 < 줄들.length) {
+      const i = 다음; 다음 += 1;
+      const 시간ms = Math.min(주소ms, 마감 - Date.now());
+      if (시간ms <= 0) return;
+      let 타이머;
+      try {
+        const r = await Promise.race([
+          열기(줄들[i].출처, { 시간ms }),
+          new Promise((_, 못) => { 타이머 = setTimeout(() => 못(new Error('시간 넘김')), 시간ms); }),
+        ]);
+        if (!주소상태.includes(r?.확인)) throw new Error('연 결과가 없음');
+        결과[i] = r;
+      } catch (e) { 결과[i] = { 확인: '못 엶', 까닭: 글로(e?.message || e, 80) }; } finally { clearTimeout(타이머); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(주소동시, 줄들.length) }, 일꾼));
+  return 결과;
+}
+
+/** 주소확인 칸의 셈 → { 열림, 없음, 못엶 } */
+const 주소셈 = (줄들) => {
+  const 수 = (상태) => 줄들.filter((x) => x.주소확인 === 상태).length;
+  return { 열림: 수('열림'), 없음: 수('없음'), 못엶: 수('못 엶') };
+};
+
 /* ── 요청문 ────────────────────────────────────────────────── */
 
 /** 수집 지시문 문서에서 첫 코드 울타리 안의 틀을 꺼낸다. */
@@ -203,6 +312,9 @@ function 오늘초점({ 요청글, 부서, 갈래, 날짜 }) {
   return { 초점: [갈래[((n % 갈래.length) + 갈래.length) % 갈래.length]], 어디서: '지표 돌림' };
 }
 
+/** 「다시 내지 말 출처」 목록의 머리 글 — 카본글()도 이 글로 목록을 찾아 덜어 낸다. */
+const 다시내지말머리 = '아래는 이미 모은 글이니 같은 글은 다시 내지 않는다. 출처에는 검색해서 연 쪽의 주소를 글자 그대로 옮기고, 아래와 비슷한 주소를 짓거나 고치지 않는다. 주소를 확인하지 못한 글은 내지 않는다.';
+
 /** 틀의 꺾쇠 자리를 그 부서로 채우고, 출력 형식 앞에 초점과 다시 내지 말 출처를 넣는다. */
 function 요청문짓기({ 틀, 풀린, 초점, 다시내지말 = [] }) {
   const 줄들 = 줄로(틀).split('\n').map((l) => {
@@ -213,7 +325,7 @@ function 요청문짓기({ 틀, 풀린, 초점, 다시내지말 = [] }) {
     return m ? `${m[1]}${m[2]}` : l;
   });
   const 덧 = ['오늘의 초점(줄의 절반 이상을 여기서 모은다):', ...초점.map((x) => `- ${x}`), ''];
-  if (다시내지말.length) 덧.push(`이 출처는 다시 내지 말 것(이미 모은 주소 ${다시내지말.length}개. 같은 주소는 받아도 버린다):`, ...다시내지말.map((u) => `- ${u}`), '');
+  if (다시내지말.length) 덧.push(다시내지말머리, ...다시내지말.map((u) => `- ${u}`), '');
   const k = 줄들.findIndex((l) => /^출력 형식/.test(l));
   const 합 = k < 0 ? [...줄들, '', ...덧] : [...줄들.slice(0, k), ...덧, ...줄들.slice(k)];
   return `${합.join('\n').trim()}\n`;
@@ -394,7 +506,7 @@ const 명령줄한도 = 28_000; // agy는 요청문을 명령줄 인자로 받�
 /** 카본에 줄 글 — 앞머리 + 요청문. 명령줄 한도를 넘으면 「다시 내지 말 출처」 목록을 뒤(오래된 것)부터 덜어 낸다. */
 function 카본글(요청문, 한도 = 명령줄한도) {
   const 줄들 = `${카본머리}${요청문}`.split('\n');
-  const 머리 = 줄들.findIndex((l) => /^이 출처는 다시 내지 말 것/.test(l));
+  const 머리 = 줄들.indexOf(다시내지말머리);
   if (머리 >= 0) {
     let 끝 = 머리 + 1;
     while (끝 < 줄들.length && /^- https?:\/\//.test(줄들[끝])) 끝 += 1;
@@ -472,13 +584,14 @@ function 카본판정(r, 거절기록 = []) {
   return { ...판정(j ? { ...r, err: `${r.err || ''}\n${오류말}`, out: '' } : r, '', '카본'), 답: 원줄 };
 }
 
-/** 기본 카본 — agy -p를 웹 검색 · 웹 읽기 도구만으로 부른다(공모찾기.js의 Gemini 길). agy print 한도는 남은 시간보다 30초 짧게 줘서 agy가 먼저 스스로 끝내게 한다. */
-async function 카본기본(요청문, { 시간ms }) {
+/** 기본 카본 — agy -p를 웹 검색 · 웹 읽기 도구만으로 부른다(공모찾기.js의 Gemini 길). agy print 한도는 남은 시간보다 30초 짧게 줘서 agy가 먼저 스스로 끝내게 한다.
+ *  실행은 시험이 프로세스 없는 가짜로 갈아 끼운다(가짜 agy를 일곱 번 띄우던 시험이 PC가 바쁘면 크게 느려졌다, 12-02). */
+async function 카본기본(요청문, { 시간ms, 실행 = 돌리기 }) {
   const 방 = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-origin-carbon-')));
   const 기록파일 = path.join(방, 'agy-cli.log');
   try {
     const [파일, 앞] = agy실행();
-    const r = await 돌리기(파일, [...앞, ...카본인자(카본글(요청문), Math.floor(시간ms / 1000) - 30, 기록파일)],
+    const r = await 실행(파일, [...앞, ...카본인자(카본글(요청문), Math.floor(시간ms / 1000) - 30, 기록파일)],
       { cwd: 방, env: { ...깨끗한환경(), AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, 시간ms });
     const 기록 = 읽기(기록파일);
     const 도구 = (기록.match(/agy_tool_safety FINISHED/g) || []).length;
@@ -489,15 +602,15 @@ async function 카본기본(요청문, { 시간ms }) {
   } finally { 방지우기(방); }
 }
 
-/** 한 담당을 부른다. 빈 답이면 다시횟수만큼 더 부른다(남은 시간이 3분 넘을 때만). → 시도 목록 */
-async function 담당돌리기(부르기, 요청문, { 마감, 다시횟수 = 0 }) {
+/** 한 담당을 부른다. 빈 답이면 다시횟수만큼 더 부른다(남은 시간이 다시부름ms(3분)보다 많을 때만). → 시도 목록 */
+async function 담당돌리기(부르기, 요청문, { 마감, 다시횟수 = 0, 기다림 = 기다림기본 }) {
   const 시도 = [];
   for (let n = 0; n <= 다시횟수; n += 1) {
     const 남은 = 마감 - Date.now();
-    if (n > 0 && 남은 < 3 * 60e3) break;
+    if (n > 0 && 남은 < 기다림.다시부름ms) break;
     const 시작 = Date.now();
     let r;
-    try { r = await 부르기(요청문, { 시간ms: Math.max(30_000, 남은) }); } catch (e) { r = { 상태: '실패', 까닭: 글로(e?.message || e, 200) }; }
+    try { r = await 부르기(요청문, { 시간ms: Math.max(기다림.최소부름ms, 남은) }); } catch (e) { r = { 상태: '실패', 까닭: 글로(e?.message || e, 200) }; }
     r = r || { 상태: '실패', 까닭: '답 없음' };
     const 본문 = r.상태 === '받음' ? 본문꺼내기(r.답) : '';
     const 상태 = r.상태 === '받음' && !본문.trim() ? '빈 답' : (r.상태 || '실패');
@@ -565,13 +678,17 @@ async function main(argv, 옵션 = {}) {
   }
 
   const 준비 = 요청준비({ 부서: o.부서, 날짜, 문서뿌리, 저장뿌리 });
+  const 기다림 = { ...기다림기본, ...옵션.기다림 };
+  const 부서ms = 기다림.부서ms ?? o.시간분 * 60e3;
+  const 마감 = 시작 + 부서ms - 기다림.끝여유ms; // 주소 열기까지 마칠 때
+  const 담당마감 = 마감 - Math.min(기다림.주소몫ms, 부서ms / 5);
 
   if (o.마른) {
     const 상대 = (args) => args.map((a) => (path.isAbsolute(a) && a.startsWith(뿌리) ? path.relative(뿌리, a).replace(/\\/g, '/') : a)).join(' ');
     찍기(준비.요청문);
     찍기('---');
     찍기(`SOL: node ${상대(SOL인자('<임시 폴더>', '<임시 폴더>/답.txt'))}   (요청문은 표준입력)`);
-    찍기(`카본: agy ${카본인자('<앞머리 + 요청문>', o.시간분 * 60 - 90, '<임시 폴더>/agy-cli.log').join(' ')}   (요청문 ${카본글(준비.요청문).length}자, 빈 답이면 한 번 더)`);
+    찍기(`카본: agy ${카본인자('<앞머리 + 요청문>', (담당마감 - 시작) / 1000 - 30, '<임시 폴더>/agy-cli.log').join(' ')}   (요청문 ${카본글(준비.요청문).length}자, 빈 답이면 한 번 더)`);
     찍기(`저장: ${날폴더}${!o.다시 && 있는줄 > 0 ? `   (오늘 이미 받음 — 줄 ${있는줄}, --다시 없이 돌리면 건너뛴다)` : ''}`);
     찍기(JSON.stringify({
       ...머리, 결과: '받음', 마른: true, 건너뛸것: !o.다시 && 있는줄 > 0, 초점: 준비.초점, 초점출처: 준비.어디서,
@@ -582,14 +699,14 @@ async function main(argv, 옵션 = {}) {
   }
 
   fs.mkdirSync(날폴더, { recursive: true });
-  const 옮긴곳 = o.다시 ? 앞회차옮기기(날폴더, o.부서, 지금) : null;
+  // 앞 회차가 모두 「없음」이었으면(줄 0, 버림만) --다시 없이도 여기 온다. 낡은 버림이 남지 않게 함께 옮긴다.
+  const 옮긴곳 = o.다시 || fs.existsSync(파일('버림.jsonl')) ? 앞회차옮기기(날폴더, o.부서, 지금) : null;
   fs.writeFileSync(파일('요청문.txt'), 준비.요청문, 'utf8');
 
-  const 마감 = 시작 + o.시간분 * 60e3 - 60e3;
   const 부르기 = { SOL: 옵션.부르기?.SOL || SOL기본, 카본: 옵션.부르기?.카본 || 카본기본 };
   const [솔시도, 카본시도] = await Promise.all([
-    담당돌리기(부르기.SOL, 준비.요청문, { 마감, 다시횟수: 0 }),
-    담당돌리기(부르기.카본, 준비.요청문, { 마감, 다시횟수: 1 }),
+    담당돌리기(부르기.SOL, 준비.요청문, { 마감: 담당마감, 다시횟수: 0, 기다림 }),
+    담당돌리기(부르기.카본, 준비.요청문, { 마감: 담당마감, 다시횟수: 1, 기다림 }),
   ]);
 
   const 끝답 = (시도) => [...시도].reverse().find((s) => String(s.답 || '').trim())?.답 || '';
@@ -608,12 +725,22 @@ async function main(argv, 옵션 = {}) {
     const 도구 = 시도.reduce((a, s) => a + (Number(s.도구) || 0), 0);
     담당[이름] = { 상태, 건진: 객.length, 부름: 시도.length, 초: 시도.reduce((a, s) => a + (Number(s.초) || 0), 0), ...(도구 ? { 도구 } : {}), ...(상태 !== '받음' && 끝.까닭 ? { 까닭: 글로(끝.까닭, 160) } : {}) };
   }
-  const { 남은, 뺌 } = 거르기(후보, 준비.모은.열쇠들);
+  const { 남은: 거른줄, 뺌 } = 거르기(후보, 준비.모은.열쇠들);
+
+  const 열기시작 = Date.now();
+  const 확인들 = await 주소들열기(거른줄, { 마감, 열기: 옵션.열기 || 주소열기, 주소ms: 기다림.주소ms });
+  const 주소확인초 = Math.round((Date.now() - 열기시작) / 1000);
+  const 연줄 = 거른줄.map((줄, i) => ({ ...줄, 주소확인: 확인들[i].확인, ...(확인들[i].까닭 ? { 주소까닭: 확인들[i].까닭 } : {}) }));
+  const 남은 = 연줄.filter((x) => x.주소확인 !== '없음');
+  const 버림 = 연줄.filter((x) => x.주소확인 === '없음');
+  const 주소확인 = 주소셈(연줄);
   const 셈 = { SOL: 남은.filter((x) => x.수집 === 수집이름('SOL')).length, 카본: 남은.filter((x) => x.수집 === 수집이름('카본')).length };
   const 뺀수 = 뺌.출처없음 + 뺌.이미모음 + 뺌.겹침;
   const 게시물 = 남은.filter((x) => 게시물단위(x.출처)).length;
   for (const 이름 of ['SOL', '카본']) {
-    // 담당별 게시물 단위 비율 — 장 261202-전체-collect-web-search의 완료 조건은 카본 줄만 센다
+    // 담당별 주소 확인 셈과 게시물 단위 비율(「없음」을 뺀 줄로) — 장 261202-전체-collect-web-search의 완료 조건은 카본 줄만 센다
+    const 낸것 = 연줄.filter((x) => x.수집 === 수집이름(이름));
+    if (낸것.length) 담당[이름].주소확인 = 주소셈(낸것);
     const 그쪽 = 남은.filter((x) => x.수집 === 수집이름(이름));
     if (그쪽.length) 담당[이름].게시물비율 = Math.round((그쪽.filter((x) => 게시물단위(x.출처)).length / 그쪽.length) * 100);
   }
@@ -628,15 +755,17 @@ async function main(argv, 옵션 = {}) {
     막힘 = 상태들.includes('로그인') ? '로그인' : 상태들.includes('설치') ? '설치' : '한도';
   } else { 결과 = '실패'; 종료코드 = 1; }
   if (결과 !== '받음') 까닭 = 막힌담당.map((x) => `${x.담당} ${x.상태}${x.까닭 ? `(${x.까닭})` : ''}`).join('; ').slice(0, 200);
-  if (['받음', '꼴 아님'].includes(결과)) fs.writeFileSync(파일('줄.jsonl'), 남은.map((x) => JSON.stringify(x)).join('\n') + (남은.length ? '\n' : ''), 'utf8');
+  const 줄글 = (줄들) => 줄들.map((x) => `${JSON.stringify(x)}\n`).join('');
+  if (['받음', '꼴 아님'].includes(결과)) fs.writeFileSync(파일('줄.jsonl'), 줄글(남은), 'utf8');
+  if (버림.length) fs.writeFileSync(파일('버림.jsonl'), 줄글(버림), 'utf8');
 
   const 초 = Math.round((Date.now() - 시작) / 1000);
   const 비율 = 남은.length ? Math.round((게시물 / 남은.length) * 100) : 0;
   찍기(JSON.stringify({
     ...머리, 결과, 줄: 남은.length, SOL: 셈.SOL, 카본: 셈.카본, 뺌: 뺀수, 뺀까닭: 뺌,
-    게시물단위: 게시물, 게시물비율: 비율, 막힌담당, 담당, 초점: 준비.초점, 초점출처: 준비.어디서, 다시내지말: 준비.모은.최근.length,
+    주소확인, 주소확인초, 게시물단위: 게시물, 게시물비율: 비율, 막힌담당, 담당, 초점: 준비.초점, 초점출처: 준비.어디서, 다시내지말: 준비.모은.최근.length,
     폴더: 날폴더, ...(옮긴곳 ? { 앞회차: 옮긴곳 } : {}), 초,
-    한줄: `${o.부서} 줄 ${남은.length}(SOL ${셈.SOL} · 카본 ${셈.카본}) · 뺌 ${뺀수} · 게시물 주소 ${비율}% · 막힘 ${막힌담당.length ? 막힌담당.map((x) => `${x.담당} ${x.상태}`).join(', ') : '없음'} · ${초}초`,
+    한줄: `${o.부서} 줄 ${남은.length}(SOL ${셈.SOL} · 카본 ${셈.카본}) · 뺌 ${뺀수} · 주소 열림 ${주소확인.열림} 없음 ${주소확인.없음} 못 엶 ${주소확인.못엶} · 게시물 주소 ${비율}% · 막힘 ${막힌담당.length ? 막힌담당.map((x) => `${x.담당} ${x.상태}`).join(', ') : '없음'} · ${초}초`,
     ...(막힘 ? { 막힘 } : {}), ...(까닭 ? { 까닭 } : {}),
   }));
   return 종료코드;
@@ -653,4 +782,5 @@ module.exports = {
   부서들, 인자, main, 요청준비, 요청문짓기, 틀읽기, 부서절, 절풀기, 갈래나누기, 요청초점, 오늘초점, 모은출처,
   본문꺼내기, 객체들, 줄맞추기, 거르기, 주소꺼내기, 주소열쇠, 게시물단위, 판정, 담당돌리기, 앞회차옮기기,
   SOL인자, 카본인자, 카본글, 카본판정, 카본머리, 카본기본, agy실행, 카본모델, 수집이름, 기본저장뿌리,
+  첫쪽으로갔나, 주소열기, 주소들열기, 다시내지말머리, 기다림기본,
 };

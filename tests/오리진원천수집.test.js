@@ -1,8 +1,10 @@
 'use strict';
-// 오리진 원천 수집(tools/수집/오리진원천수집.js) — 진짜 모델은 부르지 않는다. 가짜 실행기와 임시 폴더만 쓴다. 주소와 사례는 지어낸 값이다.
+// 오리진 원천 수집(tools/수집/오리진원천수집.js) — 진짜 모델은 부르지 않고 바깥 웹도 열지 않는다. 가짜 실행기와 임시 폴더, 127.0.0.1 가짜 서버만 쓴다. 주소와 사례는 지어낸 값이다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -13,6 +15,20 @@ const { 공용작업본 } = require('../tools/lib/공용작업본.js');
 const 뿌리 = path.resolve(__dirname, '..');
 const 지금 = Date.parse('2026-12-02T03:00:00Z'); // 서울 2026-12-02 12:00
 const 날짜 = '2026-12-02';
+
+/* 바깥 웹 막음 — 이 컴퓨터가 아닌 곳으로 나가는 소켓을 던지고 적어 둔다. 도구가 그 오류를 「못 엶」으로 삼켜도 끝에서 걸린다. */
+const 바깥시도 = [];
+const 소켓잇기 = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function 막은잇기(...인자들) {
+  const 첫 = Array.isArray(인자들[0]) ? 인자들[0][0] : 인자들[0];
+  const 곳 = 첫 && typeof 첫 === 'object' ? (첫.path ? '' : 첫.host) : (typeof 인자들[1] === 'string' ? 인자들[1] : '');
+  if (곳 && !['127.0.0.1', 'localhost', '::1'].includes(곳)) { 바깥시도.push(곳); throw new Error(`시험이 바깥 웹을 열려 했다: ${곳}`); }
+  return 소켓잇기.apply(this, 인자들);
+};
+test.after(() => {
+  net.Socket.prototype.connect = 소켓잇기;
+  assert.deepEqual(바깥시도, [], '시험이 바깥 웹을 열지 않는다');
+});
 
 const 틀문서 = `# 수집 지시문 틀
 
@@ -97,9 +113,12 @@ function 찍어두기(폴더) {
   return 표;
 }
 
-async function 돌려보기(argv, { 문서뿌리, 저장뿌리, SOL, 카본 }) {
+const 모두열림 = async () => ({ 확인: '열림' });
+
+/** 주소 열기는 기본이 「모두 열림」인 가짜다. 열기: null을 주면 진짜 주소열기를 쓴다(127.0.0.1 가짜 서버 시험만). */
+async function 돌려보기(argv, { 문서뿌리, 저장뿌리, SOL, 카본, 열기 = 모두열림, 기다림 }) {
   const 찍힌 = [];
-  const 코드 = await 수.main(argv, { 문서뿌리, 저장뿌리, 지금, 찍기: (s) => 찍힌.push(s), 부르기: { SOL, 카본 } });
+  const 코드 = await 수.main(argv, { 문서뿌리, 저장뿌리, 지금, 찍기: (s) => 찍힌.push(s), 부르기: { SOL, 카본 }, 열기, 기다림 });
   const 끝줄 = JSON.parse(찍힌[찍힌.length - 1]);
   return { 코드, 끝줄, 찍힌 };
 }
@@ -126,6 +145,7 @@ test('요청문: 틀의 꺾쇠를 채우고 지표 · 초점 · 다시 내지 �
   try {
     fs.mkdirSync(path.join(판.저장뿌리, '2026-11-30'), { recursive: true });
     fs.writeFileSync(path.join(판.저장뿌리, '2026-11-30', 'PULSE_줄.jsonl'), `${줄({ 출처: 'https://news.example.org/post/7' })}\n`);
+    fs.writeFileSync(path.join(판.저장뿌리, '2026-11-30', 'PULSE_버림.jsonl'), `${줄({ 출처: 'https://gone.example.org/404', 주소확인: '없음' })}\n`);
     fs.mkdirSync(path.join(판.저장뿌리, 날짜), { recursive: true }); // 오늘 폴더는 이미 모은 것으로 치지 않는다
     fs.writeFileSync(path.join(판.저장뿌리, 날짜, 'PULSE_줄.jsonl'), `${줄({ 출처: 'https://today.example.net/a' })}\n`);
     const r = 수.요청준비({ 부서: 'PULSE', 날짜, 문서뿌리: 판.문서뿌리, 저장뿌리: 판.저장뿌리 });
@@ -140,12 +160,16 @@ test('요청문: 틀의 꺾쇠를 채우고 지표 · 초점 · 다시 내지 �
     assert.equal(r.초점.length, 1);
     assert.ok(수.갈래나누기(수.절풀기(수.부서절(본질문서, 'PULSE')).지표).includes(r.초점[0]));
     assert.match(글, new RegExp(`오늘의 초점[^\\n]*\\n- ${r.초점[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-    assert.match(글, /이 출처는 다시 내지 말 것\(이미 모은 주소 2개/);
+    assert.ok(글.includes(`\n${수.다시내지말머리}\n- https://`), '머리 글 바로 아래에 이미 모은 주소');
+    assert.match(수.다시내지말머리, /이미 모은 글이니 같은 글은 다시 내지 않는다.*글자 그대로 옮기고.*짓거나 고치지 않는다.*확인하지 못한 글은 내지 않는다/);
+    assert.doesNotMatch(글, /이 출처는 다시 내지 말 것|같은 주소는 받아도 버린다/, '비슷한 새 주소를 짓게 부추긴 옛 글을 쓰지 않는다');
     assert.match(글, /^- https:\/\/news\.example\.org\/post\/7$/m);
     assert.match(글, /^- https:\/\/www\.example\.com\/case\/1$/m);
     assert.ok(글.indexOf('https://news.example.org/post/7') < 글.indexOf('https://www.example.com/case/1'), '최근 것부터');
     assert.doesNotMatch(글, /today\.example\.net/);
-    assert.ok(글.indexOf('이 출처는 다시') < 글.indexOf('출력 형식'), '출력 형식이 맨 끝에 남는다');
+    assert.doesNotMatch(글, /gone\.example\.org/, '버린 주소는 다시 내지 말 목록에 넣지 않는다');
+    assert.ok(!r.모은.열쇠들.has(수.주소열쇠('https://gone.example.org/404')));
+    assert.ok(글.indexOf(수.다시내지말머리) < 글.indexOf('출력 형식'), '출력 형식이 맨 끝에 남는다');
   } finally { 판.치우기(); }
 });
 
@@ -187,6 +211,7 @@ test('실제 본질과 지시문 틀로 네 부서 모두 요청문을 지을 �
     assert.match(r.요청문, /「모을 인정 지표」 갈래마다/, 부서);
     assert.match(r.요청문, /오늘의 초점/, 부서);
     assert.match(r.요청문, /^출력 형식/m, 부서);
+    assert.match(r.요청문, /주소를 글자 그대로 옮긴다\. 주소를 짐작해서 짓거나 고치지 않고, 주소를 확인하지 못한 글은 내지 않는다/, `${부서} — 이미 모은 글이 없어도 틀이 말한다`);
     assert.ok(r.초점.length >= 1, 부서);
   }
 });
@@ -254,15 +279,20 @@ test('게시물 단위 잣대: 장터 첫 쪽 · 회사 리뷰 모음 · 채널 
   for (const u of ['https://play.google.com/store/apps/details?id=com.x', 'https://apps.apple.com/gb/app/x/id1', 'https://www.trustpilot.com/review/busuu.com', 'https://www.reddit.com/r/Korean/', 'https://www.youtube.com/@talk', 'https://www.tiktok.com/tag/learnkorean', 'https://www.topik.go.kr/']) assert.ok(!수.게시물단위(u), u);
 });
 
-test('돌리기: 두 답을 합쳐 줄 파일을 쓰고, 끝줄 JSON에 부서 · SOL · 카본 · 뺀 수 · 막힘 · 초를 싣는다(종료 0)', async () => {
+test('돌리기: 두 답을 합쳐 줄 파일을 쓰고, 끝줄 JSON에 부서 · SOL · 카본 · 뺀 수 · 주소확인 · 막힘 · 초를 싣는다(종료 0)', async () => {
   const 판 = 가짜문서({ 수집함: { LAB: [줄({ 날짜: '2026-12-01', 출처: 'https://g.example.com/old' })] } });
   try {
     const 전 = 찍어두기(판.문서뿌리);
     const 받은요청 = [];
     const SOL = async (요청문) => { 받은요청.push(요청문); return { 상태: '받음', 답: `${줄({ 제목: 'S1', 출처: 'https://g.example.com/s1' })}\n${줄({ 제목: 'S2', 출처: 'https://g.example.com/old' })}`, 로그: 'sol 로그' }; };
     const 카본 = async (요청문) => { 받은요청.push(요청문); return { 상태: '받음', 도구: 7, 답: agy답(`${줄({ 제목: 'C1', 출처: 'https://g.example.com/c1' })}\n${줄({ 제목: 'C2', 출처: 'https://g.example.com/s1/' })}\n${줄({ 제목: 'C3', 출처: '모름' })}`) }; };
-    const { 코드, 끝줄 } = await 돌려보기(['LAB'], { ...판, SOL, 카본 });
+    const 연주소 = [];
+    const { 코드, 끝줄 } = await 돌려보기(['LAB'], { ...판, SOL, 카본, 열기: async (u) => { 연주소.push(u); return { 확인: '열림' }; } });
     assert.equal(코드, 0);
+    assert.deepEqual(연주소, ['https://g.example.com/s1', 'https://g.example.com/c1'], '거르고 남은 줄만 연다');
+    assert.deepEqual(끝줄.주소확인, { 열림: 2, 없음: 0, 못엶: 0 });
+    assert.deepEqual(끝줄.담당.카본.주소확인, { 열림: 1, 없음: 0, 못엶: 0 });
+    assert.equal(typeof 끝줄.주소확인초, 'number');
     assert.equal(받은요청.length, 2);
     assert.equal(받은요청[0], 받은요청[1], '같은 요청문');
     assert.match(받은요청[0], /하루 서너 문제 퀴즈의 유지율 숫자/);
@@ -275,15 +305,15 @@ test('돌리기: 두 답을 합쳐 줄 파일을 쓰고, 끝줄 JSON에 부서 �
     assert.deepEqual(끝줄.뺀까닭, { 출처없음: 1, 이미모음: 1, 겹침: 1 });
     assert.deepEqual(끝줄.막힌담당, []);
     assert.equal(typeof 끝줄.초, 'number');
-    assert.match(끝줄.한줄, /^LAB 줄 2\(SOL 1 · 카본 1\) · 뺌 3 · 게시물 주소 \d+% · 막힘 없음 · \d+초$/);
+    assert.match(끝줄.한줄, /^LAB 줄 2\(SOL 1 · 카본 1\) · 뺌 3 · 주소 열림 2 없음 0 못 엶 0 · 게시물 주소 \d+% · 막힘 없음 · \d+초$/);
     assert.equal(끝줄.게시물비율, 100);
     assert.equal(끝줄.담당.카본.게시물비율, 100, '담당별 게시물 단위 비율(장의 완료 조건은 카본 줄만 센다)');
     assert.equal(끝줄.담당.카본.도구, 7, 'agy가 부른 도구 수');
     const 폴더 = path.join(판.저장뿌리, 날짜);
     const 줄들 = fs.readFileSync(path.join(폴더, 'LAB_줄.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
     assert.deepEqual(줄들.map((x) => [x.제목, x.수집]), [['S1', 수.수집이름('SOL')], ['C1', 수.수집이름('카본')]]);
-    assert.deepEqual(줄들.map((x) => [x.날짜, x.부서]), [[날짜, 'LAB'], [날짜, 'LAB']]);
-    assert.deepEqual(fs.readdirSync(폴더).sort(), ['LAB_carbon.json', 'LAB_carbon.log', 'LAB_sol.log', 'LAB_sol.txt', 'LAB_요청문.txt', 'LAB_줄.jsonl'].sort());
+    assert.deepEqual(줄들.map((x) => [x.날짜, x.부서, x.주소확인]), [[날짜, 'LAB', '열림'], [날짜, 'LAB', '열림']]);
+    assert.deepEqual(fs.readdirSync(폴더).sort(), ['LAB_carbon.json', 'LAB_carbon.log', 'LAB_sol.log', 'LAB_sol.txt', 'LAB_요청문.txt', 'LAB_줄.jsonl'].sort(), '버림이 없으면 버림 파일도 없다');
     assert.deepEqual(찍어두기(판.문서뿌리), 전, '저장소 쪽(수집함 · 요청.md · 본질 · 틀)은 그대로');
   } finally { 판.치우기(); }
 });
@@ -413,6 +443,7 @@ test('카본 글: 앞머리로 파일 도구를 막고, 명령줄 한도를 넘�
     const 준 = 수.카본글(요청문, 한도);
     assert.ok(준.length <= 한도, `${준.length} <= ${한도}`);
     assert.ok(준.includes(주소들[0]) && !준.includes(`${주소들[49]}\n`), '새것(앞)은 남기고 뒤부터 덜어 낸다');
+    assert.ok(준.includes(수.다시내지말머리), '머리 글은 남는다');
     assert.match(준, /출력 형식/, '출력 형식은 남는다');
   } finally { 판.치우기(); }
 });
@@ -435,21 +466,37 @@ test('부르는 인자: 모델 값은 모델.js에서 읽고 SOL은 웹 검색 l
   assert.equal(수.수집이름('SOL'), `${모델.SOL.모델} ${모델.SOL.추론}`);
 });
 
-/* 가짜 agy — SYNK_AGY_BIN에 .js를 주면 카본기본이 node로 띄운다. 행동은 FAKE_AGY_MODE로 고른다. 진짜 모델은 부르지 않는다. */
+/* 가짜 agy 둘.
+ * 가짜실행: 프로세스를 띄우지 않고 카본기본의 실행 자리에 끼운다. 프로세스를 일곱 번 띄우던 시험이 PC가 바쁘면 크게 느려져(12-02 부하 흉내에서 5초 → 44초) 갈래 시험은 이것으로 한다.
+ * 가짜agy로: SYNK_AGY_BIN에 .js를 주어 진짜로 띄운다. 띄우기 · 인자 · 끄기를 보는 시험 둘만 쓴다. 진짜 모델은 부르지 않는다. */
+const 도구기록 = 'I runner.go:961] Monitor agy_tool_safety FINISHED: triggered=false, reason="allowed_tool"\n'.repeat(3);
+const 가짜줄 = (u) => JSON.stringify({ 제목: '가짜', 출처: u, 대상: '', 칭찬: '', 불만: '', 지표: '숫자 확인 못 함', 시험: '' });
+const 받은답 = agy답([가짜줄('https://m.example.com/r/x/comments/1/'), 가짜줄('https://m.example.com/')].join('\n'));
+
+const 가짜실행 = (모드) => async (파일, 인자들) => {
+  const 기록 = 인자들[인자들.indexOf('--log-file') + 1];
+  fs.writeFileSync(기록, 도구기록 + (모드 === '거절' ? 'W Print mode: soft-denying tool confirmation "ReadFile" at step 2\n' : ''));
+  const 답 = {
+    받음: { code: 0, out: 받은답 },
+    빈: { code: 0, out: agy답('') },
+    거절: { code: 0, out: agy답('', { denied_actions: [{ action: 'ReadFile' }] }) },
+    로그인: { code: 1, out: JSON.stringify({ status: 'ERROR', error: 'authentication failed or timed out' }), err: 'Print mode: auth timed out' },
+    설치: { code: 127, out: '', err: 'spawn agy ENOENT' },
+    시간: { code: 1, out: '', 넘김: true },
+  }[모드];
+  return { err: '', 초: 0, 넘김: false, ...답 };
+};
+const 카본가짜 = (모드) => (요청문, o) => 수.카본기본(요청문, { ...o, 실행: 가짜실행(모드) });
+
 const 가짜agy글 = `'use strict';
 const fs = require('node:fs');
 const a = process.argv.slice(2);
-const 값 = (k) => a[a.indexOf(k) + 1];
-const 기록 = 값('--log-file');
-const 모드 = process.env.FAKE_AGY_MODE;
-if (process.env.FAKE_AGY_ARGS) fs.writeFileSync(process.env.FAKE_AGY_ARGS, JSON.stringify(a));
-if (기록) fs.writeFileSync(기록, 'I runner.go:961] Monitor agy_tool_safety FINISHED: triggered=false, reason="allowed_tool"\\n'.repeat(3)
-  + (모드 === '거절' ? 'W Print mode: soft-denying tool confirmation "ReadFile" at step 2\\n' : ''));
-const 줄 = (u) => JSON.stringify({ 제목: '가짜', 출처: u, 대상: '', 칭찬: '', 불만: '', 지표: '숫자 확인 못 함', 시험: '' });
-if (모드 === '받음') console.log(JSON.stringify({ status: 'SUCCESS', response: [줄('https://m.example.com/r/x/comments/1/'), 줄('https://m.example.com/')].join('\\n') }));
-else if (모드 === '빈' || 모드 === '거절') console.log(JSON.stringify({ status: 'SUCCESS', response: '', ...(모드 === '거절' ? { denied_actions: [{ action: 'ReadFile' }] } : {}) }));
-else if (모드 === '로그인') { console.error('Print mode: auth timed out'); console.log(JSON.stringify({ status: 'ERROR', error: 'authentication failed or timed out' })); process.exitCode = 1; }
-else if (모드 === '잠') setTimeout(() => console.log(JSON.stringify({ status: 'SUCCESS', response: 줄('https://m.example.com/late') })), 30_000);
+if (process.env.FAKE_AGY_MODE === '잠') setTimeout(() => {}, 8_000); // 끄기가 늦어도 8초면 스스로 끝난다
+else {
+  fs.writeFileSync(process.env.FAKE_AGY_ARGS, JSON.stringify(a));
+  fs.writeFileSync(a[a.indexOf('--log-file') + 1], ${JSON.stringify(도구기록)});
+  console.log(${JSON.stringify(받은답)});
+}
 `;
 
 async function 가짜agy로(모드, 할일) {
@@ -457,7 +504,7 @@ async function 가짜agy로(모드, 할일) {
   const bin = path.join(집, 'agy.js');
   fs.writeFileSync(bin, 가짜agy글);
   const 앞 = { bin: process.env.SYNK_AGY_BIN, 모드: process.env.FAKE_AGY_MODE, 인자: process.env.FAKE_AGY_ARGS };
-  process.env.SYNK_AGY_BIN = 모드 === '없음' ? path.join(집, '없는-agy.exe') : bin;
+  process.env.SYNK_AGY_BIN = bin;
   process.env.FAKE_AGY_MODE = 모드;
   process.env.FAKE_AGY_ARGS = path.join(집, '인자.json');
   try { return await 할일(집); } finally {
@@ -466,9 +513,9 @@ async function 가짜agy로(모드, 할일) {
   }
 }
 
-test('카본기본(가짜 agy): 앞머리 붙인 요청문을 -p로 넘기고, 받은 줄과 도구 수 · 빈 답의 거절 도구를 돌려준다', async () => {
+test('카본기본(가짜 agy를 진짜로 띄움): 앞머리 붙인 요청문을 -p로 넘기고 받은 줄과 도구 수를 돌려준다. 끝나지 않으면 끄고 「시간 넘김」', async () => {
   await 가짜agy로('받음', async (집) => {
-    const r = await 수.카본기본('요청문 본문', { 시간ms: 60_000 });
+    const r = await 수.카본기본('요청문 본문', { 시간ms: 5 * 60e3 }); // 부하에서 띄우기가 늦어도 깨지지 않게 넉넉히 준다(기다리는 값이 아니다)
     assert.equal(r.상태, '받음');
     assert.equal(r.도구, 3);
     assert.equal(수.객체들(수.본문꺼내기(r.답)).length, 2);
@@ -476,44 +523,267 @@ test('카본기본(가짜 agy): 앞머리 붙인 요청문을 -p로 넘기고, �
     assert.equal(인자[인자.indexOf('-p') + 1], `${수.카본머리}요청문 본문`);
     assert.ok(인자.includes('--sandbox') && 인자.includes('--log-file'));
   });
-  await 가짜agy로('거절', async () => {
-    const r = await 수.카본기본('요청문', { 시간ms: 60_000 });
-    assert.equal(r.상태, '빈 답');
-    assert.match(r.까닭, /ReadFile/);
-    assert.match(r.로그, /agy 도구 3번 · 거절 ReadFile/);
+  await 가짜agy로('잠', async () => {
+    const r = await 수.카본기본('요청문', { 시간ms: 1_000 });
+    assert.equal(r.상태, '시간 넘김');
   });
 });
 
-test('카본 빈 답 · 시간 넘김 · 로그인 · 설치에도 끝줄 JSON과 종료 코드 약속을 지킨다(가짜 agy, SOL은 한도)', async () => {
+test('카본 빈 답 · 시간 넘김 · 로그인 · 설치에도 끝줄 JSON과 종료 코드 약속을 지킨다(프로세스 없는 가짜 agy, SOL은 한도)', async () => {
   const SOL = async () => ({ 상태: '한도', 까닭: 'Codex 굽기 계정이 모두 한도' });
-  const 끝줄칸 = ['때', '종류', '부서', '날짜', '결과', '줄', 'SOL', '카본', '뺌', '게시물단위', '게시물비율', '막힌담당', '담당', '폴더', '초', '한줄'];
+  const 끝줄칸 = ['때', '종류', '부서', '날짜', '결과', '줄', 'SOL', '카본', '뺌', '주소확인', '주소확인초', '게시물단위', '게시물비율', '막힌담당', '담당', '폴더', '초', '한줄'];
   const 판 = 가짜문서();
+  const 해보기 = (모드) => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: 카본가짜(모드) });
   try {
     // 빈 답 두 번(한 번 다시 부름) → 실패 1
-    const 빈 = await 가짜agy로('빈', () => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: 수.카본기본 }));
+    const 빈 = await 해보기('빈');
     assert.equal(빈.코드, 1);
     assert.equal(빈.끝줄.결과, '실패');
     assert.equal(빈.끝줄.담당.카본.부름, 2, '빈 답은 한 번 더 부른다');
     assert.match(빈.끝줄.까닭, /카본 빈 답/);
+    assert.deepEqual(빈.끝줄.주소확인, { 열림: 0, 없음: 0, 못엶: 0 });
     for (const k of 끝줄칸) assert.ok(k in 빈.끝줄, `빈 답 끝줄의 ${k}`);
-    // 시간 넘김 — agy가 끝나지 않으면 묶음째 끄고 실패 1
-    const 넘김 = await 가짜agy로('잠', () => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: (요청문) => 수.카본기본(요청문, { 시간ms: 1_500 }) }));
+    // 허용 밖 도구를 골라 비었으면 그 이름이 까닭과 로그에
+    const 거절 = await 해보기('거절');
+    assert.match(거절.끝줄.까닭, /ReadFile/);
+    assert.match(fs.readFileSync(path.join(판.저장뿌리, 날짜, 'LAB_carbon.log'), 'utf8'), /agy 도구 3번 · 거절 ReadFile/);
+    // 시간 넘김 → 실패 1
+    const 넘김 = await 해보기('시간');
     assert.equal(넘김.코드, 1);
     assert.equal(넘김.끝줄.결과, '실패');
     assert.deepEqual(넘김.끝줄.막힌담당.map((x) => [x.담당, x.상태]), [['SOL', '한도'], ['카본', '시간 넘김']]);
     for (const k of 끝줄칸) assert.ok(k in 넘김.끝줄, `시간 넘김 끝줄의 ${k}`);
-    // 로그인이 풀렸으면 못 부름 3(막힘 로그인)
-    const 로그인 = await 가짜agy로('로그인', () => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: 수.카본기본 }));
+    // 로그인이 풀렸으면 못 부름 3(막힘 로그인), agy가 없으면 못 부름 3(막힘 설치)
+    const 로그인 = await 해보기('로그인');
     assert.deepEqual([로그인.코드, 로그인.끝줄.결과, 로그인.끝줄.막힘], [3, '못 부름', '로그인']);
-    // agy가 없으면 못 부름 3(막힘 설치)
-    const 없음 = await 가짜agy로('없음', () => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: 수.카본기본 }));
+    const 없음 = await 해보기('설치');
     assert.deepEqual([없음.코드, 없음.끝줄.결과, 없음.끝줄.막힘], [3, '못 부름', '설치']);
     // 받으면 0, 카본 게시물 비율이 끝줄에
-    const 받음 = await 가짜agy로('받음', () => 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본: 수.카본기본 }));
+    const 받음 = await 해보기('받음');
     assert.equal(받음.코드, 0);
     assert.equal(받음.끝줄.카본, 2);
     assert.equal(받음.끝줄.담당.카본.게시물비율, 50);
     assert.equal(받음.끝줄.담당.카본.도구, 3);
+  } finally { 판.치우기(); }
+});
+
+/* ── 주소 열기 — 127.0.0.1 가짜 서버만 연다 ─────────────────── */
+
+/** 글이 든 쪽 — 쪽 제목과 본문 글자 수를 고른다. */
+const 글쪽 = (제목 = '사례 하나', 글자 = 300) => `<!doctype html><html><head><title>${제목}</title><style>p{color:red}</style></head><body><p>${'가'.repeat(글자)}</p></body></html>`;
+const 쪽들 = {
+  '/reddit-like': `<html><head><title>Reddit</title><script>${'var a=1;'.repeat(500)}</script><style>${'.b{c:d}'.repeat(200)}</style></head><body><!-- ${'주석'.repeat(200)} --><div>\n  \n</div></body></html>`,
+  '/checking': 글쪽('Checking your browser - reCAPTCHA', 360),
+  '/moment': 글쪽('\n  Just a moment...\n', 400),
+  '/about-robots': 글쪽('Why robots checking your browser annoy people', 400),
+  '/no-title': `<html><body>${'가'.repeat(150)}</body></html>`,
+  '/late-title': `${'앞글'.repeat(100)}<title>Attention Required! | Cloudflare</title><p>${'나'.repeat(200)}</p>`,
+  '/thin': 글쪽('짧은 쪽', 40),
+  '/empty': '',
+};
+
+async function 가짜서버로(할일) {
+  const 본 = { 요청: [], 끊김: 0 };
+  const 서버 = http.createServer((q, a) => {
+    본.요청.push({ 방법: q.method, 길: q.url, 머리: q.headers });
+    const 답 = (코드, 머리 = {}, 글 = 글쪽()) => { a.writeHead(코드, { 'content-type': 'text/html; charset=utf-8', ...머리 }); a.end(글); };
+    const 길 = new URL(q.url, 'http://127.0.0.1').pathname;
+    const 코드 = 길.match(/^\/code\/(\d+)/);
+    if (코드) return 답(Number(코드[1]));
+    if (길 === '/moved') return 답(301, { location: '/post/1' });
+    if (길 === '/moved-gone') return 답(302, { location: '/code/404' });
+    if (길 === '/to-home') return 답(302, { location: '/' });
+    if (길 === '/to-home-query') return 답(302, { location: '/?error=gone' });
+    if (길 === '/loop') return 답(302, { location: '/loop' });
+    if (쪽들[길] !== undefined) return 답(200, {}, 쪽들[길]);
+    if (길 === '/no-type') { a.writeHead(200); a.end(쪽들['/reddit-like']); return undefined; }
+    if (길 === '/pdf') { a.writeHead(200, { 'content-type': 'application/pdf' }); a.write('%PDF-1.7'); return undefined; } // 첫 조각만 주고 끝내지 않는다
+    if (길 === '/big-script') return 답(200, {}, `<html><head><script>${'x'.repeat(700 * 1024)}`);
+    if (길 === '/pieces') { // 머리를 먼저, 제목은 나중 조각에
+      a.writeHead(200, { 'content-type': 'text/html' });
+      a.write(`<html><head><noscript>${'가'.repeat(200)}</noscript>`);
+      setTimeout(() => a.end('<title>Just a moment...</title></head><body></body></html>'), 60);
+      return undefined;
+    }
+    if (길 === '/hang') return undefined; // 답하지 않는다
+    if (길 === '/hang-body') { a.writeHead(200, { 'content-type': 'text/html' }); a.flushHeaders(); return undefined; }
+    if (길 === '/endless') {
+      a.writeHead(200, { 'content-type': 'text/html' });
+      const 때 = setInterval(() => a.write('x'.repeat(8192)), 5);
+      a.on('close', () => { clearInterval(때); 본.끊김 += 1; });
+      return undefined;
+    }
+    return 답(200);
+  });
+  await new Promise((r) => { 서버.listen(0, '127.0.0.1', r); });
+  try { return await 할일(`http://127.0.0.1:${서버.address().port}`, 본); } finally {
+    서버.closeAllConnections();
+    await new Promise((r) => { 서버.close(r); });
+  }
+}
+
+test('바깥 웹 막음: 이 컴퓨터가 아닌 주소를 열면 소켓에서 막히고 적힌다', async () => {
+  const r = await 수.주소열기('http://blocked.example.com/post/1', { 시간ms: 5_000 });
+  assert.equal(r.확인, '못 엶');
+  assert.deepEqual(바깥시도.splice(0), ['blocked.example.com']);
+});
+
+test('주소 열기: 200대는 열림, 404 · 410은 없음, 나머지(403 · 429 · 500 · 첫 쪽으로 돌려보냄 · 돌기만 함 · 시간 넘김 · 안 이어짐)는 못 엶과 까닭', async () => {
+  await 가짜서버로(async (집, 본) => {
+    const 열 = (길, 시간ms = 10_000) => 수.주소열기(집 + 길, { 시간ms });
+    assert.deepEqual(await 열('/post/1'), { 확인: '열림' });
+    assert.deepEqual(await 열('/code/201'), { 확인: '열림' });
+    assert.deepEqual(await 열('/moved'), { 확인: '열림' }, '옮긴 글은 따라가서 연다');
+    assert.deepEqual(await 열('/code/404'), { 확인: '없음', 까닭: 'HTTP 404' });
+    assert.deepEqual(await 열('/code/410'), { 확인: '없음', 까닭: 'HTTP 410' });
+    assert.deepEqual(await 열('/moved-gone'), { 확인: '없음', 까닭: 'HTTP 404' });
+    for (const 코드 of [401, 403, 429, 500, 503]) assert.deepEqual(await 열(`/code/${코드}`), { 확인: '못 엶', 까닭: `HTTP ${코드}` });
+    for (const 길 of ['/to-home', '/to-home-query']) assert.deepEqual(await 열(길), { 확인: '못 엶', 까닭: '사이트 첫 쪽으로 돌려보냄' }, 길);
+    assert.deepEqual(await 열('/'), { 확인: '열림' }, '처음부터 첫 쪽인 주소는 돌려보낸 것이 아니다');
+    const 돔 = await 열('/loop');
+    assert.equal(돔.확인, '못 엶');
+    assert.ok(돔.까닭, '까닭이 있다');
+    assert.deepEqual(await 열('/hang', 150), { 확인: '못 엶', 까닭: '시간 넘김' });
+    assert.deepEqual(await 열('/hang-body', 300), { 확인: '못 엶', 까닭: '시간 넘김' }, '본문 첫 조각까지 시간 안에 와야 열린 것이다');
+    assert.ok(본.요청.every((q) => q.방법 === 'GET'), 'HEAD를 막는 사이트가 많아 GET만 쓴다');
+    assert.ok(본.요청.every((q) => /^Mozilla\/5\.0 /.test(q.머리['user-agent']) && !/synk|yuho|origin/i.test(JSON.stringify(q.머리))), '브라우저 꼴이고 우리 이름이 없다');
+  });
+  // 닫힌 문 — 서버를 내린 뒤의 같은 주소
+  const 닫힌 = await 가짜서버로(async (집) => 집);
+  const r = await 수.주소열기(`${닫힌}/post/1`, { 시간ms: 10_000 });
+  assert.equal(r.확인, '못 엶');
+  assert.match(r.까닭, /ECONN/);
+  assert.equal((await 수.주소열기('주소가 아님')).확인, '못 엶');
+});
+
+test('주소 열기: 200이어도 로봇 확인 쪽이나 글자가 거의 없는 쪽은 「못 엶」이다(「없음」으로 보내지 않는다). HTML이 아닌 것은 첫 조각만 받고 열림', async () => {
+  await 가짜서버로(async (집) => {
+    const 열 = (길) => 수.주소열기(집 + 길, { 시간ms: 10_000 });
+    const 빔 = { 확인: '못 엶', 까닭: '글이 비어 있음' }, 로봇 = { 확인: '못 엶', 까닭: '로봇 확인 쪽' };
+    for (const 길 of ['/reddit-like', '/no-type', '/thin', '/empty', '/code/204']) assert.deepEqual(await 열(길), 빔, 길);
+    for (const 길 of ['/checking', '/moment', '/pieces', '/late-title']) assert.deepEqual(await 열(길), 로봇, 길);
+    for (const 길 of ['/about-robots', '/no-title', '/pdf', '/big-script']) assert.deepEqual(await 열(길), { 확인: '열림' }, 길);
+  });
+});
+
+test('주소 열기: 끝나지 않는 본문은 앞부분만 받고 끊는다', async () => {
+  await 가짜서버로(async (집, 본) => {
+    assert.deepEqual(await 수.주소열기(`${집}/endless`, { 시간ms: 10_000 }), { 확인: '열림' });
+    for (let i = 0; i < 200 && !본.끊김; i += 1) await new Promise((r) => { setTimeout(r, 25); });
+    assert.equal(본.끊김, 1, '본문을 끝까지 받지 않는다');
+  });
+});
+
+test('첫 쪽으로 갔나: 글 주소가 길이 빈 주소로 끝났을 때만 그렇다', () => {
+  assert.ok(수.첫쪽으로갔나('https://n.example.com/post/1', 'https://www.n.example.com/'));
+  assert.ok(수.첫쪽으로갔나('https://n.example.com/post/1', 'https://n.example.com/?from=post'));
+  assert.ok(수.첫쪽으로갔나('https://n.example.com/?p=12', 'https://n.example.com/'));
+  assert.ok(!수.첫쪽으로갔나('https://n.example.com/?p=12', 'https://n.example.com/?p=12'));
+  assert.ok(!수.첫쪽으로갔나('https://n.example.com/?p=12', 'https://n.example.com/2026/post'));
+  assert.ok(!수.첫쪽으로갔나('https://n.example.com/', 'https://n.example.com/'));
+  assert.ok(!수.첫쪽으로갔나('https://n.example.com/a', 'https://n.example.com/b'));
+});
+
+test('주소들 열기: 한 번에 넷까지, 마감에 닿으면 남은 줄은 「못 엶」, 여는 일이 죽거나 끝나지 않아도 던지지 않는다', async () => {
+  let 지금여는 = 0, 가장많이 = 0;
+  const 열 = await 수.주소들열기(Array.from({ length: 10 }, (_, i) => ({ 출처: `https://o.example.com/${i}` })), {
+    마감: Date.now() + 60_000,
+    열기: async (u) => {
+      지금여는 += 1; 가장많이 = Math.max(가장많이, 지금여는);
+      await new Promise((r) => { setTimeout(r, 5); });
+      지금여는 -= 1;
+      return u.endsWith('/7') ? { 확인: '없음', 까닭: 'HTTP 404' } : { 확인: '열림' };
+    },
+  });
+  assert.equal(가장많이, 4, '한 번에 넷');
+  assert.deepEqual(열.map((x) => x.확인), ['열림', '열림', '열림', '열림', '열림', '열림', '열림', '없음', '열림', '열림'], '줄과 같은 차례');
+  const 다섯 = ['가', '나', '다', '라', '마'].map((x) => ({ 출처: `https://o.example.com/${x}` }));
+  const 안끝남 = await 수.주소들열기(다섯, { 마감: Date.now() + 300, 열기: () => new Promise(() => {}) });
+  assert.ok(안끝남.length === 5 && 안끝남.every((x) => x.확인 === '못 엶' && /시간/.test(x.까닭)), JSON.stringify(안끝남));
+  const 하나 = await 수.주소들열기(다섯.slice(0, 1), { 마감: Date.now() + 60_000, 주소ms: 50, 열기: () => new Promise(() => {}) });
+  assert.deepEqual(하나, [{ 확인: '못 엶', 까닭: '시간 넘김' }], '주소 하나의 한도');
+  const 지난 = await 수.주소들열기(다섯, { 마감: Date.now() - 1, 열기: () => { throw new Error('열면 안 된다'); } });
+  assert.ok(지난.every((x) => x.확인 === '못 엶' && /부서 시간 한도/.test(x.까닭)));
+  const 죽음 = await 수.주소들열기(다섯, { 마감: Date.now() + 60_000, 열기: (u) => { if (u.endsWith('나')) return Promise.resolve({ 확인: '열림' }); if (u.endsWith('다')) return undefined; throw new Error('터짐'); } });
+  assert.deepEqual(죽음.map((x) => [x.확인, x.까닭]), [['못 엶', '터짐'], ['열림', undefined], ['못 엶', '연 결과가 없음'], ['못 엶', '터짐'], ['못 엶', '터짐']]);
+  assert.deepEqual(await 수.주소들열기([], { 마감: Date.now() + 1000 }), []);
+});
+
+test('없는 글은 줄 파일에서 빼고 버림 파일에 까닭과 함께 둔다. 못 엶은 표시만 하고, 게시물 비율은 없음을 뺀 줄로 센다', async () => {
+  const 판 = 가짜문서();
+  try {
+    await 가짜서버로(async (집) => {
+      const SOL = async () => ({ 상태: '받음', 답: [줄({ 제목: 'S열림', 출처: `${집}/post/1` }), 줄({ 제목: 'S없음', 출처: `${집}/code/404` })].join('\n') });
+      const 카본 = async () => ({ 상태: '받음', 답: agy답([
+        줄({ 제목: 'C열림', 출처: `${집}/post/2` }), 줄({ 제목: 'C막힘', 출처: `${집}/code/403` }), 줄({ 제목: 'C첫쪽', 출처: `${집}/` }),
+        줄({ 제목: 'C없음1', 출처: `${집}/code/404/a` }), 줄({ 제목: 'C없음2', 출처: `${집}/code/410` }),
+      ].join('\n')) });
+      const { 코드, 끝줄 } = await 돌려보기(['LAB'], { ...판, SOL, 카본, 열기: null });
+      assert.equal(코드, 0);
+      assert.deepEqual(끝줄.주소확인, { 열림: 3, 없음: 3, 못엶: 1 });
+      assert.deepEqual(끝줄.담당.SOL.주소확인, { 열림: 1, 없음: 1, 못엶: 0 });
+      assert.deepEqual(끝줄.담당.카본.주소확인, { 열림: 2, 없음: 2, 못엶: 1 });
+      assert.deepEqual([끝줄.줄, 끝줄.SOL, 끝줄.카본, 끝줄.뺌], [4, 1, 3, 0], '줄 수는 없음을 뺀 값');
+      assert.deepEqual([끝줄.게시물단위, 끝줄.게시물비율, 끝줄.담당.카본.게시물비율, 끝줄.담당.SOL.게시물비율], [3, 75, 67, 100], '없음 줄(글 꼴 주소 셋)은 비율에 들지 않는다');
+      assert.match(끝줄.한줄, / · 주소 열림 3 없음 3 못 엶 1 · 게시물 주소 75% · /);
+      const 폴더 = path.join(판.저장뿌리, 날짜);
+      const 읽 = (f) => fs.readFileSync(path.join(폴더, f), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      assert.deepEqual(읽('LAB_줄.jsonl').map((x) => [x.제목, x.주소확인, x.주소까닭]), [['S열림', '열림', undefined], ['C열림', '열림', undefined], ['C막힘', '못 엶', 'HTTP 403'], ['C첫쪽', '열림', undefined]]);
+      assert.deepEqual(읽('LAB_버림.jsonl').map((x) => [x.제목, x.주소확인, x.주소까닭]), [['S없음', '없음', 'HTTP 404'], ['C없음1', '없음', 'HTTP 404'], ['C없음2', '없음', 'HTTP 410']]);
+      assert.deepEqual(Object.keys(읽('LAB_줄.jsonl')[0]), ['날짜', '부서', '수집', '제목', '출처', '대상', '칭찬', '불만', '지표', '시험', '주소확인']);
+      // --다시: 버림 파일도 다른 파일처럼 옮기고, 버림이 없는 새 회차에는 낡은 버림이 남지 않는다
+      const 다시 = await 돌려보기(['LAB', '--다시'], { ...판, SOL: async () => ({ 상태: '받음', 답: 줄({ 출처: `${집}/post/3` }) }), 카본: async () => ({ 상태: '한도' }), 열기: null });
+      assert.ok(fs.existsSync(path.join(다시.끝줄.앞회차, 'LAB_버림.jsonl')), '앞 회차 버림은 이전 폴더에');
+      assert.ok(!fs.existsSync(path.join(폴더, 'LAB_버림.jsonl')));
+    });
+  } finally { 판.치우기(); }
+});
+
+test('받은 줄이 모두 없는 글이어도 담당이 답한 회차라 「받음」 0이고 줄은 0이다. 같은 날 다시 돌면 건너뛰지 않고, 낡은 버림은 남지 않는다', async () => {
+  const 판 = 가짜문서();
+  try {
+    const SOL = 셈부르기([{ 상태: '받음', 답: 줄({ 출처: 'https://q.example.com/post/1' }) }, { 상태: '한도' }]);
+    const 카본 = async () => ({ 상태: '한도' });
+    const 없음 = async () => ({ 확인: '없음', 까닭: 'HTTP 404' });
+    const 폴더 = path.join(판.저장뿌리, 날짜);
+    const 첫 = await 돌려보기(['PULSE'], { ...판, SOL, 카본, 열기: 없음 });
+    assert.deepEqual([첫.코드, 첫.끝줄.결과, 첫.끝줄.줄, 첫.끝줄.게시물비율], [0, '받음', 0, 0]);
+    assert.deepEqual(첫.끝줄.주소확인, { 열림: 0, 없음: 1, 못엶: 0 });
+    assert.equal(fs.readFileSync(path.join(폴더, 'PULSE_줄.jsonl'), 'utf8'), '');
+    assert.match(fs.readFileSync(path.join(폴더, 'PULSE_버림.jsonl'), 'utf8'), /"주소까닭":"HTTP 404"/);
+    const 둘 = await 돌려보기(['PULSE'], { ...판, SOL, 카본, 열기: 없음 });
+    assert.equal(SOL.수, 2, '건너뛰지 않고 다시 부른다');
+    assert.deepEqual([둘.코드, 둘.끝줄.건너뜀], [3, undefined]);
+    assert.ok(!fs.existsSync(path.join(폴더, 'PULSE_버림.jsonl')), '다음 회차가 막혀도 앞 회차의 낡은 버림이 남지 않는다');
+    assert.ok(fs.existsSync(path.join(둘.끝줄.앞회차, 'PULSE_버림.jsonl')), '지우지 않고 옮긴다');
+  } finally { 판.치우기(); }
+});
+
+test('시간 한도: 담당 마감은 주소 열기 몫만큼 앞당기고, 주소 열기는 부서 한도 안에서 끝난다. 열기가 죽어도 끝줄과 종료 코드를 지킨다', async () => {
+  const 판 = 가짜문서();
+  try {
+    const 준시간 = [];
+    const SOL = async (_, o) => { 준시간.push(o.시간ms); return { 상태: '받음', 답: Array.from({ length: 6 }, (_x, i) => 줄({ 출처: `https://r.example.com/post/${i}` })).join('\n') }; };
+    const 카본 = async () => ({ 상태: '한도' });
+    await 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본 });
+    assert.ok(준시간[0] <= 50 * 60e3 && 준시간[0] > 49 * 60e3, `기본 55분 − 끝 여유 1분 − 주소 몫 4분 = 50분(${준시간[0]})`);
+    await 돌려보기(['LAB', '--다시', '--시간분', '10'], { ...판, SOL, 카본 });
+    assert.ok(준시간[1] <= 7 * 60e3 && 준시간[1] > 6 * 60e3, `짧은 한도는 5분의 1만 뗀다(${준시간[1]})`);
+    // 끝나지 않는 열기 — 부서 한도 안에서 남은 줄을 못 엶으로 적고 끝난다
+    const 시작 = Date.now();
+    const 안끝남 = await 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본, 열기: () => new Promise(() => {}), 기다림: { 부서ms: 700, 끝여유ms: 100, 최소부름ms: 50 } });
+    assert.ok(Date.now() - 시작 < 10_000, '주소 하나의 15초를 기다리지 않는다');
+    assert.deepEqual([안끝남.코드, 안끝남.끝줄.결과, 안끝남.끝줄.줄], [0, '받음', 6]);
+    assert.deepEqual(안끝남.끝줄.주소확인, { 열림: 0, 없음: 0, 못엶: 6 });
+    // 열기가 예외로 죽어도 줄은 남는다
+    const 죽음 = await 돌려보기(['LAB', '--다시'], { ...판, SOL, 카본, 열기: () => { throw new Error('터짐'); } });
+    assert.deepEqual([죽음.코드, 죽음.끝줄.결과, 죽음.끝줄.줄, 죽음.끝줄.주소확인.못엶], [0, '받음', 6, 6]);
+    assert.match(fs.readFileSync(path.join(판.저장뿌리, 날짜, 'LAB_줄.jsonl'), 'utf8'), /"주소확인":"못 엶","주소까닭":"터짐"/);
+    // 빈 답을 다시 부르는 잣대도 옵션으로 바꾼다(운영 기본은 3분)
+    assert.equal(수.기다림기본.다시부름ms, 180_000);
+    const 빈카본 = 셈부르기([{ 상태: '빈 답' }]);
+    await 돌려보기(['LAB', '--다시'], { ...판, SOL: async () => ({ 상태: '한도' }), 카본: 빈카본, 기다림: { 다시부름ms: 24 * 3600e3 } });
+    assert.equal(빈카본.수, 1, '남은 시간이 잣대보다 적으면 다시 부르지 않는다');
   } finally { 판.치우기(); }
 });
 
