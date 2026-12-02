@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V7",
+ "text": "이대로 나눔 글에 올리면 끝.",
+ "dur": 1.169,
+ "words": [
+  {
+   "text": "이대로",
+   "start": 0.02,
+   "end": 0.233
+  },
+  {
+   "text": "나눔",
+   "start": 0.273,
+   "end": 0.485
+  },
+  {
+   "text": "글에",
+   "start": 0.525,
+   "end": 0.644
+  },
+  {
+   "text": "올리면",
+   "start": 0.684,
+   "end": 0.936
+  },
+  {
+   "text": "끝.",
+   "start": 0.989,
+   "end": 1.169
+  }
+ ],
+ "source": {
+  "key": "bf28ab10cea7469522ac9024249cd6fb",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 138
+ }
+}

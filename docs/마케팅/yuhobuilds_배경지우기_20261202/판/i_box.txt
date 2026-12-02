@@ -1,0 +1,15 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a needle-felt miniature diorama photo, portrait 9:16, a tiny sunny apartment balcony in the MORNING, bright soft daylight coming from the LEFT, a pale mint-green felt floor and a plain warm cream felt wall, gentle depth of field, handmade felt-and-wool textures everywhere (copy only the craft style and miniature scale of the felt reference photo — NOT its place, NOT its people, NOT its colours).
+
+Attached images in order: (1) mascot reference, (2) felt craft-style reference.
+
+MONGLE: a small coral-pink felt blob mascot — use the mascot reference ONLY for its body shape, coral wool colour, fine short felted fuzz, scalloped bottom hem with one thin continuous cream running stitch and glossy black bead eyes (no white sclera). Mongle has NO arms, NO legs, NO hands, NO neck, ever — its head and body are one soft dome.
+
+SCENE: medium shot at floor height, seen from slightly above and in front.
+- The TOP 30% of the image is plain, soft, out-of-focus warm cream felt wall with nothing on it — keep it empty for titles.
+- The mint-green felt floor runs across the image from 60% of the image height down to the bottom edge.
+- ONE small open felt gift box in soft butter-yellow felt stands on the floor in the RIGHT half, centred at 64% of the image width, about 40% of the image width wide. The pair of small plain white felt sneakers sits inside it, toes up over the front edge, clearly visible.
+- Mongle sits on the floor LEFT of the box, centred at 28% of the image width, about 34% of the image width wide, its whole dome turned toward the camera, face at rest: only its two round glossy black bead eyes, no mouth.
+
+Exactly ONE Mongle, nobody else. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, icons, charts or watermarks anywhere. No real brand, no logos. No spirals, no mesh, no grids of dots, no tiles, no rings or holes patterns, no polka dots, no perforations.

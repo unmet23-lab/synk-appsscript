@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2358d-8cb2-7050-8b9b-19a0b04e27c9"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"참고 이미지의 굵은 손글씨 느낌을 살려, 요청하신 다섯 줄을 담은 이미지 한 장을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"흰 배경에 굵은 검정 손글씨로 다섯 줄을 담은 이미지입니다."}}
+{"type":"turn.completed","usage":{"input_tokens":80557,"cached_input_tokens":63232,"cache_write_input_tokens":0,"output_tokens":646,"reasoning_output_tokens":61}}

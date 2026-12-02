@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4B",
+ "text": "유리병은 속에 부엌이 남았어요.",
+ "dur": 1.597,
+ "words": [
+  {
+   "text": "유리병은",
+   "start": 0.02,
+   "end": 0.39
+  },
+  {
+   "text": "속에",
+   "start": 0.433,
+   "end": 0.633
+  },
+  {
+   "text": "부엌이",
+   "start": 0.689,
+   "end": 0.946
+  },
+  {
+   "text": "남았어요.",
+   "start": 0.989,
+   "end": 1.597
+  }
+ ],
+ "source": {
+  "key": "606492a81e177dcb7aa1b59a8d6d99fa",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 158
+ }
+}

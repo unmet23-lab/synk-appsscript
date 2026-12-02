@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "배경을 지워 주는 무료 웹 도구예요. 로그인도 없이 됐어요.",
+ "dur": 2.699,
+ "words": [
+  {
+   "text": "배경을",
+   "start": 0.02,
+   "end": 0.324
+  },
+  {
+   "text": "지워",
+   "start": 0.362,
+   "end": 0.539
+  },
+  {
+   "text": "주는",
+   "start": 0.59,
+   "end": 0.767
+  },
+  {
+   "text": "무료",
+   "start": 0.818,
+   "end": 0.97
+  },
+  {
+   "text": "웹",
+   "start": 1.021,
+   "end": 1.123
+  },
+  {
+   "text": "도구예요.",
+   "start": 1.173,
+   "end": 1.54
+  },
+  {
+   "text": "로그인도",
+   "start": 1.794,
+   "end": 2.099
+  },
+  {
+   "text": "없이",
+   "start": 2.137,
+   "end": 2.276
+  },
+  {
+   "text": "됐어요.",
+   "start": 2.314,
+   "end": 2.699
+  }
+ ],
+ "source": {
+  "key": "9290f418f8704f731eb86faea9202a8e",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 140
+ }
+}

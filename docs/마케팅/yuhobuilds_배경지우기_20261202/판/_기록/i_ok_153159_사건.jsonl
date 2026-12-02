@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a23573-ee4a-78a3-9e27-7bf78fc52647"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt miniature scene with the empty title space and the sneakers in focus.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle gazes at white felt sneakers on a mint floor in soft morning light."}}
+{"type":"turn.completed","usage":{"input_tokens":131311,"cached_input_tokens":103680,"cache_write_input_tokens":0,"output_tokens":1522,"reasoning_output_tokens":326}}

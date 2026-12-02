@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2358d-8c9b-7c43-bbc9-8ee931df4c5a"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"참고 이미지의 굵은 손글씨와 글자 높이를 맞춰, 요청하신 다섯 줄을 한 장으로 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"흰 바탕에 굵은 검정 손글씨로 요청하신 다섯 줄을 담았습니다."}}
+{"type":"turn.completed","usage":{"input_tokens":81124,"cached_input_tokens":59136,"cache_write_input_tokens":0,"output_tokens":744,"reasoning_output_tokens":77}}

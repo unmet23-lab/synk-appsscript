@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "사진을 올리고 단추를 누르니, 십사 초 만에 나왔어요.",
+ "dur": 2.734,
+ "words": [
+  {
+   "text": "사진을",
+   "start": 0.02,
+   "end": 0.328
+  },
+  {
+   "text": "올리고",
+   "start": 0.373,
+   "end": 0.579
+  },
+  {
+   "text": "단추를",
+   "start": 0.638,
+   "end": 0.962
+  },
+  {
+   "text": "누르니,",
+   "start": 1.005,
+   "end": 1.226
+  },
+  {
+   "text": "십사",
+   "start": 1.653,
+   "end": 1.844
+  },
+  {
+   "text": "초",
+   "start": 1.889,
+   "end": 1.976
+  },
+  {
+   "text": "만에",
+   "start": 2.021,
+   "end": 2.124
+  },
+  {
+   "text": "나왔어요.",
+   "start": 2.168,
+   "end": 2.734
+  }
+ ],
+ "source": {
+  "key": "4f6c1ada954149cc56fe0c15584dc508",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 159
+ }
+}

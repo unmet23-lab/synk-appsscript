@@ -1,0 +1,75 @@
+{
+  "_예산": 360,
+  "o1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_sock",
+    "key": "its two bead eyes pop wide and round and roll up toward the sock on its head"
+  },
+  "o1b": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_sock",
+    "key": "it goes cross-eyed with surprise under the sock"
+  },
+  "m1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_ok",
+    "key": "it leaps up once with joy and lands with a soft squash"
+  },
+  "m1b": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_ok",
+    "key": "it springs straight up, delighted, stretching tall before it drops back"
+  },
+  "e1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_box",
+    "key": "it stretches up tall and proud beside the gift box"
+  },
+  "e1b": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_box",
+    "key": "it nods its whole dome toward the gift box, happy and gentle"
+  },
+  "o1c": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_sock",
+    "key": "its two solid black bead eyes grow a little bigger in surprise and a tiny round felt mouth opens"
+  },
+  "o1d": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_sock",
+    "key": "it freezes in surprise, its solid black bead eyes bigger, its tiny felt mouth open"
+  }
+}

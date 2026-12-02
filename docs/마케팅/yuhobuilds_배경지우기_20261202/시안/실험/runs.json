@@ -1,0 +1,82 @@
+[
+ {
+  "name": "sneakers",
+  "run": 1,
+  "sec": 30.58,
+  "file": "sneakers_r1.png",
+  "sha16": "6e4c59847fcf5d2b",
+  "at": "08:20:26"
+ },
+ {
+  "name": "sneakers",
+  "run": 2,
+  "sec": 23.71,
+  "file": "sneakers_r2.png",
+  "sha16": "6e4c59847fcf5d2b",
+  "at": "08:20:50"
+ },
+ {
+  "name": "sneakers",
+  "run": 3,
+  "sec": 34.17,
+  "file": "sneakers_r3.png",
+  "sha16": "6e4c59847fcf5d2b",
+  "at": "08:21:24"
+ },
+ {
+  "name": "glass",
+  "run": 1,
+  "sec": 25.26,
+  "file": "glass_r1.png",
+  "sha16": "1afdac24e1b14713",
+  "at": "08:21:50"
+ },
+ {
+  "name": "glass",
+  "run": 2,
+  "sec": 42.56,
+  "file": "glass_r2.png",
+  "sha16": "1afdac24e1b14713",
+  "at": "08:22:32"
+ },
+ {
+  "name": "plush",
+  "run": 1,
+  "sec": 26.15,
+  "file": "plush_r1.png",
+  "sha16": "1bfc7ca8111fcaff",
+  "at": "08:22:58"
+ },
+ {
+  "name": "plush",
+  "run": 2,
+  "sec": 22.38,
+  "file": "plush_r2.png",
+  "sha16": "1bfc7ca8111fcaff",
+  "at": "08:23:21"
+ },
+ {
+  "name": "crop_bottom",
+  "run": 1,
+  "sec": 24.66,
+  "file": "crop_bottom_r1.png",
+  "sha16": "3520f4e00ffcdd1a",
+  "at": "08:24:32"
+ },
+ {
+  "name": "crop_bottom",
+  "run": 2,
+  "sec": 22.06,
+  "file": "crop_bottom_r2.png",
+  "sha16": "3520f4e00ffcdd1a",
+  "at": "08:24:54"
+ },
+ {
+  "name": "crop_tight",
+  "run": 1,
+  "sec": 19.91,
+  "file": "crop_tight_r1.png",
+  "sha16": "bc0e8e6299f7b23b",
+  "at": "08:25:14"
+ }
+]

@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a23573-ee54-77e0-91ab-98764ffcf434"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’m using the imagegen skill to create the photo with the white paper visible through the glass and a little kitchen clutter at the edges.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":92931,"cached_input_tokens":74880,"cache_write_input_tokens":0,"output_tokens":697,"reasoning_output_tokens":69}}

@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a233e6-ef4c-7061-8551-4109d966a576"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’m using the imagegen skill to create the casual kitchen photo you described.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":85573,"cached_input_tokens":72064,"cache_write_input_tokens":0,"output_tokens":501,"reasoning_output_tokens":56}}

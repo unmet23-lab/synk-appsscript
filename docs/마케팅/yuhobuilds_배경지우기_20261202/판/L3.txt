@@ -1,0 +1,14 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+The attached image shows the exact hand to copy: same marker, same stroke thickness, same letter proportions, same slight bounce, same letter height. Write the NEW words below in that identical hand.
+
+IMAGE BRIEF — a flat scan of Korean hand lettering, portrait 2:3. Pure white paper background (#FFFFFF), nothing else on it. A skilled Korean lettering artist has written 5 separate lines with ONE very thick black chisel-tip marker: bold, heavy, round-cornered hand-drawn Hangul, friendly and confident, slightly uneven baseline, each stroke visibly drawn by hand with soft ink edges and tiny variations in width, tight letter spacing. Very easy to read on a small phone screen. It must look hand-drawn, NOT like a typed computer font.
+
+Write exactly these 5 lines, one under another, centred, each on its own row, all with the same letter height, with a wide empty white gap (at least one full letter height) between rows. Spell every syllable exactly as given, in this order, and write nothing else (no numbering):
+1) 털끝까지 살아 있고
+2) 유리병은 속에
+3) 부엌이 그대로
+4) 올리기 전에
+5) 신발만 보이게 자르기
+
+Solid black ink only (#000000). No underlines, no shadows, no outlines, no doodles, no colours, no paper texture, no border, no other text.

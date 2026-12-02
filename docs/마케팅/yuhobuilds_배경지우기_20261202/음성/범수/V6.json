@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "빨래 다섯 개가, 싹 빠졌어요.",
+ "dur": 1.626,
+ "words": [
+  {
+   "text": "빨래",
+   "start": 0.02,
+   "end": 0.207
+  },
+  {
+   "text": "다섯",
+   "start": 0.247,
+   "end": 0.474
+  },
+  {
+   "text": "개가,",
+   "start": 0.514,
+   "end": 0.688
+  },
+  {
+   "text": "싹",
+   "start": 0.901,
+   "end": 1.048
+  },
+  {
+   "text": "빠졌어요.",
+   "start": 1.088,
+   "end": 1.626
+  }
+ ],
+ "source": {
+  "key": "4d966b80c9974a3b628d1ff97081f79b",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 154
+ }
+}

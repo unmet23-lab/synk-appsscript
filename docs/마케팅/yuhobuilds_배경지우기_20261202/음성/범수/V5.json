@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "그래서 올리기 전에, 신발만 보이게 잘라 봤어요.",
+ "dur": 2.309,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.235
+  },
+  {
+   "text": "올리기",
+   "start": 0.302,
+   "end": 0.477
+  },
+  {
+   "text": "전에,",
+   "start": 0.518,
+   "end": 0.72
+  },
+  {
+   "text": "신발만",
+   "start": 1.002,
+   "end": 1.352
+  },
+  {
+   "text": "보이게",
+   "start": 1.393,
+   "end": 1.608
+  },
+  {
+   "text": "잘라",
+   "start": 1.649,
+   "end": 1.824
+  },
+  {
+   "text": "봤어요.",
+   "start": 1.864,
+   "end": 2.309
+  }
+ ],
+ "source": {
+  "key": "89aaf6d72e1a4c6b0117c5bfcf7029a6",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 180
+ }
+}

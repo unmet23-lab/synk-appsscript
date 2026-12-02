@@ -1,0 +1,111 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 2912,
+  "lufs": -17
+ },
+ "made": "2026-12-02T06:56:09.684Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "나눔할 신발 사진, 배경만 지웠다가 양말까지 나눔할 뻔했어요.",
+   "dur": 3.318,
+   "syllablesPerSec": 7.53,
+   "src": "P1.wav",
+   "key": "78baccb8030e98fe1c47e937ce0c857a",
+   "words": 8
+  },
+  {
+   "id": "V2",
+   "text": "배경을 지워 주는 무료 웹 도구예요. 로그인도 없이 됐어요.",
+   "dur": 2.699,
+   "syllablesPerSec": 8.52,
+   "src": "V2.wav",
+   "key": "9290f418f8704f731eb86faea9202a8e",
+   "words": 9
+  },
+  {
+   "id": "V3",
+   "text": "사진을 올리고 단추를 누르니, 십사 초 만에 나왔어요.",
+   "dur": 2.734,
+   "syllablesPerSec": 7.68,
+   "src": "V3.wav",
+   "key": "4f6c1ada954149cc56fe0c15584dc508",
+   "words": 8
+  },
+  {
+   "id": "V4",
+   "text": "털 인형은 털끝까지 살렸는데,",
+   "dur": 1.829,
+   "syllablesPerSec": 6.56,
+   "src": "V4.wav",
+   "key": "2a47dc58d48b0090820ccb95f4f0de01",
+   "words": 4
+  },
+  {
+   "id": "V4B",
+   "text": "유리병은 속에 부엌이 남았어요.",
+   "dur": 1.597,
+   "syllablesPerSec": 8.14,
+   "src": "V4B.wav",
+   "key": "606492a81e177dcb7aa1b59a8d6d99fa",
+   "words": 4
+  },
+  {
+   "id": "V5",
+   "text": "그래서 올리기 전에, 신발만 보이게 잘라 봤어요.",
+   "dur": 2.309,
+   "syllablesPerSec": 8.23,
+   "src": "V5.wav",
+   "key": "89aaf6d72e1a4c6b0117c5bfcf7029a6",
+   "words": 7
+  },
+  {
+   "id": "V6",
+   "text": "빨래 다섯 개가, 싹 빠졌어요.",
+   "dur": 1.626,
+   "syllablesPerSec": 6.77,
+   "src": "V6.wav",
+   "key": "4d966b80c9974a3b628d1ff97081f79b",
+   "words": 5
+  },
+  {
+   "id": "V7",
+   "text": "이대로 나눔 글에 올리면 끝.",
+   "dur": 1.169,
+   "syllablesPerSec": 9.41,
+   "src": "V7.wav",
+   "key": "bf28ab10cea7469522ac9024249cd6fb",
+   "words": 5
+  },
+  {
+   "id": "P2",
+   "text": "사진별로 고치는 법은, 댓글에 배경이라고 남기시면 보내 드려요.",
+   "dur": 3.439,
+   "syllablesPerSec": 7.56,
+   "src": "P2.wav",
+   "key": "3ad0987dcfc080aa74571676de464a70",
+   "words": 8
+  },
+  {
+   "id": "P2G",
+   "text": "사진별로 고치는 법은, 게시글에 적어 뒀어요.",
+   "dur": 2.218,
+   "syllablesPerSec": 8.12,
+   "src": "P2G.wav",
+   "key": "fe09e42f8d7c001f63f227577bec800b",
+   "words": 6
+  }
+ ]
+}
