@@ -9,8 +9,11 @@
 // 11-10 줄 단위로 고침(LAB 하루 두 편 설계 13, docs/마케팅/LAB_하루두편_설계_20261110/README.md):
 //   - 결과를 줄마다 낸다(예전엔 가장 나쁜 줄 하나로 판정해 하루치가 한 줄 탓에 「어색」이 되고 어느 편인지 못 갈랐다). 줄마다 id · 편 · 판본이 붙는다.
 //   - 뜻 · 정답 · 예문 칸은 「직역과 같은지」, 개그 · 해설 · 딱지 칸은 「웃음 의도가 같은지」로 나눠 묻는다(역번역에 웃음 까닭을 따로 받는다).
-//   - 문장마다 id와 장면 맥락을 붙이고, 원문은 숨기고, 순서를 섞어(같은 입력이면 늘 같은 순서) 12줄 묶음으로 보낸다
-//     (현장 노트 AI_CLI — 큰 묶음의 「정상」은 문장 지적을 놓쳤다).
+//   - 문장마다 id와 장면 맥락을 붙이고, 원문은 숨기고, 순서를 섞어(같은 입력이면 늘 같은 순서) 4줄 묶음으로 보낸다
+//     (현장 노트 AI_CLI — 큰 묶음의 「정상」은 문장 지적을 놓쳤다. 12-03 12줄 묶음은 카본이 빈 답 · 330초 시간 초과를 자주 내서 4줄로 줄였다.
+//     --묶음 <n> 또는 SYNK_LOCALCHECK_BATCH로 바꾼다).
+//   - 12-03 빈 답이면 스키마 없이 한 번, 답에서 빠진 줄은 그 줄만 한 번 더 묻는다(묶음마다 종류별 한 번뿐). 판정불능 · 역번역 없음으로 끝난
+//     앞 결과는 잇지 않고 다음 실행이 저절로 다시 묻는다(사람 판정이 붙은 줄은 잇는다).
 //   - --이전 <앞 판 파일>: Fable이 고친 최종 판을 넣을 때 바뀐 줄만 다시 보고, 그대로인 줄은 앞 판 결과(<앞 판>.대조.json)를 잇는다.
 //   - 원문을 안 본 새 Opus 하위 에이전트에게 줄 직역 역번역 질문(<결과>.역번역_질문.md)을 같이 만든다. 받은 답은
 //     --대조표 <결과.json> --역번역답 <답 파일>로 줄마다 원문 · flash 직역 · Opus 직역을 나란히 붙인다(호출 없음).
@@ -24,8 +27,9 @@
 //          node tools/현지어대조.js --대조표 <결과.json> --역번역답 <Opus 답 파일>   ← 호출 없이 Opus 직역을 붙여 줄마다 나란히 보인다
 //          node tools/현지어대조.js --판본 <편 폴더> --키 <판본 키> [--기록 --뜻대조 "<본 것>"] [--판정 "<줄 id>=<까닭>"]… [--다시 <id,…> | --다시모두]
 //            ← 11-11 판본 기록(Fable 5.2 끝 판 검수 P2-4, 아래 「판본 기록」): 그 판본의 글.json을 통째로 대조해 준비.json 「돌림」.판본[키].검수.현지어에 적는다
-//          모델: 문법 = GEMINI_GRAMMAR_MODEL || gemini-4-carbon(high — 11-11 「제미나이 검수는 전부 카본」, agy에는 max가 없다), 역번역 = 모델정책 기본(flash high —
-//          판정이 아니라 곧이곧대로 옮기는 층이라 그대로, 몽골어대조.js 주석). 통로는 Google AI 구독(agy 로그인 계정)뿐이다.
+//          모델: 문법 = GEMINI_GRAMMAR_MODEL || gemini-4-carbon(high — 11-11 「제미나이 검수는 전부 카본」, agy에는 max가 없다), 역번역 = --역모델 || GEMINI_MODEL
+//          || gemini-4-hydrogen(사고 수준은 모델정책 기본 high — 판정이 아니라 곧이곧대로 옮기는 층. 12-03 agy에서 gemini-3.8-flash가 빠져 그 자리의 hydrogen을 쓴다).
+//          통로는 Google AI 구독(agy 로그인 계정)뿐이다. --묶음 <n>(또는 SYNK_LOCALCHECK_BATCH) 한 번에 보낼 줄 수(기본 4).
 // 종료코드: 0 = 모든 줄 문법 「정상」 · 불편 없음 + 역번역 받음 · 2 = 검수 필요한 줄이 있음(어색·파손·불편·판정불능·역번역 실패) · 1 = 실행 오류
 // ⚠ 우리가 쓴 공개 카피 전용 — 남이 보낸 글은 넣지 않는다(본문이 프롬프트에 실린다).
 'use strict';
@@ -33,7 +37,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const 묶음크기 = 12;
+const 묶음크기 = 4;
+const 기본역모델 = 'gemini-4-hydrogen';
 const 웃음칸 = new Set(['딱지', '개그', '해설']);
 const 판정들 = ['정상', '어색', '파손'];
 
@@ -126,6 +131,24 @@ function 묶기(list, n = 묶음크기) {
   for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
   return out;
 }
+/** --묶음 <n> → SYNK_LOCALCHECK_BATCH → 기본 4. 1 이상의 정수가 아니면 멈춘다(실행 오류). */
+function 묶음크기읽기(argv = [], env = process.env) {
+  const i = argv.indexOf('--묶음');
+  let 값;
+  if (i > -1) {
+    값 = argv[i + 1];
+    if (값 === undefined || String(값).startsWith('--')) throw new Error('--묶음 뒤에 줄 수(1 이상의 정수)가 없다');
+  } else {
+    값 = env.SYNK_LOCALCHECK_BATCH;
+    if (값 === undefined || String(값).trim() === '') return 묶음크기;
+  }
+  const 글 = String(값).trim();
+  const n = Number(글);
+  if (!/^\d+$/.test(글) || !Number.isSafeInteger(n) || n < 1) {
+    throw new Error(`${i > -1 ? '--묶음' : 'SYNK_LOCALCHECK_BATCH'}는 1 이상의 정수여야 한다(받은 값: ${값})`);
+  }
+  return n;
+}
 const 열쇠 = (z) => (z.편 ? `${z.편}#${z.id}` : z.id);
 const 줄표시 = (z) => `[${열쇠(z)}] (${z.대조}${z.칸 ? ` · ${z.칸}` : ''}${z.장면 ? ` · 장면: ${z.장면}` : ''}) ${z.글}`;
 
@@ -205,54 +228,144 @@ function 줄판정(r, { 문법만 = false } = {}) {
 }
 
 /**
- * 대조 본체(호출기를 받아 시험할 수 있다). 부름(model, prompt, {schema, thinking}) → 글.
- * 이전결과: Map(열쇠 → 앞 판 줄 결과) — 글이 같으면 그 결과를 잇고 다시 묻지 않는다.
+ * 앞 결과를 이어 써도 되는 줄인가. 판정불능 · 역번역 없음으로 끝난 줄을 이으면 다음 실행도 같은 줄이 막혀 손으로 --다시를
+ * 줘야 했다(12-03). 사람이 판정한 줄은 그대로 잇는다. 문법만 실행은 직역을 보지 않으므로 직역 빈 줄도 잇는다.
  */
-async function 대조하기({ 줄들, 언어이름, 부름, 문법모델, 역모델, 역사고 = 'high', 맥락 = null, 문법만 = false, 나라말 = '이 나라', 금기 = '', 이전결과 = null }) {
+function 이을수있나(앞, 문법만 = false) {
+  if (!앞 || !앞.판정) return false;
+  if (앞.사람판정) return true;
+  if (앞.문법 === null) return false;
+  if (Array.isArray(앞.까닭) && 앞.까닭.some((k) => /판정불능|역번역 없음/.test(k))) return false;
+  if (!문법만 && ('직역' in 앞) && !String(앞.직역 || '').trim()) return false;
+  return true;
+}
+
+const 문법JSON꼴 = `{"줄":[{"id":"…","판정":"${판정들.join('|')}","문제":"…","고침":"…","불편":"…"}]}`;
+const 역번역JSON꼴 = '{"줄":[{"id":"…","직역":"…","웃음까닭":"…(웃음 줄만)"}]}';
+const 스키마없이 = (질문, 꼴) => `${질문}\n\n답은 아래 꼴의 JSON 한 덩어리만 낸다(설명 · 코드 울타리 없이): ${꼴}`;
+// 스키마 없이 다시 물은 답은 칸에 객체 · 배열이 올 수 있다 — String()으로 읽으면 「[object Object]」가 직역으로 통과한다(12-03 GA3). 글만 읽는다.
+const 문자만 = (v) => (typeof v === 'string' ? v.trim() : '');
+/** 불편 칸 — 글이 아닌 값(객체 · 배열 등)이 비어 있지 않으면 버리지 않고 「읽지 못함」으로 남겨 검수 필요로 보낸다(지적을 조용히 잃지 않게). */
+function 불편읽기(v) {
+  if (typeof v === 'string') return v.trim();
+  if (v === undefined || v === null || v === false) return '';
+  if (typeof v === 'object' && !Object.keys(v).length) return '';
+  return `(글이 아닌 불편 답이라 읽지 못함: ${String(JSON.stringify(v)).slice(0, 120)})`;
+}
+const 문법유효 = (x) => !!x && typeof x.판정 === 'string' && 판정들.includes(x.판정);
+const 역번역유효 = (x) => !!x && !!문자만(x.직역);
+
+/**
+ * 이번에 물은 줄들 → Map(답 id 글 → 정식 열쇠). 정식 열쇠(편#id)는 늘 받는다. 맨 id는 이번에 물은 줄 안에서 하나뿐일 때만 받는다 —
+ * 여러 편 · 파일의 같은 id(가.txt#1 · 나.txt#1)가 함께 물렸으면 맨 id 답은 어느 줄의 것인지 모르니 버린다(12-03 GA2 · CA1).
+ */
+function 받을열쇠(대상들) {
+  const 수 = new Map();
+  for (const z of 대상들) 수.set(String(z.id), (수.get(String(z.id)) || 0) + 1);
+  const 허용 = new Map();
+  for (const z of 대상들) 허용.set(String(열쇠(z)), 열쇠(z));
+  for (const z of 대상들) {
+    const id = String(z.id);
+    if (수.get(id) === 1 && !허용.has(id)) 허용.set(id, 열쇠(z));
+  }
+  return 허용;
+}
+
+/**
+ * 한 묶음을 한 층(문법 채점 · 역번역)에 묻고 답을 표(Map 정식 열쇠 → 답)에 채운다. 돌려주는 값은 남길 호출 오류 목록이다.
+ *   ① 스키마를 붙인 호출이 빈 답이면 같은 모델 · 같은 지시를 스키마 없이 한 번 더 부른다 — 스키마를 붙인 긴 사고 답이 어떤 묶음(11-12 힌디 ·
+ *      키르기스 · 카자흐 · 크메르 · 버마어 노래 판본)에서 빈 채로 끝난다(현장 노트 AI_CLI 「몽골어대조.js --구독이 같은 묶음에서 agy가 빈 답을 냈다」).
+ *   ② 답을 받았는데 빠진 줄(또는 쓸 수 없는 답)이 있으면 그 줄만 모아 스키마 없이 한 번 더 묻는다.
+ * ①과 ②는 묶음마다 한 번씩뿐이다(되풀이 없음). 빈 답이 아닌 첫 실패(한도 · 연결)는 다시 묻지 않고 오류로 남기고,
+ * 다시 물어 되살린 호출은 오류로 남기지 않는다.
+ * 답은 그 호출에서 물은 줄의 것만 받는다(받을열쇠) — ②에서 모델이 이미 받은 줄(1번 「어색」)을 「정상」으로 같이 돌려줘도 덮어쓰지 않고(GA1),
+ * 다른 묶음 · 다른 편의 맨 id 답을 끌어오지 않는다(GA2 · CA1). 「줄」이 배열이 아닌 답은 빈 답처럼 다룬다(GA4).
+ * 한 줄에 정식 열쇠(랩#s1) 답과 맨 id(s1) 답이 함께 오면 쓸 수 있는 정식 열쇠 답이 이긴다 — 뒤에 온 맨 id 「정상」이 앞의 정식 「어색」을
+ * 덮지 않고, 맨 id 답 뒤에 온 정식 답은 맨 id 답을 덮는다(12-03 2회차 GA1). 정식 답이 쓸 수 없는 답이면 맨 id의 쓸 수 있는 답을 받는다.
+ */
+async function 층묻기({ 묶음, 질문만들기, 부름, 모델, 스키마, thinking, 꼴, 표, 유효, 이름 }) {
+  const 정식받음 = new Set();
+  const 넣기 = (t, 대상들, 유효만) => {
+    const 허용 = 받을열쇠(대상들);
+    const 답 = JSON꺼내기(t);
+    const 목록 = Array.isArray(답 && 답.줄) ? 답.줄 : [];
+    for (const x of 목록) {
+      if (!x || typeof x !== 'object' || x.id === undefined || x.id === null) continue;
+      const k = 허용.get(String(x.id));
+      if (k === undefined) continue;
+      // 쓸 수 없는 답은 첫 호출에서만 자리를 잡고(판정불능 까닭을 남긴다), 이미 받은 쓸 수 있는 답을 덮지 않는다
+      if (!유효(x) && (유효만 || 유효(표.get(k)))) continue;
+      const 정식 = String(x.id) === k;
+      // 정식 열쇠로 쓸 수 있는 답을 이미 받은 줄은 맨 id 답이 덮지 못한다
+      if (!정식 && 정식받음.has(k)) continue;
+      표.set(k, x);
+      if (정식 && 유효(x)) 정식받음.add(k);
+    }
+  };
+  let t;
+  try {
+    const 질문 = 질문만들기(묶음);
+    try {
+      t = await 부름(모델, 질문, { schema: 스키마, thinking });
+    } catch (e) {
+      if (!/빈 답/.test(String(e && e.message))) throw e;
+      t = await 부름(모델, 스키마없이(질문, 꼴), { thinking });
+    }
+  } catch (e) { return [`${이름} 실패: ${e.message}`]; }
+  넣기(t, 묶음, false);
+  const 빠진 = 묶음.filter((z) => !유효(표.get(열쇠(z))));
+  if (!빠진.length) return [];
+  try {
+    넣기(await 부름(모델, 스키마없이(질문만들기(빠진), 꼴), { thinking }), 빠진, true);
+  } catch (e) { return [`${이름} 실패(답에서 빠진 ${빠진.length}줄 다시 묻기): ${e.message}`]; }
+  return [];
+}
+
+/**
+ * 대조 본체(호출기를 받아 시험할 수 있다). 부름(model, prompt, {schema, thinking}) → 글.
+ * 이전결과: Map(열쇠 → 앞 판 줄 결과) — 글이 같고 이어 써도 되는 결과(이을수있나)면 잇고 다시 묻지 않는다.
+ * 묶음크기: 한 번에 보낼 줄 수(기본 4).
+ */
+async function 대조하기({ 줄들, 언어이름, 부름, 문법모델, 역모델, 역사고 = 'high', 맥락 = null, 문법만 = false, 나라말 = '이 나라', 금기 = '', 이전결과 = null, 묶음크기: 크기 = 묶음크기 }) {
+  if (!Number.isSafeInteger(크기) || 크기 < 1) throw new Error(`묶음 크기는 1 이상의 정수여야 한다(받은 값: ${크기})`);
   const 결과 = new Map();
   const 볼줄 = [];
   for (const z of 줄들) {
     const 앞 = 이전결과?.get(열쇠(z));
-    if (앞 && 앞.번역 === z.글 && 앞.판정) 결과.set(열쇠(z), { ...앞, 이음: true });
+    // 이은 줄은 그 줄을 낸 모델을 줄에 그대로 잇는다 — 줄에 모델이 없는 구판 결과면 그 줄을 읽은 파일 머리의 모델(줄 단위 출처, 12-03 3회차)
+    if (앞 && 앞.번역 === z.글 && 이을수있나(앞, 문법만)) 결과.set(열쇠(z), { ...앞, ...줄출처(앞, 파일모델(이전결과, 열쇠(z))), 이음: true });
     else 볼줄.push(z);
   }
   const 섞인 = 섞기(볼줄, 볼줄.map((z) => `${열쇠(z)}|${z.글}`).join('\n'));
-  const 묶음들 = 묶기(섞인);
+  const 묶음들 = 묶기(섞인, 크기);
   const 문법답 = new Map(), 역답 = new Map(), 호출오류 = [];
   for (const 묶음 of 묶음들) {
-    try {
-      const 질문 = 문법질문(언어이름, 묶음, { 맥락, 나라말, 금기 });
-      let t;
-      try {
-        t = await 부름(문법모델, 질문, { schema: 문법스키마, thinking: 'high' });
-      } catch (e) {
-        // 스키마를 붙인 긴 사고 답이 어떤 묶음(11-12 힌디 · 키르기스 · 카자흐 · 크메르 · 버마어 노래 판본)에서 빈 채로 끝난다 — 같은 모델 · 같은 지시를
-        // 스키마 없이 한 번 더 부른다(현장 노트 AI_CLI 「몽골어대조.js --구독이 같은 묶음에서 agy가 빈 답을 냈다」).
-        if (!/빈 답/.test(e.message)) throw e;
-        t = await 부름(문법모델, `${질문}\n\n답은 아래 꼴의 JSON 한 덩어리만 낸다(설명 · 코드 울타리 없이): {"줄":[{"id":"…","판정":"${판정들.join('|')}","문제":"…","고침":"…","불편":"…"}]}`, { thinking: 'high' });
-      }
-      for (const x of JSON꺼내기(t)?.줄 || []) if (x && x.id) 문법답.set(String(x.id), x);
-    } catch (e) { 호출오류.push(`문법 채점 실패: ${e.message}`); }
+    호출오류.push(...await 층묻기({
+      묶음, 부름, 모델: 문법모델, 스키마: 문법스키마, thinking: 'high', 꼴: 문법JSON꼴, 표: 문법답, 유효: 문법유효, 이름: '문법 채점',
+      질문만들기: (b) => 문법질문(언어이름, b, { 맥락, 나라말, 금기 }),
+    }));
     if (문법만) continue;
-    try {
-      const t = await 부름(역모델, 역번역질문(언어이름, 묶음), { schema: 역번역스키마, thinking: 역사고 });
-      for (const x of JSON꺼내기(t)?.줄 || []) if (x && x.id) 역답.set(String(x.id), x);
-    } catch (e) { 호출오류.push(`역번역 실패: ${e.message}`); }
+    호출오류.push(...await 층묻기({
+      묶음, 부름, 모델: 역모델, 스키마: 역번역스키마, thinking: 역사고, 꼴: 역번역JSON꼴, 표: 역답, 유효: 역번역유효, 이름: '역번역',
+      질문만들기: (b) => 역번역질문(언어이름, b),
+    }));
   }
   for (const z of 볼줄) {
     const k = 열쇠(z);
-    const g = 문법답.get(k) || 문법답.get(String(z.id)) || {};
-    const b = 역답.get(k) || 역답.get(String(z.id)) || {};
+    // 층묻기가 답을 정식 열쇠로만 적는다 — 맨 id로 다른 묶음 · 다른 파일의 답을 끌어오지 않는다(GA2 · CA1)
+    const g = 문법답.get(k) || {};
+    const b = 역답.get(k) || {};
     const r = {
       id: z.id, 편: z.편 || null, 판본: z.판본 || null, 칸: z.칸, 대조: z.대조, 원문: z.원문, 번역: z.글, 장면: z.장면 || '',
-      문법: g.판정 || null, 문제: g.문제 || '', 고침: g.고침 || '', 불편: String(g.불편 || '').trim(),
-      직역: 문법만 ? null : String(b.직역 || '').trim(), 웃음까닭: String(b.웃음까닭 || '').trim(),
+      문법: 문법유효(g) ? g.판정 : null, 문제: 문자만(g.문제), 고침: 문자만(g.고침), 불편: 불편읽기(g.불편),
+      직역: 문법만 ? null : 문자만(b.직역), 웃음까닭: 문자만(b.웃음까닭),
+      문법모델, 역모델: 문법만 ? null : 역모델,
     };
     Object.assign(r, 줄판정(r, { 문법만 }));
     결과.set(k, r);
   }
   const 줄결과 = 줄들.map((z) => 결과.get(열쇠(z)));
-  return { 줄: 줄결과, 묶음수: 묶음들.length, 다시본줄: 볼줄.length, 이은줄: 줄들.length - 볼줄.length, 호출오류 };
+  return { 줄: 줄결과, 묶음수: 묶음들.length, 묶음크기: 크기, 다시본줄: 볼줄.length, 이은줄: 줄들.length - 볼줄.length, 호출오류 };
 }
 
 function 보이기(결과, { 언어이름, 머리 }) {
@@ -274,12 +387,92 @@ function 보이기(결과, { 언어이름, 머리 }) {
   console.log(`\n결과: 거름망 통과 ${결과.줄.length - 필요.length}줄 · 검수 필요 ${필요.length}줄${필요.length ? ` (${필요.map((r) => [r.편, r.id].filter(Boolean).join('#')).join(', ')})` : ''} — ${언어이름} · 역번역 뜻 대조(원문과 견줌)는 따로`);
 }
 
+// ── 줄 단위 모델 출처(12-03 2회차 GA3 · CA2 → 3회차 GA1 · GA5) ──
+// 불변식: 결과의 줄마다 그 줄을 낸 문법모델 · 역모델을 적고(대조하기), 파일 머리와 준비.json의 모델은 그 파일 「줄」 배열에 실제로 든 줄들의
+// 모델에서만 계산한다(줄모델). 머리에만 모델을 두던 때는 합친 결과를 다시 읽으며 파일 전체의 모델을 각 줄의 출처로 잘못 읽거나(GA1 — 빠진 p4의
+// hydrogen이 남음), 실패한 실행의 부분 저장이 옛 머리에 새 모델을 덧붙여 모든 줄을 갈아 끼웠는데도 옛 neon이 남았다(GA5).
+// 줄에 모델이 없는 구판 결과는 그 줄을 읽은 파일 머리의 모델을 줄의 출처로 본다 — 앞 결과 Map(앞결과모으기 · 이전결과읽기)마다 줄이 어느 파일에서
+// 왔는지를 곁 표에 둔다(Map과 줄 결과 객체에는 속성을 달지 않는다 — 결과 파일에 새어 나간다).
+const 출처표 = new WeakMap();
+/** 결과 파일의 모델 칸 → 이름 목록(「a · b」로 이어 적은 칸은 나눈다) */
+const 모델이름들 = (v) => (typeof v === 'string' ? v.split(' · ').map((s) => s.trim()).filter(Boolean) : []);
+const 모델잇기 = (이름들) => ([...new Set(이름들)].join(' · ') || null);
+const 칸모델 = (v) => 모델잇기(모델이름들(v));
+
+/** 앞 결과 Map의 한 줄(열쇠)을 읽은 파일의 머리 모델 — 구판 줄의 폴백. 출처를 모르면 둘 다 null. */
+function 파일모델(앞결과, k) {
+  const 출처 = 앞결과 ? 출처표.get(앞결과) : null;
+  const i = 출처 ? 출처.줄.get(k) : undefined;
+  const f = i === undefined ? null : 출처.파일들[i];
+  return { 문법모델: f ? f.문법모델 : null, 역모델: f ? f.역모델 : null };
+}
+/** 앞 결과 Map을 만든 파일들의 머리 칸(파일 차례) — 줄모델의 이름 차례 기준 */
+function 앞머리(앞결과, 칸) {
+  const 출처 = 앞결과 ? 출처표.get(앞결과) : null;
+  return 출처 ? 출처.파일들.map((f) => f[칸]) : [];
+}
+
+/** 결과 파일의 구판 폴백 모델 — 부분 저장이 남긴 고정 칸(구판출처)이 있으면 그것만, 없으면 파일 머리. 머리는 저장마다 줄에서 다시 계산되니
+ *  줄 모델 없는 옛 줄이 새로 부른 모델까지 물려받지 않게 한다(12-03 r4 설계검토 보완 1). */
+function 구판머리(j) {
+  const 고정 = j.구판출처 && typeof j.구판출처 === 'object' ? j.구판출처 : j;
+  return { 문법모델: 고정.문법모델, 역모델: 고정.역모델 };
+}
+
+/** 한 줄의 모델 출처(순수) — 줄에 모델 칸이 있으면 그 값(null이어도 「모델을 모름」으로 그대로 둔다), 칸이 아예 없는 구판 줄만 그 줄을 읽은
+ *  파일 머리의 모델. 칸이 null인 줄을 머리로 채우면 다른 줄만 검사한 모델(p4의 hydrogen)이 그 줄의 출처로 묻는다(12-03 r4 GA1 · GA4). */
+function 줄출처(r, 파일머리 = {}) {
+  const 머리 = 파일머리 || {};
+  const 칸 = (k) => 칸모델(r && typeof r === 'object' && k in r ? r[k] : 머리[k]);
+  return { 문법모델: 칸('문법모델'), 역모델: 칸('역모델') };
+}
+
+/**
+ * 파일 머리의 모델 칸(순수) — 줄목록에 실제로 든 줄들의 칸 값을 모아 같은 이름은 한 번만 「 · 」로 잇는다. 어느 줄에도 모델이 없을 때만 기본값.
+ * 이름 차례는 앞 기록 머리들(앞머리, 파일 차례)에 적힌 차례가 먼저고 거기 없는 이름은 줄 차례로 뒤에 붙는다 — 같은 줄을 다시 저장해도
+ * 머리 차례가 흔들리지 않고, 새로 부른 모델은 뒤에 붙는다. 앞머리는 차례만 정한다(줄에 없는 이름은 적지 않는다).
+ */
+function 줄모델(줄목록, 칸, { 앞머리: 차례기준 = [], 기본값 = null } = {}) {
+  const 쓴 = [];
+  for (const r of 줄목록 || []) if (r && typeof r === 'object') 쓴.push(...모델이름들(r[칸]));
+  const 있음 = new Set(쓴);
+  return 모델잇기([...차례기준.flatMap(모델이름들), ...쓴].filter((n) => 있음.has(n))) || 기본값;
+}
+
 function 이전결과읽기(이전파일) {
   if (!이전파일) return null;
   const f = `${이전파일}.대조.json`;
   if (!fs.existsSync(f)) return new Map();
   const j = JSON.parse(fs.readFileSync(f, 'utf8'));
-  return new Map((j.줄 || []).map((r) => [r.편 ? `${r.편}#${r.id}` : r.id, r]));
+  const out = new Map((j.줄 || []).map((r) => [r.편 ? `${r.편}#${r.id}` : r.id, r]));
+  출처표.set(out, { 파일들: [{ 파일: f, ...구판머리(j) }], 줄: new Map([...out.keys()].map((k) => [k, 0])) });
+  return out;
+}
+
+/**
+ * 실제로 이은 줄(열쇠들)의 문법모델 · 역모델(순수) — 줄마다 줄에 적힌 모델, 없으면(구판 줄) 그 줄을 댄 파일 머리의 모델을 모아(줄모델)
+ * 같은 이름은 한 번만 「 · 」로 잇는다. 어느 줄에도 모델이 없으면 null이다(12-03 2회차 GA3 · CA2, 3회차 GA1, r5 GA4 — 호출 0회면 부른 쪽도 설정값을 지어내지 않는다).
+ */
+function 이은모델(앞결과, 열쇠들) {
+  const 줄목록 = 앞결과 ? [...열쇠들].filter((k) => 앞결과.has(k)).map((k) => 줄출처(앞결과.get(k), 파일모델(앞결과, k))) : [];
+  return {
+    문법모델: 줄모델(줄목록, '문법모델', { 앞머리: 앞머리(앞결과, '문법모델') }),
+    역모델: 줄모델(줄목록, '역모델', { 앞머리: 앞머리(앞결과, '역모델') }),
+  };
+}
+
+/** 앞 결과 파일들 중 JSON으로 읽히는 첫 파일의 문법모델 · 역모델(없으면 null). 판본 기록 · --이전은 이제 결과 줄마다 적힌 모델(줄모델)을
+ *  쓴다 — 첫 파일이 판정불능 줄만 가졌으면 그 모델은 기록에 쓰면 안 된다(12-03 2회차 GA3). 내보내기 호환으로 남긴다. */
+function 앞모델읽기(파일들) {
+  const 이름 = (v) => (typeof v === 'string' && v.trim() ? v : null);
+  for (const f of 파일들) {
+    if (!f || !fs.existsSync(f)) continue;
+    let j;
+    try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
+    if (!j || typeof j !== 'object' || Array.isArray(j)) continue;
+    return { 문법모델: 이름(j.문법모델), 역모델: 이름(j.역모델) };
+  }
+  return { 문법모델: null, 역모델: null };
 }
 
 function 대조표(argv) {
@@ -289,11 +482,31 @@ function 대조표(argv) {
   const j = JSON.parse(fs.readFileSync(표, 'utf8'));
   const a = JSON꺼내기(fs.readFileSync(답, 'utf8'));
   if (!a || !Array.isArray(a.줄)) { console.error('Opus 답에서 {"줄": [...]} JSON을 못 읽었다'); return 1; }
-  const 답들 = new Map(a.줄.map((x) => [String(x.id), x]));
+  // 같은 id 답이 여럿이면 더 많이 채운 답을 받는다 — 직역(글)이 있는 쪽이 먼저고, 직역 유무가 같으면 웃음 줄에서만 웃음까닭까지 있는 쪽. 같은 점수면 뒤의 답.
+  // 빈 직역 뒤의 쓸 수 있는 직역을 버리지 않고 쓸 수 있는 직역 뒤의 빈 직역이 덮지 않으며(12-03 2회차 GA4), 직역+웃음까닭 뒤에 온 직역만 있는
+  // 답이 웃음까닭을 지우지도 않는다(3회차 GA3).
+  // 맨 id 답은 결과 안에서 그 id가 하나뿐일 때만 붙인다 — 여러 편의 같은 id에 한 편의 답이 붙지 않게(층묻기와 같은 규칙)
+  const 맨id수 = new Map();
+  for (const r of j.줄) 맨id수.set(String(r.id), (맨id수.get(String(r.id)) || 0) + 1);
+  // 웃음까닭 점수는 웃음 줄의 답에만 준다 — 직역 줄 답에 딸려 온 웃음까닭 메모가 뒤의 고친 직역을 밀어내지 않게(r4 GA2)
+  const 웃음키 = new Set();
+  for (const r of j.줄) {
+    if (!r || r.대조 !== '웃음') continue;
+    웃음키.add(r.편 ? `${r.편}#${r.id}` : String(r.id));
+    if (맨id수.get(String(r.id)) === 1) 웃음키.add(String(r.id));
+  }
+  const 점수 = (id, v) => (문자만(v.직역) ? 2 : 0) + (웃음키.has(id) && 문자만(v.웃음까닭) ? 1 : 0);
+  const 답들 = new Map();
+  for (const x of a.줄) {
+    if (!x || typeof x !== 'object' || x.id === undefined || x.id === null) continue;
+    const id = String(x.id);
+    const 기존 = 답들.get(id);
+    if (!기존 || 점수(id, x) >= 점수(id, 기존)) 답들.set(id, x);
+  }
   let 붙음 = 0;
   for (const r of j.줄) {
-    const x = 답들.get(r.편 ? `${r.편}#${r.id}` : String(r.id)) || 답들.get(String(r.id));
-    if (x) { r.직역Opus = String(x.직역 || '').trim(); r.웃음까닭Opus = String(x.웃음까닭 || '').trim(); 붙음 += 1; }
+    const x = 답들.get(r.편 ? `${r.편}#${r.id}` : String(r.id)) || (맨id수.get(String(r.id)) === 1 ? 답들.get(String(r.id)) : undefined);
+    if (x) { r.직역Opus = 문자만(x.직역); r.웃음까닭Opus = 문자만(x.웃음까닭); if (r.직역Opus) 붙음 += 1; }
   }
   fs.writeFileSync(표, JSON.stringify(j, null, 2) + '\n');
   보이기(j, { 언어이름: j.언어, 머리: `언어: ${j.언어} · Opus 직역 ${붙음}/${j.줄.length}줄을 붙였다(${path.basename(답)})` });
@@ -319,21 +532,39 @@ function 판본결과자리(편폴더, 키) {
   return path.join(뿌리, path.basename(path.resolve(편폴더)), `${키}.판본.대조.json`);
 }
 
-/** 앞서 받은 결과 파일들(앞의 것이 먼저) → Map(열쇠 → 줄 결과). 줄 id와 옮긴 글이 둘 다 같은 줄만 잇는다. */
-function 앞결과모으기(파일들, 줄들) {
+/** 앞서 받은 결과 파일들(앞의 것이 먼저) → Map(열쇠 → 줄 결과). 줄 id와 옮긴 글이 둘 다 같고 이어 써도 되는(이을수있나) 줄만 잇는다.
+ *  앞 파일의 같은 줄이 판정불능 · 역번역 없음이면 넘기고 뒤 파일의 쓸 수 있는 결과를 찾는다.
+ *  줄마다 어느 파일에서 왔는지는 곁 표에 남긴다 — 기록의 모델은 이은모델(앞결과, 이은 열쇠)로 읽는다(12-03 2회차 GA3 · CA2). */
+function 앞결과모으기(파일들, 줄들, { 문법만 = false } = {}) {
   const 앞 = new Map();
+  const 읽은파일 = [];
   for (const f of 파일들) {
     if (!f || !fs.existsSync(f)) continue;
     let j;
     try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
-    for (const r of j.줄 || []) {
+    if (!j || typeof j !== 'object') continue;
+    const 차례 = 읽은파일.push({ 파일: f, ...구판머리(j) }) - 1;
+    for (const r of Array.isArray(j.줄) ? j.줄 : []) {
       const k = `${r && r.id}\n${r && r.번역}`;
-      if (r && r.id !== undefined && r.판정 && !앞.has(k)) 앞.set(k, r);
+      if (r && r.id !== undefined && 이을수있나(r, 문법만) && !앞.has(k)) 앞.set(k, { r, 차례 });
     }
   }
   const out = new Map();
-  for (const z of 줄들) { const r = 앞.get(`${z.id}\n${z.글}`); if (r) out.set(열쇠(z), r); }
+  const 줄출처 = new Map();
+  for (const z of 줄들) {
+    const 찾음 = 앞.get(`${z.id}\n${z.글}`);
+    if (찾음) { out.set(열쇠(z), 찾음.r); 줄출처.set(열쇠(z), 찾음.차례); }
+  }
+  출처표.set(out, { 파일들: 읽은파일, 줄: 줄출처 });
   return out;
+}
+
+/** 결과 파일 → 기록 객체(「줄」 배열이 든 JSON 객체일 때만, 아니면 null — 없거나 깨진 파일) */
+function 결과파일읽기(f) {
+  if (!f || !fs.existsSync(f)) return null;
+  let j;
+  try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; }
+  return j && typeof j === 'object' && !Array.isArray(j) && Array.isArray(j.줄) ? j : null;
 }
 
 /** 판본 기록의 판정(순수) — 통과가 아니면 무엇이 모자란지 */
@@ -347,14 +578,22 @@ function 판본판정(줄결과, { 호출오류 = [], 뜻대조 = '' } = {}) {
   return { 결과: 문제.length ? '검수 필요' : '통과', 문제, 판정줄 };
 }
 
-function 호출준비() {
+function 호출준비(argv = [], env = process.env) {
   const 정책 = require('./모델정책.js');
   const 기본 = 정책.제미나이설정();
-  const 역모델 = process.env.GEMINI_MODEL || 기본.model;
+  // 이 도구는 늘 agy 구독 통로로 부른다 — agy에서 빠진 gemini-3.8-flash(모델정책 기본, AI Studio 무료 API에는 남아 있다)를 거쳐
+  // 올림 경고를 내지 않고 처음부터 gemini-4-hydrogen을 부른다(12-03). --역모델 · GEMINI_MODEL을 주면 그대로 따른다.
+  // --역모델 뒤에 이름이 없으면(끝 인자 · 다음 손잡이) 기본값으로 조용히 돌지 않고 멈춘다(12-03 GA7) — 부르기 전이다.
+  const 역칸 = argv.indexOf('--역모델');
+  if (역칸 > -1) {
+    const v = argv[역칸 + 1];
+    if (v === undefined || !String(v).trim() || String(v).startsWith('--')) throw new Error('--역모델 뒤에 모델 이름을 적는다');
+  }
+  const 역모델 = 인자(argv, '--역모델') || env.GEMINI_MODEL || 기본역모델;
   const 역사고 = 기본.thinking_level || 'high';
-  const 문법모델 = process.env.GEMINI_GRAMMAR_MODEL || 'gemini-4-carbon';
+  const 문법모델 = env.GEMINI_GRAMMAR_MODEL || 'gemini-4-carbon';
   // 시험 이음매: SYNK_LOCALCHECK_CALLER = { 부르기 }를 내보내는 모듈(가짜 응답). 평소엔 Google AI 구독 통로.
-  const { 부르기 } = require(process.env.SYNK_LOCALCHECK_CALLER ? path.resolve(process.env.SYNK_LOCALCHECK_CALLER) : './lib/제미나이구독호출.js');
+  const { 부르기 } = require(env.SYNK_LOCALCHECK_CALLER ? path.resolve(env.SYNK_LOCALCHECK_CALLER) : './lib/제미나이구독호출.js');
   const 부름 = async (model, prompt, 옵션 = {}) => String(((await 부르기({ model, prompt, thinking: 옵션.thinking || 'high', schema: 옵션.schema || null })) || {}).text || '');
   return { 부름, 문법모델, 역모델, 역사고 };
 }
@@ -369,6 +608,11 @@ async function 판본검사(argv) {
     console.error('쓰는 법: node tools/현지어대조.js --판본 <편 폴더> --키 <판본 키> [--기록 --뜻대조 "<본 것>"] [--판정 "<줄 id>=<까닭>"]… [--다시 <id,…> | --다시모두]');
     return 1;
   }
+  let 크기, 호출;
+  try {
+    크기 = 묶음크기읽기(argv);
+    호출 = 호출준비(argv);
+  } catch (e) { console.error(`실행 오류: ${e.message}`); return 1; }
   const 판본글 = require('./lib/판본글.js');
   const 프로필 = require('./lib/현지화프로필.js');
   let 찾음, 자료, 지문;
@@ -403,28 +647,144 @@ async function 판본검사(argv) {
   fs.mkdirSync(path.dirname(밖), { recursive: true });
   const 다시 = new Set((인자(argv, '--다시') || '').split(',').map((x) => x.trim()).filter(Boolean));
   const 앞파일 = [밖, 밖.replace(/\.판본\.대조\.json$/i, '.앞.대조.json')];
-  const 이전결과 = argv.includes('--다시모두') ? new Map() : 앞결과모으기(앞파일, 줄들.filter((z) => !다시.has(String(z.id))));
-  const 호출 = 호출준비();
-  const 결과 = await 대조하기({ 줄들, 언어이름: L.이름, 부름: 호출.부름, 문법모델: 호출.문법모델, 역모델: 호출.역모델, 역사고: 호출.역사고, 나라말, 금기, 이전결과 });
+  // 판본 기록은 늘 역번역까지 본다(문법만 없음) — 직역이 빈 앞 줄은 잇지 않는다
+  const 이전결과 = argv.includes('--다시모두') ? new Map() : 앞결과모으기(앞파일, 줄들.filter((z) => !다시.has(String(z.id))), { 문법만: false });
+  // 통과한 줄에는 사람 판정을 달지 않는다. 앞 결과에서 이미 통과로 이어 쓸 줄(--다시 · --다시모두 대상이 아니라 다시 보지도 않을 줄)에 단
+  // --판정은 부르기 전에 멈춘다 — 결과 파일 · 준비.json을 건드리지 않는다(12-03 2회차 GA2: --다시 p4 --판정 s1이 p4의 사람판정 · Opus 직역을 지웠다).
+  const 이미통과 = [...사람.keys()].filter((id) => {
+    const z = 줄들.find((x) => String(x.id) === id);
+    const 앞 = z ? 이전결과.get(열쇠(z)) : null;
+    return !!앞 && 앞.번역 === z.글 && 이을수있나(앞, false) && 앞.판정 === '거름망 통과';
+  });
+  if (이미통과.length) {
+    for (const id of 이미통과) console.error(`실행 오류: 줄 「${id}」는 거름망을 통과했다 — 통과한 줄에는 판정을 달지 않는다`);
+    return 1;
+  }
+  const 결과 = await 대조하기({ 줄들, 언어이름: L.이름, 부름: 호출.부름, 문법모델: 호출.문법모델, 역모델: 호출.역모델, 역사고: 호출.역사고, 나라말, 금기, 이전결과, 묶음크기: 크기 });
   결과.줄.forEach((r, i) => { r.편 = 줄들[i].편; r.판본 = 키; });
+  // 기록 · 준비.json의 모델 = 결과 줄마다 적힌 모델(다시 물은 줄은 이번 설정값, 이은 줄은 그 줄을 낸 모델)을 모은 것. 한 줄도 다시 묻지 않았으면
+  // 이번 설정값은 들어가지 않는다(GA6 · 2회차 GA3 · CA2). 호출 0회에 출처 모를 구판 줄만 남으면 부르지 않은 모델을 지어내지 않고 null이다(r5 GA4).
+  const 문법모델 = 줄모델(결과.줄, '문법모델', { 앞머리: 앞머리(이전결과, '문법모델'), 기본값: 결과.다시본줄 === 0 ? null : 호출.문법모델 });
+  const 역모델 = 줄모델(결과.줄, '역모델', { 앞머리: 앞머리(이전결과, '역모델'), 기본값: 결과.다시본줄 === 0 ? null : 호출.역모델 });
+  const 다시본 = 결과.줄.filter((r) => !r.이음);
+  const opus = 밖.replace(/\.json$/i, '') + '.역번역_질문.md';
+  const Opus쓰기 = (본줄) => {
+    if (본줄.length) fs.writeFileSync(opus, Opus질문(L.이름, 섞기(줄들.filter((z) => 본줄.some((r) => r.id === z.id)), 본줄.map((r) => `${r.id}|${r.번역}`).join('\n'))));
+  };
+  const 결과쓰기 = () => {
+    const 기록 = {
+      도구: 'tools/현지어대조.js', 시각: new Date().toISOString(), 편: path.basename(path.resolve(편)), 판본: 키, 글지문: 지문, 언어: L.이름, 언어코드: L.코드, 나라: 나라들,
+      문법모델, 역모델, 묶음수: 결과.묶음수, 묶음크기: 결과.묶음크기, 다시본줄: 결과.다시본줄, 이은줄: 결과.이은줄, 호출오류: 결과.호출오류, 줄: 결과.줄,
+    };
+    fs.writeFileSync(밖, JSON.stringify(기록, null, 2) + '\n');
+    Opus쓰기(다시본);
+    return 기록;
+  };
+  // 앞 실행의 「역번역 없음」 줄에 안내대로 --판정을 줬는데 이번에 다시 물어 통과했으면, 방금 받은 새 직역은 결과 파일에 남기고(그 줄을 다시
+  // 부르지 않게) 이번 --판정은 하나도 적지 않은 채 멈춘다(12-03 GA5). 준비.json은 쓰지 않는다.
+  // 실패한 실행이라 결과 파일이 이미 있으면 통째로 덮지 않고 --판정을 단 줄 중 방금 통과한 줄(새통과)만 갈아 끼운다 — --다시로 함께 다시 본
+  // 다른 줄은 통과했어도 앞 기록 그대로 두어 사람판정 · Opus 직역 · 앞 상태를 지킨다(12-03 2회차 GA2, 3회차 GA4). 갈아 끼우는 줄은 글지문이 앞 기록과
+  // 같고 그 줄 글도 그대로일 때만 앞서 붙인 Opus 직역을 잇는다(r4 설계검토 보완 2 — 글지문과 한 잣대). 머리 모델은 갈아 끼운 뒤의 줄 배열에서 다시 계산하고(3회차 GA5), 글.json이 앞 기록 뒤에 바뀌었으면 그 파일은
+  // 이제 어느 한 판의 글과도 맞지 않으니 글지문을 비운다(3회차 GA2). 둘 다 없는 첫 실행만 통째로 쓴다.
+  // 단일 정본 불변식(12-03 r6 GA1 ~ GA4): 부분 저장의 줄은 늘 지금 글.json의 줄 차례로 [밖, .앞]에서 모은다 — 앞 파일 하나를 통째로 베끼면 글.json에서
+  // 지운 줄이 되살아나거나(GA1) 밖에 없는 .앞의 검수 필요 줄을 잃었다(GA3). 밖에 있던 줄은 바이트 그대로 두고, .앞에서 새로 데려온 구판 줄은 .앞의
+  // 구판 모델로 빈 칸만 채워 밖의 구판출처와 섞지 않는다. 갈아 끼울 줄의 Opus 직역은 글지문이 지금 지문과 같은 기록에서만 밖 → .앞 차례로 찾는다 —
+  // 같은 id 줄이 글지문 다른 밖에 있다고 .앞을 건너뛰면 다시 돌릴 때마다 Opus 직역을 잃었다(GA2 · GA4).
+  const 통과판정 = [...사람.keys()].map((id) => 결과.줄.find((x) => String(x.id) === id)).filter((r) => r && r.판정 === '거름망 통과');
+  if (통과판정.length) {
+    const 새통과 = 통과판정.filter((r) => !r.이음);
+    for (const r of 통과판정) {
+      console.error(r.이음
+        ? `실행 오류: 줄 「${r.id}」는 거름망을 통과했다 — 통과한 줄에는 판정을 달지 않는다`
+        : `실행 오류: 줄 「${r.id}」는 이번 재시도에서 거름망을 통과했다(새 결과는 저장함) — 통과한 줄에는 판정을 달지 않는다`);
+    }
+    if (!새통과.length) return 1;
+    const 앞기록 = 결과파일읽기(밖);
+    const 앞보조 = 결과파일읽기(앞파일[1]);
+    const 기준 = 앞기록 || 앞보조;
+    if (!기준) {
+      결과쓰기();
+    } else {
+      const 같은줄 = (a, b) => String(a.id) === String(b.id) && (!a.편 || !b.편 || a.편 === b.편);
+      const 줄찾기 = (기록, z) => (기록 ? 기록.줄.find((x) => x && typeof x === 'object' && 같은줄(x, z)) : undefined);
+      // 앞 기록에서 그대로 둔 줄이 구판(줄에 모델 없음)이면 구판 파일 원래 머리의 모델이 그 줄의 출처다. 머리는 아래에서 줄로 다시 계산되니
+      // 원래 머리는 구판출처 고정 칸에 한 번만 적어 두고, 구판 줄이 모두 바뀌면 지운다(12-03 r4 설계검토 보완 1).
+      const 구판원본 = (기록) => ((기록.구판출처 && typeof 기록.구판출처 === 'object') ? 기록.구판출처 : { 문법모델: 기록.문법모델 || null, 역모델: 기록.역모델 || null });
+      const 기준구판 = 구판원본(기준);
+      // 갈아 끼울 줄의 Opus 직역 — 글지문이 지금 지문과 같은 기록만 후보다(r4 설계검토 보완 2). 밖 → .앞 차례로, 비어 있지 않은 직역을 먼저 찾는다.
+      const Opus후보 = [앞기록, 앞보조].filter((기록) => 기록 && 기록.글지문 === 지문);
+      const Opus찾기 = (r) => {
+        for (const 비어있지않음만 of [true, false]) {
+          for (const 기록 of Opus후보) {
+            const 옛 = 줄찾기(기록, r);
+            if (!옛 || 옛.번역 !== r.번역) continue;
+            if (!('직역Opus' in 옛 || '웃음까닭Opus' in 옛)) continue;
+            if (비어있지않음만 && !문자만(옛.직역Opus) && !문자만(옛.웃음까닭Opus)) continue;
+            return Object.fromEntries(['직역Opus', '웃음까닭Opus'].filter((칸) => 칸 in 옛).map((칸) => [칸, 옛[칸]]));
+          }
+        }
+        return {};
+      };
+      // .앞에서 새로 데려온 구판 줄은 .앞의 구판 모델로 빈 칸만 채운다 — 밖의 구판출처로 읽히면 다른 모델이 그 줄의 출처로 묻는다
+      const 보조구판 = 앞보조 ? 구판원본(앞보조) : null;
+      const 보조줄 = (x) => {
+        if (!앞기록) return x; // 기준이 .앞이면 구판출처도 .앞의 것이다 — 그대로
+        return {
+          ...x,
+          ...(!('문법모델' in x) ? { 문법모델: 보조구판.문법모델 } : {}),
+          ...(!('역모델' in x) ? { 역모델: 보조구판.역모델 } : {}),
+        };
+      };
+      const 갈줄 = [];
+      const 저장줄 = [];
+      for (const z of 줄들) {
+        const 새 = 새통과.find((r) => 같은줄(r, z));
+        if (새) {
+          const 줄 = { ...새, ...Opus찾기(새) };
+          갈줄.push(줄);
+          저장줄.push(줄);
+          continue;
+        }
+        const a = 줄찾기(앞기록, z);
+        const b = 줄찾기(앞보조, z);
+        // 밖이 먼저다. 밖의 줄은 글이 낡았고 .앞의 줄은 지금 글과 같을 때만 .앞을 고른다.
+        // 밖에 없는 줄은 지금 글과 번역이 같은 .앞 줄만 잇고, .앞에도 지금 번역이 없으면(바뀐 번역 · 새 줄) 이번 채점 결과를 넣는다(12-03 r7 GA1 · GA2).
+        // 이번 채점 결과로 새로 저장한 줄은 Opus 질문에도 넣는다 — 빠지면 다음 실행이 밖의 그 줄을 이어 써 Opus 질문이 영영 안 생긴다(12-03 r8 GA1).
+        if (a && !(b && a.번역 !== z.글 && b.번역 === z.글)) 저장줄.push(a);
+        else if (b && b.번역 === z.글) 저장줄.push(보조줄(b));
+        else {
+          const 새결과 = 결과.줄.find((r) => 같은줄(r, z));
+          if (새결과) {
+            갈줄.push(새결과);
+            저장줄.push(새결과);
+          }
+        }
+      }
+      const 구판남음 = 저장줄.some((x) => !('문법모델' in x) || !('역모델' in x));
+      const 저장출처 = 저장줄.map((x) => 줄출처(x, 기준구판));
+      const 쓸기록 = {
+        ...기준, 시각: new Date().toISOString(), 글지문: 기준.글지문 === 지문 ? 지문 : null,
+        문법모델: 줄모델(저장출처, '문법모델', { 앞머리: [기준.문법모델], 기본값: null }),
+        역모델: 줄모델(저장출처, '역모델', { 앞머리: [기준.역모델], 기본값: null }),
+        줄: 저장줄,
+      };
+      if (구판남음) 쓸기록.구판출처 = 기준구판; else delete 쓸기록.구판출처;
+      fs.writeFileSync(밖, JSON.stringify(쓸기록, null, 2) + '\n');
+      Opus쓰기(갈줄);
+    }
+    console.error(`기록: ${밖}`);
+    return 1;
+  }
   for (const [id, 까닭] of 사람) {
     const r = 결과.줄.find((x) => String(x.id) === id);
-    if (r.판정 === '거름망 통과') { console.error(`실행 오류: 줄 「${id}」는 거름망을 통과했다 — 통과한 줄에는 판정을 달지 않는다`); return 1; }
     r.사람판정 = { 까닭, 때: new Date().toISOString() };
   }
   const 뜻대조 = String(인자(argv, '--뜻대조') || '').trim();
   const 판 = 판본판정(결과.줄, { 호출오류: 결과.호출오류, 뜻대조 });
-  const 기록 = {
-    도구: 'tools/현지어대조.js', 시각: new Date().toISOString(), 편: path.basename(path.resolve(편)), 판본: 키, 글지문: 지문, 언어: L.이름, 언어코드: L.코드, 나라: 나라들,
-    문법모델: 호출.문법모델, 역모델: 호출.역모델, 묶음수: 결과.묶음수, 다시본줄: 결과.다시본줄, 이은줄: 결과.이은줄, 호출오류: 결과.호출오류, 줄: 결과.줄,
-  };
-  fs.writeFileSync(밖, JSON.stringify(기록, null, 2) + '\n');
-  const 다시본 = 결과.줄.filter((r) => !r.이음);
-  const opus = 밖.replace(/\.json$/i, '') + '.역번역_질문.md';
-  if (다시본.length) fs.writeFileSync(opus, Opus질문(L.이름, 섞기(줄들.filter((z) => 다시본.some((r) => r.id === z.id)), 다시본.map((r) => `${r.id}|${r.번역}`).join('\n'))));
+  const 기록 = 결과쓰기();
   보이기(결과, {
     언어이름: L.이름,
-    머리: `판본 ${기록.편} / ${키} · 언어: ${L.이름}(${L.코드}) · 나라 ${나라들.join(' · ') || '모름'} · 문법 채점 ${호출.문법모델}(high) · 직역 역번역 ${호출.역모델}(${호출.역사고})\n줄 ${줄들.length} · 다시 본 줄 ${결과.다시본줄} · 앞 결과에서 이은 줄 ${결과.이은줄} · 글 지문 ${지문.slice(0, 12)}`,
+    머리: `판본 ${기록.편} / ${키} · 언어: ${L.이름}(${L.코드}) · 나라 ${나라들.join(' · ') || '모름'} · 문법 채점 ${문법모델 || '앞 결과 기록 없음'}(high) · 직역 역번역 ${역모델 || '앞 결과 기록 없음'}${결과.다시본줄 === 0 ? ' — 이번엔 부르지 않고 앞 결과를 이음' : `(${호출.역사고})`}\n줄 ${줄들.length} · 다시 본 줄 ${결과.다시본줄} · 앞 결과에서 이은 줄 ${결과.이은줄} · 글 지문 ${지문.slice(0, 12)}`,
   });
   for (const r of 결과.줄.filter((x) => x.사람판정)) console.log(`  사람 판정 [${r.id}] ${r.사람판정.까닭}`);
   console.log(`기록: ${밖}`);
@@ -448,7 +808,7 @@ async function 판본검사(argv) {
       : `(저장소 밖)/${path.basename(path.dirname(밖))}/${path.basename(밖)}`;
   const 값 = {
     결과: 판.결과, 지문, 시각: 기록.시각, 도구: 'tools/현지어대조.js', 줄: 결과.줄.length, 다시본줄: 결과.다시본줄, 이은줄: 결과.이은줄,
-    문법모델: 호출.문법모델, 역모델: 호출.역모델, 기록: 기록자리,
+    문법모델, 역모델, 기록: 기록자리,
     ...(판.결과 === '통과' ? { 뜻대조 } : { 문제: 판.문제 }),
     ...(판.판정줄.length ? { 판정줄: 판.판정줄 } : {}),
   };
@@ -467,6 +827,11 @@ async function main(argv = process.argv.slice(2)) {
     console.error('쓰는 법: node tools/현지어대조.js --언어 "<언어 이름>" --파일 <경로>   (한국어 / --- / 번역, 또는 판본 글 .json — 여러 개 가능)');
     return 1;
   }
+  let 크기, 호출;
+  try {
+    크기 = 묶음크기읽기(argv);
+    호출 = 호출준비(argv);
+  } catch (e) { console.error(`실행 오류: ${e.message}`); return 1; }
   const 웃음 = (인자(argv, '--웃음') || '').split(',').map((x) => x.trim()).filter(Boolean);
   let 읽은;
   try { 읽은 = 파일들.map((f) => ({ 파일: f, ...파일읽기(f, { 웃음 }) })); } catch (e) {
@@ -489,22 +854,28 @@ async function main(argv = process.argv.slice(2)) {
   for (const x of 읽은) for (const w of x.경고) console.error(`⚠ ${path.basename(x.파일)}: ${w}`);
   if (!줄들.length) { console.error('실행 오류: 볼 줄이 없다'); return 1; }
 
-  const { 부름, 문법모델, 역모델, 역사고 } = 호출준비();
+  const { 부름, 역사고 } = 호출;
   const 맥락 = 인자(argv, '--맥락') || null;
   const 문법만 = argv.includes('--문법만');
   const 이전 = 인자(argv, '--이전');
-  const 결과 = await 대조하기({ 줄들, 언어이름, 부름, 문법모델, 역모델, 역사고, 맥락, 문법만, 나라말, 금기, 이전결과: 이전결과읽기(이전) });
+  // 이전 결과 중 판정불능 · 역번역 없음(문법만이 아니면 직역 빈 줄까지)은 대조하기가 잇지 않고 다시 묻는다(이을수있나)
+  const 이전결과 = 이전결과읽기(이전);
+  const 결과 = await 대조하기({ 줄들, 언어이름, 부름, 문법모델: 호출.문법모델, 역모델: 호출.역모델, 역사고, 맥락, 문법만, 나라말, 금기, 이전결과, 묶음크기: 크기 });
+  // 기록의 모델 = 결과 줄마다 적힌 모델을 모은 것 — 이은 줄은 앞 결과(<이전>.대조.json)에서 그 줄을 낸 모델, 다시 본 줄은 이번 설정값
+  // (GA6 · 2회차 GA3 · 3회차 GA1 — 판본 기록과 같은 불변식). 호출 0회에 출처 모를 구판 줄만 남으면 null이다(r5 GA4).
+  const 문법모델 = 줄모델(결과.줄, '문법모델', { 앞머리: 앞머리(이전결과, '문법모델'), 기본값: 결과.다시본줄 === 0 ? null : 호출.문법모델 });
+  const 역모델 = 줄모델(결과.줄, '역모델', { 앞머리: 앞머리(이전결과, '역모델'), 기본값: 결과.다시본줄 === 0 ? null : 호출.역모델 });
   const 밖 = path.resolve(인자(argv, '--밖') || `${파일들[0]}.대조.json`);
   const 기록 = {
     도구: 'tools/현지어대조.js', 시각: new Date().toISOString(), 언어: 언어이름, 언어코드: L?.코드 || null, 나라: 나라들, 파일: 파일들.map((f) => path.resolve(f)),
-    문법모델, 역모델: 문법만 ? null : 역모델, 묶음수: 결과.묶음수, 다시본줄: 결과.다시본줄, 이은줄: 결과.이은줄, 이전: 이전 || null, 호출오류: 결과.호출오류, 줄: 결과.줄,
+    문법모델, 역모델: 문법만 ? null : 역모델, 묶음수: 결과.묶음수, 묶음크기: 결과.묶음크기, 다시본줄: 결과.다시본줄, 이은줄: 결과.이은줄, 이전: 이전 || null, 호출오류: 결과.호출오류, 줄: 결과.줄,
   };
   fs.writeFileSync(밖, JSON.stringify(기록, null, 2) + '\n');
   const opus = 밖.replace(/\.json$/i, '') + '.역번역_질문.md';
   if (!문법만) fs.writeFileSync(opus, Opus질문(언어이름, 섞기(줄들, 줄들.map((z) => `${열쇠(z)}|${z.글}`).join('\n'))));
   보이기(결과, {
     언어이름,
-    머리: `언어: ${언어이름}${L ? `(${L.코드})` : ''} · 나라 ${나라들.join(' · ') || '모름'} · 문법 채점 ${문법모델}(high) · 직역 역번역 ${문법만 ? '건너뜀' : `${역모델}(${역사고})`} · 구독 문(agy 로그인 계정)\n줄 ${줄들.length} · 묶음 ${결과.묶음수}(${묶음크기}줄씩 섞음) · 다시 본 줄 ${결과.다시본줄}${결과.이은줄 ? ` · 앞 판에서 이은 줄 ${결과.이은줄}` : ''}`,
+    머리: `언어: ${언어이름}${L ? `(${L.코드})` : ''} · 나라 ${나라들.join(' · ') || '모름'} · 문법 채점 ${문법모델 || '앞 결과 기록 없음'}(high) · 직역 역번역 ${문법만 ? '건너뜀' : `${역모델 || '앞 결과 기록 없음'}${결과.다시본줄 === 0 ? '' : `(${역사고})`}`}${결과.다시본줄 === 0 ? ' — 이번엔 부르지 않고 앞 판 결과를 이음' : ''} · 구독 문(agy 로그인 계정)\n줄 ${줄들.length} · 묶음 ${결과.묶음수}(${결과.묶음크기}줄씩 섞음) · 다시 본 줄 ${결과.다시본줄}${결과.이은줄 ? ` · 앞 판에서 이은 줄 ${결과.이은줄}` : ''}`,
   });
   console.log(`기록: ${밖}`);
   if (!문법만) console.log(`Opus 직역 역번역 질문: ${opus} — 원문을 안 본 새 Agent(model: opus)에게 주고, 답을 파일로 받아 node tools/현지어대조.js --대조표 "${밖}" --역번역답 <답 파일>`);
@@ -521,4 +892,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { 파일분해, 블록줄, 예전꼴줄, 판본글줄, 파일읽기, 섞기, 묶기, 문법질문, 역번역질문, Opus질문, JSON꺼내기, 줄판정, 대조하기, 앞결과모으기, 판본판정, 판본결과자리, 판본검사, main };
+module.exports = { 묶음크기, 기본역모델, 파일분해, 블록줄, 예전꼴줄, 판본글줄, 파일읽기, 섞기, 묶기, 묶음크기읽기, 문법질문, 역번역질문, Opus질문, JSON꺼내기, 줄판정, 이을수있나, 대조하기, 앞결과모으기, 앞모델읽기, 이은모델, 줄모델, 판본판정, 판본결과자리, 호출준비, 판본검사, main };
