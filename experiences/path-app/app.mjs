@@ -504,7 +504,7 @@ function explore() {
   const full = S.compare.length >= 3;
   let h = head(t('exploreTitle'), t('explore'), '', t('exploreT2'));
   h += `<div role="group" aria-label="${t('filter')}" class="chips filters">${filt}</div>`;
-  if (['all', 'job', 'student'].includes(f)) h += renderJobs({ feed: jobsFeed.snapshot(), lang: state.lang, savedJobs: session.document()?.savedJobs || [], query: S.jobQueryText ?? S.jobQuery ?? '', board: S.jobBoard || 'all', onlySaved: !!S.onlySaved, page: S.jobPage || 0, canEdit: session.status().canEdit });
+  if (['all', 'job', 'student'].includes(f)) h += jobsHtml(jobsFeed.snapshot());
   h += `<details class="practice"${S.practiceOpen ? ' open' : ''}><summary><span>${t('practice')}</span><small>${t('demoSub')}</small></summary><p class="meta">${t('demoNote')}</p>`;
   h += `<ul class="rows opp-rows">${list.map((o) => {
     const on = S.compare.includes(o.id);
@@ -883,14 +883,51 @@ function ensureTask(oppId) {
   return id;
 }
 
+function jobsHtml(feed) {
+  return renderJobs({
+    feed, lang: state.lang, savedJobs: session.document()?.savedJobs || [],
+    query: S.jobQuery ?? '', queryText: S.jobQueryText, board: S.jobBoard || 'all',
+    onlySaved: !!S.onlySaved, page: S.jobPage || 0, canEdit: session.status().canEdit,
+  });
+}
+
 const jobsFeed = createJobsFeed({
   configUrl: './config.json',
+  autoRefresh: true,
   onChange(feed) {
     const homeNoticeChanged = S.page === 'today' && state.primaryGoal === 'job'
       && Boolean(root.querySelector('p.off')) !== (feed.status === 'disabled');
-    if (homeNoticeChanged || root.querySelector('#jobs-heading')) render(false);
+    const jobs = root.querySelector('section.jobs');
+    if (homeNoticeChanged) return render(false);
+    if (!jobs) return;
+    const active = document.activeElement;
+    const hadJobFocus = jobs.contains(active);
+    const fragment = document.createElement('div');
+    fragment.innerHTML = jobsHtml(feed);
+    const replacement = fragment.querySelector('section.jobs');
+    const refresh = jobs.querySelector('#job-refresh');
+    const nextRefresh = replacement.querySelector('#job-refresh');
+    if (refresh && nextRefresh) {
+      // Keep open pickers and the search input's native editing state during refresh.
+      jobs.setAttribute('aria-busy', replacement.getAttribute('aria-busy'));
+      refresh.setAttribute('aria-disabled', nextRefresh.getAttribute('aria-disabled'));
+      refresh.textContent = nextRefresh.textContent;
+      for (const selector of ['.jobs-health', '.jobs-results']) {
+        jobs.querySelector(selector).replaceWith(replacement.querySelector(selector));
+      }
+    } else {
+      if (hadJobFocus && active === composingEl) return render(false);
+      jobs.replaceWith(replacement);
+    }
+    if (!hadJobFocus || root.contains(active)) return;
+    const control = active.id && document.getElementById(active.id);
+    const next = control && !control.disabled ? control : root.querySelector('#jobs-heading');
+    next?.focus({ preventScroll: true });
   }
 });
+const resumeJobsRefresh = () => { if (!document.hidden) void jobsFeed.refreshIfDue(); };
+document.addEventListener?.('visibilitychange', resumeJobsRefresh);
+globalThis.addEventListener?.('pageshow', resumeJobsRefresh);
 // 물어보기(AI 상담) · 사람 연결 · 내 상담(AI상담_설계.md). 대화는 이 탭에 가린 글로만 두고, 상태와 그리기는 ask-app.mjs가 맡는다.
 const askCtl = createAskController({
   S, root, session, render, go, say, page: () => S.page, lang: () => state.lang, confirm: (m) => confirm(m), uuid: () => crypto.randomUUID(), now: () => Date.now(),
@@ -929,7 +966,7 @@ try {
 
 const ACT = {
   noop() {},
-  async refreshJobs() { await jobsFeed.load(); },
+  async refreshJobs(el) { if (el.getAttribute('aria-disabled') !== 'true') await jobsFeed.load(); },
   searchJobs() {
     const v = root.querySelector('#job-query')?.value ?? S.jobQueryText ?? '';
     S.jobQueryText = v; S.jobQuery = v; S.jobPage = 0;

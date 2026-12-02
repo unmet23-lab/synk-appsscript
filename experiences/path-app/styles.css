@@ -286,6 +286,7 @@ button.pass:hover{transform:translateY(-3px)}
 .opportunity h3{margin:6px 0 2px;font-size:16.5px;font-weight:650}
 .opportunity p{margin:0;font-size:14px;color:var(--gray)}
 .opportunity .actions{margin:0}
+@media (max-width:767px){.opportunity.jobs-card{grid-template-columns:minmax(0,1fr)}}
 .jobs-pager,.jobs-official,.jobs-toggle{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}
 .jobs-official,.jobs-sources,.opportunity-list{list-style:none;padding:0}
 .jobs-official a::after{content:'↗';font:500 15px/1 'Inter Tight',sans-serif}

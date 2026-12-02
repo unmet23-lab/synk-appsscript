@@ -61,6 +61,13 @@ class Element {
   set textContent(value) { this.children = [String(value)]; }
   set innerHTML(html) { parseInto(this, html); }
   get innerHTML() { return this.textContent; }
+  replaceWith(element) {
+    const parent = this.parentElement;
+    element.remove();
+    element.parentElement = parent;
+    parent.children.splice(parent.children.indexOf(this), 1, element);
+    this.parentElement = null;
+  }
   getAttribute(name) { return this.attributes[name] ?? null; }
   hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
   setAttribute(name, value) { this.attributes[name] = String(value); }
@@ -776,13 +783,30 @@ test('늦게 끝난 채용 요청은 읽는 글을 보존하고 찾기와 취업
 
   app.click('nav', '[data-page="explore"]');
   assert.match(pageText(app), /공고를 불러오지 못했습니다/);
+  const summary = app.root.querySelector('.practice').querySelector('summary');
+  summary.focus();
   app.click('refreshJobs');
   assert.equal(app.root.querySelector('.jobs').getAttribute('aria-busy'), 'true');
+  const refresh = app.root.querySelector('#job-refresh');
+  assert.equal(refresh.getAttribute('aria-disabled'), 'true');
+  assert.equal(app.document.activeElement, summary, 'updating listings leaves the rest of Explore in place');
+  const query = app.root.querySelector('#job-query');
+  query.value = '검색 중인 문장';
+  query.focus();
+  query.setSelectionRange(2, 4);
+  app.event('input', query);
   await settle();
   respond(new Response(null, { status: 503 }));
   await settle();
   assert.equal(app.root.querySelector('.jobs').getAttribute('aria-busy'), 'false');
   assert.match(pageText(app), /공고를 불러오지 못했습니다/);
+  const newQuery = app.root.querySelector('#job-query');
+  assert.equal(newQuery, query, 'the original search input preserves native editing state');
+  assert.equal(app.root.querySelector('#job-refresh'), refresh);
+  assert.equal(refresh.getAttribute('aria-disabled'), 'false');
+  assert.equal(app.document.activeElement, newQuery);
+  assert.equal(newQuery.value, '검색 중인 문장');
+  assert.deepEqual([newQuery.selectionStart, newQuery.selectionEnd], [2, 4]);
 
   app.click('refreshJobs');
   await settle();

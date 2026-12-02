@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createJobsFeed, renderJobs, jobOpportunity } from './jobs-ui.mjs';
+import { createJobsFeed, JOBS_REFRESH_MS, renderJobs, jobOpportunity } from './jobs-ui.mjs';
 import { createPathSession } from './account.mjs';
 import { readConfig } from '../synk-account/src/core.mjs';
 import { validatePathDocument } from './document.mjs';
@@ -25,9 +25,9 @@ const row = (id = '123', board = 'moloco', extra = {}) => ({ id: `greenhouse-${b
   url: `https://boards.greenhouse.io/${board}/jobs/${id}`, observedAt: at, updatedAt: at, ...extra });
 // Wire contract from SYNK-talk/lib/synk-path-jobs.js, including object-shaped provider failures.
 const payload = (jobs = [row()], sources = [source('moloco'), source('coupang')]) => ({ ok: true, scope: 'synk-path-jobs', jobs, sources });
-function fixture(t, { data = payload(), publicConfig = configured, intercept } = {}) {
+function fixture(t, { data = payload(), publicConfig = configured, intercept, autoRefresh = false } = {}) {
   const calls = [], changes = [];
-  const feed = createJobsFeed({ getUrl: () => pageUrl, onChange: value => changes.push(clone(value)),
+  const feed = createJobsFeed({ autoRefresh, getUrl: () => pageUrl, onChange: value => changes.push(clone(value)),
     fetcher: async (url, init) => {
       calls.push({ url, init });
       const fallback = () => json(url === pageUrl + 'config.json' ? publicConfig : data);
@@ -107,6 +107,9 @@ test('search, board and saved filters operate before pagination and out-of-range
   assert.equal(cards(unmatched).length, 0);
   assert.match(unmatched, /검색 조건에 맞는 공고가 없습니다/);
   assert.doesNotMatch(unmatched, /현재 게시된 공고가 없습니다/);
+  const draft = renderJobs({ feed: state, query: 'Software', queryText: 'not a real match' });
+  assert.match(draft, /value="not a real match"/);
+  assert.equal(cards(draft).length, 12, 'a draft search is displayed without filtering the results');
   const saved = state.jobs.slice(0, 1).map(({ updatedAt, ...job }) => job);
   assert.deepEqual(cards(renderJobs({ feed: state, savedJobs: saved, onlySaved: true })), [rows[0].id]);
   assert.match(renderJobs({ feed: state, canEdit: false }), /data-action="saveJob"[^>]* disabled/);
@@ -160,7 +163,7 @@ test('refreshing ready and failed feeds publishes loading immediately and shares
     assert.deepEqual(f.feed.snapshot().jobs, initial.jobs, 'refresh keeps existing cards available');
     const html = renderJobs({ feed: f.feed.snapshot() });
     assert.match(html, /aria-busy="true"/);
-    assert.match(html, /data-action="refreshJobs" disabled>불러오는 중/);
+    assert.match(html, /data-action="refreshJobs" aria-disabled="true">불러오는 중/);
     for (let i = 0; i < 20 && f.calls.length < before + 2; i++) await tick();
     assert.equal(f.calls.length, before + 2, 'concurrent refresh performs one config and one API request');
     pending.resolve(next()); await Promise.all([a, b]);
@@ -251,4 +254,95 @@ test('concurrent loads share one request and disposal aborts it without publishi
   pending.resolve(json(payload())); await Promise.all([a, b]);
   assert.deepEqual(f.changes, beforeDispose); assert.notEqual(f.feed.snapshot().status, 'ready');
   await f.feed.load(); assert.equal(f.calls.length, 2);
+});
+
+test('automatic refresh counts 15 minutes from each response and replaces the feed without a loading state', async t => {
+  const clock = t.mock.timers;
+  clock.enable({ apis: ['setTimeout', 'Date'], now: new Date(at) });
+  let pending = deferred();
+  const f = fixture(t, { autoRefresh: true, intercept: (url, _init, fallback) => url.includes('functions/v1') ? pending.promise : fallback() });
+  const first = f.feed.load();
+  await tick();
+  clock.tick(5000);
+  pending.resolve(json(payload()));
+  await first;
+  pending = deferred();
+  clock.tick(JOBS_REFRESH_MS - 1);
+  await tick();
+  assert.equal(f.calls.length, 2);
+  clock.tick(1);
+  await tick();
+  assert.equal(f.calls.length, 4);
+  assert.deepEqual(f.changes.map(s => s.status), ['loading', 'ready']);
+  assert.deepEqual(f.feed.snapshot().jobs.map(j => j.id), [row().id]);
+  pending.resolve(json(payload([row('456', 'coupang')])));
+  await tick();
+  assert.deepEqual(f.changes.map(s => s.status), ['loading', 'ready', 'ready']);
+  assert.deepEqual(f.feed.snapshot().jobs.map(j => j.id), [row('456', 'coupang').id]);
+  clock.tick(JOBS_REFRESH_MS - 1);
+  await tick();
+  assert.equal(f.calls.length, 4);
+  f.feed.dispose();
+  clock.tick(1 + JOBS_REFRESH_MS);
+  await tick();
+  assert.equal(f.calls.length, 4);
+});
+
+test('resuming an overdue feed catches up once, sharing a manual refresh and replacing the old timer', async t => {
+  const clock = t.mock.timers;
+  clock.enable({ apis: ['setTimeout'] });
+  let now = Date.parse(at);
+  t.mock.method(Date, 'now', () => now);
+  let pending;
+  const f = fixture(t, { autoRefresh: true, intercept: (url, _init, fallback) => {
+    return url.includes('functions/v1') && pending ? pending.promise : fallback();
+  } });
+  await f.feed.load();
+  now += JOBS_REFRESH_MS - 1;
+  assert.equal(f.feed.refreshIfDue(), undefined);
+  now += 1;
+  pending = deferred();
+  const resumed = f.feed.refreshIfDue();
+  assert.ok(resumed);
+  assert.equal(f.feed.refreshIfDue(), undefined);
+  const manual = f.feed.load();
+  assert.equal(f.feed.snapshot().status, 'loading', 'manually requesting a running auto-refresh shows progress');
+  await tick();
+  assert.equal(f.calls.length, 4);
+  clock.tick(4000);
+  pending.resolve(json(payload([row('456')])));
+  const [a, b] = await Promise.all([resumed, manual]);
+  assert.deepEqual(a, b);
+  clock.tick(JOBS_REFRESH_MS - 4000);
+  await tick();
+  assert.equal(f.calls.length, 4, 'the timer set before resuming was cancelled');
+});
+
+test('automatic refresh retains known listings on a transient config error and restores the feed on a later check', async t => {
+  const clock = t.mock.timers;
+  clock.enable({ apis: ['setTimeout', 'Date'], now: new Date(at) });
+  let mode = 'disabled';
+  const f = fixture(t, { autoRefresh: true, intercept: (url, _init, fallback) => {
+    if (mode === 'config-down' && url.endsWith('/config.json')) return new Response(null, { status: 503 });
+    if (!url.includes('functions/v1')) return fallback();
+    if (mode === 'disabled') return json({ ok: true, scope: 'synk-path-jobs', availability: 'disabled', jobs: [], sources: [] });
+    return json(payload([row(mode === 'recovered' ? '789' : '123')]));
+  } });
+  assert.equal((await f.feed.load()).status, 'disabled');
+  mode = 'published';
+  clock.tick(JOBS_REFRESH_MS);
+  await tick();
+  assert.equal(f.feed.snapshot().status, 'ready');
+  mode = 'config-down';
+  clock.tick(JOBS_REFRESH_MS);
+  await tick();
+  const failed = f.feed.snapshot();
+  assert.equal(failed.status, 'error');
+  assert.equal(failed.stale, true);
+  assert.deepEqual(failed.jobs.map(j => j.id), [row().id]);
+  mode = 'recovered';
+  clock.tick(JOBS_REFRESH_MS);
+  await tick();
+  assert.equal(f.feed.snapshot().status, 'ready');
+  assert.deepEqual(f.feed.snapshot().jobs.map(j => j.id), [row('789').id]);
 });

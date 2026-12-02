@@ -113,10 +113,15 @@ function parsePayload(p) {
   return { jobs, sources };
 }
 
-export function createJobsFeed({ fetcher = fetch, configUrl = './config.json', onChange = () => {}, getUrl = () => location.href } = {}) {
+export const JOBS_REFRESH_MS = 15 * 60_000;
+
+export function createJobsFeed({ fetcher = fetch, configUrl = './config.json', onChange = () => {}, getUrl = () => location.href,
+  autoRefresh = false } = {}) {
   let state = { status: 'idle', jobs: [], sources: [], error: null };
   let inflight = null;
   let disposed = false;
+  let refreshTimer = null;
+  let refreshAt = null;
   const ctl = new AbortController();
   const snapshot = () => ({ ...state, jobs: state.jobs.slice(), sources: state.sources.slice() });
   const set = (next) => { if (disposed) return; state = next; try { onChange(snapshot()); } catch {} };
@@ -128,6 +133,7 @@ export function createJobsFeed({ fetcher = fetch, configUrl = './config.json', o
       config = readConfig(raw, getUrl());
     } catch (e) {
       if (e?.code === 'aborted') return;
+      if (state.jobs.length || state.sources.length) return set({ ...state, status: 'error', error: e?.code || 'unknown', stale: true });
       if (e?.code === 'http' || e?.code === 'invalid' || !e?.code) config = null;
       else return set({ ...state, status: 'error', error: e.code, stale: state.jobs.length > 0 });
     }
@@ -148,17 +154,35 @@ export function createJobsFeed({ fetcher = fetch, configUrl = './config.json', o
     }
   }
 
+  function clearRefresh() {
+    if (refreshTimer !== null) clearTimeout(refreshTimer);
+    refreshTimer = null;
+    refreshAt = null;
+  }
+
+  function load({ showLoading = true } = {}) {
+    if (disposed) return Promise.resolve(snapshot());
+    if (!inflight) {
+      clearRefresh();
+      inflight = run().finally(() => {
+        inflight = null;
+        if (!autoRefresh || disposed) return;
+        // Count from the response so the next request does not precede the server's cache expiry.
+        refreshAt = Date.now() + JOBS_REFRESH_MS;
+        refreshTimer = setTimeout(() => { void load({ showLoading: false }); }, JOBS_REFRESH_MS);
+      });
+    }
+    if (showLoading && state.status !== 'loading') set({ ...state, status: 'loading' });
+    return inflight.then(snapshot);
+  }
+
   return {
-    load() {
-      if (disposed) return Promise.resolve(snapshot());
-      if (!inflight) {
-        inflight = run().finally(() => { inflight = null; });
-        set({ ...state, status: 'loading' });
-      }
-      return inflight.then(snapshot);
+    load,
+    refreshIfDue() {
+      if (refreshAt !== null && Date.now() >= refreshAt) return load({ showLoading: false });
     },
     snapshot,
-    dispose() { disposed = true; ctl.abort(); },
+    dispose() { disposed = true; clearRefresh(); ctl.abort(); },
   };
 }
 
@@ -201,13 +225,14 @@ function card(job, t, lang, { saved, live, freshness, canEdit }) {
 <p class="meta">${esc(s.company)} · ${esc(s.location)}${s.employmentType ? ` · ${esc(s.employmentType)}` : ''}</p>
 <p class="meta">${esc(t.fetched)}: <time datetime="${esc(s.observedAt)}">${esc(fmt(s.observedAt, lang))}</time>${live?.updatedAt ? ` · ${esc(t.updated)}: <time datetime="${esc(live.updatedAt)}">${esc(fmt(live.updatedAt, lang))}</time>` : ''}</p>
 ${freshness ? `<p class="chip jobs-freshness">${esc(freshness)}</p>` : ''}
-<div class="actions"><button type="button" class="primary" data-action="prepareJob" data-id="${id}"${dis}>${esc(t.prepare)}</button>
-${saved ? `<button type="button" class="secondary" data-action="removeJob" data-id="${id}" title="${esc(t.inUse)}"${dis}>${esc(t.remove)}</button>`
-    : `<button type="button" class="secondary" data-action="saveJob" data-id="${id}"${dis}>${esc(t.save)}</button>`}
-<a class="secondary" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(t.open)}</a></div></li>`;
+<div class="actions"><button id="job-prepare-${id}" type="button" class="primary" data-action="prepareJob" data-id="${id}"${dis}>${esc(t.prepare)}</button>
+${saved ? `<button id="job-save-${id}" type="button" class="secondary" data-action="removeJob" data-id="${id}" title="${esc(t.inUse)}"${dis}>${esc(t.remove)}</button>`
+    : `<button id="job-save-${id}" type="button" class="secondary" data-action="saveJob" data-id="${id}"${dis}>${esc(t.save)}</button>`}
+<a id="job-link-${id}" class="secondary" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(t.open)}</a></div></li>`;
 }
 
-export function renderJobs({ feed, lang = 'ko', savedJobs = [], query = '', board = 'all', onlySaved = false, page = 0, canEdit = true } = {}) {
+export function renderJobs({ feed, lang = 'ko', savedJobs = [], query = '', queryText = query,
+  board = 'all', onlySaved = false, page = 0, canEdit = true } = {}) {
   const t = T[lang] || T.ko;
   const st = feed || { status: 'idle', jobs: [], sources: [], error: null };
   const boardSel = board === 'all' || BOARDS.includes(board) ? board : 'all';
@@ -217,7 +242,7 @@ export function renderJobs({ feed, lang = 'ko', savedJobs = [], query = '', boar
     const savedItems = [...savedMap.values()].map((j) => card(j, t, lang, { saved: true, live: null, freshness: null, canEdit })).join('');
     const links = OFFICIAL.map(([n, u]) => `<li><a class="secondary" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n)}</a></li>`).join('');
     return `<section class="jobs" aria-labelledby="jobs-heading">
-<div class="section-heading"><h2 id="jobs-heading">${esc(t.h)}</h2></div>
+<div class="section-heading"><h2 id="jobs-heading" tabindex="-1">${esc(t.h)}</h2></div>
 <p class="notice">${esc(t.disabled)}</p>
 <ul class="jobs-official">${links}</ul>
 ${savedItems ? `<h3>${esc(t.savedH)}</h3>${canEdit ? '' : `<p class="notice">${esc(t.readonly)}</p>`}<ul class="opportunity-list">${savedItems}</ul>` : ''}</section>`;
@@ -257,28 +282,30 @@ ${savedItems ? `<h3>${esc(t.savedH)}</h3>${canEdit ? '' : `<p class="notice">${e
   const items = list.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE)
     .map((j) => card(j, t, lang, { saved: savedMap.has(j.id), live: liveMap.get(j.id), freshness: onlySaved ? freshnessOf(j) : null, canEdit })).join('');
   const opt = (v, l) => `<option value="${v}"${boardSel === v ? ' selected' : ''}>${esc(l)}</option>`;
-  const companyName = (b) => srcMap.get(b)?.company || (b === 'moloco' ? 'Moloco' : 'Coupang');
+  const companyName = (b) => b === 'moloco' ? 'Moloco' : 'Coupang';
   const pager = pages > 1 ? `<nav class="jobs-pager" aria-label="${esc(t.page)}">
-<button type="button" class="secondary" data-action="jobPage" data-page="${p - 1}"${p === 0 ? ' disabled' : ''}>${esc(t.prev)}</button>
+<button id="job-page-prev" type="button" class="secondary" data-action="jobPage" data-page="${p - 1}"${p === 0 ? ' disabled' : ''}>${esc(t.prev)}</button>
 <span class="meta">${p + 1} / ${pages}</span>
-<button type="button" class="secondary" data-action="jobPage" data-page="${p + 1}"${p >= pages - 1 ? ' disabled' : ''}>${esc(t.next)}</button></nav>` : '';
+<button id="job-page-next" type="button" class="secondary" data-action="jobPage" data-page="${p + 1}"${p >= pages - 1 ? ' disabled' : ''}>${esc(t.next)}</button></nav>` : '';
   return `<section class="jobs" aria-labelledby="jobs-heading" aria-busy="${busy}">
-<div class="section-heading"><h2 id="jobs-heading">${esc(t.h)}</h2>
-<button type="button" class="secondary" data-action="refreshJobs"${busy ? ' disabled' : ''}>${esc(busy ? t.loading : t.refresh)}</button></div>
+<div class="section-heading"><h2 id="jobs-heading" tabindex="-1">${esc(t.h)}</h2>
+<button id="job-refresh" type="button" class="secondary" data-action="refreshJobs" aria-disabled="${busy}">${esc(busy ? t.loading : t.refresh)}</button></div>
 <p class="notice">${esc(t.note)}</p>
+<div class="jobs-health">
 ${sources ? `<ul class="jobs-sources" aria-label="${esc(t.company)}">${sources}</ul>` : ''}
-<div role="status" aria-live="polite" class="jobs-status">${busy ? `<p class="meta">${esc(t.loading)}</p>` : ''}${notices.map((n) => `<p class="notice">${esc(n)}</p>`).join('')}</div>
+<div role="status" aria-live="polite" class="jobs-status">${busy ? `<p class="meta">${esc(t.loading)}</p>` : ''}${notices.map((n) => `<p class="notice">${esc(n)}</p>`).join('')}</div></div>
 <form class="jobs-filters" role="search">
 <label for="job-query">${esc(t.query)}</label>
-<input id="job-query" type="search" data-action="jobQuery" value="${esc(query)}">
-<button type="button" class="primary" data-action="searchJobs">${esc(t.search)}</button>
+<input id="job-query" type="search" data-action="jobQuery" value="${esc(queryText)}">
+<button id="job-search" type="button" class="primary" data-action="searchJobs">${esc(t.search)}</button>
 <label for="job-board">${esc(t.company)}</label>
 <select id="job-board" data-action="jobBoard">${opt('all', t.all)}${BOARDS.map((b) => opt(b, companyName(b))).join('')}</select>
-<label class="jobs-toggle"><input type="checkbox" data-action="savedJobs"${onlySaved ? ' checked' : ''}> ${esc(t.saved)}</label>
+<label class="jobs-toggle"><input id="job-saved-only" type="checkbox" data-action="savedJobs"${onlySaved ? ' checked' : ''}> ${esc(t.saved)}</label>
 </form>
+<div class="jobs-results">
 ${list.length ? `<p class="meta">${esc(t.count(list.length))}</p>` : ''}
 ${empty ? `<p class="notice">${esc(empty)}</p>` : ''}
-<ul class="opportunity-list">${items}</ul>${pager}</section>`;
+<ul class="opportunity-list">${items}</ul>${pager}</div></section>`;
 }
 
 export function jobOpportunity(savedJob) {
