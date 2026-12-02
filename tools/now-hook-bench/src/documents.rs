@@ -358,9 +358,15 @@ impl Documents {
                 Ok(decisions(id)?.into_iter().map(|r| r.key).collect())
             }
         };
-        let base_dec = dec_id(base)?;
+        let (base_dec, base_track) = if base == Some(head) {
+            (current_dec_id, current_track_id)
+        } else {
+            (dec_id(base)?, track_id(base)?)
+        };
         let outside_dec = if outside == base {
             base_dec
+        } else if outside == Some(head) {
+            current_dec_id
         } else {
             dec_id(outside)?
         };
@@ -370,7 +376,6 @@ impl Documents {
         } else {
             Some(keys(outside_dec)?)
         };
-        let base_track = track_id(base)?;
         let base_track_lines = if base_track == current_track_id {
             current_tracks
                 .iter()
@@ -480,6 +485,46 @@ fn name_matches(candidate: &str, known: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_cache_uses_the_blob_and_recovers_after_a_torn_write() {
+        use std::{
+            fs,
+            time::{SystemTime, UNIX_EPOCH},
+        };
+        let dir = std::env::temp_dir().join(format!(
+            "now-hook-blob-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let objects = dir.join("repo");
+        let repo = git2::Repository::init(&objects).unwrap();
+        let one = repo.blob(b"first contents").unwrap();
+        let two = repo.blob(b"second contents").unwrap();
+        drop(repo);
+        let history = History::open(&objects, &dir).unwrap();
+        let parse = |data: &str| vec![data.to_string()];
+        let read = |id, parser| cached_rows(&dir, &history, Some(id), "sample", parser).unwrap();
+        assert_eq!(read(one, parse), ["first contents"]);
+        assert_eq!(
+            read(one, |_| panic!("reparsed a cached blob")),
+            ["first contents"]
+        );
+        let cache = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().ends_with(&one.to_string()))
+            .unwrap()
+            .path();
+        fs::write(cache, b"truncated").unwrap();
+        assert_eq!(read(one, parse), ["first contents"]);
+        assert_eq!(read(two, parse), ["second contents"]);
+        drop(history);
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn equally_ranked_equivalent_spellings_follow_first_touch() {
@@ -798,7 +843,7 @@ impl Documents {
     pub fn render(
         &self,
         input: &RenderInput<'_>,
-        contains: &dyn Fn(&str) -> bool,
+        find_all: &dyn Fn(Vec<String>) -> HashSet<String>,
     ) -> (Option<String>, serde_json::Value) {
         let places = input.places;
         if places.is_empty() {
@@ -820,9 +865,6 @@ impl Documents {
             let Some(which) = assigned(&r.source, places, &names) else {
                 continue;
             };
-            if already_read(&r.source.line, true, contains) {
-                continue;
-            }
             let changed = !self.base_track_lines.contains(&r.source.line);
             if input.is_prompt && !changed && !input.repeat {
                 continue;
@@ -836,7 +878,7 @@ impl Documents {
             b.1.cmp(&a.1)
                 .then(b.0.source.number.cmp(&a.0.source.number))
         });
-        let (user, tracks): (Vec<_>, Vec<_>) = tracks
+        let (mut user, mut tracks): (Vec<_>, Vec<_>) = tracks
             .into_iter()
             .map(|(r, _)| r)
             .partition(|r| r.user_turn);
@@ -850,7 +892,8 @@ impl Documents {
                 continue;
             }
             let local = assigned(&r.source, places, &names).is_some();
-            if (if local { old } else { old_out }) || already_read(&r.text, false, contains) {
+            let in_base = if local { old } else { old_out };
+            if in_base {
                 continue;
             }
             if local {
@@ -862,6 +905,31 @@ impl Documents {
                 }
             }
         }
+        // Probe the transcript once for all eligible rows and commit IDs. The row selection
+        // below keeps its original per-needle rules, including independent track head/tail hits.
+        let mut needles = Vec::new();
+        for row in user.iter().chain(&tracks) {
+            needles.extend(context_needle(&row.source.line, false));
+            needles.extend(context_needle(&row.source.line, true));
+        }
+        for row in decisions
+            .iter()
+            .copied()
+            .chain(outside.iter().map(|(r, _)| *r))
+        {
+            needles.extend(context_needle(&row.text, false));
+        }
+        for (_, line) in input.entry_changes {
+            needles.extend(context_needle(line, false));
+        }
+        let short_hash = |c: &Commit| c.hash.get(..9).unwrap_or(&c.hash).to_owned();
+        needles.extend(input.commits.iter().map(short_hash));
+        let matched = find_all(needles);
+        let contains = |needle: &str| matched.contains(needle);
+        user.retain(|r| !already_read(&r.source.line, true, &contains));
+        tracks.retain(|r| !already_read(&r.source.line, true, &contains));
+        decisions.retain(|r| !already_read(&r.text, false, &contains));
+        outside.retain(|(r, _)| !already_read(&r.text, false, &contains));
         let by_date = |a: &Decision, b: &Decision| {
             b.date
                 .cmp(&a.date)
@@ -878,7 +946,7 @@ impl Documents {
         let entry_changes: Vec<_> = input
             .entry_changes
             .iter()
-            .filter(|(_, line)| !line.is_empty() && !already_read(line, false, contains))
+            .filter(|(_, line)| !line.is_empty() && !already_read(line, false, &contains))
             .collect();
         if entry_changes.is_empty()
             && user.is_empty()
@@ -904,7 +972,7 @@ impl Documents {
             .map(|t| format!(" · {}", korea(t)))
             .unwrap_or_default();
         let head = input.head.get(..9).unwrap_or(input.head);
-        let header = format!("〔지금 상태〕 이 세션이 고치던 곳({})의 지금 기록이다(tools/지금상태.js, origin {head}{when}). 설계 문서의 일정표 · 여쭐 것 표나 압축 요약보다 이것이 새것이다. 남은 일이나 유호님 차례를 말하기 전에 이것과 맞춘다.",places.join(" · "));
+        let header = format!("〔지금 상태〕 이 세션이 고치던 곳({})의 지금 기록이다(tools/지금상태.js, origin {head}{when}). 설계 문서의 일정표 · 여쭐 것 표나 압축 요약보다 이것이 새것이다. 남은 일이나 유호님 차례를 말하기 전에 이것과 맞춘다. 사실 확인에만 쓰고 아래 기록의 압축 표기나 조어를 대화 · 문서 말투로 옮겨 쓰지 않는다.",places.join(" · "));
         let mut body = Body {
             chars: length(&header),
             lines: vec![header],

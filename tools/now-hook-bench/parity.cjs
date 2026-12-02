@@ -103,9 +103,9 @@ function logs(dir) {
   return fs.existsSync(filename) ? fs.readFileSync(filename, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
 }
 function compare(label, id, event, extra, { include = [], exclude = [], empty = false, at = now,
-  directRejected = false, fault = '', fallback = null } = {}) {
+  directRejected = false, fault = '', fallback = null, extraEnv = {} } = {}) {
   const input = Buffer.from(JSON.stringify({ cwd: repo, session_id: id, transcript_path: transcript, hook_event_name: event, ...extra }));
-  const options = { env: { ...env, PARITY_TIME_MS: String(Date.parse(at)) }, cwd: tmp, input, windowsHide: true, timeout: 30000 };
+  const options = { env: { ...env, ...extraEnv, PARITY_TIME_MS: String(Date.parse(at)) }, cwd: tmp, input, windowsHide: true, timeout: 30000 };
   const oldNodeLogs = logs(nodeState).length, oldLauncherLogs = logs(launcherState).length;
   const flags = ['--require', clock, nodeHook];
   const expected = execFileSync(process.execPath, flags, { ...options, env: { ...options.env, SYNK_NOW_HOOK_ENGINE: 'node' } });
@@ -161,11 +161,19 @@ try {
   fs.writeFileSync(clock, `Date.now = () => Number(process.env.PARITY_TIME_MS);
 if (process.env.PARITY_WORKER_FAULT) {
   const cp = require('node:child_process');
+  const fault = process.env.PARITY_WORKER_FAULT;
+  const exec = cp.execFileSync;
+  cp.execFileSync = function(command, args, options) {
+    if (fault === 'double-timeout' && command === 'git' && args[2] === 'log')
+      throw Object.assign(new Error('fixture git log timeout'), { code: 'ETIMEDOUT' });
+    return exec(command, args, options);
+  };
   const spawn = cp.spawnSync;
   cp.spawnSync = function(command, args, options) {
     const child = spawn(command, args, options);
     if (command !== process.env.SYNK_NOW_HOOK_BINARY || child.status !== 0) return child;
-    return process.env.PARITY_WORKER_FAULT === 'timeout-status'
+    if (fault === 'launcher-timeout') return { ...child, status: null, stdout: '', error: { code: 'ETIMEDOUT' } };
+    return fault === 'timeout-status' || fault === 'double-timeout'
       ? { ...child, status: 124, stdout: '' } : { ...child, stdout: '{' };
   };
 }
@@ -236,11 +244,51 @@ if (process.env.PARITY_WORKER_FAULT) {
   fs.appendFileSync(transcript, rows(user(entrance)));
   compare('재개할 때 이미 본 입구 문장 제외', 'entry', START, { source: 'resume' }, { include: [text], exclude: [entrance] });
   fs.writeFileSync(transcript, rows(user('시작'), edit(first)));
-  for (const [fault, fallback] of [['truncated-reply', 'invalid-reply'], ['timeout-status', 'exit-124']]) {
+  for (const [fault, fallback] of [['truncated-reply', 'invalid-reply'], ['timeout-status', 'exit-124'], ['launcher-timeout', 'ETIMEDOUT']]) {
     compare('Rust 응답 폐기 후 같은 입력으로 Node 복구 ' + fault, fault, START, { source: 'resume' },
       { fault, fallback, include: [text] });
     compare('폴백 뒤 상태로 간격 안 중복 주입 방지 ' + fault, fault, ASK, { prompt: '계속해' }, { empty: true });
   }
+  // The first failure selects Node. When Node's Git lookup also times out, only 본때
+  // moves so an ordinary follow-up waits out the 10-minute interval instead of paying the
+  // timeout again, while every context field stays for a re-asked question to restore.
+  const retry = 'double-timeout', request = { prompt: '남은 일은?' };
+  const before = { 본판: base, 본때: started, 넣은때: started, 밖넣은때: started, 곳들: [first],
+    기록크기: fs.statSync(transcript).size };
+  seed(retry, before);
+  const savedFile = path.join(launcherState, retry + '.json');
+  const oldRetryLogs = logs(launcherState).length;
+  const bytes = execFileSync(process.execPath, ['--require', clock, nodeHook], {
+    input: JSON.stringify({ cwd: repo, session_id: retry, transcript_path: transcript, hook_event_name: ASK, ...request }),
+    env: { ...env, PARITY_TIME_MS: String(Date.parse(now)), SYNK_NOW_HOOK_BINARY: binary,
+      SYNK_지금상태폴더: launcherState, PARITY_WORKER_FAULT: retry }, cwd: tmp, windowsHide: true, timeout: 30000,
+  });
+  assert.equal(bytes.length, 0, '두 번째 시간 초과 후 부분 문맥을 게시하지 않는다');
+  const after = JSON.parse(fs.readFileSync(savedFile, 'utf8'));
+  assert.deepEqual(after, { ...before, 본때: now }, '본때만 지금으로 옮기고 넣은때 · 본판 · 기록크기 · 곳들 · 밖넣은때는 보존한다');
+  const retryLogs = logs(launcherState).slice(oldRetryLogs);
+  assert.equal(retryLogs.length, 1, '시간 초과 회차는 한 줄만 남긴다');
+  const [interrupted] = retryLogs;
+  assert.equal(interrupted.Rust폴백, 'exit-124');
+  assert.equal(interrupted.git시간초과, 2);
+  assert.equal(interrupted.폴백Git중단, 'log');
+  results.push({ label: 'Rust와 Node Git 조회가 모두 시간 초과면 본때만 갱신하고 문맥 필드 보존', bytes: 0, sha256: sha256(bytes), launcher: 'exit-124' });
+  // Give the reference engines the same saved state so every engine is compared from it.
+  seed(retry, after);
+  const soon = '2020-01-04T12:05:00.000Z';
+  compare('두 번 시간 초과 뒤 일반 입력은 10분 간격으로 쉼', retry, ASK, { prompt: '계속해' },
+    { empty: true, at: soon, fault: retry });
+  assert.equal(logs(launcherState).length, oldRetryLogs + 1, '간격 안 일반 입력은 Rust와 Git을 다시 띄우지 않는다');
+  assert.deepEqual(JSON.parse(fs.readFileSync(savedFile, 'utf8')), after, '간격 안 일반 입력은 상태를 바꾸지 않는다');
+  compare('두 번 시간 초과 뒤 다시 묻는 질문은 간격을 건너뛰어 전체 문맥 복원', retry, ASK, request,
+    { include: [text], at: soon });
+  const overrides = path.join(tmp, 'git-overrides');
+  fs.mkdirSync(overrides, { recursive: true });
+  fs.writeFileSync(path.join(overrides, 'grafts'), '# fixture\n');
+  fs.writeFileSync(path.join(overrides, 'shallow'), '');
+  for (const [name, file] of [['GIT_GRAFT_FILE', 'grafts'], ['GIT_SHALLOW_FILE', 'shallow']])
+    compare(name + ' 환경에서 실제 Node 폴백', 'env-' + file, START, { source: 'resume' },
+      { directRejected: true, fallback: 'exit-1', include: [text], extraEnv: { [name]: path.join(overrides, file) } });
   const grafts = path.join(repo, '.git', 'info', 'grafts');
   fs.writeFileSync(grafts, '# fixture\n');
   compare('graft 저장소에서 실제 Node 폴백', 'grafted', START, { source: 'resume' },

@@ -614,6 +614,7 @@ dependencies = [
 name = "synk-now-hook-bench"
 version = "0.1.0"
 dependencies = [
+ "aho-corasick",
  "chrono",
  "git2",
  "icu_collator",

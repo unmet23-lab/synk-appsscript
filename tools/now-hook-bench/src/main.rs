@@ -181,9 +181,24 @@ fn run(input: &HookInput, options: &Options) -> Result<Option<Reply>> {
     let history = History::open(&options.root, &options.state)?;
     let mut counts = serde_json::Value::Null;
     let result = evaluate(
-        input, &history, &mut state, options, is_prompt, normal, repeat, wide, &mut counts,
+        input,
+        &history,
+        &mut state,
+        options,
+        is_prompt,
+        normal,
+        repeat,
+        wide,
+        &mut counts,
     )?;
-    let reply = Reply { version: 1, state, text: result.1, reason: result.0, git_timeouts: history.timeouts(), counts };
+    let reply = Reply {
+        version: 1,
+        state,
+        text: result.1,
+        reason: result.0,
+        git_timeouts: history.timeouts(),
+        counts,
+    };
     // The registered Node launcher owns the logical session. A killed worker may leave
     // reusable caches, but cannot advance suppression timestamps before fallback.
     if options.dispatch {
@@ -232,7 +247,12 @@ fn evaluate(
     }
     let empty = !is_prompt && input.source != "resume";
     let index = state_file(&options.state, &input.session_id).with_extension("index");
-    let session = transcript::read_cached(Path::new(&input.transcript_path), empty, options.transcript_bytes, &index)?;
+    let session = transcript::read_cached(
+        Path::new(&input.transcript_path),
+        empty,
+        options.transcript_bytes,
+        &index,
+    )?;
     let head = history.head()?;
     let head_text = head.to_string();
     let previous_head = state.head.replace(head_text.clone());
@@ -261,7 +281,12 @@ fn evaluate(
                 ));
             }
             let mut paths = state.places.clone();
-            paths.extend([DECISIONS.into(), TRACK.into(), "AGENTS.md".into(), "docs/AI_운영원칙.md".into()]);
+            paths.extend([
+                DECISIONS.into(),
+                TRACK.into(),
+                "AGENTS.md".into(),
+                "docs/AI_운영원칙.md".into(),
+            ]);
             let mut changed = false;
             for pair in revisions.windows(2) {
                 if history.changed(Oid::from_str(&pair[0])?, Oid::from_str(&pair[1])?, &paths)? {
@@ -329,7 +354,9 @@ fn evaluate(
         commits: &commits,
         entry_changes: &history.entry_changes(base, head)?,
     };
-    let (rendered, selected_counts) = docs.render(&request, &|needle| session.context.contains(needle));
+    let (rendered, selected_counts) =
+        docs.render(&request, &|needles| session.context.matching(needles));
+    session.context.check()?;
     *counts = selected_counts;
     if rendered.is_some() {
         state.injected = Some(time_text.clone());
@@ -386,6 +413,10 @@ fn execute() -> Result<()> {
 fn main() {
     if let Err(error) = execute() {
         eprintln!("{error}");
-        std::process::exit(if History::is_timeout(error.as_ref()) { 124 } else { 1 });
+        std::process::exit(if History::is_timeout(error.as_ref()) {
+            124
+        } else {
+            1
+        });
     }
 }
