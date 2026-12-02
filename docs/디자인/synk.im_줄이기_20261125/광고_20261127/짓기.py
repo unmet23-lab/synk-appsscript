@@ -5,7 +5,7 @@
 <공개본 사본 폴더>에는 공개본의 studio/index.html과 en/studio/index.html이 있어야 한다.
 두 쪽의 머리(메타 · 글꼴 · 방문 집계) · 메뉴 · 바닥은 그대로 두고 <article>만 이 폴더의 본문으로 바꾼다.
 겉은 하늘 판(유호님 11-27 「하늘로 가기」)이다. 앞 시안(노랑 · 솔리오)은 11-27 밤에 짓는 길을 걷었다.
-작품은 도담중공업 · OPALIN 「시스루」 · 「다리가 기억하는 것」 셋이다(유호님 11-27 「예시프로젝트는 다리가 기억하는것, 도담중공업 이것만 남겨줘」 뒤 「여기에 오팔린 씨스루 추가해줘」).
+작품은 도담중공업 · OPALIN 「시스루」 · 「다리가 기억하는 것」 · 깨노니 「깨노니로 깨어나라」 넷이다(유호님 11-27 「예시프로젝트는 다리가 기억하는것, 도담중공업 이것만 남겨줘」 뒤 「여기에 오팔린 씨스루 추가해줘」, 12-02 「꺠노니 영상 우리 홈페이지랑 synkpulse에 업로드해」).
 앱 단락은 최신 PULSE 고객 앱 화면 여섯 장(입장 · 의뢰서 세 막 · 방 둘)을 젤리 탭으로 넘긴다(같은 날 「pulse 앱 프론트가 다 예전버전이야」).
 쪽 전용 파일: /assets/v11/pulse-y.css(바탕 짜임) · pulse-s.css(하늘 겉) · pulse-y.js · pulse-y-serif.woff2 · pulse-y-sans.woff2 · 그림.
 SYNK Sans v11은 줄인 글꼴이라 빠진 글자는 SUIT에서 덧 글꼴로 뽑고, 그래도 없으면 멈춘다(그림 폴더에 공개본 synk-sans-v11.woff2를 둔다).
@@ -58,10 +58,11 @@ META = {
     'ko': ('광고 — 브랜드를 드라마로 만드는 광고 · SYNK', '이야기가 끝나면 제품 이름이 남습니다. 한국 엔터테인먼트 산업 현장에서 10년 일한 사람이 AI 모델을 연출합니다.'),
     'en': ('Ads — Turning brands into drama · SYNK', 'When the story ends, the product name stays. Someone with ten years in Korea’s entertainment industry directs the AI models.'),
 }
-# 공유 그림(og/studio-ko.jpg · studio-en.jpg)은 하늘 첫 화면을 1200×630으로 찍은 것이다
+# 공유 그림(og/studio-ko.jpg · studio-en.jpg)은 하늘 첫 화면을 찍은 것이다. 카드가 넷이 된 12-02부터는 1333×700으로 찍어
+# 1200×630으로 줄인다(넷째 카드까지 들어가게). 그림 폴더에 og-studio-ko.jpg · og-studio-en.jpg가 있으면 함께 담는다
 OG_ALT = {
-    'ko': 'SYNK 「광고」 쪽 첫 화면 — 하늘 아래 「브랜드를 드라마로 만드는 광고」 제목과 작품 세 편 카드',
-    'en': 'First screen of the SYNK “Ads” page — the title “Turning brands into drama” under a blue sky, with cards for three films',
+    'ko': 'SYNK 「광고」 쪽 첫 화면 — 하늘 아래 「브랜드를 드라마로 만드는 광고」 제목과 작품 네 편 카드',
+    'en': 'First screen of the SYNK “Ads” page — the title “Turning brands into drama” under a blue sky, with cards for four films',
 }
 
 
@@ -79,19 +80,26 @@ def build(lang):
     a = page.index('<article id="ad"')
     b = page.index('</article>', a) + len('</article>')
     page = page[:a] + body.strip() + page[b:]
-    page = once(page, '<body data-tone="light">', '<body class="y s" data-tone="light">', 'body')
+    # 하늘 판이 이미 올라간 공개본(12-01 synk-policy 604dd6af부터)에서 다시 지을 때는 이미 바뀐 자리를 그대로 둔다
+    if '<body class="y s" data-tone="light">' not in page:
+        page = once(page, '<body data-tone="light">', '<body class="y s" data-tone="light">', 'body')
     # 바닥의 방문 집계 한 줄은 뺀다(유호님 11-27 밤 「이 내용도 삭제해」). 집계 스크립트와 개인정보처리방침 설명은 그대로다
     # 11-29 공개본(synk-policy e86173c4)부터 이미 빠져 있다
     page, n = re.subn(r'<span class="foot-note">[^<]*<a href="/privacy/#visitor-stats(?:-en)?">[^<]*</a></span>', '', page)
     assert n <= 1 and 'visitor-stats"' not in page and 'visitor-stats-en"' not in page, f'foot-note {n}번'
     page = nav(page)
-    css = re.search(r'<link rel="stylesheet" href="/assets/v11/detail\.css\?v=[0-9a-f]+">', page).group(0)
-    page = once(page, css, css + '\n<link rel="stylesheet" href="/assets/v11/pulse-y.css?v=000000000000">'
-                + '\n<link rel="stylesheet" href="/assets/v11/pulse-s.css?v=000000000000">', 'css')
-    # 공개본의 쪽 스크립트(여러 상세 쪽 공용)는 이 쪽의 부품이 없어 걷고, 이 쪽 스크립트를 둔다
-    s0 = page.index('<script>(() => {', page.index('</footer>'))
-    s1 = page.index('</script>', s0) + len('</script>')
-    page = page[:s0] + '<script src="/assets/v11/pulse-y.js?v=000000000000" defer></script>' + page[s1:]
+    if '/assets/v11/pulse-y.css?v=' in page:
+        # 이미 하늘 판이면 세 파일의 토큰만 비우고 아래에서 새 값으로 채운다
+        page, n = re.subn(r'(/assets/v11/pulse-(?:y\.css|s\.css|y\.js)\?v=)[0-9a-f]{12}', r'\g<1>000000000000', page)
+        assert n == 3, f'쪽 파일 토큰 {n}번'
+    else:
+        css = re.search(r'<link rel="stylesheet" href="/assets/v11/detail\.css\?v=[0-9a-f]+">', page).group(0)
+        page = once(page, css, css + '\n<link rel="stylesheet" href="/assets/v11/pulse-y.css?v=000000000000">'
+                    + '\n<link rel="stylesheet" href="/assets/v11/pulse-s.css?v=000000000000">', 'css')
+        # 공개본의 쪽 스크립트(여러 상세 쪽 공용)는 이 쪽의 부품이 없어 걷고, 이 쪽 스크립트를 둔다
+        s0 = page.index('<script>(() => {', page.index('</footer>'))
+        s1 = page.index('</script>', s0) + len('</script>')
+        page = page[:s0] + '<script src="/assets/v11/pulse-y.js?v=000000000000" defer></script>' + page[s1:]
     out = os.path.join(OUT, 'studio' if lang == 'ko' else 'en/studio', 'index.html')
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, 'w', encoding='utf-8', newline='') as f:
@@ -103,8 +111,17 @@ os.makedirs(V11, exist_ok=True)
 text = build('ko') + build('en')
 for src, dst in (('광고.css', 'pulse-y.css'), ('광고.js', 'pulse-y.js'), ('광고_하늘.css', 'pulse-s.css')):
     shutil.copyfile(os.path.join(HERE, src), os.path.join(V11, dst))
-for n in ('pulse-sky.webp', 'pulse-night.webp', 'pulse-card-dodam-y.webp', 'pulse-card-opalin-y.webp', 'pulse-card-bridge-y.webp'):
+for n in ('pulse-sky.webp', 'pulse-night.webp', 'pulse-card-dodam-y.webp', 'pulse-card-opalin-y.webp', 'pulse-card-bridge-y.webp', 'pulse-card-kkenoni-y.webp'):
     shutil.copyfile(os.path.join(IMG, n), os.path.join(V11, n))
+# 12-02에 더한 작품의 영상과 표지(앞 작품 셋의 영상은 공개본에 이미 있다)
+os.makedirs(os.path.join(OUT, 'assets', 'v10'), exist_ok=True)
+for n in ('pulse-film-kkenoni-20261202.mp4', 'pulse-film-kkenoni-20261202.webp'):
+    shutil.copyfile(os.path.join(IMG, n), os.path.join(OUT, 'assets', 'v10', n))
+for lang in ('ko', 'en'):
+    src = os.path.join(IMG, f'og-studio-{lang}.jpg')
+    if os.path.exists(src):
+        os.makedirs(os.path.join(V11, 'og'), exist_ok=True)
+        shutil.copyfile(src, os.path.join(V11, 'og', f'studio-{lang}.jpg'))
 # 앱 화면은 날짜를 붙여 둔다(바뀌면 이름이 바뀌어 옛 그림이 캐시에 남지 않는다)
 for k in TOUR:
     for m in ('', '-m'):

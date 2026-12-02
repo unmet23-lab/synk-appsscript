@@ -6,7 +6,7 @@
   $$('.nav ul a').forEach(a => a.setAttribute('aria-current', String(a.dataset.g === 'ad')));
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('still');
 
-  // 이름이 나오는 때는 공개본 영상에서 쟀다(도담 58.0초 — 11-27, 시스루 201.8초(앱의 opalin-seethrough-v1과 같은 판), 다리는 최종본 라x에서 1970 현수막 8초 · 젊은 할머니 29초 · 제목 173.2초 — 11-27 밤)
+  // 이름이 나오는 때는 공개본 영상에서 쟀다(도담 58.0초 — 11-27, 시스루 201.8초(앱의 opalin-seethrough-v1과 같은 판), 다리는 최종본 라x에서 1970 현수막 8초 · 젊은 할머니 29초 · 제목 173.2초 — 11-27 밤, 깨노니는 「깨!」 7.0초 · 끝 화면 22.7초 · 이름 22.9초 — 12-02)
   const F = ko ? {
     dodam: { src: '/assets/v10/pulse-film-dodam-20261109c.mp4', poster: '/assets/v10/pulse-film-dodam-20261109c.webp', wide: false,
       note: '도담중공업 「이 아이를 보냅니다」 · 1분 1초 · 지어낸 회사로 만든 자체 기업 홍보영상',
@@ -17,6 +17,9 @@
     bridge: { src: '/assets/v10/pulse-film-seoullo-20261119.mp4', poster: '/assets/v10/pulse-film-seoullo-20261117.webp', wide: true,
       note: '「다리가 기억하는 것」 · 2분 58초 · 2026 서울로미디어캔버스 단편 애니메이션 공모 당선작 · 2026년 12월부터 2027년 2월까지 서울로미디어캔버스 전시',
       s: [['이름의 뜻', '서울로7017, 1970년의 찻길이 2017년에 걷는 길로', 8, 0], ['그 뜻으로 지은 이야기', '할머니가 손주와 걸으며 다리의 옛이야기를 들려줍니다', 29, 0], ['이야기 끝에 남는 이름', '다리가 기억하는 것', 173.3, 1]] },
+    kkenoni: { src: '/assets/v10/pulse-film-kkenoni-20261202.mp4', poster: '/assets/v10/pulse-film-kkenoni-20261202.webp', wide: false, tall: true,
+      note: '깨노니 「깨노니로 깨어나라」, 25초. 종근당 「2026 깨노니 CM송 가요제」에 낸 작품입니다. 노래와 제품 그림은 종근당이 참가자에게 준 공식 자료입니다. 본 제품은 건강기능식품이 아니며, 과도한 음주는 건강을 해칩니다.',
+      s: [['노랫말', '깨노니로 깨어나라', 0, 0], ['그 말로 지은 이야기', '늘어진 노래처럼 녹아 있던 사무실이 한 명씩 깨어납니다', 7, 0], ['이야기 끝에 남는 이름', '깨노니', 22.6, 1]] },
   } : {
     dodam: { src: '/assets/v10/pulse-film-dodam-20261109c.mp4', poster: '/assets/v10/pulse-film-dodam-20261109c.webp', wide: false,
       note: 'Dodam Heavy Industries “We Send This One Off” · 1:01 · our own corporate film for an invented company',
@@ -27,6 +30,9 @@
     bridge: { src: '/assets/v10/pulse-film-seoullo-20261119.mp4', poster: '/assets/v10/pulse-film-seoullo-20261117.webp', wide: true,
       note: '“What the Bridge Remembers” · 2:58 · selected in the 2026 Seoullo Media Canvas short animation open call · on show Dec 2026 to Feb 2027',
       s: [['What the name means', 'Seoullo 7017: a 1970 road for cars that became a walkway in 2017', 8, 0], ['The story built on it', 'A grandmother walks it with her grandchild and tells its old story', 29, 0], ['The name left at the end', 'What the Bridge Remembers', 173.3, 1]] },
+    kkenoni: { src: '/assets/v10/pulse-film-kkenoni-20261202.mp4', poster: '/assets/v10/pulse-film-kkenoni-20261202.webp', wide: false, tall: true,
+      note: 'Kkenoni “Wake Up with Kkenoni”, 0:25. Our entry in Chong Kun Dang’s 2026 Kkenoni CM Song Contest. The song and product images are the official materials given to entrants. This product is not a health functional food, and excessive drinking harms your health.',
+      s: [['The lyric', 'Wake up with Kkenoni', 0, 0], ['The story built on it', 'An office slumped like a slowed-down song wakes up one by one', 7, 0], ['The name left at the end', 'Kkenoni', 22.6, 1]] },
   };
 
   // 고르는 줄(11-27 유호님 「굿 훨씬 낫다」): 회색 홈 안에 고른 칸만 말랑한 흰 알약이 떠 있다. 옮길 때 앞쪽 끝이 먼저 닿고 뒤쪽 끝이 따라오며
@@ -94,7 +100,7 @@
     $$('.y-pick button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.f === key)));
     if (pickBar) pickBar.go($(`.y-pick button[data-f="${key}"]`), true);
     v.pause(); v.controls = false; v.preload = 'none'; v.poster = F[key].poster; v.src = F[key].src;
-    stage.classList.toggle('wide', F[key].wide); scr.classList.remove('on'); draw();
+    stage.classList.toggle('wide', F[key].wide); stage.classList.toggle('tall', !!F[key].tall); scr.classList.remove('on'); draw();
   }
   $$('.y-pick button').forEach(b => b.addEventListener('click', () => pick(b.dataset.f)));
   $('.y-big').addEventListener('click', () => play(0, 0));
@@ -111,7 +117,8 @@
     cards.forEach(c => c.addEventListener('click', e => {
       if (c.dataset.k !== '0') { e.preventDefault(); front(c); return; }
       e.preventDefault(); pick(c.dataset.f);
-      $('#way').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+      // 세로 작품은 구역 머리까지만 가면 영상 아래쪽이 화면 밖이라 무대에 맞춘다
+      (F[k].tall ? stage : $('#way')).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
       setTimeout(() => play(F[k].s.length - 1), still ? 0 : 650);
     }));
   }
