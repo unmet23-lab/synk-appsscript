@@ -47,6 +47,17 @@ export function noticeText(n, free = null) {
   }
 }
 
+/* 받기 · 열기 · 폴더에서 보기 · 고르기가 실패했을 때 알림 줄의 글. 무료 심사와 상관없는 동작이라 횟수는 말하지 않는다 */
+export function actText(code) {
+  switch (code) {
+    case 'OPEN': return '고친 파일을 열지 못했습니다. 파일을 옮기거나 지우지 않았는지 봐 주세요.';
+    case 'NOT_FOUND': return '고친 파일을 찾지 못했습니다. 「추천대로 고친 새 파일 받기」로 다시 받아 주세요.';
+    case 'PLAN_MISSING': return '원본 계획서를 찾지 못했습니다. 옮겼다면 그 파일을 다시 놓아 주세요.';
+    case 'NOT_AVAILABLE': return '이 PC에서는 지금 이 일을 할 수 없습니다.';
+    default: return noticeText({ code }).replace(/ 무료 심사는 쓰지 않았습니다\.$/, '');
+  }
+}
+
 /* 심사 중 걸음: 묶음 읽기, 평가 항목, 심사위원 둘. 본체의 진행(part/total/title)으로 지금 걸음을 고른다 */
 function judgingSteps(busy) {
   const total = Number(busy?.total) || 0, part = Number(busy?.part) || 0;
@@ -149,7 +160,7 @@ function emptyScene(snap, base) {
     notice: noticeText(snap.notice, base.free) };
 }
 function consentScene(p, free) {
-  const files = [{ role: '계획서', name: p.plan.name, what: `본문 글 ${charsOf(p.plan.chars)}자 전부` }, ...(p.data || []).map(d => ({ role: '회사 자료', name: d.name, what: '계획서 숫자와 겹치는 줄만' }))];
+  const files = [{ role: '계획서', name: p.plan.name, what: `본문 글 ${charsOf(p.plan.chars)}자 전부` }, ...(p.data || []).map(d => ({ role: '회사 자료', name: d.name, what: '계획서 숫자와 겹치는 줄부터, 짧은 파일은 전부' }))];
   const k = files.length;
   return {
     title: k === 1 ? '이 파일을 SYNK 서버를 거쳐 Claude를 만든 회사로 보냅니다.' : `이 ${ADJ[k] || countWord(k)} 파일을 SYNK 서버를 거쳐 Claude를 만든 회사로 보냅니다.`,
@@ -185,7 +196,7 @@ function settingsScene(snap) {
 /* 방: 판을 읽고, 본체 알림이 오면 다시 읽고, 누름을 본체 동작으로 옮긴다. 늦게 온 판은 버린다 */
 export function createSolioBizplanRoom({ api = null, changed = () => {}, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
   let snap = null, gen = 0, poll = null, off = null, opened = false;
-  const ui = { settings: false, preview: false, human: false, board: false, focus: null, past: false, back: false, acting: null, live: '' };
+  const ui = { settings: false, preview: false, human: false, board: false, focus: null, past: false, back: false, acting: null, live: '', said: '' };
   const call = (name, ...a) => { try { return typeof api?.[name] === 'function' ? Promise.resolve(api[name](...a)) : Promise.resolve({ ok: false, code: 'NOT_AVAILABLE' }); } catch { return Promise.resolve({ ok: false, code: 'NOT_AVAILABLE' }); } };
   async function load() {
     const my = ++gen;
@@ -200,6 +211,8 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
   // 심사하는 동안은 본체 알림이 없어도 2초마다 다시 읽는다(진행 걸음)
   function armPoll() { if (poll) clearTimer(poll); poll = null; if (opened && snap?.busy) poll = setTimer(() => { poll = null; void load(); }, 2000); }
   async function act(action, arg) {
+    // 멈추기는 언제나 듣는다. 고르기 · 동의 부름은 본체가 표를 여는 동안(길면 20초) 끝나지 않는데, 화면은 이미 심사 중 장면과 멈추기를 보인다(검수 F4)
+    if (action === 'stop' && ui.acting) { await call('act', 'stop'); await load(); return; }
     if (ui.acting && !['settings', 'settings-close', 'preview', 'human', 'board', 'focus', 'past', 'back'].includes(action)) return;
     switch (action) {
       case 'settings': ui.settings = true; changed(); return;
@@ -214,6 +227,7 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     }
     const map = { pick: ['pick'], consent: ['consent'], cancel: ['cancel'], stop: ['stop'], revoke: ['revoke'], save: ['save'], open: ['open'], reveal: ['reveal'], rescore: ['rescore'], dismiss: ['dismiss'] };
     let res;
+    ui.said = '';
     ui.acting = action; changed();
     try {
       if (action === 'choose') { const [key, kind] = String(arg || '').split('|'); res = await call('act', 'choose', { key, kind }); }
@@ -222,12 +236,16 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     } finally { ui.acting = null; }
     if (action === 'save' && res?.ok) { ui.back = false; ui.live = '고친 파일을 만들었습니다.'; }
     if (['pick', 'rescore'].includes(action)) { ui.back = false; ui.past = false; ui.preview = false; }
-    if (res && res.ok === false && !['CANCELLED'].includes(res.code)) ui.live = noticeText({ code: res.code }) || '';
+    if (res && res.ok === false && !['CANCELLED'].includes(res.code)) {
+      ui.live = noticeText({ code: res.code }) || '';
+      // 본체가 알림을 남기지 않는 동작(받기 · 열기 · 폴더에서 보기 · 고르기)은 까닭을 눈에 보이는 알림 줄에도 둔다(검수 F3)
+      if (['save', 'open', 'reveal', 'choose'].includes(action)) ui.said = actText(res.code);
+    }
     await load();
   }
   async function drop(files) {
     if (ui.acting || snap?.busy) return;
-    ui.acting = 'drop'; ui.back = false; ui.past = false; changed();
+    ui.acting = 'drop'; ui.back = false; ui.past = false; ui.said = ''; changed();
     try { await call('dropFiles', files); } finally { ui.acting = null; }
     await load();
   }
@@ -240,7 +258,7 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     refresh: load, act, drop,
     get snap() { return snap; },
     get ui() { return { ...ui }; },
-    scene() { return { ...solioBizplanScene(snap, ui), acting: ui.acting, live: ui.live }; },
+    scene() { const sc = solioBizplanScene(snap, ui); return { ...sc, ...(ui.said && 'notice' in sc ? { notice: ui.said } : {}), acting: ui.acting, live: ui.live }; },
     humanItems: () => bizplanHumanItems(snap?.view),
   };
 }

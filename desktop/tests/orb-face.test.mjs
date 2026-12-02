@@ -3305,7 +3305,7 @@ test('한 번에 처리 (12-02): 사업계획서 lines from the one-click plan j
   await settle();
   let c = todo().card;
   assert.deepEqual(pickOf(c, ['key', 'where', 'say']), { key: 'bizplan:r-qa1:i:팀 구성', where: '사업계획서', say: '사업계획서의 「팀 구성」 항목이 빈약합니다.' });
-  assert.deepEqual(c.acts.map(a => [a.id, a.label, a.primary]), [['open', '사업계획서에서 보기', true]]);
+  assert.deepEqual(c.acts.map(a => [a.id, a.label, a.primary]), [['open', '사업계획서에서 보기', true], ['done', '채웠어요', false]]);
   h.face.handle('todo-act', 'open');
   await settle();
   let s = h.view.last();
@@ -3331,6 +3331,13 @@ test('한 번에 처리 (12-02): 사업계획서 lines from the one-click plan j
   assert.equal(h.face.handle('bizplan-back'), true);
   await settle();
   assert.deepEqual([todo().open, todo().card.key, h.view.last().room.prog], [true, 'task:q3:paused', 'subs'], '돌아오면 남은 일부터 다시 선다');
+  // 계획서에서 직접 채운 뒤 「채웠어요」를 누르면 그 줄도 빠진다. 원클릭 방에는 문단을 짓는 자리가 없다(검수 F5)
+  h.face.handle('todo-skip');
+  await settle();
+  assert.equal(todo().card.key, 'bizplan:r-qa1:i:팀 구성');
+  h.face.handle('todo-act', 'done');
+  await settle();
+  assert.equal(todo().count, 1, '누른 줄은 줄에서 빠진다');
 });
 
 test('한 번에 처리 (12-02): a plan board that cannot be read says so with the other rooms, a board on another app is no room at all, and 다시 불러오기 reads it again', async t => {

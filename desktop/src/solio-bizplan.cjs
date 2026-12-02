@@ -110,10 +110,10 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     const data=c.data.slice(0,bizplan.LIMIT.dataFiles);
     const outline=plan.paragraphs.filter(x=>x.level!=null&&!x.toc&&String(x.text||'').trim()).slice(0,12).map(x=>x.text.trim().slice(0,80));
     const list={plan:{path:c.plan,outline},data:data.map(p=>({path:p})),criteria:{mode:'default',text:''},settings:{others:false}};
-    const pending={sha256:plan.sha256,plan:{name:path.basename(c.plan),size:plan.stat.size,chars,canSaveCopy:!bizplan.isReadOnly(plan)},data:await Promise.all(data.map(async p=>({name:path.basename(p),size:await stats(p)}))),
+    // 목록(list.json)은 서버가 표를 연 뒤에 쓴다. 놓기만 하고 심사가 시작되지 못하면(무료 다 씀, 동의 그만두기, 끊김, 멈춤)
+    // 지난 결과와 목록이 어긋나 「추천대로 고친 새 파일 받기」가 막히기 때문이다(검수 F2)
+    const pending={list,sha256:plan.sha256,plan:{name:path.basename(c.plan),size:plan.stat.size,chars,canSaveCopy:!bizplan.isReadOnly(plan)},data:await Promise.all(data.map(async p=>({name:path.basename(p),size:await stats(p)}))),
       skipped:[...c.locked,...c.other].map(p=>path.basename(p)).slice(0,4)};
-    if(!active())return {ok:false,code:'CANCELLED'};
-    await store.line(member,()=>store.writeJson(dirOf(member),'list.json',list,active));
     if(!active())return {ok:false,code:'CANCELLED'};
     s.pending=pending;
     s.notice=null;
@@ -173,6 +173,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     void (async()=>{
       let ok=false,code=null;
       try{
+        await store.line(member,()=>store.writeJson(dirOf(member),'list.json',pending.list,same(member)));
         await bizplan.run(spec,hooks,tools);
         const v=await bizplan.snapshot({store,member,dept:DEPT,io});
         ok=!!v.read&&['ok','partial'].includes(v.read.status)&&(v.scores?.judges||[]).some(j=>j.status==='ok');

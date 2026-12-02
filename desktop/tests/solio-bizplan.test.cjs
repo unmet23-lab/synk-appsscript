@@ -275,6 +275,18 @@ test('무료를 다 썼으면 서버의 정해진 실패를 알리고 심사하�
   assert.equal(v.view.read,null);
 });
 
+test('무료를 다 쓴 뒤 다른 계획서를 놓아도 지난 결과의 받기는 그대로 된다(검수 F2)', async () => {
+  const t=await setup({left:1});
+  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  const other=path.join(t.docs,'다른_계획서.md');
+  await fs.writeFile(other,'# 다른 계획서\n\n## 사업 개요\n새 가게를 엽니다.\n');
+  t.setPick([other]);
+  assert.deepEqual(await t.s.act(t.a,'pick'),{ok:false,code:'FREE_USED_UP'});
+  const r=await t.s.act(t.a,'save');
+  assert.equal(r.ok,true,'표를 열지 못한 놓기는 목록을 바꾸지 않는다');
+  assert.match(r.name,/^그래놀라_사업계획서_솔리오고침_/);
+});
+
 test('받기: 추천대로 고친 새 파일을 원본 옆에 만들고 원본은 그대로, AI는 다시 부르지 않는다', async () => {
   const t=await setup();
   await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();

@@ -38,9 +38,15 @@ test('bizplanTodoItems: 추천대로 바꾸지 않은 칸만 「한 번에 처�
     assert.equal(it.where, '사업계획서');
     assert.equal(it.since, Date.parse('2026-12-02T03:40:00Z'));
     assert.ok(it.say && it.then);
-    assert.equal(it.acts.length, 1);
+    // 「사업계획서에서 보기」와, 계획서에서 직접 고치거나 보탠 뒤 누르는 끝내기 단추(검수 F5)
+    assert.equal(it.acts.length, 2);
     assert.deepEqual(Object.keys(it.acts[0]).sort(), ['id', 'kind', 'label', 'run']);
+    assert.equal(it.acts[1].kind, 'mark');
   }
+  assert.deepEqual(items.map(i => i.acts[1].label), ['확인했어요', '고쳤어요', '채웠어요']);
+  // 원클릭 방에는 물음에 답해 문단을 짓는 자리가 없어 지어 드린다고 말하지 않는다
+  assert.doesNotMatch(items[2].then, /지어 드립니다/);
+  assert.match(items[2].then, /계획서에 직접 보태 주세요\.$/);
   assert.equal(items[0].say, '사업계획서의 「성장 전략」 문장은 근거를 직접 확인해 주세요.');
   assert.equal(items[1].say, '사업계획서의 「팀」 문장은 Word에서 직접 고쳐야 합니다.');
   assert.equal(items[2].say, '사업계획서의 「성장 전략」 항목이 빈약합니다.');
@@ -62,7 +68,7 @@ test('결과 한 장: 맨 위 한 문장, 표시 수, 받기 단추 아래 글, 
   assert.equal(r.lab, '심사위원 둘이 일곱 항목에 단 표시 14개');
   assert.equal(r.give.line, '고친 문장 1곳을 넣어 새 Word 파일을 원본 옆에 만듭니다. 원본은 그대로 둡니다.');
   assert.equal(r.give.detail, '회사 자료와 다른 숫자 1곳은 자료대로 바꿉니다.');
-  assert.equal(r.todo.line, '직접 정할 것 셋은 솔리오 첫 화면의 「한 번에 처리」 줄에 올렸습니다.');
+  assert.equal(r.todo.line, '직접 정할 것 셋은 솔리오 첫 화면의 할 일 카드에 올렸습니다.');
   assert.equal(r.todo.names, '성장 전략 장의 문장, 팀 장의 문장, 성장 전략 항목. 사람이 정해야 해서 추천대로 바꾸지 않았습니다.');
   assert.equal(r.fine, '연습 심사입니다. 실제 지원사업의 결과를 미리 알려 주지 않습니다. 솔리오의 무료 심사로 읽었고, 계획서는 SYNK 서버를 거쳐 Claude를 만든 회사로 갔습니다. 무료 심사 3번 가운데 1번을 썼습니다.');
   assert.doesNotMatch(r.fine, /구독 사용량을 씁니다/);
@@ -80,7 +86,7 @@ test('장면: 동의 · 심사 중 · 한글 파일 · 무료 다 씀 · 결과 
   assert.equal(c.title, '이 두 파일을 SYNK 서버를 거쳐 Claude를 만든 회사로 보냅니다.');
   assert.deepEqual(c.path, ['이 PC', 'SYNK 서버', 'Claude를 만든 회사(Anthropic)']);
   assert.equal(c.files[0].what, '본문 글 18,420자 전부');
-  assert.equal(c.files[1].what, '계획서 숫자와 겹치는 줄만');
+  assert.equal(c.files[1].what, '계획서 숫자와 겹치는 줄부터, 짧은 파일은 전부');
   assert.equal(c.promises.length, 4);
   assert.equal(solioBizplanScene({ ...base, pending, consent: { at: 1 } }).consent, undefined, '동의했으면 다시 묻지 않는다');
   const j = solioBizplanScene({ ...base, busy: { stage: 'reading', part: 2, total: 4, plan: pending.plan, data: pending.data } });
@@ -143,6 +149,48 @@ test('못 읽는 파일 장면은 형식대로 말하고, 암호 걸린 Word는 
   const docx = at(['계획.docx']);
   assert.equal(docx.kind, 'empty');
   assert.equal(docx.notice, '「계획.docx」를 열지 못했습니다. 암호가 걸렸거나 다른 프로그램이 쓰는 중인지 봐 주세요.');
+});
+
+test('멈추기는 고르기 부름이 도는 동안에도 본체에 간다(검수 F4)', async () => {
+  const calls = [];
+  let release;
+  const api = {
+    snapshot: async () => ({ ok: true, free: null, busy: { stage: 'open', part: 0, total: 0, plan: { name: '계획.md', size: 1, chars: 10 }, data: [] } }),
+    act: name => { calls.push(name); return name === 'pick' ? new Promise(r => { release = r; }) : Promise.resolve({ ok: true }); },
+  };
+  const room = createSolioBizplanRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open();
+  const going = room.act('pick');
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(room.ui.acting, 'pick');
+  assert.equal(room.scene().kind, 'judging');
+  await room.act('stop');
+  assert.deepEqual(calls, ['pick', 'stop']);
+  assert.equal(room.ui.acting, 'pick', '멈춤이 고르기 부름의 표시를 지우지 않는다');
+  release({ ok: false, code: 'CANCELLED' });
+  await going;
+  room.close();
+});
+
+test('받기가 실패하면 까닭이 눈에 보이는 알림 줄에도 선다(검수 F3)', async () => {
+  let saveRes = { ok: false, code: 'PLAN_CHANGED' };
+  const api = { snapshot: async () => ({ ok: true, consent: { at: 1 }, free: { limit: 3, used: 1, left: 2 }, view: view() }), act: async name => (name === 'save' ? saveRes : { ok: true }) };
+  const room = createSolioBizplanRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(room.scene().kind, 'result');
+  assert.equal(room.scene().notice, '');
+  await room.act('save');
+  assert.equal(room.scene().notice, '계획서가 심사한 뒤에 바뀌었습니다. 바뀐 파일을 다시 놓으면 그 판으로 심사합니다.');
+  await room.act('preview');
+  assert.match(room.scene().notice, /바뀌었습니다/, '보기만 바꾸는 동작은 알림을 지우지 않는다');
+  saveRes = { ok: false, code: 'OPEN' };
+  await room.act('save');
+  assert.equal(room.scene().notice, '고친 파일을 열지 못했습니다. 파일을 옮기거나 지우지 않았는지 봐 주세요.');
+  saveRes = { ok: true };
+  await room.act('save');
+  assert.equal(room.scene().notice, '', '다음 동작이 되면 알림이 걷힌다');
+  room.close();
 });
 
 test('심사 중 멈추기 옆 글은 첫 답을 받기 전과 뒤를 가른다', () => {

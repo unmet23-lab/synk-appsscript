@@ -149,7 +149,7 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     plan.view.read.at = now - 40 * 60e3;
     await w.js(`window.__orbFixture.setBizplan(${JSON.stringify(plan)})`);
     s = await settle(x => x.card && x.where === '사업계획서', 80, 100);
-    check('bizplan 12 the plan lines stand as cards with 사업계획서에서 보기 as the one filled button', s.card && s.where === '사업계획서' && s.say === '사업계획서의 「성장 전략」 항목이 빈약합니다.' && s.acts.join('|') === '*사업계획서에서 보기' && s.left === '남은 일 2개' && s.backs === 2 && s.lobby === 'todo', s);
+    check('bizplan 12 the plan lines stand as cards with 사업계획서에서 보기 as the one filled button and 채웠어요 to finish it', s.card && s.where === '사업계획서' && s.say === '사업계획서의 「성장 전략」 항목이 빈약합니다.' && s.acts.join('|') === '*사업계획서에서 보기|채웠어요' && s.left === '남은 일 2개' && s.backs === 2 && s.lobby === 'todo', s);
     await capture(w, 'bizplan-card-1440');
     await sizeTo(390, 844);
     s = await read();
