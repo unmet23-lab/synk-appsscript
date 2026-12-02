@@ -1,0 +1,75 @@
+/* 솔리오 「처음 안내」 카드(solio-firstrun-view.mjs, 장면은 solio-firstrun.mjs). 처음 한 번만 첫 화면 카드 더미 맨 앞에 앞 카드 대신 선다.
+   겉은 노란 로비(solio-lobby.css)의 흰 유리 카드를 그대로 잇고, AI 팀 단계에만 첫 팀 고르기 6판의 장면(검은 구 직원)을 무대처럼 작게 세운다.
+   글자: 맨 위 한 문장 = SUIT 300 / 단계의 이름 = SUIT 700 작게 / 단계의 값 = SUIT 500 / 까닭 = SUIT 400 흐린 먹 / 차례 번호 = Inter Tight 고른 폭
+   색: 노랑 = 바탕 · 먹 면 = 「이대로 시작」 하나 · 흰 유리 = 카드 · 흐린 먹 = 까닭과 번호 · 회색 홈과 흰 알약 = 고르는 줄(바꾸기 안에서만)
+   움직임: 고르는 알약이 옆 칸으로 옮겨 가는 것과 카드가 처음 설 때 10px 떠오르는 것뿐이다. 모든 선택자를 #portal-entry 아래에 둔다 */
+#portal-entry .fr{display:none}
+#portal-entry .orb-stage[data-lobby="todo"] .fr:not([hidden]){display:block;position:relative;z-index:3;
+  background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);color:var(--lobby-label);border-radius:26px;padding:30px 36px 26px;box-shadow:var(--lobby-lift);
+  animation:solio-fr-in .55s cubic-bezier(.2,.7,.2,1) both}
+@keyframes solio-fr-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* 공간 펼침이 열린 동안 로비가 꺼지면 카드는 숨는다(앞 카드와 같다) */
+#portal-entry .orb-stage[data-todo][data-fan="1"] .fr{visibility:hidden}
+#portal-entry .fr-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;margin:0 0 clamp(10px,1.8vh,18px);font:500 13px/1.3 var(--orb-sans);letter-spacing:.02em;color:var(--lobby-mute)}
+#portal-entry .fr-meta b{font-weight:700;letter-spacing:.04em;color:var(--lobby-ink)}
+#portal-entry .fr-close{appearance:none;margin:-8px -10px -8px auto;padding:8px 10px;border:0;border-radius:8px;background:none;font:600 13px/1.3 var(--orb-sans);color:var(--lobby-ink);cursor:pointer}
+#portal-entry .fr-close:hover{background:rgba(20,20,20,.06)}
+#portal-entry .fr-close:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:1px}
+#portal-entry .fr .say{max-width:none;color:var(--lobby-label);font:300 clamp(22px,min(2.4vw,4vh),34px)/1.3 var(--orb-sans);outline:none;word-break:keep-all}
+#portal-entry .fr .say .then{margin-top:8px;max-width:38em;color:var(--lobby-mute);font:300 clamp(16px,1.35vw,19px)/1.5 var(--orb-sans);letter-spacing:-.01em}
+#portal-entry .fr .say:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:6px;border-radius:6px}
+
+/* 단계: 번호 · 이름과 값과 까닭 · (있으면) 장면 · 작은 단추. 줄 사이는 가는 선 하나 */
+#portal-entry .fr-steps{list-style:none;margin:clamp(16px,2.6vh,24px) 0 0;padding:0;border-top:1px solid var(--lobby-hair)}
+#portal-entry .fr-step{display:grid;grid-template-columns:30px minmax(0,1fr) auto;column-gap:16px;align-items:start;padding:14px 0 15px;border-bottom:1px solid var(--lobby-hair);transition:background-color .2s ease,box-shadow .2s ease}
+#portal-entry .fr-step.has-img{grid-template-columns:30px minmax(0,1fr) 120px}
+#portal-entry .fr-no{padding-top:1px;font:600 12px/1.6 'Inter Tight',var(--orb-sans);letter-spacing:.02em;color:var(--lobby-label3);font-variant-numeric:tabular-nums}
+#portal-entry .fr-body{min-width:0}
+#portal-entry .fr-name{margin:0;font:700 12.5px/1.6 var(--orb-sans);letter-spacing:.02em;color:var(--lobby-label2)}
+#portal-entry .fr-value{margin:1px 0 0;font:500 16.5px/1.45 var(--orb-sans);letter-spacing:-.012em;color:var(--lobby-label);word-break:keep-all;overflow-wrap:anywhere}
+#portal-entry .fr-note{margin:4px 0 0;max-width:46em;font:400 13.5px/1.55 var(--orb-sans);color:var(--lobby-label2);word-break:keep-all;overflow-wrap:anywhere}
+/* 읽는 중인 단계는 값이 조금 흐리다(색을 따로 칠하지 않는다) */
+#portal-entry .fr-step.busy .fr-value{color:var(--lobby-label2)}
+#portal-entry .fr-img{display:block;width:120px;height:80px;border-radius:12px;object-fit:cover;background:#0E0D0B;box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 10px 22px -14px rgba(20,20,20,.55);user-select:none;-webkit-user-drag:none}
+#portal-entry .fr-link{appearance:none;align-self:center;height:36px;margin:0;padding:0 15px;border:1px solid rgba(20,20,20,.28);border-radius:10px;background:none;font:600 13.5px/1 var(--orb-sans);color:var(--lobby-ink);cursor:pointer;white-space:nowrap;transition:border-color .2s ease,background-color .2s ease}
+#portal-entry .fr-link:hover{border-color:var(--lobby-ink)}
+#portal-entry .fr-link[aria-disabled="true"]{border-color:rgba(20,20,20,.12);color:var(--lobby-label2);cursor:default}
+#portal-entry .fr-link:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:3px}
+
+/* 계획서를 끌어 카드 위에 올리면 계획서 단계가 놓을 자리로 밝아진다(먹 테 한 줄) */
+#portal-entry .fr.dragging .fr-step[data-step="plan"]{margin:0 -12px;padding-left:12px;padding-right:12px;border-radius:12px;border-bottom-color:transparent;background:rgba(255,255,255,.7);box-shadow:inset 0 0 0 1.5px var(--lobby-ink)}
+#portal-entry .fr.dragging .fr-step[data-step="plan"] .fr-value{color:var(--lobby-ink)}
+
+/* 고르는 줄(바꾸기 안에서만): 회색 홈 하나 안에 고른 칸만 흰 젤리 알약(유호님 11-27, 머리의 「일감 · 사무실」과 같은 결) */
+#portal-entry .fr-pick{position:relative;isolation:isolate;display:inline-flex;gap:2px;margin:12px 0 2px;padding:4px;border-radius:999px;background:rgba(20,20,20,.08);box-shadow:inset 0 1px 2px rgba(20,20,20,.1),inset 0 0 0 1px rgba(20,20,20,.04);max-width:100%}
+#portal-entry .fr-pick button{appearance:none;position:relative;z-index:1;display:inline-flex;align-items:baseline;gap:6px;height:32px;margin:0;padding:0 16px;border:0;border-radius:999px;background:none;font:600 13.5px/32px var(--orb-sans);color:var(--lobby-mute);cursor:pointer;white-space:nowrap;transition:color .25s ease}
+#portal-entry .fr-pick button:hover,#portal-entry .fr-pick button[aria-checked="true"]{color:var(--lobby-ink)}
+#portal-entry .fr-pick button:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+#portal-entry .fr-pick small{font:700 11px/1 var(--orb-sans);letter-spacing:.02em;color:var(--lobby-label3)}
+#portal-entry .fr-jelly{position:absolute;z-index:0;top:4px;bottom:4px;left:0;width:0;border-radius:999px;pointer-events:none;
+  background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);box-shadow:0 1px 1px rgba(17,17,19,.07),0 8px 16px -9px rgba(90,64,0,.55),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
+#portal-entry .fr-jelly::before{content:"";position:absolute;left:9px;right:9px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+
+/* 마치는 줄: 「이대로 시작」(먹 면) 하나와 「바꾸기」(테만). 작은 글은 그 아래 */
+/* 창이 낮아 카드가 창보다 길면 이 줄이 창 아래 끝에 붙어 남는다(첫 화면 판의 아래 여백 56px만큼 내려 창 끝에 닿게 한다). 그 아래로 지나가는 단계는 같은 유리 위에서 흐려진다 */
+#portal-entry .fr-acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin:clamp(16px,2.6vh,24px) -36px -26px;padding:16px 36px 24px;border-radius:0 0 26px 26px}
+/* 바탕은 노랑 위 92% 유리 카드가 보이는 그 색(rgb 255 250 233)이다. 흐림 필터는 쓰지 않는다(위쪽 투명한 띠에 걸린 글이 번져 보였다) */
+#portal-entry .orb-stage[data-lobby="todo"] .fr-acts{position:sticky;bottom:-56px;z-index:2;background:linear-gradient(rgba(255,250,233,0),rgb(255,250,233) 18px)}
+#portal-entry .fr-btns{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0}
+#portal-entry .orb-stage[data-lobby] .fr button.todo-main:focus-visible,#portal-entry .orb-stage[data-lobby] .fr button.todo-alt:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:4px}
+#portal-entry .fr-fine{flex:1 1 15em;margin:0;max-width:26em;margin-left:auto;font:500 12.5px/1.55 var(--orb-sans);color:var(--lobby-label3);text-align:right;word-break:keep-all}
+
+@media (prefers-reduced-motion:reduce){#portal-entry .orb-stage[data-lobby="todo"] .fr:not([hidden]){animation:none}}
+html[data-motion="reduced"] #portal-entry .orb-stage[data-lobby="todo"] .fr:not([hidden]){animation:none}
+
+/* 좁은 창: 장면은 값 아래로 내리고, 작은 단추는 까닭 아래에 선다 */
+@media (max-width:760px){
+  #portal-entry .orb-stage[data-lobby="todo"] .fr:not([hidden]){padding:24px 22px 20px}
+  #portal-entry .fr-step,#portal-entry .fr-step.has-img{grid-template-columns:24px minmax(0,1fr);column-gap:12px;padding:14px 0 15px}
+  #portal-entry .fr-acts{margin:16px -22px -20px;padding:14px 22px 18px}
+  #portal-entry .fr-fine{flex-basis:100%;max-width:none;margin-left:0;text-align:left}
+  #portal-entry .fr-img{grid-column:2;width:100%;max-width:300px;height:auto;aspect-ratio:3 / 2;margin-top:12px}
+  #portal-entry .fr-link{grid-column:2;justify-self:start;margin-top:12px}
+  #portal-entry .fr-value{font-size:16px}
+  #portal-entry .fr-acts .todo-main,#portal-entry .fr-acts .todo-alt{height:50px;padding:0 24px}
+}

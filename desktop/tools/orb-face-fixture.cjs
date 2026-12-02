@@ -5,6 +5,9 @@ const {contextBridge,ipcRenderer}=require('electron');
 // WebGL이 없는 판은 창을 만들 때 넘긴 인자로 고른다. 새 얼굴은 이 값이 참이면 2D 대체로 그린다
 if(process.argv.includes('--orb-qa-no-webgl'))contextBridge.exposeInMainWorld('__synkOrbNoWebGL',true);
 if(process.argv.includes('--orb-qa-no-canvas'))contextBridge.exposeInMainWorld('__synkOrbNoCanvas',true);
+// 솔리오 「처음 안내」(renderer/solio-firstrun.mjs): 흐름 시험의 합성 회원은 이미 처음 안내를 마친 회원이다(첫 화면이 곧 「한 번에 처리」 카드).
+// 처음 안내 흐름(solio-firstrun-browser-qa.cjs)은 들어오기 전에 이 값을 지운다
+for(const id of ['20000000-0000-4000-8000-000000000002','60000000-0000-4000-8000-000000000006']){try{const k='synk.solio.firstrun.'+id;if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify({v:1,at:Date.now(),plan:'none',team:null,backup:null}));}catch{}}
 const GUEST_GEN='90000000-0000-4000-8000-000000000009';
 let auth={configured:true,status:'restoring',signedIn:false,sessionGeneration:0,accountGeneration:GUEST_GEN};
 let env={platform:'win32',arch:'x64',version:'0.4.95',mode:'development',publicAppsAvailable:[],qaGuestEntry:false};

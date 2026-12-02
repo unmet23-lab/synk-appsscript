@@ -13,6 +13,7 @@ import { createBizplanView } from './office-bizplan-view.mjs';
 import { createOssView } from './office-oss-view.mjs';
 import { FINISHED_SHOWN } from './solio-finished.mjs';
 import { mountSolioBizplan } from './solio-bizplan-view.mjs';
+import { mountSolioFirstrun } from './solio-firstrun-view.mjs';
 
 export const PORTAL_STATE_EVENT = 'synk:portal-state';
 export const QA_GUEST_EVENT = 'synk:qa-guest-entry';
@@ -252,6 +253,7 @@ function markup() {
     <div class="todo-wrap" data-todo-wrap>
       <div class="todo-col">
         <div class="todo-deck" data-todo-deck aria-hidden="true" hidden></div>
+        <section class="fr" data-firstrun aria-labelledby="orb-fr-say" hidden></section>
         <section class="room room-top room-todo" data-room="solio-todo" aria-label="한 번에 처리" hidden>
           <p class="todo-meta" data-todo-meta><b data-todo-rank></b><span data-todo-why></span><span data-todo-where></span></p>
           <p class="say" id="orb-todo-say" tabindex="-1" data-todo-head><span data-todo-say></span><span class="then" data-todo-then></span></p>
@@ -381,6 +383,10 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const down = bizHost.scrollTop > 0;
     if (bizRoom.classList.contains('scrolled') !== down) bizRoom.classList.toggle('scrolled', down);
   }
+
+  /* 솔리오 「처음 안내」(solio-firstrun-view.mjs). 처음 한 번만 카드 더미 맨 앞에 앞 카드 대신 선다. 끌어 놓은 계획서 파일만 컨트롤러로 넘긴다 */
+  const frEl = $('[data-firstrun]');
+  const frView = mountSolioFirstrun(frEl, { doc, onDrop: files => onAction('firstrun-drop', files), reduced: () => reduced() });
 
   let disposed = false;
   // 구의 움직임 세대. 점 로고가 도는 동안 다른 움직임(로그아웃으로 묻는 화면에 돌아가기 따위)이 시작되면
@@ -1012,11 +1018,16 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       if (todoFlash === null) todoFlash = t.flash;
       else if (t.flash > todoFlash) { todoFlash = t.flash; void stage.setMood?.('smile', 1100); sound.done?.(); }
     }
-    const c = t?.open ? t.card : null;
+    // 처음 안내가 서 있으면 앞 카드 대신 그 한 장이고, 뒤에는 줄의 앞 일이 겹친다(solio-firstrun.mjs)
+    const fr = t?.open && t.firstrun ? t.firstrun : null;
+    const c = t?.open && !fr ? t.card : null;
     app.todo.hidden = !c;
-    if (c) { if (stageEl.dataset.todo !== '1') stageEl.dataset.todo = '1'; } else if ('todo' in stageEl.dataset) delete stageEl.dataset.todo;
-    renderDeck(c);
-    if (!c) { todoKey = ''; return false; }
+    // 처음 안내를 내려 읽다가 마치면 첫 화면을 맨 위부터 다시 보인다(앞 카드가 머리 아래에 숨지 않게)
+    if (frView.shown() && !fr && todoWrap.scrollTop > 0) todoWrap.scrollTop = 0;
+    frView.render(fr);
+    if (c || fr) { if (stageEl.dataset.todo !== '1') stageEl.dataset.todo = '1'; } else if ('todo' in stageEl.dataset) delete stageEl.dataset.todo;
+    renderDeck(fr ? { next: fr.next } : c);
+    if (!c) { todoKey = ''; return !!fr; }
     const fresh = c.key !== todoKey;
     todoKey = c.key;
     app.todo.classList.toggle('end', !!c.end);
@@ -2061,7 +2072,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     app.fan.inert = !open;
     // 펼친 동안 물러난 이름 단추와 오브제 줄, 흐린 방은 Tab 차례에서도 빠진다. 그 안에 있던 초점은 보이는 구 단추로 먼저 옮긴다(검수 A1)
     // 「한 번에 처리」의 머리 줄 단추와 카드도 같다(물러난 단추를 Tab이 밟지 않게)
-    const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.workflows, app.office, bizRoom, app.space, app.todoBar, app.todo, app.todoDone, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
+    const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.workflows, app.office, bizRoom, app.space, app.todoBar, app.todo, frEl, app.todoDone, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
     // 시스템 건강 방(12-02)도 펼친 동안 Tab 차례에서 빠진다
     if (app.rsi) back.push(app.rsi);
     // 다가가 머물러 연(고정하지 않은) 펼침이면 옮기기 전 자리를 기억해 두고, 닫을 때 초점이 구에 그대로 있으면 그 자리로 돌려놓는다(최종 검수 F5)
@@ -2701,11 +2712,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       case 'aside-return': return asideReturnTarget();
       case 'legacy-return': return legacyReturnTarget();
       // 카드가 서면 그 일을 끝내는 꽉 찬 단추에 초점을 둔다(Enter 한 번이 그 일이다). 단추가 없는 카드는 문장이다
-      case 'todo': return (!app.todo.hidden && (app.todoActs.querySelector('.todo-main') || app.todoHead)) || null;
+      // 처음 안내가 서 있으면 그 카드의 「이대로 시작」이다
+      case 'todo': return (frView.shown() && frView.main()) || (!app.todo.hidden && (app.todoActs.querySelector('.todo-main') || app.todoHead)) || null;
+      case 'firstrun': return (frView.shown() && frView.head()) || null;
       case 'todo-return': return isVisible(app.todoGo) ? app.todoGo : app.orbBtn;
       case 'office-head': return isVisible(app.offHead) ? app.offHead : null;
       // 「‹ 솔리오」로 돌아오면 카드의 문장(낭독기는 그 일부터 읽는다). 사업계획서 방이 열리면 그 방의 맨 위 문장, 아직 읽는 중이면 「‹ 솔리오」 · 방 자체다
-      case 'todo-head': return (!app.todo.hidden && app.todoHead) || null;
+      case 'todo-head': return (frView.shown() && frView.head()) || (!app.todo.hidden && app.todoHead) || null;
       case 'bizplan': return bizRoom.hidden ? null : bizHost.querySelector('.sbz-h') || bizHost.querySelector('.sbz-back') || null;
       default: return null;
     }
@@ -3212,6 +3225,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       officeFloor.dispose();
       officeTasks.dispose();
       dropBizplan();
+      frView.dispose();
       for (const box of [app.offChats, app.offRows, app.offCenter]) { box.removeEventListener('pointerover', onOfficeOver); box.removeEventListener('pointerleave', onOfficeLeave); }
       app.office.removeEventListener('click', onOfficeClick, true);
       app.offChats.removeEventListener('keydown', onChatsKey);

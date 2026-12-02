@@ -975,6 +975,10 @@ if(!process.versions.electron){
           const todoHealth=JSON.parse(fs.readFileSync(path.join(root,'tests','fixtures','sns-health-summary-v1.json'),'utf8'));todoHealth.만든때=new Date(now-H).toISOString();
           await require('./solio-todo-browser-qa.cjs')({open,boot,signedIn,until,wait,click,key,capture,check,calls,visits:{ok:true,available:true,summary:visitSummary()},health:{ok:true,available:true,summary:todoHealth}});
         }
+        // 솔리오 「처음 안내」(renderer/solio-firstrun.mjs, docs/디자인/솔리오_첫화면_20261201/README.md 「처음 안내」)
+        if(only('firstrun')&&mode==='main'){
+          await require('./solio-firstrun-browser-qa.cjs')({open,boot,signedIn,until,wait,click,key,capture,check,calls});
+        }
         if(only('office-looks')&&mode==='main'){
           await require('./office-looks-browser-qa.cjs')({open,boot,signedIn,subsNone,until,wait,click,capture,check,calls});
         }
