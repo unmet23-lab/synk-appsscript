@@ -153,6 +153,26 @@ function dedupe(plates) {
   return plates;
 }
 
+// 작업실은 로그인 관측과 게시 근거를 저장하고 계정 분류와 건수를 다시 계산한다.
+// 로컬 장부 경로나 파생 통계를 제외해도 모든 영수증과 원본 관측은 유지된다.
+function compactAccountMap(map) {
+  if (!map) return null;
+  return {
+    generatedAt: map.generatedAt,
+    accounts: map.accounts.map(({ id, operations: { login, publication } }) => {
+      const { omittedPublishedCount, receipts, screenObservation } = publication;
+      return { id, operations: { login, publication: {
+        omittedPublishedCount,
+        receipts: receipts.map(({ episode, state, at, observedAt, url, jobId }) => ({
+          episode, state, at: at ?? undefined, observedAt: observedAt ?? undefined,
+          url: url ?? undefined, jobId: jobId ?? undefined,
+        })),
+        screenObservation,
+      } } };
+    }),
+  };
+}
+
 /**
  * 편 요약 v1을 만든다.
  *   repo: 저장소 뿌리 · now: 지금(Date|ms) · commit: 원천 커밋(있으면)
@@ -217,9 +237,9 @@ function build({ repo, now = Date.now(), commit = null } = {}) {
   }
   return {
     v: VERSION, generatedAt: new Date(nowMs).toISOString(), today, source: { tool: '편요약', commit: commit && /^[0-9a-f]{7,40}$/.test(commit) ? commit : null },
-    accounts, accountMap:accountMapOf(repo,nowMs), episodes: episodes.slice(-LIMITS.episodes),
+    accounts, accountMap: compactAccountMap(accountMapOf(repo, nowMs)), episodes: episodes.slice(-LIMITS.episodes),
     judgments: ledger.judgments.map(({ folder, account, ...rest }) => ({ ...rest, account })), excluded: ledger.excluded,
   };
 }
 
-module.exports = { build, postKeyOf, dedupe, methodOf, isoOf, brandOfKey, brandOfFolder, accountsOf, ledgerOf, VERSION, LIMITS };
+module.exports = { build, compactAccountMap, postKeyOf, dedupe, methodOf, isoOf, brandOfKey, brandOfFolder, accountsOf, ledgerOf, VERSION, LIMITS };

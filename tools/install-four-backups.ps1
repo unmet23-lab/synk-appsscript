@@ -26,8 +26,8 @@ $components = @(
     @{ id='server'; taskName=$dailyName; receipt='backup-status.json'; maxAgeHours=36; maxRunHours=6; dailyTime='05:30'; scope='서버·DB 암호화 사본'; command=@($python,'-X','utf8','-B',(Join-Path $root '매일백업.py')); workingDirectory=$root },
     @{ id='media'; taskName='SYNK 미디어 원본 백업'; receipt='media-backup-status.json'; maxAgeHours=36; maxRunHours=12; dailyTime='12:30'; scope='77yuhbs 20TB, 변경된 원본 새 버전 보존'; command=@($python,'-X','utf8','-B',(Join-Path $root '원본백업.py')); workingDirectory=$root },
     @{ id='archive'; taskName='SYNK 기존 Drive 보관 점검'; receipt='archive-audit-status.json'; maxAgeHours=192; maxRunHours=1; weeklyTime='14:00'; scope='unmet23 5TB 기존 보관 원본 무결성 확인'; command=@($python,'-X','utf8','-B',(Join-Path $root '기존보관점검.py')); workingDirectory=$root },
-    # 11-09 유호님 「이대로 만들어」 — 노트북을 잃어도 이어 하기(docs/컴퓨터를 잃어버렸을 때.md). 작업 방식은 30분마다 비공개 GitHub로, 3시간마다 두 드라이브로, 열쇠는 바뀔 때.
-    @{ id='workmethod'; installedAt='2026-11-09T10:36:52+00:00'; taskName='SYNK 작업 방식 백업'; receipt='상태/복원꾸러미/작업방식.json'; maxAgeHours=2; maxRunHours=0.75; intervalMinutes=30; startOffsetMinutes=10; taskPriority=5; scope='메모·설정·스킬·문서를 비공개 GitHub와 두 드라이브로, 열쇠 암호문'; command=@($node,(Join-Path $PSScriptRoot '복원\작업방식.cjs')); workingDirectory=$repo },
+    # 3시간 주기, 회차 실행 한도 45분과 시작 여유 15분까지 성공 영수증을 기다린다.
+    @{ id='workmethod'; installedAt='2026-11-09T10:36:52+00:00'; taskName='SYNK 작업 방식 백업'; receipt='상태/복원꾸러미/작업방식.json'; maxAgeHours=4; maxRunHours=0.75; intervalMinutes=180; startOffsetMinutes=10; taskPriority=5; scope='메모·설정·스킬·문서를 비공개 GitHub와 두 드라이브로, 열쇠 암호문'; command=@($node,(Join-Path $PSScriptRoot '복원\작업방식.cjs')); workingDirectory=$repo },
     # 비공개 문서·창고 장부·작업 기록·릴리스 계보·대화 기록을 암호문 증분으로. 첫 회는 약 65GB라 몇 시간 걸린다(조각마다 끝나 끊겨도 이어진다). 휴대폰 핫스팟에서는 쉰다.
     @{ id='restorebundle'; installedAt='2026-11-09T10:36:52+00:00'; taskName='SYNK 복원 묶음 백업'; receipt='상태/복원꾸러미/묶음.json'; maxAgeHours=36; maxRunHours=12; dailyTime='04:00'; scope='비공개 문서·창고 장부·작업 기록·릴리스 계보·대화 기록 암호문 증분'; command=@($python,'-X','utf8','-B',(Join-Path $PSScriptRoot '복원\암호묶음.py'),'전부'); workingDirectory=$repo }
 )
@@ -87,10 +87,11 @@ $existing = Get-ScheduledTask -TaskName $monitorName -ErrorAction SilentlyContin
 if ($existing) { Export-ScheduledTask -TaskName $monitorName | Set-Content -LiteralPath (Join-Path $EvidenceRoot "monitor-before-$capture.xml") -Encoding utf8 }
 $preservation = New-ScheduledTaskAction -Execute $pythonw -Argument "-X utf8 -B `"$(Join-Path $root '백업상태.py')`" --node `"$node`" --preservation-script `"$(Join-Path $PSScriptRoot '보존점검.cjs')`"" -WorkingDirectory $root
 $health = New-ScheduledTaskAction -Execute $pythonw -Argument "-X utf8 -B `"$(Join-Path $PSScriptRoot 'backup-health.py')`" --root `"$root`" --notify" -WorkingDirectory $repo
-$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 15)
+$monitorMinutes = 180
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes $monitorMinutes)
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $taskUser
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 4) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $monitorName -Action @($preservation,$health) -Trigger @($trigger,$logon) -Settings $settings -Principal $principal -Description 'Four-store receipts, disabled/missed schedules, integrity and Windows failure/recovery notifications; no AI.' -Force | Out-Null
-$result = @{ registeredAt=[DateTimeOffset]::UtcNow.ToString('o'); backupTasks=@($components | ForEach-Object { $_.taskName }); auxiliaryTasks=@($auxiliaryTasks | ForEach-Object { $_.taskName }); monitorTask=$monitorName; monitorMinutes=15; dailyServerScheduleUnchanged=[bool]$daily; startedByInstaller=$false }
+$result = @{ registeredAt=[DateTimeOffset]::UtcNow.ToString('o'); backupTasks=@($components | ForEach-Object { $_.taskName }); auxiliaryTasks=@($auxiliaryTasks | ForEach-Object { $_.taskName }); monitorTask=$monitorName; monitorMinutes=$monitorMinutes; dailyServerScheduleUnchanged=[bool]$daily; startedByInstaller=$false }
 $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $EvidenceRoot 'installed.json') -Encoding utf8
 $result | ConvertTo-Json -Depth 5

@@ -524,10 +524,13 @@ function queryWindowsTasks() {
 
 function queryWindowsTasksLegacy() {
   const ps = [
-    "$ErrorActionPreference='SilentlyContinue'",
-    `$tasks = Get-ScheduledTask | Where-Object { $_.TaskName -match '${WINDOWS_TASK_PATTERN}' }`,
+    "$ErrorActionPreference='Stop'",
+    `$tasks = @(Get-ScheduledTask | Where-Object { $_.TaskName -match '${WINDOWS_TASK_PATTERN}' })`,
+    "$details = @{}",
+    "$tasks | Get-ScheduledTaskInfo | ForEach-Object { $details[$_.TaskPath + $_.TaskName] = $_ }",
     "$out = foreach ($t in $tasks) {",
-    "  $info = Get-ScheduledTaskInfo -TaskName $t.TaskName -TaskPath $t.TaskPath",
+    "  $info = $details[$t.TaskPath + $t.TaskName]",
+    "  if ($null -eq $info) { throw 'Incomplete scheduled task information' }",
     "  $act = ($t.Actions | ForEach-Object { ($_.Execute + ' ' + $_.Arguments).Trim() }) -join '; '",
     "  [PSCustomObject]@{",
     "    name = $t.TaskName",
@@ -539,7 +542,7 @@ function queryWindowsTasksLegacy() {
     "  }",
     "}",
     "[Console]::OutputEncoding = [Text.Encoding]::UTF8",
-    "@($out) | ConvertTo-Json -Depth 3 -Compress",
+    "ConvertTo-Json -InputObject @($out) -Depth 3 -Compress",
   ].join('\n');
   return runTaskQuery(ps) || { available: false, items: [] };
 }
@@ -705,7 +708,7 @@ function scanWorkflows(opts) {
       : overlapSkipped
         ? '직전 실행 중 겹침 건너뜀 (정상)'
         : wt.lastRun
-          ? (badResult ? `오류 코드 ${wt.lastResult}` : '정상 실행')
+          ? (wt.lastResult === 267014 ? '지난 실행이 완료되기 전에 중단됨' : badResult ? `오류 코드 ${wt.lastResult}` : '정상 실행')
           : '실행 기록 대기';
     items.push(makeWorkflowItem({
       id: `win:${wt.name}`,

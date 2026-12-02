@@ -260,6 +260,60 @@ test('실제 등록 흐름이 성공하면 이전 실패 알림이 지워져 새
   assert.equal(sent, 3);
 });
 
+test('자동 등록은 모든 판이 5분 뒤면 조회를 건너뛰고, 한 판이라도 15분 뒤면 정상 계획을 읽는다', async (t) => {
+  const f = await fixture(t);
+  const file = path.join(f.dir, '게시', '준비.json');
+  const prep = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const now = Date.parse('2026-12-02T21:00:00+09:00');
+  t.mock.method(Date, 'now', () => now);
+  const ws = { get: async () => { throw Error('채널 조회'); } };
+  const options = { run: true, queue: true, json: true };
+  for (const minutes of [-5, 5]) {
+    for (const row of prep.판) row.시각 = new Date(now + minutes * 60000).toISOString();
+    fs.writeFileSync(file, JSON.stringify(prep));
+    const result = await f.예약.handleOne(f.dir, ws, options);
+    assert.equal(result.registered, false);
+  }
+  prep.판[0].시각 = new Date(now + 15 * 60000).toISOString();
+  fs.writeFileSync(file, JSON.stringify(prep));
+  await assert.rejects(f.예약.handleOne(f.dir, ws, options), /채널 조회/);
+});
+
+test('Windows 실행기는 이전 로그가 잠겨도 다음 단계까지 실행하고 시간 초과를 보존한다', { skip: process.platform !== 'win32' }, (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-queue-launcher-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const tools = path.resolve(here, '../tools');
+  fs.mkdirSync(path.join(root, 'tools'));
+  fs.copyFileSync(path.join(tools, 'backup-command.py'), path.join(root, 'tools', 'backup-command.py'));
+  const logDir = path.join(root, 'output', '예약큐');
+  fs.mkdirSync(logDir, { recursive: true });
+  const previous = path.join(logDir, '예약실행.log');
+  fs.writeFileSync(previous, '이전 회차');
+  fs.writeFileSync(path.join(root, 'slow.py'), 'import time\ntime.sleep(60)\n');
+  fs.writeFileSync(path.join(root, 'ok.py'), 'print("next-step-ok")\n');
+  const script = `
+import _winapi, pathlib, runpy, sys
+main = runpy.run_path(sys.argv[1])["main"]
+main.__globals__.update(ROOT=pathlib.Path(sys.argv[2]), NODE=sys.executable,
+                        STEPS=[("slow", 0.01, ["slow.py"]), ("next", 1, ["ok.py"])])
+# FILE_SHARE_READ만 허용하는 로그 뷰어
+handle = _winapi.CreateFile(sys.argv[3], 0x80000000, 1, 0, 3, 0, 0)
+try:
+    sys.exit(main())
+finally:
+    _winapi.CloseHandle(handle)
+`;
+  const result = spawnSync('python', ['-B', '-c', script, path.join(tools, '예약큐예약', 'run-hidden.py'), root, previous],
+    { encoding: 'utf8', timeout: 30000, windowsHide: true });
+  assert.equal(result.status, 124, result.error?.message || result.stderr);
+  assert.equal(fs.readFileSync(previous, 'utf8'), '이전 회차');
+  const alternate = fs.readdirSync(logDir).filter(name => name.startsWith('예약실행-'));
+  assert.equal(alternate.length, 1);
+  const log = fs.readFileSync(path.join(logDir, alternate[0]), 'utf8');
+  assert.match(log, /slow \(종료 124\)/);
+  assert.match(log, /next-step-ok[\s\S]*next \(종료 0\)/);
+});
+
 test('대기열은 07시 작업이 「작업실등록」을 단 편만 집는다', async (t) => {
   const f = await fixture(t);
   const root = path.join(f.root, 'docs', '마케팅');

@@ -16,42 +16,65 @@
 ③ node tools/작업실예약.js 게시주소 --실행
    ②가 새로 읽은 캐시로, 서버 작업이 「게시됨」인 작업실 판(인스타 · 유튜브)의 공개 주소를 그 편 게시결과.json에 적고 그 파일만 올린다(11-18 —
    인스타 줄이 게시 뒤에도 「승인 대기」 · 주소 없음으로 남아 게시 성과가 편 폴더를 못 찾았다). 서버에 묻지 않는다. 캐시가 없으면 건너뛴다.
-AI를 부르지 않는다. 마지막 출력만 output/예약큐/예약실행.log에 덮어쓴다. 등록·해제는 같은 폴더의 install-task.ps1.
+회차별 단계 시작과 종료, 출력을 output/예약큐/예약실행.log에 바로 기록한다. 등록·해제는 같은 폴더의 install-task.ps1.
 """
-import os
+from datetime import datetime
 import pathlib
+import runpy
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 NODE = pathlib.Path(r"C:\Program Files\nodejs\node.exe")
 STEPS = [
-    # 1초짜리라 맨 앞(뒤 단계가 영상 올리기로 30분 한도를 다 써도 굶지 않게)
-    ("편 요약 보내기", ["tools/편요약.js", "--실행"]),
-    ("작업실 등록", ["tools/작업실예약.js", "--대기열", "--실행"]),
-    ("예약큐 서버 대조·알림", ["tools/예약큐.js", "--서버읽기", "--알림"]),
+    ("편 요약 보내기", 5, ["tools/편요약.js", "--실행"]),
+    ("작업실 등록", 65, ["tools/작업실예약.js", "--대기열", "--실행"]),
+    ("예약큐 서버 대조·알림", 10, ["tools/예약큐.js", "--서버읽기", "--알림"]),
     # ②가 새로 쓴 캐시로 — 게시가 끝난 작업실 판의 공개 주소를 게시결과에(11-18)
-    ("작업실 게시 주소", ["tools/작업실예약.js", "게시주소", "--실행"]),
+    ("작업실 게시 주소", 25, ["tools/작업실예약.js", "게시주소", "--실행"]),
 ]
 
 
 def main():
     log = ROOT / "output" / "예약큐" / "예약실행.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    parts, worst = [], 0
-    for name, args in STEPS:
-        try:
-            r = subprocess.run([str(NODE), *[str(ROOT / a) if a.startswith("tools/") else a for a in args]], cwd=ROOT, env=dict(os.environ),
-                               capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=1500)
-            code = r.returncode
-            # 3 = 작업실 자동화 자격이 아직 없음(유호님 차례) — 실패로 세지 않는다
+    # Windows Job Object 안에서 자식 git·검사까지 함께 관리하는 백업 실행기의 구현을 공유한다.
+    control = runpy.run_path(str(ROOT / "tools" / "backup-command.py"))
+    worst = 0
+    try:
+        stream = log.open("wb", buffering=0)
+    except PermissionError:
+        # 읽기 전용 공유로 열린 이전 회차의 로그는 남겨 두고 이번 회차는 옆에 쓴다.
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        stream = log.with_name(f"예약실행-{stamp}.log").open("xb", buffering=0)
+    with stream as output:
+        for name, minutes, args in STEPS:
+            output.write(f"=== {name} 시작 {datetime.now().astimezone().isoformat(timespec='seconds')} ===\n".encode())
+            cmd = [str(NODE), str(ROOT / args[0]), *args[1:]]
+            try:
+                job = control["Job"]()
+                flags = subprocess.CREATE_NO_WINDOW | control["CREATE_SUSPENDED"]
+                with subprocess.Popen(cmd, cwd=ROOT, creationflags=flags, stdin=subprocess.DEVNULL,
+                                      stdout=output, stderr=subprocess.STDOUT) as child:
+                    active_job = None
+                    try:
+                        if job.start(child):
+                            active_job = job
+                        code = child.wait(timeout=minutes * 60)
+                    except subprocess.TimeoutExpired:
+                        control["stop"](child, active_job)
+                        code = 124
+                    except BaseException:
+                        # 복귀 전에 예외가 나도 멈춰 있는 자식을 Popen.__exit__가 무한히 기다리지 않게 한다.
+                        control["stop"](child, active_job)
+                        raise
+            except Exception as error:
+                output.write(f"실행 실패: {error}\n".encode())
+                code = 1
+            output.write(f"\n=== {name} (종료 {code}) ===\n".encode())
+            # 3 = 작업실 자동화 자격이 아직 없음(유호님 차례)
             if not (name in ("편 요약 보내기", "작업실 등록") and code == 3):
-                worst = max(worst, code)
-            parts.append(f"=== {name} (종료 {code}) ===\n".encode() + r.stdout + b"\n--- stderr ---\n" + r.stderr)
-        except subprocess.TimeoutExpired as e:
-            worst = 1
-            parts.append(f"=== {name} — 25분 넘어 멈춤 ===\n".encode() + (e.stdout or b"") + b"\n--- stderr ---\n" + (e.stderr or b""))
-    log.write_bytes(b"\n".join(parts))
+                worst = max(worst, code if code >= 0 else 1)
     return worst
 
 

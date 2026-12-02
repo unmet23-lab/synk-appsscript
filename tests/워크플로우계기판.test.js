@@ -148,6 +148,10 @@ describe('워크플로우 통합 계기판', () => {
       { id: 'private-skill', enabled: true, cronExpression: '0 9 * * *', filePath: outside },
     ] }));
     let rows = get();
+    opts.winTasksResult.items.push({ name: 'SYNK 중단된 예약', state: 'Ready', lastRun: '2026-12-02T10:00:00Z', lastResult: 267014 });
+    const stopped = get().get('win:SYNK 중단된 예약');
+    assert.equal(stopped.status, 'attention');
+    assert.match(stopped.lastResult, /중단/);
     assert.equal(rows.has('win-doc:SYNK 테스트 작업'), false);
     assert.equal(rows.has('codex-doc:Codex 감시'), false);
     assert.equal(rows.get('codex-auto:synk').status, 'paused');

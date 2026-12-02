@@ -56,6 +56,7 @@ const ORIGIN = 'https://workspace.synk.im';
 const CREDENTIAL = 'SYNK/SNS/workspace-automation';
 const FORMAT = { instagram: 'reel', youtube: 'shorts' };
 const MAX_BYTES = 100 * 1024 * 1024;
+const MIN_SCHEDULE_LEAD_MS = 10 * 60000;
 const TIMEZONE = 'Asia/Seoul';
 const LANG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const LOCAL_DIR = process.env.SYNK_WORKSPACE_LINK_DIR || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', '작업실예약');
@@ -258,7 +259,7 @@ function planBundle(bundle, workspace, opts = {}) {
     if (finalProblem) row.reasons.push(finalProblem);
     const at = Date.parse(plate.time || '');
     if (!Number.isFinite(at)) row.reasons.push('시각이 없다');
-    else if (at < Date.now() + 10 * 60000) row.reasons.push('시각이 10분 안이거나 지났다 — 슬롯을 옮긴다');
+    else if (at < Date.now() + MIN_SCHEDULE_LEAD_MS) row.reasons.push('시각이 10분 안이거나 지났다 — 슬롯을 옮긴다');
     const t = plate.texts;
     if (!t.caption) row.reasons.push('게시글이 없다');
     const options = {};
@@ -888,6 +889,14 @@ function args(argv) {
 
 async function handleOne(dir, ws, o) {
   const bundle = sharedBundle(dir);
+  if (o.queue && o.run) {
+    const plates = 묶음.plates(bundle).filter((plate) => FORMAT[plate.platform]);
+    const earliest = Date.now() + MIN_SCHEDULE_LEAD_MS;
+    if (plates.length && plates.every((plate) => Date.parse(plate.time) < earliest)) {
+      if (!o.json) console.log(`  ${bundle.name}: 예약할 판의 시각이 모두 지났거나 10분 미만으로 남았습니다`);
+      return { bundle: bundle.name, registered: false };
+    }
+  }
   const workspace = await ws.get('/api/social/workspace');
   const rows = planBundle(bundle, workspace, o);
   if (!o.json) printPlan(bundle, rows);

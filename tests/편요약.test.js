@@ -83,6 +83,53 @@ test('GPT 10-24 — 깨진 원천은 멈추고, 시험 주소는 장부로 되�
   assert.throws(() => 요약.build({ repo: path.join(root, '없는-저장소'), now: Date.now() }), /뿌리가 없다/);
 });
 
+test('build는 게시결과 파일에서 영수증을 읽어 작업실에 보내고 로컬 파일 경로는 남기지 않는다', async (t) => {
+  const { accountMapOf } = require('../tools/lib/계정현황.js');
+  const { validateDigest } = await import('../docs/마케팅/온라인마케팅지도/engagement/company/social-simple.mjs');
+  const root = repo(t), now = '2026-10-24T08:16:00.000Z';
+  const ids = ['lab-youtube', 'empty-account'];
+  const put = (rel, value) => {
+    const file = path.join(root, 'docs/마케팅', rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(value));
+  };
+  put('온라인마케팅지도/engagement/company/account-catalog.json', { accounts: ids.map(id => ({ id, accountStatus: 'operating' })) });
+  put('온라인마케팅지도/inputs/login-audit.json', { accounts: {} });
+  const assignment = { business: 'SHIFT', contentTrack: '교육', purpose: '수업', classificationBasis: '원장', classificationSourcePaths: ['원장'] };
+  put('계정_사업속성.json', { accounts: Object.fromEntries(ids.map(id => [id, assignment])) });
+  const raw = accountMapOf(root, Date.parse(now));
+  const receipt = raw.accounts[0].operations.publication.receipts.find(r => r.episode === 'LAB_퀴즈_20261023');
+  assert.equal(receipt.source, 'docs/마케팅/LAB_퀴즈_20261023/게시/게시결과.json');
+  const digest = 요약.build({ repo: root, now: Date.parse(now) });
+  const sent = JSON.stringify(digest);
+  assert.ok(!sent.includes(receipt.source));
+  assert.deepEqual(digest.accountMap.accounts[1].operations.publication.receipts, []);
+  assert.deepEqual(validateDigest(JSON.parse(sent), { now }), validateDigest({ ...digest, accountMap: raw }, { now }));
+});
+
+test('계정 현황의 로컬 경로가 길어도 모든 게시 근거와 화면 관측이 서버에 동일하게 저장된다', async (t) => {
+  const { validateDigest, DIGEST_LIMITS } = await import('../docs/마케팅/온라인마케팅지도/engagement/company/social-simple.mjs');
+  const now = '2026-10-24T08:16:00.000Z';
+  const digest = 요약.build({ repo: repo(t), now: Date.parse(now) });
+  const receipts = Array.from({ length: 60 }, (_, n) => ({
+    episode: '편' + n, state: '게시됨', at: now, observedAt: null,
+    url: 'https://www.youtube.com/shorts/clip' + n, jobId: null, source: '로컬_장부',
+  }));
+  const map = { generatedAt: now, accounts: [{ id: 'lab-youtube', business: 'LAB', operations: {
+    login: { state: 'verified', observedAt: now, method: '브라우저 확인' },
+    publication: { omittedPublishedCount: 4, receipts, screenObservation: { observedAt: now, totalNotes: 0 } },
+    collection: { state: 'historical' },
+  } }] };
+  const expected = validateDigest({ ...digest, accountMap: map }, { now });
+  for (const receipt of receipts) receipt.source += '가'.repeat(3100);
+  const bytes = value => Buffer.byteLength(JSON.stringify(value));
+  assert.ok(bytes({ ...digest, accountMap: map }) > DIGEST_LIMITS.bytes);
+  const sent = JSON.stringify({ ...digest, accountMap: 요약.compactAccountMap(map) });
+  assert.ok(Buffer.byteLength(sent) < DIGEST_LIMITS.bytes);
+  assert.ok(!sent.includes('로컬_장부'));
+  assert.deepEqual(validateDigest(JSON.parse(sent), { now }), expected);
+});
+
 test('보내기 — 409·404는 실패로 세지 않고, 회차마다 로그아웃한다', async () => {
   const calls = [];
   const fake = (status) => async () => ({ async post(p) { calls.push(p); if (p === '/api/logout') return {}; if (status) throw Object.assign(new Error('x'), { status }); return { ok: true, episodes: 1, judgments: 0 }; } });
