@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3",
+ "text": "목이 아파요…",
+ "dur": 1.512,
+ "words": [
+  {
+   "text": "목이",
+   "start": 0.24,
+   "end": 0.562
+  },
+  {
+   "text": "아파요…",
+   "start": 0.622,
+   "end": 1.512
+  }
+ ],
+ "source": {
+  "key": "a79aad5aa764b5de6d7c762cc50f6614",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "의사 선생님이 목도리를 감아 주자, 눈물이 그렁그렁한 환자가 울먹이며 또박또박 말한다.",
+   "next": "침 삼킬 때요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 475
+ }
+}

@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "d2",
+ "text": "주사 맞고 가세요~",
+ "dur": 1.553,
+ "words": [
+  {
+   "text": "주사",
+   "start": 0.22,
+   "end": 0.504
+  },
+  {
+   "text": "맞고",
+   "start": 0.605,
+   "end": 0.868
+  },
+  {
+   "text": "가세요~",
+   "start": 0.929,
+   "end": 1.553
+  }
+ ],
+ "source": {
+  "key": "8744c17d290b82c01f84f4924354478e",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "진찰을 다 마친 의사 선생님이 커다란 주사기를 들어 보이며 아주 밝고 상냥하게, 노래하듯 말한다.",
+   "next": "금방 끝나요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 353
+ }
+}

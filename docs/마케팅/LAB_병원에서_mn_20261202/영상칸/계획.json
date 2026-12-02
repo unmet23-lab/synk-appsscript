@@ -1,0 +1,151 @@
+{
+  "_예산": 120,
+  "_배우는말": [
+    {
+      "말": "열이 나요",
+      "한글": "열이 나요…",
+      "읽기": "ёри наё…",
+      "뜻": "Халуурч байна…",
+      "초": 3.8,
+      "칸": [
+        "h2"
+      ],
+      "음성": [
+        "m1",
+        "m1b"
+      ]
+    },
+    {
+      "말": "기침이 나요",
+      "한글": "기침이 나요…",
+      "읽기": "гичими наё…",
+      "뜻": "Ханиалгаж байна…",
+      "초": 3.8,
+      "칸": [
+        "h3"
+      ],
+      "음성": [
+        "m2",
+        "m2b"
+      ]
+    },
+    {
+      "말": "목이 아파요",
+      "한글": "목이 아파요…",
+      "읽기": "моги апаё…",
+      "뜻": "Хоолой өвдөж байна…",
+      "초": 3.8,
+      "칸": [
+        "h4"
+      ],
+      "음성": [
+        "m3",
+        "m3b"
+      ]
+    },
+    {
+      "말": "머리가 아파요",
+      "한글": "머리가 아파요…",
+      "읽기": "морига апаё…",
+      "뜻": "Толгой өвдөж байна…",
+      "초": 3.8,
+      "칸": [
+        "h5"
+      ],
+      "음성": [
+        "m4",
+        "m4b"
+      ]
+    }
+  ],
+  "h1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h1",
+    "key": "tilts its navy helmet to one side as it asks a short question"
+  },
+  "h2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "h2",
+    "key": "gently presses the small white felt cooling patch onto the upper front of Mongle's dome"
+  },
+  "h3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "h3",
+    "key": "coughs hard twice, its whole soft dome squashing down and bouncing back"
+  },
+  "h4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "h4",
+    "key": "finishes wrapping the mustard-yellow knitted felt scarf once around the middle"
+  },
+  "h5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "h5",
+    "key": "lower the light-blue felt ice bag and set it gently on the very top"
+  },
+  "h6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h6",
+    "key": "lifts the big chunky pale-blue felt toy syringe up from the tray"
+  },
+  "h7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h7",
+    "key": "presses the cream felt plunger in a tiny bit"
+  },
+  "h8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h8",
+    "key": "its dome stiffens and stretches a tiny bit taller"
+  },
+  "h9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "h9",
+    "key": "drifts gently down and lands softly on the round stool, bouncing once"
+  },
+  "h10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "h10",
+    "key": "tilts its navy helmet knowingly toward Mongle and nods slowly"
+  }
+}

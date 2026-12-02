@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "머리가 아파요…",
+ "dur": 1.243,
+ "words": [
+  {
+   "text": "머리가",
+   "start": 0.02,
+   "end": 0.406
+  },
+  {
+   "text": "아파요…",
+   "start": 0.487,
+   "end": 1.243
+  }
+ ],
+ "source": {
+  "key": "39d11f6ecdd255050969d4a0b8b019af",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1207,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "머리 위에 얼음주머니를 얹자, 환자가 눈을 질끈 감고 끙끙 앓는 목소리로 또박또박 말한다.",
+   "next": "지끈지끈해요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 484
+ }
+}

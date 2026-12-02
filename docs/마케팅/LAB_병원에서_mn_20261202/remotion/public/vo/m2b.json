@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2b",
+ "text": "기침이, 나요…",
+ "dur": 1.405,
+ "words": [
+  {
+   "text": "기침이,",
+   "start": 0.02,
+   "end": 0.548
+  },
+  {
+   "text": "나요…",
+   "start": 0.629,
+   "end": 1.405
+  }
+ ],
+ "source": {
+  "key": "61465efa7d4cb1e2943e5f65a33045d9",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "외국인 친구도 따라 할 수 있게 지친 목소리로 한 마디씩 천천히, 자연스럽게 한 번 더 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 431
+ }
+}

@@ -1,0 +1,3 @@
+{"type":"thread.started","thread_id":"01a233f0-fb3d-78b2-83e9-b8b038650cda"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll use the imagegen skill to create one felt-clinic scene, keeping both characters faithful to your references.\n"}}

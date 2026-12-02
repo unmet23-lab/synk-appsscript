@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4b",
+ "text": "머리가, 아파요…",
+ "dur": 1.461,
+ "words": [
+  {
+   "text": "머리가,",
+   "start": 0.02,
+   "end": 0.466
+  },
+  {
+   "text": "아파요…",
+   "start": 0.588,
+   "end": 1.461
+  }
+ ],
+ "source": {
+  "key": "c2f2fb045728a9fc6f05dfd4dcb832f9",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "외국인 친구도 따라 할 수 있게 끙끙 앓는 목소리로 한 마디씩 천천히, 자연스럽게 한 번 더 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 500
+ }
+}

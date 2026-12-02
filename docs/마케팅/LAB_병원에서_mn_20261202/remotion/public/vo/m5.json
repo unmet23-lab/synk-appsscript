@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5",
+ "text": "다 나았어요!",
+ "dur": 1.079,
+ "words": [
+  {
+   "text": "다",
+   "start": 0.06,
+   "end": 0.161
+  },
+  {
+   "text": "나았어요!",
+   "start": 0.222,
+   "end": 1.079
+  }
+ ],
+ "source": {
+  "key": "ce22832d4671ad5a0749cf27c558140e",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "주사라는 말에 하얗게 질려 굳어 있던 환자가 갑자기 벌떡 뛰어오르며, 하나도 안 아픈 척 아주 신나고 씩씩하게 외친다.",
+   "next": "이제 집에 갈게요!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 405
+ }
+}

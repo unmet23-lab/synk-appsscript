@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6",
+ "text": "…기침이 나요…",
+ "dur": 1.451,
+ "words": [
+  {
+   "text": "…기침이",
+   "start": 0.2,
+   "end": 0.625
+  },
+  {
+   "text": "나요…",
+   "start": 0.686,
+   "end": 1.451
+  }
+ ],
+ "source": {
+  "key": "a029467ad06f3d72a34d9eb09d612f8c",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "다 나았다고 큰소리친 직후 기침이 터져 버린 환자가, 주사기를 든 의사 선생님 앞에서 들켜서 머쓱하고 민망하게 작은 목소리로 털어놓는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 481
+ }
+}

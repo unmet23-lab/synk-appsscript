@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "d1",
+ "text": "어디가 아프세요?",
+ "dur": 1.839,
+ "words": [
+  {
+   "text": "어디가",
+   "start": 0.28,
+   "end": 0.624
+  },
+  {
+   "text": "아프세요?",
+   "start": 0.705,
+   "end": 1.816
+  }
+ ],
+ "source": {
+  "key": "a1a5c48f88d64ad345de01b1136223cc",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "동네 의원 진료실. 친절한 의사 선생님이 감기에 걸려 온 어린 환자 쪽으로 몸을 기울이며 다정하게 묻는다.",
+   "next": "언제부터 아팠어요?"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 309
+ }
+}

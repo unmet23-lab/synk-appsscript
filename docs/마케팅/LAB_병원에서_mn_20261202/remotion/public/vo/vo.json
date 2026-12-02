@@ -1,0 +1,147 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+  "name": "우니"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1202,
+  "lufs": -16
+ },
+ "made": "2026-12-02T06:24:30.502Z",
+ "lines": [
+  {
+   "id": "d1",
+   "text": "어디가 아프세요?",
+   "dur": 1.839,
+   "syllablesPerSec": 3.81,
+   "src": "d1.wav",
+   "key": "a1a5c48f88d64ad345de01b1136223cc",
+   "words": 2
+  },
+  {
+   "id": "m1",
+   "text": "열이 나요…",
+   "dur": 1.058,
+   "syllablesPerSec": 3.78,
+   "src": "m1.wav",
+   "key": "e29900c2c6220da93996cc802d763777",
+   "words": 2
+  },
+  {
+   "id": "m1b",
+   "text": "열이, 나요…",
+   "dur": 1.464,
+   "syllablesPerSec": 2.73,
+   "src": "m1b.wav",
+   "key": "f3bdd9ff9231d4cf4f27449f521f6a36",
+   "words": 2
+  },
+  {
+   "id": "m2",
+   "text": "기침이 나요…",
+   "dur": 1.173,
+   "syllablesPerSec": 4.26,
+   "src": "m2.wav",
+   "key": "71af8f7912189d9522f4a1fe05dd41ad",
+   "words": 2
+  },
+  {
+   "id": "m2b",
+   "text": "기침이, 나요…",
+   "dur": 1.405,
+   "syllablesPerSec": 3.56,
+   "src": "m2b.wav",
+   "key": "61465efa7d4cb1e2943e5f65a33045d9",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "목이 아파요…",
+   "dur": 1.512,
+   "syllablesPerSec": 3.31,
+   "src": "m3.wav",
+   "key": "a79aad5aa764b5de6d7c762cc50f6614",
+   "words": 2
+  },
+  {
+   "id": "m3b",
+   "text": "목이, 아파요…",
+   "dur": 1.513,
+   "syllablesPerSec": 3.3,
+   "src": "m3b.wav",
+   "key": "2f2cf41077ceccc32a7097a9c33a2dc4",
+   "words": 2
+  },
+  {
+   "id": "m4",
+   "text": "머리가 아파요…",
+   "dur": 1.243,
+   "syllablesPerSec": 4.83,
+   "src": "m4.wav",
+   "key": "39d11f6ecdd255050969d4a0b8b019af",
+   "words": 2
+  },
+  {
+   "id": "m4b",
+   "text": "머리가, 아파요…",
+   "dur": 1.461,
+   "syllablesPerSec": 4.11,
+   "src": "m4b.wav",
+   "key": "c2f2fb045728a9fc6f05dfd4dcb832f9",
+   "words": 2
+  },
+  {
+   "id": "d2",
+   "text": "주사 맞고 가세요~",
+   "dur": 1.553,
+   "syllablesPerSec": 4.51,
+   "src": "d2.wav",
+   "key": "8744c17d290b82c01f84f4924354478e",
+   "words": 3
+  },
+  {
+   "id": "m5",
+   "text": "다 나았어요!",
+   "dur": 1.079,
+   "syllablesPerSec": 4.63,
+   "src": "m5.wav",
+   "key": "ce22832d4671ad5a0749cf27c558140e",
+   "words": 2
+  },
+  {
+   "id": "c1",
+   "text": "콜록, 콜록!",
+   "dur": 0.828,
+   "syllablesPerSec": 4.83,
+   "src": "c1.wav",
+   "key": "171e5928a7f83fa4a9d7225ee089f75d",
+   "words": 2
+  },
+  {
+   "id": "c2",
+   "text": "콜록!",
+   "dur": 0.421,
+   "syllablesPerSec": 4.75,
+   "src": "c2.wav",
+   "key": "d2afd2e0d8bb11f9bbbfbcbfae6790a8",
+   "words": 1
+  },
+  {
+   "id": "m6",
+   "text": "…기침이 나요…",
+   "dur": 1.451,
+   "syllablesPerSec": 3.45,
+   "src": "m6.wav",
+   "key": "a029467ad06f3d72a34d9eb09d612f8c",
+   "words": 2
+  }
+ ]
+}

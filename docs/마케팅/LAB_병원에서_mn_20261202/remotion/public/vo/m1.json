@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "열이 나요…",
+ "dur": 1.058,
+ "words": [
+  {
+   "text": "열이",
+   "start": 0.18,
+   "end": 0.443
+  },
+  {
+   "text": "나요…",
+   "start": 0.504,
+   "end": 1.058
+  }
+ ],
+ "source": {
+  "key": "e29900c2c6220da93996cc802d763777",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1202,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "감기에 걸려 얼굴이 빨갛게 달아오른 환자가 의사 선생님 앞에서 힘없이, 그래도 또박또박 말한다.",
+   "next": "많이 뜨거워요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 407
+ }
+}
