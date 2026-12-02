@@ -2,6 +2,22 @@ import { trustedGenieApiBase } from './cloud-adapter.mjs';
 
 const unavailable = () => new Error('SYNK_ID_SESSION_UNAVAILABLE');
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const linkRetryMs = [300, 600, 1200, 2400];
+
+function waitForLink(ms, signal) {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    function stop() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener('abort', stop, { once: true });
+  });
+}
 
 /** 같은 출처의 /id/와 SDK가 관리하는 세션을 공유한다. 토큰을 따로 읽거나 쓰지 않는다. */
 export function createIdSession({ apiBase, authUrl, apikey }, {
@@ -59,10 +75,20 @@ export function createIdSession({ apiBase, authUrl, apikey }, {
     else transition('checking', null);
     pending = (async () => {
       try {
-        const res = await fetcher(base + '/session', {
+        const request = {
           cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal,
           headers: { Authorization: 'Bearer ' + token, apikey },
-        });
+        };
+        let res = await fetcher(base + '/session', request);
+        // The portal can publish its Auth session before its first account request links the SYNK ID.
+        // Keep that token unverified while the portal finishes. Rejections of an existing owner stay final.
+        if (!refresh) {
+          for (const ms of linkRetryMs) {
+            if (res.status !== 403 || (await res.json().catch(() => null))?.error !== 'SYNK_ID_REQUIRED') break;
+            await waitForLink(ms, signal);
+            res = await fetcher(base + '/session', request);
+          }
+        }
         if (!res.ok) throw Object.assign(unavailable(), { status: res.status });
         const reply = await res.json();
         signal.throwIfAborted();

@@ -71,7 +71,7 @@ try {
   assert.equal(await hasOriginal(owner),false);
 
   // The expired guest UI deliberately reopens the old release after login. No new page observes the restore.
-  async function loginAfterRestore(account, expectedStatus) {
+  async function loginAfterRestore(account, label, {previousMigration = false, staleClaim = false} = {}) {
     const context = await browser.newContext();
     try {
       const calls = [];
@@ -96,11 +96,26 @@ try {
       await old.locator('#topic').waitFor();
       const current = await context.newPage();
       await current.goto(url + '/qa-account-snapshot');
-      await current.evaluate(async () => {
+      await current.evaluate(async ({previousMigration,staleClaim,owner}) => {
+        if (previousMigration) {
+          // The previous migration left only the empty v1 ledger marker. No live
+          // upgraded page is present when the frozen v1 client restores or logs in.
+          localStorage.setItem('synk-genie:v1', JSON.stringify({events:[],rev:Number.MAX_SAFE_INTEGER,migrated:'indexeddb'}));
+          localStorage.removeItem('synk-genie:guest-claim:v1');
+          return;
+        }
+        if (staleClaim) {
+          // A v1 client that previously got no import response can leave behind
+          // its claim for a post-marker snapshot. Run just the early page guard.
+          localStorage.setItem('synk-genie:v1',JSON.stringify({events:[],rev:Number.MAX_SAFE_INTEGER,migrated:'indexeddb'}));
+          localStorage.setItem('synk-genie:guest-claim:v1',JSON.stringify({owner,guest_rev:2 ** 53,base_rev:0,reset_rev:0}));
+          await import('/legacy-restore-guard.mjs');
+          return;
+        }
         const {BrowserLedger} = await import('/local-ledger.mjs');
         const ledger = await new BrowserLedger(localStorage,indexedDB).open();
         ledger.db.close();
-      });
+      }, {previousMigration,staleClaim,owner:account.owner});
       await current.close();
       await old.locator('#open-drawer').click();
       const chooser = old.waitForEvent('filechooser');
@@ -113,15 +128,17 @@ try {
       assert.ok(calls.some(call => call.op==='ledger' && call.status===200));
       const statuses = calls.filter(call => call.op==='import').map(call => call.status);
       const persisted = await hasOriginal(account);
-      console.log(expectedStatus, '구판 이관 HTTP', statuses, 'SQL 원문', persisted);
-      assert.deepEqual(statuses,[], '구판 게스트 자동 이관 요청');
-      assert.equal(persisted,false);
+      console.log(label, '구판 이관 HTTP', statuses, 'SQL 원문', persisted);
+      assert.deepEqual(statuses,previousMigration ? [200] : [], '구판 게스트 자동 이관 요청');
+      assert.equal(persisted,previousMigration);
     } finally { await context.close(); }
   }
+  await loginAfterRestore(await newAccount(),'이전 표식만 둔 대조군',{previousMigration:true});
   await loginAfterRestore(owner,'철회한 계정');
   const res = await call(owner, 'reset',{base_rev:erased.server_rev});
   await loginAfterRestore(owner,'초기화한 계정');
   await loginAfterRestore(fresh,'다른 첫 계정');
+  await loginAfterRestore(await newAccount(),'구판 복원 판에 남은 이관 예약',{staleClaim:true});
 
   // An upgraded browser cannot cancel an import which the old client already submitted.
   // The receiving account's own erasures and the format of the submitted backup still matter.

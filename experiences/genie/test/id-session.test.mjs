@@ -9,7 +9,7 @@ const apikey = 'synthetic-publishable-key';
 const ownerA = '00000000-1111-4222-8333-aaaaaaaaaaaa', ownerB = '00000000-1111-4222-8333-bbbbbbbbbbbb';
 const session = (name, token = name) => ({ user: { id: 'auth-' + name }, access_token: 'synthetic-' + token });
 
-function fixture(initial, resolveOwner = async () => Response.json({ owner: ownerA }), replace = {}) {
+function fixture(initial, resolveOwner = async () => Response.json({ owner: ownerA }), replace = {}, timeoutMs = 8000) {
   let notify, stopped = false;
   const storage = new Map(), calls = [];
   const auth = {
@@ -18,6 +18,7 @@ function fixture(initial, resolveOwner = async () => Response.json({ owner: owne
     ...replace,
   };
   const options = {
+    timeoutMs,
     storage: { setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) },
     createClient(url, publicKey, options) {
       assert.equal(url, authUrl);
@@ -40,6 +41,80 @@ function fixture(initial, resolveOwner = async () => Response.json({ owner: owne
 }
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r; }); return { resolve, promise }; }
 async function settle() { await new Promise(resolve => setImmediate(resolve)); }
+
+test('첫 로그인은 계정 포털이 SYNK ID를 연결하는 동안만 확인을 재시도한다', {timeout:4000}, async () => {
+  let linked = false;
+  const f = fixture(null, async () => linked
+    ? Response.json({owner:ownerA})
+    : Response.json({error:'SYNK_ID_REQUIRED'},{status:403}));
+  await f.provider.open();
+  const authenticated = new Promise(resolve => f.provider.subscribeSession(() => {
+    if (f.provider.status === 'authenticated') resolve();
+  }));
+  f.emit('SIGNED_IN', session('a'));
+  await settle();
+  assert.equal(f.provider.status,'checking');
+  assert.throws(() => f.provider.getSession());
+  linked = true;
+  await authenticated;
+  assert.deepEqual(f.calls,['Bearer synthetic-a','Bearer synthetic-a']);
+  assert.deepEqual(f.provider.getSession(),{owner:ownerA,accessToken:'synthetic-a'});
+  f.provider.dispose();
+});
+
+test('계정 연결을 기다리는 동안 로그아웃하면 이전 토큰으로 재요청하지 않는다', async () => {
+  let signal;
+  const f = fixture(null, async req => {
+    signal = req.signal;
+    return Response.json({error:'SYNK_ID_REQUIRED'},{status:403});
+  });
+  await f.provider.open();
+  f.emit('SIGNED_IN', session('a'));
+  await settle();
+  f.emit('SIGNED_OUT', null);
+  assert.equal(signal.aborted,true);
+  await new Promise(resolve => setTimeout(resolve,350));
+  assert.equal(f.provider.getSession(),null);
+  assert.equal(f.calls.length,1);
+  f.provider.dispose();
+});
+
+test('다른 계정을 연결하는 동안 이전 계정 권한을 닫고 새 토큰만 확인한다', {timeout:4000}, async () => {
+  let linked = false, firstSignal;
+  const waiting = deferred();
+  const f = fixture(session('a'), async req => {
+    const token = req.headers.Authorization;
+    if (token === 'Bearer synthetic-a') return Response.json({owner:ownerA});
+    if (token === 'Bearer synthetic-b') { firstSignal = req.signal; waiting.resolve(); }
+    return linked && token === 'Bearer synthetic-b-new'
+      ? Response.json({owner:ownerB})
+      : Response.json({error:'SYNK_ID_REQUIRED'},{status:403});
+  });
+  await f.provider.open();
+  const authenticated = new Promise(resolve => f.provider.subscribeSession(() => {
+    if (f.provider.status === 'authenticated') resolve();
+  }));
+  f.emit('SIGNED_IN', session('b'));
+  await waiting.promise;
+  assert.equal(f.provider.status,'checking');
+  assert.throws(() => f.provider.getSession());
+  linked = true;
+  f.emit('TOKEN_REFRESHED', session('b','b-new'));
+  await authenticated;
+  assert.equal(firstSignal.aborted,true);
+  assert.deepEqual(f.calls,['Bearer synthetic-a','Bearer synthetic-b','Bearer synthetic-b-new']);
+  assert.deepEqual(f.provider.getSession(),{owner:ownerB,accessToken:'synthetic-b-new'});
+  f.provider.dispose();
+});
+
+test('계정이 연결되지 않으면 전체 확인 시간 안에 종료하고 토큰을 사용하지 않는다', async () => {
+  const f = fixture(session('a'), async () => Response.json({error:'SYNK_ID_REQUIRED'},{status:403}), {}, 60);
+  await assert.rejects(f.provider.open(),/SYNK_ID_SESSION_UNAVAILABLE/);
+  assert.equal(f.provider.status,'error');
+  assert.equal(f.calls.length,1);
+  assert.throws(() => f.provider.getSession());
+  f.provider.dispose();
+});
 
 test('공식 중앙 세션을 계정 번호로 검증하고 같은 주인의 토큰 갱신만 조용히 반영한다', async () => {
   const f = fixture(session('a'));
@@ -64,6 +139,7 @@ test('세션 없음과 중앙 오류를 구분하며 계정 확인 실패는 게
     await assert.rejects(f.provider.open());
     assert.throws(() => f.provider.getSession());
     assert.equal(f.provider.status, 'error');
+    assert.equal(f.calls.length,1);
   }
   const f = fixture(null, undefined, { getSession: async () => ({ data: { session: null }, error: new Error('storage error') }) });
   const opening = f.provider.open();
@@ -141,13 +217,14 @@ test('같은 주인의 토큰 확인이 잠시 실패하고 옛 요청이 401이
 
 test('같은 주인의 새 토큰을 중앙이 명시적으로 거부하면 이전 검증 상태도 닫는다', async () => {
   const f = fixture(session('a'), async req => req.headers.Authorization.endsWith('revoked')
-    ? new Response(null, {status: 403}) : Response.json({ owner: ownerA }));
+    ? Response.json({error:'SYNK_ID_REQUIRED'},{status:403}) : Response.json({ owner: ownerA }));
   await f.provider.open();
   f.emit('TOKEN_REFRESHED', session('a', 'revoked'));
   await settle();
   assert.equal(f.provider.status, 'error');
   assert.throws(() => f.provider.getSession());
   await assert.rejects(f.provider.sessionForRequest());
+  assert.equal(f.calls.length,2);
 });
 test('토큰 갱신에서 서버가 소유자 없는 200 응답을 주면 계정 확인 오류를 표시한다', async () => {
   for (const invalid of [null, {owner: [ownerA]}]) {

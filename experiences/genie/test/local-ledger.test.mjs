@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocalStorageAdapter, editGuestLedger, guestClaim } from '../public/local-ledger.mjs';
 import { GenieCloudAdapter, prepareGuestVisit } from '../public/cloud-adapter.mjs';
+import { STORAGE_KEY, guardLegacyRestore, legacyMarker, legacyImportMarker } from '../public/legacy-restore-guard.mjs';
+import { LEDGER_FORMAT, SCHEMA_VERSION } from '../../../packages/genie/src/index.mjs';
 
 function setup() {
   const items = new Map();
@@ -19,6 +21,45 @@ function setup() {
   return {store, a, b, locks, save};
 }
 const entry = (id, text) => ({id, type: 'context.stated', payload: {topic: text}});
+
+test('부팅 전 정리는 구판이 이관 표식 위에 쓴 원문만 지우고, 처음 옮길 기록과 초기화 요청은 보존한다', () => {
+  const {store} = setup();
+  const record = {format:LEDGER_FORMAT, schemaVersion:SCHEMA_VERSION, rev:2 ** 53,
+    events:[entry('saved','합성')], settings:{}};
+  for (const untouched of [{...record,rev:3}, {...record,schemaVersion:0}]) {
+    const raw = JSON.stringify(untouched);
+    store.setItem(STORAGE_KEY,raw);
+    guardLegacyRestore(store);
+    assert.equal(store.getItem(STORAGE_KEY),raw);
+    assert.equal(store.getItem(guestClaim),null);
+  }
+  const pending = JSON.stringify({owner:'synthetic',guest_rev:2});
+  store.setItem(guestClaim,pending);
+  store.setItem(STORAGE_KEY,JSON.stringify(record));
+  guardLegacyRestore(store);
+  assert.equal(store.getItem(STORAGE_KEY),legacyMarker);
+  assert.equal(store.getItem(guestClaim),pending);
+  store.removeItem(guestClaim);
+  guardLegacyRestore(store);
+  assert.equal(store.getItem(guestClaim),legacyImportMarker);
+  const reset = JSON.stringify({...record,events:[]});
+  store.setItem(STORAGE_KEY,reset);
+  store.setItem(guestClaim,JSON.stringify({owner:'synthetic',guest_rev:record.rev}));
+  guardLegacyRestore(store);
+  assert.equal(store.getItem(STORAGE_KEY),reset);
+  assert.equal(store.getItem(guestClaim),legacyImportMarker);
+});
+
+test('이관 표시가 남은 옛 키는 읽기 전용 모드에서도 체험 기록이 되지 않는다', () => {
+  const {store} = setup();
+  const row = entry('restored','구판의 합성 입력');
+  store.setItem(STORAGE_KEY,JSON.stringify({events:[row],rev:1,settings:{}}));
+  const guest = new LocalStorageAdapter(STORAGE_KEY,store);
+  assert.deepEqual(guest.load().events,[row]);
+  store.setItem(guestClaim,legacyImportMarker);
+  assert.deepEqual(guest.load().events,[]);
+  assert.ok(store.getItem(STORAGE_KEY).includes(row.payload.topic));
+});
 function deferred() {
   let resolve;
   const promise = new Promise(done => { resolve = done; });

@@ -15,13 +15,19 @@ export function guardLegacyRestore(store) {
     let old;
     try { old = JSON.parse(raw); } catch { return; }
     if (old?.rev !== Number.MAX_SAFE_INTEGER + 1 || old.format !== LEDGER_FORMAT ||
-        old.schemaVersion !== SCHEMA_VERSION || !Array.isArray(old.events) || !old.events.length) return;
+        old.schemaVersion !== SCHEMA_VERSION || !Array.isArray(old.events)) return;
     if (store.getItem(STORAGE_KEY) !== raw) return;
-    store.setItem(STORAGE_KEY, legacyMarker);
+    if (old.events.length) store.setItem(STORAGE_KEY, legacyMarker);
   }
-  // An interrupted older migration may already have a real account reservation.
-  // BrowserLedger moves it under the v1 lock before replacing it.
-  if (store.getItem(guestClaim) === null) store.setItem(guestClaim, legacyImportMarker);
+  // Preserve a genuine pre-migration reservation until the locked transfer.
+  // A v1 claim at 2^53 can only belong to a write made over the migration marker.
+  const claim = store.getItem(guestClaim);
+  if (claim === legacyImportMarker) return;
+  if (claim !== null) {
+    try { if (JSON.parse(claim)?.guest_rev !== Number.MAX_SAFE_INTEGER + 1) return; }
+    catch { return; }
+  }
+  if (store.getItem(guestClaim) === claim) store.setItem(guestClaim, legacyImportMarker);
 }
 
 // ESM runs once per page. The static host imports this before requesting its account config.

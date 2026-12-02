@@ -25,8 +25,13 @@ export class LocalStorageAdapter {
   }
   load() {
     try {
-      const raw = this.store.getItem(this.key);
+      let raw = this.store.getItem(this.key);
       if (raw === null || raw === undefined) return {events: [], settings: {}, rev: 0, resetRev: 0, privacyRev: 0};
+      // A read-only fallback can still see the retired key if setItem is blocked.
+      // The durable v1 claim marks that key as ineligible for display and import.
+      if (this.key === STORAGE_KEY && raw !== legacyMarker && this.store.getItem(guestClaim) === legacyImportMarker) {
+        raw = legacyMarker;
+      }
       const data = JSON.parse(raw);
       if (!Array.isArray(data?.events)) throw new Error('invalid ledger');
       const rev = data?.rev ?? 0;
@@ -96,6 +101,10 @@ export class BrowserLedger extends LocalStorageAdapter {
         // If IndexedDB alone was cleared, neither the v1 import marker nor data
         // left by the retired client belongs to a new guest.
         if (this.key === STORAGE_KEY && this.legacy.getItem(guestClaim) === legacyImportMarker) {
+          const raw = this.legacy.getItem(this.key);
+          // A crash during migration, followed by eviction of IndexedDB, can leave
+          // an unconfirmed pre-marker revision as the only recoverable copy.
+          if (raw && raw !== legacyMarker) this.active.legacyBackupRequired = true;
           this.dirty = true;
           return;
         }
@@ -118,13 +127,20 @@ export class BrowserLedger extends LocalStorageAdapter {
       // Install before exposing the empty ledger marker. A cached v1 page will
       // decline to import even if it is the only tab left when it force-restores.
       if (this.key === STORAGE_KEY && this.legacy.getItem(guestClaim) !== legacyImportMarker) {
-        this.legacy.setItem(guestClaim, legacyImportMarker);
+        try { this.legacy.setItem(guestClaim, legacyImportMarker); }
+        catch (error) {
+          // Once the committed ledger replaces a large v1 value, the fence may fit.
+          if (error?.name !== 'QuotaExceededError') throw error;
+        }
       }
       for (let attempt = 0; attempt < 4; attempt++) {
         this.migrationOutcome = await this.protectLegacy();
         if (this.key !== STORAGE_KEY || this.migrationOutcome === 'conflict' || this.legacy.getItem(this.key) === legacyMarker) break;
       }
       if (this.key === STORAGE_KEY && this.legacy.getItem(this.key) !== legacyMarker) this.migrationOutcome = 'conflict';
+      if (this.key === STORAGE_KEY && this.legacy.getItem(guestClaim) !== legacyImportMarker) {
+        this.legacy.setItem(guestClaim, legacyImportMarker);
+      }
       if (this.key === STORAGE_KEY && this.legacy.getItem(guestVisit) !== null) this.legacy.removeItem(guestVisit);
     };
     try {
@@ -149,6 +165,8 @@ export class BrowserLedger extends LocalStorageAdapter {
     try { old = JSON.parse(raw); } catch { /* Obsolete content is never imported again. */ }
     try { previousRev = JSON.parse(previous)?.rev; } catch { /* No storage event was supplied. */ }
     const former = old?.format === LEDGER_FORMAT && old.schemaVersion === SCHEMA_VERSION && Array.isArray(old.events);
+    if (this.cache.legacyBackupRequired && raw && raw !== legacyMarker &&
+        !(former && old.rev === Number.MAX_SAFE_INTEGER + 1)) return 'conflict';
     const oldReset = former && !old.events.length && old.settings && typeof old.settings === 'object' &&
       !Array.isArray(old.settings) && !Object.keys(old.settings).length &&
       Object.keys(old).length === 5;
@@ -208,10 +226,11 @@ export class BrowserLedger extends LocalStorageAdapter {
       applied = Boolean(outcome);
     }
     if (raw !== legacyMarker && this.legacy.getItem(this.key) === raw) this.legacy.setItem(this.key, legacyMarker);
-    if (this.cache.legacyPending && this.legacy.getItem(this.key) === legacyMarker) {
+    if ((this.cache.legacyPending || this.cache.legacyBackupRequired) && this.legacy.getItem(this.key) === legacyMarker) {
       await this.transact(() => {
-        if (this.active.legacyPending) {
+        if (this.active.legacyPending || this.active.legacyBackupRequired) {
           delete this.active.legacyPending;
+          delete this.active.legacyBackupRequired;
           this.dirty = true;
         }
       });

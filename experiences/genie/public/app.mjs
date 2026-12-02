@@ -2433,7 +2433,12 @@ async function start() {
       if (e.key === STORAGE_KEY) void protectLegacy(e.newValue, e.oldValue);
       else if (e.key === null) void protectLegacy();
     });
-    window.addEventListener('focus', () => { void protectLegacy(); });
+    // A suspended page may miss the storage event for a genuine v1 reset.
+    // The early guard leaves that empty record for IndexedDB to reconcile.
+    const checkOnReturn = () => { void protectLegacy(); };
+    window.addEventListener('focus', checkOnReturn);
+    window.addEventListener('pageshow', checkOnReturn);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkOnReturn(); });
     await opened;
     opening = false;
     if (guestStorage.migrationOutcome === 'conflict') state.storageWritable = false;
