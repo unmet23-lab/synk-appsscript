@@ -206,6 +206,16 @@
 - **가져온 것.** 겉은 참고 사이트가 아니라 솔리오 앱 CSS(`desktop/renderer/orb-face.css`) 값을 그대로 옮겼다. 참고에서는 짜임 셋만 가져와 시안 가(멈춘 것부터), 나(하루 시간줄), 다(흐름도)로 나눴다.
 - 캡처, 잰 값, 스크립트: 보관함 `조사/디자인참고_20261106/워크플로우계기판_20261203/`(`shoot.mjs`, `m.json`, `_sheet-*.jpg`, 시안에 심은 조각 `crops/`와 `crop.py`). 시안: [솔리오 워크플로우 계기판 시안 README](../솔리오_워크플로우계기판_20261203/README.md).
 
+## 5-11. 광고 의뢰 손님 앱 견줌(2026-12-03, PULSE 고객 앱 진단)
+
+유호님이 PULSE 고객 앱을 보시고 「지금 뭔가 조잡하고 끌리는 느낌이아니야」라고 하셔서, 라이브 앱 24화면을 손님 순서대로 찍어 재고 같은 일을 하는 서비스 22곳(44쪽)을 넓은 화면과 휴대폰으로 찍어 쟀다.
+
+- **본 곳.** AI 광고 도구(Creatify, Arcads, HeyGen, Captions, Icon, Pippit, MakeUGC), 제작 대행(Superside, Designjoy, ManyPixels, Kimp), 시안 검토(Frame.io, Wipster, Filestage), 의뢰 양식과 고객 포털(Typeform, Tally, HoneyBook, Moxo, Assembly), 국내(토스, 크몽, 스마트스토어). copilot.com은 Microsoft Copilot 로그인으로 넘어가서 이름을 바꾼 Assembly를 쟀다.
+- **잰 값.** 한 쪽의 단추 생김새는 중간값 2가지(많아야 3), 서체 2벌, 강조색 2가지다. 국내 7쪽의 첫 제목은 모두 굵기 700 고딕(Pretendard, 토스 전용 서체)이다. 우리 앱은 여정 전체에 단추 26가지, 글자 크기 17가지, 굵기 9가지, 서체 3벌이고, 한국어 제목은 Noto Serif KR 300(숫자와 영문만 고딕)이다.
+- **일하는 방식.** AI 광고 도구는 첫 화면이 곧 의뢰 칸이다(Creatify, Arcads는 제품 주소 한 줄, Pippit, Captions, HeyGen은 상품 사진 한 장과 한 문장). 시안 검토는 영상 위 시점 의견과 늘 보이는 회차 번호를 두고, 승인은 편별 승인, 모두 승인, 검토 끝으로 나눠 받는다(단추 하나로 끝나는 곳은 없다). Icon은 대본을 보고 나서 결제하는 우리와 같은 시점인데, 값과 날짜가 박힌 일곱 단계와 환불 약속을 첫 화면에 둔다. 크몽의 믿음 신호는 홈이 아니라 상품 상세의 값 카드 옆에 있다.
+- **Recent.design(12-01 글까지).** Team Profile Cards(2,338), Liquid Stepper Interaction(1,875), Status Chip Components(1,580), Bills Date Picker Widget(1,410), Portfolio Timeline with Previews(701).
+- 캡처, 잰 값, 스크립트: 보관함 `조사/디자인참고_20261106/PULSE고객앱_20261203/`(`shoot.mjs`, `m.json`과 고친 값 `fix.json`, 묶음 판 `_sheet-1~5`, 제품 화면 조각 `crops/`와 `_sheet-product-ui*.jpg`, Recent `recent/top.json`). 진단서는 비공개 아티팩트 「PULSE 고객 앱 진단」이다.
+
 ## 6. 다시 재는 법
 
 보관함 폴더의 스크립트를 그 폴더에서 돌린다(Playwright는 저장소 `node_modules`, 브라우저는 설치된 크롬).
