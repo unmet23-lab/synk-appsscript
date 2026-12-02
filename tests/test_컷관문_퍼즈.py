@@ -78,7 +78,9 @@ class 컷관문시험(unittest.TestCase):
     def 실행(self, seq, 항목="틀,얼굴", 그림=True):
         경로 = self.편 / "컷표.json"
         경로.write_text(json.dumps(seq, ensure_ascii=False), encoding="utf-8")
-        인자 = [str(경로), "--항목", 항목, "--json"]
+        인자 = [str(경로), "--json"]
+        if 항목 is not None:
+            인자.extend(["--항목", 항목])
         if 그림:
             인자.extend(["--그림", str(self.정지)])
         출력 = io.StringIO()
@@ -192,6 +194,7 @@ class 컷관문시험(unittest.TestCase):
         seq = 표(줄("C1", t=0, dur=1, 감정자리="수아 — 놀람"),
                 줄("C2", t=1, dur=1, 시작그림="정지/C1.png", 같은판="같은 시작 화면"),
                 줄("C2", t=2, dur=1, 시작그림="정지/복제.png", 감정자리="수아 — 놀람"),
+                줄("C2", t=2.5, dur=0.5, 시작그림=str(self.정지 / "C1.png")),
                 줄("C3", t=3, dur=1, 시작그림="정지/C1.png", 이어찍기=True),
                 줄("C3", t=4, dur=1, 시작그림="정지/넓은.png"))
         파일 = self.편 / "컷표.json"
@@ -199,10 +202,14 @@ class 컷관문시험(unittest.TestCase):
         출력 = self.편 / "교체시험"
         돌리기 = 관문.돌리기
         얼굴폭 = []
+        기록 = 관문.컷표읽기().읽은표.관문칸열쇠기록
+
+        def 교체후기록(읽은, 선택):
+            표식그리기(self.정지 / "C1.png", 45)
+            기록(읽은, 선택)
 
         def 교체후실행(명령, 시간=1200, 입력=None):
             if "--관문입력" in 명령:
-                표식그리기(self.정지 / "C1.png", 45)
                 파일.write_text(json.dumps(표(줄("다른컷"))), encoding="utf-8")
                 # 실제 자식 프로세스와 같은 표·그림 입력을 표식 검출기로도 재서 픽셀까지 대조한다.
                 화면 = io.StringIO()
@@ -212,7 +219,8 @@ class 컷관문시험(unittest.TestCase):
                 얼굴폭.extend(v["값"]["얼굴폭"] for v in json.loads(화면.getvalue()) if v["항목"] == "얼굴")
             return 돌리기(명령, 시간, 입력)
 
-        with patch.object(관문, "돌리기", side_effect=교체후실행), io.TextIOWrapper(io.BytesIO()) as 숨김:
+        with patch.object(관문.컷표읽기().읽은표, "관문칸열쇠기록", 교체후기록), \
+                patch.object(관문, "돌리기", side_effect=교체후실행), io.TextIOWrapper(io.BytesIO()) as 숨김:
             with redirect_stdout(숨김):
                 관문.main([str(파일), "--관문", "굽기전", "--출력", str(출력)])
         self.assertEqual(얼굴폭, [20.0, 20.0])
@@ -237,6 +245,36 @@ class 컷관문시험(unittest.TestCase):
         self.assertEqual(얼굴["등급"], "확인")
         self.assertTrue(any(v["항목"] == "틀" and v["등급"] == "걸림" and "수아" in v["글"]
                             and "감정자리" in v["글"] for v in 결과))
+
+    def test_다인물의_몸_연기와_없는_그림은_알림이고_콘티_단계는_조용하다(self):
+        # 11-20 설계 검토 6: 다인물 확인은 얼굴을 재는 토막에만 붙는다. 몸 갈래와 그림이 없는 토막은 사람 수와 관계없이 알림이다.
+        seq = 표(줄("C1", 인물=["수아", "엄마"], 그림인물=["엄마"], 감정자리="수아 — 놀람", 감정부위="손"))
+
+        def 얼굴줄(항목=None, 그림=False):
+            return [(r["등급"], r["글"]) for r in self.실행(seq, 항목, 그림) if r["항목"] == "얼굴"]
+
+        def 얼굴등급(항목=None, 그림=False):
+            return [등급 for 등급, _ in 얼굴줄(항목, 그림)]
+
+        (등급, 글), = 얼굴줄()  # 기본 폴더에서 시작 그림을 찾은 다인물 손 연기
+        self.assertEqual(등급, "알림")
+        self.assertIn("관문의 눈", 글)
+        seq["detail"][0]["시작그림"] = "정지/없음.png"
+        for 부위 in ("얼굴", "손"):
+            with self.subTest(부위=부위):
+                seq["detail"][0]["감정부위"] = 부위
+                self.assertEqual(얼굴등급(그림=True), ["알림"])
+        self.편 = self.편 / "콘티"
+        self.편.mkdir()
+        self.정지 = self.편 / "정지"  # 그림도 폴더도 준비되지 않은 콘티 단계
+        for 부위 in ("얼굴", "손"):
+            with self.subTest(부위=부위):
+                seq["detail"][0]["감정부위"] = 부위
+                self.assertEqual(얼굴등급(), [])
+                self.assertEqual(얼굴등급("얼굴"), [])
+        seq["detail"][0].update(인물=["수아"], 그림인물=["수아"], 감정부위="얼굴")
+        self.assertEqual(얼굴등급("얼굴"), [])
+        self.assertEqual(얼굴등급("얼굴", 그림=True), ["알림"])
 
     def test_그림에만_있는_감정인물과_소수폭(self):
         # T27 후속 GA5, GA6. 얼굴 검출기 원래 형식 (x, y, w, h)의 소수를 입력한다.
@@ -285,6 +323,31 @@ class 컷관문시험(unittest.TestCase):
         얼굴, = [v for v in self.실행(seq) if v["항목"] == "얼굴"]
         self.assertEqual(얼굴["등급"], "확인")
         self.assertNotIn("얼굴폭", 얼굴.get("값", {}))
+
+    def test_감정토막을_대신해_잰_다른_사람의_얼굴(self):
+        첫토막 = 줄("C1", 인물=[], 감정자리="수아 — 놀람")
+        엄마 = 줄("C1", 인물=["엄마"], 시작그림="정지/C2.png")
+        없는토막 = 표(엄마)
+        없는토막["사건"] = [{"이름": "놀람", "감정": "C1#2"}]
+        자기토막 = 표({**엄마, "감정자리": "엄마 — 놀람"})
+        for seq, 등급 in [(표(첫토막, 엄마), "확인"), (없는토막, "확인"), (자기토막, "통과")]:
+            with self.subTest(seq=seq):
+                얼굴, = [x for x in self.실행(seq, 항목="얼굴") if x["항목"] == "얼굴"]
+                self.assertEqual(얼굴["값"]["얼굴폭"], 40)
+                self.assertEqual(얼굴["등급"], 등급)
+                if 등급 == "확인":
+                    self.assertIn("대신 다른 토막", 얼굴["글"])
+        직접 = {**엄마, "감정자리": "엄마 — 놀람"}
+        for 뒷토막 in ([], [엄마]):
+            결과 = self.실행(표(첫토막, 직접, *뒷토막), 항목="얼굴")
+            얼굴 = [x for x in 결과 if x["항목"] == "얼굴"]
+            self.assertEqual(sorted(x["등급"] for x in 얼굴), ["통과", "확인"])
+            맞는 = next(x for x in 얼굴 if x["등급"] == "통과")
+            self.assertIn("2번째 토막", 맞는["글"])
+            self.assertNotIn("대신", 맞는["글"])
+            미확인 = next(x for x in 얼굴 if x["등급"] == "확인")
+            self.assertIn("1번째 토막", 미확인["글"])
+            self.assertEqual("값" in 미확인, bool(뒷토막))
 
     def test_토막_중복은_앵글비율에_한번(self):
         흔함 = {**앵글, "크기": "허리 위"}

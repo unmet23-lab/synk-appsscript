@@ -766,9 +766,12 @@ class 읽은표:
             g = 컷표.get(컷, {}).get(판값)
             if g is not None:
                 칸열쇠 = {}
+                고른지문 = 파일지문(g["사본"]) if g["사본"] else None
                 for _, v in 적힘:
                     if v not in 칸열쇠:
-                        칸열쇠[v] = ("지문", 파일지문(g["사본"])) if g["사본"] and v == g["글"] else 그림열쇠(v, self.편)
+                        경로 = 그림경로(v, self.편)
+                        고른파일 = v == g["글"] or (경로 is not None and 경로.resolve() == g["경로"])
+                        칸열쇠[v] = ("지문", 고른지문) if 고른지문 and 고른파일 else 그림열쇠(v, self.편)
                 g["칸열쇠"] = 칸열쇠
 
     def 불변식(self):
