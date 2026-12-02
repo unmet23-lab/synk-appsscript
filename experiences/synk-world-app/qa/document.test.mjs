@@ -6,7 +6,7 @@ import {renderWorldDocument} from '../document.mjs';
 const source=fs.readFileSync(new URL('../../brand-opening/home.html',import.meta.url),'utf8');
 for(const basePath of ['/','/world/','/preview/world/'])test(`Connected Maru mounts once at ${basePath}`,()=>{
  const html=renderWorldDocument(source,{mode:'account',basePath});
- assert.match(html,/id="home-main"/);
+ assert.match(html,/<nav[^>]*aria-labelledby="home-skip">\s*<a[^>]*id="home-skip" href="#home-main"[^>]*>[^<]+<\/a>\s*<\/nav>[\s\S]*?<main id="home-main" tabindex="-1">/);
  assert.match(html,/id="world-panel"/);
  assert.equal((html.match(/type="module"/g)||[]).length,1,'only authenticated shell bootstraps the home');
  assert.ok(html.includes(`src="${basePath}app-shell.mjs"`));

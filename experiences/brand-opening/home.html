@@ -26,8 +26,10 @@
   <script type="module" src="home.mjs"></script>
 </head>
 <body>
-<a class="skip-link" href="#home-main" data-i18n="home.skip">본문으로 이동</a>
 <div class="world-shell" data-entry="restoring" data-place="town">
+  <nav aria-labelledby="home-skip">
+    <a class="skip-link" id="home-skip" href="#home-main" data-i18n="home.skip">본문으로 이동</a>
+  </nav>
   <main id="home-main" tabindex="-1">
     <section class="town-scene" aria-label="세 친구가 사는 우리 동네" data-i18n-label="home.townScene"></section>
     <section class="maru-scene" aria-label="나의 방에서 함께하는 3D 까몽, 몽글, 마린" data-i18n-label="home.roomScene">
