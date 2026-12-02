@@ -1,4 +1,5 @@
 // 계정 원본과 미전송 쓰기는 탭 메모리에만 둔다. 서버 판 번호와 화면의 로컬 판 번호는 독립적이다.
+import { applyRedactions } from '../../../packages/genie/src/ledger.mjs';
 /** @typedef {{owner: string, accessToken: string}} GenieSession 검증된 SYNK ID와 기존 접근 토큰 */
 /**
  * @typedef {object} GenieConfig
@@ -11,6 +12,7 @@
 /** @typedef {{owner:string, server_rev:number, reset_rev:number, full:boolean, events:object[]}} LedgerReply */
 const fail = (code, status = 0) => Object.assign(new Error(code), { code, status });
 const guestClaim = 'synk-genie:guest-claim:v1';
+const guestVisit = 'synk-genie:guest-visit:v1';
 const generateRoutes = new Set(['generate-ab', 'before-after', 'refine', 'proof-task']);
 
 export function trustedGenieApiBase(value, page = globalThis.location?.href) {
@@ -20,6 +22,46 @@ export function trustedGenieApiBase(value, page = globalThis.location?.href) {
   if ((url.protocol !== 'https:' && !(loopback && url.protocol === 'http:'))
       || url.username || url.password || url.search || url.hash) throw fail('INVALID_API_BASE');
   return url.href.replace(/\/+$/, '');
+}
+
+function readVisit(guest) {
+  try {
+    const visit = JSON.parse(guest.store.getItem(guestVisit));
+    if (/^[a-f0-9]{32}$/.test(visit?.guest_id) && typeof visit.guest_ticket === 'string' && visit.guest_ticket) return visit;
+  } catch { /* 저장 공간을 쓰지 못하거나 방문 표가 없다. */ }
+  return null;
+}
+
+/** 새 게스트 체험이 시작되기 전의 서버 시각표. 기존 사건이나 백업을 새 표에 편입시키지 않는다. */
+export async function prepareGuestVisit(config, guest, { locks = globalThis.navigator?.locks, fetcher = globalThis.fetch } = {}) {
+  if (!config?.apiBase || config.getSession() || !guest?.store || !locks) return;
+  try {
+    await locks.request(guestClaim, async () => {
+      const start = guest.load();
+      if (start.corrupt || start.events.length || guest.store.getItem(guestClaim)
+          || readVisit(guest)?.emptyRev === start.rev) return;
+      const base = trustedGenieApiBase(config.apiBase);
+      const res = await fetcher(base + '/guest-start', {
+        credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+        headers: config.apikey ? { apikey: config.apikey } : {}, signal: AbortSignal.timeout(3500),
+      });
+      if (!res.ok) return;
+      const visit = await res.json();
+      const now = guest.load();
+      if (config.getSession() || now.corrupt || now.rev !== start.rev || now.events.length
+          || !/^[a-f0-9]{32}$/.test(visit?.guest_id) || typeof visit.guest_ticket !== 'string' || !visit.guest_ticket) return;
+      guest.store.setItem(guestVisit, JSON.stringify({ emptyRev: now.rev, guest_id: visit.guest_id, guest_ticket: visit.guest_ticket }));
+    });
+  } catch { /* 시각표가 없어도 로컬 체험은 계속된다. */ }
+}
+
+export function guestEventId(id, guest) {
+  const visit = readVisit(guest);
+  if (!visit) return id;
+  const record = guest.load();
+  if (record.corrupt || (!record.events.length && record.rev !== visit.emptyRev)
+      || record.events.some(e => typeof e?.id !== 'string' || !e.id.startsWith(visit.guest_id + '.'))) return id;
+  return visit.guest_id + '.' + id;
 }
 
 export class GenieCloudAdapter {
@@ -61,21 +103,32 @@ export class GenieCloudAdapter {
     return session;
   }
   async request(path, body, signal) {
-    const { accessToken } = this.session();
+    let { accessToken } = this.session();
+    if (this.config.sessionForRequest) {
+      const verified = await this.config.sessionForRequest();
+      if (verified.owner !== this.owner || this.life.signal.aborted) throw fail('SESSION_CHANGED', 401);
+      accessToken = verified.accessToken;
+    }
     const signals = [this.life.signal, AbortSignal.timeout(35000)];
     if (signal) signals.push(signal);
     const headers = { Authorization: 'Bearer ' + accessToken, 'X-Genie-Owner': this.owner };
     if (this.config.apikey) headers.apikey = this.config.apikey;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const response = await this.fetcher(this.base + '/' + path, {
+    const requestSignal = AbortSignal.any(signals);
+    const fetcher = this.fetcher;
+    const response = await fetcher(this.base + '/' + path, {
       method: body === undefined ? 'GET' : 'POST', headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
-      signal: AbortSignal.any(signals),
+      signal: requestSignal,
     });
     const data = await response.json();
+    requestSignal.throwIfAborted();
     this.session();
     if (!response.ok || data?.ok === false) {
+      if ([401, 403].includes(response.status) && this.config.superseded?.(accessToken)) {
+        throw fail('TOKEN_REFRESH_PENDING');
+      }
       const error = fail(data?.error?.code ?? data?.error ?? 'REQUEST_FAILED', response.status);
       error.data = data;
       throw error;
@@ -88,16 +141,23 @@ export class GenieCloudAdapter {
         || !Number.isSafeInteger(reply.reset_rev) || reply.reset_rev < this.resetRev || reply.reset_rev > reply.server_rev
         || typeof reply.full !== 'boolean' || !Array.isArray(reply.events)
         || (reply.reset_rev > this.resetRev && !reply.full)) throw fail('INVALID_SNAPSHOT');
+    if (reply.reset_rev !== this.resetRev && this.ready) this.resetChanged = true;
     if (reply.full) this.confirmed.clear();
     for (const event of reply.events) this.confirmed.set(event.id, event);
     this.serverRev = reply.server_rev;
     this.resetRev = reply.reset_rev;
   }
-  publish() {
-    const events = [...this.confirmed.values()].sort((a, b) => a.seq - b.seq);
-    if (JSON.stringify(events) === JSON.stringify(this.data.events)) return;
+  publish(pendingRetractions = []) {
+    let events = [...this.confirmed.values()].sort((a, b) => a.seq - b.seq);
+    if (pendingRetractions.length) {
+      let seq = events.at(-1)?.seq ?? 0;
+      events = applyRedactions([...events, ...pendingRetractions.map(e => ({...e, seq: ++seq}))]);
+    }
+    if (!this.resetChanged && JSON.stringify(events) === JSON.stringify(this.data.events)) return;
     this.data = { ...this.data, events, rev: this.data.rev + 1 };
-    if (this.ready) this.onChange();
+    const reset = Boolean(this.resetChanged);
+    this.resetChanged = false;
+    if (this.ready) this.onChange({ reset });
   }
   async connect({ guest } = {}) {
     this.receive(await this.request('ledger'));
@@ -111,24 +171,39 @@ export class GenieCloudAdapter {
         let claim;
         try {
           const prior = guest.store.getItem(guestClaim);
-          claim = prior ? JSON.parse(prior) : { owner: this.owner, base_rev: this.serverRev, guest_rev: record.rev };
+          claim = prior ? JSON.parse(prior) : {
+            owner: this.owner, base_rev: this.serverRev, reset_rev: this.resetRev, guest_rev: record.rev,
+          };
           if (claim.owner !== this.owner || claim.guest_rev !== record.rev) { status = 'guest_busy'; return; }
           guest.store.setItem(guestClaim, JSON.stringify(claim));
         } catch { status = 'guest_busy'; return; }
-        try {
-          this.receive(await this.request('import', {
-            base_rev: claim.base_rev, events: record.events, channel: this.config.channel ?? 'web',
-          }));
-        } catch (error) {
-          if (error.status !== 409) throw error;
-          this.receive(await this.request('ledger'));
-          // If only the acknowledgement was lost, all submitted IDs already belong to this account.
-          if (this.resetRev > claim.base_rev || !record.events.every(e => this.confirmed.has(e.id))) {
-            status = 'guest_conflict'; return;
+        const visit = readVisit(guest);
+        const hasTicket = visit && record.events.every(e => typeof e?.id === 'string' && e.id.startsWith(visit.guest_id + '.'));
+        for (let attempt = 0; ; attempt++) {
+          try {
+            this.receive(await this.request('import', {
+              base_rev: claim.base_rev, events: record.events, channel: this.config.channel ?? 'web',
+              ...(hasTicket ? { guest_ticket: visit.guest_ticket } : {}),
+            }));
+            break;
+          } catch (error) {
+            if (error.status !== 409) throw error;
+            if (error.code === 'GUEST_CONTEXT_REQUIRED') { status = 'guest_context_required'; return; }
+            this.receive(await this.request('ledger'));
+            if (claim.reset_rev !== this.resetRev || error.code === 'GUEST_RESET_CONFLICT') {
+              status = 'guest_conflict'; return;
+            }
+            // 응답만 잃은 경우. 같은 세대에 현재 게스트 사건이 모두 받아들여졌다.
+            if (record.events.every(e => this.confirmed.has(e.id))) break;
+            if (guest.load().rev !== record.rev) { status = 'guest_busy'; return; }
+            claim.base_rev = this.serverRev;
+            guest.store.setItem(guestClaim, JSON.stringify(claim));
+            if (attempt >= 2) { status = 'guest_busy'; return; }
           }
         }
         if (guest.load().rev !== record.rev || !guest.reset(record.rev).ok) { status = 'guest_busy'; return; }
         guest.store.removeItem(guestClaim);
+        guest.store.removeItem(guestVisit);
         imported = true;
       });
     }
@@ -168,14 +243,14 @@ export class GenieCloudAdapter {
     if (kind === 'conflict' && generation === this.resetRev) {
       for (const e of negatives) if (!this.confirmed.has(e.id)) this.pending.add(e.id);
     }
-    if (!this.pending.size) this.publish();
+    this.publish(negatives.filter(e => this.pending.has(e.id)));
     this.report(kind);
   }
   async exchange() {
     let conflicts = 0;
     do {
       const before = this.serverRev;
-      const events = this.data.events.filter(e => this.pending.has(e.id));
+      const events = this.data.events.filter(e => this.pending.has(e.id)).slice(0, 256);
       try {
         const reply = events.length ? await this.request('push', {
           base_rev: before, events, channel: this.config.channel ?? 'web',
@@ -243,6 +318,6 @@ export class GenieCloudAdapter {
     this.confirmed.clear();
     this.pending.clear();
     this.data = { events: [], settings: {}, rev: this.data.rev + 1 };
-    this.onChange();
+    this.onChange({ reset: true });
   }
 }

@@ -2,6 +2,8 @@
 // 모든 동적 글은 textContent와 createElement로만 그린다(HTML 문자열로 그리지 않는다).
 
 import * as G from '/packages/genie/src/index.mjs';
+import { GenieCloudAdapter, guestEventId, prepareGuestVisit } from './cloud-adapter.mjs';
+import { pageIdSession } from './id-session.mjs';
 
 // ─── 저장소 어댑터 ──────────────────────────────────────────────────
 // StorageAdapter 인터페이스: load() → { events, settings, rev }, save({ events, settings }, baseRev) → { ok, rev, conflict },
@@ -88,6 +90,7 @@ function createStorage() {
 }
 
 function readDraft() {
+  if (cloud) return null;
   try {
     const raw = window.sessionStorage.getItem(DRAFT_KEY);
     const data = raw ? JSON.parse(raw) : null;
@@ -98,6 +101,7 @@ function readDraft() {
 }
 
 function writeDraft(value) {
+  if (cloud) return;
   try {
     if (value) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(value));
     else window.sessionStorage.removeItem(DRAFT_KEY);
@@ -187,11 +191,21 @@ function fallbackText(reason) {
   return FALLBACK_REASONS[reason] ?? '실제 AI 연결이 잠시 막혔어요.';
 }
 
+const UNKNOWN_BACKUP_TASK = '백업에 어느 과제에서 나온 글인지 확인하기 어려운 항목이 있어 복원을 멈췄어요.';
 const NOT_SAVED = '화면에서는 바뀌었지만 이 브라우저에 저장하지 못했어요. 기억 서랍에서 백업 파일을 받아 두세요.';
 
 // ─── 상태 ───────────────────────────────────────────────────────────
 
-const { adapter: storage, writable: STORAGE_WRITABLE } = createStorage();
+const { adapter: guestStorage, writable: STORAGE_WRITABLE } = createStorage();
+let cloudConfig = window.SYNK_GENIE;
+let storage = guestStorage;
+let cloud = null;
+let appReady = false;
+let cloudStatus = '';
+function newEventId() {
+  const id = uuid();
+  return !cloud && cloudConfig ? guestEventId(id, guestStorage) : id;
+}
 
 const QUICK_EXAMPLES = Object.freeze({
   work: [
@@ -372,7 +386,7 @@ function refresh({ save = true } = {}) {
 }
 
 function add(type, payload, eventOrigin = origin()) {
-  const id = uuid();
+  const id = newEventId();
   const res = G.appendEvent(state.ledger, { id, timestamp: new Date().toISOString(), origin: eventOrigin, type, payload });
   state.ledger = res.ledger;
   const saved = refresh();
@@ -406,15 +420,19 @@ function apply(result) {
 }
 
 function stamp() {
-  return { id: uuid(), timestamp: new Date().toISOString(), origin: origin() };
+  return { id: newEventId(), timestamp: new Date().toISOString(), origin: origin() };
 }
 
 function ledgerFrom(events) {
   return G.restoreLedger(G.createLedger(), { events }, { mode: 'replace' }).ledger;
 }
 
+function latestTask(profile) {
+  return profile?.layers.context.tasks.reduce((latest, item) => !latest || item.lastSeq > latest.lastSeq ? item : latest, null);
+}
+
 /** 다른 탭이 저장한 판을 불러온다. 지운 기록이 있으면 진행 중인 요청을 끊고 화면의 원문도 비운다. */
-function syncFromStorage({ force = false } = {}) {
+function syncFromStorage({ force = false, reset = false } = {}) {
   const saved = storage.load();
   if (saved.corrupt) return;
   if (!force && saved.rev <= state.rev) return;
@@ -426,7 +444,13 @@ function syncFromStorage({ force = false } = {}) {
   }
   const before = new Map(state.ledger.events.map((e) => [e.id, e]));
   const after = new Map(next.events.map((e) => [e.id, e]));
-  const destructive = [...before.values()].some((e) => !after.has(e.id) || (after.get(e.id).redacted === true && e.redacted !== true));
+  const priorTask = latestTask(state.profile);
+  const destructive = reset || [...before.values()].some(e => {
+    const updated = after.get(e.id);
+    return !updated || (updated.redacted && (!e.redacted ||
+      JSON.stringify(updated.payload) !== JSON.stringify(e.payload) ||
+      updated.redactedKeys?.some(key => !e.redactedKeys?.includes(key))));
+  });
   state.ledger = next;
   state.rev = saved.rev;
   state.saveBlocked = false;
@@ -435,7 +459,7 @@ function syncFromStorage({ force = false } = {}) {
   compileNow();
   if (destructive) {
     bumpLedger();
-    if (!next.events.length) {
+    if (!next.events.length || cloud) {
       // 다른 탭에서 전체 초기화했다.
       stopMic();
       state.ui = freshUi();
@@ -444,10 +468,20 @@ function syncFromStorage({ force = false } = {}) {
       writeDraft(null);
       if (state.drawerOpen) closeDrawer();
       renderBanner();
+      if (next.events.length) resumeFromLedger();
     } else {
       const key = topicKey();
       if (key && state.profile.retractedKeys.some((r) => r.targetLayer === 'context' && r.canonicalKey === key)) forgetCurrentTopic(key);
       dropRetractedRounds();
+    }
+  } else if (cloud) {
+    const task = latestTask(state.profile);
+    if (task && (task.topic !== priorTask?.topic || task.frustration !== priorTask?.frustration) &&
+        (!state.ui.topic.trim() || state.ui.topic.trim() === priorTask?.topic?.trim())) {
+      bumpLedger();
+      stopMic();
+      state.ui = { ...freshUi(), includeTask: state.ui.includeTask };
+      resumeFromLedger();
     }
   }
   render();
@@ -468,6 +502,7 @@ async function api(path, body, { channel = 'main' } = {}) {
   inflight.set(ctrl, channel);
   let res;
   try {
+    if (cloud) return await cloud.generate(path.slice('/api/'.length), body, { signal: ctrl.signal });
     res = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Genie-Token': TOKEN },
@@ -476,6 +511,7 @@ async function api(path, body, { channel = 'main' } = {}) {
     });
   } catch (err) {
     if (ctrl.signal.aborted) throw Object.assign(new Error('aborted'), { aborted: true });
+    if (cloud && err.status) throw err;
     throw Object.assign(new Error('network'), { status: 0, network: true, cause: err });
   } finally {
     inflight.delete(ctrl);
@@ -510,6 +546,13 @@ function noteFallback(data) {
 }
 
 async function loadHealth() {
+  if (cloud) {
+    state.serverMode = 'live';
+    renderBadge();
+    renderBanner();
+    render();
+    return;
+  }
   try {
     const res = await fetch('/api/health');
     if (!res.ok) throw new Error(String(res.status));
@@ -582,6 +625,16 @@ function toggleModeDetail() {
 function renderBanner() {
   const banner = $('#fallback-banner');
   const rows = [];
+  const syncMessages = {
+    pending: '계정에 전송 중이에요. 창을 닫으면 아직 보내지 않은 변경은 사라져요.',
+    offline: '계정에 연결하지 못했어요. 창을 열어 두고 연결 상태를 확인해 주세요.',
+    conflict: '다른 기기에서 바뀐 기록을 불러왔어요. 반영되지 않은 변경은 다시 입력해 주세요.',
+    invalid: '서버가 받지 않은 변경이 있어 계정에 저장된 기록을 다시 불러왔어요.',
+    guest_busy: '이 브라우저의 체험 기록을 이관하지 못했어요. 기존 기록은 브라우저에 보관했어요.',
+    guest_conflict: '계정 기록이 초기화되어 이전 체험 기록은 브라우저에 보관했어요.',
+    guest_context_required: '체험 기록에 어느 과제에서 나온 글인지 확인하기 어려운 항목이 있어요. 체험 기록은 이 브라우저에 보관했어요.',
+  };
+  if (cloud && syncMessages[cloudStatus]) rows.push(h('div', { class: 'banner-row' }, h('p', { text: syncMessages[cloudStatus] })));
   const reload = () => h('button', { type: 'button', class: 'pill primary small', 'data-qa': 'reload', onclick: () => window.location.reload() }, '새로 고침');
   if (state.tokenStale) {
     rows.push(h('div', { class: 'banner-row', 'data-qa': 'banner-token' }, h('p', { text: '서버가 새로 시작됐어요. 페이지를 새로 고침해 주세요.' }), reload()));
@@ -728,7 +781,9 @@ function act1() {
     },
   }, ex.topic));
 
-  const scope = state.serverMode === 'live'
+  const scope = cloud
+    ? '같은 SYNK ID로 로그인한 기기에서 기억을 이어 쓸 수 있어요. 글을 만들 때는 요청 내용과 필요한 지침을 AI 모델에 보내요.'
+    : state.serverMode === 'live'
     ? '실제 AI 모드예요. 시작하면 「지금 하는 일」 한 줄만 AI에게 보내요. 4단계 비교 때는 정리된 지침 요약도 함께 보내요.'
     : state.serverMode === 'offline'
       ? '지니 서버에 연결되지 않았어요. 서버를 켠 뒤 새로 고침해 주세요.'
@@ -1346,13 +1401,15 @@ async function fetchProofPair({ sameQuestion = false } = {}) {
   render();
   say('proofIntro', { loading: true });
   try {
-    const live = G.compileForLive(state.profile, { includeCurrentTask: ui.includeTask, ...(keyAt ? { currentTaskKey: keyAt } : {}) });
+    const options = { includeCurrentTask: ui.includeTask, ...(keyAt ? { currentTaskKey: keyAt } : {}) };
     const data = await api('/api/before-after', {
       domain: ui.domain,
       taskPrompt: task,
-      genieMd: live.text,
-      signals: signalsFromProfile(state.profile),
-      fallback: 'demo',
+      ...(cloud ? options : {
+        genieMd: G.compileForLive(state.profile, options).text,
+        signals: signalsFromProfile(state.profile),
+        fallback: 'demo',
+      }),
     }, { channel: 'proof' });
     if (!stillCurrent(snap, { proof: true }) || ui.proof !== p) {
       releaseStale(ui, { loading: loadingText, proof: ui.proof === p ? p : null });
@@ -1463,7 +1520,7 @@ function confirmCorrection() {
       ...(p.pair.taskKey ? { taskKey: p.pair.taskKey } : {}),
       ...(p.judgedId ? { proofEventId: p.judgedId } : {}),
     };
-    ledger = G.appendEvent(ledger, { id: uuid(), timestamp: new Date().toISOString(), origin: origin(), type: 'feedback.corrected', payload }).ledger;
+    ledger = G.appendEvent(ledger, { id: newEventId(), timestamp: new Date().toISOString(), origin: origin(), type: 'feedback.corrected', payload }).ledger;
   }
   state.ledger = ledger;
   const saved = refresh();
@@ -1830,7 +1887,7 @@ function retractItem(item) {
     toast(NOT_SAVED);
     return;
   }
-  offerUndo(before, s.id, isTask);
+  if (!cloud) offerUndo(before, s.id, isTask);
 }
 
 /** 지운 과제가 지금 화면의 주제라면 화면에 남은 주제 글과 시안, 4막 비교와 정정 초안도 비운다. */
@@ -1993,7 +2050,9 @@ function backupSection() {
     const file = fileInput.files?.[0];
     if (!file) return;
     try {
-      const text = await file.text();
+      const expectedRev = cloud?.serverRev;
+      if (cloud && file.size > 8 * 1024 * 1024) throw new Error('file_too_large');
+      const text = cloud ? new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()) : await file.text();
       const result = G.restoreLedger(state.ledger, text, { mode });
       if (result.aborted) {
         // 유효한 기록이 하나도 없으면 지금 원장은 손대지 않는다.
@@ -2001,9 +2060,15 @@ function backupSection() {
         return;
       }
       if (mode === 'replace') {
-        ui.pendingRestore = { ledger: result.ledger, report: result.report, name: file.name };
+        ui.pendingRestore = { ledger: result.ledger, report: result.report, name: file.name,
+          ...(cloud ? { backup: JSON.parse(text), expectedRev } : {}) };
         renderDrawer();
         reveal('[data-qa="restore-confirm"]');
+        return;
+      }
+      if (cloud) {
+        await cloud.restoreRemote(JSON.parse(text), mode, expectedRev);
+        toast('계정 원장에 합쳐서 복원했어요.');
         return;
       }
       const saved = adoptLedger(result.ledger);
@@ -2011,8 +2076,9 @@ function backupSection() {
       toast(saved
         ? `합쳐서 복원했어요. 새로 ${result.report.added}개, 겹친 ${result.report.duplicates}개, 건너뛴 ${result.report.rejected}개.`
         : NOT_SAVED);
-    } catch {
-      toast('지니 백업 파일이 아니거나 읽을 수 없어요. 지금 기억은 그대로 두었어요.');
+    } catch (error) {
+      toast(error.code === 'GUEST_CONTEXT_REQUIRED' ? UNKNOWN_BACKUP_TASK
+        : '지니 백업 파일이 아니거나 읽을 수 없어요. 지금 기억은 그대로 두었어요.');
     } finally {
       fileInput.value = '';
     }
@@ -2020,12 +2086,17 @@ function backupSection() {
   const pickFile = (m) => { mode = m; ui.pendingRestore = null; fileInput.click(); };
   const section = h('div', { class: 'drawer-section', 'data-qa': 'backup' },
     h('h3', {}, '백업과 복원'),
-    h('p', { class: 'sub' }, '기억은 이 브라우저에만 저장돼요. 다른 기기로 옮기거나 안전하게 보관하려면 백업 파일을 받아 두세요.'),
+    h('p', { class: 'sub' }, cloud ? '같은 SYNK ID로 로그인한 기기에서 이 기억을 이어 쓸 수 있어요.' : '기억은 이 브라우저에만 저장돼요. 다른 기기로 옮기거나 안전하게 보관하려면 백업 파일을 받아 두세요.'),
     h('div', { class: 'row' },
       h('button', {
         type: 'button', class: 'pill line small', 'data-qa': 'backup-download',
         // 아직 고르지 않은 라운드의 봉투 예측은 백업 사본에서 가린다.
-        onclick: () => download('synk-genie-backup.json', G.exportLedger(state.ledger, { redactUnsealed: true }), 'application/json;charset=utf-8'),
+        onclick: async () => {
+          try {
+            const data = cloud ? JSON.stringify(await cloud.backup()) : G.exportLedger(state.ledger, { redactUnsealed: true });
+            download('synk-genie-backup.json', data, 'application/json;charset=utf-8');
+          } catch { toast('계정 백업을 받아 오지 못했어요.'); }
+        },
       }, '백업 파일 받기'),
       h('button', { type: 'button', class: 'pill line small', 'data-qa': 'restore-merge', onclick: () => pickFile('merge') }, '합쳐서 복원'),
       h('button', { type: 'button', class: 'pill line small', 'data-qa': 'restore-replace', onclick: () => pickFile('replace') }, '덮어써서 복원')),
@@ -2039,8 +2110,22 @@ function backupSection() {
       h('div', { class: 'row' },
         h('button', {
           type: 'button', class: 'pill primary small', 'data-qa': 'restore-confirm-yes',
-          onclick: () => {
+          onclick: async () => {
             const stampText = new Date().toISOString().replace(/[:.]/g, '-');
+            if (cloud) {
+              try {
+                const prior = await cloud.backup();
+                download('synk-genie-before-restore-' + stampText + '.json', JSON.stringify(prior), 'application/json;charset=utf-8');
+                await cloud.restoreRemote(pending.backup, 'replace', pending.expectedRev);
+                state.ui.pendingRestore = null;
+                render();
+                toast('계정 원장을 복원했어요.');
+              } catch (error) {
+                toast(error.code === 'GUEST_CONTEXT_REQUIRED' ? UNKNOWN_BACKUP_TASK
+                  : '계정 원장을 덮어쓸 수 없어요. 최신 기록을 확인해 주세요.');
+              }
+              return;
+            }
             download(`synk-genie-before-restore-${stampText}.json`, G.exportLedger(state.ledger), 'application/json;charset=utf-8');
             const saved = adoptLedger(pending.ledger);
             render();
@@ -2072,7 +2157,7 @@ function resetSection() {
   const ui = state.ui;
   return h('div', { class: 'drawer-section', 'data-qa': 'reset' },
     h('h3', {}, '전체 초기화'),
-    ui.resetArmed ? h('p', { class: 'danger-note' }, '한 번 더 누르면 모든 기억과 기록이 지워지고 되돌릴 수 없어요.') : h('p', { class: 'sub' }, '이 브라우저에 쌓인 지니 기억을 모두 지웁니다.'),
+    ui.resetArmed ? h('p', { class: 'danger-note' }, '한 번 더 누르면 모든 기억과 기록이 지워지고 되돌릴 수 없어요.') : h('p', { class: 'sub' }, cloud ? '모든 기기에서 이 계정의 지니 기억을 지웁니다.' : '이 브라우저에 쌓인 지니 기억을 모두 지웁니다.'),
     h('div', { class: 'row' },
       h('button', {
         type: 'button', class: 'pill line small', 'data-qa': 'reset-all',
@@ -2084,18 +2169,22 @@ function resetSection() {
       ui.resetArmed ? h('button', { type: 'button', class: 'pill line small', onclick: () => { ui.resetArmed = false; renderDrawer(); } }, '그만두기') : null));
 }
 
-function resetAll() {
+async function resetAll() {
   stopMic();
   bumpLedger();
   bumpTask();
   clearUndo();
   // 키를 지우지 않고 빈 원장을 새 판 번호로 적어 다른 탭이 옛 기록으로 덮어쓰지 못하게 한다.
   let saved = false;
-  if (state.storageWritable) {
+  if (cloud) {
+    try { await cloud.resetRemote(); saved = true; }
+    catch { toast('계정 초기화를 완료하지 못했어요. 최신 기록을 확인해 주세요.'); return; }
+  } else if (state.storageWritable) {
     const res = storage.reset(state.rev);
     if (res.ok) {
       state.rev = res.rev;
       saved = true;
+      if (cloudConfig) void prepareGuestVisit(cloudConfig, guestStorage);
     }
   }
   writeDraft(null);
@@ -2243,12 +2332,13 @@ function resumeFromLedger() {
   const pf = state.profile;
   if (pf.session.character) state.character = pf.session.character;
   if (pf.session.domain) ui.domain = pf.session.domain;
-  const lastContext = [...state.ledger.events].reverse().find((e) => e.type === 'context.stated' && !e.redacted);
-  if (lastContext) {
-    ui.topic = lastContext.payload.topic ?? '';
-    ui.frustration = lastContext.payload.frustration ?? '';
-    if (SKILLS.some((s) => s.id === lastContext.payload.skillLevel)) ui.skill = lastContext.payload.skillLevel;
+  const task = latestTask(pf);
+  const skill = pf.layers.context.persistent.find(item => item.canonicalKey === 'skill')?.value;
+  if (task) {
+    ui.topic = task.topic ?? '';
+    ui.frustration = task.frustration ?? '';
   }
+  if (SKILLS.some(s => s.id === skill)) ui.skill = skill;
   const draft = readDraft();
   if (draft) {
     if (G.DOMAINS.includes(draft.domain)) ui.domain = draft.domain;
@@ -2258,7 +2348,7 @@ function resumeFromLedger() {
     if (draft.inputMethod === 'voice' || draft.inputMethod === 'text') ui.inputMethod = draft.inputMethod;
   }
   compileNow();
-  if (allDilemmasAnswered() && ui.topic.trim() && lastContext) {
+  if (allDilemmasAnswered() && ui.topic.trim() && task) {
     ui.act = 4;
     ui.act4View = 'proof';
     loadProofTask(0);
@@ -2293,6 +2383,7 @@ function boot() {
   });
   // 다른 탭이 저장하면 이 탭의 원장과 화면을 바로 맞춘다(지운 원문이 되살아나지 않게).
   window.addEventListener('storage', (e) => {
+    if (cloud) return;
     if (e.key !== null && e.key !== STORAGE_KEY) return;
     syncFromStorage();
   });
@@ -2306,4 +2397,93 @@ function boot() {
   loadHealth();
 }
 
-boot();
+async function start() {
+  if (!cloudConfig) {
+    const provider = pageIdSession();
+    if (provider) {
+      try { cloudConfig = await provider.open(); }
+      catch (error) { provider.dispose(); throw error; }
+    }
+  }
+  if (!cloudConfig) { boot(); return; }
+  const owner = cloudConfig.getSession()?.owner || null;
+  let suspended = false;
+  const checkAccount = () => {
+    let next;
+    try { next = cloudConfig.getSession()?.owner || null; }
+    catch {
+      if (!suspended) {
+        suspended = true;
+        appReady = false;
+        state.saveBlocked = true;
+        $('#open-drawer').disabled = true;
+        bumpLedger();
+        cloud?.dispose();
+        stopMic();
+        clearUndo();
+        state.ledger = G.createLedger();
+        state.ui = freshUi();
+        compileNow();
+        if (state.drawerOpen) closeDrawer();
+        $('#drawer-body').replaceChildren();
+      }
+      if (cloudConfig.status === 'checking') $('#main').replaceChildren(h('p', {}, 'SYNK ID 연결을 확인하고 있어요.'));
+      else showAccountError();
+      return false;
+    }
+    if (!suspended && next === owner) return true;
+    appReady = false;
+    bumpLedger();
+    cloud?.dispose();
+    window.location.reload();
+    return false;
+  };
+  cloudConfig.subscribeSession?.(checkAccount);
+  const sync = () => {
+    if (!checkAccount() || !appReady || document.hidden) return;
+    cloud?.sync().catch(() => {});
+  };
+  window.addEventListener('online', sync);
+  window.addEventListener('focus', sync);
+  window.addEventListener('pageshow', sync);
+  document.addEventListener('visibilitychange', sync);
+  setInterval(sync, 3000);
+  if (owner) {
+    try {
+      cloud = new GenieCloudAdapter(cloudConfig, {
+        onChange: options => { if (appReady) syncFromStorage({ force: true, ...options }); },
+        onStatus: code => { cloudStatus = code; if (appReady) renderBanner(); },
+      });
+      const { imported } = await cloud.connect({ guest: guestStorage });
+      if (!checkAccount()) return;
+      if (imported) {
+        try { window.sessionStorage.removeItem(DRAFT_KEY); } catch { /* 임시 저장이 막힌 브라우저 */ }
+      }
+      storage = cloud;
+      state.storageWritable = true;
+      state.serverMode = 'live';
+    } catch {
+      $('#main').replaceChildren(h('p', {}, '계정의 지니 기록을 불러오지 못했어요.'), h('button', {
+        type: 'button', class: 'pill line', onclick: () => window.location.reload(),
+      }, '다시 연결'));
+      return;
+    }
+  } else {
+    await prepareGuestVisit(cloudConfig, guestStorage);
+    if (!checkAccount()) return;
+  }
+  appReady = true;
+  boot();
+  if (cloudConfig.status === 'guest') {
+    const login = h('a', { href: '/id/', target: '_blank', rel: 'noopener', class: 'pill line small' }, 'SYNK ID로 로그인');
+    document.querySelector('.top-actions')?.prepend(login);
+  }
+}
+
+function showAccountError() {
+  $('#main').replaceChildren(h('p', {}, 'SYNK ID 연결을 확인하지 못했어요.'), h('button', {
+    type: 'button', class: 'pill line', onclick: () => window.location.reload(),
+  }, '다시 연결'));
+}
+
+void start().catch(showAccountError);

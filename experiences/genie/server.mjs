@@ -3,13 +3,14 @@
 // 정본: docs/지니/설계_v1.md §3-2.
 
 import http from 'node:http';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DOMAINS } from '../../packages/genie/src/index.mjs';
 import { trustedGenieApiBase } from './public/cloud-adapter.mjs';
+import { readConfig as readAccountConfig } from '../synk-account/src/core.mjs';
 import { defaultProofTask, parseCorrection, proofTaskCount } from './lib/demo-generator.mjs';
 import { LIVE_MODEL, createLiveLlm, generateAb, generateBeforeAfterPair, liveErrorStatus } from './lib/live-llm.mjs';
 
@@ -28,7 +29,39 @@ const ROOTS = Object.freeze({
   engine: path.join(REPO, 'packages', 'genie', 'src'),
   mascot: path.join(REPO, 'docs', '캐릭터', '화면_1024'),
   font: path.join(REPO, 'docs', '브랜드_폰트', 'SUIT', 'SUIT-Variable.woff2'),
+  idSdk: path.join(HERE, '../synk-account/node_modules/@supabase/supabase-js/dist/umd/supabase.js'),
+  id: path.join(HERE, '../synk-account'),
+  learning: path.join(HERE, '../learning-hub'),
 });
+const ID_SDK_PATH = '/assets/genie-auth/supabase.js';
+const idAssets = new Map([
+  ['/id/', 'index.html'],
+  ['/id/index.html', 'index.html'],
+  ['/id/id.css', 'id.css'],
+  ['/id/dist/app.js', 'dist/app.js'],
+  ['/id/assets/SYNKSans-ui.woff2', 'assets/SYNKSans-ui.woff2'],
+  ['/id/assets/SYNKSans-rest.woff2', 'assets/SYNKSans-rest.woff2'],
+]);
+
+// Only explicitly public host settings enter HTML. readAccountConfig is shared with synk.im/id.
+function hostSettings(env) {
+  let apiBase = null;
+  try { if (env.GENIE_CLOUD_API_BASE) apiBase = trustedGenieApiBase(env.GENIE_CLOUD_API_BASE); }
+  catch { throw new Error('지니 API 주소 형식을 확인해 주세요.'); }
+  const authUrl = env.GENIE_AUTH_URL, key = env.GENIE_AUTH_PUBLISHABLE_KEY;
+  if (!authUrl && !key) return { apiBase, account: null };
+  if (!apiBase || !authUrl || typeof key !== 'string') throw new Error('지니 계정 연결에는 API 주소, 인증 주소와 공개 키가 필요합니다.');
+  let url;
+  try { url = new URL(trustedGenieApiBase(authUrl)); }
+  catch { throw new Error('지니 인증 주소 형식을 확인해 주세요.'); }
+  if (url.pathname !== '/') throw new Error('지니 인증 주소에는 Supabase의 원점만 지정해 주세요.');
+  if (!(key.length <= 4096 && (/^sb_publishable_[A-Za-z0-9_-]{8,}$/.test(key) || /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(key)))) {
+    throw new Error('지니 인증 키에는 Supabase의 브라우저 공개 키만 사용할 수 있습니다.');
+  }
+  readAccountConfig({version: 1, supabaseUrl: url.origin, supabasePublishableKey: key}, url.origin);
+  return { apiBase, account: {url: url.origin, key} };
+}
+const escapeAttr = value => value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 
 const TYPES = Object.freeze({
   '.html': 'text/html; charset=utf-8',
@@ -68,10 +101,10 @@ function baseHeaders(type, cache = 'no-store') {
   };
 }
 
-function sendJson(res, status, value) {
+function sendJson(res, status, value, headOnly = false) {
   const body = JSON.stringify(value);
   res.writeHead(status, { ...baseHeaders('application/json; charset=utf-8'), 'Content-Length': Buffer.byteLength(body) });
-  res.end(body);
+  res.end(headOnly ? undefined : body);
 }
 
 function sendError(res, status, error) {
@@ -112,7 +145,7 @@ export function normalizePathname(rawPath) {
  * 막을 경로(탈출, 숨김 파일, 허용 밖 자산)는 'forbidden', 그 밖은 { file, root, cache }.
  * 파일이 실제로 있는지는 여기서 보지 않는다(없으면 서빙 단계에서 404).
  */
-export function resolveStatic(pathname) {
+export function resolveStatic(pathname, withAccount = false) {
   if (isSuspiciousPath(pathname)) return 'forbidden';
   const decoded = normalizePathname(pathname);
   if (decoded === null) return 'forbidden';
@@ -128,6 +161,9 @@ export function resolveStatic(pathname) {
     return { file: path.join(ROOTS.mascot, name), root: ROOTS.mascot, cache: ASSET_CACHE };
   }
   if (decoded === '/assets/fonts/SUIT-Variable.woff2') return { file: ROOTS.font, root: path.dirname(ROOTS.font), cache: ASSET_CACHE };
+  if (withAccount && decoded === ID_SDK_PATH) return {file: ROOTS.idSdk, root: path.dirname(ROOTS.idSdk), cache: 'no-store'};
+  if (withAccount && idAssets.has(decoded)) return {file:path.join(ROOTS.id,idAssets.get(decoded)), root:ROOTS.id, cache:'no-store'};
+  if (withAccount && decoded === '/learning-hub/atlas-learning.js') return {file:path.join(ROOTS.learning,'atlas-learning.js'), root:ROOTS.learning, cache:'no-store'};
   if (decoded.startsWith('/assets/')) return 'forbidden';
   if (decoded.startsWith('/packages/')) return 'forbidden';
   const rel = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
@@ -219,8 +255,15 @@ const str = (v, max) => (typeof v === 'string' && v.trim() && [...v].length <= m
  */
 export function createGenieServer(options = {}) {
   const env = options.env ?? process.env;
-  const cloudOrigin = env.GENIE_CLOUD_API_BASE ? new URL(trustedGenieApiBase(env.GENIE_CLOUD_API_BASE)).origin : null;
-  const pagePolicy = cloudOrigin ? CSP.replace("connect-src 'self'", "connect-src 'self' " + cloudOrigin) : CSP;
+  const {apiBase, account} = hostSettings(env);
+  const destinations = new Set([apiBase && new URL(apiBase).origin, account?.url].filter(Boolean));
+  const pagePolicy = CSP.replace("connect-src 'self'", ["connect-src 'self'", ...destinations].join(' '));
+  const accountHead = account ? [
+    `<meta name="genie-api-base" content="${escapeAttr(apiBase)}">`,
+    `<meta name="genie-auth-url" content="${escapeAttr(account.url)}">`,
+    `<meta name="genie-auth-key" content="${escapeAttr(account.key)}">`,
+    `<script src="${ID_SDK_PATH}"></script>`,
+  ].join('\n  ') : '';
   const sessionToken = options.token ?? randomBytes(32).toString('hex');
   const llm = createLiveLlm({ mode: options.mode, env, transport: options.transport, maxCalls: options.maxCalls, timeoutMs: options.timeoutMs });
   let listeningPort = options.port ?? (Number(env.GENIE_PORT) || DEFAULT_PORT);
@@ -246,13 +289,20 @@ export function createGenieServer(options = {}) {
     if (!indexTemplate || indexTemplate.mtimeMs !== info.mtimeMs) {
       indexTemplate = { mtimeMs: info.mtimeMs, text: await readFile(file, 'utf8') };
     }
-    const html = indexTemplate.text.replace('__GENIE_TOKEN__', sessionToken).replace('__GENIE_MODE__', llm.mode);
+    const html = indexTemplate.text.replace('<!-- GENIE_HOST_CONFIG -->', () => accountHead)
+      .replace('__GENIE_TOKEN__', sessionToken).replace('__GENIE_MODE__', llm.mode);
     res.writeHead(200, { ...baseHeaders(TYPES['.html']), 'Content-Security-Policy': pagePolicy, 'Content-Length': Buffer.byteLength(html) });
     res.end(headOnly ? undefined : html);
   }
 
-  async function serveStatic(rawPath, res, headOnly) {
-    const resolved = resolveStatic(rawPath);
+  async function serveStatic(rawPath, res, headOnly, host) {
+    if (account && rawPath === '/id/config.json') {
+      return sendJson(res, 200, {
+        version:1, supabaseUrl:account.url, supabasePublishableKey:account.key,
+        accountApiUrl:account.url, portalUrl:`http://${host}/id/`,
+      }, headOnly);
+    }
+    const resolved = resolveStatic(rawPath, !!account);
     if (resolved === 'forbidden') return sendError(res, 403, 'forbidden_path');
     const { file, root, cache } = resolved;
     // 인코딩된 /index.html(예: /%69ndex.html)도 토큰을 넣은 같은 쪽으로 보낸다.
@@ -268,7 +318,15 @@ export function createGenieServer(options = {}) {
     } catch {
       return sendError(res, 404, 'not_found');
     }
-    res.writeHead(200, { ...baseHeaders(type, cache), 'Content-Length': data.length });
+    const headers = baseHeaders(type, cache);
+    if (file === path.join(ROOTS.id,'index.html')) {
+      // The canonical portal has a small inline login-intent script. Authorize only its exact bytes.
+      const html = data.toString('utf8').replace(/\r\n?/g, '\n');
+      const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)]
+        .map(match => "'sha256-" + createHash('sha256').update(match[1]).digest('base64') + "'");
+      headers['Content-Security-Policy'] = pagePolicy.replace("script-src 'self'", ["script-src 'self'", ...hashes].join(' '));
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': data.length });
     res.end(headOnly ? undefined : data);
   }
 
@@ -372,7 +430,7 @@ export function createGenieServer(options = {}) {
       return handleApi(req, res, url.pathname, host);
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return sendError(res, 405, 'method_not_allowed');
-    return serveStatic(pathname, res, req.method === 'HEAD');
+    return serveStatic(pathname, res, req.method === 'HEAD', host);
   }
 
   const server = http.createServer((req, res) => {

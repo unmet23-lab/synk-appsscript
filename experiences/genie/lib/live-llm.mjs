@@ -224,7 +224,7 @@ export function buildAbPrompt({ domain, topic, plan }) {
   ].join('\n');
   const lines = [
     `분야: ${DOMAIN_LABELS[domain] ?? DOMAIN_LABELS.work}`,
-    `<task_input>${neutralizeBoundaries(shortTopic(topic, LIVE_TOPIC_MAX))}</task_input>`,
+    `<task_input>${escapeXml(neutralizeBoundaries(shortTopic(topic, LIVE_TOPIC_MAX)))}</task_input>`,
     `조언할 장면: ${ROUND_SCENE[plan.roundIndex]}`,
   ];
   if (plan.roundIndex === 3) {

@@ -13,7 +13,10 @@ const result = await build({
   external: ['node:*'], alias: {'synk-talk-genie': path.join(talk, 'lib/genie/runtime.mjs')},
   banner: {js: '// Generated from the local SYNK Genie engine, cloud API and SYNK-talk account/store sources by experiences/genie/cloud/build.mjs.'},
 });
-const output = result.outputFiles[0].text;
+// esbuild includes source paths in readable comments and CommonJS wrappers.
+// Use the same source label whether the two repositories are siblings or on different drives.
+const talkLabel = path.relative(here, talk).split(path.sep).join('/') + '/lib/';
+const output = result.outputFiles[0].text.replaceAll(talkLabel, 'SYNK-talk/lib/');
 if (process.argv.includes('--check')) {
   const existing = (await readFile(outfile, 'utf8')).replace(/\r\n/g, '\n');
   if (existing !== output) throw new Error('GENIE_RUNTIME_OUT_OF_DATE');

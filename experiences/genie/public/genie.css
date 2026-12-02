@@ -549,6 +549,18 @@ body.drawer-open { overflow: hidden; }
   .toast { bottom: 16px; left: 16px; right: 16px; transform: none; width: auto; max-width: none; }
 }
 
+@media (max-width: 480px) {
+  .top-row:has(.top-actions a[href="/id/"]) {
+    display: grid;
+    grid-template-columns: max-content auto;
+    gap: 4px 12px;
+    justify-content: stretch;
+  }
+  .top-actions:has(a[href="/id/"]) { display: contents; }
+  .top-actions:has(a[href="/id/"]) .pill { justify-self: end; }
+  .top-actions:has(a[href="/id/"]) .mode-badge { justify-self: start; }
+}
+
 @media (max-width: 360px) {
   .step-name { font-size: 11px; letter-spacing: -0.03em; }
   .jelly button { white-space: normal; line-height: 1.25; padding: 6px 8px; }

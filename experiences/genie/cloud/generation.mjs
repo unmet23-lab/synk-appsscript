@@ -77,7 +77,8 @@ function providerTransport(key, fetchImpl) {
     // Both sides use the single pinned model. Reject a mismatched provider response.
     const actual = result?.model;
     const datedVersion = typeof actual === 'string' && actual.startsWith(LIVE_MODEL + '-') && /^\d{8}$/.test(actual.slice(LIVE_MODEL.length + 1));
-    if ((actual !== LIVE_MODEL && !datedVersion) || (resolvedModel && resolvedModel !== actual) || !Array.isArray(result.content)) {
+    if ((actual !== LIVE_MODEL && !datedVersion) || (resolvedModel && resolvedModel !== actual) || !Array.isArray(result.content)
+        || !['end_turn', 'stop_sequence'].includes(result.stop_reason)) {
       throw error(502, 'upstream_unavailable');
     }
     resolvedModel = actual;
@@ -151,7 +152,8 @@ export function createGenerationService({ env = {}, fetchImpl = fetch, log = ent
       throw safe;
     } finally {
       stop.removeEventListener('abort', cancel);
-      log({ ok: code === null, elapsed_ms: Math.round(performance.now() - started), model: cost ? LIVE_MODEL : null, error_code: code });
+      const entry = { ok: code === null, elapsed_ms: Math.round(performance.now() - started), model: cost ? LIVE_MODEL : null, error_code: code };
+      void Promise.resolve().then(() => log(entry)).catch(() => {});
     }
   };
 }
