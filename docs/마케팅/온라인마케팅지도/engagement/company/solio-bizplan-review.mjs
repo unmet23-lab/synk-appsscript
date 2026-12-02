@@ -13,7 +13,8 @@ import { isEntryFault } from './entry-destinations.mjs';
 //   · 열린 표에서 처음 답을 돌려주는 순간 한 번으로 센다. 답을 하나도 받지 못한 심사는 세지 않는다.
 //   · 첫 답 뒤 사용자가 멈추거나 인터넷이 끊겨 finish가 오지 않으면 그 한 번은 쓰인다.
 //   · 되돌림: 앱이 finish에 ok:false를 보냈고, 그 표가 서버 쪽 실패로 깨졌다고 볼 만할 때만(broke). broke는 셋 가운데 하나다.
-//     (1) 마지막으로 끝난 차례가 서버 쪽 실패였다. (2) 서버 쪽 실패로 끝난 차례 수가 답을 돌려준 차례 수 이상이다(앱은 실패한 묶음을
+//     (1) 마지막 서버 쪽 실패 뒤에 시작한 차례가 그 실패를 덮지 않았다(그 실패와 함께 돌던 차례가 나중에 끝나도 덮지 않는다).
+//     (2) 서버 쪽 실패로 끝난 차례 수가 답을 돌려준 차례 수 이상이다(앱은 실패한 묶음을
 //     다시 보내지 않고 넘어가므로, 묶음 절반 넘게 실패한 읽기는 언제나 여기에 든다). (3) 표가 열린 사이 서버가 다시 떴다(판 교체).
 //     되돌림에 한도는 없다.
 //   · 서버 쪽 실패: 공급자가 서버 키 · 권한 · 모델 · 결제 · 한도 · 과부하 · 내부 오류로 답하지 못함(오류 형으로 가른다), 공급자에 닿지
@@ -115,7 +116,7 @@ function openOf(v) {
   const id = idOf(v?.id);
   if (!id) return null;
   return { id, exp: Number.isFinite(v.exp) ? v.exp : 0, boot: typeof v.boot === 'string' ? v.boot : '', charged: yes(v.charged), failed: yes(v.failed),
-    down: yes(v.down), answers: count(v.answers), fails: count(v.fails), turns: count(v.turns), chars: count(v.chars),
+    failMark: count(v.failMark), down: yes(v.down), answers: count(v.answers), fails: count(v.fails), turns: count(v.turns), chars: count(v.chars),
     live: Array.isArray(v.live) ? v.live.filter(x => typeof x === 'string').slice(0, 8) : [] };
 }
 function shutOf(v) {
@@ -166,7 +167,7 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
     if (!o) return;
     if (o.boot !== boot) { o.down = true; o.boot = boot; }
     const lost = o.live.filter(id => !running.has(id));
-    if (lost.length) { o.live = o.live.filter(id => running.has(id)); o.fails += lost.length; o.failed = true; }
+    if (lost.length) { o.live = o.live.filter(id => running.has(id)); o.fails += lost.length; o.failed = true; o.failMark = o.turns; }
     if (at >= o.exp) shutOpen(row, closed);
   }
   // 계정 행을 읽고 고쳐 쓰는 거래 하나. fn은 결과를 돌려주고 실패는 { error }로 알린다. 던지기는 COMMIT 뒤에 해서
@@ -199,7 +200,7 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
       // 계정마다 열린 표는 하나다. 새 표가 앞 표를 닫는다(앞 표가 답을 돌려줬으면 센 채로, finish는 나중에도 받는다).
       // 그래서 세는 표는 언제나 하나뿐이고, 열 때 무료 횟수가 남아 있었으니 무료 3번을 넘겨 세지 않는다
       shutOpen(row, closed);
-      row.open = { id, exp: at + L.ticketMs, boot, charged: false, failed: false, down: false, answers: 0, fails: 0, turns: 0, chars: 0, live: [] };
+      row.open = { id, exp: at + L.ticketMs, boot, charged: false, failed: false, failMark: 0, down: false, answers: 0, fails: 0, turns: 0, chars: 0, live: [] };
       return { ticket: id, free: freeOf(row) };
     });
   }
@@ -217,21 +218,27 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
     if (!apiKey) throw fault(503, 'NOT_CONFIGURED');
     const turnId = randomUUID();
     running.add(turnId);
-    let onClose = null;
+    // PC 앱이 끊었는지는 예약 전에 본다. 로그인 확인과 본문 읽기를 기다리는 사이 이미 끊겼으면 'close'는 지나갔으므로
+    // 응답의 상태로도 본다(검수 -d-끝판 A2: 첫 답 전에 멈춘 심사가 공급자를 불러 세지 않게)
+    const gone = new AbortController();
+    const left = () => res.destroyed === true || res.closed === true || res.socket?.destroyed === true;
+    const onClose = () => { if (!res.writableEnded) gone.abort(); };
+    res.on('close', onClose);
+    if (left()) gone.abort();
     try {
-      // 예약: 차례 수 · 동시 차례 · 글자 합을 적고 이 차례를 live에 둔다. 쓰기가 실패하면 공급자를 부르지 않는다
-      const { exp } = mutate(user, (row) => {
+      // 앱은 이 답을 받지 못한다(연결이 이미 끊겼다). 예약도 공급자 부르기도 하지 않는다
+      if (gone.signal.aborted) throw fault(499, 'CLIENT_CLOSED');
+      // 예약: 차례 수 · 동시 차례 · 글자 합을 적고 이 차례를 live에 둔다. n은 이 차례의 예약 순번이다. 쓰기가 실패하면 공급자를 부르지 않는다
+      const { exp, n } = mutate(user, (row) => {
         const o = row.open;
         if (!o || o.id !== id) return { error: fault(409, 'TICKET_GONE') };
         if (o.turns >= L.turns || o.live.length >= 2 || o.chars + prompt.length > L.ticketChars) return { error: fault(409, 'TICKET_USED_UP') };
         o.turns += 1; o.chars += prompt.length; o.live.push(turnId);
-        return { exp: o.exp };
+        return { exp: o.exp, n: o.turns };
       });
       // PC 앱이 끊으면(멈추기), 이 프로세스에서 표가 닫히면, 서버 차례 시간 한도가 지나면, 표 만료 시각이 되면 부르기를 멈춘다
-      const gone = new AbortController(), timeout = AbortSignal.timeout(L.turnMs), expiry = AbortSignal.timeout(Math.max(1, exp - now()));
+      const timeout = AbortSignal.timeout(L.turnMs), expiry = AbortSignal.timeout(Math.max(1, exp - now()));
       const closedHere = stopFor(id, exp);
-      onClose = () => { if (!res.writableEnded) gone.abort(); };
-      res.on('close', onClose);
       const cut = () => (closedHere.aborted ? 'closed' : expiry.aborted ? 'expired' : stopping() ? 'server' : 'app');
       let outcome, code = 'PROVIDER', value = null, model = SOLIO_BIZPLAN_MODEL;
       try {
@@ -255,7 +262,7 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
               if (!value || typeof value !== 'object' || Array.isArray(value)) throw 0;
               if (typeof data.model === 'string') model = data.model.slice(0, 80);
               // 답을 받았지만 앱이 이미 끊었으면 돌려줄 수 없으니 세지 않는다
-              outcome = gone.signal.aborted ? cut() : 'answer';
+              outcome = gone.signal.aborted || left() ? cut() : 'answer';
             } catch { outcome = 'app'; }
           }
         }
@@ -263,7 +270,10 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
         // 공급자에 닿지 못했거나 공급자가 답을 끝내지 못한 것은 서버 쪽 실패다. 앱이 끊었거나 차례 시간 한도가 지난 것은 아니다
         outcome = gone.signal.aborted || timeout.aborted || expiry.aborted || closedHere.aborted ? cut() : 'server';
       }
-      // 정산: 이 차례가 아직 열린 표의 live에 있을 때만 적는다. 답 직전에 만료를 다시 본다(거래 맨 앞의 정리가 만료된 표를 닫는다)
+      // 정산: 이 차례가 아직 열린 표의 live에 있을 때만 적는다. 답 직전에 만료를 다시 본다(거래 맨 앞의 정리가 만료된 표를 닫는다).
+      // 서버 쪽 실패 표시는 그 실패 뒤에 예약된 차례(n > failMark)가 끝날 때만 지운다. 그 실패와 함께 돌던 차례가 나중에 끝나도
+      // 실패를 덮지 않는다(검수 -d-끝판 A1: 한 표의 두 차례가 함께 돌 때)
+      const clears = o => n > o.failMark;
       return mutate(user, (row, at, closed) => {
         const o = row.open;
         if (!o || o.id !== id || !o.live.includes(turnId)) return { error: fault(409, 'TICKET_GONE') };
@@ -271,19 +281,19 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
         o.live = o.live.filter(x => x !== turnId);
         if (outcome === 'answer') {
           if (!o.charged) {
-            if (row.used >= SOLIO_BIZPLAN_FREE) { o.failed = false; return { error: fault(403, 'FREE_USED_UP') }; }
+            if (row.used >= SOLIO_BIZPLAN_FREE) return { error: fault(403, 'FREE_USED_UP') };
             row.used += 1; row.at = [...row.at, iso(at)].slice(-20); o.charged = true;
           }
-          o.answers += 1; o.failed = false;
+          o.answers += 1; if (clears(o)) o.failed = false;
           return { value, model };
         }
-        if (outcome === 'server') { o.fails += 1; o.failed = true; }
-        else { o.failed = false; if (outcome === 'app4xx') row.appFaults += 1; }
+        if (outcome === 'server') { o.fails += 1; o.failed = true; o.failMark = o.turns; }
+        else { if (clears(o)) o.failed = false; if (outcome === 'app4xx') row.appFaults += 1; }
         return { error: outcome === 'closed' ? fault(409, 'TICKET_GONE') : fault(502, code, true) };
       });
     } finally {
       running.delete(turnId);
-      if (onClose) res.off('close', onClose);
+      res.off('close', onClose);
     }
   }
   // 열린 표와 최근에 닫힌 표를 받는다. 처음 닫을 때만 판정하고, 다시 부르면 처음 결과를 그대로 돌려준다.

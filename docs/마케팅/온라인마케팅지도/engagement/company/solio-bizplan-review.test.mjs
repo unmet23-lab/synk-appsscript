@@ -521,6 +521,58 @@ test('표가 닫힌 뒤 끊긴 차례는 표 상태를 바꾸지 않는다: 실�
   assert.deepEqual((await s.call({ op: 'finish', ticket: b.ticket, ok: true })).free, { limit: 3, used: 1, left: 2 });
 });
 
+test('함께 돌던 차례가 서버 쪽 실패 뒤에 끝나도 실패를 덮지 않는다. 실패 뒤에 시작한 차례만 덮는다(검수 -d-끝판 A1)', async () => {
+  // 서버 쪽 실패(A) 뒤에 함께 돌던 B가 답을 받음 → ok:false면 되돌린다
+  let release;
+  const s = setup({ fetchImpl: scripted(['ok', 'ok', { after: new Promise(r => { release = r; }) }, 500]).fetchImpl });
+  const st = await s.call({ op: 'start', chars: 10 });
+  for (let i = 0; i < 2; i++) assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
+  const b = s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA });
+  await new Promise(r => setImmediate(r));
+  assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA })).status, 502);
+  release();
+  assert.equal((await b).status, 200);
+  assert.equal((await s.call({ op: 'finish', ticket: st.ticket, ok: false })).counted, false);
+  // 앱이 실패를 보고 함께 돌던 차례를 끊은 뒤 ok:false → 되돌린다
+  const s2 = setup({ fetchImpl: scripted(['ok', 'ok', 'hang', 500]).fetchImpl });
+  const t2 = await s2.call({ op: 'start', chars: 10 });
+  for (let i = 0; i < 2; i++) assert.equal((await s2.call({ op: 'turn', ticket: t2.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
+  let resB;
+  const b2 = s2.call({ op: 'turn', ticket: t2.ticket, prompt: 'x', schema: SCHEMA }, { res: res => { resB = res; } });
+  await new Promise(r => setImmediate(r));
+  assert.equal((await s2.call({ op: 'turn', ticket: t2.ticket, prompt: 'x', schema: SCHEMA })).status, 502);
+  resB.emit('close');
+  assert.equal((await b2).status, 502);
+  assert.equal((await s2.call({ op: 'finish', ticket: t2.ticket, ok: false })).counted, false);
+  // 실패 뒤에 새로 시작한 차례가 답을 받으면 덮고, 답이 더 많으니 센다
+  const s3 = setup({ fetchImpl: scripted(['ok', 'ok', 500, 'ok']).fetchImpl });
+  const t3 = await s3.call({ op: 'start', chars: 10 });
+  for (const code of [200, 200, 502, 200]) assert.equal((await s3.call({ op: 'turn', ticket: t3.ticket, prompt: 'x', schema: SCHEMA })).status, code);
+  assert.equal((await s3.call({ op: 'finish', ticket: t3.ticket, ok: false })).counted, true);
+});
+
+test('로그인 확인과 본문 읽기를 기다리는 사이 앱이 끊었으면 예약도 공급자 부르기도 하지 않고 세지 않는다(검수 -d-끝판 A2)', async () => {
+  const api = scripted(['ok']);
+  const s = setup({ fetchImpl: api.fetchImpl });
+  const st = await s.call({ op: 'start', chars: 10 });
+  await s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA }, { res: res => { res.destroyed = true; } });
+  assert.equal(api.calls.length, 0);
+  assert.equal(usage(s).open.turns, 0);
+  assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 0, left: 3 });
+  const done = await s.call({ op: 'finish', ticket: st.ticket, ok: false });
+  assert.equal(done.counted, false);
+  // 답을 받는 사이 연결이 끊겨 'close'를 못 들었어도 응답 상태로 보고 세지 않는다
+  let release, resLate;
+  const s2 = setup({ fetchImpl: scripted([{ after: new Promise(r => { release = r; }) }]).fetchImpl });
+  const t2 = await s2.call({ op: 'start', chars: 10 });
+  const late = s2.call({ op: 'turn', ticket: t2.ticket, prompt: 'x', schema: SCHEMA }, { res: res => { resLate = res; } });
+  await new Promise(r => setImmediate(r));
+  resLate.destroyed = true;
+  release();
+  await late;
+  assert.deepEqual((await s2.call({ op: 'status' })).free, { limit: 3, used: 0, left: 3 });
+});
+
 test('본문이 너무 크면 PC 앱이 아는 TURN_TOO_LONG으로 답한다', async () => {
   const s = setup({ body: () => { throw Object.assign(new Error('big'), { status: 413 }); } });
   const r = await s.call({ op: 'turn' });
