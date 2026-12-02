@@ -7,6 +7,10 @@ const path=require('node:path');
 const ck=require('../src/office-bizplan-check.cjs');
 const {createSolioBizplan,classify}=require('../src/solio-bizplan.cjs');
 const {createBizplanServer,fit}=require('../src/solio-bizplan-server.cjs');
+const bizplan=require('../src/office-feature-bizplan.cjs');
+const {makeHwpx}=require('./fixtures/bizplan-hwpx.cjs');
+const {makeHwp}=require('./fixtures/bizplan-hwp.cjs');
+const {koreanPlan,makePdf}=require('./fixtures/bizplan-pdf.cjs');
 
 const PLAN=['# 지금까지 한 일','2025년 9월부터 온라인으로 팔아 왔습니다. 단골 손님 300명이 매달 다시 삽니다.','홈페이지에서 주문합니다. 휴대폰에서 바로 주문할 수 있습니다.','# 3년 뒤','3년 뒤 매출 5억 원을 목표로 합니다.'].join('\n');
 const answers={
@@ -66,26 +70,94 @@ async function setup(opts={}){
   return {root,docs,plan,data,hwp,server,a,s,idle,setPick:p=>{picked=p;},opened,revealed};
 }
 
-test('놓은 파일 가르기: .docx가 계획서, 읽는 나머지는 회사 자료, 한글 · PDF는 따로', () => {
+test('원클릭은 계획서 한 개와 지원하는 회사 자료만 선택한다', () => {
   // 절대 경로만 받는다. Windows와 Linux 모두에서 절대인 자리로 시험한다
   const d=path.resolve(os.tmpdir(),'a'),at=n=>path.join(d,n);
   const c=classify([at('장부.xlsx'),at('계획.md'),at('계획.docx'),at('옛.hwp'),at('소개.pdf'),at('그림.png'),'상대경로.docx']);
   assert.equal(c.plan,at('계획.docx'));
   assert.deepEqual(c.data,[at('장부.xlsx'),at('계획.md')]);
-  assert.deepEqual(c.locked,[at('옛.hwp'),at('소개.pdf')]);
-  assert.deepEqual(c.other,[at('그림.png')]);
-  assert.equal(classify([at('옛.hwp')]).plan,null);
+  assert.deepEqual(c.locked,[]);
+  assert.deepEqual(c.other,[at('옛.hwp'),at('소개.pdf'),at('그림.png')]);
+  for(const ext of ['hwp','hwpx','pdf','PDF'])assert.equal(classify([at('계획.'+ext)]).plan,at('계획.'+ext));
+  assert.deepEqual(classify([at('옛.docm')]).locked,[at('옛.docm')]);
 });
 
-test('한글 파일만 놓으면 보내지 않고 알리며 무료 횟수도 쓰지 않는다', async () => {
+test('깨진 HWP 파일은 로컬에서 판별하고 무료 심사를 시작하지 않는다', async () => {
   const t=await setup();
   const r=await t.s.act(t.a,'drop',{paths:[t.hwp]});
-  assert.deepEqual(r,{ok:false,code:'PLAN_LOCKED'});
+  assert.deepEqual(r,{ok:false,code:'HWP_INVALID'});
   const v=await t.s.snapshot(t.a);
-  assert.deepEqual(v.notice,{code:'PLAN_LOCKED',names:['계획서.hwp']});
+  assert.deepEqual(v.notice,{code:'HWP_INVALID',names:['계획서.hwp']});
   assert.equal(v.pending,null);
   assert.equal(t.server.calls.length,0);
   assert.equal(t.server.used(),0);
+});
+
+test('HWPX 원클릭 선택, 동의, 추천 고침 저장과 재열기', async () => {
+  const t=await setup(),file=path.join(t.docs,'사업계획서.HWPX');
+  const original=makeHwpx(PLAN.split('\n'));
+  await fs.writeFile(file,original);
+  t.setPick([file,t.data]);
+  assert.deepEqual(await t.s.act(t.a,'pick'),{ok:true,ask:'consent'});
+  assert.equal(t.server.calls.length,0);
+  await t.s.act(t.a,'consent');
+  const v=await t.idle(),n=v.view.read.notes.find(note=>note.kind==='mismatch');
+  assert.ok(n.canReplace);
+  assert.equal(v.view.read.plan.canSaveCopy,true);
+  const turns=t.server.calls.length;
+  const saved=await t.s.act(t.a,'save');
+  assert.equal(saved.ok,true);
+  assert.equal(path.extname(saved.name),'.HWPX');
+  assert.deepEqual(await fs.readFile(file),original);
+  const result=await bizplan.readPlan(fs,path.join(t.docs,saved.name));
+  const expected=PLAN.replace(n.quote,n.fix).split('\n');
+  assert.deepEqual(result.paragraphs.map(p=>p.text),expected);
+  assert.equal(t.server.calls.length,turns);
+});
+
+for(const [kind,build] of [['hwp',()=>makeHwp({paragraphs:PLAN.split('\n')})],['pdf',koreanPlan]]){
+  test(kind+' 원클릭 읽기 및 원본 형식의 사본 저장 제한',async()=>{
+    const t=await setup(),file=path.join(t.docs,'사업계획서.'+kind),original=build();
+    await fs.writeFile(file,original);
+    assert.deepEqual(await t.s.act(t.a,'drop',{paths:[file,t.data]}),{ok:true,ask:'consent'});
+    assert.equal((await t.s.snapshot(t.a)).pending.plan.canSaveCopy,false);
+    await t.s.act(t.a,'consent');
+    const v=await t.idle();
+    assert.equal(v.view.read.plan.kind,kind);
+    assert.ok(['ok','partial'].includes(v.view.read.status));
+    assert.equal(v.view.read.plan.canSaveCopy,false);
+    assert.ok(v.view.read.notes.every(n=>!n.canReplace));
+    assert.deepEqual(await t.s.act(t.a,'save'),{ok:false,code:'PLAN_READ_ONLY'});
+    assert.deepEqual(await fs.readFile(file),original);
+  });
+}
+
+test('새 파일을 확인하다 실패하면 이전 파일의 동의 대기도 취소한다',async()=>{
+  const t=await setup(),scan=path.join(t.docs,'스캔.pdf');
+  await fs.writeFile(scan,makePdf([[]],{scan:true}));
+  await t.s.act(t.a,'pick');
+  assert.deepEqual(await t.s.act(t.a,'drop',{paths:[scan]}),{ok:false,code:'PDF_SCANNED'});
+  assert.deepEqual(await t.s.act(t.a,'consent'),{ok:false,code:'PLAN_MISSING'});
+  assert.equal(t.server.calls.length,0);
+});
+
+test('동의 전 파일이 바뀌면 새 본문을 심사에 보내지 않는다',async()=>{
+  const t=await setup(),file=path.join(t.docs,'계획.hwpx');
+  await fs.writeFile(file,makeHwpx(['처음 본 계획입니다.']));
+  await t.s.act(t.a,'drop',{paths:[file]});
+  await fs.writeFile(file,makeHwpx(['다른 계획입니다.']));
+  await t.s.act(t.a,'consent');
+  const v=await t.idle();
+  assert.equal(v.notice.code,'PLAN_CHANGED');
+  assert.equal(t.server.used(),0);
+  assert.equal(t.server.calls.filter(c=>c[0]==='turn').length,0);
+});
+
+test('원클릭 5만 자 상한은 한 문단에 긴 글이 들어 있어도 적용한다',async()=>{
+  const t=await setup(),file=path.join(t.docs,'긴 문단.hwpx');
+  await fs.writeFile(file,makeHwpx(['가'.repeat(50001)]));
+  assert.deepEqual(await t.s.act(t.a,'drop',{paths:[file]}),{ok:false,code:'FREE_TOO_LONG'});
+  assert.equal(t.server.calls.length,0);
 });
 
 test('동의는 처음 한 번: 첫 놓기는 묻고, 동의하면 심사하고, 다음 놓기는 묻지 않고 바로 심사한다', async () => {

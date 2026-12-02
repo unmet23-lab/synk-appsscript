@@ -5,7 +5,7 @@
  * - 놓기(파일 고르기 · 끌어 놓기) → 처음 한 번 동의 → 심사(서버) → 결과 한 장 → 추천대로 고친 새 파일 받기(AI를 다시 부르지 않음, 원본은 그대로)
  * - 읽기 · 심사 · 저장은 기획부 사업계획서 본체(office-feature-bizplan.cjs)를 그대로 쓴다. 차례(tools.turn)만 회사 서버로 간다.
  *   다른 회사 심사위원(Sol)은 이 길에서 앉지 않는다(차례를 부를 회사가 Claude 하나다).
- * - 한글 · PDF처럼 읽지 못하는 파일은 보내지 않고 알린다. 무료 횟수도 쓰지 않는다. 계획서 5만 자를 넘으면 서버에 묻기 전에 멈춘다.
+ * - 파일을 PC에서 먼저 확인한다. 읽을 수 없거나 5만 자를 넘으면 심사를 열기 전에 사유를 돌려준다.
  * - 저장: userData/Solio/Office/<계정>/features/bizplan/oneclick/ (list.json · reads · scores · state.json은 본체 꼴) + consent.json(동의한 때)
  */
 const fs=require('node:fs/promises');
@@ -16,26 +16,25 @@ const bizplan=require('./office-feature-bizplan.cjs');
 const {createBizplanServer}=require('./solio-bizplan-server.cjs');
 
 const DEPT=Object.freeze({id:'oneclick',folder:null,name:'사업계획서'});
-const PLAN_EXT=['.docx','.md','.txt'];
 const DATA_EXT=new Set(['.txt','.md','.csv','.docx','.xlsx']);
-const LOCKED_EXT=new Set(['.hwp','.hwpx','.pdf','.doc','.docm']);
+const LOCKED_EXT=new Set(['.doc','.docm']);
 const MAX_FREE_CHARS=50000,MAX_DROP=20,FREE_TTL=60_000;
 const fail=code=>Object.assign(new Error(code),{code});
 // 서버 길의 실패 → 본체가 아는 차례 실패. 표 · 무료 · 키 문제는 그 심사 전체를 멈춘다(LIMIT)
 const TURN_CODE={CANCELLED:'CANCELLED',LOGIN:'LOGIN',TICKET:'LIMIT',FREE_USED_UP:'LIMIT',NOT_CONFIGURED:'LIMIT',DAILY_LIMIT:'LIMIT'};
 
-/* 놓은 파일을 가른다. 계획서는 .docx가 먼저, 없으면 .md, .txt. 나머지 읽는 파일은 회사 자료다 */
+/* 한 번에 계획서 한 개를 심사한다. 회사 자료에 쓸 수 있는 파일만 함께 보낸다. */
 function classify(paths){
   const list=[...new Set((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&path.isAbsolute(p)))].slice(0,MAX_DROP);
   const ext=p=>path.extname(p).toLowerCase();
   let plan=null;
-  for(const e of PLAN_EXT){plan=list.find(p=>ext(p)===e)||null;if(plan)break;}
+  for(const e of bizplan.PLAN_EXTENSIONS){plan=list.find(p=>ext(p)===e)||null;if(plan)break;}
   const data=list.filter(p=>p!==plan&&DATA_EXT.has(ext(p)));
   const locked=list.filter(p=>LOCKED_EXT.has(ext(p)));
   const other=list.filter(p=>p!==plan&&!DATA_EXT.has(ext(p))&&!LOCKED_EXT.has(ext(p)));
   return {plan,data,locked,other};
 }
-const planChars=plan=>plan.paragraphs.reduce((n,p)=>n+String(p.text||'').slice(0,20000).length,0);
+const planChars=plan=>plan.paragraphs.reduce((n,p)=>n+p.text.length,0);
 
 function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=null,openPath=null,changed=()=>{},current=()=>null,io=fs,server=null,now=()=>Date.now()}={}){
   const store=createFeatureStore(path.join(userData,'Solio'),io);
@@ -86,25 +85,41 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
   async function place(a,paths){
     const member=a.synk_user_id,s=slot(member);
     if(s.busy)return {ok:false,code:'BUSY'};
+    const placement=Symbol();
+    s.placement=placement;
+    s.pending=null;
+    const active=()=>same(member)()&&s.placement===placement;
     const c=classify(paths);
     if(!c.plan){
-      s.pending=null;
       s.notice=c.locked.length?{code:'PLAN_LOCKED',names:c.locked.map(p=>path.basename(p)).slice(0,4)}:{code:'PLAN_FORMAT'};
       ping();return {ok:false,code:s.notice.code};
     }
     let plan;
-    try{plan=await bizplan.readPlan(io,c.plan);}catch(e){s.notice={code:e.code==='PLAN_FORMAT'||e.code==='PLAN_LOCKED'?e.code:'PLAN_READ',names:[path.basename(c.plan)]};ping();return {ok:false,code:s.notice.code};}
+    try{plan=await bizplan.readPlan(io,c.plan);}catch(e){
+      if(!active())return {ok:false,code:'CANCELLED'};
+      // 기존 형식의 오류 계약을 유지하고 새 파서의 실패 원인은 화면에 그대로 전한다.
+      const local=bizplan.localFormat(path.extname(c.plan).toLowerCase());
+      const code=local?(e.code==='PLAN_TOO_LONG'?'FREE_TOO_LONG':e.code||'PLAN_READ'):
+        ['PLAN_FORMAT','PLAN_LOCKED'].includes(e.code)?e.code:'PLAN_READ';
+      s.notice={code,names:[path.basename(c.plan)]};ping();return {ok:false,code};
+    }
+    if(!active())return {ok:false,code:'CANCELLED'};
     const chars=planChars(plan);
     if(!plan.paragraphs.some(p=>String(p.text||'').trim())){s.notice={code:'PLAN_EMPTY',names:[path.basename(c.plan)]};ping();return {ok:false,code:'PLAN_EMPTY'};}
     if(chars>MAX_FREE_CHARS){s.notice={code:'FREE_TOO_LONG',names:[path.basename(c.plan)],chars};ping();return {ok:false,code:'FREE_TOO_LONG'};}
     const data=c.data.slice(0,bizplan.LIMIT.dataFiles);
     const outline=plan.paragraphs.filter(x=>x.level!=null&&!x.toc&&String(x.text||'').trim()).slice(0,12).map(x=>x.text.trim().slice(0,80));
     const list={plan:{path:c.plan,outline},data:data.map(p=>({path:p})),criteria:{mode:'default',text:''},settings:{others:false}};
-    await store.line(member,()=>store.writeJson(dirOf(member),'list.json',list,same(member)));
-    s.pending={plan:{name:path.basename(c.plan),size:await stats(c.plan),chars},data:await Promise.all(data.map(async p=>({name:path.basename(p),size:await stats(p)}))),
+    const pending={sha256:plan.sha256,plan:{name:path.basename(c.plan),size:plan.stat.size,chars,canSaveCopy:!bizplan.isReadOnly(plan)},data:await Promise.all(data.map(async p=>({name:path.basename(p),size:await stats(p)}))),
       skipped:[...c.locked,...c.other].map(p=>path.basename(p)).slice(0,4)};
+    if(!active())return {ok:false,code:'CANCELLED'};
+    await store.line(member,()=>store.writeJson(dirOf(member),'list.json',list,active));
+    if(!active())return {ok:false,code:'CANCELLED'};
+    s.pending=pending;
     s.notice=null;
-    if(await readConsent(member))return start(a);
+    const consent=await readConsent(member);
+    if(!active())return {ok:false,code:'CANCELLED'};
+    if(consent)return start(a);
     ping();
     return {ok:true,ask:'consent'};
   }
@@ -137,7 +152,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     s.pending=null;
     if(opened.free){s.free={at:now(),value:{free:opened.free,ready:true,maxChars:MAX_FREE_CHARS}};s.freeSeq++;}
     s.busy={...s.busy,stage:'reading'};ping();
-    const spec={id:randomUUID(),member,departmentId:DEPT.id,provider:'claude',kind:'read',feature:'bizplan'};
+    const spec={id:randomUUID(),member,departmentId:DEPT.id,provider:'claude',kind:'read',feature:'bizplan',expectedPlanSha256:pending.sha256};
     // 서버는 이 표가 첫 답을 돌려준 때 무료 1번으로 센다(회사 서버 ee2a860f58). 그 뒤의 멈춤 · 끊김은 횟수를 쓴다. 화면이 멈추기 단추 옆에 알리도록 판에 싣는다
     let answered=false;
     // 차례가 서버와의 연결 끊김(NETWORK)이나 사라진 표(TICKET)로 실패했으면 그 까닭을 남긴다. 본체는 이를 공급자 실패 · 한도로만 알아서, 끝의 알림이 「연결이 끊겨」를 말하지 못했다(검수 C2)
@@ -186,6 +201,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
       let read=null;
       for(let i=names.length-1;i>=0&&!read;i--){try{const r=await store.readJson(path.join(reads,names[i]));if(r&&r.id===names[i].slice(0,-5))read=r;}catch{}}
       if(!read||!['ok','partial'].includes(read.status))return {ok:false,code:'NOT_FOUND'};
+      if(read.plan&&bizplan.isReadOnly(read.plan))return {ok:false,code:'PLAN_READ_ONLY'};
       let state={};try{state=await store.readJson(f.state)||{};}catch{state={};}
       if(state.readId!==read.id)state={readId:read.id,choices:{},drafts:{},saved:null};
       state.choices??={};
@@ -219,7 +235,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
           await store.line(member,()=>store.writeJson(dirOf(member),'consent.json',{at:now()},same(member)));
           return start(a);
         }
-        case 'cancel':s.pending=null;s.notice=null;ping();return {ok:true};
+        case 'cancel':s.placement=null;s.pending=null;s.notice=null;ping();return {ok:true};
         case 'dismiss':s.notice=null;ping();return {ok:true};
         case 'stop':{if(!s.ac)return {ok:false,code:'NOT_FOUND'};s.ac.abort();ping();return {ok:true};}
         case 'revoke':
@@ -252,7 +268,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
   }
   /* 로그인이 바뀌면 그 계정의 심사를 멈춘다 */
   function accountChanged(login){
-    for(const [member,s] of live)if(login?.synk_user_id!==member){s.ac?.abort();s.pending=null;}
+    for(const [member,s] of live)if(login?.synk_user_id!==member){s.ac?.abort();s.placement=null;s.pending=null;}
     // 새로 들어온 계정의 옛 조회 실패(로그인 풀림 따위)는 버리고 다시 묻는다(검수 C3)
     const back=login?.synk_user_id?live.get(login.synk_user_id):null;
     if(back?.free?.value?.error)back.free=null;

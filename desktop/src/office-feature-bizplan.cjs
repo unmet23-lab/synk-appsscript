@@ -17,11 +17,17 @@ const sc=require('./office-bizplan-score.cjs');
 const cp=require('./office-bizplan-compose.cjs');
 const rd=require('./office-bizplan-read.cjs');
 const docx=require('./office-bizplan-docx.cjs');
+const hwpx=require('./office-bizplan-hwpx.cjs');
+const {hwpDocument}=require('./office-bizplan-hwp.cjs');
+const {pdfDocument}=require('./office-bizplan-pdf.cjs');
 
 const fail=(code,detail)=>Object.assign(new Error(code),{code,...(detail?{detail}:{})});
-const PLAN_EXT=new Set(['.docx','.md','.txt']);
+// 여러 파일을 놓으면 원본 서식을 살려 저장할 수 있는 문서부터 계획서로 고른다.
+const PLAN_EXTENSIONS=Object.freeze(['.docx','.hwpx','.hwp','.pdf','.md','.txt']);
 const DATA_EXT=new Set(['.txt','.md','.csv','.docx','.xlsx']);
-const LOCKED_EXT=new Set(['.hwp','.hwpx','.pdf','.doc','.docm']);
+const readOnlyPlan=kind=>kind==='pdf'||kind==='hwp';
+const isReadOnly=plan=>readOnlyPlan(plan.kind)||plan.signed===true||plan.doc?.signed===true;
+const localFormat=ext=>['.hwpx','.hwp','.pdf'].includes(ext);
 const LIMIT={planBytes:10*1024*1024,planChars:200000,dataBytes:5*1024*1024,dataChars:400000,dataFiles:10,criteria:4000,userText:2000,reads:5,scores:5,compose:20,writeChapter:4000};
 /* 직접 쓰기의 일곱 장(설계 14.2, 쓰기 시안의 물음과 같은 차례) */
 const CHAPTERS=['문제 인식','해결책','고객과 시장','경쟁과 차별점','비즈니스 모델','팀','실행 계획과 자금'];
@@ -46,16 +52,37 @@ function decodeText(buf){
   return t;
 }
 async function readFileLimited(io,file,max){
-  const st=await io.stat(file).catch(e=>{throw fail(e.code==='ENOENT'?'PLAN_MISSING':'PLAN_READ');});
-  if(!st.isFile())throw fail('PLAN_MISSING');
-  if(st.size>max)throw fail('TOO_BIG');
-  return {buf:await io.readFile(file),stat:{size:st.size,mtimeMs:Math.round(st.mtimeMs)}};
+  const handle=await io.open(file,'r').catch(e=>{throw fail(['ENOENT','EISDIR'].includes(e.code)?'PLAN_MISSING':'PLAN_READ');});
+  try{
+    const st=await handle.stat();
+    if(!st.isFile())throw fail('PLAN_MISSING');
+    if(st.size>max)throw fail('TOO_BIG');
+    // 같은 핸들에서 한 바이트만 더 확인한다. 읽는 동안 파일이 자라도 할당량은 고정이다.
+    const buf=Buffer.allocUnsafe(st.size+1);
+    let used=0;
+    while(used<buf.length){
+      const {bytesRead}=await handle.read(buf,used,buf.length-used,used);
+      if(!bytesRead)break;
+      used+=bytesRead;
+    }
+    if(used>max)throw fail('TOO_BIG');
+    if(used!==st.size)throw fail('PLAN_READ');
+    return {buf:buf.subarray(0,used),stat:{size:used,mtimeMs:Math.round(st.mtimeMs)}};
+  }finally{await handle.close();}
 }
 async function readPlan(io,file){
   const ext=path.extname(file).toLowerCase();
-  if(LOCKED_EXT.has(ext))throw fail('PLAN_FORMAT');
-  if(!PLAN_EXT.has(ext))throw fail('PLAN_FORMAT');
+  if(!PLAN_EXTENSIONS.includes(ext))throw fail('PLAN_FORMAT');
   const {buf,stat}=await readFileLimited(io,file,LIMIT.planBytes);
+  if(localFormat(ext)){
+    const kind=ext.slice(1);
+    const budget={maxChars:LIMIT.planChars};
+    const doc=kind==='hwpx'?hwpx.hwpxDocument(buf,budget):kind==='hwp'?hwpDocument(buf,budget):await pdfDocument(buf,budget);
+    const paragraphs=doc.paragraphs.map(p=>({text:p.text,level:p.level??null,toc:!!p.toc,inTable:!!p.inTable,
+      empty:!p.text.trim(),...(p.role?{role:p.role}:{}),...(p.cell?{cell:p.cell}:{})}));
+    if(paragraphs.reduce((n,p)=>n+p.text.length,0)>LIMIT.planChars)throw fail('PLAN_TOO_LONG');
+    return {kind,doc,paragraphs,guides:doc.guides,sha256:sha(buf),stat,buf};
+  }
   if(ext==='.docx'){
     let doc;
     try{doc=ox.docxDocument(buf);}catch(e){throw fail(e.code==='MACRO'?'PLAN_FORMAT':'PLAN_LOCKED');}
@@ -239,7 +266,7 @@ async function snapshot({store,member,dept,io}){
     list:{plan:list.plan?{name:path.basename(list.plan.path),outline:Array.isArray(list.plan.outline)?list.plan.outline.filter(x=>typeof x==='string').slice(0,12):[]}:null,data:list.data.map(x=>({name:path.basename(x.path)})),criteria:list.criteria,items:itemsOf(list),settings:settingsOf(list)},
     read:read?{id:read.id,at:read.at,status:read.status,reason:read.reason||null,provider:read.provider,failedChunks:read.failedChunks||0,totalChunks:read.totalChunks||0,dataName:read.dataName||'',
       // 계획서를 열지 못한 실패 기록은 plan이 없다(코드 검수 P1-1)
-      plan:{name:read.plan?.name||'',kind:read.plan?.kind||'',samePlan:!!list.plan&&!!read.plan&&read.plan.path===list.plan.path},dataNames:(read.data||[]).map(d=>d.name),
+      plan:{name:read.plan?.name||'',kind:read.plan?.kind||'',canSaveCopy:!!read.plan&&!isReadOnly(read.plan),samePlan:!!list.plan&&!!read.plan&&read.plan.path===list.plan.path},dataNames:(read.data||[]).map(d=>d.name),
       paragraphs:read.paragraphs,sections:read.sections,items:read.items,fromDraft:!!read.fromDraft,empty:Array.isArray(read.empty)?read.empty:[],
       notes:read.notes.map((n,i)=>({...n,key:'n'+i,sourceName:n.source?read.data[n.source-1]?.name||'':'',handoff:n.kind==='unsupported'?ck.handoffText(n):'',choice:own?state.choices?.['n'+i]||null:null}))}:null,
     drafts:own?state.drafts||{}:{},
@@ -308,17 +335,17 @@ async function act(ctx){
     case 'pick-plan':
     case 'pick-data':{
       const plan=action==='pick-plan';
-      const picked=await ctx.pick?.({multi:!plan,filters:[plan?{name:'사업계획서',extensions:['docx','md','txt']}:{name:'회사 자료',extensions:['txt','md','csv','docx','xlsx']}]});
+      const picked=await ctx.pick?.({multi:!plan,filters:[plan?{name:'사업계획서',extensions:PLAN_EXTENSIONS.map(e=>e.slice(1))}:{name:'회사 자료',extensions:['txt','md','csv','docx','xlsx']}]});
       if(!Array.isArray(picked)||!picked.length)return {ok:false,code:'CANCELLED'};
       return store.line(member,async()=>{
         const list=await loadList(store,f);
         if(plan){
           const file=picked[0],ext=path.extname(file).toLowerCase();
-          if(LOCKED_EXT.has(ext)||!PLAN_EXT.has(ext))return {ok:false,code:'PLAN_FORMAT'};
+          if(!PLAN_EXTENSIONS.includes(ext))return {ok:false,code:'PLAN_FORMAT'};
           // 고를 때 목차를 미리 읽어 처음 화면의 종이에 보인다. 열리지 않는 파일은 여기서 알린다(11-23 미학 맹검 「빈 흰 상자」)
           let outline=[];
           try{const p=await readPlan(io,file);outline=p.paragraphs.filter(x=>x.level!=null&&!x.toc&&x.text.trim()).slice(0,12).map(x=>x.text.trim().slice(0,80));}
-          catch(e){if(['PLAN_FORMAT','PLAN_LOCKED'].includes(e.code))return {ok:false,code:e.code};}
+          catch(e){if(localFormat(ext)||['PLAN_FORMAT','PLAN_LOCKED'].includes(e.code))return {ok:false,code:e.code||'PLAN_READ'};}
           list.plan={path:file,outline};
         }else{
           for(const file of picked){
@@ -441,6 +468,7 @@ async function act(ctx){
         const read=await latestRead(store,f,io);
         const item=read?.items.find(x=>x.item===args.item&&x.thin&&x.asks.length);
         if(!item)return {ok:false,code:'NOT_FOUND'};
+        if(read.plan&&isReadOnly(read.plan))return {ok:false,code:'PLAN_READ_ONLY'};
         const answers=Array.isArray(args.answers)?args.answers:[];
         if(answers.length!==item.asks.length||answers.some((v,j)=>!Number.isInteger(v)||!item.asks[j].opts[v]))return {ok:false,code:'VALUE'};
         const text=item.asks.map((a,j)=>a.opts[answers[j]].sentence).join(' ');
@@ -619,7 +647,7 @@ function draftAnchor(read,itemName){
   const head=secs.find(s=>s.head!=null);
   return head?{after:head.head,plain:true}:null;
 }
-function plannedChanges(read,state){
+function plannedChanges(read,state,plan){
   const changes=[];let skipped=0;
   for(const [key,choice] of Object.entries(state.choices||{})){
     const note=read.notes[Number(key.slice(1))];
@@ -632,7 +660,7 @@ function plannedChanges(read,state){
   const inserts=[];
   for(const [item,d] of Object.entries(state.drafts||{})){
     const at=draftAnchor(read,item);
-    if(!at||!d?.text){skipped++;continue;}
+    if(!at||!d?.text||(plan?.kind==='hwpx'&&!hwpx.canInsertAfter(plan.doc.paragraphs[at.after]))){skipped++;continue;}
     inserts.push({...at,text:ox.clean(d.text)});
   }
   return {changes,inserts,skipped};
@@ -671,16 +699,34 @@ async function linkUnique(io,temp,dir,base,ext,guard=()=>true){
   }
   throw fail('SAVE');
 }
+function canEditRange(plan,para,from,to){
+  if(plan.kind==='hwpx')return hwpx.canReplace(plan.doc.paragraphs[para],from,to);
+  if(plan.kind==='docx')return ox.canReplace(plan.doc.paragraphs[para],from,to);
+  return !readOnlyPlan(plan.kind);
+}
+function editsForPlan(plan,changes){
+  if(plan.kind==='hwpx'){
+    // 각 범위를 그대로 넘겨 두 고침 사이에 있는 다른 글자 모양을 보존한다.
+    const accepted=changes.filter(c=>canEditRange(plan,c.para,c.from,c.to));
+    return {changes:accepted,skipped:changes.length-accepted.length};
+  }
+  return mergeParagraphChanges(changes,i=>plan.paragraphs[i].text,(i,a,b)=>canEditRange(plan,i,a,b));
+}
 async function saveCopy({read,state,io,fallbackDir,now=Date.now(),current=()=>true}){
   let plan;
   try{plan=await readPlan(io,read.plan.path);}catch(e){return {ok:false,code:e.code||'PLAN_MISSING'};}
   if(plan.sha256!==read.plan.sha256)return {ok:false,code:'PLAN_CHANGED'};
-  const planned=plannedChanges(read,state);
-  const merged=mergeParagraphChanges(planned.changes,i=>plan.paragraphs[i].text,plan.kind==='docx'?(i,a,b)=>ox.canReplace(plan.doc.paragraphs[i],a,b):()=>true);
+  if(isReadOnly(plan))return {ok:false,code:'PLAN_READ_ONLY'};
+  const planned=plannedChanges(read,state,plan);
+  const merged=editsForPlan(plan,planned.changes);
   const {changes}=merged,{inserts}=planned,skipped=planned.skipped+merged.skipped;
   if(!changes.length&&!inserts.length)return {ok:false,code:'NOTHING'};
   let out;
-  if(plan.kind==='docx'){
+  if(plan.kind==='hwpx'){
+    // hwpxApply는 변경한 ZIP을 다시 열어 각 문단과 표의 위치까지 대조한다.
+    try{out=hwpx.hwpxApply(plan.doc,[...changes,...inserts]);}catch(e){return {ok:false,code:['TOO_BIG','PLAN_TOO_LONG'].includes(e.code)?e.code:'SAVE'};}
+    if(out.length>LIMIT.planBytes)return {ok:false,code:'TOO_BIG'};
+  }else if(plan.kind==='docx'){
     try{out=ox.docxApply(plan.doc,[...changes,...inserts]);}catch{return {ok:false,code:'SAVE'};}
     let again;
     try{again=ox.docxDocument(out);}catch{return {ok:false,code:'SAVE'};}
@@ -695,12 +741,12 @@ async function saveCopy({read,state,io,fallbackDir,now=Date.now(),current=()=>tr
     for(const e of edits)raw=raw.slice(0,e.at)+e.text+raw.slice(e.end);
     out=Buffer.from(raw,'utf8');
   }
-  const res=await writeBeside(io,read.plan.path,fallbackDir,'_솔리오고침_',path.extname(read.plan.path),out,current,now);
+  const res=await writeBeside(io,read.plan.path,fallbackDir,'_솔리오고침_',path.extname(read.plan.path),out,current,now,plan.kind==='hwpx');
   return res.ok?{...res,skipped}:res;
 }
 /* 원본 옆에 새 이름으로 쓴다. 임시 이름으로 쓰고 하드 링크로 이름을 붙인다. 원본 폴더에 쓸 수 없거나 없으면 부서 폴더다.
    이름은 <원래 이름><tag><YYYYMMDD-HHmm><ext>이고, 파일 이름의 시각은 이 PC의 시각이다(세계 표준시로 찍혀 아홉 시간 어긋나던 것, 11-23 앱 창 확인) */
-async function writeBeside(io,planPath,fallbackDir,tag,ext,out,current=()=>true,now=Date.now()){
+async function writeBeside(io,planPath,fallbackDir,tag,ext,out,current=()=>true,now=Date.now(),verifyWritten=false){
   const t=new Date(now),two=n=>String(n).padStart(2,'0');
   const base=path.basename(planPath,path.extname(planPath))+tag+t.getFullYear()+two(t.getMonth()+1)+two(t.getDate())+'-'+two(t.getHours())+two(t.getMinutes());
   for(const dir of [path.dirname(planPath),fallbackDir].filter(Boolean)){
@@ -708,6 +754,8 @@ async function writeBeside(io,planPath,fallbackDir,tag,ext,out,current=()=>true,
     try{
       const handle=await io.open(temp,'wx',0o600);
       try{await handle.writeFile(out);await handle.sync();}finally{await handle.close();}
+      // 디스크에 쓴 사본이 ZIP/XML 검증을 통과한 바이트와 같은 때에만 최종 이름을 붙인다.
+      if(verifyWritten&&!(await readFileLimited(io,temp,LIMIT.planBytes)).buf.equals(out))throw fail('SAVE');
       const done=await linkUnique(io,temp,dir,base,ext,current);
       return {ok:true,...done};
     }catch(e){
@@ -747,7 +795,8 @@ async function run(spec,hooks,tools){
   try{plan=await readPlan(io,list.plan.path);}catch(e){return failed(e.code||'PLAN_READ');}
   const paragraphs=plan.paragraphs.map(p=>({text:p.text.slice(0,20000),level:p.level,toc:p.toc,inTable:p.inTable}));
   const total=paragraphs.reduce((n,p)=>n+p.text.length,0);
-  const planInfo={path:list.plan.path,name:path.basename(list.plan.path),kind:plan.kind,sha256:plan.sha256,stat:plan.stat};
+  const planInfo={path:list.plan.path,name:path.basename(list.plan.path),kind:plan.kind,sha256:plan.sha256,stat:plan.stat,...(plan.doc?.signed?{signed:true}:{})};
+  if(spec.expectedPlanSha256&&spec.expectedPlanSha256!==plan.sha256)return failed('PLAN_CHANGED',{plan:planInfo});
   if(total>LIMIT.planChars)return failed('PLAN_TOO_LONG',{plan:planInfo});
   if(!paragraphs.some(p=>p.text.trim()&&!p.toc))return failed('PLAN_EMPTY',{plan:planInfo});
   const data=[];let chars=0;
@@ -776,7 +825,7 @@ async function run(spec,hooks,tools){
   const allData=new Set();for(const d of data)for(const v of ck.numbers(d.text,{scale:d.scale}).set)allData.add(v);
   // 문단 맨 앞의 차례 표시(장 번호 01~07, 「## 5. 성장 전략」, 「1. 」)는 숫자 근거가 아니다. 모든 계획서에서 뺀다 — 초안 알아보기와 떼어 놓는다(GA4, 설계 검토 지적 1)
   const planNumbers=ck.numbers(paragraphs.map(p=>ck.ordinalFree(p.text,p.level!=null)).join('\n')).set;
-  const canReplace=plan.kind==='docx'?(pi,a,b)=>ox.canReplace(plan.doc.paragraphs[pi],a,b):()=>true;
+  const canReplace=(pi,a,b)=>canEditRange(plan,pi,a,b);
   Object.assign(base,{plan:planInfo,data:data.map(d=>({name:d.name,sha256:d.sha256})),paragraphs:shown,sections:secs,totalChunks:parts.length,fromDraft:!!dh,empty});
   const notes=[],dropped={};
   const addDrops=d=>{for(const [k,v] of Object.entries(d))dropped[k]=(dropped[k]||0)+v;};
@@ -956,8 +1005,8 @@ async function scoreRound({spec,hooks,tools,f,readId,paragraphs,secs,planNumbers
 /* 받아들인 고침과 넣은 초안을 넣은 문단(다시 심사 · 짓기가 함께 쓴다). 저장과 같은 합치기를 거친다. docx에서 합칠 수 없는 고침은 저장처럼 뺀다(설계 검토 D6).
    넣은 초안은 저장에서 새 문단이다. 문단 번호는 그대로 두고 줄마다 따로 된 조각(parts)으로 붙여, 앞 글이나 다른 줄과 걸친 인용을 받지 않는다(GPT 검수 GA8 · 2회차 GA12) */
 function fixedParagraphs(read,state,plan){
-  const planned=state.readId===read.id?plannedChanges(read,state):{changes:[],inserts:[],skipped:0};
-  const merged=mergeParagraphChanges(planned.changes,i=>plan.paragraphs[i].text,plan.kind==='docx'?(i,a,b)=>ox.canReplace(plan.doc.paragraphs[i],a,b):()=>true);
+  const planned=state.readId===read.id&&!readOnlyPlan(plan.kind)?plannedChanges(read,state,plan):{changes:[],inserts:[],skipped:0};
+  const merged=editsForPlan(plan,planned.changes);
   const texts=read.paragraphs.map(p=>p.text);
   for(const c of merged.changes.slice().sort((x,y)=>y.from-x.from))texts[c.para]=texts[c.para].slice(0,c.from)+c.text+texts[c.para].slice(c.to);
   const parts=texts.map(t=>[t]);
@@ -1500,6 +1549,6 @@ async function revise(spec,hooks,tools){
 
 module.exports={id:'bizplan',name:'사업계획서',
   attach:dept=>/기획/.test(String(dept?.name||'')),
-  snapshot,act,run,
+  snapshot,act,run,PLAN_EXTENSIONS,isReadOnly,localFormat,
   // 시험용
   readPlan,readData,saveCopy,plannedChanges,mergeParagraphChanges,draftAnchor,draftMarkdown,CHAPTERS,LIMIT,seenOf,quoteFinder,keepSaid,judgedOf};

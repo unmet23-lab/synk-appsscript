@@ -262,7 +262,7 @@ test('한도·로그인은 실패 읽기를 남기고 멈추며, 취소는 아�
 
 test('받지 않는 파일과 깨진 목록', async () => {
   const s=await setup();
-  const f2=createOfficeFeatures({userData:s.userData,departments:async()=>[s.dept],pick:async()=>[path.join(s.docs,'계획.hwp')]});
+  const f2=createOfficeFeatures({userData:s.userData,departments:async()=>[s.dept],pick:async()=>[path.join(s.docs,'계획.doc')]});
   assert.equal((await f2.act(s.a,{feature:'bizplan',departmentId:s.dept.id,action:'pick-plan',args:{}})).code,'PLAN_FORMAT');
   const dir=path.join(s.userData,'Office',s.member,'features','bizplan',s.dept.id);
   await fs.mkdir(dir,{recursive:true});await fs.writeFile(path.join(dir,'list.json'),'{broken');

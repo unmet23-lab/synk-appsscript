@@ -1,0 +1,5 @@
+Mozilla PDF.js 6.5.438 (npm `pdfjs-dist`, Git revision `0a4153349dc473ba950fc17941c5ca7eda43c1de`).
+
+The display module `build/pdf.min.mjs` is unmodified. The core is `legacy/build/pdf.worker.mjs`, which includes core-js 3.51.0 for Node's JavaScript compatibility (see LICENSE_COREJS). The one local change is marked “Solio's text-only adapter” in `buildPaintImageXObject`. With `maxImageSize: 0` it records a paint-image operator with dimensions before pixel decoding. The reader uses the image area to distinguish sparse scanned pages from blank pages. This worker is for extraction only. The text reader also ships the Korean Adobe, KSC and UniKS maps from `cmaps/` and the standard PDF fonts from `standard_fonts/`. Each directory includes the upstream licenses. All runtime assets are local.
+
+The source tarball [pdfjs-dist-6.5.438.tgz](https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.5.438.tgz) has npm integrity `sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==`.
