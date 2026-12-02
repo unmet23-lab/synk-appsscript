@@ -1,0 +1,841 @@
+<title>솔리오 워크플로우 계기판 시안</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- 원고. 짓기.js가 글꼴 · 자료 · 지금그림 · 참고 자리표를 채워 시안.html을 만든다. 직접 고치는 곳은 이 파일이다. -->
+<style>
+/*글꼴*/
+/* 짜임: 위에 시안 고르기, 가운데 솔리오 창 하나(머리 줄은 지금 앱 그대로, 그 아래 계기판만 바꾼다), 아래에 참고.
+   겉은 솔리오 검정 방의 CSS 값(desktop/renderer/orb-face.css)을 그대로 옮겼다.
+   색 역할: 종이색 = 글과 정상, 흐림 = 보조, 붉은 흙빛 = 멈춘 것(확인 필요)에만, 금색 = 시간줄의 「지금」과 다음 실행에만 */
+:root{
+  --page:#0E0E0D;--void:#000000;--paper:#F3F1EC;--dim:rgba(243,241,236,.5);--note:rgba(243,241,236,.62);
+  --hair:rgba(243,241,236,.10);--hair-strong:rgba(243,241,236,.20);--ring:rgba(243,241,236,.55);--pit:#0C0C0B;
+  --gold:#D9C29A;--block:#E0705A;
+  --sans:'SUIT Variable',SUIT,'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --num:'Inter Tight','SUIT Variable',SUIT,system-ui,sans-serif;
+  --body:400 16px/1.25 var(--sans);--small:400 13px/1.3 var(--sans);
+  color-scheme:dark;
+}
+html{background:var(--page)}
+body{background:var(--page);color:var(--paper);font:400 15px/1.5 var(--sans);-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px}
+*,*::before,*::after{box-sizing:border-box}
+button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
+button{-webkit-tap-highlight-color:transparent}
+::selection{background:rgba(243,241,236,.24);color:#fff}
+:focus-visible{outline:1px solid var(--ring);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1440px;margin:0 auto}
+
+/* ── 바깥: 시안 고르기 ── */
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px 28px;margin-bottom:14px}
+.top h1{margin:0;font:300 clamp(24px,3vw,34px)/1.25 var(--sans);letter-spacing:-.018em}
+.top p{margin:4px 0 0;font:var(--small);color:var(--note)}
+.pitch{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 36px;margin:0 0 18px;padding:14px 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.pitch div{min-width:0}
+.pitch b{display:block;font:500 12px/1.3 var(--sans);letter-spacing:.03em;color:var(--note);margin-bottom:4px}
+.pitch span{font:400 15px/1.5 var(--sans)}
+@media (max-width:720px){.pitch{grid-template-columns:minmax(0,1fr)}}
+
+/* 젤리 홈(솔리오 .seg 그대로): 회색 홈 하나 안에 고른 칸만 흰 알약 */
+.seg{position:relative;isolation:isolate;display:inline-flex;flex-wrap:wrap;gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.1);box-shadow:inset 0 1px 2px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.06);max-width:100%}
+.seg button{appearance:none;position:relative;z-index:1;height:30px;margin:0;padding:0 16px;border:0;border-radius:999px;background:none;font:600 13.5px/1 var(--sans);color:rgba(243,241,236,.66);cursor:pointer;white-space:nowrap;transition:color .25s ease}
+.seg button:hover{color:var(--paper)}
+.seg button[aria-selected="true"]{color:#141414}
+.seg button small{font:500 12px/1 var(--num);margin-left:6px;opacity:.7}
+.seg .jelly{position:absolute;z-index:0;top:4px;left:0;width:0;height:30px;border-radius:999px;pointer-events:none;
+  background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);box-shadow:0 1px 1px rgba(0,0,0,.2),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06);
+  transition:left .32s cubic-bezier(.3,1.35,.5,1),width .32s cubic-bezier(.3,1.35,.5,1),top .2s ease}
+.seg .jelly::before{content:"";position:absolute;left:9px;right:9px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+@media (prefers-reduced-motion:reduce){.seg .jelly{transition:none}}
+
+/* ── 솔리오 창 ── */
+.win{container:win / inline-size;position:relative;background:var(--void);border:1px solid var(--hair);border-radius:12px;overflow:hidden;min-height:860px;
+  background-image:radial-gradient(ellipse 62% 52% at 10% -6%,rgba(197,214,245,.08),rgba(197,214,245,0) 72%)}
+.bar{display:flex;align-items:center;gap:6px;height:76px;padding:0 clamp(16px,6cqi,96px) 0 calc(clamp(20px,9.5cqi,168px) - 9px)}
+.orb{width:44px;height:44px;display:grid;place-items:center}
+.orb svg{width:30px;height:30px}
+.here-name{display:inline-flex;align-items:center;gap:9px;padding:10px 8px 10px 0;font:400 12px/1 var(--sans);letter-spacing:.2em;color:rgba(243,241,236,.7)}
+.here-name svg{width:8px;height:5px;opacity:.7}
+.rail{display:flex;align-items:center;gap:2px;margin-left:14px;min-width:0}
+.obj{display:inline-flex;align-items:center;padding:10px 8px;color:rgba(243,241,236,.46)}
+.obj svg{width:18px;height:18px;flex:none}
+.obj.now{color:var(--paper)}
+.obj.now span{margin-left:9px;font:400 13px/1.3 var(--sans);letter-spacing:.03em;white-space:nowrap}
+.bar-r{margin-left:auto;display:flex;align-items:center;gap:18px}
+.todo{font:400 13px/1 var(--sans);color:var(--dim);white-space:nowrap}
+.next{height:40px;padding:0 20px;border-radius:999px;background:var(--paper);color:#141414;font:600 14px/40px var(--sans);white-space:nowrap}
+@container win (max-width:760px){.rail .obj:not(.now){display:none}.todo{display:none}}
+@container win (max-width:520px){.next{display:none}.obj.now span{display:none}}
+
+.room{padding:clamp(20px,4.2cqi,56px) clamp(20px,9.5cqi,168px) 64px}
+.say{margin:0;font:300 clamp(25px,3.6cqi,54px)/1.3 var(--sans);letter-spacing:-.018em;max-width:21em;text-wrap:balance}
+.say .then{display:block;margin-top:6px;font:400 clamp(16px,1.45cqi,20px)/1.5 var(--sans);letter-spacing:-.005em;color:var(--dim);max-width:44em;text-wrap:pretty}
+.say .then em{font-style:normal;color:var(--paper)}
+.say .then .bad{color:var(--block)}
+
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin:clamp(26px,4cqi,44px) 0 clamp(22px,3cqi,36px)}
+.find{display:flex;align-items:center;gap:8px;margin-left:auto}
+.find input{width:min(260px,52cqi);height:36px;background:none;border:0;border-bottom:1px solid rgba(243,241,236,.34);border-radius:0;outline:0;padding:0 4px;font:400 15px/1 var(--sans);color:var(--paper)}
+.find input::placeholder{color:rgba(243,241,236,.46)}
+.find input:hover{border-bottom-color:rgba(243,241,236,.6)}
+.find input:focus{border-bottom-color:var(--paper)}
+.find kbd{font:400 12px/1 var(--num);color:var(--dim);border:1px solid var(--hair-strong);border-radius:4px;padding:3px 6px}
+.quiet{appearance:none;background:none;border:0;border-bottom:1px solid rgba(243,241,236,.4);border-radius:0;margin:0;padding:0 0 4px;font:var(--small);color:var(--paper);cursor:pointer;white-space:nowrap}
+.quiet:hover{border-bottom-color:var(--paper)}
+.quiet.soft{color:rgba(243,241,236,.8);border-bottom-color:rgba(243,241,236,.3)}
+.stamp{font:var(--small);color:var(--dim);white-space:nowrap}
+.stamp + .quiet{margin-left:-12px}
+.stamp b{font-weight:400;font-family:var(--num);color:var(--note)}
+
+/* 묶음 머리(알림함의 「오늘」) */
+.h{display:flex;align-items:baseline;gap:12px;margin:clamp(30px,4.4cqi,48px) 0 0;padding-bottom:12px;border-bottom:1px solid var(--hair);font:500 13px/1.3 var(--sans);color:var(--paper)}
+.h:first-child{margin-top:0}
+.h small{font:var(--small);color:var(--dim)}
+.h .more{margin-left:auto}
+
+/* 줄: 솔리오 .row(1px 선, 흐린 글, 다가가면 밝아짐) */
+.list{list-style:none;margin:0;padding:0}
+.ln{appearance:none;display:grid;grid-template-columns:5.2em minmax(0,1fr) minmax(9em,13em) 7.4em;column-gap:clamp(14px,2.2cqi,32px);align-items:center;width:100%;
+  margin:0;padding:15px 0;background:none;border:0;border-bottom:1px solid var(--hair);border-radius:0;text-align:left;color:var(--paper);cursor:pointer;transition:background-color .2s ease}
+.ln:hover{background:rgba(243,241,236,.03)}
+.ln .w{font:400 13px/1.3 var(--num);font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap}
+.ln .t{min-width:0;font:var(--body)}
+.ln .t small{display:block;margin-top:5px;font:var(--small);color:var(--dim)}
+.ln .t .tag{display:block;margin-bottom:5px;font:500 12px/1.3 var(--sans);letter-spacing:.03em;color:var(--note)}
+.ln .m{min-width:0;font:var(--small);color:var(--dim)}
+.ln .m b,.ln .m small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ln .m b{font-weight:400;color:var(--note)}
+.ln .m small{margin-top:3px;font:var(--small);color:var(--dim)}
+.ln.more-ln{grid-template-columns:5.2em minmax(0,1fr);padding:13px 14px 13px 0}
+.ln.more-ln .t{font:500 13px/1.3 var(--sans);color:rgba(243,241,236,.8)}
+.ln .s{font:var(--small);text-align:right;white-space:nowrap;color:var(--note)}
+.ln .s.on{color:var(--paper)}
+.ln .s.bad,.tag.bad,.ln .t .tag.bad{color:var(--block)}
+.ln .s.off{color:var(--dim)}
+.ln .go{font:500 13px/1.3 var(--sans);color:rgba(243,241,236,.8);text-align:right;white-space:nowrap}
+.ln .go.btn{justify-self:end;height:36px;padding:0 18px;border-radius:999px;background:var(--paper);color:#141414;font:600 13.5px/36px var(--sans);transition:background-color .2s ease}
+.ln:hover .go.btn{background:#fff}
+.ln.big{padding:22px 0}
+.ln.big .t{font:400 18px/1.35 var(--sans)}
+@container win (max-width:760px){
+  .ln{grid-template-columns:4.4em minmax(0,1fr) 6em}
+  .ln .m{display:none}
+}
+/* 폰 폭: 때와 상태를 위 한 줄에, 이름은 아래에 온 폭으로 */
+@container win (max-width:520px){
+  .ln,.room .soon .ln{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"w s" "t t";row-gap:6px}
+  .ln .w{grid-area:w}.ln .t{grid-area:t}.ln .s,.ln .go{grid-area:s}
+  .ln.more-ln{grid-template-areas:"t t"}.ln.more-ln .w{display:none}
+}
+/* 시간줄은 좁은 창에서 옆으로 밀어 본다 */
+.tl-scroll{overflow-x:auto;padding-top:24px;margin-top:-24px;scrollbar-width:thin}
+@container win (max-width:620px){
+  .tl{min-width:600px}
+  .tl-row > .nm,.tl-sub > .nm,.tl-axis > span:first-child{position:sticky;left:0;z-index:2;align-self:stretch;display:flex;flex-direction:column;justify-content:center;background:var(--void)}
+}
+.empty{margin:0;padding:22px 0;border-bottom:1px solid var(--hair);font:var(--small);color:var(--dim)}
+
+/* 단계 줄(가): 솔리오 .rows의 이름 · 1px 눈금 · 값 · 때 */
+.stg{display:grid;grid-template-columns:minmax(140px,15em) minmax(0,1fr) 6em 9em 1.4em;column-gap:clamp(14px,2.4cqi,36px)}
+.stg > .row{appearance:none;display:grid;grid-column:1 / -1;grid-template-columns:subgrid;align-items:center;margin:0;padding:17px 0;width:100%;background:none;border:0;border-bottom:1px solid var(--hair);border-radius:0;text-align:left;color:rgba(243,241,236,.86);cursor:pointer;transition:color .25s ease}
+.stg > .row:hover,.stg > .row[aria-expanded="true"],.stg > .row.hot{color:var(--paper)}
+.stg .nm{font:var(--body)}
+.stg .nm small{display:block;margin-top:5px;font:var(--small);color:var(--note);max-width:30em}
+.gauge{position:relative;height:1px;background:rgba(243,241,236,.1)}
+.gauge i{position:absolute;left:0;top:-1px;height:3px;border-radius:2px;width:var(--v);background:rgba(243,241,236,.5)}
+.gauge i::after{content:none}
+.row:hover .gauge i,.row[aria-expanded="true"] .gauge i{background:var(--paper)}
+.row.hot .gauge i{background:var(--block)}
+.val{font:400 16px/1.25 var(--num);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.val small{font-size:13px;color:var(--dim)}
+.when{font:var(--small);font-variant-numeric:tabular-nums;text-align:right;color:var(--note);white-space:nowrap}
+.when.bad{color:var(--block)}
+.chev{width:8px;height:8px;justify-self:end;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-3px) rotate(45deg);transition:transform .2s ease}
+.row[aria-expanded="true"] .chev{transform:translateY(1px) rotate(225deg)}
+.stg > .fold{grid-column:1 / -1;padding:2px 0 10px 18px;background:rgba(243,241,236,.03);border-bottom:1px solid var(--hair)}
+.stg > .fold .ln{padding-right:14px}
+@container win (max-width:760px){.stg{grid-template-columns:minmax(0,1fr) 5em 1.2em}.stg .gauge,.stg .when{display:none}}
+
+/* 시스템 건강 줄(솔리오 .diag-line) */
+.diag{display:grid;gap:10px;padding-top:14px}
+.dl{display:grid;grid-template-columns:minmax(120px,15em) 6.4em minmax(0,1fr);column-gap:clamp(14px,2.4cqi,36px);align-items:baseline;font:var(--small);color:var(--dim)}
+.dl b{font:400 18px/1.2 var(--num);font-variant-numeric:tabular-nums;color:var(--paper);font-weight:400}
+.dl span:first-child{color:var(--note)}
+@container win (max-width:600px){.dl{grid-template-columns:minmax(0,1fr) 5.2em}.dl span:last-child{grid-column:1 / -1}}
+
+/* 막대(도구와 모델 용량): 솔리오 .b-bar 6px, 가장 큰 줄만 밝다 */
+.bars{display:grid;gap:0}
+.br{display:grid;grid-template-columns:minmax(7em,11em) minmax(40px,1fr) 6.6em;column-gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--hair)}
+.br .n{font:400 15px/1.35 var(--sans)}
+.br .bb{position:relative;height:6px;background:rgba(243,241,236,.12)}
+.br .bb i{position:absolute;left:0;top:0;bottom:0;width:var(--v);background:rgba(243,241,236,.38)}
+.br.top .bb i{background:var(--paper)}
+.br .v{font:600 15px/1.35 var(--num);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.br .v small{font:400 12px var(--num);color:var(--dim);margin-left:4px}
+
+/* 걸러 보기 줄: 작은 젤리 홈 하나와 고르기 칸. 고르는 줄은 모두 젤리 홈이다 */
+.picks{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin:6px 0 14px}
+.seg.sm{padding:3px}
+.seg.sm button{height:26px;padding:0 13px;font:500 13px/1 var(--sans)}
+.seg.sm .jelly{top:3px;height:26px}
+.seg.sm button small{font:400 11.5px/1 var(--num);margin-left:5px}
+.picks select{appearance:none;background:transparent;border:0;border-bottom:1px solid rgba(243,241,236,.3);border-radius:0;padding:6px 18px 6px 0;font:400 14px/1.35 var(--sans);color:var(--paper);cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 5px center,right 1px center;background-size:4px 4px;background-repeat:no-repeat}
+.picks select option{background:#111;color:var(--paper)}
+.picks .gap{flex-basis:100%;height:0}
+
+/* ── 나: 하루 시간줄 ── */
+.tl{--lab:minmax(150px,15em);position:relative}
+.tl-axis,.tl-row{display:grid;grid-template-columns:var(--lab) minmax(0,1fr) 5.6em;column-gap:clamp(14px,2cqi,28px);align-items:center}
+.tl-axis{padding-bottom:10px;border-bottom:1px solid var(--hair)}
+.tl-axis .ax{position:relative;height:16px}
+.tl-axis .ax span{position:absolute;top:0;transform:translateX(-50%);font:400 12px/16px var(--num);color:var(--dim);font-variant-numeric:tabular-nums}
+.tl-axis .ax .nowlab{color:var(--gold)}
+.tl-row{appearance:none;width:100%;margin:0;padding:0;background:none;border:0;border-bottom:1px solid var(--hair);border-radius:0;text-align:left;color:var(--dim);cursor:pointer;min-height:58px;transition:color .25s ease}
+.tl-row:hover,.tl-row[aria-expanded="true"]{color:var(--paper)}
+.tl-row .nm{font:var(--body);padding:12px 0}
+.tl-row .nm small{display:block;margin-top:4px;font:var(--small);color:var(--dim)}
+.tl-row .cnt{font:400 13px/1.3 var(--num);text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+.tl-row .cnt b{font:400 16px var(--num);color:var(--paper);font-weight:400}
+.lane{position:relative;height:100%;min-height:58px}
+.lane::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(243,241,236,.05)}
+.lane .k{position:absolute;top:50%;width:1px;height:8px;margin-top:-4px;background:rgba(243,241,236,.36)}
+.lane .k.ran{height:22px;margin-top:-11px;background:rgba(243,241,236,.9)}
+.lane .k.err{width:2px;height:26px;margin-top:-13px;background:var(--block)}
+.lane .k.next{background:var(--gold);height:18px;margin-top:-9px}
+.lane .evt{position:absolute;right:0;top:50%;transform:translateY(-50%);font:var(--small);color:var(--dim);white-space:nowrap}
+.tl .nowline{position:absolute;top:0;bottom:0;width:1px;background:var(--gold);opacity:.75;pointer-events:none}
+.tl .errlab{z-index:3;position:absolute;transform:translate(-50%,-100%);margin:-14px 0 0;padding:3px 8px;appearance:none;border:0;border-radius:0;background:var(--void);font:500 12.5px/1.3 var(--sans);color:var(--block);white-space:nowrap;cursor:pointer}
+.tl .errlab b{font-weight:500}
+.tl .errlab span{display:inline-block;margin-left:10px;height:26px;padding:0 12px;border-radius:999px;background:var(--paper);font:600 12.5px/26px var(--sans);color:#141414}
+.tl .errlab:hover span{background:#fff}
+.tl-axis > .axr{font:var(--small);color:var(--dim);text-align:right;white-space:nowrap}
+.tl-sub{display:grid;grid-template-columns:var(--lab) minmax(0,1fr) 5.6em;column-gap:clamp(14px,2cqi,28px);align-items:center;appearance:none;width:100%;margin:0;padding:0;background:rgba(243,241,236,.03);border:0;border-bottom:1px solid var(--hair);border-radius:0;text-align:left;color:var(--note);cursor:pointer;min-height:40px}
+.tl-sub:hover{color:var(--paper);background:rgba(243,241,236,.05)}
+.tl-sub .nm{padding:8px 0 8px 14px;font:400 14px/1.3 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl-sub .lane{min-height:40px}
+.tl-sub .cnt{font:var(--small);text-align:right;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.legend{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 0 30px;font:var(--small);color:var(--dim)}
+.tl-scroll + .two{margin-top:clamp(30px,4.4cqi,48px)}
+.legend i{display:inline-block;width:1px;height:7px;margin-right:8px;vertical-align:1px;background:rgba(243,241,236,.35)}
+.legend i.ran{height:16px;vertical-align:-3px;background:rgba(243,241,236,.9)}
+.legend i.err{width:2px;height:16px;background:var(--block)}
+.legend i.nw{height:16px;background:var(--gold)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 clamp(28px,4.6cqi,72px)}
+@container win (max-width:820px){.two{grid-template-columns:minmax(0,1fr)}.tl{--lab:minmax(96px,8.5em)}.tl-row .nm small{display:none}}
+.soon{list-style:none;margin:0;padding:0}
+.soon .ln{grid-template-columns:4.4em minmax(0,1fr) 7em}
+.soon .ln .w.gold{color:var(--gold)}
+
+/* ── 다: 흐름도 ── */
+.flow-wrap{overflow-x:auto;margin:0 calc(-1 * clamp(20px,9.5cqi,168px));padding:0 clamp(20px,9.5cqi,168px) 6px;scrollbar-width:thin}
+.flow{display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));min-width:1060px;position:relative}
+.col{position:relative;padding:0 14px 0 0;min-width:0}
+.col + .col{padding-left:14px;border-left:1px solid var(--hair)}
+.col-h{appearance:none;display:block;width:100%;margin:0;padding:0 0 14px;background:none;border:0;text-align:left;color:var(--dim);cursor:pointer}
+.col-h .no{display:flex;align-items:center;gap:8px;font:400 12px/1 var(--num);color:var(--dim)}
+.col-h .no::after{content:"";flex:1;height:1px;background:var(--hair-strong)}
+.col:last-child .col-h .no::after{background:linear-gradient(90deg,var(--hair-strong),transparent)}
+.col-h .nm{display:block;margin-top:10px;font:400 15px/1.35 var(--sans);color:var(--paper);min-height:2.7em;text-wrap:balance}
+.col:not(.sel) .col-h:hover{background:rgba(243,241,236,.03)}
+.col-h .big{display:block;margin-top:10px;font:400 clamp(30px,2.8cqi,40px)/1 var(--num);letter-spacing:-.025em;color:var(--paper);font-variant-numeric:tabular-nums}
+.col-h .big small{font:400 13px var(--num);letter-spacing:0;color:var(--dim);margin-left:3px}
+.col-h .gauge{margin-top:14px}
+.col-h .last{display:block;margin-top:12px;font:400 13px/1.3 var(--num);color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.col-h .last.bad{color:var(--block)}
+.col.bad .col-h .no{color:var(--block)}
+.col.bad .col-h .no::after{background:var(--block)}
+.col.bad .gauge i{background:var(--block)}
+.col.sel .col-h .gauge i{background:var(--paper)}
+.col.sel{background:linear-gradient(180deg,rgba(243,241,236,.05),rgba(243,241,236,0) 85%)}
+.col.sel .col-h .no::after{background:var(--paper)}
+.col.bad.sel .col-h .no::after{background:var(--block)}
+.flow-hint{margin:0 0 16px;font:var(--small);color:var(--note)}
+.col.bad.sel .col-h .gauge i{background:var(--block)}
+.col:not(.sel) .col-h:hover .nm{color:#fff}
+.flow.picked .col:not(.sel) .col-h .nm,.flow.picked .col:not(.sel) .col-h .big{color:rgba(243,241,236,.62)}
+.col .recent{list-style:none;margin:0;padding:0;border-top:1px solid var(--hair)}
+.col .recent button{appearance:none;display:block;width:100%;margin:0;padding:9px 0;background:none;border:0;border-bottom:1px solid var(--hair);border-radius:0;text-align:left;color:var(--note);cursor:pointer}
+.col .recent button:hover{color:var(--paper)}
+.col .recent .w{display:block;font:400 12px/1.3 var(--num);color:var(--dim);font-variant-numeric:tabular-nums}
+.col .recent .w.bad{color:var(--block)}
+.col .recent .t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin-top:3px;font:400 13px/1.35 var(--sans);overflow:hidden}
+.col .recent .act{display:inline-block;margin-top:6px;padding-bottom:2px;border-bottom:1px solid rgba(243,241,236,.45);font:500 12.5px/1.3 var(--sans);color:var(--paper)}
+.col .all{margin-top:10px}
+.stage-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin:clamp(34px,4.6cqi,52px) 0 6px}
+.stage-h h3{margin:0;font:300 clamp(22px,2.2cqi,30px)/1.3 var(--sans);letter-spacing:-.012em}
+.stage-h p{margin:0;font:var(--small);color:var(--dim);max-width:46em}
+
+/* ── 옆 칸(자세히) ── */
+.side-back{position:absolute;inset:0;z-index:20;background:rgba(0,0,0,.5)}
+.side{position:absolute;z-index:21;top:0;right:0;bottom:0;width:min(440px,100%);overflow-y:auto;background:var(--pit);border-left:1px solid var(--hair-strong);padding:28px 30px 40px;box-shadow:-24px 0 48px rgba(0,0,0,.4)}
+.side .x{position:absolute;top:24px;right:28px}
+.side .kind{display:block;font:500 12px/1.3 var(--sans);letter-spacing:.03em;color:var(--note);padding-right:60px}
+.side h2{margin:10px 0 0;font:300 26px/1.3 var(--sans);letter-spacing:-.012em;padding-right:10px}
+.side .st{display:inline-block;margin-top:12px;font:500 13px/1.3 var(--sans)}
+.side .st.bad{color:var(--block)}.side .st.off{color:var(--dim)}
+.side section{margin-top:22px;padding-top:14px;border-top:1px solid var(--hair)}
+.side h4{margin:0 0 6px;font:500 13px/1.3 var(--sans);color:var(--paper)}
+.side p{margin:0;font:400 14px/1.6 var(--sans);color:var(--note)}
+.side dl{display:grid;grid-template-columns:6.4em minmax(0,1fr);gap:10px 16px;margin:0;font:400 14px/1.45 var(--sans)}
+.side dt{color:var(--dim)}
+.side dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.side dd small{display:block;margin-top:3px;font:var(--small);color:var(--dim)}
+.side dd.mono{font:400 13px/1.5 var(--num);color:var(--note)}
+.side .acts{display:flex;flex-wrap:wrap;gap:12px 26px;margin-top:22px}
+.side a.quiet{text-decoration:none}
+
+.toast{position:absolute;z-index:30;left:50%;bottom:28px;transform:translateX(-50%);max-width:calc(100% - 40px);padding:12px 18px;border-radius:999px;background:#1A1A19;border:1px solid var(--hair-strong);font:var(--small);color:var(--paper)}
+
+/* ── 지금 판 · 참고 ── */
+.now-shot{display:block;width:100%;height:auto;border-bottom:1px solid var(--hair)}
+.now-cap{padding:22px clamp(20px,9.5cqi,168px) 30px;display:grid;gap:10px;max-width:980px}
+.now-cap p{margin:0;font:400 15px/1.6 var(--sans);color:var(--note)}
+.now-cap b{font-weight:500;color:var(--paper)}
+.refs{margin-top:26px}
+.refs > h2{margin:0 0 4px;font:500 13px/1.3 var(--sans)}
+.refs > p{margin:0 0 14px;font:var(--small);color:var(--dim)}
+.ref-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:22px}
+.ref-grid figure{margin:0;min-width:0}
+.ref-grid img{display:block;width:100%;height:auto;border:1px solid var(--hair);border-radius:6px;background:#111}
+.ref-grid figcaption{margin-top:10px;font:var(--small);color:var(--note)}
+.ref-grid figcaption b{display:block;margin-bottom:3px;font:500 13px/1.3 var(--sans);color:var(--paper)}
+.ref-text{list-style:none;margin:0;padding:0;border-top:1px solid var(--hair)}
+.ref-text li{display:grid;grid-template-columns:minmax(120px,14em) minmax(0,1fr);gap:16px;padding:12px 0;border-bottom:1px solid var(--hair);font:var(--small);color:var(--note)}
+.ref-text li b{font-weight:500;color:var(--paper)}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>워크플로우 계기판, 검정 방으로 다시 짓기</h1>
+      <p>솔리오의 다른 방과 같은 검정 바탕, 같은 글자와 줄을 쓰고 짜임만 셋으로 나눴습니다. 자료는 12월 3일 01:14에 이 PC를 읽은 실제 값입니다.</p>
+    </div>
+    <div class="seg" id="pick" role="tablist" aria-label="시안 고르기">
+      <span class="jelly" aria-hidden="true"></span>
+      <button type="button" role="tab" data-v="now" aria-selected="false">지금</button>
+      <button type="button" role="tab" data-v="a" aria-selected="true">가 멈춘 것부터</button>
+      <button type="button" role="tab" data-v="b" aria-selected="false">나 하루 시간줄</button>
+      <button type="button" role="tab" data-v="c" aria-selected="false">다 흐름도</button>
+    </div>
+  </header>
+  <div class="pitch" id="pitch"></div>
+
+  <div class="win" id="win">
+    <div class="bar" aria-hidden="true">
+      <span class="orb"><svg viewBox="0 0 44 44"><defs><radialGradient id="og" cx="36%" cy="30%" r="78%"><stop offset="0" stop-color="#2b2b2a"/><stop offset=".56" stop-color="#0a0a0a"/><stop offset="1" stop-color="#000"/></radialGradient></defs><circle cx="22" cy="22" r="14" fill="url(#og)" stroke="rgba(243,241,236,.42)" stroke-width=".9"/><circle cx="19.2" cy="25" r="1.15" fill="#F3F1EC"/><circle cx="24.8" cy="25" r="1.15" fill="#F3F1EC"/></svg></span>
+      <span class="here-name">SOLIO <svg viewBox="0 0 8 5"><path d="M.5.5 4 4 7.5.5" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></span>
+      <span class="rail">
+        <span class="obj"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.6" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M10 10V3.4A6.6 6.6 0 0 1 16.6 10Z" fill="currentColor"/></svg></span>
+        <span class="obj"><svg viewBox="0 0 20 20"><path d="M6.2 3.6v11l3-2.8 2 4.4 2-.9-2-4.3h4.1Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></span>
+        <span class="obj"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.6" fill="none" stroke="currentColor" stroke-width="1.1"/><circle cx="14.7" cy="5.3" r="1.9" fill="currentColor"/></svg></span>
+        <span class="obj"><svg viewBox="0 0 20 20"><path d="M2.5 10.5h3.2l1.8-4.5 3 8 2-5.5 1.2 2h3.8" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="obj"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.6" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M10 10l3.2-3.2" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><circle cx="10" cy="10" r="1.1" fill="currentColor"/></svg></span>
+        <span class="obj now"><svg viewBox="0 0 20 20"><rect x="2.6" y="3.4" width="5.8" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><rect x="11.6" y="12.2" width="5.8" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8.4 5.6h4.1a2 2 0 0 1 2 2v4.2M12.9 10.4l1.6 1.6 1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg><span>워크플로우</span></span>
+      </span>
+      <span class="bar-r"><span class="todo">할 일 3</span><span class="next">1순위부터 처리</span></span>
+    </div>
+    <div id="screen"></div>
+    <div id="side-host"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <section class="refs" id="refs"></section>
+</div>
+
+<script id="data" type="application/json">/*자료*/</script>
+<script id="refdata" type="application/json">/*참고*/</script>
+<script>
+(() => {
+'use strict';
+const D = JSON.parse(document.getElementById('data').textContent);
+const REF = JSON.parse(document.getElementById('refdata').textContent || 'null');
+const NOW_IMG = '/*지금그림*/';
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ── 때 ── 자료의 때는 모두 한국 시각 「YYYY-MM-DD HH:MM」이다. 분 단위 수로 바꿔 셈한다 */
+const toMin = s => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : null; };
+const NOW = toMin(D.scannedAtKst);
+const pad = n => String(n).padStart(2, '0');
+const hm = min => { const d = new Date(min * 60000); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+const day = min => Math.floor(min / 1440);
+function whenLabel(s) {
+  const t = toMin(s); if (t == null) return '';
+  const dd = day(NOW) - day(t);
+  if (dd === 0) return hm(t);
+  if (dd === 1) return `어제 ${hm(t)}`;
+  const d = new Date(t * 60000); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
+}
+function whenSpoken(s) {
+  const t = toMin(s); if (t == null) return '';
+  const d = new Date(t * 60000), h = d.getUTCHours(), m = d.getUTCMinutes();
+  const part = h < 6 ? '새벽' : h < 12 ? '오전' : h < 18 ? '오후' : '밤';
+  const hh = h % 12 === 0 ? 12 : h % 12;
+  const dd = day(NOW) - day(t);
+  return `${dd === 0 ? '오늘' : dd === 1 ? '어제' : `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`} ${part} ${hh}시${m ? ` ${m}분` : ''}`;
+}
+
+/* ── 자료 다듬기 ── */
+const W = D.workflows, S = D.stages, A = D.actors;
+const stageOf = id => S.find(s => s.id === id);
+const actorOf = id => A.find(a => a.id === id);
+const clean = s => String(s || '').replace(/\*\*/g, '').trim();
+const STATUS = { active: '가동 중', running: '가동 중', attention: '확인 필요', paused: '꺼 둠', one_off: '한 번만' };
+const stCls = w => w.status === 'attention' ? 'bad' : w.status === 'paused' ? 'off' : w.status === 'one_off' ? '' : 'on';
+const lit = w => w.status !== 'paused';
+const attention = W.filter(w => w.status === 'attention');
+const byRecent = (a, b) => (b.status === 'attention') - (a.status === 'attention') || (toMin(b.lastRun) ?? -1) - (toMin(a.lastRun) ?? -1) || a.name.localeCompare(b.name, 'ko');
+const ranToday = W.filter(w => { const t = toMin(w.lastRun); return t != null && NOW - t <= 1440; });
+const shortStage = s => s.shortName || s.name;
+/* 이름 앞에 붙은 【매일 19:30】 같은 주기 꼬리는 일정 칸이 따로 말하므로 뗀다 */
+const NAME_SCHED = /^\s*[【[]([^】\]]*(?:\d{1,2}:\d{2}|마다|매일|매주)[^】\]]*)[】\]]\s*/;
+const nm = w => clean(w.name).replace(NAME_SCHED, '') || clean(w.name);
+/* 하는 일 칸에 실행 파일 경로만 들어 있는 예약은 줄에서 비운다(옆 칸의 「자리」가 보인다) */
+const roleOf = w => { const r = clean(w.shortRole); return /^[A-Za-z]:\\|^\//.test(r) ? '' : r; };
+/* 일정 칸: 주기 글을 사람 말 한 토막으로 */
+const DOWK = '일월화수목금토';
+/* 처음 보는 사람도 알게: 멈춘 예약은 하는 일을 먼저 말하고 이름은 괄호에 둔다. 오류 번호는 옆 칸에만 */
+const ga = t => { const c = String(t).charCodeAt(String(t).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? '이' : '가'; };
+const doing = w => { const r = roleOf(w); if (!r) return ''; return /(등록|실행|확인|수집|동기화|정리|점검|감시|발행|게시|백업|생성|갱신|기록|알림|처리|분류|판정|조사)$/.test(r) ? `${r}하는 일` : ''; };
+const whoFailed = w => { const d = doing(w); return d ? `${esc(d)}(<em>${esc(nm(w))}</em>)이` : `<em>${esc(nm(w))}</em>${ga(nm(w))}`; };
+const resultWord = w => w.status === 'attention' ? `실패${w.lastResult ? `(${w.lastResult})` : ''}` : (w.lastResult || '기록 있음');
+const KNUM = ['영', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉'];
+function sched(w) {
+  const sp = w.sp || {};
+  if (sp.kind === 'every') { const m = sp.min; return m % 1440 === 0 ? (m === 1440 ? '하루에 한 번' : `${m / 1440}일마다`) : m % 60 === 0 ? `${m / 60}시간마다` : `${m}분마다`; }
+  if (sp.kind === 'times') {
+    const ms = [...new Set(sp.mins)].sort((a, b) => a - b);
+    const step = ms.length > 2 ? ms[1] - ms[0] : 0;
+    const even = step && ms.every((v, i) => !i || v - ms[i - 1] === step) && ms.length * step === 1440;
+    const at = even ? (step % 60 ? `${step}분마다` : `${step / 60}시간마다`) : ms.length > 3 ? `하루 ${ms.length}번` : ms.map(hm).join(', ');
+    if (!sp.dow) return even || ms.length > 3 ? at : `매일 ${at}`;
+    return `${sp.dow.map(d => DOWK[d]).join(', ')}요일 ${at}`;
+  }
+  if (sp.kind === 'once') { const t = toMin(sp.at); const d = new Date(t * 60000); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${hm(t)} 한 번`; }
+  if (sp.kind === 'unknown') return 'Windows 예약표대로';
+  if (sp.kind === 'off') return '정해진 때 없음';
+  return clean(w.schedule).split(/[(,]/)[0].replace(/\s*\/\s*/g, ' 또는 ').trim() || '일이 생길 때';
+}
+const gb = b => b >= 1e9 ? `${(b / 1073741824).toFixed(2)} GB` : `${Math.round(b / 1048576)} MB`;
+
+/* 예약표: 짓기.js가 주기 글을 sp로 풀어 두었다. 창 안에서 그 예약이 돌 때(분)를 낸다 */
+function planned(w, from, to) {
+  const sp = w.sp || {}; const out = [];
+  if (!lit(w)) return out;
+  if (sp.kind === 'every') {
+    const a = toMin(w.lastRun); if (a == null) return out;
+    const step = sp.min; let k = Math.ceil((from - a) / step);
+    for (let t = a + k * step; t <= to && out.length < 400; t += step) out.push(t);
+  } else if (sp.kind === 'times') {
+    for (let d = day(from); d <= day(to); d++) {
+      const dow = new Date(d * 86400000).getUTCDay();
+      if (sp.dow && !sp.dow.includes(dow)) continue;
+      for (const m of sp.mins) { const t = d * 1440 + m; if (t >= from && t <= to) out.push(t); }
+    }
+  } else if (sp.kind === 'once') {
+    const t = toMin(sp.at); if (t != null && t >= from && t <= to) out.push(t);
+  }
+  return out;
+}
+const isEvent = w => (w.sp || {}).kind === 'event';
+function nextRun(w) { const p = planned(w, NOW + 1, NOW + 2880); return p.length ? p[0] : null; }
+
+/* ── 상태 ── */
+const state = { v: 'a', tab: 'flow', q: '', roles: true, open: null, stageA: null, stageB: null, stageC: null, st: 'all', actor: 'all', stage: 'all', grp: 'gh', sub: 'all', actorC: 'all', side: null };
+
+/* ── 공통 부품 ── */
+function seg(id, items, cur, label, sm) {
+  return `<div class="seg${sm ? ' sm' : ''}" id="${id}" role="tablist" aria-label="${esc(label)}"><span class="jelly" aria-hidden="true"></span>${items.map(it => `<button type="button" role="tab" data-k="${esc(it.k)}" aria-selected="${it.k === cur}">${esc(it.label)}${it.n != null ? `<small>${it.n}</small>` : ''}</button>`).join('')}</div>`;
+}
+/* 젤리는 화면을 다시 그려도 앞 자리에서 새 자리로 옮겨 간다. 처음 서는 젤리는 움직이지 않고 바로 선다 */
+const lastJelly = {};
+function placeJelly(el) {
+  if (!el) return; const j = el.querySelector('.jelly'), b = el.querySelector('button[aria-selected="true"]');
+  if (!j || !b) return;
+  const to = { left: b.offsetLeft, top: b.offsetTop, width: b.offsetWidth };
+  const set = p => { j.style.left = `${p.left}px`; j.style.top = `${p.top}px`; j.style.width = `${p.width}px`; };
+  if (!j.style.width) { j.style.transition = 'none'; set(lastJelly[el.id] || to); void j.offsetWidth; j.style.transition = ''; }
+  set(to); lastJelly[el.id] = to;
+}
+function wfLine(w, opt = {}) {
+  const ac = actorOf(w.actor), role = roleOf(w);
+  return `<li><button type="button" class="ln${opt.big ? ' big' : ''}" data-wf="${esc(w.id)}">
+    <span class="w">${esc(whenLabel(w.lastRun) || '—')}</span>
+    <span class="t">${opt.tag ? `<span class="tag ${w.status === 'attention' ? 'bad' : ''}">${esc(opt.tag)}</span>` : ''}${esc(opt.title || nm(w))}${state.roles && role && !opt.big ? `<small>${esc(role)}</small>` : ''}</span>
+    <span class="m" title="${esc(clean(w.schedule))}"><b>${esc(sched(w))}</b><small>${esc(ac ? ac.name : w.actorLabel)}</small></span>
+    ${opt.go ? `<span class="go btn">${esc(opt.go)}</span>` : `<span class="s ${stCls(w)}">${esc(STATUS[w.status] || w.statusLabel)}</span>`}
+  </button></li>`;
+}
+function tools(tabs) {
+  return `<div class="tools">
+    ${seg('tabs', tabs, state.tab, '계기판 구역')}
+    <label class="find"><span class="sr">찾기</span><input id="q" type="search" placeholder="이름, 맡은 AI, 모델로 찾기" value="${esc(state.q)}" autocomplete="off"><kbd>/</kbd></label>
+    <button type="button" class="quiet soft" data-act="roles">${state.roles ? '쉬운 설명 끄기' : '쉬운 설명 켜기'}</button>
+    <span class="stamp"><b>${esc(D.scannedAtKst.slice(11))}</b>에 읽음</span><button type="button" class="quiet" data-act="rescan">다시 읽기</button>
+  </div>`;
+}
+const SEGS = ['#tabs', '#grp', '#f-st', '#f-sub', '#f-ac'];
+const TABS = () => [
+  { k: 'flow', label: '한눈에' },
+  { k: 'all', label: '모든 예약', n: W.length },
+  { k: 'assets', label: '도구와 모델', n: D.githubAssets.length + D.huggingfaceAssets.length },
+  { k: 'guide', label: '쉬운 설명' },
+];
+const match = (hay, q) => !q || hay.toLowerCase().includes(q);
+const wfHay = w => [w.name, w.actorLabel, w.stageLabel, w.shortRole, w.model, clean(w.schedule)].join(' ');
+
+/* ── 가: 멈춘 것부터 ── 솔리오 방 그대로. 맨 위 한 문장이 멈춘 것을 말하고, 그 아래 단계마다 한 줄 */
+function viewA() {
+  const att = attention[0];
+  const say = att
+    ? `예약 ${W.length}개 중 ${attention.length}개가 멈췄습니다.<span class="then">${whoFailed(att)} ${esc(whenSpoken(att.lastRun))}에 <span class="bad">실패</span>했습니다. 가동 중인 ${W.filter(w => ['active', 'running'].includes(w.status)).length}개는 제때 돌고 있고, 꺼 둔 ${W.filter(w => w.status === 'paused').length}개와 한 번만 도는 ${W.filter(w => w.status === 'one_off').length}개는 쉬는 중입니다.</span>`
+    : `예약 ${W.length}개가 모두 제때 돌고 있습니다.<span class="then">가동 중 ${D.summary.activeWorkflows}개, 꺼 둔 것 ${D.summary.pausedWorkflows}개, 한 번만 도는 것 ${D.summary.oneOffWorkflows}개입니다.</span>`;
+  const open = state.stageA;
+  const stageRows = S.map(s => {
+    const list = W.filter(w => w.stage === s.id).sort(byRecent);
+    const bad = list.some(w => w.status === 'attention');
+    const last = list.map(w => toMin(w.lastRun)).filter(v => v != null).sort((a, b) => b - a)[0];
+    const ex = open === s.id;
+    return `<button type="button" class="row${bad ? ' hot' : ''}" data-stage-a="${esc(s.id)}" aria-expanded="${ex}">
+        <span class="nm">${esc(s.name)}${state.roles ? `<small>${esc(s.role)}</small>` : ''}</span>
+        <span class="gauge"><i style="--v:${Math.round(s.activeCount / Math.max(1, s.count) * 100)}%"></i></span>
+        <span class="val">${s.activeCount}<small> / ${s.count}</small></span>
+        <span class="when${bad ? ' bad' : ''}">${bad ? '멈춘 것 있음' : last ? `마지막 ${esc(whenLabel(new Date(last * 60000).toISOString().replace('T', ' ')))}` : '때마다 돎'}</span>
+        <span class="chev" aria-hidden="true"></span>
+      </button>${ex ? `<div class="fold"><ul class="list">${list.slice(0, 8).map(w => wfLine(w)).join('')}${list.length > 8 ? `<li><button type="button" class="ln more-ln" data-jump-stage="${esc(s.id)}"><span class="w"></span><span class="t">이 단계 예약 ${list.length}개 모두 보기 ›</span></button></li>` : ''}</ul></div>` : ''}`;
+  }).join('');
+  const r = D.rsi?.metrics;
+  return `<section class="room">
+    <h1 class="say">${say}</h1>
+    ${tools(TABS())}
+    ${att ? `<h2 class="h">지금 볼 일 <small>${attention.length}</small></h2>
+      <ul class="list">${attention.map(w => wfLine(w, { big: true, tag: `${stageOf(w.stage).order}단계 ${shortStage(stageOf(w.stage))}, 확인 필요`, title: `${nm(w)}${ga(nm(w))} 실패했습니다.`, go: '기록 보기' })).join('')}</ul>` : ''}
+    <h2 class="h">단계마다 <small>가동 중 / 전체</small></h2>
+    <div class="stg">${stageRows}</div>
+    <h2 class="h">도구와 모델 <small>이 PC에 받아 둔 것</small><button type="button" class="quiet more" data-tab="assets">모두 보기</button></h2>
+    <div class="bars">
+      ${barRow('GitHub에서 받은 도구', D.summary.githubTotalSizeLabel, D.githubAssets.length + '개', ghBytes(), Math.max(ghBytes(), D.summary.hfTotalBytes), ghBytes() >= D.summary.hfTotalBytes)}
+      ${barRow('허깅페이스와 로컬 모델', D.summary.hfTotalSizeLabel, D.huggingfaceAssets.length + '개', D.summary.hfTotalBytes, Math.max(ghBytes(), D.summary.hfTotalBytes), D.summary.hfTotalBytes > ghBytes())}
+    </div>
+    ${r ? `<h2 class="h">시스템 건강 <small>${esc(D.rsi.snapshotDate)} 기준</small></h2>
+    <div class="diag">
+      <div class="dl"><span>지침 문서 무게</span><b>${r.bloatedDocs.length}개</b><span>${r.bloatedDocs[0] ? `${esc(r.bloatedDocs[0].경로)}가 상한의 ${r.bloatedDocs[0].상한비율}%입니다.` : '상한에 닿은 문서가 없습니다.'}</span></div>
+      <div class="dl"><span>첫 판 통과율</span><b>${r.firstPassRate}%</b><span>취향 적중 ${r.tasteHitRate}%, 수집 점검 ${r.collectionIssues}건</span></div>
+      <div class="dl"><span>다시 한 검수</span><b>${r.repeatedReviews}건</b><span>자동으로 고칠 수 있는 곳 ${r.autoFixCandidates}곳, 다시 짤 곳 ${r.redesignCandidates.length}건</span></div>
+    </div>` : ''}
+  </section>`;
+}
+const ghBytes = () => D.githubAssets.reduce((s, a) => s + (a.sizeBytes || 0), 0);
+function barRow(n, v, small, bytes, max, top) {
+  return `<div class="br${top ? ' top' : ''}"><span class="n">${esc(n)}</span><span class="bb"><i style="--v:${Math.max(2, Math.round(bytes / Math.max(1, max) * 100))}%"></i></span><span class="v">${esc(v)}<small>${esc(small)}</small></span></div>`;
+}
+
+/* ── 나: 하루 시간줄 ── 지난 18시간과 앞으로 6시간. 단계마다 한 줄, 누르면 그 단계의 예약마다 한 줄 */
+const FROM = NOW - 18 * 60, TO = NOW + 6 * 60;
+const xp = t => ((t - FROM) / (TO - FROM) * 100).toFixed(3);
+function ticks(list) {
+  const seen = new Map();
+  const put = (t, cls, w) => { if (t < FROM || t > TO) return; const key = Math.round((t - FROM) / (TO - FROM) * 400); const rank = { err: 3, next: 2, ran: 1, plan: 0 }[cls]; const cur = seen.get(key); if (!cur || rank > cur.rank) seen.set(key, { t, cls, rank, w }); };
+  for (const w of list) {
+    for (const t of planned(w, FROM, TO)) put(t, t > NOW ? 'plan' : 'plan', w);
+    const n = nextRun(w); if (n != null && n <= TO) put(n, 'plan', w);
+    const l = toMin(w.lastRun); if (l != null) put(l, w.status === 'attention' ? 'err' : 'ran', w);
+  }
+  return [...seen.values()].map(k => `<i class="k ${k.cls === 'plan' ? '' : k.cls}" style="left:${xp(k.t)}%" title="${esc(`${hm(k.t)} ${k.w.name}`)}"></i>`).join('');
+}
+function viewB() {
+  const upcoming = W.filter(lit).map(w => ({ w, t: nextRun(w) })).filter(x => x.t != null && x.t <= NOW + 360).sort((a, b) => a.t - b.t);
+  const nx = upcoming[0];
+  const att = attention[0];
+  const say = `지난 하루 예약 ${ranToday.length}개가 돌았고, ${attention.length ? `${attention.length}개가 멈췄습니다.` : '모두 제대로 끝났습니다.'}<span class="then">${att ? `${doing(att) ? `${esc(doing(att))}이` : `${esc(shortStage(stageOf(att.stage)))} 단계의 예약 하나가`} ${esc(whenSpoken(att.lastRun))}에 <span class="bad">실패</span>했고, 붉은 눈금이 그 자리입니다. ` : ''}${nx ? `다음 예약은 ${nx.t - NOW}분 뒤 <em>${hm(nx.t)}</em>에 돕니다.` : ''}</span>`;
+  const hours = []; for (let t = Math.ceil(FROM / 180) * 180; t <= TO; t += 180) hours.push(t);
+  const rows = S.map(s => {
+    const list = W.filter(w => w.stage === s.id);
+    const ev = list.filter(w => isEvent(w) && lit(w)).length;
+    const ex = state.stageB === s.id;
+    const subs = ex ? list.filter(lit).sort(byRecent).map(w => {
+      const ky = ticks([w]);
+      return `<button type="button" class="tl-sub" data-wf="${esc(w.id)}"><span class="nm" title="${esc(w.name)}">${esc(nm(w))}</span><span class="lane">${ky}</span><span class="cnt">${isEvent(w) ? '수시' : esc(whenLabel(w.lastRun) || '—')}</span></button>`;
+    }).join('') : '';
+    return `<button type="button" class="tl-row" data-stage-b="${esc(s.id)}" aria-expanded="${ex}">
+      <span class="nm">${esc(shortStage(s))}${state.roles ? `<small>${esc(s.name)}</small>` : ''}</span>
+      <span class="lane">${ticks(list)}</span>
+      <span class="cnt"><b>${s.activeCount}</b> / ${s.count}${ev ? `<br>${ev}개 수시` : ''}</span>
+    </button>${subs}`;
+  }).join('');
+  const errW = attention.find(w => { const t = toMin(w.lastRun); return t != null && t >= FROM; });
+  const soonList = upcoming.slice(0, 6).map(({ w, t }, i) => `<li><button type="button" class="ln" data-wf="${esc(w.id)}"><span class="w${i === 0 ? ' gold' : ''}">${hm(t)}</span><span class="t">${esc(nm(w))}${state.roles && roleOf(w) ? `<small>${esc(roleOf(w))}</small>` : ''}</span><span class="s">${esc(actorOf(w.actor)?.name || w.actorLabel)}</span></button></li>`).join('');
+  const offList = W.filter(w => w.status === 'attention' || w.status === 'paused').sort(byRecent).slice(0, 6).map(w => `<li><button type="button" class="ln" data-wf="${esc(w.id)}"><span class="w">${esc(whenLabel(w.lastRun) || '—')}</span><span class="t">${esc(nm(w))}</span><span class="s ${stCls(w)}">${esc(STATUS[w.status])}</span></button></li>`).join('');
+  return `<section class="room">
+    <h1 class="say">${say}</h1>
+    ${tools(TABS())}
+    <div class="legend"><span><i></i>예약된 때</span><span><i class="ran"></i>마지막으로 돈 때</span><span><i class="err"></i>오류로 끝난 때</span><span><i class="nw"></i>지금</span><span>관문처럼 일이 생길 때마다 도는 것은 눈금 없이 오른쪽에 「수시」로 셉니다.</span></div>
+    <div class="tl-scroll"><div class="tl" id="tl">
+      <div class="tl-axis"><span></span><span class="ax">${hours.map(t => `<span style="left:${xp(t)}%">${hm(t).slice(0, 2)}시</span>`).join('')}<span class="nowlab" style="left:${xp(NOW)}%;top:-18px">지금 ${hm(NOW)}</span></span><span class="axr">가동 / 전체</span></div>
+      ${rows}
+      <span class="nowline" id="nowline" aria-hidden="true"></span>
+      ${errW ? `<button type="button" class="errlab" id="errlab" data-wf="${esc(errW.id)}"><b>${hm(toMin(errW.lastRun))} 실패</b><span>기록 보기 ›</span></button>` : ''}
+    </div></div>
+    <div class="two">
+      <div><h2 class="h">앞으로 6시간 <small>${upcoming.length}번</small></h2><ul class="list soon">${soonList || '<li class="empty">앞으로 6시간 안에 돌 예약이 없습니다.</li>'}</ul></div>
+      <div><h2 class="h">멈추거나 꺼 둔 것 <small>${attention.length + D.summary.pausedWorkflows}</small><button type="button" class="quiet more" data-jump-st="paused">모두 보기</button></h2><ul class="list soon">${offList}</ul></div>
+    </div>
+  </section>`;
+}
+function placeTimeline() {
+  const tl = $('#tl'); if (!tl) return;
+  const lane = tl.querySelector('.tl-row .lane'); if (!lane) return;
+  const tr = tl.getBoundingClientRect(), lr = lane.getBoundingClientRect();
+  const x = lr.left - tr.left + lr.width * (NOW - FROM) / (TO - FROM);
+  const nl = $('#nowline'); nl.style.left = `${x}px`; nl.style.top = `${lane.closest('.tl-row').offsetTop}px`;
+  /* 좁은 창에서 옆으로 밀어 보는 때에는 「지금」이 보이게 처음 자리를 옮겨 둔다 */
+  const sc = tl.parentElement; if (sc.scrollWidth > sc.clientWidth + 1 && !sc.dataset.moved) { sc.scrollLeft = Math.max(0, x - sc.clientWidth * 0.62); sc.dataset.moved = '1'; }
+  const el = $('#errlab'); if (el) {
+    const w = attention[0], t = toMin(w.lastRun), row = tl.querySelector(`[data-stage-b="${w.stage}"]`);
+    el.style.left = `${lr.left - tr.left + lr.width * (t - FROM) / (TO - FROM)}px`; el.style.top = `${row.offsetTop + row.offsetHeight / 2}px`;
+  }
+}
+
+/* ── 다: 흐름도 ── 수집에서 자가개선까지 일곱 칸이 왼쪽에서 오른쪽으로 흐르고, 칸을 누르면 아래가 그 단계가 된다 */
+function viewC() {
+  const badStage = attention[0] ? attention[0].stage : null;
+  const sel = state.stageC || badStage || S[0].id;
+  const st = stageOf(sel);
+  const att = attention[0];
+  const okStages = S.filter(s => !attention.some(w => w.stage === s.id)).length;
+  const say = att
+    ? `${stageOf(att.stage).order}단계 ${esc(shortStage(stageOf(att.stage)))}에서 하나가 멈췄습니다.<span class="then">${whoFailed(att)} ${esc(whenSpoken(att.lastRun))}에 <span class="bad">실패</span>했습니다. 수집부터 자가개선까지 나머지 ${KNUM[okStages] || okStages} 단계는 모두 돌고 있습니다.</span>`
+    : `수집부터 자가개선까지 일곱 단계가 모두 돌고 있습니다.<span class="then">가동 중 ${D.summary.activeWorkflows}개입니다.</span>`;
+  const cols = S.map(s => {
+    const list = W.filter(w => w.stage === s.id).sort(byRecent);
+    const bad = list.some(w => w.status === 'attention');
+    const last = list.map(w => toMin(w.lastRun)).filter(v => v != null).sort((a, b) => b - a)[0];
+    return `<div class="col${bad ? ' bad' : ''}${s.id === sel ? ' sel' : ''}">
+      <button type="button" class="col-h" data-stage-c="${esc(s.id)}" aria-pressed="${s.id === sel}">
+        <span class="no">${s.order}</span><span class="nm">${esc(s.name)}</span>
+        <span class="big">${s.activeCount}<small>/ ${s.count}</small></span>
+        <span class="gauge"><i style="--v:${Math.round(s.activeCount / Math.max(1, s.count) * 100)}%"></i></span>
+        <span class="last${bad ? ' bad' : ''}">${bad ? `확인 필요 ${list.filter(w => w.status === 'attention').length}` : last ? `마지막 ${esc(whenLabel(new Date(last * 60000).toISOString().replace('T', ' ')))}` : '일이 생길 때 돎'}</span>
+      </button>
+    </div>`;
+  }).join('');
+  const stList = W.filter(w => w.stage === sel);
+  const actorsHere = [...new Set(stList.map(w => w.actor))].map(id => ({ id, a: actorOf(id), n: stList.filter(w => w.actor === id).length })).sort((a, b) => b.n - a.n);
+  const ac = actorsHere.some(x => x.id === state.actorC) ? state.actorC : 'all';
+  const rows = stList.filter(w => ac === 'all' || w.actor === ac).sort(byRecent);
+  return `<section class="room">
+    <h1 class="say">${say}</h1>
+    ${tools(TABS())}
+    <p class="flow-hint">칸의 큰 숫자는 가동 중인 예약, 작은 숫자는 그 단계의 전체 예약입니다. 칸을 누르면 아래 목록이 그 단계로 바뀝니다.</p>
+    <div class="flow-wrap"><div class="flow picked">${cols}</div></div>
+    <div class="stage-h"><h3>${st.order}단계 ${esc(st.name)}</h3><p>${esc(st.role)}</p></div>
+    <div class="picks">${seg('f-ac', [{ k: 'all', label: '모두', n: stList.length }, ...actorsHere.map(x => ({ k: x.id, label: x.a ? x.a.name : x.id, n: x.n }))], ac, '맡은 쪽', true)}</div>
+    <ul class="list" style="border-top:1px solid var(--hair)">${rows.map(w => w.status === 'attention' ? wfLine(w, { tag: '확인 필요', go: '기록 보기' }) : wfLine(w)).join('')}</ul>
+  </section>`;
+}
+
+/* ── 공통: 모든 예약 ── */
+function viewAll() {
+  const q = state.q.trim().toLowerCase();
+  const rows = W.filter(w => {
+    if (state.st === 'on' && !['active', 'running'].includes(w.status)) return false;
+    if (state.st === 'bad' && w.status !== 'attention') return false;
+    if (state.st === 'paused' && w.status !== 'paused') return false;
+    if (state.st === 'once' && w.status !== 'one_off') return false;
+    if (state.actor !== 'all' && w.actor !== state.actor) return false;
+    if (state.stage !== 'all' && w.stage !== state.stage) return false;
+    return match(wfHay(w), q);
+  }).sort(byRecent);
+  const c = k => W.filter(w => k === 'on' ? ['active', 'running'].includes(w.status) : k === 'bad' ? w.status === 'attention' : k === 'paused' ? w.status === 'paused' : w.status === 'one_off').length;
+  return `<section class="room">
+    <h1 class="say">예약 ${W.length}개${q ? ` 중 「${esc(state.q.trim())}」 ${rows.length}개` : ''}<span class="then">가동 중 ${c('on')}개, 확인 필요 <span class="${c('bad') ? 'bad' : ''}">${c('bad')}개</span>, 꺼 둔 것 ${c('paused')}개, 한 번만 도는 것 ${c('once')}개입니다. 줄을 누르면 하는 일과 기록이 열립니다.</span></h1>
+    ${tools(TABS())}
+    <div class="picks">
+      ${seg('f-st', [{ k: 'all', label: '모두', n: W.length }, { k: 'bad', label: '확인 필요', n: c('bad') }, { k: 'on', label: '가동 중', n: c('on') }, { k: 'paused', label: '꺼 둠', n: c('paused') }, { k: 'once', label: '한 번만', n: c('once') }], state.st, '상태', true)}
+      <label><span class="sr">맡은 쪽</span><select id="f-actor"><option value="all">맡은 쪽 모두</option>${A.map(a => `<option value="${esc(a.id)}" ${state.actor === a.id ? 'selected' : ''}>${esc(a.name)} ${a.count}</option>`).join('')}</select></label>
+      <label><span class="sr">단계</span><select id="f-stage"><option value="all">단계 모두</option>${S.map(s => `<option value="${esc(s.id)}" ${state.stage === s.id ? 'selected' : ''}>${s.order} ${esc(s.name)} ${s.count}</option>`).join('')}</select></label>
+    </div>
+    <ul class="list" style="border-top:1px solid var(--hair);margin-top:8px">${rows.length ? rows.map(w => wfLine(w)).join('') : '<li class="empty">맞는 예약이 없습니다. 찾는 말을 지우거나 고른 칸을 「모두」로 바꿔 보세요.</li>'}</ul>
+  </section>`;
+}
+
+/* ── 공통: 도구와 모델 ── */
+const GH_SUB = [['all', '모두'], ['external-tool', '외부 도구'], ['comfy-node', 'ComfyUI 노드'], ['skill', '스킬과 플러그인'], ['own-skill', '자작 스킬'], ['own-repo', '내 저장소']];
+const HF_SUB = [['all', '모두'], ['hf-model', '허깅페이스 모델'], ['hf-space', '스페이스'], ['lora-model', '로컬 가중치'], ['ollama', 'Ollama']];
+const subOk = (a, k) => k === 'all' || (k === 'skill' ? (a.kind === 'external-skill' || a.kind === 'plugin') : a.kind === k);
+function viewAssets() {
+  const q = state.q.trim().toLowerCase();
+  const gh = state.grp === 'gh';
+  const pool = gh ? D.githubAssets : D.huggingfaceAssets;
+  const subs = (gh ? GH_SUB : HF_SUB).map(([k, l]) => ({ k, l, n: pool.filter(a => subOk(a, k)).length })).filter(x => x.k === 'all' || x.n);
+  const sub = subs.some(x => x.k === state.sub) ? state.sub : 'all';
+  const rows = pool.filter(a => subOk(a, sub) && match([a.name, a.category, a.task, a.shortRole, a.kindLabel].join(' '), q)).sort((a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0));
+  const total = ghBytes() + D.summary.hfTotalBytes;
+  const tb = D.hfTaskBreakdown, max = tb[0]?.bytes || 1;
+  return `<section class="room">
+    <h1 class="say">도구와 모델 ${D.githubAssets.length + D.huggingfaceAssets.length}개가 ${gb(total)}를 씁니다.<span class="then">GitHub에서 받은 도구 ${D.githubAssets.length}개(${esc(D.summary.githubTotalSizeLabel)})와 허깅페이스, 로컬 모델 ${D.huggingfaceAssets.length}개(${esc(D.summary.hfTotalSizeLabel)})입니다. 예약에서 쓰지 않는 큰 것부터 지우면 공간이 가장 많이 납니다.</span></h1>
+    ${tools(TABS())}
+    ${gh ? '' : `<h2 class="h">모델이 쓰는 공간 <small>같은 파일은 한 번만 셉니다</small></h2><div class="bars">${tb.map((r, i) => `<div class="br${i === 0 ? ' top' : ''}"><span class="n">${esc(r.task)}</span><span class="bb"><i style="--v:${Math.max(2, Math.round(r.bytes / max * 100))}%"></i></span><span class="v">${esc(r.sizeLabel)}</span></div>`).join('')}</div>`}
+    <h2 class="h" style="border-bottom:0;padding-bottom:4px">${seg('grp', [{ k: 'gh', label: 'GitHub 도구', n: D.githubAssets.length }, { k: 'hf', label: '허깅페이스와 로컬 모델', n: D.huggingfaceAssets.length }], state.grp, '자산 묶음')}</h2>
+    <div class="picks">${seg('f-sub', subs.map(x => ({ k: x.k, label: x.l, n: x.n })), sub, '갈래', true)}</div>
+    <ul class="list" style="border-top:1px solid var(--hair)">${rows.length ? rows.map(a => `<li><button type="button" class="ln" data-asset="${esc(a.id)}">
+      <span class="w">${esc(a.sizeBytes > 0 ? a.sizeLabel : '—')}</span>
+      <span class="t">${esc(a.name)}${state.roles && a.shortRole ? `<small>${esc(a.shortRole)}</small>` : ''}</span>
+      <span class="m">${esc(gh ? a.category : a.task)}</span>
+      <span class="s ${a.usedInWorkflow ? 'on' : 'off'}">${a.usedInWorkflow ? '예약에서 씀' : '쓰지 않음'}</span>
+    </button></li>`).join('') : '<li class="empty">맞는 도구나 모델이 없습니다.</li>'}</ul>
+  </section>`;
+}
+
+/* ── 공통: 쉬운 설명 ── */
+const GUIDE = [
+  ['모으기는 자동으로', '맨땅에서 만들지 말고 시장 자료부터 모읍니다', '인기 영상, X 반응, 디자인 사이트, 새 오픈소스를 정해진 시간에 모아 두면 AI가 뻔한 틀 대신 이미 통한 소재로 일합니다.'],
+  ['AI 비용 나누기', '반복은 AI 없이, 어려운 판단만 비싼 모델에', '파일 정리, 디스크 확인, 서버 상태 같은 반복은 스크립트와 Windows 예약으로 돌려 0원으로 묶고, AI는 기획과 검수에만 씁니다.'],
+  ['교차 검수', '만든 AI와 검사하는 AI를 다른 회사로', 'Claude가 만든 것은 GPT나 Gemini가 보고, 개인정보 유출이나 파일 크기 폭주는 코드로 된 관문이 막아야 혼자 두어도 사고가 나지 않습니다.'],
+  ['도구 정리와 자가개선', '쓰는 것과 실험용을 나누고 지침 군살을 뺍니다', 'GitHub 도구와 모델을 실제로 쓰는 것과 시험용으로 나눠 두고, 지침이 길어지면 시스템 건강 숫자를 보고 낡은 규칙을 덜어 냅니다.'],
+];
+function viewGuide() {
+  return `<section class="room">
+    <h1 class="say">혼자서도 팀처럼 일하게 만드는 네 단계<span class="then">이 계기판의 예약 ${W.length}개가 모두 이 순서 위에 있습니다. 위에서부터 차례로 갖추면 됩니다.</span></h1>
+    ${tools(TABS())}
+    <h2 class="h">순서</h2>
+    <ul class="list">${GUIDE.map((g, i) => `<li><div class="ln" style="cursor:default;grid-template-columns:3em minmax(0,1fr)"><span class="w">${i + 1}</span><span class="t"><span class="tag">${esc(g[0])}</span>${esc(g[1])}<small>${esc(g[2])}</small></span></div></li>`).join('')}</ul>
+    <h2 class="h">누가 무엇을 맡나 <small>가동 중 / 전체</small></h2>
+    <ul class="list">${A.map(a => `<li><button type="button" class="ln" data-jump-actor="${esc(a.id)}"><span class="w">${a.activeCount} / ${a.count}</span><span class="t">${esc(a.name)}<small>${esc(state.roles ? a.roleSummary : a.subtitle)}</small></span><span class="m">${esc(a.subtitle)}</span><span class="go">예약 보기 ›</span></button></li>`).join('')}</ul>
+  </section>`;
+}
+
+/* ── 지금 판 ── */
+function viewNow() {
+  return `<img class="now-shot" alt="지금 솔리오 워크플로우 방의 계기판. 흰 바탕에 큰 숫자 칸 넷, 건강 칸 셋, 단계 카드 일곱이 있다." src="${NOW_IMG}">
+    <div class="now-cap">
+      <p><b>바꾸는 자리는 머리 줄 아래 계기판 전체입니다.</b> 솔리오 이름, 프로그램 줄, 할 일 단추가 있는 머리 줄은 그대로 둡니다.</p>
+      <p>지금 판은 흰 바탕 위에 테두리 카드 열여섯 개와 큰 숫자 칸, 칸마다 다른 굵은 제목이 있습니다. 솔리오의 다른 방(일감, 구독, 알림함, 사무실)은 모두 검정 바탕에 가는 큰 문장 하나와 1px 줄로 되어 있어서, 이 방만 웹 관리 화면처럼 보였습니다.</p>
+      <p>세 시안은 그 방들의 글자 크기와 굵기, 줄, 단추 값을 그대로 옮기고 짜임만 다르게 했습니다. 다섯 칸이던 탭은 넷으로 줄였고(GitHub와 허깅페이스를 「도구와 모델」 하나로), 찾기, 쉬운 설명 켜고 끄기, 다시 읽기, 폴더 열기, 원본 열기는 모두 그대로 있습니다.</p>
+    </div>`;
+}
+
+/* ── 옆 칸 ── */
+function sideHtml() {
+  const s = state.side; if (!s) return '';
+  let h = '';
+  if (s.kind === 'wf') {
+    const w = W.find(x => x.id === s.id); if (!w) return '';
+    h = `<span class="kind">${esc(w.stageLabel)}, ${esc(w.actorLabel)}</span><h2>${esc(nm(w))}</h2><span class="st ${stCls(w)}">${esc(STATUS[w.status])}${w.status === 'attention' ? ', 실패' : ''}</span>
+      <section><h4>하는 일</h4><p>${esc(roleOf(w) || w.description || w.shortRole)}</p></section>
+      ${state.roles && w.whyNeeded ? `<section><h4>왜 있나요</h4><p>${esc(w.whyNeeded)}</p></section>` : ''}
+      ${state.roles && w.founderTip ? `<section><h4>혼자 일할 때 쓰는 법</h4><p>${esc(w.founderTip)}</p></section>` : ''}
+      <section><dl>
+        <dt>주기</dt><dd>${esc(sched(w))}${sched(w) !== clean(w.schedule) ? `<small>${esc(clean(w.schedule))}</small>` : ''}</dd>
+        ${w.lastRun ? `<dt>마지막 실행</dt><dd>${esc(whenSpoken(w.lastRun))}, ${esc(resultWord(w))}</dd>` : ''}
+        ${(() => { const n = nextRun(w); return n != null ? `<dt>다음 실행</dt><dd>${esc(whenSpoken(new Date(n * 60000).toISOString().replace('T', ' ')))}</dd>` : ''; })()}
+        <dt>모델</dt><dd>${esc(w.model)}</dd>
+        <dt>자리</dt><dd class="mono">${esc(w.codePath || '안에 정의됨')}</dd>
+      </dl></section>
+      ${w.description && w.description !== w.shortRole ? `<section><h4>자세히</h4><p>${esc(w.description)}</p></section>` : ''}`;
+  } else {
+    const a = [...D.githubAssets, ...D.huggingfaceAssets].find(x => x.id === s.id); if (!a) return '';
+    h = `<span class="kind">${esc(a.kindLabel)}${a.task ? `, ${esc(a.task)}` : ''}</span><h2>${esc(a.name)}</h2><span class="st ${a.usedInWorkflow ? '' : 'off'}">${esc(a.usageLabel)}</span>
+      <section><h4>하는 일</h4><p>${esc(a.shortRole)}</p></section>
+      ${state.roles && a.beginnerTip ? `<section><h4>혼자 일할 때 쓰는 법</h4><p>${esc(a.beginnerTip)}</p></section>` : ''}
+      <section><dl>
+        <dt>크기</dt><dd>${esc(a.sizeLabel)}</dd>
+        ${a.updatedAt ? `<dt>바뀐 때</dt><dd>${esc(a.updatedAt)}</dd>` : ''}
+        ${a.licenseNote ? `<dt>참고</dt><dd>${esc(a.licenseNote)}</dd>` : ''}
+        <dt>자리</dt><dd class="mono">${esc(a.localPathDisplay)}</dd>
+      </dl></section>
+      <div class="acts">${a.sourceUrl ? `<a class="quiet" href="${esc(a.sourceUrl)}" target="_blank" rel="noopener noreferrer">원본 쪽 열기</a>` : ''}${a.canOpenFolder ? `<button type="button" class="quiet" data-act="folder">이 PC 폴더 열기</button>` : ''}</div>`;
+  }
+  return `<div class="side-back" data-act="close"></div><aside class="side" aria-label="자세히" tabindex="-1"><button type="button" class="quiet x" data-act="close">닫기</button>${h}</aside>`;
+}
+
+/* ── 그리기 ── */
+const PITCH = {
+  now: ['지금 판', '흰 바탕 카드와 큰 숫자 칸. 솔리오의 다른 방과 겉이 다릅니다.', '보는 순서', '숫자 칸 넷 → 건강 칸 셋 → 단계 카드 일곱 → 탭을 옮겨 표에서 찾기'],
+  a: ['한 문장', '솔리오 알림함과 구독 방 그대로. 맨 위 문장이 멈춘 것을 말하고, 그 아래는 단계마다 한 줄입니다.', '일하는 순서', '들어오면 멈춘 한 줄이 맨 위에 있고 「기록 보기」 한 번이면 끝. 단계를 누르면 그 자리에서 펼쳐집니다.'],
+  b: ['한 문장', '하루를 시간줄 하나로. 예약된 때와 실제로 돈 때를 눈금으로 겹쳐 봅니다(Cronitor와 예약 비서 화면).', '일하는 순서', '붉은 눈금 하나가 바로 보이고, 누르면 옆 칸에 기록. 앞으로 6시간 돌 일까지 한 화면에서 봅니다.'],
+  c: ['한 문장', '수집에서 자가개선까지 일곱 칸이 흐르는 흐름도. 어느 단계에서 막혔는지가 자리로 보입니다(GitHub Actions).', '일하는 순서', '붉은 칸이 고른 채로 열려 그 단계의 예약이 아래에 깔립니다. 맡은 쪽을 눌러 좁히고, 줄을 눌러 기록을 봅니다.'],
+};
+function render() {
+  const v = state.v;
+  document.querySelectorAll('#pick button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === v)));
+  placeJelly($('#pick'));
+  const p = PITCH[v];
+  $('#pitch').innerHTML = `<div><b>${esc(p[0])}</b><span>${esc(p[1])}</span></div><div><b>${esc(p[2])}</b><span>${esc(p[3])}</span></div>`;
+  const focusQ = document.activeElement && document.activeElement.id === 'q';
+  const caret = focusQ ? document.activeElement.selectionStart : null;
+  let html;
+  if (v === 'now') html = viewNow();
+  else if (state.tab === 'all') html = viewAll();
+  else if (state.tab === 'assets') html = viewAssets();
+  else if (state.tab === 'guide') html = viewGuide();
+  else html = v === 'a' ? viewA() : v === 'b' ? viewB() : viewC();
+  $('#screen').innerHTML = html;
+  $('#side-host').innerHTML = sideHtml();
+  SEGS.forEach(s => placeJelly($(s)));
+  if (v === 'b' && state.tab === 'flow') placeTimeline();
+  if (focusQ) { const q = $('#q'); if (q) { q.focus(); try { q.setSelectionRange(caret, caret); } catch { /* 없음 */ } } }
+  renderRefs();
+}
+function renderRefs() {
+  const host = $('#refs'); const v = state.v;
+  if (v === 'now') { host.innerHTML = ''; return; }
+  const R = REF && REF[v];
+  const T = REF_TEXT[v];
+  host.innerHTML = `<h2>참고한 화면과 가져온 것</h2><p>겉(검정 바탕, 가는 큰 문장, 1px 줄, 흐린 보조 글, 젤리 홈)은 모두 솔리오 앱 CSS에서 옮겼습니다. 아래는 짜임을 가져온 곳입니다.</p>
+    ${R ? `<div class="ref-grid">${R.map(r => `<figure><img alt="${esc(r.name)} 화면" src="${r.img}"><figcaption><b>${esc(r.name)}</b>${esc(r.took)}</figcaption></figure>`).join('')}</div>`
+      : `<ul class="ref-text">${T.map(r => `<li><b>${esc(r[0])}</b><span>${esc(r[1])}</span></li>`).join('')}</ul>`}`;
+}
+const REF_TEXT = {
+  a: [['솔리오 알림함 (12-02)', '큰 한 문장, 1px 선 줄, 줄 끝의 「할 일 보기 ›」'], ['솔리오 구독 방', '맨 위 한 가지 아래 다가오는 일, 흐린 막대와 가장 급한 줄만 밝게'], ['Better Stack과 Healthchecks', '상태는 낱말 하나(가동 중, 확인 필요, 꺼 둠), 이상이 있을 때만 맨 위로']],
+  b: [['Recent 「AI Agent Scheduler UI」', '하루 축 하나에 예약마다 눈금, 지금 선, 아래에 「다음」 한 줄'], ['Cronitor', '작업마다 지난 실행 칸을 한 줄에, 오류 칸만 색'], ['Temporal', '실행 기록을 시간 순서로 따라가는 사건 줄']],
+  c: [['GitHub Actions', '단계 칸이 왼쪽에서 오른쪽으로 흐르고, 칸마다 상태와 걸린 시간, 멈춘 칸만 표시'], ['n8n', '흐름의 칸을 누르면 그 단계의 자세한 내용이 열림'], ['Linear', '고른 칸의 목록이 아래에 깔리고 맡은 쪽으로 좁히기']],
+};
+
+/* ── 손 ── */
+let toastT = 0;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
+function go(v) { state.v = v; state.side = null; if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v); render(); }
+$('#pick').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) go(b.dataset.v); });
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, [data-act], a'); if (!t || !$('#win').contains(t)) return;
+  const d = t.dataset;
+  if (t.closest('#tabs') && d.k) { state.tab = d.k; render(); return; }
+  if (t.closest('#grp') && d.k) { state.grp = d.k; state.sub = 'all'; render(); return; }
+  if (t.closest('#f-st') && d.k) { state.st = d.k; render(); return; }
+  if (t.closest('#f-sub') && d.k) { state.sub = d.k; render(); return; }
+  if (t.closest('#f-ac') && d.k) { state.actorC = d.k; render(); return; }
+  if (d.jumpStage) { state.tab = 'all'; state.stage = d.jumpStage; state.st = 'all'; state.actor = 'all'; render(); $('#win').scrollIntoView({ block: 'start' }); return; }
+  if (d.stageA) { state.stageA = state.stageA === d.stageA ? null : d.stageA; render(); return; }
+  if (d.stageB) { state.stageB = state.stageB === d.stageB ? null : d.stageB; render(); return; }
+  if (d.stageC) { state.stageC = d.stageC; state.actorC = 'all'; render(); return; }
+  if (d.tab) { state.tab = d.tab; render(); return; }
+  if (d.jumpSt) { state.tab = 'all'; state.st = d.jumpSt; render(); return; }
+  if (d.jumpActor) { state.tab = 'all'; state.actor = d.jumpActor; state.st = 'all'; render(); return; }
+  if (d.wf) { state.side = { kind: 'wf', id: d.wf }; render(); $('.side')?.focus(); return; }
+  if (d.asset) { state.side = { kind: 'asset', id: d.asset }; render(); $('.side')?.focus(); return; }
+  if (d.act === 'close') { state.side = null; render(); return; }
+  if (d.act === 'roles') { state.roles = !state.roles; render(); return; }
+  if (d.act === 'rescan') { toast('다시 읽었습니다. 앱에서는 이 PC를 새로 읽어 고칩니다(시안이라 같은 자료).'); return; }
+  if (d.act === 'folder') { toast('앱에서는 탐색기가 이 폴더를 엽니다.'); return; }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'q') { state.q = e.target.value; if (state.q && (state.tab === 'flow' || state.tab === 'guide')) state.tab = 'all'; render(); }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'f-actor') { state.actor = e.target.value; render(); }
+  if (e.target.id === 'f-stage') { state.stage = e.target.value; render(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && state.side) { state.side = null; render(); return; }
+  if (e.key === '/' && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) { const q = $('#q'); if (q) { e.preventDefault(); q.focus(); } }
+});
+window.addEventListener('resize', () => { ['#pick', ...SEGS].forEach(s => placeJelly($(s))); if (state.v === 'b' && state.tab === 'flow') placeTimeline(); });
+const start = (location.hash || '').slice(1);
+state.v = ['now', 'a', 'b', 'c'].includes(start) ? start : 'a';
+render();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ['#pick', ...SEGS].forEach(s => placeJelly($(s))); if (state.v === 'b' && state.tab === 'flow') placeTimeline(); });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['now', 'a', 'b', 'c'].includes(h) && h !== state.v) { state.v = h; render(); } });
+})();
+</script>
