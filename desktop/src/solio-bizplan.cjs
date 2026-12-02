@@ -140,12 +140,15 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     if(s.busy)return {ok:false,code:'BUSY'};
     const pending=s.pending;
     if(!pending)return {ok:false,code:'PLAN_MISSING'};
-    void sendLate(member,{force:true});
     // 멈추기는 표를 여는 동안에도 듣는다. 화면은 심사 중 장면(멈추기 단추)을 바로 보이므로, 표를 연 뒤에야 멈출 수 있으면 누른 멈춤이 버려지고 심사가 돈다(검수 C1)
     const ac=new AbortController();s.ac=ac;
     s.busy={at:now(),stage:'open',part:0,total:0,title:'',plan:pending.plan,data:pending.data};s.notice=null;ping();
+    // 남은 닫기를 먼저 보낸다. 되돌려 받을 표(마지막 무료가 공급자 실패로 끝난 표 따위)가 있으면 서버의 남은 수가 맞은 뒤 표를 연다(카본 A1).
+    // 서버가 늦으면 8초까지만 기다린다
+    let lateWait;
+    await Promise.race([sendLate(member,{force:true}),new Promise(r=>{lateWait=setTimeout(r,8000);})]);clearTimeout(lateWait);
     let opened;
-    try{opened=await api.start(pending.plan.chars,{signal:ac.signal});}
+    try{if(ac.signal.aborted)throw fail('CANCELLED');opened=await api.start(pending.plan.chars,{signal:ac.signal});}
     catch(e){
       if(s.ac===ac)s.ac=null;
       s.busy=null;

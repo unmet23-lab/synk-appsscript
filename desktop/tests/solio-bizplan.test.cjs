@@ -347,6 +347,17 @@ test('닫기가 떨어지면 남겨 두었다가 다시 보내고, 받은 결과
   again.dispose();
 });
 
+test('되돌려 받을 닫기가 남아 있으면 다음 심사를 열기 전에 먼저 보낸다(마지막 무료 심사, 카본 A1)', async () => {
+  const t=await setup({left:1,failAfter:1,dropFinish:1});
+  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  assert.equal(t.server.used(),3,'닫기가 떨어져 아직 되돌려 받지 못했다');
+  const r=await t.s.act(t.a,'pick');
+  assert.notDeepEqual(r,{ok:false,code:'FREE_USED_UP'},'남은 닫기를 먼저 보내 되돌려 받은 뒤 표를 연다');
+  const order=t.server.calls.filter(c=>c[0]==='start'||c[0]==='finish').map(c=>c[0]+':'+c[1]);
+  assert.deepEqual(order.slice(0,4),['start:'+order[0].split(':')[1],'finish:false','finish:false','start:'+order[0].split(':')[1]]);
+  await t.idle();
+});
+
 test('심사 도중 계정이 바뀌면 다른 계정으로 닫지 않고 남겨 두었다가, 돌아오면 보내고 목록도 앞 판으로 맞춘다(-c P2)', async () => {
   const t=await setup();
   await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
