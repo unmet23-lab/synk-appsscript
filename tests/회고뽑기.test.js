@@ -4,6 +4,7 @@
 // 가짜 기록 뿌리와 진행 기록 경로를 옵션(기록뿌리 · 폴더규칙 · 진행경로)이나 환경 변수(SYNK_RETRO_PROJECTS · SYNK_RETRO_STATE)로 준다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -58,10 +59,10 @@ function 기록짓기(세션, 시작ms) {
       줄들.push(JSON.stringify({ parentUuid: `p${n}`, isSidechain: false, promptId: 'q', type: 'user', message: { role: 'user', content: [블록] }, uuid: `r${n++}`, timestamp: 시각(분), toolUseResult: { stdout: 글 }, ...공통 }));
     },
     // AI가 일하는 중에 친 말 · 배경 알림 · 하위 에이전트 보고가 붙는 대기열 첨부.
-    대기열(분, 글, { 종류 = 'human', 모드 = 'prompt' } = {}) {
+    대기열(분, 글, { 종류 = 'human', 모드 = 'prompt', 원uuid = 's' } = {}) {
       줄들.push(JSON.stringify({
         parentUuid: `p${n}`, isSidechain: false,
-        attachment: { type: 'queued_command', prompt: 글, commandMode: 모드, ...(종류 ? { origin: { kind: 종류 } } : {}), ...(종류 === 'human' ? { humanTurn: true } : {}), source_uuid: 's', delivery_id: 'd', timestamp: 시각(분) },
+        attachment: { type: 'queued_command', prompt: 글, commandMode: 모드, ...(종류 ? { origin: { kind: 종류 } } : {}), ...(종류 === 'human' ? { humanTurn: true } : {}), source_uuid: 원uuid, delivery_id: 'd', timestamp: 시각(분) },
         type: 'attachment', uuid: `q${n++}`, timestamp: 시각(분), ...공통,
       }));
     },
@@ -154,7 +155,10 @@ test('사람 줄만 고르고 도구 결과 · 알림 · 하위 에이전트 · 
   for (const 샌것 of ['hunter22', 'me@example.com', '010-1234-5678', 'sk-ant-api03']) assert.ok(!글.includes(샌것), `${샌것}이(가) 남음`);
   assert.match(글, /비밀번호는 \[지움\]/);
 
-  const 목록 = JSON.parse(fs.readFileSync(path.join(임시, 'out', '목록.json'), 'utf8'));
+  // 목록 이름은 뽑기마다 다르다(목록-<YYYYMMDD-HHmmss>-<pid>.json). 뽑기가 돌려준 경로로 읽는다.
+  assert.match(path.basename(r.목록경로), /^목록-\d{8}-\d{6}-\d+\.json$/);
+  const 목록 = JSON.parse(fs.readFileSync(r.목록경로, 'utf8'));
+  assert.equal(목록.판, 2);
   assert.equal(목록.세션[0].세션, 'aaaaaaaa-1111-2222-3333-444444444444');
   assert.equal(목록.세션[0].끝바이트, fs.statSync(목록.세션[0].기록).size);
   assert.equal(목록.세션[0].사람말수, 2);
@@ -590,7 +594,9 @@ test('CLI는 환경 변수로 받은 가짜 기록만 읽고, 대기 출력에 �
   const 뽑 = 돌림('뽑기', '--다음', '3', '-o', 출력);
   assert.equal(뽑.status, 0, 뽑.stderr);
   assert.ok(fs.existsSync(path.join(출력, 'a1b2c3d4.md')));
-  const 목록경로 = path.join(출력, '목록.json');
+  // 목록 이름은 뽑기마다 달라 끝줄에 찍힌 경로를 쓴다.
+  const 목록경로 = /목록: (.+)$/m.exec(뽑.stdout)[1].trim();
+  assert.ok(fs.existsSync(목록경로), 목록경로);
 
   const 미리 = 돌림('마침', '--목록', 목록경로);
   assert.equal(미리.status, 0, 미리.stderr);
@@ -604,4 +610,289 @@ test('CLI는 환경 변수로 받은 가짜 기록만 읽고, 대기 출력에 �
   assert.equal(돌림('뽑기', '--다음', '3').status, 2, '-o 없이 뽑기는 끝 코드 2');
   assert.equal(돌림('모르는명령').status, 2);
   assert.equal(돌림('대기', '--조용').status, 2);
+});
+
+// ── GPT-B 설계 검수(12-02)가 짚은 일곱 가지 ─────────────────────────────────
+
+function 가짜환경(뿌리, 진행경로) {
+  const env = { ...process.env, SYNK_RETRO_PROJECTS: 뿌리, SYNK_RETRO_STATE: 진행경로 };
+  return (...인자) => spawnSync(process.execPath, [도구, ...인자], { encoding: 'utf8', env });
+}
+
+test('마침 --목록 --세션은 목록의 고른 세션만 발췌 끝까지 적고, 목록에 없는 세션은 건너뜀으로 알리며, 목록 없이 세션만 주면 거절한다', (t) => {
+  const 임시 = 임시폴더(t, 'pick-some');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 경로 = {};
+  for (const k of ['1', '2']) {
+    const s = 기록짓기(`2a2a2a2${k}-0000-0000-0000-000000000000`, Date.now() - 3 * 3600000);
+    s.글(0, '안내입니다.');
+    s.사람(1, `${k}번 세션의 말`);
+    s.글(2, '고쳤습니다.');
+    경로[k] = s.쓰기(뿌리);
+  }
+  const 옵션 = 기본옵션(뿌리, 진행경로);
+  const 뽑음 = 회고.뽑기({ ...옵션, 다음: 5, 출력: path.join(임시, 'out') });
+  assert.equal(뽑음.세션.length, 2);
+  const 끝 = (k) => 뽑음.세션.find((x) => x.기록 === 경로[k]).끝바이트;
+  // 첫 세션만 읽는 사이 그 세션에 새 말이 붙었다.
+  const 덧 = 기록짓기('2a2a2a21-0000-0000-0000-000000000000', Date.now() - 2 * 3600000);
+  덧.사람(0, '발췌 뒤에 덧붙은 말');
+  fs.appendFileSync(경로['1'], 덧.글모음());
+
+  const r = 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 목록세션: ['2a2a2a21', '9f9f9f9f'], 실행: true });
+  assert.deepEqual(r.바꿈.map((x) => x.세션.slice(0, 8)), ['2a2a2a21']);
+  assert.deepEqual(r.건너뜀.map((x) => [x.세션, x.까닭]), [['9f9f9f9f', '목록에 없음']]);
+  let 진행 = JSON.parse(fs.readFileSync(진행경로, 'utf8'));
+  assert.equal(진행.파일[경로['1']].bytes, 끝('1'), '목록에 적힌 발췌 끝까지만 적는다');
+  assert.ok(!진행.파일[경로['2']], '고르지 않은 세션은 적지 않는다');
+  const 뒤 = 회고.대기(옵션);
+  assert.deepEqual(뒤.세션.map((x) => [x.세션.slice(0, 8), x.사람말수]).sort(), [['2a2a2a21', 1], ['2a2a2a22', 1]]);
+  assert.equal(뒤.세션.find((x) => x.기록 === 경로['1']).시작바이트, 끝('1'));
+
+  // 목록 없이 세션만 주면 지금 기록 끝까지 넘겨 덧붙은 말까지 읽은 것으로 적히므로 받지 않는다.
+  assert.throws(() => 회고.마침({ ...옵션, 세션들: ['2a2a2a21'], 실행: true }), /목록 없이 세션만/);
+  assert.throws(() => 회고.마침({ ...옵션, 목록세션: ['2a2a2a21'], 실행: true }), /목록 없이 세션만/);
+  assert.throws(() => 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 세션들: ['2a2a2a22'] }), /--세션 뒤에/);
+  assert.throws(() => 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 목록세션: ['2a2a2a2'] }), /8자 이상/);
+  assert.equal(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일[경로['1']].bytes, 끝('1'), '거절한 마침은 쓰지 않는다');
+
+  const 돌림 = 가짜환경(뿌리, 진행경로);
+  const 세션만 = 돌림('마침', '2a2a2a22', '--실행');
+  assert.equal(세션만.status, 2, 세션만.stderr);
+  assert.match(세션만.stderr, /목록 없이 세션만/);
+  assert.equal(돌림('마침', '--목록', 뽑음.목록경로, '--세션').status, 2, '--세션 뒤에 id가 없으면 끝 코드 2');
+  assert.equal(돌림('뽑기', '--세션', '2a2a2a22', '-o', path.join(임시, 'out2')).status, 2, '--세션은 마침에서만 쓴다');
+  const 골라 = 돌림('마침', '--목록', 뽑음.목록경로, '--세션', '2a2a2a22', '--실행');
+  assert.equal(골라.status, 0, 골라.stderr);
+  assert.match(골라.stdout, /적음 · 기록 1개/);
+  진행 = JSON.parse(fs.readFileSync(진행경로, 'utf8'));
+  assert.equal(진행.파일[경로['2']].bytes, 끝('2'));
+  assert.equal(진행.파일[경로['1']].bytes, 끝('1'));
+});
+
+test('같은 폴더에 두 번 뽑아도 앞 목록과 발췌를 덮지 않고, 앞 목록으로 마치면 앞에 뽑은 세션만 적는다', (t) => {
+  const 임시 = 임시폴더(t, 'same-dir');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 경로 = {};
+  for (const k of ['1', '2']) {
+    const s = 기록짓기(`1b1b1b1${k}-0000-0000-0000-000000000000`, Date.now() - 3 * 3600000);
+    s.글(0, '안내입니다.');
+    s.사람(1, `${k}번 세션의 말`);
+    경로[k] = s.쓰기(뿌리);
+  }
+  const 옵션 = 기본옵션(뿌리, 진행경로);
+  const 폴더 = path.join(임시, '근거', '20261202');
+  const 첫 = 회고.뽑기({ ...옵션, 세션들: ['1b1b1b11'], 출력: 폴더 });
+  const 둘 = 회고.뽑기({ ...옵션, 세션들: ['1b1b1b12'], 출력: 폴더 });
+  assert.notEqual(첫.목록경로, 둘.목록경로);
+  assert.equal(path.dirname(첫.목록경로), path.dirname(둘.목록경로));
+  assert.equal(JSON.parse(fs.readFileSync(첫.목록경로, 'utf8')).세션[0].기록, 경로['1'], '둘째 뽑기가 첫 목록을 덮지 않는다');
+
+  // 같은 세션을 같은 폴더에 다시 뽑으면 발췌도 새 이름으로 쓴다.
+  const 첫글 = fs.readFileSync(path.join(폴더, '1b1b1b11.md'), 'utf8');
+  const 덧 = 기록짓기('1b1b1b11-0000-0000-0000-000000000000', Date.now() - 2 * 3600000);
+  덧.사람(0, '다시 뽑을 때 붙은 말');
+  fs.appendFileSync(경로['1'], 덧.글모음());
+  const 셋 = 회고.뽑기({ ...옵션, 세션들: ['1b1b1b11'], 출력: 폴더 });
+  assert.deepEqual(셋.세션[0].발췌.map((x) => x.이름), ['1b1b1b11_2.md']);
+  assert.equal(fs.readFileSync(path.join(폴더, '1b1b1b11.md'), 'utf8'), 첫글, '앞 발췌를 덮지 않는다');
+  assert.match(fs.readFileSync(path.join(폴더, '1b1b1b11_2.md'), 'utf8'), /다시 뽑을 때 붙은 말/);
+  assert.equal(new Set([첫.목록경로, 둘.목록경로, 셋.목록경로]).size, 3);
+
+  const 마 = 회고.마침({ ...옵션, 목록: 첫.목록경로, 실행: true });
+  assert.deepEqual(마.바꿈.map((x) => x.세션.slice(0, 8)), ['1b1b1b11']);
+  const 진행 = JSON.parse(fs.readFileSync(진행경로, 'utf8'));
+  assert.equal(진행.파일[경로['1']].bytes, 첫.세션[0].끝바이트);
+  assert.ok(!진행.파일[경로['2']]);
+});
+
+test('뽑은 뒤 발췌 범위의 내용이 바뀌면 그 세션은 건너뛰고 대기에 남기며, 지문 없는 옛 목록은 받지 않는다', (t) => {
+  const 임시 = 임시폴더(t, 'hash');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const s = 기록짓기('3c3c3c3c-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
+  s.글(0, '안내입니다.');
+  s.사람(1, '처음 말 가');
+  s.글(2, '고쳤습니다.');
+  const 경로 = s.쓰기(뿌리);
+  const 옵션 = 기본옵션(뿌리, 진행경로);
+  const 뽑음 = 회고.뽑기({ ...옵션, 세션들: ['3c3c3c3c'], 출력: path.join(임시, 'out'), 조각바이트: 97 });
+  const x = JSON.parse(fs.readFileSync(뽑음.목록경로, 'utf8')).세션[0];
+  // 목록의 지문은 기록의 [시작바이트, 끝바이트) 바이트의 sha256이다(작은 조각으로 읽어도 같다).
+  const 원 = fs.readFileSync(경로);
+  assert.equal(x.범위sha256, crypto.createHash('sha256').update(원.subarray(x.시작바이트, x.끝바이트)).digest('hex'));
+
+  // 같은 길이의 다른 말로 바뀌어 같은 바이트 자리에 줄바꿈이 그대로 남는다.
+  fs.writeFileSync(경로, 원.toString('utf8').replace('처음 말 가', '새로 말 나'));
+  assert.equal(fs.statSync(경로).size, 원.length);
+  const r = 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 실행: true });
+  assert.equal(r.바꿈.length, 0);
+  assert.match(r.건너뜀[0].까닭, /발췌한 범위의 내용이 바뀜/);
+  assert.ok(!fs.existsSync(진행경로), '넘길 세션이 없으면 진행 기록을 쓰지 않는다');
+  assert.equal(회고.대기(옵션).세션[0].사람말수, 1, '바뀐 말은 대기에 남는다');
+
+  // 판 1 목록(범위 지문 없음)은 받지 않고 다시 뽑으라고 알린다.
+  const 옛 = path.join(임시, 'out', '목록.json');
+  fs.writeFileSync(옛, JSON.stringify({ 판: 1, 세션: [{ 세션: x.세션, 기록: 경로, 시작바이트: 0, 끝바이트: x.끝바이트 }] }));
+  assert.throws(() => 회고.마침({ ...옵션, 목록: 옛, 실행: true }), /옛 꼴 목록/);
+  const cli = 가짜환경(뿌리, 진행경로)('마침', '--목록', 옛, '--실행');
+  assert.equal(cli.status, 2, cli.stderr);
+  assert.match(cli.stderr, /뽑기를 다시/);
+  assert.ok(!fs.existsSync(진행경로));
+});
+
+test('시간을 두고 다시 하신 같은 말과 그림만 보낸 말은 따로 세고, 첨부와 사용자 줄에 두 번 적힌 같은 말만 합친다', (t) => {
+  const 임시 = 임시폴더(t, 'dedupe');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const s = 기록짓기('5d5d5d5d-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
+  s.글(0, '안내입니다.');
+  s.사람(1, '자막이 너무 커');
+  s.글(2, '줄였습니다.');
+  s.사람(5, '자막이 너무 커'); // 4분 뒤 다시 하신 말: 따로
+  s.글(6, '더 줄였습니다.');
+  s.사람(7, '', { 그림: 1 });
+  s.글(8, '봤습니다.');
+  s.사람(8.3, '', { 그림: 1 }); // 그림만 보낸 말 둘: 따로
+  s.글(9, '이것도 봤습니다.');
+  s.대기열(10, '색은 그대로 둬');
+  s.사람(10.2, '색은 그대로 둬'); // 12초 안 첨부 → 사용자 줄: 겹침
+  s.글(11, '알겠습니다.');
+  s.대기열(12, '배경을 밝게');
+  s.사람(15, '배경을 밝게'); // 3분 뒤, 기록상의 표 없음: 따로
+  s.글(16, '밝혔습니다.');
+  s.대기열(17, '끝 장면을 늘려줘', { 원uuid: 'send-1' });
+  s.사람(19, '끝 장면을 늘려줘', { 기타: { uuid: 'send-1' } }); // 2분 차지만 같은 표: 겹침
+  s.글(20, '늘렸습니다.');
+  s.사람(21, '로고를 크게');
+  s.대기열(21.2, '로고를 크게'); // 사용자 줄 → 첨부 순서로 12초 안: 겹침
+  s.글(22, '키웠습니다.');
+  s.쓰기(뿌리);
+  const 옵션 = 기본옵션(뿌리, 진행경로);
+
+  assert.equal(회고.대기(옵션).세션[0].사람말수, 9);
+  const r = 회고.뽑기({ ...옵션, 세션들: ['5d5d5d5d'], 출력: path.join(임시, 'out') });
+  assert.equal(r.세션[0].사람말수, 9);
+  const 글 = fs.readFileSync(path.join(임시, 'out', '5d5d5d5d.md'), 'utf8');
+  const 셈 = (말) => 글.split(/^## /m).slice(1).filter((x) => x.includes(`**사람 말**\n> ${말}\n`)).length;
+  assert.equal(셈('자막이 너무 커'), 2);
+  assert.equal((글.match(/\*\*사람 말\*\* \(그림 1장\)/g) || []).length, 2);
+  assert.equal(셈('색은 그대로 둬'), 1);
+  assert.equal(셈('배경을 밝게'), 2);
+  assert.equal(셈('끝 장면을 늘려줘'), 1);
+  assert.equal(셈('로고를 크게'), 1);
+});
+
+test('두 마침이 겹쳐도 잠금 안에서 진행 기록을 다시 읽어 둘 다 남기고, 잠금을 못 얻으면 쓰지 않고 멈춘다', (t) => {
+  const 임시 = 임시폴더(t, 'lock');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 옵션 = 기본옵션(뿌리, 진행경로);
+  const 경로 = {};
+  const 목록 = {};
+  for (const k of ['1', '2']) {
+    const s = 기록짓기(`8e8e8e8${k}-0000-0000-0000-000000000000`, Date.now() - 3 * 3600000);
+    s.글(0, '안내입니다.');
+    s.사람(1, `${k}번 세션의 말`);
+    경로[k] = s.쓰기(뿌리);
+    목록[k] = 회고.뽑기({ ...옵션, 세션들: [`8e8e8e8${k}`], 출력: path.join(임시, `out${k}`) }).목록경로;
+  }
+  // 첫 마침이 넘길 세션을 다 고르고 잠금을 만들려는 순간, 둘째 마침이 먼저 끝까지 적는다.
+  const 원open = fs.openSync;
+  let 끼움 = false;
+  fs.openSync = function 열기(p, flag, ...나머지) {
+    if (!끼움 && flag === 'wx' && String(p).endsWith('.lock')) {
+      끼움 = true;
+      회고.마침({ ...옵션, 목록: 목록['2'], 실행: true });
+    }
+    return 원open.call(this, p, flag, ...나머지);
+  };
+  let 첫;
+  try { 첫 = 회고.마침({ ...옵션, 목록: 목록['1'], 실행: true }); } finally { fs.openSync = 원open; }
+  assert.ok(끼움, '둘째 마침이 끼어들었다');
+  assert.deepEqual(첫.바꿈.map((x) => x.세션.slice(0, 8)), ['8e8e8e81']);
+  const 진행 = JSON.parse(fs.readFileSync(진행경로, 'utf8'));
+  assert.equal(진행.파일[경로['1']].bytes, fs.statSync(경로['1']).size);
+  assert.equal(진행.파일[경로['2']].bytes, fs.statSync(경로['2']).size, '먼저 끝난 마침의 진행이 지워지지 않는다');
+  assert.ok(!fs.existsSync(`${진행경로}.lock`), '끝나면 잠금을 푼다');
+
+  // 남은 잠금이 있으면 짧게 다시 해 보고 쓰지 않고 멈춘다. 남은 잠금은 저절로 지우지 않는다.
+  const 덧 = 기록짓기('8e8e8e81-0000-0000-0000-000000000000', Date.now() - 2 * 3600000);
+  덧.사람(0, '덧붙은 말');
+  fs.appendFileSync(경로['1'], 덧.글모음());
+  const 셋 = 회고.뽑기({ ...옵션, 세션들: ['8e8e8e81'], 출력: path.join(임시, 'out3') }).목록경로;
+  fs.writeFileSync(`${진행경로}.lock`, '멈춘 실행');
+  const 전글 = fs.readFileSync(진행경로, 'utf8');
+  assert.throws(() => 회고.마침({ ...옵션, 목록: 셋, 실행: true, 잠금기다림ms: 200 }), /잠금/);
+  assert.equal(fs.readFileSync(진행경로, 'utf8'), 전글);
+  assert.equal(fs.readFileSync(`${진행경로}.lock`, 'utf8'), '멈춘 실행');
+  assert.equal(회고.마침({ ...옵션, 목록: 셋 }).바꿈.length, 1, '미리 보기는 잠금 없이 돈다');
+});
+
+test('-o가 정션을 거쳐 git 작업 폴더 안을 가리키면 거절하고 그 안에 아무것도 쓰지 않는다', (t) => {
+  const 임시 = 임시폴더(t, 'o-junction');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  영상세션('4f4f4f4f-0000-0000-0000-000000000000', Date.now() - 3 * 3600000).쓰기(뿌리);
+  const 깃 = path.join(임시, 'other-repo');
+  fs.mkdirSync(path.join(깃, '.git'), { recursive: true });
+  fs.mkdirSync(path.join(깃, 'sub'));
+  const 바깥 = path.join(임시, 'outside');
+  fs.mkdirSync(바깥);
+  try {
+    fs.symlinkSync(path.join(깃, 'sub'), path.join(바깥, 'link'), 'junction');
+  } catch (e) {
+    t.skip(`정션을 만들 수 없음: ${e.code}`);
+    return;
+  }
+  const 옵션 = { ...기본옵션(뿌리, 진행경로), 세션들: ['4f4f4f4f'] };
+  assert.throws(() => 회고.뽑기({ ...옵션, 출력: path.join(바깥, 'link', 'out') }), /git 작업 폴더/);
+  assert.throws(() => 회고.뽑기({ ...옵션, 출력: path.join(바깥, 'link') }), /git 작업 폴더/);
+  assert.deepEqual(fs.readdirSync(path.join(깃, 'sub')), [], 'git 작업 폴더 안에 아무것도 쓰지 않는다');
+  assert.equal(회고.git안인가(path.join(바깥, 'link', 'a', 'b')), fs.realpathSync.native(깃));
+  const cli = 가짜환경(뿌리, 진행경로)('뽑기', '4f4f4f4f', '-o', path.join(바깥, 'link', 'out'));
+  assert.equal(cli.status, 2, cli.stderr);
+  assert.match(cli.stderr, /실제 경로/);
+  // 정션이 아닌 바깥 폴더는 받는다.
+  const 됨 = 회고.뽑기({ ...옵션, 출력: path.join(바깥, 'plain') });
+  assert.ok(fs.existsSync(path.join(됨.출력, '4f4f4f4f.md')));
+});
+
+test('AI 글 800자 경계와 명령 줄 140자 경계에 걸친 비밀값도 발췌에 남지 않는다(통째로 가린 뒤 자른다)', (t) => {
+  const 임시 = 임시폴더(t, 'mask-cut');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  // 직전 AI 글의 끝 800자가 'word=값'부터 시작한다: 'word='(5) + 값(9) + 빈칸(1) + 785자 = 800자.
+  const 값 = 'Zq7Wx9Vb3';
+  const 직전 = `${'가'.repeat(499)} password=${값} ${'나'.repeat(785)}`;
+  // 둘째 직전 AI 글의 끝 800자는 키의 가운데('oj-…')부터 시작한다.
+  const 키 = 'sk-proj-Ab3dEf6hIj9kLm2nOp5qRs8t';
+  const 직전2 = `${'다'.repeat(300)} ${키} ${'라'.repeat(800 - (키.length - 5) - 1)}`;
+  // 「그 뒤 한 일」의 명령 줄은 140자에서 자른다. 토큰이 134자째에서 시작해 앞 5자가 경계 안에 든다.
+  const 토큰 = 'abcdefgh12345678ijklmnop';
+  const 앞 = 'curl -H "Authorization: Bearer ';
+  const 명령 = `echo ${'x'.repeat(134 - 앞.length - 'echo '.length - ' && '.length)} && ${앞}${토큰}" https://x.example.com/api`;
+  assert.equal(명령.indexOf(토큰), 134);
+  // 시험이 경계를 제대로 겨누는지: 먼저 자르고 가리던 옛 순서라면 값이 남는다.
+  assert.ok(회고.비밀만지우기(직전.slice(-800)).includes(값));
+  assert.ok(회고.비밀만지우기(직전2.slice(-800)).includes(키.slice(5)));
+  assert.ok(회고.비밀만지우기(`${명령.slice(0, 139)}…`).includes(토큰.slice(0, 5)));
+
+  const s = 기록짓기('13131313-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
+  s.글(0, 직전);
+  s.사람(1, '확인했어');
+  s.부름(2, 'b1', 'Bash', { command: 명령 });
+  s.글(3, 직전2);
+  s.사람(4, '이것도 확인');
+  s.쓰기(뿌리);
+  const r = 회고.뽑기({ ...기본옵션(뿌리, 진행경로), 세션들: ['13131313'], 출력: path.join(임시, 'out') });
+  const 글 = fs.readFileSync(path.join(임시, 'out', r.세션[0].발췌[0].이름), 'utf8');
+  assert.match(글, /\*\*직전 AI 글\*\* \(끝 800자\)/);
+  assert.ok(!글.includes(값), '직전 AI 글 경계의 비밀번호가 남음');
+  assert.ok(!글.includes(키.slice(5)), '직전 AI 글 경계의 키 조각이 남음');
+  assert.ok(!글.includes(토큰.slice(0, 5)), '명령 줄 경계의 토큰 조각이 남음');
+  assert.ok(!글.includes('[지움]]'), '두 번 가려 괄호가 겹치지 않는다');
+  assert.match(글, /- Bash echo x+ && curl -H "Authorization: Bearer \[지움\]/);
 });

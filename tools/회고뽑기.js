@@ -12,16 +12,25 @@
  * 쓰는 법:
  *   node tools/회고뽑기.js 대기 [--조용 6] [--일수 14] [--json]
  *   node tools/회고뽑기.js 뽑기 (--다음 N | <세션…>) -o <저장소 밖 폴더> [--조용 6] [--일수 14]
- *   node tools/회고뽑기.js 마침 (--목록 <목록.json> | --무인 | <세션…>) [--실행]
+ *   node tools/회고뽑기.js 마침 (--목록 <목록 파일> [--세션 <세션…>] | --무인) [--실행]
  *
  *   대기  아직 안 읽은 바이트가 있고, 마지막 수정이 --조용 시간보다 오래됐고, --일수 안에 수정된 기록을 센다. 사람 말이 있는 것,
  *         그 안에서 영상 갈래, 그 안에서 오래 기다린 것(끝 시각이 이른 것) 차례로 낸다. 사람이 읽는 출력에는 말 내용을 찍지 않는다.
  *         안 읽은 부분이라도 --일수보다 오래된 사람 말은 세지 않는다(옛 지적이 지금 정본을 엉뚱하게 고치지 않게).
- *   뽑기  고른 세션마다 <세션 앞 8자>.md 발췌와 목록.json을 -o 폴더에 쓴다. -o가 이 저장소나 어떤 git 작업 폴더 안이면 거절한다.
+ *   뽑기  고른 세션마다 <세션 앞 8자>.md 발췌와 목록-<YYYYMMDD-HHmmss>-<pid>.json을 -o 폴더에 쓴다. 끝줄에 목록 경로를 찍는다.
+ *         이미 있는 파일은 덮지 않는다(같은 폴더에 두 번 뽑으면 목록 이름이 다르고, 같은 세션의 발췌는 <앞 8자>_2.md처럼 새 이름을 쓴다).
+ *         -o는 정션 · 연결을 푼 실제 경로로 보고, 그 경로가 이 저장소나 어떤 git 작업 폴더 안이면 거절한다. 쓰는 것도 푼 경로에 쓴다.
  *         진행 기록은 바꾸지 않는다. <세션…>을 직접 주면 조용 · 일수 거르기 없이 그 세션의 안 읽은 부분을 모두 뽑는다(--일수를 주면 그것만 거른다).
  *         세션은 id 앞 8자 이상이나 기록 파일 경로로 준다.
- *   마침  --목록의 끝 바이트를 진행 기록에 적는다. --무인은 지금 대기에서 사람 말 0개인 세션을 끝까지 읽은 것으로 적는다.
- *         <세션…>은 그 세션을 지금 끝까지 읽은 것으로 적는다. --실행이 없으면 미리 보기만 한다.
+ *   마침  --목록에 적힌 세션의 끝 바이트를 진행 기록에 적는다. --세션을 주면 그 목록 안의 그 세션만 적는다(목록에 없는 세션은 건너뜀으로 알린다).
+ *         목록의 발췌 범위(시작 · 끝 바이트)의 sha256이 지금 기록과 같은 세션만 적고, 다르면 건너뛰어 대기에 남긴다. 지문 없는 옛 목록은 받지 않는다.
+ *         --무인은 지금 대기에서 사람 말 0개인 세션을 끝까지 읽은 것으로 적는다. --실행이 없으면 미리 보기만 한다.
+ *         목록 없이 세션만 주는 꼴은 받지 않는다(지금 기록 끝까지 넘겨 발췌 뒤에 덧붙은 말까지 읽은 것으로 적히기 때문이다).
+ *         --실행은 진행.json.lock을 배타로 만들어 잡고, 그 안에서 진행 기록을 다시 읽어 바뀐 세션만 합쳐 쓴다.
+ *         잠금을 5초 안에 못 얻으면 쓰지 않고 멈춘다. 멈춘 실행이 남긴 잠금은 저절로 걷지 않는다(파일을 확인하고 지운다).
+ *
+ * 목록 파일(판 2): { 판: 2, 설명, 만든시각, 출력, 세션: [{ 세션, 기록, 시작바이트, 끝바이트, 범위sha256, 크기, mtimeMs, 사람말수, 옛말수, 갈래,
+ *   발췌: [{ 이름, 바이트 }] }] }. 범위sha256은 기록 파일의 [시작바이트, 끝바이트) 바이트의 sha256(소문자 16진수)이다.
  *
  * 읽는 곳: ~/.claude/projects 아래 이 저장소의 폴더(C--Users-<나>-Documents-SYNK-appsscript)와 같은 접두 + -로 이어지는
  *   .claude\worktrees 폴더들, D:\SYNK-worktrees\SYNK-appsscript\<이름> 워크트리 폴더(D--SYNK-worktrees-SYNK-appsscript-<이름>, 12-02 실측 약 190개),
@@ -38,7 +47,8 @@
  *   AI가 일하는 중에 친 말은 사용자 줄이 아니라 "type":"attachment" + attachment { type "queued_command", origin {kind "human"},
  *     commandMode "prompt", humanTurn, prompt }로만 적힌다(사람 말이 많은 기록 다섯에 68줄, 사용자 줄과 겹치지 않음, 14일치 201줄). 이것도 사람 말로 센다.
  *     같은 첨부 꼴의 origin.kind "task-notification"(배경 작업 알림) · "peer"(<agent-message> 하위 에이전트 보고, <cross-session-message>)는 뺀다.
- *     혹시 같은 말이 첨부와 사용자 줄로 두 번 적히면(10분 안 같은 글) 한 번만 센다.
+ *     혹시 같은 말이 첨부와 사용자 줄로 두 번 적히면 한 번만 센다. 같은 말이라는 근거가 있을 때만이다(겹침거르개 주석).
+ *     시간을 두고 같은 말을 다시 하신 것, 서로 다른 그림만 보내신 것은 따로 센다.
  *   human 표식이지만 사람이 친 말이 아닌 것: 「이어서 해」 · 「다시 시도해 주세요」 · continue 같은 자동말(이어서 스킬과 재시도 단추),
  *     「Background (from the session that started this one)」(10월 판은 「Task (from …)」)로 시작하는 글(다른 세션이 제안한 세션을 열 때 들어가는 지시문).
  *   사람 말 아님: origin.kind "task-notification"(배경 작업 알림 <task-notification>, 예약 회차 지시문 <scheduled-task>는 turnOrigin "scheduled"),
@@ -52,6 +62,7 @@
  *   14일치를 처음 훑으면 20GB를 넘어(12-02 실측 23.6GB, 한 스레드 74초) 양이 많을 때는 일꾼 스레드 넷이 나눠 읽고, 훑은 셈은 캐시에 둔다.
  * 시험: node --test tests/회고뽑기.test.js (시험용 환경 변수 SYNK_RETRO_PROJECTS = 세션 기록 뿌리, SYNK_RETRO_STATE = 진행 기록 파일)
  */
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -71,8 +82,13 @@ const 한일최대 = 25;
 const 사람말최대글자 = 20000;
 const 일MS = 86400000;
 const 시MS = 3600000;
-// 훑기 캐시의 판. 셈 방식(사람 줄 가르기 등)을 바꾸면 올려서 옛 캐시를 버린다.
-const 캐시판 = 3;
+// 훑기 캐시의 판. 셈 방식(사람 줄 가르기 등)을 바꾸면 올려서 옛 캐시를 버린다. 4: 겹친 말 거르기를 좁힘(12-02).
+const 캐시판 = 4;
+// 목록 파일의 판. 2: 세션마다 발췌 범위의 sha256(범위sha256)을 적는다(12-02). 마침은 이 판만 받는다.
+const 목록판 = 2;
+// 대기열 첨부와 사용자 줄에 같은 말이 기록상의 표 없이 두 번 적혔을 때 같은 말로 보는 시각 차.
+const 겹침초 = 30;
+const 잠금기다림기본ms = 5000;
 
 const 줄머리 = Buffer.from('{"parentUuid"');
 const 시각열쇠 = Buffer.from('"timestamp":"');
@@ -164,6 +180,37 @@ function 원자쓰기(경로, 값) {
   fs.renameSync(임시, 경로);
 }
 
+/**
+ * 진행 기록 잠금. <진행.json>.lock을 배타로 만든다. 남이 쥐고 있으면 기다림ms 동안 50ms마다 다시 해 보고, 못 얻으면 던진다.
+ * 낡은 잠금(멈춘 실행이 남긴 것)은 저절로 걷지 않는다. 두 마침이 서로의 진행을 지우는 것보다 사람이 한 번 보고 지우는 쪽이 안전하다.
+ */
+function 잠금얻기(진행경로, 기다림ms = 잠금기다림기본ms) {
+  const 잠금 = `${진행경로}.lock`;
+  fs.mkdirSync(path.dirname(잠금), { recursive: true });
+  const 끝 = Date.now() + 기다림ms;
+  const 쉼 = new Int32Array(new SharedArrayBuffer(4));
+  for (;;) {
+    let fd;
+    try {
+      fd = fs.openSync(잠금, 'wx');
+    } catch (e) {
+      // Windows는 지우는 중인 파일을 열면 EPERM · EACCES를 준다. 남이 쥔 것으로 보고 다시 해 본다.
+      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+      if (Date.now() >= 끝) {
+        throw Error(`진행 기록 잠금 ${잠금}을(를) ${기다림ms / 1000}초 안에 얻지 못했다. 다른 마침이 도는 중이면 끝난 뒤 다시 하고, 멈춘 실행이 남긴 잠금이면 그 파일을 지운 뒤 다시 한다`);
+      }
+      Atomics.wait(쉼, 0, 0, 50);
+      continue;
+    }
+    try { fs.writeSync(fd, `${JSON.stringify({ pid: process.pid, 시각: new Date().toISOString() })}\n`); } finally { fs.closeSync(fd); }
+    return 잠금;
+  }
+}
+
+function 잠금풀기(잠금) {
+  try { fs.unlinkSync(잠금); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+}
+
 /** 진행 기록. 없으면 빈 기록, 깨졌으면 던진다(깨진 기록을 빈 것으로 덮어쓰지 않게). */
 function 진행읽기(경로) {
   if (!fs.existsSync(경로)) return { 판: 1, 파일: {} };
@@ -184,6 +231,20 @@ function 바이트하나(fd, 자리) {
   return fs.readSync(fd, b, 0, 1, 자리) === 1 ? b[0] : -1;
 }
 
+/** fd의 [시작, 끝) 바이트의 sha256(소문자 16진수). 끝까지 못 읽으면(파일이 줄었으면) ''. */
+function 범위지문(fd, 시작, 끝) {
+  const 해시 = crypto.createHash('sha256');
+  const buf = Buffer.allocUnsafe(Math.max(1, Math.min(기본조각바이트, 끝 - 시작)));
+  let pos = 시작;
+  while (pos < 끝) {
+    const n = fs.readSync(fd, buf, 0, Math.min(buf.length, 끝 - pos), pos);
+    if (n <= 0) return '';
+    해시.update(buf.subarray(0, n));
+    pos += n;
+  }
+  return 해시.digest('hex');
+}
+
 /** 진행 기록의 bytes가 지금 파일에서도 줄 끝 자리인지 보고 읽을 시작 자리를 정한다. */
 function 시작자리(fd, 크기, 기록) {
   const b = 기록 ? Number(기록.bytes) : 0;
@@ -191,21 +252,6 @@ function 시작자리(fd, 크기, 기록) {
   if (b > 크기) return { 시작: 0, 까닭: '줄어듦' };
   if (바이트하나(fd, b - 1) !== 10) return { 시작: 0, 까닭: '바뀜' };
   return { 시작: b, 까닭: '' };
-}
-
-/** 파일 끝에서 거꾸로 마지막 줄바꿈을 찾아 그 뒤 자리를 준다(쓰는 중인 줄은 빼고). */
-function 마지막줄끝(fd, 크기) {
-  const 판 = 64 * 1024;
-  const buf = Buffer.allocUnsafe(판);
-  let 끝 = 크기;
-  while (끝 > 0) {
-    const 시작 = Math.max(0, 끝 - 판);
-    const n = fs.readSync(fd, buf, 0, 끝 - 시작, 시작);
-    const i = buf.subarray(0, n).lastIndexOf(10);
-    if (i >= 0) return 시작 + i + 1;
-    끝 = 시작;
-  }
-  return 0;
 }
 
 // ── 줄 훑기 ─────────────────────────────────────────────────────────────
@@ -226,9 +272,16 @@ function 줄갈래(머리) {
 /**
  * fd의 [시작, 크기)를 조각으로 읽어 사용자 줄과 답 줄만 할일(갈래, 줄버퍼, 줄시작자리)로 넘긴다. 줄버퍼는 부름 안에서만 쓴다.
  * 줄중간: 시작이 줄 가운데일 수 있으면 첫 줄바꿈까지 버린다. 돌려줌: 마지막 완결 줄 바로 뒤 자리(쓰는 중인 끝 줄은 넘기지도 세지도 않는다).
+ * 지문: 객체를 주면 같은 읽기에서 [시작, 돌려준 자리)의 sha256을 지문.sha256에 넣는다(뽑기가 목록에 적고 마침이 맞춰 본다).
+ *   조각마다 마지막 줄바꿈까지 해시한 상태를 복사해 두면, 그 복사본이 곧 마지막 완결 줄까지의 해시다.
  */
-function 줄훑기(fd, 시작, 크기, 할일, { 줄중간 = false, 조각바이트 = 기본조각바이트 } = {}) {
-  if (크기 <= 시작) return 시작;
+function 줄훑기(fd, 시작, 크기, 할일, { 줄중간 = false, 조각바이트 = 기본조각바이트, 지문 = null } = {}) {
+  const 해시 = 지문 ? crypto.createHash('sha256') : null;
+  let 끝까지해시 = null;
+  const 지문넣기 = (끝바이트) => {
+    if (지문) 지문.sha256 = (끝까지해시 && 끝바이트 > 시작 ? 끝까지해시 : crypto.createHash('sha256')).digest('hex');
+  };
+  if (크기 <= 시작) { 지문넣기(시작); return 시작; }
   const buf = Buffer.allocUnsafe(Math.max(1, Math.min(조각바이트, 크기 - 시작)));
   let pos = 시작;
   let 끝바이트 = 시작;
@@ -241,6 +294,14 @@ function 줄훑기(fd, 시작, 크기, 할일, { 줄중간 = false, 조각바이
   while (pos < 크기) {
     const n = fs.readSync(fd, buf, 0, Math.min(buf.length, 크기 - pos), pos);
     if (n <= 0) break;
+    if (해시) {
+      const 마지막 = n > 0 ? buf.lastIndexOf(10, n - 1) : -1;
+      if (마지막 >= 0) {
+        해시.update(buf.subarray(0, 마지막 + 1));
+        끝까지해시 = 해시.copy();
+        해시.update(buf.subarray(마지막 + 1, n));
+      } else 해시.update(buf.subarray(0, n));
+    }
     let s = 0;
     while (s < n) {
       let e = buf.indexOf(10, s);
@@ -281,6 +342,7 @@ function 줄훑기(fd, 시작, 크기, 할일, { 줄중간 = false, 조각바이
     }
     pos += n;
   }
+  지문넣기(끝바이트);
   return 끝바이트;
 }
 
@@ -398,13 +460,32 @@ function 요약합치기(가, 나) {
   };
 }
 
-/** 같은 사람 말이 대기열 첨부와 사용자 줄로 두 번 적힌 경우(10분 안 같은 글)를 한 번만 센다. */
+/**
+ * 같은 사람 말이 대기열 첨부와 사용자 줄로 두 번 적힌 것만 한 번으로 센다. 돌려주는 함수(o, 말, t)가 true면 앞서 센 말의 겹침이다.
+ * 같은 말이라는 근거는 둘 가운데 하나다(GPT-B 5번, 12-02).
+ *   가. 기록상의 표가 겹친다: 첨부의 source_uuid · delivery_id가 앞서 센 사용자 줄의 uuid · promptId · mergedSendUuids와 같다(거꾸로도).
+ *   나. 표가 없으면: 바로 앞에 센 말과 줄 갈래가 다르고(첨부 ↔ 사용자 줄), 글이 비지 않고 같고, 그림 수가 같고, 시각 차가 30초 안이다.
+ * 같은 갈래끼리(사용자 줄 둘, 첨부 둘)는 합치지 않는다. 글 없이 그림만 보낸 말도 표가 없으면 합치지 않는다(그림이 다를 수 있다).
+ * 12-02 이 PC 14일치 실측: 자동말을 걸러낸 뒤 첨부와 사용자 줄에 같은 말이 겹친 경우는 0건이었다. 첨부의 source_uuid는
+ *   queue-operation 줄과 system 줄에만 다시 나왔다. 같은 글의 사용자 줄이 잇따른 경우는 10분 안 18건(그림만 보낸 것 2건 포함)으로,
+ *   모두 uuid · promptId가 따로였고 한 건을 빼면 사이에 AI 답이 있었다. 옛 거르개(10분 안 같은 글)는 이 18건을 지웠다.
+ */
 function 겹침거르개() {
   let 앞 = null;
-  return (글, t) => {
-    const 같음 = 앞 && 앞.글 === 글 && (!Number.isFinite(t) || !Number.isFinite(앞.t) || Math.abs(t - 앞.t) <= 10 * 60000);
-    앞 = { 글, t };
-    return Boolean(같음);
+  const 첨부표 = new Set();
+  const 사용자표 = new Set();
+  return (o, 말, t) => {
+    const 첨부 = Boolean(o && o.type === 'attachment');
+    const a = 첨부 ? o.attachment || {} : {};
+    const 표 = (첨부 ? [a.source_uuid, a.delivery_id] : [o.uuid, o.promptId, ...(Array.isArray(o.mergedSendUuids) ? o.mergedSendUuids : [])])
+      .filter((x) => typeof x === 'string' && x);
+    const 맞은편 = 첨부 ? 사용자표 : 첨부표;
+    let 같음 = 표.some((x) => 맞은편.has(x));
+    if (!같음 && 앞 && 앞.첨부 !== 첨부 && 말.글 && 앞.글 === 말.글 && 앞.그림 === 말.그림
+      && Number.isFinite(t) && Number.isFinite(앞.t) && Math.abs(t - 앞.t) <= 겹침초 * 1000) 같음 = true;
+    for (const x of 표) (첨부 ? 첨부표 : 사용자표).add(x);
+    if (!같음) 앞 = { 첨부, 글: 말.글, 그림: 말.그림, t };
+    return 같음;
   };
 }
 
@@ -426,7 +507,7 @@ function 요약훑기(fd, 시작, 크기, 옵션 = {}) {
       시각넣기(t);
       if (o.cwd) 요약.cwd = String(o.cwd);
       const 말 = 사람말(o);
-      if (말 && !겹침(말.글, t)) 요약.사람.push([Number.isFinite(t) ? t : null, ...갈래점수(말.글, 2)]);
+      if (말 && !겹침(o, 말, t)) 요약.사람.push([Number.isFinite(t) ? t : null, ...갈래점수(말.글, 2)]);
       return;
     }
     시각넣기(줄시각(줄));
@@ -722,7 +803,8 @@ function 명령풀이(명령) {
     if (프로그램 === 'sed' && 토큰.some((t) => /^-[a-z]*i/.test(t))) return false;
     return 읽기명령.has(프로그램);
   });
-  return { 머리: 한줄로(`${첫}${줄들.length > 1 ? ' …' : ''}`, 140), 읽기만 };
+  // 가린 뒤에 줄인다(GPT-B 13번): 먼저 줄이면 비밀값을 알아보는 앞뒤가 잘려 값 조각이 남을 수 있다.
+  return { 머리: 한줄로(비밀만지우기(`${첫}${줄들.length > 1 ? ' …' : ''}`), 140), 읽기만 };
 }
 
 /** tool_use 블록 → 「그 뒤 한 일」 한 줄과 무게(고침 2, 명령 · 위임 1, 읽기 · 찾기 0). */
@@ -730,37 +812,40 @@ function 한일줄(b, cwd) {
   const 이름 = String(b.name || '');
   const i = b.input && typeof b.input === 'object' ? b.input : {};
   const 보일이름 = 이름.replace(/^mcp__/, '');
+  // 가린 뒤에 줄인다(GPT-B 13번). 줄 전체를 마지막에 한 번 더 가리지 않는다(이미 가린 [지움]을 다시 가리면 [지움]]이 된다).
+  const 줄임 = (글, n) => 한줄로(비밀만지우기(글), n);
+  const 경로 = (p) => 비밀만지우기(상대경로(p, cwd));
   let 줄 = 보일이름;
   let 무게 = 0;
   const 파일 = i.file_path || i.notebook_path;
   if (typeof 파일 === 'string' && 파일) {
-    줄 = `${보일이름} ${상대경로(파일, cwd)}`;
+    줄 = `${보일이름} ${경로(파일)}`;
     무게 = 고침도구.has(이름) ? 2 : 0;
   } else if (typeof i.command === 'string') {
     const 풀이 = 명령풀이(i.command);
     줄 = `${보일이름} ${풀이.머리}`;
     무게 = 풀이.읽기만 ? 0 : 1;
   } else if (이름 === 'Grep') {
-    줄 = `Grep "${한줄로(i.pattern, 60)}"${i.path ? ` ${상대경로(i.path, cwd)}` : ''}${i.glob ? ` (${i.glob})` : ''}`;
+    줄 = `Grep "${줄임(i.pattern, 60)}"${i.path ? ` ${경로(i.path)}` : ''}${i.glob ? ` (${비밀만지우기(i.glob)})` : ''}`;
   } else if (이름 === 'Glob') {
-    줄 = `Glob ${한줄로(i.pattern, 80)}${i.path ? ` ${상대경로(i.path, cwd)}` : ''}`;
+    줄 = `Glob ${줄임(i.pattern, 80)}${i.path ? ` ${경로(i.path)}` : ''}`;
   } else if (이름 === 'Skill') {
-    줄 = `Skill ${i.skill || ''}${i.args ? ` ${한줄로(i.args, 100)}` : ''}`;
+    줄 = `Skill ${비밀만지우기(i.skill || '')}${i.args ? ` ${줄임(i.args, 100)}` : ''}`;
     무게 = 1;
   } else if (이름 === 'Agent' || 이름 === 'Task') {
-    줄 = `${이름} ${i.subagent_type ? `${i.subagent_type}: ` : ''}${한줄로(i.description || '', 80)}`;
+    줄 = `${이름} ${i.subagent_type ? `${비밀만지우기(i.subagent_type)}: ` : ''}${줄임(i.description || '', 80)}`;
     무게 = 1;
   } else if (이름 === 'WebSearch') {
-    줄 = `WebSearch ${한줄로(i.query, 80)}`;
+    줄 = `WebSearch ${줄임(i.query, 80)}`;
   } else if (이름 === 'WebFetch') {
-    줄 = `WebFetch ${한줄로(i.url, 100)}`;
+    줄 = `WebFetch ${줄임(i.url, 100)}`;
   } else {
     for (const k of ['title', 'name', 'skill', 'url', 'query', 'path', 'slug', 'session_id', 'task_id', 'id', 'description', 'message', 'text', 'prompt']) {
-      if (typeof i[k] === 'string' && i[k].trim()) { 줄 = `${보일이름} ${한줄로(i[k], 80)}`; break; }
+      if (typeof i[k] === 'string' && i[k].trim()) { 줄 = `${보일이름} ${줄임(i[k], 80)}`; break; }
     }
     if (/^mcp__/.test(이름) && /(?:publish|send|start|create|update|write|delete|archive|edit)/i.test(이름)) 무게 = 1;
   }
-  return { 줄: 비밀만지우기(줄), 무게 };
+  return { 줄, 무게 };
 }
 
 function 편폴더들(글) {
@@ -826,6 +911,7 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
     const 편넣기 = (글) => { for (const p of 편폴더들(글)) 편.set(p, (편.get(p) || 0) + 1); };
 
     const 겹침 = 겹침거르개();
+    const 지문 = {};
     const 끝바이트 = 줄훑기(fd, 시작, 크기, (갈래, 줄) => {
       const 사람쪽 = 갈래 === '사용자' || 갈래 === '대기열';
       if (사람쪽 && !줄.includes('"origin":{"kind":"human"')) { if (갈래 === '사용자') 시각넣기(줄시각(줄)); return; }
@@ -836,7 +922,7 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
       if (o.cwd) cwd = String(o.cwd);
       if (사람쪽) {
         const 말 = 사람말(o);
-        if (!말 || 겹침(말.글, t)) return;
+        if (!말 || 겹침(o, 말, t)) return;
         if (Number.isFinite(t) && t < 이후ms) { 옛말 += 1; 지금토막 = null; return; }
         지금토막 = { t, 직전: 직전글, 말: 말.글, 그림: 말.그림, 직후: '', 한일: [], 도구수: 0 };
         토막들.push(지금토막);
@@ -876,9 +962,9 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
           }
         }
       }
-    }, { 조각바이트 });
+    }, { 조각바이트, 지문 });
 
-    return { 크기, 시작, 끝바이트, 토막들, 옛말, 처음, 끝, cwd, 고친, 편, 관문, 도구수, 갈래: 갈래고르기(점) };
+    return { 크기, 시작, 끝바이트, 범위sha256: 지문.sha256, 토막들, 옛말, 처음, 끝, cwd, 고친, 편, 관문, 도구수, 갈래: 갈래고르기(점) };
   } finally { fs.closeSync(fd); }
 }
 
@@ -933,6 +1019,12 @@ function 한일글(토막) {
   return 줄들.length ? 줄들.join('\n') : '(도구를 부르지 않음)';
 }
 
+/** 토막의 글(직전 · 사람 말 · 직후)을 통째로 먼저 가린 사본. 토막글은 이 사본을 받아 길이만 줄인다(GPT-B 13번). */
+function 가린토막(토막) {
+  return { ...토막, 직전: 비밀만지우기(토막.직전), 말: 비밀만지우기(토막.말), 직후: 비밀만지우기(토막.직후) };
+}
+
+/** 토막 하나의 발췌 글. 토막은 가린토막()을 거친 것이어야 한다(먼저 줄이면 비밀값을 알아보는 앞부분이 잘려 값만 남는다). */
 function 토막글(토막, 번호, 전체, AI길이) {
   const 말 = 토막.말.length > 사람말최대글자 ? `${토막.말.slice(0, 사람말최대글자)}\n…(뒤 ${토막.말.length - 사람말최대글자}자 줄임)` : 토막.말;
   const 그림 = 토막.그림 ? ` (그림 ${토막.그림}장)` : '';
@@ -940,13 +1032,13 @@ function 토막글(토막, 번호, 전체, AI길이) {
     `## ${번호}/${전체} · ${KST(토막.t)}`,
     '',
     `**직전 AI 글** (끝 ${AI길이}자)`,
-    토막.직전 ? 인용(비밀만지우기(끝만(토막.직전, AI길이))) : '(없음)',
+    토막.직전 ? 인용(끝만(토막.직전, AI길이)) : '(없음)',
     '',
     `**사람 말**${그림}`,
-    인용(비밀만지우기(말 || '(글 없이 그림만)')),
+    인용(말 || '(글 없이 그림만)'),
     '',
     `**직후 AI 글** (앞 ${AI길이}자)`,
-    토막.직후 ? 인용(비밀만지우기(앞만(토막.직후, AI길이))) : '(없음)',
+    토막.직후 ? 인용(앞만(토막.직후, AI길이)) : '(없음)',
     '',
     `**그 뒤 한 일** (도구 ${토막.도구수}번)`,
     한일글(토막),
@@ -983,15 +1075,16 @@ function 머리글(세션, 경로, r, 부분) {
 /** 발췌 파일들 [{ 이름, 글 }]. 80KB를 넘으면 AI 글을 줄이고, 그래도 넘으면 <앞8>-2.md로 나눈다. */
 function 발췌짓기(세션, 경로, r, 앞이름) {
   const 전체 = r.토막들.length;
+  const 토막들 = r.토막들.map(가린토막);
   for (const AI길이 of AI글길이) {
-    const 글 = 머리글(세션, 경로, r) + r.토막들.map((x, i) => 토막글(x, i + 1, 전체, AI길이)).join('\n');
+    const 글 = 머리글(세션, 경로, r) + 토막들.map((x, i) => 토막글(x, i + 1, 전체, AI길이)).join('\n');
     if (Buffer.byteLength(글) <= 발췌최대바이트) return [{ 이름: `${앞이름}.md`, 글 }];
   }
   const AI길이 = AI글길이[AI글길이.length - 1];
   const 부분들 = [];
   let 지금 = [];
   let 크기 = Buffer.byteLength(머리글(세션, 경로, r));
-  r.토막들.forEach((x, i) => {
+  토막들.forEach((x, i) => {
     const 글 = `${토막글(x, i + 1, 전체, AI길이)}\n`;
     const n = Buffer.byteLength(글);
     if (지금.length && 크기 + n > 발췌최대바이트) {
@@ -1009,12 +1102,36 @@ function 발췌짓기(세션, 경로, r, 앞이름) {
   }));
 }
 
-/** p가 이 저장소나 어떤 git 작업 폴더 안이면 그 폴더, 아니면 ''. */
+/**
+ * p를 정션 · 연결까지 푼 실제 경로로 준다. 아직 없는 폴더는 있는 가장 깊은 부모까지 풀고 남은 마디를 붙인다.
+ * 바깥 폴더의 정션이 git 작업 폴더 안을 가리키면 적힌 경로만 봐서는 모른다(GPT-B 4번).
+ */
+function 실제경로(p) {
+  const 절대 = path.resolve(p);
+  const 남은 = [];
+  for (let d = 절대; ;) {
+    try {
+      return path.join(fs.realpathSync.native(d), ...남은);
+    } catch (e) {
+      if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e;
+      const 위 = path.dirname(d);
+      if (위 === d) return 절대;
+      남은.unshift(path.basename(d));
+      d = 위;
+    }
+  }
+}
+
+function 안인가(뿌리, 경로) {
+  const rel = path.relative(뿌리, 경로);
+  return !rel || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/** p(정션 · 연결을 푼 실제 경로로 본다)가 이 저장소나 어떤 git 작업 폴더 안이면 그 폴더, 아니면 ''. */
 function git안인가(p) {
-  const d0 = path.resolve(p);
+  const d0 = 실제경로(p);
   for (const 뿌리 of new Set([저장소, 공용작업본(저장소)])) {
-    const rel = path.relative(path.resolve(뿌리), d0);
-    if (!rel || (!rel.startsWith('..') && !path.isAbsolute(rel))) return 뿌리;
+    if (안인가(path.resolve(뿌리), d0) || 안인가(실제경로(뿌리), d0)) return 뿌리;
   }
   let d = d0;
   for (;;) {
@@ -1051,12 +1168,45 @@ function 세션찾기(파일들, 인자들) {
  * 뽑기. 옵션: 출력(-o), 다음(N) 또는 세션들, 조용, 일수, 일수지정, 현재ms, 기록뿌리, 폴더규칙, 진행경로, 조각바이트.
  * 진행 기록은 읽기만 한다.
  */
+function 출력거절글(적은, 실제, 안) {
+  return `-o ${적은}${실제 !== path.resolve(적은) ? `(실제 경로 ${실제})` : ''}은(는) git 작업 폴더 ${안} 안이다. 사람 말이 공개 저장소에 커밋되지 않게 저장소 밖 폴더를 준다(예: %LOCALAPPDATA%\\synk\\회고\\근거\\<날짜>)`;
+}
+
+/** 날짜와 시각 도장 YYYYMMDD-HHmmss(이 PC의 시간대). */
+function 시각도장(ms) {
+  const d = new Date(ms);
+  const 두 = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${두(d.getMonth() + 1)}${두(d.getDate())}-${두(d.getHours())}${두(d.getMinutes())}${두(d.getSeconds())}`;
+}
+
+/** 이미 있는 파일을 덮지 않고 쓴다. 있으면 EEXIST를 던진다. */
+function 새로쓰기(경로, 글) {
+  fs.writeFileSync(경로, 글, { encoding: 'utf8', flag: 'wx' });
+}
+
+/**
+ * 한 세션의 발췌 파일들을 덮지 않고 쓴다. 이름은 <앞이름>.md(, <앞이름>-2.md …)이고, 그 이름이 하나라도 이미 있으면
+ * <앞이름>_2, <앞이름>_3 … 가운데 빈 이름을 쓴다. 첫 파일을 배타로 만들어 이름을 잡는다(같은 폴더에 뽑기가 겹쳐도 덮지 않는다).
+ */
+function 발췌쓰기(출력, 앞이름, 파일들) {
+  for (let k = 1; k < 1000; k += 1) {
+    const 머리 = k === 1 ? 앞이름 : `${앞이름}_${k}`;
+    const 이름들 = 파일들.map((x) => `${머리}${x.이름.slice(앞이름.length)}`);
+    if (이름들.some((n) => fs.existsSync(path.join(출력, n)))) continue;
+    try { 새로쓰기(path.join(출력, 이름들[0]), 파일들[0].글); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
+    for (let j = 1; j < 파일들.length; j += 1) 새로쓰기(path.join(출력, 이름들[j]), 파일들[j].글);
+    return 파일들.map((x, j) => ({ 이름: 이름들[j], 바이트: Buffer.byteLength(x.글) }));
+  }
+  throw Error(`${출력}에 ${앞이름} 발췌 이름이 너무 많다`);
+}
+
 function 뽑기(옵션 = {}) {
   const 시작시각 = Date.now();
   if (!옵션.출력) throw Error('-o <저장소 밖 폴더>가 필요하다');
-  const 출력 = path.resolve(옵션.출력);
+  // 정션 · 연결을 푼 실제 경로로 보고, 쓰는 것도 그 경로에 쓴다(GPT-B 4번).
+  const 출력 = 실제경로(옵션.출력);
   const 안 = git안인가(출력);
-  if (안) throw Error(`-o ${출력}은(는) git 작업 폴더 ${안} 안이다. 사람 말이 공개 저장소에 커밋되지 않게 저장소 밖 폴더를 준다(예: %LOCALAPPDATA%\\synk\\회고\\근거\\<날짜>)`);
+  if (안) throw Error(출력거절글(옵션.출력, 출력, 안));
   const 지금 = typeof 옵션.현재ms === 'number' ? 옵션.현재ms : Date.now();
   const 일수 = 숫자옵션(옵션.일수, 기본일수);
   const 진행p = 옵션.진행경로 || 진행경로기본();
@@ -1075,6 +1225,10 @@ function 뽑기(옵션 = {}) {
   }
 
   fs.mkdirSync(출력, { recursive: true });
+  // 만드는 사이 경로가 바뀌었을 수 있어(끊긴 연결 등) 만든 뒤에 한 번 더 본다.
+  const 만든뒤 = 실제경로(출력);
+  const 뒤안 = git안인가(만든뒤);
+  if (뒤안) throw Error(출력거절글(옵션.출력, 만든뒤, 뒤안));
   const 쓴이름 = new Set();
   const 목록 = [];
   const 빈것 = [];
@@ -1087,42 +1241,96 @@ function 뽑기(옵션 = {}) {
     } finally { if (fd !== undefined) fs.closeSync(fd); }
     const mtimeMs = fs.statSync(f.경로).mtimeMs;
     const r = 세션훑기(f.경로, 시작, { 이후ms, 조각바이트: 옵션.조각바이트 });
-    const 항목 = { 세션: f.세션, 기록: f.경로, 시작바이트: 시작, 끝바이트: r.끝바이트, 크기: r.크기, mtimeMs, 사람말수: r.토막들.length, 옛말수: r.옛말, 갈래: r.갈래, 발췌: [] };
+    const 항목 = {
+      세션: f.세션, 기록: f.경로, 시작바이트: 시작, 끝바이트: r.끝바이트, 범위sha256: r.범위sha256,
+      크기: r.크기, mtimeMs, 사람말수: r.토막들.length, 옛말수: r.옛말, 갈래: r.갈래, 발췌: [],
+    };
     if (!r.토막들.length) { 빈것.push(항목); 목록.push(항목); continue; }
     let 앞이름 = f.세션.slice(0, 8);
     for (let n = 13; 쓴이름.has(앞이름) && n <= f.세션.length; n += 5) 앞이름 = f.세션.slice(0, n);
     if (쓴이름.has(앞이름)) 앞이름 = `${f.세션}-${목록.length}`;
     쓴이름.add(앞이름);
-    for (const x of 발췌짓기(f.세션, f.경로, r, 앞이름)) {
-      fs.writeFileSync(path.join(출력, x.이름), x.글, 'utf8');
-      항목.발췌.push({ 이름: x.이름, 바이트: Buffer.byteLength(x.글) });
-    }
+    항목.발췌 = 발췌쓰기(만든뒤, 앞이름, 발췌짓기(f.세션, f.경로, r, 앞이름));
     목록.push(항목);
   }
-  const 목록경로 = path.join(출력, '목록.json');
-  원자쓰기(목록경로, {
-    판: 1,
-    설명: '회고뽑기 뽑기의 목록. 읽은 뒤 node tools/회고뽑기.js 마침 --목록 <이 파일> --실행으로 끝바이트를 진행 기록에 적는다.',
+  // 목록 이름은 뽑기마다 다르게 하고 이미 있는 파일은 덮지 않는다(같은 날짜 폴더에 두 번 뽑아도 앞 목록이 남게, GPT-B 11번).
+  const 목록글 = `${JSON.stringify({
+    판: 목록판,
+    설명: '회고뽑기 뽑기의 목록. 읽은 뒤 node tools/회고뽑기.js 마침 --목록 <이 파일> [--세션 <읽은 세션…>] --실행으로 발췌 끝까지 진행 기록에 적는다.',
     만든시각: new Date(지금).toISOString(),
+    출력: 만든뒤,
     세션: 목록,
-  });
-  return { 출력, 목록경로, 세션: 목록, 빈것: 빈것.length, ms: Date.now() - 시작시각 };
+  }, null, 2)}\n`;
+  const 도장 = `목록-${시각도장(지금)}-${process.pid}`;
+  let 목록경로 = '';
+  for (let k = 1; !목록경로; k += 1) {
+    const p = path.join(만든뒤, `${도장}${k > 1 ? `-${k}` : ''}.json`);
+    try { 새로쓰기(p, 목록글); 목록경로 = p; } catch (e) { if (e.code !== 'EEXIST' || k >= 1000) throw e; }
+  }
+  return { 출력: 만든뒤, 목록경로, 세션: 목록, 빈것: 빈것.length, ms: Date.now() - 시작시각 };
 }
 
 // ── 마침 ────────────────────────────────────────────────────────────────
 
-/** 마침. 옵션: 목록(경로) | 무인 | 세션들, 실행, (무인일 때 대기 옵션들), 진행경로, 현재ms. */
+/** 목록 파일을 읽는다. 판 2(세션마다 범위sha256)가 아니면 던진다(옛 목록은 발췌 뒤에 기록이 바뀌어도 알아보지 못한다). */
+function 목록읽기(경로) {
+  const 목록 = JSON.parse(fs.readFileSync(경로, 'utf8').replace(/^\uFEFF/, ''));
+  if (!목록 || !Array.isArray(목록.세션)) throw Error(`${경로}: 세션 배열이 없다`);
+  const 옛꼴 = 목록.판 !== 목록판 || 목록.세션.some((x) => !x || typeof x.범위sha256 !== 'string');
+  if (옛꼴) throw Error(`${경로}: 발췌 범위의 지문(범위sha256)이 없는 옛 꼴 목록이라 받지 않는다. 뽑기를 다시 해서 새 목록으로 마침을 준다`);
+  return 목록;
+}
+
+/** 세션 인자(id 앞 8자 이상 또는 기록 경로)로 목록 항목을 고른다. { 고른, 없음 }. 한 인자가 서로 다른 세션 여럿에 맞으면 던진다. */
+function 목록에서고르기(항목들, 인자들) {
+  const 고른 = new Set();
+  const 없음 = [];
+  const 같은경로 = (가, 나) => (process.platform === 'win32' ? path.resolve(가).toLowerCase() === path.resolve(나).toLowerCase() : path.resolve(가) === path.resolve(나));
+  for (const 인자 of 인자들) {
+    const a = String(인자 || '').trim();
+    let 맞음;
+    if (/\.jsonl$/i.test(a)) 맞음 = 항목들.filter((x) => x && typeof x.기록 === 'string' && 같은경로(x.기록, a));
+    else {
+      if (a.length < 8) throw Error(`세션 ${a}: id 앞 8자 이상을 준다`);
+      맞음 = 항목들.filter((x) => x && typeof x.세션 === 'string' && x.세션.toLowerCase().startsWith(a.toLowerCase()));
+    }
+    const 세션들 = new Set(맞음.map((x) => x.세션));
+    if (세션들.size > 1) throw Error(`세션 ${a}이(가) 목록의 여러 세션에 맞는다: ${[...세션들].join(', ')}`);
+    if (!맞음.length) 없음.push(a);
+    for (const x of 맞음) 고른.add(x);
+  }
+  return { 고른: 항목들.filter((x) => 고른.has(x)), 없음 };
+}
+
+/**
+ * 마침. 옵션: 목록(경로)[ + 목록세션(세션 인자들)] | 무인, 실행, (무인일 때 대기 옵션들), 진행경로, 현재ms, 잠금기다림ms.
+ * 목록 없이 세션만 주는 꼴(세션들)은 거절한다. 지금 기록 끝까지 넘겨 발췌 뒤에 덧붙은 말까지 읽은 것으로 적히기 때문이다(GPT-B 2번).
+ * 돌려줌: { 실행, 진행경로, 바꿈(실행이면 실제로 적은 것), 건너뜀 }.
+ */
 function 마침(옵션 = {}) {
   const 지금 = typeof 옵션.현재ms === 'number' ? 옵션.현재ms : Date.now();
   const 진행p = 옵션.진행경로 || 진행경로기본();
+  const 목록세션 = Array.isArray(옵션.목록세션) ? 옵션.목록세션 : [];
+  const 세션만 = Array.isArray(옵션.세션들) && 옵션.세션들.length > 0;
+  if (!옵션.목록 && (목록세션.length || 세션만)) {
+    throw Error('목록 없이 세션만 주는 마침은 받지 않는다. 지금 기록 끝까지 넘겨 발췌 뒤에 덧붙은 말까지 읽은 것으로 적히기 때문이다. 마침 --목록 <목록 파일> --세션 <세션…>으로 준다');
+  }
+  if (옵션.목록 && 세션만) throw Error('목록과 함께 고를 세션은 --세션 뒤에 준다');
   const 진행 = 진행읽기(진행p);
-  const 바꿈 = [];
+  let 바꿈 = [];
   const 건너뜀 = [];
   if (옵션.목록) {
-    const 목록 = JSON.parse(fs.readFileSync(옵션.목록, 'utf8').replace(/^\uFEFF/, ''));
-    if (!목록 || !Array.isArray(목록.세션)) throw Error(`${옵션.목록}: 세션 배열이 없다`);
-    for (const x of 목록.세션) {
-      if (!x || typeof x.기록 !== 'string' || !Number.isInteger(x.끝바이트) || x.끝바이트 < 0) { 건너뜀.push({ 세션: x && x.세션, 까닭: '목록 줄 모양이 다름' }); continue; }
+    const 목록 = 목록읽기(옵션.목록);
+    let 항목들 = 목록.세션;
+    if (목록세션.length) {
+      const g = 목록에서고르기(항목들, 목록세션);
+      항목들 = g.고른;
+      for (const a of g.없음) 건너뜀.push({ 세션: a, 까닭: '목록에 없음' });
+    }
+    for (const x of 항목들) {
+      const 모양 = x && typeof x.기록 === 'string' && Number.isInteger(x.시작바이트) && Number.isInteger(x.끝바이트)
+        && x.시작바이트 >= 0 && x.끝바이트 >= x.시작바이트 && /^[0-9a-f]{64}$/.test(x.범위sha256);
+      if (!모양) { 건너뜀.push({ 세션: x && x.세션, 까닭: '목록 줄 모양이 다름' }); continue; }
       let fd;
       try { fd = fs.openSync(x.기록, 'r'); } catch { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '기록 없음' }); continue; }
       try {
@@ -1131,33 +1339,44 @@ function 마침(옵션 = {}) {
         if (x.끝바이트 > 0 && 바이트하나(fd, x.끝바이트 - 1) !== 10) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '끝바이트가 줄 끝이 아님(기록이 바뀜)' }); continue; }
         const 전 = 시작자리(fd, 크기, 진행.파일[x.기록]).시작;
         if (전 >= x.끝바이트) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '이미 그 자리까지 읽음' }); continue; }
-        바꿈.push({ 세션: x.세션, 기록: x.기록, 전, 후: x.끝바이트, mtimeMs: Number.isFinite(x.mtimeMs) ? x.mtimeMs : fs.fstatSync(fd).mtimeMs });
+        if (전 < x.시작바이트) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '발췌 시작 앞에 아직 안 읽은 부분이 있음(진행 기록이 뒤로 감)' }); continue; }
+        // 발췌한 범위의 바이트가 그대로인 세션만 넘긴다(GPT-B 12번). 같은 자리에 줄바꿈이 있어도 내용이 바뀌었으면 다시 뽑는다.
+        if (범위지문(fd, x.시작바이트, x.끝바이트) !== x.범위sha256) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '발췌한 범위의 내용이 바뀜(다시 뽑는다)' }); continue; }
+        바꿈.push({ 세션: x.세션, 기록: x.기록, 시작: x.시작바이트, 전, 후: x.끝바이트, mtimeMs: Number.isFinite(x.mtimeMs) ? x.mtimeMs : fs.fstatSync(fd).mtimeMs });
       } finally { fs.closeSync(fd); }
     }
   } else if (옵션.무인) {
     const r = 대기({ ...옵션, 진행경로: 진행p });
     for (const x of r.세션) {
-      if (x.무인) 바꿈.push({ 세션: x.세션, 기록: x.기록, 전: x.시작바이트, 후: x.끝바이트, mtimeMs: x.mtimeMs });
-    }
-  } else if (Array.isArray(옵션.세션들) && 옵션.세션들.length) {
-    for (const f of 세션찾기(기록목록(옵션.기록뿌리 || 기록뿌리기본(), 옵션.폴더규칙 || 기본폴더규칙()), 옵션.세션들)) {
-      const fd = fs.openSync(f.경로, 'r');
-      try {
-        const st = fs.fstatSync(fd);
-        const 전 = 시작자리(fd, st.size, 진행.파일[f.경로]).시작;
-        const 후 = 마지막줄끝(fd, st.size);
-        if (후 <= 전) { 건너뜀.push({ 세션: f.세션, 기록: f.경로, 까닭: '새로 읽을 것 없음' }); continue; }
-        바꿈.push({ 세션: f.세션, 기록: f.경로, 전, 후, mtimeMs: st.mtimeMs });
-      } finally { fs.closeSync(fd); }
+      if (x.무인) 바꿈.push({ 세션: x.세션, 기록: x.기록, 시작: x.시작바이트, 전: x.시작바이트, 후: x.끝바이트, mtimeMs: x.mtimeMs });
     }
   } else {
-    throw Error('--목록 <목록.json>, --무인, 세션 id 가운데 하나를 준다');
+    throw Error('--목록 <목록 파일>이나 --무인을 준다');
   }
   if (옵션.실행 && 바꿈.length) {
-    const 마침시각 = new Date(지금).toISOString();
-    for (const x of 바꿈) 진행.파일[x.기록] = { bytes: x.후, mtimeMs: x.mtimeMs, 마침시각 };
-    진행.판 = 진행.판 || 1;
-    원자쓰기(진행p, 진행);
+    // 잠금 안에서 진행 기록을 다시 읽고, 이 마침이 넘길 세션만 합쳐 쓴다(GPT-B 8번). 그사이 다른 마침이 적은 세션은 그대로 남는다.
+    const 잠금 = 잠금얻기(진행p, Number.isFinite(옵션.잠금기다림ms) ? 옵션.잠금기다림ms : 잠금기다림기본ms);
+    try {
+      const 새진행 = 진행읽기(진행p);
+      const 마침시각 = new Date(지금).toISOString();
+      const 적음 = [];
+      for (const x of 바꿈) {
+        let 전 = 0;
+        try {
+          const fd = fs.openSync(x.기록, 'r');
+          try { 전 = 시작자리(fd, fs.fstatSync(fd).size, 새진행.파일[x.기록]).시작; } finally { fs.closeSync(fd); }
+        } catch { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '기록 없음' }); continue; }
+        if (전 >= x.후) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '그사이 다른 마침이 그 자리까지 적음' }); continue; }
+        if (전 < x.시작) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '그사이 진행 기록이 뒤로 감' }); continue; }
+        새진행.파일[x.기록] = { bytes: x.후, mtimeMs: x.mtimeMs, 마침시각 };
+        적음.push({ ...x, 전 });
+      }
+      if (적음.length) {
+        새진행.판 = 새진행.판 || 1;
+        원자쓰기(진행p, 새진행);
+      }
+      바꿈 = 적음;
+    } finally { 잠금풀기(잠금); }
   }
   return { 실행: Boolean(옵션.실행), 진행경로: 진행p, 바꿈, 건너뜀 };
 }
@@ -1179,7 +1398,13 @@ function 인자풀기(argv) {
     else if (a === '--다음') o.다음 = Number.parseInt(값(), 10);
     else if (a === '-o' || a === '--출력') o.출력 = 값();
     else if (a === '--목록') o.목록 = 값();
-    else if (a === '--무인') o.무인 = true;
+    else if (a === '--세션') {
+      // 마침 --목록과 함께 쓴다. 뒤따르는 옵션 아닌 인자를 모두 세션으로 받는다.
+      o.목록세션 = o.목록세션 || [];
+      const 앞 = o.목록세션.length;
+      while (i + 1 < argv.length && !argv[i + 1].startsWith('-')) { o.목록세션.push(argv[i + 1]); i += 1; }
+      if (o.목록세션.length === 앞) throw Error('--세션 뒤에 세션 id가 없다');
+    } else if (a === '--무인') o.무인 = true;
     else if (a === '--실행') o.실행 = true;
     else if (a === '--json') o.json = true;
     else if (a.startsWith('-')) throw Error(`모르는 옵션 ${a}`);
@@ -1188,6 +1413,7 @@ function 인자풀기(argv) {
   if (o.조용 !== undefined && !(o.조용 >= 0)) throw Error('--조용은 0 이상의 시간이다');
   if (o.일수 !== undefined && !(o.일수 > 0)) throw Error('--일수는 0보다 큰 날 수다');
   if (o.다음 !== undefined && !(o.다음 > 0)) throw Error('--다음은 1 이상이다');
+  if (o.목록세션 && o.명령 !== '마침') throw Error('--세션은 마침 --목록과 함께만 쓴다');
   return o;
 }
 
@@ -1205,7 +1431,7 @@ function 기다림글(iso, 지금) {
 
 const 사용법 = '사용: node tools/회고뽑기.js 대기 [--조용 6] [--일수 14] [--json]\n'
   + '      node tools/회고뽑기.js 뽑기 (--다음 N | <세션…>) -o <저장소 밖 폴더> [--조용 6] [--일수 14]\n'
-  + '      node tools/회고뽑기.js 마침 (--목록 <목록.json> | --무인 | <세션…>) [--실행]';
+  + '      node tools/회고뽑기.js 마침 (--목록 <목록 파일> [--세션 <세션…>] | --무인) [--실행]';
 
 function main(argv = process.argv.slice(2)) {
   let o;
@@ -1231,7 +1457,7 @@ function main(argv = process.argv.slice(2)) {
         console.log(`  ${x.세션}  ${x.갈래}  사람 말 ${x.사람말수}  ${파일}`);
       }
       console.log(`  목록: ${r.목록경로}`);
-      console.log('  진행 기록은 그대로입니다. 읽고 반영한 뒤 마침 --목록 <목록.json> --실행으로 적습니다.');
+      console.log('  진행 기록은 그대로입니다. 읽고 반영한 뒤 마침 --목록 <이 목록> --실행으로 적습니다(일부만 읽었으면 --세션 <읽은 세션…>을 붙입니다).');
       return 0;
     }
     if (o.명령 === '마침') {
@@ -1245,7 +1471,7 @@ function main(argv = process.argv.slice(2)) {
     }
   } catch (e) {
     console.error(`[회고뽑기] ${o.명령} 실패: ${e.message}`);
-    return /git 작업 폴더|필요하다|준다|찾지 못했다|여러 세션/.test(e.message) ? 2 : 1;
+    return /git 작업 폴더|필요하다|준다|찾지 못했다|여러 세션|받지 않는다/.test(e.message) ? 2 : 1;
   }
   console.error(사용법);
   return 2;
