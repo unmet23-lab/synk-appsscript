@@ -33,11 +33,40 @@ const connection=await loadWorldConfig();
 const operating=connection.mode==='account';
 // 학습자 응답(WORLD 학습자 응답 설계 §6): 설정값 worldFeedback이 켜졌을 때만 연습 끝 화면의 「이번 연습 어땠어요?」와 「내 계정」의 응답 목록이 있다(기본 꺼짐).
 const responsesOn=connection.features?.worldFeedback===true;
-// Atlas 새 길(재설계 단계 4, 기능 atlasNext — 리허설만 켠다, operating-mode.mjs): 켜졌을 때만 새 길 입구(world-atlas-next.mjs)를 처음 쓸 때 받는다.
+// Atlas 새 길(재설계 단계 4, 기능 atlasNext — 공개 설정에도 넘긴다, operating-mode.mjs): 켜졌을 때만 새 길 입구(world-atlas-next.mjs)를 처음 쓸 때 받는다.
+// 깃발은 입구를 받는 첫 문이다. 입구는 이 기기가 그 계정의 켜짐 답을 받은 적이 있거나 주소가 청한 문서에만 준다(atlasEntryFor). 계정마다 켜짐은 서버 목록(SYNK_ATLAS_TRAIL)이 정하고 입구가 그 스위치 답으로 판을 정한다 — 깃발만으로 계정이 새 길이라고 보지 않는다.
 // 꺼지면 이 입구도 엔진(/atlas/loader.mjs)도 받지 않는다(단계4_계획 §6).
 const atlasNextOn=connection.features?.atlasNext===true;
 // 손님 깃발(atlasNextGuest — operating-mode.mjs): 꺼져 있으면 손님 주인에게는 새 길 입구를 주지 않는다(손님은 지금 판 — 계정만 새 길).
 const atlasNextGuestOn=atlasNextOn&&connection.features?.atlasNextGuest===true;
+// 맞춤 앞면이 묻는 「이 주인이 새 길인가」(world-front-entry.mjs newEngine — 새 길 주인은 앞면 대신 새 길 입구로 간다). 깃발만으로 답하지 않는다.
+// 계정은 이 기기가 받은 마지막 서버 스위치 답(입구의 SWITCH_MARK 표 on)이 켜짐이면 참, 꺼짐이면 거짓이다. 답이 없으면 새 길 표지(입구의
+// NEXT_MARK)가 「간 적 있음」이고 「꺼짐」이 아닐 때 참이다. 입구의 판 정하기 머리가 판을 정하러 가는 표와 같다(입구가 저장소에 적지 못한 그
+// 문서의 답만 셸은 모른다). 부를 때마다 읽고, 저장소를 못 읽으면 거짓이다. 손님은 손님 깃발을 따른다. 이 답을 위해 입구 모듈을 받지 않는다.
+const frontNewEngine=owner=>{
+ if(!atlasNextOn)return false;
+ if(owner==='guest')return atlasNextGuestOn;
+ let store=null;try{store=globalThis.localStorage??null;}catch{}
+ const read=key=>{try{return JSON.parse(store?.getItem(key)??'null');}catch{return null;}};
+ const said=read(`synk.atlas.switch.${owner}`)?.on;
+ if(typeof said==='boolean')return said;
+ const mark=read(`synk.atlas.next.${owner}`);
+ return mark?.went===true&&mark?.off!==true;
+};
+// 새 길 입구를 이 주인에게 줄까. 깃발 문이 먼저이고, 손님은 손님 깃발을 따른다. 계정은 이 기기가 그 계정의 켜짐 답을 받은 적이 있을 때(입구의
+// SWITCH_MARK 표 on이 참이거나 NEXT_MARK 표지의 went가 참 — went인 기기는 꺼진 뒤에도 입구를 받아, 입구가 꺼짐을 읽고 지금 판으로 돌린다) 또는
+// 이 문서의 주소가 청할 때(?atlasnext=1 — 문서를 열 때 한 번 읽고 적지 않는다)만 참이다. 켜짐 답을 받은 적 없는 기기의 계정은 입구 · 새 길 화면
+// 파일 · 엔진 · 스위치 물음을 받지 않는다(지금 판 그대로). 표 이름과 읽기는 frontNewEngine과 같고, 저장소를 못 읽으면 거짓이다. 입구 세우기
+// (mountLifeLearning)와 게임 문이 읽는다. 앞면 판정(frontNewEngine)은 주소를 보지 않는다 — 「입구를 받을까」와 「지금 새 길인가」는 다른 물음이다.
+const atlasEntryAsked=(()=>{try{return new URLSearchParams(location.search).get('atlasnext')==='1';}catch{return false;}})();
+const atlasEntryFor=owner=>{
+ if(!atlasNextOn)return false;
+ if(owner==='guest')return atlasNextGuestOn;
+ if(atlasEntryAsked)return true;
+ let store=null;try{store=globalThis.localStorage??null;}catch{}
+ const read=key=>{try{return JSON.parse(store?.getItem(key)??'null');}catch{return null;}};
+ return read(`synk.atlas.switch.${owner}`)?.on===true||read(`synk.atlas.next.${owner}`)?.went===true;
+};
 // 받기는 한 번(동시에 불러도 같은 약속), 받는 사이에 닫히면 받은 것을 바로 닫는다 — 주인이 바뀌어 생활 기록을 버릴 때(keep) 떠난 주인의
 // 새 길 코치 · 호스트가 남지 않게(11-12 화면 검수 A6). 받기가 실패하면 다음에 다시 받는다. 첫 실패는 계기에 한 번 남긴다(load · ENTRY_IMPORT —
 // 깃발이 잘못 켜져 입구가 없을 때(404)도 부르는 곳은 지금 판으로 가고, 브라우저는 실패한 모듈을 문서 안에서 다시 받지 않는다. 설계 주인 11-23 조건 1).
@@ -444,8 +473,8 @@ function mountLifeLearning({owner,progress,keep}){
  let education=null,reminders=null;
  // Atlas 새 길(기능 atlasNext — 4-2 생활, 단계4_계획 §19-1 ① · ⑤): 입구를 생활 화면보다 먼저 세운다. 문서 시작 때 생활 코치를 열어(M7 — 홈의 첫 그림을
  // 막지 않는다) 진도에 「돌아온 복습」 판정을 넣고(world-life-next watchLifeDue — 홈 칩 · 튜터 · 홈 후보 · 알림이 같은 목록을 읽는다), 생활 화면은 옛 거울 대신
- // 새 판 겉으로 적는다(learning.next). 꺼진 판은 입구 · 엔진을 받지 않는다(지금 판 그대로).
- const atlasNext=atlasNextOn&&(owner!=='guest'||atlasNextGuestOn)?keep('atlasNext',lazyAtlasNext(owner)):null;
+ // 새 판 겉으로 적는다(learning.next). 꺼진 판과 켜짐 답을 받은 적 없는 기기의 계정은 입구 · 엔진을 받지 않는다(지금 판 그대로 — atlasEntryFor).
+ const atlasNext=atlasEntryFor(owner)?keep('atlasNext',lazyAtlasNext(owner)):null;
  const lifeDue=atlasNext&&progress&&typeof worldLearning.life.watchLifeDue==='function'?keep('lifeDue',worldLearning.life.watchLifeDue({open:()=>atlasNext.lifeCoach(),retired:(coach,fn)=>atlasNext.retired(coach,fn),reopened:fn=>atlasNext.reopened(fn),progress,lessons:LESSONS,note:(kind,outcome)=>atlasNext.note(kind,outcome)})):null;
  const lifeNext=lifeDue?{coach:()=>lifeDue.coach(),retired:(coach,fn)=>atlasNext.retired(coach,fn),note:(kind,outcome)=>atlasNext.note(kind,outcome),nextAt:id=>lifeDue.nextAt(id),state:()=>lifeDue.state()}:null;
  // 새 길 홈(4-3 — 단계4_계획 §20-4): 생활 판정이 있을 때만. 홈은 생활 판정의 판을 따르고(ask — 단추를 누를 때 지금 판이면 다시 묻는다), 홈 코치 ·
@@ -1107,7 +1136,7 @@ async function launchGame(id,{seoul:fromSeoul=false}={}){
   if(session.status().play.phase==='conflict'){showGameConflict(id,session);return;}
  }
  // 새 엔진 게임 문(4-6c — 단계4_계획 §23-2): 새 길 입구가 있으면 틀보다 먼저 둔다. 틀의 게임이 셸 창의 게임 코치를 겉으로 받는다(입구가 판을 정한다). 문은 게임 이름(주소의 폴더 — korean-runner)으로 청한다. 셸의 짧은 이름(runner)은 게임 이름이 아니다. 기다리는 동안 패널을 닫거나 다른 화면을 열면 gameLaunch가 바뀐다 — 패널이 열려 있는지는 묻지 않는다(패널 없이 여는 길 · 리허설 · 운영 손님, 4-6 브라우저 확인). 문을 보기 전에 생활 세션이 다 서기를 기다린다 — 로그인 직후 바로 연 게임이 입구가 서기 전이라 문 없이 옛 길로 열렸다(같은 확인). 계정 길이 띄운 로딩 패널을 기다리는 사이 닫았으면(닫기 전환 160ms 동안은 gameLaunch가 그대로다 — 홈은 패널 종류를 곧바로 비운다) 열지 않는다(다시 보기 GB4).
- if(atlasNextOn){const doorTicket=gameLaunch;const loadingGone=()=>loadingShown&&(!worldPanel.open||typeof home.openPanel==='function'&&home.openPanel()!=='world-game-loading');await life.ensure();if(doorTicket!==gameLaunch||loadingGone()){session?.dispose();return;}if(life.atlasNext?.gameDoor){gameDoor=await life.atlasNext.gameDoor(String(listed.path).split(/[/?#]/)[0]).catch(()=>null);}if(doorTicket!==gameLaunch||loadingGone()){gameDoor?.dispose();gameDoor=null;session?.dispose();return;}if(gameDoor)window.SYNKAtlasGame=gameDoor.api;}
+ if(atlasEntryFor(owner||'guest')){const doorTicket=gameLaunch;const loadingGone=()=>loadingShown&&(!worldPanel.open||typeof home.openPanel==='function'&&home.openPanel()!=='world-game-loading');await life.ensure();if(doorTicket!==gameLaunch||loadingGone()){session?.dispose();return;}if(life.atlasNext?.gameDoor){gameDoor=await life.atlasNext.gameDoor(String(listed.path).split(/[/?#]/)[0]).catch(()=>null);}if(doorTicket!==gameLaunch||loadingGone()){gameDoor?.dispose();gameDoor=null;session?.dispose();return;}if(gameDoor)window.SYNKAtlasGame=gameDoor.api;}
  if(life.education?.applyPreferences()===false)throw Error('도움 방식을 저장하지 못했어요. 잠시 뒤 다시 저장해 주세요.');
  // 체험 판의 틀은 메모리 호스트를 받는다: 판이 끝나면 그 게임의 체험을 닫고 추천을 다시 고르며, 결과의 로그인 단추는 계정 연결을 연다.
  if(trial){trialHost=createGuestTrialPlayHost({game:id,onRound:()=>{guestTrials.finish(id);life.education?.refresh();},signIn:()=>setTimeout(()=>{if(client.snapshot)return;close();signIn(id);},0)});window.SYNKPlayHost=trialHost;}
@@ -1221,7 +1250,7 @@ commands['device-records']=button=>{const line=document.querySelector('[data-dev
 seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested,restored:initialRestoreReady,client:()=>client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native:()=>operating&&account?.supportsSpeaking===false,frontOn:()=>!!front?.soon()});
 // 첫날 끝 · 맞춤 앞면(1차, 결정 11-19): 서울행을 끝낸 학생은 튜터 고르기 · 펠트 동네 대신 앞면을 홈으로 쓴다. 스위치(FRONT_AUTO)를 끄면 지금 길 그대로다.
 front=createFrontEntry({client:()=>client,life,home,worldUrl,launchGame,openLife:(...v)=>openLife(...v),signIn,profile,openStory:()=>seoul.openRoad(),native:()=>operating&&account?.supportsSpeaking===false,
- guestArrival:()=>seoul.arrival?.('guest')||null,newEngine:owner=>atlasNextOn&&(owner!=='guest'||atlasNextGuestOn),bypass:()=>!!(dramaRequested||me2Requested||wardrobeRequested||examRequested),
+ guestArrival:()=>seoul.arrival?.('guest')||null,newEngine:frontNewEngine,bypass:()=>!!(dramaRequested||me2Requested||wardrobeRequested||examRequested),
  openSettings:()=>{if(!home.showSettings)return false;home.showSettings();const actions=document.querySelector('#world-panel .panel-actions');if(actions){const b=document.createElement('button');b.type='button';b.className='quiet-button';b.textContent=t(client.snapshot?'account.meTitle':'account.title');b.addEventListener('click',()=>{if(client.snapshot)profile();else signIn();});actions.append(b);}return true;},blocked:()=>{try{return !!tutorStatus(client.snapshot?.accountId||'guest')?.blocked;}catch{return true;}},hangulReading:(...v)=>hangulReading(...v),setHangulReading:(...v)=>setHangulReading(...v),
  goalConsent:()=>{let scoped=false;try{scoped=!!life.progress?.status?.()?.scoped;}catch{}return {needed:true,label:t(scoped?'goal.consent.account':'goal.consent.device'),note:t('goal.consent.note')};}});
 entryGate=createWorldEntryGate({
