@@ -17,6 +17,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const 판정 = require('./수요판정.js');
 const 수집 = require('./수요수집.js');
+const 인계 = require('./기획인계.js');
 const { 공용작업본 } = require('../lib/공용작업본.js');
 
 const 여기 = __dirname;
@@ -43,13 +44,14 @@ const 도움글 = `쓰는 법: node tools/수요스캔/스캔.js <lab-en|lab-mn|
   --누적 <폴더>  누적 폴더(기본 tools/수요스캔/누적)
   --출력 <폴더>  결과 폴더(기본 <공용 작업본>/.tmp/수요스캔/<날짜>)
   --누적안씀   누적을 고치지 않는다(시험 돌리기)
+  --기획인계   전부 회차에서 사용. --누적안씀과 함께 쓰면 당일 결과를 보관하고, 기획 사본에서는 같은 기준의 결과를 가져온다
   --설정검사   설정 넷만 검사하고 끝낸다`;
 
 function 인자(argv) {
   const o = {
     브랜드: [], 채널: null, 검색: null, 찾기: null, 틱톡: null, 댓글: 판정.기본.댓글편수, 댓글수: 판정.기본.댓글개수, 우리댓글: 판정.기본.우리댓글편수,
     상세: 판정.기본.상세상한, 창: 판정.기본.창, 기준선: 판정.기본.기준선갱신일, 간격: 2.5, 날짜: null, 누적: null, 출력: null,
-    유튜브: 'api', 누적안씀: false, 설정검사: false, 도움: false,
+    유튜브: 'api', 누적안씀: false, 기획인계: false, 설정검사: false, 도움: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -79,6 +81,7 @@ function 인자(argv) {
     else if (a === '--출력') o.출력 = path.resolve(글());
     else if (a === '--유튜브') { o.유튜브 = 글(); if (!['api', 'ytdlp'].includes(o.유튜브)) throw new Error('--유튜브는 api 또는 ytdlp'); }
     else if (a === '--누적안씀') o.누적안씀 = true;
+    else if (a === '--기획인계') o.기획인계 = true;
     else if (a === '--설정검사') o.설정검사 = true;
     else if (a === '-h' || a === '--help' || a === '--도움') o.도움 = true;
     else if (a === '전부') o.브랜드.push(...판정.브랜드목록);
@@ -655,6 +658,7 @@ async function main(argv, 주입 = {}) {
   if (o.도움) { console.log(도움글); return 0; }
   const 대상 = o.설정검사 && !o.브랜드.length ? [...판정.브랜드목록] : o.브랜드;
   if (!대상.length) { console.log(도움글); return 1; }
+  if (o.기획인계 && 대상.length !== 판정.브랜드목록.length) { console.error('--기획인계는 네 브랜드 전부를 수집하는 회차에서 쓴다'); return 1; }
   const 설정들 = {};
   let 틀림 = 0;
   for (const b of 대상) {
@@ -684,19 +688,45 @@ async function main(argv, 주입 = {}) {
   fs.mkdirSync(출력, { recursive: true });
   const 기록파일 = path.join(출력, '기록.jsonl');
   const 기록 = 줄 => fs.appendFileSync(기록파일, JSON.stringify(줄) + '\n', 'utf8');
-  const 부르개 = 주입.부르개 || new 수집.부르개({ 간격초: o.간격, 기록 });
-  const api = 주입.api !== undefined ? 주입.api : (주입.부르개 || o.유튜브 !== 'api' ? null : new 수집.API부르개({ 기록 }));
-  const 캐시 = new Map();
   const 요약파일 = path.join(출력, '요약.json');
-  let 읽은곳 = 0;
   const 잠금 = 잠그기(누적폴더);
-  if (잠금.막힘) { console.error(`❌ ${잠금.막힘}`); return 1; }
+  if (잠금.막힘) { console.error(잠금.막힘); return 1; }
+  let 출력잠금;
   try {
+    // 운영 사본과 기획 사본은 누적 폴더가 달라도 같은 날짜의 요약과 원자료를 쓴다.
+    if (잠금경로(출력) !== 잠금경로(누적폴더)) {
+      출력잠금 = 잠그기(출력);
+      if (출력잠금.막힘) { console.error(출력잠금.막힘); return 1; }
+    }
+    let 판, 기준, 시작자료;
+    const 마친누적 = {};
+    if (o.기획인계) {
+      판 = 인계.판지문(o, 설정들);
+      시작자료 = Object.fromEntries(대상.map(b => [b, 누적읽기(누적폴더, b)]));
+      기준 = Object.fromEntries(대상.map(b => [b, 인계.지문(시작자료[b].누적)]));
+      if (!o.누적안씀) {
+        const 받은 = 인계.인계읽기(출력, 오늘, 판, 기준);
+        if (받은) {
+          for (const b of 대상) {
+            const 현재 = 인계.지문(누적읽기(누적폴더, b).누적);
+            if (현재 === 인계.지문(받은[b])) continue;
+            if (현재 !== 기준[b]) throw new Error(b + ' 누적이 인계 도중 변경되어 보존했다');
+            파일쓰기(시작자료[b].경로, 판정.줄맞춰(받은[b]) + '\n');
+          }
+          console.log(`기획 인계: ${오늘} 네 브랜드의 수집 결과를 사용했다. → ${path.join(출력, '요약.md')}`);
+          return 0;
+        }
+      }
+    }
+    const 부르개 = 주입.부르개 || new 수집.부르개({ 간격초: o.간격, 기록 });
+    const api = 주입.api !== undefined ? 주입.api : (주입.부르개 || o.유튜브 !== 'api' ? null : new 수집.API부르개({ 기록 }));
+    const 캐시 = new Map();
+    let 읽은곳 = 0;
     for (const b of 대상) {
-      const { 누적, 경로, 처음 } = 누적읽기(누적폴더, b);
+      const { 경로, 처음, 누적 } = 시작자료 ? structuredClone(시작자료[b]) : 누적읽기(누적폴더, b);
       const 시작 = Date.now();
       const 짝 = 판정.나눌짝[b];
-      const 남의 = 짝 ? 판정.남의채널(짝설정[b], 누적읽기(누적폴더, 짝).누적) : new Set();
+      const 남의 = 짝 ? 판정.남의채널(짝설정[b], 마친누적[짝] || 시작자료?.[짝].누적 || 누적읽기(누적폴더, 짝).누적) : new Set();
       const { 요약, 원자료 } = await 브랜드스캔({ 설정: 설정들[b], 누적, o, 부르개, api, 캐시, 오늘, 출력, 남의채널: 남의 });
       const 이번읽음 = 요약.표본.유튜브.읽음 + 요약.표본.틱톡.읽음;
       읽은곳 += 이번읽음;
@@ -709,23 +739,32 @@ async function main(argv, 주입 = {}) {
       try { 이전요약 = JSON.parse(fs.readFileSync(요약파일, 'utf8')); } catch { /* 첫 브랜드 */ }
       const 호출 = { ...부르개.셈, ...(api ? { api: { ...api.셈 } } : {}) };
       const 합친 = 판정.요약합치기(이전요약, { 판: 1, 날짜: 오늘, 만든때: new Date().toISOString(), 규칙: 규칙글(), 브랜드: { [b]: 요약 }, 호출 });
+      if (o.기획인계 && 이번읽음 > 0) 판정.당일튄편보존(누적, 합친.브랜드[b], 오늘, o.창);
       파일쓰기(요약파일, JSON.stringify(합친, null, 1) + '\n');
       파일쓰기(path.join(출력, '요약.md'), 판정.요약글(합친));
-      if (누적쓰기) 파일쓰기(경로, 판정.줄맞춰(누적) + '\n');
+      if (누적쓰기) {
+        if (기준 && 기준[b] !== 인계.지문(누적읽기(누적폴더, b).누적)) throw new Error(b + ' 누적이 수집 도중 변경되어 보존했다');
+        파일쓰기(경로, 판정.줄맞춰(누적) + '\n');
+      }
       const p = 요약.표본;
+      if (o.기획인계 && 이번읽음 > 0) 마친누적[b] = 누적;
       const 유튜브수 = 요약.새튄편.filter(r => r.곳 === '유튜브').length;
       console.log(`[${b}] 유튜브 ${p.유튜브.읽음}/${p.유튜브.대상}채널${p.유튜브.api ? `(API ${p.유튜브.api})` : ''} · 검색 ${p.검색.어.length}개(새 채널 ${p.검색.새채널}) · 틱톡 ${p.틱톡.읽음}/${p.틱톡.대상}`
         + ` · 새 튄 편 ${요약.새튄편.length}(유튜브 ${유튜브수}·틱톡 ${요약.새튄편.length - 유튜브수}) · 보충 ${(요약.보충 || []).length} · 날짜 모름 ${요약.날짜모름.length} · 못 잼 ${요약.못잼.length}`
         + ` · ${Math.round((Date.now() - 시작) / 1000)}초${처음 ? ' · 첫 스캔' : ''}${o.누적안씀 ? ' · 누적 안 씀' : (누적쓰기 ? '' : ' · 한 곳도 못 읽어 누적 그대로')}`);
     }
+    if (o.기획인계 && o.누적안씀 && 대상.every(b => 마친누적[b]) && !부르개.셈.멈춘서비스.length) {
+      if (!인계.인계저장(출력, 오늘, 판, 기준, 마친누적)) console.warn('완성된 인계 자료가 없어 기획 회차에서 다시 수집한다');
+    }
+    if (부르개.셈.멈춘서비스.length) console.log(`⚠ 연달아 막혀 멈춘 곳: ${부르개.셈.멈춘서비스.join('·')} — 다음 회차에 다시 읽는다`);
+    if ((캐시.rss연속실패 || 0) >= RSS멈춤한도) console.log('⚠ 유튜브 RSS가 연달아 실패해 남은 채널은 쇼츠 탭으로만 읽었다(새 편 날짜는 영상 정보로 확인)');
+    if (api?.셈.멈춤) console.log(`⚠ Data API가 이 회차에서 멈췄다(${api.셈.까닭}) — 그 뒤 유튜브 채널은 쇼츠 탭·RSS(yt-dlp)로 읽었다`);
+    console.log(`→ ${path.join(출력, '요약.md')}`);
+    return 읽은곳 > 0 ? 0 : 1;
   } finally {
+    출력잠금?.풀기?.();
     잠금.풀기();
   }
-  if (부르개.셈.멈춘서비스.length) console.log(`⚠ 연달아 막혀 멈춘 곳: ${부르개.셈.멈춘서비스.join('·')} — 다음 회차에 다시 읽는다`);
-  if ((캐시.rss연속실패 || 0) >= RSS멈춤한도) console.log('⚠ 유튜브 RSS가 연달아 실패해 남은 채널은 쇼츠 탭으로만 읽었다(새 편 날짜는 영상 정보로 확인)');
-  if (api?.셈.멈춤) console.log(`⚠ Data API가 이 회차에서 멈췄다(${api.셈.까닭}) — 그 뒤 유튜브 채널은 쇼츠 탭·RSS(yt-dlp)로 읽었다`);
-  console.log(`→ ${path.join(출력, '요약.md')}`);
-  return 읽은곳 > 0 ? 0 : 1;
 }
 
 if (require.main === module) {

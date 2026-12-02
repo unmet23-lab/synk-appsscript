@@ -770,6 +770,130 @@ function main시험폴더(설정) {
   return 폴더;
 }
 
+function 기획인계시험(t) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const 뿌리 = 임시폴더();
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const 설정 = path.join(뿌리, '설정');
+  const 출력 = path.join(뿌리, '출력');
+  const 운영 = path.join(뿌리, '운영');
+  const 기획 = path.join(뿌리, '기획');
+  for (const 폴더 of [설정, 운영, 기획]) fs.mkdirSync(폴더);
+  const 파일 = (폴더, 브랜드) => path.join(폴더, `수요_${브랜드}.json`);
+  const 사례 = 판정.브랜드목록.map((브랜드, i) => {
+    const 글자 = 'abcd'[i];
+    const 채널 = 'UC' + 글자.repeat(22);
+    fs.writeFileSync(파일(설정, 브랜드), JSON.stringify({ 브랜드, 이름: 브랜드, 유튜브: [{ id: 채널 }], 검색: { 어: ['q'], 회차당: 0 } }));
+    const 바탕 = 판정.줄맞춰(판정.빈누적(브랜드)) + '\n';
+    for (const 폴더 of [운영, 기획]) fs.writeFileSync(파일(폴더, 브랜드), 바탕);
+    return { 브랜드, 채널, 편: vid(글자, 100), 바탕 };
+  });
+  function 부르개만들기(틱톡응답) {
+    return 가짜((종류, 값) => {
+      if (종류 === '틱톡') return 틱톡응답;
+      if (종류 === '탭') {
+        const 글자 = 값.id.at(-1);
+        return 탭응답(값.id, [{ id: vid(글자, 100), title: '새 편', view_count: 9000 }, ...평범30(글자)]);
+      }
+      assert.equal(종류, '영상');
+      return { 상태: '됨', 줄들: [{ id: 값.id, upload_date: '20261025', duration: 12, view_count: 9000 }] };
+    }, url => ({ 상태: '됨', 글: rss글([{ id: vid(url.at(-1), 100), 날짜: '2026-10-25', 조회: 9000 }]) }));
+  }
+  function 실행(폴더, 부르개, 추가 = []) {
+    const 인자 = ['전부', '--기획인계', '--날짜', '2026-10-26', '--누적', 폴더, '--출력', 출력, ...추가];
+    return 스캔.main(인자, { 부르개, 설정폴더: 설정 });
+  }
+  return { fs, path, 파일, 사례, 설정, 운영, 기획, 출력, 부르개만들기, 실행 };
+}
+
+test('기획 인계는 운영 누적을 보존하고 기획 사본의 네 누적을 재수집 없이 복원한다', async t => {
+  const { fs, path, 파일, 사례, 운영, 기획, 출력, 부르개만들기, 실행 } = 기획인계시험(t);
+  const 생산 = 부르개만들기();
+  assert.equal(await 실행(운영, 생산, ['--누적안씀']), 0);
+  assert.equal(생산.불림.filter(([종류]) => 종류 === '탭').length, 4);
+  for (const { 브랜드, 바탕 } of 사례) assert.equal(fs.readFileSync(파일(운영, 브랜드), 'utf8'), 바탕);
+  assert.ok(fs.existsSync(path.join(출력, '기획인계.json')));
+  const 소비 = 부르개만들기();
+  assert.equal(await 실행(기획, 소비), 0);
+  assert.deepEqual(소비.불림, []);
+  const 결과 = 사례.map(({ 브랜드, 채널, 편 }) => {
+    const 글 = fs.readFileSync(파일(기획, 브랜드), 'utf8');
+    const 누적 = JSON.parse(글);
+    assert.equal(누적.채널[채널].중앙값, 1000);
+    assert.equal(누적.튄편[편].조회, 9000);
+    return 글;
+  });
+  assert.equal(await 실행(기획, 소비), 0);
+  assert.deepEqual(소비.불림, []);
+  assert.deepEqual(사례.map(({ 브랜드 }) => fs.readFileSync(파일(기획, 브랜드), 'utf8')), 결과);
+});
+
+test('기획 인계를 한 브랜드까지 적용하고 중단하면 나머지 세 브랜드만 이어 쓴다', async t => {
+  const { fs, 파일, 사례, 운영, 기획, 부르개만들기, 실행 } = 기획인계시험(t);
+  assert.equal(await 실행(운영, 부르개만들기(), ['--누적안씀']), 0);
+  const 소비 = 부르개만들기();
+  assert.equal(await 실행(기획, 소비), 0);
+  const 파일들 = 사례.map(({ 브랜드 }) => 파일(기획, 브랜드));
+  const 완성본 = 파일들.map(f => fs.readFileSync(f, 'utf8'));
+  for (const [i, f] of 파일들.entries()) {
+    if (i > 0) fs.writeFileSync(f, 사례[i].바탕);
+  }
+  // 첫 파일을 같은 내용으로 덮어써도 구별할 수 있도록 과거 수정 시각을 고정한다.
+  const 과거 = new Date('2001-01-01T00:00:00Z');
+  fs.utimesSync(파일들[0], 과거, 과거);
+  const 수정시각 = fs.statSync(파일들[0]).mtimeMs;
+  assert.equal(await 실행(기획, 소비), 0);
+  assert.deepEqual(소비.불림, []);
+  assert.deepEqual(파일들.map(f => fs.readFileSync(f, 'utf8')), 완성본);
+  assert.equal(fs.statSync(파일들[0]).mtimeMs, 수정시각);
+});
+
+test('기획 인계 생산에서 한 브랜드의 틱톡 전체가 실패하면 유튜브 결과가 있어도 기획에서 재수집한다', async t => {
+  const { fs, path, 파일, 사례, 설정, 운영, 기획, 출력, 부르개만들기, 실행 } = 기획인계시험(t);
+  const { 브랜드 } = 사례.at(-1);
+  const 설정파일 = 파일(설정, 브랜드);
+  const 설정값 = JSON.parse(fs.readFileSync(설정파일, 'utf8'));
+  설정값.틱톡 = [{ 핸들: 'mock_account' }];
+  fs.writeFileSync(설정파일, JSON.stringify(설정값));
+  const 생산 = 부르개만들기({ 상태: '막힘', 줄들: [], 오류: 'HTTP 429', 오류글: '' });
+  assert.equal(await 실행(운영, 생산, ['--누적안씀']), 0);
+  const 표본 = JSON.parse(fs.readFileSync(path.join(출력, '요약.json'), 'utf8')).브랜드[브랜드].표본;
+  assert.equal(표본.유튜브.읽음, 1);
+  assert.deepEqual([표본.틱톡.대상, 표본.틱톡.읽음], [1, 0]);
+  assert.equal(fs.existsSync(path.join(출력, '기획인계.json')), false);
+  const 소비 = 부르개만들기({ 상태: '됨', 줄들: [{ id: '7400000000000000001', view_count: 1000, upload_date: '20261024', duration: 12 }] });
+  assert.equal(await 실행(기획, 소비), 0);
+  assert.ok(소비.불림.some(([종류, 핸들]) => 종류 === '틱톡' && 핸들 === 'mock_account'));
+  assert.equal(JSON.parse(fs.readFileSync(파일(기획, 브랜드), 'utf8')).틱톡.mock_account.편수, 1);
+  for (const c of 사례) assert.equal(fs.readFileSync(파일(운영, c.브랜드), 'utf8'), c.바탕);
+});
+
+for (const 문제 of ['손상된 인계', '빠진 원자료', '기획 사본이 먼저 갱신한 누적']) {
+  test(`기획 인계를 적용할 수 없으면 기존 누적을 바탕으로 다시 수집한다 (${문제})`, async t => {
+    const { fs, path, 파일, 사례, 운영, 기획, 출력, 부르개만들기, 실행 } = 기획인계시험(t);
+    assert.equal(await 실행(운영, 부르개만들기(), ['--누적안씀']), 0);
+    const { 브랜드, 채널, 편 } = 사례.at(-1);
+    const 원자료 = path.join(출력, '원자료', 브랜드 + '.json');
+    const 기획누적 = 파일(기획, 브랜드);
+    const 기존편 = 'Z0000000001';
+    if (문제 === '손상된 인계') fs.writeFileSync(path.join(출력, '기획인계.json'), '{');
+    if (문제 === '빠진 원자료') fs.unlinkSync(원자료);
+    if (문제 === '기획 사본이 먼저 갱신한 누적') {
+      const 누적 = JSON.parse(fs.readFileSync(기획누적, 'utf8'));
+      누적.튄편[기존편] = { 곳: '유튜브', 채널, 날짜: '2026-10-24', 잡은날: '2026-10-25', 조회: 12345, 길이: 15 };
+      fs.writeFileSync(기획누적, 판정.줄맞춰(누적) + '\n');
+    }
+    const 소비 = 부르개만들기();
+    assert.equal(await 실행(기획, 소비), 0);
+    assert.ok(소비.불림.some(([종류, id]) => 종류 === '탭' && id === 채널));
+    assert.ok(fs.existsSync(원자료));
+    const 누적 = JSON.parse(fs.readFileSync(기획누적, 'utf8'));
+    assert.equal(누적.튄편[편].조회, 9000);
+    if (문제 === '기획 사본이 먼저 갱신한 누적') assert.equal(누적.튄편[기존편].조회, 12345);
+  });
+}
+
 test('검수 B1 — 브랜드에서 한 곳도 못 읽은 회차는 누적을 덮지 않는다', async () => {
   const fs = require('node:fs');
   const A = 'UC' + 'm'.repeat(22);
@@ -1522,4 +1646,31 @@ test('짝 브랜드(synkbrief · yuhobuilds)는 시드가 겹치지 않고, 짝�
   } finally {
     require('node:fs').rmSync(출력, { recursive: true, force: true });
   }
+});
+
+test('기획 인계 때 앞 회차에만 실린 두 플랫폼의 확정 편과 보충값을 누적에 보존한다', () => {
+  const 오늘 = '2026-12-02';
+  const 누적 = 판정.빈누적('lab-en');
+  const 채널id = 'UC' + 'a'.repeat(22);
+  const 영상 = id => ({ 곳: '유튜브', id, 채널id, 주소: `https://www.youtube.com/shorts/${id}`,
+    날짜: '2026-11-04', 조회: 3500, 배수: null, 규칙: 'B', 길이: null, 제목: '비공개 원문', 댓글: { 위: ['댓글 본문'] } });
+  const 틱톡 = { 곳: '틱톡', id: '7351234567890123456', 핸들: '@test.acc', 주소: 'https://www.tiktok.com/@test.acc/video/7351234567890123456',
+    날짜: 오늘, 조회: 21000, 배수: 4.2, 규칙: 'A', 길이: 12, 제목: '비공개 원문' };
+  const [앞편, 최신편, 보충편, 고친편, 밖, 가짜] = ['a', 'b', 'c', 'd', 'e', 'f'].map(v => 영상(vid(v, 1)));
+  const 최신 = { 곳: '유튜브', 채널: 채널id, 날짜: 오늘, 조회: 7000, 배수: 7, 규칙: 'A', 길이: 24, 잡은날: 오늘 };
+  누적.튄편[최신편.id] = 최신;
+  누적.다시볼[앞편.id] = { 채널: 채널id, 날짜: null };
+  const 요약 = { 창: { 까지: 오늘 }, 새튄편: [앞편, 틱톡, 최신편, 보충편, 고친편, { ...밖, 날짜: '2026-11-03' }, { ...가짜, 곳: '틱톡' }],
+    보충: [{ ...보충편, 길이: 16, 조회: 5100 }, { id: 고친편.id, 고침: '쇼츠가 아니다' }] };
+  판정.당일튄편보존(누적, 요약, 오늘, 28);
+  assert.deepEqual(누적.튄편, {
+    [최신편.id]: 최신,
+    [앞편.id]: { 곳: '유튜브', 채널: 채널id, 날짜: '2026-11-04', 조회: 3500, 배수: null, 규칙: 'B', 잡은날: 오늘, 보충: true },
+    [틱톡.id]: { 곳: '틱톡', 채널: '@test.acc', 날짜: 오늘, 조회: 21000, 배수: 4.2, 규칙: 'A', 잡은날: 오늘, 길이: 12 },
+    [보충편.id]: { 곳: '유튜브', 채널: 채널id, 날짜: '2026-11-04', 조회: 5100, 배수: null, 규칙: 'B', 잡은날: 오늘, 길이: 16 },
+  });
+  assert.deepEqual(누적.다시볼, {});
+  const 전날 = 판정.빈누적('lab-en');
+  판정.당일튄편보존(전날, 요약, '2026-12-01', 28);
+  assert.deepEqual(전날.튄편, {});
 });
