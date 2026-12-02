@@ -18,6 +18,8 @@ const KEY = 'synk.idiomDaily.v1';
 function serve() {
   const server = http.createServer((req, res) => {
     const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    // synk.im 공용 방문 셈 태그는 이 폴더 밖에 있다. 시험 주소에서는 셈도 하지 않으니 빈 모듈로 답한다
+    if (url === '/assets/v10/visit-count.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(''); return; }
     const file = path.join(ROOT, url.endsWith('/') ? url + 'index.html' : url);
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });

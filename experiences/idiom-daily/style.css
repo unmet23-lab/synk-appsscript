@@ -1,7 +1,7 @@
 /* 하루 세 문제 관용구. 색과 글꼴은 LAB 학습 허브(experiences/learning-hub, scrapbook.css 토큰)와 같다.
    색 역할: 먹 = 배울 말과 본문, 파랑 = 지금 누를 단추 하나, 초록 = 맞음(✓), 빨강 = 틀림(✗), 버터 = 끝낸 날 도장, 분홍 = 다시 나온 말. */
-@font-face{font-family:'SUIT Variable';src:url('./assets/suit-idiom.woff2') format('woff2');font-weight:100 900;font-display:swap}
-@font-face{font-family:'Inter Tight';src:url('./assets/InterTight-700.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'SUIT Variable';src:url('./assets/suit-idiom.woff2?v=1') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url('./assets/InterTight-700.woff2?v=1') format('woff2');font-weight:700;font-display:swap}
 :root{
   --paper:#fff;--ink:#10131a;--muted:#565a61;--faint:#6f747c;--line:rgba(0,0,0,.12);
   --brand:#3d6bc9;--brand-ink:#24448c;

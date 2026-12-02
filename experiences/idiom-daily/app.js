@@ -1,7 +1,7 @@
 import {
   localDateKey, ensureToday, answer, isDone, nextIndex, score, weekStamps, streak,
   choices, exampleParts, literalDiffers, makeStore,
-} from './core.mjs';
+} from './core.mjs?v=1';
 
 const app = document.getElementById('app');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -10,6 +10,12 @@ const ASK = {
   meaning: ['무슨 뜻일까요?', 'What does it mean?'],
   blank: ['빈칸에 어울리는 말을 골라요', 'Pick the idiom that fits the blank.'],
   literal: ['하지만 진짜 뜻은 달라요. 어느 쪽일까요?', 'The real meaning is different. Which one?'],
+};
+// 헷갈린 말이 다시 나올 때, 지난번과 다른 꼴로 묻는다는 것을 한 줄로 알린다
+const NEW_WAY = {
+  meaning: ['이번엔 뜻을 골라요.', 'This time, pick its meaning.'],
+  blank: ['이번엔 빈칸에 넣어 봐요.', 'This time, fill the blank.'],
+  literal: ['이번엔 진짜 뜻을 찾아요.', 'This time, find its real meaning.'],
 };
 
 /** 작은 요소 만들기. 글은 늘 textContent로 넣는다 */
@@ -59,8 +65,10 @@ function top(day, index) {
 function questionHead(item, q) {
   const head = [];
   if (q.review) {
-    head.push(h('p', { class: 'tag' }, q.review === 'yesterday' ? '어제 헷갈린 말' : '지난번에 헷갈린 말',
-      h('span', { lang: 'en' }, q.review === 'yesterday' ? 'From yesterday' : 'From last time')));
+    const yesterday = q.review === 'yesterday';
+    const [koWay, enWay] = NEW_WAY[q.format];
+    head.push(h('p', { class: 'again-note' }, `${yesterday ? '어제' : '지난번에'} 헷갈린 말이에요. ${koWay}`,
+      en(`You missed this ${yesterday ? 'yesterday' : 'last time'}. ${enWay}`)));
   }
   const [ko, english] = ASK[q.format];
   if (q.format === 'blank') {
@@ -130,9 +138,10 @@ function pick(index, item, q, options, buttons, opt) {
   const next = h('button', { type: 'button', class: 'primary', onclick: () => (last ? renderDone() : renderQuestion(nextIndex(day))) },
     last ? '오늘 결과 보기' : '다음 문제', h('span', { class: 'en', lang: 'en' }, last ? 'See today' : 'Next'));
   const after = h('div', { class: 'after' },
+    // ✓ · ✗는 보기 안에 한 번만 둔다. 틀렸을 때 제목은 빨강 대신 먹색으로, 나무라지 않고 다시 볼 날을 알린다
     opt.correct
-      ? h('p', { class: 'verdict ok' }, icon('right'), '맞았어요', en('Nice, that’s right.'))
-      : h('p', { class: 'verdict no' }, icon('wrong'), '괜찮아요, 곧 다시 나와요', en('No worries. You’ll see it again soon.')),
+      ? h('p', { class: 'verdict ok' }, '맞았어요', en('Nice, that’s right.'))
+      : h('p', { class: 'verdict no' }, '괜찮아요, 다른 방식으로 곧 다시 나와요', en('No worries. It comes back soon, asked a new way.')),
     h('p', { class: 'eq' }, item.idiom, h('span', {}, ` = ${item.answer}`)),
     h('span', { class: 'lbl' }, '사전 뜻 ', h('span', { lang: 'en' }, 'Dictionary')),
     h('p', { class: 'dict' }, item.dict.sense),
@@ -234,7 +243,7 @@ function fail() {
 async function start() {
   let data;
   try {
-    const res = await fetch('./data.json', { cache: 'no-cache' });
+    const res = await fetch('./data.json?v=1', { cache: 'no-cache' });
     if (!res.ok) throw new Error(String(res.status));
     data = await res.json();
   } catch { fail(); return; }
