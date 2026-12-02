@@ -31,6 +31,9 @@
  *   (따라 부르기 · 따라 말하기), 「…」로 끝나는 다리 글은 다음 노래 낱말로 이어지게 일부러 끊은 말이라고 시험지에 적는다.
  * 시험관(재료.json 「시험관」): 기본 sonnet · haiku 둘. 「시험관 넷」(새 언어 · 문자 체계 첫 3편 · 새 틀 · 문화 소재 · 같은 실수 다시)이면
  * sonnet · haiku · opus · gpt(구독 Codex — 부르는 법은 재료 끝에 찍는다). 그록은 언어판 시험에서 뺀다(설계 24).
+ *   node tools/뜻검사.js gpt <밖 폴더> [--API크레딧안씀] [--다시]   ← gpt 시험관은 이 도구가 직접 부른다(12-03, lib/뜻검사GPT.js). 구독 3계정을 먼저 쓰고,
+ *       모두 한도(종료 3)일 때만 허용된 무료 OpenAI API 크레딧(lib/오픈AI키.mjs 용도 「검수」)으로 잇는다. 답은 <밖>/답_gpt.md, 쓴 길 · 조직 · 어림 값은 <밖>/호출_gpt.json.
+ *       ~/.config/synk/lab-meaning-review.json(시험은 SYNK_LAB_MEANING_REVIEW_CONFIG)의 allowOpenAiApiCredit: false면 --API크레딧안씀과 같다 — 나라판본뜻복구.js와 같은 설정(12-03 2차 GA2).
  * 문화 소재는 판본 글 맨 위 「문화소재」(true 또는 까닭 한 줄)로 켠다 — 판본 지도 편은 지도의 「문화소재」를 뽑기가 글.json에 싣는다(tools/lib/판본잇기.js,
  * 11-13 「사층F」: 그 길이 없어 문화 소재 편이 시험관 둘로 통과했다).
  * 채점 규칙(설계 24): 정답 오류(고른 보기가 정답이 아님) · 정답이 하나가 아님(또있음 + 까닭) · 화면 결함은 시험관 하나가 증거와 함께 짚어도
@@ -55,7 +58,9 @@
  *   다른 사본이 만든 재료로 「채점 --기록」을 하면 이 저장소의 같은 편에 적되, 이 저장소의 판본 글이 재료의 지문과 같을 때만 적는다.
  */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const 판본글 = require('./lib/판본글.js');
 const 프로필 = require('./lib/현지화프로필.js');
 const 잇기 = require('./lib/판본잇기.js');
@@ -63,6 +68,8 @@ const 잇기 = require('./lib/판본잇기.js');
 const REPO = path.resolve(__dirname, '..');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { GPT검수 } = require('./lib/GPT검수모델.js');
+const { gpt시험관부르기 } = require('./lib/뜻검사GPT.js');
+const { 잠그기 } = require('./크레딧실행.js');
 // 증거(질문 · 답 · 채점)는 공용 작업본의 .tmp에 둔다 — 워크트리 · 예약 회차 사본의 .tmp는 사본을 지우면 같이 사라진다(11-15 Fable 5.2 판본 회차 검수 9)
 const 메인 = 공용작업본(REPO);
 // 같은 폴더인가 — 윈도우 경로는 대소문자를 가리지 않는다(같은 사본을 대소문자만 다르게 열면 남의 사본으로 보였다, 11-15 다시 검수 P3)
@@ -513,7 +520,6 @@ function 앞회차답(밖, 재료) {
 }
 
 function 부르는법(밖, 시험관, 도장 = '') {
-  const q = path.join(밖, '질문.md');
   // 사본 세션의 Write · Edit는 공용 작업본 경로를 막는다(현장 노트 AI_CLI 「워크트리 세션의 훅」) — 밖이 이 저장소 밖이면 사본 안에 받고 답넣기로 넣는다(11-15 P1-1)
   const 안쪽 = !path.relative(REPO, 밖).startsWith('..') && !path.isAbsolute(path.relative(REPO, 밖));
   // 시험관 폴더는 판본마다 따로 — 판본끼리 같은 폴더를 쓰면 앞 판본의 답.md가 남아 다른 판본의 답으로 들어갔다(11-15 다시 검수 P1)
@@ -521,9 +527,9 @@ function 부르는법(밖, 시험관, 도장 = '') {
   const 판본자리 = `${path.basename(path.dirname(밖))}_${path.basename(밖)}${도장 ? `_${도장}` : ''}`;
   const 넣는곳 = (s) => (안쪽 ? `${path.join(밖, `답_${s}.md`)}에 넣는다` : `사본 안 새 빈 폴더(.tmp/시험관/${판본자리}/${s}/ — 이 질문.md를 함께 둔다)의 답.md에 쓰게 한 뒤 node tools/뜻검사.js 답넣기 "${밖}" ${s} <그 답.md>로 넣는다(옆에 같은 질문.md가 없는 답 · 재료보다 먼저 쓴 답은 거절한다)`);
   return 시험관.map((s) => (s === 'gpt'
-    // 모델 · 추론은 GPT 검수와 같은 값을 적어 준다(lib/GPT검수모델.js · 11-18 「싹다 6.2 SOL MAX로」) — 빼면 굽기 계정의 그림 굽기 설정을 탄다
-    // -c 값은 따옴표 없이 쓴다 — Codex는 TOML로 안 읽히는 값을 글자 그대로 받고, 작은따옴표는 cmd.exe에서 벗겨지지 않는다(11-18 카본 A1)
-    ? `  gpt    → node tools/codex계정.js exec --skip-git-repo-check -C <빈 폴더> -s read-only -m ${GPT검수.모델} -c model_reasoning_effort=${GPT검수.추론} -o "${path.join(밖, '답_gpt.md')}" - < "${q}"`
+    // 모델 · 추론은 GPT 검수와 같은 값(lib/GPT검수모델.js · 11-18 「싹다 6.2 SOL MAX로」). 「gpt」 명령이 빈 폴더 · 읽기 전용으로 구독 3계정을 부르고,
+    // 모두 한도(종료 3)일 때만 허용된 무료 API 크레딧으로 잇는다(lib/뜻검사GPT.js, 12-03)
+    ? `  gpt    → node tools/뜻검사.js gpt "${밖}"  (${GPT검수.모델} · ${GPT검수.추론} — 구독 3계정을 먼저 쓰고 모두 한도면 허용된 무료 OpenAI API 크레딧으로 자동 이어감 · 끄기 --API크레딧안씀)`
     : s === 'fable'
       // Fable은 5.2로만(유호님 11-11 · 11-13) — 이 PC의 Claude 설정이 「fable」 별칭을 claude-fable-5-2로 묶는다
       ? `  ${s.padEnd(6)} → 이 대화 맥락이 없는 새 Fable 5.2 하위 에이전트(Agent model: fable — 설정이 claude-fable-5-2로 묶음, 답 기록의 model 칸이 claude-fable-5-2인지 확인)에게 질문.md 내용을 그대로 주고 최종 답을 ${넣는곳(s)}`
@@ -682,16 +688,177 @@ function 보이기(채점, 밖) {
 
 const 종료코드 = (결과) => (결과 === 고칠 ? 1 : 결과 === 확인 ? 3 : 0);
 
+/** 임시 파일에 쓴 뒤 바꿔 넣는다 — 쓰다 끊겨도 반쪽 답이 채점에 들어가지 않게. 실패하면 임시 파일을 지우고 오류를 그대로 던진다 */
+function 바꿔쓰기(파일, 글) {
+  const 임시 = `${파일}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(임시, 글);
+    fs.renameSync(임시, 파일);
+  } catch (e) {
+    try { fs.rmSync(임시, { force: true }); } catch { /* 임시 파일 정리 실패는 원래 오류를 덮지 않는다 */ }
+    throw e;
+  }
+}
+
+const 폴더인가 = (p) => { try { return fs.existsSync(p) && fs.statSync(p).isDirectory(); } catch { return false; } };
+
+/** 나라 판본 뜻검사 설정 파일 — 나라판본뜻복구.js와 같은 자리. 시험은 SYNK_LAB_MEANING_REVIEW_CONFIG로 바꾼다 */
+const 뜻검사설정파일 = () => process.env.SYNK_LAB_MEANING_REVIEW_CONFIG || path.join(os.homedir(), '.config', 'synk', 'lab-meaning-review.json');
+
+/**
+ * 설정이 API 크레딧 길을 허용하는가(12-03 2차 GA2) — 나라판본뜻복구.js처럼 `allowOpenAiApiCredit: false`면 뜻검사.js gpt도 잇지 않는다.
+ * 파일이 없으면 허용(true), 있는데 읽지 못하거나 JSON이 깨졌으면 닫는다(false) — 잘못 적은 설정으로 크레딧이 새지 않게.
+ */
+function 설정API크레딧허용() {
+  let 글;
+  try { 글 = fs.readFileSync(뜻검사설정파일(), 'utf8'); } catch (e) { return e.code === 'ENOENT'; }
+  try {
+    const j = JSON.parse(글.replace(/^﻿/, ''));
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return false;
+    // 칸이 없으면 허용, 있으면 참(불리언 true)만 허용한다 — "false" 같은 문자열 오기입은 안전하게 닫는다(12-03 3차 GA2)
+    return !Object.hasOwn(j, 'allowOpenAiApiCredit') || j.allowOpenAiApiCredit === true;
+  } catch { return false; }
+}
+
+/**
+ * node tools/뜻검사.js gpt <밖 폴더> [--API크레딧안씀] [--다시] — gpt 시험관의 답을 받아 <밖>/답_gpt.md · 호출_gpt.json으로 넣는다(12-03).
+ * 구독 3계정(tools/codex계정.js)을 먼저 쓰고, 모두 한도(종료 3)일 때만 허용된 무료 OpenAI API 크레딧(용도 「검수」)으로 잇는다(lib/뜻검사GPT.js).
+ * 답넣기와 같은 기준으로 이 사본이 만든 이번 회차 재료에만 넣는다. 이번 회차 답이 이미 있으면 --다시 없이는 다시 부르지 않는다(크레딧을 두 번 쓰지 않게).
+ * 같은 밖 폴더에 gpt를 겹쳐 부르지 않게 <밖>/.gpt호출.lock을 잡는다(12-03 GB2). 부르는 동안 재료 · 질문.md · 판본 글이 바뀌면 받은 답을 넣지 않는다(GB1).
+ * 종료 코드: 0 받음 · 1 실패(받은 답을 못 읽음 · 부르는 동안 회차가 바뀜 포함 — 답_gpt.md는 덮지 않는다) · 2 쓰는 법 · 재료 문제 · 겹친 호출 · 3 쓸 계정 · 크레딧 없음.
+ */
+async function gpt실행(밖0, { API크레딧안씀 = false, 다시 = false } = {}) {
+  const 밖 = 밖0 && path.resolve(밖0);
+  const 재료파일 = 밖 && path.join(밖, '재료.json');
+  const 질문파일 = 밖 && path.join(밖, '질문.md');
+  if (!밖 || !fs.existsSync(재료파일) || !fs.existsSync(질문파일)) {
+    console.error('쓰는 법: node tools/뜻검사.js gpt <밖 폴더> [--API크레딧안씀] [--다시]\n  (재료.json · 질문.md가 있는 밖 폴더 — 「판본」이나 「재료」 명령으로 먼저 만든다)');
+    return 2;
+  }
+  // 같은 밖 폴더의 gpt 호출은 하나만 — 둘이 겹치면 둘 다 「답 없음」을 보고 구독 · 크레딧을 두 번 쓴다(12-03 GB2). 주인이 죽은 잠금은 크레딧실행.js가 넘는다
+  let 풀기;
+  try { 풀기 = 잠그기(path.join(밖, '.gpt호출.lock'), Infinity); } catch (e) {
+    if (e.code === '크레딧실행_겹침') { console.error(`[뜻검사 gpt] 이미 다른 뜻검사 gpt 호출이 진행 중이다 — 중복 호출을 막기 위해 멈춘다(${e.message})`); return 2; }
+    throw e;
+  }
+  try { return await gpt잠근뒤(밖, 재료파일, 질문파일, { API크레딧안씀, 다시 }); } finally { 풀기(); }
+}
+
+async function gpt잠근뒤(밖, 재료파일, 질문파일, { API크레딧안씀, 다시 }) {
+  let 재료;
+  try { 재료 = 판본글.readJson(재료파일); } catch (e) { console.error(`재료.json을 못 읽었다(${e.message})`); return 2; }
+  if (재료.만든곳 && !같은곳(재료.만든곳, REPO)) { console.error(`다른 사본(${path.basename(재료.만든곳)})이 만든 재료다 — 이 사본에서 gpt 답을 넣지 않는다. 「판본」 명령으로 재료부터 다시 만든다`); return 2; }
+  if (!Array.isArray(재료.시험관) || !재료.시험관.includes('gpt')) { console.error(`이 재료의 시험관에 gpt가 없다(${Array.isArray(재료.시험관) ? 재료.시험관.join(' · ') : '시험관 칸 없음'}) — 부르지 않는다`); return 2; }
+  // 질문.md는 여기서 한 번만 읽는다 — 지문을 맞춰 본 글과 시험관에게 주는 글이 같은 글이어야 한다(12-03 2차 GA6: 두 번 읽으면 그 사이에 바뀐 시험지가 나갈 수 있었다).
+  // 지문은 읽은 바이트 그대로 센다(판본글.sha256과 같은 값). 응답 뒤에는 파일을 다시 세어 이 값과 견준다
+  let 질문바이트;
+  try { 질문바이트 = fs.readFileSync(질문파일); } catch (e) { console.error(`질문.md를 못 읽었다(${e.message})`); return 2; }
+  const 질문 = 질문바이트.toString('utf8');
+  const 처음질문지문 = crypto.createHash('sha256').update(질문바이트).digest('hex');
+  const 질문지문 = 재료.시험지?.질문지문 || 재료.뮤즈1차?.질문지문;
+  if (질문지문 && 처음질문지문 !== 질문지문) { console.error('질문.md가 재료의 시험지 지문과 다르다 — 「판본」 명령으로 재료부터 다시 만든다'); return 2; }
+  if (재료.글 && 재료.지문 && fs.existsSync(재료.글) && 판본글.sha256(재료.글) !== 재료.지문) { console.error(`재료를 만든 뒤 판본 글이 바뀌었다 — 재료부터 다시 만든다(${기록자리(재료.글)})`); return 2; }
+  const 답경로 = path.join(밖, '답_gpt.md');
+  const 호출경로 = path.join(밖, '호출_gpt.json');
+  // 받은 답을 쓸 자리가 폴더면 부른 뒤에야 쓰기가 실패한다 — 구독 몫 · 크레딧을 쓰기 전에 거절한다(12-03 GB4)
+  for (const p of [답경로, 호출경로]) {
+    if (폴더인가(p)) { console.error(`${path.basename(p)} 자리가 폴더다 — 받은 답을 넣을 수 없어 gpt를 부르지 않는다(${기록자리(p)})`); return 2; }
+  }
+  const 재료때 = Date.parse(재료.시각 || '');
+  if (fs.existsSync(답경로) && !다시 && (!Number.isFinite(재료때) || fs.statSync(답경로).mtimeMs >= 재료때 - 2000)) {
+    console.error('이미 이번 회차의 답_gpt.md가 있다 — 다시 받으려면 --다시');
+    return 2;
+  }
+  // 앞 호출 기록은 부르기 전에 읽어 둔다 — 읽기 권한 오류면 시험관 몫 · 크레딧을 쓰기 전에 거절하고, 쓰기 실패 시 되돌리는 데 쓴다(12-03 2차 GA1 · 3차 GA4)
+  let 이전호출 = null;
+  try { 이전호출 = fs.readFileSync(호출경로); } catch (e) {
+    if (e.code !== 'ENOENT') { console.error(`[뜻검사 gpt] 앞 호출_gpt.json을 읽지 못해 gpt를 부르지 않는다(${e.message})`); return 2; }
+  }
+  // 시험관에게 주는 시험지는 위에서 한 번 읽어 지문을 맞춰 본 그 글이다. 호출 기록에도 부른 뒤의 파일이 아니라 이 지문을 적는다(GB1 · 2차 GA6)
+  // 설정 allowOpenAiApiCredit: false도 --API크레딧안씀과 같이 API 크레딧 길을 닫는다(2차 GA2 — 나라판본뜻복구.js와 같은 설정)
+  const 설정허용 = 설정API크레딧허용();
+  let r;
+  try {
+    r = await gpt시험관부르기({
+      질문, tree: REPO, API크레딧허용: !API크레딧안씀 && 설정허용,
+      메모: '뜻검사/' + (재료.편 || path.basename(밖)) + (재료.판본 ? '/' + 재료.판본 : ''),
+      알림: (m) => console.error('[뜻검사 gpt] ' + m),
+    });
+  } catch (e) {
+    console.error('[뜻검사 gpt] ' + e.message);
+    if (e?.코드 === 3 && !API크레딧안씀 && !설정허용 && /연결이 꺼져 있다/.test(String(e.message))) console.error(`[뜻검사 gpt] API 크레딧 길은 설정 ${path.basename(뜻검사설정파일())}의 allowOpenAiApiCredit: false(또는 읽을 수 없는 설정)로 꺼져 있다`);
+    return e?.코드 === 3 ? 3 : 1;
+  }
+  try { 답읽기(r.답글); } catch (e) {
+    console.error(`[뜻검사 gpt] 받은 답을 못 읽었다(${e.message}) — 안에 JSON 하나가 있어야 한다 · 답_gpt.md를 덮지 않았다(${r.경로})`);
+    return 1;
+  }
+  // 부르는 동안(최대 30분) 「판본」 명령이 새 회차를 만들었거나 질문.md · 판본 글이 바뀌었으면 이 답은 지금 시험지의 답이 아니다(12-03 GB1)
+  let 바뀜 = !fs.existsSync(재료파일) || !fs.existsSync(질문파일);
+  if (!바뀜) {
+    try {
+      const 지금재료 = 판본글.readJson(재료파일);
+      바뀜 = 지금재료.시각 !== 재료.시각 || 지금재료.지문 !== 재료.지문 || 판본글.sha256(질문파일) !== 처음질문지문 ||
+        Boolean(재료.글 && 재료.지문 && fs.existsSync(재료.글) && 판본글.sha256(재료.글) !== 재료.지문);
+    } catch { 바뀜 = true; }
+  }
+  if (바뀜) {
+    console.error(`[뜻검사 gpt] 시험 도중 회차나 질문.md가 바뀌었다 — 답_gpt.md를 덮지 않았다(${r.경로})`);
+    return 1;
+  }
+  // 호출 기록을 먼저 쓴다 — 호출 기록을 못 쓰면 답도 넣지 않아 「이미 답이 있다」로 다시 받기가 막히지 않게(12-03 GB4)
+  // 답 쓰기만 실패하면 위에서 미리 읽어 둔 앞 호출 기록(이전호출)으로 되돌린다(12-03 2차 GA1 · 3차 GA4)
+  const 답지문 = crypto.createHash('sha256').update(r.답글).digest('hex');
+  const 호출 = { ...r.메타, 질문지문: 처음질문지문, 답지문, 받은시각: new Date().toISOString() };
+  try { 바꿔쓰기(호출경로, JSON.stringify(호출, null, 2) + '\n'); } catch (e) {
+    console.error(`[뜻검사 gpt] 호출_gpt.json을 쓰지 못했다(${e.message}) — 답_gpt.md도 넣지 않았다(${r.경로})`);
+    return 1;
+  }
+  try { 바꿔쓰기(답경로, r.답글); } catch (e) {
+    let 되돌림 = '';
+    try {
+      if (이전호출 !== null) { 바꿔쓰기(호출경로, 이전호출); 되돌림 = '호출_gpt.json을 앞 기록으로 되돌렸다'; }
+      else { fs.rmSync(호출경로, { force: true }); 되돌림 = '이번에 쓴 호출_gpt.json을 지웠다'; }
+    } catch (e2) {
+      되돌림 = `호출_gpt.json을 되돌리지 못했다(${e2.message}) — 답_gpt.md와 맞지 않으니 --다시로 새로 받는다`;
+    }
+    console.error(`[뜻검사 gpt] 답_gpt.md를 쓰지 못했다(${e.message}) — ${되돌림}(${r.경로})`);
+    return 1;
+  }
+  console.log(`받았다: ${기록자리(답경로)} · ${r.경로}${r.메타.조직 ? ` (${r.메타.조직} · $${Number(r.메타.어림USD ?? 0).toFixed(4)})` : ''}`);
+  return 0;
+}
+
 function main(argv) {
   const 위치 = [], 값 = {};
+  // 켜고 끄는 깃발과 값을 받는 옵션을 가른다. --키=값은 그 한 칸만 읽고, 값이 빠진 옵션은 뒤 깃발을 값으로 삼키지 않고 거절한다(12-03 GB3)
+  // 목록에 없는 옵션은 바로 거절한다 — 「--API크레딧안쑴=true」 같은 오타가 조용히 지나가 API 크레딧 길이 열리지 않게(12-03 2차 GA7)
+  const 불린깃발 = new Set(['기록', 'API크레딧안씀', '다시']);
+  const 값옵션 = new Set(['편', '밖', '판정', '눈확인']);
   for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === '--기록') 값.기록 = true;
-    else if (argv[i].startsWith('--')) { 값[argv[i].slice(2)] = argv[i + 1]; i += 1; } else 위치.push(argv[i]);
+    if (!argv[i].startsWith('--')) { 위치.push(argv[i]); continue; }
+    const eq = argv[i].indexOf('=');
+    const 이름 = argv[i].slice(2, eq >= 0 ? eq : undefined);
+    if (!불린깃발.has(이름) && !값옵션.has(이름)) { console.error(`알 수 없는 옵션이다: --${이름}`); return 2; }
+    if (eq >= 0) {
+      const k = argv[i].slice(2, eq), v = argv[i].slice(eq + 1);
+      if (불린깃발.has(k)) {
+        if (v === 'true' || v === '1') 값[k] = true;
+        else if (v === 'false' || v === '0') 값[k] = false;
+        else { console.error(`--${k}는 켜고 끄는 깃발이다 — 값은 true · false · 1 · 0만 받는다(${argv[i]})`); return 2; }
+      } else 값[k] = v;
+      continue;
+    }
+    const k = argv[i].slice(2);
+    if (불린깃발.has(k)) { 값[k] = true; continue; }
+    if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) { console.error(`--${k}에 값이 없다 — 「--${k} <값>」이나 「--${k}=<값>」으로 준다`); return 2; }
+    값[k] = argv[i + 1];
+    i += 1;
   }
   const 명령 = 위치[0];
   // 환경 변수 이름은 옛것이다. 11-23부터 뮤즈를 부르지 않고, 「나라 판본 예약 회차」라는 뜻만 남았다.
   const 과정필수 = () => process.env.SYNK_LAB_REQUIRE_MUSE === '1';
-  const 쓰는법 = '쓰는 법: node tools/뜻검사.js 재료 <판본 글.json> [--편 <원본 편 폴더>] [--밖 <폴더>] | 판본 <편 폴더> <판본 키> [--밖 <폴더>] | 답넣기 <밖 폴더> <시험관> <답 파일> | 채점 <밖 폴더> [--판정 <json>] [--기록]';
+  const 쓰는법 = '쓰는 법: node tools/뜻검사.js 재료 <판본 글.json> [--편 <원본 편 폴더>] [--밖 <폴더>] | 판본 <편 폴더> <판본 키> [--밖 <폴더>] | 답넣기 <밖 폴더> <시험관> <답 파일> | gpt <밖 폴더> [--API크레딧안씀] [--다시] | 채점 <밖 폴더> [--판정 <json>] [--기록]';
   const 도장 = kst().replace(/[-:]/g, '').slice(0, 13);
   if (명령 === '재료' || 명령 === '판본') {
     let 글파일, 편 = 값.편 || null, 키 = null;
@@ -723,7 +890,7 @@ function main(argv) {
     for (const w of 재료.딱지경고) console.log(`  ${w.수준 === 고칠 ? '✗' : '?'} ${w.말}`);
     console.log('다음 — 서로 답을 보이지 않고:');
     console.log(부르는법(밖, 재료.시험관, String(재료.시각 || '').replace(/[-:+]/g, '').slice(0, 13)));
-    if (fs.existsSync(path.join(require('node:os').homedir(), '.config', 'synk', 'lab-meaning-review.json'))) {
+    if (fs.existsSync(뜻검사설정파일())) {
       if (재료.시험지?.질문지문) console.log('나라 판본 예약에서 Claude Agent의 설명(description)에 시험지 번호 ' + 재료.시험지.질문지문.slice(0,16) + '를 넣는다.');
       console.log('나라 판본 예약에서 Claude 시험관이 구독 사용 한도로 종료하면, 받은 답은 보존하고 그 시험관만 기존 검수 크레딧으로 잇는다: node tools/나라판본뜻복구.js 시험관 "' + 밖 + '" <시험관 이름>');
     }
@@ -759,6 +926,8 @@ function main(argv) {
     console.log(`넣었다: ${기록자리(곳)}${있었다 ? ' (앞 답을 덮었다 — 그 답이 채점에 들어갔으면 다음 채점이 앞 채점을 앞회차로 옮겨 함께 센다)' : ''}`);
     return 0;
   }
+  // gpt 시험관만 이 도구가 직접 부른다(12-03) — 이 명령만 Promise<number>를 돌려준다. 나머지 명령은 전과 같이 바로 수를 돌려준다
+  if (명령 === 'gpt') return gpt실행(위치[1], { API크레딧안씀: Boolean(값.API크레딧안씀), 다시: Boolean(값.다시) });
   if (명령 === '채점') {
     const 밖 = 위치[1] && path.resolve(위치[1]);
     if (!밖 || !fs.existsSync(path.join(밖, '재료.json'))) { console.error(`${쓰는법}\n  (재료.json이 있는 폴더)`); return 2; }
@@ -829,7 +998,11 @@ function main(argv) {
 }
 
 if (require.main === module) {
-  try { process.exitCode = main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exitCode = 2; }
+  // 「gpt」만 Promise를 돌려준다 — 바로 돌려준 수와 Promise를 같은 길로 받는다
+  Promise.resolve().then(() => main(process.argv.slice(2))).then(
+    (code) => { process.exitCode = code; },
+    (e) => { console.error(e.message); process.exitCode = 2; },
+  );
 }
 
-module.exports = { 예약세션선택, main, 재료만들기, 채점하기, 앞회차옮기기, 앞회차답, 채점답옮기기, 요약견주기, 웃음견주기, 핵심묶음, 답읽기, 줄기, 넷판단, 시험관모자람, 받은때셈, 지난기록, 문자갈래, 기본시험관, 넷시험관 };
+module.exports = { 예약세션선택, main, gpt실행, 재료만들기, 채점하기, 앞회차옮기기, 앞회차답, 채점답옮기기, 요약견주기, 웃음견주기, 핵심묶음, 답읽기, 줄기, 넷판단, 시험관모자람, 받은때셈, 지난기록, 문자갈래, 기본시험관, 넷시험관 };

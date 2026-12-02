@@ -164,3 +164,192 @@ test('공용 Git·작업본의 원고와 점수가 모두 같을 때만 반영�
   fs.writeFileSync(text,'original');
   assert.throws(()=>publishGrade(root,relative,proof,never),/원고/);
 });
+
+/* ── gpt 시험관: 구독 3계정이 모두 한도(종료 3)면 허용된 무료 API 크레딧으로 잇는다(12-03, tools/lib/뜻검사GPT.js) ──────────
+ * 가짜 계정 돌림(SYNK_CODEX_ROTATE, 늘 종료 3) · 이 프로세스 안의 가짜 Responses 서버 · 임시 키 목록 · 허용 목록 · 장부만 쓴다.
+ * 답넣기는 임시 사본의 tools/뜻검사.js 대역이 답을 옮기기만 한다. 실제 API · ~/SYNK_보안 · ~/.codex-bake는 건드리지 않는다. */
+const http = require('node:http');
+const { examine } = require('../tools/나라판본뜻복구');
+const { GPT검수 } = require('../tools/lib/GPT검수모델');
+const 해시 = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
+const 한도돌림 = "process.stdin.resume(); process.stdin.on('end', () => { console.error('[codex계정] 쓸 수 있는 굽기 계정이 없다(모두 한도). 본 계정 폴더(~/.codex)로는 넘어가지 않는다.\\n  bake1 ba***@example.com — 12-10 09:00에 풀림'); process.exit(3); });";
+const 로그인돌림 = "process.stdin.resume(); process.stdin.on('end', () => { console.error('[codex계정] 쓸 수 있는 굽기 계정이 없다(로그인 필요·실패 포함). 본 계정 폴더(~/.codex)로는 넘어가지 않는다.\\n  bake1 ba***@example.com — 로그인 필요'); process.exit(3); });";
+const 답넣기대역 = "const fs=require('fs'),path=require('path');const [명령,밖,누구,답]=process.argv.slice(2);if(명령!=='답넣기')process.exit(2);fs.copyFileSync(답,path.join(밖,'답_'+누구+'.md'));";
+const API답 = JSON.stringify({ 요약: '이 영상은 늦게 온 친구를 반기는 이야기다', 풀기: [], 유일: [], 웃음: { 웃김: true, 줄: [], 까닭: '반전' }, 모름줄: [], 불편: [], 결함: [] });
+const 완료응답 = { id: 'resp_recover1', object: 'response', status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: API답 }] }],
+  usage: { input_tokens: 700, input_tokens_details: { cached_tokens: 0 }, output_tokens: 1200, output_tokens_details: { reasoning_tokens: 900 } } };
+const 잘받음 = r => (r.방법 === 'POST' ? { json: 완료응답 } : { json: { id: 'resp_recover1', deleted: true } });
+
+async function 이어가기판(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'meaning-gpt-api-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const ep = path.join(root, 'docs', '마케팅', 'LAB_편'), out = path.join(root, 'exam');
+  for (const p of [ep, out, path.join(root, 'tools')]) fs.mkdirSync(p, { recursive: true });
+  const src = path.join(ep, '글.json'), q = path.join(out, '질문.md');
+  fs.writeFileSync(src, '{}'); fs.writeFileSync(q, '시험지 — 이 영상의 뜻을 한 문장으로 말해 줘');
+  fs.writeFileSync(path.join(out, '재료.json'), JSON.stringify({ 편: 'LAB_편', 판본: 'UZ', 만든곳: root, 편폴더: ep, 글: src, 지문: sha256(src),
+    시험관: ['gpt'], 시험지: { 질문지문: sha256(q) }, 시각: new Date(Date.now() - 60000).toISOString() }));
+  fs.writeFileSync(path.join(root, 'tools', '뜻검사.js'), 답넣기대역);
+  fs.writeFileSync(path.join(root, 'fake-rotate.js'), 한도돌림);
+  const 키 = 'sk-test-recover-alpha-0123456789abcdef';
+  fs.writeFileSync(path.join(root, 'synk.yuh.txt'), 키 + '\n');
+  fs.writeFileSync(path.join(root, '키목록.json'), JSON.stringify([{ 이름: 'synk.yuh', 파일: 'synk.yuh.txt' }]));
+  const 몫 = path.join(root, '몫.json');
+  fs.writeFileSync(몫, JSON.stringify({ 조직: [{ 이름: 'synk.yuh', 키지문: 해시(키).slice(0, 16), '31일상한USD': 50, 하루상한USD: 10,
+    결제수단없음확인: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) }], 단가: { [GPT검수.모델]: { 입력: 2, 캐시입력: 0.5, 캐시쓰기: 2.5, 출력: 10 } } }));
+  const 서버 = { 처리: 잘받음, 받은: [] };
+  const s = http.createServer((req, res) => {
+    let 글 = '';
+    req.on('data', d => { 글 += d; });
+    req.on('end', () => {
+      const r = { 방법: req.method, url: req.url };
+      서버.받은.push(r);
+      const 답 = 서버.처리(r);
+      // 글: JSON이 아닌 몸(앞단 프록시의 HTML 오류 쪽 같은 것)을 그대로 보낸다
+      if (typeof 답.글 === 'string') { res.writeHead(답.상태 ?? 200, { 'Content-Type': 'text/html' }); res.end(답.글); return; }
+      res.writeHead(답.상태 ?? 200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(답.json ?? {}));
+    });
+  });
+  t.after(() => { s.closeAllConnections?.(); s.close(); });
+  await new Promise(resolve => s.listen(0, '127.0.0.1', resolve));
+  const env = { SYNK_CODEX_ROTATE: path.join(root, 'fake-rotate.js'), SYNK_OPENAI_BASE: `http://127.0.0.1:${s.address().port}/v1`,
+    SYNK_OPENAI_KEYLIST: path.join(root, '키목록.json'), SYNK_OPENAI_REVIEW_BUDGET: 몫, SYNK_OPENAI_REVIEW_LEDGER: path.join(root, '장부.jsonl') };
+  const 돌리기 = async (c = {}, 옵션 = {}) => {
+    const 옛 = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+    Object.assign(process.env, env);
+    const 원래 = console.error;
+    console.error = () => {};
+    try { return await examine(root, out, c, 'gpt', () => {}, out, 옵션); } finally {
+      console.error = 원래;
+      for (const [k, v] of Object.entries(옛)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  };
+  const 호출기록 = () => {
+    const dir = path.join(out, '.검수크레딧');
+    const [회차] = fs.readdirSync(dir);
+    return JSON.parse(fs.readFileSync(path.join(dir, 회차, 'gpt.json'), 'utf8'));
+  };
+  const 보낸수 = () => 서버.받은.filter(r => r.방법 === 'POST').length;
+  const 돌림바꾸기 = 글 => fs.writeFileSync(path.join(root, 'fake-rotate.js'), 글);
+  return { out, q, 몫, 서버, 돌리기, 호출기록, 보낸수, 돌림바꾸기, 답: path.join(out, '답_gpt.md'), 영수증: path.join(out, '호출_gpt.json') };
+}
+
+test('gpt 시험관 — 구독이 모두 한도(종료 3)면 허용된 무료 API 크레딧으로 이어가 답과 호출 기록(OpenAI API 크레딧)을 남기고 「받음」으로 적는다', async t => {
+  const 판 = await 이어가기판(t);
+  await 판.돌리기();
+  assert.equal(fs.readFileSync(판.답, 'utf8'), API답);
+  const 영수증 = JSON.parse(fs.readFileSync(판.영수증, 'utf8'));
+  assert.deepEqual([영수증.경로, 영수증.조직, 영수증.모델, 영수증.정산], ['OpenAI API 크레딧', 'synk.yuh', GPT검수.모델, true]);
+  assert.equal(영수증.질문지문, sha256(판.q));
+  assert.equal(영수증.답지문, sha256(판.답));
+  const 기록 = 판.호출기록();
+  assert.equal(기록.상태, '받음');
+  assert.equal(기록.응답.경로, 'OpenAI API 크레딧');
+  assert.equal(기록.답, API답);
+  assert.equal(판.보낸수(), 1);
+});
+
+test('gpt 시험관 — API에 보낸 뒤 실패(500)는 「요청중」으로 남겨 같은 회차를 두 번 결제하지 않는다', async t => {
+  const 판 = await 이어가기판(t);
+  판.서버.처리 = r => (r.방법 === 'POST' ? { 상태: 500, json: { error: { message: 'server exploded' } } } : { json: {} });
+  await assert.rejects(판.돌리기(), /OpenAI API 크레딧: .*500/);
+  assert.equal(판.호출기록().상태, '요청중');
+  assert.ok(!fs.existsSync(판.답));
+  assert.equal(판.보낸수(), 1);
+  판.서버.처리 = 잘받음;
+  await assert.rejects(판.돌리기(), /중복 호출을 보류/);
+  assert.equal(판.보낸수(), 1, '불명확한 요청은 다시 보내지 않는다');
+  assert.equal(판.호출기록().상태, '요청중', '보류는 호출 기록을 바꾸지 않는다(12-03 CA3)');
+});
+
+test('gpt 시험관 — 보내기 전에 닫힘(허용 목록 없음)은 「거절」로 적어 다시 부를 수 있고, 보낸 뒤 실패(400 포함)는 「요청중」으로 남긴다', async t => {
+  const 닫힘 = await 이어가기판(t);
+  const 원본몫 = fs.readFileSync(닫힘.몫, 'utf8');
+  fs.rmSync(닫힘.몫);
+  await assert.rejects(닫힘.돌리기(), /허용 목록\(몫\.json\)이 없다/);
+  assert.equal(닫힘.호출기록().상태, '거절');
+  assert.equal(닫힘.보낸수(), 0, '보내기 전에 닫혔다');
+  fs.writeFileSync(닫힘.몫, 원본몫);
+  await 닫힘.돌리기();
+  assert.equal(닫힘.호출기록().상태, '받음', '보내기 전 거절 뒤에는 다시 불러 받을 수 있다');
+  assert.equal(fs.readFileSync(닫힘.답, 'utf8'), API답);
+  assert.equal(닫힘.보낸수(), 1);
+
+  const 사백 = await 이어가기판(t);
+  사백.서버.처리 = r => (r.방법 === 'POST' ? { 상태: 400, json: { error: { code: 'invalid_request', message: 'bad input' } } } : { json: {} });
+  await assert.rejects(사백.돌리기(), /OpenAI API 크레딧: .*400/);
+  assert.equal(사백.호출기록().상태, '요청중', 'API에 보낸 뒤의 실패는 무인 복구에서 자동 재전송하지 않는다');
+  assert.ok(!fs.existsSync(사백.답));
+  assert.equal(사백.보낸수(), 1);
+});
+
+const 늦은바닥응답 = usage => ({ id: 'resp_late1', object: 'response', status: 'failed', output: [],
+  error: { code: 'credit_balance_exhausted', message: 'credit balance exhausted' }, ...(usage ? { usage } : {}) });
+
+test('gpt 시험관 — 200으로 열린 뒤 크레딧 바닥(늦은 바닥, 코드 3)은 「요청중」으로 남겨 다시 보내지 않는다(12-03 GA2)', async t => {
+  const 판 = await 이어가기판(t);
+  판.서버.처리 = r => (r.방법 === 'POST' ? { json: 늦은바닥응답(완료응답.usage) } : { json: { id: 'resp_late1', deleted: true } });
+  await assert.rejects(판.돌리기(), /OpenAI API 크레딧: .*쓸 조직이 남지 않았다/);
+  assert.equal(판.호출기록().상태, '요청중', '보낸 뒤 실패(늦은 바닥)는 「거절」로 적지 않는다');
+  assert.equal(판.보낸수(), 1);
+  판.서버.처리 = 잘받음;
+  await assert.rejects(판.돌리기(), /중복 호출을 보류/);
+  assert.equal(판.보낸수(), 1, '같은 회차를 두 번 결제하지 않는다');
+});
+
+test('gpt 시험관 — JSON이 아닌 4xx 답(앞단의 HTML 오류 쪽)은 값이 나갔는지 몰라 「요청중」으로 남긴다(12-03 CA4)', async t => {
+  const 판 = await 이어가기판(t);
+  판.서버.처리 = r => (r.방법 === 'POST' ? { 상태: 400, 글: '<html><body>400 Bad Request</body></html>' } : { json: {} });
+  await assert.rejects(판.돌리기(), /OpenAI API 크레딧: .*답을 읽지 못했다.*400/);
+  const 기록 = 판.호출기록();
+  assert.equal(기록.상태, '요청중');
+  assert.ok(!fs.existsSync(판.답));
+  assert.equal(판.보낸수(), 1);
+});
+
+test('gpt 시험관 — API 답을 받은 뒤 답 파일 쓰기가 실패해도(EACCES) 「거절」로 덮지 않고 「요청중」을 남긴다(12-03 GA3)', async t => {
+  const 판 = await 이어가기판(t);
+  const 원래 = fs.writeFileSync;
+  const 막기 = function (file, ...rest) {
+    if (typeof file === 'string' && path.basename(file) === '답.md' && path.basename(path.dirname(file)).startsWith('lab-meaning-')) {
+      throw Object.assign(new Error('EACCES: permission denied, open ' + file), { code: 'EACCES' });
+    }
+    return 원래.call(this, file, ...rest);
+  };
+  fs.writeFileSync = 막기;
+  t.after(() => { if (fs.writeFileSync === 막기) fs.writeFileSync = 원래; });
+  try {
+    await assert.rejects(판.돌리기(), /EACCES/);
+  } finally { fs.writeFileSync = 원래; }
+  assert.equal(판.보낸수(), 1, 'API에는 한 번 보내 값이 정산됐다');
+  assert.equal(판.호출기록().상태, '요청중');
+  assert.ok(!fs.existsSync(판.답));
+  await assert.rejects(판.돌리기(), /중복 호출을 보류/);
+  assert.equal(판.보낸수(), 1);
+});
+
+test('gpt 시험관 — --API크레딧안씀(API크레딧허용: false)이나 설정 allowOpenAiApiCredit: false면 구독이 모두 한도여도 API를 부르지 않는다(12-03 CA2)', async t => {
+  const 끔 = await 이어가기판(t);
+  await assert.rejects(끔.돌리기({}, { API크레딧허용: false }), /API 크레딧 연결이 꺼져 있다/);
+  assert.equal(끔.호출기록().상태, '거절', '값이 나가지 않았으니 다시 부를 수 있다');
+  assert.equal(끔.보낸수(), 0);
+
+  const 설정끔 = await 이어가기판(t);
+  await assert.rejects(설정끔.돌리기({ allowOpenAiApiCredit: false }), /API 크레딧 연결이 꺼져 있다/);
+  assert.equal(설정끔.호출기록().상태, '거절');
+  assert.equal(설정끔.보낸수(), 0);
+
+  /* 다시 켜면 이어서 받는다 */
+  await 끔.돌리기();
+  assert.equal(끔.호출기록().상태, '받음');
+  assert.equal(끔.보낸수(), 1);
+});
+
+test('gpt 시험관 — 로그인 필요가 섞인 종료 3은 API 크레딧으로 잇지 않고 「거절」로 적는다(12-03 GA1)', async t => {
+  const 판 = await 이어가기판(t);
+  판.돌림바꾸기(로그인돌림);
+  await assert.rejects(판.돌리기(), /한도 소진이 아닌 까닭\(로그인 필요 등\)/);
+  assert.equal(판.호출기록().상태, '거절');
+  assert.equal(판.보낸수(), 0);
+});

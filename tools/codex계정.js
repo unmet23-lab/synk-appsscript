@@ -18,11 +18,15 @@
  *
  * 폴더·장부는 저장소 밖 ~/.codex-bake/<이름>/ 와 ~/.codex-bake/계정.json 이다. 토큰 파일은 열지 않고,
  * 이메일·한도는 Codex app-server(`account/read`·`account/rateLimits/read`)로만 읽는다.
- * 시험용 이음매: CODEX_BAKE_DIR(폴더 뿌리), CODEX_BIN(codex 대신 부를 파일).
+ * 묵은 막힘(2026-12-03): 장부의 「막힘까지」는 한도 오류 문장에서 읽은 시각이라, 초기화권 등으로 한도가 일찍 풀려도 그 시각까지 계정을 쉬게 했다.
+ * 같은 층(보조 → 예비)에 막히지 않은 계정이 없을 때만 막힌 계정의 실시간 한도를 다시 보고, 분명히 열려 있으면 막힘을 지우고 그 계정을 쓴다.
+ * 인자 없이 보는 계정 표도 같은 판정으로 묵은 막힘을 지운다. 장부를 읽고 견주고 쓰는 일은 `계정.json.lock` 잠금 안에서 한다(2차 GA4).
+ * 시험용 이음매: CODEX_BAKE_DIR(폴더 뿌리), CODEX_BIN(codex 대신 부를 파일), CODEX_CHECK_TIMEOUT_MS(다시 보기 한 번의 시간 한도, 기본 15초).
  */
 
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 const path = require('path');
 const { spawn } = require('child_process');
 /* 프로그램 찾기·Windows .cmd 감싸기·한도 창 가르기는 AI 구독 계정판과 같은 코드를 쓴다. */
@@ -56,16 +60,89 @@ function 장부() {
   }
 }
 
-/** 굽기를 여럿 동시에 돌리므로 쓰기 직전에 다시 읽고, 그 계정 칸만 고쳐 임시 파일→교체로 쓴다. */
-function 계정고치기(이름, 바꿀것) {
-  const j = 장부();
-  const a = j.계정.find((x) => x.이름 === 이름);
-  if (a) Object.assign(a, 바꿀것);
-  else j.계정.push({ 이름, ...바꿀것 });
+/** 장부 전체를 임시 파일에 쓴 뒤 바꿔 넣는다(반쪽 장부를 다른 굽기가 읽지 않게). 임시 파일 이름은 쓸 때마다 새로 짓고, 실패하면 지운다. */
+function 장부쓰기(j) {
   fs.mkdirSync(뿌리, { recursive: true });
-  const 임시 = `${장부경로}.${process.pid}.tmp`;
-  fs.writeFileSync(임시, JSON.stringify(j, null, 2) + '\n', 'utf8');
-  fs.renameSync(임시, 장부경로);
+  const 임시 = `${장부경로}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(임시, JSON.stringify(j, null, 2) + '\n', 'utf8');
+    fs.renameSync(임시, 장부경로);
+  } catch (e) {
+    try { fs.rmSync(임시, { force: true }); } catch { /* 정리 실패는 원래 오류를 덮지 않는다 */ }
+    throw e;
+  }
+}
+
+/* 장부 잠금(12-03 3차 GA1 · GA3 · GA5 — lib/오픈AI키.mjs 장부잠금과 같은 꼴) — 굽기 여럿이 같은 장부를 읽고 → 견주고 → 쓰는 사이에
+ * 끼어들지 않게 `계정.json.lock`을 배타적으로 만든다. 잠금은 1ms 남짓의 로컬 JSON 쓰기만 감싸므로 남의 잠금을 임의로 지우지 않는다 —
+ * 두 굽기가 묵은 잠금을 같이 지우다 새 잠금을 덮는 경합과, 깨진 잠금(null 등)에서의 무한 반복을 원천 차단한다. */
+const 잠금경로 = `${장부경로}.lock`;
+const 잠금기다림ms = 5000;
+const 잠깐쉬기 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** 내가 만든 잠금(표 일치)만 지운다. Windows 백신 · 색인의 일시 잠금(EBUSY · EPERM)은 짧게 다시 시도한다. */
+function 잠금풀기(표) {
+  let 까닭 = '';
+  for (let i = 0; i < 8; i++) {
+    try {
+      if (fs.readFileSync(잠금경로, 'utf8') !== 표) return;
+      fs.rmSync(잠금경로, { force: true, maxRetries: 5, retryDelay: 20 });
+      return;
+    } catch (e) {
+      if (e.code === 'ENOENT') return;
+      까닭 = e.code || e.message;
+      잠깐쉬기(20 + i * 15);
+    }
+  }
+  process.stderr.write(`[codex계정] 장부 잠금(${path.basename(잠금경로)})을 풀지 못했다(${까닭}) — 다른 굽기가 돌고 있지 않으면 지운다\n`);
+}
+
+function 장부잠금(fn) {
+  fs.mkdirSync(뿌리, { recursive: true });
+  const 표 = `${process.pid}-${crypto.randomUUID()}`;
+  const 끝때 = Date.now() + 잠금기다림ms;
+  for (;;) {
+    try {
+      fs.writeFileSync(잠금경로, 표, { flag: 'wx' });
+      break;
+    } catch (e) {
+      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+    }
+    if (Date.now() >= 끝때) {
+      let 주인 = '모름';
+      try { 주인 = fs.readFileSync(잠금경로, 'utf8').trim().slice(0, 80) || '비어 있음'; } catch { /* 그사이 풀림 */ }
+      throw new Error(`장부 잠금(${path.basename(잠금경로)})을 ${잠금기다림ms / 1000}초 안에 잡지 못했다 — 주인 ${주인}(다른 굽기가 없으면 ${path.basename(잠금경로)}을 지운다)`);
+    }
+    잠깐쉬기(15 + Math.floor(Math.random() * 35));
+  }
+  try { return fn(); } finally { 잠금풀기(표); }
+}
+
+/** 굽기를 여럿 동시에 돌리므로 장부 잠금 안에서 다시 읽고, 그 계정 칸만 고쳐 임시 파일→교체로 쓴다. */
+function 계정고치기(이름, 바꿀것) {
+  장부잠금(() => {
+    const j = 장부();
+    const a = j.계정.find((x) => x.이름 === 이름);
+    if (a) Object.assign(a, 바꿀것);
+    else j.계정.push({ 이름, ...바꿀것 });
+    장부쓰기(j);
+  });
+}
+
+/**
+ * 묵은 막힘을 지운다 — 실시간 한도를 묻기 전에 읽어 둔 「막힘까지」 · 「막힌때」가 쓰기 직전의 장부와 그대로일 때만(12-03 GA4).
+ * app-server를 기다리는 사이 다른 굽기가 그 계정의 새 한도를 적었으면 덮지 않고 false를 돌려준다 — 새 막힘을 옛 판정으로 지우지 않는다.
+ * 읽기 → 견주기 → 쓰기는 장부 잠금 안에서 한다 — 견준 뒤 쓰기 전에 다른 굽기가 새 막힘을 적고 이 쓰기가 그것을 덮는 틈을 막는다(2차 GA4).
+ */
+function 묵은막힘지우기(이름, 앞막힘까지, 앞막힌때) {
+  return 장부잠금(() => {
+    const j = 장부();
+    const a = j.계정.find((x) => x.이름 === 이름);
+    if (!a || a.막힘까지 !== 앞막힘까지 || (a.막힌때 ?? null) !== (앞막힌때 ?? null)) return false;
+    a.막힘까지 = null;
+    장부쓰기(j);
+    return true;
+  });
 }
 
 /* ── codex 부르기 ─────────────────────────────────────────────────────── */
@@ -145,8 +222,8 @@ function 코덱스오류(r) {
   return 문장;
 }
 
-/** app-server에 순서대로 묻고 결과 배열을 돌려준다(계정판 `codexSession`과 같은 주고받기). */
-function 묻기(이름, 단계들) {
+/** app-server에 순서대로 묻고 결과 배열을 돌려준다(계정판 `codexSession`과 같은 주고받기). 제한ms 안에 다 못 받으면 받은 데까지만 돌려준다. */
+function 묻기(이름, 단계들, 제한ms = 60000) {
   return new Promise((resolve) => {
     const { command, argv, verbatim } = codex(['app-server']);
     const 결과 = [];
@@ -158,7 +235,7 @@ function 묻기(이름, 단계들) {
       끄기(child);
       resolve(결과);
     };
-    const 시계 = setTimeout(마침, 60000);
+    const 시계 = setTimeout(마침, 제한ms);
     const 보내기 = (m) => { try { child.stdin.write(JSON.stringify(m) + '\n'); } catch {} };
     try {
       child = spawn(command, argv, { env: 환경(이름), windowsVerbatimArguments: verbatim, windowsHide: true });
@@ -189,6 +266,25 @@ function 묻기(이름, 단계들) {
 const 계정읽기 = { method: 'account/read', params: {} };
 const 한도읽기 = { method: 'account/rateLimits/read', params: {} };
 const 창들 = (r) => codexWindows(r?.rateLimits || Object.values(r?.rateLimitsByLimitId || {})[0] || {});
+
+/**
+ * `account/rateLimits/read` 결과가 「지금 이 계정으로 부를 수 있다」를 분명히 보일 때만 true다. 오류 · 일반 사용 막힘 ·
+ * 한도 도달 표시 · 지출 상한 도달 · 창 없음 · 숫자가 아닌 사용률 · 어느 창이든 100%면 false — 모르면 막힘을 그대로 둔다.
+ */
+function 한도판정(r) {
+  if (!r || typeof r !== 'object' || r.error || r.ordinaryUsageAllowed === false) return false;
+  const snap = r.rateLimits || Object.values(r.rateLimitsByLimitId || {})[0] || null;
+  if (!snap || snap.rateLimitReachedType || snap.spendControlReached === true) return false;
+  const { session, weekly } = codexWindows(snap);
+  const 창목록 = [weekly, session].filter(Boolean);
+  return 창목록.length > 0 && 창목록.every((w) => Number.isFinite(w.usedPercent) && w.usedPercent < 100);
+}
+
+/** 장부에 막혔다고 적힌 계정의 실시간 한도를 다시 본다(토큰 0). 시간 안에 못 읽으면 false. */
+async function 한도열렸나(이름, 시간ms = Number(process.env.CODEX_CHECK_TIMEOUT_MS) || 15000) {
+  const [r] = await 묻기(이름, [한도읽기], 시간ms);
+  return 한도판정(r);
+}
 
 /* ── 한도가 풀리는 시각 ───────────────────────────────────────────────── */
 
@@ -242,23 +338,71 @@ function 표준입력() {
   });
 }
 
+/**
+ * 이번에 부를 계정. 보조 계정 층을 먼저 보고, 보조 계정을 하나도 쓸 수 없을 때만 예비 층으로 넘어간다.
+ * 층마다 막히지 않은 계정이 있으면 그대로 쓴다(app-server를 부르지 않는다). 없으면 장부에 막혔다고 적힌 계정을 차례로 실시간 한도로 다시 보고,
+ * 열려 있으면 묵은 막힘을 지우고 그 계정을 쓴다 — 주간 창이 초기화권 · 앞당긴 초기화로 일찍 풀리면 장부의 풀리는 시각보다 먼저 열린다.
+ * 이번 굽기에서 이미 실행해 본 계정은 다시 보지 않고, 한 계정은 한 번만 다시 본다.
+ * 다시 보기는 한 번에 최대 15초가 걸린다 — 그사이 먼저 본 계정의 「막힘까지」가 지나거나 다른 굽기가 장부를 고칠 수 있으므로
+ * 다시 본 뒤에는 장부를 새로 읽어 열린 계정부터 다시 찾고, 한 바퀴에서 한 번이라도 다시 봤으면 보조 → 예비 층을 한 번 더 훑는다(12-03 GA5).
+ * 더 다시 볼 계정이 없는 바퀴에서 끝난다 — 다시 본 계정은 재확인함에 쌓이므로 app-server를 더 부르지 않고 멈춘다.
+ * 예비를 돌려주기 직전에는 장부와 시계를 새로 보고 그사이 막힘이 풀린 보조 계정이 있으면 그 보조 계정을 돌려준다 —
+ * 예비의 실시간 한도를 기다리는 15초 사이 보조 계정의 「막힘까지」가 지날 수 있다(12-03 2차 GA5). 이미 지운 예비의 묵은 막힘은 그대로 둔다(맞는 상태다).
+ */
+function 열린보조(시도한) {
+  const 지금 = Date.now();
+  return 장부().계정.find((x) => !x.예비 && !시도한.has(x.이름) && !x.로그인필요 && !(x.막힘까지 > 지금)) || null;
+}
+
+async function 다음계정(시도한, 재확인함) {
+  for (;;) {
+    let 다시보기함 = false;
+    for (const 예비여부 of [false, true]) {
+      for (;;) {
+        const 지금 = Date.now();
+        const 층 = 장부().계정.filter((a) => !!a.예비 === 예비여부 && !시도한.has(a.이름) && !a.로그인필요);
+        const 열린 = 층.find((a) => !(a.막힘까지 > 지금));
+        if (열린) return (예비여부 && 열린보조(시도한)) || 열린;
+        const a = 층.find((x) => !재확인함.has(x.이름) && x.막힘까지 > 지금);
+        if (!a) break;
+        재확인함.add(a.이름);
+        다시보기함 = true;
+        /* 묻기 전에 읽은 막힘 — 기다리는 사이 다른 굽기가 새 막힘을 적었으면 지우지 않는다(GA4) */
+        const 앞막힘 = a.막힘까지, 앞막힌때 = a.막힌때 ?? null;
+        if (!(await 한도열렸나(a.이름))) continue;
+        if (!묵은막힘지우기(a.이름, 앞막힘, 앞막힌때)) continue;
+        process.stderr.write(`[codex계정] ${a.이름}(${메일가림(a.메일)}) 묵은 막힘 해제 — 실시간 한도가 열려 다시 쓴다\n`);
+        const 보조 = 예비여부 ? 열린보조(시도한) : null;
+        if (보조) {
+          process.stderr.write(`[codex계정] 그사이 보조 ${보조.이름}(${메일가림(보조.메일)})의 막힘이 풀려 예비보다 먼저 쓴다\n`);
+          return 보조;
+        }
+        return { ...a, 막힘까지: null };
+      }
+    }
+    if (!다시보기함) return null;
+  }
+}
+
 async function 굽기(args) {
   const 입력 = await 표준입력();
   if (!장부().계정.length) {
     process.stderr.write('[codex계정] 굽기 계정이 아직 없다 — 본 계정으로 부른다(--추가로 계정을 더한다)\n');
     return (await 실행(null, ['exec', ...args], 입력)).code ?? 1;
   }
-  const 시도한 = new Set();
+  const 시도한 = new Set(), 재확인함 = new Set();
   for (;;) {
-    const 지금 = Date.now();
-    /* 예비는 장부 순서와 상관없이 맨 뒤 — 보조 계정이 모두 막혔을 때만 쓴다 */
-    const 순서 = [...장부().계정].sort((a, b) => !!a.예비 - !!b.예비);
-    const 후보 = 순서.find((a) => !시도한.has(a.이름) && !a.로그인필요 && !(a.막힘까지 > 지금));
+    const 후보 = await 다음계정(시도한, 재확인함);
     if (!후보) {
+      const 지금 = Date.now();
+      const 순서 = [...장부().계정].sort((a, b) => !!a.예비 - !!b.예비);
       const 줄들 = 순서.map((a) => `  ${a.이름} ${메일가림(a.메일)}${a.예비 ? '(예비)' : ''} — ${a.로그인필요 ? '로그인 필요' : a.막힘까지 > 지금 ? `${시각(a.막힘까지)}에 풀림` : '이번에 실패'}`);
-      process.stderr.write(`[codex계정] 쓸 수 있는 굽기 계정이 없다. 본 계정 폴더(~/.codex)로는 넘어가지 않는다.\n${줄들.join('\n')}\n`);
+      /* 부르는 쪽(lib/뜻검사GPT.js)은 「모두 한도」일 때만 API 크레딧으로 잇는다 — 로그인 필요 · 한도 밖 실패가 섞이면 그렇다고 밝힌다(12-03 GA1) */
+      const 모두한도 = 순서.length > 0 && 순서.every((a) => !a.로그인필요 && a.막힘까지 > 지금);
+      process.stderr.write(`[codex계정] 쓸 수 있는 굽기 계정이 없다(${모두한도 ? '모두 한도' : '로그인 필요·실패 포함'}). 본 계정 폴더(~/.codex)로는 넘어가지 않는다.\n${줄들.join('\n')}\n`);
       return 계정없음;
     }
+    const 지금 = Date.now();
     시도한.add(후보.이름);
     if (후보.예비) process.stderr.write(`[codex계정] 보조 계정이 모두 막혀 예비 ${후보.이름}(${메일가림(후보.메일)})로 굽는다\n`);
     const r = await 실행(후보.이름, ['exec', ...args], 입력);
@@ -338,12 +482,25 @@ async function 목록() {
     return 0;
   }
   for (const a of [...계정].sort((x, y) => !!x.예비 - !!y.예비)) {
+    /* 묻기 전에 읽은 막힘 — 기다리는 사이 굽기가 새 막힘을 적었으면 지우지 않는다(GA4) */
+    const 앞막힘 = a.막힘까지, 앞막힌때 = a.막힌때 ?? null;
     const [정보, 한도] = await 묻기(a.이름, [계정읽기, 한도읽기]);
     const 메일 = 정보?.account?.email;
     const { weekly } = 창들(한도);
     const 주간 = weekly ? `주간 ${Math.round(weekly.usedPercent)}%${weekly.resetsAt ? ` (${시각(weekly.resetsAt)} 새로)` : ''}` : '주간 한도 못 읽음';
-    const 막힘 = a.막힘까지 > Date.now() ? ` · 막힘 ${시각(a.막힘까지)}까지` : '';
-    console.log(`${a.이름}${a.예비 ? '(예비)' : ''}  ${메일 || '로그인 필요'}  ${정보?.account?.planType || a.요금제 || ''}  ${메일 ? 주간 : ''}${막힘}`);
+    /* 장부에는 막혔다고 적혀 있는데 실시간 한도가 열려 있으면 묵은 막힘을 지운다(굽기의 다시 보기와 같은 판정) */
+    let 해제 = '', 막힘까지 = a.막힘까지;
+    if (메일 && 앞막힘 > Date.now() && 한도판정(한도)) {
+      if (묵은막힘지우기(a.이름, 앞막힘, 앞막힌때)) {
+        막힘까지 = null;
+        해제 = ' · 묵은 막힘 해제';
+      } else {
+        /* 그사이 장부가 바뀌었다 — 지우지 않고 장부의 지금 값을 보인다 */
+        막힘까지 = 장부().계정.find((x) => x.이름 === a.이름)?.막힘까지 ?? null;
+      }
+    }
+    const 막힘 = 막힘까지 > Date.now() ? ` · 막힘 ${시각(막힘까지)}까지` : '';
+    console.log(`${a.이름}${a.예비 ? '(예비)' : ''}  ${메일 || '로그인 필요'}  ${정보?.account?.planType || a.요금제 || ''}  ${메일 ? 주간 : ''}${막힘}${해제}`);
   }
   return 0;
 }
@@ -357,7 +514,7 @@ async function main(argv) {
   return 2;
 }
 
-module.exports = { 풀리는시각, 코덱스오류, 한도문구, 로그인문구, 묻기, 메일가림, 구독에서뺄키, 구독키지우기 };
+module.exports = { 풀리는시각, 코덱스오류, 한도문구, 로그인문구, 묻기, 메일가림, 구독에서뺄키, 구독키지우기, 한도판정, 한도열렸나 };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then(

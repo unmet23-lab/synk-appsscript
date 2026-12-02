@@ -7,9 +7,9 @@ const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { spawnSync } = require('node:child_process');
 const { 보내기 } = require('./lib/클로드키.js');
-const { GPT검수 } = require('./lib/GPT검수모델.js');
 const { sha256, readJson } = require('./lib/판본글.js');
 const { 답읽기 } = require('./뜻검사.js');
+const { gpt시험관부르기 } = require('./lib/뜻검사GPT.js');
 const { 잠그기 } = require('./크레딧실행.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { 지금읽기 } = require('./예약멈춤.js');
@@ -65,7 +65,9 @@ function validAnswer(text, m) {
       !['모름줄','불편','결함'].every(key => Array.isArray(a[key])) ||
       (m.퀴즈?.length && (!['풀기','유일'].every(key => Array.isArray(a[key]) && m.퀴즈.every(q => a[key].filter(x => Number(x?.문제) === Number(q.문제)).length === 1))))) throw Error('완결된 뜻검사 답을 받지 못했습니다.');
 }
-async function examine(tree, folder, c, only, check = () => {}, journal = folder) {
+// API크레딧허용: false(`--API크레딧안씀`)이거나 설정 allowOpenAiApiCredit이 불리언 true 외 값이면 gpt 시험관은 구독이 모두 한도여도 API 크레딧으로 잇지 않는다(12-03 CA2 · 3차 GA2).
+async function examine(tree, folder, c, only, check = () => {}, journal = folder, { API크레딧허용 = true } = {}) {
+  const apiAllowed = API크레딧허용 && (!Object.hasOwn(c || {}, 'allowOpenAiApiCredit') || c.allowOpenAiApiCredit === true);
   check();
   const unlock = 잠그기(path.join(folder, '.검수크레딧.lock'), Infinity);
   try {
@@ -111,12 +113,23 @@ async function examine(tree, folder, c, only, check = () => {}, journal = folder
             atomic(callFile,{상태:'요청중',횟수:previous?.횟수 || 0,시각:new Date().toISOString()});
             check();
           };
+          // try 안에서는 부르기와 답 꺼내기만 한다. 답 파일 쓰기는 try 밖 — 값이 정산된 뒤 쓰기가 실패해도(EACCES · ENOSPC)
+          // 아래 catch가 「거절」로 덮지 않고 「요청중」을 남겨 같은 회차를 두 번 결제하지 않게 한다(12-03 GA3).
+          let answer = null;
           try {
             if (judge === 'gpt') {
-              sending();
-              nodeTool(tree, 'codex계정.js', ['exec', '--skip-git-repo-check', '-C', blind, '-s', 'read-only', '-m', GPT검수.모델,
-                '-c', 'model_reasoning_effort=' + GPT검수.추론, '-o', answerFile, '-'], { cwd: blind, input: question, timeout: 1800000 });
-              data = { 모델: GPT검수.모델, 추론: GPT검수.추론, 경로: '기존 GPT 구독' };
+              // 구독 3계정을 먼저 쓰고, 모두 한도(종료 3)일 때만 허용된 무료 API 크레딧으로 잇는다(lib/뜻검사GPT.js, 12-03)
+              const r = await gpt시험관부르기({
+                질문: question,
+                tree,
+                제한ms: 1800000,
+                API크레딧허용: apiAllowed,
+                메모: '판본뜻복구/' + m.편 + '/' + m.판본,
+                알림: (msg) => console.error('[나라판본뜻복구 gpt] ' + msg),
+                보내기전: () => sending(),
+              });
+              answer = r.답글;
+              data = r.메타;
             } else {
               const { 응답, 키이름 } = await 보내기({ model: models[judge], max_tokens: 16000, messages: [{ role: 'user', content: question }] }, {
                 용도: '판본뜻검사/' + m.편 + '/' + m.판본 + '/' + judge, 검수전용키: c.accounts, 보내기전: sending,
@@ -127,16 +140,25 @@ async function examine(tree, folder, c, only, check = () => {}, journal = folder
                 atomic(callFile,{ 상태:'불완전', 횟수:attempt, 모델:응답.model, 종료:응답.stop_reason, 응답ID:응답.id });
                 throw Error('시험관 모델이나 응답 종료를 확인하지 못했습니다.');
               }
-              fs.writeFileSync(answerFile, 응답.content.filter(b => b.type === 'text').map(b => b.text).join('\n'));
+              answer = 응답.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
               data = { 모델: 응답.model, 계정: 키이름, 응답ID: 응답.id, 사용: 응답.usage, 경로: '기존 검수 크레딧' };
             }
           } catch (error) {
-            if ((judge === 'gpt' && error.code !== 'ETIMEDOUT') || ['클로드키_모두소진','클로드키_전송전중단'].includes(error.code) || (error.http >= 400 && error.http < 500 && error.http !== 408)) {
-              atomic(callFile, { 상태: '거절', 횟수: previous?.횟수 || 0, 시각: new Date().toISOString(), HTTP: error.http });
+            // 「거절」은 다시 불러도 되는 실패(값이 나가지 않음)만 적는다. 그 밖에는 「요청중」을 남겨 같은 회차를 두 번 결제하지 않게 한다.
+            //  gpt · API 크레딧 단계: API로 요청을 하나도 보내기 전에 막힌 실패(보내기전 === true)만 「거절」.
+            //    한 조직에라도 보낸 뒤의 실패(토큰 정산된 늦은 바닥 · 비-JSON 4xx · 4xx · 5xx · 시간 초과 · 끊김 · 모델 거절 답)는 모두 「요청중」을 유지한다(12-03 GA2 · CA4).
+            //  gpt · 구독 단계: 시간 초과만 빼고 「거절」(구독은 돈이 들지 않는다). Claude: 전과 같다.
+            const 거절 = judge === 'gpt'
+              ? (error?.API호출
+                ? error.보내기전 === true
+                : error?.code !== 'ETIMEDOUT')
+              : ['클로드키_모두소진','클로드키_전송전중단'].includes(error.code) || (error.http >= 400 && error.http < 500 && error.http !== 408);
+            if (거절) {
+              atomic(callFile, { 상태: '거절', 횟수: previous?.횟수 || 0, 시각: new Date().toISOString(), HTTP: judge === 'gpt' ? error?.상태 : error.http });
             }
             throw error;
           }
-          const answer = fs.readFileSync(answerFile,'utf8');
+          fs.writeFileSync(answerFile, answer);
           try { validAnswer(answer,m); } catch (error) {
             atomic(callFile,{ 상태:'불완전', 횟수:attempt, 응답:data, 답:answer });
             throw error;
@@ -334,7 +356,7 @@ function publishGrade(tree, relative, proof, check) {
   if (final.digest !== proof.지문 || !recorded(final.version)) throw Error('공용 파일을 대조하는 동안 Git의 판본이 바뀌었습니다.');
   return final.commit;
 }
-async function recoverItem(tree,state,run,c,item,check) {
+async function recoverItem(tree,state,run,c,item,check,options = {}) {
   const { folder, episode, key, hash } = item;
   if (!safeName(episode) || !safeName(key)) throw Error('계획의 판본 이름이 올바르지 않습니다.');
   const ep = path.join(tree,'docs','마케팅',episode);
@@ -369,7 +391,7 @@ async function recoverItem(tree,state,run,c,item,check) {
     const question = sha256(path.join(folder,'질문.md'));
     if (binding && (binding.세션 !== run.세션 || binding.재료시각 !== material.시각 || binding.질문 !== question)) throw Error('고정한 시험지가 변경되어 새 호출을 보류합니다.');
     if (!binding) atomic(bindingFile,{세션:run.세션,재료시각:material.시각,질문:question});
-    const grade = await examine(tree, folder, c, null, check, state);
+    const grade = await examine(tree, folder, c, null, check, state, options);
     const calls = {};
     for (const judge of material.시험관) {
       const call = path.join(folder,'호출_' + judge + '.json');
@@ -389,7 +411,7 @@ async function recoverItem(tree,state,run,c,item,check) {
   atomic(proofFile, proof);
   return proof;
 }
-async function recover(c, run, common) {
+async function recover(c, run, common, options = {}) {
   const tree = fs.realpathSync(run.실행.사본);
   if (!run.실행.공용 || path.relative(common, fs.realpathSync(run.실행.공용)) ||
       !path.relative(common, tree) || !fs.statSync(path.join(tree, '.git')).isFile() ||
@@ -437,7 +459,7 @@ async function recover(c, run, common) {
       };
       check();
       try {
-        results.push(await recoverItem(tree,state,run,c,item,check));
+        results.push(await recoverItem(tree,state,run,c,item,check,options));
       } catch (error) {
         const name = crypto.createHash('sha256').update(JSON.stringify(item)).digest('hex');
         atomic(path.join(state, '대기', name + '.json'), { 편: item.episode, 판본: item.key, 시각: new Date().toISOString(), 이유: error.message });
@@ -453,7 +475,10 @@ function currentRun() {
   const rows = 지금읽기({ 작업상세: task }).회차들.filter(r => r.작업 === task && Number.isFinite(r.예정));
   return rows.sort((a,b) => b.예정 - a.예정)[0];
 }
-async function main(argv) {
+async function main(rawArgv) {
+  // --API크레딧안씀: gpt 시험관이 구독 모두 한도여도 OpenAI API 크레딧으로 잇지 않는다(12-03 CA2). 설정 allowOpenAiApiCredit: false와 같다.
+  const options = { API크레딧허용: !rawArgv.includes('--API크레딧안씀') };
+  const argv = rawArgv.filter(a => a !== '--API크레딧안씀');
   const c = config();
   if (argv[0] === '시험관' && argv.length === 3) {
     const run = currentRun();
@@ -468,11 +493,11 @@ async function main(argv) {
       if (!inWindow(run.예정,Date.now()) || live?.세션 !== run.세션 || !live?.실행?.켜짐) throw Error('시험관 예약 시간이나 상태가 바뀌었습니다.');
     };
     const state = path.join(공용작업본(repo),'.tmp','나라판본뜻복구',String(run.예정));
-    return examine(repo, folder, c, argv[2],check,state);
+    return examine(repo, folder, c, argv[2],check,state,options);
   }
-  if (argv.length !== 1 || argv[0] !== '예약') throw Error('사용법: 나라판본뜻복구.js 예약 | 시험관 <시험 폴더> <이름>');
+  if (argv.length !== 1 || argv[0] !== '예약') throw Error('사용법: 나라판본뜻복구.js 예약 [--API크레딧안씀] | 시험관 <시험 폴더> <이름> [--API크레딧안씀]');
   const run = currentRun();
-  if (eligible(run, c, Date.now())) await recover(c, run, fs.realpathSync(공용작업본(repo)));
+  if (eligible(run, c, Date.now())) await recover(c, run, fs.realpathSync(공용작업본(repo)), options);
 }
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 1; });
 module.exports = { publishGrade, earlierExamBusy, recoverItem, copyPreviousExam, judgeQuota, eligible, inWindow, readyVersions, activeFolders, verifyInput, validAnswer, examine };
