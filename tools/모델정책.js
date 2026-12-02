@@ -17,19 +17,17 @@ function 확인불가(msg) {
   return e;
 }
 
-// 기존 제품 모델과 사고 수준을 유지한다. 새 모델 도입은 실제 소비자의 검증과 함께 한다.
+// 기존 제품 모델과 사고 수준을 유지한다. 역번역 기본값 무료최상(gemini-3.8-flash)은 직역 대조를 위해 그대로 둔다(12-01 유호님).
 const 제미나이사고 = {
-  'gemini-3.1-pro-preview': ['low', 'medium', 'high'],
-  'gemini-3.6-flash': ['high'],
-  'gemini-3.7-flash': ['high'],
+  'gemini-4-carbon': ['low', 'medium', 'high'],
   'gemini-3.8-flash': ['low', 'medium', 'high'],
 };
 
 const 제미나이 = {
-  최상: { model: 'gemini-3.1-pro-preview', thinking_level: 'high', 무료등급: false },
+  최상: { model: 'gemini-4-carbon', thinking_level: 'high', 무료등급: false },
   무료최상: { model: 'gemini-3.8-flash', thinking_level: 'high', 무료등급: true },
   기본: '무료최상',
-  폴백허용: false, // 모델 내리기(Pro→flash) 금지. 아래 구독대체는 같은 모델로 «문»만 바꾼다.
+  폴백허용: false, // 모델 내리기(카본→flash) 금지. 아래 구독대체는 같은 모델로 «문»만 바꾼다.
   구독대체: true, // 무료 몫 429 → 같은 모델로 Google AI 구독 통로(10-17). 부른 쪽 opts.구독대체도 있어야 탄다.
 };
 

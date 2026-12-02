@@ -104,7 +104,7 @@ test('허용하지 않았거나 몫 문제가 아니면 구독을 부르지 않�
 
 test('구독도 실패하면 Vertex로 가지 않고 두 원인을 함께 알린다', async (t) => {
   const fetch = 전송(t, [[429, 하루몫]]);
-  const 구독 = 가짜구독(new Error('Google AI 구독 통로가 지원하지 않는 픽 gemini-3.6-flash/high'));
+  const 구독 = 가짜구독(new Error('Google AI 구독 통로가 지원하지 않는 픽 gemini-3.1-pro-preview/high'));
   await assert.rejects(() => 호출.제미나이(null, model, '합성 입력', { 구독대체: true, 구독호출: 구독.fn, 환경: 깨끗한환경 }),
     /429 무료 몫 상한 — 구독 통로로 넘겼지만 실패했다\(Vertex로는 가지 않는다\): Google AI 구독 통로가 지원하지 않는 픽/);
   assert.equal(fetch.mock.callCount(), 1);

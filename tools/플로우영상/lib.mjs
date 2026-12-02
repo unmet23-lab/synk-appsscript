@@ -27,7 +27,8 @@ export async function openSpace() {
 }
 export const JSONP = V + "지시문.json";
 export const JSON_COPY = FLOW + "지시문_사본.json";
-export const VEO = "Veo 3.1 - Quality";
+// 12-05에 Omni 1.1 Flash · Veo 3.1 Fast · Veo 3.1 Quality가 지원 중단되고 Omni 1.2 Flash와 Veo 3.1 Lite만 남는다(매일 편은 OMNI 전용).
+export const VEO = "Veo 3.1 - Lite";
 export const OMNI = "Omni 1.2 Flash";
 // Flow 계정 둘(11-26 유호님 「unmet23 제미나이랑 77yuhbs 제미나이 … 둘 다 울트라」). 부르는 쪽이 V4.account로 고른다(없으면 77yuhbs).
 // 주소는 /u/<번호> 대신 메일로 연다 — 번호는 로그인 차례로 바뀐다.
@@ -423,7 +424,7 @@ export async function chooseModel(page, round, model) {
   throw new Error("멈춤 — 모델이 " + model + "로 안 바뀜(지금 " + s.model + ")");
 }
 
-// 클립 계획대로 설정: 동영상 · 프레임 · 16:9 → 모델 → (Omni 720p · Veo는 720p 칸이 있으면 720p) → 4초(Veo에 없으면 8초) → x1/x2.
+// 클립 계획대로 설정: 동영상 · 프레임 · 9:16 → 모델 → (Omni 720p · 그 밖은 720p 칸이 있으면 720p) → 길이(Omni 슬라이더 · 그 밖은 4초/8초) → x1/x2.
 // 그림을 걸기 전에 부른다(비율 · 모델을 바꾸면 칸이 다시 짜일 수 있다). 끝에 창을 닫고 칩을 읽는다.
 export async function ensureSettings(page, round, plan) {
   await openSettings(page);
@@ -449,7 +450,7 @@ export async function ensureSettings(page, round, plan) {
   } else {
     if (plan.dur) { if (has(plan.dur)) dur = plan.dur; else throw new Error("멈춤 — " + plan.dur + " 칸이 없음"); }
     else if (has("4초")) dur = "4초"; else if (has("8초")) dur = "8초";
-    if (!dur) throw new Error("멈춤 — 4초(Veo는 8초) 칸이 없음");
+    if (!dur) throw new Error("멈춤 — 4초 · 8초 칸이 없음");
     await clickInPanel(page, round, dur);
   }
   await clickInPanel(page, round, plan.n === 1 ? "x1" : "x2");

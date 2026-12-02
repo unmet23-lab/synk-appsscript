@@ -6,10 +6,10 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const 정책 = require(path.join(ROOT, 'tools', '모델정책.js'));
 
-test('🔑 제미나이 기본 = flash/high — 유호 확정(2026-08-05 "flash high로 세팅해줘") 잠금', () => {
+test('🔑 역번역 직역 대조용 제미나이 기본 = gemini-3.8-flash / high 유지 (2026-12-01 유호 확정)', () => {
   assert.strictEqual(정책.제미나이.기본, '무료최상');
   const p = 정책.제미나이설정();
-  assert.strictEqual(p.model, 'gemini-3.8-flash', '유호 지시 2026-09-03 「전부 3.8 로」와 다르다');
+  assert.strictEqual(p.model, 'gemini-3.8-flash', '역번역 기본값 gemini-3.8-flash 유지 결정(2026-12-01)과 다르다');
   assert.strictEqual(p.thinking_level, 'high');
 });
 
@@ -118,7 +118,7 @@ test('🔒 Vertex 유료 API는 명시 승인 없이는 OAuth 토큰을 만들�
 
 test('명시한 최상 API 모델과 사고 수준을 자동 변경하지 않는다', () => {
   const p = 정책.제미나이설정('최상');
-  assert.strictEqual(p.model, 'gemini-3.1-pro-preview');
+  assert.strictEqual(p.model, 'gemini-4-carbon');
   assert.strictEqual(p.thinking_level, 'high');
 });
 
@@ -129,7 +129,7 @@ test('🔑 폴백허용=false — 무료 키로 최상을 못 부르면 **말하
 test('무료최상 픽이 이름 붙어 있고, 결제 필요 여부가 표에 박혀 있다 — 등급 착오는 코드가 먼저 안다', () => {
   const p = 정책.제미나이설정('무료최상');
   assert.strictEqual(p.무료등급, true);
-  assert.strictEqual(정책.제미나이설정('최상').무료등급, false, '3.1 Pro 는 API 무료 등급이 없다(공식 FAQ) — 이게 true 로 바뀌면 누가 실측 없이 고친 것');
+  assert.strictEqual(정책.제미나이설정('최상').무료등급, false, '카본은 API 무료 등급이 없다(429 free_tier limit: 0 실측) — 이게 true 로 바뀌면 누가 실측 없이 고친 것');
 });
 
 test('두 픽 모두 사고 수준이 그 모델의 지원 목록 안이다 — 미지원 수준은 요청이 죽거나 조용히 무시된다', () => {

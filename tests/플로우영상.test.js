@@ -42,7 +42,7 @@ test('맞는 계획은 걸림 없이 지나가고 합과 예산(기본 360)을 �
 });
 
 test('Omni가 아닌 모델 · 길이와 맞지 않는 값 · 예산 넘침은 걸린다', () => {
-  const { base, 편폴더 } = 편({ _예산: 20, S1: 칸({ model: 'Veo 3.1 - Quality', cost: '100' }), S2: 칸({ dur: '8초', cost: '12', key: 'second shot' }) },
+  const { base, 편폴더 } = 편({ _예산: 20, S1: 칸({ model: 'Veo 3.1 - Lite', cost: '100' }), S2: 칸({ dur: '8초', cost: '12', key: 'second shot' }) },
     { 공통, 클립: [{ id: 'S1', prompt: 'Mongle jumps up in shock.' }, { id: 'S2', prompt: 'Mongle waits, second shot.' }] });
   try {
     const r = 점검(편폴더).문제.join('\n');
