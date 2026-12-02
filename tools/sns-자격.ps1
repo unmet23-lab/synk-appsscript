@@ -13,8 +13,8 @@ if (-not $IsWindows -and $env:OS -ne 'Windows_NT') {
   throw 'Windows 자격 증명 보관소는 Windows에서만 사용할 수 있습니다.'
 }
 
-if ($Target -notmatch '^SYNK/SNS/[A-Za-z0-9._/-]+$') {
-  throw '자격 이름은 SYNK/SNS/ 아래만 사용할 수 있습니다.'
+if ($Target -notmatch '^SYNK/(SNS|RSI)/[A-Za-z0-9._/-]+$') {
+  throw '자격 이름은 SYNK/SNS/ 또는 SYNK/RSI/ 아래만 사용할 수 있습니다.'
 }
 
 if (-not ('SynkCredentialNative' -as [type])) {
