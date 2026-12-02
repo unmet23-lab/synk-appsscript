@@ -818,12 +818,55 @@ test('no conditional job polls the PC; the status check is read-only', () => {
   const yml = name => fs.readFileSync(path.join(root, '.github/workflows', name), 'utf8').replace(/\r\n/g, '\n');
   const push = yml('conditional-qa.yml'), status = yml('conditional-qa-local.yml');
   assert.match(push, /local-coverage:\n\s+needs: hosted/); assert.doesNotMatch(push, /timeout-minutes: 160/);
-  assert.doesNotMatch(push, /cancel-in-progress: true|paths(-ignore)?:/, 'no commit is cancelled or filtered out of hosted verification');
-  assert.match(status, /workflow_run:\n\s+workflows: \[conditional-qa\]\n\s+types: \[completed\]\n\s+branches: \[master\]/, 'a delayed schedule cannot be the only trigger');
+  assert.doesNotMatch(push, /cancel-in-progress: true/, 'a running hosted verification is never cut off');
+  assert.match(status,/workflow_run:\n\s+workflows: \[conditional-qa\]\n\s+types: \[completed\]\n\s+branches: \[master\]/, 'a delayed schedule cannot be the only trigger');
   assert.match(status, /schedule:\n\s+- cron: '23 1,13 \* \* \*'/, '12-01 워크플로우 다이어트: 30분 cron을 하루 2회(12시간) 뒷받침으로 축소'); assert.doesNotMatch(status, /\*\/30/, '30분 cron은 두지 않는다'); assert.doesNotMatch(status, /^on:\n\s+push:/m, 'a push trigger would make 원격ci wait on it'); assert.match(status, /timeout-minutes: 10/); assert.doesNotMatch(status, /: write/);
   const { 판정하기 } = require('../tools/ci빨간불.js');
   const seen = 판정하기([{ workflowName: 'conditional-qa-local', event: 'workflow_run', status: 'completed', conclusion: 'failure', createdAt: '2026-11-04T00:00:00Z', headSha: 'a', databaseId: 1 }]);
   assert.equal(seen[0].상태, '빨강', 'the alert reads this trigger');
+});
+// 12-03 GitHub diet: a records-only push no longer starts Windows + Linux runners, one daily run backs the filter up,
+// and a burst of pushes queues only its newest commit behind the running one.
+test('the hosted run skips only records pushes, queues one commit per branch and runs daily', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/conditional-qa.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const { 푸시필터, 걸리나 } = require('../tools/원격ci.js');
+  const filter = 푸시필터(workflow);
+  assert.equal(filter.종류, 'paths-ignore', 'tools/원격ci.js reads the filter, so a skipped push carries the last hosted verdict');
+  assert.deepEqual(filter.패턴, ['docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/_ops/보관/**', 'docs/_ops/*.jsonl', 'docs/_ops/관문_자동화.md',
+    'docs/현장노트/**', 'docs/현장카드/**', 'docs/마케팅/기획장부/*.md', 'docs/마케팅/기획장부/보관/**', 'docs/참고카드/**', 'docs/지원사업/**', 'docs/오리진/**',
+    'docs/AI_계정과_크레딧.md', 'docs/AI_운영원칙.md', 'docs/문서_지도.md', 'AGENTS.md', 'DESIGN.md', 'GEMINI.md', 'CLAUDE.md',
+    'tools/argon-schedules/README.md', 'tools/argon-schedules/configuration/paused.json'], 'only records and operating notes; a new entry needs a read trace of the hosted tests first');
+  const hosted = [...new Set(manifest.cases.filter(row => row.route !== 'local').map(row => row.file))];
+  assert.equal(hosted.length, 45);
+  const own = fs.readdirSync(path.join(root, 'tools/conditional-qa')).map(name => `tools/conditional-qa/${name}`);
+  // tests/판본글잇기.test.js (linux) probes every docs/마케팅/<folder>/ for these two files, the planning ledger included (12-03 read trace).
+  const probed = ['판본렌더.mjs', '판본지도.json'].map(name => `docs/마케팅/기획장부/${name}`);
+  for (const file of [...hosted, ...own, ...probed, '.github/workflows/conditional-qa.yml', 'tools/원격ci.js', 'tools/argon-schedules/configuration/docs.json', 'docs/_ops/prism_접점등록.json'])
+    assert.equal(걸리나(filter, [file]), true, `${file} still starts the hosted run`);
+  assert.equal(걸리나(filter, ['docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/현장노트/git_줄끝_잠금.md', 'docs/_ops/보관/트랙_2026-11.md', 'docs/마케팅/기획장부/제작절차.md', 'AGENTS.md']), false, 'a records-only push skips it');
+  assert.equal(걸리나(filter, ['docs/_ops/트랙.md', hosted[0]]), true, 'a records push that also touches a registered test runs it');
+  assert.match(workflow, /\n  schedule:\n    - cron: '45 18 \* \* \*'/, 'the daily 03:45 KST run checks the newest master after filtered or replaced pushes');
+  assert.match(workflow, /\nconcurrency:\n  group: conditional-\$\{\{ github\.ref \}\}\n  cancel-in-progress: false\n/, 'one run at a time and one waiting run per branch, as syntax-check.yml and wide-tests.yml');
+  assert.doesNotMatch(workflow, /github\.sha \}\}\n  cancel-in-progress/, 'a group per commit let every push start its own runners');
+  // Every trigger reaches local-coverage, and wait-local has to trust each one, or that run turns red without reading the PC.
+  const events = [...workflow.split('\non:\n')[1].split(/\n(?=\S)/)[0].matchAll(/^  ([a-z_]+):/gm)].map(match => match[1]);
+  assert.deepEqual(events, ['push', 'schedule', 'workflow_dispatch']);
+  const coverage = workflow.split('\n  local-coverage:\n')[1];
+  assert.doesNotMatch(coverage.split('\n    runs-on:')[0], /event_name/, 'the daily run reads the local result too, so its green is a local pass');
+  const { TRUSTED_EVENTS } = require('../tools/conditional-qa/wait-local.cjs');
+  for (const event of events) assert.ok(TRUSTED_EVENTS.includes(event), event);
+});
+test('wait-local trusts only master runs of this repository started by a push, by hand or by the daily schedule', () => {
+  const { trusted } = require('../tools/conditional-qa/wait-local.cjs');
+  const env = event => ({ GITHUB_REPOSITORY: github.REPO, GITHUB_REF: 'refs/heads/master', GITHUB_EVENT_NAME: event });
+  for (const event of ['push', 'workflow_dispatch', 'schedule']) assert.equal(trusted(env(event)), true, event);
+  for (const event of ['pull_request', 'pull_request_target', 'workflow_run', 'repository_dispatch', '', undefined]) assert.equal(trusted(env(event)), false, String(event));
+  assert.equal(trusted({ ...env('schedule'), GITHUB_REF: 'refs/heads/other' }), false);
+  assert.equal(trusted({ ...env('schedule'), GITHUB_REPOSITORY: 'someone/fork' }), false);
+  // The script refuses before it reads or writes anything, so an untrusted run never publishes or cancels.
+  const child = require('node:child_process').spawnSync(process.execPath, [path.join(root, 'tools/conditional-qa/wait-local.cjs')],
+    { encoding: 'utf8', env: { ...process.env, ...env('pull_request'), GITHUB_SHA: commit, GITHUB_RUN_ID: '1' } });
+  assert.notEqual(child.status, 0); assert.match(child.stderr, /restricted to the trusted master branch/);
 });
 
 test('a finished commit stays flagged until its runs settle, and one cancelled after that is found again', () => {

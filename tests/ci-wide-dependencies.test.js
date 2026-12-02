@@ -260,18 +260,40 @@ test('local prototypes stay outside CI while tracked and incoming manifests requ
   assert.throws(() => checkExperienceInstalls(root, [...incomingLock, prototype + '/package.json']), /local-prototype의 npm ci/);
 });
 
-test('wide sparse checkout excludes only intended production PNGs and keeps source, tests and common inputs in the Git index', t => {
+test('the wide main checkout fetches only the contents it checks out', () => {
+  // 12-03 diet: without a blob filter every one of the five bundle jobs downloaded the media the sparse rules then left out.
+  const main = workflow.match(/      - uses: actions\/checkout@v5\n        with:\n([\s\S]*?)(?=\n      [-#])/)?.[1];
+  assert.ok(main);
+  assert.doesNotMatch(main, /repository:/, 'the first checkout is this repository');
+  assert.match(main, /\n {10}path: SYNK-appsscript\n/);
+  assert.match(main, /\n {10}filter: blob:none\n/);
+  assert.match(main, /^ {10}fetch-depth: 1\n/);
+  assert.match(main, /\n {10}sparse-checkout-cone-mode: false\n/);
+});
+
+test('wide sparse checkout excludes only intended production PNGs and episode media and keeps source, tests and common inputs in the Git index', t => {
   const { 희소목록 } = require('../tools/ci읽기대조.cjs');
   const [patterns] = 희소목록(workflow);
   assert.ok(patterns?.length);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-wide-checkout-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const omitted = ['docs/캐릭터/nested/original.PNG', 'docs/홍보물/source.png', 'docs/라디오/nested/edit.png'];
+  // Marketing episode folders (LAB_ · synkbrief_ · yuhobuilds_ · PULSE_ · PATH_) leave out their pictures and sound, in any case and at any depth.
+  const episodeMedia = ['docs/마케팅/LAB_퀴즈_20261101/컷/01.png', 'docs/마케팅/LAB_퀴즈_20261101/표지.JPG', 'docs/마케팅/LAB_x/deep/er/b.avif',
+    'docs/마케팅/synkbrief_ep_20261001/게시/표지.jpeg', 'docs/마케팅/synkbrief_ep_20261001/c.M4A', 'docs/마케팅/yuhobuilds_세션공유_20261017/audio/bgm.Mp3',
+    'docs/마케팅/PULSE_AI모델_캐스팅_20260930/명세서/img/a.webp', 'docs/마케팅/PATH_면접실_두편_20261013/voice/a.WAV'];
+  const omitted = ['docs/캐릭터/nested/original.PNG', 'docs/홍보물/source.png', 'docs/라디오/nested/edit.png', ...episodeMedia];
   const kept = ['tests/check.test.cjs', 'tools/tool.cjs', 'docs/캐릭터/nested/source.cjs', 'docs/홍보물/source.json', 'docs/라디오/source.md',
     'docs/캐릭터/photo.jpg', 'docs/캐릭터/정본_4K/몽글_본체.png', 'docs/홍보물/계정별콘텐츠_20260909/input.png',
     'docs/홍보물/마케팅실행_20260909/브랜드킷/logo.png', 'docs/홍보물/브랜드소개_20260909/input.png',
     'docs/라디오/DJ장면_20261019/구운판/input.png', 'docs/라디오/무대/input.png', 'experiences/app/assets/image.png',
-    'docs/마케팅/온라인마케팅지도/engagement/company/public/image.png'];
+    'docs/마케팅/온라인마케팅지도/engagement/company/public/image.png',
+    // What tests read inside an episode folder stays: the casting book's site pictures, the session episode's renders and every source file.
+    'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/m01/wall.webp', 'docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json',
+    'docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/full-a.wav', 'docs/마케팅/LAB_퀴즈은행/은행.json',
+    'docs/마케팅/LAB_x/remotion/src/Main.tsx', 'docs/마케팅/PATH_면접실_두편_20261013/컷표.md',
+    // Folders that are not episodes keep their media.
+    'docs/마케팅/맞춤도구/voice/samples/a.wav', 'docs/마케팅/제작양식/a.png', 'docs/마케팅/현지화/a.png', 'docs/마케팅/SHIFT_과정1편_20260921/audio/a.wav',
+    'docs/마케팅/LAB표현소개_20260901/a.png', 'docs/마케팅/yuhobuilds-ep01-rebuild-20260927/a.png', 'docs/마케팅/a.png'];
   for (const file of [...omitted, ...kept]) { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), 'fixture'); }
   const git = (args, input) => {
     const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', input, windowsHide: true });

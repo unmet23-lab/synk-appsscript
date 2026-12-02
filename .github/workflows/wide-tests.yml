@@ -50,7 +50,10 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
           path: SYNK-appsscript
-          # 시험·코드·제품 자산은 그대로 둔다. 세 제작 폴더의 큰 PNG만 빼고 공용 원본 입력은 보존한다.
+          # 체크아웃이 쓰는 파일의 내용만 받는다. 희소 규칙이 뺀 미디어는 내려받지도 않는다(12-03 다이어트).
+          filter: blob:none
+          # 시험·코드·제품 자산은 그대로 둔다. 세 제작 폴더의 큰 PNG와 마케팅 편 폴더(LAB · synkbrief · yuhobuilds · PULSE · PATH)의
+          # 그림 · 소리만 빼고 공용 원본 입력은 보존한다(맞춤도구 · 온라인마케팅지도 · 제작양식 · 현지화 같은 편 밖 폴더는 그대로 받는다).
           # 시험이 뺀 파일을 exists로 확인만 해도 마지막 읽기 대조가 실패한다.
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -64,6 +67,48 @@ jobs:
             /docs/홍보물/브랜드소개_20260909/**
             /docs/라디오/DJ장면_20261019/구운판/**
             /docs/라디오/무대/**
+            !/docs/마케팅/LAB_*/**/*.[pP][nN][gG]
+            !/docs/마케팅/LAB_*/**/*.[jJ][pP][gG]
+            !/docs/마케팅/LAB_*/**/*.[jJ][pP][eE][gG]
+            !/docs/마케팅/LAB_*/**/*.[wW][eE][bB][pP]
+            !/docs/마케팅/LAB_*/**/*.[aA][vV][iI][fF]
+            !/docs/마케팅/LAB_*/**/*.[wW][aA][vV]
+            !/docs/마케팅/LAB_*/**/*.[mM][pP]3
+            !/docs/마케팅/LAB_*/**/*.[mM]4[aA]
+            !/docs/마케팅/synkbrief_*/**/*.[pP][nN][gG]
+            !/docs/마케팅/synkbrief_*/**/*.[jJ][pP][gG]
+            !/docs/마케팅/synkbrief_*/**/*.[jJ][pP][eE][gG]
+            !/docs/마케팅/synkbrief_*/**/*.[wW][eE][bB][pP]
+            !/docs/마케팅/synkbrief_*/**/*.[aA][vV][iI][fF]
+            !/docs/마케팅/synkbrief_*/**/*.[wW][aA][vV]
+            !/docs/마케팅/synkbrief_*/**/*.[mM][pP]3
+            !/docs/마케팅/synkbrief_*/**/*.[mM]4[aA]
+            !/docs/마케팅/yuhobuilds_*/**/*.[pP][nN][gG]
+            !/docs/마케팅/yuhobuilds_*/**/*.[jJ][pP][gG]
+            !/docs/마케팅/yuhobuilds_*/**/*.[jJ][pP][eE][gG]
+            !/docs/마케팅/yuhobuilds_*/**/*.[wW][eE][bB][pP]
+            !/docs/마케팅/yuhobuilds_*/**/*.[aA][vV][iI][fF]
+            !/docs/마케팅/yuhobuilds_*/**/*.[wW][aA][vV]
+            !/docs/마케팅/yuhobuilds_*/**/*.[mM][pP]3
+            !/docs/마케팅/yuhobuilds_*/**/*.[mM]4[aA]
+            !/docs/마케팅/PULSE_*/**/*.[pP][nN][gG]
+            !/docs/마케팅/PULSE_*/**/*.[jJ][pP][gG]
+            !/docs/마케팅/PULSE_*/**/*.[jJ][pP][eE][gG]
+            !/docs/마케팅/PULSE_*/**/*.[wW][eE][bB][pP]
+            !/docs/마케팅/PULSE_*/**/*.[aA][vV][iI][fF]
+            !/docs/마케팅/PULSE_*/**/*.[wW][aA][vV]
+            !/docs/마케팅/PULSE_*/**/*.[mM][pP]3
+            !/docs/마케팅/PULSE_*/**/*.[mM]4[aA]
+            !/docs/마케팅/PATH_*/**/*.[pP][nN][gG]
+            !/docs/마케팅/PATH_*/**/*.[jJ][pP][gG]
+            !/docs/마케팅/PATH_*/**/*.[jJ][pP][eE][gG]
+            !/docs/마케팅/PATH_*/**/*.[wW][eE][bB][pP]
+            !/docs/마케팅/PATH_*/**/*.[aA][vV][iI][fF]
+            !/docs/마케팅/PATH_*/**/*.[wW][aA][vV]
+            !/docs/마케팅/PATH_*/**/*.[mM][pP]3
+            !/docs/마케팅/PATH_*/**/*.[mM]4[aA]
+            /docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**
+            /docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**
       # 형제 저장소 SYNK-talk에서 시험이 읽는 파일만 받는다(syntax-check.yml과 같은 읽기 열쇠, 2026-10-22). 형제를 쓰는 시험은
       # 저마다 특정 파일이 있을 때만 켜진다. WORLD · 교사 앱 실제 브라우저 시험(11-03)이 읽는 파일까지 넣었다 — 목록은 SYNK-talk origin/master 판으로 시험을 돌려 실제 require · 읽기를 재서 정했고,
       # lib/world-v1-server.js 등 켜짐 조건 파일을 더하면 그 조건을 보는 다른 시험도 함께 켜지니 더하기 전에 찾는다(현장노트 시험_화면확인).

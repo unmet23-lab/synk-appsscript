@@ -29,8 +29,14 @@ async function wait({ commit, root, runId, read = status, write = publish, cance
   await pause(cancelGraceMs);
   throw Error('Local verification did not finish and the cancel request did not take effect; this workflow remains incomplete.');
 }
+// The daily schedule (2026-12-03) runs the default branch's own code on its newest commit, so it is as trusted as a push.
+// It reads that commit's local result the same way: pending cancels the run, and only a matching PASS is a pass.
+const TRUSTED_EVENTS = Object.freeze(['push', 'workflow_dispatch', 'schedule']);
+function trusted(env = process.env) {
+  return env.GITHUB_REPOSITORY === REPO && env.GITHUB_REF === 'refs/heads/master' && TRUSTED_EVENTS.includes(env.GITHUB_EVENT_NAME);
+}
 if (require.main === module) {
-  if (process.env.GITHUB_REPOSITORY !== REPO || process.env.GITHUB_REF !== 'refs/heads/master' || !['push', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)) throw Error('Local requests are restricted to the trusted master branch');
+  if (!trusted()) throw Error('Local requests are restricted to the trusted master branch');
   wait({ commit: process.env.GITHUB_SHA, runId: process.env.GITHUB_RUN_ID, root: path.resolve(__dirname, '../..') }).catch(error => { console.error(error.message); process.exitCode = 1; });
 }
-module.exports = { wait };
+module.exports = { wait, trusted, TRUSTED_EVENTS };

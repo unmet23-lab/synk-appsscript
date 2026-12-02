@@ -1,15 +1,46 @@
 name: conditional-qa
 
-# All pushes on the operating branch get an exact-commit receipt. No fork/PR code is sent to the PC.
+# Pushes on the operating branch get an exact-commit receipt. No fork/PR code is sent to the PC.
+# A push that only changes records and operating notes does not start the hosted run (2026-12-03 GitHub diet). No registered
+# windows or linux test reads these paths (tests/conditional-qa.test.cjs checks the list against cases.json), the PC worker
+# still verifies every master commit, and tools/원격ci.js carries the last hosted verdict over a push this filter skips.
+# The planning ledger is filtered by its notes only: tests/판본글잇기.test.js (linux) probes every docs/마케팅/<folder>/ for
+# 판본렌더.mjs and 판본지도.json, so a file with either name there still starts the run.
 on:
   push:
+    paths-ignore:
+      - 'docs/_ops/트랙.md'
+      - 'docs/_ops/결정.md'
+      - 'docs/_ops/보관/**'
+      - 'docs/_ops/*.jsonl'
+      - 'docs/_ops/관문_자동화.md'
+      - 'docs/현장노트/**'
+      - 'docs/현장카드/**'
+      - 'docs/마케팅/기획장부/*.md'
+      - 'docs/마케팅/기획장부/보관/**'
+      - 'docs/참고카드/**'
+      - 'docs/지원사업/**'
+      - 'docs/오리진/**'
+      - 'docs/AI_계정과_크레딧.md'
+      - 'docs/AI_운영원칙.md'
+      - 'docs/문서_지도.md'
+      - 'AGENTS.md'
+      - 'DESIGN.md'
+      - 'GEMINI.md'
+      - 'CLAUDE.md'
+      - 'tools/argon-schedules/README.md'
+      - 'tools/argon-schedules/configuration/paused.json'
+  schedule:
+    - cron: '45 18 * * *' # 03:45 KST daily: the newest master is verified even when every push since was filtered or replaced
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A running run is never cut off. A newer push takes the single waiting place, so a burst of pushes queues only its newest
+# commit (as syntax-check.yml and wide-tests.yml). A replaced run never started, and a commit without a run has nothing to wake.
 concurrency:
-  group: conditional-${{ github.sha }}
+  group: conditional-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
