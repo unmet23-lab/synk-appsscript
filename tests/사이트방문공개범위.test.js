@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { checkCandidate } = require('../tools/lib/사이트방문범위.js');
+const { 공개사본범위 } = require('../tools/사이트방문/측정범위.js');
 const counter = 'assets/v10/visit-count.js';
 const manifest = 'site-visit-scope.json';
 const script = '<script type="module" src="/assets/v10/visit-count.js?v=aa"></script>';
@@ -16,6 +17,20 @@ function candidate(changes, previous = {}) {
 }
 const scope = (measured, excluded = [], retiredMeasured = []) => JSON.stringify({ version: 1, measured, excluded, retiredMeasured });
 const old = { [counter]: 'module', [manifest]: scope(['/'], ['/privacy/']), 'sitemap.xml': xml(['/', '/privacy/']), 'index.html': script, 'privacy/index.html': '<main/>' };
+test('행동 화면 공개 후보는 현재 기준에 그 화면만 더하고 실제 공개 검사기를 통과한다', () => {
+  const 기준 = { ...JSON.parse(old[manifest]), retiredMeasured: [{ path: '/old/', until: '2026-11-30T00:00:00.000Z' }], revision: 'preserved' };
+  const 원본 = structuredClone(기준);
+  const 쪽 = '/shift/ai-one-task/';
+  const 후보 = 공개사본범위(기준, 쪽);
+  assert.deepEqual(후보, { ...원본, measured: ['/', 쪽] });
+  assert.deepEqual(기준, 원본);
+  assert.deepEqual(공개사본범위(후보, 쪽), 후보);
+  assert.deepEqual(candidate({ 'shift/ai-one-task/index.html': script, [manifest]: JSON.stringify(후보) }, { ...old, [manifest]: JSON.stringify(기준) }), []);
+  assert.throws(() => 공개사본범위(기준, '/other/'), /등록/);
+  assert.throws(() => 공개사본범위({ ...기준, excluded: [쪽] }, 쪽), /제외/);
+  assert.throws(() => 공개사본범위({ ...기준, retiredMeasured: [{ ...기준.retiredMeasured[0], path: 쪽 }] }, 쪽), /퇴역/);
+  assert.throws(() => 공개사본범위({}, 쪽), /목록/);
+});
 test('new primary page is classified even when its sitemap link is forgotten', () => {
   assert.match(candidate({ 'studio/index.html': script }, old).join(), /studio/);
   assert.match(candidate({ 'en/studio/index.html': 'hello' }, old).join(), /studio/);

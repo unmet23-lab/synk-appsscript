@@ -1,0 +1,375 @@
+import { ROLES, TASKS, PAIR, TRIED_ON } from './data.mjs';
+import {
+  localDateKey, roleById, tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes,
+  addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore,
+} from './core.mjs';
+
+const app = document.getElementById('app');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CHATGPT = 'https://chatgpt.com/';
+
+/** 작은 요소 만들기. 글은 늘 textContent로 넣는다 */
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+let store;
+let state;
+let view = { name: 'intro' };
+
+const save = () => store.save(state);
+
+function top(backTo) {
+  return h('header', { class: 'top' },
+    backTo ? h('button', { type: 'button', class: 'back', onclick: backTo.go }, h('span', { 'aria-hidden': 'true' }, '←'), backTo.label) : h('span', { class: 'brand' }, 'SYNK SHIFT'),
+    h('span', { class: 'meta' }, '로그인 없이 3분'));
+}
+
+function show(...nodes) {
+  app.replaceChildren(...nodes);
+  window.scrollTo(0, 0);
+}
+
+/* ── 첫 화면: 한 문장과 전후 한 쌍 ───────────────────────────── */
+function renderIntro() {
+  const t = totals(state);
+  const last = state.last && TASKS[state.last.task] ? state.last : null;
+  const draft = state.draft;
+  show(
+    top(null),
+    h('section', { class: 'intro' },
+      h('h1', {}, '내 일 하나,', h('br'), '오늘 AI로 줄여 봐요'),
+      h('p', { class: 'lead' }, '요청을 한 줄만 고쳐도 AI가 주는 답이 이렇게 달라져요.'),
+      draft
+        ? h('button', { type: 'button', class: 'primary', onclick: () => openTask(draft.role, draft.task, draft.values) }, `하던 「${TASKS[draft.task].title}」 이어서 하기`)
+        : h('button', { type: 'button', class: 'primary', onclick: () => go({ name: 'pick' }) }, '내 일로 해 보기'),
+      draft ? h('button', { type: 'button', class: 'quiet', onclick: () => go({ name: 'pick' }) }, '다른 일 고르기') : null,
+      !draft && last ? h('button', { type: 'button', class: 'quiet', onclick: () => openTask(last.role, last.task) }, `지난번 「${TASKS[last.task].title}」 한 번 더`) : null,
+      h('div', { class: 'pair' },
+        h('figure', { class: 'case bad' },
+          h('figcaption', {}, '이렇게 물으면'),
+          h('p', { class: 'ask' }, PAIR.bad.ask),
+          h('p', { class: 'got-label' }, 'AI의 답'),
+          h('p', { class: 'got' }, PAIR.bad.got)),
+        h('figure', { class: 'case good' },
+          h('figcaption', {}, '이렇게 고치면'),
+          h('p', { class: 'ask' }, PAIR.good.ask),
+          h('p', { class: 'got-label' }, 'AI의 답'),
+          h('p', { class: 'got' }, PAIR.good.got))),
+      h('p', { class: 'tried' }, `${dateKo(TRIED_ON)}에 두 요청을 GPT에 넣어 받은 답이에요.`),
+      t.count ? h('p', { class: 'sofar' }, sofarLine(t)) : null,
+      h('p', { class: 'note' }, '적은 내용과 시간 기록은 이 기기에만 남아요.')),
+  );
+}
+
+function sofarLine(t) {
+  if (t.net > 0) return `지금까지 ${t.count}번 해서 ${formatMinutes(t.net)}을 줄였어요.`;
+  return `지금까지 ${t.count}번 해 봤어요.`;
+}
+
+const dateKo = (key) => `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일`;
+
+/* ── 고르기: 내 일 → 오래 걸리는 일 하나 ───────────────────────── */
+function renderPick() {
+  const roleId = view.role || null;
+  const groove = h('div', { class: 'groove', role: 'radiogroup', 'aria-label': '내 일' },
+    ROLES.map((r) => h('button', {
+      type: 'button', role: 'radio', class: `pill${r.id === roleId ? ' on' : ''}`, 'aria-checked': r.id === roleId ? 'true' : 'false',
+      onclick: () => { view = { name: 'pick', role: r.id }; renderPick(); focusTasks(); },
+    }, r.label)));
+  const list = roleId
+    ? h('div', { class: 'tasks', id: 'tasks' },
+      h('h2', {}, '가장 오래 걸리는 일 하나를 골라요'),
+      h('ul', { class: 'task-list' }, tasksFor(roleId).map((t) => h('li', {},
+        h('button', { type: 'button', class: 'task', onclick: () => openTask(roleId, t.id) },
+          h('span', { class: 'task-title' }, t.title),
+          h('span', { class: 'task-sub' }, t.sub),
+          lastRunOf(state, t.id) ? h('span', { class: 'task-done' }, '해 본 일') : null)))))
+    : null;
+  const keepY = window.scrollY;
+  app.replaceChildren(
+    top({ label: '처음으로', go: () => go({ name: 'intro' }) }),
+    h('section', { class: 'pick' },
+      h('h1', {}, '어떤 일을 하세요?'),
+      groove,
+      list),
+  );
+  window.scrollTo(0, roleId ? keepY : 0);
+}
+
+function focusTasks() {
+  const el = document.getElementById('tasks');
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  if (r.bottom > window.innerHeight) window.scrollTo({ top: window.scrollY + r.top - 16, behavior: still ? 'auto' : 'smooth' });
+}
+
+/* ── 빈칸 채우기 → 복사 → 붙여 넣기 → 시간 재기 ───────────────── */
+function openTask(roleId, taskId, values) {
+  const kept = state.kept[taskId] || {};
+  const v = { ...kept, ...(values || {}) };
+  const same = state.draft && state.draft.task === taskId && state.draft.role === roleId;
+  state = setDraft(state, { role: roleId, task: taskId, values: v, copiedAt: same ? state.draft.copiedAt : undefined });
+  save();
+  go({ name: 'fill', role: roleId, task: taskId });
+}
+
+function renderFill() {
+  const { role: roleId, task: taskId } = view;
+  const task = TASKS[taskId];
+  const examples = examplesFor(taskId, roleId);
+  const values = { ...(state.draft?.values || {}) };
+
+  const preview = h('div', { class: 'prompt', id: 'prompt', tabindex: '-1', 'aria-label': '완성된 요청문' });
+  const copyNote = h('p', { id: 'copy-note', class: 'copy-note', 'aria-live': 'polite' });
+  const after = h('div', { class: 'after', id: 'after' });
+  let invalidField = null;
+
+  const paint = () => {
+    const p = fillPrompt(taskId, values);
+    preview.replaceChildren(...p.parts.map((part) => (part.field
+      ? h('span', { class: part.empty ? 'hole' : 'filled' }, part.empty ? `「${part.text}」` : part.text)
+      : part.text)));
+    return p;
+  };
+
+  const updateDraft = () => {
+    paint();
+    invalidField?.removeAttribute('aria-describedby');
+    invalidField = null;
+    copyNote.textContent = '';
+    copyNote.className = 'copy-note';
+    copyBtn.textContent = '요청문 복사하기';
+    state = setDraft(state, { role: roleId, task: taskId, values, copiedAt: state.draft?.copiedAt });
+    save();
+  };
+
+  const inputs = {};
+  const fields = task.fields.map((f) => {
+    const id = `f-${f.key}`;
+    const attrs = {
+      id, name: f.key, value: values[f.key] || '', placeholder: `예: ${examples[f.key].replace(/\n/g, ' / ')}`,
+      oninput: (e) => { values[f.key] = e.target.value; updateDraft(); },
+      autocomplete: 'off', spellcheck: 'false',
+    };
+    const input = f.long ? h('textarea', { ...attrs, rows: '6' }) : h('input', { ...attrs, type: 'text', enterkeyhint: 'next' });
+    inputs[f.key] = input;
+    return h('div', { class: 'field' }, h('label', { for: id }, f.label, f.keep ? h('span', { class: 'kept' }, ' 다음에도 기억해요') : null), input);
+  });
+
+  const fillExample = () => {
+    for (const f of task.fields) { values[f.key] = examples[f.key]; inputs[f.key].value = examples[f.key]; }
+    updateDraft();
+  };
+
+  const copyBtn = h('button', { type: 'button', class: 'primary', onclick: () => doCopy() }, '요청문 복사하기');
+
+  async function doCopy() {
+    const p = paint();
+    if (p.missing.length) {
+      const f = task.fields.find((x) => x.key === p.missing[0]);
+      const input = inputs[f.key];
+      invalidField = input;
+      input.setAttribute('aria-describedby', copyNote.id);
+      input.after(copyNote);
+      copyNote.textContent = `「${f.label}」 칸을 먼저 채워 주세요. 비워 두면 AI가 짐작으로 채워요.`;
+      copyNote.className = 'copy-note warn';
+      input.focus();
+      return;
+    }
+    copyBtn.after(copyNote);
+    const ok = await copyText(p.text);
+    if (ok) {
+      copyNote.textContent = '복사했어요. 이제 ChatGPT에 붙여 넣어요.';
+      copyNote.className = 'copy-note ok';
+      copyBtn.textContent = '다시 복사하기';
+    } else {
+      selectNode(preview);
+      copyNote.textContent = '이 브라우저는 바로 복사가 막혀 있어요. 요청문을 골라 두었으니 길게 눌러 「복사」를 눌러 주세요.';
+      copyNote.className = 'copy-note warn';
+    }
+    if (ok && !state.draft?.copiedAt) {
+      state = setDraft(state, { role: roleId, task: taskId, values, copiedAt: Date.now() });
+      save();
+    }
+    paintAfter(true, !ok);
+  }
+
+  function paintAfter(scroll, manualCopy = false) {
+    if (!state.draft?.copiedAt && !manualCopy) { after.replaceChildren(); return; }
+    after.replaceChildren(...afterBlock(task, roleId, taskId, values));
+    if (scroll) {
+      requestAnimationFrame(() => {
+        const r = after.getBoundingClientRect();
+        if (r.top > window.innerHeight * 0.6) window.scrollTo({ top: window.scrollY + r.top - 120, behavior: still ? 'auto' : 'smooth' });
+      });
+    }
+  }
+
+  show(
+    top({ label: '다른 일 고르기', go: () => go({ name: 'pick', role: roleId }) }),
+    h('section', { class: 'fill' },
+      h('p', { class: 'step' }, '1  빈칸을 채워요'),
+      h('h1', {}, task.title),
+      h('p', { class: 'lead' }, '오늘 실제로 할 일을 그대로 적어 주세요. 이 글은 이 기기 밖으로 나가지 않아요.'),
+      fields,
+      h('button', { type: 'button', class: 'quiet left', onclick: fillExample }, '예시로 채워 보기'),
+      h('p', { class: 'step' }, '2  요청문을 복사해요'),
+      preview,
+      copyBtn,
+      copyNote,
+      h('details', { class: 'tried-box' },
+        h('summary', {}, `직접 돌려 봤어요 (${TRIED_ON.replaceAll('-', '.')})`),
+        h('p', { class: 'tried-lead' }, `${roleById(task.triedRole).label} 예시로 채웠을 때 GPT가 준 답의 일부예요.`),
+        h('p', { class: 'tried-text' }, task.tried)),
+      after),
+  );
+  paint();
+  paintAfter(false);
+}
+
+function afterBlock(task, roleId, taskId, values) {
+  const since = minutesSince(state.draft?.copiedAt, Date.now());
+  const before = h('input', { id: 'm-before', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', placeholder: '예: 40' });
+  const aiTime = h('input', { id: 'm-after', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', placeholder: since ? `예: ${since}` : '예: 15' });
+  const prev = lastRunOf(state, taskId);
+  if (prev) before.value = String(prev.before);
+  const err = h('p', { class: 'copy-note', 'aria-live': 'polite' });
+  for (const field of [before, aiTime]) {
+    field.addEventListener('input', () => {
+      if (parseMinutes(before.value) && parseMinutes(aiTime.value)) {
+        err.textContent = '';
+        err.className = 'copy-note';
+      }
+    });
+  }
+  const submit = () => {
+    const b = parseMinutes(before.value);
+    const a = parseMinutes(aiTime.value);
+    if (!b || !a) {
+      err.textContent = '1분에서 600분 사이의 숫자로 두 칸을 모두 적어 주세요.';
+      err.className = 'copy-note warn';
+      (b ? aiTime : before).focus();
+      return;
+    }
+    const today = localDateKey();
+    state = addRun(state, { date: today, role: roleId, task: taskId, before: b, after: a, values });
+    save();
+    go({ name: 'done', role: roleId, task: taskId, before: b, after: a });
+  };
+  return [
+    h('p', { class: 'step' }, '3  ChatGPT에 붙여 넣어요'),
+    h('a', { class: 'secondary', href: CHATGPT, target: '_blank', rel: 'noopener' }, 'ChatGPT 열기', h('span', { 'aria-hidden': 'true' }, ' ↗')),
+    h('p', { class: 'hint' }, '휴대폰에 앱이 있으면 앱에, 없으면 열린 창의 입력칸에 붙여 넣으면 돼요. 무료로 쓸 수 있어요.'),
+    h('div', { class: 'check' },
+      h('p', { class: 'check-head' }, '답이 나오면 이것부터 보세요'),
+      h('p', { class: 'check-text' }, task.check),
+      h('p', { class: 'check-text' }, '「[확인 필요]」라고 적힌 곳은 내가 직접 채워요.'),
+      h('p', { class: 'src' }, 'AI가 약한 일을 그대로 믿은 사람들은 정답률이 19%p 떨어졌어요. 하버드 경영대학원과 BCG 연구, 2023')),
+    h('p', { class: 'step' }, '4  걸린 시간을 직접 재요'),
+    h('div', { class: 'times' },
+      h('div', { class: 'field' }, h('label', { for: 'm-before' }, '평소에는 몇 분 걸렸나요?'), h('div', { class: 'unit' }, before, h('span', {}, '분'))),
+      h('div', { class: 'field' }, h('label', { for: 'm-after' }, 'AI로는 몇 분 걸렸나요?'), h('div', { class: 'unit' }, aiTime, h('span', {}, '분')))),
+    h('p', { class: 'hint' }, since ? `확인하고 고친 시간까지 넣어 주세요. 복사한 지 ${formatMinutes(since)} 지났어요.` : '확인하고 고친 시간까지 넣어 주세요.'),
+    h('button', { type: 'button', class: 'primary', onclick: submit }, '줄인 시간 보기'),
+    err,
+    h('p', { class: 'src' }, '직장인 453명이 자기 일의 글쓰기를 AI와 하자 평균 40% 빨라졌어요. 내 일은 직접 재 봐야 알아요. Science, 2023'),
+  ];
+}
+
+/* ── 끝: 오늘 줄인 시간과 「내일 같은 일에 한 번 더」 ────────────── */
+function renderDone() {
+  const { task: taskId, before, after } = view;
+  const task = TASKS[taskId];
+  const c = compare(before, after);
+  const t = totals(state);
+  const run = streak(state, localDateKey());
+  const keepLabels = task.fields.filter((f) => f.keep && state.kept[taskId]?.[f.key]).map((f) => `「${f.label}」`);
+  const head = c.kind === 'saved'
+    ? [h('p', { class: 'kicker' }, '오늘 줄인 시간'), h('p', { class: 'big' }, formatMinutes(c.diff)), h('p', { class: 'lead' }, `평소 ${formatMinutes(before)}에서 AI로 ${formatMinutes(after)}, ${c.pct}% 줄었어요.`)]
+    : [h('p', { class: 'kicker' }, '오늘 잰 시간'), h('p', { class: 'big' }, c.kind === 'same' ? '그대로예요' : `${formatMinutes(c.diff)} 더 걸렸어요`),
+      h('p', { class: 'lead' }, `평소 ${formatMinutes(before)}, AI로 ${formatMinutes(after)}. 처음엔 확인하느라 더 걸리기도 해요.`)];
+  show(
+    top({ label: '처음으로', go: () => go({ name: 'intro' }) }),
+    h('section', { class: 'done' },
+      h('p', { class: 'step' }, task.title),
+      ...head,
+      c.kind === 'saved' ? null : h('div', { class: 'check' },
+        h('p', { class: 'check-head' }, '다음에 바꿔 볼 빈칸 하나'),
+        h('p', { class: 'check-text' }, task.next.tip),
+        h('p', { class: 'check-text' }, task.check)),
+      h('div', { class: 'card' },
+        h('h2', {}, '이 기기에 쌓인 기록'),
+        h('dl', { class: 'stats' },
+          h('div', {}, h('dt', {}, '해 본 횟수'), h('dd', {}, `${t.count}번`)),
+          h('div', {}, h('dt', {}, '줄인 시간'), h('dd', {}, t.net > 0 ? formatMinutes(t.net) : '아직 없어요')),
+          h('div', {}, h('dt', {}, '이어서 한 날'), h('dd', {}, `${run}일째`)))),
+      h('p', { class: 'tomorrow' }, '내일 같은 일에 한 번 더 해 봐요'),
+      h('p', { class: 'note center' }, keepLabels.length
+        ? `이 쪽을 다시 열면 ${keepLabels.join(', ')} 칸은 오늘 쓴 그대로 채워져 있어요.`
+        : '이 쪽을 다시 열면 오늘 고른 일로 바로 갈 수 있어요.'),
+      store.ok ? null : h('p', { class: 'note center' }, '이 브라우저는 기록을 저장하지 못해요. 창을 닫으면 오늘 기록이 사라져요.'),
+      h('button', { type: 'button', class: 'quiet', onclick: clearAll }, '이 기기의 기록 지우기')),
+  );
+}
+
+function clearAll() {
+  if (!confirm('이 기기에 남은 기록과 기억해 둔 칸을 모두 지울까요?')) return;
+  store.clear();
+  state = store.load();
+  go({ name: 'intro' });
+}
+
+/* ── 복사: 막히면 글을 골라 두고 길게 눌러 복사하라고 한다 ─────── */
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* 아래 옛 방식으로 */ }
+  try {
+    const ta = h('textarea', { class: 'offscreen', readonly: true, 'aria-hidden': 'true' });
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
+
+function selectNode(node) {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  node.focus({ preventScroll: false });
+}
+
+function go(next) {
+  view = next;
+  if (next.name === 'intro') renderIntro();
+  else if (next.name === 'pick') renderPick();
+  else if (next.name === 'fill') renderFill();
+  else renderDone();
+}
+
+function start() {
+  store = makeStore(() => window.localStorage);
+  state = store.load();
+  go({ name: 'intro' });
+}
+
+start();

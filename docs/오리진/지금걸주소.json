@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "links": [
+    {
+      "brand": "lab",
+      "channels": ["youtube", "instagram", "facebook", "tiktok", "telegram"],
+      "languages": ["en", "mn"],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "synkbrief",
+      "channels": ["youtube", "instagram", "tiktok"],
+      "languages": ["ko"],
+      "url": "https://synk.im/shift/ai-one-task/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "yuhobuilds",
+      "channels": ["youtube", "instagram"],
+      "languages": ["ko"],
+      "url": "https://synk.im/shift/ai-one-task/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "shift_blog",
+      "channels": ["naver-blog"],
+      "languages": ["ko"],
+      "url": "https://synk.im/shift/ai-one-task/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    }
+  ]
+}
