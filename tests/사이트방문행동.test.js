@@ -9,7 +9,7 @@ const { 돌리기, 숫자줄, 보기글 } = require('../tools/사이트방문/�
 const { 요약쓰기, 행동보기글 } = require('../tools/사이트방문/요약.js');
 const { 재계산 } = require('../tools/사이트방문/재집계.js');
 const 설정 = require('../tools/사이트방문/설정.json');
-const { 범위읽기 } = require('../tools/사이트방문/측정범위.js');
+const { 범위읽기, 마감범위 } = require('../tools/사이트방문/측정범위.js');
 const { 마감판독 } = require('../tools/사이트방문/방문셈.js');
 
 const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/';
@@ -148,6 +148,46 @@ test('공개 범위, 캐시, 동봉본을 구분하고, 수집 실패 때 옛 �
   assert.equal(숫자줄(실패).화면별행동, undefined);
   const 옛범위 = await 범위읽기({ 설정, 지금: new Date('2026-11-30T09:00Z'), 공개확인: false });
   assert.equal(옛범위.measured.includes(관용구), false);
+});
+
+test('동봉본은 공개 확인 시각부터 SHIFT를 승인하고, 최신 제외·퇴역 캐시와 당시 마감을 보존한다', async () => {
+  const 직전 = '2026-12-02T16:35:45.752Z', 공개 = '2026-12-02T16:35:45.753Z', 이후 = '2026-12-02T16:37:00.000Z';
+  const 조회 = (때, 앞요약) => 범위읽기({ 설정, 지금: new Date(때), 앞요약, 공개확인: false });
+  const 구판 = await 조회(직전);
+  const 신판 = await 조회(공개, { 범위: { ...구판, 확인때: 직전 } });
+  assert.deepEqual(구판.measured, require('../tools/사이트방문/site-visit-scope-20261202.json').measured);
+  assert.ok(!구판.measured.includes(업무));
+  assert.deepEqual(신판.measured, require('../tools/사이트방문/site-visit-scope.json').measured);
+  assert.ok(신판.measured.includes(업무));
+  assert.deepEqual(구판.excluded, 신판.excluded);
+  assert.deepEqual(구판.retiredMeasured, 신판.retiredMeasured);
+  assert.equal(신판.확인때, null);
+
+  const 미래 = { ...신판, 확인때: 이후 };
+  assert.deepEqual(await 조회(직전, { 현재범위: 미래 }), 구판);
+  const 퇴역 = { ...구판, 확인때: 공개, excluded: [...구판.excluded, 업무], retiredMeasured: [...구판.retiredMeasured, { path: 업무, until: 공개 }] };
+  const 현재 = await 조회(공개, { 현재범위: 미래, 범위: 퇴역 });
+  assert.equal(현재.상태, '마지막 확인본 사용');
+  assert.ok(!현재.measured.includes(업무));
+  assert.deepEqual(현재.excluded, 퇴역.excluded);
+  assert.deepEqual(현재.retiredMeasured, 퇴역.retiredMeasured);
+
+  const 개별확인 = { ...구판, measured: ['/', 관용구, '/event/'], 확인때: 직전 };
+  assert.deepEqual(마감범위(설정, 신판, 직전, { 만든때: 직전, 범위: 개별확인 }).measured, 개별확인.measured);
+  assert.deepEqual(마감범위(설정, 신판, 직전, { 만든때: 직전, 범위: 미래 }).measured, 구판.measured);
+  assert.equal(마감범위(설정, 신판, 공개), 신판);
+  const 같은판최신 = { ...현재, 확인때: 이후 };
+  assert.equal(마감범위(설정, 같은판최신, 공개, { 만든때: 공개, 범위: 신판 }), 같은판최신);
+});
+
+test('공개 뒤 첫 오프라인 수집은 SHIFT 공개 직전의 복사와 전환율 분모를 소급하지 않는다', async t => {
+  const 직전 = '2026-12-02T16:35:45.752Z', 공개 = '2026-12-02T16:35:45.753Z';
+  const 업무방문 = { ...방문, 쪽: 업무 };
+  const 행들 = [줄(방문, 직전), 줄(업무방문, 직전), 줄(복사, 직전), 줄(업무방문, 공개), 줄(복사, 공개)];
+  const s = await 모으기(임시폴더(t), 행들, { 범위: null, 지금: '2026-12-02T16:36:00Z' });
+  assert.equal(s.행동수집범위.하한[업무], 공개);
+  assert.match(행동보기글(s, 업무), /방문 1회, 핵심 행동 1건 .*전환율 100%/);
+  assert.equal(s.방문.본쪽, 3);
 });
 
 test('방문 재집계를 반복해도 같은 마감의 행동과 과거 장부가 보존된다', async t => {

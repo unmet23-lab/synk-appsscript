@@ -37,6 +37,7 @@ test('관용구 공개 후보는 원본과 분리하고 명시한 현재 측정 
   assert.equal(fs.readFileSync(path.join(원본, 'app.js'), 'utf8'), 원문);
   assert.ok(사본.includes('./core-action.mjs'));
   assert.ok(받아('core-action.mjs').includes('idiom_daily_complete'));
+  assert.match(받아('style.css'), /\.literal\s*>\s*\.en(?:\[lang="?en"?\])?\s*\{\s*color:\s*var\(--muted\)/);
   assert.equal((받아('index.html').match(/visit-count\.js/g) || []).length, 1);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력,'site-visit-scope.json'))), {
     version:1, measured:['/', 관용구], excluded:[], note:'유지'
@@ -47,6 +48,34 @@ test('관용구 공개 후보는 원본과 분리하고 명시한 현재 측정 
     원문.replace('store.save(state);','store.save(state);\n  store.save(state);')]) {
     assert.throws(() => 화면앱(관용구, 수정), /한 곳/);
   }
+});
+
+test('관용구의 진행 점을 이름 있는 한 그림으로 읽고 원본이 수정돼 있어도 역할을 중복하지 않는다', async () => {
+  const { 화면앱 } = await 공개도구;
+  const { parse } = require('acorn');
+  const 원문 = fs.readFileSync(path.resolve(__dirname, '../experiences/idiom-daily/app.js'), 'utf8');
+  const 기대 = 화면앱(관용구, 원문);
+  const 함수들 = parse(기대, { ecmaVersion:'latest', sourceType:'module' }).body;
+  const 함수 = 함수들.find(n => n.id?.name === 'top');
+  const h = (종류, 속성, ...자식) => ({ 종류, 속성, 자식 });
+  const 머리 = require('node:vm').runInNewContext('(' + 기대.slice(함수.start, 함수.end) + ')', { h });
+  for (const 차례 of [0, 1, 2]) {
+    const 날 = { a:[0, 1, 2].map(i => i < 차례 ? true : null) };
+    const 진행 = 머리(날, 차례).자식.find(n => n.속성.class === 'steps');
+    assert.equal(진행.속성.role, 'img');
+    assert.equal(진행.속성['aria-label'], `세 문제 가운데 ${차례 + 1}번째`);
+  }
+  const 역할있음 = 원문.replace("class: 'steps'", "role: 'img', class: 'steps'");
+  assert.equal(화면앱(관용구, 역할있음), 기대);
+  assert.throws(() => 화면앱(관용구, 원문.replace("class: 'steps'", "role: 'button', class: 'steps'")), /역할/);
+  const 지시문 = 함수들.find(n => n.id?.name === 'questionHead');
+  const 질문 = require('node:vm').runInNewContext('(' + 기대.slice(지시문.start, 지시문.end) + ')', {
+    h, ASK:{ blank:['빈칸 질문', 'Question'] }, en:글 => 글, exampleParts:() => [],
+  });
+  const 빈칸 = 질문({ example:{ ko:'문장' } }, { format:'blank' });
+  assert.equal(빈칸.filter(n => n.종류 === 'h1').length, 1);
+  assert.equal(빈칸[0].종류, 'h1');
+  assert.equal(빈칸[0].속성.class, 'ask');
 });
 
 test('SHIFT는 실제 복사의 성공 분기 하나를 확인하고 자산이나 원본이 바뀌면 새 후보를 남기지 않는다', async t => {

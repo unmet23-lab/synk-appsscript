@@ -23,6 +23,30 @@ function 함수문장(문장들, 이름) {
   return 하나(문장들.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === 이름), 이름).body.body;
 }
 
+function 클래스요소(n, 이름) {
+  return n?.callee?.name === 'h' && n.arguments[1]?.properties?.some(p =>
+    (p.key?.name ?? p.key?.value) === 'class' && p.value.value === 이름);
+}
+
+function 진행그림속성(문장들) {
+  const 반환 = 하나(함수문장(문장들, 'top').filter(n => n.type === 'ReturnStatement'), '관용구 머리글');
+  const 자식 = 반환.argument?.arguments || [];
+  const 진행 = 하나(자식.filter(n => 클래스요소(n, 'steps') && n.arguments[0]?.value === 'div'), '관용구 진행 표시');
+  const 속성 = 진행.arguments[1];
+  하나(속성.properties.filter(p => p.key?.value === 'aria-label'), '관용구 진행 이름');
+  const 역할 = 속성.properties.filter(p => (p.key?.name ?? p.key?.value) === 'role');
+  if (역할.length && (역할.length !== 1 || 역할[0].value.value !== 'img')) throw new Error('관용구 진행 표시의 역할을 확인하세요.');
+  return 역할.length ? null : 속성.start + 1;
+}
+
+function 빈칸지시요소(문장들) {
+  const 질문 = 함수문장(문장들, 'questionHead');
+  const 빈칸 = 하나(질문.filter(n => n.type === 'IfStatement' && n.test.operator === '===' &&
+    n.test.left?.object?.name === 'q' && n.test.left.property?.name === 'format' && n.test.right.value === 'blank'), '빈칸 문제');
+  const 요소들 = 빈칸.consequent.body.map(n => n.expression?.arguments?.[0]);
+  return 하나(요소들.filter(n => 클래스요소(n, 'ask')), '빈칸 지시문').arguments[0];
+}
+
 // 기존 함수 안의 실제 JS 문장만 고른다. 주석이나 다른 함수에 같은 문자열이 있어도 주입하지 않는다.
 export function 화면앱(쪽, 원문) {
   const 코드 = 원문.replaceAll('\r\n', '\n');
@@ -37,8 +61,16 @@ export function 화면앱(쪽, 원문) {
     const 날 = 위치(몸, 'const day = state.days[today];');
     const 끝 = 위치(몸, 'const last = isDone(day);');
     if (!(답.end <= 저장.start && 저장.end <= 날.start && 날.end <= 끝.start)) throw new Error('답 확정 순서가 달라졌습니다.');
-    return 코드.slice(0, 답.start) + "const wasDone = isDone(state.days[today]);" + '\n  ' + 코드.slice(답.start, 끝.end)
-      + '\n  ' + "if (!wasDone && last) import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});" + 코드.slice(끝.end);
+    const 수정 = [[답.start, 답.start, "const wasDone = isDone(state.days[today]);\n  "],
+      [끝.end, 끝.end, "\n  if (!wasDone && last) import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});"]];
+    const 진행자리 = 진행그림속성(문장들);
+    if (진행자리 !== null) 수정.push([진행자리, 진행자리, " role: 'img',"]);
+    const 지시 = 빈칸지시요소(문장들);
+    if (!['p', 'h1'].includes(지시.value)) throw new Error('빈칸 지시문의 제목 구조를 확인하세요.');
+    if (지시.value === 'p') 수정.push([지시.start, 지시.end, "'h1'"]);
+    let 사본 = 코드;
+    for (const [시작, 끝, 글] of 수정.sort((a, b) => b[0] - a[0])) 사본 = 사본.slice(0, 시작) + 글 + 사본.slice(끝);
+    return 사본;
   }
   if (쪽 !== 업무) throw new Error('등록되지 않은 화면입니다.');
   const 몸 = 함수문장(함수문장(문장들, 'renderFill'), 'doCopy');
@@ -180,6 +212,12 @@ export function 공개사본({ 원본, 기준, 경로, 출력 }) {
   if (!원본거리.startsWith('..' + path.sep) && !path.isAbsolute(원본거리)) throw new Error('원본 안에는 출력할 수 없습니다.');
   const 파일들 = 모아읽기(원본폴더, 경로);
   파일들.set('app.js', 화면앱(경로, 파일들.get('app.js').toString('utf8')));
+  if (경로 === 관용구) {
+    // 직역 문제의 보조 영문만 같은 상자에서 이미 쓰는 보조 글자색으로 맞춘다.
+    const 규칙 = '.literal>.en[lang=en]{color:var(--muted)}';
+    const 스타일 = 파일들.get('style.css').toString('utf8');
+    if (!스타일.includes(규칙)) 파일들.set('style.css', 스타일 + '\n' + 규칙 + '\n');
+  }
   파일들.set('index.html', 화면HTML(파일들.get('index.html').toString('utf8'), 파일들, 경로));
   파일들.set('core-action.mjs', 행동모듈(경로));
   const 임시 = fs.mkdtempSync(path.join(부모, '.core-action-'));

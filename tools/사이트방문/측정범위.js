@@ -4,6 +4,13 @@
 // 설문 응답에서 본 경로는 공개 목록을 넓히는 근거로 쓰지 않는다.
 const 주소 = 'https://synk.im/site-visit-scope.json';
 const 행동화면 = Object.keys(require('./핵심행동목록.json'));
+const 관용구공개때 = '2026-12-02T00:36:31.000Z';
+const 업무공개때 = '2026-12-02T16:35:45.753Z';
+const 업무화면 = '/shift/ai-one-task/';
+
+function 동봉적용때(설정, 시각) {
+  return [업무공개때, 관용구공개때, 설정.측정범위변경?.적용때].find(때 => Date.parse(때) <= 시각) || null;
+}
 function 공개경로(p) {
   if (typeof p !== 'string' || p.length > 80) return false;
   if (/^\/(?:[a-z0-9_-]+\/)*$/.test(p)) return true;
@@ -54,17 +61,19 @@ async function 범위읽기({ 설정, 앞요약, fetch기, 지금, 공개확인 
     const 목록 = 범위검사(await r.json());
     return { ...목록, 상태: '공개본 확인', 확인때: 지금.toISOString() };
   } catch {
-    const 보존 = 앞요약?.현재범위 || 앞요약?.범위;
-    const 변경때 = Date.parse(설정.측정범위변경?.적용때);
-    const 더최근공개 = 보존?.확인때 && Date.parse(보존.확인때) < 변경때 && 변경때 <= +지금;
-    if (보존?.확인때 && !더최근공개) {
+    const 적용때 = 동봉적용때(설정, +지금);
+    const 하한 = 적용때 ? Date.parse(적용때) : -Infinity;
+    const 캐시들 = [앞요약?.현재범위, 앞요약?.범위]
+      .filter(범위 => Date.parse(범위?.확인때) >= 하한 && Date.parse(범위?.확인때) <= +지금)
+      .sort((가, 나) => Date.parse(나.확인때) - Date.parse(가.확인때));
+    for (const 보존 of 캐시들) {
       try {
         const 목록 = 저장범위(보존, 보존.확인때);
         return { ...목록, 상태: '마지막 확인본 사용', 확인때: 보존.확인때 };
-      } catch { /* 깨진 이전 목록 대신 동봉본을 쓴다. */ }
+      } catch { /* 깨진 캐시를 건너뛰고 확인된 다음 목록을 살핀다. */ }
     }
     try {
-      return { ...동봉범위(설정, +지금), 상태: '동봉 목록 사용', 확인때: null };
+      return { ...동봉범위(설정, +지금), 상태: '동봉 목록 사용', 확인때: null, 동봉적용때: 적용때 };
     } catch {
       return { version: 1, measured: [], excluded: [], retiredMeasured: [], 상태: '사용 가능한 범위 없음', 확인때: null };
     }
@@ -73,8 +82,8 @@ async function 범위읽기({ 설정, 앞요약, fetch기, 지금, 공개확인 
 
 // 11:15의 운영 스냅샷과 16:50의 공개 변경은 서로 다른 목록이다.
 function 동봉범위(설정, 시각) {
-  // 이 파일에 관용구 페이지가 추가된 사본부터 쓴다. 11월 마감의 기준은 아래에서 복원한다.
-  if (시각 >= Date.parse('2026-12-02T09:36:31+09:00')) return 범위검사(require('./site-visit-scope.json'));
+  if (시각 >= Date.parse(업무공개때)) return 범위검사(require('./site-visit-scope.json'));
+  if (시각 >= Date.parse(관용구공개때)) return 범위검사(require('./site-visit-scope-20261202.json'));
   const 변경 = 설정.측정범위변경;
   const 이후 = 변경 && 시각 >= Date.parse(변경.적용때);
   const retiredMeasured = 이후 ? 변경.퇴역한쪽.map(path => ({ path, until: 변경.적용때 })) : [];
@@ -85,15 +94,19 @@ function 동봉범위(설정, 시각) {
 
 function 마감범위(설정, 현재, 마감, 앞요약) {
   const 시각 = Date.parse(마감), 변경때 = Date.parse(설정.측정범위변경?.적용때);
-  if (!(시각 < 변경때)) return 현재;
+  const 현재때 = Date.parse(현재.확인때 || 현재.동봉적용때);
+  const 동봉판변경 = 시각 < 현재때 && 동봉적용때(설정, 시각) !== 동봉적용때(설정, 현재때);
+  if (!(시각 < 변경때) && !동봉판변경) return 현재;
+  const 기록때 = 앞요약?.범위?.확인때 || 앞요약?.범위?.동봉적용때;
   let 이전;
-  if (시각 === Date.parse(설정.측정범위변경.이전목록확인마감)) {
+  if (시각 === Date.parse(설정.측정범위변경?.이전목록확인마감)) {
     이전 = 동봉범위(설정, 시각);
-  } else {
-    if (앞요약?.만든때 !== 마감) throw new Error('해당 마감의 공개 범위를 확인할 수 없습니다.');
+  } else if (앞요약?.만든때 === 마감 && (앞요약.범위 || Array.isArray(앞요약.세는쪽)) &&
+      (!기록때 || Date.parse(기록때) <= 시각)) {
     const 기록 = 앞요약.범위 || { measured: 앞요약.세는쪽, excluded: 앞요약.안세는쪽 };
     이전 = 저장범위(기록, 기록.확인때 || 마감);
-  }
+  } else if (시각 >= 변경때) 이전 = 동봉범위(설정, 시각);
+  else throw new Error('해당 마감의 공개 범위를 확인할 수 없습니다.');
   const 승인 = new Set([...현재.measured, ...현재.retiredMeasured.filter(r => Date.parse(r.until) >= 시각).map(r => r.path)]);
   return { ...이전, 상태: '당시 공개 목록', 확인때: null, 현재목록과대조: 이전.measured.every(p => 승인.has(p)) };
 }
@@ -108,6 +121,10 @@ function 행동수집범위(범위, 받은때, 앞) {
     // 첫 등록, 재개, 전에 미등록이었던 퇴역 목록의 사후 추가.
     if (measured.includes(쪽) || !앞.retired.includes(쪽)) 하한[쪽] = 앞.받은때;
   }
+  // 첫 수집에서도 실제 확인한 SHIFT 공개 시각 전의 행을 새 행동이나 전환율 분모로 승인하지 않는다.
+  if (범위.상태 === '동봉 목록 사용' && 범위.동봉적용때 === 업무공개때 &&
+      measured.includes(업무화면) && !앞?.measured.includes(업무화면) &&
+      !(Date.parse(하한[업무화면]) >= Date.parse(업무공개때))) 하한[업무화면] = 업무공개때;
   return { 받은때, measured, retired, 하한 };
 }
 

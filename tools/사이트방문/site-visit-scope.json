@@ -6,7 +6,6 @@
     "/en/",
     "/en/founder/",
     "/korean/",
-    "/korean/idioms/",
     "/classroom/",
     "/study-abroad/",
     "/job/",
@@ -19,7 +18,9 @@
     "/en/job/",
     "/en/community/",
     "/en/ai/",
-    "/en/studio/"
+    "/en/studio/",
+    "/korean/idioms/",
+    "/shift/ai-one-task/"
   ],
   "excluded": [
     "/ub/",
