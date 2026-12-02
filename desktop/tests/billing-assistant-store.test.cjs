@@ -1,0 +1,201 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {spawnSync, execFile} = require('node:child_process');
+const {promisify} = require('node:util');
+const {DatabaseSync} = require('node:sqlite');
+const {openBillingStore} = require('../src/billing-assistant-store.cjs');
+const {normalizeParsedEvent} = require('../src/billing-assistant-schema.cjs');
+const {openBillingAssistant, parseBillingMail} = require('../src/billing-assistant-api.cjs');
+
+function location(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-billing-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true, maxRetries:3}));
+  return path.join(dir, 'ledger.sqlite');
+}
+
+const pan = ['4111', '1111', '1111', '1111'].join('-');
+const token = 'synthetic_test_token_x123';
+const account = 'private-test-account@example.invalid';
+const link = 'https://example.invalid/auth?session=' + token;
+const envelope = {
+  id:'private-mail-' + token, mailboxId:'local-box', accountId:account, authenticated:true,
+  from:'Private Test User <billing@openai.com>', subject:'Your payment receipt', receivedAt:'2026-12-02',
+  text:['Your monthly subscription payment was successful.', 'Amount paid: USD 20.00',
+    'Visa ending in 2222', 'Invoice number: INV-2026-123', 'Next billing date: 2027-01-02',
+    'Manage account: ' + link, 'Synthetic PAN: ' + pan].join('\n')
+};
+
+function sample(id = 'one') {
+  return normalizeParsedEvent({mailId:id, accountKey:account, senderDomain:'openai.com', service:'OpenAI',
+    kind:'receipt', occurredOn:'2026-12-02', amountMinor:2000, currency:'USD', cycle:'monthly',
+    cardLast4:'2222', invoiceId:'INV-2026-123', nextBillingDate:'2027-01-02'});
+}
+
+test('adapter to reopened snapshot projects only normalized metadata and replays once', t => {
+  const file = location(t);
+  const parsed = parseBillingMail(envelope);
+  assert.equal(parsed.invoiceId, 'INV-2026-123');
+  let api = openBillingAssistant(file);
+  try {
+    assert.deepEqual(api.ingest([envelope, {...envelope, authenticated:false}, envelope]), {inserted:1, duplicates:1, ignored:1});
+    assert.throws(() => api.ingest('bad'), TypeError);
+    const ledger = api.snapshot({asOf:'2026-12-02'});
+    assert.equal(ledger.subscriptions.length, 1);
+    assert.equal(ledger.totals[0].monthlyMinor, 2000);
+  } finally { api.close(); }
+  api = openBillingAssistant(file);
+  try {
+    assert.deepEqual(api.ingest([envelope]), {inserted:0, duplicates:1, ignored:0});
+  } finally { api.close(); }
+  const store = openBillingStore(file);
+  try {
+    const [event] = store.readEvents();
+    assert.deepEqual(event, {...parsed, invoiceId:event.invoiceId});
+    assert.match(event.invoiceId, /^invh:[0-9a-f]{64}$/);
+  } finally { store.close(); }
+  for (const name of fs.readdirSync(path.dirname(file))) {
+    const bytes = fs.readFileSync(path.join(path.dirname(file), name));
+    for (const secret of [pan, token, account, link, 'Private Test User', envelope.id, envelope.subject, parsed.invoiceId]) {
+      assert.equal(bytes.includes(Buffer.from(secret)), false);
+    }
+  }
+});
+
+test('writes project extra properties away and reject secrets in typed fields', t => {
+  const store = openBillingStore(location(t));
+  try {
+    const e = sample();
+    store.append([{...e, raw:pan, subject:token, authLink:link, invoiceId:token}]);
+    assert.doesNotMatch(JSON.stringify(store.readEvents()), /synthetic_test|authLink|subject|4111-1111/);
+    for (const field of ['senderDomain','service','kind','currency','cycle','cardLast4','occurredOn','nextBillingDate','mailId','accountKey','partialRefund','amountMinor']) {
+      assert.throws(() => store.append([{...sample(field), [field]:token}]), /Invalid normalized/);
+    }
+    assert.equal(store.readEvents().length, 1);
+  } finally { store.close(); }
+});
+
+test('batch validation and an ID collision both roll back earlier inserts', t => {
+  const store = openBillingStore(location(t));
+  try {
+    store.append([sample('prior')]);
+    assert.throws(() => store.append([sample('new'), {...sample('bad'), occurredOn:'2026-02-29'}]), /Invalid normalized/);
+    assert.throws(() => store.append([sample('new'), {...sample('prior'), amountMinor:900}]), /Conflicting metadata/);
+    assert.deepEqual(store.readEvents().map(e => e.mailId), [sample('prior').mailId]);
+  } finally { store.close(); }
+});
+
+test('interrupted writer leaves only the previous commit and the batch can be retried', t => {
+  const file = location(t);
+  const store = openBillingStore(file);
+  store.append([sample('prior')]);
+  store.close();
+  const args = [require.resolve('../src/billing-assistant-store.cjs'), file, JSON.stringify(sample('again'))];
+  const script = "const [mod,file,json]=process.argv.slice(1); const store=require(mod).openBillingStore(file); const batch=[JSON.parse(json),null]; Object.defineProperty(batch,1,{get(){process.exit(37)}}); store.append(batch);";
+  const child = spawnSync(process.execPath, ['-e', script, ...args], {windowsHide:true});
+  assert.equal(child.status, 37, child.stderr?.toString());
+  const recovered = openBillingStore(file);
+  try {
+    assert.equal(recovered.readEvents().length, 1);
+    assert.equal(recovered.append([sample('again')]).inserted, 1);
+  } finally { recovered.close(); }
+});
+
+test('concurrent independent processes preserve distinct rows and deduplicate shared mail', async t => {
+  const file = location(t);
+  const script = "const [mod,file,json]=process.argv.slice(1); const s=require(mod).openBillingStore(file); s.append(JSON.parse(json)); s.close();";
+  const modulePath = require.resolve('../src/billing-assistant-store.cjs');
+  await Promise.all(Array.from({length:4}, (_, n) => promisify(execFile)(process.execPath,
+    ['-e', script, modulePath, file, JSON.stringify([sample('same'), sample('worker-' + n)])], {windowsHide:true})));
+  const store = openBillingStore(file);
+  try { assert.equal(store.readEvents().length, 5); } finally { store.close(); }
+});
+
+test('foreign and future SQLite files are rejected without replacing user data', t => {
+  const file = location(t);
+  let db = new DatabaseSync(file);
+  db.exec('CREATE TABLE owned(value TEXT); INSERT INTO owned VALUES (\'preserve\')');
+  db.close();
+  assert.throws(() => openBillingStore(file), /Unrecognized/);
+  db = new DatabaseSync(file);
+  assert.equal(db.prepare('SELECT value FROM owned').get().value, 'preserve');
+  db.close();
+  const future = file + '.future';
+  openBillingStore(future).close();
+  db = new DatabaseSync(future);
+  db.exec('PRAGMA user_version = 99');
+  db.close();
+  assert.throws(() => openBillingStore(future), /Unrecognized/);
+});
+
+test('stored JSON is revalidated when reopened', t => {
+  const file = location(t);
+  let store = openBillingStore(file);
+  store.append([sample()]);
+  store.close();
+  const db = new DatabaseSync(file);
+  db.prepare('UPDATE events SET metadata = ?').run('{}');
+  db.close();
+  store = openBillingStore(file);
+  try { assert.throws(() => store.readEvents(), /Damaged billing/); } finally { store.close(); }
+});
+
+test('store product lines and mailbox scopes reach disk only as digests', t => {
+  const file = location(t);
+  const product = 'Private Product Line ' + token;
+  const mail = {id:'play-' + token, accountId:account, authenticated:true, receivedAt:'2026-12-02T09:00:00Z',
+    from:'Google Play <googleplay-noreply@google.com>', subject:'Your Google Play order receipt',
+    text:['Item: ' + product, 'Monthly subscription', 'Total: 6,500원', 'Order number: GPA.1111-2222-3333-44444'].join('\n')};
+  const parsed = parseBillingMail(mail);
+  assert.match(parsed.itemKey, /^[a-f0-9]{64}$/);
+  assert.equal(parsed.scopeKey, parsed.accountKey);
+  const api = openBillingAssistant(file);
+  try {
+    assert.equal(api.ingest([mail]).inserted, 1);
+    assert.equal(api.snapshot({asOf:'2026-12-02'}).subscriptions[0].itemKey, parsed.itemKey);
+  } finally { api.close(); }
+  for (const name of fs.readdirSync(path.dirname(file))) {
+    const bytes = fs.readFileSync(path.join(path.dirname(file), name));
+    for (const secret of [product, product.toLowerCase(), account, token]) assert.equal(bytes.includes(Buffer.from(secret)), false);
+  }
+  const store = openBillingStore(location(t));
+  try {
+    for (const field of ['itemKey', 'scopeKey']) {
+      assert.throws(() => store.append([{...sample(field), [field]:product}]), /Invalid normalized/);
+    }
+  } finally { store.close(); }
+});
+
+test('rows stored before product and scope digests read as unknown and replay without conflict', t => {
+  const file = location(t);
+  let store = openBillingStore(file);
+  store.append([sample()]);
+  store.close();
+  const db = new DatabaseSync(file);
+  const row = db.prepare('SELECT metadata FROM events').get();
+  const legacy = JSON.parse(row.metadata);
+  delete legacy.itemKey;
+  delete legacy.scopeKey;
+  db.prepare('UPDATE events SET metadata = ?').run(JSON.stringify(legacy));
+  db.close();
+  store = openBillingStore(file);
+  try {
+    const [event] = store.readEvents();
+    assert.equal(event.itemKey, null);
+    assert.equal(event.scopeKey, null);
+    assert.deepEqual(store.append([sample()]), {inserted:0, duplicates:1});
+    assert.throws(() => store.append([{...sample(), amountMinor:900}]), /Conflicting metadata/);
+  } finally { store.close(); }
+});
+
+test('provider IDs are namespaced per mailbox without retaining source IDs', () => {
+  const events = ['box-a','box-b','box-a'].map(mailboxId => parseBillingMail({...envelope, mailboxId}));
+  assert.notEqual(events[0].mailId, events[1].mailId);
+  assert.deepEqual(events[0], events[2]);
+  assert.match(events[0].mailId, /^[a-f0-9]{64}$/);
+});
+
