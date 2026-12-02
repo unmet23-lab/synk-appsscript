@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="genie-token" content="__GENIE_TOKEN__">
+  <meta name="genie-mode" content="__GENIE_MODE__">
+  <title>SYNK 지니</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="/assets/fonts/SUIT-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/genie.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header class="top">
+    <div class="top-row">
+      <p class="brand">SYNK 지니</p>
+      <div class="top-actions">
+        <button type="button" class="mode-badge" id="mode-badge" aria-expanded="false" aria-controls="mode-detail">연결 확인 중</button>
+        <button type="button" class="pill line small" id="open-drawer">내 지니 기억</button>
+      </div>
+    </div>
+    <p class="mode-detail" id="mode-detail" hidden></p>
+    <ol class="steps" id="steps" aria-label="진행 단계">
+      <li data-step="1"><span class="step-name">1 지금 할 일</span><span class="step-bar" aria-hidden="true"></span></li>
+      <li data-step="2"><span class="step-name">2 내 결 찾기</span><span class="step-bar" aria-hidden="true"></span></li>
+      <li data-step="3"><span class="step-name">3 기준 세우기</span><span class="step-bar" aria-hidden="true"></span></li>
+      <li data-step="4"><span class="step-name">4 비교와 복사</span><span class="step-bar" aria-hidden="true"></span></li>
+    </ol>
+    <div class="banner" id="fallback-banner" role="alert" hidden></div>
+  </header>
+
+  <div class="layout">
+    <aside class="genie" aria-label="지니">
+      <figure class="genie-figure">
+        <img id="genie-face" src="/assets/mascot/%EB%AA%BD%EA%B8%80_%EB%88%88%EC%9B%83%EC%9D%8C.webp" alt="몽글" width="160" height="160">
+        <figcaption>
+          <span class="genie-name" id="genie-name">몽글</span>
+          <span class="genie-mode" id="genie-mode">친구처럼 듣는 중</span>
+        </figcaption>
+      </figure>
+      <p class="speech" id="genie-speech" aria-live="polite">반가워!</p>
+    </aside>
+    <main id="main" class="stage" tabindex="-1"></main>
+  </div>
+
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <section class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+    <div class="drawer-head">
+      <h2 id="drawer-title">내 지니 기억</h2>
+      <button type="button" class="pill line small" id="close-drawer">닫기</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </section>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

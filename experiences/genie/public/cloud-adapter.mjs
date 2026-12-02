@@ -1,0 +1,248 @@
+// 계정 원본과 미전송 쓰기는 탭 메모리에만 둔다. 서버 판 번호와 화면의 로컬 판 번호는 독립적이다.
+/** @typedef {{owner: string, accessToken: string}} GenieSession 검증된 SYNK ID와 기존 접근 토큰 */
+/**
+ * @typedef {object} GenieConfig
+ * @property {string} apiBase 신뢰한 호스트 코드가 제공한 지니 함수 URL
+ * @property {() => GenieSession|null} getSession 요청 전후에 현재 계정을 확인한다.
+ * @property {string} [apikey] Supabase 공개 키
+ * @property {(changed: () => void) => (() => void)|void} [subscribeSession]
+ * @property {'web'|'mobile'} [channel]
+ */
+/** @typedef {{owner:string, server_rev:number, reset_rev:number, full:boolean, events:object[]}} LedgerReply */
+const fail = (code, status = 0) => Object.assign(new Error(code), { code, status });
+const guestClaim = 'synk-genie:guest-claim:v1';
+const generateRoutes = new Set(['generate-ab', 'before-after', 'refine', 'proof-task']);
+
+export function trustedGenieApiBase(value, page = globalThis.location?.href) {
+  if (!value) throw fail('API_BASE_REQUIRED');
+  const url = new URL(value, page);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if ((url.protocol !== 'https:' && !(loopback && url.protocol === 'http:'))
+      || url.username || url.password || url.search || url.hash) throw fail('INVALID_API_BASE');
+  return url.href.replace(/\/+$/, '');
+}
+
+export class GenieCloudAdapter {
+  /** @param {GenieConfig} config */
+  constructor(config, { onChange = () => {}, onStatus = () => {}, fetcher = globalThis.fetch,
+    locks = globalThis.navigator?.locks } = {}) {
+    this.base = trustedGenieApiBase(config.apiBase);
+    this.config = config;
+    this.owner = config.getSession()?.owner;
+    if (!this.owner) throw fail('SESSION_REQUIRED', 401);
+    this.fetcher = fetcher;
+    this.onChange = onChange;
+    this.onStatus = onStatus;
+    this.locks = locks;
+    this.life = new AbortController();
+    this.data = { events: [], settings: {}, rev: 0 };
+    this.confirmed = new Map();
+    this.pending = new Set();
+    this.serverRev = 0;
+    this.resetRev = 0;
+    this.externalChanges = 0;
+    this.ready = false;
+    this.busy = false;
+    this.running = null;
+    this.status = 'connecting';
+  }
+
+  report(code) {
+    if (this.status !== code) {
+      this.status = code;
+      this.onStatus(code);
+    }
+  }
+  session() {
+    const session = this.config.getSession();
+    if (this.life.signal.aborted || session?.owner !== this.owner || !session?.accessToken) {
+      throw fail('SESSION_CHANGED', 401);
+    }
+    return session;
+  }
+  async request(path, body, signal) {
+    const { accessToken } = this.session();
+    const signals = [this.life.signal, AbortSignal.timeout(35000)];
+    if (signal) signals.push(signal);
+    const headers = { Authorization: 'Bearer ' + accessToken, 'X-Genie-Owner': this.owner };
+    if (this.config.apikey) headers.apikey = this.config.apikey;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const response = await this.fetcher(this.base + '/' + path, {
+      method: body === undefined ? 'GET' : 'POST', headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+      signal: AbortSignal.any(signals),
+    });
+    const data = await response.json();
+    this.session();
+    if (!response.ok || data?.ok === false) {
+      const error = fail(data?.error?.code ?? data?.error ?? 'REQUEST_FAILED', response.status);
+      error.data = data;
+      throw error;
+    }
+    if (data?.owner !== undefined && data.owner !== this.owner) throw fail('OWNER_MISMATCH', 403);
+    return data;
+  }
+  receive(reply) {
+    if (reply?.owner !== this.owner || !Number.isSafeInteger(reply.server_rev) || reply.server_rev < this.serverRev
+        || !Number.isSafeInteger(reply.reset_rev) || reply.reset_rev < this.resetRev || reply.reset_rev > reply.server_rev
+        || typeof reply.full !== 'boolean' || !Array.isArray(reply.events)
+        || (reply.reset_rev > this.resetRev && !reply.full)) throw fail('INVALID_SNAPSHOT');
+    if (reply.full) this.confirmed.clear();
+    for (const event of reply.events) this.confirmed.set(event.id, event);
+    this.serverRev = reply.server_rev;
+    this.resetRev = reply.reset_rev;
+  }
+  publish() {
+    const events = [...this.confirmed.values()].sort((a, b) => a.seq - b.seq);
+    if (JSON.stringify(events) === JSON.stringify(this.data.events)) return;
+    this.data = { ...this.data, events, rev: this.data.rev + 1 };
+    if (this.ready) this.onChange();
+  }
+  async connect({ guest } = {}) {
+    this.receive(await this.request('ledger'));
+    let imported = false;
+    let status = 'ready';
+    if (guest?.load().events.length) {
+      if (!this.locks || !guest.store) status = 'guest_busy';
+      else await this.locks.request(guestClaim, async () => {
+        const record = guest.load();
+        if (!record.events.length || record.corrupt) return;
+        let claim;
+        try {
+          const prior = guest.store.getItem(guestClaim);
+          claim = prior ? JSON.parse(prior) : { owner: this.owner, base_rev: this.serverRev, guest_rev: record.rev };
+          if (claim.owner !== this.owner || claim.guest_rev !== record.rev) { status = 'guest_busy'; return; }
+          guest.store.setItem(guestClaim, JSON.stringify(claim));
+        } catch { status = 'guest_busy'; return; }
+        try {
+          this.receive(await this.request('import', {
+            base_rev: claim.base_rev, events: record.events, channel: this.config.channel ?? 'web',
+          }));
+        } catch (error) {
+          if (error.status !== 409) throw error;
+          this.receive(await this.request('ledger'));
+          // If only the acknowledgement was lost, all submitted IDs already belong to this account.
+          if (this.resetRev > claim.base_rev || !record.events.every(e => this.confirmed.has(e.id))) {
+            status = 'guest_conflict'; return;
+          }
+        }
+        if (guest.load().rev !== record.rev || !guest.reset(record.rev).ok) { status = 'guest_busy'; return; }
+        guest.store.removeItem(guestClaim);
+        imported = true;
+      });
+    }
+    this.publish();
+    this.ready = true;
+    this.report(status);
+    return { imported };
+  }
+  load() { return structuredClone(this.data); }
+  save({ events, settings }, baseRev) {
+    try { this.session(); } catch { return { ok: false }; }
+    if (!this.ready || this.busy || baseRev !== this.data.rev) return { ok: false, conflict: true, rev: this.data.rev };
+    const previousIds = new Set(this.data.events.map(e => e.id));
+    const nextIds = new Set(events.map(e => e.id));
+    if (nextIds.size !== events.length || !this.data.events.every(e => nextIds.has(e.id))) {
+      return { ok: false, conflict: true, rev: this.data.rev };
+    }
+    for (const e of events) {
+      if (!previousIds.has(e.id)) this.pending.add(e.id);
+      if (e.redacted && this.confirmed.has(e.id)) this.confirmed.set(e.id, e);
+    }
+    this.data = { events: structuredClone(events), settings: { ...settings }, rev: this.data.rev + 1 };
+    if (this.pending.size) {
+      this.report('pending');
+      queueMicrotask(() => this.sync().catch(() => {}));
+    }
+    return { ok: true, rev: this.data.rev };
+  }
+  // 409 뒤에 양의 쓰기를 새 판에 붙여 되보내지 않는다. 같은 초기화 세대의 미확인 철회만 다시 확인한다.
+  async reconcile(kind) {
+    this.externalChanges++;
+    const generation = this.resetRev;
+    const latest = await this.request('ledger');
+    const negatives = this.data.events.filter(e => this.pending.has(e.id) && e.type === 'memory.retracted');
+    this.receive(latest);
+    this.pending.clear();
+    if (kind === 'conflict' && generation === this.resetRev) {
+      for (const e of negatives) if (!this.confirmed.has(e.id)) this.pending.add(e.id);
+    }
+    if (!this.pending.size) this.publish();
+    this.report(kind);
+  }
+  async exchange() {
+    let conflicts = 0;
+    do {
+      const before = this.serverRev;
+      const events = this.data.events.filter(e => this.pending.has(e.id));
+      try {
+        const reply = events.length ? await this.request('push', {
+          base_rev: before, events, channel: this.config.channel ?? 'web',
+        }) : await this.request('pull?after_rev=' + before);
+        if (!events.length && reply.server_rev !== before && this.pending.size) {
+          await this.reconcile('conflict');
+        } else {
+          if (!events.length && reply.server_rev !== before) this.externalChanges++;
+          this.receive(reply);
+          for (const e of events) this.pending.delete(e.id);
+          if (!this.pending.size) this.publish();
+          if (events.length && ['offline', 'pending'].includes(this.status)) this.report('ready');
+        }
+      } catch (error) {
+        if (error.status === 409 || [400, 413, 422].includes(error.status)) {
+          await this.reconcile(error.status === 409 ? 'conflict' : 'invalid');
+          if (++conflicts >= 3 && this.pending.size) throw error;
+        } else {
+          if ([401, 403].includes(error.status)) this.dispose();
+          this.report('offline');
+          throw error;
+        }
+      }
+    } while (this.pending.size);
+    if (this.status === 'offline') this.report('ready');
+  }
+  sync() {
+    if (!this.ready || this.busy) return Promise.resolve();
+    if (!this.running) this.running = this.exchange().finally(() => { this.running = null; });
+    return this.running;
+  }
+  async generate(path, body, { signal } = {}) {
+    if (!generateRoutes.has(path)) throw fail('UNKNOWN_GENERATION_ROUTE');
+    const started = this.externalChanges;
+    await this.sync();
+    if (!this.ready || this.busy || this.pending.size || started !== this.externalChanges) throw fail('SYNC_PENDING');
+    const revision = this.serverRev;
+    const answer = await this.request(path, body, signal);
+    if (this.serverRev !== revision) throw fail('REV_CONFLICT', 409);
+    return answer;
+  }
+  async compile(options = {}) { await this.sync(); return this.request('compile', options); }
+  async backup() { await this.sync(); return this.request('backup'); }
+  async replaceOnServer(path, body, expectedRev) {
+    if (this.busy) throw fail('WRITE_IN_PROGRESS', 409);
+    await this.sync();
+    if (!this.ready || this.busy || this.serverRev !== expectedRev) throw fail('REV_CONFLICT', 409);
+    this.busy = true;
+    try {
+      this.receive(await this.request(path, { ...body, base_rev: expectedRev }));
+      this.publish();
+      this.report('ready');
+    } catch (error) {
+      if (error.status === 409) await this.reconcile('conflict');
+      throw error;
+    } finally { this.busy = false; }
+  }
+  resetRemote(expectedRev = this.serverRev) { return this.replaceOnServer('reset', {}, expectedRev); }
+  restoreRemote(backup, mode, expectedRev = this.serverRev) {
+    return this.replaceOnServer('restore', { backup, mode }, expectedRev);
+  }
+  dispose() {
+    this.life.abort();
+    this.ready = false;
+    this.confirmed.clear();
+    this.pending.clear();
+    this.data = { events: [], settings: {}, rev: this.data.rev + 1 };
+    this.onChange();
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@synk/genie",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SYNK 지니 엔진 — 사건 원장을 결정적으로 접어 GENIE.md와 Claude·ChatGPT·Gemini 지침으로 컴파일한다. 설계: docs/지니/설계_v1.md (v1.1)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
