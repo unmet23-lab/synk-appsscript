@@ -272,10 +272,13 @@
   "pracRead": "",
   "endSmall": "",
   "endSmallSize": 62,
-  "coverAt": 1.45,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 2.9,
+  "hello": "Naeripsida,",
+  "helloName": "호주!",
+  "helloRead": "ho-ju",
+  "helloVo": "내립시다, 호주!",
+  "helloSec": 1.45,
+  "_원문": {
+    "hello": "내립시다(함께 내리자는 말 — 이 편의 말)"
+  }
 }

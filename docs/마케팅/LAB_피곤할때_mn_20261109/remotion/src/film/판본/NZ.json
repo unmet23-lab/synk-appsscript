@@ -229,12 +229,12 @@
   "endSize": 60,
   "nextRead": "jol-lyeo",
   "nextMean": "",
-  "coverAt": 1.5,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 2.9,
+  "hello": "Jol-lyeo,",
+  "helloName": "뉴질랜드!",
+  "helloRead": "nyu-jil-laen-deu",
+  "helloVo": "졸려, 뉴질랜드!",
+  "helloSec": 1.4,
   "_원문": {
     "hook": "피곤할 때 친구에게 하는\n네 마디",
     "openMean": "지쳤어…(기진맥진했어)",
@@ -253,6 +253,7 @@
     "goMean": "가자!",
     "moreMean": "한 곡 더!",
     "end": "노래방이라는 말만 들어도 충전 완료!",
-    "nextMean": "졸려…"
+    "nextMean": "졸려…",
+    "hello": "졸려(이 편의 첫째 말 — 피곤할 때 하는 말)"
   }
 }

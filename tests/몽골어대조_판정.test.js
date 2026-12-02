@@ -85,3 +85,123 @@ test('실제 CLI 판정은 뜻 검토를 대기시키며 정상·정상 아님�
     assert.deepStrictEqual(pushed, [['docs/_ops/몽골어검문.jsonl']], '장부를 적은 뒤 그 장부만 올리기를 부른다');
   }
 });
+
+/* ── 12-03 교차 검수(lab-check-bottleneck-20261203) CA2 · GA8 · CA3 ──
+ * main을 메모리 대역으로 돌린다. 무료 문(제미나이) · 구독 통로(부르기) 호출을 차례로 남기고, 화면 줄 · 장부 · 종료 코드를 돌려준다. */
+const 문법층 = (prompt) => /문법과 자연스러움/.test(prompt);
+async function 검문돌리기({ argv, env = {}, 기본모델 = 'gemini-3.8-flash', 제미나이, 구독 }) {
+  const filename = path.resolve(__dirname, '../tools/몽골어대조.js');
+  const source = fs.readFileSync(filename, 'utf8');
+  const logs = [], ledger = [], 호출 = [];
+  const fakeProcess = { argv: ['node', filename, ...argv], env, stdout: { isTTY: false }, exit(code) { throw new Error(`unexpected exit ${code}`); } };
+  const fakeFs = { existsSync: () => true, readFileSync: () => 'test-key', mkdirSync() {}, appendFileSync(_file, row) { ledger.push(JSON.parse(row)); } };
+  const mockedRequire = (id) => {
+    if (id === 'fs') return fakeFs;
+    if (id === './모델정책.js') return { 기본용도: () => '글', 제미나이설정: () => ({ model: 기본모델, thinking_level: 'high' }), 제미나이키경로: () => 'test-key-file' };
+    if (id === './lib/몽골어맞춤법.js') return { 맞춤법검사: async () => ({ 의심: [], 허용: [], 제안: {} }) };
+    if (id === './lib/제미나이호출.js') {
+      return {
+        제미나이: async (_key, model, prompt, options) => {
+          const 한번 = { 문: '무료', 층: 문법층(prompt) ? '문법' : '역번역', model, prompt, schema: !!options.schema, thinking: options.thinking };
+          호출.push(한번);
+          return 제미나이(한번, options);
+        },
+        재시도가능: () => false,
+      };
+    }
+    if (id === './lib/제미나이구독호출.js' && 구독) {
+      return {
+        부르기: async ({ model, prompt, schema, thinking }) => {
+          const 한번 = { 문: '구독', 층: 문법층(prompt) ? '문법' : '역번역', model, prompt, schema: !!schema, thinking };
+          호출.push(한번);
+          return 구독(한번);
+        },
+        // 요청 이름만으로 짐작한 옛 표시가 다시 들어오면 이 값(hydrogen)이 화면에 보인다
+        구독모델: (model) => (model === 'gemini-3.8-flash' ? 'gemini-4-hydrogen-high' : `${model}-high`),
+      };
+    }
+    if (id === './lib/장부올리기.js') return { 장부올리기: async () => ({ 결과: '건너뜀', 이유: '시험' }), 장부올리기글: () => null };
+    if (id === 'path' || id === 'crypto') return require(id);
+    throw new Error(`unexpected dependency ${id}`);
+  };
+  const 끝 = vm.runInNewContext(source + '\nmain();', {
+    require: mockedRequire, module: { exports: {} }, __dirname: path.dirname(filename),
+    process: fakeProcess, console: { log: (...args) => logs.push(args.join(' ')), error: (...args) => logs.push(args.join(' ')) }, Buffer,
+  }, { filename });
+  return { 끝, logs, ledger, 호출, process: fakeProcess, 모델줄: () => logs.find((l) => l.startsWith('모델:')) || '' };
+}
+const 빈답 = () => new Error('구독 통로 실패(종료 2) — 확인 불가: 제미나이 구독 호출 실패 — agy가 빈 답을 냈다');
+
+test('CA2 — 문법 스키마 호출이 빈 답이면 같은 문법모델 · 문법사고로 스키마 없이 한 번만 다시 부르고, JSON 답 · 산문 답 둘 다 읽는다', async () => {
+  for (const [다시답, 판정] of [[JSON.stringify({ 판정: '정상', 이유: '', 문제문장: '' }), '정상'], ['판정: 어색 — 조사가 어긋났다', '어색']]) {
+    const r = await 검문돌리기({
+      argv: ['안녕하세요', 'Сайн байна уу.'],
+      env: { GEMINI_GRAMMAR_MODEL: 'grammar-model' },
+      제미나이: (한번, options) => {
+        if (한번.층 !== '문법') return '안녕하세요';
+        if (options.schema) throw 빈답();
+        return 다시답;
+      },
+    });
+    await r.끝;
+    const 문법 = r.호출.filter((x) => x.층 === '문법');
+    assert.strictEqual(문법.length, 2, '스키마 호출 하나 + 스키마 없이 한 번');
+    assert.deepStrictEqual(문법.map((x) => x.schema), [true, false]);
+    assert.ok(문법.every((x) => x.model === 'grammar-model' && x.thinking === 'high'), JSON.stringify(문법.map((x) => [x.model, x.thinking])));
+    assert.ok(문법[1].prompt.startsWith(문법[0].prompt), '같은 지시 뒤에 JSON 꼴만 덧붙인다');
+    assert.match(문법[1].prompt, /JSON 한 덩어리만 낸다/);
+    assert.strictEqual(r.ledger.length, 1);
+    assert.strictEqual(r.ledger[0].층.문법, 판정, `다시 받은 답(${다시답})을 문법파싱이 읽는다`);
+    assert.strictEqual(r.process.exitCode, 2, '뜻 검토 대기 — 통과 아님');
+  }
+});
+
+test('CA2 — 빈 답이 아닌 오류(500 · 권한)는 다시 부르지 않고 그대로 실행 오류로 끝난다', async () => {
+  for (const 오류 of ['500 Internal error', '403 권한이 없다']) {
+    const r = await 검문돌리기({
+      argv: ['안녕하세요', 'Сайн байна уу.'],
+      제미나이: (한번) => { if (한번.층 === '문법') throw new Error(오류); return '안녕하세요'; },
+    });
+    await assert.rejects(r.끝, (e) => e.message === 오류);
+    assert.strictEqual(r.호출.filter((x) => x.층 === '문법').length, 1, `${오류}: 다시 부르지 않는다`);
+    assert.strictEqual(r.호출.filter((x) => x.층 === '역번역').length, 0);
+    assert.strictEqual(r.ledger.length, 0);
+  }
+});
+
+test('GA8 · CA3 — --구독 --원문없음은 역번역을 안 부르니 역번역 모델(hydrogen)을 적지 않고, 역번역을 부르면 실제로 부른 구독 모델을 적는다', async () => {
+  const 구독 = (한번) => ({
+    text: 한번.층 === '문법' ? JSON.stringify({ 판정: '정상', 이유: '' }) : '안녕하세요',
+    selectedModel: 한번.model === 'gemini-3.8-flash' ? 'gemini-4-hydrogen-high' : `${한번.model}-high`,
+    requestedModel: 한번.model,
+  });
+  const 반쪽 = await 검문돌리기({ argv: ['--원문없음', 'Сайн байна уу.', '--구독'], 구독 });
+  await 반쪽.끝;
+  assert.deepStrictEqual(반쪽.호출.map((x) => [x.문, x.층, x.model]), [['구독', '문법', 'gemini-4-carbon']], '문법 층만 불렀다');
+  assert.ok(!/hydrogen/.test(반쪽.모델줄()), 반쪽.모델줄());
+  assert.match(반쪽.모델줄(), /문법 채점은 gemini-4-carbon/);
+  assert.ok(!/구독 통로에서는/.test(반쪽.모델줄()), '카본은 같은 모델(gemini-4-carbon-high)이라 덧붙이지 않는다');
+
+  const 온 = await 검문돌리기({ argv: ['안녕하세요', 'Сайн байна уу.', '--구독'], 구독 });
+  await 온.끝;
+  assert.deepStrictEqual(온.호출.map((x) => [x.층, x.model]), [['문법', 'gemini-4-carbon'], ['역번역', 'gemini-3.8-flash']]);
+  assert.match(온.모델줄(), /^모델: gemini-3\.8-flash · thinking=high \(구독 통로에서는 gemini-4-hydrogen-high\)/);
+});
+
+test('GA8 · CA3 — 무료 몫 상한으로 구독 통로에 넘겼을 때 실제 구독 모델이 요청과 다르면 「같은 모델」 대신 그 모델을 적는다', async () => {
+  const 넘김답 = (model, 한번) => ({
+    text: 한번.층 === '문법' ? JSON.stringify({ 판정: '정상', 이유: '' }) : '안녕하세요',
+    대체: { from: 'google-ai-studio-free-api', 사유: '하루 몫 상한', 다시초: null },
+    model, requestedModel: 한번.model, route: 'google-ai-subscription',
+  });
+  const 다름 = await 검문돌리기({ argv: ['안녕하세요', 'Сайн байна уу.'], 제미나이: (한번) => 넘김답('gemini-4-hydrogen-high', 한번) });
+  await 다름.끝;
+  assert.ok(다름.호출.every((x) => x.문 === '무료' && x.model === 'gemini-3.8-flash'));
+  assert.ok(!/같은 모델/.test(다름.모델줄()), 다름.모델줄());
+  assert.match(다름.모델줄(), /무료 몫 상한\(하루 몫 상한\) → 구독 문으로 넘김\(구독 통로 gemini-4-hydrogen-high · /);
+  assert.strictEqual(다름.ledger[0].문, '글→구독');
+
+  const 같음 = await 검문돌리기({ argv: ['안녕하세요', 'Сайн байна уу.'], 기본모델: 'gemini-4-carbon', 제미나이: (한번) => 넘김답('gemini-4-carbon-high', 한번) });
+  await 같음.끝;
+  assert.match(같음.모델줄(), /구독 문으로 넘김\(같은 모델 · /);
+});

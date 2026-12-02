@@ -117,10 +117,13 @@
   "endSize": 44,
   "ask": "",
   "askSize": 42,
-  "coverAt": 6.3,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 7.6,
+  "hello": "¡A-i-go,",
+  "helloName": "멕시코!",
+  "helloRead": "mek-si-ko",
+  "helloVo": "아이고, 멕시코!",
+  "helloSec": 1.3,
+  "_원문": {
+    "hello": "아이고(한국인이 아플 때·힘들 때·놀랄 때 쓰는 말 — 이 편의 말)"
+  }
 }

@@ -272,10 +272,13 @@
   "pracRead": "",
   "endSmall": "",
   "endSmallSize": 62,
-  "coverAt": 1.45,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 3,
+  "hello": "¡Naeripsida,",
+  "helloName": "멕시코!",
+  "helloRead": "mek-si-ko",
+  "helloVo": "내립시다, 멕시코!",
+  "helloSec": 1.55,
+  "_원문": {
+    "hello": "내립시다(함께 내리자는 말 — 이 편의 말)"
+  }
 }

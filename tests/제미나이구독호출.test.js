@@ -141,11 +141,48 @@ test('스스로 끝나는 agy는 닫지 않고 받으며, 부르기도 손잡이
     for (const k of ['SYNK_AGY_BIN', 'SYNK_AGY_SETTINGS', 'FAKE_AGY_MODE', 'FAKE_AGY_LOG']) { 옛[k] = process.env[k]; process.env[k] = 무대.env[k]; }
     const 부른 = await 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '짧은 질문' });
     assert.deepEqual(부른, 손잡이);
+    // 12-03 agy에서 빠진 gemini-3.8-flash는 같은 수준의 gemini-4-hydrogen으로 부른다
     const 구조 = await 구독.부르기({ model: 'gemini-3.8-flash', thinking: 'medium', prompt: '짧은 질문', schema: { type: 'object' } });
-    assert.equal(구조.selectedModel, 'gemini-3.8-flash-medium');
+    assert.equal(구조.selectedModel, 'gemini-4-hydrogen-medium');
+    assert.equal(구조.requestedModel, 'gemini-3.8-flash', '기록에는 원래 요청을 남긴다');
     assert.ok(무대.남긴것().at(-1).argv.includes('--json-schema'));
+    const 네온 = await 구독.부르기({ model: 'gemini-4-neon', thinking: 'xhigh', prompt: '짧은 질문' });
+    assert.equal(네온.selectedModel, 'gemini-4-neon-xhigh');
+    assert.equal(무대.남긴것().at(-1).argv.includes('--effort'), false, '수준이 붙은 xhigh slug에는 --effort를 중복으로 넘기지 않는다');
   } finally {
     for (const [k, v] of Object.entries(옛)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    무대.치우기();
+  }
+});
+
+test('agy에서 빠진 gemini-3.8-flash 요청은 같은 수준의 hydrogen slug로 부르고 참고를 남기며, 없던 수준은 agy를 부르지 않고 멈춘다', { timeout: 60_000 }, async () => {
+  const 무대 = 무대만들기('exit');
+  try {
+    const r = await CLI(무대, ['--model', 'gemini-3.8-flash', '--thinking', 'medium', '-o', 무대.출력]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stderr, /참고: agy에서 은퇴한 gemini-3\.8-flash\/medium 요청을 gemini-4-hydrogen-medium로 올렸다 — 구독 역번역은 gemini-4-hydrogen을 쓴다\./);
+    assert.doesNotMatch(r.stderr, /전부 카본/, '카본 올림 안내와 섞지 않는다');
+    const [첫] = 무대.남긴것();
+    assert.deepEqual(첫.argv.slice(첫.argv.indexOf('--model'), 첫.argv.indexOf('--model') + 2), ['--model', 'gemini-4-hydrogen-medium']);
+    assert.equal(첫.argv.includes('--effort'), false, '수준이 붙은 slug에는 --effort를 넘기지 않는다');
+    const 기록 = JSON.parse(fs.readFileSync(무대.출력, 'utf8'));
+    assert.equal(기록.selectedModel, 'gemini-4-hydrogen-medium');
+    assert.equal(기록.requestedModel, 'gemini-3.8-flash');
+    assert.equal(기록.requestedThinking, 'medium');
+
+    // 처음부터 hydrogen이면 올림 참고를 내지 않는다
+    const h = await CLI(무대, ['--model', 'gemini-4-hydrogen', '--thinking', 'high', '-o', 무대.출력]);
+    assert.equal(h.code, 0, h.stderr);
+    assert.doesNotMatch(h.stderr, /은퇴한/);
+    assert.equal(JSON.parse(fs.readFileSync(무대.출력, 'utf8')).selectedModel, 'gemini-4-hydrogen-high');
+
+    // 3.8-flash에 없던 수준(xhigh)은 hydrogen-xhigh로 바꾸지 않고 agy를 부르기 전에 멈춘다
+    const 부른수 = 무대.남긴것().length;
+    const x = await CLI(무대, ['--model', 'gemini-3.8-flash', '--thinking', 'xhigh', '-o', path.join(무대.뿌리, 'x.json')]);
+    assert.equal(x.code, 2);
+    assert.match(x.stderr, /지원하지 않는 픽 gemini-3\.8-flash\/xhigh/);
+    assert.equal(무대.남긴것().length, 부른수, 'agy를 부르지 않았다');
+  } finally {
     무대.치우기();
   }
 });
@@ -217,4 +254,11 @@ test('기록은 지금까지와 같은 모양으로 만들고, 구조 응답·�
   assert.throws(() => 구독.기록만들기({ init: { model: 'gemini-3.8-flash-low' }, result: { status: 'SUCCESS', response: '답' } }, 고름), /고른 모델이 요청과 다르다/);
   assert.throws(() => 구독.기록만들기({ init: null, result: { status: 'SUCCESS', response: '  ' } }, 고름), /빈 답/);
   assert.throws(() => 구독.기록만들기({ init: null, result: { status: 'CANCELLED' } }, 고름), /agy 상태 CANCELLED: \(원인 없음\)/);
+  assert.equal(구독.구독모델('gemini-4-neon', 'xhigh'), 'gemini-4-neon-xhigh');
+  assert.throws(() => 구독.구독모델('gemini-3.1-pro-preview', 'high'), /지원하지 않는 픽/);
+  assert.equal(구독.구독모델('gemini-4-hydrogen', 'xhigh'), 'gemini-4-hydrogen-xhigh');
+  assert.equal(구독.구독모델('gemini-3.8-flash', 'high'), 'gemini-4-hydrogen-high');
+  assert.equal(구독.구독모델('gemini-3.8-flash', 'low'), 'gemini-4-hydrogen-low');
+  assert.throws(() => 구독.구독모델('gemini-3.8-flash', 'xhigh'), /지원하지 않는 픽/);
+  assert.throws(() => 구독.구독모델('gemini-3.8-flash', 'bogus'), /지원하지 않는 픽/);
 });

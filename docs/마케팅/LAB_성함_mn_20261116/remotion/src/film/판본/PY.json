@@ -222,12 +222,12 @@
   "endSize": 44,
   "ask": "",
   "askSize": 36,
-  "coverAt": 9.9,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 11.15,
+  "hello": "¡Seong-ham,",
+  "helloName": "파라과이!",
+  "helloRead": "pa-ra-gwa-i",
+  "helloVo": "성함, 파라과이!",
+  "helloSec": 1.25,
   "_원문": {
     "scene": "☕ 카페에 할아버지 한 분이 들어왔다",
     "level": "존중 {n}",
@@ -249,6 +249,7 @@
     "tags.6": "❌ 이름 + «야» = 친구를 부르는 말",
     "tags.8": "❌ «괜찮아»도 친구에게 하는 말!",
     "tags.9": "👴 어른께: 이름 + 님 ✓",
-    "tags.10": "✓ «님»을 붙이니 괜찮다"
+    "tags.10": "✓ «님»을 붙이니 괜찮다",
+    "hello": "성함(어른께 이름을 여쭐 때 쓰는 높임말 — 이 편의 말)"
   }
 }

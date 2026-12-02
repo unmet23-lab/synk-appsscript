@@ -541,13 +541,20 @@
       "칸": "게시글",
       "글": "Topishmoq: koreys tilida 눈 soʻzi «qor» maʼnosini ham bildiradi. Agar 눈 («qor») va 사람 (sa-ram, «odam») soʻzlarini qoʻshsak, qaysi soʻz chiqadi? Javobni izohlarda yozing 👇",
       "원문": "수수께끼: 한국어 눈은 «하늘에서 내리는 눈»이라는 뜻도 돼요. 눈(하늘에서 내리는 눈) + 사람 «사람»이면 어떤 낱말이 나올까요? 답을 댓글에 적어 주세요 👇"
+    },
+    {
+      "id": "게시글.telegram.본문.4",
+      "칸": "게시글",
+      "글": "Topishmoq: koreys tilida 눈 soʻzi «qor» maʼnosini ham bildiradi. Agar 눈 («qor») va 사람 (sa-ram, «odam») soʻzlarini qoʻshsak, qaysi soʻz chiqadi?",
+      "원문": "수수께끼: 한국어 눈은 «하늘에서 내리는 눈»이라는 뜻도 돼요. 눈(하늘에서 내리는 눈) + 사람 «사람»이면 어떤 낱말이 나올까요?"
     }
   ],
   "원천": {
     "글": "remotion/src/m24/판본/UZ.json",
     "지도": "판본지도.json",
     "원고": {
-      "instagram": "게시/판본/UZ/원고_instagram.json"
+      "instagram": "게시/판본/UZ/원고_instagram.json",
+      "telegram": "게시/판본/UZ/원고_telegram.json"
     },
     "도구": "tools/lib/판본잇기.js — 손으로 고치지 않는다(원천을 고치고 node tools/판본글잇기.js 뽑기)"
   }

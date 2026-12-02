@@ -10,9 +10,12 @@ const 구독 = require('../tools/lib/제미나이구독호출.js');
 
 
 test('Google AI Pro 구독 모델은 정책 픽과 정확히 대응하고 자동 하향하지 않는다', () => {
-  assert.equal(구독.구독모델('gemini-3.1-pro-preview', 'high'), 'gemini-3.1-pro-high');
-  assert.equal(구독.구독모델('gemini-3.8-flash', 'medium'), 'gemini-3.8-flash-medium');
-  assert.throws(() => 구독.구독모델('gemini-3.1-pro-preview', 'medium'), /자동 대체하지 않는다/);
+  // 12-01 옛 모델 이름 정리로 3.1 Pro 구독 통로는 뺐다. 최상은 카본이다(tools/모델정책.js).
+  assert.throws(() => 구독.구독모델('gemini-3.1-pro-preview', 'high'), /지원하지 않는 픽/);
+  // 12-03 agy에서 gemini-3.8-flash가 빠졌다 — 같은 수준의 gemini-4-hydrogen으로 올린다(아래 시험)
+  assert.equal(구독.구독모델('gemini-3.8-flash', 'medium'), 'gemini-4-hydrogen-medium');
+  // 있는 모델이라도 받지 않는 수준이면 다른 수준이나 모델로 내리지 않고 멈춘다(카본은 high까지).
+  assert.throws(() => 구독.구독모델('gemini-4-carbon', 'xhigh'), /자동 대체하지 않는다/);
   assert.throws(() => 구독.구독모델('없는-model', 'high'), /지원하지 않는 픽/);
   // 11-11 「전부 카본」 — 아르곤은 이름 · slug · 수준과 상관없이 카본 가장 높은 단계로 올라간다.
   for (const [m, t] of [['gemini-4-argon', 'high'], ['gemini-4-argon', 'low'], ['gemini-4-argon-medium', 'high'], ['gemini-4-argon-high', 'medium']]) {
@@ -22,6 +25,38 @@ test('Google AI Pro 구독 모델은 정책 픽과 정확히 대응하고 자동
   assert.equal(구독.카본올림('gemini-4-carbon', 'medium').올림, null);
   assert.equal(구독.구독모델('gemini-4-carbon', 'medium'), 'gemini-4-carbon-medium');
   assert.equal(구독.경로표['gemini-4-argon'], undefined, '아르곤으로 가는 길이 남아 있지 않다');
+});
+
+test('gemini-4-hydrogen은 low · medium · high · xhigh를 그대로 고른다', () => {
+  for (const t of ['low', 'medium', 'high', 'xhigh']) {
+    assert.equal(구독.구독모델('gemini-4-hydrogen', t), `gemini-4-hydrogen-${t}`, t);
+  }
+  assert.equal(구독.구독모델('gemini-4-hydrogen'), 'gemini-4-hydrogen-high', '수준을 안 주면 high');
+  assert.throws(() => 구독.구독모델('gemini-4-hydrogen', 'max'), /지원하지 않는 픽 gemini-4-hydrogen\/max .*자동 대체하지 않는다/);
+  assert.equal(구독.하이드로젠올림('gemini-4-hydrogen', 'low').올림, null, '처음부터 hydrogen이면 올림이 아니다');
+});
+
+test('agy에서 빠진 gemini-3.8-flash는 같은 사고 수준의 gemini-4-hydrogen으로 올라가고, 없던 수준은 멈춘다', () => {
+  assert.equal(구독.경로표['gemini-3.8-flash'], undefined, 'agy에서 빠진 3.8-flash로 가는 길이 남아 있지 않다');
+  for (const t of ['low', 'medium', 'high']) {
+    assert.equal(구독.구독모델('gemini-3.8-flash', t), `gemini-4-hydrogen-${t}`, t);
+  }
+  assert.equal(구독.구독모델('gemini-3.8-flash'), 'gemini-4-hydrogen-high', '수준을 안 주면 high');
+  // 이름에 수준이 붙었으면 그 수준을 쓴다(agy 관례 — slug가 수준을 고른다)
+  assert.equal(구독.구독모델('gemini-3.8-flash-low', 'high'), 'gemini-4-hydrogen-low');
+  assert.equal(구독.구독모델('gemini-3.8-flash-medium'), 'gemini-4-hydrogen-medium');
+  assert.deepEqual(구독.하이드로젠올림('gemini-3.8-flash', 'medium'), { model: 'gemini-4-hydrogen', thinking: 'medium', 올림: 'gemini-3.8-flash/medium' });
+  assert.deepEqual(구독.하이드로젠올림('gemini-3.8-flash-low', 'high'), { model: 'gemini-4-hydrogen', thinking: 'low', 올림: 'gemini-3.8-flash-low' });
+  assert.equal(구독.하이드로젠올림('gemini-4-carbon', 'high').올림, null);
+  // 3.8-flash에 없던 수준은 hydrogen에 있더라도 올리지 않고 멈춘다 — 다른 수준으로 내리거나 조용히 바꾸지 않는다
+  for (const t of ['xhigh', 'bogus', 'minimal']) {
+    assert.equal(구독.하이드로젠올림('gemini-3.8-flash', t).올림, null, t);
+    assert.throws(() => 구독.구독모델('gemini-3.8-flash', t), /지원하지 않는 픽 gemini-3\.8-flash\/.*low · medium · high만 gemini-4-hydrogen으로 올린다.*자동 대체하지 않는다/, t);
+  }
+  assert.throws(() => 구독.구독모델('gemini-3.8-flash-xhigh', 'high'), /지원하지 않는 픽/);
+  assert.throws(() => 구독.구독모델('gemini-3.8-flash-lite', 'high'), /지원하지 않는 픽/);
+  // 카본 올림은 그대로다(시그니처 · 돌려주는 꼴)
+  assert.deepEqual(구독.카본올림('gemini-4-argon', 'low'), { model: 'gemini-4-carbon', thinking: 'high', 올림: 'gemini-4-argon/low' });
 });
 test('agy 스트림은 정확히 한 완료 결과만 받고 모델·구조 응답을 보존한다', () => {
   const raw = [

@@ -588,13 +588,20 @@
       "칸": "게시글",
       "글": "Siz kimga 미안, kimga 죄송합니다 deysiz? Izohlarda yozing 👇",
       "원문": "당신은 누구한테 미안, 누구한테 죄송합니다라고 해요? 댓글로 적어 주세요 👇"
+    },
+    {
+      "id": "게시글.telegram.본문.5",
+      "칸": "게시글",
+      "글": "Siz kimga 미안, kimga 죄송합니다 deysiz?",
+      "원문": "당신은 누구한테 미안, 누구한테 죄송합니다라고 해요?"
     }
   ],
   "원천": {
     "글": "remotion/src/film/판본/UZ.json",
     "지도": "판본지도.json",
     "원고": {
-      "instagram": "게시/판본/UZ/원고_instagram.json"
+      "instagram": "게시/판본/UZ/원고_instagram.json",
+      "telegram": "게시/판본/UZ/원고_telegram.json"
     },
     "도구": "tools/lib/판본잇기.js — 손으로 고치지 않는다(원천을 고치고 node tools/판본글잇기.js 뽑기)"
   }

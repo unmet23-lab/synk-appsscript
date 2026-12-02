@@ -156,10 +156,13 @@
   "cardEqSize": 70,
   "cap": "",
   "capSize": 66,
-  "coverAt": 13.6,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 15,
+  "hello": "¡Tto-wa-ra,",
+  "helloName": "파라과이!",
+  "helloRead": "pa-ra-gwa-i",
+  "helloVo": "또 와라, 파라과이!",
+  "helloSec": 1.4,
+  "_원문": {
+    "hello": "또 와라(친근하게 또 오라고 하는 말 — 이 편의 말)"
+  }
 }

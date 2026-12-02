@@ -179,10 +179,13 @@
     "i-mo choe-go~!"
   ],
   "readSize": 44,
-  "coverAt": 15.9,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 17,
+  "hello": "I-mo,",
+  "helloName": "캐나다!",
+  "helloRead": "kae-na-da",
+  "helloVo": "이모, 캐나다!",
+  "helloSec": 1.1,
+  "_원문": {
+    "hello": "이모(한국 식당에서 부르는 친근한 호칭 — 이 편의 말)"
+  }
 }

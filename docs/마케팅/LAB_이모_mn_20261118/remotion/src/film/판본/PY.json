@@ -179,10 +179,13 @@
     "i-mo choe-go~!"
   ],
   "readSize": 44,
-  "coverAt": 15.9,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 17.1,
+  "hello": "¡I-mo,",
+  "helloName": "파라과이!",
+  "helloRead": "pa-ra-gwa-i",
+  "helloVo": "이모, 파라과이!",
+  "helloSec": 1.2,
+  "_원문": {
+    "hello": "이모(한국 식당에서 부르는 친근한 호칭 — 이 편의 말)"
+  }
 }

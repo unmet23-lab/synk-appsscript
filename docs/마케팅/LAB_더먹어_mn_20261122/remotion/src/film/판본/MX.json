@@ -211,10 +211,13 @@
   "endSize": 54,
   "ask": "",
   "askSize": 44,
-  "coverAt": 7.6,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 8.9,
+  "hello": "¡Deomeogeo,",
+  "helloName": "멕시코!",
+  "helloRead": "mek-si-ko",
+  "helloVo": "더 먹어, 멕시코!",
+  "helloSec": 1.3,
+  "_원문": {
+    "hello": "더 먹어(계속 더 먹으라고 권하는 말 — 이 편의 말)"
+  }
 }

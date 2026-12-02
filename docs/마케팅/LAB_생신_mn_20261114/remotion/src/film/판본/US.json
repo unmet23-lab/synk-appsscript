@@ -197,12 +197,12 @@
   "endSize": 44,
   "ask": "",
   "askSize": 36,
-  "coverAt": 10.3,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 11.35,
+  "hello": "Saeng-sin,",
+  "helloName": "미국!",
+  "helloRead": "mi-guk",
+  "helloVo": "생신, 미국!",
+  "helloSec": 1.05,
   "_원문": {
     "scene": "🎂 할머니의 생신(생일)",
     "level": "공손함 단계 {n}",
@@ -219,6 +219,7 @@
     "tags.2": "👵 어른께: 생일 → 생신 ✓",
     "tags.3": "😅 너무 지나치다!",
     "tags.5": "할머니께 이렇게 말하면 안 돼!",
-    "tags.7": "할머니께 이렇게 말하면 안 돼!"
+    "tags.7": "할머니께 이렇게 말하면 안 돼!",
+    "hello": "생신(어른의 생일 높임말 — 이 편의 말)"
   }
 }

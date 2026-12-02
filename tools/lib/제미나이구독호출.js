@@ -32,14 +32,14 @@ function 계정고르기(고르기 = () => agy계정.고르기()) {
 }
 
 const 경로표 = Object.freeze({
-  'gemini-3.1-pro-preview': Object.freeze({
-    low: 'gemini-3.1-pro-low',
-    high: 'gemini-3.1-pro-high',
-  }),
-  'gemini-3.8-flash': Object.freeze({
-    low: 'gemini-3.8-flash-low',
-    medium: 'gemini-3.8-flash-medium',
-    high: 'gemini-3.8-flash-high',
+  /* 12-03 `agy models` 실측: gemini-3.8-flash-*가 agy에서 빠져 부르면 「invalid model selection」으로 바로 실패한다.
+   * 그 자리에 들어온 gemini-4-hydrogen(high가 몽골어 직역을 7.6초에 냈다 — 카본 23.0초)을 구독 역번역에 쓴다.
+   * gemini-3.8-flash 요청은 아래 하이드로젠올림()이 같은 사고 수준의 hydrogen으로 바꾼다(AI Studio 무료 API에는 3.8-flash가 그대로 있다). */
+  'gemini-4-hydrogen': Object.freeze({
+    low: 'gemini-4-hydrogen-low',
+    medium: 'gemini-4-hydrogen-medium',
+    high: 'gemini-4-hydrogen-high',
+    xhigh: 'gemini-4-hydrogen-xhigh',
   }),
   /* gemini-4-argon은 경로표에서 뺐다 — 아르곤을 달라는 요청은 아래 카본올림()이 gemini-4-carbon high로 바꾼다.
    * (10-18에 몽골어 검문 비교용으로 더했던 줄. 11-11 「전부 카본」 뒤에도 옛 문서 · 예약 · 세션이 --model gemini-4-argon을
@@ -74,14 +74,32 @@ function 카본올림(model, thinking = 'high') {
   if (!/^gemini-4-argon(?:-(?:low|medium|high))?$/.test(요청)) return { model, thinking, 올림: null };
   return { model: 'gemini-4-carbon', thinking: 'high', 올림: `${요청}/${thinking || 'high'}` };
 }
+/* agy에서 빠진 gemini-3.8-flash 요청을 같은 사고 수준의 gemini-4-hydrogen으로 올린다(12-03).
+ * 수준 규칙: 이름에 수준이 붙었으면(gemini-3.8-flash-low) 그 수준을 쓴다 — agy 관례대로 slug가 수준을 고른다(아래 --effort 주석).
+ *   수준이 안 붙은 이름(gemini-3.8-flash)이면 thinking 인자(없으면 high)를 쓴다.
+ * 3.8-flash에 있던 low · medium · high만 올린다. 그 밖의 수준(xhigh · 엉뚱한 값)은 올리지 않고 그대로 돌려줘
+ * 구독모델()이 「지원하지 않는 픽」으로 멈추게 한다 — 다른 수준으로 내리거나 조용히 바꾸지 않는다. */
+const 플래시수준 = ['low', 'medium', 'high'];
+function 하이드로젠올림(model, thinking = 'high') {
+  const 요청 = String(model || '');
+  const m = /^gemini-3\.8-flash(?:-(low|medium|high))?$/.exec(요청);
+  if (!m) return { model, thinking, 올림: null };
+  const 수준 = m[1] || String(thinking || 'high');
+  if (!플래시수준.includes(수준)) return { model, thinking, 올림: null };
+  return { model: 'gemini-4-hydrogen', thinking: 수준, 올림: m[1] ? 요청 : `${요청}/${수준}` };
+}
 function 구독모델(model, thinking = 'high') {
+  const 요청모델 = model;
   ({ model, thinking } = 카본올림(model, thinking));
+  ({ model, thinking } = 하이드로젠올림(model, thinking));
   const 모델 = 경로표[String(model)];
   const 고른것 = 모델 && 모델[String(thinking || 'high')];
   if (!고른것) {
     const 가능한것 = Object.entries(경로표)
       .flatMap(([m, levels]) => Object.keys(levels).map((level) => `${m}/${level}`)).join(' · ');
-    throw new Error(`Google AI 구독 통로가 지원하지 않는 픽 ${model}/${thinking || 'high'} — 가능: ${가능한것}. 다른 모델로 자동 대체하지 않는다.`);
+    const 플래시 = /^gemini-3\.8-flash/.test(String(요청모델 || ''))
+      ? ` (gemini-3.8-flash는 agy에서 빠져 ${플래시수준.join(' · ')}만 gemini-4-hydrogen으로 올린다)` : '';
+    throw new Error(`Google AI 구독 통로가 지원하지 않는 픽 ${model}/${thinking || 'high'}${플래시} — 가능: ${가능한것}. 다른 모델로 자동 대체하지 않는다.`);
   }
   return 고른것;
 }
@@ -322,8 +340,10 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
   구독설정확인(계정.집 ? agy계정.설정파일(계정) : 설정파일());
   if (계정.집) console.error(`참고: agy 계정 ${계정.이름}(${계정.까닭}${계정.몫?.주간 != null ? ` · 주간 ${(계정.몫.주간 * 100).toFixed(1)}% 남음` : ''})`);
   const { 올림 } = 카본올림(model, thinking);
+  const { 올림: 은퇴올림 } = 하이드로젠올림(model, thinking);
   const selectedModel = 구독모델(model, thinking);
   if (올림) console.error(`참고: ${올림} 요청을 ${selectedModel}로 올렸다 — 11-11부터 Gemini는 전부 카본(운영 원칙 #gemini-carbon). 부르는 문서 · 명령의 --model을 gemini-4-carbon으로 고쳐 주세요.`);
+  if (은퇴올림) console.error(`참고: agy에서 은퇴한 ${은퇴올림} 요청을 ${selectedModel}로 올렸다 — 구독 역번역은 gemini-4-hydrogen을 쓴다.`);
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-review-'));
   try {
     const args = [
@@ -418,7 +438,7 @@ function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs 
 }
 
 module.exports = {
-  경로표, 카본올림, 구독모델, 결과읽기, 기록만들기, 비밀환경걷기, 설정파일, 구독설정확인, 임시방지우기, agy받기, 부르기, main, 계정고르기,
+  경로표, 카본올림, 하이드로젠올림, 구독모델, 결과읽기, 기록만들기, 비밀환경걷기, 설정파일, 구독설정확인, 임시방지우기, agy받기, 부르기, main, 계정고르기,
 };
 
 if (require.main === module) {

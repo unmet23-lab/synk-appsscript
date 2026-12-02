@@ -188,10 +188,13 @@
   "recall": "",
   "end": "",
   "endSize": 76,
-  "coverAt": 4.4,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 5.9,
+  "hello": "¡Daeumeyo,",
+  "helloName": "멕시코!",
+  "helloRead": "mek-si-ko",
+  "helloVo": "다음에요, 멕시코!",
+  "helloSec": 1.5,
+  "_원문": {
+    "hello": "다음에요(부드럽게 거절할 때 쓰는 말 — 이 편의 말)"
+  }
 }

@@ -272,10 +272,13 @@
   "pracRead": "",
   "endSmall": "",
   "endSmallSize": 62,
-  "coverAt": 1.45,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 3.05,
+  "hello": "Naeripsida,",
+  "helloName": "뉴질랜드!",
+  "helloRead": "nyu-jil-laen-deu",
+  "helloVo": "내립시다, 뉴질랜드!",
+  "helloSec": 1.6,
+  "_원문": {
+    "hello": "내립시다(함께 내리자는 말 — 이 편의 말)"
+  }
 }

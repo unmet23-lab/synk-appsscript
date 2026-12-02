@@ -211,10 +211,13 @@
   "endSize": 54,
   "ask": "",
   "askSize": 44,
-  "coverAt": 7.6,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 8.95,
+  "hello": "Deomeogeo,",
+  "helloName": "캐나다!",
+  "helloRead": "kae-na-da",
+  "helloVo": "더 먹어, 캐나다!",
+  "helloSec": 1.35,
+  "_원문": {
+    "hello": "더 먹어(계속 더 먹으라고 권하는 말 — 이 편의 말)"
+  }
 }

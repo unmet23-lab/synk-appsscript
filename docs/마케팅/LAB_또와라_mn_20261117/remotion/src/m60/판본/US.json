@@ -156,10 +156,13 @@
   "cardEqSize": 70,
   "cap": "",
   "capSize": 66,
-  "coverAt": 13.6,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 14.8,
+  "hello": "Tto-wa-ra,",
+  "helloName": "미국!",
+  "helloRead": "mi-guk",
+  "helloVo": "또 와라, 미국!",
+  "helloSec": 1.2,
+  "_원문": {
+    "hello": "또 와라(친근하게 또 오라고 하는 말 — 이 편의 말)"
+  }
 }
