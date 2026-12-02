@@ -34,6 +34,7 @@
 - `tools/일꾼시험.js`의 「치우기」 줄에, 도는 git이 없을 때 두 시간 넘은 `~/repo/.git/objects/pack/tmp_pack_*`를 지우는 것을 더한다.
 - 같은 접속에서 디스크 여유를 재서 5GB 아래면 올리기 출력에 한 줄로 알린다(지금은 「일꾼 못 씀」 뒤에 영어 오류만 붙어 1시간 40분 동안 아무도 몰랐다).
 - 자리를 줄여 여유가 20GB를 넘으면 서버 저장소의 `gc.auto`를 되돌리고(`node tools/일꾼서버.js --명령 "git -C ~/repo config --unset gc.auto"`) `git gc`를 한 번 돌려 묶음 18개를 하나로 줄인다.
+- 서버에서만 깨지는 시험 다섯을 푼다. 12-02 17:20에 origin/master(735a01bff)를 일꾼으로 돌리면 `tests/hermes-synk-validation-data.test.cjs`의 셋(154, 161, 167줄), `tests/검사이력.test.js:180`(컷연속성검사.py), `tests/operations-home-automation-browser.test.cjs:6`이 깨졌다(38/42). 이 파일들이 관련 시험에 들면 서버에서 깨진 것으로 보고 이 PC가 고른 시험 전부를 다시 돌아 15분 한도를 넘긴다(같은 날 관련 시험 135개짜리 올리기가 이렇게 멈췄다). 서버에 없는 준비물 때문이면 `tools/관련시험.js`의 `이PC볼파일` 무늬에 넣어 서버에서는 건너뛰게 하고, 서버 자리가 망가진 것이면 자리를 다시 세운다.
 - [시험 · 화면 확인 현장 노트의 일꾼 절](../../현장노트/시험_화면확인.md#worker-tests)에 증상, 원인, 고침, 다시 확인을 적는다.
 - 이어받을 자리: `tools/일꾼시험.js`(꾸러미 올리기와 서버 스크립트), `tools/일꾼서버.js`(`--명령`으로 서버에서 한 줄을 돌린다), `tests/일꾼시험.test.js`.
 
@@ -49,6 +50,7 @@
 - [ ] 두 시간 넘은 `tmp_pack_*`는 꾸러미를 올릴 때 지워지고 두 시간이 안 된 것은 남는다(시험으로 확인한다).
 - [ ] 디스크 여유가 5GB 아래라는 가짜 응답에서 올리기 출력에 알림 한 줄이 나온다(시험으로 확인한다).
 - [ ] 서버 저장소의 `gc.auto`가 0으로 남아 있지 않고, 서버 디스크 여유가 20GB를 넘는다.
+- [ ] origin/master를 일꾼으로 돌린 `node tools/일꾼시험.js tests/hermes-synk-validation-data.test.cjs tests/검사이력.test.js tests/operations-home-automation-browser.test.cjs --커밋 origin/master`가 「통과」로 끝난다(서버에서 건너뛰고 이 PC가 보는 것은 통과로 친다).
 - [ ] `node --test tests/일꾼시험.test.js`가 통과한다.
 
 검수 행: 백엔드
@@ -60,3 +62,4 @@
 ## 기록
 
 - 2026-12-02 16:09 오리진: 기획됨 — 새로 만듦
+- 2026-12-02 17:23 오리진: 적음 — 만들 것과 완료 조건에 서버에서만 깨지는 시험 다섯을 더함(12-02 17:20 실측, origin/master 735a01bff에서 38/42). 관련 시험이 넓은 올리기가 이 때문에 15분을 넘겨 멈춘다
