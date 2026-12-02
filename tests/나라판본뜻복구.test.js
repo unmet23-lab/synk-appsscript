@@ -195,8 +195,10 @@ async function 이어가기판(t) {
   fs.writeFileSync(path.join(root, 'synk.yuh.txt'), 키 + '\n');
   fs.writeFileSync(path.join(root, '키목록.json'), JSON.stringify([{ 이름: 'synk.yuh', 파일: 'synk.yuh.txt' }]));
   const 몫 = path.join(root, '몫.json');
-  fs.writeFileSync(몫, JSON.stringify({ 조직: [{ 이름: 'synk.yuh', 키지문: 해시(키).slice(0, 16), '31일상한USD': 50, 하루상한USD: 10,
+  // 허용 목록은 문의 넷째 판 꼴이다(문판 2 · 검수조직, 12-03). 문은 청구 조직 표를 아는(등록한) 키로만 보내므로 장부에 조직표 줄을 미리 적어 둔다
+  fs.writeFileSync(몫, JSON.stringify({ 문판: 2, 검수조직: [{ 이름: 'synk.yuh', 키지문: 해시(키).slice(0, 16), '31일상한USD': 50, 하루상한USD: 10,
     결제수단없음확인: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) }], 단가: { [GPT검수.모델]: { 입력: 2, 캐시입력: 0.5, 캐시쓰기: 2.5, 출력: 10 } } }));
+  fs.writeFileSync(path.join(root, '장부.jsonl'), JSON.stringify({ 때: new Date().toISOString(), 조직: 'synk.yuh', 단계: '조직표', 키지문: 해시(키).slice(0, 16), 조직표: 'testorg00001' }) + '\n');
   const 서버 = { 처리: 잘받음, 받은: [] };
   const s = http.createServer((req, res) => {
     let 글 = '';

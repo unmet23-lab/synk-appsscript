@@ -11,7 +11,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { 차례로부르기, 키차례, 부르기오류, 검수장부합, 가리기, 검수출력상한기본 } from '../tools/lib/오픈AI키.mjs';
+import { 차례로부르기, 키차례, 부르기오류, 검수장부합, 가리기, 검수출력상한기본, 검수키등록, 검수시작여유, 검수문판 } from '../tools/lib/오픈AI키.mjs';
 
 const 저장소 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const 키A = 'sk-test-review-alpha-0123456789abcdef', 키B = 'sk-test-review-bravo-0123456789abcdef', 키밖 = 'sk-test-review-keyfile-0123456789';
@@ -21,8 +21,14 @@ const 날전 = (n) => new Date(Date.now() + 9 * 3600e3 - n * 864e5).toISOString(
 const 조직 = (이름, 더 = {}) => ({ 이름, '31일상한USD': 50, 하루상한USD: 10, 결제수단없음확인: 오늘(), ...더 });
 /** 키 지문 — 키 값 sha256 hex의 앞 16자(모듈의 정의를 따로 적어 맞춰 본다) */
 const 지문 = (값) => crypto.createHash('sha256').update(값).digest('hex').slice(0, 16);
+/** 청구 조직 표 — 응답 머리 openai-organization 값의 sha256 hex 앞 12자(모듈의 정의를 따로 적어 맞춰 본다) */
+const 표 = (v) => crypto.createHash('sha256').update(v).digest('hex').slice(0, 12);
+/** 시험 조직의 응답 머리 값 — 자리가 미리 등록하는 조직표는 이 값의 표다 */
+const 머리값 = (이름) => `org-test-${이름}`;
+const 머리 = (이름) => ({ 'openai-organization': 머리값(이름) });
 
-/** 가짜 OpenAI. 처리(req) → { 상태, json, 늦게, 머리 } 또는 null(답하지 않음). 받은 요청과 그때 장부 줄 수를 적는다. 머리는 덧붙일 응답 머리다 */
+/** 가짜 OpenAI. 처리(req) → { 상태, json, 늦게, 머리 } 또는 null(답하지 않음). 받은 요청과 그때 장부 줄을 적는다. 머리는 덧붙일 응답 머리다.
+ *  장부줄은 돈 줄(예약 · 끝 · 취소 · 바닥)만, 장부날줄은 조직표 줄까지 모두 */
 function 서버(처리, 장부 = null) {
   return new Promise((resolve) => {
     const 받은 = [];
@@ -32,8 +38,9 @@ function 서버(처리, 장부 = null) {
       req.on('end', () => {
         let 몸 = null;
         try { 몸 = 글 ? JSON.parse(글) : null; } catch { /* 몸 없음 */ }
+        const 날 = 장부 && fs.existsSync(장부) ? fs.readFileSync(장부, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
         const r = { 방법: req.method, url: req.url, 키: String(req.headers.authorization || '').replace(/^Bearer /, ''), 몸,
-          장부줄: 장부 && fs.existsSync(장부) ? fs.readFileSync(장부, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [] };
+          장부줄: 날.filter((x) => x.단계 !== '조직표'), 장부날줄: 날 };
         받은.push(r);
         const 답 = 처리(r);
         if (!답) return;   // 답하지 않는다(시간 초과 시험)
@@ -45,20 +52,37 @@ function 서버(처리, 장부 = null) {
   });
 }
 
-/** 임시 키 파일 · 키 목록 · 허용 목록 · 장부 자리. 허용 목록의 조직에 「키지문」 칸이 없으면 같은 이름 키의 지문을 채운다
- *  (칸을 일부러 비우거나 틀리게 하려면 조직에 키지문: undefined · null · '틀린값'을 준다) */
-function 자리(t, { 조직들 = [조직('synk.yuh')], 몫 = undefined, 키들 = [{ 이름: 'synk.yuh', 값: 키A }, { 이름: 'q121235', 값: 키B }] } = {}) {
+/**
+ * 임시 키 파일 · 키 목록 · 허용 목록 · 장부 자리. 허용 목록의 조직에 「키지문」 칸이 없으면 같은 이름 키의 지문을 채운다
+ * (칸을 일부러 비우거나 틀리게 하려면 조직에 키지문: undefined · null · '틀린값'을 준다).
+ * 시험 글에서는 조직 목록을 「조직」 칸으로 적고, 「문판」 칸이 없는 몫은 자리가 새 꼴(문판 2 · 검수조직)로 옮겨 쓴다. 옛 꼴 그대로는 z.몫에 직접 쓴다.
+ * 등록: 시험 키(sk-test-)마다 장부에 조직표 줄을 미리 적어 「조직표를 아는 키」로 만든다(검수 흐름은 아는 키로만 보낸다). false면 적지 않고,
+ * 이름 배열이면 그 이름만 적는다. 조직표는 표(머리값(이름))이라 가짜 서버가 머리(이름)를 실으면 같은 조직으로 읽힌다.
+ */
+function 자리(t, { 조직들 = [조직('synk.yuh')], 몫 = undefined, 키들 = [{ 이름: 'synk.yuh', 값: 키A }, { 이름: 'q121235', 값: 키B }], 등록 = true } = {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-review-credit-'));
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }));
   for (const k of 키들) fs.writeFileSync(path.join(d, `${k.이름}.txt`), `${k.값}\n`);
   fs.writeFileSync(path.join(d, '목록.json'), JSON.stringify(키들.map((k) => ({ 이름: k.이름, 파일: `${k.이름}.txt`, ...(k.안씀 ? { 안씀: k.안씀 } : {}) }))));
   fs.writeFileSync(path.join(d, '밖키.txt'), `${키밖}\n`);
   const 값들 = Object.fromEntries(키들.map((k) => [k.이름, k.값]));
   const 채움 = (o) => (o && typeof o === 'object' && !('키지문' in o) && 값들[o.이름] ? { ...o, 키지문: 지문(값들[o.이름]) } : o);
-  const 쓸몫 = 몫 ?? { 조직: 조직들, 단가 };
-  if (몫 !== null) fs.writeFileSync(path.join(d, '몫.json'), JSON.stringify(Array.isArray(쓸몫?.조직) ? { ...쓸몫, 조직: 쓸몫.조직.map(채움) } : 쓸몫));
-  return { d, 목록: path.join(d, '목록.json'), 몫: path.join(d, '몫.json'), 장부: path.join(d, '장부.jsonl') };
+  const 새꼴 = (m) => {
+    if (!m || typeof m !== 'object' || Array.isArray(m) || '문판' in m) return m;
+    const { 조직: 목록, ...나머지 } = m;
+    return { 문판: 2, ...(목록 !== undefined ? { 검수조직: Array.isArray(목록) ? 목록.map(채움) : 목록 } : {}), ...나머지 };
+  };
+  const z = { d, 목록: path.join(d, '목록.json'), 몫: path.join(d, '몫.json'), 장부: path.join(d, '장부.jsonl') };
+  z.몫쓰기 = (m) => fs.writeFileSync(z.몫, JSON.stringify(새꼴(m)));
+  if (몫 !== null) z.몫쓰기(몫 ?? { 조직: 조직들, 단가 });
+  const 등록할 = 키들.filter((k) => k.값.startsWith('sk-test-') && (등록 === true || (Array.isArray(등록) && 등록.includes(k.이름))));
+  z.등록줄 = 등록할.map((k) => `${JSON.stringify({ 때: new Date(Date.now() - 864e5).toISOString(), 조직: k.이름, 단계: '조직표', 키지문: 지문(k.값), 조직표: 표(머리값(k.이름)) })}\n`).join('');
+  if (z.등록줄) fs.writeFileSync(z.장부, z.등록줄);
+  z.처음장부 = 장부글(z);
+  return z;
 }
+/** 장부 파일의 글 그대로(없으면 null) — 「장부가 그대로다」를 본다 */
+const 장부글 = (z) => (fs.existsSync(z.장부) ? fs.readFileSync(z.장부, 'utf8') : null);
 
 async function 환경(z, 바탕, 몸, 더 = {}) {
   const 이름들 = ['SYNK_OPENAI_BASE', 'SYNK_OPENAI_KEYLIST', 'OPENAI_KEY_FILE', 'SYNK_OPENAI_REVIEW_BUDGET', 'SYNK_OPENAI_REVIEW_LEDGER'];
@@ -71,8 +95,11 @@ async function 환경(z, 바탕, 몸, 더 = {}) {
 const 요청 = (바탕, 덧 = {}) => () => ({ 주소: `${바탕}/responses`, 몸: JSON.stringify({ model: 'gpt-6.2-sol', reasoning: { effort: 'max' }, input: [{ role: 'user', content: [{ type: 'input_text', text: '검수 묶음 글' }] }], ...덧 }), json: true });
 const 사용 = { input_tokens: 1000, input_tokens_details: { cached_tokens: 200 }, output_tokens: 3000, output_tokens_details: { reasoning_tokens: 2500 } };
 const 완료 = (id = 'resp_1', usage = 사용) => ({ id, object: 'response', status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{"ok":true}' }] }], ...(usage ? { usage } : {}) });
-const 줄들 = (z) => (fs.existsSync(z.장부) ? fs.readFileSync(z.장부, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-const 합 = (z, 이름 = 'synk.yuh') => 검수장부합(줄들(z), { 이름, 갱신일: null });
+/** 장부의 모든 줄(조직표 줄 포함) · 돈 줄만(예약 · 끝 · 취소 · 바닥) */
+const 모든줄 = (z) => (fs.existsSync(z.장부) ? fs.readFileSync(z.장부, 'utf8').replace(/^﻿/, '').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+const 줄들 = (z) => 모든줄(z).filter((x) => x.단계 !== '조직표');
+/** 그 키(기본 키A)가 보는 합 — 새 규칙은 이름이 아니라 키지문과 조직표로 줄을 고른다 */
+const 합 = (z, 이름 = 'synk.yuh', 키 = 키A) => 검수장부합(모든줄(z), { 이름, 갱신일: null, 지문: 지문(키) });
 const 값 = (u) => Math.ceil((((u.input_tokens - u.input_tokens_details.cached_tokens) * 2 + u.input_tokens_details.cached_tokens * 0.5 + u.output_tokens * 10) / 1e6 * 1.3) * 1e4) / 1e4;
 const 닫힘 = (e) => e instanceof 부르기오류 && e.코드 === 3 && e.보내기전 === true;
 
@@ -94,7 +121,7 @@ test('허용 목록이 없거나 조직이 적혀 있지 않으면 키를 내주
     await 환경(z, 가짜.바탕, async () => {
       await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && 말.test(e.message), 이름);
     }, { OPENAI_KEY_FILE: path.join(z.d, '밖키.txt') });
-    assert.equal(fs.existsSync(z.장부), false, `${이름}: 장부를 쓰지 않는다`);
+    assert.equal(장부글(z), z.처음장부, `${이름}: 장부를 쓰지 않는다`);
   }
   assert.equal(가짜.받은.length, 0, '어느 경우에도 서버를 부르지 않는다');
   // 키 차례만 따로 받는 길은 없다 — 시험 환경에서도
@@ -132,7 +159,7 @@ test('단가를 모르는 모델 · 출력 상한을 넘는 요청 · 도구 · 
     await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 방법: 'GET' }), (e) => e.보내기전);
   });
   assert.equal(가짜.받은.length, 0);
-  assert.equal(fs.existsSync(z2.장부), false);
+  assert.equal(장부글(z2), z2.처음장부);
 });
 
 test('부르기 전에 예약을 적고 · 바탕 모드로 보내 끝날 때까지 물어 받고 · 답을 받으면 실제 토큰 값으로 고치고 · 끝나면 지운다', async (t) => {
@@ -194,10 +221,11 @@ test('지난 31일 합과 하루 합이 상한에 닿은 조직은 닫히고, �
   await 환경(z0, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
   const 어림 = 줄들(z0)[0].어림USD;
   const 때 = (시간전) => new Date(Date.now() - 시간전 * 3600e3).toISOString();
-  const 미리 = (z, 줄) => fs.writeFileSync(z.장부, 줄.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  // 미리 적는 줄은 자리가 적어 둔 조직표 줄 뒤에 붙인다(키가 「조직표를 아는 키」로 남게)
+  const 미리 = (z, 줄) => fs.writeFileSync(z.장부, z.등록줄 + 줄.map((x) => JSON.stringify(x)).join('\n') + '\n');
   // 하루 상한: 두 시간 전 예약(답 못 받음)이 남아 있어 하루 상한을 넘는다 → synk.yuh는 닫히고 bake1로 간다
   const z = 자리(t, { 조직들: [조직('synk.yuh', { 하루상한USD: 어림 * 1.5 }), 조직('bake1')], 키들: [{ 이름: 'synk.yuh', 값: 키A }, { 이름: 'bake1', 값: 키B }] });
-  미리(z, [{ 때: 때(2), 조직: 'synk.yuh', 단계: '예약', 예약: 'p1', 어림USD: 어림 }]);
+  미리(z, [{ 때: 때(2), 조직: 'synk.yuh', 단계: '예약', 예약: 'p1', 어림USD: 어림, 키지문: 지문(키A) }]);
   const 알림 = [];
   const r = await 환경(z, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수', 알림: (m) => 알림.push(m) }));
   assert.equal(r.쓴키, 'bake1');
@@ -209,7 +237,7 @@ test('지난 31일 합과 하루 합이 상한에 닿은 조직은 닫히고, �
   assert.deepEqual([s.하루, s.달], [0.25, 3.25]);
   // 31일 상한: 열흘 전에 쓴 값 + 이번 어림이 넘으면 닫힌다(조직이 하나뿐이면 서버를 부르지 않고 코드 3)
   const z2 = 자리(t, { 조직들: [조직('synk.yuh', { '31일상한USD': 5 })] });
-  미리(z2, [{ 때: 때(240), 조직: 'synk.yuh', 단계: '예약', 예약: 'q', 어림USD: 5 }, { 때: 때(240), 조직: 'synk.yuh', 단계: '끝', 예약: 'q', USD: 5 - 어림 / 2 }]);
+  미리(z2, [{ 때: 때(240), 조직: 'synk.yuh', 단계: '예약', 예약: 'q', 어림USD: 5, 키지문: 지문(키A) }, { 때: 때(240), 조직: 'synk.yuh', 단계: '끝', 예약: 'q', USD: 5 - 어림 / 2, 키지문: 지문(키A) }]);
   const 앞 = 가짜.받은.length;
   await 환경(z2, 가짜.바탕, async () => {
     await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /31일 상한/.test(e.message));
@@ -234,16 +262,17 @@ test('크레딧 바닥 · 키 거절(401)은 예약을 취소하고 다음 조�
   assert.equal(합(z).하루, 0, '바닥으로 거절된 부름은 값이 나가지 않았다');
   assert.ok(알림.some((m) => /synk\.yuh 조직의 API 크레딧이 바닥났다/.test(m)), 알림.join('\n'));
   assert.ok(합(z).바닥까지 > Date.now() + 30 * 864e5, '갱신일을 모르면 31일 동안 닫는다');
-  const s = 검수장부합(줄들(z), { 이름: 'synk.yuh', 갱신일: 8 });
+  const s = 검수장부합(모든줄(z), { 이름: 'synk.yuh', 갱신일: 8, 지문: 지문(키A) });
   assert.ok(s.바닥까지 > Date.now() && s.바닥까지 <= Date.now() + 31 * 864e5, '갱신일을 알면 다음 갱신일 0시까지 닫힌다');
   // 다음 부름은 synk.yuh를 부르지 않고 바로 bake1로 간다
   const 앞 = 가짜.받은.filter((x) => x.키 === 키A).length;
   await 환경(z, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
   assert.equal(가짜.받은.filter((x) => x.키 === 키A).length, 앞);
   // 갱신일이 지나면 다시 연다(31일 · 갱신일 셈)
-  const 옛바닥 = [{ 때: new Date(Date.now() - 40 * 864e5).toISOString(), 조직: 'x', 단계: '바닥' }];
-  assert.equal(검수장부합(옛바닥, { 이름: 'x', 갱신일: null }).바닥까지, null);
-  assert.equal(검수장부합(옛바닥, { 이름: 'x', 갱신일: 15 }).바닥까지, null);
+  const 옛바닥 = [{ 때: new Date(Date.now() - 40 * 864e5).toISOString(), 조직: 'x', 단계: '바닥', 키지문: 'x1' }];
+  assert.equal(검수장부합(옛바닥, { 이름: 'x', 갱신일: null, 지문: 'x1' }).바닥까지, null);
+  assert.equal(검수장부합(옛바닥, { 이름: 'x', 갱신일: 15, 지문: 'x1' }).바닥까지, null);
+  assert.ok(검수장부합([{ ...옛바닥[0], 때: new Date().toISOString() }], { 이름: 'x', 갱신일: 15, 지문: 'x1' }).바닥까지 > Date.now(), '같은 줄이 오늘이면 닫힌다');
 });
 
 test('오류 글의 키 값 · 가려진 키 조각 · 조직 ID는 던지는 글 · 알림 · 장부 어디에도 남지 않는다', async (t) => {
@@ -371,7 +400,7 @@ test('바탕 주소 바꿈(SYNK_OPENAI_BASE)은 임시 키 목록 없이는 듣�
     await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /SYNK_OPENAI_BASE/.test(e.message));
   });
   assert.equal(가짜.받은.length, 0);
-  assert.equal(fs.existsSync(z.장부), false);
+  assert.equal(장부글(z), z.처음장부);
 });
 
 test('제한을 주지 않으면 검수는 45분, 주면 그 값을 쓴다 — 차례로부르기의 기본 15분이 넘어가지 않는다(12-02 Fable 검수 CA1)', async (t) => {
@@ -391,7 +420,7 @@ test('장부의 깨진 줄은 조용히 건너뛰지 않고 닫는다 · 맨 앞
   const 때 = new Date(Date.now() - 3600e3).toISOString();
   // 맨 앞 BOM: 첫 줄이 빠지지 않고 합에 든다
   const z = 자리(t);
-  fs.writeFileSync(z.장부, `﻿${JSON.stringify({ 때, 조직: 'synk.yuh', 단계: '예약', 예약: 'bom', 어림USD: 1.25 })}\n`);
+  fs.writeFileSync(z.장부, `﻿${JSON.stringify({ 때, 조직: 'synk.yuh', 단계: '예약', 예약: 'bom', 어림USD: 1.25 })}\n${z.등록줄}`);
   await 환경(z, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
   const 뒤 = fs.readFileSync(z.장부, 'utf8').replace(/^﻿/, '').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.equal(뒤[0].예약, 'bom');
@@ -406,7 +435,7 @@ test('장부의 깨진 줄은 조용히 건너뛰지 않고 닫는다 · 맨 앞
   assert.equal(가짜.받은.length, 앞, '깨진 장부로는 보내지 않는다');
   // 개행 없이 끝난 장부: 새 예약 줄은 새 줄에서 시작한다(앞 줄에 붙어 함께 사라지지 않는다)
   const z3 = 자리(t);
-  fs.writeFileSync(z3.장부, JSON.stringify({ 때, 조직: 'synk.yuh', 단계: '예약', 예약: 'nonl', 어림USD: 0.5 }));   // 끝에 개행 없음
+  fs.writeFileSync(z3.장부, z3.등록줄 + JSON.stringify({ 때, 조직: 'synk.yuh', 단계: '예약', 예약: 'nonl', 어림USD: 0.5 }));   // 끝에 개행 없음
   await 환경(z3, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
   const 줄3 = 줄들(z3);
   assert.deepEqual(줄3.map((x) => x.단계), ['예약', '예약', '끝']);
@@ -484,7 +513,7 @@ test('GA1 공식 주소: 시험 자리가 하나라도 켜져 있으면 조용�
     });
     assert.equal(만듦, 0, '요청을 만들지도 않는다');
   }
-  assert.equal(fs.existsSync(z.장부), false, '시험 장부에도 쓰지 않는다');
+  assert.equal(장부글(z), z.처음장부, '시험 장부에도 쓰지 않는다');
 });
 
 test('GA1 가짜 서버: 시험 자리 셋이 모두 있어야 하고 · sk-test- 키만 보낸다(다른 키의 조직은 닫히고 값은 어디에도 나가지 않는다)', async (t) => {
@@ -516,7 +545,7 @@ test('GA1 가짜 서버: 시험 자리 셋이 모두 있어야 하고 · sk-test
     await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /시험 키만/.test(e.message) && !e.message.includes('REALLOOKING'));
   });
   assert.equal(가짜.받은.length, 앞);
-  assert.equal(fs.existsSync(z1.장부), false);
+  assert.equal(장부글(z1), z1.처음장부);
 });
 
 test('GA3 키지문: 없거나 틀리면 그 조직만 닫히고 지금 키의 지문을 알려 준다 — 키 값이나 조각은 말에 없다', async (t) => {
@@ -532,7 +561,7 @@ test('GA3 키지문: 없거나 틀리면 그 조직만 닫히고 지금 키의 �
         return true;
       });
     });
-    assert.equal(fs.existsSync(z.장부), false, `${이름}: 장부를 쓰지 않는다`);
+    assert.equal(장부글(z), z.처음장부, `${이름}: 장부를 쓰지 않는다`);
   }
   assert.equal(가짜.받은.length, 0);
   // 대문자로 적어도 같은 지문이다 · 앞 조직이 틀리면 알리고 다음 조직으로
@@ -560,7 +589,7 @@ test('GA3 한 조직을 두 이름으로: 같은 키 파일 · 같은 키 값 ·
     await 환경(z, 가짜.바탕, async () => {
       await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && 말.test(e.message) && /한 조직은 한 이름으로만 적는다/.test(e.message), String(말));
     });
-    assert.equal(fs.existsSync(z.장부), false);
+    assert.equal(장부글(z), z.처음장부);
   }
   assert.equal(가짜.받은.length, 0);
 });
@@ -610,7 +639,7 @@ test('GA5 요청 몸은 받는 칸(model · reasoning · input · text · max_ou
     }
   });
   assert.equal(가짜.받은.length, 0);
-  assert.equal(fs.existsSync(z.장부), false);
+  assert.equal(장부글(z), z.처음장부);
   // 검수묶음 GPT_API부르기의 꼴(엄격 json_schema · 추론 · 출력 상한)은 지나간다
   const 묶음꼴 = { reasoning: { effort: 'max' }, input: 글('묶음'), max_output_tokens: 32000,
     text: { format: { type: 'json_schema', name: 'synk_review', strict: true, schema: { type: 'object', properties: {}, additionalProperties: false } } } };
@@ -758,7 +787,7 @@ test('GA2 다시 보기: 개행 없이 끝난 깨진 조각이면 닫히고 · �
   const 날줄 = fs.readFileSync(z.장부, 'utf8').split('\n').filter(Boolean);
   const 마지막 = JSON.parse(날줄.at(-1));
   assert.equal(마지막.단계, '끝'); assert.equal(마지막.USD, r.USD);
-  assert.equal(마지막.예약, JSON.parse(날줄[0]).예약);
+  assert.equal(마지막.예약, JSON.parse(날줄.find((l) => l.includes('"단계":"예약"'))).예약);
   // 깨진 조각은 남아 있으므로 다음 부름은 덜 세지 않고 닫힌다
   await 환경(z, 가짜.바탕, async () => {
     await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /읽을 수 없다/.test(e.message));
@@ -809,7 +838,7 @@ test('재검수 2: 크레딧 바닥을 보면 예약 취소(또는 정산)와 �
   }
 });
 
-test('재검수 3: 보내기 직전에 키 파일을 다시 읽어 지문을 맞춘다 — 부르는 도중 바뀐 키는 옛 값으로도 새 값으로도 보내지 않는다', async (t) => {
+test('재검수 3: 조직마다 예약 잠금 안에서 키 파일을 다시 읽어 지문을 맞춘다 — 부르는 도중 바뀐 키는 옛 값으로도 새 값으로도 보내지 않고 예약도 적지 않는다', async (t) => {
   const 키C = 'sk-test-review-charlie-0123456789abcdef';
   const z = 자리(t, 두조직());
   const 가짜 = await 서버((r) => {
@@ -821,10 +850,10 @@ test('재검수 3: 보내기 직전에 키 파일을 다시 읽어 지문을 맞
   const 알림 = [];
   await 환경(z, 가짜.바탕, async () => {
     await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 알림: (m) => 알림.push(m) }),
-      (e) => e.코드 === 3 && /bake1: 키 파일이 이번 부름 도중에 바뀌었다/.test(e.message) && e.보내기전 !== true && !e.message.includes(키C));
+      (e) => e.코드 === 3 && /bake1: 허용 목록의 키지문이 지금 키와 다르다/.test(e.message) && e.보내기전 !== true && !e.message.includes(키C));
   });
   assert.deepEqual(가짜.받은.map((x) => x.키), [키A], '옛 키(키B)도 바뀐 키(키C)도 보내지 않는다');
-  assert.deepEqual(줄들(z).map((x) => `${x.조직}:${x.단계}`), ['synk.yuh:예약', 'synk.yuh:취소', 'synk.yuh:바닥', 'bake1:예약', 'bake1:취소'], '보내지 않은 조직의 예약은 취소한다');
+  assert.deepEqual(줄들(z).map((x) => `${x.조직}:${x.단계}`), ['synk.yuh:예약', 'synk.yuh:취소', 'synk.yuh:바닥'], '자격을 예약 전에 보므로 보내지 않을 조직에는 예약을 적지 않는다');
 });
 
 test('재검수 4: 캐시쓰기 단가는 꼭 적어야 한다(0보다 큰 수) — 없거나 0이면 그 모델은 닫히고, 긴문맥이 있으면 그 안에도', async (t) => {
@@ -855,7 +884,7 @@ test('재검수 5: 예약 줄 없이 끝 줄만 남은 지출도 그 끝 줄의 
   const 가짜 = await 서버(() => ({ json: 완료() }));
   t.after(가짜.닫기);
   const z = 자리(t, { 조직들: [조직('synk.yuh', { 하루상한USD: 1 })] });
-  fs.writeFileSync(z.장부, `${JSON.stringify({ 때: 때(1), 조직: 'synk.yuh', 단계: '끝', 예약: 'lost', USD: 0.6 })}\n`);
+  fs.writeFileSync(z.장부, `${z.등록줄}${JSON.stringify({ 때: 때(1), 조직: 'synk.yuh', 단계: '끝', 예약: 'lost', USD: 0.6, 키지문: 지문(키A) })}\n`);
   await 환경(z, 가짜.바탕, async () => {
     await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /하루 상한/.test(e.message));
   });
@@ -896,74 +925,48 @@ test('재검수 6: 묶음의 마감은 한 번만 정한다 — 다음 조직에
   assert.ok(걸림 < 2300, `묶음 전체가 제한(1.5초) 근처에서 끝나야 한다 — 조직마다 다시 시작하면 2.5초를 넘는다(${걸림}ms)`);
 });
 
-test('재검수 Q3: 합은 이름 · 키지문 · 조직표로 잇는다 — 별칭을 바꾸거나 같은 청구 조직의 다른 키를 다른 별칭으로 적어도 쓴 값과 바닥이 이어진다', async (t) => {
+test('재검수 Q3(넷째 판): 합은 별칭이 아니라 키지문과 조직표로 잇는다 — 같은 키를 옛 별칭으로 쓴 값과 바닥, 같은 청구 조직의 다른 키가 본 바닥이 이어진다', async (t) => {
   const 때 = (h) => new Date(Date.now() - h * 3600e3).toISOString();
-  const 표 = (v) => crypto.createHash('sha256').update(v).digest('hex').slice(0, 12);
-  const 줄 = [
-    { 때: 때(2), 조직: 'old.name', 단계: '예약', 예약: 'a', 어림USD: 2, 키지문: 'aaaa' },          // 같은 키를 옛 별칭으로
-    { 때: 때(2), 조직: 'legacy', 단계: '예약', 예약: 'b', 어림USD: 5 },                           // 키지문 없는 옛 줄 — 이름으로만 센다
-    { 때: 때(1), 조직: 'synk.yuh', 단계: '예약', 예약: 'c', 어림USD: 1, 키지문: 'aaaa' },
-    { 때: 때(1), 조직: 'synk.yuh', 단계: '끝', 예약: 'c', USD: 0.5, 키지문: 'aaaa', 조직표: 'T1' },
-    { 때: 때(3), 조직: 'other', 단계: '예약', 예약: 'd', 어림USD: 4, 키지문: 'bbbb' },            // 같은 청구 조직(T1)의 다른 키
-    { 때: 때(3), 조직: 'other', 단계: '끝', 예약: 'd', USD: 0.25, 키지문: 'bbbb', 조직표: 'T1' },
-    { 때: 때(3), 조직: 'other', 단계: '바닥', 키지문: 'bbbb', 조직표: 'T1' },
-    { 때: 때(3), 조직: 'third', 단계: '예약', 예약: 'e', 어림USD: 7, 키지문: 'cccc' },            // 다른 청구 조직(T9)
-    { 때: 때(3), 조직: 'third', 단계: '끝', 예약: 'e', USD: 7, 키지문: 'cccc', 조직표: 'T9' },
-  ];
-  const s = 검수장부합(줄, { 이름: 'synk.yuh', 갱신일: null, 지문: 'aaaa' });
-  assert.equal(s.하루, 2 + 0.5 + 0.25, '이름 · 키지문 · 조직표로 이은 줄만');
-  assert.ok(s.바닥까지 > Date.now(), '같은 청구 조직의 다른 별칭이 본 바닥도 이어진다');
-  const s0 = 검수장부합(줄, { 이름: 'legacy', 갱신일: null });
-  assert.deepEqual([s0.하루, s0.바닥까지], [5, null], '키지문 칸 없는 옛 줄은 이름으로만 센다');
-
-  // 끝까지 ①: 별칭을 바꿔 적어도 같은 키(같은 키지문)로 쓴 값과 바닥이 이어진다
+  const T = 표(머리값('synk.yuh'));
   const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_q3') }));
   t.after(가짜.닫기);
+  // 같은 키(같은 키지문)를 옛 별칭으로 쓴 예약이 하루 상한을 채운다
   const z = 자리(t, { 조직들: [조직('synk.yuh', { 하루상한USD: 1 })] });
-  fs.writeFileSync(z.장부, `${JSON.stringify({ 때: 때(1), 조직: 'old.name', 단계: '예약', 예약: 'p', 어림USD: 0.6, 키지문: 지문(키A) })}\n`);
+  fs.appendFileSync(z.장부, `${JSON.stringify({ 때: 때(1), 조직: 'old.name', 단계: '예약', 예약: 'p', 어림USD: 0.6, 키지문: 지문(키A) })}\n`);
   await 환경(z, 가짜.바탕, async () => {
     await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /하루 상한/.test(e.message));
   });
-  const zb = 자리(t);
-  fs.writeFileSync(zb.장부, `${JSON.stringify({ 때: 때(1), 조직: 'old.name', 단계: '바닥', 키지문: 지문(키A) })}\n`);
-  await 환경(zb, 가짜.바탕, async () => {
-    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /크레딧 바닥/.test(e.message));
-  });
-  assert.equal(가짜.받은.length, 0);
-  // 새로 적는 줄에는 키지문이 남는다(예약 · 끝 · 취소 · 바닥)
-  const zk = 자리(t);
-  await 환경(zk, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
-  assert.ok(줄들(zk).every((x) => x.키지문 === 지문(키A)), JSON.stringify(줄들(zk)));
-
-  // 끝까지 ②: 만들기 응답의 openai-organization 머리는 sha256 앞 12자(조직표)로만 남는다 — 머리가 없으면 아무 일도 하지 않는다
-  const 머리값 = 'org-FAKEORGHEADER1234567890';
-  for (const 머리 of [true, false]) {
-    const 덧머리 = 머리 ? { 'openai-organization': 머리값 } : {};
-    const zt = 자리(t);
-    const 가짜t = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { 머리: 덧머리, json: 완료('resp_tag') }));
-    try {
-      await 환경(zt, 가짜t.바탕, () => 차례로부르기(요청(가짜t.바탕), { 용도: '검수' }));
-      const 끝 = 줄들(zt).find((x) => x.단계 === '끝');
-      assert.equal(끝.조직표, 머리 ? 표(머리값) : undefined, `머리 ${머리}`);
-      assert.equal(fs.readFileSync(zt.장부, 'utf8').includes('FAKEORGHEADER'), false, '머리 값 자체는 어디에도 적지 않는다');
-      // 같은 청구 조직의 다른 별칭(다른 키)이 본 바닥 — 조직표가 이어 주면 닫히고, 머리가 없어 조직표가 없으면 잇지 않는다
-      fs.appendFileSync(zt.장부, `${JSON.stringify({ 때: 때(0.5), 조직: 'bake9', 단계: '바닥', 키지문: 'ffffffffffffffff', 조직표: 표(머리값) })}\n`);
-      await 환경(zt, 가짜t.바탕, async () => {
-        const p = 차례로부르기(요청(가짜t.바탕), { 용도: '검수' });
-        if (머리) await assert.rejects(p, (e) => 닫힘(e) && /크레딧 바닥/.test(e.message));
-        else assert.equal((await p).답.status, 'completed');
-      });
-    } finally { 가짜t.닫기(); }
+  // 같은 키를 옛 별칭으로 본 바닥 · 같은 청구 조직(같은 조직표)의 다른 키가 다른 별칭으로 본 바닥
+  for (const 바닥 of [{ 조직: 'old.name', 키지문: 지문(키A) }, { 조직: 'bake9', 키지문: 'ffffffffffffffff', 조직표: T }]) {
+    const zb = 자리(t);
+    fs.appendFileSync(zb.장부, `${JSON.stringify({ 때: 때(1), 단계: '바닥', ...바닥 })}\n`);
+    await 환경(zb, 가짜.바탕, async () => {
+      await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /크레딧 바닥/.test(e.message), JSON.stringify(바닥));
+    });
+  }
+  // 다른 청구 조직의 바닥은 이 키를 닫지 않는다(별칭이 같아도)
+  const zx = 자리(t);
+  fs.appendFileSync(zx.장부, `${JSON.stringify({ 때: 때(1), 조직: 'synk.yuh', 단계: '바닥', 키지문: 'eeeeeeeeeeeeeeee', 조직표: 표('org-test-다른곳') })}\n`);
+  assert.equal((await 환경(zx, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }))).쓴키, 'synk.yuh');
+  assert.equal(가짜.받은.filter((x) => x.방법 === 'POST').length, 1);
+  // 새로 적는 줄에는 키지문과 그때 아는 조직표가 남는다. 응답 머리가 아는 값과 같거나 없으면 조직표 줄을 더 적지 않는다
+  for (const 덧머리 of [머리('synk.yuh'), {}]) {
+    const zk = 자리(t);
+    const 가짜k = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { 머리: 덧머리, json: 완료('resp_tag') }));
+    try { await 환경(zk, 가짜k.바탕, () => 차례로부르기(요청(가짜k.바탕), { 용도: '검수' })); } finally { 가짜k.닫기(); }
+    assert.deepEqual(모든줄(zk).map((x) => [x.단계, x.키지문, x.조직표]),
+      [['조직표', 지문(키A), T], ['조직표', 지문(키B), 표(머리값('q121235'))], ['예약', 지문(키A), T], ['끝', 지문(키A), T]], JSON.stringify(덧머리));
+    assert.equal(fs.readFileSync(zk.장부, 'utf8').includes('org-test'), false, '머리 값 자체는 어디에도 적지 않는다');
   }
   // 동기 429 바닥의 취소 · 바닥 줄에도 조직표가 남는다
   const zs = 자리(t);
-  const 가짜s = await 서버(() => ({ 상태: 429, 머리: { 'openai-organization': 머리값 }, json: { error: { code: 'credit_balance_exhausted', message: 'low' } } }));
+  const 가짜s = await 서버(() => ({ 상태: 429, 머리: 머리('synk.yuh'), json: { error: { code: 'credit_balance_exhausted', message: 'low' } } }));
   t.after(가짜s.닫기);
   await 환경(zs, 가짜s.바탕, async () => { await assert.rejects(차례로부르기(요청(가짜s.바탕), { 용도: '검수' }), (e) => e.코드 === 3); });
-  assert.deepEqual(줄들(zs).map((x) => [x.단계, x.조직표 ?? null]), [['예약', null], ['취소', 표(머리값)], ['바닥', 표(머리값)]]);
+  assert.deepEqual(줄들(zs).map((x) => [x.단계, x.조직표 ?? null]), [['예약', T], ['취소', T], ['바닥', T]]);
 });
 
-test('재검수 옛 장부: 키지문 · 조직표 칸이 없는 옛 꼴의 예약 · 취소 · 끝 줄도 그대로 읽히고 이름으로 합에 든다', async (t) => {
+test('옛 장부: 키지문 · 조직표 칸이 없는 옛 꼴의 예약 · 취소 · 끝 줄도 그대로 읽히고, 조직을 알 수 없는 지출이라 모든 키의 합에 든다(더 세는 쪽)', async (t) => {
   const 때 = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   const 옛줄 = [
     { 때: 때(5), 조직: 'synk.yuh', 단계: '예약', 예약: 'a', 어림USD: 0.75, 모델: 'gpt-6.2-sol', 메모: 'GPT 검수' },
@@ -973,17 +976,18 @@ test('재검수 옛 장부: 키지문 · 조직표 칸이 없는 옛 꼴의 예�
     { 때: 때(3), 조직: 'synk.yuh', 단계: '예약', 예약: 'c', 어림USD: 0.7, 모델: 'gpt-6.2-sol', 메모: 'GPT 검수' },
   ];
   assert.equal(검수장부합(옛줄, { 이름: 'synk.yuh', 갱신일: null, 지문: 지문(키A) }).하루, 0.32 + 0.7);
+  assert.equal(검수장부합(옛줄, { 이름: 'q121235', 갱신일: null, 지문: 지문(키B) }).하루, 0.32 + 0.7, '별칭이 달라도 조직을 모르는 줄은 든다');
   const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_old') }));
   t.after(가짜.닫기);
   // 옛 줄 합(1.02)에 이번 어림을 더하면 하루 상한 1.5를 넘는다 → 닫힌다
   const z = 자리(t, { 조직들: [조직('synk.yuh', { 하루상한USD: 1.5 })] });
-  fs.writeFileSync(z.장부, 옛줄.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  fs.writeFileSync(z.장부, z.등록줄 + 옛줄.map((x) => JSON.stringify(x)).join('\n') + '\n');
   await 환경(z, 가짜.바탕, async () => {
     await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /지난 24시간 \$1\.02/.test(e.message));
   });
   // 상한이 넉넉하면 부르고, 옛 줄은 그대로 두고 새 줄에만 키지문이 붙는다
   const z2 = 자리(t);
-  fs.writeFileSync(z2.장부, 옛줄.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  fs.writeFileSync(z2.장부, z2.등록줄 + 옛줄.map((x) => JSON.stringify(x)).join('\n') + '\n');
   await 환경(z2, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
   const 뒤 = 줄들(z2);
   assert.deepEqual(뒤.slice(0, 5), 옛줄);
@@ -1000,4 +1004,353 @@ test('재검수 Q6: 별칭 어디에든 키 조각 · org- · proj_ 꼴이 들�
     });
   }
   assert.equal(가짜.받은.length, 0);
+});
+
+/* ── 넷째 판(설계 검토 .tmp/오리진/검수/gpt_api_설계검토_20261202.md): 예약 잠금 안의 자격 · 조직표 · 합의 규칙 · 시작 여유 · 등록 입구 · 문판 ── */
+
+test('넷째 판 문판: 허용 목록은 "문판": 2와 「검수조직」 칸이어야 한다 — 옛 꼴 · 문판 없음 · 다른 문판은 요청 없이 닫힌다', async (t) => {
+  const 가짜 = await 서버(() => ({ json: 완료() }));
+  t.after(가짜.닫기);
+  assert.equal(검수문판, 2);
+  const 하나 = { ...조직('synk.yuh'), 키지문: 지문(키A) };
+  for (const [이름, 날몫, 말] of [
+    ['옛 꼴(조직 칸, 문판 없음)', { 조직: [하나], 단가 }, /허용 목록의 문판이 이 도구와 다르다/],
+    ['문판 없음', { 검수조직: [하나], 단가 }, /허용 목록의 문판이 이 도구와 다르다/],
+    ['문판 1', { 문판: 1, 검수조직: [하나], 단가 }, /허용 목록의 문판이 이 도구와 다르다/],
+    ['문판이 글', { 문판: '2', 검수조직: [하나], 단가 }, /허용 목록의 문판이 이 도구와 다르다/],
+    ['문판 2인데 옛 칸 이름', { 문판: 2, 조직: [하나], 단가 }, /검수조직이 적혀 있지 않다/],
+  ]) {
+    const z = 자리(t);
+    fs.writeFileSync(z.몫, JSON.stringify(날몫));
+    await 환경(z, 가짜.바탕, async () => {
+      await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && 말.test(e.message), 이름);
+    });
+    assert.equal(장부글(z), z.처음장부, 이름);
+  }
+  assert.equal(가짜.받은.length, 0);
+});
+
+test('넷째 판: 조직표를 모르는 키는 요청 없이 닫히고 등록을 먼저 하라고 알린다 — 아는 키가 뒤에 있으면 그 조직으로', async (t) => {
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_u') }));
+  t.after(가짜.닫기);
+  const z = 자리(t, { 등록: false });
+  await 환경(z, 가짜.바탕, async () => {
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }),
+      (e) => 닫힘(e) && /synk\.yuh: 이 키의 청구 조직을 아직 모른다/.test(e.message) && /검수키등록 synk\.yuh/.test(e.message));
+  });
+  assert.equal(가짜.받은.length, 0);
+  assert.equal(장부글(z), null, '예약도 적지 않는다');
+  const z2 = 자리(t, { ...두조직(), 등록: ['bake1'] });
+  const 알림 = [];
+  const r = await 환경(z2, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수', 알림: (m) => 알림.push(m) }));
+  assert.equal(r.쓴키, 'bake1');
+  assert.deepEqual([...new Set(가짜.받은.map((x) => x.키))], [키B]);
+  assert.ok(알림.some((m) => /synk\.yuh — 이 키의 청구 조직을 아직 모른다/.test(m)), 알림.join('\n'));
+});
+
+test('넷째 판 합의 규칙: 별칭은 합에 쓰지 않고, 조직을 아는 줄은 그 조직에, 모르는 금액 줄은 모두에, 모르는 바닥 줄은 그 키에만 든다(설계 검토 물음 2의 표)', () => {
+  const 때 = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const 봄 = (줄, f) => { const s = 검수장부합(줄, { 이름: '시험', 갱신일: null, 지문: f }); return { 달: Math.round(s.달 * 1e4) / 1e4, 닫힘: s.바닥까지 !== null, 표여럿: s.표여럿, 표앎: s.표앎 }; };
+  const F = 'f'.repeat(16), G = 'a'.repeat(16), H = 'b'.repeat(16), K = 'c'.repeat(16);
+  // 키지문 · 조직표 칸이 없는 옛 줄(12-02 오전의 1.27달러)
+  const 옛 = [{ 때: 때(30), 조직: 'synk.yuh', 단계: '예약', 예약: 'o1', 어림USD: 2 }, { 때: 때(30), 조직: 'synk.yuh', 단계: '끝', 예약: 'o1', USD: 1.27 }];
+  const 새 = [{ 때: 때(5), 조직: 'new.alias', 단계: '예약', 예약: 'n1', 어림USD: 1, 키지문: F, 조직표: 'T' }, { 때: 때(5), 조직: 'new.alias', 단계: '끝', 예약: 'n1', USD: 0.3, 키지문: F, 조직표: 'T' }];
+  // 1. 옛 줄 1.27이 있는 조직의 별칭을 바꿈(같은 키로 0.3을 더 씀) → 1.57
+  assert.equal(봄([...옛, ...새], F).달, 1.57, '별칭을 바꿔도 옛 줄이 빠지지 않는다');
+  // 2. 지금 판 꼴로 남은 예약 0.75(끝 줄 없음, 조직표 없음)를 같은 조직의 새 키가 본다(옛 키가 0.3을 정산했고 그 끝 줄에 조직표가 있다) → 1.05
+  const 옛키 = [{ 때: 때(5), 조직: 'a', 단계: '예약', 예약: 'r1', 어림USD: 0.75, 키지문: F },
+    { 때: 때(4), 조직: 'a', 단계: '예약', 예약: 'r2', 어림USD: 1, 키지문: F }, { 때: 때(4), 조직: 'a', 단계: '끝', 예약: 'r2', USD: 0.3, 키지문: F, 조직표: 'T' },
+    { 때: 때(1), 조직: 'b', 단계: '조직표', 키지문: G, 조직표: 'T' }];
+  assert.equal(봄(옛키, G).달, 1.05, '조직표 없는 예약도 키지문으로 조직이 풀리면 같은 조직의 다른 키가 센다');
+  // 3. 별칭을 다른 조직에 다시 씀(옛 조직 X가 5를 쓰고 바닥을 봄) → 0, 열림
+  const 다시씀 = [{ 때: 때(5), 조직: 'A', 단계: '예약', 예약: 'x1', 어림USD: 6, 키지문: F, 조직표: 'X' }, { 때: 때(5), 조직: 'A', 단계: '끝', 예약: 'x1', USD: 5, 키지문: F, 조직표: 'X' },
+    { 때: 때(4), 조직: 'A', 단계: '바닥', 키지문: F, 조직표: 'X' }, { 때: 때(1), 조직: 'A', 단계: '조직표', 키지문: H, 조직표: 'Y' }];
+  assert.deepEqual(봄(다시씀, H), { 달: 0, 닫힘: false, 표여럿: false, 표앎: true }, '같은 별칭이라도 다른 조직의 지출과 바닥은 딸려 오지 않는다');
+  // 4. 조직을 끝내 못 배운 다른 키의 예약 0.004와 바닥 → 0.004, 열림(그 키 자신은 닫힌다)
+  const 못배움 = [{ 때: 때(2), 조직: 'q', 단계: '예약', 예약: 'u1', 어림USD: 0.004, 키지문: K, 메모: '조직 알아보기' }, { 때: 때(2), 조직: 'q', 단계: '바닥', 키지문: K },
+    { 때: 때(1), 조직: 'A', 단계: '조직표', 키지문: H, 조직표: 'Y' }];
+  assert.deepEqual(봄(못배움, H), { 달: 0.004, 닫힘: false, 표여럿: false, 표앎: true }, '조직을 모르는 금액 줄은 모두에게 들고, 모르는 바닥은 그 키만 닫는다');
+  assert.deepEqual(봄(못배움, K), { 달: 0.004, 닫힘: true, 표여럿: false, 표앎: false });
+  // 5. 한 키지문에 조직표가 둘 → 그 키는 닫는다(표여럿)
+  assert.equal(봄([{ 때: 때(3), 조직: 'a', 단계: '조직표', 키지문: F, 조직표: 'T' }, { 때: 때(1), 조직: 'a', 단계: '조직표', 키지문: F, 조직표: 'T2' }], F).표여럿, true);
+  // 6 · 7. 지금 장부 꼴: 옛 줄(synk.yuh 1.27, q121235의 취소) + synk.yuh 키 F(조직 T)의 0.3 + q121235-review 키 G(조직 U)의 0.0005
+  const 지금꼴 = [...옛, { 때: 때(29), 조직: 'q121235', 단계: '예약', 예약: 'c1', 어림USD: 0.8 }, { 때: 때(29), 조직: 'q121235', 단계: '취소', 예약: 'c1', USD: 0 },
+    ...새.map((x) => ({ ...x, 조직: 'synk.yuh' })),
+    { 때: 때(1), 조직: 'q121235-review', 단계: '예약', 예약: 'g1', 어림USD: 0.004, 키지문: G, 조직표: 'U' }, { 때: 때(1), 조직: 'q121235-review', 단계: '끝', 예약: 'g1', USD: 0.0005, 키지문: G, 조직표: 'U' }];
+  assert.equal(봄(지금꼴, F).달, 1.57);
+  assert.equal(봄(지금꼴, G).달, 1.2705, '권하는 규칙이 치르는 값 — 옛 줄 1.27이 다른 조직에도 얹힌다(더 세는 쪽)');
+  // 바닥 줄은 조직표로 같은 조직의 다른 키를 닫는다(줄표가 T), 조직표가 없어도 그 키지문이 T로 풀리면 같다
+  assert.equal(봄([{ 때: 때(1), 조직: 'b', 단계: '바닥', 키지문: G, 조직표: 'T' }, { 때: 때(2), 조직: 'a', 단계: '조직표', 키지문: F, 조직표: 'T' }], F).닫힘, true);
+  assert.equal(봄([{ 때: 때(1), 조직: 'b', 단계: '바닥', 키지문: G }, { 때: 때(2), 조직: 'b', 단계: '조직표', 키지문: G, 조직표: 'T' },
+    { 때: 때(2), 조직: 'a', 단계: '조직표', 키지문: F, 조직표: 'T' }], F).닫힘, true);
+  // 조직을 모르는 줄의 깨진 금액도 모두에게 드는 줄이라 닫는다
+  assert.throws(() => 검수장부합([{ 때: 때(1), 조직: 'x', 단계: '예약', 예약: 'e', 어림USD: 'many' }], { 이름: 'x', 지문: F }), (e) => e.코드 === 3);
+});
+
+test('넷째 판 응답 머리 대조: 본 요청의 응답이 알려 준 청구 조직이 아는 값과 다르면 그 값을 적고 바탕 응답을 취소하고 예약을 남긴 채 멈춘다 — 그 뒤로 그 키는 닫힌다(만들기 응답 · 물어 받는 응답)', async (t) => {
+  const 다른 = 'org-OTHERBILLING1234567890';
+  for (const 어디 of ['만들기', '물어받기']) {
+    const z = 자리(t, 두조직());
+    const 가짜 = await 서버((r) => {
+      if (r.키 === 키B) return r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_ok') };
+      if (r.url.endsWith('/cancel')) return { json: { id: 'resp_mm', status: 'cancelled' } };
+      if (r.방법 === 'DELETE') return { json: {} };
+      if (r.방법 === 'POST') return { 머리: 어디 === '만들기' ? { 'openai-organization': 다른 } : 머리('synk.yuh'), json: { id: 'resp_mm', status: 'queued' } };
+      return { 머리: { 'openai-organization': 다른 }, json: { id: 'resp_mm', status: 'in_progress' } };
+    });
+    try {
+      const 알림 = [];
+      let 던진 = null;
+      await 환경(z, 가짜.바탕, async () => {
+        try { await 차례로부르기(요청(가짜.바탕), { 용도: '검수', 물음간격ms: 5, 알림: (m) => 알림.push(m) }); } catch (e) { 던진 = e; }
+      });
+      assert.ok(던진 && 던진.코드 === 1 && /청구 조직이 장부에 적힌 것과 다르다/.test(던진.message) && /바탕 응답을 취소했다/.test(던진.message) && /예약을 남긴다/.test(던진.message), `${어디}: ${던진?.message}`);
+      assert.notEqual(던진.보내기전, true);
+      assert.deepEqual(가짜.받은.map((x) => `${x.방법} ${x.url.replace(/^\/v1\/responses/, '')}`),
+        어디 === '만들기' ? ['POST ', 'POST /resp_mm/cancel', 'DELETE /resp_mm'] : ['POST ', 'GET /resp_mm', 'POST /resp_mm/cancel', 'DELETE /resp_mm'], 어디);
+      assert.equal(가짜.받은.some((x) => x.키 === 키B), false, `${어디}: 다음 조직으로 넘어가지 않고 멈춘다`);
+      const T = 표(머리값('synk.yuh'));
+      assert.deepEqual(모든줄(z).filter((x) => x.키지문 === 지문(키A)).map((x) => [x.단계, x.조직표]), [['조직표', T], ['예약', T], ['조직표', 표(다른)]], `${어디}: 예약은 남고 본 값이 조직표 줄로 적힌다`);
+      const s = 합(z);
+      assert.equal(s.하루, 줄들(z).find((x) => x.단계 === '예약').어림USD, '예약 어림이 남는다');
+      assert.equal(s.표여럿, true);
+      const 모두 = [던진.message, ...알림].join('\n');
+      for (const 값 of [다른, 'OTHERBILLING', 표(다른), T]) assert.equal(모두.includes(값), false, `${어디}: ${값}이 글에 남았다`);
+      // 그 뒤로 그 키는 닫힌다 — 다음 부름은 synk.yuh에 보내지 않고 bake1로
+      const 앞 = 가짜.받은.length, 알림2 = [];
+      const r2 = await 환경(z, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수', 알림: (m) => 알림2.push(m) }));
+      assert.equal(r2.쓴키, 'bake1');
+      assert.equal(가짜.받은.slice(앞).some((x) => x.키 === 키A), false);
+      assert.ok(알림2.some((m) => /synk\.yuh — 이 키의 응답이 알려 준 청구 조직이 장부에 둘 이상/.test(m)), 알림2.join('\n'));
+    } finally { 가짜.닫기(); }
+  }
+});
+
+test('넷째 판 부름 도중 설정: 첫 조직의 답을 기다리는 사이 허용 목록에서 빼거나 · 하루 상한을 낮추거나 · 「안씀」에 검수를 넣으면 둘째 조직으로 요청이 나가지 않는다', async (t) => {
+  const 경우들 = [
+    ['허용 목록에서 뺌', (z) => z.몫쓰기({ 조직: [조직('synk.yuh')], 단가 }), /bake1: 허용 목록의 검수조직에서 빠졌다/],
+    ['하루 상한을 낮춤', (z) => z.몫쓰기({ 조직: [조직('synk.yuh'), 조직('bake1', { 하루상한USD: 0.01 })], 단가 }), /bake1: 지난 24시간 .*하루 상한/],
+    ['안씀에 검수', (z) => fs.writeFileSync(z.목록, JSON.stringify([{ 이름: 'synk.yuh', 파일: 'synk.yuh.txt' }, { 이름: 'bake1', 파일: 'bake1.txt', 안씀: ['검수'] }])), /bake1: 키 목록의 「안씀」에 검수가 있다/],
+  ];
+  for (const [이름, 고침, 말] of 경우들) {
+    const z = 자리(t, 두조직());
+    const 가짜 = await 서버((r) => {
+      if (r.방법 === 'DELETE') return { json: {} };
+      if (r.키 === 키A && r.방법 === 'POST') return { json: { id: 'resp_mid', status: 'queued' } };
+      if (r.키 === 키A) { 고침(z); return { json: 늦은바닥답('resp_mid') }; }
+      return { json: 완료('resp_mid2') };
+    });
+    try {
+      await 환경(z, 가짜.바탕, async () => {
+        await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 물음간격ms: 5 }), (e) => e.코드 === 3 && 말.test(e.message) && e.보내기전 !== true, 이름);
+      });
+      assert.equal(가짜.받은.some((x) => x.키 === 키B), false, `${이름}: 둘째 조직에 보내지 않는다`);
+      assert.deepEqual(줄들(z).map((x) => `${x.조직}:${x.단계}`), ['synk.yuh:예약', 'synk.yuh:취소', 'synk.yuh:바닥'], 이름);
+    } finally { 가짜.닫기(); }
+  }
+});
+
+test('넷째 판 시작 여유: 남은 시간이 응답 id를 받을 여유(30초와 제한의 20분의 1 가운데 작은 값)보다 적으면 만들기를 보내지 않는다 — 잠금을 기다리다 잃으면 적은 예약을 취소한다', async (t) => {
+  assert.equal(검수시작여유(45 * 60_000), 30_000);
+  assert.equal(검수시작여유(400), 20);
+  // ① 자식 프로세스가 장부 잠금을 쥔 사이 마감이 지난다 — 둘째 조직은 잠금 안에서 예약을 적은 뒤 보내지 않고 취소한다
+  const z = 자리(t, 두조직());
+  const 잠금 = `${z.장부}.lock`;
+  t.after(() => fs.rmSync(잠금, { force: true }));
+  const 거절401 = { 상태: 401, json: { error: { code: 'invalid_api_key', message: 'no' } } };
+  const 가짜 = await 서버((r) => (r.키 === 키A ? 거절401 : { json: 완료('resp_late') }));
+  t.after(가짜.닫기);
+  let 쥠 = null;
+  const 알림 = (m) => {
+    if (쥠 || !/다음 조직\(bake1\)으로/.test(m)) return;
+    fs.writeFileSync(잠금, 'test-holder', { flag: 'wx' });
+    쥠 = spawn(process.execPath, ['-e', 'setTimeout(() => require("fs").rmSync(process.argv[1], { force: true }), 900)', 잠금], { stdio: 'ignore', windowsHide: true });
+  };
+  await 환경(z, 가짜.바탕, async () => {
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 600, 알림 }),
+      (e) => e.코드 === 1 && /시간 초과/.test(e.message) && /bake1에 보내지 않았다/.test(e.message) && e.보내기전 !== true);
+  });
+  assert.ok(쥠, '잠금을 쥐는 자식 프로세스를 띄웠다');
+  assert.equal(가짜.받은.some((x) => x.키 === 키B), false, '둘째 조직에는 만들기를 보내지 않는다');
+  assert.deepEqual(줄들(z).map((x) => `${x.조직}:${x.단계}`), ['synk.yuh:예약', 'synk.yuh:취소', 'bake1:예약', 'bake1:취소']);
+  // ② 남은 시간이 0보다 커도 여유보다 적으면 다음 조직은 예약부터 하지 않는다(시계를 마감 250ms 앞으로 옮긴다 — 제한 10초의 여유는 500ms)
+  const z2 = 자리(t, 두조직());
+  const 가짜2 = await 서버((r) => (r.키 === 키A ? 거절401 : { json: 완료('resp_late2') }));
+  t.after(가짜2.닫기);
+  const 원래 = Date.now, 시작 = 원래();
+  let 옮김 = false;
+  try {
+    await 환경(z2, 가짜2.바탕, async () => {
+      await assert.rejects(차례로부르기(요청(가짜2.바탕), { 용도: '검수', 제한ms: 10_000, 알림: (m) => {
+        if (옮김 || !/다음 조직\(bake1\)으로/.test(m)) return;
+        옮김 = true;
+        const 덧 = 시작 + 10_000 - 250 - 원래();
+        Date.now = () => 원래() + 덧;
+      } }), (e) => e.코드 === 1 && /시간 초과/.test(e.message) && /다음 조직\(bake1\)으로 보내지 않았다/.test(e.message) && e.보내기전 !== true);
+    });
+  } finally { Date.now = 원래; }
+  assert.ok(옮김);
+  assert.equal(가짜2.받은.some((x) => x.키 === 키B), false);
+  assert.deepEqual(줄들(z2).map((x) => `${x.조직}:${x.단계}`), ['synk.yuh:예약', 'synk.yuh:취소']);
+});
+
+const 작은사용 = { input_tokens: 74, input_tokens_details: { cached_tokens: 0 }, output_tokens: 16, output_tokens_details: { reasoning_tokens: 16 } };
+
+test('넷째 판 등록 ①: 머리가 실린 응답을 받고 끝나면 배운다 — 예약 → 조직표(머리를 처음 본 자리) → 끝(조직표), 몸은 한 낱말 · 출력 상한 16, 그 뒤 검수가 그 키로 나간다', async (t) => {
+  const T = 표(머리값('synk.yuh'));
+  for (const 어디 of ['만들기', '물어받기']) {
+    const z = 자리(t, { 등록: false });
+    const 가짜 = await 서버((r) => {
+      if (r.방법 === 'DELETE') return { json: {} };
+      if (r.방법 === 'POST' && r.몸?.max_output_tokens !== 16) return { json: 완료('resp_main') };
+      if (r.방법 === 'POST') return { ...(어디 === '만들기' ? { 머리: 머리('synk.yuh') } : {}), json: { id: 'resp_reg', status: 'queued' } };
+      return { 머리: 머리('synk.yuh'), json: { id: 'resp_reg', status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, usage: 작은사용 } };
+    }, z.장부);
+    try {
+      const 알림 = [];
+      const r = await 환경(z, 가짜.바탕, () => 검수키등록('synk.yuh', { 물음간격ms: 5, 알림: (m) => 알림.push(m) }));
+      assert.deepEqual(r, { 배웠다: true }, 어디);
+      assert.deepEqual(가짜.받은[0].몸, { model: 'gpt-6.2-sol', input: [{ role: 'user', content: [{ type: 'input_text', text: 'ping' }] }], max_output_tokens: 16, background: true, store: true });
+      assert.deepEqual(모든줄(z).map((x) => [x.단계, x.조직표 ?? null]), [['예약', null], ['조직표', T], ['끝', T]], 어디);
+      assert.equal(모든줄(z)[0].메모, '조직 알아보기');
+      assert.ok(모든줄(z)[0].어림USD < 0.01, '예약 어림은 1센트 안');
+      // 만들기 응답에 머리가 있었으면 물어 받기 전에 이미 조직표 줄이 있다(정산을 기다리지 않는다)
+      const 물음 = 가짜.받은.find((x) => x.방법 === 'GET');
+      assert.deepEqual(물음.장부날줄.map((x) => x.단계), 어디 === '만들기' ? ['예약', '조직표'] : ['예약'], 어디);
+      assert.ok(가짜.받은.some((x) => x.방법 === 'DELETE'), '서버 보관분을 지운다');
+      assert.equal(알림.join('\n').includes(T), false);
+      // 그 뒤 검수는 이 키로 나가고, 새 줄에 조직표가 붙는다
+      const r2 = await 환경(z, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
+      assert.equal(r2.쓴키, 'synk.yuh');
+      assert.deepEqual(줄들(z).slice(-2).map((x) => [x.단계, x.조직표]), [['예약', T], ['끝', T]]);
+    } finally { 가짜.닫기(); }
+  }
+});
+
+test('넷째 판 등록 ②: 200으로 끝났는데 어느 응답에도 머리가 없으면 못 배운다 — 예약 → 끝(조직표 없음), 까닭에 머리가 오지 않았다고 적고 그 키의 검수는 닫힌 채다', async (t) => {
+  const z = 자리(t, { 등록: false });
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : r.방법 === 'POST' ? { json: { id: 'resp_nh', status: 'queued' } } : { json: { id: 'resp_nh', status: 'completed', usage: 작은사용 } }));
+  t.after(가짜.닫기);
+  const r = await 환경(z, 가짜.바탕, () => 검수키등록('synk.yuh', { 물음간격ms: 5 }));
+  assert.equal(r.배웠다, false);
+  assert.match(r.까닭, /청구 조직 머리\(openai-organization\)가 오지 않았다 — 다시 등록하면 값이 또 나가므로/);
+  assert.deepEqual(모든줄(z).map((x) => [x.단계, x.조직표 ?? null]), [['예약', null], ['끝', null]]);
+  const 앞 = 가짜.받은.length;
+  await 환경(z, 가짜.바탕, async () => {
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /청구 조직을 아직 모른다/.test(e.message));
+  });
+  assert.equal(가짜.받은.length, 앞);
+});
+
+test('넷째 판 등록 ③~⑥: 401 · 403 · 크레딧 바닥 · 그 밖의 4xx · 5xx — 장부에 남는 줄과 그 뒤 판단이 설계 검토의 결과표대로다', async (t) => {
+  const T = 표(머리값('synk.yuh')), G = 'd'.repeat(16);
+  const 거절 = (상태, code) => ({ 상태, json: { error: { code, message: `refused ${code}` } } });
+  const 경우들 = [
+    ['401 머리 없음', 거절(401, 'invalid_api_key'), false, [['예약', null], ['취소', null]], false],
+    ['401 머리 있음', 거절(401, 'invalid_api_key'), true, [['예약', null], ['조직표', T], ['취소', T]], true],
+    ['403 머리 없음', 거절(403, 'forbidden'), false, [['예약', null], ['취소', null]], false],
+    ['바닥 머리 있음', 거절(429, 'credit_balance_exhausted'), true, [['예약', null], ['조직표', T], ['취소', T], ['바닥', T]], true],
+    ['바닥 머리 없음', 거절(429, 'credit_balance_exhausted'), false, [['예약', null], ['취소', null], ['바닥', null]], false],
+    ['속도 제한(그 밖의 4xx)', 거절(429, 'rate_limit_exceeded'), false, [['예약', null], ['취소', null]], false],
+    ['5xx', { 상태: 500, json: { error: { message: 'server' } } }, false, [['예약', null]], false],
+  ];
+  const 장부들 = {};
+  for (const [이름, 답, 실림, 기대, 배움] of 경우들) {
+    const z = 자리(t, { 등록: false });
+    const 가짜 = await 서버(() => ({ ...답, ...(실림 ? { 머리: 머리('synk.yuh') } : {}) }));
+    try {
+      const 알림 = [];
+      const r = await 환경(z, 가짜.바탕, () => 검수키등록('synk.yuh', { 물음간격ms: 5, 알림: (m) => 알림.push(m) }));
+      assert.equal(r.배웠다, 배움, `${이름}: ${r.까닭}`);
+      if (!배움) assert.ok(typeof r.까닭 === 'string' && r.까닭.length > 0, 이름);
+      assert.deepEqual(모든줄(z).map((x) => [x.단계, x.조직표 ?? null]), 기대, 이름);
+      assert.equal(가짜.받은.filter((x) => x.방법 === 'POST').length, 1, `${이름}: 한 번만 보내고 다음 조직으로 넘어가지 않는다`);
+      assert.equal([r.까닭 ?? '', ...알림].join('\n').includes(T), false, 이름);
+      장부들[이름] = 모든줄(z);
+    } finally { 가짜.닫기(); }
+  }
+  // 그 뒤 판단: 같은 조직(T)의 다른 키 G가 본다
+  const 다른키 = (줄) => 검수장부합([...줄, { 때: new Date().toISOString(), 조직: 'g', 단계: '조직표', 키지문: G, 조직표: T }], { 이름: 'g', 갱신일: null, 지문: G });
+  assert.ok(다른키(장부들['바닥 머리 있음']).바닥까지 > Date.now(), '머리가 있던 바닥은 같은 조직의 다른 키도 닫는다');
+  assert.equal(다른키(장부들['바닥 머리 없음']).바닥까지, null, '조직을 모르는 바닥은 그 키만 닫는다');
+  assert.ok(검수장부합(장부들['바닥 머리 없음'], { 이름: 'synk.yuh', 갱신일: null, 지문: 지문(키A) }).바닥까지 > Date.now());
+  const 남은예약 = 장부들['5xx'][0].어림USD;
+  assert.equal(다른키(장부들['5xx']).하루, 남은예약, '5xx로 남은 예약은 조직을 모르는 금액 줄이라 다른 조직의 합에도 든다');
+});
+
+test('넷째 판 등록 ⑦: 만들기 뒤 시간 초과 — 만들기 응답에 머리가 있었으면 배운 채로 취소와 지우기를 보내고 예약을 남긴다', async (t) => {
+  const z = 자리(t, { 등록: false });
+  const 가짜 = await 서버((r) => {
+    if (r.방법 === 'POST' && r.url === '/v1/responses') return { 머리: 머리('synk.yuh'), json: { id: 'resp_to', status: 'queued' } };
+    if (r.방법 === 'GET') return { json: { id: 'resp_to', status: 'in_progress' } };
+    return { json: { id: 'resp_to', status: 'cancelled' } };
+  });
+  t.after(가짜.닫기);
+  const r = await 환경(z, 가짜.바탕, () => 검수키등록('synk.yuh', { 제한ms: 400, 물음간격ms: 40 }));
+  assert.deepEqual(r, { 배웠다: true });
+  assert.deepEqual(모든줄(z).map((x) => [x.단계, x.조직표 ?? null]), [['예약', null], ['조직표', 표(머리값('synk.yuh'))]]);
+  assert.ok(가짜.받은.some((x) => x.url === '/v1/responses/resp_to/cancel'), '취소를 보냈다');
+  assert.ok(가짜.받은.some((x) => x.방법 === 'DELETE' && x.url === '/v1/responses/resp_to'), '지우기를 보냈다');
+});
+
+test('넷째 판 등록 입구: 이미 아는 키는 다시 확인이 되고(같으면 줄을 더 적지 않음 · 다르면 닫힘) · 허용 목록에 없는 이름 · 안씀 · 단가 모델이 여럿이면 요청 없이 못 배운다', async (t) => {
+  let 지금머리 = 머리('synk.yuh');
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : r.url.endsWith('/cancel') ? { 상태: 400, json: { error: { message: 'already done' } } }
+    : { 머리: 지금머리, json: { id: 'resp_re', status: 'incomplete', usage: 작은사용 } }));
+  t.after(가짜.닫기);
+  const z = 자리(t);
+  const 표줄 = () => 모든줄(z).filter((x) => x.단계 === '조직표' && x.키지문 === 지문(키A)).length;
+  assert.deepEqual(await 환경(z, 가짜.바탕, () => 검수키등록('synk.yuh')), { 배웠다: true });
+  assert.equal(표줄(), 1, '같은 값이면 조직표 줄을 더 적지 않는다');
+  지금머리 = { 'openai-organization': 'org-MOVEDBILLING123456' };
+  const r = await 환경(z, 가짜.바탕, () => 검수키등록('synk.yuh'));
+  assert.equal(r.배웠다, false);
+  assert.match(r.까닭, /청구 조직이 장부에 적힌 것과 다르다/);
+  assert.equal(r.까닭.includes('MOVEDBILLING') || r.까닭.includes(표('org-MOVEDBILLING123456')), false);
+  assert.equal(표줄(), 2);
+  await 환경(z, 가짜.바탕, async () => {
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /둘 이상/.test(e.message));
+  });
+  // 요청 없이 못 배우는 경우들
+  const 앞 = 가짜.받은.length;
+  const z1 = 자리(t);
+  const r1 = await 환경(z1, 가짜.바탕, () => 검수키등록('nobody'));
+  assert.equal(r1.배웠다, false); assert.match(r1.까닭, /검수조직에 없다/);
+  const z2 = 자리(t, { 키들: [{ 이름: 'synk.yuh', 값: 키A, 안씀: ['검수'] }] });
+  const r2 = await 환경(z2, 가짜.바탕, () => 검수키등록('synk.yuh'));
+  assert.equal(r2.배웠다, false); assert.match(r2.까닭, /「안씀」에 검수가 있다/);
+  const z3 = 자리(t, { 등록: false, 몫: { 조직: [조직('synk.yuh')], 단가: { ...단가, 'gpt-6.2-mini': 단가['gpt-6.2-sol'] } } });
+  const r3 = await 환경(z3, 가짜.바탕, () => 검수키등록('synk.yuh'));
+  assert.equal(r3.배웠다, false); assert.match(r3.까닭, /--모델/);
+  assert.equal(가짜.받은.length, 앞, '요청을 보내지 않았다');
+  assert.equal(장부글(z3), z3.처음장부);
+  assert.deepEqual(await 환경(z3, 가짜.바탕, () => 검수키등록('synk.yuh', { 모델: 'gpt-6.2-mini' })), { 배웠다: true });
+  assert.ok(가짜.받은.some((x) => x.방법 === 'POST' && x.몸?.model === 'gpt-6.2-mini'), '준 모델로 보낸다');
+});
+
+test('넷째 판 등록 명령: 인자가 틀리면 사용법만 찍고(코드 2) · node tools/lib/오픈AI키.mjs 검수키등록 <이름>은 배웠다를 찍는다 — 조직표 값은 출력에 없다', async (t) => {
+  const 실행 = (args, env) => new Promise((resolve) => {
+    const c = spawn(process.execPath, [path.join(저장소, 'tools/lib/오픈AI키.mjs'), ...args], { env, windowsHide: true });
+    let 출력 = '';
+    c.stdout.on('data', (d) => { 출력 += d; });
+    c.stderr.on('data', (d) => { 출력 += d; });
+    const 시계 = setTimeout(() => c.kill(), 60_000);
+    c.on('close', (code) => { clearTimeout(시계); resolve({ code, 출력 }); });
+  });
+  const z = 자리(t, { 등록: false });
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { 머리: 머리('synk.yuh'), json: { id: 'resp_cli', status: 'incomplete', usage: 작은사용 } }));
+  t.after(가짜.닫기);
+  const env = { ...process.env, SYNK_OPENAI_BASE: 가짜.바탕, SYNK_OPENAI_KEYLIST: z.목록, SYNK_OPENAI_REVIEW_BUDGET: z.몫, SYNK_OPENAI_REVIEW_LEDGER: z.장부 };
+  delete env.OPENAI_KEY_FILE;
+  for (const args of [[], ['검수키등록'], ['다른명령', 'synk.yuh'], ['검수키등록', 'synk.yuh', '--모양', 'x'], ['검수키등록', '--모델', 'x']]) {
+    const p = await 실행(args, env);
+    assert.equal(p.code, 2, args.join(' '));
+    assert.match(p.출력, /쓰는 법: node tools\/lib\/오픈AI키\.mjs 검수키등록 <이름>/);
+  }
+  assert.equal(가짜.받은.length, 0, '사용법만 찍을 때는 부르지 않는다');
+  const p = await 실행(['검수키등록', 'synk.yuh'], env);
+  assert.equal(p.code, 0, p.출력);
+  assert.match(p.출력, /배웠다 — synk\.yuh/);
+  for (const 값 of [머리값('synk.yuh'), 표(머리값('synk.yuh'))]) assert.equal(p.출력.includes(값), false, 값);
+  assert.ok(모든줄(z).some((x) => x.단계 === '조직표' && x.조직표 === 표(머리값('synk.yuh'))));
 });

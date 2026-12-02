@@ -902,12 +902,15 @@ async function gpt판(t) {
   fs.writeFileSync(path.join(방, 'synk.yuh.txt'), `${키}\n`);
   fs.writeFileSync(path.join(방, '키목록.json'), JSON.stringify([{ 이름: 'synk.yuh', 파일: 'synk.yuh.txt' }]));
   const 오늘 = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  // 허용 목록은 문의 넷째 판 꼴이다(문판 2 · 검수조직, 12-03). 문은 청구 조직 표를 아는(등록한) 키로만 보내므로 장부에 조직표 줄을 미리 적어 둔다
   fs.writeFileSync(path.join(방, '몫.json'), JSON.stringify({
-    조직: [{ 이름: 'synk.yuh', 키지문: 해시(키).slice(0, 16), '31일상한USD': 50, 하루상한USD: 10, 결제수단없음확인: 오늘 }],
+    문판: 2,
+    검수조직: [{ 이름: 'synk.yuh', 키지문: 해시(키).slice(0, 16), '31일상한USD': 50, 하루상한USD: 10, 결제수단없음확인: 오늘 }],
     단가: { [GPT검수.모델]: { 입력: 2, 캐시입력: 0.5, 캐시쓰기: 2.5, 출력: 10 } },
   }));
   const API = await 가짜API(t);
   const 장부 = path.join(방, '장부.jsonl');
+  fs.writeFileSync(장부, JSON.stringify({ 때: new Date().toISOString(), 조직: 'synk.yuh', 단계: '조직표', 키지문: 해시(키).slice(0, 16), 조직표: 'testorg00001' }) + '\n');
   const 바탕환경 = {
     SYNK_CODEX_ROTATE: 돌림, FAKE_ROTATE_LOG: 돌림기록, FAKE_ROTATE_ANSWER: 구독답, FAKE_ROTATE_MODE: 'ok',
     SYNK_OPENAI_BASE: API.바탕, SYNK_OPENAI_KEYLIST: path.join(방, '키목록.json'), SYNK_OPENAI_REVIEW_BUDGET: path.join(방, '몫.json'), SYNK_OPENAI_REVIEW_LEDGER: 장부,
@@ -928,7 +931,8 @@ async function gpt판(t) {
     }
   };
   const 불림 = () => (fs.existsSync(돌림기록) ? fs.readFileSync(돌림기록, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  const 장부줄 = () => (fs.existsSync(장부) ? fs.readFileSync(장부, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  // 미리 적어 둔 조직표 줄(등록 표시)은 빼고 읽는다 — 아래 단언은 이 부름이 적은 예약 · 끝 줄만 본다
+  const 장부줄 = () => (fs.existsSync(장부) ? fs.readFileSync(장부, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.단계 !== '조직표') : []);
   return { 방, 밖, 부르기, 불림, 장부줄, API, 구독답글, 답경로: path.join(밖, '답_gpt.md'), 호출경로: path.join(밖, '호출_gpt.json'), 질문경로: path.join(밖, '질문.md') };
 }
 const 인자값 = (args, k) => args[args.indexOf(k) + 1];

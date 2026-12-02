@@ -2814,10 +2814,13 @@ async function 가짜오픈AI(t, 처리, { 조직들 = ['synk.yuh'] } = {}) {
   for (const 이름 of 조직들) fs.writeFileSync(path.join(자리, `${이름}.txt`), `${키값[이름]}\n`);
   fs.writeFileSync(path.join(자리, '목록.json'), JSON.stringify(조직들.map(이름 => ({ 이름, 파일: `${이름}.txt` }))));
   const 오늘 = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-  // 승인은 키에 묶인다(12-02 GPT 검수 GA3) — 키지문 = 키 값 sha256 hex의 앞 16자
+  // 승인은 키에 묶인다(12-02 GPT 검수 GA3) — 키지문 = 키 값 sha256 hex의 앞 16자. 허용 목록은 문판 2 꼴(검수조직 칸)이다
   const 키지문 = 값 => crypto.createHash('sha256').update(값).digest('hex').slice(0, 16);
-  fs.writeFileSync(path.join(자리, '몫.json'), JSON.stringify({ 조직: 조직들.map(이름 => ({ 이름, 키지문: 키지문(키값[이름]), '31일상한USD': 20, 하루상한USD: 5, 결제수단없음확인: 오늘 })),
+  fs.writeFileSync(path.join(자리, '몫.json'), JSON.stringify({ 문판: 2, 검수조직: 조직들.map(이름 => ({ 이름, 키지문: 키지문(키값[이름]), '31일상한USD': 20, 하루상한USD: 5, 결제수단없음확인: 오늘 })),
     단가: { 'gpt-6.2-sol': { 입력: 2, 캐시입력: 0.5, 캐시쓰기: 2.5, 출력: 10 } } }));
+  // 검수 흐름은 청구 조직 표를 아는 키로만 보낸다(넷째 판) — 등록을 마친 키처럼 조직표 줄을 장부에 미리 적는다
+  const 조직표 = 이름 => crypto.createHash('sha256').update(`org-test-${이름}`).digest('hex').slice(0, 12);
+  fs.writeFileSync(path.join(자리, '장부.jsonl'), 조직들.map(이름 => `${JSON.stringify({ 때: new Date(Date.now() - 864e5).toISOString(), 조직: 이름, 단계: '조직표', 키지문: 키지문(키값[이름]), 조직표: 조직표(이름) })}\n`).join(''));
   const 받은 = [];
   const s = require('node:http').createServer((req, res) => {
     let 글 = '';
@@ -2878,7 +2881,7 @@ test('GPT 명령 끝까지(12-02): 모든 Pro 계정이 100%면 API 크레딧 �
   assert.deepEqual(api.검수확인(x.폴더).사유, []);
   const 확인 = spawnSync(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), '확인', x.폴더], { encoding: 'utf8', timeout: 120_000, windowsHide: true });
   assert.equal(확인.status, 0, 확인.stdout); assert.equal(JSON.parse(확인.stdout).통과, true, '검수묶음.mjs 확인을 통과한다');
-  const 장부 = fs.readFileSync(o.장부, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const 장부 = fs.readFileSync(o.장부, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(l => l.단계 !== '조직표');
   assert.deepEqual(장부.map(l => l.단계), ['예약', '끝']); assert.equal(장부[1].USD, 결과.API크레딧.어림USD);
   assert.match(p.출력, /API 크레딧으로 받은 묶음 A · synk\.yuh · 어림 \$/);
   const 모두 = [p.출력, p.알림, 폴더글(x.폴더), fs.readFileSync(o.장부, 'utf8')].join('\n');
@@ -2912,7 +2915,7 @@ test('GPT 명령 끝까지(12-02): API 크레딧 길이 답을 못 받으면 생
   assert.deepEqual(api.검수확인(x.폴더).사유, [], 'API 길이 실패해도 「필수 GPT 검수 미완료」로 닫히지 않는다');
   const 모두 = [p.출력, p.알림, 폴더글(x.폴더), fs.readFileSync(o.장부, 'utf8')].join('\n');
   for (const 비밀 of [API키A, API키B, 'WXYZ', 'FAKEORG1234567890abcd', 'sk-test-']) assert.equal(모두.includes(비밀), false, `${비밀}이 남았다`);
-  assert.deepEqual(fs.readFileSync(o.장부, 'utf8').trim().split('\n').map(l => { const j = JSON.parse(l); return `${j.조직}:${j.단계}`; }),
+  assert.deepEqual(fs.readFileSync(o.장부, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(j => j.단계 !== '조직표').map(j => `${j.조직}:${j.단계}`),
     ['synk.yuh:예약', 'synk.yuh:취소', 'bake1:예약', 'bake1:취소'], '거절된 부름의 예약은 취소로 닫힌다');
   // --API크레딧안씀: 서버를 부르지 않고 지금과 같은 생략 증거 그대로
   const y = await api.준비하기({ 이름: 'api-off', 폴더: path.join(r.뿌리, 'api-off'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
