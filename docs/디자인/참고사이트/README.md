@@ -195,6 +195,17 @@
 - **가져온 것(3판).** 날짜 · 버전 칸 260px과 내용 칸 720px, 버전 꼬리표(DM Mono), 갈래 묶음(바꾸기 · 기다리기 · 그대로 · 결제 불필요 · 새 지시문)과 갈래 거르개, 굵은 머리말 목록과 「이전 ⇒ 이후」, 검정 바탕과 밝은 판이다. 책은 64px 아이콘으로만 남겼다.
 - 캡처 · 잰 값 · 스크립트: 보관함 `조사/디자인참고_20261106/패치노트_20261201/`(`shoot.mjs` · `m.json` · `sheet-*.jpg`). 시안: [AI 매뉴얼 웹북 README](../synk.im_AI매뉴얼웹북_20261130/README.md).
 
+## 5-10. 예약 작업 계기판 견줌(2026-12-03, 솔리오 워크플로우 방 시안 3종)
+
+유호님이 솔리오 PC 앱 워크플로우 방의 계기판을 보시고 「프론트가 좀 엉망이야」, 「너무 웹 느낌나서 싸구려같아」, 다른 방은 검정인데 여기만 달라 안 어울린다고 하셨다. 지금 판은 흰 바탕에 테두리 카드 열여섯 장과 큰 숫자 칸을 둔 관리 화면 틀이었다.
+
+- **본 곳 12곳.** 예약 작업과 실행을 지켜보는 제품 열(Cronitor, Healthchecks, Better Stack, Trigger.dev, Inngest, Temporal, n8n, Railway, GitHub Actions, Vercel Observability)과 검정 업무 도구 둘(Linear, Raycast)이다. 1440×900으로 세 화면씩 찍고 첫 문장의 글꼴, 크기, 굵기와 바탕색을 쟀다. 5-4절에서 본 Recent의 「AI Agent Scheduler UI」도 다시 봤다.
+- **바탕.** 열둘 가운데 아홉이 검정이다(Vercel #000, Raycast #07080A, Linear #08090A, Better Stack #0B0C14, Inngest #0C0A09, GitHub #0D1117, Trigger #121317, Railway #13111C, Temporal #141414). 흰 바탕은 Cronitor, Healthchecks, n8n 셋뿐이다.
+- **글자.** 첫 문장은 56~72px에 굵기 300~600이다(Temporal Aeonik 64/300, Inngest Whyte 72/400, Vercel Geist 64/450, GitHub Mona Sans 56/440, Linear 72/510). 가는 큰 문장 하나로 화면을 여는 결이 솔리오의 300 굵기 큰 문장과 같다.
+- **짜임.** 지켜보기 제품의 실제 화면은 셋 가운데 하나다. 이상이 있는 것 하나를 맨 위에 두고 상태를 낱말 하나로 쓰는 목록(Better Stack, Healthchecks), 작업마다 지난 실행 칸이나 하루 축 눈금을 늘어놓는 시간줄(Cronitor, Recent), 단계 칸이 왼쪽에서 오른쪽으로 흐르고 칸을 누르면 펼쳐지는 흐름도(GitHub Actions, n8n)다. 색은 오류 칸에만 쓴다(Cronitor 초록 칸 사이의 빨강, Vercel의 붉은 한 점).
+- **가져온 것.** 겉은 참고 사이트가 아니라 솔리오 앱 CSS(`desktop/renderer/orb-face.css`) 값을 그대로 옮겼다. 참고에서는 짜임 셋만 가져와 시안 가(멈춘 것부터), 나(하루 시간줄), 다(흐름도)로 나눴다.
+- 캡처, 잰 값, 스크립트: 보관함 `조사/디자인참고_20261106/워크플로우계기판_20261203/`(`shoot.mjs`, `m.json`, `_sheet-*.jpg`, 시안에 심은 조각 `crops/`와 `crop.py`). 시안: [솔리오 워크플로우 계기판 시안 README](../솔리오_워크플로우계기판_20261203/README.md).
+
 ## 6. 다시 재는 법
 
 보관함 폴더의 스크립트를 그 폴더에서 돌린다(Playwright는 저장소 `node_modules`, 브라우저는 설치된 크롬).
