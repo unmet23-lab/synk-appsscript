@@ -15,7 +15,7 @@
   "seed": 1202,
   "lufs": -16
  },
- "made": "2026-12-02T06:24:30.502Z",
+ "made": "2026-12-02T08:40:26.797Z",
  "lines": [
   {
    "id": "d1",
@@ -141,6 +141,15 @@
    "syllablesPerSec": 3.45,
    "src": "m6.wav",
    "key": "a029467ad06f3d72a34d9eb09d612f8c",
+   "words": 2
+  },
+  {
+   "id": "m7",
+   "text": "주… 주사요?!",
+   "dur": 1.028,
+   "syllablesPerSec": 3.89,
+   "src": "m7.wav",
+   "key": "38d30825cca791d3cced06bb7b8412f7",
    "words": 2
   }
  ]

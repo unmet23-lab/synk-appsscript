@@ -46,7 +46,7 @@ export const 말풍선: React.FC<{ w: 말풍선말 }> = ({ w }) => {
   const 크 = w.크기 ?? 86;
   // 이해 시험 v1에서 셋이 「몽골어 뜻 · 읽기 줄이 휴대폰에서 작다」고 짚어 키움(52 → 62 · 40 → 46)
   const 뜻 = w.뜻크기 ?? (parts.length ? 62 : 64);
-  const 읽 = 54;
+  const 읽 = 58;
   const 머 = 47;
   const 알 = 48;
   const 뜻줄 = w.mean ? w.mean.split('\n') : [];

@@ -17,6 +17,13 @@ const pop = (frame: number, at: number) => interpolate(frame, [fr(at), fr(at) + 
 // 아직 받지 못한 샷(Flow가 막힌 날)은 그 샷의 시작 그림으로 칸을 메운다 — public/still(git 밖)
 const 받은샷 = new Set(getStaticFiles().map((f) => f.name));
 
+const Shot: React.FC<{ c: Cut }> = ({ c }) =>
+  받은샷.has(`vid/${c.vid}`) ? (
+    <OffthreadVideo src={staticFile(`vid/${c.vid}`)} muted startFrom={fr(c.from ?? 0)} playbackRate={c.rate ?? 1} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+  ) : (
+    <Img src={staticFile(`still/${c.vid.replace('.mp4', '.jpg')}`)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+  );
+
 const CutLayer: React.FC<{ c: Cut }> = ({ c }) => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
@@ -25,10 +32,14 @@ const CutLayer: React.FC<{ c: Cut }> = ({ c }) => {
   const dx = sk != null && t >= sk && t < sk + 0.4 ? Math.sin(t * 70) * 9 * (1 - (t - sk) / 0.4) : 0;
   return (
     <AbsoluteFill style={{ transform: `translateX(${dx}px) scale(${z})`, transformOrigin: `${c.ox ?? 50}% ${c.oy ?? 50}%` }}>
-      {받은샷.has(`vid/${c.vid}`) ? (
-        <OffthreadVideo src={staticFile(`vid/${c.vid}`)} muted startFrom={fr(c.from ?? 0)} playbackRate={c.rate ?? 1} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      {c.dy ? (
+        <>
+          {/* 그림을 아래로 내리고(말풍선 자리) 위 빈 벽은 같은 그림을 뒤집어 잇는다 */}
+          <AbsoluteFill style={{ transform: `translateY(${c.dy - 1920}px) scaleY(-1)` }}><Shot c={c} /></AbsoluteFill>
+          <AbsoluteFill style={{ transform: `translateY(${c.dy}px)` }}><Shot c={c} /></AbsoluteFill>
+        </>
       ) : (
-        <Img src={staticFile(`still/${c.vid.replace('.mp4', '.jpg')}`)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        <Shot c={c} />
       )}
     </AbsoluteFill>
   );
@@ -60,8 +71,10 @@ const Head: React.FC = () => {
   const o = interpolate(frame, [fr(HEAD.to) - 5, fr(HEAD.to)], [1, 0], clamp);
   return (
     <Slip p={1} o={o} top={290}>
-      <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 70, color: INK, lineHeight: 1.14, whiteSpace: 'pre' }}>{HEAD.l1}</div>
-      <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 45, color: NAVY, lineHeight: 1.2, whiteSpace: 'pre', marginTop: 4 }}>{HEAD.l2}</div>
+      <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 72, color: INK, lineHeight: 1.14, whiteSpace: 'pre' }}>{HEAD.l1}</div>
+      {HEAD.l2.map((t) => (
+        <div key={t} style={{ fontFamily: EN, fontWeight: 800, fontSize: 56, color: NAVY, lineHeight: 1.2, whiteSpace: 'pre' }}>{t}</div>
+      ))}
     </Slip>
   );
 };
@@ -72,7 +85,7 @@ const End: React.FC = () => {
   return (
     <Slip p={pop(frame, END.at)} top={290}>
       {END.줄.map((t, i) => (
-        <div key={i} style={{ fontFamily: KO, fontWeight: 900, fontSize: 62, color: i ? NAVY : INK, lineHeight: 1.25, whiteSpace: 'pre', opacity: i ? Math.min(1, pop(frame, END.at + 0.5) * 1.5) : 1 }}>{t}</div>
+        <div key={i} style={{ fontFamily: KO, fontWeight: 900, fontSize: 62, color: i ? NAVY : INK, lineHeight: 1.25, whiteSpace: 'pre', opacity: i ? Math.min(1, pop(frame, END.at + 0.9) * 1.5) : 1 }}>{t}</div>
       ))}
     </Slip>
   );
@@ -110,5 +123,19 @@ export const Film: React.FC = () => (
     {SAYS.map((s, i) => <말풍선 key={i} w={s} />)}
     <End />
     <Sound from={0} to={FILM} music />
+  </AbsoluteFill>
+);
+
+// 표지 — 물건 넷을 얹고 굳은 몽글 위에 접수표(얻는 것). 인스타 격자는 가운데 3:4만 보여 y 240~1680 안에 둔다
+export const Cover: React.FC = () => (
+  <AbsoluteFill style={{ backgroundColor: '#1d1712' }}>
+    {/* 그림을 260px 내리고 위 빈 벽은 같은 그림을 뒤집어 잇는다(민무늬 벽이라 이음매가 없다) */}
+    <Img src={staticFile('still/h8.jpg')} style={{ position: 'absolute', left: 0, top: 260 - 1920, width: 1080, height: 1920, transform: 'scaleY(-1)' }} />
+    <Img src={staticFile('still/h8.jpg')} style={{ position: 'absolute', left: 0, top: 260, width: 1080, height: 1920 }} />
+    <Slip p={1} top={300}>
+      {['Эмчид хэлэх', '4 хэллэг'].map((t) => (
+        <div key={t} style={{ fontFamily: EN, fontWeight: 800, fontSize: 104, color: INK, lineHeight: 1.1, whiteSpace: 'pre' }}>{t}</div>
+      ))}
+    </Slip>
   </AbsoluteFill>
 );

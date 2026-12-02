@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m7",
+ "text": "주… 주사요?!",
+ "dur": 1.028,
+ "words": [
+  {
+   "text": "주…",
+   "start": 0.02,
+   "end": 0.141
+  },
+  {
+   "text": "주사요?!",
+   "start": 0.324,
+   "end": 1.028
+  }
+ ],
+ "source": {
+  "key": "38d30825cca791d3cced06bb7b8412f7",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1241,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "의사 선생님이 커다란 주사기를 들어 보이자, 몸에 치료 물건을 잔뜩 얹은 환자가 그대로 얼어붙어 겁에 질린 작은 목소리로 겨우 되묻는다.",
+   "next": "안 돼요…"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 395
+ }
+}
