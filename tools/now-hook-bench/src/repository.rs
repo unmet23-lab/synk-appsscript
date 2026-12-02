@@ -168,7 +168,7 @@ impl History {
         let path = self.cache_dir.join(format!("paths-{slot}.json"));
         let paths = paths.to_vec();
         let key = format!(
-            "{}..{head}",
+            "log-v2:{}..{head}",
             base.map(|id| id.to_string()).unwrap_or_default()
         );
         self.call(move |repo| {
@@ -217,6 +217,20 @@ fn response<T>(receive: Receiver<std::result::Result<T, String>>, limit: Duratio
 }
 
 fn open_repository(root: &Path) -> Result<Repository> {
+    // Git CLI inherits these overrides even when invoked with -C. Opening
+    // root directly with libgit2 could otherwise read a different history.
+    if [
+        "GIT_DIR",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_ICASE_PATHSPECS",
+    ]
+    .iter()
+    .any(|name| std::env::var_os(name).is_some())
+    {
+        return Err("Git repository or pathspec override requires Node".into());
+    }
     let repo = Repository::open(root)?;
     // The reference program applies shallow boundaries and revision replacements.
     // Delegate these repository formats to Node before reading or saving hook state.
@@ -553,9 +567,11 @@ fn commit_row(commit: &git2::Commit<'_>) -> Result<Commit> {
     let message = commit.message().ok_or("non-UTF8 commit message")?;
     let subject = message
         .lines()
-        .skip_while(|s| s.trim().is_empty())
-        .take_while(|s| !s.trim().is_empty())
+        // Git's subject formatter discards only these trailing bytes. A line
+        // containing a nonbreaking space is still part of the first paragraph.
         .map(|s| s.trim_end_matches([' ', '\t', '\r']))
+        .skip_while(|s| s.is_empty())
+        .take_while(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
     Ok(Commit {
@@ -753,6 +769,29 @@ mod tests {
                 check(None, id);
             }
         }
+    }
+
+    #[test]
+    fn subject_keeps_non_ascii_whitespace_like_git() {
+        let f = Fixture::new();
+        let repo = Repository::open(&f.root).unwrap();
+        let tree = repo.treebuilder(None).unwrap().write().unwrap();
+        let signer = git2::Signature::now("fixture", "fixture@example.invalid").unwrap();
+        let id = repo
+            .commit(
+                None,
+                &signer,
+                &signer,
+                "before\n\u{a0}\nafter\t\r\n\nbody",
+                &repo.find_tree(tree).unwrap(),
+                &[],
+            )
+            .unwrap();
+        let expected = f.git(&["show", "-s", "--format=%s", &id.to_string()]);
+        assert_eq!(
+            [commit_row(&repo.find_commit(id).unwrap()).unwrap().subject],
+            expected.as_slice()
+        );
     }
 
     #[test]

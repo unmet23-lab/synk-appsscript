@@ -617,6 +617,14 @@ function 기록남기기(줄) {
         const p = path.join(폴더, f);
         if (Date.now() - fs.statSync(p).mtimeMs > 14 * 864e5) fs.rmSync(p, { force: true });
       }
+      const 이력캐시 = path.join(폴더, 'git-history-v1');
+      if (fs.lstatSync(이력캐시, { throwIfNoEntry: false })?.isDirectory()) {
+        for (const f of fs.readdirSync(이력캐시, { withFileTypes: true })) {
+          if (!f.isFile() || !/^paths-[a-f0-9]{40}\.json$/.test(f.name)) continue;
+          const p = path.join(이력캐시, f.name);
+          if (Date.now() - fs.statSync(p).mtimeMs > 14 * 864e5) fs.rmSync(p, { force: true });
+        }
+      }
       const 기록 = path.join(폴더, '기록.jsonl');
       if (fs.statSync(기록).size > 8 * 1024 * 1024) fs.writeFileSync(기록, fs.readFileSync(기록, 'utf8').split('\n').slice(-20000).join('\n'));
     }

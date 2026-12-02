@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+aho-corasick = "1"
 chrono = "0.4"
 git2 = { version = "0.20", default-features = false }
 icu_collator = "2"

@@ -482,6 +482,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn parse_cache_uses_the_blob_and_recovers_after_a_torn_write() {
+        use std::{
+            fs,
+            time::{SystemTime, UNIX_EPOCH},
+        };
+        let dir = std::env::temp_dir().join(format!(
+            "now-hook-blob-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let objects = dir.join("repo");
+        let repo = git2::Repository::init(&objects).unwrap();
+        let one = repo.blob(b"first contents").unwrap();
+        let two = repo.blob(b"second contents").unwrap();
+        drop(repo);
+        let history = History::open(&objects, &dir).unwrap();
+        let parse = |data: &str| vec![data.to_string()];
+        let read = |id, parser| cached_rows(&dir, &history, Some(id), "sample", parser).unwrap();
+        assert_eq!(read(one, parse), ["first contents"]);
+        assert_eq!(
+            read(one, |_| panic!("reparsed a cached blob")),
+            ["first contents"]
+        );
+        let cache = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().ends_with(&one.to_string()))
+            .unwrap()
+            .path();
+        fs::write(cache, b"truncated").unwrap();
+        assert_eq!(read(one, parse), ["first contents"]);
+        assert_eq!(read(two, parse), ["second contents"]);
+        drop(history);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn equally_ranked_equivalent_spellings_follow_first_touch() {
         let parent = "experiences/example";
         let first = format!("{parent}/é.md");
@@ -798,7 +838,7 @@ impl Documents {
     pub fn render(
         &self,
         input: &RenderInput<'_>,
-        contains: &dyn Fn(&str) -> bool,
+        find_all: &dyn Fn(Vec<String>) -> HashSet<String>,
     ) -> (Option<String>, serde_json::Value) {
         let places = input.places;
         if places.is_empty() {
@@ -820,9 +860,6 @@ impl Documents {
             let Some(which) = assigned(&r.source, places, &names) else {
                 continue;
             };
-            if already_read(&r.source.line, true, contains) {
-                continue;
-            }
             let changed = !self.base_track_lines.contains(&r.source.line);
             if input.is_prompt && !changed && !input.repeat {
                 continue;
@@ -836,7 +873,7 @@ impl Documents {
             b.1.cmp(&a.1)
                 .then(b.0.source.number.cmp(&a.0.source.number))
         });
-        let (user, tracks): (Vec<_>, Vec<_>) = tracks
+        let (mut user, mut tracks): (Vec<_>, Vec<_>) = tracks
             .into_iter()
             .map(|(r, _)| r)
             .partition(|r| r.user_turn);
@@ -850,7 +887,8 @@ impl Documents {
                 continue;
             }
             let local = assigned(&r.source, places, &names).is_some();
-            if (if local { old } else { old_out }) || already_read(&r.text, false, contains) {
+            let in_base = if local { old } else { old_out };
+            if in_base {
                 continue;
             }
             if local {
@@ -862,6 +900,31 @@ impl Documents {
                 }
             }
         }
+        // Probe the transcript once for all eligible rows and commit IDs. The row selection
+        // below keeps its original per-needle rules, including independent track head/tail hits.
+        let mut needles = Vec::new();
+        for row in user.iter().chain(&tracks) {
+            needles.extend(context_needle(&row.source.line, false));
+            needles.extend(context_needle(&row.source.line, true));
+        }
+        for row in decisions
+            .iter()
+            .copied()
+            .chain(outside.iter().map(|(r, _)| *r))
+        {
+            needles.extend(context_needle(&row.text, false));
+        }
+        for (_, line) in input.entry_changes {
+            needles.extend(context_needle(line, false));
+        }
+        let short_hash = |c: &Commit| c.hash.get(..9).unwrap_or(&c.hash).to_owned();
+        needles.extend(input.commits.iter().map(short_hash));
+        let matched = find_all(needles);
+        let contains = |needle: &str| matched.contains(needle);
+        user.retain(|r| !already_read(&r.source.line, true, &contains));
+        tracks.retain(|r| !already_read(&r.source.line, true, &contains));
+        decisions.retain(|r| !already_read(&r.text, false, &contains));
+        outside.retain(|(r, _)| !already_read(&r.text, false, &contains));
         let by_date = |a: &Decision, b: &Decision| {
             b.date
                 .cmp(&a.date)
@@ -878,7 +941,7 @@ impl Documents {
         let entry_changes: Vec<_> = input
             .entry_changes
             .iter()
-            .filter(|(_, line)| !line.is_empty() && !already_read(line, false, contains))
+            .filter(|(_, line)| !line.is_empty() && !already_read(line, false, &contains))
             .collect();
         if entry_changes.is_empty()
             && user.is_empty()

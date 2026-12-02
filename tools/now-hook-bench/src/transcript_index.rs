@@ -1,11 +1,13 @@
 //! Keep JSON parsing and UTF-16 counting proportional to appended bytes. The index never
 //! holds prompts or tool bodies. Context text is fetched from the open transcript only.
 use super::*;
+use std::cell::{OnceCell, RefCell};
+use std::collections::HashSet;
 use std::fs::Metadata;
 use std::path::PathBuf;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct Row {
     at: u64,
     bytes: usize,
@@ -46,6 +48,8 @@ struct Index {
     path: PathBuf,
     identity: String,
     modified: u128,
+    changed: Option<u128>,
+    settled: bool,
     size: u64,
     // Start of an unfinished line, or EOF when the last line had a newline.
     next: u64,
@@ -114,6 +118,58 @@ fn modified(meta: &Metadata) -> u128 {
         .map_or(0, |d| d.as_nanos())
 }
 
+// mtime alone can be preserved by an editor. NTFS ChangeTime, like Unix ctime,
+// also changes on in-place replacement. A filesystem without this information
+// uses the full fingerprint even for an old file of the same length.
+#[cfg(windows)]
+fn changed(file: &File, _: &Metadata) -> Option<u128> {
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    #[derive(Default)]
+    struct BasicInfo {
+        creation: i64,
+        access: i64,
+        write: i64,
+        change: i64,
+        attributes: u32,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetFileInformationByHandleEx(
+            handle: *mut std::ffi::c_void,
+            class: i32,
+            info: *mut std::ffi::c_void,
+            size: u32,
+        ) -> i32;
+    }
+    let mut info = BasicInfo::default();
+    let ok = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            0,
+            (&mut info as *mut BasicInfo).cast(),
+            std::mem::size_of::<BasicInfo>() as u32,
+        )
+    };
+    let nanos = (info.change as i128 - 116_444_736_000_000_000) * 100;
+    (ok != 0).then(|| u128::try_from(nanos).ok()).flatten()
+}
+
+#[cfg(unix)]
+fn changed(_: &File, meta: &Metadata) -> Option<u128> {
+    use std::os::unix::fs::MetadataExt;
+    u128::try_from(meta.ctime() as i128 * 1_000_000_000 + meta.ctime_nsec() as i128).ok()
+}
+
+fn settled(modified: u128, changed: Option<u128>) -> bool {
+    let Some(changed) = changed else { return false };
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    modified != 0 && now.saturating_sub(modified.max(changed)) > 5_000_000_000
+}
+
 fn ends(f: &mut File, size: u64) -> io::Result<String> {
     let n = size.min(256);
     let mut bytes = read_range(f, 0, n)?;
@@ -144,14 +200,123 @@ fn parse_suffix(index: &mut Index, start: u64, bytes: &[u8], skip_first: bool) {
     }
 }
 
-fn context(f: &mut File, rows: &[Row], suffix: &[u8], start: u64) -> io::Result<String> {
+fn context_begin(rows: &[Row]) -> usize {
     let mut first = rows.len();
     let mut units = 0;
     while first > 0 && units < CONTEXT_UNITS && !rows[first - 1].boundary {
         first -= 1;
         units += rows[first].units;
     }
-    let rows = &rows[first..];
+    first
+}
+
+#[derive(Debug)]
+struct ContextSource {
+    file: File,
+    rows: Vec<Row>,
+    suffix: Vec<u8>,
+    start: u64,
+}
+
+#[derive(Default, Debug)]
+pub struct Context {
+    source: RefCell<Option<ContextSource>>,
+    text: OnceCell<io::Result<String>>,
+}
+
+impl Context {
+    fn text(&self) -> &str {
+        self.text
+            .get_or_init(|| match self.source.take() {
+                Some(mut source) => {
+                    context(&mut source.file, &source.rows, &source.suffix, source.start)
+                }
+                None => Ok(String::new()),
+            })
+            .as_ref()
+            .map(String::as_str)
+            .unwrap_or("")
+    }
+
+    pub fn matching(&self, mut needles: Vec<String>) -> HashSet<String> {
+        if needles.is_empty() {
+            return HashSet::new();
+        }
+        let text = self.text();
+        needles.sort_unstable();
+        needles.dedup();
+        if text.is_empty() || needles.len() <= 3 {
+            return needles.into_iter().filter(|s| text.contains(s)).collect();
+        }
+        let mut matched = HashSet::new();
+        let mut suffix = text.as_bytes();
+        while !needles.is_empty() {
+            let Ok(automaton) = aho_corasick::AhoCorasick::new(&needles) else {
+                matched.extend(needles.into_iter().filter(|s| text.contains(s)));
+                break;
+            };
+            let mut hits = vec![false; needles.len()];
+            let mut remaining = hits.len();
+            let mut duplicates = 0;
+            let mut resume = None;
+            for found in automaton.find_overlapping_iter(suffix) {
+                let id = found.pattern().as_usize();
+                if hits[id] {
+                    duplicates += 1;
+                    if duplicates >= 4096 {
+                        // A repeated transcript phrase can occur on every line. Drop
+                        // known patterns and keep enough overlap for the longest pending one.
+                        let overlap = needles
+                            .iter()
+                            .zip(&hits)
+                            .filter(|(_, seen)| !**seen)
+                            .map(|(s, _)| s.len())
+                            .max()
+                            .unwrap_or(0);
+                        resume = Some(found.end().saturating_sub(overlap));
+                        break;
+                    }
+                } else {
+                    hits[id] = true;
+                    remaining -= 1;
+                    if remaining == 0 {
+                        break;
+                    }
+                }
+            }
+            let mut pending = Vec::with_capacity(remaining);
+            for (needle, hit) in needles.into_iter().zip(hits) {
+                if hit {
+                    matched.insert(needle);
+                } else {
+                    pending.push(needle);
+                }
+            }
+            let Some(from) = resume else {
+                break;
+            };
+            suffix = &suffix[from..];
+            needles = pending;
+        }
+        matched
+    }
+
+    #[cfg(test)]
+    fn contains(&self, needle: &str) -> bool {
+        self.text().contains(needle)
+    }
+
+    // Rendering accepts a predicate. Propagate a deferred I/O error before a
+    // proposal is published; the Node launcher can retry from the original state.
+    pub fn check(&self) -> io::Result<()> {
+        match self.text.get() {
+            Some(Err(e)) => Err(io::Error::new(e.kind(), e.to_string())),
+            _ => Ok(()),
+        }
+    }
+}
+
+fn context(f: &mut File, rows: &[Row], suffix: &[u8], start: u64) -> io::Result<String> {
     let capacity = rows.iter().map(|r| r.bytes + 1).sum();
     let mut text = String::with_capacity(capacity);
     let mut pos = 0;
@@ -232,14 +397,25 @@ pub fn read_cached(
             && ix.next <= ix.size
     });
 
+    let modified_before = modified(&meta);
+    let changed_before = changed(&f, &meta);
+    let now_settled = settled(modified_before, changed_before);
     let mut data = Vec::new();
     let mut fingerprint = None;
     let mut unchanged = false;
     if let Some(ix) = &old {
         if size == ix.size {
-            data = read_range(&mut f, begin, size - begin)?;
-            fingerprint = Some(whole(&mut f, begin, &data)?);
-            unchanged = fingerprint == ix.whole;
+            if ix.settled
+                && now_settled
+                && ix.modified == modified_before
+                && ix.changed == changed_before
+            {
+                unchanged = true;
+            } else {
+                data = read_range(&mut f, begin, size - begin)?;
+                fingerprint = Some(whole(&mut f, begin, &data)?);
+                unchanged = fingerprint == ix.whole;
+            }
             if !unchanged {
                 old = None;
             }
@@ -247,7 +423,6 @@ pub fn read_cached(
             old = None;
         }
     }
-    let modified_before = modified(&meta);
     let start;
     let mut ix;
     match old {
@@ -306,6 +481,8 @@ pub fn read_cached(
                 path: path.to_owned(),
                 identity: key.clone().unwrap_or_default(),
                 modified: modified_before,
+                changed: changed_before,
+                settled: now_settled,
                 size,
                 next: start,
                 ends: String::new(),
@@ -331,16 +508,35 @@ pub fn read_cached(
         }
     }
     result.places = scores.ranked();
-    if !empty_context && !result.places.is_empty() {
-        result.context = context(&mut f, &ix.rows, &data, start)?;
-    }
-    if key.is_some() && !unchanged {
+    if key.is_some()
+        && (!unchanged
+            || now_settled != ix.settled
+            || changed_before != ix.changed
+            || modified_before != ix.modified)
+    {
         ix.ends = ends(&mut f, size)?;
         ix.size = size;
         ix.modified = modified_before;
+        ix.changed = changed_before;
+        ix.settled = now_settled;
         let after = f.metadata()?;
-        if after.len() == meta.len() && modified(&after) == modified_before {
+        if after.len() == meta.len()
+            && modified(&after) == modified_before
+            && changed(&f, &after) == changed_before
+        {
             cache::write(file, &ix);
+        }
+    }
+    if !empty_context && !result.places.is_empty() {
+        let first = context_begin(&ix.rows);
+        if first < ix.rows.len() {
+            let rows = ix.rows.split_off(first);
+            *result.context.source.get_mut() = Some(ContextSource {
+                file: f,
+                rows,
+                suffix: data,
+                start,
+            });
         }
     }
     Ok(result)
@@ -444,6 +640,78 @@ mod tests {
     }
 
     #[test]
+    fn batched_context_matches_overlapping_and_cross_line_needles() {
+        let text = "{\"text\":\"abcde한글🙂\"}\n{\"continued\":true}";
+        let ctx = Context::default();
+        ctx.text.set(Ok(text.to_owned())).unwrap();
+        let needles = [
+            "abcd",
+            "bcde",
+            "cde한",
+            "한글🙂",
+            "}\n{",
+            "줄 없음",
+            "bcde",
+            "",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let expected = needles
+            .iter()
+            .filter(|s| text.contains(s.as_str()))
+            .cloned()
+            .collect();
+        assert_eq!(ctx.matching(needles), expected);
+        let text = "🙂a".repeat(8000) + "경계에서 찾는다";
+        let ctx = Context::default();
+        ctx.text.set(Ok(text.clone())).unwrap();
+        let needles = [
+            "🙂a",
+            "a🙂",
+            "🙂a🙂a",
+            "a경계에서 찾는다",
+            "없음",
+            "경계에서",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let expected = needles
+            .iter()
+            .filter(|s| text.contains(s.as_str()))
+            .cloned()
+            .collect();
+        assert_eq!(ctx.matching(needles), expected);
+    }
+
+    #[test]
+    fn deferred_context_drops_expired_rows_and_propagates_a_short_read() {
+        let f = Fixture::new();
+        let first = format!(
+            "{}\n{{\"note\":\"outside context\"}}\n",
+            edit("tools/active.js")
+        );
+        fs::write(f.transcript(), first).unwrap();
+        assert!(f.read().context.contains("outside context"));
+        let row = serde_json::json!({"text": "🙂".repeat(100_000)}).to_string() + "\n";
+        for _ in 0..21 {
+            f.append(row.as_bytes());
+        }
+        let grown = f.read();
+        assert!(grown.context.text.get().is_none());
+        assert!(!grown.context.contains("outside context"));
+        assert!(grown.context.contains("🙂"));
+        grown.context.check().unwrap();
+        f.append(b"{}\n");
+        let truncated = f.read();
+        fs::write(f.transcript(), b"").unwrap();
+        assert!(!truncated.context.contains("anything"));
+        assert_eq!(
+            truncated.context.check().unwrap_err().kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+    }
+
+    #[test]
     fn moving_window_rechecks_its_first_json_fragment_and_compaction_boundary() {
         let f = Fixture::new();
         let one = edit("tools/alpha.js");
@@ -464,7 +732,10 @@ mod tests {
         );
         fs::write(f.transcript(), fresh).unwrap();
         let s = f.read();
-        assert_eq!(s.context, "{\"after\":true}");
+        assert!(s.context.text.get().is_none());
+        assert!(s.context.contains("{\"after\":true}"));
+        assert!(!s.context.contains("compact_boundary"));
+        s.context.check().unwrap();
         assert_eq!(s.places[0].name, "tools/bravo.js");
     }
 }
