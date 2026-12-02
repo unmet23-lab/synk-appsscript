@@ -748,7 +748,7 @@ export function bizplanHumanItems(view) {
     const then = n.fix && !n.canReplace ? `고친 문장: ${clipText(n.fix, 80)}`
       : n.kind === 'mismatch' ? (n.evidence ? `「${clipText(n.quote, 40)}」 — 자료에는 ${clipText(n.evidence, 50)}` : clipText(n.why, 90))
       : `「${clipText(n.quote, 40)}」 — 근거가 있으면 그대로 두고, 없으면 고쳐 주세요.`;
-    out.push({ k: n.key, kind: n.kind, name, label: where ? `${where} 장의 문장` : `「${name}」 문장`, say, then, quote: n.quote || '', why: n.why || '', edit: !!(n.fix && !n.canReplace) });
+    out.push({ k: n.key, kind: n.kind, name, label: where ? `${where} 장의 문장` : `「${name}」 문장`, say, then, quote: n.quote || '', why: n.why || '', edit: !!(n.fix && !n.canReplace), fix: n.fix || '' });
   }
   for (const it of read.items || []) {
     if (!it.thin || drafts[it.item]) continue;

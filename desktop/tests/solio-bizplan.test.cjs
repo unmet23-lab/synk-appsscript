@@ -33,7 +33,8 @@ function fakeServer({left=3,failTurns=false,hold=null,holdStart=false,netAfter=n
   // failAfter: 그만큼 답한 뒤 공급자 쪽 실패(서버가 겪어 되돌릴 실패). dropFinish: 처음 그만큼의 닫기가 닿지 않는다(회사 판 교체)
   const calls=[];let used=3-left,answered=0,provider=false,counted=false;
   const free=()=>({limit:3,used,left:3-used});
-  return {calls,used:()=>used,setHold:v=>{hold=v;},
+  let hangFinish=false;
+  return {calls,used:()=>used,setHold:v=>{hold=v;},setHangFinish:v=>{hangFinish=v;},
     status:async()=>({free:free(),ready:true,maxChars:50000}),
     start:async(chars,opts={})=>{
       calls.push(['start',chars]);
@@ -51,7 +52,7 @@ function fakeServer({left=3,failTurns=false,hold=null,holdStart=false,netAfter=n
       return {value:answerFor(prompt,schema),model:'claude-opus-5-5'};
     },
     // 같은 표로 다시 불러도 처음 결과를 돌려준다(닫힌 표 8개까지, 회사 판 99)
-    finish:async(ticket,ok)=>{calls.push(['finish',ok]);if(dropFinish>0){dropFinish--;throw code('NETWORK');}if(!ok&&provider&&counted){counted=false;used--;}return {counted,free:free()};},
+    finish:async(ticket,ok)=>{calls.push(['finish',ok]);if(hangFinish)return new Promise(()=>{});if(dropFinish>0){dropFinish--;throw code('NETWORK');}if(!ok&&provider&&counted){counted=false;used--;}return {counted,free:free()};},
   };
 }
 const roots=[];
@@ -356,6 +357,33 @@ test('되돌려 받을 닫기가 남아 있으면 다음 심사를 열기 전에
   const order=t.server.calls.filter(c=>c[0]==='start'||c[0]==='finish').map(c=>c[0]+':'+c[1]);
   assert.deepEqual(order.slice(0,4),['start:'+order[0].split(':')[1],'finish:false','finish:false','start:'+order[0].split(':')[1]]);
   await t.idle();
+});
+
+test('남은 닫기를 기다리는 동안 누른 멈춤도 바로 듣는다(검수 F2)', async () => {
+  const t=await setup({failAfter:1,dropFinish:1});
+  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  assert.ok(await findFile(t.userData,'finish.json'));
+  t.server.setHangFinish(true);
+  const going=t.s.act(t.a,'pick');
+  await waitBusy(t,b=>b.stage==='open');
+  const at=Date.now();
+  assert.deepEqual(await t.s.act(t.a,'stop'),{ok:true});
+  assert.deepEqual(await going,{ok:false,code:'CANCELLED'});
+  assert.ok(Date.now()-at<3000,'8초를 다 기다리지 않는다');
+  const v=await t.idle();
+  assert.deepEqual(v.notice,{code:'CANCELLED',counted:false});
+});
+
+test('하루 넘은 닫기는 서버가 잊었으니 보내지 않고 버린다(검수 F3)', async () => {
+  const t=await setup();
+  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  const dir=path.dirname(await findFile(t.userData,'list.json'));
+  await fs.writeFile(path.join(dir,'finish.json'),JSON.stringify({list:[{ticket:'old-1',ok:false,at:Date.now()-25*60*60*1000}]}));
+  const again=createSolioBizplan({userData:t.userData,server:t.server,current:()=>t.a});
+  const before=t.server.calls.filter(c=>c[0]==='finish').length;
+  await until(async()=>{await again.snapshot(t.a);return !(await findFile(t.userData,'finish.json'));});
+  assert.equal(t.server.calls.filter(c=>c[0]==='finish').length,before);
+  again.dispose();
 });
 
 test('심사 도중 계정이 바뀌면 다른 계정으로 닫지 않고 남겨 두었다가, 돌아오면 보내고 목록도 앞 판으로 맞춘다(-c P2)', async () => {

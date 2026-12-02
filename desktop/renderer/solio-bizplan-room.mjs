@@ -163,7 +163,8 @@ export function solioBizplanScene(snap, ui = {}) {
             act: f.kept ? { label: '고친 문장으로 바꾸기', act: 'choose', arg: f.key + '|undo' } : { label: '그대로 두기', act: 'choose', arg: f.key + '|keep' } })) } }
         : { none: readOnlyLine(read) || '추천대로 바꿀 문장이 없습니다. 고칠 곳은 아래 「직접 정할 것」에 있습니다.' },
       todo: result.todo ? { line: result.todo.line, names: result.todo.names, label: ui.human ? '접기' : '여기서 하나씩 보기', open: !!ui.human,
-        items: result.human.map(h => ({ key: h.k, say: h.say, then: h.then, on: ui.focus === h.k })) } : null,
+        // 바꿔 넣지 못하는 문장(PDF · 한글 .hwp · 서명된 문서, Word에서 고칠 문장)은 원래 문장과 고친 문장 전문을 두 줄로 보인다. 손님이 옮겨 적을 곳이 여기뿐이다(검수 F1)
+        items: result.human.map(h => (h.edit ? { key: h.k, say: h.say, then: '', from: h.quote, to: h.fix, on: ui.focus === h.k } : { key: h.k, say: h.say, then: h.then, on: ui.focus === h.k })) } : null,
       board: { label: ui.board ? '심사표 접기' : '심사표 보기', open: !!ui.board, cols: result.cols, rows: result.rows },
       fine: result.fine, again: { label: '다른 계획서 심사받기', act: 'pick' }, notice: noticeText(n, free), partial: read.status === 'partial' ? '계획서 일부 묶음을 읽지 못해 읽은 곳만 심사했습니다.' : '' };
   }

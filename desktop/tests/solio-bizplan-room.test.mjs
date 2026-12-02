@@ -225,6 +225,19 @@ test('한글(.hwp) · PDF 결과 한 장은 받기 단추 대신 직접 옮길 �
   const hwp = at('hwp', '계획서.hwp');
   assert.equal(hwp.give.none, '한글(.hwp) 파일에는 고친 문장을 바로 넣지 못해 새 파일을 만들지 않습니다. 고칠 문장은 아래 「직접 정할 것」에 모았습니다.');
   assert.ok(hwp.todo.items.some(i => /한글에서 직접 고쳐야 합니다\.$/.test(i.say)));
+  // 바꿔 넣지 못하는 문장은 방에서 원래 문장과 고친 문장 전문을 두 줄로 보인다(80자에서 자르지 않는다, 검수 F1)
+  const long = (() => {
+    const v = view();
+    v.read.plan = { name: '계획서.pdf', kind: 'pdf', canSaveCopy: false, samePlan: true };
+    const fix = '2025년 매출은 온라인 정기 배송 1억 9천만 원과 동네 매장 판매 1억 3천만 원을 더해 모두 3억 2천만 원이며, 매달 말일에 매출 장부와 통장 내역을 맞춰 확인합니다.';
+    v.read.notes = v.read.notes.map((n, i) => ({ ...n, canReplace: false, fix: i === 0 ? fix : n.fix }));
+    return { sc: solioBizplanScene({ ok: true, free: null, view: v }, { human: true }), fix };
+  })();
+  const row = long.sc.todo.items.find(i => i.key === 'n0');
+  assert.equal(row.say, '사업계획서의 「고객과 시장」 문장은 PDF를 만든 원본 파일에서 직접 고쳐야 합니다.');
+  assert.equal(row.from, '2025년 매출 10억 원을 달성했습니다.');
+  assert.equal(row.to, long.fix);
+  assert.ok(long.fix.length > 80);
   // .hwpx는 고친 문장을 넣은 새 한글 파일을 만든다
   assert.match(at('hwpx', '계획서.hwpx').give.line, /새 한글 파일을 원본 옆에 만듭니다/);
 });

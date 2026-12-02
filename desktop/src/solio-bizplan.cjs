@@ -20,7 +20,7 @@ const DATA_EXT=new Set(['.txt','.md','.csv','.docx','.xlsx']);
 const LOCKED_EXT=new Set(['.doc','.docm']);
 const MAX_FREE_CHARS=50000,MAX_DROP=20,FREE_TTL=60_000;
 // 늦은 닫기(finish): 서버는 닫힌 표 8개까지 늦은 finish를 받는다(회사 solio-bizplan-review.mjs). 다시 보내기는 30초에 한 번까지
-const KEEP_LATE=8,LATE_RETRY=30_000;
+const KEEP_LATE=8,LATE_RETRY=30_000,LATE_MAX_AGE=24*60*60*1000;
 // 계정 폴더 안의 장부 파일(늦은 닫기, 목록 되돌리기)은 로그아웃 뒤에도 그 계정 칸에 쓴다. 다른 계정의 파일을 건드리지 않는다
 const always=()=>true;
 const fail=code=>Object.assign(new Error(code),{code});
@@ -146,7 +146,8 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     // 남은 닫기를 먼저 보낸다. 되돌려 받을 표(마지막 무료가 공급자 실패로 끝난 표 따위)가 있으면 서버의 남은 수가 맞은 뒤 표를 연다(카본 A1).
     // 서버가 늦으면 8초까지만 기다린다
     let lateWait;
-    await Promise.race([sendLate(member,{force:true}),new Promise(r=>{lateWait=setTimeout(r,8000);})]);clearTimeout(lateWait);
+    // 그동안 누른 멈춤도 바로 듣는다(검수 F2)
+    await Promise.race([sendLate(member,{force:true}),new Promise(r=>{lateWait=setTimeout(r,8000);}),new Promise(r=>ac.signal.addEventListener('abort',r,{once:true}))]);clearTimeout(lateWait);
     let opened;
     try{if(ac.signal.aborted)throw fail('CANCELLED');opened=await api.start(pending.plan.chars,{signal:ac.signal});}
     catch(e){
@@ -218,20 +219,22 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
   /* 끝맺지 못한 표(run.json) 정리: 이번 표가 읽은 기록을 남기지 못했으면 앞 목록으로 되돌리고 표를 지운다. store.line 안에서 부른다 */
   async function settleRun(member){
     const file=path.join(dirOf(member),'run.json');
-    let run=null;try{run=await store.readJson(file);}catch{run={};}
+    // 깨진 장부(BROKEN)만 지운다. 잠깐 읽지 못한 때는 되돌릴 앞 목록을 잃지 않게 다음 판 읽기로 미룬다(검수 F4)
+    let run=null;try{run=await store.readJson(file);}catch(e){if(e.code!=='BROKEN')return;run={};}
     if(!run||typeof run.id!=='string'){if(run)await io.rm(file,{force:true});return;}
     if(run.prev&&!(await wroteRead(member,run.id)))await store.writeJson(dirOf(member),'list.json',run.prev,always);
     await io.rm(file,{force:true});
   }
 
   /* 늦은 닫기 장부(finish.json): 닫기가 서버에 닿지 못한 표와 ok. 앱을 다시 켜도 이 파일로 잇는다 */
+  // 읽지 못하면 null(다음에 다시), 깨진 장부는 빈 장부다(검수 F4)
   async function readLate(member){
     try{const v=await store.readJson(path.join(dirOf(member),'finish.json'));return Array.isArray(v?.list)?v.list.filter(x=>x&&typeof x.ticket==='string'&&x.ticket&&x.ticket.length<=200&&typeof x.ok==='boolean'):[];}
-    catch{return [];}
+    catch(e){return e.code==='BROKEN'?[]:null;}
   }
   async function keepLate(member,item){
     await store.line(member,async()=>{
-      const list=(await readLate(member)).filter(x=>x.ticket!==item.ticket);list.push(item);
+      const list=((await readLate(member))||[]).filter(x=>x.ticket!==item.ticket);list.push(item);
       await store.writeJson(dirOf(member),'finish.json',{list:list.slice(-KEEP_LATE)},always);
     }).catch(()=>{});
     slot(member).late=true;
@@ -244,10 +247,13 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     s.lateAt=now();
     s.lateRun=(async()=>{
       const list=await readLate(member);
+      if(!list)return;
       if(!list.length){s.late=false;return;}
       const sent=new Set();let changed=false;
       for(const x of list){
         if(!same(member)())break;
+        // 하루 넘은 표는 서버가 이미 잊었다(닫힌 표 8개까지만 받는다). 맨 앞에 남아 뒤 표를 막지 않게 버린다(검수 F3)
+        if(!Number.isFinite(x.at)||now()-x.at>LATE_MAX_AGE){sent.add(x.ticket);continue;}
         try{
           const r=await api.finish(x.ticket,x.ok);sent.add(x.ticket);changed=true;
           if(r.free){s.free={at:now(),value:{free:r.free,ready:true,maxChars:MAX_FREE_CHARS}};s.freeSeq++;}
@@ -256,7 +262,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
       }
       if(!sent.size)return;
       await store.line(member,async()=>{
-        const keep=(await readLate(member)).filter(x=>!sent.has(x.ticket));
+        const keep=((await readLate(member))||[]).filter(x=>!sent.has(x.ticket));
         if(keep.length)await store.writeJson(dirOf(member),'finish.json',{list:keep},always);
         else await io.rm(path.join(dirOf(member),'finish.json'),{force:true});
         s.late=keep.length>0;
