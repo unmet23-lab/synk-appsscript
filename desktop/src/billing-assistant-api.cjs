@@ -27,10 +27,15 @@ function copyThresholds(value) {
  * recordConfirmedImport(event) is reserved for the native, user-confirmed .eml import.
  * close() releases the local database.
  *
- * Renderer contract: window.synkDesktop.billingAssistant. All methods are asynchronous.
+ * Renderer contract: window.synkDesktop.billingAssistant. The three requests below return promises.
  * snapshot()   -> {ok:true, subscriptions, totals, alerts, cursor} for the current login and local day.
  * checkChanges(cursor) -> {ok:true, unchanged:true} or the new snapshot for the same login.
+ * If another process holds the write lock, the desktop retries for up to five seconds,
+ * yielding between attempts and checking the active login again on every attempt.
  * importMail() -> {ok:true, inserted, duplicates, ignored, cancelled?} after the native dialogs.
+ * onChanged(cursor.session, onHint, onAvailability?) returns an unsubscribe function.
+ * Each hint prompts checkChanges to read committed metadata. The optional callback receives only
+ * a boolean reporting whether the file watcher is available. Until ready, use the short poll interval.
  * On error each method returns {ok:false, code}. Discard pending responses after an account switch.
  */
 function openBillingAssistant(file) {
@@ -74,6 +79,9 @@ function openBillingAssistant(file) {
     },
     snapshot(options) { return readSnapshot(options).result; },
     readSnapshot,
+    tryReadSnapshot(options, knownRevision) {
+      return store.tryRead(() => readSnapshot(options, knownRevision));
+    },
     close() {
       cached = null;
       store.close();

@@ -177,6 +177,85 @@ test('a snapshot requested yesterday and returned today labels dates using the d
   view.dispose();
 });
 
+test('disk hints coalesce during a read, keep committed data, and stop while the room is hidden', async () => {
+  const clock = roomClock();
+  const cursor = {session:'original', revision:1};
+  const checks = [], observers = [];
+  let stops = 0;
+  const {view,host} = await mount({
+    snapshot:async () => ({...snapshot('initial'),cursor}),
+    checkChanges() { const check = pending(); checks.push(check); return check.promise; },
+    onChanged(session, callback) {
+      assert.equal(session,cursor.session);
+      observers.push(callback);
+      return () => { stops++; };
+    }
+  },clock.doc);
+  await view.show('owner');
+  observers[0]();
+  observers[0]();
+  observers[0]();
+  assert.equal(checks.length,1);
+  checks[0].resolve({ok:true,unchanged:true});
+  await tick();
+  assert.equal(checks.length,2);
+  checks[1].resolve({...snapshot('paid'),cursor:{...cursor,revision:2}});
+  await tick();
+  assert.match(host.textContent,/paid/);
+  assert.equal(checks.length,2);
+  clock.visible(false);
+  assert.equal(stops,1);
+  observers[0]();
+  assert.equal(checks.length,2);
+  clock.visible(true);
+  assert.equal(observers.length,2);
+  checks[2].resolve({ok:true,unchanged:true});
+  await tick();
+  view.dispose();
+  assert.equal(stops,2);
+});
+
+test('a healthy watch reduces idle checks, preserves midnight and reverts promptly on watch failure', async () => {
+  const clock = roomClock();
+  const observers = [];
+  const cursor = {session:'same-login',revision:1};
+  let reads = 0;
+  const {view} = await mount({
+    snapshot:async () => ({...snapshot('paid'),cursor}),
+    checkChanges:async () => { reads++; return {ok:true,unchanged:true}; },
+    onChanged(session, hint, availability) { observers.push({hint,availability}); return () => {}; }
+  },clock.doc);
+  await view.show('owner');
+  assert.equal(clock.timer().delay,500);
+  observers[0].availability(true);
+  assert.equal(clock.timer().delay,1000);
+  clock.advance(1000);
+  await clock.timer().callback();
+  assert.equal(clock.timer().delay,2000);
+  const afterMidnight = reads;
+  for (let i = 0; i < 2; i++) {
+    clock.advance(2000);
+    await clock.timer().callback();
+  }
+  assert.equal(reads - afterMidnight,2);
+  observers[0].availability(false);
+  assert.equal(clock.timer().delay,500);
+  clock.visible(false);
+  assert.equal(clock.timer(),null);
+  clock.visible(true);
+  await tick();
+  assert.equal(reads - afterMidnight,3);
+  observers[0].availability(true);
+  observers[0].hint();
+  assert.equal(reads - afterMidnight,3);
+  assert.equal(clock.timer().delay,500);
+  observers[1].availability(true);
+  observers[0].availability(false);
+  assert.equal(clock.timer().delay,2000);
+  view.dispose();
+  assert.equal(clock.timer(),null);
+});
+
 test('the open room switches to the new local day once and defers reads while hidden', async () => {
   const clock = roomClock();
   let reads = 0;

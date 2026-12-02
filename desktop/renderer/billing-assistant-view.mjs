@@ -143,6 +143,11 @@ export function mountBillingAssistant(host, api) {
   let rolloverNotice = '';
   let cursor = null;
   let pendingCheck = null;
+  let watchedSession = null;
+  let watchGeneration = 0;
+  let watchHealthy = false;
+  let stopWatching = null;
+  let diskHint = false;
   let suspended = false;
   let statusBeforeCheckError = null;
 
@@ -151,13 +156,37 @@ export function mountBillingAssistant(host, api) {
     refreshTimer = null;
   }
 
+  function syncWatcher() {
+    const session = activeOwner && !disposed && !doc.hidden && !suspended ? cursor?.session : null;
+    if ((session || null) === watchedSession) return;
+    const generation = ++watchGeneration;
+    watchHealthy = false;
+    stopWatching?.();
+    stopWatching = null;
+    diskHint = false;
+    watchedSession = session || null;
+    if (session && typeof api.onChanged === 'function') {
+      stopWatching = api.onChanged(session, () => {
+        if (generation !== watchGeneration || doc.hidden) return;
+        diskHint = true;
+        if (!busy && pendingCheck !== gen) void checkForUpdates();
+      }, available => {
+        if (generation !== watchGeneration || doc.hidden || watchHealthy === available) return;
+        watchHealthy = available === true;
+        scheduleCheck();
+      });
+    }
+  }
+
   function scheduleCheck() {
+    syncWatcher();
     clearRefreshTimer();
     if (!win || disposed || !activeOwner || doc.hidden || suspended) return;
     const now = new Clock();
     const midnight = new Clock(now.getTime());
     midnight.setHours(24, 0, 0, 0);
-    const delay = cursor && typeof api.checkChanges === 'function' ? Math.min(500, midnight - now) : midnight - now;
+    const interval = watchHealthy ? 2000 : 500;
+    const delay = cursor && typeof api.checkChanges === 'function' ? Math.min(interval, midnight - now) : midnight - now;
     refreshTimer = win.setTimeout(checkForUpdates, delay);
   }
 
@@ -167,6 +196,7 @@ export function mountBillingAssistant(host, api) {
     if (readDay !== localDay(new Clock())) return loadSnapshot(rolloverNotice, cursor);
     if (pendingCheck === gen || !cursor || typeof api.checkChanges !== 'function') return;
     const request = gen;
+    diskHint = false;
     pendingCheck = request;
     let res;
     try { res = await api.checkChanges(cursor); }
@@ -176,6 +206,7 @@ export function mountBillingAssistant(host, api) {
     if (res?.ok && !res.unchanged) renderSnapshot(res);
     else if (sessionChanged(res?.code)) {
       suspended = true;
+      syncWatcher();
       clearRefreshTimer();
       detailsEl.replaceChildren();
       statusEl.textContent = errorText(res.code);
@@ -186,11 +217,14 @@ export function mountBillingAssistant(host, api) {
       statusEl.textContent = statusBeforeCheckError;
       statusBeforeCheckError = null;
     }
+    // A second commit can arrive while the preceding check is in flight.
+    if (diskHint && !suspended) queueMicrotask(checkForUpdates);
   }
 
   const hasBridge = () => Boolean(api && typeof api.snapshot === 'function');
   const setBusy = (next, notice = '', {skipRollover = false} = {}) => {
     busy = next;
+    if (!busy && diskHint && !suspended) queueMicrotask(checkForUpdates);
     if (next) statusBeforeCheckError = null;
     // The handlers reject repeat activation while the focused button stays in place.
     for (const button of [importBtn, rereadBtn]) {
@@ -218,6 +252,7 @@ export function mountBillingAssistant(host, api) {
     activeOwner = '';
     cursor = null;
     suspended = false;
+    syncWatcher();
     clearRefreshTimer();
     rolloverNotice = '';
     setBusy(false);
@@ -312,6 +347,7 @@ export function mountBillingAssistant(host, api) {
       const signedOut = sessionChanged(res?.code);
       if (signedOut) {
         suspended = true;
+        syncWatcher();
         clearRefreshTimer();
         detailsEl.replaceChildren();
       }

@@ -133,7 +133,18 @@ function openBillingStore(file) {
       db.close();
     }
 
-    return {append, readEvents, dataVersion, close};
+    // A visible room can retry a conditional read without blocking Electron's
+    // main loop behind a writer. Keep the normal timeout for imports and snapshots.
+    function tryRead(action) {
+      db.exec('PRAGMA busy_timeout = 0');
+      try { return action(); }
+      catch (err) {
+        if (err.code === 'ERR_SQLITE_ERROR' && (err.errcode & 255) === 5) return null; // SQLITE_BUSY
+        throw err;
+      } finally { db.exec('PRAGMA busy_timeout = 5000'); }
+    }
+
+    return {append, readEvents, dataVersion, tryRead, close};
   } catch (err) {
     db.close();
     throw err;

@@ -207,6 +207,43 @@ test('each open room observes external and local commits once per cursor and onl
   } finally { other.close(); }
 });
 
+test('a file observer belongs to one open session and an unavailable watcher leaves conditional reads usable', t => {
+  const {root, state} = setup(t);
+  const hints = [], watchers = [];
+  t.mock.method(fs,'watch',(directory, options, callback) => {
+    assert.equal(path.dirname(directory), root);
+    assert.equal(options.persistent,false);
+    const watcher = new (require('node:events').EventEmitter)();
+    watcher.closed = false;
+    watcher.close = () => { watcher.closed = true; };
+    watchers.push({watcher,callback});
+    return watcher;
+  });
+  const local = createLocalBilling({root, current:() => state.login, onStoreChange:(id, available = true) => hints.push([id,available]), today:() => '2026-12-02'});
+  try {
+    const {cursor} = local.snapshot();
+    assert.equal(local.watchChanges('unrelated-session',true).code,'AUTH_CHANGED');
+    assert.equal(local.watchChanges(cursor.session,true).ok,true);
+    assert.equal(local.watchChanges(cursor.session,true).ok,true);
+    assert.deepEqual(hints,[[cursor.session,true]]);
+    local.watchChanges(cursor.session,false);
+    assert.ok(watchers[0].watcher.closed);
+    local.watchChanges(cursor.session,true);
+    watchers[0].watcher.emit('error',Error('retired watcher'));
+    local.watchChanges(cursor.session,true);
+    assert.equal(watchers.length,2);
+    watchers[1].watcher.emit('error',Error('unavailable watcher'));
+    assert.deepEqual(local.checkChanges(cursor),{ok:true,unchanged:true});
+    local.watchChanges(cursor.session,true);
+    watchers[2].callback('rename','billing.sqlite-journal');
+    state.login = {...state.login,sessionGeneration:2};
+    local.accountChanged();
+    assert.ok(watchers[2].watcher.closed);
+    assert.equal(local.watchChanges(cursor.session,true).code,'AUTH_CHANGED');
+    assert.deepEqual(hints,[[cursor.session,true],[cursor.session,true],[cursor.session,false],[cursor.session,true]]);
+  } finally { local.close(); }
+});
+
 test('closing while confirmation is open invalidates the outstanding choice', async t => {
   const {state, root, local} = setup(t);
   const {promise:opened,resolve:markOpen} = Promise.withResolvers();

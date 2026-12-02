@@ -287,14 +287,15 @@ const productPreviews=createProductPreviews({packaged,mode:runtime.mode,clientId
 // AI 구독 계정판: 플랫폼 창에서 로그인한 회원만, 공식 프로그램 출력만 읽는다(ai-subscriptions.cjs).
 let aiSubscriptions=null;
 let billingAssistant=null;
-async function billingRoomCall(action, cursor) {
+async function billingRoomCall(action, cursor, enabled) {
   if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'BILLING_UNAVAILABLE'};
   try {
     if(!billingAssistant) {
       const {createDesktopBilling}=require('./billing-assistant-desktop.cjs');
-      billingAssistant=createDesktopBilling({userData:app.getPath('userData'),getAuthState:accountStatus,getWindow:()=>window,dialog});
+      billingAssistant=createDesktopBilling({userData:app.getPath('userData'),getAuthState:accountStatus,getWindow:()=>window,dialog,
+        onStoreChange:(session,available=true)=>sendDesktop('synk:billing-assistant-disk',available?session:{session,unavailable:true})});
     }
-    return await billingAssistant[action](cursor);
+    return await billingAssistant[action](cursor,enabled);
   } catch {
     return {ok:false,code:'BILLING_UNAVAILABLE'};
   }
@@ -1331,6 +1332,7 @@ function createWindow(){
     'synk:card-reconciliation-clear':owner=>cardRequest('clear',owner,null,platformSender()),
     'synk:billing-assistant-snapshot':()=>billingRoomCall('snapshot'),
     'synk:billing-assistant-changes':cursor=>billingRoomCall('checkChanges',cursor),
+    'synk:billing-assistant-watch':(session,enabled)=>billingRoomCall('watchChanges',session,enabled===true),
     'synk:billing-assistant-import':()=>billingRoomCall('importMail'),
     'synk:subscriptions-snapshot':options=>subscriptionCall(s=>s.snapshot({refreshTools:options?.refreshTools===true})),
     'synk:subscriptions-check':ids=>subscriptionCall(s=>s.check(Array.isArray(ids)?{ids:ids.filter(id=>typeof id==='string')}:{})),

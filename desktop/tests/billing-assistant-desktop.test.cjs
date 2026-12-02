@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
+const {EventEmitter} = require('node:events');
 const {createDesktopBilling} = require('../src/billing-assistant-desktop.cjs');
 
 test('sandbox preload accepts only an opaque change cursor alongside the two parameterless requests', async () => {
@@ -13,13 +14,13 @@ test('sandbox preload accepts only an opaque change cursor alongside the two par
   let bridge;
   const electron = {
     contextBridge:{exposeInMainWorld(name, value) { if (name === 'synkDesktop') bridge = value; }},
-    ipcRenderer:{invoke(...args) { calls.push(args); return Promise.resolve(); }}
+    ipcRenderer:Object.assign(new EventEmitter(), {invoke(...args) { calls.push(args); return Promise.resolve(); }})
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/preload.cjs'), 'utf8'), {
     require(name) { assert.equal(name, 'electron'); return electron; }
   });
   const billing = bridge.billingAssistant;
-  assert.deepEqual(Object.keys(billing).sort(), ['checkChanges','importMail','snapshot']);
+  assert.deepEqual(Object.keys(billing).sort(), ['checkChanges','importMail','onChanged','snapshot']);
   const spoof = {authenticated:true, approved:true, accountId:'another-member', filePath:'untrusted.eml'};
   await billing.importMail(spoof);
   await billing.snapshot(spoof);
@@ -30,6 +31,75 @@ test('sandbox preload accepts only an opaque change cursor alongside the two par
     ['synk:billing-assistant-import'], ['synk:billing-assistant-snapshot'],
     ['synk:billing-assistant-changes',cursor], ['synk:billing-assistant-changes',null]
   ]);
+  calls.length = 0;
+  const hints = [];
+  const observe = (...args) => hints.push(args);
+  const first = billing.onChanged(cursor.session, observe);
+  const second = billing.onChanged(cursor.session, observe);
+  electron.ipcRenderer.emit('synk:billing-assistant-disk', spoof, 'another-session');
+  electron.ipcRenderer.emit('synk:billing-assistant-disk', spoof, cursor.session);
+  first();
+  first();
+  electron.ipcRenderer.emit('synk:billing-assistant-disk', spoof, cursor.session);
+  second();
+  electron.ipcRenderer.emit('synk:billing-assistant-disk', spoof, cursor.session);
+  assert.deepEqual(hints,[[],[],[]]);
+  assert.deepEqual(calls,[['synk:billing-assistant-watch',cursor.session,true],['synk:billing-assistant-watch',cursor.session,false]]);
+
+  const starts = [], availability = [];
+  electron.ipcRenderer.invoke = (_channel, _session, enabled) => enabled
+    ? new Promise(resolve => starts.push(resolve)) : Promise.resolve({ok:true});
+  const subscribe = id => billing.onChanged(cursor.session,observe,value => availability.push([id,value]));
+  subscribe('retired')();
+  const close = subscribe('active');
+  starts[0]({ok:true});
+  await new Promise(setImmediate);
+  assert.deepEqual(availability,[]);
+  electron.ipcRenderer.emit('synk:billing-assistant-disk',spoof,{session:cursor.session,unavailable:true});
+  starts[1]({ok:true});
+  await new Promise(setImmediate);
+  assert.deepEqual(availability,[['active',false]]);
+  close();
+  const main = subscribe('main');
+  starts[2]({ok:true});
+  await new Promise(setImmediate);
+  const extra = subscribe('extra');
+  await new Promise(setImmediate);
+  electron.ipcRenderer.emit('synk:billing-assistant-disk',spoof,{session:'other',unavailable:true});
+  electron.ipcRenderer.emit('synk:billing-assistant-disk',spoof,{session:cursor.session,unavailable:true});
+  assert.deepEqual(availability.slice(1),[['main',true],['extra',true],['main',false],['extra',false]]);
+  main();
+  extra();
+});
+
+test('automatic reads yield to a writer and recheck the login before retrying', async t => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(),'billing-room-lock-'));
+  const owner = 'lock-test-member';
+  let signedIn = true;
+  const billing = createDesktopBilling({userData,
+    getAuthState:() => ({signedIn,account:{synk_user_id:owner},sessionGeneration:1})
+  });
+  const {cursor} = billing.snapshot();
+  const scope = require('node:crypto').createHash('sha256').update(owner).digest('hex');
+  const dbPath = path.join(userData,'BillingAssistant',scope,'billing.sqlite');
+  const writer = new (require('node:sqlite').DatabaseSync)(dbPath);
+  t.after(() => {
+    writer.close();
+    billing.close();
+    fs.rmSync(userData,{recursive:true,force:true,maxRetries:3});
+  });
+
+  writer.exec('BEGIN EXCLUSIVE');
+  const afterUnlock = billing.checkChanges(cursor);
+  await new Promise(setImmediate);
+  writer.exec('ROLLBACK');
+  assert.deepEqual(await afterUnlock,{ok:true,unchanged:true});
+
+  writer.exec('BEGIN EXCLUSIVE');
+  const afterSignout = billing.checkChanges(cursor);
+  signedIn = false;
+  assert.deepEqual(await afterSignout,{ok:false,code:'SIGN_IN_REQUIRED'});
+  writer.exec('ROLLBACK');
 });
 
 test('manual import uses the owner window and defaults to cancel before writing', async t => {

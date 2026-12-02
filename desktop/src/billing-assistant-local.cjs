@@ -65,7 +65,7 @@ function confirmationDetails(event) {
 
 // pick and confirm are main-process native dialogs. No path, authenticated flag,
 // event or yes/no answer is accepted from the renderer.
-function createLocalBilling({root, current, pick, confirm, today = localDay}) {
+function createLocalBilling({root, current, pick, confirm, today = localDay, onStoreChange}) {
   if (typeof root !== 'string' || !path.isAbsolute(root)) throw new TypeError('Expected an absolute billing directory');
   let active = null;
   let closed = false;
@@ -74,6 +74,7 @@ function createLocalBilling({root, current, pick, confirm, today = localDay}) {
   function release() {
     const previous = active;
     active = null;
+    previous?.stopWatching?.();
     previous?.api.close();
   }
 
@@ -90,9 +91,55 @@ function createLocalBilling({root, current, pick, confirm, today = localDay}) {
   function database(owner) {
     if (!active) {
       const scope = createHash('sha256').update(owner.id).digest('hex');
-      active = {login:owner, session:randomUUID(), api:openBillingAssistant(path.join(root, scope, 'billing.sqlite'))};
+      const directory = path.join(root, scope);
+      active = {login:owner, directory, session:randomUUID(), api:openBillingAssistant(path.join(directory, 'billing.sqlite'))};
     }
     return active.api;
+  }
+
+  function watchChanges(session, enabled) {
+    if (!login()) return fail('SIGN_IN_REQUIRED');
+    const connection = active;
+    if (!connection || connection.session !== session) return fail('AUTH_CHANGED');
+    if (!enabled) {
+      connection.stopWatching?.();
+      return {ok:true};
+    }
+    if (connection.stopWatching) return {ok:true};
+    if (typeof onStoreChange !== 'function') return fail('BILLING_UNAVAILABLE');
+    let timer = null;
+    try {
+      // SQLite also writes sidecar files. Their activity is only a hint: the
+      // normal session-bound read checks data_version after the transaction.
+      const watcher = fs.watch(connection.directory, {persistent:false}, (_event, name) => {
+        if (connection.stopWatching !== stop) return;
+        if (name && !['billing.sqlite','billing.sqlite-journal','billing.sqlite-wal'].includes(name)) return;
+        if (timer !== null) return;
+        timer = setTimeout(() => {
+          timer = null;
+          if (active === connection && connection.stopWatching === stop) onStoreChange(session);
+        }, 12);
+      });
+      function stop() {
+        if (connection.stopWatching !== stop) return;
+        clearTimeout(timer);
+        timer = null;
+        connection.stopWatching = null;
+        watcher.close();
+      }
+      connection.stopWatching = stop;
+      watcher.once('error', () => {
+        if (connection.stopWatching !== stop) return;
+        stop();
+        onStoreChange(session, false);
+      });
+      // Cover a commit between the first snapshot and installing the watcher.
+      onStoreChange(session);
+      return {ok:true};
+    } catch {
+      connection.stopWatching?.();
+      return fail('BILLING_UNAVAILABLE');
+    }
   }
 
   function read(cursor) {
@@ -101,7 +148,10 @@ function createLocalBilling({root, current, pick, confirm, today = localDay}) {
       if (!owner) return fail('SIGN_IN_REQUIRED');
       if (cursor !== null && (!active || cursor?.session !== active.session ||
           !Number.isSafeInteger(cursor?.revision) || cursor.revision < 1)) return fail('AUTH_CHANGED');
-      const state = database(owner).readSnapshot({asOf:today()}, cursor?.revision);
+      const api = database(owner);
+      const options = {asOf:today()};
+      const state = cursor ? api.tryReadSnapshot(options, cursor.revision) : api.readSnapshot(options);
+      if (!state) return fail('BILLING_READ_BUSY');
       if (state.unchanged) return {ok:true, unchanged:true};
       return {ok:true, ...state.result, cursor:{session:active.session, revision:state.revision}};
     } catch {
@@ -138,7 +188,7 @@ function createLocalBilling({root, current, pick, confirm, today = localDay}) {
     }
   }
 
-  return {snapshot:() => read(null), checkChanges:cursor => read(cursor ?? undefined),
+  return {snapshot:() => read(null), checkChanges:cursor => read(cursor ?? undefined), watchChanges,
     importMail, accountChanged() { login(); }, close() { closed = true; release(); }};
 }
 

@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const {setTimeout:delay} = require('node:timers/promises');
 const {createLocalBilling} = require('./billing-assistant-local.cjs');
 
 const kinds = {
@@ -24,9 +25,10 @@ function confirmationText(e) {
   return lines.join('\n');
 }
 
-function createDesktopBilling({userData, getAuthState, getWindow, dialog}) {
-  return createLocalBilling({
+function createDesktopBilling({userData, getAuthState, getWindow, dialog, onStoreChange}) {
+  const local = createLocalBilling({
     root:path.join(userData,'BillingAssistant'),
+    onStoreChange,
     current:() => {
       const auth = getAuthState();
       return auth?.signedIn === true && auth.account
@@ -51,6 +53,19 @@ function createDesktopBilling({userData, getAuthState, getWindow, dialog}) {
       return choice.response === 1;
     }
   });
+
+  return {
+    ...local,
+    async checkChanges(cursor) {
+      const deadline = performance.now() + 5000;
+      for (;;) {
+        const result = local.checkChanges(cursor);
+        if (result.code !== 'BILLING_READ_BUSY') return result;
+        if (performance.now() >= deadline) return {ok:false,code:'BILLING_UNAVAILABLE'};
+        await delay(50);
+      }
+    }
+  };
 }
 
 module.exports = {createDesktopBilling};

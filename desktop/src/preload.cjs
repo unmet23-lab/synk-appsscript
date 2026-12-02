@@ -1,5 +1,45 @@
 'use strict';
 const {contextBridge,ipcRenderer,webUtils}=require('electron');
+const billingObservers = new Map();
+function onBillingChanged(session, callback, onAvailability) {
+  if (typeof session !== 'string' || session.length !== 36 || typeof callback !== 'function') {
+    throw new TypeError('Expected a billing session and callback');
+  }
+  const observer = {callback, onAvailability:typeof onAvailability === 'function' ? onAvailability : null};
+  let group = billingObservers.get(session);
+  if (group) {
+    group.observers.add(observer);
+    if (group.ready) Promise.resolve().then(() => {
+      if (group.ready && group.observers.has(observer)) observer.onAvailability?.(true);
+    });
+  } else {
+    group = {observers:new Set([observer]), ready:false, failed:false};
+    billingObservers.set(session, group);
+    group.listener = (_event, data) => {
+      if (data === session) {
+        for (const item of group.observers) item.callback();
+      } else if (data?.session === session && data.unavailable === true) {
+        group.failed = true;
+        group.ready = false;
+        for (const item of group.observers) item.onAvailability?.(false);
+      }
+    };
+    ipcRenderer.on('synk:billing-assistant-disk', group.listener);
+    ipcRenderer.invoke('synk:billing-assistant-watch', session, true).then(result => {
+      if (billingObservers.get(session) !== group || group.failed || result?.ok !== true) return;
+      group.ready = true;
+      for (const item of group.observers) item.onAvailability?.(true);
+    }).catch(() => {});
+  }
+  return () => {
+    if (!group.observers.delete(observer)) return;
+    if (!group.observers.size) {
+      ipcRenderer.removeListener('synk:billing-assistant-disk', group.listener);
+      billingObservers.delete(session);
+      ipcRenderer.invoke('synk:billing-assistant-watch', session, false).catch(() => {});
+    }
+  };
+}
 // Fixed operations only. Tokens, raw IPC, paths, URLs and commands stay in main.
 const SUBSCRIPTION_SERVICES=['claude','gpt','higgsfield','gemini'],SUBSCRIPTION_KEY_SERVICES=['typecast'],SUBSCRIPTION_HELP=['node','claude-plans','chatgpt-plans','claude-install','codex-install','higgsfield-install','gemini-plans','antigravity-install','typecast-api','higgsfield-credits','codex-resets','claude-resets','claude-usage','claude-api-credits','claude-console-billing','claude-benefit-settings','gpt-api-credits','gpt-credit-grants','gpt-benefit-settings','gemini-api-credits','gemini-ai-studio-billing','gemini-studio-usage','gemini-dev-benefits','flow-app','flow-activity','flow-credits','higgsfield-pricing','higgsfield-annual','typecast-api-pricing'];
 const unknownSubscription=code=>Promise.resolve({ok:false,code});
@@ -209,6 +249,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     clear:owner=>ipcRenderer.invoke('synk:card-reconciliation-clear',owner)
   }),
   billingAssistant:Object.freeze({
+    onChanged:onBillingChanged,
     snapshot:()=>ipcRenderer.invoke('synk:billing-assistant-snapshot'),
     checkChanges:cursor=>ipcRenderer.invoke('synk:billing-assistant-changes',
       typeof cursor?.session==='string' && cursor.session.length===36 && Number.isSafeInteger(cursor.revision) && cursor.revision>0
