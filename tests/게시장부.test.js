@@ -7,16 +7,32 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+
+// TEMP가 작업본 안이면 게시장부의 기본 경로가 운영 장부가 된다. 실제 경로의 모든 .git을 벗어난 뒤 마당을 만든다.
+function 시험자리만들기(temp) {
+  let parent = fs.realpathSync.native(temp);
+  for (let dir = parent; ; dir = path.dirname(dir)) {
+    const up = path.dirname(dir);
+    if (fs.lstatSync(path.join(dir, '.git'), { throwIfNoEntry: false })) {
+      if (up === dir) throw new Error('게시장부 시험에 쓸 Git 작업본 밖 임시 폴더가 필요합니다.');
+      parent = up;
+    }
+    if (up === dir) break;
+  }
+  return fs.mkdtempSync(path.join(parent, '게시장부-시험-'));
+}
+const 시험자리 = 시험자리만들기(os.tmpdir());
+test.after(() => fs.rmSync(시험자리, { recursive: true, force: true }));
 // 걸기가 판본 검수를 볼 때 tools/돌림표.js가 영상 지문 곳간을 읽는다 — 이 PC의 실제 곳간(%LOCALAPPDATA%/synk/돌림표) 대신 빈 임시 폴더로
-process.env.SYNK_ROTATION_DIR = fs.mkdtempSync(path.join(os.tmpdir(), '게시장부-곳간-'));
+process.env.SYNK_ROTATION_DIR = fs.mkdtempSync(path.join(시험자리, '게시장부-곳간-'));
 const 장부 = require('../tools/게시장부.js');
 
 const 지문 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 // 돌림 판은 그 계정 판본의 검수가 서 있어야 걸린다(11-11 밤) — 뜻 검수 지문 = 글.json, 글자 검수 지문 = 영상
 const 판본TH = (글, 영상) => ({ TH: { 언어: 'th', 파일: '게시/판본/TH/video.mp4', 글: '게시/판본/TH/글.json', 검수: { 뜻: { 결과: '통과', 지문: 지문(글) }, 글자: { 결과: '통과', 지문: 지문(영상) } } } });
 
-function 마당() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), '게시장부-'));
+function 마당(parent = 시험자리) {
+  const root = fs.mkdtempSync(path.join(parent, '게시장부-'));
   const accounts = { 'lab-th-youtube': { brand: 'LAB', platform: 'youtube', countryCode: 'TH', timeZone: 'Asia/Bangkok', dailyTimes: ['13:00', '21:00'], dailyFormats: ['이야기', '퀴즈'] } };
   fs.writeFileSync(path.join(root, 'sns-계정.json'), JSON.stringify({ accounts }));
   const 편 = (name, time, body = 'video') => {
@@ -425,7 +441,7 @@ test('끝 --승인: 승인 근거를 그 줄에 남긴다(14시 회차가 게시
 
 // ── 회차 사본(워크트리)에는 git 밖 영상이 없다 — 판 파일은 공용 작업본에서 찾고, 칸 장부는 공용 작업본의 .tmp/게시장부에 적는다(11-10 F) ──
 function 사본마당() {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), '게시장부-사본-'));
+  const base = fs.mkdtempSync(path.join(시험자리, '게시장부-사본-'));
   const main = path.join(base, 'main');
   const wt = path.join(base, 'wt');
   // 공용 작업본(.git 폴더) + 워크트리(.git 파일 → gitdir, commondir)
@@ -450,6 +466,25 @@ function 사본마당() {
   fs.writeFileSync(path.join(main, rel, '게시', '판본', 'TH', 'video.mp4'), body);
   return { main, wt, rel, accounts, cleanup: () => fs.rmSync(base, { recursive: true, force: true }) };
 }
+
+test('TEMP가 중첩된 Git 사본 안이어도 기본 CLI는 시험 마당의 칸 장부만 사용한다', async (t) => {
+  const fake = 사본마당();
+  t.after(fake.cleanup);
+  const outer = path.dirname(fake.wt);
+  fs.mkdirSync(path.join(outer, '.git'));
+  const temp = path.join(fake.wt, 'tmp');
+  fs.mkdirSync(temp);
+  const isolated = 시험자리만들기(temp);
+  t.after(() => fs.rmSync(isolated, { recursive: true, force: true }));
+  assert.equal(path.dirname(isolated), path.dirname(outer));
+  const m = 마당(isolated);
+  const dir = m.편('LAB_격리', '2026-11-20T13:00:00+07:00');
+  const result = await 명령(m.root, '걸기', dir, A, '--지금', 그날);
+  assert.equal(result.code, 0, result.out);
+  const registry = JSON.parse(fs.readFileSync(path.join(m.root, '.게시장부', '칸.json'), 'utf8'));
+  assert.equal(registry.칸[`${A}|2026-11-20|13:00`].편, 'LAB_격리');
+  assert.equal(fs.existsSync(path.join(fake.main, '.tmp')), false);
+});
 
 test('회차 사본에서 걸기: 판 영상은 공용 작업본에서 찾아 지문을 대고, 칸 장부는 공용 작업본에 적혀 다른 사본이 본다', (t) => {
   const m = 사본마당();
@@ -1241,7 +1276,7 @@ test('--지금은 시험용이다 — --폴더가 git 작업본 밖일 때만 �
     assert.match(r.out, /--지금은 시험용이다 — --폴더가 git 작업본 밖\(임시 폴더\)일 때만 받는다/);
   }
   // ② --폴더가 git 작업본 안이면 거절(다른 작업본을 가리켜 운영 표를 건드리는 길)
-  const 안 = fs.mkdtempSync(path.join(os.tmpdir(), '게시장부-작업본-'));
+  const 안 = fs.mkdtempSync(path.join(시험자리, '게시장부-작업본-'));
   t.after(() => fs.rmSync(안, { recursive: true, force: true }));
   fs.mkdirSync(path.join(안, '.git'));
   const 안마당 = path.join(안, 'docs', '마케팅');

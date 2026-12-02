@@ -189,51 +189,65 @@ const 비율 = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 1000 : null);
 
 /** 한국 날짜별 화면 방문과 행동 수. 방문은 내부 이동과 새로 고침을 포함한 들어옴 횟수다. */
 function 화면별행동({ 줄들, 행동줄들, 한도초과 }, 범위, 앞화면, 지금, 행동하한, 확인된첫수신) {
-  const 오늘 = 한국날(+지금);
   const 날짜들 = Array.from({ length: 7 }, (_, i) => 한국날(+지금 - (6 - i) * 하루));
   const 첫자정 = Date.parse(날짜들[0] + 'T00:00:00+09:00');
-  const 날짜칸 = 시각 => Math.floor((시각 - 첫자정) / 하루);
-  const 화면들 = [];
+  const 오늘 = 날짜들[6];
+  const 화면들 = new Map();
   for (const [쪽, 이름들] of Object.entries(핵심행동목록)) {
     const 퇴역 = 범위.retiredMeasured.find(r => r.path === 쪽);
-    if (!범위.measured.includes(쪽) && !퇴역) continue;
-    const 이쪽행동 = 행동줄들.filter(r => r.쪽 === 쪽);
+    if (!퇴역 && !범위.measured.includes(쪽)) continue;
+    const 하한 = 행동하한.get(쪽) ?? -Infinity;
+    const 퇴역때 = 퇴역 ? Date.parse(퇴역.until) : Infinity;
+    const 날마다 = 날짜들.map((날, i) => {
+      const 자정 = 첫자정 + i * 하루;
+      if (자정 + 하루 <= 하한 || 자정 >= 퇴역때) return null;
+      return { 날, 방문: 0, 핵심행동: 0, 행동별: Object.fromEntries(이름들.map(k => [k, 0])),
+        한도초과: 한도초과.get(`${날}|${쪽}`) || 0, 전환율: null };
+    });
+    화면들.set(쪽, { 하한, 첫행동: Infinity, 날마다 });
+  }
+  if (!화면들.size) return [];
+
+  for (const r of 줄들) {
+    if (r.기록 !== 값.기록.들어옴 || r.시각 < 첫자정) continue;
+    const 화면 = 화면들.get(r.쪽);
+    if (!화면 || r.시각 < 화면.하한) continue;
+    const 칸 = 화면.날마다[Math.floor((r.시각 - 첫자정) / 하루)];
+    if (칸) 칸.방문++;
+  }
+  for (const r of 행동줄들) {
+    const 화면 = 화면들.get(r.쪽);
+    if (!화면) continue;
+    화면.첫행동 = Math.min(화면.첫행동, r.시각);
+    if (r.시각 < 첫자정) continue;
+    const 칸 = 화면.날마다[Math.floor((r.시각 - 첫자정) / 하루)];
+    if (칸) { 칸.핵심행동++; 칸.행동별[r.행동]++; }
+  }
+
+  const 결과 = [];
+  for (const [쪽, 화면] of 화면들) {
     const 앞날들 = 앞화면.find(r => r.쪽 === 쪽)?.날마다;
     const 증거 = Array.isArray(앞날들) ? 앞날들.filter(r => Number.isInteger(r?.핵심행동) && r.핵심행동 > 0).map(r => r.날) : [];
     증거.push(확인된첫수신[쪽]);
     const 이전 = 증거.filter(날 => typeof 날 === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(날) && 날 <= 오늘).sort()[0];
-    const 하한 = 행동하한.get(쪽) ?? -Infinity;
-    const 하한날 = Number.isFinite(하한) ? 한국날(하한) : null;
+    const 하한날 = Number.isFinite(화면.하한) ? 한국날(화면.하한) : null;
     let 첫집계날 = 이전 && (!하한날 || 이전 >= 하한날) ? 이전 : null;
-    if (이쪽행동.length) {
-      const 처음 = 이쪽행동.reduce((최소, r) => Math.min(최소, r.시각), Infinity);
-      const 날 = 한국날(처음);
+    if (Number.isFinite(화면.첫행동)) {
+      const 날 = 한국날(화면.첫행동);
       if (!첫집계날 || 날 < 첫집계날) 첫집계날 = 날;
     }
-    const 날짜별 = new Map();
-    for (const 날 of 날짜들) {
-      if ((하한날 && 날 < 하한날) || (퇴역 && Date.parse(날 + 'T00:00:00+09:00') >= Date.parse(퇴역.until))) continue;
-      const 행동측정 = 첫집계날 && 날 >= 첫집계날;
-      날짜별.set(날, { 날, 방문: 0, 핵심행동: 행동측정 ? 0 : null,
-        행동별: 행동측정 ? Object.fromEntries(이름들.map(k => [k, 0])) : null,
-        한도초과: 한도초과.get(`${날}|${쪽}`) || 0, 전환율: null });
+    const 날마다 = [];
+    for (const 칸 of 화면.날마다) {
+      if (!칸) continue;
+      if (!첫집계날 || 칸.날 < 첫집계날) {
+        칸.핵심행동 = null;
+        칸.행동별 = null;
+      } else if (!칸.한도초과) 칸.전환율 = 비율(칸.핵심행동, 칸.방문);
+      if (칸.날 === 오늘 || 칸.방문 > 0 || 칸.핵심행동 !== null) 날마다.push(칸);
     }
-    for (const r of 줄들) {
-      if (r.쪽 !== 쪽 || r.기록 !== 값.기록.들어옴 || r.시각 < 하한) continue;
-      const 칸 = 날짜별.get(날짜들[날짜칸(r.시각)]);
-      if (칸) 칸.방문++;
-    }
-    for (const r of 이쪽행동) {
-      const 칸 = 날짜별.get(날짜들[날짜칸(r.시각)]);
-      if (칸) { 칸.핵심행동++; 칸.행동별[r.행동]++; }
-    }
-    for (const 칸 of 날짜별.values()) {
-      if (칸.핵심행동 !== null && !칸.한도초과) 칸.전환율 = 비율(칸.핵심행동, 칸.방문);
-    }
-    const 날마다 = [...날짜별.values()].filter(r => r.날 === 오늘 || r.방문 > 0 || r.핵심행동 !== null);
-    화면들.push({ 쪽, 첫집계날, 날마다 });
+    결과.push({ 쪽, 첫집계날, 날마다 });
   }
-  return 화면들;
+  return 결과;
 }
 
 /** 사람 방문인가 — 들어옴 줄이고, 사이트 안에서 옮겨 온 것도 새로 고침 · 뒤로 가기로 다시 연 것도 아니다 */
@@ -257,7 +271,9 @@ function 방문셈(줄들, 옵션 = {}) {
   // 앞으로 옮긴 같은 길이다 — 이번이 엿새와 오늘 몇 시간이면 앞도 그렇다(설계 검토 2차 P3-6, 꽉 찬 7일과 견주면 이번이 늘 적어 보였다).
   const 오늘0시 = Date.parse(`${한국날(지금, 시간대분)}T00:00:00Z`) - 시간대분 * 60000;
   const 끝 = 지금, 시작 = 오늘0시 - (날수 - 1) * 하루, 앞시작 = 시작 - 날수 * 하루, 앞끝 = 끝 - 날수 * 하루;
-  const 들어옴 = [], 떠남 = [], 누름 = [];
+  const 들어옴 = [], 떠남 = [];
+  const 누름수 = new Map();
+  const 첫갈래별 = new Map(값.갈래차례.map(갈래 => [갈래, { 갈래, 문의: 0, 앱받기: 0 }]));
   let 마지막 = 0, 앞사람 = 0, 유효줄 = 0, 다시연쪽 = 0;
   const 칸날 = Array.from({ length: 날수 * 2 }, (_, i) => 한국날(지금 - i * 하루, 시간대분));
   const 칸줄 = Array(칸날.length).fill(0);
@@ -272,7 +288,13 @@ function 방문셈(줄들, 옵션 = {}) {
       들어옴.push(r);
       if (r.다시연쪽) 다시연쪽++;
     } else if (r.기록 === 값.기록.떠남) 떠남.push(r);
-    else if (r.기록 === 값.기록.누름 && 값.누른것.includes(r.누른것)) 누름.push(r);
+    else if (r.기록 === 값.기록.누름 && 값.누른것.includes(r.누른것)) {
+      누름수.set(r.누른것, (누름수.get(r.누른것) || 0) + 1);
+      const 첫갈래 = 첫갈래별.get(값.갈래표[r.처음들어온곳]);
+      if (!첫갈래) continue;
+      if (값.문의묶음.includes(r.누른것)) 첫갈래.문의++;
+      if (값.앱받기묶음.includes(r.누른것)) 첫갈래.앱받기++;
+    }
   }
   const 사람 = 들어옴.filter(사람방문인가);
   const 갈래수 = new Map(값.갈래차례.map((g) => [g, 0]));
@@ -331,18 +353,11 @@ function 방문셈(줄들, 옵션 = {}) {
 
   // 행동: 누름 줄을 뜻 묶음으로
   const 묶음 = (이름들) => {
-    const 줄 = 누름.filter((r) => 이름들.includes(r.누른것));
-    return { 합: 줄.length, 나눔: 이름들.map((이름) => ({ 이름, 수: 줄.filter((r) => r.누른것 === 이름).length })) };
+    const 나눔 = 이름들.map(이름 => ({ 이름, 수: 누름수.get(이름) || 0 }));
+    return { 합: 나눔.reduce((합, 칸) => 합 + 칸.수, 0), 나눔 };
   };
   const 문의 = 묶음(값.문의묶음), 앱받기 = 묶음(값.앱받기묶음);
-  const 처음들어온곳별 = 값.갈래차례.map((갈래) => {
-    const 이갈래 = (r) => 값.갈래표[r.처음들어온곳] === 갈래;
-    return {
-      갈래,
-      문의: 누름.filter((r) => 이갈래(r) && 값.문의묶음.includes(r.누른것)).length,
-      앱받기: 누름.filter((r) => 이갈래(r) && 값.앱받기묶음.includes(r.누른것)).length,
-    };
-  }).filter((x) => x.문의 || x.앱받기);
+  const 처음들어온곳별 = [...첫갈래별.values()].filter(x => x.문의 || x.앱받기);
   const 행동 = {
     상태: '됨', 까닭: null, 문의, 앱받기,
     // 비율은 사람 방문이 기준을 넘을 때만 — 분자는 누른 횟수라 방문이 적으면 한 사람의 손놀림이 큰 비율로 보인다
