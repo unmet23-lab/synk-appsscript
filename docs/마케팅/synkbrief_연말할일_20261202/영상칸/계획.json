@@ -1,5 +1,5 @@
 {
-  "_예산": 60,
+  "_예산": 120,
   "o1": {
     "model": "Omni 1.2 Flash",
     "n": 1,
@@ -17,5 +17,63 @@
     "proj": "omni",
     "start": "i_notes",
     "key": "the pointing finger drifts up and to the left over the cluster, then freezes"
+  },
+  "d1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "d_dust",
+    "key": "the note swings down to the left like a hinge"
+  },
+  "d2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "d_dust",
+    "key": "a small layer of grey dust slides down the front of the paper"
+  },
+  "k1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "k_seven",
+    "end": "k_two",
+    "key": "the three notes of the middle row come unstuck one after another"
+  },
+  "k2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "k_seven",
+    "end": "k_two",
+    "key": "five notes (the whole middle row and the whole bottom row) lose their glue"
+  },
+  "c1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "c_hand",
+    "end": "c_line",
+    "key": "the note meets the wall in its final place, the tape flat against the wall"
+  },
+  "c2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "c_hand",
+    "end": "c_line",
+    "key": "the sheet touches the wall and stays"
   }
 }

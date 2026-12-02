@@ -18,8 +18,12 @@ const sec = (s: number) => Math.round(s * FPS);
 const SZ = sizes as unknown as Record<string, [number, number]>;
 const BG = `rgb(${(SZ._bg ?? [14, 14, 14]).join(',')})`; // ChatGPT 어두운 화면 바탕
 const SHADE = '10,10,10';
-const INK = '#0A0A0A';
 const BUTTER = '#F5C445';
+const SHOT_O = 'o1'; // 첫 칸 · 재미 장면 · 끝 장면 — 두 판 가운데 고른 것(기획.md 「Omni」)
+const SHOT_D = 'd2';
+const SHOT_K = 'k1';
+const DUST_START = 0.4;
+const SHOT_C = 'c1';
 const X = 84;
 const PT = 600; // 판 윗변 — 큰 글 두 줄(332~560) 아래
 const TEXT_TOP = 332;
@@ -28,7 +32,7 @@ const BOX = { x0: 82, x1: 902, h: 808 }; // 판 안에서 글이 든 조각을 �
 const img = (n: string) => staticFile(`img/${n}.png`);
 const inAt = (t: number, a: number, d = 0.22) => interpolate(t, [a - 0.02, a + d], [0, 1], { ...clamp, easing: EASE_OUT });
 const DIM = 'rgba(14,14,14,0.7)'; // 짚는 줄 밖을 누르는 어둠(ChatGPT 바탕색)
-const K = (BOX.x1 - BOX.x0) / 1075; // 화면 폭 조각(1075px)을 상자 폭에
+const CARD = 'rgb(33,33,33)'; // 입력 칸 바탕
 
 // 그림 한 장 — 왼쪽 위 (x, y), 배율 k
 const Pic: React.FC<{ n: string; k: number; x?: number; y: number; style?: React.CSSProperties; children?: React.ReactNode }> = ({ n, k, x, y, style, children }) => {
@@ -59,13 +63,13 @@ const Press: React.FC<{ n: string; k: number; bands: [number, number][]; p: numb
 };
 
 // 체크리스트의 [x0, x1](원본 x) 칸만 밝게 — top(원본 y)부터 아래의 왼쪽 · 오른쪽 칸을 누른다(머리 줄은 그대로)
-const ColPress: React.FC<{ n: string; k: number; col: [number, number]; top: number; p: number }> = ({ n, k, col, top, p }) => {
+const ColPress: React.FC<{ n: string; k: number; col: [number, number]; top: number; p: number; dim?: string }> = ({ n, k, col, top, p, dim = DIM }) => {
   if (p <= 0) return null;
   const [w, h] = SZ[n];
   return (
     <>
-      <div style={{ position: 'absolute', left: 0, top: top * k, width: col[0] * k, height: (h - top) * k, background: DIM, opacity: p }} />
-      <div style={{ position: 'absolute', left: col[1] * k, top: top * k, width: (w - col[1]) * k, height: (h - top) * k, background: DIM, opacity: p }} />
+      <div style={{ position: 'absolute', left: 0, top: top * k, width: col[0] * k, height: (h - top) * k, background: dim, opacity: p }} />
+      <div style={{ position: 'absolute', left: col[1] * k, top: top * k, width: (w - col[1]) * k, height: (h - top) * k, background: dim, opacity: p }} />
     </>
   );
 };
@@ -84,14 +88,24 @@ const Tap: React.FC<{ t: number; at: number; x: number; y: number }> = ({ t, at,
 const SEND: [number, number] = [970, 600]; // 조각 안 보내기 단추 가운데(원본 px)
 const KC = 0.9; // 입력 칸은 글이 원본 x 900 안이라 크게(왼쪽 40 — 글 오른쪽 끝 850, 안전선 902 안)
 const KH = 0.86; // 체크리스트는 셋째 칸 글이 원본 x 979까지라 오른쪽 끝 892에 맞춘다(왼쪽 50)
-const ComposePanel: React.FC<{ n: 'composeA' | 'composeB'; from: number; tap: number; band: [number, number] }> = ({ n, from, tap, band }) => {
+const ComposePanel: React.FC<{ n: 'composeA' | 'composeB'; from: number; tap: number; band: [number, number]; scrollAt?: number }> = ({ n, from, tap, band, scrollAt }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
   const [, h] = SZ[n];
   const k = KC;
-  const press = interpolate(t, [from, from + 0.35], [0.5, 1], clamp);
+  const s0 = scrollAt ?? from;
+  const press = scrollAt === undefined ? interpolate(t, [from, from + 0.35], [0.5, 1], clamp) : interpolate(t, [s0 + 0.35, s0 + 0.7], [0, 1], clamp);
+  // 목록 맨 위 화면에서 맨 아래 화면으로 — 글 칸(위 530px) 안에서만 밀려 올라간다
+  const sc = scrollAt === undefined ? 1 : interpolate(t, [s0, s0 + 0.42], [0, 1], { ...clamp, easing: EASE_IO });
+  const textH = 530 * k;
   return (
-    <Pic n={n} k={k} x={40} y={(BOX.h - h * k) / 2 - 20}>
+    <Pic n={n} k={k} x={40} y={34}>
+      {sc < 1 ? (
+        <div style={{ position: 'absolute', left: 0, top: 0, width: SZ[n][0] * k, height: textH, overflow: 'hidden', background: CARD }}>
+          <Img src={img('composeATop')} style={{ position: 'absolute', left: 0, top: -sc * textH, width: SZ[n][0] * k, height: h * k, clipPath: `inset(0 0 ${h * k - textH}px 0)` }} />
+          <Img src={img(n)} style={{ position: 'absolute', left: 0, top: (1 - sc) * textH, width: SZ[n][0] * k, height: h * k, clipPath: `inset(0 0 ${h * k - textH}px 0)` }} />
+        </div>
+      ) : null}
       <Press n={n} k={k} bands={[band, [540, h]]} p={press} />
       <Tap t={t} at={tap + 0.12} x={SEND[0] * k} y={SEND[1] * k} />
     </Pic>
@@ -103,55 +117,43 @@ const HEAD: Record<'headA' | 'headB', { col: [number, number]; top: number }> = 
   headA: { col: [52, 356], top: 150 },
   headB: { col: [62, 352], top: 136 },
 };
-const HeadPanel: React.FC<{ n: 'headA' | 'headB'; from: number; jolt?: number; zoomAt?: number; zoomK?: number }> = ({ n, from, jolt = 99, zoomAt = 99, zoomK = 1.5 }) => {
+const HeadPanel: React.FC<{ n: 'headA' | 'headB'; from: number; jolt?: number; zoomAt?: number; zoomK?: number; panAt?: number; panY?: number; z0?: number; y0?: number; only?: boolean }> = ({ only = false, n, from, jolt = 99, zoomAt = 99, zoomK = 1.5, panAt = 99, panY = 0, z0 = 1, y0 = 0 }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
   const k = KH;
   const { col, top } = HEAD[n];
   const p = inAt(t, from, 0.25);
-  const press = interpolate(t, [from + 0.15, from + 0.5], [0, 1], clamp);
-  const z = interpolate(t, [zoomAt, zoomAt + 0.45], [1, zoomK], { ...clamp, easing: EASE_IO });
+  const press = only ? 1 : interpolate(t, [from + 0.05, from + 0.3], [0, 1], clamp); // only = 오늘 칸만 남기고 옆 칸은 처음부터 거의 검게
+  const z = interpolate(t, [zoomAt, zoomAt + 0.45], [z0, zoomK], { ...clamp, easing: EASE_IO });
   const j = interpolate(t, [jolt - 0.02, jolt + 0.06, jolt + 0.22], [0, 1, 0], clamp);
   const ox = (col[0] + col[1]) / 2 * k;
   const oy = top * k;
+  const pan = interpolate(t, [panAt, panAt + 0.45], [-y0, -panY], { ...clamp, easing: EASE_IO });
   return (
-    <div style={{ position: 'absolute', inset: 0, transform: `translateX(${j * 7}px) scale(${z})`, transformOrigin: `${50 + ox}px ${oy}px` }}>
-      <Pic n={n} k={k} x={50} y={10 + (1 - p) * 30} style={{ opacity: p }}>
-        <ColPress n={n} k={k} col={col} top={top} p={press} />
+    <div style={{ position: 'absolute', inset: 0, transform: `translate(${j * 7}px, ${pan}px) scale(${z})`, transformOrigin: `${50 + ox}px ${oy}px` }}>
+      <Pic n={n} k={k} x={50} y={10 + (1 - p) * 220} style={{ opacity: p }}>
+        <ColPress n={n} k={k} col={col} top={only ? 0 : top} p={press} dim={only ? 'rgba(14,14,14,0.97)' : DIM} />
       </Pic>
     </div>
   );
 };
 
-// 받은 질문과 보낸 답 — 첫째(마감)는 한 조각, 둘째(시간)는 질문 조각과 답 조각을 위아래로(답 조각이 화면 아래 화살표에 가려 같은 답이 깨끗한 다음 화면에서 잘랐다)
-const Q1Panel: React.FC<{ from: number }> = ({ from }) => {
+// 받은 질문과 보낸 답 — 질문(글 두 줄)과 보낸 답(말풍선)을 실제 화면에서 따로 잘라 크게 놓는다. 질문을 먼저 읽고 답이 뜬다
+const KQ = (BOX.x1 - BOX.x0) / 1015;
+const KA = (BOX.x1 - BOX.x0) / 706; // 답 말풍선을 상자 폭에
+const QA: React.FC<{ q: string; a: string; from: number; ansAt: number; hiAt?: number; band?: [number, number] }> = ({ q, a, from, ansAt, hiAt = 99, band }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
-  const p = inAt(t, from, 0.25);
-  return <Pic n="q1" k={K} y={40 + (1 - p) * 30} style={{ opacity: p }} />;
-};
-const Q2Panel: React.FC<{ from: number }> = ({ from }) => {
-  const f = useCurrentFrame();
-  const t = from + f / FPS;
-  const p = inAt(t, from, 0.25);
-  const q = inAt(t, from + 0.45, 0.25);
-  const y0 = 60;
+  const p = inAt(t, from, 0.2);
+  const r = inAt(t, ansAt, 0.2);
+  const hi = interpolate(t, [hiAt, hiAt + 0.25], [0, 1], clamp);
   return (
     <>
-      <Pic n="q2q" k={K} y={y0 + (1 - p) * 30} style={{ opacity: p }} />
-      <Pic n="q2a" k={K} y={y0 + SZ.q2q[1] * K + 40 + (1 - q) * 30} style={{ opacity: q }} />
+      <Pic n={q} k={KQ} x={BOX.x0 - 8} y={44 + (1 - p) * 30} style={{ opacity: p * (1 - 0.5 * hi) }} />
+      <Pic n={a} k={KA} y={44 + SZ[q][1] * KQ + 36 + (1 - r) * 40} style={{ opacity: r }}>
+        {band ? <Press n={a} k={KA} bands={[band]} p={hi} /> : null}
+      </Pic>
     </>
-  );
-};
-const Q3Panel: React.FC<{ from: number }> = ({ from }) => {
-  const f = useCurrentFrame();
-  const t = from + f / FPS;
-  const p = inAt(t, from, 0.25);
-  const q = inAt(t, from + 0.6, 0.25); // 질문을 먼저 읽고 답(말풍선)이 밝아진다
-  return (
-    <Pic n="q3" k={K} y={60 + (1 - p) * 30} style={{ opacity: p }}>
-      <Press n="q3" k={K} bands={[[0, 360]]} p={1 - q} />
-    </Pic>
   );
 };
 
@@ -162,7 +164,7 @@ const QuoteBig: React.FC<{ from: number; lines: string[]; top: number; size: num
   const f = useCurrentFrame();
   const t = from + f / FPS;
   return (
-    <AbsoluteFill style={{ background: BG }}>
+    <AbsoluteFill>
       <div style={{ position: 'absolute', left: 84, top, fontFamily: KO, fontSize: size, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.22, color: '#fff', whiteSpace: 'nowrap' }}>
         {lines.map((l, i) => {
           const p = inAt(t, at ? at[i] : from + i * 0.12, 0.28);
@@ -177,52 +179,60 @@ const LINE_LINES = ['“나누기 전에', '나한테 하나씩,', '[세 번만]
 // 보낸 셋째 답(B1에 실제로 보낸 글 그대로)
 const ANS_LINES = ['“없어. 헬스장이랑', '영어 공부는 [3년째]', '미루는 중이라', '괜찮아.”'];
 
-// 끝 — 그냥 나눔(A2)의 오늘 일곱 줄. cut에 오늘이 아닌 다섯 줄이 빠지고, 세 번 묻게 한 B1의 오늘 두 줄만 커진다(두 줄은 A2 · B1 모두 같은 글)
-const TODAY_A: { s: string; keep: boolean }[] = [
-  { s: '택배 반품 보내기', keep: true },
-  { s: '자동차 보험 갱신', keep: false },
-  { s: '송년회 장소 예약', keep: true },
-  { s: '엄마 생신 선물 사기', keep: false },
-  { s: '친구 결혼식 축의금 보내기', keep: false },
-  { s: '남은 연차 쓰기 (일정 확정)', keep: false },
-  { s: '치과 스케일링 예약', keep: false },
-];
-const EndList: React.FC<{ from: number; cut: number; top?: number }> = ({ from, cut, top = 660 }) => {
+// Omni 영상 한 칸 — 위에 그늘을 얹어 큰 글을 둔다. z0에서 z1로 천천히 다가가고, pushAt에 한 번에 크게 잘라 들어간다
+const Shot: React.FC<{ src: string; start?: number; from: number; dur: number; z0?: number; z1?: number; origin?: string; pushAt?: number; pushK?: number; shade?: number; joltAt?: number; rate?: number; pushY?: number }> = ({ src, start = 0, rate = 1, pushY = 0, from, dur, z0 = 1.02, z1 = 1.05, origin = '50% 58%', pushAt = 99, pushK = 1.3, shade = 760, joltAt = 99 }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
-  const c = interpolate(t, [cut, cut + 0.45], [0, 1], { ...clamp, easing: EASE_IO });
-  const ROW = 86;
-  let y = top;
+  const z = interpolate(f, [0, sec(dur)], [z0, z1], clamp) * (t >= pushAt ? pushK + (t - pushAt) * 0.05 : 1);
+  const j = interpolate(t, [joltAt - 0.02, joltAt + 0.05, joltAt + 0.2], [0, 1, 0], clamp);
+  const dy = t >= pushAt ? pushY : 0;
   return (
-    <AbsoluteFill style={{ background: BG }}>
-      {TODAY_A.map((it, i) => {
-        const p = inAt(t, from + 0.04 * i, 0.25);
-        const s = it.keep ? 1 + 0.5 * c : 1;
-        const o = it.keep ? 1 : 1 - interpolate(t, [cut, cut + 0.25], [0, 1], clamp);
-        const h = it.keep ? ROW * (1 + 0.5 * c) + 24 * c : ROW * (1 - c);
-        const el = (
-          <div key={i} style={{ position: 'absolute', left: 84, top: y, fontFamily: KO, fontSize: 58, fontWeight: it.keep ? 800 : 700, letterSpacing: '-0.04em', lineHeight: `${ROW}px`, color: '#fff', whiteSpace: 'nowrap', opacity: p * o * (it.keep ? 1 : 0.62), transform: `translateY(${(1 - p) * 20}px) scale(${s})`, transformOrigin: '0 50%' }}>
-            {it.s}
-          </div>
-        );
-        y += h;
-        return el;
-      })}
+    <AbsoluteFill style={{ background: `rgb(${SHADE})`, overflow: 'hidden' }}>
+      <OffthreadVideo src={staticFile(`vid/${src}.mp4`)} muted startFrom={sec(start)} playbackRate={rate} style={{ position: 'absolute', inset: 0, width: 1080, height: 1920, objectFit: 'cover', transform: `translateY(${j * 6 + dy}px) scale(${z})`, transformOrigin: origin }} />
+      <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: shade, background: `linear-gradient(to bottom, rgba(${SHADE},0.78) 0%, rgba(${SHADE},0.55) 60%, rgba(${SHADE},0) 100%)` }} />
     </AbsoluteFill>
   );
 };
-
-// 판 한 장 — 들어올 때 1.015배에서 내려앉고 천천히 다가간다(다가감의 중심은 상자 왼쪽 위). 판 아래 1428px부터는 바탕색으로 덮는다
-const SAFE_BOTTOM = 1428;
-const Board: React.FC<{ pt?: number; drift?: number; rise?: number; origin?: string; pop?: boolean; children: React.ReactNode }> = ({ pt = PT, drift = 0.012, rise = 0, origin = `${BOX.x0}px 0px`, pop = true, children }) => {
+// 보낸 셋째 답을 글 그대로 크게 — 먼지 낀 「헬스장」 쪽지 영상 위쪽
+const AnsTop: React.FC<{ from: number }> = ({ from }) => {
   const f = useCurrentFrame();
-  const z = (pop ? interpolate(f, [0, 8], [1.015, 1], { ...clamp, easing: EASE_OUT }) : 1) * (1 + (f / FPS) * drift);
-  const cut = SAFE_BOTTOM - pt;
+  const t = from + f / FPS;
   return (
-    <AbsoluteFill style={{ background: BG }}>
-      <div style={{ position: 'absolute', left: 0, top: pt, width: 1080, height: 1920 - pt, overflow: 'hidden', background: BG }}>
-        <div style={{ position: 'absolute', inset: 0, transform: `translateY(${-(f / FPS) * rise}px) scale(${z})`, transformOrigin: origin }}>{children}</div>
-        {pt > 0 ? <div style={{ position: 'absolute', left: 0, top: cut - 56, width: 1080, height: 1920, background: `linear-gradient(to bottom, rgba(14,14,14,0) 0px, ${BG} 56px, ${BG} 100%)` }} /> : null}
+    <div style={{ position: 'absolute', left: X, top: 306, fontFamily: KO, fontSize: 88, fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1.18, color: '#fff', whiteSpace: 'nowrap', textShadow: '0 2px 18px rgba(0,0,0,0.45)' }}>
+      {ANS_LINES.map((l, i) => {
+        const p = i === 0 ? 1 : inAt(t, from + i * 0.12, 0.28);
+        return <div key={i} style={{ opacity: p, transform: `translateY(${(1 - p) * 24}px)` }}>{rich(l)}</div>;
+      })}
+    </div>
+  );
+};
+
+// 흐린 밤 책상 — 첫 칸과 같은 벽(Omni 시작 그림)을 흐리고 어둡게 깔아 화면마다 한 자리에서 일어나는 일로 잇는다
+const BLUR = 22;
+const Backdrop: React.FC<{ bg?: 'notes' | 'seven' }> = ({ bg = 'notes' }) => {
+  const f = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ background: `rgb(${SHADE})`, overflow: 'hidden' }}>
+      <Img src={staticFile(`img/${bg}.jpg`)} style={{ position: 'absolute', inset: 0, width: 1080, height: 1920, objectFit: 'cover', filter: `blur(${BLUR}px) brightness(${bg === 'seven' ? 0.62 : 0.5})`, transform: `scale(${1.16 + (f / FPS) * 0.012})`, transformOrigin: '50% 70%' }} />
+      <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 900, background: `linear-gradient(to bottom, rgba(${SHADE},0.72) 0%, rgba(${SHADE},0.5) 65%, rgba(${SHADE},0) 100%)` }} />
+    </AbsoluteFill>
+  );
+};
+// 판 한 장 — 흐린 밤 책상 위에 놓인 휴대폰 화면. 들어올 때 1.03배에서 내려앉고 안의 화면이 천천히 다가간다. ph = 화면 높이
+const SAFE_BOTTOM = 1428;
+const PX = 24;
+const Board: React.FC<{ pt?: number; ph?: number; drift?: number; rise?: number; origin?: string; fade?: number; bg?: 'notes' | 'seven'; children: React.ReactNode }> = ({ bg = 'notes', pt = PT, ph = SAFE_BOTTOM - PT, fade = 64, drift = 0.012, rise = 0, origin = `${BOX.x0}px 0px`, children }) => {
+  const f = useCurrentFrame();
+  const pop = interpolate(f, [0, 8], [1.03, 1], { ...clamp, easing: EASE_OUT });
+  const z = 1 + (f / FPS) * drift;
+  return (
+    <AbsoluteFill>
+      <Backdrop bg={bg} />
+      <div style={{ position: 'absolute', left: PX, top: pt, width: 1080 - PX * 2, height: ph, borderRadius: 46, overflow: 'hidden', background: BG, boxShadow: '0 24px 70px rgba(0,0,0,0.55), 0 0 0 2px rgba(255,255,255,0.09)', transform: `scale(${pop})`, transformOrigin: '50% 40%' }}>
+        <div style={{ position: 'absolute', left: -PX, top: 0, width: 1080, height: 1920 - pt }}>
+          <div style={{ position: 'absolute', inset: 0, transform: `translateY(${-(f / FPS) * rise}px) scale(${z})`, transformOrigin: origin }}>{children}</div>
+          <div style={{ position: 'absolute', left: 0, top: ph - fade - 4, width: 1080, height: fade + 4, background: `linear-gradient(to bottom, rgba(14,14,14,0) 0px, ${BG} ${fade}px)` }} />
+        </div>
       </div>
     </AbsoluteFill>
   );
@@ -238,41 +248,12 @@ const Notes: React.FC<{ start: number; dur: number; push?: boolean }> = ({ start
   const f = useCurrentFrame();
   const t = f / FPS;
   const pu = push ? interpolate(t, [dur - 0.45, dur], [0, 1], { ...clamp, easing: Easing.bezier(0.5, 0, 0.75, 0) }) : 0;
-  const z = (1.04 + t * 0.02) * (1 + 0.7 * pu);
-  const fade = push ? interpolate(t, [dur - 0.3, dur], [0, 1], clamp) : 0;
+  const z = (1.2 + t * 0.012) * (1 + 0.08 * pu);
+  const fade = push ? interpolate(t, [dur - 0.34, dur], [0, 1], clamp) : 0; // 흐려지고 어두워져 다음 칸의 흐린 바탕(Backdrop)으로 이어진다
   return (
     <AbsoluteFill style={{ background: `rgb(${SHADE})`, overflow: 'hidden' }}>
-      <OffthreadVideo src={staticFile('vid/o1.mp4')} muted startFrom={sec(start)} style={{ position: 'absolute', inset: 0, width: 1080, height: 1920, objectFit: 'cover', transform: `scale(${z})`, transformOrigin: '50% 58%' }} />
-      <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 820, background: `linear-gradient(to bottom, rgba(${SHADE},0.8) 0%, rgba(${SHADE},0.62) 55%, rgba(${SHADE},0) 100%)` }} />
-      {fade > 0 ? <div style={{ position: 'absolute', inset: 0, background: BG, opacity: fade }} /> : null}
-    </AbsoluteFill>
-  );
-};
-
-// 자료 안내 — 엔딩과 같은 검정 · 머리 줄 · 글자 자리(lib/Ending.tsx의 표지 A 틀). @synkbrief는 키워드 DM이 없어 「영상 아래 설명」으로 안내한다
-const CTA_PROMPT = ['“…세 칸으로 나눠 줘.', '나누기 전에 나한테 하나씩,', '세 번만 물어봐.”'];
-const CtaPart: React.FC = () => {
-  const f = useCurrentFrame();
-  const rise = (from: number) => {
-    const p = interpolate(f, [from, from + 9], [0, 1], { ...clamp, easing: Easing.bezier(0.22, 1, 0.36, 1) });
-    return { opacity: p, transform: `translateY(${(1 - p) * 20}px)` };
-  };
-  const line = (top: number, size: number, extra: React.CSSProperties = {}): React.CSSProperties => ({ position: 'absolute', left: 84, top, margin: 0, fontFamily: KO, fontSize: size, fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1.1, whiteSpace: 'nowrap', color: '#fff', ...extra });
-  const enter = interpolate(f, [0, 6], [0, 1], clamp);
-  return (
-    <AbsoluteFill style={{ backgroundColor: INK, opacity: enter }}>
-      <p style={{ position: 'absolute', left: 84, top: 292, margin: 0, fontFamily: KO, fontSize: 34, fontWeight: 700, letterSpacing: '0.01em', lineHeight: 1.2, whiteSpace: 'nowrap', color: '#fff' }}>
-        SYNK 브리핑<span style={{ fontWeight: 500, opacity: 0.7, marginLeft: 16 }}>따라 하는 AI</span>
-      </p>
-      <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + (f / FPS) * 0.025})`, transformOrigin: '84px 600px' }}>
-        <div style={line(600, 88, rise(2))}>목록 끝에 붙일 한 줄</div>
-        <div style={line(600 + 97 + 28, 88, rise(8))}>
-          <span style={{ color: BUTTER }}>영상 아래 설명</span>에
-        </div>
-        <div style={{ ...line(940, 54, rise(12)), fontWeight: 600, lineHeight: 1.32, opacity: 0.92 * (rise(12).opacity as number) }}>
-          {CTA_PROMPT.map((l, j) => <div key={j}>{l}</div>)}
-        </div>
-      </div>
+      <OffthreadVideo src={staticFile(`vid/${SHOT_O}.mp4`)} muted startFrom={sec(start)} style={{ position: 'absolute', inset: 0, width: 1080, height: 1920, objectFit: 'cover', transform: `translate(-80px, 90px) scale(${z})`, transformOrigin: '50% 38%', filter: fade > 0 ? `blur(${BLUR * fade}px) brightness(${1 - 0.5 * fade})` : undefined }} />
+      <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 820, background: `linear-gradient(to bottom, rgba(${SHADE},0.42) 0%, rgba(${SHADE},0.3) 60%, rgba(${SHADE},0) 100%)` }} />
     </AbsoluteFill>
   );
 };
@@ -319,29 +300,33 @@ export const Film: React.FC = () => (
   <AbsoluteFill style={{ background: `rgb(${SHADE})` }}>
     <Seq a={S.a} b={S.b}><Notes start={0.5} dur={S.b - S.a} /></Seq>
     {/* 그냥 나눠 달라고 한 입력 칸(A) — 끝 줄 「…세 칸으로 나눠 줘.」만 밝게 → 받은 체크리스트 오늘 7개 */}
-    <Seq a={S.b} b={S.c}><Board drift={0.012} rise={6}><ComposePanel n="composeA" from={S.b} tap={S.bTap} band={[385, 512]} /></Board></Seq>
-    <Seq a={S.c} b={S.d}><Board drift={0.01}><HeadPanel n="headA" from={S.c} zoomAt={S.c2} zoomK={1.22} jolt={S.c7} /></Board></Seq>
+    <Seq a={S.b} b={S.c}><Board ph={700} drift={0.012} rise={4}><ComposePanel n="composeA" from={S.b} tap={S.bTap} band={[385, 512]} scrollAt={S.bScroll} /></Board></Seq>
+    <Seq a={S.c} b={S.cw}><Board drift={0.01} ph={790} fade={14}><HeadPanel n="headA" from={S.c} zoomAt={S.c + 0.25} zoomK={1.12} /></Board></Seq>
+    {/* 「일곱 개」 — 오늘 일곱 일을 벽의 쪽지 일곱 장으로(끝에서 다섯 장이 떨어지는 그 벽의 첫 모습) */}
+    <Seq a={S.cw} b={S.d}><Shot src={SHOT_K} start={0} from={S.cw} dur={S.d - S.cw} z0={1.14} z1={1.08} origin="50% 45%" joltAt={S.c7} /></Seq>
     {/* 같은 목록에 한 줄을 더 붙인 입력 칸(B) — 더 붙인 줄만 밝게 → 그 줄을 글 그대로 크게 */}
-    <Seq a={S.d} b={S.e}><Board drift={0.012} rise={6}><ComposePanel n="composeB" from={S.d} tap={S.dTap} band={[318, 508]} /></Board></Seq>
-    <Seq a={S.e} b={S.f}><Slow drift={0.03} y={620}><QuoteBig from={S.e} lines={LINE_LINES} top={620} size={100} at={[S.e, S.e + 0.4, S.e3]} /></Slow></Seq>
+    <Seq a={S.d} b={S.e}><Board ph={700} drift={0.012} rise={4}><ComposePanel n="composeB" from={S.d} tap={S.dTap} band={[318, 508]} /></Board></Seq>
+    <Seq a={S.e} b={S.f}><Backdrop /><Slow drift={0.03} y={620}><QuoteBig from={S.e} lines={LINE_LINES} top={620} size={100} at={[S.e, S.e + 0.4, S.e3]} /></Slow></Seq>
     {/* ChatGPT가 하나씩 묻고 우리가 답한 화면 — 마감 → 시간 → 미루면 마음에 걸리는 일 */}
-    <Seq a={S.f} b={S.g}><Board drift={0.012} rise={8}><Q1Panel from={S.f} /></Board></Seq>
-    <Seq a={S.g} b={S.h}><Board drift={0.012} rise={8}><Q2Panel from={S.g} /></Board></Seq>
-    <Seq a={S.h} b={S.hAns}><Board drift={0.014} rise={6}><Q3Panel from={S.h} /></Board></Seq>
-    {/* 재미 한 장면 — 보낸 셋째 답을 글 그대로 크게 */}
-    <Seq a={S.hAns} b={S.i}><Slow drift={0.028} y={560}><QuoteBig from={S.hAns} lines={ANS_LINES} top={560} size={96} at={[S.hAns, S.hAns + 0.1, S.hAns + 0.2, S.hAns + 0.3]} /></Slow></Seq>
+    <Seq a={S.f} b={S.g}><Board ph={780} drift={0.012} rise={4}><QA q="q1q" a="q1a" from={S.f} ansAt={S.f + 0.3} hiAt={S.f2} band={[20, 152]} /></Board></Seq>
+    <Seq a={S.g} b={S.h}><Board ph={640} drift={0.012} rise={4}><QA q="q2q" a="q2a" from={S.g} ansAt={S.g + 0.15} hiAt={S.g3} band={[16, 92]} /></Board></Seq>
+    <Seq a={S.h} b={S.hDust}><Board ph={570} drift={0.014} rise={4}><QA q="q3q" a="q3a" from={S.h} ansAt={S.h + 0.55} /></Board></Seq>
+    {/* 재미 한 장면 — 먼지와 거미줄이 낀 「헬스장」 쪽지(Omni) 위에 보낸 셋째 답을 글 그대로 크게 */}
+    <Seq a={S.hDust} b={S.i}><Shot src={SHOT_D} rate={0.9} start={DUST_START} from={S.hDust} dur={S.i - S.hDust} z0={1.09} z1={1.13} origin="50% 0%" /></Seq>
+    <Seq a={S.hAns} b={S.i}><AnsTop from={S.hAns} /></Seq>
     {/* 반전 — 세 번 묻게 한 체크리스트, 오늘 칸만 밝게, 「딱」에 오늘 칸으로 다가가고 「두」에 쿵 */}
-    <Seq a={S.i} b={S.k}><Board drift={0} pop><HeadPanel n="headB" from={S.i} zoomAt={S.iZoom} zoomK={1.55} jolt={S.iTwo} /></Board></Seq>
-    {/* 끝 — 그냥 나눔의 오늘 일곱 줄이 다섯 줄 빠지며 두 줄로(가장 센 장면을 핵심 숫자와 함께 다시) */}
-    <Seq a={S.k} b={CTA_FROM}><Slow drift={0.012} y={660}><EndList from={S.k} cut={S.kCut} /></Slow></Seq>
+    <Seq a={S.i} b={S.k}><Board bg="seven" pt={600} drift={0} ph={822} fade={14}><HeadPanel n="headB" only from={S.i} z0={1.25} y0={205} zoomAt={S.iZoom} zoomK={1.4} panAt={S.iZoom} panY={225} jolt={S.iTwo} /></Board></Seq>
+    {/* 끝 — 벽의 일곱 장(그냥 나눔의 오늘 일곱 일) 가운데 다섯 장이 떨어지고 두 장만 남는다(Omni · 가장 센 장면) */}
+    <Seq a={S.k} b={CTA_FROM}><Shot src={SHOT_K} rate={1.1} start={0.1} from={S.k} dur={CTA_FROM - S.k} z0={1.06} z1={1.08} origin="50% 45%" pushAt={S.kPush} pushK={1.36} pushY={150} joltAt={S.kPush} /></Seq>
+    {/* 자료 안내 — 처음에 망설이던 손이 그 한 줄을 적은 큰 쪽지를 벽에 붙인다(Omni). 글은 붙이는 글의 끝 두 문장 그대로 */}
+    <Seq a={CTA_FROM} b={END_FROM}><Shot src={SHOT_C} from={CTA_FROM} dur={END_FROM - CTA_FROM} z0={1.0} z1={1.04} origin="50% 60%" /></Seq>
     <Big />
-    <Seq a={CTA_FROM} b={END_FROM}><CtaPart /></Seq>
     <Seq a={END_FROM} b={TOTAL}><Ending channel="synkbrief" /></Seq>
     <Sound />
   </AbsoluteFill>
 );
 
-// 한 장면 심사용 — 포스트잇 앞 멈춘 손가락(Omni) 위 「연말 할 일 24개」 → 그냥 나눔의 오늘 일곱 줄이 다섯 줄 빠지며 두 줄로 → 세 번 묻게 한 체크리스트의 오늘 2개로 다가감. 말 없이
+// 한 장면 심사용 — 포스트잇 앞 멈춘 손가락(Omni) → 그냥 나눔 체크리스트의 오늘 7개(실제 화면) → 벽의 일곱 장에서 다섯 장이 떨어지고 두 장만 남음(Omni). 말 없이
 const SceneBig: React.FC<{ lines: string[] }> = ({ lines }) => (
   <div style={{ position: 'absolute', left: X, top: TEXT_TOP, fontFamily: KO, fontWeight: 800, fontSize: 104, letterSpacing: '-0.045em', lineHeight: 1.1, color: '#fff', whiteSpace: 'nowrap', textShadow: '0 2px 18px rgba(0,0,0,0.45)' }}>
     {lines.map((s, k) => <div key={k}>{rich(s)}</div>)}
@@ -352,13 +337,13 @@ export const Scene: React.FC = () => {
   const t = f / FPS;
   return (
     <AbsoluteFill style={{ background: BG }}>
-      <Seq a={0} b={SCENE.list}><Notes start={0.5} dur={SCENE.list} /><SceneBig lines={['연말 할 일', '[24개]']} /></Seq>
-      <Seq a={SCENE.list} b={SCENE.head}><Slow drift={0.012} y={660}><EndList from={0} cut={SCENE.cut - SCENE.list} /></Slow><SceneBig lines={t < SCENE.cut ? ['그냥 나누면', '오늘 [7개]'] : ['세 번 묻게 하면', '오늘 [2개]']} /></Seq>
-      <Seq a={SCENE.head} b={SCENE_DUR}><Board drift={0}><HeadPanel n="headB" from={0} zoomAt={SCENE.zoom - SCENE.head} zoomK={1.55} /></Board><SceneBig lines={['오늘 할 일', '딱 [2개]']} /></Seq>
+      <Seq a={0} b={SCENE.head}><Notes start={0.5} dur={SCENE.head} /><SceneBig lines={['연말 할 일', '[24개]']} /></Seq>
+      <Seq a={SCENE.head} b={SCENE.wall}><Board drift={0.01} ph={790} fade={14}><HeadPanel n="headA" from={0} zoomAt={0.25} zoomK={1.12} /></Board></Seq>
+      <Seq a={SCENE.wall} b={SCENE_DUR}><Shot src={SHOT_K} start={0.1} rate={1.1} from={SCENE.wall} dur={SCENE_DUR - SCENE.wall} z0={1.06} z1={1.08} origin="50% 45%" pushAt={SCENE.wall + (S.kPush - S.k)} pushK={1.36} pushY={150} joltAt={SCENE.wall + (S.kPush - S.k)} /></Seq>
+      <Seq a={SCENE.head} b={SCENE_DUR}><SceneBig lines={t < SCENE.wall + 0.75 ? ['그냥 나누면', '오늘만 [7개]'] : ['세 번 묻게', '했더니 [2개]']} /></Seq>
       <Audio src={staticFile('bgm.wav')} volume={(fr) => interpolate(fr, [0, 8, sec(SCENE_DUR) - 20, sec(SCENE_DUR)], [0.14, 0.22, 0.22, 0], clamp) * MASTER} />
-      <Sequence from={sec(SCENE.list - 0.04)} durationInFrames={45}><Audio src={staticFile('sfx/swish.wav')} volume={0.16 * MASTER} /></Sequence>
-      <Sequence from={sec(SCENE.cut)} durationInFrames={45}><Audio src={staticFile('sfx/thud.wav')} volume={0.24 * MASTER} /></Sequence>
       <Sequence from={sec(SCENE.head - 0.04)} durationInFrames={45}><Audio src={staticFile('sfx/pop.wav')} volume={0.18 * MASTER} /></Sequence>
+      <Sequence from={sec(SCENE.wall + (S.kLand - S.k) - 0.02)} durationInFrames={45}><Audio src={staticFile('sfx/thud.wav')} volume={0.22 * MASTER} /></Sequence>
     </AbsoluteFill>
   );
 };

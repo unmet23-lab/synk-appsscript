@@ -1,0 +1,1 @@
+Generated the image. The tool returned **941 × 1672 px**, so the exact 1080 × 1920 requirement wasn’t met.

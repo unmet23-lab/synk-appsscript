@@ -1,47 +1,52 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "N7",
- "text": "같은 목록인데, 일곱 개가 두 개로 줄었어요.",
- "dur": 2.53,
+ "text": "오늘 할 일이, 일곱 개에서 두 개로 줄었어요.",
+ "dur": 2.507,
  "words": [
   {
-   "text": "같은",
+   "text": "오늘",
    "start": 0.03,
-   "end": 0.273
+   "end": 0.192
   },
   {
-   "text": "목록인데,",
-   "start": 0.321,
-   "end": 0.693
+   "text": "할",
+   "start": 0.24,
+   "end": 0.337
+  },
+  {
+   "text": "일이,",
+   "start": 0.418,
+   "end": 0.548
   },
   {
    "text": "일곱",
-   "start": 1.226,
-   "end": 1.388
+   "start": 0.985,
+   "end": 1.195
   },
   {
-   "text": "개가",
-   "start": 1.436,
-   "end": 1.582
+   "text": "개에서",
+   "start": 1.243,
+   "end": 1.47
   },
   {
    "text": "두",
-   "start": 1.63,
-   "end": 1.711
+   "start": 1.551,
+   "end": 1.632
   },
   {
    "text": "개로",
-   "start": 1.759,
-   "end": 1.889
+   "start": 1.68,
+   "end": 1.826
   },
   {
    "text": "줄었어요.",
-   "start": 1.937,
-   "end": 2.53
+   "start": 1.875,
+   "end": 2.507
   }
  ],
  "source": {
-  "key": "48b6946dae7e32ebe74a5f854eaef25a",
+  "key": "1fb291a49a9c700922c7328d00ea1bde",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -65,6 +70,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 150
+  "topPitchHz": 154
  }
 }

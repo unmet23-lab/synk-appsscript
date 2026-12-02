@@ -1,0 +1,10 @@
+Image 1 is the reference photograph. Generate ONE photorealistic vertical photograph, exactly 9:16 portrait (1080 x 1920), of the SAME place at the same moment of the night: the same dark wall, the same wooden desk, the same warm small desk lamp on the left, the same mug, closed laptop, phone and pen in the same positions, the same light, the same camera and lens as Image 1.
+
+What is different from Image 1: there is NO hand and no person in the frame. The messy cluster is gone. Exactly SEVEN square sticky notes are stuck on the wall behind the desk, each one clearly separate, none overlapping another, none hidden, flat against the wall with a small soft shadow. Each note is about 20% of the frame width. Each carries one short Korean phrase in neat, bold, black handwriting, big enough to read easily on a phone:
+- top row (about 41% of the frame height): left of centre a pale yellow note "택배 반품", right of centre a pale pink note "송년회 예약". These two stand side by side close to the centre of the frame, slightly tilted.
+- middle row (about 53% of the frame height): from left to right three notes: a pale blue note "자동차 보험", a pale yellow note "엄마 선물", a pale yellow note "축의금".
+- bottom row (about 65% of the frame height): two notes: left of centre a pale yellow note "남은 연차", right of centre a pale blue note "치과 예약".
+
+All seven notes sit between 35% and 72% of the frame height and between 10% and 88% of the frame width. Upper 33% of the frame: calm dark plain wall, no notes, no bright spots, so large white text can be placed over it later. Bottom 15%: desk as in Image 1.
+
+Real photo, warm lamp light from the lower left, deep shadows at the edges, sharp notes. No hand, no person, no logos, no brand names, no clock, no screen content, no captions, no watermark, no other text anywhere except the seven handwritten Korean phrases, spelled exactly as given.

@@ -1,0 +1,5 @@
+Image 1 is the photograph to edit. Keep it exactly: the same frame, camera, lens, wall, light, desk, lamp, mug, closed laptop, phone and pen, pixel position for pixel position. Generate ONE photorealistic vertical photograph, exactly 9:16 portrait (1080 x 1920).
+
+The only change: five of the seven sticky notes have fallen off the wall. The two notes of the top row, the pale yellow "택배 반품" and the pale pink "송년회 예약", stay on the wall exactly where they are in Image 1, same size, same tilt, same handwriting. The five other notes (blue "자동차 보험", yellow "엄마 선물", yellow "축의금", yellow "남은 연차", blue "치과 예약") are no longer on the wall: they now lie scattered on the desk and on top of the closed laptop, seen at a low angle, loosely curled, some face down, some half overlapping. Where the five notes were, the wall is empty, plain and dark like the rest of the wall.
+
+No hand, no person, no new objects, no other text. Same warm lamp light.

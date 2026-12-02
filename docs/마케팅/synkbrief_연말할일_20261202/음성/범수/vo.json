@@ -15,7 +15,7 @@
   "seed": 1202,
   "lufs": -17
  },
- "made": "2026-12-01T23:15:12.505Z",
+ "made": "2026-12-02T07:42:51.573Z",
  "lines": [
   {
    "id": "N1",
@@ -46,12 +46,12 @@
   },
   {
    "id": "N4",
-   "text": "마감은 언제냐, 시간은 얼마나 되냐고 묻길래 답했더니,",
-   "dur": 3.234,
-   "syllablesPerSec": 6.8,
+   "text": "마감을 묻길래 오늘까지는 둘뿐, 시간은 한 시간쯤이라 했고,",
+   "dur": 3.55,
+   "syllablesPerSec": 6.76,
    "src": "N4.wav",
-   "key": "79eaf7c3eebb6fd8c6ba79786c9af5d8",
-   "words": 7
+   "key": "e011d5c919af6427ff344027e5d03cfe",
+   "words": 8
   },
   {
    "id": "N5",
@@ -73,21 +73,21 @@
   },
   {
    "id": "N7",
-   "text": "같은 목록인데, 일곱 개가 두 개로 줄었어요.",
-   "dur": 2.53,
-   "syllablesPerSec": 6.72,
+   "text": "오늘 할 일이, 일곱 개에서 두 개로 줄었어요.",
+   "dur": 2.507,
+   "syllablesPerSec": 6.78,
    "src": "N7.wav",
-   "key": "48b6946dae7e32ebe74a5f854eaef25a",
-   "words": 7
+   "key": "1fb291a49a9c700922c7328d00ea1bde",
+   "words": 8
   },
   {
    "id": "N8",
-   "text": "목록 끝에 붙일 한 줄, 영상 아래 설명에 남겨 뒀어요.",
-   "dur": 3.091,
-   "syllablesPerSec": 6.47,
+   "text": "이 한 줄, 아래에서 복사해 여러분 목록에도 붙여 보세요.",
+   "dur": 2.989,
+   "syllablesPerSec": 7.36,
    "src": "N8.wav",
-   "key": "c038dbd6008274a386aba06b9e1efe42",
-   "words": 10
+   "key": "bbdd2a504e055970d2b7cfab83d5a73e",
+   "words": 9
   }
  ]
 }

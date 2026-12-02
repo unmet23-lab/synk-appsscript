@@ -1,0 +1,1 @@
+Generated the edit, but it falls short of your exact requirements: the output is 916 × 1717, and background pixels shifted.
