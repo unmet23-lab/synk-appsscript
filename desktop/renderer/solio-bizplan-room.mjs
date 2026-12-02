@@ -11,7 +11,8 @@ const sizeOf = b => (!Number.isFinite(b) ? '' : b < 1024 ? `${b}B` : b < 1024 * 
 const charsOf = n => Number(n || 0).toLocaleString('ko-KR');
 const ADJ = ['', '', '두', '세', '네', '다섯'];
 const extOf = name => (/\.([^.]+)$/.exec(String(name || '')) || [])[1]?.toLowerCase() || '';
-const LOCKED_EXT = new Set(['hwp', 'hwpx', 'pdf', 'doc', 'docm']);
+// 본체가 아직 읽지 못하는 계획서 형식. 한글(.hwpx, .hwp)과 PDF는 12-02부터 읽는다(커밋 136276d545)
+const LOCKED_EXT = new Set(['doc', 'docm']);
 
 /* 무료 심사를 이미 쓴 실패의 꼬리. 회사 서버는 심사가 첫 답을 돌려준 때 무료 1번으로 세고, 서버가 직접 겪은 공급자 쪽 실패만 되돌린다(회사 서버 ee2a860f58).
    그래서 첫 답을 받은 뒤 멈추거나 끊기면 1번을 쓴다. 본체가 서버의 finish 답(counted)을 알림에 싣고, 남은 수는 판의 free로 말한다 */
@@ -28,7 +29,15 @@ export function noticeText(n, free = null) {
   const tail = (keep = '무료 심사는 그대로입니다.') => (used ? usedFreeLine(free) : keep);
   switch (n.code) {
     case 'FREE_TOO_LONG': return `무료 심사는 계획서 5만 자까지 받습니다. ${eunneun(name)} ${charsOf(n.chars)}자라 보내지 않았고, 무료 심사도 그대로입니다.`;
-    case 'PLAN_FORMAT': return '계획서는 Word(.docx), 마크다운(.md), 글(.txt) 파일을 놓아 주세요. 보낸 것은 없습니다.';
+    case 'PLAN_FORMAT': return '계획서는 Word(.docx), 한글(.hwpx, .hwp), PDF, 마크다운(.md), 글(.txt) 파일을 놓아 주세요. 보낸 것은 없습니다.';
+    // 한글 · PDF를 읽다가 막힌 까닭. 서버에 보내기 전이라 무료 심사는 그대로다(다시 검수 P1)
+    case 'HWP_ENCRYPTED': case 'HWPX_ENCRYPTED': case 'PDF_ENCRYPTED': return `${name}에 암호가 걸려 열지 못했습니다. 암호를 풀고 다시 저장한 뒤 놓아 주세요. 보낸 것은 없습니다.`;
+    case 'HWP_DISTRIBUTION': return `${eunneun(name)} 배포용 문서라 글을 꺼내지 못했습니다. 배포용으로 저장하기 전의 원본 파일을 놓아 주세요. 보낸 것은 없습니다.`;
+    case 'PDF_SCANNED': return `${eunneun(name)} 종이를 스캔한 PDF라 글을 읽지 못했습니다. 글이 든 원본(Word나 한글 파일)을 놓아 주세요. 보낸 것은 없습니다.`;
+    case 'PDF_LIMIT': return `${eunneun(name)} 쪽이 너무 많아 읽지 못했습니다. 계획서 부분만 따로 저장해 놓아 주세요. 보낸 것은 없습니다.`;
+    case 'HWP_INVALID': case 'HWP_ENCODING': case 'HWPX_INVALID': case 'HWPX_UNSAFE': case 'PDF_INVALID': case 'PDF_ENCODING':
+      return `${eul(name)} 읽지 못했습니다. 파일이 깨졌거나 낯선 방식으로 저장됐을 수 있습니다. 한글이나 Word에서 다시 저장한 뒤 놓아 주세요. 보낸 것은 없습니다.`;
+    case 'PLAN_READ_ONLY': return '한글(.hwp)과 PDF 계획서는 고친 새 파일을 만들지 못합니다. 미리 보기의 고친 문장을 계획서에 직접 옮겨 주세요.';
     case 'PLAN_EMPTY': return `${name} 본문에서 글을 찾지 못했습니다. 글상자에만 쓴 양식이면 본문에 옮겨 주세요.`;
     case 'PLAN_READ': case 'PLAN_LOCKED': return `${eul(name)} 열지 못했습니다. 암호가 걸렸거나 다른 프로그램이 쓰는 중인지 봐 주세요.`;
     case 'CANCELLED': return `심사를 멈췄습니다. ${tail('무료 심사는 쓰지 않았습니다.')}`;
@@ -48,10 +57,11 @@ export function noticeText(n, free = null) {
 }
 
 /* 받기 · 열기 · 폴더에서 보기 · 고르기가 실패했을 때 알림 줄의 글. 무료 심사와 상관없는 동작이라 횟수는 말하지 않는다 */
-export function actText(code) {
+export function actText(code, action = '') {
   switch (code) {
     case 'OPEN': return '고친 파일을 열지 못했습니다. 파일을 옮기거나 지우지 않았는지 봐 주세요.';
-    case 'NOT_FOUND': return '고친 파일을 찾지 못했습니다. 「추천대로 고친 새 파일 받기」로 다시 받아 주세요.';
+    // 받기 · 고르기의 NOT_FOUND는 심사 기록이 없는 때다. 열기 · 폴더에서 보기는 받은 파일이 없는 때다(다시 검수 P2)
+    case 'NOT_FOUND': return ['save', 'choose'].includes(action) ? '심사 결과를 찾지 못했습니다. 계획서를 다시 놓아 주세요.' : '고친 파일을 찾지 못했습니다. 「추천대로 고친 새 파일 받기」로 다시 받아 주세요.';
     case 'PLAN_MISSING': return '원본 계획서를 찾지 못했습니다. 옮겼다면 그 파일을 다시 놓아 주세요.';
     case 'NOT_AVAILABLE': return '이 PC에서는 지금 이 일을 할 수 없습니다.';
     default: return noticeText({ code }).replace(/ 무료 심사는 쓰지 않았습니다\.$/, '');
@@ -103,14 +113,14 @@ export function solioBizplanScene(snap, ui = {}) {
   const empty = emptyScene(snap, base);
   if (snap.pending && !snap.consent) return { ...empty, crumb: { name: snap.pending.plan.name, when: '' }, consent: consentScene(snap.pending, free) };
   const n = snap.notice;
-  // 못 읽는 형식(한글 · PDF · 옛 Word)만 이 장면이다. 암호가 걸린 .docx 같은 PLAN_LOCKED는 놓는 자리 아래 알림으로 말한다(검수 B4)
+  // 못 읽는 형식(옛 Word)만 이 장면이다. 암호가 걸린 .docx 같은 PLAN_LOCKED는 놓는 자리 아래 알림으로 말한다(검수 B4)
   const lockedNames = n?.code === 'PLAN_LOCKED' ? (n.names || []).filter(x => LOCKED_EXT.has(extOf(x))) : [];
   if (lockedNames.length) {
-    const names = lockedNames, hwp = names.some(x => ['hwp', 'hwpx'].includes(extOf(x))), pdf = names.every(x => extOf(x) === 'pdf'), doc = names.every(x => ['doc', 'docm'].includes(extOf(x)));
+    const names = lockedNames;
     return { ...base, kind: 'locked', crumb: { name: names[0] || '', when: '' },
-      head: hwp ? '한글 파일은 아직 읽지 못합니다.' : pdf ? 'PDF는 아직 읽지 못합니다.' : doc ? '옛 Word 파일(.doc)은 아직 읽지 못합니다.' : 'PDF와 옛 Word 파일은 아직 읽지 못합니다.',
+      head: '옛 Word 파일(.doc)은 아직 읽지 못합니다.',
       sub: `${names.map(x => `「${x}」`).join(', ')} 파일은 보내지 않았고, 무료 심사도 그대로입니다.`,
-      how: hwp ? '한글 프로그램의 「다른 이름으로 저장」에서 파일 형식을 Word 문서(.docx)로 바꿔 저장한 뒤 놓아 주세요.' : pdf ? 'PDF를 만든 원본 Word 파일(.docx)을 놓아 주세요.' : doc ? 'Word에서 「다른 이름으로 저장」을 눌러 Word 문서(.docx)로 저장해 놓아 주세요.' : '한글 프로그램의 「다른 이름으로 저장」에서 파일 형식을 Word 문서(.docx)로 바꿔 저장한 뒤 놓아 주세요.',
+      how: 'Word에서 「다른 이름으로 저장」을 눌러 Word 문서(.docx)로 저장해 놓아 주세요.',
       main: { label: '파일 고르기', act: 'pick' } };
   }
   const usedUp = n?.code === 'FREE_USED_UP' || (free && free.left === 0 && !read);
@@ -154,8 +164,8 @@ function emptyScene(snap, base) {
   return { ...base, kind: 'empty', crumb: null, head: '사업계획서를 놓으면 바로 심사합니다.',
     sub: '심사위원 둘이 일곱 항목에 ○ △ ✕를 매기고, 고친 문장을 넣은 새 파일을 만들어 드립니다. 평가 기준과 심사위원은 추천대로 정해 두었습니다.',
     drop: { title: '계획서 파일을 여기에 놓으세요', hint: '매출 장부 같은 회사 자료도 함께 놓으면 숫자까지 맞춰 봅니다.', main: { label: '파일 고르기', act: 'pick' },
-      reads: [['읽는 파일', 'Word(.docx), 마크다운(.md), 글(.txt). 계획서 하나에 5만 자까지 무료로 심사합니다.'],
-        ['아직 못 읽는 파일', '한글(.hwp, .hwpx), PDF, 옛 Word(.doc). 한글에서는 「다른 이름으로 저장」에서 Word 문서로 저장해 넣어 주세요.']],
+      reads: [['읽는 파일', 'Word(.docx), 한글(.hwpx, .hwp), PDF, 마크다운(.md), 글(.txt). 계획서 하나에 5만 자까지 무료로 심사합니다. 한글(.hwp)과 PDF는 고친 새 파일 대신 고칠 문장을 보여 드립니다.'],
+        ['아직 못 읽는 파일', '옛 Word(.doc). Word에서 「다른 이름으로 저장」을 눌러 Word 문서(.docx)로 저장해 넣어 주세요.']],
       tell: '놓으면 계획서가 SYNK 서버를 거쳐 Claude를 만든 회사로 갑니다. 처음 한 번은 보내기 전에 여쭙니다.' },
     notice: noticeText(snap.notice, base.free) };
 }
@@ -239,7 +249,7 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     if (res && res.ok === false && !['CANCELLED'].includes(res.code)) {
       ui.live = noticeText({ code: res.code }) || '';
       // 본체가 알림을 남기지 않는 동작(받기 · 열기 · 폴더에서 보기 · 고르기)은 까닭을 눈에 보이는 알림 줄에도 둔다(검수 F3)
-      if (['save', 'open', 'reveal', 'choose'].includes(action)) ui.said = actText(res.code);
+      if (['save', 'open', 'reveal', 'choose'].includes(action)) ui.said = actText(res.code, action);
     }
     await load();
   }

@@ -171,8 +171,10 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
       progress:p=>{if(s.ac===ac&&s.busy){s.busy={...s.busy,part:p.part,total:p.total,title:String(p.title||'')};ping();}}};
     const tools={store,io,turn,asked:['claude'],providers:['claude'],gpuMemMb:async()=>null};
     void (async()=>{
-      let ok=false,code=null;
+      let ok=false,code=null,prevList;
       try{
+        // 앞 목록을 들고 있다가, 이번 표가 읽은 기록을 남기지 못하고 끝나면 되돌린다. 그래야 지난 결과의 받기가 막히지 않는다(다시 검수 P1)
+        try{prevList=await store.readJson(path.join(dirOf(member),'list.json'));}catch{prevList=null;}
         await store.line(member,()=>store.writeJson(dirOf(member),'list.json',pending.list,same(member)));
         await bizplan.run(spec,hooks,tools);
         const v=await bizplan.snapshot({store,member,dept:DEPT,io});
@@ -180,6 +182,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
         if(!ok)code=v.read?.status==='failed'?(v.read.reason||'READ_FAILED'):'JUDGES_FAILED';
       }catch(e){code=ac.signal.aborted?'CANCELLED':e.code||'READ_FAILED';}
       if(!ok&&cut&&code!=='CANCELLED')code=cut;
+      if(!ok&&prevList&&!(await wroteRead(member,spec.id)))await store.line(member,()=>store.writeJson(dirOf(member),'list.json',prevList,same(member))).catch(()=>{});
       // 실패로 닫아도 서버가 첫 답을 돌려준 뒤였으면 횟수를 쓴다(되돌림은 서버가 겪은 공급자 쪽 실패뿐). 쓴 것인지는 서버의 답(counted)을 따르고,
       // 닫기가 닿지 못했으면 첫 답을 받았는지로 짐작한다(받았으면 이미 세었다). 화면은 이 값으로 「썼습니다 · 남은 수」나 「그대로」를 고른다
       let counted=answered;
@@ -188,6 +191,11 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
       ping();
     })();
     return {ok:true};
+  }
+
+  /* 이번 표(spec.id)가 읽은 기록을 남겼는지. 기록 이름은 <시각>-<spec.id>.json이다 */
+  async function wroteRead(member,id){
+    try{return (await io.readdir(path.join(dirOf(member),'reads'))).some(n=>n.endsWith('-'+id+'.json'));}catch{return false;}
   }
 
   /* 추천대로 고친 새 파일 받기: 고친 문장이 있는 메모 가운데 손님이 아직 고르지 않은 것을 모두 「고친 문장으로」 두고 새 파일로 저장한다.

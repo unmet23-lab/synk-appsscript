@@ -32,7 +32,7 @@ const code=c=>Object.assign(new Error(c),{code:c});
 function fakeServer({left=3,failTurns=false,hold=null,holdStart=false,netAfter=null}={}){
   const calls=[];let used=3-left,answered=0,provider=false,counted=false;
   const free=()=>({limit:3,used,left:3-used});
-  return {calls,used:()=>used,
+  return {calls,used:()=>used,setHold:v=>{hold=v;},
     status:async()=>({free:free(),ready:true,maxChars:50000}),
     start:async(chars,opts={})=>{
       calls.push(['start',chars]);
@@ -284,6 +284,22 @@ test('무료를 다 쓴 뒤 다른 계획서를 놓아도 지난 결과의 받�
   assert.deepEqual(await t.s.act(t.a,'pick'),{ok:false,code:'FREE_USED_UP'});
   const r=await t.s.act(t.a,'save');
   assert.equal(r.ok,true,'표를 열지 못한 놓기는 목록을 바꾸지 않는다');
+  assert.match(r.name,/^그래놀라_사업계획서_솔리오고침_/);
+});
+
+test('표를 연 뒤 첫 답 전에 멈춰도 지난 결과의 받기는 그대로 된다(다시 검수 P1)', async () => {
+  const t=await setup();
+  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  const other=path.join(t.docs,'다른_계획서.md');
+  await fs.writeFile(other,'# 다른 계획서\n\n## 사업 개요\n새 가게를 엽니다.\n');
+  t.setPick([other]);t.server.setHold(0);
+  assert.deepEqual(await t.s.act(t.a,'pick'),{ok:true});
+  await waitBusy(t,b=>b.stage==='reading');
+  assert.deepEqual(await t.s.act(t.a,'stop'),{ok:true});
+  const v=await t.idle();
+  assert.deepEqual(v.notice,{code:'CANCELLED',counted:false});
+  const r=await t.s.act(t.a,'save');
+  assert.equal(r.ok,true,'기록 없이 끝난 표는 앞 목록으로 되돌린다');
   assert.match(r.name,/^그래놀라_사업계획서_솔리오고침_/);
 });
 

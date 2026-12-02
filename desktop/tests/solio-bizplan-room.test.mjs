@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { privacyLine, SOLIO_PRIVACY, bizplanTodoItems, bizplanOneClick, bizplanHumanItems } from '../renderer/office-bizplan-model.mjs';
-import { solioBizplanScene, createSolioBizplanRoom, noticeText, usedFreeLine } from '../renderer/solio-bizplan-room.mjs';
+import { solioBizplanScene, createSolioBizplanRoom, noticeText, usedFreeLine, actText } from '../renderer/solio-bizplan-room.mjs';
 
 const CRITS = ['문제 인식', '현실성', '신뢰성', '시장성', '수익 구조', '팀 역량', '읽기 쉬움'];
 const MARKS = { '문제 인식': [3, 3], '현실성': [2, 2], '신뢰성': [1, 1], '시장성': [3, 3], '수익 구조': [2, 2], '팀 역량': [1, 2], '읽기 쉬움': [3, 3] };
@@ -92,11 +92,12 @@ test('장면: 동의 · 심사 중 · 한글 파일 · 무료 다 씀 · 결과 
   const j = solioBizplanScene({ ...base, busy: { stage: 'reading', part: 2, total: 4, plan: pending.plan, data: pending.data } });
   assert.equal(j.kind, 'judging');
   assert.deepEqual(j.steps.map(s => s.state), ['done', 'now', 'wait', 'wait']);
-  const locked = solioBizplanScene({ ...base, notice: { code: 'PLAN_LOCKED', names: ['계획서.hwp'] } });
+  const locked = solioBizplanScene({ ...base, notice: { code: 'PLAN_LOCKED', names: ['계획서.doc'] } });
   assert.equal(locked.kind, 'locked');
-  assert.equal(locked.head, '한글 파일은 아직 읽지 못합니다.');
+  assert.equal(locked.head, '옛 Word 파일(.doc)은 아직 읽지 못합니다.');
   assert.match(locked.sub, /보내지 않았고, 무료 심사도 그대로입니다/);
-  assert.equal(solioBizplanScene({ ...base, notice: { code: 'PLAN_LOCKED', names: ['소개.pdf'] } }).head, 'PDF는 아직 읽지 못합니다.');
+  // PDF는 12-02부터 읽는다. 못 읽는 형식 장면이 아니다
+  assert.equal(solioBizplanScene({ ...base, notice: { code: 'PLAN_LOCKED', names: ['소개.pdf'] } }).kind, 'empty');
   const used = solioBizplanScene({ ...base, free: { limit: 3, used: 3, left: 0 }, notice: { code: 'FREE_USED_UP' }, view: view() });
   assert.equal(used.kind, 'used-up');
   assert.equal(used.main.act, 'past');
@@ -140,12 +141,16 @@ test('마지막 무료 심사가 실패로 끝나 다 쓴 화면도 까닭과 �
   assert.equal(solioBizplanScene({ ok: true, free: { limit: 3, used: 3, left: 0 }, notice: { code: 'FREE_USED_UP' }, view: {} }).notice, '');
 });
 
-test('못 읽는 파일 장면은 형식대로 말하고, 암호 걸린 Word는 놓는 자리 알림이다(검수 B4)', () => {
+test('못 읽는 파일 장면은 옛 Word만이고, 암호 걸린 Word는 놓는 자리 알림이다(검수 B4, 12-02 한글 · PDF 읽기)', () => {
   const at = names => solioBizplanScene({ ok: true, free: null, notice: { code: 'PLAN_LOCKED', names }, view: {} });
-  assert.equal(at(['소개.pdf']).head, 'PDF는 아직 읽지 못합니다.');
+  assert.equal(at(['옛.doc']).kind, 'locked');
   assert.equal(at(['옛.doc']).head, '옛 Word 파일(.doc)은 아직 읽지 못합니다.');
-  assert.equal(at(['소개.pdf', '옛.doc']).head, 'PDF와 옛 Word 파일은 아직 읽지 못합니다.');
-  assert.equal(at(['소개.pdf', '계획.hwp']).head, '한글 파일은 아직 읽지 못합니다.');
+  assert.equal(at(['옛.doc']).how, 'Word에서 「다른 이름으로 저장」을 눌러 Word 문서(.docx)로 저장해 놓아 주세요.');
+  // 한글 · PDF는 이제 본체가 읽는다. 못 읽는 형식 장면으로 보내지 않는다
+  assert.equal(at(['소개.pdf']).kind, 'empty');
+  const reads = solioBizplanScene({ ok: true, free: null, view: {} }).drop.reads;
+  assert.match(reads[0][1], /^Word\(\.docx\), 한글\(\.hwpx, \.hwp\), PDF/);
+  assert.match(reads[1][1], /^옛 Word\(\.doc\)\./);
   const docx = at(['계획.docx']);
   assert.equal(docx.kind, 'empty');
   assert.equal(docx.notice, '「계획.docx」를 열지 못했습니다. 암호가 걸렸거나 다른 프로그램이 쓰는 중인지 봐 주세요.');
@@ -191,6 +196,16 @@ test('받기가 실패하면 까닭이 눈에 보이는 알림 줄에도 선다(
   await room.act('save');
   assert.equal(room.scene().notice, '', '다음 동작이 되면 알림이 걷힌다');
   room.close();
+});
+
+test('한글 · PDF를 읽다 막힌 까닭을 파일 이름과 함께 말하고, 받기 · 고르기의 NOT_FOUND는 심사 기록을 말한다(다시 검수)', () => {
+  assert.equal(noticeText({ code: 'PDF_SCANNED', names: ['계획서.pdf'] }), '「계획서.pdf」는 종이를 스캔한 PDF라 글을 읽지 못했습니다. 글이 든 원본(Word나 한글 파일)을 놓아 주세요. 보낸 것은 없습니다.');
+  assert.equal(noticeText({ code: 'HWPX_ENCRYPTED', names: ['계획.hwpx'] }), '「계획.hwpx」에 암호가 걸려 열지 못했습니다. 암호를 풀고 다시 저장한 뒤 놓아 주세요. 보낸 것은 없습니다.');
+  assert.equal(noticeText({ code: 'HWP_DISTRIBUTION', names: ['양식.hwp'] }), '「양식.hwp」는 배포용 문서라 글을 꺼내지 못했습니다. 배포용으로 저장하기 전의 원본 파일을 놓아 주세요. 보낸 것은 없습니다.');
+  assert.equal(noticeText({ code: 'HWP_INVALID', names: ['계획.hwp'] }), '「계획.hwp」를 읽지 못했습니다. 파일이 깨졌거나 낯선 방식으로 저장됐을 수 있습니다. 한글이나 Word에서 다시 저장한 뒤 놓아 주세요. 보낸 것은 없습니다.');
+  assert.equal(actText('PLAN_READ_ONLY', 'save'), '한글(.hwp)과 PDF 계획서는 고친 새 파일을 만들지 못합니다. 미리 보기의 고친 문장을 계획서에 직접 옮겨 주세요.');
+  assert.equal(actText('NOT_FOUND', 'save'), '심사 결과를 찾지 못했습니다. 계획서를 다시 놓아 주세요.');
+  assert.equal(actText('NOT_FOUND', 'open'), '고친 파일을 찾지 못했습니다. 「추천대로 고친 새 파일 받기」로 다시 받아 주세요.');
 });
 
 test('심사 중 멈추기 옆 글은 첫 답을 받기 전과 뒤를 가른다', () => {
