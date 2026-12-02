@@ -134,7 +134,7 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
     check('firstrun 9b the arrow keys move the choice', s.steps[1].pick[0] === '*팀장 Claude 추천' && s.focus === 'arg:team:claude', s);
     await w.js("document.querySelector('#portal-entry [data-orb-arg=\"backup:later\"]').click();true");
     s = await settle(w, x => x.steps[3]?.value === '업무 폴더 보호는 나중에 시작합니다.');
-    check('firstrun 10 나중에 for the backup says it stays as a start card', s.steps[3].note === '「한 번에 처리」에 시작 카드로 남겨 둡니다.', s);
+    check('firstrun 10 나중에 for the backup says it stays as a start card', s.steps[3].note === '첫 화면 할 일 카드로 남겨 둡니다.', s);
     await capture(w, 'firstrun-change-1440-picked');
     await sizeTo(w, 390, 844);
     await capture(w, 'firstrun-change-390');

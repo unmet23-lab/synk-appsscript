@@ -135,12 +135,12 @@ export function firstrunPcStep(pc, features = {}, reading = false) {
 /* reading: 놓거나 고른 파일을 본체가 읽는 동안. 다 읽으면 컨트롤러가 사업계획서 방을 연다. 단추는 자리를 지키되 누를 수 없다(초점이 그 자리에 남는다) */
 function planStep(plan, reading = false) {
   const base = { id: 'plan', name: '사업계획서' };
-  if (plan.state === 'busy') return { ...base, value: plan.name ? `「${plan.name}」 파일을 심사하고 있습니다.` : '계획서를 심사하고 있습니다.', note: '다른 일을 하셔도 심사는 이어집니다. 끝나면 고칠 곳이 「한 번에 처리」에 섭니다.', act: { id: 'plan-open', label: '사업계획서 열기' } };
+  if (plan.state === 'busy') return { ...base, value: plan.name ? `「${plan.name}」 파일을 심사하고 있습니다.` : '계획서를 심사하고 있습니다.', note: '다른 일을 하셔도 심사는 이어집니다. 끝나면 직접 고칠 곳을 첫 화면 할 일 카드로 보여 드립니다.', act: { id: 'plan-open', label: '사업계획서 열기' } };
   if (plan.state === 'pending') return { ...base, value: plan.name ? `「${plan.name}」 파일을 받았습니다.` : '계획서를 받았습니다.', note: '보내기 전에 사업계획서 방에서 한 번 확인해 주세요.', act: { id: 'plan-open', label: '사업계획서 열기' } };
-  if (plan.state === 'read') return { ...base, value: plan.name ? `「${plan.name}」 파일을 심사했습니다.` : '계획서를 심사했습니다.', note: '결과는 사업계획서 방에 있고, 직접 정할 곳은 「한 번에 처리」에 섭니다.', act: { id: 'plan-open', label: '사업계획서 열기' } };
+  if (plan.state === 'read') return { ...base, value: plan.name ? `「${plan.name}」 파일을 심사했습니다.` : '계획서를 심사했습니다.', note: '결과는 사업계획서 방에 있고, 직접 정할 곳은 첫 화면 할 일 카드에 있습니다.', act: { id: 'plan-open', label: '사업계획서 열기' } };
   if (reading) return { ...base, value: '계획서를 읽고 있습니다.', note: '다 읽으면 사업계획서 방으로 넘어갑니다.', act: { id: 'plan-pick', label: '파일 고르기', off: true }, busy: true };
   const free = plan.free > 0 ? `무료 심사가 ${plan.free}번 남았습니다. ` : '';
-  return { ...base, value: '계획서를 이 카드에 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.', note: `${free}지금 없으면 넘어가도 됩니다. 「한 번에 처리」에 할 일로 남겨 둡니다.`, act: { id: 'plan-pick', label: '파일 고르기' }, drop: true };
+  return { ...base, value: '계획서를 이 카드에 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.', note: `${free}지금 없으면 넘어가도 됩니다. 첫 화면 할 일 카드로 남겨 둡니다.`, act: { id: 'plan-pick', label: '파일 고르기' }, drop: true };
 }
 
 /* ── 카드 한 장 ──
@@ -167,14 +167,14 @@ export function firstrunScene(input = {}) {
     // 설정에서 다시 열었으면 앞서 고른 값에서 시작한다(「나중에」를 골랐던 회원에게 「이대로 시작」이 보호를 켜지 않게, 검수 A2)
     backup = BACKUP_MARKS.includes(choice.backup) ? choice.backup : BACKUP_MARKS.includes(memo?.backup) ? memo.backup : 'on';
     steps.push({ id: 'turn', name: '켤 기능', value: backup === 'on' ? '업무 폴더 보호를 시작합니다.' : '업무 폴더 보호는 나중에 시작합니다.',
-      note: backup === 'on' ? can.how : '「한 번에 처리」에 시작 카드로 남겨 둡니다.',
+      note: backup === 'on' ? can.how : '첫 화면 할 일 카드로 남겨 둡니다.',
       pick: change ? { label: '업무 폴더 보호', options: [{ id: 'backup:on', label: '지금 시작', on: backup === 'on', rec: true }, { id: 'backup:later', label: '나중에', on: backup === 'later', rec: false }] } : null });
   }
   steps.forEach((s, i) => { s.no = String(i + 1).padStart(2, '0'); });
   const choosable = steps.some(s => s.id === 'team' || s.id === 'turn');
   return {
     // 설정에서 다시 연 카드는 꼬리표와 첫 문장이 다르고, 적지도 켜지도 않고 내리는 「닫기」가 있다(Fable F4)
-    meta: '처음 안내', tag: reopen ? '설정에서 다시 열었습니다' : '처음 한 번만 섭니다',
+    meta: '처음 안내', tag: reopen ? '설정에서 다시 열었습니다' : '처음 한 번만 나옵니다',
     say: reopen ? '맞춰 둔 값을 다시 봅니다.' : '처음 한 번만 맞춰 두면 다음부터 묻지 않습니다.',
     then: reopen ? (choosable ? '바꾸고 싶은 것만 「바꾸기」에서 고르고 「이대로 시작」을 누르세요.' : '「이대로 시작」을 누르면 이대로 씁니다. 보기만 하셨다면 「닫기」를 누르세요.')
       : choosable ? '추천대로 채워 두었습니다. 다르게 고르고 싶은 것만 「바꾸기」에서 바꾸세요.' : '추천대로 채워 두었습니다. 「이대로 시작」을 누르면 이대로 씁니다.',

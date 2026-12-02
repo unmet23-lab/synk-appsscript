@@ -69,7 +69,7 @@ test('a plain member sees two steps (the plan and this PC); no 바꾸기 when th
   const sc = firstrunScene({ plan: bizEmpty(), pc: pcOf(), features: {} });
   assert.deepEqual(sc.steps.map(s => [s.no, s.id]), [['01', 'plan'], ['02', 'pc']]);
   assert.equal(sc.steps[0].value, '계획서를 이 카드에 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.');
-  assert.equal(sc.steps[0].note, '무료 심사가 3번 남았습니다. 지금 없으면 넘어가도 됩니다. 「한 번에 처리」에 할 일로 남겨 둡니다.');
+  assert.equal(sc.steps[0].note, '무료 심사가 3번 남았습니다. 지금 없으면 넘어가도 됩니다. 첫 화면 할 일 카드로 남겨 둡니다.');
   assert.deepEqual(sc.steps[0].act, { id: 'plan-pick', label: '파일 고르기' });
   assert.deepEqual([sc.main.label, sc.change, sc.drop], ['이대로 시작', null, true]);
   assert.deepEqual(firstrunScene({ plan: bizEmpty(), pc: null, pcOn: false, features: {} }).steps.map(s => s.id), ['plan'], '진단 다리가 없는 판에는 이 PC 단계가 없다');
