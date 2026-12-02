@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { createQueries } from './messenger-schema.mjs';
 
 const iso = value => value == null ? null : new Date(value).toISOString();
 export function createVoiceSharing({ db, now, fail, provider, validateRequestId, permissionFor, encryptionReady, fenceCredential, invalidate, publish, meter }) {
-  const one = (sql, ...args) => db.prepare(sql).get(...args);
-  const all = (sql, ...args) => db.prepare(sql).all(...args);
-  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  const { one, all, run } = createQueries(db);
   db.exec(`CREATE TABLE IF NOT EXISTS voice_shares (
     id TEXT PRIMARY KEY,admission_id TEXT NOT NULL REFERENCES voice_admissions(id) ON DELETE CASCADE,
     request_id TEXT NOT NULL,with_audio INTEGER NOT NULL,state TEXT NOT NULL CHECK(state IN ('starting','sharing','stopping','ended')),
@@ -59,6 +58,11 @@ export function createVoiceSharing({ db, now, fail, provider, validateRequestId,
   }
   return {
     current: admissionId => shape(current(admissionId)), permissions, stop, reconcile,
+    currentFor(admissionIds) {
+      if (!admissionIds.length) return new Map();
+      const rows = all("SELECT * FROM voice_shares WHERE admission_id IN (SELECT value FROM json_each(?)) AND state<>'ended'", JSON.stringify(admissionIds));
+      return new Map(rows.map(row => [row.admission_id, shape(row)]));
+    },
     cancelStart(admission, input) {
       const requestId = startRequest(input);
       const prior = one('SELECT * FROM voice_shares WHERE admission_id=? AND request_id=?', admission.id, requestId);

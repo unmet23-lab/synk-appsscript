@@ -26,6 +26,12 @@ export function createCollaborationService({ db, assert, textField, now, transac
     const ids = all('SELECT channel_id FROM memberships WHERE user_id=?', userId).map(row => row.channel_id);
     return JSON.stringify([...(authorizedChannelIds ? authorizedChannelIds(userId, ids) : ids.filter(id => accessible(userId, id)))]);
   }
+  // Page membership, ordering and hydration must see the same committed rows.
+  // Only synchronous local reads run here. Adapters and reminder delivery run outside.
+  function readSnapshot(read) {
+    db.exec('SAVEPOINT collaboration_read');
+    try { return withMemberSnapshot(read); } finally { db.exec('RELEASE collaboration_read'); }
+  }
   function listPage(sql, args, query, key, shapePage) {
     const { offset, limit } = pagination(query);
     const rows = all(sql + ' LIMIT ? OFFSET ?', ...args, limit + 1, offset);
@@ -118,7 +124,7 @@ export function createCollaborationService({ db, assert, textField, now, transac
   }
   function reminderShape(row) { return row ? { id: row.id, messageId: String(row.message_id), channelId: row.channel_id ?? one('SELECT channel_id FROM messages WHERE id=?', row.message_id)?.channel_id, remindAt: row.remind_at, createdAt: row.created_at, deliveredAt: row.delivered_at } : null; }
   const readAccess = membershipVisible && roleCanPost && createPageAccessReader({ all, members, membershipVisible, roleCanPost, integrated });
-  const productivity = createProductivityService({ db, unitOfWork, assert, textField, now, transaction, activeUser, accessible, channelMembers, requireChannel, requireMessage, requirePosting, messageShape, publish, notify, mode, kstDate, pagination, listPage, visibleRooms, messagesById, readAccess, withMemberSnapshot, backgroundJobsEnabled, workNotificationsEnabled });
+  const productivity = createProductivityService({ db, unitOfWork, assert, textField, now, transaction, activeUser, accessible, channelMembers, requireChannel, requireMessage, requirePosting, messageShape, publish, notify, mode, kstDate, pagination, listPage, visibleRooms, messagesById, readAccess, readSnapshot, backgroundJobsEnabled, workNotificationsEnabled });
   const { taskShape } = productivity;
   function messageShape(message, userId, options = {}) {
     return { ...baseMessageShape(message, userId), ...messageExtras(message, userId, options) };
@@ -155,58 +161,63 @@ export function createCollaborationService({ db, assert, textField, now, transac
     return [...due, ...external, ...personal];
   }
   function visibleNotifications(userId, { hydrate = true, id = null } = {}) {
-    const args = [userId, visibleRooms(userId)];
-    if (id !== null) args.push(id);
-    const rows = all(`SELECT n.id,n.kind,n.message_id,n.created_at,n.read_at FROM notifications n JOIN messages m ON m.id=n.message_id
-      WHERE n.user_id=? AND m.channel_id IN (SELECT value FROM json_each(?)) ${id === null ? '' : 'AND n.id=?'}
-      ORDER BY n.created_at DESC,n.rowid`, ...args);
+    const select = `SELECT n.id,n.kind,n.message_id,n.created_at,n.read_at,m.channel_id
+      FROM notifications n JOIN messages m ON m.id=n.message_id WHERE n.user_id=?`;
+    let rows;
+    if (id === null) {
+      rows = all(select + ' AND m.channel_id IN (SELECT value FROM json_each(?)) ORDER BY n.created_at DESC,n.rowid', userId, visibleRooms(userId));
+    } else {
+      const row = one(select + ' AND n.id=?', userId, id);
+      rows = row && accessible(userId, row.channel_id) ? [row] : [];
+    }
     const shaped = hydrate && messagesById(rows.map(row => row.message_id), userId);
     const local = rows.map(row => ({ id: row.id, kind: row.kind, message: hydrate ? shaped.get(String(row.message_id)) : null,
       createdAt: row.created_at, readAt: row.read_at, _source: 'message' }));
     return [...local, ...otherNotifications(userId)].sort(newestNotification);
   }
-  function notificationWindow(userId, channelIds, unreadOnly, start, end, total) {
-    if (end <= start) return [];
+  function notificationWindow(userId, roomIds, unreadOnly, start, size) {
     const from = `FROM notifications n JOIN messages m ON m.id=n.message_id
       WHERE n.user_id=? AND m.channel_id IN (SELECT value FROM json_each(?))
       ${unreadOnly ? "AND (n.read_at IS NULL OR n.read_at='')" : ''}`;
-    const args = [userId, JSON.stringify(channelIds)];
+    const args = [userId, roomIds];
     const select = `SELECT n.id,n.kind,n.message_id AS messageId,n.created_at AS createdAt,n.read_at AS readAt ${from}`;
-    const before = start > 0 ? 1 : 0, after = end < total ? 1 : 0;
-    const rows = all(`${select} ORDER BY n.created_at DESC, n.rowid LIMIT ? OFFSET ?`, ...args, end - start + before + after, start - before);
-    const window = rows.slice(before, before + end - start);
+    const before = start > 0 ? 1 : 0;
+    const rows = all(`${select} ORDER BY n.created_at DESC, n.rowid LIMIT ? OFFSET ?`, ...args, size + before + 1, start - before);
+    const window = rows.slice(before, before + size);
     if (!window.length) return [];
     const first = window[0].createdAt, last = window.at(-1).createdAt;
     const cutsFirst = before && rows[0].createdAt === first;
-    const cutsLast = after && rows.at(-1).createdAt === last;
+    const cutsLast = rows.length > before + size && rows.at(-1).createdAt === last;
     if (!cutsFirst && !cutsLast) return window.sort(newestNotification);
     // One timestamp can straddle the SQL page. Sort only the affected ties
     // with the existing JS collation, including older, non-UUID identifiers.
     const ties = [...new Set([...(cutsFirst ? [first] : []), ...(cutsLast ? [last] : [])])];
     const tiedRows = all(`${select} AND n.created_at IN (SELECT value FROM json_each(?)) ORDER BY n.rowid`, ...args, JSON.stringify(ties));
     const skip = cutsFirst ? start - one(`SELECT COUNT(*) AS n ${from} AND n.created_at>?`, ...args, first).n : 0;
-    return [...window.filter(row => !ties.includes(row.createdAt)), ...tiedRows].sort(newestNotification).slice(skip, skip + end - start);
+    return [...window.filter(row => !ties.includes(row.createdAt)), ...tiedRows].sort(newestNotification).slice(skip, skip + size);
   }
   function notificationPage(userId, query) {
     const { offset, limit } = pagination(query), unreadOnly = query.get('unread') === '1';
     // Personal invitations may refresh the company directory. Resolve them
     // before determining which rooms still contribute to the local page.
     const other = otherNotifications(userId);
-    const grouped = all(`SELECT m.channel_id,COUNT(*) AS total,SUM(n.read_at IS NULL OR n.read_at='') AS unread
-      FROM notifications n JOIN messages m ON m.id=n.message_id WHERE n.user_id=? GROUP BY m.channel_id`, userId);
-    const candidateIds = grouped.map(row => row.channel_id);
-    const allowed = authorizedChannelIds ? authorizedChannelIds(userId, candidateIds) : new Set(candidateIds.filter(id => accessible(userId, id)));
-    const rooms = grouped.filter(row => allowed.has(row.channel_id));
-    const localUnread = rooms.reduce((sum, row) => sum + row.unread, 0);
-    const unreadCount = localUnread + other.filter(row => !row.readAt).length;
+    return readSnapshot(() => mergeNotificationPage(userId, other, unreadOnly, offset, limit));
+  }
+  function localUnreadCount(userId, roomIds) {
+    return one(`SELECT COUNT(*) AS n FROM notifications n JOIN messages m ON m.id=n.message_id
+      WHERE n.user_id=? AND (n.read_at IS NULL OR n.read_at='') AND m.channel_id IN (SELECT value FROM json_each(?))`, userId, roomIds).n;
+  }
+  function mergeNotificationPage(userId, other, unreadOnly, offset, limit) {
+    const rooms = visibleRooms(userId);
+    const unreadCount = localUnreadCount(userId, rooms) + other.filter(row => !row.readAt).length;
     const extra = unreadOnly ? other.filter(row => !row.readAt) : other;
-    const localTotal = unreadOnly ? localUnread : rooms.reduce((sum, row) => sum + row.total, 0);
-    const hasMore = offset + limit < localTotal + extra.length;
-    // Even if every adapter entry precedes the local ones, these first local
-    // entries precede the requested page. Deep offsets need no full prefix.
-    const start = Math.max(0, offset - extra.length), end = Math.min(localTotal, offset + limit);
-    const local = notificationWindow(userId, rooms.map(row => row.channel_id), unreadOnly, start, end, localTotal);
-    const page = [...local, ...extra].sort(newestNotification).slice(offset - start, offset - start + limit);
+    // Even when all adapter rows sort first, earlier local rows cannot reach this
+    // page. One extra merged item answers hasMore without counting read history.
+    const start = Math.max(0, offset - extra.length), skip = offset - start;
+    const local = notificationWindow(userId, rooms, unreadOnly, start, skip + limit + 1);
+    const candidates = [...local, ...extra].sort(newestNotification).slice(skip);
+    const hasMore = candidates.length > limit;
+    const page = candidates.slice(0, limit);
     const ids = page.filter(row => !row._source).map(row => row.messageId);
     const messages = ids.length ? all('SELECT * FROM messages WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(ids)) : [];
     const shaped = new Map(messages.length ? messageShapes(messages, userId).map(message => [message.id, message]) : []);
@@ -220,18 +231,52 @@ export function createCollaborationService({ db, assert, textField, now, transac
   function unreadCount(userId) {
     // Count notification rows, not messages: one message can have several kinds.
     // Keep the same live room authorization without constructing message details.
-    const rooms = all("SELECT m.channel_id,COUNT(*) AS unread FROM notifications n JOIN messages m ON m.id=n.message_id WHERE n.user_id=? AND (n.read_at IS NULL OR n.read_at='') GROUP BY m.channel_id", userId);
-    const allowed = rooms.length && authorizedChannelIds ? authorizedChannelIds(userId, rooms.map(row => row.channel_id)) : null;
-    const messages = rooms.filter(row => allowed ? allowed.has(row.channel_id) : accessible(userId, row.channel_id)).reduce((sum, row) => sum + row.unread, 0);
+    const messages = readSnapshot(() => localUnreadCount(userId, visibleRooms(userId)));
     const other = [...productivity.dueNotifications(userId), ...(externalNotifications?.list(userId) || []), ...(personalNotifications?.list(userId) || [])];
     return messages + other.filter(row => !row.readAt).length;
   }
+  function markSelectedRead(userId, selected) {
+    const pending = [];
+    const flush = () => {
+      if (pending.length === 1) {
+        const [[id, timestamp]] = pending;
+        run('UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND user_id=?', timestamp, id, userId);
+      } else if (pending.length) {
+        // Each notification retains its own clock observation, including
+        // already-read rows. A bounded object also supports arbitrary legacy IDs.
+        run(`UPDATE notifications AS n SET read_at=COALESCE(n.read_at,item.value)
+          FROM json_each(?) item WHERE n.id=item.key AND n.user_id=?`, JSON.stringify(Object.fromEntries(pending)), userId);
+      }
+      pending.length = 0;
+    };
+    transaction(() => {
+      for (const row of selected) {
+        if (row._source === 'message') {
+          const timestamp = now();
+          // A legacy SQL NULL never matched the original WHERE id=? update.
+          if (row.id !== null) pending.push([row.id, timestamp]);
+          if (pending.length === 250) flush();
+        } else if (row._source === 'due') {
+          flush();
+          productivity.readDueNotification(userId, row.id);
+        }
+      }
+      flush();
+    });
+  }
   function notificationsForPush(userId) {
     if (!activeUser(userId)) return [];
-    return visibleNotifications(userId).filter(row => {
-      const channelId = row.message?.channelId;
-      return row.pushEligible !== false && (!channelId || mode(userId, channelId) !== 'mute' && !one('SELECT deleted_at FROM channels WHERE id=?', channelId)?.deleted_at);
-    }).map(({ _source, ...row }) => row);
+    // Adapters can refresh the directory. Inspect room preferences after all of
+    // them have returned, in the same order as the per-notification checks.
+    const rows = visibleNotifications(userId);
+    const rooms = new Set(rows.map(row => row.message?.channelId).filter(Boolean));
+    const blocked = new Set(rooms.size ? all(`SELECT room.value AS id FROM json_each(?) room
+      LEFT JOIN channels c ON c.id=room.value
+      LEFT JOIN channel_notifications n ON n.channel_id=room.value AND n.user_id=?
+      WHERE (c.deleted_at IS NOT NULL AND c.deleted_at<>'') OR n.mode='mute'`,
+      JSON.stringify([...rooms]), userId).map(row => row.id) : []);
+    return rows.filter(row => row.pushEligible !== false && !blocked.has(row.message?.channelId))
+      .map(({ _source, ...row }) => row);
   }
   function deliverReminders() {
     // Notifications/reminders GET must not drain restored pending reminders either.
@@ -248,6 +293,48 @@ export function createCollaborationService({ db, assert, textField, now, transac
     });
     for (const [userId, channelId] of changed) publish('notification', channelId, userId);
   }
+  function savedPage(userId, query) {
+    return listPage(`SELECT m.* FROM saved_messages s JOIN messages m ON m.id=s.message_id
+      WHERE s.user_id=? AND m.channel_id IN (SELECT value FROM json_each(?)) ORDER BY s.created_at DESC,s.message_id DESC`,
+      [userId, visibleRooms(userId)], query, 'messages', rows => messageShapes(rows, userId));
+  }
+  function remindersPage(userId, query) {
+    const status = query.get('status') || 'all'; assert(['all', 'pending', 'due'].includes(status), 400, '다시 볼 목록을 불러오지 못했어요. 새로고침해 주세요.');
+    const filter = status === 'pending' ? "AND (r.delivered_at IS NULL OR r.delivered_at='')" : status === 'due' ? "AND r.delivered_at IS NOT NULL AND r.delivered_at<>''" : '';
+    return listPage(`SELECT r.*,m.channel_id FROM message_reminders r JOIN messages m ON m.id=r.message_id
+      WHERE r.user_id=? AND m.channel_id IN (SELECT value FROM json_each(?)) ${filter} ORDER BY r.remind_at,r.id`,
+      [userId, visibleRooms(userId)], query, 'reminders', rows => {
+        const messages = messagesById(rows.map(row => row.message_id), userId);
+        return rows.map(row => ({ ...reminderShape(row), message: messages.get(String(row.message_id)) }));
+      });
+  }
+  function tasksPage(userId, query) {
+    const scope = query.get('scope') || 'mine', channelId = query.get('channelId'), status = query.get('status') || 'all';
+    assert(['mine', 'channel', 'all'].includes(scope) && ['all', 'todo', 'doing', 'done'].includes(status), 400, '할 일 목록 조건을 다시 골라 주세요.');
+    if (scope === 'channel') assert(channelId, 400, '할 일을 볼 대화방을 골라 주세요.'); if (channelId) requireChannel(userId, channelId);
+    const filters = ['m.channel_id IN (SELECT value FROM json_each(?))'], args = [visibleRooms(userId)];
+    if (scope === 'mine') { filters.push('t.assignee_id=?'); args.push(userId); }
+    if (channelId) { filters.push('m.channel_id=?'); args.push(channelId); }
+    if (status !== 'all') { filters.push('t.status=?'); args.push(status); }
+    return listPage(`SELECT t.message_id FROM message_tasks t JOIN messages m ON m.id=t.message_id
+      WHERE ${filters.join(' AND ')} ORDER BY (t.due_date IS NULL),t.due_date,t.created_at DESC,t.rowid`,
+      args, query, 'tasks', rows => {
+        const messages = messagesById(rows.map(row => row.message_id), userId);
+        return rows.map(row => { const message = messages.get(String(row.message_id)); return { ...message.task, message }; });
+      });
+  }
+  function searchPage(userId, query) {
+    const q = textField(query.get('q') ?? '', '검색어', 200), channelId = query.get('channelId'), authorId = query.get('authorId'), from = query.get('from'), to = query.get('to'), fileType = query.get('fileType') || 'all';
+    const { offset, limit } = pagination(query);
+    if (channelId) requireChannel(userId, channelId);
+    if (from) kstDate(from, '시작 날짜'); if (to) kstDate(to, '끝 날짜'); assert(!from || !to || from <= to, 400, '끝 날짜를 시작 날짜보다 뒤로 골라 주세요.');
+    assert(!authorId || (typeof authorId === 'string' && authorId.length <= 100), 400, '작성자를 다시 골라 주세요.');
+    assert(['all', 'any', 'image', 'video', 'audio', 'document', 'archive', 'other'].includes(fileType), 400, '파일 종류를 다시 골라 주세요.');
+    const escaped = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+    const rows = all(`SELECT m.* FROM messages m JOIN memberships c ON c.channel_id=m.channel_id AND c.user_id=? JOIN channels r ON r.id=m.channel_id WHERE r.deleted_at IS NULL AND (r.scope<>'team' OR ?=1) AND m.body LIKE ? ESCAPE '\\' AND (? IS NULL OR m.channel_id=?) AND (? IS NULL OR m.user_id=?) AND (? IS NULL OR m.created_at>=?) AND (? IS NULL OR m.created_at<?) AND (?='all' OR EXISTS(SELECT 1 FROM files f WHERE f.message_id=m.id AND (?='any' OR (${fileTypeSql})=?))) ORDER BY m.id DESC LIMIT ? OFFSET ?`, userId, integrated ? 1 : 0, escaped, channelId, channelId, authorId, authorId, from, from ? new Date(`${from}T00:00:00+09:00`).toISOString() : null, to, to ? new Date(Date.parse(`${to}T00:00:00+09:00`) + 86400000).toISOString() : null, fileType, fileType, fileType, limit + 1, offset);
+    return { messages: messageShapes(rows.slice(0, limit), userId), hasMore: rows.length > limit, nextOffset: rows.length > limit ? offset + limit : null };
+  }
+  const listReaders = new Map([['/api/saved', savedPage], ['/api/reminders', remindersPage], ['/api/tasks', tasksPage], ['/api/search', searchPage]]);
   function personalMutation(p, method) {
     return (method === 'PATCH' && p === '/api/workday/notifications') || (method === 'POST' && p === '/api/catch-up/read') || (method === 'POST' && /^\/api\/channels\/[^/]+\/(leave|restore)$/.test(p)) || (method === 'PATCH' && /^\/api\/channels\/[^/]+\/notifications$/.test(p)) || (method === 'POST' && /^\/api\/notifications\/(?:[^/]+\/read|read-all)$/.test(p)) || (['POST', 'DELETE'].includes(method) && /^\/api\/messages\/\d+\/save$/.test(p)) || (['PUT', 'DELETE'].includes(method) && /^\/api\/messages\/\d+\/reminder$/.test(p)) || (method === 'POST' && /^\/api\/messages\/\d+\/ack$/.test(p));
   }
@@ -273,10 +360,7 @@ export function createCollaborationService({ db, assert, textField, now, transac
       const rows = visibleNotifications(user.id, { hydrate: false, id: notificationId });
       if (p !== '/api/notifications/read-all') assert(rows.some(row => row.id === notificationId), 404, '알림을 찾지 못했어요. 알림 목록을 새로 불러와 주세요.');
       const selected = rows.filter(row => p === '/api/notifications/read-all' || row.id === notificationId);
-      transaction(() => { for (const row of selected) {
-        if (row._source === 'message') run('UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND user_id=?', now(), row.id, user.id);
-        else if (row._source === 'due') productivity.readDueNotification(user.id, row.id);
-      } });
+      markSelectedRead(user.id, selected);
       // Personal source authorization can synchronize the company roster too.
       for (const row of selected) if (row._source === 'personal') personalNotifications.read(user.id, row.id);
       // Customer notifications live in the company database. Never put those
@@ -326,53 +410,14 @@ export function createCollaborationService({ db, assert, textField, now, transac
       }
       return true;
     }
-    if (method === 'GET' && p === '/api/saved') {
-      const page = listPage(`SELECT m.* FROM saved_messages s JOIN messages m ON m.id=s.message_id
-        WHERE s.user_id=? AND m.channel_id IN (SELECT value FROM json_each(?)) ORDER BY s.created_at DESC,s.message_id DESC`,
-        [user.id, visibleRooms(user.id)], url.searchParams, 'messages', rows => messageShapes(rows, user.id));
-      respond(200, page); return true;
-    }
-    if (method === 'GET' && p === '/api/reminders') {
-      deliverReminders(); const status = url.searchParams.get('status') || 'all'; assert(['all', 'pending', 'due'].includes(status), 400, '다시 볼 목록을 불러오지 못했어요. 새로고침해 주세요.');
-      const filter = status === 'pending' ? "AND (r.delivered_at IS NULL OR r.delivered_at='')" : status === 'due' ? "AND r.delivered_at IS NOT NULL AND r.delivered_at<>''" : '';
-      const page = listPage(`SELECT r.*,m.channel_id FROM message_reminders r JOIN messages m ON m.id=r.message_id
-        WHERE r.user_id=? AND m.channel_id IN (SELECT value FROM json_each(?)) ${filter} ORDER BY r.remind_at,r.id`,
-        [user.id, visibleRooms(user.id)], url.searchParams, 'reminders', rows => {
-          const messages = messagesById(rows.map(row => row.message_id), user.id);
-          return rows.map(row => ({ ...reminderShape(row), message: messages.get(String(row.message_id)) }));
-        });
-      respond(200, page); return true;
-    }
-    if (method === 'GET' && p === '/api/tasks') {
-      const scope = url.searchParams.get('scope') || 'mine', channelId = url.searchParams.get('channelId'), status = url.searchParams.get('status') || 'all';
-      assert(['mine', 'channel', 'all'].includes(scope) && ['all', 'todo', 'doing', 'done'].includes(status), 400, '할 일 목록 조건을 다시 골라 주세요.');
-      if (scope === 'channel') assert(channelId, 400, '할 일을 볼 대화방을 골라 주세요.'); if (channelId) requireChannel(user.id, channelId);
-      const filters = ['m.channel_id IN (SELECT value FROM json_each(?))'], args = [visibleRooms(user.id)];
-      if (scope === 'mine') { filters.push('t.assignee_id=?'); args.push(user.id); }
-      if (channelId) { filters.push('m.channel_id=?'); args.push(channelId); }
-      if (status !== 'all') { filters.push('t.status=?'); args.push(status); }
-      const page = listPage(`SELECT t.message_id FROM message_tasks t JOIN messages m ON m.id=t.message_id
-        WHERE ${filters.join(' AND ')} ORDER BY (t.due_date IS NULL),t.due_date,t.created_at DESC,t.rowid`,
-        args, url.searchParams, 'tasks', rows => {
-          const messages = messagesById(rows.map(row => row.message_id), user.id);
-          return rows.map(row => { const message = messages.get(String(row.message_id)); return { ...message.task, message }; });
-        });
-      respond(200, page); return true;
-    }
-    if (method === 'GET' && p === '/api/search') {
-      const q = textField(url.searchParams.get('q') ?? '', '검색어', 200), channelId = url.searchParams.get('channelId'), authorId = url.searchParams.get('authorId'), from = url.searchParams.get('from'), to = url.searchParams.get('to'), fileType = url.searchParams.get('fileType') || 'all';
-      const { offset, limit } = pagination(url.searchParams);
-      if (channelId) requireChannel(user.id, channelId);
-      if (from) kstDate(from, '시작 날짜'); if (to) kstDate(to, '끝 날짜'); assert(!from || !to || from <= to, 400, '끝 날짜를 시작 날짜보다 뒤로 골라 주세요.');
-      assert(!authorId || (typeof authorId === 'string' && authorId.length <= 100), 400, '작성자를 다시 골라 주세요.');
-      assert(['all', 'any', 'image', 'video', 'audio', 'document', 'archive', 'other'].includes(fileType), 400, '파일 종류를 다시 골라 주세요.');
-      const escaped = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-      const rows = all(`SELECT m.* FROM messages m JOIN memberships c ON c.channel_id=m.channel_id AND c.user_id=? JOIN channels r ON r.id=m.channel_id WHERE r.deleted_at IS NULL AND (r.scope<>'team' OR ?=1) AND m.body LIKE ? ESCAPE '\\' AND (? IS NULL OR m.channel_id=?) AND (? IS NULL OR m.user_id=?) AND (? IS NULL OR m.created_at>=?) AND (? IS NULL OR m.created_at<?) AND (?='all' OR EXISTS(SELECT 1 FROM files f WHERE f.message_id=m.id AND (?='any' OR (${fileTypeSql})=?))) ORDER BY m.id DESC LIMIT ? OFFSET ?`, user.id, integrated ? 1 : 0, escaped, channelId, channelId, authorId, authorId, from, from ? new Date(`${from}T00:00:00+09:00`).toISOString() : null, to, to ? new Date(Date.parse(`${to}T00:00:00+09:00`) + 86400000).toISOString() : null, fileType, fileType, fileType, limit + 1, offset);
-      respond(200, { messages: messageShapes(rows.slice(0, limit), user.id), hasMore: rows.length > limit, nextOffset: rows.length > limit ? offset + limit : null }); return true;
+    if (method === 'GET') {
+      if (p === '/api/reminders') deliverReminders();
+      const reader = listReaders.get(p);
+      if (reader) { respond(200, readSnapshot(() => reader(user.id, url.searchParams))); return true; }
     }
     return false;
   }
-  return { unitOfWork, prepareMessage, applyMessage, notifyMessage, messageShape, messageShapes, messageExtras, notificationMode: mode, unreadCount, deliverReminders, personalMutation, handle, productivity, setExternalNotifications, setPersonalNotifications, notificationsForPush, notifyExternal: userId => publish('notification', null, userId) };
+  return { unitOfWork, readSnapshot, prepareMessage, applyMessage, notifyMessage, messageShape, messageShapes, messageExtras, notificationMode: mode, unreadCount, deliverReminders, personalMutation, handle, productivity, setExternalNotifications, setPersonalNotifications, notificationsForPush, notifyExternal: userId => publish('notification', null, userId) };
 }
 
 function byMessage(rows) {
@@ -395,100 +440,124 @@ export function formatBaseMessage(m, { user, files, reactions, parent, parentUse
   };
 }
 
-function formatMessageExtras(message, mentions, acknowledgers, userId, task, saved, reminder) {
-  return {
-    mentions, workspaceLink: message.workspace_link ? JSON.parse(message.workspace_link) : null,
-    task, saved, reminder, ackRequired: Boolean(message.ack_required),
-    acknowledged: acknowledgers.includes(userId), ackCount: acknowledgers.length,
-  };
+function formatMessageExtras(message, mentions, acknowledgers, userId, task, saved, reminder, result = {}) {
+  result.mentions = mentions;
+  result.workspaceLink = message.workspace_link ? JSON.parse(message.workspace_link) : null;
+  result.task = task;
+  result.saved = saved;
+  result.reminder = reminder;
+  result.ackRequired = Boolean(message.ack_required);
+  result.acknowledged = acknowledgers.includes(userId);
+  result.ackCount = acknowledgers.length;
+  return result;
 }
 
 function createPageAccessReader({ all, members, membershipVisible, roleCanPost, integrated }) {
-  return function readAccess(rows, participants) {
-    const inPage = 'IN (SELECT value FROM json_each(?))';
-    const channels = JSON.stringify([...new Set(rows.map(row => row.channel_id))]);
-    const people = new Map(members().map(user => [user.id, user]));
+  return function readAccess(rows, participants, peopleOnPage = members()) {
+    const channelIds = new Set();
+    for (const row of rows) channelIds.add(row.channel_id);
+    const people = new Map();
+    for (const person of peopleOnPage) people.set(person.id, person);
     const activeUser = id => people.get(id) || null;
-    const channelById = new Map(all(`SELECT * FROM channels WHERE id ${inPage}`, channels).map(row => [row.id, row]));
-    const membership = new Map();
-    for (const row of all(`SELECT channel_id,user_id FROM memberships WHERE channel_id ${inPage} AND user_id ${inPage}`, channels, JSON.stringify([...participants]))) {
-      if (!membership.has(row.channel_id)) membership.set(row.channel_id, new Set());
-      membership.get(row.channel_id).add(row.user_id);
+    const roomAccess = new Map();
+    for (const row of all(`SELECT c.*, (SELECT json_group_array(m.user_id) FROM memberships m
+        WHERE m.channel_id=c.id AND m.user_id IN (SELECT value FROM json_each(?))) AS participant_ids
+      FROM json_each(?) page CROSS JOIN channels c ON c.id=page.value`,
+      JSON.stringify([...participants]), JSON.stringify([...channelIds]))) {
+      roomAccess.set(row.id, { row, joined: new Set(JSON.parse(row.participant_ids)) });
     }
-    const accessible = (id, channel) => Boolean(activeUser(id) && membership.get(channel)?.has(id) && membershipVisible(channelById.get(channel), id));
-    const canPost = (id, channel) => accessible(id, channel) && roleCanPost(channelById.get(channel), integrated ? activeUser(id).companyRole : activeUser(id).role);
+    function accessible(id, channel) {
+      const access = roomAccess.get(channel);
+      return Boolean(people.has(id) && access?.joined.has(id) && membershipVisible(access.row, id));
+    }
+    const canPost = (id, channel) => accessible(id, channel) && roleCanPost(roomAccess.get(channel).row, integrated ? activeUser(id).companyRole : activeUser(id).role);
 
-    return { activeUser, accessible, canPost };
+    return { activeUser, accessible, canPost, channelIds };
   };
 }
 
 // The caller has already selected a page. Recheck its rooms in bulk and keep
 // related messages in the same room as the row that references them.
-export function createMessagePageReader({ all, assert, members, publicUser, fileShape, membershipVisible, roleCanPost, integrated }) {
+export function createMessagePageReader({ all, assert, members, pageMembers = members, publicUser, fileShape, membershipVisible, roleCanPost, integrated }) {
   const readAccess = createPageAccessReader({ all, members, membershipVisible, roleCanPost, integrated });
   return function readMessagePage(rows, userId, taskShape, date = null) {
     if (!rows.length) return [];
-    const ids = JSON.stringify(rows.map(row => row.id));
+    const messages = new Map();
+    for (const row of rows) messages.set(row.id, row);
+    const ids = JSON.stringify([...messages.keys()]);
     const inPage = 'IN (SELECT value FROM json_each(?))';
-    const tasks = new Map(all(`SELECT * FROM message_tasks WHERE message_id ${inPage}`, ids).map(row => [row.message_id, row]));
-    const ackRows = all(`SELECT message_id,user_id FROM announcement_acks WHERE message_id ${inPage}`, ids);
+    const tasks = new Map(all('SELECT t.* FROM json_each(?) page CROSS JOIN message_tasks t ON t.message_id=page.value', ids).map(row => [row.message_id, row]));
+    const ackRows = all('SELECT a.message_id,a.user_id FROM json_each(?) page CROSS JOIN announcement_acks a ON a.message_id=page.value', ids);
     const acks = byMessage(ackRows);
     const participants = new Set([userId, ...ackRows.map(row => row.user_id)]);
     for (const task of tasks.values()) {
       participants.add(task.assignee_id);
       if (task.reviewer_id) participants.add(task.reviewer_id);
     }
-    const { activeUser, accessible, canPost } = readAccess(rows, participants);
-    for (const row of rows) assert(accessible(userId, row.channel_id), 404, '대화방을 찾지 못했어요. 대화 목록을 새로 불러와 주세요.');
-
-    const messages = new Map(rows.map(row => [row.id, row]));
     const references = [];
     for (const row of rows) {
-      for (const id of [row.reply_to_id, tasks.get(row.id)?.result_message_id]) {
-        if (id && !messages.has(id)) references.push([id, row.channel_id]);
-      }
+      if (row.reply_to_id && !messages.has(row.reply_to_id)) references.push([row.reply_to_id, row.channel_id]);
+    }
+    for (const task of tasks.values()) {
+      if (task.result_message_id && !messages.has(task.result_message_id)) references.push([task.result_message_id, messages.get(task.message_id).channel_id]);
     }
     if (references.length) {
       for (const row of all(`SELECT DISTINCT m.* FROM json_each(?) ref JOIN messages m
         ON m.id=json_extract(ref.value,'$[0]') AND m.channel_id=json_extract(ref.value,'$[1]')`, JSON.stringify(references))) messages.set(row.id, row);
     }
+    const fileRows = byMessage(all(`SELECT f.* FROM json_each(?) page CROSS JOIN files f ON f.message_id=page.value
+      JOIN messages m ON m.id=f.message_id AND m.channel_id=f.channel_id ORDER BY f.message_id,f.created_at,f.id`, JSON.stringify([...messages.keys()])));
+    const filesFor = id => fileRows.get(id)?.map(fileShape) || [];
+    // Pins, saves and reminders are each at most one row per message and reader.
+    const stateById = new Map(all(`SELECT page.value AS id,p.user_id AS pinned_by,p.created_at AS pinned_at,
+        s.message_id IS NOT NULL AS saved,r.id AS reminder_id,r.message_id AS reminder_message_id,
+        r.remind_at,r.created_at AS reminder_created_at,r.delivered_at
+      FROM json_each(?) page LEFT JOIN message_pins p ON p.message_id=page.value
+      LEFT JOIN saved_messages s ON s.message_id=page.value AND s.user_id=?
+      LEFT JOIN message_reminders r ON r.message_id=page.value AND r.user_id=?
+      WHERE p.message_id IS NOT NULL OR s.message_id IS NOT NULL OR r.message_id IS NOT NULL`, ids, userId, userId)
+      .map(state => [state.id, state]));
+    // Count matching children directly, including for pages crossing room boundaries.
+    const replyCounts = new Map(all(`SELECT child.reply_to_id,COUNT(*) AS n FROM json_each(?) page
+      CROSS JOIN messages child ON child.reply_to_id=page.value JOIN messages parent
+      ON parent.id=child.reply_to_id AND parent.channel_id=child.channel_id GROUP BY child.reply_to_id`,
+      ids).map(row => [row.reply_to_id, row.n]));
+    const mentionRows = all(`SELECT m.message_id,m.user_id FROM json_each(?) page CROSS JOIN message_mentions m ON m.message_id=page.value ORDER BY m.message_id,m.user_id`, ids);
+    const mentions = byMessage(mentionRows);
+    const peopleIds = new Set(participants);
+    for (const message of messages.values()) peopleIds.add(message.user_id);
+    for (const task of tasks.values()) peopleIds.add(task.creator_id);
+    for (const mention of mentionRows) peopleIds.add(mention.user_id);
+    for (const state of stateById.values()) if (state.pinned_by != null) peopleIds.add(state.pinned_by);
+    const { activeUser, accessible, canPost, channelIds } = readAccess(rows, participants, pageMembers(peopleIds));
+    for (const channelId of channelIds) assert(accessible(userId, channelId), 404, '대화방을 찾지 못했어요. 대화 목록을 새로 불러와 주세요.');
     const page = { messageById: id => messages.get(id), accessible, activeUser, canPost };
-    const fileRows = byMessage(all(`SELECT f.* FROM files f JOIN messages m ON m.id=f.message_id AND m.channel_id=f.channel_id
-      WHERE f.message_id ${inPage} ORDER BY f.message_id,f.created_at,f.id`, JSON.stringify([...messages.keys()])));
-    const filesFor = id => (fileRows.get(id) || []).map(fileShape);
-    const pins = new Map(all(`SELECT * FROM message_pins WHERE message_id ${inPage}`, ids).map(pin => [pin.message_id, pin]));
     // Departed senders and pinners keep their historical messenger identity.
     const former = new Set();
-    for (const { user_id } of [...messages.values(), ...pins.values()]) if (!activeUser(user_id)) former.add(user_id);
+    for (const message of messages.values()) if (!activeUser(message.user_id)) former.add(message.user_id);
+    for (const state of stateById.values()) if (state.pinned_by != null && !activeUser(state.pinned_by)) former.add(state.pinned_by);
     const historical = new Map();
     if (former.size) {
       for (const row of all(`SELECT * FROM users WHERE id ${inPage}`, JSON.stringify([...former]))) historical.set(row.id, publicUser(row));
     }
     const author = id => activeUser(id) || historical.get(id) || null;
-    const reactions = byMessage(all(`SELECT message_id,emoji,COUNT(*) AS count,MAX(user_id=?) AS mine FROM reactions
-      WHERE message_id ${inPage} GROUP BY message_id,emoji ORDER BY message_id,emoji`, userId, ids));
-    const replyCounts = new Map(all(`SELECT r.reply_to_id,COUNT(*) AS n FROM messages r
-      JOIN messages p ON p.id=r.reply_to_id AND p.channel_id=r.channel_id
-      WHERE r.reply_to_id ${inPage} GROUP BY r.reply_to_id`, ids).map(row => [row.reply_to_id, row.n]));
-    const mentions = byMessage(all(`SELECT message_id,user_id FROM message_mentions WHERE message_id ${inPage} ORDER BY message_id,user_id`, ids));
-    const saved = new Set(all(`SELECT message_id FROM saved_messages WHERE user_id=? AND message_id ${inPage}`, userId, ids).map(row => row.message_id));
-    const reminders = new Map(all(`SELECT * FROM message_reminders WHERE user_id=? AND message_id ${inPage}`, userId, ids).map(row => [row.message_id, row]));
+    const reactions = byMessage(all(`SELECT r.message_id,r.emoji,COUNT(*) AS count,MAX(r.user_id=?) AS mine FROM json_each(?) page
+      CROSS JOIN reactions r ON r.message_id=page.value GROUP BY r.message_id,r.emoji ORDER BY r.message_id,r.emoji`, userId, ids));
     return rows.map(m => {
       const reference = messages.get(m.reply_to_id);
       const parent = reference?.channel_id === m.channel_id ? reference : null;
-      const pin = pins.get(m.id);
+      const state = stateById.get(m.id);
+      const pin = state?.pinned_by == null ? null : { created_at: state.pinned_at };
       const base = formatBaseMessage(m, {
         user: author(m.user_id), files: filesFor(m.id),
-        reactions: (reactions.get(m.id) || []).map(r => ({ emoji: r.emoji, count: r.count, mine: Boolean(r.mine) })),
+        reactions: reactions.get(m.id)?.map(r => ({ emoji: r.emoji, count: r.count, mine: Boolean(r.mine) })) || [],
         parent, parentUser: parent ? author(parent.user_id) : null, parentFiles: parent ? filesFor(parent.id) : [],
-        replyCount: replyCounts.get(m.id) || 0, pin, pinnedBy: pin ? author(pin.user_id) : null,
+        replyCount: replyCounts.get(m.id) || 0, pin, pinnedBy: pin ? author(state.pinned_by) : null,
       });
-      const reminder = reminders.get(m.id);
-      const extras = formatMessageExtras(m, (mentions.get(m.id) || []).map(row => activeUser(row.user_id)).filter(Boolean),
-        (acks.get(m.id) || []).map(row => row.user_id).filter(id => accessible(id, m.channel_id)), userId,
-        taskShape(tasks.get(m.id), userId, false, date, page), saved.has(m.id),
-        reminder ? { id: reminder.id, messageId: String(m.id), channelId: m.channel_id, remindAt: reminder.remind_at, createdAt: reminder.created_at, deliveredAt: reminder.delivered_at } : null);
-      return { ...base, ...extras };
+      return formatMessageExtras(m, mentions.get(m.id)?.map(row => activeUser(row.user_id)).filter(Boolean) || [],
+        acks.get(m.id)?.map(row => row.user_id).filter(id => accessible(id, m.channel_id)) || [], userId,
+        taskShape(tasks.get(m.id), userId, false, date, page), Boolean(state?.saved),
+        state?.reminder_message_id != null ? { id: state.reminder_id, messageId: String(m.id), channelId: m.channel_id, remindAt: state.remind_at, createdAt: state.reminder_created_at, deliveredAt: state.delivered_at } : null, base);
     });
   };
 }

@@ -139,3 +139,21 @@ test('announcement writes and uploads are owner-only while reads, reactions and 
   assert.equal(normal.systemKey, null); assert.equal(normal.canPost, true);
   await send(member.client, normal.id, '이름만으로 차단하지 않음');
 });
+
+test('room membership arrays preserve SQLite ID order and legacy strings after JSON aggregation', async t => {
+  const fx = await fixture(t), { client, state } = await fx.owner();
+  const room = byKey(state).social.id;
+  const ids = ['한글\n줄', 'z"quote', 'a\\slash', 'é', 'e\u0301', '🙂'];
+  const user = fx.db.prepare("INSERT INTO users(id,username,name,role,password,created_at) VALUES(?,?,?,'member','fixture',?)");
+  const joinRoom = fx.db.prepare('INSERT INTO memberships(channel_id,user_id) VALUES(?,?)');
+  for (const [ordinal, id] of ids.entries()) {
+    user.run(id, 'legacy-' + ordinal, 'Legacy ' + ordinal, '2026-10-01');
+    joinRoom.run(room, id);
+  }
+  const ordered = fx.db.prepare('SELECT user_id FROM memberships WHERE channel_id=? ORDER BY user_id').all(room).map(row => row.user_id);
+  const { channels } = await client.json('/api/channels');
+  const social = channels.find(channel => channel.id === room);
+  assert.deepEqual(social.memberIds, ordered);
+  assert.equal(social.activeMemberCount, ids.length + 1);
+  assert.deepEqual(new Set(social.memberIds), new Set([...ids, state.user.id]));
+});

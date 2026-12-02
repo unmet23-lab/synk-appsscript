@@ -16,7 +16,16 @@ export function createFilesRoutes({ AppError, FILE_EXTENSIONS, FILE_TYPE_SQL, ac
       assert(uploaderId === null || uploaderId.length <= 100, 400, '파일을 올린 사람을 다시 골라 주세요.');
       assert(Number.isSafeInteger(offset) && offset >= 0 && Number.isInteger(limit) && limit >= 1 && limit <= 200, 400, '파일 목록을 불러오지 못했어요. 다시 불러와 주세요.');
       const escaped = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
-      const rows = all(`SELECT f.* FROM files f JOIN memberships c ON c.channel_id=f.channel_id AND c.user_id=? JOIN channels r ON r.id=f.channel_id WHERE r.deleted_at IS NULL AND (r.scope<>'team' OR ?=1) AND f.message_id IS NOT NULL AND (? IS NULL OR f.channel_id=?) AND f.name LIKE ? ESCAPE '\\' AND (? IS NULL OR f.uploader_id=?) AND (?='all' OR (${FILE_TYPE_SQL})=?) ORDER BY f.created_at DESC,f.id DESC LIMIT ? OFFSET ?`, context.user.id, bridge ? 1 : 0, channelId, channelId, escaped, uploaderId, uploaderId, type, type, limit + 1, offset);
+      const filters = ["r.deleted_at IS NULL", "(r.scope<>'team' OR ?=1)", 'f.message_id IS NOT NULL'];
+      const args = [context.user.id, bridge ? 1 : 0];
+      if (channelId !== null) { filters.push('f.channel_id=?'); args.push(channelId); }
+      filters.push("f.name LIKE ? ESCAPE '\\'");
+      args.push(escaped);
+      if (uploaderId !== null) { filters.push('f.uploader_id=?'); args.push(uploaderId); }
+      if (type !== 'all') { filters.push('(' + FILE_TYPE_SQL + ')=?'); args.push(type); }
+      const rows = all(`SELECT f.* FROM files f JOIN memberships c ON c.channel_id=f.channel_id AND c.user_id=?
+        JOIN channels r ON r.id=f.channel_id WHERE ${filters.join(' AND ')}
+        ORDER BY f.created_at DESC,f.id DESC LIMIT ? OFFSET ?`, ...args, limit + 1, offset);
       return respond(200, { files: rows.slice(0, limit).map(fileShape), hasMore: rows.length > limit, nextOffset: rows.length > limit ? offset + limit : null });
     }
     let match = p.match(/^\/api\/files\/([^/]+)$/);

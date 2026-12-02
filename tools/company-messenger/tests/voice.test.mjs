@@ -56,6 +56,53 @@ function serviceFixture(t, extra = {}) {
 }
 
 const callPermission = () => ({ canRemain: true, canJoin: true, canSpeak: true });
+test('voice state keeps one snapshot when a second SQLite connection ends the call during a read', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'synk-voice-snapshot-'));
+  const file = join(directory, 'synthetic.sqlite');
+  const reader = new DatabaseSync(file), writer = new DatabaseSync(file);
+  let service;
+  t.after(async () => {
+    try { await service?.close(); } finally {
+      writer.close(); reader.close();
+      assert.equal(resolve(directory, '..'), resolve(tmpdir()));
+      await rm(directory, { recursive: true });
+    }
+  });
+  reader.exec(`PRAGMA journal_mode=WAL;
+    CREATE TABLE channels(id TEXT PRIMARY KEY);
+    CREATE TABLE users(id TEXT PRIMARY KEY);
+    INSERT INTO channels VALUES('room');
+    INSERT INTO users VALUES('alice');`);
+  const stamp = 1792200000000;
+  let onRead = null;
+  service = createVoiceService({
+    db: reader, assert: check, validateRequestId: uuid, publish() {}, enabled: true,
+    provider: fakeProvider(), automaticSweep: false, e2eeRequired: false,
+    now() {
+      if (onRead) { const write = onRead; onRead = null; write(); }
+      return stamp;
+    },
+  });
+  writer.prepare(`INSERT INTO voice_calls(id,channel_id,room_name,created_at,last_sync_at,last_sync_ok)
+    VALUES('first','room','synthetic-room',?,?,1)`).run(stamp, stamp);
+  writer.prepare(`INSERT INTO voice_admissions(id,call_id,user_id,session_key,request_id,joined_at,lease_until,state,media_state)
+    VALUES('seat','first','alice','synthetic','request',?,?,'active','connected')`).run(stamp, stamp + 75000);
+  writer.prepare(`INSERT INTO voice_shares(id,admission_id,request_id,with_audio,state,created_at,deadline_at)
+    VALUES('screen','seat','share-request',1,'sharing',?,?)`).run(stamp, stamp);
+  for (const id of ['z', 'a']) writer.prepare("INSERT INTO voice_audit VALUES(?,'room',NULL,NULL,'joined',NULL,?)").run(id, stamp);
+  assert.deepEqual(service.audit('room').map(row => row.id), ['a', 'z']);
+  onRead = () => writer.exec(`BEGIN IMMEDIATE;
+    UPDATE voice_calls SET ended_at=1 WHERE id='first';
+    UPDATE voice_admissions SET state='ended' WHERE id='seat';
+    UPDATE voice_shares SET state='ended' WHERE id='screen';
+    COMMIT;`);
+  const beforeCommit = service.channelState('room').call;
+  assert.equal(onRead, null);
+  assert.equal(beforeCommit.id, 'first');
+  assert.deepEqual(beforeCommit.participants.map(row => [row.userId, row.share.id]), [['alice', 'screen']]);
+  assert.equal(service.channelState('room').call, null);
+});
+
 async function callingFixture(t, extra = {}) {
   const f = serviceFixture(t, extra), sender = f.admission('alice', 'room-a', { check: callPermission });
   const call = await f.service.join(sender);

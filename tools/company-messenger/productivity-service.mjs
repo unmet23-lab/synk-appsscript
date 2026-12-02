@@ -7,8 +7,22 @@ const statusFor = stage => stage === 'done' ? 'done' : ['doing', 'review', 'chan
 const legacyStage = status => ({ todo: 'requested', doing: 'doing', done: 'done' })[status];
 const workdayDateFor = timestamp => new Date(Date.parse(timestamp) + 9 * 3600000).toISOString().slice(0, 10);
 
+// The event writer emits a small finite set of byte-exact stage transitions.
+// Skip those known to stay open. Parse any other encoding with JSON.parse so
+// old records, duplicate keys and malformed history retain their original semantics.
+const openEventChanges = [], doneEventChanges = new Set();
+for (const to of STAGES) {
+  const variants = [{ to }, ...[null, ...STAGES].map(from => ({ from, to }))];
+  for (const change of variants) {
+    const json = JSON.stringify(change);
+    if (to === 'done') doneEventChanges.add(json);
+    else openEventChanges.push(json);
+  }
+}
+const openEventChangesJson = JSON.stringify(openEventChanges);
+
 // Events contain references and workflow changes, never a second copy of chat text.
-export function createProductivityService({ db, unitOfWork, assert, textField, now, transaction, activeUser, accessible, channelMembers, requireChannel, requireMessage, requirePosting, messageShape, publish, notify, mode, kstDate, pagination, listPage, visibleRooms, messagesById, readAccess, withMemberSnapshot, backgroundJobsEnabled = true, workNotificationsEnabled = backgroundJobsEnabled }) {
+export function createProductivityService({ db, unitOfWork, assert, textField, now, transaction, activeUser, accessible, channelMembers, requireChannel, requireMessage, requirePosting, messageShape, publish, notify, mode, kstDate, pagination, listPage, visibleRooms, messagesById, readAccess, readSnapshot, backgroundJobsEnabled = true, workNotificationsEnabled = backgroundJobsEnabled }) {
   assert(typeof workNotificationsEnabled === 'boolean', 400, '업무 알림 설정은 boolean이어야 합니다.');
   const { one, all, run } = createQueries(db);
   function isOwner(userId, findUser = activeUser) { const person = findUser(userId); return person?.role === 'owner' || person?.companyRole === 'admin'; }
@@ -82,16 +96,27 @@ export function createProductivityService({ db, unitOfWork, assert, textField, n
       allowedStages: allowedStages(row, userId, rights), workday: taskWorkday(row, userId, taskDate, rights) };
     return withMessage ? { ...task, message: messageShape(message, userId, { task }) } : task;
   }
-  function weeklySummary(userId, { startAt, endAt, nextStartDate, nextEndDate, today = workdayDateFor(now()) }) {
+  function weeklySummary(userId, period) { return readSnapshot(() => readWeeklySummary(userId, period)); }
+  function readWeeklySummary(userId, { startAt, endAt, nextStartDate, nextEndDate, today = workdayDateFor(now()) }) {
     assert(activeUser(userId), 401, '회사 계정으로 로그인해 주세요.');
     const completed = [], attention = [], upcoming = [], finished = new Map();
     const stageLabel = { requested: '수락 전', accepted: '수락함', doing: '진행 중', review: '검토 중', changes: '수정 요청', done: '완료' };
-    for (const event of all("SELECT task_id,changes,created_at FROM productivity_events WHERE kind IN ('task_stage','task_created') AND created_at>=? AND created_at<? ORDER BY created_at,sequence", startAt, endAt)) {
-      let changes; try { changes = JSON.parse(event.changes); } catch { throw new Error('업무 변경 기록을 확인하지 못했습니다.'); }
-      if (changes.to === 'done') finished.set(event.task_id, event.created_at);
+    const rows = all(`SELECT t.*,m.channel_id FROM message_tasks t JOIN messages m ON m.id=t.message_id
+      WHERE (t.assignee_id=? OR t.reviewer_id=?) AND m.channel_id IN (SELECT value FROM json_each(?))
+      ORDER BY t.updated_at DESC,t.id`, userId, userId, visibleRooms(userId));
+    const assigned = new Set(rows.filter(row => row.assignee_id === userId).map(row => row.id));
+    const events = db.prepare(`SELECT task_id,changes,created_at FROM productivity_events
+      WHERE kind IN ('task_stage','task_created') AND created_at>=? AND created_at<?
+      AND changes NOT IN (SELECT value FROM json_each(?)) ORDER BY created_at,sequence`);
+    for (const event of events.iterate(startAt, endAt, openEventChangesJson)) {
+      let done = doneEventChanges.has(event.changes);
+      if (!done) {
+        let changes; try { changes = JSON.parse(event.changes); } catch { throw new Error('업무 변경 기록을 확인하지 못했습니다.'); }
+        done = changes.to === 'done';
+      }
+      if (done && assigned.has(event.task_id)) finished.set(event.task_id, event.created_at);
     }
-    for (const row of all('SELECT t.*,m.channel_id FROM message_tasks t JOIN messages m ON m.id=t.message_id WHERE t.assignee_id=? OR t.reviewer_id=? ORDER BY t.updated_at DESC,t.id', userId, userId)) {
-      if (!accessible(userId, row.channel_id)) continue;
+    for (const row of rows) {
       const stage = row.stage || legacyStage(row.status), href = '/?' + new URLSearchParams({ tab: 'messenger', channelId: row.channel_id, messageId: String(row.message_id), panel: 'tasks' });
       const item = { id: 'task:' + row.id, kind: 'task', title: row.title, href, statusLabel: stageLabel[stage] || '상태 확인', dueDate: row.due_date || null };
       if (row.assignee_id === userId && finished.has(row.id)) completed.push({ ...item, occurredAt: finished.get(row.id), text: stage === 'done' ? '이 기간에 끝낸 내 일이에요.' : '이 기간에 끝냈다가 지금은 다시 하고 있는 일이에요.', statusLabel: stage === 'done' ? '완료' : '완료 후 ' + (stageLabel[stage] || '상태 변경') });
@@ -173,7 +198,8 @@ export function createProductivityService({ db, unitOfWork, assert, textField, n
     });
     return { task: taskShape(one('SELECT * FROM message_tasks WHERE message_id=?', message.id), userId), created: !prior };
   }
-  function workday(userId) {
+  function workday(userId) { return readSnapshot(() => readWorkday(userId)); }
+  function readWorkday(userId) {
     const serverNow = now(), serverTime = Date.parse(serverNow), day = 86400000, offset = 9 * 3600000;
     const date = workdayDateFor(serverNow);
     const nextDayRefreshAfterMs = (Math.floor((serverTime + offset) / day) + 1) * day - offset - serverTime + 1000;
@@ -330,7 +356,8 @@ export function createProductivityService({ db, unitOfWork, assert, textField, n
     publish('message', message.channel_id);
     return { decision: decisionShape(one('SELECT * FROM message_decisions WHERE id=?', id), userId), created: true };
   }
-  function catchUp(userId, { since, limit = 100 } = {}) {
+  function catchUp(userId, options) { return readSnapshot(() => readCatchUp(userId, options)); }
+  function readCatchUp(userId, { since, limit = 100 } = {}) {
     const read = one('SELECT * FROM productivity_reads WHERE user_id=?', userId);
     const start = since ?? read?.sequence ?? 0;
     assert(Number.isSafeInteger(start) && start >= 0 && Number.isInteger(limit) && limit >= 1 && limit <= 100, 400, '바뀐 것 목록을 불러오지 못했어요. 다시 불러와 주세요.');
@@ -345,7 +372,8 @@ export function createProductivityService({ db, unitOfWork, assert, textField, n
         ...(row.task_id ? { task } : {}), ...(row.decision_id ? { decision: decisionShape(one('SELECT * FROM message_decisions WHERE id=?', row.decision_id), userId) } : {}), changes: JSON.parse(row.changes) };
     }) };
   }
-  function decisions(userId, query = new URLSearchParams()) {
+  function decisions(userId, query) { return readSnapshot(() => readDecisions(userId, query)); }
+  function readDecisions(userId, query = new URLSearchParams()) {
     const channelId = query.get('channelId'), q = textField(query.get('q') || '', '검색어', 200), kind = query.get('kind'), current = query.get('current') ?? '1';
     if (channelId) requireChannel(userId, channelId);
     assert((!kind || ['decision', 'final'].includes(kind)) && ['0', '1'].includes(current), 400, '결정 검색 조건을 다시 골라 주세요.');
@@ -389,9 +417,9 @@ export function createProductivityService({ db, unitOfWork, assert, textField, n
       }
       respond(200, digestPreferences(user.id)); return true;
     }
-    if (method === 'GET' && p === '/api/workday') { respond(200, withMemberSnapshot(() => workday(user.id))); return true; }
+    if (method === 'GET' && p === '/api/workday') { respond(200, workday(user.id)); return true; }
     if (method === 'GET' && p === '/api/catch-up') {
-      respond(200, withMemberSnapshot(() => catchUp(user.id, { since: url.searchParams.has('since') ? Number(url.searchParams.get('since')) : undefined, limit: url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : 100 }))); return true;
+      respond(200, catchUp(user.id, { since: url.searchParams.has('since') ? Number(url.searchParams.get('since')) : undefined, limit: url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : 100 })); return true;
     }
     if (method === 'POST' && p === '/api/catch-up/read') {
       const body = await readBody(), prior = one('SELECT * FROM productivity_reads WHERE user_id=?', user.id);
@@ -404,7 +432,7 @@ export function createProductivityService({ db, unitOfWork, assert, textField, n
       const result = createDecision(user.id, await readBody()); respond(result.created ? 201 : 200, { decision: result.decision }); return true;
     }
     if (p === '/api/decisions' && method === 'GET') {
-      respond(200, withMemberSnapshot(() => decisions(user.id, url.searchParams))); return true;
+      respond(200, decisions(user.id, url.searchParams)); return true;
     }
     const match = p.match(/^\/api\/decisions\/([^/]+)$/);
     if (match && method === 'GET') { const decision = decisionShape(one('SELECT * FROM message_decisions WHERE id=?', match[1]), user.id); assert(decision, 404, '결정을 찾지 못했어요. 목록을 새로 불러와 주세요.'); respond(200, { decision }); return true; }

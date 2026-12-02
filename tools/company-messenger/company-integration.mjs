@@ -85,7 +85,13 @@ export function createCompanyIdentityBridge({ db, listUsers, listTeams = () => [
     return new Map(all('SELECT messenger_user_id,company_user_id FROM company_identity_links WHERE messenger_user_id IN (SELECT value FROM json_each(?))',
       JSON.stringify(messengerIds)).map(row => [row.messenger_user_id, row.company_user_id]));
   }
-  function members() {
+  function members(requestedIds) {
+    if (requestedIds) {
+      // Used for lookup by ID only. Directory listings keep roster order below.
+      return all(`SELECT u.id,u.username,u.name,u.role,u.created_at FROM json_each(?) wanted
+        CROSS JOIN users u ON u.id=wanted.value CROSS JOIN company_identity_links l ON l.messenger_user_id=u.id
+        WHERE l.company_user_id IN (SELECT value FROM json_each(?))`, requestedIds, rosterIdsJson);
+    }
     return all('SELECT u.id,u.username,u.name,u.role,u.created_at FROM json_each(?) r JOIN company_identity_links l ON l.company_user_id=r.value JOIN users u ON u.id=l.messenger_user_id ORDER BY r.key', rosterIdsJson);
   }
   function teamMembers(teamId) { return currentTeams.some(team => team.id === teamId) ? [...profiles].filter(([, profile]) => profile.teamId === teamId).map(([id]) => id) : []; }

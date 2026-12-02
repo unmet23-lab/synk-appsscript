@@ -257,7 +257,10 @@ export function createWebPushService({ db, enabled = false, publicKey = null, pr
   }
   function pendingSources(subscription, sources, at) {
     const visible = new Map(sources.filter(row => !row.readAt && row.unread !== false).map(row => [row.id, row]));
-    transaction(() => {
+    return transaction(() => {
+      // Source lookup awaits user code. A second connection may have removed
+      // or disabled this device while the lookup was in flight.
+      if (!one('SELECT 1 FROM web_push_subscriptions WHERE id=? AND enabled=1', subscription.id)) return [];
       run("UPDATE web_push_queue SET state='pending',lease_until=NULL WHERE subscription_id=? AND state='sending' AND lease_until<=?", subscription.id, at);
       const start = Date.parse(subscription.created_at), end = Date.parse(at);
       enqueueSources(subscription.id, visible.values(), 'pending', at, source => {
@@ -267,8 +270,8 @@ export function createWebPushService({ db, enabled = false, publicKey = null, pr
       for (const row of all("SELECT notification_id,expires_at FROM web_push_queue WHERE subscription_id=? AND state IN ('pending','sending')", subscription.id)) {
         if (!visible.has(row.notification_id) || row.expires_at <= at) run("UPDATE web_push_queue SET state='skipped',lease_until=NULL WHERE subscription_id=? AND notification_id=?", subscription.id, row.notification_id);
       }
+      return all("SELECT * FROM web_push_queue WHERE subscription_id=? AND state='pending' AND next_attempt_at<=? AND expires_at>? ORDER BY source_created_at,notification_id LIMIT 100", subscription.id, at, at);
     });
-    return all("SELECT * FROM web_push_queue WHERE subscription_id=? AND state='pending' AND next_attempt_at<=? AND expires_at>? ORDER BY source_created_at,notification_id LIMIT 100", subscription.id, at, at);
   }
   async function deliver(subscription) {
     if (!usable(subscription) || stopped) return;

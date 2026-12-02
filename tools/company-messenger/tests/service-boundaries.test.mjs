@@ -1,5 +1,6 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { createMessenger } from '../server.mjs';
 import { createServer } from 'node:http';
@@ -111,6 +112,105 @@ test('legacy announcement adoption precedes acknowledgement backfill during star
   } finally { await app.close(); }
 });
 
+test('startup removes generated orphans and preserves local uploads across cleanup batches', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'synk-upload-cleanup-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const options = { dataDir: dir, backgroundJobsEnabled: false, voice: { enabled: false }, driveStorage: { active: async () => null } };
+  const app = createMessenger(options);
+  const uploads = join(dir, 'uploads');
+  const names = Array.from({ length: 258 }, (_, i) => String(i).padStart(36, '0') + '.bin');
+  try {
+    app.db.exec("INSERT INTO users VALUES('staff','staff','Staff','member','unused','2026-01-01')");
+    app.db.exec("INSERT INTO channels(id,name,kind,created_at) VALUES('room','Room','channel','2026-01-01')");
+    const record = app.db.prepare(`INSERT INTO files(id,channel_id,uploader_id,name,size,mime,disk_name,created_at,storage_provider)
+      VALUES(?,'room','staff','file',0,'application/octet-stream',?,'2026-01-01',?)`);
+    record.run('first', names[0], 'local');
+    record.run('last', names.at(-1), 'local');
+    record.run('remote', names[1], 'google-drive');
+    await app.startMounted();
+    assert.deepEqual(await readdir(uploads), []);
+    for (const name of [...names, 'notes.txt', 'preserve.bin']) await writeFile(join(uploads, name), '');
+  } finally { await app.close(); }
+  const reopened = createMessenger(options);
+  try {
+    let batches = 0;
+    const prepare = reopened.db.prepare.bind(reopened.db);
+    reopened.db.prepare = sql => {
+      const statement = prepare(sql);
+      if (sql.includes('SELECT item.value AS name FROM json_each')) {
+        const select = statement.all.bind(statement);
+        statement.all = (...args) => {
+          batches++;
+          if (batches === 2) throw new Error('temporary second batch failure');
+          const rows = select(...args);
+          if (batches === 1) {
+            // Simulate a competing unlink on a known orphan from this batch.
+            assert.ok(rows.length);
+            unlinkSync(join(uploads, rows[0].name));
+          }
+          return rows;
+        };
+      }
+      return statement;
+    };
+    await assert.rejects(reopened.startMounted(), /temporary second batch failure/);
+    assert.equal(batches, 2);
+    await reopened.startMounted();
+    assert.ok(batches > 2);
+    assert.deepEqual((await readdir(uploads)).sort(), [names[0], names.at(-1), 'notes.txt', 'preserve.bin'].sort());
+    assert.equal(reopened.db.prepare('SELECT count(*) AS n FROM files').get().n, 3);
+  } finally { await reopened.close(); }
+});
+
+test('concurrent initializers share failure and retry once after a blocked orphan is repaired', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'synk-cleanup-retry-'));
+  const app = createMessenger({ dataDir: dir, voice: { enabled: false }, driveStorage: { active: async () => null } });
+  const uploads = join(dir, 'uploads');
+  const blocked = join(uploads, '11111111-1111-4111-8111-111111111111.bin');
+  const started = [];
+  const interval = globalThis.setInterval;
+  t.mock.method(globalThis, 'setInterval', (...args) => {
+    started.push(args[1]);
+    return interval(...args);
+  });
+  try {
+    await mkdir(blocked);
+    const first = app.startMounted();
+    const other = app.startMounted();
+    assert.equal(first, other);
+    const failures = await Promise.allSettled([first, other]);
+    assert.ok(failures.every(result => result.status === 'rejected' && ['EPERM','EISDIR','EBUSY'].includes(result.reason.code)));
+    assert.deepEqual(started, []);
+    await rmdir(blocked);
+    await writeFile(blocked, 'retry this orphan');
+    await Promise.all([app.startMounted(), app.startMounted()]);
+    await app.startMounted();
+    assert.deepEqual(await readdir(uploads), []);
+    assert.deepEqual(started.sort((a, b) => a - b), [15000, 60000]);
+  } finally {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('closing during the initial directory read does not query the closed database or schedule jobs', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'synk-cleanup-close-'));
+  const app = createMessenger({ dataDir: dir, voice: { enabled: false }, driveStorage: { active: async () => null } });
+  const file = '11111111-1111-4111-8111-111111111111.bin';
+  try {
+    await writeFile(join(dir, 'uploads', file), 'existing bytes');
+    const schedule = t.mock.method(globalThis, 'setInterval');
+    const pending = app.startMounted();
+    await Promise.all([app.close(), pending]);
+    assert.equal(schedule.mock.callCount(), 0);
+    assert.deepEqual(await readdir(join(dir, 'uploads')), [file]);
+    await assert.rejects(app.listen(), error => error.status === 503);
+  } finally {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('route boundaries revalidate after an asynchronous miss before another feature writes', async () => {
   let revoked=false,writes=0;
   const context={p:'/api/channels/room',revalidate(){if(revoked)throw Object.assign(new Error('revoked'),{status:401});}};
@@ -161,4 +261,87 @@ test('unsupported message and file methods finish with 404 without writes or ext
   const authBefore = authentications, response = await request('GET', `/api/channels/${room}/messages`);
   assert.equal(response.status, 200); assert.equal((await response.json()).messages[0].id, message.id);
   assert.equal(authentications - authBefore, 4);
+});
+
+test('lookup indexes preserve signed cache budgets on creation, restart and a partially failed migration', t => {
+  for (const [configured, building] of [[-4096, -512], [128, -512], [-64, -64], [16, 16], [0, 0]]) {
+    const db = new DatabaseSync(':memory:');
+    t.after(() => db.close());
+    db.exec('PRAGMA page_size=8192');
+    const base = () => initializeMessengerBaseSchema(db, { teamDescription: 'team', legacyTeamDescription: 'legacy' });
+    base();
+    initializeCollaborationSchema(db);
+    db.exec('DROP INDEX messages_channel_author; DROP INDEX events_weekly_stages; DROP INDEX tasks_assignee_due; DROP INDEX decisions_message');
+    db.exec(`PRAGMA cache_size=${configured}`);
+    const budget = () => db.prepare('PRAGMA main.cache_size').get().cache_size;
+    const execute = db.exec.bind(db);
+    const observed = [];
+    let interrupt = true;
+    db.exec = sql => {
+      if (sql.includes('CREATE INDEX IF NOT EXISTS messages_channel_author') ||
+          sql.includes('CREATE INDEX IF NOT EXISTS tasks_assignee_due')) {
+        observed.push(budget());
+      }
+      if (interrupt && sql.includes('CREATE INDEX IF NOT EXISTS tasks_assignee_due')) {
+        interrupt = false;
+        execute(sql.split(';')[0]);
+        throw new Error('interrupted migration');
+      }
+      return execute(sql);
+    };
+    base();
+    assert.equal(budget(), configured);
+    assert.throws(() => initializeCollaborationSchema(db), /interrupted migration/);
+    assert.equal(budget(), configured);
+    initializeCollaborationSchema(db);
+    assert.equal(budget(), configured);
+    assert.deepEqual(observed, [building, building, building]);
+    assert.ok(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='decisions_message'").get());
+    observed.length = 0;
+    base();
+    initializeCollaborationSchema(db);
+    assert.deepEqual(observed, []);
+    assert.equal(budget(), configured);
+  }
+});
+
+
+test('WAL data and partially installed indexes survive recovery across connections', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'synk-index-reopen-'));
+  const filename = join(dir, 'synthetic.sqlite');
+  let db = new DatabaseSync(filename);
+  const reopen = () => { db.close(); db = new DatabaseSync(filename); };
+  const installed = () => db.prepare("SELECT name FROM sqlite_schema WHERE type='index' AND name IN ('decisions_message','tasks_assignee_due') ORDER BY name").all().map(row => row.name);
+  try {
+    initializeMessengerBaseSchema(db, { teamDescription: 'team', legacyTeamDescription: 'legacy' });
+    initializeCollaborationSchema(db);
+    db.exec(`PRAGMA journal_mode=WAL;
+      INSERT INTO users(id,username,name,role,password,created_at) VALUES('old','old','Existing','member','unused','2026-01-01');
+      INSERT INTO channels(id,name,kind,created_at) VALUES('room','Existing room','channel','2026-01-01');
+      INSERT INTO messages(id,channel_id,user_id,body,created_at) VALUES(1,'room','old','preserve this message','2026-01-01');
+      DROP INDEX tasks_assignee_due; DROP INDEX decisions_message;`);
+    reopen();
+    db.exec('PRAGMA main.cache_size=-4096');
+    const exec = db.exec.bind(db);
+    db.exec = sql => {
+      if (sql.includes('CREATE INDEX IF NOT EXISTS tasks_assignee_due')) {
+        exec(sql.split(';')[0]);
+        throw new Error('synthetic interrupted index build');
+      }
+      return exec(sql);
+    };
+    assert.throws(() => initializeCollaborationSchema(db), /synthetic interrupted index build/);
+    assert.equal(db.prepare('PRAGMA main.cache_size').get().cache_size, -4096);
+    reopen();
+    assert.equal(installed().length, 1);
+    initializeCollaborationSchema(db);
+    reopen();
+    assert.equal(db.prepare('PRAGMA main.journal_mode').get().journal_mode, 'wal');
+    assert.deepEqual(installed(), ['decisions_message', 'tasks_assignee_due']);
+    assert.equal(db.prepare('SELECT body FROM messages WHERE id=1').get().body, 'preserve this message');
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

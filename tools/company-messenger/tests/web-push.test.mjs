@@ -55,6 +55,36 @@ async function fixture(t, options = {}) {
   };
 }
 
+for (const revoke of ['delete', 'disable']) {
+  test(`a second connection can ${revoke} a device during source lookup without queueing or sending`, async t => {
+    let armed = false, lookups = 0, changed = 0;
+    const f = await fixture(t, { notifications: async (id, sources) => {
+      if (armed) {
+        lookups++;
+        const other = new DatabaseSync(f.db.prepare('PRAGMA database_list').get().file);
+        try {
+          other.exec('PRAGMA foreign_keys=ON');
+          const sql = revoke === 'delete'
+            ? 'DELETE FROM web_push_subscriptions WHERE user_id=? AND enabled=1'
+            : 'UPDATE web_push_subscriptions SET enabled=0 WHERE user_id=? AND enabled=1';
+          changed += other.prepare(sql).run(id).changes;
+        } finally { other.close(); }
+      }
+      return sources.get(id);
+    } });
+    await f.register();
+    f.add('notification-after-opt-in');
+    armed = true;
+    await f.service.tick();
+    assert.equal(lookups, 1);
+    assert.equal(changed, 1);
+    const device = f.db.prepare("SELECT enabled FROM web_push_subscriptions WHERE user_id='u1'").get();
+    assert.equal(device?.enabled, revoke === 'delete' ? undefined : 0);
+    assert.equal(f.sent.length, 0);
+    assert.equal(f.db.prepare('SELECT count(*) AS n FROM web_push_queue').get().n, 0);
+  });
+}
+
 test('VAPID uses a valid ES256 P1363 signature, correct audience and a bounded expiry', () => {
   const keys = generateVapidKeys(), at = '2026-10-08T01:00:00.000Z';
   const value = createVapidAuthorization({ endpoint: endpoint(1), ...keys, subject: 'mailto:workspace@example.test', now: at });

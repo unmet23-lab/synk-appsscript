@@ -4,7 +4,16 @@ export const messageReadMarker = (p, method) => method === 'POST' && /^\/api\/ch
 
 
 // Owns the messages HTTP contract; authentication stays in the request context.
-export function createMessagesRoutes({ AppError, EMOJI, all, assert, canonical, collaboration, fileShape, hash, integration, messageShape, now, one, publish, queueFileDeletion, recordFileCancellation, recoveryError, removeDiskFile, requestId, requireChannel, requireMessage, requirePosting, retryDriveDeletions, run, sentRequestResult, textField, transaction, upload, uploadedRequestFile }) {
+export function createMessagesRoutes({ AppError, EMOJI, all, assert, canonical, collaboration, db, directoryRevision, fileShape, hash, integration, messageShape, now, one, publish, queueFileDeletion, recordFileCancellation, recoveryError, removeDiskFile, requestId, requireChannel, requireMessage, requirePosting, retryDriveDeletions, run, sentRequestResult, textField, transaction, upload, uploadedRequestFile }) {
+  // Only retain the last reader's latest page. Inside the read snapshot, data_version
+  // tracks other connections and total_changes() tracks this connection's writes.
+  let lastHead = null;
+  const kstDay = () => Math.floor((Date.now() + 9 * 3600000) / 86400000);
+  function headKey(userId, channelId, limit, day) {
+    const { external, local, schema } = one(`SELECT data_version AS external,
+      CAST(total_changes() AS TEXT) AS local, schema_version AS schema FROM pragma_data_version, pragma_schema_version`);
+    return JSON.stringify([userId, channelId, limit, day, directoryRevision(), external, local, schema]);
+  }
   return function handle(context) {
     const { method, p, readBody, req, res, respond, revalidate, url } = context;
     let match = p.match(/^\/api\/channels\/([^/]+)\/(messages|files)\/requests\/([^/]+)$/);
@@ -45,25 +54,48 @@ export function createMessagesRoutes({ AppError, EMOJI, all, assert, canonical, 
     match = p.match(/^\/api\/channels\/([^/]+)\/(messages|read|files|pins)$/);
     if (match) {
       const channelId = match[1]; const action = match[2];
-      requireChannel(context.user.id, channelId);
-      const supported = action === 'messages' ? ['GET', 'POST'].includes(method) : action === 'pins' ? method === 'GET' : method === 'POST';
-      if (!supported) return NOT_HANDLED;
-      return (async () => {
-      if (action === 'pins' && method === 'GET') {
-        const rows = all('SELECT m.* FROM messages m JOIN message_pins p ON p.message_id=m.id WHERE m.channel_id=? ORDER BY p.created_at DESC,m.id DESC', channelId);
-        return respond(200, { messages: collaboration.messageShapes(rows, context.user.id) });
-      }
-      if (action === 'messages' && method === 'GET') {
-        const requested = url.searchParams.get('limit');
-        const limit = requested === null ? 50 : Number(requested);
-        assert(Number.isInteger(limit) && limit >= 1 && limit <= 100, 400, '메시지는 한 번에 1~100개까지 불러올 수 있어요.');
-        const before = url.searchParams.get('before');
-        if (before !== null) {
-          assert(/^\d+$/.test(before) && one('SELECT 1 FROM messages WHERE id=? AND channel_id=?', before, channelId), 400, '이전 메시지 위치를 찾지 못했어요. 대화를 새로 불러와 주세요.');
+      if (method === 'GET' && (action === 'pins' || action === 'messages')) {
+        const committed = db?.isTransaction === false;
+        let newKey, day;
+        const page = collaboration.readSnapshot(() => {
+          requireChannel(context.user.id, channelId);
+          if (action === 'pins') {
+            const rows = all('SELECT m.* FROM messages m JOIN message_pins p ON p.message_id=m.id WHERE m.channel_id=? ORDER BY p.created_at DESC,m.id DESC', channelId);
+            return { messages: collaboration.messageShapes(rows, context.user.id) };
+          }
+          const requested = url.searchParams.get('limit');
+          const limit = requested === null ? 50 : Number(requested);
+          assert(Number.isInteger(limit) && limit >= 1 && limit <= 100, 400, '메시지는 한 번에 1~100개까지 불러올 수 있어요.');
+          const before = url.searchParams.get('before');
+          if (before !== null) {
+            assert(/^\d+$/.test(before) && one('SELECT 1 FROM messages WHERE id=? AND channel_id=?', before, channelId), 400, '이전 메시지 위치를 찾지 못했어요. 대화를 새로 불러와 주세요.');
+          }
+          const userId = context.user.id;
+          if (before === null && committed) {
+            day = kstDay();
+            newKey = headKey(userId, channelId, limit, day);
+            if (lastHead?.key === newKey && day === kstDay()) return lastHead.body;
+            lastHead = null;
+          }
+          const rows = all('SELECT * FROM messages WHERE channel_id=? AND id<? ORDER BY id DESC LIMIT ?', channelId, before ? Number(before) : Number.MAX_SAFE_INTEGER, limit + 1);
+          return { messages: collaboration.messageShapes(rows.slice(0, limit).reverse(), userId), hasMore: rows.length > limit };
+        });
+        if (Buffer.isBuffer(page)) return respond(200, page, true);
+        if (newKey) {
+          // Serialize after releasing the WAL snapshot. Large pages take the normal
+          // one-shot UTF-8 write and never enter the cache.
+          const text = JSON.stringify(page);
+          if (text.length <= 64 * 1024 && Buffer.byteLength(text) <= 64 * 1024 && day === kstDay()) {
+            lastHead = { key: newKey, body: Buffer.from(text) };
+            return respond(200, lastHead.body, true);
+          }
+          return respond(200, text, true);
         }
-        const rows = all('SELECT * FROM messages WHERE channel_id=? AND id<? ORDER BY id DESC LIMIT ?', channelId, before ? Number(before) : Number.MAX_SAFE_INTEGER, limit + 1);
-        return respond(200, { messages: collaboration.messageShapes(rows.slice(0, limit).reverse(), context.user.id), hasMore: rows.length > limit });
+        return respond(200, page);
       }
+      requireChannel(context.user.id, channelId);
+      if (method !== 'POST' || action === 'pins') return NOT_HANDLED;
+      return (async () => {
       if (action === 'read' && method === 'POST') {
         const body = await readBody();
         requireChannel(context.user.id, channelId);

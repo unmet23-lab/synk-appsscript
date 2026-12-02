@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { createCollaborationService } from '../collaboration-service.mjs';
 import { createMessenger } from '../server.mjs';
 
@@ -25,8 +25,8 @@ function meter(db) {
   return { reset() { preparing = executing = 0; }, result() { return { prepares: preparing, executions: executing }; } };
 }
 
-function fixture(t) {
-  const db = new DatabaseSync(':memory:');
+function fixture(t, filename = ':memory:', now = () => stamp) {
+  const db = new DatabaseSync(filename);
   t.after(() => db.close());
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE users(id TEXT PRIMARY KEY,name TEXT,role TEXT,active INTEGER DEFAULT 1,team_id TEXT);
@@ -47,7 +47,7 @@ function fixture(t) {
   };
   const requireMessage = (id, userId) => { const row = db.prepare('SELECT * FROM messages WHERE id=?').get(id); check(row, 404); requireChannel(userId, row.channel_id); return row; };
   initializeCollaborationSchema(db);
-  const service = createCollaborationService({ db, assert: check, textField: value => value, now: () => stamp,
+  const service = createCollaborationService({ db, assert: check, textField: value => value, now,
     transaction: fn => { db.exec('BEGIN'); try { const result = fn(); db.exec('COMMIT'); return result; } catch (error) { db.exec('ROLLBACK'); throw error; } },
     members, requireChannel, requireMessage, requirePosting: requireChannel, publish() {}, backgroundJobsEnabled: false,
     messageShape: (row, userId) => { shapes++; return { id: String(row.id), channelId: row.channel_id }; },
@@ -206,4 +206,97 @@ test('the actual company summary keeps bounded SQL and honors a live team move',
   assert.equal(app.summary({ headers: {} }).notificationUnread, 1000);
   roster = roster.map(user => ({ ...user, teamId: null }));
   assert.equal(app.summary({ headers: {} }).notificationUnread, 0);
+});
+
+test('push delivery reads room modes after adapter refresh and preserves independent external and personal items', t => {
+  const f = fixture(t);
+  f.seed(2); f.seed(1, { channel: 'private' });
+  f.service.setPersonalNotifications({
+    list() {
+      f.db.prepare("INSERT OR REPLACE INTO channel_notifications VALUES('room','recipient','mute')").run();
+      f.db.prepare("UPDATE channels SET deleted_at='archived' WHERE id='private'").run();
+      return [{ id: 'keep', kind: 'personal', message: null, createdAt: stamp, readAt: stamp }];
+    }, read() {},
+  });
+  f.adapters([
+    { id: 'archived', message: { channelId: 'private' }, createdAt: stamp },
+    { id: 'muted', message: { channelId: 'room' }, createdAt: stamp },
+    { id: 'omit', pushEligible: false, createdAt: stamp },
+    { id: 'unmapped', message: { channelId: 'unmapped' }, createdAt: stamp },
+  ], []);
+  const rows = f.service.notificationsForPush('recipient');
+  assert.deepEqual(rows.map(row => row.id), ['unmapped', 'keep']);
+  assert.equal(rows[1].readAt, stamp);
+});
+
+test('read-all updates several batches and preserves legacy read markers and hidden rows', async t => {
+  const f = fixture(t);
+  const [special] = f.seed(511);
+  const [legacy] = f.seed(1, { readAt: '' }), [previous] = f.seed(1, { readAt: 'before' });
+  f.seed(4, { channel: 'private' }); f.denied.add('private');
+  f.db.prepare('UPDATE notifications SET id=? WHERE message_id=?').run('__proto__', special);
+  let result;
+  f.sql.reset();
+  await f.service.handle({ p: '/api/notifications/read-all', method: 'POST', user: { id: 'recipient' },
+    readBody: async () => ({}), respond: (_status, body) => { result = body; } });
+  const { executions } = f.sql.result();
+  assert.deepEqual(result, { ok: true, unreadCount: 1 });
+  assert.ok(executions < 100, 'expected bounded batches, received ' + executions + ' statements');
+  const readAt = id => f.db.prepare('SELECT read_at FROM notifications WHERE message_id=?').get(id).read_at;
+  assert.equal(readAt(special), stamp);
+  assert.equal(readAt(legacy), '');
+  assert.equal(readAt(previous), 'before');
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE read_at=?').get(stamp).n, 511);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL').get().n, 4);
+});
+
+test('read-all keeps SQL NULL distinct from a hidden notification whose ID is the string null', async t => {
+  let ticks = 0;
+  const timestamp = tick => new Date(Date.parse(stamp) + tick).toISOString();
+  const f = fixture(t, ':memory:', () => timestamp(++ticks));
+  const [legacy, visible] = f.seed(2), [hidden] = f.seed(1, { channel: 'private' });
+  f.denied.add('private');
+  f.db.prepare("UPDATE notifications SET id=NULL,created_at='2026-10-09' WHERE message_id=?").run(legacy);
+  f.db.prepare("UPDATE notifications SET id='null' WHERE message_id=?").run(hidden);
+  let body;
+  await f.service.handle({ p: '/api/notifications/read-all', method: 'POST', user: { id: 'recipient' },
+    readBody: async () => ({}), respond: (_status, value) => { body = value; } });
+  const readAt = message => f.db.prepare('SELECT read_at FROM notifications WHERE message_id=?').get(message).read_at;
+  assert.deepEqual(body, { ok: true, unreadCount: 1 });
+  assert.equal(readAt(hidden), null);
+  assert.equal(readAt(legacy), null);
+  assert.equal(ticks, 2);
+  assert.equal(readAt(visible), timestamp(2));
+});
+
+test('unread count cannot combine earlier room access with a notification committed after leaving', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'synk-unread-wal-'));
+  const file = join(dir, 'messenger.sqlite'), f = fixture(t, file);
+  assert.equal(f.db.prepare('PRAGMA journal_mode=WAL').get().journal_mode, 'wal');
+  const writer = new DatabaseSync(file);
+  t.after(async () => {
+    writer.close();
+    assert.equal(dirname(resolve(dir)), resolve(tmpdir()));
+    assert.ok(basename(dir).startsWith('synk-unread-wal-'));
+    await rm(dir, { recursive: true, force: true });
+  });
+  let committed = false;
+  const prepare = f.db.prepare.bind(f.db);
+  f.db.prepare = sql => {
+    if (!committed && sql.includes('SELECT COUNT(*) AS n FROM notifications n')) {
+      // Room access was already read. Commit both changes before counting rows.
+      writer.exec(`BEGIN IMMEDIATE;
+        DELETE FROM memberships WHERE channel_id='room' AND user_id='recipient';
+        INSERT INTO messages(id,channel_id,user_id,body,created_at) VALUES(1,'room','sender','fixture','2026-10-08');
+        INSERT INTO notifications VALUES('new','recipient',1,'mention','key','2026-10-08',NULL);
+        COMMIT`);
+      committed = true;
+    }
+    return prepare(sql);
+  };
+  const during = f.service.unreadCount('recipient');
+  assert.equal(committed, true);
+  assert.equal(during, 0);
+  assert.equal(f.service.unreadCount('recipient'), 0);
+  assert.equal(writer.prepare('SELECT COUNT(*) AS n FROM notifications').get().n, 1);
 });

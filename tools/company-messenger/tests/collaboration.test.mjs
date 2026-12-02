@@ -195,3 +195,61 @@ test('company share authorization errors explain recovery without exposing exter
   assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM messages').get().n, 1);
   assert.equal(app.db.prepare('SELECT body FROM messages WHERE id=?').get(message.id).body, '원래 메시지');
 });
+test('a task page sees one WAL snapshot when a second connection deletes its source between selection and hydration', async t => {
+  const f = await fixture(t, { backgroundJobsEnabled: false });
+  const source = await f.send(f.owner, f.social, '동시 삭제 시험');
+  const { task } = await f.owner.client.request(`/api/messages/${source.id}/task`, 'POST', { assigneeId: f.member.user.id }, 201);
+  const writer = new DatabaseSync(f.db.prepare("SELECT file FROM pragma_database_list WHERE name='main'").get().file);
+  writer.exec('PRAGMA foreign_keys=ON');
+  const prepare = f.db.prepare, reader = f.member.client;
+  let deleted = false;
+  try {
+    // Interleave a committed delete after SQL pagination but before the next SELECT.
+    f.db.prepare = function (sql) {
+      const statement = prepare.call(this, sql);
+      if (!sql.includes('SELECT t.message_id FROM message_tasks')) return statement;
+      const all = statement.all.bind(statement);
+      statement.all = (...args) => {
+        const rows = all(...args);
+        if (!deleted) {
+          assert.equal(writer.prepare('DELETE FROM messages WHERE id=?').run(source.id).changes, 1);
+          deleted = true;
+        }
+        return rows;
+      };
+      return statement;
+    };
+    const first = await reader.request('/api/tasks?scope=mine');
+    assert.equal(deleted, true);
+    assert.deepEqual(first.tasks.map(item => [item.id, item.message.id]), [[task.id, source.id]]);
+    assert.deepEqual((await reader.request('/api/tasks?scope=mine')).tasks, []);
+  } finally { f.db.prepare = prepare; writer.close(); }
+});
+
+test('task ties keep insertion order and Unicode decision search filters hidden rooms before pagination', async t => {
+  const f = await fixture(t, { backgroundJobsEnabled: false });
+  const dm = (await f.owner.client.request('/api/dms', 'POST', { userId: f.other.user.id }, 201)).channel.id;
+  const ids = ['z', 'a', 'm', 'b'], visible = [true, false, true, true], stamp = '2026-10-10T00:00:00.000Z';
+  const addTask = f.db.prepare(`INSERT INTO message_tasks(id,message_id,assignee_id,creator_id,title,status,created_at,updated_at)
+    VALUES(?,?,?,?,'tie','todo',?,?)`);
+  const decide = f.db.prepare(`INSERT INTO message_decisions(id,message_id,summary,effective_date,kind,creator_id,created_at)
+    VALUES(?,?,'Ändern','2026-10-10','decision',?,?)`);
+  for (const [index, id] of ids.entries()) {
+    const message = await f.send(f.owner, visible[index] ? f.social : dm, '결정');
+    addTask.run(id, Number(message.id), f.member.user.id, f.owner.user.id, stamp, stamp);
+    decide.run(id, Number(message.id), f.owner.user.id, stamp);
+  }
+  const request = path => f.member.client.request(path);
+  const expectedTasks = ['z', 'm', 'b'];
+  for (const [offset, id] of expectedTasks.entries()) {
+    const page = await request('/api/tasks?scope=mine&limit=1&offset=' + offset);
+    assert.deepEqual(page.tasks.map(task => task.id), [id]);
+    assert.equal(page.nextOffset, offset + 1 < expectedTasks.length ? offset + 1 : null);
+  }
+  const prefix = '/api/decisions?q=' + encodeURIComponent('äN') + '&limit=2';
+  const first = await request(prefix), second = await request(prefix + '&offset=2');
+  assert.deepEqual(first.decisions.map(row => row.id), ['z', 'm']);
+  assert.equal(first.nextOffset, 2);
+  assert.deepEqual(second.decisions.map(row => row.id), ['b']);
+  assert.equal(second.nextOffset, null);
+});

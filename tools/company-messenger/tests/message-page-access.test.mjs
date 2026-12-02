@@ -3,8 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
 import test from 'node:test';
 import { createMessenger } from '../server.mjs';
+import { createMessagesRoutes } from '../routes/messages.mjs';
 
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), 'synk-message-page-'));
@@ -52,8 +54,136 @@ async function fixture(t) {
       method: 'POST', body: { body, ...extras }, status: 201,
     })).message;
   }
-  return { people, request, send, boot, memberId };
+  return { people, request, send, boot, memberId, db: app.db, databasePath: join(directory, 'messenger.sqlite') };
 }
+
+test('a repeated head revalidates the reader, committed data, page size and Korean workday', async t => {
+  const f = await fixture(t);
+  const room = f.boot.channels.find(channel => channel.systemKey === 'social').id;
+  const path = '/api/channels/' + room + '/messages';
+  await f.send(room, 'Older');
+  const latest = await f.send(room, 'Latest');
+  await f.request('author', '/api/messages/' + latest.id + '/task', { method: 'POST', status: 201,
+    body: { assigneeId: f.memberId('reader'), title: 'Task' } });
+  const midnight = Date.parse('2026-12-03T00:00:00+09:00');
+  t.mock.timers.enable({ apis: ['Date'], now: midnight - 1000 });
+  let scans = 0;
+  const all = StatementSync.prototype.all;
+  t.mock.method(StatementSync.prototype, 'all', function (...args) {
+    if (this.sourceSQL.startsWith('SELECT * FROM messages WHERE channel_id=? AND id<?')) scans++;
+    return all.apply(this, args);
+  });
+  const first = await f.request('reader', path);
+  assert.equal(first.messages.at(-1).task.workday.date, '2026-12-02');
+  assert.deepEqual(await f.request('reader', path), first);
+  assert.equal(scans, 1);
+  assert.deepEqual((await f.request('reader', path + '?limit=1')).messages.map(row => row.id), [latest.id]);
+  const otherRoom = f.boot.channels.find(channel => channel.systemKey === 'announcements').id;
+  assert.deepEqual((await f.request('reader', '/api/channels/' + otherRoom + '/messages?limit=1')).messages, []);
+  assert.equal(scans, 3);
+  await f.request('peer', path + '?limit=1');
+  await f.request('reader', path + '?limit=1');
+  assert.equal(scans, 5);
+  const get = StatementSync.prototype.get;
+  let crossedMidnight = false;
+  t.mock.method(StatementSync.prototype, 'get', function (...args) {
+    const result = get.apply(this, args);
+    if (!crossedMidnight && this.sourceSQL.startsWith('SELECT data_version AS external')) {
+      crossedMidnight = true;
+      t.mock.timers.setTime(midnight);
+    }
+    return result;
+  });
+  assert.equal((await f.request('reader', path + '?limit=1')).messages[0].task.workday.date, '2026-12-03');
+  assert.equal(crossedMidnight, true);
+  assert.equal(scans, 6);
+  f.db.prepare('UPDATE messages SET body=? WHERE id=?').run('Same connection', latest.id);
+  assert.equal((await f.request('reader', path + '?limit=1')).messages[0].body, 'Same connection');
+  const writer = new DatabaseSync(f.databasePath);
+  try {
+    writer.prepare('UPDATE messages SET body=? WHERE id=?').run('Another connection', latest.id);
+    assert.equal((await f.request('reader', path + '?limit=1')).messages[0].body, 'Another connection');
+  } finally { writer.close(); }
+  // An outer write transaction can roll back without advancing total_changes again.
+  f.db.exec('BEGIN');
+  try {
+    f.db.prepare('UPDATE messages SET body=? WHERE id=?').run('Tentative', latest.id);
+    assert.equal((await f.request('reader', path)).messages.at(-1).body, 'Tentative');
+  } finally { f.db.exec('ROLLBACK'); }
+  assert.equal((await f.request('reader', path)).messages.at(-1).body, 'Another connection');
+  f.people.find(p => p.id === 'reader').active = false;
+  await f.request('reader', path, { status: 401 });
+});
+
+test('a roster-only revision invalidates the head and room authorization runs even on reuse', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-02T12:00:00+09:00') });
+  let revision = 1, reads = 0, permitted = true;
+  const route = createMessagesRoutes({
+    db: { isTransaction: false }, directoryRevision: () => revision,
+    collaboration: { readSnapshot: read => read(), messageShapes: rows => rows },
+    one: () => ({ local: '0', external: 1, schema: 1 }),
+    all: () => { reads++; return [{ name: 'Name ' + revision }]; },
+    assert: ok => assert.ok(ok),
+    requireChannel() { if (!permitted) throw Error('lost room access'); },
+  });
+  const p = '/api/channels/room/messages';
+  const get = () => route({ p, method: 'GET', user: { id: 'reader' }, url: new URL(p, 'http://fixture.test'),
+    respond: (_status, body) => JSON.parse(body).messages[0].name });
+  assert.equal(get(), 'Name 1');
+  assert.equal(get(), 'Name 1');
+  assert.equal(reads, 1);
+  revision++;
+  assert.equal(get(), 'Name 2');
+  assert.equal(reads, 2);
+  permitted = false;
+  assert.throws(get, /lost room access/);
+});
+
+test('large heads and cursor pages are read afresh', async t => {
+  const f = await fixture(t);
+  const room = f.boot.channels.find(channel => channel.systemKey === 'social').id;
+  const first = await f.send(room, 'First');
+  const last = await f.send(room, 'Last');
+  f.db.prepare('UPDATE messages SET body=? WHERE id=?').run('한'.repeat(23000), last.id);
+  let reads = 0;
+  const all = StatementSync.prototype.all;
+  t.mock.method(StatementSync.prototype, 'all', function (...args) {
+    if (this.sourceSQL.startsWith('SELECT * FROM messages WHERE channel_id=? AND id<?')) reads++;
+    return all.apply(this, args);
+  });
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await f.request('reader', '/api/channels/' + room + '/messages')).messages.at(-1).body.length, 23000);
+  }
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await f.request('reader', '/api/channels/' + room + '/messages?before=' + last.id)).messages.at(-1).id, first.id);
+  }
+  assert.equal(reads, 4);
+});
+
+test('message history and its pin come from the same WAL snapshot', async t => {
+  const f = await fixture(t);
+  const room = f.boot.channels.find(channel => channel.systemKey === 'social').id;
+  const message = await f.send(room, 'Pinned during the first read');
+  await f.request('author', '/api/messages/' + message.id + '/pin', { method: 'POST', body: {} });
+  const writer = new DatabaseSync(f.databasePath);
+  let removed = 0;
+  const all = StatementSync.prototype.all;
+  try {
+    t.mock.method(StatementSync.prototype, 'all', function (...args) {
+      const result = all.apply(this, args);
+      if (!removed && this.sourceSQL.startsWith('SELECT * FROM messages WHERE channel_id=? AND id<?')) {
+        removed = writer.prepare('DELETE FROM message_pins WHERE message_id=?').run(message.id).changes;
+      }
+      return result;
+    });
+    const url = '/api/channels/' + room + '/messages';
+    const first = await f.request('reader', url);
+    assert.equal(removed, 1);
+    assert.equal(first.messages.find(row => row.id === message.id).pinned, true);
+    const next = await f.request('reader', url);
+    assert.equal(next.messages.find(row => row.id === message.id).pinned, false);
+  } finally { writer.close(); }
+});
 
 test('message pages preserve parent attachments, per-reader state and company directory changes', async t => {
   const f = await fixture(t);

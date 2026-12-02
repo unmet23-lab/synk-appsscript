@@ -106,6 +106,8 @@ node connect-drive.mjs --status
 
 ## 구성과 검증
 
+직원 100명, 메시지 5만 건 규모에서 같은 요청을 두 서버 버전에 보내는 방법과 실측 결과는 [SQLite 벤치마크](bench/README.md)와 [전후 비교표](bench/RESULTS.md)에 있다.
+
 - `server.mjs`: Node 내장 HTTP, SQLite, scrypt 인증, 세션 쿠키, SSE, 파일 스트리밍
 - `drive-storage.mjs`, `connect-drive.mjs`: Google Drive 저장·원본 검증·계정 연결과 전환
 - `public/`: 외부 CDN 없이 동작하는 화면·서체·승인 로고

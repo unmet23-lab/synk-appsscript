@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { DatabaseSync, StatementSync } from 'node:sqlite';
+import { startTrace } from './sql-trace.mjs';
 import { pathToFileURL } from 'node:url';
 
 // This isolated process serves only the benchmark. Keep dates in response bodies,
@@ -15,67 +16,21 @@ globalThis.Date = class extends RealDate {
   static now() { return fixedTime; }
 };
 
-function startTrace(db) {
-  const plans = new Map();
-  const restorers = [];
-  let statements = 0;
-  let prepares = 0;
-  function record(sql, args) {
-    let record = plans.get(sql);
-    if (!record) {
-      record = { sql, args, calls: 0, rows: 0, fullScanSteps: 0, sorts: 0 };
-      plans.set(sql, record);
-    }
-    record.calls++;
-    statements++;
-    return record;
-  }
-  function replace(proto, key, wrap) {
-    const original = proto[key];
-    proto[key] = wrap(original);
-    restorers.push(() => { proto[key] = original; });
-  }
-  replace(DatabaseSync.prototype, 'prepare', original => function (...args) {
-    prepares++;
-    return original.apply(this, args);
-  });
-  replace(DatabaseSync.prototype, 'exec', original => function (sql) {
-    record(sql, []);
-    return original.call(this, sql);
-  });
-  for (const method of ['all', 'get', 'run', 'iterate']) {
-    replace(StatementSync.prototype, method, original => function (...args) {
-      const entry = record(this.sourceSQL, args);
-      const steps = this.stat?.('fullscanStep') ?? 0;
-      const sorts = this.stat?.('sort') ?? 0;
-      const result = original.apply(this, args);
-      entry.rows += method === 'all' ? result.length : Number(method === 'get' && result !== undefined);
-      entry.fullScanSteps += (this.stat?.('fullscanStep') ?? 0) - steps;
-      entry.sorts += (this.stat?.('sort') ?? 0) - sorts;
-      return result;
-    });
-  }
-  return () => {
-    for (const restore of restorers.reverse()) restore();
-    const queries = [];
-    for (const { args, ...entry } of plans.values()) {
-      // Run plans only after restoring prototypes. Bind the first real request's
-      // parameters, including its IN lists and LIKE expressions.
-      const plan = /^(?:SELECT|WITH|INSERT|UPDATE|DELETE|REPLACE)\b/i.test(entry.sql.trim())
-        ? db.prepare('EXPLAIN QUERY PLAN ' + entry.sql).all(...args).map(row => row.detail) : [];
-      queries.push({ ...entry, plan });
-    }
-    return { statements, prepares, queries };
-  };
-}
-
 assert.ok(process.send, 'Launch through profile.mjs');
-const [modulePath, directory, serviceId] = process.argv.slice(2);
+const [modulePath, directory, serviceId, writeId, mode] = process.argv.slice(2);
+const phases = mode === 'message-first' ? {} : null;
+function phase(name) {
+  if (!phases) return;
+  const { rss, heapUsed, heapTotal, external, arrayBuffers } = process.memoryUsage();
+  phases[name] = { elapsedMs: performance.now(), rss, heapUsed, heapTotal, external, arrayBuffers,
+    peakRss: process.resourceUsage().maxRSS * 1024 };
+}
+phase('workerEntry');
 const dataDir = await realpath(directory);
 const root = dirname(dataDir);
 assert.equal(dirname(root), await realpath(tmpdir()));
 assert.match(basename(root), /^synk-sql-profile-/);
-assert.match(basename(dataDir), /^db-(before|after)$/);
+assert.match(basename(dataDir), mode === 'message-first-sql' ? /^db-trace$/ : /^db-(before|after)$/);
 const dbFile = join(dataDir, 'messenger.sqlite');
 assert.equal(resolve(await realpath(dbFile)), resolve(dbFile));
 const data = JSON.parse(await readFile(join(root, 'fixture.json'), 'utf8'));
@@ -91,15 +46,34 @@ const integration = {
       canManage: profile.role === 'admin', canWrite: profile.role !== 'viewer', parentOrigin: origin };
   },
 };
+const writes = writeId ? await import('./write-cases.mjs') : null;
+if (writes) {
+  assert.ok(['send-message', 'create-task'].includes(writeId));
+  writes.installFixtureUuids();
+}
+phase('fixtureLoaded');
 const { createMessenger } = await import(pathToFileURL(modulePath));
+phase('serverImported');
+const traceSqlCalls = mode === 'message-first-sql' ? (await import('./startup-probe.mjs')).traceSqlCalls : null;
+const stopStartupTrace = traceSqlCalls?.({ schema: true });
 const app = createMessenger({ dataDir, port: 0, integration, platformUrl: origin,
   voice: { enabled: false }, driveStorage: { active: async () => null }, backgroundJobsEnabled: false });
+phase('appCreated');
 await app.startMounted();
+phase('mounted');
+const startupSql = stopStartupTrace?.();
+const originalLastId = writes ? app.db.prepare('SELECT MAX(id) AS id FROM messages').get().id : null;
 let server = app.server;
 if (serviceId) {
-  assert.ok(['voice-audit', 'voice-state', 'push-discovery'].includes(serviceId));
-  const { createServiceCases } = await import('./service-cases.mjs');
-  const invoke = await createServiceCases({ db: app.db, serverUrl: pathToFileURL(modulePath), fixture: data });
+  let invoke;
+  if (['push-producer', 'weekly-summary'].includes(serviceId)) {
+    const { createProducerCases } = await import('./producer-cases.mjs');
+    invoke = await createProducerCases({ app, fixture: data });
+  } else {
+    assert.ok(['voice-audit', 'voice-state', 'push-discovery'].includes(serviceId));
+    const { createServiceCases } = await import('./service-cases.mjs');
+    invoke = await createServiceCases({ db: app.db, serverUrl: pathToFileURL(modulePath), fixture: data });
+  }
   server = createServer(async (req, res) => {
     try {
       assert.equal(req.url, '/bench/' + serviceId);
@@ -113,12 +87,58 @@ if (serviceId) {
   });
 }
 server.listen(0, '127.0.0.1', () => {
-  process.send({ origin: origin + ':' + server.address().port, idleRssKiB: process.memoryUsage.rss() / 1024 });
+  phase('listening');
+  process.send({ origin: origin + ':' + server.address().port, ...(phases ? { phases } : {}), ...(startupSql ? { startupSql } : {}), idleRssKiB: process.memoryUsage.rss() / 1024 });
 });
-let finishTrace;
+let finishTrace, finishDurations;
 process.on('message', async message => {
   try {
-    if (message === 'trace') {
+    if (message === 'start-sql-timing' && traceSqlCalls) {
+      finishDurations = traceSqlCalls();
+      process.send({ ready: true });
+    } else if (message === 'collect-sql-timing' && finishDurations) {
+      const durations = finishDurations();
+      finishDurations = null;
+      process.send({ durations });
+    } else if (message?.phase && phases) {
+      assert.ok(['firstResponse', 'after100', 'after500'].includes(message.phase));
+      phase(message.phase);
+      process.send({ phase: phases[message.phase] });
+    } else if (message === 'created-rows') {
+      process.send({ rows: writes.captureCreatedRows(app.db, originalLastId) });
+    } else if (message === 'peak') {
+      process.send({ peakRssKiB: process.resourceUsage().maxRSS });
+    } else if (message === 'prepare-inbox') {
+      // Concentrated synthetic notifications already have a read timestamp.
+      // Re-open one pre-existing item from a departed room in both private copies.
+      const row = app.db.prepare('SELECT n.id FROM notifications n JOIN messages m ON m.id=n.message_id WHERE n.user_id=? AND n.read_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM memberships s WHERE s.user_id=n.user_id AND s.channel_id=m.channel_id) ORDER BY n.id LIMIT 1').get(data.messengerActor);
+      assert.ok(row);
+      app.db.prepare('UPDATE notifications SET read_at=NULL WHERE id=?').run(row.id);
+      process.send({ id: row.id });
+    } else if (message === 'inbox-state') {
+      const rows = app.db.prepare('SELECT n.id,n.user_id,n.read_at,m.channel_id FROM notifications n JOIN messages m ON m.id=n.message_id ORDER BY n.id').all();
+      const own = rows.filter(row => row.user_id === data.messengerActor);
+      const joined = new Set(app.db.prepare('SELECT channel_id FROM memberships WHERE user_id=?').all(data.messengerActor).map(row => row.channel_id));
+      const hidden = own.filter(row => !joined.has(row.channel_id));
+      const hash = values => createHash('sha256').update(JSON.stringify(values)).digest('hex');
+      process.send({ state: {
+        count: rows.length, all: hash(rows), ownUnread: own.filter(row => !row.read_at).length,
+        hiddenUnread: hidden.filter(row => !row.read_at).length, hidden: hash(hidden),
+        others: hash(rows.filter(row => row.user_id !== data.messengerActor)),
+      } });
+    } else if (message === 'reset-unread') {
+      const reset = app.db.prepare('UPDATE notifications SET read_at=NULL WHERE id=? AND user_id=? AND read_at IS NOT NULL').run(data.notificationId, data.messengerActor);
+      assert.equal(reset.changes, 1);
+      process.send({ ready: true });
+    } else if (typeof message === 'object' && message.state) {
+      const required = {
+        'save-message': ['SELECT created_at FROM saved_messages WHERE message_id=? AND user_id=?', data.messageId, data.messengerActor],
+        'mark-read': ['SELECT last_read FROM memberships WHERE channel_id=? AND user_id=?', data.room, data.messengerActor],
+        'read-notification': ['SELECT read_at FROM notifications WHERE id=? AND user_id=?', data.notificationId, data.messengerActor],
+      }[message.state];
+      const [sql, ...args] = required;
+      process.send({ state: app.db.prepare(sql).get(...args) ?? null });
+    } else if (message === 'trace') {
       const peakRssKiB = process.resourceUsage().maxRSS;
       finishTrace = startTrace(app.db);
       process.send({ peakRssKiB });

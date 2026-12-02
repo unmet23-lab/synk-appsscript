@@ -38,6 +38,11 @@ export function cases(f) {
   route('saved-next', '/api/saved?limit=2&offset=2', 'messages', check);
   route('tasks-next', '/api/tasks?scope=mine&offset=3&limit=3', 'tasks', check);
   route('viewer-reads', '/api/directory', 'members', { ...check, as: 'viewer' });
+  route('save-message', '/api/messages/' + f.messageId + '/save', 'saved', { ...check, method: 'POST' });
+  route('mark-read', room + '/read', 'ok', { ...check, method: 'POST', body: { messageId: String(f.messageId) } });
+  route('read-notification', '/api/notifications/' + f.notificationId + '/read', 'ok', { method: 'POST' });
+  route('paused-digest', '/api/workday/notifications', 'error', { ...check, method: 'PATCH',
+    body: { enabled: true }, status: 503, code: 'SYNK_WORK_NOTIFICATIONS_PAUSED' });
   route('signed-out', '/api/channels', 'error', { ...check, as: 'none', status: 401 });
   route('hidden-messages', hidden + '/messages', 'error', { ...check, status: 404 });
   route('hidden-task-list', '/api/tasks?scope=channel&channelId=' + encodeURIComponent(f.hiddenRoom), 'error', { ...check, status: 404 });

@@ -186,3 +186,28 @@ test('message, due and external alerts share ordered pagination, exact reads and
   assert.equal(allCalls, 1); assert.equal(f.service.unreadCount('worker'), 0);
   externalVisible = false; await assert.rejects(f.api('worker', '/api/notifications/client%3Adurable-1/read', 'POST'), status(404));
 });
+
+test('weekly completion keeps legacy JSON semantics, source visibility, period order and malformed-history errors', async t => {
+  const f = await fixture(t);
+  f.setTime('2026-10-07T00:00:00.000Z');
+  const task = f.create(), unrelated = f.create('requester', 'replacement');
+  const period = { startAt: '2026-10-06', endAt: '2026-10-12', today: '2026-10-07',
+    nextStartDate: '2026-10-12', nextEndDate: '2026-10-18' };
+  const report = () => f.productivity.weeklySummary('worker', period);
+  const insert = f.db.prepare(`INSERT INTO productivity_events(message_id,actor_id,kind,task_id,changes,created_at)
+    VALUES(?,'requester','task_stage',?,?,?)`);
+  function event(owner, changes, day) { return insert.run(Number(owner.messageId), owner.id, changes, day); }
+  event(task, '{"to":"done","to":"doing"}', '2026-10-08');
+  assert.deepEqual(report().completed, []);
+  event(task, '{"to":"doing","to":"done"}', '2026-10-09');
+  assert.deepEqual(report().completed.map(row => [row.id, row.occurredAt]), [['task:' + task.id, '2026-10-09']]);
+  event(task, '{"from":"review","to":"done"}', '2026-10-10');
+  event(task, '{"to":"done"}', '2026-10-12');
+  assert.deepEqual(report().completed.map(row => [row.id, row.occurredAt]), [['task:' + task.id, '2026-10-10']]);
+  f.db.prepare('DELETE FROM memberships WHERE user_id=? AND channel_id=?').run('worker', 'room');
+  assert.deepEqual(report(), { completed: [], attention: [], upcoming: [] });
+  const bad = event(unrelated, 'not json', '2026-10-10').lastInsertRowid;
+  assert.throws(report, /업무 변경 기록을 확인하지 못했습니다/);
+  f.db.prepare('UPDATE productivity_events SET changes=? WHERE sequence=?').run('null', bad);
+  assert.throws(report, TypeError);
+});

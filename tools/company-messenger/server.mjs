@@ -151,7 +151,8 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   let directoryRevision = null;
   if (bridge) bridge.sync();
   else transaction(() => ensureSystemChannels(all('SELECT id FROM users').map(user => user.id)));
-  const publicUser = user => ({ ...basicPublicUser(user), ...(bridge?.profile(user.id) || { teamId: null, teamName: null, companyRole: null }) });
+  const emptyProfile = { teamId: null, teamName: null, companyRole: null };
+  const publicUser = user => Object.assign(basicPublicUser(user), bridge?.profile(user.id) || emptyProfile);
   const workspaceName = () => integration?.workspaceName?.() || one("SELECT value FROM settings WHERE key='workspace_name'")?.value || 'SYNK';
   const hasSetup = () => Boolean(one('SELECT id FROM users LIMIT 1'));
   let rosterRead = null;
@@ -166,6 +167,13 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     rosterRead = {};
     try { return read(); } finally { rosterRead = null; }
   }
+  function pageMembers(ids) {
+    if (rosterRead?.people && rosterRead.revision === bridge?.revision) return rosterRead.people;
+    const requested = JSON.stringify([...ids]);
+    const people = bridge ? bridge.members(requested) : all(
+      'SELECT id,username,name,role,created_at FROM users WHERE id IN (SELECT value FROM json_each(?))', requested);
+    return people.map(publicUser);
+  }
   const subscribers = new Set();
   const authAttempts = new Map();
   let listeningPort = port;
@@ -176,7 +184,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   const activeDownloads = new Set();
   const activeUploadRequests = new Set();
   initializeCollaborationSchema(db);
-  const readMessagePage = createMessagePageReader({ all, assert, members, publicUser, fileShape, membershipVisible, roleCanPost, integrated: Boolean(bridge) });
+  const readMessagePage = createMessagePageReader({ all, assert, members, pageMembers, publicUser, fileShape, membershipVisible, roleCanPost, integrated: Boolean(bridge) });
   const collaboration = createCollaborationService({ db, assert, textField, now, transaction, members, withMemberSnapshot, membershipVisible, roleCanPost, authorizedChannelIds, readMessagePage, requireChannel, requireMessage, requirePosting, messageShape: baseMessageShape, publish, fileTypeSql: FILE_TYPE_SQL, integrated: Boolean(integration), origin: () => integration?.origin || `http://${host}:${listeningPort}`, resolveLink: resolveWorkspaceLink, backgroundJobsEnabled, workNotificationsEnabled,
     externalNotifications: integration?.notifications ? {
       list: userId => integration.notifications.list(bridge.companyUserId(userId)),
@@ -215,7 +223,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     const policy = voiceService.policyFor(channel.id), supported = channel.kind !== 'self' && !channel.system_key;
     const writer = (!auth.identity || auth.identity.canWrite === true) && canPostInChannel(channel, auth.user.id);
     const canModerate = Boolean(supported && writer && (canManageChannel(channel, auth.user.id) || (channel.scope === 'team' && auth.identity?.canManage === true && ['admin', 'manager'].includes(auth.identity.role))));
-    const canRemain = Boolean(voiceService.capabilities().enabled && supported && policy.enabled && (writer || (auth.identity?.role === 'viewer' && policy.viewerCanJoin)));
+    const canRemain = Boolean(voiceService.enabled && supported && policy.enabled && (writer || (auth.identity?.role === 'viewer' && policy.viewerCanJoin)));
     const canShare = Boolean(canRemain && writer && policy.screenShareEnabled && (policy.memberCanShare || canModerate));
     return { canRemain, canJoin: canRemain && !policy.locked, canSpeak: canRemain && writer && (policy.memberCanSpeak || canModerate), canShare, canShareAudio: canShare && policy.screenAudioAllowed, canModerate };
   }
@@ -426,10 +434,12 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
       const rooms = new Map(rows.map(channel => [channel.id, channel]));
       const people = members();
       const byId = new Map(people.map(person => [person.id, person]));
-      const ids = new Map(rows.map(channel => [channel.id, new Set()]));
-      const memberships = all(`SELECT channel_id,user_id FROM memberships WHERE channel_id IN (SELECT value FROM json_each(?))
-        ORDER BY channel_id,user_id`, JSON.stringify([...rooms.keys()]));
-      for (const row of memberships) ids.get(row.channel_id).add(row.user_id);
+      // Keep SQLite's user_id ordering while materializing only one row per room.
+      const memberships = all(`SELECT room.value AS channel_id,
+          (SELECT json_group_array(ordered.user_id) FROM
+            (SELECT user_id FROM memberships WHERE channel_id=room.value ORDER BY user_id) ordered) AS member_ids
+        FROM json_each(?) room`, JSON.stringify([...rooms.keys()]));
+      const ids = new Map(memberships.map(row => [row.channel_id, new Set(JSON.parse(row.member_ids))]));
       const access = {
         isMember: (channelId, id) => ids.get(channelId)?.has(id),
         membersFor: channelId => people.filter(person => ids.get(channelId)?.has(person.id)),
@@ -561,15 +571,15 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     res.setHeader('Referrer-Policy', 'same-origin');
     // Calls need the microphone, screen capture and LiveKit Cloud signalling only
     // while the feature is on. Camera stays blocked; the E2EE worker is same-origin.
-    const calls = voiceService.capabilities().enabled;
+    const calls = voiceService.enabled;
     res.setHeader('Permissions-Policy', calls ? 'camera=(), microphone=(self), display-capture=(self), geolocation=()' : 'camera=(), microphone=(), display-capture=(), geolocation=()');
     res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'${calls ? ' wss://*.livekit.cloud https://*.livekit.cloud' : ''}; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors ${integration ? "'self'" : "'none'"}; form-action 'self'`);
     res.setHeader('Cache-Control', 'no-store');
   }
-  function json(res, status, value) {
+  function json(res, status, value, serialized = false) {
     if (res.writableEnded || res.destroyed) return;
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify(value));
+    res.end(serialized ? value : JSON.stringify(value));
   }
   function guardRequest(req) {
     if (integration) {
@@ -715,7 +725,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   const voiceRoutes = createVoiceRoutes({ assert, integration, publicVoicePermissions, rateLimit, requestId, requireChannel, voiceInvitationVisible, voicePermissionCheck, voiceRecipientCheck, voiceService, voiceState });
   const memberAccountRoutes = createMemberAccountRoutes({ SESSION_MS, all, assert, bridge, hash, members, now, randomBytes, randomUUID, run, subscribers, voiceService });
   const channelsRoutes = createChannelsRoutes({ CHANNEL_CATEGORIES, TEAM_CHANNEL_DESCRIPTION, activeDownloads, all, assert, bridge, canManageChannel, canRestoreProject, channelMembers, channelShape, channelsFor, createChannel, managedProject, members, now, one, projectChannel, projectManager, publish, requireChannel, run, selectedMemberIds, selectedProject, textField, transaction, verifyProjectHistoryAudience });
-  const messagesRoutes = createMessagesRoutes({ AppError, EMOJI, all, assert, canonical, collaboration, fileShape, hash, integration, messageShape, now, one, publish, queueFileDeletion, recordFileCancellation, recoveryError, removeDiskFile, requestId, requireChannel, requireMessage, requirePosting, retryDriveDeletions, run, sentRequestResult, textField, transaction, upload, uploadedRequestFile });
+  const messagesRoutes = createMessagesRoutes({ db, directoryRevision: () => bridge?.revision, AppError, EMOJI, all, assert, canonical, collaboration, fileShape, hash, integration, messageShape, now, one, publish, queueFileDeletion, recordFileCancellation, recoveryError, removeDiskFile, requestId, requireChannel, requireMessage, requirePosting, retryDriveDeletions, run, sentRequestResult, textField, transaction, upload, uploadedRequestFile });
   const filesRoutes = createFilesRoutes({ AppError, FILE_EXTENSIONS, FILE_TYPE_SQL, activeDownloads, all, assert, bridge, departureVersion, drive, driveStatus, fileShape, integration, one, open, path, pendingDeletions, pipeline, publish, queueFileDeletion, recordFileCancellation, recoveryError, removeDiskFile, requireChannel, retryDriveDeletions, run, textField, transaction, uploadDir });
   const eventsRoutes = createEventsRoutes({ bridge, subscribers, validSubscriber });
 
@@ -763,9 +773,9 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
       };
       const readBody = async () => { const body = await jsonBody(req); revalidate(); return body; };
       const sessionEntry = ['/api/setup', '/api/login', '/api/join', '/api/logout'].includes(p);
-      const respond = (status, body) => {
+      const respond = (status, body, serialized = false) => {
         if (p.startsWith('/api/') && (integration || (originalToken && !sessionEntry))) revalidate();
-        return json(res, status, body);
+        return json(res, status, body, serialized);
       };
       if (integration && p.startsWith('/api/')) {
         assert(user, 401, '회사 계정으로 로그인해 주세요.');
@@ -836,23 +846,45 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   server.headersTimeout = 30000;
   server.keepAliveTimeout = 5000;
 
-  let initialized = false;
-  async function initialize() {
-      if (initialized || closed) return;
-      initialized = true;
-      // A crash may leave an incomplete upload. Remove only generated files absent from the database.
-      const known = new Set(all("SELECT disk_name FROM files WHERE storage_provider='local'").map(f => f.disk_name));
-      for (const name of await readdir(uploadDir)) if (/^[a-f0-9-]{36}\.bin$/.test(name) && !known.has(name)) await removeDiskFile(name);
-      syncDirectory();
-      if (backgroundJobsEnabled) {
-        deletionTimer = setInterval(() => { void retryDriveDeletions().catch(() => {}); }, 60000);
-        deletionTimer.unref();
-        void retryDriveDeletions().catch(() => {});
+  let initialization = null;
+  function initialize() {
+    if (closed) return Promise.resolve();
+    if (!initialization) {
+      initialization = initializeOnce().catch(error => {
+        initialization = null;
+        throw error;
+      });
+    }
+    return initialization;
+  }
+  async function initializeOnce() {
+    // A crash may leave an incomplete upload. Remove only generated files absent from the database.
+    const entries = await readdir(uploadDir);
+    for (let i = 0; !closed && i < entries.length; i += 256) {
+      const candidates = entries.slice(i, i + 256).filter(name => /^[a-f0-9-]{36}\.bin$/.test(name));
+      if (!candidates.length) continue;
+      const orphans = all(`SELECT item.value AS name FROM json_each(?) item WHERE NOT EXISTS
+        (SELECT 1 FROM files f WHERE f.disk_name=item.value AND f.storage_provider='local')`, JSON.stringify(candidates));
+      for (const file of orphans) {
+        if (closed) return;
+        await removeDiskFile(file.name);
       }
-      if (workNotificationsEnabled) {
-        const remind = () => { if (closed) return; syncDirectory(); collaboration.deliverReminders(); };
-        remind(); reminderTimer = setInterval(() => { try { remind(); } catch { console.error('[messenger] Reminder delivery will retry.'); } }, 15000); reminderTimer.unref();
-      }
+    }
+    if (closed) return;
+    syncDirectory();
+    const remind = () => { if (closed) return; syncDirectory(); collaboration.deliverReminders(); };
+    if (backgroundJobsEnabled) void retryDriveDeletions().catch(() => {});
+    if (workNotificationsEnabled) remind();
+    if (closed) return;
+    // Install timers after the initial reminder pass so a retry cannot duplicate them.
+    if (backgroundJobsEnabled) {
+      deletionTimer = setInterval(() => { void retryDriveDeletions().catch(() => {}); }, 60000);
+      deletionTimer.unref();
+    }
+    if (workNotificationsEnabled) {
+      reminderTimer = setInterval(() => { try { remind(); } catch { console.error('[messenger] Reminder delivery will retry.'); } }, 15000);
+      reminderTimer.unref();
+    }
   }
   return {
     server, db, handler, startMounted: initialize, disconnectRevoked,
@@ -969,6 +1001,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     async listen() {
       assert(!integration, 400, '통합 메신저는 회사 서버에서 실행해야 합니다.');
       await initialize();
+      assert(!closed, 503, '메신저가 종료됐어요.');
       await new Promise((resolve, reject) => {
         const onError = error => { server.off('listening', onListen); reject(error); };
         const onListen = () => { server.off('error', onError); resolve(); };
@@ -980,6 +1013,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     async close() {
       if (closed) return;
       closed = true;
+      if (initialization) await initialization.catch(() => {});
       clearInterval(deletionTimer);
       clearInterval(reminderTimer);
       await voiceService.close();

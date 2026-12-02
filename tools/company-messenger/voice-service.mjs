@@ -1,4 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
+import { createQueries } from './messenger-schema.mjs';
 import { createVoiceUsage, voiceLimits, MEDIA_FRESH_MS } from './voice-usage.mjs';
 import { createVoiceInvitations, defaultVoicePreferences, INVITATION_TTL_MS } from './voice-invitations.mjs';
 import { createVoiceEncryption } from './voice-encryption.mjs';
@@ -11,9 +12,7 @@ const iso = value => value == null ? null : new Date(value).toISOString();
 export function createVoiceService({ db, assert, validateRequestId, publish, enabled = false, provider, cleanupProvider, limits: inputLimits, now = Date.now, automaticSweep = true, invitationVisible, e2eeRequired = true }) {
   assert(typeof e2eeRequired === 'boolean', 500, '통화 암호화 설정을 확인해 주세요.');
   const limits = voiceLimits(inputLimits);
-  const one = (sql, ...args) => db.prepare(sql).get(...args);
-  const all = (sql, ...args) => db.prepare(sql).all(...args);
-  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  const { one, all, run } = createQueries(db);
   const table = name => Boolean(one("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", name));
   const fail = (code, status, message) => { try { assert(false, status, message); } catch (error) { error.code = code; throw error; } };
   let initialized = table('voice_admissions');
@@ -33,7 +32,7 @@ export function createVoiceService({ db, assert, validateRequestId, publish, ena
       run("UPDATE voice_admissions SET state='revoking',next_attempt_at=0 WHERE state='active'");
       console.error('[messenger] Voice cleanup requires the previous LiveKit server credentials; admissions remain blocked.');
     }
-    return { capabilities, policyFor: defaultPolicy, sweep: async () => {}, close: async () => {}, channelState: () => ({ ...capabilities(), policy: defaultPolicy(), call: null }),
+    return { enabled, capabilities, policyFor: defaultPolicy, sweep: async () => {}, close: async () => {}, channelState: () => ({ ...capabilities(), policy: defaultPolicy(), call: null }),
       current: () => ({ admission: null }), usage: async () => ({ enabled: false, limits, totals: null }), audit: () => [],
       preferences: defaultVoicePreferences, updatePreferences: unavailable, invitations: () => [], invitation: unavailable, invitationNotifications: () => [], readInvitationNotification: unavailable,
       invite: unavailable, respondInvitation: unavailable, acceptInvitation: unavailable,
@@ -50,10 +49,13 @@ export function createVoiceService({ db, assert, validateRequestId, publish, ena
     CREATE TABLE IF NOT EXISTS voice_admissions (id TEXT PRIMARY KEY, call_id TEXT NOT NULL REFERENCES voice_calls(id), user_id TEXT NOT NULL REFERENCES users(id), session_key TEXT NOT NULL, request_id TEXT NOT NULL, joined_at INTEGER NOT NULL, lease_until INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('active','revoking','ended')), token_issued INTEGER NOT NULL DEFAULT 0, ended_at INTEGER, next_attempt_at INTEGER NOT NULL DEFAULT 0, UNIQUE(user_id,request_id));
     CREATE UNIQUE INDEX IF NOT EXISTS voice_user_active ON voice_admissions(user_id) WHERE state='active';
     CREATE INDEX IF NOT EXISTS voice_admission_cleanup ON voice_admissions(state,ended_at);
+    CREATE INDEX IF NOT EXISTS voice_admission_call_order ON voice_admissions(call_id,joined_at,id);
+    CREATE INDEX IF NOT EXISTS voice_admission_session_order ON voice_admissions(user_id,session_key,joined_at);
     CREATE TABLE IF NOT EXISTS voice_policies (channel_id TEXT PRIMARY KEY REFERENCES channels(id), revision INTEGER NOT NULL, enabled INTEGER NOT NULL, locked INTEGER NOT NULL, max_participants INTEGER NOT NULL, member_can_speak INTEGER NOT NULL, viewer_can_join INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS voice_orphans (call_id TEXT NOT NULL REFERENCES voice_calls(id), identity TEXT NOT NULL, first_seen_at INTEGER NOT NULL, metered_until INTEGER NOT NULL, next_attempt_at INTEGER NOT NULL, PRIMARY KEY(call_id,identity));
     CREATE TABLE IF NOT EXISTS voice_webhook_events (id TEXT PRIMARY KEY, call_id TEXT NOT NULL REFERENCES voice_calls(id) ON DELETE CASCADE, event TEXT NOT NULL, body_hash TEXT NOT NULL, created_at INTEGER NOT NULL, received_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS voice_audit (id TEXT PRIMARY KEY, channel_id TEXT NOT NULL REFERENCES channels(id), actor_id TEXT, target_id TEXT, action TEXT NOT NULL, reason TEXT, created_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS voice_audit_channel_order ON voice_audit(channel_id,created_at);
   `);
   for (const [name, fields] of Object.entries({
     voice_calls: { provider_room_sid: 'TEXT', last_sync_at: 'INTEGER', last_sync_ok: 'INTEGER NOT NULL DEFAULT 0', next_sync_at: 'INTEGER NOT NULL DEFAULT 0' },
@@ -160,7 +162,7 @@ export function createVoiceService({ db, assert, validateRequestId, publish, ena
       atomic(() => {
         usageMeter.meterAll();
         run('UPDATE voice_calls SET last_sync_ok=-1,next_sync_at=? WHERE id=?', now() + SYNC_MS, call.id);
-        for (const row of all("SELECT * FROM voice_admissions WHERE call_id=? AND state='active' AND media_state='connected'", call.id)) run("UPDATE voice_admissions SET media_state='reconnecting',deadline_at=COALESCE(deadline_at,?) WHERE id=?", now() + RECONNECT_MS, row.id);
+        run("UPDATE voice_admissions SET media_state='reconnecting',deadline_at=COALESCE(deadline_at,?) WHERE call_id=? AND state='active' AND media_state='connected'", now() + RECONNECT_MS, call.id);
       });
       publish('voice', call.channel_id); return;
     }
@@ -173,11 +175,15 @@ export function createVoiceService({ db, assert, validateRequestId, publish, ena
       try { grants.set(row.id, sharing.permissions(row)); } catch { invalidate(row, 'permission_revoked'); }
     }
     const observedShares = [];
+    const connectedMedia = new Map();
+    for (const media of remote) {
+      if (media.state === 'ACTIVE' && !connectedMedia.has(media.identity)) connectedMedia.set(media.identity, media);
+    }
     atomic(() => {
       const stamp = now();
       run('UPDATE voice_calls SET last_sync_at=?,last_sync_ok=1,next_sync_at=? WHERE id=?', stamp, stamp + SYNC_MS, call.id);
       for (const row of all("SELECT * FROM voice_admissions WHERE call_id=? AND state='active'", call.id)) {
-        const media = remote.find(participant => participant.identity === row.id && participant.state === 'ACTIVE');
+        const media = connectedMedia.get(row.id);
         const pausing = e2eeRequired && encryption.summary(call.id).status === 'pausing';
         if (media && (encryption.invalidTracks(row, media.tracks) || !pausing && sharing.invalidTracks(row, media.tracks, grants.get(row.id)))) { invalidate(row, 'media_permission_violation'); continue; }
         if (!encryption.ready(row)) {
@@ -196,10 +202,8 @@ export function createVoiceService({ db, assert, validateRequestId, publish, ena
       }
       for (const media of remote) {
         if (media.state === 'DISCONNECTED' || one("SELECT 1 FROM voice_admissions WHERE id=? AND call_id=? AND state<>'ended'", media.identity, call.id)) continue;
-        if (!one('SELECT 1 FROM voice_orphans WHERE call_id=? AND identity=?', call.id, media.identity)) {
-          run('INSERT INTO voice_orphans VALUES(?,?,?,?,?)', call.id, media.identity, stamp, stamp, stamp);
-          auditEvent(call.channel_id, 'unexpected_media', null, null, 'unadmitted_participant');
-        }
+        const added = run('INSERT INTO voice_orphans VALUES(?,?,?,?,?) ON CONFLICT(call_id,identity) DO NOTHING', call.id, media.identity, stamp, stamp, stamp);
+        if (added.changes) auditEvent(call.channel_id, 'unexpected_media', null, null, 'unadmitted_participant');
       }
     });
     for (const [row, tracks] of observedShares) sharing.observe(row, tracks);
@@ -235,17 +239,23 @@ export function createVoiceService({ db, assert, validateRequestId, publish, ena
       observedAt: iso(row.observed_at), reason: row.reason || null, leaseExpiresAt: iso(row.lease_until), sessionEndsAt: iso(row.joined_at + limits.maxSessionSeconds * 1000) };
   }
   function channelState(channelId) {
-    const policy = policyFor(channelId);
-    if (!enabled) return { ...capabilities(), policy, call: null };
-    const call = one('SELECT * FROM voice_calls WHERE channel_id=? AND ended_at IS NULL', channelId);
-    if (!call) return { ...capabilities(), policy, call: null };
-    const fresh = Boolean(call.last_sync_ok === 1 && call.last_sync_at != null && now() - call.last_sync_at >= 0 && now() - call.last_sync_at <= MEDIA_FRESH_MS);
-    const rows = all("SELECT * FROM voice_admissions WHERE call_id=? AND state<>'ended' ORDER BY joined_at,id", call.id);
-    return { ...capabilities(), policy, call: { id: call.id, channelId, createdAt: iso(call.created_at), encryption: encryption.summary(call.id),
-      sync: { status: fresh ? 'current' : call.last_sync_ok === -1 ? 'unavailable' : call.last_sync_at == null ? 'pending' : 'unavailable', observedAt: iso(call.last_sync_at) },
-      reservations: rows.filter(row => row.state === 'active').map(row => ({ userId: row.user_id, leaseExpiresAt: iso(row.lease_until), mediaState: row.media_state })),
-      participants: fresh ? rows.filter(row => row.media_state === 'connected').map(row => ({ userId: row.user_id, state: row.state === 'revoking' ? 'disconnecting' : 'connected', observedAt: iso(row.observed_at), microphone: { published: Boolean(row.microphone_published), muted: Boolean(row.microphone_muted) }, share: sharing.current(row.id) })) : [],
-      cleanupPending: rows.some(row => row.state === 'revoking') || Boolean(one('SELECT 1 FROM voice_orphans WHERE call_id=?', call.id)) } };
+    // A WAL writer can finish a call between reading the room and its participants.
+    return atomic(() => {
+      const policy = policyFor(channelId);
+      if (!enabled) return { ...capabilities(), policy, call: null };
+      const call = one('SELECT * FROM voice_calls WHERE channel_id=? AND ended_at IS NULL', channelId);
+      if (!call) return { ...capabilities(), policy, call: null };
+      const fresh = Boolean(call.last_sync_ok === 1 && call.last_sync_at != null && now() - call.last_sync_at >= 0 && now() - call.last_sync_at <= MEDIA_FRESH_MS);
+      const rows = all(`SELECT id,user_id,lease_until,state,media_state,observed_at,microphone_published,microphone_muted
+        FROM voice_admissions WHERE call_id=? AND state<>'ended' ORDER BY joined_at,id`, call.id);
+      const connected = fresh ? rows.filter(row => row.media_state === 'connected') : [];
+      const shares = sharing.currentFor(connected.map(row => row.id));
+      return { ...capabilities(), policy, call: { id: call.id, channelId, createdAt: iso(call.created_at), encryption: encryption.summary(call.id),
+        sync: { status: fresh ? 'current' : call.last_sync_ok === -1 ? 'unavailable' : call.last_sync_at == null ? 'pending' : 'unavailable', observedAt: iso(call.last_sync_at) },
+        reservations: rows.filter(row => row.state === 'active').map(row => ({ userId: row.user_id, leaseExpiresAt: iso(row.lease_until), mediaState: row.media_state })),
+        participants: connected.map(row => ({ userId: row.user_id, state: row.state === 'revoking' ? 'disconnecting' : 'connected', observedAt: iso(row.observed_at), microphone: { published: Boolean(row.microphone_published), muted: Boolean(row.microphone_muted) }, share: shares.get(row.id) || null })),
+        cleanupPending: rows.some(row => row.state === 'revoking') || Boolean(one('SELECT 1 FROM voice_orphans WHERE call_id=?', call.id)) } };
+    });
   }
   function admissionResult(row) {
     activeFeature();
@@ -320,7 +330,7 @@ export function createVoiceService({ db, assert, validateRequestId, publish, ena
   }
   if (automaticSweep) { timer = setInterval(() => { void sweep().catch(() => {}); }, SYNC_MS); timer.unref(); }
   return {
-    capabilities, policyFor, channelState, join, sweep,
+    enabled, capabilities, policyFor, channelState, join, sweep,
     preferences: invitations.preferences,
     updatePreferences: invitations.updatePreferences,
     invitations: invitations.list,
