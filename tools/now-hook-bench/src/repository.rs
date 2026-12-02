@@ -1,218 +1,247 @@
-use crate::documents::Commit;
-use git2::{ErrorCode, Oid, Repository, Tree};
-use std::{cell::Cell, error::Error, path::Path, process::Command};
+use crate::cache;
+use crate::documents::{clean, name_len, Commit};
+use git2::{DiffFormat, DiffOptions, ErrorCode, Oid, Repository, Tree};
+use serde::{Deserialize, Serialize};
+use std::{
+    cell::Cell,
+    cmp::Reverse,
+    collections::{BinaryHeap, HashMap},
+    error::Error,
+    fmt, fs,
+    path::{Path, PathBuf},
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
+    thread,
+    time::Duration,
+};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Job = Box<dyn FnOnce(&Repository) + Send>;
+const LIMIT: Duration = Duration::from_secs(5);
+const ENTRANCES: [&str; 2] = ["AGENTS.md", "docs/AI_운영원칙.md"];
 
+#[derive(Debug)]
+struct Timeout;
+impl fmt::Display for Timeout {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("native Git operation exceeded its timeout")
+    }
+}
+impl Error for Timeout {}
+
+/// A single worker owns the libgit2 handle. Waiting on its reply also bounds
+/// calls blocked *inside* native code or a filesystem read. On error the hook
+/// returns to the Node launcher; dropping this handle never joins a stuck worker.
 pub struct History {
-    repo: Repository,
-    pub cli_calls: Cell<usize>,
+    send: mpsc::Sender<Job>,
+    git_dir: PathBuf,
+    cache_dir: PathBuf,
+    timeouts: Cell<usize>,
 }
 
 impl History {
-    pub fn open(root: &Path) -> Result<Self> {
-        let repo = Repository::open(root)?;
-        // libgit2 does not apply Git replace/graft rules. Reject an unsupported benchmark
-        // fixture explicitly so its timings cannot be counted as a matching native run.
-        if repo.references_glob("refs/replace/*")?.next().is_some()
-            || repo.commondir().join("info/grafts").exists()
-            || std::env::var_os("GIT_REPLACE_REF_BASE").is_some()
-        {
-            return Err("대체 커밋이나 graft가 있는 저장소는 시제품 비교 범위 밖입니다".into());
-        }
+    pub fn open(root: &Path, cache_dir: &Path) -> Result<Self> {
+        let root = root.to_owned();
+        let (send, receive) = mpsc::channel::<Job>();
+        let (ready, opened) = mpsc::channel();
+        thread::Builder::new()
+            .name("now-hook-git".into())
+            .spawn(move || match open_repository(&root) {
+                Ok(repo) => {
+                    if ready.send(Ok(repo.path().to_path_buf())).is_ok() {
+                        for job in receive {
+                            job(&repo);
+                        }
+                    }
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error.to_string()));
+                }
+            })?;
+        let git_dir = response(opened, LIMIT)?;
+        let cache_dir = cache_dir.join("git-history-v1");
+        let _ = fs::create_dir_all(&cache_dir);
         Ok(Self {
-            repo,
-            cli_calls: Cell::new(0),
+            send,
+            git_dir,
+            cache_dir,
+            timeouts: Cell::new(0),
         })
     }
 
-    pub fn git_dir(&self) -> &Path {
-        self.repo.path()
-    }
-    pub fn head(&self) -> Result<Oid> {
-        Ok(self.repo.head()?.peel_to_commit()?.id())
-    }
-    pub fn time_ms(&self, id: Oid) -> Result<i64> {
-        Ok(self.repo.find_commit(id)?.time().seconds() * 1000)
+    fn call<T: Send + 'static>(
+        &self,
+        operation: impl FnOnce(&Repository) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let (reply, receive) = mpsc::channel();
+        self.send
+            .send(Box::new(move |repo| {
+                let _ = reply.send(operation(repo).map_err(|e| e.to_string()));
+            }))
+            .map_err(|_| "native Git worker stopped")?;
+        let result = response(receive, LIMIT);
+        if result.as_ref().is_err_and(|e| Self::is_timeout(e.as_ref())) {
+            self.timeouts.set(self.timeouts.get() + 1);
+        }
+        result
     }
 
-    fn git(&self, args: &[&str]) -> Result<String> {
-        self.cli_calls.set(self.cli_calls.get() + 1);
-        let root = self.repo.workdir().unwrap_or(self.repo.path());
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(root)
-            .args(args)
-            .output()?;
-        if !output.status.success() {
-            return Err(format!("git {} failed", args[0]).into());
-        }
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    pub fn is_timeout(error: &(dyn Error + 'static)) -> bool {
+        error.is::<Timeout>()
+    }
+    pub fn timeouts(&self) -> usize {
+        self.timeouts.get()
+    }
+    pub fn git_dir(&self) -> &Path {
+        &self.git_dir
+    }
+    pub fn head(&self) -> Result<Oid> {
+        self.call(|repo| Ok(repo.head()?.peel_to_commit()?.id()))
+    }
+    pub fn time_ms(&self, id: Oid) -> Result<i64> {
+        self.call(move |repo| Ok(repo.find_commit(id)?.time().seconds() * 1000))
     }
 
     pub fn before(&self, head: Oid, cutoff_ms: i64) -> Result<Option<Oid>> {
-        let mut commit = self.repo.find_commit(head)?;
         let second = cutoff_ms.div_euclid(1000);
-        for _ in 0..512 {
-            if commit.time().seconds() <= second {
-                return Ok(Some(commit.id()));
+        let path = self.cache_dir.join("first-parent.json");
+        let key = format!("{head}:{second}");
+        self.call(move |repo| {
+            if let Some(stored) = cache::read::<Memo<Option<String>>>(&path) {
+                if stored.key == key {
+                    return Ok(stored.value.map(|s| Oid::from_str(&s)).transpose()?);
+                }
             }
-            if commit.parent_count() == 0 {
-                return Ok(None);
-            }
-            commit = match commit.parent(0) {
-                Ok(parent) => parent,
-                Err(_) => break,
+            let mut commit = repo.find_commit(head)?;
+            let found = loop {
+                if commit.time().seconds() <= second {
+                    break Some(commit.id());
+                }
+                if commit.parent_count() == 0 {
+                    break None;
+                }
+                commit = commit.parent(0)?;
             };
-        }
-        let iso = chrono::DateTime::from_timestamp_millis(cutoff_ms)
-            .ok_or("invalid cutoff")?
-            .to_rfc3339();
-        let value = self.git(&[
-            "rev-list",
-            "-1",
-            "--first-parent",
-            &format!("--before={iso}"),
-            &head.to_string(),
-        ])?;
-        Ok(if value.trim().is_empty() {
-            None
-        } else {
-            Some(Oid::from_str(value.trim())?)
+            cache::write(
+                &path,
+                &Memo {
+                    key,
+                    value: found.map(|id| id.to_string()),
+                },
+            );
+            Ok(found)
         })
     }
 
-    pub fn document(&self, revision: Option<Oid>, path: &str) -> Result<String> {
-        let Some(id) = revision else {
-            return Ok(String::new());
-        };
-        let tree = self.repo.find_commit(id)?.tree()?;
-        let entry = match tree.get_path(Path::new(path)) {
-            Ok(e) => e,
-            Err(e) if e.code() == ErrorCode::NotFound => return Ok(String::new()),
-            Err(e) => return Err(e.into()),
-        };
-        let blob = self.repo.find_blob(entry.id())?;
-        Ok(String::from_utf8_lossy(blob.content()).into_owned())
+    pub fn document_oid(&self, revision: Option<Oid>, path: &str) -> Result<Option<Oid>> {
+        let Some(id) = revision else { return Ok(None) };
+        let path = path.to_owned();
+        self.call(move |repo| {
+            let tree = repo.find_commit(id)?.tree()?;
+            Ok(entry(&tree, &path)?.map(|(id, _)| id))
+        })
+    }
+    pub fn blob_text(&self, id: Oid) -> Result<String> {
+        self.call(move |repo| {
+            Ok(String::from_utf8_lossy(repo.find_blob(id)?.content()).into_owned())
+        })
     }
 
     pub fn changed(&self, from: Oid, to: Oid, paths: &[String]) -> Result<bool> {
         if from == to {
             return Ok(false);
         }
-        if !literal(paths) {
-            let spec = format!("{from}..{to}");
-            let mut args = vec!["diff", "--name-only", &spec, "--"];
-            args.extend(paths.iter().map(String::as_str));
-            return Ok(!self.git(&args)?.trim().is_empty());
-        }
-        trees_differ(
-            &self.repo.find_commit(from)?.tree()?,
-            &self.repo.find_commit(to)?.tree()?,
-            paths,
-        )
+        require_literal(paths)?;
+        let paths = paths.to_vec();
+        self.call(move |repo| {
+            let old = repo.find_commit(from)?.tree()?;
+            let new = repo.find_commit(to)?.tree()?;
+            Ok(old.id() != new.id() && entries(&old, &paths)? != entries(&new, &paths)?)
+        })
     }
 
     pub fn commits(&self, base: Option<Oid>, head: Oid, paths: &[String]) -> Result<Vec<Commit>> {
         if base == Some(head) || paths.is_empty() {
-            return Ok(vec![]);
+            return Ok(Vec::new());
         }
-        let mut commit = self.repo.find_commit(head)?;
-        let mut commits = Vec::new();
-        if literal(paths) {
-            // On a linear range the path history is exactly the changes to these tree entries,
-            // including file modes. Let Git handle merges, pathspecs and long/shallow histories.
-            for _ in 0..512 {
-                if Some(commit.id()) == base {
-                    return Ok(commits);
-                }
-                if commit.parent_count() > 1 {
-                    break;
-                }
-                let tree = commit.tree()?;
-                let parent = if commit.parent_count() == 0 {
-                    None
-                } else {
-                    match commit.parent(0) {
-                        Ok(value) => Some(value),
-                        Err(_) => break,
-                    }
-                };
-                let different = if let Some(ref prior) = parent {
-                    trees_differ(&prior.tree()?, &tree, paths)?
-                } else {
-                    let mut has_path = false;
-                    for p in paths {
-                        has_path |= entry(&tree, p)?.is_some();
-                    }
-                    has_path
-                };
-                if different {
-                    // Unusual subjects (multiline paragraphs, non-UTF-8, custom encoding) use
-                    // Git's own %s conversion, as does the production hook.
-                    let Some(message) = commit.message() else {
-                        break;
-                    };
-                    let paragraph = message
-                        .trim_start_matches('\n')
-                        .split("\n\n")
-                        .next()
-                        .unwrap_or("")
-                        .trim_end_matches('\n');
-                    if paragraph.contains(['\n', '\r', '\x1f'])
-                        || paragraph.trim() != paragraph
-                        || commit.message_encoding().is_some()
-                    {
-                        break;
-                    }
-                    commits.push(Commit {
-                        hash: commit.id().to_string(),
-                        time_ms: commit.time().seconds() * 1000,
-                        subject: paragraph.to_string(),
-                    });
-                    if commits.len() == 300 {
-                        return Ok(commits);
-                    }
-                }
-                match parent {
-                    Some(previous) => commit = previous,
-                    None if base.is_none() => return Ok(commits),
-                    None => break,
+        require_literal(paths)?;
+        let slot = cache::digest(&serde_json::to_vec(paths)?);
+        let path = self.cache_dir.join(format!("paths-{slot}.json"));
+        let paths = paths.to_vec();
+        let key = format!(
+            "{}..{head}",
+            base.map(|id| id.to_string()).unwrap_or_default()
+        );
+        self.call(move |repo| {
+            if let Some(stored) = cache::read::<Memo<Vec<Commit>>>(&path) {
+                if stored.key == key {
+                    return Ok(stored.value);
                 }
             }
-        }
-        let spec = base.map_or_else(|| head.to_string(), |b| format!("{b}..{head}"));
-        let mut args = vec![
-            "log",
-            "--format=%H%x1f%ct%x1f%s",
-            "--no-merges",
-            &spec,
-            "-n",
-            "300",
-            "--",
-        ];
-        args.extend(paths.iter().map(String::as_str));
-        self.git(&args)?
-            .lines()
-            .filter(|s| !s.is_empty())
-            .map(|line| {
-                let mut fields = line.split('\x1f');
-                Ok(Commit {
-                    hash: fields.next().unwrap_or("").into(),
-                    time_ms: fields.next().ok_or("invalid git log")?.parse::<i64>()? * 1000,
-                    subject: fields.next().unwrap_or("").into(),
-                })
-            })
-            .collect()
+            let value = path_history(repo, base, head, &paths)?;
+            cache::write(&path, &Memo { key, value: &value });
+            Ok(value)
+        })
+    }
+
+    pub fn entry_changes(&self, base: Option<Oid>, head: Oid) -> Result<Vec<(String, String)>> {
+        let Some(base) = base.filter(|id| *id != head) else {
+            return Ok(Vec::new());
+        };
+        let path = self.cache_dir.join("entrances.json");
+        let key = format!("{base}..{head}");
+        self.call(move |repo| {
+            if let Some(stored) = cache::read::<Memo<Vec<(String, String)>>>(&path) {
+                if stored.key == key {
+                    return Ok(stored.value);
+                }
+            }
+            let value = entrance_changes(repo, base, head)?;
+            cache::write(&path, &Memo { key, value: &value });
+            Ok(value)
+        })
     }
 }
 
-fn literal(paths: &[String]) -> bool {
-    paths
-        .iter()
-        .all(|p| !p.contains(['*', '?', '[', '\\']) && !p.starts_with(':'))
+#[derive(Serialize, Deserialize)]
+struct Memo<T> {
+    key: String,
+    value: T,
 }
 
+fn response<T>(receive: Receiver<std::result::Result<T, String>>, limit: Duration) -> Result<T> {
+    match receive.recv_timeout(limit) {
+        Ok(result) => result.map_err(Into::into),
+        Err(RecvTimeoutError::Timeout) => Err(Box::new(Timeout)),
+        Err(RecvTimeoutError::Disconnected) => Err("native Git worker stopped".into()),
+    }
+}
+
+fn open_repository(root: &Path) -> Result<Repository> {
+    let repo = Repository::open(root)?;
+    // The reference program applies shallow boundaries and revision replacements.
+    // Delegate these repository formats to Node before reading or saving hook state.
+    if repo.is_shallow()
+        || repo.references_glob("refs/replace/*")?.next().is_some()
+        || repo.commondir().join("info/grafts").exists()
+        || std::env::var_os("GIT_REPLACE_REF_BASE").is_some()
+    {
+        return Err("repository uses shallow, replace or graft history".into());
+    }
+    Ok(repo)
+}
+
+fn require_literal(paths: &[String]) -> Result<()> {
+    if paths
+        .iter()
+        .any(|p| p.contains(['*', '?', '[', '\\']) || p.starts_with(':'))
+    {
+        Err("Git pathspec magic requires the Node hook".into())
+    } else {
+        Ok(())
+    }
+}
+
+type Entries = Vec<Option<(Oid, i32)>>;
 fn entry(tree: &Tree<'_>, path: &str) -> Result<Option<(Oid, i32)>> {
     match tree.get_path(Path::new(path)) {
         Ok(e) => Ok(Some((e.id(), e.filemode()))),
@@ -220,15 +249,527 @@ fn entry(tree: &Tree<'_>, path: &str) -> Result<Option<(Oid, i32)>> {
         Err(e) => Err(e.into()),
     }
 }
+fn entries(tree: &Tree<'_>, paths: &[String]) -> Result<Entries> {
+    paths.iter().map(|p| entry(tree, p)).collect()
+}
 
-fn trees_differ(old: &Tree<'_>, new: &Tree<'_>, paths: &[String]) -> Result<bool> {
-    if old.id() == new.id() {
-        return Ok(false);
+fn same_paths(
+    repo: &Repository,
+    a: Oid,
+    b: Oid,
+    paths: &[String],
+    memo: &mut HashMap<Oid, Entries>,
+) -> Result<bool> {
+    if a == b {
+        return Ok(true);
     }
-    for path in paths {
-        if entry(old, path)? != entry(new, path)? {
-            return Ok(true);
+    for id in [a, b] {
+        if let std::collections::hash_map::Entry::Vacant(slot) = memo.entry(id) {
+            slot.insert(entries(&repo.find_tree(id)?, paths)?);
         }
     }
-    Ok(false)
+    Ok(memo[&a] == memo[&b])
+}
+
+/// `git log --no-merges [base..]head -n 300 -- paths`, following Git's
+/// revision.c step by step. Without a base Git streams the walk. With a base
+/// it runs `limit_list` over the whole range first. A merge whose TREESAME
+/// parent is only an *uninteresting* ancestor of the base is not simplified
+/// to that parent, so its other parents are still walked. Uninteresting marks
+/// spread in date order and only through parsed commits. Once the queue holds
+/// only uninteresting commits, the walk stops after five more of them (SLOP);
+/// output then skips the commits marked uninteresting by that point.
+fn path_history(
+    repo: &Repository,
+    base: Option<Oid>,
+    head: Oid,
+    paths: &[String],
+) -> Result<Vec<Commit>> {
+    let mut walk = Walk::new(repo, paths);
+    let tip = walk.lookup(head);
+    // `handle_dotdot` parses both ends before `prepare_revision_walk`.
+    let bottom = base.map(|id| walk.lookup(id));
+    if let Some(b) = bottom {
+        walk.parse(b)?;
+        walk.nodes[b].flags |= UNINTERESTING | BOTTOM;
+    }
+    walk.parse(tip)?;
+    let mut start = Vec::new();
+    if let Some(b) = bottom {
+        walk.mark_parents_uninteresting(b);
+        start.push(b);
+    }
+    start.push(tip);
+    for &n in &start {
+        walk.nodes[n].flags |= SEEN;
+    }
+    // A stable sort keeps the pending order (base first) on equal dates.
+    start.sort_by_key(|&n| Reverse(walk.nodes[n].date));
+    for n in start {
+        walk.put(n);
+    }
+
+    let mut rows = Vec::new();
+    if bottom.is_none() {
+        while let Some((_, _, n)) = walk.queue.pop() {
+            walk.process_parents(n)?;
+            if walk.shown(n) {
+                rows.push(commit_row(&repo.find_commit(walk.nodes[n].id)?)?);
+                if rows.len() == 300 {
+                    break;
+                }
+            }
+        }
+        return Ok(rows);
+    }
+    for n in walk.limit_list()? {
+        if walk.shown(n) {
+            rows.push(commit_row(&repo.find_commit(walk.nodes[n].id)?)?);
+            if rows.len() == 300 {
+                break;
+            }
+        }
+    }
+    Ok(rows)
+}
+
+const SEEN: u8 = 1;
+const ADDED: u8 = 2;
+const UNINTERESTING: u8 = 4;
+const BOTTOM: u8 = 8;
+const TREESAME: u8 = 16;
+const PARSED: u8 = 32;
+/// revision.c: extra uninteresting commits seen before `limit_list` stops.
+const SLOP: u8 = 5;
+
+struct Node {
+    id: Oid,
+    date: i64,
+    tree: Oid,
+    /// Git's `commit->parents`: empty until parsed, one entry after simplification.
+    parents: Vec<usize>,
+    flags: u8,
+}
+
+struct Walk<'r> {
+    repo: &'r Repository,
+    paths: &'r [String],
+    nodes: Vec<Node>,
+    index: HashMap<Oid, usize>,
+    trees: HashMap<Oid, Entries>,
+    /// Newest commit date first; equal dates leave in insertion order.
+    queue: BinaryHeap<(i64, Reverse<u64>, usize)>,
+    order: u64,
+}
+
+impl<'r> Walk<'r> {
+    fn new(repo: &'r Repository, paths: &'r [String]) -> Self {
+        Self {
+            repo,
+            paths,
+            nodes: Vec::new(),
+            index: HashMap::new(),
+            trees: HashMap::new(),
+            queue: BinaryHeap::new(),
+            order: 0,
+        }
+    }
+
+    fn lookup(&mut self, id: Oid) -> usize {
+        *self.index.entry(id).or_insert_with(|| {
+            self.nodes.push(Node {
+                id,
+                date: 0,
+                tree: Oid::zero(),
+                parents: Vec::new(),
+                flags: 0,
+            });
+            self.nodes.len() - 1
+        })
+    }
+
+    fn parse(&mut self, n: usize) -> Result<()> {
+        if self.nodes[n].flags & PARSED != 0 {
+            return Ok(());
+        }
+        let commit = self.repo.find_commit(self.nodes[n].id)?;
+        let parents = commit.parent_ids().map(|id| self.lookup(id)).collect();
+        let node = &mut self.nodes[n];
+        node.date = commit.time().seconds();
+        node.tree = commit.tree_id();
+        node.parents = parents;
+        node.flags |= PARSED;
+        Ok(())
+    }
+
+    fn put(&mut self, n: usize) {
+        self.order += 1;
+        self.queue
+            .push((self.nodes[n].date, Reverse(self.order), n));
+    }
+
+    fn relevant(&self, n: usize) -> bool {
+        self.nodes[n].flags & (UNINTERESTING | BOTTOM) != UNINTERESTING
+    }
+
+    fn mark_parents_uninteresting(&mut self, n: usize) {
+        let mut pending = self.nodes[n].parents.clone();
+        while let Some(p) = pending.pop() {
+            let node = &mut self.nodes[p];
+            if node.flags & UNINTERESTING == 0 {
+                node.flags |= UNINTERESTING;
+                pending.extend_from_slice(&node.parents);
+            }
+        }
+    }
+
+    fn try_to_simplify(&mut self, n: usize) -> Result<()> {
+        let tree = self.nodes[n].tree;
+        let parents = self.nodes[n].parents.clone();
+        if parents.is_empty() {
+            let found = entries(&self.repo.find_tree(tree)?, self.paths)?;
+            if found.iter().all(Option::is_none) {
+                self.nodes[n].flags |= TREESAME;
+            }
+            return Ok(());
+        }
+        let (mut relevant_parents, mut relevant_change, mut irrelevant_change) = (0, false, false);
+        for p in parents {
+            let relevant = self.relevant(p);
+            relevant_parents += usize::from(relevant);
+            self.parse(p)?;
+            let parent_tree = self.nodes[p].tree;
+            if same_paths(self.repo, tree, parent_tree, self.paths, &mut self.trees)? {
+                if !relevant {
+                    continue;
+                }
+                self.nodes[n].parents = vec![p];
+                self.nodes[n].flags |= TREESAME;
+                return Ok(());
+            }
+            if relevant {
+                relevant_change = true;
+            } else {
+                irrelevant_change = true;
+            }
+        }
+        let same = if relevant_parents > 0 {
+            !relevant_change
+        } else {
+            !irrelevant_change
+        };
+        if same {
+            self.nodes[n].flags |= TREESAME;
+        }
+        Ok(())
+    }
+
+    fn process_parents(&mut self, n: usize) -> Result<()> {
+        if self.nodes[n].flags & ADDED != 0 {
+            return Ok(());
+        }
+        self.nodes[n].flags |= ADDED;
+        if self.nodes[n].flags & UNINTERESTING != 0 {
+            for p in self.nodes[n].parents.clone() {
+                self.nodes[p].flags |= UNINTERESTING;
+                self.parse(p)?;
+                self.mark_parents_uninteresting(p);
+                if self.nodes[p].flags & SEEN == 0 {
+                    self.nodes[p].flags |= SEEN;
+                    self.put(p);
+                }
+            }
+            return Ok(());
+        }
+        self.try_to_simplify(n)?;
+        for p in self.nodes[n].parents.clone() {
+            self.parse(p)?;
+            if self.nodes[p].flags & SEEN == 0 {
+                self.nodes[p].flags |= SEEN;
+                self.put(p);
+            }
+        }
+        Ok(())
+    }
+
+    fn limit_list(&mut self) -> Result<Vec<usize>> {
+        let mut list = Vec::new();
+        let mut date = i64::MAX;
+        let mut slop = SLOP;
+        let mut cache = None;
+        while let Some((_, _, n)) = self.queue.pop() {
+            if cache == Some(n) {
+                cache = None;
+            }
+            self.process_parents(n)?;
+            if self.nodes[n].flags & UNINTERESTING != 0 {
+                self.mark_parents_uninteresting(n);
+                slop = self.still_interesting(date, slop, &mut cache);
+                if slop == 0 {
+                    break;
+                }
+                continue;
+            }
+            date = self.nodes[n].date;
+            list.push(n);
+        }
+        Ok(list)
+    }
+
+    fn still_interesting(&self, date: i64, slop: u8, cache: &mut Option<usize>) -> u8 {
+        let Some(&(next, _, _)) = self.queue.peek() else {
+            return 0;
+        };
+        if date <= next {
+            return SLOP;
+        }
+        if let Some(c) = *cache {
+            if self.nodes[c].flags & UNINTERESTING == 0 {
+                return SLOP;
+            }
+        }
+        for &(_, _, n) in self.queue.iter() {
+            if self.nodes[n].flags & UNINTERESTING == 0 {
+                *cache = Some(n);
+                return SLOP;
+            }
+        }
+        slop - 1
+    }
+
+    /// `get_commit_action` with --no-merges: count the simplified parents.
+    fn shown(&self, n: usize) -> bool {
+        let node = &self.nodes[n];
+        node.flags & (UNINTERESTING | TREESAME) == 0 && node.parents.len() <= 1
+    }
+}
+
+fn commit_row(commit: &git2::Commit<'_>) -> Result<Commit> {
+    // %s folds the first paragraph and converts declared encodings. Let Git
+    // format uncommon encodings rather than changing a user-visible byte.
+    if commit.message_encoding().is_some() {
+        return Err("commit encoding requires Git".into());
+    }
+    let message = commit.message().ok_or("non-UTF8 commit message")?;
+    let subject = message
+        .lines()
+        .skip_while(|s| s.trim().is_empty())
+        .take_while(|s| !s.trim().is_empty())
+        .map(|s| s.trim_end_matches([' ', '\t', '\r']))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Ok(Commit {
+        hash: commit.id().to_string(),
+        time_ms: commit.time().seconds() * 1000,
+        subject: subject.split('\x1f').next().unwrap_or("").to_owned(),
+    })
+}
+
+fn entrance_changes(repo: &Repository, base: Oid, head: Oid) -> Result<Vec<(String, String)>> {
+    let old = repo.find_commit(base)?.tree()?;
+    let new = repo.find_commit(head)?.tree()?;
+    let mut changed = false;
+    for path in ENTRANCES {
+        changed |= entry(&old, path)? != entry(&new, path)?;
+    }
+    if !changed {
+        return Ok(Vec::new());
+    }
+    let mut options = DiffOptions::new();
+    options.context_lines(0).indent_heuristic(true);
+    for path in ENTRANCES {
+        options.pathspec(path);
+    }
+    let diff = repo.diff_tree_to_tree(Some(&old), Some(&new), Some(&mut options))?;
+    let mut rows = Vec::new();
+    diff.print(DiffFormat::Patch, |delta, _, line| {
+        if line.origin() != '+' || rows.len() >= 3 {
+            return true;
+        }
+        let file = delta.new_file().path().and_then(Path::to_str).unwrap_or("");
+        if file.is_empty() || rows.iter().filter(|(f, _)| f == file).count() >= 2 {
+            return true;
+        }
+        let text = String::from_utf8_lossy(line.content());
+        if text.starts_with("++") {
+            return true;
+        }
+        let text = clean(&text);
+        let header = text.trim_start_matches('#');
+        if name_len(&text) >= 12
+            && !text.starts_with("<!--")
+            && !text.starts_with("<a ")
+            && !text.starts_with("<A ")
+            && !(header.len() < text.len() && header.starts_with(' '))
+            && !text.chars().all(|c| "=-*|: ".contains(c))
+        {
+            rows.push((file.to_owned(), text));
+        }
+        true
+    })?;
+    Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+    struct Fixture {
+        root: PathBuf,
+    }
+    impl Fixture {
+        fn new() -> Self {
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let root =
+                std::env::temp_dir().join(format!("synk-history-{}-{nonce}", std::process::id()));
+            Repository::init(&root).unwrap();
+            Self { root }
+        }
+        fn git(&self, args: &[&str]) -> Vec<String> {
+            let result = Command::new("git")
+                .arg("-C")
+                .arg(&self.root)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            String::from_utf8(result.stdout)
+                .unwrap()
+                .lines()
+                .map(str::to_owned)
+                .collect()
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+    fn commit(repo: &Repository, parents: &[Oid], tree: Oid, index: usize, date: i64) -> Oid {
+        let stamp = git2::Time::new(1_600_000_000 + date, 0);
+        let signature = git2::Signature::new("fixture", "fixture@example.invalid", &stamp).unwrap();
+        let parents: Vec<_> = parents
+            .iter()
+            .map(|id| repo.find_commit(*id).unwrap())
+            .collect();
+        repo.commit(
+            None,
+            &signature,
+            &signature,
+            &format!("commit {index}"),
+            &repo.find_tree(tree).unwrap(),
+            &parents.iter().collect::<Vec<_>>(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn long_first_parent_and_range_over_merges_match_git() {
+        let f = Fixture::new();
+        let repo = Repository::open(&f.root).unwrap();
+        let trees: Vec<_> = (0u8..4)
+            .map(|n| {
+                let mut tree = repo.treebuilder(None).unwrap();
+                if n != 0 {
+                    tree.insert("path", repo.blob(&[n]).unwrap(), 0o100644)
+                        .unwrap();
+                }
+                tree.write().unwrap()
+            })
+            .collect();
+        let initial = commit(&repo, &[], trees[0], 0, 0);
+        let mut tip = initial;
+        let mut linear = vec![tip];
+        for i in 1..=550 {
+            tip = commit(&repo, &[tip], trees[i % 4], i, i as i64);
+            linear.push(tip);
+        }
+        let history = History::open(&f.root, &f.root).unwrap();
+        assert_eq!(
+            history.before(tip, 1_600_000_000_000).unwrap(),
+            Some(initial)
+        );
+        assert_eq!(history.before(tip, 1_599_999_999_000).unwrap(), None);
+        let check = |base: Option<Oid>, head: Oid| {
+            let range = base.map_or_else(|| head.to_string(), |b| format!("{b}..{head}"));
+            let expected = f.git(&[
+                "log",
+                "--format=%H",
+                "--no-merges",
+                &range,
+                "-n",
+                "300",
+                "--",
+                "path",
+            ]);
+            let actual = history.commits(base, head, &["path".into()]).unwrap();
+            assert_eq!(
+                actual.iter().map(|c| c.hash.clone()).collect::<Vec<_>>(),
+                expected,
+                "{range}"
+            );
+        };
+        check(None, tip);
+        // Branch off below the lower bound; do not include its already public
+        // ancestors. Equal timestamps, TREESAME merges, and non-monotonic
+        // commit clocks all occur while traversing these three parents.
+        let base = linear[527];
+        let side = commit(&repo, &[linear[520]], trees[2], 551, 560);
+        let side2 = commit(&repo, &[linear[530]], trees[3], 552, 560);
+        for projection in 0..4 {
+            let merge = commit(&repo, &[tip, side, side2], trees[projection], 553, 555);
+            check(Some(base), merge);
+        }
+        let earlier = commit(&repo, &[linear[520]], trees[3], 554, 530);
+        let around = commit(&repo, &[base, earlier], trees[3], 555, 540);
+        check(Some(base), around);
+        let mut graph = vec![initial];
+        // Interleaved branches, equal timestamps, and repeated merges back
+        // past the lower bound exercise Git's range and queue ordering.
+        for n in 1..=40usize {
+            let mut parents = vec![graph[n - 1]];
+            if n > 3 && n % 3 != 0 {
+                parents.push(graph[(n * 7 + 3) % (n - 1)]);
+            }
+            let id = commit(
+                &repo,
+                &parents,
+                trees[(n * 37 / 11) % 4],
+                600 + n,
+                (n / 5) as i64,
+            );
+            graph.push(id);
+            if n >= 10 && n % 4 == 0 {
+                check(Some(graph[n / 3]), id);
+                check(None, id);
+            }
+        }
+    }
+
+    #[test]
+    fn one_blocked_git_operation_is_abandoned_at_five_seconds() {
+        let f = Fixture::new();
+        let history = History::open(&f.root, &f.root).unwrap();
+        let (release, stalled) = mpsc::channel::<()>();
+        let started = Instant::now();
+        let result = history.call(move |_| {
+            let _ = stalled.recv();
+            Ok(())
+        });
+        assert!(History::is_timeout(result.unwrap_err().as_ref()));
+        assert_eq!(history.timeouts(), 1);
+        assert!(started.elapsed() >= LIMIT);
+        drop(history);
+        // Dropping the hook's Git handle does not wait for unresponsive I/O.
+        drop(release);
+    }
 }

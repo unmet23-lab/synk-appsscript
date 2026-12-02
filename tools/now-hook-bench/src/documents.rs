@@ -3,6 +3,11 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+use crate::{cache, repository::History, Result, DECISIONS, TRACK};
+use git2::Oid;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::path::Path;
+
 use chrono::{DateTime, Utc};
 use icu_collator::{options::CollatorOptions, Collator, CollatorBorrowed};
 use icu_locale::locale;
@@ -67,6 +72,7 @@ macro_rules! re {
     }};
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct Commit {
     pub hash: String,
     pub time_ms: i64,
@@ -81,8 +87,10 @@ pub struct RenderInput<'a> {
     pub head: &'a str,
     pub head_ms: Option<i64>,
     pub commits: &'a [Commit],
+    pub entry_changes: &'a [(String, String)],
 }
 
+#[derive(Serialize, Deserialize)]
 struct Source {
     line: String,
     number: usize,
@@ -90,6 +98,7 @@ struct Source {
     paths: Vec<String>,
 }
 
+#[derive(Serialize, Deserialize)]
 struct Decision {
     source: Source,
     date: String,
@@ -98,6 +107,7 @@ struct Decision {
     key: String,
 }
 
+#[derive(Serialize, Deserialize)]
 struct Track {
     source: Source,
     title: String,
@@ -117,7 +127,7 @@ fn length(s: &str) -> usize {
     s.chars().count()
 }
 
-fn clean(s: &str) -> String {
+pub(crate) fn clean(s: &str) -> String {
     re!(r"\s+")
         .replace_all(s, " ")
         .trim_matches(whitespace)
@@ -135,7 +145,7 @@ fn shorten(s: &str, limit: usize) -> String {
     result
 }
 
-fn name_len(s: &str) -> usize {
+pub(crate) fn name_len(s: &str) -> usize {
     s.chars().filter(|&c| !whitespace(c)).count()
 }
 
@@ -304,7 +314,84 @@ fn has_path(row: &Source, place: &str) -> bool {
     })
 }
 
+// The blob name comes from a Git tree; commits that share either document use one parsed copy.
+fn cached_rows<T: Serialize + DeserializeOwned>(
+    dir: &Path,
+    history: &History,
+    id: Option<Oid>,
+    kind: &str,
+    parse: fn(&str) -> Vec<T>,
+) -> Result<Vec<T>> {
+    let Some(id) = id else {
+        return Ok(Vec::new());
+    };
+    static PARSER: LazyLock<Oid> = LazyLock::new(|| cache::digest(include_bytes!("documents.rs")));
+    let file = dir.join(format!(".판문서-vrust-{}-{kind}-{id}", *PARSER));
+    if let Some(rows) = cache::read(&file) {
+        return Ok(rows);
+    }
+    let rows = parse(&history.blob_text(id)?);
+    cache::write(&file, &rows);
+    Ok(rows)
+}
+
 impl Documents {
+    pub fn load_cached(
+        dir: &Path,
+        history: &History,
+        head: Oid,
+        base: Option<Oid>,
+        outside: Option<Oid>,
+    ) -> Result<Self> {
+        let dec_id = |rev| history.document_oid(rev, DECISIONS);
+        let track_id = |rev| history.document_oid(rev, TRACK);
+        let decisions = |id| cached_rows(dir, history, id, "decisions", parse_decisions);
+        let tracks = |id| cached_rows(dir, history, id, "tracks", parse_tracks);
+        let current_dec_id = dec_id(Some(head))?;
+        let current_track_id = track_id(Some(head))?;
+        let current = decisions(current_dec_id)?;
+        let current_tracks = tracks(current_track_id)?;
+        let keys = |id| -> Result<HashSet<String>> {
+            if id == current_dec_id {
+                Ok(current.iter().map(|r| r.key.clone()).collect())
+            } else {
+                Ok(decisions(id)?.into_iter().map(|r| r.key).collect())
+            }
+        };
+        let base_dec = dec_id(base)?;
+        let outside_dec = if outside == base {
+            base_dec
+        } else {
+            dec_id(outside)?
+        };
+        let base_keys = keys(base_dec)?;
+        let outside_keys = if outside_dec == base_dec {
+            None
+        } else {
+            Some(keys(outside_dec)?)
+        };
+        let base_track = track_id(base)?;
+        let base_track_lines = if base_track == current_track_id {
+            current_tracks
+                .iter()
+                .map(|r| r.source.line.clone())
+                .collect()
+        } else {
+            tracks(base_track)?
+                .into_iter()
+                .map(|r| r.source.line)
+                .collect()
+        };
+        Ok(Self {
+            decisions: current,
+            tracks: current_tracks,
+            base_keys,
+            outside_keys,
+            base_track_lines,
+        })
+    }
+
+    #[cfg(test)]
     pub fn parse(
         decision_now: &str,
         track_now: &str,
@@ -454,6 +541,7 @@ fn already_read(text: &str, both: bool, contains: &dyn Fn(&str) -> bool) -> bool
 const COMMON_PATHS: &[&str] = &[
     "AGENTS.md",
     "CLAUDE.md",
+    "GEMINI.md",
     "docs/AI_운영원칙.md",
     "docs/_ops/관문_자동화.md",
     "tools/바로올리기.js",
@@ -465,11 +553,12 @@ const COMMON_PATHS: &[&str] = &[
 ];
 
 fn common(r: &Decision) -> bool {
-    if r.source.paths.iter().any(|p| COMMON_PATHS.contains(&p.as_str()))
-        || r.tag.as_ref().is_some_and(|t| re!(r"운영 원칙|GPT 검수|검수 (?:도구|규칙|판정|기본값|모델)|판정표|관문|훅|바로올리기|AGENTS|모든 세션|세션마다").is_match(t)) {
+    if r.source.paths.iter().any(|p| COMMON_PATHS.contains(&p.as_str()) || p.strip_prefix("docs/오리진/").is_some_and(|s| !s.is_empty()))
+        || r.tag.as_ref().is_some_and(|t| re!(r"운영\s*원칙|GPT\s*검수|검수\s*(?:도구|규칙|판정|기본값|모델|정지|중단|생략|면제|제외|없이)|판정표|관문|훅|바로올리기|AGENTS|오리진|PULSE\s*모델만|개발\s*속도|작업\s*원칙|공통\s*규칙|입구\s*문서|모든\s*세션|세션마다").is_match(t)) {
         return true;
     }
-    re!(r"AGENTS\.md|docs/AI_운영원칙\.md|docs/_ops/관문_자동화\.md|tools/(?:바로올리기\.js|lib/git-publish-core\.cjs|검수묶음\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js)").find_iter(&r.text).any(|m| {
+    re!(r"입구\s*AGENTS|운영\s*원칙에\s*연결|모든\s*세션과\s*예약").is_match(&r.text)
+        || re!(r"AGENTS\.md|GEMINI\.md|docs/AI_운영원칙\.md|docs/오리진/|docs/_ops/관문_자동화\.md|tools/(?:바로올리기\.js|lib/git-publish-core\.cjs|검수묶음\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js)").find_iter(&r.text).any(|m| {
         let word = |c: char| c.is_ascii_alphanumeric() || "_.-".contains(c);
         !r.text[..m.start()].chars().next_back().is_some_and(|c| c == '/' || word(c)) &&
             !r.text[m.end()..].chars().next().is_some_and(word)
@@ -710,10 +799,10 @@ impl Documents {
         &self,
         input: &RenderInput<'_>,
         contains: &dyn Fn(&str) -> bool,
-    ) -> Option<String> {
+    ) -> (Option<String>, serde_json::Value) {
         let places = input.places;
         if places.is_empty() {
-            return None;
+            return (None, serde_json::Value::Null);
         }
         let names: Vec<HashSet<&str>> = places
             .iter()
@@ -786,13 +875,19 @@ impl Documents {
             .filter(|c| !contains(c.hash.get(..9).unwrap_or(&c.hash)))
             .collect();
         commits.sort_by(|a, b| b.time_ms.cmp(&a.time_ms));
-        if user.is_empty()
+        let entry_changes: Vec<_> = input
+            .entry_changes
+            .iter()
+            .filter(|(_, line)| !line.is_empty() && !already_read(line, false, contains))
+            .collect();
+        if entry_changes.is_empty()
+            && user.is_empty()
             && tracks.is_empty()
             && decisions.is_empty()
             && outside.is_empty()
             && commits.is_empty()
         {
-            return None;
+            return (None, serde_json::Value::Null);
         }
 
         let limit: usize = if input.is_prompt { 1500 } else { 4000 };
@@ -815,6 +910,11 @@ impl Documents {
             lines: vec![header],
             limit: limit - outside_budget,
         };
+        body.section(
+            "세션 시작 뒤 공통 입구 문서가 바뀌었다(시작 때 읽은 옛 사본보다 우선한다):".to_owned(),
+            &entry_changes,
+            |(file, line)| format!("{file}: {}", shorten(line, 240)),
+        );
         body.section(
             format!(
                 "유호님 차례(트랙 1절) — 이 곳으로 적힌 것은 이 {}줄이다:",
@@ -883,6 +983,10 @@ impl Documents {
                 body.push(line);
             }
         }
-        (body.lines.len() > 1).then(|| body.lines.join("\n"))
+        let counts = serde_json::json!({ "유호님": user.len(), "트랙": tracks.len(), "결정": decisions.len(), "커밋": commits.len() });
+        (
+            (body.lines.len() > 1).then(|| body.lines.join("\n")),
+            counts,
+        )
     }
 }

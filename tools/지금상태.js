@@ -38,7 +38,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { 칸나누기 } = require('./lib/표.js');
 const { 기록색인읽기 } = require('./lib/지금상태기록.js');
 const { 판문서읽기 } = require('./lib/지금상태판.js');
@@ -330,10 +330,12 @@ function 바늘(글, { 끝 = false } = {}) {
 
 // ── git ──────────────────────────────────────────────────────────────────
 
-function git만들기(뿌리, 통계 = {}) {
+function git만들기(뿌리, 통계 = {}, 마감 = Infinity) {
   return (args, { input, encoding = 'utf8' } = {}) => {
     try {
-      return execFileSync('git', ['-C', 뿌리, ...args], { input, encoding, timeout: 8000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'ignore'] });
+      const timeout = Math.min(5000, Math.ceil(마감 - performance.now()));
+      if (timeout <= 0) throw new Error('훅 실행 시간 한도');
+      return execFileSync('git', ['-C', 뿌리, ...args], { input, encoding, timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'ignore'] });
     } catch (e) {
       if (e.code === 'ETIMEDOUT') {
         통계.git시간초과 = (통계.git시간초과 || 0) + 1;
@@ -611,7 +613,7 @@ function 기록남기기(줄) {
     if (Date.now() - 앞 > 864e5) {
       fs.writeFileSync(표, '');
       for (const f of fs.readdirSync(폴더)) {
-        if (!f.endsWith('.json') && !f.startsWith('.판문서-v')) continue;
+        if (!f.endsWith('.json') && !f.endsWith('.index') && !f.startsWith('.판문서-v')) continue;
         const p = path.join(폴더, f);
         if (Date.now() - fs.statSync(p).mtimeMs > 14 * 864e5) fs.rmSync(p, { force: true });
       }
@@ -689,6 +691,30 @@ function 한번({ 사건, source, 기록, 시작때, 지금, 판, 판시각 = nu
   return { 글, 상태: 새상태, 고름, 까닭: '넣음' };
 }
 
+// Rust returns a proposal. Only this launcher publishes stdout and commits logical
+// state, so a timeout, old binary or truncated reply can be retried by Node.
+function Rust결과(input, 뿌리, 줄, 지금) {
+  if (process.env.SYNK_NOW_HOOK_ENGINE === 'node') return;
+  const 파일 = process.env.SYNK_NOW_HOOK_BINARY || path.join(__dirname, 'now-hook-bench', 'target',
+    'release', 'synk-now-hook-bench' + (process.platform === 'win32' ? '.exe' : ''));
+  if (!fs.existsSync(파일)) return;
+  const child = spawnSync(파일, ['--repo', 뿌리, '--dispatch-state', 상태폴더(), '--now', new Date(지금).toISOString()], {
+    input: JSON.stringify(input), encoding: 'utf8', windowsHide: true, timeout: 8000, maxBuffer: 2 * 1024 * 1024,
+  });
+  if (child.status === 124) 줄.git시간초과 = 1;
+  if (child.error || child.status !== 0) {
+    줄.Rust폴백 = child.error?.code || `exit-${child.status}`;
+    return;
+  }
+  try {
+    const 결과 = JSON.parse(child.stdout);
+    if (결과?.version === 1 && 결과.state?.본때 === 줄.때 && Array.isArray(결과.state.곳들) &&
+        typeof 결과.reason === 'string' && (결과.text === null || typeof 결과.text === 'string') &&
+        결과.git_timeouts === 0) return 결과;
+  } catch { /* incomplete reply */ }
+  줄.Rust폴백 = 'invalid-reply';
+}
+
 function 훅(input) {
   const 처음 = Date.now();
   if (!input || !synk세션인가(input.cwd) || !input.transcript_path || !input.session_id) return null;
@@ -701,7 +727,16 @@ function 훅(input) {
   if (사건 === 'UserPromptSubmit' && Date.parse(상태.본때 || '') > 지금 - 말간격 && !(다시 && !(Date.parse(상태.넣은때 || '') > 지금 - 다시넣기간격))) return null;
   const 뿌리 = 저장소뿌리();
   const 줄 = { 때: new Date(지금).toISOString(), 세션: String(input.session_id).slice(0, 8), 사건, source: input.source || null, 측정판: 2 };
-  const git = git만들기(뿌리, 줄);
+  const 마감 = performance.now() + 13500;
+  const Rust = Rust결과(input, 뿌리, 줄, 지금);
+  if (Rust) {
+    상태쓰기(input.session_id, Rust.state);
+    const 곳 = Rust.reason === '곳 없음' ? null : Rust.state.곳들.join(' · ') || null;
+    기록남기기({ ...줄, 엔진: 'rust', ms: Date.now() - 처음, 까닭: Rust.reason, 곳, 수: Rust.counts,
+      글자: [...(Rust.text || '')].length, git시간초과: Rust.git_timeouts });
+    return Rust.text ? { 사건, 글: Rust.text } : null;
+  }
+  const git = git만들기(뿌리, 줄, 줄.Rust폴백 ? 마감 : Infinity);
   let r, 읽음;
   try {
     const 폴더 = git폴더(뿌리);

@@ -1,3 +1,4 @@
+mod cache;
 mod documents;
 mod repository;
 mod transcript;
@@ -21,8 +22,8 @@ use std::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const TRACK: &str = "docs/_ops/트랙.md";
 const DECISIONS: &str = "docs/_ops/결정.md";
-const PENDING: &str = "남은|나머지|얼마나 걸|일정|다음(?:에|은| 할| 단계)|뭐 하면|내가 할|유호님 차례|할 일|어디까지|진행 상황|다 끝났|언제 끝";
-const WIDE: &str = "판단|도움이 되|어떻게 생각|어때|왜 그대로|반영이 안|다른 세션|전체적|요즘|지금 상태|뭐가 바뀌|바뀐 게|업그레이드";
+const PENDING: &str = r"(?i)남은|나머지|얼마나 걸|일정|다음(?:에|은| 할| 단계|\s*(?:pc\s*판|판|배포|공개|릴리스))|뭐 하면|내가 할|유호님 차례|할 일|어디까지|진행 상황|다 끝났|언제\s*(?:끝|돼|되|나와|나오|올라|나가|배포|공개)";
+const WIDE: &str = r"판단|도움이 되|어떻게 생각|어때|왜 그대로|반영이 안|다른 세션|전체적|요즘|지금 상태|뭐가 바뀌|바뀐 게|업그레이드|단축|검수\s*(?:없|정지|중단|왜)|옛\s*(?:기억|순서|방식|규칙)|오래\s*걸";
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -68,17 +69,23 @@ struct Options {
     state: PathBuf,
     now: i64,
     transcript_bytes: Option<u64>,
+    dispatch: bool,
 }
 impl Options {
     fn parse() -> Result<Self> {
         let mut args = env::args_os().skip(1);
         let (mut root, mut state, mut now) = (None, None, Utc::now().timestamp_millis());
         let mut transcript_bytes = None;
+        let mut dispatch = false;
         while let Some(key) = args.next() {
             let value = args.next().ok_or("missing benchmark argument")?;
             match key.to_str() {
                 Some("--repo") => root = Some(PathBuf::from(value)),
                 Some("--state-dir") => state = Some(PathBuf::from(value).join("rust-prototype")),
+                Some("--dispatch-state") => {
+                    dispatch = true;
+                    state = Some(PathBuf::from(value));
+                }
                 Some("--now") => {
                     now = DateTime::parse_from_rfc3339(&value.to_string_lossy())?.timestamp_millis()
                 }
@@ -93,6 +100,7 @@ impl Options {
             state: state.ok_or("--state-dir required")?,
             now,
             transcript_bytes,
+            dispatch,
         })
     }
 }
@@ -128,7 +136,17 @@ fn save(path: &Path, state: &State) -> Result<()> {
     Ok(())
 }
 
-fn run(input: &HookInput, options: &Options) -> Result<Option<String>> {
+#[derive(Serialize)]
+struct Reply {
+    version: u8,
+    state: State,
+    text: Option<String>,
+    reason: &'static str,
+    git_timeouts: usize,
+    counts: serde_json::Value,
+}
+
+fn run(input: &HookInput, options: &Options) -> Result<Option<Reply>> {
     if input.session_id.is_empty()
         || input.transcript_path.is_empty()
         || transcript::repo_relative_cwd(&input.cwd).is_none()
@@ -160,11 +178,18 @@ fn run(input: &HookInput, options: &Options) -> Result<Option<String>> {
         return Ok(None);
     }
 
-    let history = History::open(&options.root)?;
+    let history = History::open(&options.root, &options.state)?;
+    let mut counts = serde_json::Value::Null;
     let result = evaluate(
-        input, &history, &mut state, options, is_prompt, normal, repeat, wide,
+        input, &history, &mut state, options, is_prompt, normal, repeat, wide, &mut counts,
     )?;
-    save(&path, &state)?;
+    let reply = Reply { version: 1, state, text: result.1, reason: result.0, git_timeouts: history.timeouts(), counts };
+    // The registered Node launcher owns the logical session. A killed worker may leave
+    // reusable caches, but cannot advance suppression timestamps before fallback.
+    if options.dispatch {
+        return Ok(Some(reply));
+    }
+    save(&path, &reply.state)?;
     let mut log = fs::OpenOptions::new()
         .append(true)
         .create(true)
@@ -172,9 +197,9 @@ fn run(input: &HookInput, options: &Options) -> Result<Option<String>> {
     writeln!(
         log,
         "{}",
-        serde_json::json!({"까닭":result.0, "ms":start.elapsed().as_millis(), "gitCLI":history.cli_calls.get()})
+        serde_json::json!({"까닭":result.0, "ms":start.elapsed().as_millis(), "gitCLI":0, "git시간초과":reply.git_timeouts})
     )?;
-    Ok(result.1)
+    Ok(Some(reply))
 }
 
 fn evaluate(
@@ -186,6 +211,7 @@ fn evaluate(
     normal: bool,
     repeat: bool,
     wide: bool,
+    counts: &mut serde_json::Value,
 ) -> Result<(&'static str, Option<String>)> {
     let now = options.now;
     let time_text = iso(now);
@@ -205,11 +231,8 @@ fn evaluate(
         }
     }
     let empty = !is_prompt && input.source != "resume";
-    let session = if let Some(bytes) = options.transcript_bytes {
-        transcript::read_transcript_prefix(Path::new(&input.transcript_path), empty, Some(bytes))?
-    } else {
-        transcript::read_transcript(Path::new(&input.transcript_path), empty)?
-    };
+    let index = state_file(&options.state, &input.session_id).with_extension("index");
+    let session = transcript::read_cached(Path::new(&input.transcript_path), empty, options.transcript_bytes, &index)?;
     let head = history.head()?;
     let head_text = head.to_string();
     let previous_head = state.head.replace(head_text.clone());
@@ -238,13 +261,14 @@ fn evaluate(
                 ));
             }
             let mut paths = state.places.clone();
-            paths.extend([DECISIONS.into(), TRACK.into()]);
-            let changed = revisions.windows(2).any(|p| {
-                Oid::from_str(&p[0])
-                    .ok()
-                    .zip(Oid::from_str(&p[1]).ok())
-                    .is_none_or(|(a, b)| history.changed(a, b, &paths).unwrap_or(true))
-            });
+            paths.extend([DECISIONS.into(), TRACK.into(), "AGENTS.md".into(), "docs/AI_운영원칙.md".into()]);
+            let mut changed = false;
+            for pair in revisions.windows(2) {
+                if history.changed(Oid::from_str(&pair[0])?, Oid::from_str(&pair[1])?, &paths)? {
+                    changed = true;
+                    break;
+                }
+            }
             if !changed {
                 return Ok(("바뀐 것 없음", None));
             }
@@ -279,30 +303,7 @@ fn evaluate(
     } else {
         history.before(head, outside_cutoff)?
     };
-    let current_dec = history.document(Some(head), DECISIONS)?;
-    let current_track = history.document(Some(head), TRACK)?;
-    let base_dec = if base == Some(head) {
-        &current_dec
-    } else {
-        &history.document(base, DECISIONS)?
-    };
-    let base_track = if base == Some(head) {
-        &current_track
-    } else {
-        &history.document(base, TRACK)?
-    };
-    let outside_text = if outside == base {
-        None
-    } else {
-        Some(history.document(outside, DECISIONS)?)
-    };
-    let docs = Documents::parse(
-        &current_dec,
-        &current_track,
-        base_dec,
-        base_track,
-        outside_text.as_deref(),
-    );
+    let docs = Documents::load_cached(&options.state, history, head, base, outside)?;
     let mut seen = HashSet::new();
     state.places = session
         .places
@@ -326,8 +327,10 @@ fn evaluate(
         head: &head_text,
         head_ms: Some(history.time_ms(head)?),
         commits: &commits,
+        entry_changes: &history.entry_changes(base, head)?,
     };
-    let rendered = docs.render(&request, &|needle| session.context.contains(needle));
+    let (rendered, selected_counts) = docs.render(&request, &|needle| session.context.contains(needle));
+    *counts = selected_counts;
     if rendered.is_some() {
         state.injected = Some(time_text.clone());
         if all {
@@ -351,14 +354,17 @@ struct Output<'a> {
     additional_context: String,
 }
 
-fn main() -> Result<()> {
+fn execute() -> Result<()> {
     let mut raw = String::new();
     io::stdin().read_to_string(&mut raw)?;
     let Ok(input) = serde_json::from_str::<HookInput>(&raw) else {
         return Ok(());
     };
     let options = Options::parse()?;
-    if let Some(text) = run(&input, &options)? {
+    let reply = run(&input, &options)?;
+    if options.dispatch {
+        serde_json::to_writer(io::stdout().lock(), &reply)?;
+    } else if let Some(text) = reply.and_then(|r| r.text) {
         let event = if input.hook_event_name == "UserPromptSubmit" {
             "UserPromptSubmit"
         } else {
@@ -375,4 +381,11 @@ fn main() -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+fn main() {
+    if let Err(error) = execute() {
+        eprintln!("{error}");
+        std::process::exit(if History::is_timeout(error.as_ref()) { 124 } else { 1 });
+    }
 }

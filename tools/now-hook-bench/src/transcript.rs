@@ -1,6 +1,6 @@
-use crate::documents::ko_cmp;
+use crate::{cache, documents::ko_cmp};
 use regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -322,7 +322,11 @@ fn cwd_of(v: &Value) -> Option<String> {
     }
 }
 
-fn record_details(raw: &str, result: &mut Transcript, scores: &mut Scores) -> Option<bool> {
+fn record_details(
+    raw: &str,
+    injection: &mut Option<String>,
+    mut add: impl FnMut(String, bool),
+) -> Option<bool> {
     if let Ok(meta) = serde_json::from_str::<Header>(raw) {
         match meta.kind.as_str() {
             "system" => return Some(meta.subtype.as_deref() == Some("compact_boundary")),
@@ -330,7 +334,7 @@ fn record_details(raw: &str, result: &mut Transcript, scores: &mut Scores) -> Op
                 if let Ok(row) = serde_json::from_str::<Attachment>(raw) {
                     if row.attachment.kind == "hook_additional_context" {
                         if let Some(t) = row.timestamp.filter(|s| !s.is_empty()) {
-                            result.last_injection = Some(t);
+                            *injection = Some(t);
                         }
                     }
                     return Some(false);
@@ -343,9 +347,7 @@ fn record_details(raw: &str, result: &mut Transcript, scores: &mut Scores) -> Op
                         for block in row.message.content {
                             if block.kind == "tool_use" {
                                 if let Some(input) = block.input {
-                                    add_tool(cwd.as_deref(), &block.name, &input, |p, e| {
-                                        scores.add(result, p, e)
-                                    });
+                                    add_tool(cwd.as_deref(), &block.name, &input, &mut add);
                                 }
                             }
                         }
@@ -370,7 +372,7 @@ fn record_details(raw: &str, result: &mut Transcript, scores: &mut Scores) -> Op
         && raw.contains("〔지금 상태〕")
     {
         if let Some(t) = row["timestamp"].as_str().filter(|t| !t.is_empty()) {
-            result.last_injection = Some(t.to_owned());
+            *injection = Some(t.to_owned());
         }
     }
     if row["type"] == "assistant" && !truthy(&row["isSidechain"]) {
@@ -391,7 +393,7 @@ fn record_details(raw: &str, result: &mut Transcript, scores: &mut Scores) -> Op
                     cwd.as_deref(),
                     block["name"].as_str().unwrap_or(""),
                     &subset,
-                    |p, e| scores.add(result, p, e),
+                    &mut add,
                 );
             }
         }
@@ -450,87 +452,9 @@ fn read_range(f: &mut File, offset: u64, length: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub fn read_transcript(path: &Path, empty_context: bool) -> io::Result<Transcript> {
-    read_transcript_prefix(path, empty_context, None)
-}
-
-pub fn read_transcript_prefix(
-    path: &Path,
-    empty_context: bool,
-    limit: Option<u64>,
-) -> io::Result<Transcript> {
-    let mut f = match File::open(path) {
-        Ok(f) => f,
-        Err(e)
-            if matches!(
-                e.kind(),
-                io::ErrorKind::NotFound
-                    | io::ErrorKind::PermissionDenied
-                    | io::ErrorKind::NotADirectory
-            ) =>
-        {
-            return Ok(Transcript::default())
-        }
-        Err(e) => return Err(e),
-    };
-    let metadata = f.metadata()?;
-    if metadata.is_dir() {
-        return Ok(Transcript::default());
-    }
-    let size = limit.unwrap_or(metadata.len());
-    if size > metadata.len() {
-        return Err(io::Error::new(
-            io::ErrorKind::UnexpectedEof,
-            "session prefix exceeds file size",
-        ));
-    }
-    let offset = size.saturating_sub(TAIL_BYTES);
-    let tail = read_range(&mut f, offset, size - offset)?;
-    let separate_head;
-    let head = if offset == 0 {
-        &tail[..tail.len().min(HEAD_BYTES as usize)]
-    } else {
-        separate_head = read_range(&mut f, 0, HEAD_BYTES)?;
-        &separate_head
-    };
-    let mut result = Transcript {
-        start_time: FIRST_TIMESTAMP
-            .captures(&String::from_utf8_lossy(head))
-            .map(|c| c[1].to_owned()),
-        size: Some(size),
-        ..Transcript::default()
-    };
-    let mut scores = Scores::default();
-    let mut context = Vec::new();
-    for line in tail.split(|b| *b == b'\n') {
-        if line.first() != Some(&b'{') || line.len() > MAX_LINE_UNITS * 4 {
-            continue;
-        }
-        let raw = String::from_utf8_lossy(line);
-        if raw.len() > MAX_LINE_UNITS && raw.encode_utf16().count() > MAX_LINE_UNITS {
-            continue;
-        }
-        let Some(boundary) = record_details(&raw, &mut result, &mut scores) else {
-            continue;
-        };
-        if !empty_context {
-            if boundary {
-                context.clear();
-            } else {
-                context.push(raw);
-            }
-        }
-    }
-    result.places = scores.ranked();
-    let mut first = context.len();
-    let mut units = 0;
-    while first > 0 && units < CONTEXT_UNITS {
-        first -= 1;
-        units += context[first].encode_utf16().count();
-    }
-    result.context = context[first..].join("\n");
-    Ok(result)
-}
+#[path = "transcript_index.rs"]
+mod index;
+pub use index::read_cached;
 
 #[cfg(test)]
 mod tests {
@@ -554,15 +478,14 @@ mod tests {
 
     #[test]
     fn ignored_fields_preserve_valid_javascript_json_rows() {
-        let mut scores = Scores::default();
-        let mut session = Transcript::default();
+        let mut injection = None;
         for row in [
             r#"{"type":"user","note":"\ud800","n":1e999}"#,
             r#"{"type":"attachment","timestamp":"last","attachment":{"type":"hook_additional_context","content":"〔지금 상태〕\ud800"}}"#,
         ] {
-            assert_eq!(record_details(row, &mut session, &mut scores), Some(false));
+            assert_eq!(record_details(row, &mut injection, |_, _| {}), Some(false));
         }
-        assert_eq!(session.last_injection.as_deref(), Some("last"));
-        assert_eq!(record_details("{broken}", &mut session, &mut scores), None);
+        assert_eq!(injection.as_deref(), Some("last"));
+        assert_eq!(record_details("{broken}", &mut injection, |_, _| {}), None);
     }
 }
