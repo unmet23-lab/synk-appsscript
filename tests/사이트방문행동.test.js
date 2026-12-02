@@ -192,6 +192,30 @@ test('공개 뒤 첫 오프라인 수집은 SHIFT 공개 직전의 복사와 전
   assert.equal(s.방문.본쪽, 3);
 });
 
+test('온라인 수집이 이미 센 SHIFT 기간은 캐시나 하루 장부로 이어도 그대로 집계한다', async t => {
+  const 직전 = '2026-12-02T16:35:45.752Z', 첫때 = '2026-12-02T16:40:00.000Z', 다음때 = '2026-12-02T16:45:00.000Z';
+  const 행들 = [줄({ ...방문, 쪽: 업무 }, 직전), 줄(복사, 직전)];
+  const 퇴역범위 = { version: 1, measured: ['/', 관용구], excluded: [업무], retiredMeasured: [{ path: 업무, until: 첫때 }] };
+  for (const 범위 of [공개범위, 퇴역범위]) {
+    const 첫판 = await 모으기(임시폴더(t), 행들, { 범위, 지금: 첫때 });
+    assert.equal(첫판.행동수집범위.하한[업무], undefined);
+    assert.deepEqual(첫판.행동.버림까닭, {});
+    for (const 앞요약 of [첫판, null]) {
+      const 폴더 = 임시폴더(t);
+      if (!앞요약) fs.writeFileSync(path.join(폴더, '하루.jsonl'), JSON.stringify(숫자줄(첫판)) + '\n');
+      const 재개 = await 모으기(폴더, 행들, { 범위: null, 앞요약, 지금: 다음때 });
+      // 동봉본에서 퇴역 화면이 다시 측정되면 기존 재등록 규칙을 따른다.
+      if (!앞요약 && 범위 === 퇴역범위) {
+        assert.equal(재개.행동수집범위.하한[업무], 첫때);
+      } else {
+        assert.equal(재개.행동수집범위.하한[업무], undefined);
+        assert.deepEqual(재개.행동.버림까닭, {});
+        if (범위 === 공개범위) assert.match(행동보기글(재개, 업무), /방문 1회, 핵심 행동 1건 .*전환율 100%/);
+      }
+    }
+  }
+});
+
 test('첫 오프라인 수집의 하한은 하루 장부만 남거나 요약의 행동 범위가 깨져도 유지된다', async t => {
   const 공개 = '2026-12-02T16:35:45.753Z', 직전 = '2026-12-02T16:35:45.752Z';
   const 행들 = [줄({ ...방문, 쪽: 업무 }, 직전), 줄(복사, 직전), 줄(방문, 직전), 줄(완료, 직전)];

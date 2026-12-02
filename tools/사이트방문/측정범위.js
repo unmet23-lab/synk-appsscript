@@ -130,7 +130,7 @@ function 행동수집범위(범위, 받은때, 앞, 보존하한 = null) {
     (범위.상태 === '마지막 확인본 사용' && Date.parse(범위.확인때) >= 공개) ||
     (!범위.상태 && !보존하한 && Date.parse(받은때) >= 공개);
   const 이전승인 = (앞?.measured.includes(업무화면) || 앞?.retired.includes(업무화면)) &&
-    Date.parse(앞.하한[업무화면]) < 공개;
+    (앞.하한[업무화면] === undefined || Date.parse(앞.하한[업무화면]) < 공개);
   if (오프라인 && !이전승인 && (measured.includes(업무화면) || retired.includes(업무화면)) &&
       !(Date.parse(하한[업무화면]) >= 공개)) 하한[업무화면] = 업무공개때;
   return { 받은때, measured, retired, 하한 };
