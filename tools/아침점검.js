@@ -9,6 +9,8 @@
  * - 문제가 1건 이상 있으면 tools/lib/텔레그램보내기.js로 무음(silent: true) 1통만 보낸다(하루 1통 중복 방지).
  * - 12-02: 45일 지난 미참조 현장 노트 절이 10개 이상 모이면 tools/현장노트닫기.js로 지난기록에 옮겨 올린다(성공·건너뜀은 알리지 않음).
  *   14일 넘게 손대지 않은 C 드라이브 작업 사본이 있으면 1줄로 알린다(지우지 않는다).
+ * - 12-02: 워크플로우 계기판 스냅샷을 워크스페이스에 하루 한 번 올린다(tools/워크플로우계기판.js syncToWorkspace).
+ *   결과는 반환 요약의 workflowBoardSync에만 남기고, 실패해도 점검과 알림을 막지 않는다.
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
@@ -266,6 +268,35 @@ async function 실행(옵션 = {}) {
     }
   }
 
+  // 1-d. 워크플로우 계기판 스냅샷을 워크스페이스에 하루 한 번 올린다 (마른실행 제외).
+  // 시험에서는 주입한 함수가 있을 때만 부른다(실제 서버로 보내지 않게). 결과는 요약에만 남기고 성공·건너뜀·실패 모두 알리지 않는다.
+  let workflowBoardSync;
+  if (!dryRun && 옵션.skipWorkflowBoardSync !== true && (옵션.workflowBoardSyncFn || !process.env.NODE_TEST_CONTEXT)) {
+    const 동기화인자 = { repoRoot: 옵션.repoRoot || path.resolve(__dirname, '..'), dryRun: false };
+    // 서버 응답이 멈춰도 알림이 늦지 않게 기다림에 상한을 둔다
+    const 상한MS = Number.isFinite(옵션.workflowBoardSyncTimeoutMs) ? 옵션.workflowBoardSyncTimeoutMs : 120_000;
+    let 타이머 = null;
+    try {
+      const 동기화 = Promise.resolve().then(() => (옵션.workflowBoardSyncFn
+        ? 옵션.workflowBoardSyncFn(동기화인자)
+        : require('./워크플로우계기판.js').syncToWorkspace(동기화인자)));
+      // 타이머는 unref하지 않는다. 동기화가 아무 일 없이 멈추면 이 타이머가 프로세스를 살려 두어 알림 단계까지 간다(끝나면 finally에서 지운다).
+      const 시간초과 = new Promise((_, reject) => {
+        타이머 = setTimeout(() => reject(new Error(`계기판 동기화가 ${Math.round(상한MS / 1000)}초 안에 끝나지 않았습니다`)), 상한MS);
+      });
+      const 보고 = await Promise.race([동기화, 시간초과]);
+      const 응답 = 보고?.result || {};
+      const stored = 응답.stored === true;
+      workflowBoardSync = { ok: stored || 응답.reason === 'same', stored, reason: 응답.reason || null };
+    } catch (e) {
+      workflowBoardSync = { error: String(e?.message || e).slice(0, 200) };
+    } finally {
+      clearTimeout(타이머);
+    }
+  } else {
+    workflowBoardSync = { skipped: dryRun ? 'dryRun' : 옵션.skipWorkflowBoardSync === true ? 'option' : 'test' };
+  }
+
   // 2. 핵심 3가지 + git 잠금 치움 안내 수집
   const backup = overview.backupSnapshot({
     hermesHome: 점검방,
@@ -432,6 +463,7 @@ async function 실행(옵션 = {}) {
     revived: 되살림?.예약 ? { task: 되살림.예약, result: 되살림.결과 } : null,
     sweptTemp: 임시정리.지움,
     archivedNotes,
+    workflowBoardSync,
     counts: {
       backupComponents: backup.components.length,
       snsConnections: sns.connections?.length || 0,

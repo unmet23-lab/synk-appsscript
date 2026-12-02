@@ -55,10 +55,42 @@ function statusBadge(status, label) {
   return `<span class="badge ${cls}">${esc(label || status)}</span>`;
 }
 
-function matchesSearch(fields) {
-  const q = state.search.trim().toLowerCase();
+// 검색용 소문자 합본. 스냅샷을 받을 때 항목마다 한 번만 만들고, 항목 객체에는 칸을 더하지 않는다(WeakMap).
+// 칸 사이는 검색창에 들어올 수 없는 NUL로 이어, 두 칸에 걸친 글이 잘못 걸리지 않는다.
+const SEARCH_FIELDS = {
+  workflow: (w) => [w.name, w.actorLabel, w.stageLabel, w.shortRole, w.description, w.model, w.codePath, w.sourceTag],
+  github: (a) => [a.name, a.category, a.shortRole, a.sourceDisplay, a.localPathDisplay],
+  huggingface: (m) => [m.name, m.task, m.shortRole, m.kindLabel, m.localPathDisplay],
+};
+const searchHay = new WeakMap();
+const hayOf = (fields) => fields.map((f) => String(f || '')).join('\u0000').toLowerCase();
+
+function prepareSearchIndex(snap) {
+  if (!snap || typeof snap !== 'object') return snap;
+  const index = (list, fieldsOf) => {
+    for (const item of Array.isArray(list) ? list : []) {
+      if (item && typeof item === 'object') searchHay.set(item, hayOf(fieldsOf(item)));
+    }
+  };
+  index(snap.workflows, SEARCH_FIELDS.workflow);
+  index(snap.githubAssets, SEARCH_FIELDS.github);
+  index(snap.huggingfaceAssets, SEARCH_FIELDS.huggingface);
+  return snap;
+}
+
+/** 지금 검색어(앞뒤 공백을 떼고 소문자). 화면을 한 번 그릴 때 한 번만 구한다. */
+function searchNeedle() {
+  return state.search.trim().toLowerCase();
+}
+
+function matchesSearch(item, q, kind) {
   if (!q) return true;
-  return fields.some((f) => String(f || '').toLowerCase().includes(q));
+  let hay = searchHay.get(item);
+  if (hay === undefined) {
+    hay = hayOf(SEARCH_FIELDS[kind](item));
+    searchHay.set(item, hay);
+  }
+  return hay.includes(q);
 }
 
 function openDrawer(item, kind) {
@@ -273,13 +305,14 @@ function renderOverview(snap) {
 
 function renderWorkflows(snap) {
   const { workflows, actors, stages } = snap;
+  const q = searchNeedle();
   const filtered = workflows.filter((w) => {
     if (state.wfActor !== 'all' && w.actor !== state.wfActor) return false;
     if (state.wfStage !== 'all' && w.stage !== state.wfStage) return false;
     if (state.wfStatus === 'active_only' && !['active', 'running', 'attention'].includes(w.status)) return false;
     if (state.wfStatus === 'paused' && w.status !== 'paused') return false;
     if (state.wfStatus === 'one_off' && w.status !== 'one_off') return false;
-    return matchesSearch([w.name, w.actorLabel, w.stageLabel, w.shortRole, w.description, w.model, w.codePath, w.sourceTag]);
+    return matchesSearch(w, q, 'workflow');
   });
 
   return `
@@ -370,7 +403,8 @@ function renderGithub(snap) {
     return true;
   };
 
-  const filtered = githubAssets.filter((a) => matchSub(a) && matchesSearch([a.name, a.category, a.shortRole, a.sourceDisplay, a.localPathDisplay]));
+  const q = searchNeedle();
+  const filtered = githubAssets.filter((a) => matchSub(a) && matchesSearch(a, q, 'github'));
 
   return `
     <section class="panel">
@@ -432,9 +466,10 @@ function renderHuggingFace(snap) {
     { id: 'ollama', label: `Ollama LLM (${summary.ollamaCount})` },
   ];
 
+  const q = searchNeedle();
   const filtered = huggingfaceAssets.filter((m) => {
     if (state.hfSub !== 'all' && m.kind !== state.hfSub) return false;
-    return matchesSearch([m.name, m.task, m.shortRole, m.kindLabel, m.localPathDisplay]);
+    return matchesSearch(m, q, 'huggingface');
   });
 
   const maxBytes = hfTaskBreakdown[0]?.bytes || 1;
@@ -722,9 +757,19 @@ function bindEvents() {
     else if (e.target.id === 'wf-status-sel') { state.wfStatus = e.target.value; render(); }
   });
 
+  // 글자를 칠 때마다 다시 그리지 않고 80ms 멈추면 한 번 그린다. 지울 때(빈 칸)는 바로 전체 목록을 보인다.
+  let searchTimer = null;
   $('#search-input')?.addEventListener('input', (e) => {
-    state.search = e.target.value;
-    render();
+    const value = e.target.value;
+    clearTimeout(searchTimer);
+    const apply = () => {
+      searchTimer = null;
+      if (value === state.search) return;
+      state.search = value;
+      render();
+    };
+    if (!value.trim()) apply();
+    else searchTimer = setTimeout(apply, 80);
   });
 
   $('#toggle-beginner')?.addEventListener('click', () => {
@@ -740,7 +785,7 @@ function bindEvents() {
     btn.disabled = true;
     btn.textContent = '스캔 중...';
     try {
-      state.snapshot = await adapter.rescan();
+      state.snapshot = prepareSearchIndex(await adapter.rescan());
       render();
       showToast(`최신 상태로 다시 스캔했습니다 (${state.snapshot.scanDurationMs}ms).`);
     } catch (err) {
@@ -770,7 +815,7 @@ function bindEvents() {
 async function init() {
   bindEvents();
   try {
-    state.snapshot = await adapter.getSnapshot();
+    state.snapshot = prepareSearchIndex(await adapter.getSnapshot());
     render();
   } catch (err) {
     $('#main').innerHTML = `<div class="loading-box">${esc(err.message || '계기판 데이터를 불러오지 못했습니다.')}</div>`;

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const zlib = require('node:zlib');
 
 const catalog = require('../tools/workflow-board/board-catalog.js');
 const scanner = require('../tools/workflow-board/scanner.js');
@@ -838,5 +839,260 @@ describe('워크스페이스 동기화(--동기화)', () => {
     } finally {
       fs.rmSync(env.root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('계기판 속도 최적화(스캔 기억, 압축 응답, 같은 판 동기화)', () => {
+  // fs 함수를 잠시 감싸 몇 번 불렸는지 센다. 스캐너도 같은 fs 객체를 쓰므로 그대로 잡힌다.
+  function countCalls(name) {
+    const real = fs[name];
+    const counter = { n: 0, restore: () => { fs[name] = real; } };
+    fs[name] = function counted(...args) { counter.n += 1; return real.apply(this, args); };
+    return counter;
+  }
+
+  it('measureDir는 같은 폴더를 기억해 다시 걷지 않고, 바로 아래 파일이 늘거나 바뀌면 새로 재며, clearScanCaches로 비운다', (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-wf-measure-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    scanner.clearScanCaches();
+    const dir = path.join(root, 'tool');
+    const deep = path.join(dir, 'deep');
+    fs.mkdirSync(deep, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'a.bin'), Buffer.alloc(100));
+    fs.writeFileSync(path.join(deep, 'b.bin'), Buffer.alloc(50));
+    const fixed = new Date('2026-01-01T00:00:00Z');
+    fs.utimesSync(deep, fixed, fixed);
+
+    const reads = countCalls('readdirSync');
+    try {
+      const measure = () => {
+        reads.n = 0;
+        const r = scanner.measureDir(dir);
+        return { bytes: r.bytes, files: r.files, reads: reads.n };
+      };
+      const first = measure();
+      assert.deepEqual([first.bytes, first.files], [150, 2]);
+      assert.ok(first.reads >= 3, '처음에는 지문 한 번과 폴더 둘을 걷는다');
+      const hit = measure();
+      assert.deepEqual([hit.bytes, hit.files, hit.reads], [150, 2, 1], '기억한 결과는 지문 한 단계만 읽는다');
+      const copy = scanner.measureDir(dir);
+      copy.bytes = 0;
+      assert.equal(scanner.measureDir(dir).bytes, 150, '돌려준 결과를 고쳐도 기억은 그대로다');
+
+      // 깊은 곳만 바뀌고 바로 아래 항목이 그대로면 지문이 같아 기억을 쓴다. noCache와 clearScanCaches는 새로 잰다.
+      fs.writeFileSync(path.join(deep, 'b.bin'), Buffer.alloc(70));
+      fs.utimesSync(deep, fixed, fixed);
+      assert.equal(measure().reads, 1);
+      assert.equal(scanner.measureDir(dir, { noCache: true }).bytes, 170);
+      scanner.clearScanCaches();
+      const cleared = measure();
+      assert.equal(cleared.bytes, 170);
+      assert.ok(cleared.reads >= 3, '비운 뒤에는 다시 걷는다');
+
+      // 바로 아래에 파일이 생기면 새로 잰다
+      fs.writeFileSync(path.join(dir, 'c.bin'), Buffer.alloc(30));
+      const added = measure();
+      assert.deepEqual([added.bytes, added.files], [200, 3]);
+      assert.ok(added.reads >= 3);
+      assert.equal(measure().reads, 1);
+
+      // 바로 아래 파일의 크기나 수정 시각이 바뀌어도 새로 잰다
+      fs.writeFileSync(path.join(dir, 'a.bin'), Buffer.alloc(10));
+      const resized = measure();
+      assert.equal(resized.bytes, 110);
+      assert.ok(resized.reads >= 3);
+      fs.writeFileSync(path.join(dir, 'a.bin'), Buffer.alloc(10, 1));
+      fs.utimesSync(path.join(dir, 'a.bin'), new Date('2026-02-01T00:00:00Z'), new Date('2026-02-01T00:00:00Z'));
+      assert.ok(measure().reads >= 3, '같은 크기라도 수정 시각이 바뀌면 다시 걷는다');
+    } finally {
+      reads.restore();
+      scanner.clearScanCaches();
+    }
+  });
+
+  it('하드링크 집합을 넘기면 파일마다 bigint stat 한 번으로 크기와 ID를 읽어 한 번만 세고, 기억한 결과를 쓰지 않는다', (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-wf-links-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const one = path.join(root, 'one');
+    const two = path.join(root, 'two');
+    fs.mkdirSync(one);
+    fs.mkdirSync(two);
+    fs.writeFileSync(path.join(one, 'w.bin'), Buffer.alloc(8192));
+    fs.linkSync(path.join(one, 'w.bin'), path.join(two, 'w.bin'));
+    fs.writeFileSync(path.join(two, 'own.bin'), Buffer.alloc(100));
+
+    const links = new Set();
+    const first = scanner.measureDir(one, { hardlinks: links, skipSet: null });
+    assert.deepEqual([first.bytes, first.sharedBytes, first.files], [8192, 0, 1]);
+    const second = scanner.measureDir(two, { hardlinks: links, skipSet: null });
+    assert.deepEqual([second.bytes, second.sharedBytes, second.files], [100, 8192, 2]);
+    const again = scanner.measureDir(one, { hardlinks: links, skipSet: null });
+    assert.deepEqual([again.bytes, again.sharedBytes], [0, 8192], '같은 집합이면 이미 센 파일은 공유로 돌린다(기억한 결과를 돌려주지 않는다)');
+    const fileRoot = scanner.measureDir(path.join(two, 'w.bin'), { hardlinks: links });
+    assert.deepEqual([fileRoot.bytes, fileRoot.sharedBytes, fileRoot.files], [0, 8192, 1], '파일을 뿌리로 줘도 ID로 센다');
+
+    const stats = countCalls('statSync');
+    try {
+      const fresh = scanner.measureDir(two, { hardlinks: new Set(), skipSet: null });
+      assert.deepEqual([fresh.bytes, fresh.sharedBytes, fresh.files], [8292, 0, 2]);
+      assert.equal(stats.n, 3, '뿌리 한 번과 파일마다 한 번만 stat한다');
+    } finally {
+      stats.restore();
+    }
+  });
+
+  it('코드 참조 색인은 같은 저장소면 다시 쓰고, tools 폴더에 파일이 생기면 새로 만든다', () => {
+    const env = makeTempEnv();
+    try {
+      scanner.clearScanCaches();
+      const toolDir = path.join(env.lora, 'tools', 'zz-sample-tool');
+      fs.mkdirSync(path.join(toolDir, '.git'), { recursive: true });
+      fs.writeFileSync(path.join(toolDir, '.git', 'config'), '[remote "origin"]\nurl = https://github.com/example/zz-sample-tool.git\n');
+      const opts = { repoRoot: env.repo, homeDir: env.home, localAppData: env.localAppData, loraRoot: env.lora, ollamaRoot: env.ollama, skipWindowsTasks: true };
+      const used = (extra = {}) => scanner.scanAll({ ...opts, ...extra }).snapshot.githubAssets.find((a) => a.id === 'gh:lora-tool:zz-sample-tool').usedInWorkflow;
+      assert.equal(used(), false);
+      assert.equal(used(), false);
+      fs.writeFileSync(path.join(env.repo, 'tools', 'zz-runner.js'), "require('zz-sample-tool');\n");
+      assert.equal(used(), true, 'tools 폴더가 바뀌면 색인을 다시 만든다');
+      assert.equal(used({ noCache: true }), true);
+    } finally {
+      scanner.clearScanCaches();
+      fs.rmSync(env.root, { recursive: true, force: true });
+    }
+  });
+
+  it('HTTP 서버는 스냅샷을 gzip으로 보내고 같은 ETag면 304로 끝내며, 거의 동시에 누른 다시 스캔은 한 번만 스캔한다', async () => {
+    const env = makeTempEnv();
+    let scans = 0;
+    const server = cli.createServer({
+      repoRoot: env.repo,
+      scanOptions: { homeDir: env.home, localAppData: env.localAppData, loraRoot: env.lora, ollamaRoot: env.ollama, skipWindowsTasks: true },
+      scan: (options) => { scans += 1; return scanner.scanAll(options); },
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    const call = (method, urlPath, headers = {}) => new Promise((resolve, reject) => {
+      const req = http.request({ hostname: '127.0.0.1', port, path: urlPath, method, headers, agent: false }, (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    try {
+      assert.equal(scans, 1);
+      const plain = await call('GET', '/api/snapshot');
+      assert.equal(plain.status, 200);
+      assert.equal(plain.headers['content-encoding'], undefined);
+      assert.match(plain.headers.etag, /^W\/"[0-9a-f]{16}"$/);
+      assert.match(plain.headers.vary, /Accept-Encoding/);
+      const snapshot = JSON.parse(plain.body.toString('utf8'));
+      assert.ok(snapshot.workflows.length > 0);
+
+      const gz = await call('GET', '/api/snapshot', { 'Accept-Encoding': 'gzip, deflate, br' });
+      assert.equal(gz.status, 200);
+      assert.equal(gz.headers['content-encoding'], 'gzip');
+      assert.equal(gz.headers.etag, plain.headers.etag);
+      assert.equal(Number(gz.headers['content-length']), gz.body.length);
+      assert.ok(gz.body.length < plain.body.length / 2, `압축 ${gz.body.length}바이트, 원본 ${plain.body.length}바이트`);
+      assert.deepEqual(JSON.parse(zlib.gunzipSync(gz.body).toString('utf8')), snapshot);
+      assert.equal((await call('GET', '/api/snapshot', { 'Accept-Encoding': 'gzip;q=0' })).headers['content-encoding'], undefined, 'q=0이면 압축하지 않는다');
+
+      const same = await call('GET', '/api/snapshot', { 'If-None-Match': plain.headers.etag, 'Accept-Encoding': 'gzip' });
+      assert.equal(same.status, 304);
+      assert.equal(same.body.length, 0);
+      assert.equal(same.headers.etag, plain.headers.etag);
+      assert.equal((await call('GET', '/api/snapshot', { 'If-None-Match': 'W/"0000000000000000"' })).status, 200);
+
+      const app = await call('GET', '/board-app.mjs', { 'Accept-Encoding': 'gzip' });
+      assert.equal(app.headers['content-encoding'], 'gzip');
+      assert.equal(zlib.gunzipSync(app.body).toString('utf8'), fs.readFileSync(path.join(__dirname, '..', 'tools', 'workflow-board', 'board-app.mjs'), 'utf8'));
+      assert.equal((await call('GET', '/board-app.mjs', { 'If-None-Match': app.headers.etag })).status, 304);
+
+      const [r1, r2] = await Promise.all([
+        call('POST', '/api/rescan', { 'Accept-Encoding': 'gzip' }),
+        call('POST', '/api/rescan', { 'Accept-Encoding': 'gzip' }),
+      ]);
+      assert.deepEqual([r1.status, r2.status], [200, 200]);
+      assert.equal(scans, 2, '거의 동시에 온 두 요청은 스캔 한 번을 나눠 받는다');
+      assert.equal(r1.headers.etag, r2.headers.etag);
+      assert.notEqual(r1.headers.etag, plain.headers.etag, '새 스캔은 새 판이다');
+      assert.equal(r1.headers['content-encoding'], 'gzip');
+      assert.ok(JSON.parse(zlib.gunzipSync(r1.body).toString('utf8')).workflows.length > 0);
+      const after = await call('GET', '/api/snapshot', { 'If-None-Match': plain.headers.etag });
+      assert.equal(after.status, 200, '옛 ETag로 물으면 새 판을 받는다');
+      assert.equal(after.headers.etag, r1.headers.etag);
+
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      assert.equal((await call('POST', '/api/rescan')).status, 200);
+      assert.equal(scans, 3, '앞 스캔이 끝나고 잠시 지나면 다시 스캔한다');
+    } finally {
+      server.close();
+      fs.rmSync(env.root, { recursive: true, force: true });
+    }
+  });
+
+  it('다시 스캔이 실패하면 500으로 알리고 서버와 이전 판은 그대로 남는다', async () => {
+    const env = makeTempEnv();
+    let fail = false;
+    const server = cli.createServer({
+      repoRoot: env.repo,
+      scanOptions: { homeDir: env.home, localAppData: env.localAppData, loraRoot: env.lora, ollamaRoot: env.ollama, skipWindowsTasks: true },
+      scan: (options) => { if (fail) throw new Error('스캔 실패 시험'); return scanner.scanAll(options); },
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    try {
+      const before = await fetch(`http://127.0.0.1:${port}/api/snapshot`);
+      const etag = before.headers.get('etag');
+      await before.arrayBuffer();
+      fail = true;
+      const failed = await fetch(`http://127.0.0.1:${port}/api/rescan`, { method: 'POST' });
+      assert.equal(failed.status, 500);
+      assert.match((await failed.json()).error, /스캔 실패 시험/);
+      fail = false;
+      const still = await fetch(`http://127.0.0.1:${port}/api/snapshot`);
+      assert.equal(still.status, 200);
+      assert.equal(still.headers.get('etag'), etag);
+      await still.arrayBuffer();
+      const retried = await fetch(`http://127.0.0.1:${port}/api/rescan`, { method: 'POST' });
+      assert.equal(retried.status, 200, '실패한 뒤에는 기다리지 않고 다시 스캔할 수 있다');
+      await retried.arrayBuffer();
+    } finally {
+      server.close();
+      fs.rmSync(env.root, { recursive: true, force: true });
+    }
+  });
+
+  it('runSync는 서버에 같은 판이 있어 저장하지 않으면(reason: same) 0, 더 이른 판이라 거절되면(reason: older) 1로 끝나고 사유를 남긴다', async () => {
+    const run = async (result) => {
+      const lines = [];
+      const warnings = [];
+      const code = await cli.runSync({ execute: true }, {
+        sync: async () => ({ sent: true, bytes: 10, counts: { workflows: 1, github: 0, huggingface: 0 }, truncated: null, incomplete: false, result }),
+        log: (line) => lines.push(line),
+        warn: (line) => warnings.push(line),
+      });
+      return { code, json: JSON.parse(lines[0]), lines, warnings };
+    };
+    const counts = { workflows: 1, github: 0, huggingface: 0 };
+    const same = await run({ stored: false, reason: 'same', syncedAt: '2026-12-02T05:00:00.000Z', counts });
+    assert.equal(same.code, 0);
+    assert.equal(same.json.저장, false);
+    assert.equal(same.json.사유, 'same');
+    assert.equal(same.warnings.length, 0, '같은 판은 경고하지 않는다');
+    assert.ok(same.lines.some((line) => /같은 판이 이미 있어/.test(line)));
+
+    const older = await run({ stored: false, reason: 'older', syncedAt: '2026-12-02T05:00:00.000Z', counts });
+    assert.equal(older.code, 1);
+    assert.equal(older.json.사유, 'older');
+    assert.match(older.warnings.join('\n'), /저장하지 않았습니다/);
+
+    const unknown = await run({ stored: false, reason: 'busy' });
+    assert.equal(unknown.code, 1, '모르는 사유로 저장하지 않은 것도 실패다');
+    const stored = await run({ stored: true, syncedAt: '2026-12-02T05:00:00.000Z' });
+    assert.equal(stored.code, 0);
+    assert.equal(stored.json.사유, null);
   });
 });

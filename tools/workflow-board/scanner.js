@@ -103,38 +103,90 @@ function linkedModelFile(file, modelRoot) {
   return null;
 }
 
+function safeLstat(targetPath) {
+  try {
+    return fs.lstatSync(targetPath);
+  } catch {
+    return null;
+  }
+}
+
+// 계기판 서버의 「다시 스캔」은 같은 폴더를 여러 번 잰다. 최근 결과를 200개까지 기억하고,
+// 뿌리 폴더와 바로 아래 항목이 그대로일 때만 다시 쓴다. 깊은 곳만 바뀐 경우를 위해 10분이 지나면 새로 잰다.
+const MEASURE_CACHE_LIMIT = 200;
+const MEASURE_CACHE_TTL_MS = 10 * 60 * 1000;
+const measureDirCache = new Map();
+
+/** 뿌리의 수정 시각과 바로 아래 항목의 이름, 수정 시각, 크기로 만든 얕은 지문. 한 단계만 읽어 깊이 걷는 것보다 훨씬 싸다. */
+function shallowFingerprint(dirPath, rootStat) {
+  const parts = [`${Number(rootStat.mtimeMs)}:${Number(rootStat.size)}`];
+  if (rootStat.isDirectory()) {
+    const names = safeReadDir(dirPath).map((entry) => entry.name).sort();
+    for (const name of names) {
+      const st = safeLstat(path.join(dirPath, name));
+      parts.push(st ? `${name}\u0000${st.mtimeMs}\u0000${st.size}` : `${name}\u0000?`);
+    }
+  }
+  return parts.join('\u0001');
+}
+
+function skipKeyOf(skipSet) {
+  if (!skipSet) return 'none';
+  if (skipSet === SKIP_DIRS) return 'default';
+  return [...skipSet].sort().join(',');
+}
+
 /** 폴더 용량과 최근 수정 시각을 빠르게 계산한다. */
-function measureDir(dirPath, { maxDepth = 5, maxEntries = 6000, skipSet = SKIP_DIRS, hardlinks, modelRoot } = {}) {
+function measureDir(dirPath, { maxDepth = 5, maxEntries = 6000, skipSet = SKIP_DIRS, hardlinks, modelRoot, noCache = false } = {}) {
+  // 하드링크 중복 제거는 파일 ID가 필요하므로 bigint stat 한 번으로 크기, 시각, ID를 함께 읽는다.
+  const statOf = hardlinks ? (p) => safeStat(p, { bigint: true }) : (p) => safeStat(p);
+  const rootStat = statOf(dirPath);
+  if (!rootStat) return { bytes: 0, files: 0, latestMs: 0, truncated: false };
+  // 하드링크 집합은 호출끼리 상태를 나누고, 모델 링크는 대상 파일이 지문 밖에 있어 기억하지 않는다.
+  if (hardlinks || modelRoot || noCache === true) {
+    return measureFresh(dirPath, rootStat, { maxDepth, maxEntries, skipSet, hardlinks, modelRoot, statOf });
+  }
+  const key = `${dirPath}|${maxDepth}|${maxEntries}|${skipKeyOf(skipSet)}`;
+  const fingerprint = shallowFingerprint(dirPath, rootStat);
+  const hit = measureDirCache.get(key);
+  if (hit && hit.fingerprint === fingerprint && Date.now() - hit.at < MEASURE_CACHE_TTL_MS) {
+    measureDirCache.delete(key);
+    measureDirCache.set(key, hit);
+    return { ...hit.result };
+  }
+  const result = measureFresh(dirPath, rootStat, { maxDepth, maxEntries, skipSet, statOf });
+  measureDirCache.delete(key);
+  measureDirCache.set(key, { fingerprint, at: Date.now(), result: { ...result } });
+  while (measureDirCache.size > MEASURE_CACHE_LIMIT) measureDirCache.delete(measureDirCache.keys().next().value);
+  return result;
+}
+
+function measureFresh(dirPath, rootStat, { maxDepth, maxEntries, skipSet, hardlinks, modelRoot, statOf }) {
   let bytes = 0;
   let files = 0;
   let sharedBytes = 0;
-  let latestMs = 0;
+  let latestMs = Number(rootStat.mtimeMs);
   let visited = 0;
   let truncated = false;
 
-  const rootStat = safeStat(dirPath);
-  if (!rootStat) return { bytes: 0, files: 0, latestMs: 0, truncated: false };
-  latestMs = rootStat.mtimeMs;
   // 같은 NTFS 파일을 두 프로그램이 다른 경로로 읽어도 디스크 용량은 한 번만 더한다.
-  function countFile(full, st) {
+  function countFile(st) {
+    const size = Number(st.size);
     files++;
-    latestMs = Math.max(latestMs, st.mtimeMs);
-    if (hardlinks) {
-      // Windows 파일 ID는 안전한 정수 범위를 넘을 수 있다.
-      const identity = safeStat(full, { bigint: true });
-      if (identity?.ino) {
-        const key = `${identity.dev}:${identity.ino}`;
-        if (hardlinks.has(key)) {
-          sharedBytes += st.size;
-          return;
-        }
-        hardlinks.add(key);
+    latestMs = Math.max(latestMs, Number(st.mtimeMs));
+    // Windows 파일 ID는 안전한 정수 범위를 넘을 수 있어 bigint 그대로 열쇠를 만든다.
+    if (hardlinks && st.ino) {
+      const key = `${st.dev}:${st.ino}`;
+      if (hardlinks.has(key)) {
+        sharedBytes += size;
+        return;
       }
+      hardlinks.add(key);
     }
-    bytes += st.size;
+    bytes += size;
   }
   if (rootStat.isFile()) {
-    countFile(dirPath, rootStat);
+    countFile(rootStat);
     return { bytes, files, latestMs, truncated, sharedBytes };
   }
 
@@ -152,15 +204,15 @@ function measureDir(dirPath, { maxDepth = 5, maxEntries = 6000, skipSet = SKIP_D
       const full = path.join(dir, entry.name);
       if (entry.isSymbolicLink()) {
         const target = linkedModelFile(full, modelRoot);
-        const st = target && safeStat(target);
-        if (st?.isFile()) countFile(target, st);
+        const st = target && statOf(target);
+        if (st?.isFile()) countFile(st);
         continue;
       }
       if (entry.isDirectory()) {
         if (depth < maxDepth) stack.push({ dir: full, depth: depth + 1 });
       } else if (entry.isFile()) {
-        const st = safeStat(full);
-        if (st) countFile(full, st);
+        const st = statOf(full);
+        if (st) countFile(st);
       }
     }
     if (truncated) break;
@@ -409,12 +461,71 @@ function makeWorkflowItem(raw, homeDir) {
   };
 }
 
-/** Windows 작업 스케줄러 조회 */
+const WINDOWS_TASK_PATTERN = 'SYNK|synk|Hermes|hermes|Argon|CLI Auto';
+
+/**
+ * 작업 스케줄러 COM(Schedule.Service)으로 직접 읽는다. Get-ScheduledTask와 Get-ScheduledTaskInfo를 작업마다 부르는 것보다
+ * 이 PC에서 약 2.4배 빠르다(41개 기준 1.45초 → 0.6초, 결과 동일). \Microsoft 시스템 폴더는 건너뛴다.
+ * 결과 코드는 COM이 부호 있는 32비트로 주므로 부호 없는 값으로 바꿔 Get-ScheduledTaskInfo와 같게 맞춘다.
+ */
+const WINDOWS_TASKS_COM_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+  '$svc = New-Object -ComObject Schedule.Service',
+  '$svc.Connect()',
+  "$stateNames = @{ 1 = 'Disabled'; 2 = 'Queued'; 3 = 'Ready'; 4 = 'Running' }",
+  '$out = New-Object System.Collections.Generic.List[object]',
+  '$folders = New-Object System.Collections.Generic.Queue[object]',
+  "$folders.Enqueue($svc.GetFolder('\\'))",
+  'while ($folders.Count -gt 0) {',
+  '  $folder = $folders.Dequeue()',
+  '  try { $tasks = @($folder.GetTasks(1)) } catch { $tasks = @() }',
+  '  foreach ($t in $tasks) {',
+  `    if ($t.Name -notmatch '${WINDOWS_TASK_PATTERN}') { continue }`,
+  '    try {',
+  "      $state = if (-not $t.Enabled) { 'Disabled' } else { $stateNames[[int]$t.State] }",
+  "      if (-not $state) { $state = 'Unknown' }",
+  '      $lr = $t.LastRunTime; $nr = $t.NextRunTime',
+  "      $lastRun = if ($lr -and $lr.Year -gt 2000) { [DateTime]::SpecifyKind([datetime]$lr, [DateTimeKind]::Local).ToString('o') } else { '' }",
+  "      $nextRun = if ($nr -and $nr.Year -gt 2000) { [DateTime]::SpecifyKind([datetime]$nr, [DateTimeKind]::Local).ToString('o') } else { '' }",
+  '      $code = [uint32][BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$t.LastTaskResult), 0)',
+  "      $acts = foreach ($a in @($t.Definition.Actions)) { if ($a.Type -eq 0) { ($a.Path + ' ' + $a.Arguments).Trim() } }",
+  "      $out.Add([PSCustomObject]@{ name = $t.Name; state = $state; lastRun = $lastRun; nextRun = $nextRun; lastResult = $code; action = (@($acts) -join '; ') })",
+  '    } catch { }',
+  '  }',
+  '  try { $subs = @($folder.GetFolders(0)) } catch { $subs = @() }',
+  "  foreach ($sub in $subs) { if ($sub.Path -ne '\\Microsoft') { $folders.Enqueue($sub) } }",
+  '}',
+  "if ($out.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($out.ToArray()) -Depth 3 -Compress }",
+].join('\n');
+
+function runTaskQuery(script) {
+  const res = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 8000,
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  if (res.status !== 0 || !res.stdout) return null;
+  try {
+    const parsed = JSON.parse(res.stdout.trim() || '[]');
+    const list = Array.isArray(parsed) ? parsed : [parsed];
+    return { available: true, items: list.filter((x) => x && x.name) };
+  } catch {
+    return null;
+  }
+}
+
+/** Windows 작업 스케줄러 조회. COM 조회가 실패하면 예전 Get-ScheduledTask 방식으로 한 번 더 읽는다. */
 function queryWindowsTasks() {
   if (process.platform !== 'win32') return { available: false, items: [] };
+  return runTaskQuery(WINDOWS_TASKS_COM_SCRIPT) || queryWindowsTasksLegacy();
+}
+
+function queryWindowsTasksLegacy() {
   const ps = [
     "$ErrorActionPreference='SilentlyContinue'",
-    "$tasks = Get-ScheduledTask | Where-Object { $_.TaskName -match 'SYNK|synk|Hermes|hermes|Argon|CLI Auto' }",
+    `$tasks = Get-ScheduledTask | Where-Object { $_.TaskName -match '${WINDOWS_TASK_PATTERN}' }`,
     "$out = foreach ($t in $tasks) {",
     "  $info = Get-ScheduledTaskInfo -TaskName $t.TaskName -TaskPath $t.TaskPath",
     "  $act = ($t.Actions | ForEach-Object { ($_.Execute + ' ' + $_.Arguments).Trim() }) -join '; '",
@@ -430,36 +541,55 @@ function queryWindowsTasks() {
     "[Console]::OutputEncoding = [Text.Encoding]::UTF8",
     "@($out) | ConvertTo-Json -Depth 3 -Compress",
   ].join('\n');
+  return runTaskQuery(ps) || { available: false, items: [] };
+}
 
-  const res = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 8000,
-    maxBuffer: 4 * 1024 * 1024,
-  });
-  if (res.status !== 0 || !res.stdout) return { available: false, items: [] };
-  try {
-    const parsed = JSON.parse(res.stdout.trim() || '[]');
-    const list = Array.isArray(parsed) ? parsed : [parsed];
-    return { available: true, items: list.filter((x) => x && x.name) };
-  } catch {
-    return { available: false, items: [] };
+// 코드 참조 색인은 tools 폴더 수백 개 파일을 읽어 만든다. 같은 저장소면 60초 동안, 읽는 폴더들의 수정 시각이 그대로일 때 다시 쓴다.
+const CODE_INDEX_TTL_MS = 60 * 1000;
+const CODE_INDEX_CACHE_LIMIT = 4;
+const codeIndexCache = new Map();
+const CODE_WORD_RUN = /[a-z0-9_.\-\/]+/g;
+const CODE_WORD_ONLY = /^[a-z0-9_.\-\/]+$/;
+
+/** 색인이 읽는 폴더(저장소 tools와 그 바로 아래 폴더, LoRA tools)의 수정 시각 지문 */
+function codeIndexFingerprint(repoTools, loraTools) {
+  const parts = [];
+  for (const dir of [repoTools, loraTools]) {
+    const st = safeStat(dir);
+    parts.push(`${dir}:${st ? st.mtimeMs : '-'}`);
   }
+  for (const entry of safeReadDir(repoTools)) {
+    if (!entry.isDirectory() || SKIP_DIRS.has(entry.name)) continue;
+    const st = safeStat(path.join(repoTools, entry.name));
+    parts.push(`${entry.name}:${st ? st.mtimeMs : '-'}`);
+  }
+  return parts.join('|');
 }
 
 /** 코드에서 외부 도구나 모델 이름을 참조하는지 빠르게 인덱스 생성 */
-function buildCodeReferenceIndex(repoRoot, loraRoot) {
+function buildCodeReferenceIndex(repoRoot, loraRoot, { noCache } = {}) {
+  const repoTools = path.join(repoRoot, 'tools');
+  const loraTools = path.join(loraRoot, 'tools');
+  if (noCache === true) return buildCodeReferenceIndexFresh(repoTools, loraTools);
+  const key = `${path.resolve(repoRoot)}|${path.resolve(loraRoot)}`;
+  const fingerprint = codeIndexFingerprint(repoTools, loraTools);
+  const hit = codeIndexCache.get(key);
+  if (hit && hit.fingerprint === fingerprint && Date.now() - hit.at < CODE_INDEX_TTL_MS) return hit.isReferenced;
+  const isReferenced = buildCodeReferenceIndexFresh(repoTools, loraTools);
+  codeIndexCache.delete(key);
+  codeIndexCache.set(key, { fingerprint, at: Date.now(), isReferenced });
+  while (codeIndexCache.size > CODE_INDEX_CACHE_LIMIT) codeIndexCache.delete(codeIndexCache.keys().next().value);
+  return isReferenced;
+}
+
+function buildCodeReferenceIndexFresh(repoTools, loraTools) {
   const corpusParts = [];
-  const dirs = [
-    path.join(repoRoot, 'tools'),
-    path.join(loraRoot, 'tools'),
-  ];
-  for (const dir of dirs) {
+  for (const dir of [repoTools, loraTools]) {
     for (const entry of safeReadDir(dir)) {
       if (entry.isFile() && /\.(js|mjs|cjs|py|json|md)$/i.test(entry.name)) {
         const txt = safeReadText(path.join(dir, entry.name));
         if (txt) corpusParts.push(txt.slice(0, 40000));
-      } else if (entry.isDirectory() && !SKIP_DIRS.has(entry.name) && dir === path.join(repoRoot, 'tools')) {
+      } else if (entry.isDirectory() && !SKIP_DIRS.has(entry.name) && dir === repoTools) {
         for (const sub of safeReadDir(path.join(dir, entry.name))) {
           if (sub.isFile() && /\.(js|mjs|cjs|py|json)$/i.test(sub.name)) {
             const txt = safeReadText(path.join(dir, entry.name, sub.name));
@@ -470,14 +600,23 @@ function buildCodeReferenceIndex(repoRoot, loraRoot) {
     }
   }
   const corpus = corpusParts.join('\n').toLowerCase();
-  return (tokens) => {
-    const matched = [];
-    for (const token of tokens) {
-      const t = String(token || '').toLowerCase();
-      if (t.length >= 3 && corpus.includes(t)) matched.push(token);
+  // 영문 소문자, 숫자, _ . - / 로만 된 이름은 본문에서 그 글자들이 이어진 낱말 안에서만 나타날 수 있다.
+  // 그래서 본문(이 PC 약 1,100만 자) 대신 서로 다른 낱말만 모은 사전(약 100만 자)에서 찾아도 결과가 같고 몇 배 빠르다.
+  // 그 밖의 글자가 든 이름은 본문 전체에서 찾는다. 한 번 찾은 이름은 기억해 같은 색인으로 다시 스캔할 때 바로 답한다.
+  const words = [...new Set(corpus.match(CODE_WORD_RUN) || [])].join('\n');
+  const memo = new Map();
+  const found = (t) => {
+    let hit = memo.get(t);
+    if (hit === undefined) {
+      hit = CODE_WORD_ONLY.test(t) ? words.includes(t) : corpus.includes(t);
+      memo.set(t, hit);
     }
-    return matched.length > 0;
+    return hit;
   };
+  return (tokens) => tokens.some((token) => {
+    const t = String(token || '').toLowerCase();
+    return t.length >= 3 && found(t);
+  });
 }
 
 /** 1. RSI 건강 스냅샷 읽기 */
@@ -862,6 +1001,7 @@ function scanWorkflows(opts) {
 /** 11. GitHub에서 내려받은 도구, 노드, 스킬, 플러그인 및 내 저장소 분리 스캔 */
 function scanGithubAssets(opts, isReferenced, allowedPaths) {
   const { repoRoot, homeDir, localAppData, loraRoot } = opts;
+  const measure = (dirPath, measureOpts) => measureDir(dirPath, { ...measureOpts, noCache: opts.noCache === true });
   const assets = [];
 
   const registerPath = (id, fullPath) => {
@@ -908,7 +1048,7 @@ function scanGithubAssets(opts, isReferenced, allowedPaths) {
     const full = path.join(loraToolsDir, entry.name);
     const origin = readGitOrigin(full);
     if (!origin && !knownGithubLoraTools.has(entry.name)) continue;
-    const stats = measureDir(full, { maxDepth: 4, maxEntries: 3500 });
+    const stats = measure(full, { maxDepth: 4, maxEntries: 3500 });
     const used = isReferenced([entry.name, entry.name.replace(/-/g, '_')]) || ['ai-toolkit', 'ComfyUI', 'demucs', 'qwen-align', 'seed-vc'].includes(entry.name);
     addAsset({
       id: `gh:lora-tool:${entry.name}`,
@@ -928,7 +1068,7 @@ function scanGithubAssets(opts, isReferenced, allowedPaths) {
     if (!entry.isDirectory() || entry.name === '__pycache__') continue;
     const full = path.join(customNodesDir, entry.name);
     const origin = readGitOrigin(full);
-    const stats = measureDir(full, { maxDepth: 4, maxEntries: 2500 });
+    const stats = measure(full, { maxDepth: 4, maxEntries: 2500 });
     addAsset({
       id: `gh:comfy-node:${entry.name}`,
       kind: 'comfy-node',
@@ -950,7 +1090,7 @@ function scanGithubAssets(opts, isReferenced, allowedPaths) {
   for (const ex of extraExternal) {
     if (!fs.existsSync(ex.path)) continue;
     const origin = readGitOrigin(ex.path);
-    const stats = measureDir(ex.path, { maxDepth: 4, maxEntries: 4000 });
+    const stats = measure(ex.path, { maxDepth: 4, maxEntries: 4000 });
     addAsset({
       id: `gh:extra:${ex.name}`,
       kind: 'external-tool',
@@ -993,7 +1133,7 @@ function scanGithubAssets(opts, isReferenced, allowedPaths) {
       const full = path.join(sRoot, entry.name);
       const imp = importMap.get(entry.name);
       const isExternal = Boolean(imp) || /^(remotion-|hyperframes|higgsfield-|last30days|find-skills|media-use|motion-graphics|general-video|ego-browser)/.test(entry.name);
-      const stats = measureDir(full, { maxDepth: 3, maxEntries: 500 });
+      const stats = measure(full, { maxDepth: 3, maxEntries: 500 });
       addAsset({
         id: `gh:skill:${entry.name}`,
         kind: isExternal ? 'external-skill' : 'own-skill',
@@ -1013,7 +1153,7 @@ function scanGithubAssets(opts, isReferenced, allowedPaths) {
   for (const [mName, info] of Object.entries(marketplaces)) {
     const repoSlug = info?.source?.repo || '';
     const loc = info?.installLocation || path.join(homeDir, '.claude', 'plugins', 'marketplaces', mName);
-    const stats = measureDir(loc, { maxDepth: 4, maxEntries: 2000 });
+    const stats = measure(loc, { maxDepth: 4, maxEntries: 2000 });
     addAsset({
       id: `gh:plugin:${mName}`,
       kind: 'plugin',
@@ -1052,6 +1192,7 @@ function scanGithubAssets(opts, isReferenced, allowedPaths) {
 /** 12. 허깅페이스 모델, 스페이스, 로컬 LoRA/ComfyUI, Ollama 스캔 */
 function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
   const { homeDir, loraRoot, ollamaRoot } = opts;
+  const measure = (dirPath, measureOpts) => measureDir(dirPath, { ...measureOpts, noCache: opts.noCache === true });
   const assets = [];
 
   const addModel = ({ id, kind, repoId, sourceUrl, localPath, sizeBytes, sharedBytes, updatedMs, usedInWorkflow, isOwnSpace }) => {
@@ -1107,8 +1248,8 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
       // snapshots 안 심볼릭/하드링크 중복을 피하기 위해 blobs 폴더 우선 측정
       const blobsDir = path.join(full, 'blobs');
       const stats = fs.existsSync(blobsDir)
-        ? measureDir(blobsDir, { maxDepth: 2, maxEntries: 3000, skipSet: null })
-        : measureDir(full, { maxDepth: 3, maxEntries: 3000, skipSet: null });
+        ? measure(blobsDir, { maxDepth: 2, maxEntries: 3000, skipSet: null })
+        : measure(full, { maxDepth: 3, maxEntries: 3000, skipSet: null });
       const st = safeStat(full);
       const isOwnSpace = kind === 'hf-space' && org.toLowerCase() === 'q121235';
       const used = isReferenced([repo, repoId, repo.replace(/-/g, '_')])
@@ -1138,7 +1279,7 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
     const subDir = path.join(modelsDir, entry.name);
     if (['Z-Image-Turbo', 'Qwen3-ForcedAligner-0.6B'].includes(entry.name)) {
       const repoId = entry.name === 'Z-Image-Turbo' ? 'Tongyi-MAI/Z-Image-Turbo' : 'Qwen/Qwen3-ForcedAligner-0.6B';
-      const stats = measureDir(subDir, { maxDepth: 4, maxEntries: 2000, skipSet: null, hardlinks, modelRoot });
+      const stats = measure(subDir, { maxDepth: 4, maxEntries: 2000, skipSet: null, hardlinks, modelRoot });
       addModel({
         id: `lora:dir:${entry.name}`,
         kind: 'lora-model',
@@ -1158,7 +1299,7 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
       const cPath = path.join(subDir, child.name);
       const sizePath = child.isSymbolicLink() ? linkedModelFile(cPath, modelRoot) : cPath;
       if (!sizePath) continue;
-      const stats = measureDir(sizePath, { maxDepth: 3, maxEntries: 1500, skipSet: null, hardlinks, modelRoot });
+      const stats = measure(sizePath, { maxDepth: 3, maxEntries: 1500, skipSet: null, hardlinks, modelRoot });
       if (!stats.bytes && !stats.sharedBytes && !child.isDirectory()) continue;
       addModel({
         id: `lora:${entry.name}:${child.name}`,
@@ -1177,7 +1318,7 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
   // 12-C. Ollama 로컬 LLM
   const ollamaLib = path.join(ollamaRoot, 'manifests', 'registry.ollama.ai', 'library');
   const ollamaBlobs = path.join(ollamaRoot, 'blobs');
-  const ollamaBlobStats = fs.existsSync(ollamaBlobs) ? measureDir(ollamaBlobs, { maxDepth: 1, maxEntries: 500, skipSet: null }) : { bytes: 0, latestMs: 0 };
+  const ollamaBlobStats = fs.existsSync(ollamaBlobs) ? measure(ollamaBlobs, { maxDepth: 1, maxEntries: 500, skipSet: null }) : { bytes: 0, latestMs: 0 };
   const ollamaModels = safeReadDir(ollamaLib).filter((d) => d.isDirectory());
   ollamaModels.forEach((entry, idx) => {
     const full = path.join(ollamaLib, entry.name);
@@ -1227,15 +1368,16 @@ function scanAll(options = {}) {
   claudeRegistry.꺼짐 = claudeData.꺼짐;
 
   const allowedPaths = new Map();
-  const isReferenced = buildCodeReferenceIndex(repoRoot, loraRoot);
+  const noCache = options.noCache === true;
+  const isReferenced = buildCodeReferenceIndex(repoRoot, loraRoot, { noCache });
   const winTasksResult = options.winTasksResult || (options.skipWindowsTasks ? { available: false, items: [] } : queryWindowsTasks());
   const scheduleSources = { windows: winTasksResult.available ? 'read' : 'unavailable', codex: codexRegistry.state, claude: claudeRegistry.state };
 
   const rsi = scanRsiSnapshot(repoRoot, rsiDir);
   const workflows = scanWorkflows({ repoRoot, homeDir, localAppData, hermesHome, winTasksResult, codexRegistry, claudeRegistry, claudeConfigDir, scheduleSources, collectDir });
-  const githubAssets = scanGithubAssets({ repoRoot, homeDir, localAppData, loraRoot }, isReferenced, allowedPaths)
+  const githubAssets = scanGithubAssets({ repoRoot, homeDir, localAppData, loraRoot, noCache }, isReferenced, allowedPaths)
     .sort((a, b) => (b.sizeBytes - a.sizeBytes) || a.name.localeCompare(b.name));
-  const huggingfaceAssets = scanHuggingFaceAssets({ homeDir, loraRoot, ollamaRoot }, isReferenced, allowedPaths)
+  const huggingfaceAssets = scanHuggingFaceAssets({ homeDir, loraRoot, ollamaRoot, noCache }, isReferenced, allowedPaths)
     .sort((a, b) => (b.sizeBytes - a.sizeBytes) || a.name.localeCompare(b.name));
 
   // 요약 통계 계산
@@ -1312,8 +1454,15 @@ function scanAll(options = {}) {
   return { snapshot, allowedPaths };
 }
 
+/** 폴더 용량과 코드 참조 색인의 프로세스 안 기억을 비운다(시험 격리, 강제 새로 재기). */
+function clearScanCaches() {
+  measureDirCache.clear();
+  codeIndexCache.clear();
+}
+
 module.exports = {
   scanAll,
+  clearScanCaches,
   SCHEDULE_SOURCE_LABELS,
   uiText,
   maskDisplay,

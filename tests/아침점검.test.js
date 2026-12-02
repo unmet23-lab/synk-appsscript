@@ -65,6 +65,7 @@ test('모두 정상이면 텔레그램을 보내지 않고 ok를 반환한다', 
       skipTempSweep: true,
       fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
       docHealthCheck: () => [],
+      skipWorkflowBoardSync: true,
       실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
       sender: async (target, text, opts) => { sent.push({ target, text, opts }); return { ok: true, message_id: '1' }; },
     });
@@ -103,6 +104,7 @@ test('PC 백업 실패 시 무음(silent: true)으로 1통 발송하고, 같은 
       skipTempSweep: true,
       fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
       docHealthCheck: () => [],
+      skipWorkflowBoardSync: true,
       실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
       sender,
     });
@@ -126,6 +128,7 @@ test('PC 백업 실패 시 무음(silent: true)으로 1통 발송하고, 같은 
       skipTempSweep: true,
       fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
       docHealthCheck: () => [],
+      skipWorkflowBoardSync: true,
       실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
       sender,
     });
@@ -392,6 +395,7 @@ test('현장 노트 자동 이관은 마른실행이 아닐 때만 불러 올린
       staleWorktreesCheck: () => [],
       fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
       docHealthCheck: () => [],
+      skipWorkflowBoardSync: true,
       실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
       sender: async (target, text, opts) => { sent.push({ target, text, opts }); return { ok: true, message_id: '7' }; },
     };
@@ -420,6 +424,122 @@ test('현장 노트 자동 이관은 마른실행이 아닐 때만 불러 올린
     assert.equal(멈춤.status, 'sent');
     assert.equal(sent.length, 1);
     assert.match(sent[0].text, /현장 노트 자동 이관이 멈춤\n {2}origin을 받지 못했다/);
+  } finally {
+    환경.지우기();
+  }
+});
+
+// 1-d 시험의 공통 옵션. 텔레그램은 가짜로 받고, 다른 단계는 모두 건강한 값으로 둔다.
+function 계기판공통(환경, sent) {
+  return {
+    now: 환경.now,
+    점검방: 환경.점검방,
+    backupHealthFile: 환경.backupFile,
+    opsStatusFile: 환경.opsFile,
+    gitLockLogFile: 환경.gitLockFile,
+    readSnsRemote: 환경.healthySns,
+    uptimeSeconds: 7200,
+    skipTempSweep: true,
+    skipFieldNoteArchive: true,
+    staleWorktreesCheck: () => [],
+    fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
+    docHealthCheck: () => [],
+    실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
+    sender: async (target, text, opts) => { sent.push({ target, text, opts }); return { ok: true, message_id: '11' }; },
+  };
+}
+
+test('1-d: 워크플로우 계기판 동기화는 주입 함수를 저장소 뿌리와 함께 실제 보내기로 부르고, 결과만 workflowBoardSync에 남기며 알리지 않는다', async () => {
+  const 환경 = 임시장환경();
+  try {
+    const sent = [];
+    const 받은 = [];
+    const 공통 = { ...계기판공통(환경, sent), repoRoot: path.join(환경.dir, 'repo') };
+    const 응답 = (result) => async (o) => { 받은.push(o); return { sent: true, bytes: 10, counts: { workflows: 1, github: 0, huggingface: 0 }, result }; };
+
+    const 저장 = await 아침점검.실행({ ...공통, workflowBoardSyncFn: 응답({ stored: true, syncedAt: '2026-12-01T00:00:01.000Z' }) });
+    assert.deepEqual(받은, [{ repoRoot: 공통.repoRoot, dryRun: false }]);
+    assert.deepEqual(저장.workflowBoardSync, { ok: true, stored: true, reason: null });
+    assert.equal(저장.status, 'ok');
+
+    const 같음 = await 아침점검.실행({ ...공통, workflowBoardSyncFn: 응답({ stored: false, reason: 'same' }) });
+    assert.deepEqual(같음.workflowBoardSync, { ok: true, stored: false, reason: 'same' });
+    assert.equal(같음.status, 'ok');
+
+    const 이름 = await 아침점검.실행({ ...공통, workflowBoardSyncFn: 응답({ stored: false, reason: 'older' }) });
+    assert.deepEqual(이름.workflowBoardSync, { ok: false, stored: false, reason: 'older' });
+    assert.equal(이름.status, 'ok', '저장되지 않아도 아침 점검을 실패로 보지 않는다');
+    assert.equal(sent.length, 0, '동기화 결과는 텔레그램으로 알리지 않는다');
+
+    // repoRoot를 주지 않으면 tools 폴더의 위(저장소 뿌리)를 쓴다
+    await 아침점검.실행({ ...공통, repoRoot: undefined, workflowBoardSyncFn: 응답({ stored: true }) });
+    assert.equal(받은.at(-1).repoRoot, path.resolve(__dirname, '..'));
+    assert.equal(받은.length, 4);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('1-d: 마른실행, 끄기 옵션, 주입 없는 시험 실행에서는 계기판 동기화를 부르지 않는다', async () => {
+  const 환경 = 임시장환경();
+  const 원래 = process.env.NODE_TEST_CONTEXT;
+  try {
+    const sent = [];
+    let 불림 = 0;
+    const 부름 = async () => { 불림 += 1; return { result: { stored: true } }; };
+    const 공통 = 계기판공통(환경, sent);
+
+    const 마른 = await 아침점검.실행({ ...공통, dryRun: true, workflowBoardSyncFn: 부름 });
+    assert.deepEqual(마른.workflowBoardSync, { skipped: 'dryRun' });
+    const 끔 = await 아침점검.실행({ ...공통, skipWorkflowBoardSync: true, workflowBoardSyncFn: 부름 });
+    assert.deepEqual(끔.workflowBoardSync, { skipped: 'option' });
+    assert.equal(불림, 0);
+
+    // node --test 밖에서 이 파일을 직접 돌려도 실제 서버로 보내지 않게 시험 표시를 켠 채로 본다
+    process.env.NODE_TEST_CONTEXT = 원래 || 'child';
+    const 시험 = await 아침점검.실행({ ...공통 });
+    assert.deepEqual(시험.workflowBoardSync, { skipped: 'test' });
+    assert.equal(시험.status, 'ok');
+  } finally {
+    if (원래 === undefined) delete process.env.NODE_TEST_CONTEXT;
+    else process.env.NODE_TEST_CONTEXT = 원래;
+    환경.지우기();
+  }
+});
+
+test('1-d: 계기판 동기화가 예외를 던지거나 끝나지 않아도 아침 점검과 무음 알림은 그대로 끝난다', async () => {
+  const 환경 = 임시장환경();
+  try {
+    const old = new Date(환경.now.getTime() - 25 * 3600_000).toISOString();
+    fs.writeFileSync(환경.backupFile, JSON.stringify({
+      schemaVersion: 1,
+      checkedAt: 환경.recent,
+      components: [{ id: 'onedrive', label: 'OneDrive 문서·소스', status: 'failed', lastSuccessAt: old, codes: ['SCHEDULE_LAST_RUN_FAILED'] }],
+    }), 'utf8');
+    const sent = [];
+    const 실패 = await 아침점검.실행({
+      ...계기판공통(환경, sent),
+      workflowBoardSyncFn: async () => { throw Object.assign(new Error('작업실 로그인 실패'), { code: 'NO_CREDENTIAL' }); },
+    });
+    assert.deepEqual(실패.workflowBoardSync, { error: '작업실 로그인 실패' });
+    assert.equal(실패.status, 'sent', '동기화가 실패해도 백업 문제 알림은 나간다');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].opts.silent, true);
+    assert.match(sent[0].text, /OneDrive 문서·소스/);
+    assert.doesNotMatch(sent[0].text, /계기판|작업실 로그인/, '동기화 실패를 알림에 싣지 않는다');
+
+    // 응답이 오지 않아도 상한 시간 뒤 다음 단계로 넘어간다(다른 날짜라 하루 1통 막음에 걸리지 않는다)
+    const 시작 = Date.now();
+    const 멈춤 = await 아침점검.실행({
+      ...계기판공통(환경, sent),
+      now: new Date(환경.now.getTime() + 86400_000),
+      workflowBoardSyncFn: () => new Promise(() => {}),
+      workflowBoardSyncTimeoutMs: 30,
+    });
+    assert.match(멈춤.workflowBoardSync.error, /끝나지 않았습니다/);
+    assert.ok(Date.now() - 시작 < 10_000);
+    assert.equal(멈춤.status, 'sent');
+    assert.equal(sent.length, 2);
   } finally {
     환경.지우기();
   }

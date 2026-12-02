@@ -45,7 +45,7 @@ export function createWorkflowBoardAdapter(win = globalThis) {
     canRescan: true,
     canOpenFolder: true,
     async getSnapshot() {
-      const res = await fetch('/api/snapshot', { cache: 'no-store' });
+      const res = await fetch('/api/snapshot', { cache: 'no-cache' });
       if (!res.ok) throw new Error(`스냅샷을 불러오지 못했습니다 (${res.status})`);
       return res.json();
     },

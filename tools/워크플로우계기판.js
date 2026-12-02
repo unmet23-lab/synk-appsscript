@@ -13,12 +13,15 @@
  * --실행이 없으면 항목 수와 바이트 크기만 보이고 보내지 않는다. --실행이 있으면 작업실 자동화 자격으로 로그인해
  * POST /api/workflow-board/snapshot으로 스냅샷만 보내고 끝에 로그아웃한다. 폴더 열기용 실제 경로(allowedPaths)는 보내지 않는다.
  * Windows, Claude 또는 Codex 예약 등록부를 읽지 못한 스캔은 서버의 정상 판을 덮지 않게 보내지 않는다. 그래도 보내려면 --강제를 붙인다.
- * 서버가 판을 저장하지 않으면(더 새 판이 이미 있음) 종료 코드 1로 끝난다.
+ * 서버가 판을 저장하지 않으면(더 새 판이 이미 있음) 종료 코드 1로 끝난다. 같은 판이 이미 있으면(reason: same) 0으로 끝난다.
+ * --serve의 /api/snapshot은 스냅샷이 바뀔 때만 직렬화와 gzip 압축을 한 번 하고, If-None-Match가 맞으면 304로 답한다.
  */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const zlib = require('node:zlib');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { scanAll, SCHEDULE_SOURCE_LABELS } = require('./workflow-board/scanner.js');
 const catalog = require('./workflow-board/board-catalog.js');
@@ -74,8 +77,90 @@ function buildStandaloneHtml(repoRoot = DEFAULT_ROOT) {
     );
 }
 
-function createServer({ repoRoot = DEFAULT_ROOT, scanOptions = {} } = {}) {
-  let state = scanAll({ repoRoot, ...scanOptions });
+/** 보낼 본문을 한 번만 압축하고 ETag(sha256 앞 16자, 약한 비교)를 붙여 둔다. */
+function packBody(buf) {
+  return {
+    jsonBuf: buf,
+    gzipBuf: zlib.gzipSync(buf),
+    etag: `W/"${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)}"`,
+  };
+}
+
+function acceptsGzip(req) {
+  return String(req.headers['accept-encoding'] || '').split(',').some((part) => {
+    const [name, ...params] = part.trim().toLowerCase().split(';').map((s) => s.trim());
+    if (name !== 'gzip') return false;
+    const q = params.find((p) => p.startsWith('q='));
+    return !q || Number(q.slice(2)) > 0;
+  });
+}
+
+function etagMatches(req, etag) {
+  const header = String(req.headers['if-none-match'] || '').trim();
+  if (!header) return false;
+  const bare = (tag) => tag.trim().replace(/^W\//, '');
+  return header.split(',').some((tag) => tag.trim() === '*' || bare(tag) === bare(etag));
+}
+
+/** 같은 판이면 304(본문 없음), gzip을 받는 쪽에는 미리 압축한 본문을 보낸다. */
+function sendPacked(req, res, packed, { type, cacheControl = 'no-cache', revalidate = true } = {}) {
+  const headers = { 'Cache-Control': cacheControl, ETag: packed.etag, Vary: 'Accept-Encoding' };
+  if (revalidate && etagMatches(req, packed.etag)) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  const gzip = acceptsGzip(req);
+  const body = gzip ? packed.gzipBuf : packed.jsonBuf;
+  res.writeHead(200, { ...headers, 'Content-Type': type, 'Content-Length': body.length, ...(gzip ? { 'Content-Encoding': 'gzip' } : {}) });
+  res.end(body);
+}
+
+const JSON_TYPE = 'application/json; charset=utf-8';
+// 「다시 스캔」을 거의 동시에 여러 번 눌러도 스캔은 한 번만 하고, 끝난 뒤 이 시간 안에 온 요청은 같은 결과를 받는다.
+const RESCAN_SHARE_MS = 500;
+
+function createServer({ repoRoot = DEFAULT_ROOT, scanOptions = {}, scan = scanAll } = {}) {
+  let state = scan({ repoRoot, ...scanOptions });
+  // 스냅샷은 바뀔 때 한 번만 직렬화하고 압축한다. GET마다 JSON.stringify를 다시 하지 않는다.
+  let packed = packBody(Buffer.from(JSON.stringify(state.snapshot), 'utf8'));
+  const setState = (next) => {
+    state = next;
+    packed = packBody(Buffer.from(JSON.stringify(next.snapshot), 'utf8'));
+  };
+
+  let rescanning = null;
+  const rescanOnce = () => {
+    if (rescanning) return rescanning;
+    const job = new Promise((resolve, reject) => {
+      // 같은 순간에 들어온 요청이 이 스캔에 합류할 수 있게 한 차례 미룬 뒤 스캔한다.
+      setImmediate(() => {
+        try {
+          setState(scan({ repoRoot, ...scanOptions }));
+        } catch (error) {
+          if (rescanning === job) rescanning = null;
+          reject(error);
+          return;
+        }
+        resolve(packed);
+        const timer = setTimeout(() => { if (rescanning === job) rescanning = null; }, RESCAN_SHARE_MS);
+        timer.unref?.();
+      });
+    });
+    rescanning = job;
+    return job;
+  };
+
+  const staticCache = new Map();
+  const loadStatic = (file) => {
+    const st = fs.statSync(file);
+    const stamp = `${st.mtimeMs}:${st.size}`;
+    const hit = staticCache.get(file);
+    if (hit && hit.stamp === stamp) return hit.packed;
+    const next = packBody(fs.readFileSync(file));
+    staticCache.set(file, { stamp, packed: next });
+    return next;
+  };
 
   const fontFiles = {
     '/asset/suit': path.join(repoRoot, 'docs', '브랜드_폰트', 'SUIT', 'SUIT-Variable.woff2'),
@@ -110,9 +195,8 @@ function createServer({ repoRoot = DEFAULT_ROOT, scanOptions = {} } = {}) {
     if (req.method === 'GET' && staticFiles[pathname]) {
       try {
         const entry = staticFiles[pathname];
-        const buf = fs.readFileSync(entry.file);
-        res.writeHead(200, { 'Content-Type': entry.type, 'Cache-Control': 'no-store' });
-        res.end(buf);
+        // 고친 화면 파일은 ETag가 바뀌어 바로 보이고, 그대로면 304로 끝난다.
+        sendPacked(req, res, loadStatic(entry.file), { type: entry.type });
       } catch {
         res.writeHead(404);
         res.end('Not found');
@@ -137,7 +221,7 @@ function createServer({ repoRoot = DEFAULT_ROOT, scanOptions = {} } = {}) {
     }
 
     if (req.method === 'GET' && pathname === '/api/snapshot') {
-      sendJson(res, 200, state.snapshot);
+      sendPacked(req, res, packed, { type: JSON_TYPE });
       return;
     }
 
@@ -146,8 +230,10 @@ function createServer({ repoRoot = DEFAULT_ROOT, scanOptions = {} } = {}) {
         sendJson(res, 403, { ok: false, error: '허용되지 않은 요청 출처입니다.' });
         return;
       }
-      state = scanAll({ repoRoot, ...scanOptions });
-      sendJson(res, 200, state.snapshot);
+      rescanOnce().then(
+        (fresh) => sendPacked(req, res, fresh, { type: JSON_TYPE, cacheControl: 'no-store', revalidate: false }),
+        (error) => sendJson(res, 500, { ok: false, error: `다시 스캔하지 못했습니다. ${String(error?.message || error).slice(0, 200)}` }),
+      );
       return;
     }
 
@@ -491,6 +577,7 @@ function truncatedLine(truncated) {
 /**
  * --동기화 한 번을 돌리고 종료 코드를 돌려준다. 서버가 판을 저장하지 않았으면(stored가 true가 아니면) 1이다.
  * 예약 작업과 감시가 「보냈지만 저장되지 않음」을 성공으로 넘기지 않게 한다.
+ * 다만 서버에 이미 같은 판이 있다는 응답(reason: 'same')은 할 일이 없었던 것이라 0이다. 'older'와 빈 응답은 그대로 1이다.
  */
 async function runSync(opts, { sync = syncToWorkspace, log = console.log, warn = console.error } = {}) {
   const report = await sync({ repoRoot: opts.repoRoot, dryRun: !opts.execute, force: Boolean(opts.force) });
@@ -506,8 +593,13 @@ async function runSync(opts, { sync = syncToWorkspace, log = console.log, warn =
   }
   const r = report.result || {};
   const stored = r.stored === true;
-  log(JSON.stringify({ 보냄: true, 저장: stored, 동기화시각: r.syncedAt || null, 항목: r.counts || c, 바이트: report.bytes, 빠진항목: report.truncated || null }));
+  log(JSON.stringify({ 보냄: true, 저장: stored, 사유: r.reason || null, 동기화시각: r.syncedAt || null, 항목: r.counts || c, 바이트: report.bytes, 빠진항목: report.truncated || null }));
   if (cutLine) log(cutLine);
+  // 서버에 이미 같은 판이 있으면 저장할 것이 없을 뿐 실패가 아니다
+  if (!stored && r.reason === 'same') {
+    log('서버에 같은 판이 이미 있어 새로 저장하지 않았습니다.');
+    return 0;
+  }
   if (!stored) {
     warn('서버가 이 판을 저장하지 않았습니다. 더 새 판이 이미 있거나 서버 응답이 비었습니다.');
     return 1;
