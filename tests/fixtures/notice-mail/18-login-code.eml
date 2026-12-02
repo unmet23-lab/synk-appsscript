@@ -1,0 +1,14 @@
+From: "Dispatch Fixture" <dispatch.18@example.test>
+To: "Inbox Fixture" <inbox.18@example.test>
+Cc: copy.18@example.test
+Reply-To: private.18@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-18-private@example.test>
+MIME-Version: 1.0
+Subject: =?utf-8?b?7IOIIOq4sOq4sCDroZzqt7jsnbgg7J247Kad7L2U?=
+ =?utf-8?b?65Oc?=
+Content-Type: text/plain; charset=UTF-8
+
+계정 인증코드는 654321입니다.
+본인 요청이 아니면 고객센터에 문의하세요.
+재설정: https://reset.example.test/once/secret18

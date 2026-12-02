@@ -1,0 +1,27 @@
+From: "Dispatch Fixture" <dispatch.05@example.test>
+To: "Inbox Fixture" <inbox.05@example.test>
+Cc: copy.05@example.test
+Reply-To: private.05@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-05-private@example.test>
+MIME-Version: 1.0
+Subject: =?utf-8?b?7IS4652866+5IEFJIOyYgeyDgSDqs7XrqqjsoIQ=?=
+Content-Type: multipart/mixed;
+ boundary="outer-05"
+
+--outer-05
+Content-Type: multipart/alternative;
+ boundary="alt-05"
+
+--alt-05
+Content-Type: text/plain; charset=UTF-8
+
+주최: 예시예술원
+제출물: 가로 영상 한 편
+
+--alt-05
+Content-Type: text/html; charset=UTF-8
+
+<p>주최: 예시예술원</p><p>제출물: 가로 영상 한 편</p>
+--alt-05--
+--outer-05--

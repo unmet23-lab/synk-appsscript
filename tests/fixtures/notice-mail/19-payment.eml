@@ -1,0 +1,11 @@
+From: "Dispatch Fixture" <dispatch.19@example.test>
+To: "Inbox Fixture" <inbox.19@example.test>
+Cc: copy.19@example.test
+Reply-To: private.19@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-19-private@example.test>
+MIME-Version: 1.0
+Subject: =?utf-8?b?7Lm065OcIOqysOygnCDsirnsnbgg7JWI64K0?=
+Content-Type: text/html; charset=UTF-8
+
+<h1>결제 영수증</h1><p>가맹점: 공모전 접수 대행</p><p>승인번호: 373737</p><p>결제 금액: 15000원</p>

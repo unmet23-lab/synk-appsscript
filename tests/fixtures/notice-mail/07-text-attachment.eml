@@ -1,0 +1,25 @@
+From: "Dispatch Fixture" <dispatch.07@example.test>
+To: "Inbox Fixture" <inbox.07@example.test>
+Cc: copy.07@example.test
+Reply-To: private.07@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-07-private@example.test>
+MIME-Version: 1.0
+Subject: =?utf-8?b?7ZWo6ruYIOqxt+uKlCDquLgg7JiB7IOBIOqztQ==?=
+ =?utf-8?b?66qo7KCE?=
+Content-Type: multipart/mixed;
+ boundary="outer-07"
+
+--outer-07
+Content-Type: text/plain; charset=UTF-8
+
+주최: 예시교통센터
+제출물: 보행 영상
+--outer-07
+Content-Type: text/plain; charset=utf-8; name="sample-note.txt"
+Content-Disposition: attachment; filename="private-07.txt"
+
+주최: 첨부전용비밀일곱
+신청자격: 신청자 개인정보 묶음
+전화: 010-1234-5678
+--outer-07--

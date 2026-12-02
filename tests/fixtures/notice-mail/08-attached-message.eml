@@ -1,0 +1,26 @@
+From: "Dispatch Fixture" <dispatch.08@example.test>
+To: "Inbox Fixture" <inbox.08@example.test>
+Cc: copy.08@example.test
+Reply-To: private.08@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-08-private@example.test>
+MIME-Version: 1.0
+Subject: =?utf-8?b?7LKt64WEIOyYiOyIoCDsp4Dsm5Dsgqzsl4U=?=
+Content-Type: multipart/mixed;
+ boundary="outer-08"
+
+--outer-08
+Content-Type: text/plain; charset=UTF-8
+
+주최: 예시청년재단
+신청자격: 독립 예술 단체
+--outer-08
+Content-Type: message/rfc822
+Content-Disposition: attachment
+
+From: inbox.08@example.test
+Subject: 개인 대화
+Content-Type: text/plain; charset=UTF-8
+
+공고개요: 내부분리비밀여덟
+--outer-08--

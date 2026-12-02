@@ -1,0 +1,13 @@
+From: "Dispatch Fixture" <dispatch.21@example.test>
+To: "Inbox Fixture" <inbox.21@example.test>
+Cc: copy.21@example.test
+Reply-To: private.21@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-21-private@example.test>
+MIME-Version: 1.0
+Subject: Returned mail: Too many hops
+Content-Type: multipart/report; report-type=delivery-status
+
+배달이 거절되었습니다.
+Subject: 공모전
+주최: 전달실패재단

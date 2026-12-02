@@ -1,0 +1,14 @@
+From: "Dispatch Fixture" <dispatch.20@example.test>
+To: "Inbox Fixture" <inbox.20@example.test>
+Cc: copy.20@example.test
+Reply-To: private.20@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-20-private@example.test>
+MIME-Version: 1.0
+Subject: =?utf-8?b?67O07JWIIOqyveqzoDog66mU7J28IOyyqOu2gA==?=
+ =?utf-8?b?7YyM7J28IOywqOuLqA==?=
+Content-Type: text/plain; charset=UTF-8
+
+BANNED FILENAME ALERT
+메일 보안 검사에서 첨부가 차단되었습니다. 재검토 링크는 받는 사람 전용입니다.
+https://filter.example.test/secret20

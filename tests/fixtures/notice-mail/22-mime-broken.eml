@@ -1,0 +1,17 @@
+From: "Dispatch Fixture" <dispatch.22@example.test>
+To: "Inbox Fixture" <inbox.22@example.test>
+Cc: copy.22@example.test
+Reply-To: private.22@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-22-private@example.test>
+MIME-Version: 1.0
+Subject: =?utf-8?b?7KeA7JetIOuUlOyekOyduCDqs7XrqqjsoIQ=?=
+Content-Type: multipart/mixed;
+ boundary="expected-22"
+
+문제 있는 메시지의 서문입니다.
+--different-22
+Content-Type: text/plain; charset=UTF-8
+
+주최: 노출금지재단
+--different-22--

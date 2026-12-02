@@ -1,0 +1,17 @@
+From: "Dispatch Fixture" <dispatch.25@example.test>
+To: "Inbox Fixture" <inbox.25@example.test>
+Cc: copy.25@example.test
+Reply-To: private.25@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-25-private@example.test>
+MIME-Version: 1.0
+Subject: Forwarded message
+Content-Type: message/rfc822
+
+From: private.25@example.test
+To: inbox.25@example.test
+Subject: 지역 창작 공모전
+Content-Type: text/plain; charset=UTF-8
+
+주최: 내부전달비밀재단
+개인정보: 신청자별 세부자료

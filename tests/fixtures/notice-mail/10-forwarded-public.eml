@@ -1,0 +1,22 @@
+From: "Dispatch Fixture" <dispatch.10@example.test>
+To: "Inbox Fixture" <inbox.10@example.test>
+Cc: copy.10@example.test
+Reply-To: private.10@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-10-private@example.test>
+MIME-Version: 1.0
+Subject: =?utf-8?b?RndkOiDssL3snpHsnpAg7J6F7KO8IOyngOybkA==?=
+ =?utf-8?b?7IKs7JeFIOyViOuCtA==?=
+Content-Type: text/plain; charset=UTF-8
+
+기관에서 온 입주 공고를 전달합니다.
+
+---------- Forwarded message ---------
+From: 예시창작지원센터 <relay10@example.test>
+Date: Tue, Dec 1, 2026 at 8:45 AM
+Subject: 창작자 입주 지원사업 안내
+To: <team10@example.test>
+
+주최: 예시창작지원센터
+신청자격: 지역 창작자
+공고개요: 공동 작업실을 지원합니다.

@@ -1,0 +1,14 @@
+From: "Dispatch Fixture" <dispatch.17@example.test>
+To: "Inbox Fixture" <inbox.17@example.test>
+Cc: copy.17@example.test
+Reply-To: private.17@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-17-private@example.test>
+MIME-Version: 1.0
+Subject: 토요일 약속 확인
+Content-Type: text/plain; charset=UTF-8
+
+오후 세 시쯤 도착할게요.
+행사장에서 만나자.
+공모전 얘기는 나중에 하자.
+fixture.person@example.test

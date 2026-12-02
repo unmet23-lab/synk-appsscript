@@ -1,0 +1,11 @@
+From: "Dispatch Fixture" <dispatch.02@example.test>
+To: "Inbox Fixture" <inbox.02@example.test>
+Cc: copy.02@example.test
+Reply-To: private.02@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-02-private@example.test>
+MIME-Version: 1.0
+Subject: [모집 공고] 겨울 창업 지원사업
+Content-Type: text/html; charset=UTF-8
+
+<!doctype html><html><body><h1>참여기업 모집</h1><p>주최: 예시창업센터</p><table><tr><th>신청자격</th><td>창업 3년 이내 기업</td></tr></table><p>신청 마감: 2026-12-23</p><p>결과 통보 전에 개별 연락합니다.</p></body></html>

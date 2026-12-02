@@ -1,0 +1,11 @@
+From: "Dispatch Fixture" <dispatch.06@example.test>
+To: "Inbox Fixture" <inbox.06@example.test>
+Cc: copy.06@example.test
+Reply-To: private.06@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-06-private@example.test>
+MIME-Version: 1.0
+Subject: =?utf-8?b?7KeA7JetIOqyveq0gCDsgqzsp4Qg6rO166qo7KCE?=
+Content-Type: text/html; charset=UTF-8
+
+<p>주최: 예시도시센터</p><p>제출물: 풍경 사진 <a href="https://files.example.test/d/file06?sig=opaque06-secret">신청서</a></p><p>공고개요: 사진을 공모합니다. https://cdn.example.test/magic/secret06-link</p>

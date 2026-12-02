@@ -1,0 +1,22 @@
+From: "Dispatch Fixture" <dispatch.14@example.test>
+To: "Inbox Fixture" <inbox.14@example.test>
+Cc: copy.14@example.test
+Reply-To: private.14@example.test
+Date: Tue, 1 Dec 2026 09:30:00 +0900
+Message-ID: <trace-14-private@example.test>
+MIME-Version: 1.0
+Subject: =?utf-8?b?7KO866eQIOyekeqwgCDsp4Dsm5Dsgqzsl4U=?=
+Content-Type: multipart/related;
+ boundary="rel-14"
+
+--rel-14
+Content-Type: text/html; charset=UTF-8
+
+<p>주최: 예시문학센터</p><p>신청자격: 신인 작가</p><p><img src="cid:secret14-image" alt="secret14-alt"></p>
+--rel-14
+Content-Type: image/png
+Content-ID: <secret14-image>
+Content-Transfer-Encoding: base64
+
+YXR0YWNobWVudC1zZWNyZXQtMTQ=
+--rel-14--
