@@ -17,15 +17,24 @@
  *   대기  아직 안 읽은 바이트가 있고, 마지막 수정이 --조용 시간보다 오래됐고, --일수 안에 수정된 기록을 센다. 사람 말이 있는 것,
  *         그 안에서 영상 갈래, 그 안에서 오래 기다린 것(끝 시각이 이른 것) 차례로 낸다. 사람이 읽는 출력에는 말 내용을 찍지 않는다.
  *         안 읽은 부분이라도 --일수보다 오래된 사람 말은 세지 않는다(옛 지적이 지금 정본을 엉뚱하게 고치지 않게).
+ *         알아보지 못한 줄(아래 「줄 꼴」)이나 origin 칸이 알던 꼴이 아닌 사용자 줄(아래 「사람 줄 가르기」)이 있는 세션은 「꼴 모름」으로
+ *         따로 세고 무인으로 치지 않는다. 무인은 훑은 범위의 줄을 모두 알아본 세션뿐이다.
  *   뽑기  고른 세션마다 <세션 앞 8자>.md 발췌와 목록-<YYYYMMDD-HHmmss>-<pid>.json을 -o 폴더에 쓴다. 끝줄에 목록 경로를 찍는다.
  *         이미 있는 파일은 덮지 않는다(같은 폴더에 두 번 뽑으면 목록 이름이 다르고, 같은 세션의 발췌는 <앞 8자>_2.md처럼 새 이름을 쓴다).
  *         -o는 정션 · 연결을 푼 실제 경로로 보고, 그 경로가 이 저장소나 어떤 git 작업 폴더 안이면 거절한다. 쓰는 것도 푼 경로에 쓴다.
  *         진행 기록은 바꾸지 않는다. <세션…>을 직접 주면 조용 · 일수 거르기 없이 그 세션의 안 읽은 부분을 모두 뽑는다(--일수를 주면 그것만 거른다).
+ *         --다음은 사람 말이나 꼴 모름 줄이 있는 세션을 고른다. 꼴 모름 줄(알아보지 못한 줄과, origin 꼴을 모르는 사용자 줄 가운데 사람 말로
+ *         세지 않은 것)은 발췌 머리의 「꼴 모름 줄」에 원문 앞 300자를 가려 20줄까지 싣고 넘는 수를 적는다(읽은 사람이 마침으로 넘겨도
+ *         조용히 사라지는 줄이 없게).
  *         세션은 id 앞 8자 이상이나 기록 파일 경로로 준다.
  *   마침  --목록에 적힌 세션의 끝 바이트를 진행 기록에 적는다. --세션을 주면 그 목록 안의 그 세션만 적는다(목록에 없는 세션은 건너뜀으로 알린다).
  *         --세션의 id 하나가 목록의 기록 여럿에 맞으면(같은 세션 id가 다른 폴더에 있을 때도) 아무것도 적지 않고 멈춘다. 그때는 기록 경로로 고른다.
  *         목록의 발췌 범위(시작 · 끝 바이트)의 sha256이 지금 기록과 같은 세션만 적고, 다르면 건너뛰어 대기에 남긴다. 지문 없는 옛 목록은 받지 않는다.
- *         --무인은 지금 대기에서 사람 말 0개인 세션을 끝까지 읽은 것으로 적는다. --실행이 없으면 미리 보기만 한다.
+ *         지문 열쇠는 있는데 64자리 소문자 16진수가 아닌 항목은 다른 줄 모양 검사처럼 그 항목만 건너뛴다(미리 보기와 실행이 같은 항목을 건너뛴다).
+ *         기록을 연 뒤 크기 · 바이트 · 지문을 읽다 오류가 나면 그 기록만 건너뜀에 까닭과 함께 넣고 나머지를 처리한다. 연 파일은 늘 닫는다.
+ *         --무인은 지금 대기에서 사람 말 0개이고 꼴 모름 줄도 없는 세션을 끝까지 읽은 것으로 적는다. 사람 말 0개라도 꼴 모름 줄이 있는 세션은
+ *         건너뜀에 까닭과 함께 알리고 대기에 남긴다. --실행이 없으면 미리 보기만 한다.
+ *         미리 보기와 --실행(잠금 안)은 항목마다 같은 판정 함수(옮김판정)를 같은 차례로 써서 같은 항목을 같은 까닭으로 건너뛴다.
  *         목록 없이 세션만 주는 꼴은 받지 않는다(지금 기록 끝까지 넘겨 발췌 뒤에 덧붙은 말까지 읽은 것으로 적히기 때문이다).
  *         --실행은 진행.json.lock을 배타로 만들어 잡고, 그 안에서 기록의 크기와 범위 지문을 적기 직전에 다시 보고, 진행 기록을 다시 읽어
  *         바뀐 세션만 합쳐 쓴다. 잠금을 5초 안에 못 얻으면 쓰지 않고 멈춘다. 멈춘 실행이 남긴 잠금은 저절로 걷지 않는다(파일을 확인하고 지운다).
@@ -57,6 +66,22 @@
  *     rowSource "harness"의 [Request interrupted by user], isMeta인 그림 설명 · 훅 문맥, isCompactSummary인 압축 요약 「This session is being continued…」,
  *     rowSource "local"의 <command-name> · <local-command-stdout>, promptSource · turnOrigin "sdk"인 SDK 실행 지시문, turnOrigin "auto_continuation"),
  *     content가 tool_result인 도구 결과, isSidechain true인 하위 에이전트 줄.
+ *   origin 칸의 꼴(12-02 14일치 기록 1,278개 · 26.2GB 실측): human은 늘 {"kind":"human"} 하나뿐이었고, task-notification은 producer · runId ·
+ *     subkind · fireReason을, peer는 from · name · body · handback 같은 열쇠를 더 단다. 첨부 줄은 맨 위에 origin이 없고 attachment.origin에만 있다.
+ *     알던 꼴 = 칸 없음, 정확히 {"kind":"human"}, kind가 task-notification이나 peer인 객체(다른 열쇠는 보지 않는다).
+ *     이 밖의 꼴(human에 열쇠가 더 붙음, 처음 보는 kind, 객체가 아님, 풀리지 않는 줄)은 「꼴 모름」으로 세어 그 세션을 무인으로 넘기지 않는다.
+ *     앱이 기록 꼴을 바꾼 날에 모든 세션이 무인이 되어 말씀을 통째로 잃느니, 대기에 남아서 드러나게 한다. kind가 human이면 꼴을 몰라도 사람 말로 센다.
+ *     빠른 거르기는 "origin": 열쇠가 없거나 모두 {"kind":"task-notification" · {"kind":"peer"로 시작하는 줄만 풀지 않고 넘긴다(사람줄판정).
+ *
+ * 줄 꼴(12-03): 무인은 훑은 범위의 줄 하나하나가 알던 줄일 때만이다. 앱이 맨 위 열쇠 차례를 바꾸거나 띄어 쓰거나 type 이름을 바꾼 날에
+ *   모든 세션이 무인이 되지 않게 한다. 줄갈래가 앞 1KB를 JSON으로 읽어(머리훑기) 빽빽한 꼴의 알던 줄만 빠르게 가른다:
+ *   {"parentUuid"로 시작하고 맨 위 type이 알던대화종류(type이 머리 밖이면 message.role 'assistant'나 알던첨부종류의 attachment.type),
+ *   또는 맨 앞이 {"type":"<알던머리종류>"인 줄. 나머지는 줄 전체를 풀어 맨 위 type으로 다시 가르고(푼줄갈래, 사용자 줄이면 푼 줄로
+ *   origin을 본다), 그래도 모르거나 풀리지 않거나 64MB를 넘는 줄은 꼴 모름이다. 빈 줄과 NUL만으로 된 줄, 끝의 쓰다 만 줄은 넘긴다.
+ *   알던 값은 파일 위쪽 상수에 있고 12-03 실제 14일치에서 센 것이다.
+ *
+ * 긴 말: 2만 자를 넘는 사람 말은 앞 1만 4천 자와 끝 6천 자를 싣고 가운데를 줄인다(긴 글을 붙인 뒤 끝에 적으신 지시가 빠지지 않게).
+ *   비밀값은 말 전체를 먼저 가린 뒤 자른다(가린토막 → 토막글).
  *
  * 큰 기록(수백 MB, 그림이 든 수십 MB 줄)이 있어 통째로 읽지 않는다. 8MB 조각으로 읽고 줄마다 앞 1KB만 보고 대화 줄 가운데
  *   사용자 줄(도구 결과 제외), 대기열 첨부, 답 줄만 담는다. 나머지 줄은 담지 않고 줄바꿈만 찾아 넘긴다.
@@ -81,16 +106,43 @@ const 발췌최대바이트 = 80 * 1024;
 const AI글길이 = [800, 300, 120];
 const 한일최대 = 25;
 const 사람말최대글자 = 20000;
+// 2만 자를 넘는 사람 말은 앞과 끝을 함께 싣는다. 둘의 합은 사람말최대글자다.
+const 사람말앞글자 = 14000;
+const 사람말끝글자 = 사람말최대글자 - 사람말앞글자;
 const 일MS = 86400000;
 const 시MS = 3600000;
 // 훑기 캐시의 판. 셈 방식(사람 줄 가르기 등)을 바꾸면 올려서 옛 캐시를 버린다.
 // 4: 겹친 말 거르기를 좁힘. 5: 식별자가 같을 때만 합치고, 본 식별자(요약.표)를 캐시에 이어 둔다(12-02).
-const 캐시판 = 5;
+// 6: origin 꼴을 모르는 줄의 시각(요약.모름)을 센다(12-02).
+// 7: 알아보지 못한 줄(모르는 맨 위 type · attachment.type, 풀리지 않는 줄, 64MB를 넘는 줄)도 요약.모름에 센다(12-03).
+const 캐시판 = 7;
 // 목록 파일의 판. 2: 세션마다 발췌 범위의 sha256(범위sha256)을 적는다(12-02). 마침은 이 판만 받는다.
 const 목록판 = 2;
+// 목록의 범위sha256 꼴. 마침은 이 꼴이 아닌 항목을 적지 않고 건너뛴다(빈 글이면 지문 대조를 건너뛰는 길이 생기던 것, GPT 셋째 검수 GA1).
+const 지문꼴 = /^[0-9a-f]{64}$/;
 const 잠금기다림기본ms = 5000;
 
 const 줄머리 = Buffer.from('{"parentUuid"');
+// 줄 꼴. 12-03 실제 14일치 기록(1,277개, 줄 411만 개)에서 센 값이다. 새 값이 나오면 꼴 모름으로 드러나니(대기의 「꼴 모름」,
+// 발췌의 「꼴 모름 줄」) 확인한 뒤 여기에 더한다.
+// 맨 앞 열쇠가 "type"인 기록용 줄의 type 값.
+const 알던머리종류 = new Set([
+  'api-request', 'api-request-blob', 'api-request-shape', 'data-flow-records', 'data-flow-incomplete', 'custom-title', 'last-prompt',
+  'atis-latch', 'agent-name', 'bridge-session', 'mode', 'queue-operation', 'history-suppression', 'relocated', 'frame-link',
+  'file-history-delta', 'file-history-snapshot', 'tools-used', 'cost-state', 'worktree-state', 'derived-from', 'session-owner',
+  'artifact-autoreact-ledger', 'artifact-comment-monitor', 'denial-counts',
+]);
+// {"parentUuid"로 시작하는 대화 줄의 맨 위 type 값.
+const 알던대화종류 = new Set(['user', 'assistant', 'attachment', 'system']);
+// 첨부 줄의 attachment.type 값. queued_command는 일하는 중에 친 사람 말이 붙는 첨부다.
+const 알던첨부종류 = new Set([
+  'queued_command', 'agent_listing_delta', 'auto_mode', 'auto_mode_exit', 'command_permissions', 'compact_file_reference', 'credential_org',
+  'date', 'deferred_tools_delta', 'deferred_tools_record', 'edited_text_file', 'environment', 'file', 'hook_additional_context',
+  'hook_cancelled', 'hook_non_blocking_error', 'hook_success', 'hook_system_message', 'instructions', 'invoked_skills',
+  'mcp_instructions_delta', 'model', 'nested_memory', 'pdf_reference', 'plan_mode', 'plan_mode_exit', 'prompt_snapshot',
+  'read_truncation_notice', 'remote_session_change', 'secondary_reminder_sent', 'session_context', 'session_cron_carry',
+  'silent_turn_reminder', 'skill_listing', 'structured_output', 'task_reminder', 'task_status', 'thinking_drop', 'total_tokens_reminder',
+]);
 const 시각열쇠 = Buffer.from('"timestamp":"');
 const 고침도구 = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const 고침표지 = ['"name":"Edit"', '"name":"Write"', '"name":"MultiEdit"', '"name":"NotebookEdit"'].map((s) => Buffer.from(s));
@@ -266,21 +318,142 @@ function 시작자리(fd, 크기, 기록) {
 
 // ── 줄 훑기 ─────────────────────────────────────────────────────────────
 
-/** 줄 앞 1KB로 갈래를 정한다. '사용자'(도구 결과 아님) · '대기열'(일하는 중에 친 말이 붙는 첨부) · '답' · ''(담지 않음). */
-function 줄갈래(머리) {
-  if (머리.length < 줄머리.length || 머리.compare(줄머리, 0, 줄머리.length, 0, 줄머리.length) !== 0) return '';
-  if (머리.includes('"isSidechain":true')) return '';
-  if (머리.includes('"attachment":{"type":"queued_command"')) return '대기열';
-  if (머리.includes('"type":"user"')) {
-    if (머리.includes('"content":[{"tool_use_id"') || 머리.includes('"content":[{"type":"tool_result"')) return '';
-    return '사용자';
+const 머리끝 = Symbol('머리끝');
+const 머리깨짐 = Symbol('머리깨짐');
+
+/**
+ * 줄 머리(앞 1KB)를 앞에서부터 JSON으로 읽어 맨 위 열쇠의 글 · 참거짓 · null 값과, message · attachment 바로 안 열쇠의 값을 모은다.
+ * 문자열은 indexOf로 건너뛴다. 머리가 끝나면 거기까지 읽은 것을 준다.
+ * 돌려줌: { 빽빽, 맨위, 안 }. 빽빽은 앱이 쓰는 꼴처럼 토큰 사이에 빈칸이 없고 꼴이 깨지지 않았는지다. false면 빠른 판정을 믿지 않고 풀어 본다
+ *   (띄어 쓴 줄에서 "origin": 같은 바이트 거르기가 사람 줄을 놓치지 않게).
+ */
+function 머리훑기(b) {
+  const 결과 = { 빽빽: true, 맨위: Object.create(null), 안: Object.create(null) };
+  const n = b.length;
+  let i = 0;
+  const 바이트 = () => { if (i >= n) throw 머리끝; return b[i]; };
+  const 글 = () => {
+    const a = i + 1;
+    let j = a;
+    for (;;) {
+      j = b.indexOf(0x22, j);
+      if (j < 0) throw 머리끝;
+      let k = j - 1;
+      while (k >= a && b[k] === 0x5c) k -= 1;
+      if ((j - 1 - k) % 2 === 0) break;
+      j += 1;
+    }
+    i = j + 1;
+    return b.toString('utf8', a, j);
+  };
+  const 낱말 = (글자, v) => {
+    for (let k = 0; k < 글자.length; k += 1) {
+      if (i + k >= n) throw 머리끝;
+      if (b[i + k] !== 글자.charCodeAt(k)) throw 머리깨짐;
+    }
+    i += 글자.length;
+    return v;
+  };
+  let 값;
+  const 객체 = (경로) => {
+    i += 1;
+    if (바이트() === 0x7d) { i += 1; return; }
+    for (;;) {
+      if (바이트() !== 0x22) throw 머리깨짐;
+      const 열쇠 = 글();
+      if (바이트() !== 0x3a) throw 머리깨짐;
+      i += 1;
+      const v = 값(경로 === null ? 열쇠 : `${경로}.${열쇠}`);
+      if (v !== undefined) {
+        if (경로 === null) 결과.맨위[열쇠] = v;
+        else if (경로 === 'message' || 경로 === 'attachment') 결과.안[`${경로}.${열쇠}`] = v;
+      }
+      const c = 바이트();
+      if (c === 0x2c) { i += 1; continue; }
+      if (c === 0x7d) { i += 1; return; }
+      throw 머리깨짐;
+    }
+  };
+  const 배열 = (경로) => {
+    i += 1;
+    if (바이트() === 0x5d) { i += 1; return; }
+    for (;;) {
+      값(`${경로}[]`);
+      const c = 바이트();
+      if (c === 0x2c) { i += 1; continue; }
+      if (c === 0x5d) { i += 1; return; }
+      throw 머리깨짐;
+    }
+  };
+  값 = (경로) => {
+    const c = 바이트();
+    if (c === 0x22) return 글();
+    if (c === 0x7b) { 객체(경로); return undefined; }
+    if (c === 0x5b) { 배열(경로); return undefined; }
+    if (c === 0x74) return 낱말('true', true);
+    if (c === 0x66) return 낱말('false', false);
+    if (c === 0x6e) return 낱말('null', null);
+    if (c === 0x2d || (c >= 0x30 && c <= 0x39)) {
+      while (i < n && ((b[i] >= 0x30 && b[i] <= 0x39) || b[i] === 0x2d || b[i] === 0x2b || b[i] === 0x2e || b[i] === 0x65 || b[i] === 0x45)) i += 1;
+      if (i >= n) throw 머리끝;
+      return undefined;
+    }
+    throw 머리깨짐;
+  };
+  try {
+    if (바이트() !== 0x7b) throw 머리깨짐;
+    객체(null);
+  } catch (e) {
+    if (e === 머리깨짐) 결과.빽빽 = false;
+    else if (e !== 머리끝) throw e;
   }
-  if (머리.includes('"role":"assistant"')) return '답';
-  return '';
+  return 결과;
+}
+
+/** 머리가 h로 시작하고 바로 뒤가 , 나 }인가(맨 앞 "type" 값이 꼭 그 값인지). */
+function 머리로시작(머리, h) {
+  return 머리.length > h.length && 머리.compare(h, 0, h.length, 0, h.length) === 0 && (머리[h.length] === 0x2c || 머리[h.length] === 0x7d);
 }
 
 /**
- * fd의 [시작, 크기)를 조각으로 읽어 사용자 줄과 답 줄만 할일(갈래, 줄버퍼, 줄시작자리)로 넘긴다. 줄버퍼는 부름 안에서만 쓴다.
+ * 줄 앞 1KB로 갈래를 정한다. '사용자'(도구 결과 아님) · '대기열'(일하는 중에 친 말이 붙는 첨부) · '답' · ''(알던 줄이라 담지 않음)
+ * · '모름'(머리로 가르지 못함. 줄훑기가 줄 전체를 담아 넘기고, 부른 쪽이 줄판정으로 풀어서 다시 가른다).
+ * 머리로 가르는 것은 앱이 쓰는 빽빽한 꼴의 알던 줄뿐이다(파일 머리 「줄 꼴」). 빈 줄은 지금처럼 ''다.
+ */
+function 줄갈래(머리) {
+  if (머리.length === 0) return '';
+  if (머리.length < 줄머리.length || 머리.compare(줄머리, 0, 줄머리.length, 0, 줄머리.length) !== 0) {
+    const m = /^\{"type":"([A-Za-z0-9_-]{1,60})"/.exec(머리.toString('latin1', 0, 80));
+    return m && 알던머리종류.has(m[1]) && 머리로시작(머리, Buffer.from(`{"type":"${m[1]}"`)) ? '' : '모름';
+  }
+  const m = 머리훑기(머리);
+  if (!m.빽빽) return '모름';
+  if (m.맨위.isSidechain === true) return '';
+  const 첨부 = m.안['attachment.type'];
+  const 첨부갈래 = () => {
+    if (typeof 첨부 !== 'string') return '모름';
+    if (첨부 === 'queued_command') return '대기열';
+    return 알던첨부종류.has(첨부) ? '' : '모름';
+  };
+  const T = m.맨위.type;
+  if (T === undefined) {
+    // 맨 위 type이 머리 밖에 있는 줄: 답은 message.role, 첨부는 attachment.type으로 가른다(12-03 실측에서 답 줄 87만 개가 이 꼴).
+    if (m.안['message.role'] === 'assistant') return '답';
+    if (첨부 !== undefined) return 첨부갈래();
+    return '모름';
+  }
+  if (T === 'user') {
+    if (머리.includes('"content":[{"tool_use_id"') || 머리.includes('"content":[{"type":"tool_result"')) return '';
+    return '사용자';
+  }
+  if (T === 'assistant') return '답';
+  if (T === 'attachment') return 첨부갈래();
+  return 알던대화종류.has(T) ? '' : '모름';
+}
+
+/**
+ * fd의 [시작, 크기)를 조각으로 읽어 사용자 줄 · 답 줄 · 머리로 가르지 못한 줄(줄갈래 '모름')을 할일(갈래, 줄버퍼, 줄시작자리)로 넘긴다.
+ * 64MB를 넘는 줄은 답이 아니면 할일('큼', 앞 1KB, 줄시작자리)로 넘긴다. 줄버퍼는 부름 안에서만 쓴다.
  * 줄중간: 시작이 줄 가운데일 수 있으면 첫 줄바꿈까지 버린다. 돌려줌: 마지막 완결 줄 바로 뒤 자리(쓰는 중인 끝 줄은 넘기지도 세지도 않는다).
  * 지문: 객체를 주면 같은 읽기에서 [시작, 돌려준 자리)의 sha256을 지문.sha256에 넣는다(뽑기가 목록에 적고 마침이 맞춰 본다).
  *   조각마다 마지막 줄바꿈까지 해시한 상태를 복사해 두면, 그 복사본이 곧 마지막 완결 줄까지의 해시다.
@@ -334,13 +507,20 @@ function 줄훑기(fd, 시작, 크기, 할일, { 줄중간 = false, 조각바이
             else { 상태 = '버림'; 비우기(); }
           }
         } else if (상태 === '담음') {
-          if (길이 + 토막.length > 줄최대바이트) { 상태 = '버림'; 비우기(); }
-          else { 조각들.push(Buffer.from(토막)); 길이 += 토막.length; }
+          if (길이 + 토막.length > 줄최대바이트) {
+            // 너무 큰 줄은 담지 않는다. 답 줄은 그대로 넘기고, 그 밖의 줄은 알아보지 못한 줄로 머리만 넘긴다(조용히 사라지지 않게).
+            if (갈래 === '답') { 상태 = '버림'; 비우기(); } else {
+              const 앞머리 = Buffer.from(조각들[0].subarray(0, 머리바이트));
+              비우기();
+              조각들 = [앞머리];
+              상태 = '큼';
+            }
+          } else { 조각들.push(Buffer.from(토막)); 길이 += 토막.length; }
         }
         if (e !== -1 && 상태 === '담음') {
           const 줄 = 조각들.length === 1 ? 조각들[0] : Buffer.concat(조각들, 길이);
           할일(갈래, 줄, 줄시작);
-        }
+        } else if (e !== -1 && 상태 === '큼') 할일('큼', 조각들[0], 줄시작);
       }
       if (e === -1) break;
       끝바이트 = pos + e + 1;
@@ -363,10 +543,30 @@ function 줄시각(줄) {
   return Date.parse(줄.toString('latin1', a, Math.min(줄.length, a + 40)).split('"')[0]);
 }
 
+const 그림밖글자 = /[^A-Za-z0-9+/=\\]/;
+
+/**
+ * 큰 줄의 "data":"<base64 1000자 이상>"을 빈 글로 걷는다. 정규식 되돌이 없이 indexOf로 찾는다
+ * (12-03 실측에서 8MB · 12MB 줄 둘이 /"data":"[…]{1000,}"/ 바꾸기에서 호출 깊이를 넘어 RangeError를 냈다).
+ */
+function 그림걷기(s) {
+  const 표 = '"data":"';
+  let 결과 = '';
+  let 앞 = 0;
+  for (let i = s.indexOf(표); i >= 0; i = s.indexOf(표, 앞)) {
+    const a = i + 표.length;
+    const j = s.indexOf('"', a);
+    if (j < 0) break;
+    결과 += s.slice(앞, a);
+    앞 = j - a >= 1000 && !그림밖글자.test(s.slice(a, j)) ? j : a;
+  }
+  return 결과 + s.slice(앞);
+}
+
 function 줄풀기(줄) {
   let s = 줄.toString('utf8');
   // 그림 줄은 base64를 먼저 걷어 내 풀기를 가볍게 한다.
-  if (s.length > 1000000) s = s.replace(/"data":"[A-Za-z0-9+/=\\]{1000,}"/g, '"data":""');
+  if (s.length > 1000000) s = 그림걷기(s);
   try { return JSON.parse(s); } catch { return null; }
 }
 
@@ -417,6 +617,105 @@ function 사람말(o) {
   return { 글, 그림 };
 }
 
+// origin 칸의 알던 꼴(파일 머리 「사람 줄 가르기」). 빠른 거르기는 사람 아닌 알던 꼴로 시작하는 바이트만 믿는다.
+const 원열쇠 = Buffer.from('"origin"');
+const 사람아닌원머리 = ['{"kind":"task-notification"', '{"kind":"peer"'].map((s) => Buffer.from(s));
+const 사람아닌종류 = new Set(['task-notification', 'peer']);
+
+/** origin 칸 값이 알던 꼴인가: 칸 없음, 정확히 { kind: 'human' }, kind가 task-notification · peer인 객체(다른 열쇠는 보지 않는다). */
+function 알던원꼴(v) {
+  if (v === undefined) return true;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  if (사람아닌종류.has(v.kind)) return true;
+  return v.kind === 'human' && Object.keys(v).length === 1;
+}
+
+/** 푼 사용자 줄 · 대기열 첨부의 origin을 가른다. null = 사람 줄이 아님이 확실하다. { 모름 } = 사람 줄이거나 origin 꼴을 모르는 줄. */
+function 원꼴판정(o) {
+  const 첨부 = o.type === 'attachment' && o.attachment && typeof o.attachment === 'object' ? o.attachment : null;
+  if (!알던원꼴(o.origin) || (첨부 && !알던원꼴(첨부.origin))) return { 모름: true };
+  const 원 = 첨부 ? 첨부.origin : o.origin;
+  return 원 && 원.kind === 'human' ? { 모름: false } : null;
+}
+
+/**
+ * 머리가 빽빽한 꼴로 가른 사용자 줄 · 대기열 첨부 한 줄의 origin을 가른다(줄판정이 부른다).
+ * 빠른 거르기: 줄의 "origin" 열쇠가 하나도 없거나, 모두 바로 뒤에 :{"kind":"task-notification" · :{"kind":"peer"와 , · }가 오면
+ *   사람 줄이 아님이 확실하므로 풀지 않는다(JSON 문자열 안의 따옴표는 \"로 적혀 "origin" 바이트는 글 토큰 자리에만 나온다.
+ *   바로 뒤가 , } ]이면 글 값이라 넘기고, : 아닌 다른 바이트가 오면 빽빽한 꼴이 아니므로 풀어 본다).
+ * 돌려줌: null = 사람 줄이 아님이 확실하다. { o, 모름 } = 사람 줄이거나 꼴을 모르는 줄.
+ *   o는 푼 줄(풀지 못했으면 null), 모름은 origin 꼴이 알던 꼴이 아니거나 줄을 풀지 못했는지다. 사람 말인지는 사람말(o)이 가린다.
+ */
+function 사람줄판정(줄) {
+  let 확실 = true;
+  for (let i = 줄.indexOf(원열쇠); i >= 0 && 확실; i = 줄.indexOf(원열쇠, i + 원열쇠.length)) {
+    const c = 줄[i + 원열쇠.length];
+    if (c === 0x2c || c === 0x7d || c === 0x5d) continue;
+    if (c !== 0x3a) { 확실 = false; break; }
+    const a = i + 원열쇠.length + 1;
+    확실 = 사람아닌원머리.some((h) => {
+      const b = a + h.length;
+      return b < 줄.length && 줄.compare(h, 0, h.length, a, b) === 0 && (줄[b] === 0x2c || 줄[b] === 0x7d);
+    });
+  }
+  if (확실) return null;
+  const o = 줄풀기(줄);
+  if (!o || typeof o !== 'object') return { o: null, 모름: true };
+  const 판 = 원꼴판정(o);
+  return 판 ? { o, 모름: 판.모름 } : null;
+}
+
+/** 푼 줄의 맨 위 type으로 갈래를 정한다(머리로 가르지 못한 줄). 줄갈래와 같은 값을 주고, 모르는 type이면 '모름'이다. */
+function 푼줄갈래(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return '모름';
+  if (o.isSidechain === true) return '';
+  const T = o.type;
+  if (T === 'user') return '사용자';
+  if (T === 'assistant') return '답';
+  if (T === 'attachment') {
+    const 첨부 = o.attachment && typeof o.attachment === 'object' ? o.attachment.type : undefined;
+    if (첨부 === 'queued_command') return '대기열';
+    return 알던첨부종류.has(첨부) ? '' : '모름';
+  }
+  return 알던대화종류.has(T) || 알던머리종류.has(T) ? '' : '모름';
+}
+
+/** 줄이 NUL과 빈칸 바이트뿐인가(12-03 실측: 멈춘 기록이 남긴 NUL만으로 된 줄 5개). 빈 줄처럼 넘긴다. */
+function 빈바이트만(줄) {
+  for (let i = 0; i < 줄.length; i += 1) {
+    const c = 줄[i];
+    if (c !== 0 && c !== 0x20 && c !== 0x09 && c !== 0x0d) return false;
+  }
+  return true;
+}
+
+/**
+ * 줄훑기가 넘긴 줄 하나를 가른다. 대기(요약훑기)와 뽑기(세션훑기)가 함께 쓰는 하나뿐인 판정이다.
+ * 갈래: 줄갈래가 머리로 정한 것. '모름'은 풀어서 맨 위 type으로 한 번 더 가르고, 사용자 줄이면 푼 줄로 origin을 본다(바이트 거르기를 쓰지 않는다).
+ * 돌려줌: { 종류, o, 모름, 사용자줄 }
+ *   '사람': 사람 줄이거나 origin 꼴을 모르는 사용자 줄. o는 푼 줄(못 풀었으면 null), 모름이 참이면 꼴 모름으로도 센다. 사람 말인지는 사람말(o)이 가린다.
+ *   '답': AI 답 줄(풀었으면 o). '건넘': 사람 줄이 아님이 확실한 알던 줄(사용자줄이면 부른 쪽이 시각만 센다).
+ *   '모름': 알아보지 못한 줄(풀리지 않거나, 맨 위 type이나 attachment.type을 모르거나, 64MB를 넘는 줄). o는 풀었으면 준다.
+ */
+function 줄판정(갈래, 줄) {
+  if (갈래 === '답') return { 종류: '답' };
+  if (갈래 === '사용자' || 갈래 === '대기열') {
+    const 판 = 사람줄판정(줄);
+    return 판 ? { 종류: '사람', o: 판.o, 모름: 판.모름 } : { 종류: '건넘', 사용자줄: 갈래 === '사용자' };
+  }
+  if (갈래 === '큼') return { 종류: '모름', o: null };
+  if (빈바이트만(줄)) return { 종류: '건넘' };
+  const o = 줄풀기(줄);
+  const g = 푼줄갈래(o);
+  if (g === '모름') return { 종류: '모름', o };
+  if (g === '답') return { 종류: '답', o };
+  if (g === '사용자' || g === '대기열') {
+    const 판 = 원꼴판정(o);
+    return 판 ? { 종류: '사람', o, 모름: 판.모름 } : { 종류: '건넘', 사용자줄: g === '사용자' };
+  }
+  return { 종류: '건넘' };
+}
+
 function 고친경로들(o) {
   const 내용 = o && o.message && o.message.content;
   const out = [];
@@ -461,7 +760,7 @@ function 빈표() {
 }
 
 function 빈요약() {
-  return { 사람: [], 경로점: [0, 0, 0, 0, 0], 처음: null, 끝: null, cwd: '', 표: 빈표() };
+  return { 사람: [], 모름: [], 경로점: [0, 0, 0, 0, 0], 처음: null, 끝: null, cwd: '', 표: 빈표() };
 }
 
 function 표합치기(가 = 빈표(), 나 = 빈표()) {
@@ -471,6 +770,7 @@ function 표합치기(가 = 빈표(), 나 = 빈표()) {
 function 요약합치기(가, 나) {
   return {
     사람: [...가.사람, ...나.사람],
+    모름: [...(가.모름 || []), ...(나.모름 || [])],
     경로점: 점더하기([...가.경로점], 나.경로점),
     처음: 가.처음 == null ? 나.처음 : (나.처음 == null ? 가.처음 : Math.min(가.처음, 나.처음)),
     끝: 가.끝 == null ? 나.끝 : (나.끝 == null ? 가.끝 : Math.max(가.끝, 나.끝)),
@@ -506,7 +806,8 @@ function 겹침거르개(앞표 = null) {
 }
 
 /**
- * [시작, 크기)의 셈: 사람 말마다 [시각, 갈래 점수 다섯], 고친 경로의 갈래 점수, 처음 · 끝 시각, 본 식별자(표). 답 줄은 고친 줄만 푼다.
+ * [시작, 크기)의 셈: 사람 말마다 [시각, 갈래 점수 다섯], 꼴 모름 줄(알아보지 못한 줄과 origin 꼴을 모르는 사용자 줄)마다 시각(모름),
+ * 고친 경로의 갈래 점수, 처음 · 끝 시각, 본 식별자(표). 줄은 줄판정으로 가르고, 답 줄은 고친 줄만 푼다.
  * 옵션.앞표: 캐시에서 이어 훑을 때 앞 범위에서 본 식별자. 돌려준 요약.표는 앞표까지 합친 것이다.
  */
 function 요약훑기(fd, 시작, 크기, 옵션 = {}) {
@@ -516,13 +817,17 @@ function 요약훑기(fd, 시작, 크기, 옵션 = {}) {
     if (요약.처음 == null || t < 요약.처음) 요약.처음 = t;
     if (요약.끝 == null || t > 요약.끝) 요약.끝 = t;
   };
+  const 모름넣기 = (t) => 요약.모름.push(Number.isFinite(t) ? t : null);
   const 겹침 = 겹침거르개(옵션.앞표);
   const 끝바이트 = 줄훑기(fd, 시작, 크기, (갈래, 줄) => {
-    if (갈래 === '사용자' || 갈래 === '대기열') {
-      if (!줄.includes('"origin":{"kind":"human"')) { if (갈래 === '사용자') 시각넣기(줄시각(줄)); return; }
-      const o = 줄풀기(줄);
+    const 판 = 줄판정(갈래, 줄);
+    if (판.종류 === '건넘') { if (판.사용자줄) 시각넣기(줄시각(줄)); return; }
+    if (판.종류 === '모름') { 모름넣기(판.o ? Date.parse(판.o.timestamp || '') : 줄시각(줄)); return; }
+    if (판.종류 === '사람') {
+      const { o } = 판;
+      const t = o ? Date.parse(o.timestamp || '') : 줄시각(줄);
+      if (판.모름) 모름넣기(t);
       if (!o) return;
-      const t = Date.parse(o.timestamp || '');
       시각넣기(t);
       if (o.cwd) 요약.cwd = String(o.cwd);
       const 말 = 사람말(o);
@@ -530,8 +835,8 @@ function 요약훑기(fd, 시작, 크기, 옵션 = {}) {
       return;
     }
     시각넣기(줄시각(줄));
-    if (!고침표지.some((표) => 줄.includes(표))) return;
-    const o = 줄풀기(줄);
+    // 답 줄: 머리로 가른 빽빽한 줄은 고친 도구가 있을 때만 푼다. 풀어서 가른 줄은 이미 풀었다.
+    const o = 판.o || (고침표지.some((표) => 줄.includes(표)) ? 줄풀기(줄) : null);
     if (!o) return;
     if (o.cwd) 요약.cwd = String(o.cwd);
     for (const p of 고친경로들(o)) 점더하기(요약.경로점, 갈래점수(p, 1, 1));
@@ -693,6 +998,8 @@ function 대기(옵션 = {}) {
     새캐시[f.경로] = { 시작, 끝바이트, 요약 };
     if (끝바이트 <= 시작) continue;
     const 새말 = 요약.사람.filter((x) => x[0] == null || x[0] >= 이후);
+    // 꼴 모름 줄도 사람 말처럼 --일수 안의 것만 센다(그보다 오래된 줄은 사람 말이었어도 옛말로 빠진다).
+    const 새모름 = (요약.모름 || []).filter((t) => t == null || t >= 이후);
     const 점 = [...요약.경로점];
     for (const x of 새말) 점더하기(점, x.slice(1));
     const 말시각 = 새말.map((x) => x[0]).filter((t) => t != null);
@@ -702,8 +1009,10 @@ function 대기(옵션 = {}) {
       폴더: f.폴더,
       사람말수: 새말.length,
       옛말수: 요약.사람.length - 새말.length,
+      꼴모름수: 새모름.length,
       갈래: 갈래고르기(점),
-      무인: 새말.length === 0,
+      // 꼴 모름 줄이 하나라도 있으면 무인으로 치지 않는다(마침 --무인이 넘기지 않고 대기에 남는다).
+      무인: 새말.length === 0 && 새모름.length === 0,
       처음: 요약.처음 != null ? new Date(요약.처음).toISOString() : null,
       끝: 요약.끝 != null ? new Date(요약.끝).toISOString() : null,
       첫말: 말시각.length ? new Date(Math.min(...말시각)).toISOString() : null,
@@ -719,7 +1028,9 @@ function 대기(옵션 = {}) {
   }
 
   const 끝기준 = (x) => (x.끝 ? Date.parse(x.끝) : x.mtimeMs);
-  세션.sort((a, b) => (Number(b.사람말수 > 0) - Number(a.사람말수 > 0))
+  // 읽을 것(사람 말이나 꼴 모름 줄)이 있는 세션이 먼저다. 꼴 모름 줄만 있는 세션도 뽑기 --다음이 고른다.
+  const 읽을것 = (x) => Number(x.사람말수 > 0 || x.꼴모름수 > 0);
+  세션.sort((a, b) => (읽을것(b) - 읽을것(a))
     || (Number(b.갈래 === '영상') - Number(a.갈래 === '영상'))
     || (끝기준(a) - 끝기준(b))
     || a.세션.localeCompare(b.세션));
@@ -737,7 +1048,8 @@ function 대기(옵션 = {}) {
       대기: 세션.length,
       사람있음: 사람있음.length,
       영상: 사람있음.filter((x) => x.갈래 === '영상').length,
-      무인: 세션.length - 사람있음.length,
+      무인: 세션.filter((x) => x.무인).length,
+      꼴모름: 세션.filter((x) => x.꼴모름수 > 0).length,
       사람말: 사람있음.reduce((n, x) => n + x.사람말수, 0),
       안읽은바이트: 세션.reduce((n, x) => n + x.안읽은바이트, 0),
     },
@@ -903,8 +1215,28 @@ function 블록글(내용) {
   return 내용.filter((b) => b && b.type === 'text' && String(b.text || '').trim()).map((b) => String(b.text));
 }
 
+// 발췌에 싣는 꼴 모름 줄은 세션마다 20줄까지, 줄마다 원문 앞 300자다.
+const 꼴모름줄최대 = 20;
+const 꼴모름머리글자 = 300;
+
 /**
- * 기록 하나의 [시작, 크기)에서 사람 말 토막을 모은다. 옵션: 이후ms(이보다 오래된 사람 말은 옛말로 세고 토막을 만들지 않음), 조각바이트.
+ * 꼴 모름 줄의 원문 머리. 앞 2천 자를 토큰 경계(빈칸 · " , : { } [ ])에서 끊고, 한 줄로 고르고, 비밀값을 가린 뒤 300자로 줄인다
+ * (고르고 → 가리고 → 줄인다. 앞 2천 자를 토큰 가운데에서 끊으면 가리는 식이 알아볼 머리가 잘린 키 조각이 남을 수 있다).
+ */
+function 모름줄머리(줄) {
+  const s = 줄.toString('utf8', 0, Math.min(줄.length, 8192));
+  let 앞 = s.slice(0, 2000);
+  if (s.length > 2000) {
+    let k = 앞.length;
+    while (k > 0 && !/[\s",:{}[\]]/.test(앞[k - 1])) k -= 1;
+    앞 = 앞.slice(0, k);
+  }
+  return 가린한줄(앞, 꼴모름머리글자);
+}
+
+/**
+ * 기록 하나의 [시작, 크기)에서 사람 말 토막과 꼴 모름 줄을 모은다. 옵션: 이후ms(이보다 오래된 사람 말 · 꼴 모름 줄은 옛말 · 옛모름으로 세고
+ * 싣지 않음), 조각바이트.
  */
 function 세션훑기(경로, 시작, 옵션 = {}) {
   const 이후ms = Number.isFinite(옵션.이후ms) ? 옵션.이후ms : -Infinity;
@@ -919,8 +1251,10 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
       for (const 창 of 뒤돌아보기) {
         const 창시작 = Math.max(0, 시작 - 창);
         줄훑기(fd, 창시작, 시작, (갈래, 줄) => {
-          if (갈래 !== '답') return;
-          const o = 줄풀기(줄);
+          if (갈래 !== '답' && 갈래 !== '모름') return;
+          const 판 = 줄판정(갈래, 줄);
+          if (판.종류 !== '답') return;
+          const o = 판.o || 줄풀기(줄);
           if (!o || o.type !== 'assistant') return;
           if (o.cwd) cwd = String(o.cwd);
           const 글들 = 블록글(o.message && o.message.content);
@@ -947,19 +1281,33 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
     };
     const 편넣기 = (글) => { for (const p of 편폴더들(글)) 편.set(p, (편.get(p) || 0) + 1); };
 
+    // 꼴 모름 줄: 알아보지 못한 줄과, origin 꼴을 모르는 사용자 줄 가운데 사람 말로 세지 않은 것. 앞 20줄의 가린 머리를 발췌에 싣는다.
+    const 모름줄 = [];
+    let 모름수 = 0;
+    let 옛모름 = 0;
+    const 모름넣기 = (줄, o) => {
+      const t = o ? Date.parse(o.timestamp || '') : 줄시각(줄);
+      if (Number.isFinite(t) && t < 이후ms) { 옛모름 += 1; return; }
+      모름수 += 1;
+      if (모름줄.length < 꼴모름줄최대) 모름줄.push({ t, 머리: 모름줄머리(줄) });
+    };
     const 겹침 = 겹침거르개();
     const 지문 = {};
     const 끝바이트 = 줄훑기(fd, 시작, 크기, (갈래, 줄) => {
-      const 사람쪽 = 갈래 === '사용자' || 갈래 === '대기열';
-      if (사람쪽 && !줄.includes('"origin":{"kind":"human"')) { if (갈래 === '사용자') 시각넣기(줄시각(줄)); return; }
-      const o = 줄풀기(줄);
-      if (!o) return;
+      // 대기와 같은 판정(줄판정)으로 가른다. 대기가 사람 말로 센 줄은 여기서도 토막이 되고, 꼴 모름으로 센 줄은 발췌에 드러난다.
+      const 판 = 줄판정(갈래, 줄);
+      if (판.종류 === '건넘') { if (판.사용자줄) 시각넣기(줄시각(줄)); return; }
+      if (판.종류 === '모름') { 모름넣기(줄, 판.o); return; }
+      const 사람쪽 = 판.종류 === '사람';
+      const o = 사람쪽 ? 판.o : (판.o || 줄풀기(줄));
+      if (!o) { if (사람쪽 && 판.모름) 모름넣기(줄, null); return; }
       const t = Date.parse(o.timestamp || '');
       시각넣기(t);
       if (o.cwd) cwd = String(o.cwd);
       if (사람쪽) {
         const 말 = 사람말(o);
-        if (!말 || 겹침(o)) return;
+        if (!말) { if (판.모름) 모름넣기(줄, o); return; }
+        if (겹침(o)) return;
         if (Number.isFinite(t) && t < 이후ms) { 옛말 += 1; 지금토막 = null; return; }
         지금토막 = { t, 직전: 직전글, 말: 말.글, 그림: 말.그림, 직후: '', 한일: [], 도구수: 0 };
         토막들.push(지금토막);
@@ -1001,7 +1349,7 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
       }
     }, { 조각바이트, 지문 });
 
-    return { 크기, 시작, 끝바이트, 범위sha256: 지문.sha256, 토막들, 옛말, 처음, 끝, cwd, 고친, 편, 관문, 도구수, 갈래: 갈래고르기(점) };
+    return { 크기, 시작, 끝바이트, 범위sha256: 지문.sha256, 토막들, 옛말, 모름줄, 모름수, 옛모름, 처음, 끝, cwd, 고친, 편, 관문, 도구수, 갈래: 갈래고르기(점) };
   } finally { fs.closeSync(fd); }
 }
 
@@ -1061,9 +1409,23 @@ function 가린토막(토막) {
   return { ...토막, 직전: 비밀만지우기(토막.직전), 말: 비밀만지우기(토막.말), 직후: 비밀만지우기(토막.직후) };
 }
 
+/**
+ * 2만 자를 넘는 사람 말은 앞 1만 4천 자와 끝 6천 자를 남기고 가운데를 줄인다(긴 글을 붙인 뒤 끝에 적으신 지시가 빠지지 않게).
+ * 2만 자 안의 말은 그대로 준다. 자르는 자리가 이어 쓴 한 글자(서로게이트 쌍)를 가르면 그 글자를 줄이는 쪽에 넣는다.
+ * 글은 가린 뒤의 것이어야 한다(토막글 주석).
+ */
+function 긴말줄이기(글) {
+  if (글.length <= 사람말최대글자) return 글;
+  let 앞 = 사람말앞글자;
+  let 끝 = 글.length - 사람말끝글자;
+  if (/[\uD800-\uDBFF]/.test(글[앞 - 1])) 앞 -= 1;
+  if (/[\uDC00-\uDFFF]/.test(글[끝])) 끝 += 1;
+  return `${글.slice(0, 앞)}\n…(가운데 ${끝 - 앞}자 줄임)…\n${글.slice(끝)}`;
+}
+
 /** 토막 하나의 발췌 글. 토막은 가린토막()을 거친 것이어야 한다(먼저 줄이면 비밀값을 알아보는 앞부분이 잘려 값만 남는다). */
 function 토막글(토막, 번호, 전체, AI길이) {
-  const 말 = 토막.말.length > 사람말최대글자 ? `${토막.말.slice(0, 사람말최대글자)}\n…(뒤 ${토막.말.length - 사람말최대글자}자 줄임)` : 토막.말;
+  const 말 = 긴말줄이기(토막.말);
   const 그림 = 토막.그림 ? ` (그림 ${토막.그림}장)` : '';
   return [
     `## ${번호}/${전체} · ${KST(토막.t)}`,
@@ -1102,11 +1464,27 @@ function 머리글(세션, 경로, r, 부분) {
     ...고친.map(([p, n]) => `  - ${비밀만지우기(p)} (${n}번)`),
     `- 보인 편 폴더: ${편.length ? 편.map(([p, n]) => `${p} (${n})`).join(' · ') : '없음'}`,
     `- 검수 관문 흔적(그 낱말이 든 도구 호출 수): ${관문.length ? 관문.join(' · ') : '없음'}`,
+    ...꼴모름글(r),
     '',
     '---',
     '',
     '',
   ].join('\n');
+}
+
+/**
+ * 발췌 머리에 싣는 꼴 모름 줄(세션훑기의 모름줄). 없으면 빈 배열이라 발췌가 전과 같다.
+ * 줄마다 가린 원문 머리(모름줄머리)를 싣고, 20줄을 넘으면 넘는 수를 적는다. 읽은 사람이 넘겨도 조용히 사라지는 줄이 없게 한다.
+ */
+function 꼴모름글(r) {
+  if (!r.모름수) return [];
+  const 줄들 = r.모름줄.map((x) => `  - ${KST(x.t)} · ${x.머리}`);
+  if (r.모름수 > r.모름줄.length) 줄들.push(`  - …외 ${r.모름수 - r.모름줄.length}줄`);
+  return [
+    `- 꼴 모름 줄 ${r.모름수}개. 도구가 사람 말인지 가르지 못한 줄이니 아래 원문 머리를 직접 본다${r.옛모름 ? ` (일수보다 오래돼 뺀 줄 ${r.옛모름}개)` : ''}`,
+    `  원문 머리(앞 ${꼴모름머리글자}자, 비밀값 가림):`,
+    ...줄들,
+  ];
 }
 
 /** 발췌 파일들 [{ 이름, 글 }]. 80KB를 넘으면 AI 글을 줄이고, 그래도 넘으면 <앞8>-2.md로 나눈다. */
@@ -1257,7 +1635,8 @@ function 뽑기(옵션 = {}) {
   let 이후ms;
   if (Number.isInteger(옵션.다음) && 옵션.다음 > 0) {
     const r = 대기(옵션);
-    고른 = r.세션.filter((x) => x.사람말수 > 0).slice(0, 옵션.다음).map((x) => ({ 경로: x.기록, 세션: x.세션 }));
+    // 꼴 모름 줄만 있는 세션도 고른다(무인으로 넘기지 않으니 누군가 읽고 마침을 해야 대기에서 빠진다).
+    고른 = r.세션.filter((x) => x.사람말수 > 0 || x.꼴모름수 > 0).slice(0, 옵션.다음).map((x) => ({ 경로: x.기록, 세션: x.세션 }));
     이후ms = 지금 - 일수 * 일MS;
   } else if (Array.isArray(옵션.세션들) && 옵션.세션들.length) {
     고른 = 세션찾기(기록목록(옵션.기록뿌리 || 기록뿌리기본(), 옵션.폴더규칙 || 기본폴더규칙()), 옵션.세션들);
@@ -1285,9 +1664,9 @@ function 뽑기(옵션 = {}) {
     const r = 세션훑기(f.경로, 시작, { 이후ms, 조각바이트: 옵션.조각바이트 });
     const 항목 = {
       세션: f.세션, 기록: f.경로, 시작바이트: 시작, 끝바이트: r.끝바이트, 범위sha256: r.범위sha256,
-      크기: r.크기, mtimeMs, 사람말수: r.토막들.length, 옛말수: r.옛말, 갈래: r.갈래, 발췌: [],
+      크기: r.크기, mtimeMs, 사람말수: r.토막들.length, 옛말수: r.옛말, 꼴모름줄수: r.모름수, 갈래: r.갈래, 발췌: [],
     };
-    if (!r.토막들.length) { 빈것.push(항목); 목록.push(항목); continue; }
+    if (!r.토막들.length && !r.모름수) { 빈것.push(항목); 목록.push(항목); continue; }
     let 앞이름 = f.세션.slice(0, 8);
     for (let n = 13; 쓴이름.has(앞이름) && n <= f.세션.length; n += 5) 앞이름 = f.세션.slice(0, n);
     if (쓴이름.has(앞이름)) 앞이름 = `${f.세션}-${목록.length}`;
@@ -1321,6 +1700,50 @@ function 목록읽기(경로) {
   const 옛꼴 = 목록.판 !== 목록판 || 목록.세션.some((x) => !x || typeof x.범위sha256 !== 'string');
   if (옛꼴) throw Error(`${경로}: 발췌 범위의 지문(범위sha256)이 없는 옛 꼴 목록이라 받지 않는다. 뽑기를 다시 해서 새 목록으로 마침을 준다`);
   return 목록;
+}
+
+const 지문꼴까닭 = '발췌 범위 지문(범위sha256)이 64자리 소문자 16진수가 아님(대조할 수 없어 적지 않는다. 다시 뽑는다)';
+
+/** 기록을 연 뒤 읽다 난 오류의 건너뜀 까닭. */
+function 읽기오류까닭(e) {
+  return `기록을 읽지 못함(${(e && (e.code || e.message)) || '알 수 없는 오류'})`;
+}
+
+/** 연 기록을 닫는다. 닫다 난 오류는 이미 읽은 결과를 바꾸지 않으므로 다른 기록 처리를 막지 않는다. */
+function 닫기(fd) {
+  try { fs.closeSync(fd); } catch { /* 이미 닫힘 등 */ }
+}
+
+/**
+ * 마침이 넘길 항목 하나(목록 항목이나 무인 세션)를 지금 기록과 진행 기록에 대 보고, 읽은 자리를 옮겨도 되는지와 그 까닭을 준다.
+ * 미리 보기, --실행의 잠금 밖 한 번째 보기, 잠금 안의 적기 직전 보기가 모두 이 함수를 같은 차례로 쓴다(그래서 같은 항목을 같은 까닭으로 건너뛴다).
+ * 대상: { 세션, 기록, 시작, 후, 지문, mtimeMs, 무인 }. 진행파일: 진행 기록의 파일 칸(앞서 넘긴 항목까지 반영한 것).
+ * 지문대조: false면 범위 지문을 읽지 않는다(--실행은 같은 범위를 잠금 안에서 한 번만 읽는다).
+ * 돌려줌: { 됨: true, 전, mtimeMs } 또는 { 됨: false, 까닭 }. 연 기록은 늘 닫는다.
+ */
+function 옮김판정(대상, 진행파일, { 지문대조 = true } = {}) {
+  const { 기록, 시작, 후, 지문, 무인 } = 대상;
+  const 모양 = typeof 기록 === 'string' && Number.isInteger(시작) && Number.isInteger(후) && 시작 >= 0 && 후 >= 시작;
+  if (!모양) return { 됨: false, 까닭: '목록 줄 모양이 다름' };
+  // 목록 항목은 늘 지문을 대조한다. 지문이 꼴에 맞지 않으면(빈 글 포함) 대조할 수 없으므로 적지 않는다(GA1).
+  // 무인은 목록이 없어 대조할 지문이 없다(사람 말도 꼴 모름 줄도 없는 세션을 끝까지 넘긴다). 지문 대조를 건너뛰는 것은 이 갈래뿐이다.
+  if (!무인 && (typeof 지문 !== 'string' || !지문꼴.test(지문))) return { 됨: false, 까닭: 지문꼴까닭 };
+  let fd;
+  try { fd = fs.openSync(기록, 'r'); } catch { return { 됨: false, 까닭: '기록 없음' }; }
+  try {
+    const st = fs.fstatSync(fd);
+    if (st.size < 후) return { 됨: false, 까닭: '기록이 줄었음' };
+    if (후 > 0 && 바이트하나(fd, 후 - 1) !== 10) return { 됨: false, 까닭: '끝바이트가 줄 끝이 아님(기록이 바뀜)' };
+    const 전 = 시작자리(fd, st.size, 진행파일[기록]).시작;
+    if (전 >= 후) return { 됨: false, 까닭: '이미 그 자리까지 읽음' };
+    if (전 < 시작) return { 됨: false, 까닭: '발췌 시작 앞에 아직 안 읽은 부분이 있음(진행 기록이 뒤로 감)' };
+    // 발췌한 범위의 바이트가 그대로인 세션만 넘긴다(GPT-B 12번). 같은 자리에 줄바꿈이 있어도 내용이 바뀌었으면 다시 뽑는다.
+    if (!무인 && 지문대조 && 범위지문(fd, 시작, 후) !== 지문) return { 됨: false, 까닭: '발췌한 범위의 내용이 바뀜(다시 뽑는다)' };
+    return { 됨: true, 전, mtimeMs: Number.isFinite(대상.mtimeMs) ? 대상.mtimeMs : st.mtimeMs };
+  } catch (e) {
+    // 연 뒤 크기 · 바이트 · 지문을 읽다 난 오류는 이 기록만 건너뛰고 나머지를 본다(GA2).
+    return { 됨: false, 까닭: 읽기오류까닭(e) };
+  } finally { 닫기(fd); }
 }
 
 /**
@@ -1369,6 +1792,7 @@ function 마침(옵션 = {}) {
   const 진행 = 진행읽기(진행p);
   let 바꿈 = [];
   const 건너뜀 = [];
+  const 대상들 = [];
   if (옵션.목록) {
     const 목록 = 목록읽기(옵션.목록);
     let 항목들 = 목록.세션;
@@ -1378,31 +1802,26 @@ function 마침(옵션 = {}) {
       for (const a of g.없음) 건너뜀.push({ 세션: a, 까닭: '목록에 없음' });
     }
     for (const x of 항목들) {
-      const 모양 = x && typeof x.기록 === 'string' && Number.isInteger(x.시작바이트) && Number.isInteger(x.끝바이트)
-        && x.시작바이트 >= 0 && x.끝바이트 >= x.시작바이트 && /^[0-9a-f]{64}$/.test(x.범위sha256);
-      if (!모양) { 건너뜀.push({ 세션: x && x.세션, 까닭: '목록 줄 모양이 다름' }); continue; }
-      let fd;
-      try { fd = fs.openSync(x.기록, 'r'); } catch { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '기록 없음' }); continue; }
-      try {
-        const 크기 = fs.fstatSync(fd).size;
-        if (크기 < x.끝바이트) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '기록이 줄었음' }); continue; }
-        if (x.끝바이트 > 0 && 바이트하나(fd, x.끝바이트 - 1) !== 10) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '끝바이트가 줄 끝이 아님(기록이 바뀜)' }); continue; }
-        const 전 = 시작자리(fd, 크기, 진행.파일[x.기록]).시작;
-        if (전 >= x.끝바이트) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '이미 그 자리까지 읽음' }); continue; }
-        if (전 < x.시작바이트) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '발췌 시작 앞에 아직 안 읽은 부분이 있음(진행 기록이 뒤로 감)' }); continue; }
-        // 발췌한 범위의 바이트가 그대로인 세션만 넘긴다(GPT-B 12번). 같은 자리에 줄바꿈이 있어도 내용이 바뀌었으면 다시 뽑는다.
-        // --실행이면 잠금 안에서 적기 직전에 한 번만 본다(같은 범위를 두 번 읽지 않게). 미리 보기는 여기서 본다.
-        if (!옵션.실행 && 범위지문(fd, x.시작바이트, x.끝바이트) !== x.범위sha256) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '발췌한 범위의 내용이 바뀜(다시 뽑는다)' }); continue; }
-        바꿈.push({ 세션: x.세션, 기록: x.기록, 시작: x.시작바이트, 전, 후: x.끝바이트, 지문: x.범위sha256, mtimeMs: Number.isFinite(x.mtimeMs) ? x.mtimeMs : fs.fstatSync(fd).mtimeMs });
-      } finally { fs.closeSync(fd); }
+      대상들.push({ 세션: x && x.세션, 기록: x && x.기록, 시작: x && x.시작바이트, 후: x && x.끝바이트, 지문: x && x.범위sha256, mtimeMs: x && x.mtimeMs });
     }
   } else if (옵션.무인) {
     const r = 대기({ ...옵션, 진행경로: 진행p });
     for (const x of r.세션) {
-      if (x.무인) 바꿈.push({ 세션: x.세션, 기록: x.기록, 시작: x.시작바이트, 전: x.시작바이트, 후: x.끝바이트, mtimeMs: x.mtimeMs });
+      if (x.무인) 대상들.push({ 세션: x.세션, 기록: x.기록, 시작: x.시작바이트, 후: x.끝바이트, mtimeMs: x.mtimeMs, 무인: true });
+      // 사람 말 0개라도 origin 꼴을 모르는 줄이 있으면 넘기지 않고 알린다(앱이 기록 꼴을 바꾼 날에 말씀을 통째로 잃지 않게).
+      else if (x.사람말수 === 0 && x.꼴모름수 > 0) 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: `origin 꼴을 모르는 사용자 줄 ${x.꼴모름수}개(무인으로 넘기지 않고 대기에 남긴다)` });
     }
   } else {
     throw Error('--목록 <목록 파일>이나 --무인을 준다');
+  }
+  // 미리 보기와 --실행의 잠금 밖 보기. 앞서 넘긴 항목을 진행 사본에 반영해 가며 보므로, 같은 기록이 두 번 나오면 잠금 안과 같게 둘째를 건너뛴다.
+  // --실행이면 범위 지문은 잠금 안에서 적기 직전에 한 번만 읽는다(같은 범위를 두 번 읽지 않게). 미리 보기는 여기서 읽는다.
+  const 본진행 = { ...진행.파일 };
+  for (const 대상 of 대상들) {
+    const p = 옮김판정(대상, 본진행, { 지문대조: !옵션.실행 });
+    if (!p.됨) { 건너뜀.push({ 세션: 대상.세션, 기록: 대상.기록, 까닭: p.까닭 }); continue; }
+    본진행[대상.기록] = { bytes: 대상.후 };
+    바꿈.push({ ...대상, 전: p.전, mtimeMs: p.mtimeMs });
   }
   if (옵션.실행 && 바꿈.length) {
     // 잠금 안에서 진행 기록을 다시 읽고, 이 마침이 넘길 세션만 합쳐 쓴다(GPT-B 8번). 그사이 다른 마침이 적은 세션은 그대로 남는다.
@@ -1412,23 +1831,11 @@ function 마침(옵션 = {}) {
       const 마침시각 = new Date(지금).toISOString();
       const 적음 = [];
       for (const x of 바꿈) {
-        // 적기 직전에 기록을 다시 본다. 잠금을 기다리는 사이 기록이 줄거나 발췌 범위의 내용이 바뀌었으면 적지 않는다(GPT-B 둘째 검수 1번).
-        let 전 = 0;
-        let 까닭 = '';
-        let fd;
-        try { fd = fs.openSync(x.기록, 'r'); } catch { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '기록 없음' }); continue; }
-        try {
-          const 크기 = fs.fstatSync(fd).size;
-          if (크기 < x.후) 까닭 = '그사이 기록이 줄었음';
-          else if (x.후 > 0 && 바이트하나(fd, x.후 - 1) !== 10) 까닭 = '그사이 끝바이트가 줄 끝이 아니게 됨(기록이 바뀜)';
-          else if (x.지문 && 범위지문(fd, x.시작, x.후) !== x.지문) 까닭 = '발췌한 범위의 내용이 바뀜(다시 뽑는다)';
-          else 전 = 시작자리(fd, 크기, 새진행.파일[x.기록]).시작;
-        } finally { fs.closeSync(fd); }
-        if (까닭) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭 }); continue; }
-        if (전 >= x.후) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '그사이 다른 마침이 그 자리까지 적음' }); continue; }
-        if (전 < x.시작) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: '그사이 진행 기록이 뒤로 감' }); continue; }
+        // 적기 직전에 같은 판정으로 다시 본다. 잠금을 기다리는 사이 기록이 줄거나 바뀌었거나 다른 마침이 진행을 옮겼으면 적지 않는다(GPT-B 둘째 검수 1번).
+        const p = 옮김판정(x, 새진행.파일);
+        if (!p.됨) { 건너뜀.push({ 세션: x.세션, 기록: x.기록, 까닭: p.까닭 }); continue; }
         새진행.파일[x.기록] = { bytes: x.후, mtimeMs: x.mtimeMs, 마침시각 };
-        적음.push({ ...x, 전 });
+        적음.push({ ...x, 전: p.전 });
       }
       if (적음.length) {
         새진행.판 = 새진행.판 || 1;
@@ -1502,10 +1909,15 @@ function main(argv = process.argv.slice(2)) {
       const 지금 = Date.now();
       console.log(`[회고 대기] 조용 ${r.조용}시간 넘음 · ${r.일수}일 안 · 새로 훑은 기록 ${r.훑은파일}개(${크기글(r.읽은바이트)}) · ${(r.ms / 1000).toFixed(1)}초`);
       r.세션.filter((x) => x.사람말수 > 0).forEach((x, i) => {
-        console.log(`  ${String(i + 1).padStart(3)}. ${x.세션}  ${x.갈래.padEnd(2)}  사람 말 ${String(x.사람말수).padStart(3)}  기다림 ${기다림글(x.끝, 지금).padStart(5)}  ${크기글(x.안읽은바이트)}${x.옛말수 ? `  (옛말 ${x.옛말수} 뺌)` : ''}${x.다시읽음 ? `  (기록이 ${x.다시읽음} → 처음부터)` : ''}`);
+        console.log(`  ${String(i + 1).padStart(3)}. ${x.세션}  ${x.갈래.padEnd(2)}  사람 말 ${String(x.사람말수).padStart(3)}  기다림 ${기다림글(x.끝, 지금).padStart(5)}  ${크기글(x.안읽은바이트)}${x.옛말수 ? `  (옛말 ${x.옛말수} 뺌)` : ''}${x.다시읽음 ? `  (기록이 ${x.다시읽음} → 처음부터)` : ''}${x.꼴모름수 ? `  (꼴 모름 ${x.꼴모름수}줄)` : ''}`);
       });
+      // 사람 말은 0개지만 origin 꼴을 모르는 줄이 있어 무인으로 치지 않은 세션.
+      for (const x of r.세션.filter((y) => y.사람말수 === 0 && y.꼴모름수 > 0)) {
+        console.log(`    -  ${x.세션}  꼴 모름 ${x.꼴모름수}줄(사람 말 0)  기다림 ${기다림글(x.끝, 지금).padStart(5)}  ${크기글(x.안읽은바이트)}`);
+      }
       const h = r.합계;
-      console.log(`  합계: 대기 ${h.대기}개 · 사람 말 있음 ${h.사람있음}개(영상 ${h.영상}개, 말 ${h.사람말}개) · 무인 ${h.무인}개 · 안 읽은 ${크기글(h.안읽은바이트)}`);
+      console.log(`  합계: 대기 ${h.대기}개 · 사람 말 있음 ${h.사람있음}개(영상 ${h.영상}개, 말 ${h.사람말}개) · 무인 ${h.무인}개 · 꼴 모름 ${h.꼴모름}개 · 안 읽은 ${크기글(h.안읽은바이트)}`);
+      if (h.꼴모름) console.log('  꼴 모름: 도구가 알아보지 못한 줄(처음 보는 줄 꼴 · type, origin 칸이 알던 꼴이 아닌 사용자 줄)이 있어 무인으로 넘기지 않고 남긴 세션입니다. 뽑기가 발췌의 「꼴 모름 줄」에 원문 머리를 싣습니다. 앱의 기록 꼴이 바뀐 것이면 tools/회고뽑기.js의 「줄 꼴」 상수나 알던원꼴을 고칩니다.');
       return 0;
     }
     if (o.명령 === '뽑기') {
@@ -1513,7 +1925,7 @@ function main(argv = process.argv.slice(2)) {
       console.log(`[회고 뽑기] 세션 ${r.세션.length}개 → ${r.출력} · ${(r.ms / 1000).toFixed(1)}초`);
       for (const x of r.세션) {
         const 파일 = x.발췌.length ? x.발췌.map((f) => `${f.이름}(${크기글(f.바이트)})`).join(' ') : '사람 말 없음, 발췌 안 씀';
-        console.log(`  ${x.세션}  ${x.갈래}  사람 말 ${x.사람말수}  ${파일}`);
+        console.log(`  ${x.세션}  ${x.갈래}  사람 말 ${x.사람말수}${x.꼴모름줄수 ? `  꼴 모름 ${x.꼴모름줄수}줄` : ''}  ${파일}`);
       }
       console.log(`  목록: ${r.목록경로}`);
       console.log('  진행 기록은 그대로입니다. 읽고 반영한 뒤 마침 --목록 <이 목록> --실행으로 적습니다(일부만 읽었으면 --세션 <읽은 세션…>을 붙입니다).');
@@ -1541,4 +1953,5 @@ if (!스레드.isMainThread && 스레드.workerData && 스레드.workerData.회�
 else if (require.main === module) process.exitCode = main();
 module.exports = {
   대기, 뽑기, 마침, 사람말, 비밀만지우기, 줄훑기, 줄갈래, 기본폴더규칙, 폴더맞음, 기록목록, git안인가, 진행경로기본, 캐시경로,
+  사람줄판정, 긴말줄이기, 사람말앞글자, 사람말끝글자, 줄판정, 푼줄갈래, 머리훑기, 알던머리종류, 알던대화종류, 알던첨부종류,
 };
