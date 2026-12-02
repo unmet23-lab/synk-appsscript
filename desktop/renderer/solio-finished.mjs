@@ -17,19 +17,20 @@ const SKEW = 5 * 60e3;
 const pad = n => String(n).padStart(2, '0');
 const timeOf = v => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? (/^\d+$/.test(v.trim()) ? Number(v) : Date.parse(v)) : NaN; return Number.isFinite(n) ? n : null; };
 const sameDay = (a, b) => { const x = new Date(a), y = new Date(b); return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate(); };
-const today = (at, now) => at != null && at <= now + SKEW && sameDay(at, now);
+export const today = (at, now) => at != null && at <= now + SKEW && sameDay(at, now);
 const firstLine = (s, n = 140) => { const t = String(s ?? '').split('\n').map(l => l.trim()).find(Boolean) || ''; return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
 const eul = w => josa(w, ['을', '를']);
 const sentence = s => { const t = String(s || '').trim(); return !t ? '' : /[.!?。]$/.test(t) ? t : t + '.'; };
 
-/* 사무실의 맡긴 일 가운데 오늘 끝난 것. 사람이 붙여 넣어 끝낸 일과 옛 기록은 AI가 끝낸 일이 아니라 넣지 않는다 */
-function officeDone(snap, now) {
+/* 사무실의 맡긴 일 가운데 오늘 끝난 것(when을 주면 그 때에 드는 것). 사람이 붙여 넣어 끝낸 일과 옛 기록은 AI가 끝낸 일이 아니라 넣지 않는다.
+   「알림함」(solio-inbox.mjs)은 어제까지 끝난 일을 같은 말로 쓰려고 when을 준다 */
+export function officeDone(snap, now, when = today) {
   if (!snap || typeof snap !== 'object' || snap.ok === false || snap.available !== true) return [];
   const out = [];
   for (const t of Array.isArray(snap.tasking?.tasks) ? snap.tasking.tasks : []) {
     if (!t || typeof t !== 'object' || t.id == null || t.status !== 'completed') continue;
     const at = timeOf(t.updatedAt);
-    if (!today(at, now)) continue;
+    if (!when(at, now)) continue;
     const key = 'task:' + t.id;
     // 기능 일(사업계획서 · 조사관)은 그 방의 줄과 같은 첫 문장을 쓴다. 답이 비어 읽지 못하면 넣지 않는다
     if (t.feature === 'bizplan' || t.feature === 'oss') {

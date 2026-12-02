@@ -979,6 +979,10 @@ if(!process.versions.electron){
         if(only('firstrun')&&mode==='main'){
           await require('./solio-firstrun-browser-qa.cjs')({open,boot,signedIn,until,wait,click,key,capture,check,calls});
         }
+        // 솔리오 「알림함」(renderer/solio-inbox.mjs, docs/디자인/솔리오_알림함_20261202/README.md)
+        if(only('inbox')&&mode==='main'){
+          await require('./solio-inbox-browser-qa.cjs')({open,boot,signedIn,until,wait,click,key,capture,check,calls});
+        }
         if(only('office-looks')&&mode==='main'){
           await require('./office-looks-browser-qa.cjs')({open,boot,signedIn,subsNone,until,wait,click,capture,check,calls});
         }

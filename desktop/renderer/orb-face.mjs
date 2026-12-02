@@ -24,6 +24,7 @@ import { createOrbRooms, ASIDE_ROOMS } from './orb-rooms.mjs';
 import { solioQueue, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioTodoEndThen, BACKUP_UPDATE_KEY } from './solio-queue.mjs';
 import { solioFinished } from './solio-finished.mjs';
 import { bizplanTodoItems } from './office-bizplan-model.mjs';
+import { INBOX_KEY, inboxMemoRead, inboxFacts, inboxStep, inboxRead, inboxRows, inboxScene } from './solio-inbox.mjs';
 import { FIRSTRUN_KEY, FIRSTRUN_PLAN_WAIT, firstrunMemoRead, firstrunMemoAfter, firstrunScene, firstrunTodoItems, firstrunSettingsRow } from './solio-firstrun.mjs';
 
 /* 구 위의 자리(places)와 점 로고(signature)를 켜고 끄는 값. 하나를 false로 바꾸면 그 모양이 빠진다(설계 12절) */
@@ -629,13 +630,16 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const load = { office: readOf('office'), backup: readOf('backup'), bizplan: readOf('bizplan'), subs: !subs ? 'none' : Array.isArray(subsSnap?.rows) ? 'ok' : sol.account === state.accountKey && sol.error && !sol.checking ? 'failed' : 'checking' };
     return { ...solioQueue(items, t, todoMemo(state.accountKey)), load };
   }
+  /* 마지막으로 센 줄의 열쇠와 자료를 읽은 상태. 알림함(inboxOf)이 카드가 서 있는 일을 가려내는 데 쓴다 */
+  let todoSeen = { keys: [], load: {} };
   const TODO_ROOM = Object.freeze({ office: '사무실', subs: '구독', backup: '원클릭', bizplan: '사업계획서' });
   const todoRooms = (load, word) => joinNames(['office', 'subs', 'backup', 'bizplan'].filter(k => load[k] === word).map(k => TODO_ROOM[k]));
   function todoScene(state, scenes) {
     const live = todoLive(state, scenes);
-    if (!live) { if (todo.account) todoReset(); return null; }
+    if (!live) { todoSeen = { keys: [], load: {} }; if (todo.account) todoReset(); return null; }
     if (todo.account !== state.accountKey) { todoReset(); todo.account = state.accountKey; }
     const { queue, ai, later } = live;
+    todoSeen = { keys: queue.map(i => i.key), load: live.load };
     const has = key => queue.some(i => i.key === key);
     todo.skipped = todo.skipped.filter(has);
     if (todo.current && !has(todo.current)) {
@@ -822,13 +826,126 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const rows = at >= 0 ? [...set.rows.slice(0, at + 1), row, ...set.rows.slice(at + 1)] : [...set.rows, row];
     return { ...scene, settings: { ...set, rows } };
   }
+  /* ── 「알림함」(docs/디자인/솔리오_알림함_20261202/README.md, 장면과 기록은 solio-inbox.mjs) ──
+     지금 방 위에 겹쳐 서는 한 장이다. 뒤 방은 그대로 두고(todo.open · aside · prog를 건드리지 않는다) 화면이 보이지만 않게 가린다.
+     memo: 이 PC에 계정마다 적은 기록. rows: 마지막으로 센 줄(누른 줄을 찾고, 닫을 때 읽은 것으로 적는다). at: 열 때 있던 방.
+     resume: 알림함에서 설정을 열었다. 그 방을 닫으면 알림함으로 돌아온다. look: 그때 보일 설정 줄(화면이 그 줄까지 한 번 내린다) */
+  const freshInbox = () => ({ account: null, memo: null, open: false, all: false, at: '', resume: false, look: null, rows: [] });
+  let inboxLooks = 0;
+  let inbox = freshInbox();
+  const inboxPlace = () => [prog, aside || '', todo.open ? 1 : 0].join('|');
+  function inboxMemo(accountKey) {
+    if (inbox.account !== accountKey) {
+      // 계정이 바뀌어도 앞 계정에서 보고 있던 줄은 그 계정의 기록에 읽은 것으로 남긴다
+      inboxShut();
+      inbox = freshInbox();
+      inbox.account = accountKey;
+      const raw = readStorage(storage, INBOX_KEY + accountKey);
+      inbox.memo = inboxMemoRead(raw, now());
+      // 처음 켠 때(base)를 바로 적는다. 그래야 다음에 켰을 때 그사이 일어난 일이 새 알림이 된다
+      if (!raw) writeStorage(storage, INBOX_KEY + accountKey, JSON.stringify(inbox.memo));
+    }
+    return inbox.memo;
+  }
+  function inboxSave(memo) {
+    if (memo === inbox.memo || !inbox.account) return;
+    inbox.memo = memo;
+    writeStorage(storage, INBOX_KEY + inbox.account, JSON.stringify(memo));
+  }
+  /* 닫는다(그리지 않는다). 열려 있던 동안 선 줄을 읽은 것으로 적는다. 다른 방이나 공간, 계정으로 가는 길이 모두 부른다(설계 검토 1) */
+  function inboxShut() {
+    inbox.resume = false;
+    if (!inbox.open) return false;
+    inbox.open = false; inbox.all = false;
+    inboxSave(inboxRead(inbox.memo, inbox.rows.map(r => r.key), now()));
+    inbox.rows = inbox.rows.map(r => (r.fresh ? { ...r, fresh: false } : r));
+    return true;
+  }
+  function inboxOpen() {
+    const state = machine.read();
+    if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey || busyAction !== null) return false;
+    if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
+    inboxMemo(state.accountKey);
+    inbox.open = true; inbox.all = false; inbox.resume = false; inbox.at = inboxPlace();
+    focus('inbox');
+    render();
+    return true;
+  }
+  /* 「돌아가기」 · Esc · 단추를 다시 누름. 뒤에 있던 방이 그대로 보이고 초점은 알림 단추로 간다 */
+  function inboxBack() {
+    if (!inboxShut()) return false;
+    focus('inbox-btn');
+    render();
+    return true;
+  }
+  /* 알림함의 장면. 닫혀 있어도 새 알림 수를 센다. 회원이 아니면 null이고 단추도 서지 않는다 */
+  function inboxOf(state, scenes, programs, at, t) {
+    if (!memberShown(state) || !state.accountKey) { if (inbox.account) { inboxShut(); inbox = freshInbox(); } return null; }
+    const time = now(), res = key => (readApi[key] && reads[key].account === state.accountKey ? reads[key].result : null);
+    let version = '';
+    try { version = roomOptions.environment?.()?.version || ''; } catch { version = ''; }
+    const facts = inboxFacts({ subs: sol.account === state.accountKey ? sol.snapshot : null, bizplan: res('bizplan'), backup: scenes.backup, backupRaw: res('backup'), office: res('office'), version }, time);
+    let memo = inboxStep(inboxMemo(state.accountKey), facts, time);
+    // 사람이 모르는 길(원클릭 화면이 열려 그 방으로 데려감 따위)로 방이 바뀌었으면 알림함을 닫는다
+    if (inbox.open && inbox.at !== inboxPlace()) { inboxSave(memo); inboxShut(); memo = inbox.memo; }
+    const set = { queue: todoSeen.keys, cards: !!frMemo(state.accountKey) && !fr.open, rooms: ['subs', 'bizplan', 'settings', ...programs.map(p => p.key)] };
+    let rows = inboxRows({ memo, facts, ...set }, time);
+    // 이미 눈앞에 있던 것은 새 알림이 아니다: 카드로 서 있는 일, 첫 화면 「오늘 솔리오가 끝낸 일」에 선 맡긴 일, 열려 있는 사업계획서 방의 결과
+    const front = clientMode() === 'app' && layerFor(state, 'app') === 'app' && !inbox.open && !aside && !switchOpen && !isHidden(), seen = rows.filter(r => r.card).map(r => r.key);
+    if (front && todo.open) seen.push(...(t?.done || []).map(d => d.key).filter(k => k.startsWith('task:')));
+    if (front && !todo.open && at === 'bizplan') seen.push(...rows.filter(r => r.fresh && (r.key.startsWith('biz:') || r.key.startsWith('bizfail:'))).map(r => r.key));
+    const read = inboxRead(memo, seen, time);
+    if (read !== memo) { memo = read; rows = inboxRows({ memo, facts, ...set }, time); }
+    inboxSave(memo);
+    inbox.rows = rows;
+    return { ...(aside === 'settings' && inbox.look ? { look: inbox.look } : {}), ...inboxScene({ rows, open: inbox.open, all: inbox.all, todo: t?.count || 0, done: t?.done?.length || 0, load: todoSeen.load, names: TODO_ROOM }) };
+  }
+  /* 첫 화면의 그 카드로 간다. 카드가 줄에서 빠졌으면 줄의 앞 카드다 */
+  function openTodoCard(key) {
+    if (!todoStart({ keepFocus: true })) return false;
+    if (todoSeen.keys.includes(key)) { todo.current = key; todo.skipped = todo.skipped.filter(k => k !== key); todo.copied = null; todo.waiting = null; todo.busy = null; todo.note = ''; }
+    focus('todo-head');
+    render();
+    return true;
+  }
+  function inboxSettings(key) {
+    openAside('settings', { back: { key, act: '' } });
+    if (aside !== 'settings') return false;
+    inbox.look = { key, seq: ++inboxLooks };
+    render();
+    return true;
+  }
+  function inboxGo(row) {
+    const a = row?.act;
+    if (!a) return false;
+    if (a.todo) return openTodoCard(a.todo);
+    if (a.room === 'bizplan') return openBizplan();
+    if (a.room === 'settings') return inboxSettings('update');
+    if (!roomGo(a.room, { keepFocus: a.room === 'office' })) return false;
+    // 맡긴 일이면 사무실이 그 일의 부서 대화를 고르고 그 말로 간다(카드의 「사무실에서 보기」와 같다)
+    if (a.room === 'office') { focus('office-head'); if (a.task) void office.handle({ act: 'chat-task', arg: a.task }); render(); }
+    return true;
+  }
+  function inboxAct(arg) {
+    const state = machine.read();
+    if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state)) return false;
+    if (arg === 'toggle') return inbox.open ? inboxBack() : inboxOpen();
+    if (!inbox.open) return false;
+    if (arg === 'close') return inboxBack();
+    if (arg === 'more') { inbox.all = true; render(); return true; }
+    if (arg === 'reload') { todoReload(); return true; }
+    // 「배너와 조용한 시간 설정」: 설정 방의 「알림」 줄을 펴서 연다. 닫으면 알림함으로 돌아온다
+    if (arg === 'settings') { inbox.resume = inboxSettings('notice'); return inbox.resume; }
+    return arg.startsWith('row:') ? inboxGo(inbox.rows.find(r => r.key === arg.slice(4))) : false;
+  }
+  function todoReload() { syncRead('office', { again: true }); syncRead('backup', { again: true }); syncRead('bizplan', { again: true }); void reread(); render(); }
   /* 카드의 단추(data-orb-arg는 단추의 id다). 동작은 그 방이 이미 가진 길을 그대로 부른다 */
   function todoAct(id) {
     const state = machine.read();
     if (!todo.open || clientMode() !== 'app' || space !== 'solio') return false;
     if (id === 'again') { todo.skipped = []; todo.current = null; render(); return true; }
     // 못 불러온 방을 다시 읽는다. 읽히면 그 방의 일이 줄에 다시 선다
-    if (id === 'reload') { syncRead('office', { again: true }); syncRead('backup', { again: true }); syncRead('bizplan', { again: true }); void reread(); render(); return true; }
+    if (id === 'reload') { todoReload(); return true; }
     const live = todoLive(state, readScenes(state));
     const item = live?.queue.find(i => i.key === todo.current);
     const a = item?.acts.find(x => x.id === id);
@@ -924,6 +1041,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function todoStart({ keepFocus = false } = {}) {
     const state = machine.read();
     if (clientMode() !== 'app' || space !== 'solio' || !memberShown(state)) return false;
+    inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
     if (aside) { aside = null; rooms.close(); }
     asideBack = null;
@@ -967,6 +1085,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (key === 'todo') return todoStart({ keepFocus });
     if (key === 'bizplan') return openBizplan();
     if (key !== 'subs' && !programsFor(state, readScenes(state)).some(p => p.key === key)) return false;
+    inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
     if (todo.open) { todo.open = false; todo.paused = !!todo.current; }
     if (aside) { aside = null; rooms.close(); }
@@ -982,6 +1101,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function openBizplan({ line = null } = {}) {
     const state = machine.read();
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey) return false;
+    inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
     if (todo.open) { todo.open = false; todo.paused = !!todo.current; }
     if (aside) { aside = null; rooms.close(); }
@@ -1012,10 +1132,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const seg = officeOn ? { on: t && !t.open && !aside && at === 'office' ? 'office' : 'work', alert: !!officeOn.alert } : null;
       // 사업계획서 방: 열림과 카드에서 온 줄. account가 바뀌면 화면이 방을 새로 세워 앞 계정의 판이 남지 않게 한다
       const bizplan = memberShown(state) && state.accountKey ? { open: at === 'bizplan', account: state.accountKey, focus: bizFocus } : null;
-      return { space, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, bizplan,
+      return { space, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, bizplan, inbox: inboxOf(state, scenes, programs, at, t),
         canOpenEstimate: memberShown(state) && typeof options.onOpenEstimate === 'function', estimateError };
     }
-    // 다른 공간으로 가면 사업계획서 방을 닫는다(솔리오 안의 방이다)
+    // 다른 공간으로 가면 알림함과 사업계획서 방을 닫는다(솔리오 안의 방이다)
+    inboxShut();
     if (prog === 'bizplan') { prog = 'subs'; bizFocus = null; }
     // 다른 공간으로 가면 카드와 「다음 일」을 거둔다(솔리오 안의 일이다)
     if (todo.open || todo.paused) { todo.open = false; todo.paused = false; todo.current = null; todo.skipped = []; todo.went = null; todo.copied = null; todo.waiting = null; todo.busy = null; todo.note = ''; }
@@ -1071,6 +1192,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const mode = clientMode();
     const holding = state.phase === 'entered' && navigationHoldActive;
     const layer = layerFor(state, mode);
+    // 로그인 화면이나 옛 화면으로 바뀌면 알림함을 닫는다
+    if (mode !== 'app') inboxShut();
     // 방 장면을 먼저 짓는다. 펼침의 방 목록이 그 장면(보이는 방, 할 일 수)을 쓴다
     const room = mode === 'portal' ? null : roomScene(state);
     const scene = {
@@ -1485,7 +1608,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function syncBackupDoor(scene) {
     const api = readApi.backup;
     if (!api || typeof api.place !== 'function') return;
-    const roomOn = !!scene && !disposed && scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'backup' && !aside && !switchOpen && !legacyKind && !todo.open
+    const roomOn = !!scene && !disposed && scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'backup' && !aside && !switchOpen && !legacyKind && !todo.open && !inbox.open
       && busyAction === null && !isHidden() && orbAt === 'home' && orbTarget === 'home' && !!scene.room?.backup?.visible;
     const door = roomOn ? scene.room?.backup?.door : null;
     let top = 0;
@@ -1504,7 +1627,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const api = readApi.workflows;
     if (!api || typeof api.place !== 'function') return;
     boardScene = scene || null;
-    const roomOn = !!scene && !disposed && scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'workflows' && !aside && !switchOpen && !legacyKind && !todo.open
+    const roomOn = !!scene && !disposed && scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'workflows' && !aside && !switchOpen && !legacyKind && !todo.open && !inbox.open
       && busyAction === null && !isHidden() && orbAt === 'home' && orbTarget === 'home' && !!scene.room?.workflows?.visible;
     let top = 0, bottom = 0;
     if (roomOn) { let at = null; try { at = view.workflowBoardTop?.(); } catch { at = null; } if (Number.isFinite(at)) top = Math.max(0, Math.min(160, Math.round(at))); }
@@ -2369,6 +2492,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
 
   function openLegacy(kind, extra) {
     if (disposed || typeof options.onOpenLegacy !== 'function' || clientMode() === 'portal') return;
+    inboxShut();
     // 먼저 옛 화면 모습(legacy)으로 바꿔 옛 런처의 잠금을 푼 뒤 연다. 그래야 옛 런처가 그 보기 제목으로 초점을 옮긴다(검수 A4)
     const wasSwitch = switchOpen;
     switchOpen = false;
@@ -2394,6 +2518,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (disposed || clientMode() === 'portal' || busyAction !== null || !ASIDE_ROOMS.includes(name)) return;
     // 내 계정 방은 회원에게만 있다(손님의 펼침에는 「계정」이 없다)
     if (name === 'account' && (!rooms.hasAccount() || !memberShown(machine.read()))) return;
+    // 설정 안에서 다른 곁방에 다녀오는 동안에는 「알림함으로 돌아오기」를 잊지 않는다
+    const again = inbox.resume && !!parent;
+    inboxShut();
+    inbox.resume = again;
     // 카드가 서 있는 동안 펼침에서 방을 열면 카드를 접고 머리 줄의 「다음 일」로 남긴다. 그 방을 닫으면 첫 화면(카드)으로 돌아간다
     if (!parent) asideBack = todo.open || (aside && asideBack === 'todo') ? 'todo' : null;
     if (todo.open) { todo.open = false; todo.paused = !!todo.current; }
@@ -2412,8 +2540,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   /* 방을 닫으면 있던 방으로 돌아가고, 초점은 방을 연 자리로 간다. 그 자리가 보이지 않으면 구 단추다 */
   function closeAside({ focusBack = true } = {}) {
     if (!aside) return false;
+    // 알림함의 「배너와 조용한 시간 설정」으로 연 방이면 닫을 때 알림함으로 돌아온다(그 방 안에서 다른 방에 다녀와도 같다)
+    const inboxAgain = inbox.resume && focusBack;
     // 연 방으로 돌아가는 것은 사람이 「돌아가기」 · Esc로 닫을 때뿐이다. 조용히 닫으면(focusBack 거짓) 그대로 닫는다(카본 A2)
-    if (focusBack && asideParent && aside !== asideParent.name) { const p = asideParent; asideParent = null; openAside(p.name, { back: { key: p.key, act: p.act } }); if (aside === p.name) return true; }
+    if (focusBack && asideParent && aside !== asideParent.name) { const p = asideParent; asideParent = null; openAside(p.name, { back: { key: p.key, act: p.act } }); inbox.resume = inboxAgain; if (aside === p.name) return true; }
     asideParent = null;
     const back = asideBack;
     asideBack = null;
@@ -2421,7 +2551,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     rooms.close();
     // 첫 화면(카드)에서 연 방이면 첫 화면으로 돌아간다. 카드에서 그 방으로 간 일이 남아 있으면 「다음 일」처럼 줄 끝으로 보낸다(todoStart).
     // 초점은 방을 연 자리(없으면 구 단추)로 간다. 카드의 꽉 찬 단추로 보내면 다음 Enter가 그 일을 해 버린다
-    if (back === 'todo' && focusBack && todoStart({ keepFocus: true })) { focus('aside-return'); render(); return true; }
+    inbox.resume = false;
+    if (back === 'todo' && focusBack && todoStart({ keepFocus: true })) { if (inboxAgain && inboxOpen()) return true; focus('aside-return'); render(); return true; }
+    if (inboxAgain && inboxOpen()) return true;
     if (focusBack) focus('aside-return');
     render();
     return true;
@@ -2701,6 +2833,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const state = machine.read();
     const programs = programsFor(state, readScenes(state));
     if (!programs.some(p => p.key === name)) return false;
+    inboxShut();
     // 오브제를 누르면 열려 있던 방을 닫는다(시안 1343~1345행)
     const hadAside = aside !== null;
     if (hadAside) { aside = null; rooms.close(); }
@@ -2911,6 +3044,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 「처음 안내」 카드(solio-firstrun.mjs): 단추의 낱말과 끌어 놓은 계획서 파일
       case 'firstrun': return firstrunAct(payload);
       case 'firstrun-drop': return payload && typeof payload.length === 'number' && payload.length > 0 ? firstrunPlan(payload) : false;
+      // 「알림함」(solio-inbox.mjs): 머리 오른쪽 단추, 알림함 안의 단추와 줄
+      case 'inbox': return inboxAct(typeof payload === 'string' ? payload : '');
       // 「SOLIO ⌄」 펼침의 방 목록과 머리의 「일감 · 사무실」 젤리 홈(솔리오_첫화면_20261201)
       case 'room-go': return roomGo(typeof payload === 'string' ? payload : '');
       case 'seg': return payload === 'office' ? roomGo('office', { keepFocus: true }) : payload === 'work' ? todoStart({ keepFocus: true }) : false;
@@ -2950,6 +3085,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     }
     if (switchOpen) { closeSwitch({ focusHere: true }); return true; }
     if (legacyKind) { closeLegacy(); return true; }
+    // 알림함은 지금 방 위에 선다. 그 뒤 방의 것(되돌리기, 곁방, 처음 안내)보다 먼저 닫는다
+    if (inbox.open && space === 'solio') return inboxBack();
     // 시스템 건강에서 한 번 누른 「되돌리기」는 Esc로 거둔다
     if (rsi.armed && space === 'solio' && prog === 'rsi' && !aside) { rsi.armed = null; render(); return true; }
     // 카드는 첫 화면이라 Esc로 접지 않는다(솔리오_첫화면_20261201)

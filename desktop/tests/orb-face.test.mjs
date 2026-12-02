@@ -1790,7 +1790,8 @@ test('while the fan is open the hidden name, the object row and the dimmed rooms
   const src = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
   assert.match(src, /const back = \[app\.nameBtn, app\.rail, app\.seg, app\.solio, app\.backup, app\.visits, app\.health, app\.workflows, app\.office, bizRoom, app\.space, app\.todoBar, app\.todo, frEl, app\.todoDone, \.\.\.Object\.values\(app\.asides\)\.map\(a => a\.room\)\]\.filter\(Boolean\);/, 'the rooms opened from the fan leave the Tab order too, the office room, the 사업계획서 room, the 한 번에 처리 bar and card, the 처음 안내 card, the 일감 · 사무실 groove and the finished list among them (공간 지도 검수 c FA1, solio-todo 카본 A3, 솔리오_첫화면_20261201, 처음 안내 12-02)');
   assert.match(src, /if \(open\) \{ const a = doc\.activeElement; if \(a && back\.some\(x => x\.contains\(a\)\)\) \{ fanReturn = f\.pin \? null : a; app\.orbBtn\.focus/, 'focus inside them moves to the visible orb before they turn inert');
-  assert.match(src, /for \(const x of back\) if \(x\.inert !== open\) x\.inert = open;/);
+  // 알림함이 선 동안에는 가려진 방도 함께 빠진다(솔리오_알림함_20261202). 머리 줄의 단추는 그대로 쓴다
+  assert.match(src, /for \(const x of back\) \{ const off = open \|\| ibCovered\.includes\(x\); if \(x\.inert !== off\) x\.inert = off; \}/);
   assert.match(src, /\[\.\.\.root\.querySelectorAll\('\.more\.open:not\(\.fixed\)'\)\]\.some\(m => !m\.closest\('\[hidden\]'\)\)/, 'a pinned row left in a hidden room does not swallow Esc, and a row that always stays open (사무실 대화 짜임) is not one to fold');
 });
 

@@ -14,6 +14,7 @@ import { createOssView } from './office-oss-view.mjs';
 import { FINISHED_SHOWN } from './solio-finished.mjs';
 import { mountSolioBizplan } from './solio-bizplan-view.mjs';
 import { mountSolioFirstrun } from './solio-firstrun-view.mjs';
+import { mountSolioInbox } from './solio-inbox-view.mjs';
 
 export const PORTAL_STATE_EVENT = 'synk:portal-state';
 export const QA_GUEST_EVENT = 'synk:qa-guest-entry';
@@ -148,6 +149,7 @@ function markup() {
       <button class="quiet band-close" type="button" data-orb-act="band-close" hidden>PULSE 닫기</button>
     </div>
     <div class="todo-bar" data-todo-bar hidden><span class="todo-n" data-todo-n></span><button class="todo-go" type="button" data-orb-act="todo-start" data-todo-go>1순위부터 처리</button></div>
+    <button class="inbox-btn" type="button" data-orb-act="inbox" data-orb-arg="toggle" data-inbox-btn aria-expanded="false" aria-controls="orb-inbox" aria-label="알림" hidden><span>알림</span><b data-inbox-n hidden></b></button>
     <p class="bak-alone bak-alone-app" data-bak-alone-app hidden><span>이 계정에서는 업무 백업 방을 열 수 없습니다.</span><button class="quiet" type="button" data-orb-act="backup-alone">백업 창 따로 열기</button></p>
     <div class="fan" role="group" aria-label="갈 수 있는 공간과 계정" data-orb-fan><p class="fan-error" role="alert" data-fan-error></p><p class="fan-lead" role="status" data-fan-lead></p></div>
     <div class="room room-top" data-room="solio">
@@ -270,6 +272,7 @@ function markup() {
         <p class="done-ai" data-done-ai hidden></p>
       </section>
     </div>
+    <section class="room-inbox" id="orb-inbox" data-room="solio-inbox" aria-labelledby="orb-inbox-say" hidden></section>
     ${ASIDE_NAMES.map(asideMarkup).join('')}
     <div class="room" data-room="space">
       <p class="say rise" style="--i:1"><span data-space-say></span><span class="then" data-space-then></span></p>
@@ -386,6 +389,29 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
 
   /* 솔리오 「처음 안내」(solio-firstrun-view.mjs). 처음 한 번만 카드 더미 맨 앞에 앞 카드 대신 선다. 끌어 놓은 계획서 파일만 컨트롤러로 넘긴다 */
   const frEl = $('[data-firstrun]');
+  /* 솔리오 「알림함」(solio-inbox-view.mjs). 머리 오른쪽 글자 단추와, 지금 방 위에 크게 서는 한 장이다. 뒤 방은 숨기지 않고 가린다(내린 자리와 펼친 것이 남게) */
+  const ibEl = $('[data-room="solio-inbox"]'), ibBtn = $('[data-inbox-btn]');
+  const ibView = mountSolioInbox(ibEl, ibBtn, { doc });
+  let ibWidth = '', ibCovered = [], ibLook = 0;
+  /* 그 줄이 방 안에 들게 바로 내린다(미끄러지지 않는다). 줄 안쪽이 다 펴진 뒤 한 번 더 맞추되, 그사이 사람이 내렸으면 그대로 둔다 */
+  function lookAtRow(b) {
+    const r = b?.closest?.('.room');
+    if (!r) return;
+    const put = () => { if (disposed || !b.isConnected || r.hidden) return -1; r.scrollTop = Math.max(0, b.offsetTop - 44); return r.scrollTop; };
+    win.setTimeout?.(() => { const at = put(); if (at >= 0) win.setTimeout?.(() => { if (Math.abs(r.scrollTop - at) < 2) put(); }, 460); }, 60);
+  }
+  function renderInbox(sc) {
+    const open = ibView.render(sc);
+    if (open) { if (stageEl.dataset.inbox !== '1') stageEl.dataset.inbox = '1'; } else if ('inbox' in stageEl.dataset) {
+      delete stageEl.dataset.inbox;
+      // 가렸던 방을 바로 풀어 둔다. 이어서 서는 방(알림 설정 따위)이 이번 그리기에서 초점을 받을 수 있다
+      if (stageEl.dataset.fan !== '1') for (const x of ibCovered) x.inert = false;
+      ibCovered = [];
+    }
+    // 「할 일 N」 줄이 이 단추만큼 왼쪽으로 물러난다(solio-inbox.css)
+    const w = sc && ibBtn.offsetWidth ? ibBtn.offsetWidth + 12 + 'px' : '';
+    if (w !== ibWidth) { ibWidth = w; if (w) stageEl.style.setProperty('--ib-w', w); else stageEl.style.removeProperty('--ib-w'); }
+  }
   const frView = mountSolioFirstrun(frEl, { doc, onDrop: files => onAction('firstrun-drop', files), reduced: () => reduced() });
 
   let disposed = false;
@@ -1081,6 +1107,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (app.bandClose) { app.bandClose.hidden = !s.bandClose; if (s.bandCloseLabel) setText(app.bandClose, s.bandCloseLabel); }
     renderShare(s.share || null);
     if (!room) {
+      renderInbox(null);
       renderTodo(null);
       renderRail(s, [], null);
       renderSeg(s);
@@ -1110,6 +1137,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 방은 「SOLIO ⌄」 펼침의 방 목록으로 옮겼고 사무실은 머리의 젤리 홈이다(솔리오_첫화면_20261201, 결정 12-01 「첫 화면 가」). 오브제 줄은 세우지 않는다
     renderRail(s, [], prog);
     renderSeg(s);
+    renderInbox(solio && s.layer === 'app' && s.mode === 'app' ? room.inbox || null : null);
     placeTodoBar();
     for (const [name, r] of Object.entries(readRooms)) renderRead(r, solio ? room[name] : null);
     // 가려진 방에서 그린 판은 줄 위치가 0이다. 원클릭 방이 보이면 작은 구를 그 자리에서 다시 놓는다(Fable F3)
@@ -1121,6 +1149,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       lastProg = prog;
     }
     renderAsides(asideName, s.rooms);
+    // 알림함에서 연 설정은 그 줄(알림 · 업데이트)까지 한 번 내린다. 줄이 창 아래에 있으면 초점만으로는 보이지 않는다
+    const look = solio && asideName === 'settings' ? room.inbox?.look || null : null;
+    if (look && look.seq !== ibLook) { ibLook = look.seq; lookAtRow(rowByKey(app.asides.settings.rows, look.key)); }
     // 방이 가려진 동안(옛 화면, 다른 공간) 스크롤은 사건 없이 0으로 돌아온다. 그릴 때마다 위쪽 흐림 표시를 지금 스크롤에 맞춘다(0.4.97 검수 A3)
     for (const r of [app.solio, app.backup, app.visits, app.health, app.workflows, app.rsi, app.office, todoWrap, ...Object.values(app.asides).map(a => a.room)]) if (r.classList.contains('scrolled') && !(r.scrollTop > 0)) r.classList.remove('scrolled');
     layers.app.setAttribute('aria-label', solio ? '솔리오' : room.space === 'workspace' ? 'Workspace' : 'PULSE');
@@ -1202,9 +1233,16 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const bar = app.todoBar;
     if (!bar) return;
     const was = bar.classList.contains('low');
-    if (bar.hidden || app.rail.hidden) { if (was) bar.classList.remove('low'); return; }
+    if (bar.hidden) { if (was) bar.classList.remove('low'); return; }
     if (was) bar.classList.remove('low');
-    const b = bar.getBoundingClientRect(), r = app.rail.getBoundingClientRect();
+    const b = bar.getBoundingClientRect();
+    // 오브제 줄이 없으면 머리 왼쪽의 이름과 젤리 홈에 닿는지만 본다. 「알림」 단추가 오른쪽에 서서 줄이 그만큼 왼쪽에 있다
+    if (app.rail.hidden) {
+      const left = [app.nameBtn, app.seg].filter(x => x && !x.hidden).map(x => x.getBoundingClientRect()).filter(x => x.width > 0 && b.top < x.bottom && b.bottom > x.top);
+      if (b.width > 0 && left.some(x => x.right + RAIL_NAME.clear > b.left)) bar.classList.add('low');
+      return;
+    }
+    const r = app.rail.getBoundingClientRect();
     let right = r.right;
     for (const o of app.objs) {
       if (o.hidden) continue;
@@ -2075,10 +2113,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.workflows, app.office, bizRoom, app.space, app.todoBar, app.todo, frEl, app.todoDone, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
     // 시스템 건강 방(12-02)도 펼친 동안 Tab 차례에서 빠진다
     if (app.rsi) back.push(app.rsi);
+    back.push(ibBtn, ibEl);
+    // 알림함이 서 있으면 가려진 방들도 Tab 차례와 낭독기에서 빠진다(머리 줄의 단추는 그대로 쓴다)
+    ibCovered = 'inbox' in stageEl.dataset ? back.filter(x => x !== ibBtn && x !== ibEl && ![app.nameBtn, app.rail, app.seg, app.todoBar].includes(x)) : [];
     // 다가가 머물러 연(고정하지 않은) 펼침이면 옮기기 전 자리를 기억해 두고, 닫을 때 초점이 구에 그대로 있으면 그 자리로 돌려놓는다(최종 검수 F5)
     if (open) { const a = doc.activeElement; if (a && back.some(x => x.contains(a))) { fanReturn = f.pin ? null : a; app.orbBtn.focus?.({ preventScroll: true }); } }
     if (open && f.pin) fanReturn = null;
-    for (const x of back) if (x.inert !== open) x.inert = open;
+    for (const x of back) { const off = open || ibCovered.includes(x); if (x.inert !== off) x.inert = off; }
     for (const b of app.fan.querySelectorAll('button')) b.disabled = s.busy;
     if (had && hadKey && (s.busy || !had.isConnected)) fanRefocus = hadKey;
     if (!open) fanRefocus = null;
@@ -2616,6 +2657,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   function headingFor(s) {
     if (s.layer === 'ask') return s.ask.unconfigured ? '로그인 설정 확인' : '로그인 방법';
     if (s.layer === 'switch') return '공간 고르기';
+    if (s.layer === 'app' && s.room?.inbox?.open) return '알림';
     if (s.layer === 'app' && s.aside === 'manage') return '계정 관리';
     if (s.layer === 'app' && s.aside === 'account') return '내 계정';
     if (s.layer === 'app' && s.aside === 'settings') return '설정';
@@ -2715,6 +2757,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       // 처음 안내가 서 있으면 그 카드의 「이대로 시작」이다
       case 'todo': return (frView.shown() && frView.main()) || (!app.todo.hidden && (app.todoActs.querySelector('.todo-main') || app.todoHead)) || null;
       case 'firstrun': return (frView.shown() && frView.head()) || null;
+      // 알림함이 열리면 맨 위 문장, 닫히면 연 단추다
+      case 'inbox': return (ibView.shown() && ibView.head()) || null;
+      case 'inbox-btn': return isVisible(ibBtn) ? ibBtn : app.orbBtn;
       case 'todo-return': return isVisible(app.todoGo) ? app.todoGo : app.orbBtn;
       case 'office-head': return isVisible(app.offHead) ? app.offHead : null;
       // 「‹ 솔리오」로 돌아오면 카드의 문장(낭독기는 그 일부터 읽는다). 사업계획서 방이 열리면 그 방의 맨 위 문장, 아직 읽는 중이면 「‹ 솔리오」 · 방 자체다
@@ -2985,11 +3030,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (event.key === 'Escape') {
       if (mode === 'legacy' && (dialogOutside() || typing || (t && !root.contains(t) && t.closest?.('dialog')))) return;
       if (dialogOutside()) return;
+      // 알림함이 방 위에 서 있으면 그 뒤에 가려진 방의 서랍과 펼친 줄은 건드리지 않고 알림함(또는 그 위의 펼침)부터 닫는다(알림함 최종 검수 F1)
+      const behindInbox = 'inbox' in stageEl.dataset;
       // 사무실의 서랍이 열려 있으면 Esc는 서랍부터 닫는다. 초점이 서랍 밖에 있어도 같다(카본 화면 검수 A1)
-      if (mode === 'app' && !app.office.hidden && drawerOpen()) { setSide(false, { focus: !t || t === doc.body || app.offSide.contains(t) }); event.preventDefault(); return; }
+      if (!behindInbox && mode === 'app' && !app.office.hidden && drawerOpen()) { setSide(false, { focus: !t || t === doc.body || app.offSide.contains(t) }); event.preventDefault(); return; }
       // 펼친 줄이 있으면 Esc가 먼저 접는다(시안). 줄 안쪽에 있던 초점은 그 줄로 돌린다
       // 숨은 방에 남은 고정 줄은 보지 않는다. 보이는 방에 펼친 줄이 없으면 Esc는 원래 일을 한다(검수 A6)
-      if (mode === 'app' && scene?.layer === 'app' && !scene.fan?.open && [...root.querySelectorAll('.more.open:not(.fixed)')].some(m => !m.closest('[hidden]'))) {
+      if (!behindInbox && mode === 'app' && scene?.layer === 'app' && !scene.fan?.open && [...root.querySelectorAll('.more.open:not(.fixed)')].some(m => !m.closest('[hidden]'))) {
         const inMore = t?.closest?.('.more');
         // 보이는 방의 줄만 접는다. 방이 열린 동안 가려진 구독 방의 고정한 줄은 그대로 두어, 방을 닫으면 연 자리로 초점이 돌아간다
         for (const box of [...readBoxes, app.rows, ...asideBoxes]) if (!box.closest('[hidden]')) closeMores(true, box);
