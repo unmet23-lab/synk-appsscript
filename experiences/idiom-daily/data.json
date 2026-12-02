@@ -1,365 +1,93 @@
 {
  "version": 1,
  "items": [
-  {
-   "id": "파김치가 되다",
-   "idiom": "파김치가 되다",
-   "literal": "파로 담근 김치가 되다",
-   "answer": "몹시 지치다",
-   "wrong": [
-    "매운 음식을 잘 먹다",
-    "얼굴이 빨개지다"
-   ],
-   "dict": {
-    "headword": "파김치(가) 되다",
-    "sense": "몹시 지쳐서 기운이 아주 느른하게 되다.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=524618&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "체육 시간에 오래 달려서 [파김치가 됐어요].",
-    "say": "파김치가 됐어요"
-   },
-   "blankWrong": [
-    "바가지를 쓰다",
-    "엉덩이가 무겁다"
-   ]
-  },
-  {
-   "id": "그림의 떡",
-   "idiom": "그림의 떡",
-   "literal": "그림 속의 떡",
-   "answer": "가질 수 없는 것",
-   "wrong": [
-    "아주 쉬운 일",
-    "아주 맛있는 음식"
-   ],
-   "dict": {
-    "headword": "그림의 떡",
-    "sense": "아무리 마음에 들어도 이용할 수 없거나 차지할 수 없는 경우를 이르는 말.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=519950&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "그 운동화는 너무 비싸서 저한테는 [그림의 떡이에요].",
-    "say": "그림의 떡이에요"
-   },
-   "blankWrong": [
-    "바람을 넣다",
-    "원숭이도 나무에서 떨어진다"
-   ]
-  },
-  {
-   "id": "수박 겉 핥기",
-   "idiom": "수박 겉 핥기",
-   "literal": "수박 껍질을 핥기",
-   "answer": "겉만 대충 하기",
-   "wrong": [
-    "아주 꼼꼼하게 하기",
-    "맛있는 걸 아껴 먹기"
-   ],
-   "dict": {
-    "headword": "수박 겉 핥기",
-    "sense": "맛있는 수박을 먹는다는 것이 딱딱한 겉만 핥고 있다는 뜻으로, 사물의 속 내용은 모르고 겉만 건드리는 일을 비유적으로 이르는 말.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=529912&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "제 시험공부는 [수박 겉 핥기였어요].",
-    "say": "수박 겉 핥기였어요"
-   },
-   "blankWrong": [
-    "고래 싸움에 새우 등 터진다",
-    "찬물을 끼얹다"
-   ]
-  },
-  {
-   "id": "비행기를 태우다",
-   "idiom": "비행기를 태우다",
-   "literal": "비행기에 태우다",
-   "answer": "지나치게 칭찬하다",
-   "wrong": [
-    "약속을 어기다",
-    "아주 빨리 하다"
-   ],
-   "dict": {
-    "headword": "비행기(를) 태우다",
-    "sense": "남을 지나치게 칭찬하거나 높이 추어올려 주다.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=528938&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "제 그림을 보고 친구들이 [비행기를 태웠어요].",
-    "say": "비행기를 태웠어요"
-   },
-   "blankWrong": [
-    "오지랖이 넓다",
-    "도토리 키 재기"
-   ]
-  },
-  {
-   "id": "바가지를 쓰다",
-   "idiom": "바가지를 쓰다",
-   "literal": "(머리에) 바가지를 쓰다",
-   "answer": "값을 너무 비싸게 내다",
-   "wrong": [
-    "물건을 싸게 잘 사다",
-    "모자를 새로 사다"
-   ],
-   "dict": {
-    "headword": "바가지(를) 쓰다",
-    "sense": "요금이나 물건값을 실제 가격보다 비싸게 지불하여 억울한 손해를 보다.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=528171&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "축제에서 떡볶이를 샀는데 [바가지를 썼어요].",
-    "say": "바가지를 썼어요"
-   },
-   "blankWrong": [
-    "엉덩이가 무겁다",
-    "등잔 밑이 어둡다"
-   ]
-  },
-  {
-   "id": "바람을 넣다",
-   "idiom": "바람을 넣다",
-   "literal": "바람(공기)을 넣다",
-   "answer": "하고 싶게 부추기다",
-   "wrong": [
-    "몹시 화를 내다",
-    "몰래 비밀을 말하다"
-   ],
-   "dict": {
-    "headword": "바람(을) 넣다",
-    "sense": "남을 부추겨서 무슨 행동을 하려는 마음이 생기게 만들다.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=527932&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "친구가 [바람을 넣어서] 새 게임기를 샀어요.",
-    "say": "바람을 넣었어요"
-   },
-   "blankWrong": [
-    "원숭이도 나무에서 떨어진다",
-    "찬물을 끼얹다"
-   ]
-  },
-  {
-   "id": "사공이 많으면 배가 산으로 간다",
-   "idiom": "사공이 많으면 배가 산으로 간다",
-   "literal": "뱃사공이 많으면 배가 산으로 올라간다",
-   "answer": "저마다 우기면 일이 엉망이 된다",
-   "wrong": [
-    "사람이 많으면 일이 빨리 끝난다",
-    "산에 가면 기분이 좋아진다"
-   ],
-   "dict": {
-    "headword": "사공이 많으면 배가 산으로 간다[올라간다]",
-    "sense": "여러 사람이 저마다 제 주장대로 배를 몰려고 하면 결국에는 배가 물로 못 가고 산으로 올라간다는 뜻으로, 주관하는 사람 없이 여러 사람이 자기주장만 내세우면 일이 제대로 되기 어려움을 비유적으로 이르는 말.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=522176&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "조별 과제에서 다들 자기 말만 해서 [배가 산으로 갔어요].",
-    "say": "배가 산으로 갔어요"
-   },
-   "blankWrong": [
-    "깨가 쏟아지다",
-    "등잔 밑이 어둡다"
-   ]
-  },
-  {
-   "id": "오지랖이 넓다",
-   "idiom": "오지랖이 넓다",
-   "literal": "웃옷 앞자락(오지랖)이 넓다",
-   "answer": "남의 일에 참견을 잘하다",
-   "wrong": [
-    "돈을 잘 쓰다",
-    "겁이 아주 많다"
-   ],
-   "dict": {
-    "headword": "오지랖(이) 넓다",
-    "sense": "쓸데없이 지나치게 아무 일에나 참견하는 면이 있다.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=523327&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "제 짝은 [오지랖이 넓어서] 반 친구들 일에 다 참견해요.",
-    "say": "오지랖이 넓어요"
-   },
-   "blankWrong": [
-    "도토리 키 재기",
-    "파김치가 되다"
-   ]
-  },
-  {
-   "id": "엉덩이가 무겁다",
-   "idiom": "엉덩이가 무겁다",
-   "literal": "엉덩이가 무겁다",
-   "answer": "한번 앉으면 잘 안 일어나다",
-   "wrong": [
-    "말이 아주 많다",
-    "의자를 자주 부수다"
-   ],
-   "dict": {
-    "headword": "엉덩이가 무겁다[질기다]",
-    "sense": "한번 자리를 잡고 앉으면 좀처럼 일어나지 아니하다.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=530697&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "우리 형은 [엉덩이가 무거워서] 한번 앉으면 몇 시간씩 공부해요.",
-    "say": "엉덩이가 무거워요"
-   },
-   "blankWrong": [
-    "등잔 밑이 어둡다",
-    "그림의 떡"
-   ]
-  },
-  {
-   "id": "원숭이도 나무에서 떨어진다",
-   "idiom": "원숭이도 나무에서 떨어진다",
-   "literal": "원숭이도 나무에서 떨어진다",
-   "answer": "잘하는 사람도 실수한다",
-   "wrong": [
-    "늦게 시작해도 괜찮다",
-    "힘센 사람이 늘 이긴다"
-   ],
-   "dict": {
-    "headword": "원숭이도 나무에서 떨어진다",
-    "sense": "아무리 익숙하고 잘하는 사람이라도 간혹 실수할 때가 있음을 비유적으로 이르는 말.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=530843&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "1등도 실수할 수 있어요. [원숭이도 나무에서 떨어지잖아요].",
-    "say": "원숭이도 나무에서 떨어져요"
-   },
-   "blankWrong": [
-    "찬물을 끼얹다",
-    "수박 겉 핥기"
-   ]
-  },
-  {
-   "id": "고래 싸움에 새우 등 터진다",
-   "idiom": "고래 싸움에 새우 등 터진다",
-   "literal": "고래 싸움에 새우 등이 터진다",
-   "answer": "센 사람들 싸움에 약한 사람이 다친다",
-   "wrong": [
-    "바다는 위험하다",
-    "작아도 힘이 세다"
-   ],
-   "dict": {
-    "headword": "고래 싸움에 새우 등 터진다",
-    "sense": "강한 자들끼리 싸우는 통에 아무 상관도 없는 약한 자가 중간에 끼어 피해를 입게 됨을 비유적으로 이르는 말.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=525613&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "형들이 싸우는데 제가 혼났어요. [고래 싸움에 새우 등 터졌어요].",
-    "say": "새우 등 터졌어요"
-   },
-   "blankWrong": [
-    "깨가 쏟아지다",
-    "비행기를 태우다"
-   ]
-  },
-  {
-   "id": "도토리 키 재기",
-   "idiom": "도토리 키 재기",
-   "literal": "도토리끼리 키를 재다",
-   "answer": "다 비슷비슷하다",
-   "wrong": [
-    "키가 쑥쑥 자란다",
-    "작은 것이 더 소중하다"
-   ],
-   "dict": {
-    "headword": "도토리 키 재기",
-    "sense": "비슷비슷하여 견주어 볼 필요가 없음을 이르는 말.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=520737&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "우리 반 수학 점수는 다 [도토리 키 재기]예요.",
-    "say": "도토리 키 재기예요"
-   },
-   "blankWrong": [
-    "파김치가 되다",
-    "바가지를 쓰다"
-   ]
-  },
-  {
-   "id": "등잔 밑이 어둡다",
-   "idiom": "등잔 밑이 어둡다",
-   "literal": "등잔(기름 등) 바로 밑이 어둡다",
-   "answer": "가까이 있는 것을 더 모른다",
-   "wrong": [
-    "비밀은 꼭 들킨다",
-    "밤에는 불을 켜야 한다"
-   ],
-   "dict": {
-    "headword": "등잔 밑이 어둡다",
-    "sense": "대상에서 가까이 있는 사람이 도리어 대상에 대하여 잘 알기 어렵다는 말.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=520972&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "찾던 휴대폰이 바로 제 옆에 있었어요. [등잔 밑이 어둡네요].",
-    "say": "등잔 밑이 어둡네요"
-   },
-   "blankWrong": [
-    "그림의 떡",
-    "바람을 넣다"
-   ]
-  },
-  {
-   "id": "찬물을 끼얹다",
-   "idiom": "찬물을 끼얹다",
-   "literal": "찬물을 끼얹다",
-   "answer": "좋은 분위기를 깨다",
-   "wrong": [
-    "깜짝 선물을 주다",
-    "열심히 응원하다"
-   ],
-   "dict": {
-    "headword": "찬물을 끼얹다",
-    "sense": "잘되어 가고 있는 일에 뛰어들어 분위기를 흐리거나 공연히 트집을 잡아 헤살을 놓다.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=532101&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "다들 신났는데 동생이 숙제 얘기로 [찬물을 끼얹었어요].",
-    "say": "찬물을 끼얹었어요"
-   },
-   "blankWrong": [
-    "수박 겉 핥기",
-    "사공이 많으면 배가 산으로 간다"
-   ]
-  },
-  {
-   "id": "깨가 쏟아지다",
-   "idiom": "깨가 쏟아지다",
-   "literal": "깨가 쏟아지다",
-   "answer": "둘 사이가 아주 다정하고 재미있다",
-   "wrong": [
-    "크게 싸우다",
-    "돈을 많이 벌다"
-   ],
-   "dict": {
-    "headword": "깨가 쏟아지다",
-    "sense": "몹시 아기자기하고 재미가 나다.",
-    "source": "표준국어대사전",
-    "url": "https://stdict.korean.go.kr/search/searchView.do?word_no=520062&searchKeywordTo=3"
-   },
-   "example": {
-    "ko": "삼촌네 부부는 신혼이라 [깨가 쏟아져요].",
-    "say": "깨가 쏟아져요"
-   },
-   "blankWrong": [
-    "오지랖이 넓다",
-    "고래 싸움에 새우 등 터진다"
-   ]
-  }
+  {"id":"파김치가 되다","idiom":"파김치가 되다","literal":"파로 담근 김치가 되다","answer":"몹시 지치다","wrong":["매운 음식을 잘 먹다","얼굴이 빨개지다"],"dict":{"headword":"파김치(가) 되다","sense":"몹시 지쳐서 기운이 아주 느른하게 되다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=524618&searchKeywordTo=3"},"example":{"ko":"체육 시간에 오래 달려서 [파김치가 됐어요].","say":"파김치가 됐어요"},"blankWrong":["바가지를 쓰다","엉덩이가 무겁다"]},
+  {"id":"그림의 떡","idiom":"그림의 떡","literal":"그림 속의 떡","answer":"가질 수 없는 것","wrong":["아주 쉬운 일","아주 맛있는 음식"],"dict":{"headword":"그림의 떡","sense":"아무리 마음에 들어도 이용할 수 없거나 차지할 수 없는 경우를 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=519950&searchKeywordTo=3"},"example":{"ko":"그 운동화는 너무 비싸서 저한테는 [그림의 떡이에요].","say":"그림의 떡이에요"},"blankWrong":["바람을 넣다","원숭이도 나무에서 떨어진다"]},
+  {"id":"수박 겉 핥기","idiom":"수박 겉 핥기","literal":"수박 껍질을 핥기","answer":"겉만 대충 하기","wrong":["아주 꼼꼼하게 하기","맛있는 걸 아껴 먹기"],"dict":{"headword":"수박 겉 핥기","sense":"맛있는 수박을 먹는다는 것이 딱딱한 겉만 핥고 있다는 뜻으로, 사물의 속 내용은 모르고 겉만 건드리는 일을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=529912&searchKeywordTo=3"},"example":{"ko":"제 시험공부는 [수박 겉 핥기였어요].","say":"수박 겉 핥기였어요"},"blankWrong":["고래 싸움에 새우 등 터진다","찬물을 끼얹다"]},
+  {"id":"비행기를 태우다","idiom":"비행기를 태우다","literal":"비행기에 태우다","answer":"지나치게 칭찬하다","wrong":["약속을 어기다","아주 빨리 하다"],"dict":{"headword":"비행기(를) 태우다","sense":"남을 지나치게 칭찬하거나 높이 추어올려 주다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=528938&searchKeywordTo=3"},"example":{"ko":"제 그림을 보고 친구들이 [비행기를 태웠어요].","say":"비행기를 태웠어요"},"blankWrong":["도토리 키 재기","원숭이도 나무에서 떨어진다"]},
+  {"id":"바가지를 쓰다","idiom":"바가지를 쓰다","literal":"(머리에) 바가지를 쓰다","answer":"값을 너무 비싸게 내다","wrong":["물건을 싸게 잘 사다","모자를 새로 사다"],"dict":{"headword":"바가지(를) 쓰다","sense":"요금이나 물건값을 실제 가격보다 비싸게 지불하여 억울한 손해를 보다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=528171&searchKeywordTo=3"},"example":{"ko":"축제에서 떡볶이를 샀는데 [바가지를 썼어요].","say":"바가지를 썼어요"},"blankWrong":["엉덩이가 무겁다","등잔 밑이 어둡다"]},
+  {"id":"바람을 넣다","idiom":"바람을 넣다","literal":"바람(공기)을 넣다","answer":"하고 싶게 부추기다","wrong":["몹시 화를 내다","몰래 비밀을 말하다"],"dict":{"headword":"바람(을) 넣다","sense":"남을 부추겨서 무슨 행동을 하려는 마음이 생기게 만들다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=527932&searchKeywordTo=3"},"example":{"ko":"친구가 [바람을 넣어서] 새 게임기를 샀어요.","say":"바람을 넣었어요"},"blankWrong":["원숭이도 나무에서 떨어진다","손을 씻다"]},
+  {"id":"사공이 많으면 배가 산으로 간다","idiom":"사공이 많으면 배가 산으로 간다","literal":"뱃사공이 많으면 배가 산으로 올라간다","answer":"저마다 우기면 일이 엉망이 된다","wrong":["사람이 많으면 일이 빨리 끝난다","산에 가면 기분이 좋아진다"],"dict":{"headword":"사공이 많으면 배가 산으로 간다[올라간다]","sense":"여러 사람이 저마다 제 주장대로 배를 몰려고 하면 결국에는 배가 물로 못 가고 산으로 올라간다는 뜻으로, 주관하는 사람 없이 여러 사람이 자기주장만 내세우면 일이 제대로 되기 어려움을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=522176&searchKeywordTo=3"},"example":{"ko":"조별 과제에서 다들 자기 말만 해서 [배가 산으로 갔어요].","say":"배가 산으로 갔어요"},"blankWrong":["깨가 쏟아지다","손이 맵다"]},
+  {"id":"오지랖이 넓다","idiom":"오지랖이 넓다","literal":"웃옷 앞자락(오지랖)이 넓다","answer":"남의 일에 참견을 잘하다","wrong":["돈을 잘 쓰다","겁이 아주 많다"],"dict":{"headword":"오지랖(이) 넓다","sense":"쓸데없이 지나치게 아무 일에나 참견하는 면이 있다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=523327&searchKeywordTo=3"},"example":{"ko":"제 짝은 [오지랖이 넓어서] 반 친구들 일에 다 참견해요.","say":"오지랖이 넓어요"},"blankWrong":["도토리 키 재기","국수를 먹다"]},
+  {"id":"엉덩이가 무겁다","idiom":"엉덩이가 무겁다","literal":"엉덩이가 무겁다","answer":"한번 앉으면 잘 안 일어나다","wrong":["말이 아주 많다","의자를 자주 부수다"],"dict":{"headword":"엉덩이가 무겁다[질기다]","sense":"한번 자리를 잡고 앉으면 좀처럼 일어나지 아니하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=530697&searchKeywordTo=3"},"example":{"ko":"우리 형은 [엉덩이가 무거워서] 한번 앉으면 몇 시간씩 공부해요.","say":"엉덩이가 무거워요"},"blankWrong":["등잔 밑이 어둡다","손을 씻다"]},
+  {"id":"원숭이도 나무에서 떨어진다","idiom":"원숭이도 나무에서 떨어진다","literal":"원숭이도 나무에서 떨어진다","answer":"잘하는 사람도 실수한다","wrong":["늦게 시작해도 괜찮다","힘센 사람이 늘 이긴다"],"dict":{"headword":"원숭이도 나무에서 떨어진다","sense":"아무리 익숙하고 잘하는 사람이라도 간혹 실수할 때가 있음을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=530843&searchKeywordTo=3"},"example":{"ko":"1등도 실수할 수 있어요. [원숭이도 나무에서 떨어지잖아요].","say":"원숭이도 나무에서 떨어져요"},"blankWrong":["찬물을 끼얹다","손이 맵다"]},
+  {"id":"고래 싸움에 새우 등 터진다","idiom":"고래 싸움에 새우 등 터진다","literal":"고래 싸움에 새우 등이 터진다","answer":"센 사람들 싸움에 약한 사람이 다친다","wrong":["바다는 위험하다","작아도 힘이 세다"],"dict":{"headword":"고래 싸움에 새우 등 터진다","sense":"강한 자들끼리 싸우는 통에 아무 상관도 없는 약한 자가 중간에 끼어 피해를 입게 됨을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525613&searchKeywordTo=3"},"example":{"ko":"형들이 싸우는데 제가 혼났어요. [고래 싸움에 새우 등 터졌어요].","say":"새우 등 터졌어요"},"blankWrong":["깨가 쏟아지다","배가 아프다"]},
+  {"id":"도토리 키 재기","idiom":"도토리 키 재기","literal":"도토리끼리 키를 재다","answer":"다 비슷비슷하다","wrong":["키가 쑥쑥 자란다","작은 것이 더 소중하다"],"dict":{"headword":"도토리 키 재기","sense":"비슷비슷하여 견주어 볼 필요가 없음을 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=520737&searchKeywordTo=3"},"example":{"ko":"우리 반 수학 점수는 다 [도토리 키 재기]예요.","say":"도토리 키 재기예요"},"blankWrong":["국수를 먹다","입이 짧다"]},
+  {"id":"등잔 밑이 어둡다","idiom":"등잔 밑이 어둡다","literal":"등잔(기름 등) 바로 밑이 어둡다","answer":"가까이 있는 것을 더 모른다","wrong":["비밀은 꼭 들킨다","밤에는 불을 켜야 한다"],"dict":{"headword":"등잔 밑이 어둡다","sense":"대상에서 가까이 있는 사람이 도리어 대상에 대하여 잘 알기 어렵다는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=520972&searchKeywordTo=3"},"example":{"ko":"찾던 휴대폰이 바로 제 옆에 있었어요. [등잔 밑이 어둡네요].","say":"등잔 밑이 어둡네요"},"blankWrong":["손을 씻다","입을 모으다"]},
+  {"id":"찬물을 끼얹다","idiom":"찬물을 끼얹다","literal":"찬물을 끼얹다","answer":"좋은 분위기를 깨다","wrong":["깜짝 선물을 주다","열심히 응원하다"],"dict":{"headword":"찬물을 끼얹다","sense":"잘되어 가고 있는 일에 뛰어들어 분위기를 흐리거나 공연히 트집을 잡아 헤살을 놓다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=532101&searchKeywordTo=3"},"example":{"ko":"다들 신났는데 동생이 숙제 얘기로 [찬물을 끼얹었어요].","say":"찬물을 끼얹었어요"},"blankWrong":["손이 맵다","배가 아프다"]},
+  {"id":"깨가 쏟아지다","idiom":"깨가 쏟아지다","literal":"깨가 쏟아지다","answer":"둘 사이가 아주 다정하고 재미있다","wrong":["크게 싸우다","돈을 많이 벌다"],"dict":{"headword":"깨가 쏟아지다","sense":"몹시 아기자기하고 재미가 나다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=520062&searchKeywordTo=3"},"example":{"ko":"삼촌네 부부는 신혼이라 [깨가 쏟아져요].","say":"깨가 쏟아져요"},"blankWrong":["손에 땀을 쥐다","발 벗고 나서다"]},
+  {"id":"국수를 먹다","idiom":"국수를 먹다","literal":"국수 한 그릇을 먹다","answer":"결혼식을 올리다","wrong":["시험에 합격하다","생일을 맞다"],"dict":{"headword":"국수(를) 먹다","sense":"결혼식 피로연에서 흔히 국수를 대접하는 데서, 결혼식을 올리는 일을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525562&searchKeywordTo=3"},"example":{"ko":"이모가 결혼한다고 해서 “그럼 언제 [국수 먹게 해 줄 거예요]?” 하고 식 날짜를 물었어요.","say":"언제 국수 먹게 해 줄 거예요?"},"blankWrong":["입이 짧다","발이 묶이다"]},
+  {"id":"손을 씻다","idiom":"손을 씻다","literal":"물로 두 손을 씻다","answer":"나쁜 일과 관계를 끊다","wrong":["남의 말을 자주 끊다","남의 비밀을 캐내다"],"dict":{"headword":"손(을) 씻다[털다]","sense":"부정적인 일이나 찜찜한 일에 대하여 관계를 청산하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=529773&searchKeywordTo=3"},"example":{"ko":"형이 게임에서 아이템을 판다고 사람들을 속이곤 했는데, 이제는 완전히 [손을 씻었어요].","say":"이제는 완전히 손을 씻었어요"},"blankWrong":["입을 모으다","머리를 맞대다"]},
+  {"id":"손이 맵다","idiom":"손이 맵다","literal":"손에서 고추처럼 매운맛이 나다","answer":"살짝 때려도 몹시 아프다","wrong":["남의 물건에 욕심을 내다","돈을 아끼지 않고 쓰다"],"dict":{"headword":"손(이) 맵다","sense":"손으로 슬쩍 때려도 몹시 아프다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=529781&searchKeywordTo=3"},"example":{"ko":"언니가 등을 살짝 쳤는데도 얼얼해요. 언니는 정말 [손이 매워요].","say":"손이 매워요"},"blankWrong":["배가 아프다","눈코 뜰 사이 없다"]},
+  {"id":"손에 땀을 쥐다","idiom":"손에 땀을 쥐다","literal":"손바닥에 땀방울을 쥐다","answer":"아슬아슬해서 몹시 조마조마하다","wrong":["승리를 미리 확신하다","결과에 실망해 포기하다"],"dict":{"headword":"손에 땀을 쥐다","sense":"아슬아슬하여 마음이 조마조마하도록 몹시 애달다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=529794&searchKeywordTo=3"},"example":{"ko":"결승전이 끝나기 직전까지 동점이라 [손에 땀을 쥐고] 봤어요.","say":"손에 땀을 쥐고 봤어요"},"blankWrong":["발 벗고 나서다","콧대가 높다"]},
+  {"id":"입이 짧다","idiom":"입이 짧다","literal":"입의 한쪽 끝에서 다른 쪽 끝까지가 짧다","answer":"음식을 많이 가리거나 조금 먹다","wrong":["말을 자주 끊다","비밀을 잘 지키다"],"dict":{"headword":"입이 밭다[짧다]","sense":"음식을 심하게 가리거나 적게 먹다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=531126&searchKeywordTo=3"},"example":{"ko":"동생은 [입이 짧아서] 좋아하는 만두도 두 개밖에 안 먹어요.","say":"입이 짧아요"},"blankWrong":["발이 묶이다","눈 가리고 아웅"]},
+  {"id":"입을 모으다","idiom":"입을 모으다","literal":"여러 사람의 입을 한데 모으다","answer":"여럿이 같은 의견을 말하다","wrong":["남의 말을 차례로 옮기다","의견이 달라 말다툼하다"],"dict":{"headword":"입(을) 모으다","sense":"여러 사람이 같은 의견을 말하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=531083&searchKeywordTo=3"},"example":{"ko":"우리 반 친구들은 축제에서 밴드 공연이 제일 좋았다고 [입을 모았어요].","say":"다들 입을 모았어요"},"blankWrong":["머리를 맞대다","코가 납작해지다"]},
+  {"id":"배가 아프다","idiom":"배가 아프다","literal":"배에 통증을 느끼다","answer":"남이 잘돼서 심술이 나다","wrong":["남의 잘못을 대신 후회하다","남의 비밀을 알고 싶어 하다"],"dict":{"headword":"배(가) 아프다","sense":"남이 잘되어 심술이 나다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=528262&searchKeywordTo=3"},"example":{"ko":"친구만 뽑혀서 축하한다고 말하면서도 속으로는 괜히 [배가 아팠어요].","say":"친구만 뽑혀서 괜히 배가 아팠어요"},"blankWrong":["눈코 뜰 사이 없다","콧대가 높다"]},
+  {"id":"발 벗고 나서다","idiom":"발 벗고 나서다","literal":"신발을 벗고 맨발로 나서다","answer":"어떤 일에 적극적으로 나서다","wrong":["일을 남에게 미루다","남의 공을 가로채다"],"dict":{"headword":"발 벗고 나서다","sense":"적극적으로 나서다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=521630&searchKeywordTo=3"},"example":{"ko":"축제 뒤에 치울 게 많았는데 옆 반 친구들까지 [발 벗고 나섰어요].","say":"발 벗고 나섰어요"},"blankWrong":["귀가 따갑다","코가 납작해지다"]},
+  {"id":"발이 묶이다","idiom":"발이 묶이다","literal":"두 발이 끈에 묶이다","answer":"어디로 가거나 활동할 수 없게 되다","wrong":["새로 온 곳에 정이 들다","가까운 길을 찾아내다"],"dict":{"headword":"발(이) 묶이다","sense":"몸을 움직일 수 없거나 활동할 수 없는 형편이 되다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=521627&searchKeywordTo=3"},"example":{"ko":"눈 때문에 비행기가 전부 취소돼서 공항에 [발이 묶였어요].","say":"발이 묶였어요"},"blankWrong":["눈 가리고 아웅","귀가 번쩍 뜨이다"]},
+  {"id":"머리를 맞대다","idiom":"머리를 맞대다","literal":"서로의 머리를 가까이 대다","answer":"함께 모여 의논하다","wrong":["남의 비밀을 퍼뜨리다","남의 생각을 그대로 따라 하다"],"dict":{"headword":"머리(를) 맞대다","sense":"어떤 일을 의논하거나 결정하기 위하여 서로 마주 대하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=527506&searchKeywordTo=3"},"example":{"ko":"축제 부스에서 뭘 팔지 정하려고 친구들과 [머리를 맞댔어요].","say":"머리를 맞댔어요"},"blankWrong":["코가 납작해지다","발목을 잡다"]},
+  {"id":"눈코 뜰 사이 없다","idiom":"눈코 뜰 사이 없다","literal":"눈과 코를 뜰 틈조차 없다","answer":"정신을 못 차릴 만큼 바쁘다","wrong":["눈치를 보며 기다리다","너무 지루해서 졸다"],"dict":{"headword":"눈코 뜰 사이 없다","sense":"정신 못 차리게 몹시 바쁘다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=526417&searchKeywordTo=3"},"example":{"ko":"축제 부스에서 주문도 받고 계산도 하느라 [눈코 뜰 사이가 없었어요].","say":"눈코 뜰 사이가 없었어요"},"blankWrong":["콧대가 높다","귀가 번쩍 뜨이다"]},
+  {"id":"눈에 불을 켜다","idiom":"눈에 불을 켜다","literal":"두 눈에 불을 밝히다","answer":"몹시 욕심을 내거나 관심을 쏟다","wrong":["정든 물건을 남에게 양보하다","들은 얘기를 금방 잊다"],"dict":{"headword":"눈에 불을 켜다","sense":"몹시 욕심을 내거나 관심을 기울이다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=526534&searchKeywordTo=3"},"example":{"ko":"한정판 스티커 하나를 갖고 싶어서 [눈에 불을 켜고] 찾아다녔어요.","say":"눈에 불을 켜고 찾았어요"},"blankWrong":["귀가 따갑다","어깨가 무겁다"]},
+  {"id":"눈 가리고 아웅","idiom":"눈 가리고 아웅","literal":"두 눈을 가리고 고양이처럼 아웅 소리를 내다","answer":"뻔한 수로 남을 속이려 하다","wrong":["남의 비밀을 끝까지 지켜 주다","자기 잘못을 먼저 인정하다"],"dict":{"headword":"눈 가리고 아웅","sense":"얕은수로 남을 속이려 한다는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=526454&searchKeywordTo=3"},"example":{"ko":"답을 베껴 놓고 글씨 색만 바꿔서 자기가 푼 척했대요. 그건 [눈 가리고 아웅]이잖아요.","say":"눈 가리고 아웅이잖아요"},"blankWrong":["귀가 번쩍 뜨이다","허리띠를 졸라매다"]},
+  {"id":"코가 납작해지다","idiom":"코가 납작해지다","literal":"코가 눌려서 평평해지다","answer":"무안을 당해 기가 꺾이다","wrong":["잘난 체하며 남을 얕보다","작은 일에도 쉽게 싫증을 내다"],"dict":{"headword":"코가 납작해지다","sense":"몹시 무안을 당하거나 기가 죽어 위신이 뚝 떨어지다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=532489&searchKeywordTo=3"},"example":{"ko":"제가 제일 빠르다고 큰소리쳤다가 꼴찌를 해서 [코가 납작해졌어요].","say":"코가 납작해졌어요"},"blankWrong":["발목을 잡다","손발이 맞다"]},
+  {"id":"콧대가 높다","idiom":"콧대가 높다","literal":"코의 가운데 솟은 부분이 높다","answer":"잘난 체하며 뽐내다","wrong":["남의 칭찬을 쑥스러워하다","무엇이든 겁부터 내다"],"dict":{"headword":"콧대(가) 높다","sense":"잘난 체하고 뽐내는 태도가 있다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=524527&searchKeywordTo=3"},"example":{"ko":"형은 자기가 게임을 제일 잘한다면서 초보랑은 같이 안 한대요. [콧대가 높아요].","say":"콧대가 높아요"},"blankWrong":["발등에 불이 떨어지다","머리털이 곤두서다"]},
+  {"id":"귀가 따갑다","idiom":"귀가 따갑다","literal":"귀가 바늘에 찔린 듯 따끔거리다","answer":"소리가 크고 날카로워 듣기 괴롭다","wrong":["작은 소리도 잘 알아듣다","남의 부탁을 쉽게 받아들이다"],"dict":{"headword":"귀(가) 따갑다","sense":"소리가 날카롭고 커서 듣기에 괴롭다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525531&searchKeywordTo=3"},"example":{"ko":"강당 스피커에서 삐 소리가 크게 나서 [귀가 따가웠어요].","say":"귀가 따가웠어요"},"blankWrong":["어깨가 무겁다","꼬리를 내리다"]},
+  {"id":"귀가 번쩍 뜨이다","idiom":"귀가 번쩍 뜨이다","literal":"감겼던 귀가 한순간에 확 열리다","answer":"들은 말에 단번에 마음이 끌리다","wrong":["비밀을 실수로 말하다","한번 들은 노래를 외우다"],"dict":{"headword":"귀가 번쩍 뜨이다","sense":"들리는 말에 선뜻 마음이 끌리다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525542&searchKeywordTo=3"},"example":{"ko":"좋아하는 밴드가 우리 학교에 온다는 말에 [귀가 번쩍 뜨였어요].","say":"귀가 번쩍 뜨였어요"},"blankWrong":["허리띠를 졸라매다","손발이 맞다"]},
+  {"id":"발목을 잡다","idiom":"발목을 잡다","literal":"손으로 발목을 붙잡다","answer":"어떤 일에 매여 벗어나지 못하게 하다","wrong":["상대의 실수를 눈감아 주다","낯선 곳에서 길을 찾아 주다"],"dict":{"headword":"발목(을) 잡다","sense":"어떤 일에 꽉 잡혀서 벗어나지 못하게 하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=521571&searchKeywordTo=3"},"example":{"ko":"친구들이랑 놀러 가고 싶었는데 밀린 숙제가 제 [발목을 잡았어요].","say":"숙제가 발목을 잡았어요"},"blankWrong":["혀를 내두르다","눈독을 들이다"]},
+  {"id":"발등에 불이 떨어지다","idiom":"발등에 불이 떨어지다","literal":"발등 위에 불덩이가 떨어지다","answer":"당장 해결해야 할 일이 닥치다","wrong":["하던 일이 뜻밖에 잘 풀리다","중요한 걱정이 사라지다"],"dict":{"headword":"발등에 불(이) 떨어지다","sense":"일이 몹시 절박하게 닥치다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=521733&searchKeywordTo=3"},"example":{"ko":"내일 아침까지 낼 과제를 아직 시작도 안 해서 [발등에 불이 떨어졌어요].","say":"발등에 불이 떨어졌어요"},"blankWrong":["꼬리를 내리다","국물도 없다"]},
+  {"id":"어깨가 무겁다","idiom":"어깨가 무겁다","literal":"어깨에 무거운 것이 얹힌 듯하다","answer":"맡은 책임이 커서 부담스럽다","wrong":["소원을 이뤄 마음이 놓이다","남의 말을 곧이곧대로 믿다"],"dict":{"headword":"어깨가 무겁다","sense":"무거운 책임을 져서 마음에 부담이 크다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=530199&searchKeywordTo=3"},"example":{"ko":"처음으로 우리 반 대표를 맡으니까 잘해야겠다는 생각에 [어깨가 무거워요].","say":"어깨가 무거워요"},"blankWrong":["골탕을 먹다","호박씨를 까다"]},
+  {"id":"허리띠를 졸라매다","idiom":"허리띠를 졸라매다","literal":"허리띠를 당겨 몸에 꼭 맞게 매다","answer":"씀씀이를 줄여 검소하게 살다","wrong":["돈을 빌려 남에게 나눠 주다","실수한 사람에게 책임을 묻다"],"dict":{"headword":"허리띠를 졸라매다","sense":"검소한 생활을 하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=533217&searchKeywordTo=3"},"example":{"ko":"용돈을 너무 많이 써서 이번 달은 [허리띠를 졸라매야 해요].","say":"허리띠를 졸라매야 해요"},"blankWrong":["손발이 맞다","뜸을 들이다"]},
+  {"id":"혀를 내두르다","idiom":"혀를 내두르다","literal":"혀를 입 밖으로 내어 이리저리 흔들다","answer":"너무 놀라거나 어이없어 말을 못 하다","wrong":["상대의 말을 중간에 끊다","남의 비밀을 널리 퍼뜨리다"],"dict":{"headword":"혀를 내두르다[두르다]","sense":"몹시 놀라거나 어이없어서 말을 못 하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=532945&searchKeywordTo=3"},"example":{"ko":"친구가 손을 폈는데 쥐고 있던 동전이 감쪽같이 사라졌어요. 다들 [혀를 내둘렀어요].","say":"혀를 내둘렀어요"},"blankWrong":["눈독을 들이다","국물도 없다"]},
+  {"id":"머리털이 곤두서다","idiom":"머리털이 곤두서다","literal":"머리카락이 위로 꼿꼿하게 서다","answer":"몹시 무섭거나 놀라 소름이 끼칠 만큼 긴장하다","wrong":["기쁜 소식을 듣고 웃음을 터뜨리다","매번 하던 일이 지루해지다"],"dict":{"headword":"머리털이 곤두서다","sense":"무섭거나 놀라서 날카롭게 신경이 긴장되다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=528075&searchKeywordTo=3"},"example":{"ko":"불 꺼진 복도에서 갑자기 발소리가 들려서 [머리털이 곤두섰어요].","say":"머리털이 곤두섰어요"},"blankWrong":["호박씨를 까다","개구리 올챙이 적 생각 못 한다"]},
+  {"id":"가슴에 손을 얹다","idiom":"가슴에 손을 얹다","literal":"손바닥을 자기 가슴 위에 올리다","answer":"자기 양심에 비춰 보다","wrong":["남에게 책임을 떠넘기다","다른 사람의 말을 전하다"],"dict":{"headword":"가슴에 손을 얹다","sense":"양심에 근거를 두다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525115&searchKeywordTo=3"},"example":{"ko":"친구 탓을 하기 전에 제가 먼저 놀린 건 아닌지 [가슴에 손을 얹고] 생각해 봤어요.","say":"가슴에 손을 얹고 생각해 봤어요"},"blankWrong":["골탕을 먹다","쥐도 새도 모르게"]},
+  {"id":"손발이 맞다","idiom":"손발이 맞다","literal":"손과 발의 움직임이 서로 딱 맞다","answer":"함께 일할 때 생각이나 행동이 잘 맞다","wrong":["무슨 일이든 혼자 결정하다","서로 맡은 일을 떠넘기다"],"dict":{"headword":"손발(이) 맞다","sense":"함께 일을 하는 데에 마음이나 의견, 행동 방식 따위가 서로 맞다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=529304&searchKeywordTo=3"},"example":{"ko":"친구가 빵에 잼을 바르면 제가 바로 포장해요. 둘이 [손발이 잘 맞아요].","say":"손발이 잘 맞아요"},"blankWrong":["뜸을 들이다","쥐구멍에도 볕 들 날 있다"]},
+  {"id":"눈독을 들이다","idiom":"눈독을 들이다","literal":"바라보는 눈길에 독한 기운을 담다","answer":"갖고 싶어서 눈여겨보다","wrong":["이미 가진 걸 남에게 자랑하다","남의 잘못을 대신 사과하다"],"dict":{"headword":"눈독(을) 들이다[쏘다/올리다]","sense":"욕심을 내어 눈여겨보다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=520437&searchKeywordTo=3"},"example":{"ko":"매점에 딱 하나 남은 딸기빵에 아침부터 [눈독을 들이고 있어요].","say":"눈독을 들이고 있어요"},"blankWrong":["국물도 없다","개구리 올챙이 적 생각 못 한다"]},
+  {"id":"꼬리를 내리다","idiom":"꼬리를 내리다","literal":"치켜들었던 꼬리를 아래로 늘어뜨리다","answer":"상대의 기세에 눌려 물러서다","wrong":["자기 편을 위해 먼저 나서다","숨겨 둔 솜씨를 자랑하다"],"dict":{"headword":"꼬리(를) 내리다","sense":"상대편에게 기세가 꺾여 물러서거나 움츠러들다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525743&searchKeywordTo=3"},"example":{"ko":"누구든 이긴다고 큰소리치던 형이 작년 우승자를 보더니 [꼬리를 내렸어요].","say":"꼬리를 내렸어요"},"blankWrong":["호박씨를 까다","낫 놓고 기역 자도 모른다"]},
+  {"id":"골탕을 먹다","idiom":"골탕을 먹다","literal":"음식 이름으로 읽으면, 골탕 한 그릇을 먹다","answer":"큰 손해를 보거나 낭패를 당하다","wrong":["남이 세운 공을 가로채다","전에 한 실수를 용서받다"],"dict":{"headword":"골탕(을) 먹다","sense":"한꺼번에 크게 손해를 입거나 낭패를 당하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=519699&searchKeywordTo=3"},"example":{"ko":"친구가 출발 시간을 잘못 알려 줘서 기차를 놓쳤어요. 저만 [골탕을 먹었어요].","say":"골탕을 먹었어요"},"blankWrong":["쥐도 새도 모르게","꿩 먹고 알 먹는다"]},
+  {"id":"뜸을 들이다","idiom":"뜸을 들이다","literal":"밥솥에 남은 열로 밥을 더 익히다","answer":"말이나 일을 바로 하지 않고 잠시 여유를 두다","wrong":["남이 할 말을 대신 전하다","끝난 일을 처음부터 다시 하다"],"dict":{"headword":"뜸(을) 들이다","sense":"일이나 말을 할 때에, 쉬거나 여유를 갖기 위해 서둘지 않고 한동안 가만히 있는 경우를 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=527188&searchKeywordTo=3"},"example":{"ko":"친구가 누가 이겼는지 바로 말하지 않고 한참 [뜸을 들였어요].","say":"뜸을 들였어요"},"blankWrong":["쥐구멍에도 볕 들 날 있다","하늘이 노랗다"]},
+  {"id":"국물도 없다","idiom":"국물도 없다","literal":"그릇에 국물이 한 방울도 없다","answer":"자기에게 돌아오는 몫이 전혀 없다","wrong":["이익을 모두에게 똑같이 나누다","먼저 낸 돈을 돌려받다"],"dict":{"headword":"국물도 없다","sense":"돌아오는 몫이나 이득이 아무것도 없다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525452&searchKeywordTo=3"},"example":{"ko":"함께 번 돈을 나누기로 했는데 형이 다 가져갔어요. 저한테는 [국물도 없었어요].","say":"국물도 없었어요"},"blankWrong":["개구리 올챙이 적 생각 못 한다","하룻강아지 범 무서운 줄 모른다"]},
+  {"id":"호박씨를 까다","idiom":"호박씨를 까다","literal":"호박씨의 껍질을 벗기다","answer":"속으로는 그러면서 겉으로는 아닌 척하다","wrong":["자기 솜씨를 대놓고 자랑하다","남의 실수를 너그럽게 봐주다"],"dict":{"headword":"호박씨(를) 까다","sense":"안 그런 척 내숭을 떨다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=524868&searchKeywordTo=3"},"example":{"ko":"게임에 관심 없다던 친구가 몰래 연습해서 대회에 나갔대요. 뒤에서 [호박씨를 깠네요].","say":"뒤에서 호박씨를 깠네요"},"blankWrong":["낫 놓고 기역 자도 모른다","티끌 모아 태산"]},
+  {"id":"쥐도 새도 모르게","idiom":"쥐도 새도 모르게","literal":"쥐도 눈치채지 못하고 새도 눈치채지 못하게","answer":"아무도 무슨 일이 있었는지 모르게","wrong":["누구나 듣도록 떠들썩하게","서로 정한 차례에 맞게"],"dict":{"headword":"쥐도 새도 모르게","sense":"감쪽같이 행동하거나 처리하여 아무도 그 경위나 행방을 모르게.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=532174&searchKeywordTo=3"},"example":{"ko":"책상 위에 있던 간식이 [쥐도 새도 모르게] 사라졌어요. 누가 가져갔는지 아무도 몰라요.","say":"쥐도 새도 모르게 사라졌어요"},"blankWrong":["꿩 먹고 알 먹는다","소 잃고 외양간 고친다"]},
+  {"id":"쥐구멍에도 볕 들 날 있다","idiom":"쥐구멍에도 볕 들 날 있다","literal":"쥐가 사는 구멍에도 햇볕이 비칠 날이 있다","answer":"힘든 날을 보내는 사람에게도 좋은 때가 온다","wrong":["운이 좋을 때일수록 더 조심해야 한다","이미 얻은 것부터 지켜야 한다"],"dict":{"headword":"쥐구멍에도 볕 들 날 있다","sense":"몹시 고생을 하는 삶도 좋은 운수가 터질 날이 있다는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=524179&searchKeywordTo=3"},"example":{"ko":"대회에 나갈 때마다 떨어졌는데 드디어 상을 받았어요. [쥐구멍에도 볕 들 날이 있네요].","say":"쥐구멍에도 볕 들 날이 있네요"},"blankWrong":["하늘이 노랗다","하룻강아지 범 무서운 줄 모른다"]},
+  {"id":"개구리 올챙이 적 생각 못 한다","idiom":"개구리 올챙이 적 생각 못 한다","literal":"개구리가 자기가 올챙이였을 때를 기억하지 못한다","answer":"형편이 나아지자 예전의 어려움은 잊고 뽐낸다","wrong":["어릴 때 들인 습관은 오래간다","처음 배울 때는 기본부터 익혀야 한다"],"dict":{"headword":"개구리 올챙이 적 생각 못 한다","sense":"형편이나 사정이 전에 비하여 나아진 사람이 지난날의 미천하거나 어렵던 때의 일을 생각지 아니하고 처음부터 잘난 듯이 뽐냄을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525277&searchKeywordTo=3"},"example":{"ko":"저도 처음엔 공을 못 잡았는데, 요즘 좀 잘한다고 신입한테 그것도 못 하냐고 했어요. [개구리 올챙이 적 생각 못 한다]더니 제 얘기네요.","say":"개구리 올챙이 적 생각 못 한다더니 제 얘기네요"},"blankWrong":["하늘이 무너져도 솟아날 구멍이 있다","가재는 게 편"]},
+  {"id":"낫 놓고 기역 자도 모른다","idiom":"낫 놓고 기역 자도 모른다","literal":"낫을 보고도 그 모양을 닮은 글자 ㄱ을 알아보지 못한다","answer":"아주 기본적인 것조차 모르다","wrong":["잘 아는 것을 일부러 모른 척하다","맡은 일을 다음으로 자꾸 미루다"],"dict":{"headword":"낫 놓고 기역 자도 모른다","sense":"기역 자 모양으로 생긴 낫을 보면서도 기역 자를 모른다는 뜻으로, 아주 무식함을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=526131&searchKeywordTo=3"},"example":{"ko":"야구를 보는데 스트라이크도 아웃도 뭔지 몰라서 친구한테 계속 물어봤어요. 야구는 [낫 놓고 기역 자도 모르는] 수준이에요.","say":"야구는 낫 놓고 기역 자도 몰라요"},"blankWrong":["티끌 모아 태산","금강산도 식후경"]},
+  {"id":"꿩 먹고 알 먹는다","idiom":"꿩 먹고 알 먹는다","literal":"꿩도 먹고 그 알도 먹다","answer":"한 가지 일로 두 가지 이상의 이득을 얻다","wrong":["얻은 이익을 친구와 반씩 나누다","큰 이익을 위해 작은 이익을 포기하다"],"dict":{"headword":"꿩 먹고 알 먹는다[먹기]","sense":"한 가지 일을 하여 두 가지 이상의 이익을 보게 됨을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=526153&searchKeywordTo=3"},"example":{"ko":"학교에 자전거를 타고 가면 운동도 하고 버스비도 아껴요. [꿩 먹고 알 먹는] 셈이에요.","say":"꿩 먹고 알 먹는 셈이에요"},"blankWrong":["소 잃고 외양간 고친다","개천에서 용 난다"]},
+  {"id":"하늘이 노랗다","idiom":"하늘이 노랗다","literal":"하늘의 빛깔이 노랗다","answer":"큰 충격을 받아 정신이 아찔하다","wrong":["앞날이 밝아 기대되다","걱정이 사라져 마음이 편해지다"],"dict":{"headword":"하늘이 노랗다","sense":"큰 충격을 받아 정신이 아찔하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=533051&searchKeywordTo=3"},"example":{"ko":"두 달 동안 만든 영상이 지워졌다는 말에 [하늘이 노랬어요]. 너무 놀라서 한동안 멍했어요.","say":"너무 놀라서 하늘이 노랬어요"},"blankWrong":["하룻강아지 범 무서운 줄 모른다","낮말은 새가 듣고 밤말은 쥐가 듣는다"]},
+  {"id":"하늘이 무너져도 솟아날 구멍이 있다","idiom":"하늘이 무너져도 솟아날 구멍이 있다","literal":"하늘이 무너져 내려도 위로 빠져나갈 틈이 있다","answer":"아무리 어려워도 헤쳐 나갈 방법은 있다","wrong":["시작한 일은 늘 계획대로 끝난다","상대가 포기할 때까지 겨뤄야 한다"],"dict":{"headword":"하늘이 무너져도 솟아날 구멍이 있다","sense":"아무리 어려운 경우에 처하더라도 살아 나갈 방도가 생긴다는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=533040&searchKeywordTo=3"},"example":{"ko":"발표 파일이 사라졌는데 친구한테 보내 둔 사본이 있었어요. [하늘이 무너져도 솟아날 구멍이 있다더니], 정말이네요.","say":"하늘이 무너져도 솟아날 구멍이 있어요"},"blankWrong":["가재는 게 편","쇠귀에 경 읽기"]},
+  {"id":"티끌 모아 태산","idiom":"티끌 모아 태산","literal":"작은 먼지를 모아서 커다란 산을 만들다","answer":"작은 것도 계속 모으면 커진다","wrong":["큰돈은 한꺼번에 벌어야 한다","가진 것을 남과 똑같이 나눈다"],"dict":{"headword":"티끌 모아 태산","sense":"아무리 작은 것이라도 모이고 모이면 나중에 큰 덩어리가 됨을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=532797&searchKeywordTo=3"},"example":{"ko":"매일 오백 원씩 모았더니 사고 싶던 자전거를 살 수 있었어요. 정말 [티끌 모아 태산이네요].","say":"티끌 모아 태산이네요"},"blankWrong":["금강산도 식후경","입에 침이 마르다"]},
+  {"id":"소 잃고 외양간 고친다","idiom":"소 잃고 외양간 고친다","literal":"소를 잃어버린 뒤에야 소가 살던 우리를 고치다","answer":"일이 잘못된 뒤에야 손을 써도 소용없다","wrong":["미리 손을 써서 피해를 막는다","작은 성과에도 크게 만족한다"],"dict":{"headword":"소 잃고 외양간 고친다","sense":"소를 도둑맞은 다음에서야 빈 외양간의 허물어진 데를 고치느라 수선을 떤다는 뜻으로, 일이 이미 잘못된 뒤에는 손을 써도 소용이 없음을 비꼬는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=529890&searchKeywordTo=3"},"example":{"ko":"숙제 파일을 날리고 나서야 자동 저장을 켰어요. [소 잃고 외양간 고친] 셈이죠.","say":"소 잃고 외양간 고친 셈이죠"},"blankWrong":["개천에서 용 난다","빛 좋은 개살구"]},
+  {"id":"하룻강아지 범 무서운 줄 모른다","idiom":"하룻강아지 범 무서운 줄 모른다","literal":"어린 강아지가 호랑이가 무섭다는 걸 모르다","answer":"철없이 겁도 없이 덤비다","wrong":["작은 실수에도 겁을 먹다","상대의 약점을 정확히 알아내다"],"dict":{"headword":"하룻강아지 범 무서운 줄 모른다","sense":"철없이 함부로 덤비는 경우를 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=532843&searchKeywordTo=3"},"example":{"ko":"탁구를 하루 배워 놓고 학교 대표한테 덤볐다가 한 점도 못 땄어요. [하룻강아지 범 무서운 줄 모른다]더니 딱 저였어요.","say":"하룻강아지 범 무서운 줄 모른다더니 딱 저였어요"},"blankWrong":["낮말은 새가 듣고 밤말은 쥐가 듣는다","쇠귀에 경 읽기"]},
+  {"id":"가재는 게 편","idiom":"가재는 게 편","literal":"가재가 게의 편을 들다","answer":"서로 가깝거나 처지가 비슷한 사람끼리 감싸 주다","wrong":["자기편의 잘못부터 엄하게 따지다","모르는 사람끼리 실력을 겨루다"],"dict":{"headword":"가재는 게 편","sense":"모양이나 형편이 서로 비슷하고 인연이 있는 것끼리 서로 잘 어울리고, 사정을 보아주며 감싸 주기 쉬움을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525020&searchKeywordTo=3"},"example":{"ko":"심판이 자기 동아리 친구의 반칙만 봐줬어요. [가재는 게 편인가 봐요].","say":"가재는 게 편인가 봐요"},"blankWrong":["백지장도 맞들면 낫다","간에 기별도 안 가다"]},
+  {"id":"금강산도 식후경","idiom":"금강산도 식후경","literal":"금강산 구경도 밥을 먹은 뒤에 하다","answer":"재미있는 일도 배가 불러야 즐길 수 있다","wrong":["좋은 구경을 하려면 맨 앞에 서야 한다","좋아하는 일은 배가 고플수록 더 재미있다"],"dict":{"headword":"금강산도 식후경","sense":"아무리 재미있는 일이라도 배가 불러야 흥이 나지 배가 고파서는 아무 일도 할 수 없음을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525619&searchKeywordTo=3"},"example":{"ko":"놀이공원에 왔는데 배가 고파서 아무것도 타고 싶지 않아요. [금강산도 식후경이라잖아요]. 밥부터 먹어요.","say":"금강산도 식후경이에요"},"blankWrong":["입에 침이 마르다","날개 돋친 듯이 팔리다"]},
+  {"id":"개천에서 용 난다","idiom":"개천에서 용 난다","literal":"작은 시냇물에서 용이 나오다","answer":"어려운 집안에서 자란 사람이 훌륭한 인물이 된다","wrong":["타고난 재주도 안 쓰면 사라진다","부모가 잘하는 일은 자식도 꼭 잘한다"],"dict":{"headword":"개천에서 용 난다","sense":"미천한 집안이나 변변하지 못한 부모에게서 훌륭한 인물이 나는 경우를 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=519489&searchKeywordTo=3"},"example":{"ko":"학원에 갈 돈도 없던 선배가 세계 피아노 대회에서 우승했대요. 그걸 두고 [개천에서 용 났다]고 하더라고요.","say":"개천에서 용 났대요"},"blankWrong":["빛 좋은 개살구","발이 넓다"]},
+  {"id":"낮말은 새가 듣고 밤말은 쥐가 듣는다","idiom":"낮말은 새가 듣고 밤말은 쥐가 듣는다","literal":"낮에 하는 말은 새가 듣고 밤에 하는 말은 쥐가 듣다","answer":"듣는 사람이 없어 보여도 말을 조심해야 한다","wrong":["좋은 소식은 친한 친구에게 먼저 알려야 한다","자기 생각을 남보다 먼저 밝혀야 한다"],"dict":{"headword":"낮말은 새가 듣고 밤말은 쥐가 듣는다","sense":"아무도 안 듣는 데서라도 말조심해야 한다는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=520258&searchKeywordTo=3"},"example":{"ko":"교실에 우리만 있는 줄 알고 깜짝 파티 얘기를 했는데 생일인 친구가 복도에서 다 들었대요. [낮말은 새가 듣고 밤말은 쥐가 듣는다]더니 조심해야겠어요.","say":"낮말은 새가 듣고 밤말은 쥐가 듣는다잖아요"},"blankWrong":["쇠귀에 경 읽기","간에 기별도 안 가다"]},
+  {"id":"백지장도 맞들면 낫다","idiom":"백지장도 맞들면 낫다","literal":"흰 종이 한 장도 둘이 마주 잡고 들면 더 쉽다","answer":"쉬운 일도 함께하면 훨씬 쉽다","wrong":["쉬운 일을 먼저 해야 빨리 끝난다","무슨 일이든 혼자 해야 잘 배운다"],"dict":{"headword":"백지장도 맞들면 낫다","sense":"쉬운 일이라도 협력하여 하면 훨씬 쉽다는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=528359&searchKeywordTo=3"},"example":{"ko":"친구랑 안내장을 접으니 혼자 할 때보다 금방 끝났어요. 이래서 [백지장도 맞들면 낫다]고 하나 봐요.","say":"백지장도 맞들면 낫대요"},"blankWrong":["얼굴이 두껍다","손이 크다"]},
+  {"id":"입에 침이 마르다","idiom":"입에 침이 마르다","literal":"입 안에 있는 침이 바싹 마르다","answer":"누군가나 무언가에 대해 거듭 말하다","wrong":["들은 말을 실수로 잘못 전하다","말없이 자기 차례를 기다리다"],"dict":{"headword":"입에 침이 마르다","sense":"다른 사람이나 물건에 대하여 거듭해서 말하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=531107&searchKeywordTo=3"},"example":{"ko":"언니는 그 가수 목소리가 좋다고 만날 때마다 [입에 침이 마르도록] 칭찬해요.","say":"입에 침이 마르도록 칭찬해요"},"blankWrong":["날개 돋친 듯이 팔리다","발이 넓다"]},
+  {"id":"빛 좋은 개살구","idiom":"빛 좋은 개살구","literal":"겉빛깔이 먹음직스러워 보이는 개살구","answer":"겉은 그럴듯하지만 실속이 없다","wrong":["겉은 수수하지만 속은 알차다","쓸수록 값이 올라간다"],"dict":{"headword":"빛 좋은 개살구","sense":"겉보기에는 먹음직스러운 빛깔을 띠고 있지만 맛은 없는 개살구라는 뜻으로, 겉만 그럴듯하고 실속이 없는 경우를 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=528881&searchKeywordTo=3"},"example":{"ko":"새 필통은 반짝반짝 예쁜데 연필 두 자루도 안 들어가요. 완전 [빛 좋은 개살구예요].","say":"빛 좋은 개살구예요"},"blankWrong":["우물을 파도 한 우물을 파라","눈이 높다"]},
+  {"id":"쇠귀에 경 읽기","idiom":"쇠귀에 경 읽기","literal":"소의 귀에 대고 경전을 소리 내어 읽다","answer":"아무리 일러 줘도 알아듣지 못해 소용없다","wrong":["한 번만 들어도 바로 이해한다","남을 가르치면서 자기 실수를 깨닫는다"],"dict":{"headword":"쇠귀에 경 읽기","sense":"소의 귀에 대고 경을 읽어 봐야 단 한 마디도 알아듣지 못한다는 뜻으로, 아무리 가르치고 일러 주어도 알아듣지 못하거나 효과가 없는 경우를 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=522644&searchKeywordTo=3"},"example":{"ko":"동생한테 제 일기장은 열지 말라고 몇 번을 말해도 또 열어 봐요. 정말 [쇠귀에 경 읽기예요].","say":"쇠귀에 경 읽기예요"},"blankWrong":["간에 기별도 안 가다","귀가 얇다"]},
+  {"id":"얼굴이 두껍다","idiom":"얼굴이 두껍다","literal":"얼굴 가죽이 두껍다","answer":"부끄러워할 줄 모르고 염치가 없다","wrong":["남의 부탁을 쉽게 거절하지 못하다","작은 일에도 잘 부끄러워하다"],"dict":{"headword":"얼굴이 두껍다","sense":"부끄러움을 모르고 염치가 없다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=530296&searchKeywordTo=3"},"example":{"ko":"지난번에 빌린 돈도 안 갚고 또 빌려 달라니 정말 [얼굴이 두꺼워요].","say":"얼굴이 두꺼워요"},"blankWrong":["손이 크다","배꼽이 빠지다"]},
+  {"id":"날개 돋친 듯이 팔리다","idiom":"날개 돋친 듯이 팔리다","literal":"물건에 날개가 새로 나서 날아가듯 팔리다","answer":"상품이 아주 빠르게 팔려 나가다","wrong":["물건을 팔지 않고 쌓아 두다","물건값을 한꺼번에 낮추다"],"dict":{"headword":"날개(가) 돋치다","sense":"상품이 시세를 만나 빠른 속도로 팔려 나가다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=526121&searchKeywordTo=3"},"example":{"ko":"저희 반이 만든 쿠키가 축제에서 [날개 돋친 듯이 팔렸어요]. 한 시간도 안 돼 다 팔렸거든요.","say":"날개 돋친 듯이 팔렸어요"},"blankWrong":["발이 넓다","미역국을 먹다"]},
+  {"id":"우물을 파도 한 우물을 파라","idiom":"우물을 파도 한 우물을 파라","literal":"물을 얻으려고 땅을 팔 때도 한 자리만 파라","answer":"한 가지 일을 끝까지 해야 성과를 낸다","wrong":["남이 먼저 해낸 일만 따라 해야 한다","여러 일을 자주 바꿔야 솜씨가 는다"],"dict":{"headword":"우물을 파도 한 우물을 파라","sense":"일을 너무 벌여 놓거나 하던 일을 자주 바꾸어 하면 아무런 성과가 없으니 어떠한 일이든 한 가지 일을 끝까지 하여야 성공할 수 있다는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=530910&searchKeywordTo=3"},"example":{"ko":"피아노도 기타도 조금 배우다 그만둬서 제대로 칠 수 있는 곡이 없어요. [우물을 파도 한 우물을 파라]고 하잖아요. 이번엔 기타를 꾸준히 배워 보려고요.","say":"우물을 파도 한 우물을 파라고 하잖아요"},"blankWrong":["눈이 높다","식은 죽 먹기"]},
+  {"id":"간에 기별도 안 가다","idiom":"간에 기별도 안 가다","literal":"먹은 것이 간에 소식조차 전하지 못하다","answer":"먹은 양이 너무 적어 먹으나 마나 하다","wrong":["냄새만 맡아도 금세 배가 부르다","처음 먹은 맛을 오래 기억하다"],"dict":{"headword":"간에 기별도 안 가다","sense":"먹은 것이 너무 적어 먹으나 마나 하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=519272&searchKeywordTo=3"},"example":{"ko":"연습이 끝나고 떡볶이를 딱 한 입 먹었는데 [간에 기별도 안 가요]. 아직도 배고파요.","say":"간에 기별도 안 가요"},"blankWrong":["귀가 얇다","김칫국부터 마시다"]},
+  {"id":"손이 크다","idiom":"손이 크다","literal":"손의 크기가 보통보다 크다","answer":"돈을 후하게 쓰거나 음식을 넉넉히 대접하다","wrong":["계산을 빨리 끝내다","남의 돈을 몰래 가져가다"],"dict":{"headword":"손(이) 크다","sense":"씀씀이가 후하고 크다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=529792&searchKeywordTo=3"},"example":{"ko":"우리 언니는 [손이 커서] 친구 두 명이 놀러 와도 피자를 세 판이나 시켜요.","say":"손이 커요"},"blankWrong":["배꼽이 빠지다","간이 콩알만 해지다"]},
+  {"id":"발이 넓다","idiom":"발이 넓다","literal":"발의 너비가 넓다","answer":"여러 사람과 두루 사귀어 활동 범위가 넓다","wrong":["혼자서 다니기를 좋아하다","길을 잘 기억하다"],"dict":{"headword":"발(이) 넓다[너르다]","sense":"사귀어 아는 사람이 많아 활동하는 범위가 넓다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=521624&searchKeywordTo=3"},"example":{"ko":"언니는 [발이 넓어서] 다른 학교 축제에 가도 아는 사람이 많아요.","say":"발이 넓어요"},"blankWrong":["미역국을 먹다","간 떨어지다"]},
+  {"id":"눈이 높다","idiom":"눈이 높다","literal":"눈이 높은 곳에 달려 있다","answer":"웬만한 것으로는 만족하지 않다","wrong":["한 번 본 얼굴을 잘 기억하다","주변 사람의 눈치를 살피다"],"dict":{"headword":"눈(이) 높다","sense":"정도 이상의 좋은 것만 찾는 버릇이 있다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=526505&searchKeywordTo=3"},"example":{"ko":"동생은 [눈이 높아서] 운동화를 사러 가면 웬만한 건 다 별로라고 하고, 비싸고 예쁜 것만 골라요.","say":"눈이 높아요"},"blankWrong":["식은 죽 먹기","고양이 세수하듯"]},
+  {"id":"귀가 얇다","idiom":"귀가 얇다","literal":"귀의 두께가 얇다","answer":"남의 말에 쉽게 넘어가다","wrong":["소문을 남에게 빨리 퍼뜨리다","한 번 들은 노래를 다 외우다"],"dict":{"headword":"귀가 얇다[엷다]","sense":"남의 말을 쉽게 받아들인다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=525543&searchKeywordTo=3"},"example":{"ko":"저는 [귀가 얇아서] 친구가 좋다고만 하면 그 물건을 사고 싶어져요.","say":"귀가 얇아요"},"blankWrong":["김칫국부터 마시다","파리 날리다"]},
+  {"id":"배꼽이 빠지다","idiom":"배꼽이 빠지다","literal":"배에서 배꼽이 쏙 빠져나오다","answer":"몹시 우습다","wrong":["너무 배가 고프다","몹시 서운하다"],"dict":{"headword":"배꼽(이) 빠지다","sense":"몹시 우습다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=521702&searchKeywordTo=3"},"example":{"ko":"친구가 선생님 말투를 따라 하는데 [배꼽이 빠지게] 웃었어요.","say":"배꼽이 빠지게 웃었어요"},"blankWrong":["간이 콩알만 해지다","우물 안 개구리"]},
+  {"id":"미역국을 먹다","idiom":"미역국을 먹다","literal":"미역을 넣어 끓인 국을 먹다","answer":"시험에 떨어지다","wrong":["일등으로 뽑히다","시험 날짜를 바꾸다"],"dict":{"headword":"미역국(을) 먹다","sense":"(비유적으로) 시험에서 떨어지다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=521538&searchKeywordTo=3"},"example":{"ko":"자격증 합격자 명단에 제 이름이 없어요. 이번에도 [미역국을 먹었어요].","say":"미역국을 먹었어요"},"blankWrong":["고양이 세수하듯","해가 서쪽에서 뜨다"]},
+  {"id":"식은 죽 먹기","idiom":"식은 죽 먹기","literal":"뜨겁던 죽이 식은 뒤에 먹기","answer":"아주 쉽게 할 수 있는 일","wrong":["마지못해 하는 일","순서를 기다려야 하는 일"],"dict":{"headword":"식은 죽 먹듯[먹기]","sense":"거리낌없이 아주 쉽게 예사로 하는 모양.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=529985&searchKeywordTo=3"},"example":{"ko":"큐브 대회에서 우승한 언니한테 큐브 한 면 맞추기는 [식은 죽 먹기예요].","say":"식은 죽 먹기예요"},"blankWrong":["간이 크다","바람맞다"]},
+  {"id":"김칫국부터 마시다","idiom":"김칫국부터 마시다","literal":"다른 음식보다 김칫국을 먼저 마시다","answer":"상대의 생각도 모르고 벌써 다 된 줄 알다","wrong":["약속한 뒤에 마음을 바꾸다","다른 사람에게 차례를 양보하다"],"dict":{"headword":"김칫국부터 마신다","sense":"해 줄 사람은 생각지도 않는데 미리부터 다 된 일로 알고 행동한다는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=520069&searchKeywordTo=3"},"example":{"ko":"친구는 같이 가겠다고 한 적도 없는데 저는 벌써 둘이 갈 여행지를 골라 놨어요. 제가 [김칫국부터 마셨네요].","say":"김칫국부터 마셨네요"},"blankWrong":["파리 날리다","하늘의 별 따기"]},
+  {"id":"간이 콩알만 해지다","idiom":"간이 콩알만 해지다","literal":"몸속의 간이 콩 한 알 크기로 줄다","answer":"몹시 무서워지다","wrong":["점점 욕심이 많아지다","금세 토라지다"],"dict":{"headword":"간이 콩알만 해지다","sense":"몹시 두려워지거나 무서워지다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=519288&searchKeywordTo=3"},"example":{"ko":"혼자 남은 교실에서 자꾸 이상한 소리가 나서 [간이 콩알만 해졌어요].","say":"간이 콩알만 해졌어요"},"blankWrong":["우물 안 개구리","해가 서쪽에서 뜨다"]},
+  {"id":"간 떨어지다","idiom":"간 떨어지다","literal":"몸속의 간이 아래로 떨어지다","answer":"몹시 놀라다","wrong":["갑자기 배가 고파지다","갑자기 흥미가 사라지다"],"dict":{"headword":"간(이) 떨어지다","sense":"몹시 놀라다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=519265&searchKeywordTo=3"},"example":{"ko":"책을 읽는데 뒤에서 동생이 갑자기 소리를 질러서 [간 떨어질 뻔했어요].","say":"간 떨어질 뻔했어요"},"blankWrong":["고양이 세수하듯","물에 빠진 생쥐"]},
+  {"id":"간이 크다","idiom":"간이 크다","literal":"몸속의 간이 보통보다 크다","answer":"겁이 없고 대담하다","wrong":["남을 잘 용서하다","욕심이 끝이 없다"],"dict":{"headword":"간(이) 크다","sense":"겁이 없고 매우 대담하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=519269&searchKeywordTo=3"},"example":{"ko":"저는 무서워서 못 타는데 동생은 저 높은 놀이 기구를 혼자 타요. 정말 [간이 커요].","say":"간이 커요"},"blankWrong":["바람맞다","불 보듯 뻔하다"]},
+  {"id":"파리 날리다","idiom":"파리 날리다","literal":"작은 벌레인 파리를 날아다니게 하다","answer":"손님이 없어 장사가 한가하다","wrong":["싸게 팔아 손님을 모으다","잠시 가게 문을 닫다"],"dict":{"headword":"파리(를) 날리다","sense":"영업이나 사업 따위가 잘 안되어 한가하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=532818&searchKeywordTo=3"},"example":{"ko":"학교 축제에서 옆 반 가게만 북적이고 우리 반 가게는 오전 내내 [파리만 날렸어요].","say":"파리만 날렸어요"},"blankWrong":["하늘의 별 따기","물 건너가다"]},
+  {"id":"우물 안 개구리","idiom":"우물 안 개구리","literal":"우물 속에 있는 개구리","answer":"넓은 세상 사정을 모르는 사람","wrong":["어디서든 친구를 잘 사귀는 사람","여러 곳을 바쁘게 다니는 사람"],"dict":{"headword":"우물 안 개구리[고기]","sense":"넓은 세상의 형편을 알지 못하는 사람을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=530905&searchKeywordTo=3"},"example":{"ko":"우리 학교에서 달리기 1등이라 제가 제일 빠른 줄 알았어요. 전국 대회에 가 보니 저보다 빠른 친구가 많더라고요. 제가 [우물 안 개구리였어요].","say":"우물 안 개구리였어요"},"blankWrong":["해가 서쪽에서 뜨다","파김치가 되다"]},
+  {"id":"고양이 세수하듯","idiom":"고양이 세수하듯","literal":"고양이가 앞발로 제 얼굴을 닦듯","answer":"얼굴에 물만 조금 묻히고 대충 씻다","wrong":["아주 느긋하게 시간을 보내다","소리 없이 조심조심 움직이다"],"dict":{"headword":"고양이 세수하듯","sense":"세수를 하되 콧등에 물만 묻히는 정도로 하나 마나 하게 함을 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=519669&searchKeywordTo=3"},"example":{"ko":"늦잠을 자서 [고양이 세수하듯 씻었어요]. 얼굴에 물만 묻히고 뛰어나왔어요.","say":"고양이 세수하듯 씻었어요"},"blankWrong":["물에 빠진 생쥐","그림의 떡"]},
+  {"id":"바람맞다","idiom":"바람맞다","literal":"불어오는 바람을 몸으로 맞다","answer":"만날 사람이 약속을 어겨 헛걸음하다","wrong":["모임에서 새 친구를 사귀다","약속 장소를 서로 바꾸다"],"dict":{"headword":"바람-맞다","sense":"상대가 만나기로 한 약속을 지키지 아니하여 헛걸음하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=131968&searchKeywordTo=3"},"example":{"ko":"같이 영화를 보기로 했는데 친구가 끝내 안 왔어요. 저 오늘 [바람맞았어요].","say":"바람맞았어요"},"blankWrong":["불 보듯 뻔하다","수박 겉 핥기"]},
+  {"id":"하늘의 별 따기","idiom":"하늘의 별 따기","literal":"하늘에 있는 별을 손으로 따기","answer":"무언가를 이루기가 몹시 어려운 일","wrong":["누구나 한 번쯤 겪는 일","여럿이 똑같이 나눠야 하는 일"],"dict":{"headword":"하늘의 별 따기","sense":"무엇을 얻거나 성취하기가 매우 어려운 경우를 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=533036&searchKeywordTo=3"},"example":{"ko":"표가 풀릴 때마다 바로 매진돼서 그 가수 공연 표 구하기는 [하늘의 별 따기예요].","say":"하늘의 별 따기예요"},"blankWrong":["비행기를 태우다","사공이 많으면 배가 산으로 간다"]},
+  {"id":"해가 서쪽에서 뜨다","idiom":"해가 서쪽에서 뜨다","literal":"아침 해가 동쪽 대신 서쪽 하늘로 떠오르다","answer":"전혀 예상 못 한 일이 벌어지다","wrong":["하루가 무척 길게 느껴지다","한 일이 그대로 반복되다"],"dict":{"headword":"해가 서쪽에서 뜨다","sense":"전혀 예상 밖의 일이나 절대로 있을 수 없는 희한한 일을 하려고 하거나 하였을 경우를 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=524732&searchKeywordTo=3"},"example":{"ko":"평소엔 절대 안 하는 설거지를 동생이 먼저 하겠대요. 오늘은 [해가 서쪽에서 떴나 봐요].","say":"해가 서쪽에서 떴나 봐요"},"blankWrong":["파김치가 되다","바가지를 쓰다"]},
+  {"id":"물에 빠진 생쥐","idiom":"물에 빠진 생쥐","literal":"물속에 빠져 온몸이 젖은 작은 쥐","answer":"흠뻑 젖어 초라해 보이는 모습","wrong":["남의 눈을 피해 숨는 모습","추위를 참으며 꼿꼿이 선 모습"],"dict":{"headword":"물에 빠진 생쥐","sense":"물에 흠뻑 젖어 몰골이 초췌한 모양을 비유적으로 이르는 말.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=528151&searchKeywordTo=3"},"example":{"ko":"우산 없이 소나기를 맞았더니 옷이 다 달라붙어서 [물에 빠진 생쥐 꼴이에요].","say":"물에 빠진 생쥐 꼴이에요"},"blankWrong":["그림의 떡","바람을 넣다"]},
+  {"id":"불 보듯 뻔하다","idiom":"불 보듯 뻔하다","literal":"눈앞의 불을 보듯이 또렷하다","answer":"앞으로 어떻게 될지 분명하다","wrong":["무슨 일이 생길지 알 수 없다","어떤 일에 금방 싫증이 나다"],"dict":{"headword":"불(을) 보듯 뻔하다[훤하다]","sense":"앞으로 일어날 일이 의심할 여지가 없이 아주 명백하다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=528779&searchKeywordTo=3"},"example":{"ko":"경기장까지 한 시간이나 걸리니 일곱 시 반 차를 타면 여덟 시 경기에 늦을 게 [불 보듯 뻔해요].","say":"불 보듯 뻔해요"},"blankWrong":["수박 겉 핥기","사공이 많으면 배가 산으로 간다"]},
+  {"id":"물 건너가다","idiom":"물 건너가다","literal":"물을 건너 반대편으로 가다","answer":"이미 끝나서 어찌할 수 없다","wrong":["겨우 시작할 기회를 잡다","비밀이 남에게 알려지다"],"dict":{"headword":"물 건너가다","sense":"일의 상황이 끝나 어떠한 조치를 할 수 없다.","source":"표준국어대사전","url":"https://stdict.korean.go.kr/search/searchView.do?word_no=528139&searchKeywordTo=3"},"example":{"ko":"신청이 어제로 끝났대요. 올해 학교 축제에서 공연할 기회는 [물 건너갔어요].","say":"물 건너갔어요"},"blankWrong":["비행기를 태우다","오지랖이 넓다"]}
  ]
 }

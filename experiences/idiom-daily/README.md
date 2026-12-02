@@ -13,12 +13,14 @@ TOPIK 3~4급을 준비하는 학생이 SNS에서 눌러 들어와 로그인 없�
 | `index.html` · `style.css` · `app.js` | 화면. 색과 글꼴은 `experiences/learning-hub`(scrapbook.css 토큰)와 같다 |
 | `core.mjs` | 오늘 문제 고르기, 헷갈린 말 다시 내기, 도장 달력, 저장(막힘 포함) |
 | `core.test.mjs` | `node --test experiences/idiom-daily/core.test.mjs` |
+| `build.test.mjs` | 빌드가 Windows 줄바꿈을 처리하고, 바뀐 보기나 빠진 파일을 감지하고 복구하는지 확인한다 |
 | `data.json` | `node tools/build-idiom-daily.js`가 `docs/마케팅/LAB_퀴즈은행/은행.json`에서 뽑는다. 손으로 고치지 않는다 |
 | `assets/suit-idiom.woff2` | 이 쪽에 나오는 글자만 남긴 SUIT(`node tools/build-idiom-daily.js --fonts`). 화면 글이나 문제를 바꾸면 다시 만든다 |
+| `assets/InterTight-700.woff2` | 같은 `--fonts` 명령으로 학습 허브의 영문 글꼴에서 만든다. 원본의 모든 문자와 힌팅, 기본 커닝을 보존한다 |
 | `qa/shoot.cjs` | 390×844 휴대폰 화면 그림과 문제마다 꼴 셋의 넘침 · 잘림 · 겹침 셈(`node experiences/idiom-daily/qa/shoot.cjs`) |
 
 ## 문제를 늘릴 때
 
-은행에서 「쓸 수 있음」이 늘면 `node tools/build-idiom-daily.js`만 다시 돌린다. `--check`는 지금 data.json이 은행과 같은지만 본다.
-「씀」 21개는 은행에 관용구 이름만 있고 보기 · 사전 · 예문 칸이 없어 지금은 빠진다(빌드가 이름과 빠진 칸을 알린다).
+은행을 고치면 `node tools/build-idiom-daily.js`를 실행한다. 결과는 문제당 한 줄로 저장한다. `--check`는 파일을 읽어 변경 여부를 확인한다. 두 명령 모두 Windows와 Unix 줄바꿈을 같게 취급하고, 내용이 같으면 파일과 수정 시각을 유지한다.
+2026-12-02 기준으로 은행에서 검증한 68개와 지난 영상에 쓴 20개를 합쳐 총 88개를 낸다. 지난 영상에 쓴 ‘입이 무겁다’는 표준국어대사전의 자체 표제 번호 확인 전까지 건너뛴다.
 빈칸 문제의 오답 관용구는 빌드가 고르고, 그 예문에 그럴듯하게 들어맞는 짝은 빌드 대본의 `AVOID`에 적어 피한다.
