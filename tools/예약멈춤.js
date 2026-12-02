@@ -175,6 +175,12 @@ function 예약꺼졌나(뿌리들) {
   });
 }
 
+/** 계기판은 앱이 등록한 예약과 전역 스위치만 읽는다. 세션 원문이나 감시·알림은 열지 않는다. */
+function 예약등록부읽기(환경 = process.env) {
+  const 뿌리들 = 세션뿌리후보(환경);
+  return { 예약: 정의읽기(조직폴더들(뿌리들)), 꺼짐: 예약꺼졌나(뿌리들), 앱자료있음: 뿌리들.length > 0 };
+}
+
 function 살았나(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
@@ -626,4 +632,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { cron읽기, 예정들, 회차모으기, 회차판정, 지금읽기, 알림계획, 알림, 상태글, 텔레그램보냈나, 편목록, 실행기록읽기, 공용git폴더, 알릴종류 };
+module.exports = { cron읽기, 예정들, 회차모으기, 회차판정, 지금읽기, 알림계획, 알림, 상태글, 텔레그램보냈나, 편목록, 실행기록읽기, 공용git폴더, 알릴종류, 예약등록부읽기 };

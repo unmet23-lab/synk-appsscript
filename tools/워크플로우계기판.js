@@ -12,7 +12,7 @@
  * --동기화는 워크스페이스 관리자 더보기 서랍의 「워크플로우 계기판」에 올릴 마스킹 스냅샷을 만든다(2026-12-02).
  * --실행이 없으면 항목 수와 바이트 크기만 보이고 보내지 않는다. --실행이 있으면 작업실 자동화 자격으로 로그인해
  * POST /api/workflow-board/snapshot으로 스냅샷만 보내고 끝에 로그아웃한다. 폴더 열기용 실제 경로(allowedPaths)는 보내지 않는다.
- * Windows 예약을 읽지 못한 스캔은 서버의 정상 판을 덮지 않게 보내지 않는다. 그래도 보내려면 --강제를 붙인다.
+ * Windows, Claude 또는 Codex 예약 등록부를 읽지 못한 스캔은 서버의 정상 판을 덮지 않게 보내지 않는다. 그래도 보내려면 --강제를 붙인다.
  * 서버가 판을 저장하지 않으면(더 새 판이 이미 있음) 종료 코드 1로 끝난다.
  */
 const fs = require('node:fs');
@@ -20,7 +20,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
-const { scanAll } = require('./workflow-board/scanner.js');
+const { scanAll, SCHEDULE_SOURCE_LABELS } = require('./workflow-board/scanner.js');
 const catalog = require('./workflow-board/board-catalog.js');
 
 const UI_DIR = path.join(__dirname, 'workflow-board');
@@ -447,7 +447,7 @@ function buildUploadSnapshot(snapshot, { homeDir = os.homedir(), generatedAt: st
  * connect는 시험이 바꿔 끼운다. 기본은 작업실 자동화 자격으로 로그인하고, 끝에 반드시 로그아웃한다
  * (SYNK_WORKSPACE_SESSION으로 남의 세션을 빌려 쓸 때만 로그아웃하지 않는다).
  * generatedAt은 스캔을 시작하기 직전 시각이다. 먼저 시작해 느리게 끝난 옛 스캔이 나중에 시작한 새 스캔을 덮지 못한다.
- * Windows 예약을 읽지 못한 스캔(조회 실패, 시간 초과)은 서버의 정상 판을 덮지 않게 force 없이는 보내지 않는다.
+ * 이 PC의 예약 등록부 조회에 실패하면 서버의 정상 판을 덮지 않게 force 없이는 보내지 않는다.
  */
 async function syncToWorkspace({ repoRoot = DEFAULT_ROOT, scanOptions = {}, connect, dryRun = true, force = false, clock = () => new Date(), logout = !process.env.SYNK_WORKSPACE_SESSION } = {}) {
   const startedAt = clock().toISOString();
@@ -455,14 +455,15 @@ async function syncToWorkspace({ repoRoot = DEFAULT_ROOT, scanOptions = {}, conn
   const upload = buildUploadSnapshot(snapshot, { homeDir: scanOptions.homeDir || os.homedir(), generatedAt: startedAt });
   const bytes = Buffer.byteLength(JSON.stringify(upload), 'utf8');
   const counts = { workflows: upload.workflows.length, github: upload.github.length, huggingface: upload.huggingface.length };
-  const incomplete = snapshot?.summary?.windowsTaskApiConnected === false;
-  const base = { bytes, counts, generatedAt: upload.generatedAt, incomplete, truncated: upload.summary.truncated || null };
+  const missingSources = Object.entries(snapshot.summary.scheduleSources).filter(([, state]) => state === 'unavailable').map(([key]) => SCHEDULE_SOURCE_LABELS[key]);
+  const incomplete = missingSources.length > 0;
+  const base = { bytes, counts, generatedAt: upload.generatedAt, incomplete, missingSources, truncated: upload.summary.truncated || null };
   if (bytes > SYNC_LIMITS.bytes) {
     throw Object.assign(new Error(`계기판 스냅샷이 ${bytes.toLocaleString('en-US')}바이트라 서버 한도 ${SYNC_LIMITS.bytes.toLocaleString('en-US')}바이트를 넘습니다.`), { code: 'TOO_LARGE', ...base });
   }
   if (dryRun) return { sent: false, ...base };
   if (incomplete && !force) {
-    throw Object.assign(new Error('Windows 예약을 읽지 못한 스캔이라 올리지 않았습니다. 서버의 정상 판을 지키려고 멈췄습니다. 그래도 올리려면 --강제를 붙입니다.'), { code: 'INCOMPLETE_SCAN', ...base });
+    throw Object.assign(new Error(`${missingSources.join(', ')} 목록을 읽지 못해 기존 계기판을 유지했습니다. 그래도 올리려면 --강제를 붙입니다.`), { code: 'INCOMPLETE_SCAN', ...base });
   }
   const open = connect || require('./작업실예약.js').connect;
   const ws = await open({});
@@ -499,7 +500,7 @@ async function runSync(opts, { sync = syncToWorkspace, log = console.log, warn =
   if (!report.sent) {
     log(`미리보기, 보내지 않음: 워크플로우 ${c.workflows}개, GitHub ${c.github}개, 허깅페이스와 로컬 모델 ${c.huggingface}개, 크기 ${size}`);
     if (cutLine) log(cutLine);
-    if (report.incomplete) log('Windows 예약을 읽지 못한 스캔입니다. 이대로는 --실행해도 올리지 않습니다(그래도 올리려면 --강제).');
+    if (report.incomplete) log(`${report.missingSources.join(', ')} 목록을 읽지 못했습니다. 이대로는 --실행해도 올리지 않습니다(그래도 올리려면 --강제).`);
     log('올리려면 --실행을 붙입니다.');
     return 0;
   }

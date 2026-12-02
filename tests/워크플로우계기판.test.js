@@ -68,11 +68,16 @@ function makeTempEnv() {
 
   // Codex automation
   fs.mkdirSync(path.join(home, '.codex', 'automations', 'synk'), { recursive: true });
-  fs.writeFileSync(path.join(home, '.codex', 'automations', 'synk', 'automation.toml'), 'id = "synk"\nkind = "heartbeat"\nname = "운영 홈 갱신"\nprompt = "상태 갱신"\n');
+  fs.writeFileSync(path.join(home, '.codex', 'automations', 'synk', 'automation.toml'), 'id = "synk"\nkind = "heartbeat"\nname = "운영 홈 갱신"\nstatus = "PAUSED"\n');
 
   // Claude scheduled task & settings
   fs.mkdirSync(path.join(home, '.claude', 'scheduled-tasks', 'test-sched'), { recursive: true });
   fs.writeFileSync(path.join(home, '.claude', 'scheduled-tasks', 'test-sched', 'SKILL.md'), '---\nname: test-sched\ndescription: 매일 점검\nmodel: claude-opus-5-5\n---\n내용');
+  const registryDir = path.join(localAppData, 'Claude-Data', 'profile', 'claude-code-sessions', 'account', 'org');
+  fs.mkdirSync(registryDir, { recursive: true });
+  fs.writeFileSync(path.join(registryDir, 'scheduled-tasks.json'), JSON.stringify({
+    scheduledTasks: [{ id: 'test-sched', displayName: '실제 등록한 예약', enabled: true, cronExpression: '0 9 * * *' }],
+  }));
   fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ hooks: { SessionStart: [] } }));
 
   // GitHub tool & ComfyUI node
@@ -107,10 +112,88 @@ function makeTempEnv() {
     후보: { 자동고침: [], 재설계: [] },
   }));
 
-  return { root, home, localAppData, repo, lora, ollama };
+  return { root, home, localAppData, repo, lora, ollama, registryDir };
 }
 
 describe('워크플로우 통합 계기판', () => {
+  it('Windows·Codex·Claude 예약은 실제 등록, 중지, 일회성 시각을 따라 한 번씩만 센다', (t) => {
+    const env = makeTempEnv();
+    t.after(() => fs.rmSync(env.root, { recursive: true, force: true }));
+    const opts = { repoRoot: env.repo, homeDir: env.home, localAppData: env.localAppData, loraRoot: env.lora,
+      ollamaRoot: env.ollama, winTasksResult: { available: true, items: [] } };
+    const get = () => {
+      const rows = scanner.scanAll(opts).snapshot.workflows;
+      const byId = new Map(rows.map((w) => [w.id, w]));
+      assert.equal(rows.length, byId.size, '한 예약은 하나의 행에만 나온다');
+      return byId;
+    };
+
+    const dir = path.join(env.home, '.claude', 'scheduled-tasks');
+    for (const id of ['repeating-1205', 'deadline', 'removed']) {
+      fs.mkdirSync(path.join(dir, id));
+      fs.writeFileSync(path.join(dir, id, 'SKILL.md'), '---\ndescription: 작업 설명\n---');
+    }
+    const registryFile = path.join(env.registryDir, 'scheduled-tasks.json');
+    const customSkill = path.join(env.repo, '.claude', 'skills', 'last30days', 'SKILL.md');
+    fs.writeFileSync(customSkill, '---\ndescription: 실제 등록 지시문 설명\nmodel: 등록 모델\n---');
+    const outside = path.join(env.root, 'private-local-instructions.md');
+    fs.writeFileSync(outside, '---\ndescription: private outside content\n---');
+    fs.writeFileSync(registryFile, JSON.stringify({ scheduledTasks: [
+      { id: 'repeating-1205', displayName: '반복 예약', enabled: true, cronExpression: '0 9 * * *', lastRunAt: '2026-12-01T01:20:00Z' },
+      { id: 'deadline', displayName: '한 번 예약', enabled: true, fireAt: Date.UTC(2026,11,5,1,30) },
+      { id: 'test-sched', enabled: false, cronExpression: '0 9 * * *' },
+      { id: 'missing-skill', enabled: true, cronExpression: '0 9 * * *' },
+      { id: 'custom-skill', enabled: true, cronExpression: '0 9 * * *', filePath: customSkill },
+      { id: 'private-skill', enabled: true, cronExpression: '0 9 * * *', filePath: outside },
+    ] }));
+    let rows = get();
+    assert.equal(rows.has('win-doc:SYNK 테스트 작업'), false);
+    assert.equal(rows.has('codex-doc:Codex 감시'), false);
+    assert.equal(rows.get('codex-auto:synk').status, 'paused');
+    assert.equal(rows.has('claude-sched:removed'), false);
+    assert.equal(rows.get('claude-sched:repeating-1205').status, 'active');
+    assert.equal(rows.get('claude-sched:repeating-1205').lastRun, '2026-12-01 10:20');
+    assert.equal(rows.get('claude-sched:deadline').status, 'one_off');
+    assert.match(rows.get('claude-sched:deadline').schedule, /2026-12-05 10:30/);
+    assert.equal(rows.get('claude-sched:test-sched').status, 'paused');
+    assert.equal(rows.get('claude-sched:missing-skill').status, 'attention');
+    assert.equal(rows.get('claude-sched:custom-skill').codePath, '저장소/.claude/skills/last30days/SKILL.md');
+    assert.equal(rows.get('claude-sched:custom-skill').model, '등록 모델');
+    assert.equal(rows.get('claude-sched:custom-skill').description, '실제 등록 지시문 설명');
+    assert.equal(rows.get('claude-sched:private-skill').codePath, 'Claude 앱에 등록한 사용자 지정 지시문');
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /private outside content|private-local-instructions/);
+    const customHome = path.join(env.root, 'private-codex-profile');
+    fs.cpSync(path.join(env.home, '.codex'), customHome, { recursive: true });
+    const customCodex = scanner.scanAll({ ...opts, codexHome: customHome }).snapshot.workflows.find((w) => w.id === 'codex-auto:synk');
+    assert.equal(customCodex.codePath, 'CODEX_HOME/automations/synk/automation.toml');
+
+    const prefs = path.join(env.localAppData, 'Claude-Data', 'profile', 'claude_desktop_config.json');
+    fs.writeFileSync(prefs, JSON.stringify({ preferences: { ccdScheduledTasksEnabled: false } }));
+    assert.equal(get().get('claude-sched:deadline').status, 'paused');
+    fs.writeFileSync(registryFile, '{');
+    assert.equal(get().has('claude-sched:deadline'), false);
+    assert.equal(get().get('source:claude-schedules').status, 'attention');
+
+    const dbDir = path.join(env.home, '.codex', 'sqlite');
+    fs.mkdirSync(dbDir);
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(path.join(dbDir, 'codex.db'));
+    try {
+      db.exec('CREATE TABLE automations (id, name, status, rrule, last_run_at, next_run_at)');
+      const add = db.prepare('INSERT INTO automations VALUES (?, ?, ?, ?, ?, ?)');
+      add.run('current', 'Codex 감시', 'ACTIVE', 'RRULE:FREQ=HOURLY;COUNT=12', 1796086800000, null);
+      add.run('reminder', '한 번 알림', 'ACTIVE', 'RRULE:COUNT=1;FREQ=MONTHLY', null, Date.UTC(2026, 11, 15, 11, 10));
+    } finally { db.close(); }
+    rows = get();
+    assert.equal(rows.has('codex-auto:synk'), false);
+    assert.equal(rows.get('codex-auto:current').status, 'active');
+    assert.equal(rows.get('codex-auto:current').description, '답변 확인');
+    assert.equal(rows.get('codex-auto:current').schedule, 'RRULE:FREQ=HOURLY;COUNT=12');
+    assert.ok(rows.get('codex-auto:current').lastRun);
+    assert.equal(rows.get('codex-auto:reminder').status, 'one_off');
+    assert.equal(rows.get('codex-auto:reminder').schedule, '2026-12-15 20:10 1회');
+  });
+
   it('가운뎃점·줄표 없이 쉬운 UI 문구를 생성하고 마스킹한다', () => {
     assert.equal(scanner.uiText('테스트 · 설명 — 완료'), '테스트, 설명, 완료');
     const masked = scanner.maskDisplay('C:\\Users\\tester\\secret\\a.txt test@example.com sk-ant-1234567890abcdef', 'C:\\Users\\tester');
@@ -166,6 +249,86 @@ describe('워크플로우 통합 계기판', () => {
       assert.equal(comfyNode.sourceUrl, 'https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler');
 
       assert.ok(allowedPaths.size > 0);
+    } finally {
+      fs.rmSync(env.root, { recursive: true, force: true });
+    }
+  });
+
+  it('실험 보관 Space를 제외하고 두 프로그램의 공유 모델을 한 번만 집계한다', () => {
+    const env = makeTempEnv();
+    try {
+      const hub = path.join(env.home, '.cache', 'huggingface', 'hub');
+      for (const name of ['h3-conditioner', 'h3-generator']) {
+        fs.mkdirSync(path.join(hub, 'spaces--q121235--' + name));
+      }
+      const models = path.join(env.lora, 'models');
+      const comfy = path.join(models, 'text_encoders', 'qwen.safetensors');
+      const training = path.join(models, 'Z-Image-Turbo', 'text_encoder', 'model.safetensors');
+      fs.mkdirSync(path.dirname(comfy), { recursive: true });
+      fs.mkdirSync(path.dirname(training), { recursive: true });
+      fs.writeFileSync(comfy, Buffer.alloc(8192));
+      fs.linkSync(comfy, training);
+      const { snapshot, allowedPaths } = scanner.scanAll({
+        repoRoot: env.repo, homeDir: env.home, localAppData: env.localAppData,
+        loraRoot: env.lora, ollamaRoot: env.ollama, skipWindowsTasks: true,
+      });
+      const assets = snapshot.huggingfaceAssets;
+      const linked = assets.filter(a => ['lora:text_encoders:qwen.safetensors', 'lora:dir:Z-Image-Turbo'].includes(a.id));
+      assert.equal(linked.length, 2);
+      assert.equal(linked.reduce((sum, a) => sum + a.sizeBytes, 0), 8192);
+      assert.ok(linked.every(a => allowedPaths.has(a.id)));
+      assert.ok(linked.some(a => a.usageLabel.includes('공유 파일')));
+      assert.ok(!assets.some(a => a.name.startsWith('q121235/h3-')));
+      assert.ok(assets.some(a => a.name === 'q121235/pulse-lora-render'));
+    } finally {
+      fs.rmSync(env.root, { recursive: true, force: true });
+    }
+  });
+
+  it('모델 루트 안의 파일 심볼릭 링크는 열 수 있고 용량은 한 번만 센다', (t) => {
+    const env = makeTempEnv();
+    try {
+      const dir = path.join(env.lora, 'models', 'text_encoders');
+      fs.mkdirSync(dir, { recursive: true });
+      const original = path.join(dir, 'model.safetensors');
+      fs.writeFileSync(original, Buffer.alloc(8192));
+      try {
+        fs.symlinkSync(original, path.join(dir, 'alias.safetensors'), 'file');
+      } catch (err) {
+        if (err.code === 'EPERM') return t.skip('파일 심볼릭 링크 생성 권한 없음');
+        throw err;
+      }
+      fs.symlinkSync(path.join(env.repo, 'docs', '_ops', '관문_자동화.md'), path.join(dir, 'external'), 'file');
+      const { snapshot, allowedPaths } = scanner.scanAll({
+        repoRoot: env.repo, homeDir: env.home, localAppData: env.localAppData,
+        loraRoot: env.lora, ollamaRoot: env.ollama, skipWindowsTasks: true,
+      });
+      const rows = snapshot.huggingfaceAssets.filter(a => a.name.startsWith('text_encoders/'));
+      assert.deepEqual(rows.map(a => a.name).sort(), ['text_encoders/alias.safetensors', 'text_encoders/model.safetensors']);
+      assert.ok(rows.every(a => allowedPaths.has(a.id)));
+      assert.equal(rows.reduce((sum, a) => sum + a.sizeBytes, 0), 8192);
+    } finally {
+      fs.rmSync(env.root, { recursive: true, force: true });
+    }
+  });
+
+  it('운영 사본에서도 공용 수집기의 최근 실패를 읽어 표시한다', () => {
+    const env = makeTempEnv();
+    try {
+      const main = path.join(env.root, 'main');
+      const admin = path.join(main, '.git', 'worktrees', 'ops');
+      fs.mkdirSync(admin, { recursive: true });
+      fs.writeFileSync(path.join(admin, 'commondir'), '../..');
+      fs.writeFileSync(path.join(env.repo, '.git'), 'gitdir: ' + admin);
+      const logs = path.join(main, '.tmp', '수집');
+      fs.mkdirSync(logs, { recursive: true });
+      fs.writeFileSync(path.join(logs, '기록.jsonl'), JSON.stringify({ id: '오픈소스', 시작: '2026-12-02T05:35:00Z', 결과: '못 부름' }));
+      const { snapshot } = scanner.scanAll({
+        repoRoot: env.repo, homeDir: env.home, localAppData: env.localAppData,
+        loraRoot: env.lora, ollamaRoot: env.ollama, skipWindowsTasks: true,
+      });
+      const row = snapshot.workflows.find(w => w.id === 'collect:오픈소스');
+      assert.deepEqual([row.status, row.statusLabel, row.lastRun], ['attention', '확인 필요', '2026-12-02 14:35']);
     } finally {
       fs.rmSync(env.root, { recursive: true, force: true });
     }
@@ -435,11 +598,54 @@ describe('워크스페이스 동기화(--동기화)', () => {
     assert.equal(cli.safeUploadLink('https://huggingface.co/spaces/a/b'), 'https://huggingface.co/spaces/a/b');
   });
 
+  it('Claude와 Codex 등록부가 깨지면 출처별 주의를 표시하고 정상 Workspace 판을 보존한다', async (t) => {
+    const env = makeTempEnv();
+    t.after(() => fs.rmSync(env.root, { recursive: true, force: true }));
+    const opts = scanOptionsOf(env);
+    const codexDir = path.join(env.home, '.codex');
+    const sqlite = path.join(codexDir, 'sqlite');
+    fs.mkdirSync(sqlite);
+    fs.writeFileSync(path.join(sqlite, 'codex.db'), 'unreadable database');
+    const registryFile = path.join(env.registryDir, 'scheduled-tasks.json');
+    fs.writeFileSync(registryFile, '{');
+    const read = () => scanner.scanAll({ ...opts, repoRoot: env.repo }).snapshot;
+    let snapshot = read();
+    assert.deepEqual(snapshot.summary.scheduleSources, { windows: 'read', codex: 'unavailable', claude: 'unavailable' });
+    assert.equal(snapshot.workflows.filter((w) => /^codex-auto:|^claude-sched:/.test(w.id)).length, 0);
+    assert.equal(snapshot.workflows.filter((w) => w.id.startsWith('source:') && w.status === 'attention').length, 2);
+    const fake = fakeConnect();
+    await assert.rejects(cli.syncToWorkspace({ repoRoot: env.repo, scanOptions: opts, connect: fake.connect, dryRun: false }),
+      (e) => e.code === 'INCOMPLETE_SCAN' && e.missingSources.includes('Codex 예약') && e.missingSources.includes('Claude 예약'));
+    assert.equal(fake.connects(), 0);
+
+    fs.rmSync(sqlite, { recursive: true });
+    const same = path.join(codexDir, 'automations', 'copy');
+    fs.cpSync(path.join(codexDir, 'automations', 'synk'), same, { recursive: true });
+    fs.writeFileSync(registryFile, JSON.stringify({ scheduledTasks: [{ id: 'same' }, { id: 'same' }] }));
+    snapshot = read();
+    assert.equal(snapshot.summary.scheduleSources.codex, 'unavailable');
+    assert.equal(snapshot.summary.scheduleSources.claude, 'unavailable');
+    assert.equal(snapshot.workflows.filter((w) => /^codex-auto:|^claude-sched:/.test(w.id)).length, 0);
+
+    fs.rmSync(codexDir, { recursive: true });
+    fs.writeFileSync(registryFile, '{"scheduledTasks":[]}');
+    assert.deepEqual(read().summary.scheduleSources, { windows: 'read', codex: 'absent', claude: 'read' });
+    fs.rmSync(path.join(env.localAppData, 'Claude-Data'), { recursive: true });
+    fs.rmSync(path.join(env.home, '.claude', 'scheduled-tasks'), { recursive: true });
+    assert.equal(read().summary.scheduleSources.claude, 'absent');
+    const empty = await cli.syncToWorkspace({ repoRoot: env.repo, scanOptions: opts, dryRun: true });
+    assert.equal(empty.incomplete, false);
+  });
+
   it('GC4: Windows 예약을 읽지 못한 스캔은 --강제 없이 올리지 않아 서버의 정상 판을 덮지 않는다', async () => {
     const env = makeTempEnv();
     try {
       await withoutBorrowedSession(async () => {
         const failedScan = scanOptionsOf(env, { winTasksResult: undefined, skipWindowsTasks: true });
+        const local = scanner.scanAll({ repoRoot: env.repo, ...failedScan }).snapshot;
+        assert.equal(local.summary.scheduleSources.windows, 'unavailable');
+        assert.equal(local.workflows.find((w) => w.id === 'source:windows-schedules').status, 'attention');
+        assert.equal(local.workflows.some((w) => w.id.startsWith('win-doc:')), false);
         const fake = fakeConnect();
         await assert.rejects(
           cli.syncToWorkspace({ repoRoot: env.repo, scanOptions: failedScan, connect: fake.connect, dryRun: false }),

@@ -8,8 +8,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const catalog = require('./board-catalog.js');
+const { 예약등록부읽기 } = require('../예약멈춤.js');
+const { 공용작업본 } = require('../lib/공용작업본.js');
 
 const SKIP_DIRS = new Set(['node_modules', '.venv', 'venv', '__pycache__', '.pytest_cache', '.mypy_cache']);
+const SCHEDULE_SOURCE_LABELS = Object.freeze({ windows: 'Windows 예약', codex: 'Codex 예약', claude: 'Claude 예약' });
 
 /** 화면 표시용 문자열에서 가운뎃점과 줄표를 걷어내고 공백을 정돈한다. */
 function uiText(value, max = 260) {
@@ -65,9 +68,9 @@ function safeReadDir(dirPath) {
   }
 }
 
-function safeStat(targetPath) {
+function safeStat(targetPath, options) {
   try {
-    return fs.statSync(targetPath);
+    return fs.statSync(targetPath, options);
   } catch {
     return null;
   }
@@ -91,17 +94,39 @@ function formatIsoKst(isoOrMs) {
 }
 
 /** 폴더 용량과 최근 수정 시각을 빠르게 계산한다. */
-function measureDir(dirPath, { maxDepth = 5, maxEntries = 6000, skipSet = SKIP_DIRS } = {}) {
+function measureDir(dirPath, { maxDepth = 5, maxEntries = 6000, skipSet = SKIP_DIRS, hardlinks } = {}) {
   let bytes = 0;
   let files = 0;
+  let sharedBytes = 0;
   let latestMs = 0;
   let visited = 0;
   let truncated = false;
 
   const rootStat = safeStat(dirPath);
   if (!rootStat) return { bytes: 0, files: 0, latestMs: 0, truncated: false };
-  if (rootStat.isFile()) return { bytes: rootStat.size, files: 1, latestMs: rootStat.mtimeMs, truncated: false };
   latestMs = rootStat.mtimeMs;
+  // 같은 NTFS 파일을 두 프로그램이 다른 경로로 읽어도 디스크 용량은 한 번만 더한다.
+  function countFile(full, st) {
+    files++;
+    latestMs = Math.max(latestMs, st.mtimeMs);
+    if (hardlinks) {
+      // Windows 파일 ID는 안전한 정수 범위를 넘을 수 있다.
+      const identity = safeStat(full, { bigint: true });
+      if (identity?.ino) {
+        const key = `${identity.dev}:${identity.ino}`;
+        if (hardlinks.has(key)) {
+          sharedBytes += st.size;
+          return;
+        }
+        hardlinks.add(key);
+      }
+    }
+    bytes += st.size;
+  }
+  if (rootStat.isFile()) {
+    countFile(dirPath, rootStat);
+    return { bytes, files, latestMs, truncated, sharedBytes };
+  }
 
   const stack = [{ dir: dirPath, depth: 0 }];
   while (stack.length) {
@@ -120,16 +145,12 @@ function measureDir(dirPath, { maxDepth = 5, maxEntries = 6000, skipSet = SKIP_D
         if (depth < maxDepth) stack.push({ dir: full, depth: depth + 1 });
       } else if (entry.isFile()) {
         const st = safeStat(full);
-        if (st) {
-          bytes += st.size;
-          files += 1;
-          if (st.mtimeMs > latestMs) latestMs = st.mtimeMs;
-        }
+        if (st) countFile(full, st);
       }
     }
     if (truncated) break;
   }
-  return { bytes, files, latestMs, truncated };
+  return { bytes, files, latestMs, truncated, sharedBytes };
 }
 
 function readGitOrigin(repoDir) {
@@ -223,6 +244,74 @@ function parseSimpleToml(text) {
     out[m[1]] = val;
   }
   return out;
+}
+
+function checkedScheduleRegistry(items) {
+  const ids = new Set();
+  for (const row of items) {
+    if (typeof row?.id !== 'string' || !row.id || ids.has(row.id)) return { state: 'unavailable', items: [] };
+    ids.add(row.id);
+  }
+  return { state: 'read', items };
+}
+
+/** 설치 앱의 DB가 있으면 그 목록만 쓴다. DB가 없는 예전 파일 기반 설치에서는 TOML을 읽는다. */
+function readCodexAutomations(codexHome, homeDir) {
+  const dbPath = path.join(codexHome, 'sqlite', 'codex.db');
+  let db;
+  try {
+    if (fs.statSync(dbPath, { throwIfNoEntry: false })) {
+      const { DatabaseSync } = require('node:sqlite');
+      db = new DatabaseSync(dbPath, { readOnly: true });
+      const rows = db.prepare('SELECT id, name, status, rrule, last_run_at, next_run_at FROM automations ORDER BY id').all();
+      return checkedScheduleRegistry(rows.map((row) => ({ ...row, source: 'Codex 앱 예약 등록부' })));
+    }
+    const dir = path.join(codexHome, 'automations');
+    if (!fs.statSync(dir, { throwIfNoEntry: false })) return { state: 'absent', items: [] };
+    const rows = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const file = path.join(dir, entry.name, 'automation.toml');
+      if (!fs.statSync(file, { throwIfNoEntry: false })) continue;
+      const row = parseSimpleToml(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+      const label = path.relative(path.join(homeDir, '.codex'), codexHome) ? 'CODEX_HOME' : '~/.codex';
+      rows.push({ ...row, id: row.id || entry.name, source: `${label}/automations/${entry.name}/automation.toml` });
+    }
+    return checkedScheduleRegistry(rows);
+  } catch {
+    return { state: 'unavailable', items: [] };
+  } finally { db?.close(); }
+}
+
+/** 실제 등록 위치를 따른다. 예약·스킬 폴더 밖의 파일은 텍스트나 개인 경로를 계기판에 싣지 않는다. */
+function readRegisteredSkill(task, configDir, repoRoot) {
+  const defaultFile = path.join(configDir, 'scheduled-tasks', task.id, 'SKILL.md');
+  const file = task.filePath || defaultFile;
+  const generic = { codePath: 'Claude 앱에 등록한 사용자 지정 지시문', metadata: {}, missing: false };
+  if (typeof file !== 'string' || !path.isAbsolute(file) || /^[/\\]{2}/.test(file)) return generic;
+  const trusted = [
+    [path.join(configDir, 'scheduled-tasks'), 'Claude 설정/scheduled-tasks'],
+    [path.join(configDir, 'skills'), 'Claude 설정/skills'],
+    [path.join(repoRoot, '.claude', 'skills'), '저장소/.claude/skills'],
+  ];
+  const within = (dir, target) => {
+    const rel = path.relative(dir, target);
+    return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+  };
+  const isFile = safeStat(file)?.isFile() === true;
+  for (const [dir, label] of trusted) {
+    if (!within(dir, file) || path.basename(file).toLowerCase() !== 'skill.md') continue;
+    const codePath = `${label}/${path.relative(dir, file).split(path.sep).join('/')}`;
+    if (!isFile) return { codePath, metadata: {}, missing: true };
+    try {
+      const target = fs.realpathSync(file);
+      if (within(fs.realpathSync(dir), target) && path.basename(target).toLowerCase() === 'skill.md') {
+        return { codePath, metadata: parseSkillFrontmatter(safeReadText(target)), missing: false };
+      }
+    } catch { /* 확인할 수 없는 대상은 내용을 읽지 않는다. */ }
+    break;
+  }
+  return { ...generic, missing: !isFile };
 }
 
 function makeWorkflowItem(raw, homeDir) {
@@ -378,13 +467,22 @@ function scanRsiSnapshot(repoRoot, rsiDir) {
 
 /** 2~10. 전체 워크플로우 통합 스캔 */
 function scanWorkflows(opts) {
-  const { repoRoot, homeDir, localAppData, hermesHome, winTasksResult } = opts;
+  const { repoRoot, homeDir, localAppData, hermesHome, winTasksResult, codexRegistry, claudeRegistry, claudeConfigDir, scheduleSources, collectDir } = opts;
   const gateDocPath = path.join(repoRoot, 'docs', '_ops', '관문_자동화.md');
   const gateMd = safeReadText(gateDocPath) || '';
   const tables = parseMarkdownTablesBySection(gateMd);
 
   const items = [];
-  const seenKeys = new Set();
+  for (const [key, source] of Object.entries(SCHEDULE_SOURCE_LABELS)) {
+    if (scheduleSources[key] !== 'unavailable') continue;
+    const actor = key === 'codex' ? 'gpt' : key;
+    items.push(makeWorkflowItem({
+      id: `source:${actor}-schedules`, name: `${source} 목록 조회`, actor, stage: 'ops',
+      status: 'attention', statusLabel: '예약 목록 확인 필요', schedule: '계기판 새로고침 시',
+      description: `${source} 등록부를 읽지 못해 이 PC의 예약 수와 실행 상태를 확인할 수 없습니다.`,
+      sourceTag: source,
+    }, homeDir));
+  }
 
   // A. Windows 예약 작업
   const winTable = new Map();
@@ -420,23 +518,6 @@ function scanWorkflows(opts) {
       lastResult: resultText,
       codePath: docRow['코드 위치'] || wt.action || 'Windows 작업 스케줄러',
       description: docRow['하는 일'] || wt.action || 'Windows 작업 스케줄러에 등록된 자동화 작업',
-      sourceTag: 'Windows 예약',
-    }, homeDir));
-    seenKeys.add(`win:${wt.name}`);
-  }
-  // 문서에는 있는데 Windows 조회에서 빠진 항목(예: Linux/비활성 문서 항목) 보충
-  for (const [taskName, docRow] of winTable.entries()) {
-    if (seenKeys.has(`win:${taskName}`) || /꺼 둠|지움/.test(docRow['주기'] || '')) continue;
-    if (/헤르메스 감시/.test(taskName)) continue; // 헤르메스 섹션에서 처리
-    items.push(makeWorkflowItem({
-      id: `win-doc:${taskName}`,
-      name: taskName,
-      actor: 'windows',
-      status: 'active',
-      schedule: docRow['주기'] || '정기',
-      model: '스크립트',
-      codePath: docRow['코드 위치'] || 'docs/_ops/관문_자동화.md',
-      description: docRow['하는 일'] || '',
       sourceTag: 'Windows 예약',
     }, homeDir));
   }
@@ -481,37 +562,25 @@ function scanWorkflows(opts) {
 
   // C. GPT / Codex (automations + 관문표 + 통로)
   const codexDocRows = tables['Codex 앱 예약 작업'] || [];
-  const codexDir = path.join(homeDir, '.codex', 'automations');
-  for (const entry of safeReadDir(codexDir)) {
-    if (!entry.isDirectory()) continue;
-    const tomlTxt = safeReadText(path.join(codexDir, entry.name, 'automation.toml'));
-    if (!tomlTxt) continue;
-    const toml = parseSimpleToml(tomlTxt);
+  for (const row of codexRegistry.items) {
+    const doc = codexDocRows.find((r) => r['예약'] === row.name);
+    const isOneOff = /(?:^|[;:\s])COUNT=1(?:[;\s]|$)/i.test(row.rrule || '');
+    const state = String(row.status).toUpperCase();
+    const status = state === 'ACTIVE' ? (isOneOff ? 'one_off' : 'active') : state === 'PAUSED' ? 'paused' : 'attention';
+    const nextRun = formatIsoKst(row.next_run_at);
     items.push(makeWorkflowItem({
-      id: `codex-auto:${entry.name}`,
-      name: toml.name || entry.name,
+      id: `codex-auto:${row.id}`,
+      name: row.name || row.id,
       actor: 'gpt',
-      status: 'active',
-      schedule: toml.kind === 'heartbeat' ? 'Codex 앱 상시 하트비트' : 'Codex 예약',
+      status,
+      statusLabel: status === 'one_off' ? '1회성 예약' : undefined,
+      isOneOff,
+      schedule: isOneOff ? (nextRun ? `${nextRun} 1회` : '지정 일시 1회 실행') : (row.rrule || doc?.['언제'] || 'Codex 예약'),
       model: 'GPT / Codex CLI',
-      codePath: `~/.codex/automations/${entry.name}/automation.toml`,
-      description: toml.prompt || 'Codex 앱 자동화 작업',
+      codePath: row.source,
+      lastRun: formatIsoKst(row.last_run_at),
+      description: doc?.['하는 일·끄는 때'] || 'Codex 앱에 등록된 예약 작업입니다.',
       sourceTag: 'Codex 앱',
-    }, homeDir));
-  }
-  for (const row of codexDocRows) {
-    const title = (row['예약'] || '').trim();
-    if (!title) continue;
-    items.push(makeWorkflowItem({
-      id: `codex-doc:${title}`,
-      name: title,
-      actor: 'gpt',
-      status: 'active',
-      schedule: row['언제'] || '정기',
-      model: 'GPT / Codex',
-      codePath: 'docs/_ops/관문_자동화.md',
-      description: row['하는 일·끄는 때'] || row['하는 일'] || '',
-      sourceTag: 'Codex 예약',
     }, homeDir));
   }
 
@@ -523,24 +592,30 @@ function scanWorkflows(opts) {
     if (idMatch) claudeDocMap.set(idMatch[1], row);
     claudeDocMap.set(label, row);
   }
-  const claudeSchedDir = path.join(homeDir, '.claude', 'scheduled-tasks');
-  for (const entry of safeReadDir(claudeSchedDir)) {
-    if (!entry.isDirectory()) continue;
-    const skillTxt = safeReadText(path.join(claudeSchedDir, entry.name, 'SKILL.md'));
-    const fm = parseSkillFrontmatter(skillTxt);
-    const docMatch = claudeDocMap.get(entry.name);
+  for (const task of claudeRegistry.items) {
+    const id = task?.id;
+    if (typeof id !== 'string' || !id || id === '.' || id === '..' || /[\\/:\x00]/.test(id)) continue;
+    const skill = readRegisteredSkill(task, claudeConfigDir, repoRoot);
+    const fm = skill.metadata;
+    const docMatch = claudeDocMap.get(id);
     const desc = fm.description || docMatch?.['하는 일'] || '';
-    const paused = /꺼짐|꺼 둠|멈춤/.test(docMatch?.['언제'] || '') || entry.name === 'synk-weekly-audit';
-    const isOneOff = /-\d{4}[a-z]?$/.test(entry.name) || /-\d{6,8}$/.test(entry.name) || /한 번|1회|스스로 꺼진다/.test(docMatch?.['언제'] || desc);
+    const fireAt = formatIsoKst(task.fireAt);
+    const isOneOff = !task.cronExpression && Boolean(fireAt);
+    const paused = claudeRegistry.꺼짐 || task.enabled === false;
+    const missing = skill.missing;
+    const stateUnknown = task.enabled !== true || (!isOneOff && !task.cronExpression);
+    const status = paused ? 'paused' : (missing || stateUnknown) ? 'attention' : isOneOff ? 'one_off' : 'active';
     items.push(makeWorkflowItem({
-      id: `claude-sched:${entry.name}`,
-      name: docMatch?.['예약'] ? docMatch['예약'].replace(entry.name, '').trim() + ` (${entry.name})` : entry.name,
-      actor: entry.name === 'synk-weekly-audit' ? 'rsi' : 'claude',
-      status: paused ? 'paused' : isOneOff ? 'one_off' : 'active',
-      statusLabel: paused ? '꺼짐' : isOneOff ? '1회성 예약' : '가동 중',
-      schedule: docMatch?.['언제'] || (isOneOff ? '지정 일시 1회 실행' : 'Claude 앱 정기 예약'),
-      model: fm.model || 'Claude Opus / Sonnet',
-      codePath: `~/.claude/scheduled-tasks/${entry.name}/SKILL.md`,
+      id: `claude-sched:${id}`,
+      name: task.displayName || docMatch?.['예약'] || id,
+      actor: id === 'synk-weekly-audit' ? 'rsi' : 'claude',
+      status,
+      statusLabel: status === 'one_off' ? '1회성 예약' : undefined,
+      schedule: isOneOff ? `${fireAt} 1회` : task.cronExpression || '일정 확인 필요',
+      lastRun: formatIsoKst(task.lastRunAt),
+      lastResult: status === 'attention' && missing ? '지시문 파일을 찾을 수 없음' : '',
+      model: fm.model || 'Claude 앱 설정',
+      codePath: skill.codePath,
       description: desc || 'Claude 앱 예약 실행 지침',
       isOneOff,
       sourceTag: 'Claude 예약',
@@ -599,7 +674,7 @@ function scanWorkflows(opts) {
 
   // F. 통합 수집 목록 (tools/수집/목록.json)
   const collectLedger = safeReadJson(path.join(repoRoot, 'tools', '수집', '목록.json'));
-  const collectLogTxt = safeReadText(path.join(repoRoot, '.tmp', '수집', '기록.jsonl')) || '';
+  const collectLogTxt = safeReadText(path.join(collectDir, '기록.jsonl')) || '';
   const collectLast = new Map();
   for (const line of collectLogTxt.split(/\r?\n/)) {
     if (!line.trim()) continue;
@@ -619,7 +694,6 @@ function scanWorkflows(opts) {
       actor,
       stage: 'collect',
       status: col.켜짐 === false ? 'paused' : (last && last.결과 && last.결과 !== '받음' ? 'attention' : 'active'),
-      statusLabel: col.켜짐 === false ? '꺼짐' : '가동 중',
       schedule: sched,
       model: who || '수집 모델',
       lastRun: last?.시작 ? formatIsoKst(last.시작) : '',
@@ -919,7 +993,7 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
   const { homeDir, loraRoot, ollamaRoot } = opts;
   const assets = [];
 
-  const addModel = ({ id, kind, repoId, sourceUrl, localPath, sizeBytes, updatedMs, usedInWorkflow, isOwnSpace }) => {
+  const addModel = ({ id, kind, repoId, sourceUrl, localPath, sizeBytes, sharedBytes, updatedMs, usedInWorkflow, isOwnSpace }) => {
     if (localPath && fs.existsSync(localPath)) allowedPaths.set(id, localPath);
     const exp = catalog.inferHuggingFaceExplanation(repoId, kind);
     assets.push({
@@ -941,7 +1015,8 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
       updatedAt: formatIsoKst(updatedMs),
       usedInWorkflow: Boolean(usedInWorkflow),
       isOwnSpace: Boolean(isOwnSpace),
-      usageLabel: usedInWorkflow ? '워크플로우 연결됨' : (isOwnSpace ? '직접 만든 스페이스' : '보관 / 실험용'),
+      usageLabel: [usedInWorkflow ? '워크플로우 연결됨' : (isOwnSpace ? '직접 만든 스페이스' : '보관 / 실험용'),
+        sharedBytes ? `다른 경로에서 집계한 공유 파일 ${formatBytes(sharedBytes)}` : ''].filter(Boolean).join(', '),
       shortRole: uiText(exp.shortRole, 150),
       beginnerTip: uiText(exp.beginnerTip, 220),
     });
@@ -962,6 +1037,7 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
       const org = m[2];
       const repo = m[3];
       const repoId = `${org}/${repo}`;
+      if (kind === 'hf-space' && catalog.HUGGINGFACE_EXPLANATIONS[repoId]?.archived) continue;
       const key = `${kind}:${repoId}`;
       if (seenHf.has(key)) continue;
       seenHf.add(key);
@@ -993,12 +1069,13 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
 
   // 12-B. D:\SYNK-LoRA\models 로컬 가중치 폴더
   const modelsDir = path.join(loraRoot, 'models');
+  const hardlinks = new Set();
   for (const entry of safeReadDir(modelsDir)) {
     if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
     const subDir = path.join(modelsDir, entry.name);
     if (['Z-Image-Turbo', 'Qwen3-ForcedAligner-0.6B'].includes(entry.name)) {
       const repoId = entry.name === 'Z-Image-Turbo' ? 'Tongyi-MAI/Z-Image-Turbo' : 'Qwen/Qwen3-ForcedAligner-0.6B';
-      const stats = measureDir(subDir, { maxDepth: 4, maxEntries: 2000, skipSet: null });
+      const stats = measureDir(subDir, { maxDepth: 4, maxEntries: 2000, skipSet: null, hardlinks });
       addModel({
         id: `lora:dir:${entry.name}`,
         kind: 'lora-model',
@@ -1006,6 +1083,7 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
         sourceUrl: `https://huggingface.co/${repoId}`,
         localPath: subDir,
         sizeBytes: stats.bytes,
+        sharedBytes: stats.sharedBytes,
         updatedMs: stats.latestMs,
         usedInWorkflow: true,
       });
@@ -1015,10 +1093,18 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
     if (children.length === 0) continue;
     for (const child of children) {
       const cPath = path.join(subDir, child.name);
-      const stats = child.isDirectory()
-        ? measureDir(cPath, { maxDepth: 3, maxEntries: 1500, skipSet: null })
-        : { bytes: safeStat(cPath)?.size || 0, latestMs: safeStat(cPath)?.mtimeMs || 0 };
-      if (stats.bytes === 0 && !child.isDirectory()) continue;
+      let sizePath = cPath;
+      if (child.isSymbolicLink()) {
+        // 모델 루트 안의 파일 별칭만 보존한다. 디렉터리 링크와 바깥 경로는 따라가지 않는다.
+        try {
+          const target = fs.realpathSync(cPath);
+          const relative = path.relative(fs.realpathSync(modelsDir), target);
+          if (path.isAbsolute(relative) || relative.split(path.sep)[0] === '..' || !safeStat(target)?.isFile()) continue;
+          sizePath = target;
+        } catch { continue; }
+      }
+      const stats = measureDir(sizePath, { maxDepth: 3, maxEntries: 1500, skipSet: null, hardlinks });
+      if (!stats.bytes && !stats.sharedBytes && !child.isDirectory()) continue;
       addModel({
         id: `lora:${entry.name}:${child.name}`,
         kind: 'lora-model',
@@ -1026,6 +1112,7 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
         sourceUrl: '',
         localPath: cPath,
         sizeBytes: stats.bytes,
+        sharedBytes: stats.sharedBytes,
         updatedMs: stats.latestMs,
         usedInWorkflow: /z_image|zimage|qwen|ae\.safetensors|seedvr2/i.test(child.name) || entry.name === 'seedvr2',
       });
@@ -1066,13 +1153,29 @@ function scanAll(options = {}) {
   const loraRoot = options.loraRoot || (fs.existsSync('D:\\SYNK-LoRA') ? 'D:\\SYNK-LoRA' : path.join('C:\\', 'SYNK-LoRA'));
   const ollamaRoot = options.ollamaRoot || process.env.OLLAMA_MODELS || (fs.existsSync('D:\\data\\.ollama\\models') ? 'D:\\data\\.ollama\\models' : path.join(homeDir, '.ollama', 'models'));
   const rsiDir = options.rsiDir || process.env.SYNK_RSI_DIR || path.join(localAppData, 'synk', 'rsi');
+  const realProfile = !options.homeDir && !options.localAppData;
+  const collectDir = options.collectDir || (realProfile && process.env.SYNK_COLLECT_DIR) || path.join(공용작업본(repoRoot), '.tmp', '수집');
+  const codexHome = options.codexHome || (realProfile && process.env.CODEX_HOME) || path.join(homeDir, '.codex');
+  const codexRegistry = readCodexAutomations(codexHome, homeDir);
+  const claudeConfigDir = (realProfile && process.env.CLAUDE_CONFIG_DIR) || path.join(homeDir, '.claude');
+  const claudeData = 예약등록부읽기({
+    LOCALAPPDATA: localAppData,
+    APPDATA: (realProfile && process.env.APPDATA) || path.join(homeDir, 'AppData', 'Roaming'),
+    SYNK_CLAUDE_SESSIONS: realProfile && process.env.SYNK_CLAUDE_SESSIONS,
+  });
+  const hasClaudeSchedules = claudeData.앱자료있음 || fs.existsSync(path.join(claudeConfigDir, 'scheduled-tasks'));
+  const claudeRegistry = claudeData.예약 === null
+    ? { state: hasClaudeSchedules ? 'unavailable' : 'absent', items: [] }
+    : checkedScheduleRegistry(claudeData.예약);
+  claudeRegistry.꺼짐 = claudeData.꺼짐;
 
   const allowedPaths = new Map();
   const isReferenced = buildCodeReferenceIndex(repoRoot, loraRoot);
   const winTasksResult = options.winTasksResult || (options.skipWindowsTasks ? { available: false, items: [] } : queryWindowsTasks());
+  const scheduleSources = { windows: winTasksResult.available ? 'read' : 'unavailable', codex: codexRegistry.state, claude: claudeRegistry.state };
 
   const rsi = scanRsiSnapshot(repoRoot, rsiDir);
-  const workflows = scanWorkflows({ repoRoot, homeDir, localAppData, hermesHome, winTasksResult });
+  const workflows = scanWorkflows({ repoRoot, homeDir, localAppData, hermesHome, winTasksResult, codexRegistry, claudeRegistry, claudeConfigDir, scheduleSources, collectDir });
   const githubAssets = scanGithubAssets({ repoRoot, homeDir, localAppData, loraRoot }, isReferenced, allowedPaths)
     .sort((a, b) => (b.sizeBytes - a.sizeBytes) || a.name.localeCompare(b.name));
   const huggingfaceAssets = scanHuggingFaceAssets({ homeDir, loraRoot, ollamaRoot }, isReferenced, allowedPaths)
@@ -1138,6 +1241,7 @@ function scanAll(options = {}) {
       hfTotalBytes,
       hfTotalSizeLabel: formatBytes(hfTotalBytes),
       windowsTaskApiConnected: winTasksResult.available,
+      scheduleSources,
     },
     rsi,
     stages: stageCounts,
@@ -1153,6 +1257,7 @@ function scanAll(options = {}) {
 
 module.exports = {
   scanAll,
+  SCHEDULE_SOURCE_LABELS,
   uiText,
   maskDisplay,
   formatBytes,

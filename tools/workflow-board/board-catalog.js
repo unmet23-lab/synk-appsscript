@@ -556,11 +556,13 @@ const HUGGINGFACE_EXPLANATIONS = Object.freeze({
     beginnerTip: '입 모양 싱크 검사나 단어별 강조 자막 타이밍을 맞출 때 필수적입니다.',
   },
   'q121235/h3-conditioner': {
+    archived: true,
     task: '영상 / 업스케일',
     shortRole: 'SYNK가 직접 포크 또는 구축해 테스트한 H3 영상 생성용 컨디셔너 스페이스입니다.',
     beginnerTip: '클라우드 스페이스로 띄워 로컬 GPU 없이 영상 조건 실험을 돌릴 때 사용했습니다.',
   },
   'q121235/h3-generator': {
+    archived: true,
     task: '영상 / 업스케일',
     shortRole: 'SYNK가 직접 구축해 테스트한 H3 영상 생성기 스페이스입니다.',
     beginnerTip: '원격 GPU 공간에서 영상 생성 워크플로우를 시험하기 위해 만든 전용 스페이스입니다.',
