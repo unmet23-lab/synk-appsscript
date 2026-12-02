@@ -47,6 +47,10 @@ function 편만들기(고침) {
   const 편 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-pack-'));
   생성임시.add(편);
   const seq = 틀읽기();
+  // 정상 꾸러미의 감정 컷은 C2다. 두 사람이 함께 그릇을 건네는 C3의 수동 확인은 별도로 검증한다.
+  const c3 = seq.detail.find(d => d.cut === 'C3');
+  delete c3.감정자리;
+  delete c3.감정부위;
   for (const 폴더 of ['정지', 'ref', '영상지시문', '음성']) fs.mkdirSync(path.join(편, 폴더));
   for (const 컷 of ['C1', 'C2', 'C3', 'C4']) {
     fs.writeFileSync(path.join(편, '정지', `${컷}.png`), Buffer.from(`가짜 그림 ${컷}`));
@@ -82,6 +86,18 @@ test('미리 보기는 편 폴더에 쓰지 않고, 판 표(길이 · 소리 · 
   assert.equal(막힘.코드, 1);
   assert.match(막힘.stderr, /--컷은 미리 보기에서만/);
   assert.equal(fs.existsSync(path.join(편, '꾸러미')), false);
+});
+
+test('굽기 전 검사에서 두 사람의 손으로 감정을 보이는 컷은 확인을 남기고 끝 코드 2를 낸다', 건너뜀, () => {
+  const 편 = 편만들기(seq => {
+    Object.assign(seq.detail.find(d => d.cut === 'C3'), { 감정자리: '수아 — 받을까 망설이다 받아들임', 감정부위: '손' });
+  });
+  const r = 돌리기(편);
+  assert.equal(r.코드, 2, r.stdout + r.stderr);
+  const 확인 = r.결과.검사.줄.filter(x => x.등급 === '확인');
+  assert.deepEqual(확인.map(x => [x.항목, x.컷]), [['얼굴', 'C3']]);
+  assert.match(확인[0].글, /2명/);
+  assert.match(확인[0].글, /손/);
 });
 
 test('--실행 — 지시문 틀의 편 폴더 꼴로 쓰고, 지은 꾸러미가 굽기 전 검사와 내기 도구의 관문(굽기전)을 지난다', 건너뜀, () => {
@@ -152,6 +168,29 @@ print(json.dumps({"자리": 크레딧내기.media(pack, b)[1], "글": 크레딧�
   const 읽음 = JSON.parse(m.stdout.trim().split('\n').pop());
   assert.deepEqual(읽음.자리, ['start_image', 'end_image', 'image', 'audio']);
   assert.match(읽음.글, /<<<image_1>>>.*<<<image_2>>>.*<<<image_3>>>/, '@이미지 N이 시작 · 끝 · 참고 차례의 꼬리표로 바뀐다');
+});
+
+test('판을 공유하며 끝 그림을 달리 적은 두 컷은 T31과 꾸러미에서 판 주인의 끝 그림을 쓴다', 건너뜀, () => {
+  const 편 = 편만들기(seq => {
+    Object.assign(seq.detail.find(d => d.cut === 'C1'), { 판: 'C2', 끝그림: '정지/C3.png' });
+    Object.assign(seq.detail.find(d => d.cut === 'C2'), { 끝그림: '정지/C4.png' });
+  });
+  const r = 돌리기(편, ['--실행']);
+  assert.deepEqual(r.결과.걸림, [], r.stdout + r.stderr);
+  const c2 = 판(순서(편), 'C2');
+  assert.ok(c2.파일.includes('2_끝.png'));
+  assert.deepEqual(fs.readFileSync(path.join(편, '꾸러미', c2.폴더, '2_끝.png')), fs.readFileSync(path.join(편, '정지', 'C4.png')));
+  const 읽음 = spawnSync('python', ['-I', '-X', 'utf8', '-c', String.raw`
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import 컷연속성검사 as 검사
+편 = Path(sys.argv[2])
+읽은 = 검사.열기(json.loads((편 / "컷표.json").read_text(encoding="utf-8")), 편)
+print(json.dumps([읽은.콘티끝그림(c, "C2").경로.name for c in ["C1", "C2"]]))
+`, path.join(뿌리, 'tools'), 편], { encoding: 'utf8' });
+  assert.equal(읽음.status, 0, 읽음.stderr);
+  assert.deepEqual(JSON.parse(읽음.stdout), ['C4.png', 'C4.png']);
 });
 
 test('소리만 쓰는 판(_판.json "소리만": true)은 그림 없이 9로 시작하는 폴더에, 길이는 _판.json에서', 건너뜀, () => {

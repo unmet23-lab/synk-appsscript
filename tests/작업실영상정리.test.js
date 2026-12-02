@@ -9,8 +9,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
-const { run, approve, describe, _storage, _takeLock } = require('../tools/작업실영상정리.js');
+const { spawn, spawnSync } = require('node:child_process');
+const { run, approve, describe, _storage, _takeLock, _consumeApproval } = require('../tools/작업실영상정리.js');
 
 const NUMBER = '123456789012';
 const MEDIA = 'synk-company-media-' + NUMBER;
@@ -438,6 +438,7 @@ test('승인을 옮기지(rename) 못하면 지우기 요청을 하나도 보내
   const busy = () => { throw Object.assign(new Error('synthetic'), { code: 'EPERM' }); };
   const report = await go({ execute: true, override: stopped.runId, config: ENABLED, _rename: busy });
   assert.deepEqual([report.status, report.reasons, report.approvalUsed, report.approvalResult], ['stopped', ['OVERRIDE_INVALID'], false, 'not-moved']);
+  assert.deepEqual(report.approvalFailure, { move: 'EPERM', cleanup: null });
   assert.equal(s.deletes, 0);
   assert.ok(fs.existsSync(approvalFile(dir, stopped.runId)));
   assert.match(describe(report), /옮기지 못해 지우지 않고 멈췄습니다/);
@@ -525,6 +526,158 @@ test('보통 지우기가 지우기에 들어가면 쓰지 않은 승인은 무�
   assert.ok(fs.existsSync(approvalFile(dir, stopped.runId, 'void')));
   assert.deepEqual((await go({ execute: true, override: stopped.runId, config: ENABLED })).reasons, ['OVERRIDE_INVALID']);
   await assert.rejects(approveRun(stopped.runId), error => error.code === 'APPROVAL_VOID');
+});
+
+test('승인을 쓰던 프로세스가 파일을 옮기기 전에 끝나도 미사용 파일로 재시도할 수 없다', async t => {
+  const { s, dir, go, approveRun } = await setup(t);
+  const { stopped } = await tooMany(s, go);
+  const id = stopped.runId;
+  assert.equal(_consumeApproval(dir, id), null);
+  assert.ok(!fs.existsSync(approvalFile(dir, id, 'used')), '발급 전에는 소비 기록을 만들지 않는다');
+  await approveRun(id);
+  const stoppedChild = spawnSync(process.execPath, ['-e',
+    "require(process.argv[1])._consumeApproval(process.argv[2], process.argv[3], () => process.exit(91))",
+    TOOL, dir, id], { timeout: 10000 });
+  assert.equal(stoppedChild.status, 91);
+  assert.ok(fs.existsSync(approvalFile(dir, id)) && fs.existsSync(approvalFile(dir, id, 'used')));
+  const receipt = JSON.parse(fs.readFileSync(approvalFile(dir, id, 'used'), 'utf8'));
+  assert.equal(receipt.schema, 'synk-media-cloud-gc-approval-reservation/v1');
+  assert.deepEqual(receipt.approval, JSON.parse(fs.readFileSync(approvalFile(dir, id), 'utf8')));
+  assert.equal(receipt.approval.runId, id);
+  assert.deepEqual(receipt.approval.eligible, stopped.eligible);
+  assert.ok(receipt.approval.eligibleSha256);
+  assert.equal(_consumeApproval(dir, id), null);
+  assert.deepEqual((await go({ execute: true, override: id, config: ENABLED })).reasons, ['OVERRIDE_INVALID']);
+  await assert.rejects(approveRun(id), error => error.code === 'APPROVAL_ALREADY_USED');
+  assert.equal(s.deletes, 0);
+});
+
+test('승인 이동과 예약 해제가 함께 실패하면 두 오류와 원래 승인 기록을 남기고 재소비를 막는다', async t => {
+  const { s, dir, go, approveRun } = await setup(t);
+  const { stopped } = await tooMany(s, go);
+  const id = stopped.runId;
+  await approveRun(id);
+  const used = approvalFile(dir, id, 'used'), unlink = fs.unlinkSync;
+  t.mock.method(fs, 'unlinkSync', file => {
+    if (file === used) throw Object.assign(new Error('synthetic cleanup'), { code: 'EBUSY' });
+    return unlink(file);
+  });
+  const busy = () => { throw Object.assign(new Error('synthetic move'), { code: 'EPERM' }); };
+  const result = await go({ execute: true, override: id, config: ENABLED, _rename: busy });
+  assert.deepEqual([result.status, result.approvalUsed, result.approvalResult], ['stopped', false, 'reservation-unreleased']);
+  const receipt = JSON.parse(fs.readFileSync(path.join(dir, 'runs', result.runId + '.json'), 'utf8'));
+  assert.deepEqual(receipt.approvalFailure, { move: 'EPERM', cleanup: 'EBUSY' });
+  assert.match(describe(receipt), /옮기는 중에 오류가 발생했습니다\(EPERM\).*예약 기록을 해제하지 못했습니다\(EBUSY\)/);
+  assert.match(describe(receipt), /이 승인은 다시 쓸 수 없습니다.*새로 멈춘 실행에 대해 승인을 받아야 합니다/);
+  assert.equal(JSON.parse(fs.readFileSync(used, 'utf8')).approval.eligibleSha256, result.approvalSha256);
+  assert.equal(_consumeApproval(dir, id), null);
+  assert.deepEqual((await go({ execute: true, override: id, config: ENABLED })).reasons, ['OVERRIDE_INVALID']);
+  await assert.rejects(approveRun(id), error => error.code === 'APPROVAL_ALREADY_USED');
+  assert.equal(s.deletes, 0);
+});
+
+test('이동 오류 뒤 예약 내용이 바뀌었으면 이동 여부를 단정하지 않고 같은 승인의 재사용 차단을 알린다', async t => {
+  for (const moved of [true, false]) {
+    const { s, dir, go, approveRun } = await setup(t);
+    const { stopped } = await tooMany(s, go);
+    const id = stopped.runId, pending = approvalFile(dir, id), used = approvalFile(dir, id, 'used');
+    await approveRun(id);
+    const expectedUsed = moved ? fs.readFileSync(pending, 'utf8') : '다른 실행의 기록';
+    const fail = (from, to) => {
+      if (moved) fs.renameSync(from, to);
+      else fs.writeFileSync(to, expectedUsed);
+      throw Object.assign(new Error('synthetic move'), { code: 'EIO' });
+    };
+    const result = await go({ execute: true, override: id, config: ENABLED, _rename: fail });
+    assert.deepEqual([result.status, result.reasons, result.approvalUsed, result.approvalResult],
+      ['stopped', ['OVERRIDE_INVALID'], false, 'reservation-unreleased']);
+    assert.deepEqual(result.approvalFailure, { move: 'EIO', cleanup: 'RESERVATION_CHANGED' });
+    assert.match(describe(result), /오류가 발생했습니다\(EIO\).*옮겨졌는지 확인할 수 없습니다\(RESERVATION_CHANGED\)/);
+    assert.match(describe(result), /이 승인은 다시 쓸 수 없습니다.*새로 멈춘 실행에 대해 승인을 받아야 합니다/);
+    assert.equal(fs.existsSync(pending), !moved);
+    assert.equal(fs.readFileSync(used, 'utf8'), expectedUsed);
+    assert.deepEqual((await go({ execute: true, override: id, config: ENABLED })).reasons, ['OVERRIDE_INVALID']);
+    await assert.rejects(approveRun(id), error => error.code === 'APPROVAL_ALREADY_USED');
+    assert.equal(s.deletes, 0);
+  }
+});
+
+test('미사용 파일이 남아 있어도 used와 void 승인은 재소비를 거절하고 기존 기록과 다른 승인을 보존한다', async t => {
+  const { s, dir, go, approveRun } = await setup(t);
+  const { stopped } = await tooMany(s, go);
+  await approveRun(stopped.runId);
+  const valid = JSON.parse(fs.readFileSync(approvalFile(dir, stopped.runId), 'utf8'));
+  const previous = [['used', '20310310T060000Z-a1b2c3'], ['void', '20310310T060000Z-b2c3d4']];
+  for (const [kind, id] of previous) {
+    const terminal = approvalFile(dir, id, kind);
+    fs.mkdirSync(path.dirname(terminal), { recursive: true });
+    fs.writeFileSync(terminal, kind);
+    fs.writeFileSync(approvalFile(dir, id), JSON.stringify({ ...valid, runId: id }));
+    assert.equal(_consumeApproval(dir, id), null);
+    const retry = await go({ execute: true, override: id, config: ENABLED });
+    assert.deepEqual([retry.reasons, retry.voidedApprovals, s.deletes], [['OVERRIDE_INVALID'], [], 0]);
+    await assert.rejects(approveRun(id), e => e.code === (kind === 'used' ? 'APPROVAL_ALREADY_USED' : 'APPROVAL_VOID'));
+  }
+  const cleaned = await go({ execute: true, override: stopped.runId, config: ENABLED });
+  assert.deepEqual([cleaned.status, cleaned.approvalUsed, cleaned.voidedApprovals], ['cleaned', true, []]);
+  for (const [kind, id] of previous) assert.equal(fs.readFileSync(approvalFile(dir, id, kind), 'utf8'), kind);
+});
+
+test('사전 확인 직후 경쟁자가 만든 used 기록을 보존하고 승인을 소비하지 않는다', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'media-gc-claim-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const id = '20310310T060000Z-abcdef';
+  const pending = approvalFile(dir, id), used = approvalFile(dir, id, 'used');
+  const approval = JSON.stringify({ runId: id }), competing = 'pending:other-consumer';
+  fs.mkdirSync(path.dirname(used), { recursive: true });
+  fs.writeFileSync(pending, approval);
+  let competitorWon = false;
+  const write = fs.writeFileSync;
+  t.mock.method(fs, 'writeFileSync', (file, data, options) => {
+    const result = write(file, data, options);
+    if (typeof file === 'number' && !competitorWon) {
+      write(used, competing, { flag: 'wx' });  // 자기 예약을 공개하기 직전에 경쟁자가 used를 차지한다.
+      competitorWon = true;
+    }
+    return result;
+  });
+  assert.equal(_consumeApproval(dir, id), null, '경쟁자의 예약 뒤에 시작한 쓰기는 실패해야 한다');
+  assert.equal(competitorWon, true);
+  assert.equal(fs.readFileSync(used, 'utf8'), competing);
+  assert.equal(fs.readFileSync(pending, 'utf8'), approval);
+});
+
+test('예약을 일부만 썼으면 자기 임시 파일만 닫아 지우고 같은 이름의 다른 예약은 보존한다', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'media-gc-partial-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const id = '20310310T060000Z-abcdef';
+  const claim = '13cd3619-4664-440b-9c34-f2cf1c406189';
+  t.mock.method(require('node:crypto'), 'randomUUID', () => claim);
+  const pending = approvalFile(dir, id), used = approvalFile(dir, id, 'used');
+  const temporary = path.join(path.dirname(used), '.' + claim + '.new');
+  const approval = JSON.stringify({ runId: id });
+  fs.mkdirSync(path.dirname(used), { recursive: true });
+  fs.writeFileSync(pending, approval);
+  let failedFd;
+  const diskFull = t.mock.method(fs, 'writeFileSync', (fd, data) => {
+    failedFd = fd;
+    fs.writeSync(fd, Buffer.from(data).subarray(0, 19));
+    throw Object.assign(new Error('시험용 공간 부족'), { code: 'ENOSPC' });
+  });
+  assert.equal(_consumeApproval(dir, id), null);
+  diskFull.mock.restore();
+  assert.throws(() => fs.fstatSync(failedFd), { code: 'EBADF' });
+  assert.equal(fs.existsSync(temporary), false);
+  assert.equal(fs.existsSync(used), false);
+  assert.equal(fs.readFileSync(pending, 'utf8'), approval);
+
+  fs.writeFileSync(temporary, '다른 실행의 예약', { flag: 'wx' });
+  assert.equal(_consumeApproval(dir, id), null);
+  assert.equal(fs.readFileSync(temporary, 'utf8'), '다른 실행의 예약');
+  assert.equal(fs.existsSync(used), false);
+  assert.equal(fs.readFileSync(pending, 'utf8'), approval);
+  fs.unlinkSync(temporary);
+  assert.deepEqual(_consumeApproval(dir, id), { runId: id });
 });
 
 test('잠금 없이 승인 소비만 두 프로세스가 한꺼번에 해도 하나만 성공한다', async t => {

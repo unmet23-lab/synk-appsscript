@@ -2345,7 +2345,8 @@ test('같은 시작 그림 — 옛 판(같은 그림에서 두 컷을 뽑음 · 
   assert.match(걸림[1], /^C4: 같은 시작 그림을 두 컷이 쓴다\(50\) — C3 컷과 같은 시작 그림 「정지\/C4_메움\.png」 = 「정지\/C3\.png」\(이름만 다른 같은 파일\)/);
   // 새 판: 컷마다 다른 그림(예시 틀 그대로)
   const 새 = 틀돌리기(null, [], dir);
-  assert.equal(새.코드, 0, JSON.stringify(새.항목들.filter((x) => x.등급 !== '통과')));
+  assert.equal(새.코드, 2);
+  assert.deepEqual(새.항목들.filter((x) => ['확인', '걸림'].includes(x.등급)).map((x) => [x.컷, x.항목, x.등급]), [['C3', '얼굴', '확인']]);
   // 내기 도구의 굽기전처럼 편 폴더를 모르면(파일을 못 읽으면) 칸에 적힌 이름으로만 견준다 — 이름이 같은 C2는 걸리고, 이름만 다른 C4는 못 본다
   const 다른곳 = 임시();
   const 이름만 = 틀돌리기((s) => { 컷(s, 'C2').시작그림 = '정지/C1.png'; 컷(s, 'C4').시작그림 = '정지/C4_메움.png'; }, [], 다른곳);
@@ -2387,12 +2388,14 @@ test('같은 시작 그림 — 꾸러미(--지시문): 서로 다른 컷의 판�
   // 같은판을 밝힌 컷은 지나간다
   const r2 = 틀돌리기((s) => { 컷(s, 'C2').같은판 = '한 방을 둘로 자른 컷 — C1의 뒤 3초'; }, ['--지시문', 옛], dir);
   assert.deepEqual(시작줄(r2), []);
-  assert.equal(r2.코드, 0, JSON.stringify(r2.항목들.filter((x) => !['통과', '주의', '알림'].includes(x.등급))));
   // 새 판: 컷마다 다른 시작 그림
   정지(['가', '가', '나']);
   const r3 = 틀돌리기(null, ['--지시문', 만들기('새꾸러미', ['가', '가', '나'])], dir);
   assert.deepEqual(시작줄(r3), []);
-  assert.equal(r3.코드, 0, JSON.stringify(r3.항목들.filter((x) => !['통과', '주의', '알림'].includes(x.등급))));
+  for (const 결과 of [r2, r3]) {
+    assert.equal(결과.코드, 2);
+    assert.deepEqual(결과.항목들.filter((x) => ['확인', '걸림'].includes(x.등급)).map((x) => [x.컷, x.항목, x.등급]), [['C3', '얼굴', '확인']]);
+  }
 });
 
 test('되풀이 탈것 — 옛 판(버스 색을 그림 지시문마다 따로 적음)은 확인, 새 판(소품 한 줄 + 생김새 문장 그대로)은 통과, 표와 다른 색(vermilion bus)은 확인, 나온다고 적은 컷에 생김새 문장이 없으면 걸림', { skip: !파이썬 && '파이썬 없음' }, () => {
@@ -2796,10 +2799,10 @@ print(json.dumps({"판정": [m.감정자리판정(*x, 사람수=1)[0] for x in j
     return { 코드: r.코드, 줄: r.항목들.filter((x) => x.항목 === '얼굴') };
   };
   const 새 = 돌('라면_20261120', true); const 옛 = 돌('라면_20261119', true); const 표만 = 돌('라면_20261120', false);
-  // 감정 자리는 C2 · C3인데 C3은 손이라 재지 않고 그 까닭을 알림 한 줄로 남긴다(면제의 흔적 — 11-29 설계 검토). 표만 돌려도 시작그림 파일이 있으면 잰다
-  // C3은 두 사람(수아 · 옆집)이 나오는 컷이지만 재지 않는 토막이라 다인물 확인을 붙이지 않는다 — 옛 편의 끝 코드도 그대로 0이다
-  for (const x of [새, 표만]) { assert.deepEqual(x.줄.map((y) => [y.컷, y.등급]), [['C2', '확인'], ['C3', '알림']], JSON.stringify(x.줄)); assert.equal(x.코드, 2); }
-  assert.deepEqual(옛.줄.map((y) => [y.컷, y.등급]), [['C2', '알림'], ['C3', '알림']]); assert.equal(옛.코드, 0);
+  // C2는 시작 그림에서 얼굴을 재고, C3은 손으로 표현하는 컷이라 얼굴을 재지 않은 까닭을 남긴다.
+  // C3은 두 사람이 나오는 감정 컷이므로 손 동작을 보는 경우에도 감정 담당자를 확인한다.
+  for (const x of [새, 표만]) { assert.deepEqual(x.줄.map((y) => [y.컷, y.등급]), [['C2', '확인'], ['C3', '확인']], JSON.stringify(x.줄)); assert.equal(x.코드, 2); }
+  assert.deepEqual(옛.줄.map((y) => [y.컷, y.등급]), [['C2', '알림'], ['C3', '확인']]); assert.equal(옛.코드, 2);
   assert.match(새.줄[1].글, /「감정부위」에 「손」를 적어 얼굴 폭을 재지 않았다/);
 });
 
@@ -2889,7 +2892,7 @@ print(json.dumps({
   const 표 = 쓰기(편, '컷표.json', JSON.stringify(틀읽기()));
   const r = 돌리기([표, '--그림', path.join(편, '정지'), '--받음', path.join(편, '받음'), '--항목', '얼굴', '--출력', path.join(dir, '검사')]);
   const 줄 = r.항목들.filter((x) => x.항목 === '얼굴');
-  assert.deepEqual(줄.map((x) => [x.컷, x.등급]), [['C2', '확인'], ['C3', '알림']], `GA7: ${JSON.stringify(r.항목들)}`); assert.equal(r.코드, 2);
+  assert.deepEqual(줄.map((x) => [x.컷, x.등급]), [['C2', '확인'], ['C3', '확인']], `GA7: ${JSON.stringify(r.항목들)}`); assert.equal(r.코드, 2);
 });
 
 // ───────── T28 · T29 다시 검수(영상감정앵글검사-20261120-다시1) 지적 GA1~GA8 — 지적마다 고치기 전에 깨지는 판 ─────────
@@ -3057,6 +3060,100 @@ const 무리컷 = (s, 날짜 = '2026-11-21') => { s.편.만든날 = 날짜; 컷(
 const 둘레표 = [{ t: 0.3, 누가: '앞쪽 손님', 무엇: '상자를 들어 옮긴다' }, { t: 0.8, 누가: '뒤쪽 행인', 무엇: '옆길로 빠져 걸어간다' }];
 const T31줄 = (r) => r.항목들.filter((x) => x.항목 === '틀' && /T31/.test(x.글)).map((x) => [x.컷, x.등급, x.글]);
 const T31등급 = (고침, dir) => T31줄(틀돌리기(고침, [], dir)).map((v) => v.slice(0, 2));
+
+test('T31은 같은 판의 선택된 끝 그림에 적은 까닭을 물려받으며 다른 판과 다른 끝 그림의 까닭은 쓰지 않는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 까닭 = '서로 다른 손짓이 끝에서 보이는지 480p로 확인한다';
+  const 끝 = '정지/C1_끝.png';
+  assert.deepEqual(T31등급(s => {
+    무리컷(s);
+    const 첫째 = 컷(s, 'C1');
+    Object.assign(첫째, { 둘레: 둘레표, 끝그림: 끝, 끝그림까닭: 까닭 });
+    const 둘째 = { ...첫째 };
+    delete 둘째.끝그림;
+    delete 둘째.끝그림까닭;
+    s.detail.splice(1, 0, 둘째);
+  }), []);
+  const dir = 임시();
+  fs.mkdirSync(path.join(dir, '정지'));
+  쓰기(dir, 끝, '선택한 그림');
+  쓰기(dir, '정지/복사.png', '선택한 그림');
+  쓰기(dir, '정지/다른_끝.png', '다른 그림');
+  const C2걸림 = (둘째, 셋째) => T31등급(s => {
+    s.편.만든날 = '2026-11-21';
+    컷(s, 'C1').끝그림 = 끝;
+    Object.assign(컷(s, 'C2'), { 판: 'C1', 둘레: 둘레표 }, 둘째);
+    if (셋째) Object.assign(컷(s, 'C3'), 셋째);
+  }, dir).some(([c, 등급]) => c === 'C2' && 등급 === '걸림');
+  assert.equal(C2걸림({ 끝그림: '정지/다른_끝.png', 끝그림까닭: 까닭 }), true, '판 주인과 다른 끝 그림에 붙인 까닭');
+  assert.equal(C2걸림({}, { 판: '다른판', 끝그림: 끝, 끝그림까닭: 까닭 }), true, '다른 판에 적은 같은 그림의 까닭');
+  assert.equal(C2걸림({ 끝그림: './정지/C1_끝.png', 끝그림까닭: 까닭 }), false, '같은 판에서 같은 파일을 가리키는 까닭');
+  assert.equal(C2걸림({ 끝그림까닭: 까닭 }), false, '물려받은 끝 그림을 쓰는 토막이 직접 적은 까닭');
+  assert.equal(C2걸림({}, { 판: 'C1', 끝그림까닭: 까닭 }), false, '같은 판을 쓰는 다른 컷의 까닭');
+  assert.equal(C2걸림({}, { 판: 'C1', 끝그림: '정지/복사.png', 끝그림까닭: 까닭 }), false, '같은 바이트를 다른 경로에 적은 까닭');
+  assert.equal(C2걸림({}, { 판: 'C1', 끝그림: '정지/다른_끝.png', 끝그림까닭: 까닭 }), true, '같은 판에 다른 내용의 끝 그림을 적은 까닭');
+  for (const 그림먼저 of [true, false]) {
+    assert.deepEqual(T31등급(s => {
+      무리컷(s);
+      const 첫째 = { ...컷(s, 'C1'), 둘레: 둘레표 };
+      const 그림줄 = { ...첫째, 끝그림: 끝 };
+      const 까닭줄 = { ...첫째, 끝그림까닭: 까닭 };
+      s.detail.splice(0, 1, ...(그림먼저 ? [그림줄, 까닭줄] : [까닭줄, 그림줄]));
+    }, dir), [], '그림과 까닭을 서로 다른 토막 어느 순서에 적어도 같은 판에서 물려받는다');
+  }
+});
+
+test('T31 부분 재검에서 선택 끝 그림과 다른 경로의 까닭은 판 생성 때 본 내용으로 고정된다', { skip: !그림라이브러리 && '그림 라이브러리 없음' }, () => {
+  const dir = 임시();
+  const seq = 틀읽기();
+  seq.편.만든날 = '2026-12-02';
+  seq.detail = [
+    { cut: 'C1', 판: 'P', 끝그림: 'P.png', 둘레: 둘레표 },
+    { cut: 'C2', 판: 'Q', 끝그림: 'Q.png', 둘레: 둘레표 },
+    { cut: 'C3', 판: 'P', 끝그림: '같은.png', 끝그림까닭: '판 P의 마지막 손짓을 맞춘다' },
+    { cut: 'C4', 판: 'Q', 끝그림: '다른.png', 끝그림까닭: '다른 그림의 끝이다' },
+    { cut: 'C5', 끝그림: '무리없음.png' },
+  ].map((d, t) => ({ ...d, 시작그림: '시작.png', t, dur: 1 }));
+  seq.seq = seq.detail.map((d, t) => [d.cut, t, '기', '시험']);
+  쓰기(dir, '컷표.json', JSON.stringify(seq));
+  const code = `
+import hashlib, importlib.util, json, sys
+from pathlib import Path
+from unittest.mock import patch
+from PIL import Image
+편, 도구 = map(Path, sys.argv[1:])
+spec = importlib.util.spec_from_file_location("관문", 도구 / "영상관문판.py")
+관문 = importlib.util.module_from_spec(spec); spec.loader.exec_module(관문)
+for 이름, 색 in [("시작", "gray"), ("P", "red"), ("Q", "red"), ("같은", "red"), ("다른", "blue"), ("무리없음", "green")]:
+    Image.new("RGB", (80, 80), 색).save(편 / (이름 + ".png"))
+예상사본 = {hashlib.sha1((편 / n).read_bytes()).hexdigest() for n in ["시작.png", "P.png"]}
+출력, 사본 = 편 / "출력", 편 / "사본"
+사본.mkdir()
+저장, 돌리기 = 관문.저장, 관문.돌리기
+def 교체(im, 경로, *args):
+    if 경로.name == "그림_C1.jpg":
+        (편 / "P.png").write_bytes((편 / "다른.png").read_bytes())
+        (편 / "다른.png").write_bytes((편 / "Q.png").read_bytes())
+    return 저장(im, 경로, *args)
+def 자식(명령, 시간=1200, 입력=None):
+    if "--관문입력" in 명령:
+        그림 = json.loads(입력)["그림"]
+        P, Q = 그림["C1"]["P"]["끝그림비교"], 그림["C2"]["Q"]["끝그림비교"]
+        assert P["선택"] == P["후보"]["같은.png"] and Q["선택"] != Q["후보"]["다른.png"]
+    return 돌리기(명령, 시간, 입력)
+with patch.object(관문, "저장", side_effect=교체), patch.object(관문, "돌리기", side_effect=자식):
+    관문.판만들기([str(편 / "컷표.json"), "--관문", "굽기전", "--컷", "C1", "--출력", str(출력)], 사본)
+assert {p.name for p in 사본.iterdir()} == 예상사본
+with Image.open(출력 / "그림_C1_끝.jpg") as im:
+    r, _, b = im.getpixel((40, 40))
+    assert r > 245 and b < 10, (r, b)
+`;
+  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', code, dir, path.dirname(도구)], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const 결과 = JSON.parse(fs.readFileSync(path.join(dir, '출력', '연속성', '결과.json'), 'utf8'));
+  assert.deepEqual(결과.항목.filter(x => x.등급 === '걸림' && x.글.includes('끝그림까닭')).map(x => x.컷), ['C2']);
+  const 판목록 = JSON.parse(fs.readFileSync(path.join(dir, '출력', '판목록.json'), 'utf8'));
+  assert.deepEqual(판목록.컷.map(c => c.cut), ['C1', 'C2']);
+});
 
 test('둘레 무리(T31) — 무리 낱말이 있는데 「둘레」가 비었거나 박자 표가 아니면 걸림(앞선 편은 주의) · 박자 표와 「없음: 까닭」은 지나간다 · 끝 그림은 「끝그림까닭」', { skip: !파이썬 && '파이썬 없음' }, () => {
   let x = T31줄(틀돌리기((s) => 무리컷(s)));

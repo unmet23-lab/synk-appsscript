@@ -35,6 +35,9 @@ def 줄들(seq, 폴더=None, 그림폴더=None, 항목=None):
 class 그림판:
     def __init__(self, w, h, 이름, x=0, y=0):
         self.shape = (h, w, 3); self.이름 = 이름; self.x = x; self.y = y
+    @property
+    def data(self):
+        return memoryview(repr((self.이름, self.shape, self.x, self.y, 얼굴표.get(self.이름))).encode())
     def __getitem__(self, 창):
         y, x = 창
         return 그림판(x.stop - x.start, y.stop - y.start, self.이름, self.x + x.start, self.y + y.start)
@@ -555,7 +558,7 @@ print(json.dumps(out, ensure_ascii=False))
   assert.deepEqual(값.누구, [['수아'], ['출사동이', '출사둥이'], ['하린', '지호'], ['이랑', '지우'], null, null, null, null, null, null],
     '빈칸을 둔 「및」으로 가르고(「이랑」을 토씨로 자르지 않는다 · 영상남은넷b GA6), 토씨가 붙은 「솔롱고와 지우」 · 「두 사람」 · 「모두」는 누구인지 모른다');
   assert.deepEqual(값.그사람, ['확인'], '시작 그림에 주인공만 적었어도 두 사람이 나오는 감정 컷은 사람이 확인한다');
-  assert.deepEqual(값.그사람앞선, ['확인'], '감정누구부터 앞선 편은 T28 판정을 바꾸지 않는다');
+  assert.deepEqual(값.그사람앞선, ['확인'], '앞선 편도 두 사람이 나오는 감정 컷은 사람이 확인한다');
   assert.deepEqual(값.딴사람, ['확인'], '시작 그림의 사람이 감정을 맡은 사람이 아니면 통과로 두지 않는다');
   assert.deepEqual(값.새, [['C2', '걸림']], '감정누구부터 시작한 편은 그 컷에 없는 사람을 감정자리에 적으면 걸림');
   assert.deepEqual(값.앞선, [['C2', '주의']], '앞선 편은 주의');
@@ -663,11 +666,11 @@ test('남은 넷 ⑤ 관문 판의 토막별 판(굽기 전) — 판마다 그 �
   assert.equal(굽.숫자.A.원본지문, 파일지문(path.join(편, '정지', 'A.png')));
   assert.ok(!굽.판목록.못함.some((g) => /같은 컷 이름의 줄/.test(g)), JSON.stringify(굽.판목록.못함));
   assert.deepEqual(파일겹침(굽.판목록), [], 'GA3 — B의 둘째 판 그림과 컷 「B__판Bb」의 그림이 같은 파일 이름을 쓰지 않는다');
-  // GA5 · 다시1 GA6 · GA10 — 한 번 읽은 바이트로 지문을 재고 그 바이트로 그림을 열며, 연 뒤에만 지문을 적는다(파일을 다시 읽어 지문을 재지 않는다)
-  const 관문판 = fs.readFileSync(path.join(뿌리, 'tools', '영상관문판.py'), 'utf8');
-  const 판고리 = 관문판.slice(관문판.indexOf('바이트 = p.read_bytes()'), 관문판.indexOf('지문줄.append('));
-  assert.match(판고리, /지문값 = hashlib\.sha1\(바이트\)\.hexdigest\(\)[\s\S]*Image\.open\(BytesIO\(바이트\)\)[\s\S]*숫자\[c\]\.setdefault\("판들"/, 판고리.slice(0, 600));
-  assert.ok(!/파일지문\(|Image\.open\(p\)/.test(판고리), '지문과 그림을 서로 다른 읽기로 얻지 않는다');
+  // 같은 바이트로 판과 지문을 만든 뒤 파일이 교체되거나 사라져도 하위 검사가 같은 결과를 내야 한다.
+  const 교체 = spawnSync('python', ['-X', 'utf8', path.join(뿌리, 'tests', 'test_컷관문_퍼즈.py'),
+    '컷관문시험.test_다른_판의_선택과_별도_표기의_누락_디코딩을_함께_고정'],
+    { encoding: 'utf8', env: 이력끔, timeout: 90000 });
+  assert.equal(교체.status, 0, 교체.stderr);
 });
 
 test('남은 넷 ⑥ 관문 판의 토막별 띠(마감) — 토막마다 띠를 짓고, 다른 컷과 띠 파일 이름이 부딪히지 않는다', { skip: (!그림라이브러리 && '그림 라이브러리 없음') || (spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status !== 0 && 'ffmpeg 없음') }, () => {

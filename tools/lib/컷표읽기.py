@@ -22,6 +22,7 @@ import math
 import os
 import re
 from collections import namedtuple
+from functools import cache
 from pathlib import Path
 
 글, 수, 참거짓, 목록, 객체, 글들, 빈목록, 거짓, 참수 = "글", "수", "true · false", "목록", "객체", "글 목록", "빈 목록", "false", "수(따옴표 없이)"
@@ -411,10 +412,23 @@ def 그림열쇠(글, 편=None):
     """칸에 적힌 그림 글 → 두 그림이 같은지 견줄 열쇠. 읽을 수 있는 파일이면 내용 지문, 아니면 풀어 쓴 경로,
     편을 모르는 상대 경로는 역슬래시 · 앞의 ./ · 대소문자만 맞춘 글이다(그때는 같은 그림이어도 다르게 볼 수 있다 — 걸림 쪽으로 기운다)."""
     p = 그림경로(글, 편)
-    if p is not None:
-        지문 = 파일지문(p) if p.is_file() else None
-        return ("지문", 지문) if 지문 else ("경로", os.path.normcase(os.path.abspath(str(p))))
+    지문 = 파일지문(p) if p is not None and p.is_file() else None
+    return ("지문", 지문) if 지문 else 그림표기열쇠(글, 편)
+
+
+def 그림표기열쇠(글, 편):
+    p = 그림경로(글, 편)
+    if p is not None: return ("경로", os.path.normcase(os.path.abspath(str(p))))
     return ("글", re.sub(r"^(?:\./)+", "", str(글).strip().replace("\\", "/")).lower())
+
+
+def _원본경로글(표기):
+    """Windows의 대소문자 구분 폴더에서도 다른 이름이 하나의 Path 캐시 키로 합쳐지지 않게 한다."""
+    경로 = Path(표기)
+    try:
+        return str(경로.resolve())
+    except (OSError, ValueError, RuntimeError):
+        return str(경로.absolute())
 
 
 def 폴더그림(곳, 컷):
@@ -624,6 +638,11 @@ class 읽은표:
                 if c not in 쓴: 쓴.append(c)
         self._콘티 = {}
         self._토막그림열쇠 = {}
+        self._끝까닭 = {}
+        self._관문끝그림 = {}
+        self._관문끝지문 = {}
+        self._원본경로 = cache(_원본경로글)
+        self._끝파일지문 = {}
         self.편날짜 = 편날짜(self.seq, self.편)
         편표 = self.seq.get("편") if isinstance(self.seq.get("편"), dict) else {}
         self.편몫 = 편비율값(편표.get("비율")) if isinstance(편표.get("비율"), str) else None
@@ -683,10 +702,13 @@ class 읽은표:
         """굽기 전 관문이 실제로 연 판은 그 실행의 바이트로 고정한다. 못 연 판도 다시 찾지 않는다."""
         for 컷, 판들 in 컷표.items():
             for 판값, g in 판들.items():
-                self._콘티[컷, 판값] = 그림(Path(g["경로"]) if g["경로"] else None,
-                                            g["어디서"], g["탈"], g["글"],
-                                            Path(g["사본"]) if g["사본"] else None)
+                사본 = Path(g["사본"]) if g["사본"] else None
+                self._콘티[컷, 판값] = 그림(Path(g["경로"]) if 사본 and g["경로"] else None,
+                                            g["어디서"], g["탈"], g["글"], 사본)
                 self._토막그림열쇠[컷, 판값] = {v: tuple(k) for v, k in g.get("칸열쇠", {}).items()}
+                if "끝그림비교" in g:
+                    self._관문끝지문[판값] = g["끝그림비교"]
+                    self._끝까닭.pop(판값, None)
 
     def 콘티그림(self, 컷, 판값=None):
         """그 컷 그 판의 콘티 그림 → 그림(경로, 어디서, 탈, 글) — 머리말의 정의. 판값을 안 주면 그 컷 첫 토막의 판이다.
@@ -709,20 +731,62 @@ class 읽은표:
         """그 토막의 콘티 그림 — 그 컷 그 토막의 판"""
         return self.콘티그림(줄.get("cut"), 판(줄))
 
-    def 콘티끝그림(self, 컷, 판값=None):
-        """컷의 끝 그림. 같은 컷의 토막이 모두 비었으면 그 판에 실제로 쓰는 끝 그림을 받는다."""
+    def 콘티끝줄(self, 컷, 판값=None, 대안컷들=()):
+        """쓸 끝 그림을 적은 줄. 판 주인, 같은 판의 나머지 컷 순으로 찾는다. 컷표 밖 대안 판은 꾸러미에 적힌 컷 순서를 쓴다."""
         줄들 = self._토막.get(컷) or []
         if 판값 is None and 줄들: 판값 = 판(줄들[0])
         주인 = self.판주인(판값)
-        후보 = dict.fromkeys([컷, 주인, *self._주인.get(판값, ())])
+        후보 = dict.fromkeys([주인, *self._주인.get(판값, ())] if 주인 is not None else [컷, *대안컷들])
         for 후보컷 in 후보:
-            if 후보컷 is not None:
-                끝 = self._콘티찾기(후보컷, 판값, "끝그림")
-                if 끝.어디서 == "칸": return 끝
-        return 없는그림
+            줄 = self.콘티줄(후보컷, 판값, "끝그림")
+            if 그림글들(줄, "끝그림"): return 줄
+        return None
+
+    def 콘티끝그림(self, 컷, 판값=None, 대안컷들=()):
+        if 판값 in self._관문끝그림: return self._관문끝그림[판값]
+        줄 = self.콘티끝줄(컷, 판값, 대안컷들)
+        return self._줄그림(줄["cut"], 줄, "끝그림") if 줄 is not None else 없는그림
+
+    def 선택그림있음(self):
+        """한 컷의 시작 그림이나 한 판의 끝 그림이 하나라도 선택됐는지 확인한다."""
+        if any(self.콘티그림(컷, 판값).경로 is not None
+               for 판값, 컷들 in self._주인.items() for 컷 in 컷들):
+            return True
+        return any(self.콘티끝그림(self.판주인(판값), 판값).경로 is not None for 판값 in self._주인)
+
+    def _끝까닭후보(self, 컷, 판값):
+        """선택된 끝 그림, 직접 물려받은 까닭, 파일 내용이 같아야 인정되는 까닭들."""
+        끝줄 = self.콘티끝줄(컷, 판값)
+        if 끝줄 is None: return None, None, {}
+        선택글 = 그림글들(끝줄, "끝그림")[0]
+        다른표기 = {}
+        for 같은컷 in self._주인[판값]:
+            for d in self._토막[같은컷]:
+                까닭 = d.get("끝그림까닭")
+                if 판(d) != 판값 or not isinstance(까닭, str) or not 까닭.strip(): continue
+                적힘 = 그림글들(d, "끝그림")
+                if d is 끝줄 or not 적힘:
+                    return 선택글, 까닭, {}
+                다른표기.setdefault(적힘[0], 까닭)
+        return 선택글, "", 다른표기
+
+    def 끝그림까닭(self, 컷, 판값):
+        """같은 판에서 선택한 끝 그림의 까닭. 끝 그림이 없으면 None, 까닭이 없으면 빈 문자열이다."""
+        if 판값 not in self._끝까닭:
+            선택글, 까닭, 후보 = self._끝까닭후보(컷, 판값)
+            if 후보:
+                근거 = self._관문끝지문.get(판값)
+                if 근거 is None: 근거 = self._끝그림비교근거(선택글, 후보, self._끝파일지문)
+                if 근거["선택"] is not None:
+                    까닭 = next((이유 for 글, 이유 in 후보.items() if 근거["후보"].get(글) == 근거["선택"]), "")
+            self._끝까닭[판값] = 까닭
+        return self._끝까닭[판값]
 
     def _콘티찾기(self, 컷, 판값, 칸="시작그림"):
-        글들 = 그림글들(self.콘티줄(컷, 판값, 칸), 칸)
+        return self._줄그림(컷, self.콘티줄(컷, 판값, 칸), 칸)
+
+    def _줄그림(self, 컷, 줄, 칸):
+        글들 = 그림글들(줄, 칸)
         if 글들:
             v = 글들[0]; p = 그림경로(v, self.편)
             if p is None: return 그림(None, "칸", f"{컷}: 편 폴더를 몰라 「{칸}」 칸의 파일을 찾지 못했다 — {v}", v)
@@ -760,19 +824,136 @@ class 읽은표:
             for 판값, 적힘 in 판별.items():
                 if len({v for _, v in 적힘}) > 1: yield 컷, 판값, 적힘
 
-    def 관문칸열쇠기록(self, 컷표):
-        """같은 컷·판이 여러 파일을 명시하면 그때의 지문도 보존한다. 토막 각 줄의 비교에는 판정만 넘기지 않는다."""
+    def 관문시작그림모으기(self, 사본폴더, 그림읽기):
+        """판을 그리기 전에 시작 그림과 토막의 다른 표기를 경로별 사본에 묶는다. 부분 재검도 자식은 전체 표를 검사한다."""
+        self._관문그림읽기 = 그림읽기
+        self._관문디코딩 = {}
+        self._관문칸후보 = {}
+        고정지문 = {}
+
+        @cache
+        def 사본쓰기(경로글):
+            경로 = Path(경로글)
+            고정지문[경로글] = None
+            try:
+                if not 경로.is_file():
+                    return None, None
+                내용 = 경로.read_bytes()
+            except (OSError, ValueError) as 탈:
+                return None, str(탈)
+            사본 = 사본폴더 / hashlib.sha1(내용).hexdigest()
+            if not 사본.exists():
+                # 다 쓴 뒤에만 내용 이름을 붙인다. 쓰다 만 사본을 같은 내용의 다른 경로가 집어 쓰지 않게 한다.
+                임시 = 사본.with_name(f"{사본.name}.쓰는중")
+                try:
+                    임시.write_bytes(내용)
+                    os.replace(임시, 사본)
+                except OSError as 탈:
+                    try:
+                        임시.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    return None, f"관문 사본을 쓰지 못했다({사본폴더}) — {탈}"
+            고정지문[경로글] = 사본.name
+            return 사본, None
+
+        선택 = {}
+        for 컷, 토막 in self._토막.items():
+            판들 = 선택[컷] = {}
+            for 판값 in dict.fromkeys(판(d) for d in 토막):
+                g = self.콘티그림(컷, 판값)
+                경로 = 그림경로(g.글, self.편) if g.어디서 == "칸" else g.경로
+                경로글 = self._원본경로(str(경로)) if 경로 is not None else None
+                사본, 오류 = 사본쓰기(경로글) if 경로글 is not None else (None, None)
+                기록 = g._replace(경로=Path(경로글) if 사본 else None, 사본=사본)._asdict()
+                if 사본 and g.어디서 == "칸":
+                    기록["탈"] = None
+                elif 오류:
+                    기록["탈"] = f"{컷}: 시작 그림을 못 엶 — {오류}"
+                판들[판값] = 기록
         for 컷, 판값, 적힘 in self._판별시작칸():
-            g = 컷표.get(컷, {}).get(판값)
-            if g is not None:
-                칸열쇠 = {}
-                고른지문 = 파일지문(g["사본"]) if g["사본"] else None
-                for _, v in 적힘:
-                    if v not in 칸열쇠:
-                        경로 = 그림경로(v, self.편)
-                        고른파일 = v == g["글"] or (경로 is not None and 경로.resolve() == g["경로"])
-                        칸열쇠[v] = ("지문", 고른지문) if 고른지문 and 고른파일 else 그림열쇠(v, self.편)
-                g["칸열쇠"] = 칸열쇠
+            후보 = self._관문칸후보[컷, 판값] = {}
+            for 글 in dict.fromkeys(v for _, v in 적힘):
+                경로 = 그림경로(글, self.편)
+                if 경로 is None:
+                    후보[글] = (그림열쇠(글), None)
+                else:
+                    경로글 = self._원본경로(str(경로))
+                    사본, _ = 사본쓰기(경로글)
+                    후보[글] = (("경로", 경로글 if 사본 else os.path.normcase(경로글)), 사본)
+        self._관문끝까닭고정(선택, 사본쓰기, 고정지문)
+        return 선택
+
+    def _끝그림비교근거(self, 선택글, 후보, 고정지문):
+        """선택 그림과 명시 후보에서 실제로 읽은 지문만 반환한다. 못 읽은 쪽은 None이다."""
+        def 지문(글):
+            p = 그림경로(글, self.편)
+            if p is None: return None
+            경로글 = self._원본경로(str(p))
+            if 경로글 not in 고정지문:
+                원본 = Path(경로글)
+                try:
+                    고정지문[경로글] = 파일지문(원본) if 원본.is_file() else None
+                except OSError:
+                    고정지문[경로글] = None
+            return 고정지문[경로글]
+        선택지문 = 지문(선택글)
+        후보지문 = dict.fromkeys(후보) if 선택지문 is None else {글: 지문(글) for 글 in 후보}
+        return {"선택": 선택지문, "후보": 후보지문}
+
+    def _관문끝까닭고정(self, 선택, 사본쓰기, 고정지문):
+        """다른 파일의 내용에 의존하는 무리 판만 선택 끝 그림을 보존한다. 까닭 후보 파일은 지문만 있으면 된다."""
+        비교 = {}
+        for 판값 in dict.fromkeys(판(d) for d in self.줄들 if 무리컷(d)):
+            주인 = self.판주인(판값)
+            선택글, _, 후보 = self._끝까닭후보(주인, 판값)
+            if not 후보: continue
+            g = self.콘티끝그림(주인, 판값)
+            p = 그림경로(선택글, self.편)
+            경로글 = self._원본경로(str(p)) if p is not None else None
+            사본, 오류 = 사본쓰기(경로글) if 경로글 is not None else (None, None)
+            탈 = None if 사본 else 오류 or g.탈 or f"{주인}: 「끝그림」 칸의 파일이 없다 — {선택글}"
+            self._관문끝그림[판값] = g._replace(경로=Path(경로글) if 사본 else None, 사본=사본, 탈=탈)
+            비교[판값] = 선택[주인][판값], 선택글, 후보
+
+        for 판값, (기록, 선택글, 후보) in 비교.items():
+            기록["끝그림비교"] = self._관문끝지문[판값] = self._끝그림비교근거(선택글, 후보, 고정지문)
+            self._끝까닭.pop(판값, None)
+
+    def 관문원본열기(self, 사본):
+        """렌더링에 쓴 디코딩 결과를 경로가 다른 토막과도 공유한다."""
+        if 사본 in self._관문디코딩 and self._관문디코딩[사본] is not None:
+            raise OSError(self._관문디코딩[사본])
+        try:
+            im = self._관문그림읽기(사본)
+        except OSError as 탈:
+            self._관문디코딩[사본] = str(탈)
+            raise
+        self._관문디코딩[사본] = None
+        return im
+
+    def 관문칸열쇠기록(self, 컷표):
+        """원본을 다시 열지 않는다. 판 밖의 후보도 같은 사본으로 유효성을 확인한 뒤 자식 검사에 넘긴다."""
+        def 쓸수있음(사본):
+            if 사본 is None:
+                return False
+            if 사본 not in self._관문디코딩:
+                try:
+                    self.관문원본열기(사본).close()
+                except OSError:
+                    pass
+            return self._관문디코딩[사본] is None
+
+        for 컷, 판들 in 컷표.items():
+            for 판값, g in 판들.items():
+                if not 쓸수있음(g["사본"]):
+                    if g["사본"] is not None:
+                        g["탈"] = f"{컷}: 시작 그림을 못 엶 — {self._관문디코딩[g['사본']]}"
+                    g["경로"] = g["사본"] = None
+                후보 = self._관문칸후보.get((컷, 판값))
+                if 후보:
+                    g["칸열쇠"] = {글: ("지문", 사본.name) if 쓸수있음(사본) else 경로열쇠
+                                for 글, (경로열쇠, 사본) in 후보.items()}
 
     def 불변식(self):
         """→ [(어디, 글)] — 머리말의 불변식 둘. 등급(새 편 걸림 · 앞선 편 주의)은 부르는 쪽이 정한다."""
@@ -787,8 +968,11 @@ class 읽은표:
                     out.append((d.get("cut"), f"「{칸}」의 {' · '.join(밖)}은 「인물」에 없다 — 「인물」은 그 판에 한 번이라도 보이는 사람 모두다. "
                                              f"{무엇}에 나오는 사람도 「인물」에 적는다(사람 수 · 감정 자리 얼굴은 「인물」과 그림 칸을 합쳐 센다)"))
         for 컷, 판값, 적힘 in self._판별시작칸():
-            관문열쇠 = self._토막그림열쇠.get((컷, 판값), {})
-            열쇠 = {관문열쇠.get(v) or 그림열쇠(v, self.편) for _, v in 적힘}
+            관문열쇠 = self._토막그림열쇠.get((컷, 판값))
+            if 관문열쇠 is None:
+                열쇠 = {그림열쇠(v, self.편) for _, v in 적힘}
+            else:
+                열쇠 = {관문열쇠.get(v, ("글", v)) for _, v in 적힘}
             if len(열쇠) > 1:
                 out.append((컷, f"같은 컷 {컷}의 토막이 「시작그림」을 달리 적었다({' · '.join(f'{n}번째 토막 {v}' for n, v in 적힘)}) — 한 컷 한 판의 시작 그림은 하나다"
                                " (빈 토막은 같은 판에서 처음 적힌 그림을 물려받는다). 둘째 샷의 콘티 그림은 「참고그림」에 적거나 컷 이름을 나눈다"))

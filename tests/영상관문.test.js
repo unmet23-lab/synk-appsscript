@@ -458,14 +458,14 @@ function 끝그림판(n) {
   return 판;
 }
 
-test('끝 그림 — 굽기 전 컷 전수 · 고친 컷 관점은 같은 컷의 둘째 그림을 끝 그림으로 받아 카메라 칸만큼만 다른지 보고, 마감에는 그 줄이 없다', async () => {
+test('끝 그림 — 굽기 전 컷 전수 · 고친 컷 관점은 같은 판의 시작과 끝을 나란히 열어 카메라 칸만큼만 다른지 보고, 마감에는 그 줄이 없다', async () => {
   const 판 = 끝그림판(20);
   const 굽기전 = await 돌리기({ 판, 덧: { 관문: '굽기전' } });
   const 컷 = 굽기전.부름.filter(b => b.opts.phase === '훑기' && b.opts.label.startsWith('컷 전수'));
   assert.ok(컷.length >= 2, '끝 그림까지 30장이 넘어 컷 전수가 둘 이상으로 나뉜다');
   for (const b of 컷) {
     assert.ok(그림수(b.prompt) <= 30, `${b.opts.label}가 그림 ${그림수(b.prompt)}장을 연다`);
-    assert.match(b.prompt, /둘째 그림\(이름이 「_끝\.jpg」로 끝난다\)이 끝 그림이다/);
+    assert.match(b.prompt, /시작 그림 바로 다음에 파일명 끝의 \.jpg 앞에 「_끝」을 붙인 그림/);
     assert.match(b.prompt, /두 장의 구도\(크기 · 높이 · 방향 · 자리\)가 컷표 「카메라」 칸이 적은 만큼만 다른지 본다/);
   }
   // 끝 그림은 그 컷의 시작 그림 바로 다음 줄이다 — 한 검수자가 두 장을 함께 연다
@@ -479,7 +479,7 @@ test('끝 그림 — 굽기 전 컷 전수 · 고친 컷 관점은 같은 컷의
   assert.match(사이, /끝 그림이 있는 컷은 바로 뒤 「<컷> 끝」 칸/);
   const 다시 = await 돌리기({ 판: 끝그림판(4), 덧: { 관문: '굽기전', 다시: true, 컷: ['C1'], 앞결과: 'C:/편/검수/굽기전_0/결과.json' } });
   const 고친 = 다시.부름.find(b => b.opts.label.startsWith('고친 컷')).prompt;
-  assert.match(고친, /둘째 그림\(이름이 「_끝\.jpg」로 끝난다\)이 끝 그림이다/);
+  assert.match(고친, /시작 그림 바로 다음에 파일명 끝의 \.jpg 앞에 「_끝」을 붙인 그림/);
   assert.ok(고친.includes('C:/편/검수/굽기전_1/판/그림_C1_끝.jpg'));
   // 마감은 컷 그림이 띠 · 원본 · 흐름 판이다 — 끝 그림 줄을 붙이지 않는다
   const 마감 = await 돌리기({ 판: 가짜판(4) });
@@ -487,12 +487,12 @@ test('끝 그림 — 굽기 전 컷 전수 · 고친 컷 관점은 같은 컷의
 });
 
 const 그림라이브러리 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import numpy, PIL'], { encoding: 'utf8' }).status === 0;
-test('판 도구(굽기 전) — 끝 그림이 있는 컷은 「그림」이 [그림_<컷>.jpg, 그림_<컷>_끝.jpg]이고 시작 그림과 같은 크기, 장면 판은 시작 바로 뒤에 끝 칸, 적힌 끝 그림이 없으면 못함', { skip: !그림라이브러리 && 'numpy · Pillow 없음', timeout: 600000 }, () => {
+test('굽기 전 판은 같은 판의 시작과 끝을 짝짓고 시작을 못 연 판의 끝은 단독으로 검수한다', { skip: !그림라이브러리 && 'numpy · Pillow 없음', timeout: 600000 }, async () => {
   const 편 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-end-'));
   fs.mkdirSync(path.join(편, '정지'));
   // 한 색 그림 — 판의 칸 가운데 색으로 어느 그림이 어느 칸에 들었는지 가른다. C1 끝은 비율이 같고 더 크며, C4 끝은 정사각이다(시작 그림 크기로 맞춘다)
-  const 색 = { C1: [200, 40, 40], C1_끝: [40, 200, 40], C2: [40, 40, 200], C3: [200, 200, 40], C4: [40, 200, 200], C4_끝: [200, 40, 200] };
-  const 크기 = { C1_끝: [180, 320], C4_끝: [160, 160] };
+  const 색 = { C1: [200, 40, 40], C1_끝: [40, 200, 40], C2: [40, 40, 200], 가로: [230, 130, 40], C3: [200, 200, 40], C4: [40, 200, 200], C4_끝: [200, 40, 200], C5: [140, 50, 50] };
+  const 크기 = { C1_끝: [180, 320], 가로: [160, 90], C4_끝: [160, 160] };
   const 지음 = spawnSync('python', ['-I', '-X', 'utf8', '-c', String.raw`
 import sys, json, os
 from PIL import Image
@@ -501,11 +501,21 @@ for 이름, c in 색.items():
     Image.new("RGB", tuple(크기.get(이름, [90, 160])), tuple(c)).save(os.path.join(편, "정지", 이름 + ".png"))
 `, 편, JSON.stringify(색), JSON.stringify(크기)], { encoding: 'utf8' });
   assert.equal(지음.status, 0, 지음.stderr);
+  fs.writeFileSync(path.join(편, '정지', '손상.png'), '그림이 아닌 파일');
   const 줄 = (cut, t, 장면, 더 = {}) => ({ cut, t, dur: 2, 장면, 인물: [], 시작그림: `정지/${cut}.png`, ...더 });
   const 표 = {
     편: { 비율: '9:16' }, 장면: { 방: { 시간대: '낮' }, 밖: { 시간대: '낮' } }, 인물: {},
-    detail: [줄('C1', 0, '방', { 끝그림: '정지/C1_끝.png' }), 줄('C2', 2, '방'), 줄('C3', 4, '방', { 끝그림: '정지/없는_끝.png' }), 줄('C4', 6, '밖', { 끝그림: ['정지/C4_끝.png'] })],
-    end: 8,
+    detail: [줄('C1', 0, '방', { 끝그림: '정지/C1_끝.png' }), 줄('C2', 2, '방'),
+      줄('C2', 3, '방', { 판: '가로판_끝', 시작그림: '정지/C3.png' }),
+      줄('C2', 4, '방', { 판: '가로판', 시작그림: '정지/가로.png', 끝그림: '정지/C1_끝.png' }),
+      줄('C2', 6, '방', { 판: '다시세로', 끝그림: '정지/C1_끝.png' }),
+      줄('C2', 7, '방', { 판: '누락판', 시작그림: '정지/없음.png', 끝그림: '정지/C1_끝.png' }),
+      줄('C2', 8, '방', { 판: '손상판', 시작그림: '정지/손상.png', 끝그림: '정지/C1_끝.png' }),
+      줄('C3', 9, '방', { 판: '첫판', 시작그림: '정지/없음.png', 끝그림: '정지/C1_끝.png' }),
+      줄('C3', 10, '방', { 끝그림: '정지/없는_끝.png' }), 줄('C4', 12, '밖', { 끝그림: ['정지/C4_끝.png'] }),
+      줄('C5', 14, '밖', { 판: 'C4', 끝그림: '정지/없는_끝.png' }),
+      줄('C6', 16, '단독', { 시작그림: '정지/손상.png', 끝그림: '정지/C1_끝.png' })],
+    end: 18,
   };
   fs.writeFileSync(path.join(편, '컷표.json'), JSON.stringify(표));
   const 출력 = path.join(편, '검수', '판');
@@ -515,13 +525,28 @@ for 이름, c in 색.items():
   const 판목록 = JSON.parse(fs.readFileSync(path.join(출력, '판목록.json'), 'utf8'));
   const 이름 = p => path.basename(p);
   assert.deepEqual(Object.fromEntries(판목록.컷.map(c => [c.cut, c.그림.map(이름)])), {
-    C1: ['그림_C1.jpg', '그림_C1_끝.jpg'], C2: ['그림_C2.jpg'], C3: ['그림_C3.jpg'], C4: ['그림_C4.jpg', '그림_C4_끝.jpg'],
+    C1: ['그림_C1.jpg', '그림_C1_끝.jpg'],
+    C2: ['그림_C2.jpg', '그림_C2__판가로판_끝.jpg', '그림_C2__판가로판~2.jpg', '그림_C2__판가로판~2_끝.jpg', '그림_C2__판다시세로.jpg', '그림_C2__판다시세로_끝.jpg', '끝그림만_C2__판누락판.jpg', '끝그림만_C2__판손상판.jpg'],
+    C3: ['그림_C3.jpg', '끝그림만_C3__판첫판.jpg'], C4: ['그림_C4.jpg', '그림_C4_끝.jpg'], C5: ['그림_C5.jpg', '그림_C5_끝.jpg'],
+    C6: ['끝그림만_C6__판C6.jpg'],
   });
   assert.ok(판목록.못함.includes('C3: 「끝그림」 칸의 파일이 없다 — 정지/없는_끝.png'), JSON.stringify(판목록.못함));
   assert.equal(판목록.끝코드, 2, '못함이 있으면 끝 코드 2');
   const 숫자 = JSON.parse(fs.readFileSync(path.join(출력, '숫자.json'), 'utf8')).컷;
   assert.equal(이름(숫자.C1.끝원본파일), 'C1_끝.png');
   assert.ok(!('끝원본파일' in 숫자.C2));
+  assert.equal(이름(숫자.C2.판들.가로판.끝원본파일), 'C1_끝.png');
+  assert.equal(이름(숫자.C2.판들.다시세로.끝원본파일), 'C1_끝.png');
+  assert.equal(이름(숫자.C5.끝원본파일), 'C4_끝.png', '같은 판의 주인과 다른 컷이 서로 다른 끝을 적으면 주인 그림을 쓴다');
+  const 단독 = [['C2', '누락판'], ['C2', '손상판'], ['C3', '첫판'], ['C6', 'C6']];
+  for (const [컷, 판] of 단독) {
+    const 자료 = 숫자[컷].판들[판];
+    assert.equal(자료.원본지문, null);
+    assert.equal(이름(자료.끝원본파일), 'C1_끝.png');
+    assert.equal(자료.끝판파일, `끝그림만_${컷}__판${판}.jpg`);
+    assert.ok(!('끝원본파일' in 숫자[컷]), '시작을 못 연 판의 끝은 컷의 대표 끝이 아니다');
+  }
+  assert.ok(!('원본파일' in 숫자.C6), '끝만 있는 컷에는 대표 시작 그림이 없다');
   assert.deepEqual(판목록.판.장면.map(이름), ['장면_방_1.jpg', '장면_밖_1.jpg']);
   // 판을 읽어 그림 크기와 칸마다 가운데 색을 낸다 — 칸 수 · 열은 판 도구의 판짜기와 같은 셈이다
   const 읽음 = spawnSync('python', ['-I', '-X', 'utf8', '-c', String.raw`
@@ -533,17 +558,26 @@ def 칸색(파일, n):
     열 = min(range(1, n + 1), key=lambda c: abs(c * a / ((n + c - 1) // c) - 1)); 행 = (n + 열 - 1) // 열
     return [list(im.getpixel((int((i % 열 + 0.5) * W / 열), int((i // 열 + 0.5) * H / 행)))) for i in range(n)]
 print(json.dumps({
-    "크기": {n: list(Image.open(os.path.join(출력, n)).size) for n in os.listdir(출력) if n.startswith("그림_")},
-    "방": 칸색("장면_방_1.jpg", 4), "밖": 칸색("장면_밖_1.jpg", 2), "전체": 칸색("전체_1.jpg", 4),
+    "크기": {n: list(Image.open(os.path.join(출력, n)).size) for n in os.listdir(출력) if n.startswith(("그림_", "끝그림만_"))},
+    "방": 칸색("장면_방_1.jpg", 4), "밖": 칸색("장면_밖_1.jpg", 4), "전체": 칸색("전체_1.jpg", 5),
 }))
 `, 출력], { encoding: 'utf8' });
   assert.equal(읽음.status, 0, 읽음.stderr);
   const 값 = JSON.parse(읽음.stdout);
+  for (const [컷, 판] of 단독) assert.deepEqual(값.크기[숫자[컷].판들[판].끝판파일], 크기.C1_끝, '다른 판의 시작 크기로 자르지 않는다');
   for (const c of ['C1', 'C4']) assert.deepEqual(값.크기[`그림_${c}_끝.jpg`], 값.크기[`그림_${c}.jpg`], `${c} 끝 그림이 시작 그림과 같은 크기가 아니다`);
+  for (const [판값, 예상] of [['가로판~2', [160, 90]], ['다시세로', [90, 160]]]) {
+    assert.deepEqual(값.크기[`그림_C2__판${판값}.jpg`], 예상);
+    assert.deepEqual(값.크기[`그림_C2__판${판값}_끝.jpg`], 예상);
+  }
   const 같은색 = (받은, 이름들, 판) => 이름들.forEach((n, i) => assert.ok(받은[i].every((v, j) => Math.abs(v - 색[n][j]) <= 16), `${판} ${i + 1}째 칸이 ${n}이 아니다: ${받은[i]}`));
   같은색(값.방, ['C1', 'C1_끝', 'C2', 'C3'], '장면_방');
-  같은색(값.밖, ['C4', 'C4_끝'], '장면_밖');
-  같은색(값.전체, ['C1', 'C2', 'C3', 'C4'], '전체(시작 그림만)');
+  같은색(값.밖, ['C4', 'C4_끝', 'C5', 'C4_끝'], '장면_밖');
+  같은색(값.전체, ['C1', 'C2', 'C3', 'C4', 'C5'], '전체(시작 그림만)');
+  const 검수 = await 돌리기({ 판: 판목록, 덧: { 관문: '굽기전' } });
+  const 검수글 = 검수.부름.filter(b => b.opts.label.startsWith('컷 전수')).map(b => b.prompt).join('\n');
+  for (const [컷, 판] of 단독) assert.ok(검수글.includes(숫자[컷].판들[판].끝판파일));
+  assert.match(검수글, /「끝그림만_」.*끝 그림은 단독으로 보고 시작과의 대조는 「못본것」/);
   fs.rmSync(편, { recursive: true, force: true });
 });
 

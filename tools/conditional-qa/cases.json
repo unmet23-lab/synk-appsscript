@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 260,
+  "expectedCount": 261,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2084,6 +2084,14 @@
       "name": "the Windows picker can return an extended local drive path for a long EML",
       "group": "결제 비서의 긴 Windows 경로에서 이메일 영수증 가져오기",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S261",
+      "file": "tests/컷연속성검사.test.js",
+      "name": "T31 부분 재검에서 선택 끝 그림과 다른 경로의 까닭은 판 생성 때 본 내용으로 고정된다",
+      "group": "컷 연속성 검사의 파이썬 그림 라이브러리 · ffmpeg",
+      "route": "linux",
       "profile": "default"
     }
   ]

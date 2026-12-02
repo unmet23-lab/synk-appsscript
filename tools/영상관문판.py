@@ -469,11 +469,12 @@ def 판만들기(argv, 사본폴더):
     표 = json.loads(표내용)
     k = 컷표읽기()
     탈 = k.뼈대검사(표)
-    if not 탈 and 표.get("틀") is not None and float(표["틀"]) == 2:
+    if not 탈 and k.유한수(표.get("틀")) == 2:
         탈 = k.꼴검사(표)
     if 탈:
         for 어디, 글 in 탈:
             print(f"컷표 {어디}: {글}", file=sys.stderr)
+        print("컷표의 칸 형식을 고친 뒤 관문 판을 다시 만든다.", file=sys.stderr)
         return 1
     편 = 컷표.parent
     출력 = Path(o.출력).resolve() if o.출력 else 편 / "검수" / f"판_{o.관문}"
@@ -525,11 +526,15 @@ def 판만들기(argv, 사본폴더):
     토막줄 = {c: [(i, d) for i, d in enumerate(detail) if str(d.get("cut")) == c] for c in 읽은.컷들}
     쓴파일 = set()
 
-    def 고유(이름):
+    def 고유(이름, 끝그림짝=False):
         """판 파일 이름이 다른 컷 · 토막의 이름과 부딪히면(컷 「B__2」와 B의 둘째 토막) 뒤에 ~2 · ~3을 붙인다 — 앞 판을 덮지 않는다(GPT 검수 영상남은넷 GA3)"""
         앞, 끝 = 이름.rsplit(".", 1); n, i = 이름, 2
-        while n.lower() in 쓴파일: n, i = f"{앞}~{i}.{끝}", i + 1
-        쓴파일.add(n.lower()); return n   # 컷 → [(detail 차례, 토막 줄)] — 마감 띠 · 굽기 전 판 그림은 토막(판)마다
+        while n.lower() in 쓴파일 or (끝그림짝 and f"{Path(n).stem}_끝.jpg".lower() in 쓴파일):
+            n, i = f"{앞}~{i}.{끝}", i + 1
+        쓴파일.add(n.lower())
+        if 끝그림짝:
+            쓴파일.add(f"{Path(n).stem}_끝.jpg".lower())
+        return n
 
     def 사람들(c, 어느="컷"):
         """그 컷에 나오는 사람(모든 토막 · 읽은 표) → (이름들, 모름)"""
@@ -588,75 +593,73 @@ def 판만들기(argv, 사본폴더):
 
     with ThreadPoolExecutor(max_workers=8) as 일꾼:
         if o.관문 == "굽기전":
+            def 시작원본읽기(사본):
+                try:
+                    with Image.open(사본) as im:
+                        return im.convert("RGB")
+                except (Image.DecompressionBombError, SyntaxError, ValueError) as 오류:
+                    raise OSError(str(오류)) from 오류
+
+            관문그림 = 읽은.관문시작그림모으기(사본폴더, 시작원본읽기)
             if not 정지.is_dir():
                 못함.append(f"시작 그림 폴더가 없다: {정지}")
             for c in 컷들:
                 그림들 = []
+                단독끝들 = []
                 판값들 = list(dict.fromkeys(k.판(d) for _, d in 토막줄[c]))
                 본지문 = {}
                 for 몇, 판값 in enumerate(판값들):
-                    g콘티 = 읽은.콘티그림(c, 판값); p, 알림 = g콘티.경로, g콘티.탈
-                    # 파일이 없거나 열리지 않은 판도 기록해, 하위 검사가 다른 파일로 대신하지 않게 한다.
-                    관문그림.setdefault(c, {})[판값] = g콘티._replace(경로=None)._asdict()
+                    선택 = 관문그림[c][판값]
+                    p, 알림, 사본 = 선택["경로"], 선택["탈"], 선택["사본"]
+                    판숫자 = 숫자[c].setdefault("판들", {}).setdefault(str(판값), {"원본파일": "", "원본지문": None})
+                    끝선택 = 읽은.콘티끝그림(c, 판값)
+                    끝p, 끝알림 = 끝선택.경로, 끝선택.탈
+                    if 끝알림: 못함.append(끝알림)
                     if 알림:
                         못함.append(알림 if len(판값들) == 1 else f"{알림} (판 {판값})")
+                    지문값 = 사본.name if 사본 is not None else None
+                    g = 본지문.get(지문값)
                     if not p:
                         못함.append(f"{c}: 시작 그림 없음({정지})" if len(판값들) == 1 else f"{c}: 판 {판값}의 시작 그림 없음({정지})")
-                        숫자[c].setdefault("판들", {})[str(판값)] = {"원본파일": "", "원본지문": None}
-                        continue
-                    try:   # 한 번 읽은 바이트로 지문을 재고 그 바이트로 그림을 연다 — 사이에 파일이 바뀌어도 판에 실은 그림과 적은 지문이 같다(GA5)
-                        바이트 = p.read_bytes()
-                    except OSError as e:
-                        못함.append(f"{c}: 시작 그림을 못 엶 — {e}")
-                        continue
-                    지문값 = hashlib.sha1(바이트).hexdigest()
-                    if 지문값 not in 본지문:
+                    elif g is None:
                         try:
-                            g = Image.open(BytesIO(바이트))
-                            g.load()
-                            g = g.convert("RGB")
+                            g = 읽은.관문원본열기(사본)
                         except OSError as e:   # 판에 싣지 못한 그림은 검수가 본 그림이 아니다 — 지문을 적지 않는다(GPT 검수 영상남은넷 다시1 GA10)
-                            못함.append(f"{c}: 시작 그림을 못 엶 — {e}")
-                            continue
-                    # 검수가 본 그림 — 판에 실은 그림의 sha1 앞 16자를 검수 폴더의 그림지문.json에 이 도구가 직접 쓴다(에이전트가 옮기지 않는다 · 설계 검토 11-30 지침 1)
-                    숫자[c].setdefault("판들", {})[str(판값)] = {"원본파일": str(p), "원본지문": 지문값}
-                    사본 = 사본폴더 / 지문값
-                    if not 사본.exists():
-                        사본.write_bytes(바이트)
-                    관문그림[c][판값] = g콘티._replace(사본=사본)._asdict()
-                    그림지문표.setdefault(c, {})[str(판값)] = 지문값[:16]
-                    if 지문값 in 본지문: continue   # 같은 그림을 쓰는 판은 한 번만 싣는다
-                    본지문[지문값] = 판값
-                    이름 = 고유(f"그림_{파일이름(c)}.jpg" if not 그림들 else f"그림_{파일이름(c)}__판{파일이름(판값)}.jpg")
-                    그림들.append(저장(g, 출력 / 이름))
-                    얼굴재료.setdefault(c, []).append((g, c if not 몇 else f"{c} 판 {판값}"))
-                    if c not in 대표:
-                        대표[c] = 첫장[c] = g
-                        비 = 비 or g.size[0] / g.size[1]
-                        숫자[c]["엔진흔적"] = 엔진흔적(p)
-                        숫자[c]["원본파일"] = str(p)
-                        숫자[c]["원본지문"] = 지문값
-                본끝 = set()
-                for 판값 in 판값들:
-                    끝p, 끝알림 = 끝그림(읽은, c, 판값)
-                    if 끝알림: 못함.append(끝알림)
-                    if not 끝p or 끝p in 본끝: continue
+                            못함.append(f"{c}: 판 {판값}의 시작 그림을 못 엶 — {e}")
+                    대표판 = g is not None and c not in 대표
+                    if g is not None:
+                        판숫자.update(원본파일=str(p), 원본지문=지문값)
+                        그림지문표.setdefault(c, {})[str(판값)] = 지문값[:16]
+                        if 지문값 not in 본지문:
+                            본지문[지문값] = g
+                            얼굴재료.setdefault(c, []).append((g, c if not 몇 else f"{c} 판 {판값}"))
+                        elif not 끝p: continue  # 시작이 같아도 끝 그림과 짝일 때는 함께 보여 준다.
+                        이름 = 고유(f"그림_{파일이름(c)}.jpg" if 대표판 else f"그림_{파일이름(c)}__판{파일이름(판값)}.jpg", 끝그림짝=끝p is not None)
+                        그림들.append(저장(g, 출력 / 이름))
+                        if 대표판:
+                            대표[c] = 첫장[c] = g
+                            비 = 비 or g.size[0] / g.size[1]
+                            숫자[c].update(엔진흔적=엔진흔적(사본), 원본파일=str(p), 원본지문=지문값)
+                    if not 끝p: continue
                     try:
-                        끝g = Image.open(끝p)
-                        끝g.load()
-                        끝g = 끝g.convert("RGB")
-                        if c in 대표 and 끝g.size != 대표[c].size:
-                            끝g = 맞춤(끝g, *대표[c].size)   # 시작 그림과 같은 크기 — 나란히 열면 카메라가 움직인 만큼만 달라 보이게
-                        꼬리 = f"__판{파일이름(판값)}" if 본끝 else ""
-                        그림들.append(저장(끝g, 출력 / 고유(f"그림_{파일이름(c)}{꼬리}_끝.jpg")))
-                        if not 본끝:
+                        with Image.open(끝선택.검사경로) as 끝원본:
+                            끝g = 끝원본.convert("RGB")
+                        if g is None:
+                            끝이름 = 고유(f"끝그림만_{파일이름(c)}__판{파일이름(판값)}.jpg")
+                            단독끝들.append(저장(끝g, 출력 / 끝이름))
+                        else:
+                            if 끝g.size != g.size:
+                                끝g = 맞춤(끝g, *g.size)
+                            끝이름 = f"{Path(이름).stem}_끝.jpg"
+                            그림들.append(저장(끝g, 출력 / 끝이름))
+                        판숫자.update(끝원본파일=str(끝p), 끝판파일=끝이름)
+                        if 대표판:
                             끝장[c] = 끝g
-                            숫자[c]["끝엔진흔적"] = 엔진흔적(끝p)
+                            숫자[c]["끝엔진흔적"] = 엔진흔적(끝선택.검사경로)
                             숫자[c]["끝원본파일"] = str(끝p)
-                        본끝.add(끝p)
-                    except OSError as 탈:
-                        못함.append(f"{c}: 끝 그림을 못 엶 — {탈}")
-                컷목록.append({"cut": c, "장면": str(줄[c].get("장면") or ""), "인물": 사람들(c)[0], "소품": 나온소품(c), "그림": 그림들, "움직임": ""})
+                    except (OSError, Image.DecompressionBombError, SyntaxError, ValueError) as 탈:
+                        못함.append(f"{c}: 판 {판값}의 끝 그림을 못 엶 — {탈}")
+                컷목록.append({"cut": c, "장면": str(줄[c].get("장면") or ""), "인물": 사람들(c)[0], "소품": 나온소품(c), "그림": 그림들 + 단독끝들, "움직임": ""})
         else:
             w, h, fps, 길이 = 영상정보(최종)
             if not (w and h and 길이):

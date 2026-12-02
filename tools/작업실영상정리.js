@@ -30,7 +30,7 @@
  *   1. 유호님이 R의 목록을 보시고 승인하시면 `--승인 R`이 approvals/R.json(R의 목록을 옮겨 적은 것)을 만든다.
  *      R은 20% 하나로만 멈춘 실행이어야 한다. 이미 쓴 승인(approvals/used/)이나 무효가 된 승인(approvals/void/)의 R은 다시 승인하지 못한다.
  *   2. `--한번넘김 R --실행`은 모든 관문을 지난 뒤, 지우기 직전에 approvals/R.json을 approvals/used/R.json으로 옮긴다(rename).
- *      rename은 한 번만 성공하므로, 잠금이 뚫려도 승인은 한 번만 쓰인다. 옮긴 실행만 그 내용을 읽어 다시 검사하고,
+ *      used 파일을 배타적으로 만든 실행만 그 자리에 승인을 옮긴다. 옮긴 실행만 그 내용을 읽어 다시 검사하고,
  *      승인 목록과 지금 모든 규칙을 채운 것이 겹치는 것만 지운다. 승인이 넘기는 것은 20% 관문 하나다.
  *   3. 승인은 R이 멈춘 GCS 시각에서 3일이 지나면 무효다. 늦게 승인해도 만료는 늘지 않는다.
  *   4. 지울 것이 0개이거나 다른 이유로 멈춘 실행은 승인을 쓰지 않는다. 미리 보기(`--한번넘김 R`만)는 승인을 읽기만 한다.
@@ -232,10 +232,37 @@ function validApproval(body, runId, media) {
 }
 /** 승인은 R이 멈춘 GCS 시각에서 3일까지 쓴다(Fable 설계 검토 O2 · 만료 기준). */
 const notExpired = (body, now) => { const at = Date.parse(body.stoppedAt); return at <= now && now - at <= RULES.approvalMs; };
-/** 승인 쓰기: rename이 먼저고 읽기가 나중이다. rename이 성공한 실행만 내용을 읽는다. 어떤 이유든 rename이 실패하면 null이다. */
-function consumeApproval(stateDir, runId, rename = fs.renameSync) {
+function approvalClosed(paths) {
+  return [paths.used, paths.voided].some(file => fs.lstatSync(file, { throwIfNoEntry: false }));
+}
+/** used 파일을 배타적으로 만든 한 실행만 원래 승인으로 교체한다. 도중에 끊겨도 used가 남아 다음 소비를 막는다. */
+function consumeApproval(stateDir, runId, rename = fs.renameSync, onMoveFailure = () => {}) {
   const p = approvalPaths(stateDir, runId);
-  try { fs.mkdirSync(path.dirname(p.used), { recursive: true }); rename(p.file, p.used); } catch { return null; }
+  const claimId = crypto.randomUUID();
+  const temporary = path.join(path.dirname(p.used), '.' + claimId + '.new');
+  let reservation;
+  try {
+    if (approvalClosed(p)) return null;
+    const approval = JSON.parse(fs.readFileSync(p.file, 'utf8'));
+    reservation = JSON.stringify({ schema: 'synk-media-cloud-gc-approval-reservation/v1', claimId, approval }) + '\n';
+    fs.mkdirSync(path.dirname(p.used), { recursive: true });
+    const fd = fs.openSync(temporary, 'wx', 0o600);
+    try {
+      try { fs.writeFileSync(fd, reservation); }
+      finally { fs.closeSync(fd); }
+      fs.linkSync(temporary, p.used);  // 발급 때와 같이 완성된 JSON만 배타적으로 공개한다.
+    } finally { try { fs.unlinkSync(temporary); } catch {} }
+  } catch { return null; }
+  try { rename(p.file, p.used); } catch (moveError) {
+    // 옮기기 전 실패한 경우만 다시 시도할 수 있다. 이미 승인 내용으로 바뀌었으면 쓴 기록을 보존한다.
+    let cleanup = null;
+    try {
+      if (fs.readFileSync(p.used, 'utf8') === reservation) fs.unlinkSync(p.used);
+      else cleanup = 'RESERVATION_CHANGED';
+    } catch (error) { cleanup = error.code || 'UNKNOWN'; }
+    onMoveFailure({ move: moveError.code || 'UNKNOWN', cleanup });
+    return null;
+  }
   try { return JSON.parse(fs.readFileSync(p.used, 'utf8')); } catch { return {}; }  // 옮겼지만 못 읽으면 쓴 것으로 남기고 무효로 본다
 }
 /** 지우기에 들어가는 실행은 쓰지 않은 다른 승인(except 말고)을 모두 무효로 옮긴다(Fable 설계 검토 O2 8번).
@@ -249,7 +276,12 @@ function voidApprovals(stateDir, except, rename = fs.renameSync) {
   if (!names.length) return { ok: true, moved, failed: null };
   try { fs.mkdirSync(path.join(dir, 'void'), { recursive: true }); } catch (error) { return { ok: false, moved, failed: { name: 'approvals/void/', code: error.code || 'UNKNOWN' } }; }
   for (const name of names) {
-    try { rename(path.join(dir, name), path.join(dir, 'void', name)); moved.push(name.slice(0, -5)); }
+    const runId = name.slice(0, -5), p = approvalPaths(stateDir, runId);
+    try {
+      if (approvalClosed(p)) continue;
+      rename(p.file, p.voided);
+      moved.push(runId);
+    }
     catch (error) { if (error.code !== 'ENOENT') return { ok: false, moved, failed: { name, code: error.code || 'UNKNOWN' } }; }  // 이미 없으면 된 것이다
   }
   return { ok: true, moved, failed: null };
@@ -369,9 +401,10 @@ async function run({ config, stateDir, endpoint = LIVE_ENDPOINT, token, execute 
 
     // 한 번 넘김(O2): 승인이 있고 3일이 지나지 않았을 때만, 승인 목록에 있는 것만 지울 것으로 남긴다. 승인이 넘기는 것은 20% 관문 하나다.
     // approvalResult: kept(쓰지 않고 남음) · used(옮겨 쓰고 지우기로 감) · used-invalid(옮겼지만 내용이 맞지 않아 멈춤) · not-moved(옮기지 못해 멈춤)
-    let overrode = null, notApproved = [], approval = null, approvalResult = null, voided = [], voidFailed = null;
+    let overrode = null, notApproved = [], approval = null, approvalResult = null, approvalFailure = null, voided = [], voidFailed = null;
     if (!reasons.length && override) {
-      try { approval = JSON.parse(fs.readFileSync(approvalPaths(stateDir, override).file, 'utf8')); } catch { approval = null; }
+      const p = approvalPaths(stateDir, override);
+      try { if (!approvalClosed(p)) approval = JSON.parse(fs.readFileSync(p.file, 'utf8')); } catch { approval = null; }
       if (!validApproval(approval, override, media) || !notExpired(approval, startedAt)) reasons.push('OVERRIDE_INVALID');
       else {
         const listed = new Set(approval.eligible);
@@ -388,6 +421,7 @@ async function run({ config, stateDir, endpoint = LIVE_ENDPOINT, token, execute 
     const reportOf = status => ({
       schema: RUN_SCHEMA, runId, bucket: media, mode: execute ? 'delete' : 'preview', status, reasons: [...reasons], startedAt: iso(startedAt),
       overrode, approvalSha256: overrode ? approval.eligibleSha256 : null, approvalResult, approvalUsed: approvalResult === 'used' || approvalResult === 'used-invalid',
+      ...(approvalFailure ? { approvalFailure } : {}),
       objects: valid.length, strange, completes, latestComplete: latest ? { name: latest.name, at: iso(latest.created), schema: latest.schema } : null,
       latestIsV1: !!latest && latest.schema === SCHEMA_V1, referenced: referenced.size, unreadable: [...unreadable],
       candidates: candidates.map(item => key(item.name, item.generation)), eligible: eligible.map(item => key(item.name, item.generation)),
@@ -409,9 +443,10 @@ async function run({ config, stateDir, endpoint = LIVE_ENDPOINT, token, execute 
         voidFailed = voiding.failed;
         if (!voiding.ok) reasons.push('APPROVAL_VOID_FAILED');
         else if (toDelete.length && overrode) {
-          const used = consumeApproval(stateDir, overrode, _rename);
+          const used = consumeApproval(stateDir, overrode, _rename, failure => { approvalFailure = failure; });
           if (!used || !validApproval(used, overrode, media) || !notExpired(used, startedAt) || used.eligibleSha256 !== approval.eligibleSha256) {
             approvalResult = used ? 'used-invalid' : 'not-moved';
+            if (approvalFailure?.cleanup) approvalResult = 'reservation-unreleased';
             reasons.push('OVERRIDE_INVALID');
           } else {
             approvalResult = 'used';
@@ -467,7 +502,12 @@ function describe(report) {
     const said = {
       'used': R + '으로 20% 멈춤을 한 번 넘겼습니다. 그 승인은 썼습니다.',
       'used-invalid': R + '을 옮겼지만 내용이 맞지 않아 지우지 않고 멈췄습니다. 그 승인은 쓴 것으로 남아 다시 승인할 수 없습니다.',
-      'not-moved': R + '을 옮기지 못해 지우지 않고 멈췄습니다. 다른 실행이 먼저 썼거나 그 파일을 잡고 있는 프로그램이 있습니다.',
+      'not-moved': R + '을 옮기지 못해 지우지 않고 멈췄습니다. ' + (report.approvalFailure ? '이동 오류는 ' + report.approvalFailure.move + '이며 예약 기록을 정리했습니다.' : '다른 실행이 먼저 썼거나 그 파일을 잡고 있는 프로그램이 있습니다.'),
+      'reservation-unreleased': R + '을 옮기는 중에 오류가 발생했습니다(' + report.approvalFailure?.move + '). '
+        + (report.approvalFailure?.cleanup === 'RESERVATION_CHANGED'
+          ? '예약 기록이 바뀌어 승인 파일이 옮겨졌는지 확인할 수 없습니다(RESERVATION_CHANGED). '
+          : '예약 기록을 해제하지 못했습니다(' + report.approvalFailure?.cleanup + '). ')
+        + '지우기를 멈췄습니다. 사용 기록이 남아 있는 동안 이 승인은 다시 쓸 수 없습니다. 20% 한도를 넘겨 정리하려면 새로 멈춘 실행에 대해 승인을 받아야 합니다.',
     }[report.approvalResult] || (report.status === 'stopped' ? R + '으로 넘기려 했지만 다른 이유로 멈췄습니다. 승인은 쓰지 않고 남아 있습니다.'
       : report.mode === 'preview' ? R + '으로 넘겨 보았습니다. 승인은 쓰지 않고 남아 있습니다.'
       : R + ' 목록에 지금 지울 것이 없어 승인은 쓰지 않고 남겨 두었습니다.');
