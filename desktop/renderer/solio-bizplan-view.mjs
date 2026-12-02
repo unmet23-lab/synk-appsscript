@@ -148,6 +148,8 @@ export function renderSolioBizplan(doc, sc, { onBack = null } = {}) {
 export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.solioBizplan || null, onBack = null, doc = globalThis.document } = {}) {
   host.classList.add('sbz');
   let risen = new Set(), dragDepth = 0, lastKind = '', lastLayer = '', lastLine = null;
+  // 장면 열쇠: 장면 종류와 그 결과(읽기) id. 결과 한 장이 다른 계획서의 것으로 바뀌면 다른 장면으로 본다
+  const keyOf = sc => sc.kind + ':' + (sc.id || '');
   const room = createSolioBizplanRoom({ api, changed: () => paint() });
   function paint() {
     const sc = room.scene();
@@ -162,12 +164,12 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
     if (t && t.dataset.rise && !risen.has(t.dataset.rise)) { risen.add(t.dataset.rise); t.classList.add('rise'); }
     const layer = sc.consent ? 'consent' : sc.settings ? 'settings' : '';
     if (layer && layer !== lastLayer) host.querySelector('[data-first]')?.focus?.();
-    else if (sc.kind !== lastKind && lastKind) { host.scrollTop = 0; host.querySelector('.sbz-h')?.focus?.({ preventScroll: true }); }
+    else if (keyOf(sc) !== lastKind && lastKind) { host.scrollTop = 0; host.querySelector('.sbz-h')?.focus?.({ preventScroll: true }); }
     else if (was) {
       const same = was.act ? [...host.querySelectorAll('[data-act]')].find(b => b.dataset.act === was.act && (b.dataset.arg ?? null) === was.arg) : null;
       (same || host.querySelector('.sbz-h'))?.focus?.({ preventScroll: true });
     }
-    if (keep && sc.kind === lastKind && host.scrollTop !== keep) host.scrollTop = keep;
+    if (keep && keyOf(sc) === lastKind && host.scrollTop !== keep) host.scrollTop = keep;
     // 첫 화면 카드에서 온 줄(focus)은 그 줄이 처음 그려질 때 한 번 방 안에서 보이는 자리로 내린다. 방 밖(앱 화면)은 움직이지 않는다
     const line = room.ui.focus, on = line ? host.querySelector('.sbz-human li.on') : null;
     if (line !== lastLine && on) {
@@ -175,7 +177,7 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
       const top = on.getBoundingClientRect().top - host.getBoundingClientRect().top;
       if (top < 0 || top > host.clientHeight * 0.66) host.scrollTop = Math.max(0, host.scrollTop + top - Math.round(host.clientHeight / 3));
     } else if (!line) lastLine = null;
-    lastKind = sc.kind; lastLayer = layer;
+    lastKind = keyOf(sc); lastLayer = layer;
   }
   const onClick = e => {
     const b = e.target?.closest?.('[data-act]');

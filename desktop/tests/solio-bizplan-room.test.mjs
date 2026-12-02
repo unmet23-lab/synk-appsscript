@@ -108,7 +108,9 @@ test('장면: 동의 · 심사 중 · 한글 파일 · 무료 다 씀 · 결과 
   const saved = solioBizplanScene({ ...base, view: { ...view(), saved: { name: 'x_솔리오고침_.docx', at: 2 } }, saved: { name: 'x_솔리오고침_.docx', size: 87000, skipped: 0 } });
   assert.equal(saved.kind, 'saved');
   assert.deepEqual(saved.acts.map(a => a.act), ['open', 'reveal', 'rescore']);
-  assert.equal(noticeText({ code: 'FREE_TOO_LONG', names: ['긴.docx'], chars: 62000 }), '무료 심사는 계획서 5만 자까지 받습니다. 「긴.docx」는 62,000자라 보내지 않았고, 무료 심사도 그대로입니다.');
+  assert.equal(noticeText({ code: 'FREE_TOO_LONG', names: ['긴.docx'], chars: 62000 }), '무료 심사는 계획서 5만 자까지 받습니다. 「긴.docx」는 62,000자라 보내지 않았고, 무료 심사도 그대로입니다. 붙임 자료를 빼고 본문만 5만 자 안으로 줄여 다시 놓아 주세요.');
+  // 읽는 쪽이 20만 자에서 세기를 멈춘 한글 · PDF는 넘은 선을 말한다(「0자」가 아니다)
+  assert.equal(noticeText({ code: 'FREE_TOO_LONG', names: ['긴.pdf'], over: 200000 }), '무료 심사는 계획서 5만 자까지 받습니다. 「긴.pdf」는 200,000자가 넘어 세기를 멈췄고 보낸 것은 없습니다. 무료 심사도 그대로입니다. 붙임 자료를 빼고 본문만 5만 자 안으로 줄여 다시 놓아 주세요.');
 });
 
 /* 무료 심사를 썼는지(12-02 회사 서버 결정): 서버는 첫 답을 돌려준 때 1번으로 세고 공급자 쪽 실패만 되돌린다. 본체가 finish의 counted를 알림에 싣는다 */
@@ -203,9 +205,28 @@ test('한글 · PDF를 읽다 막힌 까닭을 파일 이름과 함께 말하고
   assert.equal(noticeText({ code: 'HWPX_ENCRYPTED', names: ['계획.hwpx'] }), '「계획.hwpx」에 암호가 걸려 열지 못했습니다. 암호를 풀고 다시 저장한 뒤 놓아 주세요. 보낸 것은 없습니다.');
   assert.equal(noticeText({ code: 'HWP_DISTRIBUTION', names: ['양식.hwp'] }), '「양식.hwp」는 배포용 문서라 글을 꺼내지 못했습니다. 배포용으로 저장하기 전의 원본 파일을 놓아 주세요. 보낸 것은 없습니다.');
   assert.equal(noticeText({ code: 'HWP_INVALID', names: ['계획.hwp'] }), '「계획.hwp」를 읽지 못했습니다. 파일이 깨졌거나 낯선 방식으로 저장됐을 수 있습니다. 한글이나 Word에서 다시 저장한 뒤 놓아 주세요. 보낸 것은 없습니다.');
-  assert.equal(actText('PLAN_READ_ONLY', 'save'), '한글(.hwp)과 PDF 계획서는 고친 새 파일을 만들지 못합니다. 미리 보기의 고친 문장을 계획서에 직접 옮겨 주세요.');
+  assert.equal(actText('PLAN_READ_ONLY', 'save'), '한글(.hwp) 파일, PDF, 서명된 문서에는 고친 문장을 바로 넣지 못합니다. 아래 「직접 정할 것」에 모은 고친 문장을 원본 파일에 직접 옮겨 주세요.');
+  assert.doesNotMatch(actText('PLAN_READ_ONLY', 'save'), /미리 보기/);
   assert.equal(actText('NOT_FOUND', 'save'), '심사 결과를 찾지 못했습니다. 계획서를 다시 놓아 주세요.');
   assert.equal(actText('NOT_FOUND', 'open'), '고친 파일을 찾지 못했습니다. 「추천대로 고친 새 파일 받기」로 다시 받아 주세요.');
+});
+
+test('한글(.hwp) · PDF 결과 한 장은 받기 단추 대신 직접 옮길 곳을 말하고, 직접 정할 것은 그 파일을 고칠 프로그램을 가리킨다', () => {
+  const at = (kind, name) => {
+    const v = view();
+    v.read.plan = { name, kind, canSaveCopy: !['pdf', 'hwp'].includes(kind), samePlan: true };
+    v.read.notes = v.read.notes.map(n => ({ ...n, canReplace: ['pdf', 'hwp'].includes(kind) ? false : n.canReplace }));
+    return solioBizplanScene({ ok: true, free: { limit: 3, used: 1, left: 2 }, view: v });
+  };
+  const pdf = at('pdf', '계획서.pdf');
+  assert.equal(pdf.kind, 'result');
+  assert.equal(pdf.give.none, 'PDF에는 고친 문장을 바로 넣지 못해 새 파일을 만들지 않습니다. 고칠 문장은 아래 「직접 정할 것」에 모았습니다.');
+  assert.ok(pdf.todo.items.some(i => i.say === '사업계획서의 「고객과 시장」 문장은 PDF를 만든 원본 파일에서 직접 고쳐야 합니다.'));
+  const hwp = at('hwp', '계획서.hwp');
+  assert.equal(hwp.give.none, '한글(.hwp) 파일에는 고친 문장을 바로 넣지 못해 새 파일을 만들지 않습니다. 고칠 문장은 아래 「직접 정할 것」에 모았습니다.');
+  assert.ok(hwp.todo.items.some(i => /한글에서 직접 고쳐야 합니다\.$/.test(i.say)));
+  // .hwpx는 고친 문장을 넣은 새 한글 파일을 만든다
+  assert.match(at('hwpx', '계획서.hwpx').give.line, /새 한글 파일을 원본 옆에 만듭니다/);
 });
 
 test('심사 중 멈추기 옆 글은 첫 답을 받기 전과 뒤를 가른다', () => {

@@ -29,7 +29,8 @@ const code=c=>Object.assign(new Error(c),{code:c});
 
 /* 회사 서버(ee2a860f58)처럼 센다: 표가 첫 답을 돌려줄 때 무료 1번을 쓰고, 공급자 쪽 실패를 겪은 표를 앱이 실패로 닫을 때만 되돌린다.
    hold: 그 차례(0부터)부터는 답하지 않고 멈춤(abort)을 기다린다 */
-function fakeServer({left=3,failTurns=false,hold=null,holdStart=false,netAfter=null}={}){
+function fakeServer({left=3,failTurns=false,hold=null,holdStart=false,netAfter=null,failAfter=null,dropFinish=0}={}){
+  // failAfter: 그만큼 답한 뒤 공급자 쪽 실패(서버가 겪어 되돌릴 실패). dropFinish: 처음 그만큼의 닫기가 닿지 않는다(회사 판 교체)
   const calls=[];let used=3-left,answered=0,provider=false,counted=false;
   const free=()=>({limit:3,used,left:3-used});
   return {calls,used:()=>used,setHold:v=>{hold=v;},
@@ -44,11 +45,13 @@ function fakeServer({left=3,failTurns=false,hold=null,holdStart=false,netAfter=n
       if(failTurns){provider=true;throw code('PROVIDER');}
       // netAfter: 그만큼 답한 뒤 앱과 서버 사이가 끊긴다. 서버가 겪은 공급자 실패가 아니라 되돌리지 않는다
       if(netAfter!=null&&answered>=netAfter)throw code('NETWORK');
+      if(failAfter!=null&&answered>=failAfter){provider=true;throw code('PROVIDER');}
       if(hold!=null&&answered>=hold)return new Promise((_,reject)=>{const stop=()=>reject(code('CANCELLED'));if(opts.signal?.aborted)stop();else opts.signal?.addEventListener('abort',stop,{once:true});});
       answered++;if(!counted){counted=true;used++;}
       return {value:answerFor(prompt,schema),model:'claude-opus-5-5'};
     },
-    finish:async(ticket,ok)=>{calls.push(['finish',ok]);if(!ok&&provider&&counted){counted=false;used--;}return {counted,free:free()};},
+    // 같은 표로 다시 불러도 처음 결과를 돌려준다(닫힌 표 8개까지, 회사 판 99)
+    finish:async(ticket,ok)=>{calls.push(['finish',ok]);if(dropFinish>0){dropFinish--;throw code('NETWORK');}if(!ok&&provider&&counted){counted=false;used--;}return {counted,free:free()};},
   };
 }
 const roots=[];
@@ -63,11 +66,11 @@ async function setup(opts={}){
   await fs.writeFile(hwp,'HWP');
   const server=fakeServer(opts);
   const a={synk_user_id:'11111111-1111-4111-8111-111111111111'};
-  let picked=[plan,data];const changes=[],opened=[],revealed=[];
-  const s=createSolioBizplan({userData,server,current:()=>a,changed:()=>changes.push(1),pick:async()=>picked,openPath:async p=>{opened.push(p);return '';},reveal:async p=>{revealed.push(p);return {ok:true};}});
+  let picked=[plan,data],who=a;const changes=[],opened=[],revealed=[];
+  const s=createSolioBizplan({userData,server,current:()=>who,...(opts.now?{now:opts.now}:{}),changed:()=>changes.push(1),pick:async()=>picked,openPath:async p=>{opened.push(p);return '';},reveal:async p=>{revealed.push(p);return {ok:true};}});
   // 일꾼 서버가 바쁘면 심사 한 번(가짜 차례 넷)도 몇 초 걸린다. 1분까지 기다린다
   const idle=async()=>{const end=Date.now()+60000;while(Date.now()<end){const v=await s.snapshot(a);if(!v.busy)return v;await new Promise(r=>setTimeout(r,20));}throw new Error('심사가 끝나지 않음');};
-  return {root,docs,plan,data,hwp,server,a,s,idle,setPick:p=>{picked=p;},opened,revealed};
+  return {root,docs,plan,data,hwp,server,a,s,idle,userData,setPick:p=>{picked=p;},setWho:x=>{who=x;},opened,revealed};
 }
 
 test('원클릭은 계획서 한 개와 지원하는 회사 자료만 선택한다', () => {
@@ -253,6 +256,17 @@ test('첫 답 뒤 서버와 끊기면 「연결이 끊겨」 알림과 무료 1�
   assert.deepEqual(v.free,{limit:3,used:1,left:2});
 });
 
+test('20만 자를 넘는 한글 계획서는 「0자」 대신 넘은 선을 알리고 서버에 묻지 않는다', async () => {
+  const {makeHwpx}=require('./fixtures/bizplan-hwpx.cjs');
+  const t=await setup();
+  const big=path.join(t.docs,'긴_계획서.hwpx');
+  await fs.writeFile(big,makeHwpx(Array.from({length:45},(_,i)=>'가'.repeat(4800)+i)));
+  assert.deepEqual(await t.s.act(t.a,'drop',{paths:[big]}),{ok:false,code:'FREE_TOO_LONG'});
+  const v=await t.s.snapshot(t.a);
+  assert.deepEqual(v.notice,{code:'FREE_TOO_LONG',names:['긴_계획서.hwpx'],over:200000});
+  assert.equal(t.server.calls.filter(c=>c[0]==='start').length,0);
+});
+
 test('5만 자를 넘는 계획서는 서버에 묻지 않고 알린다', async () => {
   const long=['# 긴 계획서',...Array.from({length:30},(_,i)=>'가'.repeat(1800)+i)].join('\n');
   const t=await setup({plan:long});
@@ -301,6 +315,75 @@ test('표를 연 뒤 첫 답 전에 멈춰도 지난 결과의 받기는 그대�
   const r=await t.s.act(t.a,'save');
   assert.equal(r.ok,true,'기록 없이 끝난 표는 앞 목록으로 되돌린다');
   assert.match(r.name,/^그래놀라_사업계획서_솔리오고침_/);
+});
+
+/* 늦은 닫기(12-02 회사 판 99): 닫기가 떨어지면 표와 ok를 계정 폴더에 남겨 두었다가, 서버가 돌아오면(앱을 다시 켜도) 다시 보낸다 */
+const findFile=async(dir,name)=>{for(const f of await fs.readdir(dir,{recursive:true}))if(path.basename(String(f))===name)return path.join(dir,String(f));return null;};
+const until=async(fn,ms=30000)=>{const end=Date.now()+ms;while(Date.now()<end){const v=await fn();if(v)return v;await new Promise(r=>setTimeout(r,20));}throw new Error('기다린 일이 오지 않음');};
+test('닫기가 떨어지면 남겨 두었다가 다시 보내고, 받은 결과로 알림과 남은 수를 맞춘다(앱을 다시 켜도)', async () => {
+  let clock=Date.now();
+  const t=await setup({failAfter:1,dropFinish:1,now:()=>clock});
+  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');
+  let v=await t.idle();
+  assert.equal(v.notice.counted,true,'닫기가 닿지 못하면 첫 답을 받았는지로 짐작한다');
+  const file=await findFile(t.userData,'finish.json');
+  assert.ok(file,'닫지 못한 표를 계정 폴더에 남긴다');
+  assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')).list.map(x=>[x.ticket,x.ok]),[['ticket-1',false]]);
+  // 30초 안에는 다시 보내지 않는다. 지나면 판 읽기가 다시 보낸다
+  await t.s.snapshot(t.a);
+  assert.equal(t.server.calls.filter(c=>c[0]==='finish').length,1);
+  clock+=31000;
+  v=await until(async()=>{const x=await t.s.snapshot(t.a);return x.notice?.counted===false?x:null;});
+  assert.deepEqual(v.free,{limit:3,used:0,left:3},'서버가 되돌린 결과(공급자 실패)를 따른다');
+  assert.equal(await findFile(t.userData,'finish.json'),null,'보낸 표는 장부에서 지운다');
+  // 앱을 다시 켠 뒤에도 남은 표를 보낸다
+  const t2=await setup({failAfter:1,dropFinish:1});
+  await t2.s.act(t2.a,'pick');await t2.s.act(t2.a,'consent');await t2.idle();
+  assert.ok(await findFile(t2.userData,'finish.json'));
+  const again=createSolioBizplan({userData:t2.userData,server:t2.server,current:()=>t2.a});
+  await until(async()=>{await again.snapshot(t2.a);return !(await findFile(t2.userData,'finish.json'));});
+  assert.equal(t2.server.used(),0);
+  assert.equal(t2.server.calls.filter(c=>c[0]==='finish').length,2);
+  again.dispose();
+});
+
+test('심사 도중 계정이 바뀌면 다른 계정으로 닫지 않고 남겨 두었다가, 돌아오면 보내고 목록도 앞 판으로 맞춘다(-c P2)', async () => {
+  const t=await setup();
+  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  const other=path.join(t.docs,'다른_계획서.md');
+  await fs.writeFile(other,'# 다른 계획서\n\n## 사업 개요\n새 가게를 엽니다.\n');
+  t.setPick([other]);t.server.setHold(1);
+  assert.deepEqual(await t.s.act(t.a,'pick'),{ok:true});
+  await waitBusy(t,b=>b.answered===true);
+  const finishes=()=>t.server.calls.filter(c=>c[0]==='finish').length;
+  const before=finishes();
+  const b={synk_user_id:'22222222-2222-4222-8222-222222222222'};
+  t.setWho(b);t.s.accountChanged(b);
+  await until(async()=>!!(await findFile(t.userData,'finish.json')));
+  assert.equal(finishes(),before,'다른 계정의 토큰으로 닫지 않는다');
+  t.setWho(t.a);
+  await until(async()=>{await t.s.snapshot(t.a);return !(await findFile(t.userData,'finish.json'));});
+  assert.equal(finishes(),before+1);
+  assert.equal(await findFile(t.userData,'run.json'),null);
+  const r=await t.s.act(t.a,'save');
+  assert.equal(r.ok,true,'끝맺지 못한 표의 목록은 앞 판으로 돌아가 지난 결과의 받기가 된다');
+});
+
+test('앱이 심사 도중 꺼졌으면 다시 켠 뒤 판 읽기가 목록을 앞 판으로 맞춘다(-c P2)', async () => {
+  const t=await setup();
+  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  const listFile=await findFile(t.userData,'list.json'),dir=path.dirname(listFile);
+  const prev=JSON.parse(await fs.readFile(listFile,'utf8'));
+  // 꺼지기 직전 그대로: 새 목록이 쓰였고 끝맺지 못한 표가 남았다
+  await fs.writeFile(listFile,JSON.stringify({...prev,plan:{path:path.join(t.docs,'다른_계획서.md'),outline:[]}}));
+  await fs.writeFile(path.join(dir,'run.json'),JSON.stringify({id:'00000000-0000-4000-8000-000000000000',prev}));
+  const again=createSolioBizplan({userData:t.userData,server:t.server,current:()=>t.a});
+  await again.snapshot(t.a);
+  assert.deepEqual(JSON.parse(await fs.readFile(listFile,'utf8')),prev);
+  assert.equal(await findFile(t.userData,'run.json'),null);
+  const r=await again.act(t.a,'save');
+  assert.equal(r.ok,true);
+  again.dispose();
 });
 
 test('받기: 추천대로 고친 새 파일을 원본 옆에 만들고 원본은 그대로, AI는 다시 부르지 않는다', async () => {

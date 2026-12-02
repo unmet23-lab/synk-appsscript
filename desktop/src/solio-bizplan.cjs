@@ -19,6 +19,10 @@ const DEPT=Object.freeze({id:'oneclick',folder:null,name:'사업계획서'});
 const DATA_EXT=new Set(['.txt','.md','.csv','.docx','.xlsx']);
 const LOCKED_EXT=new Set(['.doc','.docm']);
 const MAX_FREE_CHARS=50000,MAX_DROP=20,FREE_TTL=60_000;
+// 늦은 닫기(finish): 서버는 닫힌 표 8개까지 늦은 finish를 받는다(회사 solio-bizplan-review.mjs). 다시 보내기는 30초에 한 번까지
+const KEEP_LATE=8,LATE_RETRY=30_000;
+// 계정 폴더 안의 장부 파일(늦은 닫기, 목록 되돌리기)은 로그아웃 뒤에도 그 계정 칸에 쓴다. 다른 계정의 파일을 건드리지 않는다
+const always=()=>true;
 const fail=code=>Object.assign(new Error(code),{code});
 // 서버 길의 실패 → 본체가 아는 차례 실패. 표 · 무료 · 키 문제는 그 심사 전체를 멈춘다(LIMIT)
 const TURN_CODE={CANCELLED:'CANCELLED',LOGIN:'LOGIN',TICKET:'LIMIT',FREE_USED_UP:'LIMIT',NOT_CONFIGURED:'LIMIT',DAILY_LIMIT:'LIMIT'};
@@ -74,11 +78,16 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     if(!member)return {ok:false,code:'SIGN_IN_REQUIRED'};
     const s=slot(member);
     void refreshFree(member);
+    // 심사 도중 로그아웃하거나 앱을 꺼서 끝맺지 못한 표가 있으면 목록을 앞 판으로 맞춘다. 닫기를 못 보낸 표는 다시 보낸다
+    if(!s.busy)await store.line(member,()=>settleRun(member)).catch(()=>{});
+    void sendLate(member);
     let view=null;
     try{view=await bizplan.snapshot({store,member,dept:DEPT,io});}catch(e){return {ok:false,code:e.code||'STORAGE'};}
+    const consent=await readConsent(member),saved=await savedInfo(member);
+    // 남은 수 · 심사 중 · 알림은 기다림이 다 끝난 뒤 한꺼번에 읽는다. 사이에 심사가 끝나면 옛 남은 수와 새 「심사 끝」이 섞인 판이 나갔다
     const free=s.free?.value&&!s.free.value.error?s.free.value:null;
-    return {ok:true,consent:await readConsent(member),free:free?.free||null,ready:free?free.ready:null,freeError:s.free?.value?.error||null,maxChars:MAX_FREE_CHARS,
-      busy:s.busy?{...s.busy}:null,pending:s.pending?{plan:s.pending.plan,data:s.pending.data}:null,notice:s.notice,saved:await savedInfo(member),view};
+    return {ok:true,consent,free:free?.free||null,ready:free?free.ready:null,freeError:s.free?.value?.error||null,maxChars:MAX_FREE_CHARS,
+      busy:s.busy?{...s.busy}:null,pending:s.pending?{plan:s.pending.plan,data:s.pending.data}:null,notice:s.notice,saved,view};
   }
 
   /* 놓은 파일을 목록에 올린다. 동의가 있으면 바로 심사하고, 없으면 동의를 기다린다 */
@@ -99,9 +108,10 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
       if(!active())return {ok:false,code:'CANCELLED'};
       // 기존 형식의 오류 계약을 유지하고 새 파서의 실패 원인은 화면에 그대로 전한다.
       const local=bizplan.localFormat(path.extname(c.plan).toLowerCase());
-      const code=local?(e.code==='PLAN_TOO_LONG'?'FREE_TOO_LONG':e.code||'PLAN_READ'):
+      // 읽는 쪽은 20만 자(bizplan.LIMIT.planChars)에서 세기를 멈춘다. 정확한 글자 수 대신 넘은 선을 알려 화면이 「0자」라고 말하지 않게 한다
+      const code=e.code==='PLAN_TOO_LONG'?'FREE_TOO_LONG':local?(e.code||'PLAN_READ'):
         ['PLAN_FORMAT','PLAN_LOCKED'].includes(e.code)?e.code:'PLAN_READ';
-      s.notice={code,names:[path.basename(c.plan)]};ping();return {ok:false,code};
+      s.notice=code==='FREE_TOO_LONG'?{code,names:[path.basename(c.plan)],over:bizplan.LIMIT.planChars}:{code,names:[path.basename(c.plan)]};ping();return {ok:false,code};
     }
     if(!active())return {ok:false,code:'CANCELLED'};
     const chars=planChars(plan);
@@ -130,6 +140,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     if(s.busy)return {ok:false,code:'BUSY'};
     const pending=s.pending;
     if(!pending)return {ok:false,code:'PLAN_MISSING'};
+    void sendLate(member,{force:true});
     // 멈추기는 표를 여는 동안에도 듣는다. 화면은 심사 중 장면(멈추기 단추)을 바로 보이므로, 표를 연 뒤에야 멈출 수 있으면 누른 멈춤이 버려지고 심사가 돈다(검수 C1)
     const ac=new AbortController();s.ac=ac;
     s.busy={at:now(),stage:'open',part:0,total:0,title:'',plan:pending.plan,data:pending.data};s.notice=null;ping();
@@ -171,26 +182,85 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
       progress:p=>{if(s.ac===ac&&s.busy){s.busy={...s.busy,part:p.part,total:p.total,title:String(p.title||'')};ping();}}};
     const tools={store,io,turn,asked:['claude'],providers:['claude'],gpuMemMb:async()=>null};
     void (async()=>{
-      let ok=false,code=null,prevList;
+      let ok=false,code=null;
       try{
-        // 앞 목록을 들고 있다가, 이번 표가 읽은 기록을 남기지 못하고 끝나면 되돌린다. 그래야 지난 결과의 받기가 막히지 않는다(다시 검수 P1)
-        try{prevList=await store.readJson(path.join(dirOf(member),'list.json'));}catch{prevList=null;}
-        await store.line(member,()=>store.writeJson(dirOf(member),'list.json',pending.list,same(member)));
+        // 앞 목록을 run.json에 남긴 뒤 바꾼다. 이번 표가 읽은 기록을 남기지 못하고 끝나면 되돌린다. 그래야 지난 결과의 받기가 막히지 않는다.
+        // 끝맺기 전에 로그아웃하거나 앱을 껐으면 다음 판 읽기가 되돌린다(다시 검수 P1, -c P2)
+        await store.line(member,async()=>{
+          let prev=null;try{prev=await store.readJson(path.join(dirOf(member),'list.json'));}catch{prev=null;}
+          await store.writeJson(dirOf(member),'run.json',{id:spec.id,prev},always);
+          await store.writeJson(dirOf(member),'list.json',pending.list,same(member));
+        });
         await bizplan.run(spec,hooks,tools);
         const v=await bizplan.snapshot({store,member,dept:DEPT,io});
         ok=!!v.read&&['ok','partial'].includes(v.read.status)&&(v.scores?.judges||[]).some(j=>j.status==='ok');
         if(!ok)code=v.read?.status==='failed'?(v.read.reason||'READ_FAILED'):'JUDGES_FAILED';
       }catch(e){code=ac.signal.aborted?'CANCELLED':e.code||'READ_FAILED';}
       if(!ok&&cut&&code!=='CANCELLED')code=cut;
-      if(!ok&&prevList&&!(await wroteRead(member,spec.id)))await store.line(member,()=>store.writeJson(dirOf(member),'list.json',prevList,same(member))).catch(()=>{});
+      await store.line(member,()=>settleRun(member)).catch(()=>{});
       // 실패로 닫아도 서버가 첫 답을 돌려준 뒤였으면 횟수를 쓴다(되돌림은 서버가 겪은 공급자 쪽 실패뿐). 쓴 것인지는 서버의 답(counted)을 따르고,
       // 닫기가 닿지 못했으면 첫 답을 받았는지로 짐작한다(받았으면 이미 세었다). 화면은 이 값으로 「썼습니다 · 남은 수」나 「그대로」를 고른다
+      // 닫기가 떨어지면(회사 판 교체, 끊김) 표와 ok를 남겨 두었다가 서버가 돌아오면 다시 보낸다. 로그인이 바뀌었으면 다른 계정의 토큰으로 보내지 않고 남긴다
       let counted=answered;
-      try{const r=await api.finish(opened.ticket,ok);counted=r.counted===true;if(r.free){s.free={at:now(),value:{free:r.free,ready:true,maxChars:MAX_FREE_CHARS}};s.freeSeq++;}}catch{void refreshFree(member,{force:true});}
-      if(s.ac===ac){s.ac=null;s.busy=null;s.notice=ok?null:{code,counted};}
+      if(same(member)()){
+        try{const r=await api.finish(opened.ticket,ok);counted=r.counted===true;if(r.free){s.free={at:now(),value:{free:r.free,ready:true,maxChars:MAX_FREE_CHARS}};s.freeSeq++;}}
+        catch(e){if(e.code!=='TICKET')await keepLate(member,{ticket:opened.ticket,ok,at:now()});void refreshFree(member,{force:true});}
+      }else await keepLate(member,{ticket:opened.ticket,ok,at:now()});
+      if(s.ac===ac){s.ac=null;s.busy=null;s.notice=ok?null:{code,counted};s.noticeTicket=s.notice?{ticket:opened.ticket,notice:s.notice}:null;}
       ping();
     })();
     return {ok:true};
+  }
+
+  /* 끝맺지 못한 표(run.json) 정리: 이번 표가 읽은 기록을 남기지 못했으면 앞 목록으로 되돌리고 표를 지운다. store.line 안에서 부른다 */
+  async function settleRun(member){
+    const file=path.join(dirOf(member),'run.json');
+    let run=null;try{run=await store.readJson(file);}catch{run={};}
+    if(!run||typeof run.id!=='string'){if(run)await io.rm(file,{force:true});return;}
+    if(run.prev&&!(await wroteRead(member,run.id)))await store.writeJson(dirOf(member),'list.json',run.prev,always);
+    await io.rm(file,{force:true});
+  }
+
+  /* 늦은 닫기 장부(finish.json): 닫기가 서버에 닿지 못한 표와 ok. 앱을 다시 켜도 이 파일로 잇는다 */
+  async function readLate(member){
+    try{const v=await store.readJson(path.join(dirOf(member),'finish.json'));return Array.isArray(v?.list)?v.list.filter(x=>x&&typeof x.ticket==='string'&&x.ticket&&x.ticket.length<=200&&typeof x.ok==='boolean'):[];}
+    catch{return [];}
+  }
+  async function keepLate(member,item){
+    await store.line(member,async()=>{
+      const list=(await readLate(member)).filter(x=>x.ticket!==item.ticket);list.push(item);
+      await store.writeJson(dirOf(member),'finish.json',{list:list.slice(-KEEP_LATE)},always);
+    }).catch(()=>{});
+    slot(member).late=true;
+  }
+  /* 남은 닫기를 차례로 다시 보낸다. 받은 counted와 남은 수로 그 표의 알림과 판을 맞춘다. 서버가 그 표를 모르면(TICKET) 버린다 */
+  function sendLate(member,{force=false}={}){
+    const s=slot(member);
+    if(s.lateRun)return s.lateRun;
+    if(s.late===false||!same(member)()||(!force&&now()-(s.lateAt||0)<LATE_RETRY))return Promise.resolve();
+    s.lateAt=now();
+    s.lateRun=(async()=>{
+      const list=await readLate(member);
+      if(!list.length){s.late=false;return;}
+      const sent=new Set();let changed=false;
+      for(const x of list){
+        if(!same(member)())break;
+        try{
+          const r=await api.finish(x.ticket,x.ok);sent.add(x.ticket);changed=true;
+          if(r.free){s.free={at:now(),value:{free:r.free,ready:true,maxChars:MAX_FREE_CHARS}};s.freeSeq++;}
+          if(s.noticeTicket?.ticket===x.ticket&&s.notice===s.noticeTicket.notice){s.notice={...s.notice,counted:r.counted===true};s.noticeTicket={ticket:x.ticket,notice:s.notice};}
+        }catch(e){if(e.code==='TICKET'){sent.add(x.ticket);continue;}break;}
+      }
+      if(!sent.size)return;
+      await store.line(member,async()=>{
+        const keep=(await readLate(member)).filter(x=>!sent.has(x.ticket));
+        if(keep.length)await store.writeJson(dirOf(member),'finish.json',{list:keep},always);
+        else await io.rm(path.join(dirOf(member),'finish.json'),{force:true});
+        s.late=keep.length>0;
+      }).catch(()=>{});
+      if(changed)ping();
+    })().finally(()=>{s.lateRun=null;});
+    return s.lateRun;
   }
 
   /* 이번 표(spec.id)가 읽은 기록을 남겼는지. 기록 이름은 <시각>-<spec.id>.json이다 */

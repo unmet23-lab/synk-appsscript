@@ -28,7 +28,10 @@ export function noticeText(n, free = null) {
   // 같은 까닭이라도 무료 심사를 썼으면 쓴 사실과 남은 수를, 아니면 그대로라고 말한다
   const tail = (keep = '무료 심사는 그대로입니다.') => (used ? usedFreeLine(free) : keep);
   switch (n.code) {
-    case 'FREE_TOO_LONG': return `무료 심사는 계획서 5만 자까지 받습니다. ${eunneun(name)} ${charsOf(n.chars)}자라 보내지 않았고, 무료 심사도 그대로입니다.`;
+    // 글자 수를 다 센 때는 그 수를, 읽는 쪽이 20만 자에서 세기를 멈춘 한글 · PDF · 긴 Word는 넘은 선을 말한다. 어느 쪽이든 할 일을 붙인다
+    case 'FREE_TOO_LONG': return Number.isFinite(n.chars) && n.chars > 0
+      ? `무료 심사는 계획서 5만 자까지 받습니다. ${eunneun(name)} ${charsOf(n.chars)}자라 보내지 않았고, 무료 심사도 그대로입니다. 붙임 자료를 빼고 본문만 5만 자 안으로 줄여 다시 놓아 주세요.`
+      : `무료 심사는 계획서 5만 자까지 받습니다. ${eunneun(name)} ${charsOf(n.over || 200000)}자가 넘어 세기를 멈췄고 보낸 것은 없습니다. 무료 심사도 그대로입니다. 붙임 자료를 빼고 본문만 5만 자 안으로 줄여 다시 놓아 주세요.`;
     case 'PLAN_FORMAT': return '계획서는 Word(.docx), 한글(.hwpx, .hwp), PDF, 마크다운(.md), 글(.txt) 파일을 놓아 주세요. 보낸 것은 없습니다.';
     // 한글 · PDF를 읽다가 막힌 까닭. 서버에 보내기 전이라 무료 심사는 그대로다(다시 검수 P1)
     case 'HWP_ENCRYPTED': case 'HWPX_ENCRYPTED': case 'PDF_ENCRYPTED': return `${name}에 암호가 걸려 열지 못했습니다. 암호를 풀고 다시 저장한 뒤 놓아 주세요. 보낸 것은 없습니다.`;
@@ -37,7 +40,7 @@ export function noticeText(n, free = null) {
     case 'PDF_LIMIT': return `${eunneun(name)} 쪽이 너무 많아 읽지 못했습니다. 계획서 부분만 따로 저장해 놓아 주세요. 보낸 것은 없습니다.`;
     case 'HWP_INVALID': case 'HWP_ENCODING': case 'HWPX_INVALID': case 'HWPX_UNSAFE': case 'PDF_INVALID': case 'PDF_ENCODING':
       return `${eul(name)} 읽지 못했습니다. 파일이 깨졌거나 낯선 방식으로 저장됐을 수 있습니다. 한글이나 Word에서 다시 저장한 뒤 놓아 주세요. 보낸 것은 없습니다.`;
-    case 'PLAN_READ_ONLY': return '한글(.hwp)과 PDF 계획서는 고친 새 파일을 만들지 못합니다. 미리 보기의 고친 문장을 계획서에 직접 옮겨 주세요.';
+    case 'PLAN_READ_ONLY': return '한글(.hwp) 파일, PDF, 서명된 문서에는 고친 문장을 바로 넣지 못합니다. 아래 「직접 정할 것」에 모은 고친 문장을 원본 파일에 직접 옮겨 주세요.';
     case 'PLAN_EMPTY': return `${name} 본문에서 글을 찾지 못했습니다. 글상자에만 쓴 양식이면 본문에 옮겨 주세요.`;
     case 'PLAN_READ': case 'PLAN_LOCKED': return `${eul(name)} 열지 못했습니다. 암호가 걸렸거나 다른 프로그램이 쓰는 중인지 봐 주세요.`;
     case 'CANCELLED': return `심사를 멈췄습니다. ${tail('무료 심사는 쓰지 않았습니다.')}`;
@@ -54,6 +57,13 @@ export function noticeText(n, free = null) {
     case 'JUDGES_FAILED': return used ? `심사위원이 답을 주지 못해 결과를 내지 못했습니다. ${tail()}` : '심사위원이 답을 주지 못해 심사로 세지 않았습니다. 무료 심사는 그대로입니다.';
     default: return `${reasonText(n.code, { provider: 'claude' }).replace(/다시 읽기로 다시 할 수 있습니다\.$/, '다시 놓으면 다시 심사합니다.')} ${tail('무료 심사는 쓰지 않았습니다.')}`;
   }
+}
+
+/* 고친 문장을 바로 넣지 못하는 계획서(한글 .hwp, PDF, 서명된 문서)의 결과 한 장: 받기 단추 대신 서는 글. 고친 문장은 「직접 정할 것」에 있다 */
+function readOnlyLine(read) {
+  if (read?.plan?.canSaveCopy !== false) return '';
+  const what = read.plan.kind === 'pdf' ? 'PDF' : read.plan.kind === 'hwp' ? '한글(.hwp) 파일' : '서명된 문서';
+  return `${what}에는 고친 문장을 바로 넣지 못해 새 파일을 만들지 않습니다. 고칠 문장은 아래 「직접 정할 것」에 모았습니다.`;
 }
 
 /* 받기 · 열기 · 폴더에서 보기 · 고르기가 실패했을 때 알림 줄의 글. 무료 심사와 상관없는 동작이라 횟수는 말하지 않는다 */
@@ -151,7 +161,7 @@ export function solioBizplanScene(snap, ui = {}) {
         preview: { label: ui.preview ? '미리 보기 접기' : `바꿀 문장 ${result.fixes.filter(f => !f.kept).length}곳 미리 보기`, open: !!ui.preview,
           rows: fixes.map(f => ({ key: f.key, where: [f.where ? `${f.where} 장` : '', f.label].filter(Boolean).join(', '), from: f.from, to: f.to, kept: f.kept,
             act: f.kept ? { label: '고친 문장으로 바꾸기', act: 'choose', arg: f.key + '|undo' } : { label: '그대로 두기', act: 'choose', arg: f.key + '|keep' } })) } }
-        : { none: '추천대로 바꿀 문장이 없습니다. 고칠 곳은 아래 「직접 정할 것」에 있습니다.' },
+        : { none: readOnlyLine(read) || '추천대로 바꿀 문장이 없습니다. 고칠 곳은 아래 「직접 정할 것」에 있습니다.' },
       todo: result.todo ? { line: result.todo.line, names: result.todo.names, label: ui.human ? '접기' : '여기서 하나씩 보기', open: !!ui.human,
         items: result.human.map(h => ({ key: h.k, say: h.say, then: h.then, on: ui.focus === h.k })) } : null,
       board: { label: ui.board ? '심사표 접기' : '심사표 보기', open: !!ui.board, cols: result.cols, rows: result.rows },

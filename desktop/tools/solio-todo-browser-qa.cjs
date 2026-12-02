@@ -206,6 +206,48 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     await sizeTo(1440, 900);
     const c16 = await calls(w);
     check('bizplan 17 opening and leaving the room never acted on the plan', !c16.some(c => c.startsWith('bizplan-act:') || c === 'bizplan-drop') && c16.filter(c => c === 'bizplan-snapshot').length >= 3, { n: c16.filter(c => c.startsWith('bizplan')).length });
+
+    // 18. PDF 계획서로 끝까지 간 결과(tests/fixtures/solio-bizplan-result-pdf-v1.json, 본체를 가짜 서버로 돌려 만든 판):
+    //     고친 문장을 PDF에 넣지 못하므로 받기 단추 대신 직접 옮길 곳을 말하고, 「직접 정할 것」은 PDF를 만든 원본 파일을 가리킨다
+    const pdfPlan = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'tests', 'fixtures', 'solio-bizplan-result-pdf-v1.json'), 'utf8'));
+    await w.js(`window.__orbFixture.setBizplan(${JSON.stringify(pdfPlan)})`);
+    await wait(1800);
+    await click(w, q('.here-name'));
+    await settle(x => x.fanRooms.length > 0);
+    await wait(500);
+    await w.js("[...document.querySelectorAll('#portal-entry .fan-room')].find(b=>b.textContent.startsWith('사업계획서'))?.click();true");
+    s = await settle(x => x.biz && x.bizKind === 'result');
+    await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=\"solio-bizplan\"]');if(!r.querySelector('.sbz-human'))r.querySelector('[data-act=\"human\"]')?.click();return true;})()");
+    await wait(400);
+    // 방 안(.sbz)만 내린다. scrollIntoView는 가린 바깥 층까지 밀어 올려 머리 줄이 사라진 채 찍혔다
+    const downToHuman = "(()=>{const r=document.querySelector('#portal-entry [data-room=\"solio-bizplan\"]'),sc=r&&r.querySelector('.sbz'),h=r&&r.querySelector('.sbz-human');if(sc&&h)sc.scrollTop+=h.getBoundingClientRect().top-sc.getBoundingClientRect().top-24;return true;})()";
+    const pdfRead = () => w.js(`(()=>{const r=document.querySelector('#portal-entry [data-room="solio-bizplan"]'),sc=r?.querySelector('.sbz');if(!r||!sc)return null;
+      return {save:!!r.querySelector('[data-act="save"]'),none:[...r.querySelectorAll('.sbz-card > .sbz-line')].map(x=>x.textContent)[0]||'',
+        human:[...r.querySelectorAll('.sbz-human li .sbz-line')].map(x=>x.textContent),word:/Word에서/.test(r.textContent),preview:/미리 보기/.test(r.textContent),
+        wide:document.documentElement.scrollWidth>innerWidth+1||sc.scrollWidth>sc.clientWidth+1};})()`);
+    let pr = await pdfRead();
+    check('bizplan 18 a PDF plan result offers no 받기 button, says where to copy the fixes, and points 직접 정할 것 at the file that made the PDF',
+      s.biz && pr && !pr.save && pr.none === 'PDF에는 고친 문장을 바로 넣지 못해 새 파일을 만들지 않습니다. 고칠 문장은 아래 「직접 정할 것」에 모았습니다.'
+        && pr.human.some(x => /PDF를 만든 원본 파일에서 직접 고쳐야 합니다\.$/.test(x)) && !pr.word && !pr.preview && !pr.wide, pr);
+    await capture(w, 'bizplan-pdf-result-1440');
+    await w.js(downToHuman);
+    await wait(300);
+    await capture(w, 'bizplan-pdf-human-1440');
+    await sizeTo(390, 844);
+    await wait(300);
+    pr = await pdfRead();
+    check('bizplan 18b at 390 the PDF result fits the width', pr && !pr.wide, pr);
+    await w.js("document.querySelector('#portal-entry [data-room=\"solio-bizplan\"] .sbz').scrollTop=0;true");
+    await wait(300);
+    await capture(w, 'bizplan-pdf-result-390');
+    await w.js(downToHuman);
+    await wait(300);
+    await capture(w, 'bizplan-pdf-human-390');
+    await sizeTo(1440, 900);
+    await click(w, q('[data-room="solio-bizplan"] .sbz-back'));
+    s = await settle(x => !x.biz);
+    const c18 = await calls(w);
+    check('bizplan 19 looking at the PDF result never acted on the plan', !s.biz && !c18.some(c => c.startsWith('bizplan-act:') || c === 'bizplan-drop'), { n: c18.filter(c => c.startsWith('bizplan')).length });
   } finally {
     w.win.destroy();
   }

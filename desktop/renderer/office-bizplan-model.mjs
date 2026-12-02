@@ -728,7 +728,8 @@ export const attachesBizplan = dept => /기획/.test(String(dept?.name || ''));
    사람이 정할 곳(고칠 문장이 없거나 Word에서 고쳐야 하는 메모, 빈약한 평가 항목, 비어 있는 장)은 추천대로 바꾸지 않고 「한 번에 처리」 줄로 간다 */
 const clipText = (t, n) => { const v = String(t ?? '').replace(/\s+/g, ' ').trim(); return v.length > n ? v.slice(0, n - 1).trimEnd() + '…' : v; };
 // 문단 번호가 없는 메모는 장을 찾지 않는다. 머리가 비어 있는 장(head 없음)과 잘못 맞지 않게 한다(검수 A5)
-const secTitleOf = (read, para) => { if (para == null) return ''; const sec = (read?.sections || []).find(x => (x.paras || []).includes(para) || x.head === para); return sec?.title ? String(sec.title).trim() : ''; };
+// 제목 없이 시작하는 앞부분(본체가 「앞부분」으로 묶은 장, head 없음)도 장 이름으로 쓰지 않는다. 제목을 못 찾은 PDF는 모든 문장이 「앞부분」이 된다
+const secTitleOf = (read, para) => { if (para == null) return ''; const sec = (read?.sections || []).find(x => (x.paras || []).includes(para) || x.head === para); return sec?.title && sec.head !== null ? String(sec.title).trim() : ''; };
 const autoFix = n => !!(n && n.fix && n.canReplace);
 /* 사람이 정할 곳 하나하나: { k, kind, name, say, then } */
 export function bizplanHumanItems(view) {
@@ -736,8 +737,9 @@ export function bizplanHumanItems(view) {
   if (!read || !['ok', 'partial'].includes(read.status)) return [];
   const drafts = view.drafts || {};
   const out = [];
-  // 바꿔 넣지 못하는 문장은 계획서를 연 프로그램에서 고친다. Word 계획서만 「Word에서」라고 말한다(검수 A4)
-  const editIn = read.plan?.kind === 'docx' ? 'Word에서' : '계획서 파일에서';
+  // 바꿔 넣지 못하는 문장은 계획서를 연 프로그램에서 고친다. Word는 「Word에서」, 한글은 「한글에서」, PDF는 만든 원본에서다(검수 A4)
+  const kind = read.plan?.kind;
+  const editIn = kind === 'docx' ? 'Word에서' : kind === 'hwp' || kind === 'hwpx' ? '한글에서' : kind === 'pdf' ? 'PDF를 만든 원본 파일에서' : '계획서 파일에서';
   for (const n of read.notes || []) {
     if (autoFix(n) || n.choice) continue;
     const where = secTitleOf(read, n.para), name = where || clipText(n.quote, 24);
@@ -783,7 +785,7 @@ export function bizplanOneClick(view, { free = null, marks = 3 } = {}) {
   const crits = Array.isArray(scores?.criteria) ? scores.criteria.length : 0;
   const fixes = bizplanFixes(view), live = fixes.filter(f => !f.kept), human = bizplanHumanItems(view);
   const mism = live.filter(f => f.kind === 'mismatch').length, uns = live.filter(f => f.kind === 'unsupported').length;
-  const kindWord = read.plan?.kind === 'docx' ? 'Word ' : read.plan?.kind === 'md' ? '마크다운 ' : '';
+  const kindWord = read.plan?.kind === 'docx' ? 'Word ' : read.plan?.kind === 'hwpx' ? '한글 ' : read.plan?.kind === 'md' ? '마크다운 ' : '';
   const parts = [mism ? `회사 자료와 다른 숫자 ${mism}곳은 자료대로` : '', uns ? `근거를 찾지 못한 문장 ${uns}곳은 근거가 있는 말로` : ''].filter(Boolean);
   const names = [...new Set(human.map(h => h.label))];
   const used = free && Number.isInteger(free.used) ? free.used : null, limit = free && Number.isInteger(free.limit) ? free.limit : 3;
