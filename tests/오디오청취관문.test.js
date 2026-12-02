@@ -1,8 +1,9 @@
 'use strict';
-// ㉕ 오디오 청취(12-02, SCHEMA_VERSION 4) — 구독 통로 네온(agy gemini-4-neon-medium)에게 BGM 없는 순수 목소리 wav(없으면 최종본 mp4 소리)를
+// ㉕ 오디오 청취(12-02, SCHEMA_VERSION 5) — 구독 통로 네온(agy gemini-4-neon-medium)에게 BGM 없는 순수 목소리 wav(없으면 최종본 mp4 소리)를
 // 양극단 기준 3개(정상 둘 + 불량 하나)와 이름을 가려 블라인드로 섞어(한 번에 대상 3개 + 기준 3개, 대상과 바이트가 같은 기준은 뺀다) 빈 임시방에서
 // 직접 듣게 해 파일마다 들린말 · 속도 · 음질 · 판정을 받는다. 정상 기준 불합격 · 불량 기준 통과/확인 · 빠짐이면 순서를 바꿔 한 번 더 듣고,
-// 그래도 어긋나면 그 회차를 믿지 않으며, 기준이 맞을 때 대상 하나라도 불합격이면 편 전체를 불합격으로 본다.
+// 그래도 어긋나면 그 회차를 믿지 않는다. 기준이 맞을 때 대상이 불합격이면 그 대상 하나와 기준 셋만 순서를 바꿔 한 번 더 듣고(확인 청취),
+// 둘 다 불합격이면 편 전체를 불합격으로, 판정이 갈리면 그 대상을 「확인」으로 둔다.
 // 실제 agy · 로그인 · ffmpeg · 네트워크는 쓰지 않는다: 듣기(listen) · agy 실행(runAgy) · 소리 뽑기(extract)를 스텁으로 바꾸거나
 // SYNK_AGY_BIN에 가짜 agy(.js)를 끼우고, 구독 설정과 계정 기억은 임시 파일만 읽고 쓴다.
 const test = require('node:test');
@@ -244,7 +245,8 @@ test('㉕ vo — 순수 목소리를 들려 통과면 걸림 없고, 칸 「vo�
   assert.equal(칸.판정, '통과');
   assert.equal(칸.mode, 'vo');
   assert.equal(칸.model, 'gemini-4-neon');
-  assert.equal(칸.schemaVersion, 4);
+  assert.equal(칸.schemaVersion, 5);
+  assert.equal(칸.확인청취, undefined, '불합격이 없으면 확인 청취 칸이 없다');
   assert.deepEqual(칸.대상, ['remotion/public/vo/m1.wav', 'remotion/public/vo/m2.wav']);
   assert.deepEqual(칸.기준, ['ref_ok_female.wav', 'ref_ok_male.wav', 'ref_broken_slowdown.wav']);
   assert.equal(칸.기준지문, 관문.기준지문(관문.기준준비()));
@@ -265,9 +267,9 @@ test('㉕ vo — 순수 목소리를 들려 통과면 걸림 없고, 칸 「vo�
   assert.equal(듣기.받은.length, 3);
   await 관문.audioAuditFindings(편.bundle, [편.video], { listen: 듣기.fn });
   assert.equal(듣기.받은.length, 3, '바뀐 뒤 다시 캐시 히트');
-  // 스키마 판 3(카본 low · 정상 기준만 섞던 시절)의 칸은 쓰지 않는다
+  // 스키마 판 4(불합격을 따로 다시 듣지 않던 시절)의 칸은 쓰지 않는다
   const 옛 = JSON.parse(fs.readFileSync(편.cache, 'utf8'));
-  옛.파일.vo.schemaVersion = 3;
+  옛.파일.vo.schemaVersion = 4;
   fs.writeFileSync(편.cache, JSON.stringify(옛));
   await 관문.audioAuditFindings(편.bundle, [편.video], { listen: 듣기.fn });
   assert.equal(듣기.받은.length, 4);
@@ -284,7 +286,7 @@ test('㉕ vo — 순수 목소리를 들려 통과면 걸림 없고, 칸 「vo�
   assert.deepEqual(fs.readdirSync(path.dirname(편.cache)).filter((n) => n.endsWith('.tmp')), [], '임시 파일이 남지 않는다');
 });
 
-test('㉕ vo — 여러 wav 가운데 하나만 깨져도 편 전체가 불합격(구독 경로 runAgy 주입, 12-02 편은 고칠 것), 깨진 파일 이름과 까닭을 보인다', async (t) => {
+test('㉕ vo — 여러 wav 가운데 하나만 깨져도 따로 다시 들어 확정되면 편 전체가 불합격(구독 경로 runAgy 주입, 12-02 편은 고칠 것), 깨진 파일 이름과 까닭을 보인다', async (t) => {
   const 편 = 편만들기(t, { name: 'LAB_연말인사_mn_20261202', vo: { g1: '정상 목소리', m1: 'BROKEN 0.495배속', m2: '정상 목소리 둘' } });
   const 기준 = 기준만들기(t);
   const 실행 = 가짜실행();
@@ -295,7 +297,9 @@ test('㉕ vo — 여러 wav 가운데 하나만 깨져도 편 전체가 불합�
   assert.match(r[0].message, /순수 목소리 3개를 들었다 — 불합격 1 · 확인 0 · 통과 2\. 정상 기준 목소리 2개와 불량 기준 목소리 1개를 이름을 가려 섞어 들었고, 기준 자가 검증\(정상은 불합격이 아니고 불량은 불합격\)을 모두 통과했다/);
   assert.match(r[0].message, /문제 구간: m1 과도한_감속·기계음_왜곡\(물먹은 듯 울리고 부르르 떨리며 축 늘어진다 자연스러움 2\/10\)/);
   assert.match(r[0].message, /의도한 소리면 준비\.json 「오디오청취판단」에 까닭/);
-  assert.equal(실행.받은.length, 1, '목소리 셋과 기준 셋을 한 번에 듣는다');
+  assert.match(r[0].message, /불합격으로 들린 1개는 따로 한 번 더 들었다\(확정 1 · 뒤집힘 0\)/);
+  assert.equal(실행.받은.length, 2, '목소리 셋과 기준 셋을 한 번에 듣고, 불합격 m1만 기준 셋과 따로 한 번 더 듣는다');
+  assert.deepEqual(Object.values(실행.받은[1].내용).sort(), ['BROKEN 0.495배속', ...Object.values(기준기본)].sort(), '확인 청취는 대상 하나 + 기준 셋');
   const 받은 = 실행.받은[0];
   assert.deepEqual(받은.names, 클립들(6), '대상 3 + 기준 3을 clip_1 … clip_6으로 이름을 가린다');
   assert.deepEqual(Object.values(받은.내용).sort(), ['정상 목소리', 'BROKEN 0.495배속', '정상 목소리 둘', ...Object.values(기준기본)].sort(), '원본 wav를 그대로 복사한다');
@@ -303,8 +307,12 @@ test('㉕ vo — 여러 wav 가운데 하나만 깨져도 편 전체가 불합�
   const 칸 = JSON.parse(fs.readFileSync(편.cache, 'utf8')).파일.vo;
   assert.equal(칸.판정, '불합격');
   assert.equal(칸.modelVersion, 'gemini-4-neon-medium');
-  assert.equal(칸.호출, 1);
+  assert.equal(칸.호출, 2, '묶음 판 + 확인 청취');
   assert.equal(칸.재시도, undefined, '기준이 한 번에 맞으면 다시 듣지 않는다');
+  assert.deepEqual(칸.확인청취, { 확정: 1, 뒤집힘: 0 });
+  const m1 = 칸.결과.find((x) => x.id === 'm1');
+  assert.deepEqual(m1.확인청취, { 판정: '불합격', 자연스러움_10점: 2, 이유: '물먹은 듯 울리고 부르르 떨리며 축 늘어진다' });
+  assert.deepEqual(m1.묶음판정, { 판정: '불합격', 자연스러움_10점: 2 });
   assert.deepEqual(칸.기준, ['ref_ok_female.wav', 'ref_ok_male.wav', 'ref_broken_slowdown.wav']);
   assert.deepEqual(판정표(칸.결과), { g1: '통과', m1: '불합격', m2: '통과' }, '편 판정에는 대상만 들어간다');
   assert.deepEqual(Object.fromEntries(칸.결과.map((x) => [x.id, x.파일])), { g1: 'remotion/public/vo/g1.wav', m1: 'remotion/public/vo/m1.wav', m2: 'remotion/public/vo/m2.wav' });
@@ -314,8 +322,8 @@ test('㉕ vo — 여러 wav 가운데 하나만 깨져도 편 전체가 불합�
   // 고친 wav로 다시 구우면 다시 듣고 통과
   fs.writeFileSync(편.wavs.m1, 'Typecast tempo 0.85로 다시 구움');
   assert.deepEqual(await 관문.audioAuditFindings(편.bundle, [편.video], { runAgy: 실행.fn, 계정: 기본계정, refFiles: 기준 }), []);
-  assert.equal(실행.받은.length, 2);
-  assert.deepEqual(실행.받은[1].names, 클립들(6));
+  assert.equal(실행.받은.length, 3, '불합격이 없으면 확인 청취도 없다');
+  assert.deepEqual(실행.받은[2].names, 클립들(6));
 });
 
 test('㉕ 불합격 — 12-02 앞에 만든 편은 확인할 것, 「오디오청취판단」 까닭이 있으면 확인할 것으로 내리고 까닭을 글 끝에 붙인다', async (t) => {
@@ -417,7 +425,7 @@ test('기본 듣기 vo — agy를 gemini-4-neon-medium · --sandbox · --json-sc
   } finally { delete process.env.GEMINI_API_KEY; }
   assert.equal(r.판정, '불합격');
   assert.equal(r.modelVersion, 'gemini-4-neon-medium');
-  assert.equal(r.호출, 1);
+  assert.equal(r.호출, 2, '묶음 판 + 불합격 m1의 확인 청취');
   const 받은 = 실행.받은[0];
   assert.deepEqual(받은.args, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--model', 'gemini-4-neon-medium',
     '--print-timeout', '150s', '--sandbox', '--disable-slash-commands', '--json-schema', path.join(받은.cwd, 'schema.json')], '기본 계정은 --log-file을 붙이지 않는다');
@@ -447,20 +455,24 @@ test('기본 듣기 vo — agy를 gemini-4-neon-medium · --sandbox · --json-sc
   assert.doesNotMatch(받은.지시, /대본 참고/, '기준을 섞으면 대본을 싣지 않는다 — 대본과 맞는 말을 하는 파일이 대상이라는 게 드러난다');
   assert.ok(!받은.지시.includes('가'.repeat(10)));
   assert.equal(JSON.parse(받은.input.trim()).event, 'user');
-  assert.equal(실행.닫힘(), 1, '받은 agy 묶음을 닫는다');
-  assert.equal(fs.existsSync(받은.cwd), false, '임시방을 지운다');
+  assert.equal(실행.닫힘(), 2, '받은 agy 묶음을 판마다 닫는다');
+  assert.ok(실행.받은.every((x) => !fs.existsSync(x.cwd)), '임시방을 판마다 지운다');
+  assert.deepEqual(실행.받은[1].names, 클립들(4), '확인 청취 — m1 하나 + 기준 셋');
+  assert.doesNotMatch(실행.받은[1].지시, /대본 참고/, '확인 청취도 기준을 섞으면 대본을 싣지 않는다');
   assert.deepEqual(판정표(r.결과), { m1: '불합격', 배우는말: '통과' });
   assert.equal(r.결과.length, 2, '편 판정에는 대상만');
   assert.deepEqual(판정표(r.기준결과), 기준판정);
   // 기준 없이(refFiles: []) 들을 때만 대본을 1,200자까지 참고로 싣는다
   const 홀로 = await 관문.defaultListen({ target, scriptText: '가'.repeat(1500), runAgy: 실행.fn, 계정: 기본계정, refFiles: [] });
   assert.equal(홀로.판정, '불합격');
-  const 둘째 = 실행.받은[1];
+  const 둘째 = 실행.받은[2];
   assert.deepEqual(둘째.names, 클립들(2));
   assert.match(둘째.지시, /대본 참고/);
   assert.ok(둘째.지시.includes('가'.repeat(1200)) && !둘째.지시.includes('가'.repeat(1201)), '대본은 1,200자까지만 참고로');
+  assert.deepEqual(실행.받은[3].names, ['clip_1.wav'], '기준 없이 들을 때의 확인 청취는 대상 하나만');
+  assert.match(실행.받은[3].지시, /대본 참고/);
   assert.equal(홀로.기준결과, undefined);
-  assert.equal(실행.닫힘(), 2);
+  assert.equal(실행.닫힘(), 4);
 });
 
 test('기본 듣기 — agy 실패(없음 · 한도 · 상태 · 모델 바뀜 · 답 꼴 · 빈 배열 · G1 크레딧 · 계정 고르기)는 던지지 않고 { error }, 방은 늘 지운다', async (t) => {
@@ -573,7 +585,8 @@ process.stdin.on('end', () => {
   assert.match(r[0].message, /m1 과도한_감속·기계음_왜곡/);
   assert.match(r[0].message, /정상 기준 목소리 2개와 불량 기준 목소리 1개를 이름을 가려 섞어 들었고, 기준 자가 검증/);
   const 줄들 = fs.readFileSync(로그, 'utf8').split('\n').filter(Boolean).map((s) => JSON.parse(s));
-  assert.equal(줄들.length, 1, '대상 셋 + 기준 셋을 한 번에 듣는다');
+  assert.equal(줄들.length, 2, '대상 셋 + 기준 셋을 한 번에 듣고, 불합격 m1은 기준 셋과 따로 한 번 더 듣는다');
+  assert.deepEqual(줄들[1].names, 클립들(4), '확인 청취 — 대상 1 + 기준 3');
   const [줄] = 줄들;
   assert.equal(줄.자동업데이트, 'true');
   assert.equal(줄.키, null);
@@ -748,7 +761,7 @@ test('1회 자동 재시도 — 첫 회차 기준 검증이 어긋나도 순서�
   const r = await 관문.defaultListen({ target, runAgy: 실행.fn, 계정: 기본계정, refFiles: 기준 });
   assert.equal(r.unreliable, undefined);
   assert.equal(r.판정, '불합격');
-  assert.equal(r.호출, 2, '첫 회차 + 재시도 한 번');
+  assert.equal(r.호출, 3, '첫 회차 + 재시도 한 번 + 불합격 m1의 확인 청취');
   assert.equal(r.재시도, 1);
   assert.deepEqual(판정표(r.결과), { m1: '불합격', m2: '통과' });
   assert.equal(r.기준결과.length, 3, '어긋난 첫 회차의 기준 판정은 버리고 둘째 회차 것만 남긴다');
@@ -767,7 +780,7 @@ test('1회 자동 재시도 — 첫 회차 기준 검증이 어긋나도 순서�
   assert.deepEqual(codes(걸림), ['고칠 것:audio-audit']);
   assert.match(걸림[0].message, /섞는 순서를 바꿔 다시 들었다\(1번\)/);
   const 칸 = JSON.parse(fs.readFileSync(편.cache, 'utf8')).파일.vo;
-  assert.deepEqual([칸.판정, 칸.호출, 칸.재시도], ['불합격', 2, 1]);
+  assert.deepEqual([칸.판정, 칸.호출, 칸.재시도], ['불합격', 3, 1]);
   // 두 번 연속 어긋나면 { unreliable }(호출 2)
   const 두번 = await 관문.defaultListen({ target, runAgy: 앞만둔감(2).fn, 계정: 기본계정, refFiles: 기준 });
   assert.equal(두번.판정, undefined);
@@ -780,7 +793,7 @@ test('1회 자동 재시도 — 첫 회차 기준 검증이 어긋나도 순서�
   assert.equal(영.재시도, undefined);
   const 셋째 = 앞만둔감(2);
   const 둘까지 = await 관문.defaultListen({ target, runAgy: 셋째.fn, 계정: 기본계정, refFiles: 기준, unreliableRetries: 2 });
-  assert.deepEqual([둘까지.판정, 둘까지.호출, 둘까지.재시도], ['불합격', 3, 2]);
+  assert.deepEqual([둘까지.판정, 둘까지.호출, 둘까지.재시도], ['불합격', 4, 2], '세 회차 + 확인 청취');
   assert.notDeepEqual(순서(셋째.받은[2]), 순서(셋째.받은[0]), 'retry-2도 기본과 다른 순서');
   // agy 실패(error)는 다시 듣지 않는다
   const 실패 = 가짜실행({ throws: new Error('quota exhausted') });
@@ -843,9 +856,13 @@ test('중복 기준 기대 판정 — 대상이 불량 기준(ref_broken_slowdow
   const r2 = await 관문.defaultListen({ target, runAgy: 바른.fn, 계정: 기본계정, refFiles: 기준 });
   assert.equal(r2.unreliable, undefined);
   assert.equal(r2.판정, '불합격');
-  assert.equal(r2.호출, 1);
+  assert.equal(r2.호출, 2, '묶음 판 + 불합격 b1의 확인 청취');
+  assert.deepEqual(r2.확인청취, { 확정: 1, 뒤집힘: 0 });
   assert.deepEqual(바른.받은[0].names, 클립들(4));
   assert.equal(Object.values(바른.받은[0].내용).filter((s) => s === 불량글).length, 1);
+  // 확인 청취도 같은 규칙 — b1과 같은 불량 기준은 빼고(정상 기준 둘만 섞는다) b1 판정으로 그 기준을 대조한다
+  assert.deepEqual(바른.받은[1].names, 클립들(3));
+  assert.deepEqual(Object.values(바른.받은[1].내용).sort(), [불량글, 기준기본.ref_ok_female, 기준기본.ref_ok_male].sort());
   assert.deepEqual(판정표(r2.결과), { b1: '불합격', b2: '통과' });
   assert.deepEqual(판정표(r2.기준결과), 기준판정, '빠진 불량 기준도 대상 판정으로 기준결과에 들어간다');
   const 겹친2 = r2.기준결과.find((x) => x.id === 'ref_broken_slowdown');
@@ -966,7 +983,7 @@ test('㉕ 믿을 수 없음 — 다시 들어도 정상 기준이 불합격으�
   // 기준이 맞게 들리는 회차에서는 다시 듣고 편 판정(불합격)을 남긴다
   const 다시 = await 관문.audioAuditFindings(편.bundle, [편.video], { runAgy: 실행.fn, 계정: 기본계정, refFiles: 기준만들기(t) });
   assert.deepEqual(codes(다시), ['고칠 것:audio-audit']);
-  assert.equal(실행.받은.length, 3);
+  assert.equal(실행.받은.length, 4, '묶음 판 + 불합격 m1의 확인 청취');
   assert.equal(JSON.parse(fs.readFileSync(편.cache, 'utf8')).파일.vo.판정, '불합격');
   // 정상 기준의 「확인」은 편을 확인할 것으로 만들지 않는다
   const 정상편 = 편만들기(t, { vo: { m1: '정상' } });
@@ -1001,7 +1018,7 @@ test('단독 진단 — 다시 들어도 기준 판정이 어긋나 믿을 수 �
   assert.equal(await 관문.main([편.bundle.dir], { listen: (arg) => 관문.defaultListen({ ...arg, runAgy: 실행.fn, 계정: 기본계정, refFiles: 기준만들기(t) }) }), 1);
 });
 
-test('배치 — 대상 6개는 3개씩 나눠(대상 3 + 기준 3 두 번) 부르고, 앞 배치에서 불합격이 나오면 뒤 배치는 부르지 않으며, 재시도는 어긋난 배치에서만 한다', async (t) => {
+test('배치 — 대상 6개는 3개씩 나눠(대상 3 + 기준 3 두 번) 부르고, 앞 배치에서 불합격이 확인 청취까지 확정되면 뒤 배치는 부르지 않으며, 재시도는 어긋난 배치에서만 한다', async (t) => {
   const 아이디 = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'];
   const 목소리 = (깨진 = null) => Object.fromEntries(아이디.map((id) => [id, id === 깨진 ? `BROKEN ${id}` : `정상 ${id}`]));
   const 대상 = (vo) => { const 편 = 편만들기(t, { vo }); return { 편, target: 관문.collectAudioTargets(편.bundle, [편.video])[0] }; };
@@ -1023,27 +1040,27 @@ test('배치 — 대상 6개는 3개씩 나눠(대상 3 + 기준 3 두 번) 부�
   assert.equal(r.기준결과.length, 6, '배치마다 기준 셋을 섞는다');
   assert.match(r.요약, /^순수 목소리 6개를 들었다 — 불합격 0 · 확인 0 · 통과 6\. 정상 기준 목소리 2개와 불량 기준 목소리 1개를 이름을 가려 섞어 들었고/);
   assert.doesNotMatch(r.요약, /듣지 않았다|다시 들었다/);
-  // 1차 배치에서 불합격 — 편 불합격이 확정이라 2차 배치를 부르지 않는다
+  // 1차 배치에서 불합격 — 확인 청취에서도 불합격이라 편 불합격이 확정되어 2차 배치를 부르지 않는다
   const 앞 = 대상(목소리('a2'));
   const 실행2 = 가짜실행();
   const r2 = await 관문.defaultListen({ target: 앞.target, runAgy: 실행2.fn, 계정: 기본계정, refFiles: 기준 });
   assert.equal(r2.판정, '불합격');
-  assert.equal(r2.호출, 1);
-  assert.equal(실행2.받은.length, 1);
-  assert.deepEqual(실행2.받은[0].names, 클립들(6));
+  assert.equal(r2.호출, 2, '1차 배치 + a2의 확인 청취');
+  assert.equal(실행2.받은.length, 2);
+  assert.deepEqual(실행2.받은.map((x) => x.names), [클립들(6), 클립들(4)]);
   assert.deepEqual(판정표(r2.결과), { a1: '통과', a2: '불합격', a3: '통과' });
   assert.match(r2.요약, /^순수 목소리 3개를 들었다 — 불합격 1 · 확인 0 · 통과 2\..* 앞 배치에서 불합격이 나와 남은 3개는 듣지 않았다\.$/);
   // 감사 흐름에서도 같은 조기 중단이 캐시와 걸림 글에 남는다
   const 걸림 = await 관문.audioAuditFindings(앞.편.bundle, [앞.편.video], { runAgy: 가짜실행().fn, 계정: 기본계정, refFiles: 기준 });
   assert.deepEqual(codes(걸림), ['고칠 것:audio-audit']);
   assert.match(걸림[0].message, /남은 3개는 듣지 않았다/);
-  assert.equal(JSON.parse(fs.readFileSync(앞.편.cache, 'utf8')).파일.vo.호출, 1);
-  // 2차 배치에서 불합격 — 두 번 다 듣고 편 불합격
+  assert.equal(JSON.parse(fs.readFileSync(앞.편.cache, 'utf8')).파일.vo.호출, 2);
+  // 2차 배치에서 불합격 — 두 배치를 다 듣고 a6을 따로 한 번 더 들어 편 불합격
   const 뒤 = 대상(목소리('a6'));
   const 실행3 = 가짜실행();
   const r3 = await 관문.defaultListen({ target: 뒤.target, runAgy: 실행3.fn, 계정: 기본계정, refFiles: 기준 });
   assert.equal(r3.판정, '불합격');
-  assert.equal(r3.호출, 2);
+  assert.equal(r3.호출, 3);
   assert.equal(판정표(r3.결과).a6, '불합격');
   // 2차 배치부터 정상 기준을 계속 불합격으로 들으면 재시도까지 하고 앞 배치 통과까지 버려 { unreliable } — 어느 배치인지 앞에 붙인다
   const 회차부터과민 = (부터, 까지 = Infinity) => {
@@ -1067,6 +1084,192 @@ test('배치 — 대상 6개는 3개씩 나눠(대상 3 + 기준 3 두 번) 부�
   const 셋 = { mode: 'vo', files: target.files.slice(0, 관문.BATCH_SIZE) };
   const 실행6 = 가짜실행({ throws: new Error('quota exhausted') });
   assert.equal((await 관문.defaultListen({ target: 셋, runAgy: 실행6.fn, 계정: 기본계정, refFiles: 기준 })).error, 'quota exhausted');
+});
+
+/* ── 확인 청취(v5) — 묶어 들은 판의 불합격은 그 대상 하나와 기준 셋만 순서를 바꿔 한 번 더 듣고, 둘 다 불합격일 때만 불합격으로 친다 ── */
+
+// 회차마다 답을 바꾸는 가짜 판정 — 바꾸기(회차, 결과 줄, 파일 내용)가 돌려준 줄로 갈아 끼운다(undefined면 내용대로 답한다)
+const 회차답 = (바꾸기) => {
+  let 회차 = 0;
+  return (names, 내용) => { 회차 += 1; return { 결과: 판정하기(names, 내용).결과.map((x) => 바꾸기(회차, x, 내용[x.파일]) || x) }; };
+};
+// 12-02 사진부탁 m1b처럼 같은 판 불량 기준의 설명이 정상 대상에 옮겨 붙은 오판
+const 오판값 = Object.freeze({ 속도: '과도하게느림', 음질: '기계음왜곡또는깨짐', 자연스러움_10점: 2, 판정: '불합격', 이유: '불량 기준처럼 물먹은 듯 울리고 축 늘어진다' });
+const 둔감값 = Object.freeze({ 속도: '정상', 음질: '깨끗함', 자연스러움_10점: 9, 판정: '통과' });
+// 앞 n회차에서만 FLIP이 든 정상 대상을 오판하고, 그 뒤 회차는 내용대로 듣는 귀
+const 앞만오판 = (n = 1) => 회차답((회, x, s) => (회 <= n && s.includes('FLIP') ? { ...x, ...오판값 } : undefined));
+const 소리순서 = (x) => x.names.map((n) => x.내용[n]);
+
+test('확인 청취 뒤집힘 — 묶어 들은 판의 불합격이 따로 들은 판에서 통과면 그 대상은 「확인」(이유에 두 판의 판정과 점수)이 되고 뒤 배치도 끝까지 들으며, 12-02 편도 확인할 것(audio-audit-warn)', async (t) => {
+  const 기준 = 기준만들기(t);
+  const 기준글 = Object.values(기준기본);
+  const 편 = 편만들기(t, { name: 'LAB_사진부탁_mn_20261202', vo: { a1: '정상 a1', a2: '정상 a2 FLIP', a3: '정상 a3', a4: '정상 a4', a5: '정상 a5', a6: '정상 a6' } });
+  const [target] = 관문.collectAudioTargets(편.bundle, [편.video]);
+  const 실행 = 가짜실행({ 답: 앞만오판(1) });
+  const r = await 관문.defaultListen({ target, runAgy: 실행.fn, 계정: 기본계정, refFiles: 기준 });
+  assert.equal(r.unreliable, undefined);
+  assert.equal(r.판정, '확인');
+  assert.equal(r.호출, 3, '1차 배치 + a2 확인 청취 + 2차 배치');
+  assert.deepEqual(실행.받은.map((x) => x.names), [클립들(6), 클립들(4), 클립들(6)]);
+  assert.deepEqual(Object.values(실행.받은[1].내용).sort(), ['정상 a2 FLIP', ...기준글].sort(), '확인 청취는 a2 하나 + 기준 셋');
+  assert.deepEqual(Object.values(실행.받은[2].내용).sort(), ['정상 a4', '정상 a5', '정상 a6', ...기준글].sort(), '뒤집힌 뒤에도 2차 배치를 듣는다');
+  assert.deepEqual(판정표(r.결과), { a1: '통과', a2: '확인', a3: '통과', a4: '통과', a5: '통과', a6: '통과' });
+  const a2 = r.결과.find((x) => x.id === 'a2');
+  assert.equal(a2.이유, '묶어 들은 판은 불합격 2/10, 따로 들은 판은 통과 9.5/10 — 판정이 갈려 확인으로 둔다. 불량 기준처럼 물먹은 듯 울리고 축 늘어진다');
+  assert.deepEqual([a2.속도, a2.음질, a2.자연스러움_10점], ['정상', '깨끗함', 9.5], '속도 · 음질 · 점수는 따로 들은 판의 값');
+  assert.deepEqual(a2.확인청취, { 판정: '통과', 자연스러움_10점: 9.5, 이유: '자연스럽다' });
+  assert.deepEqual(a2.묶음판정, { 판정: '불합격', 자연스러움_10점: 2 });
+  assert.deepEqual(r.확인청취, { 확정: 0, 뒤집힘: 1 });
+  assert.deepEqual([r.과도한_감속, r.기계음_왜곡, r.발음_깨짐_잡음], [false, false, false], '뒤집힌 줄은 불합격 표시로 세지 않는다');
+  assert.match(r.요약, /^순수 목소리 6개를 들었다 — 불합격 0 · 확인 1 · 통과 5\..* 불합격으로 들린 1개는 따로 한 번 더 들었다\(확정 0 · 뒤집힘 1\)\.$/);
+  assert.doesNotMatch(r.요약, /듣지 않았다/);
+  // 감사 흐름 — 12-02 편이라도 확인할 것이고, 걸림 글에 두 판의 판정이 보이며, 캐시에 확인 청취 칸이 남는다
+  const 걸림 = await 관문.audioAuditFindings(편.bundle, [편.video], { runAgy: 가짜실행({ 답: 앞만오판(1) }).fn, 계정: 기본계정, refFiles: 기준 });
+  assert.deepEqual(codes(걸림), ['확인할 것:audio-audit-warn']);
+  assert.match(걸림[0].message, /a2 확인\(묶어 들은 판은 불합격 2\/10, 따로 들은 판은 통과 9\.5\/10 — 판정이 갈려 확인으로 둔다/);
+  const 칸 = JSON.parse(fs.readFileSync(편.cache, 'utf8')).파일.vo;
+  assert.deepEqual([칸.schemaVersion, 칸.판정, 칸.호출], [5, '확인', 3]);
+  assert.deepEqual(칸.확인청취, { 확정: 0, 뒤집힘: 1 });
+  assert.deepEqual(칸.결과.find((x) => x.id === 'a2').묶음판정, { 판정: '불합격', 자연스러움_10점: 2 });
+  assert.equal(칸.결과.find((x) => x.id === 'a2').확인청취.판정, '통과');
+});
+
+test('확인 청취 확정 — 따로 들어도 불합격이면 확정이라 편은 불합격이고 뒤 배치는 부르지 않으며, 12-02 편은 고칠 것', async (t) => {
+  const 기준 = 기준만들기(t);
+  const 편 = 편만들기(t, { name: 'LAB_병원에서_mn_20261202', vo: { a1: '정상 a1', a2: 'BROKEN a2', a3: '정상 a3', a4: '정상 a4', a5: '정상 a5', a6: '정상 a6' } });
+  const [target] = 관문.collectAudioTargets(편.bundle, [편.video]);
+  const 실행 = 가짜실행();
+  const r = await 관문.defaultListen({ target, runAgy: 실행.fn, 계정: 기본계정, refFiles: 기준 });
+  assert.equal(r.판정, '불합격');
+  assert.equal(r.호출, 2, '1차 배치 + a2 확인 청취 — 2차 배치는 부르지 않는다');
+  assert.equal(실행.받은.length, 2);
+  assert.deepEqual(Object.values(실행.받은[1].내용).sort(), ['BROKEN a2', ...Object.values(기준기본)].sort());
+  assert.deepEqual(판정표(r.결과), { a1: '통과', a2: '불합격', a3: '통과' });
+  const a2 = r.결과.find((x) => x.id === 'a2');
+  assert.equal(a2.이유, '물먹은 듯 울리고 부르르 떨리며 축 늘어진다', '확정된 줄의 이유는 묶음 판 그대로');
+  assert.deepEqual(a2.확인청취, { 판정: '불합격', 자연스러움_10점: 2, 이유: '물먹은 듯 울리고 부르르 떨리며 축 늘어진다' });
+  assert.deepEqual(a2.묶음판정, { 판정: '불합격', 자연스러움_10점: 2 });
+  assert.deepEqual(r.확인청취, { 확정: 1, 뒤집힘: 0 });
+  assert.match(r.요약, / 불합격으로 들린 1개는 따로 한 번 더 들었다\(확정 1 · 뒤집힘 0\)\. 앞 배치에서 불합격이 나와 남은 3개는 듣지 않았다\.$/);
+  const 걸림 = await 관문.audioAuditFindings(편.bundle, [편.video], { runAgy: 가짜실행().fn, 계정: 기본계정, refFiles: 기준 });
+  assert.deepEqual(codes(걸림), ['고칠 것:audio-audit']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(편.cache, 'utf8')).파일.vo.확인청취, { 확정: 1, 뒤집힘: 0 });
+});
+
+test('확인 청취 실패 — 확인 청취가 error이거나 다시 들어도 기준이 어긋나거나 답에서 그 대상이 빠지면 { unreliable }(audio-audit-unreliable, 확인할 것)이고 캐시에 남기지 않는다', async (t) => {
+  const 기준 = 기준만들기(t);
+  const 편 = 편만들기(t, { name: 'LAB_확인실패_20261202', vo: { m1: 'BROKEN m1', m2: '정상 m2' } });
+  const [target] = 관문.collectAudioTargets(편.bundle, [편.video]);
+  // ① 확인 청취(둘째 부름)가 몫에 걸린다
+  const 둘째부터실패 = () => { let 번 = 0; const 바른 = 가짜실행(); return async (arg) => { 번 += 1; if (번 >= 2) throw new Error('quota exhausted'); return 바른.fn(arg); }; };
+  const 실패 = await 관문.defaultListen({ target, runAgy: 둘째부터실패(), 계정: 기본계정, refFiles: 기준 });
+  assert.equal(실패.판정, undefined);
+  assert.equal(실패.결과, undefined);
+  assert.equal(실패.unreliable, '불합격으로 들린 m1를 따로 다시 들어 확인하지 못했다(quota exhausted)');
+  assert.equal(실패.호출, 2);
+  assert.equal(실패.기준결과, undefined, '확인 청취에서 아무것도 못 들었다');
+  // ② 확인 청취에서 불량 기준을 계속 놓친다 — 보통 배치처럼 순서를 바꿔 한 번 더 듣고, 그래도 어긋나면 멈춘다
+  const 뒤로둔감 = (부터, 까지 = Infinity) => 가짜실행({ 답: 회차답((회, x, s) => (회 >= 부터 && 회 <= 까지 && s === 기준기본.ref_broken_slowdown ? { ...x, ...둔감값 } : undefined)) });
+  const 둔감 = await 관문.defaultListen({ target, runAgy: 뒤로둔감(2).fn, 계정: 기본계정, refFiles: 기준 });
+  assert.equal(둔감.판정, undefined);
+  assert.match(둔감.unreliable, /^불합격으로 들린 m1를 따로 다시 들어 확인하지 못했다\(섞는 순서를 바꿔 2번 들어도 기준 불량 목소리\(ref_broken\)를 불합격으로 잡지 못해 이 회차 청취를 믿을 수 없다: ref_broken_slowdown: 불합격이어야 하는데 통과/);
+  assert.deepEqual([둔감.호출, 둔감.재시도], [3, 1], '묶음 판 1번 + 확인 청취 2번');
+  assert.equal(판정표(둔감.기준결과).ref_broken_slowdown, '통과', '확인 청취의 기준 판정을 보인다');
+  // 확인 청취의 첫 회차만 어긋나면 순서를 바꾼 둘째 회차로 확정한다
+  const 한번만 = await 관문.defaultListen({ target, runAgy: 뒤로둔감(2, 2).fn, 계정: 기본계정, refFiles: 기준 });
+  assert.deepEqual([한번만.판정, 한번만.호출, 한번만.재시도], ['불합격', 3, 1]);
+  assert.deepEqual(한번만.확인청취, { 확정: 1, 뒤집힘: 0 });
+  // ③ 확인 청취 답에서 그 대상이 빠졌다
+  let 회 = 0;
+  const 빠뜨림 = 가짜실행({ 답: (names, 내용) => { 회 += 1; const j = 판정하기(names, 내용); return 회 === 1 ? j : { 결과: j.결과.filter((x) => 내용[x.파일] !== 'BROKEN m1') }; } });
+  const 빠짐 = await 관문.defaultListen({ target, runAgy: 빠뜨림.fn, 계정: 기본계정, refFiles: 기준 });
+  assert.equal(빠짐.판정, undefined);
+  assert.equal(빠짐.unreliable, '불합격으로 들린 m1를 따로 다시 들어 확인하지 못했다(확인 청취 답에 이 파일 판정이 빠졌다)');
+  // 감사 흐름 — 확인할 것(audio-audit-unreliable)으로 내리고 남기지 않는다(12-02 편이라도 m1 불합격을 고칠 것으로 올리지 않는다)
+  for (const runAgy of [둘째부터실패(), 뒤로둔감(2).fn]) {
+    const 걸림 = await 관문.audioAuditFindings(편.bundle, [편.video], { runAgy, 계정: 기본계정, refFiles: 기준 });
+    assert.deepEqual(codes(걸림), ['확인할 것:audio-audit-unreliable']);
+    assert.match(걸림[0].message, /^AI 오디오 청취를 믿을 수 없다\(불합격으로 들린 m1를 따로 다시 들어 확인하지 못했다\(/);
+    assert.equal(fs.existsSync(편.cache), false);
+  }
+});
+
+test('확인 청취 둘 — 한 배치에 불합격이 둘이고 하나만 확정되면 편은 불합격, 뒤집힌 하나는 「확인」으로 남는다', async (t) => {
+  const 기준 = 기준만들기(t);
+  const 기준글 = Object.values(기준기본);
+  const 편 = 편만들기(t, { name: 'LAB_둘중하나_20261202', vo: { m1: 'BROKEN m1', m2: '정상 m2 FLIP', m3: '정상 m3' } });
+  const [target] = 관문.collectAudioTargets(편.bundle, [편.video]);
+  const 실행 = 가짜실행({ 답: 앞만오판(1) });
+  const r = await 관문.defaultListen({ target, runAgy: 실행.fn, 계정: 기본계정, refFiles: 기준 });
+  assert.equal(r.판정, '불합격');
+  assert.equal(r.호출, 3, '묶음 판 + 불합격 둘의 확인 청취');
+  assert.deepEqual(실행.받은.slice(1).map((x) => Object.values(x.내용).find((s) => !기준글.includes(s))).sort(), ['BROKEN m1', '정상 m2 FLIP'], '불합격마다 따로 듣는다');
+  assert.deepEqual(판정표(r.결과), { m1: '불합격', m2: '확인', m3: '통과' });
+  assert.deepEqual(r.확인청취, { 확정: 1, 뒤집힘: 1 });
+  assert.match(r.요약, /^순수 목소리 3개를 들었다 — 불합격 1 · 확인 1 · 통과 1\..* 불합격으로 들린 2개는 따로 한 번 더 들었다\(확정 1 · 뒤집힘 1\)\.$/);
+  const 걸림 = await 관문.audioAuditFindings(편.bundle, [편.video], { runAgy: 가짜실행({ 답: 앞만오판(1) }).fn, 계정: 기본계정, refFiles: 기준 });
+  assert.deepEqual(codes(걸림), ['고칠 것:audio-audit']);
+  assert.match(걸림[0].message, /m1 과도한_감속·기계음_왜곡/);
+  assert.match(걸림[0].message, /m2 확인\(묶어 들은 판은 불합격 2\/10, 따로 들은 판은 통과 9\.5\/10/);
+});
+
+test('확인 청취 단독 — 대상이 하나뿐인 판(wav 하나 · 최종본 mp4)도 불합격이면 순서를 바꿔 한 번 더 듣고, 따로 들은 판이 통과면 종료 코드가 1이 아니다', async (t) => {
+  const 찍힘 = [];
+  t.mock.method(console, 'log', (...a) => 찍힘.push(a.join(' ')));
+  t.mock.method(console, 'error', (...a) => 찍힘.push(a.join(' ')));
+  const 기준 = 기준만들기(t);
+  const 편 = 편만들기(t, { vo: { m1b: '정상 m1b FLIP' } });
+  // 가짜 listen을 쓰지 않고 실제 defaultListen에 가짜 runAgy만 끼운다
+  const 실행 = 가짜실행({ 답: 앞만오판(1) });
+  const 듣기 = (arg) => 관문.defaultListen({ ...arg, runAgy: 실행.fn, 계정: 기본계정, refFiles: 기준 });
+  assert.equal(await 관문.main([편.wavs.m1b], { listen: 듣기 }), 0, '판정이 갈려 확인 — 1이 아니다');
+  assert.deepEqual(실행.받은.map((x) => x.names), [클립들(4), 클립들(4)], '같은 네 파일을 두 번 듣는다');
+  assert.ok(찍힘.some((s) => /^오디오 청취 · 순수 목소리 1개 · 확인 · /.test(s)), 찍힘.join('\n'));
+  assert.ok(찍힘.some((s) => /불합격으로 들린 1개는 따로 한 번 더 들었다\(확정 0 · 뒤집힘 1\)/.test(s)), 찍힘.join('\n'));
+  assert.ok(찍힘.some((s) => s.includes('· m1b 확인 (정상 · 깨끗함 · 9.5/10) 「정상 m1b FLIP」 — 묶어 들은 판은 불합격 2/10, 따로 들은 판은 통과 9.5/10 — 판정이 갈려 확인으로 둔다.')), 찍힘.join('\n'));
+  // 따로 들어도 불합격이면 확정이라 1
+  assert.equal(await 관문.main([편.wavs.m1b], { listen: (arg) => 관문.defaultListen({ ...arg, runAgy: 가짜실행({ 답: 앞만오판(2) }).fn, 계정: 기본계정, refFiles: 기준 }) }), 1);
+  // 최종본 mp4 판(대상 final_mix.wav 하나)도 같다
+  const 뽑기 = async (_video, out) => { fs.writeFileSync(out, '모노 FLIP'); return { path: out, bytes: 9 }; };
+  const 영상실행 = 가짜실행({ 답: 앞만오판(1) });
+  const v = await 관문.defaultListen({ target: { mode: 'video', file: 'C:/편/게시/video.mp4', rel: '게시/video.mp4' }, extract: 뽑기, runAgy: 영상실행.fn, 계정: 기본계정, refFiles: 기준 });
+  assert.deepEqual([v.판정, v.호출], ['확인', 2]);
+  assert.deepEqual(영상실행.받은.map((x) => x.names), [클립들(4), 클립들(4)]);
+  assert.deepEqual(v.확인청취, { 확정: 0, 뒤집힘: 1 });
+});
+
+test('확인 청취 순서 — 같은 파일 묶음(대상 하나 + 기준 셋)을 다시 들어도 섞는 순서는 처음 판과 다르고, 처음 판이 재시도 순서였어도 겹치지 않는다', async (t) => {
+  const 기준 = 기준만들기(t);
+  const 편 = 편만들기(t, { vo: { m1: '정상 m1 FLIP' } });
+  const [target] = 관문.collectAudioTargets(편.bundle, [편.video]);
+  // ① 처음 판이 기본 순서 — 확인 청취는 같은 네 파일을 다른 순서로 듣는다
+  const 실행 = 가짜실행({ 답: 앞만오판(1) });
+  const r = await 관문.defaultListen({ target, runAgy: 실행.fn, 계정: 기본계정, refFiles: 기준 });
+  assert.equal(r.판정, '확인');
+  assert.deepEqual([...소리순서(실행.받은[1])].sort(), [...소리순서(실행.받은[0])].sort(), '같은 파일 묶음');
+  assert.notDeepEqual(소리순서(실행.받은[1]), 소리순서(실행.받은[0]), '섞는 순서가 다르다');
+  // ② 'confirm-m1'로 섞은 순서가 마침 처음 판의 재시도(retry-1) 순서와 같아지는 내용을 찾아 깐다 — 그래도 확인 청취는 다른 순서로 듣는다
+  const 기준items = 관문.기준준비(기준);
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), '오디오청취-겹침-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  let 겹친 = null;
+  for (let i = 0; i < 2000 && 겹친 === null; i += 1) {
+    const f = path.join(방, `m1_${i}.wav`);
+    fs.writeFileSync(f, `정상 m1 FLIP ${i}`);
+    const items = [{ id: 'm1', path: f }, ...기준items];
+    const 섞음 = (salt) => 관문.블라인드순서(items, salt).map((x) => x.path).join('\n');
+    if (섞음('confirm-m1') === 섞음('retry-1')) 겹친 = fs.readFileSync(f, 'utf8');
+  }
+  assert.ok(겹친, 'confirm-m1 순서가 retry-1 순서와 같아지는 내용을 찾았다');
+  fs.writeFileSync(편.wavs.m1, 겹친);
+  // 첫 회차는 불량 기준을 놓쳐 retry-1로 다시 듣고, 그 판에서 m1을 오판하고, 확인 청취에서는 제대로 듣는다
+  const 첫회차둔감 = 가짜실행({ 답: 회차답((회, x, s) => (회 === 1 && s === 기준기본.ref_broken_slowdown ? { ...x, ...둔감값 } : 회 <= 2 && s.includes('FLIP') ? { ...x, ...오판값 } : undefined)) });
+  const r2 = await 관문.defaultListen({ target, runAgy: 첫회차둔감.fn, 계정: 기본계정, refFiles: 기준 });
+  assert.deepEqual([r2.판정, r2.호출, r2.재시도], ['확인', 3, 1], '기본 순서(기준 어긋남) · retry-1(m1 불합격) · 확인 청취(통과)');
+  const [기본, 재시도, 확인] = 첫회차둔감.받은.map(소리순서);
+  assert.notDeepEqual(재시도, 기본);
+  assert.notDeepEqual(확인, 재시도, '처음 판이 쓴 재시도 순서와 다르다');
+  assert.notDeepEqual(확인, 기본, '기본 순서와도 다르다');
 });
 
 test('기준 누락 — 없는 · 빈 기준 wav를 주면 agy를 부르지 않고 audio-audit-failed(확인할 것) · { error }', async (t) => {
@@ -1180,7 +1383,7 @@ test('㉕ 판정 변환 — 통과는 걸림이 없고, 이력 글이 까닭을 
   const 까닭 = 관문.findingFromAudit({ ...bundle, prep: { 오디오청취판단: '일부러' } }, 불합격, { where: '오디오 청취 x' });
   assert.match(까닭.message, /^(.*?) · (「[^」]*판단」: .*)$/, 'tools/올리기전검사.js 이력남기기의 까닭 꼴');
   assert.equal(관문.FIX_FROM, '20261202');
-  assert.equal(관문.SCHEMA_VERSION, 4);
+  assert.equal(관문.SCHEMA_VERSION, 5);
   assert.equal(관문.BATCH_SIZE, 3);
   assert.deepEqual([...관문.REF_NAMES], ['ref_ok_female.wav', 'ref_ok_male.wav', 'ref_broken_slowdown.wav']);
   assert.ok(Object.isFrozen(관문.REF_NAMES));
