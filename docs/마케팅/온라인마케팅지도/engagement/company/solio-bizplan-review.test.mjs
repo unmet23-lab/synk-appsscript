@@ -10,10 +10,20 @@ const KEY = { SOLIO_BIZPLAN_ANTHROPIC_API_KEY: 'sk-ant-test-' + 'x'.repeat(30) }
 const SCHEMA = { type: 'object', additionalProperties: false, required: ['notes'], properties: { notes: { type: 'array', maxItems: 12, items: { type: 'object', additionalProperties: false, required: ['para', 'why'],
   properties: { para: { type: 'integer', minimum: 1, maximum: 400 }, why: { type: 'string', maxLength: 200 } } } } } };
 
+// 실제 저장소처럼 거래 안에서 던지면 되돌린다. breakIn = n이면 지금부터 n번째 거래가 COMMIT에서 실패한다(SQLITE_BUSY 흉내)
 function memoryStore() {
   const rows = new Map();
-  return { rows, get: (k, id) => (rows.has(k + '/' + id) ? structuredClone(rows.get(k + '/' + id)) : null), put: (k, id, v) => { rows.set(k + '/' + id, structuredClone(v)); return v; },
-    transaction: fn => fn() };
+  const store = { rows, breakIn: 0, get: (k, id) => (rows.has(k + '/' + id) ? structuredClone(rows.get(k + '/' + id)) : null), put: (k, id, v) => { rows.set(k + '/' + id, structuredClone(v)); return v; },
+    transaction: fn => {
+      const fail = store.breakIn > 0 && --store.breakIn === 0;
+      const saved = new Map([...rows].map(([k, v]) => [k, structuredClone(v)]));
+      const undo = () => { rows.clear(); for (const [k, v] of saved) rows.set(k, v); };
+      let result;
+      try { result = fn(); } catch (error) { undo(); throw error; }
+      if (fail) { undo(); throw new Error('SQLITE_BUSY'); }
+      return result;
+    } };
+  return store;
 }
 const ANSWER = { notes: [{ para: 1, why: '근거가 없습니다' }] };
 function anthropic(options = {}) {
@@ -106,7 +116,7 @@ test('심사 한 번: Opus 5.5로 묻고 답을 돌려주며, 마치면 한 번�
   // 서버에 남는 것은 횟수와 시각뿐이다
   const kept = JSON.stringify([...s.store.rows.values()]);
   assert.doesNotMatch(kept, /그래놀라|가나다라|근거가 없습니다/);
-  assert.deepEqual(Object.keys(s.store.rows.get('solioBizplanUsage/' + ALICE)).sort(), ['at', 'refunds', 'starts', 'used']);
+  assert.deepEqual(Object.keys(s.store.rows.get('solioBizplanUsage/' + ALICE)).sort(), ['appFaults', 'at', 'kept', 'open', 'refunds', 'shut', 'starts', 'used']);
 });
 
 test('답을 하나도 받지 못한 심사는 세지 않는다', async () => {
@@ -180,7 +190,8 @@ test('꼴 고르기: 칸 이름이 꼴 낱말과 같아도 칸을 지우지 않�
   assert.throws(() => apiSchema({ type: 'object', properties: { a: 'string' } }));
 });
 
-// 차례마다 공급자 답을 정한다: 'ok', 숫자(그 HTTP 상태), 'max'(길이 끊김), 'net'(닿지 못함), 'hang'(멈춤 신호가 올 때까지 기다림),
+// 차례마다 공급자 답을 정한다: 'ok', 숫자(그 HTTP 상태, 형 없는 빈 본문), { status, type, message }(Anthropic 오류 본문, type이 없으면 HTML 본문),
+// 'max'(길이 끊김), 'badjson'(200 봉투가 깨짐), 'net'(닿지 못함), 'hang'(멈춤 신호가 올 때까지 기다림),
 // { after: Promise }(멈춤 신호를 듣지 않고 그때 'ok' — 기다리는 사이 표가 닫힌 경우)
 function scripted(plan) {
   const calls = [];
@@ -191,7 +202,10 @@ function scripted(plan) {
     if (step === 'ok') return Promise.resolve(okBody());
     if (typeof step === 'number') return Promise.resolve({ ok: false, status: step, json: async () => ({}) });
     if (step === 'max') return Promise.resolve({ ok: true, status: 200, json: async () => ({ stop_reason: 'max_tokens', content: [] }) });
+    if (step === 'badjson') return Promise.resolve({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected end of JSON input'); } });
     if (step === 'net') return Promise.reject(new TypeError('fetch failed'));
+    if (step.status) return Promise.resolve({ ok: false, status: step.status,
+      text: async () => (step.type ? JSON.stringify({ type: 'error', error: { type: step.type, message: step.message || 'x' } }) : '<html>bad gateway</html>') });
     if (step.after) return step.after.then(okBody);
     return new Promise((resolve, reject) => {
       if (init.signal.aborted) return reject(init.signal.reason);
@@ -213,8 +227,12 @@ test('횟수는 서버가 센다: 앱이 ok:false로 닫아도 답을 받았으�
   assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 2, left: 1 });
   s.clock.t += 41 * 60000;
   assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 2, left: 1 });
-  assert.equal((await s.call({ op: 'finish', ticket: a.ticket, ok: false })).error.code, 'TICKET_GONE');
+  // 만료로 닫힌 표도 finish를 받아 그 결과(센 채로)를 돌려준다. 서버 쪽 실패가 없었으니 ok:false여도 되돌리지 않는다
+  const late = await s.call({ op: 'finish', ticket: a.ticket, ok: false });
+  assert.equal(late.status, 200);
+  assert.equal(late.counted, true);
   assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 2, left: 1 });
+  assert.equal((await s.call({ op: 'finish', ticket: '33333333-3333-4333-8333-333333333333', ok: false })).error.code, 'TICKET_GONE');
 });
 
 test('공급자 쪽 실패(5xx · 429 · 닿지 못함)를 겪은 표만 ok:false로 되돌리고, 되돌림에 한도는 없다', async () => {
@@ -287,22 +305,26 @@ test('지시문 크기는 알린 계획서 크기와 상관없이 차례 하나 
   assert.deepEqual(done.free, { limit: 3, used: 2, left: 1 });
 });
 
-test('세는 쓰기가 실패하면 답을 주지 않고, 되돌림 쓰기가 실패하면 같은 표로 다시 닫으며, 다시 닫아도 결과는 같다', async () => {
+test('예약 쓰기가 실패하면 공급자를 부르지 않고, 정산 쓰기가 실패하면 답을 주지 않으며(서버 쪽 실패), 되돌림 쓰기가 실패하면 같은 표로 다시 닫는다', async () => {
   const store = memoryStore();
-  const real = store.transaction;
-  let breakNext = false;
-  store.transaction = fn => { if (breakNext) { breakNext = false; throw new Error('SQLITE_BUSY'); } return real(fn); };
-  const s = setup({ store, fetchImpl: scripted(['ok', 'ok', 500]).fetchImpl });
+  const api = scripted(['ok', 'ok', 500]);
+  const s = setup({ store, fetchImpl: api.fetchImpl });
   const st = await s.call({ op: 'start', chars: PLAN.length });
-  breakNext = true;
+  store.breakIn = 1;
+  const early = await s.call({ op: 'turn', ticket: st.ticket, prompt: PLAN, schema: SCHEMA });
+  assert.equal(early.status, 503);
+  assert.equal(api.calls.length, 0);
+  store.breakIn = 2;
   const lost = await s.call({ op: 'turn', ticket: st.ticket, prompt: PLAN, schema: SCHEMA });
   assert.equal(lost.status, 503);
   assert.equal(lost.value, undefined);
+  assert.equal(api.calls.length, 1);
   assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 0, left: 3 });
   assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: PLAN, schema: SCHEMA })).status, 200);
+  assert.equal(usage(s).open.fails, 1, '끝을 적지 못한 차례는 서버 쪽 실패로 센다');
   assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: PLAN, schema: SCHEMA })).status, 502);
   assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 1, left: 2 });
-  breakNext = true;
+  store.breakIn = 1;
   const failed = await s.call({ op: 'finish', ticket: st.ticket, ok: false });
   assert.equal(failed.status, 503);
   assert.equal(failed.error.retryable, true);
@@ -356,6 +378,147 @@ test('ok:false로 닫으면 기다리던 차례는 멈추고, 되돌린 횟수�
   assert.equal((await pending).error.code, 'TICKET_GONE');
   assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 0, left: 3 });
   assert.equal(usage(s).refunds, 1);
+});
+
+// 한 표를 열고 정한 공급자 답대로 차례를 보낸 뒤 finish(ok)한다
+async function ticketRun(steps, { ok = false, store = memoryStore(), clock = undefined } = {}) {
+  const s = setup({ store, clock, fetchImpl: scripted([...steps]).fetchImpl });
+  const st = await s.call({ op: 'start', chars: 10 });
+  const codes = [];
+  for (let i = 0; i < steps.length; i++) codes.push((await s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA })).status);
+  return { s, st, codes, done: await s.call({ op: 'finish', ticket: st.ticket, ok }) };
+}
+
+test('공급자 401 · 403 · 404 · 402 · 크레딧 소진 · 프록시 오류 · 깨진 봉투도 서버 쪽 실패라 되돌린다(검수 -c GA1)', async () => {
+  const server = [{ status: 401, type: 'authentication_error' }, { status: 403, type: 'permission_error' }, { status: 404, type: 'not_found_error' },
+    { status: 402, type: 'billing_error' }, { status: 429, type: 'rate_limit_error' }, { status: 529, type: 'overloaded_error' },
+    { status: 400, type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.' },
+    { status: 400, type: 'invalid_request_error', message: 'This organization has been disabled.' }, { status: 502 }, 'badjson', 'net'];
+  for (const step of server) {
+    const { codes, done } = await ticketRun(['ok', step]);
+    assert.deepEqual(codes, [200, 502], JSON.stringify(step));
+    assert.equal(done.counted, false, JSON.stringify(step));
+    assert.deepEqual(done.free, { limit: 3, used: 0, left: 3 });
+  }
+});
+
+test('앱이 일으킬 수 있는 공급자 오류(지시문 · 크기)는 되돌리지 않고 그 수를 잰다. 크레딧 문장이 오류 글 앞자리가 아니면 앱 탓이다', async () => {
+  const app = [{ status: 400, type: 'invalid_request_error', message: 'output_config.format.schema: property "Your credit balance is too low" is invalid' },
+    { status: 413, type: 'request_too_large' }, { status: 400, type: 'invalid_request_error', message: 'prompt is too long' }, 400, 413, 422, { status: 400 }];
+  for (const step of app) {
+    const { s, codes, done } = await ticketRun(['ok', step]);
+    assert.deepEqual(codes, [200, 502], JSON.stringify(step));
+    assert.equal(done.counted, true, JSON.stringify(step));
+    assert.equal(usage(s).appFaults, 1, JSON.stringify(step));
+  }
+});
+
+test('되돌림은 마지막으로 끝난 차례나 실패 수로 가른다: 실패 뒤 다시 받은 답이 더 많으면 센다(검수 -c GA2)', async () => {
+  // GA2 재현: 200 → 500 → 같은 요청 다시 200 → ok:false. 서버 쪽 실패를 겪고도 센 표로 잰다
+  const retried = await ticketRun(['ok', 500, 'ok']);
+  assert.equal(retried.done.counted, true);
+  assert.equal(usage(retried.s).kept, 1);
+  assert.equal(usage(retried.s).refunds, 0);
+  // 마지막 차례가 서버 쪽 실패
+  assert.equal((await ticketRun(['ok', 'ok', 500])).done.counted, false);
+  // 정직한 앱은 실패한 묶음을 다시 보내지 않고 넘어간다: 묶음 절반이 공급자 과부하로 실패한 읽기는 마지막 차례가 답이어도 되돌린다
+  assert.equal((await ticketRun(['ok', 529, 529, 529, 'ok', 'ok'])).done.counted, false);
+  assert.equal((await ticketRun(['ok', 'ok', 529, 'ok'])).done.counted, true);
+  // ok:true로 닫으면 실패를 겪었어도 센다
+  assert.equal((await ticketRun(['ok', 529, 529], { ok: true })).done.counted, true);
+});
+
+test('서버가 다시 떠도 finish는 같은 결과이고 두 번 되돌리지 않는다(검수 -c GA4)', async () => {
+  const store = memoryStore(), clock = { t: Date.parse('2026-12-02T03:00:00Z') };
+  const counted = await ticketRun(['ok'], { ok: true, store, clock });
+  assert.equal(counted.done.counted, true);
+  const refunded = await ticketRun(['ok', 500], { ok: false, store, clock });
+  assert.equal(refunded.done.counted, false);
+  const after = setup({ store, clock });
+  for (const [r, expected] of [[counted, true], [refunded, false]]) {
+    const again = await after.call({ op: 'finish', ticket: r.st.ticket, ok: false });
+    assert.equal(again.status, 200);
+    assert.equal(again.counted, expected);
+    assert.deepEqual(again.free, { limit: 3, used: 1, left: 2 });
+  }
+  assert.equal(usage(after).refunds, 1);
+});
+
+test('서버가 다시 뜨면서 끊긴 차례와 표가 열린 사이의 재시작은 서버 쪽 실패다. 재시작 뒤에도 같은 표의 차례 수와 글자 합이 이어진다', async () => {
+  const store = memoryStore(), clock = { t: Date.parse('2026-12-02T03:00:00Z') };
+  // 차례가 도는 중 서버가 다시 뜸 → 새 프로세스로 보낸 ok:false는 되돌린다
+  const before = setup({ store, clock, fetchImpl: scripted(['ok', 'hang']).fetchImpl });
+  const st = await before.call({ op: 'start', chars: 10 });
+  assert.equal((await before.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
+  let oldRes;
+  const cutTurn = before.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA }, { res: res => { oldRes = res; } });
+  await new Promise(r => setImmediate(r));
+  const after = setup({ store, clock });
+  const done = await after.call({ op: 'finish', ticket: st.ticket, ok: false });
+  assert.equal(done.counted, false);
+  assert.deepEqual(done.free, { limit: 3, used: 0, left: 3 });
+  oldRes.emit('close');
+  assert.equal((await cutTurn).error.code, 'TICKET_GONE');
+  // 돌던 차례 없이 판 교체(돌던 차례는 정상으로 끝나고 새 요청은 문 앞 503) → 새 판에서 차례를 이어 받고, ok:false면 되돌린다
+  const one = setup({ store, clock, limits: { turns: 3 } });
+  const t2 = await one.call({ op: 'start', chars: 10 });
+  assert.equal((await one.call({ op: 'turn', ticket: t2.ticket, prompt: 'x'.repeat(10), schema: SCHEMA })).status, 200);
+  const two = setup({ store, clock, limits: { turns: 3 } });
+  assert.equal((await two.call({ op: 'turn', ticket: t2.ticket, prompt: 'x'.repeat(10), schema: SCHEMA })).status, 200);
+  assert.equal((await two.call({ op: 'turn', ticket: t2.ticket, prompt: 'x'.repeat(10), schema: SCHEMA })).status, 200);
+  assert.equal((await two.call({ op: 'turn', ticket: t2.ticket, prompt: 'x', schema: SCHEMA })).error.code, 'TICKET_USED_UP');
+  assert.equal(usage(two).open.chars, 30);
+  const closed = await two.call({ op: 'finish', ticket: t2.ticket, ok: false });
+  assert.equal(closed.counted, false);
+  // 같은 프로세스 안에서 처음부터 끝까지 간 표는 그대로 센다
+  const three = await two.call({ op: 'start', chars: 10 });
+  assert.equal((await two.call({ op: 'turn', ticket: three.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
+  assert.equal((await two.call({ op: 'finish', ticket: three.ticket, ok: false })).counted, true);
+});
+
+test('표 만료: 만료 뒤에 온 답은 돌려주지도 세지도 않고, 만료 시각에 공급자 부르기를 멈추며, finish는 처음 결과를 돌려준다(검수 -c GA5)', async () => {
+  // GA5 재현: 39분에 차례를 시작해 다른 요청 없이 41분에 답이 옴
+  let release;
+  const s = setup({ fetchImpl: scripted([{ after: new Promise(r => { release = r; }) }]).fetchImpl });
+  const st = await s.call({ op: 'start', chars: 10 });
+  s.clock.t += 39 * 60000;
+  const pending = s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA });
+  await new Promise(r => setImmediate(r));
+  s.clock.t += 2 * 60000;
+  release();
+  const late = await pending;
+  assert.equal(late.status, 409);
+  assert.equal(late.error.code, 'TICKET_GONE');
+  assert.equal(late.value, undefined);
+  const done = await s.call({ op: 'finish', ticket: st.ticket, ok: true });
+  assert.equal(done.status, 200);
+  assert.equal(done.counted, false);
+  assert.deepEqual(done.free, { limit: 3, used: 0, left: 3 });
+  // 실제 시간으로 만료 시각이 되면 기다리던 부르기를 멈춘다. 앞서 받은 답은 센 채로, 만료는 서버 쪽 실패가 아니다
+  const short = setup({ fetchImpl: scripted(['ok', 'hang']).fetchImpl, limits: { ticketMs: 60 } });
+  const t2 = await short.call({ op: 'start', chars: 10 });
+  assert.equal((await short.call({ op: 'turn', ticket: t2.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
+  const cut = await short.call({ op: 'turn', ticket: t2.ticket, prompt: 'x', schema: SCHEMA });
+  assert.equal(cut.error.code, 'TICKET_GONE');
+  assert.equal(usage(short).open, null);
+  const closed = await short.call({ op: 'finish', ticket: t2.ticket, ok: false });
+  assert.equal(closed.status, 200);
+  assert.equal(closed.counted, true);
+});
+
+test('표가 닫힌 뒤 끊긴 차례는 표 상태를 바꾸지 않는다: 실패 뒤 다시 시도하는 사이 새 표가 열려도 닫는 순간의 실패대로 되돌린다', async () => {
+  const s = setup({ fetchImpl: scripted(['ok', 500, 'hang', 'ok']).fetchImpl });
+  const a = await s.call({ op: 'start', chars: 10 });
+  assert.equal((await s.call({ op: 'turn', ticket: a.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
+  assert.equal((await s.call({ op: 'turn', ticket: a.ticket, prompt: 'x', schema: SCHEMA })).status, 502);
+  const retry = s.call({ op: 'turn', ticket: a.ticket, prompt: 'x', schema: SCHEMA });
+  await new Promise(r => setImmediate(r));
+  const b = await s.call({ op: 'start', chars: 10 });
+  assert.equal((await retry).error.code, 'TICKET_GONE');
+  const lateFinish = await s.call({ op: 'finish', ticket: a.ticket, ok: false });
+  assert.equal(lateFinish.counted, false);
+  assert.equal((await s.call({ op: 'turn', ticket: b.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
+  assert.deepEqual((await s.call({ op: 'finish', ticket: b.ticket, ok: true })).free, { limit: 3, used: 1, left: 2 });
 });
 
 test('본문이 너무 크면 PC 앱이 아는 TURN_TOO_LONG으로 답한다', async () => {
