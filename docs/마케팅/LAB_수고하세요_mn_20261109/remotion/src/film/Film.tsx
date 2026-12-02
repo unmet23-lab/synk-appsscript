@@ -212,16 +212,9 @@ const Rays: React.FC<{ t: number; from: number }> = ({ t, from }) => {
 
 const Plate: React.FC<{ t: number }> = ({ t }) => {
   const ice = iceAt(t);
-  // 칸 고르기
-  if (t >= T.close && t < T.why) {
-    const z = interpolate(t, [T.close, T.why], [1.0, 1.07], clamp);
-    const sx = 2.4 * Math.sin(t * 41) * interpolate(t, [T.close, T.close + 0.4], [1, 0], clamp);
-    return (
-      <AbsoluteFill style={{ transform: `translate(${sx}px, 0) scale(${z})`, transformOrigin: '540px 1150px' }}>
-        <Img src={staticFile('img/profIce.jpg')} style={FULL} />
-      </AbsoluteFill>
-    );
-  }
+  // 칸 고르기 — 3.85~5.5초 언 교수님 얼굴 클로즈업(img/profIce)은 뺐다(11-26 원본 고침): 나라 판본 다섯(KH · UZ · KZ · TH · ID)에서
+  // 시험관 둘이 「윗사람을 놀리는 그림」으로 읽었다. 그림은 그대로 두고 그 칸도 언 방 전체(몽글 포함)를 보이며 땡 소리에 맞춰 살짝 다가간다.
+  // 이미 나간 몽골 · 영어 원본과 이미 통과한 판본 영상은 옛 칸 그대로다.
   if (t >= T.rule && t < T.gag) return <Split t={t} />;
   const inSun = (t >= T.sun && t < T.rule) || t >= T.gag;
   const base = inSun ? 'sun' : 'room';
@@ -229,8 +222,15 @@ const Plate: React.FC<{ t: number }> = ({ t }) => {
   let z = 1;
   let oy = 1100;
   let ox = 540;
+  let jolt = 0;
   if (t < T.close) z = interpolate(t, [0, T.freeze, T.close], [1.0, 1.015, 1.06], clamp);
-  else if (t < T.rewind) {
+  else if (t < T.why) {
+    // 땡(T.close)에 한 번 움찔하고 두 인형 사이로 천천히 — 1.1배에서도 몽글 · 교수님이 다 화면 안이다(기준점 420 · 1200)
+    z = interpolate(t, [T.close, T.why], [1.06, 1.1], clamp);
+    ox = interpolate(t, [T.close, T.why], [540, 420], clamp);
+    oy = interpolate(t, [T.close, T.why], [1100, 1200], clamp);
+    jolt = 2.4 * Math.sin(t * 41) * interpolate(t, [T.close, T.close + 0.4], [1, 0], clamp);
+  } else if (t < T.rewind) {
     z = interpolate(t, [T.why, T.rewind], [1.03, 1.1], clamp);
     ox = 380;
     oy = 1300;
@@ -244,7 +244,7 @@ const Plate: React.FC<{ t: number }> = ({ t }) => {
   } else if (t >= T.a4) z = interpolate(t, [T.a4, T.a4 + 0.1, T.a4 + 0.6], [1.06, 1.1, 1.0], clamp);
   const shake = t >= T.freeze && t < T.frozen + 0.15 ? 3 * Math.sin(t * 73) : 0;
   return (
-    <AbsoluteFill style={{ transform: `translate(${shake}px, ${shake * 0.6}px) scale(${z})`, transformOrigin: `${ox}px ${oy}px` }}>
+    <AbsoluteFill style={{ transform: `translate(${shake + jolt}px, ${shake * 0.6}px) scale(${z})`, transformOrigin: `${ox}px ${oy}px` }}>
       <Scene t={t} base={base} ice={ice} />
       {inSun ? <Rays t={t} from={t >= T.gag ? T.gag - 1 : T.sun} /> : null}
     </AbsoluteFill>
