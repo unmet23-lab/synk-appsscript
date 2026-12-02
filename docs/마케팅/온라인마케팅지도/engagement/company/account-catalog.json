@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-02T19:08:08.629Z",
+  "generatedAt": "2026-12-02T22:38:25.792Z",
   "sourceAt": "2026-12-03",
   "accounts": [
     {
@@ -998,6 +998,25 @@
       "accountStatus": "confirmed-expansion"
     },
     {
+      "id": "lab-uz-youtube",
+      "business": "LAB",
+      "secondaryBusinesses": [],
+      "contentTrack": "LAB",
+      "purpose": "현지 한국어 학습 콘텐츠",
+      "classificationBasis": "현지 한국어 학습 콘텐츠. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "classificationSourcePaths": [
+        "docs/마케팅_정본.md",
+        "docs/마케팅/채널과_발행.md"
+      ],
+      "platform": "youtube",
+      "handle": "@synklabuzbekistan",
+      "publicUrl": "https://www.youtube.com/@synklabuzbekistan",
+      "externalId": "UCJc2PRyka1tPcsS_ttgGZVw",
+      "country": "우즈베키스탄",
+      "countryCode": "UZ",
+      "accountStatus": "confirmed-expansion"
+    },
+    {
       "id": "lab-tw-instagram",
       "business": "LAB",
       "secondaryBusinesses": [],
@@ -1300,6 +1319,25 @@
       "country": "네팔",
       "countryCode": "NP",
       "accountStatus": "planned"
+    },
+    {
+      "id": "lab-np-youtube",
+      "business": "LAB",
+      "secondaryBusinesses": [],
+      "contentTrack": "LAB",
+      "purpose": "현지 한국어 학습 콘텐츠",
+      "classificationBasis": "현지 한국어 학습 콘텐츠. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "classificationSourcePaths": [
+        "docs/마케팅_정본.md",
+        "docs/마케팅/채널과_발행.md"
+      ],
+      "platform": "youtube",
+      "handle": "@synklabnepal",
+      "publicUrl": "https://www.youtube.com/@synklabnepal",
+      "externalId": "UC2SY4lYhoYtWR8g3l8IEFmA",
+      "country": "네팔",
+      "countryCode": "NP",
+      "accountStatus": "confirmed-expansion"
     },
     {
       "id": "lab-kg-instagram",

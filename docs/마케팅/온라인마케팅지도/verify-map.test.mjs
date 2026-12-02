@@ -82,12 +82,12 @@ test('the selected detail always belongs to the searched and filtered rows', () 
 
 test('login overview counts only managed channels and keeps partial and switch-only distinct', () => {
   const managed=managedChannels(channels);
-  assert.equal(managed.length,74); // 11-19 yuhobuilds-linkedin이 운영으로 돌아와 71 → 72, 같은 날 티스토리 PULSE · 솔리오 블로그 둘을 더해 74
+  assert.equal(managed.length,76); // 11-19 yuhobuilds-linkedin이 운영으로 돌아와 71 → 72, 같은 날 티스토리 PULSE · 솔리오 블로그 둘을 더해 74, 12-03 네팔 · 우즈베키스탄 YouTube를 열어 76
   // 11-13 최신 조합값: 경로 확인 60 · 전환만 4 · 보완 필요 7. 11-19 yuhobuilds-linkedin(ego Profile 18)이 운영으로 돌아와 경로 확인 61. 요약은 행의 loginMappingStatus를 그대로 센 값과 같아야 한다.
   const summary=Object.fromEntries(loginSummary(channels).map(row=>[row.id,row.value]));
-  assert.deepEqual(summary,{confirmed:61,'switch-only':4,partial:9,missing:0});
+  assert.deepEqual(summary,{confirmed:63,'switch-only':4,partial:9,missing:0}); // 12-03 77yuhbs 브랜드 채널 둘(lab-np-youtube · lab-uz-youtube) 경로 확인 61 → 63
   for(const [id,value] of Object.entries(summary))assert.equal(value,managed.filter(row=>row.loginMappingStatus===id).length,id);
-  assert.equal(loginSummary(channels).reduce((sum,row)=>sum+row.value,0),74);
+  assert.equal(loginSummary(channels).reduce((sum,row)=>sum+row.value,0),76);
   // 미생성 계획 14곳(11-19 캄보디아 틱톡이 확보로 옮김): 로그인 경로를 지어내지 않는다(연결 없음 · 상태 unknown · 관측 시각 없음).
   assert.equal(planned.length,14);
   assert.ok(loginSummary(planned).every(row=>row.value===0));
@@ -124,7 +124,7 @@ test('login filters and connection search use audited values without changing th
   // 시각과 상관없는 몫: 확인 기록이 있는 관리 계정 72곳(지금 확인 + 이전 기록 + 로그인 필요)과 미확인 17곳(계획 15 · 제외 · 보류 2). 11-19에 yuhobuilds-linkedin이 운영으로 돌아왔다.
   // 11-14 판은 지금 확인 18 · 이전 기록 52 · 로그인 필요 1, 11-15 판은 11-12 확인이 72시간을 넘겨 3 · 67 · 1이다.
   const n=label=>counts[label]||0;
-  assert.equal(n('로그인 확인')+n('이전 확인 기록 · 현재 미재검증')+n('확인한 프로필에서 로그인 필요'),74);
+  assert.equal(n('로그인 확인')+n('이전 확인 기록 · 현재 미재검증')+n('확인한 프로필에서 로그인 필요'),76);
   assert.equal(n('현재 로그인 미확인'),17);
   for(const row of channels){
     const login=row.operations?.login;
@@ -143,7 +143,7 @@ test('login filters and connection search use audited values without changing th
   const index=createSearchIndex(identities,identitySearchFields);
   assert.deepEqual(searchRows(identities,index,'Behance').map(row=>row.id),['adobe-owner']);
   assert.deepEqual(searchRows(identities,index,'Pinterest').map(row=>row.id),['pinterest-owner']);
-  assert.equal(channels.length,91);
+  assert.equal(channels.length,93);
 });
 
 function uniqueIds(items, label, key = 'id') {
@@ -173,14 +173,14 @@ test('all five Mongolia LAB accounts survive, with two priorities and three reta
   assert.equal(rows('countries').find(row => row.code === 'MN').existingCount, 5);
 });
 
-test('25 countries and 51 LAB priority slots include Brazil TikTok', () => {
+test('25 countries and 53 LAB priority slots include Brazil TikTok and the 12-03 Nepal · Uzbekistan YouTube', () => {
   assert.deepEqual(sorted(production.countries.map(row => row.code)), sorted(countryCodes));
   assert.deepEqual(sorted(rows('countries').map(row => row.code)), sorted(countryCodes));
   assert.equal(production.planCounts.countries, 25);
-  assert.equal(production.planCounts.plannedCountryPlatformSlots, 51);
+  assert.equal(production.planCounts.plannedCountryPlatformSlots, 53);
   for (const country of production.countries) {
     assert.equal(country.brand, 'LAB', country.code);
-    assert.equal(country.channelSlots.length, country.code === 'BR' ? 3 : 2, country.code);
+    assert.equal(country.channelSlots.length, ['BR', 'NP', 'UZ'].includes(country.code) ? 3 : 2, country.code);
     assert.equal(new Set(country.platforms).size, country.channelSlots.length, country.code);
     assert.deepEqual(sorted(country.channelSlots.map(slot => slot.platform)), sorted(country.platforms), country.code);
     const output = rows('countries').find(row => row.code === country.code);
@@ -190,14 +190,14 @@ test('25 countries and 51 LAB priority slots include Brazil TikTok', () => {
   }
 });
 
-test('49 expansion slots reconcile to 35 confirmed accounts and 14 unconfirmed places', () => {
+test('51 expansion slots reconcile to 37 confirmed accounts and 14 unconfirmed places', () => {
   const slots = production.countries.flatMap(country => country.channelSlots.map(slot => ({country, slot})));
   const newSlots = slots.filter(({slot}) => slot.accountId === null);
-  assert.equal(newSlots.length, 49);
-  assert.equal(proposal.channels.length, 49);
+  assert.equal(newSlots.length, 51);
+  assert.equal(proposal.channels.length, 51);
   assert.equal(planned.length, 14);
-  assert.equal(channels.filter(row => row.accountStatus === 'confirmed-expansion').length, 35);
-  assert.equal(production.planCounts.newChannelSlotsPlanned, 49);
+  assert.equal(channels.filter(row => row.accountStatus === 'confirmed-expansion').length, 37);
+  assert.equal(production.planCounts.newChannelSlotsPlanned, 51);
   assert.equal(production.planCounts.newCountryCandidates, 24);
   assert.equal(new Set(planned.map(row => row.countryCode)).size, 13);
   for (const {country, slot} of newSlots) {
@@ -236,11 +236,11 @@ test('the two reused Mongolia priority slots point to existing accounts, not new
   }
 });
 
-test('89 channel rows mean 40 existing/deferred entries plus 49 expansion slots', () => {
-  assert.equal(channels.length, 91);
+test('93 channel rows mean 42 existing/deferred entries plus 51 expansion slots', () => {
+  assert.equal(channels.length, 93);
   assert.equal(channels.length, sourceChannels.length + proposal.channels.length);
-  assert.equal(channels.filter(row => row.brand === 'LAB').length, 54);
-  assert.equal(channels.filter(row => row.channelScope === '확장 확보').length, 35);
+  assert.equal(channels.filter(row => row.brand === 'LAB').length, 56);
+  assert.equal(channels.filter(row => row.channelScope === '확장 확보').length, 37);
   assert.equal(channels.filter(row => row.channelScope === '확장 미확인').length, 14);
   assert.equal(channels.filter(row => row.accountStatus === 'excluded-existing').length, 1);
   assert.equal(channels.filter(row => ['excluded', 'creation-deferred'].includes(row.accountStatus)).length, 2);
@@ -322,7 +322,7 @@ test('every input collection and dashboard query has unique nonempty identifiers
 });
 
 test('summary cards reconcile to separate units, and web/product destinations are not SNS rows', () => {
-  const expected = {existing: [39, '채널'], 'lab-secured': [35, '곳'], 'lab-pending': [14, '곳'], 'lab-world': [25, '개국']};
+  const expected = {existing: [39, '채널'], 'lab-secured': [37, '곳'], 'lab-pending': [14, '곳'], 'lab-world': [25, '개국']};
   assert.deepEqual(sorted(rows('summary').map(row => row.id)), sorted(Object.keys(expected)));
   for (const row of rows('summary')) assert.deepEqual([row.value, row.unit], expected[row.id], row.id);
   const websites = inventory.accounts.filter(row => row.accountStatus === 'web-destination');
@@ -336,7 +336,7 @@ test('confirmed account details follow the latest ledgers without promoting an i
   assert.equal(social.counts.created,8);
   assert.equal(social.counts.notCreated,20);
   const expansion=channels.filter(row=>row.accountStatus==='confirmed-expansion');
-  assert.equal(expansion.filter(row=>row.platform==='YouTube').length,18);
+  assert.equal(expansion.filter(row=>row.platform==='YouTube').length,20);
   assert.equal(expansion.filter(row=>row.platform!=='YouTube').length,17);
   // 09-20 원장에서 생성 미확인이던 인도네시아 TikTok은 10-19 레지스트리 개설 확인으로 확보가 된다. 사진은 11-15 밤에 LAB 로고로 채워 「사진 확인」으로 보인다(원장 profileStatus).
   const idTiktok=channels.find(row=>row.id==='lab-id-tiktok');
@@ -414,7 +414,7 @@ test('the snapshot does not claim live verification of the entire inventory', ()
 
 test('the built snapshot records hashes of the current source ledgers', () => {
   assert.equal(verification.generatedAt,dashboard.generatedAt);
-  assert.equal(verification.counts.expansionConfirmed,35);
+  assert.equal(verification.counts.expansionConfirmed,37);
   assert.equal(verification.counts.expansionUnconfirmed,14);
   for(const item of verification.files) {
     const actual=sourceHash(fs.readFileSync(path.join(dir,item.file)));
@@ -423,7 +423,7 @@ test('the built snapshot records hashes of the current source ledgers', () => {
 });
 
 test('every registry account and supplemental channel has one explicit login audit row', () => {
-  assert.equal(Object.keys(registry.accounts).length,67);
+  assert.equal(Object.keys(registry.accounts).length,69);
   assert.equal(loginAudit.supplementalIds.length,10);
   for (const id of [...Object.keys(registry.accounts),...loginAudit.supplementalIds]) {
     assert.equal(channels.filter(row=>row.id===id).length,1,id);
@@ -469,7 +469,7 @@ test('registry Graph page and company numbers generate the catalog numbers while
 
 test('login route confidence reconciles without claiming that every session is live', () => {
   const active=channels.filter(row=>['operating','operating-contact','confirmed-expansion'].includes(row.accountStatus));
-  assert.equal(active.length,74);
+  assert.equal(active.length,76);
   assert.equal(active.filter(row=>['confirmed','switch-only','partial','missing'].includes(row.loginMappingStatus)).length,active.length);
   assert.deepEqual(active.filter(row=>row.loginMappingStatus==='missing').map(row=>row.id),[]);
   assert.ok(active.some(row=>row.operations.login.state==='historical'),'old evidence does not claim a live session');

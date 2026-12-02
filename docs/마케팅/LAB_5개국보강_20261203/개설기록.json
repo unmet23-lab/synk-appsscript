@@ -1,0 +1,74 @@
+{
+  "asOf": "2026-12-03",
+  "scope": "LAB 5개국 보강 — 네팔 · 우즈베키스탄 YouTube 브랜드 채널 개설과 공개 프로필 확인",
+  "loginIdentityRef": "77yuhbs",
+  "loginBrowser": "Ego · Profile 7",
+  "copySource": "docs/마케팅/LAB_5개국보강_20261203/개설_복붙시트.md",
+  "channels": [
+    {
+      "id": "lab-np-youtube",
+      "platform": "youtube",
+      "countryCode": "NP",
+      "channelId": "UC2SY4lYhoYtWR8g3l8IEFmA",
+      "handle": "@synklabnepal",
+      "displayName": "SYNK LAB Nepal | रमाइलो कोरियन",
+      "publicUrl": "https://www.youtube.com/@synklabnepal",
+      "canonicalUrl": "https://www.youtube.com/channel/UC2SY4lYhoYtWR8g3l8IEFmA",
+      "creationVerified": true,
+      "profileSaved": true,
+      "publicVerified": true,
+      "status": "complete-public-profile-verified",
+      "verifiedAt": "2026-12-03",
+      "publicChecks": {
+        "banner": true,
+        "avatar": true,
+        "name": true,
+        "handle": true,
+        "descriptionFirstLine": true,
+        "website": true
+      },
+      "publicBioFirstLine": "भन्न मन लागेको कुरा, कोरियनमा भनौँ।",
+      "website": {
+        "title": "SYNK LAB",
+        "url": "https://synk.im/en/lab/"
+      },
+      "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
+      "bannerAsset": "docs/마케팅/LAB_5개국보강_20261203/배너/04_yt-banner_lab-np-youtube.png",
+      "residenceCountry": "NP",
+      "residenceCountryNote": "거주 국가 네팔로 「설정 저장됨」 확인"
+    },
+    {
+      "id": "lab-uz-youtube",
+      "platform": "youtube",
+      "countryCode": "UZ",
+      "channelId": "UCJc2PRyka1tPcsS_ttgGZVw",
+      "handle": "@synklabuzbekistan",
+      "displayName": "SYNK LAB Uzbekistan | Qiziqarli koreys tili",
+      "publicUrl": "https://www.youtube.com/@synklabuzbekistan",
+      "canonicalUrl": "https://www.youtube.com/channel/UCJc2PRyka1tPcsS_ttgGZVw",
+      "creationVerified": true,
+      "profileSaved": true,
+      "publicVerified": true,
+      "status": "complete-public-profile-verified",
+      "verifiedAt": "2026-12-03",
+      "publicChecks": {
+        "banner": true,
+        "avatar": true,
+        "name": true,
+        "handle": true,
+        "descriptionFirstLine": true,
+        "website": true
+      },
+      "publicBioFirstLine": "Aytmoqchi bo‘lgan gapingizni koreys tilida aytib ko‘ring.",
+      "website": {
+        "title": "SYNK LAB",
+        "url": "https://synk.im/en/lab/"
+      },
+      "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
+      "bannerAsset": "docs/마케팅/LAB_5개국보강_20261203/배너/05_yt-banner_lab-uz-youtube.png",
+      "residenceCountry": null,
+      "residenceCountryNote": "유튜브 거주 국가 목록(129개국)에 우즈베키스탄이 없어 기본값을 그대로 둠"
+    }
+  ],
+  "limits": "공개 화면 확인은 배너 · 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크까지다. 설명 전문 글자 대조, 작업실 YouTube API 연결, 첫 판 게시는 아직 하지 않았다."
+}

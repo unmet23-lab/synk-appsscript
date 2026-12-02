@@ -26,6 +26,11 @@ const jpVnYoutube = read('jp-vn-profile/publication.json');
 const brMxRecordPath = 'docs/마케팅/프로필_클로드판_20261002/개설기록_브라질멕시코.json';
 const brMx = JSON.parse(fs.readFileSync(path.join(repo,brMxRecordPath),'utf8').replace(/^\uFEFF/,''));
 const brMxYoutube = brMx.channels.filter(row => row.platform === 'youtube' && row.creationVerified);
+// 2026-12-03 LAB 5개국 보강 — 네팔 · 우즈베키스탄 YouTube를 77yuhbs 아래 브랜드 채널로 열고 공개 화면을 확인한 기록.
+const reinforceRecordPath = 'docs/마케팅/LAB_5개국보강_20261203/개설기록.json';
+const reinforce = JSON.parse(fs.readFileSync(path.join(repo,reinforceRecordPath),'utf8').replace(/^﻿/,''));
+const reinforceYoutube = reinforce.channels.filter(row => row.platform === 'youtube' && row.creationVerified);
+const reinforceIds = new Set(reinforceYoutube.map(row => row.id));
 const original = read('dashboard/src/data.json');
 const platformNames = {youtube:'YouTube',instagram:'Instagram',tiktok:'TikTok',facebook:'Facebook',telegram:'Telegram',threads:'Threads',linkedin:'LinkedIn',x:'X',behance:'Behance','naver-clip':'Naver Clip',naverclip:'Naver Clip',naverblog:'Naver Blog','naver-blog':'Naver Blog',tistory:'Tistory',pinterest:'Pinterest',kakao:'KakaoTalk','kakao-channel':'KakaoTalk',substack:'Substack',rutube:'RUTUBE',xiaohongshu:'rednote',douyin:'Douyin',vk:'VK'};
 const profileLabels = {
@@ -74,7 +79,8 @@ const socialById = new Map(social.channels.map(row => [row.id,row]));
 const ledgerCreated = new Set(social.channels.filter(row => row.created).map(row => row.id));
 const laterSocialIds = new Set(expansion.filter(([id,row]) => row.platform !== 'youtube' && !ledgerCreated.has(id)).map(([id]) => id));
 const youtubeById = new Map([...youtube.channels,...jpVnYoutube.channels,
-  ...brMxYoutube.map(row => ({id:row.id,url:row.publicUrl,verifiedAt:row.verifiedAt,publicVerified:String(row.status).startsWith('complete')}))].map(row => [row.id,row]));
+  ...brMxYoutube.map(row => ({id:row.id,url:row.publicUrl,verifiedAt:row.verifiedAt,publicVerified:String(row.status).startsWith('complete')})),
+  ...reinforceYoutube.map(row => ({id:row.id,url:row.publicUrl,verifiedAt:row.verifiedAt,publicVerified:row.publicVerified === true}))].map(row => [row.id,row]));
 const brMxObserved = new Map(brMx.channels.filter(row => row.platform !== 'youtube').map(row => [row.id,row]));
 // 지도 목록 행의 apiPageId와 그 확인 기록(apiPageIdVerifiedAt · apiPageIdEvidence)은 아래 카탈로그 externalId에만 쓴다. 현황판 행(data.json)에는 싣지 않는다.
 const existing = inventory.accounts.filter(row => row.accountStatus !== 'web-destination').map(({apiPageId, apiPageIdVerifiedAt, apiPageIdEvidence, ...row}) => ({
@@ -118,7 +124,7 @@ const newSlots = proposal.channels.map(slot => {
   const avatarPending = laterSocial && account.publicProfileComplete === false && /avatar-not-uploaded/.test(account.profileStatus || '');
   const [unconfirmedStatus,unconfirmedAction] = statusText[observed?.status] || ['개설·생성 미확인','가입·운영 조건과 실제 계정 확인'];
   const sourcePaths = ['docs/마케팅/온라인마케팅지도/account-setup-proposal.json',
-    ...(youtubeConfirmed ? ['docs/마케팅/sns-계정.json',brMxSlot ? brMxRecordPath : slot.id === 'lab-jp-youtube' || slot.id === 'lab-vn-youtube' ? 'docs/마케팅/온라인마케팅지도/jp-vn-profile/publication.json' : 'docs/마케팅/온라인마케팅지도/intl-youtube/publication.json'] : []),
+    ...(youtubeConfirmed ? ['docs/마케팅/sns-계정.json',brMxSlot ? brMxRecordPath : reinforceIds.has(slot.id) ? reinforceRecordPath : slot.id === 'lab-jp-youtube' || slot.id === 'lab-vn-youtube' ? 'docs/마케팅/온라인마케팅지도/jp-vn-profile/publication.json' : 'docs/마케팅/온라인마케팅지도/intl-youtube/publication.json'] : []),
     ...(observed ? [brMxSlot ? brMxRecordPath : 'docs/마케팅/온라인마케팅지도/intl-social/execution-20260920.json',...(confirmed ? ['docs/마케팅/sns-계정.json'] : [])] : [])];
   return {
     id:slot.id,brand:'LAB',sourceBrand:'LAB',country:slot.country,countryCode:slot.countryCode,platform:slot.platform,
@@ -220,7 +226,7 @@ const contents = [...production.contents,
 const identities = loginAudit.identities;
 for (const row of contents) { row.recordScope='historical'; row.publishStatus=`과거 제작 기록: ${row.publishStatus || '해당 문서 참조'}`; }
 const baseFiles=['docs/마케팅/sns-계정.json','docs/마케팅/계정_사업속성.json','docs/마케팅/온라인마케팅지도/inputs/account-observations.json','docs/마케팅/SNS_계정_전체목록_20260919.md','docs/마케팅/프로필최신화_20260919/반영_v6.json','docs/마케팅/프로필최신화_20260919/실행상태.json','docs/마케팅/온라인마케팅지도/inputs/login-audit.json','docs/마케팅/로그인경로_점검_20261109.md'];
-const expansionFiles=['docs/마케팅/온라인마케팅지도/account-setup-proposal.json','docs/마케팅/온라인마케팅지도/intl-social/execution-20260920.json','docs/마케팅/온라인마케팅지도/intl-youtube/publication.json','docs/마케팅/온라인마케팅지도/jp-vn-profile/publication.json',brMxRecordPath];
+const expansionFiles=['docs/마케팅/온라인마케팅지도/account-setup-proposal.json','docs/마케팅/온라인마케팅지도/intl-social/execution-20260920.json','docs/마케팅/온라인마케팅지도/intl-youtube/publication.json','docs/마케팅/온라인마케팅지도/jp-vn-profile/publication.json',brMxRecordPath,reinforceRecordPath];
 const generatedAt=new Date().toISOString();
 function query(label,rows,files,definitions=[]){return {rows,source:{label,files,executedAt:generatedAt,classification:'로컬 계정·제작 기록 및 확장 계획',filters:[`전체 실시간 SNS 조회 아님 · ${loginAudit.freshVerification}`],metricDefinitions:definitions,caveats:['미확인은 0·미존재·실패가 아니다.','계정 확보·프로필 확인·콘텐츠 제작·게시·성과는 별도 상태다.'],evidenceFlow:[{title:'입력 자료',detail:files.join(' / ')},{title:'대조 방법',detail:`기존 ${existing.length}행과 확장 ${newSlots.length}자리를 ID로 대조하고 확인된 ${expansion.length}곳만 확보로 표시. ${countries.length}개국 계획은 LAB에만 연결.`}]},methods:[{language:'javascript',code:'docs/마케팅/온라인마케팅지도/build-map.mjs — 로컬 계정 레지스트리·실행 원장·제작 기록과 국가 계획을 ID로 대조해 화면 자료를 생성'}]};}
 const snapshot={id:original.id,surface:'dashboard',title:'SYNK 온라인 마케팅 지도',generatedAt,status:'reviewed-local-records',buildStatus:process.argv.includes('--complete')?'complete':'updating',exportPreferences:{selected:null,destinations:[]},
@@ -260,7 +266,7 @@ assert(contents.length===16+contentLines.lines.length && contentLines.lines.leng
 assert(channels.length===loginAudit.counts.channelRows && channels.length===Object.keys(loginAudit.accounts).length,'로그인 경로 전체 범위 불일치');
 assert(new Set(identities.map(row=>row.id)).size===identities.length && channels.every(row=>!row.loginIdentityRef || identities.some(identity=>identity.id===row.loginIdentityRef)),'로그인 연결 누락 또는 중복');
 assert(channels.filter(row=>row.accountStatus==='planned').every(row=>row.brand==='LAB' && !row.publicUrl && !row.loginAlias),'미확인 자리를 계정으로 잘못 표시');
-assert(newSlots.filter(row=>row.platform==='YouTube' && row.accountStatus==='confirmed-expansion').length===confirmedYouTubeCount && confirmedYouTubeCount===youtube.completionAudit.newChannelsComplete+jpVnYoutube.channels.length+brMxYoutube.length,'YouTube 확장 확보 대조 실패');
+assert(newSlots.filter(row=>row.platform==='YouTube' && row.accountStatus==='confirmed-expansion').length===confirmedYouTubeCount && confirmedYouTubeCount===youtube.completionAudit.newChannelsComplete+jpVnYoutube.channels.length+brMxYoutube.length+reinforceYoutube.length,'YouTube 확장 확보 대조 실패');
 for(const file of new Set(inventory.accounts.flatMap(row=>row.sourcePaths)))assert(fs.existsSync(path.join(repo,file)),`원자료 없음: ${file}`);
 fs.writeFileSync(path.join(dir,'dashboard/src/data.json'),JSON.stringify(snapshot,null,2)+'\n');
 // Server-only static catalogue has no credentials or login paths. Live observations
@@ -274,7 +280,7 @@ const catalogue = {version:1,generatedAt,sourceAt:registry.updatedAt,accounts:ch
 })),plans:longTermPlans};
 fs.writeFileSync(path.join(dir,'engagement/company/account-catalog.json'),JSON.stringify(catalogue,null,2)+'\n');
 const currentManaged=channels.filter(row=>['operating','operating-contact','confirmed-expansion'].includes(row.accountStatus));
-const manifest={generatedAt,sourceAsOf:{registry:registry.updatedAt,social:social.asOf,latestContent:'2026-09-27',accountObservations:accountContext.observations.updatedAt||null},counts:{operating:operating.length,mongolia:5,plannedCountries:countries.length,prioritySlots:plannedPlatformSlots,newSlots:newSlots.length,expansionConfirmed:expansion.length,expansionUnconfirmed:unconfirmedExpansionCount,channelRows:channels.length,contents:contents.length,identities:identities.length,activeManagedChannels:currentManaged.length,loginStatusCounts:currentManaged.reduce((counts,row)=>{const state=row.operations.login.state;counts[state]=(counts[state]||0)+1;return counts;},{})},files:['inputs/login-audit.json','inputs/account-observations.json','inputs/pulse-targets.json','../계정_사업속성.json','inputs/upload-plan.json','../로그인경로_점검_20261109.md','inputs/plan.json','inputs/existing-accounts.json','inputs/content-status.json','inputs/content-lines.json','../콘텐츠_운영체계_20260927.md','account-setup-proposal.json','../sns-계정.json','../SNS_계정_전체목록_20260919.md','../프로필최신화_20260919/반영_v6.json','intl-social/execution-20260920.json','intl-youtube/publication.json','jp-vn-profile/publication.json','../yuhobuilds_1편_쇼츠수정_20260922/README.md','../synkbrief_회의메모_20260921/video-v12/README.md','../프로필_클로드판_20261002/개설기록_브라질멕시코.json'].map(file=>({file,sha256:sourceHash(fs.readFileSync(path.join(dir,file)))}))};
+const manifest={generatedAt,sourceAsOf:{registry:registry.updatedAt,social:social.asOf,latestContent:'2026-09-27',accountObservations:accountContext.observations.updatedAt||null},counts:{operating:operating.length,mongolia:5,plannedCountries:countries.length,prioritySlots:plannedPlatformSlots,newSlots:newSlots.length,expansionConfirmed:expansion.length,expansionUnconfirmed:unconfirmedExpansionCount,channelRows:channels.length,contents:contents.length,identities:identities.length,activeManagedChannels:currentManaged.length,loginStatusCounts:currentManaged.reduce((counts,row)=>{const state=row.operations.login.state;counts[state]=(counts[state]||0)+1;return counts;},{})},files:['inputs/login-audit.json','inputs/account-observations.json','inputs/pulse-targets.json','../계정_사업속성.json','inputs/upload-plan.json','../로그인경로_점검_20261109.md','inputs/plan.json','inputs/existing-accounts.json','inputs/content-status.json','inputs/content-lines.json','../콘텐츠_운영체계_20260927.md','account-setup-proposal.json','../sns-계정.json','../SNS_계정_전체목록_20260919.md','../프로필최신화_20260919/반영_v6.json','intl-social/execution-20260920.json','intl-youtube/publication.json','jp-vn-profile/publication.json','../yuhobuilds_1편_쇼츠수정_20260922/README.md','../synkbrief_회의메모_20260921/video-v12/README.md','../프로필_클로드판_20261002/개설기록_브라질멕시코.json','../LAB_5개국보강_20261203/개설기록.json'].map(file=>({file,sha256:sourceHash(fs.readFileSync(path.join(dir,file)))}))};
 fs.writeFileSync(path.join(dir,'verification-data.json'),JSON.stringify(manifest,null,2)+'\n');
 console.log(JSON.stringify(manifest.counts));
 // 11-11: 작업실 SNS · 나라 지도 자료(engagement/company/public/marketing-map.json)도 같은 원장으로 다시 쓴다 — 운영에는 화면 묶음 바꿔 끼우기로 싣는다.

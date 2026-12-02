@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T19:08:08.629Z",
+  "generatedAt": "2026-12-02T22:38:25.792Z",
   "sourceAsOf": {
     "registry": "2026-12-03",
     "social": "2026-09-21",
@@ -10,22 +10,23 @@
     "operating": 39,
     "mongolia": 5,
     "plannedCountries": 25,
-    "prioritySlots": 51,
-    "newSlots": 49,
-    "expansionConfirmed": 35,
+    "prioritySlots": 53,
+    "newSlots": 51,
+    "expansionConfirmed": 37,
     "expansionUnconfirmed": 14,
-    "channelRows": 91,
+    "channelRows": 93,
     "contents": 25,
     "identities": 28,
-    "activeManagedChannels": 74,
+    "activeManagedChannels": 76,
     "loginStatusCounts": {
-      "historical": 74
+      "historical": 74,
+      "verified": 2
     }
   },
   "files": [
     {
       "file": "inputs/login-audit.json",
-      "sha256": "bd503f8db5562694aacd25c806d90fd1181fd500317d5fd32e5be8ba79567646"
+      "sha256": "eb12afdeea56bb3546a61b8568501e9318c1c23fc738a2e33723a2d88b437a1c"
     },
     {
       "file": "inputs/account-observations.json",
@@ -37,7 +38,7 @@
     },
     {
       "file": "../계정_사업속성.json",
-      "sha256": "563a3f6f080d544124eb0548ef4c447d457f4d2ffa3e2b57e5a52db7c47f060f"
+      "sha256": "8d7110de285c0b2aaefdad32766f0c167a60cf9ee69f47e829aa3ebbcff1f2e2"
     },
     {
       "file": "inputs/upload-plan.json",
@@ -57,7 +58,7 @@
     },
     {
       "file": "inputs/content-status.json",
-      "sha256": "025140a1ba47086306994cb3bb477e58a323a8eaa001785b01952f5c70642e73"
+      "sha256": "02a86aa44ade44aca837e98ce66ab9f6cb718fdc0f162362455157b32477895d"
     },
     {
       "file": "inputs/content-lines.json",
@@ -69,11 +70,11 @@
     },
     {
       "file": "account-setup-proposal.json",
-      "sha256": "3499637586592a467f7398c62fd43d71e28ce3aa2ef38cef1db2db35e0a74deb"
+      "sha256": "9e66cd5d16a6a9e650c3802c124dce67b85c37e62a7177495f1571ed0e1d2985"
     },
     {
       "file": "../sns-계정.json",
-      "sha256": "c02d94100b939eacf57fee8ecbe38a501a324f5f9883e41fe78af706b7beede9"
+      "sha256": "0b1a5f0c4038b07d0e874411882f2e97f54d4d522782321d399c9278df447371"
     },
     {
       "file": "../SNS_계정_전체목록_20260919.md",
@@ -106,6 +107,10 @@
     {
       "file": "../프로필_클로드판_20261002/개설기록_브라질멕시코.json",
       "sha256": "3f172fd671ededbe7f301a82b8b5ccda46e29b99ac8931f322f2442a6b731190"
+    },
+    {
+      "file": "../LAB_5개국보강_20261203/개설기록.json",
+      "sha256": "e3f47ef7ef31744781f68cd20b683f3c724f8c97c1a38052115078b2ba0a2109"
     }
   ]
 }
