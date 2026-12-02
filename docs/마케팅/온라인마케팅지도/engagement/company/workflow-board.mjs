@@ -2,8 +2,9 @@
 // 관리자 더보기 서랍에서 웹과 휴대폰으로 언제든 보게 한다. PC가 「node tools/워크플로우계기판.js --동기화 --실행」으로 판 하나를 통째로 올리고
 // 서버는 최신 판 하나만 둔다. 저장은 documents 표의 한 종류(workflowBoardSnapshot / latest)라 스키마가 바뀌지 않는다.
 // 서버는 받은 판을 그대로 믿지 않는다. 제어 문자를 지우고, 절대 경로 열쇠(rawPath 같은 것)는 버리고,
-// 남은 글에 사용자 폴더(C:\Users\<이름>, /c/Users, /mnt/c/Users, /Users, /home)가 있으면 ~로 가리고, 쿠키와 인증 머리말 값도 가린다.
-// 링크는 자격 증명과 비밀 쿼리, 사용자 폴더가 없는 http(s)만 남긴다.
+// 남은 글에 사용자 폴더(C:\Users\<이름>, /c/Users, /mnt/c/Users, /Users, /home)가 있으면 ~로 가리고, 쿠키와 인증 머리말 값도 가린다
+// (JSON 덤프처럼 따옴표로 감싼 이름 뒤의 값 포함). 가림을 글 전체에 다 마친 뒤에 글자 수 한도로 자른다.
+// 링크는 자격 증명과 비밀 쿼리, 사용자 폴더가 없는 http(s)만 남긴다. & 로 나뉜 비밀 칸은 떼고, ; 로 나뉜 조각에 비밀 이름이 있으면 링크를 버린다.
 
 export const WORKFLOW_BOARD_KIND='workflowBoardSnapshot';
 export const WORKFLOW_BOARD_ID='latest';
@@ -14,11 +15,16 @@ export const workflowBoardError=(message,status,code)=>Object.assign(new Error(m
 const invalid=field=>{throw workflowBoardError(`계기판 스냅샷의 ${field} 값을 확인해 주세요.`,400,'SYNK_WORKFLOW_BOARD_INVALID');};
 const plain=value=>!!value&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
 
-// 줄바꿈과 탭만 남기고 제어 문자, 방향 뒤집기 문자를 지운다. 짝 없는 대리 문자는 바꿔 둔다.
+// 줄바꿈과 탭만 남기고 제어 문자, 방향 뒤집기 문자를 지운다. 자르기는 가림을 마친 뒤 clip이 한다.
 const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-function cleanText(value){
-  const text=String(value).replace(CONTROL,'');
-  return (typeof text.toWellFormed==='function'?text.toWellFormed():text).slice(0,WORKFLOW_BOARD_LIMITS.text);
+const stripControl=value=>String(value).replace(CONTROL,'');
+// 짝 없는 대리 문자는 바꿔 둔다.
+const wellFormed=text=>typeof text.toWellFormed==='function'?text.toWellFormed():text;
+// 가림을 마친 글을 글자 수 한도로 자른다. 자른 자리에서 이모지 같은 대리 쌍이 갈라지면 남은 앞 반쪽도 뗀다.
+function clip(text,max){
+  if(text.length<=max)return wellFormed(text);
+  const last=text.charCodeAt(max-1);
+  return wellFormed(text.slice(0,last>=0xd800&&last<=0xdbff?max-1:max));
 }
 
 // 사용자 폴더. 이름은 Windows 계정 이름에 못 쓰는 글자(" / \ [ ] : ; | = , + * ? < >)와 공백에서 끊는다.
@@ -64,33 +70,45 @@ export const WORKFLOW_BOARD_SECRET_SHAPES=Object.freeze([
   /\bAKIA[0-9A-Z]{16}\b/g,
   /\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/g,
 ]);
-const EMAIL=/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// 가림은 자르기 전의 글 전체(본문 한도 2MB까지)에 걸리므로 모든 규칙이 글 길이에 비례하는 시간 안에 끝나야 한다.
+// 메일 주소는 주소 글자 무리의 맨 앞에서만 시작한다(긴 aaaa…@ 글을 자리마다 다시 훑지 않는다). 붙어 이어진 주소(a@b.co-c@d.com)는 한 덩어리로 가린다.
+const EMAIL=/(?<![A-Za-z0-9._%+-])(?:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})+/g;
 // 주소의 사용자 정보(https://user:pass!word@host)는 마지막 @까지 지운다. 메일 가림보다 먼저 해야 비밀번호 조각이 남지 않는다.
-const USERINFO=/\b([a-z][a-z0-9+.-]*:\/\/)[^\/\s?#"'<>]*@/gi;
+// 주소 틀 글자 무리(-http, git+https)의 맨 앞에서만 시작해 a.a.a.… 같은 긴 글도 한 번만 훑는다.
+const USERINFO=/(?<![a-z0-9+.-])([a-z0-9+.-]+:\/\/)[^\/\s?#"'<>]*@/gi;
 // 글 속 http(s) 주소는 # 뒤를 떼고 비밀 쿼리 값을 가린다. 한글이 나오면 주소가 끝난 것으로 본다.
 const WEB_URL=/\bhttps?:\/\/[^\s"'<>\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]+/gi;
-// 명령줄 플래그(--api-key, --hf-token=..., --password ...), 환경 변수 꼴(API_KEY=, HF_TOKEN:), 인증 머리말 뒤의 값
+// 명령줄 플래그(--api-key, --hf-token=..., --password ...), 환경 변수 꼴(API_KEY=, HF_TOKEN:), 인증 머리말 뒤의 값.
+// JSON 덤프와 JS 객체처럼 이름이 따옴표로 감싸여 있어도("password": "…", 'Authorization': '…') 값을 가린다.
+// 따옴표 값 안의 \" 같은 이스케이프는 값의 일부로 읽는다. 한 글자 칸에서 역슬래시를 빼 두어야 역슬래시가 길게 이어져도 되짚기가 폭증하지 않는다.
 const FLAG_SECRET=/(--(?:[A-Za-z0-9]+[-_])*(?:api[-_]?key|access[-_]?token|auth[-_]?token|token|secret|password|passwd|pwd|auth)(?:=|[ \t]+))(?!--)("[^"]*"|'[^']*'|[^\s"'&;,]+)/gi;
-const ENV_SECRET=/\b([A-Za-z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD)[ \t]*[=:][ \t]*)("[^"]*"|'[^']*'|[^\s"'&;,]+)/gi;
-const AUTH_HEADER=/(Authorization[ \t]*[:=][ \t]*)(?:(?:Bearer|Basic|Token)[ \t]+)?[^\s"',;]+/gi;
+const ENV_SECRET=/\b([A-Za-z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD)["']?[ \t]*[=:][ \t]*)("(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"'&;,}]+)/gi;
+// 인증 머리말은 따옴표 값이면 닫는 따옴표까지, 아니면 같은 줄의 낱말 하나(curl -H "Authorization: Basic …"의 닫는 " 앞)까지 가린다.
+const AUTH_HEADER=/\b(Authorization["']?[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|(?:(?:Bearer|Basic|Token)[ \t]+)?[^\s"',;}]+)/gi;
 const BEARER=/\b(Bearer)[ \t]+[A-Za-z0-9._~+\/=-]{6,}/gi;
 // 쿠키 머리말(Cookie:, Set-Cookie:)은 같은 줄의 값만 가린다(빈 Cookie: 뒤 다음 줄 침범 방지, 따옴표로 감싼 값도 끝까지 가림).
-const COOKIE_HEADER=/(?:"((?:Set-)?Cookie[ \t]*:[ \t]*)(?:\\.|[^"\r\n])+"|'((?:Set-)?Cookie[ \t]*:[ \t]*)(?:\\.|[^'\r\n])+'|\b((?:Set-)?Cookie[ \t]*:[ \t]*)[^\r\n]+)/gi;
-function maskCookieHeader(_all,dq,sq,bare){return dq?`"${dq}[비공개키]"`:sq?`'${sq}[비공개키]'`:`${bare}[비공개키]`;}
+// 맨 앞 분기는 JSON과 JS 객체의 따옴표 이름("Cookie": "…")이고, 나머지는 curl 큰따옴표 머리말, 작은따옴표 머리말, 줄 단위 머리말이다.
+const COOKIE_HEADER=/(?:(["'])((?:Set-)?Cookie)\1([ \t]*:[ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"'&;,}\]]+)|"((?:Set-)?Cookie[ \t]*:[ \t]*)(?:\\.|[^"\\\r\n])+"|'((?:Set-)?Cookie[ \t]*:[ \t]*)(?:\\.|[^'\\\r\n])+'|\b((?:Set-)?Cookie[ \t]*:[ \t]*)[^\r\n]+)/gi;
+function maskCookieHeader(_all,quote,name,separator,dq,sq,bare){
+  return quote?`${quote}${name}${quote}${separator}[비공개키]`:dq?`"${dq}[비공개키]"`:sq?`'${sq}[비공개키]'`:`${bare}[비공개키]`;
+}
 function maskUrlText(url){
   const hash=url.indexOf('#'),bare=hash<0?url:url.slice(0,hash);
   return bare.replace(/([?&;])([^=&#;?]+)=([^&#;]*)/g,(all,sep,name)=>secretQueryName(name)?`${sep}${name}=[비공개키]`:all);
 }
 
 // 표시용 글에 남은 사용자 폴더와 열쇠, 메일 주소를 가린다(PC 동기화 도구의 maskUploadText와 같은 결, 서버에서 한 번 더).
+// 제어 문자만 먼저 지우고 글 전체를 가린 뒤에 4000자로 자른다. 먼저 자르면 경계에 걸친 열쇠(sk-…)나 메일 주소가
+// 모양 문턱 밑으로 잘려 앞부분이 그대로 남는다.
 export function workflowBoardMask(value){
-  let text=workflowBoardMaskHome(cleanText(value).replace(USERINFO,'$1'))
+  let text=workflowBoardMaskHome(stripControl(value).replace(USERINFO,'$1'))
     .replace(WEB_URL,maskUrlText)
     .replace(COOKIE_HEADER,maskCookieHeader)
     .replace(AUTH_HEADER,'$1[비공개키]').replace(BEARER,'$1 [비공개키]')
     .replace(FLAG_SECRET,'$1[비공개키]').replace(ENV_SECRET,'$1[비공개키]');
   for(const shape of WORKFLOW_BOARD_SECRET_SHAPES)text=text.replace(shape,'[비공개키]');
-  return text.replace(EMAIL,'[계정]');
+  if(text.includes('@'))text=text.replace(EMAIL,'[계정]');
+  return clip(text,WORKFLOW_BOARD_LIMITS.text);
 }
 
 // 링크 경로와 쿼리에 사용자 폴더, 알려진 열쇠, 메일 주소가 있는지 본다. 퍼센트 인코딩을 푼 글도 본다.
@@ -101,14 +119,23 @@ function linkLeaks(text){
   let decoded=text;try{decoded=decodeURIComponent(text);}catch{}
   return [text,decoded].some(value=>LINK_LEAKS.some(rule=>rule.test(value)));
 }
-// 링크는 http, https이고 자격 증명이 없을 때만 남긴다. 비밀 쿼리 칸과 # 뒤는 떼고,
+// 쿼리 조각(name=value)의 이름이 비밀인지 본다.
+const secretQueryPart=part=>secretQueryName(part.split('=')[0]);
+// 링크는 http, https이고 자격 증명이 없을 때만 남긴다. & 로 나뉜 비밀 쿼리 칸과 # 뒤는 떼고,
 // 남은 경로나 쿼리에 사용자 폴더, 열쇠, 메일 주소가 있으면 빈 글이다(판 전체를 거절하지 않는다).
+// URLSearchParams는 & 로만 나누므로 next=1;token=… 의 token은 next 값 속 글자로 읽힌다. 게다가 칸을 지우면 남은 값의 ;가 %3B로 바뀌어
+// 지운 뒤에는 그 조각을 다시 찾을 수 없다. 그래서 지우기 전에 원래 쿼리의 & 조각마다 ; 뒤 조각의 이름을 보고, 비밀이면 빈 글이다.
+// 지운 뒤에도 쿼리를 [&;]로 나눠 비밀 이름이 남았으면 빈 글이다.
 export function workflowBoardLink(value){
-  if(typeof value!=='string'||!value||value.length>2000)return '';
-  let parsed;try{parsed=new URL(cleanText(value).trim());}catch{return '';}
+  if(typeof value!=='string'||!value)return '';
+  const text=stripControl(value);
+  if(text.length>2000)return '';
+  let parsed;try{parsed=new URL(wellFormed(text).trim());}catch{return '';}
   if(!['http:','https:'].includes(parsed.protocol)||!parsed.hostname||parsed.username||parsed.password)return '';
   parsed.hash='';
+  if(parsed.search.slice(1).split('&').some(piece=>piece.split(';').slice(1).some(secretQueryPart)))return '';
   for(const name of [...new Set(parsed.searchParams.keys())].filter(secretQueryName))parsed.searchParams.delete(name);
+  if(parsed.search.slice(1).split(/[&;]/).some(secretQueryPart))return '';
   if(linkLeaks(parsed.pathname+parsed.search))return '';
   return parsed.href;
 }
@@ -233,6 +260,7 @@ export function createWorkflowBoardService({store,clock=()=>Date.now()}){
   // PC 동기화 도구가 부른다. 판을 통째로 갈아 끼운다. 겹친 두 실행에서 늦게 읽은 옛 판이 새 판을 덮지 않게, 더 이른 판은 받지 않는다.
   // 비교는 저장해 둔 원래 시각(generatedAtExact, 나노초 아홉 자리)으로 한다. 같은 시각이라도 내용이 다르면 갈아 끼우고,
   // 같은 시각에 같은 내용(같은 판을 다시 보낸 것)이면 저장하지 않는다. 그래야 옛 판을 다시 보내도 동기화 시각이 새로워지지 않는다.
+  // 저장하지 않을 때는 까닭(reason)을 함께 돌려준다. 더 이른 판은 'older', 같은 판을 다시 보낸 것은 'same'이다. 저장한 응답의 꼴은 그대로다.
   function saveSnapshot(user,input){
     admin(user);
     const now=nowMs(),{snapshot,instant}=normalizeWithInstant(input,now),syncedAt=new Date(now).toISOString();
@@ -240,8 +268,9 @@ export function createWorkflowBoardService({store,clock=()=>Date.now()}){
       const prev=current();
       const prevAt=workflowBoardInstant(prev?.generatedAtExact||'')||workflowBoardInstant(prev?.generatedAt||'');
       const sameBoard=()=>prevAt.ns===instant.ns&&canonicalJson(prev.snapshot)===canonicalJson(snapshot);
-      if(prevAt&&(prevAt.ns>instant.ns||sameBoard()))
-        return {stored:false,syncedAt:prev.syncedAt||null,revision:revisionOf(prev),counts:countsOf(plain(prev.snapshot)?prev.snapshot:snapshot)};
+      const reason=!prevAt?'':prevAt.ns>instant.ns?'older':sameBoard()?'same':'';
+      if(reason)
+        return {stored:false,reason,syncedAt:prev.syncedAt||null,revision:revisionOf(prev),counts:countsOf(plain(prev.snapshot)?prev.snapshot:snapshot)};
       const revision=(revisionOf(prev)||0)+1;
       store.put(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID,{version:1,revision,generatedAt:snapshot.generatedAt,generatedAtExact:instant.exact,syncedAt,syncedBy:user.id,snapshot});
       return {stored:true,syncedAt,revision,counts:countsOf(snapshot)};

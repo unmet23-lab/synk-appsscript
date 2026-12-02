@@ -229,7 +229,7 @@ test('GA4·GA5: the same board sent again keeps its sync time and revision, a ch
   assert.equal(first.stored,true);assert.equal(first.revision,1);
   f.advance(3600000);
   const again=f.service.saveSnapshot(f.admin,snapshotInput());
-  assert.deepEqual(again,{stored:false,syncedAt:first.syncedAt,revision:1,counts:{workflows:2,github:3,huggingface:2}});
+  assert.deepEqual(again,{stored:false,reason:'same',syncedAt:first.syncedAt,revision:1,counts:{workflows:2,github:3,huggingface:2}});
   const read=f.service.getSnapshot(f.admin);
   assert.equal(read.syncedAt,first.syncedAt,'an old board sent again does not look freshly synced');assert.equal(read.revision,1);
   // 같은 시각을 다른 시간대로 적어 보내도 같은 판이다
@@ -238,7 +238,7 @@ test('GA4·GA5: the same board sent again keeps its sync time and revision, a ch
   const changed=f.service.saveSnapshot(f.admin,snapshotInput({workflows:[snapshotInput().workflows[0]]}));
   assert.deepEqual(changed,{stored:true,syncedAt:f.iso(),revision:2,counts:{workflows:1,github:3,huggingface:2}});
   const older=f.service.saveSnapshot(f.admin,snapshotInput({generatedAt:'2026-12-02T03:00:00.000Z',workflows:[]}));
-  assert.deepEqual(older,{stored:false,syncedAt:changed.syncedAt,revision:2,counts:{workflows:1,github:3,huggingface:2}},'counts describe the board that stays');
+  assert.deepEqual(older,{stored:false,reason:'older',syncedAt:changed.syncedAt,revision:2,counts:{workflows:1,github:3,huggingface:2}},'counts describe the board that stays');
   assert.equal(f.service.saveSnapshot(f.admin,snapshotInput({generatedAt:'2026-12-02T04:10:00.000Z'})).revision,3);
   assert.equal(f.store.get(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID).revision,3);assert.equal(f.service.getSnapshot(f.admin).revision,3);
   // 판 번호가 없던 예전 판을 읽으면 번호는 비어 있고, 그다음 판은 1부터 센다
@@ -409,7 +409,7 @@ test('the real company server serves the board API and screen files to an admin 
       assert.equal(read.body.revision,1);
       // 같은 판을 다시 보내면 저장하지 않고 동기화 시각과 판 번호를 그대로 둔다(GA4)
       const resent=await call(tool,'/api/workflow-board/snapshot','POST',board);
-      assert.equal(resent.status,200);assert.deepEqual([resent.body.stored,resent.body.syncedAt,resent.body.revision],[false,pushed.body.syncedAt,1]);
+      assert.equal(resent.status,200);assert.deepEqual([resent.body.stored,resent.body.reason,resent.body.syncedAt,resent.body.revision],[false,'same',pushed.body.syncedAt,1]);
       assert.equal((await call(tool,'/api/workflow-board?x=1')).status,400);
       assert.equal((await call(tool,'/api/workflow-board/snapshot','POST',{version:1})).status,400);
       // 본문 한도는 HTTP에서 바이트로 잰다(GB2). 작은 정상 판 앞뒤를 JSON 공백으로 채워 크기만 다르게 한다.
@@ -1002,4 +1002,125 @@ test('r1 GA2·GA3: status shows data basis when synced over 2m after generation,
   f.context.__testSaved=f.context.wfbSaveScroll({querySelectorAll:sel=>sel.includes('drawer')?[drawerEl]:[]});
   f.context.wfbRestoreScroll({querySelectorAll:sel=>sel.includes('drawer')?[drawerElAfter]:[]},f.context.__testSaved);
   assert.equal(drawerElAfter.scrollTop,240,'drawer scrollTop is restored across repaints');
+});
+
+// ── r2 설계 검토(.tmp/검수/ws-workflow-board-20261202-설계검토.md)의 고칠 것 네 건 ──
+test('r2 1: a secret name behind a ; in a link query drops the whole link, & secrets are still cut out, and harmless ; queries stay as they are',t=>{
+  for(const bad of [
+    'https://example.com/cb?next=1;token=abcd1234',
+    'https://example.com/cb?next=1;%74oken=abcd1234&apiKey=secret',
+    // & 비밀 칸을 지우면 남은 값의 ;가 %3B로 바뀌므로, 지우기 전에 본 ; 조각으로 막는다
+    'https://example.com/cb?apiKey=secret&next=1;session=abc',
+    'https://example.com/cb?a=1&b=2;x=3;access_token=zzz#frag',
+    'https://example.com/cb?next=1;%2573ession=abc',
+  ])assert.equal(workflowBoardLink(bad),'',bad);
+  assert.equal(workflowBoardLink('https://example.com/cb?token=secret&page=2'),'https://example.com/cb?page=2');
+  assert.equal(workflowBoardLink('https://example.com/cb?next=1;page=2'),'https://example.com/cb?next=1;page=2');
+  assert.equal(workflowBoardLink('https://example.com/cb?next=1;keyword=x;design=y'),'https://example.com/cb?next=1;keyword=x;design=y','lookalike names behind ; stay');
+  // & 비밀 칸만 지우면 남은 ;는 값 속 글자(%3B)로 남는다
+  assert.equal(workflowBoardLink('https://example.com/cb?token=secret&next=1;page=2'),'https://example.com/cb?next=1%3Bpage%3D2');
+  // 글 속 주소 가림과 같은 결이다. 글에서는 값을 가리고, 링크 칸에서는 링크째 버린다
+  assert.equal(workflowBoardMask('https://example.com/cb?next=1;token=abcd1234'),'https://example.com/cb?next=1;token=[비공개키]');
+  // 2000자 한도는 제어 문자를 지운 글로 재고, 짝 없는 대리 문자가 있어도 링크를 안전하게 만든다
+  const long='https://example.com/'+'a'.repeat(1980);
+  assert.equal(workflowBoardLink(long+'\u0007'.repeat(50)),long,'control characters do not count toward the limit');
+  assert.equal(workflowBoardLink(long+'b'),'');
+  assert.equal(workflowBoardLink('https://example.com/a\ud800'),'https://example.com/a%EF%BF%BD');
+  const f=fixture(t);
+  f.service.saveSnapshot(f.admin,snapshotInput({github:[{id:'g1',name:'tool',sourceUrl:'https://example.com/cb?next=1;token=abcd1234',homepage:'https://example.com/cb?next=1;page=2'}]}));
+  const g=f.service.getSnapshot(f.admin).snapshot.github[0];
+  assert.deepEqual([g.sourceUrl,g.homepage],['','https://example.com/cb?next=1;page=2']);
+  assert.equal(JSON.stringify(f.store.get(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID)).includes('abcd1234'),false);
+});
+
+test('r2 2: values after quoted names in JSON dumps and JS objects are hidden, the fields around them stay, and curl and empty headers keep their old shape',t=>{
+  assert.equal(workflowBoardMask('{"password": "hunter2", "Cookie": "sid=abc", "Authorization": "Basic dXNlcjpwYXNz", "ok": 1}'),
+    '{"password": [비공개키], "Cookie": [비공개키], "Authorization": [비공개키], "ok": 1}');
+  for(const [input,expected] of [
+    ["{'password': 'hunter2', 'Set-Cookie': 'sid=abc; Path=/', 'Authorization': 'Bearer abc.def', ok: 1}","{'password': [비공개키], 'Set-Cookie': [비공개키], 'Authorization': [비공개키], ok: 1}"],
+    // 따옴표 값 안의 이스케이프 따옴표는 값의 일부다
+    ['{"api_key":"a\\"b","next":2}','{"api_key":[비공개키],"next":2}'],
+    ['{"Cookie": "a=\\"b\\"; c=d", "ok": 1}','{"Cookie": [비공개키], "ok": 1}'],
+    // 따옴표 없는 값은 } , ] 앞에서 멈춘다
+    ['{password: hunter2}','{password: [비공개키]}'],
+    ['{"set-cookie":sid,"next":[1]}','{"set-cookie":[비공개키],"next":[1]}'],
+    ['{\n  "accessToken": "synthetic-token",\n  "Authorization": "Token abc",\n  "page": 2\n}','{\n  "accessToken": [비공개키],\n  "Authorization": [비공개키],\n  "page": 2\n}'],
+    // curl 머리말과 줄 단위 머리말은 예전 꼴 그대로다. Authorization은 닫는 " 앞에서 멈춘다
+    ['curl -H "Authorization: Basic dXNlcjpwYXNz" https://example.com','curl -H "Authorization: [비공개키]" https://example.com'],
+    ['curl -H "Cookie: sid=abc; csrf=def" https://example.com','curl -H "Cookie: [비공개키]" https://example.com'],
+    ["curl -H 'Cookie: sid=abc; csrf=def' https://example.com","curl -H 'Cookie: [비공개키]' https://example.com"],
+    ['Set-Cookie: session=abc; Path=/; HttpOnly','Set-Cookie: [비공개키]'],
+    ['Authorization: Bearer synthetic-bearer-value','Authorization: [비공개키]'],
+    // 빈 머리말은 다음 줄을 먹지 않는다
+    ['Cookie:\nAccept: application/json','Cookie:\nAccept: application/json'],
+    ['Authorization:\nAccept: application/json','Authorization:\nAccept: application/json'],
+    ['{"Cookie":\n"Accept": "application/json"}','{"Cookie":\n"Accept": "application/json"}'],
+    ['{"Authorization":\n"Accept": "application/json"}','{"Authorization":\n"Accept": "application/json"}'],
+    // 이름 끝이 비밀 낱말이 아니면 그대로다
+    ['{"max_tokens": 100, "tokenizer": "bert", "cookieConsent": true}','{"max_tokens": 100, "tokenizer": "bert", "cookieConsent": true}'],
+  ])assert.equal(workflowBoardMask(input),expected,input);
+  const f=fixture(t);
+  f.service.saveSnapshot(f.admin,snapshotInput({workflows:[{id:'w1',name:'로그',description:'요청 실패 {"password": "synthetic-pass", "Cookie": "sid=synthetic-cookie", "Authorization": "Basic c3ludGhldGlj", "ok": 1}'}]}));
+  const stored=JSON.stringify(f.store.get(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID));
+  for(const leak of ['synthetic-pass','synthetic-cookie','c3ludGhldGlj'])assert.equal(stored.includes(leak),false,leak);
+  assert.equal(f.service.getSnapshot(f.admin).snapshot.workflows[0].description,'요청 실패 {"password": [비공개키], "Cookie": [비공개키], "Authorization": [비공개키], "ok": 1}');
+});
+
+test('r2 3: masking finishes on the whole text before the 4000-character cut, so a key or mail address across the edge leaves no piece and an emoji across the edge leaves no broken half',()=>{
+  const max=WORKFLOW_BOARD_LIMITS.text;
+  // 열쇠가 3984자에서 시작한다. 먼저 자르면 sk- 뒤 13자만 남아 모양 문턱(20자) 밑이라 그대로 새던 자리다
+  const head='a '.repeat((max-16)/2),key='sk-'+'Z'.repeat(40);
+  assert.equal(head.length,max-16);
+  const cut=workflowBoardMask(head+key+' '+'b'.repeat(100));
+  assert.equal(cut,head+'[비공개키] '+'b'.repeat(max-head.length-7));
+  assert.equal(cut.length,max);assert.equal(/sk-|ZZZ/.test(cut),false);
+  // 경계에 걸친 메일 주소도 통째로 가린다(먼저 자르면 someone@ex만 남아 메일 모양이 아니게 된다)
+  const mailHead='a '.repeat((max-10)/2);
+  assert.equal(workflowBoardMask(mailHead+'someone@example.com 뒤 글'),mailHead+'[계정] 뒤 글');
+  // 이모지가 경계에 걸치면 앞 반쪽도 떼고, 경계 안에 다 들어오면 그대로 둔다
+  const emoji='\u{1F600}';
+  const split=workflowBoardMask('a'.repeat(max-1)+emoji+'b');
+  assert.equal(split,'a'.repeat(max-1));assert.equal(split.isWellFormed(),true);
+  const whole=workflowBoardMask('a'.repeat(max-2)+emoji+'b'.repeat(10));
+  assert.equal(whole,'a'.repeat(max-2)+emoji);assert.equal(whole.length,max);
+  // 원래 글의 짝 없는 대리 문자는 바꿔 두고, 제어 문자는 자르기 전에 지워 한도를 차지하지 않는다
+  assert.equal(workflowBoardMask('x\ud800y'),'x�y');
+  assert.equal(workflowBoardMask('\u0007'.repeat(10)+'a'.repeat(max)),'a'.repeat(max));
+  // 붙어 이어진 메일 주소도 빠짐없이 가린다
+  assert.equal(workflowBoardMask('a@b.co-c@d.com, x@y.org'),'[계정], [계정]');
+});
+
+test('r2 3: masking the whole text stays linear, so long runs without a mail address, long scheme-like runs and long backslash runs in quotes finish at once',()=>{
+  const B='\\',n=400000;
+  const inputs=['a'.repeat(n)+'@','x@'+'a.'.repeat(n/2),'a.'.repeat(n/2)+'@x','a-'.repeat(n/2)+'://',
+    '"Cookie: '+B.repeat(n),"'Cookie: "+B.repeat(n),'{"Cookie": "'+B.repeat(n),'{"password": "'+B.repeat(n),"{'api_key': '"+B.repeat(n),'{"Authorization": "'+B.repeat(n)];
+  for(const text of inputs){
+    // 되짚기가 폭증하면 시험이 멈춰 버리지 않고 vm 시간 제한에 걸려 실패로 알린다
+    const out=vm.runInNewContext('mask(text)',{mask:workflowBoardMask,text},{timeout:5000});
+    assert.ok(out.length<=WORKFLOW_BOARD_LIMITS.text,text.slice(0,20));
+  }
+  // 본문 한도에 가까운 글 하나도 저장 정규화를 바로 지난다
+  const big=snapshotInput({workflows:[{id:'w1',name:'긴 글',description:'a.'.repeat(900000)+'@x'}]});
+  const snap=vm.runInNewContext('normalize(big,{now})',{normalize:normalizeWorkflowBoardSnapshot,big,now:NOW},{timeout:5000});
+  assert.equal(snap.workflows[0].description.length,WORKFLOW_BOARD_LIMITS.text);
+});
+
+test('r2 4: a refused save says why, older for an earlier board and same for the same board sent again, while a stored save keeps its shape',async t=>{
+  const f=fixture(t),counts={workflows:2,github:3,huggingface:2};
+  const first=f.service.saveSnapshot(f.admin,snapshotInput());
+  assert.deepEqual(first,{stored:true,syncedAt:f.iso(),revision:1,counts});
+  f.advance(60000);
+  assert.deepEqual(f.service.saveSnapshot(f.admin,snapshotInput()),{stored:false,reason:'same',syncedAt:first.syncedAt,revision:1,counts});
+  assert.equal(f.service.saveSnapshot(f.admin,snapshotInput({generatedAt:'2026-12-02T13:00:00+09:00'})).reason,'same','the same instant written in another zone');
+  assert.deepEqual(f.service.saveSnapshot(f.admin,snapshotInput({generatedAt:'2026-12-02T03:59:59.999999999Z',workflows:[]})),{stored:false,reason:'older',syncedAt:first.syncedAt,revision:1,counts});
+  assert.equal(f.service.saveSnapshot(f.admin,snapshotInput({generatedAt:'2026-12-02T03:00:00Z'})).reason,'older','an earlier board is older even with the same content');
+  assert.deepEqual(f.service.saveSnapshot(f.admin,snapshotInput({workflows:[]})),{stored:true,syncedAt:f.iso(),revision:2,counts:{workflows:0,github:3,huggingface:2}},
+    'the same time with new content is stored, without a reason');
+  // 라우트도 까닭을 그대로 전한다
+  const {call}=routeHarness(t);
+  const post=payload=>call({method:'POST',path:'/api/workflow-board/snapshot',payload});
+  assert.equal((await post(snapshotInput())).payload.stored,true);
+  const again=await post(snapshotInput()),older=await post(snapshotInput({generatedAt:'2026-12-02T03:00:00Z'}));
+  assert.deepEqual([again.status,again.payload.stored,again.payload.reason],[200,false,'same']);
+  assert.deepEqual([older.status,older.payload.stored,older.payload.reason],[200,false,'older']);
 });
