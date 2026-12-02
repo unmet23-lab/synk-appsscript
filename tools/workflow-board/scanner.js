@@ -93,8 +93,18 @@ function formatIsoKst(isoOrMs) {
   return d.toISOString().slice(0, 16).replace('T', ' ');
 }
 
+function linkedModelFile(file, modelRoot) {
+  if (!modelRoot) return null;
+  try {
+    const target = fs.realpathSync(file);
+    const relative = path.relative(modelRoot, target);
+    if (!path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..' && safeStat(target)?.isFile()) return target;
+  } catch { /* 끊긴 링크는 용량에 더하지 않는다. */ }
+  return null;
+}
+
 /** 폴더 용량과 최근 수정 시각을 빠르게 계산한다. */
-function measureDir(dirPath, { maxDepth = 5, maxEntries = 6000, skipSet = SKIP_DIRS, hardlinks } = {}) {
+function measureDir(dirPath, { maxDepth = 5, maxEntries = 6000, skipSet = SKIP_DIRS, hardlinks, modelRoot } = {}) {
   let bytes = 0;
   let files = 0;
   let sharedBytes = 0;
@@ -140,7 +150,12 @@ function measureDir(dirPath, { maxDepth = 5, maxEntries = 6000, skipSet = SKIP_D
       }
       if (skipSet && skipSet.has(entry.name)) continue;
       const full = path.join(dir, entry.name);
-      if (entry.isSymbolicLink()) continue;
+      if (entry.isSymbolicLink()) {
+        const target = linkedModelFile(full, modelRoot);
+        const st = target && safeStat(target);
+        if (st?.isFile()) countFile(target, st);
+        continue;
+      }
       if (entry.isDirectory()) {
         if (depth < maxDepth) stack.push({ dir: full, depth: depth + 1 });
       } else if (entry.isFile()) {
@@ -246,10 +261,51 @@ function parseSimpleToml(text) {
   return out;
 }
 
-function checkedScheduleRegistry(items) {
+// 파일 기반 구버전은 실행기가 없어도 읽을 수 있으므로, 해석하지 못하는 주기로 가동을 단정하지 않는다.
+function hasCodexRecurrence(value) {
+  if (typeof value !== 'string' || /[^A-Za-z0-9:;=,+-]/.test(value)) return false;
+  const fields = new Map();
+  const ranges = { BYSECOND: [0, 60], BYMINUTE: [0, 59], BYHOUR: [0, 23], BYMONTH: [1, 12],
+    BYMONTHDAY: [-31, 31], BYWEEKNO: [-53, 53], BYYEARDAY: [-366, 366], BYSETPOS: [-366, 366] };
+  const weekday = /^(MO|TU|WE|TH|FR|SA|SU)$/;
+  for (const part of value.replace(/^RRULE:/i, '').toUpperCase().split(';')) {
+    const match = /^([A-Z]+)=([A-Z0-9+,-]+)$/.exec(part);
+    if (!match || fields.has(match[1])) return false;
+    const [, key, val] = match;
+    fields.set(key, val);
+    if (key === 'FREQ') {
+      if (!/^(SECONDLY|MINUTELY|HOURLY|DAILY|WEEKLY|MONTHLY|YEARLY)$/.test(val)) return false;
+    } else if (key === 'INTERVAL' || key === 'COUNT') {
+      if (!/^\d+$/.test(val) || Number(val) < 1 || Number(val) > 2147483647) return false;
+    } else if (key === 'WKST') {
+      if (!weekday.test(val)) return false;
+    } else if (key === 'BYDAY') {
+      if (!val.split(',').every((day) => weekday.test(day) ||
+        (/^[+-]?\d{1,2}(MO|TU|WE|TH|FR|SA|SU)$/.test(day) && +day.slice(0, -2) !== 0 && Math.abs(+day.slice(0, -2)) <= 53))) return false;
+    } else if (key === 'UNTIL') {
+      const date = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)Z?)?$/.exec(val);
+      if (!date) return false;
+      const iso = date[1] + '-' + date[2] + '-' + date[3] + 'T' + (date[4] || '00') + ':' + (date[5] || '00') + ':' + (date[6] || '00') + 'Z';
+      if (!Number.isFinite(Date.parse(iso)) || new Date(iso).toISOString().slice(0, 19) !== iso.slice(0, 19)) return false;
+    } else if (Object.hasOwn(ranges, key)) {
+      const [min, max] = ranges[key];
+      if (!val.split(',').every((v) => /^[+-]?\d+$/.test(v) && +v >= min && +v <= max && (min >= 0 || +v !== 0))) return false;
+    } else return false;
+  }
+  const frequency = fields.get('FREQ');
+  if (!frequency || (fields.has('COUNT') && fields.has('UNTIL'))) return false;
+  if (fields.has('BYWEEKNO') && frequency !== 'YEARLY') return false;
+  if (fields.has('BYYEARDAY') && ['DAILY', 'WEEKLY', 'MONTHLY'].includes(frequency)) return false;
+  if (fields.has('BYMONTHDAY') && frequency === 'WEEKLY') return false;
+  if (/\d/.test(fields.get('BYDAY') || '') && (!['MONTHLY', 'YEARLY'].includes(frequency) || fields.has('BYWEEKNO'))) return false;
+  return !fields.has('BYSETPOS') || [...fields.keys()].some(key => key.startsWith('BY') && key !== 'BYSETPOS');
+}
+
+function checkedScheduleRegistry(items, fileIds = false) {
   const ids = new Set();
   for (const row of items) {
     if (typeof row?.id !== 'string' || !row.id || ids.has(row.id)) return { state: 'unavailable', items: [] };
+    if (fileIds && (row.id === '.' || row.id === '..' || /[\\/:\x00]/.test(row.id))) return { state: 'unavailable', items: [] };
     ids.add(row.id);
   }
   return { state: 'read', items };
@@ -274,6 +330,10 @@ function readCodexAutomations(codexHome, homeDir) {
       const file = path.join(dir, entry.name, 'automation.toml');
       if (!fs.statSync(file, { throwIfNoEntry: false })) continue;
       const row = parseSimpleToml(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+      // 구버전의 중지된 heartbeat는 주기를 저장하지 않아도 ID와 종류로 확인된다.
+      const pausedHeartbeat = row.status === 'PAUSED' && row.kind === 'heartbeat' && row.id === entry.name && !row.rrule;
+      if (typeof row.name !== 'string' || !row.name.trim() || (row.id !== undefined && row.id !== entry.name) ||
+          !['ACTIVE', 'PAUSED'].includes(row.status) || !(hasCodexRecurrence(row.rrule) || pausedHeartbeat)) return { state: 'unavailable', items: [] };
       const label = path.relative(path.join(homeDir, '.codex'), codexHome) ? 'CODEX_HOME' : '~/.codex';
       rows.push({ ...row, id: row.id || entry.name, source: `${label}/automations/${entry.name}/automation.toml` });
     }
@@ -290,22 +350,24 @@ function readRegisteredSkill(task, configDir, repoRoot) {
   const generic = { codePath: 'Claude 앱에 등록한 사용자 지정 지시문', metadata: {}, missing: false };
   if (typeof file !== 'string' || !path.isAbsolute(file) || /^[/\\]{2}/.test(file)) return generic;
   const trusted = [
-    [path.join(configDir, 'scheduled-tasks'), 'Claude 설정/scheduled-tasks'],
-    [path.join(configDir, 'skills'), 'Claude 설정/skills'],
-    [path.join(repoRoot, '.claude', 'skills'), '저장소/.claude/skills'],
+    [configDir, 'scheduled-tasks', 'Claude 설정/scheduled-tasks'],
+    [configDir, 'skills', 'Claude 설정/skills'],
+    [repoRoot, path.join('.claude', 'skills'), '저장소/.claude/skills'],
   ];
   const within = (dir, target) => {
     const rel = path.relative(dir, target);
     return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
   };
   const isFile = safeStat(file)?.isFile() === true;
-  for (const [dir, label] of trusted) {
+  for (const [base, suffix, label] of trusted) {
+    const dir = path.join(base, suffix);
     if (!within(dir, file) || path.basename(file).toLowerCase() !== 'skill.md') continue;
     const codePath = `${label}/${path.relative(dir, file).split(path.sep).join('/')}`;
     if (!isFile) return { codePath, metadata: {}, missing: true };
     try {
       const target = fs.realpathSync(file);
-      if (within(fs.realpathSync(dir), target) && path.basename(target).toLowerCase() === 'skill.md') {
+      const expectedDir = path.join(fs.realpathSync(base), suffix);
+      if (within(expectedDir, target) && path.basename(target).toLowerCase() === 'skill.md') {
         return { codePath, metadata: parseSkillFrontmatter(safeReadText(target)), missing: false };
       }
     } catch { /* 확인할 수 없는 대상은 내용을 읽지 않는다. */ }
@@ -593,8 +655,7 @@ function scanWorkflows(opts) {
     claudeDocMap.set(label, row);
   }
   for (const task of claudeRegistry.items) {
-    const id = task?.id;
-    if (typeof id !== 'string' || !id || id === '.' || id === '..' || /[\\/:\x00]/.test(id)) continue;
+    const id = task.id;
     const skill = readRegisteredSkill(task, claudeConfigDir, repoRoot);
     const fm = skill.metadata;
     const docMatch = claudeDocMap.get(id);
@@ -1069,13 +1130,15 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
 
   // 12-B. D:\SYNK-LoRA\models 로컬 가중치 폴더
   const modelsDir = path.join(loraRoot, 'models');
+  let modelRoot;
+  try { modelRoot = fs.realpathSync(modelsDir); } catch { /* 로컬 모델이 없는 PC */ }
   const hardlinks = new Set();
   for (const entry of safeReadDir(modelsDir)) {
     if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
     const subDir = path.join(modelsDir, entry.name);
     if (['Z-Image-Turbo', 'Qwen3-ForcedAligner-0.6B'].includes(entry.name)) {
       const repoId = entry.name === 'Z-Image-Turbo' ? 'Tongyi-MAI/Z-Image-Turbo' : 'Qwen/Qwen3-ForcedAligner-0.6B';
-      const stats = measureDir(subDir, { maxDepth: 4, maxEntries: 2000, skipSet: null, hardlinks });
+      const stats = measureDir(subDir, { maxDepth: 4, maxEntries: 2000, skipSet: null, hardlinks, modelRoot });
       addModel({
         id: `lora:dir:${entry.name}`,
         kind: 'lora-model',
@@ -1093,17 +1156,9 @@ function scanHuggingFaceAssets(opts, isReferenced, allowedPaths) {
     if (children.length === 0) continue;
     for (const child of children) {
       const cPath = path.join(subDir, child.name);
-      let sizePath = cPath;
-      if (child.isSymbolicLink()) {
-        // 모델 루트 안의 파일 별칭만 보존한다. 디렉터리 링크와 바깥 경로는 따라가지 않는다.
-        try {
-          const target = fs.realpathSync(cPath);
-          const relative = path.relative(fs.realpathSync(modelsDir), target);
-          if (path.isAbsolute(relative) || relative.split(path.sep)[0] === '..' || !safeStat(target)?.isFile()) continue;
-          sizePath = target;
-        } catch { continue; }
-      }
-      const stats = measureDir(sizePath, { maxDepth: 3, maxEntries: 1500, skipSet: null, hardlinks });
+      const sizePath = child.isSymbolicLink() ? linkedModelFile(cPath, modelRoot) : cPath;
+      if (!sizePath) continue;
+      const stats = measureDir(sizePath, { maxDepth: 3, maxEntries: 1500, skipSet: null, hardlinks, modelRoot });
       if (!stats.bytes && !stats.sharedBytes && !child.isDirectory()) continue;
       addModel({
         id: `lora:${entry.name}:${child.name}`,
@@ -1154,7 +1209,9 @@ function scanAll(options = {}) {
   const ollamaRoot = options.ollamaRoot || process.env.OLLAMA_MODELS || (fs.existsSync('D:\\data\\.ollama\\models') ? 'D:\\data\\.ollama\\models' : path.join(homeDir, '.ollama', 'models'));
   const rsiDir = options.rsiDir || process.env.SYNK_RSI_DIR || path.join(localAppData, 'synk', 'rsi');
   const realProfile = !options.homeDir && !options.localAppData;
-  const collectDir = options.collectDir || (realProfile && process.env.SYNK_COLLECT_DIR) || path.join(공용작업본(repoRoot), '.tmp', '수집');
+  const currentAppData = !options.localAppData || (process.env.LOCALAPPDATA &&
+    path.relative(path.toNamespacedPath(options.localAppData), path.toNamespacedPath(process.env.LOCALAPPDATA)) === '');
+  const collectDir = options.collectDir || (!options.homeDir && currentAppData && process.env.SYNK_COLLECT_DIR) || path.join(공용작업본(repoRoot), '.tmp', '수집');
   const codexHome = options.codexHome || (realProfile && process.env.CODEX_HOME) || path.join(homeDir, '.codex');
   const codexRegistry = readCodexAutomations(codexHome, homeDir);
   const claudeConfigDir = (realProfile && process.env.CLAUDE_CONFIG_DIR) || path.join(homeDir, '.claude');
@@ -1164,9 +1221,9 @@ function scanAll(options = {}) {
     SYNK_CLAUDE_SESSIONS: realProfile && process.env.SYNK_CLAUDE_SESSIONS,
   });
   const hasClaudeSchedules = claudeData.앱자료있음 || fs.existsSync(path.join(claudeConfigDir, 'scheduled-tasks'));
-  const claudeRegistry = claudeData.예약 === null
+  const claudeRegistry = claudeData.예약 === null || claudeData.꺼짐 === null
     ? { state: hasClaudeSchedules ? 'unavailable' : 'absent', items: [] }
-    : checkedScheduleRegistry(claudeData.예약);
+    : checkedScheduleRegistry(claudeData.예약, true);
   claudeRegistry.꺼짐 = claudeData.꺼짐;
 
   const allowedPaths = new Map();

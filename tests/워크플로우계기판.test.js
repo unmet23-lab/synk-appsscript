@@ -194,6 +194,55 @@ describe('워크플로우 통합 계기판', () => {
     assert.equal(rows.get('codex-auto:reminder').schedule, '2026-12-15 20:10 1회');
   });
 
+  it('손상된 예약 원천을 구분하고 지정한 스킬 폴더 밖의 설명을 싣지 않는다', (t) => {
+    const env = makeTempEnv();
+    t.after(() => fs.rmSync(env.root, { recursive: true, force: true }));
+    const opts = { repoRoot: env.repo, homeDir: env.home, localAppData: env.localAppData, loraRoot: env.lora,
+      ollamaRoot: env.ollama, winTasksResult: { available: true, items: [] } };
+    const read = () => scanner.scanAll(opts).snapshot.workflows;
+    const registry = path.join(env.registryDir, 'scheduled-tasks.json');
+    const setTask = (id, filePath) => fs.writeFileSync(registry, JSON.stringify({
+      scheduledTasks: [{ id, enabled: true, cronExpression: '0 9 * * *', filePath }],
+    }));
+    const fresh = path.join(path.dirname(env.registryDir), 'fresh-profile');
+    fs.mkdirSync(fresh);
+    const freshFile = path.join(fresh, 'scheduled-tasks.json');
+    fs.writeFileSync(freshFile, JSON.stringify({ scheduledTasks: [], recordedSkips: {} }));
+    fs.utimesSync(freshFile, new Date(Date.now() + 60000), new Date(Date.now() + 60000));
+    const conflicting = read();
+    assert.ok(conflicting.some(w => w.id === 'source:claude-schedules'));
+    assert.ok(!conflicting.some(w => w.id === 'claude-sched:test-sched'));
+    fs.writeFileSync(path.join(fresh, 'local_prior.json'), '{}');
+    assert.ok(!read().some(w => w.id === 'claude-sched:test-sched'));
+    fs.rmSync(fresh, { recursive: true, force: true });
+    fs.writeFileSync(path.join(env.home, '.codex', 'automations', 'synk', 'automation.toml'), 'name = "SYNK"\n');
+    setTask('invalid/id');
+    const partial = read();
+    assert.ok(partial.some(w => w.id === 'source:gpt-schedules'));
+    assert.ok(partial.some(w => w.id === 'source:claude-schedules'));
+    const toml = path.join(env.home, '.codex', 'automations', 'synk', 'automation.toml');
+    for (const fields of ['status = "ACTIVE"', 'status = "ACTIVE"\nrrule = "FREQ=BROKEN"', 'status = "ACTIVE"\nrrule = "RRULE:FREQ=DAILY;INTERVAL=oops"',
+      'status = "ACTIVE"\nrrule = "RRULE:FREQ=DAıLY"',
+      'id = "wrong"\nkind = "heartbeat"\nstatus = "PAUSED"', 'id = "synk"\nkind = "cron"\nstatus = "PAUSED"']) {
+      fs.writeFileSync(toml, 'name = "SYNK"\n' + fields + '\n');
+      assert.ok(read().some(w => w.id === 'source:gpt-schedules'), fields);
+    }
+    fs.writeFileSync(toml, 'name = "SYNK"\nstatus = "ACTIVE"\nrrule = "RRULE:FREQ=DAILY;INTERVAL=1"\n');
+    assert.equal(read().find(w => w.id === 'codex-auto:synk').status, 'active');
+    const custom = path.join(env.home, '.claude', 'skills');
+    const outside = path.join(env.root, 'test-folder');
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, 'SKILL.md'), '---\ndescription: 다른 폴더의 문구\n---');
+    fs.symlinkSync(outside, custom, 'junction');
+    setTask('test-sched', path.join(custom, 'SKILL.md'));
+    assert.doesNotMatch(JSON.stringify(read()), /다른 폴더의 문구/);
+    const config = path.join(env.localAppData, 'Claude-Data', 'profile', 'claude_desktop_config.json');
+    fs.writeFileSync(config, '{');
+    const unknown = read();
+    assert.ok(unknown.some(w => w.id === 'source:claude-schedules'));
+    assert.ok(!unknown.some(w => w.id === 'claude-sched:test-sched'));
+  });
+
   it('가운뎃점·줄표 없이 쉬운 UI 문구를 생성하고 마스킹한다', () => {
     assert.equal(scanner.uiText('테스트 · 설명 — 완료'), '테스트, 설명, 완료');
     const masked = scanner.maskDisplay('C:\\Users\\tester\\secret\\a.txt test@example.com sk-ant-1234567890abcdef', 'C:\\Users\\tester');
@@ -299,6 +348,12 @@ describe('워크플로우 통합 계기판', () => {
         throw err;
       }
       fs.symlinkSync(path.join(env.repo, 'docs', '_ops', '관문_자동화.md'), path.join(dir, 'external'), 'file');
+      const models = path.dirname(dir);
+      const nested = path.join(models, 'Z-Image-Turbo', 'text_encoder');
+      fs.mkdirSync(nested, { recursive: true });
+      const weights = path.join(models, 'other.safetensors');
+      fs.writeFileSync(weights, Buffer.alloc(1234));
+      fs.symlinkSync(weights, path.join(nested, 'model.safetensors'), 'file');
       const { snapshot, allowedPaths } = scanner.scanAll({
         repoRoot: env.repo, homeDir: env.home, localAppData: env.localAppData,
         loraRoot: env.lora, ollamaRoot: env.ollama, skipWindowsTasks: true,
@@ -307,6 +362,7 @@ describe('워크플로우 통합 계기판', () => {
       assert.deepEqual(rows.map(a => a.name).sort(), ['text_encoders/alias.safetensors', 'text_encoders/model.safetensors']);
       assert.ok(rows.every(a => allowedPaths.has(a.id)));
       assert.equal(rows.reduce((sum, a) => sum + a.sizeBytes, 0), 8192);
+      assert.equal(snapshot.huggingfaceAssets.find(a => a.id === 'lora:dir:Z-Image-Turbo').sizeBytes, 1234);
     } finally {
       fs.rmSync(env.root, { recursive: true, force: true });
     }

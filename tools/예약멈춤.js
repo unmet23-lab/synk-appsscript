@@ -121,17 +121,27 @@ function 조직폴더들(뿌리들) {
  * 가장 늦게 바뀐 scheduled-tasks.json의 작업 목록(작업마다 앱이 건너뛴 기록 recordedSkips[id] = [{ at, reason }]을 「건너뜀」으로 붙인다).
  * 쓰는 중이라 못 읽으면 다음 사본. 하나도 못 읽으면 null.
  */
-function 정의읽기(폴더들) {
+function 정의읽기(폴더들, 새프로필구분 = false) {
   const 후보 = 폴더들.map((p) => path.join(p, 'scheduled-tasks.json')).map((f) => ({ f, t: 바뀐시각(f) }))
     .filter((x) => x.t).sort((a, b) => b.t - a.t);
+  let 새프로필수 = 0;
   for (const { f } of 후보) {
     try {
       const j = JSON.parse(fs.readFileSync(f, 'utf8'));
       const 건너뜀 = (j.recordedSkips && typeof j.recordedSkips === 'object') ? j.recordedSkips : {};
-      if (Array.isArray(j.scheduledTasks)) return j.scheduledTasks.map((t) => ({ ...t, 건너뜀: Array.isArray(건너뜀[t.id]) ? 건너뜀[t.id] : [] }));
+      if (!Array.isArray(j.scheduledTasks)) continue;
+      // 첫 로그인 때 생긴 빈 사본은 작업 중인 다른 계정의 예약을 지운 기록이 아니다.
+      if (새프로필구분 && 후보.length > 1 && !j.scheduledTasks.length && !Object.keys(건너뜀).length &&
+          !목록(path.dirname(f)).some((name) => /^local_.*\.json$/i.test(name))) {
+        새프로필수++;
+        continue;
+      }
+      // 더 최근의 빈 등록부와 다른 사본의 예약이 충돌하면 어느 쪽도 현재 상태로 올리지 않는다.
+      if (새프로필수 && j.scheduledTasks.length) return null;
+      return j.scheduledTasks.map((t) => ({ ...t, 건너뜀: Array.isArray(건너뜀[t.id]) ? 건너뜀[t.id] : [] }));
     } catch { /* 미러·앱이 쓰는 중 */ }
   }
-  return null;
+  return 새프로필수 > 0 && 새프로필수 === 후보.length ? [] : null;
 }
 
 /** 앱이 회차를 건너뛸 때 적는 까닭(app.asar 3.1623의 건너뜀 열거값). */
@@ -169,16 +179,22 @@ function 실행기록읽기(폴더들, 이후ms) {
 }
 
 /** 앱 설정(claude-code-sessions 옆 claude_desktop_config.json)에서 Code 탭 예약 작업을 꺼 두었는지. */
-function 예약꺼졌나(뿌리들) {
-  return 뿌리들.some((뿌리) => {
-    try { return JSON.parse(fs.readFileSync(path.join(path.dirname(뿌리), 'claude_desktop_config.json'), 'utf8')).preferences?.ccdScheduledTasksEnabled === false; } catch { return false; }
-  });
+function 예약꺼졌나(뿌리들, 읽기실패값 = false) {
+  let 실패 = false;
+  for (const 뿌리 of 뿌리들) {
+    try {
+      const 파일 = path.join(path.dirname(뿌리), 'claude_desktop_config.json');
+      const 설정 = JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^\uFEFF/, ''));
+      if (설정.preferences?.ccdScheduledTasksEnabled === false) return true;
+    } catch (e) { if (e.code !== 'ENOENT') 실패 = true; }
+  }
+  return 실패 ? 읽기실패값 : false;
 }
 
 /** 계기판은 앱이 등록한 예약과 전역 스위치만 읽는다. 세션 원문이나 감시·알림은 열지 않는다. */
 function 예약등록부읽기(환경 = process.env) {
   const 뿌리들 = 세션뿌리후보(환경);
-  return { 예약: 정의읽기(조직폴더들(뿌리들)), 꺼짐: 예약꺼졌나(뿌리들), 앱자료있음: 뿌리들.length > 0 };
+  return { 예약: 정의읽기(조직폴더들(뿌리들), true), 꺼짐: 예약꺼졌나(뿌리들, null), 앱자료있음: 뿌리들.length > 0 };
 }
 
 function 살았나(pid) {
