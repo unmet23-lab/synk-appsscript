@@ -52,7 +52,7 @@ function createFeatureStore(userData,io=fs){
 
 /* 기능 목록. 둘째 기능부터 이 줄에 더한다. oss는 개발부의 「오픈소스」(조사관_오픈소스_설계.md) */
 function features(){
-  return {bizplan:require('./office-feature-bizplan.cjs'),oss:require('./office-feature-oss.cjs')};
+  return {competitors:require('./office-feature-competitors.cjs'),bizplan:require('./office-feature-bizplan.cjs'),oss:require('./office-feature-oss.cjs')};
 }
 /* 한 번 쓴 기능(설정 파일이 있는 부서)을 'oss/<부서>' 꼴로 모은다. 부서 이름을 바꿔도 줄이 남게 attached()의 used로 넘긴다(오픈소스 설계 2절) */
 async function usedFeatures(userData,member,io=fs){
@@ -86,7 +86,10 @@ function attached(department,used=new Set()){
   return out;
 }
 
-function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,departments=async()=>[]}){
+const LIGHT_MODELS=Object.freeze({claude:{model:'haiku'},codex:{model:'gpt-6-luna',effort:'low'}});
+function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,departments=async()=>[],
+  authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null}){
+  const confirmations=new Map();
   const store=createFeatureStore(userData,io);
   const T=()=>typeof tasks==='function'?tasks():tasks;
   const progress=new Map();
@@ -96,27 +99,46 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
     const all=await departments(a);
     return Array.isArray(all)?all.find(d=>d?.id===departmentId)||null:null;
   }
+  function context(a,dept,feature,current){
+    const member=a.synk_user_id, departmentId=dept.id;
+    return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,
+      quota:provider=>quota(provider,now()),departments:()=>departments(a),
+      taskRows:async()=>{
+        const result=await T()?.snapshot(a);
+        if(!result?.ok)throw fail(result?.code||'NOT_AVAILABLE');
+        return result.tasks;
+      },
+      submitFeature:(provider,{kind='read',others=false,id=null,trigger='manual',slot,prompt}={})=>
+        T()?.submitFeature(a,{id:id||randomUUID(),feature,departmentId,provider,kind,others,trigger,slot,prompt})??{ok:false,code:'NOT_AVAILABLE'},
+      submitTask:input=>T()?.submit(a,{...input,id:randomUUID()})??{ok:false,code:'NOT_AVAILABLE'}};
+  }
+  async function tick(a){
+    if(!isCurrent(a)||!await authorized(a))return;
+    const used=await usedFeatures(userData,a.synk_user_id,io);
+    for(const dept of await departments(a)){
+      if(!isCurrent(a))return;
+      if(used.has('competitors/'+dept.id))await list.competitors.due(context(a,dept,'competitors')).catch(()=>{});
+    }
+  }
   async function snapshot(a,{feature,departmentId}){
     const f=featureOf(feature);
     if(!f||!DEPT_ID.test(departmentId||''))return {ok:false,code:'VALUE'};
+    if(!await authorized(a)||!isCurrent(a))return {ok:false,code:'NOT_ALLOWED'};
     const dept=await deptOf(a,departmentId);
     if(!dept)return {ok:false,code:'NOT_FOUND'};
     try{
-      const s=await f.snapshot({store,member:a.synk_user_id,dept,io});
+      const s=await f.snapshot(context(a,dept,feature));
       return {ok:true,feature,departmentId,progress:progress.get(a.synk_user_id+'/'+feature+'/'+departmentId)||null,...s};
     }catch(e){return {ok:false,code:e.code||'STORAGE'};}
   }
   async function act(a,{feature,departmentId,action,args},current){
     const f=featureOf(feature);
     if(!f||!DEPT_ID.test(departmentId||'')||typeof action!=='string')return {ok:false,code:'VALUE'};
+    if(!await authorized(a)||!isCurrent(a))return {ok:false,code:'NOT_ALLOWED'};
     const dept=await deptOf(a,departmentId);
     if(!dept)return {ok:false,code:'NOT_FOUND'};
     try{
-      return await f.act({store,member:a.synk_user_id,dept,action,args:args&&typeof args==='object'?args:{},io,current,
-        pick,reveal,departments:()=>departments(a),
-        // 기능이 업무 id를 먼저 정할 수 있다. 말로 고치기는 그 id로 요청 파일을 적어 둔다(사업계획서 설계 검토 4b P2-4)
-        submitFeature:(provider,{kind='read',others=false,id=null}={})=>T()?T().submitFeature(a,{id:typeof id==='string'?id:randomUUID(),feature,departmentId,provider,kind,others}):{ok:false,code:'NOT_AVAILABLE'},
-        submitTask:input=>T()?T().submit(a,{...input,id:randomUUID()}):{ok:false,code:'NOT_AVAILABLE'}});
+      return await f.act({...context(a,dept,feature,current),action,args:args&&typeof args==='object'?args:{}});
     }catch(e){return {ok:false,code:e.code||'STORAGE'};}
   }
   /* 런타임이 부른다. hooks.progress는 메모리 진행만 고친다 */
@@ -124,11 +146,17 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
     const f=featureOf(spec.feature);
     if(!f)throw fail('PROVIDER');
     const k=spec.member+'/'+spec.feature+'/'+spec.departmentId;
-    const withProgress={...hooks,progress:p=>{progress.set(k,{...p,taskId:spec.id});hooks.progress?.(p);hooks.changed?.();}};
-    try{return await f.run(spec,withProgress,{...tools,store,io,gpuMemMb:()=>gpuMemMb(userData,io)});}
+    const withProgress={...hooks,progress:p=>{const pages=spec.feature==='competitors'?{...progress.get(k)?.pages,[p.pageId]:{state:p.state,fields:p.fields}}:null;
+      progress.set(k,{...p,taskId:spec.id,...(pages?{pages}:{})});hooks.progress?.(p);hooks.changed?.();}};
+    try{
+      if(spec.feature==='competitors'){
+        fetcher??=require('./office-page-fetch.cjs').createPageFetcher();
+        return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,model:LIGHT_MODELS[spec.provider]});
+      }
+      return await f.run(spec,withProgress,{...tools,store,io,gpuMemMb:()=>gpuMemMb(userData,io)});}
     finally{progress.delete(k);hooks.changed?.();}
   }
-  return {snapshot,act,run,store,attached,used:a=>usedFeatures(userData,a?.synk_user_id,io)};
+  return {snapshot,act,run,tick,store,attached,used:a=>usedFeatures(userData,a?.synk_user_id,io)};
 }
 
-module.exports={createOfficeFeatures,createFeatureStore,features,attached,usedFeatures,gpuMemMb,FEATURE_ID,DEPT_ID};
+module.exports={LIGHT_MODELS,createOfficeFeatures,createFeatureStore,features,attached,usedFeatures,gpuMemMb,FEATURE_ID,DEPT_ID};

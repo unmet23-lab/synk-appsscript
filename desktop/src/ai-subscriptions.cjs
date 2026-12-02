@@ -525,6 +525,13 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
   return {
     // 계정판을 열 때 요금표 갱신본을 뒤에서 물어본다(하루 한 번까지). 화면은 기다리지 않고, 바뀌면 알림으로 다시 그린다.
     snapshot:guard(async({refreshTools=false}={})=>{removeExpiredUsageLogs();await detectTools(refreshTools);void refreshPrices();return publicSnapshot();}),
+    // The office scheduler reads only the last observation. It does not start a quota check or a price refresh.
+    // A board that cannot be read right now (BOARD_BUSY) is "unknown" ({}), so the caller defers instead of failing.
+    officeQuota:(provider,at)=>{
+      try{return require('./office-features-due.cjs').defaultQuota({rows:rows(),tools:runtime.tools?
+        Object.fromEntries(Object.entries(runtime.tools).map(([k,v])=>[k,{installed:!!v.path}])):null},provider,at);}
+      catch{return {};}
+    },
     refreshPrices:guard(refreshPrices),
     check:guard(check),useExisting:guard(useExisting),startLogin,submitCode,cancelLogin,openLoginUrl,openInstaller,openHelp,save:guard(save),connectKey:guard(connectKey),
     autoTick:guard(autoTick),autoDue:guard(async at=>autoDue(at)),

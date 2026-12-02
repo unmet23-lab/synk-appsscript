@@ -3,6 +3,7 @@ const {randomUUID,createHash}=require('node:crypto');
 const { ID: MEMBER } = require('./site-visits.cjs');
 const { createTaskStore, submission, publicTask, editMetadata, goodId, REASONS, MAX_ANSWER, MAX_TASKS, problem } = require('./office-task-store.cjs');
 const {createSnapshotCache}=require('./office-snapshot-cache.cjs');
+const {readQuota}=require('./office-features-due.cjs');
 const {needsMailDecision,combinePlan,reviewFilter,reviewMissingMailboxes,validMissingProviders,confirmedMailExclusions}=require('./office-mail-api.cjs');
 
 const mailFilterKeys=['terms','from','after','before','folder','provider','attachment'];
@@ -113,7 +114,7 @@ function readReview(row,record,prior){
 const quoteCards=require('./office-quote-cards.cjs');
 const {quoteIntent}=require('./office-quote-thread.cjs');
 
-function createOfficeTasks({userData, current, authorized, context, run, mail=null, changed = ()=>{}, now = Date.now, store = createTaskStore(userData,undefined,mail)}) {
+function createOfficeTasks({userData, current, authorized, context, run, quota=async()=>({}), mail=null, changed = ()=>{}, now = Date.now, store = createTaskStore(userData,undefined,mail)}) {
   let queue = Promise.resolve(), closed = false, closingAccount=null;
   let snapshotAccount=null,snapshotCache=null;
   const live = new Map(), recovered = new Set(), permits = new Map(), unsaved = new Map(),preparedPlans=new Map(),mailReviews=new Map();
@@ -201,7 +202,7 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
         if(t.status==='paused')continue;
         const manual=t.provider==='codex' && t.reason==='MANUAL_RESULT';
         // 기능 줄은 이어 붙이지 않는다. 손님이 작업 화면에서 다시 읽는다(사업계획서_설계.md 4.2)
-        t.status = t.status === 'queued' && !t.feature ? 'paused' : 'interrupted';
+        t.status = t.status === 'queued' && (!t.feature || t.feature==='competitors' && t.trigger==='manual') ? 'paused' : 'interrupted';
         t.reason = manual?'MANUAL_RESULT':'RESTART';
         if(t.status==='interrupted' && t.provisional){
           t.reason='UNCONFIRMED';t.answer=t.provisional;
@@ -258,20 +259,24 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
   }
   /* 셋째 조각의 기능 업무(기능줄_경쟁사_설계.md 2.3, 사업계획서_설계.md 4.2).
      부서 폴더를 쓰지 않고(cwd 빈칸, 옛 빌드는 FOLDER로 멈춘다), 한 부서에 같은 기능은 하나씩, 끝난 기능 줄은 여섯만 남긴다 */
-  const FEATURE_PROMPT={bizplan:'사업계획서를 회사 자료와 견주어 읽습니다',oss:'우리 일에 쓸 만한 오픈소스를 고릅니다'};
+  const FEATURE_PROMPT={competitors:'경쟁사 페이지를 다시 읽습니다',bizplan:'사업계획서를 회사 자료와 견주어 읽습니다',oss:'우리 일에 쓸 만한 오픈소스를 고릅니다'};
   // 기능 업무의 갈래(사업계획서 설계 14.7 지적 1). 읽기 · 다시 심사 · 짓기 · 말로 고치기. 실패는 갈래의 기록에만 남는다
   const FEATURE_KINDS=['read','score','compose','revise'];
   function submitFeature(a,input){
     const feature=input?.feature,departmentId=input?.departmentId,provider=input?.provider,kind=input?.kind??'read',others=input?.others===true;
     if(!goodId(input?.id)||!Object.hasOwn(FEATURE_PROMPT,feature)||!['claude','codex'].includes(provider)||!FEATURE_KINDS.includes(kind)||(input?.others!=null&&typeof input.others!=='boolean')||typeof departmentId!=='string'||!/^[A-Za-z0-9_-]{4,32}$/.test(departmentId))return Promise.resolve(problem('VALUE'));
-    const id=input.id.toLowerCase();
+    const id=input.id.toLowerCase(), trigger=input.trigger??'manual';
+    if(input.previousId!=null || !['weekly','manual'].includes(trigger) || trigger==='weekly' && (feature!=='competitors'||!Number.isSafeInteger(input.slot)) ||
+       feature==='competitors' && (kind!=='read'||others))return Promise.resolve(problem('VALUE'));
     return safe(async()=>{
       if (!await allowed(a)) return problem('NOT_ALLOWED');
       const member=owner(a);
       let tasks=await rows(a);
       const existing=tasks.find(t=>t.id===id);
-      if(existing)return existing.feature===feature&&existing.departmentId===departmentId&&existing.provider===provider?{ok:true,id}:problem('ID_CONFLICT');
-      if(tasks.some(t=>t.feature===feature&&t.departmentId===departmentId&&['queued','running','terminal','paused'].includes(t.status)))return problem('BUSY');
+      if(existing)return existing.feature===feature&&existing.departmentId===departmentId&&existing.provider===provider && existing.trigger===trigger?{ok:true,id}:problem('ID_CONFLICT');
+      // A busy subscription board means "unknown", not a failed request (readQuota).
+      if(feature==='competitors' && (await readQuota(quota,provider,now())).weekly?.left===0)return problem('LIMIT');
+      if(tasks.some(t=>t.feature===feature&&t.departmentId===departmentId&&(t.status==='paused'?trigger!=='weekly':['queued','running','terminal'].includes(t.status))))return problem('BUSY');
       const finished=tasks.filter(t=>t.feature===feature&&t.departmentId===departmentId&&!['queued','running','terminal','paused'].includes(t.status)).sort((x,y)=>y.updatedAt-x.updatedAt);
       const drop=new Set(finished.slice(5).map(t=>t.id));
       if(drop.size)tasks=tasks.filter(t=>!drop.has(t.id));
@@ -280,8 +285,9 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
       if(!ctx?.ok)return problem(ctx?.code||'FOLDER');
       if(!await allowed(a))return problem('AUTH_CHANGED');
       const at=now();
+      const prompt=feature==='competitors' && /^경쟁사 [1-5]곳을 다시 읽습니다\.$/.test(input.prompt)?input.prompt:FEATURE_PROMPT[feature];
       // 손님이 켠 「다른 회사 심사위원」은 업무 줄에 남긴다. 그 회사로 계획서가 간다(설계 14.7 유호님 답)
-      tasks.push({id,provider,departmentId,prompt:FEATURE_PROMPT[feature],previousId:null,feature,featureKind:kind,others,trigger:'manual',requestMode:'ordinary',mailSearch:false,
+      tasks.push({id,provider,departmentId,prompt,previousId:null,feature,featureKind:kind,others,trigger,...(trigger==='weekly'?{slot:input.slot}:{}),requestMode:'ordinary',mailSearch:false,
         departmentName:ctx.name,cwd:'',sessionId:null,providerSalt:id,providerTag:null,createdAt:at,updatedAt:at,status:'queued',reason:null,answer:''});
       permits.set(key(member,id),a);
       try{await store.write(member,tasks,()=>present(a));}
@@ -478,9 +484,10 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
     const index=await store.read(member,{metadataOnly:true});
     for (const entry of index) {
       if (entry.status!=='queued' || !same(a,permits.get(key(member,entry.id)))) continue;
+      if(entry.trigger==='weekly' && index.some(t=>t.trigger!=='weekly' && t.status==='queued' && same(a,permits.get(key(member,t.id))) && !live.has(key(member,t.id))))continue;
       const ctx = await context(a,entry.departmentId,entry.feature?{folder:false}:undefined);
       if (!await allowed(a)) return;
-      if (!ctx?.ok || entry.cwd!==ctx.cwd) {
+      if (!ctx?.ok || !entry.feature && entry.cwd!==ctx.cwd) {
         const fresh=await store.read(member,{metadataOnly:true}),row=fresh.find(r=>r.id===entry.id);
         if(row){Object.assign(editMetadata(row),{status:'failed',reason:'FOLDER',updatedAt:now()});await store.write(member,fresh,()=>present(a));}
         permits.delete(key(member,entry.id));preparedPlans.delete(key(member,entry.id));notify();continue;
@@ -594,6 +601,11 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
         {id:t.id,provider:t.provider,cwd:ctx.cwd,role:ctx.role,prompt:t.prompt,sessionId:t.sessionId,
         previousId:sharesHistory?t.previousId:null,providerTag:t.providerTag,providerSalt:t.providerSalt ?? t.id};
       if(t.feature)hooks.changed=notify;
+      if(t.feature==='competitors'){
+        if(t.trigger==='weekly')spec.slot=t.slot;
+        hooks.current=runningHere;
+        hooks.departmentExists=async()=>!!(await context(a,t.departmentId,{folder:false}))?.ok;
+      }
       const prepared=t.mailSearch?preparedPlans.get(k):null;
       if(t.mailSearch){
         const previous=t.mailInherited!==false&&t.previousId&&tasks.find(row=>row.id===t.previousId&&row.mailSearch);
@@ -627,7 +639,7 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
           return mail.run(a,spec,hooks,(draft,protectedHooks)=>run(draft?{...spec,quoteDraft:draft}:spec,protectedHooks||hooks),previous?.mailReceipt,prepared?.excludedMailboxes,prepared?.omittedConditions);
         }
         return run(spec,hooks);
-      }).then(value=>finish(value,null),err=>finish(null,errorCode(err),err?.review)).catch(()=>{});
+      }).then(value=>finish(value,null),err=>finish(null,t.feature!=='competitors' && ['FEATURE_AI','FEATURE_TIMEOUT','FEATURE_FENCE'].includes(err?.code)?'PROVIDER':errorCode(err),err?.review)).catch(()=>{});
       function changedMailbox(final){
         delete final.mailReceipt;final.answer='';
         if(t.mailDecision==='mailbox')requireSelection(final,'MAIL_CHANGED');
@@ -671,10 +683,11 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
               // 영수증의 원본은 기능의 파일이고, 업무 줄의 답은 그 한 문장 사본이다. 까닭 코드는 REASONS 안의 것만 쓴다
               final.sessionId=null;
               if(code){final.status='failed';final.reason=code;final.answer='';}
-              else if(typeof result?.summary==='string'&&result.summary.trim()&&result.summary.length<=400){
+              else if(typeof result?.summary==='string'&&result.summary.trim()&&result.summary.length<=(t.feature==='competitors'?MAX_ANSWER:400)){
                 final.status='completed';final.reason=null;final.answer=result.summary;
                 if(typeof result.ref==='string'&&/^\d{8}T\d{6}Z-[0-9a-f-]{36}$/.test(result.ref))final.featureRef=result.ref;
                 final.featureAlert=result.alert===true;
+                if(t.feature==='competitors')final.featureCounted=result.counted===true;
               }else{final.status='failed';final.reason='NO_ANSWER';final.answer='';}
             }
             else if(t.provider==='codex' && (code==='MANUAL_RESULT' || result?.viaTerminal===true)){
@@ -810,7 +823,7 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
       if (!present(a)) return problem('AUTH_CHANGED');
       if (!row) return problem('NOT_FOUND');
       if((row.quoteOrigin||row.quoteHandoff)&&['terminal','saveAnswer'].includes(actionName))return problem('SESSION');
-      if(row.feature&&actionName!=='cancel')return problem('SESSION');
+      if(row.feature&&actionName!=='cancel'&&!(row.feature==='competitors'&&row.trigger==='manual'&&row.status==='paused'&&actionName==='resume'))return problem('SESSION');
       if(reviewAction)return actOnMailReview(a,row,tasks,actionName,answer,plan);
       if(actionName==='saveAnswer'){
         if(row.provider!=='codex')return problem('SESSION');
@@ -836,6 +849,7 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
       }
       if (actionName==='resume') {
         if (row.status!=='paused'&&!quoteCards.retryable(row)) return problem('SESSION');
+        if(row.feature==='competitors' && tasks.some(t=>t.id!==row.id && t.feature===row.feature && t.departmentId===row.departmentId && ['queued','running','terminal'].includes(t.status)))return problem('BUSY');
         row.status='queued'; row.reason=null;
       } else {
         if (!['queued','paused','running','terminal'].includes(row.status)&&!(row.status==='failed'&&row.reason==='MAIL_REVIEW')) return problem('SESSION');
@@ -860,10 +874,10 @@ function createOfficeTasks({userData, current, authorized, context, run, mail=nu
       for (const row of tasks) {
         const k=key(member,row.id);
         if (!same(permits.get(k),a) && !same(live.get(k)?.account,a)) continue;
-        if (row.status==='queued') { row.status=row.feature?'interrupted':'paused'; dirty=true; }
+        if (row.status==='queued') { row.status=row.feature&&!(row.feature==='competitors'&&row.trigger==='manual')?'interrupted':'paused'; dirty=true; }
         else if (['running','terminal'].includes(row.status)) { row.status='interrupted'; dirty=true; }
         else continue;
-        row.reason=same(a,closingAccount) && row.reason==='MANUAL_RESULT'?'MANUAL_RESULT':'AUTH_CHANGED';
+        row.reason=same(a,closingAccount) ? (row.reason==='MANUAL_RESULT'?'MANUAL_RESULT':row.trigger==='weekly'?'RESTART':'AUTH_CHANGED'):'AUTH_CHANGED';
         const preview=row.provisional;
         if(same(a,closingAccount) && preview){
           row.answer=preview;row.reason='UNCONFIRMED';

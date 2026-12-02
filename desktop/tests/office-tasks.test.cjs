@@ -897,3 +897,67 @@ test('only the Windows platform development office can launch tasks and employee
   assert.equal(await taskDirectory(f.root,memberA.synk_user_id,{folder:publicFolder}),await fs.realpath(publicFolder));
   await assert.rejects(taskDirectory(f.root,memberA.synk_user_id,{folder:accountFolder}),{code:'FOLDER'});
 });
+
+test('경쟁사 업무는 부서 폴더를 쓰지 않고 도구별 인원을 기다린다. 0%는 거절하고 요청 번호는 멱등이다',async t=>{
+  let left=0;
+  const f=await setup(t,{quota:async()=>({weekly:{left}})});
+  const input={id:randomUUID(),provider:'codex',feature:'competitors',departmentId:'dept1'};
+  assert.equal((await f.service.submitFeature(memberA,input)).code,'LIMIT');
+  assert.equal((await f.snap()).length,0);
+  left=12;
+  const first=request('codex','앞의 업무');
+  await f.service.submit(memberA,first);const running=await f.call(first.id);
+  await f.service.submitFeature(memberA,input);
+  assert.deepEqual(await f.service.submitFeature(memberA,input),{ok:true,id:input.id});
+  assert.equal((await f.row(input.id,'queued')).feature,'competitors');
+  running.resolve({answer:'완료'});
+  const feature=await f.call(input.id);
+  assert.equal(feature.spec.cwd,'');assert.equal(feature.spec.trigger,'manual');
+  assert.equal(await feature.hooks.current(),true);
+  feature.resolve({summary:'처음 읽었습니다.',counted:true,alert:false});
+  assert.equal((await f.row(input.id,'completed')).featureCounted,true);
+  assert.equal((await f.service.submit(memberA,request('codex','계속',{previousId:input.id,departmentId:'dept1'}))).code,'SESSION');
+});
+
+test('손님 일이 뒤에 와서 기다려도 매주 줄보다 먼저 시작하며 주간 줄을 취소하면 신호가 전해진다',async t=>{
+  const f=await setup(t);
+  f.state.cap=1;
+  const first=request('codex','먼저'),later=request('claude','다음 손님 일');
+  const weekly={id:randomUUID(),provider:'codex',departmentId:'dept1',feature:'competitors',trigger:'weekly',slot:Date.now()-60_000};
+  await f.service.submit(memberA,first);const running=await f.call(first.id);
+  await f.service.submitFeature(memberA,weekly);await f.service.submit(memberA,later);
+  running.resolve({answer:'완료'});const ordinary=await f.call(later.id);
+  assert.equal((await f.row(weekly.id,'queued')).trigger,'weekly');
+  ordinary.resolve({answer:'완료'});
+  const read=await f.call(weekly.id);assert.equal(read.spec.slot,weekly.slot);
+  assert.equal((await f.service.action(memberA,weekly.id,'cancel')).ok,true);
+  assert.equal(read.hooks.signal.aborted,true);assert.equal((await f.row(weekly.id,'interrupted')).reason,'CANCELLED');
+  read.resolve({summary:'읽었습니다.'});
+});
+
+test('앱을 다시 켜면 주간 줄은 닫고 수동 대기 줄은 재개 여부를 묻는다',async t=>{
+  const f=await setup(t);f.state.cap=0;
+  const weekly={id:randomUUID(),provider:'claude',departmentId:'dept1',feature:'competitors',trigger:'weekly',slot:Date.now()};
+  const manual={...weekly,id:randomUUID(),departmentId:'dept2',trigger:'manual'};
+  await f.service.submitFeature(memberA,weekly);await f.service.submitFeature(memberA,manual);
+  const g=createOfficeTasks({userData:f.root,current:()=>memberA,authorized:async()=>true,
+    context:async()=>({ok:true,cwd:'',cap:0,name:'마케팅부'}),run:()=>assert.fail()});
+  t.after(()=>g.close());
+  const rows=(await g.snapshot(memberA)).tasks;
+  assert.equal(rows.find(r=>r.id===weekly.id).reason,'RESTART');
+  assert.equal(rows.find(r=>r.id===weekly.id).status,'interrupted');
+  assert.equal(rows.find(r=>r.id===manual.id).status,'paused');
+  assert.equal((await g.submitFeature(memberA,{...weekly,id:randomUUID(),departmentId:'dept2'})).ok,true);
+  assert.equal((await g.action(memberA,manual.id,'resume')).code,'BUSY');
+});
+
+// 검수 P2-5: 구독 판을 다른 프로그램이 잡고 있으면(BOARD_BUSY) 남은 양 조회가 던져 경쟁사 업무가 STORAGE로 거절됐다.
+test('구독 판이 잠깐 바빠 남은 양을 못 읽어도 경쟁사 업무를 저장 실패로 거절하지 않는다',async t=>{
+  const busy=()=>Object.assign(new Error('board file is busy'),{code:'BOARD_BUSY'});
+  for(const quota of [async()=>{throw busy();},()=>{throw busy();},()=>undefined]){
+    const f=await setup(t,{quota});
+    const input={id:randomUUID(),provider:'claude',feature:'competitors',departmentId:'dept1'};
+    assert.deepEqual(await f.service.submitFeature(memberA,input),{ok:true,id:input.id});
+    assert.equal((await f.snap()).find(r=>r.id===input.id)?.feature,'competitors');
+  }
+});

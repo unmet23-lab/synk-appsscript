@@ -125,29 +125,36 @@ async function featureRun({spec,hooks,file,env,cwd,run},deps={}){
   const st=require('./office-schema-turn.cjs');
   const d={native,exec,spawn,claudeAccount:st.claudeAccount,claudeSchemaTurn:st.claudeSchemaTurn,
     withSchemaAccount:(...a)=>require('./office-task-codex.cjs').withSchemaAccount(...a),...deps};
-  const codes={ai:'PROVIDER',timeout:'PROVIDER'};
+  const competitors=spec.feature==='competitors';
+  const codes=competitors?{ai:'FEATURE_AI',timeout:'FEATURE_TIMEOUT',fence:'FEATURE_FENCE'}:{ai:'PROVIDER',timeout:'PROVIDER'};
   const also=(Array.isArray(spec.alsoProviders)?spec.alsoProviders:[]).filter(p=>['claude','codex'].includes(p)&&p!==spec.provider);
   let claudeReady=null;
   const claudeOpen=()=>claudeReady??=(async()=>{
     const exe=spec.provider==='claude'?file:await d.native('claude',env);
     const {stdout}=await d.exec(exe,['--version'],{env,signal:hooks.signal,timeout:10000,maxBuffer:8192,windowsHide:true,shell:false});
     if(!supportsSchema(stdout))throw fail('NO_CLI');
-    const first=await d.claudeAccount({file:exe,cwd,env,signal:hooks.signal});
+    const first=await d.claudeAccount({file:exe,cwd,env,signal:hooks.signal,safeMode:competitors});
     if(!first)throw fail('LOGIN');
     return {exe,first};
   })();
   const claudeTurn=async(prompt,schema,options)=>{
     const {exe,first}=await claudeOpen();
-    if(await d.claudeAccount({file:exe,cwd,env,signal:hooks.signal})!==first)throw fail('LOGIN');
+    if(await d.claudeAccount({file:exe,cwd,env,signal:options.signal||hooks.signal,safeMode:competitors})!==first)throw fail('LOGIN');
     // 곁 회사 동의는 보내기 바로 앞에 동기로 본다. 이 뒤로 기다림 없이 프롬프트를 쓴다(설계 검토 D1)
     if(typeof options.allow==='function'&&!options.allow())throw fail('OFF');
-    return d.claudeSchemaTurn({file:exe,env,spawn:d.spawn,cwd,prompt,schema,model:typeof options.model==='string'?options.model:null,signal:hooks.signal,
+    return d.claudeSchemaTurn({file:exe,env,spawn:d.spawn,cwd,prompt,schema,model:typeof options.model==='string'?options.model:null,signal:options.signal||hooks.signal,
+      safeMode:competitors,onUsage:options.onUsage,
       timeoutMs:options.timeoutMs,codes,onInit:typeof options.onInit==='function'?options.onInit:null});
   };
   if(spec.provider==='claude')await claudeOpen();
   let codexDown='LOGIN';
-  const go=ask=>run({providers:[spec.provider,...also].filter(p=>p!=='codex'||ask),asked:[spec.provider,...also],turn:(prompt,schema,options={})=>{
+  const go=ask=>run({providers:[spec.provider,...also].filter(p=>p!=='codex'||ask),asked:[spec.provider,...also],turn:async(prompt,schema,options={})=>{
     const {provider=spec.provider,...rest}=options;
+    if(competitors){
+      if((await fs.readdir(cwd)).length)throw fail('FEATURE_FENCE');
+      if(rest.signal?.aborted||hooks.signal.aborted)throw fail('CANCELLED');
+      rest.signal=rest.signal?AbortSignal.any([hooks.signal,rest.signal]):hooks.signal;
+    }
     if(provider==='claude'&&(spec.provider==='claude'||also.includes('claude')))return claudeTurn(prompt,schema,rest);
     if(provider==='codex'&&ask){const {onInit,...codex}=rest;return ask(prompt,schema,codex);}
     return Promise.reject(fail(provider==='codex'?codexDown:'LOGIN'));
@@ -173,7 +180,10 @@ async function featureRun({spec,hooks,file,env,cwd,run},deps={}){
 }
 function createTaskRuntime({userData,current,office,model,changed,mailOptions,featureOptions={}}){
   let tasks=null;
-  const features=require('./office-features.cjs').createOfficeFeatures({userData,tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,
+  const authorized=async a=>{const service=await office();return await service.allowed(a)&&await ownsWorkers(userData,service,a.synk_user_id);};
+  const isCurrent=a=>{const live=current();return !!live&&a?.synk_user_id===live.synk_user_id&&a.sessionGeneration===live.sessionGeneration;};
+  const quota=featureOptions.quota|| (async()=>({}));
+  const features=require('./office-features.cjs').createOfficeFeatures({userData,tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,authorized,isCurrent,quota,
     departments:async a=>{const s=await (await office()).snapshot(a);return s?.available&&Array.isArray(s.departments)?s.departments:[];}});
   async function context(a,departmentId,{folder=true}={}){
     const s=await (await office()).snapshot(a);
@@ -220,9 +230,10 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
     if((await fs.readdir(cwd)).length)throw fail('FOLDER');
     return featureRun({spec,hooks,file,env,cwd,run:tools=>features.run(spec,hooks,tools)});
   }
-  const authorized=async a=>{const service=await office();return await service.allowed(a)&&await ownsWorkers(userData,service,a.synk_user_id);};
   const mail=mailOptions?require('./office-mail.cjs').createOfficeMail({...mailOptions,userData,current,authorized,changed}):null;
-  tasks=createOfficeTasks({userData,current,authorized,context,run,mail,changed});
-  return Object.assign(tasks,{features});
+  tasks=createOfficeTasks({userData,current,authorized,context,run,mail,changed,quota});
+  const clock=require('./office-features-due.cjs').createFeatureClock({account:current,available:authorized,tick:features.tick});
+  const close=tasks.close;
+  return Object.assign(tasks,{features,close(){clock.close();close();}});
 }
 module.exports={enabled,createTaskRuntime,featureRun,employeeEnv,claudeSubscriber,native,taskDirectory,ownsWorkers,supportsPromptGuard,supportsSchema};

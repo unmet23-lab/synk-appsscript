@@ -1,0 +1,101 @@
+'use strict';
+
+const MINUTE = 60_000;
+const RETRY = 30 * MINUTE;
+const LOGIN_DELAY = 6 * 60 * MINUTE;
+const active = row => ['queued', 'running', 'terminal'].includes(row.status);
+const liveRead = (row, dept) => row.departmentId === dept && row.feature === 'competitors' && active(row);
+
+function lastSlot(schedule, now) {
+  if (!schedule?.on) return null;
+  const time = new Date(now);
+  time.setHours(schedule.hour, 0, 0, 0);
+  time.setDate(time.getDate() - (time.getDay() - schedule.day + 7) % 7);
+  if (+time > now) time.setDate(time.getDate() - 7);
+  return +time >= schedule.since ? +time : null;
+}
+
+function defaultQuota(snapshot, provider, now) {
+  const service = provider === 'codex' ? 'gpt' : provider;
+  const row = snapshot?.rows?.find(r => r.service === service && r.source === 'auto' && !r.folder);
+  const info = { weekly: null, session: null };
+  if (snapshot?.tools?.[service]?.installed === false) return {...info, reason:'NO_CLI'};
+  if (row?.state === 'needs-login') return {...info, reason:'LOGIN'};
+  if (row?.state !== 'ok' || !Number.isFinite(row.stateAt) || now < row.stateAt || now-row.stateAt > LOGIN_DELAY) return info;
+  for (const kind of ['weekly', 'session']) {
+    const w = row.live?.[kind];
+    if (Number.isFinite(w?.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 &&
+        !(w.resetsAt > 0 && w.resetsAt <= now)) {
+      info[kind] = {left:100-w.usedPercent, reset:w.resetsAt || null};
+    }
+  }
+  return info;
+}
+
+// Quota only advises scheduling. If it cannot be read now (BOARD_BUSY while another program holds the
+// subscription board, or no board yet), the answer is "unknown" ({}) rather than a failed request.
+async function readQuota(quota, provider, at) {
+  try {
+    const q = await quota?.(provider, at);
+    return q && typeof q === 'object' ? q : {};
+  } catch { return {}; }
+}
+
+// Return an operation to perform while holding the account's feature-store queue.
+function decideWeekly({list, state, dept, tasks, quota, now, proxy}) {
+  const slot = lastSlot(list.weekly, now);
+  if (slot === null || slot <= (state.lastSlotDone || 0) || !list.rivals.some(r => r.pages.length)) return null;
+  const previous = state.weekly?.slot === slot ? state.weekly : null;
+  const tries = previous?.tries || 0;
+  const defer = (reason, until, extra={}) => ({weekly:{slot, tries, state:'deferred', reason, until, ...extra}});
+  const failed = reason => ({weekly:{slot, tries, state:'failed', reason}});
+  const retry = reason => tries >= 3 ? failed(reason) : defer(reason, now+RETRY);
+  if (previous?.state === 'failed') return null;
+  if (previous?.taskId) {
+    const job = tasks.find(t => t.id === previous.taskId);
+    if (job && active(job)) return null;
+    const reason = job?.reason || 'RESTART';
+    if (job?.status === 'completed' && job.featureCounted === true) return {done:slot};
+    if (['WRITE','STORAGE','STORAGE_FULL','CANCELLED','BROKEN'].includes(reason)) return failed(reason);
+    if (['LOGIN','NO_CLI'].includes(reason)) return defer(reason, now+LOGIN_DELAY);
+    if (reason === 'LIMIT') return defer(reason, [quota.weekly,quota.session].filter(w=>w?.left<20 && w?.reset>now).map(w=>w.reset).sort((a,b)=>a-b)[0] || now+RETRY);
+    if (reason !== 'AUTH_CHANGED') return retry(job?.status === 'completed' ? 'UNREAD' : reason);
+  }
+  if (previous?.state === 'deferred' && (previous.reason === 'PROXY' || previous.until > now)) return null;
+  if (tasks.some(t => liveRead(t,dept) || t.status === 'queued' && t.trigger !== 'weekly')) return null;
+  if (quota.reason) return defer(quota.reason, now+LOGIN_DELAY);
+  for (const kind of ['weekly','session']) {
+    const window = quota[kind];
+    if (window && window.left < 20) return defer(kind === 'weekly' ? 'LOW_WEEKLY':'LOW_SESSION',window.reset,{percent:window.left});
+  }
+  if (!quota.weekly || !quota.session) return defer('UNKNOWN', null);
+  if (proxy) return defer('PROXY', null);
+  return {enqueue:true, slot, tries:tries+1};
+}
+
+// Authorization becomes available independently of opening the office or subscription rooms.
+function createFeatureClock({account, available, tick, now=Date.now, schedule=setTimeout, clear=clearTimeout}) {
+  let since=null, held=null, busy=false, closed=false, timer=null;
+  function arm(delay){
+    if(closed)return;
+    timer=schedule(()=>{timer=null;void poll().catch(()=>{});},delay);
+    timer?.unref?.();
+  }
+  async function poll() {
+    if (closed || busy) return;
+    if(timer!==null){clear(timer);timer=null;}
+    let delay=2*MINUTE;
+    busy=true;
+    try {
+      const a=account();
+      if (!a || !await available(a)) { since=null; held=null; return; }
+      const key=JSON.stringify([a.synk_user_id,a.sessionGeneration]);
+      if (key!==held) { held=key; since=now(); }
+      if (!closed && now()-since>=5*MINUTE) await tick(a);
+      else delay=Math.min(delay,Math.max(1,5*MINUTE-(now()-since)));
+    } finally { busy=false; arm(delay); }
+  }
+  void poll().catch(()=>{});
+  return {poll, close(){closed=true; clear(timer);}};
+}
+module.exports={lastSlot,defaultQuota,readQuota,decideWeekly,createFeatureClock,liveRead};

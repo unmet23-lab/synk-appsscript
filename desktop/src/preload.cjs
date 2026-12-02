@@ -60,6 +60,22 @@ const OFFICE_FEATURE_ACTIONS=['pick-plan','pick-data','remove-data','criteria','
   'about-save','level','scan','hide','unhide','plan','reset','seen'];
 const OFFICE_OSS_ID=/^(?:gh:[\w-][\w.-]{0,99}\/[\w-][\w.-]{0,99}|hf:(?:model|space):[\w-][\w.-]{0,99}\/[\w-][\w.-]{0,99})$/;
 const officeText=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v);
+function officeCompetitorArgs(action, input={}){
+  if(!input||typeof input!=='object'||Array.isArray(input))return null;
+  const fields={
+    'page-add':['url','owner','name','kind','label'],'page-edit':['owner','page','url','kind','label'],
+    'page-remove':['owner','page'],'owner-rename':['owner','name'],'owner-remove':['owner'],
+    weekly:['on','day','hour'],read:['requestId'],clear:['confirm'],seen:[],
+    'response-draft':['ref','index'],'response-submit':['text','confirm']
+  };
+  const short=v=>officeText(v,80)&&!!v.trim(), id=v=>typeof v==='string'&&/^[a-z0-9_-]{1,64}$/i.test(v);
+  const validators={url:v=>officeText(v,2048)&&!!v,owner:id,page:id,name:short,label:short,kind:v=>['auto','product','shipping','posts'].includes(v),
+    requestId:officeTaskId,on:v=>typeof v==='boolean',day:v=>Number.isInteger(v)&&v>=0&&v<=6,
+    hour:v=>Number.isInteger(v)&&v>=0&&v<24,confirm:v=>action==='clear'?officeTaskId(v):v===true,
+    ref:v=>typeof v==='string'&&/^\d{8}T\d{6}Z-[a-f0-9-]{36}$/.test(v),index:v=>Number.isInteger(v)&&v>=0&&v<100,
+    text:v=>officeText(v,2000)&&!!v.trim()};
+  return Object.hasOwn(fields,action)&&Object.entries(input).every(([k,v])=>fields[action].includes(k)&&validators[k](v))?{...input}:null;
+}
 function officeFeatureArgs(action,a){
   if(a==null)a={};
   if(typeof a!=='object'||Array.isArray(a))return null;
@@ -291,7 +307,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       return ['cancel','resume','terminal','mailDraft'].includes(action)?ipcRenderer.invoke('synk:office-task-action',id,action):officeInvalid();
     },
     featureSnapshot:(feature,departmentId)=>OFFICE_FEATURE.test(feature||'')&&officeId(departmentId)?ipcRenderer.invoke('synk:office-feature-snapshot',feature,departmentId):officeInvalid(),
-    featureAction:(feature,departmentId,action,args)=>{const value=OFFICE_FEATURE.test(feature||'')&&officeId(departmentId)?officeFeatureArgs(action,args):null;return value?ipcRenderer.invoke('synk:office-feature-action',feature,departmentId,action,value):officeInvalid();},
+    featureAction:(feature,departmentId,action,args)=>{const value=OFFICE_FEATURE.test(feature||'')&&officeId(departmentId)?(feature==='competitors'?officeCompetitorArgs(action,args):officeFeatureArgs(action,args)):null;return value?ipcRenderer.invoke('synk:office-feature-action',feature,departmentId,action,value):officeInvalid();},
     watch:on=>ipcRenderer.invoke('synk:office-watch',on===true),
     saveDepartment:input=>{const value=officeDepartment(input);return value?ipcRenderer.invoke('synk:office-department-save',value):officeInvalid();},
     removeDepartment:id=>officeId(id)?ipcRenderer.invoke('synk:office-department-remove',id):officeInvalid(),

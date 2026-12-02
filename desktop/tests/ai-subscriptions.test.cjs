@@ -1180,6 +1180,8 @@ test('a board file that cannot be read is never replaced by an empty board',asyn
   fs.mkdirSync(boardFile,{recursive:true});
   assert.deepEqual(await f.service.snapshot(),{ok:false,code:'BOARD_BUSY'});
   assert.deepEqual(await f.service.save({settings:{usdKrw:1380}}),{ok:false,code:'BOARD_BUSY'});
+  // 사무실의 매주 읽기는 판을 못 읽을 때 던지지 않고 「모름」으로 받는다(검수 P2-5).
+  assert.deepEqual(f.service.officeQuota('claude',Date.now()),{});
   assert.ok(fs.statSync(boardFile).isDirectory());
   fs.rmdirSync(boardFile);
   writeBoard(f,[{id:'m-suno0001',service:'suno',source:'manual',label:'Suno',kind:'credit'}]);
