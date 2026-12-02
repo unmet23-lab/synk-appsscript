@@ -48,6 +48,7 @@ const {yieldToUpdatingInstaller}=require('./platform-update-marker.cjs');
 const {createSiteVisits}=require('./site-visits.cjs');
 const {siteVisitsWithOutcomes}=require('./site-visit-outcomes.cjs');
 const {createSnsHealth}=require('./sns-health.cjs');
+const {createRsiHealth,sameLoginCall:rsiSameLoginCall}=require('./rsi-health.cjs');
 const {createSolioBackup}=require('./solio-backup.cjs');
 // 업무 백업 한 몸(11-26, experiences/solo-backup-rust/SOLIO_ONE_CLIENT.md): 방 안의 엔진 화면 자리, synk-solio: 주소, 원격 디버깅 거절
 const {createWorkbackupDoor}=require('./workbackup-view.cjs');
@@ -295,6 +296,11 @@ function siteVisitsCall(){if(runtime.clientId!=='platform'||smoke)return {ok:fal
 // 확인은 방문자 분석과 같다. 플랫폼 창에서 로그인한 회원만 묻고, 그 계정이 방문자 분석의 viewers.json에 있어야 보인다(sns-health.cjs).
 let snsHealth=null;
 function snsHealthCall(){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};if(accountStatus()?.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};if(!snsHealth)snsHealth=createSnsHealth();return snsHealth.snapshot(accountStatus()?.account);}
+// 솔리오 「시스템 건강」(12-02): 무인 자기 개선(RSI)의 계기판(LOCALAPPDATA의 synk/rsi)을 읽고, 멈추기와 다시 켜기, 제안 결정, 다시 재기, 되돌리기를 한다.
+// 확인은 계정 건강과 같다. 플랫폼 창에서 로그인한 회원만 묻고, 그 계정이 viewers.json에 있어야 보이고 바꿀 수 있다(rsi-health.cjs가 매번 다시 본다).
+// 다시 재기와 되돌리기는 오래 걸린다. 부를 때의 계정과 로그인 세대가 끝날 때도 같아야 답을 넘긴다(sameLoginCall, 카본 A1)
+let rsiHealth=null;
+async function rsiHealthCall(work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};return rsiSameLoginCall(accountStatus,account=>{if(!rsiHealth)rsiHealth=createRsiHealth({packaged});return work(rsiHealth,account);});}
 // 솔리오 「백업·복구」(11-20): 업무 백업 엔진의 입구. 플랫폼 창에서 로그인한 계정만 묻고, 실제 입구는 유호님 계정에만 보인다(solio-backup.cjs).
 // 힌트는 SYNK ID에 Google 로그인이 이어져 있고 그 주소를 알 때만 엔진의 setup 요청에 넘긴다(STAGE1_DESIGN 4.13 「로그인」).
 let solioBackupService=null;
@@ -1201,6 +1207,12 @@ function createWindow(){
     'synk:subscriptions-tokens-live':on=>subscriptionCall(s=>s.tokensLive(on===true)),
     'synk:site-visits-snapshot':()=>siteVisitsCall(),
     'synk:sns-health-snapshot':()=>snsHealthCall(),
+    // 시스템 건강(12-02): 넘어오는 값은 멈춤 여부(참이나 거짓), 결정 {id,status[,note]}, 되돌릴 커밋 {commit}뿐이다. 본체가 계정과 꼴, 실행 기록을 다시 확인한다
+    'synk:rsi-health-snapshot':()=>rsiHealthCall((service,account)=>service.snapshot(account)),
+    'synk:rsi-health-refresh':()=>rsiHealthCall((service,account)=>service.refresh(account)),
+    'synk:rsi-health-pause':paused=>rsiHealthCall((service,account)=>service.setPaused(account,paused)),
+    'synk:rsi-health-decide':input=>rsiHealthCall((service,account)=>service.decide(account,input)),
+    'synk:rsi-health-revert':input=>rsiHealthCall((service,account)=>service.revert(account,input)),
     'synk:solio-backup-snapshot':()=>solioBackupCall((service,account)=>service.snapshot(account)),
     // 누를 때의 계정과 로그인 세대를 잡아 둔다. 같은 계정이라도 다시 로그인했으면 다른 회차로 본다(GPT 셋째 검수 GA4)
     'synk:solio-backup-start':mode=>solioBackupCall((service,account)=>{const generation=accountStatus()?.sessionGeneration;return service.start(account,mode,{isCurrent:()=>{const now=accountStatus();return now?.signedIn===true&&now.account?.synk_user_id===account.synk_user_id&&now.sessionGeneration===generation;},isSameLogin:()=>{const now=accountStatus();if(now?.sessionGeneration!==generation)return false;return now?.signedIn===true?now.account?.synk_user_id===account.synk_user_id:renewingAccount()===account.synk_user_id;}});}),

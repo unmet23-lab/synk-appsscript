@@ -43,6 +43,14 @@ const OFFICE_SKINS=['black','walnut'],OFFICE_HATS=['beanie','beret','gat','phone
 const officeId=value=>typeof value==='string'&&OFFICE_ID.test(value);
 const officeSession=value=>typeof value==='string'&&OFFICE_SESSION.test(value);
 const officeInvalid=()=>Promise.resolve({ok:false,code:'VALUE'});
+// 솔리오 「시스템 건강」(rsi-health.cjs): 결정은 제안 번호(16자리 hex나 마침표 없는 4~64자 안전한 열쇠, API 키 꼴은 거절), 정해진 넷 가운데 하나의 결정(빈 글은 지우기), 제어문자와 보이지 않는 글자가 없는 300자 안의 메모만 건너간다.
+// 번호 규칙은 본체(rsi-health.cjs validId)와 모델(rsi-health-model.mjs)이 같다. 되돌리기는 커밋 40자리(소문자 hex) 하나만 건너간다. 본체가 계정과 실행 기록을 다시 확인한다
+// 화면이 본 결정 때(expectedDecidedAt)는 null(결정 없음)이나 40자 안의 날짜 글만 건너간다. 본체가 잠금 안에서 최신 파일과 견주고 다르면 CHANGED로 답한다
+const RSI_DECISION_ID=/^(?:[0-9a-f]{16}|[A-Za-z0-9:_-]{4,64})$/,RSI_SECRET_ID=/(?:^|[^A-Za-z0-9])(?:sk-|gh[pousr]_|AKIA|AIza|xox)/,RSI_STATUSES=['승인','보류','안 함',''],RSI_COMMIT=/^[0-9a-f]{40}$/;
+const rsiInvalid=()=>Promise.resolve({ok:false,code:'INVALID'});
+const rsiHiddenChar=text=>[...text].some(ch=>{const c=ch.codePointAt(0);return c<32||(c>=127&&c<=159)||(c>=0x200b&&c<=0x200f)||(c>=0x2028&&c<=0x202e)||(c>=0x2066&&c<=0x2069)||c===0xfeff;});
+const rsiSeenAt=value=>value===null||(typeof value==='string'&&value.length<=40&&Number.isFinite(Date.parse(value)));
+const rsiDecision=input=>{if(!input||typeof input!=='object'||Array.isArray(input))return null;const {id,status,note,expectedDecidedAt}=input;if(typeof id!=='string'||!RSI_DECISION_ID.test(id)||RSI_SECRET_ID.test(id)||['__proto__','constructor','prototype'].includes(id)||!RSI_STATUSES.includes(status))return null;if(expectedDecidedAt!==undefined&&!rsiSeenAt(expectedDecidedAt))return null;const out={id,status};if(note!==undefined&&note!==null){if(typeof note!=='string'||note.length>300||rsiHiddenChar(note))return null;out.note=note;}if(expectedDecidedAt!==undefined)out.expectedDecidedAt=expectedDecidedAt;return out;};
 const officeTaskId=value=>typeof value==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 function officeTaskInput(input){
   if(!input||!officeTaskId(input.id)||!['claude','codex'].includes(input.provider)||typeof input.prompt!=='string'||!input.prompt.trim()||input.prompt.length>8000)return null;
@@ -224,6 +232,14 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   siteVisits:Object.freeze({snapshot:()=>ipcRenderer.invoke('synk:site-visits-snapshot')}),
   // 솔리오 계정 건강(11-19): 진단 요약을 읽은 결과만 받는다. 넘기는 값은 없다(계정은 본체가 로그인 상태에서 읽는다).
   snsHealth:Object.freeze({snapshot:()=>ipcRenderer.invoke('synk:sns-health-snapshot')}),
+  // 솔리오 시스템 건강(12-02): 계기판을 읽은 결과를 받는다. 넘기는 값은 멈춤 여부, 결정 한 건, 되돌릴 커밋뿐이다(경로와 명령은 건너가지 않는다).
+  rsiHealth:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:rsi-health-snapshot'),
+    refresh:()=>ipcRenderer.invoke('synk:rsi-health-refresh'),
+    setPaused:paused=>typeof paused==='boolean'?ipcRenderer.invoke('synk:rsi-health-pause',paused):rsiInvalid(),
+    decide:input=>{const value=rsiDecision(input);return value?ipcRenderer.invoke('synk:rsi-health-decide',value):rsiInvalid();},
+    revert:input=>{const commit=input&&typeof input==='object'?input.commit:undefined;return typeof commit==='string'&&RSI_COMMIT.test(commit)?ipcRenderer.invoke('synk:rsi-health-revert',{commit}):rsiInvalid();},
+  }),
   // 솔리오 백업·복구(11-20): 엔진 상태를 읽은 결과만 받고, 넘기는 값은 정해진 낱말 하나뿐이다(경로 · 자유 글 없음).
   solioBackup:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:solio-backup-snapshot'),

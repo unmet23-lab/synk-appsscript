@@ -198,3 +198,8 @@ html[data-motion="reduced"] #portal-entry .todo-back{animation:none}
   #portal-entry .orb-stage[data-lobby="todo"]{--tc-top:clamp(160px,34vh,206px)}
   #portal-entry .todo-back:nth-child(3){display:none}
 }
+/* 솔리오 「시스템 건강」(12-02). 검정 구 결(검정 바탕, 흰 글, 1px 선)을 그대로 두고 두 가지만 더한다:
+   누른 뒤의 한 줄은 비면 자리를 접고(낭독기가 새 글을 놓치지 않게 숨기지는 않는다), 줄 안의 몫 선은 이름 아래 한 줄을 다 쓴다 */
+#portal-entry .read.rsi-note{margin:10px 0 0;color:rgba(243,241,236,.84)}
+#portal-entry .read.rsi-note:empty{margin:0}
+#portal-entry .rows.rsi .more-in .row.sub > .gauge{grid-column:1 / -1;grid-row:2;margin:4px 0 2px}

@@ -17,6 +17,7 @@ import { siteVisitsView, SITE_VISITS_NAME } from './site-visits-model.mjs';
 import { snsHealthView, SNS_HEALTH_NAME } from './sns-health-model.mjs';
 import { workflowBoardView, WORKFLOW_BOARD_NAME } from './workflow-board-model.mjs';
 import { solioBackupView, backupActionNotice, SOLIO_BACKUP_NAME } from './solio-backup-model.mjs';
+import { rsiHealthView, rsiActionNotice, rsiRevertible, parseDecisionArg, RSI_HEALTH_NAME, RSI_ARM_MS } from './rsi-health-model.mjs';
 import { createOfficeRoom, OFFICE_NAME, OFFICE_TIMING } from './office-room.mjs';
 import { createOrbFaceView } from './orb-face-view.mjs';
 import { createOrbRooms, ASIDE_ROOMS } from './orb-rooms.mjs';
@@ -37,14 +38,16 @@ export const SOLIO_PROGRAMS = Object.freeze([
   Object.freeze({ key: 'backup', label: SOLIO_BACKUP_NAME }),
   Object.freeze({ key: 'visits', label: SITE_VISITS_NAME }),
   Object.freeze({ key: 'health', label: SNS_HEALTH_NAME }),
-  // 사무실은 계정 건강 다음이다(사무실 구현설계 11.1). 본체가 볼 계정에만 available:true로 답한다
+  // 시스템 건강(12-02)은 계정 건강 다음이다. 같은 볼 계정 목록을 쓰는 회사 운영 화면이고, 본체가 볼 계정에만 available:true로 답한다(src/rsi-health.cjs)
+  Object.freeze({ key: 'rsi', label: RSI_HEALTH_NAME }),
+  // 사무실은 계정 건강과 시스템 건강 다음이다(사무실 구현설계 11.1). 본체가 볼 계정에만 available:true로 답한다
   Object.freeze({ key: 'office', label: OFFICE_NAME }),
   // 워크플로우는 사무실 다음이다(12-02). 본체가 볼 계정이고 이 PC에 계기판 파일이 있을 때만 available:true로 답한다(src/workflow-board.cjs)
   Object.freeze({ key: 'workflows', label: WORKFLOW_BOARD_NAME }),
 ]);
 /* 이 PC의 요약 한 장을 읽어 보이는 프로그램(읽기 프로그램). 오브제 줄은 이 가운데 하나라도 보이면 선다 */
-const READ_PROGRAMS = Object.freeze(['visits', 'health', 'backup', 'office', 'workflows']);
-const READ_VIEW = Object.freeze({ visits: siteVisitsView, health: snsHealthView, backup: solioBackupView, workflows: workflowBoardView });
+const READ_PROGRAMS = Object.freeze(['visits', 'health', 'backup', 'office', 'workflows', 'rsi']);
+const READ_VIEW = Object.freeze({ visits: siteVisitsView, health: snsHealthView, backup: solioBackupView, workflows: workflowBoardView, rsi: rsiHealthView });
 /* 읽기 프로그램에 더해 같은 길(계정마다 · 늦은 답 버림)로 읽는 판. 사업계획서 원클릭 판은 오브제가 아니라 「한 번에 처리」 줄과 「SOLIO ⌄」의 방에 쓴다 */
 const READ_KEYS = Object.freeze([...READ_PROGRAMS, 'bizplan']);
 /* 사업계획서 판이 이 계정에 없다는 답(본체 main.cjs solioBizplanCall, 방 solio-bizplan-room.mjs). 못 읽음이 아니라 없는 방으로 센다 */
@@ -196,8 +199,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   const look = { ...ORB_LOOK, ...(options.look && typeof options.look === 'object' ? options.look : {}) };
   const subs = options.subscriptions && typeof options.subscriptions.snapshot === 'function' ? options.subscriptions : null;
   const bridgeOf = v => (v && typeof v.snapshot === 'function' ? v : null);
-  const readApi = { visits: bridgeOf(options.siteVisits), health: bridgeOf(options.snsHealth), backup: bridgeOf(options.solioBackup), office: bridgeOf(options.office), workflows: bridgeOf(options.workflowBoard), bizplan: bridgeOf(options.solioBizplan) };
+  const readApi = { visits: bridgeOf(options.siteVisits), health: bridgeOf(options.snsHealth), backup: bridgeOf(options.solioBackup), office: bridgeOf(options.office), workflows: bridgeOf(options.workflowBoard), rsi: bridgeOf(options.rsiHealth), bizplan: bridgeOf(options.solioBizplan) };
   let backupPoll = null, backupPollMs = 0, backupNotice = null;
+  /* 솔리오 「시스템 건강」 방의 화면 상태. busy: 도는 동작(한 번에 하나), target: 도는 되돌리기의 커밋,
+     armed: 「되돌리기」를 한 번 누른 커밋과 그때(RSI_ARM_MS 안에 같은 단추를 한 번 더 눌러야 본체를 부른다), notice: 누른 뒤의 한 줄(10초) */
+  const rsi = { busy: '', target: '', armed: null, notice: null, timer: null };
   /* 솔리오 「사무실」(사무실 구현설계 11절). 판은 읽기 프로그램처럼 읽고(reads.office), 방의 동작과 화면 상태는 office-room.mjs가 가진다.
    * 방이 보이는 동안 기록 살피기를 켜고(watch), 분 글은 15초마다 다시 쓴다. 솔리오가 보이는 동안은 1분마다와 바뀜 알림 때 다시 읽어 오브제의 느낌표를 맞춘다 */
   const office = createOfficeRoom({ api: readApi.office, snapshot: () => reads.office.result, reread: () => syncRead('office', { again: true }), changed: () => render(), hidden: () => isHidden(), todoDone: () => (reads.office.account ? todoMemo(reads.office.account).done : null) });
@@ -543,7 +549,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const r = reads[key];
     if (!readApi[key] || !memberShown(state) || !state.accountKey || r.account !== state.accountKey) return { visible: false };
     // 사무실의 장면은 방의 화면 상태(열어 둔 묶음, 알림 줄)와 구독 방의 남은 양까지 쓴다
-    const scene = key === 'office' ? office.scene(r.result, now(), sol.snapshot) : READ_VIEW[key](r.result, now());
+    const scene = key === 'office' ? office.scene(r.result, now(), sol.snapshot) : key === 'rsi' ? rsiHealthView(r.result, now(), rsiUi()) : READ_VIEW[key](r.result, now());
     // 백업 방에서 누른 단추가 거절되거나 열지 못했으면 그 한 줄을 둘째 문장 앞에 10초 둔다(Fable 최종 검수 F3)
     if (key === 'backup' && scene.visible && backupNotice && now() - backupNotice.at < 10000) return { ...scene, then: `${backupNotice.text} ${scene.then || ''}`.trim() };
     return scene;
@@ -1187,6 +1193,73 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       return result;
     });
     return anywhere ? done : true;
+  }
+  /* 「시스템 건강」 방의 화면 상태를 모델에 넘긴다. 첫 누름을 받은 되돌리기는 RSI_ARM_MS가 지나면 잊는다. 알림 한 줄은 10초 선다 */
+  function rsiUi() {
+    if (rsi.armed && now() - rsi.armed.at >= RSI_ARM_MS) rsi.armed = null;
+    return { busy: rsi.busy, target: rsi.target, armed: rsi.armed ? rsi.armed.commit : '', notice: rsi.notice && now() - rsi.notice.at < 10000 ? rsi.notice.text : '' };
+  }
+  function rsiResetUi() {
+    rsi.armed = null; rsi.notice = null;
+    if (rsi.timer !== null) { clearTimer(rsi.timer); rsi.timer = null; }
+  }
+  /* 시간이 지나면 확인 중인 단추와 알림 줄을 거두도록 한 번 다시 그린다 */
+  function rsiLater(ms) {
+    if (rsi.timer !== null) clearTimer(rsi.timer);
+    rsi.timer = setTimer(() => { rsi.timer = null; if (!disposed) render(); }, ms);
+  }
+  /* 「시스템 건강」 방의 단추. 이 방이 열려 있고 볼 계정의 답이 있을 때만 받는다. 본체가 계정 · 인자 · 커밋을 다시 확인한다.
+     되돌리기는 두 번 누른다: 첫 누름은 그 커밋을 확인 중으로 두고 단추 이름을 바꾸며, 같은 단추를 RSI_ARM_MS 안에 다시 누를 때만 본체를 부른다.
+     지금 읽은 요약에서 되돌릴 수 있는 커밋(올림 · 유지)이 아니면 첫 누름도 받지 않는다. 한 번에 한 동작만 돈다 */
+  function rsiAction(name, arg) {
+    const api = readApi.rsi, state = machine.read(), r = reads.rsi;
+    if (!api || disposed || space !== 'solio' || prog !== 'rsi' || aside || clientMode() !== 'app' || !memberShown(state) || !state.accountKey) return false;
+    if (r.account !== state.accountKey || r.result?.available !== true || rsi.busy) return false;
+    const account = state.accountKey;
+    let call, target = '';
+    if (name === 'rsi-refresh') call = () => api.refresh?.();
+    else if (name === 'rsi-pause') call = () => api.setPaused?.(true);
+    else if (name === 'rsi-resume') call = () => api.setPaused?.(false);
+    else if (name === 'rsi-decide') {
+      // 인자에는 단추를 그릴 때 화면이 본 결정 때가 실려 있다. 본체가 그사이 바뀐 결정을 덮지 않고 CHANGED와 최신 판으로 답한다
+      const d = parseDecisionArg(arg);
+      if (!d) return false;
+      call = () => api.decide?.({ id: d.id, status: d.status, expectedDecidedAt: d.expectedDecidedAt });
+    } else if (name === 'rsi-revert') {
+      const commit = typeof arg === 'string' && /^[0-9a-f]{40}$/.test(arg) ? arg : '';
+      if (!commit || !rsiRevertible(r.result).has(commit)) return false;
+      if (!rsi.armed || rsi.armed.commit !== commit || now() - rsi.armed.at >= RSI_ARM_MS) {
+        rsi.armed = { commit, at: now() };
+        rsi.notice = null;
+        rsiLater(RSI_ARM_MS + 50);
+        render();
+        return true;
+      }
+      call = () => api.revert?.({ commit });
+      target = commit;
+    } else return false;
+    if (typeof call !== 'function') return false;
+    rsi.armed = null;
+    rsi.notice = null;
+    rsi.busy = name;
+    rsi.target = target;
+    render();
+    void Promise.resolve().then(call).catch(() => ({ ok: false })).then(result => {
+      if (disposed) return;
+      rsi.busy = '';
+      rsi.target = '';
+      // 그사이 다른 계정이 들어왔으면 앞 계정의 답을 말하지 않는다
+      if (machine.read().accountKey !== account) { render(); return; }
+      // 본체가 답과 함께 보낸 최신 판(판단이 먼저 바뀜 · 되돌리기 시간 초과 뒤의 보호 중인 멈춤 따위)을 다시 읽기를 기다리지 않고 바로 그린다
+      const fresh = result?.snapshot;
+      if (r.account === account && fresh && typeof fresh === 'object' && fresh.ok === true && fresh.available === true) r.result = fresh;
+      const text = rsiActionNotice(name, result);
+      rsi.notice = text ? { text, at: now() } : null;
+      if (text) rsiLater(10050);
+      syncRead('rsi', { again: true });
+      render();
+    });
+    return true;
   }
   /* 로그인 화면 위나 방이 없는 계정의 「백업 창 따로 열기」. 방을 거치지 않고 본체가 비상 창을 띄운다(본체는 synk-solio 낱말을 받은 뒤 30분만 받는다) */
   function backupAlone() {
@@ -2402,6 +2475,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (key === 'bizplan') bizFocus = null;
     // 사무실 방의 화면 상태(쓰던 이름, 열어 둔 묶음, 늦게 올 답)도 앞 계정의 것을 남기지 않는다
     if (key === 'office') office.reset();
+    // 시스템 건강의 확인 중인 되돌리기와 알림 줄도 앞 계정의 것을 남기지 않는다(도는 동작의 늦은 답은 계정을 보고 버린다)
+    if (key === 'rsi') rsiResetUi();
   }
   function stopReads() { for (const key of READ_KEYS) stopRead(key); }
   function syncReads(opts) { for (const key of READ_KEYS) syncRead(key, opts); }
@@ -2684,6 +2759,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'seg': return payload === 'office' ? roomGo('office', { keepFocus: true }) : payload === 'work' ? todoStart({ keepFocus: true }) : false;
       case 'backup-start': case 'backup-open': case 'backup-dismiss': case 'backup-oneclick': case 'backup-update': case 'backup-window': case 'backup-view-close': return backupAction(action, typeof payload === 'string' ? payload : '');
       case 'backup-alone': return backupAlone();
+      // 솔리오 「시스템 건강」(12-02). 인자는 결정(「제안번호|결정」)이나 되돌릴 커밋이다
+      case 'rsi-refresh': case 'rsi-pause': case 'rsi-resume': case 'rsi-decide': case 'rsi-revert': return rsiAction(action, typeof payload === 'string' ? payload : '');
+      // 화면이 Esc로 펼친 줄을 접을 때 알린다. 한 번 누른 「되돌리기」도 함께 거두어, 같은 줄을 곧바로 다시 열어도 두 번 눌러야 한다
+      case 'rsi-disarm': if (rsi.armed) { rsi.armed = null; render(); return true; } return false;
       case 'recheck-auth': void recheckAuth(); return true;
       case 'reopen-space': void runOpenSpace(space, { reopen: true }); return true;
       case 'room-solio': go('solio'); return true;
@@ -2714,6 +2793,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     }
     if (switchOpen) { closeSwitch({ focusHere: true }); return true; }
     if (legacyKind) { closeLegacy(); return true; }
+    // 시스템 건강에서 한 번 누른 「되돌리기」는 Esc로 거둔다
+    if (rsi.armed && space === 'solio' && prog === 'rsi' && !aside) { rsi.armed = null; render(); return true; }
     // 카드는 첫 화면이라 Esc로 접지 않는다(솔리오_첫화면_20261201)
     if (aside) { closeAside(); return true; }
     return false;
@@ -2819,6 +2900,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       aside = null;
       if (clockTimer !== null) { clearTick(clockTimer); clockTimer = null; }
       if (backupPoll !== null) { clearTick(backupPoll); backupPoll = null; backupPollMs = 0; }
+      if (rsi.timer !== null) { clearTimer(rsi.timer); rsi.timer = null; }
       if (officeWatching) { officeWatching = false; try { void Promise.resolve(readApi.office?.watch?.(false)).catch(() => {}); } catch { /* 본체의 일이다 */ } }
       if (officeClock !== null) { clearTick(officeClock); officeClock = null; }
       if (officePoll !== null) { clearTick(officePoll); officePoll = null; }

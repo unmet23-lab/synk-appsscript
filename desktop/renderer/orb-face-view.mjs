@@ -39,6 +39,8 @@ const PROGRAM_ICON = Object.freeze({
   office: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.4" y="5" width="13.2" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><circle cx="7.6" cy="10" r="1.2" fill="currentColor"/><circle cx="12.4" cy="10" r="1.2" fill="currentColor"/></svg>',
   /* 워크플로우: 앞 칸에서 다음 칸으로 꺾여 내려가는 흐름 한 줄(12-02) */
   workflows: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.6" y="3.4" width="5.8" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><rect x="11.6" y="12.2" width="5.8" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8.4 5.6h4.1a2 2 0 0 1 2 2v4.2M12.9 10.4l1.6 1.6 1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  /* 시스템 건강: 계기판 눈금과 바늘 하나(12-02) */
+  rsi: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.6" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M10 10l3.2-3.2" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><circle cx="10" cy="10" r="1.1" fill="currentColor"/></svg>',
 });
 /* 다가가서 잠깐 머물러야 열리고, 벗어나서 잠깐 지나야 닫힌다(시안 NEAR). pad는 오브제 줄에 다가갔다고 보는 거리(px) */
 const NEAR = Object.freeze({ row: 120, prog: 180, close: 400, pad: 64, open: 150, fast: 260, orb: 18, name: 10, zone: 44 });
@@ -139,6 +141,7 @@ function markup() {
         <button class="obj" type="button" data-orb-prog="health" aria-current="false" style="--k:3">${PROGRAM_ICON.health}<span class="obj-n"></span></button>
         <button class="obj" type="button" data-orb-prog="office" aria-current="false" style="--k:4">${PROGRAM_ICON.office}<span class="obj-n"></span></button>
         <button class="obj" type="button" data-orb-prog="workflows" aria-current="false" style="--k:5">${PROGRAM_ICON.workflows}<span class="obj-n"></span></button>
+        <button class="obj" type="button" data-orb-prog="rsi" aria-current="false" style="--k:6">${PROGRAM_ICON.rsi}<span class="obj-n"></span></button>
       </nav>
       <button class="quiet legacy-back" type="button" data-orb-act="legacy-back">돌아가기</button>
       <button class="quiet band-close" type="button" data-orb-act="band-close" hidden>PULSE 닫기</button>
@@ -204,6 +207,13 @@ function markup() {
       <p class="say rise" style="--i:1"><span data-wf-say></span><span class="then" data-wf-then></span></p>
       <div class="rows vis rise" style="--i:3" role="group" aria-label="워크플로우" data-wf-rows hidden></div>
       <p class="read rise" style="--i:5"><span data-wf-when></span><span data-wf-scope></span></p>
+    </div>
+    <div class="room room-top" data-room="solio-rsi" hidden>
+      <p class="say rise" style="--i:1"><span data-rsi-say></span><span class="then" data-rsi-then></span></p>
+      <p class="read acts rise" style="--i:2" role="group" aria-label="시스템 건강 할 일" data-rsi-acts hidden></p>
+      <p class="read rsi-note" role="status" aria-live="polite" data-rsi-note></p>
+      <div class="rows vis hea rsi rise" style="--i:3" role="group" aria-label="시스템 건강" data-rsi-rows></div>
+      <p class="read rise" style="--i:5"><span data-rsi-when></span><span data-rsi-scope></span></p>
     </div>
     <div class="room room-top room-office" data-room="solio-office" hidden>
       <div class="ofc rise" style="--i:1" data-ofc>
@@ -318,6 +328,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     bakAloneAsk: $('[data-bak-alone]'), bakAloneApp: $('[data-bak-alone-app]'),
     health: $('[data-room="solio-health"]'), heaSay: $('[data-hea-say]'), heaThen: $('[data-hea-then]'), heaRows: $('[data-hea-rows]'), heaWhen: $('[data-hea-when]'), heaScope: $('[data-hea-scope]'),
     workflows: $('[data-room="solio-workflows"]'), wfSay: $('[data-wf-say]'), wfThen: $('[data-wf-then]'), wfRows: $('[data-wf-rows]'), wfWhen: $('[data-wf-when]'), wfScope: $('[data-wf-scope]'), here: $('.here'),
+    rsi: $('[data-room="solio-rsi"]'), rsiSay: $('[data-rsi-say]'), rsiThen: $('[data-rsi-then]'), rsiActs: $('[data-rsi-acts]'), rsiNote: $('[data-rsi-note]'), rsiRows: $('[data-rsi-rows]'), rsiWhen: $('[data-rsi-when]'), rsiScope: $('[data-rsi-scope]'),
     office: $('[data-room="solio-office"]'), offHead: $('[data-off-head]'), offSay: $('[data-off-say]'), offThen: $('[data-off-then]'), offHint: $('[data-off-hint]'), offSlot: $('[data-off-slot]'), offFloor: $('[data-off-floor]'), offRows: $('[data-off-rows]'), offFoot: $('[data-off-foot]'),
     ofc: $('[data-ofc]'), offNm: $('[data-off-nm]'), offChats: $('[data-off-chats]'), offAddBtn: $('[data-off-add-btn]'), offAdd: $('[data-off-add]'), offCap: $('[data-off-cap]'), offCenter: $('[data-off-center]'), offThread: $('[data-off-thread]'),
     offCompose: $('[data-off-compose]'), offOffSay: $('[data-off-offsay]'), offEmpty: $('[data-off-empty]'), offEmptySay: $('[data-off-empty-say]'), offEmptyAdd: $('[data-off-empty-add]'), offSide: $('[data-off-side]'), offSideBtn: $('[data-off-side-btn]'), offNew: $('[data-off-new]'),
@@ -341,6 +352,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     workflows: { room: app.workflows, say: app.wfSay, then: app.wfThen, rows: app.wfRows, when: app.wfWhen, scope: app.wfScope, key: '' },
     // 백업 방은 할 일 단추 줄(acts)이 더 있다. 단추는 정해진 동작과 낱말만 넘긴다(src/solio-backup.cjs가 다시 확인한다)
     backup: { room: app.backup, say: app.bakSay, then: app.bakThen, rows: app.bakRows, when: app.bakWhen, scope: app.bakScope, acts: app.bakActs, key: '' },
+    // 시스템 건강(12-02)도 위 단추 줄(acts)이 있고, 누른 뒤의 한 줄(note)을 낭독기에 알린다. 줄 안쪽의 단추는 정해진 동작과 인자만 넘긴다(src/rsi-health.cjs가 다시 확인한다)
+    rsi: { room: app.rsi, say: app.rsiSay, then: app.rsiThen, rows: app.rsiRows, when: app.rsiWhen, scope: app.rsiScope, acts: app.rsiActs, note: app.rsiNote, key: '' },
   };
   const readBoxes = Object.values(readRooms).map(r => r.rows);
   /* 솔리오 「사업계획서 원클릭」 방(솔리오_사업계획서_원클릭_20261201 가 한 장). 처음 보일 때 solio-bizplan-view.mjs로 세우고, 보이면 열고 숨으면 닫는다.
@@ -1098,7 +1111,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     }
     renderAsides(asideName, s.rooms);
     // 방이 가려진 동안(옛 화면, 다른 공간) 스크롤은 사건 없이 0으로 돌아온다. 그릴 때마다 위쪽 흐림 표시를 지금 스크롤에 맞춘다(0.4.97 검수 A3)
-    for (const r of [app.solio, app.backup, app.visits, app.health, app.workflows, app.office, todoWrap, ...Object.values(app.asides).map(a => a.room)]) if (r.classList.contains('scrolled') && !(r.scrollTop > 0)) r.classList.remove('scrolled');
+    for (const r of [app.solio, app.backup, app.visits, app.health, app.workflows, app.rsi, app.office, todoWrap, ...Object.values(app.asides).map(a => a.room)]) if (r.classList.contains('scrolled') && !(r.scrollTop > 0)) r.classList.remove('scrolled');
     layers.app.setAttribute('aria-label', solio ? '솔리오' : room.space === 'workspace' ? 'Workspace' : 'PULSE');
     if (solio) {
       const t = room.solio;
@@ -1600,10 +1613,12 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   /* 장면은 1분마다 새로 온다(상대 시각, 다시 읽은 요약). 줄의 차례가 같으면 그 자리의 줄을 고쳐 쓰고,
      차례가 달라 새로 지을 때도 펼친 줄, 눌러 고정한 줄, 자판 초점을 줄 이름(key)으로 되살린다(0.4.97 공개 후보 검수 A2) */
   function renderRead(box, v) {
-    const key = v && v.visible ? JSON.stringify([v.say, v.then, v.when, v.scope, v.rows, v.acts || null, v.board || null, v.door || null, v.foot || null]) : '';
+    const key = v && v.visible ? JSON.stringify([v.say, v.then, v.when, v.scope, v.rows, v.acts || null, v.board || null, v.door || null, v.foot || null, v.note || null]) : '';
     if (key === box.key) return;
     box.key = key;
     if (box.acts) renderActs(box.acts, key && Array.isArray(v.acts) ? v.acts : [], key && v.board ? v.board.main : null);
+    // 알림 줄은 숨기지 않고 글만 바꾼다(낭독기가 새 글을 놓치지 않게). 빈 줄은 CSS가 자리를 접는다
+    if (box.note) setText(box.note, key ? v.note || '' : '');
     if (box === readRooms.backup) { renderBoard(key && v.board ? v.board : null); renderDoor(key && v.door ? v.door : null); renderFoot(key && v.foot ? v.foot : null); }
     clearTimeout(visTimer);
     if (!key) clearTimeout(visLeave);
@@ -1827,6 +1842,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     b.setAttribute('aria-expanded', 'false');
     const more = el('div', 'more');
     more.setAttribute('aria-hidden', 'true');
+    // 접힌 안쪽의 단추(시스템 건강의 결정 · 되돌리기)는 Tab 차례에서 빠진다. 펼치면 setMore가 푼다
+    more.inert = true;
     more.append(el('div', 'more-in'));
     fillVisRow(b, r, more);
     return [b, more];
@@ -1845,6 +1862,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const moreKey = JSON.stringify(Array.isArray(r.more) ? r.more : []);
     if (moreKeys.get(inner) === moreKey) return;
     moreKeys.set(inner, moreKey);
+    // 안쪽 단추에 초점이 있었으면 다시 지은 뒤 같은 동작과 인자의 단추로 돌린다(되돌리기의 두 번째 누름을 자판으로도 이어 누른다)
+    const fa = doc.activeElement, had = fa && inner.contains(fa) && fa.dataset?.orbAct ? `${fa.dataset.orbAct}|${fa.dataset.orbArg || ''}` : null;
     inner.replaceChildren();
     let j = 0, firstDo = true;
     const put = n => { n.style.setProperty('--j', String(j++)); inner.append(n); };
@@ -1891,8 +1910,29 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
         const row = el('div', mark ? 'row sub now' : 'row sub');
         row.append(el('span', 'nm', a), el('span', 'mid', c), el('span', 'val', val), el('span', 'when', when));
         put(row);
+      } else if (kind === 'gauge') {
+        // 시스템 건강(12-02): 몫을 그은 선(방의 gauge와 같다). 선은 낭독하지 않고 이름, 값, 오른쪽 칸을 읽는다
+        const row = el('div', 'row sub'), g = el('span', 'gauge'), bar = el('i');
+        g.setAttribute('aria-hidden', 'true');
+        bar.style.setProperty('--v', Math.max(0, Math.min(100, Number(c) || 0)) + '%');
+        g.append(bar);
+        row.append(el('span', 'nm', a), g, el('span', 'val', val || ''), el('span', 'when', when || ''));
+        put(row);
+      } else if (kind === 'acts') {
+        // 시스템 건강(12-02): 줄 안의 글 단추. 정해진 동작(data-orb-act)과 인자만 싣는다. 'warn'은 한 번 더 누르면 되는 단추, 'off'는 지금 누를 수 없는 단추다
+        const p = el('p', 'more-acts');
+        if (c) p.append(el('span', 'lab', c));
+        for (const spec of Array.isArray(a) ? a : []) {
+          const [label, act, arg, fl] = Array.isArray(spec) ? spec : [];
+          if (typeof act !== 'string' || !act) continue;
+          const f = String(fl || '').split(' ').filter(Boolean), q = button(['quiet', f.includes('warn') ? 'warn' : ''].filter(Boolean).join(' '), label, { 'data-orb-act': act, 'data-orb-arg': arg == null ? '' : String(arg) });
+          if (f.includes('off')) q.setAttribute('aria-disabled', 'true');
+          p.append(q);
+        }
+        put(p);
       }
     }
+    if (had) { const again = [...inner.querySelectorAll('[data-orb-act]')].find(x => `${x.dataset.orbAct}|${x.dataset.orbArg || ''}` === had); restoringVis = true; try { (again || b).focus({ preventScroll: true }); } catch {} finally { restoringVis = false; } }
   }
   /* 줄 하나를 펼치거나 접는다. pin이면 눌러서 연 것이라 손이 떠나도 열려 있다. 접힌 안쪽의 단추는 Tab 차례에서 빠진다(inert) */
   function setMore(b, on) {
@@ -2022,6 +2062,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 펼친 동안 물러난 이름 단추와 오브제 줄, 흐린 방은 Tab 차례에서도 빠진다. 그 안에 있던 초점은 보이는 구 단추로 먼저 옮긴다(검수 A1)
     // 「한 번에 처리」의 머리 줄 단추와 카드도 같다(물러난 단추를 Tab이 밟지 않게)
     const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.workflows, app.office, bizRoom, app.space, app.todoBar, app.todo, app.todoDone, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
+    // 시스템 건강 방(12-02)도 펼친 동안 Tab 차례에서 빠진다
+    if (app.rsi) back.push(app.rsi);
     // 다가가 머물러 연(고정하지 않은) 펼침이면 옮기기 전 자리를 기억해 두고, 닫을 때 초점이 구에 그대로 있으면 그 자리로 돌려놓는다(최종 검수 F5)
     if (open) { const a = doc.activeElement; if (a && back.some(x => x.contains(a))) { fanReturn = f.pin ? null : a; app.orbBtn.focus?.({ preventScroll: true }); } }
     if (open && f.pin) fanReturn = null;
@@ -2919,6 +2961,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const mode = getMode();
     if (mode === 'off') return;
     const t = event.target && typeof event.target.nodeType === 'number' ? event.target : null;
+    // 시스템 건강의 「되돌리기」에서 Enter나 Space를 꾹 눌러 생긴 자동 반복은 누름으로 치지 않는다. 그대로 두면 첫 누름이 확인으로 바뀐 단추를
+    // 반복 키가 바로 한 번 더 눌러 확인 없이 되돌린다. 새로 누른 키(repeat 아님)만 받는다(GA5)
+    if (event.repeat === true && (event.key === 'Enter' || event.key === ' ') && t?.closest?.('[data-orb-act="rsi-revert"]')) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const typing = Boolean(t?.closest?.('input,textarea,select,[contenteditable="true"]'));
     if (event.key === 'Escape') {
       if (mode === 'legacy' && (dialogOutside() || typing || (t && !root.contains(t) && t.closest?.('dialog')))) return;
@@ -2931,8 +2980,11 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
         const inMore = t?.closest?.('.more');
         // 보이는 방의 줄만 접는다. 방이 열린 동안 가려진 구독 방의 고정한 줄은 그대로 두어, 방을 닫으면 연 자리로 초점이 돌아간다
         for (const box of [...readBoxes, app.rows, ...asideBoxes]) if (!box.closest('[hidden]')) closeMores(true, box);
+        // 시스템 건강에서 한 번 누른 「되돌리기」도 Esc와 함께 거둔다. 접은 줄을 8초 안에 다시 열어도 한 번 누름으로 되돌리지 않는다(GA3)
+        onAction('rsi-disarm');
         setTimeout(() => { if (!disposed && stale.size) flushStale(); }, 0);
-        if (inMore) inMore.previousElementSibling?.focus?.({ preventScroll: true });
+        // 초점을 줄 머리로 돌리는 동안은 focusin이 방금 접은 줄을 다시 펼치지 않게 한다(자판으로 온 초점은 줄을 펼친다, GA8)
+        if (inMore) { restoringVis = true; try { inMore.previousElementSibling?.focus?.({ preventScroll: true }); } finally { restoringVis = false; } }
         event.preventDefault();
         return;
       }
@@ -3064,6 +3116,10 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     box.addEventListener('pointerleave', onVisLeave);
     box.addEventListener('focusin', onVisFocus);
   }
+  // 시스템 건강의 펼친 줄 안쪽을 누르거나 그 안으로 초점이 가면 그 줄을 고정한다. 결정 · 되돌리기 단추가 손이 떠나도 접히지 않게 한다
+  const onVisHold = event => { const m = event.target?.closest?.('.more'), b = m?.previousElementSibling; if (m && m.classList.contains('open') && b?.matches?.('button.row[data-vis]')) b.classList.add('pin'); };
+  app.rsiRows.addEventListener('pointerdown', onVisHold);
+  app.rsiRows.addEventListener('focusin', onVisHold);
   app.rows.addEventListener('pointerover', onSubOver);
   app.rows.addEventListener('pointerout', onSubOut);
   app.rows.addEventListener('pointerenter', onSubEnter);
