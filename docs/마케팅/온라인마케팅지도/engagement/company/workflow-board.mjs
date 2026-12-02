@@ -82,15 +82,35 @@ const WEB_URL=/\bhttps?:\/\/[^\s"'<>\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]+/gi
 // JSON 덤프와 JS 객체처럼 이름이 따옴표로 감싸여 있어도("password": "…", 'Authorization': '…') 값을 가린다.
 // 따옴표 값 안의 \" 같은 이스케이프는 값의 일부로 읽는다. 한 글자 칸에서 역슬래시를 빼 두어야 역슬래시가 길게 이어져도 되짚기가 폭증하지 않는다.
 const FLAG_SECRET=/(--(?:[A-Za-z0-9]+[-_])*(?:api[-_]?key|access[-_]?token|auth[-_]?token|token|secret|password|passwd|pwd|auth)(?:=|[ \t]+))(?!--)("[^"]*"|'[^']*'|[^\s"'&;,]+)/gi;
-const ENV_SECRET=/\b([A-Za-z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD)["']?[ \t]*[=:][ \t]*)("(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"'&;,}]+)/gi;
-// 인증 머리말은 따옴표 값이면 닫는 따옴표까지, 아니면 같은 줄의 낱말 하나(curl -H "Authorization: Basic …"의 닫는 " 앞)까지 가린다.
-const AUTH_HEADER=/\b(Authorization["']?[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|(?:(?:Bearer|Basic|Token)[ \t]+)?[^\s"',;}]+)/gi;
+// 이름이 따옴표로 감싸인 칸(JSON, JS 객체)과 맨 이름(환경 변수, 로그)을 나눠 본다. 따옴표 이름 뒤의 맨 값은 } ] 앞에서 멈춰
+// {"password": 12345, "ok": 1}의 괄호를 지킨다. 맨 이름 뒤의 맨 값은 }가 앞이나 가운데에 있어도 값으로 읽고(PASSWORD=}fixture, abc}def),
+// 값 끝에 붙은 }만 남겨 JS 객체({password: hunter2})의 닫는 괄호를 지킨다. ]는 값의 글자다(앞 규칙이 남긴 --token=[비공개키]를 다시 덮어도 그대로).
+// } 무리와 보통 글자는 첫 글자가 겹치지 않는다. 따옴표 값은 줄이 바뀌어도 닫는 따옴표까지 가린다(PASSWORD='첫 줄⏎둘째 줄').
+// 이스케이프 한 쌍과 보통 글자도 첫 글자가 겹치지 않아 한 번만 훑는다.
+const ENV_SECRET=/(["'])([A-Za-z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD))\1([ \t]*[=:][ \t]*)(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[^\s"'&;,}\]]+)|\b([A-Za-z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD)[ \t]*[=:][ \t]*)(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|(?:[^\s"'&;,}]|\}+(?=[^\s"'&;,}]))+)/gi;
+// 인증 머리말은 따옴표 값이면 같은 줄의 닫는 따옴표까지, 아니면 같은 줄의 낱말 하나(curl -H "Authorization: Basic …"의 닫는 " 앞)까지 가린다.
+// 비밀 칸과 같은 결로 따옴표 이름 뒤의 맨 값은 } ] 앞에서 멈추고, 맨 이름 뒤의 맨 값(Authorization: }fixture)은 끝에 붙은 }만 남긴다.
+const AUTH_HEADER=/(["'])(Authorization)\1([ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|(?:(?:Bearer|Basic|Token)[ \t]+)?[^\s"',;}\]]+)|\b(Authorization[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|(?:(?:Bearer|Basic|Token)[ \t]+)?(?:[^\s"',;}]|\}+(?=[^\s"',;}]))+)/gi;
+// 따옴표 이름 칸은 이름과 따옴표, 구분을 그대로 두고 값만 가린다. 맨 이름 칸은 앞머리 뒤를 가린다.
+function maskNamedSecret(_all,quote,name,separator,prefix){
+  return quote?`${quote}${name}${quote}${separator}[비공개키]`:`${prefix}[비공개키]`;
+}
 const BEARER=/\b(Bearer)[ \t]+[A-Za-z0-9._~+\/=-]{6,}/gi;
-// 쿠키 머리말(Cookie:, Set-Cookie:)은 같은 줄의 값만 가린다(빈 Cookie: 뒤 다음 줄 침범 방지, 따옴표로 감싼 값도 끝까지 가림).
-// 맨 앞 분기는 JSON과 JS 객체의 따옴표 이름("Cookie": "…")이고, 나머지는 curl 큰따옴표 머리말, 작은따옴표 머리말, 줄 단위 머리말이다.
-const COOKIE_HEADER=/(?:(["'])((?:Set-)?Cookie)\1([ \t]*:[ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"'&;,}\]]+)|"((?:Set-)?Cookie[ \t]*:[ \t]*)(?:\\.|[^"\\\r\n])+"|'((?:Set-)?Cookie[ \t]*:[ \t]*)(?:\\.|[^'\\\r\n])+'|\b((?:Set-)?Cookie[ \t]*:[ \t]*)[^\r\n]+)/gi;
-function maskCookieHeader(_all,quote,name,separator,dq,sq,bare){
-  return quote?`${quote}${name}${quote}${separator}[비공개키]`:dq?`"${dq}[비공개키]"`:sq?`'${sq}[비공개키]'`:`${bare}[비공개키]`;
+// 쿠키 머리말(Cookie:, Set-Cookie:)은 한 번 훑기로 가린다. 분기는 차례로
+// ① JSON과 JS 객체의 따옴표 이름("Cookie": "…"), ② 값이 빈 큰따옴표 머리말("Cookie:", "Cookie: "), ③ 값이 있는 큰따옴표 머리말,
+// ④ 값이 빈 작은따옴표 머리말, ⑤ 값이 있는 작은따옴표 머리말, ⑥ 줄 단위 머리말이다.
+// 빈 머리말은 그대로 돌려줘 ⑥이 닫는 따옴표와 뒤의 주소까지 삼키지 못하게 막는다.
+// 따옴표 머리말 안의 겹따옴표(PowerShell "sessionid=""값""", 작은따옴표 ''값'')는 값의 일부로 읽는다.
+// 콜론 뒤 공백과 값의 첫 글자, 이스케이프 한 쌍과 겹따옴표와 보통 글자는 첫 글자가 서로 겹치지 않아
+// 닫는 따옴표 없이 공백만 길게 이어져도 되짚기가 글 길이에 비례한다.
+// 값이 빈 머리말(Cookie:⏎Accept:, 공백만 있는 Cookie:   ⏎)은 다음 줄을 건드리지 않는다.
+const COOKIE_HEADER=/(["'])((?:Set-)?Cookie)\1([ \t]*:[ \t]*)(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[^\s"'&;,}\]]+)|"(?:Set-)?Cookie[ \t]*:[ \t]*"(?!")|"((?:Set-)?Cookie[ \t]*:)([ \t]*)(?:\\.|""|[^"\\\r\n \t])(?:\\.|""|[^"\\\r\n])*"|'(?:Set-)?Cookie[ \t]*:[ \t]*'(?!')|'((?:Set-)?Cookie[ \t]*:)([ \t]*)(?:\\.|''|[^'\\\r\n \t])(?:\\.|''|[^'\\\r\n])*'|\b((?:Set-)?Cookie[ \t]*:)([ \t]*)[^\r\n \t][^\r\n]*/gi;
+function maskCookieHeader(all,quote,name,separator,dqName,dqSpace,sqName,sqSpace,bareName,bareSpace){
+  if(quote)return `${quote}${name}${quote}${separator}[비공개키]`;
+  if(dqName)return `"${dqName}${dqSpace}[비공개키]"`;
+  if(sqName)return `'${sqName}${sqSpace}[비공개키]'`;
+  if(bareName)return `${bareName}${bareSpace}[비공개키]`;
+  return all;
 }
 function maskUrlText(url){
   const hash=url.indexOf('#'),bare=hash<0?url:url.slice(0,hash);
@@ -104,8 +124,8 @@ export function workflowBoardMask(value){
   let text=workflowBoardMaskHome(stripControl(value).replace(USERINFO,'$1'))
     .replace(WEB_URL,maskUrlText)
     .replace(COOKIE_HEADER,maskCookieHeader)
-    .replace(AUTH_HEADER,'$1[비공개키]').replace(BEARER,'$1 [비공개키]')
-    .replace(FLAG_SECRET,'$1[비공개키]').replace(ENV_SECRET,'$1[비공개키]');
+    .replace(AUTH_HEADER,maskNamedSecret).replace(BEARER,'$1 [비공개키]')
+    .replace(FLAG_SECRET,'$1[비공개키]').replace(ENV_SECRET,maskNamedSecret);
   for(const shape of WORKFLOW_BOARD_SECRET_SHAPES)text=text.replace(shape,'[비공개키]');
   if(text.includes('@'))text=text.replace(EMAIL,'[계정]');
   return clip(text,WORKFLOW_BOARD_LIMITS.text);

@@ -534,22 +534,25 @@ function wfbFocus(root,key){
   if(target.tagName==='INPUT'&&typeof target.setSelectionRange==='function'){const end=String(target.value||'').length;try{target.setSelectionRange(end,end);}catch{}}
 }
 // 탭 줄과 하위 구분 줄은 휴대폰에서 가로로 밀린다. 다시 그리면 새 줄이 맨 왼쪽으로 돌아가므로 밀린 자리를 적어 두었다가 되돌린다.
+// 상세 시트(.wfb-sheet와 그 본문 .wfb-sheet-body)는 세로로 내려 읽는다. 24시간 경고가 켜져 같은 상세를 다시 그릴 때만 읽던 자리로 되돌리고,
+// 다른 항목의 상세로 바뀌면 열쇠(data-wfb-sheet)가 달라 맨 위에서 시작한다.
+const WFB_SHEET_SCROLL='.wfb-sheet,.wfb-sheet-body';
 function wfbScrollKey(node){
   if(node.classList?.contains('wfb-nav'))return 'nav';
-  if(node.classList?.contains('wfb-drawer'))return 'drawer';
-  if(node.classList?.contains('wfb-drawer-body'))return 'drawer-body';
+  const part=node.classList?.contains('wfb-sheet')?'sheet':node.classList?.contains('wfb-sheet-body')?'sheet-body':'';
+  if(part)return `${part}:${node.closest?.('.wfb-sheet')?.getAttribute?.('data-wfb-sheet')||''}`;
   return `track:${node.getAttribute?.('aria-label')||''}`;
 }
 function wfbSaveScroll(root){
   const saved=new Map();
   for(const node of root.querySelectorAll?.('.wfb-nav,.wfb-track')||[])if(node.scrollLeft)saved.set(`x:${wfbScrollKey(node)}`,node.scrollLeft);
-  for(const node of root.querySelectorAll?.('.wfb-drawer,.wfb-drawer-body')||[])if(node.scrollTop)saved.set(`y:${wfbScrollKey(node)}`,node.scrollTop);
+  for(const node of root.querySelectorAll?.(WFB_SHEET_SCROLL)||[])if(node.scrollTop)saved.set(`y:${wfbScrollKey(node)}`,node.scrollTop);
   return saved;
 }
 function wfbRestoreScroll(root,saved){
   if(!saved.size)return;
   for(const node of root.querySelectorAll?.('.wfb-nav,.wfb-track')||[]){const left=saved.get(`x:${wfbScrollKey(node)}`);if(left!==undefined)node.scrollLeft=left;}
-  for(const node of root.querySelectorAll?.('.wfb-drawer,.wfb-drawer-body')||[]){const top=saved.get(`y:${wfbScrollKey(node)}`);if(top!==undefined)node.scrollTop=top;}
+  for(const node of root.querySelectorAll?.(WFB_SHEET_SCROLL)||[]){const top=saved.get(`y:${wfbScrollKey(node)}`);if(top!==undefined)node.scrollTop=top;}
 }
 function workflowBoardPaint(){
   workflowBoardPaintBadges();

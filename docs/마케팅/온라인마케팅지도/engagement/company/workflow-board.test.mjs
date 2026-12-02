@@ -990,18 +990,14 @@ test('r1 GA1·GA4·GA5: Cookie masking respects line breaks and quoted values, a
   assert.equal(dup.revision,saved.revision);
 });
 
-test('r1 GA2·GA3: status shows data basis when synced over 2m after generation, and repaint preserves drawer scrollTop',async()=>{
+// r1 GA3(상세 스크롤 보존)은 실제 상세 시트(.wfb-sheet, .wfb-sheet-body)로 그리는 흐름 시험(r2 GA3)으로 옮겼다
+test('r1 GA2: status shows data basis when synced over 2m after generation',async()=>{
   const syncedAt=new Date(Date.now()-60000).toISOString();
   const generatedAt=new Date(Date.now()-6*60000).toISOString();
   const calm=normalizeWorkflowBoardSnapshot(snapshotInput(),{now:NOW});
   const f=client({reply:()=>({hasSnapshot:true,syncedAt,revision:1,snapshot:{...calm,generatedAt}})});await f.load();
   const status=f.run('workflowBoardStatus()');
   assert.match(status,/자료는 .* 기준 \(6분 전\)/,'shows basis timestamp whenever gap is at least 2 minutes');
-  const drawerEl={classList:{contains:c=>c==='wfb-drawer-body'},scrollTop:240};
-  const drawerElAfter={classList:{contains:c=>c==='wfb-drawer-body'},scrollTop:0};
-  f.context.__testSaved=f.context.wfbSaveScroll({querySelectorAll:sel=>sel.includes('drawer')?[drawerEl]:[]});
-  f.context.wfbRestoreScroll({querySelectorAll:sel=>sel.includes('drawer')?[drawerElAfter]:[]},f.context.__testSaved);
-  assert.equal(drawerElAfter.scrollTop,240,'drawer scrollTop is restored across repaints');
 });
 
 // ── r2 설계 검토(.tmp/검수/ws-workflow-board-20261202-설계검토.md)의 고칠 것 네 건 ──
@@ -1093,7 +1089,11 @@ test('r2 3: masking finishes on the whole text before the 4000-character cut, so
 test('r2 3: masking the whole text stays linear, so long runs without a mail address, long scheme-like runs and long backslash runs in quotes finish at once',()=>{
   const B='\\',n=400000;
   const inputs=['a'.repeat(n)+'@','x@'+'a.'.repeat(n/2),'a.'.repeat(n/2)+'@x','a-'.repeat(n/2)+'://',
-    '"Cookie: '+B.repeat(n),"'Cookie: "+B.repeat(n),'{"Cookie": "'+B.repeat(n),'{"password": "'+B.repeat(n),"{'api_key': '"+B.repeat(n),'{"Authorization": "'+B.repeat(n)];
+    '"Cookie: '+B.repeat(n),"'Cookie: "+B.repeat(n),'{"Cookie": "'+B.repeat(n),'{"password": "'+B.repeat(n),"{'api_key': '"+B.repeat(n),'{"Authorization": "'+B.repeat(n),
+    // r2 GA4: 닫는 따옴표 없는 쿠키 머리말 뒤에 공백만 길게 이어지는 글
+    '"Cookie:'+' '.repeat(n),"'Cookie:"+' '.repeat(n),'Cookie:'+' '.repeat(n),'"Cookie:'+' \t'.repeat(n/2),'"Cookie: x'+'""'.repeat(n/2),' PASSWORD="'+B.repeat(n),
+    // r2 GA2: 맨 이름 뒤 값의 괄호 무리
+    'TOKEN='+'}'.repeat(n),'TOKEN='+'}a'.repeat(n/2),'Authorization: '+'}'.repeat(n)];
   for(const text of inputs){
     // 되짚기가 폭증하면 시험이 멈춰 버리지 않고 vm 시간 제한에 걸려 실패로 알린다
     const out=vm.runInNewContext('mask(text)',{mask:workflowBoardMask,text},{timeout:5000});
@@ -1123,4 +1123,123 @@ test('r2 4: a refused save says why, older for an earlier board and same for the
   const again=await post(snapshotInput()),older=await post(snapshotInput({generatedAt:'2026-12-02T03:00:00Z'}));
   assert.deepEqual([again.status,again.payload.stored,again.payload.reason],[200,false,'same']);
   assert.deepEqual([older.status,older.payload.stored,older.payload.reason],[200,false,'older']);
+});
+
+// ── r2 검수(.tmp/검수/ws-workflow-board-20261202-r2/지적표.md)의 GA1~GA5 ──
+test('r2 GA1: an empty quoted Cookie header keeps its closing quote and the address after it, and filled headers are still hidden',()=>{
+  for(const input of [
+    'curl -H "Cookie:" https://example.test/api',
+    'curl -H "Cookie: " https://example.test/api',
+    "curl -H 'Cookie:' https://example.test/api",
+    "curl -H 'Cookie: ' https://example.test/api",
+    'curl -H "Set-Cookie:" https://example.test/api',
+    // 공백만 있는 줄 단위 머리말도 다음 줄을 건드리지 않는다
+    'Cookie:   \nAccept: application/json',
+  ])assert.equal(workflowBoardMask(input),input,input);
+  for(const [input,expected] of [
+    ['curl -H "Cookie: a=1; b=\\"2\\"" https://example.test/api','curl -H "Cookie: [비공개키]" https://example.test/api'],
+    ['curl -H "Cookie: sid=abc" -H "Accept: */*" https://example.test/api','curl -H "Cookie: [비공개키]" -H "Accept: */*" https://example.test/api'],
+    ['["Cookie: sid=abc","Accept: */*"]','["Cookie: [비공개키]","Accept: */*"]'],
+    ['{"Cookie": "sid=abc", "ok": 1}','{"Cookie": [비공개키], "ok": 1}'],
+    ['Cookie: sid=abc\nAccept: application/json','Cookie: [비공개키]\nAccept: application/json'],
+  ])assert.equal(workflowBoardMask(input),expected,input);
+});
+
+test('r2 GA2: a bare secret name hides a value that starts with } or runs across lines, while a quoted JSON name keeps the braces around it',()=>{
+  for(const [input,expected] of [
+    ['PASSWORD=}fixture','PASSWORD=[비공개키]'],
+    ["PASSWORD='fixture-first\nfixture-second'",'PASSWORD=[비공개키]'],
+    ['PASSWORD="line1\nline2" next','PASSWORD=[비공개키] next'],
+    ['Authorization: }fixture','Authorization: [비공개키]'],
+    ['{"password": 12345, "ok": 1}','{"password": [비공개키], "ok": 1}'],
+    ['{"Authorization": "Basic xxx", "ok": 1}','{"Authorization": [비공개키], "ok": 1}'],
+    ['{"Authorization": 12345}','{"Authorization": [비공개키]}'],
+    ["{'api_key': 'a\\'b', 'next': 2}","{'api_key': [비공개키], 'next': 2}"],
+    // 맨 이름 뒤 값의 가운데 }도 값이고, 값 끝에 붙은 }만 JS 객체의 닫는 괄호로 남긴다
+    ['PASSWORD=abc}def next','PASSWORD=[비공개키] next'],
+    ['{password: hunter2}','{password: [비공개키]}'],
+    ['{Authorization: Bearer abc.def}','{Authorization: [비공개키]}'],
+    ['TOKEN=]}x, ok','TOKEN=[비공개키], ok'],
+    // 앞 규칙(--token)이 남긴 가림 표시를 다시 덮어도 괄호가 겹치지 않는다
+    ['node a.js --token=abc}def HF_TOKEN=x','node a.js --token=[비공개키] HF_TOKEN=[비공개키]'],
+  ])assert.equal(workflowBoardMask(input),expected,JSON.stringify(input));
+  for(const leak of ['fixture','fixture-first','fixture-second','line1','line2'])
+    for(const input of ['PASSWORD=}fixture',"PASSWORD='fixture-first\nfixture-second'",'PASSWORD="line1\nline2"','Authorization: }fixture'])
+      if(input.includes(leak))assert.equal(workflowBoardMask(input).includes(leak),false,`${leak} in ${JSON.stringify(input)}`);
+});
+
+test('r2 GA4: a Cookie header without its closing quote and followed only by spaces finishes in linear time',()=>{
+  // 앞 판은 콜론 뒤 공백을 앞머리와 값이 나눠 다시 훑어 공백 6만 자에서 2초 가까이 걸렸다
+  for(const text of ['"Cookie:'+' '.repeat(60000),"'Cookie:"+' '.repeat(60000),'"Set-Cookie:'+' \t'.repeat(30000)]){
+    let best=Infinity,out='';
+    for(let round=0;round<3;round++){const started=performance.now();out=workflowBoardMask(text);best=Math.min(best,performance.now()-started);}
+    assert.ok(best<50,`${JSON.stringify(text.slice(0,12))} took ${best.toFixed(1)}ms`);
+    assert.ok(out.length<=WORKFLOW_BOARD_LIMITS.text);
+  }
+});
+
+// 상세 칸까지 흉내 내는 계기판 뿌리. 상세 칸에 상세 시트를 그리면 실제 화면처럼 data-wfb-sheet가 붙은 .wfb-sheet와 그 안의 .wfb-sheet-body를
+// 새로 만든다(다시 그린 요소의 스크롤은 0부터 시작한다). querySelectorAll은 가짜 DOM의 선택자 맞춤으로 걸러, 화면 코드가 엉뚱한 선택자를 쓰면 아무것도 찾지 못한다.
+function fakeSheetBoardRoot(){
+  const html={},sheets=[];
+  const sink=name=>({get innerHTML(){return html[name]||'';},set innerHTML(value){html[name]=value;}});
+  const status=sink('status'),tabs=sink('tabs'),body=sink('body'),note=sink('note');
+  const detail={get innerHTML(){return html.detail||'';},set innerHTML(value){
+    html.detail=value;sheets.length=0;
+    const id=/<aside class="wfb-sheet"[^>]*data-wfb-sheet="([^"]*)"/.exec(value)?.[1];
+    if(id===undefined)return;
+    const sheet=fakeElement({wfbSheet:id},{classes:['wfb-sheet']});
+    sheet.getAttribute=name=>name==='data-wfb-sheet'?id:null;sheet.scrollTop=0;
+    const sheetBody=fakeElement({},{classes:['wfb-sheet-body'],parent:sheet});sheetBody.scrollTop=0;
+    sheets.push(sheet,sheetBody);
+  }};
+  const parts={'[data-wfb-status]':status,'[data-wfb-tabs]':tabs,'[data-wfb-body]':body,'[data-wfb-detail]':detail};
+  const root={contains:()=>false,
+    querySelector:selector=>selector==='.wfb-stale'?(body.innerHTML.includes('class="wfb-stale"')?note:null):parts[selector]||null,
+    querySelectorAll:selector=>sheets.filter(node=>node.matches(selector))};
+  return {root,body,sheet:()=>sheets[0]||null,sheetBody:()=>sheets[1]||null};
+}
+
+test('r2 GA3: a long detail keeps its place when the 24-hour warning redraws it, and another item\'s detail starts at the top',async()=>{
+  const f=client();await f.load();
+  const board=fakeSheetBoardRoot();
+  f.context.document.querySelector=selector=>selector==='[data-wfb-root]'?board.root:null;
+  f.run('workflowBoardPage()');
+  f.click({wfbAction:'open',wfbKind:'workflow',wfbIndex:'0',wfbKey:'open:workflow:0'});
+  const before=board.sheetBody();
+  assert.equal(before.closest('.wfb-sheet').getAttribute('data-wfb-sheet'),'workflow:0');
+  assert.equal(board.body.innerHTML.includes('24시간 넘게'),false);
+  // 긴 상세를 내려 읽는 중에 24시간 경고가 켜진다
+  before.scrollTop=320;board.sheet().scrollTop=40;
+  const age=hours=>f.run(`{const at=new Date(Date.now()-${hours}*3600000).toISOString();workflowBoard.data.syncedAt=at;workflowBoard.data.snapshot.generatedAt=at;}`);
+  age(25);f.clock();
+  assert.match(board.body.innerHTML,/PC 동기화가 24시간 넘게 멈춰 있어요/,'the warning redraws the board');
+  assert.notEqual(board.sheetBody(),before,'the detail itself was drawn again');
+  assert.equal(board.sheetBody().scrollTop,320,'the detail body keeps its place');
+  assert.equal(board.sheet().scrollTop,40,'the sheet keeps its place');
+  // 같은 상세를 그냥 다시 그려도 자리를 지킨다
+  f.run('workflowBoardPaint()');assert.equal(board.sheetBody().scrollTop,320);
+  // 다른 항목의 상세로 바로 바뀌면 맨 위에서 시작한다
+  f.click({wfbAction:'open',wfbKind:'workflow',wfbIndex:'1',wfbKey:'open:workflow:1'});
+  assert.equal(board.sheet().getAttribute('data-wfb-sheet'),'workflow:1');
+  assert.deepEqual([board.sheet().scrollTop,board.sheetBody().scrollTop],[0,0]);
+  // 닫았다가 처음 항목을 다시 열어도 맨 위에서 시작한다
+  board.sheetBody().scrollTop=90;
+  f.click({wfbAction:'close'});assert.equal(board.sheet(),null);
+  f.click({wfbAction:'open',wfbKind:'workflow',wfbIndex:'0',wfbKey:'open:workflow:0'});
+  assert.deepEqual([board.sheet().scrollTop,board.sheetBody().scrollTop],[0,0]);
+});
+
+test('r2 GA5: PowerShell doubled quotes inside a quoted Cookie header stay part of the value, and the address after it is kept',t=>{
+  for(const [input,expected] of [
+    ['curl.exe -H "Cookie: sessionid=""fixture-value""" https://example.test/api','curl.exe -H "Cookie: [비공개키]" https://example.test/api'],
+    ["curl.exe -H 'Cookie: sessionid=''fixture-value''' https://example.test/api","curl.exe -H 'Cookie: [비공개키]' https://example.test/api"],
+    // 값이 겹따옴표 하나뿐인 머리말도 값으로 보고 가린다
+    ['curl.exe -H "Cookie: """ https://example.test/api','curl.exe -H "Cookie: [비공개키]" https://example.test/api'],
+  ])assert.equal(workflowBoardMask(input),expected,input);
+  const f=fixture(t);
+  f.service.saveSnapshot(f.admin,snapshotInput({workflows:[{id:'w1',name:'PowerShell',description:'curl.exe -H "Cookie: sessionid=""fixture-value""" https://example.test/api'}]}));
+  const stored=JSON.stringify(f.store.get(WORKFLOW_BOARD_KIND,WORKFLOW_BOARD_ID));
+  assert.equal(stored.includes('fixture-value'),false);
+  assert.equal(f.service.getSnapshot(f.admin).snapshot.workflows[0].description,'curl.exe -H "Cookie: [비공개키]" https://example.test/api');
 });
