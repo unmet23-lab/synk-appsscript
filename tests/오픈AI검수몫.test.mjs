@@ -92,6 +92,22 @@ async function 환경(z, 바탕, 몸, 더 = {}) {
   try { return await 몸(); } finally { for (const [k, v] of Object.entries(옛)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 }
 
+/**
+ * 문이 보는 시계(Date.now)를 시험이 쥔다(12-03). 부른 때에 멈춰 두고, 시험이 정한 자리에서만 앞으로 옮긴다.
+ * 마감을 실제 시간으로 재면 PC가 바쁠 때 예약을 적는 사이에 마감이 먼저 와서 시험이 흔들린다(짧은 제한 0.2~0.6초로 재던 시험들이
+ * CPU 100%에서 떨어졌다). 멈춘 시계에서는 묶음의 마감이 「처음 + 제한」으로 정해지고, 예약에 걸린 실제 시간이 그것을 깎지 않는다.
+ * 요청 제한과 쉬는 시간은 실제 타이머라 그대로 흐른다. 장부 줄의 때도 실제 시각이다(new Date()).
+ * → { 원래, 처음, 풀기, 맞춤(ms): 처음에서 ms 뒤로 멈춘다, 따름(fn): 읽을 때마다 처음 + fn()을 준다 }. 시험이 끝나면 저절로 푼다.
+ */
+function 멈춘시계(t) {
+  const 원래 = Date.now, 처음 = 원래();
+  let 읽기 = () => 처음;
+  Date.now = () => 읽기();
+  const 풀기 = () => { Date.now = 원래; };
+  t.after(풀기);
+  return { 원래, 처음, 풀기, 맞춤: (ms) => { 읽기 = () => 처음 + ms; }, 따름: (fn) => { 읽기 = () => 처음 + fn(); } };
+}
+
 const 요청 = (바탕, 덧 = {}) => () => ({ 주소: `${바탕}/responses`, 몸: JSON.stringify({ model: 'gpt-6.2-sol', reasoning: { effort: 'max' }, input: [{ role: 'user', content: [{ type: 'input_text', text: '검수 묶음 글' }] }], ...덧 }), json: true });
 const 사용 = { input_tokens: 1000, input_tokens_details: { cached_tokens: 200 }, output_tokens: 3000, output_tokens_details: { reasoning_tokens: 2500 } };
 const 완료 = (id = 'resp_1', usage = 사용) => ({ id, object: 'response', status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{"ok":true}' }] }], ...(usage ? { usage } : {}) });
@@ -190,9 +206,12 @@ test('부르기 전에 예약을 적고 · 바탕 모드로 보내 끝날 때까
 });
 
 test('답을 못 받은 부름의 예약은 남는다 — 5xx · 끝나지 않음 · 토큰 수 없음. API가 거절한 4xx는 취소한다', async (t) => {
-  for (const [이름, 처리, 기대, 던짐] of [
+  // 문이 보는 시계를 멈춰 둔다(멈춘시계): 예약을 적는 데 걸린 실제 시간이 마감을 깎지 않아 PC가 바빠도 만들기는 늘 나간다.
+  // 「끝나지 않음」은 답이 오지 않아 요청 제한(실제 타이머 0.4초)까지 기다린다. 답이 바로 오는 경우는 제한을 10초로 둔다
+  멈춘시계(t);
+  for (const [이름, 처리, 기대, 던짐, 제한ms = 10_000] of [
     ['5xx', () => ({ 상태: 500, json: { error: { message: 'server' } } }), '남음', /읽지 못했다|오류/],
-    ['끝나지 않음', () => null, '남음', /끝나지 않았다/],
+    ['끝나지 않음', () => null, '남음', /끝나지 않았다/, 400],
     ['토큰 수 없음', () => ({ json: 완료('resp_n', null) }), '남음', null],
     ['400 거절', () => ({ 상태: 400, json: { error: { code: 'invalid_request', message: 'bad' } } }), '0', /400/],
     ['429 속도 제한', () => ({ 상태: 429, json: { error: { code: 'rate_limit_exceeded', message: 'slow down' } } }), '0', /429/],
@@ -201,7 +220,7 @@ test('답을 못 받은 부름의 예약은 남는다 — 5xx · 끝나지 않�
     const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : 처리(r)));
     try {
       await 환경(z, 가짜.바탕, async () => {
-        const p = 차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 300 });
+        const p = 차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms });
         if (던짐) await assert.rejects(p, (e) => e instanceof 부르기오류 && 던짐.test(e.message), 이름);
         else assert.equal((await p).USD, null, 이름);
       });
@@ -335,15 +354,21 @@ function bat() { return \`\${바탕}/responses\`; }
 
 test('시간이 다 되면 바탕 응답을 취소하고 예약을 남긴다 · failed · incomplete는 답을 못 받은 것이고 토큰이 있으면 그 값으로 고친다', async (t) => {
   const z = 자리(t);
+  // 멈춘 시계로 잰다: 제한은 1분이고, 두 번째 물어보기를 서버가 받은 때에 시계를 마감으로 옮긴다 → 그다음 바퀴에서 묻지 않고 취소한다
+  const 시계 = 멈춘시계(t);
+  let 물음 = 0;
   const 가짜 = await 서버((r) => {
     if (r.방법 === 'POST' && r.url === '/v1/responses') return { json: { id: 'resp_slow', status: 'queued' } };
-    if (r.방법 === 'GET') return { json: { id: 'resp_slow', status: 'in_progress' } };
+    if (r.방법 === 'GET') { if (++물음 === 2) 시계.맞춤(60_000); return { json: { id: 'resp_slow', status: 'in_progress' } }; }
     return { json: { id: 'resp_slow', status: 'cancelled' } };
   });
   t.after(가짜.닫기);
-  await 환경(z, 가짜.바탕, async () => {
-    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 400, 물음간격ms: 40 }), (e) => e.코드 === 1 && /시간 초과/.test(e.message));
-  });
+  try {
+    await 환경(z, 가짜.바탕, async () => {
+      await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 60_000, 물음간격ms: 20 }), (e) => e.코드 === 1 && /시간 초과/.test(e.message));
+    });
+  } finally { 시계.풀기(); }
+  assert.equal(물음, 2, '마감이 지난 뒤에는 더 묻지 않는다');
   assert.ok(가짜.받은.some((x) => x.방법 === 'POST' && x.url === '/v1/responses/resp_slow/cancel'), '취소를 보냈다');
   assert.ok(가짜.받은.some((x) => x.방법 === 'DELETE' && x.url === '/v1/responses/resp_slow'), '취소한 응답의 서버 보관분도 지운다');
   assert.equal(합(z).하루, 줄들(z)[0].어림USD, '예약이 남는다');
@@ -680,25 +705,33 @@ test('GA8 뒷정리: 지우기 상태를 보고 429 · 5xx는 두 번 더 · 404
       assert.equal(알림.join('\n').includes('abcdefghijkl'), false, `${이름}: 응답 id 전체를 적지 않는다`);
     } finally { 가짜.닫기(); }
   }
-  // 시간 초과에서 취소가 거절되면 「취소했다」고 쓰지 않는다
+  // 시간 초과에서 취소가 거절되면 「취소했다」고 쓰지 않는다.
+  // 멈춘 시계로 잰다: 제한은 1분이고, 두 번째 물어보기를 서버가 받은 때에 시계를 마감으로 옮긴다
   const z = 자리(t);
+  const 시계 = 멈춘시계(t);
+  let 물음 = 0;
   const 가짜 = await 서버((r) => {
     if (r.방법 === 'POST' && r.url === '/v1/responses') return { json: { id: 'resp_cx', status: 'queued' } };
-    if (r.방법 === 'GET') return { json: { id: 'resp_cx', status: 'in_progress' } };
+    if (r.방법 === 'GET') { if (++물음 === 2) 시계.맞춤(60_000); return { json: { id: 'resp_cx', status: 'in_progress' } }; }
     if (r.url.endsWith('/cancel')) return { 상태: 400, json: { error: { message: 'cannot cancel' } } };
     return { json: {} };
   });
   t.after(가짜.닫기);
-  await 환경(z, 가짜.바탕, async () => {
-    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 200, 물음간격ms: 20 }),
-      (e) => e.코드 === 1 && /취소 요청이 거절됐다\(400\)/.test(e.message) && !/바탕 응답을 취소했다/.test(e.message));
-  });
+  try {
+    await 환경(z, 가짜.바탕, async () => {
+      await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 60_000, 물음간격ms: 20 }),
+        (e) => e.코드 === 1 && /취소 요청이 거절됐다\(400\)/.test(e.message) && !/바탕 응답을 취소했다/.test(e.message));
+    });
+  } finally { 시계.풀기(); }
   assert.equal(가짜.받은.filter((x) => x.url.endsWith('/cancel')).length, 1, '400 거절은 다시 하지 않는다');
 });
 
 test('GA9 물어보기 마감: 쉬고 나서 남은 때를 다시 세 지났으면 묻지 않고 취소 · 한 번 묻는 시간도 남은 때 안(60초 고정이 아니다)', async (t) => {
-  // 쉬는 사이에 마감이 지나면 GET 없이 바로 취소
+  // 두 갈래 모두 멈춘 시계로 잰다(예약을 적는 데 걸린 실제 시간이 마감을 깎지 않는다).
+  // 쉬는 사이에 마감이 지나면 GET 없이 바로 취소 — 제한과 쉬는 간격을 같은 0.3초로 둔다. 만들기를 보낸 뒤 남은 때가 쉴 시간보다 길지 않으니
+  // 마감까지만 쉬고, 깬 뒤에는 묻지 않고 취소한다
   const z = 자리(t);
+  const 시계 = 멈춘시계(t);
   const 가짜 = await 서버((r) => {
     if (r.방법 === 'POST' && r.url === '/v1/responses') return { json: { id: 'resp_d1', status: 'queued' } };
     if (r.방법 === 'GET') return { json: { id: 'resp_d1', status: 'in_progress' } };
@@ -706,24 +739,25 @@ test('GA9 물어보기 마감: 쉬고 나서 남은 때를 다시 세 지났으�
   });
   t.after(가짜.닫기);
   await 환경(z, 가짜.바탕, async () => {
-    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 250, 물음간격ms: 1000 }), (e) => e.코드 === 1 && /시간 초과/.test(e.message) && /바탕 응답을 취소했다/.test(e.message));
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 300, 물음간격ms: 300 }), (e) => e.코드 === 1 && /시간 초과/.test(e.message) && /바탕 응답을 취소했다/.test(e.message));
   });
   assert.deepEqual(가짜.받은.map((x) => x.방법), ['POST', 'POST', 'DELETE'], '만들기 · 취소 · 지우기 — 물어보기(GET)는 없다');
-  // GET이 답하지 않아도 남은 때(약 1.5초)에 끊고 취소한다 — 예전에는 60초를 기다렸다
+  // GET이 답하지 않아도 남은 때(1.5초)에 끊고 취소한다 — 예전에는 60초를 기다렸다.
+  // 물어보기를 서버가 받은 때에 시계를 마감으로 옮긴다. 그 물어보기는 보낼 때 잰 남은 때(1.5초)에 끊기고, 다음 바퀴에서 묻지 않고 취소한다
   const z2 = 자리(t);
   const 가짜2 = await 서버((r) => {
     if (r.방법 === 'POST' && r.url === '/v1/responses') return { json: { id: 'resp_d2', status: 'queued' } };
-    if (r.방법 === 'GET') return null;   // 답하지 않는다
+    if (r.방법 === 'GET') { 시계.맞춤(1500); return null; }   // 답하지 않는다
     return { json: {} };
   });
   t.after(가짜2.닫기);
-  const 시작 = Date.now();
+  const 시작 = 시계.원래();
   await 환경(z2, 가짜2.바탕, async () => {
     await assert.rejects(차례로부르기(요청(가짜2.바탕), { 용도: '검수', 제한ms: 1500, 물음간격ms: 10 }), (e) => e.코드 === 1 && /시간 초과/.test(e.message));
   });
-  const 걸림 = Date.now() - 시작;
+  const 걸림 = 시계.원래() - 시작;
   assert.ok(걸림 < 10_000, `남은 때 안에서 끝나야 한다(${걸림}ms)`);
-  assert.ok(가짜2.받은.filter((x) => x.방법 === 'GET').length >= 1);
+  assert.equal(가짜2.받은.filter((x) => x.방법 === 'GET').length, 1, '끊긴 물어보기 한 번뿐 — 마감이 지나 다시 묻지 않는다');
   assert.ok(가짜2.받은.some((x) => x.url.endsWith('/resp_d2/cancel')));
 });
 
@@ -892,37 +926,69 @@ test('재검수 5: 예약 줄 없이 끝 줄만 남은 지출도 그 끝 줄의 
 });
 
 test('재검수 6: 묶음의 마감은 한 번만 정한다 — 다음 조직에는 남은 시간만 주고, 남은 시간이 없으면 다음 조직으로 보내지 않는다', async (t) => {
-  // 첫 조직이 마감 뒤에 늦은 바닥으로 끝난다 → 둘째 조직에는 보내지 않고 시간 초과
+  // 두 갈래 모두 실제 시간에 기대지 않고 시계(Date.now)를 옮긴다(12-03). 짧은 제한으로 재면 PC가 바쁠 때 예약을 적는 사이에 마감이 먼저 와서 흔들린다.
+  // 제한은 60초로 두고, 문이 보는 시계만 필요한 자리에서 앞으로 옮긴다(요청 제한과 쉬는 시간은 실제 타이머라 그대로다)
+  const 원래 = Date.now;
+  t.after(() => { Date.now = 원래; });
+  // 첫 조직이 마감 뒤에 늦은 바닥으로 끝난다 → 둘째 조직에는 보내지 않고 시간 초과.
+  // 첫 조직의 물어 받기를 서버가 받은 때에 시계를 마감 1분 뒤로 옮긴 다음 늦은 바닥으로 답한다
   const z = 자리(t, 두조직());
+  let 시작 = 0;
   const 가짜 = await 서버((r) => {
     if (r.방법 === 'DELETE') return { json: {} };
     if (r.키 === 키A && r.방법 === 'POST') return { json: { id: 'resp_d6', status: 'queued' } };
-    if (r.키 === 키A && r.방법 === 'GET') return { 늦게: 500, json: 늦은바닥답('resp_d6') };
+    if (r.키 === 키A && r.방법 === 'GET') {
+      const 덧 = 시작 + 120_000 - 원래();
+      Date.now = () => 원래() + 덧;
+      return { json: 늦은바닥답('resp_d6') };
+    }
     return { json: 완료('resp_d6b') };
   });
   t.after(가짜.닫기);
-  await 환경(z, 가짜.바탕, async () => {
-    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 400, 물음간격ms: 300 }),
-      (e) => e.코드 === 1 && /시간 초과/.test(e.message) && /bake1/.test(e.message) && e.보내기전 !== true);
-  });
+  try {
+    await 환경(z, 가짜.바탕, async () => {
+      시작 = 원래();
+      await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 60_000, 물음간격ms: 20 }),
+        (e) => e.코드 === 1 && /시간 초과/.test(e.message) && /bake1/.test(e.message) && e.보내기전 !== true);
+    });
+  } finally { Date.now = 원래; }
+  assert.equal(가짜.받은.filter((x) => x.키 === 키A && x.방법 === 'GET').length, 1, '첫 조직의 답을 물어 받았다');
   assert.equal(가짜.받은.filter((x) => x.키 === 키B).length, 0, '마감이 지나 둘째 조직에는 보내지 않는다');
   assert.deepEqual(줄들(z).map((x) => `${x.조직}:${x.단계}`), ['synk.yuh:예약', 'synk.yuh:취소', 'synk.yuh:바닥']);
-  // 첫 조직이 마감 안에 바닥으로 끝나면 둘째 조직은 남은 시간만 받는다(묶음 전체가 제한을 크게 넘지 않는다)
+  // 첫 조직이 마감 안에 바닥으로 끝나면 둘째 조직은 남은 시간만 받는다(묶음의 마감을 조직마다 다시 시작하지 않는다).
+  // 첫 조직이 바닥으로 끝나 다음 조직으로 넘어갈 때 시계를 10초 앞으로 옮긴다(첫 조직이 10초를 쓴 셈이다. 남은 50초는 시작 여유 3초보다
+  // 넉넉해 둘째 조직의 만들기는 늘 나간다). 둘째 조직의 만들기를 서버가 받은 때에는 묶음의 마감 0.3초 앞으로 다시 옮긴다.
+  // 마감을 함께 쓰면 그 뒤 곧 끝나고, 조직마다 다시 시작하면 만들기 뒤로 10초 넘게 더 물어본다
   const z2 = 자리(t, 두조직());
+  let 시작2 = 0, 받은때 = 0, 넘김 = false;
   const 가짜2 = await 서버((r) => {
     if (r.방법 === 'DELETE' || r.url.endsWith('/cancel')) return { json: {} };
-    if (r.방법 === 'POST') return { json: { id: r.키 === 키A ? 'resp_e1' : 'resp_e2', status: 'queued' } };
-    if (r.키 === 키A) return { 늦게: 1000, json: 늦은바닥답('resp_e1') };
+    if (r.방법 === 'POST' && r.키 === 키B) {
+      받은때 = 원래();
+      const 덧 = 시작2 + 60_000 - 300 - 원래();
+      Date.now = () => 원래() + 덧;
+      return { json: { id: 'resp_e2', status: 'queued' } };
+    }
+    if (r.방법 === 'POST') return { json: { id: 'resp_e1', status: 'queued' } };
+    if (r.키 === 키A) return { json: 늦은바닥답('resp_e1') };
     return { json: { id: 'resp_e2', status: 'in_progress' } };
   });
   t.after(가짜2.닫기);
-  const 시작 = Date.now();
-  await 환경(z2, 가짜2.바탕, async () => {
-    await assert.rejects(차례로부르기(요청(가짜2.바탕), { 용도: '검수', 제한ms: 1500, 물음간격ms: 20 }), (e) => e.코드 === 1 && /시간 초과/.test(e.message));
-  });
-  const 걸림 = Date.now() - 시작;
-  assert.ok(가짜2.받은.some((x) => x.키 === 키B && x.방법 === 'POST'), '둘째 조직에는 보냈다');
-  assert.ok(걸림 < 2300, `묶음 전체가 제한(1.5초) 근처에서 끝나야 한다 — 조직마다 다시 시작하면 2.5초를 넘는다(${걸림}ms)`);
+  try {
+    await 환경(z2, 가짜2.바탕, async () => {
+      시작2 = 원래();
+      await assert.rejects(차례로부르기(요청(가짜2.바탕), { 용도: '검수', 제한ms: 60_000, 물음간격ms: 20, 알림: (m) => {
+        if (넘김 || !/다음 조직\(bake1\)으로/.test(m)) return;
+        넘김 = true;
+        Date.now = () => 원래() + 10_000;
+      } }), (e) => e.코드 === 1 && /시간 초과/.test(e.message));
+    });
+  } finally { Date.now = 원래; }
+  const 걸림 = 원래() - 받은때;
+  assert.ok(넘김, '첫 조직이 바닥으로 끝나 다음 조직으로 넘어갔다');
+  assert.ok(받은때 > 0, '둘째 조직에는 보냈다');
+  assert.ok(가짜2.받은.some((x) => x.키 === 키B && x.url.endsWith('/cancel')), '둘째 조직의 응답을 마감에 취소했다');
+  assert.ok(걸림 < 6000, `둘째 조직은 묶음의 남은 시간만 받는다 — 조직마다 다시 시작하면 만들기 뒤로 10초 넘게 걸린다(${걸림}ms)`);
 });
 
 test('재검수 Q3(넷째 판): 합은 별칭이 아니라 키지문과 조직표로 잇는다 — 같은 키를 옛 별칭으로 쓴 값과 바닥, 같은 청구 조직의 다른 키가 본 바닥이 이어진다', async (t) => {
@@ -1153,42 +1219,60 @@ test('넷째 판 부름 도중 설정: 첫 조직의 답을 기다리는 사이 
 test('넷째 판 시작 여유: 남은 시간이 응답 id를 받을 여유(30초와 제한의 20분의 1 가운데 작은 값)보다 적으면 만들기를 보내지 않는다 — 잠금을 기다리다 잃으면 적은 예약을 취소한다', async (t) => {
   assert.equal(검수시작여유(45 * 60_000), 30_000);
   assert.equal(검수시작여유(400), 20);
-  // ① 자식 프로세스가 장부 잠금을 쥔 사이 마감이 지난다 — 둘째 조직은 잠금 안에서 예약을 적은 뒤 보내지 않고 취소한다
+  // ① 자식 프로세스가 장부 잠금을 쥔 사이 마감이 지난다 — 둘째 조직은 잠금 안에서 예약을 적은 뒤 보내지 않고 취소한다.
+  // 멈춘 시계로 잰다(제한 1분, 시작 여유 3초). 다음 조직으로 넘어갈 때 시험이 잠금 파일을 만들고 0.4초 뒤에 그것을 지울 자식을 띄운 다음,
+  // 시계를 「남은 시간 = 시작 여유 + 1초」에 멈춘다(넘어가는 자리의 검사를 지나 잠금을 기다리러 들어간다). 그 뒤로 잠금 파일이 없어진 것을
+  // 처음 본 때(자식이 놓은 뒤)부터는 마감 1초 뒤로 읽힌다. 실제로 몇 초가 걸리든 차례가 같다
   const z = 자리(t, 두조직());
   const 잠금 = `${z.장부}.lock`;
   t.after(() => fs.rmSync(잠금, { force: true }));
   const 거절401 = { 상태: 401, json: { error: { code: 'invalid_api_key', message: 'no' } } };
   const 가짜 = await 서버((r) => (r.키 === 키A ? 거절401 : { json: 완료('resp_late') }));
   t.after(가짜.닫기);
-  let 쥠 = null;
+  const 시계 = 멈춘시계(t);
+  const 제한 = 60_000;
+  let 쥠 = null, 놓음 = false;
   const 알림 = (m) => {
     if (쥠 || !/다음 조직\(bake1\)으로/.test(m)) return;
-    fs.writeFileSync(잠금, 'test-holder', { flag: 'wx' });
-    쥠 = spawn(process.execPath, ['-e', 'setTimeout(() => require("fs").rmSync(process.argv[1], { force: true }), 900)', 잠금], { stdio: 'ignore', windowsHide: true });
+    // 문이 방금 지운 잠금 파일을 백신 · 색인이 잠깐 잡고 있으면 Windows가 새로 만들기를 거절한다(EPERM 등) — 문처럼 몇 번 다시 해 본다
+    for (let i = 0; ; i++) {
+      try { fs.writeFileSync(잠금, 'test-holder', { flag: 'wx' }); break; }
+      catch (e) { if (i >= 200 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); }
+    }
+    쥠 = spawn(process.execPath, ['-e', 'setTimeout(() => require("fs").rmSync(process.argv[1], { force: true }), 400)', 잠금], { stdio: 'ignore', windowsHide: true });
+    const 쥔때 = 시계.원래();
+    시계.따름(() => {
+      // 자식이 20초가 지나도 잠금을 놓지 못하면 잠금 기다림이 한계(30초)로 끝나게 멀리 옮긴다(시험이 멈춰 서지 않게)
+      if (!놓음 && 시계.원래() - 쥔때 > 20_000) return 제한 + 600_000;
+      if (!놓음 && !fs.existsSync(잠금)) 놓음 = true;
+      return 놓음 ? 제한 + 1000 : 제한 - 검수시작여유(제한) - 1000;
+    });
   };
-  await 환경(z, 가짜.바탕, async () => {
-    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 600, 알림 }),
-      (e) => e.코드 === 1 && /시간 초과/.test(e.message) && /bake1에 보내지 않았다/.test(e.message) && e.보내기전 !== true);
-  });
+  try {
+    await 환경(z, 가짜.바탕, async () => {
+      await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수', 제한ms: 제한, 알림 }),
+        (e) => e.코드 === 1 && /시간 초과/.test(e.message) && /bake1에 보내지 않았다/.test(e.message) && e.보내기전 !== true);
+    });
+  } finally { 시계.풀기(); }
   assert.ok(쥠, '잠금을 쥐는 자식 프로세스를 띄웠다');
+  assert.ok(놓음, '자식이 잠금을 놓은 뒤에 시계가 마감을 넘겼다');
   assert.equal(가짜.받은.some((x) => x.키 === 키B), false, '둘째 조직에는 만들기를 보내지 않는다');
   assert.deepEqual(줄들(z).map((x) => `${x.조직}:${x.단계}`), ['synk.yuh:예약', 'synk.yuh:취소', 'bake1:예약', 'bake1:취소']);
-  // ② 남은 시간이 0보다 커도 여유보다 적으면 다음 조직은 예약부터 하지 않는다(시계를 마감 250ms 앞으로 옮긴다 — 제한 10초의 여유는 500ms)
+  // ② 남은 시간이 0보다 커도 여유보다 적으면 다음 조직은 예약부터 하지 않는다(멈춘 시계를 마감 250ms 앞으로 옮긴다 — 제한 10초의 여유는 500ms)
   const z2 = 자리(t, 두조직());
   const 가짜2 = await 서버((r) => (r.키 === 키A ? 거절401 : { json: 완료('resp_late2') }));
   t.after(가짜2.닫기);
-  const 원래 = Date.now, 시작 = 원래();
+  const 시계2 = 멈춘시계(t);
   let 옮김 = false;
   try {
     await 환경(z2, 가짜2.바탕, async () => {
       await assert.rejects(차례로부르기(요청(가짜2.바탕), { 용도: '검수', 제한ms: 10_000, 알림: (m) => {
         if (옮김 || !/다음 조직\(bake1\)으로/.test(m)) return;
         옮김 = true;
-        const 덧 = 시작 + 10_000 - 250 - 원래();
-        Date.now = () => 원래() + 덧;
+        시계2.맞춤(10_000 - 250);
       } }), (e) => e.코드 === 1 && /시간 초과/.test(e.message) && /다음 조직\(bake1\)으로 보내지 않았다/.test(e.message) && e.보내기전 !== true);
     });
-  } finally { Date.now = 원래; }
+  } finally { 시계2.풀기(); }
   assert.ok(옮김);
   assert.equal(가짜2.받은.some((x) => x.키 === 키B), false);
   assert.deepEqual(줄들(z2).map((x) => `${x.조직}:${x.단계}`), ['synk.yuh:예약', 'synk.yuh:취소']);
@@ -1280,14 +1364,19 @@ test('넷째 판 등록 ③~⑥: 401 · 403 · 크레딧 바닥 · 그 밖의 4x
 
 test('넷째 판 등록 ⑦: 만들기 뒤 시간 초과 — 만들기 응답에 머리가 있었으면 배운 채로 취소와 지우기를 보내고 예약을 남긴다', async (t) => {
   const z = 자리(t, { 등록: false });
+  // 멈춘 시계로 잰다: 제한은 1분이고, 두 번째 물어보기를 서버가 받은 때에 시계를 마감으로 옮긴다
+  const 시계 = 멈춘시계(t);
+  let 물음 = 0;
   const 가짜 = await 서버((r) => {
     if (r.방법 === 'POST' && r.url === '/v1/responses') return { 머리: 머리('synk.yuh'), json: { id: 'resp_to', status: 'queued' } };
-    if (r.방법 === 'GET') return { json: { id: 'resp_to', status: 'in_progress' } };
+    if (r.방법 === 'GET') { if (++물음 === 2) 시계.맞춤(60_000); return { json: { id: 'resp_to', status: 'in_progress' } }; }
     return { json: { id: 'resp_to', status: 'cancelled' } };
   });
   t.after(가짜.닫기);
-  const r = await 환경(z, 가짜.바탕, () => 검수키등록('synk.yuh', { 제한ms: 400, 물음간격ms: 40 }));
+  const r = await 환경(z, 가짜.바탕, () => 검수키등록('synk.yuh', { 제한ms: 60_000, 물음간격ms: 20 }));
+  시계.풀기();
   assert.deepEqual(r, { 배웠다: true });
+  assert.equal(물음, 2, '마감이 지난 뒤에는 더 묻지 않는다');
   assert.deepEqual(모든줄(z).map((x) => [x.단계, x.조직표 ?? null]), [['예약', null], ['조직표', 표(머리값('synk.yuh'))]]);
   assert.ok(가짜.받은.some((x) => x.url === '/v1/responses/resp_to/cancel'), '취소를 보냈다');
   assert.ok(가짜.받은.some((x) => x.방법 === 'DELETE' && x.url === '/v1/responses/resp_to'), '지우기를 보냈다');
