@@ -121,9 +121,78 @@ test('midnight during file selection waits for cancellation and keeps the action
   await tick();
   assert.equal(reads, 2);
   assert.match(host.textContent, /day-2/);
+  assert.match(host.textContent, /메일 파일 가져오기를 취소했습니다/);
   assert.equal(button.getAttribute('aria-disabled'), null);
   view.dispose();
   assert.equal(clock.timer(), null);
+});
+
+test('restoring the room after midnight retains the reason a hidden import failed', async () => {
+  const clock = roomClock();
+  const choice = pending();
+  let reads = 0;
+  const {host,view} = await mount({
+    async snapshot() { return snapshot('day-' + ++reads); },
+    importMail() { return choice.promise; }
+  }, clock.doc);
+  await view.show('owner');
+  host.button('가져오기').dispatchEvent(new Event('click'));
+  clock.visible(false);
+  clock.advance(1000);
+  choice.resolve({ok:false,code:'FILE_CHANGED'});
+  await tick();
+  assert.equal(reads, 1);
+  clock.visible(true);
+  await tick();
+  assert.equal(reads, 2);
+  assert.match(host.textContent, /day-2/);
+  assert.match(host.textContent, /선택한 파일이 변경되었습니다/);
+  await view.show('another-owner');
+  assert.doesNotMatch(host.textContent, /선택한 파일이 변경되었습니다/);
+  view.dispose();
+});
+
+const occurrences = (text, words) => text.split(words).length - 1;
+
+test('an import failing after midnight and the automatic read failing the same way show the reason once', async () => {
+  const clock = roomClock();
+  const choice = pending();
+  let reads = 0;
+  const {host,view} = await mount({
+    async snapshot() { return ++reads === 1 ? snapshot('day-1') : {ok:false,code:'BILLING_UNAVAILABLE'}; },
+    importMail() { return choice.promise; }
+  }, clock.doc);
+  await view.show('owner');
+  host.button('가져오기').dispatchEvent(new Event('click'));
+  clock.advance(1000);
+  clock.timer().callback();
+  choice.resolve({ok:false,code:'IMPORT_FAILED'});
+  await tick();
+  assert.equal(reads, 2, 'an ordinary failure still reads the new day');
+  assert.equal(occurrences(host.textContent, '요청을 처리하지 못했습니다'), 1, host.textContent);
+  view.dispose();
+});
+
+test('an import refused for sign-in after midnight starts no automatic read and says so once', async () => {
+  const clock = roomClock();
+  const choice = pending();
+  let reads = 0;
+  const {host,view} = await mount({
+    async snapshot() { return ++reads === 1 ? snapshot('day-1') : {ok:false,code:'SIGN_IN_REQUIRED'}; },
+    importMail() { return choice.promise; }
+  }, clock.doc);
+  await view.show('owner');
+  host.button('가져오기').dispatchEvent(new Event('click'));
+  clock.advance(1000);
+  clock.timer().callback();
+  choice.resolve({ok:false,code:'SIGN_IN_REQUIRED'});
+  await tick();
+  clock.win.dispatchEvent(new Event('focus'));
+  await tick();
+  assert.equal(reads, 1);
+  assert.equal(occurrences(host.textContent, '로그인이 필요합니다'), 1, host.textContent);
+  assert.doesNotMatch(host.textContent, /day-1/);
+  view.dispose();
 });
 
 test('slow snapshots cannot repopulate a switched, signed-out or disposed billing room', async () => {
@@ -209,6 +278,7 @@ test('balances preserve currency units, and cancelling the picker preserves the 
   assert.match(host.textContent,/취소/);
   assert.match(host.textContent,/GitHub/);
   assert.match(host.textContent,/Ended plan[^]*통화 미상/);
+  assert.doesNotMatch(host.textContent,/기록된 요금 통화 미상/);
   assert.doesNotMatch(host.textContent,/120\.00원|Ended plan[^]*다음 결제일 미상/);
   view.dispose();
 });

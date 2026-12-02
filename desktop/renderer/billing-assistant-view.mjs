@@ -40,10 +40,29 @@ function fmtTotal(t) {
   return `${CURRENCY_KO[code] || code} 합계 · 월간 ${fmtMoney(t?.monthlyMinor, code)} · 연간 ${fmtMoney(t?.yearlyMinor, code)}`;
 }
 
-function fmtSub(s) {
+function localDay(now) {
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0')].join('-');
+}
+
+function fmtSub(today, s) {
   const svc = (typeof s?.service === 'string' && s.service.trim()) || '서비스 미상';
   const next = fmtDate(s?.nextBillingDate);
-  return [svc, STATUS_KO[s?.status] || '상태 확인 필요', CYCLE_KO[s?.cycle] || '', fmtMoney(s?.amountMinor, s?.currency), next ? `다음 결제일 ${next}` : (s?.status === 'ended' || s?.cycle === 'once' ? '' : '다음 결제일 미상')]
+  const currentPrice = fmtMoney(s?.amountMinor, s?.currency);
+  const recorded = isNum(s?.amountMinor) && moneyFormats.has(s?.currency) ? '기록된 요금 ' + currentPrice : currentPrice;
+  let schedule = '';
+  let forecast = '';
+  if (next) {
+    const past = next < today;
+    schedule = (past ? '지난 결제 예정일' : '다음 결제일') + ' ' + next;
+    if (!past && isNum(s.nextAmountMinor) && moneyFormats.has(s.nextCurrency) &&
+        (s.nextAmountMinor !== s.amountMinor || s.nextCurrency !== s.currency)) {
+      forecast = '예정 금액 ' + fmtMoney(s.nextAmountMinor, s.nextCurrency);
+    }
+  } else if (s?.status !== 'ended' && s?.cycle !== 'once') {
+    schedule = '다음 결제일 미상';
+  }
+  return [svc, STATUS_KO[s?.status] || '상태 확인 필요', CYCLE_KO[s?.cycle] || '', recorded, schedule, forecast]
     .filter(Boolean)
     .join(' · ');
 }
@@ -107,7 +126,7 @@ export function mountBillingAssistant(host, api) {
   const Clock = win?.Date ?? Date;
   let readDay = '';
   let midnightTimer = null;
-  let dayCheckPending = false;
+  let rolloverNotice = '';
 
   function clearMidnightTimer() {
     if (midnightTimer !== null) win.clearTimeout(midnightTimer);
@@ -121,13 +140,11 @@ export function mountBillingAssistant(host, api) {
     const midnight = new Clock(now.getTime());
     midnight.setHours(24, 0, 0, 0);
     midnightTimer = win.setTimeout(checkDay, midnight - now);
-    if (readDay === now.toDateString()) return;
-    if (busy) dayCheckPending = true;
-    else void loadSnapshot();
+    if (!busy && readDay !== localDay(now)) void loadSnapshot(rolloverNotice);
   }
 
   const hasBridge = () => Boolean(api && typeof api.snapshot === 'function');
-  const setBusy = (next) => {
+  const setBusy = (next, notice = '', {skipRollover = false} = {}) => {
     busy = next;
     // The handlers reject repeat activation while the focused button stays in place.
     for (const button of [importBtn, rereadBtn]) {
@@ -136,9 +153,17 @@ export function mountBillingAssistant(host, api) {
     }
     if (next) host.setAttribute('aria-busy', 'true');
     else host.removeAttribute('aria-busy');
-    if (!next && dayCheckPending) {
-      dayCheckPending = false;
-      queueMicrotask(checkDay);
+    // A file dialog can span midnight or keep the room hidden until it closes.
+    // Carry its outcome through the next day's automatic read for this owner.
+    if (!next && activeOwner && readDay !== localDay(new Clock())) {
+      if (skipRollover) {
+        // Without a sign-in the new day's read would fail the same way, so count the day as read.
+        readDay = localDay(new Clock());
+        rolloverNotice = '';
+      } else {
+        rolloverNotice = notice;
+        queueMicrotask(checkDay);
+      }
     }
   };
 
@@ -146,7 +171,7 @@ export function mountBillingAssistant(host, api) {
     gen += 1;
     activeOwner = '';
     clearMidnightTimer();
-    dayCheckPending = false;
+    rolloverNotice = '';
     setBusy(false);
     statusEl.textContent = '';
     detailsEl.replaceChildren();
@@ -169,7 +194,8 @@ export function mountBillingAssistant(host, api) {
 
   async function loadSnapshot(prefix = '') {
     const reqGen = ++gen;
-    readDay = new Clock().toDateString();
+    readDay = localDay(new Clock());
+    rolloverNotice = '';
     setBusy(true);
     statusEl.textContent = prefix ? `${prefix} 최신 내역을 불러오는 중…` : '결제 및 구독 내역을 불러오는 중…';
     let res;
@@ -179,11 +205,11 @@ export function mountBillingAssistant(host, api) {
       res = { ok: false, code: err?.code };
     }
     if (disposed || reqGen !== gen) return;
-    setBusy(false);
+    setBusy(false, prefix);
     if (!res?.ok) {
       if (res?.code === 'SIGN_IN_REQUIRED' || res?.code === 'AUTH_CHANGED') detailsEl.replaceChildren();
       const msg = errorText(res?.code);
-      statusEl.textContent = prefix ? `${prefix} ${msg}` : msg;
+      statusEl.textContent = prefix && prefix !== msg ? `${prefix} ${msg}` : msg;
       return;
     }
     detailsEl.replaceChildren();
@@ -199,7 +225,7 @@ export function mountBillingAssistant(host, api) {
     }
     addSection('월간·연간 합계', totals, fmtTotal);
     addSection('주의 알림', alerts, fmtAlert);
-    addSection('구독 목록', subs, fmtSub);
+    addSection('구독 목록', subs, row => fmtSub(readDay, row));
     statusEl.textContent = prefix || `구독 ${subs.length}건 · 알림 ${alerts.length}건을 불러왔습니다.`;
   }
 
@@ -217,14 +243,15 @@ export function mountBillingAssistant(host, api) {
     }
     if (disposed || reqGen !== gen) return;
     if (res?.cancelled || res?.code === 'CANCELLED' || res?.code === 'USER_CANCELLED') {
-      setBusy(false);
       statusEl.textContent = '메일 파일 가져오기를 취소했습니다.';
+      setBusy(false, statusEl.textContent);
       return;
     }
     if (!res?.ok) {
-      setBusy(false);
-      if (res?.code === 'SIGN_IN_REQUIRED' || res?.code === 'AUTH_CHANGED') detailsEl.replaceChildren();
+      const signedOut = res?.code === 'SIGN_IN_REQUIRED' || res?.code === 'AUTH_CHANGED';
+      if (signedOut) detailsEl.replaceChildren();
       statusEl.textContent = errorText(res?.code);
+      setBusy(false, statusEl.textContent, {skipRollover: signedOut});
       return;
     }
     const [added, duplicates, ignored] = [res.inserted, res.duplicates, res.ignored].map(n => (isNum(n) ? n : 0));
