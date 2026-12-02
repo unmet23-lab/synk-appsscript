@@ -86,12 +86,18 @@ impl Drop for ScreenRequest {
     }
 }
 
+#[cfg(test)]
+thread_local! { static SHARING_RETRIES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+
 fn retry_sharing(mut action: impl FnMut() -> io::Result<()>) -> io::Result<()> {
     let end = Instant::now() + Duration::from_millis(250);
     loop {
         match action() {
-            Err(e) if matches!(e.raw_os_error(), Some(5 | 32)) && Instant::now() < end =>
-                thread::sleep(Duration::from_millis(5)),
+            Err(e) if matches!(e.raw_os_error(), Some(5 | 32)) && Instant::now() < end => {
+                #[cfg(test)]
+                SHARING_RETRIES.set(SHARING_RETRIES.get() + 1);
+                thread::sleep(Duration::from_millis(5));
+            }
             result => return result,
         }
     }
@@ -137,14 +143,16 @@ fn retire(pending: &Path) {
                 let Some(name) = name.to_str() else { continue };
                 let temp = name.strip_prefix("offer-").and_then(|n| n.strip_suffix(".tmp")).is_some_and(|pid| pid.parse::<u32>().is_ok());
                 if temp || matches!(name, "offer.tmp" | "owner" | "open" | "ready" | "accepted" | "expired" | "offer" | "shown" | "ack" | "failed") {
-                    let _ = retry_sharing(|| fs::remove_file(entry.path()));
+                    // The rename already retired the request. A locked marker keeps the
+                    // closed directory discoverable for the next sweep.
+                    let _ = fs::remove_file(entry.path());
                 }
             }
         }
         // A third party can deny delete sharing. Keep the empty closed directory
         // as a retry marker; this click does not wait for the other process.
         if unlink_receiver(&closed.with_extension("receiver")).is_ok() {
-            let _ = retry_sharing(|| fs::remove_dir(&closed));
+            let _ = fs::remove_dir(&closed);
         }
     }
 }
@@ -182,13 +190,19 @@ pub fn clean_interrupted(root: &Path) {
                 ["expired", "failed", "ack"].iter().any(|marker| fs::symlink_metadata(entry.path().join(marker))
                     .is_ok_and(|m| m.is_file() && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0))) { continue; }
         }
-        match fs::OpenOptions::new().read(true).write(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(entry.path().join("owner")) {
-            Ok(owner) if fs2::FileExt::try_lock_exclusive(&owner).is_ok() => {
-                drop(owner);
-                retire(&entry.path());
-            }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => retire(&entry.path()),
-            _ => {}
+        let path = entry.path();
+        match fs::OpenOptions::new().read(true).write(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(path.join("owner")) {
+            Ok(owner) if fs2::FileExt::try_lock_exclusive(&owner).is_ok() => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            _ => continue,
+        }
+        if v2 && extension == "pending" {
+            // A locked child can also block the directory rename. Leave this orphan
+            // visible to the next sweep instead of making a new click wait for it.
+            let closed = path.with_extension("closed");
+            if fs::rename(&path, &closed).is_ok() { retire(&closed); }
+        } else {
+            retire(&path);
         }
     }
 }
@@ -416,6 +430,35 @@ mod tests {
         let mut missing = RequestChanges::watch(&directory);
         assert_eq!(missing.0, INVALID_HANDLE_VALUE);
         missing.wait(Duration::ZERO, None);
+    }
+
+    #[test]
+    fn a_sweep_never_waits_on_locked_terminal_markers_and_reaps_them_later() {
+        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+        let fixture = ScreenRequest::new(&std::env::temp_dir(), "restore").unwrap();
+        let root = &fixture.pending;
+        let pending = root.join("screen2-restore-00000000000000000000000000000001.pending");
+        let closed = pending.with_extension("closed");
+        for (request, has_owner) in [(&closed, false), (&pending, false), (&pending, true)] {
+            fs::create_dir(request).unwrap();
+            if has_owner { fs::File::create_new(request.join("owner")).unwrap(); }
+            let ack = request.join("ack");
+            fs::File::create_new(&ack).unwrap();
+            fs::File::create_new(request.join("shown")).unwrap();
+            let held = fs::OpenOptions::new().read(true)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE).open(&ack).unwrap();
+
+            SHARING_RETRIES.set(0);
+            clean_interrupted(root);
+            let locked_retries = SHARING_RETRIES.get();
+            assert!(ack.is_file());
+            if request == &closed { assert!(!closed.join("shown").exists()); }
+            drop(held);
+            clean_interrupted(root);
+            assert!(!pending.exists() && !closed.exists());
+            assert_eq!(locked_retries, 0, "locked {request:?}, owner file present: {has_owner}");
+        }
     }
 
     #[test]

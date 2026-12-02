@@ -242,9 +242,6 @@ fn a_suspended_electron_receiver_and_fallback_do_not_open_the_same_screen() {
         let requests = dir.join("SynkWorkBackup");
         fs::create_dir_all(&requests).unwrap();
         let mut fallback = Receiver::start(&runtime, "--emergency-fixture", &dir);
-        fallback.wait_for(&dir.join("fallback-hwnd"), Duration::from_secs(40));
-        let standby = fallback.hwnd(&dir.join("fallback-hwnd"));
-        assert!(!WindowState::read(standby).visible());
         let cold = mode == "--cold-receive";
         let killed = mode == "--die-after-owner";
         let closed = mode == "--close-before-show";
@@ -254,6 +251,9 @@ fn a_suspended_electron_receiver_and_fallback_do_not_open_the_same_screen() {
         // Warm the crash/boundary fixtures so their pause is deterministic even
         // on a busy PC. The successful cold start includes startup in ACK_WAIT.
         let mut warm = (!cold).then(|| Receiver::start(&runtime, mode, &dir));
+        fallback.wait_for(&dir.join("fallback-hwnd"), Duration::from_secs(40));
+        let standby = fallback.hwnd(&dir.join("fallback-hwnd"));
+        assert!(!WindowState::read(standby).visible());
         if let Some(child) = warm.as_mut() {
             child.wait_for(&dir.join("receiver-hwnd"), Duration::from_secs(40));
         }
