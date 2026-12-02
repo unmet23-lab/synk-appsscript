@@ -69,10 +69,44 @@ pub fn held_code(woke: bool) -> &'static str { if woke { "ALREADY_RUNNING" } els
 /// The run executable: the checked state folder and the engine lock, without waking the
 /// window. `None` means another process holds the engine; the run records 「바쁨」 and ends
 /// (STAGE1_DESIGN.md 4.2 step 1). An open window alone does not stop a run.
-pub fn open_state(test: bool) -> Result<(PathBuf, Option<File>), String> {
+pub fn open_state(test: bool, first_backup: bool, install_dir: &Path) -> Result<(PathBuf, Option<File>), String> {
     let root = state_dir(test)?;
-    let lock = try_lock(&root, ENGINE_LOCK)?;
+    let lock = if first_backup {
+        Some(handoff_lock(&root, install_dir, || std::thread::sleep(std::time::Duration::from_millis(150)))?)
+    } else { try_lock(&root, ENGINE_LOCK)? };
     Ok((root, lock))
+}
+// A reopened host may own the engine. While waiting, give an installer a chance
+// to replace the executable even if the other host still holds the engine lock.
+fn handoff_lock(root: &Path, install_dir: &Path, mut wait: impl FnMut()) -> Result<File, String> {
+    let file = lock_file(root, ENGINE_LOCK)?;
+    while !installing(install_dir) {
+        match file.try_lock_exclusive() {
+            Ok(()) if !installing(install_dir) => return Ok(file),
+            Ok(()) => break,
+            Err(e) if e.raw_os_error() == fs2::lock_contended_error().raw_os_error() => wait(),
+            Err(_) => return Err("STATE_LOCK".into()),
+        }
+    }
+    Err("INSTALLING".into())
+}
+
+#[cfg(test)]
+#[test]
+fn installation_interrupts_a_handoff_after_the_first_real_lock_conflict() {
+    let dir = std::env::temp_dir().join(format!("swb-install-while-locked-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let held = try_lock(&dir, ENGINE_LOCK).unwrap().unwrap();
+    let mut conflicts = 0;
+    let result = handoff_lock(&dir, &dir, || {
+        conflicts += 1;
+        assert_eq!(conflicts, 1, "should recheck the installation before waiting again");
+        fs::write(dir.join(INSTALLING), b"").unwrap();
+    });
+    assert_eq!(result.unwrap_err(), "INSTALLING");
+    assert_eq!(conflicts, 1);
+    drop(held);
+    fs::remove_dir_all(dir).unwrap();
 }
 /// The checked state folder, in the plain local-drive spelling the worker receives.
 pub fn state_dir(test: bool) -> Result<PathBuf, String> {
@@ -105,11 +139,14 @@ fn checked_dir(requested: &Path, places: &Places, test: bool) -> Result<PathBuf,
 /// Takes the lock file `name` in the state folder without waiting. `None` when another
 /// process holds it. The lock lasts while the returned file (or a clone of it) is open.
 pub fn try_lock(root: &Path, name: &str) -> Result<Option<File>, String> {
+    let lock = lock_file(root, name)?;
+    Ok(if lock.try_lock_exclusive().is_err() { None } else { Some(lock) })
+}
+fn lock_file(root: &Path, name: &str) -> Result<File, String> {
     if ![UI_LOCK, ENGINE_LOCK, NOTIFY_LOCK].contains(&name) { return Err("STATE_LOCK".into()); }
     let lockpath = root.join(name);
     if fs::symlink_metadata(&lockpath).is_ok_and(|m| m.file_attributes() & 0x400 != 0) { return Err("STATE_ROOT".into()); }
-    let lock = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lockpath).map_err(|_| "STATE_LOCK")?;
-    Ok(if lock.try_lock_exclusive().is_err() { None } else { Some(lock) })
+    OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lockpath).map_err(|_| "STATE_LOCK".into())
 }
 
 fn signal_name(root:&Path)->Vec<u16>{format!("Local\\SynkWorkBackup-{:x}",Sha256::digest(key_path(root).as_bytes())).encode_utf16().chain([0]).collect()}

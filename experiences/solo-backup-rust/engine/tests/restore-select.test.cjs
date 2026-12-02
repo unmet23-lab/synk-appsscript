@@ -11,6 +11,19 @@ const parse = (rows, meter) => parseCatalog(input(rows), { root, snapshotId: id,
 const code = expected => e => e.code === expected;
 async function catalog(count = 3) { const manifest = await parse(Array.from({ length: count }, (_, i) => row('파일[' + i + '].txt', i))); return new FileCatalog({ snapshot, plans: sourcePlans(snapshot).slice(0, 1), manifests: [manifest], repositoryId: 'repo', vaultId: 'vault', profile: 'local', now: 1000 }); }
 
+test('restore candidates with the same name retain their snapshot roots within the requested scope', async () => {
+  const saved = { ...snapshot, paths: ['C:/국내/자료', 'D:/해외/자료'] };
+  const plans = sourcePlans(saved);
+  const manifest = await parse([row('견적.pdf')]);
+  const options = { snapshot: saved, plans, repositoryId: 'repo', vaultId: 'vault', profile: 'local', now: 1000 };
+  const all = new FileCatalog({ ...options, manifests: [manifest, manifest] }).query('', 0);
+  assert.deepEqual(all.rows.map(file => [all.sourceRoots[file.source], file.path]), [
+    ['C:/국내/자료', '견적.pdf'], ['D:/해외/자료', '견적.pdf'],
+  ]);
+  const one = new FileCatalog({ ...options, scoped: true, scope: [{ index: 1, sub: '' }], manifests: [null, manifest] });
+  assert.deepEqual(one.meta().sourceRoots, { '02-자료': 'D:/해외/자료' });
+});
+
 test('catalog rejects unsafe/colliding/invalid-parent paths but counts safe unsupported entries', async () => {
   const m = await parse([row('폴더', 0, 'dir'), row('폴더/한글.txt'), row('link', 0, 'symlink')]);
   assert.equal(m.unavailableCount, 1); assert.equal(m.nodes.size, 3);

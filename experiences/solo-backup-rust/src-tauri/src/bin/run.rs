@@ -45,10 +45,10 @@ const FIELDS: [&str; 19] = ["outcome", "reason", "exitCode", "newSnapshot", "fil
 const ORDER: [&str; 7] = ["failed", "partial", "fill", "busy", "complete", "not-due", "skipped"];
 
 #[derive(Debug, PartialEq, Eq)]
-struct Args { trigger: &'static str, test: bool }
+struct Args { trigger: &'static str, test: bool, first_backup: bool }
 
 fn parse(argv: &[String]) -> Result<Args, String> {
-    let (mut trigger, mut test, mut i) = (None, false, 0);
+    let (mut trigger, mut test, mut first_backup, mut i) = (None, false, false, 0);
     while i < argv.len() {
         match argv[i].as_str() {
             "--run" if trigger.is_none() => {
@@ -57,12 +57,14 @@ fn parse(argv: &[String]) -> Result<Args, String> {
             }
             // A release build has no test mode (STAGE1_DESIGN.md 4.2 「알림」).
             "--test-mode" if !test && cfg!(debug_assertions) => { test = true; i += 1; }
+            "--first-backup" if !first_backup => { first_backup = true; i += 1; }
             _ => return Err("INVALID_ARGUMENT".into()),
         }
     }
     let trigger = trigger.ok_or("INVALID_ARGUMENT")?;
     if trigger == "test" && !test { return Err("TEST_MODE_REQUIRED".into()); }
-    Ok(Args { trigger, test })
+    if first_backup && trigger != "request" { return Err("INVALID_ARGUMENT".into()); }
+    Ok(Args { trigger, test, first_backup })
 }
 
 /// `--install` / `--uninstall`: the installer's machine setup, with its administrator token only.
@@ -376,9 +378,17 @@ fn run() -> i32 {
     }
     let Ok(args) = parse(&argv) else { return 64 };
     // An install or uninstall is replacing this folder's files: end before holding any of them (review GA3).
-    if std::env::current_exe().ok().and_then(|exe| exe.parent().map(platform::installing)).unwrap_or(false) { return 0; }
+    let Ok(exe) = std::env::current_exe() else { return 70 };
+    let Some(install_dir) = exe.parent() else { return 70 };
+    if !args.first_backup && platform::installing(install_dir) { return 0; }
     if args.trigger != "manual" { below_normal(); }
-    let Ok((root, lock)) = platform::open_state(args.test) else { return 70 };
+    let (root, lock) = match platform::open_state(args.test, args.first_backup, install_dir) {
+        Ok(state) => state,
+        Err(code) if code == "INSTALLING" => {
+            return if backup_native::host::resume_after_install(&exe.with_file_name("WorkBackupRun.exe"), args.test).is_ok() { 0 } else { 70 };
+        }
+        Err(_) => return 70,
+    };
     let mut line = json!({"v": 1, "trigger": args.trigger, "start": iso(started)});
     // The notices' name, SYNK 솔리오's (SOLIO_ONE_CLIENT.md 2.7 나): written whenever it is not already there, so the notices
     // keep it without the Start menu shortcut that carried their identity (3.4). A test run leaves this account's keys alone.
@@ -524,8 +534,11 @@ fn main() { std::process::exit(run()); }
     use super::*;
     fn args(list: &[&str]) -> Vec<String> { list.iter().map(|s| s.to_string()).collect() }
     #[test] fn arguments() {
-        assert_eq!(parse(&args(&["--run", "hourly"])), Ok(Args { trigger: "hourly", test: false }));
-        assert_eq!(parse(&args(&["--test-mode", "--run", "test"])), Ok(Args { trigger: "test", test: true }));
+        assert_eq!(parse(&args(&["--run", "hourly"])), Ok(Args { trigger: "hourly", test: false, first_backup: false }));
+        assert_eq!(parse(&args(&["--test-mode", "--run", "test"])), Ok(Args { trigger: "test", test: true, first_backup: false }));
+        assert_eq!(parse(&args(&["--run","request","--first-backup"])), Ok(Args { trigger: "request", test: false, first_backup: true }));
+        assert!(parse(&args(&["--run","hourly","--first-backup"])).is_err());
+        assert!(parse(&args(&["--run","request","--first-backup","--first-backup"])).is_err());
         assert_eq!(parse(&args(&["--run", "test"])), Err("TEST_MODE_REQUIRED".into()));
         for bad in [&["--run"][..], &["--run", "daily"], &["--run", "hourly", "--run", "wake"], &["hourly"], &[], &["--run", "manual", "--background"],
                     &["--install"], &["--uninstall"], &["--open-app"], &["--run", "hourly", "--install"], &["--mcp"], &["--run", "hourly", "--mcp"]] {
@@ -722,7 +735,7 @@ fn main() { std::process::exit(run()); }
         let mut none = json!({});
         record_requests(&json!({"requests": []}), &mut none);
         assert!(none.get("requests").is_none());
-        assert_eq!(parse(&args(&["--run", "request"])), Ok(Args { trigger: "request", test: false }));
+        assert_eq!(parse(&args(&["--run", "request"])), Ok(Args { trigger: "request", test: false, first_backup: false }));
     }
     #[test] fn fills_are_recorded_without_paths_and_a_full_one_is_not_told() {
         let mut line = json!({});

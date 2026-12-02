@@ -3,6 +3,14 @@ const MINUTE = 60000;
 const time = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? Date.parse(value) : 0;
 const iso = value => time(value) ? new Date(time(value)).toISOString() : null;
 
+function firstCheckpoint(checkpoint, repositoryId) {
+  if (!checkpoint || !repositoryId || checkpoint.repositoryId !== repositoryId ||
+      typeof checkpoint.runId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(checkpoint.runId)) return null;
+  return { repositoryId, runId: checkpoint.runId, immediate: checkpoint.immediate === true, ...(checkpoint.oneShot === true ? { oneShot: true } : {}),
+    ...(typeof checkpoint.snapshotId === 'string' && /^[0-9a-f]{64}$/.test(checkpoint.snapshotId) ?
+      { snapshotId: checkpoint.snapshotId, ...(checkpoint.namesPending === true ? { namesPending: true } : {}) } : {}) };
+}
+
 // New optional v0.4 fields don't change the repository/credential schema and
 // aren't trusted as executable instructions. Opening never writes settings.
 function normalizeProtection(c) {
@@ -23,11 +31,13 @@ function normalizeProtection(c) {
   const ranges = (Array.isArray(c.massCheck?.folders) ? c.massCheck.folders : []).filter(r => (r?.path === null || (typeof r?.path === 'string' && r.path.length >= 1 && r.path.length <= 1024)) && iso(r?.from) && iso(r?.to)).slice(-100);
   c.massCheck = ranges.length ? { folders: ranges.map(r => ({ path: r.path, from: iso(r.from), to: iso(r.to), ...(times(r.reach) ? { reach: times(r.reach) } : {}) })) } : null;
   c.startupWarning = typeof c.startupWarning === 'string' ? c.startupWarning.slice(0, 1500) : null;
-  const checkpoint = c.firstBackupCheckpoint;
-  if (!checkpoint || !c.repositoryId || checkpoint.repositoryId !== c.repositoryId ||
-      typeof checkpoint.runId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(checkpoint.runId)) delete c.firstBackupCheckpoint;
-  else c.firstBackupCheckpoint = { repositoryId: c.repositoryId, runId: checkpoint.runId, immediate: checkpoint.immediate === true, ...(checkpoint.oneShot === true ? { oneShot: true } : {}),
-    ...(typeof checkpoint.snapshotId === 'string' && /^[0-9a-f]{64}$/.test(checkpoint.snapshotId) ? { snapshotId: checkpoint.snapshotId } : {}) };
+  const checkpoint = firstCheckpoint(c.firstBackupCheckpoint, c.repositoryId);
+  if (!checkpoint) delete c.firstBackupCheckpoint;
+  else {
+    const previous = firstCheckpoint(c.firstBackupCheckpoint.previous, c.repositoryId);
+    if (!checkpoint.snapshotId && previous?.snapshotId && previous.snapshotId === c.lastBackup?.id) checkpoint.previous = previous;
+    c.firstBackupCheckpoint = checkpoint;
+  }
   if (!c.protectRun || !['startup', 'enable', 'backup', 'handoff', 'done', 'failed'].includes(c.protectRun.phase) || !iso(c.protectRun.startedAt)) c.protectRun = null;
   else c.protectRun = { phase: c.protectRun.phase, startedAt: iso(c.protectRun.startedAt), finishedAt: iso(c.protectRun.finishedAt) };
 }

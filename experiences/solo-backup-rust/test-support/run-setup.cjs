@@ -31,7 +31,17 @@ function appWorker(stateDir, { restic, dialogs = [], installed = null, cacheDir 
   const [node, dispatcher] = resources ? [path.join(resources, 'node.exe'), path.join(resources, 'worker', 'dispatcher.cjs')] : [process.execPath, path.join(pkg, 'worker', 'dispatcher.cjs')];
   const child = spawn(node, [dispatcher], { env, cwd: resources || undefined, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   let buf = '', next = 0; const waiting = new Map(); const script = [...dialogs];
-  const send = o => child.stdin.write(JSON.stringify({ v: 1, ...o }) + '\n');
+  let disconnected = false;
+  const unavailable = () => ({ ok: false, value: { ok: false, code: 'WORKER_EXIT' } });
+  function disconnect() {
+    disconnected = true;
+    for (const finish of waiting.values()) finish(unavailable());
+    waiting.clear();
+  }
+  // The worker can exit after writing a host call but before reading our reply.
+  child.stdin.on('error', disconnect);
+  child.once('error', disconnect);
+  const send = o => { if (!disconnected) child.stdin.write(JSON.stringify({ v: 1, ...o }) + '\n'); };
   child.stdout.on('data', d => {
     buf += d; let i;
     while ((i = buf.indexOf('\n')) >= 0) {
@@ -51,14 +61,14 @@ function appWorker(stateDir, { restic, dialogs = [], installed = null, cacheDir 
       } else if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
     }
   });
-  let code = null;
-  const exited = new Promise(ok => child.once('close', c => { code = c; for (const w of waiting.values()) w({ ok: false, value: { ok: false, code: 'WORKER_EXIT' } }); waiting.clear(); ok(c); }));
-  const call = (method, args = []) => code !== null ? Promise.resolve({ ok: false, value: { ok: false, code: 'WORKER_EXIT' } })
+  let code;
+  const exited = new Promise(ok => child.once('close', c => { code = c; disconnect(); ok(c); }));
+  const call = (method, args = []) => disconnected ? Promise.resolve(unavailable())
     : new Promise(ok => { const id = ++next; waiting.set(id, ok); send({ id, method, args }); });
   // Always ends the worker, also after a failed step: it is asked to shut down, and ended if it has not in 30 s —
   // a worker left running keeps its parent (and a CI step) waiting for ever.
   async function close() {
-    if (code === null) { const timer = setTimeout(() => child.kill(), 30000); await Promise.race([call('$shutdown'), exited]); await exited; clearTimeout(timer); }
+    if (code === undefined) { const timer = setTimeout(() => child.kill(), 30000); await Promise.race([call('$shutdown'), exited]); await exited; clearTimeout(timer); }
     return code;
   }
   return { call, exited, close };

@@ -153,6 +153,7 @@ class FileCatalog {
   }
   meta() {
     return { profile: this.profile, token: this.token, from: this.from, snapshotAt: this.snapshotAt, expiresAt: new Date(this.expiresAt).toISOString(), fileCount: this.files.length, totalBytes: this.totalBytes, unavailableCount: this.unavailableCount,
+      sourceRoots: Object.fromEntries(this.scope.map(({ index }) => [this.plans[index].label, this.plans[index].original])),
       scope: this.scoped ? this.scope.map(s => ({ source: this.plans[s.index].label, folder: this.plans[s.index].original, sub: s.sub })) : null,
       selection: { revision: this.revision, count: this.selected.size, bytes: [...this.selected].reduce((sum, id) => sum + this.byId.get(id).size, 0) } };
   }

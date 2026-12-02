@@ -276,6 +276,67 @@ test('실패 글: 기다려도 풀리지 않는 까닭에 「잠시 뒤」라 �
   assert.match(failureText('OUTPUT_UNSAFE'), /지키는 폴더 밖/);
 });
 
+test('복구 목록에서 끝 두 폴더와 이름이 같은 파일의 원래 경로를 구별한다', async () => {
+  const { renderScreen } = await load('screen-view.js');
+  const { STATES, NOW } = await load('engine-fixtures.js');
+  const rows = ['영업 & 상담', "홍보 '외주'", ''].map((prefix, i) => ({
+    id: String(i), name: '견적.pdf', source: '01-Documents',
+    path: [prefix, '서류', '최종', '견적.pdf'].filter(Boolean).join('/'),
+    size: (i + 1) * 2048, mtime: `2026-11-${11 + i}T09:00:00+09:00`,
+  }));
+  const html = renderScreen('restore', { state: STATES.home, now: NOW, catalog: {
+    fileCount: rows.length, total: rows.length, selection: { count: 0 }, rows,
+  } }).html;
+  const displayed = new Map([...html.matchAll(/(<button\b[^>]*\bdata-file="([^"]+)"[^>]*>[\s\S]*?<\/button>)\s*(<details\b[^>]*>[\s\S]*?<\/details>)?/g)]
+    .map(([, button, id, details]) => [id, { button, details }]));
+  assert.equal(displayed.size, rows.length);
+  for (const [id, escaped, metadata] of [['0', '영업 &amp; 상담', '2KB · 11월 11일'], ['1', '홍보 &#39;외주&#39;', '4KB · 11월 12일']]) {
+    const { button: row, details } = displayed.get(id);
+    assert.match(row, />원본 1 · 문서 › … › 서류 › 최종<\/span>/);
+    assert.ok(row.includes(metadata), `파일 ${id}의 크기와 날짜`);
+    const full = escaped + '/서류/최종/견적.pdf';
+    assert.ok(details, `파일 ${id} 선택 단추 밖에서 전체 경로를 열 수 있어야 합니다`);
+    assert.match(details, /<summary\b[^>]*>전체 경로<\/summary>/);
+    assert.ok(details.replace(/<[^>]*>/g, '').includes(full), `파일 ${id}를 펼쳤을 때 보이는 경로`);
+    for (const attribute of ['title', 'aria-description']) {
+      const value = row.match(new RegExp('\\b' + attribute + '="([^"]*)"'))?.[1];
+      assert.ok(value?.endsWith(full), `파일 ${id}의 ${attribute}에서 전체 경로를 확인할 수 있어야 합니다`);
+    }
+  }
+  const shallow = displayed.get('2');
+  assert.match(shallow.button, />원본 1 · 문서 › 서류 › 최종<\/span>/);
+  assert.doesNotMatch(shallow.button, /…/);
+  assert.equal(shallow.details, undefined);
+
+  // Snapshot roots can share both their basename and the file's entire relative path.
+  for (const relative of ['보고서/2026년/확정/정산.xlsx', '확정/정산.xlsx', '정산.xlsx']) {
+    const sources = ['01-Documents', '02-Documents', '03-프로젝트 국내사업부', '04-프로젝트 해외사업부'];
+    const candidates = sources.map((source, i) => ({ ...rows[0], id: String(i), source, name: '정산.xlsx', path: relative }));
+    const view = renderScreen('restore', { state: STATES.home, now: NOW, catalog: { rows: candidates, fileCount: 4, total: 4 } }).html;
+    const labels = ['원본 1 · 문서', '원본 2 · 문서', '원본 3 · 프로젝트 국내사업부', '원본 4 · 프로젝트 해외사업부'];
+    const sourceRoots = { '01-Documents': 'D:\\공동 & 영업\\Documents', '02-Documents': 'E:\\감사\\Documents' };
+    const mapped = renderScreen('restore', { state: STATES.home, now: NOW, catalog: { rows: candidates, fileCount: 4, total: 4, sourceRoots } }).html;
+    for (const [index, label] of labels.entries()) {
+      const identified = label + ' / ' + relative;
+      for (const attr of ['title', 'aria-description']) assert.ok(view.includes(`${attr}="${identified}"`));
+      assert.ok(view.includes(`<span class="ds">${label}`));
+      const original = sourceRoots[sources[index]]?.replaceAll('&', '&amp;');
+      const from = original ? `${label} (${original})` : label;
+      const full = `${from} / ${relative}`;
+      for (const attr of ['title', 'aria-description']) assert.ok(mapped.includes(`${attr}="${full}"`));
+      if (relative.startsWith('보고서/')) {
+        assert.ok(view.includes(`<summary aria-label="전체 경로, ${identified}">전체 경로</summary><span>${identified}</span>`));
+        assert.ok(mapped.includes(`<summary aria-label="전체 경로, ${full}">전체 경로</summary><span>${full}</span>`));
+        assert.ok(mapped.includes(`<span class="ds">${label}`));
+      } else {
+        const visibleRoot = original ? `<span aria-hidden="true"> (${original})</span>` : '';
+        const folders = relative === '확정/정산.xlsx' ? ' › 확정' : '';
+        assert.ok(mapped.includes(`<span class="ds">${label}${visibleRoot}${folders}</span>`));
+      }
+    }
+  }
+});
+
 test('그리기: 엔진 목록 줄의 번호 붙은 폴더 이름을 손님 말로(Fable F6) · 새 PC 쪽은 아직이라고 먼저 말한다(F8)', async () => {
   const { renderScreen } = await load('screen-view.js');
   const { STATES, NOW } = await load('engine-fixtures.js');

@@ -353,6 +353,8 @@ const SOLIO_ASK_FOR=30*60000;
 // New engines append one random receipt id to the existing allowlisted topic. The URI never supplies a path.
 // The engine owns the lifetime of this directory. Only a live request can accept an ACK child.
 const solioScreenQueue=[];
+// 'cold' owns this entire launch. 'window' only prepares a window of a running app.
+let solioOwnsStartup=false,solioTimer=null,solioDelivering=false;
 function solioScreenRequest(argv){
   const last=Array.isArray(argv)?argv.at(-1):null;
   if(typeof last!=='string'||last.length>96)return null;
@@ -364,29 +366,125 @@ function solioScreenRequest(argv){
 }
 function pendingSolioScreen({topic,id}){
   const root=path.join(app.getPath('appData'),'SynkWorkBackup');
-  const pending=path.join(root,`screen-${topic}-${id}.pending`);
+  const pending=path.join(root,`screen2-${topic}-${id}.pending`);
   try{
     const dir=fs.lstatSync(root),request=fs.lstatSync(pending);
     const age=Date.now()-request.birthtimeMs;
-    if(dir.isDirectory()&&!dir.isSymbolicLink()&&request.isDirectory()&&!request.isSymbolicLink()&&age<15000&&!fs.existsSync(path.join(pending,'ack')))return pending;
+    if(dir.isDirectory()&&!dir.isSymbolicLink()&&request.isDirectory()&&!request.isSymbolicLink()&&age<15000&&
+       fs.existsSync(path.join(pending,'open'))&&!fs.existsSync(path.join(pending,'accepted')))return pending;
   }catch{/* The sender may have timed out or exited. */}
   return null;
 }
 function keepSolioScreen(request){
   if(request.id){
-    if(!pendingSolioScreen(request))return false;
-    // Drop abandoned clicks even if this Solio is still waiting for its startup screen.
-    for(let i=solioScreenQueue.length-1;i>=0;i--)if(!pendingSolioScreen(solioScreenQueue[i]))solioScreenQueue.splice(i,1);
+    const pending=pendingSolioScreen(request);
+    if(!pending)return false;
     if(solioScreenQueue.some(prior=>prior.id===request.id&&prior.topic===request.topic))return false;
-    solioScreenQueue.push(request);
-  }else pendingDesktopAction={type:'open-backup',topic:request.topic};
+    solioScreenQueue.push({...request,pending,queuedAt:Date.now()});
+    pollSolioScreens();
+    return true;
+  }
+  pendingDesktopAction={type:'open-backup',topic:request.topic};
   solioAsk={topic:request.topic,at:Date.now()};
   return true;
 }
 function receiveSolioTopic(argv){
   if(runtime.clientId!=='platform'||smoke)return false;
   const request=solioScreenRequest(argv);if(!request)return false;
-  if(keepSolioScreen(request))requestPlatformWindow();
+  if(keepSolioScreen(request)){
+    if(request.id)deliverSolioScreens();else requestPlatformWindow();
+  }
+  return true;
+}
+function pollSolioScreens(){
+  if(!solioTimer&&solioScreenQueue.length){
+    solioTimer=setTimeout(()=>{solioTimer=null;deliverSolioScreens();},25);
+    solioTimer.unref?.();
+  }
+}
+function releaseSolioStage(win,display){
+  const stage=win?.solioScreenStage;
+  if(!stage)return;
+  delete win.solioScreenStage;
+  if(win.isDestroyed())return;
+  // Hide before restoring the normal opacity. A resumed loser never flashes onscreen.
+  if(!display){
+    if(stage.minimized)win.minimize();
+    if(!win.isMinimized())win.hide();
+  }
+  win.setSkipTaskbar(false);
+  win.setOpacity(1);
+}
+function offerSolioScreen(request){
+  if(!startupAllowed||startupGate?.isBlocking())return;
+  if(!window||window.isDestroyed()){
+    if(!mainInitialized)return;
+    if(!solioOwnsStartup)solioOwnsStartup='window';
+    createWindow();
+    return;
+  }
+  if(!mainWindowReady)return;
+  const contents=window.webContents;
+  if(contents.isLoading()||contents.isCrashed()||contents.getOSProcessId()===0||!trustedEntry(contents.getURL(),entry,runtime.clientId))return;
+  request.win=window;
+  request.contents=contents;
+  const staged=window.isMinimized()||!window.isVisible();
+  if(staged){
+    window.solioScreenStage={minimized:window.isMinimized()};
+    window.setOpacity(0);
+    window.setSkipTaskbar(true);
+    if(window.solioScreenStage.minimized)window.restore();
+    window.showInactive();
+  }
+  const handle=window.getNativeWindowHandle();
+  const hwnd=(handle.length===8?handle.readBigUInt64LE():handle.readUInt32LE()).toString();
+  const temp=path.join(request.pending,`offer-${process.pid}.tmp`);
+  // Keep the handle outside the directory so Windows can retire an expired request
+  // even while Electron is suspended. Only the sender creates this sibling file.
+  request.receiverFd=fs.openSync(request.pending.replace(/\.pending$/,'.receiver'),'r');
+  fs.writeFileSync(temp,JSON.stringify({pid:process.pid,hwnd,staged}),{flag:'wx'});
+  fs.renameSync(temp,path.join(request.pending,'offer'));
+}
+function acknowledgeSolioScreen(pending,receiverFd,delay=25){
+  try{
+    // A missing owner means the sender has exited. Read errors keep the handle live.
+    if(fs.statSync(path.join(pending,'owner'),{throwIfNoEntry:false}))fs.writeFileSync(path.join(pending,'ack'),'');
+  }catch{
+    const timer=setTimeout(()=>acknowledgeSolioScreen(pending,receiverFd,Math.min(delay*2,2000)),delay);
+    timer.unref?.();
+    return;
+  }
+  fs.closeSync(receiverFd);
+}
+function advanceSolioScreen(request){
+  const file=name=>path.join(request.pending,name);
+  if(!fs.existsSync(request.pending)||fs.existsSync(file('expired')))return true;
+  if(!fs.existsSync(file('owner'))&&!fs.existsSync(file('shown')))return true;
+  if(!request.accepted&&Date.now()-request.queuedAt>20000)return true;
+  if(!request.win){
+    if(!fs.existsSync(file('open')))return true;
+    offerSolioScreen(request);
+    return false;
+  }
+  const contents=request.contents;
+  if(quittingRequested||request.win!==window||request.win.isDestroyed()||contents.isDestroyed()||
+     contents.isCrashed()||contents.isLoading()||!trustedEntry(contents.getURL(),entry,runtime.clientId)){
+    throw Error('Solio window can no longer receive the backup request');
+  }
+  if(!request.accepted){
+    if(!fs.existsSync(file('ready')))return false;
+    // CREATE_NEW on this exact path has one winner, including at the sender's deadline.
+    try{fs.writeFileSync(file('accepted'),'',{flag:'wx'});}
+    catch(error){if(error.code==='EEXIST')return true;throw error;}
+    request.accepted=true;
+  }
+  if(!fs.existsSync(file('shown')))return false;
+  solioAsk={topic:request.topic,at:Date.now()};
+  contents.send('synk:desktop-action',{type:'open-backup',topic:request.topic});
+  request.sent=true;
+  solioOwnsStartup=false;
+  releaseSolioStage(request.win,true);
+  try{window.focus();}catch{/* The click is already delivered. */}
   return true;
 }
 function solioBackupWindow(){
@@ -609,8 +707,8 @@ else {
       if(packaged&&!smoke&&process.platform==='win32'){try{app.setAsDefaultProtocolClient(SOLIO_SCHEME,process.execPath,['--']);}catch{}}
       const firstScreen=smoke?null:solioScreenRequest(process.argv);
       if(firstScreen){
-        if(keepSolioScreen(firstScreen))autostartHidden=false;
-        else if(!solioAsk&&!pendingDesktopAction){app.quit();return;} // the engine already opened its emergency window
+        if(keepSolioScreen(firstScreen)){solioOwnsStartup=firstScreen.id?'cold':false;autostartHidden=false;}
+        else if(!solioScreenQueue.length&&!solioAsk&&!pendingDesktopAction){app.quit();return;}
       }
       const cacheRoot=path.join(app.getPath('userData'),'PlatformUpdates');
       platformUpdate=createPlatformUpdater({enabled:packaged&&!smoke,config:runtime.update,currentVersion:app.getVersion(),platform:process.platform,arch:process.arch,cacheRoot,onChange:state=>{if(['downloading','opening'].includes(state.state))trayMemory?.cancel();sendDesktop('synk:update-changed',state);startupGate?.observe(state);if(unseenFailureResolved(unseenFailure,state))unseenFailure=null;},
@@ -634,7 +732,7 @@ else {
         // 로그인 때 숨은 채 시작이면 시작 창을 띄우지 않는다. 확인은 뒤에서 하고, 실패해도 지금 판을 숨은 채 연다
         // 도착 쪽지가 숨음이나 최소화면 시작 창을 띄우지 않고 숨은 채 시작한 길로 간다(2절)
         if(openBeforeStartupGate){arrivalShow=null;arrivalBoot=null;openBeforeStartupGate=false;}
-        const hidden=process.platform==='win32'&&!smoke&&(autostartHidden&&readStartHidden(app.getPath('userData'))||arrivalShow==='hidden'||arrivalShow==='minimized');
+        const hidden=solioOwnsStartup||process.platform==='win32'&&!smoke&&(autostartHidden&&readStartHidden(app.getPath('userData'))||arrivalShow==='hidden'||arrivalShow==='minimized');
         // 조용한 업데이트가 실패해 되돌려 켠 앱(도착 쪽지가 숨음이나 최소화)도 숨은 채 연다. 그 실패는 다음에 창을 열 때 보인다(0.4.96 검수 F2, 2절 151행 · 5절 311~312행)
         await beginPlatformStartup(recovery?.code,recovery?.releaseId,{hidden});return;
       }
@@ -648,7 +746,7 @@ function showPlatformMain(){
   else if(!window||window.isDestroyed())createWindow();
   // 이미 보이고 초점이 있는 창에는 show · focus가 오지 않는다. 사람이 연 때도 화면이 없으면 되살린다(화면 다시 검수 -d).
   // 안내 화면이 떠 있으면 Workspace의 다시 실행처럼 첫 화면으로 다시 잇는다(화면 다시 검수 -g). 안내 화면을 싣는 중이면 다 실린 뒤 잇는다(엔진 다시 검수 -f GA1)
-  else{if(window.isMinimized())window.restore();window.show();window.focus();connectionRecovery?.reopen?.();}
+  else if(!solioOwnsStartup){if(window.isMinimized())window.restore();window.show();window.focus();connectionRecovery?.reopen?.();}
   deliverSolioScreens();
   deliverPendingAction();
 }
@@ -663,18 +761,34 @@ function deliverPendingAction(){
   sendDesktop('synk:desktop-action',action);
 }
 function deliverSolioScreens(){
-  if(!solioScreenQueue.length||quittingRequested||startupGate?.isBlocking()||!window||window.isDestroyed()||!window.isVisible()||window.isMinimized())return;
-  const contents=window.webContents;
-  if(contents.isLoading()||contents.isCrashed()||contents.getOSProcessId()===0||!trustedEntry(contents.getURL(),entry,runtime.clientId))return;
-  for(const request of solioScreenQueue.splice(0)){
-    const pending=pendingSolioScreen(request);
-    if(!pending)continue;
-    try{
-      // This exact trusted renderer is loaded and visible. Deliver only the ordinary action,
-      // then acknowledge. Closing before this point leaves the sender free to open its window.
-      contents.send('synk:desktop-action',{type:'open-backup',topic:request.topic});
-      fs.mkdirSync(path.join(pending,'ack'));
-    }catch{/* Window closed, renderer died, or the sender already removed its empty directory. */}
+  if(solioDelivering||!solioScreenQueue.length)return;
+  solioDelivering=true;
+  try{
+    while(solioScreenQueue.length){
+      const request=solioScreenQueue[0];
+      try{if(!advanceSolioScreen(request))break;}
+      catch{
+        if(!request.sent){
+          releaseSolioStage(request.win,false);
+          try{fs.writeFileSync(path.join(request.pending,'failed'),'');}catch{/* Releasing the receiver handle also signals refusal. */}
+        }
+      }
+      releaseSolioStage(request.win,Boolean(request.sent));
+      if(request.receiverFd!==undefined){
+        if(request.sent)acknowledgeSolioScreen(request.pending,request.receiverFd);
+        else fs.closeSync(request.receiverFd);
+      }
+      solioScreenQueue.shift();
+    }
+  }finally{solioDelivering=false;pollSolioScreens();}
+  if(!solioScreenQueue.length){
+    if(solioOwnsStartup==='cold'&&!quittingRequested){
+      quietQuit=true;
+      app.quit();
+    }else if(solioOwnsStartup==='window'){
+      // A failed or expired handoff must not keep the prepared window hidden forever.
+      solioOwnsStartup=false;
+    }
   }
 }
 // 숨은 길(Windows의 숨은 시작)에서 미룬 실패는 사람이 앱을 처음 보는 자리에서 한 번 보인다. 그 자리는 셋이다:
@@ -686,6 +800,9 @@ function showKeptFailure(){
 // 다시 열 때(트레이, 두 번째 실행, 단축키)는 숨어 있던 앱 창을 바로 보인다. 시작 창을 띄우지 않고, 미뤄 둔 판 목록을 비운 뒤 곧바로 뒤에서 확인한다.
 // 다만 숨은 채 시작한 길에서 아직 보이지 않은 실패 장면이 있으면 그 장면을 먼저 보이고, 그 판은 목록에서 비우지 않는다(1-가 구현 설계 2절)
 function requestPlatformWindow(action){
+  // A separate tray click or shortcut remains free to open its own window.
+  solioOwnsStartup=false;
+  if(window?.solioScreenStage)releaseSolioStage(window,true);
   trayMemory?.cancel();
   // 사람이 부른 열기는 늘 앞으로 띄운다. 도착 쪽지의 「뒤」는 업데이트 뒤 저절로 보일 때만 쓴다. 로그인 때의 숨은 시작도 여기서 끝난다(0.4.96 검수 D5)
   arrivalShow=null;autostartHidden=false;
@@ -705,7 +822,7 @@ function requestPlatformWindow(action){
 }
 /* 시작 창은 앱 창의 자리와 크기로 띄운다. 숨은 채 시작한 길에서 사람이 창을 부르면 그때 처음 만든다 */
 function showStartupWindow(){
-  if(!startupGate?.isBlocking())return;
+  if(solioOwnsStartup||!startupGate?.isBlocking())return;
   startupGate.reveal?.();
   if(!startupWindow){
     const arriving=arrivalBoot;arrivalBoot=null;
@@ -987,7 +1104,8 @@ function initializeMain(){
 }
 // 로그인 상태와 데스크톱 알림은 창을 한 번도 열지 않은 동안에도 동작한다.
 function initializeAccountServices(){
-  if(!auth){const store=createTokenStore({directory:app.getPath('userData'),safeStorage,scope:current.sessionScope,configFingerprint:authConfig?.fingerprint||'unconfigured'});
+  if(!auth){
+    const store=createTokenStore({directory:app.getPath('userData'),safeStorage,scope:current.sessionScope,configFingerprint:authConfig?.fingerprint||'unconfigured'});
     const signInReturn=createSignInReturn();
     auth=createAuthService({config:authConfig,store,openExternal:url=>shell.openExternal(url),appVersion:app.getVersion(),device:suiteDeviceId,onChange:state=>{suitePublisher?.publish(state);publishAuthState(projectAuth(state));if(signInReturn(state))bringToFront(window,{app});}});
     solioBackupSweep();
@@ -1286,7 +1404,7 @@ function createWindow(){
   };
   for(const [channel,handler]of Object.entries(handlers)){ipcMain.removeHandler(channel);ipcMain.handle(channel,async(event,...args)=>{assertSender(event,window,entry,runtime.clientId);try{return await handler(...args);}catch(error){return {ok:false,error:publicError(error)};}});}
   unbindTeacher?.();unbindTeacher=bindMessengerTeacherIPC({ipcMain,getWindow:()=>window,service:teacherService,entry,clientId:runtime.clientId,environment:{mode:runtime.mode,platform:process.platform,arch:process.arch,version:app.getVersion()}});
-  window.once('ready-to-show',()=>{mainWindowReady=true;if(smoke||isPlatform&&!startupAllowed)return;if(isPlatform&&startupHandoff&&!startupHandoff.done){startupHandoff.timer=setTimeout(finishHandoff,3000);return;}/* 얼굴의 첫 장 알림이 이 이벤트보다 먼저 와서 넘기기가 이미 창을 보였으면 다시 보이지 않는다(「뒤」로 보인 창이 앞으로 나서지 않게, 0.4.96 검수 C4) */if(isPlatform&&window.isVisible())return;const tray=isPlatform&&platformTray.isActive(),hidden=isPlatform&&(!arrivalShow&&autostartHidden&&desktopPreferences.snapshot().preferences.startHidden&&tray||arrivalShow==='hidden'&&tray&&desktopPreferences.snapshot().preferences.closeToTray!==false);/* 로그인 때의 숨은 시작은 첫 창에만 쓴다. 넘김 실패로 다시 만든 창이나 사람이 연 창은 숨기지 않는다(0.4.96 검수 D5) */if(isPlatform)autostartHidden=false;/* 도착 쪽지가 최소화였으면(또는 숨음인데 트레이가 없으면) 최소화한 채 켠다(2절 「조용한 업데이트」의 새 앱) */if(isPlatform&&!hidden&&(arrivalShow==='minimized'||arrivalShow==='hidden')){arrivalShow=null;window.minimize();return;}if(isPlatform&&hidden)arrivalShow=null;if(!hidden){/* 숨은 길에서 미룬 실패가 있으면 창을 보이기 전에 실패부터 보인다(로그인 때 숨은 시작인데 트레이가 없어 창이 그냥 보이는 경우 따위) */if(isPlatform&&showKeptFailure())return;if(isPlatform&&arrivalShow==='behind'){arrivalShow=null;showBehind();}else window.show();}});
+  window.once('ready-to-show',()=>{mainWindowReady=true;if(smoke||isPlatform&&!startupAllowed)return;if(isPlatform&&startupHandoff&&!startupHandoff.done){startupHandoff.timer=setTimeout(finishHandoff,3000);return;}/* 얼굴의 첫 장 알림이 이 이벤트보다 먼저 와서 넘기기가 이미 창을 보였으면 다시 보이지 않는다(「뒤」로 보인 창이 앞으로 나서지 않게, 0.4.96 검수 C4) */if(isPlatform&&window.isVisible())return;if(isPlatform&&solioOwnsStartup){deliverSolioScreens();return;}const tray=isPlatform&&platformTray.isActive(),hidden=isPlatform&&(!arrivalShow&&autostartHidden&&desktopPreferences.snapshot().preferences.startHidden&&tray||arrivalShow==='hidden'&&tray&&desktopPreferences.snapshot().preferences.closeToTray!==false);/* 로그인 때의 숨은 시작은 첫 창에만 쓴다. 넘김 실패로 다시 만든 창이나 사람이 연 창은 숨기지 않는다(0.4.96 검수 D5) */if(isPlatform)autostartHidden=false;/* 도착 쪽지가 최소화였으면(또는 숨음인데 트레이가 없으면) 최소화한 채 켠다(2절 「조용한 업데이트」의 새 앱) */if(isPlatform&&!hidden&&(arrivalShow==='minimized'||arrivalShow==='hidden')){arrivalShow=null;window.minimize();return;}if(isPlatform&&hidden)arrivalShow=null;if(!hidden){/* 숨은 길에서 미룬 실패가 있으면 창을 보이기 전에 실패부터 보인다(로그인 때 숨은 시작인데 트레이가 없어 창이 그냥 보이는 경우 따위) */if(isPlatform&&showKeptFailure())return;if(isPlatform&&arrivalShow==='behind'){arrivalShow=null;showBehind();}else window.show();}});
   if(smoke) {
     const timer=setTimeout(()=>{process.stdout.write('SYNK_SMOKE '+JSON.stringify({ok:false,clientId:runtime.clientId,error:'TIMEOUT'})+'\n');app.exit(1);},20000);
     contents.once('did-finish-load',async()=>{

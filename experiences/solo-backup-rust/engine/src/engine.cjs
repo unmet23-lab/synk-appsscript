@@ -332,18 +332,28 @@ function oddRead(read) {
   return t;
 }
 /** Whether a place frees before `deadline` (epoch ms). */
-function placeFreed(deadline) {
+function placeFreed(deadline, signal) {
+  signal?.throwIfAborted();
   return new Promise(res => {
-    const told = ok => { clearTimeout(timer); oddWaiting.delete(told); res(ok); };
+    const interrupted = () => told(false);
+    const told = ok => { clearTimeout(timer); oddWaiting.delete(told); signal?.removeEventListener('abort', interrupted); res(ok); };
     const timer = setTimeout(() => told(false), Math.max(0, deadline - Date.now())); timer.unref?.();
     oddWaiting.add(told);
+    signal?.addEventListener('abort', interrupted, { once: true });
   });
 }
 /** Whether one of `waits` settles before `deadline` (epoch ms). */
-async function settles(waits, deadline) {
-  let timer;
-  const r = await Promise.race([...waits.map(w => Promise.resolve(w).then(() => true, () => true)), new Promise(res => { timer = setTimeout(() => res(false), Math.max(0, deadline - Date.now())); timer.unref?.(); })]);
+async function settles(waits, deadline, signal) {
+  signal?.throwIfAborted();
+  let timer, interrupted;
+  const r = await Promise.race([...waits.map(w => Promise.resolve(w).then(() => true, () => true)), new Promise(res => {
+    interrupted = () => res(false);
+    timer = setTimeout(interrupted, Math.max(0, deadline - Date.now())); timer.unref?.();
+    signal?.addEventListener('abort', interrupted, { once: true });
+  })]);
   clearTimeout(timer);
+  signal?.removeEventListener('abort', interrupted);
+  signal?.throwIfAborted();
   return r;
 }
 /** A name as compared: the slash used aside, case and all — a folder may tell `A.` from `a.` (GPT GA3). */
@@ -378,7 +388,7 @@ function oddInputBytes(dir) {
  *  all the same (a cloud folder) is. A folder that cannot be read is passed over and counted (`failed`): what it holds
  *  is not known (GPT GA5). Stops at `budgetMs` of real time, a folder still being read too (`done` false — GA4), and
  *  keeps `max` names (`more` past it). Folders are read in the places of oddReads. */
-async function walkOdd(roots, { budgetMs, max, slotWaitMs = ODD_SLOT_WAIT, native = null }) {
+async function walkOdd(roots, { budgetMs, max, slotWaitMs = ODD_SLOT_WAIT, native = null, signal = null }) {
   const names = [], queue = [...roots], retry = [], running = new Set(), deadline = Date.now() + budgetMs, unread = []; let more = false, done = true, failed = 0, unreadCut = false;
   const found = p => { if (names.length < max) names.push(p); else more = true; };
   // The folders not read, up to 1,000 of them (`unreadCut` past it): what a walk in time did not see (설계 검토 기록 5 F2).
@@ -431,6 +441,7 @@ async function walkOdd(roots, { budgetMs, max, slotWaitMs = ODD_SLOT_WAIT, nativ
     return () => visit(dir);
   };
   while (queue.length || retry.length || running.size) {
+    signal?.throwIfAborted();
     if (Date.now() >= deadline) { done = false; break; }
     while ((queue.length || retry.length) && oddReads.size < ODD_READERS) {
       const t = oddRead(nextRead()).finally(() => running.delete(t));
@@ -439,12 +450,14 @@ async function walkOdd(roots, { budgetMs, max, slotWaitMs = ODD_SLOT_WAIT, nativ
     // A folder still being read when the time is up is not waited for: it goes on alone, and what it finds is not used.
     // A place an earlier walk's read still holds is waited for the same way (r2 GA5) — with none of this walk's own
     // reads going, for slotWaitMs at most (설계 검토 기록 2 F2).
-    if (!await placeFreed(running.size ? deadline : Math.min(deadline, Date.now() + slotWaitMs)) && !running.size) { done = false; break; }
+    const freed = await placeFreed(running.size ? deadline : Math.min(deadline, Date.now() + slotWaitMs), signal);
+    signal?.throwIfAborted();
+    if (!freed && !running.size) { done = false; break; }
   }
   // A chosen folder gone by the end — a drive pulled out while it was walked — is one not read, whatever was read below
   // it: what was not found there was not looked for (설계 검토 기록 7 F2).
   if (done) {
-    const there = await stillThere(roots, deadline);
+    const there = await stillThere(roots, deadline, signal);
     if (!there.done) done = false;
     for (const r of roots) if (!there.names.includes(r) && !unread.includes(r)) miss(r);
   }
@@ -453,24 +466,26 @@ async function walkOdd(roots, { budgetMs, max, slotWaitMs = ODD_SLOT_WAIT, nativ
 /** Of `paths`, those still there under that very name — read as written, with no end dropped. Only "not there" lets
  *  one go: one that cannot be looked at (EACCES and the like) stays (설계 검토 F5), and so does each not looked at by
  *  `deadline` (r2 GA4 — `done` false). One at a time, in a place of oddReads. */
-async function stillThere(paths, deadline) {
+async function stillThere(paths, deadline, signal) {
   const out = [];
   for (let i = 0; i < paths.length; i++) {
+    signal?.throwIfAborted();
     // None begun past the deadline (설계 검토 기록 3 F3).
     if (Date.now() >= deadline) return { names: out.concat(paths.slice(i)), done: false };
-    while (oddReads.size >= ODD_READERS) if (!await placeFreed(deadline)) return { names: out.concat(paths.slice(i)), done: false };
+    while (oddReads.size >= ODD_READERS) if (!await placeFreed(deadline, signal)) return { names: out.concat(paths.slice(i)), done: false };
     const look = oddRead(() => fs.lstat(longPath(paths[i])));
-    if (!await settles([look], deadline)) return { names: out.concat(paths.slice(i)), done: false };
+    if (!await settles([look], deadline, signal)) return { names: out.concat(paths.slice(i)), done: false };
     try { await look; out.push(paths[i]); } catch (e) { if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') out.push(paths[i]); }
   }
   return { names: out, done: true };
 }
 /** Which file `p` is (its volume and number, read as written), by `deadline`; null when that cannot be told. */
-async function fileId(p, deadline) {
+async function fileId(p, deadline, signal) {
+  signal?.throwIfAborted();
   if (Date.now() >= deadline) return null;
-  while (oddReads.size >= ODD_READERS) if (!await placeFreed(deadline)) return null;
+  while (oddReads.size >= ODD_READERS) if (!await placeFreed(deadline, signal)) return null;
   const r = oddRead(() => fs.lstat(longPath(p), { bigint: true }));
-  if (!await settles([r], deadline)) return null;
+  if (!await settles([r], deadline, signal)) return null;
   try { const st = await r; return st.ino ? `${st.dev}:${st.ino}` : null; } catch { return null; }
 }
 /** The notice of what a backup could not hold for its name (4.2 「이 백업에 담지 못하는 이름」). */
@@ -785,7 +800,21 @@ class BackupEngine extends EventEmitter {
   }
   clean(message) { return b2.redact(message, [this.secret, this.cloudCredentials?.keyId, this.cloudCredentials?.applicationKey, this.connection?.credentials.keyId, this.connection?.credentials.applicationKey, ...this.transientSecrets]); }
   isFirstBackupHandoff(error) { return this.firstBackupSignal?.aborted && error === this.firstBackupSignal.reason; }
-  async run(args, { repository = this.config.repository, password = this.secret, provider = this.config?.provider, credentials = this.cloudCredentials, timeoutMs = DAY, consumeStdout = null, readOnly = !!this.config?.readOnly, onErrorItem = null, onErrorOther = null, stdinText = null, stderrFails = false, interruptible = false } = {}) {
+  async run(args, options = {}) {
+    try { return await this.runRestic(args, options); }
+    catch (error) {
+      // Windows can keep an exited child PID visible after the runner's initial unlock.
+      // Exit 11 means this command could not acquire the lock. Retry only that command,
+      // once per handoff, with normal stale-lock removal for this configured repository.
+      if (error.exitCode !== 11 || !this.handoffLockRetry || this.handoffLockRetry !== this.config?.repository ||
+          options.repository !== undefined || options.readOnly || options.consumeStdout ||
+          !['snapshots', 'backup', 'check'].includes(args[0])) throw error;
+      this.handoffLockRetry = null;
+      if (!(await this.unlockStale()).ok) throw error;
+      return this.runRestic(args, options);
+    }
+  }
+  async runRestic(args, { repository = this.config.repository, password = this.secret, provider = this.config?.provider, credentials = this.cloudCredentials, timeoutMs = DAY, consumeStdout = null, readOnly = !!this.config?.readOnly, onErrorItem = null, onErrorOther = null, stdinText = null, stderrFails = false, interruptible = false } = {}) {
     if (this.stopping && !this.job) throw new Error('앱을 종료하고 있습니다. 이전 정상 백업은 유지됩니다.');
     if (this.job?.cancelled) throw Object.assign(new Error('되살리기를 그만두었습니다. 만들다 만 폴더는 그대로 두었습니다.'), { code: 'CANCELED' });
     const { env, args: providerArgs } = b2.childOptions(provider, credentials, this.workDir || this.stateDir, process.env, password);
@@ -1229,15 +1258,22 @@ class BackupEngine extends EventEmitter {
       }
     });
   }
-  async backupNow() {
-    return this.operation('backup', () => this.backupWithCheckpoint(this.hostEndSignal));
+  async backupNow({ resumeHandoff = false } = {}) {
+    return this.operation('backup', () => this.backupWithCheckpoint(this.hostEndSignal, resumeHandoff));
   }
-  async backupWithCheckpoint(signal) {
+  async backupWithCheckpoint(signal, resumeHandoff = true) {
     this.assertBackupReady();
-    const c = this.config, prior = c.firstBackupCheckpoint;
+    const c = this.config;
+    let prior = c.firstBackupCheckpoint;
     if (!prior && (!signal || c.lastBackup)) return this.backupBody();
-    const checkpoint = prior || { repositoryId: c.repositoryId, runId: crypto.randomUUID(), immediate: true,
-      ...(!c.automatic ? { oneShot: true } : {}) };
+    // A new click must capture edits made since the already committed snapshot. Its
+    // successor gets its own durable run id; a scheduled handoff finishes the original.
+    const previous = !resumeHandoff && prior?.snapshotId && prior.snapshotId === c.lastBackup?.id ? prior : null;
+    if (previous) prior = null;
+    const checkpoint = prior || { repositoryId: c.repositoryId, runId: crypto.randomUUID(), immediate: true, ...(previous ? { previous } : {}) };
+    // A new manual click also authorizes a handoff when the previous one-shot attempt failed.
+    const manualHandoff = signal && !resumeHandoff && !c.automatic;
+    if (manualHandoff) checkpoint.oneShot = true;
     c.firstBackupCheckpoint = checkpoint;
     if (prior) {
       // The native engine lock covers the whole attempt. A failed retry keeps normal scheduling.
@@ -1246,12 +1282,35 @@ class BackupEngine extends EventEmitter {
     }
     await this.save(); // Durable before a child may be interrupted.
     this.firstBackupSignal = signal;
+    this.handoffLockRetry = prior && resumeHandoff && !signal ? c.repository : null;
     try {
       signal?.throwIfAborted();
       if (checkpoint.snapshotId && checkpoint.snapshotId === c.lastBackup?.id) {
         // Promotion was already committed. Finish its checks without uploading a second snapshot.
         await this.identity();
         this.lastRun = c.lastPartial?.id === c.lastBackup.id ? 'partial' : 'complete';
+        if (checkpoint.namesPending) {
+          const saved = (await this.snapshots([`run:${checkpoint.runId}`, VERIFIED], { host: this.hostName })).find(s => s.id === checkpoint.snapshotId);
+          if (!saved) throw new Error('이어갈 첫 백업을 확인할 수 없습니다.');
+          // Walk only folders included in this snapshot and still selected. oddPending already
+          // saved names reported during upload, including ones since renamed on disk.
+          const selected = c.sources.filter(p => holds(saved, p));
+          // A drive can be removed between the two processes. Its recorded incomplete
+          // inspection stays visible until a later backup can scan these folders safely.
+          const present = await validateSources(selected, this.forbidden()).catch(() => []);
+          if (present.length && present.length === saved.paths?.length) {
+            const before = await this.oddBefore();
+            const reported = (before?.names || []).filter(p => present.some(root => inside(root, p) !== null));
+            const previous = oddWarning(c.leftOutNames);
+            await this.keepOddNames(saved, present, reported, before?.cut === true, before);
+            const warning = oddWarning(c.leftOutNames);
+            const other = previous ? c.warning?.replace(previous, '').trim() : c.warning;
+            c.warning = [other, warning].filter(Boolean).join(' ') || null;
+          }
+          this.lastSummary = saved.summary || null;
+          delete checkpoint.namesPending;
+          await this.save();
+        }
         await this.finishBackup();
       } else {
         let parent = null;
@@ -1265,20 +1324,24 @@ class BackupEngine extends EventEmitter {
         // A pending tree is only a reuse hint. Restic checks current files before verifying the new snapshot.
         await this.backupBody({ runId: checkpoint.runId, parent });
       }
-      delete c.firstBackupCheckpoint;
-      if (c.protectRun?.phase === 'handoff') {
+      // A partial successor may leave the old complete snapshot in place as well.
+      if (checkpoint.previous && checkpoint.previous.snapshotId === c.lastBackup?.id) c.firstBackupCheckpoint = checkpoint.previous;
+      else delete c.firstBackupCheckpoint;
+      if (!c.firstBackupCheckpoint && c.protectRun?.phase === 'handoff') {
         c.protectRun.phase = 'done'; c.protectRun.finishedAt = new Date(this.now()).toISOString();
       }
     } catch (error) {
       if (!this.isFirstBackupHandoff(error)) {
-        if (!prior) delete c.firstBackupCheckpoint;
+        if (manualHandoff) delete checkpoint.oneShot;
+        if (checkpoint.previous && checkpoint.previous.snapshotId === c.lastBackup?.id) c.firstBackupCheckpoint = checkpoint.previous;
+        else if (!prior && !(checkpoint.snapshotId && checkpoint.snapshotId === c.lastBackup?.id)) delete c.firstBackupCheckpoint;
         throw error;
       }
       checkpoint.immediate = true;
       if (c.protectRun) c.protectRun.phase = 'handoff';
       await this.save();
       this.firstBackupHandedOff = true;
-    } finally { this.firstBackupSignal = null; }
+    } finally { this.firstBackupSignal = null; this.handoffLockRetry = null; }
     return this.getState();
   }
   async backupBody({ runId, parent } = {}) {
@@ -1363,10 +1426,7 @@ class BackupEngine extends EventEmitter {
         // No promise that an earlier backup holds them: a file made since the last complete one is in none (GPT GA2).
         const warn = () => [vague ? '이번 백업에서 읽지 못한 것이 무엇인지 다 확인하지 못했습니다. 다음 백업에서 다시 확인합니다.' : `다른 프로그램이 쓰는 중인 파일 ${unreadable.length}${cut ? '개 이상을' : '개를'} 이번 백업에 담지 못했습니다. 그 프로그램을 닫으면 다음 백업에 담깁니다.`, oddWarning(this.config.leftOutNames), missingWarning(missing)].filter(Boolean).join(' ');
         // Written down before the walk, which may take minutes (설계 검토 F7), with the names as known so far (r2 GA1).
-        const before = await this.oddPending(s, present, odd, oddCut);
-        this.config.warning = warn(); await this.save();
-        await this.keepOddNames(s, present, odd, oddCut, before);
-        this.config.warning = warn(); await this.save();
+        await this.recordSnapshotNames(s, present, odd, oddCut, warn);
       } else {
         this.stage('백업 완료 기록 중');
         await this.run(['tag', '--add', VERIFIED, '--remove', 'pending', pending[0].id]);
@@ -1378,12 +1438,18 @@ class BackupEngine extends EventEmitter {
         this.config.lastPartial = null;
         this.lastSummary = s.summary || null; this.lastRun = 'complete';
         const warn = () => [oddWarning(this.config.leftOutNames), missingWarning(missing)].filter(Boolean).join(' ') || null;
-        const before = await this.oddPending(s, present, odd, oddCut);
-        this.config.warning = warn(); await this.save();
-        await this.keepOddNames(s, present, odd, oddCut, before);
-        this.config.warning = warn(); await this.save();
+        await this.recordSnapshotNames(s, present, odd, oddCut, warn);
       }
       return this.finishBackup();
+  }
+  async recordSnapshotNames(s, present, odd, cut, warning) {
+    const checkpoint = this.config.firstBackupCheckpoint;
+    if (checkpoint?.snapshotId === s.id) { checkpoint.namesPending = true; delete checkpoint.previous; }
+    const before = await this.oddPending(s, present, odd, cut);
+    this.config.warning = warning(); await this.save();
+    await this.keepOddNames(s, present, odd, cut, before);
+    if (checkpoint) delete checkpoint.namesPending;
+    this.config.warning = warning(); await this.save();
   }
   async finishBackup() {
       this.firstBackupSignal?.throwIfAborted();
@@ -1537,7 +1603,9 @@ class BackupEngine extends EventEmitter {
    *  all (`checked` false). */
   async keepOddNames(s, present, told, toldCut, before) {
     this.stage('이름 때문에 담지 못한 파일 확인 중');
-    const walked = await walkOdd(present, { budgetMs: this.oddWalkBudgetMs ?? ODD_WALK_BUDGET, max: UNREADABLE_MAX, native: this.oddWalkHost });
+    const signal = this.firstBackupSignal;
+    const walked = await walkOdd(present, { budgetMs: this.oddWalkBudgetMs ?? ODD_WALK_BUDGET, max: UNREADABLE_MAX, native: this.oddWalkHost, signal });
+    signal?.throwIfAborted();
     const found = topMost([...told, ...walked.names]), checked = walked.done && !walked.failed;
     if (checked) return this.oddHold(found, this.oddShow(s, found, { cut: toldCut || walked.more, before, checked }), { present, complete: true });
     // A walk in time read every folder but those it could not: one found before elsewhere, not found now, is gone (설계
@@ -1546,12 +1614,13 @@ class BackupEngine extends EventEmitter {
     const exact = new Set(found.map(nameKey));
     const by = Date.now() + (this.oddLookBudgetMs ?? ODD_LOOK_BUDGET);
     const ask = (before?.names || []).filter(p => !exact.has(nameKey(p)) && present.some(f => inside(f, p) !== null) && notRead(p));
-    const look = await stillThere(ask, by);
+    const look = await stillThere(ask, by, signal);
     // Those looked at and not there are gone — but not under a chosen folder gone by the end of the walk, where nothing
     // is there (설계 검토 기록 7 F2, GPT r8 GA2).
     // The chosen folders looked at again after those names: one gone meanwhile tells nothing of them (기록 8 F2), nor do
     // any when they could not all be looked at in time (GPT r9 GA5).
-    const there = new Set(look.names), roots = await stillThere(present, Date.now() + (this.oddLookBudgetMs ?? ODD_LOOK_BUDGET)), rootGone = present.filter(d => walked.unread.includes(d) || !roots.done || !roots.names.includes(d));
+    const there = new Set(look.names), roots = await stillThere(present, Date.now() + (this.oddLookBudgetMs ?? ODD_LOOK_BUDGET), signal), rootGone = present.filter(d => walked.unread.includes(d) || !roots.done || !roots.names.includes(d));
+    signal?.throwIfAborted();
     const gone = new Set(ask.filter(p => !there.has(p) && !rootGone.some(r => inside(r, p) !== null)));
     // One found now under another spelling is told once, as found now, when it is that very file (r2 GA3) — any of those
     // found under that spelling (r4 GA3), or kept already under another (r5 GA3); two files in a folder that tells case
@@ -1560,7 +1629,7 @@ class BackupEngine extends EventEmitter {
     for (const p of [...found, ...look.names]) spellings.set(caseKey(p), (spellings.get(caseKey(p)) || 0) + 1);
     const taken = new Set(), kept = [];
     // Within each spelling: two names that differ past case are two, one file under both or not (GPT r7 GA2).
-    const same = async p => { const id = await fileId(p, by); return id && `${caseKey(p)}\0${id}`; };
+    const same = async p => { const id = await fileId(p, by, signal); return id && `${caseKey(p)}\0${id}`; };
     for (const p of found) if (spellings.get(caseKey(p)) > 1) { const id = await same(p); if (id) taken.add(id); }
     for (const p of look.names) {
       const id = spellings.get(caseKey(p)) > 1 ? await same(p) : null;
@@ -2926,7 +2995,7 @@ class BackupEngine extends EventEmitter {
     // No await before backupNow obtains the operation lock: simultaneous resume
     // and timer events can never start a second backup.
     if (this.config.pausedUntil) this.config.pausedUntil = null;
-    try { await this.backupNow(); } catch { /* Error is persisted and surfaced in state; retry on the next interval. */ }
+    try { await this.backupNow({ resumeHandoff: true }); } catch { /* Error is persisted and surfaced in state; retry on the next interval. */ }
   }
   // A run killed mid-backup (power, logoff, time limit) leaves a restic lock that
   // makes check · forget fail with exit 11 until removed; restic and 0.5.0 never
@@ -2974,7 +3043,14 @@ class BackupEngine extends EventEmitter {
     const before = c.lastBackup?.id || null, started = this.now();
     try {
       this.lastRun = null; this.lastMissing = 0; this.lastOdd = 0;
-      await this.backupNow();
+      // A manual first backup with recurring backup off authorized ONE handed-off attempt.
+      // Leave its checkpoint for an explicit retry even if this run fails or loses power.
+      if (c.firstBackupCheckpoint?.oneShot) {
+        delete c.firstBackupCheckpoint.oneShot;
+        if (c.firstBackupCheckpoint.previous) delete c.firstBackupCheckpoint.previous.oneShot;
+        await this.save();
+      }
+      await this.backupNow({ resumeHandoff: !force });
       const s = this.config.lastBackup, sum = this.lastSummary || {}, num = v => Number.isFinite(v) ? v : null;
       if (this.lastRun === 'partial') {
         const p = this.config.lastPartial;

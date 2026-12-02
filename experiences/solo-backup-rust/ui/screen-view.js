@@ -380,11 +380,6 @@ function start3(s, fake, acct) {
 }
 
 /* ── 파일 되살리기(실제 목록) ─────────────── */
-/** 지키는 폴더 아래의 하위 폴더(파일 이름은 빼고 끝의 둘까지) */
-function sub(p) {
-  const parts = String(p || '').split(/[\\/]/).slice(0, -1).filter(Boolean).slice(-2);
-  return parts.length ? ` › ${h(parts.join(' › '))}` : '';
-}
 function restore(s, now, cat, ui, mv, acct) {
   if (cat?.req) return restoreScoped(s, now, cat, ui, mv, acct);
   const place = restorePlace(s, ui?.place, now, ui?.sentDefaultAt);
@@ -413,7 +408,24 @@ function restore(s, now, cat, ui, mv, acct) {
   if (cat?.error) list = `<p class="empty">${h(cat.error)}</p><div class="act"><button class="lnk sm" type="button" data-act="reopen">목록 다시 열기 ${I.rarr}</button></div>`;
   else if (!cat || cat.loading) list = '<p class="empty">목록을 여는 중입니다.</p>';
   else if (!cat.rows?.length) list = `<p class="empty">${cat.query ? `「${h(cat.query)}」${pp(cat.query, '이/가')} 든 파일이 없습니다.` : '되살릴 파일이 없습니다.'}</p>`;
-  else list = cat.rows.map((f) => `<button class="fl" type="button" role="checkbox" aria-checked="${!!f.selected}" data-file="${h(f.id)}"><span class="cb" aria-hidden="true"></span><span class="nm">${h(f.name)}</span><span class="vl">${h(size(f.size))}${f.mtime ? ` · ${h(dayKo(f.mtime).replace(/ [일월화수목금토]$/, ''))}` : ''}</span><span class="ds">${h(folderName(String(f.source || '').replace(/^\d+-/, '')))}${sub(f.path)}</span></button>`).join('');
+  else list = cat.rows.map((f) => {
+    const folders = String(f.path || '').split(/[\\/]/).slice(0, -1).filter(Boolean);
+    const shortened = folders.length > 2;
+    const subfolders = folders.length ? ` › ${shortened ? '… › ' : ''}${h(folders.slice(-2).join(' › '))}` : '';
+    const origin = String(f.source || '');
+    const numbered = /^(\d+)-(.+)$/.exec(origin);
+    // The catalog assigns this number from the snapshot's sources, including roots with identical names.
+    const name = folderName(numbered ? numbered[2] : origin);
+    const source = numbered ? `원본 ${Number(numbered[1])} · ${name}` : name && name !== origin ? `${name} (${origin})` : origin;
+    const original = cat.sourceRoots && Object.hasOwn(cat.sourceRoots, origin) ? cat.sourceRoots[origin] : null;
+    const rootSuffix = typeof original === 'string' && original ? ` (${original})` : '';
+    const full = h([source + rootSuffix, f.path].filter(Boolean).join(' / '));
+    const location = shortened ? `<details class="file-location"><summary aria-label="전체 경로, ${full}">전체 경로</summary><span>${full}</span></details>` : '';
+    const pathHint = full ? ` title="${full}" aria-description="${full}"` : '';
+    // Keep the source number and folders in the name. The description already announces the absolute root.
+    const visibleRoot = !shortened && rootSuffix ? `<span aria-hidden="true">${h(rootSuffix)}</span>` : '';
+    return `<button class="fl" type="button" role="checkbox" aria-checked="${!!f.selected}" data-file="${h(f.id)}"${pathHint}><span class="cb" aria-hidden="true"></span><span class="nm">${h(f.name)}</span><span class="vl">${h(size(f.size))}${f.mtime ? ` · ${h(dayKo(f.mtime).replace(/ [일월화수목금토]$/, ''))}` : ''}</span><span class="ds">${h(source)}${visibleRoot}${subfolders}</span></button>${location}`;
+  }).join('');
   const more = cat && cat.total > (cat.offset || 0) + (cat.rows?.length || 0) ? `<div class="act"><button class="lnk sm" type="button" data-act="more">더 보기 · ${count(cat.total - (cat.offset || 0) - cat.rows.length)}개 ${I.rarr}</button></div>` : '';
   const r = panel('찾기', `${total ? `${count(total)}개 가운데 · ` : ''}${last ? `${h(whenKo(last, now))} 판` : ''}`,
     `<div class="find">${I.search}<input id="find" type="search" aria-label="파일 이름으로 찾기" placeholder="파일 이름으로 찾기" autocomplete="off" spellcheck="false" maxlength="200" value="${h(cat?.query || '')}"><em aria-live="polite">${cat?.total !== undefined ? `${count(cat.total)}개 찾음` : ''}</em></div>

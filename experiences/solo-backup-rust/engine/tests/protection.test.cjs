@@ -65,12 +65,16 @@ test('one-click preflight changes no startup/automatic settings on failure, owns
 });
 
 test('the first protection checkpoint survives a host exit at upload, verification, or after publication', async t => {
-  for (const phase of ['before upload', 'upload', 'pending', 'committed']) await t.test(phase, async t => {
+  for (const phase of ['before upload', 'upload', 'pending', 'tag', 'committed']) await t.test(phase, async t => {
     const f = await fixture();
     t.after(() => fs.rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
     const controller = new AbortController(), runner = f.engine.runner;
     if (phase === 'before upload') controller.abort();
     f.engine.runner = async (args, opts) => {
+      if (args[0] === 'tag' && phase === 'tag') {
+        assert.equal(opts.signal, null);
+        controller.abort();
+      }
       const boundary = { upload: args[0] === 'backup', pending: args[0] === 'check' && args.length === 1,
         committed: args[0] === 'check' && args.includes('--read-data') };
       if (boundary[phase]) {
@@ -85,7 +89,8 @@ test('the first protection checkpoint survives a host exit at upload, verificati
     assert.equal(persisted.firstBackupCheckpoint.repositoryId, persisted.repositoryId);
     assert.equal(persisted.protectRun.phase, 'handoff');
     assert.equal(persisted.lastError, null);
-    assert.equal(Boolean(persisted.lastBackup), phase === 'committed');
+    const committed = ['tag', 'committed'].includes(phase);
+    assert.equal(Boolean(persisted.lastBackup), committed);
     assert.notEqual(persisted.health?.status, 'attention');
     assert.equal(f.engine.firstBackupHandedOff, true);
     const completedBefore = f.snapshots.filter(s => s.tags.includes(VERIFIED)).length;
@@ -93,6 +98,12 @@ test('the first protection checkpoint survives a host exit at upload, verificati
     const later = new BackupEngine({ stateDir: f.engine.stateDir, resticPath: 'fixture', secretStore, runner, now: f.now });
     await later.open();
     assert.equal(later.config.protectRun.phase, 'handoff');
+    if (!committed) {
+      const status = require('../src/solio.cjs').statusOf({ state: later.getState(), version: '0.7.6', startupRegistered: true, now: f.now() });
+      assert.equal(status.state, 'starting');
+      assert.equal(status.lastBackupAt, null);
+      assert.equal(status.job, null);
+    }
     // Even an immediate handoff cannot override a pause, an account hold or the provider's backoff.
     later.config.pausedUntil = new Date(f.now() + DAY).toISOString();
     assert.deepEqual(await later.runOnce(), { outcome: 'skipped', reason: 'paused' });
@@ -106,7 +117,7 @@ test('the first protection checkpoint survives a host exit at upload, verificati
     const before = f.calls.length;
     assert.equal((await later.runOnce()).outcome, 'complete');
     const uploads = f.calls.slice(before).filter(a => a[0] === 'backup');
-    if (phase === 'committed') {
+    if (committed) {
       assert.equal(completedBefore, 1); assert.deepEqual(uploads, []);
       assert.equal(later.config.lastBackup.id, persisted.lastBackup.id);
     } else {
@@ -117,8 +128,181 @@ test('the first protection checkpoint survives a host exit at upload, verificati
     assert.equal(f.snapshots.filter(s => s.tags.includes(VERIFIED)).length, 1);
     assert.equal(later.config.firstBackupCheckpoint, undefined);
     assert.equal(later.config.protectRun.phase, 'done');
+    const disk = JSON.parse(await fs.readFile(path.join(later.stateDir, 'settings.json'), 'utf8'));
+    assert.equal(disk.firstBackupCheckpoint, undefined);
+    assert.equal(disk.protectRun.phase, 'done');
     assert.equal((await later.runOnce()).outcome, 'not-due', 'a second wake cannot consume the same checkpoint');
   });
+});
+
+test('a new manual click captures changed source files after a committed handoff', async t => {
+  const f = await fixture();
+  t.after(() => fs.rm(f.root, { recursive: true, force: true }));
+  const controller = new AbortController(), runner = f.engine.runner, saved = [];
+  f.engine.hostEndSignal = controller.signal;
+  f.engine.runner = async (args, opts) => {
+    if (args[0] === 'backup') saved.push(await fs.readFile(path.join(f.source, 'work.txt'), 'utf8'));
+    if (args.includes('--read-data')) { controller.abort(); opts.signal.throwIfAborted(); }
+    return runner(args, opts);
+  };
+  await f.engine.backupNow();
+  await fs.writeFile(path.join(f.source, 'work.txt'), 'edited after the first snapshot');
+  const later = new BackupEngine({ stateDir: f.engine.stateDir, resticPath: 'fixture', secretStore, now: f.now,
+    runner: async (args, opts) => {
+      if (args[0] === 'backup') saved.push(await fs.readFile(path.join(f.source, 'work.txt'), 'utf8'));
+      return runner(args, opts);
+    } });
+  await later.open(); const original = later.config.firstBackupCheckpoint.snapshotId;
+  await later.backupNow();
+  assert.deepEqual(saved, ['0123456789', 'edited after the first snapshot']);
+  assert.notEqual(later.config.lastBackup.id, original);
+  assert.equal(JSON.parse(await fs.readFile(path.join(later.stateDir, 'settings.json'), 'utf8')).firstBackupCheckpoint, undefined);
+});
+
+test('a failed manual successor preserves the unfinished checks for the latest committed snapshot', async t => {
+  for (const phase of ['before promotion', 'after another handoff', 'after promotion']) await t.test(phase, async t => {
+    const f = await fixture();
+    t.after(() => fs.rm(f.root, { recursive: true, force: true }));
+    const ending = new AbortController();
+    f.engine.oddWalkHost = async () => { ending.abort(); return { dirs: [], names: [], retry: [] }; };
+    await f.engine.protectNow({ registerStartup: async () => true, handoffSignal: ending.signal });
+    const original = f.engine.config.firstBackupCheckpoint;
+    assert.equal(original.namesPending, true);
+    const options = { stateDir: f.engine.stateDir, resticPath: 'fixture', secretStore, now: f.now, runner: f.engine.runner };
+    const successor = new BackupEngine({ ...options, hostEndSignal: phase === 'after another handoff' ? ending.signal : null });
+    await successor.open();
+    if (phase === 'after another handoff') {
+      await successor.backupNow();
+      const detached = new BackupEngine(options);
+      await detached.open();
+      assert.equal(detached.config.firstBackupCheckpoint.previous.snapshotId, original.snapshotId);
+      f.fail(true);
+      assert.equal((await detached.runOnce()).outcome, 'failed');
+    } else {
+      if (phase === 'before promotion') f.fail(true);
+      else successor.keepOddNames = async () => { throw new Error('filename scan failed'); };
+      await assert.rejects(successor.backupNow(), /offline|filename scan failed/);
+    }
+    f.fail(false);
+    const expected = phase === 'after promotion' ? f.snapshots[1] : f.snapshots[0];
+    expected.paths = [f.source];
+    const resumed = new BackupEngine(options);
+    await resumed.open();
+    assert.equal(resumed.config.lastBackup.id, expected.id);
+    assert.equal(resumed.config.firstBackupCheckpoint.snapshotId, expected.id);
+    assert.equal(resumed.config.firstBackupCheckpoint.namesPending, true);
+    assert.equal(resumed.config.firstBackupCheckpoint.previous, undefined);
+    const count = f.calls.length;
+    assert.equal((await resumed.runOnce()).outcome, 'complete');
+    assert.equal(f.calls.slice(count).filter(a => a[0] === 'backup').length, 0);
+    assert.equal(resumed.config.lastBackup.id, expected.id);
+    assert.equal(resumed.config.firstBackupCheckpoint, undefined);
+    assert.equal(resumed.config.protectRun.phase, 'done');
+  });
+});
+
+test('repository tag, forget and prune are never interrupted even after publication', async t => {
+  const f = await fixture();
+  t.after(() => fs.rm(f.root, { recursive: true, force: true }));
+  const controller = new AbortController(); controller.abort();
+  f.engine.firstBackupSignal = controller.signal;
+  f.engine.config.firstBackupCheckpoint = { snapshotId: 'a'.repeat(64) };
+  f.engine.config.lastBackup = { id: 'a'.repeat(64) };
+  f.engine.runner = async (_, opts) => assert.equal(opts.signal, null);
+  for (const method of ['tag', 'forget', 'prune']) await f.engine.run([method]);
+});
+
+test('an unsuccessful one-shot handoff leaves a manual retry while recurring backup stays off', async t => {
+  const f = await fixture();
+  t.after(() => fs.rm(f.root, { recursive: true, force: true }));
+  const controller = new AbortController(); controller.abort();
+  f.engine.hostEndSignal = controller.signal;
+  await f.engine.backupNow();
+  const later = new BackupEngine({ stateDir: f.engine.stateDir, resticPath: 'fixture', secretStore, runner: f.engine.runner, now: f.now });
+  await later.open(); f.fail(true);
+  assert.equal((await later.runOnce()).outcome, 'failed');
+  await later.open(); f.advance(DAY);
+  assert.ok(later.config.firstBackupCheckpoint);
+  assert.deepEqual(await later.runOnce(), { outcome: 'skipped', reason: 'off' });
+  const nextWindow = new AbortController();
+  const reopened = new BackupEngine({ stateDir: f.engine.stateDir, resticPath: 'fixture', secretStore,
+    hostEndSignal: nextWindow.signal, runner: f.engine.runner, now: f.now });
+  await reopened.open();
+  await assert.rejects(reopened.backupNow(), /offline/);
+  await later.open();
+  assert.deepEqual(await later.runOnce(), { outcome: 'skipped', reason: 'off' });
+  f.fail(false);
+  // The user tries again and closes the window during that attempt as well.
+  nextWindow.abort();
+  await reopened.backupNow();
+  await later.open();
+  assert.equal(later.config.firstBackupCheckpoint.oneShot, true);
+  assert.equal((await later.runOnce()).outcome, 'complete');
+  assert.equal(later.config.firstBackupCheckpoint, undefined);
+  assert.deepEqual(await later.runOnce(), { outcome: 'skipped', reason: 'off' });
+});
+
+test('a handed-off run repeats only the command denied its repository lock, once', async t => {
+  for (const active of [false, true]) await t.test(active ? 'a live lock stays busy' : 'a late stale lock clears', async t => {
+    const f = await fixture();
+    t.after(() => fs.rm(f.root, { recursive: true, force: true }));
+    const controller = new AbortController(); controller.abort();
+    f.engine.hostEndSignal = controller.signal;
+    await f.engine.backupNow();
+    const trace = [];
+    let checks = 0;
+    const later = new BackupEngine({ stateDir: f.engine.stateDir, resticPath: 'fixture', secretStore, now: f.now,
+      runner: async (args, opts) => {
+        trace.push([...args]);
+        if (args.length === 1 && args[0] === 'check' && (++checks === 1 || active)) {
+          throw Object.assign(new Error('repository locked'), { exitCode: 11 });
+        }
+        return f.engine.runner(args, opts);
+      } });
+    await later.open();
+    assert.equal((await later.runOnce()).outcome, active ? 'busy' : 'complete');
+    const firstCheck = trace.findIndex(a => a[0] === 'check');
+    assert.deepEqual(trace.slice(firstCheck, firstCheck + 3), [['check'], ['unlock'], ['check']]);
+    assert.deepEqual(trace.filter(a => a[0] === 'unlock'), [['unlock'], ['unlock']]);
+    assert.equal(trace.filter(a => a[0] === 'backup').length, 1);
+    assert.equal(trace.filter(a => a[0] === 'tag').length, active ? 0 : 1);
+    assert.equal(Boolean(later.config.firstBackupCheckpoint), active);
+    assert.deepEqual(await later.runOnce(), { outcome: 'skipped', reason: 'off' });
+  });
+});
+
+test('both window profiles receive the same host termination signal', () => {
+  const signal = new AbortController().signal;
+  const profiles = new Profiles({ root: os.tmpdir(), resticPath: 'fixture', secretStore, hostEndSignal: signal });
+  assert.deepEqual(Object.keys(profiles.engines).sort(), ['b2', 'local']);
+  for (const engine of Object.values(profiles.engines)) assert.equal(engine.hostEndSignal, signal);
+});
+
+test('ending during the filename scan releases the host and completes the same snapshot in the next run', { timeout: 15000 }, async t => {
+  const f = await fixture();
+  t.after(() => fs.rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const controller = new AbortController();
+  const started = Promise.withResolvers(), read = Promise.withResolvers();
+  f.engine.oddWalkHost = () => { started.resolve(); return read.promise; };
+  const first = f.engine.protectNow({ registerStartup: async () => true, handoffSignal: controller.signal });
+  await started.promise;
+  f.snapshots[0].paths = [f.source];
+  controller.abort();
+  try {
+    // The native directory read still owns its read slot; no output of that read may change the checkpoint.
+    await first;
+    const original = f.engine.config.lastBackup.id;
+    const discovered = path.join(f.source, 'missed.');
+    const later = new BackupEngine({ stateDir: f.engine.stateDir, resticPath: 'fixture', secretStore, runner: f.engine.runner, now: f.now,
+      oddWalkHost: async () => ({ dirs: [], names: [discovered], retry: [] }) });
+    await later.open();
+    assert.equal(later.config.firstBackupCheckpoint.namesPending, true);
+    assert.equal((await later.runOnce()).outcome, 'complete');
+    assert.equal(later.config.lastBackup.id, original);
+    assert.equal(f.calls.filter(a => a[0] === 'backup').length, 1);
+    assert.deepEqual(later.config.leftOutNames.names, [discovered]);
+    assert.match(later.config.warning, /1개를/);
+  } finally { read.resolve({ dirs: [], names: [], retry: [] }); }
 });
 
 test('a failed handoff retry retains its checkpoint and observes normal cooldown; a later protection is not stopped', async t => {

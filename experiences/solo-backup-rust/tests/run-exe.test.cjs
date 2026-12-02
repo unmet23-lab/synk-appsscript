@@ -34,7 +34,8 @@ function holdLock(file) {
 
 test('WorkBackupRun.exe: off → skipped, manual → complete, held lock → busy, records carry no paths', { skip: !exe || !restic, timeout: slow ? 3600000 : 600000 }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swb-runexe-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  // The detached replacement can still be releasing its executable after it publishes runs.jsonl.
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }));
   await t.test('Rust and JS agree on exact Windows names, unread roots, and an oversized directory', () => {
     let moveHost = process.env.SWB_MOVE_HOST;
     if (!moveHost) {
@@ -249,4 +250,73 @@ test('WorkBackupRun.exe: off → skipped, manual → complete, held lock → bus
     for (const form of [p, p.replaceAll(path.sep, '/')]) assert.ok(!text.includes(JSON.stringify(form).slice(1, -1)) && !text.includes(form), 'no path in runs.jsonl');
   }
   for (const name of ['보고서.txt', '열린 장부.xlsx', 'recovery.json', 'spare', path.basename(root)]) assert.ok(!text.includes(name), 'no file or folder name in runs.jsonl');
+
+  await t.test('the first-backup handoff waits across a competing engine lock and records one request after release', async () => {
+    const before = lines(state).length;
+    const held = await holdLock(path.join(state, 'engine.lock'));
+    const completion = runExe(['--run', 'request', '--first-backup', '--test-mode'], env);
+    let waiting;
+    try {
+      // A regular request can reach the same lock and report busy while the handoff is pending.
+      assert.equal(await runExe(['--run', 'request', '--test-mode'], env), 0);
+      waiting = await Promise.race([
+        completion.then(() => false),
+        require('node:timers/promises').setTimeout(500, true)
+      ]);
+    } finally {
+      await held.release();
+    }
+    assert.equal(await completion, 0);
+    assert.ok(waiting, 'handoff stayed alive while the competing process owned the lock');
+    const added = lines(state).slice(before);
+    assert.equal(added.length, 2, 'one busy regular request and one handoff');
+    assert.deepEqual([added[0].trigger, added[0].outcome, added[0].reason], ['request', 'busy', 'ui']);
+    assert.equal(added[1].trigger, 'request');
+    assert.ok(added[1].profiles.local && !['busy', 'failed'].includes(added[1].outcome), JSON.stringify(added[1]));
+  });
+  await t.test('an update can replace a waiting runner and the handoff resumes without a scheduled task', async () => {
+    const install = fs.mkdtempSync(path.join(root, 'update in progress-'));
+    const runner = path.join(install, 'WorkBackupRun.exe');
+    const marker = path.join(install, '.installing');
+    fs.copyFileSync(exe, runner);
+    const handoffState = path.join(root, 'manual-handoff-state');
+    await setupLocal({ state: handoffState, restic, data: [data], repoParent: repo, keyFile: path.join(keys, 'manual-handoff.json') });
+    const settingsFile = path.join(handoffState, 'vault', 'settings.json');
+    const settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+    assert.equal(settings.automatic, false);
+    assert.equal(settings.lastBackup, null);
+    settings.firstBackupCheckpoint = { repositoryId: settings.repositoryId, runId: require('node:crypto').randomUUID(), immediate: true, oneShot: true };
+    fs.writeFileSync(settingsFile, JSON.stringify(settings));
+    const log = path.join(handoffState, 'runs.jsonl');
+    const holder = await holdLock(path.join(handoffState, 'engine.lock'));
+    try {
+      const original = spawn(runner, ['--run', 'request', '--first-backup', '--test-mode'], {
+        env: { ...env, SOLO_BACKUP_TEST_STATE: handoffState }, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore']
+      });
+      original.stdout.resume();
+      const closed = require('node:events').once(original, 'close', { signal: AbortSignal.timeout(30000) });
+      await new Promise(resolve => setTimeout(resolve, 500));
+      fs.writeFileSync(marker, '');
+      assert.equal((await closed)[0], 0, 'the old runner and its stdout closed while the helper waited on the installer');
+      fs.renameSync(runner, runner + '.old');
+      fs.copyFileSync(exe, runner);
+      assert.ok(!fs.existsSync(log), 'no run opened the bundle while the installer held the marker');
+    } finally {
+      fs.rmSync(marker, { force: true });
+      await holder.release();
+    }
+    const end = Date.now() + (slow ? 900000 : 240000);
+    while (Date.now() < end && !(fs.existsSync(log) && fs.readFileSync(log, 'utf8').endsWith('\n'))) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const resumed = lines(handoffState);
+    assert.equal(resumed.length, 1, 'the replacement resumed the original request exactly once');
+    assert.equal(resumed[0].trigger, 'request');
+    assert.equal(resumed[0].profiles.local.outcome, 'complete', JSON.stringify(resumed[0]));
+    assert.equal(resumed[0].profiles.local.newSnapshot, true);
+    const completed = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+    assert.ok(completed.lastBackup?.id);
+    assert.equal(completed.firstBackupCheckpoint, undefined);
+    assert.equal(completed.automatic, false);
+  });
 });

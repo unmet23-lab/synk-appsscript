@@ -336,10 +336,10 @@ fn run()->Result<(),String>{
             // A restore may legitimately keep this lock. The person still sees a recovery
             // window and can retry once that work is finished, without starting two workers.
             let answer=rfd::MessageDialog::new().set_title("업무 백업")
-                .set_description("솔리오에서 하던 작업을 마무리하고 있습니다. 잠시 후 백업 창을 다시 열 수 있습니다.")
+                .set_description("다른 백업 창이나 작업이 열려 있습니다. 잠시 후 다시 열어 주세요.")
                 .set_buttons(rfd::MessageButtons::OkCancelCustom("다시 열기".into(),"닫기".into())).show();
             wait_from=std::time::Instant::now();
-            matches!(answer,rfd::MessageDialogResult::Custom(ref choice) if choice=="다시 열기")
+            answer == rfd::MessageDialogResult::Ok || matches!(answer,rfd::MessageDialogResult::Custom(ref choice) if choice=="다시 열기")
         })?;
         let Some(pair)=obtained else{return Ok(())};pair
     }else{platform::state_root(test)?};

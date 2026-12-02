@@ -81,7 +81,7 @@ impl Worker {
         if let Some(call)=value["call"].as_u64() {
             if self.host_count.fetch_add(1,Ordering::SeqCst)>=MAX_HOST {
                 self.host_count.fetch_sub(1,Ordering::SeqCst);
-                if self.send(json!({"v":1,"callResult":call,"ok":false,"code":"HOST_BUSY"})).is_err(){self.fail("PIPE_FAILED");}
+                self.reply_to_worker(json!({"v":1,"callResult":call,"ok":false,"code":"HOST_BUSY"}));
                 return;
             }
             let method=value["method"].as_str().unwrap_or("").to_owned();let args=value["args"].clone();let owner=self.clone();
@@ -89,7 +89,7 @@ impl Worker {
                 let result=(owner.host)(&method,args);
                 let response=match result {Ok(value)=>json!({"v":1,"callResult":call,"ok":true,"value":value}),Err(code)=>json!({"v":1,"callResult":call,"ok":false,"code":code})};
                 owner.host_count.fetch_sub(1,Ordering::SeqCst);
-                if owner.send(response).is_err(){owner.fail("PIPE_FAILED");}
+                owner.reply_to_worker(response);
             });return;
         }
         if value["event"]=="state" { (self.publish)(value["value"].clone());return; }
@@ -99,6 +99,13 @@ impl Worker {
             let sender=self.pending.lock().unwrap().remove(&id);
             if let Some(sender)=sender {let _=sender.send(if value["ok"]==true {Ok(value["value"].clone())}else{Err("WORKER_FAILED".into())});}
         } else {self.fail("INVALID_FRAME");}
+    }
+    fn reply_to_worker(&self, response: Value) {
+        // A cancelled read may finish after the worker acknowledged shutdown and closed stdin.
+        // The host must still release its lock and wake the handoff runner in that case.
+        if self.send(response).is_err() && !self.closing.load(Ordering::SeqCst) {
+            self.fail("PIPE_FAILED");
+        }
     }
     fn reject_pending(&self, code: &str) {
         self.unanswered.clear();

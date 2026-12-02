@@ -327,6 +327,7 @@ pub fn serve(test: bool) -> i32 {
     let out = Arc::new(Out::new(Box::new(std::io::stdout())));
     let failed = |out: &Out, code: &str| { out.send(&json!({"failed": failure_code(code)})); 1 };
     let exe = match std::env::current_exe() { Ok(exe) => exe, Err(_) => { hello(&out, &PathBuf::new()); return failed(&out, "EXECUTABLE"); } };
+    if private_stdio().is_err() { hello(&out, &exe); return failed(&out, "PIPE_FAILED"); }
     let root = match platform::state_dir(test) { Ok(root) => root, Err(code) => { hello(&out, &exe); return failed(&out, &code); } };
     // The window lock, without waking the window that may hold it (platform::state_root would): SYNK 솔리오 shows the
     // job's progress from the status file meanwhile and tries again (2.4).
@@ -363,6 +364,11 @@ pub fn serve(test: bool) -> i32 {
         Ok(initial) => { *current.lock().unwrap_or_else(|e| e.into_inner()) = initial.clone(); out.send(&json!({"state": initial})); }
         Err(code) => { worker.terminate(); return failed(&out, &code); }
     }
+    // Reopening from Solio also reclaims receipts, even if nobody clicks another notification.
+    // The first state is already visible and the input pipe need not wait for cleanup.
+    let cleanup_root = root.clone();
+    let _ = std::thread::Builder::new().name("screen-cleanup".into())
+        .spawn(move || crate::screen_handoff::clean_interrupted(&cleanup_root));
     let (lines, mut incoming) = tokio::sync::mpsc::unbounded_channel::<Incoming>();
     let (reader_asks, reader_owner) = (asks.clone(), owner.clone());
     // Answers and the owner window are taken here at once, so an ask waiting on a worker's host thread is never held up
@@ -475,12 +481,45 @@ pub fn serve(test: bool) -> i32 {
     }
 }
 
+// Redirecting a child's stdio still allows Windows to duplicate the caller's original
+// inheritable handles. Keep the host's and direct runner's pipes private before spawning.
+fn private_stdio() -> std::io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE};
+    for handle in [std::io::stdin().as_raw_handle(), std::io::stdout().as_raw_handle(), std::io::stderr().as_raw_handle()] {
+        if !handle.is_null() && handle != INVALID_HANDLE_VALUE && unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
 fn wake_handoff(exe: &Path, test: bool) -> std::io::Result<()> {
     use std::{os::windows::process::CommandExt, process::{Command, Stdio}};
-    let mut run = Command::new(exe.with_file_name("WorkBackupRun.exe"));
-    run.args(["--run", "request"]);
+    let runner = exe.with_file_name("WorkBackupRun.exe");
+    let mut run = Command::new(&runner);
+    run.args(["--run", "request", "--first-backup"]);
     if test { run.arg("--test-mode"); }
-    run.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+    match run.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        Ok(_) => Ok(()),
+        Err(_) if runner.parent().is_some_and(platform::installing) => resume_after_install(&runner, test),
+        Err(e) => Err(e),
+    }
+}
+
+/// Only used when an installation interrupts a handoff. This system process can wait
+/// without mapping either executable that Windows Installer needs to replace.
+pub fn resume_after_install(runner: &Path, test: bool) -> std::io::Result<()> {
+    use std::{os::windows::process::CommandExt, process::{Command, Stdio}};
+    private_stdio()?;
+    let system = folders::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_System)
+        .map_err(std::io::Error::other)?;
+    Command::new(system.join(r"WindowsPowerShell\v1.0\powershell.exe"))
+        .current_dir(&system).args(["-NoProfile", "-NonInteractive", "-Command", include_str!("resume_after_install.ps1")])
+        .env("SWB_HANDOFF_RUNNER", runner)
+        .env("SWB_HANDOFF_TEST", if test { "1" } else { "0" })
+        .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
     Ok(())
 }
@@ -503,7 +542,10 @@ pub fn command_exe(command: &str) -> Option<PathBuf> {
 }
 /// Whether SYNK 솔리오 is here for this account: its `synk-solio:` command is registered and names an executable that is there.
 pub fn solio_present() -> bool {
-    read_command(SOLIO_KEY).as_deref().and_then(command_exe).is_some_and(|exe| exe.is_file())
+    registered_solio_exe().is_some()
+}
+fn registered_solio_exe() -> Option<PathBuf> {
+    read_command(SOLIO_KEY).as_deref().and_then(command_exe).filter(|exe| exe.is_file())
 }
 /// The default value of a key under this account's registry, as text.
 fn read_command(key: &str) -> Option<String> {
@@ -525,10 +567,11 @@ pub fn solio_address(topic: &str) -> Option<String> {
 /// A person started this handoff (a click or shortcut). Allow Solio to take focus, then wait for
 /// confirmation that its visible window received this particular action before giving up the emergency screen.
 pub fn open_solio(topic: &str) -> Result<(), String> {
+    let expected_exe = registered_solio_exe().ok_or("SOLIO_UNAVAILABLE")?;
     let root = platform::state_dir(false)?;
     crate::screen_handoff::clean_interrupted(&root);
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows_sys::Win32::UI::WindowsAndMessaging::ASFW_ANY); }
-    crate::screen_handoff::deliver(&root, topic, crate::screen_handoff::ACK_WAIT, |uri| native::shell_open(&uri))
+    crate::screen_handoff::deliver(&root, topic, crate::screen_handoff::ACK_WAIT, &expected_exe, |uri| native::shell_open(&uri))
         .then_some(()).ok_or_else(|| "SCREEN_NOT_ACKNOWLEDGED".into())
 }
 

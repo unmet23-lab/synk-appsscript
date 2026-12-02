@@ -16,6 +16,7 @@ const { randomBytes } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { stage, UI_FILES } = require('../scripts/stage-resources.cjs');
 const { setupLocal, restoreFromKit } = require('../test-support/run-setup.cjs');
+const { instrumentUpload, keepProcessHandle, waitForRunChild } = require('../test-support/host-upload-gate.cjs');
 
 const exe = process.env.SWB_HOST_EXE, restic = process.env.SOLO_BACKUP_RESTIC;
 // The resource check hashes node and restic in a debug build at every start: slow on a busy PC (run-exe.test.cjs).
@@ -122,32 +123,102 @@ function breakPipes(client) {
   client.child.stdin.destroy();
 }
 
-async function firstBackupHandoff(root, state, env) {
+async function firstBackupHandoff(root, baseEnv, graceful) {
+  const state = path.join(root, 'state');
+  const env = { ...baseEnv, SOLO_BACKUP_TEST_STATE: state };
+  const gate = path.join(state, 'upload-gate');
+  fs.mkdirSync(gate, { recursive: true });
   const data = path.join(root, 'source'), repo = path.join(root, 'repo'), keys = path.join(root, 'keys');
   for (const dir of [data, repo, keys]) fs.mkdirSync(dir);
   const keyFile = path.join(keys, 'recovery.json');
-  const contents = randomBytes(4 * 1024 * 1024);
+  const contents = randomBytes(24 * 1024 * 1024);
   fs.writeFileSync(path.join(data, 'handoff.bin'), contents);
   await setupLocal({ state, restic, data: [data], repoParent: repo, keyFile });
   const settingsFile = path.join(state, 'vault', 'settings.json');
   const settings = () => JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
-  const owner = host(['--solio', '--test-mode'], env);
-  await owner.next(line => line.state);
-  owner.send({ id: 7, call: 'protectNow', args: [] });
-  assert.equal((await owner.next(line => line.id === 7)).result.ok, true);
-  const checkpoint = await waitFor(() => settings().firstBackupCheckpoint, 'the first backup checkpoint');
-  assert.equal(checkpoint.repositoryId, settings().repositoryId);
-  assert.equal(settings().lastBackup, null);
-  breakPipes(owner);
-  const reopened = await reopenWhileClosing(owner, env);
-  // Keep using the new UI host while the independently started runner owns the first backup.
+  const packs = path.join(settings().repository, 'data');
+  const hasPack = () => fs.readdirSync(packs, { recursive: true }).some(name => /^[a-f0-9]{64}$/.test(path.basename(name)));
+  assert.equal(hasPack(), false, 'the new repository starts without a data pack');
   const log = path.join(state, 'runs.jsonl');
-  const record = await waitFor(() => {
+  const completed = () => {
     if (!fs.existsSync(log)) return null;
     const [first, rest] = fs.readFileSync(log, 'utf8').split('\n');
     return rest === undefined ? null : JSON.parse(first);
-  }, 'the detached request runner');
-  assert.deepEqual([record.trigger, record.outcome, record.profiles?.local?.outcome], ['request', 'complete', 'complete'], JSON.stringify(record));
+  };
+  const events = () => fs.readFileSync(path.join(gate, 'restic.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  let reopened, releaseHandle;
+  const owner = host(['--solio', '--test-mode'], env);
+  try {
+    const processExit = new Promise(ok => owner.child.once('exit', ok));
+    const stdoutEnd = new Promise(ok => owner.child.stdout.once('end', ok));
+    await owner.next(line => line.state);
+    owner.send({ id: 7, call: 'protectNow', args: [] });
+    assert.equal((await owner.next(line => line.id === 7)).result.ok, true);
+    // A live stream with no EOF cannot commit a snapshot, however late this test next gets CPU.
+    await waitFor(() => {
+      assert.ok(!fs.existsSync(path.join(gate, 'restic-closed')), 'restic closed before the live upload gate');
+      return hasPack();
+    }, 'an actual data pack from the live restic child');
+    const started = settings();
+    assert.equal(started.firstBackupCheckpoint?.repositoryId, started.repositoryId);
+    assert.equal(started.lastBackup, null);
+    assert.ok(!fs.existsSync(path.join(gate, 'restic-closed')));
+    if (!graceful) {
+      const upload = events().find(row => row.source === 'host' && row.command === 'backup' && row.event === 'start');
+      releaseHandle = await keepProcessHandle(upload.pid);
+      fs.writeFileSync(path.join(gate, 'with-handle'), '');
+    }
+    if (graceful) owner.send({ bye: true }); else breakPipes(owner);
+    await waitFor(() => fs.existsSync(path.join(gate, 'restic-closed')), 'canceled restic to close');
+    const closed = JSON.parse(fs.readFileSync(path.join(gate, 'restic-closed'), 'utf8'));
+    assert.ok(closed.signal || (Number.isInteger(closed.code) && closed.code !== 0), 'the original restic child actually closed on cancellation');
+    const waiting = host(['--solio', '--test-mode'], env);
+    try {
+      assert.equal((await waiting.next(line => line.hello)).hello.busy, true, 'old host still owns the UI until worker receives close');
+      assert.equal(await within(waiting.exited, WAIT, 'busy host before close delivery'), 0);
+    } finally { waiting.child.stdin.end(); }
+    fs.writeFileSync(path.join(gate, 'deliver-close'), '');
+    await waitFor(() => fs.existsSync(path.join(gate, 'runner-waiting')), 'the handed-off runner');
+    if (graceful) {
+      assert.equal(await within(processExit, 10000, 'host exit while the runner waits'), 0);
+      await within(stdoutEnd, 10000, 'host stdout EOF while the runner waits');
+    }
+    reopened = await reopenWhileClosing(owner, env);
+    assert.ok(!fs.existsSync(path.join(state, 'runs.jsonl')), 'new host answered before the runner finished');
+  } finally {
+    owner.child.stdin.end();
+    fs.writeFileSync(path.join(gate, 'deliver-close'), '');
+    fs.writeFileSync(path.join(gate, 'release'), '');
+    // A detached runner outlives its host even on assertion failure. Let it finish
+    // using this private repository before the enclosing test removes its directory.
+    if (releaseHandle) {
+      try {
+        if (reopened) await waitFor(() => fs.existsSync(path.join(gate, 'lock-busy')) || completed(), 'the exited process lock');
+      } finally {
+        await releaseHandle();
+        fs.writeFileSync(path.join(gate, 'handle-released'), '');
+      }
+    }
+    await within(owner.exited, WAIT, 'host shutdown during fixture cleanup');
+    if (reopened) await waitFor(completed, 'the detached request runner');
+    else waitForRunChild(owner.child.pid);
+  }
+  // Keep using the new UI host while the independently started runner owns the first backup.
+  const record = completed();
+  assert.deepEqual([record.trigger, record.outcome, record.profiles?.local?.outcome], ['request', 'complete', 'complete'],
+    JSON.stringify(record) + '\n' + fs.readFileSync(path.join(gate, 'restic.jsonl'), 'utf8'));
+  if (!graceful) {
+    const exits = events().filter(row => row.source === 'runner' && row.event === 'exit');
+    const busy = exits.findIndex(row => row.command === 'check' && row.code === 11);
+    assert.ok(busy >= 0 && exits.slice(0, busy).some(row => row.command === 'unlock' && row.code === 0),
+      'the first normal unlock returned success while the old process handle kept its lock live: ' + JSON.stringify(exits));
+    assert.deepEqual(exits.slice(busy + 1, busy + 3).map(row => [row.command, row.code]), [['unlock', 0], ['check', 0]],
+      'after handle release, a normal unlock and exactly one retry complete the repository check');
+    assert.equal(exits.filter(row => row.command === 'check' && row.readData === exits[busy].readData).length, 2);
+    const oldUpload = events().find(row => row.source === 'host' && row.command === 'backup');
+    assert.equal(exits[busy].lockOwner, oldUpload.pid, 'restic identified the same canceled process as the lock owner');
+    assert.equal(exits.filter(row => row.command === 'backup').length, 1, 'the completed upload was not repeated');
+  }
   const final = settings();
   assert.ok(final.lastBackup?.id);
   assert.equal(final.protectRun.phase, 'done');
@@ -242,9 +313,12 @@ test('WorkBackup.exe --solio: hello first, calls as the window answers them, bus
   for (const line of first.lines) assert.equal(Object.keys(line).length, line.id ? 2 : 1, JSON.stringify(line).slice(0, 120));
 
   // The lock went with it; the input's end is a bye too.
+  const orphan = path.join(state, `screen2-restore-${randomBytes(16).toString('hex')}.receiver`);
+  fs.writeFileSync(orphan, '', { flag: 'wx' });
   const third = host(['--test-mode', '--solio'], env);
   assert.equal((await third.next((l) => l.hello)).hello.busy, undefined);
   await third.next((l) => 'state' in l);
+  await waitFor(() => !fs.existsSync(orphan), 'restarted Solio host reclaims an older standalone receipt');
   third.child.stdin.end();
   assert.equal(await within(third.exited, WAIT, 'the host after its input ended'), 0);
   await t.test('several restarts race a forced pipe loss with pending calls', async () => {
@@ -258,5 +332,9 @@ test('WorkBackup.exe --solio: hello first, calls as the window answers them, bus
     active.child.stdin.end();
     assert.equal(await within(active.exited, WAIT, 'final restart'), 0);
   });
-  await t.test('a broken pipe during first protection hands a restorable snapshot to one detached runner', () => firstBackupHandoff(root, state, env));
+  instrumentUpload(resources);
+  for (const [end, graceful] of [['pipe failure', false], ['bye', true]]) {
+    await t.test(`${end} during a live restic upload hands a restorable snapshot to one detached runner`,
+      () => firstBackupHandoff(path.join(root, graceful ? 'graceful' : 'abrupt'), env, graceful));
+  }
 });
