@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 259,
+  "expectedCount": 260,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2075,6 +2075,14 @@
       "file": "tests/작업실예약.test.mjs",
       "name": "Windows 실행기는 이전 로그가 잠겨도 다음 단계까지 실행하고 시간 초과를 보존한다",
       "group": "예약큐 Windows 실행기의 로그 잠금과 시간 초과",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S260",
+      "file": "desktop/tests/billing-assistant-local.test.cjs",
+      "name": "the Windows picker can return an extended local drive path for a long EML",
+      "group": "결제 비서의 긴 Windows 경로에서 이메일 영수증 가져오기",
       "route": "windows",
       "profile": "default"
     }

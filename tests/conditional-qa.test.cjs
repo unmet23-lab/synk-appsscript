@@ -17,8 +17,8 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 259);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 155, linux: 16, local: 88 });
+  assert.equal(check(root), 260);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 156, linux: 16, local: 88 });
 });
 test('the temp-folder cleanup Windows cases (robocopy, junctions) are exactly the skip-marked tests in their source', () => {
   // 11-10 `171259080` added five Windows-only tests without registering them; Linux skipped them and syntax-check stayed red for 31 runs.
@@ -28,11 +28,11 @@ test('the temp-folder cleanup Windows cases (robocopy, junctions) are exactly th
   assert.deepEqual(rows.map(row => row.name).sort(), skipping.sort());
   for (const row of rows) assert.deepEqual([row.route, row.profile, row.file], ['windows', 'default', 'tests/tmp자동정리.test.js']);
 });
-test('Windows-only Solio backup, one-click, Electron and tray tests have Windows CI coverage', () => {
+test('Windows-only Solio backup, one-click, Electron, tray and billing tests have Windows CI coverage', () => {
   // 11-23 `9bb376d5e` (solio-backup-electron) and the one-click tests put Windows-only tests in unregistered: wide-tests (desktop) stayed red.
   // The Electron test is declared inside an else block with a template literal whose live-run suffix is empty here.
   const declaration = /^ *test\(\s*(['"`])((?:\\.|(?!\1).)*)\1\s*,\s*\{\s*skip\s*:\s*([^}]+)\}/gm;
-  for (const file of ['desktop/tests/solio-backup.test.cjs', 'desktop/tests/solio-oneclick.test.cjs', 'desktop/tests/solio-backup-electron.test.cjs', 'desktop/tests/platform-tray-memory.test.cjs']) {
+  for (const file of ['desktop/tests/solio-backup.test.cjs', 'desktop/tests/solio-oneclick.test.cjs', 'desktop/tests/solio-backup-electron.test.cjs', 'desktop/tests/platform-tray-memory.test.cjs', 'desktop/tests/billing-assistant-local.test.cjs']) {
     const names = [...fs.readFileSync(path.join(root, file), 'utf8').matchAll(declaration)]
       .filter(match => /!==?\s*['"]win32['"]|\bWINDOWS_LOCK\b/.test(match[3]))
       .map(match => match[2].replace(/\$\{[^}]*\}/g, '').replace(/\\(.)/g, '$1'));
