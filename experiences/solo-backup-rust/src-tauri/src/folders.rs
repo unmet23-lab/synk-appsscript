@@ -223,8 +223,16 @@ pub fn host(method: &str, args: &[Value]) -> Option<Result<Value, String>> {
         assert!(profile.is_absolute() && profile.is_dir());
         for name in ["documents", "desktop", "roaming", "local"] { assert!(snap["known"][name]["path"].as_str().is_some_and(|p| Path::new(p).is_absolute()), "{name}"); }
         assert!(snap["drives"].as_array().unwrap().iter().any(|d| d["letter"] == "C"));
-        // The mail is never in the snapshot, only its hash.
-        assert!(!snap.to_string().contains('@'));
+        // Windows paths and mounted drive labels may legitimately contain '@'.
+        // The account record itself may carry only this identifier, already hashed.
+        for account in snap["oneDrive"].as_array().unwrap() {
+            let fields = account.as_object().unwrap();
+            assert_eq!(fields.len(), 3);
+            assert!(fields.contains_key("kind") && fields.contains_key("path"));
+            let digest = fields.get("emailSha256").unwrap();
+            assert!(digest.is_null() || digest.as_str().is_some_and(|s|
+                s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())));
+        }
         assert!(free_bytes(&profile).unwrap() > 0);
     }
     #[test] fn the_mail_goes_only_as_its_hash() {

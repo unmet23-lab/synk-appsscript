@@ -52,6 +52,7 @@ jobs:
             !*.[hH][dD][rR]
             !*.[gG][lL][bB]
             !*.[bB][lL][eE][nN][dD]
+            /experiences/solo-backup/ui/tray.png
             /desktop/assets/**
             /docs/마케팅/맞춤도구/voice/samples/**
       - uses: actions/setup-node@v5
@@ -79,20 +80,20 @@ jobs:
           if ((Get-FileHash -Algorithm SHA256 -Path $zip).Hash -ne 'da948ad707ed690426473aaba2046cd61f8f90f6f0e7dab6be0d5796531de67d') { throw 'restic ZIP SHA-256 mismatch' }
           Expand-Archive -Path $zip -DestinationPath $folder
       # S129–S136 — the work backup Stage 1 fork (its own engine, the run executable WorkBackupRun.exe and the window
-      # lock) and the recommended-files planner both engines call. Only the two executables are cached, keyed by every
+      # lock), the S258 windowless host and the recommended-files planner. The executables are cached, keyed by every
       # tracked file they are built from, so a push that does not touch them restores them in seconds; on a miss they are
       # built here from these sources. A missing executable is red, never a skip (tools/conditional-qa/README.md).
       - name: install the forked work backup engine dependency
         if: runner.os == 'Windows'
         run: npm ci --prefix experiences/solo-backup-rust/engine --ignore-scripts --no-audit --no-fund
-      - name: restore the work backup run executable and planner built from these sources
+      - name: restore the work backup host, run executable and planner built from these sources
         if: runner.os == 'Windows'
         id: work-backup-exes
         uses: actions/cache@v6.1.0
         with:
           path: ${{ runner.temp }}\work-backup-exes
-          key: work-backup-exes-v1-${{ hashFiles('experiences/solo-backup-rust/src-tauri/**', 'experiences/solo-backup-rust/contract/**', 'experiences/solo-backup-rust/inventory/**', 'experiences/solo-backup-rust/engine/src/move-apps.json') }}
-      - name: build the work backup run executable and planner
+          key: work-backup-exes-v2-${{ hashFiles('experiences/solo-backup-rust/src-tauri/**', 'experiences/solo-backup-rust/contract/**', 'experiences/solo-backup-rust/inventory/**', 'experiences/solo-backup-rust/engine/src/move-apps.json', 'experiences/solo-backup-rust/ui/**', 'experiences/solo-backup-rust/bridge/**', 'experiences/solo-backup-rust/scripts/stage-ui.cjs', 'experiences/solo-backup/ui/tray.png', 'tools/lib/브랜드폰트.js', 'docs/브랜드_폰트/SUIT/**') }}
+      - name: build the debug work backup host and run executable, and the planner
         if: runner.os == 'Windows' && steps.work-backup-exes.outputs.cache-hit != 'true'
         run: |
           # cargo cannot list package files inside a non-cone sparse git tree, so build from a plain copy (as workbackup-t2 does).
@@ -102,12 +103,16 @@ jobs:
           # The library reads the 옮겨 오기 app table at build time (src-tauri/src/reinstall.rs include_str!, 11-16).
           New-Item -ItemType Directory -Force -Path (Join-Path $app 'engine/src') | Out-Null
           Copy-Item -LiteralPath 'experiences/solo-backup-rust/engine/src/move-apps.json' -Destination (Join-Path $app 'engine/src/move-apps.json')
-          cargo build --locked --bin WorkBackupRun --manifest-path (Join-Path $app 'src-tauri/Cargo.toml')
-          if ($LASTEXITCODE -ne 0) { throw 'WorkBackupRun build failed' }
+          node experiences/solo-backup-rust/scripts/stage-ui.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Host UI staging failed' }
+          Copy-Item -Recurse -LiteralPath 'experiences/solo-backup-rust/dist' -Destination (Join-Path $app 'dist')
+          cargo build --locked --bin WorkBackupRun --bin WorkBackup --manifest-path (Join-Path $app 'src-tauri/Cargo.toml')
+          if ($LASTEXITCODE -ne 0) { throw 'WorkBackup host/run build failed' }
           cargo build --locked --release --bin WorkBackupPlanner --manifest-path (Join-Path $app 'inventory/Cargo.toml')
           if ($LASTEXITCODE -ne 0) { throw 'WorkBackupPlanner build failed' }
           $out = Join-Path $env:RUNNER_TEMP 'work-backup-exes'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item -LiteralPath (Join-Path $app 'src-tauri/target/debug/WorkBackup.exe') -Destination $out
           Copy-Item -LiteralPath (Join-Path $app 'src-tauri/target/debug/WorkBackupRun.exe') -Destination $out
           Copy-Item -LiteralPath (Join-Path $app 'inventory/target/release/WorkBackupPlanner.exe') -Destination $out
       - name: build current Rust source and install media tools
@@ -152,6 +157,7 @@ jobs:
           SOLO_BACKUP_RESTIC: ${{ runner.os == 'Windows' && format('{0}\solo-backup-restic\restic_0.19.1_windows_amd64.exe', runner.temp) || '' }}
           SWB_RECOMMENDED_RESTIC: ${{ runner.os == 'Windows' && format('{0}\solo-backup-restic\restic_0.19.1_windows_amd64.exe', runner.temp) || '' }}
           SWB_RECOMMENDED_PLANNER: ${{ runner.os == 'Windows' && format('{0}\work-backup-exes\WorkBackupPlanner.exe', runner.temp) || '' }}
+          SWB_HOST_EXE: ${{ runner.os == 'Windows' && format('{0}\work-backup-exes\WorkBackup.exe', runner.temp) || '' }}
           SWB_RUN_EXE: ${{ runner.os == 'Windows' && format('{0}\work-backup-exes\WorkBackupRun.exe', runner.temp) || '' }}
         run: node tools/conditional-qa/run.cjs --route ${{ matrix.route }} --output "${{ runner.temp }}/conditional-${{ matrix.route }}"
       - name: save the actual event ledger

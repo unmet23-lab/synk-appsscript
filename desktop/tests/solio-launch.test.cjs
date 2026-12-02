@@ -43,7 +43,7 @@ test('main.cjs: the workbackup-ui and workflow-board-ui schemes before ready, th
   assert.ok(guard < MAIN.indexOf('const smoke='), 'before anything else is made');
   assert.ok(guard > MAIN.indexOf("throw Error('Invalid desktop runtime configuration')"));
   assert.match(MAIN, /if\(packaged&&!smoke&&process\.platform==='win32'\)\{try\{app\.setAsDefaultProtocolClient\(SOLIO_SCHEME,process\.execPath,\['--'\]\);\}catch\{\}\}/);
-  assert.match(MAIN, /const firstTopic=smoke\?null:solioTopic\(process\.argv\);/);
+  assert.match(MAIN, /const firstScreen=smoke\?null:solioScreenRequest\(process\.argv\);/);
   // second-instance: --office-unhook은 그대로 먼저, 그다음 platform은 synk-solio 인자를 읽는다
   const second = MAIN.match(/app\.on\('second-instance',\(_event,argv\)=>\{([^\n]*)\}\);/)?.[1] || '';
   assert.ok(second.indexOf("argv.includes('--office-unhook'))return;") >= 0 && second.indexOf("argv.includes('--office-unhook'))return;") < second.indexOf('receiveSolioTopic(argv)'), second);

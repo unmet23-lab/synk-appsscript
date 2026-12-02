@@ -280,15 +280,26 @@ fn to_solio(topic:&str)->bool{
     host::solio_present()&&host::open_solio(topic).is_ok()
 }
 
+// A host whose parent died can still be releasing ui.lock. The fallback comes from a
+// shortcut, with nobody waiting for exit 75 to retry as the desktop's --window caller does.
+fn emergency_lock<T>(mut acquire:impl FnMut()->Result<T,String>,mut retry:impl FnMut()->bool)->Result<Option<T>,String>{
+    loop{
+        match acquire(){
+            Err(code) if code=="WINDOW_HELD"=>if !retry(){return Ok(None)},
+            result=>return result.map(Some),
+        }
+    }
+}
+
 fn run()->Result<(),String>{
     let args:Vec<String>=std::env::args().skip(1).collect();
-    match start_of(&args,cfg!(debug_assertions),std::env::var_os(UPDATE_ASKED).is_some())?{
+    let emergency=match start_of(&args,cfg!(debug_assertions),std::env::var_os(UPDATE_ASKED).is_some())?{
         Start::Nothing=>return Ok(()),
         // The host writes its own lines and ends with its own code; it never shows a dialog.
         Start::Host{test}=>std::process::exit(host::serve(test)),
-        Start::Solio(topic)=>if to_solio(topic){return Ok(());},
-        Start::Window=>{},
-    }
+        Start::Solio(topic)=>{if to_solio(topic){return Ok(());} true},
+        Start::Window=>false,
+    };
     // `--window` opens the window as a start with none of its own arguments did.
     let args:Vec<String>=args.into_iter().filter(|a|a!="--window").collect();
     if matches!(args.as_slice(),[one] if notify::topic_of(one)==Some("update")){return offer_update();}
@@ -315,7 +326,23 @@ fn run()->Result<(),String>{
     // The word is left before the window lock is tried: if a window is already open, state_root wakes it and it takes
     // the word; if this start is the window, it takes its own word back (and clears one a crashed start left).
     if let Some(topic)=topic{if let Ok(dir)=platform::state_dir(test){leave_topic(&dir,topic);}}
-    let (root,lock)=platform::state_root(test)?;
+    let (root,lock)=if emergency{
+        let mut wait_from=std::time::Instant::now();
+        let obtained=emergency_lock(||platform::state_root(test),||{
+            if wait_from.elapsed()<std::time::Duration::from_secs(3){
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                return true;
+            }
+            // A restore may legitimately keep this lock. The person still sees a recovery
+            // window and can retry once that work is finished, without starting two workers.
+            let answer=rfd::MessageDialog::new().set_title("업무 백업")
+                .set_description("솔리오에서 하던 작업을 마무리하고 있습니다. 잠시 후 백업 창을 다시 열 수 있습니다.")
+                .set_buttons(rfd::MessageButtons::OkCancelCustom("다시 열기".into(),"닫기".into())).show();
+            wait_from=std::time::Instant::now();
+            matches!(answer,rfd::MessageDialogResult::Custom(ref choice) if choice=="다시 열기")
+        })?;
+        let Some(pair)=obtained else{return Ok(())};pair
+    }else{platform::state_root(test)?};
     let launch_topic=take_topic(&root).filter(|_|topic.is_some());
     if root.join("migration-incomplete").exists(){return Err("MIGRATION_INCOMPLETE".into());}
     let background=args.contains(&"--background".into());
@@ -418,6 +445,12 @@ fn main(){
 }}
 
 #[cfg(test)] mod tests {
+    #[test] fn a_timed_out_handoff_retries_only_a_host_lock_and_respects_a_woken_window(){
+        let mut attempts=0;
+        assert_eq!(super::emergency_lock(||{attempts+=1;if attempts<3{Err("WINDOW_HELD".into())}else{Ok(9)}},||true),Ok(Some(9)));
+        assert_eq!(super::emergency_lock::<()>(||Err("WINDOW_HELD".into()),||false),Ok(None));
+        assert_eq!(super::emergency_lock::<()>(||Err("ALREADY_RUNNING".into()),||panic!()),Err("ALREADY_RUNNING".into()));
+    }
     use super::*;
     #[test] fn a_window_kept_out_by_the_host_ends_75_and_a_woken_one_0(){
         // SYNK 솔리오's 「백업 창 따로 열기」 tries again on 75 only (GPT workbackup-solio-one-be-20261127-r3 GA1).

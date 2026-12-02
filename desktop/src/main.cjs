@@ -330,11 +330,43 @@ function workflowBoardSweep(){try{workflowBoardDoorService?.accountChanged(offic
 // 로그아웃했거나 방이 없는 계정이면 화면이 로그인 화면 위에 「백업 창 따로 열기」 한 줄을 둔다. 그 줄은 받은 뒤 30분 동안만 로그인 없이 비상 창을 연다
 let solioAsk=null;
 const SOLIO_ASK_FOR=30*60000;
+// New engines append one random receipt id to the existing allowlisted topic. The URI never supplies a path.
+// The engine owns the lifetime of this directory. Only a live request can accept an ACK child.
+const solioScreenQueue=[];
+function solioScreenRequest(argv){
+  const last=Array.isArray(argv)?argv.at(-1):null;
+  if(typeof last!=='string'||last.length>96)return null;
+  const split=last.indexOf('&ack=');
+  if(split<0){const topic=solioTopic(argv);return topic?{topic}:null;}
+  const id=last.slice(split+5),topic=solioTopic([last.slice(0,split)]);
+  if(!topic||id.length!==32||!/^[0-9a-f]{32}$/.test(id))return null;
+  return {topic,id};
+}
+function pendingSolioScreen({topic,id}){
+  const root=path.join(app.getPath('appData'),'SynkWorkBackup');
+  const pending=path.join(root,`screen-${topic}-${id}.pending`);
+  try{
+    const dir=fs.lstatSync(root),request=fs.lstatSync(pending);
+    const age=Date.now()-request.birthtimeMs;
+    if(dir.isDirectory()&&!dir.isSymbolicLink()&&request.isDirectory()&&!request.isSymbolicLink()&&age<15000&&!fs.existsSync(path.join(pending,'ack')))return pending;
+  }catch{/* The sender may have timed out or exited. */}
+  return null;
+}
+function keepSolioScreen(request){
+  if(request.id){
+    if(!pendingSolioScreen(request))return false;
+    // Drop abandoned clicks even if this Solio is still waiting for its startup screen.
+    for(let i=solioScreenQueue.length-1;i>=0;i--)if(!pendingSolioScreen(solioScreenQueue[i]))solioScreenQueue.splice(i,1);
+    if(solioScreenQueue.some(prior=>prior.id===request.id&&prior.topic===request.topic))return false;
+    solioScreenQueue.push(request);
+  }else pendingDesktopAction={type:'open-backup',topic:request.topic};
+  solioAsk={topic:request.topic,at:Date.now()};
+  return true;
+}
 function receiveSolioTopic(argv){
   if(runtime.clientId!=='platform'||smoke)return false;
-  const topic=solioTopic(argv);if(!topic)return false;
-  solioAsk={topic,at:Date.now()};
-  requestPlatformWindow({type:'open-backup',topic});
+  const request=solioScreenRequest(argv);if(!request)return false;
+  if(keepSolioScreen(request))requestPlatformWindow();
   return true;
 }
 function solioBackupWindow(){
@@ -548,8 +580,11 @@ else {
     if(runtime.clientId==='platform'){
       // 포장된 Windows 판만 synk-solio: 주소를 맡는다. 첫 실행의 마지막 인자가 그 주소면 창을 연 뒤 백업 방을 그 낱말로 연다
       if(packaged&&!smoke&&process.platform==='win32'){try{app.setAsDefaultProtocolClient(SOLIO_SCHEME,process.execPath,['--']);}catch{}}
-      const firstTopic=smoke?null:solioTopic(process.argv);
-      if(firstTopic){solioAsk={topic:firstTopic,at:Date.now()};pendingDesktopAction={type:'open-backup',topic:firstTopic};autostartHidden=false;}
+      const firstScreen=smoke?null:solioScreenRequest(process.argv);
+      if(firstScreen){
+        if(keepSolioScreen(firstScreen))autostartHidden=false;
+        else if(!solioAsk&&!pendingDesktopAction){app.quit();return;} // the engine already opened its emergency window
+      }
       const cacheRoot=path.join(app.getPath('userData'),'PlatformUpdates');
       platformUpdate=createPlatformUpdater({enabled:packaged&&!smoke,config:runtime.update,currentVersion:app.getVersion(),platform:process.platform,arch:process.arch,cacheRoot,onChange:state=>{if(['downloading','opening'].includes(state.state))trayMemory?.cancel();sendDesktop('synk:update-changed',state);startupGate?.observe(state);if(unseenFailureResolved(unseenFailure,state))unseenFailure=null;},
         requestQuit:()=>setImmediate(()=>app.quit()),openDiskImage:file=>shell.openPath(file),
@@ -587,6 +622,7 @@ function showPlatformMain(){
   // 이미 보이고 초점이 있는 창에는 show · focus가 오지 않는다. 사람이 연 때도 화면이 없으면 되살린다(화면 다시 검수 -d).
   // 안내 화면이 떠 있으면 Workspace의 다시 실행처럼 첫 화면으로 다시 잇는다(화면 다시 검수 -g). 안내 화면을 싣는 중이면 다 실린 뒤 잇는다(엔진 다시 검수 -f GA1)
   else{if(window.isMinimized())window.restore();window.show();window.focus();connectionRecovery?.reopen?.();}
+  deliverSolioScreens();
   deliverPendingAction();
 }
 /* 단축키 따위로 미뤄 둔 요청(명령 메뉴 열기 등)을 앱 창 화면에 한 번 전달한다. 창을 보이는 일과 따로 둔다.
@@ -598,6 +634,21 @@ function deliverPendingAction(){
   if(contents.isLoading()||contents.isCrashed?.()||contents.getOSProcessId?.()===0||!trustedEntry(contents.getURL(),entry,runtime.clientId))return;
   const action=pendingDesktopAction;pendingDesktopAction=null;
   sendDesktop('synk:desktop-action',action);
+}
+function deliverSolioScreens(){
+  if(!solioScreenQueue.length||quittingRequested||startupGate?.isBlocking()||!window||window.isDestroyed()||!window.isVisible()||window.isMinimized())return;
+  const contents=window.webContents;
+  if(contents.isLoading()||contents.isCrashed()||contents.getOSProcessId()===0||!trustedEntry(contents.getURL(),entry,runtime.clientId))return;
+  for(const request of solioScreenQueue.splice(0)){
+    const pending=pendingSolioScreen(request);
+    if(!pending)continue;
+    try{
+      // This exact trusted renderer is loaded and visible. Deliver only the ordinary action,
+      // then acknowledge. Closing before this point leaves the sender free to open its window.
+      contents.send('synk:desktop-action',{type:'open-backup',topic:request.topic});
+      fs.mkdirSync(path.join(pending,'ack'));
+    }catch{/* Window closed, renderer died, or the sender already removed its empty directory. */}
+  }
 }
 // 숨은 길(Windows의 숨은 시작)에서 미룬 실패는 사람이 앱을 처음 보는 자리에서 한 번 보인다. 그 자리는 셋이다:
 // 열기 요청(트레이, 두 번째 실행, 단축키), 작업 표시줄에서 되살림, 준비된 앱 창을 처음 보일 때. 셋 모두 이 함수를 지난다(0.4.97 엔진 다시 검수 설계 정리)
@@ -991,6 +1042,7 @@ function createWindow(){
   contents.on('did-finish-load',sendTeachingView);
   if(isPlatform)contents.on('did-stop-loading',deliverPendingAction);
   if(isPlatform){placementControl=windowPlacement.attach(window,{maximized:placement.maximized});contents.on('did-finish-load',()=>desktopPreferences.applyWindow(window));}
+  if(isPlatform)contents.on('did-stop-loading',deliverSolioScreens);
   // 호스트의 확인 창은 이 창을 주인으로 뜬다. 창이 새로 생기면 핸들을 다시 보낸다(SOLIO_ONE_CLIENT.md 2.6 window)
   if(isPlatform)solioDoorService?.windowChanged();
   // 워크플로우 계기판 자리는 앞 창에 붙어 있던 것을 닫는다. 새 화면이 자리를 다시 알린다
@@ -1044,6 +1096,10 @@ function createWindow(){
   if(isPlatform)for(const event of ['show','focus'])window.on(event,()=>void syncTrayApps());
   // 최소화한 채 되돌려 켠 앱의 미룬 실패는 사람이 작업 표시줄에서 창을 되살릴 때 보인다(0.4.97 엔진 검수 GA2)
   if(isPlatform)window.on('restore',()=>{showKeptFailure();});
+  if(isPlatform){
+    window.on('show',deliverSolioScreens);
+    window.on('restore',deliverSolioScreens);
+  }
   const companyRequest=createCompanyRequests({entry,clientId:runtime.clientId,session:ownSession,auth});
   // The company entry's refusals before its own service sees a request (another client, the smoke run, the sign-in
   // suite not ready) have the same answer form (company-entry.cjs entryRefusal).

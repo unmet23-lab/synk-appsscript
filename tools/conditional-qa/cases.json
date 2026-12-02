@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 257,
+  "expectedCount": 258,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2060,6 +2060,14 @@
       "name": "거름: 보관함의 실제 시험 자료에서도 두 도구가 같다",
       "group": "솔리오 오픈소스 조사 보관함",
       "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S258",
+      "file": "experiences/solo-backup-rust/tests/host-exe.test.cjs",
+      "name": "WorkBackup.exe --solio: hello first, calls as the window answers them, busy for a second host, the end at bye or the input end",
+      "group": "솔리오 백업 호스트의 종료와 재기동",
+      "route": "windows",
       "profile": "default"
     }
   ]

@@ -23,7 +23,12 @@ function normalizeProtection(c) {
   const ranges = (Array.isArray(c.massCheck?.folders) ? c.massCheck.folders : []).filter(r => (r?.path === null || (typeof r?.path === 'string' && r.path.length >= 1 && r.path.length <= 1024)) && iso(r?.from) && iso(r?.to)).slice(-100);
   c.massCheck = ranges.length ? { folders: ranges.map(r => ({ path: r.path, from: iso(r.from), to: iso(r.to), ...(times(r.reach) ? { reach: times(r.reach) } : {}) })) } : null;
   c.startupWarning = typeof c.startupWarning === 'string' ? c.startupWarning.slice(0, 1500) : null;
-  if (!c.protectRun || !['startup', 'enable', 'backup', 'done', 'failed'].includes(c.protectRun.phase) || !iso(c.protectRun.startedAt)) c.protectRun = null;
+  const checkpoint = c.firstBackupCheckpoint;
+  if (!checkpoint || !c.repositoryId || checkpoint.repositoryId !== c.repositoryId ||
+      typeof checkpoint.runId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(checkpoint.runId)) delete c.firstBackupCheckpoint;
+  else c.firstBackupCheckpoint = { repositoryId: c.repositoryId, runId: checkpoint.runId, immediate: checkpoint.immediate === true, ...(checkpoint.oneShot === true ? { oneShot: true } : {}),
+    ...(typeof checkpoint.snapshotId === 'string' && /^[0-9a-f]{64}$/.test(checkpoint.snapshotId) ? { snapshotId: checkpoint.snapshotId } : {}) };
+  if (!c.protectRun || !['startup', 'enable', 'backup', 'handoff', 'done', 'failed'].includes(c.protectRun.phase) || !iso(c.protectRun.startedAt)) c.protectRun = null;
   else c.protectRun = { phase: c.protectRun.phase, startedAt: iso(c.protectRun.startedAt), finishedAt: iso(c.protectRun.finishedAt) };
 }
 // A folder's `reach`: its earliest and its latest time — every range in it holds the backup kept, so together they are
@@ -75,7 +80,7 @@ function schedule(c, intervalMs, now, inMemoryAttempt = 0) {
 }
 function protection(s, { now = Date.now(), startupRegistered = false } = {}) {
   const probeCurrent = !!s.lastProbe && s.lastProbe.result === 'passed' && s.lastProbe.snapshotId === s.lastBackup?.id;
-  const interrupted = !!s.protectRun && !['done', 'failed'].includes(s.protectRun.phase) && !s.job;
+  const interrupted = !!s.protectRun && !['handoff', 'done', 'failed'].includes(s.protectRun.phase) && !s.job;
   const result = (level, reason, nextAction) => ({ level, reason, nextAction, nextBackupAt: s.nextBackupAt || null, probeCurrent, interrupted });
   if (s.job) return result('running', 'job', 'none');
   if (s.credentialRequired) return result('attention', 'credential', 'credentials');

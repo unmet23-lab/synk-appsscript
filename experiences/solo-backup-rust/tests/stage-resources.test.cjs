@@ -2,7 +2,7 @@
 // The engine screen in the resources (SOLIO_ONE_CLIENT.md 2.2): stage-resources.cjs puts every file stage-ui.cjs makes in
 // dist/ under resources/ui/ too, with its size and SHA-256 in the manifest, so SYNK 솔리오 can serve that screen from the
 // installed folder by the manifest alone. The whole staging, which needs the pinned restic, is checked in run-exe.test.cjs and
-// host-exe.e2e.cjs, whose executables check the staged manifest.
+// host-exe.test.cjs, whose executables check the staged manifest.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

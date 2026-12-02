@@ -16,6 +16,8 @@ const selection = require('./restore-select.cjs');
 const APP = 'solo-work-backup-v1';
 const VERIFIED = 'complete-structure-checked';
 const DAY = 86400000;
+// Once promotion is committed, these checks can stop safely. Tag, forget and prune always finish.
+const HANDOFF_READS = new Set(['cat', 'check', 'diff', 'dump', 'ls', 'snapshots', 'stats']);
 /** Folder paths compare as Windows does, without regard to case. */
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
 const holds = (snapshot, folder) => Array.isArray(snapshot?.paths) && snapshot.paths.some(p => same(p, folder));
@@ -585,7 +587,7 @@ function parseKit(text) {
   return kit;
 }
 class BackupEngine extends EventEmitter {
-  constructor({ stateDir, workDir = null, resticPath, secretStore, runner = null, oddWalkHost = null, now = () => Date.now(), intervalMs = 900000, providerType = 'local', forbiddenPaths = [], probe = b2.probeBucket }) {
+  constructor({ stateDir, workDir = null, resticPath, secretStore, runner = null, oddWalkHost = null, now = () => Date.now(), intervalMs = 900000, providerType = 'local', forbiddenPaths = [], probe = b2.probeBucket, hostEndSignal = null }) {
     super();
     this.stateDir = path.resolve(stateDir); this.resticPath = resticPath; this.secretStore = secretStore;
     // restic's cache and temporary files: a separate local folder when the host gives one
@@ -594,7 +596,7 @@ class BackupEngine extends EventEmitter {
     this.runner = runner; this.oddWalkHost = oddWalkHost; this.now = now; this.intervalMs = intervalMs;
     this.providerType = providerType; this.cloudCredentials = null; this.connection = null; this.transientSecrets = []; this.probe = probe; this.forbiddenPaths = forbiddenPaths;
     this.config = null; this.secret = null; this.job = null; this.child = null; this.stopping = false; this.lastAttempt = 0;
-    this.fileCatalog = null;
+    this.fileCatalog = null; this.hostEndSignal = hostEndSignal;
   }
   async open() {
     await fs.mkdir(this.stateDir, { recursive: true });
@@ -745,7 +747,7 @@ class BackupEngine extends EventEmitter {
   // `note`: what the failure record of this job also says (a restore to the window's default place: `named`).
   async operation(kind, fn, note = {}) {
     if (this.job || this.stopping) throw new Error('진행 중인 작업이 끝난 뒤 다시 눌러 주세요.');
-    if (this.config && !['protect', 'probe'].includes(kind)) this.config.protectRun = null;
+    if (this.config && !['protect', 'probe'].includes(kind) && !(kind === 'backup' && this.config.firstBackupCheckpoint)) this.config.protectRun = null;
     // A move started again says nothing of the last one's failure while it runs (화면 세션 E4); a new failure is written below.
     if (kind === 'move' && this.config?.lastMoveError) this.config.lastMoveError = null;
     this.job = { kind, stage: '준비 중', percent: null }; this.emitState();
@@ -782,7 +784,8 @@ class BackupEngine extends EventEmitter {
     } finally { this.transientSecrets = []; this.job = null; this.emitState(); this.emit('idle'); }
   }
   clean(message) { return b2.redact(message, [this.secret, this.cloudCredentials?.keyId, this.cloudCredentials?.applicationKey, this.connection?.credentials.keyId, this.connection?.credentials.applicationKey, ...this.transientSecrets]); }
-  async run(args, { repository = this.config.repository, password = this.secret, provider = this.config?.provider, credentials = this.cloudCredentials, timeoutMs = DAY, consumeStdout = null, readOnly = !!this.config?.readOnly, onErrorItem = null, onErrorOther = null, stdinText = null, stderrFails = false } = {}) {
+  isFirstBackupHandoff(error) { return this.firstBackupSignal?.aborted && error === this.firstBackupSignal.reason; }
+  async run(args, { repository = this.config.repository, password = this.secret, provider = this.config?.provider, credentials = this.cloudCredentials, timeoutMs = DAY, consumeStdout = null, readOnly = !!this.config?.readOnly, onErrorItem = null, onErrorOther = null, stdinText = null, stderrFails = false, interruptible = false } = {}) {
     if (this.stopping && !this.job) throw new Error('앱을 종료하고 있습니다. 이전 정상 백업은 유지됩니다.');
     if (this.job?.cancelled) throw Object.assign(new Error('되살리기를 그만두었습니다. 만들다 만 폴더는 그대로 두었습니다.'), { code: 'CANCELED' });
     const { env, args: providerArgs } = b2.childOptions(provider, credentials, this.workDir || this.stateDir, process.env, password);
@@ -791,11 +794,17 @@ class BackupEngine extends EventEmitter {
       if (!permitted) throw new Error('복구 전용 연결에서는 백업·전체 점검·삭제를 실행할 수 없습니다.');
       providerArgs.push('--no-lock');
     }
+    const committed = this.config?.firstBackupCheckpoint?.snapshotId;
+    const signal = interruptible || (committed && committed === this.config.lastBackup?.id && HANDOFF_READS.has(args[0])) ? this.firstBackupSignal : null;
+    signal?.throwIfAborted();
     if (this.resticStartedAt === null) this.resticStartedAt = Date.now();
-    if (this.runner) return this.runner(args, { repository, password, engine: this, consumeStdout, provider, credentials, env, providerArgs, onErrorItem, onErrorOther, stdinText, stderrFails });
+    if (this.runner) return this.runner(args, { repository, password, engine: this, consumeStdout, provider, credentials, env, providerArgs, onErrorItem, onErrorOther, stdinText, stderrFails, signal });
     return new Promise((resolve, reject) => {
       const child = spawn(this.resticPath, ['--repo', repository, ...providerArgs, '--retry-lock', '10s', ...args], { env, windowsHide: true, shell: false, stdio: [stdinText === null ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
       this.child = child;
+      // Await close before releasing the engine lock. The next run's normal unlock removes stale restic locks.
+      const interrupt = () => child.kill();
+      signal?.addEventListener('abort', interrupt, { once: true });
       if (stdinText !== null) { child.stdin.on('error', () => {}); child.stdin.end(stdinText); }
       let errors = '', timedOut = false, overflow = false, lastProgress = 0, consumerError = null, forceStop;
       const capture = new ProcessOutput({ structured: ['cat', 'snapshots', 'stats'].includes(args[0]), overflow: () => { overflow = true; child.kill(); }, progress: percent => { if (Date.now() - lastProgress >= 1000 || percent === 100) { lastProgress = Date.now(); this.stage(this.job?.stage, percent); } } });
@@ -815,13 +824,15 @@ class BackupEngine extends EventEmitter {
       const items = onErrorItem ? errorItems(onErrorItem, onErrorOther) : null;
       child.stderr.on('data', b => { const text = errorDecoder.write(b); items?.push(text); errors = (errors + text).slice(-12000); });
       child.once('error', e => { consumerError ||= e; child.stdout.destroy(e); });
-      child.once('close', async (code, signal) => {
+      child.once('close', async (code, exitSignal) => {
+        signal?.removeEventListener('abort', interrupt);
         clearTimeout(timer); clearTimeout(forceStop); this.child = null;
-        if (code !== 0 || signal) child.stdout.destroy(new Error('백업 엔진의 출력이 중단되었습니다.'));
+        if (code !== 0 || exitSignal) child.stdout.destroy(new Error('백업 엔진의 출력이 중단되었습니다.'));
         await consumed;
         const output = capture.end(); const tail = errorDecoder.end(); items?.push(tail); items?.end(); errors += tail;
+        if (signal?.aborted) return reject(signal.reason);
         if (consumerError) return reject(consumerError);
-        if (timedOut || overflow || signal) return reject(new Error(timedOut ? '작업 시간이 길어 중단되었습니다. 다음 실행 때 다시 시도합니다.' : '작업이 중단되었습니다. 이전 정상 백업은 유지됩니다.'));
+        if (timedOut || overflow || exitSignal) return reject(new Error(timedOut ? '작업 시간이 길어 중단되었습니다. 다음 실행 때 다시 시도합니다.' : '작업이 중단되었습니다. 이전 정상 백업은 유지됩니다.'));
         if (code !== 0) {
           const explanation = code === 3 ? '일부 파일을 읽지 못했습니다. 파일을 사용하는 프로그램을 닫고 다시 백업해 주세요. 이전 정상 백업은 유지됩니다.' : code === 11 ? '다른 백업 작업이 저장소를 사용하고 있습니다. 잠시 후 다시 시도해 주세요.' : code === 12 ? '복구 키가 이 백업 저장소와 맞지 않습니다.' : '백업 저장소에 접근하지 못했거나 점검 중 오류가 발생했습니다.';
           const details = errors || output.slice(-1800);
@@ -1189,7 +1200,7 @@ class BackupEngine extends EventEmitter {
       await this.save(); return this.getState();
     });
   }
-  async protectNow({ registerStartup } = {}) {
+  async protectNow({ registerStartup, handoffSignal = this.hostEndSignal } = {}) {
     this.assertBackupReady();
     return this.operation('protect', async () => {
       this.stage('보호 시작 전 연결과 작업 폴더 확인 중');
@@ -1206,9 +1217,12 @@ class BackupEngine extends EventEmitter {
         this.config.protectRun.phase = 'enable';
         this.config.automatic = true; this.config.pausedUntil = null; await this.save();
         this.config.protectRun.phase = 'backup'; await this.save();
-        await this.backupBody();
-        this.config.protectRun.phase = 'done'; this.config.protectRun.finishedAt = new Date(this.now()).toISOString();
-        await this.save(); return this.getState();
+        await this.backupWithCheckpoint(handoffSignal);
+        if (this.config.protectRun.phase !== 'handoff') {
+          this.config.protectRun.phase = 'done'; this.config.protectRun.finishedAt = new Date(this.now()).toISOString();
+          await this.save();
+        }
+        return this.getState();
       } catch (e) {
         this.config.protectRun.phase = 'failed'; this.config.protectRun.finishedAt = new Date(this.now()).toISOString();
         await this.save().catch(() => {}); throw e;
@@ -1216,15 +1230,64 @@ class BackupEngine extends EventEmitter {
     });
   }
   async backupNow() {
-    return this.operation('backup', () => this.backupBody());
+    return this.operation('backup', () => this.backupWithCheckpoint(this.hostEndSignal));
   }
-  async backupBody() {
+  async backupWithCheckpoint(signal) {
+    this.assertBackupReady();
+    const c = this.config, prior = c.firstBackupCheckpoint;
+    if (!prior && (!signal || c.lastBackup)) return this.backupBody();
+    const checkpoint = prior || { repositoryId: c.repositoryId, runId: crypto.randomUUID(), immediate: true,
+      ...(!c.automatic ? { oneShot: true } : {}) };
+    c.firstBackupCheckpoint = checkpoint;
+    if (prior) {
+      // The native engine lock covers the whole attempt. A failed retry keeps normal scheduling.
+      checkpoint.immediate = false;
+      this.lastAttempt = this.now(); c.lastAttemptAt = new Date(this.lastAttempt).toISOString();
+    }
+    await this.save(); // Durable before a child may be interrupted.
+    this.firstBackupSignal = signal;
+    try {
+      signal?.throwIfAborted();
+      if (checkpoint.snapshotId && checkpoint.snapshotId === c.lastBackup?.id) {
+        // Promotion was already committed. Finish its checks without uploading a second snapshot.
+        await this.identity();
+        this.lastRun = c.lastPartial?.id === c.lastBackup.id ? 'partial' : 'complete';
+        await this.finishBackup();
+      } else {
+        let parent = null;
+        if (prior) {
+          await this.identity();
+          const pending = await this.snapshots([`run:${prior.runId}`, 'pending'], { host: this.hostName });
+          if (pending.length === 1) parent = pending[0].id;
+          checkpoint.runId = crypto.randomUUID();
+          await this.save();
+        }
+        // A pending tree is only a reuse hint. Restic checks current files before verifying the new snapshot.
+        await this.backupBody({ runId: checkpoint.runId, parent });
+      }
+      delete c.firstBackupCheckpoint;
+      if (c.protectRun?.phase === 'handoff') {
+        c.protectRun.phase = 'done'; c.protectRun.finishedAt = new Date(this.now()).toISOString();
+      }
+    } catch (error) {
+      if (!this.isFirstBackupHandoff(error)) {
+        if (!prior) delete c.firstBackupCheckpoint;
+        throw error;
+      }
+      checkpoint.immediate = true;
+      if (c.protectRun) c.protectRun.phase = 'handoff';
+      await this.save();
+      this.firstBackupHandedOff = true;
+    } finally { this.firstBackupSignal = null; }
+    return this.getState();
+  }
+  async backupBody({ runId, parent } = {}) {
       this.assertBackupReady();
       this.lastAttempt = this.now();
       this.config.lastAttemptAt = new Date(this.lastAttempt).toISOString(); await this.save();
       await this.identity();
       const { present, missing } = await this.sourcesNow();
-      const runTag = `run:${crypto.randomUUID()}`;
+      const runTag = `run:${runId || crypto.randomUUID()}`;
       this.stage('작업 파일 백업 중');
       // OneDrive online-only files would be downloaded by reading them; OneDrive keeps them (4.2 step 7, review GA1).
       // Exit 3 (some files could not be read) still saves the snapshot. With the list U of what was not read, it is kept
@@ -1244,8 +1307,8 @@ class BackupEngine extends EventEmitter {
         if (item !== null && unreadable.length < UNREADABLE_MAX) unreadable.push(item); else cut = true;
       };
       try {
-        await this.run(['backup', '--json', ...(process.platform === 'win32' ? ['--exclude-cloud-files'] : []), '--exclude', MOVE_TEMP, ...AI_LOGIN_EXCLUDES, ...(this.config.skipRebuildable === true ? REBUILDABLE_EXCLUDES : []), '--host', this.hostName, '--tag', `${APP},vault:${this.config.vaultId},${runTag},pending`, '--', ...present],
-          { onErrorItem, onErrorOther });
+        await this.run(['backup', '--json', ...(parent ? ['--parent', parent] : []), ...(process.platform === 'win32' ? ['--exclude-cloud-files'] : []), '--exclude', MOVE_TEMP, ...AI_LOGIN_EXCLUDES, ...(this.config.skipRebuildable === true ? REBUILDABLE_EXCLUDES : []), '--host', this.hostName, '--tag', `${APP},vault:${this.config.vaultId},${runTag},pending`, '--', ...present],
+          { onErrorItem, onErrorOther, interruptible: true });
       } catch (e) {
         if (e.exitCode !== 3 || !unreadable.length) throw e;
         partial = true;
@@ -1275,8 +1338,8 @@ class BackupEngine extends EventEmitter {
         await this.keepList(metas[0].id, { v: 1, unreadable, cut });
       }
       this.stage('저장 구조 확인 중');
-      try { await this.run(['check'], { timeoutMs: 1800000 }); }
-      catch (e) { if (e.exitCode !== 11) this.config.health = { status: 'attention', checkedAt: new Date(this.now()).toISOString(), detail: '저장소 점검이 끝나지 않았습니다. 기존 백업의 현재 무결성도 보장하지 않습니다.' }; throw e; }
+      try { await this.run(['check'], { timeoutMs: 1800000, interruptible: true }); }
+      catch (e) { if (this.isFirstBackupHandoff(e)) throw e; if (e.exitCode !== 11) this.config.health = { status: 'attention', checkedAt: new Date(this.now()).toISOString(), detail: '저장소 점검이 끝나지 않았습니다. 기존 백업의 현재 무결성도 보장하지 않습니다.' }; throw e; }
       if (partial) {
         // A partial snapshot does not take the complete one's place: the last complete backup stays what a restore uses.
         // With none yet, what it could not read is in no backup at all, so it is the best there is and takes that place
@@ -1294,6 +1357,7 @@ class BackupEngine extends EventEmitter {
         if (first) {
           if (!s.tags.includes(VERIFIED)) throw new Error('부분 백업 기록을 확인하지 못했습니다.');
           this.config.lastBackup = { id: s.id, at: s.time, files: this.config.lastPartial.files, bytes: this.config.lastPartial.bytes };
+          if (runId && this.config.firstBackupCheckpoint?.runId === runId) this.config.firstBackupCheckpoint.snapshotId = s.id;
         }
         this.lastSummary = s.summary || null; this.lastRun = 'partial';
         // No promise that an earlier backup holds them: a file made since the last complete one is in none (GPT GA2).
@@ -1310,6 +1374,7 @@ class BackupEngine extends EventEmitter {
         if (promoted.length !== 1) throw new Error('백업 완료 기록을 확인하지 못했습니다.');
         const s = promoted[0];
         this.config.lastBackup = { id: s.id, at: s.time, files: s.summary?.total_files_processed || 0, bytes: s.summary?.total_bytes_processed || 0 };
+        if (runId && this.config.firstBackupCheckpoint?.runId === runId) this.config.firstBackupCheckpoint.snapshotId = s.id;
         this.config.lastPartial = null;
         this.lastSummary = s.summary || null; this.lastRun = 'complete';
         const warn = () => [oddWarning(this.config.leftOutNames), missingWarning(missing)].filter(Boolean).join(' ') || null;
@@ -1318,17 +1383,21 @@ class BackupEngine extends EventEmitter {
         await this.keepOddNames(s, present, odd, oddCut, before);
         this.config.warning = warn(); await this.save();
       }
+      return this.finishBackup();
+  }
+  async finishBackup() {
+      this.firstBackupSignal?.throwIfAborted();
       let busy = false;
       if (!this.config.health || this.config.health.status !== 'ok' || this.now() - Date.parse(this.config.health.checkedAt) >= (this.isCloud() ? 30 : 1) * DAY) {
         try { await this.fullCheck(); }
-        catch (e) { busy = e.exitCode === 11; this.config.warning = busy ? '백업은 저장했고, 다른 작업이 백업 저장소를 쓰는 중이라 전체 데이터 점검은 다음 회차로 미뤘습니다.' : '백업은 저장했지만 전체 데이터 점검을 완료하지 못했습니다. 백업 위치와 연결을 확인한 뒤 다시 점검해 주세요.'; }
+        catch (e) { if (this.isFirstBackupHandoff(e)) throw e; busy = e.exitCode === 11; this.config.warning = busy ? '백업은 저장했고, 다른 작업이 백업 저장소를 쓰는 중이라 전체 데이터 점검은 다음 회차로 미뤘습니다.' : '백업은 저장했지만 전체 데이터 점검을 완료하지 못했습니다. 백업 위치와 연결을 확인한 뒤 다시 점검해 주세요.'; }
       }
       // Still locked by another process: the sample restore and the cleanup wait for the next run (review B3).
       if (!busy) {
         const probeInterval = this.config.lastProbe?.reason === 'limit' ? 30 * DAY : 7 * DAY;
         if (!this.config.lastProbe || this.now() - time(this.config.lastProbe.at) >= probeInterval) await this.probeBody();
         if (this.config.health?.status === 'ok' && !this.config.probeHold) {
-          try { await this.retain(); } catch (e) { this.config.warning = `백업은 저장했습니다. 오래된 백업 정리는 보류합니다: ${this.clean(e.message)}`; }
+          try { await this.retain(); } catch (e) { if (this.isFirstBackupHandoff(e)) throw e; this.config.warning = `백업은 저장했습니다. 오래된 백업 정리는 보류합니다: ${this.clean(e.message)}`; }
         }
       }
       await this.save(); return this.getState();
@@ -1682,6 +1751,7 @@ class BackupEngine extends EventEmitter {
       await this.run(['check', '--read-data']);
       this.config.health = { status: 'ok', checkedAt: new Date(this.now()).toISOString(), snapshotId: this.config.lastBackup?.id || null, detail: '이 시각에 저장소의 전체 데이터를 읽어 점검했습니다. 그 뒤에 추가한 백업은 구조 점검 결과를 따릅니다.' };
     } catch (e) {
+      if (this.isFirstBackupHandoff(e)) throw e;
       // Busy (exit 11) proves nothing about the data: keep the last health, retry next run (review GA3).
       if (e.exitCode !== 11) this.config.health = { status: 'attention', checkedAt: new Date(this.now()).toISOString(), detail: this.clean(e.message) };
       throw e;
@@ -1719,6 +1789,7 @@ class BackupEngine extends EventEmitter {
         }
       }
     } catch (e) {
+      if (this.isFirstBackupHandoff(e)) throw e;
       const mismatch = e.code === 'PROBE_SIZE';
       this.config.lastProbe = result({ result: mismatch ? 'failed' : e.code === 'PROBE_LIMIT' ? 'skipped' : 'incomplete', reason: mismatch ? 'size-mismatch' : e.code === 'PROBE_LIMIT' ? 'limit' : 'unconfirmed', detail: this.clean(e.message).slice(0, 1500) });
       if (mismatch) this.config.probeHold = { since: new Date(this.now()).toISOString(), snapshotId, cause: 'size-mismatch' };
@@ -2886,14 +2957,15 @@ class BackupEngine extends EventEmitter {
     // over its limit. A PC whose seat moved rests until it takes it back.
     if (c.movedTo) return { outcome: 'skipped', reason: 'moved' };
     if (this.accountHold) return { outcome: 'skipped', reason: this.accountHold };
-    if (!c.automatic && !force) return { outcome: 'skipped', reason: 'off' };
+    if (!c.automatic && !force && !c.firstBackupCheckpoint?.oneShot) return { outcome: 'skipped', reason: 'off' };
     if (this.job || this.stopping) return { outcome: 'busy', reason: 'job' };
     if (skipCloud && this.isCloud() && !force) return { outcome: 'skipped', reason: String(skipCloud).slice(0, 40) };
     if (!force) {
       const timing = schedule(c, Math.min(this.intervalMs, dueMs), this.now(), this.lastAttempt);
       if (timing.clockHold) return { outcome: 'skipped', reason: 'clock' };
       if (timing.paused) return { outcome: 'skipped', reason: 'paused' };
-      if (timing.dueAt > this.now()) return { outcome: 'not-due', nextAt: new Date(timing.dueAt).toISOString() };
+      // The handed-off first attempt bypasses only the ordinary interval. All rest/clock/account gates still apply.
+      if (timing.dueAt > this.now() && !(c.firstBackupCheckpoint?.immediate && time(c.retryAfter) <= this.now())) return { outcome: 'not-due', nextAt: new Date(timing.dueAt).toISOString() };
       // An expired pause is cleared as tick() does; a person-started run leaves a pause alone (review B1).
       if (c.pausedUntil) c.pausedUntil = null;
     }

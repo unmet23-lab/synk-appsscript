@@ -417,8 +417,8 @@ pub fn serve(test: bool) -> i32 {
                 calls.fetch_sub(1, Ordering::SeqCst);
             });
         }
-        // The end (2.1 「끝」 and its limits): a job going is finished first — SYNK 솔리오 may be gone meanwhile; a host it
-        // starts again finds the lock held and says `busy`. Every call still unanswered ends first too, so a write like
+        // The worker checkpoints a first backup on ending; restores and other jobs drain normally.
+        // Every call still unanswered ends first too, so a write like
         // moveRestoreSettings is never cut half way (GPT workbackup-solio-one-be-20261127 C2), within end_deadline.
         closing.store(true, Ordering::SeqCst);
         let begun = Instant::now();
@@ -443,7 +443,7 @@ pub fn serve(test: bool) -> i32 {
             let step = end_step(open_now, &current.lock().unwrap_or_else(|e| e.into_inner()), Instant::now(), deadline);
             match step {
                 EndStep::Wait => tokio::time::sleep(Duration::from_millis(200)).await,
-                EndStep::Stop => return worker.stop().await.map(|()| true),
+                EndStep::Stop => return worker.stop_for_handoff().await,
                 EndStep::Cut => {
                     // Past every limit with no job going: the worker is cut, and why is left beside the state (as a worker
                     // that failed leaves its code).
@@ -451,12 +451,38 @@ pub fn serve(test: bool) -> i32 {
                     // write over this line (GPT -r4 GA5).
                     let _ = fs::write(root.join("native-error.txt"), format!("END_LIMIT:{open_now}"));
                     worker.cut();
-                    return Ok(false);
+                    return Err("END_LIMIT".into());
                 }
             }
         }
     });
-    match stopped { Ok(true) => 0, _ => 1 }
+    // Release the old host's window and engine handles before the new run contends for them.
+    // The runner owns its own job and stdio. Reopening Solio never waits on its process.
+    drop(worker);
+    drop(native_end);
+    match stopped {
+        Ok(false) => 0,
+        Ok(true) => match wake_handoff(&exe, test) {
+            Ok(()) => 0,
+            Err(_) => {
+                // Next scheduled run can still resume the durable profile checkpoint.
+                let _ = fs::write(root.join("native-error.txt"), "HANDOFF_START");
+                failed(&out, "HANDOFF_START")
+            }
+        },
+        Err(code) if code == "END_LIMIT" => 1,
+        Err(code) => failed(&out, &code),
+    }
+}
+
+fn wake_handoff(exe: &Path, test: bool) -> std::io::Result<()> {
+    use std::{os::windows::process::CommandExt, process::{Command, Stdio}};
+    let mut run = Command::new(exe.with_file_name("WorkBackupRun.exe"));
+    run.args(["--run", "request"]);
+    if test { run.arg("--test-mode"); }
+    run.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    Ok(())
 }
 /// The first line: the table's version and this app's own (its file's product version, as update.rs reads it).
 fn hello(out: &Out, exe: &Path) {
@@ -496,12 +522,14 @@ fn read_command(key: &str) -> Option<String> {
 pub fn solio_address(topic: &str) -> Option<String> {
     crate::notify::TOPICS.contains(&topic).then(|| format!("synk-solio:backup?topic={topic}"))
 }
-/// Opens SYNK 솔리오's backup room on `topic`'s screen. SYNK 솔리오 may bring its window to the front: this start came from
-/// a person (a click, a shortcut), so it may hand that right on.
+/// A person started this handoff (a click or shortcut). Allow Solio to take focus, then wait for
+/// confirmation that its visible window received this particular action before giving up the emergency screen.
 pub fn open_solio(topic: &str) -> Result<(), String> {
-    let address = solio_address(topic).ok_or("OPEN_FORBIDDEN")?;
+    let root = platform::state_dir(false)?;
+    crate::screen_handoff::clean_interrupted(&root);
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows_sys::Win32::UI::WindowsAndMessaging::ASFW_ANY); }
-    native::shell_open(&address)
+    crate::screen_handoff::deliver(&root, topic, crate::screen_handoff::ACK_WAIT, |uri| native::shell_open(&uri))
+        .then_some(()).ok_or_else(|| "SCREEN_NOT_ACKNOWLEDGED".into())
 }
 
 #[cfg(test)] mod tests {

@@ -111,7 +111,9 @@ impl Worker {
     pub async fn call(&self, method:&str, args:Value, timeout_ms:u64)->Reply {
         if self.failed.load(Ordering::SeqCst) || self.closing.load(Ordering::SeqCst) && method!="$shutdown" {return Err("WORKER_UNAVAILABLE".into());}
         let id=self.next_id.fetch_add(1,Ordering::SeqCst);let (tx,rx)=oneshot::channel();
-        {let mut pending=self.pending.lock().unwrap();if pending.len()>=MAX_PENDING{return Err("REQUEST_BUSY".into());}pending.insert(id,tx);}
+        // The host sends one internal ending frame even when every user slot is occupied.
+        // Waiting for a slot here could leave the very first backup we need to pause running.
+        {let mut pending=self.pending.lock().unwrap();if pending.len()>=MAX_PENDING && method!="$ending"{return Err("REQUEST_BUSY".into());}pending.insert(id,tx);}
         // Counted before it goes, so an answer that comes back at once never finds it not counted yet.
         self.unanswered.sent(id);
         if let Err(e)=self.send(json!({"v":1,"id":id,"method":method,"args":args})) {self.pending.lock().unwrap().remove(&id);self.unanswered.answered(id);return Err(e);}
@@ -125,6 +127,12 @@ impl Worker {
         if self.closing.swap(true,Ordering::SeqCst){return Ok(());}
         self.call("$shutdown",json!([]),0).await?;
         Ok(())
+    }
+    /// Called only by the Solio host, once its jobs and outstanding calls have drained.
+    pub async fn stop_for_handoff(&self) -> Result<bool,String> {
+        let handoff = self.call("$takeFirstBackupHandoff", serde_json::json!([]), 10_000).await;
+        self.stop().await?;
+        handoff?.get("runNow").and_then(Value::as_bool).ok_or_else(|| "HANDOFF_INVALID".into())
     }
     /// Requests the worker has not answered yet, a caller's time limit notwithstanding (`Unanswered`).
     pub fn unanswered(&self)->usize {self.unanswered.count()}

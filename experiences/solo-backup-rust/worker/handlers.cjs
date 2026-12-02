@@ -36,6 +36,7 @@ function writerChoices(choices) {
 async function createApplication({ host, root, workRoot = null, resticPath, clientPath, publish, testMode = false }) {
   // ending: the windowless host's end has begun (host.rs, `$ending`, SOLIO_ONE_CLIENT.md 2.1 「끝」). The window's own timers stop and
   // nothing new is taken up; what is going finishes.
+  const firstBackupEnd = new AbortController();
   let closing = false, ending = false, dialogBusy = false, launchAtLogin = false;
   // 솔리오(STAGE1_DESIGN.md 4.13): 상태 파일, 솔리오가 남긴 「보호 시작」 이어 하기(`setup`), 쉬는 회선(4.14).
   const solioFiles = new solio.SolioFiles({ root });
@@ -48,7 +49,7 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
     decrypt: async bytes => host('secret.decrypt', [bytes.toString('base64')])
   };
   // Every version's own folders stay off-limits even when this run has a root of its own (test mode — 카본 끝판 B1).
-  const profiles = new Profiles({root, workRoot, resticPath, secretStore, oddWalkHost: host, protectedPaths: appFolders(root)}); await profiles.open();
+  const profiles = new Profiles({root, workRoot, resticPath, secretStore, oddWalkHost: host, hostEndSignal: firstBackupEnd.signal, protectedPaths: appFolders(root)}); await profiles.open();
   let client = null;
   if (clientPath) client = clientConfig(JSON.parse(await fs.readFile(clientPath, 'utf8')));
   const shell = {
@@ -694,7 +695,13 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
     // a Google sign-in waiting for the browser ends (a code already received is still exchanged and saved); the first range's
     // finding stops. A setup pass going is waited for before the answer. Jobs, a reinstall and calls already going finish;
     // the host waits for them within its limits.
-    async ending() { if(ending||closing)return;ending=true;for(const t of timers)clearInterval(t);clearInterval(recommended.timer);try{account.cancelSignIn();}catch{}try{recovery.auth?.cancel?.();}catch{}await range.stop().catch(()=>{});await solioPass?.catch(()=>{}); },
+    async ending() { if(ending||closing)return;ending=true;firstBackupEnd.abort();for(const t of timers)clearInterval(t);clearInterval(recommended.timer);try{account.cancelSignIn();}catch{}try{recovery.auth?.cancel?.();}catch{}await range.stop().catch(()=>{});await solioPass?.catch(()=>{}); },
+    takeFirstBackupHandoff() {
+      const engines = Object.values(profiles.engines);
+      const runNow = engines.some(engine => engine.firstBackupHandedOff);
+      for (const engine of engines) engine.firstBackupHandedOff = false;
+      return { runNow };
+    },
     async stop() { if(closing)return;closing=true;for(const t of timers)clearInterval(t);await range.stop();await recommended.stop();await Promise.all([recovery.stop(),profiles.stop()]);await lockCall('engine.unlock').catch(()=>{}); },
     active:()=>profiles.active()||!!recommended.engine?.config?.automatic||recommended.busy, busy:()=>profiles.busy()||recommended.busy
   };

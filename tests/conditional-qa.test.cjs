@@ -17,8 +17,8 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 257);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 153, linux: 16, local: 88 });
+  assert.equal(check(root), 258);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 154, linux: 16, local: 88 });
 });
 test('the temp-folder cleanup Windows cases (robocopy, junctions) are exactly the skip-marked tests in their source', () => {
   // 11-10 `171259080` added five Windows-only tests without registering them; Linux skipped them and syntax-check stayed red for 31 runs.
@@ -143,18 +143,20 @@ test('S129–S137 run on the Windows host with the forked engine, the run execut
   const massHold = Array.from({ length: 51 }, (_, i) => 'S' + (157 + i));
   const firstRange = Array.from({ length: 18 }, (_, i) => 'S' + (223 + i));
   // S243 · S244 are SYNK 솔리오 하나로's ending window worker with the real restic (11-27, `worker-ending.test.cjs`).
-  const oneClient = ['S243', 'S244'];
+  const oneClient = ['S243', 'S244', 'S258'];
   const rows = ['S129', 'S130', 'S131', 'S132', 'S133', 'S134', 'S137', 'S145', ...moveFiles, ...massHold, ...firstRange, ...oneClient, 'S135', 'S136'].map(id => manifest.cases.find(item => item.id === id));
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/conditional-qa.yml'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(workflow, /npm ci --prefix experiences\/solo-backup-rust\/engine /);
   // The executables are cached only under a key of every tracked file they are built from; a miss builds them here.
   // The library also reads the 옮겨 오기 app table at build time (`reinstall.rs` include_str!, 11-16): key and copy carry it.
-  assert.match(workflow, /path: \$\{\{ runner\.temp \}\}\\work-backup-exes\n\s+key: work-backup-exes-v\d+-\$\{\{ hashFiles\('experiences\/solo-backup-rust\/src-tauri\/\*\*', 'experiences\/solo-backup-rust\/contract\/\*\*', 'experiences\/solo-backup-rust\/inventory\/\*\*', 'experiences\/solo-backup-rust\/engine\/src\/move-apps\.json'\) \}\}\n/);
+  assert.match(workflow, /path: \$\{\{ runner\.temp \}\}\\work-backup-exes\n\s+key: work-backup-exes-v\d+-\$\{\{ hashFiles\('experiences\/solo-backup-rust\/src-tauri\/\*\*', 'experiences\/solo-backup-rust\/contract\/\*\*', 'experiences\/solo-backup-rust\/inventory\/\*\*', 'experiences\/solo-backup-rust\/engine\/src\/move-apps\.json', 'experiences\/solo-backup-rust\/ui\/\*\*', 'experiences\/solo-backup-rust\/bridge\/\*\*', 'experiences\/solo-backup-rust\/scripts\/stage-ui\.cjs', 'experiences\/solo-backup\/ui\/tray\.png', 'tools\/lib\/브랜드폰트\.js', 'docs\/브랜드_폰트\/SUIT\/\*\*'\) \}\}\n/);
   assert.ok(workflow.includes("Copy-Item -LiteralPath 'experiences/solo-backup-rust/engine/src/move-apps.json'"), 'the build copy has the app table');
   assert.match(workflow, /if: runner\.os == 'Windows' && steps\.work-backup-exes\.outputs\.cache-hit != 'true'\n/);
-  assert.match(workflow, /cargo build --locked --bin WorkBackupRun /);
+  assert.match(workflow, /cargo build --locked --bin WorkBackupRun --bin WorkBackup /);
+  assert.ok(workflow.includes('node experiences/solo-backup-rust/scripts/stage-ui.cjs'));
+  assert.ok(workflow.includes('/experiences/solo-backup/ui/tray.png'));
   assert.match(workflow, /cargo build --locked --release --bin WorkBackupPlanner /);
-  for (const [name, file] of [['SWB_RUN_EXE', 'WorkBackupRun.exe'], ['SWB_RECOMMENDED_PLANNER', 'WorkBackupPlanner.exe']]) {
+  for (const [name, file] of [['SWB_HOST_EXE', 'WorkBackup.exe'], ['SWB_RUN_EXE', 'WorkBackupRun.exe'], ['SWB_RECOMMENDED_PLANNER', 'WorkBackupPlanner.exe']]) {
     assert.ok(workflow.includes(`${name}: \${{ runner.os == 'Windows' && format('{0}\\work-backup-exes\\${file}', runner.temp) || '' }}`), name);
   }
   assert.ok(workflow.includes(`SWB_RECOMMENDED_RESTIC: \${{ runner.os == 'Windows' && format('{0}\\solo-backup-restic\\restic_0.19.1_windows_amd64.exe', runner.temp) || '' }}`));
