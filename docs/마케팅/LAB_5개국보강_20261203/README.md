@@ -2,7 +2,7 @@
 
 12월 3일 유호님 확정에 따라 LAB 매일 발행 계정을 40개에서 17개로 줄였습니다. 빠진 자리는 반응이 오는 다섯 나라(베트남, 네팔, 우즈베키스탄, 멕시코, 브라질)에 새 채널 8개를 열어 채웁니다. 이 문서는 그 8개를 열고 자동 게시까지 잇는 데 필요한 이름, 소개글, 사진, 연결 순서를 한 장에 모은 것입니다.
 
-**유호님이 하실 일은 네 가지입니다.** 휴대폰 앱에서 새 인스타그램 세 개(베트남, 멕시코, 브라질)에 가입하시고, 페이스북 페이지 세 개와 유튜브 채널 두 개를 여는 것을 승인해 주시고, 작업실의 Meta와 YouTube 권한 동의 화면에서 허용을 눌러 주시면 됩니다. 나머지(프로필 채우기, 원장 기록, 판 걸기)는 AI가 합니다. 자세한 순서는 아래 5절에 있습니다.
+**유호님이 하실 일은 네 가지입니다.** 휴대폰 앱에서 새 인스타그램 세 개(베트남, 멕시코, 브라질)에 가입하시고, 페이스북 페이지 세 개와 유튜브 채널 두 개를 여시거나 승인해 주시고, 작업실의 Meta와 YouTube 권한 동의 화면에서 허용을 눌러 주시면 됩니다. 바로 복사해 붙여 넣을 수 있는 실행용 정리는 [개설 복붙 시트](개설_복붙시트.md)에, 새로 구운 커버와 배너 5장은 [배너 폴더](배너/)([모아보기 시트](배너/_시트.png))에 모두 준비해 두었습니다. 자세한 순서는 아래 5절에 있습니다.
 
 ## 1. 계정 재편 요약
 
@@ -60,18 +60,18 @@
 
 | 나라 | 새 채널 | 플랫폼 | 표시 이름 | 후보 핸들(앞이 첫째) | 소개글 상태 | 유지하는 기존 계정 |
 |---|---|---|---|---|---|---|
-| 베트남 | `lab-vn-instagram` | Instagram | SYNK LAB Vietnam | synklab.vn, synklab_vn, synklabvietnam | 검수본 | `lab-vn-youtube` @synklabvietnam |
-| 베트남 | `lab-vn-facebook` | Facebook 페이지 | SYNK LAB Vietnam | synklab.vn, synklabvietnam | 검수본 | |
-| 네팔 | `lab-np-youtube` | YouTube | SYNK LAB Nepal \| रमाइलो कोरियन | @synklabnepal, @synklab.np | 초안(개설 전 3겹 검수 필요) | `lab-np-facebook` @synklab.np |
-| 우즈베키스탄 | `lab-uz-youtube` | YouTube | SYNK LAB Uzbekistan \| Qiziqarli koreys tili | @synklabuzbekistan, @synklab.uz, @synklabuz | 초안(개설 전 3겹 검수 필요), 첫 줄만 검수본 | `lab-uz-instagram` @synklab.uz |
-| 멕시코 | `lab-mx-instagram` | Instagram | SYNK LAB México | synklab.mx, synklab_mx, synklabmexico | 검수본 | `lab-mx-youtube` @synklabmexico |
-| 멕시코 | `lab-mx-facebook` | Facebook 페이지 | SYNK LAB México | synklab.mx, synklabmexico | 검수본 | |
-| 브라질 | `lab-br-instagram` | Instagram | SYNK LAB Brasil | synklab.br, synklab_br, synklabbrasil | 검수본 | `lab-br-youtube` @synklabbrasil |
-| 브라질 | `lab-br-facebook` | Facebook 페이지 | SYNK LAB Brasil | synklab.br, synklabbrasil | 검수본 | |
+| 베트남 | `lab-vn-instagram` | Instagram | SYNK LAB Vietnam | synklab.vn, synklab_vn, synklabvietnam | 검수본(11-18) | `lab-vn-youtube` @synklabvietnam |
+| 베트남 | `lab-vn-facebook` | Facebook 페이지 | SYNK LAB Vietnam | synklab.vn, synklabvietnam | 검수본(11-18) · 커버 제작 완료 | |
+| 네팔 | `lab-np-youtube` | YouTube | SYNK LAB Nepal \| रमाइलो कोरियन | @synklabnepal, @synklab.np | 검수본(12-03 3겹 통과) · 배너 제작 완료 | `lab-np-facebook` @synklab.np |
+| 우즈베키스탄 | `lab-uz-youtube` | YouTube | SYNK LAB Uzbekistan \| Qiziqarli koreys tili | @synklabuzbekistan, @synklab.uz, @synklabuz | 검수본(12-03 3겹 통과) · 배너 제작 완료 | `lab-uz-instagram` @synklab.uz |
+| 멕시코 | `lab-mx-instagram` | Instagram | SYNK LAB México | synklab.mx, synklab_mx, synklabmexico | 검수본(11-18) | `lab-mx-youtube` @synklabmexico |
+| 멕시코 | `lab-mx-facebook` | Facebook 페이지 | SYNK LAB México | synklab.mx, synklabmexico | 검수본(11-18) · 커버 제작 완료 | |
+| 브라질 | `lab-br-instagram` | Instagram | SYNK LAB Brasil | synklab.br, synklab_br, synklabbrasil | 검수본(11-18) | `lab-br-youtube` @synklabbrasil |
+| 브라질 | `lab-br-facebook` | Facebook 페이지 | SYNK LAB Brasil | synklab.br, synklabbrasil | 검수본(11-18) · 커버 제작 완료 | |
 
 핸들은 같은 나라 기존 계정과 맞춘 후보일 뿐이고, 실제로 비어 있는지는 가입 화면에서 확인합니다. 표시 이름 규칙은 기존 계정과 같습니다(유튜브는 「SYNK LAB 나라 \| 그 나라 말 한마디」, 나머지는 「SYNK LAB 나라」).
 
-여기서 「검수본」은 11-18 LAB 프로필 점검의 세 겹 검사(카본 문법 채점, 원문을 보지 않은 Opus 직역, Fable 5.2 대조)를 통과해 지금 같은 나라 다른 계정에 걸려 있는 문장을 한 글자도 바꾸지 않고 옮긴 것입니다. 두 줄을 이어 붙인 경우도 각 줄이 통과본 그대로입니다. 「초안」은 이번에 새로 쓴 문장이라 개설 전에 같은 세 겹을 거쳐야 합니다. 출처는 [LAB 프로필 점검 11-18](../LAB프로필점검_20261118/README.md)과 [유튜브 설명 전후 전문](../LAB프로필점검_20261118/유튜브설명_전후.md)입니다. 9월 원고(`온라인마케팅지도/intl-social/copy.json`)와 10-02 가입 준비 원고(`프로필_클로드판_20261002/가입준비_브라질멕시코.json`)는 11-18 점검을 거쳐 지금 걸려 있는 문장만 썼습니다. 브라질 인스타 가입 준비 소개처럼 그 뒤 첫 줄이 바뀌었거나 세 겹을 거치지 않은 문장은 쓰지 않았습니다.
+여기서 「검수본(11-18)」은 11-18 LAB 프로필 점검의 세 겹 검사(카본 문법 채점, 원문을 보지 않은 Opus 직역, Fable 5.2 대조)를 통과해 지금 같은 나라 다른 계정에 걸려 있는 문장을 한 글자도 바꾸지 않고 옮긴 것입니다. 두 줄을 이어 붙인 경우도 각 줄이 통과본 그대로입니다. 「검수본(12-03 3겹 통과)」은 이번에 새로 쓴 네팔과 우즈베키스탄 유튜브 12줄(이름 부제, 배너 제목, 설명 4줄씩)에 대해 같은 3겹 절차(1겹 `tools/현지어대조.js` 카본 high + 하이드로젠 직역, 2겹 원문을 숨긴 Opus 5.5 직역, 3겹 Fable 5.2 주간 한도로 운영 원칙에 따라 Opus 5.5 high 대체 대조 및 교정, 4겹 고친 줄 카본 재채점)를 거쳐 네팔어 6/6과 우즈베크어 6/6 모두 문법 정상 및 불편 없음으로 통과시킨 확정본입니다. 출처는 [LAB 프로필 점검 11-18](../LAB프로필점검_20261118/README.md)과 [유튜브 설명 전후 전문](../LAB프로필점검_20261118/유튜브설명_전후.md)입니다. 9월 원고(`온라인마케팅지도/intl-social/copy.json`)와 10-02 가입 준비 원고(`프로필_클로드판_20261002/가입준비_브라질멕시코.json`)는 11-18 점검을 거쳐 지금 걸려 있는 문장만 썼습니다. 브라질 인스타 가입 준비 소개처럼 그 뒤 첫 줄이 바뀌었거나 세 겹을 거치지 않은 문장은 쓰지 않았습니다.
 
 ### 베트남 인스타그램 `lab-vn-instagram` (검수본)
 
@@ -96,17 +96,17 @@ Học tiếng Hàn thật vui. Học xong, thử nói ngay!
 
 뜻: 재밌게 배우는 한국어. 배운 뒤 바로 말해 봐요!
 
-커버는 새로 굽습니다. 글은 `lab-vn-youtube` 배너 제목(11-18 세 겹 통과)을 그대로 쓰고, 네팔 페이지 커버(`docs/마케팅/프로필_클로드판_20261002/배너/out_LAB해외/17_fb-cover_lab-np-facebook.png`)와 같은 틀(`배너_LAB해외.html`)로 만듭니다.
+커버 제작 완료: `docs/마케팅/LAB_5개국보강_20261203/배너/01_fb-cover_lab-vn-facebook.png` (1640×596, 11-18 3겹 통과 첫 줄 `Nói điều bạn muốn / bằng tiếng Hàn.`으로 [배너 원고](배너_5개국보강.html)에서 굽고 시각 검수 통과).
 
-### 네팔 유튜브 `lab-np-youtube` (초안, 개설 전 3겹 검수 필요)
+### 네팔 유튜브 `lab-np-youtube` (검수본, 12-03 3겹 통과)
 
-채널 이름 초안 `SYNK LAB Nepal | रमाइलो कोरियन`(뜻: 재미있는 한국어). 설명은 11-18에 고친 다른 나라 유튜브 설명과 같은 뼈대(하고 싶은 말, 짧은 이야기와 한국 문화, 그 나라 일상 예문과 자막, 댓글 권유, 앱 소식, 영어 LAB 링크)로 새로 썼습니다.
+채널 이름 확정 `SYNK LAB Nepal | रमाइलो कोरियन`(뜻: 재미있는 한국어). 12월 3일 3겹 검수(카본 high + 하이드로젠 직역, 원문을 숨긴 Opus 5.5 직역, Fable 5.2 주간 한도 대체 Opus 5.5 high 교정, 고친 줄 카본 재채점)에서 3번 줄의 복수 일치·서술어(`संस्कृतिबारे पनि अलिकति जानौँ`)와 4번 줄의 주어·서술어(`यो च्यानल भर्खरै कोरियन सिक्न थालेकाहरूका लागि हो`)를 다듬어 6줄 전원 문법 정상·불편 없음으로 통과했습니다.
 
 ```
 भन्न मन लागेको कुरा, कोरियनमा भनौँ।
 
-छोटा कथाबाट कोरियालीहरूले साँच्चै बोल्ने कोरियन सिकौँ, साथमा कोरियाली संस्कृतिको अलिकति झलक पनि।
-उदाहरणहरू नेपालको दैनिक जीवनबाट लिइएका छन्, र हरेक भिडियोमा नेपाली सबटाइटल छ। भर्खर सुरु गर्नेहरूका लागि।
+छोटा कथाहरूबाट कोरियालीहरूले बोलचालमा प्रयोग गर्ने कोरियन सिकौँ, साथै कोरियाली संस्कृतिबारे पनि अलिकति जानौँ।
+उदाहरणहरू नेपालको दैनिक जीवनबाट लिइएका छन् र हरेक भिडियोमा नेपाली सबटाइटल छ। यो च्यानल भर्खरै कोरियन सिक्न थालेकाहरूका लागि हो।
 
 कोरियनमा केही भन्न मन छ? कमेन्टमा लेख्नुहोस्।
 
@@ -115,30 +115,30 @@ Học tiếng Hàn thật vui. Học xong, thử nói ngay!
 SYNK LAB · https://synk.im/en/lab/
 ```
 
-뜻: 하고 싶은 말, 한국어로 해 봐요. 짧은 이야기로 한국 사람이 실제로 쓰는 한국어를 배우고, 한국 문화도 조금 엿봐요. 예문은 네팔의 일상에서 가져왔고, 모든 영상에 네팔어 자막이 있어요. 이제 막 시작하는 분들을 위해. 한국어로 하고 싶은 말이 있나요? 댓글로 적어 주세요. 한국어를 배우는 앱도 만들고 있어요. 새 소식은 여기서 가장 먼저 전해요.
+뜻: 하고 싶은 말, 한국어로 해 봐요. 짧은 이야기로 한국 사람들이 일상 대화에서 쓰는 한국어를 배우고, 한국 문화에 대해서도 조금 알아가요. 예문은 네팔의 일상에서 가져왔고, 모든 영상에 네팔어 자막이 있어요. 이 채널은 이제 막 한국어를 배우기 시작한 분들을 위한 곳이에요. 한국어로 하고 싶은 말이 있나요? 댓글로 적어 주세요. 한국어를 배우는 앱도 만들고 있어요. 새 소식은 여기서 가장 먼저 전해요.
 
-배너는 새로 굽고, 배너 제목도 설명 첫 줄과 함께 세 겹을 거칩니다.
+배너 제작 완료: `docs/마케팅/LAB_5개국보강_20261203/배너/04_yt-banner_lab-np-youtube.png` (2560×1440, 11-18 및 12-03 통과 제목 `भन्न मन लागेको कुरा, / कोरियनमा भनौँ।`, 시각 검수 및 안전 영역 통과).
 
-### 우즈베키스탄 유튜브 `lab-uz-youtube` (초안, 개설 전 3겹 검수 필요)
+### 우즈베키스탄 유튜브 `lab-uz-youtube` (검수본, 12-03 3겹 통과)
 
-채널 이름 초안 `SYNK LAB Uzbekistan | Qiziqarli koreys tili`(뜻: 재미있는 한국어). 첫 줄은 `lab-uz-instagram` 소개 첫 줄(11-18 세 겹 통과)을 그대로 썼고, 나머지는 네팔과 같은 뼈대로 새로 썼습니다. 말투는 인스타 소개와 같은 반말(sen)로 맞췄습니다.
+채널 이름 확정 `SYNK LAB Uzbekistan | Qiziqarli koreys tili`(뜻: 재미있는 한국어). 12월 3일 3겹 검수에서 카본과 원문을 숨긴 Opus 5.5가 공통으로 지적한 대중 대상 반말(sen) 무례함, `koreyschada` 중복, `tanish` 형용사 혼동, 교과서 어휘 `taglavha`, 따지듯 들리는 `nima demoqchisan?`을 모두 바로잡아 정중하고 자연스러운 존칭(`siz`)으로 통일했고, 카본 재채점에서 6줄 전원 문법 정상·불편 없음으로 통과했습니다. 걱정했던 `Izohlarda`는 유튜브 우즈베크어 공식 댓글 칸 명칭(`Izohlar`)이라 `Izohlarda yozib qoldiring`에서 자연스럽게 댓글로 읽힘을 확인했습니다.
 
 ```
-Aytmoqchi bo‘lganingni koreyschada ayt.
+Aytmoqchi bo‘lgan gapingizni koreys tilida aytib ko‘ring.
 
-Qisqa hikoyalar orqali koreyslar haqiqatda gapiradigan koreys tilini o‘rgan, yo‘l-yo‘lakay Koreya madaniyati bilan ham tanish.
-Misollar O‘zbekistondagi kundalik hayotdan olingan, har bir videoda o‘zbekcha taglavha bor. Endi boshlayotganlar uchun.
+Qisqa hikoyalar orqali koreyslar ishlatadigan jonli koreys tilini o‘rganing, yo‘l-yo‘lakay Koreya madaniyati bilan ham tanishib boring.
+Misollar O‘zbekistondagi kundalik hayotdan olingan, har bir videoda o‘zbekcha subtitrlar bor. Kanal koreys tilini endi boshlayotganlar uchun mo‘ljallangan.
 
-Koreyschada nima demoqchisan? Izohlarda yozib qoldir.
+Koreys tilida aytib ko‘rmoqchi bo‘lgan gapingiz bormi? Izohlarda yozib qoldiring.
 
 Koreys tilini o‘rganish uchun ilova ham yaratyapmiz, yangiliklar birinchi bo‘lib shu yerda chiqadi.
 
 SYNK LAB · https://synk.im/en/lab/
 ```
 
-뜻: 하고 싶은 말을 한국어로 해 봐. 짧은 이야기로 한국 사람이 실제로 쓰는 한국어를 배우고, 덤으로 한국 문화도 알아 가. 예문은 우즈베키스탄의 일상에서 가져왔고, 모든 영상에 우즈베크어 자막이 있어. 이제 막 시작하는 사람을 위해. 한국어로 뭐라고 하고 싶어? 댓글에 남겨 줘. 한국어 배우는 앱도 만들고 있어. 새 소식은 여기서 가장 먼저 나와.
+뜻: 하고 싶은 말을 한국어로 말해 보세요. 짧은 이야기로 한국 사람이 실제로 쓰는 생생한 한국어를 배우고, 겸사겸사 한국 문화도 알아 가세요. 예문은 우즈베키스탄의 일상에서 가져왔고, 모든 영상에 우즈베크어 자막이 있어요. 이제 막 한국어를 시작하는 분들을 위한 채널이에요. 한국어로 말해 보고 싶은 표현이 있나요? 댓글에 남겨 주세요. 한국어를 배우는 앱도 만들고 있어요. 새 소식은 여기서 가장 먼저 전해요.
 
-검수 때 「izoh」가 인스타 소개에서는 「설명」, 여기서는 「댓글」 뜻으로 함께 쓰여 헷갈리지 않는지 특히 봅니다. 배너는 새로 굽습니다.
+배너 제작 완료: `docs/마케팅/LAB_5개국보강_20261203/배너/05_yt-banner_lab-uz-youtube.png` (2560×1440, 12-03 3겹 통과 제목 `Aytmoqchi bo‘lgan gapingizni / koreys tilida aytib ko‘ring.`, 시각 검수 및 몽글 여백 보정 통과).
 
 ### 멕시코 인스타그램 `lab-mx-instagram` (검수본)
 
@@ -159,7 +159,7 @@ Escenas cortas, frases reales y subs en español.
 Lo que quieras decir, dilo en coreano. Escenas cortas, frases reales y subs en español.
 ```
 
-커버는 `lab-mx-youtube` 배너 제목(`docs/마케팅/프로필_클로드판_20261002/배너/out_브라질멕시코/01_yt-banner_lab-mx-youtube.png`, 11-18 통과)을 그대로 써서 페이스북 커버 크기로 다시 굽습니다.
+커버 제작 완료: `docs/마케팅/LAB_5개국보강_20261203/배너/02_fb-cover_lab-mx-facebook.png` (1640×596, 11-18 3겹 통과 첫 줄 `Lo que quieras decir, / dilo en coreano.`으로 굽고 시각 검수 통과).
 
 ### 브라질 인스타그램 `lab-br-instagram` (검수본)
 
@@ -180,7 +180,7 @@ Aprenda o coreano que as pessoas usam de verdade com histórias curtas, e ainda 
 Fale o que quiser, em coreano.
 ```
 
-커버는 `lab-br-youtube` 배너 제목(`out_브라질멕시코/02_yt-banner_lab-br-youtube.png`)을 그대로 써서 다시 굽습니다.
+커버 제작 완료: `docs/마케팅/LAB_5개국보강_20261203/배너/03_fb-cover_lab-br-facebook.png` (1640×596, 11-18 3겹 통과 첫 줄 `Fale o que quiser, / em coreano.`으로 굽고 시각 검수 통과).
 
 ## 4. 자동 게시 연결 계획
 
@@ -199,7 +199,7 @@ Fale o que quiser, em coreano.
 1. **새 인스타그램 세 개 가입 (유호님).** 인스타 웹의 「새 계정 만들기」는 11-09 PULSE 때 로그인 화면으로 되돌아가 앱에서만 됐습니다. 휴대폰 인스타 앱에서 베트남, 멕시코, 브라질 계정을 위 핸들 후보 순서대로 만들어 주시고, 만든 핸들만 알려 주시면 됩니다.
 2. **프로필 채우기와 프로페셔널 전환 (AI).** 세 계정을 `meta-main` 계정 센터에 붙이고, 프로페셔널 계정으로 바꾼 뒤 이름, 소개, LAB 로고를 넣습니다. 웹사이트 칸은 앱에서만 바뀌어 이때 한 번 더 부탁드릴 수 있습니다.
 3. **페이스북 페이지 세 개 개설 승인 (유호님).** 승인해 주시면 AI가 `meta-main`으로 Business Suite에서 페이지를 만들고(11-09 PULSE 페이지를 만든 길과 같음) 이름, 사용자 이름, 소개, 사진, 커버, 웹사이트를 넣습니다. 같은 나라 인스타를 그 페이지에 이어 두면 Business Suite 예약도 예비 길로 쓸 수 있습니다.
-4. **유튜브 채널 두 개 개설 승인 (유호님).** 네팔, 우즈베키스탄 설명과 배너 글이 세 겹 검수를 통과한 뒤에 승인해 주시면, AI가 `unmet23` 구글 계정에 브랜드 채널로 만들고 이름, 핸들, 설명, 로고, 배너를 넣습니다. 전화 인증은 15분 넘는 영상과 맞춤 썸네일에만 필요해서, 쇼츠만 올리는 지금은 꼭 하지 않아도 됩니다.
+4. **유튜브 채널 두 개 개설 (유호님 직접 또는 승인 후 AI).** 네팔과 우즈베키스탄 설명과 배너 글은 12월 3일 3겹 검수와 카본 재채점을 모두 마쳤고 배너 2장도 제작을 끝냈습니다. `unmet23` 구글 계정에 브랜드 채널로 만들고 [개설 복붙 시트](개설_복붙시트.md)의 이름, 핸들, 설명, 로고, 배너를 넣으면 됩니다. 전화 인증은 15분 넘는 영상과 맞춤 썸네일에만 필요해서, 쇼츠만 올리는 지금은 꼭 하지 않아도 됩니다.
 5. **작업실 권한 동의 (유호님).** 인스타 네 개(새 셋과 일본)와 유튜브 여덟 개의 동의 화면을 AI가 띄워 두면, 유호님이 그 화면에서 계정 이름을 보시고 허용을 눌러 주시면 됩니다. 작업실 SYNK ID 로그인이 풀린 프로필이면 그 로그인도 부탁드립니다.
 6. **원장과 지도 반영 (AI).** 새 계정 8개를 `docs/마케팅/sns-계정.json`에 「LAB 나라별」 줄로 넣고(여는 날은 「미정」, 21:00 노래 칸은 닫아 둠, 첫 판은 `postRouteVerified` 「첫판」), `docs/마케팅/온라인마케팅지도/inputs/login-audit.json`에 계정마다 로그인 줄을 더합니다(지도 시험이 원장 계정마다 한 줄을 요구합니다). `tests/예약큐.test.js`의 LAB 계정 수(지금 40개, 매일 판 17개)도 함께 맞추고 `node docs/마케팅/온라인마케팅지도/build-map.mjs --complete`로 지도를 다시 만듭니다.
 7. **첫 판 (AI).** 프로필이 차고 연결이 확인된 계정부터 13:00 이야기 칸을 열고, 판본 회차가 그 나라 판본을 채우면 첫 판을 겁니다.

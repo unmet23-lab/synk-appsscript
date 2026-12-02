@@ -1,0 +1,82 @@
+{
+ "원고": "docs\\마케팅\\LAB_5개국보강_20261203\\배너_5개국보강.html",
+ "시각": "2026-12-02T20:51:09.860Z",
+ "로드된서체": [
+  "SUIT Variable",
+  "Inter Tight",
+  "DM Mono",
+  "LAB IN"
+ ],
+ "결과": [
+  {
+   "i": 1,
+   "name": "lab-vn-facebook",
+   "fmt": "fb-cover",
+   "acc": "lab",
+   "x": 40,
+   "y": 40,
+   "w": 1640,
+   "h": 596,
+   "deco": 0,
+   "trend": [],
+   "문제": [],
+   "주의": []
+  },
+  {
+   "i": 2,
+   "name": "lab-mx-facebook",
+   "fmt": "fb-cover",
+   "acc": "lab",
+   "x": 40,
+   "y": 676,
+   "w": 1640,
+   "h": 596,
+   "deco": 0,
+   "trend": [],
+   "문제": [],
+   "주의": []
+  },
+  {
+   "i": 3,
+   "name": "lab-br-facebook",
+   "fmt": "fb-cover",
+   "acc": "lab",
+   "x": 40,
+   "y": 1312,
+   "w": 1640,
+   "h": 596,
+   "deco": 0,
+   "trend": [],
+   "문제": [],
+   "주의": []
+  },
+  {
+   "i": 4,
+   "name": "lab-np-youtube",
+   "fmt": "yt-banner",
+   "acc": "lab",
+   "x": 40,
+   "y": 1948,
+   "w": 2560,
+   "h": 1440,
+   "deco": 0,
+   "trend": [],
+   "문제": [],
+   "주의": []
+  },
+  {
+   "i": 5,
+   "name": "lab-uz-youtube",
+   "fmt": "yt-banner",
+   "acc": "lab",
+   "x": 40,
+   "y": 3428,
+   "w": 2560,
+   "h": 1440,
+   "deco": 0,
+   "trend": [],
+   "문제": [],
+   "주의": []
+  }
+ ]
+}
