@@ -1,0 +1,969 @@
+'use strict';
+// 오리진 판(tools/오리진판.js) 시험. 실제 docs/오리진/판/은 열지 않는다. 모든 시험은 임시 폴더를 쓰고,
+// 함수가 기본 폴더로 새지 않게 이 파일 안의 SYNK_ORIGIN_BOARD_DIR도 임시 폴더로 덮는다.
+// 날짜가 걸린 셈은 현재ms를 한국 시각으로 못박아 CI(UTC)에서도 같게 나온다.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const 기본임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'origin-board-default-'));
+process.env.SYNK_ORIGIN_BOARD_DIR = 기본임시;
+// --원격이 실수로라도 실제 저장소의 원격을 받아 오지 않게, 기본 저장소 뿌리를 없는 자리로 둔다.
+process.env.SYNK_ORIGIN_BOARD_GIT = path.join(기본임시, '없는-저장소');
+process.on('exit', () => { try { fs.rmSync(기본임시, { recursive: true, force: true }); } catch { /* 이미 없음 */ } });
+
+const 판 = require('../tools/오리진판.js');
+
+const 도구 = path.join(__dirname, '..', 'tools', '오리진판.js');
+const 지금 = Date.parse('2026-12-02T12:00:00+09:00');
+const 한국시각 = (s) => Date.parse(`${s}+09:00`);
+
+function 임시판(t) {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'origin-board-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  return 폴더;
+}
+
+/** 다 채운 장 한 장의 글. 넘긴 값만 바꾼다. */
+function 장글({
+  제목 = '시험 장', 상태 = '기획됨', 부서 = 'LAB', 크기 = '작음', 차례 = 1, 만든날 = '2026-12-02',
+  결과 = '', 검수 = '', 유호님 = '',
+  한문장 = ['학생이 매일 한 표현을 드라마 장면으로 익힌다.'],
+  근거 = ['- 수집함/LAB.jsonl 12-01 줄: 리뷰 「재밌어서 매일 한다」 https://example.com/review'],
+  참고 = ['- https://example.com/best 연속 기록 장치'],
+  만들것 = ['- 하루 한 장면 카드'],
+  안할것 = ['- 문법 해설 긴 글'],
+  완료 = ['- [ ] 카드 7장', '- [ ] 낯선 사람 시험 통과', '- [x] 원본 링크 붙음'],
+  검수행 = '콘텐츠',
+  재는값 = ['- 7일 이어 본 비율'],
+  기록 = null,
+  줄끝 = '\n',
+} = {}) {
+  const 머리값 = (k, v) => (v === '' ? `- ${k}:` : `- ${k}: ${v}`);
+  // 기록을 안 주면 머리의 상태와 맞는 상태 줄 하나를 둔다(점검은 둘이 같아야 통과한다).
+  if (기록 === null) 기록 = [`- 2026-12-02 09:40 기획: ${상태} — 새로 만듦`];
+  // 검수행이 null이면 「검수 행:」 줄을 넣지 않는다(완료에 직접 적는 시험용).
+  if (검수행 !== null) 완료 = [...완료, '', `검수 행: ${검수행}.`];
+  return [
+    `# ${제목}`, '',
+    머리값('상태', 상태), 머리값('부서', 부서), 머리값('크기', 크기), 머리값('차례', 차례), 머리값('만든날', 만든날),
+    머리값('결과', 결과), 머리값('검수', 검수), 머리값('유호님', 유호님), '',
+    '## 한 문장', '', ...한문장, '',
+    '## 근거', '', ...근거, '',
+    '## 참고할 최고 사례', '', ...참고, '',
+    '## 만들 것', '', ...만들것, '',
+    '## 하지 않을 것', '', ...안할것, '',
+    '## 완료 조건', '', ...완료, '',
+    '## 재는 값', '', ...재는값, '',
+    '## 기록', '', ...기록,
+  ].join(줄끝) + 줄끝;
+}
+
+function 장쓰기(폴더, id, 옵션 = {}) {
+  const 경로 = path.join(폴더, `${id}.md`);
+  fs.writeFileSync(경로, 장글({ 부서: id.split('-')[1], ...옵션 }));
+  return 경로;
+}
+
+function 읽기(폴더, id) {
+  return fs.readFileSync(path.join(폴더, `${id}.md`), 'utf8');
+}
+
+function 오류잡기(fn) {
+  try { fn(); } catch (e) {
+    assert.ok(e instanceof 판.판오류, e.stack);
+    return e;
+  }
+  return assert.fail('거절되지 않았다');
+}
+
+const 거절코드 = (fn) => 오류잡기(fn).코드;
+
+function 실행(args, 폴더, 덧환경 = {}) {
+  return spawnSync(process.execPath, [도구, ...args], { encoding: 'utf8', env: { ...process.env, SYNK_ORIGIN_BOARD_DIR: 폴더, ...덧환경 } });
+}
+
+const 깃있음 = spawnSync('git', ['--version'], { windowsHide: true }).status === 0;
+
+function 깃(cwd, ...args) {
+  const r = spawnSync('git', ['-c', 'core.quotepath=false', '-c', 'user.name=판 시험', '-c', 'user.email=test@example.invalid', ...args], { cwd, encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+  return r.stdout;
+}
+
+test('새로는 짜임 그대로의 빈 장을 만들고, 점검은 빈 절을 잡는다(설계중은 머리와 절 이름만 본다)', (t) => {
+  const 폴더 = 임시판(t);
+  const r = 판.새로({ 폴더, 부서: 'LAB', slug: 'idiom-daily', 제목: '하루 한 표현', 현재ms: 지금 });
+  assert.equal(r.id, '261202-LAB-idiom-daily');
+  assert.equal(r.상태, '기획됨');
+  assert.equal(r.차례, 1);
+  const 글 = fs.readFileSync(r.경로, 'utf8');
+  assert.ok(글.startsWith('# 하루 한 표현\n\n- 상태: 기획됨\n- 부서: LAB\n- 크기: 작음\n- 차례: 1\n- 만든날: 2026-12-02\n- 결과:\n- 검수:\n- 유호님:\n\n'), 글);
+  for (const n of 판.절이름) assert.ok(글.includes(`\n## ${n}\n`), n);
+  assert.ok(글.endsWith('## 기록\n\n- 2026-12-02 12:00 기획: 기획됨 — 새로 만듦\n'), 글);
+
+  const 진 = 판.점검({ 폴더 });
+  assert.equal(진.걸린수, 1);
+  const 까닭 = 진.장[0].까닭.join('\n');
+  for (const 말 of ['「한 문장」이 비었다', '「만들 것」이 비었다', '「완료 조건」이 0줄', '「근거」가 비었다', '「참고할 최고 사례」에 http(s)', '「재는 값」이 비었다']) {
+    assert.ok(까닭.includes(말), `${말} 없음: ${까닭}`);
+  }
+  assert.ok(!까닭.includes('머리 열쇠') && !까닭.includes('「기록」 줄 꼴'), 까닭);
+
+  // 차례를 안 주면 열린 장의 맨 뒤에 선다. 설계중 빈 장은 머리와 절 이름만 보므로 통과한다.
+  const 둘 = 판.새로({ 폴더, 부서: '전체', slug: 'board-tool', 제목: '판 도구', 상태: '설계중', 크기: '큼', 누가: '총괄', 현재ms: 지금 });
+  assert.equal(둘.id, '261202-전체-board-tool');
+  assert.equal(둘.차례, 2);
+  assert.match(fs.readFileSync(둘.경로, 'utf8'), /- 2026-12-02 12:00 총괄: 설계중 — 새로 만듦\n$/);
+  assert.deepEqual(판.점검({ 폴더, ids: [둘.id] }).장[0].까닭, []);
+
+  assert.equal(거절코드(() => 판.새로({ 폴더, 부서: 'LAB', slug: 'idiom-daily', 제목: '또', 현재ms: 지금 })), 3);
+
+  const c = 실행(['점검'], 폴더);
+  assert.equal(c.status, 1, c.stderr);
+  assert.match(c.stdout, /✗ 261202-LAB-idiom-daily\(기획됨\)/);
+  assert.match(c.stdout, /- 「한 문장」이 비었다/);
+  assert.doesNotMatch(c.stdout, /board-tool/);
+});
+
+test('다 채운 장은 점검을 통과하고, 부서가 전체가 아니면 근거와 참고 사례의 주소를 요구한다', (t) => {
+  const 폴더 = 임시판(t);
+  장쓰기(폴더, '261202-LAB-full');
+  장쓰기(폴더, '261202-전체-tool', { 근거: ['- 12-02 유호님 말씀: 역할이 이어 달린다'], 참고: [] });
+  장쓰기(폴더, '261202-PULSE-collect-only', { 근거: ['- docs/오리진/수집함/PULSE.jsonl 3줄'] });
+  장쓰기(폴더, '261202-SHIFT-comment-only', { 상태: '만드는중', 완료: ['<!-- 나중에 -->', '- [ ] 하나', '- [ ] 둘', '- [ ]', '- [x] 셋'] });
+  const 진 = 판.점검({ 폴더 });
+  assert.equal(진.걸린수, 0, JSON.stringify(진.장.filter((x) => !x.통과)));
+
+  장쓰기(폴더, '261202-SHIFT-no-url', { 근거: ['- 감으로 좋아 보임'], 참고: ['- 유명한 강의'] });
+  assert.deepEqual(판.점검({ 폴더, ids: ['261202-SHIFT-no-url'] }).장[0].까닭, [
+    '「근거」에 http(s) 주소나 수집함/ 경로가 든 줄이 없다',
+    '「참고할 최고 사례」에 http(s) 주소가 든 줄이 없다',
+  ]);
+  const 없는장 = 판.점검({ 폴더, ids: ['261202-LAB-nothing'] });
+  assert.deepEqual(없는장.장[0].까닭, ['장 파일이 없다']);
+
+  const c = 실행(['점검', '261202-LAB-full', '261202-전체-tool', '--json'], 폴더);
+  assert.equal(c.status, 0, c.stderr);
+  assert.deepEqual(JSON.parse(c.stdout).장.map((x) => [x.id, x.통과]), [['261202-LAB-full', true], ['261202-전체-tool', true]]);
+  const 빈판 = 실행(['점검'], 임시판(t));
+  assert.equal(빈판.status, 0);
+  assert.match(빈판.stdout, /판에 장이 없다/);
+});
+
+test('점검은 머리 열쇠 · 값 · 파일 이름 · 부서 · 절 · 완료 조건 줄 수 · 기록 줄 꼴을 잡고, README는 장으로 보지 않는다', (t) => {
+  const 폴더 = 임시판(t);
+  fs.writeFileSync(path.join(폴더, 'notes.md'), 장글());
+  fs.writeFileSync(path.join(폴더, 'README.md'), '# 판\n');
+  장쓰기(폴더, '261202-LAB-dept-mismatch', { 부서: 'PATH' });
+  장쓰기(폴더, '261202-LAB-bad-values', { 상태: '완료', 크기: '거대', 차례: 0, 만든날: '2026-13-01', 검수: '통과', 유호님: '보셨음' });
+  장쓰기(폴더, '261202-LAB-two-done', { 완료: ['- [ ] 하나', '- [x] 둘', '- 셋은 체크 칸 없음'] });
+  장쓰기(폴더, '261202-LAB-bad-log', { 기록: ['- 2026-12-02 09:40 기획: 기획됨 — 새로 만듦', '- 메모: 나중에 본다'] });
+  장쓰기(폴더, '261202-LAB-self-skip', { 상태: '반영됨', 검수: '검수 없음(내부 도구)' });
+  // 검수 행이 내부 도구면 부서와 상관없이 검수 없음만 통과 값이다
+  장쓰기(폴더, '261202-LAB-tool-fake-pass', { 상태: '반영됨', 검수: '첫 검수 통과', 검수행: '내부 도구' });
+  장쓰기(폴더, '261202-LAB-tool-ok', { 상태: '반영됨', 검수: '검수 없음(내부 도구)', 검수행: '내부 도구' });
+  // 손으로 머리만 고친 장, 상태 줄이 없는 장
+  장쓰기(폴더, '261202-LAB-head-only', { 상태: '만드는중', 기록: ['- 2026-12-02 09:40 기획: 기획됨 — 새로 만듦', '- 2026-12-02 10:00 구현: 적음 — 손댐'] });
+  장쓰기(폴더, '261202-LAB-no-state-line', { 상태: '보류', 기록: ['- 2026-12-02 04:15 바퀴 2회차: 만듦 — 옛 줄', '- 2026-12-02 05:00 총괄: 설계검토 — Fable'] });
+  fs.writeFileSync(path.join(폴더, '261202-LAB-missing.md'), 장글().replace('- 유호님:\n', '').replace('## 재는 값\n', '## 재는값\n'));
+  fs.writeFileSync(path.join(폴더, '261202-LAB-twice.md'), 장글().replace('- 크기: 작음\n', '- 크기: 작음\n- 크기: 큼\n') + '\n## 만들 것\n\n- 또\n');
+  // 설계중이어도 머리와 절 이름은 본다
+  fs.writeFileSync(path.join(폴더, '261202-LAB-draft-broken.md'), 장글({ 상태: '설계중', 한문장: [], 완료: [] }).replace('## 근거\n', ''));
+
+  const 진 = 판.점검({ 폴더 });
+  const 까닭 = Object.fromEntries(진.장.map((x) => [x.id, x.까닭.join('\n')]));
+  assert.ok(!('README' in 까닭));
+  assert.match(까닭.notes, /파일 이름이 id 꼴/);
+  assert.match(까닭['261202-LAB-dept-mismatch'], /파일 이름의 부서\(LAB\)와 머리의 부서\(PATH\)가 다르다/);
+  for (const 말 of ['상태 값이 허용 값이 아니다: 완료', '크기 값이 허용 값이 아니다: 거대', '차례는 1 이상 정수', '만든날이 YYYY-MM-DD', '검수 값이 허용 값이 아니다: 통과', '유호님 값은 빈칸이거나', '기록에 상태 줄이 없다']) {
+    assert.ok(까닭['261202-LAB-bad-values'].includes(말), `${말}: ${까닭['261202-LAB-bad-values']}`);
+  }
+  assert.match(까닭['261202-LAB-two-done'], /「완료 조건」이 2줄이다/);
+  // 상태 꼴이 아닌 기록 줄(바퀴 시절에서 옮겨 온 줄)은 통과를 막지 않고 참고로만 알린다
+  const 옮긴기록 = 진.장.find((x) => x.id === '261202-LAB-bad-log');
+  assert.equal(옮긴기록.통과, true);
+  assert.equal(옮긴기록.경고.length, 1);
+  assert.match(옮긴기록.경고[0], /「기록」 줄 1개는 .* 숫자에서 빠진다\(첫 줄: - 메모: 나중에 본다\)/);
+  assert.equal(까닭['261202-LAB-self-skip'], '「검수 없음(내부 도구)」는 검수 행이 내부 도구인 장에만 쓴다');
+  assert.equal(까닭['261202-LAB-tool-fake-pass'], '검수 행이 내부 도구인 장의 통과 값은 「검수 없음(내부 도구)」뿐이다');
+  assert.equal(까닭['261202-LAB-tool-ok'], '');
+  assert.equal(까닭['261202-LAB-head-only'], '머리의 상태(만드는중)와 기록의 마지막 상태 줄(기획됨)이 다르다');
+  assert.equal(까닭['261202-LAB-no-state-line'], '기록에 상태 줄이 없다', '초안 상태도 기록과 맞는지는 본다');
+  assert.match(까닭['261202-LAB-missing'], /머리 열쇠 「유호님」가 없다/);
+  assert.match(까닭['261202-LAB-missing'], /절 「## 재는 값」이 없다/);
+  assert.match(까닭['261202-LAB-twice'], /머리 열쇠 「크기」가 두 번 있다/);
+  assert.match(까닭['261202-LAB-twice'], /절 「## 만들 것」이 두 번 있다/);
+  assert.equal(까닭['261202-LAB-draft-broken'], '절 「## 근거」이 없다');
+  assert.equal(진.걸린수, 11);
+
+  // 머리가 깨진 장은 상태를 옮기지 않고 끝 코드 1로 알린다(파일은 그대로)
+  for (const id of ['261202-LAB-missing', '261202-LAB-twice']) {
+    const 전 = 읽기(폴더, id);
+    assert.equal(거절코드(() => 판.상태옮기기({ 폴더, id, 새상태: '설계중', 누가: '총괄' })), 1, id);
+    assert.equal(읽기(폴더, id), 전, id);
+  }
+});
+
+test('손으로 옮겨 온 장(머리 값 뒤 빈칸, 완료 조건 아래 메모, 바퀴 시절 기록 줄)도 점검 · 다음 · 상태가 받아 준다', (t) => {
+  const 폴더 = 임시판(t);
+  const id = '261202-LAB-moved-card';
+  const 글 = 장글({
+    완료: ['- [ ] 하나', '- [ ] 둘', '- [ ] 셋', '', '검수 행: 고객 화면.'],
+    검수행: null,
+    재는값: ['공개 뒤 방문 수.', '', '- 들어올 길: LAB 숏폼 캡션의 주소', '- 핵심 행동: 세 문제를 끝내고 도장 받기'],
+    기록: ['- 2026-12-02 04:15 바퀴 2회차: 만듦 — 로직 시험 18개', '- 2026-12-02 08:30 바퀴 3회차: 공개 준비 중 정전으로 끊김', '- 2026-12-02 09:50 총괄: 기획됨 — 판으로 옮김'],
+  }).replace('- 결과:\n- 검수:\n- 유호님:\n', '- 결과: \n- 검수: \n- 유호님: \n');
+  fs.writeFileSync(path.join(폴더, `${id}.md`), 글);
+  const 진 = 판.점검({ 폴더 });
+  assert.equal(진.걸린수, 0, JSON.stringify(진.장[0].까닭));
+  assert.match(진.장[0].경고[0], /줄 2개는/);
+  assert.deepEqual(판.다음({ 폴더, 현재ms: 지금 }).장.map((x) => x.id), [id]);
+  const c = 실행(['점검'], 폴더);
+  assert.equal(c.status, 0);
+  assert.match(c.stdout, /모두 통과\n참고 261202-LAB-moved-card: 「기록」 줄 2개는/);
+
+  판.상태옮기기({ 폴더, id, 새상태: '만드는중', 누가: '구현 · 1회차', 현재ms: 지금 });
+  const 후 = 읽기(폴더, id);
+  assert.ok(후.includes('- 상태: 만드는중\n'));
+  assert.ok(후.includes('- 결과: \n- 검수: \n- 유호님: \n'), '건드리지 않은 머리 줄은 뒤 빈칸까지 그대로');
+  assert.ok(후.endsWith('- 2026-12-02 09:50 총괄: 기획됨 — 판으로 옮김\n- 2026-12-02 12:00 구현 · 1회차: 만드는중\n'));
+  assert.equal(후.replace('- 상태: 만드는중', '- 상태: 기획됨').replace('- 2026-12-02 12:00 구현 · 1회차: 만드는중\n', ''), 글);
+});
+
+test('옮김표의 허용된 옮김은 모두 되고, 그 밖의 옮김은 모두 끝 코드 3으로 거절된다', (t) => {
+  assert.deepEqual(판.옮김표, {
+    설계중: ['유호님께', '기획됨', '보류', '버림'],
+    유호님께: ['기획됨', '설계중', '보류', '버림'],
+    기획됨: ['만드는중', '설계중', '보류', '버림'],
+    만드는중: ['검수중', '기획됨', '보류'],
+    검수중: ['반영됨', '만드는중', '기획됨', '보류'],
+    반영됨: ['닫음', '만드는중'],
+    보류: ['기획됨', '버림'],
+    닫음: [],
+    버림: [],
+  });
+  const 폴더 = 임시판(t);
+  let n = 0;
+  let 허용수 = 0;
+  for (const 이전 of 판.상태목록) {
+    for (const 새 of 판.상태목록) {
+      n += 1;
+      const id = `261202-LAB-pair-${n}`;
+      장쓰기(폴더, id, { 상태: 이전, 유호님: '보셨음: 12-02 좋다' });
+      // 조건이 붙은 옮김은 조건을 채워서 부른다(조건 없는 옮김에 --검수를 주면 그것만으로 거절되므로 여기서만 준다).
+      let 검수;
+      let 검수자;
+      if (이전 === '검수중' && 새 === '반영됨') { 검수 = '첫 검수 통과'; 검수자 = '카본 → Fable'; }
+      if (이전 === '검수중' && 새 === '기획됨') { 검수 = '통과 못 함'; 검수자 = '카본'; }
+      const 부르기 = () => 판.상태옮기기({ 폴더, id, 새상태: 새, 누가: '시험', 글: '까닭 한 줄', 검수, 검수자, 현재ms: 지금 });
+      if (판.옮김표[이전].includes(새)) {
+        허용수 += 1;
+        assert.equal(부르기().새상태, 새, `${이전} → ${새}`);
+        assert.match(읽기(폴더, id), new RegExp(`\\n- 상태: ${새}\\n[\\s\\S]*- 2026-12-02 12:00 시험: ${새} — `));
+      } else {
+        assert.equal(거절코드(부르기), 3, `${이전} → ${새}`);
+        assert.equal(읽기(폴더, id), 장글({ 상태: 이전, 유호님: '보셨음: 12-02 좋다' }), `${이전} → ${새} 거절 뒤 파일이 바뀌었다`);
+      }
+    }
+  }
+  assert.equal(허용수, 23);
+});
+
+test('조건이 붙은 옮김: 검수 없이 반영됨, 큼인데 보셨음 없이 만드는중, 닫음에서 옮김, 글 없는 되돌림은 거절된다', (t) => {
+  const 폴더 = 임시판(t);
+  const 옮겨 = (id, 새상태, 값 = {}) => 판.상태옮기기({ 폴더, id, 새상태, 누가: '시험', 현재ms: 지금, ...값 });
+  const 봄 = '카본 → Fable';
+
+  장쓰기(폴더, '261202-LAB-review', { 상태: '검수중' });
+  assert.equal(거절코드(() => 옮겨('261202-LAB-review', '반영됨', { 검수자: 봄 })), 3);
+  assert.equal(거절코드(() => 옮겨('261202-LAB-review', '반영됨', { 검수: '통과 못 함', 검수자: 봄 })), 3);
+  assert.equal(거절코드(() => 옮겨('261202-LAB-review', '반영됨', { 검수: '검수 없음(내부 도구)' })), 3);
+  assert.equal(거절코드(() => 옮겨('261202-LAB-review', '기획됨', { 글: '다시 기획', 검수자: 봄 })), 3);
+  assert.equal(거절코드(() => 옮겨('261202-LAB-review', '기획됨', { 검수: '통과 못 함', 검수자: 봄 })), 3);
+  assert.equal(거절코드(() => 옮겨('261202-LAB-review', '기획됨', { 검수: '첫 검수 통과', 글: '이상함', 검수자: 봄 })), 3);
+  // 누가 봤는지 없으면 통과도 통과 못 함도 적지 않는다
+  const 검수자없음 = 오류잡기(() => 옮겨('261202-LAB-review', '반영됨', { 검수: '고쳐서 통과(2회)' }));
+  assert.equal(검수자없음.코드, 3);
+  assert.match(검수자없음.message, /--검수자로 누가 봤는지/);
+  assert.equal(거절코드(() => 옮겨('261202-LAB-review', '반영됨', { 검수: '고쳐서 통과(2회)', 검수자: '  ' })), 3);
+  assert.equal(거절코드(() => 옮겨('261202-LAB-review', '기획됨', { 검수: '통과 못 함', 글: '근거가 약함' })), 3);
+  assert.equal(옮겨('261202-LAB-review', '반영됨', { 검수: '고쳐서 통과(2회)', 검수자: 'Opus 대체(카본 한도 · Fable 92%)' }).새상태, '반영됨');
+  assert.match(읽기(폴더, '261202-LAB-review'), /- 검수: 고쳐서 통과\(2회\)\n[\s\S]*- 2026-12-02 12:00 시험: 반영됨 — 검수 「고쳐서 통과\(2회\)」 검수자 「Opus 대체\(카본 한도 · Fable 92%\)」\n$/);
+
+  // 검수자가 머리에 손으로 적은 검수 값도 인정하고, 기록에 남긴다
+  장쓰기(폴더, '261202-LAB-hand', { 상태: '검수중', 검수: '첫 검수 통과' });
+  assert.equal(옮겨('261202-LAB-hand', '반영됨', { 검수자: 봄 }).새상태, '반영됨');
+  assert.match(읽기(폴더, '261202-LAB-hand'), /시험: 반영됨 — 검수 「첫 검수 통과」 검수자 「카본 → Fable」\n$/);
+
+  // 「검수 없음(내부 도구)」는 부서가 아니라 검수 행이 내부 도구인 장만 받고, 그때만 검수자 없이 된다
+  장쓰기(폴더, '261202-전체-screen', { 상태: '검수중', 검수행: '고객 화면', 재는값: ['- 들어올 길: 메일', '- 핵심 행동: 가입'] });
+  assert.match(오류잡기(() => 옮겨('261202-전체-screen', '반영됨', { 검수: '검수 없음(내부 도구)' })).message, /검수 행이 내부 도구인 장에만/);
+  장쓰기(폴더, '261202-LAB-tool', { 상태: '검수중', 검수행: '내부 도구' });
+  const 자기점검 = 오류잡기(() => 옮겨('261202-LAB-tool', '반영됨', { 검수: '첫 검수 통과', 검수자: '자기 점검' }));
+  assert.equal(자기점검.코드, 3);
+  assert.match(자기점검.message, /검수 행이 내부 도구인 장의 통과 값은 「검수 없음\(내부 도구\)」뿐이다/);
+  assert.equal(거절코드(() => 옮겨('261202-LAB-tool', '반영됨', { 검수: '고쳐서 통과(1회)', 검수자: '자기 점검' })), 3);
+  assert.equal(옮겨('261202-LAB-tool', '반영됨', { 검수: '검수 없음(내부 도구)' }).새상태, '반영됨');
+  // 통과 못 함으로 되돌리는 것은 어느 검수 행이든 된다
+  장쓰기(폴더, '261202-전체-tool-back', { 상태: '검수중', 검수행: '내부 도구' });
+  assert.equal(옮겨('261202-전체-tool-back', '기획됨', { 검수: '통과 못 함', 검수자: '총괄', 글: '쓰는 법이 틀림' }).새상태, '기획됨');
+
+  // 만든 쪽이 검수중으로 넘기며 검수 값이나 검수자를 미리 적을 수 없다
+  장쓰기(폴더, '261202-LAB-self', { 상태: '만드는중' });
+  assert.equal(거절코드(() => 옮겨('261202-LAB-self', '검수중', { 검수: '첫 검수 통과' })), 3);
+  assert.equal(거절코드(() => 옮겨('261202-LAB-self', '검수중', { 검수자: 봄 })), 3);
+
+  장쓰기(폴더, '261202-PULSE-big', { 크기: '큼' });
+  assert.equal(거절코드(() => 옮겨('261202-PULSE-big', '만드는중')), 3);
+  assert.equal(거절코드(() => 옮겨('261202-PULSE-big', '만드는중', { 유호님: '보일 것: 시안 세 장' })), 3);
+  // 큼은 보셨음에 더해 설계 검토 기록이 있어야 한다
+  assert.match(오류잡기(() => 옮겨('261202-PULSE-big', '만드는중', { 유호님: '보셨음: 12-02 둘째 시안' })).message, /크기 큼인 장은 설계 검토 기록/);
+  판.적기({ 폴더, id: '261202-PULSE-big', 설계검토: true, 글: 'Fable 설계 검토: 흐름 둘 줄임', 누가: 'Fable', 현재ms: 지금 });
+  assert.equal(옮겨('261202-PULSE-big', '만드는중', { 유호님: '보셨음: 12-02 둘째 시안' }).새상태, '만드는중');
+  assert.match(읽기(폴더, '261202-PULSE-big'), /- 유호님: 보셨음: 12-02 둘째 시안\n[\s\S]*만드는중 — 유호님 「보셨음: 12-02 둘째 시안」\n$/);
+
+  장쓰기(폴더, '261202-PULSE-ask', { 상태: '유호님께', 유호님: '보일 것: 시안' });
+  assert.equal(거절코드(() => 옮겨('261202-PULSE-ask', '기획됨')), 3);
+  assert.equal(옮겨('261202-PULSE-ask', '기획됨', { 유호님: '보셨음: 좋다' }).새상태, '기획됨');
+
+  // 점검에 걸린 기획됨은 만들기 시작할 수 없다
+  장쓰기(폴더, '261202-LAB-thin', { 완료: ['- [ ] 하나'] });
+  const 얇음 = 오류잡기(() => 옮겨('261202-LAB-thin', '만드는중'));
+  assert.equal(얇음.코드, 3);
+  assert.match(얇음.message, /점검에 걸린 장은 만들기 시작할 수 없다: 「완료 조건」이 1줄/);
+
+  장쓰기(폴더, '261202-LAB-closed', { 상태: '닫음' });
+  장쓰기(폴더, '261202-LAB-dropped', { 상태: '버림' });
+  for (const s of 판.상태목록) {
+    assert.equal(거절코드(() => 옮겨('261202-LAB-closed', s, { 글: '다시' })), 3);
+    assert.equal(거절코드(() => 옮겨('261202-LAB-dropped', s, { 글: '다시' })), 3);
+  }
+  assert.match(오류잡기(() => 옮겨('261202-LAB-closed', '만드는중', { 글: '다시' })).message, /닫음에서는 옮길 수 없다/);
+
+  장쓰기(폴더, '261202-LAB-back', { 상태: '만드는중' });
+  assert.equal(거절코드(() => 옮겨('261202-LAB-back', '기획됨')), 3);
+  assert.equal(거절코드(() => 옮겨('261202-LAB-back', '기획됨', { 글: '   ' })), 3);
+  assert.equal(옮겨('261202-LAB-back', '기획됨', { 글: '참고 사례가 부서와 안 맞음' }).새상태, '기획됨');
+
+  // 다시 지적에는 글이 필요하고, 지난 검수 값이 지워져 새 검수 없이는 다시 반영되지 않는다
+  장쓰기(폴더, '261202-LAB-again', { 상태: '반영됨', 검수: '첫 검수 통과' });
+  assert.equal(거절코드(() => 옮겨('261202-LAB-again', '만드는중')), 3);
+  옮겨('261202-LAB-again', '만드는중', { 글: '유호님 지적: 자막이 얼굴을 가린다' });
+  assert.match(읽기(폴더, '261202-LAB-again'), /\n- 검수:\n/);
+  옮겨('261202-LAB-again', '검수중');
+  assert.equal(거절코드(() => 옮겨('261202-LAB-again', '반영됨', { 검수자: 봄 })), 3);
+
+  const c = 실행(['상태', '261202-LAB-again', '반영됨', '--누가', '구현', '--검수자', '카본'], 폴더);
+  assert.equal(c.status, 3);
+  assert.match(c.stderr, /^거절: 검수중 → 반영됨은 검수 값이/);
+  assert.equal(c.stderr.trim().split('\n').length, 1);
+  const 됨 = 실행(['상태', '261202-LAB-again', '반영됨', '--누가', '검수 · 2회차', '--검수', '고쳐서 통과(1회)', '--검수자', '카본 → Fable', '--결과', 'docs/x.html'], 폴더);
+  assert.equal(됨.status, 0, 됨.stderr);
+  assert.equal(됨.stdout.trim(), '261202-LAB-again: 검수중 → 반영됨');
+});
+
+test('상태는 머리 값과 기록 한 줄만 바꾸고 나머지 글자는 그대로 둔다(LF · CRLF · 끝 줄바꿈 없음 · BOM · 빈 기록)', (t) => {
+  const 폴더 = 임시판(t);
+  const 첫기록 = '- 2026-12-02 09:40 기획: 기획됨 — 새로 만듦';
+  const 경우 = [
+    ['lf', '\n', (s) => s],
+    ['crlf', '\r\n', (s) => s],
+    ['no-eol', '\n', (s) => s.replace(/\n$/, '')],
+    ['crlf-no-eol', '\r\n', (s) => s.replace(/\r\n$/, '')],
+    ['bom-crlf', '\r\n', (s) => `\uFEFF${s}`],
+  ];
+  for (const [이름, 줄끝, 꾸밈] of 경우) {
+    const id = `261202-LAB-eol-${이름}`;
+    const 경로 = path.join(폴더, `${id}.md`);
+    const 전 = 꾸밈(장글({ 줄끝, 기록: [첫기록] }));
+    fs.writeFileSync(경로, 전);
+    const r = 판.상태옮기기({ 폴더, id, 새상태: '만드는중', 누가: '구현 · 1회차', 결과: 'docs/x/결과.html', 현재ms: 한국시각('2026-12-02T13:05:00') });
+    assert.equal(r.기록줄, '- 2026-12-02 13:05 구현 · 1회차: 만드는중 — 결과 「docs/x/결과.html」');
+    const 후 = fs.readFileSync(경로, 'utf8');
+    if (줄끝 === '\r\n') assert.ok(!/(^|[^\r])\n/.test(후), `${이름}: 맨 LF가 섞였다`);
+    else assert.ok(!후.includes('\r'), `${이름}: CR이 생겼다`);
+    assert.equal(후.startsWith('\uFEFF'), 전.startsWith('\uFEFF'), 이름);
+    assert.equal(후.endsWith(줄끝), 전.endsWith(줄끝), 이름);
+    const a = 전.split(줄끝);
+    const b = 후.split(줄끝);
+    assert.equal(b.length, a.length + 1, 이름);
+    const 넣은자리 = b.indexOf(r.기록줄);
+    assert.equal(b[넣은자리 - 1], 첫기록, 이름);
+    b.splice(넣은자리, 1);
+    const 다른줄 = a.map((l, i) => (l === b[i] ? null : [l, b[i]])).filter(Boolean);
+    assert.deepEqual(다른줄, [['- 상태: 기획됨', '- 상태: 만드는중'], ['- 결과:', '- 결과: docs/x/결과.html']], 이름);
+  }
+
+  // 손으로 만든 장의 기록이 비어 있으면 빈 줄 하나 뒤에 넣는다
+  장쓰기(폴더, '261202-LAB-empty-log', { 기록: [] });
+  판.상태옮기기({ 폴더, id: '261202-LAB-empty-log', 새상태: '설계중', 누가: '총괄', 현재ms: 지금 });
+  assert.ok(읽기(폴더, '261202-LAB-empty-log').endsWith('## 기록\n\n- 2026-12-02 12:00 총괄: 설계중\n'));
+  // 「## 기록」 제목이 파일 끝이고 줄바꿈도 없으면 줄바꿈을 붙이고 빈 줄과 기록을 넣는다(끝 줄바꿈 없는 모양은 지킨다)
+  fs.writeFileSync(path.join(폴더, '261202-LAB-bare-log.md'), 장글({ 기록: [] }).replace(/\n\n$/, ''));
+  판.상태옮기기({ 폴더, id: '261202-LAB-bare-log', 새상태: '설계중', 누가: '총괄', 현재ms: 지금 });
+  assert.ok(읽기(폴더, '261202-LAB-bare-log').endsWith('## 재는 값\n\n- 7일 이어 본 비율\n\n## 기록\n\n- 2026-12-02 12:00 총괄: 설계중'));
+
+  // 임시 파일을 남기지 않는다
+  assert.deepEqual(fs.readdirSync(폴더).filter((f) => !f.endsWith('.md')), []);
+});
+
+test('다음은 끊긴 만드는중을 먼저, 그다음 기획됨을 차례 · 만든날 순으로 내고, 큼과 점검에 걸린 장은 까닭과 함께 뺀다', (t) => {
+  const 폴더 = 임시판(t);
+  장쓰기(폴더, '261201-LAB-pick-1', { 차례: 2, 만든날: '2026-12-01' });
+  장쓰기(폴더, '261202-LAB-pick-2', { 차례: 1, 만든날: '2026-12-02' });
+  장쓰기(폴더, '261130-LAB-pick-3', { 차례: 2, 만든날: '2026-11-30' });
+  장쓰기(폴더, '261129-LAB-stale-1', { 상태: '만드는중', 차례: 5, 만든날: '2026-11-29', 기록: ['- 2026-11-29 10:00 기획: 기획됨 — 새로 만듦', '- 2026-12-02 05:59 구현 · 1회차: 만드는중'] });
+  // 마지막 기록이 딱 3시간 전이면 아직 누가 만드는 중이다
+  장쓰기(폴더, '261129-LAB-stale-2', { 상태: '만드는중', 차례: 1, 만든날: '2026-11-29', 기록: ['- 2026-11-29 10:00 기획: 기획됨', '- 2026-12-02 09:00 구현 · 2회차: 만드는중'] });
+  장쓰기(폴더, '261201-PULSE-big-1', { 크기: '큼', 차례: 1, 만든날: '2026-12-01' });
+  장쓰기(폴더, '261201-PULSE-big-2', { 크기: '큼', 차례: 3, 만든날: '2026-12-01', 유호님: '보셨음: 12-01 좋다', 기록: ['- 2026-12-01 09:00 기획: 기획됨 — 새로 만듦', '- 2026-12-01 10:00 Fable: 설계검토 — 흐름 둘 줄임'] });
+  장쓰기(폴더, '261201-SHIFT-thin-1', { 차례: 1, 만든날: '2026-12-01', 완료: ['- [ ] 하나'] });
+  장쓰기(폴더, '261201-LAB-hold', { 상태: '보류', 차례: 1 });
+  장쓰기(폴더, '261201-LAB-review', { 상태: '검수중', 차례: 1, 기록: ['- 2026-12-02 11:00 구현: 검수중'] });
+  장쓰기(폴더, '261201-LAB-draft', { 상태: '설계중', 차례: 1 });
+
+  const 전부 = 판.다음({ 폴더, 수: 10, 현재ms: 지금 });
+  assert.deepEqual(전부.장.map((x) => x.id), ['261129-LAB-stale-1', '261202-LAB-pick-2', '261130-LAB-pick-3', '261201-LAB-pick-1', '261201-PULSE-big-2']);
+  assert.equal(전부.장[0].이어받기, true);
+  assert.equal(전부.장[0].마지막기록, '2026-12-02 05:59');
+  assert.ok(전부.장.slice(1).every((x) => x.이어받기 === false));
+  const 뺀 = Object.fromEntries(전부.뺀것.map((x) => [x.id, x.까닭.join(' / ')]));
+  assert.deepEqual(Object.keys(뺀).sort(), ['261201-PULSE-big-1', '261201-SHIFT-thin-1']);
+  assert.match(뺀['261201-PULSE-big-1'], /크기 큼인데 유호님 값이 「보셨음:」이 아니다/);
+  assert.match(뺀['261201-SHIFT-thin-1'], /점검: 「완료 조건」이 1줄이다/);
+
+  assert.deepEqual(판.다음({ 폴더, 현재ms: 지금 }).장.map((x) => x.id), ['261129-LAB-stale-1', '261202-LAB-pick-2'], '기본 수는 2');
+  // 한 시간 뒤에는 stale-2도 끊긴 장이 되어 차례 1로 stale-1보다 앞선다
+  assert.deepEqual(판.다음({ 폴더, 수: 2, 현재ms: 지금 + 3600 * 1000 }).장.map((x) => x.id), ['261129-LAB-stale-2', '261129-LAB-stale-1']);
+
+  const 빈 = 실행(['다음'], 임시판(t));
+  assert.equal(빈.status, 0);
+  assert.equal(빈.stdout.trim(), '집을 장 없음');
+
+  // 날짜와 상관없는 판으로 CLI 꼴을 본다(만드는중이 없으면 지금 시각이 결과를 바꾸지 않는다)
+  const 둘째 = 임시판(t);
+  장쓰기(둘째, '261202-LAB-only');
+  장쓰기(둘째, '261202-PULSE-big', { 크기: '큼' });
+  const j = 실행(['다음', '--json'], 둘째);
+  assert.equal(j.status, 0, j.stderr);
+  const r = JSON.parse(j.stdout);
+  assert.deepEqual(r.장.map((x) => x.id), ['261202-LAB-only']);
+  assert.deepEqual(r.뺀것.map((x) => x.id), ['261202-PULSE-big']);
+  const 글 = 실행(['다음'], 둘째);
+  assert.match(글.stdout, /^\[다음\] 집을 장 1개\n1\. 261202-LAB-only {2}LAB, 작음, 차례 1 {2}시험 장\n뺀 장 1개\n {2}261202-PULSE-big: 크기 큼인데/);
+  장쓰기(둘째, '261202-LAB-only', { 상태: '검수중' });
+  const 없음 = 실행(['다음'], 둘째);
+  assert.equal(없음.status, 0);
+  assert.match(없음.stdout, /^집을 장 없음\n뺀 장 1개\n/);
+});
+
+test('보기는 닫음 · 버림을 빼고 상태 차례 · 차례 · 만든날 순으로 보이며, 부서와 상태로 거른다', (t) => {
+  const 폴더 = 임시판(t);
+  장쓰기(폴더, '261201-LAB-card-a', { 차례: 2 });
+  장쓰기(폴더, '261201-LAB-card-b', { 차례: 1 });
+  장쓰기(폴더, '261201-PULSE-card-c', { 상태: '유호님께', 유호님: '보일 것: 시안' });
+  장쓰기(폴더, '261201-PATH-card-d', { 상태: '검수중' });
+  장쓰기(폴더, '261201-LAB-card-e', { 상태: '닫음' });
+  장쓰기(폴더, '261201-LAB-card-f', { 상태: '버림' });
+  장쓰기(폴더, '261201-SHIFT-card-g', { 상태: '보류' });
+  장쓰기(폴더, '261201-LAB-card-h', { 상태: '반영됨', 검수: '첫 검수 통과' });
+  장쓰기(폴더, '261201-LAB-card-i', { 상태: '만드는중' });
+  장쓰기(폴더, '261201-LAB-card-j', { 상태: '설계중' });
+  장쓰기(폴더, '261130-LAB-card-k', { 차례: 1, 만든날: '2026-11-30' });
+  assert.deepEqual(판.보기({ 폴더 }).장.map((x) => x.id), [
+    '261201-PULSE-card-c', '261201-PATH-card-d', '261201-LAB-card-i', '261130-LAB-card-k', '261201-LAB-card-b', '261201-LAB-card-a', '261201-LAB-card-j', '261201-LAB-card-h', '261201-SHIFT-card-g',
+  ]);
+  assert.deepEqual(판.보기({ 폴더, 부서: 'LAB' }).장.map((x) => x.id), ['261201-LAB-card-i', '261130-LAB-card-k', '261201-LAB-card-b', '261201-LAB-card-a', '261201-LAB-card-j', '261201-LAB-card-h']);
+  assert.deepEqual(판.보기({ 폴더, 상태: '닫음' }).장.map((x) => x.id), ['261201-LAB-card-e']);
+  assert.deepEqual(판.보기({ 폴더, 상태: '전부' }).장.slice(-2).map((x) => x.id), ['261201-LAB-card-e', '261201-LAB-card-f']);
+  assert.equal(거절코드(() => 판.보기({ 폴더, 상태: '끝남' })), 2);
+
+  const c = 실행(['보기'], 폴더);
+  assert.equal(c.status, 0, c.stderr);
+  const 줄 = c.stdout.trim().split('\n');
+  assert.equal(줄[0], '[오리진 판] 장 9개(닫음과 버림은 --상태 전부로 봅니다)');
+  assert.equal(줄[1], '유호님께  261201-PULSE-card-c  PULSE, 작음, 차례 1  시험 장  (유호님 보일 것: 시안)');
+  // 보기는 점검하지 않지만, 이 판의 장은 모두 id 꼴을 지킨다
+  assert.ok(판.보기({ 폴더, 상태: '전부' }).장.every((x) => 판.id풀기(x.id)));
+  assert.equal(줄.length, 10);
+  const j = JSON.parse(실행(['보기', '--부서', 'PATH', '--json'], 폴더).stdout);
+  assert.deepEqual(j.장.map((x) => [x.id, x.상태, x.차례]), [['261201-PATH-card-d', '검수중', 1]]);
+});
+
+test('숫자는 최근 N일의 기록으로 기획 · 검수 · 속도 · 유호님 기다림을 세고, 분모가 0이면 「없음」이다', (t) => {
+  const 폴더 = 임시판(t);
+  장쓰기(폴더, '261125-LAB-aaa', { 상태: '닫음', 만든날: '2026-11-25', 검수: '첫 검수 통과', 기록: [
+    '- 2026-11-25 10:00 기획: 기획됨 — 새로 만듦',
+    '- 2026-11-25 11:00 구현 · 1회차: 만드는중',
+    '- 2026-11-26 09:00 구현 · 1회차: 검수중',
+    '- 2026-11-26 10:00 검수 · 1회차: 반영됨 — 검수 「첫 검수 통과」 검수자 「카본 → Fable」 검수묶음 「aaa-화면-1」',
+    '- 2026-11-27 09:00 총괄: 닫음',
+    '- 2026-11-30 09:00 총괄: 지적 — 유호님: 버튼 글씨 한 줄, 그 자리에서 고침',
+    '- 2026-11-30 10:00 구현: 적음 — 고친 판 확인',
+  ] });
+  장쓰기(폴더, '261126-LAB-bbb', { 상태: '만드는중', 만든날: '2026-11-26', 기록: [
+    '- 2026-11-26 10:00 기획: 기획됨 — 새로 만듦',
+    '- 2026-11-26 11:00 구현: 만드는중',
+    '- 2026-11-27 09:00 구현: 검수중',
+    '- 2026-11-27 10:00 검수: 만드는중 — 자막 겹침',
+    '- 2026-11-28 09:00 구현: 검수중',
+    '- 2026-11-28 10:00 검수: 반영됨 — 검수 「고쳐서 통과(2회)」 검수자 「Opus 대체(카본 한도)」',
+    '- 2026-11-29 09:00 총괄: 만드는중 — 유호님 지적',
+  ] });
+  장쓰기(폴더, '261127-LAB-ccc', { 만든날: '2026-11-27', 기록: [
+    '- 2026-11-27 10:00 기획: 기획됨 — 새로 만듦',
+    '- 2026-11-27 11:00 구현: 만드는중',
+    '- 2026-11-28 09:00 구현: 기획됨 — 참고 사례가 안 맞음',
+  ] });
+  장쓰기(폴더, '261128-LAB-ddd', { 만든날: '2026-11-28', 검수: '통과 못 함', 기록: [
+    '- 2026-11-28 10:00 기획: 기획됨 — 새로 만듦',
+    '- 2026-11-28 11:00 구현: 만드는중',
+    '- 2026-11-29 09:00 구현: 검수중',
+    '- 2026-11-29 10:00 검수: 기획됨 — 검수 「통과 못 함」 근거가 약함',
+  ] });
+  장쓰기(폴더, '261129-LAB-eee', { 상태: '버림', 만든날: '2026-11-29', 기록: [
+    '- 2026-11-29 10:00 기획: 설계중 — 새로 만듦',
+    '- 2026-11-30 10:00 총괄: 버림',
+  ] });
+  장쓰기(폴더, '261101-PULSE-fff', { 상태: '유호님께', 만든날: '2026-11-01', 유호님: '보일 것: 시안', 기록: [
+    '- 2026-11-01 10:00 기획: 설계중 — 새로 만듦',
+    '- 2026-11-01 11:00 총괄: 유호님께 — 유호님 「보일 것: 시안」',
+  ] });
+  장쓰기(폴더, '261201-PATH-ggg', { 만든날: '2026-12-01', 유호님: '차례: 결제', 기록: [
+    '- 2026-12-01 10:00 기획: 설계중 — 새로 만듦',
+    '- 2026-12-01 11:00 기획: 기획됨 — 유호님 「차례: 결제」',
+  ] });
+  장쓰기(폴더, '261110-LAB-hhh', { 상태: '반영됨', 만든날: '2026-11-10', 검수: '첫 검수 통과', 기록: [
+    '- 2026-11-10 10:00 기획: 기획됨',
+    '- 2026-11-11 10:00 구현: 만드는중',
+    '- 2026-11-12 10:00 구현: 검수중',
+    '- 2026-11-12 11:00 검수: 반영됨 — 검수 「첫 검수 통과」',
+    '- 2026-11-13 09:00 총괄: 지적 — 기간 밖 지적',
+  ] });
+
+  const r = 판.숫자({ 폴더, 현재ms: 지금 });
+  assert.equal(r.열린장, 4);
+  assert.equal(r.유호님께장, 1);
+  assert.deepEqual(r.기간, { 일수: 14, 시작: '2026-11-19', 끝: '2026-12-02' });
+  assert.equal(r.장수, 8);
+  assert.deepEqual(r.상태별, { 설계중: 0, 유호님께: 1, 기획됨: 3, 만드는중: 1, 검수중: 0, 반영됨: 1, 닫음: 1, 보류: 0, 버림: 1 });
+  // 기간에 만든 장: aaa · bbb · ccc · ddd · eee · ggg. 기간에 집힌 장: aaa · bbb · ccc · ddd(hhh는 기간 밖, eee · fff · ggg는 아무도 안 집음).
+  // 되돌림 없이 간 장: aaa · bbb(ccc는 만드는중 → 기획됨, ddd는 검수중 → 기획됨)
+  assert.deepEqual(r.기획, { 만든장: 6, 집힌장: 4, 깨끗이간장: 2, 되돌림없이: { 분자: 2, 분모: 4, 비율: 0.5 } });
+  // 검수중에 들어간 장: aaa · bbb · ddd(hhh는 기간 밖). 판정: 첫 통과 · 고쳐서 통과(2회, Opus 대체) · 통과 못 함
+  // 반영 뒤 다시 지적: bbb의 반영됨 → 만드는중 1 + aaa의 지적 줄 1(hhh의 지적은 기간 밖, 적음 줄은 세지 않음)
+  assert.deepEqual(r.검수, {
+    들어간장: 3, 판정: 3, 첫통과: { 분자: 1, 분모: 3, 비율: 1 / 3 }, 고쳐서통과: 1,
+    평균고침: 1, 통과못함: 1, 검수없음: 0, 대체통과: 1, 검수묶음없는통과: 1,
+    반영뒤다시지적: 2, 다시지적옮김: 1, 지적줄: 1,
+  });
+  // 만든날부터 첫 반영됨까지: aaa 1일 · bbb 2일
+  assert.deepEqual(r.반영까지, { 장수: 2, 중간값일: 1.5 });
+  assert.deepEqual(r.유호님, { 기다리는장: 2, 가장오래일: 31, 가장오래장: '261101-PULSE-fff' });
+
+  // 짧은 기간: 만든 장은 ggg 하나뿐이고, 집힌 장도 검수 판정도 없다
+  const 짧게 = 판.숫자({ 폴더, 일수: 3, 현재ms: 지금 });
+  assert.equal(짧게.기획.만든장, 1);
+  assert.deepEqual(짧게.기획.되돌림없이, { 분자: 0, 분모: 0, 비율: null });
+  assert.equal(짧게.검수.들어간장, 0);
+  assert.equal(짧게.검수.첫통과.비율, null);
+  assert.equal(짧게.검수.평균고침, null);
+  assert.equal(짧게.검수.반영뒤다시지적, 1, '11-30 지적 줄만 남는다');
+  assert.equal(짧게.검수.다시지적옮김, 0);
+  assert.equal(짧게.반영까지.중간값일, null);
+
+  const 빈 = 임시판(t);
+  const z = 판.숫자({ 폴더: 빈, 현재ms: 지금 });
+  assert.equal(z.기획.되돌림없이.비율, null);
+  assert.equal(z.검수.첫통과.비율, null);
+  assert.equal(z.유호님.가장오래일, null);
+  const c = 실행(['숫자'], 빈);
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /지금 상태: 없음\n열린 장 0개\(기획됨 · 만드는중 · 검수중\), 유호님께 0개\n/);
+  assert.match(c.stdout, /집힌 장 0개 가운데 되돌림 없이 간 비율 없음/);
+  assert.match(c.stdout, /첫 검수 통과 없음, 평균 고침 없음, 대체 검수로 통과 0건, 검수묶음 이름 없는 통과 0건/);
+  assert.match(c.stdout, /중간값 없음/);
+  assert.match(c.stdout, /가장 오래 기다린 장 없음/);
+  const cj = 실행(['숫자', '--일수', '400', '--json'], 폴더);
+  assert.equal(cj.status, 0, cj.stderr);
+  const 제이슨 = JSON.parse(cj.stdout);
+  assert.equal(제이슨.기간.일수, 400);
+  assert.equal(제이슨.장수, 8);
+});
+
+test('다음은 끊긴 검수중도 이어받기로 내고 어느 상태에서 끊겼는지 보이며, 적음 줄은 마지막 기록을 새로 한다', (t) => {
+  const 폴더 = 임시판(t);
+  장쓰기(폴더, '261128-LAB-stale-review', { 상태: '검수중', 차례: 1, 만든날: '2026-11-28', 기록: [
+    '- 2026-11-28 10:00 기획: 기획됨 — 새로 만듦',
+    '- 2026-11-29 10:00 구현: 만드는중',
+    '- 2026-11-30 10:00 구현: 검수중',
+  ] });
+  장쓰기(폴더, '261128-LAB-alive-build', { 상태: '만드는중', 차례: 5, 만든날: '2026-11-28', 기록: [
+    '- 2026-11-28 10:00 기획: 기획됨 — 새로 만듦',
+    '- 2026-12-01 10:00 구현 · 3회차: 만드는중',
+    '- 2026-12-02 11:00 구현 · 3회차: 적음 — 아직 굽는 중',
+  ] });
+  장쓰기(폴더, '261128-LAB-fresh-review', { 상태: '검수중', 차례: 1, 만든날: '2026-11-28', 기록: ['- 2026-12-02 11:30 구현: 검수중'] });
+  장쓰기(폴더, '261201-LAB-plain', { 차례: 1, 만든날: '2026-12-01' });
+
+  const r = 판.다음({ 폴더, 수: 10, 현재ms: 지금 });
+  assert.deepEqual(r.장.map((x) => [x.id, x.이어받기, x.끊긴상태]), [
+    ['261128-LAB-stale-review', true, '검수중'],
+    ['261201-LAB-plain', false, null],
+  ]);
+  assert.equal(r.장[0].마지막기록, '2026-11-30 10:00');
+  // 적음 줄이 없었다면 만드는중으로 바뀐 지 26시간이라 끊긴 장이다(적음 줄도 기록으로 읽힌다)
+  const 적음뺀 = 판.장풀기(읽기(폴더, '261128-LAB-alive-build').replace(/- 2026-12-02 11:00 [^\n]*\n/, ''), '261128-LAB-alive-build.md');
+  assert.equal(적음뺀.적은기록.length, 0);
+  // 14:10에는 적음(11:00)부터 3시간이 넘어 끊긴 장이 되고, 11:30에 검수중이 된 장은 아직 살아 있다
+  const 나중 = 판.다음({ 폴더, 수: 10, 현재ms: 한국시각('2026-12-02T14:10:00') });
+  assert.deepEqual(나중.장.map((x) => [x.id, x.끊긴상태]), [
+    ['261128-LAB-stale-review', '검수중'], ['261128-LAB-alive-build', '만드는중'], ['261201-LAB-plain', null],
+  ]);
+
+  const c = 실행(['다음', '--수', '1'], 폴더);
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /^\[다음\] 집을 장 1개\n1\. 이어받기\(검수중, 마지막 기록 2026-11-30 10:00\) {2}261128-LAB-stale-review {2}LAB, 작음, 차례 1/);
+});
+
+test('적기는 상태를 두고 기록 한 줄만 덧붙이며, 지적은 반영됨 · 닫음에만, 버림에는 어느 쪽도 받지 않는다', (t) => {
+  const 폴더 = 임시판(t);
+  const 적어 = (id, 값 = {}) => 판.적기({ 폴더, id, 현재ms: 지금, ...값 });
+  장쓰기(폴더, '261202-LAB-building', { 상태: '만드는중' });
+  const 전 = 읽기(폴더, '261202-LAB-building');
+  const r = 적어('261202-LAB-building', { 글: '긴 굽기 중, 컷 4까지 끝남', 누가: '구현 · 2회차' });
+  assert.equal(r.종류, '적음');
+  assert.equal(r.기록줄, '- 2026-12-02 12:00 구현 · 2회차: 적음 — 긴 굽기 중, 컷 4까지 끝남');
+  assert.equal(읽기(폴더, '261202-LAB-building'), `${전}${r.기록줄}\n`, '머리와 다른 줄은 그대로, 기록 끝에 한 줄만');
+  assert.deepEqual(판.점검({ 폴더, ids: ['261202-LAB-building'] }).장[0].경고, [], '적음 줄은 꼴이 다른 줄이 아니다');
+  // 적음 줄은 옮김 사슬을 끊지 않는다
+  판.상태옮기기({ 폴더, id: '261202-LAB-building', 새상태: '검수중', 누가: '구현', 현재ms: 지금 });
+  const 장 = 판.장불러오기(path.join(폴더, '261202-LAB-building.md'));
+  assert.deepEqual(장.기록.map((e) => [e.이전, e.상태]), [[null, '만드는중'], ['만드는중', '검수중']]);
+  assert.equal(장.적은기록.length, 1);
+
+  for (const 상태 of ['반영됨', '닫음']) {
+    const id = `261202-LAB-done-${상태 === '반영됨' ? 'shipped' : 'closed'}`;
+    장쓰기(폴더, id, { 상태, 검수: '첫 검수 통과' });
+    const 지 = 적어(id, { 글: '유호님: 끝 화면 글자 하나, 그 자리에서 고침', 지적: true });
+    assert.equal(지.종류, '지적');
+    assert.match(읽기(폴더, id), new RegExp(`- 상태: ${상태}\\n[\\s\\S]*- 2026-12-02 12:00 총괄: 지적 — 유호님: 끝 화면 글자 하나, 그 자리에서 고침\\n$`));
+  }
+  for (const 상태 of ['설계중', '유호님께', '기획됨', '만드는중', '검수중', '보류']) {
+    const id = `261202-LAB-not-done-${판.상태목록.indexOf(상태)}`;
+    장쓰기(폴더, id, { 상태 });
+    assert.equal(거절코드(() => 적어(id, { 글: '다시 지적', 지적: true })), 3, 상태);
+    assert.equal(적어(id, { 글: '살아 있음' }).종류, '적음', 상태);
+  }
+  장쓰기(폴더, '261202-LAB-dropped', { 상태: '버림' });
+  const 버림전 = 읽기(폴더, '261202-LAB-dropped');
+  assert.equal(거절코드(() => 적어('261202-LAB-dropped', { 글: '메모' })), 3);
+  assert.equal(거절코드(() => 적어('261202-LAB-dropped', { 글: '지적', 지적: true })), 3);
+  assert.equal(읽기(폴더, '261202-LAB-dropped'), 버림전);
+  assert.equal(거절코드(() => 적어('261202-LAB-building', { 글: '  ' })), 2);
+  assert.equal(거절코드(() => 적어('261202-LAB-nothing', { 글: '메모' })), 2);
+
+  const c = 실행(['적기', '261202-LAB-done-shipped', '--글', '두 번째 지적', '--지적', '--누가', '총괄 · 5회차'], 폴더);
+  assert.equal(c.status, 0, c.stderr);
+  assert.equal(c.stdout.trim(), '261202-LAB-done-shipped(반영됨): 지적 한 줄을 적었다');
+  for (const args of [['적기', '261202-LAB-building'], ['적기', '--글', '메모'], ['적기', '261202-LAB-building', '--글']]) {
+    assert.equal(실행(args, 폴더).status, 2, args.join(' '));
+  }
+  const 거 = 실행(['적기', '261202-LAB-not-done-2', '--글', 'x', '--지적'], 폴더);
+  assert.equal(거.status, 3);
+  assert.match(거.stderr, /^거절: --지적은 반영됨, 닫음인 장에만 적는다\(지금 기획됨\. 다시 고칠 일이면 상태로 옮긴다\)/);
+});
+
+test('점검은 「완료 조건」의 검수 행 한 줄과, 고객 화면 장의 들어올 길 · 핵심 행동을 본다(초안은 느슨하게)', (t) => {
+  const 폴더 = 임시판(t);
+  const 화면재는값 = ['- 방문 수', '- 들어올 길: LAB 숏폼 캡션의 주소', '- 핵심 행동: 세 문제를 끝내고 도장 받기'];
+  장쓰기(폴더, '261202-LAB-no-row', { 검수행: null });
+  장쓰기(폴더, '261202-LAB-bad-row', { 검수행: '대충' });
+  장쓰기(폴더, '261202-LAB-two-rows', { 완료: ['- [ ] 하나', '- [ ] 둘', '- [ ] 셋', '검수 행: 백엔드'] });
+  장쓰기(폴더, '261202-LAB-screen-bare', { 검수행: '고객 화면' });
+  장쓰기(폴더, '261202-LAB-screen-empty', { 검수행: '고객 화면', 재는값: ['- 방문 수', '- 들어올 길:', '- 핵심 행동:   '] });
+  장쓰기(폴더, '261202-LAB-screen-ok', { 검수행: '고객 화면', 재는값: 화면재는값 });
+  장쓰기(폴더, '261202-LAB-no-period', { 완료: ['- [ ] 하나', '- [ ] 둘', '- [ ] 셋', '', '- 검수 행: 백엔드'], 검수행: null });
+  장쓰기(폴더, '261202-LAB-big-row', { 검수행: '큰 기능' });
+  장쓰기(폴더, '261202-LAB-draft', { 상태: '설계중', 검수행: null, 완료: [] });
+  장쓰기(폴더, '261202-전체-tool', { 검수행: '내부 도구', 근거: ['- 12-02 총괄 판단'], 참고: [] });
+
+  const 진 = 판.점검({ 폴더 });
+  const 까닭 = Object.fromEntries(진.장.map((x) => [x.id, x.까닭]));
+  assert.deepEqual(까닭['261202-LAB-no-row'], ['「완료 조건」에 「검수 행: 고객 화면|백엔드|콘텐츠|내부 도구」 줄이 없다']);
+  assert.deepEqual(까닭['261202-LAB-bad-row'], ['검수 행은 고객 화면, 백엔드, 콘텐츠, 내부 도구 가운데 하나다: 대충']);
+  assert.deepEqual(까닭['261202-LAB-big-row'], ['검수 행은 고객 화면, 백엔드, 콘텐츠, 내부 도구 가운데 하나다: 큰 기능'], '큰 기능은 크기 중간 · 큼이 맡는다');
+  assert.deepEqual(까닭['261202-LAB-two-rows'], ['「완료 조건」의 검수 행 줄이 2개다(하나만)']);
+  assert.deepEqual(까닭['261202-LAB-screen-bare'], [
+    '검수 행이 고객 화면인 장은 「재는 값」에 「- 들어올 길: …」 줄이 내용과 함께 있어야 한다',
+    '검수 행이 고객 화면인 장은 「재는 값」에 「- 핵심 행동: …」 줄이 내용과 함께 있어야 한다',
+  ]);
+  assert.equal(까닭['261202-LAB-screen-empty'].length, 2);
+  for (const id of ['261202-LAB-screen-ok', '261202-LAB-no-period', '261202-LAB-draft', '261202-전체-tool']) assert.deepEqual(까닭[id], [], id);
+  assert.equal(진.걸린수, 6);
+  // 검수 행이 빠진 장은 다음이 집지 않는다
+  assert.ok(판.다음({ 폴더, 수: 20, 현재ms: 지금 }).뺀것.some((x) => x.id === '261202-LAB-no-row'));
+});
+
+test('--원격은 이 사본에 없고 origin/master에만 있는 장을 읽고, git이 안 되면 이 사본의 판으로 돌아가 알린다', { skip: !깃있음 && 'git 없음' }, (t) => {
+  const 뿌리 = 임시판(t);
+  const 원본 = path.join(뿌리, '원본.git');
+  깃(뿌리, 'init', '--bare', '-b', 'master', 원본);
+  const 사본 = path.join(뿌리, '사본');
+  깃(뿌리, 'clone', 원본, 사본);
+  const 판폴더 = path.join(사본, 'docs', '오리진', '판');
+  fs.mkdirSync(판폴더, { recursive: true });
+  fs.writeFileSync(path.join(판폴더, '261201-LAB-old-card.md'), 장글({ 차례: 2, 만든날: '2026-12-01' }));
+  fs.writeFileSync(path.join(판폴더, 'README.md'), '# 판\n');
+  깃(사본, 'add', '-A');
+  깃(사본, 'commit', '-m', '옛 장');
+  깃(사본, 'push', 'origin', 'master');
+  // 다른 사본이 새 장을 올렸고, 이 사본은 아직 따라가지 않았다
+  const 다른 = path.join(뿌리, '다른');
+  깃(뿌리, 'clone', 원본, 다른);
+  fs.writeFileSync(path.join(다른, 'docs', '오리진', '판', '261202-PULSE-new-card.md'), 장글({ 부서: 'PULSE', 차례: 1 }));
+  fs.mkdirSync(path.join(다른, 'docs', '오리진', '판', '묶음'), { recursive: true });
+  fs.writeFileSync(path.join(다른, 'docs', '오리진', '판', '묶음', '261202-LAB-nested-card.md'), 장글());
+  깃(다른, 'add', '-A');
+  깃(다른, 'commit', '-m', '새 장');
+  깃(다른, 'push', 'origin', 'master');
+
+  assert.deepEqual(판.다음({ 폴더: 판폴더, 저장소: 사본, 수: 10, 현재ms: 지금 }).장.map((x) => x.id), ['261201-LAB-old-card']);
+  const 원격 = 판.다음({ 폴더: 판폴더, 저장소: 사본, 원격: true, 수: 10, 현재ms: 지금 });
+  assert.equal(원격.출처, 'origin/master');
+  assert.deepEqual(원격.안내, []);
+  assert.deepEqual(원격.장.map((x) => x.id), ['261202-PULSE-new-card', '261201-LAB-old-card'], '판 바로 아래의 장만, README와 하위 폴더는 빼고');
+  assert.ok(원격.장[0].경로.startsWith('origin/master:docs/오리진/판/'));
+  assert.equal(fs.existsSync(path.join(판폴더, '261202-PULSE-new-card.md')), false, '받아 오기만 하고 이 사본의 파일은 건드리지 않는다');
+
+  const 환경 = { SYNK_ORIGIN_BOARD_GIT: 사본 };
+  const c = 실행(['다음', '--원격', '--수', '1'], 판폴더, 환경);
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /^\[다음\] 집을 장 1개\n1\. 261202-PULSE-new-card {2}PULSE/);
+  const 보 = JSON.parse(실행(['보기', '--원격', '--json'], 판폴더, 환경).stdout);
+  assert.deepEqual([보.출처, 보.장.length], ['origin/master', 2]);
+  assert.equal(실행(['점검', '--원격', '261202-PULSE-new-card'], 판폴더, 환경).status, 0);
+  assert.equal(실행(['점검', '261202-PULSE-new-card'], 판폴더, 환경).status, 1, '이 사본에는 아직 없는 장');
+  assert.equal(JSON.parse(실행(['숫자', '--원격', '--json'], 판폴더, 환경).stdout).장수, 2);
+
+  // origin이 없는 저장소, 없는 자리: 이 사본의 판으로 읽고 첫 줄에 알린다(json이면 stderr와 안내 칸)
+  const 외딴 = path.join(뿌리, '외딴');
+  깃(뿌리, 'init', '-b', 'master', 외딴);
+  for (const 자리 of [외딴, path.join(뿌리, '없는-자리')]) {
+    const f = 실행(['다음', '--원격'], 판폴더, { SYNK_ORIGIN_BOARD_GIT: 자리 });
+    assert.equal(f.status, 0, f.stderr);
+    assert.match(f.stdout, /^원격을 못 읽어 이 사본의 판으로 봄\n\[다음\] 집을 장 1개\n1\. 261201-LAB-old-card/);
+  }
+  const fj = 실행(['보기', '--원격', '--json'], 판폴더, { SYNK_ORIGIN_BOARD_GIT: 외딴 });
+  assert.equal(fj.status, 0);
+  assert.deepEqual(JSON.parse(fj.stdout).안내, ['원격을 못 읽어 이 사본의 판으로 봄']);
+  assert.match(fj.stderr, /원격을 못 읽어 이 사본의 판으로 봄/);
+
+  // 쓰는 명령은 --원격을 받지 않는다
+  for (const args of [
+    ['새로', 'LAB', 'some-card', '--제목', '제목', '--원격'],
+    ['상태', '261201-LAB-old-card', '만드는중', '--누가', '구현', '--원격'],
+    ['적기', '261201-LAB-old-card', '--글', '메모', '--원격'],
+  ]) {
+    const w = 실행(args, 판폴더, 환경);
+    assert.equal(w.status, 2, args.join(' '));
+    assert.match(w.stderr, /--원격은 읽는 명령\(보기, 다음, 점검, 숫자\)에만 쓴다/);
+  }
+  assert.deepEqual(fs.readdirSync(판폴더).sort(), ['261201-LAB-old-card.md', 'README.md']);
+});
+
+test('놓음: 만드는중 · 검수중에만 받고, 마지막 줄이 놓음이면 다음이 시간을 따지지 않고 바로 이어받기로 낸다', (t) => {
+  const 폴더 = 임시판(t);
+  const 이른기록 = ['- 2026-12-02 08:00 기획: 기획됨 — 새로 만듦', '- 2026-12-02 10:45 구현 · 1회차: 만드는중'];
+  // 10:45에 집고 12:44에 못 끝낸 채 손을 뗌
+  장쓰기(폴더, '261202-LAB-let-go', { 상태: '만드는중', 차례: 2, 기록: 이른기록 });
+  판.적기({ 폴더, id: '261202-LAB-let-go', 놓음: true, 글: '컷 3까지 했고 컷 4 지시문이 남음', 누가: '구현 · 1회차', 현재ms: 한국시각('2026-12-02T12:44:00') });
+  assert.ok(읽기(폴더, '261202-LAB-let-go').endsWith('- 2026-12-02 12:44 구현 · 1회차: 놓음 — 컷 3까지 했고 컷 4 지시문이 남음\n'));
+  // 같은 때 적음만 남긴 장은 문턱(3시간) 안이라 아직 안 나온다
+  장쓰기(폴더, '261202-LAB-just-note', { 상태: '만드는중', 차례: 1, 기록: [...이른기록, '- 2026-12-02 12:44 구현 · 1회차: 적음 — 중간 메모'] });
+
+  const 곧 = 판.다음({ 폴더, 수: 10, 현재ms: 한국시각('2026-12-02T12:50:00') });
+  assert.deepEqual(곧.장.map((x) => [x.id, x.이어받기, x.끊긴상태, x.놓임]), [['261202-LAB-let-go', true, '만드는중', true]]);
+  const 세시간뒤 = 판.다음({ 폴더, 수: 10, 현재ms: 한국시각('2026-12-02T15:45:00') });
+  assert.deepEqual(세시간뒤.장.map((x) => [x.id, x.놓임]), [['261202-LAB-just-note', false], ['261202-LAB-let-go', true]], '조용한 장은 3시간이 지나야 나오고, 순서는 차례대로');
+
+  // 다음 회차가 집어 적음을 남기면 더는 바로 나오지 않는다
+  판.적기({ 폴더, id: '261202-LAB-let-go', 글: '이어받음', 누가: '구현 · 2회차', 현재ms: 한국시각('2026-12-02T12:55:00') });
+  assert.deepEqual(판.다음({ 폴더, 수: 10, 현재ms: 한국시각('2026-12-02T13:00:00') }).장, []);
+
+  // 검수중에도 받고, 그 밖의 상태와 버림에는 받지 않는다
+  장쓰기(폴더, '261202-LAB-review-let-go', { 상태: '검수중' });
+  assert.equal(판.적기({ 폴더, id: '261202-LAB-review-let-go', 놓음: true, 글: '카본 한도로 멈춤', 현재ms: 지금 }).종류, '놓음');
+  for (const 상태 of ['설계중', '유호님께', '기획됨', '반영됨', '닫음', '보류', '버림']) {
+    const id = `261202-LAB-no-let-go-${판.상태목록.indexOf(상태)}`;
+    장쓰기(폴더, id, { 상태 });
+    assert.equal(거절코드(() => 판.적기({ 폴더, id, 놓음: true, 글: '놓음' })), 3, 상태);
+  }
+  assert.equal(거절코드(() => 판.적기({ 폴더, id: '261202-LAB-let-go', 놓음: true, 지적: true, 글: '둘' })), 2);
+
+  // CLI: 날짜와 상관없이 놓음 장만 있는 판으로 출력 꼴을 본다
+  const 둘째 = 임시판(t);
+  장쓰기(둘째, '261202-LAB-let-go', { 상태: '만드는중', 기록: 이른기록 });
+  const 적 = 실행(['적기', '261202-LAB-let-go', '--놓음', '--글', '컷 4가 남음', '--누가', '구현 · 1회차'], 둘째);
+  assert.equal(적.status, 0, 적.stderr);
+  assert.equal(적.stdout.trim(), '261202-LAB-let-go(만드는중): 놓음 한 줄을 적었다');
+  assert.match(실행(['다음'], 둘째).stdout, /^\[다음\] 집을 장 1개\n1\. 이어받기\(만드는중, 놓음, 마지막 기록 \d{4}-\d{2}-\d{2} \d{2}:\d{2}\) {2}261202-LAB-let-go/);
+  assert.equal(실행(['적기', '261202-LAB-let-go', '--놓음', '--설계검토', '--글', 'x'], 둘째).status, 2);
+});
+
+test('크기 중간 · 큼은 설계 검토 기록이 있어야 만들기 시작하고, 다음은 그 기록이 없는 장을 뺀다', (t) => {
+  const 폴더 = 임시판(t);
+  const 새 = 판.새로({ 폴더, 부서: 'PULSE', slug: 'mid-feature', 제목: '중간 크기 기능', 크기: '중간', 현재ms: 지금 });
+  assert.equal(새.크기, '중간');
+  장쓰기(폴더, '261202-PULSE-mid-card', { 크기: '중간', 차례: 1 });
+  장쓰기(폴더, '261202-PULSE-small-card', { 차례: 2 });
+
+  const 전 = 판.다음({ 폴더, 수: 10, 현재ms: 지금 });
+  assert.deepEqual(전.장.map((x) => x.id), ['261202-PULSE-small-card']);
+  const 뺀 = 전.뺀것.find((x) => x.id === '261202-PULSE-mid-card');
+  assert.deepEqual(뺀.까닭, ['설계 검토 기록이 없다']);
+  assert.match(오류잡기(() => 판.상태옮기기({ 폴더, id: '261202-PULSE-mid-card', 새상태: '만드는중', 누가: '구현', 현재ms: 지금 })).message, /크기 중간인 장은 설계 검토 기록\(적기 --설계검토\)이 있어야/);
+
+  const r = 판.적기({ 폴더, id: '261202-PULSE-mid-card', 설계검토: true, 글: 'Fable: 데이터 칸 하나 줄이고 시험 계획 더함', 누가: 'Fable', 현재ms: 지금 });
+  assert.equal(r.기록줄, '- 2026-12-02 12:00 Fable: 설계검토 — Fable: 데이터 칸 하나 줄이고 시험 계획 더함');
+  const 진 = 판.점검({ 폴더, ids: ['261202-PULSE-mid-card'] }).장[0];
+  assert.deepEqual([진.까닭, 진.경고], [[], []], '설계검토 줄은 상태 줄로도, 꼴이 다른 줄로도 보지 않는다');
+  assert.deepEqual(판.다음({ 폴더, 수: 10, 현재ms: 지금 }).장.map((x) => x.id), ['261202-PULSE-mid-card', '261202-PULSE-small-card']);
+  // 중간은 유호님을 기다리지 않는다
+  assert.equal(판.상태옮기기({ 폴더, id: '261202-PULSE-mid-card', 새상태: '만드는중', 누가: '구현', 현재ms: 지금 }).새상태, '만드는중');
+
+  // 설계검토는 설계중 · 유호님께 · 기획됨 · 보류에서만 받는다
+  for (const 상태 of 판.상태목록) {
+    const id = `261202-LAB-review-at-${판.상태목록.indexOf(상태)}`;
+    장쓰기(폴더, id, { 상태 });
+    const 부르기 = () => 판.적기({ 폴더, id, 설계검토: true, 글: '설계 검토' });
+    if (['설계중', '유호님께', '기획됨', '보류'].includes(상태)) assert.equal(부르기().종류, '설계검토', 상태);
+    else assert.equal(거절코드(부르기), 3, 상태);
+  }
+  const c = 실행(['적기', '261202-LAB-review-at-3', '--설계검토', '--글', 'x'], 폴더);
+  assert.equal(c.status, 3);
+  assert.match(c.stderr, /^거절: --설계검토는 설계중, 유호님께, 기획됨, 보류인 장에만 적는다\(지금 만드는중\)/);
+});
+
+test('--검수묶음은 검수중에서 나갈 때만 받고 기록 줄에 남긴다', (t) => {
+  const 폴더 = 임시판(t);
+  장쓰기(폴더, '261202-LAB-bundle', { 상태: '만드는중' });
+  assert.equal(거절코드(() => 판.상태옮기기({ 폴더, id: '261202-LAB-bundle', 새상태: '검수중', 누가: '구현', 검수묶음: 'lab-bundle-1' })), 3);
+  판.상태옮기기({ 폴더, id: '261202-LAB-bundle', 새상태: '검수중', 누가: '구현', 현재ms: 지금 });
+  const c = 실행(['상태', '261202-LAB-bundle', '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본 → Fable', '--검수묶음', 'lab-bundle-1'], 폴더);
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(읽기(폴더, '261202-LAB-bundle'), / 검수: 반영됨 — 검수 「첫 검수 통과」 검수자 「카본 → Fable」 검수묶음 「lab-bundle-1」\n$/);
+  const 장 = 판.장불러오기(path.join(폴더, '261202-LAB-bundle.md'));
+  assert.equal(장.기록[장.기록.length - 1].덧말.검수묶음, 'lab-bundle-1');
+});
+
+test('잘못된 id와 틀린 쓰는 법은 끝 코드 2이고 장을 건드리지 않으며, 같은 id 새로 만들기는 3이다', (t) => {
+  const 폴더 = 임시판(t);
+  장쓰기(폴더, '261202-LAB-ok');
+  const 원래 = 읽기(폴더, '261202-LAB-ok');
+  for (const id of ['261202-lab-ok', '261302-LAB-ok', '261202-LAB-OK', '261202-LAB-ab', '261202-LAB--ok', '261202-LAB-ok-', '261202-HR-ok', '26120-LAB-ok', '261202-LAB-ok_x', `261202-LAB-${'a'.repeat(41)}`]) {
+    assert.equal(판.id풀기(id), null, id);
+    assert.equal(거절코드(() => 판.상태옮기기({ 폴더, id, 새상태: '만드는중', 누가: '구현' })), 2, id);
+  }
+  assert.deepEqual(판.id풀기('261202-전체-board-tool'), { 날: '2026-12-02', 부서: '전체', slug: 'board-tool' });
+  assert.ok(판.id풀기(`261202-LAB-${'a'.repeat(40)}`));
+  assert.ok(판.id풀기('261202-LAB-a1b'));
+
+  const 경우 = [
+    [[]],
+    [['몰라']],
+    [['보기', '--모름']],
+    [['보기', '--상태', '끝남']],
+    [['보기', '--부서', 'HR']],
+    [['보기', '남는인자']],
+    [['다음', '--수', '0']],
+    [['다음', '--수']],
+    [['숫자', '--일수', 'abc']],
+    [['점검', 'bad-id']],
+    [['새로', 'LAB']],
+    [['새로', 'LAB', 'Bad_Slug', '--제목', '제목']],
+    [['새로', 'HR', 'good-slug', '--제목', '제목']],
+    [['새로', 'LAB', 'good-slug']],
+    [['새로', 'LAB', 'good-slug', '--제목', '  ']],
+    [['새로', 'LAB', 'good-slug', '--제목', '제목', '--크기', '거대']],
+    [['새로', 'LAB', 'good-slug', '--제목', '제목', '--상태', '만드는중']],
+    [['새로', 'LAB', 'good-slug', '--제목', '제목', '--차례', '0']],
+    [['상태', '261202-LAB-ok', '만드는중']],
+    [['상태', '261202-LAB-ok', '끝남', '--누가', '구현']],
+    [['상태', '261202-LAB-nope', '만드는중', '--누가', '구현']],
+    [['상태', 'bad-id', '만드는중', '--누가', '구현']],
+    [['상태', '261202-LAB-ok', '만드는중', '--누가', '구현', '--검수', '대충 통과']],
+    [['상태', '261202-LAB-ok', '만드는중', '--누가', '구현', '--유호님', '봤음']],
+    [['상태', '261202-LAB-ok', '만드는중', '--누가', '구현', '--글', '두\n줄']],
+    [['상태', '261202-LAB-ok', '--누가', '구현']],
+  ];
+  for (const [args] of 경우) {
+    const c = 실행(args, 폴더);
+    assert.equal(c.status, 2, `${args.join(' ')} → ${c.status}: ${c.stdout}${c.stderr}`);
+    assert.ok(c.stderr.trim(), `${args.join(' ')}: 까닭이 없다`);
+  }
+  assert.equal(읽기(폴더, '261202-LAB-ok'), 원래);
+  assert.deepEqual(fs.readdirSync(폴더), ['261202-LAB-ok.md']);
+
+  // CLI 새로: 같은 id를 두 번 만들면 두 번째는 거절(3)
+  const 첫 = 실행(['새로', 'LAB', 'good-slug', '--제목', '좋은 장', '--차례', '4', '--크기', '큼'], 폴더);
+  assert.equal(첫.status, 0, 첫.stderr);
+  const 새경로 = /: (.+\.md)$/.exec(첫.stdout.trim())[1];
+  assert.match(path.basename(새경로), /^\d{6}-LAB-good-slug\.md$/);
+  assert.match(fs.readFileSync(새경로, 'utf8'), /- 크기: 큼\n- 차례: 4\n/);
+  const 둘 = 실행(['새로', 'LAB', 'good-slug', '--제목', '좋은 장'], 폴더);
+  assert.equal(둘.status, 3);
+  assert.match(둘.stderr, /^거절: 같은 id의 장이 이미 있다/);
+});
+
+test('CLI 한 바퀴: 새로 → 채우기 → 만드는중 → 검수중 → 반영됨 → 닫음, 보기와 점검이 따라온다', (t) => {
+  const 폴더 = 임시판(t);
+  const 새 = 실행(['새로', 'PULSE', 'reel-hook', '--제목', '첫 3초 고리 릴스'], 폴더);
+  assert.equal(새.status, 0, 새.stderr);
+  const 경로 = /: (.+\.md)$/.exec(새.stdout.trim())[1];
+  const id = path.basename(경로, '.md');
+  assert.equal(실행(['상태', id, '만드는중', '--누가', '구현'], 폴더).status, 3, '빈 장은 만들기 시작할 수 없다');
+
+  // 기획이 채운다(머리와 기록은 그대로 두고 절만 채움)
+  const 채움 = fs.readFileSync(경로, 'utf8')
+    .replace('## 한 문장\n', '## 한 문장\n\n사장님이 첫 3초에 멈추는 릴스를 받는다.\n')
+    .replace('## 근거\n', '## 근거\n\n- https://example.com/hook-study 첫 3초 이탈 자료\n')
+    .replace('## 참고할 최고 사례\n', '## 참고할 최고 사례\n\n- https://example.com/award 칸 라이언즈 수상작\n')
+    .replace('## 만들 것\n', '## 만들 것\n\n- 마린이 나오는 15초 릴스 한 편\n')
+    .replace('## 완료 조건\n', '## 완료 조건\n\n- [ ] 첫 3초 안에 고리\n- [ ] 마감 검수 통과\n- [ ] 자막이 얼굴을 가리지 않음\n\n검수 행: 콘텐츠\n')
+    .replace('## 재는 값\n', '## 재는 값\n\n- 3초 시청 유지율\n');
+  fs.writeFileSync(경로, 채움);
+  assert.equal(실행(['점검', id], 폴더).status, 0);
+
+  for (const [args, 기대] of [
+    [['상태', id, '만드는중', '--누가', '구현 · 1회차'], 0],
+    [['상태', id, '검수중', '--누가', '구현 · 1회차', '--결과', 'docs/마케팅/x/최종.mp4'], 0],
+    [['상태', id, '반영됨', '--누가', '구현 · 1회차'], 3],
+    [['상태', id, '반영됨', '--누가', '검수 · 1회차', '--검수', '첫 검수 통과', '--글', '마감 검수 표 그대로'], 3],
+    [['상태', id, '반영됨', '--누가', '검수 · 1회차', '--검수', '첫 검수 통과', '--검수자', 'Fable 마감작업', '--글', '마감 검수 표 그대로'], 0],
+    [['적기', id, '--글', '유호님: 끝 자막 한 글자 고침, 그 자리에서 고쳤음', '--지적'], 0],
+    [['상태', id, '닫음', '--누가', '총괄'], 0],
+    [['상태', id, '만드는중', '--누가', '총괄', '--글', '다시'], 3],
+  ]) {
+    const c = 실행(args, 폴더);
+    assert.equal(c.status, 기대, `${args.join(' ')}: ${c.stdout}${c.stderr}`);
+  }
+  const 끝글 = fs.readFileSync(경로, 'utf8');
+  const 기록줄 = 끝글.split('## 기록\n\n')[1].trim().split('\n');
+  assert.equal(기록줄.length, 6);
+  assert.match(기록줄[0], /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} 기획: 기획됨 — 새로 만듦$/);
+  assert.match(기록줄[2], / 구현 · 1회차: 검수중 — 결과 「docs\/마케팅\/x\/최종\.mp4」$/);
+  assert.match(기록줄[3], / 검수 · 1회차: 반영됨 — 검수 「첫 검수 통과」 검수자 「Fable 마감작업」 마감 검수 표 그대로$/);
+  assert.match(기록줄[4], / 총괄: 지적 — 유호님: 끝 자막 한 글자 고침, 그 자리에서 고쳤음$/);
+  assert.match(기록줄[5], / 총괄: 닫음$/);
+  assert.match(끝글, /- 상태: 닫음\n[\s\S]*- 결과: docs\/마케팅\/x\/최종\.mp4\n- 검수: 첫 검수 통과\n/);
+
+  assert.match(실행(['보기'], 폴더).stdout, /보일 장 없음/);
+  const 전부 = JSON.parse(실행(['보기', '--상태', '전부', '--json'], 폴더).stdout);
+  assert.deepEqual(전부.장.map((x) => [x.id, x.상태, x.검수]), [[id, '닫음', '첫 검수 통과']]);
+  assert.equal(실행(['점검'], 폴더).status, 0);
+});
