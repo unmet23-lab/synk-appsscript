@@ -374,11 +374,11 @@ test('남은 닫기를 기다리는 동안 누른 멈춤도 바로 듣는다(검
   assert.deepEqual(v.notice,{code:'CANCELLED',counted:false});
 });
 
-test('하루 넘은 닫기는 서버가 잊었으니 보내지 않고 버린다(검수 F3)', async () => {
+test('한 달 넘게 못 보낸 닫기는 버려 장부가 영영 막히지 않는다(검수 F3, -b P3)', async () => {
   const t=await setup();
   await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
   const dir=path.dirname(await findFile(t.userData,'list.json'));
-  await fs.writeFile(path.join(dir,'finish.json'),JSON.stringify({list:[{ticket:'old-1',ok:false,at:Date.now()-25*60*60*1000}]}));
+  await fs.writeFile(path.join(dir,'finish.json'),JSON.stringify({list:[{ticket:'old-1',ok:false,at:Date.now()-31*24*60*60*1000}]}));
   const again=createSolioBizplan({userData:t.userData,server:t.server,current:()=>t.a});
   const before=t.server.calls.filter(c=>c[0]==='finish').length;
   await until(async()=>{await again.snapshot(t.a);return !(await findFile(t.userData,'finish.json'));});

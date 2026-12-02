@@ -20,7 +20,8 @@ const DATA_EXT=new Set(['.txt','.md','.csv','.docx','.xlsx']);
 const LOCKED_EXT=new Set(['.doc','.docm']);
 const MAX_FREE_CHARS=50000,MAX_DROP=20,FREE_TTL=60_000;
 // 늦은 닫기(finish): 서버는 닫힌 표 8개까지 늦은 finish를 받는다(회사 solio-bizplan-review.mjs). 다시 보내기는 30초에 한 번까지
-const KEEP_LATE=8,LATE_RETRY=30_000,LATE_MAX_AGE=24*60*60*1000;
+// 회사 서버는 계정마다 최근에 닫힌 표 8개를 시간 제한 없이 남긴다(solio-bizplan-review.mjs KEEP_SHUT). 장부가 영영 막히지 않게 한 달 넘은 표만 버린다
+const KEEP_LATE=8,LATE_RETRY=30_000,LATE_MAX_AGE=30*24*60*60*1000;
 // 계정 폴더 안의 장부 파일(늦은 닫기, 목록 되돌리기)은 로그아웃 뒤에도 그 계정 칸에 쓴다. 다른 계정의 파일을 건드리지 않는다
 const always=()=>true;
 const fail=code=>Object.assign(new Error(code),{code});
@@ -209,7 +210,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
       if(same(member)()){
         try{const r=await api.finish(opened.ticket,ok);counted=r.counted===true;if(r.free){s.free={at:now(),value:{free:r.free,ready:true,maxChars:MAX_FREE_CHARS}};s.freeSeq++;}}
         catch(e){if(e.code!=='TICKET')await keepLate(member,{ticket:opened.ticket,ok,at:now()});void refreshFree(member,{force:true});}
-      }else await keepLate(member,{ticket:opened.ticket,ok,at:now()});
+      }else await keepLate(member,{ticket:opened.ticket,ok,at:now()},{soon:true});
       if(s.ac===ac){s.ac=null;s.busy=null;s.notice=ok?null:{code,counted};s.noticeTicket=s.notice?{ticket:opened.ticket,notice:s.notice}:null;}
       ping();
     })();
@@ -232,12 +233,24 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     try{const v=await store.readJson(path.join(dirOf(member),'finish.json'));return Array.isArray(v?.list)?v.list.filter(x=>x&&typeof x.ticket==='string'&&x.ticket&&x.ticket.length<=200&&typeof x.ok==='boolean'):[];}
     catch(e){return e.code==='BROKEN'?[]:null;}
   }
-  async function keepLate(member,item){
-    await store.line(member,async()=>{
-      const list=((await readLate(member))||[]).filter(x=>x.ticket!==item.ticket);list.push(item);
-      await store.writeJson(dirOf(member),'finish.json',{list:list.slice(-KEEP_LATE)},always);
-    }).catch(()=>{});
-    slot(member).late=true;
+  async function keepLate(member,item,{soon=false}={}){
+    const s=slot(member);
+    // 로그인이 바뀌어 남긴 표는 서버 탓이 아니라 그 계정이 돌아오면 바로 보낸다(30초 기다림 없이)
+    if(soon)s.lateAt=0;
+    s.lateMem=[...(s.lateMem||[]).filter(x=>x.ticket!==item.ticket),item].slice(-KEEP_LATE);
+    s.late=true;
+    await store.line(member,()=>flushLateMem(member)).catch(()=>{});
+  }
+  /* 들고 있는 닫기(lateMem)를 장부에 합쳐 쓴다. 장부를 읽지 못하면 덮어쓰지 않고 다음에 다시 한다. store.line 안에서 부른다 */
+  async function flushLateMem(member,{drop=null}={}){
+    const s=slot(member),file=await readLate(member);
+    if(!file)return false;
+    const mem=s.lateMem||[],seen=new Set();
+    const list=[...file,...mem].reverse().filter(x=>!seen.has(x.ticket)&&seen.add(x.ticket)).reverse().filter(x=>!drop||!drop.has(x.ticket)).slice(-KEEP_LATE);
+    if(list.length)await store.writeJson(dirOf(member),'finish.json',{list},always);
+    else await io.rm(path.join(dirOf(member),'finish.json'),{force:true});
+    s.lateMem=[];s.late=list.length>0;
+    return true;
   }
   /* 남은 닫기를 차례로 다시 보낸다. 받은 counted와 남은 수로 그 표의 알림과 판을 맞춘다. 서버가 그 표를 모르면(TICKET) 버린다 */
   function sendLate(member,{force=false}={}){
@@ -246,13 +259,14 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     if(s.late===false||!same(member)()||(!force&&now()-(s.lateAt||0)<LATE_RETRY))return Promise.resolve();
     s.lateAt=now();
     s.lateRun=(async()=>{
-      const list=await readLate(member);
-      if(!list)return;
+      const file=await readLate(member);
+      if(!file)return;
+      const mem=s.lateMem||[],list=[...file,...mem.filter(x=>!file.some(y=>y.ticket===x.ticket))];
       if(!list.length){s.late=false;return;}
       const sent=new Set();let changed=false;
       for(const x of list){
         if(!same(member)())break;
-        // 하루 넘은 표는 서버가 이미 잊었다(닫힌 표 8개까지만 받는다). 맨 앞에 남아 뒤 표를 막지 않게 버린다(검수 F3)
+        // 한 달 넘게 못 보낸 표는 버린다. 맨 앞에 남아 뒤 표를 영영 막지 않게 한다(검수 F3, -b P3)
         if(!Number.isFinite(x.at)||now()-x.at>LATE_MAX_AGE){sent.add(x.ticket);continue;}
         try{
           const r=await api.finish(x.ticket,x.ok);sent.add(x.ticket);changed=true;
@@ -260,13 +274,9 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
           if(s.noticeTicket?.ticket===x.ticket&&s.notice===s.noticeTicket.notice){s.notice={...s.notice,counted:r.counted===true};s.noticeTicket={ticket:x.ticket,notice:s.notice};}
         }catch(e){if(e.code==='TICKET'){sent.add(x.ticket);continue;}break;}
       }
-      if(!sent.size)return;
-      await store.line(member,async()=>{
-        const keep=((await readLate(member))||[]).filter(x=>!sent.has(x.ticket));
-        if(keep.length)await store.writeJson(dirOf(member),'finish.json',{list:keep},always);
-        else await io.rm(path.join(dirOf(member),'finish.json'),{force:true});
-        s.late=keep.length>0;
-      }).catch(()=>{});
+      if(!sent.size&&!mem.length)return;
+      // 보낸 표만 빼고 장부에 다시 쓴다. 장부를 읽지 못하면 아무것도 지우지 않는다(-b 검수 P2)
+      await store.line(member,()=>flushLateMem(member,{drop:sent})).catch(()=>{});
       if(changed)ping();
     })().finally(()=>{s.lateRun=null;});
     return s.lateRun;

@@ -81,7 +81,7 @@ function resultBody(doc, sc) {
   if (sc.todo) out.push(h(doc, 'section', { class: 'sbz-card sbz-todo' }, orb(doc, true), h(doc, 'div', {},
     h(doc, 'p', { class: 'sbz-line' }, sc.todo.line), h(doc, 'p', { class: 'sbz-detail' }, sc.todo.names), link(doc, sc.todo.label, 'human'),
     sc.todo.open ? h(doc, 'ul', { class: 'sbz-human' }, ...sc.todo.items.map(i => h(doc, 'li', { class: i.on ? 'on' : '', 'data-key': i.key }, h(doc, 'p', { class: 'sbz-line' }, i.say),
-      i.to ? [h(doc, 'p', { class: 'sbz-from' }, i.from), h(doc, 'p', { class: 'sbz-to' }, i.to)] : h(doc, 'p', { class: 'sbz-detail' }, i.then)))) : null)));
+      i.to ? [h(doc, 'p', { class: 'sbz-where sbz-tag' }, '지금 문장'), h(doc, 'p', { class: 'sbz-from' }, i.from), h(doc, 'p', { class: 'sbz-where sbz-tag' }, '고친 문장'), h(doc, 'p', { class: 'sbz-to' }, i.to)] : h(doc, 'p', { class: 'sbz-detail' }, i.then)))) : null)));
   out.push(h(doc, 'div', { class: 'sbz-boardbar' }, link(doc, sc.board.label, 'board')));
   if (sc.board.open) out.push(h(doc, 'table', { class: 'sbz-board' },
     h(doc, 'thead', {}, h(doc, 'tr', {}, h(doc, 'th', { scope: 'col' }, '항목'), ...sc.board.cols.map(c => h(doc, 'th', { scope: 'col' }, c)))),

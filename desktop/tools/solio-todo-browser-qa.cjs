@@ -223,12 +223,12 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     const downToHuman = "(()=>{const r=document.querySelector('#portal-entry [data-room=\"solio-bizplan\"]'),sc=r&&r.querySelector('.sbz'),h=r&&r.querySelector('.sbz-human');if(sc&&h)sc.scrollTop+=h.getBoundingClientRect().top-sc.getBoundingClientRect().top-24;return true;})()";
     const pdfRead = () => w.js(`(()=>{const r=document.querySelector('#portal-entry [data-room="solio-bizplan"]'),sc=r?.querySelector('.sbz');if(!r||!sc)return null;
       return {save:!!r.querySelector('[data-act="save"]'),none:[...r.querySelectorAll('.sbz-card > .sbz-line')].map(x=>x.textContent)[0]||'',
-        human:[...r.querySelectorAll('.sbz-human li .sbz-line')].map(x=>x.textContent),word:/Word에서/.test(r.textContent),preview:/미리 보기/.test(r.textContent),
+        human:[...r.querySelectorAll('.sbz-human li .sbz-line')].map(x=>x.textContent),tags:[...new Set([...r.querySelectorAll('.sbz-human .sbz-tag')].map(x=>x.textContent))],word:/Word에서/.test(r.textContent),preview:/미리 보기/.test(r.textContent),
         wide:document.documentElement.scrollWidth>innerWidth+1||sc.scrollWidth>sc.clientWidth+1};})()`);
     let pr = await pdfRead();
     check('bizplan 18 a PDF plan result offers no 받기 button, says where to copy the fixes, and points 직접 정할 것 at the file that made the PDF',
       s.biz && pr && !pr.save && pr.none === 'PDF에는 고친 문장을 바로 넣지 못해 새 파일을 만들지 않습니다. 고칠 문장은 아래 「직접 정할 것」에 모았습니다.'
-        && pr.human.some(x => /PDF를 만든 원본 파일에서 직접 고쳐야 합니다\.$/.test(x)) && !pr.word && !pr.preview && !pr.wide, pr);
+        && pr.human.some(x => /PDF를 만든 원본 파일에서 직접 고쳐야 합니다\.$/.test(x)) && pr.tags.join('|') === '지금 문장|고친 문장' && !pr.word && !pr.preview && !pr.wide, pr);
     await capture(w, 'bizplan-pdf-result-1440');
     await w.js(downToHuman);
     await wait(300);

@@ -109,6 +109,9 @@ html[data-motion="reduced"] :is(#portal-entry,#sbz-stage) .sbz .sbz-tally.rise .
 :is(#portal-entry,#sbz-stage) .sbz .sbz-from{margin-top:6px;font:400 16.5px/1.6 var(--serif);color:var(--off)}
 :is(#portal-entry,#sbz-stage) .sbz .sbz-to{margin-top:4px;font:400 16.5px/1.6 var(--serif);color:var(--meadow-soft)}
 :is(#portal-entry,#sbz-stage) .sbz .sbz-diffs li.kept .sbz-from{color:var(--soft)}
+/* 「직접 정할 것」의 지금 문장 / 고친 문장: 이름이 그 아래 문장에 붙고, 두 묶음 사이는 띄운다(색에 기대지 않고 글로 가른다) */
+:is(#portal-entry,#sbz-stage) .sbz .sbz-human .sbz-tag{margin-top:12px}
+:is(#portal-entry,#sbz-stage) .sbz .sbz-human .sbz-tag + .sbz-from,:is(#portal-entry,#sbz-stage) .sbz .sbz-human .sbz-tag + .sbz-to{margin-top:2px}
 :is(#portal-entry,#sbz-stage) .sbz .sbz-boardbar{margin-top:26px;padding-top:14px;border-top:1px solid var(--hair)}
 :is(#portal-entry,#sbz-stage) .sbz .sbz-board{width:100%;margin-top:10px;border-collapse:collapse;font:400 14px/1.45 var(--sans)}
 :is(#portal-entry,#sbz-stage) .sbz .sbz-board th,:is(#portal-entry,#sbz-stage) .sbz .sbz-board td{padding:10px 8px;border-bottom:1px solid var(--hair);text-align:center;font-weight:400}
