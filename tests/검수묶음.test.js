@@ -2831,7 +2831,7 @@ async function 가짜오픈AI(t, 처리, { 조직들 = ['synk.yuh'] } = {}) {
       const q = { 방법: req.method, url: req.url, 키: String(req.headers.authorization || '').replace(/^Bearer /, ''), 몸 };
       받은.push(q);
       const 답 = 처리(q) || { json: {} };
-      res.writeHead(답.상태 ?? 200, { 'Content-Type': 'application/json', 'x-request-id': 'req_fake' });
+      res.writeHead(답.상태 ?? 200, { 'Content-Type': 'application/json', 'x-request-id': 'req_fake', ...(답.머리 || {}) });
       res.end(JSON.stringify(답.json));
     });
   });
@@ -2862,7 +2862,9 @@ const 폴더글 = 폴더 => fs.readdirSync(폴더).filter(f => fs.statSync(path.
 test('GPT 명령 끝까지(12-02): 모든 Pro 계정이 100%면 API 크레딧 길로 같은 묶음을 받아 확인을 통과한다 — 키는 어디에도 남지 않고 구독 codex에 키 변수가 넘어가지 않는다', async t => {
   const api = await tool();
   const 가짜 = 가짜코덱스(t);
-  const o = await 가짜오픈AI(t, q => (q.방법 === 'POST' && q.url === '/v1/responses' ? { json: 묶음답응답(q.몸) } : { json: { deleted: true } }));
+  // 실제 서버처럼 응답마다 청구 조직 머리를 싣는다 — 미리 적어 둔 조직표(org-test-synk.yuh의 표)와 같은 조직이다(12-03 GA2)
+  const 조직머리 = { 'openai-organization': 'org-test-synk.yuh' };
+  const o = await 가짜오픈AI(t, q => (q.방법 === 'POST' && q.url === '/v1/responses' ? { 머리: 조직머리, json: 묶음답응답(q.몸) } : { 머리: 조직머리, json: { deleted: true } }));
   const r = 임시저장소(t, { 'a.js': 'export const a = 1;\n' }); r.쓰기('a.js', 'export const a = 2;\n');
   const x = await api.준비하기({ 이름: 'api-e2e', 폴더: path.join(r.뿌리, 'api-e2e'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
   const p = await 검수명령(['GPT', x.폴더], { ...o.env, FAKE_USED: '100', OPENAI_API_KEY: 'sk-test-envleak-0123456789', CODEX_API_KEY: 'sk-test-envleak2-0123456789' });
@@ -2883,6 +2885,10 @@ test('GPT 명령 끝까지(12-02): 모든 Pro 계정이 100%면 API 크레딧 �
   assert.equal(확인.status, 0, 확인.stdout); assert.equal(JSON.parse(확인.stdout).통과, true, '검수묶음.mjs 확인을 통과한다');
   const 장부 = fs.readFileSync(o.장부, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(l => l.단계 !== '조직표');
   assert.deepEqual(장부.map(l => l.단계), ['예약', '끝']); assert.equal(장부[1].USD, 결과.API크레딧.어림USD);
+  // 조직표 줄을 걸러내지 않은 장부 전체에서, 이 키지문의 조직표는 미리 적은 하나뿐이다 — 둘이 되면 다음 검수부터 이 키가 닫힌다(GA2)
+  const 키지문A = crypto.createHash('sha256').update(API키A).digest('hex').slice(0, 16);
+  const 표들 = new Set(fs.readFileSync(o.장부, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(l => l.키지문 === 키지문A && l.조직표).map(l => l.조직표));
+  assert.deepEqual([...표들], [crypto.createHash('sha256').update('org-test-synk.yuh').digest('hex').slice(0, 12)], '이 키의 조직표는 하나뿐이다');
   assert.match(p.출력, /API 크레딧으로 받은 묶음 A · synk\.yuh · 어림 \$/);
   const 모두 = [p.출력, p.알림, 폴더글(x.폴더), fs.readFileSync(o.장부, 'utf8')].join('\n');
   for (const 비밀 of [API키A, 'sk-test-envleak']) assert.equal(모두.includes(비밀), false, 비밀);
