@@ -27,18 +27,35 @@ function copyThresholds(value) {
  * recordConfirmedImport(event) is reserved for the native, user-confirmed .eml import.
  * close() releases the local database.
  *
- * Renderer contract: window.synkDesktop.billingAssistant, both calls asynchronous with no arguments.
- * snapshot()   -> {ok:true, subscriptions, totals, alerts} for the current login and local day.
+ * Renderer contract: window.synkDesktop.billingAssistant. All methods are asynchronous.
+ * snapshot()   -> {ok:true, subscriptions, totals, alerts, cursor} for the current login and local day.
+ * checkChanges(cursor) -> {ok:true, unchanged:true} or the new snapshot for the same login.
  * importMail() -> {ok:true, inserted, duplicates, ignored, cancelled?} after the native dialogs.
- * Either call can return {ok:false, code}. On logout or account switch, discard any pending response.
+ * On error each method returns {ok:false, code}. Discard pending responses after an account switch.
  */
 function openBillingAssistant(file) {
   const store = openBillingStore(file);
   let cached = null;
+  let revision = 0;
   function append(events) {
     const result = store.append(events);
     if (result.inserted) cached = null; // SQLite data_version tracks other connections only.
     return result;
+  }
+  function readSnapshot({asOf, highRenewalMinor, absoluteIncreaseMinor, percentIncrease} = {}, knownRevision) {
+    const options = {
+      asOf, percentIncrease,
+      highRenewalMinor: copyThresholds(highRenewalMinor),
+      absoluteIncreaseMinor: copyThresholds(absoluteIncreaseMinor)
+    };
+    // A commit after this observation can only cause an extra refresh.
+    const version = store.dataVersion();
+    if (!cached || cached.version !== version || !isDeepStrictEqual(cached.options, options)) {
+      cached = {version, options, result: readBillingLedger(store, options)};
+      revision++;
+    }
+    if (knownRevision === revision) return {unchanged:true};
+    return {revision, result:structuredClone(cached.result)};
   }
   return {
     ingest(mails) {
@@ -55,20 +72,8 @@ function openBillingAssistant(file) {
       if (event?.source !== 'manual') throw new TypeError('Expected a manually reviewed billing file');
       return append([event]);
     },
-    snapshot({asOf, highRenewalMinor, absoluteIncreaseMinor, percentIncrease} = {}) {
-      const options = {
-        asOf, percentIncrease,
-        highRenewalMinor: copyThresholds(highRenewalMinor),
-        absoluteIncreaseMinor: copyThresholds(absoluteIncreaseMinor)
-      };
-      // Read the version before the rows. A concurrent commit can at worst
-      // cause one extra replay, never tag older rows with a newer version.
-      const version = store.dataVersion();
-      if (!cached || cached.version !== version || !isDeepStrictEqual(cached.options, options)) {
-        cached = {version, options, result: readBillingLedger(store, options)};
-      }
-      return structuredClone(cached.result);
-    },
+    snapshot(options) { return readSnapshot(options).result; },
+    readSnapshot,
     close() {
       cached = null;
       store.close();

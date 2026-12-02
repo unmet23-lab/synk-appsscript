@@ -66,6 +66,37 @@ test('adapter to reopened snapshot projects only normalized metadata and replays
   }
 });
 
+test('billing data survives a process restart on a database path over 300 characters', t => {
+  const root = path.dirname(location(t));
+  const file = path.join(root, 'SYNK Desktop'.padEnd(100, 'a'), 'Platform profile'.padEnd(100, 'b'),
+    'BillingAssistant', 'a'.repeat(64), 'billing.sqlite');
+  assert.ok(path.isAbsolute(file) && file.length > 300, 'Expected an absolute database path over 300 characters');
+
+  const event = {...sample('deep-profile'), source:'manual'};
+  const day = {asOf:'2026-12-02'};
+  const api = openBillingAssistant(file);
+  let snapshot;
+  try {
+    assert.deepEqual(api.recordConfirmedImport(event), {inserted:1, duplicates:0});
+    snapshot = api.snapshot(day);
+    assert.equal(snapshot.totals[0].monthlyMinor, 2000);
+  } finally { api.close(); }
+  assert.ok(fs.statSync(file).isFile());
+
+  const restart = [
+    "const [modulePath, file, serialized, asOf] = process.argv.slice(1);",
+    "const api = require(modulePath).openBillingAssistant(file);",
+    "try {",
+    "  const result = api.recordConfirmedImport(JSON.parse(serialized));",
+    "  process.stdout.write(JSON.stringify({result, snapshot:api.snapshot({asOf})}));",
+    "} finally { api.close(); }",
+  ].join('\n');
+  const child = spawnSync(process.execPath, ['-e', restart, require.resolve('../src/billing-assistant-api.cjs'),
+    file, JSON.stringify(event), day.asOf], {encoding:'utf8', windowsHide:true});
+  assert.equal(child.status, 0, child.error?.message || child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout), {result:{inserted:0, duplicates:1}, snapshot});
+});
+
 test('writes project extra properties away and reject secrets in typed fields', t => {
   const store = openBillingStore(location(t));
   try {
@@ -86,6 +117,85 @@ test('batch validation and an ID collision both roll back earlier inserts', t =>
     assert.throws(() => store.append([sample('new'), {...sample('bad'), occurredOn:'2026-02-29'}]), /Invalid normalized/);
     assert.throws(() => store.append([sample('new'), {...sample('prior'), amountMinor:900}]), /Conflicting metadata/);
     assert.deepEqual(store.readEvents().map(e => e.mailId), [sample('prior').mailId]);
+  } finally { store.close(); }
+});
+
+test('warm event reads preserve ordering and caller isolation across commits and rollbacks', t => {
+  const store = openBillingStore(location(t));
+  const first = sample('warm-first'), second = sample('warm-second'), third = sample('warm-third');
+  try {
+    store.append([first]);
+    const held = store.readEvents();
+    held[0].amountMinor = 900;
+    held.length = 0;
+    assert.throws(() => store.append([second, {...first, amountMinor:900}]), /Conflicting metadata/);
+    assert.deepEqual(store.readEvents().map(event => [event.mailId, event.amountMinor]), [[first.mailId, 2000]]);
+
+    store.append([third, second, first]);
+    const ids = [first.mailId, second.mailId, third.mailId].sort();
+    assert.deepEqual(store.readEvents().map(event => event.mailId), ids);
+  } finally { store.close(); }
+  assert.throws(() => store.readEvents());
+});
+
+test('a cached event is updated, deleted or replaced by another SQLite connection', t => {
+  const file = location(t);
+  const first = sample('update'), removed = sample('delete'), replaced = sample('replace');
+  const store = openBillingStore(file);
+  const writer = new DatabaseSync(file);
+  try {
+    store.append([first, removed, replaced]);
+    assert.equal(store.readEvents().length, 3);
+
+    const changed = storedEvent({...first, amountMinor:2300});
+    const replacement = storedEvent({...replaced, occurredOn:'2026-12-03', amountMinor:2800});
+    writer.exec('BEGIN IMMEDIATE');
+    writer.prepare('UPDATE events SET metadata = ? WHERE mail_id = ?').run(JSON.stringify(changed), first.mailId);
+    writer.prepare('DELETE FROM events WHERE mail_id = ?').run(removed.mailId);
+    writer.prepare('INSERT OR REPLACE INTO events(mail_id, metadata) VALUES (?, ?)')
+      .run(replacement.mailId, JSON.stringify(replacement, null, 2));
+    assert.equal(store.readEvents().length, 3);
+    writer.exec('COMMIT');
+
+    const expected = [changed, replacement].sort((a, b) => a.mailId.localeCompare(b.mailId));
+    const events = store.readEvents();
+    assert.deepEqual(events, expected);
+    events[0].amountMinor = 1;
+    assert.deepEqual(store.readEvents(), expected);
+
+    writer.exec('BEGIN IMMEDIATE');
+    writer.prepare('DELETE FROM events WHERE mail_id = ?').run(first.mailId);
+    writer.exec('ROLLBACK');
+    assert.deepEqual(store.readEvents(), expected);
+  } finally {
+    writer.close();
+    store.close();
+  }
+});
+
+test('a ledger above the cache limit still persists and validates every event', t => {
+  const probe = new DatabaseSync(':memory:');
+  const statements = Object.getPrototypeOf(probe.prepare('SELECT 1'));
+  probe.close();
+  const all = statements.all;
+  let scans = 0;
+  t.mock.method(statements, 'all', function(...args) {
+    if (this.sourceSQL.startsWith('SELECT mail_id, metadata FROM events')) scans++;
+    return all.apply(this, args);
+  });
+
+  const store = openBillingStore(location(t));
+  try {
+    store.append(Array.from({length:10_000}, (_, n) => sample('limit-' + n)));
+    assert.equal(store.readEvents().length, 10_000);
+    assert.equal(store.readEvents().length, 10_000);
+    assert.equal(scans, 1);
+
+    assert.deepEqual(store.append([sample('above-limit')]), {inserted:1, duplicates:0});
+    assert.equal(store.readEvents().length, 10_001);
+    assert.equal(store.readEvents().length, 10_001);
+    assert.equal(scans, 3);
+    assert.deepEqual(store.append([sample('above-limit')]), {inserted:0, duplicates:1});
   } finally { store.close(); }
 });
 

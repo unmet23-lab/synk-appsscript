@@ -19,6 +19,102 @@ const renewal = (extra = {}) => event('forecast', '2026-02-01', {
   kind: 'renewal', nextBillingDate: '2026-02-28', ...extra,
 });
 
+for (const [paidOn, sameSubscription] of [
+  ['2026-02-12', false], ['2026-02-13', false], ['2026-02-14', true], ['2026-02-15', true],
+  ['2026-02-18', true], ['2026-02-19', false],
+]) {
+  test('unnamed marketplace price change due February 15, paid ' + paidOn, () => {
+    const plan = {service:'Apple', senderDomain:'apple.com', amountMinor:1000};
+    const original = event('january', '2026-01-15', {...plan, nextBillingDate:'2026-02-15'});
+    const receipt = event('february', paidOn, {...plan, amountMinor:1200});
+    const report = build([receipt,original]);
+    assert.equal(report.subscriptions.length, sameSubscription ? 1 : 2);
+    assert.equal(report.totals[0].monthlyMinor, sameSubscription ? 1200 : 2200);
+  });
+}
+
+test('a settled retry at a changed price inherits its recurring period only with matching evidence', () => {
+  const original = event('january', '2026-01-05', {amountMinor:1000});
+  const failed = event('decline', '2026-02-05', {kind:'payment_failed', cycle:null, amountMinor:1200, invoiceId:'DUE-2'});
+  const receipt = event('retry', '2026-02-06', {cycle:null, amountMinor:1200, invoiceId:'DUE-2'});
+  for (const attempt of [failed, {...failed,invoiceId:null}]) {
+    const result = build([receipt,original,attempt]);
+    const row = result.subscriptions[0];
+    assert.deepEqual([row.status,row.cycle,row.nextBillingDate], ['active','monthly','2026-03-06']);
+    assert.equal(result.totals[0].monthlyMinor, 1200);
+    assert.equal(ofType(result,'price_increase').length, 1);
+  }
+  for (const unrelated of [{...receipt,invoiceId:'OTHER'}, {...receipt,cycle:'once'},
+      {...receipt,invoiceId:null,amountMinor:1300}, {...receipt,invoiceId:null,currency:'EUR'},
+      {...receipt,invoiceId:'OTHER',amountMinor:1000}, {...receipt,invoiceId:null,amountMinor:1000}]) {
+    assert.equal(build([original,failed,unrelated]).subscriptions[0].status, 'past_due');
+  }
+  const lateCopy = {...failed, mailId:'late-decline', occurredOn:'2026-02-07'};
+  assert.equal(build([original,failed,receipt,lateCopy]).subscriptions[0].status, 'active');
+  const firstPaid = build([{...failed, cycle:'yearly'}, receipt]);
+  assert.equal(firstPaid.subscriptions[0].cycle, 'yearly');
+  assert.equal(firstPaid.totals[0].yearlyMinor, 1200);
+  const noInvoice = {...failed,invoiceId:null};
+  for (const [date,status] of [['2026-02-08','active'], ['2026-02-09','past_due'], ['2026-04-15','past_due']]) {
+    assert.equal(build([original,noInvoice,{...receipt,occurredOn:date}],date).subscriptions[0].status,status);
+  }
+  const delayed = {...receipt,occurredOn:'2026-04-15'};
+  assert.equal(build([original,failed,delayed],delayed.occurredOn).subscriptions[0].status,'active');
+});
+
+test('a past-due plan resumes with later bills at its recorded price even without a period or shared invoice', () => {
+  const jan = event('jan', '2026-01-05', {amountMinor:2000});
+  const fail = event('fail', '2026-02-05', {kind:'payment_failed', cycle:null, amountMinor:null, currency:null, invoiceId:null});
+  const feb = event('feb', '2026-02-09', {cycle:null, amountMinor:2000});
+  const mar = event('mar', '2026-03-09', {cycle:null, amountMinor:2000});
+  for (const attempt of [fail, {...fail, amountMinor:2000, currency:'USD'}]) {
+    const replaced = build([jan, attempt, feb], '2026-02-20');
+    const first = replaced.subscriptions[0];
+    assert.deepEqual([first.status, first.cycle, first.nextBillingDate, first.nextAmountMinor],
+      ['active', 'monthly', '2026-03-09', 2000]);
+    const result = build([mar, feb, attempt, jan], '2026-03-20');
+    const row = result.subscriptions[0];
+    assert.deepEqual([row.status, row.cycle, row.nextBillingDate, row.lastEventOn],
+      ['active', 'monthly', '2026-04-09', '2026-03-09']);
+    assert.equal(result.totals[0].monthlyMinor, 2000);
+    assert.deepEqual(result.alerts, []);
+  }
+  // A declined attempt at another price, or a plan known only from its failure, sets no price to match.
+  assert.equal(build([jan, {...fail, amountMinor:2500, currency:'USD'}, feb], '2026-02-20').subscriptions[0].status, 'past_due');
+  assert.equal(build([{...fail, amountMinor:2000, currency:'USD'}, feb], '2026-02-20').subscriptions[0].status, 'past_due');
+});
+
+test('a productless marketplace retry uses the outstanding invoice, not another app at the same price', () => {
+  const store = {service:'Google Play',senderDomain:'google.com'};
+  const first = event('first','2026-01-05',{...store,itemKey:'one',amountMinor:1000});
+  const other = event('other','2026-01-07',{...store,itemKey:'two',amountMinor:1200});
+  const failed = event('declined','2026-02-05',{...store,itemKey:'one',kind:'payment_failed',cycle:null,amountMinor:1200,invoiceId:'DUE'});
+  const receipt = event('paid','2026-02-06',{...store,itemKey:null,cycle:null,amountMinor:1200,invoiceId:'DUE'});
+  const result = build([first,other,failed,receipt]);
+  assert.equal(result.subscriptions.length,2);
+  const byItem = Object.fromEntries(result.subscriptions.map(row=>[row.itemKey,row]));
+  assert.equal(byItem.one.status,'active');
+  assert.equal(byItem.one.amountMinor,1200);
+  assert.equal(byItem.two.lastEventOn,other.occurredOn);
+  assert.equal(result.totals[0].monthlyMinor,2400);
+  assert.equal(build([first,{...failed,invoiceId:null},receipt]).subscriptions[0].status,'past_due');
+  const otherFailure = {...failed, mailId:'other-failure', itemKey:'two'};
+  const ambiguous = build([first,other,failed,otherFailure,receipt]);
+  assert.ok(ambiguous.subscriptions.every(row => row.status === 'past_due'));
+  assert.equal(ambiguous.totals[0].monthlyMinor,2200);
+});
+
+test('a matching overdue invoice can identify a previously unnamed store plan for subsequent bills', () => {
+  const apple = {service:'Apple',senderDomain:'apple.com',cycle:'monthly'};
+  const first = event('jan','2026-01-05',{...apple,amountMinor:1000});
+  const failed = event('decline','2026-02-05',{...apple,kind:'payment_failed',amountMinor:1200,invoiceId:'APPLE-DUE'});
+  const paid = event('paid','2026-02-06',{...apple,itemKey:'icloud',cycle:null,amountMinor:1200,invoiceId:'APPLE-DUE'});
+  const march = event('march','2026-03-06',{...apple,itemKey:'icloud',amountMinor:1500});
+  const rows = build([first,failed,paid]).subscriptions;
+  assert.deepEqual(rows.map(r=>[r.itemKey,r.status,r.amountMinor]),[['icloud','active',1200]]);
+  assert.equal(build([march,paid,first,failed],march.occurredOn).totals[0].monthlyMinor,1500);
+});
+
 test('월, 연, 분기를 통화별, 서비스별로 환산한다. 1회성 결제는 제외한다', () => {
   const events = [
     sample, { ...sample, accountKey: 'user-b', cycle: 'yearly', amountMinor: 60000 },
@@ -492,4 +588,29 @@ test('명시한 기준일과 유효 금액이 필요하고 정수 범위를 벗�
   assert.throws(() => build([{ ...sample, amountMinor: Number.MAX_SAFE_INTEGER }]), /safe integer/);
   assert.throws(() => build([], '2026-02-28', { highRenewalMinor: { USD: -1 } }), /threshold/);
   assert.throws(() => build([], '2026-02-28', { percentIncrease: NaN }), /percentIncrease/);
+});
+
+test('an early unnamed store renewal consumes its due date before matching another app', () => {
+  const plan = {service:'Apple', senderDomain:'apple.com', amountMinor:1000};
+  const original = event('january', '2026-01-15', {...plan, nextBillingDate:'2026-02-15'});
+  const paid = event('february', '2026-02-14', {...plan, amountMinor:1200});
+  const otherApp = event('other-app', '2026-02-16', {...plan, amountMinor:1500});
+  const first = build([original, paid], '2026-02-14').subscriptions[0];
+  assert.deepEqual([first.nextBillingDate, first.nextAmountMinor], ['2026-03-15', 1200]);
+  const resend = {...paid, mailId:'february-copy', occurredOn:'2026-02-16'};
+  const full = build([otherApp, resend, original, paid]);
+  assert.equal(full.subscriptions.length, 2);
+  assert.equal(full.totals[0].monthlyMinor, 2700);
+});
+
+test('an unnamed store receipt leaves a different forecast invoice and a later cycle intact', () => {
+  const plan = {service:'Apple', senderDomain:'apple.com', amountMinor:1000};
+  const original = event('january', '2026-01-15', {...plan, nextBillingDate:'2026-02-15'});
+  const notice = event('notice', '2026-02-05', {...plan, kind:'renewal', nextBillingDate:'2026-02-15'});
+  const early = event('other-invoice', '2026-02-14', plan);
+  const earlier = {...early, occurredOn:'2026-02-13'};
+  for (const history of [[original, notice, early], [original, earlier]]) {
+    const row = build(history, '2026-02-14').subscriptions[0];
+    assert.deepEqual([row.nextBillingDate, row.nextAmountMinor], ['2026-02-15', 1000]);
+  }
 });

@@ -86,3 +86,56 @@ test('the room shows a locally elapsed date and the next charge separately from 
     assert.ok(next.includes('예정 금액 ' + money('EUR', 25)), next);
   });
 });
+
+test('the empty list describes visible subscriptions even after storing a one-time receipt and reopening', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-billing-once-'));
+  const filename = path.join(directory, 'receipt.eml');
+  fs.writeFileSync(filename, eml('billing@figma.com', 'figma-once', 'Tue, 01 Dec 2026 13:03:00 +0900',
+    'Your Figma payment receipt', ['One-time purchase', 'Amount paid: USD 20.00', 'Invoice number: FIG-1171']));
+  const open = () => createLocalBilling({
+    root:path.join(directory,'ledger'), current:() => ({synk_user_id:'test-member',sessionGeneration:1}),
+    today:() => '2026-12-03', pick:() => filename, confirm:() => true
+  });
+  let local = open();
+  t.after(() => { local.close(); fs.rmSync(directory,{recursive:true,force:true}); });
+  const {mountBillingAssistant} = await import('../renderer/billing-assistant-view.mjs');
+  async function emptyMessage() {
+    const doc = {createElement:tag => new Element(tag,doc)};
+    const host = doc.createElement('section');
+    const view = mountBillingAssistant(host,local);
+    try {
+      await view.show('test-member');
+      return host.children.find(node => node.className === 'billing-details').firstChild.textContent;
+    } finally { view.dispose(); }
+  }
+  const empty = '표시할 구독이나 알림이 없습니다.';
+  assert.equal(await emptyMessage(), empty);
+  assert.equal((await local.importMail()).inserted, 1);
+  assert.equal(await emptyMessage(), empty);
+  local.close();
+  local = open();
+  assert.equal(await emptyMessage(), empty);
+  assert.equal((await local.importMail()).duplicates, 1);
+});
+
+test('the room puts imminent alerts first and recent history next, preserving ties and the source order', async t => {
+  const alerts = Object.freeze([
+    {type:'price_increase', service:'Old', date:'2026-10-05'},
+    {type:'double_charge', service:'Same date A', date:'2026-12-02'},
+    {type:'price_increase', service:'Same date B', date:'2026-12-02'},
+    {type:'trial_ending', service:'Next week', dueDate:'2026-12-10', daysUntil:7},
+    {type:'refund_review', service:'Yesterday', date:'2026-12-01'},
+    {type:'high_renewal', service:'Today', dueDate:'2026-12-03', daysUntil:0},
+    {type:'trial_ending', service:'Tomorrow A', dueDate:'2026-12-04', daysUntil:1},
+    {type:'high_renewal', service:'Tomorrow B', dueDate:'2026-12-04', daysUntil:1}
+  ]);
+  const doc = {createElement: tag => new Element(tag, doc)};
+  const host = doc.createElement('section');
+  const {mountBillingAssistant} = await import('../renderer/billing-assistant-view.mjs');
+  const view = mountBillingAssistant(host, {snapshot: () => ({ok:true, alerts})});
+  t.after(() => view.dispose());
+  await view.show('test-member');
+  const details = host.children.find(element => element.className === 'billing-details');
+  const rows = details.children.at(-1).children.map(child => child.textContent.split(' · ')[1]);
+  assert.deepEqual(rows, ['Today', 'Tomorrow A', 'Tomorrow B', 'Next week', 'Same date A', 'Same date B', 'Yesterday', 'Old']);
+});

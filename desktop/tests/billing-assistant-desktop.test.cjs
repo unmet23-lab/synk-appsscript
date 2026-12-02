@@ -8,7 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const {createDesktopBilling} = require('../src/billing-assistant-desktop.cjs');
 
-test('sandbox preload exposes only parameterless billing requests', async () => {
+test('sandbox preload accepts only an opaque change cursor alongside the two parameterless requests', async () => {
   const calls = [];
   let bridge;
   const electron = {
@@ -19,11 +19,17 @@ test('sandbox preload exposes only parameterless billing requests', async () => 
     require(name) { assert.equal(name, 'electron'); return electron; }
   });
   const billing = bridge.billingAssistant;
-  assert.deepEqual(Object.keys(billing).sort(), ['importMail','snapshot']);
+  assert.deepEqual(Object.keys(billing).sort(), ['checkChanges','importMail','snapshot']);
   const spoof = {authenticated:true, approved:true, accountId:'another-member', filePath:'untrusted.eml'};
   await billing.importMail(spoof);
   await billing.snapshot(spoof);
-  assert.deepEqual(calls, [['synk:billing-assistant-import'],['synk:billing-assistant-snapshot']]);
+  const cursor = {session:'00000000-0000-4000-8000-000000000001',revision:3};
+  await billing.checkChanges({...cursor,...spoof});
+  await billing.checkChanges(spoof);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['synk:billing-assistant-import'], ['synk:billing-assistant-snapshot'],
+    ['synk:billing-assistant-changes',cursor], ['synk:billing-assistant-changes',null]
+  ]);
 });
 
 test('manual import uses the owner window and defaults to cancel before writing', async t => {

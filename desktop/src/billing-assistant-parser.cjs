@@ -1,6 +1,6 @@
 'use strict';
 
-const { readMail } = require('./billing-assistant-mime.cjs');
+const { readMail, MAX_BYTES } = require('./billing-assistant-mime.cjs');
 const { createHash } = require('node:crypto');
 const { normalizeParsedEvent } = require('./billing-assistant-schema.cjs');
 const { identifyService, isProcessor, isMarketplace, isBillingSender } = require('./billing-assistant-catalog.cjs');
@@ -316,7 +316,10 @@ function parseBillingMail(mail) {
 // A file has no trusted transport envelope. Only a native user confirmation can
 // commit this candidate, and its source remains manual when it reaches disk.
 function parseManualCandidate(raw) {
-  if (!Buffer.isBuffer(raw)) return null;
+  if (!Buffer.isBuffer(raw) || raw.length > MAX_BYTES) return null;
+  // Some local editors prefix exported EML files with a UTF-8 signature. It is
+  // outside the message, including when the message needs a content-based ID.
+  if (raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf) raw = raw.subarray(3);
   const message = readMail({raw});
   if (!message) return null;
   const id = message.messageId || createHash('sha256').update(raw).digest('hex');

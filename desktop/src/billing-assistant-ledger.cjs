@@ -151,6 +151,32 @@ function cycleFromDue(e) {
 // Their amounts are not one price history.
 const comparable = group => !(isMarketplace(group.service) && !group.itemKey);
 
+function retriesFailedCharge(group, receipt) {
+  const failed = group.failedAttempt;
+  if (group.row.status !== 'past_due' || !failed || receipt.cycle === 'once' || !(receipt.amountMinor > 0)) return false;
+  if (failed.invoiceId && receipt.invoiceId) return failed.invoiceId === receipt.invoiceId;
+  // Without a shared invoice, a matching price from a later month could be a separate purchase.
+  return daysBetween(failed.occurredOn, receipt.occurredOn) <= 3 &&
+    Object.hasOwn(periods, group.row.cycle ?? failed.cycle) &&
+    (!isMarketplace(group.service) || (receipt.itemKey && receipt.itemKey === group.itemKey)) &&
+    (failed.amountMinor == null ? samePrice(group.row, receipt) :
+      failed.amountMinor === receipt.amountMinor && failed.currency === receipt.currency);
+}
+
+// Besides a retry, a past-due plan resumes with any later bill at its recorded price, such
+// as a payment after a card change or the next period's charge, unless the declined attempt
+// stated another price. A plan known only from its failure has no price to match.
+function resumesAtPlanPrice(group, receipt) {
+  const failed = group.failedAttempt;
+  return samePrice(group.row, receipt) && (failed?.amountMinor == null ||
+    (failed.amountMinor === receipt.amountMinor && failed.currency === receipt.currency));
+}
+
+function nearRenewal(due, paidOn) {
+  const days = daysBetween(due, paidOn);
+  return days >= -1 && days <= 3;
+}
+
 function notice(row, e) {
   return alert('price_increase', row, e.occurredOn, e.mailId, {
     source: e.kind, mailId: e.mailId, priorMailId: null, priorAmountMinor: null,
@@ -208,13 +234,11 @@ function settle(group, e, alerts, options) {
   if (e.invoiceId && invoices.has(e.invoiceId)) return; // A resend is one charge, even after cancellation.
   if (e.invoiceId) invoices.set(e.invoiceId, e);
   const continuing = live(row.status);
-  // A receipt that names no period continues the plan only at the plan's price, or
-  // converts a trial. Any other such receipt is a one-off purchase and inherits nothing.
-  // Without a product line a store receipt may be another app's purchase, so only the price links it.
-  const samePlan = continuing && (comparable(group)
-    ? row.status === 'trial' || row.cycle == null || samePrice(row, e)
-    : samePrice(row, e));
-  const cycle = e.cycle ?? cycleFromDue(e) ?? (samePlan ? row.cycle : null);
+  const retry = retriesFailedCharge(group, e);
+  const samePlan = row.status === 'past_due' ? retry || resumesAtPlanPrice(group, e) : continuing &&
+    (samePrice(row, e) || (comparable(group) && (row.status === 'trial' || row.cycle == null)));
+  const inheritedCycle = row.cycle ?? (retry ? group.failedAttempt.cycle : null);
+  const cycle = e.cycle ?? cycleFromDue(e) ?? (samePlan ? inheritedCycle : null);
 
   // Two separate invoices are evidence of two charges. Two mail IDs alone are not.
   if (e.invoiceId && e.amountMinor > 0) {
@@ -232,6 +256,7 @@ function settle(group, e, alerts, options) {
   }
   if (cycle === 'once' || (!cycle && !e.nextBillingDate && !samePlan)) return;
   if (e.amountMinor === 0) return startTrial(group, e, cycle, continuing);
+  group.failedAttempt = null;
   group.paidThroughAfterRefund = null;
   if (!continuing) reset(group);
   const previous = group.lastCharge;
@@ -254,13 +279,19 @@ function settle(group, e, alerts, options) {
   }
   // No numeric comparison can skip across an intervening charge with unknown price.
   group.lastCharge = e.amountMinor == null ? null : { ...e, cycle };
-  group.charges.push({ invoiceId: e.invoiceId ?? null, amountMinor: e.amountMinor, currency: e.currency,
-    until: e.nextBillingDate ?? projectedDue(e.occurredOn, cycle), refunded: false });
   const openQuote = row.nextBillingDateSource === 'mail' && row.nextBillingDate > e.occurredOn;
-  const paysForecast = openQuote && group.forecastInvoiceId && group.forecastInvoiceId === e.invoiceId;
+  // An unnamed app-store plan can renew the day before its stated due date.
+  // An explicitly numbered forecast can only be consumed by its own receipt.
+  const paysForecast = openQuote && (group.forecastInvoiceId
+    ? group.forecastInvoiceId === e.invoiceId
+    : isMarketplace(group.service) && !group.itemKey && !e.itemKey &&
+      Object.hasOwn(periods, cycle) && nearRenewal(row.nextBillingDate, e.occurredOn));
   const nextAnchor = paysForecast ? row.nextBillingDate : e.occurredOn;
+  const paidUntil = e.nextBillingDate ?? projectedDue(nextAnchor, cycle);
+  group.charges.push({ invoiceId: e.invoiceId ?? null, amountMinor: e.amountMinor, currency: e.currency,
+    until: paidUntil, refunded: false });
   if (e.nextBillingDate) quote(row, e, e.nextBillingDate, 'mail');
-  else if (!openQuote || paysForecast) quote(row, e, projectedDue(nextAnchor, cycle), 'projected');
+  else if (!openQuote || paysForecast) quote(row, e, paidUntil, 'projected');
   if (e.nextBillingDate || !openQuote || paysForecast) group.forecastInvoiceId = null;
 }
 
@@ -270,6 +301,7 @@ function end(group, e) {
   row.lastEventOn = e.occurredOn;
   clearUpcoming(row);
   group.lastCharge = null;
+  group.failedAttempt = null;
   group.recentCharges.clear();
   group.charges = [];
   group.forecastInvoiceId = null;
@@ -353,6 +385,7 @@ function update(group, e, alerts, options) {
   if (e.kind === 'receipt') return settle(group, e, alerts, options);
   if (e.kind === 'refund') return refund(group, e, alerts);
   if (e.kind === 'cancellation') return end(group, e);
+  if (e.kind === 'payment_failed' && e.invoiceId && group.invoices.has(e.invoiceId)) return;
   if (e.kind === 'renewal' && e.invoiceId && group.invoices.get(e.invoiceId)?.kind === 'refund') return;
   if (e.cycle === 'once' || (row.status === 'ended' && e.kind !== 'trial_end')) return;
   if (e.kind === 'trial_end' && group.lastCharge) return;
@@ -362,6 +395,7 @@ function update(group, e, alerts, options) {
     // A declined attempt does not establish the price or a new charge.
     if (row.status === 'trial') row.amountMinor = row.currency = null;
     row.status = 'past_due';
+    group.failedAttempt = e;
     clearUpcoming(row);
     return;
   }
@@ -463,7 +497,7 @@ function replay(events, config) {
       const group = {
         service: e.service, accountKey, itemKey, scopeKey, labeled: scopeKey !== undefined && accountKey !== scopeKey,
         row: rowFor(e.service, accountKey, itemKey), invoices: new Map(), recentCharges: new Map(), charges: [],
-        lastCharge: null, forecastInvoiceId: null,
+        lastCharge: null, failedAttempt: null, forecastInvoiceId: null,
       };
       groups.set(key, group);
       if (slot) rowSlots.set(group.row, slot);
@@ -501,13 +535,37 @@ function replay(events, config) {
     if (!isMarketplace(e.service)) return { group: groupAt(e, accountKey, e.itemKey ?? null), accountKey };
 
     const siblings = accounts?.get(accountKey) ?? [];
-    const owner = e.invoiceId && siblings.find(g => g.invoices.has(e.invoiceId));
-    if (owner) return { group: owner, accountKey };
-
+    const named = e.itemKey && groups.get(keyOf(e.service, accountKey, e.itemKey));
     // A paid plan is still eligible on its last day after a refunded renewal.
     const isCurrent = g => live(g.row.status) &&
       (!g.paidThroughAfterRefund || g.paidThroughAfterRefund >= e.occurredOn);
-    const named = e.itemKey && groups.get(keyOf(e.service, accountKey, e.itemKey));
+    if (e.invoiceId) {
+      let retryOwner = null;
+      let retryCount = 0;
+      for (const group of siblings) {
+        if (group.invoices.has(e.invoiceId)) return {group, accountKey};
+        if (e.kind === 'receipt' && group.failedAttempt?.invoiceId === e.invoiceId &&
+            isCurrent(group) && retriesFailedCharge(group, e)) {
+          retryOwner = group;
+          retryCount++;
+        }
+      }
+      // A settled invoice takes priority. An outstanding invoice must have exactly one owner.
+      if (retryCount) {
+        if (retryCount !== 1 || (named && named !== retryOwner) ||
+            (e.itemKey && retryOwner.itemKey && retryOwner.itemKey !== e.itemKey)) return {group:null, accountKey};
+        if (e.itemKey && !retryOwner.itemKey) {
+          // The settled invoice supplies a product for the first time. Move the same
+          // history to its named key so later bills for the product cannot create a second row.
+          groups.delete(keyOf(e.service, accountKey, null, rowSlots.get(retryOwner.row)));
+          rowSlots.delete(retryOwner.row);
+          retryOwner.itemKey = retryOwner.row.itemKey = e.itemKey;
+          groups.set(keyOf(e.service, accountKey, e.itemKey), retryOwner);
+          if (retryOwner.labeled) indexLabel(retryOwner);
+        }
+        return {group:retryOwner, accountKey};
+      }
+    }
     if (e.kind === 'refund' && e.invoiceId) {
       const quotes = siblings.filter(g => isCurrent(g) && g.forecastInvoiceId === e.invoiceId);
       if (quotes.length) {
@@ -535,7 +593,7 @@ function replay(events, config) {
       const cycle = e.cycle ?? cycleFromDue(e);
       const due = !matches.length && opensPlan && cycle && e.amountMinor > 0
         ? current.filter(g => !g.itemKey && g.row.currency === e.currency && (!g.row.cycle || g.row.cycle === cycle) &&
-          g.row.nextBillingDate && Math.abs(daysBetween(g.row.nextBillingDate, e.occurredOn)) <= 3)
+          g.row.nextBillingDate && nearRenewal(g.row.nextBillingDate, e.occurredOn))
         : [];
       if (due.length === 1) return { group: due[0], accountKey };
       // Any other periodic receipt at another price is another app's plan and gets its own

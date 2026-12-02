@@ -82,6 +82,27 @@ test('another process can change a cached snapshot without reopening the reader'
   assert.deepEqual(current.totals, []);
 });
 
+test('a warm reader sees commits from other writers before and after its own append', t => {
+  const {api, file} = database(t);
+  const firstWriter = openBillingAssistant(file), secondWriter = openBillingAssistant(file);
+  try {
+    api.ingest([receipt]);
+    assert.equal(api.snapshot(options).subscriptions[0].status, 'active');
+    firstWriter.ingest([{...receipt, id:'first-other', accountId:'first-account'}]);
+    api.ingest([cancellation]);
+    secondWriter.ingest([{...receipt, id:'second-other', accountId:'second-account'}]);
+
+    const report = api.snapshot(options);
+    assert.deepEqual(report.subscriptions.map(row => row.status).sort(), ['active', 'active', 'ended']);
+    assert.equal(report.totals[0].monthlyMinor, 24000);
+    assert.deepEqual(report, firstWriter.snapshot(options));
+    assert.deepEqual(report, secondWriter.snapshot(options));
+  } finally {
+    firstWriter.close();
+    secondWriter.close();
+  }
+});
+
 test('closed handle cannot serve a previous snapshot', t => {
   const {file} = database(t);
   const reader = openBillingAssistant(file);
@@ -102,11 +123,21 @@ test('SQLite replay matches public replay at each cutoff and detects damage beyo
     const opts = {asOf};
     assert.deepEqual(api.snapshot(opts), buildBillingLedger([...events].reverse(),opts));
   }
+  const earlier = {asOf:'2026-11-01'};
+  assert.deepEqual(api.snapshot(earlier).subscriptions, []);
   const future = events.find(e => e.kind === 'cancellation');
   const writer = new DatabaseSync(file);
   try {
     writer.prepare('UPDATE events SET metadata = ? WHERE mail_id = ?')
       .run(JSON.stringify({...future, currency:'INVALID'}), future.mailId);
   } finally { writer.close(); }
-  assert.throws(() => api.snapshot({asOf:'2026-11-01'}), /Damaged billing metadata/);
+  assert.throws(() => api.snapshot(earlier), /Damaged billing metadata/);
+  const recovered = new DatabaseSync(file);
+  try {
+    const update = recovered.prepare('UPDATE events SET metadata = ? WHERE mail_id = ?');
+    update.run(JSON.stringify({...future, mailId:'f'.repeat(64)}), future.mailId);
+    assert.throws(() => api.snapshot(earlier), /Damaged billing mail ID/);
+    update.run(JSON.stringify(future), future.mailId);
+    assert.deepEqual(api.snapshot(earlier).subscriptions, []);
+  } finally { recovered.close(); }
 });

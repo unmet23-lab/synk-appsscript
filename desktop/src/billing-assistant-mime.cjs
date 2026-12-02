@@ -179,7 +179,8 @@ function readMail(mail) {
   if (typeof mail.raw !== 'string' && !Buffer.isBuffer(mail.raw)) return null;
   if (Buffer.byteLength(mail.raw) > MAX_BYTES) return null;
   try {
-    const part = entity(Buffer.from(mail.raw).toString('latin1'));
+    const bytes = Buffer.isBuffer(mail.raw) ? mail.raw : Buffer.from(mail.raw);
+    const part = entity(bytes.toString('latin1'));
     const h = name => part.headers.get(name) || '';
     return {from:h('from'), to:h('to'), subject:decodedHeader(h('subject')), text:mimeText(part, {count:0})?.text || '',
       date:h('date'), messageId:h('message-id'), bulk:/^(?:bulk|list|junk)$/i.test(h('precedence')) || Boolean(h('list-id'))};
@@ -189,4 +190,4 @@ function readMail(mail) {
   }
 }
 
-module.exports = {readMail};
+module.exports = {readMail, MAX_BYTES};

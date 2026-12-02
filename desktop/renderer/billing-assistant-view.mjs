@@ -20,6 +20,7 @@ const ERROR_KO = {
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const fmtDate = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v.trim()) ? v.trim().slice(0, 10) : typeof v === 'string' ? v.trim() : '');
 const errorText = (code) => (code && ERROR_KO[code]) || '요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.';
+const sessionChanged = code => code === 'SIGN_IN_REQUIRED' || code === 'AUTH_CHANGED';
 
 function ownerKey(v) {
   if (!v) return '';
@@ -65,6 +66,19 @@ function fmtSub(today, s) {
   return [svc, STATUS_KO[s?.status] || '상태 확인 필요', CYCLE_KO[s?.cycle] || '', recorded, schedule, forecast]
     .filter(Boolean)
     .join(' · ');
+}
+
+function isUpcoming(alert) {
+  return alert?.type === 'trial_ending' || alert?.type === 'high_renewal';
+}
+
+function compareAlerts(a, b) {
+  const upcoming = isUpcoming(a);
+  if (upcoming !== isUpcoming(b)) return upcoming ? -1 : 1;
+  // ISO dates sort lexically. Stable ties retain the ledger's order.
+  const first = (upcoming ? a?.dueDate : b?.date) || '';
+  const second = (upcoming ? b?.dueDate : a?.date) || '';
+  return first < second ? -1 : first > second ? 1 : 0;
 }
 
 function fmtAlert(a) {
@@ -125,27 +139,59 @@ export function mountBillingAssistant(host, api) {
   const win = doc.defaultView;
   const Clock = win?.Date ?? Date;
   let readDay = '';
-  let midnightTimer = null;
+  let refreshTimer = null;
   let rolloverNotice = '';
+  let cursor = null;
+  let pendingCheck = null;
+  let suspended = false;
+  let statusBeforeCheckError = null;
 
-  function clearMidnightTimer() {
-    if (midnightTimer !== null) win.clearTimeout(midnightTimer);
-    midnightTimer = null;
+  function clearRefreshTimer() {
+    if (refreshTimer !== null) win.clearTimeout(refreshTimer);
+    refreshTimer = null;
   }
 
-  function checkDay() {
-    clearMidnightTimer();
-    if (!win || disposed || !activeOwner || doc.hidden) return;
+  function scheduleCheck() {
+    clearRefreshTimer();
+    if (!win || disposed || !activeOwner || doc.hidden || suspended) return;
     const now = new Clock();
     const midnight = new Clock(now.getTime());
     midnight.setHours(24, 0, 0, 0);
-    midnightTimer = win.setTimeout(checkDay, midnight - now);
-    if (!busy && readDay !== localDay(now)) void loadSnapshot(rolloverNotice);
+    const delay = cursor && typeof api.checkChanges === 'function' ? Math.min(500, midnight - now) : midnight - now;
+    refreshTimer = win.setTimeout(checkForUpdates, delay);
+  }
+
+  async function checkForUpdates() {
+    scheduleCheck();
+    if (!win || disposed || !activeOwner || doc.hidden || suspended || busy) return;
+    if (readDay !== localDay(new Clock())) return loadSnapshot(rolloverNotice, cursor);
+    if (pendingCheck === gen || !cursor || typeof api.checkChanges !== 'function') return;
+    const request = gen;
+    pendingCheck = request;
+    let res;
+    try { res = await api.checkChanges(cursor); }
+    catch { res = {ok:false}; }
+    if (pendingCheck === request) pendingCheck = null;
+    if (request !== gen || disposed || doc.hidden || busy) return;
+    if (res?.ok && !res.unchanged) renderSnapshot(res);
+    else if (sessionChanged(res?.code)) {
+      suspended = true;
+      clearRefreshTimer();
+      detailsEl.replaceChildren();
+      statusEl.textContent = errorText(res.code);
+    } else if (!res?.ok && statusBeforeCheckError === null) {
+      statusBeforeCheckError = statusEl.textContent;
+      statusEl.textContent = '새 결제 내역을 확인하지 못했습니다. 다시 확인하고 있습니다.';
+    } else if (res?.ok && statusBeforeCheckError !== null) {
+      statusEl.textContent = statusBeforeCheckError;
+      statusBeforeCheckError = null;
+    }
   }
 
   const hasBridge = () => Boolean(api && typeof api.snapshot === 'function');
   const setBusy = (next, notice = '', {skipRollover = false} = {}) => {
     busy = next;
+    if (next) statusBeforeCheckError = null;
     // The handlers reject repeat activation while the focused button stays in place.
     for (const button of [importBtn, rereadBtn]) {
       if (next) button.setAttribute('aria-disabled', 'true');
@@ -162,7 +208,7 @@ export function mountBillingAssistant(host, api) {
         rolloverNotice = '';
       } else {
         rolloverNotice = notice;
-        queueMicrotask(checkDay);
+        queueMicrotask(checkForUpdates);
       }
     }
   };
@@ -170,7 +216,9 @@ export function mountBillingAssistant(host, api) {
   function hideAndClear() {
     gen += 1;
     activeOwner = '';
-    clearMidnightTimer();
+    cursor = null;
+    suspended = false;
+    clearRefreshTimer();
     rolloverNotice = '';
     setBusy(false);
     statusEl.textContent = '';
@@ -192,40 +240,53 @@ export function mountBillingAssistant(host, api) {
     detailsEl.append(h4, ul);
   }
 
-  async function loadSnapshot(prefix = '') {
+  async function loadSnapshot(prefix = '', lastCursor = null) {
     const reqGen = ++gen;
     readDay = localDay(new Clock());
     rolloverNotice = '';
     setBusy(true);
+    const previousStatus = statusEl.textContent;
     statusEl.textContent = prefix ? `${prefix} 최신 내역을 불러오는 중…` : '결제 및 구독 내역을 불러오는 중…';
     let res;
     try {
-      res = await api.snapshot();
+      res = lastCursor && typeof api.checkChanges === 'function' ? await api.checkChanges(lastCursor) : await api.snapshot();
     } catch (err) {
       res = { ok: false, code: err?.code };
     }
     if (disposed || reqGen !== gen) return;
-    setBusy(false, prefix);
+    const signedOut = !res?.ok && sessionChanged(res?.code);
+    suspended = signedOut;
+    setBusy(false, prefix, {skipRollover: signedOut});
     if (!res?.ok) {
-      if (res?.code === 'SIGN_IN_REQUIRED' || res?.code === 'AUTH_CHANGED') detailsEl.replaceChildren();
+      scheduleCheck();
+      if (signedOut) detailsEl.replaceChildren();
       const msg = errorText(res?.code);
       statusEl.textContent = prefix && prefix !== msg ? `${prefix} ${msg}` : msg;
       return;
     }
+    if (res.unchanged) statusEl.textContent = prefix || previousStatus;
+    else renderSnapshot(res, prefix);
+    scheduleCheck();
+  }
+
+  function renderSnapshot(res, prefix = '') {
+    statusBeforeCheckError = null;
+    cursor = res.cursor ?? null;
     detailsEl.replaceChildren();
     const totals = Array.isArray(res.totals) ? res.totals : [];
     const alerts = Array.isArray(res.alerts) ? res.alerts : [];
     const subs = Array.isArray(res.subscriptions) ? res.subscriptions : [];
     if (!totals.length && !alerts.length && !subs.length) {
       const empty = doc.createElement('p');
-      empty.textContent = '저장된 구독이나 결제 내역이 없습니다.';
+      empty.textContent = '표시할 구독이나 알림이 없습니다.';
       detailsEl.appendChild(empty);
       statusEl.textContent = prefix;
       return;
     }
     addSection('월간·연간 합계', totals, fmtTotal);
-    addSection('주의 알림', alerts, fmtAlert);
-    addSection('구독 목록', subs, row => fmtSub(readDay, row));
+    addSection('주의 알림', alerts.slice().sort(compareAlerts), fmtAlert);
+    const displayedDay = localDay(new Clock());
+    addSection('구독 목록', subs, row => fmtSub(displayedDay, row));
     statusEl.textContent = prefix || `구독 ${subs.length}건 · 알림 ${alerts.length}건을 불러왔습니다.`;
   }
 
@@ -248,8 +309,12 @@ export function mountBillingAssistant(host, api) {
       return;
     }
     if (!res?.ok) {
-      const signedOut = res?.code === 'SIGN_IN_REQUIRED' || res?.code === 'AUTH_CHANGED';
-      if (signedOut) detailsEl.replaceChildren();
+      const signedOut = sessionChanged(res?.code);
+      if (signedOut) {
+        suspended = true;
+        clearRefreshTimer();
+        detailsEl.replaceChildren();
+      }
       statusEl.textContent = errorText(res?.code);
       setBusy(false, statusEl.textContent, {skipRollover: signedOut});
       return;
@@ -268,8 +333,8 @@ export function mountBillingAssistant(host, api) {
 
   importBtn.addEventListener('click', onImport);
   rereadBtn.addEventListener('click', onReread);
-  doc.addEventListener?.('visibilitychange', checkDay);
-  win?.addEventListener('focus', checkDay);
+  doc.addEventListener?.('visibilitychange', checkForUpdates);
+  win?.addEventListener('focus', checkForUpdates);
   hideAndClear();
 
   return {
@@ -282,11 +347,13 @@ export function mountBillingAssistant(host, api) {
       }
       if (!host.hidden && activeOwner === key) return Promise.resolve();
       activeOwner = key;
+      cursor = null;
+      suspended = false;
       if (host.firstChild !== heading) host.replaceChildren(heading, guide, actions, statusEl, detailsEl);
       host.hidden = false;
       detailsEl.replaceChildren();
       const loaded = loadSnapshot();
-      checkDay();
+      checkForUpdates();
       return loaded;
     },
     dispose() {
@@ -294,8 +361,8 @@ export function mountBillingAssistant(host, api) {
       disposed = true;
       importBtn.removeEventListener('click', onImport);
       rereadBtn.removeEventListener('click', onReread);
-      doc.removeEventListener?.('visibilitychange', checkDay);
-      win?.removeEventListener('focus', checkDay);
+      doc.removeEventListener?.('visibilitychange', checkForUpdates);
+      win?.removeEventListener('focus', checkForUpdates);
       hideAndClear();
     },
   };

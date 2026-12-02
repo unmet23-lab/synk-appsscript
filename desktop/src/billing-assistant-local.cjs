@@ -2,11 +2,11 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const {createHash} = require('node:crypto');
+const {createHash, randomUUID} = require('node:crypto');
 const {openBillingAssistant} = require('./billing-assistant-api.cjs');
 const {parseManualCandidate} = require('./billing-assistant-parser.cjs');
+const {MAX_BYTES} = require('./billing-assistant-mime.cjs');
 
-const maxFileBytes = 4 * 1024 * 1024;
 const counts = {inserted:0, duplicates:0, ignored:0};
 const fail = code => ({ok:false, code});
 const cancelled = () => ({ok:true, ...counts, cancelled:true});
@@ -22,15 +22,21 @@ function sameLogin(a, b) {
 }
 
 async function readSelectedFile(filename, checkLogin) {
-  if (typeof filename !== 'string' || !path.isAbsolute(filename) ||
-      /^(?:\\\\|\/\/)/.test(filename) || path.extname(filename).toLowerCase() !== '.eml') throw fault('INVALID_FILE');
-  const file = await fs.promises.open(filename, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+  if (typeof filename !== 'string' || !path.isAbsolute(filename) || path.extname(filename).toLowerCase() !== '.eml') {
+    throw fault('INVALID_FILE');
+  }
+  // The Windows picker can return an extended drive path for a local file.
+  if (/^[\\/]{2}/.test(filename) && !(process.platform === 'win32' && /^\\\\\?\\[a-z]:\\/i.test(filename))) {
+    throw fault('INVALID_FILE');
+  }
+  let file;
   try {
+    file = await fs.promises.open(filename, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
     checkLogin();
     const stat = await file.stat();
     checkLogin();
     if (!stat.isFile() || stat.size === 0) throw fault('INVALID_FILE');
-    if (stat.size > maxFileBytes) throw fault('FILE_TOO_LARGE');
+    if (stat.size > MAX_BYTES) throw fault('FILE_TOO_LARGE');
     // A file can grow after stat. Read at most one extra byte from the same handle.
     const buffer = Buffer.allocUnsafe(stat.size + 1);
     let length = 0;
@@ -42,8 +48,13 @@ async function readSelectedFile(filename, checkLogin) {
     }
     if (length !== stat.size) throw fault('FILE_CHANGED');
     return buffer.subarray(0, length);
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') throw fault('FILE_NOT_FOUND');
+    if (error.code === 'EACCES' || error.code === 'EPERM') throw fault('PERMISSION_DENIED');
+    if (error.code === 'EISDIR') throw fault('INVALID_FILE');
+    throw error;
   } finally {
-    await file.close();
+    await file?.close();
   }
 }
 
@@ -79,16 +90,20 @@ function createLocalBilling({root, current, pick, confirm, today = localDay}) {
   function database(owner) {
     if (!active) {
       const scope = createHash('sha256').update(owner.id).digest('hex');
-      active = {login:owner, api:openBillingAssistant(path.join(root, scope, 'billing.sqlite'))};
+      active = {login:owner, session:randomUUID(), api:openBillingAssistant(path.join(root, scope, 'billing.sqlite'))};
     }
     return active.api;
   }
 
-  function snapshot() {
+  function read(cursor) {
     try {
       const owner = login();
       if (!owner) return fail('SIGN_IN_REQUIRED');
-      return {ok:true, ...database(owner).snapshot({asOf:today()})};
+      if (cursor !== null && (!active || cursor?.session !== active.session ||
+          !Number.isSafeInteger(cursor?.revision) || cursor.revision < 1)) return fail('AUTH_CHANGED');
+      const state = database(owner).readSnapshot({asOf:today()}, cursor?.revision);
+      if (state.unchanged) return {ok:true, unchanged:true};
+      return {ok:true, ...state.result, cursor:{session:active.session, revision:state.revision}};
     } catch {
       return fail('BILLING_UNAVAILABLE');
     }
@@ -123,7 +138,8 @@ function createLocalBilling({root, current, pick, confirm, today = localDay}) {
     }
   }
 
-  return {snapshot, importMail, accountChanged() { login(); }, close() { closed = true; release(); }};
+  return {snapshot:() => read(null), checkChanges:cursor => read(cursor ?? undefined),
+    importMail, accountChanged() { login(); }, close() { closed = true; release(); }};
 }
 
 module.exports = {createLocalBilling};

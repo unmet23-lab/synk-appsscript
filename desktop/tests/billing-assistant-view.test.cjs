@@ -68,6 +68,115 @@ function roomClock() {
   };
 }
 
+test('visible change checks skip unchanged DOM and discard late data on hide, import or account switch', async () => {
+  const clock = roomClock();
+  const requests = [];
+  const choice = pending();
+  let owner = 'alpha';
+  const first = {session:'alpha-cursor',revision:1};
+  const second = {...first,revision:2};
+  const {host,view} = await mount({
+    snapshot:async () => ({...snapshot(owner),cursor:{...first,session:owner+'-cursor'}}),
+    checkChanges(cursor) {
+      const result = pending();
+      requests.push({cursor,result});
+      return result.promise;
+    },
+    importMail:() => choice.promise
+  }, clock.doc);
+  await view.show(owner);
+  assert.equal(clock.timer().delay, 500);
+  const details = host.children.at(-1);
+  const initialList = details.children.at(-1);
+  clock.timer().callback();
+  clock.win.dispatchEvent(new Event('focus'));
+  assert.equal(requests.length,1);
+  requests[0].result.resolve({ok:true,unchanged:true});
+  await tick();
+  assert.equal(details.children.at(-1),initialList);
+  clock.timer().callback();
+  clock.visible(false);
+  requests[1].result.resolve({...snapshot('hidden-result'),cursor:second});
+  await tick();
+  assert.equal(clock.timer(),null);
+  assert.doesNotMatch(host.textContent,/hidden-result/);
+  clock.visible(true);
+  assert.deepEqual(requests[2].cursor,first);
+  requests[2].result.resolve({...snapshot('new-receipt'),cursor:second});
+  await tick();
+  assert.match(host.textContent,/new-receipt/);
+  clock.timer().callback();
+  assert.deepEqual(requests[3].cursor,second);
+  host.button('가져오기').dispatchEvent(new Event('click'));
+  requests[3].result.resolve({...snapshot('stale'),cursor:first});
+  await tick();
+  choice.resolve({ok:true,cancelled:true});
+  await tick();
+  assert.doesNotMatch(host.textContent,/stale/);
+  clock.timer().callback();
+  owner = 'beta';
+  await view.show(owner);
+  clock.timer().callback();
+  assert.equal(requests.length,6);
+  requests[4].result.resolve({...snapshot('old-account'),cursor:first});
+  requests[5].result.resolve({ok:false,code:'AUTH_CHANGED'});
+  await tick();
+  assert.equal(clock.timer(),null);
+  assert.doesNotMatch(host.textContent,/old-account|new-receipt|beta/);
+  assert.match(host.textContent,/계정 상태가 변경/);
+  await view.show(null);
+  view.dispose();
+});
+
+test('poll errors recover quietly and midnight reads stay bound to the original login', async () => {
+  const clock = roomClock();
+  const cursor = {session:'original',revision:1};
+  let reads = 0, checks = 0;
+  const {host,view} = await mount({
+    snapshot:async () => { reads++; return {...snapshot('Figma'),cursor}; },
+    checkChanges:async value => {
+      assert.deepEqual(value,cursor);
+      checks++;
+      if (checks === 1) throw Error('temporarily busy');
+      return checks === 2 ? {ok:true,unchanged:true} : {ok:false,code:'AUTH_CHANGED'};
+    }
+  }, clock.doc);
+  await view.show('owner');
+  const status = host.textContent;
+  clock.timer().callback();
+  await tick();
+  assert.match(host.textContent,/다시 확인하고 있습니다/);
+  clock.timer().callback();
+  await tick();
+  assert.equal(host.textContent,status);
+  clock.advance(1000);
+  clock.timer().callback();
+  await tick();
+  assert.equal(reads,1);
+  assert.equal(checks,3);
+  assert.doesNotMatch(host.textContent,/Figma/);
+  assert.equal(clock.timer(),null);
+  view.dispose();
+});
+
+test('a snapshot requested yesterday and returned today labels dates using the displayed day', async () => {
+  const clock = roomClock();
+  const result = pending();
+  const {host, view} = await mount({
+    snapshot:() => result.promise, checkChanges:async () => ({ok:true,unchanged:true})
+  }, clock.doc);
+  const opening = view.show('owner');
+  clock.advance(1000);
+  clock.timer().callback();
+  const data = snapshot('Figma');
+  data.subscriptions[0].nextBillingDate = '2026-12-02';
+  result.resolve({...data,cursor:{session:'current',revision:1}});
+  await opening;
+  await tick();
+  assert.match(host.textContent,/지난 결제 예정일 2026-12-02/);
+  view.dispose();
+});
+
 test('the open room switches to the new local day once and defers reads while hidden', async () => {
   const clock = roomClock();
   let reads = 0;
@@ -193,6 +302,35 @@ test('an import refused for sign-in after midnight starts no automatic read and 
   assert.equal(occurrences(host.textContent, '로그인이 필요합니다'), 1, host.textContent);
   assert.doesNotMatch(host.textContent, /day-1/);
   view.dispose();
+});
+
+test('a read refused across midnight clears the room without loading a different session', async () => {
+  for (const code of ['AUTH_CHANGED', 'SIGN_IN_REQUIRED']) {
+    const clock = roomClock();
+    const delayed = pending();
+    let reads = 0;
+    const {host, view} = await mount({
+      snapshot() {
+        if (++reads === 1) return snapshot('original-account');
+        if (reads === 2) return delayed.promise;
+        return snapshot('another-account');
+      }
+    }, clock.doc);
+    await view.show('original-owner');
+    host.button('다시 읽기').dispatchEvent(new Event('click'));
+    clock.advance(1000);
+    clock.timer().callback();
+    delayed.resolve({ok:false, code});
+    await tick();
+    clock.win.dispatchEvent(new Event('focus'));
+    await tick();
+    assert.equal(reads, 2, code);
+    assert.doesNotMatch(host.textContent, /original-account|another-account/);
+    assert.match(host.textContent, /로그인이 필요합니다|계정 상태가 변경/);
+    await view.show('next-owner');
+    assert.match(host.textContent, /another-account/);
+    view.dispose();
+  }
 });
 
 test('slow snapshots cannot repopulate a switched, signed-out or disposed billing room', async () => {

@@ -109,7 +109,8 @@ test('file picker validates paths and bounds reads without exposing filenames in
   const {dir, source, state, local} = setup(t);
   state.pick = () => null;
   assert.equal((await local.importMail()).cancelled, true);
-  for (const filename of ['relative.eml', path.join(dir,'not-mail.txt'), '//server/share/unsafe.eml']) {
+  for (const filename of ['relative.eml', path.join(dir,'not-mail.txt'), '//server/share/unsafe.eml',
+    String.raw`\\?\UNC\server\share\unsafe.eml`, String.raw`\\.\C:\device.eml`]) {
     state.pick = () => filename;
     assert.deepEqual(await local.importMail(), {ok:false,code:'INVALID_FILE'});
   }
@@ -119,7 +120,30 @@ test('file picker validates paths and bounds reads without exposing filenames in
   fs.truncateSync(source, 4 * 1024 * 1024 + 1);
   assert.deepEqual(await local.importMail(), {ok:false,code:'FILE_TOO_LARGE'});
   fs.unlinkSync(source);
+  assert.deepEqual(await local.importMail(), {ok:false,code:'FILE_NOT_FOUND'});
+});
+
+test('selected file read errors have specific messages and other import errors keep their own scope', async t => {
+  const {local, source, state} = setup(t);
+  const denied = Object.assign(new Error(source), {code:'EACCES'});
+  const open = t.mock.method(fs.promises, 'open', async () => {throw denied;});
+  assert.deepEqual(await local.importMail(), {ok:false,code:'PERMISSION_DENIED'});
+  open.mock.restore();
+  state.confirm = () => {throw denied;};
   assert.deepEqual(await local.importMail(), {ok:false,code:'IMPORT_FAILED'});
+});
+
+test('the Windows picker can return an extended local drive path for a long EML', {skip:process.platform !== 'win32'}, async t => {
+  const {dir, state, local} = setup(t);
+  const deep = path.join(dir, 'selected-file-'.repeat(9), 'december-'.repeat(14));
+  const file = path.join(deep, 'invoice.eml');
+  fs.mkdirSync(deep, {recursive:true});
+  fs.writeFileSync(file, mail());
+  assert.ok(file.length > 260);
+  state.pick = () => path.toNamespacedPath(file);
+  assert.deepEqual(await local.importMail(), {ok:true, inserted:1, duplicates:0, ignored:0});
+  state.pick = () => file;
+  assert.equal((await local.importMail()).duplicates, 1);
 });
 
 test('imported files use the printed calendar day and isolate unique recipient mailboxes', async t => {
@@ -156,6 +180,33 @@ test('imported files use the printed calendar day and isolate unique recipient m
   for (const address of [personal,work]) assert.equal(stored.includes(Buffer.from(address)),false);
 });
 
+test('each open room observes external and local commits once per cursor and only in its session', async t => {
+  const {local, state, source, root} = setup(t);
+  const current = () => state.login;
+  const other = createLocalBilling({root, current, pick:() => source, confirm:() => true, today:() => '2026-12-02'});
+  try {
+    const a = local.snapshot().cursor;
+    const b = local.snapshot().cursor;
+    assert.deepEqual(local.checkChanges(a), {ok:true,unchanged:true});
+    assert.equal((await other.importMail()).inserted, 1);
+    const changed = local.checkChanges(a);
+    assert.equal(changed.totals[0].monthlyMinor, 12000);
+    assert.deepEqual(local.checkChanges(b), changed);
+    assert.deepEqual(local.checkChanges(changed.cursor), {ok:true,unchanged:true});
+    fs.writeFileSync(source, mail({id:'second-notice@example.invalid'}));
+    assert.equal((await local.importMail()).inserted, 1);
+    assert.ok(local.checkChanges(changed.cursor).cursor.revision > changed.cursor.revision);
+    state.login = {...state.login,sessionGeneration:2};
+    assert.deepEqual(local.checkChanges(a), {ok:false,code:'AUTH_CHANGED'});
+    const next = local.snapshot();
+    assert.notEqual(next.cursor.session, a.session);
+    assert.deepEqual(local.checkChanges(a), {ok:false,code:'AUTH_CHANGED'});
+    assert.deepEqual(local.checkChanges(null), {ok:false,code:'AUTH_CHANGED'});
+    state.login = null;
+    assert.deepEqual(local.checkChanges(next.cursor), {ok:false,code:'SIGN_IN_REQUIRED'});
+  } finally { other.close(); }
+});
+
 test('closing while confirmation is open invalidates the outstanding choice', async t => {
   const {state, root, local} = setup(t);
   const {promise:opened,resolve:markOpen} = Promise.withResolvers();
@@ -167,4 +218,25 @@ test('closing while confirmation is open invalidates the outstanding choice', as
   approve(true);
   assert.deepEqual(await pending, {ok:false,code:'AUTH_CHANGED'});
   assert.equal(fs.existsSync(root), false);
+});
+
+test('saving a UTF-8 EML with a byte order mark preserves its identity across an app restart', async t => {
+  const {local, state, source, root} = setup(t);
+  const raw = mail({id:null});
+  const marked = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), raw]);
+  const oversized = Buffer.alloc(4 * 1024 * 1024 + 1, 32);
+  marked.copy(oversized);
+  assert.equal(parseManualCandidate(oversized), null);
+  fs.writeFileSync(source, marked);
+  assert.equal((await local.importMail()).inserted, 1);
+  local.close();
+  fs.writeFileSync(source, raw);
+  const again = createLocalBilling({root, current:() => state.login, pick:() => source,
+    confirm:() => true, today:() => '2026-12-02'});
+  try {
+    assert.equal((await again.importMail()).duplicates, 1);
+    assert.equal(again.snapshot().totals[0].monthlyMinor, 12000);
+    fs.writeFileSync(source, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), mail({subject:'Newsletter: sample receipt'})]));
+    assert.equal((await again.importMail()).ignored, 1);
+  } finally { again.close(); }
 });

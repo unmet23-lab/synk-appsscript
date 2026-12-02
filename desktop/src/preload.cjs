@@ -210,6 +210,9 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   }),
   billingAssistant:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:billing-assistant-snapshot'),
+    checkChanges:cursor=>ipcRenderer.invoke('synk:billing-assistant-changes',
+      typeof cursor?.session==='string' && cursor.session.length===36 && Number.isSafeInteger(cursor.revision) && cursor.revision>0
+        ? {session:cursor.session,revision:cursor.revision} : null),
     importMail:()=>ipcRenderer.invoke('synk:billing-assistant-import')
   }),
   subscriptions:Object.freeze({
