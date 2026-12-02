@@ -11,7 +11,7 @@ const 상태 = require('../tools/수집/상태.js');
 const 그록 = require('../tools/lib/grok-contests.cjs');
 
 const 뿌리 = path.resolve(__dirname, '..');
-const 종류들 = ['수집 예약', 'Windows 예약', 'Claude 예약', '그록봇'];
+const 종류들 = ['수집 예약', 'Windows 예약', 'Claude 예약', '그록봇', '회사 서버 예약', '손으로'];
 
 test('목록: 일마다 이름 · 누가 · 돌리는 곳 · 주기 · 결과 · 읽는 곳이 있고, 수집 예약은 있는 명령과 시각을 가진다', () => {
   const 목록 = 돌.목록읽기();
@@ -156,4 +156,25 @@ test('상태: 꺼진 수집은 주기 앞에 「꺼짐」이 붙고 다음 차�
   assert.equal(줄하나.다음, '');
   assert.equal(줄하나.나쁨, false);
   assert.match(상태.관문표([꺼진]), /\| 꺼짐\(옛 주기 매일 08:30\) \|/);
+});
+
+// 12-03 기록 맞추기: 다른 곳이 돌리는 수집(예비 서버 · 팁 · 오리진 원천)도 목록에 싣되, SYNK 수집은 돌리지 않는다.
+test('목록: 수집 예약이 아닌 줄은 SYNK 수집이 하루 내내 돌리지 않고, 명령이 없으며, 상태에서 실패로 세지 않는다', () => {
+  const 목록 = 돌.목록읽기();
+  for (const id of ['예비서버-full', '팁받기', '팁판단', '오리진원천']) assert.ok(목록.some((x) => x.id === id), `목록에 ${id}`);
+  for (const 일 of 목록.filter((x) => x.돌리는곳?.종류 !== '수집 예약')) {
+    // 명령이 있으면 `돌리기.js --하나 <id>`로 돌 수 있다 — 수집 예약이 아닌 줄은 명령을 두지 않는다
+    assert.ok(!일.명령, `${일.id}: 수집 예약이 아닌 줄에 명령이 있다`);
+    for (let 분 = 0; 분 < 24 * 60; 분 += 30) {
+      assert.equal(돌.때인가(일, [], 때('00:00') + 분 * 60e3).돌림, false, `${일.id} ${분}분`);
+    }
+  }
+  const 줄들 = 상태.상태(목록.filter((x) => ['예비서버-full', '오리진원천'].includes(x.id)), [], 때('09:00'));
+  assert.equal(줄들.length, 2);
+  for (const r of 줄들) {
+    assert.equal(r.나쁨, false, r.id);
+    assert.equal(r.다음, '', r.id);
+    assert.ok(r.마지막, r.id);
+  }
+  assert.match(줄들.find((r) => r.id === '예비서버-full').마지막, /run-status.*에서 본다$/);
 });

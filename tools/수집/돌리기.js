@@ -17,6 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { 공용작업본 } = require('../lib/공용작업본.js');
+const { 메모줄 } = require('./원천공통.js');
 
 const 뿌리 = path.resolve(__dirname, '..', '..');
 const 기록폴더 = () => process.env.SYNK_COLLECT_DIR || path.join(공용작업본(뿌리), '.tmp', '수집');
@@ -94,7 +95,8 @@ function 일돌리기(일, { 시간ms } = {}) {
       let 요약 = null;
       for (const l of out.trim().split(/\r?\n/).reverse()) { try { const j = JSON.parse(l); if (j && typeof j === 'object') { 요약 = j; break; } } catch { /* 다음 줄 */ } }
       const 결과 = 넘김 ? '실패' : code === 0 ? '받음' : code === 3 ? '못 부름' : code === 1 && 요약?.결과 === '꼴 아님' ? '꼴 아님' : '실패';
-      resolve({ 코드: code, 결과, 요약, 까닭: 넘김 ? '시간 넘김' : 결과 === '실패' ? (err.trim().split(/\r?\n/).pop() || '').slice(0, 200) : undefined, 초: Math.round((Date.now() - 시작) / 1000) });
+      // 까닭은 현장 카드 안내 · 스택 · 「Node.js v…」 줄을 빼고 고른다(원천공통.js 메모줄, 12-03).
+      resolve({ 코드: code, 결과, 요약, 까닭: 넘김 ? '시간 넘김' : 결과 === '실패' ? 메모줄(out, err, { 탈: true, 길이: 200 }) : undefined, 초: Math.round((Date.now() - 시작) / 1000) });
     });
     c.on('error', (e) => { clearTimeout(타이머); resolve({ 코드: 127, 결과: '실패', 까닭: e.message.slice(0, 200), 초: 0 }); });
   });
