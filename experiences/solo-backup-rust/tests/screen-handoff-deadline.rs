@@ -82,5 +82,5 @@ fn a_suspended_sender_rejects_an_electron_receipt_after_its_deadline() {
     fs::write(dir.join("finish-receiver"), b"").unwrap();
     fs::write(dir.join("finish-fallback"), b"").unwrap();
     assert!(receiver.0.wait().unwrap().success() && fallback.0.wait().unwrap().success());
-    fs::remove_dir_all(dir).unwrap();
+    remove_finished_profiles(&dir, Duration::from_secs(15)).unwrap();
 }

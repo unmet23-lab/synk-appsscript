@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
-    Foundation::{HANDLE, HWND},
+    Foundation::{ERROR_SHARING_VIOLATION, HANDLE, HWND},
     UI::WindowsAndMessaging::{
         GetLayeredWindowAttributes, GetWindowLongW, GetWindowThreadProcessId, IsIconic, IsWindow,
         IsWindowVisible, GWL_EXSTYLE, LWA_ALPHA, WS_EX_LAYERED,
@@ -160,6 +160,56 @@ fn evidence(mode: &str, value: serde_json::Value) {
         )
         .unwrap();
     }
+}
+
+// Chromium can hold its private profile open briefly after the Electron fixture exits.
+fn remove_finished_profiles(root: &Path, timeout: Duration) -> std::io::Result<()> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match fs::remove_dir_all(root) {
+            Err(error) if error.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Err(error);
+                }
+                thread::sleep(remaining.min(Duration::from_millis(100)));
+            }
+            result => return result,
+        }
+    }
+}
+
+#[test]
+fn profile_cleanup_waits_for_delete_sharing_and_reports_a_persistent_lock() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+    let fixture = super::ScreenRequest::new(&std::env::temp_dir(), "restore").unwrap();
+    let root = fixture.pending.join("cleanup-test");
+    fs::create_dir(&root).unwrap();
+    let file = root.join("profile");
+    fs::write(&file, b"").unwrap();
+    let handle = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(file)
+        .unwrap();
+    let sharing_violation = Some(ERROR_SHARING_VIOLATION as i32);
+    assert_eq!(
+        fs::remove_dir_all(&root).unwrap_err().raw_os_error(),
+        sharing_violation
+    );
+    assert_eq!(
+        remove_finished_profiles(&root, Duration::ZERO).unwrap_err().raw_os_error(),
+        sharing_violation
+    );
+    let release = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(200));
+        drop(handle);
+    });
+    remove_finished_profiles(&root, Duration::from_secs(5)).unwrap();
+    release.join().unwrap();
+    assert!(!root.exists());
 }
 
 // The receiver and emergency window live in separate real Electron processes.
@@ -424,5 +474,5 @@ fn a_suspended_electron_receiver_and_fallback_do_not_open_the_same_screen() {
         fs::write(dir.join("finish-fallback"), b"").unwrap();
         assert!(fallback.0.wait().unwrap().success());
     }
-    fs::remove_dir_all(root).unwrap();
+    remove_finished_profiles(&root, Duration::from_secs(15)).unwrap();
 }
