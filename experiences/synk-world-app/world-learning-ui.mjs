@@ -913,9 +913,15 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   heard.panel=false;
  }
  function stopHearing(){watchClock.clear(heard.timer);try{heard.off?.();}catch{/* 닫힌 코치 */}heard={coach:null,off:null,home:false,panel:false,timer:null};}
- const nextViewOf=()=>nextView||=homePlanner?.position?.createView?.({t,has:hasString,formatDate})||null;
+ // 새 길 보기에도 화면 언어를 넘긴다 — 지금 판 보기를 만드는 자리(position.createView)와 같은 꼴이다. 넘기지 않으면 하루 상한 카드의 까닭 줄이
+ // 빈다(5-3 ② m 검수 GM1).
+ const nextViewOf=()=>nextView||=homePlanner?.position?.createView?.({t,has:hasString,formatDate,lang:currentLang})||null;
  // 확인 중 판 — 판을 아직 못 정했거나(플래너를 받기 전 · 생활 판정이 확인 중) 홈 코치의 요약이 자리를 잡기 전. 줄 없이 「기록 확인 중」(21-2).
- const nextChecking=()=>`<div class="wpos life-heading" data-position-next="checking" tabindex="-1" aria-busy="true"><div class="life-poster wpos-poster"><span class="w-print wpos-print" data-print="position" aria-hidden="true"><i></i></span><small class="life-poster-label">MY POSITION</small><strong class="life-poster-word">${escape(t('position.title'))}</strong><p class="life-poster-sub">${escape(t('homeTutor.checking'))}</p></div></div>`;
+ // 고정 영문 표제(MY POSITION)는 lang="en"이다 — 새 판 그림과 같다(i 검수 L913 · 여덟째 검수 GG2와 같은 종류).
+ // 앞 판 플래너와 짝이 되어 판을 짓지 못한 판(failed)도 같은 머리다 — 기다리는 판(aria-busy)이 아니라 다시 열어 달라는 한 줄이다(5-3 ② l 검수 GZ1).
+ const nextPoster=(state,sub)=>`<div class="wpos life-heading" data-position-next="${state}" tabindex="-1"${state==='checking'?' aria-busy="true"':''}><div class="life-poster wpos-poster"><span class="w-print wpos-print" data-print="position" aria-hidden="true"><i></i></span><small class="life-poster-label" lang="en">MY POSITION</small><strong class="life-poster-word">${escape(t('position.title'))}</strong><p class="life-poster-sub">${escape(sub)}</p></div></div>`;
+ const nextChecking=()=>nextPoster('checking',t('homeTutor.checking'));
+ const nextFailed=()=>nextPoster('failed',t('position.failed'));
  // 엔진 판 한 장의 자료(계약): 칸 셋 · 짧은 진단 · 다시 확인 카드. 만남 줄은 길 표의 묶음 만남이다(4-6e-2 — 판을 열 때 길 표가 열쇠를 보고 다시 선다).
  function nextData(coachNow,P){
   let values={};try{values=getProgress().learningProfileValues()||{};}catch{values={};}
@@ -932,15 +938,19 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   const skills=P.examSkills(engine.SKILLS,exam);
   const board=P.buildPositionNext({exam,skills,summary,prefer:id=>fresh.has(id),synced,unseen});
   const plan=P.selectDiagnosticNext({position:board,items:diagnostic,exposures:rows.diagnostic,audioAvailable});
-  // 「이 항목 연습하기」(4-6e-3 — §25-6): 그 판에 선 능력마다 길 표에 묻는다. 학생이 다른 시험 판을 누르면 그 시험의 능력이다.
-  const practiceRoutes=new Map(),routeOf=routes.reader();
-  for(const skill of skills){let route=null;try{route=routeOf(skill.id);}catch{route=null;}const way=practiceWay(route,audioAvailable);if(way)practiceRoutes.set(skill.id,way);}
+  // 「이 항목 연습하기」(4-6e-3 — §25-6): 그 판에 선 능력마다 길 표에 묻는다. 학생이 다른 시험 판을 누르면 그 시험의 능력이다. 길은 계획 공급과
+  // 같은 오늘 갈 길(todayOf)이고, 두뇌가 오늘 낼 수 있는가는 판에 선 능력의 처음 보는 문항을 한 번에 묻는다(j 검수 L-2).
+  const practiceRoutes=new Map(),routeOf=routes.reader(),today=todayOf(routes),found=[];
+  for(const skill of skills){let route=null;try{route=routeOf(skill.id);}catch{route=null;}if(route)found.push([skill.id,route]);}
+  const served=servedOf(keys=>P.servableItems?.(coachNow,keys)??null,routes,found.map(([,route])=>route));
+  for(const [id,route] of found){const way=today(route,audioAvailable,served);if(way)practiceRoutes.set(id,way.route==='game'?{route:'game',gameId:way.gameId}:{route:'practice',skillId:way.skillId});}
   let life=[];try{life=engine.life?.lifeItems?.()||[];}catch{life=[];}
   const unitWays=P.unitRoutes({itemUnits:item=>coachNow.itemUnits(item),practice,diagnostic,life});
   // 생활 카드가 지금 열리나: 생활 판정(셸의 lifeDue — 홈 「복습」 줄과 같은 목록)이 그 단위로 낸 복습이 있는가. 판정이 엔진이 아니면 모른다(null).
   let judged=null;try{judged=homeNext.judge(getProgress().exportSnapshot(),Date.now());}catch{judged=null;}
   const lifeOpen=unit=>judged?.state==='engine'&&Array.isArray(judged.items)?judged.items.some(row=>row.unit===unit):null;
-  const cards=P.recheckCards({due:coachNow.due(),units:summary.units,routes:unitWays,capped:current?.today?.capped===true,audioAvailable,lifeOpen});
+  // 짧은 연습 카드는 홈 코치가 그 문항을 지금 낼 수 있을 때만 연다(coach — 5-3 ② 여덟째 검수 GH1).
+  const cards=P.recheckCards({due:coachNow.due(),units:summary.units,routes:unitWays,capped:current?.today?.capped===true,audioAvailable,lifeOpen,coach:coachNow});
   // 어디 기록인지 한 줄: 손님은 이 기기, 서버 길 계정은 계정. 동의를 끈 계정(기기에만 두는 계정 기록)은 맞는 글이 없어 두지 않는다(글은 리디자인).
   const scope=owner==='guest'?'device':summary.storage?.guest===false?'account':null;
   return {values,exam,board,plan,cards,practice:practiceRoutes,judged,scope,month:monthOf(coachNow,P,unitWays),estimate:estimateOf(coachNow,P,exam,values),
@@ -970,7 +980,8 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
  // 30일째 문장(4-4c — 단계4_계획 §21-7): 손님과 동의를 끈 계정은 코치가 센다(coach.lookback). 서버 길 계정은 코치가 null을 내므로 서버의 돌아보기
  // 읽기로 묻고 학습일 답을 쓴다(4-4c 둘째 묶음 — §21-22, monthAsker). 쓸 수 있는 답이 없으면 묻거나 받기를 한 번 부르고 문장 없이 그린다. 고르기는
  // 이름이 서는 단위에서(routes — 다시 확인 카드와 같은 이름), 문장은 Vellum이 짓는다(그 화면 언어의 줄이 없으면 null — 문장을 비운다). 못 읽으면
- // 문장 없이 판을 그린다.
+ // 문장 없이 판을 그린다. 문장의 이름은 고른 단위의 이름(pick.label)으로 넘긴다 — 셸 이름표(상황 · 능력)에는 낱말 · 문법 단위의 이름이 없어
+ // 문장이 사라졌다(5-3 ② 여섯째 검수 GD1).
  function monthOf(coachNow,P,routes){
   let counts=null;try{counts=typeof coachNow.lookback==='function'?coachNow.lookback():null;}catch{return null;}
   if(!counts)counts=monthAsker.month(coachNow);
@@ -987,6 +998,9 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
  // 오면 바뀐다)이다. 시험 관문 밖에서 짓는다 — 시험을 고르지 않은 학생의 「이 항목 연습하기」도 같은 표를 읽는다. 계획(weekNext) · 홈 숙제 줄 ·
  // 내 위치(nextData)와 그 칸 규칙은 이 표의 만남 줄과 길만 읽고 만남을 따로 묻지 않는다. 화면은 표의 답을 붙들지 않고 그릴 때마다 묻는다.
  let routesNow={coach:null,key:null,pools:[],routes:null};
+ // 길 표를 짓지 못하는 앞 판 플래너(홈 플래너에 길 표 짓개가 없다)와 짝이 되었나 — 길 표를 지을 때 적고, 내 위치가 「기록 확인 중」 대신 다시 열 수
+ // 있는 오류 판을 그릴 때 본다(5-3 ② l 검수 GZ1). 길 표 짓개의 이름은 아래 받는 자리 하나에만 쓴다.
+ let routesGap=false;
  // 지금 게임 목록(4-6e-1 — 입구가 준 homeGames). 홈 세 줄과 길 표가 같은 목록을 읽는다. 플래너에 목록이 없으면 빈 목록이다.
  function gamesNow(values,now=Date.now()){
   if(typeof homePlanner?.games!=='function')return [];
@@ -994,12 +1008,15 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   try{progress=getProgress().exportSnapshot()??{};}catch{progress={};}
   try{openGames=homeNext?.openGames?.()??null;}catch{openGames=null;}
   try{storage=target.localStorage??null;}catch{storage=null;}
-  try{const list=homePlanner.games({progress,settings:values,now,openGames,storage});return Array.isArray(list)?list:[];}catch{return [];}
+  // 게임마다 문항 풀이 배열인지 거른다 — 배열 검사를 목록에만 하면 풀이 배열이 아닌 게임 하나가 길 표의 열쇠를 짓다 던져 홈의 이번 주 계획이
+  // 빠지고 내 위치가 「기록 확인 중」에 머물렀다(5-3 ② m 검수 GT1). 풀이 배열이 아니면 빈 풀이고, 게임이 아닌 칸은 뺀다.
+  try{const list=homePlanner.games({progress,settings:values,now,openGames,storage});return Array.isArray(list)?list.filter(game=>game&&typeof game==='object').map(game=>Array.isArray(game.items)?game:{...game,items:[]}):[];}catch{return [];}
  }
  // 시험 형식 풀이 없을 때의 빈 풀 — 늘 같은 배열이라 길 표 캐시가 풀 참조로 빗나가지 않는다(4-6e-2 검수 GC4).
  const NO_MOCK=Object.freeze([]);
  function routesFor(coachNow,values,now=Date.now(),games=gamesNow(values,now)){
   const make=homePlanner?.createRoutes;
+  routesGap=Boolean(homePlanner)&&typeof make!=='function';
   if(typeof make!=='function'||!coachNow||typeof coachNow.exposures!=='function'||!position?.practice)return null;
   const diagnostic=position.items,practice=position.practice.pool,mock=Array.isArray(position.mock?.pool)?position.mock.pool:NO_MOCK;
   const summary=coachNow.summary(),synced=nextSync.coach===coachNow?nextSync.value:null;
@@ -1023,20 +1040,43 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
  // 계획의 「지금 열 수 있는 연습」(4-6e-2 — §25-3): 이 학생 시험의 능력마다 길 표에 묻는다. practice는 능력마다 처음 보는 짧은 연습 수(소리를 끈 날은
  // 듣기를 세지 않는다), listening은 능력마다 그 길의 게임 차례(게임 후보 id)다. 계획 판 단추는 숙제 줄의 fresh > 0이면 짧은 연습, 아니면 activities의
  // 첫 게임이므로 길과 같은 답이다.
- function supplyOf(routes,values,audioAvailable){
-  const fits=studentSkill(values),skills=new Set(),practice={},listening={},routeOf=routes.reader();
+ // servable(문항 열쇠들): 두뇌가 오늘 낼 수 있는 문항(열쇠 → 참 · 거짓) — 다시 확인 카드(GH1)와 같은 물음이다. 처음 보는 문항은 있는데 오늘 어느
+ // 것도 내지 않는 능력(시험 형식으로 그날 새 단위를 다 연 날)은 짧은 연습으로 세지 않는다 — 단추가 서도 눌러 0문항이었다(i 검수 L1026). 고르기는
+ // 「이 항목 연습하기」와 같은 오늘 갈 길(todayOf)이다(j 검수 L-2). 센 수는 처음 보는 문항 수 그대로다. 게임 차례(listening)도 그 답의 오늘 낼 수
+ // 있는 게임 차례다(설계 주인 11-30 16시 40분). 묻지 못하면(null — 옛 입구) 막지 않는다.
+ function supplyOf(routes,values,audioAvailable,servable=null){
+  const fits=studentSkill(values),skills=new Set(),practice={},listening={},routeOf=routes.reader(),today=todayOf(routes);
   for(const item of [...routes.pools.practice,...routes.pools.games])if(typeof item?.skillId==='string'&&fits(item.skillId))skills.add(item.skillId);
-  for(const id of [...skills].sort()){
-   const route=routeOf(id);
-   const fresh=route.practice.filter(item=>audioAvailable||!(item.audioRequired??item.modality==='listening')).length;
-   if(fresh>0)practice[id]=fresh;
-   if(route.games.length)listening[id]=route.games.map(game=>game.id);
+  const found=[...skills].sort().map(id=>routeOf(id));
+  const served=servedOf(servable,routes,found);
+  for(const route of found){
+   const way=today(route,audioAvailable,served),open=today(route,true,served)?.games??[];
+   if(way?.route==='practice')practice[route.skillId]=way.items.length;
+   if(open.length)listening[route.skillId]=open.map(game=>game.id);
   }
   return {practice,listening};
  }
- // 「이 항목 연습하기」의 길(4-6e-3 — §25-6): 짧은 연습이 먼저다(소리를 끈 날은 소리가 들지 않는 문항이 있을 때만). 게임 길은 소리를 켠 날에만 단다.
- const practiceWay=(route,audioAvailable)=>route?.route==='practice'&&(audioAvailable||route.practice.some(item=>!(item.audioRequired??item.modality==='listening')))?{route:'practice',skillId:route.skillId}
-  :route?.route==='game'&&audioAvailable?{route:'game',gameId:route.gameId}:null;
+ // 오늘 갈 길(4-6e-3 — §25-3 · §25-6): 길 표의 today(world-home-games.mjs todayRoute)다. 계획 공급 · 「이 항목 연습하기」 · 홈 숙제 줄이 이 함수
+ // 하나를 부른다. 오늘 거름은 짧은 연습 문항과 게임 문항에 같게 건다. 짧은 연습이 먼저다 — 소리 거름(소리를 끈 날은 소리가 들지 않는 문항만) 뒤
+ // 처음 보는 문항 가운데 두뇌가 오늘 낼 수 있는 것(served)이 있을 때만이다. 없으면 소리를 켠 날에만, 처음 보는 문항 가운데 오늘 낼 수 있는 것이
+ // 있는 첫 게임이다. games는 오늘 낼 수 있는 게임의 차례다. 따로 걸면 계획 판 단추는 게임인데 「이 항목 연습하기」는 오늘 낼 것 없는 짧은
+ // 연습이었다(5-3 ② j 검수 L-2). 옛 입구의 길 표(today 없음)와 짝이 되면 같은 꼴의 이 식으로 고른다. 게임 차례도 같다 — 길 답이 돌아온 단위에
+ // 걸리지 않은 문항(free)을 실으면 그것을 오늘 낼 수 있는 게임이 앞이다(설계 주인 11-30 22시 10분).
+ const todayOf=routes=>typeof routes?.today==='function'?routes.today:(route,audioAvailable,served)=>{
+  const can=item=>!(served instanceof Map)||served.get(item?.itemKey)!==false;
+  const freeOf=game=>Array.isArray(game?.free)?game.free:[];
+  const open=Array.isArray(route?.games)?route.games.filter(game=>Array.isArray(game?.items)&&game.items.some(can)):[];
+  const games=[...open.filter(game=>freeOf(game).some(can)),...open.filter(game=>!freeOf(game).some(can))];
+  const items=Array.isArray(route?.practice)?route.practice.filter(item=>audioAvailable||!(item.audioRequired??item.modality==='listening')):[];
+  if(items.length&&items.some(can))return {route:'practice',skillId:route.skillId,items,games};
+  const game=audioAvailable?games[0]:undefined;
+  return game?{route:'game',skillId:route.skillId,gameId:game.gameId,id:game.id,game,games}:null;
+ };
+ // 두뇌가 오늘 낼 수 있는 문항(열쇠 → 참 · 거짓) — 다시 확인 카드(GH1)와 같은 물음을 한 번에 묻는다. 묻는 열쇠는 길 표의 keysOf(world-home-games.mjs
+ // routeKeys — 그 능력의 길이 볼 문항 열쇠 전부)다. 홈의 표 · 계획 공급 · 「이 항목 연습하기」가 그 함수 하나로 묻는다(설계 주인 11-30 22시 10분).
+ // keysOf가 없는 옛 입구의 길 표면 길마다 처음 보는 짧은 연습 문항과 게임 문항을 묻는다(같은 열쇠). 묻지 못하면 null이다(막지 않는다).
+ const keysOf=table=>typeof table?.keysOf==='function'?table.keysOf:route=>[...(Array.isArray(route?.practice)?route.practice:[]),...(Array.isArray(route?.games)?route.games.flatMap(game=>Array.isArray(game?.items)?game.items:[]):[])].map(item=>item?.itemKey).filter(key=>typeof key==='string');
+ const servedOf=(servable,table,found)=>{try{return typeof servable==='function'?servable(found.flatMap(keysOf(table))):null;}catch{return null;}};
  // 30일째 문장의 계정 길(4-4c 둘째 묶음 — 단계4_계획 §21-22): 학습일 답은 계정마다 열쇠 하나(world-month-answer.mjs). 묻기 · 받기(coach.pull) ·
  // 다시 그리기의 상한은 그 모듈에 있다. 묻는 줄은 그 코치를 연 판(homeNext.lookback — 입구가 연 코치가 아니면 null), 다시 그리기는 열린 내 위치
  // 판만, 완결되지 않은 답의 까닭은 계기(load)에 남긴다. 답이 오면 이 셸이 그대로이고 그 계정일 때만 적는다.
@@ -1081,7 +1121,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   let progress=null;try{progress=getProgress().exportSnapshot();}catch{progress=null;}
   const ready=diag.status==='ready'&&diag.items.length>0;
   // 지금 열 수 있는 연습(4-6e-2 — §25-3 불변식 다): 이 학생 시험의 능력마다 길 표에 물은 답 — 짧은 연습은 처음 보는 문항 수, 듣기는 그 길의 게임 차례.
-  const supply=supplyOf(routes,values,audioAvailable);
+  const supply=supplyOf(routes,values,audioAvailable,keys=>P.servableItems?.(coachNow,keys)??null);
   const examPlan=N.buildPlanNext({examPlan:position.exam,info,reader,log:homeNext?.planLog?.(coachNow)??null,progress,now,classwork:classworkRows(),audioAvailable,
    available:{practice:supply.practice,listening:supply.listening,recheck:ready?diag.items.length:0,life:true,
     writing:writingAvailable,topik2:topik2Domains(),...(speaking?{speaking:speaking.list}:{})},writingTimes,speaking});
@@ -1190,6 +1230,9 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   const scroller=keepScroll?panelNode('[data-position-next]')?.closest?.('#panel-content'):null,scrollTop=scroller?.scrollTop||0,focusKey=keepScroll?nextFocusOf(panelNode('[data-position-next]')):null,openRows=keepScroll?openRowsOf(panelNode('[data-position-next]')):[];
   // 확인 중에 받은 「짧은 진단 시작」은 남겨 두고, 판 감시가 엔진 판으로 다시 그릴 때(redrawNext) 그 사이 다른 학습을 열지 않았으면 한 번 시작한다
   // (검수 s3e1 GB2 — 확인 중이면 내 위치만 열리고 시작이 사라졌다). 판을 그리면 남긴 시작을 지운다(쓰거나 버린다).
+  // 길 표를 짓지 못하는 앞 판 플래너(createRoutes 없음 — 공개 직후 캐시가 섞인 문서)는 기다려도 판이 서지 않는다 — 「기록 확인 중」에 머물지 않고
+  // 다시 열 수 있는 오류 판을 그린다(5-3 ② l 검수 GZ1). 새로 열면 짝이 맞는다.
+  if(!data&&coachNow&&P&&draw&&routesGap){show(t('position.title'),nextFailed(),PANEL);panelNode('[data-position-next]')?.focus?.({preventScroll:true});return;}
   if(!data){if(start)startWanted=asked;show(t('position.title'),nextChecking(),PANEL);panelNode('[data-position-next]')?.focus?.({preventScroll:true});return;}
   const wanted=start||startWanted!==0&&startWanted===asked;startWanted=0;
   const two=topik2Domains(),exams=studentExam(data.values)==='topik2'||two.listening||two.reading?['topik1','topik2']:null;
@@ -1410,8 +1453,21 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   const mapNow=()=>{try{return position.buildPositionMap({summary:coachNow.summary(),events:coachNow.events?.()||[],policy:engine.POLICY,exam:data.map.exam});}catch{return data.map;}};
   return {status:'ready',session,total:session.total,skillName,audioUrl,map:data.map,
    stop(){if(ended)return;ended=true;try{session.stop();}catch{}try{coachNow.flush?.();}catch{}if(session.results().length)diagnosed=true;queueMicrotask(()=>refresh());},
+   // 문항을 하나도 내지 않고 끝낸 판은 진단 끝 기록(finishSet)과 완료 알림(evidenced)을 남기지 않는다 — 답이 없어도 둘을 불렀다(5-3 ② l 검수 GZ2).
+   // 낸 문항은 답 · 건너뜀(results)이거나 지금 문항(current)이다.
    finish(){if(ended)return null;ended=true;try{coachNow.flush?.();}catch{}const results=session.results();if(results.length)diagnosed=true;
-    const set=finishSet(coachNow,'diagnostic');refresh();evidenced();return {set,map:mapNow(),results};}};
+    let shown=results.length>0;if(!shown){try{shown=session.current!=null;}catch{shown=false;}}
+    const set=shown?finishSet(coachNow,'diagnostic'):null;refresh();if(shown)evidenced();return {set,map:mapNow(),results};}};
+ }
+ // 동아리 튜터의 사흘마다 내 위치 알림이 그날의 칸을 센다(문항 · 세션 없이 지도만, 새 길이면 없음)
+ async function clubMap(){
+  if(!position)return null;
+  check();try{await prepare();}catch{/* 기록이 덜 왔으면 아래에서 null */}
+  check();try{await target.SYNKLearningHost?.ready?.();}catch{/* device-local evidence still counts */}
+  check();
+  if(homePhase()!=='old')return null;
+  const coachNow=readCoach();if(!coachNow)return null;
+  try{return positionData(coachNow).map||null;}catch{return null;}
  }
  // 진단 판 한 바퀴(「내 위치」 짧은 진단과 마을 준비 확인이 함께 쓴다). done({box,results,top}): 끝 화면을 그린다.
  // stopLabel·onStop: 그만두기 단추의 글과 그 뒤에 열 판(없으면 진단 글과 「내 위치」 판).
@@ -1636,7 +1692,10 @@ async function townSend(coachNow,{wait=true}={}){
  // 끈질긴 단위는 힌트 먼저, 「모르겠어요」는 그 표지가 있는 문항에만. 판 끝은 답이 다 저장된 뒤(혼자 맞힘은 저장 뒤 값) 끝난 까닭과 함께 그린다.
  function runPracticeNext({next,skillId,more=false,only=null}){
   let audioAvailable=true;try{audioAvailable=getProgress().learningProfileValues().audio!=='off';}catch{}
-  const all=position.practice.pool,fits=item=>audioAvailable||!(item.audioRequired??item.modality==='listening');
+  // 소리를 끈 날 듣기 문항은 입구가 주는 술어(listeningOf)로 뺀다 — 다시 확인 카드의 「낼 수 있나」 판정과 같은 술어다(아홉째 검수 준비).
+  // 공개 직후 캐시로 판이 섞여 옛 셸이나 옛 입구가 술어를 주지 못하면 전과 같은 식으로 본다 — 같은 판정이다(설계 주인 11-30 04시 반).
+  const hears=item=>{try{return atlasNext.listeningOf(item);}catch{return item.audioRequired??item.modality==='listening';}};
+  const all=position.practice.pool,fits=item=>audioAvailable||!hears(item);
   // 다시 확인 카드(only)는 그 단위가 든 문항만 — 판의 항목 이름은 그 첫 문항의 능력이다.
   const pool=Array.isArray(only)?all.filter(item=>only.includes(item.itemKey)&&fits(item)):all.filter(item=>item.skillId===skillId&&fits(item));
   if(Array.isArray(only)&&pool.length)skillId=pool[0].skillId;
@@ -1679,6 +1738,8 @@ async function townSend(coachNow,{wait=true}={}){
    // 닫힌 코치(판이 바뀐 직후)는 남은 수를 못 센다 — 「더 하기」 없이 그린다.
    let more=null;try{more=session.freshLeft();}catch{more=null;}
    const set=finishSet(next,'short');
+   // 다시 확인 카드(only)로 연 판이 항목 전체를 말하는 끝(idle · exhausted · 새 문항 0인 done)으로 끝나면 끝 까닭을 followup으로 넘긴다 — 판 끝이
+   // 「이번 확인을 마쳤어요」를 쓴다. 그 단위 문항만 낸 판에 「오늘 돌아온 말은 다 만났어요」는 틀린 말이었다(5-3 ② 여섯째 검수 GE2).
    box.innerHTML=view.renderPracticeNextDone({skill,results,items:new Map([...position.itemsById,...all.map(item=>[item.id,item])]),listening,count,more,ending:Array.isArray(only)&&(['idle','exhausted'].includes(session.ending?.kind)||(session.ending?.kind||'done')==='done'&&more===0)?{kind:'followup'}:session.ending,response:responseView(set,'short')});
    bindResponse({box,coachNow:next,set,kind:'short',next:true});
    box.querySelector('[data-practice-done]')?.focus?.({preventScroll:true});top();
@@ -2041,5 +2102,5 @@ async function townSend(coachNow,{wait=true}={}){
  // 생활 화면의 거울(life-ui.mjs learning): 코치를 읽고, 레슨 · 복습을 열 때 계정 통로를 준비한다(「다음 할 일」과 같은 prepare).
  // 생활 화면(life-ui.mjs)의 learning 인자 한 벌 — 코치 · 준비 · 거울 부품(engine.life). 셸은 생활 화면을 먼저 세워 늦게 읽는다(app-shell · life-standalone-entry).
  const lifeLearning=Object.freeze({coach:()=>{try{return readLifeCoach();}catch{return null;}},prepare:()=>{try{check();return Promise.resolve(prepare()).catch(()=>{});}catch{return Promise.resolve();}},life:engine.life||null});
- return {next,open,examLink,refresh,repaint,applyPreferences,planRow,examType,positionTotal:topikTotal,responses:responseList,removeResponse,readResponses,me:meNow,meReady,tellMe,undoMe,clearPractice,lifeLearning,...(position?{position:openMyPosition,practice:startPractice,clubCheck,plan:openPlan,mock:openMock,mockReady,townCheck,townEvidence}:{}),presentation(){check();const values=settingsFor(getProgress().learningProfileValues());return Object.fromEntries(['support','explanation'].filter(k=>values[k]).map(k=>[k,values[k]]));},metrics:()=>({owner,plan:current}),today:()=>current?.today?{...current.today,selected:current.selected,selectedKind:current.selectedKind,reason:current.reason}:null,dispose(){stopped=true;wakePlanWaits();readWaitingResponses();responseCoachOff?.();stopHearing();try{stopGameEnds?.();}catch{/* 닫힌 입구 */}homeWatch?.dispose();release(coach);release(practiceCoach);release(mockCoach);release(lifeCoachNow);target.removeEventListener?.('focus',onFocus);}};
+ return {next,open,examLink,refresh,repaint,applyPreferences,planRow,examType,positionTotal:topikTotal,responses:responseList,removeResponse,readResponses,me:meNow,meReady,tellMe,undoMe,clearPractice,lifeLearning,...(position?{position:openMyPosition,practice:startPractice,clubCheck,clubMap,plan:openPlan,mock:openMock,mockReady,townCheck,townEvidence}:{}),presentation(){check();const values=settingsFor(getProgress().learningProfileValues());return Object.fromEntries(['support','explanation'].filter(k=>values[k]).map(k=>[k,values[k]]));},metrics:()=>({owner,plan:current}),today:()=>current?.today?{...current.today,selected:current.selected,selectedKind:current.selectedKind,reason:current.reason}:null,dispose(){stopped=true;wakePlanWaits();readWaitingResponses();responseCoachOff?.();stopHearing();try{stopGameEnds?.();}catch{/* 닫힌 입구 */}homeWatch?.dispose();release(coach);release(practiceCoach);release(mockCoach);release(lifeCoachNow);target.removeEventListener?.('focus',onFocus);}};
 }
