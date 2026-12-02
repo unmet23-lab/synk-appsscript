@@ -1,7 +1,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundlePathApp, validatePathConfig, pathContentSecurityPolicy, UI_IMAGES } from '../../tools/prepare-path-app-public.mjs';
 import { IMAGE_IDS } from './study-data.mjs';
 
@@ -32,9 +32,12 @@ const HEADERS = Object.freeze({
 });
 
 /** A local static preview. Request paths are never resolved against the disk. */
-export function createServer({ root = APP_ROOT, appBundle = null, config = null } = {}) {
+export function createServer({ root = APP_ROOT, appBundle = null, config = null, previewJobs = null } = {}) {
+  if (config && previewJobs) throw new TypeError('Use a public config or a local jobs preview.');
   const publicConfig = config ? validatePathConfig(config, { local: true, targetUrl: config.clients?.['path-app']?.redirectUri }) : null;
-  const headers = { ...HEADERS, 'Content-Security-Policy': pathContentSecurityPolicy(publicConfig) + "; frame-ancestors 'none'" };
+  const policy = pathContentSecurityPolicy(publicConfig);
+  const previewPolicy = previewJobs ? policy.replace("connect-src 'none'", "connect-src 'self'") : policy;
+  const headers = { ...HEADERS, 'Content-Security-Policy': previewPolicy + "; frame-ancestors 'none'" };
   const files = new Map([
     ['/', [path.join(root, 'index.html'), 'text/html; charset=utf-8']],
     ['/index.html', [path.join(root, 'index.html'), 'text/html; charset=utf-8']],
@@ -63,7 +66,20 @@ export function createServer({ root = APP_ROOT, appBundle = null, config = null 
     // Keep the raw path: URL normalization must not turn /../app.mjs into an
     // allowed route. Encoded names, dot segments and backslashes stay unlisted.
     const pathname = (req.url ?? '').split('?', 1)[0];
-    if (pathname === '/config.json' && publicConfig) return send(200, JSON.stringify(publicConfig), 'application/json; charset=utf-8');
+    if (pathname === '/config.json' && (publicConfig || previewJobs)) {
+      // The jobs client only needs the local endpoint. Account login requires a separate real configuration.
+      const configForPage = publicConfig || {
+        version: 1,
+        accountApiUrl: `http://${req.headers.host}/`,
+        supabasePublishableKey: 'sb_publishable_local_path_jobs',
+      };
+      return send(200, JSON.stringify(configForPage), 'application/json; charset=utf-8');
+    }
+    if (previewJobs && req.url === '/functions/v1/synk-path?action=jobs') {
+      if (req.method !== 'GET') return send(405, 'Method not allowed\n', undefined, { Allow: 'GET' });
+      try { return send(200, JSON.stringify(await previewJobs()), 'application/json; charset=utf-8'); }
+      catch { return send(503, 'Job listings could not be loaded\n'); }
+    }
     if (pathname === '/app.mjs' && appBundle) return send(200, appBundle, 'text/javascript; charset=utf-8');
     const file = files.get(pathname);
     if (!file) return send(404, 'Not found\n');
@@ -72,8 +88,9 @@ export function createServer({ root = APP_ROOT, appBundle = null, config = null 
   });
 }
 
-export async function serve({ port = Number(process.env.PATH_APP_PORT ?? 4326), root = APP_ROOT, configPath = null } = {}) {
+export async function serve({ port = Number(process.env.PATH_APP_PORT ?? 4326), root = APP_ROOT, configPath = null, jobsSource = null } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new TypeError('PATH_APP_PORT must be an integer between 0 and 65535.');
+  if (configPath && jobsSource) throw new TypeError('Use a public config or a local jobs preview.');
   if (configPath && port !== 4326) throw new TypeError('Configured PATH preview requires registered port 4326.');
   let config = null;
   if (configPath) {
@@ -82,8 +99,14 @@ export async function serve({ port = Number(process.env.PATH_APP_PORT ?? 4326), 
     const raw = JSON.parse(bytes.toString('utf8'));
     config = validatePathConfig(raw, { local: true, targetUrl: raw.clients?.['path-app']?.redirectUri });
   }
+  let previewJobs = null;
+  if (jobsSource) {
+    const moduleUrl = pathToFileURL(path.resolve(jobsSource, 'lib/synk-path-jobs.js'));
+    const { default: { createPathJobsService } } = await import(moduleUrl.href);
+    previewJobs = createPathJobsService();
+  }
   const compiled = await bundlePathApp({ appRoot: root });
-  const server = createServer({ root, appBundle: Buffer.from(compiled.bytes), config });
+  const server = createServer({ root, appBundle: Buffer.from(compiled.bytes), config, previewJobs });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => {
@@ -97,8 +120,10 @@ export async function serve({ port = Number(process.env.PATH_APP_PORT ?? 4326), 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = process.argv.slice(2);
-    if (args.length && (args.length !== 2 || args[0] !== '--config')) throw new TypeError('Usage: node experiences/path-app/server.mjs [--config <explicit-public-config.json>]');
-    const server = await serve({ configPath: args[1] || null });
+    if (args.length && (args.length !== 2 || !['--config', '--jobs-preview'].includes(args[0])))
+      throw new TypeError('Usage: node experiences/path-app/server.mjs [--config <public-config.json> | --jobs-preview <SYNK-talk checkout>]');
+    const server = await serve({ configPath: args[0] === '--config' ? args[1] : null,
+      jobsSource: args[0] === '--jobs-preview' ? args[1] : null });
     console.log(`SYNK PATH: http://127.0.0.1:${server.address().port}/`);
     const stop = () => { server.close(); server.closeAllConnections(); };
     process.once('SIGINT', stop);

@@ -148,6 +148,8 @@ node experiences/path-app/server.mjs
 
 서버는 파일별 허용 목록으로 화면 소스와 승인된 글꼴, 승인된 대학 그림(`study-data.mjs`의 `IMAGE_IDS`)만 제공한다. `server.mjs`·시험·기록·비밀 설정은 제공하지 않는다. 외부 폰트 요청은 없다. SUIT Variable은 승인 원본, Inter Tight는 승인된 Regular 400(별칭) · Medium 500 · SemiBold 600 파일, 번호 글자는 DM Mono Medium을 제공한다. 세 글꼴의 OFL 라이선스도 별도 정적 경로로 제공한다.
 
+공식 채용 공고를 로컬 PATH 화면에서 확인할 때는 `node experiences/path-app/server.mjs --jobs-preview <SYNK-talk 작업 사본>`으로 실행한다. 「찾기」에서 SYNK-talk 수집기가 받은 최신 공고와 출처별 상태를 볼 수 있다. 이 모드는 이 PC에서만 열리며 실제 계정 설정 없이 동작한다. 운영 사이트의 설정과는 별개다.
+
 ```powershell
 node --test experiences/path-app/state.test.mjs experiences/path-app/document.test.mjs experiences/path-app/account.test.mjs experiences/path-app/jobs-ui.test.mjs experiences/path-app/app.test.mjs experiences/path-app/study.test.mjs experiences/path-app/channel.test.mjs experiences/path-app/path.test.mjs experiences/path-app/server.test.mjs tests/prepare-path-app-public.test.mjs
 ```

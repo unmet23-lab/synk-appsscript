@@ -153,6 +153,31 @@ test('explicit local configuration is projected and its source filename remains 
   assert.throws(() => createServer({ root, config: { ...config, supabasePublishableKey: 'sb_secret_should_never_be_served' } }));
 });
 
+test('the live jobs preview uses only the loopback API and does not enable real account access', async () => {
+  let calls = 0;
+  const payload = { ok: true, scope: 'synk-path-jobs', jobs: [], sources: [] };
+  const preview = createServer({ root, previewJobs: async () => { calls++; return payload; } });
+  await new Promise(resolve => preview.listen(0, '127.0.0.1', resolve));
+  const api = '/functions/v1/synk-path?action=jobs';
+  try {
+    const base = `http://127.0.0.1:${preview.address().port}`;
+    assert.equal((await fetch(`http://127.0.0.1:${port}` + api)).status, 404);
+    assert.equal((await fetch(base + '/functions/v1/synk-path?action=translate')).status, 404);
+    assert.equal((await fetch(base + api + '&action=jobs')).status, 404);
+    assert.equal((await fetch(base + api, { method: 'POST' })).status, 405);
+    assert.equal((await fetch(base + api, { method: 'HEAD' })).status, 405);
+    assert.equal(calls, 0);
+    const config = await fetch(base + '/config.json');
+    assert.match(config.headers.get('content-security-policy'), /connect-src 'self';/);
+    assert.deepEqual(await config.json(), { version: 1, accountApiUrl: base + '/', supabasePublishableKey: 'sb_publishable_local_path_jobs' });
+    const response = await fetch(base + api);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-origin'), null);
+    assert.deepEqual(await response.json(), payload);
+    assert.equal(calls, 1);
+  } finally { preview.closeAllConnections(); await new Promise(resolve => preview.close(resolve)); }
+});
+
 test('the local entry bundles newly added safe dependencies without exposing arbitrary files', async () => {
   const fixture = await mkdtemp(path.join(os.tmpdir(), 'synk-path-server-test-'));
   let preview;
