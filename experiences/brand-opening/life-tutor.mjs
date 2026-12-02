@@ -14,7 +14,9 @@ export function createLifeTutor({tutorId,container,state={},snapshot,lessons=[],
  let disposed=false,active=true,kind='',guide=null,practice=null,clip=null,timer=null,blink=null,sound=false,exercise=null,selected=null,correct=false;
  try{sound=localStorage.getItem('synk.world.tutor.sound')==='true';}catch{}
  const portrait=(face='기본')=>`<span class="game-tutor-portrait" data-character="${tutor.id}"><img class="game-tutor-body" src="${photo()}" alt="${tutor.name}" width="288" height="288"><img class="game-tutor-face" src="${photo(face)}" alt="" aria-hidden="true" width="480" height="480"></span>`;
- const element=document.createElement('aside');element.className='game-tutor life-tutor';element.dataset.tutor=tutor.id;
+ const element=document.createElement(place==='home'?'div':'aside');
+ if(place==='home')element.setAttribute('role','group');
+ element.className='game-tutor life-tutor';element.dataset.tutor=tutor.id;
  // 화면 언어(10-19 1판): 이름표·역할·도움 단추만 고른 언어로. 튜터 대사(game-tutor-line)와 표현 도움 시트는 2판까지 한국어다.
  element.innerHTML=`${portrait()}<div class="game-tutor-message"><small><b class="w-name" data-who="${tutor.id}"></b><span class="life-tutor-role"></span></small><p class="game-tutor-line" role="status" aria-live="polite"></p></div><button class="game-tutor-help life-tutor-help" type="button"></button>`;
  container.prepend(element);
