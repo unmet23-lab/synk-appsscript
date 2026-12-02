@@ -535,6 +535,61 @@ test('bills of one service on one day keep the API credit that disappears (화�
   assert.ok(soon.all.some(i => /^Claude 결제 2건 · 약 616,000원 · API 크레딧 \$50가 사라집니다$/.test(i.text)), JSON.stringify(soon.all.map(i => i.text)));
 });
 
+test('a Flow refill on the bill day is said with the bill, alone or grouped (GPT 검수 GA3)', () => {
+  // upcoming은 결제일과 같은 날 다시 차는 Flow 크레딧을 따로 세우지 않고 결제 줄(bill.flow)에 붙인다
+  const refill = new Date(2026, 10, 21, 21, 29).getTime();
+  const gem = (email, extra = {}) => weekly('gemini', 10, NOW + 5 * D, { label: 'Gemini', plan: 'ultra_20x', email, billDay: 21, ...typedFlow(1200, refill), ...extra });
+  const texts = (list, prices) => { const s = snap(list, Object.fromEntries(list.map(r => [r.id, 1])), { prices }); return briefSoon(s, briefGroups(s, NOW), NOW, []).all.map(i => i.text); };
+  const one = texts([gem('gf1@example.com')], GEM_PRICES);
+  assert.ok(one.some(t => /^Gemini .*결제.* · Flow 크레딧 25,000개가 다시 찹니다$/.test(t)), JSON.stringify(one));
+  assert.ok(!one.includes('Gemini Flow 크레딧이 다시 찹니다'), JSON.stringify(one));
+  const two = texts([gem('gf2@example.com'), gem('gf3@example.com')], GEM_PRICES);
+  assert.ok(two.some(t => /^Gemini 결제 2건.* · Flow 크레딧 50,000개가 다시 찹니다$/.test(t)), JSON.stringify(two));
+  // 요금표에 한 달 양이 없으면(bill.flow === true) 합계 없이 다시 찬다고만 쓴다
+  const unknown = texts([gem('gf4@example.com'), gem('gf5@example.com')], PRICES);
+  assert.ok(unknown.some(t => /^Gemini 결제 2건.* · Flow 크레딧이 다시 찹니다$/.test(t)), JSON.stringify(unknown));
+  const lone = texts([gem('gf6@example.com')], PRICES);
+  assert.ok(lone.some(t => /^Gemini .*결제.* · Flow 크레딧이 다시 찹니다$/.test(t)), JSON.stringify(lone));
+});
+
+test('a Flow refill on the bill day stays in the spoken words and after the head took the bill (재검수 GA1)', () => {
+  const refill = new Date(2026, 10, 21, 21, 29).getTime();
+  const gem = (email, extra = {}) => weekly('gemini', 10, NOW + 5 * D, { label: 'Gemini', plan: 'ultra_20x', email, billDay: 21, ...typedFlow(1200, refill), ...extra });
+  const soonOf = (list, prices) => { const s = snap(list, Object.fromEntries(list.map(r => [r.id, 1])), { prices }); return briefSoon(s, briefGroups(s, NOW), NOW, []).all; };
+  // 말로 읽는 글(say)에도 Flow 충전이 붙는다: 한 건 · 묶은 결제 · 양을 모를 때
+  const one = soonOf([gem('gs1@example.com')], GEM_PRICES).find(i => /^bill:/.test(i.key));
+  assert.match(one.say, /결제가 있습니다.* Flow 크레딧 25,000개가 다시 찹니다\.$/);
+  const two = soonOf([gem('gs2@example.com'), gem('gs3@example.com')], GEM_PRICES).find(i => /^bill:/.test(i.key));
+  assert.match(two.say, /결제가 2건 있습니다.* Flow 크레딧 50,000개가 다시 찹니다\.$/);
+  const unknown = soonOf([gem('gs4@example.com')], PRICES).find(i => /^bill:/.test(i.key));
+  assert.match(unknown.say, / Flow 크레딧이 다시 찹니다\.$/);
+  // 맨 위가 내일 결제를 말해 결제 줄이 빠져도(covers에 bill:<id>) Flow 충전 줄은 다가오는 일에 남는다
+  const g = gem('gs5@example.com'), s = snap([g], { [g.id]: 1 }, { prices: GEM_PRICES }), b = brief(s);
+  const head = briefHead(s, briefGroups(s, NOW), NOW);
+  assert.ok(head.kind === 'bill' && head.covers.includes('bill:' + g.id), JSON.stringify(head));
+  assert.ok(!b.soon.all.some(i => i.key === 'bill:' + g.id), JSON.stringify(b.soon.all));
+  const flow = b.soon.all.find(i => i.key === 'flow@' + refill + ':' + g.id);
+  assert.ok(flow, JSON.stringify(b.soon.all));
+  assert.equal(flow.text, 'Gemini Flow 크레딧 25,000개가 다시 찹니다');
+  assert.match(flow.say, /Gemini Flow 크레딧 25,000개가 다시 찹니다\.$/);
+});
+
+test('a Flow refill split from a covered bill keeps its real time, after an earlier reset that day (3차 검수 GA2)', () => {
+  const refill = new Date(2026, 10, 21, 21, 29).getTime(), reset = new Date(2026, 10, 21, 9, 0).getTime();
+  const c = weekly('claude', 40, reset, { label: 'Claude', email: 'gr1@example.com' });
+  const g = weekly('gemini', 10, NOW + 5 * D, { label: 'Gemini', plan: 'ultra_20x', email: 'gr2@example.com', billDay: 21, ...typedFlow(1200, refill) });
+  const s = snap([c, g], { [c.id]: 1, [g.id]: 1 }, { prices: GEM_PRICES });
+  // 맨 위가 결제를 덮은 경우를 그대로 재현한다(covers에 bill:<id>)
+  const soon = briefSoon(s, briefGroups(s, NOW), NOW, ['bill:' + g.id]).all;
+  assert.ok(!soon.some(i => i.key === 'bill:' + g.id), JSON.stringify(soon));
+  const flow = soon.find(i => i.key === 'flow@' + refill + ':' + g.id), first = soon.find(i => i.key === 'reset:' + c.id);
+  assert.ok(flow && first, JSON.stringify(soon));
+  assert.equal(flow.at, refill);
+  assert.equal(flow.when, '내일 21:29');
+  assert.match(flow.say, /^내일 밤 9시 29분에 Gemini Flow 크레딧 25,000개가 다시 찹니다\.$/);
+  assert.ok(soon.indexOf(first) < soon.indexOf(flow), 'the 09:00 reset comes before the 21:29 refill');
+});
+
 /* ── 문자판(11-20 유호님이 고르신 A, 설계 10절) ── */
 test('the dial: the service on top in the middle, its pooled share, every account as a cell, three days of ticks', () => {
   const { rows, stats, out } = sevenOfTen();

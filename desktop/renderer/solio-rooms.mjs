@@ -12,7 +12,7 @@
 //   ['gauge', 이름, 몫(0~100), 값, 오른쪽] · ['tog', 이름, 설명, 켜짐, 동작, 표시] · ['confirm', 물음, [사실…], [단추…]](줄 안에서 펼치는 확인, 설계 8.3)
 //   tog의 일곱째 칸은 그 단추의 인자다(설정 방의 칸 이름). 같은 동작의 tog가 여럿이어도 다시 그린 뒤 초점이 같은 단추로 돌아온다
 // 줄의 watch가 참이면 화면이 그 줄을 열고 접을 때 알린다(모델별 토큰의 실시간, 계정 지우기 확인 묶음).
-import { ORDER, num, nameOf, planName, planKey, accountState, passesOf, passPlan, apiCreditPlan, apiCreditOf, apiCreditEndsAtBill, apiCredits, API_CREDIT_SERVICES, flowCreditOf, flowCredits, officialPrice, costOf, billList, nextMonthlyBill, monthSummary, summaryOn, shownAnnual, serviceGroups, isUsedUp, nextBill, pickUsageTips, restWeeks, DAY_MS } from './subscriptions-model.mjs';
+import { ORDER, num, nameOf, planName, planKey, accountState, passesOf, passPlan, apiCreditPlan, apiCreditOf, apiCredits, API_CREDIT_SERVICES, flowCreditOf, flowCredits, officialPrice, costOf, billList, nextMonthlyBill, monthSummary, summaryOn, shownAnnual, serviceGroups, isUsedUp, isFamilyFree, monthlyBill, pickUsageTips, restWeeks, DAY_MS } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa, joinNames, whenWords, korDate, benefitInfo } from './solio-today.mjs';
 import { TOKEN_RANGES, hasTokenError, modelLabel, tokenSummary, tokenText } from './subscriptions-tokens.mjs';
 import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, sessionRows, signInMethods } from './account-page.mjs';
@@ -63,8 +63,6 @@ const dayStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.
 const daysBetween = (t, now) => Math.round((dayStart(t) - dayStart(now)) / DAY_MS);
 const dayAfter = (now, n) => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); };
 const isoDay = t => (d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()))(new Date(t));
-/* 오늘 뒤의 다음 결제일까지 남은 날. 오늘이 결제일이면 다음 달 결제일이다 */
-const billAfterToday = (day, now) => { const d = nextBill(day, now); if (d !== 0) return d; const n = nextBill(day, dayAfter(now, 1)); return n === null ? null : n + 1; };
 const neun = w => josa(w, ['은', '는']), ga = w => josa(w, ['이', '가']), eul = w => josa(w, ['을', '를']);
 /* 7일 안이면 「목요일 09:00」, 오늘이면 「오늘 09:00」, 그 뒤는 「12월 3일」 */
 function dayTime(t, now) {
@@ -127,7 +125,8 @@ export function parsePass(fields, now) {
   return { ok: true, patch: { passCount: count, passUntil: until } };
 }
 /* API 크레딧: 0~100,000달러. Claude와 Codex는 만료 날짜가 있어야 하고 오늘이나 지난 날은 받지 않는다. 금액을 비우면 넣은 값을 지운다.
-   월 결제이고 결제일이 비어 있으면 만료 날짜의 일로 결제일을 채운다(크레딧은 결제 주기 끝에 사라진다) */
+   만료 날짜가 결제일과 같지 않으므로 결제일을 자동으로 채우지 않는다(12-03 실측: 만료 날짜가 실제 카드 결제일과 2~9일씩 어긋났다).
+   billDay는 옛 부름과 맞추려고 늘 null로 돌려준다 */
 export function parseApi(fields, row, now) {
   const text = numText(fields.apiCredit), amount = text === '' ? null : num(text);
   if (text !== '' && (amount === null || amount < 0 || amount > 100000)) return bad('남은 금액은 0에서 100,000달러 사이 숫자로 넣어 주세요.');
@@ -137,10 +136,10 @@ export function parseApi(fields, row, now) {
   const until = amount !== null && date ? new Date(date[0], date[1] - 1, date[2]).getTime() : null;
   if (amount !== null && until === null) return bad('결제 화면에 보이는 만료 날짜도 넣어 주세요.');
   if (until !== null && until <= now) return bad(dayStart(until) === dayStart(now) ? '오늘 사라지는 크레딧은 세지 않습니다. 오늘 안에 써 주세요.' : '만료 날짜가 이미 지났습니다. 날짜를 확인해 주세요.');
-  const billDay = until !== null && row && !row.billDay && row.cycle !== 'annual' && apiCreditEndsAtBill(row) ? date[2] : null;
-  return { ok: true, patch: { apiCredit: value, apiCreditUntil: until, ...(billDay ? { billDay } : {}) }, billDay };
+  return { ok: true, patch: { apiCredit: value, apiCreditUntil: until }, billDay: null };
 }
-/* Flow 크레딧: 0~10,000,000 정수, 다시 차는 날짜가 있어야 하고 지금보다 뒤다. 시각을 비우면 그날 23:59. 가족 공유 계정은 결제일을 채우지 않는다 */
+/* Flow 크레딧: 0~10,000,000 정수, 다시 차는 날짜가 있어야 하고 지금보다 뒤다. 시각을 비우면 그날 23:59.
+   다시 차는 날짜가 결제일과 같지 않으므로 결제일을 자동으로 채우지 않는다(12-03 실측). billDay는 옛 부름과 맞추려고 늘 null로 돌려준다 */
 export function parseFlow(fields, row, now) {
   const text = numText(fields.flowCredit), amount = text === '' ? null : num(text);
   if (text !== '' && (amount === null || amount < 0 || amount > 10000000 || !Number.isInteger(amount))) return bad('남은 Flow 크레딧은 0에서 10,000,000 사이 정수로 넣어 주세요.');
@@ -148,8 +147,7 @@ export function parseFlow(fields, row, now) {
   const until = amount !== null && date ? new Date(date[0], date[1] - 1, date[2], h, m, 0, 0).getTime() : null;
   if (amount !== null && until === null) return bad('Flow 프로필에 보이는 다시 차는 날짜도 넣어 주세요.');
   if (until !== null && until <= now) return bad('다시 차는 때가 이미 지났습니다. 날짜와 시각을 확인해 주세요.');
-  const billDay = until !== null && row && !row.billDay && row.cycle !== 'annual' && row.plan !== 'family' ? date[2] : null;
-  return { ok: true, patch: { flowCredit: amount, flowCreditUntil: until, ...(billDay ? { billDay } : {}) }, billDay };
+  return { ok: true, patch: { flowCredit: amount, flowCreditUntil: until }, billDay: null };
 }
 const BENEFIT_STATUSES = Object.freeze(['linked', 'unlinked', 'not-shown']);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -267,7 +265,7 @@ export function costRow(snapshot, st = {}, now = Date.now()) {
   const mid = cost.count
     ? ['한 달 ' + total, cost.soon ? '7일 안 결제 ' + cost.soon + '건' : '', cost.unknown ? '요금을 아는 구독만 더함' : '', awayCounted ? '이 PC에 없는 계정 포함' : ''].filter(Boolean).join(' · ')
     : '아직 넣은 요금이 없습니다';
-  const soonNames = [...new Set(rows.filter(r => r.cycle !== 'annual' && (d => d !== null && d <= 6)(nextBill(r.billDay, now))).map(svcName))];
+  const soonNames = [...new Set(rows.filter(r => (d => d !== null && d <= 6)(monthlyBill(r, now))).map(svcName))];
   const more = [];
   if (!cost.count) more.push(['say', '요금을 넣은 계정이 아직 없습니다.']);
   else more.push(['say', '한 달에 ' + total + '을 냅니다.' + (soonNames.length ? ' 7일 안에 ' + ga(joinNames(soonNames)) + ' 결제됩니다.' : '')]);
@@ -276,7 +274,7 @@ export function costRow(snapshot, st = {}, now = Date.now()) {
   const bills = billList(prices, rows, now), groups = new Map();
   for (const b of bills) {
     // 가족 공유라도 직접 넣은 요금이 있으면 그 요금을 묶음 합에 넣는다. 맨 위 합계와 7일 안 결제 줄은 넣는데 묶음 줄만 「가족 공유」로 덮었다(0.5.0 공개 후보 카본 E2)
-    const { row } = b, family = row.source === 'auto' && row.service === 'gemini' && planKey(row.plan) === 'family' && num(row.price) === null;
+    const { row } = b, family = isFamilyFree(row);
     const key = svcName(row) + '|' + (row.source === 'auto' ? planName(row.plan, row.service) : '');
     if (!groups.has(key)) groups.set(key, { svc: svcName(row), plan: row.source === 'auto' ? planName(row.plan, row.service) : '', list: [], family: true });
     const g = groups.get(key);
@@ -286,8 +284,9 @@ export function costRow(snapshot, st = {}, now = Date.now()) {
   for (const g of groups.values()) {
     let krw = 0, priced = 0, unknown = 0, official = 0, annual = 0, usdIn = false;
     for (const { row, official: o, family } of g.list) {
-      if (row.cycle === 'annual') annual++;
+      // 가족 공유 줄에 옛 연간 표시가 남아 있어도 「연간 결제」로 세지 않는다(3차 검수 GA3)
       if (family) continue;
+      if (row.cycle === 'annual') annual++;
       const own = num(row.price) !== null;
       if (!own && !o) { unknown++; continue; }
       if (!own) official++;
@@ -476,7 +475,12 @@ function priceVal(snapshot, row, now) {
   if (!o) return '';
   return geminiPlanChoice(row) && planKey(row.plan) === 'family' ? '가족 공유' : '월 ' + money(Math.round(o.price * 100) / 100, o.currency);
 }
-const billWhen = row => (row.cycle === 'annual' ? '연간 결제' : row.billDay ? '매월 ' + row.billDay + '일 결제' : num(row.price) !== null ? '결제일 없음' : '요금을 넣지 않음');
+/* 결제 글: 공식 요금이 보이는 줄(val)도 결제일이 비어 있으면 「결제일 없음」이다. 가족 공유는 낼 요금도 결제일도 없어 비운다(12-03) */
+// 가족 공유가 맨 앞이다: 옛 결제일 · 연간 결제가 남아 있어도 낼 돈이 없으니 결제 글을 비운다(GPT 검수 GA4)
+const billWhen = (row, val) => (isFamilyFree(row) || val === '가족 공유' ? ''
+  : row.cycle === 'annual' ? '연간 결제'
+    : row.billDay ? '매월 ' + row.billDay + '일 결제'
+      : num(row.price) !== null || !!val ? '결제일 없음' : '요금을 넣지 않음');
 const reloginLabel = row => (row.service === 'typecast' ? '키 다시 넣기' : row.state === 'elsewhere' ? (row.awayReason === 'none' ? '이 계정으로 로그인' : '이 계정으로 바꾸기') : '다시 로그인');
 const editBtn = (has, grp, open) => [has ? '고치기' : '넣기', 'grp', grp, open ? 'on' : ''];
 
@@ -486,7 +490,7 @@ function accountRow(snapshot, row, st, now, ctx, first) {
   const grpOpen = name => !!st.grps?.has?.(key + ':' + name);
   const off = act => (st.busy === key + ':' + act ? 'off' : '');
   const sub = auto ? [nameOf(row), planName(row.plan, row.service)].filter(Boolean).join(' · ') : KIND_NAME[row.kind] || '';
-  const mid = stateMid(row, a, now), val = priceVal(snapshot, row, now), when = billWhen(row);
+  const mid = stateMid(row, a, now), val = priceVal(snapshot, row, now), when = billWhen(row, val);
   const bright = auto && (a.state === 'login' || a.state === 'error' || (a.state === 'out' && !a.away) || loginSoon(row, now));
   const more = [['say', stateSay(row, a, now)]];
   if (auto && row.stateMessage && (a.state === 'error' || a.away)) more.push(['note', sentence(row.stateMessage)]);
@@ -558,8 +562,8 @@ function accountRow(snapshot, row, st, now, ctx, first) {
     const right = has ? (gemini ? (c.at ? md(c.at) + '에 넣은 값' : '') : c.until ? md(c.until) + '에 사라짐' : '') : '';
     more.push(['row', 'API 크레딧', midText, has ? usd(c.left) : '', { text: right, btn: editBtn(has, 'api', grpOpen('api')) }]);
     const [billLabel, billLink, where] = API_BILLING[row.service];
-    // 넣은 값이 없으면 다음 결제일을 미리 채운다. 오늘이 결제일이면 오늘 받은 크레딧은 다음 달 결제일에 사라지고, 오늘 날짜는 저장할 수 없다(검수 C6)
-    const untilDay = c?.until && c.until > now ? isoDay(c.until) : (d => (d === null ? '' : isoDay(dayAfter(now, d))))(row.cycle === 'annual' ? null : billAfterToday(row.billDay, now));
+    // 만료 날짜는 결제일과 다르다(12-03 실측) — 넣어 둔 만료 날짜가 아직 남았을 때만 채우고, 없으면 비워 결제 화면의 날짜를 그대로 받는다
+    const untilDay = c?.until && c.until > now ? isoDay(c.until) : '';
     more.push(['grp', 'api', [
       ['fld', '남은 금액', has ? String(c.left) : '', '달러, 0에서 100,000', 'apiCredit', 'number'],
       ...(gemini ? [] : [['fld', '만료 날짜', untilDay, '', 'apiDate', 'date']]),

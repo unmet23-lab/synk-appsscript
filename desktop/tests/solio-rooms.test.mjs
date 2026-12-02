@@ -51,6 +51,16 @@ test('cost line: ten accounts of one plan are one line with their sum, not ten l
   assert.deepEqual(lines.map(b => [b[1], b[2], b[3], b[4]]), [['Claude Ultra', '계정 10개 · 공식 요금', '약 3,080,000원', '다음 결제 11월 21일']]);
 });
 
+test('a free family Gemini row with an old annual mark is not called annual billing (3차 검수 GA3)', () => {
+  const fam = weekly('fa', 'gemini', 20, NOW + 3 * D, { plan: 'family', price: null, cycle: 'annual', billDay: 21 });
+  const row = costRow(snap([fam], { prices: PRICES }), st(), NOW);
+  const line = kinds(row.more, 'row').find(b => b[1] === 'Gemini');
+  assert.ok(line, JSON.stringify(row.more));
+  assert.equal(line[3], '가족 공유');
+  assert.doesNotMatch(line[2], /연간 결제/);
+  assert.ok(!texts(row).some(t => /연간 결제/.test(t)), JSON.stringify(texts(row)));
+});
+
 test('cost line: dollars, official prices, family sharing, free and annual billing', () => {
   const rows = [
     weekly('o', 'claude', 20, NOW + 3 * D, { plan: 'pro' }),
@@ -190,11 +200,26 @@ test('manage room: the price and the billing words of an account line', () => {
     weekly('f', 'gemini', 10, NOW + D, { plan: 'family' }),
     weekly('y', 'claude', 10, NOW + D, { price: 20, currency: 'USD', cycle: 'annual' }),
     weekly('n', 'claude', 10, NOW + D, { price: 1000 }),
+    weekly('ob', 'claude', 10, NOW + D, { plan: 'pro', billDay: 19 }),
+    weekly('u', 'gpt', 10, NOW + D, { plan: 'pro' }),
+    weekly('fb', 'gemini', 10, NOW + D, { plan: 'family', billDay: 7 }),
+    weekly('fy', 'gemini', 10, NOW + D, { plan: 'family', cycle: 'annual', billDay: 7 }),
   ], { prices: PRICES }), st(), NOW);
   const line = id => m.rows.find(r => r.key === 'a:' + id);
   assert.deepEqual([line('p').val, line('p').when], ['월 290,000원', '매월 9일 결제']);
-  assert.deepEqual([line('o').val, line('o').when], ['월 $22', '요금을 넣지 않음']);
-  assert.equal(line('f').val, '가족 공유');
+  // 12-03: 공식 요금이 보이는 줄도 결제일이 비어 있으면 「결제일 없음」이다(옛 판은 「요금을 넣지 않음」이라 요금 옆에서 어긋났다)
+  assert.deepEqual([line('o').val, line('o').when], ['월 $22', '결제일 없음']);
+  assert.deepEqual([line('ob').val, line('ob').when], ['월 $22', '매월 19일 결제']);
+  // 가족 공유는 낼 요금도 결제일도 없어 결제 글을 비운다
+  assert.deepEqual([line('f').val, line('f').when], ['가족 공유', '']);
+  // 옛 결제일 · 연간 결제가 남은 채 가족 공유로 바꾼 계정도 결제 글을 비운다(GPT 검수 GA4)
+  assert.deepEqual([line('fb').val, line('fb').when], ['가족 공유', '']);
+  assert.deepEqual([line('fy').val, line('fy').when], ['가족 공유', '']);
+  // 요금표가 없거나 오래돼 「가족 공유」가 보이지 않아도 옛 결제일로 결제 글을 쓰지 않는다(재검수 GA2 · CA1)
+  const bare = manageRoom(snap([weekly('fn', 'gemini', 10, NOW + D, { plan: 'family', billDay: 7 })], { prices: null }), st(), NOW);
+  assert.equal(bare.rows.find(r => r.key === 'a:fn').when, '');
+  // 넣은 요금도 공식 요금도 없을 때만 「요금을 넣지 않음」
+  assert.deepEqual([line('u').val, line('u').when], ['', '요금을 넣지 않음']);
   assert.deepEqual([line('y').val, line('y').when], ['월 $20', '연간 결제']);
   assert.equal(line('n').when, '결제일 없음');
   assert.ok(kinds(line('o').more, 'note').some(n => n[1] === '공식 요금으로 셈합니다. 다르면 요금과 결제일에서 고칩니다.'));
@@ -339,13 +364,19 @@ test('relogin: while another login runs, the account line says so in one note an
   assert.deepEqual(kinds(more, 'note').filter(n => /로그인이 진행 중/.test(n[1])).map(n => n[1]), ['다른 로그인이 진행 중입니다. 끝난 뒤 이어서 해 주세요.']);
 });
 
-test('the API credit group fills the next bill day, and next month’s when today is the bill day (화면 검수 C6)', () => {
+test('the API credit group never guesses the expiry from the bill day, and fills only a typed expiry that is still ahead (12-03)', () => {
   const field = row => flat(manageRoom(snap([row]), st(), NOW).rows[1].more).find(x => x[0] === 'fld' && x[4] === 'apiDate')[2];
   const c = weekly('c', 'claude', 10, NOW + D, { plan: 'max20x' });
-  assert.equal(field({ ...c, billDay: 20 }), '2026-11-20');
-  assert.equal(field({ ...c, billDay: 18 }), '2026-12-18', 'today is the bill day, so the date is next month’s');
-  assert.equal(parseApi({ apiCredit: '50', apiDate: field({ ...c, billDay: 18 }) }, { ...c, billDay: 18 }, NOW).ok, true, 'putting in only the amount saves');
-  assert.equal(field({ ...c, billDay: 18, cycle: 'annual' }), '', 'annual billing has no monthly date to fill');
+  // 만료 날짜는 실제 결제일과 2~9일씩 어긋나서(12-03 실측) 결제일로 미리 채우지 않는다
+  assert.equal(field({ ...c, billDay: 20 }), '', 'a bill day does not become the expiry date');
+  assert.equal(field({ ...c, billDay: 18 }), '', 'not even next month’s bill day');
+  assert.equal(field({ ...c, billDay: 18, cycle: 'annual' }), '');
+  assert.equal(field(c), '');
+  // 넣어 둔 만료 날짜가 아직 남았으면 그 날짜만 채운다
+  const until = new Date(2026, 10, 25).getTime();
+  assert.equal(field({ ...c, billDay: 19, apiCredit: 50, apiCreditUntil: until }), '2026-11-25');
+  assert.equal(field({ ...c, billDay: 19, apiCredit: 50, apiCreditUntil: NOW - D }), '', 'an expiry that has passed is not filled again');
+  assert.equal(parseApi({ apiCredit: '50', apiDate: field({ ...c, billDay: 18 }) }, { ...c, billDay: 18 }, NOW).say, '결제 화면에 보이는 만료 날짜도 넣어 주세요.', 'the empty date has to be typed from the billing page');
 });
 
 test('add: Typecast key and other subscriptions', () => {
@@ -396,21 +427,32 @@ test('input checks: API credits (0 to 100,000 dollars, an expiry for Claude and 
   assert.equal(parseApi({ apiCredit: '50' }, claude, NOW).say, '결제 화면에 보이는 만료 날짜도 넣어 주세요.');
   assert.equal(parseApi({ apiCredit: '50', apiDate: day(0) }, claude, NOW).say, '오늘 사라지는 크레딧은 세지 않습니다. 오늘 안에 써 주세요.');
   assert.equal(parseApi({ apiCredit: '50', apiDate: day(-1) }, claude, NOW).say, '만료 날짜가 이미 지났습니다. 날짜를 확인해 주세요.');
-  const filled = parseApi({ apiCredit: '50', apiDate: day(5) }, claude, NOW);
-  assert.equal(filled.billDay, new Date(NOW + 5 * D).getDate(), 'a monthly plan with no billing day takes the expiry day');
+  // 12-03: 만료 날짜는 결제일과 어긋나서 결제일이 빈 월 결제 계정에도 결제일을 채우지 않는다(GPT도 같다)
+  const saved = parseApi({ apiCredit: '50', apiDate: day(5) }, claude, NOW);
+  assert.deepEqual(saved.patch, { apiCredit: 50, apiCreditUntil: new Date(2026, 10, 23).getTime() });
+  assert.equal('billDay' in saved.patch, false, 'the expiry day never becomes the billing day');
+  assert.equal(saved.billDay, null);
+  const gpt = parseApi({ apiCredit: '120', apiDate: day(3) }, weekly('x', 'gpt', 10, NOW + D, { plan: 'pro' }), NOW);
+  assert.equal('billDay' in gpt.patch, false);
+  assert.equal(gpt.billDay, null);
   assert.equal(parseApi({ apiCredit: '50', apiDate: day(5) }, { ...claude, billDay: 3 }, NOW).billDay, null);
   assert.deepEqual(parseApi({ apiCredit: '40' }, weekly('g', 'gemini', 10, NOW + D, { plan: 'ultra_20x' }), NOW).patch, { apiCredit: 40 }, 'Gemini takes no expiry date');
 });
 
-test('input checks: Flow credits (integers to 10,000,000, a refill date after now; family sharing fills no billing day)', () => {
+test('input checks: Flow credits (integers to 10,000,000, a refill date after now; the refill day never fills the billing day)', () => {
   const day = d => { const t = new Date(NOW + d * D); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
   const gem = weekly('g', 'gemini', 10, NOW + D, { plan: 'ultra_20x' });
   assert.equal(parseFlow({ flowCredit: '10000000', flowDate: day(3) }, gem, NOW).patch.flowCredit, 10000000);
   for (const bad of ['10000001', '1.5', '-1']) assert.equal(parseFlow({ flowCredit: bad, flowDate: day(3) }, gem, NOW).say, '남은 Flow 크레딧은 0에서 10,000,000 사이 정수로 넣어 주세요.', bad);
   assert.equal(parseFlow({ flowCredit: '1200' }, gem, NOW).say, 'Flow 프로필에 보이는 다시 차는 날짜도 넣어 주세요.');
   assert.equal(parseFlow({ flowCredit: '1200', flowDate: day(-1) }, gem, NOW).say, '다시 차는 때가 이미 지났습니다. 날짜와 시각을 확인해 주세요.');
-  assert.equal(parseFlow({ flowCredit: '1200', flowDate: day(3) }, gem, NOW).billDay, new Date(NOW + 3 * D).getDate());
+  // 12-03: 다시 차는 날짜는 결제일과 어긋나서 결제일이 빈 월 결제 계정에도 결제일을 채우지 않는다
+  const saved = parseFlow({ flowCredit: '1200', flowDate: day(3) }, gem, NOW);
+  assert.deepEqual(saved.patch, { flowCredit: 1200, flowCreditUntil: new Date(2026, 10, 21, 23, 59).getTime() });
+  assert.equal('billDay' in saved.patch, false, 'the refill day never becomes the billing day');
+  assert.equal(saved.billDay, null);
   assert.equal(parseFlow({ flowCredit: '1200', flowDate: day(3) }, { ...gem, plan: 'family' }, NOW).billDay, null);
+  assert.equal(parseFlow({ flowCredit: '1200', flowDate: day(3) }, { ...gem, billDay: 1 }, NOW).billDay, null);
 });
 
 test('input checks: other subscriptions, code, key, e-mail and the dollar rate', () => {
@@ -900,9 +942,13 @@ test('a Gemini family account with its own price keeps that price in the grouped
   const group = own.more.find(x => x[0] === 'row' && !x[5]);
   assert.deepEqual([group[1], group[3]], ['Gemini 가족 공유', '30,000원']);
   assert.equal(own.more.find(x => x[0] === 'row' && x[5])[3], '30,000원');
-  // 요금을 넣지 않은 가족 공유 계정은 전처럼 「가족 공유」다
-  const none = costRow(snap([shared]), st(), NOW).more.find(x => x[0] === 'row' && !x[5]);
+  // 요금을 넣지 않은 가족 공유 계정은 요금표가 있으면 전처럼 「가족 공유」다
+  const none = costRow(snap([shared], { prices: PRICES }), st(), NOW).more.find(x => x[0] === 'row' && !x[5]);
   assert.equal(none[3], '가족 공유');
+  // 요금표가 없으면 옛 결제일만으로 결제 목록에 오르지 않고, 7일 안 결제로도 세지 않는다(재검수 GA2 · CA1)
+  const bare = costRow(snap([shared]), st(), NOW);
+  assert.ok(!bare.more.some(x => x[0] === 'row'), JSON.stringify(bare.more));
+  assert.ok(!bare.more.some(x => x[0] === 'say' && /결제됩니다/.test(x[1])), JSON.stringify(bare.more));
 });
 
 test('실제 구독 방의 모델별 토큰 줄은 복원 출력 범위를 표시하고 읽기 오류도 구분한다', () => {

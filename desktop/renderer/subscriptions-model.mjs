@@ -9,6 +9,8 @@
 // 여기서는 문장을 만들지 않는다. 숫자를 글자로 바꾸는 형식(₩·$ 표기와 자리수, 천 원 어림, % 정수 표기, 날짜 말)과 문장 조립은 화면 몫이다.
 // (옮겨 온 nameOf·serviceGroups의 이름 글자 둘 — 「이 PC 로그인」·「직접 넣은 구독」 — 만 예전 그대로 둔다.)
 export const DAY_MS = 864e5;
+// now가 든 날의 0시에서 days일 뒤 0시(그 지역 날짜로 센다). 0시에 days * DAY_MS를 더하면 서머타임이 바뀌는 날 전날 23시로 하루 밀린다(12-03).
+export const localMidnightAfter = (now, days) => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime(); };
 // 마지막 확인에서 20분이 지나면 몇 분 전인지 붙이고, 1시간이 지나면 값이 지금과 다를 수 있다고 알린다.
 const AGING_MS = 20 * 60e3, STALE_MS = 3600e3;
 // 계정 하나의 읽은 값이 전체 확인보다 이만큼 오래되면 그 계정은 「못 읽음」으로 본다(옛 값을 정상처럼 보이지 않게).
@@ -166,7 +168,8 @@ export function passesOf(row, now) {
 }
 
 /* ---------- API 크레딧(Claude 10-28 · GPT 10-29) ---------- */
-// 구독 요금제에 매달 딸려 개발자용 API 조직에 들어오는 크레딧. 결제 주기마다 결제 뒤 들어와 그 주기 끝(다음 결제일)에 사라지며 이월이 없고,
+// 구독 요금제에 매달 딸려 개발자용 API 조직에 들어오는 크레딧. 결제 주기마다 들어와 결제 화면에 적힌 만료 날짜에 사라지며 이월이 없고,
+// 그 만료 날짜는 실제 구독 결제일과 다를 수 있다(12-03 실측: 결제일 19 · 18 · 1일인 계정의 만료 날짜가 22 · 21 · 4일). 그래서 결제일로 옮기지 않는다.
 // 구독의 채팅·Claude Code·Codex 한도와는 따로다. 남은 금액과 만료일은 그 결제 화면에만 보이고 읽는 공식 경로가 없어 회원이 넣는다.
 //  · Claude(공식 안내 10-28): Max 5x $100 · Max 20x $200, claude.ai에서 Console 조직을 연결해야 받는다. 남은 금액은 Console 결제 화면(개인 조직은 Admin API도 열리지 않는다).
 //  · GPT(공식 안내 10-29): Pro 100 · 200 · 500이 $100 · $200 · $500, ChatGPT 설정 › 결제에서 같은 메일의 API 조직 하나를 연결해야 받는다(Plus 없음, 구독 7일 뒤).
@@ -185,7 +188,7 @@ export const API_CREDIT_SERVICES = ['claude', 'gpt', 'gemini'];
 const lapsed = (row, now) => row.service !== 'gemini' && row.state !== 'ok' && now - (row.live?.readAt || 0) > 30 * DAY_MS;
 // 크레딧을 받는 요금제(공식): Claude는 Max(등급 모름 포함), GPT는 Pro 세 등급, Gemini는 Pro · Ultra(등급 모름 포함). 화면의 「API 크레딧」 단추가 이 기준이다.
 export const apiCreditPlan = row => (row?.service === 'claude' ? /^max/.test(planKey(row.plan)) : row?.service === 'gpt' ? ['prolite', 'pro', 'promax'].includes(planKey(row.plan)) : row?.service === 'gemini' ? ['pro', 'ultra', 'ultra5x', 'ultra20x'].includes(planKey(row.plan)) : false);
-// 크레딧이 결제 주기 끝에 한꺼번에 사라져 만료 날짜를 받는 서비스(Claude · GPT — 그 날이 곧 결제일이다). Gemini Cloud 크레딧은 받은 달마다 12개월이라 받지 않는다.
+// 만료 날짜를 따로 받는 서비스(Claude · GPT). 실제 구독 결제일과는 다를 수 있다. Gemini Cloud 크레딧은 받은 달마다 12개월이라 받지 않는다.
 export const apiCreditEndsAtBill = row => apiCreditPlan(row) && row.service !== 'gemini';
 // 등급을 모르는 요금제: Claude는 본체가 등급을 못 읽은 max, Gemini는 회원이 등급을 고르지 않은 ultra.
 const UNKNOWN_TIER = { claude: 'max', gemini: 'ultra' };
@@ -313,30 +316,29 @@ export function serviceGroups(rows, now, checkAt = null) {
 // 7일 안 API 크레딧 만료(api, Claude · GPT · Gemini) · 7일 안 Flow 크레딧이 다시 차는 때(flow, Gemini 11-02 — prices가 있어야 한 달 양을 안다)를 시간순으로.
 // 한눈에 화면은 unblock의 앞 셋만 보이고, 「모두 보기」를 누르면 그 자리에서 전부 펼친다.
 export function upcoming(rows, now, checkAt = null, prices = null) {
-  const today = new Date(now); today.setHours(0, 0, 0, 0);
   const items = [];
   for (const row of rows || []) {
     const a = accountState(row, now, checkAt), pass = passesOf(row, now);
     if (a.state === 'out' && a.unblock) items.push({ t: a.unblock, type: 'unblock', row, focus: a.focus, after: a.focus === 'session' && a.g.weekly && !a.g.weekly.guess ? a.g.weekly.left : null, pass });
     else if ((a.state === 'ok' || a.state === 'low') && a.g?.weekly?.resetsAt && a.g.weekly.resetsAt - now <= 7 * DAY_MS) items.push({ t: a.g.weekly.resetsAt, type: 'reset', row });
     // 연간으로 표시한 줄(3차)의 「매월 n일」은 달마다 오는 결제가 아니라 세지 않는다.
-    const dd = row.cycle === 'annual' ? null : nextBill(row.billDay, now), bill = dd !== null && dd <= 6 ? { t: today.getTime() + dd * DAY_MS, type: 'bill', row, days: dd } : null;
+    const dd = monthlyBill(row, now), bill = dd !== null && dd <= 6 ? { t: localMidnightAfter(now, dd), type: 'bill', row, days: dd } : null;
     if (bill) items.push(bill);
     // GPT는 초기화권마다 만료가 따로라 그때 사라지는 장수만, 직접 넣은 Claude는 한 만료 때에 넣은 장수 모두.
     if (pass?.until && pass.until - now <= 7 * DAY_MS) items.push({ t: pass.until, type: 'pass', row, count: pass.manual ? pass.count : (row.live?.resets?.until || []).filter(t => t === pass.until).length || 1 });
-    // 넣어 둔 API 크레딧이 남은 채 7일 안에 사라지는 때(Claude 10-28 · GPT 10-29). 크레딧은 결제 주기 끝에 사라지니 그 계정의 결제일과 같은 날이면 결제 줄에 붙인다(bill.api).
+    // 넣어 둔 API 크레딧이 남은 채 7일 안에 사라지는 때(Claude 10-28 · GPT 10-29). 넣은 만료 날짜가 그 계정의 결제일과 우연히 같은 날이면 결제 줄에 붙인다(bill.api).
     const api = apiCreditOf(null, row, now);
     if (api?.left > 0 && api.until && api.until - now <= 7 * DAY_MS) {
       if (bill && new Date(bill.t).toDateString() === new Date(api.until).toDateString()) bill.api = api.left;
       else items.push({ t: api.until, type: 'api', row, amount: api.left });
     }
-    // Flow 크레딧(Gemini 11-02)은 결제 주기 시작에 다시 찬다: 넣은(굴린) 다시 차는 때가 7일 안이면 그때를, 결제일과 같은 날이면 결제 줄에 붙인다(bill.flow).
-    // 넣은 값이 없어도 등급을 아는 Gemini 줄의 결제일이 7일 안이면 그 결제 줄에 한 달 양을 붙인다(결제일이 곧 다시 차는 날이다).
+    // Flow 크레딧(Gemini 11-02): 넣은(굴린) 다시 차는 때가 7일 안이면 그때를, 그 날이 결제일과 같은 날일 때만 결제 줄에 붙인다(bill.flow).
+    // 다시 차는 날짜를 넣지 않은 줄은 결제일을 충전일로 단정하지 않는다 — 실제로 2~9일씩 어긋났다(12-03 실측).
     const flow = flowCreditOf(prices, row, now);
     if (flow?.until && flow.until - now <= 7 * DAY_MS) {
-      if (bill && new Date(bill.t).toDateString() === new Date(flow.until).toDateString()) bill.flow = flow.grant ?? true;
+      if (bill && new Date(bill.t).toDateString() === new Date(flow.until).toDateString()) { bill.flow = flow.grant ?? true; bill.flowAt = flow.until; }
       else items.push({ t: flow.until, type: 'flow', row, amount: flow.grant });
-    } else if (bill && flow && flow.left === null && flow.grant && !flow.expired) bill.flow = flow.grant;
+    }
   }
   return items.sort((a, b) => a.t - b.t);
 }
@@ -344,13 +346,15 @@ export function upcoming(rows, now, checkAt = null, prices = null) {
 // official(row): 요금을 넣지 않은 줄의 공식 요금 { price, currency }(3차 요금표, 확인한 지 60일 안) — 없으면 null. 넣은 값이 늘 먼저다.
 // count는 넣은 요금과 공식 요금으로 센 구독 수(official은 그 가운데 공식 요금 수), unknown은 요금을 모르는 줄 수.
 // 공식 요금이 $0인 무료 요금제는 구독으로 세지 않고, 연간으로 표시한 줄의 「매월 n일」은 7일 안 결제로 세지 않는다(3차 시안 검수 P3-4·P3-12).
-// soon은 7일 안 결제 수 — 요금을 모르는 줄도 결제일이 7일 안이면 센다(soonUnknown, 금액 합에는 넣지 않는다). GPT 줄은 공식 요금이 없는데 API 크레딧을
-// 넣으면 결제일이 저절로 채워져, 세지 않으면 칸의 「0건 · 다음 7일은 결제가 없어요」와 목록 · 02의 「D-5」가 어긋난다(10-29 검수 P2).
+// soon은 7일 안 결제 수 — 요금을 모르는 줄도 결제일이 7일 안이면 센다(soonUnknown, 금액 합에는 넣지 않는다). GPT 줄은 공식 요금이 없어도 결제일만
+// 넣을 수 있어, 세지 않으면 칸의 「0건 · 다음 7일은 결제가 없어요」와 목록 · 02의 「D-5」가 어긋난다(10-29 검수 P2).
 export function costSummary(rows, now, rate = 1400, official = null) {
   let krw = 0, usd = 0, count = 0, fromTable = 0, unknown = 0, soon = 0, soonKrw = 0, soonUsd = 0, soonUnknown = 0;
   for (const row of rows) {
+    // 직접 넣은 요금이 없는 Gemini 가족 공유는 무료라 요금표가 없거나 오래돼도 요금을 모르는 줄로 세지 않는다(3차 검수 CA1)
+    if (isFamilyFree(row)) continue;
     const own = num(row.price) !== null, table = own ? null : official?.(row) || null;
-    const dd = row.cycle === 'annual' ? null : nextBill(row.billDay, now), due = dd !== null && dd <= 6;
+    const dd = monthlyBill(row, now), due = dd !== null && dd <= 6;
     if (!own && !table) { unknown++; if (due) { soon++; soonUnknown++; } continue; }
     const price = own ? Number(row.price) : table.price, usdRow = (own ? row.currency : table.currency) === 'USD';
     if (!own && price === 0) continue;
@@ -385,15 +389,17 @@ export function officialPrice(prices, row, now) {
 // 요금 합계: 넣은 값, 없으면 공식 요금. 달러는 회원이 넣은 환율(없으면 1,400원)로 원 어림에 더한다.
 export const costOf = (snapshot, rows, now) => costSummary(rows, now, snapshot?.settings?.usdKrw, row => officialPrice(snapshot?.prices, row, now));
 // 다음 결제: 달마다 오는 결제일만(연간으로 표시한 줄의 「매월 n일」은 셈하지 않는다 — P3-4).
-export const monthlyBill = (row, now) => (row.cycle === 'annual' ? null : nextBill(row.billDay, now));
+// 가족 공유 Gemini(요금을 넣지 않은 자동 줄)는 낼 돈이 없어 옛 결제일이 남아 있어도 결제로 세지 않는다(재검수 GA2 · CA1).
+export const isFamilyFree = row => row?.source === 'auto' && row.service === 'gemini' && planKey(row.plan) === 'family' && num(row.price) === null;
+export const monthlyBill = (row, now) => (row.cycle === 'annual' || isFamilyFree(row) ? null : nextBill(row.billDay, now));
 // 입구 글의 다음 결제 하나(가장 가까운 것). at은 그날 0시.
 export function nextMonthlyBill(rows, now) {
   const next = rows.map(r => ({ r, d: monthlyBill(r, now) })).filter(x => x.d !== null).sort((a, b) => a.d - b.d)[0];
-  return next ? { row: next.r, days: next.d, at: new Date(now).setHours(0, 0, 0, 0) + next.d * DAY_MS } : null;
+  return next ? { row: next.r, days: next.d, at: localMidnightAfter(now, next.d) } : null;
 }
 // 요금·결제일 목록: 넣은 요금·결제일·공식 요금 가운데 하나라도 있는 줄을 결제가 가까운 순으로(결제일이 없으면 뒤로).
 export function billList(prices, rows, now) {
-  return rows.map(r => ({ row: r, official: officialPrice(prices, r, now), days: monthlyBill(r, now) })).filter(x => num(x.row.price) !== null || x.row.billDay || x.official).sort((a, b) => (a.days ?? 99) - (b.days ?? 99));
+  return rows.map(r => ({ row: r, official: officialPrice(prices, r, now), days: monthlyBill(r, now) })).filter(x => num(x.row.price) !== null || (!isFamilyFree(x.row) && x.row.billDay) || x.official).sort((a, b) => (a.days ?? 99) - (b.days ?? 99));
 }
 
 /* ---------- 지난 7일 사용량(10-19) ---------- */
@@ -426,7 +432,7 @@ export const weightOf = row => (row.service === 'claude' ? CLAUDE_WEIGHT[planKey
 export function nextRefill(service, row, refillAt, now) {
   if (refillAt) { const d = new Date(refillAt); while (d.getTime() <= now) { if (service === 'typecast') d.setMonth(d.getMonth() + 1); else d.setDate(d.getDate() + 30); } return d.getTime(); }
   const dd = service === 'typecast' ? nextBill(row.billDay, now) : null;
-  return dd === null ? null : new Date(now).setHours(0, 0, 0, 0) + dd * DAY_MS;
+  return dd === null ? null : localMidnightAfter(now, dd);
 }
 // 팁 하나의 모양: type(spike·pace·pass·size·idle·annual) · key(반응을 남기는 열쇠) · kind(save 아끼기 · smooth 막힘 없이) · at(일이 닥치는 때, 줄 세우기) · 그 팁 글에 들어갈 숫자.
 // 크레딧: 지난 7일이 그 전 평균의 1.5배 그리고 300크레딧 이상. 예측은 잔액이 줄고 있는 계정 하나로(충전일이 계정마다 다르다).
@@ -517,7 +523,7 @@ export function sizeTip(snapshot, g, now) {
   if (!f) return null;
   // 낮출지는 다음 결제 전에 정해야 하니 결제일을 넣어 둔 계정이면 그날 기준으로 줄을 세운다.
   // 모르면 열흘 뒤 — 몇 주씩 맞는 팁이라 기한이 있는 팁(결제 5일 안·만료 3일 안)을 먼저 보이고 그 뒤에 선다.
-  const dd = nextBill(f.a.row.billDay, now), at = dd === null ? now + 10 * DAY_MS : new Date(now).setHours(0, 0, 0, 0) + dd * DAY_MS;
+  const dd = nextBill(f.a.row.billDay, now), at = dd === null ? now + 10 * DAY_MS : localMidnightAfter(now, dd);
   // 공식 배수는 5시간 창 기준이고 주간 배수는 공식 자료에 없다(2차 검수 P2-1). 결제 주기도 금액과 같이 60일이 지나면 말하지 않는다(P3-1) —
   // 둘 다 요금표에서: 연간 결제가 있는 Pro는 그 값으로, 연간 결제가 없는 Max는 「월 결제만」.
   const pro = planPrice(table, 'pro'), hPeak = Math.round(f.hPeak);
@@ -538,7 +544,7 @@ export function idleTip(snapshot, g, now) {
   }).filter(Boolean).sort((x, y) => x.dd - y.dd);
   const f = found[0];
   if (!f) return null;
-  const billAt = new Date(now).setHours(0, 0, 0, 0) + f.dd * DAY_MS;
+  const billAt = localMidnightAfter(now, f.dd);
   return { type: 'idle', key: `idle:${g.service}`, kind: 'save', at: billAt, service: g.service, credit, name: f.a.name, days: f.dd, billAt, price: num(f.a.row.price) !== null ? { amount: f.a.row.price, currency: f.a.row.currency } : null, highs: f.highs };
 }
 // 쉬는 팁: 반응한 팁은 정해진 때(until)까지 쉰다. 다만 이 화면에서 방금 반응한 팁(answered — 화면이 넘겨 주는 값)은 누른 뒤 한 줄을 보여야 해서 그대로 둔다.

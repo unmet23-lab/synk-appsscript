@@ -159,6 +159,21 @@ test('a group opens and closes from its button; saving closes it, notes 「저�
   assert.equal(h.line('a:c').val, '월 300,000원');
 });
 
+test('saving API and Flow credits leaves the billing day alone and only says 「저장했습니다.」 (12-03)', async () => {
+  // 결제일이 빈 월 결제 계정이어도 만료 날짜 · 다시 차는 날짜를 결제일로 옮기지 않는다(실측으로 2~9일씩 어긋났다)
+  const h = harness({ rows: [weekly('c', 'claude', { plan: 'max20x', price: 290000 }), weekly('g', 'gemini', { plan: 'ultra_20x' })] });
+  await h.press('a:c', 'save-api', '', { apiCredit: '50', apiDate: '2026-11-23' });
+  assert.deepEqual(h.calls.filter(c => c[0] === 'save').at(-1)[1], { row: { id: 'c', apiCredit: 50, apiCreditUntil: new Date(2026, 10, 23).getTime() } });
+  assert.equal(h.live('a:c'), '저장했습니다.');
+  assert.equal(h.snap.rows.find(r => r.id === 'c').billDay, undefined);
+  assert.equal(h.line('a:c').when, '결제일 없음');
+  await h.press('a:g', 'save-flow', '', { flowCredit: '1200', flowDate: '2026-11-21', flowTime: '' });
+  assert.deepEqual(h.calls.filter(c => c[0] === 'save').at(-1)[1], { row: { id: 'g', flowCredit: 1200, flowCreditUntil: new Date(2026, 10, 21, 23, 59).getTime() } });
+  assert.equal(h.live('a:g'), '저장했습니다.');
+  assert.equal(h.snap.rows.find(r => r.id === 'g').billDay, undefined);
+  for (const call of h.calls.filter(c => c[0] === 'save')) assert.equal('billDay' in call[1].row, false);
+});
+
 test('a refused save keeps the group open and says the reason in words', async () => {
   const h = harness({ answers: { save: () => ({ ok: false, code: 'BOARD_BUSY' }) } });
   await h.press('a:c', 'grp', 'cost');

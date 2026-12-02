@@ -67,6 +67,31 @@ test('bills: month-end days clamp to the last day, yearly rows never count as a 
   assert.equal(nextMonthlyBill([row({billDay:3,cycle:'annual'})],NOW),null);
 });
 
+test('bill days land on local midnight, even across a daylight-saving change (12-03)',async()=>{
+  const {nextMonthlyBill,upcoming,nextRefill,localMidnightAfter}=await model;
+  // 이 PC의 시간대: 결제 일정의 때는 그날 0시 정각이다.
+  const rows=[row({id:'soon',billDay:25,price:29000})];
+  const midnight=new Date(2026,9,25).getTime();
+  assert.equal(nextMonthlyBill(rows,NOW).at,midnight);
+  assert.equal(upcoming(rows,NOW).find(i=>i.type==='bill').t,midnight);
+  assert.equal(localMidnightAfter(NOW,2),midnight);
+  assert.equal(localMidnightAfter(NOW,0),new Date(2026,9,23).getTime());
+  assert.equal(localMidnightAfter(new Date(2026,9,30,10).getTime(),3),new Date(2026,10,2).getTime(),'crosses the month end by the calendar');
+  assert.equal(nextRefill('typecast',row({billDay:25}),null,NOW),midnight);
+  // 서머타임이 끝나는 날(뉴욕 2026-11-01)을 지나면 0시에 하루(24시간)씩 더한 옛 셈은 전날 23시로 밀렸다. 시간대는 새 프로세스에만 줄 수 있어 따로 띄운다.
+  const {execFileSync}=require('node:child_process'),{pathToFileURL}=require('node:url'),path=require('node:path');
+  const url=pathToFileURL(path.join(__dirname,'../renderer/subscriptions-model.mjs')).href;
+  const script=`import(${JSON.stringify(url)}).then(m=>{
+    const now=new Date(2026,9,31,10,0).getTime(),r={id:'d',service:'claude',source:'auto',label:'Claude',kind:'weekly',state:'ok',email:'d@example.com',price:1000,currency:'KRW',billDay:2,live:null};
+    const show=t=>{const d=new Date(t);return [d.getMonth()+1,d.getDate(),d.getHours()];};
+    console.log(JSON.stringify({tz:Intl.DateTimeFormat().resolvedOptions().timeZone,days:m.nextMonthlyBill([r],now).days,next:show(m.nextMonthlyBill([r],now).at),bill:show(m.upcoming([r],now).find(i=>i.type==='bill').t),refill:show(m.nextRefill('typecast',r,null,now)),old:show(new Date(now).setHours(0,0,0,0)+2*m.DAY_MS)}));
+  });`;
+  const out=JSON.parse(execFileSync(process.execPath,['-e',script],{env:{...process.env,TZ:'America/New_York'}}).toString());
+  if(out.tz!=='America/New_York')return; // 시간대 자료가 없는 Node면 이 PC 시간대 시험만 본다
+  assert.deepEqual(out.old,[11,1,23],'the old sum slipped to 23:00 the day before');
+  assert.deepEqual([out.days,out.next,out.bill,out.refill],[2,[11,2,0],[11,2,0],[11,2,0]]);
+});
+
 test('the captured scene adds up: 1,727,600 a month, about 1,183,000 used, 68%, room on u27',async()=>{
   const {costOf,monthSummary,annualTips}=await model;
   const NOW3=new Date(2026,10,20,16,0).getTime();
@@ -455,6 +480,37 @@ test('Gemini plans are picked by the member: Ultra 20x is ₩300,000 with 25,000
   assert.deepEqual(serviceGroups([tie('pro'),tie('ultra_5x'),tie('ultra'),tie('ultra_20x')],NOW)[0].usable.map(a=>a.row.plan),['ultra_20x','ultra','ultra_5x','pro']);
 });
 
+test('a family Gemini row with an old bill day is never a monthly bill, with or without the price table (재검수 GA2 · CA1)',async()=>{
+  const {monthlyBill,nextMonthlyBill,upcoming,costSummary,billList,officialPrice,isFamilyFree}=await model;
+  const fam=gem('fam',{plan:'family',price:null,billDay:25});
+  assert.equal(isFamilyFree(fam),true);
+  assert.equal(monthlyBill(fam,NOW),null);
+  assert.equal(nextMonthlyBill([fam],NOW),null);
+  assert.ok(!upcoming([fam],NOW).some(i=>i.type==='bill'));
+  // 요금표가 있을 때도, 없을 때도(official이 null) 결제 예정으로 세지 않는다
+  for(const official of [r=>officialPrice(priceBook(),r,NOW),null]){
+    const c=costSummary([fam],NOW,1400,official);
+    assert.deepEqual([c.soon,c.soonUnknown],[0,0]);
+  }
+  // 요금표가 없으면 옛 결제일만으로 결제 목록에 오르지 않는다. 요금표가 있으면 「가족 공유」 줄로 남는다
+  assert.deepEqual(billList(null,[fam],NOW),[]);
+  assert.deepEqual(billList(priceBook(),[fam],NOW).map(x=>[x.row.id,x.days,x.official?.price??null]),[['fam',null,0]]);
+  // 회원이 요금을 직접 넣었으면 평소대로 결제로 센다
+  const paid=gem('paid',{plan:'family',price:10000,billDay:25});
+  assert.equal(isFamilyFree(paid),false);
+  assert.equal(monthlyBill(paid,NOW),2);
+  assert.equal(nextMonthlyBill([paid],NOW).row.id,'paid');
+  assert.ok(upcoming([paid],NOW).some(i=>i.type==='bill'&&i.row.id==='paid'));
+  const c=costSummary([paid],NOW,1400,null);
+  assert.deepEqual([c.krw,c.soon,c.soonKrw],[10000,1,10000]);
+  // 요금표가 없어도 무료 가족 공유는 요금을 모르는 줄로 세지 않는다(3차 검수 CA1)
+  const claudePaid=row({id:'cp',price:30000,currency:'KRW',billDay:25});
+  for(const official of [null,()=>null]){
+    const m=costSummary([claudePaid,fam],NOW,1400,official);
+    assert.deepEqual([m.count,m.krw,m.unknown,m.soonUnknown,m.soon],[1,30000,0,0,1]);
+  }
+});
+
 test('Gemini Cloud credits take no expiry date (each month lasts 12 months), and an unpicked Ultra is "unknown"',async()=>{
   const {apiCreditOf,apiCredits,upcoming}=await model;
   const prices=priceBook();
@@ -493,12 +549,16 @@ test('Flow credits: typed count until the refill time, one projected refill to t
   const two=[typed,gem('r',{flowCredit:900,flowCreditUntil:NOW-2*H,flowCreditAt:NOW-3*D}),gem('u',{plan:'ultra'})];
   const f=flowCredits(prices,two,NOW);
   assert.deepEqual({...f,next:f.next.row.id},{left:50038,typed:25038,entered:2,refilled:1,oldest:NOW-H,newest:NOW-H,monthly:50000,granted:2,unknown:1,next:'t'});
-  // 일정: 7일 안에 다시 차면 Flow 줄, 그 계정의 결제일과 같은 날이면 결제 줄에 붙는다. 넣은 값이 없어도 등급을 아는 줄의 결제일이 7일 안이면 결제 줄에 한 달 양을 붙인다.
+  // 일정: 7일 안에 다시 차면 Flow 줄, 직접 넣은 다시 차는 날이 그 계정의 결제일과 같은 날일 때만 결제 줄에 붙는다.
   const soon=new Date(NOW+3*D);soon.setHours(21,29,0,0);
   const plan=(rows,p)=>upcoming(rows,NOW,null,p).filter(i=>i.type!=='reset');
   assert.deepEqual(plan([gem('s',{flowCredit:300,flowCreditUntil:soon.getTime(),flowCreditAt:NOW})],prices).map(i=>[i.type,i.amount]),[['flow',25000]]);
   assert.deepEqual(plan([gem('b',{billDay:soon.getDate(),flowCredit:300,flowCreditUntil:soon.getTime(),flowCreditAt:NOW})],prices).map(i=>[i.type,i.flow]),[['bill',25000]]);
-  assert.deepEqual(plan([gem('n',{billDay:soon.getDate()})],prices).map(i=>[i.type,i.flow]),[['bill',25000]]);
+  // 12-03: 다시 차는 날을 넣지 않은 줄은 결제일이 7일 안이어도 결제일을 충전일로 단정해 한 달 양을 붙이지 않는다(실측으로 2~9일씩 어긋났다).
+  assert.deepEqual(plan([gem('n',{billDay:soon.getDate()})],prices).map(i=>[i.type,'flow' in i]),[['bill',false]]);
+  // 넣은 다시 차는 날이 결제일과 다르면 결제 줄과 Flow 줄이 따로 선다.
+  const later=new Date(NOW+5*D);later.setHours(21,29,0,0);
+  assert.deepEqual(plan([gem('d',{billDay:soon.getDate(),flowCredit:300,flowCreditUntil:later.getTime(),flowCreditAt:NOW})],prices).map(i=>[i.type,'flow' in i,i.amount??null]),[['bill',false,null],['flow',false,25000]]);
   // 요금표를 안 주면(옛 부름) Flow 일정은 넣은 값의 때만 — 한 달 양 없이.
   assert.deepEqual(plan([gem('s',{flowCredit:300,flowCreditUntil:soon.getTime(),flowCreditAt:NOW})],null).map(i=>[i.type,i.amount]),[['flow',null]]);
 });

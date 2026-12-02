@@ -704,14 +704,16 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
         if (!row) return true;
         const v = parseApi(fields, row, t);
         if (!v.ok) { note(key, v.say); changed(); return true; }
-        await save(key, act, { row: { id: row.id, ...v.patch } }, () => saved(key, 'api', v.billDay ? '저장했습니다. 크레딧이 사라지는 날이 결제일이라 결제일도 매월 ' + v.billDay + '일로 넣었습니다.' : '저장했습니다.'));
+        // 만료 날짜는 결제일과 다르다(12-03 실측) — 결제일은 건드리지 않고 저장만 알린다
+        await save(key, act, { row: { id: row.id, ...v.patch } }, () => saved(key, 'api', '저장했습니다.'));
         return true;
       }
       case 'save-flow': {
         if (!row) return true;
         const v = parseFlow(fields, row, t);
         if (!v.ok) { note(key, v.say); changed(); return true; }
-        await save(key, act, { row: { id: row.id, ...v.patch } }, () => saved(key, 'flow', v.billDay ? '저장했습니다. Flow 크레딧은 결제 주기가 시작될 때 다시 차서 결제일도 매월 ' + v.billDay + '일로 넣었습니다.' : '저장했습니다.'));
+        // 다시 차는 날짜도 결제일과 다르다(12-03 실측) — 결제일은 건드리지 않는다
+        await save(key, act, { row: { id: row.id, ...v.patch } }, () => saved(key, 'flow', '저장했습니다.'));
         return true;
       }
       case 'save-benefit': {

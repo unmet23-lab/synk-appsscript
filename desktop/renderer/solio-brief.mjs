@@ -185,7 +185,9 @@ function soonText(item, snapshot, now, todayIds) {
   if (item.type === 'bill') {
     const p = monthPrice(snapshot, row, now);
     // 결제일에 사라지는 API 크레딧(upcoming이 결제 줄에 붙인 bill.api)도 함께 쓴다(GPT 검수 GA13)
-    return name + ' 결제' + (p && p.krw > 0 ? ' · 약 ' + fmt(p.krw) + '원' : '') + (item.api > 0 ? ' · API 크레딧 $' + Number(item.api).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '가 사라집니다' : '');
+    // 같은 날 다시 차는 Flow 크레딧(bill.flow: 한 달 양 또는 요금표가 없으면 true)도 결제 줄에 붙는다(GPT 검수 GA3)
+    const flow = !item.flow ? '' : typeof item.flow === 'number' && item.flow > 0 ? ' · Flow 크레딧 ' + fmt(item.flow) + '개가 다시 찹니다' : ' · Flow 크레딧이 다시 찹니다';
+    return name + ' 결제' + (p && p.krw > 0 ? ' · 약 ' + fmt(p.krw) + '원' : '') + (item.api > 0 ? ' · API 크레딧 $' + Number(item.api).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '가 사라집니다' : '') + flow;
   }
   if (item.type === 'pass') return svc + ' 초기화권 ' + item.count + '장이 사라집니다';
   if (item.type === 'api') return svc + ' API 크레딧 $' + Number(item.amount).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '가 사라집니다';
@@ -202,7 +204,15 @@ export function briefSoon(snapshot, groups, now, covers = [], horizon = SOON_MS)
   const items = [], bills = new Map();
   for (const i of upcoming(rows, now, snapshot?.check?.at || null, snapshot?.prices || null)) {
     const key = (['unblock', 'reset', 'bill'].includes(i.type) ? i.type : i.type + '@' + i.t) + ':' + i.row.id;
-    if (skip.has(key)) continue;
+    if (skip.has(key)) {
+      // 맨 위가 결제를 말해도 같은 날 다시 차는 Flow 크레딧은 따로 남긴다(재검수 GA1)
+      if (i.type === 'bill' && i.flow && !acct.get(i.row.id)?.away) {
+        // 결제일 자정이 아니라 실제 충전 시각으로 세운다. 같은 날 앞선 초기화보다 먼저 서지 않게 한다(3차 검수 GA2)
+        const at = i.flowAt || i.t, text = 'Gemini Flow 크레딧' + (typeof i.flow === 'number' && i.flow > 0 ? ' ' + fmt(i.flow) + '개가' : '이') + ' 다시 찹니다';
+        items.push({ at, when: soonWhen(at, now), text, key: 'flow@' + at + ':' + i.row.id, say: spoken(at, now) + '에 ' + text + '.' });
+      }
+      continue;
+    }
     const a = acct.get(i.row.id);
     if (a?.away) continue;
     // 같은 날 같은 구독의 결제는 한 줄로 묶는다(계정 열 개면 결제 줄도 열 개가 된다, 유호님 「난잡해」)
@@ -216,10 +226,16 @@ export function briefSoon(snapshot, groups, now, covers = [], horizon = SOON_MS)
     // 결제는 그날 0시로 온다. 때 칸에는 날만 쓴다(설계 검토 D6)
     const svc = SOLIO_TODAY_NAMES[first.row.service] || String(first.row.label || '').trim(), day = soonWhen(first.t, now, true);
     const prices = list.map(b => monthPrice(snapshot, b.row, now)?.krw || 0), krw = prices.every(v => v > 0) ? prices.reduce((s, v) => s + v, 0) : 0;
-    if (list.length === 1) { items.push({ at: first.t, when: day, text: soonText(first, snapshot, now, todayIds), key: 'bill:' + first.row.id, say: day + ' ' + svc + ' 결제가 있습니다' + (krw ? '(약 ' + fmt(krw) + '원).' : '.') }); continue; }
+    // 말로 읽는 글에도 같은 날 다시 차는 Flow 크레딧을 붙인다(재검수 GA1). 양을 모르면 -1
+    const flowSay = f => (!f ? '' : f > 0 ? ' Flow 크레딧 ' + fmt(f) + '개가 다시 찹니다.' : ' Flow 크레딧이 다시 찹니다.');
+    if (list.length === 1) { items.push({ at: first.t, when: day, text: soonText(first, snapshot, now, todayIds), key: 'bill:' + first.row.id, say: day + ' ' + svc + ' 결제가 있습니다' + (krw ? '(약 ' + fmt(krw) + '원).' : '.') + flowSay(!first.flow ? 0 : typeof first.flow === 'number' && first.flow > 0 ? first.flow : -1) }); continue; }
     // 묶은 결제도 그날 사라지는 API 크레딧을 함께 쓴다(화면 검수 r2 A12)
     const api = list.reduce((n, b) => n + (Number(b.api) || 0), 0);
-    items.push({ at: first.t, when: day, text: svc + ' 결제 ' + list.length + '건' + (krw ? ' · 약 ' + fmt(krw) + '원' : '') + (api > 0 ? ' · API 크레딧 $' + api.toLocaleString('en-US', { maximumFractionDigits: 2 }) + '가 사라집니다' : ''), key: list.map(b => 'bill:' + b.row.id).join(','), say: day + ' ' + svc + ' 결제가 ' + list.length + '건 있습니다' + (krw ? '(약 ' + fmt(krw) + '원).' : '.') });
+    // 같은 날 다시 차는 Flow 크레딧도 합쳐 쓴다. 한 건이라도 양을 모르면 합계 없이 다시 찬다고만 쓴다(GPT 검수 GA3)
+    const flowItems = list.filter(b => b.flow);
+    const flowSum = flowItems.length && flowItems.every(b => typeof b.flow === 'number' && b.flow > 0) ? flowItems.reduce((n, b) => n + b.flow, 0) : 0;
+    const flow = flowItems.length ? (flowSum > 0 ? ' · Flow 크레딧 ' + fmt(flowSum) + '개가 다시 찹니다' : ' · Flow 크레딧이 다시 찹니다') : '';
+    items.push({ at: first.t, when: day, text: svc + ' 결제 ' + list.length + '건' + (krw ? ' · 약 ' + fmt(krw) + '원' : '') + (api > 0 ? ' · API 크레딧 $' + api.toLocaleString('en-US', { maximumFractionDigits: 2 }) + '가 사라집니다' : '') + flow, key: list.map(b => 'bill:' + b.row.id).join(','), say: day + ' ' + svc + ' 결제가 ' + list.length + '건 있습니다' + (krw ? '(약 ' + fmt(krw) + '원).' : '.') + flowSay(!flowItems.length ? 0 : flowSum > 0 ? flowSum : -1) });
   }
   for (const g of groups) {
     if (g.kind !== 'weekly' || !g.service || skip.has('runout:' + g.service)) continue;
