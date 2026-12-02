@@ -65,6 +65,7 @@ const {createLocalServerGate}=require('./local-server-owner.cjs');
 const {createOffice,loadOfficeModel}=require('./office.cjs');
 const {enabled:officeTasksEnabled,createTaskRuntime}=require('./office-task-runtime.cjs');
 const {createSolioBizplan}=require('./solio-bizplan.cjs');
+const {createSolioFeedback}=require('./solio-feedback.cjs');
 const {quoteMailto}=require('./quote-mailto.cjs');
 const {createChatGPTConnection}=require('./chatgpt-connection.cjs');
 app.enableSandbox();
@@ -450,6 +451,12 @@ function solioBizplan(){if(!solioBizplanService)solioBizplanService=createSolioB
   fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,pick:officePickFiles,reveal:officeReveal,openPath:p=>shell.openPath(p),
   changed:()=>sendDesktop('synk:solio-bizplan-changed'),current:()=>officeLoginOf(accountStatus())});return solioBizplanService;}
 function solioBizplanCall(work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};return work(solioBizplan(),{...status.account,sessionGeneration:status.sessionGeneration});}
+// 솔리오 「피드백 · 문의」(12-02): 앱 판과 계정은 본체가 붙인다. 화면이 건네는 것은 번호 · 종류 · 글과 화면이 보인 계정 번호뿐이다(solio-feedback.cjs)
+let solioFeedbackService=null;
+function solioFeedback(){if(!solioFeedbackService)solioFeedbackService=createSolioFeedback({version:app.getVersion(),getAccessToken:()=>auth.getAccessToken(),
+  fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,
+  current:()=>{const status=accountStatus(),id=status?.signedIn===true?status.account?.synk_user_id:null;return typeof id==='string'&&id?{id,generation:status.sessionGeneration}:null;}});return solioFeedbackService;}
+function solioFeedbackCall(work){return runtime.clientId!=='platform'||smoke?{ok:false,code:'LAUNCHER_ONLY'}:work(solioFeedback());}
 const SOLIO_BIZPLAN_ACTIONS=new Set(['pick','drop','consent','cancel','dismiss','stop','revoke','save','choose','reveal','open','rescore','refresh']);
 function solioBizplanArgs(action,args){
   if(!SOLIO_BIZPLAN_ACTIONS.has(action))return null;
@@ -1232,6 +1239,8 @@ function createWindow(){
     // 솔리오 「사업계획서 원클릭」(12-01): 동작은 정해진 낱말과 그 꼴의 인자만 건너간다(solioBizplanArgs)
     'synk:solio-bizplan-snapshot':()=>solioBizplanCall((service,account)=>service.snapshot(account)),
     'synk:solio-bizplan-action':(action,args)=>{const value=typeof action==='string'?solioBizplanArgs(action,args):null;return value?solioBizplanCall((service,account)=>service.act(account,action,value)):{ok:false,code:'VALUE'};},
+    'synk:solio-feedback-snapshot':()=>solioFeedbackCall(service=>service.snapshot()),
+    'synk:solio-feedback-send':input=>solioFeedbackCall(service=>service.send(input)),
     'synk:pc-profile':()=>pcProfileCall(service=>pcProfileRead(service)),
     'synk:pc-profile-again':()=>pcProfileCall(service=>pcProfileRead(service,{full:true})),
     'synk:pc-profile-seen':()=>pcProfileCall(service=>service.seen()),

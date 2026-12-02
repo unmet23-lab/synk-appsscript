@@ -3606,6 +3606,92 @@ function backupBridge(snapOf) {
 }
 const SAFE = { ok: true, available: true, view: 'status', status: { state: 'safe', folders: 3, writer: true }, engine: { installed: true, version: '0.8.0', host: true }, install: { phase: 'idle' }, feed: {} };
 
+/* 솔리오 「피드백 · 문의」의 입구(솔리오_피드백문의_20261202). 창의 안쪽은 solio-feedback.test.mjs가 본다 */
+function talkHarness(t, { opens = () => true, options = {} } = {}) {
+  const b = backupBridge(() => ({ ...SAFE, room: { open: true, topic: 'start', host: 'ready', code: null, ui: 'ok', ready: true } }));
+  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { solioBackup: b.api, solioFeedback: { snapshot: async () => ({ ok: true }) }, ...options } });
+  const talk = { open: 0, closed: 0 };
+  h.view.backupDoorTop = () => 112;
+  h.view.openFeedback = () => { const ok = opens(); if (ok) talk.open += 1; return ok; };
+  h.view.closeFeedback = () => { talk.closed += 1; h.face.handle('feedback-closed'); };
+  const foot = () => h.view.last().fan.foot.map(f => f.action);
+  const enter = async () => { h.face.handle('open-switch'); await settle(); h.face.handle('foot', 'feedback'); await settle(); };
+  return { ...h, b, talk, foot, enter, placed: () => b.calls.filter(c => c[0] === 'place').at(-1)?.[1] };
+}
+
+test('피드백 · 문의: the row stands in the SOLIO list for a member only, and not where the app has no such way', async t => {
+  const h = talkHarness(t);
+  await settle();
+  h.face.handle('foot', 'feedback'); await settle();
+  assert.equal(h.talk.open, 0, 'a guest cannot open it');
+  h.face.setState(signedIn()); await settle(20);
+  h.face.handle('open-switch'); await settle();
+  assert.deepEqual(h.foot(), ['account', 'settings', 'feedback', 'logout']);
+  assert.equal(h.view.last().fan.foot.find(f => f.action === 'feedback').label, '피드백 · 문의');
+  const none = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }) });
+  await settle();
+  none.face.setState(signedIn()); await settle(20);
+  none.face.handle('open-switch'); await settle();
+  assert.ok(!none.view.last().fan.foot.some(f => f.action === 'feedback'));
+});
+
+test('피드백 · 문의: opening it closes the list and 알림함 first, keeps the room, and takes the engine screen down until it closes', async t => {
+  const h = talkHarness(t);
+  await settle();
+  h.face.setState(signedIn()); await settle(20);
+  h.face.handle('prog', 'backup'); await settle(20);
+  assert.deepEqual(h.placed(), { shown: true, top: 112 }, 'the engine screen is up in the one-click room');
+  assert.equal(h.face.handle('inbox', 'toggle'), true); await settle();
+  assert.equal(h.view.last().room.inbox.open, true);
+  await h.enter();
+  const s = h.view.last();
+  assert.equal(h.talk.open, 1);
+  assert.equal(s.fan.open, false, 'the list is closed');
+  assert.equal(s.room.inbox.open, false, '알림함 is closed');
+  assert.equal(s.room.prog, 'backup', 'the room behind stays');
+  assert.equal(h.placed().shown, false, 'no native screen covers the window');
+  h.face.handle('inbox', 'toggle'); await settle();
+  assert.equal(h.view.last().room.inbox.open, false, '알림함 does not open under the window');
+  h.face.handle('foot', 'feedback'); await settle();
+  assert.equal(h.talk.open, 1, 'one window only');
+  h.face.handle('feedback-closed'); await settle();
+  assert.deepEqual(h.placed(), { shown: true, top: 112 }, 'the engine screen comes back');
+  assert.equal(h.face.handle('inbox', 'toggle'), true); await settle();
+  assert.equal(h.view.last().room.inbox.open, true, '알림함 opens again');
+});
+
+test('피드백 · 문의: it closes when the person signs out, changes account or goes to another space, and a window that did not open leaves nothing behind', async t => {
+  const h = talkHarness(t);
+  await settle();
+  h.face.setState(signedIn()); await settle(20);
+  await h.enter();
+  assert.equal(h.talk.open, 1);
+  h.face.setState({ status: 'restoring', generation: 1 }); await settle();
+  assert.equal(h.talk.closed, 0, 'a token refresh of the same account leaves it open');
+  h.face.setState({ status: 'signed-out', generation: 2 }); await settle(20);
+  assert.equal(h.talk.closed, 1);
+  const other = talkHarness(t);
+  await settle();
+  other.face.setState(signedIn()); await settle(20);
+  await other.enter();
+  other.face.setState(signedIn('20000000-0000-4000-8000-000000000077', 2)); await settle(20);
+  assert.equal(other.talk.closed, 1, 'another account closes it');
+  const away = (await enteredWithPulse(t, { solioFeedback: { snapshot: async () => ({ ok: true }) } })).h;
+  let shut = 0;
+  away.view.openFeedback = () => true;
+  away.view.closeFeedback = () => { shut += 1; away.face.handle('feedback-closed'); };
+  away.face.handle('open-switch'); await settle(); away.face.handle('foot', 'feedback'); await settle();
+  away.face.handle('go', 'pulse'); await settle(20);
+  assert.equal(away.view.last().space, 'pulse');
+  assert.equal(shut, 1, 'another space closes it');
+  const g = talkHarness(t, { opens: () => false });
+  await settle();
+  g.face.setState(signedIn()); await settle(20);
+  g.face.handle('prog', 'backup'); await settle(20);
+  await g.enter();
+  assert.deepEqual(g.placed(), { shown: true, top: 112 });
+});
+
 test('한 몸: 「보호 시작」 on the card answers ok at once and the room screen opens later — the card folds and the room follows (Fable workbackup-solio-one-ui-20261127 F1)', async t => {
   let room = null;
   const SETUP = { ...SAFE, view: 'needs-setup', status: null };

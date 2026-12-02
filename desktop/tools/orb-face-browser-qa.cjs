@@ -983,6 +983,10 @@ if(!process.versions.electron){
         if(only('inbox')&&mode==='main'){
           await require('./solio-inbox-browser-qa.cjs')({open,boot,signedIn,until,wait,click,key,capture,check,calls});
         }
+        // 솔리오 「피드백 · 문의」(renderer/solio-feedback.mjs, docs/디자인/솔리오_피드백문의_20261202/README.md)
+        if(only('feedback')&&mode==='main'){
+          await require('./solio-feedback-browser-qa.cjs')({open,boot,signedIn,until,wait,key,capture,check,calls});
+        }
         if(only('office-looks')&&mode==='main'){
           await require('./office-looks-browser-qa.cjs')({open,boot,signedIn,subsNone,until,wait,click,capture,check,calls});
         }

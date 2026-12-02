@@ -16,6 +16,8 @@ let assignment={status:'resolved',destinations:[],unavailable:[]},inviteMode='re
 // 솔리오 「사업계획서 원클릭」 판(main.cjs synk:solio-bizplan-*). 정하지 않으면 아직 심사한 적 없는 빈 판이다. 바꾸면 본체처럼 바뀜을 알린다
 let bizplan=null;const bizplanListeners=new Set();
 const bizplanEmpty=()=>({ok:true,consent:null,free:{limit:3,used:0,left:3},ready:true,freeError:null,maxChars:50000,busy:null,pending:null,notice:null,saved:null,view:null});
+// 솔리오 「피드백 · 문의」(main.cjs synk:solio-feedback-*). 바깥으로 나가지 않고 보낸 값만 적는다. 답은 setFeedback으로 정하고, 정하지 않으면 받은 것으로 답한다
+let feedbackAnswers=[],feedbackHold=null;const feedbackSends=[];
 // 「이 PC에 맞춘 것」 판(main.cjs synk:pc-profile*). 정하지 않으면 두 드라이브 노트북 견본이다(값은 꾸민 것)
 const pcSample=()=>{const G=1024**3,t=new Date(Date.now()-60e3).toISOString();return {ok:true,available:true,reading:false,changed:[],profile:{readAt:t,slowAt:t,cpu:{cores:16},mem:{totalGb:31.7,freeGb:12.3},gpu:{adapters:1,memMb:8192},drives:{shown:[{letter:'C',size:953*G,free:118*G},{letter:'D',size:1907*G,free:299*G}],hidden:[{letter:'G',why:'virtual'}],unread:0,removable:0,network:0},power:{laptop:true,battery:true},net:{kind:'wifi',metered:false},os:{build:26100,version:'Windows 11 24H2',arm:false},screen:{width:2560,height:1600,scale:150,narrow:false},tools:{claude:{installed:true,signedIn:true},codex:{installed:true,signedIn:true},gemini:{installed:false,signedIn:false},vscode:true,cursor:false,node:true,python:true,git:true,wsl:false},failed:[]}};};
 const pcBlank=()=>({ok:true,available:true,reading:false,changed:[],profile:null});
@@ -247,6 +249,10 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     openWindow:async()=>{calls.push('backup-window');return {ok:true};},
     onChanged:fn=>{backupChanged.add(fn);return ()=>backupChanged.delete(fn);},
   }),
+  solioFeedback:Object.freeze({
+    snapshot:async()=>{calls.push('feedback-snapshot');return auth.signedIn===true?{ok:true,account:auth.account.synk_user_id,version:env.version}:{ok:false,code:'SIGN_IN_REQUIRED'};},
+    send:async input=>{calls.push('feedback-send');feedbackSends.push(JSON.parse(JSON.stringify(input)));if(feedbackHold)await feedbackHold.gate;return feedbackAnswers.length?feedbackAnswers.shift():{ok:true,no:'7C1E90AB',at:new Date().toISOString()};},
+  }),
   // 사업계획서 원클릭(main.cjs solioBizplanCall)도 로그인한 회원에게만 답한다. 단추는 부른 것만 적고 판은 그대로 둔다(파일 고르기 · 심사는 없다)
   solioBizplan:Object.freeze({
     snapshot:async()=>{calls.push('bizplan-snapshot');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};return bizplan?JSON.parse(JSON.stringify(bizplan)):bizplanEmpty();},
@@ -398,6 +404,9 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   configure:value=>{
     if(value?.holdSubscriptionRead) heldSubscriptionRead=new Promise(resolve=>{releaseSubscriptionRead=resolve;});
     if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.tokens)tokens=value.tokens;configured();},
+  // 피드백 · 문의의 다음 답들과 붙잡기. sends()는 보낸 값이다
+  setFeedback:value=>{feedbackAnswers=Array.isArray(value?.answers)?value.answers:[];if(value?.hold){let release;const gate=new Promise(r=>{release=r;});feedbackHold={gate,release};}else{feedbackHold?.release();feedbackHold=null;}},
+  feedbackSends:()=>JSON.parse(JSON.stringify(feedbackSends)),
   // 사업계획서 판을 바꾸고 본체처럼 바뀜을 알린다
   setBizplan:value=>{bizplan=value||null;setTimeout(()=>{for(const fn of bizplanListeners){try{fn({type:'changed'});}catch{}}},0);},
   // 사무실의 판을 바꾸고 본체처럼 바뀜을 알린다. office()는 지금 판(짧은 꼴)이다

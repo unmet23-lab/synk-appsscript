@@ -237,6 +237,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   /* 들어온 뒤 「공간 고르기」는 구 곁의 펼침이다(2단계 첫 조각 설계 1.3절). switchOpen이 펼침이 열린 것이고, fanPin은 눌러서(자판 포함) 연 것이다.
    * 다가가서 연 펼침은 손이 떠나면 닫히고, 눌러서 연 것은 다시 누르거나 바깥을 누르거나 Esc로 닫힌다 */
   let switchOpen = false, fanPin = false;
+  // 솔리오 「피드백 · 문의」 창을 연 계정(닫혀 있으면 빈 글). 창은 body에 붙는 대화상자라, 서 있는 동안 본체가 띄운 화면(엔진 화면, 계기판)을 내린다
+  let talkAs = '';
   let legacyKind = null;
   // 들어온 순간에 계정으로 들어왔는지('signed-in') 손님으로 들어왔는지('guest'). 토큰 갱신이나 잠깐의 오류 중에 들어와도
   // 계정이 있으면 회원으로 적는다. 들어온 뒤 로그아웃과 다른 계정을 알아보는 데 쓴다(최종 검수)
@@ -475,13 +477,29 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const signedIn = memberShown(state);
     const check = signedIn && assignedCheck && assignedAccount === state.accountKey ? assignedCheck : null;
     const recheck = check && typeof options.onRecheckSpaces === 'function' ? [{ action: 'recheck-spaces', label: '다시 확인' }] : [];
+    const talk = talkable(state) ? [{ action: 'feedback', label: '피드백 · 문의' }] : [];
     const foot = signedIn
-      ? [...recheck, { action: 'account', label: '계정' }, { action: 'settings', label: '설정' }, { action: 'logout', label: '로그아웃' }]
+      ? [...recheck, { action: 'account', label: '계정' }, { action: 'settings', label: '설정' }, ...talk, { action: 'logout', label: '로그아웃' }]
       : guestOnPulse ? [{ action: 'signin', label: '로그인' }] : [{ action: 'settings', label: '설정' }];
     // 오류 줄이 서 있으면 까닭 줄은 비운다. 같은 뜻의 두 줄이 겹치지 않게 한다(0.5.4 후보 카본 B2)
     const lead = feedback.switch ? '' : check ? assignmentCheckLead(check) : signedIn && assignedAccount === state.accountKey ? recheckNote : '';
     return { kind: 'app', names, rooms: fanRooms(state, room), lead, error: feedback.switch, actions: [], foot, showClose: true };
   }
+
+  /* 「피드백 · 문의」를 쓸 수 있나: 솔리오에 들어온 회원이고, 이 앱이 그 길을 갖고 있을 때 */
+  function talkable(state) {
+    return Boolean(options.solioFeedback) && clientMode() === 'app' && space === 'solio' && !legacyKind && memberShown(state) && Boolean(state.accountKey);
+  }
+  /* 펼침과 알림함을 먼저 닫고 창을 연다. 뒤의 방은 그대로다 */
+  function openTalk() {
+    const state = machine.read();
+    if (talkAs || !talkable(state)) return;
+    inboxShut();
+    talkAs = state.accountKey;
+    if (switchOpen) closeSwitch({ focusHere: true }); else render();
+    if (view.openFeedback?.() !== true) talkShut();
+  }
+  function talkShut() { if (!talkAs) return false; talkAs = ''; render(); return true; }
 
   /* 「누구로 보이나」의 기준이다. 들어온 회원이 토큰을 갱신하거나 재시도할 수 있는 연결 오류를 겪는 동안에도,
    * 같은 계정이 남아 있으면 회원으로 본다. 그렇지 않으면 솔리오 첫 화면이 손님 문장으로 바뀌고 줄이 사라진다(최종 검수).
@@ -863,7 +881,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   }
   function inboxOpen() {
     const state = machine.read();
-    if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey || busyAction !== null) return false;
+    if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey || busyAction !== null || talkAs) return false;
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
     inboxMemo(state.accountKey);
     inbox.open = true; inbox.all = false; inbox.resume = false; inbox.at = inboxPlace();
@@ -891,7 +909,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const set = { queue: todoSeen.keys, cards: !!frMemo(state.accountKey) && !fr.open, rooms: ['subs', 'bizplan', 'settings', ...programs.map(p => p.key)] };
     let rows = inboxRows({ memo, facts, ...set }, time);
     // 이미 눈앞에 있던 것은 새 알림이 아니다: 카드로 서 있는 일, 첫 화면 「오늘 솔리오가 끝낸 일」에 선 맡긴 일, 열려 있는 사업계획서 방의 결과
-    const front = clientMode() === 'app' && layerFor(state, 'app') === 'app' && !inbox.open && !aside && !switchOpen && !isHidden(), seen = rows.filter(r => r.card).map(r => r.key);
+    const front = clientMode() === 'app' && layerFor(state, 'app') === 'app' && !inbox.open && !aside && !switchOpen && !talkAs && !isHidden(), seen = rows.filter(r => r.card).map(r => r.key);
     if (front && todo.open) seen.push(...(t?.done || []).map(d => d.key).filter(k => k.startsWith('task:')));
     if (front && !todo.open && at === 'bizplan') seen.push(...rows.filter(r => r.fresh && (r.key.startsWith('biz:') || r.key.startsWith('bizfail:'))).map(r => r.key));
     const read = inboxRead(memo, seen, time);
@@ -1379,6 +1397,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       lastPhase = state.phase;
     }
     ensureOrb(state);
+    // 로그아웃하거나 계정 · 공간이 바뀌면 「피드백 · 문의」 창을 닫는다(적던 글은 그 계정의 자리에 남는다)
+    if (talkAs && (talkAs !== state.accountKey || !talkable(state))) { talkAs = ''; view.closeFeedback?.(); }
     const scene = buildScene();
     view.render(scene);
     const announced = `${scene.active}|${scene.phase}|${scene.mode}`;
@@ -1608,7 +1628,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function syncBackupDoor(scene) {
     const api = readApi.backup;
     if (!api || typeof api.place !== 'function') return;
-    const roomOn = !!scene && !disposed && scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'backup' && !aside && !switchOpen && !legacyKind && !todo.open && !inbox.open
+    const roomOn = !!scene && !disposed && scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'backup' && !aside && !switchOpen && !legacyKind && !todo.open && !inbox.open && !talkAs
       && busyAction === null && !isHidden() && orbAt === 'home' && orbTarget === 'home' && !!scene.room?.backup?.visible;
     const door = roomOn ? scene.room?.backup?.door : null;
     let top = 0;
@@ -1627,7 +1647,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const api = readApi.workflows;
     if (!api || typeof api.place !== 'function') return;
     boardScene = scene || null;
-    const roomOn = !!scene && !disposed && scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'workflows' && !aside && !switchOpen && !legacyKind && !todo.open && !inbox.open
+    const roomOn = !!scene && !disposed && scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'workflows' && !aside && !switchOpen && !legacyKind && !todo.open && !inbox.open && !talkAs
       && busyAction === null && !isHidden() && orbAt === 'home' && orbTarget === 'home' && !!scene.room?.workflows?.visible;
     let top = 0, bottom = 0;
     if (roomOn) { let at = null; try { at = view.workflowBoardTop?.(); } catch { at = null; } if (Number.isFinite(at)) top = Math.max(0, Math.min(160, Math.round(at))); }
@@ -2564,6 +2584,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     // 「계정」은 내 계정 방을, 「설정」은 설정 방을 연다(2단계 둘째 조각 설계 9.3). 설정 방은 손님에게도 있다
     if (action === 'account') { if (rooms.hasAccount()) openAside('account'); else openLegacy('account'); return; }
     if (action === 'settings') { openAside('settings'); return; }
+    if (action === 'feedback') { openTalk(); return; }
     if (action === 'recheck-spaces') { void recheckSpaces(); return; }
     // 손님의 「로그인」은 묻는 화면으로 돌아간다. 살아 있는 손님 PULSE는 「PULSE 닫기」와 같은 문으로 먼저 닫는다.
     // 쓰던 글을 남기면 PULSE에 머문다. 숨은 PULSE를 묻는 화면 뒤에 남기면 「돌아가서 저장」이 돌아올 곳이 없다(카본 A1)
@@ -3038,6 +3059,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 「한 번에 처리」(docs/디자인/솔리오_한번에처리_20261124/README.md 5절)
       case 'todo-start': return todoStart();
       case 'bizplan-back': return bizplanBack();
+      case 'feedback-closed': return talkShut();
       case 'todo-act': return todoAct(typeof payload === 'string' ? payload : '');
       case 'todo-skip': return todoSkip();
       case 'todo-later': return todoLater();

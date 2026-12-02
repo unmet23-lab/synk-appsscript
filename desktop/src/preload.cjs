@@ -270,6 +270,13 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     },
     onChanged:callback=>subscribe('synk:solio-bizplan-changed',callback),
   }),
+  // 솔리오 「피드백 · 문의」(12-02): 앱 판과 계정 번호를 받고, 보낼 때는 번호 · 종류 · 글 · 화면이 보인 계정 번호만 건넌다(본체 solio-feedback.cjs가 다시 거른다)
+  solioFeedback:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:solio-feedback-snapshot'),
+    send:input=>{const {requestId,kind,text,account}=input&&typeof input==='object'?input:{};
+      return [requestId,kind,text,account].every(v=>typeof v==='string')&&['idea','bug','question'].includes(kind)&&requestId.length<=40&&account.length<=40&&text.length<=2000
+        ?ipcRenderer.invoke('synk:solio-feedback-send',{requestId,kind,text,account}):Promise.resolve({ok:false,code:'VALUE'});},
+  }),
   // 솔리오 워크플로우(12-02): 오브제를 세울지만 묻는다(넘기는 값 없음). 방 안 계기판의 자리는 {shown, top}, 창 아래로 내려간 「다음 일」 줄이 있으면 {shown, top, bottom}으로만 건넌다
   // (bottom은 0~160 CSS px, GPT 검수 GA5. 본체 workflow-board-view.cjs doorPlacement가 다시 거른다)
   workflowBoard:Object.freeze({

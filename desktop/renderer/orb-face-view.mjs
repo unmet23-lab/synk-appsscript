@@ -15,6 +15,7 @@ import { FINISHED_SHOWN } from './solio-finished.mjs';
 import { mountSolioBizplan } from './solio-bizplan-view.mjs';
 import { mountSolioFirstrun } from './solio-firstrun-view.mjs';
 import { mountSolioInbox } from './solio-inbox-view.mjs';
+import { mountSolioFeedback } from './solio-feedback-view.mjs';
 
 export const PORTAL_STATE_EVENT = 'synk:portal-state';
 export const QA_GUEST_EVENT = 'synk:qa-guest-entry';
@@ -411,6 +412,15 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 「할 일 N」 줄이 이 단추만큼 왼쪽으로 물러난다(solio-inbox.css)
     const w = sc && ibBtn.offsetWidth ? ibBtn.offsetWidth + 12 + 'px' : '';
     if (w !== ibWidth) { ibWidth = w; if (w) stageEl.style.setProperty('--ib-w', w); else stageEl.style.removeProperty('--ib-w'); }
+  }
+  /* 솔리오 「피드백 · 문의」 창(solio-feedback-view.mjs). 처음 열 때 세운다. 펼침과 알림함은 여는 쪽(orb-face.mjs openTalk)이 먼저 닫는다 */
+  let fbView = null;
+  function openFeedback() {
+    if (disposed || !options.solioFeedback) return false;
+    let storage = null;
+    try { storage = win.localStorage || null; } catch { storage = null; }
+    if (!fbView) fbView = mountSolioFeedback({ doc, api: options.solioFeedback, storage, reduced: () => reduced(), onClose: () => onAction('feedback-closed') });
+    return fbView.open();
   }
   const frView = mountSolioFirstrun(frEl, { doc, onDrop: files => onAction('firstrun-drop', files), reduced: () => reduced() });
 
@@ -3238,6 +3248,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     isHidden: () => doc?.hidden === true,
     /* 백업 방 안 엔진 화면 자리의 높이와, 띠로 돌아오는 F6의 초점(「← 원클릭」) */
     backupDoorTop,
+    openFeedback,
+    closeFeedback() { fbView?.close(); },
     /* 워크플로우 방 안 계기판 자리의 높이(솔리오 머리 줄 아래)와 아래 여백(창 아래로 내려간 「다음 일」 줄) */
     workflowBoardTop,
     workflowBoardBottom,
@@ -3273,6 +3285,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       officeTasks.dispose();
       dropBizplan();
       frView.dispose();
+      fbView?.dispose();
       for (const box of [app.offChats, app.offRows, app.offCenter]) { box.removeEventListener('pointerover', onOfficeOver); box.removeEventListener('pointerleave', onOfficeLeave); }
       app.office.removeEventListener('click', onOfficeClick, true);
       app.offChats.removeEventListener('keydown', onChatsKey);
