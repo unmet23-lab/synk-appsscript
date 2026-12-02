@@ -420,6 +420,16 @@
       "원고": "게시/판본/UZ/원고_instagram.json",
       "AI표시": false,
       "지문": "24b140a77c42f672394ed31569a2c886ecf7448325912efa3e1cbcb21392cad9"
+    },
+    {
+      "계정": "lab-uz-telegram",
+      "파일": "게시/판본/UZ/video.mp4",
+      "시각": "2026-12-03T13:00:00+05:00",
+      "언어": "uz",
+      "돌림": true,
+      "표지": "게시/판본/UZ/cover.png",
+      "AI표시": false,
+      "지문": "24b140a77c42f672394ed31569a2c886ecf7448325912efa3e1cbcb21392cad9"
     }
   ],
   "미룰편": [],
@@ -442,7 +452,7 @@
   "작업실등록": true,
   "검사": {
     "도구": "tools/올리기전검사.js",
-    "시각": "2026-11-26T14:19:42+09:00",
+    "시각": "2026-12-02T14:21:21+09:00",
     "결과": "고칠 것",
     "고칠것": [
       "lab-uz-telegram · 게시글을 찾지 못했다 — 판에 「원고」(원고.json) 또는 「게시글」을 적는다",
@@ -469,6 +479,7 @@
       "video.mp4 · 원본과 첫 2초이 다르다 — 원본 첫 2초 박자 0(없음) · 우리 2(0.7초 · 1.5초) · 다르게: 두 채널 판(샤오훙수 간체 · 틱톡 버마어, 11-02)만 — 시험관 넷이 모두 「첫 3초가 거의 안 움직인다」고 짚어 네 표현 미리 보기 딱지를 0.7초부터 0.6초마다 띄우고 김 · 당김을 넣었다. 몽골 판(10-31 v8)은 원본 그대로다.",
       "video.mp4 · 원본과 박자이 다르다 — 원본 박자 5번 · 우리 15번 가운데 3번이 같은 순서로 0.6초 안(많은 쪽의 20%) · 짝의 중앙 어긋남 0.41초 · 다르게: 원본은 사람이 같은 말을 두 번 되풀이하며 네 칸을 끌고 간다. 우리는 표현마다 「상황 칸 → 표현 칸」 두 박으로 쪼개 몽글이 그 말을 겪게 했다(몽글이 몸으로 겪는 장면이 없으면 글줄이 바뀌는 슬라이드라는 10-30 M18 볼 이유 심사 지적). 길이도 27.6초로 줄여 박자가 그대로 겹치지 않는다",
       "미학 맹검 · GPT 대체 맹검 「기각」 4장 — 01(5점) 상단 제목의 흰 둥근 상자·검은 테두리·그림자가 기성 학습 카드처럼 보인다. 굵은 글자 두 줄을 채운 처리에 비해 인형의 섬… · 02(4점) [C077] -0.50초부터 +0.77초까지 머리 오른쪽 뚜껑이 비스듬한 자세로 거의 같은 높이에 떠 있다. 끓어서 들리는 … · 03(5점) [K5] 왼쪽 말풍선이 사장님의 몸통을 넓게 덮고 꼬리가 마스코트 얼굴 가까이까지 들어온다. 두 인물이 관계를 보여 줘야 할… · 전체는 게시/미학맹검_대체.json — 지적대로 고친다(고친 뒤 다시 맹검하지 않는다 · 막지 않음)",
+      "오디오 청취 순수 목소리 5개 · AI 오디오 청취를 못 했다(Google AI 구독 통로가 지원하지 않는 픽 gemini-4-neon/medium — 가능: gemini-3.1-pro-preview/low · gemini-3.1-pro-preview/high · gemini-3.8-flash/low · gemini-3.8-flash/medium · gemini-3.8-flash/high · gemini-4-carbo) — 목소리를 귀로 듣거나 node tools/lib/오디오청취관문.js <편 폴더>로 다시 듣는다",
       "화면 글 01-ig-fb-mn/video.mp4 · 화면 글 시간을 못 쟀다 — 그린 후보 3개가 영상과 안 맞고 길이가 같은 후보 23개(angry-CA · angry-CN · angry-EN · angry-ID · angry-IN · angry-JP · angry-KG · angry-KH · angry-KZ · angry-LK · angry-MM · angry-MX · angry-MY · angry-NP · angry-NZ · angry-PH · angry-PY · angry-RU · angry-TH · angry-TW · angry-US · angry-UZ · angry-VN)는 그리지 않았다 — --틀 <composition>으로 골라 다시 잰다",
       "화면 글 03-xiaohongshu-cn/video.mp4 · 화면 글 시간을 못 쟀다 — 그린 후보 3개가 영상과 안 맞고 길이가 같은 후보 23개(angry-CA · angry-EN · angry-ID · angry-IN · angry-JP · angry-KG · angry-KH · angry-KZ · angry-LK · angry-MM · angry-MN · angry-MX · angry-MY · angry-NP · angry-NZ · angry-PH · angry-PY · angry-RU · angry-TH · angry-TW · angry-US · angry-UZ · angry-VN)는 그리지 않았다 — --틀 <composition>으로 골라 다시 잰다",
       "화면 글 04-tiktok-mm/video.mp4 · 화면 글 시간을 못 쟀다 — 그린 후보 3개가 영상과 안 맞고 길이가 같은 후보 23개(angry-BR · angry-CA · angry-CN · angry-EN · angry-ID · angry-IN · angry-JP · angry-KG · angry-KH · angry-KZ · angry-LK · angry-MN · angry-MX · angry-NP · angry-NZ · angry-PH · angry-PY · angry-RU · angry-TH · angry-TW · angry-US · angry-UZ · angry-VN)는 그리지 않았다 — --틀 <composition>으로 골라 다시 잰다",
@@ -508,7 +519,7 @@
         "음량": -14.7,
         "봉우리": -1.2,
         "판본": true,
-        "사전검사": ".tmp/올리기전검사/LAB_화날때_mn_20261031/영상사전검사_게시_판본_UZ_video/inspection-b957c5a9-0aed-4aca-b371-a34b075e3fd4/검사.json"
+        "사전검사": ".tmp/올리기전검사/LAB_화날때_mn_20261031/영상사전검사_게시_판본_UZ_video/inspection-63aaa819-d79e-4750-9f41-41bf95755f70/검사.json"
       }
     ],
     "목소리": {
@@ -920,7 +931,8 @@
       {
         "편": "LAB_지마_mn_20261031",
         "판": [
-          "lab-uz-instagram"
+          "lab-uz-instagram",
+          "lab-uz-telegram"
         ],
         "첫장면": 0.192,
         "끝장면": 0.325,
