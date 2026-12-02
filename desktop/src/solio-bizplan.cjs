@@ -249,7 +249,8 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     const list=[...file,...mem].reverse().filter(x=>!seen.has(x.ticket)&&seen.add(x.ticket)).reverse().filter(x=>!drop||!drop.has(x.ticket)).slice(-KEEP_LATE);
     if(list.length)await store.writeJson(dirOf(member),'finish.json',{list},always);
     else await io.rm(path.join(dirOf(member),'finish.json'),{force:true});
-    s.lateMem=[];s.late=list.length>0;
+    // 쓰는 사이 keepLate가 새로 넣은 표는 지우지 않는다. 이번에 장부에 합친 표(같은 객체)만 뺀다(카본 r2 A1)
+    s.lateMem=(s.lateMem||[]).filter(x=>!mem.includes(x));s.late=list.length>0||s.lateMem.length>0;
     return true;
   }
   /* 남은 닫기를 차례로 다시 보낸다. 받은 counted와 남은 수로 그 표의 알림과 판을 맞춘다. 서버가 그 표를 모르면(TICKET) 버린다 */
