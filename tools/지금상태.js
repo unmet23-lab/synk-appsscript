@@ -40,8 +40,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { 칸나누기 } = require('./lib/표.js');
-const { 기록색인읽기 } = require('./lib/지금상태기록.js');
-const { 판문서읽기 } = require('./lib/지금상태판.js');
 
 const MARK = '〔지금 상태〕';
 const TAIL_BYTES = 24 * 1024 * 1024;
@@ -332,8 +330,9 @@ function 바늘(글, { 끝 = false } = {}) {
 
 function git만들기(뿌리, 통계 = {}, 마감 = Infinity) {
   return (args, { input, encoding = 'utf8' } = {}) => {
+    if (통계.폴백Git중단) throw new Error('Node 폴백의 Git 조회가 중단됐다');
+    const timeout = Math.min(5000, Math.ceil(마감 - performance.now()));
     try {
-      const timeout = Math.min(5000, Math.ceil(마감 - performance.now()));
       if (timeout <= 0) throw new Error('훅 실행 시간 한도');
       return execFileSync('git', ['-C', 뿌리, ...args], { input, encoding, timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'ignore'] });
     } catch (e) {
@@ -341,6 +340,9 @@ function git만들기(뿌리, 통계 = {}, 마감 = Infinity) {
         통계.git시간초과 = (통계.git시간초과 || 0) + 1;
         (통계.시간초과명령 ||= []).push(args[0]);
       }
+      // Several lookups return an empty result on timeout. During recovery, this
+      // marker keeps that partial result from advancing the session's last-seen state.
+      if (Number.isFinite(마감) && (timeout <= 0 || e.code === 'ETIMEDOUT')) 통계.폴백Git중단 = args[0];
       throw e;
     }
   };
@@ -752,12 +754,15 @@ function 훅(input) {
     if (받음 && 지금 - 받음 > 낡은판 && 사건 === 'SessionStart') {
       r = { 글: `${MARK} 운영 사본이 ${한국(받음)} 뒤로 origin을 따라가지 못해 이 세션 일의 지금 기록을 넣지 못했다. 남은 일이나 유호님 차례를 말하기 전에 node tools/기록찾기.js <일 이름>으로 직접 본다.`, 상태: { ...상태, 본때: new Date(지금).toISOString() }, 까닭: '운영 사본 낡음' };
     } else {
+      const { 기록색인읽기 } = require('./lib/지금상태기록.js');
+      const { 판문서읽기 } = require('./lib/지금상태판.js');
       const 색인파일 = path.join(상태폴더(), '.기록색인-' + path.basename(상태길(input.session_id)));
       읽음 = 기록색인읽기(input.transcript_path, 색인파일, { 도구경로, 문맥비움: 사건 === 'SessionStart' && input.source !== 'resume' });
       r = 한번({ 사건, source: input.source, 세션자료: 읽음.세션, 기록크기: 읽음.기록크기, 시작때: 읽음.시작때,
         지금, 판: 파일판(폴더), git, 상태, 말: input.prompt,
         문서읽기: 옵션 => 판문서읽기({ ...옵션, 상태폴더: 상태폴더(), git폴더: 폴더 }) });
     }
+    if (줄.폴백Git중단) throw new Error('Node 폴백의 Git 조회가 중단됐다: ' + 줄.폴백Git중단);
   } catch (e) {
     기록남기기({ ...줄, ms: Date.now() - 처음, 오류: String(e && e.message || e).slice(0, 200) });
     return null;

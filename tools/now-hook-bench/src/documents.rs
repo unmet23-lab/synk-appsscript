@@ -358,9 +358,15 @@ impl Documents {
                 Ok(decisions(id)?.into_iter().map(|r| r.key).collect())
             }
         };
-        let base_dec = dec_id(base)?;
+        let (base_dec, base_track) = if base == Some(head) {
+            (current_dec_id, current_track_id)
+        } else {
+            (dec_id(base)?, track_id(base)?)
+        };
         let outside_dec = if outside == base {
             base_dec
+        } else if outside == Some(head) {
+            current_dec_id
         } else {
             dec_id(outside)?
         };
@@ -370,7 +376,6 @@ impl Documents {
         } else {
             Some(keys(outside_dec)?)
         };
-        let base_track = track_id(base)?;
         let base_track_lines = if base_track == current_track_id {
             current_tracks
                 .iter()

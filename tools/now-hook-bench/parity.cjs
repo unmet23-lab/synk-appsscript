@@ -161,11 +161,19 @@ try {
   fs.writeFileSync(clock, `Date.now = () => Number(process.env.PARITY_TIME_MS);
 if (process.env.PARITY_WORKER_FAULT) {
   const cp = require('node:child_process');
+  const fault = process.env.PARITY_WORKER_FAULT;
+  const exec = cp.execFileSync;
+  cp.execFileSync = function(command, args, options) {
+    if (fault === 'double-timeout' && command === 'git' && args[2] === 'log')
+      throw Object.assign(new Error('fixture git log timeout'), { code: 'ETIMEDOUT' });
+    return exec(command, args, options);
+  };
   const spawn = cp.spawnSync;
   cp.spawnSync = function(command, args, options) {
     const child = spawn(command, args, options);
     if (command !== process.env.SYNK_NOW_HOOK_BINARY || child.status !== 0) return child;
-    return process.env.PARITY_WORKER_FAULT === 'timeout-status'
+    if (fault === 'launcher-timeout') return { ...child, status: null, stdout: '', error: { code: 'ETIMEDOUT' } };
+    return fault === 'timeout-status' || fault === 'double-timeout'
       ? { ...child, status: 124, stdout: '' } : { ...child, stdout: '{' };
   };
 }
@@ -236,11 +244,29 @@ if (process.env.PARITY_WORKER_FAULT) {
   fs.appendFileSync(transcript, rows(user(entrance)));
   compare('재개할 때 이미 본 입구 문장 제외', 'entry', START, { source: 'resume' }, { include: [text], exclude: [entrance] });
   fs.writeFileSync(transcript, rows(user('시작'), edit(first)));
-  for (const [fault, fallback] of [['truncated-reply', 'invalid-reply'], ['timeout-status', 'exit-124']]) {
+  for (const [fault, fallback] of [['truncated-reply', 'invalid-reply'], ['timeout-status', 'exit-124'], ['launcher-timeout', 'ETIMEDOUT']]) {
     compare('Rust 응답 폐기 후 같은 입력으로 Node 복구 ' + fault, fault, START, { source: 'resume' },
       { fault, fallback, include: [text] });
     compare('폴백 뒤 상태로 간격 안 중복 주입 방지 ' + fault, fault, ASK, { prompt: '계속해' }, { empty: true });
   }
+  // The first failure selects Node; a second timeout must leave the logical state
+  // exactly where it was so a normal retry can still show the entire update.
+  const retry = 'double-timeout', request = { prompt: '남은 일은?' };
+  seed(retry, { 본판: base, 본때: started, 넣은때: started, 곳들: [first], 기록크기: fs.statSync(transcript).size });
+  const savedFile = path.join(launcherState, retry + '.json'), savedState = fs.readFileSync(savedFile);
+  const bytes = execFileSync(process.execPath, ['--require', clock, nodeHook], {
+    input: JSON.stringify({ cwd: repo, session_id: retry, transcript_path: transcript, hook_event_name: ASK, ...request }),
+    env: { ...env, PARITY_TIME_MS: String(Date.parse(now)), SYNK_NOW_HOOK_BINARY: binary,
+      SYNK_지금상태폴더: launcherState, PARITY_WORKER_FAULT: retry }, cwd: tmp, windowsHide: true, timeout: 30000,
+  });
+  assert.equal(bytes.length, 0, '두 번째 시간 초과 후 부분 문맥을 게시하지 않는다');
+  assert.deepEqual(fs.readFileSync(savedFile), savedState, '다음 재시도에 필요한 이전 상태를 보존한다');
+  const interrupted = logs(launcherState).at(-1);
+  assert.equal(interrupted.Rust폴백, 'exit-124');
+  assert.equal(interrupted.git시간초과, 2);
+  assert.equal(interrupted.폴백Git중단, 'log');
+  results.push({ label: 'Rust와 Node Git 조회가 모두 시간 초과면 기존 상태 보존', bytes: 0, sha256: sha256(bytes), launcher: 'exit-124' });
+  compare('두 번 시간 초과 뒤 같은 질문에서 전체 문맥 복원', retry, ASK, request, { include: [text] });
   const grafts = path.join(repo, '.git', 'info', 'grafts');
   fs.writeFileSync(grafts, '# fixture\n');
   compare('graft 저장소에서 실제 Node 폴백', 'grafted', START, { source: 'resume' },
