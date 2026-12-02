@@ -176,6 +176,120 @@ test('알림 줄을 남기고, 나중에 그 줄이 고쳐졌는지 센다', () 
   }
 });
 
+// ── 전체 점검: 파일 목록 공유 · 코드 파일 사전 거르기(2026-12-03) ─────────────────
+
+test('전체점검 — 파일목록 · 폴더집합을 넘겨도 결과가 같고, 코드 원문 사전 거르기는 걸리는 파일과 안 걸리는 파일(템플릿 보간 포함)을 예전과 똑같이 가른다', () => {
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os');
+  const 환경 = { ...process.env };
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY']) delete 환경[k];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), '낡은곳전체-'));
+  try {
+    const 쓰기 = (rel, 글) => { fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true }); fs.writeFileSync(path.join(tmp, rel), 글); };
+    const 표글 = fs.readFileSync(path.join(__dirname, '..', n.표길), 'utf8');
+    쓰기(n.표길, 표글);
+    쓰기('AGENTS.md', '# 입구\n\n- 화면 검수는 아르곤에게 먼저 보인다.\n- `tools/없는도구.js`를 본다.\n');
+    쓰기('docs/문서_지도.md', '# 지도\n');
+    const 코드 = {
+      'tools/걸림.js': "log('화면 검수는 아르곤에게 먼저 보인다');\n",
+      'tools/보간걸림.js': 'log(`${이름} 검수는 아르곤에게 보인다`);\n',
+      'tools/보간무관.js': 'log(`${이름} 카본이 먼저 본다`);\n',
+      'tools/주석.js': '// 아르곤 검수는 옛말이다\nconst x = 1;\n',
+      'tools/키.js': "const 묶음 = { 아르곤: { 출처: '아르곤' } };\n",
+      'tools/웹점검.js': "log('아르곤웹 점검을 돌린다');\n",
+      'tools/무관.js': "log('카본 검수는 먼저 본다');\n",
+      'tools/영문.py': "print('the Argon reviewer reads it')\nprint('Argon백업 경로 그대로')\n",
+    };
+    for (const [rel, 글] of Object.entries(코드)) 쓰기(rel, 글);
+    const g = (args) => execFileSync('git', args, { cwd: tmp, env: 환경, encoding: 'utf8', windowsHide: true });
+    g(['init', '-q', '-b', 'master']);
+    g(['add', '-A']);
+
+    // 원문 사전 거르기는 지금 표의 코드 꼴에서 켜진다
+    const 표 = n.물러난표(표글);
+    assert.ok(표.filter((e) => e.코드).length >= 1);
+    assert.ok(표.filter((e) => e.코드).every((e) => n.원문거름안전(e.틀)), '지금 표의 코드 꼴은 모두 원문으로 거를 수 있다');
+
+    const 단독 = n.전체점검(tmp, { 모두: true });
+    const 목록 = g(['-c', 'core.quotePath=false', 'ls-files']).split('\n').filter(Boolean);
+    const 폴더 = new Set();
+    for (const f of 목록) { let d = path.posix.dirname(f); while (d && d !== '.' && !폴더.has(d)) { 폴더.add(d); d = path.posix.dirname(d); } }
+    assert.deepEqual(n.전체점검(tmp, { 모두: true, 파일목록: 목록, 폴더집합: 폴더 }), 단독, '목록 · 폴더 집합을 넘겨도 같다');
+    assert.deepEqual(n.전체점검(tmp, { 모두: true, 파일목록: 목록 }), 단독, '폴더 집합은 없으면 만든다');
+    assert.ok(단독.사라짐.some((x) => x.경로 === 'AGENTS.md' && x.길 === 'tools/없는도구.js'));
+
+    // 사전 거르기 없이 모든 코드 줄을 본 예전 셈과 코드 파일 걸림이 같다
+    const 예전코드걸림 = n.물러난말({
+      표,
+      줄들: 목록.filter(n.코드파일).flatMap((p) => fs.readFileSync(path.join(tmp, p), 'utf8').split(/\r?\n/).map((글, i) => ({ 경로: p, 줄: i + 1, 글 }))),
+    });
+    const 코드걸림 = 단독.물러남.filter((x) => n.코드파일(x.경로));
+    assert.deepEqual(코드걸림, 예전코드걸림);
+    assert.deepEqual(코드걸림.map((x) => x.경로).sort(), ['tools/걸림.js', 'tools/보간걸림.js', 'tools/영문.py']);
+
+    // 넘긴 목록을 그대로 쓴다(git을 다시 읽지 않는다) — 목록에서 뺀 코드 파일은 보지 않는다
+    const 뺀목록 = 목록.filter((p) => p !== 'tools/걸림.js');
+    assert.equal(n.전체점검(tmp, { 모두: true, 파일목록: 뺀목록 }).물러남.some((x) => x.경로 === 'tools/걸림.js'), false);
+
+    // 공백이나 줄 머리처럼 코드글(문자열을 공백으로 이은 글)에서만 맞을 수 있는 꼴은 원문으로 거르지 않고 모든 줄을 본다
+    for (const 꼴 of ['보인다 아르곤', '^아르곤', '아르곤$', '아르곤.검수', '아르곤\\s', '[^가]아르곤', "아르곤(?!')", '아르곤(?![!-~])', '(?=\\W)아르곤', '아르곤\\x20']) {
+      assert.equal(n.원문거름안전(new RegExp(꼴)), false, 꼴);
+    }
+    assert.equal(n.원문거름안전(/아르곤/g), false, '전역 · 끈끈이 깃발은 거르지 않는다');
+    assert.equal(n.원문거름안전(/아르곤(?![웹_\-.A-Za-z0-9]|웹)/), true);
+    쓰기('tools/이음.js', "log('먼저 보인다', '아르곤에게 넘긴다');\n");
+    g(['add', '-A']);
+    쓰기(n.표길, JSON.stringify({ 말: [{ 꼴: '보인다 아르곤', 코드: true, 결정: '2026-11-11', 까닭: '시험' }] }));
+    const 이음 = n.전체점검(tmp, { 모두: false });
+    assert.ok(이음.물러남.some((x) => x.경로 === 'tools/이음.js'), '문자열 둘을 이은 코드글에서만 맞는 꼴도 놓치지 않는다');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('rsi-opt GA1 — 템플릿 리터럴 밖의 `${`(정규식 /[${]/)가 뒤 `}`까지 지워도 문자열 속 물러난 말은 사전 거르기에서 빠지지 않는다', () => {
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os');
+  const 환경 = { ...process.env };
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY']) delete 환경[k];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), '낡은곳GA1-'));
+  try {
+    const 쓰기 = (rel, 글) => { fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true }); fs.writeFileSync(path.join(tmp, rel), 글); };
+    const 표글 = fs.readFileSync(path.join(__dirname, '..', n.표길), 'utf8');
+    쓰기(n.표길, 표글);
+    쓰기('AGENTS.md', '# 입구\n');
+    쓰기('docs/문서_지도.md', '# 지도\n');
+    const 줄 = "log(/[${]/, '화면 검수는 아르곤에게 먼저 보인다', {});";
+    쓰기('tools/정규식.js', `const a = 1;\n${줄}\n`);
+    쓰기('tools/정규식무관.js', "log(/[${]/, '카본이 먼저 본다', {});\n");
+    const g = (args) => execFileSync('git', args, { cwd: tmp, env: 환경, encoding: 'utf8', windowsHide: true });
+    g(['init', '-q', '-b', 'master']);
+    g(['add', '-A']);
+
+    const 표 = n.물러난표(표글);
+    assert.ok(표.filter((e) => e.코드).every((e) => n.원문거름안전(e.틀)), '원문 사전 거르기가 켜진 상태에서 본다');
+    // 예전 거르기(`${…}` 치환본만 보기)는 이 줄의 물러난 말을 지워 파일 · 줄을 모두 놓쳤다
+    const 꼴맞나 = (s) => 표.filter((e) => e.코드).some((e) => { e.틀.lastIndex = 0; return e.틀.test(s); });
+    assert.equal(꼴맞나(줄.replace(/\$\{[^}\r\n]*\}/g, ' ')), false, '치환본만으로는 맞지 않는 줄이어야 회귀 시험이 된다');
+    assert.equal(꼴맞나(줄), true);
+
+    const r = n.전체점검(tmp, { 모두: true });
+    const 걸림 = r.물러남.filter((x) => x.경로 === 'tools/정규식.js');
+    assert.equal(걸림.length, 1, '사전 거르기를 지나 물러남에 정확히 한 번 잡힌다');
+    assert.deepEqual([걸림[0].줄, 걸림[0].글], [2, 줄]);
+    assert.equal(r.물러남.some((x) => x.경로 === 'tools/정규식무관.js'), false, '물러난 말이 없는 같은 꼴 줄은 걸리지 않는다');
+
+    // 사전 거르기 없이 모든 코드 줄을 본 셈과 코드 파일 걸림이 같다
+    const 예전코드걸림 = n.물러난말({
+      표,
+      줄들: ['tools/정규식.js', 'tools/정규식무관.js'].flatMap((p) => fs.readFileSync(path.join(tmp, p), 'utf8').split(/\r?\n/).map((글, i) => ({ 경로: p, 줄: i + 1, 글 }))),
+    });
+    assert.deepEqual(r.물러남.filter((x) => n.코드파일(x.경로)), 예전코드걸림);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 // ── 바로올리기로 실제 push ───────────────────────────────────────────────
 
 test('사라진 길 묶음은 같은 줄의 두 길, 접두어, 경로마다 마지막 줄의 공백을 보존한다', t => {

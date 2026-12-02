@@ -718,6 +718,276 @@ test('자기개선 상태 기계 — 비정기 요일 종료, 7일 뒤 자동 �
   }
 });
 
+test('GD11 — lessons.jsonl 쓰기가 실패해도 되돌림은 닫고 교훈기록됨: false와 정직한 알림을 남기며, 다음 사전확인이 교훈을 다시 써 true로 바꾼다', async () => {
+  const { dir, 바탕 } = 임시저장소();
+  const rsi방 = path.join(dir, '_rsi');
+  const 시도방 = path.join(dir, '_work');
+  const 실행방 = path.join(rsi방, 'runs');
+  const 교훈파일 = path.join(rsi방, 'lessons.jsonl');
+  const 기록읽기 = (방, id) => JSON.parse(fs.readFileSync(path.join(방, id, '기록.json'), 'utf8'));
+  let 쓰기시도 = 0;
+  const 실패쓰기 = () => { 쓰기시도++; throw Object.assign(new Error('EACCES: lessons.jsonl 잠김'), { code: 'EACCES' }); };
+  try {
+    const 가짜건강 = ({ 기준날 }) => ({
+      version: 2,
+      기준날,
+      지침: { 머리커밋: 바탕, 작업본깨끗: true, 비만문서: [], 낡은곳: { 상태: '측정됨', 읽히는수: 5, 물러남수: 0, 사라짐수: 0, 저장소물러남수: 0, 저장소사라짐수: 0, 문서별: {} }, 만료문구: [], 허용물러남: [], 누적문구: [], 허용깨진길: [] },
+      완성도: { 상태: '측정됨', 평균첫판통과율: 80, 전체넘김: 0, 막기뒤넘김: 0, 길: { 컷표영상: { 넘김: 0, 막기뒤넘김: 0 }, 그래픽: { 넘김: 0, 막기뒤넘김: 0 }, LAB: { 넘김: 0, 막기뒤넘김: 0 } } },
+      고르심: { 상태: '확인불가' },
+      수집: { 상태: '측정됨', 켜진수: 0, 문제수: 0, 항목: [] },
+      속도: { 관문대조: { 상태: '확인불가', 못넘음3배이상: 0, 자리상위: [] }, 검수반복: { 상태: '확인불가', 사슬2회이상: 0 }, 크레딧작업: { 상태: '확인불가', 실패수: 0 } },
+      후보: { 자동고침: [], 재설계: [] },
+    });
+    const 악화건강 = ({ 기준날 }) => {
+      const s = 가짜건강({ 기준날 });
+      s.완성도.길.컷표영상 = { 넘김: 2, 막기뒤넘김: 0, 넘김시각들: [{ 때: '2026-11-26T01:00:00Z', 막은뒤: false }, { 때: '2026-11-27T01:00:00Z', 막은뒤: false }] };
+      return s;
+    };
+    const 올림id = '202611240340-abcdef';
+    const 자동되돌림커밋 = '2222222222222222222222222222222222222222';
+    fs.mkdirSync(path.join(실행방, 올림id), { recursive: true });
+    const 반영후파일 = path.join(실행방, 올림id, '반영후스냅샷.json');
+    fs.writeFileSync(반영후파일, JSON.stringify(가짜건강({ 기준날: '2026-11-24' })));
+    fs.writeFileSync(path.join(실행방, 올림id, '기록.json'), JSON.stringify({
+      version: 1, 종류: 'doc-diet', 시작: '2026-11-24T03:40:00+09:00', 반영시각: '2026-11-24T04:00:00+09:00',
+      상태: '올림', 커밋: 바탕, 경로들: ['docs/마케팅/기획장부/제작절차.md'], 반영후스냅샷파일: 반영후파일,
+    }));
+
+    // 1) 7일 검증 자동 되돌리기 — lessons.jsonl 쓰기가 실패해도 상태는 되돌림으로 닫히고 알림은 재시도를 정직하게 알린다
+    const 알림들 = [];
+    const r1 = await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir, 지금고정: new Date('2026-12-01T03:40:00+09:00'),
+      건강재기: 악화건강, 받기: false, 알림고정: (m) => 알림들.push(m), 동기화고정: false,
+      되돌림고정: ({ 밀기전 }) => { 밀기전(자동되돌림커밋); return { 결과: '되돌림', 커밋: 자동되돌림커밋 }; },
+      교훈쓰기고정: 실패쓰기,
+    }).사전확인({});
+    assert.equal(r1.할일, false);
+    assert.match(r1.이유, /자동 되돌리기 수행 완료/);
+    assert.equal(쓰기시도, 1);
+    const 기록1 = 기록읽기(실행방, 올림id);
+    assert.equal(기록1.상태, '되돌림');
+    assert.equal(기록1.자동되돌림커밋, 자동되돌림커밋);
+    assert.equal(기록1.교훈기록됨, false);
+    assert.equal(기록1.교훈항목.원본커밋, 바탕);
+    assert.equal(fs.existsSync(교훈파일), false);
+    const 되돌림알림 = 알림들.filter((m) => m.includes('[SYNK 자기 개선 자동 되돌리기]'));
+    assert.equal(되돌림알림.length, 1);
+    assert.doesNotMatch(되돌림알림[0], /교훈 기록에 남겼습니다/);
+    assert.match(되돌림알림[0], /교훈 기록 저장은 다음 회차에 다시 시도합니다/);
+
+    // 2) 다음 사전확인(목요일, 기본 쓰기) — 남은 교훈을 다시 써서 교훈기록됨을 true로 바꾸고 남겨 둔 항목은 지운다
+    const 다음 = () => 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir, 지금고정: new Date('2026-12-03T03:40:00+09:00'),
+      건강재기: 가짜건강, 받기: false, 알림고정: (m) => 알림들.push(m), 동기화고정: false,
+    }).사전확인({});
+    const r2 = await 다음();
+    assert.equal(r2.할일, false);
+    const 기록2 = 기록읽기(실행방, 올림id);
+    assert.equal(기록2.상태, '되돌림');
+    assert.equal(기록2.교훈기록됨, true);
+    assert.equal('교훈항목' in 기록2, false);
+    let 교훈들 = 자기개선.최근교훈들(rsi방, 10);
+    assert.equal(교훈들.length, 1);
+    assert.equal(교훈들[0].원본커밋, 바탕);
+    assert.equal(교훈들[0].커밋, 자동되돌림커밋);
+    assert.equal(교훈들[0].걸린기준, 기록1.판정까닭);
+    assert.equal(교훈들[0].때, 기록1.교훈항목.때);
+    // 3) 한 번 더 돌아도 교훈은 겹쳐 쓰지 않는다
+    await 다음();
+    교훈들 = 자기개선.최근교훈들(rsi방, 10);
+    assert.equal(교훈들.length, 1);
+
+    // 4) 다른 되돌림 저장 길(올림맞추기 복구 · 되돌림보기 · 수동 되돌리기 기록 맞추기)도 실패를 기록에 남기고 다음 회차가 맞춘다
+    const rsi방2 = path.join(dir, '_rsi-gd11');
+    const 실행방2 = path.join(rsi방2, 'runs');
+    const 쓰자 = (id, 값) => { fs.mkdirSync(path.join(실행방2, id), { recursive: true }); fs.writeFileSync(path.join(실행방2, id, '기록.json'), JSON.stringify({ version: 1, 시작: '2026-11-24T03:40:00+09:00', 경로들: ['docs/현장노트/샘플노트.md'], ...값 })); };
+    git(dir, ['update-ref', 'refs/remotes/origin/master', 바탕]);
+    쓰자('202611250340-aaaa01', { 상태: '되돌리는중', 커밋: '5'.repeat(40), 되돌릴커밋들: [{ 커밋: 바탕 }], 되돌림사유: '중단 복구' });
+    const 복구알림 = [];
+    자기개선.올림맞추기({ RSI방: rsi방2, 실행방: 실행방2, 공용: dir, 지금: new Date('2026-12-01T03:40:00+09:00'), 받기: false, 알림: (m) => 복구알림.push(m), 교훈쓰기: 실패쓰기 });
+    const 복구기록 = 기록읽기(실행방2, '202611250340-aaaa01');
+    assert.deepEqual([복구기록.상태, 복구기록.교훈기록됨], ['되돌림', false]);
+    assert.equal(복구알림.length, 1);
+    assert.doesNotMatch(복구알림[0], /교훈 기록에 남겼습니다/);
+    assert.match(복구알림[0], /교훈 기록 저장은 다음 회차에 다시 시도합니다/);
+
+    const 수동원본 = '3333333333333333333333333333333333333333';
+    const 수동revert = '4444444444444444444444444444444444444444';
+    쓰자('202611260340-aaaa02', { 상태: '올림', 커밋: 수동원본 });
+    const 가짜git = (cwd, args) => {
+      if (args.includes(`--grep=This reverts commit ${수동원본}`)) return Buffer.from(`${수동revert}\n`, 'utf8');
+      if (args.includes('--format=%B') && args.includes(수동revert)) return Buffer.from(`revert\n\nThis reverts commit ${수동원본}.\n`, 'utf8');
+      if (args.includes('diff-tree') && args.includes(수동revert)) return Buffer.from('docs/현장노트/샘플노트.md\n', 'utf8');
+      return Buffer.from('', 'utf8');
+    };
+    assert.equal(자기개선.되돌림보기({ RSI방: rsi방2, 실행방: 실행방2, 공용: dir, git: 가짜git, 교훈쓰기: 실패쓰기 }), true);
+    const 보기기록 = 기록읽기(실행방2, '202611260340-aaaa02');
+    assert.deepEqual([보기기록.상태, 보기기록.교훈기록됨, 보기기록.교훈항목.걸린기준], ['수동되돌림', false, '수동 되돌림(사람 취소)']);
+
+    const 명령원본 = '6'.repeat(40);
+    쓰자('202611270340-aaaa03', { 상태: '올림', 커밋: 명령원본 });
+    const 맞춤 = 자기개선.수동되돌림기록맞추기({ RSI방: rsi방2, 실행방: 실행방2, 대상커밋: 명령원본, 되돌린커밋: '7'.repeat(40), 때: '2026-12-01T05:00:00.000Z', 교훈쓰기: 실패쓰기 });
+    assert.equal(맞춤.맞춤, 1);
+    assert.deepEqual([기록읽기(실행방2, '202611270340-aaaa03').상태, 기록읽기(실행방2, '202611270340-aaaa03').교훈기록됨], ['수동되돌림', false]);
+    assert.equal(fs.existsSync(path.join(rsi방2, 'lessons.jsonl')), false);
+
+    // 멈춤을 풀고 다음 사전확인이 셋 모두를 다시 쓴다
+    fs.rmSync(path.join(rsi방2, '멈춤.json'), { force: true });
+    await 자기개선.만들기({
+      RSI방고정: rsi방2, 시도방고정: 시도방, 공용고정: dir, 지금고정: new Date('2026-12-03T03:40:00+09:00'),
+      건강재기: 가짜건강, 받기: false, 알림고정: () => ({ ok: true }), 동기화고정: false,
+    }).사전확인({});
+    for (const id of ['202611250340-aaaa01', '202611260340-aaaa02', '202611270340-aaaa03']) {
+      const x = 기록읽기(실행방2, id);
+      assert.equal(x.교훈기록됨, true, id);
+      assert.equal('교훈항목' in x, false, id);
+    }
+    const 교훈들2 = 자기개선.최근교훈들(rsi방2, 10);
+    assert.deepEqual(교훈들2.map((x) => x.원본커밋).sort(), ['5'.repeat(40), 수동원본, 명령원본].sort());
+    assert.deepEqual(교훈들2.map((x) => x.걸린기준).sort(), ['수동 되돌림 명령', '수동 되돌림(사람 취소)', '중단 복구'].sort());
+
+    // 교훈안전기록 자체: 성공이면 { 성공, 신규 }, 같은 커밋을 다시 쓰면 신규 false, 던지면 { 성공: false }
+    const rsi방3 = path.join(dir, '_rsi-gd11-3');
+    assert.deepEqual(자기개선.교훈안전기록(rsi방3, { 커밋: 'c1', 원본커밋: 'o1' }), { 성공: true, 신규: true });
+    assert.deepEqual(자기개선.교훈안전기록(rsi방3, { 커밋: 'c1', 원본커밋: 'o1' }), { 성공: true, 신규: false });
+    assert.deepEqual(자기개선.교훈안전기록(rsi방3, { 커밋: 'c2' }, 실패쓰기), { 성공: false });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** 교훈 복구 시험(rsi-opt GA3 · GA4)이 쓰는 고른 건강 판 — 후보가 없어 사전확인이 할 일 없이 끝난다. */
+const 교훈시험건강 = (바탕) => ({ 기준날 }) => ({
+  version: 2,
+  기준날,
+  지침: { 머리커밋: 바탕, 작업본깨끗: true, 비만문서: [], 낡은곳: { 상태: '측정됨', 읽히는수: 5, 물러남수: 0, 사라짐수: 0, 저장소물러남수: 0, 저장소사라짐수: 0, 문서별: {} }, 만료문구: [], 허용물러남: [], 누적문구: [], 허용깨진길: [] },
+  완성도: { 상태: '측정됨', 평균첫판통과율: 80, 전체넘김: 0, 막기뒤넘김: 0, 길: { 컷표영상: { 넘김: 0, 막기뒤넘김: 0 }, 그래픽: { 넘김: 0, 막기뒤넘김: 0 }, LAB: { 넘김: 0, 막기뒤넘김: 0 } } },
+  고르심: { 상태: '확인불가' },
+  수집: { 상태: '측정됨', 켜진수: 0, 문제수: 0, 항목: [] },
+  속도: { 관문대조: { 상태: '확인불가', 못넘음3배이상: 0, 자리상위: [] }, 검수반복: { 상태: '확인불가', 사슬2회이상: 0 }, 크레딧작업: { 상태: '확인불가', 실패수: 0 } },
+  후보: { 자동고침: [], 재설계: [] },
+});
+
+test('rsi-opt GA3 — 교훈기록됨 칸이 없는 예전 되돌림 기록도 최근 14일이면 교훈을 복구하고, 쓰기가 실패하면 누락 알림이 「남겼습니다」라고 말하지 않으며 다음 회차가 복구한다', async () => {
+  const { dir, 바탕 } = 임시저장소();
+  const rsi방 = path.join(dir, '_rsi-ga3');
+  const 시도방 = path.join(dir, '_work');
+  const 실행방 = path.join(rsi방, 'runs');
+  const 기록읽기 = (id) => JSON.parse(fs.readFileSync(path.join(실행방, id, '기록.json'), 'utf8'));
+  const 쓰자 = (id, 값) => { fs.mkdirSync(path.join(실행방, id), { recursive: true }); fs.writeFileSync(path.join(실행방, id, '기록.json'), JSON.stringify({ version: 1, 종류: 'doc-diet', 경로들: ['docs/현장노트/샘플노트.md'], ...값 })); };
+  let 쓰기시도 = 0;
+  const 실패쓰기 = () => { 쓰기시도++; throw Object.assign(new Error('EACCES: lessons.jsonl 잠김'), { code: 'EACCES' }); };
+  const 사전확인 = (지금, 더 = {}) => 자기개선.만들기({
+    RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir, 지금고정: new Date(지금),
+    건강재기: 교훈시험건강(바탕), 받기: false, 동기화고정: false, ...더,
+  }).사전확인({});
+  try {
+    // 구버전이 되돌림으로 닫았지만 lessons.jsonl 쓰기가 실패해 교훈기록됨 칸이 아예 없는 기록(어제 판정, lessons.jsonl 비어 있음)
+    const 예전id = '202611240340-ab0301';
+    const 원본 = 'a'.repeat(40);
+    const 되돌린 = 'b'.repeat(40);
+    쓰자(예전id, {
+      시작: '2026-11-24T03:40:00+09:00', 상태: '되돌림', 커밋: 원본, 자동되돌림커밋: 되돌린,
+      판정때: '2026-12-02T03:40:00+09:00', 판정까닭: '컷표영상 넘김 2건 증가',
+    });
+    // 14일 창 밖의 예전 기록은 건드리지 않는다
+    const 옛id = '202611010340-ab0302';
+    쓰자(옛id, { 시작: '2026-11-01T03:40:00+09:00', 상태: '되돌림', 커밋: 'c'.repeat(40), 자동되돌림커밋: 'd'.repeat(40), 판정때: '2026-11-08T03:40:00+09:00', 판정까닭: '옛 악화' });
+    assert.equal('교훈기록됨' in 기록읽기(예전id), false);
+
+    // 1) 쓰기가 실패하면 교훈기록됨: false와 다시 쓸 항목을 남기고, 누락 알림은 다음 회차 재시도를 정직하게 알린다
+    const 알림들 = [];
+    const r1 = await 사전확인('2026-12-03T03:40:00+09:00', { 알림고정: (m) => 알림들.push(m), 교훈쓰기고정: 실패쓰기 });
+    assert.equal(r1.할일, false);
+    assert.equal(쓰기시도, 1, '창 안의 예전 기록 하나만 다시 쓴다');
+    const 기록1 = 기록읽기(예전id);
+    assert.deepEqual([기록1.상태, 기록1.교훈기록됨], ['되돌림', false]);
+    assert.deepEqual([기록1.교훈항목.원본커밋, 기록1.교훈항목.커밋, 기록1.교훈항목.걸린기준], [원본, 되돌린, '컷표영상 넘김 2건 증가']);
+    assert.equal(fs.existsSync(path.join(rsi방, 'lessons.jsonl')), false);
+    assert.equal('교훈기록됨' in 기록읽기(옛id), false, '14일 창 밖의 예전 기록은 그대로 둔다');
+    const 되돌림알림 = 알림들.filter((m) => m.includes('[SYNK 자기 개선 자동 되돌리기]'));
+    assert.equal(되돌림알림.length, 1);
+    assert.match(되돌림알림[0], new RegExp(원본.slice(0, 8)));
+    assert.doesNotMatch(되돌림알림[0], /교훈 기록에 남겼습니다/);
+    assert.match(되돌림알림[0], /교훈 기록 저장은 다음 회차에 다시 시도합니다/);
+
+    // 2) 다음 회차(기본 쓰기)가 남은 항목으로 lessons.jsonl에 복구하고 교훈기록됨을 true로 바꾼다
+    await 사전확인('2026-12-04T03:40:00+09:00', { 알림고정: (m) => 알림들.push(m) });
+    const 기록2 = 기록읽기(예전id);
+    assert.equal(기록2.교훈기록됨, true);
+    assert.equal('교훈항목' in 기록2, false);
+    const 교훈들 = 자기개선.최근교훈들(rsi방, 10);
+    assert.equal(교훈들.length, 1);
+    assert.deepEqual([교훈들[0].원본커밋, 교훈들[0].커밋, 교훈들[0].걸린기준], [원본, 되돌린, '컷표영상 넘김 2건 증가']);
+    assert.equal(알림들.filter((m) => m.includes('[SYNK 자기 개선 자동 되돌리기]')).length, 1, '보낸 알림은 다시 보내지 않는다');
+
+    // 3) 교훈이 이미 lessons.jsonl에 있는 예전 기록은 쓰기를 부르지 않고 교훈기록됨: true로 맞춘다(알림도 「남겼습니다」가 사실이다)
+    const 있음id = '202611250340-ab0303';
+    const 있음원본 = 'e'.repeat(40);
+    쓰자(있음id, { 시작: '2026-11-25T03:40:00+09:00', 상태: '수동되돌림', 커밋: 있음원본, 되돌림: { 커밋: 'f'.repeat(40), 때: '2026-12-03T05:00:00+09:00' } });
+    fs.appendFileSync(path.join(rsi방, 'lessons.jsonl'), `${JSON.stringify({ 때: '2026-12-03T05:00:00+09:00', 걸린기준: '수동 되돌림(사람 취소)', 커밋: 'f'.repeat(40), 원본커밋: 있음원본 })}\n`);
+    쓰기시도 = 0;
+    await 사전확인('2026-12-05T03:40:00+09:00', { 알림고정: () => ({ ok: true }), 교훈쓰기고정: 실패쓰기 });
+    assert.equal(쓰기시도, 0);
+    assert.equal(기록읽기(있음id).교훈기록됨, true);
+    assert.equal(자기개선.최근교훈들(rsi방, 10).length, 2, '겹쳐 쓰지 않는다');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rsi-opt GA4 — 교훈기록됨: false로 남은 15일 전 수동 되돌림은 14일 창을 넘겨도 다음 사전확인이 교훈을 복구해 true로 바꾼다', async () => {
+  const { dir, 바탕 } = 임시저장소();
+  const rsi방 = path.join(dir, '_rsi-ga4');
+  const 시도방 = path.join(dir, '_work');
+  const 실행방 = path.join(rsi방, 'runs');
+  const 기록읽기 = (id) => JSON.parse(fs.readFileSync(path.join(실행방, id, '기록.json'), 'utf8'));
+  const 실패쓰기 = () => { throw Object.assign(new Error('EACCES: lessons.jsonl 잠김'), { code: 'EACCES' }); };
+  try {
+    // 15일 전(11-18)의 수동 되돌림을 뒤늦게 맞췄는데 교훈 쓰기가 실패했다
+    const 수동id = '202611170340-ab0401';
+    const 원본 = '1'.repeat(40);
+    const 되돌린 = '2'.repeat(40);
+    fs.mkdirSync(path.join(실행방, 수동id), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 수동id, '기록.json'), JSON.stringify({
+      version: 1, 종류: 'doc-diet', 시작: '2026-11-17T03:40:00+09:00', 상태: '올림', 커밋: 원본, 경로들: ['docs/현장노트/샘플노트.md'],
+    }));
+    const 때 = '2026-11-18T03:40:00+09:00';
+    const 맞춤 = 자기개선.수동되돌림기록맞추기({ RSI방: rsi방, 실행방, 대상커밋: 원본, 되돌린커밋: 되돌린, 때, 교훈쓰기: 실패쓰기 });
+    assert.equal(맞춤.맞춤, 1);
+    const 기록1 = 기록읽기(수동id);
+    assert.deepEqual([기록1.상태, 기록1.되돌림.때, 기록1.교훈기록됨], ['수동되돌림', 때, false]);
+    // 교훈항목이 없는 오래된 false 기록(20일 전 자동 되돌림)도 기록 칸으로 항목을 다시 만들어 복구한다
+    const 자동id = '202611060340-ab0402';
+    fs.mkdirSync(path.join(실행방, 자동id), { recursive: true });
+    fs.writeFileSync(path.join(실행방, 자동id, '기록.json'), JSON.stringify({
+      version: 1, 종류: 'doc-diet', 시작: '2026-11-06T03:40:00+09:00', 상태: '되돌림', 커밋: '3'.repeat(40), 자동되돌림커밋: '4'.repeat(40),
+      판정때: '2026-11-13T03:40:00+09:00', 판정까닭: '실측 악화', 경로들: ['docs/현장노트/샘플노트.md'], 교훈기록됨: false,
+    }));
+
+    const 지금 = new Date('2026-12-03T03:40:00+09:00');
+    assert.ok(지금.getTime() - Date.parse(때) > 14 * 24 * 3600000, '되돌림.때가 14일 창 밖이어야 회귀 시험이 된다');
+    fs.rmSync(path.join(rsi방, '멈춤.json'), { force: true });
+    await 자기개선.만들기({
+      RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: dir, 지금고정: 지금,
+      건강재기: 교훈시험건강(바탕), 받기: false, 알림고정: () => ({ ok: true }), 동기화고정: false,
+    }).사전확인({});
+    for (const id of [수동id, 자동id]) {
+      const x = 기록읽기(id);
+      assert.equal(x.교훈기록됨, true, id);
+      assert.equal('교훈항목' in x, false, id);
+    }
+    const 교훈들 = 자기개선.최근교훈들(rsi방, 10);
+    assert.deepEqual(교훈들.map((x) => [x.원본커밋, x.커밋, x.걸린기준]).sort(), [
+      [원본, 되돌린, '수동 되돌림 명령'],
+      ['3'.repeat(40), '4'.repeat(40), '실측 악화'],
+    ].sort());
+    assert.equal(교훈들.find((x) => x.원본커밋 === 원본).때, 때);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('안전올리기 & 안전되돌리기 — 임시 bare 원격으로 빨리감기 반영·되돌리기·충돌 중단을 검증한다', () => {
   const { dir, 바탕 } = 임시저장소();
   const root = path.join(dir, '_root');

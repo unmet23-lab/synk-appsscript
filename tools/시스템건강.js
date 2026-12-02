@@ -37,25 +37,47 @@ const 문서상한바이트 = Object.freeze({
 });
 const 비만글자문턱 = 40_000;
 
+const 정규식글 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+let 다듬기틀 = null;   // { 집, 이름, 집식들, 이름식 } — 집이 같으면 컴파일한 식을 다시 쓴다
+let 감시모듈 = undefined;   // monitor.cjs 참조(못 읽었으면 null)
+
+/** 집(os.homedir)이 바뀔 때만 사용자명을 다시 읽고 가리기 식을 새로 만든다. 사용자명은 한 프로세스 안에서 바뀌지 않는다. */
+function 다듬기준비() {
+  const 집 = os.homedir();
+  if (다듬기틀 && 다듬기틀.집 === 집) return 다듬기틀;
+  const 앞빗금 = 집.replace(/\\/g, '/');
+  const 셸 = '/' + 앞빗금.replace(/^([A-Za-z]):/, (m, d) => d.toLowerCase());
+  const 집식들 = [...new Set([집, 앞빗금, 셸, 집.replace(/\//g, '\\')])]
+    .filter((p) => p.length > 3)
+    .sort((a, b) => b.length - a.length)
+    .map((x) => new RegExp(정규식글(x), 'gi'));
+  let 이름 = '';
+  try { 이름 = os.userInfo().username || ''; } catch { 이름 = ''; }
+  const 이름식 = 이름.length >= 3 ? new RegExp(`(?<![\\p{L}\\p{N}])${정규식글(이름)}(?![\\p{L}\\p{N}])`, 'giu') : null;
+  다듬기틀 = { 집, 이름, 집식들, 이름식 };
+  return 다듬기틀;
+}
+
+function 감시읽기() {
+  if (감시모듈 === undefined) {
+    try { 감시모듈 = require('./hermes-synk/monitor.cjs'); } catch { 감시모듈 = null; }
+  }
+  return 감시모듈;
+}
+
 /** 감시 가리기 규칙으로 PC 경로, 사용자명, 이메일, 토큰을 가린다. */
 function 다듬기(값, n = 200) {
   let 글 = String(값 ?? '');
-  const 집 = os.homedir();
-  const 앞빗금 = 집.replace(/\\/g, '/');
-  const 셸 = '/' + 앞빗금.replace(/^([A-Za-z]):/, (m, d) => d.toLowerCase());
-  for (const x of [...new Set([집, 앞빗금, 셸, 집.replace(/\//g, '\\')])].filter((p) => p.length > 3).sort((a, b) => b.length - a.length)) {
-    글 = 글.replace(new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '<집>');
-  }
-  let 이름 = '';
-  try { 이름 = os.userInfo().username || ''; } catch { 이름 = ''; }
-  if (이름.length >= 3) {
-    글 = 글.replace(new RegExp(`(?<![\\p{L}\\p{N}])${이름.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'), '<이름>');
-  }
+  const { 집식들, 이름식 } = 다듬기준비();
+  // 전역(g) 식은 replace가 시작과 끝에서 lastIndex를 0으로 돌려 다시 써도 같다
+  for (const 식 of 집식들) 글 = 글.replace(식, '<집>');
+  if (이름식) 글 = 글.replace(이름식, '<이름>');
   글 = 글
     .replace(/\b[A-Za-z]:[\\/]+(?:(?:Users|Documents and Settings)[\\/]+)+[^\\/:"<>|\r\n]+/gi, '<집>')
     .replace(/\/(?:[A-Za-z]\/)?(?:Users|home)\/[^/\r\n]+/gi, '<집>');
   try {
-    const 감시 = require('./hermes-synk/monitor.cjs');
+    const 감시 = 감시읽기();
+    if (!감시) throw new Error('감시 모듈 없음');
     return 감시.clean(감시.maskSpans(글, 감시.collectSpans(글, [감시.privateSpans])).replace(/\s+/g, ' ').trim(), n);
   } catch {
     return 글
@@ -120,8 +142,11 @@ function 다이어트대상들(저장소) {
   return 대상.sort();
 }
 
-/** 허용 문서 안에서 만료 한시 규칙, 물러난 말, 깨진 내부 경로, 중복 문단, 덮어쓰기 누적 문구를 찾는다. */
-function 문구군살찾기(저장소, 기준날) {
+/**
+ * 허용 문서 안에서 만료 한시 규칙, 물러난 말, 깨진 내부 경로, 중복 문단, 덮어쓰기 누적 문구를 찾는다.
+ * 트리(옵션): 지침측정이 한 번 읽은 git ls-files의 { 트리집합, 트리폴더집합 }. 없으면 예전처럼 여기서 git ls-files를 읽는다.
+ */
+function 문구군살찾기(저장소, 기준날, 트리 = null) {
   const 만료 = [];
   const 물러남 = [];
   const 누적 = [];
@@ -130,13 +155,19 @@ function 문구군살찾기(저장소, 기준날) {
   const 누적식 = /이 줄이 먼저다|앞 규칙을 덮|예외로 둔다/;
   const 물러남표 = 자기관문.물러난표읽기(저장소);
   let 트리집합 = null;
-  try {
-    트리집합 = new Set(execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 }).split(/\r?\n/).filter(Boolean));
-  } catch { 트리집합 = null; }
+  let 트리폴더집합 = null;
+  if (트리 && 트리.트리집합 instanceof Set) {
+    트리집합 = 트리.트리집합;
+    트리폴더집합 = 트리.트리폴더집합 instanceof Set ? 트리.트리폴더집합 : null;
+  } else {
+    try {
+      트리집합 = new Set(execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 }).split(/\r?\n/).filter(Boolean));
+    } catch { 트리집합 = null; }
+  }
 
   for (const rel of 다이어트대상들(저장소)) {
     const 글 = fs.readFileSync(path.join(저장소, rel), 'utf8');
-    const 점검 = 자기관문.문서군살점검(저장소, rel, 글, 기준날, 물러남표, 트리집합);
+    const 점검 = 자기관문.문서군살점검(저장소, rel, 글, 기준날, 물러남표, 트리집합, { 트리폴더집합 });
     for (const x of 점검.만료) {
       만료.push({ 경로: rel, 줄: x.줄, 내용: 다듬기(x.내용, 120), 의무어포함: x.의무어포함 });
     }
@@ -148,7 +179,8 @@ function 문구군살찾기(저장소, 기준날) {
     }
     if (점검.중복수 > 0) 중복.push({ 경로: rel, 중복수: 점검.중복수 });
 
-    const { 활성줄들 } = 자기관문.문서구획나누기(글);
+    // 군살 점검이 나눈 결과를 다시 쓴다(같은 글을 두 번 나누지 않는다)
+    const { 활성줄들 } = 점검.파싱 || 자기관문.문서구획나누기(글);
     for (const { 줄번호, 원문: 줄글 } of 활성줄들) {
       if (/^\s{0,3}#{1,6}\s/.test(줄글) || /<a\s+[^>]*id=/.test(줄글)) continue;
       const 산 = 낡은곳.산문(줄글);
@@ -168,12 +200,13 @@ function 짧은해시(글) {
 
 const 은16자리해시 = (v) => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v);
 
-function blob해시(파일, 저장소 = null, rel = null) {
+/** 실행은 시험용 주입이다(기본 execFileSync). */
+function blob해시(파일, 저장소 = null, rel = null, { 실행 = execFileSync } = {}) {
   let raw;
   try { raw = fs.readFileSync(파일); } catch { return null; }
   if (저장소 && rel && fs.existsSync(path.join(저장소, '.git'))) {
     try {
-      return execFileSync('git', ['hash-object', '--path', rel, '--stdin'], { cwd: 저장소, input: raw, encoding: 'utf8', windowsHide: true }).trim();
+      return 실행('git', ['hash-object', '--path', rel, '--stdin'], { cwd: 저장소, input: raw, encoding: 'utf8', windowsHide: true }).trim();
     } catch { /* LF 정규화 fallback */ }
   }
   try {
@@ -181,6 +214,36 @@ function blob해시(파일, 저장소 = null, rel = null) {
     const buf = Buffer.from(text, 'utf8');
     return crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
   } catch { return null; }
+}
+
+/**
+ * 여러 저장소 상대 경로의 blob 해시를 git hash-object --stdin-paths 한 번으로 잰다 → { rel: 해시 }.
+ * 읽을 수 없는 파일은 blob해시처럼 빼고, 경로에 줄바꿈이 있거나 .git이 없거나 출력이 입력과 한 줄씩 맞지 않으면(40자 hex 아님 포함)
+ * 경로마다 blob해시(단건 git hash-object, 안 되면 LF 정규화)로 돌아간다. 실행은 시험용 주입이다(기본 execFileSync, 단건에도 같이 쓴다).
+ */
+function blob해시일괄(저장소, rels, { 실행 = execFileSync } = {}) {
+  const 결과 = {};
+  const 목록 = [...new Set((rels || []).filter((rel) => typeof rel === 'string' && rel))];
+  const 하나씩 = (대상) => {
+    for (const rel of 대상) {
+      const h = blob해시(path.join(저장소, rel), 저장소, rel, { 실행 });
+      if (h) 결과[rel] = h;
+    }
+    return 결과;
+  };
+  if (!목록.length) return 결과;
+  if (!fs.existsSync(path.join(저장소, '.git')) || 목록.some((rel) => /[\r\n]/.test(rel))) return 하나씩(목록);
+  const 읽힘 = 목록.filter((rel) => { try { return fs.statSync(path.join(저장소, rel)).isFile(); } catch { return false; } });
+  if (!읽힘.length) return 결과;
+  let 줄들 = null;
+  try {
+    줄들 = 실행('git', ['-c', 'core.quotePath=false', 'hash-object', '--stdin-paths'], {
+      cwd: 저장소, input: `${읽힘.join('\n')}\n`, encoding: 'utf8', windowsHide: true, timeout: 60000, maxBuffer: 16 << 20,
+    }).split(/\r?\n/).filter(Boolean);
+  } catch { 줄들 = null; }
+  if (!줄들 || 줄들.length !== 읽힘.length || !줄들.every((h) => /^[0-9a-f]{40}$/.test(h))) return 하나씩(읽힘);
+  읽힘.forEach((rel, i) => { 결과[rel] = 줄들[i]; });
+  return 결과;
 }
 
 function 지침측정(저장소, 기준날) {
@@ -208,10 +271,14 @@ function 지침측정(저장소, 기준날) {
   let 읽히는해시 = null;
   let 트리해시 = null;
   let 대상읽힘 = null;
+  // git ls-files는 여기서 한 번만 읽고 문구군살찾기 · 낡은곳.전체점검이 같은 목록과 폴더 집합을 쓴다
+  let 파일목록 = null;
+  let 트리 = null;
   const 허용대상들 = 다이어트대상들(저장소);
   try {
-    const 파일목록 = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 64 << 20 })
+    파일목록 = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 64 << 20 })
       .split(/\r?\n/).filter(Boolean);
+    트리 = { 트리집합: new Set(파일목록), 트리폴더집합: 자기관문.트리폴더집합만들기(파일목록) };
     const 지도글 = fs.existsSync(path.join(저장소, 'docs', '문서_지도.md'))
       ? fs.readFileSync(path.join(저장소, 'docs', '문서_지도.md'), 'utf8')
       : '';
@@ -225,15 +292,11 @@ function 지침측정(저장소, 기준날) {
     트리해시 = null;
   }
 
-  const 문서해시 = {};
-  for (const rel of 허용대상들) {
-    const h = blob해시(path.join(저장소, rel), 저장소, rel);
-    if (h) 문서해시[rel] = h;
-  }
+  const 문서해시 = blob해시일괄(저장소, 허용대상들);
 
   let 낡은;
   try {
-    const r = 낡은곳.전체점검(저장소, { 모두: false });
+    const r = 낡은곳.전체점검(저장소, 파일목록 ? { 모두: false, 파일목록, 폴더집합: 트리.트리폴더집합 } : { 모두: false });
     const 문서별 = {};
     for (const x of r.물러남) 문서별[x.경로] = (문서별[x.경로] || 0) + 1;
     for (const x of r.사라짐) 문서별[x.경로] = (문서별[x.경로] || 0) + 1;
@@ -254,7 +317,7 @@ function 지침측정(저장소, 기준날) {
   } catch (e) {
     낡은 = { 상태: '확인불가', 이유: 다듬기(e.message, 100), 읽히는수: 0, 물러남수: 0, 사라짐수: 0, 저장소물러남수: 0, 저장소사라짐수: 0, 계획표수: 0, 물러남상위: [], 사라짐상위: [], 문서별: {} };
   }
-  const 군살 = 문구군살찾기(저장소, 기준날);
+  const 군살 = 트리 ? 문구군살찾기(저장소, 기준날, 트리) : 문구군살찾기(저장소, 기준날);
   if (git있음 && 작업본깨끗 === true && 머리커밋) {
     try {
       const 머리뒤 = execFileSync('git', ['rev-parse', '--verify', 'HEAD^{commit}'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, timeout: 30000 }).trim();
@@ -378,7 +441,93 @@ function 고르심측정(공용) {
   }
 }
 
-function 수집측정(저장소, 공용, 보관함, 기준ms) {
+const 경과일재기 = (기준ms, 때ms) => Math.round(((기준ms - 때ms) / 864e5) * 10) / 10;
+
+/**
+ * 엑스 수집의 최신 실제 기록 시각(ms). tools/수집/상태.js 엑스기록과 같은 기준으로 최근 날짜 폴더 여섯 개의 기록.jsonl에서
+ * 도구가 「엑스」인 줄의 가장 늦은 때를 고른다. 그 폴더의 기록.jsonl에 엑스 줄이 없으면 같은 폴더의 비어 있지 않은 엑스.json · 엑스.md 수정 시각을 본다.
+ * → { 날짜수, 최신ms(없으면 null) }
+ */
+function 엑스최신기록(방) {
+  const 날짜들 = fs.readdirSync(방).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().slice(0, 6);
+  let 최신ms = null;
+  const 더하기 = (t) => { if (Number.isFinite(t) && (최신ms === null || t > 최신ms)) 최신ms = t; };
+  for (const d of 날짜들) {
+    let 줄들 = [];
+    try {
+      줄들 = fs.readFileSync(path.join(방, d, '기록.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean)
+        .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+        .filter((j) => j?.도구 === '엑스');
+    } catch { 줄들 = []; }
+    const 유효때들 = 줄들.map((j) => Date.parse(j?.때)).filter((t) => Number.isFinite(t));
+    if (유효때들.length) {
+      for (const t of 유효때들) 더하기(t);
+      continue;
+    }
+    for (const f of ['엑스.json', '엑스.md']) {
+      try {
+        const st = fs.statSync(path.join(방, d, f));
+        if (st.isFile() && st.size > 0) 더하기(st.mtimeMs);
+      } catch { /* 그 파일 없음 */ }
+    }
+  }
+  return { 날짜수: 날짜들.length, 최신ms };
+}
+
+/** 파일 하나의 수정 시각으로 정상 · 지연 · 파일없음을 가른다(폴더가 없으면 확인불가). */
+function 산출물판정(폴더, 파일, 기준ms, 간격일) {
+  if (!fs.existsSync(폴더)) return { 상태: '확인불가', 경과일: null };
+  let st = null;
+  try { st = fs.statSync(path.join(폴더, 파일)); } catch { st = null; }
+  if (!st || !st.isFile()) return { 상태: '파일없음', 경과일: null };
+  const 경과일 = 경과일재기(기준ms, st.mtimeMs);
+  return { 상태: 경과일 <= 간격일 + 1.5 ? '정상' : '지연', 경과일 };
+}
+
+/** 작업 스케줄러 조회 결과({ 없음, 마지막, 결과 })를 tools/수집/상태.js와 같은 문턱으로 가른다. */
+function 예약조회판정(w, 기준ms, 간격일) {
+  if (!w || typeof w !== 'object') return { 상태: '확인불가', 경과일: null };
+  if (w.없음) return { 상태: '기록없음', 경과일: null };
+  const t = Date.parse(w.마지막 || '');
+  const 경과일 = Number.isFinite(t) ? 경과일재기(기준ms, t) : null;
+  if (w.결과 != null && w.결과 !== 0 && w.결과 !== 267009) return { 상태: '실패', 경과일 };
+  if (경과일 === null) return { 상태: '확인불가', 경과일 };
+  return { 상태: 경과일 <= 간격일 + 1.5 ? '정상' : '지연', 경과일 };
+}
+
+/**
+ * Windows 예약으로 도는 수집의 마지막 결과. 느린 PowerShell은 부르지 않고 그 예약이 남기는 로컬 산출물 · 상태 파일을 먼저 본다.
+ * 산출물을 아는 예약(공모지도 · 공모자격 · 서울하루)이 확인불가로 끝났거나 그 밖의 예약이면, 윈도예약조회(이름)를 받았을 때만 그 답으로 가른다.
+ */
+function 윈도예약판정(일, { 보관함, 운영, 기준ms, 간격일, 윈도예약조회 = null }) {
+  const 지원사업방 = path.join(보관함, '지원사업');
+  let 판 = { 상태: '확인불가', 경과일: null };
+  if (일.id === '공모지도') 판 = 산출물판정(지원사업방, '공모지도.html', 기준ms, 간격일);
+  else if (일.id === '공모자격') 판 = 산출물판정(지원사업방, '자격판정.json', 기준ms, 간격일);
+  else if (일.id === '서울하루' && 운영) {
+    const 크레딧방 = path.join(운영, 'output', '크레딧작업');
+    const 파일 = path.join(크레딧방, '서울하루재확인', '마지막확인.json');
+    if (fs.existsSync(파일)) {
+      // 상태가 적힌 객체일 때만 파일로 판정을 정한다. 빈 객체 · 깨진 JSON · 시각이 없는 정상 상태는 확인불가로 두어
+      // 윈도예약조회로 넘기거나 확인불가를 유지한다(수정 시각만으로 정상을 내지 않는다, rsi-opt GA2).
+      const v = 안전JSON읽기(파일);
+      if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.상태 === 'string' && v.상태.trim().length > 0) {
+        const t = Date.parse(v.시각 || '');
+        const 경과일 = Number.isFinite(t) ? 경과일재기(기준ms, t) : null;
+        if (['실패', '키없음', '한도쉼'].includes(v.상태)) 판 = { 상태: '실패', 경과일 };
+        else if (경과일 !== null) 판 = { 상태: 경과일 <= 간격일 + 1.5 ? '정상' : '지연', 경과일 };
+      }
+    } else if (fs.existsSync(크레딧방)) {
+      판 = { 상태: '기록없음', 경과일: null };
+    }
+  }
+  if (판.상태 === '확인불가' && typeof 윈도예약조회 === 'function') {
+    try { 판 = 예약조회판정(윈도예약조회(일.마지막.윈도예약), 기준ms, 간격일); } catch { 판 = { 상태: '확인불가', 경과일: null }; }
+  }
+  return 판;
+}
+
+function 수집측정(저장소, 공용, 보관함, 기준ms, { 운영 = null, 윈도예약조회 = null } = {}) {
   const 목록파일 = path.join(저장소, 'tools', '수집', '목록.json');
   const 설정 = 안전JSON읽기(목록파일);
   if (!설정 || !Array.isArray(설정.수집)) return { 상태: '확인불가', 이유: '수집 목록 없음', 항목: [] };
@@ -390,6 +539,16 @@ function 수집측정(저장소, 공용, 보관함, 기준ms) {
       기록 = fs.readFileSync(기록파일, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
     } catch { 기록 = []; }
   }
+
+  // 공모 보고서는 한 번만 읽어 보고서 꼴의 일들이 함께 쓴다(못 읽으면 그 일들은 확인불가)
+  let 보고서캐시 = null;
+  const 보고서들 = (지원사업방) => {
+    if (!보고서캐시) {
+      try { 보고서캐시 = { 목록: require('./lib/grok-contests.cjs').보고서읽기(지원사업방) }; } catch (e) { 보고서캐시 = { 오류: e }; }
+    }
+    if (보고서캐시.오류) throw 보고서캐시.오류;
+    return 보고서캐시.목록;
+  };
 
   const 항목 = [];
   let 문제수 = 0;
@@ -423,16 +582,35 @@ function 수집측정(저장소, 공용, 보관함, 기준ms) {
         } catch { 상태 = '확인불가'; }
       }
     } else if (일.마지막?.엑스기록) {
+      // GC25: 날짜 폴더 이름만 보면 다른 수요 수집이 만든 당일 폴더로 엑스가 멈춘 것을 놓친다. 실제 엑스 기록 시각으로 가른다.
       const 방 = path.join(공용, '.tmp', '수요스캔');
       if (fs.existsSync(방)) {
         try {
-          const 최신 = fs.readdirSync(방).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().pop();
-          if (최신) {
-            경과일 = Math.round(((기준ms - Date.parse(`${최신}T00:00:00+09:00`)) / 864e5) * 10) / 10;
+          const { 날짜수, 최신ms } = 엑스최신기록(방);
+          if (최신ms !== null) {
+            경과일 = 경과일재기(기준ms, 최신ms);
             상태 = 경과일 <= 4 ? '정상' : '지연';
-          } else 상태 = '파일없음';
+          } else 상태 = 날짜수 ? '기록없음' : '파일없음';
         } catch { 상태 = '확인불가'; }
       }
+    } else if (일.마지막?.보고서) {
+      // GC26: 공모 보고서의 finder별 가장 늦게 받은 때(importedAt)
+      const 지원사업방 = path.join(보관함, '지원사업');
+      if (fs.existsSync(지원사업방)) {
+        try {
+          const 받은때들 = 보고서들(지원사업방)
+            .filter((r) => (r?.finder || 'grok') === 일.마지막.보고서)
+            .map((r) => Date.parse(r?.importedAt || ''))
+            .filter((t) => Number.isFinite(t));
+          if (받은때들.length) {
+            경과일 = 경과일재기(기준ms, Math.max(...받은때들));
+            상태 = 경과일 <= 간격일 + 1.5 ? '정상' : '지연';
+          } else 상태 = '기록없음';
+        } catch { 상태 = '확인불가'; }
+      }
+    } else if (일.마지막?.윈도예약) {
+      // GC26: 예약이 남기는 산출물 · 상태 파일(필요하면 주입한 예약 조회)
+      ({ 상태, 경과일 } = 윈도예약판정(일, { 보관함, 운영, 기준ms, 간격일, 윈도예약조회 }));
     }
 
     if (!읽는곳있음 || ['실패', '지연', '기록없음', '파일없음'].includes(상태)) 문제수++;
@@ -447,7 +625,9 @@ function 속도측정(공용, 운영, 일수, 기준ms) {
   if (fs.existsSync(성과파일)) {
     try {
       const { judgments, index } = 관문cli.판정목록(공용);
-      const rows = 관문계산.표({ judgments, index, 날: 일수 });
+      // GC27: --기준날로 지난 날을 잴 때 그 뒤에 나간 게시물이 섞이지 않게 기준 시각까지의 판정만, 기준 시각으로 자른다
+      const 기준전판정 = (Array.isArray(judgments) ? judgments : []).filter((j) => Date.parse(j?.publishedAt) <= 기준ms);
+      const rows = 관문계산.표({ judgments: 기준전판정, index, 날: 일수, now: 기준ms });
       const 놓친 = rows.filter((r) => r.결과 === '못 넘음' && typeof r.배수 === 'number' && r.배수 >= 3);
       const 자리별 = {};
       for (const r of 놓친) for (const z of (r.자리 || [])) 자리별[z] = (자리별[z] || 0) + 1;
@@ -572,7 +752,10 @@ function 재기(옵션 = {}) {
   const 지침 = 지침측정(저장소, 기준날);
   const 완성도 = 흠측정(공용, 최근);
   const 고르심결과 = 고르심측정(공용);
-  const 수집 = 수집측정(저장소, 공용, 보관함, 기준ms);
+  const 수집 = 수집측정(저장소, 공용, 보관함, 기준ms, {
+    운영,
+    윈도예약조회: typeof 옵션.윈도예약조회 === 'function' ? 옵션.윈도예약조회 : null,
+  });
   const 속도 = 속도측정(공용, 운영, 일수, 기준ms);
   const 후보 = 후보만들기(지침, 완성도, 수집, 속도);
 
@@ -815,4 +998,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { 재기, 비교하기, 마크다운, 다듬기, 핵심문서들, 다이어트대상들, 기본스냅샷방 };
+module.exports = { 재기, 비교하기, 마크다운, 다듬기, 핵심문서들, 다이어트대상들, 기본스냅샷방, blob해시, blob해시일괄 };

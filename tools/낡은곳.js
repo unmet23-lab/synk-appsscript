@@ -551,16 +551,66 @@ function 메모폴더() {
   try { return require('./기록찾기.js').메모점검().폴더; } catch { return null; }
 }
 
+// 따옴표(문자열의 앞뒤)와 공백(코드글이 문자열 사이에 끼우는 글자)
+const 거름위험글자 = new Set([0x20, 0x22, 0x27, 0x60]);
+
+/**
+ * 코드 파일 원문으로 먼저 거를 수 있는 꼴인가. 코드글은 한 줄의 문자열 속 글을 공백 하나로 잇고 `${…}`를 공백으로 바꾼다.
+ * 그래서 꼴이 공백 · 따옴표 · 글 처음과 끝 · 아무 글자(. [^ \s \W 따위)에 맞을 수 있으면, 코드글에서는 맞는데 원문에서는 안 맞는 일이 생긴다.
+ * 그런 꼴이 하나라도 있으면 원래대로 모든 줄을 본다. 지금 표의 두 꼴(아르곤 · Argon)은 모두 거를 수 있다.
+ */
+function 원문거름안전(틀) {
+  if (!(틀 instanceof RegExp) || /[gy]/.test(틀.flags)) return false;
+  const s = 틀.source;
+  // 이스케이프 뒤 글자: \d \w \b와 공백 · 따옴표가 아닌 기호만 받는다(그 밖의 \s \S \W \D \p \x \u \1 …은 거르지 않는다)
+  const 이스케이프 = (c) => c !== undefined && (/[dwb]/.test(c) || (/[^\p{L}\p{N}\s]/u.test(c) && !거름위험글자.has(c.codePointAt(0))));
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') { if (!이스케이프(s[i + 1])) return false; i++; continue; }
+    if (c === '[') {
+      if (s[i + 1] === '^') return false;
+      const 글자들 = [];   // 묶음 안의 글자(범위는 앞뒤 글자와 '-' 표지로)
+      let j = i + 1;
+      for (; j < s.length && s[j] !== ']'; j++) {
+        if (s[j] === '\\') {
+          const n = s[j + 1];
+          if (n === 'd' || n === 'w') { 글자들.push(null); j++; continue; }
+          if (!이스케이프(n) || n === 'b') return false;
+          글자들.push(n.codePointAt(0)); j++; continue;
+        }
+        if (/\s/.test(s[j])) return false;
+        글자들.push(s[j] === '-' ? '-' : s[j].codePointAt(0));
+      }
+      if (j >= s.length) return false;
+      for (let k = 0; k < 글자들.length; k++) {
+        const a = 글자들[k];
+        if (typeof a === 'number' && 거름위험글자.has(a)) return false;
+        if (a === '-' && k > 0 && k + 1 < 글자들.length && typeof 글자들[k - 1] === 'number' && typeof 글자들[k + 1] === 'number') {
+          for (const w of 거름위험글자) if (글자들[k - 1] <= w && w <= 글자들[k + 1]) return false;
+        }
+      }
+      i = j;
+      continue;
+    }
+    if (/\s/.test(c) || c === '.' || c === '^' || c === '$' || 거름위험글자.has(c.codePointAt(0))) return false;
+  }
+  return true;
+}
+
 /**
  * 작업본 전체 — (나)는 지금 읽히는 문서 · 메모 · 도구 출력 글, (다)는 늘 읽히는 핵심 · 우리 스킬 · 메모(모두면 담당 원문까지), (라)는 설계 문서 전부.
  *   담당 원문의 없는 경로는 다른 저장소(SYNK-talk) 파일을 앞머리 없이 적은 것이 많아(11-15 잼 — 272개 문서에 452곳, 한 문서에 199곳) 기본에서 뺀다.
+ *   파일목록(git ls-files 결과 배열) · 폴더집합(그 목록의 상위 폴더 Set)을 주면 git과 폴더 셈을 다시 하지 않는다(시스템 건강 계기판이 한 번 읽은 것을 넘긴다).
  */
-function 전체점검(저장소 = 뿌리, { 모두 = false } = {}) {
+function 전체점검(저장소 = 뿌리, { 모두 = false, 파일목록 = null, 폴더집합 = null } = {}) {
   const git = (args) => execFileSync('git', ['-C', 저장소, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-  const 목록 = git(['-c', 'core.quotePath=false', 'ls-files']).split('\n').filter(Boolean);
+  const 목록 = Array.isArray(파일목록) ? 파일목록 : git(['-c', 'core.quotePath=false', 'ls-files']).split('\n').filter(Boolean);
   const 있음 = new Set(목록);
-  const 폴더 = new Set();
-  for (const f of 목록) { let d = path.posix.dirname(f); while (d && d !== '.' && !폴더.has(d)) { 폴더.add(d); d = path.posix.dirname(d); } }
+  let 폴더 = 폴더집합 instanceof Set ? 폴더집합 : null;
+  if (!폴더) {
+    폴더 = new Set();
+    for (const f of 목록) { let d = path.posix.dirname(f); while (d && d !== '.' && !폴더.has(d)) { 폴더.add(d); d = path.posix.dirname(d); } }
+  }
   const 읽기 = (p) => { try { return fs.readFileSync(path.join(저장소, p), 'utf8'); } catch { return ''; } };
   const 읽히는 = 읽히는문서들(목록, 읽기('docs/문서_지도.md'));
   const 표 = 물러난표(읽기(표길));
@@ -568,7 +618,23 @@ function 전체점검(저장소 = 뿌리, { 모두 = false } = {}) {
   const 메모파일들 = 메모 && fs.existsSync(메모) ? fs.readdirSync(메모).filter((f) => f.endsWith('.md')).map((f) => path.join(메모, f)) : [];
   const 줄로 = (경로, 글) => String(글).split(/\r?\n/).map((l, i) => ({ 경로, 줄: i + 1, 글: l }));
   const 문서줄 = [...읽히는.flatMap((p) => 줄로(p, 읽기(p))), ...메모파일들.flatMap((f) => 줄로(`메모/${path.basename(f)}`, fs.readFileSync(f, 'utf8')))];
-  const 코드줄 = 표.some((e) => e.코드) ? 목록.filter(코드파일).flatMap((p) => 줄로(p, 읽기(p))) : [];
+  // 코드 파일은 원문이나 `${…}`를 코드글처럼 공백 한 칸으로 바꾼 글 가운데 하나에라도 코드 꼴이 맞을 때만 줄로 나누고, 맞는 줄만 넘긴다.
+  // 원문도 함께 보는 것은 템플릿 리터럴 밖의 `${`(예: 정규식 /[${]/)부터 뒤 `}`까지 지운 글이 문자열 속 물러난 말을 잃기 때문이다(rsi-opt GA1).
+  const 코드표 = 표.filter((e) => e.코드);
+  const 미리거름 = 코드표.length > 0 && 코드표.every((e) => 원문거름안전(e.틀));
+  const 꼴맞나 = (s) => 코드표.some((e) => { e.틀.lastIndex = 0; return e.틀.test(s); });
+  const 코드줄 = 코드표.length ? 목록.filter(코드파일).flatMap((p) => {
+    const raw = 읽기(p);
+    if (!미리거름) return 줄로(p, raw);
+    if (!꼴맞나(raw) && !(raw.includes('${') && 꼴맞나(raw.replace(/\$\{[^}\r\n]*\}/g, ' ')))) return [];
+    const out = [];
+    const 줄들 = String(raw).split(/\r?\n/);
+    for (let i = 0; i < 줄들.length; i++) {
+      const 글 = 줄들[i];
+      if (꼴맞나(글) || (글.includes('${') && 꼴맞나(글.replace(/\$\{[^}]*\}/g, ' ')))) out.push({ 경로: p, 줄: i + 1, 글 });
+    }
+    return out;
+  }) : [];
   const 물러남 = 물러난말({ 표, 줄들: [...문서줄, ...코드줄] });
   const 사라짐 = [];
   for (const x of 문서줄) {
@@ -651,4 +717,4 @@ function 알림재기글(r) {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { push검사, 결정낡은줄, 행풀기, 낱말로, 필요수, 이름의곳들, 물러난말, 물러난표, 계획표검사, 계획머리안내, 설계문서, 읽히는문서들, 산문, 코드글, 줄의길들, 더한줄읽기, 새로든낱말, 전체점검, 기록인가, 핵심문서, 표길, 알림남기기, 알림재기, 알림재기글 };
+module.exports = { push검사, 결정낡은줄, 행풀기, 낱말로, 필요수, 이름의곳들, 물러난말, 물러난표, 계획표검사, 계획머리안내, 설계문서, 읽히는문서들, 산문, 코드글, 코드파일, 원문거름안전, 줄의길들, 더한줄읽기, 새로든낱말, 전체점검, 기록인가, 핵심문서, 표길, 알림남기기, 알림재기, 알림재기글 };

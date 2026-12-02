@@ -396,3 +396,345 @@ test('재기 흠측정 — 20편 굴림 창 밖 옛 편과 뒤늦은 이력첫�
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// ── 2026-12-03 성능 최적화 · GC25 · GC26 · GC27 · GA5 · CA1 ─────────────────────────
+
+const { execFileSync: 시험실행 } = require('node:child_process');
+const 시험Git환경 = (() => {
+  const e = { ...process.env };
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CEILING_DIRECTORIES']) delete e[k];
+  return e;
+})();
+const 파일쓰기 = (파일, 글) => { fs.mkdirSync(path.dirname(파일), { recursive: true }); fs.writeFileSync(파일, 글); };
+const 시각맞추기 = (파일, iso) => { const t = new Date(iso); fs.utimesSync(파일, t, t); };
+
+test('blob해시일괄 — git 저장소에서는 --stdin-paths를 정확히 한 번 불러 단건 git hash-object와 같은 해시를 내고, 줄바꿈 경로는 단건(--path --stdin) · 비-git 저장소는 LF 해시로 돌아간다(rsi-opt GA5)', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-blob-'));
+  try {
+    const repo = path.join(tmp, 'repo');
+    fs.mkdirSync(repo, { recursive: true });
+    const g = (args) => 시험실행('git', args, { cwd: repo, env: 시험Git환경, encoding: 'utf8', windowsHide: true });
+    g(['init', '-b', 'master']);
+    파일쓰기(path.join(repo, '.gitattributes'), 'docs/현장노트/줄끝.md text eol=lf\n');
+    const 파일들 = {
+      'docs/현장노트/가.md': '# 가\n\n- 한 줄\n',
+      'docs/현장노트/줄끝.md': '# 줄끝\r\n\r\n- CRLF 줄\r\n',
+      'docs/마케팅/기획장부/제작절차.md': '# 제작 절차\n',
+    };
+    for (const [rel, 글] of Object.entries(파일들)) 파일쓰기(path.join(repo, rel), 글);
+    const rels = [...Object.keys(파일들), 'docs/현장노트/없는파일.md'];
+    // 실행 주입으로 git 호출 인자를 남겨 어느 분기를 탔는지 확정한다(rsi-opt GA5)
+    let 호출 = [];
+    const 실행 = (cmd, args, opts) => { 호출.push({ cmd, args: [...args], input: opts?.input }); return 시험실행(cmd, args, { ...opts, env: 시험Git환경 }); };
+    const 일괄인가 = (c) => c.cmd === 'git' && c.args.includes('hash-object') && c.args.includes('--stdin-paths');
+    const 단건인가 = (c) => c.cmd === 'git' && c.args[0] === 'hash-object' && c.args[1] === '--path' && c.args[3] === '--stdin';
+    const 일괄 = 시스템건강.blob해시일괄(repo, rels, { 실행 });
+    assert.equal(호출.length, 1, '정상 경로 여럿은 git을 한 번만 부른다');
+    assert.equal(일괄인가(호출[0]), true, '그 한 번은 hash-object --stdin-paths다');
+    assert.deepEqual(String(호출[0].input).split('\n').filter(Boolean), Object.keys(파일들), '읽을 수 있는 파일만 한 줄씩 넘긴다');
+    assert.deepEqual(Object.keys(일괄).sort(), Object.keys(파일들).sort(), '읽을 수 없는 파일은 단건처럼 뺀다');
+    for (const rel of Object.keys(파일들)) {
+      const 단건 = 시험실행('git', ['hash-object', '--path', rel, '--stdin'], { cwd: repo, env: 시험Git환경, input: fs.readFileSync(path.join(repo, rel)), encoding: 'utf8', windowsHide: true }).trim();
+      assert.match(일괄[rel], /^[0-9a-f]{40}$/);
+      assert.equal(일괄[rel], 단건, rel);
+      assert.equal(일괄[rel], 시스템건강.blob해시(path.join(repo, rel), repo, rel), rel);
+    }
+    // 줄바꿈이 든 경로가 섞이면 --stdin-paths를 부르지 않고 읽히는 경로마다 단건(--path --stdin)으로 잰다(같은 답).
+    // Windows 파일 이름에는 줄바꿈을 쓸 수 없으므로 그 경로 파일은 없고, 분기는 호출 인자로 확정한다.
+    호출 = [];
+    const 줄바꿈경로 = 'docs/현장노트/줄\n바꿈.md';
+    assert.deepEqual(시스템건강.blob해시일괄(repo, [...rels, 줄바꿈경로], { 실행 }), 일괄);
+    assert.equal(호출.some(일괄인가), false, '줄바꿈 경로가 있으면 --stdin-paths를 부르지 않는다');
+    assert.equal(호출.every(단건인가), true, '모든 호출이 단건 hash-object --path --stdin이다');
+    assert.deepEqual(호출.map((c) => c.args[2]), Object.keys(파일들), '읽히는 파일마다 한 번씩, 없는 파일 · 줄바꿈 경로는 부르지 않는다');
+    for (const c of 호출) assert.deepEqual(c.input, fs.readFileSync(path.join(repo, c.args[2])), c.args[2]);
+    호출 = [];
+    assert.deepEqual(시스템건강.blob해시일괄(repo, [], { 실행 }), {});
+    assert.equal(호출.length, 0);
+
+    // 비-git 저장소: LF로 맞춘 sha1 blob 해시(단건 fallback)
+    const plain = path.join(tmp, 'plain');
+    파일쓰기(path.join(plain, 'docs/현장노트/줄끝.md'), '# 줄끝\r\n- CRLF 줄\r\n');
+    const 비git = 시스템건강.blob해시일괄(plain, ['docs/현장노트/줄끝.md', 'docs/현장노트/없음.md']);
+    const lf = Buffer.from('# 줄끝\n- CRLF 줄\n', 'utf8');
+    const 기대 = require('node:crypto').createHash('sha1').update(`blob ${lf.length}\0`).update(lf).digest('hex');
+    assert.deepEqual(비git, { 'docs/현장노트/줄끝.md': 기대 });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+/** 수집 목록 하나로 재기를 돌려 id → 항목을 돌려준다. */
+function 수집재기({ tmp, 목록, 기준날 = '2026-12-01', ...더 }) {
+  const repo = path.join(tmp, 'repo');
+  파일쓰기(path.join(repo, 'tools', '수집', '목록.json'), JSON.stringify({ 수집: 목록 }));
+  const r = 시스템건강.재기({
+    저장소: repo,
+    공용: path.join(tmp, 'common'),
+    운영: path.join(tmp, 'ops'),
+    보관함: path.join(tmp, 'vault'),
+    기준날,
+    ...더,
+  });
+  return { r, 항목: Object.fromEntries(r.수집.항목.map((x) => [x.id, x])) };
+}
+
+test('GC25 — 엑스 수집은 날짜 폴더 이름이 아니라 기록.jsonl의 엑스 기록(없으면 엑스.json · 엑스.md)으로 가른다', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gc25-'));
+  try {
+    const 목록 = [{ id: '엑스', 이름: '엑스 수집', 읽는곳: '수요 스캔', 켜짐: true, 마지막: { 엑스기록: true } }];
+    const 스캔 = path.join(tmp, 'common', '.tmp', '수요스캔');
+    // 1) 당일 폴더만 있고 그 안에 엑스 기록 · 파일이 없으면 기록없음(예전에는 폴더 이름만 보고 정상)
+    파일쓰기(path.join(스캔, '2026-12-01', '기록.jsonl'), `${JSON.stringify({ 도구: '유튜브', 때: '2026-12-01T09:00:00+09:00' })}\n`);
+    파일쓰기(path.join(스캔, '2026-12-01', '엑스.json'), '');   // 크기 0은 기록으로 치지 않는다
+    let { r, 항목 } = 수집재기({ tmp, 목록 });
+    assert.equal(항목.엑스.상태, '기록없음');
+    assert.equal(r.수집.문제수, 1);
+
+    // 2) 도구가 엑스인 기록이 있으면 그 가장 늦은 유효한 때로 정상
+    파일쓰기(path.join(스캔, '2026-11-30', '기록.jsonl'), [
+      JSON.stringify({ 도구: '엑스', 때: '2026-11-29T08:00:00+09:00' }),
+      JSON.stringify({ 도구: '엑스', 이어씀: true, 때: '2026-11-30T20:00:00+09:00' }),
+      JSON.stringify({ 도구: '엑스', 때: '깨진 때' }),
+      '깨진 줄',
+    ].join('\n'));
+    ({ 항목 } = 수집재기({ tmp, 목록 }));
+    assert.equal(항목.엑스.상태, '정상');
+    assert.equal(항목.엑스.경과일, 0.7);
+
+    // 3) 가장 늦은 엑스 기록이 나흘을 넘으면 지연
+    fs.rmSync(스캔, { recursive: true, force: true });
+    파일쓰기(path.join(스캔, '2026-12-01', '기록.jsonl'), `${JSON.stringify({ 도구: '릴스', 때: '2026-12-01T09:00:00+09:00' })}\n`);
+    파일쓰기(path.join(스캔, '2026-11-25', '기록.jsonl'), `${JSON.stringify({ 도구: '엑스', 때: '2026-11-25T09:00:00+09:00' })}\n`);
+    ({ 항목 } = 수집재기({ tmp, 목록 }));
+    assert.equal(항목.엑스.상태, '지연');
+    assert.equal(항목.엑스.경과일, 6.1);
+
+    // 4) 기록.jsonl에 엑스 기록이 없는 폴더는 비어 있지 않은 엑스.md 수정 시각으로 본다
+    파일쓰기(path.join(스캔, '2026-11-29', '엑스.md'), '# 엑스 수집\n- 글 하나\n');
+    시각맞추기(path.join(스캔, '2026-11-29', '엑스.md'), '2026-11-29T12:00:00+09:00');
+    ({ 항목 } = 수집재기({ tmp, 목록 }));
+    assert.equal(항목.엑스.상태, '정상');
+    assert.equal(항목.엑스.경과일, 2);
+
+    // 5) 날짜 폴더가 하나도 없으면 예전처럼 파일없음
+    fs.rmSync(스캔, { recursive: true, force: true });
+    fs.mkdirSync(스캔, { recursive: true });
+    ({ 항목 } = 수집재기({ tmp, 목록 }));
+    assert.equal(항목.엑스.상태, '파일없음');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('GC26 — 공모 보고서는 finder별 importedAt, Windows 예약은 산출물 · 상태 파일(또는 주입한 예약 조회)로 가르고 PowerShell은 부르지 않는다', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gc26-'));
+  try {
+    const 일 = (id, 마지막) => ({ id, 이름: id, 읽는곳: '공모 지도', 켜짐: true, 마지막 });
+    const 목록 = [
+      일('공모-그록', { 보고서: 'grok' }),
+      일('공모-제미나이보고', { 보고서: 'gemini' }),
+      일('공모-솔보고', { 보고서: 'sol' }),
+      일('공모지도', { 윈도예약: 'SYNK 공모 지도 갱신' }),
+      일('공모자격', { 윈도예약: 'SYNK 공모 자격 확인' }),
+      일('서울하루', { 윈도예약: 'SYNK 서울 하루 자료 재확인' }),
+      일('기타A', { 윈도예약: 'SYNK 기타 A' }),
+      일('기타B', { 윈도예약: 'SYNK 기타 B' }),
+      일('기타C', { 윈도예약: 'SYNK 기타 C' }),
+      일('기타D', { 윈도예약: 'SYNK 기타 D' }),
+    ];
+    const 지원 = path.join(tmp, 'vault', '지원사업');
+    const 보고서 = (번호, reportId, importedAt, finder) => 파일쓰기(path.join(지원, '그록공모전', `report-${String(번호).repeat(64)}.json`), JSON.stringify({
+      schema: 'synk-grok-contests-v1', reportId, ...(finder ? { finder } : {}), reports: ['원문'], importedAt,
+      items: [{ title: `공고 ${번호}`, officialUrl: `https://example.com/${번호}` }],
+    }));
+    보고서(1, '2026-11-28_0830', '2026-11-28T00:40:00.000Z');
+    보고서(2, '2026-11-30_0830', '2026-11-30T01:00:00.000Z');   // grok 최신 → 1.1일
+    보고서(3, '2026-11-20_2000', '2026-11-20T12:00:00.000Z', 'gemini');
+    파일쓰기(path.join(지원, '공모지도.html'), '<html></html>');
+    시각맞추기(path.join(지원, '공모지도.html'), '2026-11-30T12:00:00+09:00');
+    파일쓰기(path.join(지원, '자격판정.json'), '{}');
+    시각맞추기(path.join(지원, '자격판정.json'), '2026-11-20T12:00:00+09:00');
+    const 서울파일 = path.join(tmp, 'ops', 'output', '크레딧작업', '서울하루재확인', '마지막확인.json');
+    파일쓰기(서울파일, JSON.stringify({ 이름: '서울하루재확인', 상태: '실패', 이유: '모델 오류', 시각: '2026-12-01T01:30:00.000Z' }));
+
+    const 조회한것 = [];
+    const 윈도예약조회 = (이름) => {
+      조회한것.push(이름);
+      return {
+        'SYNK 기타 A': { 마지막: '2026-11-30T20:00:00+09:00', 결과: 0 },
+        'SYNK 기타 B': { 없음: true },
+        'SYNK 기타 C': { 마지막: '2026-12-01T05:00:00+09:00', 결과: 1 },
+        'SYNK 기타 D': { 마지막: '2026-11-20T05:00:00+09:00', 결과: 267009 },
+      }[이름];
+    };
+    let { r, 항목 } = 수집재기({ tmp, 목록, 윈도예약조회 });
+    assert.deepEqual([항목['공모-그록'].상태, 항목['공모-그록'].경과일], ['정상', 1.1]);
+    assert.equal(항목['공모-제미나이보고'].상태, '지연');
+    assert.equal(항목['공모-솔보고'].상태, '기록없음');
+    assert.deepEqual([항목.공모지도.상태, 항목.공모지도.경과일], ['정상', 1]);
+    assert.equal(항목.공모자격.상태, '지연');
+    assert.equal(항목.서울하루.상태, '실패');
+    assert.equal(항목.기타A.상태, '정상');
+    assert.equal(항목.기타B.상태, '기록없음');
+    assert.equal(항목.기타C.상태, '실패');
+    assert.equal(항목.기타D.상태, '지연', '267009(아직 도는 중)는 실패로 치지 않는다');
+    assert.deepEqual(조회한것.sort(), ['SYNK 기타 A', 'SYNK 기타 B', 'SYNK 기타 C', 'SYNK 기타 D'], '산출물을 아는 예약은 로컬 파일로 먼저 가른다');
+    assert.equal(r.수집.문제수, 7);
+
+    // 서울하루: 실패가 아니면 시각으로 정상 · 지연, 상태 파일이 없으면 크레딧 작업 방이 있을 때 기록없음. 예약 조회를 주지 않으면 그 밖의 예약은 확인불가
+    파일쓰기(서울파일, JSON.stringify({ 상태: '할일없음', 시각: '2026-12-01T01:30:00.000Z' }));
+    fs.rmSync(path.join(지원, '자격판정.json'));
+    ({ 항목 } = 수집재기({ tmp, 목록 }));
+    assert.deepEqual([항목.서울하루.상태, 항목.서울하루.경과일], ['정상', 0.1]);
+    assert.equal(항목.공모자격.상태, '파일없음');
+    assert.equal(항목.기타A.상태, '확인불가');
+    파일쓰기(서울파일, JSON.stringify({ 상태: '완료', 시각: '2026-11-25T01:30:00.000Z' }));
+    ({ 항목 } = 수집재기({ tmp, 목록 }));
+    assert.equal(항목.서울하루.상태, '지연');
+    fs.rmSync(서울파일);
+    ({ 항목 } = 수집재기({ tmp, 목록 }));
+    assert.equal(항목.서울하루.상태, '기록없음');
+
+    // 지원사업 · 크레딧 작업 폴더가 없으면 예전처럼 확인불가
+    fs.rmSync(path.join(tmp, 'vault'), { recursive: true, force: true });
+    fs.rmSync(path.join(tmp, 'ops'), { recursive: true, force: true });
+    ({ r, 항목 } = 수집재기({ tmp, 목록 }));
+    for (const id of ['공모-그록', '공모-솔보고', '공모지도', '공모자격', '서울하루', '기타A']) assert.equal(항목[id].상태, '확인불가', id);
+    assert.equal(r.수집.문제수, 0);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('rsi-opt GA2 — 서울하루 마지막확인.json이 빈 객체 · 상태나 시각이 빈 기록이면 수정 시각만으로 정상을 내지 않고, 주입한 예약 조회의 실패를 따른다', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ga2-'));
+  try {
+    const 목록 = [{ id: '서울하루', 이름: '서울하루', 읽는곳: '공모 지도', 켜짐: true, 마지막: { 윈도예약: 'SYNK 서울 하루 자료 재확인' } }];
+    const 서울파일 = path.join(tmp, 'ops', 'output', '크레딧작업', '서울하루재확인', '마지막확인.json');
+    const 조회한것 = [];
+    const 실패조회 = (이름) => { 조회한것.push(이름); return { 마지막: '2026-12-01T05:00:00+09:00', 결과: 1 }; };
+
+    // 1) 빈 객체: 파일 수정 시각이 방금이어도 정상이 아니다. 예약 조회가 없으면 확인불가로 남고 문제수에 들지 않는다
+    파일쓰기(서울파일, '{}');
+    시각맞추기(서울파일, '2026-12-01T09:00:00+09:00');
+    let { r, 항목 } = 수집재기({ tmp, 목록 });
+    assert.deepEqual([항목.서울하루.상태, 항목.서울하루.경과일], ['확인불가', null]);
+    assert.equal(r.수집.문제수, 0);
+
+    // 2) 같은 빈 객체에서 예약 조회가 실패를 돌려주면 실패로 판정하고 문제수에 든다
+    ({ r, 항목 } = 수집재기({ tmp, 목록, 윈도예약조회: 실패조회 }));
+    assert.equal(항목.서울하루.상태, '실패');
+    assert.equal(r.수집.문제수, 1);
+    assert.deepEqual(조회한것, ['SYNK 서울 하루 자료 재확인']);
+
+    // 3) 상태가 비었거나 공백뿐인 기록 · 정상 상태인데 시각이 깨진 기록 · 깨진 JSON도 파일로 정하지 않고 예약 조회로 넘긴다
+    for (const 글 of [
+      JSON.stringify({ 상태: '', 시각: '2026-12-01T01:30:00.000Z' }),
+      JSON.stringify({ 상태: '  ', 시각: '2026-12-01T01:30:00.000Z' }),
+      JSON.stringify({ 상태: '끝', 시각: '' }),
+      JSON.stringify({ 상태: '끝' }),
+      JSON.stringify({ 상태: '끝', 시각: '깨진 시각' }),
+      '[]',
+      '{깨진 JSON',
+    ]) {
+      파일쓰기(서울파일, 글);
+      시각맞추기(서울파일, '2026-12-01T09:00:00+09:00');
+      assert.equal(수집재기({ tmp, 목록 }).항목.서울하루.상태, '확인불가', 글);
+      assert.equal(수집재기({ tmp, 목록, 윈도예약조회: 실패조회 }).항목.서울하루.상태, '실패', 글);
+    }
+
+    // 4) 실패 계열 상태는 시각이 없어도 파일로 실패를 정하고(경과일 null) 예약 조회는 부르지 않는다
+    조회한것.length = 0;
+    파일쓰기(서울파일, JSON.stringify({ 상태: '키없음' }));
+    ({ 항목 } = 수집재기({ tmp, 목록, 윈도예약조회: 실패조회 }));
+    assert.deepEqual([항목.서울하루.상태, 항목.서울하루.경과일], ['실패', null]);
+    assert.deepEqual(조회한것, []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('GC27 — 지난 --기준날의 관문 대조는 그 시각 기준 최근 일수 안에 나간 게시물만 넣고, 그 뒤의 게시물은 뺀다', () => {
+  const 관문cli = require('../tools/관문대조.js');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gc27-'));
+  const 원래 = 관문cli.판정목록;
+  try {
+    const common = path.join(tmp, 'common');
+    파일쓰기(path.join(common, 'docs', '_ops', '게시성과.jsonl'), '');
+    const 마케팅 = path.join(common, 'docs', '마케팅');
+    파일쓰기(path.join(마케팅, 'sns-계정.json'), JSON.stringify({ accounts: { 'sb-ig': { dailyLine: 'synkbrief' } } }));
+    const 편들 = {
+      synkbrief_past_20260925: '2026-09-25T10:00:00+09:00',     // 기준(10-01) 14일 안 → 넣는다
+      synkbrief_old_20260901: '2026-09-01T10:00:00+09:00',      // 기준 14일 밖 → 뺀다
+      synkbrief_future_20261130: '2026-11-30T10:00:00+09:00',   // 기준 뒤 → 뺀다(예전에는 오늘 기준이라 섞였다)
+    };
+    const folders = new Map();
+    for (const name of Object.keys(편들)) {
+      // 미래 편은 못 넘은 자리를 달리 적어, 오늘 기준으로 자르던 예전 계산이면 자리상위가 바뀌어 걸리게 한다
+      파일쓰기(path.join(마케팅, name, '기획.md'), name.includes('future') ? '# 편 · 관문 못 넘음 (같아 보임)\n' : '# 편 · 관문 못 넘음 (재미)\n');
+      folders.set(name, { dir: path.join(마케팅, name) });
+    }
+    const judgments = Object.entries(편들).map(([folder, publishedAt], i) => ({
+      post: `p${i}`, folder, account: 'sb-ig', platform: 'instagram', point: '72h', publishedAt, multiple: { value: 4 + i },
+    }));
+    관문cli.판정목록 = () => ({ judgments, index: { folders } });
+    const r = 시스템건강.재기({ 저장소: path.join(tmp, 'repo'), 공용: common, 운영: path.join(tmp, 'ops'), 보관함: path.join(tmp, 'vault'), 기준날: '2026-10-01' });
+    assert.equal(r.속도.관문대조.상태, '측정됨');
+    assert.equal(r.속도.관문대조.전체편수, 1);
+    assert.equal(r.속도.관문대조.못넘음3배이상, 1);
+    assert.deepEqual(r.속도.관문대조.자리상위, [{ 자리: '재미', 수: 1 }]);
+  } finally {
+    관문cli.판정목록 = 원래;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('GA5 — 다듬기는 가릴 것이 없는 요약 문구를 빈 글로 버리지 않고 그대로 돌려준다(되풀이 호출도 같다)', () => {
+  const 문구들 = [
+    '제작절차.md에서 기한이 지난 슬롯 11-10~14 한정 문구 2건을 정리했습니다.',
+    'docs/현장노트/AI_CLI.md 중복 문단 1건 정리 (군살 3건 → 1건)',
+    '수집 「공모 지도 갱신」 연결 및 복구',
+  ];
+  for (let 차례 = 0; 차례 < 3; 차례++) {
+    for (const s of 문구들) {
+      const 나온 = 시스템건강.다듬기(s, 160);
+      assert.notEqual(나온, '');
+      assert.equal(나온, s);
+    }
+  }
+  assert.equal(시스템건강.다듬기('  여러   칸   공백  ', 40), '여러 칸 공백');
+  assert.equal(시스템건강.다듬기('가'.repeat(50), 10), '가'.repeat(10));
+});
+
+test('CA1 — 때는 반영 뒤라도 편시작때가 반영 전인 옛 편 넘김은 유지, 반영 뒤 시작한 편의 막기뒤 넘김이 둘이면 되돌리기필요', () => {
+  const 앞 = {
+    version: 2,
+    지침: { 머리커밋: 'a'.repeat(40), 작업본깨끗: true, 낡은곳: { 상태: '측정됨' }, 문서해시: {} },
+    완성도: { 상태: '측정됨', 평균첫판통과율: 80, 길: { 컷표영상: { 넘김: 0, 막기뒤넘김: 0, 넘김시각들: [] } } },
+  };
+  const 고친기록 = { 경로들: ['docs/마케팅/기획장부/제작절차.md'], 반영시각: '2026-11-24T00:00:00Z' };
+  const 옛편 = structuredClone(앞);
+  옛편.완성도.길.컷표영상 = {
+    넘김: 2, 막기뒤넘김: 2,
+    넘김시각들: [
+      { 때: '2026-11-25T01:00:00Z', 편시작때: '2026-11-20T00:00:00Z', 막은뒤: true },
+      { 때: '2026-11-26T01:00:00Z', 편시작때: '2026-11-21T00:00:00Z', 막은뒤: true },
+    ],
+  };
+  const r옛 = 시스템건강.비교하기(앞, 옛편, 고친기록);
+  assert.equal(r옛.판정, '유지');
+  assert.equal(r옛.변화.반영이후영상넘김, 0);
+  assert.equal(r옛.변화.반영이후막기뒤넘김, 0);
+
+  const 새편 = structuredClone(옛편);
+  새편.완성도.길.컷표영상.넘김시각들 = [
+    { 때: '2026-11-25T01:00:00Z', 편시작때: '2026-11-24T06:00:00Z', 막은뒤: true },
+    { 때: '2026-11-26T01:00:00Z', 편시작때: '2026-11-25T00:00:00Z', 막은뒤: true },
+    { 때: '2026-11-26T02:00:00Z', 편시작때: '2026-11-20T00:00:00Z', 막은뒤: true },
+  ];
+  const r새 = 시스템건강.비교하기(앞, 새편, 고친기록);
+  assert.equal(r새.판정, '되돌리기필요');
+  assert.equal(r새.변화.반영이후막기뒤넘김, 2);
+  assert.equal(r새.변화.반영이후영상넘김, 2);
+});
