@@ -250,7 +250,7 @@ export class GenieCloudAdapter {
     let conflicts = 0;
     do {
       const before = this.serverRev;
-      const events = this.data.events.filter(e => this.pending.has(e.id)).slice(0, 256);
+      const events = this.pending.size ? this.data.events.filter(e => this.pending.has(e.id)).slice(0, 256) : [];
       try {
         const reply = events.length ? await this.request('push', {
           base_rev: before, events, channel: this.config.channel ?? 'web',
@@ -261,7 +261,9 @@ export class GenieCloudAdapter {
           if (!events.length && reply.server_rev !== before) this.externalChanges++;
           this.receive(reply);
           for (const e of events) this.pending.delete(e.id);
-          if (!this.pending.size) this.publish();
+          if (!this.pending.size && (events.length || reply.full || reply.events.length || reply.server_rev !== before)) {
+            this.publish();
+          }
           if (events.length && ['offline', 'pending'].includes(this.status)) this.report('ready');
         }
       } catch (error) {

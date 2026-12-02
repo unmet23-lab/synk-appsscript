@@ -46,6 +46,29 @@ function append(adapter, e) {
   return adapter.save({ events: [...events, e], settings }, rev);
 }
 
+test('같은 판의 빈 증분 조회는 기존 원장을 다시 정리하지 않고 오프라인 표시를 복구한다', async () => {
+  const f = fixture();
+  const event = sample('existing');
+  const initial = {owner:'owner-one', server_rev:7, reset_rev:0, full:true, events:[event]};
+  let offline = false;
+  const a = f.create({fetcher: async url => {
+    if (url.endsWith('/ledger')) return Response.json(initial);
+    assert.ok(url.endsWith('/pull?after_rev=7'));
+    if (offline) throw new TypeError('offline');
+    return Response.json({...initial, full:false, events:[]});
+  }});
+  await a.connect();
+  const before = a.load();
+  a.publish = () => assert.fail('idle pull rebuilt an unchanged ledger');
+  offline = true;
+  await assert.rejects(a.sync());
+  assert.equal(a.status, 'offline');
+  offline = false;
+  await a.sync();
+  assert.deepEqual(a.load(), before);
+  assert.equal(a.status, 'ready');
+});
+
 test('게스트 사건은 ID를 보존하여 한 번 이관하고 계정 원장은 게스트 저장소에 쓰지 않는다', async () => {
   const f = fixture(), a = f.create(), guest = guestStore([sample('guest-one')]);
   assert.deepEqual(await a.connect({ guest }), { imported: true });
