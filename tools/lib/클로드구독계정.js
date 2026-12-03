@@ -125,6 +125,20 @@ function 계정모으기({ 계정폴더, 지정, 기본, 줄들모두, 이름들
   return 결과.length ? 결과 : [기본];
 }
 
+/**
+ * 보드에서 email이 같은 Claude 줄의 주간 사용률(초기화가 지났으면 0) — 찾지 못하면 null.
+ * 기본 로그인(~/.claude)은 보드 폴더와 따로라 사용률을 모르므로, 부르는 쪽이 `claude auth status`의 email로 채울 때 쓴다.
+ */
+function 보드사용률찾기(email, { subsDir, env = process.env, now = Date.now() } = {}) {
+  const 찾을 = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (!찾을) return null;
+  const 폴더 = subsDir === undefined ? 기본구독폴더(env) : subsDir;
+  if (!폴더) return null;
+  const 줄 = 보드읽기(폴더).줄들.find(r => r.service === 'claude' && typeof r.email === 'string' && r.email.trim().toLowerCase() === 찾을);
+  if (!줄 || typeof 줄?.live?.weekly?.usedPercent !== 'number') return null;
+  return 실효사용률(줄, now);
+}
+
 // ── 무료 API 크레딧 ─────────────────────────────────────────────────
 const 그림최대수 = 20;
 const 그림최대바이트 = 10 * 1024 * 1024;
@@ -200,7 +214,7 @@ async function 클로드무료API검수({ prompt, schema = null, images = [], mo
     수준: 'API 기본', 추론미지정: true, 요청추론: 추론 ?? null };
 }
 
-module.exports = { 클로드구독계정들, 클로드구독계정조회, 클로드무료API검수, 무료키모두바닥, 기본구독폴더 };
+module.exports = { 클로드구독계정들, 클로드구독계정조회, 클로드무료API검수, 무료키모두바닥, 기본구독폴더, 보드사용률찾기 };
 
 if (require.main === module) {
   const 명령 = process.argv[2];
