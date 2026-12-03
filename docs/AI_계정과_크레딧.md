@@ -141,6 +141,7 @@ Fable로 검수할 때는 **5.2(`claude-fable-5-2`)**로만 부른다(2026-11-11
 | GPT 중계 · 검수 · 일괄(`클로드_키목록_검수.json`) | `unmet23 프로모 · 77yuhbs`(한도키) + 위 8계정 | 같은 순환 규칙 |
 | 헤르메스 DM | 기본 `unmet25` → `founder · unmet27 · 77unmet · yuhobuilds · unmet22` | 오류 시 다음 키(이전 키 1시간 쉼) |
 | talk 강사 도우미 · WORLD 쓰기·말하기 · 인스타 DM | 강사·WORLD: `synk.yuh → unmet29 → founder → unmet25 → unmet27 → 77unmet → yuhobuilds → unmet22`, DM은 `founder`부터 | 거절 시 다음 키 |
+| 솔리오 사업계획서 심사(회사 서버 `SOLIO_BIZPLAN_ANTHROPIC_API_KEY`, 12-04) | `unmet29` 하나(돌림 없음, 비면 `PATH_CASES_ANTHROPIC_API_KEY`) | 바닥나면 심사가 서버 쪽 실패로 닫히고 그 표는 되돌려진다 |
 | talk AI 교정(`correct`) · 관찰 초안(`teach/observation`) | 첫 키 → `founder → unmet25 → unmet27 → synk.yuh → unmet29 → 77unmet → yuhobuilds → unmet22` | 예약 금액 내 교체(일괄은 만든 키로 회수) |
 
 계정별 조직 ID·표시 이름·10~11월 Console 실측 이력은 [경과 보관](_ops/보관/AI_계정과_크레딧_경과기록.md#claude-api-크레딧)에 있다.
