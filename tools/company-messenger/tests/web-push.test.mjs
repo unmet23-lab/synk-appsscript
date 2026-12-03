@@ -255,6 +255,47 @@ test('logout, inactive sessions and explicit deletion prevent sends and ownershi
   await assert.rejects(() => f.register(3, 'u1', 's1'), status(401));
 });
 
+test('a switched-on device with nothing to send never asks the identity service, however many passes run', async t => {
+  let checks = 0, code = 201;
+  const f = await fixture(t, { service: { currentSession: async () => { checks++; return true; } }, send: async () => ({ statusCode: code }) });
+  f.add('before-opt-in'); await f.register(); f.advance(1); f.add('delivered'); await f.service.tick();
+  f.add('read-on-arrival', 'u1', { readAt: f.time }); f.add('no-device', 'u2');
+  // A retry whose source is read meanwhile is closed by one checked pass instead of staying open.
+  code = 503; const retried = f.add('read-during-retry'); await f.service.tick(); retried.readAt = f.time; code = 201;
+  assert.equal(f.sent.length, 2);
+  checks = 0; await f.service.tick(); assert.equal(checks, 1);
+  assert.equal(f.db.prepare("SELECT state FROM web_push_queue WHERE notification_id='read-during-retry'").get().state, 'skipped');
+  // A whole day of the company server's 30-second timer.
+  checks = 0;
+  for (let pass = 0; pass < 2880; pass++) { f.advance(30000); await f.service.tick(); }
+  assert.equal(checks, 0); assert.equal(f.sent.length, 2);
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM web_push_queue WHERE state IN ('pending','sending')").get().n, 0);
+});
+
+test('new work is checked with the identity service before it is sent, and a login revoked while idle never receives it', async t => {
+  const events = [];
+  const f = await fixture(t, { service: { currentSession: async (id, hash) => { events.push(`check ${hash}`); return f.sessions.has(`${id}:${hash}`); } },
+    send: async request => { if (!await request.authorize()) return { statusCode: 401 }; events.push(`send ${request.endpoint}`); return { statusCode: 201 }; } });
+  const { subscription: kept } = await f.register(1); f.advance(1); const { subscription: revoked } = await f.register(2, 'u1', 's2');
+  events.length = 0;
+  for (let pass = 0; pass < 20; pass++) { f.advance(30000); await f.service.tick(); }
+  // The second device's login ends at the identity service while both devices are idle; no pass asks, so none notices yet.
+  f.sessions.delete('u1:s2');
+  for (let pass = 0; pass < 20; pass++) { f.advance(30000); await f.service.tick(); }
+  assert.deepEqual(events, []);
+  f.add('after-revocation'); await f.service.tick();
+  // The live login: two checks before the request, then the sender's own authorization. The revoked one: a single check
+  // switches the device off before anything is queued for it.
+  assert.deepEqual(events, ['check s1', 'check s1', 'check s1', `send ${endpoint(1)}`, 'check s2']);
+  assert.deepEqual(f.sent.map(request => request.endpoint), [endpoint(1)]);
+  assert.deepEqual({ ...f.db.prepare('SELECT enabled,endpoint FROM web_push_subscriptions WHERE id=?').get(revoked.id) }, { enabled: 0, endpoint: null });
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM web_push_queue WHERE subscription_id=? AND notification_id='after-revocation'").get(revoked.id).n, 0);
+  assert.equal(f.db.prepare("SELECT state FROM web_push_queue WHERE subscription_id=? AND notification_id='after-revocation'").get(kept.id).state, 'accepted');
+  events.length = 0;
+  for (let pass = 0; pass < 20; pass++) { f.advance(30000); await f.service.tick(); }
+  assert.deepEqual(events, []);
+});
+
 for (const unavailable of ['null', 'throw']) test(`identity ${unavailable} preserves consent and queues, rejects ambiguous state and registration, and resumes the same subscription`, async t => {
   let mode = 'valid';
   const f = await fixture(t, { service: { currentSession: async () => {

@@ -207,13 +207,30 @@ export function createWebPushService({ db, enabled = false, publicKey = null, pr
     });
     return all("SELECT * FROM web_push_queue WHERE subscription_id=? AND state='pending' AND next_attempt_at<=? AND expires_at>? ORDER BY source_created_at,notification_id LIMIT 100", subscription.id, at, at);
   }
+  // Read-only, and without the identity service: would pendingSources have anything to do for this device? It would queue
+  // an unread source not queued yet, hand back a due row or a lapsed lease, or close a row whose source is read, gone or
+  // expired. Only unread rows waiting for a later retry, or for a lease still held, can wait without a pass.
+  function needsPass(subscription, sources, at) {
+    const visible = new Map(sources.filter(row => !row.readAt && row.unread !== false).map(row => [row.id, row]));
+    const start = Date.parse(subscription.created_at), end = Date.parse(at);
+    for (const source of visible.values()) {
+      const created = Date.parse(source.createdAt);
+      if (created < start || created > end || sourceExpiry(source) <= end) continue;
+      if (!one('SELECT 1 FROM web_push_queue WHERE subscription_id=? AND notification_id=?', subscription.id, source.id)) return true;
+    }
+    return all("SELECT notification_id,state,expires_at,next_attempt_at,lease_until FROM web_push_queue WHERE subscription_id=? AND state IN ('pending','sending')", subscription.id)
+      .some(row => !visible.has(row.notification_id) || !(row.expires_at > at) || !(row.state === 'pending' ? row.next_attempt_at > at : row.lease_until > at));
+  }
   async function deliver(subscription) {
     if (!usable(subscription) || stopped) return;
-    const initialSession = await live(subscription.user_id, subscription.session_hash);
-    if (initialSession !== true || stopped) { if (initialSession === false) disable(subscription.id); return; }
+    // Look for work before asking whether the login is still valid (2026-12-04). A switched-on device with nothing to send
+    // no longer costs a central SYNK ID check every 30 seconds. Everything that can lead to a send still passes the two
+    // identity checks below and the sender's own authorization.
     let sources;
     try { sources = await sourceList(subscription.user_id); } catch { return; }
-    if (stopped) return;
+    if (stopped || !needsPass(subscription, sources, now())) return;
+    const initialSession = await live(subscription.user_id, subscription.session_hash);
+    if (initialSession !== true || stopped) { if (initialSession === false) disable(subscription.id); return; }
     const at = now(), rows = pendingSources(subscription, sources, at);
     if (!rows.length || stopped) return;
     // Repeat both identity and original source checks after asynchronous work.
