@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["report", "cards", "unavailable"],
+  "properties": {
+    "report": {
+      "type": "string",
+      "description": "찾아본 출처와 검색어, 찾은 것의 요약. 사람 이름 · 연락처는 적지 않는다."
+    },
+    "unavailable": {
+      "type": "array",
+      "description": "열지 못한 출처와 까닭, 한 줄씩",
+      "items": { "type": "string" }
+    },
+    "cards": {
+      "type": "array",
+      "description": "찾은 것 하나가 카드 하나다. 모르는 칸은 null로 둔다.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["section", "title", "url", "officialUrl", "organizer", "round", "summary", "facts", "deadline", "eligibility", "aiClause", "whyUs"],
+        "properties": {
+          "section": { "type": "string", "enum": ["contest", "content", "info", "benchmark"] },
+          "title": { "type": "string", "description": "공고명 · 주제 · 소식 제목" },
+          "url": { "type": ["string", "null"], "description": "처음 찾은 주소(모음 사이트 · 게시물 · 기사)" },
+          "officialUrl": { "type": ["string", "null"], "description": "주최 · 기관의 공식 원문 주소" },
+          "organizer": { "type": ["string", "null"], "description": "주최 · 기관 · 회사 · 브랜드 이름. 개인이면 null" },
+          "round": { "type": ["string", "null"], "description": "연도나 회차(예: 2026, 제3회)" },
+          "summary": { "type": ["string", "null"], "description": "400자 안의 요약" },
+          "facts": {
+            "type": "array",
+            "description": "원문에서 확인한 사실. 사실마다 그 내용을 직접 보여 주는 주소와 원문 그대로의 짧은 인용(300자 안)을 붙인다.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "value", "sourceUrl", "quote"],
+              "properties": {
+                "name": { "type": "string", "description": "사실의 이름(예: 마감, AI 조항, 제출물)" },
+                "value": { "type": ["string", "null"] },
+                "sourceUrl": { "type": ["string", "null"] },
+                "quote": { "type": ["string", "null"] }
+              }
+            }
+          },
+          "deadline": { "type": ["string", "null"], "description": "마감 날짜 YYYY-MM-DD(한국 시각). 없으면 null" },
+          "eligibility": { "type": ["string", "null"], "description": "응모 · 신청 자격 한 줄" },
+          "aiClause": { "type": ["string", "null"], "description": "공모의 생성형 AI 조항: allowed, conditional, prohibited, unconfirmed 가운데 하나. 공모가 아니면 null" },
+          "whyUs": { "type": ["string", "null"], "description": "우리에게 왜 쓸모 있는지 200자 안" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+# 줄이 받은 편지함에 회차 답을 넣으면 선별을 곧바로 깨운다. 5분 타이머(synk-collect-screen.timer)는 놓친 것을 줍는다(설계 6-3).
+[Unit]
+Description=SYNK collect screening on new inbox files
+
+[Path]
+PathChanged=/srv/synk-collect/inbox/gpt
+PathChanged=/srv/synk-collect/inbox/grok
+PathChanged=/srv/synk-collect/inbox/docs
+PathModified=/srv/synk-collect/inbox/.ready
+Unit=synk-collect-screen.service
+TriggerLimitIntervalSec=60s
+TriggerLimitBurst=20
+
+[Install]
+WantedBy=paths.target

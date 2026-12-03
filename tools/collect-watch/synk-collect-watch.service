@@ -1,0 +1,28 @@
+[Unit]
+Description=SYNK collect server watch Telegram alert (read-only company DB status document)
+Documentation=https://github.com/unmet23-lab/synk-appsscript/blob/master/tools/collect-watch/README.md
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/synk-collect-watch/watch.py
+StateDirectory=synk-collect-watch
+StateDirectoryMode=0700
+UMask=0077
+Nice=10
+TimeoutStartSec=90
+MemoryMax=128M
+TasksMax=16
+CPUQuota=25%
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

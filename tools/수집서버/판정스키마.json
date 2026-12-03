@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["results"],
+  "properties": {
+    "results": {
+      "type": "array",
+      "description": "받은 카드마다 한 줄",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "verdict", "reason", "dupOf"],
+        "properties": {
+          "id": { "type": "string", "description": "받은 카드의 id 그대로" },
+          "verdict": { "type": "string", "enum": ["pass", "filtered"], "description": "애매하면 pass" },
+          "reason": { "type": "string", "description": "까닭 한 줄(100자 안)" },
+          "dupOf": { "type": ["string", "null"], "description": "살아 있는 카드 목록의 같은 공고 id, 없으면 null" }
+        }
+      }
+    }
+  }
+}

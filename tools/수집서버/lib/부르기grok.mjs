@@ -1,0 +1,109 @@
+// 그록 부르기: Grok Build CLI(구독 기기 로그인)를 셸 없이 한 번 부른다(tools/lib/그록호출.js를 ESM으로 옮김, 설계 6-1 · 6-4 · 6-10).
+// 빈 임시 폴더에서 셸 · 파일 · MCP · 웹 열기 도구를 모두 막고 웹 검색만 연다. API 키는 넘기지 않는다(환경을 처음부터 만든다).
+// 답의 total_cost_usd는 구독으로 불러도 실리는 셈값이라 기록만 한다. 줄을 멈추는 것은 CLI가 낸 한도 · 결제 오류뿐이다(12-03 3판).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { 실행 } from './실행.mjs';
+
+const 막을도구 = Object.freeze(['Bash', 'Read', 'Edit', 'Write', 'Grep', 'Glob', 'MCPTool', 'WebFetch']);
+export const 그록턴 = 40;
+
+export const grok경로 = (bin, 홈) => bin || process.env.GROK_BIN || path.join(홈, '.grok', 'bin', 'grok');
+
+export function 인자({ 프롬프트파일, 작업폴더, 턴 = 그록턴, 스키마 }) {
+  const a = ['--no-auto-update', '--prompt-file', 프롬프트파일, '--output-format', 'json', '--cwd', 작업폴더,
+    '--permission-mode', 'dontAsk', '--max-turns', String(턴), '--no-subagents'];
+  for (const t of 막을도구) a.push('--deny', t);
+  if (스키마) a.push('--json-schema', typeof 스키마 === 'string' ? 스키마 : JSON.stringify(스키마));
+  return a;
+}
+
+export function 환경(홈) {
+  const env = { HOME: 홈, PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8', TZ: 'Asia/Seoul' };
+  for (const k of ['SystemRoot', 'windir']) if (process.env[k]) env[k] = process.env[k]; // 시험(Windows)에서만 있다
+  return env;
+}
+
+/** 그록 답(JSON 한 덩이)에서 쓸 것만 꺼낸다. 꼴이 다르면 null(그록호출.js 답읽기와 같다). */
+export function 답읽기(out) {
+  const s = String(out || '').trim();
+  const i = s.indexOf('{'), j = s.lastIndexOf('}');
+  if (i < 0 || j < i) return null;
+  let o; try { o = JSON.parse(s.slice(i, j + 1)); } catch { return null; }
+  if (!o || typeof o !== 'object' || typeof o.text !== 'string') return null;
+  const 오류임 = o.is_error === true || /error/i.test(String(o.subtype || ''));
+  const 오류글 = o.error == null ? '' : typeof o.error === 'string' ? o.error : JSON.stringify(o.error);
+  return { 글: o.text, 구조답: o.structuredOutput ?? null, 멈춘까닭: o.stopReason ?? null, 쓴양: o.usage ?? null, 비용USD: typeof o.total_cost_usd === 'number' && Number.isFinite(o.total_cost_usd) ? o.total_cost_usd : null, 턴수: o.num_turns ?? null, 오류임, 오류글 };
+}
+
+/** 글에서 맨 바깥 { … } 덩이들(글자열 안의 괄호는 세지 않는다). */
+export function JSON덩이들(글) {
+  const s = String(글 ?? ''), 덩이 = [];
+  let 깊이 = 0, 시작 = -1, 글자열 = false, 탈출 = false;
+  for (let i = 0; i < s.length; i += 1) {
+    const c = s[i];
+    if (글자열) { if (탈출) 탈출 = false; else if (c === '\\') 탈출 = true; else if (c === '"') 글자열 = false; continue; }
+    if (c === '"') { if (깊이 > 0) 글자열 = true; continue; }
+    if (c === '{') { if (깊이 === 0) 시작 = i; 깊이 += 1; }
+    else if (c === '}' && 깊이 > 0) { 깊이 -= 1; if (깊이 === 0) { 덩이.push(s.slice(시작, i + 1)); 시작 = -1; } }
+  }
+  return 덩이;
+}
+
+/** 답 글에서 읽히는 JSON 덩이 가운데 마지막 것(울타리 안을 먼저). 없으면 null. */
+export function 마지막JSON(글) {
+  const s = String(글 ?? '');
+  const 울 = /```(?:json)?\s*([\s\S]*?)```/i.exec(s);
+  for (const 몸 of 울 ? [울[1], s] : [s]) {
+    for (const d of JSON덩이들(몸).reverse()) { try { return JSON.parse(d); } catch { /* 다음 덩이 */ } }
+  }
+  return null;
+}
+
+// CLI 오류 글 가르기(12-03 3판): 결제 낱말 → BILLING, 한도 낱말 → QUOTA, 로그인 → LOGIN_EXPIRED. 턴 · 문맥 한도는 몫이 아니다.
+// 가르는 글은 CLI가 낸 오류(표준 오류, 결과 JSON이 아닌 출력, 결과의 오류 칸)뿐이다. 모델이 쓴 답 글은 넣지 않는다 —
+// 공모 답에 흔한 「스타트업 크레딧」 · 「글자 수 limit」 같은 낱말로 줄이 멈추지 않게.
+const 결제글 = /credit|billing|payment|overage|insufficient|prepaid|balance/i;
+const 한도글 = /quota|rate.?limit|usage.?limit|too many requests|\b429\b|limit (?:reached|exceeded)|exceeded .*limit|\blimit\b/i;
+const 한도아님 = /max(?:imum)?[ _-]?turns?(?:[ _-]?limit)?|turn[ _-]?limit|context(?:[ _-]?(?:window|length))?(?:[ _-]?limit)?|token limit for (?:the )?(?:prompt|context)/gi;
+const 로그인글 = /not logged in|log ?in again|please (?:re-?)?log ?in|unauthori[sz]ed|\b401\b|token (?:has )?expired|session expired|authenticat|grok login/i;
+export function 오류가르기(글) {
+  const s = String(글 || '');
+  if (결제글.test(s)) return 'BILLING';
+  if (한도글.test(s.replace(한도아님, ' '))) return 'QUOTA';
+  if (로그인글.test(s)) return 'LOGIN_EXPIRED';
+  return null;
+}
+
+/**
+ * 한 번 부른다 → { 됨, code, 답, 원문, usage, 비용USD, 걸린ms }.
+ * code: BILLING · QUOTA · LOGIN_EXPIRED · TIMEOUT · BAD_OUTPUT · NOT_INSTALLED · CLI_FAILED.
+ */
+export async function 그록부르기({ bin, 홈, 프롬프트, 스키마, 시간ms, 턴 = 그록턴, 지금 = Date.now }) {
+  const 실행파일 = grok경로(bin, 홈);
+  if (!fs.existsSync(실행파일)) return { 됨: false, code: 'NOT_INSTALLED' };
+  const 작업폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-grok-'));
+  const 프롬프트곳 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-grok-prompt-'));
+  const 프롬프트파일 = path.join(프롬프트곳, 'prompt.md');
+  fs.writeFileSync(프롬프트파일, 프롬프트, 'utf8');
+  const 시작 = 지금();
+  try {
+    const r = await 실행(실행파일, 인자({ 프롬프트파일, 작업폴더, 턴, 스키마 }), { env: 환경(홈), cwd: 작업폴더, 시간ms, 출력한도: 8 * 1024 * 1024 });
+    const 걸린ms = 지금() - 시작;
+    if (r.끊김) return { 됨: false, code: 'TIMEOUT', 걸린ms };
+    if (r.오류 === 'ENOENT') return { 됨: false, code: 'NOT_INSTALLED', 걸린ms };
+    const 답 = 답읽기(r.out);
+    const 기록 = { usage: 답?.쓴양 ?? null, 비용USD: 답?.비용USD ?? null, 걸린ms };
+    if (r.code !== 0 || !답 || 답.오류임) {
+      // 결과 JSON이 있으면 그 오류 칸만, 없으면 CLI가 찍은 출력을 본다. 결과가 스스로 오류라고 할 때만 그 글을 본다.
+      const 글 = [r.err, !답 ? r.out : 답.오류글, 답?.오류임 ? 답.글.slice(0, 2000) : ''].join('\n').slice(-4000);
+      return { 됨: false, code: 오류가르기(글) || (r.code === 0 && !답 ? 'BAD_OUTPUT' : 'CLI_FAILED'), ...기록 };
+    }
+    const 구조 = 답.구조답 && typeof 답.구조답 === 'object' && !Array.isArray(답.구조답) ? 답.구조답 : 마지막JSON(답.글);
+    if (!구조 || typeof 구조 !== 'object' || Array.isArray(구조)) return { 됨: false, code: 'BAD_OUTPUT', 원문: 답.글, ...기록 };
+    return { 됨: true, code: null, 답: 구조, 원문: 답.글, 멈춘까닭: 답.멈춘까닭, 턴수: 답.턴수, ...기록 };
+  } finally {
+    for (const d of [작업폴더, 프롬프트곳]) try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* 임시 폴더 */ }
+  }
+}

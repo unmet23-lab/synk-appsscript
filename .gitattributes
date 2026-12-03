@@ -97,3 +97,10 @@ docs/마케팅/*/게시/판본/*/글.json text eol=lf
 tools/pulse-request-alert/*.py text eol=lf
 tools/pulse-request-alert/*.service text eol=lf
 tools/pulse-request-alert/*.timer text eol=lf
+
+# 회사 주 노드에 그대로 까는 수집 서버 감시(스크립트 · systemd 단위) — PULSE 알림과 같은 까닭으로 LF로 받는다(2026-12-03).
+tools/collect-watch/*.py text eol=lf
+tools/collect-watch/*.service text eol=lf
+tools/collect-watch/*.timer text eol=lf
+# 예비 노드에 그대로 까는 수집 서버(스크립트 · systemd 단위 · 요청문) — 설치 도구가 바이트를 그대로 옮기므로 어느 사본에서 받아도 LF다(2026-12-03).
+tools/수집서버/** text eol=lf

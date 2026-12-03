@@ -1,10 +1,17 @@
-// 수집 자료 API(2026-12-01, COLLECTED.md). 모든 경로는 로그인한 관리자만 쓴다(판 1 — 직무에 열 때는 서버 읽기 검사를 따로 넣는다, Fable P2-6).
-// 보기 전용 체험(데모) 요청과 주소 뒤 쿼리는 받지 않는다. POST는 같은 출처 · 세션의 CSRF 토큰을 요구하고,
-// 본문을 다 읽은 뒤 세션이 그대로인지 한 번 더 본다(읽는 동안 로그아웃 · 권한 회수). 공유한 게시물(tip-share-routes.mjs)과 같은 관문이다.
+// 수집 자료 API(2026-12-01, 2판 2026-12-03, COLLECTED.md). 자격이 둘로 나뉜다.
+// 1) 사람 관리자 세션(지금 그대로): GET /api/collected · /api/collected/<칸>, POST /api/collected/<칸>/snapshot · /decision.
+//    보기 전용 체험(데모) 요청과 주소 뒤 쿼리는 받지 않는다. POST는 같은 출처 · 세션의 CSRF 토큰을 요구하고,
+//    본문을 다 읽은 뒤 세션이 그대로인지 한 번 더 본다(읽는 동안 로그아웃 · 권한 회수). 공유한 게시물(tip-share-routes.mjs)과 같은 관문이다.
+// 2) 수집 서버 올리기 토큰 전용(2판): POST /api/collected/<칸>/push, GET /api/collected/<칸>/decisions, POST /api/collected/status.
+//    Authorization: Bearer만 받고 쿠키 머리말이 실려 오면 거절한다. CSRF는 없다. 토큰 해시를 설정하지 않으면 셋 다 없는 주소(404)다.
+//    토큰은 본문을 읽기 전과 읽은 뒤에 두 번 확인한다. 이 길로는 판단을 쓰지 못한다. 시스템 건강(rsi-health-routes.mjs)의 토큰 길과 같은 꼴이다.
 import {collectedError,collectedSection,COLLECTED_LIMITS} from './collected.mjs';
 
 const ROOT='/api/collected';
 const PATTERN=/^\/api\/collected\/([a-z]+)(?:\/(snapshot|decision))?$/;
+// 토큰 길의 칸 자리는 어떤 글자든 받아 칸 검사(모르는 칸 404)까지 보낸다 — 대문자 · 하이픈 오타가 세션 길의 401로 새지 않게(GPT collect-server-backend GA4)
+const TOKEN_PATTERN=/^\/api\/collected\/(?:([^/]+)\/(push|decisions)|(status))$/;
+const BEARER=/^Bearer ([!-~]+)$/i;
 
 export function createCollectedRoutes({service,body,send,session,origin,isStopped=()=>false}){
   function running(){if(isStopped())throw collectedError('서버가 잠시 멈추는 중이에요. 조금 뒤 다시 해 주세요.',503,'SYNK_COLLECTED_STOPPING');}
@@ -13,16 +20,43 @@ export function createCollectedRoutes({service,body,send,session,origin,isStoppe
     if(auth.user.role!=='admin')throw collectedError('관리자만 볼 수 있어요.',403,'SYNK_COLLECTED_ADMIN');
     return auth.user;
   }
+  const hasBody=req=>Boolean(req.headers['transfer-encoding'])||Number(req.headers['content-length']||0)>0;
+
+  // 수집 서버 길: 올리기 토큰만 받는다. 회사 로그인 쿠키로는 어떤 경우에도 쓰지 못한다.
+  async function tokenRoute(req,res,{url,demoRequest,section,action}){
+    if(typeof service.pushEnabled!=='function'||!service.pushEnabled())throw collectedError('수집 자료 주소를 확인해 주세요.',404,'SYNK_COLLECTED_NOT_FOUND');
+    if(req.headers.cookie!==undefined)throw collectedError('수집 서버 길은 올리기 토큰으로만 써요. 쿠키를 싣지 말아 주세요.',403,'SYNK_COLLECTED_TOKEN_ONLY');
+    const raw=BEARER.exec(typeof req.headers.authorization==='string'?req.headers.authorization:'')?.[1];
+    if(!raw)throw collectedError('수집 서버 올리기 토큰을 Authorization: Bearer 머리말로 보내 주세요.',401,'SYNK_COLLECTED_PUSH_TOKEN');
+    if(demoRequest||req.headers['x-synk-demo']==='1')throw collectedError('체험 화면에서는 쓸 수 없어요.',403,'SYNK_COLLECTED_DEMO');
+    if(url.search)throw collectedError('수집 자료 주소를 확인해 주세요.',400,'SYNK_COLLECTED_INVALID');
+    if(req.method!==(action==='decisions'?'GET':'POST'))throw collectedError('수집 자료 요청을 확인해 주세요.',405,'SYNK_COLLECTED_METHOD');
+    service.authenticatePush(raw);
+    if(section)service.pushSection(section);
+    if(action==='decisions'){
+      if(hasBody(req))throw collectedError('수집 자료 조회 요청을 확인해 주세요.',400,'SYNK_COLLECTED_INVALID');
+      send(res,200,service.pushDecisions(raw,section));return true;
+    }
+    const limit=action==='status'?COLLECTED_LIMITS.statusBytes:COLLECTED_LIMITS.pushBytes;
+    const input=await body(req,{maxBytes:limit,maxChars:limit});
+    running();
+    // 본문을 읽은 뒤 토큰을 다시 본다(pushBoard · pushStatus가 처음에 확인한다).
+    send(res,200,action==='status'?service.pushStatus(raw,input):service.pushBoard(raw,section,input));
+    return true;
+  }
+
   return async function collectedRoutes(req,res,{url,demoRequest=false}){
     const path=url.pathname;
     if(path!==ROOT&&!path.startsWith(ROOT+'/'))return false;
     res.setHeader('Cache-Control','no-store');
     running();
+    const tokenPath=TOKEN_PATTERN.exec(path);
+    if(tokenPath)return tokenRoute(req,res,{url,demoRequest,section:tokenPath[1]||null,action:tokenPath[2]||'status'});
     const auth=session(req);adminOf(auth);
     if(demoRequest||req.headers['x-synk-demo']==='1')throw collectedError('체험 화면에서는 쓸 수 없어요.',403,'SYNK_COLLECTED_DEMO');
     if(url.search)throw collectedError('수집 자료 주소를 확인해 주세요.',400,'SYNK_COLLECTED_INVALID');
     const ctx={session:auth.hash,expiresAt:auth.expiresAt};
-    const noBody=()=>{if(req.headers['transfer-encoding']||Number(req.headers['content-length']||0)>0)throw collectedError('수집 자료 조회 요청을 확인해 주세요.',400,'SYNK_COLLECTED_INVALID');};
+    const noBody=()=>{if(hasBody(req))throw collectedError('수집 자료 조회 요청을 확인해 주세요.',400,'SYNK_COLLECTED_INVALID');};
     if(path===ROOT){
       if(req.method!=='GET')throw collectedError('수집 자료 요청을 확인해 주세요.',405,'SYNK_COLLECTED_METHOD');
       noBody();send(res,200,service.sections(auth.user,ctx));return true;

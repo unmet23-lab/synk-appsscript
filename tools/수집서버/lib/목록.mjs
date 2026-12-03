@@ -1,0 +1,53 @@
+// 예약표 읽기와 회차 셈(설계 6-2 · 6-3). 시각은 모두 한국 시각이다.
+import path from 'node:path';
+import { 코드자리, 읽기JSON, 칸들, 줄들, 누가들, 서울, 서울날, 서울에서, 하루 } from './바탕.mjs';
+
+const 내보내기꼴 = ['contest-report', 'path-md', 'content-md', 'none'];
+const 때꼴 = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+/** 목록.json을 읽고 꼴을 본다. 틀리면 던진다(잘못된 예약표로 돌지 않게). */
+export function 목록읽기(file = path.join(코드자리, '목록.json')) {
+  const raw = 읽기JSON(file);
+  if (!raw || !Array.isArray(raw.jobs)) throw Error('목록.json에 jobs가 없다');
+  const ids = new Set();
+  return raw.jobs.map((job, i) => {
+    const 틀림 = (칸) => { throw Error(`목록.json jobs[${i}].${칸}이 틀렸다`); };
+    if (typeof job?.id !== 'string' || !/^[a-z0-9-]{2,60}$/.test(job.id) || ids.has(job.id)) 틀림('id');
+    ids.add(job.id);
+    if (!칸들.includes(job.section)) 틀림('section');
+    if (!누가들.includes(job.who)) 틀림('who');
+    if (!줄들.includes(job.lane) || (job.who === 'gemini') !== (job.lane === 'docs') || (job.who !== 'gemini' && job.who !== job.lane)) 틀림('lane');
+    const s = job.schedule;
+    if (!s || !Array.isArray(s.times) || !s.times.length || !s.times.every((t) => 때꼴.test(t))) 틀림('schedule.times');
+    if (s.weekdays !== null && !(Array.isArray(s.weekdays) && s.weekdays.length && s.weekdays.every((d) => Number.isInteger(d) && d >= 1 && d <= 7))) 틀림('schedule.weekdays');
+    if (!Number.isInteger(job.deadlineMin) || job.deadlineMin < 1) 틀림('deadlineMin');
+    if (!Number.isInteger(job.timeoutMin) || job.timeoutMin < 1) 틀림('timeoutMin');
+    if (typeof job.prompt !== 'string' || !/^요청문\/[^/\\]+\.md$/.test(job.prompt)) 틀림('prompt');
+    if (!내보내기꼴.includes(job.export)) 틀림('export');
+    return Object.freeze({ ...job, schedule: Object.freeze({ times: [...s.times].sort(), weekdays: s.weekdays ? [...s.weekdays] : null }) });
+  });
+}
+
+/** [from, to] 사이(둘 다 포함)의 회차 시각들(ms, 오름차순). */
+export function 회차들(job, from, to) {
+  const out = [];
+  for (let day = from - 하루; day <= to + 하루; day += 하루) {
+    const 날 = 서울날(day);
+    const 요일 = 서울(서울에서(날)).요일;
+    if (job.schedule.weekdays && !job.schedule.weekdays.includes(요일)) continue;
+    for (const 때 of job.schedule.times) {
+      const t = 서울에서(날, 때);
+      if (t >= from && t <= to && !out.includes(t)) out.push(t);
+    }
+  }
+  return out.sort((a, b) => a - b);
+}
+
+/** 지금 또는 그 앞의 가장 늦은 회차(8일 안에서 찾는다). 없으면 null. */
+export function 최근회차(job, now) {
+  const list = 회차들(job, now - 8 * 하루, now);
+  return list.length ? list[list.length - 1] : null;
+}
+
+/** 회차의 마감 시각(ms). */
+export const 마감시각 = (job, slot) => slot + job.deadlineMin * 60e3;

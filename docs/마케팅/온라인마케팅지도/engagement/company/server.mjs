@@ -568,7 +568,9 @@ export function createCompanyApp(options={}) {
   const staffStoryRoutes=staffStories?createStaffStoryRoutes({service:staffStories,body,send,session,origin,clientAddress,isStopped:()=>stopRequested}):null;
   // 공유한 게시물(11-16, TIP-SHARES.md): 관리자 화면과 PC 팁 장부 동기 도구가 쓰는 줄 묶음 · 단추 요청.
   const tipShareRoutes=tipShareModules?createTipShareRoutes({service:createTipSharesService({store,clock}),body,send,session,origin,isStopped:()=>stopRequested}):null;
-  const collectedRoutes=collectedModules?createCollectedRoutes({service:createCollectedService({store,clock}),body,send,session,origin,isStopped:()=>stopRequested}):null;
+  // 판에 실린 토큰 해시는 운영 컨테이너에서만 쓴다: Dockerfile과 deploy/compose.yaml이 둘 다 NODE_ENV=production · SYNK_COMPANY_DATA=/data를 둔다.
+  // 로컬 실행기(launch.mjs)도 SYNK_COMPANY_DATA를 주지만 자기 data 폴더라 꺼진 채로 남는다(GPT collect-server-backend GB2).
+  const collectedRoutes=collectedModules?createCollectedRoutes({service:createCollectedService({store,clock,push:options.collectedPush??{env:process.env,file:join(process.env.SYNK_COMPANY_DATA||'/data','collected-push.json'),bundled:process.env.NODE_ENV==='production'&&process.env.SYNK_COMPANY_DATA==='/data',log:line=>console.error(line)}}),body,send,session,origin,isStopped:()=>stopRequested}):null;
   const workflowBoardRoutes=workflowBoardModules?createWorkflowBoardRoutes({service:createWorkflowBoardService({store,clock}),body,send,session,origin,isStopped:()=>stopRequested}):null;
   const rsiHealthRoutes=rsiHealthModules?createRsiHealthRoutes({service:createRsiHealthService({store,clock}),body,send,session,origin,isStopped:()=>stopRequested}):null;
   const pulseMarketingRoutes=pulseMarketing?createPulseMarketingRoutes({service:pulseMarketing,body,send,session,origin,audit,isStopped:()=>stopRequested}):null;

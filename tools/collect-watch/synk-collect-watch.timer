@@ -1,0 +1,11 @@
+[Unit]
+Description=SYNK collect server watch every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:40
+AccuracySec=5s
+Persistent=false
+Unit=synk-collect-watch.service
+
+[Install]
+WantedBy=timers.target

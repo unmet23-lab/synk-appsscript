@@ -1,4 +1,5 @@
-/* 수집 자료(2026-12-01) — 11-14 개편 토큰(--ws-*)만 쓰고 .collected 아래에 가둔다. 공유한 게시물(tip-shares.css)과 같은 결. */
+/* 수집 자료(2026-12-01, 2판 2026-12-03) — 11-14 개편 토큰(--ws-*)만 쓰고 .collected 아래에 가둔다. 공유한 게시물(tip-shares.css)과 같은 결.
+   2판은 칸 여섯, 칸 머리의 「수집 상태」, 보기 넷, 마감 D-n, 요약 · 근거 확인 · 찾은 곳 · 판정 까닭 · 함께 나온 곳, 안 씀 까닭 단추와 살리기를 더했다. */
 
 .collected {
   width: 100%;
@@ -83,8 +84,12 @@
   color: var(--ws-warn);
   font-weight: 600;
 }
+/* 판이 아직 없는 칸에서는 빈 자리가 간격만 차지해 새로고침 단추를 밀지 않게 */
+.collected .cl-head-actions > [data-cl-fresh]:empty {
+  display: none;
+}
 
-/* 칸 고르기 · 판단 거르기 */
+/* 칸 고르기 · 보기 고르기 */
 .collected .cl-tabs {
   margin: 20px 0 0;
   max-width: 100%;
@@ -110,9 +115,56 @@
   margin: 16px 0 14px;
   min-width: 0;
 }
-.collected .cl-filter {
+.collected .cl-views {
   max-width: 100%;
   overflow-x: auto;
+}
+
+/* 칸 머리의 「수집 상태」: 그 칸 일들의 오늘 회차를 도구마다 한 마디로 */
+.collected .cl-runs {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 0;
+  margin: 16px 0 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.collected .cl-runs-label {
+  margin-right: 12px;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.collected .cl-run {
+  min-width: 0;
+  padding: 0 12px;
+  border-left: 1px solid var(--ws-line);
+  font-variant-numeric: tabular-nums;
+}
+.collected .cl-runs-label + .cl-run {
+  padding-left: 0;
+  border-left: 0;
+}
+.collected .cl-run b {
+  color: var(--ws-ink);
+  font-weight: 650;
+}
+.collected .cl-run.is-wait {
+  color: var(--ws-ink-muted);
+}
+.collected .cl-run.is-bad,
+.collected .cl-run.is-bad b {
+  color: var(--ws-warn);
+}
+.collected .cl-runs.is-stale {
+  padding: 10px 14px;
+  border: 1px solid var(--ws-warn-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-warn-bg);
 }
 
 /* 상태 글 */
@@ -236,6 +288,33 @@
   color: var(--ws-ink-muted);
   font-size: 12.5px;
 }
+/* 마감: 사흘 안이면 주의 색, 지났으면 물러선다 */
+.collected .cl-due {
+  color: var(--ws-ink-secondary);
+  font-weight: 600;
+}
+.collected .cl-due b {
+  margin-right: 4px;
+  font-weight: 700;
+}
+.collected .cl-due.is-soon {
+  color: var(--ws-warn);
+}
+.collected .cl-due.is-past {
+  color: var(--ws-ink-muted);
+  font-weight: 500;
+}
+.collected .cl-host {
+  color: var(--ws-ink-secondary);
+}
+.collected .cl-summary {
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 
 /* 세 칸: 직접 읽은 값 · README에 적힌 것 · 가져올 것 */
 .collected .cl-card-body {
@@ -279,6 +358,56 @@
   border: 1px solid var(--ws-warn-line);
   background: var(--ws-warn-bg);
   color: var(--ws-warn);
+}
+.collected .cl-check.is-muted {
+  border: 1px solid var(--ws-line);
+  color: var(--ws-ink-muted);
+}
+.collected .cl-facts dd .cl-check {
+  margin-left: 2px;
+  white-space: nowrap;
+}
+.collected .cl-fact-link {
+  min-height: 0;
+  margin-left: 4px;
+  font-size: 12.5px;
+  vertical-align: baseline;
+}
+
+/* 찾은 곳 · 판정 까닭 · 함께 나온 곳 */
+.collected .cl-trail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--ws-line-muted);
+}
+.collected .cl-trail p {
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.collected .cl-trail p.is-filtered {
+  color: var(--ws-ink);
+}
+.collected .cl-trail-label {
+  margin-right: 8px;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.collected .cl-trail-by,
+.collected .cl-trail-more {
+  color: var(--ws-ink-muted);
+}
+.collected .cl-trail-link {
+  min-height: 0;
+  margin-right: 10px;
+  font-size: 13px;
 }
 .collected .cl-facts,
 .collected .cl-take {
@@ -338,6 +467,29 @@
   max-width: 100%;
   overflow-x: auto;
 }
+/* 「안 씀」을 눌러 까닭 줄이 열린 동안(아직 보내지 않음): 눌린 단추와 헷갈리지 않게 채우지 않고 점선으로 둔다(Fable collected-v2-screen F1) */
+.collected .cl-status > button[aria-expanded="true"] {
+  background: transparent;
+  border: 1px dashed var(--ws-control-line);
+  color: var(--ws-ink);
+}
+/* 안 씀 까닭 단추: 누른 글이 판단 메모로 남는다 */
+.collected .cl-reasons {
+  max-width: 100%;
+}
+.collected .cl-reasons-lead {
+  align-self: center;
+  padding: 0 6px 0 4px;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.collected .cl-salvage-lead {
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
 .collected .cl-decision-extra {
   display: flex;
   flex-wrap: wrap;
@@ -394,5 +546,15 @@
   }
   .collected .cl-card {
     padding: 16px 14px 14px;
+  }
+  /* 좁은 화면에서는 도구마다 한 줄씩 */
+  .collected .cl-runs {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .collected .cl-run {
+    padding: 0;
+    border-left: 0;
   }
 }

@@ -62,6 +62,25 @@ function retentionPlan(retention){
  const noVault=new Set(retention.noVault);
  return {classified:retention.classified,noVault,archiveNoVault:retention.classified&&retention.bytesIncluded===true&&noVault.size>0,legacyDeleted:retention.legacyDeleted??null};
 }
+// 수집 서버 상태(2026-12-03, docs/수집서버_24시간_설계.md 6-5): 예비 노드 /srv/synk-collect의 cards/ · aliases.json · cases/ · state/만 뜬다(collect-capture.py).
+// raw/ · inbox/ · exports/ · outbox/와 /etc/synk-collect(push.token)는 읽지 않는다. 수집 서버가 아직 없으면 실패가 아니라 「없음」으로 적고 넘어간다.
+// 줄이 쓰는 사이 살핀 판과 뜬 판이 어긋나면(COLLECT_SOURCE_CHANGED) 살피기부터 세 번까지 다시 한다.
+function captureCode(text){const m=/^COLLECT_ERROR (COLLECT_[A-Z0-9_]{2,90})\r?$/m.exec(String(text||''));return m?m[1]:null;}
+async function collectStep(backup,status,{python='/usr/bin/python3',script=path.join(__dirname,'collect-capture.py'),attempts=3}={}){
+ for(let attempt=1;;attempt++){
+  const inspect=spawnSync(python,['-I',script,'inspect'],{encoding:'utf8',maxBuffer:16*1024*1024,timeout:600000});
+  need(inspect.status===0,captureCode(inspect.stderr)||'COLLECT_INSPECT_FAILED');
+  const manifest=JSON.parse(inspect.stdout);
+  if(manifest.present!==true){status.sourceChecks.push({kind:'collect',result:'없음',present:false,missing:manifest.missing,checkedAt:NOW()});return null;}
+  need(/^[0-9a-f]{64}$/.test(manifest.sourceFingerprint||''),'COLLECT_MANIFEST_INVALID');
+  let proc,receipt='';
+  try{
+   const row=await backup('collect/state',manifest.sourceFingerprint,async()=>{proc=spawn(python,['-I',script,'capture',manifest.sourceFingerprint],{stdio:['ignore','pipe','pipe']});proc.stderr.on('data',b=>{receipt+=b;});proc.done=new Promise(r=>proc.on('close',r));return proc.stdout;},async e=>{need(await proc.done===0,captureCode(receipt)||'COLLECT_CAPTURE_FAILED');const marker=receipt.split('\n').find(x=>x.startsWith('COLLECT_CAPTURE '));need(marker,'COLLECT_RECEIPT_MISSING');const r=JSON.parse(marker.slice(16));need(r.archiveSha256===e.sha256&&r.archiveBytes===e.bytes&&r.manifest.sourceFingerprint===manifest.sourceFingerprint,'COLLECT_CAPTURE_MISMATCH');},{fileCount:manifest.fileCount,sourceBytes:manifest.sourceBytes,format:'tar',expectedBytes:Math.max(16*1024*1024,2*manifest.sourceBytes)});
+   status.sourceChecks.push({kind:'collect',result:'있음',present:true,fileCount:manifest.fileCount,sourceBytes:manifest.sourceBytes,missing:manifest.missing,skipped:manifest.skipped.length,checkedAt:NOW()});
+   return row;
+  }catch(e){if(e.message!=='COLLECT_SOURCE_CHANGED'||attempt>=attempts)throw e;}
+ }
+}
 async function execute(config,secrets){
  need(!config.requireRestrictedDrive||config.restrictedClientId,'SERVER_OAUTH_CLIENT_REQUIRED');
  fs.mkdirSync(STATE,{recursive:true,mode:0o700});const out=path.join(STATE,'staging');fs.mkdirSync(out,{recursive:true,mode:0o700});
@@ -115,6 +134,7 @@ async function execute(config,secrets){
    const manifest=await commandJson('/usr/bin/python3',['-I',path.join(__dirname,'argon-capture.py'),'inspect']);let proc,receipt='';
    await backup('argon/recovery',manifest.sourceFingerprint,async()=>{proc=spawn('/usr/bin/python3',['-I',path.join(__dirname,'argon-capture.py'),'capture',manifest.sourceFingerprint],{stdio:['ignore','pipe','pipe']});proc.stderr.on('data',b=>{receipt+=b;});proc.done=new Promise(r=>proc.on('close',r));return proc.stdout;},async e=>{need(await proc.done===0,'ARGON_CAPTURE_FAILED');const marker=receipt.split('\n').find(x=>x.startsWith('ARGON_CAPTURE '));need(marker,'ARGON_RECEIPT_MISSING');const r=JSON.parse(marker.slice(14));need(r.archiveSha256===e.sha256&&r.archiveBytes===e.bytes&&r.manifest.sourceFingerprint===manifest.sourceFingerprint,'ARGON_CAPTURE_MISMATCH');},{fileCount:manifest.fileCount,sourceBytes:manifest.sourceBytes,format:'tar'});
    status.sourceChecks.push({kind:'argon',fileCount:manifest.fileCount,sourceStable:true,servicesInactive:true,checkedAt:NOW()});
+   await collectStep(backup,status);
   }else if(config.role==='radio'){
    const manifest=await commandJson('/usr/bin/python3',['-I',path.join(__dirname,'radio-capture.py'),'inspect']);let proc,receipt='';
    await backup('radio/recovery',manifest.sourceFingerprint,async()=>{proc=spawn('/usr/bin/python3',['-I',path.join(__dirname,'radio-capture.py'),'capture',manifest.sourceFingerprint],{stdio:['ignore','pipe','pipe']});proc.stderr.on('data',b=>receipt+=b);proc.done=new Promise(r=>proc.on('close',r));return proc.stdout;},async e=>{need(await proc.done===0,'RADIO_CAPTURE_FAILED');const marker=receipt.split('\n').find(x=>x.startsWith('RADIO_CAPTURE '));need(marker,'RADIO_RECEIPT_MISSING');const r=JSON.parse(marker.slice(14));need(r.archiveSha256===e.sha256&&r.archiveBytes===e.bytes&&r.manifest.sourceFingerprint===manifest.sourceFingerprint,'RADIO_CAPTURE_MISMATCH');},{fileCount:manifest.fileCount,sourceBytes:manifest.sourceBytes,format:'tar',expectedBytes:32*1024*1024});
@@ -131,6 +151,6 @@ async function execute(config,secrets){
   console.log(JSON.stringify({status:status.status,role:config.role,items:status.items.length,folderId:dest,runId}));return status;
  }catch(error){status.status='failed';status.error=safe(error);status.completedAt=NOW();save();try{const file=path.join(out,'receipt-failed-'+runId+'.json');fs.writeFileSync(file,JSON.stringify(status),{mode:0o600});status.failureReceipt=await upload(d,dest,file,{sourceKey:'receipt/'+config.role,version:'failed-'+runId});fs.unlinkSync(file);save();}catch{}throw error;}
 }
-module.exports={matches,owned,safe,drive,oauth,execute,storageIdentity,verifyKeyDependency,upload,privateFolder,mediaPlan,retentionPlan,STORAGE_EXCLUDED,STORAGE_LIST_SQL,storageToBackup};
+module.exports={matches,owned,safe,drive,oauth,execute,storageIdentity,verifyKeyDependency,upload,privateFolder,mediaPlan,retentionPlan,collectStep,STORAGE_EXCLUDED,STORAGE_LIST_SQL,storageToBackup};
 async function main(){const config=json(CONF+'/config.json'),secrets=json(CONF+'/credentials.json');need(!config.requireRestrictedDrive||config.restrictedClientId,'SERVER_OAUTH_CLIENT_REQUIRED');if(process.argv.includes('--check-key-dependency')){need(config.role==='company','VAULT_KEY_ROLE_INVALID');const d=drive(oauth(secrets.drive77,'77yuhbs@gmail.com',config.restrictedClientId));await d.identity();const result=await verifyKeyDependency(d,json(CONF+'/vault-key-dependency.json'),config.dbRef,cipher.keyId(fs.readFileSync(CONF+'/public.pem','utf8')));atomic(STATE+'/key-dependency-check.json',result);console.log(JSON.stringify(result));return result;}return execute(config,secrets);}
 if(require.main===module)main().catch(e=>{console.error(safe(e));process.exitCode=1;});

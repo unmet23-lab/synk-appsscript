@@ -1,0 +1,53 @@
+# 워크스페이스로 보내기: 칸마다 outbox 판 올리기(stored:true와 해시가 맞을 때까지), 사람 판단 받기, 수집 상태 문서 올리기(설계 6-8).
+# 판 올리기 토큰은 이 서비스만 LoadCredential로 받는다. 원문은 root 0600 /etc/synk-collect/push.token, 주 노드에는 해시만 있다.
+[Unit]
+Description=SYNK collect push to workspace
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/synk-collect/config.json
+ConditionPathExists=/etc/synk-collect/push.token
+ConditionPathExists=!/etc/synk-collect/off
+ConditionFileIsExecutable=/opt/synk-collect/bin/node
+
+[Service]
+Type=oneshot
+User=synk-collect
+Group=synk-collect
+SupplementaryGroups=synk-collect-lanes
+WorkingDirectory=/opt/synk-collect/app/tools/수집서버
+LoadCredential=push-token:/etc/synk-collect/push.token
+Environment=HOME=/var/lib/synk-collect
+Environment=TZ=Asia/Seoul
+Environment=LANG=C.UTF-8
+Environment=SYNK_COLLECT_ROOT=/srv/synk-collect
+Environment=SYNK_COLLECT_CONFIG=/etc/synk-collect/config.json
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY ANTHROPIC_API_KEY
+UMask=0027
+ExecStart=/opt/synk-collect/bin/node /opt/synk-collect/app/tools/수집서버/bin/올리기.mjs
+TimeoutStartSec=5min
+TimeoutStopSec=30s
+KillMode=control-group
+Restart=no
+Slice=synk-collect.slice
+MemoryMax=300M
+MemorySwapMax=0
+TasksMax=64
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/srv/synk-collect/state /srv/synk-collect/outbox /var/lib/synk-collect
+InaccessiblePaths=-/var/lib/synk-collect-gpt -/var/lib/synk-collect-grok -/var/lib/synk-argon-77yuhbs -/srv/synk-collect/raw -/srv/synk-collect/inbox

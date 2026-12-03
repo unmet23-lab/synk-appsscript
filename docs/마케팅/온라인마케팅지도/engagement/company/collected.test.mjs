@@ -1,30 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync,utimesSync,mkdirSync,symlinkSync,chmodSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {Store,hash} from './store.mjs';
-import {createCollectedService,collectedRow,collectedLink,COLLECTED_KINDS,COLLECTED_LIMITS} from './collected.mjs';
+import {createCollectedService,collectedRow,collectedLink,collectedPushSource,collectedPushFileDoc,COLLECTED_PUSH_BUNDLED,COLLECTED_KINDS,COLLECTED_LIMITS,COLLECTED_PUSH_FILE,COLLECTED_PUSH_FILE_BYTES} from './collected.mjs';
 import {createCollectedRoutes} from './collected-routes.mjs';
 
 const ORIGIN='https://workspace.example.test';
-function fixture(t){
+// 시험에서만 쓰는 가짜 올리기 토큰(실제 토큰이 아니다)
+const TOKEN='synthetic-collect-push-token-for-tests-0001';
+const TOKEN_SHA=createHash('sha256').update(TOKEN).digest('hex');
+const OTHER_TOKEN='synthetic-collect-push-token-for-tests-0002';
+const OTHER_SHA=createHash('sha256').update(OTHER_TOKEN).digest('hex');
+const PUSH={tokenSha256:TOKEN_SHA,sections:'contest,content'};
+const SIX=['contest','content','info','benchmark','design','opensource'];
+
+function fixture(t,{push}={}){
   const directory=mkdtempSync(join(tmpdir(),'synk-collected-')),store=new Store(directory);
   let now=Date.parse('2026-12-02T05:00:00.000Z');
   const dead=new Set();
-  const raw=createCollectedService({store,clock:()=>new Date(now).toISOString(),sessionAlive:hash=>!dead.has(hash)});
+  const raw=createCollectedService({store,clock:()=>new Date(now).toISOString(),sessionAlive:hash=>!dead.has(hash),push});
   const ctxOf=user=>({session:`s-${user?.id||'none'}`,expiresAt:new Date(now+7*24*3600000).toISOString()});
   const service={sections:(user,ctx)=>raw.sections(user,ctx??ctxOf(user)),view:(user,section,ctx)=>raw.view(user,section,ctx??ctxOf(user)),
-    decide:(user,section,input,ctx)=>raw.decide(user,section,input,ctx??ctxOf(user)),snapshot:(user,section,input,ctx)=>raw.snapshot(user,section,input,ctx??ctxOf(user))};
+    decide:(user,section,input,ctx)=>raw.decide(user,section,input,ctx??ctxOf(user)),snapshot:(user,section,input,ctx)=>raw.snapshot(user,section,input,ctx??ctxOf(user)),
+    pushEnabled:raw.pushEnabled,authenticatePush:raw.authenticatePush,pushSection:raw.pushSection,pushBoard:raw.pushBoard,pushDecisions:raw.pushDecisions,pushStatus:raw.pushStatus};
   const admin=store.createUser({email:'admin@example.test',name:'Admin',role:'admin'}),robot=store.createUser({email:'robot@example.test',name:'Automation',role:'admin'}),member=store.createUser({email:'member@example.test',name:'Member',role:'member'});
   t.after(()=>{store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
-  return {store,service,admin,robot,member,dead,advance:ms=>{now+=ms;},iso:()=>new Date(now).toISOString()};
+  return {store,service,admin,robot,member,dead,directory,advance:ms=>{now+=ms;},iso:()=>new Date(now).toISOString()};
 }
 const row=(overrides={})=>({id:'github:huggingface/smolagents',title:'smolagents',url:'https://github.com/huggingface/smolagents',source:'GitHub 인기',
   collectedAt:'2026-12-02',firstSeenAt:'2026-11-26',facts:[{label:'라이선스',value:'Apache-2.0'},{label:'마지막 올림',value:'2026-11-30'}],
   readme:{quote:'pip install smolagents',url:'https://github.com/huggingface/smolagents#readme',matched:true},
   take:{where:'검수 도구',how:'작은 에이전트 고리로 묶음 검수 시험',gain:'',cost:'반나절',risk:''},reviewers:['카본','SOL'],localPath:'',...overrides});
 const push=(f,section,rows,generatedAt=f.iso(),who=f.robot)=>f.service.snapshot(who,section,{version:1,generatedAt,rows});
+// 2판 줄(수집 서버가 올리는 공모 카드)
+const card=(overrides={})=>({id:'contest:k-startup-2027',title:'2027 예비창업패키지',url:'https://www.k-startup.go.kr/notice/1',source:'K-Startup',
+  collectedAt:'2026-12-02',firstSeenAt:'2026-12-01',
+  facts:[{label:'주최',value:'중소벤처기업부',source:'https://www.k-startup.go.kr/notice/1',check:'확인됨'},{label:'지원금',value:'최대 1억 원',source:'https://www.k-startup.go.kr/notice/1',check:'인용 없음'}],
+  readme:null,take:{where:'',how:'',gain:'',cost:'',risk:''},reviewers:[],localPath:'',
+  summary:'예비 창업자에게 사업화 자금을 주는 공고예요.',foundBy:['gpt','grok'],deadline:'2026-12-20',
+  screen:{status:'pass',reason:'자격이 맞아요',by:'gpt-5.5',at:'2026-12-02T14:00:00+09:00'},
+  group:{count:2,others:[{url:'https://www.bizinfo.go.kr/notice/9',source:'기업마당'}]},...overrides});
+const board=(f,rows,generatedAt=f.iso())=>({version:2,generatedAt,rows});
+const statusDoc=(f,over={})=>({version:1,generatedAt:f.iso(),
+  lanes:{gpt:{state:'running',job:'contest-gpt-1030',since:f.iso(),stopReason:null},grok:{state:'idle',job:null,since:null,stopReason:null},docs:{state:'stopped',job:null,since:null,stopReason:'login-expired'}},
+  jobs:[{id:'contest-gpt-1030',section:'contest',who:'gpt',scheduledAt:'2026-12-02T01:30:00Z',deadlineAt:'2026-12-02T02:30:00Z',startedAt:'2026-12-02T01:30:05Z',finishedAt:'2026-12-02T01:52:00Z',result:'ok',newCards:3,code:null}],
+  quotas:{gpt:{weeklyUsedPct:42.5,at:f.iso()},grok:{billedUsd:0,at:null}},
+  screen:{pendingJudge:2,lastRunAt:null},
+  outbox:{contest:{pendingSince:null,lastOkAt:f.iso(),failures:0}},
+  alerts:[{code:'login-expired',at:f.iso(),detail:'GPT 로그인이 풀렸어요'}],...over});
 
 test('row validation keeps http(s) links, known keys, bounded text and day stamps',()=>{
   assert.equal(collectedRow(row()).facts.length,2);
@@ -47,9 +73,11 @@ test('only admins read or write; sections start empty',t=>{
   assert.throws(()=>f.service.view(null,'design'),{status:401});
   assert.throws(()=>push(f,'design',[],f.iso(),f.member),{status:403});
   assert.throws(()=>f.service.view(f.admin,'trends'),{status:404});
-  const empty=f.service.sections(f.admin).sections;
-  assert.deepEqual(empty.map(s=>[s.section,s.ready,s.count]),[['design',false,0],['opensource',false,0],['contest',false,0]]);
-  assert.deepEqual(f.service.view(f.admin,'opensource'),{section:'opensource',label:'오픈소스',ready:false,generatedAt:null,receivedAt:null,canDecide:false,rows:[]});
+  const empty=f.service.sections(f.admin);
+  assert.deepEqual(empty.sections.map(s=>[s.section,s.label,s.ready,s.count,s.undecided]),[['contest','공모전과 지원사업',false,0,0],['content','콘텐츠 소재',false,0,0],['info','정보',false,0,0],
+    ['benchmark','벤치마킹',false,0,0],['design','디자인 참고',false,0,0],['opensource','오픈소스와 도구',false,0,0]]);
+  assert.equal(empty.status,null,'no collect-server news yet');
+  assert.deepEqual(f.service.view(f.admin,'opensource'),{section:'opensource',label:'오픈소스와 도구',ready:false,generatedAt:null,receivedAt:null,canDecide:false,rows:[]});
 });
 
 test('a snapshot replaces the whole section, refuses an older board and keeps content when only the time changes',t=>{
@@ -182,21 +210,138 @@ test('ids with lone surrogates and days that do not exist are refused (GPT colle
   assert.equal(collectedRow(row({collectedAt:'2028-02-29'})).collectedAt,'2028-02-29');
 });
 
-function routeHarness(t){
-  const f=fixture(t);
+// ───── 2판 ─────
+
+test('a 1판 board and decisions already on the server read the same, keep their hash, and the PC tool keeps its contract',t=>{
+  const f=fixture(t,{push:{tokenSha256:TOKEN_SHA,sections:'design'}});
+  // 1판 서버가 남긴 꼴 그대로(버전 1 판 문서와 판단 문서). 해시는 1판 코드가 이 두 줄에 낸 값이다.
+  const stored=[row(),{...row({id:'site:example',title:'Example',url:'https://example.test/',facts:[{label:'제목 글꼴',value:'Inter 72px 700'}],readme:null,reviewers:['SOL']})}];
+  const V1_HASH='e0079182c67f2e15df373d25da54eb9d8270db910d18ff3df0dd0140283f03d6';
+  f.store.put(COLLECTED_KINDS.snapshot,'design',{version:1,section:'design',generatedAt:'2026-12-01T09:00:00.000Z',receivedAt:'2026-12-01T09:00:03.000Z',receivedBy:f.robot.id,contentHash:V1_HASH,rows:stored});
+  const keyOf=id=>`design:${createHash('sha256').update(id).digest('hex').slice(0,40)}`;
+  f.store.put(COLLECTED_KINDS.decision,keyOf(stored[1].id),{section:'design',id:stored[1].id,status:'써 볼 것',note:'홈 첫 화면에 써 보기',decidedAt:'2026-12-01T10:00:00.000Z',decidedBy:f.admin.id});
+  const design=f.service.sections(f.admin).sections.find(s=>s.section==='design');
+  assert.deepEqual([design.ready,design.count,design.undecided,design.label],[true,2,1,'디자인 참고']);
+  const view=f.service.view(f.admin,'design');
+  assert.deepEqual(view.rows.map(r=>r.decision),[null,{status:'써 볼 것',note:'홈 첫 화면에 써 보기',decidedAt:'2026-12-01T10:00:00.000Z'}]);
+  assert.deepEqual(view.rows.map(({decision,...rest})=>rest),stored,'rows come back as they were stored');
+  // 같은 줄을 PC가 다시 올리면(손질 전 꼴 그대로) 해시가 같아 바뀌지 않았다고 본다
+  const raw=[row(),row({id:'site:example',title:'  Example  ',url:'https://Example.test',facts:[{label:' 제목 글꼴 ',value:'Inter 72px 700'}],readme:null,reviewers:[' SOL ']})];
+  f.advance(1000);
+  const again=push(f,'design',raw);
+  assert.deepEqual(again,{stored:true,changed:false,decisions:[{id:'site:example',status:'써 볼 것'}]},'the PC reply keeps its 1판 shape');
+  assert.equal(f.store.get(COLLECTED_KINDS.snapshot,'design').contentHash,V1_HASH);
+  // 수집 서버 길은 같은 판단을 메모와 함께 읽는다
+  assert.deepEqual(f.service.pushDecisions(TOKEN,'design'),{section:'design',decisions:[{id:'site:example',status:'써 볼 것',note:'홈 첫 화면에 써 보기',decidedAt:'2026-12-01T10:00:00.000Z'}]});
+  // PC 세션 길은 버전 2 판을 받지 않는다
+  assert.throws(()=>f.service.snapshot(f.robot,'design',board(f,[card()])),{code:'SYNK_COLLECTED_INVALID'});
+});
+
+test('version 2 rows carry a summary, finders, a deadline, a screen, a group and checked facts; 1판 rows stay as they were',()=>{
+  const out=collectedRow(card());
+  assert.equal(out.screen.at,'2026-12-02T05:00:00.000Z','an offset time is kept in UTC');
+  assert.deepEqual(out.facts[0],{label:'주최',value:'중소벤처기업부',source:'https://www.k-startup.go.kr/notice/1',check:'확인됨'});
+  assert.deepEqual(out.group,{count:2,others:[{url:'https://www.bizinfo.go.kr/notice/9',source:'기업마당'}]});
+  assert.deepEqual([out.summary,out.foundBy,out.deadline],['예비 창업자에게 사업화 자금을 주는 공고예요.',['gpt','grok'],'2026-12-20']);
+  for(const check of ['확인됨','인용 없음','열리지 않음','확인 못 함'])assert.equal(collectedRow(card({facts:[{label:'상금',value:'1억',check}]})).facts[0].check,check);
+  // 더한 칸이 없는 줄은 1판과 같은 열쇠만 갖는다
+  assert.deepEqual(Object.keys(collectedRow(row())).sort(),['collectedAt','facts','firstSeenAt','id','localPath','readme','reviewers','source','take','title','url']);
+  // 버전 1 판의 줄은 2판 칸을 받지 않는다
+  for(const extra of [{summary:'x'},{deadline:'2026-12-20'},{foundBy:['gpt']},{screen:card().screen},{group:card().group}])
+    assert.throws(()=>collectedRow(row(extra),0,{version:1}),{code:'SYNK_COLLECTED_INVALID'},Object.keys(extra)[0]);
+  assert.throws(()=>collectedRow(row({facts:[{label:'a',value:'b',check:'확인됨'}]}),0,{version:1}),{code:'SYNK_COLLECTED_INVALID'});
+  // take의 다섯 열쇠는 2판에서도 모두 있어야 한다
+  assert.throws(()=>collectedRow(card({take:{where:'',how:'',gain:'',cost:''}})),{code:'SYNK_COLLECTED_INVALID'});
+  assert.throws(()=>collectedRow(card({take:undefined})),{code:'SYNK_COLLECTED_INVALID'});
+});
+
+test('bad screen states, fact checks, deadlines, links and sizes in version 2 rows are refused',()=>{
+  const screen=over=>({screen:{...card().screen,...over}});
+  const others=n=>Array.from({length:n},(_,i)=>({url:`https://site${i}.example.test/`,source:'곳'+i}));
+  const bad=[
+    screen({status:'maybe'}),screen({status:'PASS'}),screen({reason:'두\n줄'}),screen({reason:'x'.repeat(COLLECTED_LIMITS.screenReason+1)}),screen({by:'x'.repeat(COLLECTED_LIMITS.screenBy+1)}),
+    screen({at:'2026-12-02 14:00'}),screen({at:'2026-12-02T14:00:00'}),screen({at:'2026-02-30T00:00:00Z'}),screen({at:'2026-12-02T24:00:00Z'}),screen({at:1764651600000}),
+    {screen:{status:'pass',reason:'',by:''}},{screen:{...card().screen,extra:1}},{screen:'pass'},
+    {facts:[{label:'주최',value:'x',check:'맞음'}]},{facts:[{label:'주최',value:'x',check:''}]},{facts:[{label:'주최',value:'x',source:'javascript:alert(1)'}]},
+    {facts:[{label:'주최',value:'x',source:''}]},{facts:[{label:'주최',value:'x',source:'ftp://example.test/a'}]},{facts:[{label:'주최',value:'x',source:'https://u:p@example.test/'}]},
+    {deadline:'2026-02-30'},{deadline:'2026-12-1'},{deadline:'2026-12-20T00:00:00Z'},{deadline:''},{deadline:null},
+    {summary:'x'.repeat(COLLECTED_LIMITS.summary+1)},{summary:3},
+    {foundBy:['a','b','c','d','e']},{foundBy:['x'.repeat(COLLECTED_LIMITS.finder+1)]},{foundBy:['']},{foundBy:'gpt'},
+    {group:{count:0,others:[]}},{group:{count:COLLECTED_LIMITS.groupCount+1,others:[]}},{group:{count:1.5,others:[]}},{group:{count:1,others:others(2)}},
+    {group:{count:9,others:others(COLLECTED_LIMITS.groupOthers+1)}},{group:{count:2,others:[{url:'data:text/html,x',source:'x'}]}},
+    {group:{count:2,others:[{url:'https://a.example.test/',source:'x'.repeat(COLLECTED_LIMITS.source+1)}]}},{group:{count:2}},{group:{count:2,others:[{url:'https://a.example.test/'}]}},
+  ];
+  for(const over of bad)assert.throws(()=>collectedRow(card(over)),{code:'SYNK_COLLECTED_INVALID'},JSON.stringify(over).slice(0,90));
+  // 받는 꼴: 빈 까닭 · 빈 이름의 판정 전, 링크 없이 수만 있는 함께 나온 곳, 선택 칸이 하나도 없는 2판 줄
+  assert.equal(collectedRow(card(screen({status:'pending',reason:'',by:''}))).screen.status,'pending');
+  assert.deepEqual(collectedRow(card({group:{count:3,others:[]}})).group,{count:3,others:[]});
+  const {summary,foundBy,deadline,screen:s,group,...bare}=card();
+  assert.equal(collectedRow(bare).summary,undefined);
+});
+
+test('「판단 전」 counts rows without a decision that are not filtered or expired',t=>{
+  const f=fixture(t,{push:PUSH});
+  const at=status=>({screen:{status,reason:'',by:'',at:'2026-12-02T05:00:00Z'}});
+  const {screen,...plain}=card({id:'plain'});
+  const rows=[card({id:'pass'}),card({id:'pending',...at('pending')}),card({id:'filtered',...at('filtered')}),card({id:'expired',...at('expired')}),plain,card({id:'decided'})];
+  f.service.pushBoard(TOKEN,'contest',board(f,rows));
+  const undecided=()=>f.service.sections(f.admin).sections.find(s=>s.section==='contest').undecided;
+  assert.equal(undecided(),4,'pass, pending, no screen and the not-yet-decided card');
+  f.service.decide(f.admin,'contest',{id:'decided',status:'써 볼 것'});
+  assert.equal(undecided(),3);
+  // 걸러진 카드를 살려도 판단 전 수는 그대로다(처음부터 세지 않았다)
+  f.service.decide(f.admin,'contest',{id:'filtered',status:'보류'});
+  assert.equal(undecided(),3);
+  assert.equal(f.service.sections(f.admin).sections.find(s=>s.section==='contest').count,6);
+});
+
+test('a board holds at most 300 rows and the push answers with the standing and the received hash',t=>{
+  const f=fixture(t,{push:PUSH});
+  const many=n=>Array.from({length:n},(_,i)=>card({id:'contest:'+i}));
+  const full=f.service.pushBoard(TOKEN,'contest',board(f,many(COLLECTED_LIMITS.pushRows)));
+  assert.deepEqual([full.stored,full.changed,full.contentHash===full.receivedHash],[true,true,true]);
+  assert.equal(COLLECTED_LIMITS.pushRows,300);assert.equal(COLLECTED_LIMITS.pushBytes,1500000);
+  assert.equal(COLLECTED_LIMITS.rows,200,'PC 1판 한도는 그대로(공모전동기화가 이 값으로 묶는다)');assert.equal(COLLECTED_LIMITS.bytes,1000000);
+  assert.throws(()=>f.service.pushBoard(TOKEN,'contest',board(f,many(COLLECTED_LIMITS.pushRows+1))),{code:'SYNK_COLLECTED_INVALID'});
+  assert.equal(f.service.view(f.admin,'contest').rows.length,300,'the refused board left the stored one alone');
+});
+
+test('once the collect server has pushed a version 2 board, a late version 1 board from a PC session cannot wipe the section (GPT collect-server-backend GA1)',t=>{
+  const f=fixture(t,{push:PUSH});
+  // 넘기기 전에는 PC 도구가 1판을 올린다
+  assert.equal(push(f,'contest',[row({id:'contest:old'})]).stored,true);
+  f.advance(1000);
+  assert.equal(f.service.pushBoard(TOKEN,'contest',board(f,[card()])).stored,true);
+  const standing=f.store.get(COLLECTED_KINDS.snapshot,'contest');
+  // 넘기기 전에 시작한 PC 회차가 늦게 끝나 더 늦은 시각의 1판을 보내도 받지 않는다
+  f.advance(1000);
+  const late={session:'late-pc-run',expiresAt:new Date(Date.parse(f.iso())+86400000).toISOString()};
+  assert.throws(()=>f.service.snapshot(f.robot,'contest',{version:1,generatedAt:f.iso(),rows:[row()]},late),{status:403,code:'SYNK_COLLECTED_SERVER_SECTION'});
+  assert.deepEqual(f.store.get(COLLECTED_KINDS.snapshot,'contest'),standing,'the version 2 board and its cards stand');
+  assert.equal(f.service.view(f.admin,'contest').rows[0].summary,card().summary);
+  // 막힌 올리기는 그 세션을 자동화 연결로 등록하지도 않는다
+  assert.equal(f.service.view(f.admin,'contest',late).canDecide,true);
+  // 2판이 없는 칸은 지금처럼 받는다
+  assert.equal(push(f,'design',[row()]).stored,true);
+});
+
+function routeHarness(t,{push}={}){
+  const f=fixture(t,{push});
   const sessions=new Map([['admin',{hash:'h-admin',user:f.admin,body:{csrfToken:'csrf-admin'}}],['member',{hash:'h-member',user:f.member,body:{csrfToken:'csrf-member'}}],['robot',{hash:'h-robot',user:f.robot,body:{csrfToken:'csrf-robot'}}]]);
-  let revokeDuringBody=false;
+  let revokeDuringBody=false,duringBody=null;
   const session=req=>sessions.get(req.who)||null;
-  const body=async (req,limits)=>{req.limits=limits;if(revokeDuringBody)sessions.delete(req.who);return req.payload;};
+  const body=async (req,limits)=>{req.limits=limits;if(revokeDuringBody)sessions.delete(req.who);duringBody?.();return req.payload;};
   const sent=[];const send=(res,status,payload)=>{sent.push({status,payload});};
   const routes=createCollectedRoutes({service:f.service,body,send,session,origin:ORIGIN});
   const call=async({who='admin',method='GET',path='/api/collected',search='',headers={},payload}={})=>{
     const res={headers:{},setHeader(k,v){this.headers[k]=v;}};
     const req={who,method,headers:{origin:ORIGIN,'x-csrf-token':sessions.get(who)?.body.csrfToken,'sec-fetch-site':'same-origin',...headers},payload};
     try{const handled=await routes(req,res,{url:new URL(path+search,ORIGIN),demoRequest:headers['x-synk-demo']==='1'});return {handled,...sent.at(-1),cache:res.headers['Cache-Control'],limits:req.limits};}
-    catch(error){return {error};}
+    catch(error){return {error,limits:req.limits};}
   };
-  return {f,call,revoke:()=>{revokeDuringBody=true;}};
+  // 수집 서버의 부름: 세션 없이 Bearer 토큰만(token:null이면 Authorization 없이)
+  const token=({method='POST',path,search='',headers={},payload,bearer=TOKEN})=>call({who:'nobody',method,path,search,headers:{...(bearer===null?{}:{authorization:`Bearer ${bearer}`}),...headers},payload});
+  return {f,call,token,revoke:()=>{revokeDuringBody=true;},onBody:fn=>{duringBody=fn;}};
 }
 
 test('routes ask for an admin session and refuse demo, queries, unknown sections and wrong methods',async t=>{
@@ -212,7 +357,7 @@ test('routes ask for an admin session and refuse demo, queries, unknown sections
   assert.equal((await call({path:'/api/collected/trends'})).error.status,404);
   assert.equal((await call({path:'/api/collected/design/delete',method:'POST'})).error.status,404);
   assert.equal((await call({headers:{'content-length':'5'}})).error.status,400);
-  const ok=await call();assert.equal(ok.status,200);assert.equal(ok.cache,'no-store');assert.equal(ok.payload.sections.length,3);
+  const ok=await call();assert.equal(ok.status,200);assert.equal(ok.cache,'no-store');assert.deepEqual(ok.payload.sections.map(s=>s.section),SIX);
   const one=await call({path:'/api/collected/design'});assert.equal(one.payload.section,'design');
 });
 
@@ -222,7 +367,7 @@ test('posts need the same origin and session CSRF token, bodies are capped, and 
   assert.equal((await call({method:'POST',path:'/api/collected/opensource/snapshot',headers:{origin:'https://evil.example'},payload})).error.code,'SYNK_COLLECTED_CSRF');
   assert.equal((await call({method:'POST',path:'/api/collected/opensource/snapshot',headers:{'x-csrf-token':'wrong'},payload})).error.code,'SYNK_COLLECTED_CSRF');
   const stored=await call({who:'robot',method:'POST',path:'/api/collected/opensource/snapshot',payload});
-  assert.equal(stored.status,200);assert.equal(stored.payload.stored,true);assert.equal(stored.limits.maxBytes,COLLECTED_LIMITS.bytes);
+  assert.equal(stored.status,200);assert.equal(stored.payload.stored,true);assert.equal(stored.limits.maxBytes,COLLECTED_LIMITS.bytes);assert.equal(stored.limits.maxBytes,1000000);
   // 올린 세션(h-robot)은 판단을 쓰지 못한다
   assert.equal((await call({who:'robot',method:'POST',path:'/api/collected/opensource/decision',payload:{id:row().id,status:'안 씀'}})).error.code,'SYNK_COLLECTED_PUSHER');
   // 판단은 브라우저가 붙이는 Sec-Fetch-Site: same-origin이 있어야 한다 — 본문을 읽기 전에 거절한다(GPT collected-backend d GA5)
@@ -242,6 +387,264 @@ test('posts need the same origin and session CSRF token, bodies are capped, and 
   await assert.rejects(noToken({method:'POST',headers:{origin:ORIGIN},payload:{id:'x',status:''}},{setHeader(){}},{url:new URL('/api/collected/design/decision',ORIGIN)}),{code:'SYNK_COLLECTED_CSRF'});
   const noOrigin=createCollectedRoutes({service:bare.f.service,body:async req=>req.payload,send:()=>{},session:()=>({hash:'h',user:bare.f.admin,body:{csrfToken:'c'}}),origin:undefined});
   await assert.rejects(noOrigin({method:'POST',headers:{'x-csrf-token':'c'},payload:{id:'x',status:''}},{setHeader(){}},{url:new URL('/api/collected/design/decision',ORIGIN)}),{code:'SYNK_COLLECTED_CSRF'});
+});
+
+test('token routes are off without a token hash, take a Bearer token only, refuse any cookie and keep to their sections',async t=>{
+  const off=routeHarness(t);
+  for(const [method,path] of [['POST','/api/collected/contest/push'],['GET','/api/collected/contest/decisions'],['POST','/api/collected/status']]){
+    const refused=await off.token({method,path,payload:{}});
+    assert.equal(refused.error.status,404,path);assert.equal(refused.error.code,'SYNK_COLLECTED_NOT_FOUND');assert.equal(refused.limits,undefined);
+  }
+  const h=routeHarness(t,{push:PUSH}),ok=board(h.f,[card()]);
+  // 쿠키가 실려 오면 맞는 토큰이어도 거절한다(빈 쿠키 머리말도) — 본문을 읽기 전에
+  for(const cookie of ['synk_session=abc','']){
+    const refused=await h.token({path:'/api/collected/contest/push',headers:{cookie},payload:ok});
+    assert.equal(refused.error.status,403);assert.equal(refused.error.code,'SYNK_COLLECTED_TOKEN_ONLY');assert.equal(refused.limits,undefined);
+  }
+  assert.equal((await h.token({method:'GET',path:'/api/collected/contest/decisions',headers:{cookie:'a=b'}})).error.code,'SYNK_COLLECTED_TOKEN_ONLY');
+  // 토큰이 없거나 틀리면 401(Basic · 짧은 토큰 · 다른 토큰)
+  assert.equal((await h.token({path:'/api/collected/contest/push',bearer:null,payload:ok})).error.status,401);
+  assert.equal((await h.token({path:'/api/collected/contest/push',bearer:null,headers:{authorization:`Basic ${TOKEN}`},payload:ok})).error.status,401);
+  for(const wrong of [TOKEN+'x','short-token',OTHER_TOKEN]){
+    const refused=await h.token({path:'/api/collected/contest/push',bearer:wrong,payload:ok});
+    assert.equal(refused.error.status,401,wrong);assert.equal(refused.error.code,'SYNK_COLLECTED_PUSH_TOKEN');assert.equal(refused.limits,undefined);
+  }
+  // 틀린 토큰은 칸이 맡겨졌는지 알려 주지 않는다(토큰을 먼저 본다)
+  assert.equal((await h.token({path:'/api/collected/design/push',bearer:OTHER_TOKEN,payload:ok})).error.status,401);
+  // 쿼리 400 · 방법 405 · 체험 403
+  assert.equal((await h.token({path:'/api/collected/contest/push',search:'?x=1',payload:ok})).error.status,400);
+  assert.equal((await h.token({method:'GET',path:'/api/collected/contest/push'})).error.status,405);
+  assert.equal((await h.token({path:'/api/collected/contest/decisions',payload:{}})).error.status,405);
+  assert.equal((await h.token({method:'GET',path:'/api/collected/status'})).error.status,405);
+  assert.equal((await h.token({path:'/api/collected/contest/push',headers:{'x-synk-demo':'1'},payload:ok})).error.code,'SYNK_COLLECTED_DEMO');
+  // 맡지 않은 칸은 403, 모르는 칸은 404 — 둘 다 본문을 읽기 전에
+  const unbound=await h.token({path:'/api/collected/design/push',payload:ok});
+  assert.equal(unbound.error.status,403);assert.equal(unbound.error.code,'SYNK_COLLECTED_PUSH_SECTION');assert.equal(unbound.limits,undefined);
+  assert.equal((await h.token({method:'GET',path:'/api/collected/design/decisions'})).error.code,'SYNK_COLLECTED_PUSH_SECTION');
+  assert.equal((await h.token({path:'/api/collected/trends/push',payload:ok})).error.status,404);
+  // 대문자 · 하이픈 · 퍼센트 글자가 섞인 모르는 칸도 세션 길의 401로 새지 않고 404다(GPT collect-server-backend GA4)
+  for(const path of ['/api/collected/Contest/decisions','/api/collected/con-test/decisions','/api/collected/CONTEST/push','/api/collected/%63ontest/push']){
+    const method=path.endsWith('/decisions')?'GET':'POST';
+    const refused=await h.token({method,path,payload:method==='POST'?ok:undefined});
+    assert.equal(refused.error?.status,404,path);assert.equal(refused.error.code,'SYNK_COLLECTED_NOT_FOUND',path);assert.equal(refused.limits,undefined,path);
+  }
+  // 조회에 본문이 붙으면 400
+  assert.equal((await h.token({method:'GET',path:'/api/collected/contest/decisions',headers:{'content-length':'2'}})).error.status,400);
+  const pushed=await h.token({path:'/api/collected/contest/push',payload:ok});
+  assert.equal(pushed.status,200);assert.equal(pushed.cache,'no-store');assert.equal(pushed.limits.maxBytes,1500000);
+  assert.deepEqual(Object.keys(pushed.payload).sort(),['changed','contentHash','decisions','receivedHash','stored']);
+  // 본문을 읽는 사이에 토큰이 바뀌면(설정 파일 교체) 받지 않는다
+  let current={hash:TOKEN_SHA,sections:['contest']};
+  const live=routeHarness(t,{push:()=>current});
+  live.onBody(()=>{current={hash:OTHER_SHA,sections:['contest']};});
+  assert.equal((await live.token({path:'/api/collected/contest/push',payload:board(live.f,[card()])})).error.code,'SYNK_COLLECTED_PUSH_TOKEN');
+  assert.equal(live.f.service.view(live.f.admin,'contest').ready,false);
+});
+
+test('the push stores version 2 boards only, answers with both hashes, returns decisions with notes and cannot write a decision',async t=>{
+  const h=routeHarness(t,{push:PUSH}),{f}=h;
+  const send=payload=>h.token({path:'/api/collected/contest/push',payload});
+  assert.equal((await send({version:1,generatedAt:f.iso(),rows:[row()]})).error.code,'SYNK_COLLECTED_INVALID');
+  // 판단을 실어 보내지 못한다(모르는 열쇠)
+  assert.equal((await send({...board(f,[card()]),decisions:[{id:card().id,status:'안 씀'}]})).error.code,'SYNK_COLLECTED_INVALID');
+  assert.equal((await send(board(f,[card()],new Date(Date.parse(f.iso())+COLLECTED_LIMITS.futureSkewMs+60000).toISOString()))).error.code,'SYNK_COLLECTED_INVALID');
+  const two=[card(),card({id:'contest:b',title:'B 공모',url:'https://b.example.test/'})];
+  const first=(await send(board(f,two,'2026-12-02T13:59:00+09:00'))).payload;
+  assert.deepEqual([first.stored,first.changed,first.contentHash===first.receivedHash,first.decisions],[true,true,true,[]]);
+  assert.equal(f.service.view(f.admin,'contest').generatedAt,'2026-12-02T04:59:00.000Z','an offset time is stored in UTC');
+  const early='2026-12-02T04:59:00.000Z';f.advance(60000);
+  const second=(await send(board(f,[card()]))).payload;
+  assert.deepEqual([second.stored,second.changed,second.contentHash===second.receivedHash],[true,true,true]);
+  // 더 오래된 판: 받지 않고, contentHash는 서 있는 판의 것이라 receivedHash와 다르다
+  const stale=(await send(board(f,two,early))).payload;
+  assert.equal(stale.stored,false);assert.equal(stale.changed,false);assert.equal(stale.contentHash,second.contentHash);assert.notEqual(stale.receivedHash,stale.contentHash);
+  // 같은 때에 다른 내용도 받지 않는다
+  const clash=(await send(board(f,[card({id:'contest:other'})]))).payload;
+  assert.equal(clash.stored,false);assert.notEqual(clash.receivedHash,clash.contentHash);
+  // 같은 때에 같은 내용은 받되 바뀌지 않았다
+  const again=(await send(board(f,[card()]))).payload;
+  assert.deepEqual([again.stored,again.changed,again.contentHash===again.receivedHash],[true,false,true]);
+  // 사람의 판단과 메모(안 씀 까닭 단추의 글)를 함께 받아 간다
+  f.service.decide(f.admin,'contest',{id:card().id,status:'안 씀',note:'자격 안 됨'});
+  const read=await h.token({method:'GET',path:'/api/collected/contest/decisions'});
+  assert.equal(read.status,200);assert.equal(read.cache,'no-store');
+  assert.deepEqual(read.payload,{section:'contest',decisions:[{id:card().id,status:'안 씀',note:'자격 안 됨',decidedAt:f.iso()}]});
+  f.advance(1000);
+  assert.deepEqual((await send(board(f,[]))).payload.decisions,read.payload.decisions,'the push reply carries the same decisions');
+  // 메모 없이 남긴 판단은 빈 메모로 온다
+  f.advance(1000);await send(board(f,[card({id:'contest:c'})]));
+  f.service.decide(f.admin,'contest',{id:'contest:c',status:'보류'});
+  assert.deepEqual((await h.token({method:'GET',path:'/api/collected/contest/decisions'})).payload.decisions.find(d=>d.id==='contest:c'),{id:'contest:c',status:'보류',note:'',decidedAt:f.iso()});
+  // 토큰만으로는 판단 길 · PC 올리기 길에 들어가지 못한다(사람 세션을 먼저 본다)
+  const write=await h.token({path:'/api/collected/contest/decision',payload:{id:card().id,status:''}});
+  assert.equal(write.error.status,401);assert.equal(write.error.code,'SYNK_COLLECTED_LOGIN');
+  assert.equal((await h.token({path:'/api/collected/contest/snapshot',payload:{version:1,generatedAt:f.iso(),rows:[]}})).error.status,401);
+  assert.equal(f.store.all(COLLECTED_KINDS.decision).length,2,'nothing was cleared');
+});
+
+test('the status doc is strict in shape and size, is stored whole with its receive time and shows in the admin summary',async t=>{
+  const h=routeHarness(t,{push:PUSH}),{f}=h;
+  const post=payload=>h.token({path:'/api/collected/status',payload});
+  const ok=await post(statusDoc(f,{generatedAt:'2026-12-02T13:59:00+09:00'}));
+  assert.equal(ok.status,200);assert.deepEqual(ok.payload,{stored:true,receivedAt:f.iso()});assert.equal(ok.limits.maxBytes,COLLECTED_LIMITS.statusBytes);assert.equal(ok.limits.maxBytes,65536);
+  const summary=f.service.sections(f.admin).status;
+  assert.equal(summary.receivedAt,f.iso());assert.equal(summary.generatedAt,'2026-12-02T04:59:00.000Z');
+  assert.deepEqual(summary.jobs[0],{id:'contest-gpt-1030',section:'contest',who:'gpt',scheduledAt:'2026-12-02T01:30:00.000Z',deadlineAt:'2026-12-02T02:30:00.000Z',
+    startedAt:'2026-12-02T01:30:05.000Z',finishedAt:'2026-12-02T01:52:00.000Z',result:'ok',newCards:3,code:null});
+  assert.deepEqual(summary.lanes.docs,{state:'stopped',job:null,since:null,stopReason:'login-expired'});
+  // 줄 · 사용량 · 올릴 판은 정해진 이름 가운데 일부만 있어도 된다
+  f.advance(1000);
+  assert.equal((await post(statusDoc(f,{lanes:{},quotas:{},outbox:{},jobs:[],alerts:[]}))).status,200);
+  const job=over=>({jobs:[{...statusDoc(f).jobs[0],...over}]});
+  const bad=[
+    {version:2},{generatedAt:'2026-12-02 10:00'},{generatedAt:new Date(Date.parse(f.iso())+COLLECTED_LIMITS.futureSkewMs+60000).toISOString()},{extra:1},
+    {lanes:{claude:{state:'idle',job:null,since:null,stopReason:null}}},{lanes:{gpt:{state:'busy',job:null,since:null,stopReason:null}}},{lanes:{gpt:{state:'idle',job:null,since:null}}},{lanes:[]},
+    {lanes:{gpt:{state:'stopped',job:null,since:null,stopReason:'x'.repeat(COLLECTED_LIMITS.stopReason+1)}}},
+    job({result:'done'}),job({who:'claude'}),job({section:'trends'}),job({newCards:-1}),job({newCards:1.5}),job({code:''}),job({id:''}),job({scheduledAt:null}),
+    job({startedAt:'어제'}),job({extra:1}),job({id:'x'.repeat(COLLECTED_LIMITS.statusId+1)}),
+    {jobs:Array.from({length:COLLECTED_LIMITS.jobs+1},()=>statusDoc(f).jobs[0])},{jobs:{}},
+    {quotas:{claude:{}}},{quotas:{gpt:{weeklyUsedPct:'42%',at:null}}},{quotas:{gpt:{weeklyUsedPct:-1,at:null}}},{quotas:{grok:{billedUsd:1}}},
+    {screen:{pendingJudge:-1,lastRunAt:null}},{screen:{pendingJudge:0}},{screen:{pendingJudge:0,lastRunAt:'지금'}},
+    {outbox:{trends:{pendingSince:null,lastOkAt:null,failures:0}}},{outbox:{contest:{pendingSince:null,lastOkAt:null,failures:-1}}},
+    {alerts:Array.from({length:COLLECTED_LIMITS.alerts+1},()=>statusDoc(f).alerts[0])},{alerts:[{code:'x',at:f.iso(),detail:'x'.repeat(COLLECTED_LIMITS.alertDetail+1)}]},
+    {alerts:[{code:'x',at:f.iso(),detail:'두\n줄'}]},{alerts:[{code:'',at:f.iso(),detail:''}]},
+  ];
+  for(const over of bad){const refused=await post(statusDoc(f,over));assert.equal(refused.error?.code,'SYNK_COLLECTED_INVALID',JSON.stringify(over).slice(0,100));}
+  const {alerts,...missing}=statusDoc(f);
+  assert.equal((await post(missing)).error.code,'SYNK_COLLECTED_INVALID','every top key is required');
+  // 64KB를 넘는 문서는 본문 판독기가 막고(경로가 준 한도), 서비스도 한 번 더 막는다
+  assert.throws(()=>f.service.pushStatus(TOKEN,{...statusDoc(f),pad:'x'.repeat(COLLECTED_LIMITS.statusBytes)}),{code:'SYNK_COLLECTED_INVALID'});
+  // 거절된 문서는 앞에 받은 것을 바꾸지 않는다
+  assert.deepEqual(f.service.sections(f.admin).status.jobs,[]);
+  assert.throws(()=>f.service.pushStatus(OTHER_TOKEN,statusDoc(f)),{code:'SYNK_COLLECTED_PUSH_TOKEN'});
+});
+
+test('the status doc names only the sections bound to the token, because the screen treats any section in jobs or outbox as collect-server owned (GPT collect-server-backend GA3)',async t=>{
+  const h=routeHarness(t,{push:PUSH}),{f}=h;
+  const post=payload=>h.token({path:'/api/collected/status',payload});
+  assert.equal((await post(statusDoc(f))).status,200);
+  const stored=f.service.sections(f.admin).status;
+  f.advance(1000);
+  const entry={pendingSince:null,lastOkAt:null,failures:0},job=section=>({...statusDoc(f).jobs[0],section});
+  // contest · content만 맡은 토큰이 PC 담당 칸(design · opensource)이나 맡지 않은 칸(info)을 말하면 통째로 받지 않는다
+  for(const over of [{outbox:{design:entry}},{outbox:{contest:entry,opensource:entry}},{jobs:[job('design')]},{jobs:[job('contest'),job('info')]}]){
+    const refused=await post(statusDoc(f,over));
+    assert.equal(refused.error?.status,403,JSON.stringify(over));assert.equal(refused.error.code,'SYNK_COLLECTED_PUSH_SECTION');
+  }
+  assert.deepEqual(f.service.sections(f.admin).status,stored,'the refused docs left the stored one alone');
+  // 맡은 칸만 말하면 받는다
+  assert.equal((await post(statusDoc(f,{jobs:[job('content')],outbox:{contest:entry,content:entry}}))).status,200);
+  assert.deepEqual(Object.keys(f.service.sections(f.admin).status.outbox),['contest','content']);
+});
+
+test('the token setting comes from the environment first, otherwise from collected-push.json, read again only when the file changes',t=>{
+  const directory=mkdtempSync(join(tmpdir(),'synk-collected-push-')),file=join(directory,COLLECTED_PUSH_FILE);
+  t.after(()=>{assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
+  const logs=[],source=collectedPushSource({env:{},file,log:line=>logs.push(line)});
+  let tick=Date.parse('2026-12-02T05:00:00.000Z');
+  // 쓸 때마다 고친 때를 1초씩 늦춰 둔다(같은 크기의 다시 쓰기도 바뀐 것으로 보이게)
+  const write=(content,{mtime=(tick+=1000)}={})=>{writeFileSync(file,typeof content==='string'?content:JSON.stringify(content));utimesSync(file,new Date(mtime),new Date(mtime));return mtime;};
+  const doc=(over={})=>({version:1,tokenSha256:TOKEN_SHA,sections:['contest','content','info','benchmark'],...over});
+  // 파일이 없으면 꺼짐(기록 없이)
+  assert.deepEqual(source(),{hash:null,sections:[]});assert.deepEqual(logs,[]);
+  write(doc());
+  assert.deepEqual(source(),{hash:TOKEN_SHA,sections:['contest','content','info','benchmark']});
+  assert.deepEqual(collectedPushFileDoc(doc({sections:[]})),{hash:TOKEN_SHA,sections:[]},'an empty list is a subset too');
+  // 꼴이 틀리면 꺼지고 기록에 한 줄(값은 적지 않는다). 같은 파일로 다시 불러도 줄이 늘지 않는다.
+  const {sections,...noSections}=doc();
+  const bad=[[doc({extra:1}),'keys'],[noSections,'keys'],[doc({version:2}),'version'],[doc({version:'1'}),'version'],[doc({tokenSha256:TOKEN_SHA.toUpperCase()}),'tokenSha256'],
+    [doc({tokenSha256:TOKEN_SHA.slice(1)}),'tokenSha256'],[doc({tokenSha256:` ${TOKEN_SHA}`}),'tokenSha256'],[doc({sections:['contest','trends']}),'sections'],
+    [doc({sections:['contest','contest']}),'sections'],[doc({sections:'contest'}),'sections'],['{"version":1,','json'],['[]','keys'],['null','keys']];
+  for(const [content,field] of bad){
+    write(content);logs.length=0;
+    assert.deepEqual(source(),{hash:null,sections:[]},field);source();
+    assert.deepEqual(logs,[`SYNK_COLLECTED_PUSH_FILE_INVALID ${field}`],JSON.stringify(content).slice(0,60));
+  }
+  // 바이트 순서 표시(BOM)가 붙은 파일도 읽는다
+  write(String.fromCharCode(0xfeff)+JSON.stringify(doc()));assert.equal(source().hash,TOKEN_SHA);
+  // 64KB까지는 읽고 넘으면 읽지 않는다(빈칸으로 늘린 같은 문서)
+  const text=JSON.stringify(doc());
+  write(text+' '.repeat(COLLECTED_PUSH_FILE_BYTES-Buffer.byteLength(text)));assert.equal(source().hash,TOKEN_SHA);
+  logs.length=0;write(text+' '.repeat(COLLECTED_PUSH_FILE_BYTES-Buffer.byteLength(text)+1));
+  assert.equal(source().hash,null);assert.deepEqual(logs,['SYNK_COLLECTED_PUSH_FILE_TOO_BIG']);
+  // 일반 파일이 아니면(폴더 · 심볼릭 링크) 거절
+  rmSync(file);mkdirSync(file);logs.length=0;
+  assert.equal(source().hash,null);assert.deepEqual(logs,['SYNK_COLLECTED_PUSH_FILE_NOT_REGULAR']);
+  rmSync(file,{recursive:true});
+  const target=join(directory,'real.json');writeFileSync(target,JSON.stringify(doc()));
+  let linked=false;try{symlinkSync(target,file);linked=true;}catch(error){t.diagnostic(`심볼릭 링크를 만들 수 없어 그 확인은 건너뜀(${error.code})`);}
+  if(linked){logs.length=0;assert.equal(source().hash,null);assert.deepEqual(logs,['SYNK_COLLECTED_PUSH_FILE_NOT_REGULAR']);rmSync(file);}
+  // 지우면 다시 꺼짐(기록 없이)
+  logs.length=0;assert.equal(source().hash,null);assert.deepEqual(logs,[]);
+  // 같은 크기로 덮어쓰고 고친 때(mtime)를 그대로 돌려놔도 바뀐 때(ctime)가 달라져 새 값을 읽는다(GPT collect-server-backend GA2).
+  // 리눅스의 ctime은 몇 밀리초 단위로 움직여, 바로 이어 쓴 두 번이 같은 값을 갖지 않게 잠깐 쉰다.
+  const settle=()=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,30);
+  const fixed=write(doc());assert.equal(source().hash,TOKEN_SHA);
+  settle();write(doc({tokenSha256:OTHER_SHA}),{mtime:fixed});assert.equal(source().hash,OTHER_SHA,'a same-size rewrite that keeps the old mtime is read again');
+  // 환경변수에 값이 있으면 파일보다 앞선다(빈 값은 없는 것으로 본다)
+  const fromEnv=collectedPushSource({env:{SYNK_COLLECTED_PUSH_TOKEN_SHA256:TOKEN_SHA.toUpperCase(),SYNK_COLLECTED_PUSH_SECTIONS:'info, trends ,info'},file,log:line=>logs.push(line)});
+  assert.deepEqual(fromEnv(),{hash:TOKEN_SHA,sections:['info']});
+  assert.deepEqual(collectedPushSource({env:{SYNK_COLLECTED_PUSH_SECTIONS:'contest'},file})(),{hash:null,sections:['contest']},'an env section list without a hash keeps the routes off');
+  assert.equal(collectedPushSource({env:{SYNK_COLLECTED_PUSH_TOKEN_SHA256:'',SYNK_COLLECTED_PUSH_SECTIONS:'  '},file})().hash,OTHER_SHA);
+  // 읽기 권한을 거두면(내용 · 고친 때 그대로) 권한이 바뀐 것을 보고 다시 열어 꺼진다. Windows와 root는 권한으로 읽기를 막지 못해 건너뛴다.
+  if(process.platform!=='win32'&&process.getuid?.()!==0){
+    settle();chmodSync(file,0o000);logs.length=0;
+    assert.equal(source().hash,null,'a file the server can no longer read turns the routes off');
+    assert.deepEqual(logs,['SYNK_COLLECTED_PUSH_FILE_UNREADABLE EACCES']);
+    settle();chmodSync(file,0o600);assert.equal(source().hash,OTHER_SHA,'giving the permission back turns them on again');
+  }else t.diagnostic('권한으로 읽기를 막을 수 없는 자리라 권한 회수 확인은 건너뜀');
+  assert.ok(logs.every(line=>!/[0-9a-f]{64}/i.test(line)),'no hash in the server log');
+});
+
+test('with bundled on, a missing collected-push.json falls back to the setting shipped in the release; a file or the environment still wins',t=>{
+  const directory=mkdtempSync(join(tmpdir(),'synk-collected-push-bundled-')),file=join(directory,COLLECTED_PUSH_FILE);
+  t.after(()=>{assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
+  // 판에 실린 설정은 해시 꼴과 칸이 맞고, 원문 토큰이 아니라 64자리 해시다
+  assert.match(COLLECTED_PUSH_BUNDLED.tokenSha256,/^[0-9a-f]{64}$/);
+  assert.deepEqual(collectedPushFileDoc(COLLECTED_PUSH_BUNDLED),{hash:COLLECTED_PUSH_BUNDLED.tokenSha256,sections:['contest','content','info','benchmark']});
+  const logs=[],source=collectedPushSource({env:{},file,bundled:true,log:line=>logs.push(line)});
+  assert.equal(source().hash,COLLECTED_PUSH_BUNDLED.tokenSha256,'no file: the shipped setting');
+  assert.deepEqual(logs,[]);
+  writeFileSync(file,JSON.stringify({version:1,tokenSha256:OTHER_SHA,sections:['info']}));
+  assert.deepEqual(source(),{hash:OTHER_SHA,sections:['info']},'a file in the data folder wins over the shipped setting');
+  writeFileSync(file,'{"broken":');utimesSync(file,new Date(Date.now()+5000),new Date(Date.now()+5000));
+  assert.equal(source().hash,null,'a broken file turns the routes off instead of silently falling back');
+  rmSync(file);
+  assert.equal(source().hash,COLLECTED_PUSH_BUNDLED.tokenSha256,'removing the file brings the shipped setting back');
+  assert.equal(collectedPushSource({env:{SYNK_COLLECTED_PUSH_TOKEN_SHA256:TOKEN_SHA,SYNK_COLLECTED_PUSH_SECTIONS:'contest'},file,bundled:true})().hash,TOKEN_SHA,'the environment still comes first');
+  assert.equal(collectedPushSource({env:{},file})().hash,null,'without bundled a missing file stays off');
+});
+
+test('the token routes follow the file: on with it, 404 without it or with a wrong shape, the environment first, a new hash from the next request',async t=>{
+  const directory=mkdtempSync(join(tmpdir(),'synk-collected-push-route-')),file=join(directory,COLLECTED_PUSH_FILE);
+  t.after(()=>{assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
+  let tick=Date.parse('2026-12-02T05:00:00.000Z');
+  const write=content=>{writeFileSync(file,typeof content==='string'?content:JSON.stringify(content));tick+=1000;utimesSync(file,new Date(tick),new Date(tick));};
+  const logs=[];
+  const h=routeHarness(t,{push:{env:{},file,log:line=>logs.push(line)}});
+  const status=bearer=>h.token({path:'/api/collected/status',bearer,payload:statusDoc(h.f)});
+  assert.equal((await status(TOKEN)).error.status,404,'no file');
+  write({version:1,tokenSha256:TOKEN_SHA,sections:['contest']});
+  assert.equal((await status(TOKEN)).status,200,'on with the file');
+  assert.equal((await h.token({path:'/api/collected/contest/push',payload:board(h.f,[card()])})).status,200);
+  assert.equal((await h.token({path:'/api/collected/content/push',payload:board(h.f,[card()])})).error.status,403,'only the listed sections');
+  // 파일을 바꾸면 다음 요청부터 새 해시(서버를 다시 켜지 않는다)
+  write({version:1,tokenSha256:OTHER_SHA,sections:['contest']});
+  assert.equal((await status(TOKEN)).error.status,401);
+  assert.equal((await status(OTHER_TOKEN)).status,200);
+  // 꼴이 틀리면 셋 다 404
+  write({version:1,tokenSha256:OTHER_SHA,sections:['contest'],note:'x'});
+  for(const [method,path] of [['POST','/api/collected/contest/push'],['GET','/api/collected/contest/decisions'],['POST','/api/collected/status']])
+    assert.equal((await h.token({method,path,bearer:OTHER_TOKEN,payload:method==='POST'?{}:undefined})).error.status,404,path);
+  assert.deepEqual(logs,['SYNK_COLLECTED_PUSH_FILE_INVALID keys']);
+  // 지우면 404
+  write({version:1,tokenSha256:OTHER_SHA,sections:['contest']});assert.equal((await status(OTHER_TOKEN)).status,200);
+  rmSync(file);assert.equal((await status(OTHER_TOKEN)).error.status,404);
+  // 환경변수가 있으면 파일을 보지 않는다
+  write({version:1,tokenSha256:OTHER_SHA,sections:['contest']});
+  const env=routeHarness(t,{push:{env:{SYNK_COLLECTED_PUSH_TOKEN_SHA256:TOKEN_SHA,SYNK_COLLECTED_PUSH_SECTIONS:'contest'},file}});
+  assert.equal((await env.token({path:'/api/collected/status',payload:statusDoc(env.f)})).status,200);
+  assert.equal((await env.token({path:'/api/collected/status',bearer:OTHER_TOKEN,payload:statusDoc(env.f)})).error.status,401);
 });
 
 test('the real company server serves the collected API to an admin login with its CSRF token',{timeout:65000},async()=>{
@@ -264,7 +667,7 @@ test('the real company server serves the collected API to an admin login with it
         return {status:r.status,body:await r.json().catch(()=>null)};
       };
       const tool=await login(),person={...await login(),browser:true};
-      assert.equal((await call(person,'/api/collected')).body.sections.length,3);
+      assert.equal((await call(person,'/api/collected')).body.sections.length,6);
       const item={id:'site:example',title:'Example studio',url:'https://example.test/',source:'Awwwards',collectedAt:'2026-12-02',firstSeenAt:'2026-12-02',
         facts:[{label:'제목 글꼴',value:'Inter 72px 700'}],readme:null,take:{where:'홈 첫 화면',how:'',gain:'',cost:'',risk:''},reviewers:['SOL'],localPath:''};
       const pushed=await call(tool,'/api/collected/design/snapshot','POST',{version:1,generatedAt:new Date().toISOString(),rows:[item]});
@@ -286,15 +689,127 @@ test('the real company server serves the collected API to an admin login with it
       assert.equal((await call(person,'/api/collected/design/decision','POST',pad(1990-padBase))).status,400);
       assert.equal((await call(person,'/api/collected/design/decision','POST',{id:item.id,status:'보류',pad:'가'.repeat(1340)})).status,413);
       assert.equal((await call(person,'/api/collected/design')).body.rows[0].decision.status,'써 볼 것');
+      // 로컬 실행기(launch.mjs)처럼 SYNK_COMPANY_DATA만 있고 운영 표시가 없으면 판에 실린 해시를 쓰지 않는다 — 토큰 길은 없는 주소(GPT collect-server-backend GB2)
+      assert.equal((await fetch(base+'/api/collected/status',{method:'POST',headers:{Authorization:'Bearer '+'x'.repeat(40),'content-type':'application/json'},body:'{}'})).status,404);
       console.log('collected api verified');
     }finally{
       await app?.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));assert.ok(directory.includes('synk-collected-server-'));
       await rm(directory,{recursive:true,force:true});
     }
+    // 운영 컨테이너 표시(NODE_ENV=production · SYNK_COMPANY_DATA=/data, Dockerfile과 compose.yaml)가 둘 다 있고 /data에 설정 파일이 없으면
+    // 판에 실린 해시로 길이 열린다 — 틀린 토큰은 401. 이 PC의 /data에 설정 파일이 있으면 그것을 읽게 되므로 건너뛴다.
+    const {existsSync}=await import('node:fs');
+    if(existsSync(join('/data','collected-push.json'))){console.log('production marker check skipped');return;}
+    process.env.NODE_ENV='production';process.env.SYNK_COMPANY_DATA='/data';
+    const other=await mkdtemp(join(tmpdir(),'synk-collected-server-')),probe2=createServer();
+    await new Promise(done=>probe2.listen(0,'127.0.0.1',done));const port2=probe2.address().port;await new Promise(done=>probe2.close(done));
+    let prod;
+    try{
+      prod=createCompanyApp({dataDir:other,port:port2,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+      await prod.start();
+      assert.equal((await fetch('http://127.0.0.1:'+port2+'/api/collected/status',{method:'POST',headers:{Authorization:'Bearer '+'x'.repeat(40),'content-type':'application/json'},body:'{}'})).status,401);
+      console.log('production markers verified');
+    }finally{
+      await prod?.stop();assert.equal(dirname(resolve(other)),resolve(tmpdir()));assert.ok(other.includes('synk-collected-server-'));
+      await rm(other,{recursive:true,force:true});
+    }
+  };
+  const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
+  // 자식 서버가 이 PC의 /data나 환경변수 토큰 설정을 읽지 않게 비운 자리를 준다(로컬 실행기처럼 운영 표시 NODE_ENV도 없앤다)
+  const env={...process.env,SYNK_COMPANY_DATA:join(tmpdir(),'synk-collected-no-such-dir')};delete env.SYNK_COLLECTED_PUSH_TOKEN_SHA256;delete env.SYNK_COLLECTED_PUSH_SECTIONS;delete env.NODE_ENV;
+  const result=await promisify(execFile)(process.execPath,['--input-type=module','-e','('+run.toString()+')()',new URL('./server.mjs',import.meta.url).href],{encoding:'utf8',timeout:60000,maxBuffer:1024*1024,env});
+  assert.match(result.stdout,/collected api verified/);
+  assert.match(result.stdout,/production markers verified|production marker check skipped/);
+});
+
+test('the real company server reads the token file from its data folder, takes boards up to 1.5MB without cookies and follows a changed file',{timeout:65000},async()=>{
+  const run=async function(){
+    const {default:assert}=await import('node:assert/strict');
+    const {mkdtemp,rm,writeFile,utimes}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join,dirname,resolve}=await import('node:path');
+    const {createServer}=await import('node:net'),{createHash}=await import('node:crypto');
+    const directory=await mkdtemp(join(tmpdir(),'synk-collected-token-')),file=join(directory,'collected-push.json');
+    // 서버가 읽는 자리는 SYNK_COMPANY_DATA 아래 collected-push.json이다. 환경변수 길은 비워 둔다.
+    process.env.SYNK_COMPANY_DATA=directory;delete process.env.SYNK_COLLECTED_PUSH_TOKEN_SHA256;delete process.env.SYNK_COLLECTED_PUSH_SECTIONS;
+    const tokens=['synthetic-collect-token-for-server-tests-1','synthetic-collect-token-for-server-tests-2'],sha=value=>createHash('sha256').update(value).digest('hex');
+    let tick=Date.now();
+    const setting=async token=>{await writeFile(file,JSON.stringify({version:1,tokenSha256:sha(token),sections:['contest','content']}));tick+=2000;await utimes(file,new Date(tick),new Date(tick));};
+    await setting(tokens[0]);
+    const {createCompanyApp}=await import(process.argv[1]);
+    const probe=createServer();
+    await new Promise(done=>probe.listen(0,'127.0.0.1',done));const port=probe.address().port;await new Promise(done=>probe.close(done));
+    let app;
+    try{
+      app=createCompanyApp({dataDir:directory,port,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+      const password='synthetic-collected-password',user=app.store.createUser({name:'Synthetic operator',email:'collected@example.test',role:'admin',password});
+      await app.start();const base='http://127.0.0.1:'+port;
+      const bearer=token=>({Authorization:'Bearer '+token,'content-type':'application/json'});
+      const post=async(path,body,headers=bearer(tokens[0]))=>{const r=await fetch(base+path,{method:'POST',headers,body:typeof body==='string'?body:JSON.stringify(body)});return {status:r.status,body:await r.json().catch(()=>null)};};
+      // 한도를 넘는 큰 본문은 새 연결로 보낸다. 서버는 413을 보낸 뒤 그 연결을 닫으므로, 보내는 쪽에서는 413 대신 연결 끊김으로 보일 수도 있다.
+      const {request}=await import('node:http');
+      const rawPost=(path,text,headers)=>new Promise(done=>{
+        const req=request(base+path,{method:'POST',agent:false,headers:{'content-type':'application/json','content-length':Buffer.byteLength(text),...headers}},res=>{res.resume();res.on('end',()=>done(res.statusCode));res.on('error',()=>done(res.statusCode));});
+        req.on('error',error=>done(String(error.code||error.message)));req.end(text);
+      });
+      const card=(i,pad)=>({id:'contest:'+i,title:'공모 '+i,url:'https://contest.example.test/'+i,source:'K-Startup',collectedAt:'2026-12-02',firstSeenAt:'2026-12-02',
+        facts:[],readme:null,take:{where:pad,how:pad,gain:pad,cost:pad,risk:pad},reviewers:[],localPath:'',summary:pad,deadline:'2026-12-31'});
+      const boardOf=pad=>JSON.stringify({version:2,generatedAt:new Date().toISOString(),rows:Array.from({length:300},(_,i)=>card(i,'가'.repeat(pad)))});
+      // 300줄 판이 1.5MB 바로 아래면 받는다
+      const near=boardOf(250),nearBytes=Buffer.byteLength(near);
+      assert.ok(nearBytes>1400000&&nearBytes<=1500000,String(nearBytes));
+      const stored=await post('/api/collected/contest/push',near);
+      assert.equal(stored.status,200);assert.equal(stored.body.stored,true);assert.equal(stored.body.contentHash,stored.body.receivedHash);
+      // 1.5MB를 넘으면 본문 판독기가 막고, 서 있는 판은 그대로다
+      const over=boardOf(300);assert.ok(Buffer.byteLength(over)>1500000);
+      const bigAnswer=await rawPost('/api/collected/contest/push',over,{Authorization:'Bearer '+tokens[0]});
+      assert.ok([413,'ECONNRESET','EPIPE'].includes(bigAnswer),String(bigAnswer));
+      assert.equal(app.store.get('collectedItems','contest').contentHash,stored.body.contentHash);
+      // 회사 로그인 쿠키가 실리면 거절, 틀린 토큰 401, 맡지 않은 칸 403
+      const login=await fetch(base+'/api/login',{method:'POST',headers:{Origin:base,'content-type':'application/json'},body:JSON.stringify({email:user.email,password})});
+      const cookie=login.headers.get('set-cookie').split(';')[0],details=await login.json();
+      const tiny={version:2,generatedAt:new Date().toISOString(),rows:[]};
+      const withCookie=await post('/api/collected/contest/push',tiny,{...bearer(tokens[0]),Cookie:cookie});
+      assert.equal(withCookie.status,403);assert.equal(withCookie.body.code,'SYNK_COLLECTED_TOKEN_ONLY');
+      assert.equal((await post('/api/collected/contest/push',tiny,bearer('x'.repeat(40)))).status,401);
+      assert.equal((await post('/api/collected/design/push',tiny)).status,403);
+      assert.equal(app.store.get('collectedItems','contest').contentHash,stored.body.contentHash,'refused pushes left the board alone');
+      // 사람이 화면에서 남긴 판단과 메모를 토큰으로 읽는다
+      const decided=await fetch(base+'/api/collected/contest/decision',{method:'POST',headers:{Origin:base,Cookie:cookie,'content-type':'application/json','x-csrf-token':details.csrfToken,'Sec-Fetch-Site':'same-origin'},body:JSON.stringify({id:'contest:0',status:'안 씀',note:'자격 안 됨'})});
+      assert.equal(decided.status,200);
+      const read=await fetch(base+'/api/collected/contest/decisions',{headers:{Authorization:'Bearer '+tokens[0]}});
+      assert.equal(read.status,200);
+      const decisions=await read.json();
+      assert.equal(decisions.section,'contest');assert.deepEqual(decisions.decisions.map(({decidedAt,...rest})=>rest),[{id:'contest:0',status:'안 씀',note:'자격 안 됨'}]);
+      assert.equal(typeof decisions.decisions[0].decidedAt,'string');
+      // 소식 문서: 받으면 관리자 요약에 받은 때와 함께 실리고, 64KB를 넘으면 막는다
+      const news={version:1,generatedAt:new Date().toISOString(),lanes:{},jobs:[],quotas:{},screen:{pendingJudge:0,lastRunAt:null},outbox:{contest:{pendingSince:null,lastOkAt:null,failures:0}},alerts:[]};
+      const sent=await post('/api/collected/status',news);
+      assert.equal(sent.status,200);assert.equal(sent.body.stored,true);
+      const summary=await (await fetch(base+'/api/collected',{headers:{Origin:base,Cookie:cookie}})).json();
+      assert.equal(summary.status.receivedAt,sent.body.receivedAt);assert.equal(summary.sections.find(s=>s.section==='contest').undecided,299);
+      const bigNews=await rawPost('/api/collected/status',JSON.stringify({...news,pad:'x'.repeat(70000)}),{Authorization:'Bearer '+tokens[0]});
+      assert.ok([413,'ECONNRESET','EPIPE'].includes(bigNews),String(bigNews));
+      assert.equal(app.store.get('collectedStatus','server').receivedAt,sent.body.receivedAt,'the refused news did not replace the stored one');
+      // 파일을 바꾸면 다시 켜지 않아도 다음 요청부터 새 해시
+      await setting(tokens[1]);
+      assert.equal((await post('/api/collected/status',news)).status,401);
+      assert.equal((await post('/api/collected/status',news,bearer(tokens[1]))).status,200);
+      // 꼴이 틀린 파일은 셋 다 404
+      await writeFile(file,'{"version":1}');tick+=2000;await utimes(file,new Date(tick),new Date(tick));
+      assert.equal((await post('/api/collected/status',news,bearer(tokens[1]))).status,404);
+      assert.equal((await post('/api/collected/contest/push',tiny,bearer(tokens[1]))).status,404);
+      assert.equal((await fetch(base+'/api/collected/contest/decisions',{headers:{Authorization:'Bearer '+tokens[1]}})).status,404);
+      console.log('collected token verified');
+    }finally{
+      await app?.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));assert.ok(directory.includes('synk-collected-token-'));
+      await rm(directory,{recursive:true,force:true});
+    }
   };
   const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
   const result=await promisify(execFile)(process.execPath,['--input-type=module','-e','('+run.toString()+')()',new URL('./server.mjs',import.meta.url).href],{encoding:'utf8',timeout:60000,maxBuffer:1024*1024});
-  assert.match(result.stdout,/collected api verified/);
+  assert.match(result.stdout,/collected token verified/);
+  // 꼴 틀림은 서버 기록에 한 줄 남고, 해시 값은 기록에 없다
+  assert.match(result.stderr,/SYNK_COLLECTED_PUSH_FILE_INVALID keys/);
+  assert.doesNotMatch(result.stderr,/[0-9a-f]{64}/i);
 });
 
 test('the real session check drops a pushing login that ended or never existed, and keeps a live one (카본 collected-backend 끝판 A1)',t=>{

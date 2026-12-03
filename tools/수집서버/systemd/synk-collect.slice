@@ -1,0 +1,10 @@
+# SYNK 수집 서버(설계 docs/수집서버_24시간_설계.md 6-3). 줄 · 선별 · 올리기가 함께 쓰는 자원 상한.
+# 원격 모델을 부르는 얇은 프로그램들이라 CPU는 거의 쓰지 않는다. 05:00 조사(synk-argon-ultra.slice, 1G)와 합쳐도 가용 2.8GB 안이다.
+[Unit]
+Description=SYNK collect server
+
+[Slice]
+CPUQuota=80%
+MemoryMax=1200M
+MemorySwapMax=0
+TasksMax=512

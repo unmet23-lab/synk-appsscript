@@ -1,0 +1,12 @@
+# 경로 단위가 놓친 받은 편지함 파일을 5분마다 줍는다.
+[Unit]
+Description=SYNK collect screening every 5 minutes
+
+[Timer]
+OnActiveSec=2min
+OnUnitInactiveSec=5min
+AccuracySec=30s
+Unit=synk-collect-screen.service
+
+[Install]
+WantedBy=timers.target

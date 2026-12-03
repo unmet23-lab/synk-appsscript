@@ -1,0 +1,12 @@
+# 새 원문이 없어도 5분마다 판 올리기 재시도, 사람 판단 받기, 수집 상태 문서 올리기를 한다(설계 6-8 · 6-9).
+[Unit]
+Description=SYNK collect push every 5 minutes
+
+[Timer]
+OnActiveSec=90s
+OnUnitInactiveSec=5min
+AccuracySec=30s
+Unit=synk-collect-push.service
+
+[Install]
+WantedBy=timers.target

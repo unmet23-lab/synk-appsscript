@@ -77,3 +77,72 @@ test('backup.cjs가 여는 Drive 열쇠는 모두 좁은 클라이언트 검사�
  assert.equal(source.split("need(!config.requireRestrictedDrive||config.restrictedClientId,'SERVER_OAUTH_CLIENT_REQUIRED')").length-1,2,'main과 execute 두 입구 모두 막는다');
  assert.match(source,/^const \{assertRestrictedToken\}=require\('\.\/oauth-policy\.cjs'\);$/m);
 });
+// 수집 서버 상태 사본(2026-12-03, docs/수집서버_24시간_설계.md 6-5): research 회차가 예비 노드 /srv/synk-collect의 cards/ · aliases.json · cases/ · state/만 싣는다.
+// collect-capture.py의 ROOT · TOKEN 두 줄만 임시 폴더로 바꾼 사본을 이 PC의 파이썬으로 돌리고, 업로드 대신 받은 tar를 열어 본다.
+const collectPython=process.platform==='win32'?'python':'python3';
+function collectFixture(){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synk-collect-capture-')),root=path.join(dir,'srv'),etc=path.join(dir,'etc'),token=path.join(etc,'push.token');fs.mkdirSync(etc);fs.writeFileSync(token,'TOKEN-SECRET');
+ const source=fs.readFileSync(path.join(__dirname,'collect-capture.py'),'utf8'),rootLine="\nROOT = '/srv/synk-collect'\n",tokenLine="\nTOKEN = '/etc/synk-collect/push.token'\n";assert.ok(source.includes(rootLine)&&source.includes(tokenLine),'ROOT · TOKEN 줄이 바뀌면 이 시험을 다시 본다');
+ const script=path.join(dir,'collect-capture.py'),retoken=t=>fs.writeFileSync(script,source.replace(rootLine,'\nROOT = '+JSON.stringify(root)+'\n').replace(tokenLine,'\nTOKEN = '+JSON.stringify(t)+'\n'));retoken(token);
+ const put=(rel,body)=>{const f=path.join(root,...rel.split('/'));fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,body);return f;};
+ return {dir,root,token,put,retoken,options:{python:collectPython,script},done:()=>fs.rmSync(dir,{recursive:true,force:true})};}
+function fakeBackup(before){const calls=[];return {calls,backup:async(sourceKey,version,reader,validate,extra)=>{calls.push({sourceKey,version,extra});if(before)before(calls.length);const parts=[];for await(const b of await reader())parts.push(b);const body=Buffer.concat(parts);calls.at(-1).body=body;if(validate)await validate({bytes:body.length,sha256:crypto.createHash('sha256').update(body).digest('hex')});return {sourceKey,version};}};}
+function tarMembers(body,dir){const file=path.join(dir,'out.tar');fs.writeFileSync(file,body);const r=require('child_process').spawnSync(collectPython,['-I','-c','import json,sys,tarfile\nwith tarfile.open(sys.argv[1]) as t:print(json.dumps({m.name:t.extractfile(m).read().decode("utf8") for m in t.getmembers()}))',file],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);}
+const checks=status=>status.sourceChecks.map(({checkedAt,...rest})=>rest);
+test('수집 서버 사본은 cards/ · aliases.json · cases/ · state/만 싣고 push.token · raw/ · 링크 · 하위 폴더는 넣지 않는다',async()=>{const {collectStep}=require('./backup.cjs'),f=collectFixture();try{
+ f.put('aliases.json','{"alias":1}');f.put('cards/contest.json','{"card":1}');f.put('cases/contest.jsonl','{"case":1}\n');f.put('state/lane-gpt.json','{"lane":"gpt"}');
+ for(const rel of['raw/2026-12-03/r.json','inbox/i.json','judge/j.json','exports/contest/report.json','outbox/o.json','cards/.writing.json','cards/next.json.tmp','cards/sub/deep.json'])f.put(rel,'RAW-MARKER');
+ fs.linkSync(f.token,path.join(f.root,'state','leak.json'));
+ let linked=false;try{fs.symlinkSync(f.token,path.join(f.root,'cards','link.json'));linked=true;}catch(e){if(!['EPERM','EACCES'].includes(e.code))throw e;}
+ const status={sourceChecks:[]},{backup,calls}=fakeBackup(),row=await collectStep(backup,status,f.options);
+ assert.equal(calls.length,1);assert.equal(calls[0].sourceKey,'collect/state');assert.match(calls[0].version,/^[0-9a-f]{64}$/);assert.deepEqual(row,{sourceKey:'collect/state',version:calls[0].version});
+ const members=tarMembers(calls[0].body,f.dir);
+ assert.deepEqual(Object.keys(members).sort(),['RESTORE.json','manifest.json','snapshot/aliases.json','snapshot/cards/contest.json','snapshot/cases/contest.jsonl','snapshot/state/lane-gpt.json']);
+ for(const[name,body]of Object.entries(members))assert.doesNotMatch(body,/TOKEN-SECRET|RAW-MARKER/,name);
+ const manifest=JSON.parse(members['manifest.json']);assert.equal(manifest.sourceFingerprint,calls[0].version);assert.deepEqual(manifest.missing,[]);assert.equal(manifest.fileCount,4);
+ assert.deepEqual(manifest.skipped,[...(linked?[{path:'cards/link.json',why:'LINK'}]:[]),{path:'cards/sub/',why:'NESTED_FOLDER'},{path:'state/leak.json',why:'MULTIPLE_LINKS'}]);
+ assert.equal(calls[0].extra.fileCount,4);assert.equal(calls[0].extra.format,'tar');
+ assert.deepEqual(checks(status),[{kind:'collect',result:'있음',present:true,fileCount:4,sourceBytes:manifest.sourceBytes,missing:[],skipped:linked?3:2}]);
+ // The token file itself (one link) placed under state/ is recognised by its identity and skipped without being read.
+ f.retoken(path.join(f.root,'state','lane-gpt.json'));const again=fakeBackup();await collectStep(again.backup,{sourceChecks:[]},f.options);
+ const second=tarMembers(again.calls[0].body,f.dir);assert.equal(second['snapshot/state/lane-gpt.json'],undefined);assert.ok(JSON.parse(second['manifest.json']).skipped.some(x=>x.path==='state/lane-gpt.json'&&x.why==='PUSH_TOKEN'));
+}finally{f.done();}});
+test('수집 서버가 아직 없으면 실패가 아니라 「없음」으로 적고 올리지 않으며, 넷 가운데 하나라도 있으면 싣는다',async()=>{const {collectStep}=require('./backup.cjs'),f=collectFixture();try{
+ const {backup,calls}=fakeBackup(),none={sourceChecks:[]};assert.equal(await collectStep(backup,none,f.options),null);assert.equal(calls.length,0);
+ assert.deepEqual(checks(none),[{kind:'collect',result:'없음',present:false,missing:['aliases.json','cards/','cases/','state/']}]);
+ fs.mkdirSync(path.join(f.root,'raw'),{recursive:true});const bare={sourceChecks:[]};assert.equal(await collectStep(backup,bare,f.options),null);assert.equal(calls.length,0);assert.equal(bare.sourceChecks[0].result,'없음');
+ f.put('cards/one.json','{}');const some={sourceChecks:[]};await collectStep(backup,some,f.options);assert.equal(calls.length,1);
+ assert.deepEqual(checks(some).map(({kind,result,missing,fileCount})=>({kind,result,missing,fileCount})),[{kind:'collect',result:'있음',missing:['aliases.json','cases/','state/'],fileCount:1}]);
+}finally{f.done();}});
+test('수집 서버 사본: 확인과 담기 사이에 바뀌면 처음부터 다시 하고 세 번째에도 바뀌면 멈춘다. 다른 실패는 다시 하지 않고 코드로 멈춘다',async()=>{const {collectStep}=require('./backup.cjs'),f=collectFixture();try{
+ const card=f.put('cards/contest.json','{"v":0}');
+ const once=fakeBackup(n=>{if(n===1)fs.writeFileSync(card,'{"v":1}');}),status={sourceChecks:[]};await collectStep(once.backup,status,f.options);
+ assert.equal(once.calls.length,2);assert.notEqual(once.calls[0].version,once.calls[1].version);assert.equal(tarMembers(once.calls[1].body,f.dir)['snapshot/cards/contest.json'],'{"v":1}');assert.equal(status.sourceChecks.length,1);
+ const always=fakeBackup(n=>fs.writeFileSync(card,JSON.stringify({v:n+1})));await assert.rejects(collectStep(always.backup,{sourceChecks:[]},f.options),/^Error: COLLECT_SOURCE_CHANGED$/);assert.equal(always.calls.length,3);
+ const wrong={calls:0,backup:async(k,v,reader,validate)=>{wrong.calls++;for await(const b of await reader())void b;await validate({bytes:1,sha256:'0'.repeat(64)});}};
+ await assert.rejects(collectStep(wrong.backup,{sourceChecks:[]},f.options),/^Error: COLLECT_CAPTURE_MISMATCH$/);assert.equal(wrong.calls,1);
+ fs.rmSync(path.join(f.root,'cards'),{recursive:true});fs.writeFileSync(path.join(f.root,'cards'),'x');const stop=fakeBackup();
+ await assert.rejects(collectStep(stop.backup,{sourceChecks:[]},f.options),/^Error: COLLECT_SOURCE_NOT_DIRECTORY$/);assert.equal(stop.calls.length,0);
+}finally{f.done();}});
+// 실제 backup()은 같은 sourceKey · 버전의 사본이 장부에 있으면 다시 뜨지 않고 그 사본을 쓴다. 이 흉내도 버전이 같으면 담기를 건너뛴다.
+test('수집 서버 사본의 버전은 파일 · 누락 · 건너뜀을 모두 담아, 같은 버전의 사본을 다시 쓸 때도 상태 기록과 tar의 manifest가 맞는다(GPT collect-server-backend GD7)',async()=>{const {collectStep}=require('./backup.cjs'),f=collectFixture();try{
+ const kept=new Map(),fresh=fakeBackup(),backup=async(sourceKey,version,reader,validate,extra)=>{if(kept.has(version))return {sourceKey,version,reused:true};const row=await fresh.backup(sourceKey,version,reader,validate,extra);kept.set(version,JSON.parse(tarMembers(fresh.calls.at(-1).body,f.dir)['manifest.json']));return row;};
+ const run=async()=>{const status={sourceChecks:[]},row=await collectStep(backup,status,f.options),m=kept.get(row.version),[check]=status.sourceChecks;assert.deepEqual(m.missing,check.missing);assert.equal(m.skipped.length,check.skipped);assert.equal(m.fileCount,check.fileCount);return row;};
+ f.put('cards/one.json','{}');const first=await run();
+ fs.mkdirSync(path.join(f.root,'cases'));const second=await run();assert.notEqual(second.version,first.version,'파일이 그대로여도 빈 cases/가 생기면 새 사본');
+ fs.mkdirSync(path.join(f.root,'cards','sub'));const third=await run();assert.notEqual(third.version,second.version,'새로 건너뛴 것이 생겨도 새 사본');
+ const same=await run();assert.equal(same.version,third.version);assert.equal(same.reused,true,'바뀐 것이 없으면 그 사본을 그대로 쓴다');assert.equal(fresh.calls.length,3);
+}finally{f.done();}});
+test('수집 서버 사본: 담을 보통 파일이 열리지 않으면 그 파일을 뺀 채 성공하지 않고 COLLECT_FILE_UNREADABLE로 멈춘다(GPT collect-server-backend GD8)',async()=>{const {collectStep}=require('./backup.cjs'),f=collectFixture();try{
+ f.put('cards/contest.json','{"card":1}');f.put('cards/other.json','{"card":2}');
+ // 두 번 읽어도 같은 곳에서 I/O 오류가 나게 os.open만 바꿔 끼운다(Linux는 폴더 기준 이름, 이 PC는 전체 경로로 연다)
+ const script=f.options.script,source=fs.readFileSync(script,'utf8'),main="\nif __name__ == '__main__':\n";assert.ok(source.includes(main),'main 줄이 바뀌면 이 시험을 다시 본다');
+ fs.writeFileSync(script,source.replace(main,"\nimport errno\n_real_open = os.open\ndef _broken_open(target, flags, *args, **kwargs):\n    if str(target).endswith('contest.json'):\n        raise OSError(errno.EIO, 'I/O error')\n    return _real_open(target, flags, *args, **kwargs)\nos.open = _broken_open\n"+main));
+ const {backup,calls}=fakeBackup(),status={sourceChecks:[]};
+ await assert.rejects(collectStep(backup,status,f.options),/^Error: COLLECT_FILE_UNREADABLE$/);assert.equal(calls.length,0);assert.deepEqual(status.sourceChecks,[]);
+}finally{f.done();}});
+test('수집 서버 사본은 research 역할의 Argon 다음 · 백업 장치 자체 앞 한 곳에서만 돌고, 정해진 넷 밖의 이름을 열지 않으며 push.token은 stat으로만 본다',()=>{const source=fs.readFileSync(path.join(__dirname,'backup.cjs'),'utf8'),py=fs.readFileSync(path.join(__dirname,'collect-capture.py'),'utf8');
+ const at=x=>source.indexOf(x),research=at("}else if(config.role==='research'){"),argon=at("status.sourceChecks.push({kind:'argon'"),step=at('await collectStep(backup,status);'),radio=at("}else if(config.role==='radio'){"),self=at("path.join(__dirname,'self-capture.py'),'inspect'");
+ assert.ok(research>0&&research<argon&&argon<step&&step<radio&&radio<self,'research: Argon → 수집 서버 → 백업 장치 자체');assert.equal(source.split('await collectStep(').length-1,1);
+ assert.match(py,/^DIRS = \('cards', 'cases', 'state'\)$/m);assert.match(py,/^FILES = \('aliases\.json',\)$/m);assert.doesNotMatch(py,/['"](raw|inbox|judge|exports|outbox)['"]/);
+ assert.deepEqual(py.split(/\r?\n/).filter(x=>/\bTOKEN\b/.test(x)).map(x=>x.trim()),["TOKEN = '/etc/synk-collect/push.token'",'s = os.stat(TOKEN)  # stat only — the token is never opened']);
+});

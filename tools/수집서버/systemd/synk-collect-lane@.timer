@@ -1,0 +1,12 @@
+# 줄마다 2분 간격으로 깨운다. 앞 회차가 길면 끝난 뒤 2분에 다시 깨우므로 겹치지 않는다(설계 6-3).
+[Unit]
+Description=SYNK collect lane %i every 2 minutes
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=2min
+AccuracySec=15s
+Unit=synk-collect-lane@%i.service
+
+[Install]
+WantedBy=timers.target
