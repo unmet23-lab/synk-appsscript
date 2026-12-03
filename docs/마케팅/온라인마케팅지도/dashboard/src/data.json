@@ -2,9 +2,9 @@
   "id": "dashboard:59868cae-d12b-4e1e-9119-33990ad72c6c",
   "surface": "dashboard",
   "title": "SYNK 온라인 마케팅 지도",
-  "generatedAt": "2026-12-03T11:48:09.513Z",
+  "generatedAt": "2026-12-03T12:16:15.698Z",
   "status": "reviewed-local-records",
-  "buildStatus": "complete",
+  "buildStatus": "updating",
   "exportPreferences": {
     "selected": null,
     "destinations": []
@@ -332,7 +332,7 @@
         "files": [
           "docs/마케팅/온라인마케팅지도/inputs/login-audit.json"
         ],
-        "executedAt": "2026-12-03T11:48:09.513Z",
+        "executedAt": "2026-12-03T12:16:15.698Z",
         "classification": "로컬 계정·제작 기록 및 확장 계획",
         "filters": [
           "전체 실시간 SNS 조회 아님 · 11-09 YouTube 전환 메뉴 24채널의 Google 연결, Behance Google 재로그인과 Pinterest·Naver Clip의 현재 소유자 세션·로그인 ID를 확인. 나머지는 09-14~11-09 연결·복구·개설 기록 대조. 모든 채널에 새 로그인을 한 결과가 아님."
@@ -494,7 +494,7 @@
           "docs/마케팅/프로필_클로드판_20261002/개설기록_브라질멕시코.json",
           "docs/마케팅/LAB_5개국보강_20261203/개설기록.json"
         ],
-        "executedAt": "2026-12-03T11:48:09.513Z",
+        "executedAt": "2026-12-03T12:16:15.698Z",
         "classification": "로컬 계정·제작 기록 및 확장 계획",
         "filters": [
           "전체 실시간 SNS 조회 아님 · 11-09 YouTube 전환 메뉴 24채널의 Google 연결, Behance Google 재로그인과 Pinterest·Naver Clip의 현재 소유자 세션·로그인 ID를 확인. 나머지는 09-14~11-09 연결·복구·개설 기록 대조. 모든 채널에 새 로그인을 한 결과가 아님."
@@ -584,7 +584,7 @@
           "docs/마케팅/프로필_클로드판_20261002/개설기록_브라질멕시코.json",
           "docs/마케팅/LAB_5개국보강_20261203/개설기록.json"
         ],
-        "executedAt": "2026-12-03T11:48:09.513Z",
+        "executedAt": "2026-12-03T12:16:15.698Z",
         "classification": "로컬 계정·제작 기록 및 확장 계획",
         "filters": [
           "전체 실시간 SNS 조회 아님 · 11-09 YouTube 전환 메뉴 24채널의 Google 연결, Behance Google 재로그인과 Pinterest·Naver Clip의 현재 소유자 세션·로그인 ID를 확인. 나머지는 09-14~11-09 연결·복구·개설 기록 대조. 모든 채널에 새 로그인을 한 결과가 아님."
@@ -1133,7 +1133,7 @@
           "docs/마케팅/프로필_클로드판_20261002/개설기록_브라질멕시코.json",
           "docs/마케팅/LAB_5개국보강_20261203/개설기록.json"
         ],
-        "executedAt": "2026-12-03T11:48:09.513Z",
+        "executedAt": "2026-12-03T12:16:15.698Z",
         "classification": "로컬 계정·제작 기록 및 확장 계획",
         "filters": [
           "전체 실시간 SNS 조회 아님 · 11-09 YouTube 전환 메뉴 24채널의 Google 연결, Behance Google 재로그인과 Pinterest·Naver Clip의 현재 소유자 세션·로그인 ID를 확인. 나머지는 09-14~11-09 연결·복구·개설 기록 대조. 모든 채널에 새 로그인을 한 결과가 아님."
@@ -1197,7 +1197,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-public-verified",
           "priority": "우선 플랫폼",
-          "publishStatus": "게시 확인 47 · 예약 기록 3 · 게시 여부 확인 필요 0",
+          "publishStatus": "게시 확인 47 · 예약 기록 2 · 게시 여부 확인 필요 1",
           "publicationEvidence": [
             {
               "episode": "LAB_관용구퀴즈4_간_20261020",
@@ -1687,11 +1687,11 @@
             },
             "publication": {
               "publishedCount": 47,
-              "scheduledCount": 3,
-              "pendingConfirmationCount": 0,
+              "scheduledCount": 2,
+              "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-12-02T12:02:26.000Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": "2026-12-04T12:00:00.000Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -2186,7 +2186,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-editor-verified",
           "priority": "우선 플랫폼",
-          "publishStatus": "게시 확인 45 · 예약 기록 1 · 게시 여부 확인 필요 10",
+          "publishStatus": "게시 확인 45 · 예약 기록 0 · 게시 여부 확인 필요 11",
           "publicationEvidence": [
             {
               "episode": "LAB_관용구퀴즈4_간_20261020",
@@ -2729,11 +2729,11 @@
             },
             "publication": {
               "publishedCount": 45,
-              "scheduledCount": 1,
-              "pendingConfirmationCount": 10,
+              "scheduledCount": 0,
+              "pendingConfirmationCount": 11,
               "lastPublishedAt": "2026-12-01T12:00:00.000Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": null,
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -3282,7 +3282,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-public-verified",
           "priority": "기존 추가 채널 유지",
-          "publishStatus": "게시 확인 44 · 예약 기록 1 · 게시 여부 확인 필요 6",
+          "publishStatus": "게시 확인 44 · 예약 기록 0 · 게시 여부 확인 필요 7",
           "publicationEvidence": [
             {
               "episode": "LAB_채팅줄임말_mn_20261024",
@@ -3778,11 +3778,11 @@
             },
             "publication": {
               "publishedCount": 44,
-              "scheduledCount": 1,
-              "pendingConfirmationCount": 6,
+              "scheduledCount": 0,
+              "pendingConfirmationCount": 7,
               "lastPublishedAt": "2026-12-01T12:00:00.000Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": null,
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -4287,7 +4287,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-public-verified",
           "priority": "기존 추가 채널 유지",
-          "publishStatus": "게시 확인 43 · 예약 기록 1 · 게시 여부 확인 필요 11",
+          "publishStatus": "게시 확인 43 · 예약 기록 0 · 게시 여부 확인 필요 12",
           "publicationEvidence": [
             {
               "episode": "LAB_관용구퀴즈4_간_20261020",
@@ -4821,11 +4821,11 @@
             },
             "publication": {
               "publishedCount": 43,
-              "scheduledCount": 1,
-              "pendingConfirmationCount": 11,
+              "scheduledCount": 0,
+              "pendingConfirmationCount": 12,
               "lastPublishedAt": "2026-12-01T12:00:00.000Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": null,
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -5365,7 +5365,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-settings-verified",
           "priority": "기존 추가 채널 유지",
-          "publishStatus": "게시 확인 29 · 예약 기록 1 · 게시 여부 확인 필요 5",
+          "publishStatus": "게시 확인 29 · 예약 기록 0 · 게시 여부 확인 필요 6",
           "publicationEvidence": [
             {
               "episode": "LAB_그래자_mn_20261027",
@@ -5717,11 +5717,11 @@
             },
             "publication": {
               "publishedCount": 29,
-              "scheduledCount": 1,
-              "pendingConfirmationCount": 5,
+              "scheduledCount": 0,
+              "pendingConfirmationCount": 6,
               "lastPublishedAt": "2026-12-01T12:00:00.000Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": null,
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -6087,7 +6087,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-public-verified",
           "priority": "기존 운영 분류",
-          "publishStatus": "게시 확인 34 · 예약 기록 4 · 게시 여부 확인 필요 0",
+          "publishStatus": "게시 확인 34 · 예약 기록 3 · 게시 여부 확인 필요 1",
           "publicationEvidence": [
             {
               "episode": "yuhobuilds_1일1업로드_첫날_20261020",
@@ -6471,11 +6471,11 @@
             },
             "publication": {
               "publishedCount": 34,
-              "scheduledCount": 4,
-              "pendingConfirmationCount": 0,
+              "scheduledCount": 3,
+              "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-12-02T12:01:22.000Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": "2026-12-04T12:00:00.000Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -6867,7 +6867,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-public-verified",
           "priority": "기존 운영 분류",
-          "publishStatus": "게시 확인 34 · 예약 기록 4 · 게시 여부 확인 필요 0",
+          "publishStatus": "게시 확인 34 · 예약 기록 3 · 게시 여부 확인 필요 1",
           "publicationEvidence": [
             {
               "episode": "yuhobuilds_1일1업로드_첫날_20261020",
@@ -7251,11 +7251,11 @@
             },
             "publication": {
               "publishedCount": 34,
-              "scheduledCount": 4,
-              "pendingConfirmationCount": 0,
+              "scheduledCount": 3,
+              "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-12-02T12:01:30.000Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": "2026-12-04T12:00:00.000Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -7725,7 +7725,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-05T13:26:44.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -8100,7 +8100,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-12-02T12:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -8534,7 +8534,7 @@
               "pendingConfirmationCount": 3,
               "lastPublishedAt": "2026-11-16T12:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -8724,7 +8724,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -8813,7 +8813,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -8907,7 +8907,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -8995,7 +8995,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -9040,7 +9040,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-public-verified",
           "priority": "기존 운영 분류",
-          "publishStatus": "게시 확인 35 · 예약 기록 5 · 게시 여부 확인 필요 0",
+          "publishStatus": "게시 확인 35 · 예약 기록 4 · 게시 여부 확인 필요 1",
           "publicationEvidence": [
             {
               "episode": "synkbrief_AI음식사진_20261020",
@@ -9437,11 +9437,11 @@
             },
             "publication": {
               "publishedCount": 35,
-              "scheduledCount": 5,
-              "pendingConfirmationCount": 0,
+              "scheduledCount": 4,
+              "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-12-02T12:01:04.000Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": "2026-12-04T12:00:00.000Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -9846,7 +9846,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-editor-verified",
           "priority": "기존 운영 분류",
-          "publishStatus": "게시 확인 35 · 예약 기록 5 · 게시 여부 확인 필요 0",
+          "publishStatus": "게시 확인 35 · 예약 기록 4 · 게시 여부 확인 필요 1",
           "publicationEvidence": [
             {
               "episode": "synkbrief_AI음식사진_20261020",
@@ -10243,11 +10243,11 @@
             },
             "publication": {
               "publishedCount": 35,
-              "scheduledCount": 5,
-              "pendingConfirmationCount": 0,
+              "scheduledCount": 4,
+              "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-12-02T12:01:21.000Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": "2026-12-04T12:00:00.000Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -10652,7 +10652,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-public-verified",
           "priority": "기존 운영 분류",
-          "publishStatus": "게시 확인 29 · 예약 기록 3 · 게시 여부 확인 필요 2",
+          "publishStatus": "게시 확인 29 · 예약 기록 2 · 게시 여부 확인 필요 3",
           "publicationEvidence": [
             {
               "episode": "synkbrief_빈방채우기_20261027",
@@ -10995,11 +10995,11 @@
             },
             "publication": {
               "publishedCount": 29,
-              "scheduledCount": 3,
-              "pendingConfirmationCount": 2,
+              "scheduledCount": 2,
+              "pendingConfirmationCount": 3,
               "lastPublishedAt": "2026-12-01T12:00:00.000Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": "2026-12-04T12:00:00.000Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -11353,7 +11353,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "v6-saved-public-verified",
           "priority": "기존 운영 분류",
-          "publishStatus": "게시 확인 33 · 예약 기록 4 · 게시 여부 확인 필요 0",
+          "publishStatus": "게시 확인 33 · 예약 기록 3 · 게시 여부 확인 필요 1",
           "publicationEvidence": [
             {
               "episode": "synkbrief_AI음식사진_20261020",
@@ -11723,11 +11723,11 @@
             },
             "publication": {
               "publishedCount": 33,
-              "scheduledCount": 4,
-              "pendingConfirmationCount": 0,
+              "scheduledCount": 3,
+              "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-12-02T12:10:00.000Z",
-              "nextScheduledAt": "2026-12-03T12:10:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": "2026-12-04T12:10:00.000Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -12509,7 +12509,7 @@
               "pendingConfirmationCount": 2,
               "lastPublishedAt": "2026-12-02T12:30:00.000Z",
               "nextScheduledAt": "2026-12-03T12:30:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -12951,7 +12951,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -13032,7 +13032,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -13117,7 +13117,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -13201,7 +13201,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -13296,7 +13296,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -13386,7 +13386,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -13467,7 +13467,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -13548,7 +13548,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -13590,7 +13590,7 @@
           "setupStatus": "기존 계정 기록",
           "profileStatusCode": "owner-login-confirmed-2026-11-18-ego-Profile-18; headline-about-photo-saved-2026-11-18",
           "priority": "기존 운영 분류",
-          "publishStatus": "게시 확인 11 · 예약 기록 6 · 게시 여부 확인 필요 1",
+          "publishStatus": "게시 확인 11 · 예약 기록 5 · 게시 여부 확인 필요 2",
           "publicationEvidence": [
             {
               "episode": "yuhobuilds_윈도우깨짐다시_20261115",
@@ -13789,11 +13789,11 @@
             },
             "publication": {
               "publishedCount": 11,
-              "scheduledCount": 6,
-              "pendingConfirmationCount": 1,
+              "scheduledCount": 5,
+              "pendingConfirmationCount": 2,
               "lastPublishedAt": "2026-12-01T12:00:16.618Z",
-              "nextScheduledAt": "2026-12-03T12:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "nextScheduledAt": "2026-12-04T12:00:00.000Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -14037,7 +14037,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14118,7 +14118,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14199,7 +14199,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14280,7 +14280,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14362,7 +14362,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14444,7 +14444,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14526,7 +14526,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14608,7 +14608,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14690,7 +14690,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14772,7 +14772,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14854,7 +14854,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -14936,7 +14936,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -15018,7 +15018,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -15100,7 +15100,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -15318,7 +15318,7 @@
               "pendingConfirmationCount": 2,
               "lastPublishedAt": "2026-11-30T06:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -15663,7 +15663,7 @@
               "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-12-01T06:00:00.000Z",
               "nextScheduledAt": "2026-12-04T06:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -15872,7 +15872,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -16090,7 +16090,7 @@
               "pendingConfirmationCount": 4,
               "lastPublishedAt": "2026-12-01T05:00:00.000Z",
               "nextScheduledAt": "2026-12-04T05:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -16624,7 +16624,7 @@
               "pendingConfirmationCount": 9,
               "lastPublishedAt": "2026-11-28T13:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -17124,7 +17124,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-28T04:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -17388,7 +17388,7 @@
               "pendingConfirmationCount": 2,
               "lastPublishedAt": "2026-11-29T04:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -17643,7 +17643,7 @@
               "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-11-29T08:01:02.000Z",
               "nextScheduledAt": "2026-12-05T08:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -17835,7 +17835,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-24T08:00:00.000Z",
               "nextScheduledAt": "2026-12-04T08:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -17945,7 +17945,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -18025,7 +18025,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -18270,7 +18270,7 @@
               "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-12-02T05:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -18804,7 +18804,7 @@
               "pendingConfirmationCount": 3,
               "lastPublishedAt": "2026-11-28T14:30:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -19275,7 +19275,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-29T06:30:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -19566,7 +19566,7 @@
               "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-12-01T06:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -19866,7 +19866,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-12-01T06:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -20166,7 +20166,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-12-01T06:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -20466,7 +20466,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-29T06:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -20757,7 +20757,7 @@
               "pendingConfirmationCount": 2,
               "lastPublishedAt": "2026-11-28T10:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -21039,7 +21039,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-28T10:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -21339,7 +21339,7 @@
               "pendingConfirmationCount": 2,
               "lastPublishedAt": "2026-11-30T07:30:00.000Z",
               "nextScheduledAt": "2026-12-05T07:30:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -21537,7 +21537,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -21617,7 +21617,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -21763,7 +21763,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-28T08:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -22027,7 +22027,7 @@
               "pendingConfirmationCount": 3,
               "lastPublishedAt": "2026-11-30T07:15:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -22226,7 +22226,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -22308,7 +22308,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -22388,7 +22388,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -22561,7 +22561,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-27T07:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -22780,7 +22780,7 @@
               "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-11-30T06:00:00.000Z",
               "nextScheduledAt": "2026-12-05T06:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -22999,7 +22999,7 @@
               "pendingConfirmationCount": 3,
               "lastPublishedAt": "2026-11-28T06:00:00.000Z",
               "nextScheduledAt": "2026-12-04T06:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -23353,7 +23353,7 @@
               "pendingConfirmationCount": 1,
               "lastPublishedAt": "2026-12-02T02:00:00.000Z",
               "nextScheduledAt": "2026-12-04T02:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -23615,7 +23615,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -23696,7 +23696,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -23905,7 +23905,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-12-02T05:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -24205,7 +24205,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-28T07:30:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -24478,7 +24478,7 @@
               "pendingConfirmationCount": 2,
               "lastPublishedAt": "2026-11-29T07:30:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -24742,7 +24742,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-27T02:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -24905,7 +24905,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -24985,7 +24985,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -25149,7 +25149,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-29T16:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -25395,7 +25395,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-12-01T00:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -25557,7 +25557,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -25638,7 +25638,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -25829,7 +25829,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-30T05:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -26111,7 +26111,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-25T18:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -26282,7 +26282,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -26446,7 +26446,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-27T19:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -26701,7 +26701,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-27T19:00:00.000Z",
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -26872,7 +26872,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -27081,7 +27081,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": "2026-11-30T16:00:00.000Z",
               "nextScheduledAt": "2026-12-03T16:00:00.000Z",
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": [
@@ -27287,7 +27287,7 @@
               "pendingConfirmationCount": 0,
               "lastPublishedAt": null,
               "nextScheduledAt": null,
-              "checkedAt": "2026-12-03T11:48:09.365Z",
+              "checkedAt": "2026-12-03T12:16:15.603Z",
               "basis": "최근 게시장부 근거 최대 60개와 예약 전체 · 실제 전체 게시물 수 아님",
               "omittedPublishedCount": 0,
               "receipts": []
@@ -27319,7 +27319,7 @@
           "docs/마케팅/프로필_클로드판_20261002/개설기록_브라질멕시코.json",
           "docs/마케팅/LAB_5개국보강_20261203/개설기록.json"
         ],
-        "executedAt": "2026-12-03T11:48:09.513Z",
+        "executedAt": "2026-12-03T12:16:15.698Z",
         "classification": "로컬 계정·제작 기록 및 확장 계획",
         "filters": [
           "전체 실시간 SNS 조회 아님 · 11-09 YouTube 전환 메뉴 24채널의 Google 연결, Behance Google 재로그인과 Pinterest·Naver Clip의 현재 소유자 세션·로그인 ID를 확인. 나머지는 09-14~11-09 연결·복구·개설 기록 대조. 모든 채널에 새 로그인을 한 결과가 아님."
@@ -27865,7 +27865,7 @@
           "docs/마케팅/yuhobuilds_1편_쇼츠수정_20260922/README.md",
           "docs/마케팅/synkbrief_회의메모_20260921/video-v12/README.md"
         ],
-        "executedAt": "2026-12-03T11:48:09.513Z",
+        "executedAt": "2026-12-03T12:16:15.698Z",
         "classification": "로컬 계정·제작 기록 및 확장 계획",
         "filters": [
           "전체 실시간 SNS 조회 아님 · 11-09 YouTube 전환 메뉴 24채널의 Google 연결, Behance Google 재로그인과 Pinterest·Naver Clip의 현재 소유자 세션·로그인 ID를 확인. 나머지는 09-14~11-09 연결·복구·개설 기록 대조. 모든 채널에 새 로그인을 한 결과가 아님."
@@ -28163,7 +28163,7 @@
           "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
           "docs/마케팅/로그인경로_점검_20261109.md"
         ],
-        "executedAt": "2026-12-03T11:48:09.513Z",
+        "executedAt": "2026-12-03T12:16:15.698Z",
         "classification": "로컬 계정·제작 기록 및 확장 계획",
         "filters": [
           "전체 실시간 SNS 조회 아님 · 11-09 YouTube 전환 메뉴 24채널의 Google 연결, Behance Google 재로그인과 Pinterest·Naver Clip의 현재 소유자 세션·로그인 ID를 확인. 나머지는 09-14~11-09 연결·복구·개설 기록 대조. 모든 채널에 새 로그인을 한 결과가 아님."
@@ -28326,7 +28326,7 @@
           "docs/마케팅/yuhobuilds_1편_쇼츠수정_20260922/README.md",
           "docs/마케팅/synkbrief_회의메모_20260921/video-v12/README.md"
         ],
-        "executedAt": "2026-12-03T11:48:09.513Z",
+        "executedAt": "2026-12-03T12:16:15.698Z",
         "classification": "로컬 계정·제작 기록 및 확장 계획",
         "filters": [
           "전체 실시간 SNS 조회 아님 · 11-09 YouTube 전환 메뉴 24채널의 Google 연결, Behance Google 재로그인과 Pinterest·Naver Clip의 현재 소유자 세션·로그인 ID를 확인. 나머지는 09-14~11-09 연결·복구·개설 기록 대조. 모든 채널에 새 로그인을 한 결과가 아님."
@@ -28516,7 +28516,7 @@
         "files": [
           "docs/마케팅/SNS_계정_전체목록_20260919.md"
         ],
-        "executedAt": "2026-12-03T11:48:09.513Z",
+        "executedAt": "2026-12-03T12:16:15.698Z",
         "classification": "로컬 계정·제작 기록 및 확장 계획",
         "filters": [
           "전체 실시간 SNS 조회 아님 · 11-09 YouTube 전환 메뉴 24채널의 Google 연결, Behance Google 재로그인과 Pinterest·Naver Clip의 현재 소유자 세션·로그인 ID를 확인. 나머지는 09-14~11-09 연결·복구·개설 기록 대조. 모든 채널에 새 로그인을 한 결과가 아님."

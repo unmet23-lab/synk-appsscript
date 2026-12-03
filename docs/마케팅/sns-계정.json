@@ -232,8 +232,8 @@
       "platform": "youtube",
       "loginAlias": "unmet23",
       "loginVerifiedAt": "2026-10-02",
-      "publisher": "manual-only",
-      "connection": "web-owner-created-api-not-verified",
+      "publisher": "direct-after-connection",
+      "connection": "workspace-youtube-direct-publishing-connected-2026-12-03",
       "creationVerified": true,
       "registrationCompleted": true,
       "profileStatus": "created-current-studio-preparation-unverified-browser-blocked-2026-10-02",
@@ -286,7 +286,7 @@
       "dailyFormatsFrom": {
         "노래": "미정"
       },
-      "postRoute": "youtube-studio",
+      "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
       "metricsRoute": "public-api",
@@ -299,8 +299,8 @@
       "platform": "youtube",
       "loginAlias": "unmet23",
       "loginVerifiedAt": "2026-10-02",
-      "publisher": "manual-only",
-      "connection": "web-owner-created-api-not-verified",
+      "publisher": "direct-after-connection",
+      "connection": "workspace-youtube-direct-publishing-connected-2026-12-03",
       "creationVerified": true,
       "registrationCompleted": true,
       "profileStatus": "complete-all-profile-fields-publicly-verified-2026-10-02",
@@ -377,7 +377,7 @@
       "dailyFormatsFrom": {
         "노래": "미정"
       },
-      "postRoute": "youtube-studio",
+      "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
       "metricsRoute": "public-api",
@@ -1559,8 +1559,8 @@
       "expectedChannelTitle": "SYNK LAB Japan | 楽しい韓国語",
       "loginAlias": "77yuhbs",
       "loginVerifiedAt": "2026-09-20",
-      "publisher": "manual-only",
-      "connection": "web-login-verified-api-not-verified",
+      "publisher": "direct-after-connection",
+      "connection": "workspace-youtube-direct-publishing-connected-2026-12-03",
       "profileStatus": "localized-bio-and-white-felt-glass-banner-v2-preserved; kkamong-open-eyes-profile-v4-publicly-verified-2026-09-20; name-handle-website-existing-video-preserved",
       "profileCopy": "온라인마케팅지도/jp-vn-profile/copy.json",
       "profileEvidence": "온라인마케팅지도/jp-vn-profile/publication.json",
@@ -1582,7 +1582,7 @@
       "dailyFormatsFrom": {
         "노래": "미정"
       },
-      "postRoute": "youtube-studio",
+      "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
       "metricsRoute": "server",
@@ -1600,8 +1600,8 @@
       "expectedChannelTitle": "SYNK LAB Vietnam | Tiếng Hàn thật vui",
       "loginAlias": "77yuhbs",
       "loginVerifiedAt": "2026-09-20",
-      "publisher": "manual-only",
-      "connection": "web-login-verified-api-not-verified",
+      "publisher": "direct-after-connection",
+      "connection": "workspace-youtube-direct-publishing-connected-2026-12-03",
       "profileStatus": "localized-bio-and-white-felt-glass-banner-v2-preserved; kkamong-open-eyes-profile-v4-publicly-verified-2026-09-20; name-handle-website-mongle-watermark-and-timing-preserved",
       "profileCopy": "온라인마케팅지도/jp-vn-profile/copy.json",
       "profileEvidence": "온라인마케팅지도/jp-vn-profile/publication.json",
@@ -1623,7 +1623,7 @@
       "dailyFormatsFrom": {
         "노래": "미정"
       },
-      "postRoute": "youtube-studio",
+      "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
       "metricsRoute": "server",

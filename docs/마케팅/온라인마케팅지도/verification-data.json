@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T11:48:09.513Z",
+  "generatedAt": "2026-12-03T12:16:15.698Z",
   "sourceAsOf": {
     "registry": "2026-12-03",
     "social": "2026-09-21",
@@ -74,7 +74,7 @@
     },
     {
       "file": "../sns-계정.json",
-      "sha256": "8b5a2068b5a4660e807346ccc2cfc33bb8eff3508b593dbf8865a249307c38fe"
+      "sha256": "58e10057794e63b7acea5ed944aee960de3c34f788683ef2d57d78f56c48c46d"
     },
     {
       "file": "../SNS_계정_전체목록_20260919.md",
