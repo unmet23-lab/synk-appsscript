@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k1",
+ "text": "오~ 고마워요!",
+ "dur": 1.405,
+ "words": [
+  {
+   "text": "오~",
+   "start": 0.02,
+   "end": 0.483
+  },
+  {
+   "text": "고마워요!",
+   "start": 0.624,
+   "end": 1.405
+  }
+ ],
+ "source": {
+  "key": "41874e443c40a402aabe792e67d67ac3",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1203,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "학생에게 선물을 받은 교수님이 감동해서 상자를 꼭 껴안고, 들뜨고 뿌듯한 목소리로 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 468
+ }
+}

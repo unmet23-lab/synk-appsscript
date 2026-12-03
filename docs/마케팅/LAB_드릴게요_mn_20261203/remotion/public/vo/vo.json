@@ -1,0 +1,102 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1203,
+  "lufs": -16
+ },
+ "made": "2026-12-03T12:33:22.590Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "교수님, 이거 줄게!",
+   "dur": 1.477,
+   "syllablesPerSec": 4.74,
+   "src": "m1.wav",
+   "key": "f092ba8332142c6fad3438c1725372c5",
+   "words": 3
+  },
+  {
+   "id": "m2",
+   "text": "이거 줄게요.",
+   "dur": 1.125,
+   "syllablesPerSec": 4.44,
+   "src": "m2.wav",
+   "key": "517752220ced47b803824876d350889f",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "이거 드릴게요!",
+   "dur": 1.023,
+   "syllablesPerSec": 5.87,
+   "src": "m3.wav",
+   "key": "5e55d73a91c942aa1cb4c790e51182d0",
+   "words": 2
+  },
+  {
+   "id": "m3b",
+   "text": "이거, 드릴게요!",
+   "dur": 1.182,
+   "syllablesPerSec": 5.08,
+   "src": "m3b.wav",
+   "key": "7d8c2c88b898ed4c297842c1d224b08b",
+   "words": 2
+  },
+  {
+   "id": "k1",
+   "text": "오~ 고마워요!",
+   "dur": 1.405,
+   "syllablesPerSec": 3.56,
+   "src": "k1.wav",
+   "key": "41874e443c40a402aabe792e67d67ac3",
+   "words": 2
+  },
+  {
+   "id": "m4",
+   "text": "내년에 또 줄게!",
+   "dur": 1.014,
+   "syllablesPerSec": 5.92,
+   "src": "m4.wav",
+   "key": "cc8d2c25471af4c2d489f51d64e154c9",
+   "words": 3
+  },
+  {
+   "id": "m5",
+   "text": "…또 드릴게요!",
+   "dur": 0.931,
+   "syllablesPerSec": 5.37,
+   "src": "m5.wav",
+   "key": "a6132368bf2a8c1aa661485d34601394",
+   "words": 2
+  },
+  {
+   "id": "k2",
+   "text": "흠…",
+   "dur": 0.4,
+   "syllablesPerSec": 2.5,
+   "src": "k2.wav",
+   "key": "63f29e6670d0babe258fbdbda34cfc77",
+   "words": 1
+  },
+  {
+   "id": "k3",
+   "text": "흥…!",
+   "dur": 0.506,
+   "syllablesPerSec": 1.98,
+   "src": "k3.wav",
+   "key": "183d168f9194a41142b4af652f45d03b",
+   "words": 1
+  }
+ ]
+}

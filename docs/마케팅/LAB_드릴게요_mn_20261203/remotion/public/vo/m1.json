@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "교수님, 이거 줄게!",
+ "dur": 1.477,
+ "words": [
+  {
+   "text": "교수님,",
+   "start": 0.02,
+   "end": 0.523
+  },
+  {
+   "text": "이거",
+   "start": 0.764,
+   "end": 0.905
+  },
+  {
+   "text": "줄게!",
+   "start": 0.965,
+   "end": 1.477
+  }
+ ],
+ "source": {
+  "key": "f092ba8332142c6fad3438c1725372c5",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1203,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "종강 날 강의실. 신이 난 학생이 선물 상자를 내밀며 친구한테 말하듯 아무렇지 않게, 밝고 가볍게 말한다.",
+   "next": "어때, 마음에 들지?"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 493
+ }
+}

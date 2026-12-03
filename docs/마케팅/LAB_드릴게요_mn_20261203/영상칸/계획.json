@@ -1,0 +1,110 @@
+{
+  "_예산": 150,
+  "_배우는말": [
+    {
+      "말": "드릴게요",
+      "한글": "이거 드릴게요!",
+      "읽기": "иго дырилгэё!",
+      "뜻": "Танд бэлэг барья!",
+      "초": 3.55,
+      "칸": [
+        "s3",
+        "s3w"
+      ],
+      "음성": [
+        "m3",
+        "m3b"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "jerks its head further away in an offended huff"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "slowly turns back halfway toward Mongle, peeking sideways with one eye open"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "gently nudges the mustard-yellow gift box a little further to the right"
+  },
+  "s3w": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s3w",
+    "key": "slowly puffs up rounder and rounder with pride, chest pushing out"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "swells up even rounder and bigger with pride like a balloon slowly filling"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "hugs the gift box closer to its chest with both small wings and rocks gently"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "bounces up and down twice in a relaxed, carefree way"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "slowly deflates and shrinks smaller like a balloon losing its air"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "its drooping ears lift back up, its tail starts to wag"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "slowly floats straight up from the desk toward the top of the frame"
+  }
+}

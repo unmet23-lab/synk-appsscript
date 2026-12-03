@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3",
+ "text": "이거 드릴게요!",
+ "dur": 1.023,
+ "words": [
+  {
+   "text": "이거",
+   "start": 0.02,
+   "end": 0.181
+  },
+  {
+   "text": "드릴게요!",
+   "start": 0.242,
+   "end": 1.023
+  }
+ ],
+ "source": {
+  "key": "5e55d73a91c942aa1cb4c790e51182d0",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1203,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "학생이 허리를 깊이 숙이고 교수님께 공손하고 또박또박, 밝은 목소리로 말한다.",
+   "next": "한 학기 동안 감사했습니다."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 455
+ }
+}

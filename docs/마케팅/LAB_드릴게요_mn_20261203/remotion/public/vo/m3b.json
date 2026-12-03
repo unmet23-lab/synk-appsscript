@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3b",
+ "text": "이거, 드릴게요!",
+ "dur": 1.182,
+ "words": [
+  {
+   "text": "이거,",
+   "start": 0.02,
+   "end": 0.201
+  },
+  {
+   "text": "드릴게요!",
+   "start": 0.301,
+   "end": 1.182
+  }
+ ],
+ "source": {
+  "key": "7d8c2c88b898ed4c297842c1d224b08b",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 1203,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "외국인 친구도 따라 할 수 있게 공손한 목소리로 한 마디씩 천천히, 자연스럽게 한 번 더 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 462
+ }
+}

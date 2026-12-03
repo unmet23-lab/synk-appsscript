@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "links": [
+    {
+      "brand": "lab",
+      "channels": [
+        "youtube"
+      ],
+      "languages": [
+        "en"
+      ],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": [
+        "youtube"
+      ],
+      "languages": [
+        "mn"
+      ],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": [
+        "instagram"
+      ],
+      "languages": [
+        "en"
+      ],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": [
+        "instagram"
+      ],
+      "languages": [
+        "mn"
+      ],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": [
+        "facebook"
+      ],
+      "languages": [
+        "en"
+      ],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": [
+        "facebook"
+      ],
+      "languages": [
+        "mn"
+      ],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": [
+        "tiktok"
+      ],
+      "languages": [
+        "en"
+      ],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": [
+        "tiktok"
+      ],
+      "languages": [
+        "mn"
+      ],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": [
+        "telegram"
+      ],
+      "languages": [
+        "en"
+      ],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": [
+        "telegram"
+      ],
+      "languages": [
+        "mn"
+      ],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "synkbrief",
+      "channels": [
+        "youtube"
+      ],
+      "languages": [
+        "ko"
+      ],
+      "url": "https://synk.im/shift/ai-one-task/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "synkbrief",
+      "channels": [
+        "instagram"
+      ],
+      "languages": [
+        "ko"
+      ],
+      "url": "https://synk.im/shift/ai-one-task/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "synkbrief",
+      "channels": [
+        "tiktok"
+      ],
+      "languages": [
+        "ko"
+      ],
+      "url": "https://synk.im/shift/ai-one-task/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "yuhobuilds",
+      "channels": [
+        "youtube"
+      ],
+      "languages": [
+        "ko"
+      ],
+      "url": "https://synk.im/shift/ai-one-task/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "yuhobuilds",
+      "channels": [
+        "instagram"
+      ],
+      "languages": [
+        "ko"
+      ],
+      "url": "https://synk.im/shift/ai-one-task/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "shift_blog",
+      "channels": [
+        "naver-blog"
+      ],
+      "languages": [
+        "ko"
+      ],
+      "url": "https://synk.im/shift/ai-one-task/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    }
+  ]
+}

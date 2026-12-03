@@ -1,0 +1,19 @@
+{
+ "id": "02-youtube-mn",
+ "brand": "LAB",
+ "platform": "youtube",
+ "account": "@synkkorean",
+ "format": "shorts",
+ "language": "mn",
+ "audioLanguage": "mn",
+ "title": "Багшдаа «줄게» биш «드릴게요» — бэлэг барихдаа хэлэх солонгос үг 🎁",
+ "caption": "Багшдаа бэлэг өгөхдөө солонгосоор юу гэх вэ? 🎁\n\n이거 줄게 (иго жулгэ) = Үүнийг чамд өгье — найздаа\n이거 줄게요 (иго жулгэё) = Үүнийг танд өгье — эелдгээр\n이거 드릴게요 (иго дырилгэё) = Энэ бэлгийг танд барья — багш, ахмад хүнд ✓\n\n💡 Ахмад хүнд юм өгөхдөө «주다» биш «드리다» гэж хэлдэг. Монголоор «бэлэг өгөх» биш «бэлэг барих» гэдэгтэй төстэй.\n\nУлирлын сүүлийн хичээл дээр багшдаа бэлэг барих гэж байгаа найздаа илгээгээрэй.\nТа багшдаа бэлэг барьж үзсэн үү? Ямар бэлэг барьсан бэ? 👇\n\nБид SYNK LAB — монгол сурагч, оюутнуудад солонгос хэл заадаг баг.\n📣 SYNK 2027 оны 2-р сард албан ёсоор нээгдэнэ. Урьдчилан бүртгүүлэх: synk.im/reserve/?from=lab-mn\n#солонгосхэл #한국어 #learnkorean #mongolia",
+ "pinnedComment": "Та багшдаа бэлэг барьж үзсэн үү? Ямар бэлэг барьсан бэ? 👇",
+ "madeForKids": false,
+ "alteredContent": false,
+ "alt": [
+  "A needle-felt miniature comedy in a small Korean university lecture room on the last day of the winter term. Mongle, a coral felt blob mascot with no arms or legs, gives a gift box to Professor Kkamong, a small brown felt baby dragon with green wings, a tiny navy bow tie and a square academic cap. 교수님, 이거 줄게! (casual) makes Kkamong turn away in a huff; 이거 줄게요. (polite but plain) gets one peeking eye; with a deep bow, 이거 드릴게요! (honorific — I will give this to you) makes Kkamong puff up like a balloon with pride and hug the box: 오~ 고마워요! Relieved, Mongle says 내년에 또 줄게! (casual again) and Kkamong deflates like a balloon. Mongle bows flat: …또 드릴게요! and Kkamong swells so much it floats up to the ceiling hugging the box. End band: to a friend 줄게, to a teacher 드릴게요."
+ ],
+ "_비고": "video.mp4 = 01-ig-fb-mn/video.mp4. 몽골 채널 판(11-21 유호님 @synkkorean을 몽골 채널로). 합성 표시: 켜지 않음 — 펠트 미니어처 장면(GPT 이미지 + Flow 영상)은 꾸민 인형 장면이고 실제 사람 · 사건을 흉내 내지 않으며, 목소리는 특정인이 아닌 TTS.",
+ "version": "m97-mn-v1"
+}

@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k3",
+ "text": "흥…!",
+ "dur": 0.506,
+ "words": [
+  {
+   "text": "흥…!",
+   "start": 0.05,
+   "end": 0.173
+  }
+ ],
+ "source": {
+  "key": "183d168f9194a41142b4af652f45d03b",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1203,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "학생이 다시 반말을 하자 기분이 확 상한 교수님이 바람 빠지듯 시무룩해지며 토라진 콧소리를 낸다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 495
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5",
+ "text": "…또 드릴게요!",
+ "dur": 0.931,
+ "words": [
+  {
+   "text": "…또",
+   "start": 0.02,
+   "end": 0.122
+  },
+  {
+   "text": "드릴게요!",
+   "start": 0.223,
+   "end": 0.931
+  }
+ ],
+ "source": {
+  "key": "a6132368bf2a8c1aa661485d34601394",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1203,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "아차 싶어 몸을 납작 숙인 학생이 머쓱하게 웃으며, 공손하게 고쳐 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 511
+ }
+}
