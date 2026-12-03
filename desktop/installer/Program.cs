@@ -22,21 +22,24 @@ namespace Synk.SignalInstaller
             try
             {
                 Assembly assembly = Assembly.GetExecutingAssembly();
+                string curtainToken;
+                bool curtain = Handoff.IsCurtain(args, out curtainToken);
+                AutomaticArguments automatic = curtain ? null : ParseAutomaticArguments(args);
+                if (automatic != null) { automatic.BeginTrace(startup); automatic.Trace("manifest", "start"); }
                 InstallSpec spec;
                 using (Stream stream = assembly.GetManifestResourceStream("install.json"))
                     spec = (InstallSpec)new DataContractJsonSerializer(typeof(InstallSpec)).ReadObject(stream);
-                // 가림막 방식: 다른 인자가 무엇이든 설치하지 않고 가림막만 그린다. 설치 엔진과 뮤텍스를 쓰지 않는다(1-가 구현 설계 2절)
-                string curtainToken;
-                if (Handoff.IsCurtain(args, out curtainToken)) return Curtain.Run(assembly, spec, curtainToken);
-                AutomaticArguments automatic = ParseAutomaticArguments(args);
+                if (curtain) return Curtain.Run(assembly, spec, curtainToken);
                 if (automatic == null) WaitForUpdatingApplication(args, spec.ExecutableName);
-                else automatic.BeginTrace(startup);
-                SignalProduct product = SignalProduct.ById(spec.Product);
+                else automatic.Trace("manifest", "end");
+                // The window's theme constructs WPF colors. Only the normalized product ID is
+                // needed to take the lock and validate the handoff.
+                string productId = spec.Product == "world" || spec.Product == "messenger" ? spec.Product : "platform";
                 // 제품마다 설치 화면 하나만(플랫폼 안에서 WORLD와 워크스페이스 설치 창을 함께 열 수 있다)
                 long mutexStart = startup.ElapsedMilliseconds;
                 if (automatic != null) automatic.Trace("mutex", "start");
                 bool created;
-                using (Mutex mutex = new Mutex(true, @"Local\SYNK.Signal.Installer." + product.Id + "." + WindowsIdentity.GetCurrent().User.Value, out created))
+                using (Mutex mutex = new Mutex(true, @"Local\SYNK.Signal.Installer." + productId + "." + WindowsIdentity.GetCurrent().User.Value, out created))
                 {
                     // A restored app can request a retry while the prior
                     // installer is finishing its short relaunch verification.
@@ -51,111 +54,152 @@ namespace Synk.SignalInstaller
                     // 실패로 끝난다(앱은 READY 없이 끝난 것을 넘김 실패로 받는다). 요청을 쓰면 사람이 열지 않은 설치기 창이 앞으로 나왔다(0.4.96 검수 B2)
                     if (!created && automatic != null) return 1;
                     // Platform: 도는 설치기(조용히 도는 것 포함)에 창을 보이라고 청하고 끝난다(5절 「설치 화면이 이미 열려 있음」). 청하지 못하면 지금처럼 알린다
-                    if (!created && product.Id == "platform" && ShowRequest.Write(spec.AppId, UpdatingMarker.ReadPid(spec.AppId))) return 0;
-                    if (!created) { MessageBox.Show("이미 " + product.ShortName + " 설치 화면이 열려 있어요.", product.WindowTitle); return 1; }
+                    if (!created && productId == "platform" && ShowRequest.Write(spec.AppId, UpdatingMarker.ReadPid(spec.AppId))) return 0;
+                    if (!created) return AlreadyOpen(productId);
                     bool released = false;
                     Action release = delegate { if (released) return; released = true; mutex.ReleaseMutex(); };
+                    InstallerEngine engine = null;
+                    Exception startupFailure = null;
                     try
                     {
+                        engine = new InstallerEngine(spec, delegate { return assembly.GetManifestResourceStream("backend.exe"); });
                         if (automatic != null)
                         {
                             automatic.Timing.MutexMs = startup.ElapsedMilliseconds - mutexStart;
                             automatic.StartHash(assembly.Location);
+                            if (productId == "platform") automatic.AcceptBeforeWindow(engine, spec);
                         }
                         if (automatic != null) automatic.Trace("fonts", "start");
                         long fontsStart = startup.ElapsedMilliseconds;
                         cache = InstallerEngine.CreatePrivateCache();
-                        ExtractFonts(assembly, cache, product.Id == "platform");
+                        ExtractFonts(assembly, cache, productId == "platform");
                         if (automatic != null)
                         {
                             automatic.WindowStart = startup.ElapsedMilliseconds;
-                            automatic.Timing.FontsMs = automatic.WindowStart - fontsStart;
+                            if (!automatic.ReadyWritten) automatic.Timing.FontsMs = automatic.WindowStart - fontsStart;
                             automatic.Trace("fonts", "end");
                             automatic.Trace("window", "start");
                         }
-                        InstallerEngine engine = new InstallerEngine(spec, delegate { return assembly.GetManifestResourceStream("backend.exe"); });
-                        Application app = new Application();
-                        // Platform은 검정 구 새 창으로 그린다(검정 구 1-가 ③). WORLD와 Workspace는 아래 지금 창 그대로다
-                        // 설치기 창이 작업 표시줄에서 앱과 같은 단추로 묶이게 앱의 AppUserModelID를 쓴다(1-가 구현 설계 2절 「창의 종류와 닫기」)
-                        if (product.Id == "platform") { try { SetCurrentProcessExplicitAppUserModelID(spec.AppId); } catch (Exception) { } }
-                        if (product.Id == "platform") { RunPlatform(app, engine, spec, cache, product, automatic, assembly, release); return 0; }
-                        SignalWindow window = new SignalWindow(cache, spec.Version, product, automatic != null);
-                        if (automatic != null) automatic.Trace("windowConstructed", "end");
-                        if (automatic == null) window.SetInstalled(Directory.Exists(Environment.ExpandEnvironmentVariables(spec.InstallDirectory)));
-                        // 수동 준비 화면만 미리 검사한다. 자동 업데이트는 등록 경로가 지정 경로와 같아야 하고
-                        // PrepareAutomaticUpdate에서 미완료 거래까지 확인하므로 여기서 그 거래를 다시 검사할 필요가 없다.
-                        window.SetInstallLocation(automatic == null ? PreviewDirectory(engine, spec) :
-                            Environment.ExpandEnvironmentVariables(spec.InstallDirectory), spec.MinFreeBytes);
-                        if (automatic != null)
-                        {
-                            bool started = false;
-                            window.Loaded += async delegate
-                            {
-                                if (started) return; started = true;
-                                automatic.WindowPrepared();
-                                try
-                                {
-                                    AutomaticUpdateResult result = await Task.Factory.StartNew(delegate
-                                    {
-                                        using (AutomaticUpdateSession request = automatic.Prepare(engine))
-                                        {
-                                            automatic.Acknowledge();
-                                            return engine.InstallAutomaticUpdate(request, delegate(InstallProgress progress) { window.Dispatcher.Invoke(delegate { window.ShowProgress(progress); }); });
-                                        }
-                                    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-                                    // Updated but not reopened: keep the finished window so its
-                                    // open button can start the new version.
-                                    if (result.Updated) { window.ShowComplete(); if (result.Relaunched) window.Close(); }
-                                    else
-                                    {
-                                        // Not updated. Unless restored and relaunched (closed
-                                        // below), the files may have changed, so the window
-                                        // must not promise a retry.
-                                        // Restored: the previous version is in place, so the window says the app is unchanged.
-                                        window.ShowAutomaticFailure(result.Message, result.Restored);
-                                        // The restored app owns the failure/retry
-                                        // gate. Release this installer's mutex so
-                                        // retry does not require closing two UIs.
-                                        if (result.Restored && result.Relaunched) window.Close();
-                                    }
-                                }
-                                catch (Exception error)
-                                {
-                                    Console.WriteLine("SYNK_UPDATE_FAILED " + automatic.Token); Console.Out.Flush();
-                                    // Thrown before any file changed: the running app stays as it was.
-                                    engine.RecordUpdateFailure(null, "before-update", "unchanged", error, null);
-                                    var blocked = error as InstallFailure;
-                                    window.ShowAutomaticFailure(error.Message, blocked == null || blocked.CanRetry);
-                                }
-                            };
-                        }
-                        window.InstallRequested += async delegate
-                        {
-                            window.ShowProgress(new InstallProgress(InstallStage.Preparing, "설치를 준비해요", "설치할 수 있는지 확인해요.", null));
-                            try
-                            {
-                                await Task.Run(delegate
-                                {
-                                    engine.Install(delegate(InstallProgress progress)
-                                    { window.Dispatcher.Invoke(delegate { window.ShowProgress(progress); }); });
-                                });
-                                window.ShowComplete();
-                            }
-                            catch (Exception error) { var failure=error as InstallFailure;window.ShowFailure(error.Message,failure==null||failure.CanRetry); }
-                        };
-                        window.LaunchRequested += delegate
-                        {
-                            try { engine.Launch(); window.Close(); }
-                            catch (Exception error) { window.ShowFailure(error.Message); }
-                        };
-                        app.Run(window);
-                        return 0;
+                        return RunWindow(engine, spec, cache, automatic, assembly, release);
                     }
-                    finally { release(); }
+                    catch (Exception error)
+                    {
+                        startupFailure = error;
+                        if (automatic != null && productId == "platform" && automatic.HasUnclaimedSession)
+                        {
+                            // An exited caller or a closed READY pipe cannot accept a handoff. If it did
+                            // accept, FinishStartup owns recovery until the installer worker takes over.
+                            if (!automatic.ReadyWritten) engine.RecordUpdateFailure(null, "handoff", "unchanged", error, null);
+                            return 1;
+                        }
+                        if (automatic != null && engine != null)
+                            engine.RecordUpdateFailure(null, "window", automatic.ReadyWritten ? "unknown" : "unchanged", error, null);
+                        throw;
+                    }
+                    finally
+                    {
+                        try { if (automatic != null && productId == "platform") automatic.FinishStartup(engine, spec.AppId, startupFailure); }
+                        finally { release(); }
+                    }
                 }
             }
-            catch (Exception error) { MessageBox.Show("설치 화면을 열지 못했어요.\n" + error.Message, "SYNK 설치", MessageBoxButton.OK, MessageBoxImage.Error); return 1; }
+            catch (Exception error)
+            {
+                try { Console.Error.WriteLine(error); } catch (IOException) { }
+                MessageBox.Show("설치 화면을 열지 못했어요. 문제가 계속되면 SYNK에 알려 주세요.", "SYNK 설치", MessageBoxButton.OK, MessageBoxImage.Error);
+                return 1;
+            }
             finally { if (cache != null) try { Directory.Delete(cache, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+
+        static int AlreadyOpen(string productId)
+        {
+            SignalProduct product = SignalProduct.ById(productId);
+            MessageBox.Show("이미 " + product.ShortName + " 설치 화면이 열려 있어요.", product.WindowTitle);
+            return 1;
+        }
+
+        static int RunWindow(InstallerEngine engine, InstallSpec spec, string cache,
+            AutomaticArguments automatic, Assembly assembly, Action release)
+        {
+            if (automatic != null) automatic.Trace("uiConstruct", "start");
+            SignalProduct product = SignalProduct.ById(spec.Product);
+            Application app = new Application();
+            // Platform은 검정 구 새 창으로 그린다(검정 구 1-가 ③). WORLD와 Workspace는 아래 지금 창 그대로다
+            // 설치기 창이 작업 표시줄에서 앱과 같은 단추로 묶이게 앱의 AppUserModelID를 쓴다(1-가 구현 설계 2절 「창의 종류와 닫기」)
+            if (product.Id == "platform") { try { SetCurrentProcessExplicitAppUserModelID(spec.AppId); } catch (Exception) { } }
+            if (product.Id == "platform") { RunPlatform(app, engine, spec, cache, product, automatic, assembly, release); return 0; }
+            SignalWindow window = new SignalWindow(cache, spec.Version, product, automatic != null);
+            if (automatic != null) automatic.Trace("uiConstruct", "end");
+            if (automatic == null) window.SetInstalled(Directory.Exists(Environment.ExpandEnvironmentVariables(spec.InstallDirectory)));
+            // 수동 준비 화면만 미리 검사한다. 자동 업데이트는 등록 경로가 지정 경로와 같아야 하고
+            // PrepareAutomaticUpdate에서 미완료 거래까지 확인하므로 여기서 그 거래를 다시 검사할 필요가 없다.
+            window.SetInstallLocation(automatic == null ? PreviewDirectory(engine, spec) :
+                Environment.ExpandEnvironmentVariables(spec.InstallDirectory), spec.MinFreeBytes);
+            if (automatic != null)
+            {
+                bool started = false;
+                window.Loaded += async delegate
+                {
+                    if (started) return; started = true;
+                    automatic.WindowPrepared();
+                    try
+                    {
+                        AutomaticUpdateResult result = await Task.Factory.StartNew(delegate
+                        {
+                            using (AutomaticUpdateSession request = automatic.Prepare(engine))
+                            {
+                                automatic.Acknowledge(request);
+                                return engine.InstallAutomaticUpdate(request, delegate(InstallProgress progress) { window.Dispatcher.Invoke(delegate { window.ShowProgress(progress); }); });
+                            }
+                        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                        // Updated but not reopened: keep the finished window so its
+                        // open button can start the new version.
+                        if (result.Updated) { window.ShowComplete(); if (result.Relaunched) window.Close(); }
+                        else
+                        {
+                            // Not updated. Unless restored and relaunched (closed
+                            // below), the files may have changed, so the window
+                            // must not promise a retry.
+                            // Restored: the previous version is in place, so the window says the app is unchanged.
+                            window.ShowAutomaticFailure(result.Message, result.Restored);
+                            // The restored app owns the failure/retry
+                            // gate. Release this installer's mutex so
+                            // retry does not require closing two UIs.
+                            if (result.Restored && result.Relaunched) window.Close();
+                        }
+                    }
+                    catch (Exception error)
+                    {
+                        Console.WriteLine("SYNK_UPDATE_FAILED " + automatic.Token); Console.Out.Flush();
+                        // Thrown before any file changed: the running app stays as it was.
+                        engine.RecordUpdateFailure(null, "before-update", "unchanged", error, null);
+                        var blocked = error as InstallFailure;
+                        window.ShowAutomaticFailure(error.Message, blocked == null || blocked.CanRetry);
+                    }
+                };
+            }
+            window.InstallRequested += async delegate
+            {
+                window.ShowProgress(new InstallProgress(InstallStage.Preparing, "설치를 준비해요", "설치할 수 있는지 확인해요.", null));
+                try
+                {
+                    await Task.Run(delegate
+                    {
+                        engine.Install(delegate(InstallProgress progress)
+                        { window.Dispatcher.Invoke(delegate { window.ShowProgress(progress); }); });
+                    });
+                    window.ShowComplete();
+                }
+                catch (Exception error) { var failure=error as InstallFailure;window.ShowFailure(error.Message,failure==null||failure.CanRetry); }
+            };
+            window.LaunchRequested += delegate
+            {
+                try { engine.Launch(); window.Close(); }
+                catch (Exception error) { window.ShowFailure(error.Message); }
+            };
+            app.Run(window);
+            return 0;
         }
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
@@ -185,20 +229,21 @@ namespace Synk.SignalInstaller
             // 앱이 끝낸 가림막은 캐시를 지우지 못한다. 주인 없는 가림막 캐시를 지운다(2절 가림막 8번)
             if (automatic == null) Handoff.CleanupOrphanCurtainCaches();
             OrbWindow window = new OrbWindow(cache, spec.Version, product);
-            if (automatic != null) automatic.Trace("windowConstructed", "end");
+            if (automatic != null) automatic.Trace("uiConstruct", "end");
             if (automatic == null) window.SetInstalled(Directory.Exists(Environment.ExpandEnvironmentVariables(spec.InstallDirectory)));
-            else window.Orb.AwaitingReady = true;
+            else window.Orb.AwaitingReady = !automatic.ReadyWritten;
             // 성공한 설치와 업데이트의 단계 시각(3절). 설치기가 일을 시작한 때부터 잰다
             Stopwatch workClock = new Stopwatch();
             StageTiming timing = new StageTiming { Version = spec.Version, ReadyTiming = automatic == null ? null : automatic.Timing };
             Action<InstallProgress> report = delegate(InstallProgress progress)
             {
                 try { string name = progress.Stage.ToString(); lock (timing) if (!timing.Stages.Exists(mark => mark.Stage == name)) timing.Stages.Add(new StageMark { Stage = name, Ms = workClock.ElapsedMilliseconds }); } catch (Exception) { }
-                window.Dispatcher.Invoke(delegate { window.ShowProgress(progress); });
+                object shown = window.Dispatcher.Invoke(new Func<bool>(delegate { window.ShowProgress(progress); return true; }));
+                if (!Object.Equals(shown, true)) throw new InvalidOperationException("업데이트 진행 상황을 표시할 수 없어요.");
             };
             Action<string> timed = delegate(string kind) { try { timing.Kind = kind; timing.TotalMs = workClock.ElapsedMilliseconds; Handoff.WriteStageTiming(spec.AppId, timing); } catch (Exception) { } };
             // 넘김 쪽지(6절): 앱 창의 자리와 보이는 상태, 가림막에 알릴 이벤트. 토큰, 앱 프로세스 번호, 판 번호가 모두 맞을 때만 읽는다
-            HandoffNote note = automatic != null ? Handoff.ReadHandoff(spec.AppId, automatic.Token, automatic.ParentId, spec.Version) : null;
+            HandoffNote note = automatic != null ? automatic.Note : null;
             IntPtr curtainWindow = note != null && note.CurtainEvent != null ? CurtainWindow.Find(assembly.Location) : IntPtr.Zero;
             // 조용한 업데이트(2절): 앱의 모든 창이 숨었거나 최소화였고 쓰다 만 초안이 없었다. 창을 만들되 보이지 않고, 사람이 알아야 할 끝에서만 보인다
             bool quiet = note != null && note.Quiet;
@@ -215,12 +260,11 @@ namespace Synk.SignalInstaller
                 if (arrival != null) Handoff.WriteArrival(spec.AppId, arrival);
             };
             // 「바꾸는 중」 표시(장치 1): READY 뒤에 쥐고, 앱을 켜거나 창을 보이기 앞에 놓는다
-            UpdatingMarker marker = null;
-            Action releaseMarker = delegate { UpdatingMarker held = Interlocked.Exchange(ref marker, null); if (held != null) held.Release(); };
+            Action releaseMarker = delegate { if (automatic != null) automatic.ReleaseMarker(); };
             // 창 보이기 요청: 바꾸는 동안 사람이 켠 앱이나 둘째 설치기가 쓴다. 남은 요청은 지우고 0.5초마다 본다
             int myPid; using (Process self = Process.GetCurrentProcess()) myPid = self.Id;
-            DateTime startedUtc = DateTime.UtcNow;
-            ShowRequest.Clear(spec.AppId);
+            DateTime startedUtc = automatic == null ? DateTime.UtcNow : automatic.RequestsSince;
+            if (automatic == null) ShowRequest.Clear(spec.AppId);
             Action reveal = delegate
             {
                 arrivalVisibility = "front";
@@ -259,20 +303,26 @@ namespace Synk.SignalInstaller
                 if (note.CurtainEvent != null || note.Behind) window.ShowActivated = false;
                 window.SourceInitialized += delegate { window.PlacePhysical(note, curtainWindow); };
             }
-            bool rendered = false, readySeen = false, curtainReleased = false;
+            bool rendered = false, readySeen = automatic != null && automatic.ReadyWritten, curtainReleased = false;
             Action releaseCurtain = delegate
             {
                 if (curtainReleased || !rendered || !readySeen) return;
                 curtainReleased = true;
                 if (note == null || note.CurtainEvent == null) return;
-                try { using (EventWaitHandle done = EventWaitHandle.OpenExisting(note.CurtainEvent)) done.Set(); } catch (Exception) { }
+                try { using (EventWaitHandle done = EventWaitHandle.OpenExisting(note.CurtainEvent)) if (done.Set()) automatic.Trace("curtain", "released"); } catch (Exception) { }
                 if (!note.Behind) { try { window.Activate(); } catch (InvalidOperationException) { } }
             };
             window.ContentRendered += delegate
             {
                 if (note != null) window.StackBelow(curtainWindow);
-                if (note != null && note.CurtainEvent != null)
-                    window.Orb.AfterContentRendered(delegate { rendered = true; releaseCurtain(); });
+                if (automatic != null && !rendered)
+                    window.Orb.AfterContentRendered(delegate
+                    {
+                        if (rendered) return;
+                        rendered = true;
+                        automatic.Trace("firstFrame", "presented");
+                        releaseCurtain();
+                    });
             };
             Func<Task> handOver = async delegate
             {
@@ -294,31 +344,56 @@ namespace Synk.SignalInstaller
                 again.Tick += delegate { again.Stop(); window.OpenAgain(); };
                 again.Start();
             };
+            Exception startupFailure = null;
+            Task<AutomaticUpdateResult> engineWork = null;
             if (automatic != null)
             {
                 bool started = false;
+                // A presentation callback can fail while the installer worker is backing up or
+                // restoring files. Keep pumping its Dispatcher calls until the transaction settles.
+                int loggedPresentationFailure = 0;
+                app.DispatcherUnhandledException += delegate(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs error)
+                {
+                    if (!automatic.ReadyWritten || engineWork == null || engineWork.IsCompleted || automatic.HasUnclaimedSession) return;
+                    error.Handled = true;
+                    if (Interlocked.Exchange(ref loggedPresentationFailure, 1) != 0) return;
+                    engine.RecordUpdateFailure(null, "window", "update-in-progress", error.Exception, null);
+                };
                 Func<Task> automaticWork = async delegate
                 {
                     if (started) return; started = true;
-                    window.BeginAutomatic(note != null, note != null ? note.Cut : 0.5);
-                    automatic.WindowPrepared();
-                    workClock.Start();
-                    Flag ready = new Flag();
                     try
                     {
-                        AutomaticUpdateResult result = await Task.Factory.StartNew(delegate
+                        window.BeginAutomatic(note != null, note != null ? note.Cut : 0.5);
+                        automatic.WindowPrepared();
+                        workClock.Start();
+                        bool early = automatic.ReadyWritten;
+                        Action presentWaiting = delegate { report(InstallerEngine.WaitingForAppProgress()); };
+                        engineWork = Task.Factory.StartNew(delegate
                         {
-                            using (AutomaticUpdateSession request = automatic.Prepare(engine))
+                            using (AutomaticUpdateSession request = automatic.Prepare(engine, presentWaiting))
                             {
-                                automatic.Acknowledge();
-                                ready.Value = true;
+                                if (!early)
+                                {
+                                    presentWaiting();
+                                    automatic.AcceptPlatform(spec.AppId, request);
+                                    window.Dispatcher.BeginInvoke(new Action(delegate { window.Orb.AwaitingReady = false; readySeen = true; releaseCurtain(); }));
+                                }
                                 kept = request;
-                                marker = UpdatingMarker.Hold(spec.AppId, product.Id);
-                                // 첫 장을 그린 뒤 READY를 썼으면 가림막에 끝나라고 알린다(2절 가림막 6번)
-                                window.Dispatcher.BeginInvoke(new Action(delegate { window.Orb.AwaitingReady = false; readySeen = true; releaseCurtain(); }));
-                                return engine.InstallAutomaticUpdate(request, report);
+                                return engine.InstallAutomaticUpdate(request, delegate(InstallProgress progress)
+                                {
+                                    if (progress.Stage == InstallStage.WaitingForApp) return;
+                                    try { report(progress); }
+                                    catch (Exception error)
+                                    {
+                                        // Presentation is best-effort once the engine owns a transaction.
+                                        if (Interlocked.Exchange(ref loggedPresentationFailure, 1) == 0)
+                                            engine.RecordUpdateFailure(null, "window", "update-in-progress", error, null);
+                                    }
+                                });
                             }
                         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                        AutomaticUpdateResult result = await engineWork;
                         // 엔진이 끝 상태에 이르렀다. 표시는 어느 끝에서도 쥐지 않는다(사람을 기다리는 끝에서도 창을 보이기 전에 놓는다)
                         releaseMarker();
                         if (result.Updated && result.Relaunched) { timed("update"); if (revealed) await window.FinishCut(); await handOver(); }
@@ -335,19 +410,19 @@ namespace Synk.SignalInstaller
                     }
                     catch (Exception error)
                     {
-                        Console.WriteLine("SYNK_UPDATE_FAILED " + automatic.Token); Console.Out.Flush();
+                        if (automatic.HasUnclaimedSession) { startupFailure = error; finish(); return; }
+                        if (!automatic.ReadyWritten) { Console.WriteLine("SYNK_UPDATE_FAILED " + automatic.Token); Console.Out.Flush(); }
                         window.Orb.AwaitingReady = false;
                         // Thrown before any file changed: the running app stays as it was.
                         engine.RecordUpdateFailure(null, "before-update", "unchanged", error, null);
                         InstallFailure blocked = error as InstallFailure;
                         // READY 전: 앱이 실패를 받아 창을 다시 만든다. 막힌 상태만 안내를 맨 위에 남기고 나머지는 닫는다(2절 가림막 7번)
                         releaseMarker();
-                        if (!ready.Value) { if (blocked != null && !blocked.CanRetry) { reveal(); window.ShowBlocked(error); } else finish(); }
+                        if (!automatic.ReadyWritten) { if (blocked != null && !blocked.CanRetry) { reveal(); window.ShowBlocked(error); } else finish(); }
                         else { reveal(); window.ShowAutomaticError(error); }
                     }
                 };
-                // Show creates the visible window before the dispatcher loop below. Start validation
-                // ahead of layout/render callbacks. The curtain still waits for both READY and the first frame.
+                // Claim the validated session on the worker only once the presentation is available.
                 window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send,
                     new Action(async delegate { await automaticWork(); }));
             }
@@ -385,9 +460,29 @@ namespace Synk.SignalInstaller
                 catch (Exception error) { gate.LaunchFailed(); window.ShowLaunchFailure(error); return; }
                 await handOver();
             };
-            if (revealed) window.Show();
-            app.Run();
-            requests.Stop();
+            try
+            {
+                if (revealed)
+                {
+                    if (automatic != null) automatic.Trace("show", "start");
+                    window.Show();
+                    if (automatic != null) automatic.Trace("show", "end");
+                }
+                app.Run();
+            }
+            finally
+            {
+                requests.Stop();
+                if (engineWork != null && !engineWork.IsCompleted)
+                {
+                    // No UI loop remains. Cancel pending Dispatcher.Invoke calls before joining the
+                    // worker. Keep both the product mutex and the updating marker until it settles.
+                    if (!app.Dispatcher.HasShutdownStarted) app.Dispatcher.InvokeShutdown();
+                    engineWork.GetAwaiter().GetResult();
+                }
+            }
+            if (startupFailure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(startupFailure).Throw();
+            if (automatic != null && automatic.HasUnclaimedSession) throw new InvalidOperationException("업데이트 화면을 열지 못했어요.");
             releaseMarker();
             // 끝나기 직전에 요청을 한 번 더 본다. 표시를 놓는 순간이나 앱을 켜기 시작한 뒤에 사람이 켠 앱의 요청이 버려지지 않게, 앱을 한 번 더 켜서 창을 부르게 한다.
             // 앱 켜기를 실제로 넘긴 길에서만 켠다. 켜지 못한 실패 창을 사람이 닫았는데 앱을 켜면 안 된다(0.4.96 검수 B2)
@@ -533,7 +628,73 @@ namespace Synk.SignalInstaller
             internal long WindowStart;
             Stopwatch startup;
             Task<string> installerHash;
+            string wrapperPath;
             bool trace;
+            internal bool ReadyWritten { get; private set; }
+            internal HandoffNote Note { get; private set; }
+            internal DateTime RequestsSince { get; private set; }
+            AutomaticUpdateSession accepted;
+            internal bool HasUnclaimedSession { get { return accepted != null; } }
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo validationFailure;
+            UpdatingMarker marker;
+
+            internal void AcceptBeforeWindow(InstallerEngine engine, InstallSpec spec)
+            {
+                Note = Handoff.ReadHandoff(spec.AppId, Token, ParentId, spec.Version);
+                RequestsSince = DateTime.UtcNow;
+                ShowRequest.Clear(spec.AppId);
+                try { accepted = Validate(engine, true); }
+                catch (Exception error)
+                {
+                    validationFailure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
+                    return;
+                }
+                // An interrupted transaction needs the existing settlement and its recovery UI.
+                if (accepted != null) AcceptPlatform(spec.AppId, accepted);
+            }
+
+            internal void AcceptPlatform(string appId, AutomaticUpdateSession session)
+            {
+                if (ReadyWritten) return;
+                Acknowledge(session);
+                marker = UpdatingMarker.Hold(appId, "platform");
+            }
+
+            internal void ReleaseMarker()
+            {
+                UpdatingMarker held = Interlocked.Exchange(ref marker, null);
+                if (held != null) held.Release();
+            }
+
+            internal void FinishStartup(InstallerEngine engine, string appId, Exception failure)
+            {
+                AutomaticUpdateSession unused = Interlocked.Exchange(ref accepted, null);
+                try
+                {
+                    if (unused == null || !ReadyWritten) return;
+                    failure = failure ?? new InvalidOperationException("업데이트 화면을 열지 못했어요.");
+                    engine.RecordUpdateFailure(unused.Version, "window-startup", "unchanged", failure, null);
+                    int pid; using (Process self = Process.GetCurrentProcess()) pid = self.Id;
+                    bool requested = false;
+                    ArrivalNote published = null;
+                    engine.BeforeLaunch = delegate(string kind, string version)
+                    {
+                        ReleaseMarker();
+                        requested = ShowRequest.Take(appId, pid, RequestsSince);
+                    };
+                    try {
+                        engine.ReopenAfterStartupFailure(unused, 60000,
+                            delegate { published = Handoff.WriteStartupArrival(appId, Note, unused.Version, pid, RequestsSince, requested); },
+                            delegate { Handoff.CancelStartupArrival(appId, published); });
+                    }
+                    catch (Exception recovery) { engine.RecordUpdateFailure(unused.Version, "window-relaunch", "unchanged", recovery, failure); }
+                }
+                finally
+                {
+                    if (unused != null) unused.Dispose();
+                    ReleaseMarker();
+                }
+            }
 
             internal void BeginTrace(Stopwatch clock)
             {
@@ -541,50 +702,91 @@ namespace Synk.SignalInstaller
                 trace = Environment.GetEnvironmentVariable("SYNK_INSTALLER_TRACE_READY") == "1";
             }
 
-            internal void Trace(string stage, string state)
+            internal void Trace(string stage, string state, long? cpuMs = null)
             {
                 if (!trace) return;
-                try { Console.Error.WriteLine("SYNK_UPDATE_READY_STAGE ms={0} stage={1} event={2}", startup.ElapsedMilliseconds, stage, state); }
+                try { Console.Error.WriteLine("SYNK_UPDATE_READY_STAGE ms={0} stage={1} event={2}{3}", startup.ElapsedMilliseconds, stage, state,
+                    cpuMs.HasValue ? " cpuMs=" + cpuMs.Value : ""); }
                 catch (Exception) { }
+            }
+
+            [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+            [DllImport("kernel32.dll")] static extern bool GetThreadTimes(IntPtr thread, out long created, out long exited, out long kernel, out long user);
+            static long? ThreadCpuTicks()
+            {
+                long created, exited, kernel, user;
+                return GetThreadTimes(GetCurrentThread(), out created, out exited, out kernel, out user) ? (long?)(kernel + user) : null;
             }
 
             internal void StartHash(string executable)
             {
-                // Only this immutable loaded wrapper is read concurrently with WPF startup. The caller,
-                // registered install, pending transaction and installed hashes are still checked just before READY.
+                wrapperPath = executable;
+                // Overlap the full wrapper read with handoff-note I/O. WORLD and Workspace also load their window concurrently.
                 installerHash = Task.Factory.StartNew(delegate
                 {
                     Trace("installerHash", "start");
+                    long? cpuStart = trace ? ThreadCpuTicks() : null;
                     Stopwatch hashClock = Stopwatch.StartNew();
                     string hash = InstallerEngine.HashFile(executable);
                     Timing.InstallerHashMs = hashClock.ElapsedMilliseconds;
-                    Trace("installerHash", "end");
+                    Trace("installerHash", "end", cpuStart.HasValue ? (ThreadCpuTicks() - cpuStart) / TimeSpan.TicksPerMillisecond : null);
                     return hash;
                 }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             }
 
             internal void WindowPrepared()
             {
-                Timing.WindowMs = startup.ElapsedMilliseconds - WindowStart;
+                if (!ReadyWritten) Timing.WindowMs = startup.ElapsedMilliseconds - WindowStart;
                 Trace("window", "end");
             }
 
-            internal AutomaticUpdateSession Prepare(InstallerEngine engine)
+            internal AutomaticUpdateSession Prepare(InstallerEngine engine, Action presentWaiting = null)
+            {
+                if (validationFailure != null) validationFailure.Throw();
+                if (ReadyWritten)
+                {
+                    // The verified session stays available for recovery if the first UI notification fails.
+                    if (presentWaiting != null) presentWaiting();
+                    AutomaticUpdateSession session = Interlocked.Exchange(ref accepted, null);
+                    if (session == null) throw new InvalidOperationException("이미 처리한 업데이트 요청이에요.");
+                    return session;
+                }
+                return Validate(engine, false);
+            }
+
+            AutomaticUpdateSession Validate(InstallerEngine engine, bool beforeWindow)
             {
                 Trace("worker", "start");
-                string hash = installerHash.GetAwaiter().GetResult();
+                Func<string> checkedWrapper = delegate
+                {
+                    string hash;
+                    try { hash = installerHash.GetAwaiter().GetResult(); }
+                    catch (IOException error)
+                    {
+                        if (beforeWindow || !InstallerEngine.IsTemporaryFileLock(error)) throw;
+                        StartHash(wrapperPath);
+                        hash = installerHash.GetAwaiter().GetResult();
+                    }
+                    return hash;
+                };
                 Trace("validation", "start");
-                AutomaticUpdateSession session = engine.PrepareAutomaticUpdate(ParentId, Token, hash,
-                    trace ? (Action)delegate { Trace("validation", "end"); Trace("installedHash", "start"); } : null);
+                Action afterHash = trace ? (Action)delegate { Trace("installedHash", "end"); } : null;
+                Action beforeHash = trace ? (Action)delegate { Trace("validation", "end"); Trace("installedHash", "start"); } : null;
+                AutomaticUpdateSession session = beforeWindow
+                    ? engine.TryPrepareBeforeWindow(ParentId, Token, checkedWrapper, beforeHash, afterHash)
+                    : engine.PrepareAutomaticUpdate(ParentId, Token, checkedWrapper(), beforeHash, afterHash);
+                if (session == null) return null;
                 Timing.InstalledHashMs = session.InstalledHashMilliseconds;
-                Trace("installedHash", "end");
                 return session;
             }
 
-            internal void Acknowledge()
+            internal void Acknowledge(AutomaticUpdateSession session)
             {
+                session.ConfirmParentForReady();
                 Console.WriteLine("SYNK_UPDATE_READY " + Token); Console.Out.Flush();
+                ReadyWritten = true;
                 Timing.TotalMs = startup.ElapsedMilliseconds;
+                Trace("ready", "emit");
                 // The app's protocol is stdout only. Test/diagnostic launchers may also capture stderr.
                 try
                 {

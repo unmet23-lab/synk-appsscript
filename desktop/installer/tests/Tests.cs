@@ -34,6 +34,14 @@ internal static class SignalInstallerTests
     }
     private static readonly List<object> Checks = new List<object>();
     private static readonly List<object> ReadySamples = new List<object>();
+    private sealed class ReadyTraceEvent
+    {
+        public string raw, stage, state;
+        public long parentObservedMs;
+        public long? ms, elapsedMs;
+    }
+    private static readonly System.Text.RegularExpressions.Regex TracePattern = new System.Text.RegularExpressions.Regex(
+        @"^SYNK_UPDATE_READY_STAGE ms=(\d+) stage=(\S+) event=(\S+)(?:\s|$)");
     private static readonly List<InstallStage> ProgressStages = new List<InstallStage>();
     private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
     private static string Root;
@@ -50,12 +58,13 @@ internal static class SignalInstallerTests
     [STAThread]
     private static int Main(string[] args)
     {
+        bool missingFontOnly = args.Length == 2 && args[1] == "--missing-font-check";
         Process held = null;
         string holdDirectory = null;
         string productionBefore = null;
         try
         {
-            Assert(args.Length == 1, "Fixture manifest argument required.");
+            Assert(args.Length == 1 || missingFontOnly, "Fixture manifest argument required.");
             FixtureJson = Path.GetFullPath(args[0]);
             var metadata = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(FixtureJson));
             Fixture = metadata;
@@ -77,6 +86,7 @@ internal static class SignalInstallerTests
             Assert(Path.GetFileName(Path.GetDirectoryName(Root)) == ".tmp", "Fixture must be inside a .tmp directory.");
             Assert(IsInside(Spec.InstallDirectory, Root), "Fixture install path escaped its root.");
             Assert(IsInside(Backend, Root), "Fixture backend escaped its root.");
+            if (missingFontOnly) { RunCountedMissingFontCheck(); return 0; }
             Assert(!Directory.Exists(Spec.InstallDirectory), "Preserve previous test installation.");
             using (var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
             {
@@ -715,6 +725,262 @@ internal static class SignalInstallerTests
                     return new AutomaticUpdateSession { Parent=exited,Directory=Spec.InstallDirectory,Version=Spec.Version,ExecutableSHA256=Hash(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName)),AsarSHA256=Hash(Path.Combine(Spec.InstallDirectory,"resources","app.asar")),Nonce=System.Guid.NewGuid().ToString("N")+System.Guid.NewGuid().ToString("N"),InstallerSHA256=new string('b',64) };
                 };
                 string failureRecord=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Diagnostics",Spec.AppId+".last-update-failure.json");
+                Check("early preparation leaves existing or concurrently published Pending untouched", delegate
+                {
+                    var next = ReadSpec(); next.Version = "0.0.2";
+                    var early = Engine(next);
+                    string pending = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SYNK", "Installer", "Pending", next.Guid + ".txt");
+                    Directory.CreateDirectory(Path.GetDirectoryName(pending));
+                    string guard = pending + ".settling", folder = "early-check-pending";
+                    using (var caller = holdingProcess(folder))
+                    try
+                    {
+                        File.WriteAllText(pending, "previous transaction");
+                        // Opening and disposing the settlement guard would remove it.
+                        File.WriteAllText(guard, "previous guard");
+                        bool hashed = false;
+                        int installerHashWaits = 0;
+                        Func<string> getInstallerHash = delegate { installerHashWaits++; return new string('b',64); };
+                        var deferred = early.TryPrepareBeforeWindow(caller.Id, new string('a',64), getInstallerHash, delegate { hashed = true; });
+                        Assert(deferred == null && installerHashWaits == 0 && !hashed && File.ReadAllText(pending) == "previous transaction" && File.ReadAllText(guard) == "previous guard",
+                            "Speculative preparation settled or entered a previous transaction.");
+                        File.Delete(pending);
+                        Directory.CreateDirectory(pending);
+                        Assert(early.TryPrepareBeforeWindow(caller.Id, new string('a',64), getInstallerHash, null) == null && installerHashWaits == 0, "An unexpected directory at Pending was accepted or waited for the installer hash.");
+                        var obstruction = Caught(delegate { early.PrepareAutomaticUpdate(caller.Id, new string('a',64), new string('b',64), delegate { hashed = true; }); });
+                        Assert(FailureKind.Of(obstruction) == FailureKind.PendingWrite && !hashed && Directory.Exists(pending),
+                            "Window fallback acknowledged a directory where the new Pending marker must go.");
+                        Directory.Delete(pending);
+                        deferred = early.TryPrepareBeforeWindow(caller.Id, new string('a',64), getInstallerHash, delegate { File.WriteAllText(pending, "concurrent transaction"); });
+                        Assert(deferred == null && installerHashWaits == 1 && File.ReadAllText(pending) == "concurrent transaction" && File.ReadAllText(guard) == "previous guard" && !caller.HasExited,
+                            "Pending published during validation was touched or passed early approval.");
+                        File.Delete(pending);
+                        var race = Caught(delegate { early.PrepareAutomaticUpdate(caller.Id, new string('a',64), new string('b',64), delegate { File.WriteAllText(pending, "after window"); }); });
+                        Assert(FailureKind.Of(race) == FailureKind.Pending && File.ReadAllText(pending) == "after window", "Window fallback approved a transaction published during its hashes.");
+                        using (var unreadable = File.Open(pending, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                        {
+                            Assert(early.TryPrepareBeforeWindow(caller.Id, new string('a',64), getInstallerHash, null) == null && installerHashWaits == 1, "Early approval passed a locked marker or waited for the installer hash.");
+                            var blocked = Caught(delegate { early.PrepareAutomaticUpdate(caller.Id, new string('a',64), new string('b',64)); });
+                            Assert(FailureKind.Of(blocked) == FailureKind.Pending, "Window fallback accepted an unreadable marker.");
+                        }
+                        Assert(File.ReadAllText(pending) == "after window", "An unreadable marker changed during settlement.");
+                    }
+                    finally
+                    {
+                        File.WriteAllText(Path.Combine(Root, folder, "stop"), "stop"); caller.WaitForExit(Patience);
+                        if (Directory.Exists(pending)) Directory.Delete(pending);
+                        if (File.Exists(pending)) File.Delete(pending);
+                        if (File.Exists(guard)) File.Delete(guard);
+                    }
+                });
+                Check("early file locks defer to full window validation and an exited caller cannot receive READY", delegate
+                {
+                    var next = ReadSpec(); next.Version = "0.0.2";
+                    var early = Engine(next);
+                    string nonce = new string('a',64), hash = new string('b',64), folder = "early-lock-and-parent";
+                    string archive = Path.Combine(Spec.InstallDirectory, "resources", "app.asar");
+                    using (var caller = holdingProcess(folder))
+                    try
+                    {
+                        foreach (bool byteRange in new[] { false, true })
+                        {
+                            using (var heldArchive = File.Open(archive, FileMode.Open, FileAccess.Read, byteRange ? FileShare.Read : FileShare.None))
+                            {
+                                if (byteRange) heldArchive.Lock(0, 1);
+                                var deferred = early.TryPrepareBeforeWindow(caller.Id, nonce, delegate { return hash; }, null);
+                                Assert(deferred == null, "Early validation cached or approved a transient archive lock.");
+                                var stillHeld = Caught(delegate { early.PrepareAutomaticUpdate(caller.Id, nonce, hash); });
+                                int expectedCode = byteRange ? 33 : 32;
+                                Assert(stillHeld.HResult == unchecked((int)0x80070000) + expectedCode && InstallerEngine.IsTemporaryFileLock(stillHeld),
+                                    "Window validation bypassed a lock or misclassified its error.");
+                            }
+                            using (var retry = early.PrepareAutomaticUpdate(caller.Id, nonce, hash))
+                            {
+                                retry.ConfirmParentForReady();
+                                Assert(retry.AsarSHA256 == Hash(archive), "Window validation did not hash the released archive.");
+                            }
+                        }
+                        var invalid = Caught(delegate { early.TryPrepareBeforeWindow(caller.Id, nonce, delegate { return "invalid"; }, null); });
+                        Assert(invalid is ArgumentException && !InstallerEngine.IsTemporaryFileLock(invalid), "A permanent validation error was deferred.");
+                        using (var beforeWindow = early.TryPrepareBeforeWindow(caller.Id, nonce, delegate { return hash; }, null))
+                        using (var afterWindow = early.PrepareAutomaticUpdate(caller.Id, nonce, hash))
+                        {
+                            beforeWindow.ConfirmParentForReady(); afterWindow.ConfirmParentForReady();
+                            File.WriteAllText(Path.Combine(Root, folder, "stop"), "stop before acknowledgement");
+                            Assert(caller.WaitForExit(Patience), "The fixture caller did not exit before acknowledgement.");
+                            ExpectFailure(beforeWindow.ConfirmParentForReady);
+                            ExpectFailure(afterWindow.ConfirmParentForReady);
+                        }
+                    }
+                    finally { File.WriteAllText(Path.Combine(Root, folder, "stop"), "stop"); caller.WaitForExit(Patience); }
+                });
+                Check("installed hashes finish before the wrapper join and changes during that join prevent READY", delegate
+                {
+                    var next = ReadSpec(); next.Version = "0.0.2";
+                    var early = Engine(next);
+                    string folder = "overlapping-hashes", nonce = new string('a', 64), wrapperHash = new string('b', 64);
+                    string archive = Path.Combine(Spec.InstallDirectory, "resources", "app.asar"), exe = Path.Combine(Spec.InstallDirectory, Spec.ExecutableName);
+                    string pending = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SYNK", "Installer", "Pending", next.Guid + ".txt");
+                    using (var caller = holdingProcess(folder))
+                    try
+                    {
+                        var order = new List<string>();
+                        Action before = delegate { order.Add("hashing"); }, after = delegate { order.Add("hashed"); };
+                        Func<string> join = delegate {
+                            Assert(order.SequenceEqual(new[] { "hashing", "hashed" }), "Waiting for the wrapper serialized the installed hashes.");
+                            order.Add("joined");
+                            foreach (string file in new[] { exe, archive })
+                                Assert(InstallerEngine.IsTemporaryFileLock(Caught(delegate { using (File.OpenWrite(file)) { } })), "The installed file could change while waiting for the wrapper.");
+                            return wrapperHash;
+                        };
+                        using (var accepted = early.TryPrepareBeforeWindow(caller.Id, nonce, join, before, after))
+                            Assert(accepted != null && accepted.InstallerSHA256 == wrapperHash && accepted.ExecutableSHA256 == Hash(exe) && accepted.AsarSHA256 == Hash(archive),
+                                "Overlapping input reads did not produce all three complete SHA-256 values.");
+                        order.Clear();
+                        using (var serial = early.PrepareAutomaticUpdate(caller.Id, nonce, wrapperHash, before, after))
+                            Assert(order.SequenceEqual(new[] { "hashing", "hashed" }) && serial.InstallerSHA256 == wrapperHash, "Window validation did not time both installed hashes together.");
+                        ExpectFailure(delegate { early.TryPrepareBeforeWindow(caller.Id, nonce, delegate { return wrapperHash + "\n"; }, null); });
+                        using (var registrationHive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+                        foreach (bool changeVersion in new[] { false, true })
+                        using (var key = registrationHive.OpenSubKey(changeVersion ? UninstallKey() : InstallKey(), true))
+                        {
+                            string field = changeVersion ? "DisplayVersion" : "InstallLocation";
+                            string original = (string)key.GetValue(field);
+                            try {
+                                var error = Caught(delegate {
+                                    early.TryPrepareBeforeWindow(caller.Id, nonce, delegate {
+                                        key.SetValue(field, changeVersion ? "0.0.9" : Path.Combine(Root, "other-registration")); return wrapperHash;
+                                    }, null);
+                                });
+                                Assert(error is InvalidOperationException, "Registration changed while waiting for the wrapper but early validation accepted it.");
+                            } finally { key.SetValue(field, original); }
+                        }
+                        var raced = early.TryPrepareBeforeWindow(caller.Id, nonce, delegate { File.WriteAllText(pending, "joined while busy"); return wrapperHash; }, null);
+                        Assert(raced == null && File.ReadAllText(pending) == "joined while busy", "The wrapper join raced through an unsettled Pending marker.");
+                        File.Delete(pending);
+                        var gone = Caught(delegate { early.TryPrepareBeforeWindow(caller.Id, nonce, delegate {
+                            File.WriteAllText(Path.Combine(Root, folder, "stop"), "stop before wrapper completion");
+                            Assert(caller.WaitForExit(Patience), "The caller did not exit during the wrapper join."); return wrapperHash;
+                        }, null); });
+                        Assert(gone is InvalidOperationException && caller.HasExited, "The caller exited during the wrapper join but was still accepted.");
+                    }
+                    finally
+                    {
+                        File.WriteAllText(Path.Combine(Root, folder, "stop"), "stop"); caller.WaitForExit(Patience);
+                        if (File.Exists(pending)) File.Delete(pending);
+                    }
+                });
+                Check("a startup failure reopens only the unchanged previous app once after its caller has quit", delegate
+                {
+                    var next = ReadSpec(); next.Version = "0.0.2";
+                    var early = Engine(next);
+                    string privateRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SYNK", "Installer");
+                    string pending = Path.Combine(privateRoot, "Pending", next.Guid + ".txt");
+                    string recovery = Path.Combine(privateRoot, "Recovery", next.AppId + ".json");
+                    string launched = Path.Combine(Spec.InstallDirectory, "fixture-launched"), archive = Path.Combine(Spec.InstallDirectory, "resources", "app.asar");
+                    string folder = "early-startup-failure", otherFolder = "other-during-startup-failure";
+                    Func<Process, AutomaticUpdateSession> approve = delegate(Process caller) {
+                        string nonce = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+                        var result = early.TryPrepareBeforeWindow(caller.Id, nonce, delegate { return new string('b',64); }, null);
+                        Assert(result != null && result.ExecutableSHA256 == Hash(Path.Combine(Spec.InstallDirectory, Spec.ExecutableName)) && result.AsarSHA256 == Hash(archive),
+                            "Early preparation did not authenticate both complete installed files.");
+                        return result;
+                    };
+                    using (var caller = holdingProcess(folder))
+                    try
+                    {
+                        if (File.Exists(launched)) File.Delete(launched);
+                        using (var running = approve(caller))
+                        using (var changed = approve(caller))
+                        using (var competitor = approve(caller))
+                        using (var other = approve(caller))
+                        using (var aborted = approve(caller))
+                        using (var replaced = approve(caller))
+                        using (var success = approve(caller))
+                        {
+                            early.ProcessExitGraceMilliseconds = 50;
+                            ExpectFailure(delegate { early.ReopenAfterStartupFailure(running, 10); });
+                            Assert(!caller.HasExited && !File.Exists(launched) && !File.Exists(recovery), "A still-running caller was reopened.");
+                            File.WriteAllText(Path.Combine(Root, folder, "stop"), "stop");
+                            Assert(caller.WaitForExit(Patience), "Early caller did not quit.");
+                            ExpectFailure(delegate { early.ReopenAfterStartupFailure(running, 10); });
+                            var original = File.ReadAllBytes(archive);
+                            try {
+                                File.AppendAllText(archive, "changed since approval");
+                                ExpectFailure(delegate { early.ReopenAfterStartupFailure(changed); });
+                            } finally { File.WriteAllBytes(archive, original); }
+                            early.BeforeLaunch = delegate { File.WriteAllText(pending, "new transaction"); };
+                            ExpectFailure(delegate { early.ReopenAfterStartupFailure(competitor); });
+                            Assert(File.ReadAllText(pending) == "new transaction" && !File.Exists(recovery), "Reopen overwrote another transaction's state.");
+                            File.Delete(pending); early.BeforeLaunch = null;
+                            foreach (var session in new[] { aborted, replaced })
+                            {
+                                bool foreign = session == replaced;
+                                int pid = Process.GetCurrentProcess().Id;
+                                string arrival = Handoff.ArrivalFile(next.AppId);
+                                var quiet = new HandoffNote { Quiet = true, Visibility = "hidden", Cut = 0.5 };
+                                DateTime since = DateTime.UtcNow;
+                                ArrivalNote published = null;
+                                bool earlierRequest = false;
+                                early.BeforeLaunch = delegate { earlierRequest = ShowRequest.Take(next.AppId, pid, since); };
+                                bool checkedArrival = false;
+                                ExpectFailure(delegate {
+                                    early.ReopenAfterStartupFailure(session, 60000, delegate {
+                                        Assert(ShowRequest.Write(next.AppId, pid), "Late request was not published.");
+                                        published = Handoff.WriteStartupArrival(next.AppId, quiet, session.Version, pid, since, earlierRequest);
+                                        var received = InstallerEngine.ReadJson<ArrivalNote>(arrival);
+                                        checkedArrival = received.Visibility == "front" && received.Width == 0 && received.Height == 0;
+                                        if (foreign) {
+                                            InstallerEngine.WriteJson(recovery, new RecoveryMarker { AppId = next.AppId, Nonce = "other-session" });
+                                            Handoff.WriteArrival(next.AppId, new ArrivalNote { Kind = "restored", Version = session.Version, InstallerPid = pid + 1 });
+                                        }
+                                        File.WriteAllText(pending, "competing session during arrival publication");
+                                    }, delegate { Handoff.CancelStartupArrival(next.AppId, published); });
+                                });
+                                Assert(!earlierRequest && checkedArrival && !File.Exists(launched), "Late request without bounds was lost or a cancelled launch started.");
+                                Assert(File.ReadAllText(pending) == "competing session during arrival publication", "Startup cleanup changed a competing Pending.");
+                                File.Delete(pending);
+                                if (foreign) {
+                                    Assert(InstallerEngine.ReadJson<RecoveryMarker>(recovery).Nonce == "other-session" && InstallerEngine.ReadJson<ArrivalNote>(arrival).InstallerPid == pid + 1, "Startup cleanup removed another session's record.");
+                                    File.Delete(recovery); File.Delete(arrival);
+                                } else Assert(!File.Exists(recovery) && !File.Exists(arrival), "Cancelled startup left its own recovery or arrival record.");
+                            }
+                            early.BeforeLaunch = null;
+                            using (var another = holdingProcess(otherFolder))
+                            try { ExpectFailure(delegate { early.ReopenAfterStartupFailure(other); }); }
+                            finally { File.WriteAllText(Path.Combine(Root, otherFolder, "stop"), "stop"); another.WaitForExit(Patience); }
+                            Assert(!File.Exists(launched) && !File.Exists(recovery), "Reopen wrote state or launched while the previous app was unsafe.");
+                            string briefFolder = "short-lived-during-reopen";
+                            bool archiveHeld = false;
+                            early.BeforeLaunch = delegate {
+                                try { using (File.OpenWrite(archive)) { } }
+                                catch (IOException) { archiveHeld = true; }
+                            };
+                            using (var brief = holdingProcess(briefFolder))
+                            {
+                                var leave = Task.Run(delegate {
+                                    Thread.Sleep(350);
+                                    File.WriteAllText(Path.Combine(Root, briefFolder, "stop"), "request forwarded");
+                                });
+                                early.ProcessExitGraceMilliseconds = 5000;
+                                try { early.ReopenAfterStartupFailure(success); }
+                                finally { File.WriteAllText(Path.Combine(Root, briefFolder, "stop"), "stop"); leave.GetAwaiter().GetResult(); brief.WaitForExit(Patience); }
+                            }
+                            Assert(archiveHeld && File.ReadAllText(launched) == "--synk-update-recovery=" + success.Nonce && File.ReadAllText(recovery).Contains(success.Nonce),
+                                "The previous app was not reopened with its verified recovery marker.");
+                            File.Delete(launched);
+                            ExpectFailure(delegate { early.ReopenAfterStartupFailure(success); });
+                            Assert(!File.Exists(launched), "The same approval launched the app twice.");
+                        }
+                    }
+                    finally
+                    {
+                        File.WriteAllText(Path.Combine(Root, folder, "stop"), "stop"); caller.WaitForExit(Patience);
+                        if (File.Exists(pending)) File.Delete(pending);
+                        if (File.Exists(recovery)) File.Delete(recovery);
+                    }
+                    engine.VerifyInstalled();
+                });
                 Check("a failed directory flush after Pending publication keeps the owned marker and journal and blocks installation", delegate
                 {
                     var subject = Engine(ReadSpec());
@@ -1274,6 +1540,7 @@ internal static class SignalInstallerTests
                     // 앱 쪽 넘김이 반쯤 깨진 두 모습: 읽을 수 없는 쪽지, 가림막이 뜨지 못한 쪽지. 설치기는 쪽지 없는 옛 길처럼 창을 보이며 끝까지 간다
                     RunAutomaticFixture((string)Fixture["autoFailure"],false,false,"broken");
                     RunAutomaticFixture((string)Fixture["autoFailure"],false,false,"stale-curtain");
+                    RunAutomaticFixture((string)Fixture["autoFailure"],false,false,"curtain");
                     engine.VerifyInstalled(); VerifyRegistrationAndShortcuts();
                     using(var hive=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))
                     using(var key=hive.OpenSubKey(AppModelKey()))
@@ -1281,6 +1548,29 @@ internal static class SignalInstallerTests
                     Assert(!File.Exists(Path.Combine(Spec.InstallDirectory,"update-only.txt")),"Failed update left new payload files.");
                     Assert(Hash(sentinel)==sentinelHash,"Automatic rollback changed external synthetic account data.");
                 });
+                Check("a failed first progress notification preserves the accepted session for recovery", delegate
+                {
+                    // Exercise the actual wrapper method, including the ownership transfer between the
+                    // dispatcher and installer worker. The missing-font fixture tests the real relaunch.
+                    var wrapper = System.Reflection.Assembly.LoadFile((string)Fixture["autoSuccess"]);
+                    Type argsType = wrapper.GetType("Synk.SignalInstaller.Program+AutomaticArguments", true);
+                    var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                    var automaticArgs = Activator.CreateInstance(argsType, true);
+                    var slot = argsType.GetField("accepted", flags);
+                    var session = Activator.CreateInstance(slot.FieldType, true);
+                    slot.SetValue(automaticArgs, session);
+                    argsType.GetProperty("ReadyWritten", flags).SetValue(automaticArgs, true, null);
+                    var prepare = argsType.GetMethod("Prepare", flags);
+                    Action stopped = delegate { throw new OperationCanceledException("first progress dispatcher stopped"); };
+                    var error = Caught(delegate { prepare.Invoke(automaticArgs, new object[] { null, stopped }); });
+                    Assert(error.InnerException is OperationCanceledException && Object.ReferenceEquals(slot.GetValue(automaticArgs), session),
+                        "A failed progress notification lost the only session able to restore the previous app.");
+                    bool presented = false;
+                    object claimed = prepare.Invoke(automaticArgs, new object[] { null, (Action)delegate { presented = true; } });
+                    Assert(presented && Object.ReferenceEquals(claimed, session) && slot.GetValue(automaticArgs) == null,
+                        "The installer worker must claim the session only after the first notification succeeds.");
+                });
+                Check("missing font after READY restores the unchanged app once and honors a request to show its hidden window", CheckMissingFontAfterReady);
                 Check("real automatic installer READY then normal parent exit installs verified upgrade and relaunches without bypass", delegate
                 {
                     RunAutomaticFixture((string)Fixture["autoSuccess"],true);
@@ -1314,7 +1604,7 @@ internal static class SignalInstallerTests
         }
         catch (Exception error)
         {
-            WriteReport(false, error.ToString());
+            if (!missingFontOnly) WriteReport(false, error.ToString());
             Console.Error.WriteLine(error);
             return 1;
         }
@@ -1328,7 +1618,7 @@ internal static class SignalInstallerTests
             }
             // Clean only this randomly named fixture, including an early-failure
             // InstallLocation seed. Preserve build files and the test receipt.
-            if (Root != null && Spec != null && Spec.AppId.StartsWith("im.synk.signal.fixture.", StringComparison.Ordinal) && IsInside(Spec.InstallDirectory, Root))
+            if (!missingFontOnly && Root != null && Spec != null && Spec.AppId.StartsWith("im.synk.signal.fixture.", StringComparison.Ordinal) && IsInside(Spec.InstallDirectory, Root))
             {
                 var fixtureUninstaller = Path.Combine(Spec.InstallDirectory, "Uninstall " + Path.GetFileNameWithoutExtension(Spec.ExecutableName) + ".exe");
                 if (File.Exists(fixtureUninstaller))
@@ -1363,6 +1653,7 @@ internal static class SignalInstallerTests
             "readyAfter", "readyBefore", "readyBefore", "readyAfter" };
         var variants = Fixture.ContainsKey("readyBefore") ? perRenderer.Concat(perRenderer).ToArray() : new[] { "readyAfter" };
         int run = 0;
+        var missed = new List<string>();
         foreach (string variant in variants)
         using (var process = Process.GetCurrentProcess())
         using (var stop = new ManualResetEvent(false))
@@ -1384,7 +1675,7 @@ internal static class SignalInstallerTests
                     stop.Set();
                     installer.ProcessorAffinity = original;
                     process.ProcessorAffinity = original;
-                }, software);
+                }, software, run, missed);
             }
             finally
             {
@@ -1393,13 +1684,15 @@ internal static class SignalInstallerTests
                 process.ProcessorAffinity = original;
             }
         }
+        Assert(missed.Count == 0, "Candidate missed the 30 s READY deadline: " + String.Join(", ", missed));
     }
 
-    private static void RunAutomaticFixture(string wrapper,bool success,bool quiet=false,string noteKind=null,string variant="current",Action<Process> onReady=null,bool software=false)
+    private static void RunAutomaticFixture(string wrapper,bool success,bool quiet=false,string noteKind=null,string variant="current",Action<Process> onReady=null,bool software=false,int loadRun=0,List<string> misses=null)
     {
         Assert(IsInside(wrapper,Root),"Automatic wrapper escaped fixture root.");
         string nonce=System.Guid.NewGuid().ToString("N")+System.Guid.NewGuid().ToString("N"),hold=Path.Combine(Root,"auto-parent-"+nonce),launched=Path.Combine(Spec.InstallDirectory,"fixture-launched");
         if(File.Exists(launched))File.Delete(launched);
+        using(var curtain=noteKind=="curtain" ? new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\SYNK.Curtain."+nonce.Substring(0,32)) : null)
         using(var parent=Process.Start(new ProcessStartInfo(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName),"--hold \""+hold+"\""){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden}))
         {
             WaitFor(delegate{return File.Exists(Path.Combine(hold,"ready"));},"Automatic parent did not become ready.");
@@ -1408,54 +1701,98 @@ internal static class SignalInstallerTests
             if(File.Exists(arrival))File.Delete(arrival);
             if(quiet){Directory.CreateDirectory(handoffFolder);File.WriteAllText(note,"{\"schemaVersion\":1,\"token\":\""+nonce+"\",\"appPid\":"+parent.Id+",\"version\":\"0.0.2\",\"window\":0,\"x\":100,\"y\":100,\"width\":1440,\"height\":940,\"maximized\":false,\"visibility\":\"hidden\",\"quiet\":true,\"cut\":0.5,\"curtainEvent\":null,\"writtenAt\":\"2026-11-17T00:00:00.000Z\"}");}
             else if(noteKind=="broken"){Directory.CreateDirectory(handoffFolder);File.WriteAllText(note,"{\"schemaVersion\":1,\"token\":\""+nonce+"\",\"appPid\":"+parent.Id+",\"vers");}
-            else if(noteKind=="stale-curtain"){Directory.CreateDirectory(handoffFolder);File.WriteAllText(note,"{\"schemaVersion\":1,\"token\":\""+nonce+"\",\"appPid\":"+parent.Id+",\"version\":\"0.0.2\",\"window\":0,\"watchWindow\":0,\"x\":100,\"y\":100,\"width\":1440,\"height\":940,\"maximized\":false,\"visibility\":\"front\",\"quiet\":false,\"cut\":0.5,\"curtainEvent\":\"Local\\\\SYNK.Curtain."+nonce.Substring(0,32)+"\",\"writtenAt\":\"2026-11-17T00:00:00.000Z\"}");}
+            else if(noteKind=="stale-curtain" || curtain!=null){Directory.CreateDirectory(handoffFolder);File.WriteAllText(note,"{\"schemaVersion\":1,\"token\":\""+nonce+"\",\"appPid\":"+parent.Id+",\"version\":\"0.0.2\",\"window\":0,\"watchWindow\":0,\"x\":100,\"y\":100,\"width\":1440,\"height\":940,\"maximized\":false,\"visibility\":\"front\",\"quiet\":false,\"cut\":0.5,\"curtainEvent\":\"Local\\\\SYNK.Curtain."+nonce.Substring(0,32)+"\",\"writtenAt\":\"2026-11-17T00:00:00.000Z\"}");}
             else Assert(noteKind==null,"Unknown handoff note kind: "+noteKind);
             var start=new ProcessStartInfo(wrapper,"--auto-update --wait-pid="+parent.Id+" --handoff-token="+nonce){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardOutput=true,RedirectStandardError=true};
             start.EnvironmentVariables["SYNK_INSTALLER_TRACE_READY"] = "1";
             if (software) start.EnvironmentVariables["SYNK_ORB_CPU"] = "1";
+            else if (loadRun > 0) start.EnvironmentVariables.Remove("SYNK_ORB_CPU");
             string renderer = start.EnvironmentVariables["SYNK_ORB_CPU"] == "1" ? "software" : "system";
-            var startup = Stopwatch.StartNew();
-            using(var child=Process.Start(start))
+            string requestedMode = quiet ? "quiet" : noteKind ?? "visible";
+            var sample = new Dictionary<string, object> {
+                { "variant", variant }, { "renderer", renderer }, { "mode", requestedMode }, { "requestedMode", requestedMode },
+                { "loadRun", loadRun }, { "expectedResult", success ? "update" : "rollback" }, { "bytes", new FileInfo(wrapper).Length },
+                { "deadlineMet", false }, { "outcome", "starting" }
+            };
+            ReadySamples.Add(sample);
+            var startup = Stopwatch.StartNew(); // Parent clock starts before Process.Start, including Windows launch overhead.
+            Process launchedChild;
+            try { launchedChild = Process.Start(start); }
+            catch (Exception e) { sample["outcome"] = "start-failed"; sample["error"] = e.Message; sample["observedMs"] = startup.ElapsedMilliseconds; throw; }
+            sample["processStartReturnedMs"] = startup.ElapsedMilliseconds;
+            using(var child=launchedChild)
             {
-                var diagnostics = new List<string>();
+                var trace = new List<ReadyTraceEvent>();
                 child.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs line)
                 {
-                    if (line.Data != null) lock (diagnostics) diagnostics.Add(line.Data.Trim());
+                    if (line.Data == null) return;
+                    var item = new ReadyTraceEvent { raw = line.Data, parentObservedMs = startup.ElapsedMilliseconds };
+                    var match = TracePattern.Match(line.Data);
+                    long ms;
+                    if (match.Success && Int64.TryParse(match.Groups[1].Value, out ms)) {
+                        item.ms = ms;
+                        item.stage = match.Groups[2].Value; item.state = match.Groups[3].Value;
+                    }
+                    lock (trace) trace.Add(item);
                 };
                 child.BeginErrorReadLine();
                 bool sawWindow=false;var watching=true;
-                var watcher=new Thread(delegate(){while(watching){try{child.Refresh();if(!child.HasExited&&child.MainWindowHandle!=IntPtr.Zero)sawWindow=true;}catch(Exception){}Thread.Sleep(40);}}){IsBackground=true};
+                long firstWindowTicks = -1;
+                var watcher = new Thread(delegate()
+                {
+                    while (Volatile.Read(ref watching))
+                    {
+                        try
+                        {
+                            child.Refresh();
+                            if (!child.HasExited && child.MainWindowHandle != IntPtr.Zero)
+                            {
+                                Interlocked.CompareExchange(ref firstWindowTicks, startup.ElapsedTicks, -1);
+                                Volatile.Write(ref sawWindow, true);
+                            }
+                        }
+                        catch (Exception) { }
+                        Thread.Sleep(40);
+                    }
+                }) { IsBackground = true };
                 watcher.Start();
                 try
                 {
                     var ready = child.StandardOutput.ReadLineAsync().ContinueWith(line =>
-                        new { Text = line.GetAwaiter().GetResult(), Ms = startup.ElapsedMilliseconds },
+                        new { Text = line.GetAwaiter().GetResult(), Ticks = startup.ElapsedTicks },
                         CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                     long remaining;
                     while (!ready.IsCompleted && (remaining = 30000L - startup.ElapsedMilliseconds) > 0)
                         ready.Wait((int)remaining);
                     bool received = ready.IsCompleted;
-                    long readyMs = received ? ready.Result.Ms : startup.ElapsedMilliseconds;
-                    if (!received || readyMs > 30000)
+                    long readyTicks = received ? ready.Result.Ticks : startup.ElapsedTicks;
+                    long readyMs = readyTicks * 1000 / Stopwatch.Frequency;
+                    sample["observedMs"] = readyMs;
+                    if (received) sample["wallMs"] = readyMs;
+                    if (!received || readyTicks > 30L * Stopwatch.Frequency)
                     {
                         // The parent is still held. Stop only this test wrapper before releasing it
                         // so a tardy acknowledgement cannot start an update during fixture cleanup.
                         if (!child.HasExited) child.Kill();
                         Assert(child.WaitForExit(Patience), "Timed-out fixture installer did not exit.");
-                        string trace;
-                        lock (diagnostics) trace = String.Join(" | ", diagnostics);
-                        ReadySamples.Add(new { variant, renderer, mode = "timeout", bytes = new FileInfo(wrapper).Length,
-                            deadlineMet = false, observedMs = readyMs, stages = trace });
-                        Note("READY " + variant + " timeout at " + readyMs + "ms " + trace);
-                        // A historical miss is a comparison result. Every candidate must meet the deadline.
+                        child.WaitForExit(); // All trace lines emitted before termination are available.
+                        string observed;
+                        lock (trace) observed = String.Join(" | ", trace.Select(e => e.raw));
+                        sample["mode"] = "timeout"; sample["outcome"] = "timeout";
+                        Note("READY " + variant + " timeout at " + readyMs + "ms " + observed);
                         if (variant == "readyBefore") return;
+                        if (misses != null) { misses.Add(renderer + " run " + loadRun + " (" + readyMs + " ms)"); return; }
                         throw new Exception("Production installer did not acknowledge the live verified parent within 30 s of launch (" +
-                            readyMs + " ms). Observed startup stages: " + trace);
+                            readyMs + " ms). Observed startup stages: " + observed);
                     }
                     Assert(ready.Result.Text == "SYNK_UPDATE_READY "+nonce, "Production installer did not acknowledge the exact live fixture parent.");
+                    sample["deadlineMet"] = true;
+                    long windowTicks = Interlocked.Read(ref firstWindowTicks);
+                    sample["parentWindowSeenAtReady"] = windowTicks >= 0 && windowTicks <= readyTicks;
                     Note("acknowledged READY " + variant + " " + readyMs + "ms");
                     Assert(!parent.HasExited,"Installer terminated the parent before normal exit.");
                     if (onReady != null) onReady(child);
+                    sample["parentReleaseMs"] = startup.ElapsedMilliseconds;
                     File.WriteAllText(Path.Combine(hold,"stop"),"fixture parent exits normally after READY");
                     Assert(parent.WaitForExit(Patience),"Parent did not exit normally.");
                     string arguments=null;
@@ -1484,15 +1821,17 @@ internal static class SignalInstallerTests
                         else Assert(sawWindow,"Visible restore never showed its window.");
                     }
                     child.WaitForExit(); // drain async stderr callbacks after confirmed process exit
+                    var diagnostics = trace.Select(e => e.raw).ToArray();
                     string stages = diagnostics.SingleOrDefault(line => line.StartsWith("SYNK_UPDATE_READY_TIMING ", StringComparison.Ordinal));
                     if (variant != "readyBefore")
                     {
                         foreach (string phase in new[] { "mutex", "fonts", "window", "installerHash", "validation", "installedHash" })
                         {
-                            var events = diagnostics.Where(line => line.StartsWith("SYNK_UPDATE_READY_STAGE ", StringComparison.Ordinal) &&
-                                line.Contains(" stage=" + phase + " ")).Select(line => line.Substring(line.IndexOf(" event=", StringComparison.Ordinal) + 7));
+                            var events = trace.Where(e => e.stage == phase).Select(e => e.state);
                             Assert(events.SequenceEqual(new[] { "start", "end" }), "Incomplete READY trace for " + phase);
                         }
+                        AssertReadyGateOrder(trace, quiet, curtain != null);
+                        if (curtain != null) Assert(curtain.WaitOne(0), "Verified update did not signal the waiting curtain.");
                         Dictionary<string, object> stored = null;
                         if (success)
                         {
@@ -1510,9 +1849,14 @@ internal static class SignalInstallerTests
                                 "Stored READY timing differs from stderr: " + stage);
                         }
                     }
-                    string mode = quiet ? "quiet" : noteKind ?? "visible";
-                    ReadySamples.Add(new { variant, renderer, mode, bytes = new FileInfo(wrapper).Length, deadlineMet = true, wallMs = readyMs, stages });
-                    Note("READY " + variant + " " + mode + " " + readyMs + "ms " + stages);
+                    sample["outcome"] = "completed";
+                    Note("READY " + variant + " " + requestedMode + " " + readyMs + "ms " + stages);
+                }
+                catch (Exception error)
+                {
+                    if ((string)sample["outcome"] != "timeout") sample["outcome"] = "failed";
+                    sample["error"] = error.Message;
+                    throw;
                 }
                 finally
                 {
@@ -1520,10 +1864,50 @@ internal static class SignalInstallerTests
                     if(File.Exists(note))File.Delete(note);if(File.Exists(arrival))File.Delete(arrival);
                     if(!parent.HasExited){File.WriteAllText(Path.Combine(hold,"stop"),"normal fixture cleanup");parent.WaitForExit(5000);}
                     if(!child.HasExited){child.CloseMainWindow();child.WaitForExit(5000);}
+                    if (child.HasExited) child.WaitForExit();
+                    ReadyTraceEvent[] snapshot; lock (trace) snapshot = trace.ToArray();
+                    var starts = new Dictionary<string, long>();
+                    foreach (ReadyTraceEvent ev in snapshot) {
+                        if (!ev.ms.HasValue) continue;
+                        if (ev.state == "start") starts[ev.stage] = ev.ms.Value;
+                        long at;
+                        if (ev.state == "end" && starts.TryGetValue(ev.stage, out at)) {
+                            ev.elapsedMs = ev.ms.Value - at;
+                            starts.Remove(ev.stage);
+                        }
+                    }
+                    sample["traceEvents"] = snapshot;
+                    sample["sawWindow"] = sawWindow;
+                    sample["stages"] = (string)sample["mode"] == "timeout" ? String.Join(" | ", snapshot.Select(e => e.raw)) :
+                        snapshot.Select(e => e.raw).FirstOrDefault(line => line.StartsWith("SYNK_UPDATE_READY_TIMING ", StringComparison.Ordinal));
+                    WriteReport(false, "Suite still running after automatic-update fixture.");
                 }
             }
         }
     }
+    // Compare the order of events emitted by the child. Parent stderr delivery and stdout
+    // acknowledgement use independent pipes and cannot establish the order of product operations.
+    private static void AssertReadyGateOrder(List<ReadyTraceEvent> trace, bool quiet, bool realCurtain)
+    {
+        Func<string, string, int> position = (stage, state) => trace.FindIndex(e => e.stage == stage && e.state == state);
+        int installed = position("installedHash", "end"), ready = position("ready", "emit");
+        int ui = position("uiConstruct", "start"), built = position("uiConstruct", "end");
+        int show = position("show", "start"), shown = position("show", "end");
+        int wrapper = position("installerHash", "end"), checking = position("validation", "start");
+        int hashing = position("installedHash", "start"), fonts = position("fonts", "start");
+        Assert(wrapper >= 0 && ready > wrapper && checking >= 0 && hashing > checking && installed > hashing && ready > installed,
+            "Both full hash reads and caller validation must complete before READY.");
+        Assert(fonts > ready && ui > fonts, "Font extraction must start after READY and before constructing the window.");
+        Assert(ui > ready && built > ui, "Window construction ran before verified READY or did not complete.");
+        if (quiet) Assert(show < 0 && shown < 0, "Quiet update entered Show.");
+        else Assert(show > built && shown > show, "Visible update did not show its constructed window after READY.");
+        int released = position("curtain", "released");
+        if (realCurtain) {
+            int presented = position("firstFrame", "presented");
+            Assert(presented > ready && released > presented, "Curtain was released without READY and a presented frame.");
+        } else Assert(released < 0, "Reported release of a curtain event which the fixture did not create.");
+    }
+
     private static InstallerEngine Engine(InstallSpec spec) { return new InstallerEngine(spec, delegate { return File.OpenRead(Backend); }); }
     private static string InstallOnWorker(InstallerEngine engine)
     {
@@ -1553,6 +1937,117 @@ internal static class SignalInstallerTests
     private static string DesktopShortcut() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Spec.ShortcutName + ".lnk"); }
     private static bool Same(string first, string second) { return string.Equals(Path.GetFullPath(first).TrimEnd('\\'), Path.GetFullPath(second).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
     private static bool IsInside(string file, string parent) { return Path.GetFullPath(file).StartsWith(Path.GetFullPath(parent).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); }
+    // The fixture app overwrites its receipt. The job also counts a short-lived duplicate launch or backend.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobAccounting
+    {
+        public long UserTime, KernelTime, PeriodUserTime, PeriodKernelTime;
+        public uint Faults, TotalProcesses, ActiveProcesses, TerminatedProcesses;
+    }
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateJobObject(IntPtr security, string name);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    private static extern bool AssignProcessToJobObject(Microsoft.Win32.SafeHandles.SafeFileHandle job, IntPtr process);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    private static extern bool QueryInformationJobObject(Microsoft.Win32.SafeHandles.SafeFileHandle job, int kind, out JobAccounting data, int bytes, IntPtr used);
+
+    private static void CheckMissingFontAfterReady()
+    {
+        var start = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "\"" + FixtureJson + "\" --missing-font-check") {
+            UseShellExecute=false, CreateNoWindow=true, RedirectStandardError=true
+        };
+        using (var helper = Process.Start(start))
+        {
+            Task<string> diagnostics = helper.StandardError.ReadToEndAsync();
+            helper.WaitForExit();
+            Assert(helper.ExitCode == 0, "Missing-font integration check failed: " + diagnostics.GetAwaiter().GetResult());
+        }
+    }
+
+    private static void RunCountedMissingFontCheck()
+    {
+        string wrapper = (string)Fixture["autoMissingFont"], app = Path.Combine(Spec.InstallDirectory, Spec.ExecutableName);
+        Assert(IsInside(wrapper, Root), "Missing-font wrapper escaped fixture root.");
+        string nonce = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        string hold = Path.Combine(Root, "missing-font-" + nonce), stop = Path.Combine(hold, "stop");
+        string launched = Path.Combine(Spec.InstallDirectory, "fixture-launched");
+        string installerRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SYNK", "Installer");
+        string recovery = Path.Combine(installerRoot, "Recovery", Spec.AppId + ".json");
+        string handoff = Handoff.HandoffFile(Spec.AppId), arrival = Handoff.ArrivalFile(Spec.AppId);
+        string pending = Path.Combine(installerRoot, "Pending", Spec.Guid + ".txt"), cache = Path.Combine(installerRoot, "Cache");
+        var oldCaches = new HashSet<string>(Directory.GetDirectories(cache), StringComparer.OrdinalIgnoreCase);
+        string executableHash = Hash(app), archiveHash = Hash(Path.Combine(Spec.InstallDirectory, "resources", "app.asar"));
+        Assert(!File.Exists(recovery) && !File.Exists(pending), "Fixture has an outstanding recovery.");
+        File.Delete(launched);
+        using (var job = CreateJobObject(IntPtr.Zero, null))
+        using (var parent = Process.Start(new ProcessStartInfo(app, "--hold \"" + hold + "\"") { UseShellExecute=false, CreateNoWindow=true }))
+        {
+            try
+            {
+                Assert(!job.IsInvalid, "Cannot count fixture processes in a job.");
+                WaitFor(delegate { return File.Exists(Path.Combine(hold, "ready")); }, "Automatic parent did not become ready.");
+                // The parent is outside this job. Every subsequent child inherits membership from
+                // this one-test helper at creation, including children that exit before READY.
+                using (var self = Process.GetCurrentProcess())
+                    Assert(AssignProcessToJobObject(job, self.Handle), "Cannot count the installer from process creation.");
+                Directory.CreateDirectory(Handoff.Folder);
+                File.Delete(arrival);
+                var note = new HandoffNote { SchemaVersion=1, Token=nonce, AppPid=parent.Id, Version="0.0.2",
+                    Quiet=true, Visibility="hidden", X=-721, Y=143, Width=1234, Height=856, Maximized=true, Cut=0.5 };
+                InstallerEngine.WriteJson(handoff, note);
+                var start = new ProcessStartInfo(wrapper, "--auto-update --wait-pid=" + parent.Id + " --handoff-token=" + nonce)
+                    { UseShellExecute=false, CreateNoWindow=true, RedirectStandardOutput=true };
+                var clock = Stopwatch.StartNew();
+                using (var child = Process.Start(start))
+                {
+                    try
+                    {
+                        var first = child.StandardOutput.ReadLineAsync().ContinueWith(line =>
+                            new { Text = line.GetAwaiter().GetResult(), Ticks = clock.ElapsedTicks },
+                            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                        int remaining = (int)Math.Max(0, 30000L - clock.ElapsedMilliseconds);
+                        Assert(first.Wait(remaining) && first.Result.Ticks <= 30L * Stopwatch.Frequency && first.Result.Text == "SYNK_UPDATE_READY " + nonce,
+                            "Missing-font installer did not acknowledge the live parent within 30 seconds.");
+                        Task<string> rest = child.StandardOutput.ReadToEndAsync();
+                        Assert(ShowRequest.Write(Spec.AppId, child.Id), "The fixture could not ask the active installer to show its hidden window.");
+                        File.WriteAllText(stop, "normal parent exit after READY");
+                        Assert(parent.WaitForExit(Patience) && parent.ExitCode == 0, "Parent did not exit normally after READY.");
+                        Assert(child.WaitForExit(Patience), "Missing-font installer waited for user action.");
+                        Assert(rest.Wait(Patience) && String.IsNullOrWhiteSpace(rest.Result), "Installer wrote another protocol line after READY.");
+                        JobAccounting accounting = new JobAccounting();
+                        WaitFor(delegate {
+                            Assert(QueryInformationJobObject(job, 1, out accounting, Marshal.SizeOf(typeof(JobAccounting)), IntPtr.Zero), "Cannot read the fixture job process count.");
+                            return accounting.ActiveProcesses == 1;
+                        }, "Recovered app did not finish writing its launch receipt.");
+                        Assert(accounting.TotalProcesses == 3, "Expected the test helper, installer and exactly one recovered app, with no backend process.");
+                        Assert(File.ReadAllText(launched) == "--synk-update-recovery=" + nonce, "Wrong recovery launch or nonce.");
+                        var restored = InstallerEngine.ReadJson<ArrivalNote>(arrival);
+                        Assert(restored.Kind == "restored" && restored.Version == Spec.Version && restored.Visibility == "front" &&
+                            restored.X == note.X && restored.Y == note.Y && restored.Width == note.Width && restored.Height == note.Height &&
+                            restored.Maximized == note.Maximized && restored.Cut == note.Cut, "Hidden recovery ignored the show request or lost the original window position.");
+                        var marker = InstallerEngine.ReadJson<RecoveryMarker>(recovery);
+                        Assert(marker.Nonce == nonce && marker.Status == "unchanged" && marker.AppId == Spec.AppId && marker.FromVersion == Spec.Version && marker.ToVersion == "0.0.2" &&
+                            marker.InstallerSHA256 == Hash(wrapper) && marker.ExecutableSHA256 == executableHash && marker.AsarSHA256 == archiveHash, "Recovery marker did not bind the original app and this installer.");
+                        Engine(Spec).VerifyInstalled(); VerifyRegistrationAndShortcuts();
+                        Assert(!File.Exists(Path.Combine(Spec.InstallDirectory, "update-only.txt")) && !File.Exists(pending) && !File.Exists(Handoff.MarkerFile(Spec.AppId)), "Update payload or transaction marker remained after failed UI startup.");
+                        foreach (string created in Directory.GetDirectories(cache).Except(oldCaches, StringComparer.OrdinalIgnoreCase))
+                        {
+                            string journal = Path.Combine(created, "transaction.json");
+                            if (File.Exists(journal)) Assert(!Same(InstallerEngine.ReadJson<UpdateBackup>(journal).OriginalDirectory, Spec.InstallDirectory), "UI failure began backing up the fixture.");
+                        }
+                    }
+                    finally { if (!child.HasExited) { child.Kill(); child.WaitForExit(Patience); } }
+                }
+            }
+            finally
+            {
+                if (!parent.HasExited) { Directory.CreateDirectory(hold); File.WriteAllText(stop, "fixture cleanup"); parent.WaitForExit(Patience); }
+                File.Delete(recovery);
+                File.Delete(handoff); File.Delete(arrival); ShowRequest.Clear(Spec.AppId);
+            }
+        }
+    }
+
     private static string Hash(string file)
     {
         // Keep the test's independent digest. Buffer sequential reads so verifying the

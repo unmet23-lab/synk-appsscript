@@ -12,6 +12,7 @@ using System.Security.Principal;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 namespace Synk.SignalInstaller
 {
@@ -30,9 +31,29 @@ namespace Synk.SignalInstaller
     {
         internal Process Parent;
         internal string Directory, Version, ExecutableSHA256, AsarSHA256, Nonce, InstallerSHA256;
-        internal bool Used;
+        internal InstallerEngine StartupOwner;
+        internal SafeProcessHandle PinnedParent;
+        internal int Used;
         internal long InstalledHashMilliseconds;
-        public void Dispose() { if (Parent != null) { Parent.Dispose(); Parent = null; } }
+        [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(SafeProcessHandle handle, uint milliseconds);
+        [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(SafeProcessHandle handle, out uint code);
+        internal void ConfirmParentForReady()
+        {
+            const uint waitTimeout = 258;
+            if (PinnedParent == null || PinnedParent.IsClosed || PinnedParent.IsInvalid || WaitForSingleObject(PinnedParent, 0) != waitTimeout)
+                throw new InvalidOperationException("업데이트를 요청한 앱을 확인하지 못했어요.");
+        }
+        internal bool ParentExitedNormally(int milliseconds)
+        {
+            uint code;
+            return milliseconds >= 0 && milliseconds <= 60000 && WaitForSingleObject(PinnedParent, (uint)milliseconds) == 0 &&
+                GetExitCodeProcess(PinnedParent, out code) && code == 0;
+        }
+        public void Dispose()
+        {
+            if (Parent != null) { Parent.Dispose(); Parent = null; }
+            if (PinnedParent != null) { PinnedParent.Dispose(); PinnedParent = null; }
+        }
     }
 
     public sealed class AutomaticUpdateResult
@@ -231,36 +252,118 @@ namespace Synk.SignalInstaller
             return PrepareAutomaticUpdate(parentPid, nonce, installerSHA256, null);
         }
 
-        internal AutomaticUpdateSession PrepareAutomaticUpdate(int parentPid, string nonce, string installerSHA256, Action beforeInstalledHash)
+        internal AutomaticUpdateSession PrepareAutomaticUpdate(int parentPid, string nonce, string installerSHA256, Action beforeInstalledHash, Action afterInstalledHash = null)
         {
             // An unresolved previous transaction must be rejected before READY,
             // while the caller still owns its normal quit/save decision.
-            CheckPendingTransaction();
-            if (parentPid <= 0 || parentPid == Process.GetCurrentProcess().Id || !Regex.IsMatch(nonce ?? "", "^[a-f0-9]{64}$") || !Regex.IsMatch(installerSHA256 ?? "", "^[a-f0-9]{64}$")) throw new ArgumentException("자동 업데이트 실행 정보를 확인하지 못했어요.");
+            CheckPendingForAutomaticHandoff(true);
+            var session = ValidateAutomaticUpdate(parentPid, nonce, installerSHA256, null, beforeInstalledHash, afterInstalledHash);
+            try { CheckPendingForAutomaticHandoff(false); session.ConfirmParentForReady(); return session; }
+            catch { session.Dispose(); throw; }
+        }
+
+        internal AutomaticUpdateSession TryPrepareBeforeWindow(int parentPid, string nonce, Func<string> getInstallerSHA256, Action beforeInstalledHash, Action afterInstalledHash = null)
+        {
+            if (!PendingDefinitelyAbsent()) return null;
+            if (getInstallerSHA256 == null) throw new ArgumentNullException("getInstallerSHA256");
+            AutomaticUpdateSession session;
+            try { session = ValidateAutomaticUpdate(parentPid, nonce, null, getInstallerSHA256, beforeInstalledHash, afterInstalledHash); }
+            catch (Exception error)
+            {
+                if (IsTemporaryFileLock(error) || !PendingDefinitelyAbsent()) return null;
+                throw;
+            }
+            if (session == null) return null;
+            if (!PendingDefinitelyAbsent()) { session.Dispose(); return null; }
+            try { session.ConfirmParentForReady(); return session; }
+            catch { session.Dispose(); throw; }
+        }
+
+        internal static bool IsTemporaryFileLock(Exception error)
+        {
+            var aggregate = error as AggregateException;
+            if (aggregate != null && aggregate.InnerExceptions.Count == 1) error = aggregate.InnerException;
+            while (error is SerializationException || error is System.Xml.XmlException) error = error.InnerException;
+            var io = error as IOException;
+            return io != null && Held(io);
+        }
+
+        static void CheckInstallerHash(string hash)
+        {
+            if (!Regex.IsMatch(hash ?? "", @"\A[a-f0-9]{64}\z")) throw new ArgumentException("자동 업데이트 실행 정보를 확인하지 못했어요.");
+        }
+
+        AutomaticUpdateSession ValidateAutomaticUpdate(int parentPid, string nonce, string installerSHA256, Func<string> getInstallerSHA256, Action beforeInstalledHash, Action afterInstalledHash)
+        {
+            bool beforeWindow = getInstallerSHA256 != null;
+            if (parentPid <= 0 || parentPid == Process.GetCurrentProcess().Id || !Regex.IsMatch(nonce ?? "", "^[a-f0-9]{64}$")) throw new ArgumentException("자동 업데이트 실행 정보를 확인하지 못했어요.");
+            if (!beforeWindow) CheckInstallerHash(installerSHA256);
             if (!Regex.IsMatch(spec.AppId ?? "", "^[A-Za-z0-9][A-Za-z0-9.-]{1,127}$") || Path.GetFileName(spec.ShortcutName) != spec.ShortcutName) throw new InvalidOperationException("자동 업데이트할 앱 정보가 맞지 않아요.");
+            string currentVersion;
+            string expected = RegisteredAutomaticDirectory(out currentVersion);
+            string executable = Path.Combine(expected,spec.ExecutableName), archive = Path.Combine(expected,"resources","app.asar");
+            Process parent = Process.GetProcessById(parentPid);
+            SafeProcessHandle pinned = null;
+            try
+            {
+                // Keep the same kernel process object through READY and any startup-failure recovery.
+                const uint synchronizeAndQueryLimitedInformation = 0x00101000;
+                pinned = OpenProcess(synchronizeAndQueryLimitedInformation, false, parentPid);
+                if (pinned.IsInvalid)
+                {
+                    if (beforeWindow) { parent.Dispose(); return null; }
+                    throw new InvalidOperationException("업데이트를 요청한 앱을 확인하지 못했어요.");
+                }
+                if (parent.HasExited || !SamePath(parent.MainModule.FileName,executable)) throw new InvalidOperationException("업데이트를 요청한 앱을 확인하지 못했어요.");
+                // The wrapper hash runs on another thread. Protect the installed bytes while
+                // its result is pending, then confirm that registration still identifies these files.
+                using (var heldExecutable = beforeWindow ? OpenHashFile(executable) : null)
+                using (var heldArchive = beforeWindow ? OpenHashFile(archive) : null)
+                {
+                    if (beforeInstalledHash != null) beforeInstalledHash();
+                    Stopwatch hashClock = Stopwatch.StartNew();
+                    var session = new AutomaticUpdateSession { Parent=parent, Directory=expected.TrimEnd('\\'), Version=currentVersion, Nonce=nonce,
+                        ExecutableSHA256 = beforeWindow ? HashStream(heldExecutable) : HashFile(executable),
+                        AsarSHA256 = beforeWindow ? HashStream(heldArchive) : HashFile(archive) };
+                    session.InstalledHashMilliseconds = hashClock.ElapsedMilliseconds;
+                    if (afterInstalledHash != null) afterInstalledHash();
+                    if (beforeWindow)
+                    {
+                        installerSHA256 = getInstallerSHA256();
+                        CheckInstallerHash(installerSHA256);
+                        string finalVersion;
+                        if (!SamePath(RegisteredAutomaticDirectory(out finalVersion), session.Directory) || finalVersion != currentVersion)
+                            throw new InvalidOperationException("설치된 앱과 업데이트 버전이 맞지 않아요.");
+                        session.StartupOwner = this;
+                    }
+                    session.InstallerSHA256 = installerSHA256;
+                    if (parent.HasExited) throw new InvalidOperationException("업데이트를 요청한 앱을 확인하지 못했어요.");
+                    session.PinnedParent = pinned; pinned = null;
+                    return session;
+                }
+            }
+            catch { parent.Dispose(); throw; }
+            finally { if (pinned != null) pinned.Dispose(); }
+        }
+
+        [DllImport("kernel32.dll")] static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int processId);
+
+        string RegisteredAutomaticDirectory(out string currentVersion)
+        {
             string registered = ReadRegistry(RegistryHive.CurrentUser, RegistryKey, "InstallLocation");
             string expected = Path.GetFullPath(Environment.ExpandEnvironmentVariables(spec.InstallDirectory));
             if (String.IsNullOrWhiteSpace(registered) || !SamePath(registered, expected) || !Directory.Exists(expected)) throw new InvalidOperationException("설치된 SYNK의 위치를 찾지 못했어요.");
-            RejectReparsePoints(expected);
-            var identity = ReadJson<InstalledIdentity>(Path.Combine(expected,"resources","synk-install.json"));
-            string currentVersion = ReadRegistry(RegistryHive.CurrentUser, UninstallKey,"DisplayVersion");
+            string resources = Path.Combine(expected, "resources");
+            RejectReparsePoints(resources);
+            string identityFile = Path.Combine(resources, "synk-install.json");
+            if ((File.GetAttributes(identityFile) & FileAttributes.ReparsePoint) != 0 ||
+                (File.GetAttributes(Path.Combine(expected, spec.ExecutableName)) & FileAttributes.ReparsePoint) != 0 ||
+                (File.GetAttributes(Path.Combine(resources, "app.asar")) & FileAttributes.ReparsePoint) != 0) throw new IOException("설치 파일을 확인하지 못했어요.");
+            var identity = ReadJson<InstalledIdentity>(identityFile);
+            currentVersion = ReadRegistry(RegistryHive.CurrentUser, UninstallKey,"DisplayVersion");
             if (identity.AppId != spec.AppId || identity.ClientId != "platform" || identity.Mode != "development" || identity.Platform != "win32" || identity.Arch != "x64" || identity.Version != currentVersion || StrictVersion(spec.Version) <= StrictVersion(currentVersion)) throw new InvalidOperationException("설치된 앱과 업데이트 버전이 맞지 않아요.");
             if (!String.IsNullOrWhiteSpace(ReadRegistry(RegistryHive.LocalMachine, RegistryKey,"InstallLocation")) || !String.IsNullOrWhiteSpace(ReadRegistry(RegistryHive.LocalMachine,UninstallKey,"UninstallString"))) throw new InvalidOperationException("지금 Windows 계정에 설치한 앱만 자동 업데이트할 수 있어요.");
-            string executable = Path.Combine(expected,spec.ExecutableName), archive = Path.Combine(expected,"resources","app.asar");
-            RejectReparsePoints(Path.GetDirectoryName(archive));
-            if ((File.GetAttributes(executable) & FileAttributes.ReparsePoint) != 0 || (File.GetAttributes(archive) & FileAttributes.ReparsePoint) != 0) throw new IOException("설치 파일을 확인하지 못했어요.");
-            Process parent = Process.GetProcessById(parentPid);
-            try
-            {
-                if (parent.HasExited || !SamePath(parent.MainModule.FileName,executable)) throw new InvalidOperationException("업데이트를 요청한 앱을 확인하지 못했어요.");
-                if (beforeInstalledHash != null) beforeInstalledHash();
-                Stopwatch hashClock = Stopwatch.StartNew();
-                var session = new AutomaticUpdateSession { Parent=parent, Directory=expected.TrimEnd('\\'), Version=currentVersion, ExecutableSHA256=HashFile(executable), AsarSHA256=HashFile(archive), Nonce=nonce, InstallerSHA256=installerSHA256 };
-                session.InstalledHashMilliseconds = hashClock.ElapsedMilliseconds;
-                if (parent.HasExited) throw new InvalidOperationException("업데이트를 요청한 앱을 확인하지 못했어요.");
-                return session;
-            }
-            catch { parent.Dispose(); throw; }
+            return expected;
         }
 
         public AutomaticUpdateResult InstallAutomaticUpdate(AutomaticUpdateSession session, Action<InstallProgress> progress)
@@ -274,9 +377,8 @@ namespace Synk.SignalInstaller
 
         internal AutomaticUpdateResult InstallAutomaticUpdateCore(AutomaticUpdateSession session, Action<InstallProgress> progress, Func<Action<InstallProgress>,string> install, Action<string,string> launch)
         {
-            if (session == null || session.Used || session.Parent == null) throw new InvalidOperationException("자동 업데이트는 한 번에 하나만 할 수 있어요.");
-            session.Used = true;
-            progress(new InstallProgress(InstallStage.WaitingForApp, "앱을 닫는 중", "저장할 작업이 있는지 보고 앱이 꺼지기를 기다려요.", null));
+            ClaimAutomaticSession(session);
+            progress(WaitingForAppProgress());
             if (!session.Parent.WaitForExit(60000)) throw FailureKind.Tag(new InvalidOperationException("SYNK가 아직 켜져 있어요.\n작업을 저장하고 앱을 끈 뒤 다시 해 주세요."), FailureKind.AppStillRunning);
             UpdateBackup backup = null;
             bool mutationStarted = false;
@@ -378,6 +480,91 @@ namespace Synk.SignalInstaller
                 }
             }
         }
+
+        internal static InstallProgress WaitingForAppProgress()
+        {
+            return new InstallProgress(InstallStage.WaitingForApp, "앱을 닫는 중", "저장할 작업이 있는지 보고 앱이 꺼지기를 기다려요.", null);
+        }
+
+        static void ClaimAutomaticSession(AutomaticUpdateSession session)
+        {
+            if (session == null || session.Parent == null || Interlocked.CompareExchange(ref session.Used, 1, 0) != 0)
+                throw new InvalidOperationException("자동 업데이트는 한 번에 하나만 할 수 있어요.");
+        }
+
+        internal void ReopenAfterStartupFailure(AutomaticUpdateSession session)
+        {
+            ReopenAfterStartupFailure(session, 60000);
+        }
+
+        internal void ReopenAfterStartupFailure(AutomaticUpdateSession session, int parentExitMilliseconds, Action publishArrival = null, Action cancelArrival = null)
+        {
+            if (session == null || session.StartupOwner != this) throw new InvalidOperationException("쓰던 판을 다시 열 정보가 없어요.");
+            ClaimAutomaticSession(session);
+            if (!session.ParentExitedNormally(parentExitMilliseconds))
+                throw new InvalidOperationException("업데이트를 요청한 앱이 정상적으로 종료되었는지 확인하지 못했어요.");
+            Action mayReopen = delegate {
+                if (!ApplicationsClosed(ProcessExitGraceMilliseconds)) throw FailureKind.Tag(new InvalidOperationException("SYNK가 아직 켜져 있어요."), FailureKind.AppStillRunning);
+                if (!PendingDefinitelyAbsent()) throw UnfinishedTransaction();
+                string version;
+                if (!SamePath(RegisteredAutomaticDirectory(out version), session.Directory) || version != session.Version)
+                    throw new IOException("이전 앱 상태를 확인하지 못했어요.");
+            };
+            mayReopen();
+            // Keep the archive read-only from VerifyPrevious's full hash through process creation.
+            // A short-lived copy may still be leaving when the window fails.
+            using (File.Open(Path.Combine(session.Directory, "resources", "app.asar"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                VerifyPrevious(session);
+                mayReopen();
+                Arrive("restored", session.Version);
+                mayReopen();
+                string marker = WriteRecoveryMarker(session, "unchanged");
+                bool started = false;
+                try
+                {
+                    StartVerifiedProcess(Path.Combine(session.Directory, spec.ExecutableName), "--synk-update-recovery=" + session.Nonce, session.ExecutableSHA256, delegate {
+                        mayReopen();
+                        if (publishArrival != null) publishArrival();
+                        mayReopen();
+                    }, delegate { started = true; });
+                }
+                finally
+                {
+                    if (!started)
+                    {
+                        RemoveOwnedStartupRecord<RecoveryMarker>(marker, delegate(RecoveryMarker value) {
+                            return value.AppId == spec.AppId && value.Nonce == session.Nonce && value.InstallerSHA256 == session.InstallerSHA256;
+                        });
+                        if (cancelArrival != null) cancelArrival();
+                    }
+                }
+            }
+        }
+
+        // Check and mark the same file handle. Another installer cannot replace the path
+        // between a successful ownership check and deletion, or have its new note removed.
+        internal static void RemoveOwnedStartupRecord<T>(string file, Predicate<T> owned)
+        {
+            try
+            {
+                RejectReparsePoints(Path.GetDirectoryName(file));
+                const uint genericRead = 0x80000000, shareRead = 1, openReparsePoint = 0x00200000;
+                using (var handle = CreateFile(file, genericRead | AccessDelete, shareRead, IntPtr.Zero, OpenExisting, openReparsePoint, IntPtr.Zero))
+                {
+                    if (handle.IsInvalid) return;
+                    using (var stream = new FileStream(handle, FileAccess.Read))
+                    {
+                        if (stream.Length > 8192 || !owned((T)new DataContractJsonSerializer(typeof(T)).ReadObject(stream))) return;
+                        byte delete = 1;
+                        MarkStartupRecordForDeletion(handle, 4, ref delete, 1); // FileDispositionInfo
+                    }
+                }
+            }
+            catch (Exception) { } // Busy, missing, or unreadable records stay with their owner.
+        }
+        [DllImport("kernel32.dll", EntryPoint="SetFileInformationByHandle")]
+        static extern bool MarkStartupRecordForDeletion(Microsoft.Win32.SafeHandles.SafeFileHandle handle, int informationClass, ref byte delete, int bytes);
 
         void VerifyPrevious(AutomaticUpdateSession session)
         {
@@ -501,14 +688,19 @@ namespace Synk.SignalInstaller
         /// </summary>
         public void RelaunchPrevious(AutomaticUpdateSession session, string status)
         {
+            RelaunchPrevious(session, status, CheckPendingBeforeRelaunch);
+        }
+
+        void RelaunchPrevious(AutomaticUpdateSession session, string status, Action checkBeforeLaunch)
+        {
             if (session == null || (status != "rolled-back" && status != "unchanged")) throw new InvalidOperationException("쓰던 판을 다시 열 정보가 없어요.");
             VerifyPrevious(session);
-            CheckPendingBeforeRelaunch();
+            checkBeforeLaunch();
             Arrive("restored", session.Version);
-            CheckPendingBeforeRelaunch();
+            checkBeforeLaunch();
             WriteRecoveryMarker(session, status);
-            CheckPendingBeforeRelaunch();
-            StartVerifiedProcess(Path.Combine(session.Directory, spec.ExecutableName), "--synk-update-recovery=" + session.Nonce, session.ExecutableSHA256);
+            checkBeforeLaunch();
+            StartVerifiedProcess(Path.Combine(session.Directory, spec.ExecutableName), "--synk-update-recovery=" + session.Nonce, session.ExecutableSHA256, checkBeforeLaunch);
         }
         // Diagnostics name only this session's copies, the ones that blocked the update.
         List<string> RunningApplicationProcesses()
@@ -559,12 +751,17 @@ namespace Synk.SignalInstaller
             WriteJson(destination,new RecoveryMarker { AppId=spec.AppId,Nonce=session.Nonce,FromVersion=session.Version,ToVersion=spec.Version,ExecutablePath=Path.Combine(session.Directory,spec.ExecutableName),ExecutableSHA256=session.ExecutableSHA256,AsarSHA256=session.AsarSHA256,InstallerSHA256=session.InstallerSHA256,CreatedAt=now.ToString("o",CultureInfo.InvariantCulture),ExpiresAt=now.AddMinutes(10).ToString("o",CultureInfo.InvariantCulture),Status=status },temporary);
             return destination;
         }
-        void StartVerifiedProcess(string executable,string arguments,string expectedHash)
+        void StartVerifiedProcess(string executable,string arguments,string expectedHash, Action beforeStart = null, Action processStarted = null)
         {
             using(var held=new FileStream(executable,FileMode.Open,FileAccess.Read,FileShare.Read)) {
                 if(HashFile(executable)!=expectedHash)throw new IOException("다시 열 앱의 실행 파일을 확인하지 못했어요.");
+                if (beforeStart != null) beforeStart();
                 Process child=Process.Start(new ProcessStartInfo(executable,arguments) { WorkingDirectory=Path.GetDirectoryName(executable),UseShellExecute=false });
-                if(child==null)throw new IOException("앱을 다시 열지 못했어요.");using(child){if(child.WaitForExit(2000)&&child.ExitCode!=0)throw new IOException("새 버전 앱을 열지 못했어요.");}
+                if(child==null)throw new IOException("앱을 다시 열지 못했어요.");
+                using(child){
+                    if (processStarted != null) processStarted();
+                    if(child.WaitForExit(2000)&&child.ExitCode!=0)throw new IOException("새 버전 앱을 열지 못했어요.");
+                }
             }
         }
     }

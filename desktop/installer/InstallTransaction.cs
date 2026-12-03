@@ -20,6 +20,35 @@ namespace Synk.SignalInstaller
             if(File.Exists(PendingPath)&&activeTransaction==null&&!SettleInterruptedTransaction())
                 throw UnfinishedTransaction();
         }
+        FileAttributes? PendingAttributes()
+        {
+            try
+            {
+                RejectReparsePoints(Path.GetDirectoryName(PendingPath));
+                try { return File.GetAttributes(PendingPath); }
+                catch (FileNotFoundException) { return null; }
+                catch (DirectoryNotFoundException) { return null; }
+            }
+            catch (IOException) { throw UnfinishedTransaction(); }
+            catch (UnauthorizedAccessException) { throw UnfinishedTransaction(); }
+            catch (System.Security.SecurityException) { throw UnfinishedTransaction(); }
+        }
+        // Speculative reads never settle. Only a definite absence permits early approval.
+        bool PendingDefinitelyAbsent()
+        {
+            try { return !PendingAttributes().HasValue; }
+            catch (InstallFailure) { return false; }
+        }
+        void CheckPendingForAutomaticHandoff(bool allowSettlement)
+        {
+            FileAttributes? attributes = PendingAttributes();
+            if (!attributes.HasValue) return;
+            FileAttributes type = attributes.Value & (FileAttributes.Directory | FileAttributes.ReparsePoint);
+            if (type == FileAttributes.Directory)
+                throw FailureKind.Tag(new InstallFailure("이번 설치의 복구 표시를 저장할 수 없어요. 설치를 멈추고 SYNK에 알려 주세요.", false, true), FailureKind.PendingWrite);
+            if (!allowSettlement || type != 0 || activeTransaction != null || !SettleInterruptedTransaction() || !PendingDefinitelyAbsent())
+                throw UnfinishedTransaction();
+        }
         InstallFailure UnfinishedTransaction(UpdateBackup backup=null, bool stopped=true)
         {
             string message=backup==null?"지난번 설치를 되돌렸는지 아직 확인하지 못했어요. 다시 설치하지 말고 SYNK에 알려 주세요.":

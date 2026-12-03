@@ -17,9 +17,11 @@ const assert = (value, message) => { if (!value) throw new Error(message); };
 const sha = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const json = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 
-function execute(file, args, options = {}) {
+function execute(file, args, options = {}, outputFile) {
   const result = cp.spawnSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 120000, maxBuffer: 8e6, ...options });
-  assert(!result.error && result.status === 0, 'Command failed: ' + path.basename(file) + '\n' + (result.error || result.stderr || result.stdout));
+  if (outputFile) fs.writeFileSync(outputFile, [result.stdout, result.stderr].filter(Boolean).join('\n'));
+  assert(!result.error && result.status === 0, 'Command failed: ' + path.basename(file) +
+    (outputFile ? '\nFixture output: ' + outputFile : '') + '\n' + (result.error || result.stderr || result.stdout));
   return result.stdout;
 }
 
@@ -137,9 +139,10 @@ function buildFixtureWrappers(manifest) {
   const upgradeBackend = JSON.parse(fs.readFileSync(upgradeSpec, 'utf8')).backend;
   const failedSpec = path.join(directory, 'upgrade-bad.json');
   const framework=path.join(process.env.WINDIR,'Microsoft.NET/Framework64/v4.0.30319');
-  function wrapper(specFile, outputFile, sourceRoot = installerRoot) {
+  function wrapper(specFile, outputFile, sourceRoot = installerRoot, omittedFont) {
     const signal = require(path.join(sourceRoot, 'build-signal.cjs'));
-    const fonts = signal.FONTS.map(file => '/resource:' + path.join(sourceRoot, 'fonts', file) + ',font.' + file);
+    if (omittedFont) assert(signal.FONTS.includes(omittedFont), 'Missing-font fixture must omit a production font.');
+    const fonts = signal.FONTS.filter(file => file !== omittedFont).map(file => '/resource:' + path.join(sourceRoot, 'fonts', file) + ',font.' + file);
     execute(csc, ['/nologo', '/target:winexe', '/platform:x64', '/out:' + outputFile,
       '/win32manifest:' + path.join(sourceRoot, 'app.manifest'), '/r:System.Core.dll', '/r:System.Runtime.Serialization.dll', '/r:System.Xaml.dll',
       ...['PresentationFramework.dll', 'PresentationCore.dll', 'WindowsBase.dll'].map(file => '/r:' + path.join(framework, 'WPF', file)),
@@ -150,6 +153,8 @@ function buildFixtureWrappers(manifest) {
   }
   manifest.autoSuccess=path.join(directory,'SYNKAutoUpdateSuccess.exe');manifest.autoFailure=path.join(directory,'SYNKAutoUpdateFailure.exe');
   wrapper(upgradeSpec,manifest.autoSuccess);wrapper(failedSpec,manifest.autoFailure);
+  manifest.autoMissingFont = path.join(directory, 'SYNKAutoUpdateMissingFont.exe');
+  wrapper(upgradeSpec, manifest.autoMissingFont, installerRoot, 'SYNKText-Light.ttf');
   // Exercise a release-sized self-hash even when no historical sources are available.
   const wrapperBytes = 384 * 1024 * 1024;
   const block = crypto.randomBytes(1024 * 1024);
@@ -161,6 +166,21 @@ function buildFixtureWrappers(manifest) {
     wrapper(failedSpec, manifest.readyBefore, path.resolve(get('compare-ready')));
     fillToSize(manifest.readyBefore, wrapperBytes, block);
   }
+}
+
+// Parent wall time includes process launch and pipe delivery. Phase durations use
+// the installer's clock and may overlap. Historical wrappers can omit phase data.
+function readyStatistics(samples) {
+  const wall = samples.map(sample => sample.wallMs);
+  function distribution(values) {
+    return { meanMs: values.reduce((sum, value) => sum + value, 0) / values.length, maxMs: Math.max(...values) };
+  }
+  const phases = {};
+  for (const stage of ['manifest', 'mutex', 'fonts', 'window', 'uiConstruct', 'show', 'installerHash', 'validation', 'installedHash']) {
+    const durations = samples.map(sample => sample.traceEvents.find(e => e.stage === stage && e.state === 'end')?.elapsedMs);
+    if (durations.every(Number.isInteger)) phases[stage] = distribution(durations);
+  }
+  return { runs: wall.length, wall: distribution(wall), phases };
 }
 
 async function main() {
@@ -199,8 +219,42 @@ async function main() {
   // 자동 업데이트를 끝까지 도는 회차가 늘어(11-17 실패 주입 둘), CPU가 바쁜 PC에서 3분을 넘겼다. 검사마다 걸린 시간은 test-progress.txt에 남는다.
   // 12-04 CPU를 일부러 100%로 채운 회차에서는 되돌리기 실기 검사 하나가 112초, 시험 전체가 7분 가까이 걸려 15분으로 늘렸다
   // A historical comparison runs fifteen additional native rollback cycles.
-  const stdout = execute(testExe, [fixtureFile], { timeout: fixture.readyBefore ? 1800000 : 900000 });
-  fs.writeFileSync(path.join(fixture.directory, 'test-output.txt'), stdout);
+  const stdout = execute(testExe, [fixtureFile], { timeout: fixture.readyBefore ? 1800000 : 900000 },
+    path.join(fixture.directory, 'test-output.txt'));
+  if (fixture.readyAfter) {
+    const report = JSON.parse(fs.readFileSync(path.join(fixture.directory, 'test-results.json'), 'utf8'));
+    const samples = report.readySamples;
+    const expected = fixture.readyBefore
+      ? ['system', 'software'].flatMap(renderer => ['Before', 'After', 'After', 'Before', 'After', 'Before', 'Before', 'After']
+        .map(build => [renderer, 'ready' + build]))
+      : [['software', 'readyAfter']];
+    const measured = samples.filter(sample => sample.loadRun > 0);
+    assert(measured.length === expected.length && measured.every((sample, index) => sample.loadRun === index + 1 &&
+      sample.renderer === expected[index][0] && sample.variant === expected[index][1]), 'Missing or reordered READY comparison samples.');
+    for (const sample of samples) {
+      assert(Number.isInteger(sample.processStartReturnedMs) && sample.processStartReturnedMs >= 0 && Array.isArray(sample.traceEvents),
+        'READY diagnostics must keep the parent launch interval and the original stderr events.');
+      if (sample.variant === 'readyBefore') continue; // Historical binaries can lack newer trace events.
+      assert(sample.deadlineMet && sample.wallMs <= 30000 && sample.outcome === 'completed' &&
+        sample.traceEvents.some(e => e.stage === 'installedHash' && e.state === 'end' && Number.isInteger(e.elapsedMs) && e.elapsedMs >= 0),
+        'The candidate must finish verified READY and the update or rollback, with timed hash diagnostics.');
+    }
+    if (fixture.readyBefore) {
+      const comparison = {};
+      for (const renderer of ['all', 'system', 'software']) {
+        comparison[renderer] = {};
+        for (const variant of ['readyBefore', 'readyAfter']) {
+          const runs = measured.filter(s => s.variant === variant && (renderer === 'all' || s.renderer === renderer));
+          // A baseline timeout has no READY latency. Keep it visible and exclude it from time statistics.
+          const acknowledged = runs.filter(s => s.deadlineMet && Number.isInteger(s.wallMs));
+          comparison[renderer][variant] = { missed: runs.length - acknowledged.length,
+            ...(acknowledged.length ? readyStatistics(acknowledged) : {}) };
+        }
+      }
+      report.readyComparison = comparison;
+      json(path.join(fixture.directory, 'test-results.json'), report);
+    }
+  }
   console.log(stdout.trim());
   console.log(JSON.stringify({ fixtureFile, report: path.join(fixture.directory, 'test-results.json') }));
 }

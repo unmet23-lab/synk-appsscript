@@ -207,10 +207,17 @@ namespace Synk.SignalInstaller
         [ThreadStatic] static byte[] hashBuffer;
         public static string HashFile(string file)
         {
+            using (var input = OpenHashFile(file)) return HashStream(input);
+        }
+        static FileStream OpenHashFile(string file)
+        {
+            return new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan);
+        }
+        static string HashStream(Stream input)
+        {
             // ComputeHash(Stream) on .NET Framework feeds CNG only 4 KiB at a time.
             // Reuse one buffer per hashing thread, including across the installed-file inventory.
             byte[] block = hashBuffer ?? (hashBuffer = new byte[1024 * 1024]);
-            using (var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan))
             using (var sha = new SHA256Cng())
             {
                 int count;

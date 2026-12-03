@@ -330,6 +330,20 @@ namespace Synk.SignalInstaller
             catch (Exception error) { Report("arrival", error); return false; }
         }
 
+        internal static ArrivalNote WriteStartupArrival(string appId, HandoffNote note, string version, int pid, DateTime sinceUtc, bool earlierRequest)
+        {
+            bool lateRequest = ShowRequest.Take(appId, pid, sinceUtc);
+            if (note == null) return null;
+            var arrival = new ArrivalNote { Kind = "restored", Version = version, InstallerPid = pid,
+                Visibility = earlierRequest || lateRequest || (!note.Quiet && !note.Behind) ? "front" : note.Visibility,
+                X = note.X, Y = note.Y, Width = note.Width, Height = note.Height, Maximized = note.Maximized, Cut = note.Cut };
+            return WriteArrival(appId, arrival) ? arrival : null;
+        }
+        internal static void CancelStartupArrival(string appId, ArrivalNote published)
+        {
+            if (published != null) InstallerEngine.RemoveOwnedStartupRecord<ArrivalNote>(ArrivalFile(appId),
+                delegate(ArrivalNote value) { return value.InstallerPid == published.InstallerPid && value.WrittenAt == published.WrittenAt; });
+        }
         public static string TimingFile(string appId) { return Path.Combine(Root, "Timings", appId + ".json"); }
         /// <summary>
         /// 성공한 설치의 단계 시각을 최근 20회까지 남긴다. 쪽지처럼 결과를 바꾸지 않는다: 쓰다 난 실패는 모두 삼키고 false를 돌려준다(6절)
