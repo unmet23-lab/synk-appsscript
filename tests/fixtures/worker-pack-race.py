@@ -1,5 +1,6 @@
 """Linux에서 실제 Git과 파일 임대가 충돌하도록 타이밍을 맞춘다."""
 import contextlib
+import errno
 import fcntl
 import importlib.util
 import io
@@ -24,7 +25,12 @@ def leased_config_fd(config):
     raise AssertionError("git fetch 전 config에 배타 파일 임대가 없다")
 
 
-def exercise(root, clean):
+def no_space(*args, **kwargs):
+    # 12-02처럼 디스크가 가득 차 새 폴더를 만들 블록이 없다.
+    raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+
+def exercise(root, clean, module):
     source, dest = root / "source", root / "dest"
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
@@ -135,6 +141,62 @@ def exercise(root, clean):
     assert clean(git_dir, lambda: True) and not candidate.exists(), "그다음에는 확인된 오래된 파일을 회수한다"
     assert not list(candidate.parent.glob(".synk-worker-pack-*")), "정상 회수 뒤 비공개 보관 위치까지 치운다"
 
+    # 디스크가 가득 차 보관 폴더(mkdtemp)나 그 표식 파일을 만들지 못해도 같은 확인을 거쳐 회수한다(GA2).
+    touch = Path.touch
+
+    def marker_no_space(self, *args, **kwargs):
+        if self.name == module.OWNER:
+            no_space()
+        return touch(self, *args, **kwargs)
+
+    for owner, name, fake in ((tempfile, "mkdtemp", no_space), (Path, "touch", marker_no_space)):
+        write_old(candidate, b"full")
+        with patch.object(owner, name, fake):
+            assert clean(git_dir, lambda: True), f"{name}이 ENOSPC여도 정리를 실패로 끝내면 안 된다"
+        assert not candidate.exists(), f"{name}이 ENOSPC여도 확인된 오래된 후보를 회수한다"
+        assert not list(candidate.parent.glob(".synk-worker-pack-*")), "가득 찬 디스크의 보관 이름도 남기지 않는다"
+
+    move = module.move_noreplace
+    for occupied in (False, True):
+        write_old(candidate, b"checked")
+        replacement = candidate.with_name("late-replacement")
+        replacement.write_bytes(b"replacement")
+        original = candidate.with_name("was-checked")
+        called = []
+
+        def swap_full(src, dst):
+            assert Path(src) == candidate
+            os.replace(src, original)
+            os.replace(replacement, src)
+            move(src, dst)
+            if occupied:
+                Path(src).write_bytes(b"another writer")
+            called.append(Path(dst))
+
+        with patch.object(tempfile, "mkdtemp", no_space), patch.object(module, "move_noreplace", swap_full), \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            assert clean(git_dir, lambda: True)
+        assert len(called) == 1 and original.read_bytes() == b"checked"
+        moved = called[0]
+        assert moved.parent == candidate.parent and moved.name.startswith(module.INPLACE)
+        if occupied:
+            assert candidate.read_bytes() == b"another writer" and moved.read_bytes() == b"replacement"
+            assert str(moved) in errors.getvalue(), "가득 찬 디스크에서도 복구하지 못하면 보관 위치를 알려야 한다"
+            with contextlib.redirect_stderr(io.StringIO()):
+                clean(git_dir, lambda: True)
+            assert candidate.read_bytes() == b"another writer" and moved.read_bytes() == b"replacement"
+            candidate.unlink()
+            clean(git_dir, lambda: True)
+        assert candidate.read_bytes() == b"replacement" and not os.path.lexists(moved), "같은 이름으로 바뀐 파일은 원래 이름으로 되돌린다"
+
+    write_old(candidate, b"interrupted")
+    crash = subprocess.run([sys.executable, "-B", __file__, "--interrupt-full", git_dir], timeout=5)
+    staged = candidate.with_name(module.INPLACE + candidate.name)
+    assert crash.returncode == 79 and not os.path.lexists(candidate) and staged.read_bytes() == b"interrupted"
+    assert clean(git_dir, lambda: True)
+    assert candidate.read_bytes() == b"interrupted" and not os.path.lexists(staged), "팩 폴더 안의 보관 이름도 다음 회차가 되돌린다"
+    assert clean(git_dir, lambda: True) and not candidate.exists()
+
     if os.geteuid() != 0:
         write_old(candidate, b"old")
         blocked = candidate.with_name("tmp_pack_unreadable")
@@ -149,15 +211,24 @@ if __name__ == "__main__":
     spec = importlib.util.spec_from_file_location("worker_pack_cleanup", helper)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    if sys.argv[1:2] == ["--interrupt"]:
+    if sys.argv[1:2] in (["--interrupt"], ["--interrupt-full"]):
         rename = os.rename
+        move = module.move_noreplace
 
         def interrupt(src, dst):
             rename(src, dst)
             os._exit(79)
 
-        with patch.object(os, "rename", interrupt):
+        def interrupt_full(src, dst):
+            move(src, dst)
+            os._exit(79)
+
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(os, "rename", interrupt))
+            if sys.argv[1] == "--interrupt-full":
+                stack.enter_context(patch.object(tempfile, "mkdtemp", no_space))
+                stack.enter_context(patch.object(module, "move_noreplace", interrupt_full))
             module.clean(Path(sys.argv[2]), lambda: True)
         sys.exit("보관 위치로 옮기는 단계에 도달하지 않았다")
     with tempfile.TemporaryDirectory(prefix="worker-pack-race-") as folder:
-        exercise(Path(folder), module.clean)
+        exercise(Path(folder), module.clean, module)

@@ -1266,6 +1266,25 @@ test('일꾼에 준비물이 없는 세 파일만 PC에 맡기고, 서버 전용
   assert.deepEqual([중복실패.시험, 중복실패.통과, 중복실패.실패수, 중복실패.건너뜀], [2, 1, 1, 0], '실패한 PC 판의 셈에 양쪽이 본 파일을 다시 더하지 않는다');
 });
 
+test('일꾼 — 서버가 PC에 맡긴 파일을 이 PC가 한도 안에 다 못 보면 일꾼 이전(이 PC 혼자 돌던 때)과 같은 판정이다(GA1 · 일꾼은 관문을 약하게 만들지 않는다)', (t) => {
+  const pc = ['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs'];
+  const 느림 = "require('node:test')('오래 걸림', () => new Promise((r) => setTimeout(r, 60000)));\n";
+  const root = 저장소(t, { 'tests/다른.test.js': "require('node:test')('됨', () => {});\n",
+    [pc[0]]: "require('node:test')('먼저 끝남', () => {});\n", [pc[1]]: 느림, [pc[2]]: 느림 });
+  const 시험 = ['tests/다른.test.js', ...pc];
+  const 일꾼 = { 실행: (입력) => 일꾼답(입력.시험.map(() => [일꾼TAP([['서버 시험', true]]), 0])) };
+  const 판정 = (r) => ({ 통과함: r.통과함, 시간만넘김: 관련.시간만넘김(r), 면제없음: Boolean(r.면제없음), 실패: r.실패.length, TAP오류: r.TAP오류 ?? null });
+  let 일꾼판, 이전판;
+  for (const 한도ms of [6000, 15000, 30000]) {
+    일꾼판 = 관련.돌리기({ root, 시험, 한도ms, 자리: false, 일꾼 });
+    이전판 = 관련.돌리기({ root, 시험, 한도ms, 자리: false });
+    if (결과봄(일꾼판) && 결과봄(이전판)) break;
+  }
+  assert.equal(일꾼판.일꾼.이PC.파일, 3, JSON.stringify(일꾼판));
+  assert.equal(일꾼판.시간넘김, true, JSON.stringify(일꾼판));
+  assert.deepEqual(판정(일꾼판), 판정(이전판), JSON.stringify({ 일꾼판, 이전판 }));
+});
+
 test('일꾼 CLI는 같은 크기·수정 시각·숨긴 변경과 실행 중 편집이 있어도 지정 커밋만 읽고 임시 사본을 정리한다', (t) => {
   const cli = require('../tools/일꾼시험.js');
   const 파일 = 'tests/hermes-synk-validation-data.test.cjs', 도우미 = 'tests/도우미.cjs';

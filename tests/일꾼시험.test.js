@@ -179,6 +179,15 @@ printf 'bundle' | (${일꾼.올리기명령(작업)})
   올리기('Z git [git] <defunct>\nS sshd sshd');
   assert.equal(fs.existsSync(임시), process.platform !== 'linux', '리눅스는 오래된 파일을 지우고 임대를 쓸 수 없는 호스트는 보존한다');
   for (const f of [신생, 정식, 하위, 안쪽]) assert.ok(fs.existsSync(f), f);
+  if (process.platform === 'linux') {
+    // 디스크가 가득 차 팩 폴더 안의 보관 이름만 남았어도 다음 올리기가 정리 도구를 불러 원래 이름으로 되돌린다(GA2).
+    fs.unlinkSync(신생);
+    const 보관 = path.join(묶음, '.synk-worker-pack-full-tmp_pack_full');
+    fs.writeFileSync(보관, '가득 찬 디스크에서 옮긴 팩');
+    올리기('S sshd sshd');
+    assert.equal(fs.readFileSync(path.join(묶음, 'tmp_pack_full'), 'utf8'), '가득 찬 디스크에서 옮긴 팩');
+    assert.ok(!fs.existsSync(보관), '팩 폴더 안의 보관 이름을 남기지 않는다');
+  }
   const 시험셸 = fs.readFileSync(path.join(__dirname, '../tools/일꾼/시험.sh'), 'utf8').replace(/\r\n/g, '\n');
   const 대기만료 = spawnSync('git', ['-c', 'alias.worker-bash=!bash -s', 'worker-bash'], {
     cwd: 홈, input: 'export HOME="$PWD"\nflock() { return 1; }\n' + 시험셸,
@@ -187,6 +196,18 @@ printf 'bundle' | (${일꾼.올리기명령(작업)})
   assert.equal(대기만료.status, 0, 대기만료.stderr);
   assert.match(대기만료.stdout, /^@@결과 204$/m);
   assert.ok(!fs.existsSync(path.join(홈, 'jobs', 작업 + '.bundle')), '공유 잠금을 얻지 못한 작업도 자기 꾸러미를 반납한다');
+});
+
+test('꾸러미 올리기 명령은 Windows ssh가 자르는 8KB보다 짧고, 압축해 넣은 정리 도구를 풀면 임시묶음.py와 바이트까지 같다', () => {
+  // 이 명령은 ssh의 인자로 간다. Windows ssh는 원격 명령을 약 8,192바이트에서 잘라 bash -c가 「unexpected EOF」로 깨진다(12-03 실측).
+  const 명령 = 일꾼.올리기명령('1234567890123-1-abcdef');
+  const 길이 = Buffer.byteLength(명령, 'utf8');
+  assert.ok(길이 < 8000, `올리기 명령이 ${길이}바이트다(UTF-8) — 8,000 아래여야 Windows ssh가 자르지 않는다`);
+  const 넣음 = /python3 -c 'import base64,zlib;exec\(zlib\.decompress\(base64\.b64decode\("([A-Za-z0-9+\/=]+)"\)\)\)' "\$HOME\/repo\/\.git" "\$idle" /.exec(명령);
+  assert.ok(넣음, '정리 도구를 압축해 넣고 지금처럼 저장소와 유휴 확인을 인자로 준다');
+  assert.equal(명령.split('python3 ').length, 2, '정리 도구는 한 번만 부른다');
+  const 원문 = fs.readFileSync(path.join(__dirname, '../tools/일꾼/임시묶음.py'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(zlib.inflateSync(Buffer.from(넣음[1], 'base64')).equals(Buffer.from(원문, 'utf8')), '풀어 낸 코드가 임시묶음.py(줄끝 \\n)와 다르다');
 });
 
 test('임시 팩 정리는 실제 git fetch와 경합하거나 다른 프로세스가 연 파일을 보존한다', {

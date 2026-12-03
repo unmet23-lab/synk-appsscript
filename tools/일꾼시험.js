@@ -50,6 +50,8 @@ function 못쓰는까닭(root, 원격 = 'origin') {
 
 // 준비와 시험은 첫 git부터 공유 잠금을 쥔다. 정리는 배타 잠금과 구판의 자리 셋을 잡고 다른 셸의 작업도 확인한다.
 // 이미 끝난 좀비는 묶음을 쓰지 못한다. 잠금이나 조회가 실패하면 정리는 다음 올리기로 미룬다.
+// 이 명령은 ssh의 인자로 간다(stdin은 꾸러미가 쓴다). Windows ssh는 원격 명령을 약 8KB에서 자르므로(12-03 실측 8,100자 통과,
+// 8,300자부터 bash -c 「unexpected EOF」) 정리 도구는 압축해 base64로 넣고 유휴 확인은 한 번만 적는다. 길이는 일꾼시험 시험이 8,000바이트 아래로 묶는다.
 function 올리기명령(작업) {
   const 유휴확인 = `tasks=$(ps -eo stat= -o comm= -o args=) && [ -n "$tasks" ] || exit 1
     printf '%s\\n' "$tasks" | awk '
@@ -59,19 +61,24 @@ function 올리기명령(작업) {
       END {exit busy ? 1 : 0}
     '`;
   const 치우기 = fs.readFileSync(path.join(__dirname, '일꾼', '임시묶음.py'), 'utf8').replace(/\r\n/g, '\n');
+  // -c 아래에서 exec하면 __name__은 "__main__", sys.argv는 지금처럼 ['-c', 저장소, 유휴 확인]이다.
+  const 압축 = zlib.deflateSync(Buffer.from(치우기, 'utf8'), { level: 9 }).toString('base64');
+  const 풀어돌리기 = `import base64,zlib;exec(zlib.decompress(base64.b64decode("${압축}")))`;
   return `
 if [ -d ~/slot ]; then
   (
     flock -n 6 && flock -n 7 && flock -n 8 && flock -n 9 || exit 0
-    (${유휴확인}) || exit 0
+    idle=${홑따옴(유휴확인)}
+    (eval "$idle") || exit 0
     packdir=~/repo/.git/objects/pack
     for pack in "$packdir"/tmp_pack_* "$packdir"/.synk-worker-pack-*; do
       [ ! -L "$pack" ] || continue
       case "\${pack##*/}" in
         tmp_pack_*) [ -f "$pack" ] || continue ;;
+        .synk-worker-pack-full-tmp_pack_*) ;;
         .synk-worker-pack-*) [ -d "$pack" ] && [ -f "$pack/.synk-worker-pack-v1" ] || continue ;;
       esac
-      python3 -c ${홑따옴(치우기)} "$HOME/repo/.git" ${홑따옴(유휴확인)} || (${유휴확인}) || exit 0
+      python3 -c ${홑따옴(풀어돌리기)} "$HOME/repo/.git" "$idle" || (eval "$idle") || exit 0
       break
     done
     find ~/jobs -maxdepth 1 -regextype posix-extended -regex '.*/[0-9]{13}-[0-9]+-[0-9a-f]{6}([.]bundle|[.]tap|[.]d)' -mmin +120 -exec rm -rf {} +
