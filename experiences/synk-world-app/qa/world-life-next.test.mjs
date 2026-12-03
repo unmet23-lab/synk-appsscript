@@ -10,7 +10,7 @@ import { lifeAssessable, lifeItem } from '../life-items.mjs';
 import { createLifeProgress } from '../life-progress.mjs';
 import { lessonSlot, reviewSlot } from '../life-trail.mjs';
 import { buildWorldLearningCandidates } from '../world-learning-plan.mjs';
-import { createLifeNext, lifeDue, lifeUnitsOf, stuckBook, watchLifeDue } from '../world-life-next.mjs';
+import { createLifeNext, lifeDue, lifeMetOf, lifeUnitsOf, stuckBook, watchLifeDue } from '../world-life-next.mjs';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -208,8 +208,171 @@ test('lifeDue ② 처음 만나는 장면 — 기억 줄 없는 생활 단위의
   assert.ok(after.items.every(item => item.why === 'first' && item.at === T0 + DAY));
   const answered = snapshotOf([{ q: 'a', at: T0, lastAt: T0 + DAY + 20_000 }]);
   const once = lifeDue({ snapshot: answered, unitsOf: units, now: T0 + 3 * DAY });
-  assert.deepEqual(once.ids, [], '답했는데 기억 줄이 없으면 다시 열지 않는다');
+  assert.deepEqual(once.ids, [], '답했는데 기억 줄이 없으면 다시 열지 않는다(만남을 모르는 동안 — ④)');
   assert.deepEqual(once.stuck, ['a-transfer'], '계기에 남길 것');
+});
+
+// ④ 옛 복습(생활 다리의 틈 — 계획 §1 #28 · 설계 주인 11-20). 진도는 혼자 맞힌 복습의 다음 때를 하루 뒤로 적는다(review() — 첫 간격).
+test('lifeDue ④ 옛 복습 — 혼자 맞혔는데 기억 줄이 없고 엔진이 그 계열을 만난 적 없는 복습은 진도의 옛 돌아올 때에 다리가 연다(단위마다 하나 · ① · ②가 먼저)', () => {
+  const rows = [
+    { q: 'a', at: T0, lastAt: T0 + 2 * DAY }, // x — 옛 때 T0 + 3일
+    { q: 'b', at: T0, lastAt: T0 + DAY + 1000 }, // x — 옛 때 T0 + 2일 + 1초(이것이 먼저)
+    { q: 'c', at: T0, lastAt: T0 + 3 * DAY + 12 * HOUR }, // y — 옛 때 T0 + 4일 반(아직)
+    { q: 'd', at: T0, lastAt: T0 + DAY }, // z — 엔진이 그 계열을 만났다(줄만 안 섰다)
+    { q: 'e', at: T0, lastAt: T0 + DAY }, // w — 만났는지 모른다
+    { q: 'f', at: T0, lastAt: T0 + DAY, reviewed: 'missed' }, // v — 놓친 것(①)
+    { q: 'g', at: T0, lastAt: T0 + DAY }, // v — ①이 단위째 센다
+    { q: 'h', at: T0 + DAY }, // u — 처음(②)
+    { q: 'i', at: T0, lastAt: T0 + DAY }, // u — ②가 단위째 센다
+    { q: 'j', at: T0, lastAt: T0 + DAY }, // s — 기억 줄이 있다
+    { q: 'k', at: T0, lastAt: T0 + DAY }, // 생활 단위가 없다
+    { q: 'm', at: T0, lastAt: T0 + DAY }, // y · t — y를 앞의 c가 세었다
+    { q: 'n', at: T0, lastAt: T0 + DAY }, // s · r — s에 기억 줄이 있다(③이 잇는다)
+    { q: 'o', at: T0 + 3 * DAY + 12 * HOUR }, // p — 처음(②)이지만 하루가 안 됐다(T0 + 4일 반)
+    { q: 'p', at: T0, lastAt: T0 + 2 * DAY + 2000 }, // p — 옛 때 T0 + 3일 + 2초(돌아왔다 — ②를 기다리지 않는다, 카본 A1)
+    { q: 'r', at: T0 + 3 * DAY + 20 * HOUR }, // o — 처음(②) T0 + 4일 20시간
+    { q: 't', at: T0, lastAt: T0 + 3 * DAY + 13 * HOUR }, // o — 옛 때 T0 + 4일 13시간(둘 다 아직 — 이른 때가 선다)
+  ];
+  const units = unitsFrom({
+    a: ['ko.life.x'],
+    b: ['ko.life.x'],
+    c: ['ko.life.y'],
+    d: ['ko.life.z'],
+    e: ['ko.life.w'],
+    f: ['ko.life.v'],
+    g: ['ko.life.v'],
+    h: ['ko.life.u'],
+    i: ['ko.life.u'],
+    j: ['ko.life.s'],
+    m: ['ko.life.t', 'ko.life.y'],
+    n: ['ko.life.s', 'ko.life.r'],
+    o: ['ko.life.p'],
+    p: ['ko.life.p'],
+    r: ['ko.life.o'],
+    t: ['ko.life.o'],
+  });
+  const met = { d: true, e: null };
+  const asked = [];
+  const metOf = list => {
+    asked.push(list.map(row => row.id));
+    return new Map(list.map(row => [row.id, met[row.questionId] === undefined ? false : met[row.questionId]]));
+  };
+  const memory = [{ unit: 'ko.life.s', lastAt: T0, dueAt: T0 + 9 * DAY }];
+  const now = T0 + 4 * DAY;
+  const snapshot = snapshotOf(rows);
+  // m의 옛 때를 c보다 늦게 — 단위를 나눠 가진 복습 가운데 옛 때가 이른 것이 먼저 선다
+  snapshot.reviews['m-transfer'].dueAt = T0 + 7 * DAY;
+  const out = lifeDue({ snapshot, unitsOf: units, memory, now, metOf });
+  assert.deepEqual(
+    out.items.map(row => [row.id, row.unit, row.why, row.at]),
+    [
+      ['f-transfer', 'ko.life.v', 'soon', T0 + DAY + MINUTE],
+      ['h-transfer', 'ko.life.u', 'first', T0 + 2 * DAY],
+      ['b-transfer', 'ko.life.x', 'first', T0 + 2 * DAY + 1000],
+      ['p-transfer', 'ko.life.p', 'first', T0 + 3 * DAY + 2000],
+    ],
+    '① → ② → ④(그 단위에서 옛 때가 이른 것 하나 — 하루가 안 된 ②는 돌아온 ④를 가리지 않는다)',
+  );
+  assert.deepEqual(
+    out.upcoming.map(row => [row.id, row.unit, row.at]),
+    [
+      ['c-transfer', 'ko.life.y', T0 + 4 * DAY + 12 * HOUR],
+      ['t-transfer', 'ko.life.o', T0 + 4 * DAY + 13 * HOUR],
+      ['j-transfer', 'ko.life.s', T0 + 9 * DAY],
+    ],
+    '때가 아직인 옛 복습은 앞으로 열릴 것 — 같은 단위를 나눠 가진 m은 또 세지 않고, 같은 단위의 ②와는 이른 때 하나다',
+  );
+  assert.deepEqual(
+    out.times,
+    [
+      T0 + DAY + MINUTE,
+      T0 + 2 * DAY,
+      T0 + 2 * DAY + 1000,
+      T0 + 3 * DAY + 2000,
+      T0 + 4 * DAY + 12 * HOUR,
+      T0 + 4 * DAY + 13 * HOUR,
+      T0 + 9 * DAY,
+    ],
+    '알림이 읽는 때',
+  );
+  assert.deepEqual(out.stuck, ['d-transfer', 'e-transfer'], '만난 것 · 모르는 것만 계기에 남는다');
+  assert.deepEqual(
+    asked,
+    [
+      [
+        'a-transfer',
+        'b-transfer',
+        'c-transfer',
+        'd-transfer',
+        'e-transfer',
+        'g-transfer',
+        'i-transfer',
+        'm-transfer',
+        'p-transfer',
+        't-transfer',
+      ],
+    ],
+    '기억 줄 없이 혼자 맞힌 복습만 · 한 번만 묻는다',
+  );
+  // 만남을 읽지 못하면(없음 · null) 앞과 같다 — 다시 열지 않고 계기에
+  for (const given of [undefined, null, () => null]) {
+    const before = lifeDue({ snapshot, unitsOf: units, memory, now, ...(given === undefined ? {} : { metOf: given }) });
+    assert.deepEqual(
+      before.items.map(row => row.id),
+      ['f-transfer', 'h-transfer'],
+    );
+    assert.deepEqual(before.stuck, [
+      'a-transfer',
+      'b-transfer',
+      'c-transfer',
+      'd-transfer',
+      'e-transfer',
+      'g-transfer',
+      'i-transfer',
+      'm-transfer',
+      'p-transfer',
+      't-transfer',
+    ]);
+  }
+  // 물을 것이 없으면 묻지 않는다
+  let calls = 0;
+  lifeDue({
+    snapshot: snapshotOf([{ q: 'j', at: T0, lastAt: T0 + DAY }, { q: 'h', at: T0 }]),
+    unitsOf: units,
+    memory,
+    now,
+    metOf: () => {
+      calls += 1;
+      return new Map();
+    },
+  });
+  assert.equal(calls, 0, '기억 줄 없이 혼자 맞힌 복습이 없으면 만남을 읽지 않는다');
+});
+
+test('lifeDue ④ — 방금 적힌 답은 다음 판정에서 잰다(판 겉이 코치에 넘기는 중), 그 답의 저장이 또 거절되면 진도가 민 다음 때에 다시 연다', () => {
+  const units = unitsFrom({ a: ['ko.life.x'] });
+  const metOf = list => new Map(list.map(row => [row.id, false]));
+  const at = T0 + DAY;
+  const snapshot = snapshotOf([{ q: 'a', at: T0, lastAt: at }]);
+  const just = lifeDue({ snapshot, unitsOf: units, now: at + 2 * MINUTE - 1, metOf });
+  assert.deepEqual([just.ids, just.upcoming, just.stuck], [[], [], ['a-transfer']], '2분 안에는 앞과 같다');
+  const soon = lifeDue({ snapshot, unitsOf: units, now: at + 2 * MINUTE, metOf });
+  assert.deepEqual([soon.ids, soon.nextAt, soon.stuck], [[], at + DAY, []], '2분이 지나면 다음 때를 안다');
+  const open = lifeDue({ snapshot, unitsOf: units, now: at + DAY, metOf });
+  assert.deepEqual(
+    open.items.map(row => [row.id, row.why, row.at]),
+    [['a-transfer', 'first', at + DAY]],
+    '옛 때에 열린다',
+  );
+  // 다시 답했지만 엔진에 또 남지 않았다 — 진도가 민 때(review()의 다음 간격)에 또 열린다
+  const again = snapshotOf([{ q: 'a', at: T0, lastAt: at + DAY }]);
+  const later = lifeDue({ snapshot: again, unitsOf: units, now: at + DAY + 3 * MINUTE, metOf });
+  assert.deepEqual([later.ids, later.nextAt], [[], at + 2 * DAY]);
+  // 옛 때가 수가 아닌 기록은 열지 않고 계기에 남긴다
+  const broken = snapshotOf([{ q: 'a', at: T0, lastAt: at }]);
+  broken.reviews['a-transfer'].dueAt = Number.NaN;
+  const odd = lifeDue({ snapshot: broken, unitsOf: units, now: at + 3 * DAY, metOf });
+  assert.deepEqual([odd.ids, odd.upcoming, odd.stuck], [[], [], ['a-transfer']]);
 });
 
 test('lifeDue ③ 돌아온 단위마다 복습 하나 — 안 답한 것 → 오래된 것 → 원고 차례, 한 단위는 한 번만(①이 먼저 · L5), 돌아온 때는 그 단위의 다음 때', () => {
@@ -1296,6 +1459,161 @@ test('판정 넣기 — LIFE_BRIDGE_STUCK은 방금 적힌 복습 답을 세지 
     if (had) Object.defineProperty(globalThis, 'localStorage', had);
     else delete globalThis.localStorage;
   }
+});
+
+test('판정 넣기 — ④는 코치의 묶음 만남(exposures)으로 가린다: 만난 적 없으면 옛 때에 열고 계기에 남기지 않으며, 묶음 만남이 없거나 던지면 앞과 같다', async () => {
+  let at = T0;
+  const progress = createLifeProgress({ owner: 'guest', mode: 'local', storage: memoryStorage(), now: () => at });
+  progress.summary([], LESSONS);
+  const lesson = LESSONS.find(candidate => candidate.questions.length >= 2 && !candidate.id.startsWith('cafe'));
+  const [q1, q2] = lesson.questions;
+  const keyOf = question => lifeItem({ lesson, question, review: true }).itemKey;
+  const map = new Map([
+    [keyOf(q1), ['ko.life.s1']],
+    [keyOf(q2), ['ko.life.s2']],
+  ]);
+  // 지금 판 문서에서 본문항과 복습까지 혼자 맞혔다(판정을 넣지 않은 진도 — 옛 간격)
+  progress.startLesson(lesson);
+  progress.recordAnswer({ lessonId: lesson.id, questionId: q1.id, correct: true });
+  progress.recordAnswer({ lessonId: lesson.id, questionId: q2.id, correct: true });
+  at = T0 + DAY + MINUTE;
+  const run = progress.startReview(2, null, null, { ids: [q1.review.id, q2.review.id] });
+  progress.answerReview({ id: q1.review.id, runId: run.id, correct: true });
+  progress.answerReview({ id: q2.review.id, runId: run.id, correct: true });
+  const dueAt = progress.exportSnapshot().reviews[q1.review.id].dueAt;
+  assert.ok(dueAt > at, '옛 간격의 다음 때');
+  at = dueAt + MINUTE;
+  const open = async coach => {
+    const notes = [];
+    const watcher = watchLifeDue({
+      open: async () => coach,
+      progress,
+      lessons: LESSONS,
+      note: (kind, outcome) => notes.push(outcome.code),
+      noted: { has: () => false, add() {} },
+      timers: fakeTimers(),
+    });
+    await settle();
+    await settle();
+    const out = watcher.judge(progress.exportSnapshot(), at);
+    watcher.dispose();
+    return { out, notes };
+  };
+  // q1의 계열은 만난 적 없고 q2의 계열은 만났다
+  const seen = [];
+  const coach = unitCoach(map);
+  coach.exposures = items => {
+    seen.push(items.map(item => item.itemKey));
+    return items.map(item => ({ seen: false, met: item.itemKey === keyOf(q2) }));
+  };
+  const first = await open(coach);
+  assert.deepEqual(
+    first.out.items.map(row => [row.id, row.why, row.at]),
+    [[q1.review.id, 'first', dueAt]],
+  );
+  assert.deepEqual(first.out.stuck, [q2.review.id]);
+  assert.deepEqual(first.notes, ['LIFE_BRIDGE_STUCK'], '만났는데 줄이 안 선 q2만 계기에');
+  assert.deepEqual(seen, [[keyOf(q1), keyOf(q2)]], '복습 문항의 열쇠로 한 번에 묻는다');
+  // 복습 번호 → 만남의 표 — 원고에 없는 복습은 묻지 않고, 묶음 만남이 없는 코치는 null(던지지 않는다)
+  const asked = [];
+  const table = lifeMetOf({ exposures: items => (asked.push(...items), items.map(() => ({ met: null }))) }, LESSONS)([
+    { id: q1.review.id },
+    { id: '없는-문항-transfer' },
+  ]);
+  assert.deepEqual([...table], [[q1.review.id, null]]);
+  assert.deepEqual(
+    asked.map(item => [item.itemKey, item.familyKey]),
+    [[keyOf(q1), lifeItem({ lesson, question: q1, review: true }).familyKey]],
+  );
+  for (const given of [{}, null]) assert.equal(lifeMetOf(given, LESSONS)([{ id: q1.review.id }]), null);
+  // 묶음 만남이 없는 코치 · 던지는 코치 · 모자란 답 — 열지 않고 앞처럼 계기에
+  const bare = unitCoach(map);
+  const broken = unitCoach(map);
+  broken.exposures = () => {
+    throw Error('닫힌 코치');
+  };
+  const short = unitCoach(map);
+  short.exposures = () => [];
+  for (const given of [bare, broken, short]) {
+    const old = await open(given);
+    assert.equal(old.out.state, 'engine', '나머지 판정은 그대로다');
+    assert.deepEqual(old.out.items, []);
+    assert.deepEqual(old.out.stuck.sort(), [q1.review.id, q2.review.id].sort());
+    assert.equal(old.notes.filter(code => code === 'LIFE_BRIDGE_STUCK').length, 2);
+  }
+});
+
+test('한 바퀴(진짜 엔진 · 진짜 진도) — 지금 판에서 복습까지 맞힌 표현은 새 길에서 옛 때에 돌아오고, 답하면 기억 줄이 서서 엔진의 때로 잇는다(계획 §1 #28)', async () => {
+  let at = T0;
+  const progress = createLifeProgress({ owner: 'guest', mode: 'local', storage: memoryStorage(), now: () => at });
+  progress.summary([], LESSONS);
+  const probe = await realCoach(() => at);
+  const unitsOf = lifeUnitsOf(probe, LESSONS);
+  // 고르는 꼴 문항만 있고 복습이 생활 단위를 싣는 레슨
+  const lesson = LESSONS.find(
+    candidate =>
+      !candidate.id.startsWith('cafe') &&
+      candidate.questions.every(q => Array.isArray(q.choices) && Array.isArray(q.review?.choices)) &&
+      candidate.questions.some(q => unitsOf({ id: q.review.id }).length === 1),
+  );
+  assert.ok(lesson, '시험할 레슨');
+  const question = lesson.questions.find(q => unitsOf({ id: q.review.id }).length === 1);
+  const unit = unitsOf({ id: question.review.id })[0];
+  probe.dispose();
+  // 지금 판: 본문항 → 하루 뒤 복습까지 혼자 맞힘(엔진은 이 기록을 모른다)
+  progress.startLesson(lesson);
+  for (const q of lesson.questions) progress.recordAnswer({ lessonId: lesson.id, questionId: q.id, choiceId: q.answerId, correct: true });
+  progress.finishLesson(lesson.id);
+  at = T0 + DAY + MINUTE;
+  const oldRun = progress.startReview(1, question.review.id, null, { ids: [question.review.id] });
+  progress.answerReview({ id: question.review.id, runId: oldRun.id, correct: true });
+  const dueAt = progress.exportSnapshot().reviews[question.review.id].dueAt;
+  // 새 길이 켜졌다 — 빈 엔진
+  at = dueAt - MINUTE;
+  const coach = await realCoach(() => at);
+  const notes = [];
+  const watcher = watchLifeDue({
+    open: async () => coach,
+    progress,
+    lessons: LESSONS,
+    note: (kind, outcome) => notes.push(outcome.code),
+    noted: { has: () => false, add() {} },
+    timers: fakeTimers(),
+  });
+  await settle();
+  await settle();
+  const rowOf = () => watcher.judge(progress.exportSnapshot(), at);
+  const early = rowOf();
+  assert.equal(early.items.some(row => row.id === question.review.id), false, '옛 때 앞');
+  assert.deepEqual(
+    early.upcoming.filter(row => row.id === question.review.id),
+    [{ id: question.review.id, unit, at: dueAt }],
+    '앞으로 열릴 것에 든다',
+  );
+  at = dueAt;
+  const due = rowOf().items.find(row => row.id === question.review.id);
+  assert.deepEqual(due, { id: question.review.id, unit, why: 'first', at: dueAt }, '옛 때에 다리가 연다');
+  assert.equal(notes.includes('LIFE_BRIDGE_STUCK'), false, '다리가 받은 복습은 계기에 남기지 않는다');
+  // 새 길에서 그 복습을 혼자 맞힌다
+  const surface = createLifeNext({ coach: () => watcher.coach(), snapshot: () => progress.exportSnapshot() });
+  const run = progress.startReview(1, question.review.id, null, { ids: [question.review.id] });
+  const slot = reviewSlot(run.id, question.review.id);
+  surface.shown(slot, lifeItem({ lesson, question, review: true }));
+  progress.answerReview({ id: question.review.id, runId: run.id, correct: true });
+  surface.answer(slot, { correct: true, choiceId: question.review.answerId, correctId: question.review.answerId });
+  await settle();
+  await settle();
+  const line = coach.summary().units.find(row => row.unit === unit);
+  assert.ok(line, '그 단위의 기억 줄이 섰다');
+  at += 5 * MINUTE;
+  assert.equal(rowOf().items.some(row => row.id === question.review.id), false, '답한 뒤에는 다리가 닫힌다');
+  at = line.dueAt + MINUTE;
+  const back = rowOf().items.filter(row => row.unit === unit);
+  assert.deepEqual(back.map(row => row.why), ['due'], '다음은 엔진의 때에 ③으로 돌아온다');
+  assert.equal(notes.includes('LIFE_BRIDGE_STUCK'), false);
+  watcher.dispose();
+  surface.dispose();
+  coach.dispose();
 });
 
 test('판정 넣기 — 끝자리: 지금 판의 판정은 null(확인 중이 아님) · 묻는 사이 온 알림 뒤 다시 물어도 지금 판이면 한 번 더 묻고 멈춘다 · 아직 복습 안 한 것은 stuck이 아니다 · 다리는 하루가 되는 그 순간 · 앞으로 열릴 것은 6개까지(넘친 #4)', async () => {

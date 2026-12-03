@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
 import {createWorldAccount} from '../world-account.mjs';
 import {WorldClient} from '../world-client.mjs';
 import {createTownWorldHost} from '../world-town-client.mjs';
@@ -52,6 +54,65 @@ function native(routes){
   fetcher:()=>{throw Error('PC 앱은 토큰으로 직접 묻지 않는다');},navigate:()=>{throw Error('PC 앱은 브라우저 로그인을 쓰지 않는다');}});
  return {account,calls:()=>calls.filter(c=>c.operation==='worldRequest')};
 }
+// Atlas 새 기록 길(단계 4 §27) — 본체가 일곱 요청을 다 알릴 때만 계정 줄이 선다. 옛 PC 앱 · 하나라도 빠진 본체는 지금 판(TRAIL_NOT_READY)이다.
+const TRAIL=['trailGet','trailPost','trailClear','trailLastClear','trailLookback','trailFirstAnswers','trailResponses'];
+function nativeTrail(worldTrail,answers={}){
+ const calls=[];let invalidated=0;
+ const bridge={getEnvironment:async()=>({clientId:'world',worldRoutes:['bootstrap'],...(worldTrail===undefined?{}:{worldTrail})}),
+  authStatus:async()=>({configured:true,signedIn:true,status:'signed-in',sessionGeneration:1,account:{synk_user_id:A}}),
+  onAuthChanged:()=>()=>{},authSignIn:async()=>({ok:true}),authSignOut:async()=>({ok:true,serverRevoked:true}),
+  accountRequest:async(operation,params={})=>{calls.push({operation,params});
+   if(operation==='load')return {ok:true,account:{synk_user_id:A,status:'active'},sessions:[],learning:{enabled:true,revision:3},capabilities:{learningSync:true}};
+   return answers[operation]??{ok:true,operation};}};
+ const account=createWorldAccount({config,bridge,storage:storage(),getUrl:()=>'https://world.example.test/world/',onInvalidate:()=>{invalidated+=1;},
+  fetcher:()=>{throw Error('PC 앱은 토큰으로 직접 묻지 않는다');},navigate:()=>{throw Error('PC 앱은 브라우저 로그인을 쓰지 않는다');}});
+ return {account,calls:()=>calls.filter(c=>c.operation!=='load').map(c=>[c.operation,c.params]),invalidated:()=>invalidated};
+}
+test('PC 앱: 본체가 새 기록 길의 일곱 요청을 다 알릴 때만 계정 줄이 서고, 옛 PC 앱은 본체에 묻지 않고 지금 판으로 남는다',async()=>{
+ for(const list of [undefined,null,'trailGet',TRAIL.join(' '),[],...TRAIL.map(name=>TRAIL.filter(other=>other!==name))]){
+  const f=nativeTrail(list);assert.equal(await f.account.restore(),true);
+  await assert.rejects(f.account.prepareAtlasTrail(),{code:'TRAIL_NOT_READY'},JSON.stringify(list));
+  assert.deepEqual(f.calls(),[]);f.account.stop();
+ }
+ const f=nativeTrail([...TRAIL,'trailLater']);await f.account.restore();
+ const line=await f.account.prepareAtlasTrail();
+ assert.deepEqual([line.account,line.learning,line.learningSync,typeof line.postLegacy],[A,{enabled:true,revision:3},true,'function']);
+ const carrier=line.transport(3),since={edition:'e',seq:4,gen:'g'};
+ assert.deepEqual(Object.keys(carrier).sort(),['clear','firstAnswers','get','lookback','post','responses']);
+ await carrier.get(since);await carrier.get(null);await carrier.post([{id:'e'}],since);await carrier.clear();await carrier.lookback(540);await carrier.firstAnswers({game:'world-practice',days:90});await carrier.responses();await line.lastClear();
+ assert.deepEqual(f.calls(),[['trailGet',{revision:3,since}],['trailGet',{revision:3}],['trailPost',{revision:3,events:[{id:'e'}],since}],['trailClear',{revision:3}],
+  ['trailLookback',{revision:3,offset:540}],['trailFirstAnswers',{revision:3,game:'world-practice',days:90}],['trailResponses',{revision:3}],['trailLastClear',{}]]);
+ f.account.stop();
+});
+test('PC 앱: 새 기록 길의 거절은 상태 · 코드 · 판 · 짚은 번호 그대로 오고, 인증 실패는 세션을 닫는다',async()=>{
+ const refused=nativeTrail(TRAIL,{trailPost:{ok:false,error:{code:'EVENT_REVISION',message:'x',retryable:false,status:409},ids:['a.1']},trailGet:{ok:false,error:{code:'FEATURE_DISABLED',message:'x',retryable:false,status:403}}});
+ await refused.account.restore();const carrier=(await refused.account.prepareAtlasTrail()).transport(3);
+ const post=await carrier.post([{id:'a.1'}],null).catch(error=>error);assert.deepEqual([post.code,post.status,post.ids],['EVENT_REVISION',409,['a.1']]);
+ const get=await carrier.get(null).catch(error=>error);assert.deepEqual([get.code,get.status],['FEATURE_DISABLED',403]);
+ assert.equal((await refused.account.prepareAtlasTrail()).account,A,'거절은 세션을 닫지 않는다');refused.account.stop();
+ const lost=nativeTrail(TRAIL,{trailGet:{ok:false,error:{code:'SESSION_REVOKED',message:'x',retryable:false,status:401}}});
+ await lost.account.restore();const line=await lost.account.prepareAtlasTrail();
+ await assert.rejects(line.transport(3).get(null),{code:'SESSION_REVOKED'});
+ await assert.rejects(lost.account.prepareAtlasTrail(),error=>error.code!=='TRAIL_NOT_READY','세션이 닫혔다');lost.account.stop();
+});
+// 본체(desktop/src/trail-requests.cjs trailSignInLost)는 토큰이 갱신된 뒤 돌아온 옛 토큰의 인증 실패를 화면에 건네지 않는다. 그 잣대는 이 화면이 세션을
+// 닫는 잣대와 같아야 한다. 화면 파일에 나오는 코드 글자마다(나중에 더한 코드도) 실제로 보내, 세션이 닫히는지와 본체의 판정을 견준다.
+test('PC 앱: 본체가 끝난 로그인으로 보는 것과 화면이 세션을 닫는 것이 같다',async()=>{
+ const {trailSignInLost,SIGN_IN_LOST}=createRequire(import.meta.url)('../../../desktop/src/trail-requests.cjs');
+ const named=fs.readFileSync(new URL('../world-account.mjs',import.meta.url),'utf8').match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b|\bUNAUTHORIZED\b/g);
+ const codes=[...new Set([...SIGN_IN_LOST,...named,'EVENT_REVISION','EVENT_CONFLICT','REVISION_CONFLICT','FEATURE_DISABLED','SOMETHING_ELSE'])];
+ const pairs=[...codes.map(code=>[code,403]),...[400,401,404,409,413,426,429,500,503,undefined].map(status=>['SOMETHING_ELSE',status]),['EVENT_REVISION',401]];
+ const closing=[];
+ for(const [code,status] of pairs){
+  const f=nativeTrail(TRAIL,{trailGet:{ok:false,error:{code,message:'x',retryable:false,status}}});
+  await f.account.restore();const carrier=(await f.account.prepareAtlasTrail()).transport(3),before=f.invalidated();
+  await assert.rejects(carrier.get(null),{code});
+  const closed=f.invalidated()>before;if(closed)closing.push(`${code} ${status}`);
+  assert.equal(closed,trailSignInLost({code,status}),`${code} ${status}`);f.account.stop();
+ }
+ assert.deepEqual(closing.sort(),[...SIGN_IN_LOST.map(code=>`${code} 403`),'EVENT_REVISION 401','SOMETHING_ELSE 401'].sort());
+});
+
 test('PC 앱: 본체가 두 경로를 알릴 때만 열고, 옛 PC 앱은 본체에 묻지 않고 막는다',async()=>{
  for(const routes of [undefined,['bootstrap','town/entry'],['town/check']]){
   const f=native(routes);assert.equal(await f.account.restore(),true);assert.equal(f.account.supportsTownCheck,false,JSON.stringify(routes));

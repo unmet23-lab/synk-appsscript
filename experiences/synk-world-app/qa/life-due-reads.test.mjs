@@ -4,8 +4,10 @@
 // 뺀 곳: 생활 단독 묶음(brand-opening life-standalone — 지금 판 그대로) · 진도 안(life-progress.mjs) · 손님 → 계정 옮기기.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 
+const acorn = createRequire(import.meta.url)('acorn');
 const read = file => fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
 const TOKENS = ['dueAt', 'intervalDays', 'nextReviewAt'];
 const count = (text, token) => (text.match(new RegExp(`\\b${token}\\b`, 'g')) ?? []).length;
@@ -39,18 +41,41 @@ test('새 길 · 홈 · 튜터 · 알림이 진도의 간격을 읽는 자리는
   }
 });
 
-test('새 길 판정 모듈은 진도 기록의 간격(dueAt · intervalDays)을 읽지 않는다 — 엔진 기억 줄의 다음 때만', () => {
+test('새 길 판정 모듈이 진도 기록의 간격을 읽는 자리는 옛 복습(lifeDue ④)의 돌아올 때 하나다 — 나머지는 엔진 기억 줄의 다음 때만', () => {
   const code = read('synk-world-app/world-life-next.mjs')
     .split('\n')
     .filter(line => !line.trim().startsWith('//'))
     .join('\n');
   assert.equal(count(code, 'intervalDays'), 0);
   assert.equal(count(code, 'nextReviewAt'), 0);
-  const reads = [...code.matchAll(/([A-Za-z_$][\w$]*(?:\([^)]*\))?)\??\.dueAt\b/g)].map(match => match[1]);
-  assert.ok(reads.length > 0);
+  // 낱말이 아니라 문법으로 센다 — 점(.dueAt) · 대괄호(['dueAt']) · 구조 분해({ dueAt })를 모두 잡는다(GPT 11-25 GA2).
+  const members = [];
+  const patterns = [];
+  const texts = [];
+  const visit = (node, parent) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'MemberExpression' && (node.computed ? node.property.value === 'dueAt' : node.property.name === 'dueAt'))
+      members.push(code.slice(node.object.start, node.object.end));
+    if (node.type === 'ObjectPattern')
+      for (const property of node.properties)
+        if (property.type === 'Property' && (property.key.name ?? property.key.value) === 'dueAt') patterns.push(code.slice(node.start, node.end));
+    const text = node.type === 'Literal' ? node.value : node.type === 'TemplateElement' ? node.value.raw : null;
+    if (typeof text === 'string' && text.includes('dueAt')) texts.push(parent?.type);
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) for (const child of value) visit(child, node);
+      else if (value && typeof value === 'object') visit(value, node);
+    }
+  };
+  visit(acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module' }), null);
   assert.deepEqual(
-    [...new Set(reads)].sort(),
-    ['get(row.unit)', 'line'].sort(),
-    '읽는 것은 코치 요약의 기억 줄뿐',
+    [...new Set(members)].sort(),
+    ['a[1]', 'b[1]', 'line', 'lines.get(row.unit)', 'review'],
+    '읽는 것은 코치 요약의 기억 줄과 ④의 옛 때뿐',
   );
+  assert.deepEqual([patterns, texts], [[], []], '구조 분해 · 글자로도 읽지 않는다');
+  // ④(계획 §1 #28 · 설계 주인 11-20): 엔진이 만난 적 없는 복습을 다리가 받는 때가 진도의 옛 돌아올 때다. 4-9에서 옮길지 거둘지 정한다.
+  assert.equal(members.filter(name => name === 'review').length, 1, '진도 기록의 돌아올 때를 읽는 자리는 하나');
+  const at = code.indexOf('review.dueAt');
+  const block = code.slice(code.lastIndexOf('const old = lineless', at), at);
+  assert.ok(at > 0 && block.startsWith('const old = lineless') && block.length < 200, '그 자리는 옛 복습(④)의 후보 식이다');
 });

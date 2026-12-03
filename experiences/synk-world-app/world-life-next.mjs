@@ -9,7 +9,7 @@
 //     해설을 보인 사실은 그대로 help('explanation')로 적는다. 사람이 직접 연 해설은 사유 없이 — 놓침이다(정본 §3-2).
 // 코치가 서기 전의 보임 · 도움 · 소리 · 첫 답은 차례대로 쌓아 두었다가 코치가 서면 그 차례로 흘려보낸다(L8). 코치가 끝내 서지 못하면
 // (지금 판으로 정해짐 · 엔진 실패) 버리고 계기에 남긴다. 그 답이 본문항 답이면 그 복습은 lifeDue가 진도 기록으로 받고(놓쳤으면 ①, 맞혔으면
-// ② 다리), 놓친 복습 답이면 ①이 붙든다. 혼자 맞힌 복습 답이 버려지면 그 표현은 기억 줄 없이 stuck으로 남는다(받아들인 틈 — 계획 §2 4-8 줄).
+// ② 다리), 놓친 복습 답이면 ①이 붙든다. 혼자 맞힌 복습 답이 버려지면 그 표현은 기억 줄 없이 남고, 엔진이 만난 적 없는 동안 ④ 다리가 받는다.
 // 판이 바뀌어 코치가 닫히면(retired) 슬롯과 쌓인 일을 비운다(M9) — 닫힌 코치의 제시 번호로 답하면 DISPOSED에 삼켜져 답이 사라진다.
 // 코치의 기본 판이 낡아(30분 쉼 · 새벽 4시) 새로 열리며 앞 제시를 놓았으면(PRESENTATION_GONE) 그 문항을 다시 보이고 잇는다(onSlot).
 import { lifeAssessable, lifeItem, lifeMeasureItem } from './life-items.mjs';
@@ -265,22 +265,29 @@ export function createLifeNext({
 //   처음   — 놓친 적도 복습한 적도 없다(lapses 0 · streak 0): 본문항만 맞혔다. 그 lastAt이 본문항 답 시각이다(복습 답은 lapses나 streak를 남긴다).
 // lifeDue = ① 방금 놓친 것(놓친 것 — 혼자 맞힐 때까지, 합친 끝 판 F1 · 설계 주인 11-13)
 //         + ② 처음 만나는 장면(처음이고 그 생활 단위에 엔진 기억 줄이 없으며 본문항 답에서 하루가 지난 것 — 단위마다 하나)
-//         + ③ 돌아온 단위마다 복습 하나(엔진 due — 아직 복습하지 않은 것 → 마지막 답이 가장 오래된 것 → 원고 차례).
+//         + ③ 돌아온 단위마다 복습 하나(엔진 due — 아직 복습하지 않은 것 → 마지막 답이 가장 오래된 것 → 원고 차례)
+//         + ④ 옛 복습(혼자 맞혔고 그 생활 단위에 엔진 기억 줄이 없으며 엔진이 그 계열을 만난 적 없는 것 — 단위마다 하나).
 // ①이 돌아오는 때는 지금 판의 값(마지막 답 1분 뒤 — 같은 「조금 뒤」) 그대로다 — 엔진 dueAt · 기억 줄을 읽지 않는다(방금 놓친 것의
 // 차례는 제품이 정한다, 정본 §3-5). 그때가 아직이면 「앞으로 열릴 것」에 든다. 그래서 틀린 복습 · 단위 없는 복습(19개)도 혼자 맞힐 때까지
 // 「조금 뒤」 돌아온다(화면 글 「조금 뒤 (새 장면에서) 다시 나와요」가 참이 된다). ①은 놓친 문항마다(여는 수 · 목록 — 같은 단위의 놓친 복습
-// 둘은 둘, 화면이 말하는 「표현 N개」는 진도 요약이 표현 글로 묶는다 — F5), ② · ③은 단위마다 하나. 한 단위가 ①과 ② · ③에 함께 걸리면
+// 둘은 둘, 화면이 말하는 「표현 N개」는 진도 요약이 표현 글로 묶는다 — F5), ② · ③ · ④는 단위마다 하나(다리 ② · ④는 돌아온 것 먼저 — ② 다음
+// ④ — 그 뒤 앞으로 열릴 것 가운데 이른 때). 한 단위가 ①과 ② · ③ · ④에 함께 걸리면
 // ①로 한 번만 센다(①의 때가 아직이어도 — GPT 합친 끝 판 GC3). 생활 단위가 없는 복습은 ①로만 돌아온다(설계 주인 A (가)).
-// stuck — 혼자 맞혔는데도 생활 단위에 기억 줄이 없는 복습(옛 진도 · 지금 판 문서에서 복습까지 답한 표현, 코치가 서기 전에 버려진 · 저장이
-// 거절된 맞힌 복습 답 — 받아들인 틈, 4-8 켜기 전에 메움: 계획 §2 4-8 줄). 다시 열지 않고 계기에(watchLifeDue).
+// ④(계획 §1 #28 · 설계 주인 11-20 — 생활 다리의 틈): 옛 진도 · 지금 판 문서에서 복습까지 답한 표현, 코치가 서기 전에 버려진 · 저장이 거절된 맞힌
+// 복습 답이다. 때는 진도의 옛 돌아올 때(dueAt)다. 답하면 그 단위의 기억 줄이 서서 ③이 잇고, 그 답의 저장이 또 거절되면 진도가 민 다음 때에 다시
+// 연다(그 코치는 저장에 실패한 만남도 만남으로 들고 있어, 문서를 새로 연 뒤부터다 — GPT 11-25 GA1). 새 길이 진도의 간격을 읽는 자리는 여기 하나다(qa/life-due-reads) — 옛 복습의 원천이 옛 엔진이라 4-9에서 옮길지 거둘지 정한다.
+// stuck — 혼자 맞혔는데도 생활 단위에 기억 줄이 없고 ④도 받지 않은 복습(엔진이 그 계열을 만났는데 줄이 안 선 것, 만났는지 모르는 것). 다시
+// 열지 않고 계기에(watchLifeDue).
 //   snapshot — 진도 exportSnapshot() · lessons — LESSONS(원고 차례) · unitsOf(review) — 그 복습 문항의 지도 생활 단위들
 //   memory — 코치 summary().units(기억 줄이 있는 단위: unit → { lastAt, dueAt }) · due — 코치 due()(돌아온 단위, 기억률 낮은 차례)
+//   metOf(복습들) — 복습 번호 → 엔진이 그 계열을 앞서 만났나(true · false · null 모름)의 표(lifeMetOf). 없거나 null이면 ④를 열지 않는다.
 // 돌려줌: { items: [{ id, unit, why, at }], ids, nextAt, times, upcoming: [{ id, unit, at }], stuck }
-//   items[].at — 그 복습이 돌아온 때(방금 놓친 것: 마지막 답 1분 뒤 · 다리: 본문항 답 하루 뒤 · 엔진: 그 단위의 다음 돌아올 때) — 알림이 「이미 알린
-//   복습」을 가르는 고정 시각이다(지금 시각을 쓰면 알림을 보낼 때마다 새 복습으로 읽힌다).
+//   items[].why — soon(①) · first(② · ④ — 엔진에게는 처음 만나는 장면이다) · due(③).
+//   items[].at — 그 복습이 돌아온 때(방금 놓친 것: 마지막 답 1분 뒤 · 다리: 본문항 답 하루 뒤 · 옛 복습: 진도의 옛 돌아올 때 · 엔진: 그 단위의 다음
+//   돌아올 때) — 알림이 「이미 알린 복습」을 가르는 고정 시각이다(지금 시각을 쓰면 알림을 보낼 때마다 새 복습으로 읽힌다).
 //   nextAt — 지금 열 것이 없을 때 그릴 「다음 복습은 ○일쯤」(앞으로 열릴 때 가운데 가장 이른 것), times — 돌아온 것 · 앞으로 열릴 것의 때 모두(알림),
 //   upcoming — 그때 열릴 복습(아직 때가 안 된 ① · 다리 · 단위마다 하나 — 「곧 돌아올 표현」, 6개까지), stuck — 위.
-export function lifeDue({ snapshot, lessons = [], unitsOf, memory = [], due = [], now = Date.now() }) {
+export function lifeDue({ snapshot, lessons = [], unitsOf, memory = [], due = [], now = Date.now(), metOf = null }) {
   const reviews = Object.values(snapshot?.reviews ?? {}).filter(review => review && typeof review.id === 'string');
   const order = new Map();
   lessons.forEach((lesson, l) =>
@@ -322,17 +329,32 @@ export function lifeDue({ snapshot, lessons = [], unitsOf, memory = [], due = []
       const units = unitsByReview.get(review.id);
       return units.length && units.every(unit => !lines.has(unit)) && fresh(review) && Number.isFinite(review.lastAt);
     })
-    .sort((a, b) => a.lastAt - b.lastAt || a.id.localeCompare(b.id));
-  for (const review of first) {
-    if (listed.has(review.id)) continue;
+    .map(review => ({ review, at: review.lastAt + DAY }))
+    .sort((a, b) => a.at - b.at || a.review.id.localeCompare(b.review.id));
+  // ④ 옛 복습 — 혼자 맞혔는데 기억 줄이 없는 것 가운데 엔진이 그 계열을 만난 적 없는 것. 단위마다 하나(옛 돌아올 때가 이른 것부터). 방금
+  // (STUCK_GRACE 안) 적힌 답은 판 겉이 아직 코치에 넘기는 중일 수 있어 다음 판정에서 잰다(아래 stuck의 계기와 같은 까닭).
+  const lineless = reviews.filter(review => {
     const units = unitsByReview.get(review.id);
-    if (units.some(unit => counted.has(unit))) continue;
-    const at = review.lastAt + DAY;
-    if (at <= now) take(review, units[0], 'first', at);
-    else {
-      upcoming.push({ id: review.id, unit: units[0], at });
-      for (const unit of units) counted.add(unit); // 같은 단위의 다른 복습이 다리를 또 세지 않게
-    }
+    return units.length && units.every(unit => !lines.has(unit)) && review.streak > 0;
+  });
+  const met = lineless.length && typeof metOf === 'function' ? metOf(lineless) : null;
+  const old = lineless
+    .filter(review => met?.get(review.id) === false && now - review.lastAt >= STUCK_GRACE)
+    .map(review => ({ review, at: review.dueAt }))
+    .filter(row => Number.isFinite(row.at))
+    .sort((a, b) => a.at - b.at || a.review.id.localeCompare(b.review.id));
+  const bridged = new Set(old.map(row => row.review.id));
+  // 다리(② · ④)는 단위마다 하나다. 돌아온 것을 먼저 세고(② → ④ — 아직 복습하지 않은 장면이 먼저, 아래 ③과 같다), 아직 때가 안 된 것은 그 뒤에
+  // 이른 때부터 센다 — 하루가 안 된 ②가 같은 단위의 이미 돌아온 옛 복습을 가리지 않게(카본 11-25 A1).
+  const open = review => !unitsByReview.get(review.id).some(unit => counted.has(unit));
+  const bridge = [...first, ...old];
+  for (const { review, at } of bridge)
+    if (at <= now && open(review)) take(review, unitsByReview.get(review.id)[0], 'first', at);
+  for (const { review, at } of bridge.sort((a, b) => a.at - b.at || a.review.id.localeCompare(b.review.id))) {
+    if (!open(review)) continue; // 돌아온 것은 위에서 세었다
+    const units = unitsByReview.get(review.id);
+    upcoming.push({ id: review.id, unit: units[0], at });
+    for (const unit of units) counted.add(unit); // 같은 단위의 다른 복습이 다리를 또 세지 않게
   }
   // ③ 돌아온 단위마다 복습 하나 — 아직 복습하지 않은 것 → 마지막 답이 가장 오래된 것 → 원고 차례(돌아올 때마다 다른 장면, L5).
   // 놓친 것은 ①이 단위째 세었으므로 여기 후보에 들지 않는다.
@@ -374,12 +396,7 @@ export function lifeDue({ snapshot, lessons = [], unitsOf, memory = [], due = []
   }
   upcoming.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   const times = [...items.map(item => item.at), ...upcoming.map(row => row.at)].sort((a, b) => a - b);
-  const stuck = reviews
-    .filter(review => {
-      const units = unitsByReview.get(review.id);
-      return units.length && units.every(unit => !lines.has(unit)) && review.streak > 0;
-    })
-    .map(review => review.id);
+  const stuck = lineless.filter(review => !bridged.has(review.id)).map(review => review.id);
   return {
     items,
     ids: items.map(item => item.id),
@@ -390,20 +407,40 @@ export function lifeDue({ snapshot, lessons = [], unitsOf, memory = [], due = []
   };
 }
 
-// 복습 문항 → 지도의 생활 단위(코치 itemUnits(itemKey)에서 — 제품이 단위를 짓지 않는다).
-export function lifeUnitsOf(coach, lessons) {
+// 복습 번호 → 그 복습 문항의 엔진 정체(lifeItem). 원고에 없거나 대응표에 없는 문항은 null.
+function reviewItems(lessons) {
   const byId = new Map();
   for (const lesson of lessons ?? []) for (const question of lesson?.questions ?? []) byId.set(question?.review?.id, { lesson, question });
+  return id => {
+    const found = byId.get(id);
+    return found ? lifeItem({ lesson: found.lesson, question: found.question, review: true }) : null;
+  };
+}
+
+// 복습 문항 → 지도의 생활 단위(코치 itemUnits(itemKey)에서 — 제품이 단위를 짓지 않는다).
+export function lifeUnitsOf(coach, lessons) {
+  const itemOf = reviewItems(lessons);
   const cache = new Map();
   return review => {
     if (cache.has(review.id)) return cache.get(review.id);
-    const found = byId.get(review.id);
-    const item = found ? lifeItem({ lesson: found.lesson, question: found.question, review: true }) : null;
+    const item = itemOf(review.id);
     const units = item
       ? (coach.itemUnits(item.itemKey) ?? []).filter(row => row.kind === 'life').map(row => row.unit)
       : [];
     cache.set(review.id, units);
     return units;
+  };
+}
+
+// 복습들 → 복습 번호 → 엔진이 그 계열을 앞서 만났나(true · false · null 모름)의 표. 코치 겉의 묶음 만남(exposures)을 한 번 부른다 — 측정용 「앞서
+// 만났나」(met)다(띄우기만 하고 닫은 제시는 만남이 아니다). 묶음 만남이 없는 코치는 null이다(lifeDue가 ④를 열지 않는다).
+export function lifeMetOf(coach, lessons) {
+  const itemOf = reviewItems(lessons);
+  return reviews => {
+    if (typeof coach?.exposures !== 'function') return null;
+    const rows = reviews.map(review => ({ id: review.id, item: itemOf(review.id) })).filter(row => row.item);
+    const found = coach.exposures(rows.map(row => row.item));
+    return new Map(rows.map((row, i) => [row.id, found[i]?.met ?? null]));
   };
 }
 
@@ -473,6 +510,7 @@ export function watchLifeDue({
   const CHECKING = Object.freeze({ state: 'checking' });
   let coach = null;
   let unitsOf = null;
+  let metOf = null;
   let opening = Promise.resolve(null);
   let asking = null; // 지금 판에서 다시 묻는 중(그동안은 지금 판 그대로 그린다)
   // 묻는 사이(확인 중 · 다시 묻는 중)에 판이 풀렸다는 알림이 왔다 — 그 물음이 지금 판으로 끝나면 한 번 더 묻는다(알림을 버리면 입구는 이미
@@ -505,8 +543,9 @@ export function watchLifeDue({
       schedule();
       return CHECKING;
     }
-    const out = lifeDue({ snapshot, lessons, unitsOf, memory: summary.units, due, now });
-    // 혼자 맞혔는데도 기억 줄이 없는 복습은 다시 열지 않고 계기에 — 복습마다 이 기기 · 이 주인에서 한 번(문항 번호는 계기에 싣지 않는다).
+    // 만남을 읽지 못하면(던짐) ④를 열지 않는다 — 나머지 판정은 그대로다.
+    const out = lifeDue({ snapshot, lessons, unitsOf, memory: summary.units, due, now, metOf: rows => quiet(() => metOf(rows)) });
+    // 혼자 맞혔는데도 기억 줄이 없고 ④도 받지 않은 복습은 다시 열지 않고 계기에 — 복습마다 이 기기 · 이 주인에서 한 번(문항 번호는 계기에 싣지 않는다).
     // 방금(STUCK_GRACE 안) 적힌 답은 판 겉이 아직 코치에 넘기는 중일 수 있어 다음 판정에서 다시 잰다 — 진도가 저장을 알리는 때(onChange)가
     // 코치에 답이 가기 전이라 정상인 첫 복습 답마다 거짓으로 세어졌고, 문서마다 같은 복습을 다시 세어 4-8의 틈 크기를 못 쟀다(합친 끝 판 F8).
     for (const id of out.stuck) {
@@ -546,6 +585,7 @@ export function watchLifeDue({
   function adopt(made, at) {
     coach = made;
     unitsOf = lifeUnitsOf(made, lessons);
+    metOf = lifeMetOf(made, lessons);
     phase = 'engine';
     again = false;
     unwatch =
@@ -564,6 +604,7 @@ export function watchLifeDue({
     unwatch = () => {};
     coach = null;
     unitsOf = null;
+    metOf = null;
     asking = null;
     again = false;
     phase = 'checking';
