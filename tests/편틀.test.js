@@ -24,8 +24,43 @@ const { spawnSync } = require('node:child_process');
 const { 이번push새파일 } = require('./_git밖.js');
 const { 틀읽기, 잠금읽기, 편이름풀기, 적용편인가, 다른틀찾기, 요구하나, raw줄읽기, 지난blob, blob값, 기본원천 } = require('../tools/새편.js');
 
+const { validatePolicy, generatedKind } = require('../tools/git-storage-check.cjs');
+
 const REPO = path.resolve(__dirname, '..');
 const 원천상대 = path.relative(REPO, 기본원천).split(path.sep).join('/');
+
+/** 저장소 보관 정책(tools/git-storage-policy.json) — 미디어를 Git에서 빼는 「marketingMedia」 규칙의 단일 출처. 검사기와 같은 검증을 거친다 */
+const 보관정책읽기 = () => validatePolicy(JSON.parse(fs.readFileSync(path.join(REPO, 'tools', 'git-storage-policy.json'), 'utf8')));
+
+/**
+ * 편 경로(docs/마케팅/<편>/remotion/<안경로>)가 보관 정책 「marketingMedia」로 Git 추적에서 빠지는 파일인가.
+ * 판정은 검사기 tools/git-storage-check.cjs의 generatedKind 하나만 쓴다 — 여기서 다시 구현하지 않는다.
+ * 정책은 validatePolicy를 지난 완전한 객체여야 한다(generatedKind가 다른 칸도 읽는다).
+ * 정책에 규칙이 없으면(12-03 전 정책) 아무것도 빼지 않는다 — 느슨해지는 쪽이 아니라 빨개지는 쪽이다.
+ */
+function 미디어제외인가(편이름, 안경로, 정책) {
+  if (!정책 || !정책.marketingMedia) return false;
+  return generatedKind(`docs/마케팅/${편이름}/remotion/${안경로}`, 정책) === 'marketing-media';
+}
+
+/**
+ * 한 편의 틀 대조 — 어긋난 줄 목록을 낸다.
+ * 다른: 편에 있는(추적된) 틀 파일이 원천의 지금 · 지난 판과 다르면 걸린다 — 미디어든 아니든 그대로 본다.
+ * 없는: 빠진 틀 파일을 잡되, 보관 정책 「marketingMedia」가 Git에 못 들이게 막은 파일(.wav 등)은 요구하지 않는다 — 디스크에만 있다.
+ */
+function 편어긋남(편, 파일, 틀, 틀이름, 받는판, 정책) {
+  const 줄 = [];
+  const 다른 = 틀이름.filter((이름) => 파일.has(이름) && !받는판.get(이름).has(파일.get(이름)));
+  if (다른.length) 줄.push(`docs/마케팅/${편} — 원천과 다른 틀 파일: ${다른.join(' · ')}`);
+  // 틀 파일이 빠진 편도 잡는다 — remotion.config.ts가 없으면 화질 설정 없이 기본값으로 렌더되고, 글꼴이 없으면 렌더가 멈춘다
+  // 원천에 나중에 더한 틀 파일(틀.json 「더함」)은 그 날짜부터의 편에만 요구한다 — 그 전에 찍은 편이 한꺼번에 빨개지지 않게
+  const 꼭 = [...틀.같아야, ...Object.keys(틀.글꼴)]
+    .filter((이름) => 요구하나(틀, 이름, 편이름풀기(편).날짜))
+    .filter((이름) => !미디어제외인가(편, 이름, 정책));
+  const 없는 = 파일.has('package.json') || 파일.has('src/Root.tsx') ? 꼭.filter((이름) => !파일.has(이름)) : [];
+  if (없는.length) 줄.push(`docs/마케팅/${편} — 틀 파일이 없다: ${없는.join(' · ')}`);
+  return 줄;
+}
 
 const git = (인자, 입력) => spawnSync('git', ['-c', 'core.quotepath=false', ...인자], { cwd: REPO, encoding: 'utf8', input: 입력, maxBuffer: 256 << 20 });
 
@@ -149,16 +184,9 @@ test('새 편의 틀 파일은 원천과 같다 — 손 복사한 틀이 갈라�
     if (!편들.has(편.편)) 편들.set(편.편, new Map());
     편들.get(편.편).set(편.안, blob);
   }
+  const 정책 = 보관정책읽기();
   const 어긋남 = [];
-  for (const [편, 파일] of [...편들].sort((a, b) => a[0].localeCompare(b[0]))) {
-    const 다른 = 틀이름.filter((이름) => 파일.has(이름) && !받는판.get(이름).has(파일.get(이름)));
-    if (다른.length) 어긋남.push(`docs/마케팅/${편} — 원천과 다른 틀 파일: ${다른.join(' · ')}`);
-    // 틀 파일이 빠진 편도 잡는다 — remotion.config.ts가 없으면 화질 설정 없이 기본값으로 렌더되고, 글꼴이 없으면 렌더가 멈춘다
-    // 원천에 나중에 더한 틀 파일(틀.json 「더함」)은 그 날짜부터의 편에만 요구한다 — 그 전에 찍은 편이 한꺼번에 빨개지지 않게
-    const 꼭 = [...틀.같아야, ...Object.keys(틀.글꼴)].filter((이름) => 요구하나(틀, 이름, 편이름풀기(편).날짜));
-    const 없는 = 파일.has('package.json') || 파일.has('src/Root.tsx') ? 꼭.filter((이름) => !파일.has(이름)) : [];
-    if (없는.length) 어긋남.push(`docs/마케팅/${편} — 틀 파일이 없다: ${없는.join(' · ')}`);
-  }
+  for (const [편, 파일] of [...편들].sort((a, b) => a[0].localeCompare(b[0]))) 어긋남.push(...편어긋남(편, 파일, 틀, 틀이름, 받는판, 정책));
   assert.deepStrictEqual(어긋남, [], [
     '새 편의 Remotion 틀 파일이 원천(tools/편틀)과 다르다:',
     ...어긋남.map((줄) => `  ${줄}`),
@@ -222,4 +250,67 @@ test('진짜 틀.json의 「다른틀」 — 지금 있는 LAB 노래 · 퀴즈 
   // 「적용」에 LAB이 있다고 치고, 문턱 뒤 날짜의 그런 편이 대조 대상이 아닌지
   const 가정 = { ...틀, 적용: { ...틀.적용, LAB: '20261101' } };
   assert.deepStrictEqual(노래퀴즈.filter((편) => 대상인가(편, 가정)).map((편) => 편.편), []);
+});
+
+test('보관 정책이 Git에서 뺀 미디어만 「없는」 요구에서 빠진다 — 판정은 git-storage-check와 같다', () => {
+  const 정책 = 보관정책읽기();
+  const 편 = 'LAB_드릴게요_mn_20261203';
+  const 경로 = (편이름, 안) => `docs/마케팅/${편이름}/remotion/${안}`;
+  const 견본 = [
+    [편, 'public/ending/synkbrief.wav', true],
+    [편, 'public/ending/yuhobuilds.wav', true],
+    [편, 'public/ending/YUHOBUILDS.WAV', true], // 확장자 대소문자 무관
+    ['lab_드릴게요_mn_20261203', 'public/ending/synkbrief.wav', true], // 폴더 접두 대소문자 무관
+    [편, 'public/fonts/SUIT-Variable.woff2', false],
+    [편, 'public/fonts/InterTight-Bold.ttf', false],
+    [편, 'src/lib/Ending.tsx', false],
+    [편, 'package.json', false],
+    [편, 'remotion.config.ts', false],
+    ['yuhobuilds_세션공유_20261017', 'out/끝.wav', false], // allowedPathPrefixes 예외(…/remotion/out/)
+    ['yuhobuilds_세션공유_20261017', 'out/끝.WAV', false], // 허용 경로 안이면 확장자 대소문자와 상관없이 예외
+    ['YUHOBUILDS_세션공유_20261017', 'out/끝.wav', true], // 허용 경로는 글자 그대로만 — 대소문자를 바꾼 폴더는 예외가 아니다
+    ['yuhobuilds_세션공유_20261017', 'OUT/끝.wav', true], // 허용 경로 안쪽 폴더 대소문자도 글자 그대로
+    [편.normalize('NFD'), 'public/ending/synkbrief.wav', true], // NFD로 풀린 편 이름도 NFC와 같게 막는다
+    ['영상_다른줄_20261203', 'public/ending/synkbrief.wav', false], // folderPrefixes 밖 폴더
+  ];
+  for (const [편이름, 안, 기대] of 견본) {
+    assert.strictEqual(미디어제외인가(편이름, 안, 정책), 기대, `${경로(편이름, 안)} → ${기대}`);
+    // 검사기(tools/git-storage-check.cjs)의 판정과 한 글자도 어긋나지 않는다
+    assert.strictEqual(generatedKind(경로(편이름, 안), 정책) === 'marketing-media', 기대, `검사기와 판정이 다르다: ${경로(편이름, 안)}`);
+  }
+  assert.ok(정책.marketingMedia.allowedPathPrefixes.includes('docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/'), '허용 경로 견본이 정책에 그대로 있다');
+  // 합성 정책도 검사기와 같은 validatePolicy를 지난 완전한 객체로만 넘긴다(부분 객체는 generatedKind가 읽지 못한다)
+  const { marketingMedia: _뺌, ...옛정책 } = 정책;
+  assert.strictEqual(미디어제외인가(편, 'public/ending/synkbrief.wav', validatePolicy(옛정책)), false, '규칙이 없는 정책(12-03 전)이면 아무것도 빼지 않는다');
+  assert.strictEqual(미디어제외인가(편, 'public/ending/synkbrief.wav', null), false, '정책이 없으면 아무것도 빼지 않는다');
+  const 딴곳 = validatePolicy({ ...정책, marketingMedia: { ...정책.marketingMedia, directory: 'docs/다른곳', allowedPathPrefixes: [] } });
+  assert.strictEqual(미디어제외인가(편, 'public/ending/synkbrief.wav', 딴곳), false, '디렉터리가 다르면 빼지 않는다');
+  assert.strictEqual(generatedKind(경로(편, 'public/ending/synkbrief.wav'), 딴곳), null, '검사기도 같은 합성 정책에서 빼지 않는다');
+});
+
+test('편 대조 — 빠진 .wav는 넘기되, 추적된 .wav가 원천과 다르면 여전히 걸리고 글꼴 · 틀 글은 빠지면 걸린다', () => {
+  const 정책 = 보관정책읽기();
+  const 틀 = 틀읽기();
+  const 원 = 'a'.repeat(40), 딴 = 'b'.repeat(40);
+  const 틀이름 = [...틀.같아야, ...Object.keys(틀.글꼴)];
+  const 받는판 = new Map(틀이름.map((이름) => [이름, new Set([원])]));
+  const 편 = 'LAB_드릴게요_mn_20261203';
+  const 다있는 = () => new Map(틀이름.map((이름) => [이름, 원]));
+  const wav = ['public/ending/synkbrief.wav', 'public/ending/yuhobuilds.wav'];
+  assert.ok(wav.every((n) => 틀.같아야.includes(n)), '견본 전제: 원천 「같아야」에 엔딩 소리 둘이 있다');
+
+  // 1) .wav가 Git에 없음(정책이 막음) — 통과
+  const 소리없는 = 다있는(); for (const n of wav) 소리없는.delete(n);
+  assert.deepStrictEqual(편어긋남(편, 소리없는, 틀, 틀이름, 받는판, 정책), []);
+  // 2) 예외로 추적된 .wav의 blob이 원천과 다르다 — 「다른」에 걸린다
+  const 바뀐소리 = 다있는(); 바뀐소리.set('public/ending/synkbrief.wav', 딴);
+  assert.deepStrictEqual(편어긋남(편, 바뀐소리, 틀, 틀이름, 받는판, 정책), [`docs/마케팅/${편} — 원천과 다른 틀 파일: public/ending/synkbrief.wav`]);
+  // 3) 미디어 밖 틀 파일이 빠지면 그대로 걸린다
+  for (const 빠짐 of ['public/fonts/SUIT-Variable.woff2', 'src/lib/Ending.tsx', 'remotion.config.ts', 'tsconfig.json', 'src/lib/fonts.ts']) {
+    const 파일 = new Map(소리없는); 파일.delete(빠짐);
+    assert.deepStrictEqual(편어긋남(편, 파일, 틀, 틀이름, 받는판, 정책), [`docs/마케팅/${편} — 틀 파일이 없다: ${빠짐}`], `${빠짐}이 빠지면 걸려야 한다`);
+  }
+  // 4) 정책 밖 폴더 접두(가정)의 편이면 .wav가 빠져도 걸린다 — 정책이 막지 않은 미디어는 계속 요구한다
+  assert.deepStrictEqual(편어긋남(편, 소리없는, 틀, 틀이름, 받는판, validatePolicy({ ...정책, marketingMedia: { ...정책.marketingMedia, folderPrefixes: ['synkbrief_'] } })),
+    [`docs/마케팅/${편} — 틀 파일이 없다: ${wav.join(' · ')}`]);
 });
