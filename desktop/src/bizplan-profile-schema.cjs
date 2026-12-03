@@ -128,9 +128,16 @@ for (const [address, bits] of [['2001::', 23], ['2001:db8::', 32], ['2002::', 16
   special6.addSubnet(address, bits, 'ipv6');
 }
 
-function publicHost(host) {
+// true or false for an IP literal (without brackets), null for a host name.
+function publicAddress(host) {
   if (net.isIPv4(host)) return !reserved4.check(host, 'ipv4');
   if (net.isIPv6(host)) return global6.check(host, 'ipv6') && !special6.check(host, 'ipv6');
+  return null;
+}
+
+function publicHost(host) {
+  const address = publicAddress(host);
+  if (address !== null) return address;
   return host.length <= 253 && host.includes('.') && !HIDDEN_HOST.test(host) &&
     host.split('.').every(part => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(part));
 }
@@ -353,4 +360,4 @@ function validateProfile(profile) {
     (row.url.status !== 'known' || !!safeHttpsUrl(row.url.value)));
 }
 
-module.exports = { FIELD_NAMES, LIMITS, NOT_OUR_PRICE, emptyProfile, makeFact, missingFact, normalizeText, maskSensitive, safeHttpsUrl, validateProfile, redactContactNumbers };
+module.exports = { FIELD_NAMES, LIMITS, NOT_OUR_PRICE, emptyProfile, makeFact, missingFact, normalizeText, maskSensitive, safeHttpsUrl, publicAddress, validateProfile, redactContactNumbers };
