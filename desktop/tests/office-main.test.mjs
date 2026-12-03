@@ -23,7 +23,7 @@ function source(start) {
 }
 
 const IDEA_ACTIONS = ['snapshot', 'start', 'resume', 'cancel'];
-const CHANNELS = ['snapshot', ...IDEA_ACTIONS.map(action => 'idea-' + action), 'task-submit', 'mail-connect', 'mail-disconnect', 'mail-open', 'mail-more', 'task-action', 'feature-snapshot', 'feature-action', 'watch', 'department-save', 'department-remove', 'session-assign', 'settings-save', 'roots-add', 'roots-remove', 'seen'].map(c => `synk:office-${c}`);
+const CHANNELS = ['snapshot', ...IDEA_ACTIONS.map(action => 'idea-' + action), 'task-submit', 'mail-connect', 'mail-disconnect', 'mail-open', 'mail-more', 'task-action', 'feature-snapshot', 'feature-action', 'watch', 'department-save', 'department-remove', 'session-assign', 'settings-save', 'roots-add', 'roots-remove', 'seen', 'handoff-status', 'handoff-trigger'].map(c => `synk:office-${c}`);
 const YUHO = { synk_user_id: 'owner-1234567890', display_name: '유호' };
 const OTHER = { synk_user_id: 'tester-1234567890', display_name: '시험 계정' };
 const S1 = '00000001-0000-4000-8000-000000000001';
@@ -128,7 +128,7 @@ test('the handlers pass only the agreed values; the snapshot is the office answe
   const service = new Proxy({}, { get: (_t, name) => (...a) => { calls.push([name, ...a.slice(0, -1).map(plain), a.at(-1).synk_user_id]); return name === 'snapshot' ? { ok: true, available: true } : { ok: true }; } });
   const ctx = {
     officeCall: run => run(service, YUHO),
-    officeTasks:()=>null,
+    officeTasks:()=>null, officeHandoffInto: view => view,
     officeSaveDepartment: (s, account, input) => { calls.push(['officeSaveDepartment', plain(input), account.synk_user_id]); return { ok: true }; },
     officeAddRoot: (s, account) => { calls.push(['officeAddRoot', account.synk_user_id]); return { ok: true }; },
     officeRemoveRoot: (s, account, dir) => { calls.push(['officeRemoveRoot', dir, account.synk_user_id]); return { ok: true }; },
@@ -273,7 +273,7 @@ test('an account change or sign-out reaches the office, a same-account renewal d
     careNotifications: null, pulseApp: null, workspaceApp: null, followWorkspaceNow() {}, syncCompanyEntry() {}, scheduleHiddenAuthRetry() {}, syncTrayApps: async () => {},
     window: null, trustedEntry: () => false, entry: '', runtime: { clientId: 'platform' },
     renewing: null, renewingAccount: () => ctx.renewing, ideaOffice: null,
-    estimateWindow: null, billingAssistant: null, officeService: null, officeEmployeeTasks:null, cardReconciliation:null, chatgptConnection: null, solioBackupService: null, solioBizplanService: null, solioBackupSweep: () => {}, pcProfileWarm: () => {}, workflowBoardSweep: () => {},
+    estimateWindow: null, billingAssistant: null, officeService: null, officeEmployeeTasks:null, cardReconciliation:null, chatgptConnection: null, solioBackupService: null, solioBizplanService: null, solioHostsAccountChanged: () => {}, solioBackupSweep: () => {}, pcProfileWarm: () => {}, workflowBoardSweep: () => {},
   };
   vm.runInNewContext([source('const officeAccountOf='), source('const officeLoginOf='), source('function publishAuthState(state){')].join('\n'), ctx);
   ctx.publishAuthState(signedIn(YUHO));
@@ -325,7 +325,7 @@ function bridge() {
 test('preload exposes exactly the office bridge, frozen, and rebuilds every argument', async () => {
   const { office, calls, listeners } = bridge();
   assert.ok(Object.isFrozen(office));
-  assert.deepEqual(Object.keys(office), ['snapshot','ideaSnapshot','ideaStart','ideaResume','ideaCancel','connectMail','disconnectMail','openMailResult','moreMail','submitTask', 'taskAction', 'featureSnapshot', 'featureAction', 'watch', 'saveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'addRoot', 'removeRoot', 'seen', 'onChanged']);
+  assert.deepEqual(Object.keys(office), ['snapshot','ideaSnapshot','ideaStart','ideaResume','ideaCancel','connectMail','disconnectMail','openMailResult','moreMail','submitTask', 'taskAction', 'featureSnapshot', 'featureAction', 'watch', 'saveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'addRoot', 'removeRoot', 'seen', 'handoffStatus', 'triggerHandoff', 'onChanged']);
   const last = () => calls.at(-1);
   const refused = async (p, why) => { const before = calls.length; assert.deepEqual(plain(await p), { ok: false, code: 'VALUE' }, why); assert.equal(calls.length, before, `${why}: nothing crosses`); };
 
@@ -518,7 +518,7 @@ test('the running app opens no window for an --office-unhook second instance and
 /* 사무실과 채널 줄을 한 자리에 이어 돌린다. packaged · shipped만 바꾼다 */
 function wired({ packaged, shipped }) {
   const ctx = {
-    officeTasks:()=>null,
+    officeTasks:()=>null, officeHandoff:()=>null, officeHandoffInto: view => view,
     officeTaskSource: false,
     packaged, officeShipped: shipped, smoke: false, runtime: { clientId: 'platform', mode: 'release' }, status: signedIn(YUHO),
     paths: [], loads: 0, offices: [], calls: [],
@@ -563,7 +563,7 @@ test('the office ships on (officeShipped), and a packaged build with the switch 
   assert.equal(room.scene({ ok: false, code: 'NOT_AVAILABLE' }, Date.now(), null).visible, false);
   for (const [label, options] of [['source run', { packaged: false, shipped: false }], ['packaged, office shipped', { packaged: true, shipped: true }]]) {
     const on = wired(options);
-    for (const channel of CHANNELS) assert.equal((await ask(on, channel)).ok, !/^synk:office-(task|mail|feature|idea)-/.test(channel), `${label}: ${channel}`);
+    for (const channel of CHANNELS) assert.equal((await ask(on, channel)).ok, !/^synk:office-(task|mail|feature|idea|handoff)-/.test(channel), `${label}: ${channel}`);
     assert.deepEqual([on.loads, on.offices.length], [1, 1], `${label}: one office`);
     assert.deepEqual(on.calls, ['snapshot', 'watch', 'officeSaveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'officeAddRoot', 'officeRemoveRoot', 'seen'], label);
   }
@@ -620,7 +620,7 @@ test('preload: the feature bridge passes only the feature name, department, an a
 
 test('the office snapshot carries the features a department has used, so a renamed department keeps its row (오픈소스 설계 2절)', async () => {
   const fakeTasks = { snapshot: async () => ({ ok: true, tasks: [] }), features: { used: async a => (a.synk_user_id === YUHO.synk_user_id ? new Set(['oss/dev01', 'bizplan/plan01']) : new Set()) } };
-  const ctx = { officeTasks: () => fakeTasks, setTimeout, clearTimeout };
+  const ctx = { officeTasks: () => fakeTasks, officeHandoffInto: view => view, setTimeout, clearTimeout };
   const withTasks = vm.runInNewContext(source('async function officeWithTasks(') + '\nofficeWithTasks', ctx);
   const service = { snapshot: async () => ({ ok: true, available: true, departments: [{ id: 'dev01', name: '마케팅부' }] }) };
   assert.deepEqual(plain(await withTasks(service, YUHO)).tasking.used, ['bizplan/plan01', 'oss/dev01']);

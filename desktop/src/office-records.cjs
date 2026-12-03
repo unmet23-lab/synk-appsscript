@@ -126,6 +126,45 @@ function turnInText(text, tool, dropFirst) {
   return item ? { turn: 'working', at: latest } : null;
 }
 
+/* 작업 기억(컨텍스트) 사용량: 끝에서 앞으로 읽어 가장 늦은 사용량 한 줄을 쓴다(책상 정리, 화면 연결 12-03).
+   Claude: 곁가지가 아닌 assistant 줄의 message.usage. 입력은 input_tokens + cache_creation_input_tokens, cacheRead는 cache_read_input_tokens다.
+   창 크기는 기록에 없어 모델 이름으로 정한다([1m] 꼴이면 100만, 그 밖은 20만).
+   Codex: event_msg의 token_count. last_token_usage가 지금 문맥이고, model_context_window가 창 크기다. 입력에는 캐시 입력이 들어 있어 나눈다.
+   못 읽으면 null이다(선택 필드). @returns { provider, input, cacheRead, output, contextWindow, model } | null */
+const natural = v => Number.isSafeInteger(v) && v >= 0;
+const CLAUDE_WINDOW = model => /\[1m\]|-1m\b/i.test(String(model || '')) ? 1_000_000 : 200_000;
+function usageOfLine(o, tool) {
+  if (tool === 'codex') {
+    if (o.type !== 'event_msg' || o.payload?.type !== 'token_count') return null;
+    const info = o.payload.info && typeof o.payload.info === 'object' ? o.payload.info : null;
+    const u = info?.last_token_usage, win = info?.model_context_window;
+    if (!u || !natural(u.input_tokens) || !natural(win) || !win) return null;
+    const cached = natural(u.cached_input_tokens) ? Math.min(u.cached_input_tokens, u.input_tokens) : 0;
+    return { provider: 'codex', input: u.input_tokens - cached, cacheRead: cached, output: natural(u.output_tokens) ? u.output_tokens : 0, contextWindow: win, model: typeof info.model === 'string' ? info.model.slice(0, 80) : null };
+  }
+  if (o.type !== 'assistant' || o.isSidechain || o.isApiErrorMessage) return null;
+  const m = o.message && typeof o.message === 'object' ? o.message : null, u = m?.usage;
+  if (!u || typeof u !== 'object' || !natural(u.input_tokens)) return null;
+  const model = typeof m.model === 'string' ? m.model.slice(0, 80) : null;
+  if (model === '<synthetic>') return null;
+  return { provider: 'claude', input: u.input_tokens + (natural(u.cache_creation_input_tokens) ? u.cache_creation_input_tokens : 0),
+    cacheRead: natural(u.cache_read_input_tokens) ? u.cache_read_input_tokens : 0, output: natural(u.output_tokens) ? u.output_tokens : 0,
+    contextWindow: CLAUDE_WINDOW(model), model };
+}
+function usageInText(text, tool, dropFirst) {
+  const lines = text.split('\n');
+  if (dropFirst) lines.shift();
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i].trim();
+    if (!line.startsWith('{') || !line.includes(tool === 'codex' ? 'token_count' : 'usage')) continue;
+    let o; try { o = JSON.parse(line); } catch { continue; }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
+    const u = usageOfLine(o, tool);
+    if (u) return u;
+  }
+  return null;
+}
+
 /* 일의 제목: Claude Code가 기록에 적는 세션 제목 한 줄(앱이나 손님이 붙인 custom-title · agent-name, CLI가 지은 ai-title).
    summary 줄은 쓰지 않는다. 예전 Claude Code는 새 기록 첫머리에 다른 대화의 요약을 그 꼴로 적었다(Fable 최종 F4).
    끝에서 앞으로 가장 늦은 것 하나를 쓴다. 손님의 요청 원문(last-prompt)은 길고 남이 보면 안 될 말이 섞일 수 있어 쓰지 않는다.
@@ -364,18 +403,23 @@ function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = 
      줄 가운데부터 읽지 않게 시작점 한 바이트 앞부터 읽어 첫 줄바꿈까지 버린다. 시작점이 줄의 첫 바이트면 그 줄은 남는다(GA5) */
   /* 같은 끝 글에서 일의 제목도 찾는다. 갈래를 끝 64KB에서 가르면 제목도 그 안에서만 찾는다(더 읽지 않는다) */
   async function readTurn(handle, tool, size) {
-    let title = null;
+    // 끝 64KB에서 갈래를 찾았어도 사용량 줄이 그 밖(512KB 안)에 있으면 한 번 더 읽어 사용량만 채운다(R2A-P1-5). 갈래와 제목은 처음 찾은 것을 둔다
+    let title = null, usage = null, found = null;
     try {
       for (const want of [SLICE, TAIL_MAX]) {
         const len = Math.max(0, Math.min(want, size)), from = size - len, start = from > 0 ? from - 1 : 0;
         const buf = Buffer.alloc(size - start);
         const { bytesRead } = await handle.read(buf, 0, buf.length, start);
-        const text = buf.toString('utf8', 0, bytesRead), found = turnInText(text, tool, start > 0);
-        title = titleInText(text, tool, start > 0) ?? title;
-        if (found || from === 0) return { found, title, ok: true };
+        const text = buf.toString('utf8', 0, bytesRead);
+        if (!found) {
+          found = turnInText(text, tool, start > 0);
+          title = titleInText(text, tool, start > 0) ?? title;
+        }
+        usage ??= usageInText(text, tool, start > 0);
+        if ((found && usage) || from === 0) return { found, title, usage, ok: true };
       }
-    } catch { return { found: null, title: null, ok: false }; }
-    return { found: null, title, ok: true };
+    } catch { return { found: null, title: null, usage: null, ok: false }; }
+    return { found, title, usage, ok: true };
   }
 
   /* 작업 폴더와 끝 줄의 갈래. 둘 다 앞서 읽은 것을 쓸 수 있으면 파일을 열지 않고, 아니면 한 번 열어 필요한 것만 읽는다.
@@ -385,7 +429,7 @@ function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = 
     const c = cwdCache.get(s.file), k = turnCache.get(s.file);
     const cwdKnown = !!c && s.size >= c.size && (c.cwd !== null || s.size === c.size);
     const turnKnown = !!k && k.size === s.size && k.mtimeMs === s.mtimeMs;
-    if (cwdKnown && turnKnown) return { cwd: c.cwd, turn: k.found, title: k.title ?? null };
+    if (cwdKnown && turnKnown) return { cwd: c.cwd, turn: k.found, title: k.title ?? null, usage: k.usage ?? null };
     const grownFrom = c && c.cwd === null && s.size > c.size ? Math.min(c.upTo ?? c.size, c.size) : 0;
     let handle = null;
     try { handle = await fsp.open(s.file, 'r'); } catch { handle = null; }
@@ -401,15 +445,15 @@ function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = 
         cwdCache.set(s.file, { cwd, size: s.size, upTo: read.upTo, rootKey });
         while (cwdCache.size > MAX_CACHE) cwdCache.delete(cwdCache.keys().next().value);
       }
-      let turn = turnKnown ? k.found : null, title = turnKnown ? k.title ?? null : null;
+      let turn = turnKnown ? k.found : null, title = turnKnown ? k.title ?? null : null, usage = turnKnown ? k.usage ?? null : null;
       if (!turnKnown) {
-        const read = handle ? await readTurn(handle, s.tool, s.size) : { found: null, title: null, ok: false };
-        turn = read.found; title = read.title ?? null;
+        const read = handle ? await readTurn(handle, s.tool, s.size) : { found: null, title: null, usage: null, ok: false };
+        turn = read.found; title = read.title ?? null; usage = read.usage ?? null;
         turnCache.delete(s.file);
-        if (read.ok) turnCache.set(s.file, { size: s.size, mtimeMs: s.mtimeMs, found: turn, title, rootKey });
+        if (read.ok) turnCache.set(s.file, { size: s.size, mtimeMs: s.mtimeMs, found: turn, title, usage, rootKey });
         while (turnCache.size > MAX_CACHE) turnCache.delete(turnCache.keys().next().value);
       }
-      return { cwd, turn, title };
+      return { cwd, turn, title, usage };
     } finally {
       try { await handle?.close(); } catch { /* 닫지 못해도 넘어간다 */ }
     }
@@ -459,6 +503,7 @@ function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = 
       f.cwd = facts.cwd;
       f.turn = facts.turn;
       f.title = facts.title ?? null;
+      f.usage = facts.usage ?? null;
     });
     const byId = new Map();
     for (const f of found) {
@@ -476,9 +521,13 @@ function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = 
       // 갈래를 가른 줄에 때가 없으면 본 기록의 고친 때(도우미 기록은 빼고, 살핀 때를 넘지 않게)를 그 줄의 때로 둔다.
       // changedAt에는 도우미 기록이 들어 있어, 그것으로 견주면 끝 뒤에 적은 도우미를 가리지 못한다(GPT 검수 solio-office-turn-r2 GA3)
       const turnAt = f.turn ? f.turn.at ?? Math.min(f.s.mtimeMs, t) : null;
-      const obs = { kind: 'record', sessionId: f.s.id, cwd: f.cwd, tool: f.s.tool, changedAt: f.changedAt, turn: f.turn?.turn ?? null, turnAt, helperAt, seenAt: t, title: f.title ?? null };
+      // usage는 읽을 수 있을 때만 싣는 선택 필드다(책상 정리). 없으면 키를 두지 않아 예전 계약이 그대로다
+      const obs = { kind: 'record', sessionId: f.s.id, cwd: f.cwd, tool: f.s.tool, changedAt: f.changedAt, turn: f.turn?.turn ?? null, turnAt, helperAt, seenAt: t, title: f.title ?? null, ...(f.usage ? { usage: f.usage } : {}) };
       if (!prev) byId.set(f.s.id, obs);
-      else byId.set(f.s.id, { ...(obs.changedAt > prev.changedAt ? obs : prev), cwd: prev.cwd ?? obs.cwd, title: (obs.changedAt > prev.changedAt ? obs.title : prev.title) ?? prev.title ?? obs.title });
+      else {
+        const later = obs.changedAt > prev.changedAt ? obs : prev, usage = later.usage ?? prev.usage ?? obs.usage;
+        byId.set(f.s.id, { ...later, cwd: prev.cwd ?? obs.cwd, title: (obs.changedAt > prev.changedAt ? obs.title : prev.title) ?? prev.title ?? obs.title, ...(usage ? { usage } : {}) });
+      }
     }
     return [...byId.values()].sort((a, b) => b.changedAt - a.changedAt);
   }
@@ -527,4 +576,4 @@ function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = 
   return { scan };
 }
 
-module.exports = { createOfficeRecords, defaultRoots, RECORD_TIMES, SLICE, TAIL_MAX, turnInText, titleInText };
+module.exports = { createOfficeRecords, defaultRoots, RECORD_TIMES, SLICE, TAIL_MAX, turnInText, titleInText, usageInText };

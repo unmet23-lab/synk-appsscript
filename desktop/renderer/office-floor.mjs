@@ -35,6 +35,44 @@ export const FLOOR_MOTION = Object.freeze({
   leanMs: 620, leanMin: 1.12, leanMax: 1.35, leanPull: 0.6, leanEdge: 44, leanHead: 62, talkMs: 340, talkUp: 0.36, talkGrow: 0.2,
 });
 const M = FLOOR_MOTION;
+/* ── 책상 정리(작업 기억 80% 자동 인계, 화면 연결 12-03) ──
+   본체 상태(office-context-handoff-host.cjs)를 그림의 네 단계로 바꾼다. 과열(heat) → 서류 정리(tidy) → 새 자리로 빛이 건너감(move) → 마침(done).
+   heat: 구 테두리에 따뜻한 금빛이 숨 쉬고 가는 곡선 열기 두세 가닥이 천천히 오른다. tidy: 책상 위 서류가 반듯하게 포개진다.
+   move · done: 금빛이 새 자리로 건너간다. 움직임 줄이기에서는 멈추고 금색 테두리만 그린다(말풍선 글은 그대로 보인다) */
+export const FLOOR_HANDOFF = Object.freeze({ breath: 2800, rise: 2600, tidy: 2400, move: 1800, gold: '217,194,154', heatAt: 0.8 });
+export const HANDOFF_SAY = Object.freeze({
+  threshold_reached: '잠깐 과열됐어요! 잠시만 책상 정리 좀 할게요',
+  writing_handoff: '지금까지 한 일을 인계문으로 정리하고 있어요',
+  handoff_verified: '깨끗한 새 책상으로 옮겨서 바로 이어갈게요',
+  spawning_next: '깨끗한 새 책상으로 옮겨서 바로 이어갈게요',
+  completed: '정리 끝! 새 책상에서 그대로 이어가고 있어요',
+});
+/* h: { ratio, state, fresh }. fresh는 마친 지 얼마 안 됐는가(마침 연출은 잠깐만 보인다) */
+export function floorHandoffPhase(h) {
+  if (!h || typeof h !== 'object') return null;
+  const s = h.state, r = Number(h.ratio);
+  if (s === 'threshold_reached') return 'heat';
+  if (s === 'writing_handoff' || s === 'handoff_verified') return 'tidy';
+  if (s === 'spawning_next') return 'move';
+  if (s === 'completed') return h.fresh ? 'done' : null;
+  if (s === 'failed_fallback') return null;
+  return Number.isFinite(r) && r >= FLOOR_HANDOFF.heatAt ? 'heat' : null;
+}
+/* 말풍선은 하나만 띄운다. 지금 인계할 직원(threshold_reached)과 손님이 고른 부서의 직원을 먼저 골라
+   제목 · 단추 · 말풍선이 한 직원을 가리키게 한다. 말하는 직원(talking)은 그 한마디가 먼저라 건너뛴다.
+   list: [{ id, zone, state, say }], zone: 고른 부서 열쇠('d:…', 'all'이나 null이면 고른 부서 없음) */
+export function pickHandoff(list, { talking = null, zone = null } = {}) {
+  const rows = (Array.isArray(list) ? list : []).filter(h => h && h.say && h.id !== talking);
+  if (!rows.length) return null;
+  const sel = zone && zone !== 'all' ? zone : null;
+  const rank = h => (h.state === 'threshold_reached' ? 2 : 0) + (sel && h.zone === sel ? 1 : 0);
+  return rows.reduce((best, h) => (rank(h) > rank(best) ? h : best), rows[0]);
+}
+export function floorHandoffSay(h) {
+  const phase = floorHandoffPhase(h);
+  if (!phase) return '';
+  return Object.hasOwn(HANDOFF_SAY, h.state) ? HANDOFF_SAY[h.state] : HANDOFF_SAY.threshold_reached;
+}
 const INK = '243,241,236';
 const ink = a => `rgba(${INK},${a})`;
 /* 사무실의 치수(시안 값). 부서 좌대 하나가 3.2 × 2.4, 사이 0.6, 직원 반지름 0.3이다 */
@@ -261,8 +299,9 @@ export function floorSeatCount(scene) {
 
 /* canvas: 그림을 그릴 캔버스(자리 요소 안에 꽉 찬다). reduced(): 움직임 줄이기. isOpen(key): 그 부서 줄이 열려 있는가.
    onHover(zone, staff): 손이 가리키는 부서 열쇠와 직원 번호(바뀔 때만). onPress(zone, staff): 눌린 부서와 직원(빈 곳이면 null).
-   onTalk({ id, x, y, r, endY }): 말하는 직원의 머리 자리(그릴 때마다). endY는 다가가기가 끝났을 때의 높이다(말풍선이 위아래로 뒤집히지 않게). 그 직원이 그림에 없으면 null */
-export function createOfficeFloor(canvas, { win = globalThis, reduced = () => false, isOpen = () => false, onHover = () => {}, onPress = () => {}, onTalk = () => {} } = {}) {
+   onTalk({ id, x, y, r, endY }): 말하는 직원의 머리 자리(그릴 때마다). endY는 다가가기가 끝났을 때의 높이다(말풍선이 위아래로 뒤집히지 않게). 그 직원이 그림에 없으면 null.
+   onHandoff([{ id, x, y, r, phase, say }]): 책상 정리 중인 직원의 머리 자리(그릴 때마다, 없으면 빈 목록) */
+export function createOfficeFloor(canvas, { win = globalThis, reduced = () => false, isOpen = () => false, onHover = () => {}, onPress = () => {}, onTalk = () => {}, onHandoff = () => {} } = {}) {
   const ctx = canvas?.getContext?.('2d') || null;
   const raf = fn => (typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame(fn) : setTimeout(() => fn(Date.now()), M.frameMs));
   const unraf = id => (typeof win.cancelAnimationFrame === 'function' ? win.cancelAnimationFrame(id) : clearTimeout(id));
@@ -271,7 +310,7 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
   let view = 1, viewTo = 1, viewSeq = null, shown = false, frame = 0, lastDraw = -1e9, W = 0, H = 0;
   let hot = { zone: null, staff: null }, ptr = { x: -1e4, y: -1e4 }, over = { zone: null, staff: null };
   const life = new Map(); // 직원마다: 나타난 때, 깜빡임, 느낌표가 붙은 때
-  let first = true, crowded = false;
+  let first = true, crowded = false, lastHeated = [];
   const cam = { cy: 1, sy: 0, ca: 0, sa: 1, k: 0, S: 50, S0: 50, ox: 0, oy: 0 };
   // 다가가기: 고른 부서(to)와 떠난 때의 크기 · 자리(z, x, y). 한마디: 말하는 직원과, 일어서거나 앉는 중인 직원들
   const lean = { to: null, at: -1e9, z0: 1, x0: 0, y0: 0, z: 1, x: 0, y: 0, goal: { z: 1, x: 0, y: 0 } };
@@ -425,6 +464,53 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
     const lift = hat(x, y, R, s.hat);
     if (told) bang(x, y - lift, R, s, one || {}, now, still);
     return lift;
+  }
+  /* 책상 정리의 그림. 금빛은 구의 빛 받은 가장자리에서 번지고(고른 고리를 긋지 않는다), 움직임 줄이기에서는 멈춘 금빛 테두리만 남는다 */
+  const gold = a => `rgba(${FLOOR_HANDOFF.gold},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+  function handoffFx(x, y, R, phase, now, still, seed = 0) {
+    if (!phase || R < 2) return;
+    const H = FLOOR_HANDOFF, breath = still ? 0.5 : 0.5 + 0.5 * Math.sin(now * 2 * Math.PI / H.breath + seed);
+    ctx.save();
+    // 부드러운 금빛 번짐(바깥으로 갈수록 사라진다)
+    const halo = ctx.createRadialGradient(x, y, R * 0.9, x, y, R * 2.1);
+    halo.addColorStop(0, gold((phase === 'done' ? 0.12 : 0.16) + 0.1 * breath)); halo.addColorStop(1, gold(0));
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, R * 2.1, 0, Math.PI * 2); ctx.fill();
+    // 구 가장자리: 빛 받은 왼쪽 위가 밝고 오른쪽 아래로 사라지는 금빛(직원 구의 테두리 결과 같은 결)
+    const e = ctx.createLinearGradient(x - R * 0.8, y - R * 0.9, x + R * 0.7, y + R * 0.8);
+    e.addColorStop(0, gold(0.55 + 0.35 * breath)); e.addColorStop(0.55, gold(0.18 + 0.12 * breath)); e.addColorStop(1, gold(0.04));
+    ctx.strokeStyle = e; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y, R + 0.6, 0, Math.PI * 2); ctx.stroke();
+    if (still) { ctx.restore(); return; }
+    ctx.lineCap = 'round';
+    if (phase === 'heat') {
+      // 가는 곡선 열기 세 가닥이 천천히 오르며 옅어진다
+      for (let i = 0; i < 3; i++) {
+        const t = ((now / H.rise) + i / 3 + seed * 0.07) % 1, a = Math.sin(Math.PI * t) * 0.5;
+        const bx = x + (i - 1) * R * 0.42, by = y - R * 1.15 - t * R * 1.6, len = R * 0.85, sway = Math.sin(now / 700 + i * 2.1) * R * 0.12;
+        ctx.strokeStyle = gold(a); ctx.lineWidth = Math.max(0.8, R * 0.06);
+        ctx.beginPath(); ctx.moveTo(bx, by + len * 0.5);
+        ctx.bezierCurveTo(bx + R * 0.18 + sway, by + len * 0.15, bx - R * 0.18 + sway, by - len * 0.15, bx + sway * 0.5, by - len * 0.5);
+        ctx.stroke();
+      }
+    } else if (phase === 'tidy') {
+      // 책상 위 서류 석 장이 비뚤어졌다가 반듯하게 포개진다
+      const t = (now % H.tidy) / H.tidy, k = t < 0.6 ? 1 - Math.pow(1 - t / 0.6, 3) : 1, w = R * 0.62, h = R * 0.4;
+      for (let i = 0; i < 3; i++) {
+        const off = (1 - k) * (i - 1) * R * 0.32, rot = (1 - k) * (i - 1) * 0.35;
+        ctx.save(); ctx.translate(x + R * 1.35 + off, y + R * 0.55 - i * 1.6); ctx.rotate(rot);
+        // 순검정 바닥에서도 석 장이 갈라 보이게 종이를 밝히고 금빛 1px 테두리를 두른다
+        ctx.fillStyle = `rgba(243,241,236,${(0.72 + i * 0.12).toFixed(2)})`; ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.strokeStyle = gold(0.85); ctx.lineWidth = 1; ctx.strokeRect(-w / 2, -h / 2, w, h);
+        ctx.restore();
+      }
+    } else {
+      // 새 자리로 건너가는 빛: 구에서 오른쪽 새 책상까지 낮은 호를 그리며 옮겨 간다
+      const t = phase === 'done' ? 1 : (now % H.move) / H.move, ease = 1 - Math.pow(1 - t, 3);
+      const tx = x + R * 3.2, px = x + (tx - x) * ease, py = y - Math.sin(Math.PI * ease) * R * 1.1;
+      const glow = ctx.createRadialGradient(px, py, 0, px, py, R * 0.9);
+      glow.addColorStop(0, gold(phase === 'done' ? 0.35 : 0.6)); glow.addColorStop(1, gold(0));
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(px, py, R * 0.9, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
   /* 도우미: 구 오른쪽 아래에 꽉 찬 작은 점, 셋까지. 움직이지 않는다 */
   function helpers(x, y, R, n) {
@@ -855,6 +941,7 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
     }
     list.sort((a, b) => a.depth - b.depth);
     let told = null;
+    const heated = [];
     for (const { s, z, c, base, y, p, R, up } of list) {
       const one = life.get(s.id), k = kZ.get(z.key) ?? 1, near = k < 0.5 ? A : B;
       const alpha = still || first || !one ? 1 : Math.min(1, (now - one.bornAt) / M.fadeMs);
@@ -862,6 +949,8 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
       for (const [id, a] of mix(k)) underOrb(id, a, c, base, y, t3);
       if (s.subagents > 0) helpers(p[0], p[1], R, s.subagents);
       const hatUp = orb(p[0], p[1], R, s, now, t3, still, mixRGB(SKIN[A].rim, SKIN[B].rim, k), SKIN[near].boost || 1, up) || 0;
+      const phase = floorHandoffPhase(s.handoff);
+      if (phase) { handoffFx(p[0], p[1], R, phase, now, still, one?.phase || 0); heated.push({ id: s.id, zone: z.key, state: s.handoff.state, x: p[0], y: p[1] - hatUp, r: R, phase, say: floorHandoffSay(s.handoff) }); }
       if (s.id === talkId) told = { id: s.id, x: p[0], y: p[1] - hatUp, r: R, endY: (p[1] - hatUp - lean.y) / lean.z * lean.goal.z + lean.goal.y };
       // 검정에서는 일하는 직원 앞에 노트북이 열려 있다(직원보다 앞이라 직원 뒤에 그린다)
       const lapA = (A === 'black' ? 1 - k : 0) + (B === 'black' ? k : 0);
@@ -875,6 +964,8 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
     crossFade(now, still);
     first = false;
     if (talkId) onTalk(told);
+    lastHeated = heated;
+    try { onHandoff(heated); } catch { /* 무시 */ }
   }
   /* 다가간 그림은 칸 밖으로 잘린다. 잘린 자리가 칼로 벤 듯 보이지 않게 네 가장자리를 바탕으로 흐린다 */
   function softEdge() {
@@ -1030,6 +1121,8 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
     },
     leaning: () => ({ to: lean.to, z: lean.z }),
     talking: () => talkId,
+    /* 시험이 본다: 마지막 그림에서 책상 정리 중이던 직원 */
+    handoffs: () => lastHeated.map(h => ({ id: h.id, phase: h.phase, say: h.say })),
     /* 시험이 본다: 그 직원이 일어선 만큼(0~1) */
     standing: id => riseOf(id, clock(), reduced()),
     setHot(next) { const h = { zone: next?.zone || null, staff: next?.staff || null }; if (h.zone === hot.zone && h.staff === hot.staff) return; hot = h; if (shown && reduced()) draw(); },

@@ -114,16 +114,74 @@ function officeCompetitorArgs(action, input={}){
     'page-add':['url','owner','name','kind','label'],'page-edit':['owner','page','url','kind','label'],
     'page-remove':['owner','page'],'owner-rename':['owner','name'],'owner-remove':['owner'],
     weekly:['on','day','hour'],read:['requestId'],clear:['confirm'],seen:[],
-    'response-draft':['ref','index'],'response-submit':['text','confirm']
+    'response-draft':['ref','index'],'response-submit':['text','confirm'],
+    // 계획서 초안 채우기: 보기는 넘기는 값이 없고, 넣기는 손님의 확인(true)만 건너간다
+    'plan-draft':[],'plan-fill':['confirm','draftToken']
   };
   const short=v=>officeText(v,80)&&!!v.trim(), id=v=>typeof v==='string'&&/^[a-z0-9_-]{1,64}$/i.test(v);
   const validators={url:v=>officeText(v,2048)&&!!v,owner:id,page:id,name:short,label:short,kind:v=>['auto','product','shipping','posts'].includes(v),
     requestId:officeTaskId,on:v=>typeof v==='boolean',day:v=>Number.isInteger(v)&&v>=0&&v<=6,
-    hour:v=>Number.isInteger(v)&&v>=0&&v<24,confirm:v=>action==='clear'?officeTaskId(v):v===true,
+    hour:v=>Number.isInteger(v)&&v>=0&&v<24,confirm:v=>action==='clear'?officeTaskId(v):v===true,draftToken:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
     ref:v=>typeof v==='string'&&/^\d{8}T\d{6}Z-[a-f0-9-]{36}$/.test(v),index:v=>Number.isInteger(v)&&v>=0&&v<100,
     text:v=>officeText(v,2000)&&!!v.trim()};
   return Object.hasOwn(fields,action)&&Object.entries(input).every(([k,v])=>fields[action].includes(k)&&validators[k](v))?{...input}:null;
 }
+// 기획부 「시장 수요 조사관」: 나라 1~5개, 조사 · 복구, 빈 [출처] 칸 대조만 건너간다. 회원과 회차는 본체가 붙인다
+const OFFICE_MARKET_SLOT={placeholder:v=>v==='[출처]',field:v=>typeof v==='string'&&v.length<=48&&/^[a-z0-9.]+$/.test(v),n:v=>Number.isSafeInteger(v)&&v>=1&&v<=999,
+  country:v=>typeof v==='string'&&/^[A-Z]{2}$/.test(v),seriesId:v=>typeof v==='string'&&/^[A-Za-z0-9._:-]{1,80}$/.test(v),kind:v=>typeof v==='string'&&/^[A-Za-z]{1,32}$/.test(v),
+  year:v=>(Number.isSafeInteger(v)&&v>=1900&&v<=2100)||(typeof v==='string'&&/^\d{4}$/.test(v)),value:v=>(typeof v==='number'&&Number.isFinite(v))||(typeof v==='string'&&/^-?[\d,]{1,40}(?:\.\d{1,12})?$/.test(v)),
+  unit:v=>typeof v==='string'&&/^[A-Za-z%]{1,32}$/.test(v),label:v=>v==='원문'||v==='추정',startYear:v=>Number.isSafeInteger(v)&&v>=1900&&v<=2100,displayDecimals:v=>Number.isSafeInteger(v)&&v>=0&&v<=6};
+function officeMarketDemandArgs(action,a){
+  if(a==null)a={};
+  if(typeof a!=='object'||Array.isArray(a))return null;
+  const keys=Object.keys(a);
+  if(action==='set-countries')return keys.length===1&&Array.isArray(a.countries)&&a.countries.length<=5&&
+    a.countries.every(c=>typeof c==='string'&&/^[\p{L}\p{N} .'-]{2,64}$/u.test(c.trim()))?{countries:a.countries.map(c=>c.trim())}:null;
+  if(action==='run')return keys.every(k=>k==='recoverCorrupt')&&(a.recoverCorrupt===undefined||typeof a.recoverCorrupt==='boolean')?(a.recoverCorrupt===undefined?{}:{recoverCorrupt:a.recoverCorrupt}):null;
+  if(action==='recover')return keys.length?null:{};
+  if(action==='gap-check'){
+    const slot=keys.includes('slot')&&keys.every(k=>k==='slot'||k==='planFingerprint')?a.slot:null;
+    if(!slot||typeof slot!=='object'||Array.isArray(slot))return null;
+    if(a.planFingerprint!==undefined&&(typeof a.planFingerprint!=='string'||!/^[a-f0-9]{16}$/.test(a.planFingerprint)))return null;
+    const entries=Object.entries(slot);
+    return entries.length&&entries.every(([k,v])=>Object.hasOwn(OFFICE_MARKET_SLOT,k)&&OFFICE_MARKET_SLOT[k](v))?{slot:Object.fromEntries(entries),...(a.planFingerprint!==undefined?{planFingerprint:a.planFingerprint}:{})}:null;
+  }
+  return null;
+}
+// 개발부 「안 쓰는 코드 정리」: 폴더는 부서 폴더나 본체의 고르기 창으로만 정한다(경로를 보내지 않는다). 검증 명령은 정해진 이름만, 지울 후보는 프로젝트 안의 상대 경로만 건너간다
+const OFFICE_CLEAN_CHECKS=['npm-test','npm-build','npm-lint','node-test'];
+const officeRelative=v=>typeof v==='string'&&v.length>0&&v.length<=1024&&!/^(?:[A-Za-z]:|[\\/])/.test(v)&&!v.split(/[\\/]/).includes('..')&&!/[\u0000-\u001f]/.test(v);
+function officeHarnessCleanArgs(action,a){
+  if(a==null)a={};
+  if(typeof a!=='object'||Array.isArray(a))return null;
+  const keys=Object.keys(a);
+  if(action==='scan')return keys.every(k=>k==='source')&&(a.source===undefined||['department','choose'].includes(a.source))?(a.source===undefined?{}:{source:a.source}):null;
+  if(action==='verify')return keys.length===2&&Array.isArray(a.paths)&&a.paths.length>=1&&a.paths.length<=200&&a.paths.every(officeRelative)&&
+    Array.isArray(a.checks)&&a.checks.length>=1&&a.checks.length<=4&&a.checks.every(c=>OFFICE_CLEAN_CHECKS.includes(c))?{paths:[...a.paths],checks:[...a.checks]}:null;
+  // 저장은 화면이 검증했다고 아는 파일 목록(paths)과 검증한 폴더 표(rootId)를 반드시 함께 건넨다. 본체가 자기 검증과 대조한다(VERIFY_STALE, R2A-P1-4)
+  if(action==='save-patch')return keys.length===2&&Array.isArray(a.paths)&&a.paths.length>=1&&a.paths.length<=200&&a.paths.every(officeRelative)&&
+    typeof a.rootId==='string'&&/^[a-f0-9]{16}$/.test(a.rootId)?{paths:[...a.paths],rootId:a.rootId}:null;
+  return null;
+}
+const OFFICE_FEATURE_ARGS={competitors:officeCompetitorArgs,'market-demand':officeMarketDemandArgs,'harness-clean':officeHarnessCleanArgs};
+// 책상 정리(문맥 이어받기): 세션 번호 · 도구 · 요약 · 남은 일 · 바뀐 파일(프로젝트 안 상대 경로)만 건너간다
+function officeHandoffInput(input){
+  if(!input||typeof input!=='object'||Array.isArray(input))return null;
+  const {sessionId,provider,summary,nextSteps=[],changedFiles=[],firstCheckCommand}=input;
+  const ok=officeSession(sessionId)&&['claude','codex'].includes(provider)&&officeText(summary,2000)&&!!summary.trim()&&
+    Array.isArray(nextSteps)&&nextSteps.length<=20&&nextSteps.every(v=>officeText(v,400)&&!!v.trim())&&
+    Array.isArray(changedFiles)&&changedFiles.length<=50&&changedFiles.every(v=>officeRelative(v)&&v.length<=260)&&
+    (firstCheckCommand===undefined||(officeText(firstCheckCommand,200)&&!!firstCheckCommand.trim()));
+  return ok?{sessionId,provider,summary,nextSteps:[...nextSteps],changedFiles:[...changedFiles],...(firstCheckCommand===undefined?{}:{firstCheckCommand})}:null;
+}
+// 작업 지침 내보내기: 도구 이름과 칸 이름만 건너간다. 폴더는 본체의 고르기 창으로만 받는다
+const EXPORT_TARGETS=['claude','codex','cursor','windsurf'],EXPORT_SECTIONS=['businessPlan','departments','prohibitions','activeTasks','recentDecisions','folders'];
+const exportOptions=input=>{if(!input||typeof input!=='object'||Array.isArray(input))return null;const {targets,sections}=input;
+  return Array.isArray(targets)&&targets.length>=1&&targets.length<=4&&targets.every(t=>EXPORT_TARGETS.includes(t))&&new Set(targets).size===targets.length&&
+    (sections===undefined||(Array.isArray(sections)&&sections.length>=1&&sections.length<=6&&sections.every(k=>EXPORT_SECTIONS.includes(k))&&new Set(sections).size===sections.length))
+    ?{targets:[...targets],...(sections===undefined?{}:{sections:[...sections]})}:null;};
+// PC 점검: 범위 이름과 정해진 설정 화면 이름만 건너간다. 설정 화면은 본체가 고정 목록의 ms-settings: 주소로 연다
+const PC_AUDIT_SCOPES=['all','security','startup'],PC_AUDIT_SETTINGS=['windowsdefender','startupapps','windowsupdate','lockscreen','powersleep','deviceencryption','firewall'];
 function officeFeatureArgs(action,a){
   if(a==null)a={};
   if(typeof a!=='object'||Array.isArray(a))return null;
@@ -397,7 +455,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       return ['cancel','resume','terminal','mailDraft'].includes(action)?ipcRenderer.invoke('synk:office-task-action',id,action):officeInvalid();
     },
     featureSnapshot:(feature,departmentId)=>OFFICE_FEATURE.test(feature||'')&&officeId(departmentId)?ipcRenderer.invoke('synk:office-feature-snapshot',feature,departmentId):officeInvalid(),
-    featureAction:(feature,departmentId,action,args)=>{const value=OFFICE_FEATURE.test(feature||'')&&officeId(departmentId)?(feature==='competitors'?officeCompetitorArgs(action,args):officeFeatureArgs(action,args)):null;return value?ipcRenderer.invoke('synk:office-feature-action',feature,departmentId,action,value):officeInvalid();},
+    featureAction:(feature,departmentId,action,args)=>{const value=OFFICE_FEATURE.test(feature||'')&&officeId(departmentId)?(Object.hasOwn(OFFICE_FEATURE_ARGS,feature)?OFFICE_FEATURE_ARGS[feature](action,args):officeFeatureArgs(action,args)):null;return value?ipcRenderer.invoke('synk:office-feature-action',feature,departmentId,action,value):officeInvalid();},
     watch:on=>ipcRenderer.invoke('synk:office-watch',on===true),
     saveDepartment:input=>{const value=officeDepartment(input);return value?ipcRenderer.invoke('synk:office-department-save',value):officeInvalid();},
     removeDepartment:id=>officeId(id)?ipcRenderer.invoke('synk:office-department-remove',id):officeInvalid(),
@@ -406,7 +464,22 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     addRoot:()=>ipcRenderer.invoke('synk:office-roots-add'),
     removeRoot:dir=>typeof dir==='string'&&dir.length>0&&dir.length<=1024?ipcRenderer.invoke('synk:office-roots-remove',dir):officeInvalid(),
     seen:departmentId=>departmentId===null||officeId(departmentId)?ipcRenderer.invoke('synk:office-seen',departmentId):officeInvalid(),
+    handoffStatus:()=>ipcRenderer.invoke('synk:office-handoff-status'),
+    triggerHandoff:input=>{const value=officeHandoffInput(input);return value?ipcRenderer.invoke('synk:office-handoff-trigger',value):officeInvalid();},
     onChanged:callback=>subscribe('synk:office-changed',callback),
+  }),
+  // 솔리오 「작업 지침 내보내기」: 미리보기와 내보내기, 마지막 폴더 열기. 폴더 경로는 오가지 않는다
+  solioExport:Object.freeze({
+    preview:()=>ipcRenderer.invoke('synk:solio-export-preview'),
+    exportBundle:input=>{const value=exportOptions(input);return value?ipcRenderer.invoke('synk:solio-export-run',value):Promise.resolve({ok:false,code:'VALUE'});},
+    openLastFolder:()=>ipcRenderer.invoke('synk:solio-export-open'),
+  }),
+  // 솔리오 「PC 점검」(보안 · 시작 프로그램): 읽기만 하고, 고칠 곳은 정해진 설정 화면만 연다
+  pcAudit:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:pc-audit-snapshot'),
+    run:input=>{const scope=input&&typeof input==='object'?input.scope??'all':'all';return PC_AUDIT_SCOPES.includes(scope)?ipcRenderer.invoke('synk:pc-audit-run',{scope}):Promise.resolve({ok:false,code:'VALUE'});},
+    openSetting:key=>PC_AUDIT_SETTINGS.includes(key)?ipcRenderer.invoke('synk:pc-audit-open-setting',key):Promise.resolve({ok:false,code:'VALUE'}),
+    onChanged:callback=>subscribe('synk:pc-audit-changed',callback),
   }),
   onAuthChanged:callback=>{if(typeof callback!=='function')throw new TypeError('A callback is required');const listener=(_event,status)=>callback(status);ipcRenderer.on('synk:auth-changed',listener);return ()=>ipcRenderer.removeListener('synk:auth-changed',listener);},
   onClientsChanged:callback=>subscribe('synk:clients-changed',callback),

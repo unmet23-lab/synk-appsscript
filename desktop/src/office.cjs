@@ -96,6 +96,7 @@ function createOffice({
   let viewersCache = null; // { mtimeMs, size, ids }
   let state = model.officeState();
   let owner = null; // state의 세션을 가진 계정 번호
+  const usageOf = new Map(); // 세션 번호 -> 기록에서 읽은 마지막 작업 기억 사용량(책상 정리). 계정이 바뀌면 비운다
   let generation = 0; // 계정이 바뀔 때마다 하나씩. 그 전에 시작한 살피기의 결과는 버린다
   /* 로그인 묶음(GPT 검수 r7 · r8 GA1, 구현설계 11.1 「계정 묶기」): 본체로 들어오는 길(화면 채널)은 들어온 순간의 계정과 로그인 회차
      (sessionGeneration)를 한 묶음으로 잡아 끝까지 들고 온다. 그 묶음이 main이 accountChanged로 알린 지금 묶음과 같을 때만 기억을 바꾸고 답한다.
@@ -207,6 +208,7 @@ function createOffice({
     stopWatch();
     stopPrune();
     state = model.officeReduce(state, { kind: 'reset' });
+    usageOf.clear();
     generation += 1;
     owner = id;
     storeCache = null;
@@ -281,7 +283,11 @@ function createOffice({
         const found = await rec.scan({ full, roots: watched });
         if (gen !== generation || watching !== w) return; // 살피는 사이에 계정이 바뀌었거나 방이 닫혔다
         let next = state;
-        for (const o of Array.isArray(found) ? found : []) if (o && o.kind === 'record') next = model.officeReduce(next, o);
+        for (const o of Array.isArray(found) ? found : []) if (o && o.kind === 'record') {
+          next = model.officeReduce(next, o);
+          if (o.usage && typeof o.sessionId === 'string') { usageOf.delete(o.sessionId); usageOf.set(o.sessionId, { ...o.usage }); }
+        }
+        while (usageOf.size > 500) usageOf.delete(usageOf.keys().next().value);
         commit(next);
       } catch { /* 다음 틱에 다시 본다 */ } finally { scanning = null; }
     })();
@@ -343,6 +349,10 @@ function createOffice({
     return { ok: true, watching: !!watching };
   }
 
+  function usageView() {
+    const rows = [...usageOf].filter(([id]) => hasOwn(state.sessions, id) && state.sessions[id].endedAt == null);
+    return rows.length ? { usage: Object.fromEntries(rows.map(([id, u]) => [id, { ...u }])) } : {};
+  }
   /** 화면에 넘기는 모습. 시간에 따라 바뀌는 글은 화면이 제 시계로 만든다 */
   async function snapshot(account) {
     const id = await gate(account);
@@ -368,6 +378,8 @@ function createOffice({
       settings: { view: data.view, manualCap: data.manualCap, skin: data.skin === 'walnut' ? 'walnut' : 'black', looks: data.looks && typeof data.looks === 'object' ? data.looks : {} },
       roots: { claude: watched.claude, codex: watched.codex, added: [...data.roots.claude], resting },
       pc: pcValue, readAt: now(),
+      // 세션별 작업 기억 사용량(선택). 판에 선 세션의 것만, 있을 때만 싣는다
+      ...usageView(),
     };
   }
 

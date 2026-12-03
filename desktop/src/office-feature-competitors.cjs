@@ -61,12 +61,45 @@ function responseText(list,read,index){
 
 const actionKeys={
   read:['requestId'], seen:[], clear:['confirm'], 'response-draft':['ref','index'], 'response-submit':['text','confirm'],
+  'plan-draft':[], 'plan-fill':['confirm','draftToken'],
 };
+/* 초안 지문(P1-3, R2A-P0-8): 회원 · 부서 · 지금 목록의 지문과 넣을 줄(이름 · 주소 · 종류)을 함께 SHA-256으로 묶는다.
+   다른 계정이나 다른 부서, 바뀐 목록에서는 앞서 받은 지문이 맞지 않는다. 화면이 본 초안과 넣을 때의 초안이 같아야 넣는다 */
+function draftTokenOf(actions,{member,deptId,list}={}){
+  const rows=actions.map(x=>[String(x.args?.name||''),String(x.args?.url||''),String(x.args?.kind||''),String(x.args?.owner||'')]).sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:1);
+  const crypto=require('node:crypto');
+  const listPrint=crypto.createHash('sha256').update(JSON.stringify(list??null)).digest('hex');
+  return crypto.createHash('sha256').update(JSON.stringify(['solio-competitors-draft',String(member||''),String(deptId||''),listPrint,rows])).digest('hex');
+}
+/* 계획서 초안 채우기: 같은 회원의 최신 사업계획서 읽기에서 경쟁사 · 주소를 뽑아(bizplan-profile-extractor) 등록할 줄을 보이고,
+   손님이 확인하면 page-add와 같은 검사로 넣는다(bizplan-room-adapters createCompetitorDraft). 계획서는 차례(transaction) 밖에서 읽는다 */
+async function planProfile(ctx){
+  const {latestPlanProfile}=require('./office-feature-market-demand-host.cjs');
+  const profile=await latestPlanProfile(ctx);
+  if(!profile)throw fail('NO_PLAN');
+  return profile;
+}
 async function act(ctx){
   const {dept,args:a,action}=ctx, repo=currentRepo(ctx), now=ctx.now||Date.now;
+  if(Object.hasOwn(actionKeys,action)&&Object.keys(a).some(k=>!actionKeys[action].includes(k)))throw fail('VALUE');
+  if(action==='plan-fill'&&(a.confirm!==true||typeof a.draftToken!=='string'||!/^[a-f0-9]{64}$/.test(a.draftToken)))throw fail('VALUE');
+  const profile=action==='plan-draft'||action==='plan-fill'?await planProfile(ctx):null;
   return repo.transaction(async()=>{
     const list=await repo.list();
-    if(Object.hasOwn(actionKeys,action)&&Object.keys(a).some(k=>!actionKeys[action].includes(k)))throw fail('VALUE');
+    if(profile){
+      const {createCompetitorDraft}=require('./bizplan-room-adapters.cjs');
+      const draft=createCompetitorDraft(profile,{existingList:list});
+      const draftToken=draftTokenOf(draft.actions,{member:ctx.member,deptId:dept?.id,list});
+      if(action==='plan-draft')return {ok:true,rows:draft.rows.map(r=>({name:r.name||'',url:r.url||'',comparison:r.comparison||''})),adds:draft.actions.map(x=>({...x.args})),draftToken};
+      // 손님이 확인한 뒤 계획서 분석이나 목록이 바뀌었으면 확인하지 않은 줄을 넣지 않는다
+      if(draftToken!==a.draftToken)return {ok:false,code:'DRAFT_STALE'};
+      let added=0;
+      for(const {args} of draft.actions){
+        try{updateList(list,'page-add',args,now());added++;}catch(e){if(!['DUPLICATE','LIMIT'].includes(e.code))throw e;}
+      }
+      if(added)await repo.saveList(list);
+      return {ok:true,added};
+    }
     if(action==='read'){
       const spec=makeTask(list,dept);
       return ctx.submitFeature(spec.provider,{trigger:'manual',prompt:spec.prompt,id:a.requestId});
@@ -261,4 +294,4 @@ async function run(spec,hooks,tools){
   if(stopped)throw fail(stopped);
   return receipt;
 }
-module.exports={id,name:'경쟁사',attach:dept=>dept?.name==='마케팅부',makeTask,snapshot,act,due,run,readPage,responseText,stopsReading};
+module.exports={id,name:'경쟁사',attach:dept=>dept?.name==='마케팅부',makeTask,snapshot,act,due,run,readPage,responseText,stopsReading,draftTokenOf};

@@ -138,7 +138,7 @@ const suiteBindingKey=authConfig?suiteKey(authConfig,runtime.mode):null;
 // Workspace 로그인의 Suite 따라가기를 500ms 틈 없이 지금 플랫폼 기록에 묶는다. 묶지 않으면 계정을 바꾼 직후 새 계정의 뷰가 앞 계정의 로그인 상태와 계정 정보를 받는다(4단계 설계 검토 R2).
 // 따라가기를 아직 만들지 않았거나 닫은 뒤에 불려도 다음 따라가기가 다시 본다
 function followWorkspaceNow(){try{void workspaceFollower?.refresh();}catch{}}
-function publishAuthState(state){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();billingAssistant?.accountChanged();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));ideaOffice?.loginChanged();solioBizplanService?.accountChanged(officeLoginOf(state));solioBackupSweep();pcProfileWarm();workflowBoardSweep();scheduleHiddenAuthRetry(state);void syncTrayApps();if(window&&!window.isDestroyed()&&trustedEntry(window.webContents.getURL(),entry,runtime.clientId))window.webContents.send('synk:auth-changed',state);}
+function publishAuthState(state){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();billingAssistant?.accountChanged();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));ideaOffice?.loginChanged();solioHostsAccountChanged(state);solioBizplanService?.accountChanged(officeLoginOf(state));solioBackupSweep();pcProfileWarm();workflowBoardSweep();scheduleHiddenAuthRetry(state);void syncTrayApps();if(window&&!window.isDestroyed()&&trustedEntry(window.webContents.getURL(),entry,runtime.clientId))window.webContents.send('synk:auth-changed',state);}
 // 설치 생명주기는 창 밖에서 만든다. 숨은 시작의 트레이 메뉴도 설치 여부를 본다(PC 0.5.0 설계 1.5)
 function ensureInstallations(){
   if(installations)return installations;
@@ -597,7 +597,7 @@ function officeQuota(provider,at){
 }
 function officeTasks(){
   if(!officeTaskSource)return null;
-  if(!officeEmployeeTasks)officeEmployeeTasks=createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url)},featureOptions:{pick:officePickFiles,reveal:officeReveal,quota:officeQuota}});
+  if(!officeEmployeeTasks)officeEmployeeTasks=createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url)},featureOptions:{pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile}});
   return officeEmployeeTasks;
 }
 // 기능(사업계획서 등)의 파일은 본체가 고르기 창으로 받는다. 화면은 경로를 보내지 않는다(사업계획서_설계.md 2절)
@@ -607,6 +607,9 @@ async function officePickFiles({multi=false,filters=[]}={}){
   return result&&!result.canceled&&Array.isArray(result.filePaths)?result.filePaths.filter(p=>typeof p==='string'&&path.isAbsolute(p)):[];
 }
 function officeReveal(file){if(typeof file!=='string'||!path.isAbsolute(file))return {ok:false,code:'VALUE'};shell.showItemInFolder(file);return {ok:true};}
+// 개발부 「안 쓰는 코드 정리」의 폴더 고르기 · 패치 저장 창. 경로는 본체 안에서만 오간다
+async function officeChooseFeatureFolder(){if(!window||window.isDestroyed())return null;const r=await dialog.showOpenDialog(window,{properties:['openDirectory']});const f=r&&!r.canceled&&Array.isArray(r.filePaths)?r.filePaths[0]:null;return typeof f==='string'&&path.isAbsolute(f)?f:null;}
+async function officeSaveFeatureFile({defaultName='',filters=[]}={}){if(!window||window.isDestroyed())return null;const r=await dialog.showSaveDialog(window,{defaultPath:defaultName,filters});return r&&!r.canceled&&typeof r.filePath==='string'&&path.isAbsolute(r.filePath)?r.filePath:null;}
 // 솔리오 「사업계획서 원클릭」(결정 12-01): 개발판이 아니어도 돈다. 첫 심사는 솔리오 자체 키로 회사 서버(workspace.synk.im)를 거친다(solio-bizplan.cjs).
 // 플랫폼 창에서 로그인한 계정만 묻는다. 파일은 본체가 고르기 창으로 받거나, 끌어 놓은 파일의 경로를 preload가 그 파일에서 읽어 건넨다
 let solioBizplanService=null;
@@ -620,6 +623,87 @@ function solioFeedback(){if(!solioFeedbackService)solioFeedbackService=createSol
   fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,
   current:()=>{const status=accountStatus(),id=status?.signedIn===true?status.account?.synk_user_id:null;return typeof id==='string'&&id?{id,generation:status.sessionGeneration}:null;}});return solioFeedbackService;}
 function solioFeedbackCall(work){return runtime.clientId!=='platform'||smoke?{ok:false,code:'LAUNCHER_ONLY'}:work(solioFeedback());}
+// 솔리오 기능 배선(12-03): 작업 지침 내보내기 · PC 점검 · 책상 정리. 플랫폼 창에서 로그인한 회원만 부르고,
+// 회원은 각 서비스가 getAuthState(accountStatus)에서 다시 읽는다. 처음 부를 때 만든다
+let solioExportService=null,pcAuditService=null,officeHandoffService=null;
+// 내보내기가 읽는 사무실 판과 사업계획서 판. 모두 officeCall을 거쳐 그 회원 묶음으로만 읽는다
+const solioOfficeView=()=>Promise.resolve(officeCall(officeWithTasks)).then(v=>v?.ok!==false&&v?.available?v:null,()=>null);
+// 사업계획서는 이름에 「기획」이 든 첫 부서만 보지 않는다. 모든 부서의 사업계획서 판을 읽어 분석 시각이 가장 늦은 유효한 읽기를 고른다(P1-5)
+async function solioBizplanView(){
+  const view=await solioOfficeView();const depts=Array.isArray(view?.departments)?view.departments.filter(d=>d&&typeof d.id==='string').slice(0,40):[];
+  const {readTime}=require('./office-feature-market-demand-host.cjs');let best=null;
+  for(const dept of depts){
+    let snap=null;try{snap=await officeCall((_s,a)=>officeTasks()?.features?.snapshot(a,{feature:'bizplan',departmentId:dept.id})??null);}catch{snap=null;}
+    const read=snap?.ok?snap.read:null;
+    if(!read||read.status==='failed'||!Array.isArray(read.paragraphs)||!read.paragraphs.length)continue;
+    const at=readTime(read);if(!best||at>best.at)best={at,snap};
+  }
+  return best?best.snap:null;
+}
+function solioExport(){return solioExportService??=require('./solio-export-desktop.cjs').createDesktopSolioExport({userData:app.getPath('userData'),getAuthState:accountStatus,getWindow:()=>window,dialog,shell,getOfficeSnapshot:solioOfficeView,getBizplanSnapshot:solioBizplanView});}
+function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
+// 만들 때 지금 로그인으로 초기화하고 isCurrent로 매번 다시 본다. 로그아웃(로그인 없음) 뒤에는 이전 회원의 기계를 돌리지 않는다(R2A-P0-1)
+function officeHandoff(){if(runtime.clientId!=='platform'||smoke)return null;if(!officeHandoffService){officeHandoffService=require('./office-context-handoff-host.cjs').createOfficeContextHandoffHost({userData:app.getPath('userData'),onChanged:()=>sendDesktop('synk:office-changed'),spawnNext:officeHandoffSpawn,isCurrent:account=>officeSameLogin(account)});officeHandoffService.accountChanged(officeLoginOf(accountStatus()));}return officeHandoffService;}
+// 책상 정리의 다음 세션 어댑터(office-context-handoff.cjs run 계약). 검증된 인계 꾸러미로 사무실 일 맡기기에 새 일을 하나 시작하고,
+// 예약된 다음 세션 번호를 그대로 돌려준다. 일 번호는 operationId(UUID)라 같은 시도를 다시 불러도 일이 둘이 되지 않는다.
+// 일 맡기기를 쓸 수 없는 판(일 맡기기 꺼짐 · 부서 없음 · 시작 실패)이면 사유 코드로 실패해 손님이 직접 이어 가게 한다
+const officeHandoffDepts=new Map(); // 세션 번호 -> 부서 번호(사무실 판의 배치에서 읽는다)
+function officeHandoffPrompt(packet){
+  const NL=String.fromCharCode(10);
+  const list=(title,rows)=>Array.isArray(rows)&&rows.length?[title,...rows.map(r=>'- '+r)].join(NL):'';
+  return ['앞 세션의 작업 기억이 80%를 넘어 이어받습니다. 아래 인계 내용으로 이어서 일해 주세요.','목표: '+packet.goal,list('남은 일:',packet.remainingTasks),list('바뀐 파일:',packet.changedFiles),
+    '먼저 확인할 명령: '+packet.firstCheckCommand,list('주의:',packet.cautions)].filter(Boolean).join(NL+NL).slice(0,7900);
+}
+// 제출한 일의 번호(submit이 돌려준 id)가 이번 시도의 operationId와 같을 때만 그 일을 예약된 다음 세션으로 묶어 돌려준다(R2A-P1-2).
+// 다르면 다른 일과 섞인 것이라 이어받기를 완료로 적지 않는다
+async function officeHandoffSpawn({account,sessionId,parentSessionId,provider,packet,operationId,isCurrent}){
+  const tasks=officeTasks();
+  if(!tasks)throw Object.assign(new Error('NO_TASKS'),{code:'NO_SPAWN_ADAPTER'});
+  const departmentId=officeHandoffDepts.get(parentSessionId)??null;
+  if(!departmentId)throw Object.assign(new Error('NO_DEPARTMENT'),{code:'NO_SPAWN_ADAPTER'});
+  // 어댑터 안에서도 넘겨받은 로그인 묶음(held)이 지금 로그인 · 회차와 같은지 본다(3차 P1-4)
+  const live=async()=>(typeof officeSameLogin!=='function'||officeSameLogin(account))&&(typeof isCurrent!=='function'||await isCurrent());
+  if(!await live())throw Object.assign(new Error('AUTH_CHANGED'),{code:'AUTH_CHANGED'});
+  const result=await tasks.submit(account,{id:operationId,provider,departmentId,prompt:officeHandoffPrompt(packet)});
+  if(!result?.ok)throw Object.assign(new Error('SPAWN_FAILED'),{code:result?.code||'SPAWN_FAILED'});
+  const taskId=result.id??result.task?.id??null;
+  if(taskId!==operationId)throw Object.assign(new Error('SPAWN_MISMATCH'),{code:'SPAWN_UNCONFIRMED'});
+  // submit은 큐에 접수만 한다(3차 P1-5). 그 회원의 일 목록에서 이 일이 실제로 접수 · 실행 중인지 확인하고, 바로 실패했으면 완료로 적지 않는다
+  if(typeof tasks.snapshot!=='function')throw Object.assign(new Error('SPAWN_UNCONFIRMED'),{code:'SPAWN_UNCONFIRMED'});
+  let history=null;try{history=await tasks.snapshot(account);}catch{history=null;}
+  const row=history?.ok!==false&&Array.isArray(history?.tasks)?history.tasks.find(t=>t&&t.id===operationId):null;
+  if(!row)throw Object.assign(new Error('SPAWN_UNCONFIRMED'),{code:'SPAWN_UNCONFIRMED'});
+  if(!['queued','running','terminal','paused','completed'].includes(row.status)||row.error)throw Object.assign(new Error('SPAWN_FAILED'),{code:typeof row.reason==='string'&&row.reason?row.reason:'SPAWN_FAILED'});
+  if(!await live())throw Object.assign(new Error('AUTH_CHANGED'),{code:'AUTH_CHANGED'});
+  return {sessionId,taskId,operationId,parentSessionId,receipt:{taskId,status:row.status}};
+}
+// 사무실 판에 세션별 책상 정리 상태(사용률 · 단계 · 다음 세션)를 싣는다. 판의 작업 기억 사용량(usage)은 바뀐 것만 책상 정리 본체에 넘겨 80% 도달을 기록한다.
+// 볼 수 없는 판에는 싣지 않는다. 사용량 원본은 화면으로 넘기지 않는다
+const officeUsageSeen=new Map();
+async function officeHandoffInto(view,account){
+  const host=view?.available?officeHandoff():null;
+  if(!host)return view;
+  const {usage,...rest}=view;
+  // 늦게 도착한 이전 회원 · 이전 회차의 판은 공용 세션-부서 맵과 사용량을 건드리지 않는다(3차 P1-6)
+  if(!officeSameLogin(account))return rest;
+  // 판을 다시 읽을 때마다 세션-부서 맵을 지금 판의 배치로 통째로 바꾼다. 배치가 빠진 세션의 옛 부서 번호는 남기지 않는다(R2A-P1-3)
+  const placed=view.assignments&&typeof view.assignments==='object'?view.assignments:{};
+  officeHandoffDepts.clear();
+  for(const [sid,did] of Object.entries(placed).slice(0,500))if(typeof did==='string'&&did)officeHandoffDepts.set(sid,did);
+  if(usage&&typeof usage==='object'){
+    for(const [sid,u] of Object.entries(usage).slice(0,100)){
+      const mark=account.synk_user_id+'|'+account.sessionGeneration+'|'+JSON.stringify([u?.input,u?.cacheRead,u?.output,u?.contextWindow]);
+      if(officeUsageSeen.get(sid)===mark)continue;
+      // 본체가 받아 적었을 때(ok)만 처리한 것으로 적는다. 잠깐의 저장 실패는 다음 판에서 다시 넘긴다(R2A-P2-1)
+      let res=null;try{res=await host.observeUsage(account,sid,u);}catch{res=null;}
+      if(res?.ok===true){officeUsageSeen.delete(sid);officeUsageSeen.set(sid,mark);}
+    }
+    while(officeUsageSeen.size>500)officeUsageSeen.delete(officeUsageSeen.keys().next().value);
+  }
+  return {...rest,handoff:host.map(account)};
+}
+function solioHostCall(make,work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};return Promise.resolve().then(()=>work(make())).catch(()=>({ok:false,code:'NOT_AVAILABLE'}));}
+function solioHostsAccountChanged(state){solioExportService?.accountChanged();pcAuditService?.accountChanged();officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
 const SOLIO_BIZPLAN_ACTIONS=new Set(['pick','drop','consent','cancel','dismiss','stop','revoke','save','choose','reveal','open','rescore','refresh']);
 function solioBizplanArgs(action,args){
   if(!SOLIO_BIZPLAN_ACTIONS.has(action))return null;
@@ -638,7 +722,7 @@ async function officeMailDraft(account,id){
   return {ok:true,body:mail.body};
 }
 async function officeWithTasks(service,account){
-  const view=await service.snapshot(account);
+  const view=await officeHandoffInto(await service.snapshot(account),account);
   const tasks=view?.available&&officeTasks();
   if(!tasks)return view;
   const history=await tasks.snapshot(account);
@@ -711,7 +795,7 @@ app.on('before-quit',()=>{try{solioDoorService?.dispose();}catch{}});
 app.on('before-quit',()=>{try{workflowBoardDoorService?.dispose();}catch{}});
 app.on('browser-window-focus',(_event,focused)=>{if(officeTaskSource&&focused===window)sendDesktop('synk:office-changed');});
 app.on('will-quit',event=>{
-  if (ideaOffice || ideaClosing) {
+  if ((typeof ideaOffice !== 'undefined' && ideaOffice) || (typeof ideaClosing !== 'undefined' && ideaClosing)) {
     event.preventDefault();
     if (!ideaClosing) {
       const closing = ideaOffice;
@@ -1449,6 +1533,13 @@ function createWindow(){
     'synk:solio-bizplan-action':(action,args)=>{const value=typeof action==='string'?solioBizplanArgs(action,args):null;return value?solioBizplanCall((service,account)=>service.act(account,action,value)):{ok:false,code:'VALUE'};},
     'synk:solio-feedback-snapshot':()=>solioFeedbackCall(service=>service.snapshot()),
     'synk:solio-feedback-send':input=>solioFeedbackCall(service=>service.send(input)),
+    // 솔리오 기능 배선(12-03): 회원은 본체가 로그인에서 정하고, 화면이 건넨 값은 각 서비스가 다시 거른다. 절대 경로는 화면으로 돌아가지 않는다
+    'synk:solio-export-preview':()=>solioHostCall(solioExport,service=>service.preview()),
+    'synk:solio-export-run':input=>solioHostCall(solioExport,service=>service.exportBundle(input)),
+    'synk:solio-export-open':()=>solioHostCall(solioExport,service=>service.openLastFolder()),
+    'synk:pc-audit-snapshot':()=>solioHostCall(pcAudit,service=>service.snapshot()),
+    'synk:pc-audit-run':input=>solioHostCall(pcAudit,service=>service.run(input)),
+    'synk:pc-audit-open-setting':key=>solioHostCall(pcAudit,service=>service.openSetting(key)),
     'synk:pc-profile':()=>pcProfileCall(service=>pcProfileRead(service)),
     'synk:pc-profile-again':()=>pcProfileCall(service=>pcProfileRead(service,{full:true})),
     'synk:pc-profile-seen':()=>pcProfileCall(service=>service.seen()),
@@ -1479,6 +1570,8 @@ function createWindow(){
     'synk:office-roots-add':()=>officeCall((service,account)=>officeAddRoot(service,account)),
     'synk:office-roots-remove':dir=>officeCall((service,account)=>officeRemoveRoot(service,account,dir)),
     'synk:office-seen':departmentId=>officeCall((service,account)=>service.seen(departmentId,account)),
+    'synk:office-handoff-status':()=>officeCall((_service,account)=>officeHandoff()?.snapshot(account)??{ok:false,code:'NOT_AVAILABLE'}),
+    'synk:office-handoff-trigger':input=>officeCall((_service,account)=>officeHandoff()?.triggerHandoff(account,input)??{ok:false,code:'NOT_AVAILABLE'}),
   };
   for(const [channel,handler]of Object.entries(handlers)){ipcMain.removeHandler(channel);ipcMain.handle(channel,async(event,...args)=>{assertSender(event,window,entry,runtime.clientId);try{return await handler(...args);}catch(error){return {ok:false,error:publicError(error)};}});}
   unbindTeacher?.();unbindTeacher=bindMessengerTeacherIPC({ipcMain,getWindow:()=>window,service:teacherService,entry,clientId:runtime.clientId,environment:{mode:runtime.mode,platform:process.platform,arch:process.arch,version:app.getVersion()}});

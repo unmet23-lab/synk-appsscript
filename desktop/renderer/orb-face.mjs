@@ -25,8 +25,10 @@ import { solioQueue, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioT
 import { solioFinished } from './solio-finished.mjs';
 import { bizplanTodoItems } from './office-bizplan-model.mjs';
 import { ossTodoItems, attachesOss } from './office-oss-model.mjs';
+import { competitorsTodoItems, attachesCompetitors, COMPETITORS_FEATURE } from './office-competitors-model.mjs';
 import { INBOX_KEY, inboxMemoRead, inboxFacts, inboxStep, inboxRead, inboxRows, inboxScene } from './solio-inbox.mjs';
 import { FIRSTRUN_KEY, FIRSTRUN_PLAN_WAIT, firstrunMemoRead, firstrunMemoAfter, firstrunScene, firstrunTodoItems, firstrunSettingsRow } from './solio-firstrun.mjs';
+import { exportSettingsRow } from './solio-export-model.mjs';
 
 /* 구 위의 자리(places)와 점 로고(signature)를 켜고 끄는 값. 하나를 false로 바꾸면 그 모양이 빠진다(설계 12절) */
 /* eyes: 구의 점 눈(유호님 11-17 「점눈으로 하자」, 결정 표 11-16 「구에 눈을 넣는다」). 끄면 셰이더가 눈을 그리지 않는다 */
@@ -214,7 +216,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   /* 사무실 기능 줄(오픈소스 조사관)의 할 일. 사무실 판을 받으면 그 기능 줄이 서는 부서마다 기능 판을 한 번 읽어 「한 번에 처리」에 세운다.
      기능 줄은 일 맡기기가 켜진 판(개발판)에서만 서므로 그 판이 아니면 읽지 않는다(office-room.mjs departmentRow와 같은 조건).
      from: 이 기능 판들을 읽은 사무실 판, list: [{ f, id, snap }], failed: 이번에 읽지 못한 기능, wanted: 그 판에서 줄이 서는 기능 → 부서 id들, retry: 손님이 「다시 불러오기」를 눌러 다시 읽는 중, done: 이 계정에서 한 번이라도 다 읽었나 */
-  const FEATURE_TODO = Object.freeze([{ feature: 'oss', attaches: attachesOss, items: ossTodoItems }]);
+  const FEATURE_TODO = Object.freeze([{ feature: 'oss', attaches: attachesOss, items: ossTodoItems }, { feature: COMPETITORS_FEATURE, attaches: attachesCompetitors, items: competitorsTodoItems }]);
   const feats = { account: undefined, from: null, seq: 0, loading: false, list: [], failed: new Set(), wanted: new Map(), retry: false, done: false };
 
   const machine = createPortalStateMachine({
@@ -472,7 +474,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const t = room.todo, here = t?.open ? 'todo' : aside ? null : room.prog;
     const list = [{ key: 'todo', label: '일감', desc: t?.count ? `할 일 ${t.count}` : '' }, { key: 'subs', label: '구독', desc: '' },
       ...(room.programs || []).filter(p => p.key !== 'subs' && p.key !== 'office').map(p => ({ key: p.key, label: p.label, desc: p.note || '' })),
-      { key: 'bizplan', label: '사업계획서', desc: '' }];
+      { key: 'bizplan', label: '사업계획서', desc: '' },
+      ...(exportable(state) ? [{ key: 'export', label: '솔리오 없이 이어 하기', desc: '' }] : [])];
     return list.map(r => ({ ...r, current: r.key === here }));
   }
   function appSwitchScene(state, room = null) {
@@ -494,16 +497,21 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
 
   /* 「피드백 · 문의」를 쓸 수 있나: 솔리오에 들어온 회원이고, 이 앱이 그 길을 갖고 있을 때 */
   function talkable(state) {
-    return Boolean(options.solioFeedback) && clientMode() === 'app' && space === 'solio' && !legacyKind && memberShown(state) && Boolean(state.accountKey);
+    return Boolean(options.solioFeedback) && windowable(state);
+  }
+  /* 「솔리오 없이 이어 하기」도 피드백과 같은 자리에 서는 창이다. 한 번에 하나만 연다(talkAs) */
+  function exportable(state) { return typeof options.solioExport?.preview === 'function' && windowable(state); }
+  function windowable(state) {
+    return clientMode() === 'app' && space === 'solio' && !legacyKind && memberShown(state) && Boolean(state.accountKey);
   }
   /* 펼침과 알림함을 먼저 닫고 창을 연다. 뒤의 방은 그대로다 */
-  function openTalk() {
+  function openTalk(kind = 'feedback') {
     const state = machine.read();
-    if (talkAs || !talkable(state)) return;
+    if (talkAs || !(kind === 'export' ? exportable(state) : talkable(state))) return;
     inboxShut();
     talkAs = state.accountKey;
     if (switchOpen) closeSwitch({ focusHere: true }); else render();
-    if (view.openFeedback?.() !== true) talkShut();
+    if ((kind === 'export' ? view.openExport?.() : view.openFeedback?.()) !== true) talkShut();
   }
   function talkShut() { if (!talkAs) return false; talkAs = ''; render(); return true; }
 
@@ -863,6 +871,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (!set || !Array.isArray(set.rows) || space !== 'solio' || !memberShown(state) || !state.accountKey) return scene;
     const row = firstrunSettingsRow(frMemo(state.accountKey)), at = set.rows.findIndex(r => r && r.key === 'pc');
     const rows = at >= 0 ? [...set.rows.slice(0, at + 1), row, ...set.rows.slice(at + 1)] : [...set.rows, row];
+    if (exportable(state)) rows.push(exportSettingsRow());
     return { ...scene, settings: { ...set, rows } };
   }
   /* ── 「알림함」(docs/디자인/솔리오_알림함_20261202/README.md, 장면과 기록은 solio-inbox.mjs) ──
@@ -1125,6 +1134,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || busyAction !== null) return false;
     if (key === 'todo') return todoStart({ keepFocus });
     if (key === 'bizplan') return openBizplan();
+    if (key === 'export') { if (!exportable(state)) return false; openTalk('export'); return true; }
     if (key !== 'subs' && !programsFor(state, readScenes(state)).some(p => p.key === key)) return false;
     inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
@@ -1422,7 +1432,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     }
     ensureOrb(state);
     // 로그아웃하거나 계정 · 공간이 바뀌면 「피드백 · 문의」 창을 닫는다(적던 글은 그 계정의 자리에 남는다)
-    if (talkAs && (talkAs !== state.accountKey || !talkable(state))) { talkAs = ''; view.closeFeedback?.(); }
+    if (talkAs && (talkAs !== state.accountKey || !windowable(state))) { talkAs = ''; view.closeFeedback?.(); view.closeExport?.(); }
     const scene = buildScene();
     view.render(scene);
     const announced = `${scene.active}|${scene.phase}|${scene.mode}`;
@@ -3106,6 +3116,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         if (payload.act === 'pc-open') { if (aside === 'settings') openAside('pc', { parent: { name: 'settings', key: String(payload.key || 'pc'), act: 'pc-open' } }); return true; }
         // 설정 방의 「처음 안내 다시 열기」는 방을 닫고 첫 화면 맨 앞에 처음 안내 카드를 다시 세운다
         if (payload.act === 'firstrun-open') { if (aside === 'settings') firstrunReopen(); return true; }
+        if (payload.act === 'export-open') { if (aside === 'settings') openTalk('export'); return true; }
         void rooms.handle(payload);
         return true;
       case 'open-estimate': {

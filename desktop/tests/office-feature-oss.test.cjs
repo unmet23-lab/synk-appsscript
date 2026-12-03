@@ -107,7 +107,8 @@ test('시작 전: 우리 일이 비면 조사하지 않고, 첫 조사 전에 �
   const v = await snap(s);
   assert.deepEqual(v.list.about, ABOUT); assert.equal(v.list.level, 2); assert.equal(v.read, null);
   assert.deepEqual(await s.features.used(s.a), new Set(['oss/dev001']));
-  assert.deepEqual(s.features.attached({ id: 'dev001', name: '개발부' }).map(x => x.id), ['oss']);
+  // 개발부에는 「안 쓰는 코드 정리」(harness-clean)도 이름으로 붙는다. 이름을 바꾼 부서에는 써 본 오픈소스만 남는다
+  assert.deepEqual(s.features.attached({ id: 'dev001', name: '개발부' }).map(x => x.id), ['oss', 'harness-clean']);
   assert.deepEqual(s.features.attached({ id: 'dev001', name: '연구소' }, await s.features.used(s.a)).map(x => x.id), ['oss'], '부서 이름을 바꿔도 줄이 선다');
 });
 

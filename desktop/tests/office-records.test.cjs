@@ -812,3 +812,43 @@ test('GPT 검수 solio-office-turn-r5 GA2: after a failed open, a file rewritten
   now += 15 * S;
   assert.equal(byId(await records.scan())[uuid(1)].cwd, 'C:\\work\\new');
 });
+
+/* 책상 정리(P1-1): 마지막 사용량 줄을 읽을 수 있으면 선택 필드 usage로 싣는다. 없으면 키가 없다(위의 키 목록 계약 그대로) */
+test('usage: the last Claude assistant usage and the last Codex token_count ride along as an optional field', async () => {
+  const NL = String.fromCharCode(10), now = Date.now();
+  const a = tmp('usage-a'), codex = tmp('usage-codex');
+  const claudeText = [claudeLine('C:/work/shop').trim(),
+    JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-5', stop_reason: 'tool_use', usage: { input_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 20, output_tokens: 1 } } }),
+    JSON.stringify({ type: 'assistant', isSidechain: true, message: { model: 'x', usage: { input_tokens: 999999 } } }),
+    JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-5', stop_reason: 'end_turn', usage: { input_tokens: 100, cache_creation_input_tokens: 50, cache_read_input_tokens: 150000, output_tokens: 20 } } })].join(NL) + NL;
+  put(path.join(a, 'projects', 'C--work-shop', uuid(1) + '.jsonl'), claudeText, now - 10 * S);
+  put(path.join(a, 'projects', 'C--work-shop', uuid(2) + '.jsonl'), claudeLine('C:/work/shop'), now - 10 * S);
+  const codexText = [codexMeta('C:/work/codex').trim(),
+    JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 200000, cached_input_tokens: 150000, output_tokens: 5000 }, model_context_window: 258400 } } })].join(NL) + NL;
+  put(path.join(codex, '2026', '11', '20', `rollout-2026-11-20T09-00-00-${uuid(3)}.jsonl`), codexText, now - 20 * S);
+  const found = byId(await createOfficeRecords({ roots: { claude: [a], codex: [codex] }, now: () => now }).scan());
+  assert.deepEqual(found[uuid(1)].usage, { provider: 'claude', input: 150, cacheRead: 150000, output: 20, contextWindow: 200000, model: 'claude-opus-5-5' }, 'the latest main-thread usage, not a sidechain');
+  assert.equal(Object.hasOwn(found[uuid(2)], 'usage'), false, 'no usage line means no key');
+  assert.deepEqual(found[uuid(3)].usage, { provider: 'codex', input: 50000, cacheRead: 150000, output: 5000, contextWindow: 258400, model: null });
+  const { usageInText } = require('../src/office-records.cjs');
+  assert.equal(usageInText(JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-5[1m]', usage: { input_tokens: 1 } } }), 'claude', false).contextWindow, 1000000);
+  assert.equal(usageInText('{"type":"assistant","message":{"usage":"broken"}}', 'claude', false), null);
+  assert.equal(usageInText(JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: null } }), 'codex', false), null);
+});
+
+/* R2A-P1-5: 끝 64KB 안에서 차례 갈래를 찾았어도 마지막 사용량 줄이 그 바로 밖(512KB 안)에 있으면 사용량을 놓치지 않는다 */
+test('usage: a usage line just outside the last 64KB is still found when the turn is inside it', async () => {
+  const NL = String.fromCharCode(10), now = Date.now();
+  const { SLICE, TAIL_MAX } = require('../src/office-records.cjs');
+  const a = tmp('usage-edge');
+  const usageLine = JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-5', stop_reason: 'tool_use', usage: { input_tokens: 700, cache_creation_input_tokens: 0, cache_read_input_tokens: 160000, output_tokens: 9 } } });
+  // 사용량 줄 뒤로, 사용량이 없는 손님 줄(차례 중)을 64KB 넘게 채운다
+  const pads = [];
+  for (let n = 0; pads.join(NL).length < SLICE + 4096; n++) pads.push(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: 'x'.repeat(900) + n }] } }));
+  const text = [claudeLine('C:/work/edge').trim(), usageLine, ...pads].join(NL) + NL;
+  assert.ok(Buffer.byteLength(text) > SLICE && Buffer.byteLength(text) < TAIL_MAX, 'the fixture sits between the two read sizes');
+  put(path.join(a, 'projects', 'C--work-edge', uuid(7) + '.jsonl'), text, now - 10 * S);
+  const found = byId(await createOfficeRecords({ roots: { claude: [a], codex: [] }, now: () => now }).scan())[uuid(7)];
+  assert.equal(found.turn, 'working', 'the turn still comes from the last 64KB');
+  assert.deepEqual(found.usage, { provider: 'claude', input: 700, cacheRead: 160000, output: 9, contextWindow: 200000, model: 'claude-opus-5-5' });
+});

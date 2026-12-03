@@ -284,7 +284,8 @@ test('부서 줄: 한 번 쓴 부서는 이름을 바꿔도 「오픈소스」 �
   const snap = used => ({ ok: true, available: true, state: { sessions: [] }, assignments: {}, settings: {}, roots: {}, pc: null,
     departments: [{ id: 'dev01', name: '마케팅부', folder: 'C:\\work\\mk' }, { id: 'dev02', name: '개발부', folder: 'C:\\work\\dev' }, { id: 'plan01', name: '영업부', folder: 'C:\\work\\sales' }],
     tasking: { tasks: [], ...(used ? { used } : {}) } });
-  const features = (view, id) => view.rows.find(r => r.key === 'd:' + id).more.filter(m => m[6] === 'feature').map(m => m[1]);
+  // 이 시험은 오픈소스 · 사업계획서 줄만 본다. 마케팅부 「경쟁사」 · 개발부 「안 쓰는 코드 정리」(화면 연결 12-03)는 office-competitors-room · office-harness-clean-room 시험이 본다
+  const features = (view, id) => view.rows.find(r => r.key === 'd:' + id).more.filter(m => m[6] === 'feature' && ['오픈소스', '사업계획서'].includes(m[1])).map(m => m[1]);
   const before = officeRoom(snap(null), {}, Date.now());
   assert.deepEqual(features(before, 'dev01'), []);
   assert.deepEqual(features(before, 'dev02'), ['오픈소스']);

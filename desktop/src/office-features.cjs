@@ -50,9 +50,11 @@ function createFeatureStore(userData,io=fs){
   return {dir,line,readJson,writeJson,io};
 }
 
-/* 기능 목록. 둘째 기능부터 이 줄에 더한다. oss는 개발부의 「오픈소스」(조사관_오픈소스_설계.md) */
+/* 기능 목록. 둘째 기능부터 이 줄에 더한다. oss는 개발부의 「오픈소스」(조사관_오픈소스_설계.md)
+   market-demand는 기획부의 「시장 수요 조사관」(기능줄_시장수요_설계.md), harness-clean은 개발부의 「안 쓰는 코드 정리」(하네스_비우기_설계.md) */
 function features(){
-  return {competitors:require('./office-feature-competitors.cjs'),bizplan:require('./office-feature-bizplan.cjs'),oss:require('./office-feature-oss.cjs')};
+  return {competitors:require('./office-feature-competitors.cjs'),bizplan:require('./office-feature-bizplan.cjs'),oss:require('./office-feature-oss.cjs'),
+    'market-demand':require('./office-feature-market-demand-host.cjs'),'harness-clean':require('./office-feature-harness-clean-host.cjs')};
 }
 /* 한 번 쓴 기능(설정 파일이 있는 부서)을 'oss/<부서>' 꼴로 모은다. 부서 이름을 바꿔도 줄이 남게 attached()의 used로 넘긴다(오픈소스 설계 2절) */
 async function usedFeatures(userData,member,io=fs){
@@ -87,8 +89,9 @@ function attached(department,used=new Set()){
 }
 
 const LIGHT_MODELS=Object.freeze({claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}});
+/* chooseFolder · saveFile은 본체의 고르기 · 저장 창(경로는 본체에만), readCountry는 시장 수요의 나라별 조사 어댑터다. 없으면 그 기능이 NOT_AVAILABLE · NOT_CONFIGURED로 답한다 */
 function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,departments=async()=>[],
-  authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null}){
+  authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null, chooseFolder=null, saveFile=null, readCountry=null}){
   const confirmations=new Map();
   const store=createFeatureStore(userData,io);
   const T=()=>typeof tasks==='function'?tasks():tasks;
@@ -101,7 +104,7 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
   }
   function context(a,dept,feature,current){
     const member=a.synk_user_id, departmentId=dept.id;
-    return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,
+    return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,chooseFolder,saveFile,readCountry,
       quota:provider=>quota(provider,now()),departments:()=>departments(a),
       taskRows:async()=>{
         const tasks=T(), result=await (tasks?.featureRows?tasks.featureRows(a):tasks?.snapshot(a));
