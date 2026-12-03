@@ -65,6 +65,22 @@ node tools/git-storage-check.cjs --base origin/master --head HEAD
 - 원본은 공용 작업본의 같은 자리에 둔다. 워크트리에서 만든 파일은 `node tools/예약사본.js 넘기기 --실행`이 공용 작업본으로 옮기고(`끝`과 `남은사본`도 같은 넘기기를 먼저 돈다), 원본창고 `창고.py`가 공용 작업본의 무시된 미디어를 Google Drive 원본창고(77yuhbs)에 매일 백업한다. 게시 회차는 `tools/lib/게시묶음.js`(`mediaRoot`)와 `tools/lib/공용작업본.js`(`미디어경로`)로 공용 작업본에서 찾는다. C: 여유가 모자라면 공간지킴이가 7일 넘게 그대로인 1MB 이상 무시 파일을 Drive로 내려놓고, `공간지킴이.py 되살리기`로 다시 받는다.
 - 정책 필드가 새로 생겨서 12-03 이전 도구를 쓰는 사본은 바로올리기가 「저장 용량 검사를 돌리지 못했다 — Policy fields are missing or unrecognized」로 멈춘다. `node tools/바로올리기.js 따라가기 --실행`으로 새 도구를 받은 뒤 다시 올린다.
 
+## 10월 QA 대용량 미추적 사본 보관(2026-12-03)
+
+2026-10-07~10-10에 만든 큰 QA 폴더 9개는 대부분 이미 `.gitignore`로 빠진 미추적 로컬 사본이었다. 폴더 9개 전체를 무결성 검증 뒤 원본창고 `SYNK_원본창고/QA-보관-202610/`에 ZIP으로 보관하고, 공용 작업본에서는 미추적 사본만 정리했다.
+
+- 대상 폴더: `product-web-logout-20261009`, `native-followup-corrections-20261010`, `platform-account-integration-20261009`, `google-release-20261009`, `workspace-ui-polish-20261009`, `atlas-dating-controls-20261008`, `google-signup-20261009`, `atlas-dating-assurance-20261007`, `atlas-dating-legibility-20261007`.
+
+| 항목 | 수치 |
+|---|---|
+| 보관 ZIP 압축 전 | 533.6MB(폴더 9개 · 7,818항목, 묵은 `node_modules` 정션 5곳 경유 사본 약 95.1MB 포함) |
+| 보관본 | 검증한 ZIP 9개, 405.8MB |
+| 그대로 둔 파일 | 85개(0.6MB — Git 추적 문서·JSON 80개, 인접 QA 문서 참조 파일 5개) |
+| 정리한 것 | 미추적 사본 4,793개(437.8MB), 묵은 `node_modules` 정션 5개(실제 `experiences/synk-account/node_modules` 원본 보존) |
+
+- `document-cleanup-20261017`은 `experiences/synk-world-app/qa/costume-release-20261010/README-pre-deploy.md`가 참조하고 있어 정리 대상에서 뺐다.
+- ZIP 9개의 SHA-256, 파일 수, 용량은 `SYNK_원본창고/QA-보관-202610/manifest.json`에 있다. ZIP에는 공용 작업본에 남겨 둔 파일도 함께 들어 있으므로, 되살릴 때는 그 목록의 SHA-256으로 ZIP을 대조한 뒤 **저장소 밖 임시 폴더에 먼저 풀어** 필요한 미추적 파일만 골라 옮긴다. 이미 공용 작업본에 있는 Git 추적 문서나 인접 참조 파일은 확인 없이 덮어쓰지 않는다.
+
 ## 임시 사본 정리 후속 확인(2026-10-17)
 
 검증용 사본 678파일·1,156,681,695B와 추가 Electron 중복 9파일·97,889,040B는 삭제하지 않았다. 원본·복구본을 다시 대조했지만 삭제 명령은 실행 전에 `blocked by policy`로 거절됐으며, 세부 사유는 제공되지 않았다. [Claude 인계문](임시사본정리_Claude인계_20261017.txt)과 [검토 요약·후보 목록](cleanup-review-20261017.json)에 보존 근거·실제 오류·남은 일을 기록한다. 원본과 GitHub 복구 릴리스는 유지한다.
