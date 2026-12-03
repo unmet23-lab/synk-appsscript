@@ -285,7 +285,9 @@ init_repo() {
   "${G[@]}" config core.autocrlf false
   "${G[@]}" config gc.auto 0
   printf '%s\n' "$patterns" | runuser -u synk-ops -g "$SHARED" -- sh -c 'umask 027 && cat > "$1"' sh "$repo/.git/info/sparse-checkout"
-  "${G[@]}" fetch -q --depth 1 origin master
+  "${G[@]}" config remote.origin.promisor true
+  "${G[@]}" config remote.origin.partialclonefilter blob:none
+  "${G[@]}" fetch -q --filter=blob:none --depth 1 origin master
   "${G[@]}" -c advice.detachedHead=false checkout -q -B master origin/master
   "${G[@]}" reset -q --hard origin/master
   [ -z "$commit" ] || check_commit "$commit" "$ignore" "${G[@]}"
@@ -624,7 +626,8 @@ deploy_all() {
   for f in "$@"; do
     case "$f" in enable) enable=1 ;; ignore-remote) ignore=ignore-remote ;; *) die "모르는 deploy 깃발: $f" ;; esac
   done
-  trap 'rm -f -- "$bundle"' EXIT
+  DEPLOY_BUNDLE="$bundle"
+  trap 'rm -f -- "${DEPLOY_BUNDLE:-}"' EXIT
   pause_install
   ensure_users; ensure_dirs; ensure_node; say "준비 끝"
   install_app "$bundle" "$sha" "$commit"
