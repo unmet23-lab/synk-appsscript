@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T04:21:11.978Z",
+  "generatedAt": "2026-12-03T11:48:09.513Z",
   "sourceAsOf": {
     "registry": "2026-12-03",
     "social": "2026-09-21",
@@ -19,14 +19,14 @@
     "identities": 29,
     "activeManagedChannels": 77,
     "loginStatusCounts": {
-      "historical": 75,
-      "verified": 2
+      "historical": 74,
+      "verified": 3
     }
   },
   "files": [
     {
       "file": "inputs/login-audit.json",
-      "sha256": "4a991b68d44ce02515c61c257fdd2e7e41b33d1bc9d1fd9a9781c0b62bb26e5d"
+      "sha256": "b7f54f7e89c30f64d296ffd8466233e48f0d428a20ea8e1a6d2b23cc0ff59c37"
     },
     {
       "file": "inputs/account-observations.json",
@@ -70,11 +70,11 @@
     },
     {
       "file": "account-setup-proposal.json",
-      "sha256": "73d81c5858ca4e433bf77d414c0309d0d0321b32fac3699f373016e22de5c013"
+      "sha256": "10cd1ce68b600b3b84b7088ba46164f955c7106f15fc055cb54f49dd5ca41b99"
     },
     {
       "file": "../sns-계정.json",
-      "sha256": "46668794c4f4a32c023e3c0a28478ea6bab0a255e2b76606dbc9038f0c563a0e"
+      "sha256": "8b5a2068b5a4660e807346ccc2cfc33bb8eff3508b593dbf8865a249307c38fe"
     },
     {
       "file": "../SNS_계정_전체목록_20260919.md",
@@ -110,7 +110,7 @@
     },
     {
       "file": "../LAB_5개국보강_20261203/개설기록.json",
-      "sha256": "09ad2796e38670dd6eb84dc078d305d1224bc8fcb94f2a5544969799ea73c399"
+      "sha256": "157f237e1b7713fbf577953456ca1c996e204430a6bd754e6a27b63f32c2f50a"
     }
   ]
 }

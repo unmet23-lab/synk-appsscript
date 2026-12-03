@@ -13,9 +13,9 @@
     "labExpansionPending": 14,
     "otherPlanned": 16,
     "byStatus": {
-      "confirmed": 59,
+      "confirmed": 60,
       "switch-only": 6,
-      "partial": 13,
+      "partial": 12,
       "missing": 0,
       "not-created": 0,
       "excluded": 0
@@ -120,9 +120,9 @@
       "label": "Instagram 베트남 이메일",
       "loginType": "이메일 가입·로그인(따로 만든 메일, 주소는 비공개 표)",
       "currentUse": "lab-vn-instagram",
-      "assignment": "일부 확인 · 보완 필요",
+      "assignment": "로그인 경로 확인",
       "security": "이번 점검 범위 밖",
-      "nextAction": "12-03 휴대폰 앱 가입만 확인. 워밍업 뒤 이 계정 하나만 쓰는 새 ego 프로필에 로그인하고 작업실 Meta 연결. meta-main 계정 센터에 묶지 않는다"
+      "nextAction": "12-03 휴대폰 앱 가입 뒤 내장 브라우저에서 로그인해 프로필 세팅과 프로페셔널 전환을 마쳤고, 작업실 Meta 게시 · 인사이트 연결까지 확인. meta-main 계정 센터에 묶지 않고 별도 ego 프로필은 두지 않는다. 웹사이트 칸만 휴대폰 앱에서 넣는다"
     },
     {
       "id": "naver-class",
@@ -660,17 +660,17 @@
     "lab-vn-instagram": {
       "loginIdentityRef": "instagram-vn-email",
       "loginAlias": "Instagram 베트남 이메일",
-      "loginMethod": "이메일 가입·로그인(휴대폰 인스타 앱)",
-      "loginBrowser": "휴대폰 인스타 앱 · PC 브라우저 로그인 전",
-      "loginMappingStatus": "partial",
-      "loginStatusLabel": "일부 확인 · 보완 필요",
+      "loginMethod": "이메일 가입·로그인(휴대폰 인스타 앱 가입, 내장 브라우저 로그인)",
+      "loginBrowser": "휴대폰 인스타 앱 · 내장 브라우저(별도 ego 프로필 없음)",
+      "loginMappingStatus": "confirmed",
+      "loginStatusLabel": "로그인 경로 확인",
       "loginEvidenceAt": "2026-12-03",
-      "loginCaveat": "2026-12-03 유호님이 휴대폰 인스타 앱에서 다른 계정과 겹치지 않는 별도 이메일로 따로 가입했고, 같은 날 공개 화면에서 @synklab.vn 생성을 확인했다. PC 브라우저(ego) 로그인과 작업실 Meta 연결은 2~3일 워밍업 뒤에 한다. meta-main 계정 센터에 묶지 않는다",
+      "loginCaveat": "2026-12-03 유호님이 휴대폰 인스타 앱에서 다른 계정과 겹치지 않는 별도 이메일로 가입했고, 같은 날 내장 브라우저에서 이 계정으로 로그인해 이름 · 소개 · LAB 로고와 프로페셔널(크리에이터, 교육) 전환을 마쳤다. 작업실 Meta 직접 게시와 인사이트 권한은 @synklab.vn 본인 동의로 받아 자동 게시까지 켰다. meta-main 계정 센터에 묶지 않고, 이 계정만 쓰는 ego 프로필은 따로 두지 않는다",
       "loginSourcePaths": [
         "docs/마케팅/LAB_5개국보강_20261203/README.md",
         "docs/마케팅/LAB_5개국보강_20261203/개설기록.json"
       ],
-      "loginSessionStatus": "휴대폰 앱 가입만 확인 · PC 세션 없음"
+      "loginSessionStatus": "12-03 내장 브라우저 로그인 · 프로필 세팅 확인, 작업실 Meta 연결 확인"
     },
     "yuhokorean-youtube": {
       "loginIdentityRef": "google-yuhokorean",

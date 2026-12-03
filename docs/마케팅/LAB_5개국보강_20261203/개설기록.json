@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-03",
-  "scope": "LAB 5개국 보강 — 네팔 · 우즈베키스탄 YouTube 브랜드 채널 개설과 공개 프로필 확인, 베트남 Instagram 가입 확인(프로필 입력 전)",
+  "scope": "LAB 5개국 보강: 네팔 · 우즈베키스탄 YouTube 브랜드 채널 개설과 공개 프로필 확인, 베트남 Instagram 가입 · 프로필 세팅 · 프로페셔널 전환 확인, 세 계정의 작업실 API 자동 게시와 수집 연결 확인(12-03)",
   "loginIdentityRef": "77yuhbs",
   "loginBrowser": "Ego · Profile 7",
   "loginNote": "위 loginIdentityRef · loginBrowser는 77yuhbs 아래 유튜브 두 채널의 것이다. 베트남 인스타그램은 채널 줄에 적은 따로 가입한 메일 별칭을 따른다",
@@ -15,6 +15,7 @@
       "displayName": "SYNK LAB Nepal | रमाइलो कोरियन",
       "publicUrl": "https://www.youtube.com/@synklabnepal",
       "canonicalUrl": "https://www.youtube.com/channel/UC2SY4lYhoYtWR8g3l8IEFmA",
+      "workspaceChannelId": "9dc3d973-6f8a-478a-9116-c848bc264e81",
       "creationVerified": true,
       "profileSaved": true,
       "publicVerified": true,
@@ -36,7 +37,16 @@
       "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
       "bannerAsset": "docs/마케팅/LAB_5개국보강_20261203/배너/04_yt-banner_lab-np-youtube.png",
       "residenceCountry": "NP",
-      "residenceCountryNote": "거주 국가 네팔로 「설정 저장됨」 확인"
+      "residenceCountryNote": "거주 국가 네팔로 「설정 저장됨」 확인",
+      "workspaceApi": {
+        "provider": "youtube-direct",
+        "publishing": true,
+        "collection": true,
+        "autoPublish": true,
+        "missingScopes": [],
+        "checkedAt": "2026-12-03T11:01:23.168Z",
+        "verifiedAt": "2026-12-03"
+      }
     },
     {
       "id": "lab-uz-youtube",
@@ -47,6 +57,7 @@
       "displayName": "SYNK LAB Uzbekistan | Qiziqarli koreys tili",
       "publicUrl": "https://www.youtube.com/@synklabuzbekistan",
       "canonicalUrl": "https://www.youtube.com/channel/UCJc2PRyka1tPcsS_ttgGZVw",
+      "workspaceChannelId": "da2426a8-9193-4ed6-b705-1769b2c0ba5f",
       "creationVerified": true,
       "profileSaved": true,
       "publicVerified": true,
@@ -68,28 +79,40 @@
       "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
       "bannerAsset": "docs/마케팅/LAB_5개국보강_20261203/배너/05_yt-banner_lab-uz-youtube.png",
       "residenceCountry": null,
-      "residenceCountryNote": "유튜브 거주 국가 목록(129개국)에 우즈베키스탄이 없어 기본값을 그대로 둠"
+      "residenceCountryNote": "유튜브 거주 국가 목록(129개국)에 우즈베키스탄이 없어 기본값을 그대로 둠",
+      "workspaceApi": {
+        "provider": "youtube-direct",
+        "publishing": true,
+        "collection": true,
+        "autoPublish": true,
+        "missingScopes": [],
+        "checkedAt": "2026-12-03T11:01:23.269Z",
+        "verifiedAt": "2026-12-03"
+      }
     },
     {
       "id": "lab-vn-instagram",
       "platform": "instagram",
       "countryCode": "VN",
       "handle": "@synklab.vn",
-      "plannedDisplayName": "SYNK LAB Vietnam",
+      "displayName": "SYNK LAB Vietnam",
       "publicUrl": "https://www.instagram.com/synklab.vn/",
+      "workspaceChannelId": "b3b82f27-1768-4ade-a647-c9d739b28156",
+      "instagramExternalId": "17841435041119890",
       "loginIdentityRef": "instagram-vn-email",
-      "loginBrowser": "휴대폰 인스타 앱 · PC 브라우저 로그인 전",
+      "loginBrowser": "휴대폰 인스타 앱(가입) · 내장 브라우저(로그인 · 프로필 세팅) · 별도 ego 프로필 없음",
       "signupRoute": "유호님 휴대폰 인스타 앱 · 다른 계정과 겹치지 않는 별도 이메일(주소는 저장소 밖 비공개 로그인 표) · meta-main 계정 센터에 묶지 않음",
+      "accountType": "Creator / Education",
       "creationVerified": true,
-      "profileSaved": false,
+      "profileSaved": true,
       "publicVerified": true,
-      "status": "created-profile-pending",
+      "status": "profile-and-workspace-api-verified-website-app-pending",
       "verifiedAt": "2026-12-03",
       "publicChecks": {
         "handle": true,
-        "name": false,
-        "bio": false,
-        "avatar": false,
+        "name": true,
+        "bio": true,
+        "avatar": true,
         "website": false
       },
       "publicCounts": {
@@ -97,10 +120,38 @@
         "following": 0,
         "posts": 0
       },
+      "publicCountsNote": "12-03 가입 직후 공개 화면의 숫자다(프로필 세팅 뒤 다시 세지 않음)",
+      "publicBio": [
+        "Nói điều bạn muốn bằng tiếng Hàn.",
+        "Học tiếng Hàn mà người Hàn thật sự dùng qua những câu chuyện ngắn, kèm một chút văn hóa Hàn Quốc."
+      ],
       "plannedWebsite": "https://synk.im/en/lab/",
       "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
-      "nextSteps": "2~3일 가볍게 사용(워밍업) → 프로페셔널 전환하며 앱에서 이름 · 소개 · LAB 로고 · 웹사이트 입력 → 이 계정 하나만 쓰는 새 ego 프로필에 로그인 → 작업실 Meta 게시 · 조회 권한 연결 → 원장 dailyFrom에 여는 날을 적고 첫 판"
+      "workspaceApi": {
+        "provider": "meta-direct",
+        "authRoute": "instagram-login-api",
+        "ownerConsent": true,
+        "scopes": [
+          "instagram_business_basic",
+          "instagram_business_content_publish",
+          "instagram_business_manage_insights"
+        ],
+        "missingScopes": [],
+        "publishing": true,
+        "insights": true,
+        "autoPublish": true,
+        "mode": "automatic",
+        "publishingCheckedAt": "2026-12-03T11:16:34.343Z",
+        "insightsObservedAt": "2026-12-03T11:14:43.584Z",
+        "insightsCoverage": "complete",
+        "unavailableMetrics": [
+          "channel.views"
+        ],
+        "verifiedAt": "2026-12-03"
+      },
+      "dailyFrom": "2026-12-06",
+      "nextSteps": "휴대폰 인스타 앱에서 웹사이트 칸에 https://synk.im/en/lab/ 입력(인스타 웹은 이 칸을 바꾸지 못함) → 12-06 현지 13:00 이야기 칸으로 첫 판 하나 → 공개 화면에서 나간 판을 확인하면 원장 postRouteVerified를 true로 바꿔 나머지 칸을 연다"
     }
   ],
-  "limits": "유튜브 두 채널의 공개 화면 확인은 배너 · 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크까지다. 설명 전문 글자 대조, 작업실 YouTube API 연결, 첫 판 게시는 아직 하지 않았다. 베트남 인스타그램은 공개 화면에서 핸들과 빈 프로필(팔로워 0 · 팔로우 0 · 게시물 0)만 확인했다. 이름 · 소개 · 로고 · 웹사이트는 아직 넣지 않았고, PC 브라우저 로그인과 작업실 Meta 연결도 하지 않았다."
+  "limits": "유튜브 두 채널의 공개 화면 확인은 배너 · 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크까지이고, 설명 전문 글자 대조는 하지 않았다. 두 채널과 베트남 인스타그램의 작업실 API 연결(자동 게시 · 수집)은 12-03 라이브 작업실 API로 확인했지만, 첫 판은 아직 나가지 않았다(유튜브 12-04, 인스타그램 12-06 예정). 베트남 인스타그램의 웹사이트 칸은 인스타 웹에서 바뀌지 않아 아직 비어 있고 휴대폰 앱에서 넣어야 한다. 베트남 인스타그램 인사이트는 채널 조회수(channel.views)만 API가 주지 않는다. 공개 화면의 팔로워 · 팔로우 · 게시물 숫자는 12-03 가입 직후 것이다."
 }

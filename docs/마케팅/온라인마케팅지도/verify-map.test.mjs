@@ -85,7 +85,7 @@ test('login overview counts only managed channels and keeps partial and switch-o
   assert.equal(managed.length,77); // 11-19 yuhobuilds-linkedin이 운영으로 돌아와 71 → 72, 같은 날 티스토리 PULSE · 솔리오 블로그 둘을 더해 74, 12-03 네팔 · 우즈베키스탄 YouTube를 열어 76, 같은 날 베트남 Instagram 가입을 확인해 77
   // 11-13 최신 조합값: 경로 확인 60 · 전환만 4 · 보완 필요 7. 11-19 yuhobuilds-linkedin(ego Profile 18)이 운영으로 돌아와 경로 확인 61. 요약은 행의 loginMappingStatus를 그대로 센 값과 같아야 한다.
   const summary=Object.fromEntries(loginSummary(channels).map(row=>[row.id,row.value]));
-  assert.deepEqual(summary,{confirmed:63,'switch-only':4,partial:10,missing:0}); // 12-03 77yuhbs 브랜드 채널 둘(lab-np-youtube · lab-uz-youtube) 경로 확인 61 → 63. 같은 날 베트남 Instagram은 휴대폰 앱 가입만 확인해 보완 필요 9 → 10
+  assert.deepEqual(summary,{confirmed:64,'switch-only':4,partial:9,missing:0}); // 12-03 77yuhbs 브랜드 채널 둘(lab-np-youtube · lab-uz-youtube) 경로 확인 61 → 63. 같은 날 베트남 Instagram은 휴대폰 앱 가입만 확인해 보완 필요 9 → 10이었다가, 그날 저녁 내장 브라우저 로그인 · 프로필 세팅 · 작업실 Meta 연결을 확인해 경로 확인 64 · 보완 필요 9
   for(const [id,value] of Object.entries(summary))assert.equal(value,managed.filter(row=>row.loginMappingStatus===id).length,id);
   assert.equal(loginSummary(channels).reduce((sum,row)=>sum+row.value,0),77);
   // 미생성 계획 14곳(11-19 캄보디아 틱톡이 확보로 옮김): 로그인 경로를 지어내지 않는다(연결 없음 · 상태 unknown · 관측 시각 없음).
@@ -476,31 +476,73 @@ test('login route confidence reconciles without claiming that every session is l
   for (const id of ['lab-th-tiktok','lab-kz-tiktok','lab-mx-tiktok']) { const row=channels.find(row=>row.id===id); assert.equal(row.operations.login.state,expectedLoginState(row),id); assert.notEqual(row.operations.login.state,'unknown',id); assert.equal(row.loginMappingStatus,'confirmed',id); assert.match(row.loginEvidenceAt,/2026-11-12/); assert.doesNotMatch(row.loginSessionStatus,/로그아웃/); }
 });
 
-// 12-03 베트남 Instagram — 유호님이 휴대폰 앱에서 따로 만든 메일로 가입했고 공개 화면에서 핸들만 확인했다(이름 · 소개 · 사진 · 링크 미입력).
-// 지도는 이 계정을 「계정·프로필 확인」으로 올리지 않고, 휴대폰 가입만 있는 로그인을 PC 세션 확인처럼 보이지 않는다. 여는 날은 「미정」이다.
-test('12-03 Vietnam Instagram stays created-but-profile-pending with a phone-only partial login route', () => {
+// 12-03 베트남 Instagram — 유호님이 휴대폰 앱에서 따로 만든 메일로 가입했고(낮), 그날 저녁 내장 브라우저에서 로그인해 이름 · 소개 · LAB 로고와
+// 프로페셔널(크리에이터, 교육) 전환을 마쳤다. 작업실 Meta 직접 게시 · 인사이트도 본인 동의로 연결해 자동 게시를 켰다. 웹사이트 칸만 인스타 웹이 못 바꿔 비어 있다.
+// 지도는 빈 링크를 숨기지 않고(「계정·프로필 확인」이어도 소개 칸과 다음 할 일에 링크 미입력), meta-main에 묶지 않으며, 3일 워밍업 뒤 12-06에 연다.
+test('12-03 Vietnam Instagram is profiled and workspace-connected with only the website left for the phone app, opening 12-06', () => {
   const row=channels.find(item=>item.id==='lab-vn-instagram');
   const account=registry.accounts['lab-vn-instagram'];
-  const record=JSON.parse(fs.readFileSync(path.join(repo,'docs/마케팅/LAB_5개국보강_20261203/개설기록.json'),'utf8')).channels.find(item=>item.id==='lab-vn-instagram');
-  assert.equal(record.status,'created-profile-pending');
-  assert.deepEqual(record.publicChecks,{handle:true,name:false,bio:false,avatar:false,website:false});
-  assert.equal(account.publicProfileComplete,false);
-  assert.equal(account.dailyFrom,'미정','프로필 · 워밍업 · 작업실 연결 전에는 판을 받지 않는다');
-  assert.equal(account.loginVerifiedAt,undefined,'PC 브라우저 로그인 확인이 아직 없다');
+  const reinforce=JSON.parse(fs.readFileSync(path.join(repo,'docs/마케팅/LAB_5개국보강_20261203/개설기록.json'),'utf8').replace(/^﻿/,''));
+  const record=reinforce.channels.find(item=>item.id==='lab-vn-instagram');
+  // 개설 기록: 프로필 저장 · 공개 확인은 웹사이트만 빼고 모두, 작업실 API는 게시 · 인사이트 · 자동 게시 모두
+  assert.equal(record.status,'profile-and-workspace-api-verified-website-app-pending');
+  assert.equal(record.profileSaved,true);
+  assert.equal(record.displayName,'SYNK LAB Vietnam');
+  assert.deepEqual(record.publicChecks,{handle:true,name:true,bio:true,avatar:true,website:false});
+  assert.equal(record.workspaceChannelId,'b3b82f27-1768-4ade-a647-c9d739b28156');
+  assert.equal(record.instagramExternalId,'17841435041119890');
+  assert.equal(record.workspaceApi.publishing,true);assert.equal(record.workspaceApi.insights,true);assert.equal(record.workspaceApi.autoPublish,true);
+  assert.deepEqual(record.workspaceApi.missingScopes,[]);
+  // 원장: 프로필 완성(웹사이트는 앱 필요로 정직하게 남김) · 작업실 경로 · 첫 판 12-06 · 노래 칸은 닫힘
+  assert.equal(account.publicProfileComplete,true);
+  assert.equal(account.externalWebsiteLinkStatus,'not-set-mobile-app-required','웹사이트는 아직 비어 있다');
+  assert.match(account.profileStatus,/creator-education.*website-mobile-app-required/);
+  assert.equal(account.connection,'workspace-meta-direct-publishing-and-insights-connected-2026-12-03');
+  assert.equal(account.workspaceChannelId,record.workspaceChannelId);
+  assert.equal(account.instagramAccountId,record.instagramExternalId);
+  assert.equal(account.dailyFrom,'2026-12-06','가입한 12-03에서 3일 워밍업 뒤 연다');
+  assert.deepEqual(account.dailyFormatsFrom,{'노래':'미정'});
+  assert.equal(account.postRoute,'workspace');assert.equal(account.postRouteVerified,'첫판');
+  assert.equal(account.metricsRoute,'server');assert.equal(account.metricsState,'reading');
+  assert.equal(account.loginVerifiedAt,'2026-12-03');
+  assert.equal(account.egoProfile,undefined,'이 계정만 쓰는 ego 프로필은 두지 않는다');
+  // 지도 행: 빈 링크를 그대로 보인다
   assert.equal(row.accountStatus,'confirmed-expansion');
   assert.equal(row.handle,'@synklab.vn');
-  assert.equal(row.setupStatus,'계정 생성 확인 · 프로필 미입력');
-  assert.equal(row.profileStatus,'아이디 공개 확인 · 이름·소개·사진·링크 미입력');
-  assert.equal(row.verificationScope,'공개 화면 생성 확인 · 프로필 미입력');
+  assert.equal(row.setupStatus,'계정·프로필 확인');
+  assert.equal(row.profileStatus,'아이디·이름·소개·사진 공개 확인 · 링크 미입력');
+  assert.equal(row.verificationScope,'프로필 화면 확인 · 링크 미입력');
+  assert.match(row.nextAction,/휴대폰 앱에서 링크 입력/);
+  assert.match(row.nextAction,/2026-12-06 첫 판/);
   assert.ok(row.sourcePaths.includes('docs/마케팅/LAB_5개국보강_20261203/개설기록.json'));
+  // 로그인: 독립 메일 · meta-main 비연동 · 경로 확인(만든 시각 기준 상태)
   assert.equal(row.loginIdentityRef,'instagram-vn-email');
   assert.notEqual(row.loginIdentityRef,'meta-main','meta-main 계정 센터에 묶지 않는다');
-  assert.equal(row.loginMappingStatus,'partial');
+  assert.doesNotMatch(loginAudit.identities.find(item=>item.id==='meta-main').currentUse,/lab-vn-instagram/);
+  assert.equal(loginAudit.identities.find(item=>item.id==='instagram-vn-email').currentUse,'lab-vn-instagram');
+  assert.equal(row.loginMappingStatus,'confirmed');
   assert.equal(row.operations.login.state,expectedLoginState(row));
-  assert.equal(row.operations.login.state,'historical');
+  assert.notEqual(row.operations.login.state,'unknown');
+  assert.doesNotMatch(row.loginBrowser,/Profile \d/,'ego 프로필 경로를 지어내지 않는다');
+  // 카탈로그: 작업실 채널과 같은 인스타 계정 번호로 짝짓는다
+  const catalog=read('engagement/company/account-catalog.json');
+  assert.equal(catalog.accounts.find(item=>item.id==='lab-vn-instagram').externalId,'17841435041119890');
+  // 나라 줄: 시작 전 계정이 더는 없다
   const vn=rows('countries').find(item=>item.code==='VN');
-  assert.match(vn.publishStatus,/시작 전 1/);
-  assert.match(vn.nextAction,/시작 전\(dailyFrom 미정\): Instagram @synklab\.vn/);
+  assert.doesNotMatch(vn.publishStatus,/시작 전/);
+  assert.doesNotMatch(vn.nextAction,/dailyFrom 미정/);
+  // 같은 날 네팔 · 우즈베키스탄 유튜브도 작업실 YouTube 직접 자동 게시 · 정기 수집이 켜져 있음을 라이브로 확인했다(첫 판은 12-04, 확인 전까지 「첫판」)
+  for (const [id,channelId] of [['lab-np-youtube','9dc3d973-6f8a-478a-9116-c848bc264e81'],['lab-uz-youtube','da2426a8-9193-4ed6-b705-1769b2c0ba5f']]) {
+    const yt=registry.accounts[id],ytRecord=reinforce.channels.find(item=>item.id===id);
+    assert.equal(yt.publisher,'direct',id);
+    assert.equal(yt.connection,'workspace-youtube-direct-publishing-and-collection-connected-2026-12-03',id);
+    assert.equal(yt.workspaceChannelId,channelId,id);assert.equal(ytRecord.workspaceChannelId,channelId,id);
+    assert.equal(ytRecord.workspaceApi.publishing,true,id);assert.equal(ytRecord.workspaceApi.collection,true,id);assert.equal(ytRecord.workspaceApi.autoPublish,true,id);
+    assert.equal(yt.postRoute,'workspace',id);assert.equal(yt.postRoutePolicy,'official-api',id);
+    assert.equal(yt.metricsRoute,'server',id);assert.equal(yt.metricsState,'reading',id);
+    assert.equal(yt.dailyFrom,'2026-12-04',id);assert.equal(yt.postRouteVerified,'첫판',id);
+    assert.equal(catalog.accounts.find(item=>item.id===id).externalId,yt.expectedChannelId,id);
+  }
 });
 
 test('parent administrators, account switching, and unknown identifiers remain distinct', () => {

@@ -33,6 +33,7 @@ const reinforceYoutube = reinforce.channels.filter(row => row.platform === 'yout
 const reinforceIds = new Set(reinforceYoutube.map(row => row.id));
 // 같은 기록의 유튜브 밖 계정(12-03 베트남 Instagram)은 가입과 공개 화면 생성만 확인하고 프로필(이름 · 소개 · 사진 · 링크)은 비어 있을 수 있다.
 // 기록의 publicChecks로 빈 칸을 그대로 보이고, 원장 publicProfileComplete가 false인 동안 「계정·프로필 확인」으로 올리지 않는다.
+// 프로필을 저장한 뒤(profileSaved)에도 publicChecks에 남은 빈 칸(베트남 Instagram은 12-03 저녁 웹사이트만)은 소개 · 다음 할 일에 그대로 적는다.
 const reinforceSocial = new Map(reinforce.channels.filter(row => row.platform !== 'youtube' && row.creationVerified).map(row => [row.id,row]));
 const publicCheckLabels = {handle:'아이디',name:'이름',bio:'소개',avatar:'사진',website:'링크'};
 const original = read('dashboard/src/data.json');
@@ -129,7 +130,10 @@ const newSlots = proposal.channels.map(slot => {
   const reinforceRecord = confirmed && !youtubeConfirmed ? reinforceSocial.get(slot.id) : null;
   const profilePending = Boolean(reinforceRecord && account.publicProfileComplete === false && reinforceRecord.profileSaved !== true);
   const checkNames = ok => Object.entries(reinforceRecord?.publicChecks || {}).filter(([,value]) => value === ok).map(([key]) => publicCheckLabels[key] || key).join('·');
-  const pendingProfile = profilePending ? [checkNames(true) && `${checkNames(true)} 공개 확인`,checkNames(false) && `${checkNames(false)} 미입력`].filter(Boolean).join(' · ') : null;
+  // 프로필을 저장한 뒤에도 기록에 빈 칸이 남으면(12-03 베트남 Instagram — 인스타 웹이 웹사이트 칸을 못 바꿔 링크만 비었다) 그 칸을 그대로 보인다
+  const profileGap = Boolean(reinforceRecord && !profilePending && checkNames(false));
+  const pendingProfile = profilePending || profileGap ? [checkNames(true) && `${checkNames(true)} 공개 확인`,checkNames(false) && `${checkNames(false)} 미입력`].filter(Boolean).join(' · ') : null;
+  const gapAction = profileGap ? `${account.externalWebsiteLinkStatus === 'not-set-mobile-app-required' ? '휴대폰 앱에서 ' : ''}${checkNames(false)} 입력` + (/^\d{4}-\d{2}-\d{2}$/.test(account.dailyFrom || '') ? ` · ${account.dailyFrom} 첫 판 뒤 공개 화면 확인` : '') : null;
   const [unconfirmedStatus,unconfirmedAction] = statusText[observed?.status] || ['개설·생성 미확인','가입·운영 조건과 실제 계정 확인'];
   const sourcePaths = ['docs/마케팅/온라인마케팅지도/account-setup-proposal.json',
     ...(youtubeConfirmed ? ['docs/마케팅/sns-계정.json',brMxSlot ? brMxRecordPath : reinforceIds.has(slot.id) ? reinforceRecordPath : slot.id === 'lab-jp-youtube' || slot.id === 'lab-vn-youtube' ? 'docs/마케팅/온라인마케팅지도/jp-vn-profile/publication.json' : 'docs/마케팅/온라인마케팅지도/intl-youtube/publication.json'] : []),
@@ -141,15 +145,15 @@ const newSlots = proposal.channels.map(slot => {
     publicUrl:account?.publicUrl || youtubeRecord?.url || null,loginAlias:account?.loginAlias || null,
     accountStatus:confirmed ? 'confirmed-expansion' : 'planned',channelScope:confirmed ? '확장 확보' : '확장 미확인',
     setupStatus:confirmed ? (rednote ? '본인 계정 확인 · LAB 프로필 미완' : youtubeUnpublished ? '채널 생성 확인 · 프로필 미게시' : profilePending ? '계정 생성 확인 · 프로필 미입력' : avatarPending ? '계정 생성 확인 · 프로필 사진 미반영' : '계정·프로필 확인') : unconfirmedStatus,
-    profileStatus:confirmed ? (rednote ? 'LAB 소개·사진 미반영' : youtubeUnpublished ? '프로필 게시·공개 미확인' : youtubeConfirmed ? '소개·사진 공개 확인' : profilePending ? pendingProfile : avatarPending ? '이름·소개 공개 확인 · 사진 미반영' : '소개·사진 확인 기록') : '계정 미확인',
+    profileStatus:confirmed ? (rednote ? 'LAB 소개·사진 미반영' : youtubeUnpublished ? '프로필 게시·공개 미확인' : youtubeConfirmed ? '소개·사진 공개 확인' : profilePending || profileGap ? pendingProfile : avatarPending ? '이름·소개 공개 확인 · 사진 미반영' : '소개·사진 확인 기록') : '계정 미확인',
     coverStatus:confirmed ? (youtubeUnpublished ? '커버 미확인' : youtubeConfirmed ? '커버 공개 확인' : rednote ? '시안 준비 · 미반영' : profilePending ? '프로필 입력 전' : '커버 미확인·미반영') : '계정 미확인',
     avatarStatus:account?.avatarStatus || null,profileStatusCode:account?.profileStatus || observed?.status || null,
     priority:'우선 플랫폼',publishStatus:confirmed ? '새 학습 콘텐츠 게시 미확인' : '계정 미확인',publicationEvidence:null,sharedLabel:'',
     channelRole:'현지 한국어 학습 콘텐츠',
-    nextAction:confirmed ? (rednote ? '앱 편집 화면에서 LAB 이름·소개·사진 반영 확인' : youtubeUnpublished ? 'YouTube Studio에서 프로필 게시 후 공개 화면 확인' : profilePending ? '2~3일 워밍업 뒤 프로페셔널 전환하며 앱에서 이름·소개·LAB 로고·웹사이트 입력 · 작업실 Meta 연결 · 그다음 원장에 여는 날을 적고 첫 판' : avatarPending ? '프로필 사진을 올린 뒤 공개 화면 확인 · 학습 영상 준비' : youtubeConfirmed ? '원어민 감수와 학습 영상 준비; 게시 시 재확인' : '커버·링크 등 남은 프로필 작업과 학습 콘텐츠 준비') : unconfirmedAction,
+    nextAction:confirmed ? (rednote ? '앱 편집 화면에서 LAB 이름·소개·사진 반영 확인' : youtubeUnpublished ? 'YouTube Studio에서 프로필 게시 후 공개 화면 확인' : profilePending ? '2~3일 워밍업 뒤 프로페셔널 전환하며 앱에서 이름·소개·LAB 로고·웹사이트 입력 · 작업실 Meta 연결 · 그다음 원장에 여는 날을 적고 첫 판' : profileGap ? gapAction : avatarPending ? '프로필 사진을 올린 뒤 공개 화면 확인 · 학습 영상 준비' : youtubeConfirmed ? '원어민 감수와 학습 영상 준비; 게시 시 재확인' : '커버·링크 등 남은 프로필 작업과 학습 콘텐츠 준비') : unconfirmedAction,
     lastEvidenceAt:(laterSocial && (account.publicBioVerifiedAt || account.loginVerifiedAt)) || account?.avatarVerifiedAt || account?.publicUrlVerifiedAt || youtubeRecord?.verifiedAt || (youtubeConfirmed && jpVnYoutube.verifiedAt) || (confirmed ? registry.updatedAt : observed?.lastAccessAttemptAt || null),
     sourceLabel:sourcePaths.join('\n'),sourcePaths,
-    verificationScope:rednote ? '로그인된 본인 프로필 확인 · 비로그인 공개 확인 아님' : youtubeUnpublished ? '생성 기록 · 공개 프로필 미확인' : youtubeConfirmed ? '공개 프로필 확인 기록' : profilePending ? '공개 화면 생성 확인 · 프로필 미입력' : confirmed ? '계정별 점검 기록' : '개설 미확인',
+    verificationScope:rednote ? '로그인된 본인 프로필 확인 · 비로그인 공개 확인 아님' : youtubeUnpublished ? '생성 기록 · 공개 프로필 미확인' : youtubeConfirmed ? '공개 프로필 확인 기록' : profilePending ? '공개 화면 생성 확인 · 프로필 미입력' : profileGap ? `프로필 화면 확인 · ${checkNames(false)} 미입력` : confirmed ? '계정별 점검 기록' : '개설 미확인',
     observedGate:laterSocial ? null : observed?.status || null,
     youtubeProfileVerified:Boolean(youtubeRecord && (youtubeRecord.publicVerified || youtubeRecord.publicReloadVerified))
   };
@@ -191,7 +195,7 @@ const countries = production.countries.map(country => ({
   appStatus:'출시 계획 · 공개 출시 미확인',
   // 발행을 멈춘 계정(원장 dailyOff — 12-03 LAB 재편)은 「줄을 넣으라」는 다음 할 일에서 뺀다. 계정은 원장에 그대로 둔다
   nextAction:(uploadPlan.countries[country.code].current ? `지금: ${uploadPlan.countries[country.code].current}. ` : '') + `계획: 현지 ${slotLabel(country.code)}, ${uploadPlan.bufferDays}일치를 계정마다 순서를 섞어 예약(설계 11-10). ` + (() => { const rows = ledgerOf(country.code), live = rows.filter(row => !row.dailyOff), waiting = live.filter(row => row.dailyLine && row.dailyFrom === '미정'); return (rows.length && !live.length ? '이 나라 계정은 모두 매일 발행을 멈췄다(원장 dailyOff) — 계정은 두고 판을 걸지 않는다.' : live.length && live.every(row => row.dailyLine) ? '계정이 매일 흐름에 들어가 있다 — 현지 시각으로 옮기고 둘째 칸을 더한다.' : '계정 장부에 줄 · 현지 시각 · 시간대 · 언어를 넣고, 빈 프로필을 채운 뒤 현지어판을 건다.')
-    // 줄에는 넣었지만 여는 날이 「미정」인 계정(12-03 베트남 Instagram)은 판을 받지 않는다 — 프로필 · 연결이 끝나야 연다
+    // 줄에는 넣었지만 여는 날이 「미정」인 계정은 판을 받지 않는다 — 프로필 · 연결이 끝나야 연다(12-03 베트남 Instagram이 그랬고, 그날 저녁 연결 뒤 12-06으로 열었다)
     + (waiting.length ? ` 시작 전(dailyFrom 미정): ${waiting.map(row => `${platformNames[row.platform] || row.platform} ${row.handle}`).join(' · ')} — 프로필 입력 · 워밍업 · 작업실 연결 뒤 여는 날을 적는다.` : ''); })(),
   condition:country.localConditionsStatus,
   sourceLabel:country.sourceType === 'previous-conversation-plan' ? '2026-09-20 대화의 국가별 2플랫폼 계획 · 수요 순위 아님' : `${country.planStatus} · 수요 순위 아님`
@@ -286,7 +290,7 @@ const catalogue = {version:1,generatedAt,sourceAt:registry.updatedAt,accounts:ch
   id:row.id,business:row.business,secondaryBusinesses:row.secondaryBusinesses,contentTrack:row.contentTrack,purpose:row.purpose,
   classificationBasis:row.classificationBasis,classificationSourcePaths:row.classificationSourcePaths,
   platform:registry.accounts[row.id]?.platform || inventory.accounts.find(a=>a.id===row.id)?.platform || row.platform.toLowerCase(),
-  handle:row.handle,publicUrl:row.publicUrl,externalId:registry.accounts[row.id]?.channelId || registry.accounts[row.id]?.expectedChannelId || registry.accounts[row.id]?.profileId || registry.accounts[row.id]?.companyId || registry.accounts[row.id]?.apiPageId /* Graph·Business Suite 페이지 번호만 쓴다. 공개 프로필 번호(pageId·expectedPageId)는 쓰지 않는다. */ || inventory.accounts.find(a=>a.id===row.id&&a.platform==='facebook')?.apiPageId /* 원장 밖 기존 Facebook 계정은 지도 목록 행의 apiPageId만 쓴다. publicUrl의 공개 프로필 번호로 채우지 않는다. */ || null,
+  handle:row.handle,publicUrl:row.publicUrl,externalId:registry.accounts[row.id]?.channelId || registry.accounts[row.id]?.expectedChannelId || registry.accounts[row.id]?.profileId || registry.accounts[row.id]?.instagramAccountId /* 작업실 Meta 연결이 받은 인스타 계정 번호(12-03 베트남부터). Business Suite 자산 번호는 쓰지 않는다. */ || registry.accounts[row.id]?.companyId || registry.accounts[row.id]?.apiPageId /* Graph·Business Suite 페이지 번호만 쓴다. 공개 프로필 번호(pageId·expectedPageId)는 쓰지 않는다. */ || inventory.accounts.find(a=>a.id===row.id&&a.platform==='facebook')?.apiPageId /* 원장 밖 기존 Facebook 계정은 지도 목록 행의 apiPageId만 쓴다. publicUrl의 공개 프로필 번호로 채우지 않는다. */ || null,
   country:row.country,countryCode:row.countryCode,accountStatus:row.accountStatus
 })),plans:longTermPlans};
 fs.writeFileSync(path.join(dir,'engagement/company/account-catalog.json'),JSON.stringify(catalogue,null,2)+'\n');

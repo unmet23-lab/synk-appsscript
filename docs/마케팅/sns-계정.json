@@ -1648,8 +1648,9 @@
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "egoProfile": "Profile 7",
       "egoProfileNote": "2026-12-03 ego Profile 7(Google 77yuhbs, YouTube authuser=2)에서 77yuhbs 아래 브랜드 채널로 열었다. 스튜디오는 이 프로필에서 채널을 바꿔 연다",
-      "publisher": "manual-only",
-      "connection": "web-owner-created-api-not-verified",
+      "publisher": "direct",
+      "connection": "workspace-youtube-direct-publishing-and-collection-connected-2026-12-03",
+      "workspaceChannelId": "9dc3d973-6f8a-478a-9116-c848bc264e81",
       "creationVerified": true,
       "registrationCompleted": true,
       "createdAt": "2026-12-03",
@@ -1686,13 +1687,13 @@
       "dailyFormatsFrom": {
         "노래": "미정"
       },
-      "postRoute": "youtube-studio",
+      "postRoute": "workspace",
       "postRouteVerified": "첫판",
-      "postRoutePolicy": "browser-tos-prohibited",
-      "metricsRoute": "public-api",
-      "metricsState": "unconfirmed",
+      "postRoutePolicy": "official-api",
+      "metricsRoute": "server",
+      "metricsState": "reading",
       "profileCheckedAt": "2026-12-03",
-      "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 거주 국가 네팔로 「설정 저장됨」 확인. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md"
+      "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 거주 국가 네팔로 「설정 저장됨」 확인. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 같은 날 저녁 작업실 라이브 API에서 YouTube 직접 자동 게시(빠진 권한 없음)와 정기 수집 연결이 켜져 있음을 확인했다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md"
     },
     "lab-uz-youtube": {
       "brand": "LAB",
@@ -1710,8 +1711,9 @@
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "egoProfile": "Profile 7",
       "egoProfileNote": "2026-12-03 ego Profile 7(Google 77yuhbs, YouTube authuser=2)에서 77yuhbs 아래 브랜드 채널로 열었다. 스튜디오는 이 프로필에서 채널을 바꿔 연다",
-      "publisher": "manual-only",
-      "connection": "web-owner-created-api-not-verified",
+      "publisher": "direct",
+      "connection": "workspace-youtube-direct-publishing-and-collection-connected-2026-12-03",
+      "workspaceChannelId": "da2426a8-9193-4ed6-b705-1769b2c0ba5f",
       "creationVerified": true,
       "registrationCompleted": true,
       "createdAt": "2026-12-03",
@@ -1748,13 +1750,13 @@
       "dailyFormatsFrom": {
         "노래": "미정"
       },
-      "postRoute": "youtube-studio",
+      "postRoute": "workspace",
       "postRouteVerified": "첫판",
-      "postRoutePolicy": "browser-tos-prohibited",
-      "metricsRoute": "public-api",
-      "metricsState": "unconfirmed",
+      "postRoutePolicy": "official-api",
+      "metricsRoute": "server",
+      "metricsState": "reading",
       "profileCheckedAt": "2026-12-03",
-      "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 유튜브 거주 국가 목록(129개국)에 우즈베키스탄이 없어 기본값을 그대로 둠. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md"
+      "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 유튜브 거주 국가 목록(129개국)에 우즈베키스탄이 없어 기본값을 그대로 둠. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 같은 날 저녁 작업실 라이브 API에서 YouTube 직접 자동 게시(빠진 권한 없음)와 정기 수집 연결이 켜져 있음을 확인했다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md"
     },
     "lab-vn-instagram": {
       "brand": "LAB",
@@ -1770,13 +1772,18 @@
       "createdAt": "2026-12-03",
       "acquisitionMethod": "user-mobile-app-signup-independent-email",
       "loginIdentityRef": "instagram-vn-email",
+      "loginVerifiedAt": "2026-12-03",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
-      "loginNote": "2026-12-03 유호님이 휴대폰 인스타 앱에서 다른 계정과 겹치지 않는 별도 이메일로 따로 가입했다(주소는 저장소 밖 비공개 로그인 표). meta-main 계정 센터에 묶지 않는다. PC 브라우저(ego) 로그인은 아직 없다 — 워밍업 뒤 이 계정 하나만 쓰는 새 ego 프로필에 로그인하고, 그 프로필에서 작업실 Meta 동의를 받는다",
+      "loginNote": "2026-12-03 유호님이 휴대폰 인스타 앱에서 다른 계정과 겹치지 않는 별도 이메일로 따로 가입했다(주소는 저장소 밖 비공개 로그인 표). 같은 날 내장 브라우저에서 이 계정으로 로그인해 프로필을 채우고 프로페셔널(크리에이터, 교육)로 바꿨고, 작업실 Meta 게시와 인사이트 권한도 @synklab.vn 본인 동의로 받았다. meta-main 계정 센터에 묶지 않으며, 이 계정만 쓰는 ego 프로필은 따로 두지 않는다",
       "publisher": "direct-after-connection",
-      "connection": "created-warmup-pending-workspace-meta-connection",
-      "profileStatus": "account-created-2026-12-03; name-bio-avatar-website-not-entered; app-profile-input-and-2-3-day-warmup-pending",
-      "publicProfileComplete": false,
-      "avatarStatus": "not-uploaded-lab-logo-ready",
+      "connection": "workspace-meta-direct-publishing-and-insights-connected-2026-12-03",
+      "workspaceChannelId": "b3b82f27-1768-4ade-a647-c9d739b28156",
+      "instagramAccountId": "17841435041119890",
+      "profileStatus": "name-bio-avatar-creator-education-owner-profile-verified-2026-12-03; website-mobile-app-required",
+      "publicProfileComplete": true,
+      "publicBioVerifiedAt": "2026-12-03",
+      "avatarStatus": "approved-lab-logo-owner-profile-verified",
+      "avatarVerifiedAt": "2026-12-03",
       "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
       "externalWebsiteLinkStatus": "not-set-mobile-app-required",
       "profileWebsite": "https://synk.im/en/lab/",
@@ -1794,7 +1801,7 @@
         "노래"
       ],
       "dailyLine": "LAB 나라별",
-      "dailyFrom": "미정",
+      "dailyFrom": "2026-12-06",
       "dailyFormatsFrom": {
         "노래": "미정"
       },
@@ -1802,9 +1809,9 @@
       "postRouteVerified": "첫판",
       "postRoutePolicy": "browser-tos-prohibited",
       "metricsRoute": "server",
-      "metricsState": "unconfirmed",
+      "metricsState": "reading",
       "profileCheckedAt": "2026-12-03",
-      "profileCheckNote": "2026-12-03 공개 화면 확인 — @synklab.vn 계정 생성 확인(팔로워 0 · 팔로우 0 · 게시물 0). 이름 · 소개글 · LAB 로고 · 웹사이트 미입력(앱 프로필 입력 및 2~3일 워밍업 대기)."
+      "profileCheckNote": "2026-12-03 저녁 프로필 화면(호스트 스크린샷)에서 이름 SYNK LAB Vietnam, LAB 로고, 11-18 검수본 소개 두 줄, 프로페셔널(크리에이터, 교육) 전환을 확인했다. 웹사이트 칸은 인스타 웹에서 바뀌지 않아 아직 비어 있다(휴대폰 앱에서 입력). 같은 날 작업실 라이브 API에서 Meta 직접 게시와 인사이트 연결, 자동 게시 켜짐을 확인했다. 가입한 12-03에서 3일 워밍업한 뒤 12-06 현지 13:00 이야기 칸 하나로 첫 판을 받고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md"
     },
     "lab-youtube": {
       "brand": "LAB",
