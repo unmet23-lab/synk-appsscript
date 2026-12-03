@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { FIX, LOOK } = require('./게시글규칙.js');
+const 예외 = require('./예외판단.js');   // 「바탕소리판단」과 통합 칸 「판단.바탕소리」(12-04)
 
 const FIX_FROM = '20261127';
 const BRANDS = new Set(['LAB', 'synkbrief', 'yuhobuilds']);
@@ -53,7 +54,7 @@ function bedNoiseFindings(bundle, videoFiles, { run = runTool } = {}) {
   if (!BRANDS.has(brand)) return findings;
   const videos = [...new Set(videoFiles)].filter((f) => fs.existsSync(f));
   if (!videos.length) return findings;
-  const prep = bundle.prep || {};
+  const prep = 예외.펼침(bundle.prep || {}, bundle.판지문);
   const why = typeof prep.바탕소리판단 === 'string' && prep.바탕소리판단.trim() ? prep.바탕소리판단.trim() : '';
   const hard = brand === 'LAB' && (편날짜(bundle.name) || '') >= FIX_FROM && !why;
   const beds = 바탕후보(bundle.dir);

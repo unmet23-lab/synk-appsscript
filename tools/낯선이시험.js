@@ -11,7 +11,10 @@
  * 옛 묶음은 칸을 300px로 줄여 40px 글자가 11px로 보였고(실제 폰에선 14px 남짓), 0~3초도 2초 간격이라 첫 장면을 거의 못 봤다.
  *
  *   node tools/낯선이시험.js <영상.mp4> --말 <말.txt|.srt> --브랜드 <lab-en|lab-mn|lab-cn|lab-mm|synkbrief|yuhobuilds|pulse|공모전>
- *       [--밖 <폴더>] [--컷 <초,초,…>|끔] [--지난 자동|없음|<편 폴더 또는 영상>,<…>] [--틀 퀴즈] [--중간]
+ *       [--밖 <폴더>] [--컷 <초,초,…>|끔] [--지난 자동|없음|<편 폴더 또는 영상>,<…>] [--틀 퀴즈] [--중간] [--그래픽질문끔]
+ *   그래픽 편 질문(12-04): synkbrief · yuhobuilds(시청자 표의 그래픽점검)는 16번(휴대폰 크기에서 작거나 어두워 안 보인 자리)과
+ *     17번(앞 장면에서 다음 장면으로 넘어갈 때 맥락이 끊긴 자리 — --중간에서는 15번이 묻으니 뺀다)을 더 묻는다. 번호 1~15는 그대로다.
+ *     --그래픽질문끔 또는 환경 변수 SYNK_그래픽질문=끔이면 예전 질문 그대로.
  *   --중간(11-20): 30초 시험 판처럼 유호님께 보내기 전의 중간 편집본 — 칸마다 누가 · 무엇을 · 왜를 적게 하고(15번), 끝 · 브랜드 회상(11 · 12번)은 묻지 않는다.
  *     11-20 경산 공모전 편 앞 30초를 이 시험 없이 보냈다가 유호님이 「연계도 안되고 처음에 할머니가 왜 입 막고 호호 부는지 이해도 안가」라고 하셨다.
  *     시험관 둘이 같은 칸을 「왜 모름」 · 「끊김」이라 하면 보내지 않고 그 컷을 고친다(점검표 29 — 제작절차 · synk-video 7단계).
@@ -46,8 +49,9 @@ const 시청자 = {
   'lab-cn': { 곳: '샤오훙수 영상 노트', 사람: '한국어를 이제 막 배우기 시작한 중국 사람(간체 중국어로 생각한다)', 계정: 'lab-cn-xiaohongshu', 고정: LAB고정 },
   'lab-mm': { 곳: '틱톡', 사람: '한국어를 이제 막 배우기 시작한 미얀마 사람(버마어로 생각한다)', 계정: 'lab-mm-tiktok', 고정: LAB고정 },
   // 사람편: 사람이 나오는 재연 · 진행자 · 광고 편 — 10번(같은 사람이 다른 사람처럼 보인 자리)을 묻는다(11-16). LAB은 펠트 마스코트라 묻지 않는다
-  synkbrief: { 곳: '인스타 릴스', 사람: 'AI 도구를 가끔 쓰는 30대 한국인 직장인', 계정: 'synkbrief-instagram', 고정: '「SYNK 브리핑」 이름표 · 로고와 같은 목소리', 사람편: true },
-  yuhobuilds: { 곳: '인스타 릴스', 사람: 'AI 도구를 일에 자주 쓰지만 개발자는 아닌 30대 한국인 직장인·1인 사업가', 계정: 'yuhobuilds-instagram', 고정: '「yuhobuilds」 이름표 · 로고와 늘 나오는 만든 이', 사람편: true },
+  // 그래픽점검(12-04): 앱 화면 · 그림을 휴대폰 크기로 보이는 매일 판 — 16 · 17번(시인성 · 장면 사이 개연성)을 더 묻는다
+  synkbrief: { 곳: '인스타 릴스', 사람: 'AI 도구를 가끔 쓰는 30대 한국인 직장인', 계정: 'synkbrief-instagram', 고정: '「SYNK 브리핑」 이름표 · 로고와 같은 목소리', 사람편: true, 그래픽점검: true },
+  yuhobuilds: { 곳: '인스타 릴스', 사람: 'AI 도구를 일에 자주 쓰지만 개발자는 아닌 30대 한국인 직장인·1인 사업가', 계정: 'yuhobuilds-instagram', 고정: '「yuhobuilds」 이름표 · 로고와 늘 나오는 만든 이', 사람편: true, 그래픽점검: true },
   // 10-26 PULSE 포트폴리오 광고(이야기 한 장의 애니매틱 · 완성본) — 광고를 건너뛰지 않고 처음 본 사람.
   pulse: { 곳: '유튜브', 사람: '광고를 건너뛰지 않고 끝까지 볼지 고민하는 20~30대 한국인 직장인', 계정: null, 사람편: true, 회상: true },
   // 11-18 공모전 출품작 — 심사위원이 아닌 보통 시청자가 처음 본다. 기관 · 캠페인 이름이 남는지(회상 셋)를 묻는다.
@@ -115,15 +119,22 @@ const 회상13 = '13. 보고 난 기분 한 낱말과, 이 영상을 떠올리�
 // 14번(11-18 유호님 「스토리에 희노애락이 있고 기승전결이 있나」 → 「넣어줘」): 보는 동안 기분이 바뀌었나 — 컷표 「감정흐름」(T24)과 견준다.
 // 시험관 둘이 처음과 끝을 같은 낱말로 대거나 「안 바뀜」이면 굴곡이 화면에서 안 읽힌 것이다.
 const 흐름14 = '14. 보는 동안 기분이 어떻게 바뀌었나 — 처음 · 가운데 · 끝을 한 낱말씩, 가장 크게 바뀐 초. 바뀌지 않았으면 「안 바뀜」.';
+// 16 · 17번(12-04 · 그래픽점검 브랜드만): 매일 판 그래픽 편은 휴대폰에서 앱 화면 · 그림이 작거나 어두워 무엇인지 안 보이고(점검표 63 핵심 시선),
+// 장면이 바뀔 때 왜 이 장면이 나왔는지 끊기는 흠(점검표 29)이 최종 확인에서 잡혔다. 번호를 밀지 않으려고 뒤에 붙인다.
+const 화면시인성16 = '16. 휴대폰 크기 그대로 봤을 때 핵심 앱 화면 · 그림 · 피사체가 너무 작거나 어두워서 무엇인지 한눈에 안 보인 자리 — 초와 무엇이 안 보였는지 한 줄. 없으면 「없음」.';
+const 연결끊김17 = '17. 바로 앞 장면에서 다음 장면으로 넘어갈 때 맥락이 끊겨 「왜 갑자기 이 장면이 나왔지?」 싶었던 자리 — 초와 빠진 설명 한 줄. 없으면 「없음」.';
+const 그래픽질문켬 = (who, 그래픽질문 = true) => Boolean(who && who.그래픽점검) && 그래픽질문 !== false && String(process.env.SYNK_그래픽질문 || '') !== '끔';
 const 퀴즈9 = (who) => `9. 비교용 묶음(같은 계정의 지난 퀴즈 편)과 견주어 같은 퀴즈를 또 찍어 낸 것처럼 보이나 — 「같아 보임」 또는 「달라 보임」과, 같아 보이면 어디가 같은지(무대 · 주제 · 마스코트 표정 · 색 · 구도 가운데). 이 계정의 퀴즈 칸에 늘 있는 짜임(${퀴즈고정})과 ${who.고정 ? `이 계정에 늘 나오는 것(${who.고정})` : '이 계정에 늘 나오는 캐릭터'}은 같아도 같은 퀴즈로 치지 않는다 — 장면의 무대 · 다루는 주제 · 마스코트의 표정 · 색 · 구도가 겹치는지로만 판단한다.`;
 
-function buildPrompt({ brand, sheets, sheet, speech, cuts = false, previous = [], 틀 = null, 중간 = false }) {
+function buildPrompt({ brand, sheets, sheet, speech, cuts = false, previous = [], 틀 = null, 중간 = false, 그래픽질문: 그래픽기본 = true }, { 그래픽질문 = 그래픽기본 } = {}) {
   const who = 시청자[brand];
   if (!who) throw new Error(`브랜드는 ${Object.keys(시청자).join(' · ')} 가운데 하나다: ${brand}`);
   const list = [].concat(sheets || sheet || []);
   const every = 장면안내(cuts);
+  const 그래픽 = 그래픽질문켬(who, 그래픽질문);
+  const 그래픽번호 = 그래픽 ? (중간 ? ' · 16' : ' · 16 · 17') : '';
   const prev = previous.length
-    ? ['', `- 비교용(9번에만): 같은 계정이 이 영상 전에 올린 ${previous.length}편의 장면 묶음 — ${previous.map((p) => p.file).join(' · ')}. ${who.회상 ? '1~8번과 10~14번' : who.사람편 ? '1~8번과 10 · 11번' : '1~8번'}은 이 영상만 보고 답한 뒤, 9번을 답할 때만 연다.`]
+    ? ['', `- 비교용(9번에만): 같은 계정이 이 영상 전에 올린 ${previous.length}편의 장면 묶음 — ${previous.map((p) => p.file).join(' · ')}. ${who.회상 ? '1~8번과 10~14번' : who.사람편 ? `1~8번과 10 · 11${그래픽번호}번` : '1~8번'}은 이 영상만 보고 답한 뒤, 9번을 답할 때만 연다.`]
     : [];
   return [
     `너는 ${who.곳}를 넘기다가 이 영상을 처음 본 사람이다. ${who.사람}이고, 이 계정도 만든 사람도 이 영상의 배경도 모른다. 아래 파일만 Read 도구로 열어 보고 답해라. 다른 파일·폴더·인터넷은 보지 마라.`,
@@ -150,6 +161,7 @@ function buildPrompt({ brand, sheets, sheet, speech, cuts = false, previous = []
     ...(who.사람편 ? [사람10, 중간 ? 중간빼기(끝11) : 끝11] : []),
     ...(who.회상 ? [중간 ? 중간빼기(회상12) : 회상12, 회상13, 흐름14] : []),
     ...(중간 ? [칸15] : []),
+    ...(그래픽 ? [화면시인성16, ...(중간 ? [] : [연결끊김17])] : []),
     '',
   ].join('\n');
 }
@@ -407,6 +419,7 @@ function main(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--중간') args['중간'] = true;   // 값 없는 선택
+    else if (argv[i] === '--그래픽질문끔') args['그래픽질문끔'] = true;   // 값 없는 선택(12-04)
     else if (argv[i].startsWith('--')) args[argv[i].slice(2)] = argv[i + 1], i += 1;
     else args._.push(argv[i]);
   }
@@ -482,12 +495,13 @@ function main(argv) {
   const speech = path.join(out, '말.txt');
   fs.writeFileSync(speech, readSpeech(path.resolve(args['말'])));
   if (args['틀'] === '퀴즈' && want === '자동') console.log('  --틀 퀴즈: 지난 편 자동 고르기는 이야기 편을 넣는다 — --지난 <그 계정의 지난 퀴즈 편 영상 둘>을 준다(제작절차 「LAB 하루 두 편」 7)');
-  fs.writeFileSync(path.join(out, '질문.md'), buildPrompt({ brand: args['브랜드'], sheets, speech, cuts, previous, 틀: args['틀'] || null, 중간: args['중간'] === true }));
+  const 그래픽질문 = args['그래픽질문끔'] !== true;
+  fs.writeFileSync(path.join(out, '질문.md'), buildPrompt({ brand: args['브랜드'], sheets, speech, cuts, previous, 틀: args['틀'] || null, 중간: args['중간'] === true }, { 그래픽질문 }));
   fs.writeFileSync(path.join(out, '볼이유_질문.md'), buildWorthPrompt({ brand: args['브랜드'], sheets, speech, cuts }));
   console.log(`재료: ${out} · 장면 ${shots.length}칸 / 그림 ${sheets.length}장 · 지난 편 ${previous.length ? previous.map((p) => p.name).join(' · ') : '없음'}`);
   if (자동글) console.log(자동글);
   if (want === '자동' && who.계정 && previous.length < 2) console.log(`  지난 편을 ${previous.length}편만 찾았다(${who.계정} 판에 영상이 있는 편) — 9번은 그만큼만 본다`);
-  for (const 줄 of 다음글(args['브랜드'])) console.log(줄);
+  for (const 줄 of 다음글(args['브랜드'], 흠갈래, { 중간: args['중간'] === true, 그래픽질문 })) console.log(줄);
   if (args['중간'] === true) console.log(중간관문);
   if (firstCut) {
     // 시험용 눈 바꿔치기 변수는 실제 첫 컷 검사에 넘기지 않는다(첫컷검사.py 눈변수와 같다).
@@ -504,15 +518,17 @@ function main(argv) {
 // 재료를 다 만든 뒤 찍는 「다음:」 줄과, 사람이 나오는 브랜드면 그 아래 답 처리 줄(11-16 흠 장부). 파일을 쓰지 않고 던지지 않는다
 const 다음줄 = '다음: 질문.md를 이 대화 맥락이 없는 새 시험관 셋(Agent model sonnet · model haiku, 그리고 `node tools/GPT시험관.mjs <이 폴더>`, 서로 따로)에게 그대로 주고, 볼이유_질문.md는 새 심사관(Agent model opus)에게 준다 — 답을 한 장 기획의 「한 문장」 · 「무엇으로 이기나」와 견준다(제작절차 「시험」).';
 const 중간관문 = '  → 중간 판 관문(11-20 · 점검표 29): 15번에서 시험관 둘이 같은 칸을 「왜 모름」 · 「끊김」이라 하면 유호님께 보내지 않는다 — 그 컷의 연기 · 소리 · 앞 컷 이음을 고친 뒤 다시 시험한다.';
-function 다음글(brand, 갈래경로 = 흠갈래) {
-  return [다음줄, ...답처리줄(brand, 갈래경로).map((x) => `  → 할 것: ${x}`)];
+function 다음글(brand, 갈래경로 = 흠갈래, opts = {}) {
+  return [다음줄, ...답처리줄(brand, 갈래경로, opts).map((x) => `  → 할 것: ${x}`)];
 }
 
 // 답 10 · 11처럼 통과 판정과 따로 다룰 답(11-16 흠 장부 「인물튐」 · 「끝의 힘」) — 흠갈래.json에서 단계가 「검수 질문」이고 자리가 이 도구로
 // 시작하는 「올린곳」의 「할것」을 그대로 읽는다. 문장을 이 도구에 따로 두지 않는다 — 다음에 검수 질문을 올릴 때 흠갈래에 「할것」만 적으면
 // 저절로 뜬다. 사람이 나오는 브랜드(시청자 표의 사람편)만. 흠갈래를 못 읽거나 꼴이 다르면 빈 목록이다(끝 코드 · 만드는 파일 · 질문.md는 그대로).
 const 흠갈래 = path.join(ROOT, 'docs', '마케팅', '제작양식', '흠갈래.json');
-function 답처리줄(brand, 갈래경로 = 흠갈래) {
+// 16 · 17번 자리의 할것은 그 질문을 묻는 브랜드(그래픽점검)에만 뜬다 — PULSE · 공모전의 줄은 그대로다(12-04). --중간이면 17번은 묻지 않는다.
+const 그래픽질문번호 = new Set([16, 17]);
+function 답처리줄(brand, 갈래경로 = 흠갈래, { 중간 = false, 그래픽질문 = true } = {}) {
   try {
     if (!Object.prototype.hasOwnProperty.call(시청자, brand) || 시청자[brand].사람편 !== true) return [];
     const 표 = JSON.parse(fs.readFileSync(갈래경로, 'utf8').replace(/^﻿/, ''));
@@ -521,7 +537,9 @@ function 답처리줄(brand, 갈래경로 = 흠갈래) {
     const 곳 = 자리들.flatMap((x) => (x && Array.isArray(x.올린곳) ? x.올린곳 : []))
       .filter((o) => o && o.단계 === '검수 질문' && typeof o.자리 === 'string' && /^tools\/낯선이시험\.js(?:\s|$)/.test(o.자리) && typeof o.할것 === 'string' && o.할것.trim());
     const 번호 = (o) => Number((/^tools\/낯선이시험\.js\s+(\d+)번/.exec(o.자리) || [])[1]) || Number.MAX_SAFE_INTEGER;
-    return [...new Set(곳.sort((a, b) => 번호(a) - 번호(b) || a.자리.localeCompare(b.자리, 'ko')).map((o) => o.할것.trim().replace(/\s+/g, ' ')))];
+    const 그래픽 = 그래픽질문켬(시청자[brand], 그래픽질문);
+    const 묻나 = (o) => !그래픽질문번호.has(번호(o)) || (그래픽 && !(중간 && 번호(o) === 17));
+    return [...new Set(곳.filter(묻나).sort((a, b) => 번호(a) - 번호(b) || a.자리.localeCompare(b.자리, 'ko')).map((o) => o.할것.trim().replace(/\s+/g, ' ')))];
   } catch {
     return [];
   }

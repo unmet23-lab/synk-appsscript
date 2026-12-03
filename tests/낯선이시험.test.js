@@ -115,7 +115,9 @@ test('사람이 나오는 브랜드만 10번 — 같은 사람이 장면마다 �
   }
   for (const brand of ['lab-en', 'lab-mn', 'lab-cn', 'lab-mm']) assert.doesNotMatch(buildPrompt({ brand, sheets: ['s1.jpg'], speech: 'm.txt' }), /^10\. /m, brand);
   // 지난 편 묶음이 있으면 10번도 이 영상만 보고 답한다
-  assert.match(buildPrompt({ brand: 'synkbrief', sheets: ['s1.jpg'], speech: 'm.txt', previous: [{ file: 'p.jpg' }] }), /1~8번과 10 · 11번은 이 영상만 보고/);
+  // 12-04: synkbrief · yuhobuilds는 그래픽 질문 16 · 17번도 이 영상만 보고 답한다(끄면 예전 글 그대로) — PULSE는 그대로
+  assert.match(buildPrompt({ brand: 'synkbrief', sheets: ['s1.jpg'], speech: 'm.txt', previous: [{ file: 'p.jpg' }] }), /1~8번과 10 · 11 · 16 · 17번은 이 영상만 보고/);
+  assert.match(buildPrompt({ brand: 'synkbrief', sheets: ['s1.jpg'], speech: 'm.txt', previous: [{ file: 'p.jpg' }] }, { 그래픽질문: false }), /1~8번과 10 · 11번은 이 영상만 보고/);
   assert.match(buildPrompt({ brand: 'lab-en', sheets: ['s1.jpg'], speech: 'm.txt', previous: [{ file: 'p.jpg' }] }), /1~8번은 이 영상만 보고/);
 });
 
@@ -146,9 +148,16 @@ test('「다음:」 줄 아래 답 처리(11-16 흠 장부) — 사람편 브랜
   for (const brand of ['synkbrief', 'yuhobuilds', 'pulse']) {
     const 줄 = 다음글(brand);
     assert.match(줄[0], /^다음: 질문\.md를 /, brand);
-    assert.equal(줄.length, 3, `${brand}: ${JSON.stringify(줄)}`);
+    // 12-04: 16 · 17번(그래픽 질문)의 할것은 그 질문을 묻는 synkbrief · yuhobuilds에만 — PULSE는 예전 세 줄 그대로
+    assert.equal(줄.length, brand === 'pulse' ? 3 : 5, `${brand}: ${JSON.stringify(줄)}`);
     assert.match(줄[1], /^ {2}→ 할 것: 이해 시험 답 10이 /);
     assert.match(줄[2], /^ {2}→ 할 것: 이해 시험 답 11이 /);
+    if (brand !== 'pulse') {
+      assert.match(줄[3], /^ {2}→ 할 것: 이해 시험 답 16이 /);
+      assert.match(줄[4], /^ {2}→ 할 것: 이해 시험 답 17이 /);
+      assert.deepEqual(다음글(brand, undefined, { 중간: true }), 줄.slice(0, 4), `${brand}: --중간이면 17번은 묻지 않아 그 할것도 없다`);
+    }
+    assert.deepEqual(다음글(brand, undefined, { 그래픽질문: false }), 줄.slice(0, 3), `${brand}: 그래픽 질문을 끄면 예전 세 줄`);
   }
   for (const brand of ['lab-en', 'lab-mn', 'lab-cn', 'lab-mm', '없는브랜드', 'constructor']) assert.deepEqual(다음글(brand).slice(1), [], brand);
   // 문장은 흠갈래에서 읽는다 — 가짜 표의 할것이 자리 번호 순으로 뜨고, 다른 단계 · 다른 도구 · 할것 없는 줄은 뜨지 않는다
@@ -349,4 +358,47 @@ test('㉓ 화면 글 먼저(11-23 유호님 「2번: 렌더 직후 먼저」) �
   const 밖줄 = [];
   assert.equal(화면글먼저(path.join(os.tmpdir(), 'final.mp4'), 'lab-mn', {}, { 찍기: (x) => 밖줄.push(x) }).막음, false);
   assert.ok(밖줄.some((x) => /편 폴더\(docs\/마케팅\/<편>\) 밖 영상이라 재지 않았다/.test(x)));
+});
+
+// 12-04 그래픽 편 질문 — synkbrief · yuhobuilds만 16(시인성) · 17(장면 사이 개연성)을 뒤에 붙인다. 1~15번 번호는 밀지 않는다
+test('그래픽 편 질문(12-04) — synkbrief · yuhobuilds는 16 · 17번, --중간이면 17번 생략, LAB · PULSE · 공모전은 그대로, 끄면 예전 질문', (t) => {
+  const 묻기 = (brand, o = {}, opts) => buildPrompt({ brand, sheets: ['s1.jpg'], speech: 'm.txt', ...o }, opts);
+  for (const brand of ['synkbrief', 'yuhobuilds']) {
+    assert.equal(시청자[brand].그래픽점검, true, brand);
+    const p = 묻기(brand);
+    assert.match(p, /^16\. 휴대폰 크기 그대로 봤을 때 핵심 앱 화면 · 그림 · 피사체가 너무 작거나 어두워서 .*없으면 「없음」\.$/m, brand);
+    assert.match(p, /^17\. 바로 앞 장면에서 다음 장면으로 넘어갈 때 맥락이 끊겨 「왜 갑자기 이 장면이 나왔지\?」 .*없으면 「없음」\.$/m, brand);
+    assert.ok(p.indexOf('\n11. ') < p.indexOf('\n16. ') && p.indexOf('\n16. ') < p.indexOf('\n17. '), `${brand}: 11 → 16 → 17 차례`);
+    assert.doesNotMatch(p, /^1[2-5]\. /m, `${brand}: 12~15번은 생기지 않는다`);
+    // --중간: 15번이 칸마다 개연성을 물으니 17번은 빼고 16번만, 비교용 안내도 16번까지만
+    const 중간 = 묻기(brand, { 중간: true, previous: [{ file: 'p.jpg' }] });
+    assert.match(중간, /^15\. /m);
+    assert.match(중간, /^16\. /m);
+    assert.doesNotMatch(중간, /^17\. /m, `${brand}: --중간이면 17번 없음`);
+    assert.match(중간, /1~8번과 10 · 11 · 16번은 이 영상만 보고/);
+    assert.ok(중간.indexOf('\n15. ') < 중간.indexOf('\n16. '), '15 → 16 차례');
+    // 끄기 — 옵션 · 첫 인자 · 환경 변수 모두 예전 질문과 한 글자도 다르지 않다
+    const 옛 = 묻기(brand, {}, { 그래픽질문: false });
+    assert.doesNotMatch(옛, /^1[67]\. /m);
+    assert.equal(묻기(brand, { 그래픽질문: false }), 옛);
+    const 옛env = process.env.SYNK_그래픽질문;
+    process.env.SYNK_그래픽질문 = '끔';
+    try { assert.equal(묻기(brand), 옛, `${brand}: SYNK_그래픽질문=끔`); } finally { if (옛env === undefined) delete process.env.SYNK_그래픽질문; else process.env.SYNK_그래픽질문 = 옛env; }
+    assert.equal(p.replace(/\n16\. [^\n]*\n17\. [^\n]*/, ''), 옛, `${brand}: 켜도 16 · 17번 두 줄만 더해진다`);
+  }
+  for (const brand of ['lab-en', 'lab-mn', 'lab-cn', 'lab-mm', 'pulse', '공모전']) {
+    assert.ok(!시청자[brand].그래픽점검, brand);
+    for (const o of [{}, { 중간: true }, { previous: [{ file: 'p.jpg' }] }]) {
+      const p = 묻기(brand, o);
+      assert.doesNotMatch(p, /^1[67]\. /m, brand);
+      assert.equal(p, 묻기(brand, o, { 그래픽질문: false }), `${brand}: 켜고 끔이 같다(바뀐 것 없음)`);
+    }
+  }
+  assert.match(묻기('pulse', { previous: [{ file: 'p.jpg' }] }), /1~8번과 10~14번은 이 영상만 보고/);
+  assert.match(묻기('lab-en', { previous: [{ file: 'p.jpg' }] }), /1~8번은 이 영상만 보고/);
+  // CLI 끄기 인자는 값 없는 선택이다 — 영상 인자를 먹지 않는다(쓰는 법 오류로 끝 코드 2)
+  const { spawnSync } = require('node:child_process');
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', '낯선이시험.js'), '--그래픽질문끔'], { encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /쓰는 법/);
 });

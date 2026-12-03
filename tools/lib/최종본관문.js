@@ -20,6 +20,7 @@ const { spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const { FIX, LOOK } = require('./게시글규칙.js');
 const 묶음 = require('./게시묶음.js');
+const 예외 = require('./예외판단.js');   // 「최종본판단」과 통합 칸 「판단.최종본」(12-04)
 
 const FINAL_FROM = '2026-11-14';
 const BRANDS = new Set(['synkbrief', 'yuhobuilds']);
@@ -178,8 +179,9 @@ function 끝화면까닭올림(f, table, 관문) {
 }
 
 // 글자 자리 확인할 것(올리기 전 검사 ⑤)과 끝 화면 길이를 까닭이 없으면 고칠 것으로 — findings를 고쳐 돌려준다
-function 글자까닭올림(findings, prep, 관문) {
+function 글자까닭올림(findings, prep, 관문, { 지문 } = {}) {
   if (!관문 || !관문.켬) return findings;
+  prep = 예외.펼침(prep, 지문);
   const table = prep && prep.최종본판단 && typeof prep.최종본판단 === 'object' ? prep.최종본판단 : {};
   return findings.map((f) => {
     if (f && f.code === 끝화면까닭.code && f.level === LOOK) return 끝화면까닭올림(f, table, 관문);
@@ -208,7 +210,7 @@ function targets(bundle, videoFiles) {
 // bundle: 게시묶음 · videoFiles: 판이 쓰는 영상 파일 절대 경로 · run: 시험에서 바꿔 끼운다 · save: false면 기록을 쓰지 않는다(--저장안함)
 function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관문 = null } = {}) {
   const findings = [];
-  const prep = bundle.prep || {};
+  const prep = 예외.펼침(bundle.prep || {}, bundle.판지문);
   if (!applies(prep)) return findings;
   const cacheFile = path.join(bundle.dir, '게시', '최종본검사.json');
   const live = prep.브랜드 === 'synkbrief' || prep.사람편 === true;     // 실사 재연 — 모든 컷이 사람이 움직이는 영상

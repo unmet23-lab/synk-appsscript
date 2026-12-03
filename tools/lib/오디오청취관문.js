@@ -46,6 +46,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { FIX, LOOK } = require('./게시글규칙.js');
+const 예외 = require('./예외판단.js');   // 「오디오청취판단」과 통합 칸 「판단.오디오청취」(12-04)
 
 const FIX_FROM = '20261202';
 const BRANDS = new Set(['LAB', 'synkbrief', 'yuhobuilds']);
@@ -697,7 +698,7 @@ const 구간글 = (list) => {
 // 판정 하나 → 걸림 하나(통과면 null)
 function findingFromAudit(bundle, audit, { where = '오디오 청취', mode = (audit && audit.mode) || 'video' } = {}) {
   if (!audit) return null;
-  const prep = (bundle && bundle.prep) || {};
+  const prep = 예외.펼침((bundle && bundle.prep) || {}, bundle && bundle.판지문);
   const why = typeof prep.오디오청취판단 === 'string' && prep.오디오청취판단.trim() ? prep.오디오청취판단.trim() : '';
   const hard = (편날짜(bundle && bundle.name) || '') >= FIX_FROM && !why;
   const 요약 = audit.요약 ? ` ${audit.요약}` : '';

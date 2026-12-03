@@ -2,7 +2,9 @@
 'use strict';
 /* 올리기 전 검사(2026-10-21) — 1일 1편 편 폴더 하나의 올릴 묶음을 명령 하나로 본다. 영상·글은 바꾸지 않는다.
  *
- *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기]
+ *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--음악층자동끔] [--경고모두]
+ *   --음악층자동끔(12-04): ⑲ 음악층 기록이 없거나 낡았을 때 tools/음악층.js를 한 번 돌려 새로 재고 검사하는 것을 끈다(SYNK_음악층자동=끔과 같다).
+ *   --경고모두(12-04): 화면에서 확인할 것을 접지 않고 다 찍는다(SYNK_경고접기=끔과 같다). 접기는 화면 글만 바꾼다 — tools/lib/경고정리.js.
  *
  * 묶은 검사(게시/준비.json의 판마다, 같은 영상 파일은 한 번):
  *   ① 영상사전검사(tools/영상사전검사.mjs) — 디코드·프레임 시각·소리 길이, 올림 화질(1080 이상이면 8Mbps·H.264·yuv420p, v2 §2-4)
@@ -115,6 +117,8 @@ const 오마주 = require('./오마주.js');
 const 반복 = require('./무대반복.js');
 const { aestheticFindings, AESTHETIC_FROM } = require('./lib/미학관문.js');
 const { musicLayerFindings } = require('./lib/음악층관문.js');
+const 예외 = require('./lib/예외판단.js');   // 목소리속도판단 · 한구성판단과 통합 칸 「판단」(12-04)
+const 경고정리 = require('./lib/경고정리.js');
 const { bedNoiseFindings } = require('./lib/바탕소리관문.js');
 const { audioAuditFindings } = require('./lib/오디오청취관문.js');
 const { finalCutFindings, 까닭관문, 글자까닭올림 } = require('./lib/최종본관문.js');
@@ -807,7 +811,7 @@ async function voiceFindings(bundle, videoFiles, { files = voiceFiles(bundle), s
   for (const s of plan.tempo) if (!slowTempo.some((x) => idOf(x) === idOf(s))) slowTempo.push(s);
   const scriptSlow = scanVoiceScriptSlowdown(bundle.dir);
   if (slowSpeed.length || slowTempo.length || scriptSlow.length) {
-    const prep = bundle.prep || {};
+    const prep = 예외.펼침(bundle.prep || {}, bundle.판지문);
     const why = typeof prep.목소리속도판단 === 'string' && prep.목소리속도판단.trim() ? prep.목소리속도판단.trim() : '';
     const parts = [
       slowSpeed.length && `ffmpeg atempo 감속 ${slowSpeed.length}줄: ${where(slowSpeed)}`,
@@ -1326,6 +1330,9 @@ async function run(dir, opts = {}) {
   }
   const groups = videoGroups(plates);
   const { videos } = groups;
+  // 영상 판 지문(12-04) — 준비.json 「판단」에 {까닭, 판}으로 묶은 까닭이 이 영상의 것인지 볼 때만 잰다(검사이력 「판」과 같은 셈)
+  let 판지문값;
+  bundle.판지문 = () => { if (판지문값 === undefined) { try { 판지문값 = 판지문계산(bundle, groups, posted); } catch { 판지문값 = ''; } } return 판지문값; };
 
   findings.push(...tiktokFindings(plates, prep, bundle.accounts));
   findings.push(...dailyFindings(plates, prep, bundle.accounts));
@@ -1353,7 +1360,8 @@ async function run(dir, opts = {}) {
   // 돌림 원본의 나라 판본 영상도 맹검한 영상으로 받는다(⑱ — 11-10 지마: 씨앗이 나간 뒤 저녁 그림을 고쳐 판본을 다시 렌더했다. tools/lib/미학관문.js 바뀐영상)
   const 판본영상 = Object.values(prep.돌림?.판본 || {}).map((v) => v && v.파일 && 미디어경로(path.resolve(bundle.dir, v.파일))).filter(Boolean);
   findings.push(...aestheticFindings(bundle, [...videos.keys()], { 판본영상 }));
-  findings.push(...musicLayerFindings(bundle, [...videos.keys()]));
+  let musicAuto = null;
+  findings.push(...musicLayerFindings(bundle, [...videos.keys()], { autoRefresh: !opts.skipMusicAuto, noSave: !!opts.noSave, onAutoRefresh: (x) => { musicAuto = x; } }));
   findings.push(...bedNoiseFindings(bundle, [...videos.keys()]));
   // ㉕ 오디오 청취(12-02 v4) — BGM 없는 순수 목소리 wav(⑭와 같은 voiceFiles 목록)를 구독 네온에게 양극단 기준과 블라인드로 들린다(기준 없을 때만 대본 참고)
   const script = 묶음.scriptText(bundle);
@@ -1373,7 +1381,7 @@ async function run(dir, opts = {}) {
   const screenTexts = [];
   const shots = shotRanges(bundle.prep);
   if (shots.error) add(LOOK, 'shot-ranges', '준비.json', shots.error);
-  const framing = { 가로: landscapeReason(bundle.prep), 한구성: compositionRanges(bundle.prep) };
+  const framing = { 가로: landscapeReason(bundle.prep), 한구성: compositionRanges(예외.펼침(bundle.prep, bundle.판지문)) };
   if (framing.한구성.error) add(LOOK, 'composition-ranges', '준비.json', framing.한구성.error);
   // 파일마다 한 번 — 건너뛸 파일 · 가벼운 검사 · 두 쪽 판을 합친 「판」은 videoChecks가 정한다
   for (const { file, light, allowHan, 판 } of videoChecks(groups, { posted })) {
@@ -1432,7 +1440,7 @@ async function run(dir, opts = {}) {
   if (!opts.skipLinks) findings.push(...await checkLinks([...links]));
   findings.push(...await promptFindings(prep, { repo: bundle.repo, skipLinks: opts.skipLinks }));
 
-  findings.splice(0, findings.length, ...글자까닭올림(findings, prep, 까닭));
+  findings.splice(0, findings.length, ...글자까닭올림(findings, prep, 까닭, { 지문: bundle.판지문 }));
   const fixes = findings.filter((f) => f.level === FIX);
   const looks = findings.filter((f) => f.level === LOOK);
   const result = fixes.length ? FIX : looks.length ? LOOK : '통과';
@@ -1452,8 +1460,11 @@ async function run(dir, opts = {}) {
   }
   // 검사이력(흠 장부 설계 1단계): 「검사」는 덮어써서 고치면 걸렸던 흔적이 사라진다 — 실행마다 게시/검사이력.jsonl에 한 줄을 남긴다(--저장안함에도).
   // 무엇이 실패해도 결과와 끝 코드는 그대로다 — require부터 try 안이고, 남기기는 던지지 않는다.
+  // 화면 접기(12-04)용 — 이번 줄을 남기기 전에, 같은 영상 지문의 앞 실행에서 뜬 확인할 것을 읽는다(결과 · 기록은 바꾸지 않는다)
+  let prevLooks = null;
+  try { prevLooks = 경고정리.이전경고읽기(bundle.dir, require('./lib/검사이력.js').지문(이력판조각(fileSummaries))); } catch { /* 접지 않는다 */ }
   try { 이력남기기(bundle, result, findings, fileSummaries); } catch { /* 이력은 검사 결과를 바꾸지 않는다 */ }
-  return { bundle, record, findings };
+  return { bundle, record, findings, prevLooks, musicAuto };
 }
 
 // 고칠 것은 「걸림」, 확인할 것은 「확인」으로 옮긴다. ⑳의 final-cut-<항목>은 최종본 검사의 그 항목과 같은 점검표 번호를 단다(흠갈래.json).
@@ -1463,36 +1474,65 @@ function 이력남기기(bundle, result, findings, files) {
     const code = String(f.code || '');
     const m = /^final-cut-(.+)$/.exec(code);
     const 번호 = m ? 이력.번호찾기('최종본검사', m[1]) : undefined;
-    // 까닭(「…판단」: …)은 글 끝에 붙는데 이력 글은 200자에서 잘린다 — 까닭을 글 앞으로 옮겨 흠 장부가 「까닭 있음」을 읽게 한다(설계 검토 GA10)
-    const m까닭 = /^(.*?) · (「[^」]*판단」: .*)$/.exec(String(f.message || ''));
-    const 글 = m까닭 ? `${m까닭[2]} · ${f.where} · ${m까닭[1]}` : `${f.where} · ${f.message}`;
+    // 까닭(「…판단」: …)은 글 끝에 붙는데 이력 글은 200자에서 잘린다 — 까닭을 글 앞으로 옮겨 흠 장부가 「까닭 있음」을 읽게 한다(설계 검토 GA10).
+    // 같은 셈을 화면 접기(tools/lib/경고정리.js 이력글)가 앞 실행 줄과 견줄 때 쓴다
+    const 글 = 경고정리.이력글(f);
     return { 규칙: code, ...(Number.isInteger(번호) ? { 번호 } : {}), 등급: f.level === FIX ? '걸림' : '확인', 글 };
   });
   이력.남기기({ 편: bundle.dir, 눈: '올리기전검사', 단계: '올리기 전', 결과: result === FIX ? '걸림' : result === LOOK ? '확인' : '통과', 끝코드: result === FIX ? 1 : 0,
-    판: 이력.지문([].concat(files || []).map((f) => `${f.경로}:${f.sha256 || f.바이트 || ''}`)), 걸림 });
+    판: 이력.지문(이력판조각(files)), 걸림 });
+}
+const 이력판조각 = (files) => [].concat(files || []).map((f) => `${f.경로}:${f.sha256 || f.바이트 || ''}`);
+
+// 검사할 영상들의 판 지문 — 검사이력 「판」과 같은 셈(파일마다 「<경로>:<sha256>」, 검사 차례대로). 영상을 다 읽어 해시하니 필요할 때만 부른다
+function 판지문계산(bundle, groups, posted) {
+  return 예외.판지문of(videoChecks(groups, { posted }).map(({ file }) => ({ 경로: 묶음.rel(bundle, file), sha256: 예외.파일해시(file) })));
+}
+
+// 편 폴더 → 지금 영상 판 지문(tools/예외적기.js --영상묶음). 게시결과로 이미 나간 판을 가르는 것까지 run과 같다
+function 영상판지문(dir) {
+  const bundle = 묶음.load(dir);
+  const posted = new Map();
+  try {
+    const rows = 묶음.readJson(path.join(bundle.dir, '게시', '게시결과.json')).판 || [];
+    for (const account of new Set(rows.map((p) => p && p.계정).filter(Boolean))) posted.set(account, 장부.rowOf(rows, account)?.상태);
+  } catch { /* 아직 없다 */ }
+  return 판지문계산(bundle, videoGroups(묶음.plates(bundle)), posted) || '';
 }
 
 function parseArgs(argv) {
-  const opts = { json: argv.includes('--json'), noSave: argv.includes('--저장안함'), skipLinks: argv.includes('--링크건너뛰기'), skipOcr: argv.includes('--글자인식건너뛰기'), skipAudioAudit: argv.includes('--오디오청취건너뛰기') };
+  const opts = { json: argv.includes('--json'), noSave: argv.includes('--저장안함'), skipLinks: argv.includes('--링크건너뛰기'), skipOcr: argv.includes('--글자인식건너뛰기'), skipAudioAudit: argv.includes('--오디오청취건너뛰기'),
+    skipMusicAuto: argv.includes('--음악층자동끔'), showAllWarnings: argv.includes('--경고모두') };
   const dirs = argv.filter((a) => !a.startsWith('--'));
   return { opts, dirs };
+}
+
+// 확인할 것 화면 줄 — 접기 정리가 무슨 까닭으로든 던지면 예전 꼴(「확인할 것 N」 + 줄마다 「  ? …」)로 찍는다. 끝 코드 · 「기록:」 줄은 이 밖에서 그대로
+function 확인할것찍기(record, findings, prevLooks, opts = {}, { 찍기 = console.log, 정리 = 경고정리 } = {}) {
+  let 줄들;
+  try { 줄들 = 정리.경고출력줄(findings.filter((f) => f && f.level === LOOK), prevLooks, { showAll: opts.showAllWarnings }); } catch { 줄들 = null; }
+  if (!Array.isArray(줄들)) 줄들 = [`확인할 것 ${record.확인할것.length}`, ...record.확인할것.map((x) => `  ? ${x}`)];
+  줄들.forEach((x) => 찍기(x));
 }
 
 async function main() {
   const { opts, dirs } = parseArgs(process.argv.slice(2));
   if (dirs.length !== 1) {
-    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기]');
+    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--음악층자동끔] [--경고모두]');
     process.exitCode = 2;
     return;
   }
-  const { bundle, record, findings } = await run(dirs[0], opts);
+  const { bundle, record, findings, prevLooks, musicAuto } = await run(dirs[0], opts);
   if (opts.json) console.log(JSON.stringify({ ...record, 항목: findings }, null, 2));
   else {
     console.log(`올리기 전 검사 · ${bundle.name} · ${record.결과}${opts.noSave ? '' : ' (준비.json 「검사」에 남김)'}`);
     for (const f of record.파일) console.log(`  영상 ${f.경로.split('/').slice(-2).join('/')} · ${f.길이}초 · ${f.해상도} · 평균 ${f.평균Mbps}Mbps · ${f.음량} LUFS / ${f.봉우리} dBFS · 정지 ${f.정지} · 끝 화면 ${f.끝화면 ?? '모름'}초 · 가장 긴 한 구성 ${f.한구성}초 · 소리 빈자리 ${f.소리빈자리 ? `${f.소리빈자리.합}초(최장 ${f.소리빈자리.최장}초)` : '모름'}`);
     if (record.목소리) console.log(`  목소리 줄 ${record.목소리.줄}개 · 최고 음높이 ${record.목소리.최고음높이 ?? '모름'}Hz · 잘린 줄 ${record.목소리.잘림}`);
+    if (musicAuto && musicAuto.ok) console.log('  배경음 층: 만료/누락 감지 → 음악층 자동 갱신 후 검사 완료');
+    else if (musicAuto && musicAuto.attempted) console.log(`  배경음 층: 자동 갱신 실패(${musicAuto.reason || '모름'}) — 기존 판정 유지`);
     if (record.고칠것.length) { console.log(`고칠 것 ${record.고칠것.length}`); record.고칠것.forEach((x) => console.log(`  ✗ ${x}`)); }
-    if (record.확인할것.length) { console.log(`확인할 것 ${record.확인할것.length}`); record.확인할것.forEach((x) => console.log(`  ? ${x}`)); }
+    // 확인할 것은 꼭 볼 것 · 새로 뜸 · 반복(접힘)으로 나눠 찍는다 — 화면 글만 바뀌고 record · 검사.json · 이력 · 끝 코드는 그대로(--경고모두로 예전 꼴)
+    if (record.확인할것.length) 확인할것찍기(record, findings, prevLooks, opts);
     console.log(`  기록: ${record.기록}`);
   }
   if (record.결과 === FIX) process.exitCode = 1;
@@ -1500,6 +1540,6 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
-module.exports = { run, videoGroups, videoChecks, landscapeReason, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
+module.exports = { run, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings,
   homageFindings, aestheticFindings, AESTHETIC_FROM, compositionLikeOriginal, stillLikeOriginal, gapFinding, SAFE };

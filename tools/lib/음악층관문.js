@@ -8,7 +8,9 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { FIX, LOOK } = require('./게시글규칙.js');
+const 예외 = require('./예외판단.js');   // 「음악꺼짐판단」과 통합 칸 「판단.음악꺼짐」(12-04)
 
 const 소리입력파일 = /\.(wav|mp3|m4a|aac|ogg|mp4|m4v|mov|webm)$/i;
 const 코드입력파일 = /\.(ts|tsx|js|jsx|mjs|cjs|json)$/i;
@@ -139,33 +141,108 @@ function 소리입력지문(편폴더) {
 
 const 초글 = (z) => `${z.시작.toFixed(2)}~${z.끝.toFixed(2)}초`;
 
+// 음악층.json 읽기 — 없거나 깨졌으면 null
+function 음악층읽기(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+// 잰 기록이 지금 소리 · 영상과 맞나 → 낡았으면 { message }, 맞으면 null(지문이 있으면 지문으로, 없으면 영상 수정 시각으로)
+function 낡음(r, bundle, videoFiles) {
+  const 기록지문 = typeof r.입력지문 === 'string' ? r.입력지문.trim() : '';
+  if (기록지문) {
+    const 지금지문 = 소리입력지문(bundle.dir);
+    if (!지금지문 || 지금지문 !== 기록지문) return { message: '음악층을 잰 뒤 소리 입력(장면 코드 · 소리 파일)이 바뀌었다 — 다시 잰다' };
+    return null;
+  }
+  const 만든때 = Date.parse(r.만든때 || '') || 0;
+  const 새영상 = videoFiles.filter((v) => { try { return fs.statSync(v).mtimeMs > 만든때 + 1000; } catch { return false; } });
+  if (새영상.length) return { message: `음악층을 잰 뒤 영상이 바뀌었다(${새영상.map((v) => path.basename(v)).join(', ')}) — 다시 잰다` };
+  return null;
+}
+
+// 자동 갱신 기본 실행 — tools/음악층.js는 꺼짐이 없으면 0, 꺼짐이 있으면 1(이때도 음악층.json을 쓴다), 오류면 2를 낸다
+function 음악층돌리기(dir) {
+  return spawnSync(process.execPath, [path.join(__dirname, '..', '음악층.js'), '--편', dir], { encoding: 'utf8', windowsHide: true, timeout: 20 * 60 * 1000 });
+}
+
+// 실행 결과 → { ok, reason, status }. 함수가 true/false를 돌려줘도 받는다(시험 — true는 끝 코드 0과 같다)
+function 실행판정(res) {
+  if (res === true) return { ok: true, reason: '', status: 0 };
+  if (!res || typeof res !== 'object') return { ok: false, reason: '실행 결과 없음', status: null };
+  if (res.error) return { ok: false, reason: String(res.error.message || res.error).slice(0, 120), status: null };
+  if (res.status === 0 || res.status === 1) return { ok: true, reason: '', status: res.status };
+  const 끝줄 = String(res.stderr || res.stdout || '').trim().split(/\r?\n/).pop() || '';
+  return { ok: false, reason: `끝 코드 ${res.status ?? res.signal ?? '모름'}${끝줄 ? ` — ${끝줄.slice(0, 100)}` : ''}`, status: res.status ?? null };
+}
+
+const 유한수 = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// 새로 잰 기록이 판정에 쓸 만한가 → 못 쓰면 까닭 글, 쓸 만하면 ''. status 1(꺼짐 있음)인데 꺼짐이 비었으면 어긋난 기록이다
+function 새기록거절(r, status, bundle, videoFiles) {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return '돌렸는데 게시/음악층.json이 없거나 깨졌다';
+  if (!Array.isArray(r.꺼짐) || !Array.isArray(r.낮음)) return '새 기록에 꺼짐 · 낮음 목록이 없다';
+  if (!유한수(r.바닥차)) return '새 기록에 바닥차 숫자가 없다';
+  const 자리꼴 = (z) => z && typeof z === 'object' && !Array.isArray(z) && 유한수(z.시작) && 유한수(z.끝) && z.시작 < z.끝;
+  if (!r.꺼짐.every((z) => 자리꼴(z) && 유한수(z.깊이))) return '새 기록의 꺼짐 자리 꼴이 틀렸다';
+  if (!r.낮음.every(자리꼴)) return '새 기록의 낮음 자리 꼴이 틀렸다';
+  if (status === 1 && !r.꺼짐.length) return '끝 코드 1(꺼짐 있음)인데 새 기록에 꺼짐이 없다';
+  // 지금 소리 입력 지문을 잴 수 있으면 새 기록도 같은 지문을 들고 있어야 한다 — 입력지문 없는 가짜 기록이 mtime 비교로 통과하지 않게
+  const 지금지문 = bundle && bundle.dir ? 소리입력지문(bundle.dir) : null;
+  if (지금지문 && (typeof r.입력지문 !== 'string' || r.입력지문.trim() !== 지금지문)) return '새 기록의 입력지문이 지금 소리 입력과 다르거나 없다';
+  if (낡음(r, bundle, videoFiles)) return '새로 잰 기록도 지금 소리 · 영상과 안 맞는다';
+  return '';
+}
+
 // ⑲ 올리기 전 검사 — bundle = { dir, name, prep }, videoFiles = 그 편 영상 판(재고 나서 다시 렌더했는지 본다)
-function musicLayerFindings(bundle, videoFiles) {
+// opts(12-04 경량화 ①): autoRefresh true일 때만(기본 false — 읽기만 하는 호출자는 디스크에 쓰지 않는다. tools/올리기전검사.js만 켠다)
+//   잰 기록이 없거나(11-09부터 만든 편) 낡았으면 tools/음악층.js를 한 번 돌려 새로 잰 뒤 같은 판정을 그대로 한다.
+//   noSave(--저장안함) · 환경 변수 SYNK_음악층자동=끔이면 돌리지 않는다. node --test 안에서는 autoRun을 준 시험만 돌린다.
+//   새 기록은 꼴 · 끝 코드 · 신선함을 다 통과할 때만 쓴다. 못 쓰면 처음 읽은 기록 그대로 판정한다 — 고칠 것 글은 한 글자도 바뀌지 않고
+//   실패 까닭은 onAutoRefresh({ attempted, ok, reason, error })로만 넘긴다(화면 한 줄은 tools/올리기전검사.js가 찍는다).
+//   돌려주는 값은 예전처럼 findings 배열이다.
+function musicLayerFindings(bundle, videoFiles, opts = {}) {
+  const { autoRefresh = false, noSave = false, autoRun = null, onAutoRefresh = null } = opts || {};
   const findings = [];
   const add = (level, code, message) => findings.push({ level, code, where: '배경음 층', message });
   if (!음악파일(bundle.dir)) return findings; // Remotion 음악 파일이 없는 편(진행자 편 · 그림 편)은 묻지 않는다
-  const 글칸 = (k) => (typeof bundle.prep[k] === 'string' ? bundle.prep[k].trim() : '');
+  const prep = 예외.펼침(bundle.prep || {}, bundle.판지문);
+  const 글칸 = (k) => (typeof prep[k] === 'string' ? prep[k].trim() : '');
   const 판단 = 글칸('음악꺼짐판단'), 못함 = 글칸('음악층못함');
   const file = path.join(bundle.dir, '게시', '음악층.json');
-  let r = null;
-  try { r = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* 없다 */ }
+  const day = (String(bundle.name || path.basename(bundle.dir)).match(/_(\d{8})$/) || [])[1];
+  const r0 = 음악층읽기(file);
+  let r = r0;
+  const 필요 = r0 ? Boolean(낡음(r0, bundle, videoFiles)) : Boolean(!못함 && day && day >= LAYER_FROM);
+  const 돌려도됨 = autoRefresh === true && String(process.env.SYNK_음악층자동 || '') !== '끔' && !noSave
+    && (typeof autoRun === 'function' || !process.env.NODE_TEST_CONTEXT);
+  if (필요 && 돌려도됨) {
+    let 판 = { ok: false, reason: '', status: null };
+    let error = null;
+    // 돌리기 전 원본 바이트 — 실패 · 거절이면 되돌려, 거절된 기록이 다음 실행에서 「처음 읽은 기록」으로 통과하지 않게 한다
+    let r0Raw = null;
+    try { r0Raw = fs.existsSync(file) ? fs.readFileSync(file) : null; } catch { r0Raw = null; }
+    try { 판 = 실행판정((typeof autoRun === 'function' ? autoRun : 음악층돌리기)(bundle.dir)); } catch (e) { error = e; 판 = { ok: false, reason: String(e && e.message || e).slice(0, 120), status: null }; }
+    if (판.ok) {
+      const rNew = 음악층읽기(file);
+      const 거절 = 새기록거절(rNew, 판.status, bundle, videoFiles);
+      if (거절) 판 = { ...판, ok: false, reason: 거절 };
+      else r = rNew;   // 검증을 다 통과한 새 기록만 쓴다 — 못 쓰면 r0 그대로(낡은 r0의 stale · drop이 사라지지 않는다)
+    }
+    if (!판.ok) {
+      try {
+        if (r0Raw) fs.writeFileSync(file, r0Raw);
+        else fs.rmSync(file, { force: true });
+      } catch { /* 되돌리기 실패는 판정을 바꾸지 않는다 — r0 그대로 판정 */ }
+    }
+    if (typeof onAutoRefresh === 'function') { try { onAutoRefresh({ attempted: true, ok: 판.ok, reason: 판.reason, error }); } catch { /* 알림은 판정을 바꾸지 않는다 */ } }
+  }
   if (!r) {
-    const day = (String(bundle.name || path.basename(bundle.dir)).match(/_(\d{8})$/) || [])[1];
     if (못함) add(LOOK, 'music-layer-skipped', `음악층을 못 쟀다 — 「음악층못함」: ${못함}`);
     else if (day && day >= LAYER_FROM) add(FIX, 'music-layer-missing', '음악만 잰 기록이 없다(11-09부터 만든 편) — node tools/음악층.js --편 <편 폴더>. 못 재면 준비.json 「음악층못함」에 까닭');
     return findings;
   }
-  const 기록지문 = typeof r.입력지문 === 'string' ? r.입력지문.trim() : '';
-  if (기록지문) {
-    const 지금지문 = 소리입력지문(bundle.dir);
-    if (!지금지문 || 지금지문 !== 기록지문) {
-      add(FIX, 'music-layer-stale', '음악층을 잰 뒤 소리 입력(장면 코드 · 소리 파일)이 바뀌었다 — 다시 잰다');
-    }
-  } else {
-    const 만든때 = Date.parse(r.만든때 || '') || 0;
-    const 새영상 = videoFiles.filter((v) => { try { return fs.statSync(v).mtimeMs > 만든때 + 1000; } catch { return false; } });
-    if (새영상.length) add(FIX, 'music-layer-stale', `음악층을 잰 뒤 영상이 바뀌었다(${새영상.map((v) => path.basename(v)).join(', ')}) — 다시 잰다`);
-  }
+  const 낡은 = 낡음(r, bundle, videoFiles);
+  if (낡은) add(FIX, 'music-layer-stale', 낡은.message);
   const 꺼짐 = Array.isArray(r.꺼짐) ? r.꺼짐 : [];
   if (꺼짐.length) {
     const 글 = 꺼짐.map((z) => `${초글(z)} ${z.깊이}dB`).join(' · ');
@@ -177,4 +254,4 @@ function musicLayerFindings(bundle, videoFiles) {
   return findings;
 }
 
-module.exports = { 꺼짐찾기, 낮음찾기, 재기, 음악파일, 소리입력지문, musicLayerFindings, 가운데, 기준, LAYER_FROM, 칸 };
+module.exports = { 꺼짐찾기, 낮음찾기, 재기, 음악파일, 소리입력지문, musicLayerFindings, 음악층돌리기, 실행판정, 새기록거절, 가운데, 기준, LAYER_FROM, 칸 };
