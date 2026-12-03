@@ -141,9 +141,9 @@
       "acquisitionMethod": "existing-account-renamed-by-user-from-xi01music",
       "loginVerifiedAt": "2026-11-16",
       "egoProfile": "Profile 16",
-      "egoProfileNote": "2026-11-16 ego 「IG synk.jp」(Profile 16)를 이 계정 하나만 쓰려고 새로 만들고 유호님이 로그인하셨다 — 프로필 편집 화면에서 @synk.jp · SYNK LAB Japan 확인. Profile 5의 인스타 웹은 여러 계정이 섞여 전환할 때마다 비밀번호가 들었다(11-12 · 11-15).",
-      "publisher": "manual-only",
-      "connection": "workspace-meta-insights-connected-2026-11-20-posting-web",
+      "egoProfileNote": "2026-11-16 ego 「IG synk.jp」(Profile 16)를 이 계정 하나만 쓰려고 새로 만들고 유호님이 로그인하셨다 — 프로필 편집 화면에서 @synk.jp · SYNK LAB Japan 확인. Profile 5의 인스타 웹은 여러 계정이 섞여 전환할 때마다 비밀번호가 들었다(11-12 · 11-15). 2026-12-03 Profile 16에서 작업실 로그인 후 Meta 직접 게시 권한 동의 및 자동 게시 활성화를 완료했다.",
+      "publisher": "direct-after-connection",
+      "connection": "workspace-meta-direct-publishing-and-insights-connected-2026-12-03",
       "profileStatus": "name-bio-link-in-bio-avatar-owner-profile-verified-2026-11-16",
       "publicProfileComplete": true,
       "publicBioVerifiedAt": "2026-11-16",
@@ -169,7 +169,7 @@
       "dailyFormatsFrom": {
         "노래": "미정"
       },
-      "postRoute": "instagram-web",
+      "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
       "metricsRoute": "server",
