@@ -428,7 +428,7 @@ test('판만들기 상한: 본문 전체 JSON.stringify({version:2,generatedAt,r
   const { 줄만들기 } = await 부르기('lib/판만들기.mjs');
   const 다음줄 = 줄만들기(큰카드들.find((c) => !큰.rows.some((r) => r.id === c.id)));
   assert.ok(크기 + 1 + Buffer.byteLength(JSON.stringify(다음줄), 'utf8') > 1_450_000, '한 줄 더 넣으면 넘는 데서 끊었다');
-  assert.ok(크기 <= 워크스페이스.COLLECTED_LIMITS.bytes);
+  assert.ok(크기 <= 워크스페이스.COLLECTED_LIMITS.pushBytes, '수집 서버 2판 한도(1판 한도 bytes는 PC 수집 도구 몫이라 더 작다)');
   for (const row of 큰.rows) assert.equal(row.facts.length, 16, '사실은 16칸까지');
   const 받음2 = service.pushBoard(토큰, 'contest', { version: 2, generatedAt: iso(now + 1000), rows: 큰.rows });
   assert.deepEqual([받음2.stored, 받음2.contentHash === 받음2.receivedHash], [true, true]);

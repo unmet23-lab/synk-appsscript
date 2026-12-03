@@ -214,19 +214,20 @@ test('--점검 — 완비 편은 빠짐 0, 그림 · 목소리 · 판본 글 칸
     assert.equal(r.ready, 2);
     assert.equal(r.missing, 3);
 
-    // 명령줄 — --json과 글
-    const run = (...more) => spawnSync(process.execPath, [TOOL, '--점검', '--폴더', root, '--원장', 원장, ...more], { encoding: 'utf8' });
+    // 명령줄 — --json과 글. --자산으로 임시 뿌리를 줘 저장소의 인사카드 미디어(편별 · 조판)를 열지 않는다(CI 희소 체크아웃에 없다)
+    const run = (...more) => spawnSync(process.execPath, [TOOL, '--점검', '--폴더', root, '--원장', 원장, '--자산', greetRoot, ...more], { encoding: 'utf8' });
     const json = run('--json');
     assert.equal(json.status, 0, json.stderr);
     const parsed = JSON.parse(json.stdout);
     assert.deepEqual(parsed.activeKeys, ['MX']);
     assert.equal(parsed.items.length, 5);
+    assert.equal(parsed.items.find((x) => x.piece === 'LAB_완비_mn_20261201').archiveReady, true, '--점검도 --자산의 편별 보관을 본다');
     const text = run();
     assert.equal(text.status, 0, text.stderr);
     assert.match(text.stdout, /활성 인사 키 MX/);
     assert.match(text.stdout, /✗ LAB_빠짐_mn_20261202 MX — 빠진 파일 MX\.wav · pop\.wav · 빈 칸 _원문\.hello\n {3}→ node tools\/인사카드자동\.js --편 /);
     assert.match(text.stdout, /인사 없는 옛 편 1 건너뜀/);
-    const 한편 = spawnSync(process.execPath, [TOOL, '--점검', '--편', path.join(root, 'LAB_옛편_mn_20261031'), '--원장', 원장, '--json'], { encoding: 'utf8' });
+    const 한편 = spawnSync(process.execPath, [TOOL, '--점검', '--편', path.join(root, 'LAB_옛편_mn_20261031'), '--원장', 원장, '--자산', greetRoot, '--json'], { encoding: 'utf8' });
     assert.equal(한편.status, 0, 한편.stderr);
     assert.deepEqual(JSON.parse(한편.stdout).items, [], '옛 편 하나만 줘도 건너뛴다');
     const 틀린키 = run('--키', 'XX');
@@ -343,7 +344,7 @@ test('buildGreeting 미리보기 — 파일을 쓰지 않고 글자 · 단계 ·
     assert.equal(j.text.hello, '¡Gyeseyo,');
     assert.equal(j.execute, false);
     assert.ok(!fs.existsSync(tmp));
-    const 모자람 = spawnSync(process.execPath, [TOOL, '--편', dir, '--키', 'MX', '--말', '계세요'], { encoding: 'utf8' });
+    const 모자람 = spawnSync(process.execPath, [TOOL, '--편', dir, '--키', 'MX', '--말', '계세요', '--자산', assetRoot], { encoding: 'utf8' });
     assert.equal(모자람.status, 2);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -693,7 +694,7 @@ test('--점검 제안값(GB6) — 대상 키의 판본 글(US.json 「언니」)
     assert.deepEqual(인사.제안값(dir, 'US'), { word: '언니', romanized: 'Unnie', original: '언니' });
     assert.equal(인사.제안값(dir, 'AU').word, '오빠');
     assert.match(인사.제작명령(dir, 'US'), /--말 "언니" --로마자 "Unnie"/, '제작명령도 기본으로 대상 키부터 본다(판본할일.js가 쓴다)');
-    const cli = spawnSync(process.execPath, [TOOL, '--점검', '--편', dir, '--원장', 원장, '--키', 'US'], { encoding: 'utf8' });
+    const cli = spawnSync(process.execPath, [TOOL, '--점검', '--편', dir, '--원장', 원장, '--키', 'US', '--자산', greetRoot], { encoding: 'utf8' });
     assert.equal(cli.status, 0, cli.stderr);
     assert.match(cli.stdout, /--키 US --말 "언니" --로마자 "Unnie" --실행/);
 
@@ -728,7 +729,7 @@ test('buildGreeting --실행 사전 검증(GB7 · CB2) — 판본 글 · MN.json
     assert.deepEqual(fs.readFileSync(jsonPath), 전);
     // 미리보기는 막힘으로 보이고 명령줄은 종료 2(미리보기라 유료 호출 없음)
     assert.match(인사.buildGreeting({ ...opts, execute: false }, deps).problems.join(' · '), /coverAt/);
-    const cli = spawnSync(process.execPath, [TOOL, '--편', dir, '--키', 'MX', '--말', '계세요', '--로마자', 'Gyeseyo', '--임시', tmp], { encoding: 'utf8' });
+    const cli = spawnSync(process.execPath, [TOOL, '--편', dir, '--키', 'MX', '--말', '계세요', '--로마자', 'Gyeseyo', '--임시', tmp, '--자산', assetRoot], { encoding: 'utf8' });
     assert.equal(cli.status, 2, cli.stderr);
     assert.match(cli.stdout, /막힘 .*coverAt/);
 
@@ -818,7 +819,7 @@ test('--점검 버린 편(CB3) — 준비.json 상태가 「버림…」인 편�
     const r = 인사.점검({ 폴더: root, 원장, greetRoot: path.join(root, '인사카드') });
     assert.equal(r.pieces, 1);
     assert.deepEqual(r.items.map((x) => x.piece), ['LAB_산_mn_20261201']);
-    const cli = spawnSync(process.execPath, [TOOL, '--점검', '--폴더', root, '--원장', 원장], { encoding: 'utf8' });
+    const cli = spawnSync(process.execPath, [TOOL, '--점검', '--폴더', root, '--원장', 원장, '--자산', path.join(root, '인사카드')], { encoding: 'utf8' });
     assert.equal(cli.status, 0, cli.stderr);
     assert.doesNotMatch(cli.stdout, /LAB_버린/);
   } finally {
@@ -878,6 +879,7 @@ test('pop.wav만 빠짐(GB9) — runtimeReady는 거짓, 점검은 다시 굽지
       원장: { accounts: { 'lab-mx-youtube': { countryCode: 'MX', language: 'es-MX' } } },
       원본들: new Map([[piece, { 형식: '이야기', 쓸날: '2026-12-01', 멈춤: false, 예비: false }]]),
       폴더: root,
+      인사점검: (d, k) => 인사.inspectGreeting(d, k, { greetRoot }), // 저장소 인사카드/편별을 재지 않는다
     });
     assert.equal(out.줄.length, 1);
     assert.equal(out.줄[0].인사카드없음, true);

@@ -113,11 +113,22 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # npm이 내려받은 꾸러미(~/.npm)만 재사용한다(wide-tests.yml과 같은 방식). node_modules는 아래 「install deterministic
+          # build dependencies」가 매번 lock대로 npm ci로 새로 만들고, 꾸러미마다 lock의 integrity를 다시 잰다.
+          cache: npm
+          cache-dependency-path: |
+            SYNK-appsscript/package-lock.json
+            SYNK-appsscript/experiences/synk-account/package-lock.json
+            SYNK-appsscript/packages/atlas/package-lock.json
       # The required subtitle/final-video tests execute Pillow, NumPy, OpenCV and ffmpeg.
       # Use the same hash-pinned Python wheels as the conditional media runner.
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
+          # pip이 내려받은 휠(pip cache dir)만 재사용한다. 휠 목록은 아래 단계가 $RUNNER_TEMP에 그때 쓰는 파일이라 이 워크플로
+          # 파일로 키를 잡는다(핀이 바뀌면 새 캐시). 캐시에서 꺼낸 휠도 --require-hashes가 해시를 다시 재고 맞지 않으면 멈춘다.
+          cache: pip
+          cache-dependency-path: SYNK-appsscript/.github/workflows/syntax-check.yml
       - name: install media and XLSX test dependencies
         run: |
           bash tools/ci-install-ffmpeg.sh

@@ -17,6 +17,18 @@ const 문밖 = new Map([
   ['tools/learning-blind/providers.mjs', '사람이 OPENAI_API_KEY를 직접 준 실행만 부른다 — 이 PC에 그 값을 두지 않는다'],
 ]);
 const 남의코드 = /^\.claude\/skills\/last30days\//; // 내려받은 조사 스킬 — 키를 환경에서만 받는다
+// 주소를 부르지 않고 codex 구독 로그인 토큰(JWT)의 클레임 이름으로만 그 글자를 쓰는 파일. 늘리려면 까닭을 적는다.
+// 면제가 아니다: 클레임 자리(claims['https://api.openai.com/profile'])를 지운 뒤에도 api.openai.com이 한 글자라도 남으면 다시 걸린다.
+const 클레임만 = new Map([
+  ['tools/수집서버/설치.mjs', 'PC에서 받은 codex 기기 로그인 id_token의 메일 클레임만 읽고, OPENAI_API_KEY · CODEX_API_KEY는 지우거나 거부한다'],
+]);
+const 클레임자리 = /\bclaims\[\s*(['"])https:\/\/api\.openai\.com\/profile\1\s*\]/g;
+
+function 클레임만쓴다(파일, 글) {
+  if (!클레임만.has(파일)) return false;
+  const 남은 = 글.replace(클레임자리, '');
+  return 남은 !== 글 && !남은.includes('api.openai.com');
+}
 
 // 시험 안에서 문이 빠지면 실제 API로 나가지 않도록, 있지도 않은 키 파일을 물려 키 읽기에서 먼저 넘어지게 한다.
 function 막는환경(더 = {}) {
@@ -33,8 +45,26 @@ test('실제 OpenAI 주소를 적은 코드는 모두 크레딧 문을 지난다
   const 파일들 = 나옴.split('\n').filter(Boolean);
   assert.ok(파일들.includes('tools/lib/오픈AI키.mjs'), '문 자체가 목록에 있어야 훑기가 돈 것이다');
   const 샌다 = 파일들.filter((f) => !문밖.has(f) && !남의코드.test(f))
-    .filter((f) => !문.test(fs.readFileSync(path.join(저장소, f), 'utf8')));
+    .filter((f) => {
+      const 글 = fs.readFileSync(path.join(저장소, f), 'utf8');
+      return !문.test(글) && !클레임만쓴다(f, 글);
+    });
   assert.deepEqual(샌다, [], '이 파일들이 크레딧 문 없이 실제 OpenAI를 부른다 — tools/lib/오픈AI키.mjs를 거치거나 받아쓰기 용도인지 먼저 정한다');
+});
+
+test('JWT 클레임 이름만 쓰는 파일도 실제 OpenAI 주소가 하나라도 더 붙으면 다시 걸린다', () => {
+  const 파일 = 'tools/수집서버/설치.mjs';
+  const 글 = fs.readFileSync(path.join(저장소, 파일), 'utf8');
+  if (글.includes('api.openai.com')) {
+    assert.ok(클레임만쓴다(파일, 글), `${파일}은 지금 클레임 이름 말고는 api.openai.com을 쓰지 않는다`);
+  }
+  const 견본 = "const mail = claims.email || claims['https://api.openai.com/profile']?.email;\n";
+  assert.equal(클레임만쓴다(파일, 견본), true, '클레임 자리만 있는 견본은 통과한다');
+  assert.equal(클레임만쓴다(파일, `${견본}await fetch('https://api.openai.com/v1/responses', { method: 'POST' });\n`), false, '다른 경로를 부르면 걸린다');
+  assert.equal(클레임만쓴다(파일, `${견본}const base = 'https://api.openai.com/profile';\n`), false, '같은 글자라도 클레임 자리 밖이면 걸린다');
+  assert.equal(클레임만쓴다(파일, 견본.replace(클레임자리, "claims['https://api.openai.com/v1']")), false, '클레임 이름이 바뀌어도 걸린다');
+  assert.equal(클레임만쓴다('tools/목록에없는.mjs', 견본), false, '목록에 없는 파일은 클레임만으로 지나지 못한다');
+  assert.equal(클레임만쓴다(파일, 견본.replace(클레임자리, 'claims.profile')), false, '클레임 자리가 없어지면 이 목록으로 지나지 않는다');
 });
 
 for (const [도구, 인자] of [
