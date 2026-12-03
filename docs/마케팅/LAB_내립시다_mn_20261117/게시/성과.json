@@ -235,6 +235,17 @@
         }
       },
       {
+        "계정": "lab-vn-tiktok",
+        "채널": "틱톡 @synklab.vn",
+        "주소": "https://www.tiktok.com/@synklab.vn/video/7714227476263750932?utm_campaign=tt4d_open_api&utm_source=sbawa7xabwj54nyv5i",
+        "형식": "tiktok-video",
+        "게시": "2026-12-03T06:00:00.000Z",
+        "훅": null,
+        "역할": "육성",
+        "시점": {},
+        "화면필요": []
+      },
+      {
         "계정": "lab-th-tiktok",
         "채널": "틱톡 @synklab.th",
         "주소": "https://www.tiktok.com/@synklab.th/video/7712844295459425542?utm_campaign=tt4d_open_api&utm_source=sbawa7xabwj54nyv5i",
@@ -297,9 +308,36 @@
             "판정": "보통",
             "다음": null,
             "까닭": null
+          },
+          "72시간": {
+            "관측": "2026-12-03T06:00:51.010Z",
+            "지표": {
+              "views": 0,
+              "likes": 0,
+              "comments": 0,
+              "shares": 0
+            },
+            "평소대비": {
+              "배수": null,
+              "중앙값": 0,
+              "편수": 9,
+              "기준": "앞선 편 같은 나이"
+            },
+            "위치": {
+              "조회": "보통 · 9편",
+              "좋아요": "보통 · 9편",
+              "댓글": "보통 · 9편",
+              "공유": "보통 · 9편"
+            },
+            "판정": "보통",
+            "다음": null,
+            "까닭": null
           }
         },
-        "화면필요": []
+        "화면필요": [
+          "평균 시청",
+          "완주율"
+        ]
       },
       {
         "계정": "lab-tiktok",
@@ -399,6 +437,17 @@
             "completionRatePct": 27.2
           }
         }
+      },
+      {
+        "계정": "lab-vn-youtube",
+        "채널": "유튜브 @synklabvietnam",
+        "주소": "https://www.youtube.com/watch?v=OD15X9Lbv54",
+        "형식": "youtube-shorts",
+        "게시": "2026-12-03T06:00:18.000Z",
+        "훅": null,
+        "역할": "육성",
+        "시점": {},
+        "화면필요": []
       },
       {
         "계정": "lab-ph-youtube",
