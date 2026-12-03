@@ -825,12 +825,33 @@ internal static class SignalInstallerTests
                     try
                     {
                         var order = new List<string>();
+                        // A running image can still be renamed; only the installer's live
+                        // read handle should make this operation fail during the hash join.
+                        foreach (string file in new[] { exe, archive })
+                        {
+                            string renamed = file + ".rename-control";
+                            File.Move(file, renamed);
+                            File.Move(renamed, file);
+                        }
                         Action before = delegate { order.Add("hashing"); }, after = delegate { order.Add("hashed"); };
                         Func<string> join = delegate {
                             Assert(order.SequenceEqual(new[] { "hashing", "hashed" }), "Waiting for the wrapper serialized the installed hashes.");
                             order.Add("joined");
                             foreach (string file in new[] { exe, archive })
-                                Assert(InstallerEngine.IsTemporaryFileLock(Caught(delegate { using (File.OpenWrite(file)) { } })), "The installed file could change while waiting for the wrapper.");
+                            {
+                                string renamed = file + ".during-join";
+                                try {
+                                    Assert(InstallerEngine.IsTemporaryFileLock(Caught(delegate { File.Move(file, renamed); })), "The installed name was not protected: " + file);
+                                } finally {
+                                    if (File.Exists(renamed)) File.Move(renamed, file);
+                                }
+                                Assert(InstallerEngine.IsTemporaryFileLock(Caught(delegate { File.Delete(file); })), "The installed file could be removed: " + file);
+                            }
+                            // Writing an executing image is already denied by Windows. The archive
+                            // specifically tests that the installer declines another writer's access.
+                            Assert(InstallerEngine.IsTemporaryFileLock(Caught(delegate {
+                                using (File.Open(archive, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { }
+                            })), "The installed archive permitted writing while waiting for the wrapper.");
                             return wrapperHash;
                         };
                         using (var accepted = early.TryPrepareBeforeWindow(caller.Id, nonce, join, before, after))
@@ -1958,9 +1979,21 @@ internal static class SignalInstallerTests
         };
         using (var helper = Process.Start(start))
         {
-            Task<string> diagnostics = helper.StandardError.ReadToEndAsync();
-            helper.WaitForExit();
-            Assert(helper.ExitCode == 0, "Missing-font integration check failed: " + diagnostics.GetAwaiter().GetResult());
+            var diagnostics = new StringBuilder();
+            helper.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs error) {
+                if (error.Data != null) lock (diagnostics) {
+                    diagnostics.AppendLine(error.Data);
+                    Monitor.PulseAll(diagnostics);
+                }
+            };
+            helper.BeginErrorReadLine();
+            // The parameterless overload also waits for pipe EOF, which a descendant may retain.
+            while (!helper.WaitForExit(Patience)) { }
+            if (helper.ExitCode == 0) return;
+            lock (diagnostics) {
+                if (diagnostics.Length == 0) Monitor.Wait(diagnostics, 500);
+                throw new InvalidOperationException("Missing-font integration check failed (exit " + helper.ExitCode + "). " + diagnostics);
+            }
         }
     }
 

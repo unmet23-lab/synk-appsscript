@@ -769,12 +769,14 @@ namespace Synk.SignalInstaller
                     }
                     return hash;
                 };
+                // Only the serial fallback waits here. Keep that wait out of its validation interval.
+                string serialHash = beforeWindow ? null : checkedWrapper();
                 Trace("validation", "start");
                 Action afterHash = trace ? (Action)delegate { Trace("installedHash", "end"); } : null;
                 Action beforeHash = trace ? (Action)delegate { Trace("validation", "end"); Trace("installedHash", "start"); } : null;
                 AutomaticUpdateSession session = beforeWindow
                     ? engine.TryPrepareBeforeWindow(ParentId, Token, checkedWrapper, beforeHash, afterHash)
-                    : engine.PrepareAutomaticUpdate(ParentId, Token, checkedWrapper(), beforeHash, afterHash);
+                    : engine.PrepareAutomaticUpdate(ParentId, Token, serialHash, beforeHash, afterHash);
                 if (session == null) return null;
                 Timing.InstalledHashMs = session.InstalledHashMilliseconds;
                 return session;
