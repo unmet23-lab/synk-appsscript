@@ -115,7 +115,7 @@ function 진행중작업(c) {
  * 경로들을 주면 그 안만 본다. 꺼낸 경로 목록을 돌려준다.
  */
 function 가린자리꺼내기(git, 경로들) {
-  const 켜짐 = git.돌리기(['config', '--get', 'core.sparseCheckout'], { 허용: null });
+  const 켜짐 = git.돌리기(['config', '--bool', '--get', 'core.sparseCheckout'], { 허용: null });
   if (String(켜짐.stdout).trim() !== 'true') return [];
   const 범위 = 경로들 ? ['--', ...경로들] : [];
   const 꺼낼 = git(['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', ...범위]).toString('utf8')
@@ -1925,7 +1925,7 @@ async function 가볍게(옵션 = {}) {
     const c = 맥락(옵션);
     if (c.공용) throw new 멈춤('공용 작업본은 가볍게 하지 않는다 — 예약 작업이 그 파일을 읽는다. 워크트리에서만 쓴다');
     const { git } = c;
-    const 켜짐 = git.돌리기(['config', '--get', 'core.sparseCheckout'], { 허용: null });
+    const 켜짐 = git.돌리기(['config', '--bool', '--get', 'core.sparseCheckout'], { 허용: null });
     const 지금켜짐 = String(켜짐.stdout).trim() === 'true';
     if (옵션.되살림) {
       if (!지금켜짐) return { 결과: '되살림', 이유: '이미 전체 작업본이다' };

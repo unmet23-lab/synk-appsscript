@@ -9,6 +9,9 @@
  * 그 폴더가 필요한 작업은 `node tools/바로올리기.js 가볍게 --되살림 <폴더> --실행`으로 그 폴더만 꺼낸다.
  * D:의 Claude 세션 사본(`D:/SYNK-worktrees/SYNK-appsscript/…`)과 Claude Code가 세션 안에서 만드는 사본(EnterWorktree · 에이전트 격리, 가지 worktree-*)은
  * 제작 품질 때문에 전체로 둔다(결정 11-04 · 12-01).
+ * 12-04: `.claude/worktrees`의 예약 사본(sched-<작업>-MMDD-HHmm)은 비영상 오리진 넷(sched-origin-plan|chief|build-* · sched-session-retro-*)만 빼고, 영상 예약 사본(sched-synk-daily-* 등)은 전체로 둔다.
+ *   예약 이름 사본은 공용 작업본의 .claude/worktrees 바로 아래만 본다(다른 자리의 같은 이름 수동 사본은 그대로). 경량 부모에서 파생돼 sparse 설정을 물려받은
+ *   영상 예약 사본은 D: Claude 사본처럼 곧바로 되살린다. 비영상 오리진 사본을 가볍게 하면 그 git 폴더에 synk-light-done 표식을 남긴다(예약사본.js 들기가 읽는다).
  *
  *   node tools/새워크트리가볍게.js --설치   공용 .git/hooks/post-checkout을 tools/git훅/post-checkout으로 깐다
  *   node tools/새워크트리가볍게.js --상태   훅이 깔렸는지와 최근 기록 다섯 줄
@@ -37,9 +40,41 @@ function git(폴더, args) {
 
 /** 세션이 만든 가볍게 대상 워크트리 자리인가: …/.claude/worktrees/<이름> · …/.codex/worktrees/<이름>/… · D:/SYNK-worktrees/codex/<이름>[/<하위>] (12-01 유호님 「1+2단계」).
  * D: 드라이브 뿌리의 `D:/SYNK-worktrees/codex`만 잡는다(`C:/SYNK-worktrees/codex/…` · `Documents/SYNK-worktrees/codex/…` 같은 수동 사본과 `D:/SYNK-worktrees/SYNK-appsscript/…` Claude D: 사본은 제외, GPT final GA4). */
-function 대상인가(폴더, { codexRoot } = {}) {
+const 예약사본이름 = /^sched-.+-\d{4}-\d{4}$/;
+const 비영상오리진사본 = /^sched-(?:origin-(?:plan|chief|build)|session-retro)-\d{4}-\d{4}$/;
+
+/** 폴더의 직계 부모가 공용 작업본(mainRoot)의 `.claude/worktrees`인가 — 대소문자는 가리지 않는다 */
+function 공용바로아래인가(폴더, mainRoot) {
+  const 부모 = path.dirname(path.resolve(String(폴더)));
+  return 부모.toLowerCase() === path.join(path.resolve(String(mainRoot)), '.claude', 'worktrees').toLowerCase();
+}
+
+/** 경로 끝 segment가 `/.claude/worktrees/<이름>`이고 `/.claude/worktrees/`가 한 번만 나올 때 그 이름, 아니면 null.
+ * 중첩(`…/.claude/worktrees/parent/.claude/worktrees/<이름>`)이나 `<이름>` 뒤 하위 폴더는 null이다(Astra P1 #1 3차). */
+function 클로드사본이름(p) {
+  // 정규식은 연달아 나오는 `/.claude/worktrees/.claude/worktrees/`의 가운데 `/`를 소비해 한 번으로 센다 — segment로 쪼개 센다
+  const segs = p.toLowerCase().split('/').filter(Boolean);
+  const 자리 = [];
+  for (let i = 0; i < segs.length - 1; i++) if (segs[i] === '.claude' && segs[i + 1] === 'worktrees') 자리.push(i);
+  if (자리.length !== 1 || segs.length !== 자리[0] + 3) return null;
+  return path.basename(p);
+}
+
+function 대상인가(폴더, { codexRoot, mainRoot } = {}) {
   const p = String(폴더).replace(/\\/g, '/').replace(/\/+$/, '');
-  if (/\/\.(claude|codex)\/worktrees\/[^/]+/i.test(p)) return true;
+  // 12-04: .claude/worktrees의 예약 사본은 비영상 오리진 넷만 — 영상 예약 사본(sched-synk-daily-lab-* 등)은 제작 품질 때문에 전체로 둔다.
+  // .claude/worktrees는 끝 segment만 본다 — 중첩된 .claude/worktrees나 <이름> 뒤 하위 폴더는 어느 이름이든 대상이 아니다(Astra P1 #1 3차).
+  // mainRoot를 주면 예약 이름은 그 공용 작업본의 .claude/worktrees 바로 아래만 — 다른 자리(C:/manual/.claude/worktrees/…)에 손으로 만든 같은 이름 사본은 아니다
+  if (/\/\.claude\/worktrees\//i.test(p)) {
+    const 이름 = 클로드사본이름(p);
+    if (!이름) return false;
+    if (예약사본이름.test(이름)) {
+      if (!비영상오리진사본.test(이름)) return false;
+      return mainRoot ? 공용바로아래인가(p, mainRoot) : true;
+    }
+    return true;
+  }
+  if (/\/\.codex\/worktrees\/[^/]+/i.test(p)) return true;
   if (codexRoot) {
     const base = String(codexRoot).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
     const low = p.toLowerCase();
@@ -67,6 +102,33 @@ function D클로드사본인가(폴더, { claudeRoot } = {}) {
   return /^d:\/SYNK-worktrees\/SYNK-appsscript\/[^/]+$/i.test(p);
 }
 
+/** .claude/worktrees 아래 영상 예약 사본(sched-synk-daily-lab-* · sched-synk-daily-synkbrief-* · sched-synk-daily-yuhobuilds-* · sched-synk-sns-final-check-* 등,
+ * 비영상 오리진 넷이 아닌 예약 이름)인가. mainRoot를 주면 그 공용 작업본의 .claude/worktrees 바로 아래만 본다. */
+function 영상예약사본인가(폴더, { mainRoot } = {}) {
+  const p = String(폴더).replace(/\\/g, '/').replace(/\/+$/, '');
+  const 이름 = 클로드사본이름(p);
+  if (!이름 || !예약사본이름.test(이름) || 비영상오리진사본.test(이름)) return false;
+  return mainRoot ? 공용바로아래인가(p, mainRoot) : true;
+}
+
+/** .claude/worktrees 바로 아래 비영상 오리진 예약 사본(sched-origin-plan|chief|build-* · sched-session-retro-*)인가 */
+function 비영상오리진예약인가(폴더) {
+  const p = String(폴더).replace(/\\/g, '/').replace(/\/+$/, '');
+  const 이름 = 클로드사본이름(p);
+  return Boolean(이름 && 비영상오리진사본.test(이름));
+}
+
+/** 가볍게 끝낸 비영상 오리진 사본의 1회 표식 — tools/예약사본.js 들기가 읽는다. 그 사본의 git 폴더 안이라 올라가지 않는다 */
+const 가볍게표식이름 = 'synk-light-done';
+
+function 가볍게표식쓰기(폴더) {
+  try {
+    const 깃폴더 = path.resolve(폴더, git(폴더, ['rev-parse', '--git-dir']));
+    fs.writeFileSync(path.join(깃폴더, 가볍게표식이름), `${JSON.stringify({ 시각: new Date().toISOString() })}\n`);
+    return true;
+  } catch (_) { return false; }   // 표식을 못 써도 훅은 git을 막지 않는다
+}
+
 function 공용git폴더(폴더) {
   return path.resolve(폴더, git(폴더, ['rev-parse', '--git-common-dir']));
 }
@@ -78,21 +140,25 @@ function 기록(폴더, 줄) {
 }
 
 /** 훅으로 불렸을 때. 늘 결과 객체를 돌려주고 던지지 않는다. */
-async function 훅(args, { cwd = process.cwd(), env = process.env, codexRoot, claudeRoot } = {}) {
+async function 훅(args, { cwd = process.cwd(), env = process.env, codexRoot, claudeRoot, 공용찾기 = 공용git폴더 } = {}) {
   const [앞] = args;
   if (env.SYNK_LIGHT_OFF) return { 결과: '끔' };
   if (!/^0+$/.test(String(앞 || ''))) return { 결과: '새 워크트리 아님' };
   let 폴더;
   try { 폴더 = git(cwd, ['rev-parse', '--show-toplevel']); } catch (e) { return { 결과: '건너뜀', 이유: e.message }; }
-  if (!대상인가(폴더, { codexRoot })) {
-    // 경량화된 Codex 사본에서 D: Claude 사본을 만들면 Git이 sparseCheckout 설정을 복사할 수 있어 즉시 되살린다(GPT final GA3 · final-r2 GA1).
+  let mainRoot;
+  // 공용 작업본을 모르면 승인 자리를 가릴 수 없다 — 경량화도 복원도 하지 않고 바로 건너뛴다(fail-closed, Astra P1 #2 3차)
+  try { mainRoot = path.dirname(공용찾기(폴더)); } catch (e) { return { 결과: '건너뜀', 이유: `공용 작업본을 찾지 못했다 — ${e.message}`, 폴더 }; }
+  if (!대상인가(폴더, { codexRoot, mainRoot })) {
+    // 경량화된 사본에서 D: Claude 사본이나 영상 예약 사본을 만들면 Git이 sparseCheckout 설정을 복사할 수 있어 즉시 되살린다(GPT final GA3 · final-r2 GA1 · Astra P1 #2).
     try {
-      if (D클로드사본인가(폴더, { claudeRoot })) {
+      const D클로드 = D클로드사본인가(폴더, { claudeRoot });
+      if (D클로드 || 영상예약사본인가(폴더, { mainRoot })) {
         const { 가볍게 } = require('./lib/git-publish-core.cjs');
-        const 켜짐 = (() => { try { return git(폴더, ['config', '--get', 'core.sparseCheckout']).trim() === 'true'; } catch (_) { return false; } })();
+        const 켜짐 = (() => { try { return git(폴더, ['config', '--bool', '--get', 'core.sparseCheckout']).trim() === 'true'; } catch (_) { return false; } })();
         if (켜짐) {
           const r = await 가볍게({ 저장소: 폴더, 되살림: true, 실행: true });
-          const 줄 = { 폴더, 결과: r.결과, 복원: 'D세션전체유지', ...(r.이유 ? { 이유: r.이유 } : {}) };
+          const 줄 = { 폴더, 결과: r.결과, 복원: D클로드 ? 'D세션전체유지' : '영상예약전체유지', ...(r.이유 ? { 이유: r.이유 } : {}) };
           기록(폴더, 줄);
           return 줄;
         }
@@ -107,7 +173,9 @@ async function 훅(args, { cwd = process.cwd(), env = process.env, codexRoot, cl
   } catch (e) {
     r = { 결과: '멈춤', 이유: e.message };
   }
-  const 줄 = { 폴더, 결과: r.결과, ...(r.이유 ? { 이유: r.이유 } : {}), ...(r.파일 != null ? { 파일: r.파일, 바이트: r.바이트 } : {}) };
+  // 비영상 오리진 사본은 1회 표식을 남긴다 — 뒤에 --되살림으로 꺼낸 미디어를 첫 예약사본.js 들기가 다시 빼지 않게(Astra P2 #1)
+  const 표식 = r.결과 === '가볍게 함' && 비영상오리진예약인가(폴더) ? 가볍게표식쓰기(폴더) : undefined;
+  const 줄 = { 폴더, 결과: r.결과, ...(r.이유 ? { 이유: r.이유 } : {}), ...(r.파일 != null ? { 파일: r.파일, 바이트: r.바이트 } : {}), ...(표식 !== undefined ? { 표식 } : {}) };
   기록(폴더, 줄);
   return 줄;
 }
@@ -170,4 +238,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { 훅, 설치, 상태, 대상인가, D클로드사본인가, main, 기록이름 };
+module.exports = { 훅, 설치, 상태, 대상인가, D클로드사본인가, 영상예약사본인가, main, 기록이름, 가볍게표식이름 };

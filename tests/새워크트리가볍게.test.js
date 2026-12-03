@@ -87,6 +87,160 @@ test('대상인가: 세션이 만든 워크트리 자리만(D: Codex 포함, D: 
   assert.equal(도구.대상인가('C:/Users/a/Documents/SYNK-worktrees/company-analytics-read-20261018'), false, '손으로 만든 작업트리');
 });
 
+test('대상인가: .claude/worktrees 예약 사본은 비영상 오리진 넷만, 영상 예약 사본은 전체 유지(12-04, Astra P1 #4)', () => {
+  const 자리 = 'C:/Users/a/Documents/SYNK-appsscript/.claude/worktrees';
+  for (const 이름 of ['sched-origin-plan-1204-0520', 'sched-origin-chief-1204-0600', 'sched-origin-build-1204-0700', 'sched-session-retro-1204-2300']) {
+    assert.equal(도구.대상인가(`${자리}/${이름}`), true, 이름);
+    assert.equal(도구.대상인가(`${자리}/${이름}/`.replace(/\//g, '\\')), true, `${이름} 역빗금 · 끝 빗금`);
+  }
+  for (const 이름 of ['sched-synk-daily-lab-1204-0700', 'sched-synk-daily-synkbrief-1204-0700', 'sched-synk-daily-yuhobuilds-1204-0700', 'sched-synk-sns-final-check-1204-0700', 'sched-origin-plan-x-1204-0520']) {
+    assert.equal(도구.대상인가(`${자리}/${이름}`), false, 이름);
+    assert.equal(도구.대상인가(`${자리}\\${이름}\\`.replace(/\//g, '\\')), false, `${이름} 역빗금`);
+  }
+  // 예약 이름이 아닌 세션 사본 · GPT 사본은 이전과 같다
+  assert.equal(도구.대상인가(`${자리}/gifted-ritchie-b43998`), true);
+  assert.equal(도구.대상인가(`${자리}/sched-worktree-move`), true, '예약 꼴(MMDD-HHmm)이 아닌 이름');
+  assert.equal(도구.대상인가('C:/Users/a/.codex/worktrees/sched-synk-daily-lab-1204-0700/SYNK-appsscript'), true, '.codex는 그대로');
+});
+
+test('훅: .claude/worktrees에 영상 예약 사본을 만들면 미디어가 그대로, 비영상 오리진 사본은 빠진다(12-04)', async (t) => {
+  const 판 = 새판(t);
+  assert.equal(도구.설치({ 저장소: 판.공용 }).결과, '깔았다');
+
+  for (const 이름 of ['sched-synk-daily-lab-1204-0700', 'sched-synk-sns-final-check-1204-0700']) {
+    const 영상 = 판.워크트리(`.claude/worktrees/${이름}`);
+    assert.equal(영상.status, 0, 영상.stderr);
+    assert.ok(다있나(영상.폴더), `${이름}: 영상 예약 사본은 전체 유지`);
+    assert.deepEqual(상태(영상.폴더), []);
+  }
+
+  const 오리진 = 판.워크트리('.claude/worktrees/sched-origin-plan-1204-0520');
+  assert.equal(오리진.status, 0, 오리진.stderr);
+  assert.ok(빠졌나(오리진.폴더), '비영상 오리진 사본은 빠진다');
+  assert.equal(fs.readFileSync(path.join(오리진.폴더, 'docs/남길.md'), 'utf8'), '남김\n');
+
+  const 기록 = 판.기록();
+  assert.deepEqual(기록.map((줄) => path.basename(줄.폴더)), ['sched-origin-plan-1204-0520'], JSON.stringify(기록));
+  assert.equal(기록[0].결과, '가볍게 함');
+});
+
+test('대상인가(mainRoot): 승인된 공용 작업본의 .claude/worktrees 바로 아래 비영상 오리진 사본만, 수동 자리의 같은 이름은 아니다(Astra P1 #1 · Fable P3 #4)', () => {
+  const mainRoot = 'C:/Users/a/Documents/SYNK-appsscript';
+  const 이름 = 'sched-origin-plan-1204-0520';
+  assert.equal(도구.대상인가(`${mainRoot}/.claude/worktrees/${이름}`, { mainRoot }), true, '승인된 자리');
+  assert.equal(도구.대상인가(`${mainRoot}\\.claude\\worktrees\\${이름}\\`.replace(/\//g, '\\'), { mainRoot: mainRoot.toUpperCase() }), true, '역빗금 · 끝 빗금 · 대소문자');
+  for (const 남 of [`C:/manual/.claude/worktrees/${이름}`, `D:/manual/.claude/worktrees/${이름}`, `${mainRoot}/sub/.claude/worktrees/${이름}`, `${mainRoot}/.claude/worktrees/${이름}/docs`])
+    assert.equal(도구.대상인가(남, { mainRoot }), false, 남);
+  assert.equal(도구.대상인가(`${mainRoot}/.claude/worktrees/sched-synk-daily-lab-1204-0700`, { mainRoot }), false, '영상 예약 사본은 mainRoot와 상관없이 제외');
+  // sched-* 가 아닌 세션 사본 · GPT 사본은 mainRoot를 줘도 이전과 같다
+  assert.equal(도구.대상인가('C:/elsewhere/.claude/worktrees/gifted-ritchie-b43998', { mainRoot }), true);
+  assert.equal(도구.대상인가('C:/Users/a/.codex/worktrees/job/SYNK-appsscript', { mainRoot }), true);
+  assert.equal(도구.대상인가('D:/SYNK-worktrees/codex/job-1', { mainRoot }), true);
+
+  assert.equal(도구.영상예약사본인가(`${mainRoot}/.claude/worktrees/sched-synk-daily-lab-1204-0700`, { mainRoot }), true);
+  assert.equal(도구.영상예약사본인가(`${mainRoot}/.claude/worktrees/sched-synk-sns-final-check-1204-0700`), true);
+  assert.equal(도구.영상예약사본인가(`C:/manual/.claude/worktrees/sched-synk-daily-lab-1204-0700`, { mainRoot }), false, '다른 자리');
+  assert.equal(도구.영상예약사본인가(`${mainRoot}/.claude/worktrees/${이름}`, { mainRoot }), false, '비영상 오리진');
+  assert.equal(도구.영상예약사본인가(`${mainRoot}/.claude/worktrees/gifted-ritchie-b43998`, { mainRoot }), false, '예약 이름 아님');
+});
+
+test('대상인가 · 영상예약사본인가: 중첩된 .claude/worktrees 안의 예약 이름 수동 사본은 mainRoot가 있든 없든 false(Astra P1 #1 3차)', () => {
+  const mainRoot = 'C:/Users/a/Documents/SYNK-appsscript';
+  for (const 이름 of ['sched-origin-plan-1204-0520', 'sched-synk-daily-lab-1204-0700']) {
+    const 중첩 = `${mainRoot}/.claude/worktrees/parent/.claude/worktrees/${이름}`;
+    for (const 경로 of [중첩, `${중첩}/`.replace(/\//g, '\\')]) {
+      assert.equal(도구.대상인가(경로), false, `대상인가 mainRoot 없음: ${경로}`);
+      assert.equal(도구.대상인가(경로, { mainRoot }), false, `대상인가 mainRoot: ${경로}`);
+      assert.equal(도구.영상예약사본인가(경로), false, `영상예약사본인가 mainRoot 없음: ${경로}`);
+      assert.equal(도구.영상예약사본인가(경로, { mainRoot }), false, `영상예약사본인가 mainRoot: ${경로}`);
+    }
+    // <이름> 뒤 하위 폴더도 .claude/worktrees 매칭에서 빠진다
+    assert.equal(도구.대상인가(`${mainRoot}/.claude/worktrees/${이름}/sub`), false, `${이름}/sub`);
+    assert.equal(도구.영상예약사본인가(`${mainRoot}/.claude/worktrees/${이름}/sub`), false, `${이름}/sub`);
+  }
+  assert.equal(도구.대상인가(`${mainRoot}/.claude/worktrees/parent/.claude/worktrees/gifted-ritchie-b43998`), false, '중첩된 세션 이름도 제외');
+  assert.equal(도구.대상인가(`${mainRoot}/.claude/worktrees/gifted-ritchie-b43998/sub`), false, '세션 사본 하위 폴더도 제외');
+  assert.equal(도구.대상인가('C:/repo/.claude/worktrees/.claude/worktrees/manual'), false, '연달아 나오는 .claude/worktrees도 중첩으로 센다');
+  // 바로 아래 승인 자리는 그대로
+  assert.equal(도구.대상인가(`${mainRoot}/.claude/worktrees/sched-origin-plan-1204-0520`, { mainRoot }), true);
+  assert.equal(도구.영상예약사본인가(`${mainRoot}/.claude/worktrees/sched-synk-daily-lab-1204-0700`, { mainRoot }), true);
+});
+
+test('훅: --git-common-dir 조회가 실패해 공용 작업본을 모르면 경량화 · 복원 없이 건너뛴다(fail-closed, Astra P1 #2 3차)', async (t) => {
+  const 판 = 새판(t);
+  도구.설치({ 저장소: 판.공용 });
+  const 앞 = '0000000000000000000000000000000000000000';
+  const 실패 = () => { throw new Error('git rev-parse --git-common-dir — 실패'); };
+
+  // 승인 자리의 비영상 오리진 사본: 원래라면 경량화 대상
+  const 오리진 = 판.워크트리('.claude/worktrees/sched-origin-plan-1204-0520', { env: { SYNK_LIGHT_OFF: '1' } });
+  assert.equal(오리진.status, 0, 오리진.stderr);
+  const r1 = await 도구.훅([앞, 'x', '1'], { cwd: 오리진.폴더, env: {}, 공용찾기: 실패 });
+  assert.equal(r1.결과, '건너뜀', JSON.stringify(r1));
+  assert.match(r1.이유, /공용 작업본을 찾지 못했다/);
+  assert.ok(다있나(오리진.폴더), '경량화하지 않았다');
+
+  // 경량 부모에서 파생돼 sparse 설정을 물려받은 영상 예약 사본: 원래라면 복원 대상
+  const 부모 = 판.워크트리('.claude/worktrees/sparse-parent');
+  assert.equal(부모.status, 0, 부모.stderr);
+  assert.ok(빠졌나(부모.폴더), '부모는 경량');
+  const 영상폴더 = path.join(판.공용, '.claude', 'worktrees', 'sched-synk-daily-lab-1204-0700');
+  const w = spawnSync('git', ['worktree', 'add', '-q', '-b', 'sched-synk-daily-lab-1204-0700', 영상폴더, 'master'],
+    { cwd: 부모.폴더, encoding: 'utf8', env: { ...process.env, SYNK_LIGHT_OFF: '1' } });
+  assert.equal(w.status, 0, w.stderr);
+  const 전 = 다있나(영상폴더);
+  const r2 = await 도구.훅([앞, 'x', '1'], { cwd: 영상폴더, env: {}, 공용찾기: 실패 });
+  assert.equal(r2.결과, '건너뜀', JSON.stringify(r2));
+  assert.equal(다있나(영상폴더), 전, '복원도 하지 않았다(상태 그대로)');
+  assert.ok(!판.기록().some((줄) => 줄.복원 || 줄.폴더 === 오리진.폴더), JSON.stringify(판.기록()));
+});
+
+test('훅: 수동 자리 .claude/worktrees의 비영상 오리진 이름 사본은 건드리지 않는다(Astra P1 #1)', async (t) => {
+  const 판 = 새판(t);
+  도구.설치({ 저장소: 판.공용 });
+  const 수동 = 판.워크트리(path.join(판.뿌리, 'manual', '.claude', 'worktrees', 'sched-origin-plan-1204-0520'));
+  assert.equal(수동.status, 0, 수동.stderr);
+  assert.ok(다있나(수동.폴더), '수동 자리 사본은 전체 유지');
+  assert.deepEqual(판.기록(), []);
+});
+
+test('훅: 경량 부모에서 파생된 영상 예약 사본도 자동으로 전체 복원한다(Astra P1 #2)', async (t) => {
+  const 판 = 새판(t);
+  도구.설치({ 저장소: 판.공용 });
+  const 부모 = 판.워크트리('.claude/worktrees/sparse-parent');
+  assert.equal(부모.status, 0, 부모.stderr);
+  assert.ok(빠졌나(부모.폴더), '부모는 경량');
+
+  const 영상폴더 = path.join(판.공용, '.claude', 'worktrees', 'sched-synk-daily-lab-1204-0700');
+  const r = spawnSync('git', ['worktree', 'add', '-q', '-b', 'sched-synk-daily-lab-1204-0700', 영상폴더, 'master'], { cwd: 부모.폴더, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(다있나(영상폴더), '영상 예약 사본은 미디어 4개가 모두 있다');
+  assert.deepEqual(상태(영상폴더), []);
+  const 복원 = 판.기록().filter((줄) => 줄.복원);
+  assert.equal(복원.length, 1, '훅이 복사된 sparse 설정을 보고 되살렸다');
+  assert.ok(복원.every((줄) => 줄.복원 === '영상예약전체유지' && 줄.결과 === '되살림'), JSON.stringify(복원));
+});
+
+test('훅 → 되살림 → 첫 예약사본 들기: synk-light-done 표식 덕분에 복원한 미디어를 다시 빼지 않는다(Astra P2 #1)', async (t) => {
+  const 판 = 새판(t);
+  도구.설치({ 저장소: 판.공용 });
+  const 오리진 = 판.워크트리('.claude/worktrees/sched-origin-chief-1204-0600');
+  assert.equal(오리진.status, 0, 오리진.stderr);
+  assert.ok(빠졌나(오리진.폴더), '생성 훅이 뺐다');
+  const 깃폴더 = path.resolve(오리진.폴더, 깃(오리진.폴더, 'rev-parse', '--git-dir').trim());
+  assert.ok(fs.existsSync(path.join(깃폴더, 도구.가볍게표식이름)), '훅이 표식을 남겼다');
+  assert.equal(판.기록().at(-1).표식, true);
+
+  const 되 = execFileSync(process.execPath, [path.join(__dirname, '..', 'tools', '바로올리기.js'), '가볍게', '--되살림', '--실행', '--json'], { cwd: 오리진.폴더, encoding: 'utf8' });
+  assert.equal(JSON.parse(되).결과, '되살림', 되);
+  assert.ok(다있나(오리진.폴더), '되살림으로 전체가 돌아왔다');
+
+  const 예약사본 = require(path.join(__dirname, '..', 'tools', '예약사본.js'));
+  const 들 = 예약사본.들기({ 저장소: 오리진.폴더, 실행: true, 자리: path.join(판.뿌리, '앱사본자리') });
+  assert.equal(들.가볍게.결과, '이미 가볍게 함', JSON.stringify(들.가볍게));
+  assert.ok(다있나(오리진.폴더), '첫 들기가 복원한 미디어를 다시 빼지 않는다');
+});
+
 test('훅: 세션 워크트리를 만들면 큰 미디어 폴더·파일이 빠지고 코드·문서와 D: Claude 사본은 그대로', async (t) => {
   const 판 = 새판(t);
   const 깔기 = 도구.설치({ 저장소: 판.공용 });

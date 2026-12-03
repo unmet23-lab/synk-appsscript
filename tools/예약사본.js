@@ -25,6 +25,13 @@
  *   node tools/예약사본.js 남은사본 [--실행]    끝내지 못하고 남은 예약 워크트리(.claude/worktrees · 사본 자리의 sched-<작업>-<MMDD>-<HHmm> · 회차 표시가 있는 앱 사본)와 그 미커밋 파일을 보이고, --실행이면
  *                                               그 git 밖 파일을 공용 작업본으로 넘긴다(지우지 않는다 — 깨어나 이어 갈 회차일 수 있다)
  *   공통: --json · --저장소 <폴더>(기본 지금 폴더)
+ *   들기는 비영상 오리진 C: 사본(.claude/worktrees/sched-origin-plan|origin-chief|origin-build|session-retro-MMDD-HHmm)이면 바로올리기 가볍게로
+ *   캐릭터 · 홍보물 · 라디오 · 마케팅 미디어를 작업본에서 뺀다(12-04 결정). EnterWorktree가 전체(약 11.6 GB)로 만든 뒤 빼서 약 2.3 GB로 줄인다.
+ *   공용 작업본의 .claude/worktrees 바로 아래 사본만 잡는다. 영상 예약 사본(sched-synk-daily-lab-* · sched-synk-daily-synkbrief-* ·
+ *   sched-synk-daily-yuhobuilds-* · sched-synk-sns-final-check-*)과 D: 앱 사본은 전체 그대로(11-04 결정).
+ *   한 번 가볍게 한 사본은 git 폴더의 synk-light-done 표식으로 다시 빼지 않는다 — `--되살림`으로 꺼낸 폴더를 압축 · 재개 뒤 들기가 또 빼지 않게.
+ *   필요한 미디어 폴더는 `node tools/바로올리기.js 가볍게 --되살림 <폴더> --실행`으로 꺼낸다. 한 번만 끄려면 SYNK_LIGHT_OFF=1.
+ *   가볍게가 멈추거나 시간 한도(90초)를 넘겨도 들기는 막지 않는다.
  *   사본 자리는 D:/SYNK-worktrees/SYNK-appsscript 하나이고 명령줄로 못 바꾼다. 함수의 `자리` 인자는 시험용이다.
  *
  * 넘기기 규칙: 공용 쪽에 없으면 복사, 같은 내용이면 그대로(검사 기록이 이 원본을 검사한 것이면 공용 쪽 수정 시각만 맞춘다), 내용이 다른데 공용 쪽 수정 시각이 같거나 더 늦으면 두고 「공용이 더 새것」, 아니면
@@ -49,6 +56,8 @@ const { 공용작업본 } = require('./lib/공용작업본.js');
 
 const 넘길곳 = 'docs/마케팅';
 const 예약이름 = /^sched-.+-\d{4}-\d{4}$/;
+/** 미디어가 필요 없는 비영상 오리진 예약 회차(12-04 결정) — 들기에서 가볍게를 건다 */
+const 비영상오리진사본 = /^sched-(?:origin-(?:plan|chief|build)|session-retro)-\d{4}-\d{4}$/;
 /** 지워도 잃는 것이 아닌 git 밖 자리 — 이 이름의 폴더 안은 걷지 않는다 */
 const 버리는폴더 = new Set(['.git', '.tmp', 'tmp', '.claude', '.expo', 'node_modules', 'dist', 'build', '__pycache__', '.cache']);
 const 결과물꼴 = /\.(mp4|mov|m4v|webm|mkv|avi|gif|wav|mp3|m4a|aac|flac|ogg|opus|png|jpe?g|webp|avif|heic|tiff?|bmp|svg|psd|pdf|pptx|docx|xlsx|hwpx?|zip)$/i;
@@ -58,9 +67,15 @@ const 기본자리 = 'D:/SYNK-worktrees/SYNK-appsscript';
 /** 앱 사본의 회차 표시 — 그 사본의 git 폴더 안이라 작업본에 안 보이고 올라가지 않으며, 사본을 지우면 같이 사라진다 */
 const 회차표시이름 = 'synk-sched-run';
 
-function git(폴더, args) {
+/** 부른 쪽의 GIT_DIR · GIT_WORK_TREE · GIT_INDEX_FILE을 뺀 환경 — 훅 안에서 불려도 대상 사본의 git을 본다 */
+function git밖환경() {
   const env = { ...process.env };
   for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[k];
+  return env;
+}
+
+function git(폴더, args) {
+  const env = git밖환경();
   // --no-optional-locks: 남의 사본을 볼 때 그 인덱스를 다시 쓰지 않는다
   const r = spawnSync('git', ['--no-optional-locks', '-c', 'core.quotepath=false', ...args], { cwd: 폴더, encoding: 'utf8', env, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} — ${String(r.stderr || r.error || '').trim()}`);
@@ -81,6 +96,117 @@ function 사본자리(옵션 = {}) { return path.resolve(옵션.자리 || 기본
 function 같은길(가, 나) { return path.resolve(가).toLowerCase() === path.resolve(나).toLowerCase(); }
 /** EnterWorktree(name)로 들어간 회차 사본인가 — 이 사본만 ExitWorktree가 지운다. 그 밖은 앱이 만들어 앱이 지운다 */
 function 이름으로든사본(폴더) { return /[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/i.test(폴더) && 예약이름.test(path.basename(폴더)); }
+/**
+ * .claude/worktrees 아래 비영상 오리진 예약 사본인가 — 영상 예약 사본(sched-synk-daily-lab-* · sched-synk-daily-synkbrief-* ·
+ * sched-synk-daily-yuhobuilds-* · sched-synk-sns-final-check-*)과 D: 앱 사본은 아니다.
+ * `메인`을 주면 그 공용 작업본의 `.claude/worktrees` 바로 아래인지까지 본다 — 다른 자리(D:/manual/.claude/worktrees/…)의 같은 이름 사본은 아니다.
+ */
+function 비영상오리진인가(폴더, 메인) {
+  const 정규 = path.resolve(String(폴더)).replace(/[\\/]+$/, '');
+  if (!이름으로든사본(정규) || !비영상오리진사본.test(path.basename(정규))) return false;
+  return 메인 ? 같은길(path.dirname(정규), path.join(path.resolve(메인), '.claude', 'worktrees')) : true;
+}
+
+/** 한 번 가볍게 한 사본의 표식 — 그 사본의 git 폴더 안이라 올라가지 않고 사본과 함께 사라진다 */
+const 가볍게표식이름 = 'synk-light-done';
+
+/**
+ * 가볍게 stdout에서 결과 JSON을 꺼낸다 — 앞뒤에 다른 로그가 섞여도 맨 뒤의 짝 맞는 최외곽 `{…}`를 찾는다. 못 찾으면 null.
+ * 한 번 앞에서 뒤로 훑으며 문자열 리터럴(`"…"` · `\"`)을 존중해 중괄호 짝을 맞추고, 최외곽 덩어리가 닫힐 때 "결과" 키가 든 것만 JSON.parse해
+ * 맞는 것 중 마지막을 남긴다 — 후보 창 없이 선형 시간 · 상수 상태라 결과 뒤에 JSON 로그가 수천 줄 붙어도 결과를 잃지 않는다(Astra P2 #3 · 3차 P2 #1).
+ */
+function 가볍게응답읽기(stdout) {
+  const 글 = String(stdout || '');
+  const 맞나 = (j) => j && typeof j === 'object' && !Array.isArray(j) && typeof j.결과 === 'string';
+  const 다듬은 = 글.trim();
+  if (다듬은.startsWith('{') && 다듬은.endsWith('}')) {
+    try { const j = JSON.parse(다듬은); if (맞나(j)) return j; } catch {}
+  }
+  // 최외곽 { … } 구간을 훑는다. 따옴표는 중괄호 안에서만 문자열로 본다 — 바깥 로그의 따옴표 하나가 짝을 흐트러뜨리지 않게
+  let 마지막결과 = null;
+  let 깊이 = 0, 시작 = -1, 문자열 = false, 탈출 = false;
+  for (let i = 0; i < 글.length; i++) {
+    const c = 글.charCodeAt(i);
+    if (문자열) {
+      if (탈출) 탈출 = false;
+      else if (c === 0x5c) 탈출 = true;          // \
+      else if (c === 0x22) 문자열 = false;       // "
+      else if (c === 0x0a) { 문자열 = false; 깊이 = 0; 시작 = -1; }   // JSON 문자열에는 날 줄바꿈이 없다 — 깨진 덩어리를 버리고 다시 찾는다
+      continue;
+    }
+    // 줄 첫 칸의 { 는 새 덩어리다 — 앞 로그 줄의 닫히지 않은 { 를 버린다(JSON.stringify 들여쓰기 안의 {는 첫 칸에 오지 않는다)
+    // 단, 앞선 비공백 문자가 JSON 값 시작 앞 문자(: , [ {)면 여러 줄 JSON의 내부 객체라 이어서 센다
+    if (c === 0x7b && 깊이 > 0 && (i === 0 || 글.charCodeAt(i - 1) === 0x0a)) {
+      const prev = 글.slice(0, i).trimEnd().slice(-1);
+      if (!':,[{'.includes(prev)) 깊이 = 0;
+    }
+    if (c === 0x7b) { if (깊이 === 0) 시작 = i; 깊이++; }       // {
+    else if (c === 0x7d && 깊이 > 0) {                          // }
+      깊이--;
+      // 최외곽이 닫히는 즉시 "결과" 키가 든 덩어리만 JSON.parse한다 — 후보 창을 두지 않아 뒤에 JSON 로그가 몇 줄이 붙어도 결과를 잃지 않는다(Astra P2 #1 3차)
+      if (깊이 === 0) {
+        const 조각 = 글.slice(시작, i + 1);
+        if (조각.includes('"결과"')) { try { const j = JSON.parse(조각); if (맞나(j)) 마지막결과 = j; } catch {} }
+      }
+    } else if (c === 0x22 && 깊이 > 0) 문자열 = true;
+  }
+  return 마지막결과;
+}
+
+/** 바로올리기 가볍게를 따로 띄워 JSON 결과를 받는다. 시간 한도(기본 90초)가 있고 무슨 일이 있어도 던지지 않는다 */
+function 가볍게띄우기(나, 실행, 옵션 = {}) {
+  const r = spawnSync(process.execPath, [옵션.가볍게도구 || path.join(__dirname, '바로올리기.js'), '가볍게', ...(실행 ? ['--실행'] : []), '--json'],
+    { cwd: 나, encoding: 'utf8', env: git밖환경(), windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: 옵션.가볍게시간한도 || 90_000 });
+  if (r.error && r.error.code === 'ETIMEDOUT') return { 결과: '멈춤', 이유: '가볍게 시간 초과' };
+  if (r.error) return { 결과: '멈춤', 이유: `가볍게를 띄우지 못했다 — ${r.error.message}` };
+  // 멈춤 · 실패도 종료 1로 JSON을 낸다 — 종료 코드보다 JSON을 먼저 믿는다
+  const j = 가볍게응답읽기(r.stdout);
+  if (j) return j;
+  const 글 = String(r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' ');
+  return { 결과: '멈춤', 이유: `가볍게 결과를 읽지 못했다(종료 ${r.status}) — ${글 || '출력 없음'}` };
+}
+
+/** Git이 참으로 읽는 꼴(true · yes · on · 1)인가 — `--bool`이 이미 true로 바꿔 주지만 한 번 더 맞춘다 */
+function 참인가(값) { return /^(?:true|yes|on|1)$/i.test(String(값 || '').trim()); }
+
+/**
+ * 이 사본이 이미 가볍게 됐는가. 공용 .git/config의 core.sparseCheckout(local 범위)은 새 사본에도 비쳐 보여 쓰지 않는다.
+ *   (a) 이 사본 git 폴더에 synk-light-done 표식이 있거나
+ *   (b) 이 사본 전용 설정(--worktree)이 참이고, 이 사본의 sparse 무늬 파일에 규칙이 한 줄 이상 있을 때
+ */
+function 이미가볍게함(나) {
+  try { if (fs.existsSync(path.join(git폴더(나), 가볍게표식이름))) return true; } catch {}
+  let 켜짐 = '';
+  try { 켜짐 = git(나, ['config', '--worktree', '--bool', '--get', 'core.sparseCheckout']).trim(); } catch {}   // 없으면 종료 1 · worktreeConfig가 꺼져 있으면 오류
+  if (!참인가(켜짐)) return false;
+  try {
+    const 무늬파일 = path.resolve(나, git(나, ['rev-parse', '--git-path', 'info/sparse-checkout']).trim());
+    return fs.readFileSync(무늬파일, 'utf8').split(/\r?\n/).some((줄) => 줄.trim() && !줄.trim().startsWith('#'));
+  } catch { return false; }
+}
+
+function 가볍게표식쓰기(나) {
+  try { fs.writeFileSync(path.join(git폴더(나), 가볍게표식이름), `${JSON.stringify({ 시각: new Date().toISOString() })}\n`); } catch {}   // 표식을 못 써도 들기는 막지 않는다
+}
+
+/** 비영상 오리진 사본만 가볍게 — 끔 · 이미 함 · 실행 결과. 들기를 막지 않는다 */
+function 들기가볍게(나, 옵션) {
+  if (process.env.SYNK_LIGHT_OFF) return { 결과: '끔' };
+  try {
+    const 실행 = Boolean(옵션.실행);
+    if (이미가볍게함(나)) {
+      // 훅이 만들 때 이미 뺀 사본도 표식을 남긴다 — 뒤에 --되살림으로 다 꺼내도 다시 빼지 않게
+      if (실행) 가볍게표식쓰기(나);
+      return { 결과: '이미 가볍게 함' };
+    }
+    const r = (옵션.가볍게실행 || 가볍게띄우기)(나, 실행, 옵션);
+    const 결과 = r && typeof r.결과 === 'string' ? r : { 결과: '멈춤', 이유: '가볍게 결과가 비었다' };
+    if (실행 && 결과.결과 === '가볍게 함') 가볍게표식쓰기(나);
+    return 결과;
+  } catch (e) {
+    return { 결과: '멈춤', 이유: `가볍게 중 오류 — ${e && e.message ? e.message : e}` };
+  }
+}
 /** 이 작업본의 git 폴더 — .git 파일(gitdir: …)이나 폴더를 바로 읽는다. 남은사본이 사본 수십 개마다 git을 띄우지 않게(12-02). 꼴이 다르면 git에 묻는다 */
 function git폴더(폴더) {
   const 점git = path.join(폴더, '.git');
@@ -621,7 +747,9 @@ function 들기(옵션 = {}) {
   if (앱사본 && 옵션.실행) 회차표시쓰기(나, { 종류: '예약 회차', 시작: new Date().toISOString() });
   const 자리 = 사본자리(옵션);
   const 옆링크 = 같은길(path.dirname(나), 자리) ? 옆링크맞추기(자리, 메인, 옵션.실행) : [];
-  return { 결과: 옵션.실행 ? '들어옴' : '미리 보기', 워크트리: 나, node_modules: 연결, 앱사본, 옆링크, 남은사본: 남은사본({ ...옵션, 저장소: 나 }) };
+  // 12-04: 비영상 오리진 C: 사본은 미디어 9.3 GB를 쓰지 않는다 — 가볍게로 뺀다. 영상 예약 · D: 앱 사본은 손대지 않는다(11-04)
+  const 가볍게결과 = 비영상오리진인가(나, 메인) ? 들기가볍게(나, 옵션) : null;
+  return { 결과: 옵션.실행 ? '들어옴' : '미리 보기', 워크트리: 나, node_modules: 연결, 앱사본, 옆링크, ...(가볍게결과 ? { 가볍게: 가볍게결과 } : {}), 남은사본: 남은사본({ ...옵션, 저장소: 나 }) };
 }
 
 function 남은사본(옵션 = {}) {
@@ -783,7 +911,8 @@ function main(argv = process.argv.slice(2)) {
   if (옵션.json) { console.log(JSON.stringify(r, null, 2)); }
   else if (옵션.명령 === '들기') {
     const 링크글 = r.옆링크.filter((l) => l.상태 !== '있음').map((l) => `  옆 링크 ${l.이름}: ${l.상태}`);
-    console.log([`[${r.결과}] ${r.워크트리} · node_modules ${r.node_modules}${r.앱사본 ? ' · 앱 사본(회차 표시)' : ''}`, ...링크글, ...사본글(r.남은사본)].join('\n'));
+    const 가볍게글 = r.가볍게 ? [`가볍게: ${r.가볍게.결과}${r.가볍게.파일 != null ? ` (파일 ${r.가볍게.파일}개)` : ''}${r.가볍게.이유 ? ` — ${r.가볍게.이유}` : ''}`] : [];
+    console.log([`[${r.결과}] ${r.워크트리} · node_modules ${r.node_modules}${r.앱사본 ? ' · 앱 사본(회차 표시)' : ''}`, ...가볍게글, ...링크글, ...사본글(r.남은사본)].join('\n'));
   }
   else if (옵션.명령 === '넘기기') console.log([`[${r.결과}]`, ...넘김글(r)].join('\n'));
   else if (옵션.명령 === '끝') {
@@ -802,4 +931,4 @@ function main(argv = process.argv.slice(2)) {
 if (!isMainThread && workerData && workerData.종류 === 일꾼표) 일꾼();
 else if (require.main === module && isMainThread) process.exitCode = main();
 
-module.exports = { 들기, 넘기기, 끝, 남은사본, git밖, 링크끊기, 안넘긴결과물, 하나넘기기, 인자읽기, main, 예약이름 };
+module.exports = { 들기, 넘기기, 끝, 남은사본, git밖, 링크끊기, 안넘긴결과물, 하나넘기기, 인자읽기, main, 예약이름, 비영상오리진인가, 가볍게응답읽기 };

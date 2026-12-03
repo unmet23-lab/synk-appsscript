@@ -771,3 +771,325 @@ test('인자 — 모르는 명령 · 인자는 멈춘다', () => {
   assert.ok(도구.예약이름.test('sched-synk-daily-publish-1103-1400'));
   assert.ok(!도구.예약이름.test('sched-worktree-move'));
 });
+
+// ── 12-04 비영상 오리진 C: 사본 자동 가볍게 ──────────────────────────────────
+
+/** 판()에 큰 미디어 자리(docs/캐릭터 · docs/마케팅 그림)를 올리고, 이름을 준 예약 사본을 하나 더 만든다 */
+function 미디어판() {
+  const t = 판();
+  쓰기(t.메인, 'docs/캐릭터/정본/몽글.png', '그림');
+  쓰기(t.메인, 'docs/라디오/1화.mp3', '소리');
+  쓰기(t.메인, 'docs/마케팅/편A/장면/s1.png', '장면');
+  const g = 깃(t.메인);
+  g('add', '-A'); g('commit', '-q', '-m', '미디어'); g('push', '-q', 'origin', 'master');
+  t.예약사본 = (이름) => {
+    const 폴더 = path.join(t.메인, '.claude', 'worktrees', 이름);
+    g('worktree', 'add', '-q', '-b', 이름, 폴더, 'origin/master');
+    return 폴더;
+  };
+  return t;
+}
+const 가볍게켜짐 = (폴더) => { try { return 깃(폴더)('config', '--get', 'core.sparseCheckout').trim(); } catch { return ''; } };
+const 영상예약이름 = ['sched-synk-daily-lab-1204-0700', 'sched-synk-daily-synkbrief-1204-0700', 'sched-synk-daily-yuhobuilds-1204-0700', 'sched-synk-sns-final-check-1204-0700'];
+const 표식있나 = (폴더) => fs.existsSync(path.join(깃(폴더)('rev-parse', '--absolute-git-dir').trim(), 'synk-light-done'));
+const 사본설정 = (폴더) => { try { return 깃(폴더)('config', '--worktree', '--get', 'core.sparseCheckout').trim(); } catch { return ''; } };
+const 참값 = (값) => /^(?:true|yes|on|1)$/i.test(String(값 || '').trim());
+function 끔없이(f) {
+  const 앞 = process.env.SYNK_LIGHT_OFF;
+  delete process.env.SYNK_LIGHT_OFF;
+  try { return f(); } finally { if (앞 !== undefined) process.env.SYNK_LIGHT_OFF = 앞; }
+}
+
+test('비영상오리진인가 — .claude/worktrees의 sched-origin-plan|chief|build · session-retro만, 영상 예약 · D: 앱 사본은 아니다', () => {
+  const C = path.join('C:', 'x', 'SYNK-appsscript', '.claude', 'worktrees');
+  for (const 이름 of ['sched-origin-plan-1204-0520', 'sched-origin-chief-1204-0600', 'sched-origin-build-1204-0700', 'sched-session-retro-1204-2300'])
+    assert.ok(도구.비영상오리진인가(path.join(C, 이름)), 이름);
+  for (const 이름 of [...영상예약이름, 'sched-origin-1204-0520', 'sched-origin-plan-x-1204-0520'])
+    assert.ok(!도구.비영상오리진인가(path.join(C, 이름)), 이름);
+  assert.ok(!도구.비영상오리진인가(path.join('D:', 'SYNK-worktrees', 'SYNK-appsscript', 'sched-origin-plan-1204-0520')), 'D: 앱 사본');
+  assert.ok(도구.비영상오리진인가(`${path.join(C, 'sched-origin-plan-1204-0520')}${path.sep}`), '메인 없이도 끝 빗금을 맞춘다');
+  assert.ok(도구.비영상오리진인가(`${path.join(C, 'sched-origin-plan-1204-0520')}/`), '끝 / 빗금');
+});
+
+test('비영상오리진인가(폴더, 메인) — 승인된 공용 작업본의 .claude/worktrees 바로 아래만, 다른 자리의 같은 이름 · 영상 예약 사본은 아니다', () => {
+  const 메인 = path.resolve(path.join('C:', 'Users', 'a', 'Documents', 'SYNK-appsscript'));
+  const 자리 = path.join(메인, '.claude', 'worktrees');
+  for (const 이름 of ['sched-origin-plan-1204-0520', 'sched-origin-chief-1204-0600', 'sched-origin-build-1204-0700', 'sched-session-retro-1204-2300']) {
+    assert.ok(도구.비영상오리진인가(path.join(자리, 이름), 메인), 이름);
+    assert.ok(도구.비영상오리진인가(`${path.join(자리, 이름)}${path.sep}`, 메인), `${이름} 끝 빗금`);
+  }
+  assert.ok(도구.비영상오리진인가(path.join(자리, 'sched-origin-plan-1204-0520'), 메인.toUpperCase()), '대소문자만 다른 같은 공용 작업본');
+  for (const 남 of ['D:/manual/.claude/worktrees/sched-origin-plan-1204-0520', 'C:/manual/.claude/worktrees/sched-origin-plan-1204-0520',
+    path.join(메인, 'sub', '.claude', 'worktrees', 'sched-origin-plan-1204-0520')])
+    assert.equal(도구.비영상오리진인가(남, 메인), false, 남);
+  for (const 이름 of 영상예약이름) assert.equal(도구.비영상오리진인가(path.join(자리, 이름), 메인), false, 이름);
+  assert.equal(도구.비영상오리진인가(path.join(자리, 'sched-origin-plan-1204-0520', 'docs'), 메인), false, '사본 안쪽 폴더');
+});
+
+test('들기 — 비영상 오리진 C: 사본은 미리 보기에서 빼지 않고, --실행이면 가볍게 해 미디어 폴더를 빼며, 다시 부르면 「이미 가볍게 함」', () => 끔없이(() => {
+  const t = 미디어판();
+  try {
+    for (const 이름 of ['sched-origin-plan-1204-0520', 'sched-origin-build-1204-0700', 'sched-origin-chief-1204-0600', 'sched-session-retro-1204-2300']) {
+      const 사본 = t.예약사본(이름);
+      const 미리 = 도구.들기({ 저장소: 사본 });
+      assert.equal(미리.가볍게.결과, '미리 보기', 이름);
+      assert.equal(가볍게켜짐(사본), '', '미리 보기는 sparse를 켜지 않는다');
+      assert.equal(표식있나(사본), false, '미리 보기는 표식을 쓰지 않는다');
+      assert.ok(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')));
+
+      const r = 도구.들기({ 저장소: 사본, 실행: true });
+      assert.equal(r.결과, '들어옴');
+      assert.equal(r.가볍게.결과, '가볍게 함', 이름);
+      assert.equal(r.가볍게.파일, 3, '캐릭터 · 라디오 · 마케팅 그림 셋');
+      assert.equal(가볍게켜짐(사본), 'true');
+      assert.equal(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')), false, '캐릭터를 뺀다');
+      assert.equal(fs.existsSync(path.join(사본, 'docs/라디오/1화.mp3')), false, '라디오를 뺀다');
+      assert.equal(fs.existsSync(path.join(사본, 'docs/마케팅/편A/장면/s1.png')), false, '마케팅 그림을 뺀다');
+      assert.ok(fs.existsSync(path.join(사본, 'docs/마케팅/편A/기획.md')), '문서는 남긴다');
+      assert.equal(가볍게켜짐(t.메인), '', '공용 작업본은 그대로');
+      assert.ok(fs.existsSync(path.join(t.메인, 'docs/캐릭터/정본/몽글.png')), '공용 작업본 미디어는 그대로');
+
+      assert.equal(도구.들기({ 저장소: 사본, 실행: true }).가볍게.결과, '이미 가볍게 함');
+    }
+  } finally { t.치우기(); }
+}));
+
+test('들기 — SYNK_LIGHT_OFF면 비영상 오리진 사본도 「끔」으로 건너뛴다', () => {
+  const t = 미디어판();
+  const 앞 = process.env.SYNK_LIGHT_OFF;
+  process.env.SYNK_LIGHT_OFF = '1';
+  try {
+    const 사본 = t.예약사본('sched-origin-plan-1204-0520');
+    const r = 도구.들기({ 저장소: 사본, 실행: true });
+    assert.deepEqual(r.가볍게, { 결과: '끔' });
+    assert.equal(가볍게켜짐(사본), '');
+    assert.ok(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')));
+  } finally {
+    if (앞 === undefined) delete process.env.SYNK_LIGHT_OFF; else process.env.SYNK_LIGHT_OFF = 앞;
+    t.치우기();
+  }
+});
+
+test('들기 — 영상 예약 사본과 D: 앱 사본은 가볍게 하지 않는다(11-04)', () => 끔없이(() => {
+  const t = 미디어판();
+  try {
+    let 불림 = 0;
+    const 가볍게실행 = () => { 불림++; return { 결과: '가볍게 함' }; };
+    for (const 이름 of 영상예약이름) {
+      const 영상 = t.예약사본(이름);
+      const r = 도구.들기({ 저장소: 영상, 실행: true, 가볍게실행 });
+      assert.equal(r.가볍게, undefined, 이름);
+      assert.equal(가볍게켜짐(영상), '');
+      assert.ok(fs.existsSync(path.join(영상, 'docs/캐릭터/정본/몽글.png')));
+    }
+
+    // 공용 작업본 밖 다른 자리의 .claude/worktrees에 같은 이름으로 만든 수동 사본도 손대지 않는다(Astra P1 #1)
+    const 수동 = path.join(t.뿌리, 'manual', '.claude', 'worktrees', 'sched-origin-plan-1204-0520');
+    깃(t.메인)('worktree', 'add', '-q', '-b', 'manual/origin', 수동, 'origin/master');
+    const m = 도구.들기({ 저장소: 수동, 실행: true, 가볍게실행 });
+    assert.equal(m.가볍게, undefined, '수동 자리 사본');
+    assert.ok(fs.existsSync(path.join(수동, 'docs/캐릭터/정본/몽글.png')));
+
+    const 자리 = 사본자리(t);
+    const 앱 = path.join(자리, 'sched-origin-plan-1204-0520');   // 이름이 같아도 .claude/worktrees 밖이면 앱 사본
+    깃(t.메인)('worktree', 'add', '-q', '-b', 'claude/app', 앱, 'origin/master');
+    const a = 도구.들기({ 저장소: 앱, 자리, 실행: true, 가볍게실행 });
+    assert.equal(a.가볍게, undefined);
+    assert.equal(a.앱사본, true);
+    assert.equal(가볍게켜짐(앱), '');
+    assert.equal(불림, 0, '가볍게를 부르지 않는다');
+  } finally { t.치우기(); }
+}));
+
+test('들기 — 가볍게가 미커밋 미디어로 멈추거나 도구가 던져도 들기는 정상으로 끝난다', () => 끔없이(() => {
+  const t = 미디어판();
+  try {
+    const 사본 = t.예약사본('sched-origin-build-1204-0700');
+    쓰기(사본, 'docs/캐릭터/정본/새그림.png', '아직 안 올린 그림');
+    const r = 도구.들기({ 저장소: 사본, 실행: true });
+    assert.equal(r.결과, '들어옴');
+    assert.equal(r.가볍게.결과, '멈춤');
+    assert.match(r.가볍게.이유, /커밋하지 않은/);
+    assert.equal(가볍게켜짐(사본), '');
+    assert.ok(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/새그림.png')), '미커밋 파일을 잃지 않는다');
+
+    const 던짐 = 도구.들기({ 저장소: 사본, 실행: true, 가볍게실행: () => { throw new Error('도구 없음'); } });
+    assert.equal(던짐.결과, '들어옴');
+    assert.equal(던짐.가볍게.결과, '멈춤');
+    assert.match(던짐.가볍게.이유, /도구 없음/);
+  } finally { t.치우기(); }
+}));
+
+// ── 12-04 교차 검수 반영(Astra · Fable) ──────────────────────────────────────
+
+test('들기 — 운영처럼 공용 .git/config에 core.sparseCheckout=true가 있어도 새 사본을 「이미 가볍게 함」으로 오판하지 않고 실제로 뺀다(Astra P1 #2)', () => 끔없이(() => {
+  const t = 미디어판();
+  try {
+    깃(t.메인)('config', 'core.sparseCheckout', 'true');
+    깃(t.메인)('config', 'extensions.worktreeConfig', 'true');
+    const 사본 = t.예약사본('sched-origin-plan-1204-0520');
+    assert.equal(가볍게켜짐(사본), 'true', '공용 설정이 새 사본에도 비친다');
+    assert.equal(사본설정(사본), '', '사본 전용 설정은 없다');
+    assert.equal(fs.existsSync(path.join(깃(사본)('rev-parse', '--absolute-git-dir').trim(), 'info', 'sparse-checkout')), false);
+    assert.ok(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')), '새 사본은 미디어 전체를 갖고 있다');
+
+    const r = 도구.들기({ 저장소: 사본, 실행: true });
+    assert.equal(r.가볍게.결과, '가볍게 함', JSON.stringify(r.가볍게));
+    assert.equal(r.가볍게.파일, 3);
+    assert.equal(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')), false);
+    assert.equal(fs.existsSync(path.join(사본, 'docs/라디오/1화.mp3')), false);
+    assert.ok(fs.existsSync(path.join(사본, 'docs/마케팅/편A/기획.md')));
+    assert.equal(사본설정(사본), 'true', '사본 전용 설정에 걸린다');
+    assert.equal(표식있나(사본), true, '실행 뒤 표식을 남긴다');
+    assert.ok(fs.existsSync(path.join(t.메인, 'docs/캐릭터/정본/몽글.png')), '공용 작업본 미디어는 그대로');
+  } finally { t.치우기(); }
+}));
+
+test('들기 — 사본 전용 설정이 YES · 1이고 sparse 무늬에 규칙이 있으면 「이미 가볍게 함」, 무늬가 주석뿐이면 다시 건다(Fable P2 #1)', () => 끔없이(() => {
+  const t = 미디어판();
+  try {
+    깃(t.메인)('config', 'extensions.worktreeConfig', 'true');
+    let 불림 = 0;
+    const 가볍게실행 = () => { 불림++; return { 결과: '멈춤', 이유: '시험' }; };
+    const 무늬쓰기 = (사본, 글) => {
+      const 파일 = path.resolve(사본, 깃(사본)('rev-parse', '--git-path', 'info/sparse-checkout').trim());
+      fs.mkdirSync(path.dirname(파일), { recursive: true });
+      fs.writeFileSync(파일, 글);
+    };
+    for (const [값, 이름] of [['YES', 'sched-origin-chief-1204-0600'], ['1', 'sched-origin-chief-1204-0601']]) {
+      const 사본 = t.예약사본(이름);
+      무늬쓰기(사본, '# 되살린 사본\n/*\n');
+      깃(사본)('config', '--worktree', 'core.sparseCheckout', 값);
+      const r = 도구.들기({ 저장소: 사본, 실행: true, 가볍게실행 });
+      assert.equal(r.가볍게.결과, '이미 가볍게 함', 값);
+      assert.ok(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')), `${값}: 되살린 폴더를 유지한다`);
+      assert.equal(표식있나(사본), true, `${값}: 들기 --실행이 synk-light-done 표식을 남긴다(Fable P3 #3)`);
+
+      // 바로올리기 가볍게 --되살림도 YES · 1을 켜짐으로 읽어 실제로 되살린다(Astra P2 #2)
+      const 바로 = (...a) => JSON.parse(execFileSync(process.execPath, [path.join(REPO, 'tools', '바로올리기.js'), '가볍게', '--되살림', ...a, '--json'], { cwd: 사본, encoding: 'utf8' }));
+      const 미리 = 바로();
+      assert.equal(미리.결과, '미리 보기', `${값}: ${JSON.stringify(미리)}`);
+      assert.match(미리.할일, /sparse-checkout disable/);
+      const 되 = 바로('--실행');
+      assert.equal(되.결과, '되살림', `${값}: ${JSON.stringify(되)}`);
+      assert.notEqual(되.이유, '이미 전체 작업본이다', 값);
+      assert.match(되.할일, /sparse-checkout disable/);
+      assert.ok(!참값(사본설정(사본)), `${값}: 되살림 뒤 sparse가 꺼진다`);
+    }
+    assert.equal(불림, 0, '가볍게를 다시 부르지 않는다');
+
+    const 빈무늬 = t.예약사본('sched-origin-chief-1204-0602');
+    무늬쓰기(빈무늬, '# 주석만\n\n');
+    깃(빈무늬)('config', '--worktree', 'core.sparseCheckout', 'true');
+    assert.equal(도구.들기({ 저장소: 빈무늬, 실행: true, 가볍게실행 }).가볍게.결과, '멈춤');
+    assert.equal(불림, 1, '규칙 없는 무늬는 가볍게 한 것으로 보지 않는다');
+    assert.equal(표식있나(빈무늬), false, '가볍게 함이 아니면 표식을 쓰지 않는다');
+  } finally { t.치우기(); }
+}));
+
+test('들기 — 가볍게 뒤 「가볍게 --되살림 --실행」으로 다 꺼내도 synk-light-done 표식으로 다시 빼지 않는다(Astra P2 #1)', () => 끔없이(() => {
+  const t = 미디어판();
+  try {
+    const 사본 = t.예약사본('sched-session-retro-1204-2300');
+    assert.equal(도구.들기({ 저장소: 사본, 실행: true }).가볍게.결과, '가볍게 함');
+    assert.equal(표식있나(사본), true);
+    assert.equal(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')), false);
+
+    const 되 = execFileSync(process.execPath, [path.join(REPO, 'tools', '바로올리기.js'), '가볍게', '--되살림', '--실행', '--json'], { cwd: 사본, encoding: 'utf8' });
+    assert.equal(JSON.parse(되).결과, '되살림', 되);
+    assert.ok(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')), '되살림으로 전체가 돌아왔다');
+
+    const 다시 = 도구.들기({ 저장소: 사본, 실행: true });
+    assert.equal(다시.가볍게.결과, '이미 가볍게 함');
+    assert.ok(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')), '압축 · 재개 뒤 들기가 다시 빼지 않는다');
+    assert.ok(fs.existsSync(path.join(사본, 'docs/라디오/1화.mp3')));
+  } finally { t.치우기(); }
+}));
+
+test('들기 — 가볍게가 시간 한도를 넘기면 기다리지 않고 「멈춤 · 가볍게 시간 초과」로 끝난다(Astra P1 #3)', () => 끔없이(() => {
+  const t = 미디어판();
+  try {
+    const 사본 = t.예약사본('sched-origin-build-1204-0700');
+    const 느림 = 쓰기(t.뿌리, '느린가볍게.js', 'setTimeout(() => {}, 30000);\n');
+    const 시작 = Date.now();
+    const r = 도구.들기({ 저장소: 사본, 실행: true, 가볍게도구: 느림, 가볍게시간한도: 500 });
+    assert.ok(Date.now() - 시작 < 20000, '한도에서 끊는다');
+    assert.equal(r.결과, '들어옴');
+    assert.deepEqual(r.가볍게, { 결과: '멈춤', 이유: '가볍게 시간 초과' });
+    assert.equal(표식있나(사본), false);
+    assert.ok(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')));
+  } finally { t.치우기(); }
+}));
+
+test('가볍게응답읽기 — 앞뒤 로그가 섞인 stdout에서도 결과 JSON을 찾고, JSON이 없으면 null(Astra P2 #2 · Fable P3 #1)', () => {
+  const 읽기 = 도구.가볍게응답읽기;
+  assert.deepEqual(읽기('{"결과":"가볍게 함","파일":3}'), { 결과: '가볍게 함', 파일: 3 });
+  assert.deepEqual(읽기('progress\n{"결과":"가볍게 함","파일":3}\n'), { 결과: '가볍게 함', 파일: 3 });
+  assert.deepEqual(읽기('progress\r\n{"결과":"가볍게 함"}\r\ndone\r\n'), { 결과: '가볍게 함' });
+  assert.deepEqual(읽기('시작\n{\n  "결과": "멈춤",\n  "이유": "x"\n}\n끝\n'), { 결과: '멈춤', 이유: 'x' });
+  for (const 깨짐 of ['', 'progress only', '{깨짐', '{"다른":1}', '[1,2]', '"결과"']) assert.equal(읽기(깨짐), null, 깨짐);
+  // 문자열 안의 중괄호 · 따옴표 이스케이프, 닫히지 않은 로그 { 뒤의 결과
+  assert.deepEqual(읽기('로그 {"x": 1}\n{"결과":"멈춤","이유":"a } b \\" { c"}\n끝'), { 결과: '멈춤', 이유: 'a } b " { c' });
+  assert.deepEqual(읽기('progress {깨짐\n{"결과":"가볍게 함"}\n'), { 결과: '가볍게 함' });
+  // 여러 줄 JSON에서 줄 첫 칸에 온 내부 객체 { 는 바깥 덩어리를 버리지 않는다
+  assert.deepEqual(읽기('progress\n{"결과":"멈춤","상세":\n{"결과":"가볍게 함"}\n}\ndone'), { 결과: '멈춤', 상세: { 결과: '가볍게 함' } });
+});
+
+test('가볍게응답읽기 — 결과 JSON 앞뒤에 progress 2,000줄이 붙어도 선형 시간(100ms 이내)에 읽는다(Astra P2 #3)', () => {
+  const 로그 = Array.from({ length: 2000 }, (_, i) => `progress ${i}/2000 {step} "x"`).join('\n');
+  const 결과 = JSON.stringify({ 결과: '가볍게 함', 파일: 3, 바이트: 30 }, null, 2);
+  for (const 글 of [`${결과}\n${로그}\n`, `${로그}\n${결과}\n`, `${로그}\n${결과}\n${로그}\n`]) {
+    도구.가볍게응답읽기(글);   // 데우기
+    const 시작 = process.hrtime.bigint();
+    const j = 도구.가볍게응답읽기(글);
+    const ms = Number(process.hrtime.bigint() - 시작) / 1e6;
+    assert.deepEqual(j, { 결과: '가볍게 함', 파일: 3, 바이트: 30 });
+    assert.ok(ms < 100, `${ms.toFixed(1)}ms`);
+  }
+});
+
+test('가볍게응답읽기 — 결과 JSON 뒤에 {"step":0} JSON 로그가 2,000줄 붙어도 결과를 잃지 않고 100ms 이내에 읽는다(Astra P2 #1 3차 · Fable P3 #2)', () => {
+  for (const 줄수 of [10, 11, 2000]) {
+    const 글 = `{"결과":"가볍게 함"}\n${Array.from({ length: 줄수 }, () => '{"step":0}').join('\n')}\n`;
+    도구.가볍게응답읽기(글);   // 데우기
+    const 시작 = process.hrtime.bigint();
+    const j = 도구.가볍게응답읽기(글);
+    const ms = Number(process.hrtime.bigint() - 시작) / 1e6;
+    assert.deepEqual(j, { 결과: '가볍게 함' }, `${줄수}줄`);
+    assert.ok(ms < 100, `${줄수}줄 ${ms.toFixed(1)}ms`);
+  }
+  // 결과 JSON이 여럿이면 맨 뒤의 것
+  assert.deepEqual(도구.가볍게응답읽기('{"결과":"멈춤"}\n{"step":0}\n{"결과":"가볍게 함"}\n{"step":1}\n'), { 결과: '가볍게 함' });
+});
+
+test('들기 — 가볍게 stdout에 로그가 섞여도 「가볍게 함」으로 읽고, JSON이 없는 깨진 stdout은 「멈춤」', () => 끔없이(() => {
+  const t = 미디어판();
+  try {
+    const 섞임 = 쓰기(t.뿌리, '섞인가볍게.js', 'process.stdout.write(\'progress\\n{"결과":"가볍게 함","파일":3}\\n\');\n');
+    const 사본 = t.예약사본('sched-origin-plan-1204-0520');
+    const r = 도구.들기({ 저장소: 사본, 실행: true, 가볍게도구: 섞임 });
+    assert.equal(r.가볍게.결과, '가볍게 함', JSON.stringify(r.가볍게));
+    assert.equal(r.가볍게.파일, 3);
+
+    const 깨짐 = 쓰기(t.뿌리, '깨진가볍게.js', 'process.stdout.write(\'progress\\n{깨짐\\n\'); process.exitCode = 1;\n');
+    const 사본2 = t.예약사본('sched-origin-plan-1204-0521');
+    const b = 도구.들기({ 저장소: 사본2, 실행: true, 가볍게도구: 깨짐 });
+    assert.equal(b.결과, '들어옴');
+    assert.equal(b.가볍게.결과, '멈춤');
+    assert.match(b.가볍게.이유, /가볍게 결과를 읽지 못했다\(종료 1\)/);
+    assert.equal(표식있나(사본2), false);
+  } finally { t.치우기(); }
+}));
+
+test('main 들기 — 글 출력에 「가볍게:」 줄이 있다', () => 끔없이(() => {
+  const t = 미디어판();
+  const 앞 = console.log;
+  try {
+    const 사본 = t.예약사본('sched-origin-plan-1204-0520');
+    const 줄들 = [];
+    console.log = (...a) => { 줄들.push(a.join(' ')); };
+    try { 도구.main(['들기', '--저장소', 사본]); } finally { console.log = 앞; }
+    assert.match(줄들.join('\n'), /^가볍게: 미리 보기 \(파일 3개\)$/m, 줄들.join('\n'));
+    assert.ok(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')), '미리 보기는 빼지 않는다');
+  } finally { console.log = 앞; t.치우기(); }
+}));
