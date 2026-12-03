@@ -327,4 +327,4 @@ function schemaTurn(providerError,codes,{mail=false}={}){
   return {receive,ask,check,guard(){guarded=true;}};
 }
 
-module.exports={claudeSchemaTurn,claudeAccount,claudeArgs,schemaTurn,stopTree,classify,CLAUDE_ALLOWED_TOOLS};
+module.exports={claudeSchemaTurn,claudeAccount,claudeArgs,schemaTurn,stopTree,classify,processAccountTag,CLAUDE_ALLOWED_TOOLS};

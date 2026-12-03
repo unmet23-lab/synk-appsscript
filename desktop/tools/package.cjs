@@ -102,7 +102,7 @@ function previewEntry(id,options={}){
   if(flag===true){if(options.mode!=='development'||id!=='messenger')throw Error('Cloud preview is restricted to the Messenger development client.');return MESSENGER_CLOUD_PREVIEW_ENTRY;}
   return DEV_URLS[id];
 }
-function prepare(id,options){
+function prepare(id,options,{freshStage}={}){
   const config=configFor(id,options),c=identity(id,options.mode);let entry=previewEntry(id,options),releases=[],auth=null;
   if(id==='platform'&&['index.html','launcher.mjs','launcher.css'].some(file=>!fs.existsSync(path.join(root,'renderer',file))))throw Error('The native platform renderer must be built before packaging.');
   if(id==='platform')verifyMemberActivity();
@@ -114,10 +114,20 @@ function prepare(id,options){
     if(release.version!==1||release.approved!==true)throw Error('Release configuration is not approved.');
   }
   if(!safeEntry(entry,options.mode,{clientId:id,messengerCloudPreview:options.messengerCloudPreview,worldCloudPreview:options.worldCloudPreview}))throw Error('Invalid entry URL for '+id);
-  const stageRoot=path.resolve(root,'.stage'),stage=path.resolve(config.directories.app);
-  if(!inside(stageRoot,stage))throw Error('Invalid staging directory');
-  fs.rmSync(stage,{recursive:true,force:true});
-  fs.mkdirSync(stage,{recursive:true});fs.cpSync(path.join(root,'src'),path.join(stage,'src'),{recursive:true});
+  const stageRoot=path.resolve(root,'.stage');
+  if(freshStage!==undefined){
+    if(options.mode!=='development'||!path.isAbsolute(freshStage))throw Error('Invalid standalone preview stage');
+    fs.mkdirSync(freshStage);
+    config.directories.app=freshStage;
+    config.extraResources[0].from=path.join(freshStage,'synk-install.json');
+  }else{
+    const defaultStage=path.resolve(config.directories.app);
+    if(!inside(stageRoot,defaultStage))throw Error('Invalid staging directory');
+    fs.rmSync(defaultStage,{recursive:true,force:true});
+    fs.mkdirSync(defaultStage,{recursive:true});
+  }
+  const stage=config.directories.app;
+  fs.cpSync(path.join(root,'src'),path.join(stage,'src'),{recursive:true});
   for(const directory of ['renderer','assets'])if(fs.existsSync(path.join(root,directory)))fs.cpSync(path.join(root,directory),path.join(config.directories.app,directory),{recursive:true});
   if(id==='platform'&&options.mode==='development')for(const release of releases){if(!release.installer)continue;const child=identity(release.id,'development'),output=configFor(release.id,options).directories.output;
     const installer=path.join(output,child.productName+'-'+release.version+'-'+(options.platform==='win32'?'win':'mac')+'-'+options.arch+(options.platform==='win32'?'.exe':'.dmg'));

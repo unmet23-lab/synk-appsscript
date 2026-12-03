@@ -11,8 +11,11 @@ const formats = new Map([
 ]);
 const protectedLinuxBackends = new Set(['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6']);
 const mask = '[REDACTED]';
-// Diagnostics only. Provider answers keep fields such as key, token or password intact.
-const sensitiveField = /^(?:.*(?:apikey|accesstoken|refreshtoken|password|secret|fingerprint)|key|token|authorization|proxyauthorization|cookie|setcookie|credentials?)$/iu;
+// Diagnostics mask every field with one of these names. A provider answer keeps them,
+// because model output uses key, token, password or cookie as ordinary data.
+const sensitiveField = /^(?:.*(?:apikey|privatekey|secretkey|accesstoken|refreshtoken|authtoken|sessiontoken|idtoken|password|secret|fingerprint)|key|token|authorization|proxyauthorization|cookie|setcookie|credentials?)$/iu;
+// Issued credentials. These names never hold prose, so an answer masks them as well.
+const issuedCredentialField = /^.*(?:accesstoken|refreshtoken|authtoken|sessiontoken|idtoken)$/iu;
 
 // Provider key shapes, case-sensitive. A key must start a token (or follow a percent
 // escape such as %3D), so words like "risk-adjusted-return" and base64 runs stay intact.
@@ -27,6 +30,9 @@ const logKeyPattern = new RegExp(String.raw`${keyStart}sk-[A-Za-z0-9_-]{10,}` +
 // An answer may discuss "Bearer authentication"; only a credential-length token is masked.
 const answerBearer = /(?<![A-Za-z0-9])Bearer\s+[A-Za-z0-9._~+/-]{20,}=*/gu;
 const logBearer = /\bBearer\s+[^\s"',;]+/giu;
+// Serialized SDK headers in a log line, such as {"Authorization":"Basic ..."} or x-auth-token: ...
+const logAuthHeader = /(\b(?:proxy-)?authorization["']?\s*[:=]\s*["']?(?:bearer|basic))\s+[^\s"',;]+/giu;
+const logKeyHeader = /(\b(?:x-(?:goog-)?api-key|x-auth-token)["']?\s*[:=]\s*["']?)[^\s"',;&]+/giu;
 
 function maskedText(text, {secrets = [], diagnostics = false} = {}) {
   let clean = text;
@@ -34,7 +40,23 @@ function maskedText(text, {secrets = [], diagnostics = false} = {}) {
   for (const secret of secrets) clean = clean.split(secret).join(mask);
   clean = clean.replace(keyPattern, mask);
   if (!diagnostics) return clean.replace(answerBearer, 'Bearer ' + mask);
-  return clean.replace(logKeyPattern, mask).replace(logBearer, 'Bearer ' + mask);
+  return clean.replace(logKeyPattern, mask).replace(logAuthHeader, '$1 ' + mask)
+    .replace(logKeyHeader, '$1' + mask).replace(logBearer, 'Bearer ' + mask);
+}
+
+// A header container in an SDK result is transport data, not model output. Its credential
+// fields lose every value but keep the scheme or cookie name, e.g. "Bearer [REDACTED]".
+function maskedHeader(normalized, value) {
+  if (typeof value !== 'string') return mask;
+  if (normalized === 'authorization' || normalized === 'proxyauthorization') {
+    const scheme = /^([A-Za-z][A-Za-z0-9-]*)\s+\S/u.exec(value);
+    return scheme ? scheme[1] + ' ' + mask : mask;
+  }
+  if (normalized === 'cookie' || normalized === 'setcookie') {
+    const names = value.split(';').map(part => /^\s*([A-Za-z0-9_.-]{1,64})=/u.exec(part)?.[1]);
+    return names.every(Boolean) ? names.map(name => name + '=' + mask).join('; ') : mask;
+  }
+  return mask;
 }
 
 function safeError(code) {
@@ -49,6 +71,19 @@ function dataField(value, name) {
   if (value == null || typeof value !== 'object') return undefined;
   try { return Object.getOwnPropertyDescriptor(value, name)?.value; }
   catch { return undefined; }
+}
+
+// A fetch-based SDK can attach an actual Response. Read only the built-in
+// brand-checked getter: arbitrary objects' status getters remain untrusted.
+function responseStatus(value) {
+  const direct = dataField(value, 'status');
+  if (direct !== undefined) return direct;
+  try {
+    if (typeof Response === 'function' && value instanceof Response) {
+      return Object.getOwnPropertyDescriptor(Response.prototype, 'status').get.call(value);
+    }
+  } catch {}
+  return undefined;
 }
 
 // Keep only the classification needed by the circuit breaker. Never forward the
@@ -68,7 +103,7 @@ function classifyProviderError(original, provider) {
   let claudeLowBalance = false;
   for (const layer of layers) {
     for (const name of ['status', 'statusCode', 'code']) {
-      const raw = dataField(layer, name);
+      const raw = name === 'status' ? responseStatus(layer) : dataField(layer, name);
       const status = typeof raw === 'string' && /^[45]\d{2}$/u.test(raw) ? Number(raw) : raw;
       if (Number.isInteger(status) && status >= 400 && status <= 599) statuses.add(status);
       if (name !== 'code' && status === 400) http400 = true;
@@ -105,10 +140,10 @@ function classifyProviderError(original, provider) {
 // Diagnostic sinks and JSON-only adapter results receive a detached copy.
 // Binary data, custom inspectors, getters, stack traces and cycles never cross.
 // Diagnostics also mask credential-named fields; a provider answer keeps its own
-// data structure and loses only key material.
+// data structure and loses only key material, issued credentials and header credentials.
 function detachedCopy(value, options) {
   const ancestors = new Set();
-  function copy(item) {
+  function copy(item, credentialContainer = false) {
     if (typeof item === 'string') return maskedText(item, options);
     if (item == null || typeof item === 'boolean' || Number.isFinite(item)) return item;
     if (typeof item !== 'object' || ancestors.has(item) || ancestors.size >= 40) return mask;
@@ -125,8 +160,14 @@ function detachedCopy(value, options) {
       if (array && !/^(0|[1-9]\d*)$/u.test(name)) continue;
       if (name === '__proto__' || name === 'constructor' || name === 'prototype') continue;
       const field = Object.getOwnPropertyDescriptor(item, name);
-      const protectedField = options.diagnostics && sensitiveField.test(name.replace(/[^a-z0-9]/giu, ''));
-      const clean = !field || !Object.hasOwn(field, 'value') || protectedField ? mask : copy(field.value);
+      const normalized = name.replace(/[^a-z0-9]/giu, '').toLowerCase();
+      const sensitive = sensitiveField.test(normalized);
+      const nested = credentialContainer || normalized === 'headers' || normalized === 'auth';
+      let clean;
+      if (!field || !Object.hasOwn(field, 'value')) clean = mask;
+      else if (options.diagnostics ? sensitive : issuedCredentialField.test(normalized)) clean = mask;
+      else if (!options.diagnostics && credentialContainer && sensitive) clean = maskedHeader(normalized, field.value);
+      else clean = copy(field.value, nested);
       Object.defineProperty(result, maskedText(name, options), {value: clean, enumerable: true, configurable: true, writable: true});
     }
     ancestors.delete(item);
@@ -186,6 +227,7 @@ function createKeyVault({safeStorage, store, isKeyVerified, platform = process.p
   }
   function load(memberId, provider) {
     const slot = vaultSlot(memberId, provider);
+    if (typeof isKeyVerified !== 'function') throw safeError('KEY_UNAVAILABLE');
     requireProtection();
     try {
       const ciphertext = store.get(slot);
@@ -193,7 +235,7 @@ function createKeyVault({safeStorage, store, isKeyVerified, platform = process.p
       const saved = JSON.parse(safeStorage.decryptString(ciphertext));
       if (saved?.version !== 1 || saved.slot !== slot || !validKey(provider, saved.key)) throw Error();
       const fingerprint = createHash('sha256').update(saved.key, 'utf8').digest('hex');
-      const verified = isKeyVerified?.({memberId, provider, fingerprint});
+      const verified = isKeyVerified({memberId, provider, fingerprint});
       // An accidentally async lookup is never authority, even when it resolves true.
       if (isPromise(verified)) verified.catch(() => {});
       if (verified !== true) throw Error();

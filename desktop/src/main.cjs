@@ -1,6 +1,12 @@
 'use strict';
 const {app,BrowserWindow,WebContentsView,ipcMain,session,protocol,Menu,Tray,shell,dialog,safeStorage,screen,globalShortcut,clipboard,Notification,systemPreferences,desktopCapturer}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
+
+// The separately named, local QA package starts from its own entry (tools/solio-byok-qa-entry.cjs),
+// so this normal entry carries no QA code and a packaged start still reads only runtime.json.
+const {createSolioByokApp}=require('./solio-byok-app.cjs');
+const {createSolioByokProviders}=require('./solio-byok-providers.cjs');
+
 const {CLIENTS,DEV_URLS,PLATFORM_ENTRY,identity,sourceScope}=require('./catalog.cjs');
 const {safeEntry,assertSender,trustedEntry,worldNotificationAllowed,preferences,allowedNavigation,externalDestination,contentSecurityPolicy,nativeContentSecurityPolicy}=require('./security.cjs');
 const {createClientLifecycle}=require('./client-lifecycle.cjs');
@@ -302,7 +308,25 @@ async function billingRoomCall(action, cursor, enabled) {
 }
 // Typecast처럼 API 키로 읽는 서비스의 키는 safeStorage(Windows DPAPI·macOS 키체인)로만 이 PC에 둔다.
 const subscriptionSecrets={available:()=>{try{return ['win32','darwin'].includes(process.platform)&&safeStorage.isEncryptionAvailable()&&safeStorage.getSelectedStorageBackend?.()!=='basic_text';}catch{return false;}},encrypt:value=>safeStorage.encryptString(value),decrypt:data=>safeStorage.decryptString(data)};
-function subscriptions(){if(runtime.clientId!=='platform'||smoke)return null;if(!aiSubscriptions)aiSubscriptions=createAiSubscriptions({root:path.join(app.getPath('userData'),'AiSubscriptions'),secrets:subscriptionSecrets,priceFetch:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,openExternal:url=>shell.openExternal(url),onChange:snapshot=>sendDesktop('synk:subscriptions-changed',snapshot),onTokens:state=>sendDesktop('synk:subscriptions-tokens-changed',state)});return aiSubscriptions;}
+let byokApp;
+function publishByokEvent(event) {
+  sendDesktop('synk:subscriptions-byok-event',event);
+  // A request may finish after the account dialog closes. Use fixed text in OS notifications.
+  let body;
+  if(event.type==='budget_warning')body=(event.period==='day'?'일':'월')+' 예산의 80%에 도달했습니다. 예약된 금액도 포함합니다.';
+  if(event.type==='circuit_opened')body='API 키 요청을 차단했습니다. 구독 방에서 공급자 계정과 미결 금액을 확인하세요.';
+  if(body && Notification.isSupported()){
+    try { new Notification({title:'솔리오 내 API 키',body,silent:true}).show(); } catch {}
+  }
+}
+function solioByok() {
+  if(runtime.clientId!=='platform'||smoke)return null;
+  byokApp ||= createSolioByokApp({directory:app.getPath('userData'), sessionDataPath:app.getPath('sessionData'), safeStorage, accountStatus, subscriptions,
+    adapters:createSolioByokProviders(), onEvent:publishByokEvent});
+  return byokApp;
+}
+app.on('will-quit',()=>byokApp?.close());
+function subscriptions(){if(runtime.clientId!=='platform'||smoke)return null;if(!aiSubscriptions)aiSubscriptions=createAiSubscriptions({root:path.join(app.getPath('userData'),'AiSubscriptions'),secrets:subscriptionSecrets,getByokContext:()=>solioByok()?.getByokContext({optedInOnly:true}),priceFetch:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,openExternal:url=>shell.openExternal(url),onChange:snapshot=>sendDesktop('synk:subscriptions-changed',snapshot),onTokens:state=>sendDesktop('synk:subscriptions-tokens-changed',state)});return aiSubscriptions;}
 // synk.im 방문자 분석(11-17 유호님 「내가 솔리오에서 확인할수있게」): 운영 PC의 모으기(tools/사이트방문)가 남긴 요약 파일 하나만 읽는다.
 // 파일이 없는 PC에서는 available:false라 화면에 나오지 않는다. 플랫폼 창에서 로그인한 회원만 묻고, 그 계정이 viewers.json에 있어야 보인다(site-visits.cjs).
 let siteVisits=null;
@@ -1334,6 +1358,7 @@ function createWindow(){
     'synk:billing-assistant-changes':cursor=>billingRoomCall('checkChanges',cursor),
     'synk:billing-assistant-watch':(session,enabled)=>billingRoomCall('watchChanges',session,enabled===true),
     'synk:billing-assistant-import':session=>billingRoomCall('importMail',session??null),
+    'synk:subscriptions-byok':(action,input)=>solioByok()?.call(action,input)??{ok:false,code:'unavailable'},
     'synk:subscriptions-snapshot':options=>subscriptionCall(s=>s.snapshot({refreshTools:options?.refreshTools===true})),
     'synk:subscriptions-check':ids=>subscriptionCall(s=>s.check(Array.isArray(ids)?{ids:ids.filter(id=>typeof id==='string')}:{})),
     'synk:subscriptions-use-existing':service=>subscriptionCall(s=>s.useExisting(service)),

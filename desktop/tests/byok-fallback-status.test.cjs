@@ -16,8 +16,8 @@ function read(provider, live, extra = {}, now = NOW, options = {}) {
   return normalizeSubscriptionStatus({provider, observation, now, ...options});
 }
 
-function gemini(left, otherLeft = 1) {
-  const bucket = remaining_fraction => ({window: 'weekly', remaining_fraction, reset_time: new Date(WEEK).toISOString()});
+function gemini(left, otherLeft = 1, resetTime = new Date(WEEK).toISOString()) {
+  const bucket = remaining_fraction => ({window: 'weekly', remaining_fraction, reset_time: resetTime});
   const groups = [
     {name: 'Claude and GPT models', buckets: [bucket(otherLeft)]},
     {name: 'Gemini Models', buckets: [bucket(left)]},
@@ -58,6 +58,53 @@ test('Codex의 아직 시작하지 않은 빈 창은 재설정 시각 없이 정
   assert.deepEqual(read('openai', {session: quota(0, null)}), {kind: 'healthy', observedAt: NOW, resetAt: null});
 });
 
+test('기존 Codex 판독기가 null·공백·false를 0%로 표시해도 주간 구독 복귀를 허용하지 않는다', () => {
+  for (const usedPercent of [null, '', ' ', false, '0']) {
+    const raw = {primary: {usedPercent, windowDurationMins: 10080, resetsAt: null}};
+    const live = codexWindows(raw, NOW);
+    assert.equal(live.weekly.usedPercent, 0);
+    assert.equal(read('openai', live, {codexSnapshot: raw}, NOW, {requiredWindows: ['weekly']}).kind, 'unknown');
+  }
+});
+
+test('복귀 근거로 쓰는 Codex 0% 창에 원본이 없으면 기다리고, 확인된 숫자 0이면 복귀한다', () => {
+  const raw = {primary: {usedPercent: 0, windowDurationMins: 10080, resetsAt: WEEK / 1000}};
+  const live = codexWindows(raw, NOW);
+  const recovery = {requiredWindows: ['weekly']};
+  assert.equal(live.weekly.resetsAt, null);
+  assert.equal(read('openai', live, {}, NOW, recovery).kind, 'unknown');
+  assert.equal(read('openai', live, {codexSnapshot: raw}, NOW, recovery).kind, 'healthy');
+});
+
+test('primary와 secondary가 어느 순서든 기간으로 세션과 주간 창의 원본을 가른다', () => {
+  const weekly = {usedPercent: 35, windowDurationMins: 10080, resetsAt: WEEK / 1000};
+  const session = {usedPercent: 0, windowDurationMins: 300, resetsAt: RESET / 1000};
+  for (const raw of [{primary: weekly, secondary: session}, {primary: session, secondary: weekly}]) {
+    const live = codexWindows(raw, NOW);
+    assert.equal(read('openai', live, {codexSnapshot: raw}, NOW, {requiredWindows: ['session', 'weekly']}).kind, 'healthy');
+    assert.equal(read('openai', live, {}, NOW, {requiredWindows: ['weekly']}).kind, 'healthy');
+  }
+});
+
+test('Codex 원본과 표시의 사용률, 기간 또는 재설정 시각이 어긋나면 확인한 소진도 거부한다', () => {
+  const raw = {primary: {usedPercent: 100, windowDurationMins: 300, resetsAt: RESET / 1000}};
+  const live = codexWindows(raw, NOW);
+  assert.equal(read('openai', live, {codexSnapshot: raw}).kind, 'exhausted');
+  for (const change of [{usedPercent: 99}, {windowMins: 10080}, {resetsAt: RESET + 1}]) {
+    const altered = {...live, session: {...live.session, ...change}};
+    assert.equal(read('openai', altered, {codexSnapshot: raw}).kind, 'unknown');
+  }
+});
+
+test('Codex의 원본 창 누락, 두 주간 창, 잘못된 다른 창은 유료 소진 증거를 무효화한다', () => {
+  const weekly = {usedPercent: 100, windowDurationMins: 10080, resetsAt: WEEK / 1000};
+  const live = codexWindows({primary: weekly}, NOW);
+  for (const raw of [null, {}, {primary: weekly, secondary: {...weekly}},
+    {primary: weekly, secondary: {usedPercent: null, windowDurationMins: 300, resetsAt: RESET / 1000}}]) {
+    assert.equal(read('openai', live, {codexSnapshot: raw}).kind, 'unknown');
+  }
+});
+
 test('구독 창이 정상이면 크레딧 소진이나 다른 모델 사용량을 전환 근거로 삼지 않는다', () => {
   assert.equal(read('claude', {weekly: quota(65), credits: 0, resets: {count: 0}, models: [quota(100)]}).kind, 'healthy');
 });
@@ -65,6 +112,40 @@ test('구독 창이 정상이면 크레딧 소진이나 다른 모델 사용량�
 test('Gemini 실제 원본의 정확한 0과 계정판 출력이 같은 주간 창을 가리킨다', () => {
   const {live, geminiGroups} = gemini(0);
   assert.deepEqual(read('gemini', live, {geminiGroups}), {kind: 'exhausted', observedAt: NOW, resetAt: WEEK});
+});
+
+test('기존 Gemini 표시용 파서가 자동 보정한 2월 30일은 유료 실행을 허용하지 않는다', () => {
+  const {live, geminiGroups} = gemini(0, 1, '2027-02-30T00:00:00Z');
+  assert.equal(live.weekly.resetsAt, Date.parse('2027-03-02T00:00:00Z'));
+  assert.equal(read('gemini', live, {geminiGroups}).kind, 'unknown');
+});
+
+test('윤일, 소수초, UTC 날짜 경계를 넘는 양수와 음수 오프셋은 실제 밀리초로 읽는다', () => {
+  for (const [source, utc] of [
+    ['2028-02-29T00:01:02.123456789+09:00', '2028-02-28T15:01:02.123Z'],
+    ['2028-02-29T23:45:00.7-05:30', '2028-03-01T05:15:00.700Z'],
+    ['2400-02-29t12:00:00z', '2400-02-29T12:00:00Z'],
+  ]) {
+    const {live, geminiGroups} = gemini(0, 1, source);
+    assert.deepEqual(read('gemini', live, {geminiGroups}), {kind: 'exhausted', observedAt: NOW, resetAt: Date.parse(utc)});
+  }
+});
+
+test('세기 평년의 윤일, 잘못된 시각이나 오프셋, RFC3339 외의 입력은 재설정 근거에서 제외한다', () => {
+  for (const source of [
+    '2100-02-29T00:00:00Z', '2027-04-31T00:00:00+09:00', '2027-12-03T24:00:00Z',
+    '2027-12-03T12:00:00+24:00', '2027-12-03T12:00:00-01:60', '2027-12-03T12:60:00Z',
+    '2027-12-03T12:00:00', '2027-12-03 12:00:00Z', '2027-12-03T12:00:00Z\n',
+  ]) {
+    const {live, geminiGroups} = gemini(0, 1, source);
+    assert.equal(read('gemini', live, {geminiGroups}).kind, 'unknown', source);
+  }
+});
+
+test('빈 Gemini 창도 원본 날짜가 깨졌으면 구독 복귀의 근거가 되지 않는다', () => {
+  const {live, geminiGroups} = gemini(1, 1, '2027-04-31T00:00:00Z');
+  assert.equal(live.weekly.resetsAt, null);
+  assert.equal(read('gemini', live, {geminiGroups}, NOW, {requiredWindows: ['weekly']}).kind, 'unknown');
 });
 
 test('Gemini에서 100%로 반올림한 양의 잔량은 소진으로 판정하지 않는다', () => {

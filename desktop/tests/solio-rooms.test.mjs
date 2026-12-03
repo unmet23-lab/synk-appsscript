@@ -259,10 +259,10 @@ test('manage room: the actions of an account line and the twice press of 「지�
   const rows = [weekly('e', 'claude', 0, NOW + D, { state: 'error' }), weekly('t', 'typecast', 0, NOW + D, { kind: 'credit', keyHint: 'a41c', email: null }), weekly('a', 'gemini', 0, NOW + D, { state: 'elsewhere' }), manual('m', 'Kling', { kind: 'weekly' })];
   const m = manageRoom(snap(rows), st(), NOW);
   const labels = id => m.rows.find(r => r.key === 'a:' + id).more.filter(x => x[0] === 'acts').flatMap(x => x[1]).map(a => a[0]);
-  assert.deepEqual(labels('e'), ['다시 로그인', '이 계정 다시 읽기', '공식 화면에서 연결 확인', '요금과 결제일', '지우기']);
+  assert.deepEqual(labels('e'), ['질문과 내 API 키', '다시 로그인', '이 계정 다시 읽기', '공식 화면에서 연결 확인', '요금과 결제일', '지우기']);
   assert.deepEqual(labels('t'), ['키 다시 넣기', '요금과 결제일', '지우기']);
   // 「이번 달 Flow 사용량 읽기」는 고칠 때까지 세우지 않는다(GPT solio-subs-agy-be-20261126 A5)
-  assert.deepEqual(labels('a'), ['이 계정으로 바꾸기', '공식 화면에서 연결 확인', '요금과 결제일', '지우기']);
+  assert.deepEqual(labels('a'), ['질문과 내 API 키', '이 계정으로 바꾸기', '공식 화면에서 연결 확인', '요금과 결제일', '지우기']);
   assert.deepEqual(labels('m'), ['다 썼습니다', '고치기', '지우기']);
   const remove = m.rows[1].more.flatMap(x => (x[0] === 'acts' ? x[1] : [])).find(a => a[1] === 'remove');
   assert.deepEqual(remove, ['지우기', 'remove', '', 'far']);

@@ -31,7 +31,7 @@ const {
 // secrets: {available(),encrypt(text)->Buffer,decrypt(Buffer)->text} — 데스크톱 본체가 safeStorage로 넘긴다. 없으면 키를 받지 않는다.
 // retryDelay: 「로그인 필요」로 읽힌 줄을 다시 읽기 전에 기다리는 시간(ms).
 // priceFetch: 요금표 갱신본을 받는 fetch(3차). 데스크톱 본체만 넘긴다 — 없으면 앱 기본 사본만 쓰고 밖으로 아무것도 묻지 않는다(시험이 인터넷에 닿지 않게).
-function createAiSubscriptions({root,platform=process.platform,env=process.env,home,spawn=nodeSpawn,fetch:fetchImpl=globalThis.fetch,priceFetch=null,secrets=null,openExternal=async()=>{},now=()=>Date.now(),onChange=()=>{},onTokens=()=>{},retryDelay=3000,creditPortal=readCreditPortal}){
+function createAiSubscriptions({root,platform=process.platform,env=process.env,home,spawn=nodeSpawn,fetch:fetchImpl=globalThis.fetch,priceFetch=null,secrets=null,openExternal=async()=>{},now=()=>Date.now(),onChange=()=>{},onTokens=()=>{},retryDelay=3000,creditPortal=readCreditPortal,getByokContext=()=>null}){
   if(!root)throw new TypeError('root is required');
   const accountsDir=path.join(root,'accounts'),pricesFile=path.join(root,'prices.json');
   // checkQuiet: 자동 읽기처럼 회원이 누르지 않은 확인. 화면에는 「확인 중」·진행 수를 보이지 않고, 알림에 quiet를 달아 숫자를 굴리지 않게 한다.
@@ -141,6 +141,12 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
   const tokenUsage=createTokenUsageWorker({root,home,env,claudeDirs:()=>rows().filter(row=>row.service==='claude'&&typeof row.folder==='string'&&row.folder).map(row=>path.join(accountsDir,row.folder)),onChange:state=>{try{onTokens(state);}catch{}}});
   const providers=createSubscriptionProviders({runtime,accounts,system,now,retryDelay});
   const {readConfirmed,verifyLogin}=providers;
+  const textModule=require('./byok-fallback-subscription-text.cjs');
+  const textEnv=textModule.subscriptionTextEnv(env);
+  const textRuntime=createSubscriptionRuntime({platform,env:textEnv,spawn,now,home});
+  const textProviders=createSubscriptionProviders({runtime:textRuntime,accounts,system:{...system,env:textEnv},now,retryDelay});
+  const text=textModule.createSubscriptionText({rows,readConfirmed:textProviders.readConfirmed,detectTools:textRuntime.detectTools,
+    runtime:textRuntime,root,homeEnv,platform,env:textEnv,spawn,now});
   const sharedAccounts=Object.assign(Object.create(null),Object.fromEntries(Object.keys(SERVICES).filter(service=>providerPolicy(service)?.sharedAccount).map(service=>[service,createSharedAccounts({service,policy:providerPolicy(service).sharedAccount,load,now,applyRead,addRow})])));
   const loginCoordinator=createSubscriptionLogin({runtime,providers,accounts:{...accounts,add:addRow,refresh:check,removeFolder},system,now,onChange:emit,openExternal});
   const {startLogin,submitCode,cancelLogin,openLoginUrl}=loginCoordinator;
@@ -234,6 +240,14 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
     }
     checkQuiet=!!quiet;
     const full=!Array.isArray(ids),b=load(),targets=b.rows.filter(row=>row.source==='auto'&&(full||ids.includes(row.id)));
+    const textContext=getByokContext();
+    const beforeText=new Map(textContext?b.rows.map(row=>[row.id,{...row}]):[]);
+    const readForBoard=row=>textModule.tracksService(textContext,row.service)
+      ?textRuntime.detectTools().then(()=>textProviders.readConfirmed({...row,byokRead:true})):readConfirmed(row);
+    const report=(row,result)=>{
+      if(!textContext)return;
+      textModule.publishBoardRead(textContext,beforeText.get(row.id)||row,b.rows.includes(row)?result:{state:'unknown'},now);
+    };
     const sharedReady=service=>providerPolicy(service)?.sharedLoginReady?.()!==false;
     const {groups,covered}=groupSubscriptionReads(targets,b.rows,sharedAccounts,{full,sharedReady});
     checkingIds=covered;checkProgress={done:0,total:targets.length};
@@ -246,9 +260,9 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
       const adopted=new Set();
       for(const {row,folder} of ownFolderCandidates(b)){
         if(row.folder||!full&&!targets.includes(row))continue;
-        const result=await readConfirmed({...row,folder});
+        const result=await readForBoard({...row,folder});
         if(result?.state==='ok'&&String(result.email||'').toLowerCase()===String(row.email||'').toLowerCase()&&!row.folder){
-          Object.assign(row,{folder,awayReason:null,stateMessage:''});applyRead(row,result);adopted.add(row);
+          Object.assign(row,{folder,awayReason:null,stateMessage:''});applyRead(row,result);report(row,result);adopted.add(row);
         }
       }
       // 붙인 줄은 이 읽기로 끝났다. 붙이기 전에 짠 묶음(그 줄 때문에 공유 로그인을 읽던 묶음)은 남은 줄로 다시 짠다 —
@@ -264,12 +278,14 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
           // 공유 로그인은 계정 폴더가 없는 줄로 읽는다(폴더 줄로 읽으면 그 폴더의 로그인이 읽힌다 — Gemini 파일 로그인 12-01).
           const live=b.rows.find(row=>row.source==='auto'&&row.service===group.service&&!row.folder)
             ||{id:null,service:group.service,source:'auto',folder:null,email:null};
-          group.owner.apply(await readConfirmed(live));
+          const result=await readForBoard(live);
+          group.owner.apply(result);
+          for(const row of group.owner.rows())report(row,row.state==='ok'&&row.live===result?.live?result:{state:row.state});
         }else{
           if(!b.rows.includes(group.row))continue;
           // 읽는 사이에 다시 로그인으로 폴더가 바뀌었으면 옛 폴더의 결과(옛 기한 · 읽기 실패)를 새 줄에 덮지 않는다(검수 F3).
-          const folder=group.row.folder,result=await readConfirmed(group.row);
-          if(group.row.folder===folder)applyRead(group.row,result);
+          const folder=group.row.folder,result=await readForBoard(group.row);
+          if(group.row.folder===folder){applyRead(group.row,result);report(group.row,result);}
         }
         checkProgress.done+=group.count;emit();
       }};
@@ -468,7 +484,8 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
       const index=b.rows.findIndex(r=>r.id===patch.remove);if(index<0)return {ok:false,code:'UNKNOWN_ROW'};
       // 앱이 만든 계정 폴더(folders 공급자)만 지운다. 앱 밖에서 만든 파일 로그인 폴더(ownFolders — Gemini)는 줄에서 떼기만 한다 —
       // 검수 도구가 같은 로그인을 쓴다(Fable 1)
-      const [row]=b.rows.splice(index,1);if(row.folder&&SERVICES[row.service]?.folders&&!b.rows.some(r=>r.folder===row.folder))removeFolder(row.folder);
+      const [row]=b.rows.splice(index,1);textModule.publishBoardRead(getByokContext(),row,{state:'unknown'},now);
+      if(row.folder&&SERVICES[row.service]?.folders&&!b.rows.some(r=>r.folder===row.folder))removeFolder(row.folder);
       // 지운 Gemini 계정은 agy에 로그인돼 있어도 자동 확인이 줄을 다시 만들지 않게 적어 둔다(「이 PC의 기존 로그인 쓰기」·로그인으로 다시 더하면 풀린다).
       sharedAccounts[row.service]?.remove(row);
       // 지운 계정의 사용 기록도 이 PC에서 지운다.
@@ -523,6 +540,7 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
   // 판 파일을 잠깐 못 읽으면(BOARD_BUSY) 화면에 「다시 시도」로 알린다. 다음 호출이 다시 읽는다.
   const guard=fn=>async(...args)=>{try{return await fn(...args);}catch(error){if(error?.code==='BOARD_BUSY')return {ok:false,code:'BOARD_BUSY'};throw error;}};
   return {
+    askText:text.askText,
     // 계정판을 열 때 요금표 갱신본을 뒤에서 물어본다(하루 한 번까지). 화면은 기다리지 않고, 바뀌면 알림으로 다시 그린다.
     snapshot:guard(async({refreshTools=false}={})=>{removeExpiredUsageLogs();await detectTools(refreshTools);void refreshPrices();return publicSnapshot();}),
     // The office scheduler reads only the last observation. It does not start a quota check or a price refresh.

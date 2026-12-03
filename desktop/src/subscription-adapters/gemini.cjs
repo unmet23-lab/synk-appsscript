@@ -67,7 +67,11 @@ async function readGemini(row){
     }
     // 계정 폴더 줄은 그 폴더에 로그인한 계정이 그 줄의 메일일 때만 값을 넣는다. 메일을 못 읽었으면(옛 CLI 등) 넣지 않는다(GPT GA4).
     if(folder&&!email)return {state:'error',email:null,message:'이 계정 폴더에 어느 Google 계정이 로그인되어 있는지 확인하지 못해 이번 값은 넣지 않았습니다.'};
-    return {state:'ok',email,live:{readAt:now(),session:usage.session,weekly:usage.weekly,models:usage.models}};
+    const raw=helpers.parseJson(r.out),groups=raw?.command?.data?.groups;
+    const geminiGroups=Array.isArray(groups)?groups.filter(g=>typeof g?.name==='string'&&/^gemini(?: models?)?$/i.test(g.name))
+      .map(g=>({name:g.name,buckets:Array.isArray(g.buckets)?g.buckets.map(b=>({window:b?.window,remaining_fraction:b?.remaining_fraction,reset_time:b?.reset_time})):null})):null;
+    return {state:'ok',email,byok:{transportOk:r.code===0&&!!email,geminiGroups},
+      live:{readAt:now(),session:usage.session,weekly:usage.weekly,models:usage.models}};
   }
  return {read:readGemini,verify:async()=>{const g=await readGemini(null);return g.state==='ok'?{ok:true,email:g.email||null,plan:null}:{ok:false,state:g.state};}};
 }

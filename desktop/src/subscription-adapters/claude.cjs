@@ -30,11 +30,16 @@ async function claudeAccount(folder){
     const data=parseJson(r.out);
     const plan=typeof data?.subscriptionType==='string'?data.subscriptionType:null,tier=plan&&/^max$/i.test(plan)?claudeTier(folder):null;
     // known: 공식 출력이 로그인 여부를 분명히 알려 줬는지. 못 읽었을 때를 「로그인 풀림」으로 착각하지 않게 나눈다.
-    return data&&typeof data==='object'&&typeof data.loggedIn==='boolean'?{known:true,loggedIn:data.loggedIn,email:typeof data.email==='string'?data.email:null,plan:tier?`${plan}_${tier}`:plan,loginUntil:data.loggedIn?loginUntilOf(data.loginExpiresAt):null}:{known:false,loggedIn:false};
+    return data&&typeof data==='object'&&typeof data.loggedIn==='boolean'?{known:true,loggedIn:data.loggedIn,email:typeof data.email==='string'?data.email:null,plan:tier?`${plan}_${tier}`:plan,loginUntil:data.loggedIn?loginUntilOf(data.loginExpiresAt):null,
+      subscriptionVerified:r.code===0&&require('../office-task-claude-hook.cjs').claudeSubscriber(data),
+      processTag:require('../office-schema-turn.cjs').processAccountTag(data.email,data.orgName)}:{known:false,loggedIn:false};
   }
 
 async function readClaude(row){
-    const r=await runTool(runtime.tools.claude.path,['-p','/usage'],{extraEnv:homeEnv('claude',row.folder),cwd:claudeRunCwd?.()});
+    const before=row.byokRead===true?await claudeAccount(row.folder):null;
+    if(row.byokRead===true&&!before?.subscriptionVerified)return {state:before?.known&&!before.loggedIn?'needs-login':'error',message:'구독 로그인 여부를 확인하지 못했습니다.'};
+    const flags=row.byokRead===true?['--safe-mode','--tools','','--setting-sources','project','--no-session-persistence']:[];
+    const r=await runTool(runtime.tools.claude.path,[...flags,'-p','/usage'],{extraEnv:homeEnv('claude',row.folder),cwd:claudeRunCwd?.()});
     const text=r.out+'\n'+r.err;
     if(LOGIN_TIME_LIMIT.test(stripAnsi(text)))return {state:'needs-login',message:LOGIN_ENDED_MESSAGE};
     if(claudeNeedsLogin(text))return {state:'needs-login',message:'Claude 로그인이 풀렸습니다. 다시 연결해 주세요.'};
@@ -57,7 +62,10 @@ async function readClaude(row){
     if(lower&&String(row.email||'').toLowerCase()!==lower&&rows().some(other=>other!==row&&other.source==='auto'&&other.service==='claude'&&String(other.email||'').toLowerCase()===lower))
       return {state:'error',message:`이 줄의 로그인이 ${email} 계정으로 바뀌었는데, 그 계정은 이미 다른 줄에 있습니다. 이 줄을 지우거나 원래 계정으로 다시 연결해 주세요.`};
     // 로그인 기한은 auth status를 읽었을 때만 넣는다(못 읽었으면 알던 기한을 지운다고 단정하지 않는다). 읽었는데 비어 있으면 기한을 모르는 것이라 비운다.
-    return {state:'ok',email,plan:account.loggedIn?account.plan:null,...(account.known?{loginUntil:account.loggedIn?account.loginUntil:null}:{}),live:{readAt:now(),session:usage.session,weekly:usage.weekly,models:usage.models}};
+    return {state:'ok',email,plan:account.loggedIn?account.plan:null,...(account.known?{loginUntil:account.loggedIn?account.loginUntil:null}:{}),
+      byok:{transportOk:r.code===0&&account.subscriptionVerified===true&&before?.subscriptionVerified===true&&
+        !!account.processTag&&before.processTag===account.processTag,processTag:account.processTag},
+      live:{readAt:now(),session:usage.session,weekly:usage.weekly,models:usage.models}};
   }
  return {read:readClaude,verify:async folder=>{const a=await claudeAccount(folder);return a.loggedIn?{ok:true,email:a.email,plan:a.plan,loginUntil:a.loginUntil}:{ok:false};}};
 }

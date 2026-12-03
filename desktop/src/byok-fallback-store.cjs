@@ -1,5 +1,7 @@
 'use strict';
 
+const {prepareBudgetJournal} = require('./byok-fallback-sqlite-ledger.cjs');
+
 // Another connection's short write must not fail a settlement immediately. A failed
 // commit keeps the whole reservation held until someone reconciles it by hand.
 const BUSY_TIMEOUT_MS = 3000;
@@ -33,7 +35,8 @@ function createFallbackStores(db) {
           }
           const {state, result} = mutate(previous);
           if (state !== null) {
-            put.run(bucket, slot, JSON.stringify(state));
+            const encoded = JSON.stringify(state);
+            if (encoded !== row?.value) put.run(bucket, slot, encoded);
           }
           db.exec('COMMIT');
           return result;
@@ -45,8 +48,11 @@ function createFallbackStores(db) {
     };
   }
 
+  const journalFor = prepareBudgetJournal(db);
+  const budget = transactional('budget');
+  budget.withJournal = (slot, mutate) => budget.transact(slot, previous => mutate(previous, journalFor(slot)));
   return {
-    budget: transactional('budget'),
+    budget,
     control: transactional('control'),
     ciphertext: {
       get(slot) {

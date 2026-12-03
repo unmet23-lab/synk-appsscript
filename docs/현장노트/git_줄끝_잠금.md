@@ -181,6 +181,12 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 고침: origin 최신판으로 새 워크트리를 만들어 표시 세 줄만 지우고(세 결정 행은 그대로) 다시 올렸다. 결정 · 트랙에 줄을 더할 때는 stash로 옮기지 말고, 올리기 직전에 origin 최신판으로 새 워크트리를 만들어 `tools/결정.js --추가`와 줄 고침을 거기서 다시 한다. 꼭 stash를 쓰면 `git status --short`에 `UU`가 없고 `git grep -n '^<<<<<<< ' -- docs/_ops`가 비었는지 본 뒤에만 부른다.
 - 다시 확인: `git show origin/master:docs/_ops/결정.md | grep -c '^<<<<<<<\|^>>>>>>>'`가 0이다. 이 워크트리의 stash 한 칸(`WIP on claude/ai-manual-pre-1201`)은 내용이 이미 origin에 있어 지워도 되지만 자동 판정기가 지우기를 막아 남겨 두었다.
 
+### 같은 파일을 따로 더한 두 판을 합치면 add/add 충돌이 파일 통째로 난다 — 두 판이 갈라진 판을 바탕으로 `git merge-file`을 다시 돌린다 (2026-12-03 Claude · BYOK 병합)
+- 증상: 솔리오 BYOK 브랜치(`c54d4516f8`)를 master에 `git merge --no-commit`으로 합치자 byok 원본 5개, 시험 5개, 설계 문서가 모두 add/add 충돌이 되어 파일 전체가 한 덩어리로 겹쳤다.
+- 원인: master `210d29ec6d`와 브랜치 바탕 `0089f4128b`가 같은 파일을 각자 새로 더해, git이 고른 공통 조상(`39bd3b9d44`)에는 그 파일이 없다. 그래서 git은 두 판을 서로 모르는 새 파일로 본다.
+- 고침: 두 판이 같은 원본에서 나왔으면(이번에는 master가 `0089` 판에 보안 패치를 더한 판) 그 원본을 바탕으로 경로마다 `git show <바탕>:<경로>` · `git show HEAD:<경로>` · `git show <브랜치>:<경로>`를 `.tmp`에 꺼내 `git merge-file -L master -L base -L branch <master 사본> <바탕> <브랜치>`를 돌린다. 이번에는 겹침이 파일 통째에서 파일마다 0~5곳으로 줄었다. 꺼낸 세 사본은 모두 LF라 줄끝 때문에 어긋나지 않는다. 한쪽이 로직을 새 파일로 옮겼으면(이번에는 라우터의 구독 복귀 판정이 `byok-fallback-routing-state.cjs`로) 옛 자리의 수정은 충돌 표시 없이 사라질 수 있으니, `git diff <바탕> HEAD -- <옛 파일>`로 master 쪽 수정을 따로 보고 새 파일에 옮겨 심는다.
+- 다시 확인: master에만 있던 시험 이름을 `git show HEAD:<시험>`과 `git show <바탕>:<시험>`의 차로 뽑아, 합친 판의 TAP 출력 `ok` 줄에 모두 있는지 본다(이번에는 24개).
+
 ## 줄끝(CRLF·LF)
 
 ### 작업본이 CRLF인 문서로 「HEAD 판 + 내 줄」을 만들면 제목 비교가 전부 어긋난다

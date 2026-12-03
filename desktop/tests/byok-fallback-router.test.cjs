@@ -51,9 +51,10 @@ function fixture(t) {
   function sample(offset, usedPercent, reset = base + 300_000) {
     clock.at = base + offset;
     observed.live = {readAt: clock.at, weekly: {usedPercent, resetsAt: reset}};
+    observed.codexSnapshot = {secondary: {usedPercent, resetsAt: reset, windowDurationMins: 10080}};
   }
   const budget = () => ledger.snapshot({memberId: scope.memberId});
-  return {run, makeRun, vault, ledger, clock, calls, events, observed, policy, adapter, sample, budget, deps};
+  return {run, makeRun, vault, ledger, clock, calls, events, observed, policy, adapter, sample, budget, deps, db};
 }
 
 test('확인된 소진과 동의가 있는 요청에 실제 집계된 입력·출력 비용을 정산한다', async t => {
@@ -365,6 +366,7 @@ test('소진됐던 주간 창이 빠진 정상 응답은 구독은 열되 복귀
   for (const offset of [60_000, 90_000]) {
     f.sample(offset, 0);
     f.observed.live = {readAt: f.clock.at, session: {usedPercent: 0, resetsAt: null}};
+    f.observed.codexSnapshot = {primary: {usedPercent: 0, resetsAt: null, windowDurationMins: 300}};
     assert.deepEqual(await f.run(), {route: 'subscription', recovery: 'confirming_recovery'});
   }
   f.sample(100_000, 0);
@@ -380,6 +382,7 @@ test('라우팅 관찰 초기화는 그 계정의 기록만 지우고 회로와 
   await f.run();
   f.sample(60_000, 0);
   f.observed.live = {readAt: f.clock.at, session: {usedPercent: 0, resetsAt: null}};
+  f.observed.codexSnapshot = {primary: {usedPercent: 0, resetsAt: null, windowDurationMins: 300}};
   assert.equal((await f.run()).recovery, 'confirming_recovery');
   assert.equal(f.run.engine.resetRoutingState({...scope, accountId: 'other-account'}), false);
   assert.equal(f.run.engine.resetRoutingState({...scope, provider: 'company'}), false);
@@ -557,4 +560,236 @@ test('공급자 전송 실패와 부분 사용량 100%가 함께 들어오면 �
 test('정상 작업 ID의 sk 글자가 키 패턴으로 오인되지 않는다', async t => {
   const f = fixture(t);
   assert.equal((await f.run({requestId: 'task-4321'})).route, 'byok');
+});
+
+test('구독이 복귀해도 이미 BYOK로 처리한 요청을 호스트에 다시 넘기지 않는다', async t => {
+  const f = fixture(t);
+  const requestId = 'paid-before-recovery';
+  assert.equal((await f.run({requestId})).route, 'byok');
+  f.sample(60_000, 0);
+  f.run.engine.recordObservation(scope, f.observed);
+  f.sample(90_000, 5);
+  assert.deepEqual(await f.makeRun()({requestId}), {route: 'blocked', reason: 'duplicate_request'});
+  assert.equal(f.calls.length, 1);
+});
+
+test('구독 경로와 유료 경로가 같은 회원 요청의 실행 권한을 동시에 얻을 수 없다', async t => {
+  const f = fixture(t);
+  const free = f.makeRun({readSubscription: s => ({...f.observed, accountId: s.accountId,
+    live: {readAt: base, weekly: {usedPercent: 10, resetsAt: base + 60_000}}})});
+  async function race(requestId, paidFirst) {
+    const freeRun = () => free({requestId, accountId: 'free-account'});
+    const paidRun = () => f.run({requestId});
+    const results = await Promise.all(paidFirst ? [paidRun(), freeRun()] : [freeRun(), paidRun()]);
+    assert.deepEqual(results.map(r => r.route), [paidFirst ? 'byok' : 'subscription', 'blocked']);
+    assert.equal(results[1].reason, 'duplicate_request');
+    assert.equal((await freeRun()).reason, 'duplicate_request');
+  }
+  await race('subscription-first', false);
+  await race('byok-first', true);
+  assert.equal(f.calls.length, 1);
+  assert.equal((await f.budget()).monthly.spentMicros, 5);
+});
+
+test('요청 사이에 수신한 조회 오류도 복귀 확인 시간을 다시 시작한다', async t => {
+  const f = fixture(t);
+  await f.run();
+  f.sample(60_000, 0);
+  assert.equal(f.run.engine.recordObservation(scope, f.observed), true);
+  f.clock.at += 15_000;
+  f.run.engine.recordObservation(scope, {...f.observed, state: 'error'});
+  f.sample(90_000, 1);
+  assert.deepEqual(await f.run(), {route: 'subscription', recovery: 'confirming_recovery'});
+  f.sample(120_000, 1);
+  assert.deepEqual(await f.run(), {route: 'subscription'});
+  assert.equal(f.calls.length, 1);
+});
+
+test('비용이나 키 없이 구독 조회를 기록할 수 있다', async t => {
+  const f = fixture(t);
+  const probe = f.makeRun({vault: null, ledger: null, readPolicy: assert.fail,
+    readSubscription: assert.fail, providers: null});
+  assert.equal(probe.engine.recordObservation(scope, f.observed), true);
+  assert.equal(probe.engine.recordObservation({...scope, provider: 'unknown'}, f.observed), false);
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.events.length, 0);
+});
+
+test('회로 기록 실패 직후 엔진을 다시 만들어도 미확인 전송이 후속 결제를 막는다', async t => {
+  const f = fixture(t);
+  f.policy.limits.dailyMicros = 100;
+  let unavailable = false;
+  const run = f.makeRun({controlStore: {transact(slot, mutate) {
+    if (unavailable) throw Error('simulated interruption');
+    return f.deps.controlStore.transact(slot, mutate);
+  }}});
+  const original = f.adapter.execute;
+  f.adapter.execute = () => {
+    unavailable = true;
+    throw Object.assign(Error('test only'), {status: 402, unbilled: true});
+  };
+  assert.equal((await run()).reason, 'payment_required');
+  const restarted = f.makeRun();
+  assert.equal(restarted.engine.getCircuit(scope), 'interrupted_dispatch');
+  assert.equal((await restarted()).reason, 'circuit_open');
+  assert.equal((await f.budget()).monthly.reservedMicros, 0);
+  f.adapter.execute = original;
+  assert.equal(restarted.engine.acknowledgeBillingFix(scope), true);
+  assert.equal((await restarted()).route, 'byok');
+  assert.equal(f.calls.length, 1);
+});
+
+test('동시 전송 중 하나가 끝나도 다른 요청의 미확인 표식은 보존된다', async t => {
+  const f = fixture(t);
+  f.policy.limits.dailyMicros = 100;
+  const started = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const original = f.adapter.execute;
+  let count = 0;
+  f.adapter.execute = async details => {
+    if (++count === 1) {
+      started.resolve();
+      await finish.promise;
+    }
+    return original(details);
+  };
+  const inflight = f.run();
+  await started.promise;
+  assert.equal((await f.run()).route, 'byok');
+  const parallel = f.makeRun();
+  assert.equal(parallel.engine.getCircuit(scope), 'interrupted_dispatch');
+  assert.equal((await parallel()).reason, 'circuit_open');
+  finish.resolve();
+  assert.equal((await inflight).route, 'byok');
+  assert.equal(parallel.engine.getCircuit(scope), null);
+  assert.equal((await parallel()).route, 'byok');
+});
+
+test('전송 전에 미결 영수증이 해제되면 옛 예약의 전송 권한도 소멸한다', async t => {
+  const f = fixture(t);
+  const held = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const run = f.makeRun({ledger: {...f.ledger, async reserve(opts) {
+    const result = await f.ledger.reserve(opts);
+    held.resolve();
+    await resume.promise;
+    return result;
+  }}});
+  const pending = run();
+  await held.promise;
+  const [receipt] = await f.ledger.listPending(scope);
+  assert.equal((await f.ledger.reconcile({...scope, receiptId: receipt.receiptId, unbilled: true})).ok, true);
+  resume.resolve();
+  assert.deepEqual(await pending, {route: 'blocked', reason: 'reservation_unavailable'});
+  f.adapter.execute = details => { f.calls.push(details); return {value: 'ok', usage: maxTokens}; };
+  assert.equal((await f.run()).chargedMicros, 10);
+  assert.equal((await f.run()).reason, 'daily_budget');
+  assert.equal(f.calls.length, 1);
+});
+
+test('공급자가 실행 중이면 복구 명령이 그 예산을 먼저 해제하거나 적게 정산할 수 없다', async t => {
+  const f = fixture(t);
+  const started = Promise.withResolvers();
+  const done = Promise.withResolvers();
+  f.adapter.execute = async details => {
+    f.calls.push(details);
+    started.resolve();
+    await done.promise;
+    return {value: 'ok', usage: maxTokens};
+  };
+  const active = f.run({requestId: 'in-progress'});
+  await started.promise;
+  const [receipt] = await f.ledger.listPending(scope);
+  for (const adjustment of [{unbilled: true}, {usage: {inputTokens: 0, outputTokens: 0}}]) {
+    const result = await f.ledger.reconcile({...scope, receiptId: receipt.receiptId, ...adjustment});
+    assert.deepEqual(result, {ok: false, reason: 'dispatch_in_progress'});
+  }
+  assert.equal((await f.ledger.release({...scope, requestId: 'in-progress'})).ok, false);
+  assert.equal((await f.run()).reason, 'daily_budget');
+  done.resolve();
+  assert.equal((await active).chargedMicros, 10);
+  assert.equal(f.calls.length, 1);
+});
+
+test('정산 실패 후 원래 작업 ID가 없어도 영수증으로 전액 추정 정산할 수 있다', async t => {
+  const f = fixture(t);
+  const run = f.makeRun({ledger: {...f.ledger, commit() { throw Error('store not ready'); }}});
+  assert.deepEqual(await run({requestId: 'private-original-id'}),
+    {route: 'byok', value: 'answer', settlementPending: true, reason: 'settlement_pending_after_send'});
+  const [receipt] = await f.ledger.listPending(scope);
+  assert.ok(!JSON.stringify(receipt).includes('private-original-id'));
+  assert.deepEqual(await f.ledger.reconcile({...scope, receiptId: receipt.receiptId}),
+    {ok: true, chargedMicros: 10, estimatedAtCeiling: true});
+  assert.deepEqual(await f.ledger.listPending(scope), []);
+  assert.equal((await f.run()).reason, 'daily_budget');
+  assert.equal(f.calls.length, 1);
+});
+
+test('[P1-1] SQLite 정산 쓰기가 실패해도 돈 낸 답을 돌려주고, 같은 요청은 다시 보내지 않으며 영수증으로 정산한다', async t => {
+  const f = fixture(t);
+  f.db.exec(`CREATE TEMP TRIGGER fail_settle BEFORE UPDATE ON solio_byok_receipt
+    WHEN json_extract(NEW.body,'$.status')='committed' BEGIN SELECT RAISE(ABORT,'disk full'); END`);
+  const requestId = 'paid-but-unrecorded';
+  assert.deepEqual(await f.run({requestId}),
+    {route: 'byok', value: 'answer', settlementPending: true, reason: 'settlement_pending_after_send'});
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual((await f.budget()).daily, {spentMicros: 0, reservedMicros: 10});
+  assert.equal((await f.run({requestId})).reason, 'duplicate_request');
+  assert.equal(f.calls.length, 1);
+  f.db.exec('DROP TRIGGER fail_settle');
+  const [receipt] = await f.ledger.listPending(scope);
+  assert.equal((await f.ledger.reconcile({...scope, receiptId: receipt.receiptId})).chargedMicros, 10);
+  assert.deepEqual((await f.budget()).daily, {spentMicros: 10, reservedMicros: 0});
+});
+
+test('[P1-2] 토큰 상한 초과는 SQLite 원장에 예약액 200이 아니라 실제 비용 5,100을 남기고 답을 돌려준다', async t => {
+  const f = fixture(t);
+  f.policy.limits = {dailyMicros: 1000, monthlyMicros: 1000};
+  // 100 × 1 + 50 × 2 = 200 micros held. The provider then bills 100 × 1 + 2,500 × 2 = 5,100.
+  f.adapter.prepare = payload => ({request: {prompt: payload}, maxTokens: {inputTokens: 100, outputTokens: 50}, rates});
+  f.adapter.execute = () => ({value: 'paid answer', usage: {inputTokens: 100, outputTokens: 2500}});
+  assert.deepEqual(await f.run(), {route: 'byok', value: 'paid answer', chargedMicros: 5100, meterOverrun: true,
+    reason: 'meter_overrun_recorded'});
+  const row = f.db.prepare("SELECT amount, spent, held, phase FROM solio_byok_receipt WHERE phase!='subscription'").get();
+  assert.deepEqual({...row}, {amount: 200, spent: 5100, held: 0, phase: 'committed'});
+  assert.deepEqual((await f.budget()).daily, {spentMicros: 5100, reservedMicros: 0});
+  assert.deepEqual(await f.ledger.listPending(scope), []);
+  assert.equal(f.run.engine.getCircuit(scope), 'meter_overrun');
+});
+
+test('[P1-3] 요금제를 올려 6일 남은 주간 창보다 먼저 정상이 되면 바로 구독으로 보내고 90초 간격 질문으로 복귀를 확정한다', async t => {
+  const f = fixture(t);
+  f.policy.limits = {dailyMicros: 100, monthlyMicros: 100};
+  const oldReset = base + 6 * 86_400_000;
+  f.sample(0, 100, oldReset);
+  assert.equal((await f.run()).route, 'byok');
+  const routes = [];
+  for (let i = 1; i <= 4; i++) {
+    f.sample(i * 90_000, 0, oldReset);
+    routes.push(await f.run());
+  }
+  assert.deepEqual(routes, [{route: 'subscription', recovery: 'confirming_recovery'},
+    {route: 'subscription'}, {route: 'subscription'}, {route: 'subscription'}]);
+  assert.equal(f.calls.length, 1);
+  // Paid use needs a fresh exhausted sample after recovery.
+  f.sample(400_000, 100, oldReset);
+  assert.equal((await f.run()).route, 'byok');
+  assert.equal(f.calls.length, 2);
+});
+
+test('[P1-3] 시계가 뒤로 가도 정상 구독은 열리고 개인 키는 되돌리기 전 표본으로 다시 쓰지 않는다', async t => {
+  const f = fixture(t);
+  f.policy.limits = {dailyMicros: 100, monthlyMicros: 100};
+  const reset = base + 3 * 86_400_000;
+  f.sample(10_000, 100, reset);
+  assert.equal((await f.run()).route, 'byok');
+  const stale = structuredClone({live: f.observed.live, codexSnapshot: f.observed.codexSnapshot});
+  // The PC clock moves five seconds back; a healthy subscription must not stay locked.
+  f.sample(5_000, 0, reset);
+  assert.deepEqual(await f.run(), {route: 'subscription', recovery: 'confirming_recovery'});
+  // Replaying the exhausted sample read before the correction cannot open paid use again.
+  Object.assign(f.observed, stale);
+  f.clock.at = base + 12_000;
+  assert.equal((await f.run()).reason, 'stale_observation');
+  assert.equal(f.calls.length, 1);
 });

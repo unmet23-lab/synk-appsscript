@@ -1,8 +1,11 @@
 'use strict';
 
+const {codexWindows} = require('./subscription-common.cjs');
+
 const SERVICES = new Map([['claude', 'claude'], ['openai', 'gpt'], ['gemini', 'gemini']]);
 const MAX_OBSERVATION_AGE_MS = 60_000;
 const AUTH_CODES = new Set(['authentication_error', 'invalid_token', 'token_expired', 'unauthenticated']);
+const RFC3339 = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i;
 
 function timestamp(value) {
   return Number.isSafeInteger(value) && value >= 0 && value <= 8.64e15 ? value : null;
@@ -10,6 +13,16 @@ function timestamp(value) {
 
 function status(kind, observedAt = null, resetAt = null) {
   return {kind, observedAt, resetAt};
+}
+
+function parseResetTimestamp(text) {
+  if (typeof text !== 'string') return null;
+  const match = RFC3339.exec(text);
+  if (!match || match[0] !== text) return null;
+  // Date.parse는 없는 2월 30일을 3월로 넘긴다. 오프셋을 적용하기 전 달력 날짜를 확인한다.
+  const calendarDate = new Date(match[1] + 'T00:00:00Z');
+  if (!Number.isFinite(calendarDate.getTime()) || calendarDate.toISOString().slice(0, 10) !== match[1]) return null;
+  return timestamp(Date.parse(text));
 }
 
 // /usage의 원본에서 같은 응답에 딸린 Gemini 묶음만 대조한다. 계정판 숫자는 소수 첫째 자리까지 반올림한다.
@@ -28,12 +41,9 @@ function geminiWindows(groups, live) {
     const percent = Math.round((1 - left) * 1000) / 10;
     if (display.usedPercent !== percent) return null;
     // 빈 창에서는 기존 reader도 움직이는 재설정 시각을 버린다.
-    let resetAt = null;
-    if (left !== 1 && isoTime != null) {
-      if (typeof isoTime !== 'string' || !/(?:Z|[+-]\d\d:\d\d)$/i.test(isoTime)) return null;
-      resetAt = timestamp(Date.parse(isoTime));
-      if (resetAt === null) return null;
-    }
+    const parsedReset = isoTime == null ? null : parseResetTimestamp(isoTime);
+    if (isoTime != null && parsedReset === null) return null;
+    const resetAt = left === 1 ? null : parsedReset;
     if (resetAt !== (display.resetsAt ?? null)) return null;
     windows.push({slot, exhausted: left === 0, resetAt});
   }
@@ -52,6 +62,37 @@ function subscriptionWindows(live) {
     windows.push({slot, exhausted: usedPercent === 100, resetAt});
   }
   return windows;
+}
+
+function matchesCodexSnapshot(raw, live) {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const originals = [raw.primary, raw.secondary].filter(window => window != null);
+  const slots = new Set();
+  for (const window of originals) {
+    const {usedPercent, windowDurationMins, resetsAt} = window;
+    if (!Number.isFinite(usedPercent) || usedPercent < 0 || usedPercent > 100
+        || !Number.isSafeInteger(windowDurationMins) || windowDurationMins <= 0) return false;
+    if (resetsAt != null) {
+      const reset = typeof resetsAt === 'number'
+        ? timestamp(resetsAt < 1e12 ? resetsAt * 1000 : resetsAt)
+        : parseResetTimestamp(resetsAt);
+      if (reset === null) return false;
+    }
+    const slot = windowDurationMins >= 6 * 1440 ? 'weekly' : 'session';
+    if (slots.has(slot)) return false;
+    slots.add(slot);
+  }
+  // Codex의 primary/secondary 순서는 고정되지 않고, 빈 창의 이동 시각은 기존 판독기가 비운다.
+  const parsed = codexWindows(raw, live.readAt);
+  for (const slot of ['weekly', 'session']) {
+    const expected = parsed[slot];
+    const display = live[slot];
+    if (!expected && display == null) continue;
+    if (!expected || !display || expected.usedPercent !== display.usedPercent
+        || expected.resetsAt !== (display.resetsAt ?? null)
+        || (display.windowMins != null && expected.windowMins !== display.windowMins)) return false;
+  }
+  return (raw.rateLimitReachedType ?? null) === (live.reached ?? null);
 }
 
 // 신뢰된 주 프로세스가 같은 회원과 구독 계정의 실제 조회 결과를 전달한다.
@@ -83,6 +124,8 @@ function normalizeSubscriptionStatus({provider, observation, now = Date.now(), r
     ? geminiWindows(observation.geminiGroups, live)
     : subscriptionWindows(live);
   if (!windows?.length) return status('unknown', observedAt);
+  const hasCodexSnapshot = provider === 'openai' && Object.hasOwn(observation, 'codexSnapshot');
+  if (hasCodexSnapshot && !matchesCodexSnapshot(observation.codexSnapshot, live)) return status('unknown', observedAt);
   // 지난 창을 다음 주기의 증거로 쓰지 않는다. 다음 조회에서 새 창을 확인한다.
   if (windows.some(w => (w.resetAt !== null && w.resetAt <= now) || (w.exhausted && w.resetAt === null))) {
     return status('unknown', observedAt);
@@ -98,6 +141,10 @@ function normalizeSubscriptionStatus({provider, observation, now = Date.now(), r
     return status('unknown', observedAt);
   }
   if (provider === 'openai' && live.reached) return status('unknown', observedAt);
+  // 기존 codexWindows는 null과 빈 문자열도 Number()로 0으로 읽는다.
+  if (provider === 'openai' && !hasCodexSnapshot && requiredWindows.some(slot => live[slot].usedPercent === 0)) {
+    return status('unknown', observedAt);
+  }
   return status('healthy', observedAt);
 }
 

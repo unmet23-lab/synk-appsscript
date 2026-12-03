@@ -154,7 +154,7 @@ function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=
       child.onInput=text=>{for(const line of text.split('\n').filter(Boolean)){const m=JSON.parse(line);
         const send=v=>setImmediate(()=>child.stdout.emit('data',JSON.stringify(v)+'\n'));
         if(m.method==='initialize')send({id:m.id,result:{}});
-        else if(m.method==='account/read')send({id:m.id,result:state.codexNoAccountTimes>0?(state.codexNoAccountTimes--,{account:null,requiresOpenaiAuth:true}):{account:{type:'chatgpt',email:'synk@example.com',planType:'pro'}}});
+        else if(m.method==='account/read')send({id:m.id,result:state.codexNoAccountTimes>0?(state.codexNoAccountTimes--,{account:null,requiresOpenaiAuth:true}):{account:{type:'chatgpt',email:'synk@example.com',planType:'pro'},...(state.codexWorkspace?{workspaceRouting:{chatgptAccountId:state.codexWorkspace}}:{})}});
         else if(m.method==='account/rateLimits/read')send({id:m.id,result:{rateLimits:state.codexEmptyLimits?{planType:'pro',primary:null,secondary:null}:{planType:'pro',primary:{usedPercent:100,windowDurationMins:10080,resetsAt:Math.floor(NOW/1000)+86400},secondary:null},...(state.codexResetCredits!==undefined?{rateLimitResetCredits:state.codexResetCredits}:{})}});}};
     }
     else if(joined.includes('auth login')&&command.endsWith('higgsfield.exe')){
@@ -181,6 +181,50 @@ function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=
   const service=createAiSubscriptions({root:path.join(root,'data'),platform:'win32',env:{PATH:npm,APPDATA:path.join(root,'appdata'),LOCALAPPDATA:path.join(root,'local'),ComSpec:'cmd.exe',CLAUDECODE:'1',CLAUDE_CONFIG_DIR:'X'},home,spawn,fetch:fakeFetch,retryDelay:0,...(secrets?{secrets}:{}),now:()=>NOW,openExternal:async url=>opened.push(url),onChange:s=>changes.push(s)});
   return {root,service,calls,stdinWrites,changes,opened,state,get loginChild(){return loginChild;}};
 }
+
+test('선택한 Claude 계정을 조회한 단발 요청만 안전한 전송 계약에 전달하고 계정 변경 시 원문을 거절한다', async () => {
+  const f=fakeSystem(), account=await f.service.useExisting('claude');
+  const ask={provider:'claude',accountId:account.id,requestId:'fixture-request',text:'--help를 설명해 주세요'};
+  f.state.claudeAuthOverride=JSON.stringify({loggedIn:true,apiProvider:'firstParty',authMethod:'oauth',
+    email:f.state.claudeEmail,orgName:'fixture org',subscriptionType:'max'});
+  let sample,dispatches=0;
+  const ctx={memberId:'fixture-member',isCurrent:()=>true,
+    recordObservation:(_scope,observation)=>{sample=observation;return true;},
+    runFallback:()=>({route:'subscription'}),
+    runSubscription:({text,proof})=>{dispatches++;assert.equal(proof.email,f.state.claudeEmail);return text;}};
+  const returned=await f.service.askText(ask,ctx);
+  assert.equal(returned.value,ask.text);
+  assert.equal(sample.transportOk,true);
+  const reads=f.calls.filter(c=>c.argv.includes('/usage')&&c.argv.includes('--safe-mode'));
+  assert.ok(reads.length>0);
+  assert.ok(f.calls.every(c=>!c.argv.includes(ask.text)));
+  f.state.claudeAuthOverride=JSON.stringify({loggedIn:true,email:'other@example.invalid',orgName:'other',subscriptionType:'max'});
+  delete ctx.runSubscription;
+  const refused=await f.service.askText({...ask,requestId:'after-change'},ctx);
+  assert.equal(refused.code,'SUBSCRIPTION_UNVERIFIED');
+  assert.equal(sample.state,'elsewhere');
+  assert.equal(dispatches,1);
+});
+
+test('선택한 Codex 작업공간을 양쪽에서 검증해 원본 창을 넘기고 Gemini는 해당 로그인 원본 그룹만 넘긴다', async () => {
+  const f=fakeSystem();
+  f.state.codexWorkspace='workspace-fixture';
+  const scopes=[];
+  for(const [service,provider] of [['gpt','openai'],['gemini','gemini']]){
+    const account=await f.service.useExisting(service);
+    assert.equal(account.ok,true);
+    const input={provider,accountId:account.id,requestId:'read-'+provider,text:'시험용 단발 요청'};
+    const result=await f.service.askText(input,{memberId:'fixture-member',isCurrent:()=>true,
+      recordObservation:(_scope,observed)=>{scopes.push(observed);return true;},
+      runFallback:()=>({route:'blocked',reason:'daily_budget'})});
+    assert.deepEqual(result,{ok:false,code:'daily_budget'});
+  }
+  assert.equal(scopes[0].transportOk,true);
+  assert.equal(scopes[0].codexSnapshot.primary.usedPercent,100);
+  assert.equal(scopes[1].transportOk,true);
+  assert.deepEqual(scopes[1].geminiGroups.map(g=>g.name),['Gemini Models']);
+  assert.equal(scopes[1].geminiGroups[0].buckets[0].remaining_fraction,0.64);
+});
 
 test('finds the official tools, reads existing logins and keeps tokens out of the snapshot',async()=>{
   const f=fakeSystem();

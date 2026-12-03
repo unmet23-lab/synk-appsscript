@@ -468,6 +468,58 @@ test('logs and JSON diagnostics mask multiple unrelated key patterns and bearer 
   assert.ok(original.text.includes(keys.claude));
 });
 
+test('structured model results preserve ordinary keys, lexical tokens and bearer-bond prose', async () => {
+  const {vault} = fixture();
+  vault.saveKey('alice', 'openai', keys.openai);
+  const business = {key: 'invoice-7', token: 'paragraph', text: 'Bearer bonds mature tomorrow'};
+  const reply = await vault.withKey('alice', 'openai', key => ({
+    rows: [business, {key, token: keys.claude}],
+    headers: {key: 'opaque', 'x-auth-token': 'opaque'}, auth: {token: 'opaque'}, id_token: 'opaque',
+  }));
+  assert.deepEqual(reply.rows[0], business);
+  assertNoKeys(inspect(reply));
+  assert.ok(!JSON.stringify(reply).includes('opaque'));
+  assert.equal(maskDiagnostics(reply).rows[0].token, '[REDACTED]');
+});
+
+test('SDK credentials in serialized headers and normalized field names do not reach diagnostics', () => {
+  const diagnostics = maskDiagnostics({
+    http: '{"Authorization":"Basic opaqueBase64","X-Goog-Api-Key":"opaqueSecret"}',
+    trace: 'x-auth-token: opaqueHeader',
+    headers: {'X-Auth-Token': 'opaqueHeader', 'id_token': 'opaqueIdentity', privateKey: 'opaqueIdentity'},
+  });
+  assert.ok(!JSON.stringify(diagnostics).includes('opaque'));
+});
+
+test('native fetch Response status is recognized without calling arbitrary or overridden getters', () => {
+  const http = new Response(null, {status: 402});
+  Object.defineProperty(http, 'status', {get() { throw Error(keys.openai); }});
+  assert.equal(classifyProviderError({response: http}, 'openai').status, 402);
+  let reads = 0;
+  const lookalike = Object.create({get status() { reads++; return 402; }});
+  assert.equal(classifyProviderError({response: lookalike}, 'openai').status, undefined);
+  assert.equal(reads, 0);
+});
+
+test('a missing verifier avoids OS decryption and rotation or deletion invalidates prior readiness', async () => {
+  const {vault, store, safeStorage, approve} = fixture();
+  vault.saveKey('alice', 'openai', keys.openai);
+  const decrypt = safeStorage.decryptString;
+  let reads = 0;
+  safeStorage.decryptString = bytes => { reads++; return decrypt(bytes); };
+  const unavailable = createKeyVault({store, safeStorage, platform: 'win32'});
+  assert.equal(unavailable.hasUsableKey('alice', 'openai'), false);
+  assert.equal(reads, 0);
+  assert.equal(vault.hasUsableKey('alice', 'openai'), true);
+  const replacement = keys.openai + '_new';
+  await Promise.resolve().then(() => vault.saveKey('alice', 'openai', replacement));
+  await assert.rejects(vault.withKey('alice', 'openai', assert.fail), {code: 'KEY_UNAVAILABLE'});
+  approve('alice', 'openai', replacement);
+  assert.equal(await vault.withKey('alice', 'openai', key => key === replacement), true);
+  await Promise.resolve().then(() => vault.removeKey('alice', 'openai'));
+  await assert.rejects(vault.withKey('alice', 'openai', assert.fail), {code: 'KEY_UNAVAILABLE'});
+});
+
 test('diagnostic export cannot invoke getters, custom inspectors or toJSON hooks', () => {
   let invoked = 0;
   const spy = () => { invoked++; return keys.claude; };
@@ -526,4 +578,14 @@ test('금고가 받아들이는 키는 모양이 어떻든 진단의 일반 필�
       assert.ok(!JSON.stringify(clean).includes(key), key);
     }
   }
+});
+
+test('[P2-1] 회원에게 가는 답은 검수에서 깨졌던 낱말을 그대로 두고, 진단만 Bearer 값을 가린다', async () => {
+  const {vault} = fixture();
+  vault.saveKey('alice', 'openai', keys.openai);
+  const text = 'risk-management framework · SK-Hynix 메모리 · Bearer authentication 설명';
+  const reply = await vault.withKey('alice', 'openai', () => ({value: text, nested: {notes: [text]}}));
+  assert.deepEqual(reply, {value: text, nested: {notes: [text]}});
+  assert.equal(maskProviderResult(text), text);
+  assert.equal(maskDiagnostics(text), 'risk-management framework · SK-Hynix 메모리 · Bearer [REDACTED] 설명');
 });

@@ -5,6 +5,7 @@
 // 되돌릴 수 없는 일의 첫 누름(armed)은 1분 장면이 와도 지워지지 않게 화면이 아니라 여기에 둔다(설계 8.2).
 import { manageRoom, costRow, tokRow, accountRoom, accountSay, checkName, dateTimeWords, ACCOUNT_SAY, ACCOUNT_CONFLICTS, CODE_SAY, codeSay, manageKey, manageOpenKey, addInfo, parseCost, parsePass, parseApi, parseFlow, parseFlowUsage, checkCreditTarget, parseManual, checkCode, checkKey, checkEmail, checkRate,
   settingsRoom, subTips, tipDoneWords, updateOf, updateAuto, checkShortcut, checkQuiet, desktopSay, ZOOMS, DIAG_SAY, DRAFT_SAY, careOn, CARE_SAY } from './solio-rooms.mjs';
+import { openByok, closeByok } from './solio-byok.mjs';
 import { isUsedUp, num, nameOf } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa } from './solio-today.mjs';
 import { profileChange, pendingDeletion } from './account-page.mjs';
@@ -305,6 +306,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
   // 플레저 PC 알림 줄에 마지막으로 쓴 말. 계정마다라 계정이 바뀌면 그 말만 거둔다(카본 검수 C1). 같은 줄의 알림 배너 · 조용한 시간 말은 PC 설정이라 남긴다
   let careNote = '';
   function accountChanged() {
+    closeByok({ force: true });
     accGen += 1;
     acc = freshAcc();
     deleteRequestId = null;
@@ -643,6 +645,13 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
         if (res === null) return true;
         if (res.ok === false) { st.relogin = null; return failed(key, res), true; }
         changed(); return true;
+      }
+      case 'byok-open': {
+        if (row?.source !== 'auto' || !['claude', 'gpt', 'gemini'].includes(row.service)) return true;
+        const roomGeneration = gen, accountGeneration = accGen;
+        // The dialog outlives a room switch while a question is out, so only the account ends it.
+        await openByok({subs, row, isCurrent: () => gen === roomGeneration && accGen === accountGeneration});
+        return true;
       }
       case 'reread-one': {
         if (!row) return true;
@@ -1026,6 +1035,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
     if (name === 'pc') { pcs.changedShown = null; void pcRead({ opened: true }); }
   }
   function close() {
+    closeByok();
     disarm();
     // 구독 줄의 팁 알림 줄(svc:…)은 방과 상관없이 남긴다. 방을 닫을 때는 방의 줄 알림만 지운다
     for (const k of [...st.notes.keys()]) if (!k.startsWith('svc:')) st.notes.delete(k);

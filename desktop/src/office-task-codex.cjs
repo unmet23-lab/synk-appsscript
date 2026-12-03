@@ -148,7 +148,7 @@ async function readAccount(client,salt,capture) {
   if (typeof workspace!=='string' || !workspace.trim()) return null;
   const identity=[user?'id':'email',user||mail,workspace.trim()];
   const tagFor=key=>createHmac('sha256',key).update(JSON.stringify(identity)).digest('hex');
-  capture?.(workspace.trim(),tagFor);
+  capture?.(workspace.trim(),tagFor,mail);
   return tagFor(salt);
 }
 
@@ -403,7 +403,11 @@ async function withSchemaAccount(spec,hooks,tools,work,codes) {
   const salt='solio:office:feature:v1\0'+spec.id;
   await checkpoint(hooks);
   let workspace,account,client,turn;
-  const capture=current=>{if(workspace&&workspace!==current)throw error('LOGIN');workspace=current;};
+  const capture=(current,_tag,mail)=>{
+    const expected=spec.subscriptionIdentity;
+    if(expected&&(expected.workspace!==current||expected.email!==mail))throw error('LOGIN');
+    if(workspace&&workspace!==current)throw error('LOGIN');workspace=current;
+  };
   async function open(signal){
     const nextTurn=schemaTurn(providerError,codes);
     const nextClient=connect(spec,hooks,tools,nextTurn.receive,mailServerArgs());
@@ -421,7 +425,16 @@ async function withSchemaAccount(spec,hooks,tools,work,codes) {
     }catch(e){await nextClient.close();throw e;}
     finally{signal?.removeEventListener('abort',cancel);}
   }
-  const verify=async()=>{await checkpoint(hooks);if(!sameAccount(account,await readAccount(client,salt,capture)))throw error('LOGIN');turn.check();};
+  const verify=async()=>{
+    await checkpoint(hooks);
+    if(!sameAccount(account,await readAccount(client,salt,capture)))throw error('LOGIN');
+    if(spec.subscriptionIdentity){
+      const limits=await client.rpc('account/rateLimits/read',{});
+      const credits=limits?.rateLimits?.credits;
+      if(credits?.hasCredits!==false||credits.unlimited!==false)throw error('SUBSCRIPTION_BILLING_UNVERIFIED');
+    }
+    turn.check();
+  };
   let currentAsk=null,accepting=true;
   async function askPage(prompt,schema,options={}){
     turn?.check();

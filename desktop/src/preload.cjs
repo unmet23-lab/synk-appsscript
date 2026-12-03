@@ -258,6 +258,19 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       typeof session==='string' && session.length===36 ? session : null)
   }),
   subscriptions:Object.freeze({
+    byok:(action,input={})=>{
+      if(!['state','register','policy','remove','ask','reconcile','ack'].includes(action)||
+          !['openai','claude','gemini'].includes(input?.provider)||typeof input.accountId!=='string'||
+          input.accountId.length>128)return unknownSubscription('invalid_request');
+      const fields={provider:input.provider,accountId:input.accountId,stamp:input.stamp};
+      if(action==='register')fields.key=input.key;
+      if(action==='policy')Object.assign(fields,{enabled:input.enabled,dailyMicros:input.dailyMicros,monthlyMicros:input.monthlyMicros});
+      if(action==='ask')Object.assign(fields,{requestId:input.requestId,text:input.text});
+      if(action==='ack'||action==='reconcile')fields.confirmed=input.confirmed===true;
+      if(action==='reconcile')fields.receiptId=input.receiptId;
+      return ipcRenderer.invoke('synk:subscriptions-byok',action,fields);
+    },
+    onByokEvent:callback=>subscribe('synk:subscriptions-byok-event',callback),
     snapshot:(options={})=>ipcRenderer.invoke('synk:subscriptions-snapshot',{refreshTools:options?.refreshTools===true}),
     check:(ids)=>ipcRenderer.invoke('synk:subscriptions-check',Array.isArray(ids)?ids.filter(id=>typeof id==='string').slice(0,200).map(id=>id.slice(0,80)):null),
     useExisting:service=>SUBSCRIPTION_SERVICES.includes(service)?ipcRenderer.invoke('synk:subscriptions-use-existing',service):unknownSubscription('UNKNOWN_SERVICE'),

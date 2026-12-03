@@ -207,3 +207,174 @@ test('다른 연결이 잠깐 쓰기 잠금을 쥐어도 정산은 실패하지 
   assert.deepEqual(stores.budget.transact('test-member', read), {held: 2});
   await exited;
 });
+
+test('v1 journal is migrated once with outstanding funds, old-period charges, warnings, and used IDs intact', async t => {
+  const {db, stores} = fixture(t);
+  let clock = Date.UTC(2026, 0, 31);
+  const memberId = 'test-member';
+  const options = {now: () => clock};
+  const legacy = createBudgetLedger({store: {transact: stores.budget.transact}, ...options});
+  const normal = createBudgetLedger({store: stores.budget, ...options});
+  await legacy.reserve(quote('old charge'));
+  await legacy.commit({memberId, requestId: 'old charge'});
+  clock = Date.UTC(2026, 1, 1);
+  await legacy.reserve(quote('not billed'));
+  await legacy.release({memberId, requestId: 'not billed'});
+  await legacy.reserve(quote('interrupted'));
+  const before = await legacy.snapshot({memberId});
+  const findVersion = () => JSON.parse(db.prepare('SELECT value FROM solio_byok_v1 WHERE bucket=? AND slot=?')
+    .get('budget', memberId).value);
+  assert.equal(findVersion().version, 1);
+  assert.deepEqual(await normal.snapshot({memberId}), before);
+  assert.deepEqual(findVersion(), {version: 2, timeZone: 'UTC', warnedDay: '2026-02-01', warnedMonth: '2026-02'});
+  assert.equal(db.prepare('SELECT count(*) AS n FROM solio_byok_receipt').get().n, 3);
+  assert.equal(db.prepare('SELECT spent FROM solio_byok_period WHERE period=?').get('2026-01').spent, 100);
+  const [hold] = await normal.listPending({memberId});
+  assert.equal((await normal.reconcile({memberId, receiptId: hold.receiptId})).chargedMicros, 100);
+  assert.deepEqual(await normal.reserve(quote('new')), {ok: false, reason: 'daily_budget'});
+  assert.deepEqual(await normal.reserve(quote('not billed')), {ok: false, reason: 'duplicate_request'});
+  await assert.rejects(legacy.reserve(quote('old-client')), /invalid_budget_state/);
+});
+
+test('a damaged row rolls back every receipt and period created earlier in the same migration', async t => {
+  const {db, stores} = fixture(t);
+  const memberId = 'test-member';
+  const legacy = createBudgetLedger({store: {transact: stores.budget.transact}, now: instant});
+  await legacy.reserve(quote('good first'));
+  await legacy.release({memberId, requestId: 'good first'});
+  await legacy.reserve(quote('damaged second'));
+  stores.budget.transact(memberId, state => {
+    Object.values(state.entries)[1].day = '2026-02-30';
+    return {state, result: true};
+  });
+  const normal = createBudgetLedger({store: stores.budget, now: instant});
+  await assert.rejects(normal.reserve(quote('new')), /invalid_budget_state/);
+  assert.equal(stores.budget.transact(memberId, read).version, 1);
+  for (const table of ['solio_byok_receipt', 'solio_byok_period']) {
+    assert.equal(db.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
+  }
+});
+
+test('wrong timezone cannot migrate or reset a v1 or v2 account', async t => {
+  const {db, stores} = fixture(t);
+  const memberId = 'test-member';
+  const legacy = createBudgetLedger({store: {transact: stores.budget.transact}, timeZone: 'UTC', now: instant});
+  const wrong = createBudgetLedger({store: stores.budget, timeZone: 'Asia/Seoul', now: instant});
+  await legacy.reserve(quote('first'));
+  await assert.rejects(wrong.reserve(quote('next')), /budget_timezone_mismatch/);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM solio_byok_receipt').get().n, 0);
+  const right = createBudgetLedger({store: stores.budget, timeZone: 'UTC', now: instant});
+  assert.equal((await right.snapshot({memberId})).monthly.reservedMicros, 100);
+  await assert.rejects(wrong.snapshot({memberId}), /budget_timezone_mismatch/);
+});
+
+test('settlement failure rolls back the individual receipt and both updated period counters', async t => {
+  const {db, stores} = fixture(t);
+  const memberId = 'test-member';
+  const ledger = createBudgetLedger({store: stores.budget, now: instant});
+  await ledger.reserve(quote('one'));
+  db.exec(`CREATE TEMP TRIGGER abort_settle AFTER UPDATE ON solio_byok_receipt
+    BEGIN SELECT RAISE(ABORT,'simulated failed receipt write'); END`);
+  await assert.rejects(ledger.commit({memberId, requestId: 'one'}), /budget_store_unavailable/);
+  assert.equal((await ledger.listPending({memberId})).length, 1);
+  const held = {spentMicros: 0, reservedMicros: 100};
+  const snapshot = await ledger.snapshot({memberId});
+  assert.deepEqual(snapshot.daily, held);
+  assert.deepEqual(snapshot.monthly, held);
+  db.exec('DROP TRIGGER abort_settle');
+  assert.equal((await ledger.release({memberId, requestId: 'one'})).ok, true);
+});
+
+test('a missing persisted aggregate blocks new spending and settlement without recreating capacity', async t => {
+  const {db, stores} = fixture(t);
+  const memberId = 'test-member';
+  const ledger = createBudgetLedger({store: stores.budget, now: instant});
+  await ledger.reserve(quote('one'));
+  db.prepare('DELETE FROM solio_byok_period WHERE slot=? AND period=?').run(memberId, '2026-12');
+  await assert.rejects(ledger.reserve(quote('two')), /budget_store_unavailable/);
+  await assert.rejects(ledger.commit({memberId, requestId: 'one'}), /budget_store_unavailable/);
+  assert.equal((await ledger.listPending({memberId})).length, 1);
+  assert.equal(db.prepare('SELECT held FROM solio_byok_period WHERE period=?').get('2026-12-02').held, 100);
+});
+
+test('receipts, balance reads, and settlement do not rewrite unrelated metadata or past receipts', async t => {
+  const {db, stores} = fixture(t);
+  const memberId = 'test-member';
+  const ledger = createBudgetLedger({store: stores.budget, now: instant});
+  await ledger.reserve(quote('first'));
+  await ledger.release({memberId, requestId: 'first'});
+  db.exec(`CREATE TEMP TRIGGER do_not_rewrite_receipt BEFORE UPDATE ON solio_byok_receipt
+    WHEN OLD.phase!='reserved' BEGIN SELECT RAISE(ABORT,'rewrote old receipt'); END;
+    CREATE TEMP TRIGGER do_not_rewrite_metadata BEFORE UPDATE ON solio_byok_v1
+    WHEN OLD.bucket='budget' BEGIN SELECT RAISE(ABORT,'rewrote metadata'); END`);
+  await ledger.reserve(quote('second'));
+  await ledger.commit({memberId, requestId: 'second'});
+  assert.equal((await ledger.snapshot({memberId})).monthly.spentMicros, 100);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM solio_byok_receipt').get().n, 2);
+});
+
+test('orphaned indexed records cannot become a fresh budget if the version marker is lost', async t => {
+  const {db, stores} = fixture(t);
+  const ledger = createBudgetLedger({store: stores.budget, now: instant});
+  await ledger.reserve(quote('one'));
+  db.prepare('DELETE FROM solio_byok_v1 WHERE bucket=? AND slot=?').run('budget', 'test-member');
+  await assert.rejects(ledger.reserve(quote('two')), /invalid_budget_state/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM solio_byok_receipt').get().n, 1);
+});
+
+test('a plausible but reduced month balance cannot hide a previous day’s spending', async t => {
+  const {db, stores} = fixture(t);
+  let clock = Date.UTC(2026, 10, 29);
+  const ledger = createBudgetLedger({store: stores.budget, now: () => clock});
+  await ledger.reserve(quote('paid'));
+  await ledger.commit({memberId: 'test-member', requestId: 'paid'});
+  clock = Date.UTC(2026, 10, 30);
+  db.prepare('UPDATE solio_byok_period SET spent=? WHERE slot=? AND period=?').run(1, 'test-member', '2026-11');
+  await assert.rejects(ledger.reserve(quote('next')), /budget_store_unavailable/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM solio_byok_receipt').get().n, 1);
+});
+
+test('SQLite dispatch claims preserve the exact quote and never update either total', async t => {
+  const {db, stores} = fixture(t);
+  const ledger = createBudgetLedger({store: stores.budget, now: instant});
+  const ticket = {memberId: 'test-member', requestId: 'one'};
+  await ledger.reserve(quote('one'));
+  const bad = db.prepare(`UPDATE solio_byok_receipt SET body=json_set(body,
+    '$.dispatchToken','00000000-0000-4000-8000-000000000001','$.dispatchPid',1,
+    '$.rates.inputMicrosPerMillion',1) WHERE slot=?`);
+  assert.throws(() => bad.run(ticket.memberId), /invalid_receipt_transition/);
+  db.exec(`CREATE TEMP TRIGGER no_budget_update BEFORE UPDATE ON solio_byok_period
+    BEGIN SELECT RAISE(ABORT,'unexpected dispatch balance change'); END`);
+  const claim = await ledger.beginDispatch(ticket);
+  assert.equal(claim.ok, true);
+  try {
+    assert.equal((await ledger.snapshot(ticket)).monthly.reservedMicros, 100);
+    assert.deepEqual(await ledger.beginDispatch(ticket), {ok: false, reason: 'dispatch_already_started'});
+  } finally {
+    db.exec('DROP TRIGGER no_budget_update');
+    ledger.endDispatch(claim.dispatchToken);
+  }
+});
+
+test('[P1-2] SQLite 영수증은 상한 초과로 표시된 확정 정산만 예약액을 넘길 수 있다', async t => {
+  const {db, stores} = fixture(t);
+  const memberId = 'test-member';
+  const ledger = createBudgetLedger({store: stores.budget, now: instant});
+  await ledger.reserve(quote('overrun'));
+  // 60 × 1 + 2,000 × 2 = 4,060 micros against a 100-micro hold.
+  assert.deepEqual(await ledger.commit({memberId, requestId: 'overrun', usage: {inputTokens: 60, outputTokens: 2000}}),
+    {ok: true, chargedMicros: 4060, estimatedAtCeiling: false, meterOverrun: true});
+  assert.deepEqual({...db.prepare('SELECT amount, spent FROM solio_byok_receipt').get()}, {amount: 100, spent: 4060});
+  assert.deepEqual((await ledger.snapshot({memberId})).monthly, {spentMicros: 4060, reservedMicros: 0});
+  const insert = db.prepare('INSERT INTO solio_byok_receipt(slot,id,body) VALUES(?,?,?)');
+  const row = (id, body) => insert.run(memberId, id.repeat(64), JSON.stringify({day: '2026-12-02', reservedMicros: 100, ...body}));
+  for (const [id, body] of [
+    ['a', {status: 'committed', chargedMicros: 101}],
+    ['b', {status: 'committed', chargedMicros: 99, meterOverrun: true}],
+    ['c', {status: 'released', chargedMicros: 0, meterOverrun: true}],
+    ['d', {status: 'committed', chargedMicros: 150, meterOverrun: false}],
+    ['e', {status: 'committed', chargedMicros: -1}],
+  ]) assert.throws(() => row(id, body), /CHECK constraint failed/, id);
+  row('f', {status: 'committed', chargedMicros: 150, meterOverrun: true});
+  assert.equal((await ledger.snapshot({memberId})).monthly.spentMicros, 4210);
+});

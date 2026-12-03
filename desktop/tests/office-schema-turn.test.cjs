@@ -484,9 +484,35 @@ function codexConnectionFixture(onRequest=()=>false){
     },final(done){close();done();}});
     return child;
   }
-  return {requests,children,run:work=>withSchemaAccount({id:randomUUID(),cwd:process.cwd()},
+  return {requests,children,run:(work,extra={})=>withSchemaAccount({id:randomUUID(),cwd:process.cwd(),...extra},
     {signal:new AbortController().signal,checkpoint:async()=>true},{file:'fixture',env:{},spawn},work,{...codes,fence:'FEATURE_FENCE'})};
 }
+
+test('구독의 단발 글은 선택한 Codex 계정과 작업공간, 유료 크레딧 비활성을 확인한 뒤에만 보낸다',async()=>{
+  const expected={email:'member@example.invalid',workspace:'fixture-team'};
+  for(const mistake of ['email','workspace','paid','unknown',null]){
+    const f=codexConnectionFixture(({id,method},send)=>{
+      if(method==='account/read'){
+        send({id,result:{account:{type:'chatgpt',email:mistake==='email'?'other@example.invalid':expected.email},
+          userId:'fixture',workspaceRouting:{chatgptAccountId:mistake==='workspace'?'other-team':expected.workspace}}});
+        return true;
+      }
+      if(method==='account/rateLimits/read'){
+        send({id,result:{rateLimits:{credits:mistake==='unknown'?null:{hasCredits:mistake==='paid',unlimited:false}}}});
+        return true;
+      }
+      return false;
+    });
+    const job=f.run(ask=>ask('원문',schema),{subscriptionIdentity:expected});
+    if(mistake){
+      await assert.rejects(job,{code:['email','workspace'].includes(mistake)?'LOGIN':'SUBSCRIPTION_BILLING_UNVERIFIED'});
+      assert.ok(!f.requests.includes('turn/start'));
+    }else{
+      await job;
+      assert.equal(f.requests.filter(m=>m==='turn/start').length,1);
+    }
+  }
+});
 
 test('Codex 시작 응답을 받기 전에 감지한 로그아웃과 도구 실행은 그 페이지, 재연결, 마지막 결과까지 같은 사유로 멈춘다',async()=>{
   for(const reason of ['LOGIN','FEATURE_FENCE']){

@@ -493,6 +493,7 @@ function accountRow(snapshot, row, st, now, ctx, first) {
   const mid = stateMid(row, a, now), val = priceVal(snapshot, row, now), when = billWhen(row, val);
   const bright = auto && (a.state === 'login' || a.state === 'error' || (a.state === 'out' && !a.away) || loginSoon(row, now));
   const more = [['say', stateSay(row, a, now)]];
+  if (auto && ['claude', 'gpt', 'gemini'].includes(row.service)) more.push(['acts', [['질문과 내 API 키', 'byok-open', '']]]);
   if (auto && row.stateMessage && (a.state === 'error' || a.away)) more.push(['note', sentence(row.stateMessage)]);
   // 다시 로그인을 누른 계정은 그 줄 안에서 로그인 단계를 밟는다(설계 4.5)
   if (st.relogin === row.id) more.push(...loginSteps(snapshot, row.service, st, key, ctx, { relogin: row }));

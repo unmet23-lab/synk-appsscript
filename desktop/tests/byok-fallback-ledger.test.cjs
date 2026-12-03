@@ -3,6 +3,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {createBudgetLedger} = require('../src/byok-fallback-ledger.cjs');
+const {createFallbackStores} = require('../src/byok-fallback-store.cjs');
+const {DatabaseSync} = require('node:sqlite');
+const {spawn} = require('node:child_process');
+const {once} = require('node:events');
+const {randomUUID} = require('node:crypto');
 
 // A fake transactional disk. Independent ledger instances share the same lock.
 function fakeStore() {
@@ -421,4 +426,156 @@ test('invalid day or unavailable clock cannot authorize dispatch', () => {
   assert.equal(ledger.isCurrentDay('2026-01-01'), false);
   const broken = createBudgetLedger({store, now() { throw new Error('clock failed'); }});
   assert.equal(broken.isCurrentDay('2026-01-01'), false);
+});
+
+for (const backend of ['transaction fake', 'in-memory SQLite']) {
+  function createLedger(t) {
+    let store = fakeStore();
+    if (backend === 'in-memory SQLite') {
+      const db = new DatabaseSync(':memory:');
+      t.after(() => db.close());
+      store = createFallbackStores(db).budget;
+    }
+    return () => createBudgetLedger({store, now: () => Date.UTC(2026, 10, 30)});
+  }
+
+  test(backend + ' admits only one concurrent free/paid route for the same request', async t => {
+    const open = createLedger(t);
+    for (const paidFirst of [true, false]) {
+      const id = 'race-' + paidFirst;
+      const first = paidFirst ? open().reserve(quote(id)) : open().claimSubscription(ref(id));
+      const second = paidFirst ? open().claimSubscription(ref(id)) : open().reserve(quote(id));
+      const [a, b] = await Promise.all([first, second]);
+      assert.equal(a.ok, true);
+      assert.deepEqual(b, {ok: false, reason: 'duplicate_request'});
+    }
+    assert.deepEqual((await open().snapshot({memberId})).daily, {spentMicros: 0, reservedMicros: 10});
+    assert.equal((await open().listPending({memberId})).length, 1);
+    assert.deepEqual(await open().commit(ref('race-false')), {ok: false, reason: 'already_settled'});
+    assert.deepEqual(await open().release(ref('race-false')), {ok: false, reason: 'already_settled'});
+  });
+
+  test(backend + ' recovers an orphan across restart by receipt and keeps the original charge on retry', async t => {
+    const open = createLedger(t);
+    await open().reserve(quote('lost request ID', 100));
+    const [hold] = await open().listPending({memberId});
+    assert.deepEqual(Object.keys(hold).sort(), ['day', 'receiptId', 'reservedMicros']);
+    assert.equal(hold.day, '2026-11-30');
+    assert.equal(hold.reservedMicros, 100);
+    assert.ok(!hold.receiptId.includes('lost request ID'));
+    const first = await open().reconcile({memberId, receiptId: hold.receiptId, usage: tokens(30)});
+    assert.deepEqual(first, {ok: true, chargedMicros: 30, estimatedAtCeiling: false});
+    assert.deepEqual(await open().reconcile({memberId, receiptId: hold.receiptId}), first);
+    assert.deepEqual(await open().listPending({memberId}), []);
+    assert.equal((await open().reserve(quote('lost request ID'))).reason, 'duplicate_request');
+    assert.deepEqual((await open().snapshot({memberId})).monthly, {spentMicros: 30, reservedMicros: 0});
+  });
+
+  test(backend + ' refuses a receipt even when two members used the same request ID', async t => {
+    const open = createLedger(t);
+    await open().reserve(quote('same'));
+    await open().reserve(quote('same', 80, {memberId: 'another-member'}));
+    const [one] = await open().listPending({memberId});
+    const [two] = await open().listPending({memberId: 'another-member'});
+    assert.notEqual(one.receiptId, two.receiptId);
+    for (const receiptId of [one.receiptId, 'corrupted', '']) {
+      assert.deepEqual(await open().reconcile({memberId: 'another-member', receiptId, unbilled: true}),
+        {ok: false, reason: 'unknown_request'});
+    }
+    await assert.rejects(open().listPending({memberId, after: two.receiptId}), /invalid_budget_input/);
+    assert.equal((await open().listPending({memberId: 'another-member'}))[0].reservedMicros, 80);
+  });
+
+  test(backend + ' releases only on explicit boolean proof of no charge; uncertain cases consume their bound', async t => {
+    const open = createLedger(t);
+    for (const [id, flag, expected] of [['uncertain', undefined, 10], ['text', 'true', 10], ['unbilled', true, 0]]) {
+      await open().reserve(quote(id));
+      const [hold] = await open().listPending({memberId});
+      await assert.rejects(open().reconcile({memberId, receiptId: hold.receiptId, unbilled: true, usage: tokens(1)}),
+        /invalid_budget_input/);
+      const settled = await open().reconcile({memberId, receiptId: hold.receiptId, unbilled: flag});
+      assert.equal(settled.chargedMicros, expected);
+    }
+    assert.deepEqual((await open().snapshot({memberId})).monthly, {spentMicros: 20, reservedMicros: 0});
+  });
+
+  test(backend + ' pages only unresolved holds in stable order even if the previous last row has settled', async t => {
+    const open = createLedger(t);
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) await open().reserve(quote(id));
+    await open().release(ref('b'));
+    await open().commit(ref('c'));
+    const all = await open().listPending({memberId});
+    const ids = all.map(row => row.receiptId);
+    assert.equal(ids.length, 4);
+    assert.deepEqual([...ids].sort(), ids);
+    const first = await open().listPending({memberId, limit: 2});
+    await open().reconcile({memberId, receiptId: first[1].receiptId});
+    const second = await open().listPending({memberId, limit: 2, after: first[1].receiptId});
+    assert.deepEqual([...first, ...second], all);
+    assert.deepEqual(await open().listPending({memberId, after: second[1].receiptId}), []);
+    for (const limit of [0, 101, -2, 1.5, '2']) {
+      await assert.rejects(open().listPending({memberId, limit}), /invalid_budget_input/);
+    }
+  });
+
+  test(backend + ' does not send after recovery cancelled the hold before dispatch', async t => {
+    const open = createLedger(t);
+    const ticket = ref('queued');
+    await open().reserve(quote(ticket.requestId, 100));
+    const [row] = await open().listPending({memberId});
+    const decisions = await Promise.all([open().reconcile({memberId, receiptId: row.receiptId, unbilled: true}),
+      open().beginDispatch(ticket)]);
+    assert.equal(decisions[0].ok, true);
+    assert.deepEqual(decisions[1], {ok: false, reason: 'reservation_inactive'});
+    assert.equal((await open().reserve(quote('next', 100))).ok, true);
+  });
+
+  test(backend + ' recovery cannot erase or settle a live dispatch from another ledger instance', async t => {
+    const open = createLedger(t);
+    const ticket = ref('transmitting');
+    await open().reserve(quote(ticket.requestId, 100));
+    const [row] = await open().listPending({memberId});
+    const {dispatchToken} = await open().beginDispatch(ticket);
+    try {
+      for (const decision of await Promise.all([
+        open().reconcile({memberId, receiptId: row.receiptId, unbilled: true}),
+        open().commit(ticket), open().release(ticket),
+      ])) assert.deepEqual(decision, {ok: false, reason: 'dispatch_in_progress'});
+      assert.deepEqual(await open().release({...ticket, dispatchToken: randomUUID()}),
+        {ok: false, reason: 'invalid_dispatch_token'});
+      assert.deepEqual(await open().beginDispatch(ticket), {ok: false, reason: 'dispatch_already_started'});
+      assert.deepEqual(await open().reserve(quote('second', 1)), {ok: false, reason: 'daily_budget'});
+      assert.equal((await open().commit({...ticket, dispatchToken, usage: tokens(40)})).chargedMicros, 40);
+    } finally { open().endDispatch(dispatchToken); }
+    assert.deepEqual((await open().snapshot({memberId})).daily, {spentMicros: 40, reservedMicros: 0});
+  });
+
+  test(backend + ' a finished provider call may be reconciled after failed settlement but never dispatched again', async t => {
+    const open = createLedger(t);
+    const ticket = ref('uncertain');
+    await open().reserve(quote(ticket.requestId, 100));
+    const {dispatchToken} = await open().beginDispatch(ticket);
+    const [row] = await open().listPending({memberId});
+    assert.ok(!JSON.stringify(row).includes(dispatchToken));
+    open().endDispatch(dispatchToken);
+    assert.deepEqual(await open().beginDispatch(ticket), {ok: false, reason: 'dispatch_already_started'});
+    assert.equal((await open().reconcile({memberId, receiptId: row.receiptId})).chargedMicros, 100);
+  });
+}
+
+test('a live remote owner blocks recovery until its actual local process exits', async t => {
+  const {ledger, store} = setup();
+  const owner = spawn(process.execPath, ['-e', 'process.stdin.resume()'], {windowsHide: true, stdio: ['pipe', 'ignore', 'ignore']});
+  t.after(() => { if (owner.exitCode === null) owner.stdin.end(); });
+  await once(owner, 'spawn');
+  const exited = once(owner, 'exit');
+  await ledger.reserve(quote('interrupted', 100));
+  const entry = Object.values(store.states.get(memberId).entries)[0];
+  Object.assign(entry, {dispatchPid: owner.pid, dispatchToken: randomUUID()});
+  const [row] = await ledger.listPending({memberId});
+  const recovery = {memberId, receiptId: row.receiptId};
+  assert.deepEqual(await ledger.reconcile(recovery), {ok: false, reason: 'dispatch_in_progress'});
+  owner.stdin.end();
+  await exited;
+  assert.equal((await ledger.reconcile(recovery)).chargedMicros, 100);
 });
