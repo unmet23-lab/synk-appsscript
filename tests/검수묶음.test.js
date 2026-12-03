@@ -2972,3 +2972,461 @@ test('사람 없이 되풀이되는 실행(자기 개선 관문 · 알림 고침
   assert.equal(GPT부름.length, 2, JSON.stringify(받은));
   assert.ok(GPT부름.every(a => a.includes('--API크레딧안씀')), JSON.stringify(GPT부름));
 });
+
+// ── Claude 검수 구독 순환과 무료 API 크레딧 대체(빈틈 1) ──
+// 가짜 단건 호출: 계정(configDir)과 모델마다 정한 결과를 낸다. 실제 claude CLI · 구독 폴더 · API는 부르지 않는다.
+const Claude한도 = () => new Error('Claude 한도(quota) — You have hit your usage limit');
+const Claude로그인 = () => new Error('Claude login 필요 — Not logged in');
+function 가짜Claude(표) {
+  const 부름 = [];
+  const 실행 = async a => {
+    부름.push(`${a.계정이름}:${a.모델}`);
+    const 할것 = 표[`${a.계정이름}:${a.모델}`] || 표[a.계정이름] || 'ok';
+    if (할것 === '한도') throw Claude한도();
+    if (할것 === '로그인') throw Claude로그인();
+    if (할것 === '깨짐') throw new Error('claude -p 실패(종료 1) — boom');
+    return { ...(await 답하기()(a)), selectedModel: `${a.모델}-${a.추론}`, invocationStarted: true };
+  };
+  return { 실행, 부름 };
+}
+const 두계정 = [{ 이름: 'acc1', configDir: path.join(os.tmpdir(), 'acc1'), 사용률: 10 }, { 이름: 'acc2', configDir: path.join(os.tmpdir(), 'acc2'), 사용률: 20 }];
+function API가짜(결과 = 'ok') {
+  const 부름 = [];
+  const API부르기 = async a => {
+    부름.push(a);
+    if (결과 === '소진') throw Object.assign(new Error('쓸 수 있는 키가 없다 — 무료1:크레딧소진, 무료2:크레딧소진'), { code: '클로드키_모두소진', 모두소진: true });
+    if (결과 === '실패') throw Object.assign(new Error('무료1: HTTP 529 overloaded'), { code: '클로드키_요청실패' });
+    return { ...(await 답하기()(a)), selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · 무료1)', usage: null, invocationStarted: true, API크레딧: { 조직: '무료1', 어림USD: 0.12, 정산: true } };
+  };
+  return { API부르기, 부름 };
+}
+
+test('Claude 검수 순환: 다른 구독 계정의 Fable → 계정마다 Opus → 무료 API 크레딧 · 로그인만이면 API로 넘기지 않는다', async t => {
+  const api = await tool();
+  const saved = process.env.SYNK_CLAUDE_REVIEW_MODEL;
+  delete process.env.SYNK_CLAUDE_REVIEW_MODEL;
+  t.after(() => { if (saved !== undefined) process.env.SYNK_CLAUDE_REVIEW_MODEL = saved; });
+  const 꼴 = api.답꼴, 글 = '자료 끝 표식: END_X';
+  const 설정 = api.CLAUDE검수설정();
+
+  // 1) 계정 1 Fable 한도 → 계정 2 Fable 성공(Opus로 내리지 않는다)
+  let c = 가짜Claude({ 'acc1:claude-fable-5-2': '한도' });
+  let r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정 });
+  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2']);
+  assert.equal(r.selectedModel, 'claude-fable-5-2-high · acc2');
+
+  // 2) 두 계정 모두 Fable 한도 → acc1 Opus 한도 → acc2 Opus 성공
+  c = 가짜Claude({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-5': '한도' });
+  r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정 });
+  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2', 'acc1:claude-opus-5-5', 'acc2:claude-opus-5-5']);
+  assert.match(r.selectedModel, /^claude-opus-5-5-high \(Opus 5\.5 대체 검수 · 한도 근거: .*\) · acc2$/);
+
+  // 3) 모두 Fable · Opus 한도 → 무료 API 크레딧 성공
+  const 다한도 = { acc1: '한도', acc2: '한도' };
+  c = 가짜Claude(다한도); let A = API가짜(); let 길 = { 실패: false, 까닭: null };
+  r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 길, API부르기: A.API부르기 });
+  assert.equal(c.부름.length, 4); assert.equal(A.부름.length, 1);
+  assert.deepEqual(r.API크레딧, { 조직: '무료1', 어림USD: 0.12, 정산: true });
+
+  // 4) 무료 API까지 모두 소진 → 생략 문장 · 같은 실행의 다음 묶음은 API를 다시 부르지 않고 같은 생략 문장
+  c = 가짜Claude(다한도); A = API가짜('소진'); 길 = { 실패: false, 까닭: null };
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 길, API부르기: A.API부르기 }),
+    e => e.message.includes(api.CLAUDE한도생략문장) && 증명막힘(e.message) === '한도');
+  assert.equal(길.실패, true); assert.equal(길.모두소진, true);
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 길, API부르기: A.API부르기 }), e => e.message.includes(api.CLAUDE한도생략문장));
+  assert.equal(A.부름.length, 1);
+
+  // 4b) 무료 API가 소진이 아닌 까닭으로 실패 → 한도 막힘이지만 생략 문장은 없다
+  c = 가짜Claude(다한도); A = API가짜('실패'); 길 = { 실패: false, 까닭: null };
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 길, API부르기: A.API부르기 }),
+    e => !e.message.includes(api.CLAUDE한도생략문장) && /무료 API 크레딧 길도 답을 받지 못했다/.test(e.message));
+
+  // 5) API길이 없으면(--API크레딧안씀) 마지막 한도 오류 그대로, 생략 문장 없음
+  c = 가짜Claude(다한도); A = API가짜();
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: null, API부르기: A.API부르기 }),
+    e => /hit your usage limit/.test(e.message) && !e.message.includes(api.CLAUDE한도생략문장));
+  assert.equal(A.부름.length, 0);
+
+  // 6) 로그인 막힘만 → 처음 로그인 오류를 그대로, Opus · API로 넘기지 않는다
+  c = 가짜Claude({ acc1: '로그인', acc2: '로그인' }); A = API가짜();
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: { 실패: false, 까닭: null }, API부르기: A.API부르기 }), /Claude login 필요/);
+  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2']); assert.equal(A.부름.length, 0);
+
+  // 7) acc1 로그인 · acc2 Fable 한도 → Opus는 한도였던 acc2에서만
+  c = 가짜Claude({ acc1: '로그인', 'acc2:claude-fable-5-2': '한도' });
+  r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정 });
+  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2', 'acc2:claude-opus-5-5']);
+
+  // 8) 그 밖의 오류는 다음 계정으로 넘기지 않고 곧바로 던진다
+  c = 가짜Claude({ acc1: '깨짐' });
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정 }), /boom/);
+  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2']);
+
+  // 9) --모델 claude-fable-5-2로 Fable만 강제하면 Opus · API로 넘기지 않고, --모델 claude-opus-5-5는 API로 넘긴다
+  c = 가짜Claude(다한도); A = API가짜();
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정: api.CLAUDE검수설정('high', 'claude-fable-5-2'), 실행: c.실행, 계정들: 두계정, API길: { 실패: false, 까닭: null }, API부르기: A.API부르기 }), /hit your usage limit/);
+  assert.equal(c.부름.length, 2); assert.equal(A.부름.length, 0);
+  c = 가짜Claude(다한도);
+  r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정: api.CLAUDE검수설정('high', 'claude-opus-5-5'), 실행: c.실행, 계정들: 두계정, API길: { 실패: false, 까닭: null }, API부르기: A.API부르기 });
+  assert.deepEqual(c.부름, ['acc1:claude-opus-5-5', 'acc2:claude-opus-5-5']); assert.equal(A.부름.length, 1); assert.ok(r.API크레딧);
+
+  // 10) 계정이 하나(기본)뿐이면 selectedModel 꼴은 예전 그대로
+  c = 가짜Claude({});
+  r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: [{ 이름: '기본', configDir: null, 사용률: null }] });
+  assert.equal(r.selectedModel, 'claude-fable-5-2-high');
+
+  // 11) CLAUDE_API부르기: 무료 API 답을 JSON으로 확인해 API크레딧을 붙인다 · JSON이 아니면 실패
+  const 무료 = async a => ({ text: '```json\n{"findings":[]}\n```', selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · 무료2)', usage: { input_tokens: 1, output_tokens: 1 }, 키이름: '무료2', 추정USD: 0.5, 받은: a });
+  const ar = await api.CLAUDE_API부르기({ prompt: 'x', schema: 꼴, 부르기: 무료 });
+  assert.deepEqual(JSON.parse(ar.text), { findings: [] });
+  assert.deepEqual(ar.API크레딧, { 조직: '무료2', 어림USD: 0.5, 정산: true, 추론미지정: true });
+  assert.equal(ar.수준, 'API 기본');
+  await assert.rejects(() => api.CLAUDE_API부르기({ prompt: 'x', schema: 꼴, 부르기: async () => ({ text: 'no json', 키이름: '무료2', selectedModel: 's' }) }), /JSON/);
+});
+function 증명막힘(글) {
+  return /(?:usage limit|Claude.*한도)/i.test(글) ? '한도' : null;
+}
+
+test('Claude 검수 순환이 검수 기록 · 판정 · 집계에 남는 꼴: API 크레딧 표시, 전부 바닥나면 생략, --API크레딧안씀 · 로그인은 생략 아님', async t => {
+  const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const saved = process.env.SYNK_CLAUDE_REVIEW_MODEL;
+  delete process.env.SYNK_CLAUDE_REVIEW_MODEL;
+  t.after(() => { if (saved !== undefined) process.env.SYNK_CLAUDE_REVIEW_MODEL = saved; });
+  const r = 임시저장소(t, { 'a.js': 'a=1\n' });
+  r.쓰기('a.js', 'a=2\n');
+  const 준비 = 이름 => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+  const 다한도 = { acc1: '한도', acc2: '한도' };
+  const 보내기 = (x, 표, API길, A) => {
+    const c = 가짜Claude(표);
+    return api.Claude보내기(x.폴더, x.목록, { call: a => api.CLAUDE부르기({ ...a, 실행: c.실행, 계정들: 두계정, API길, API부르기: A.API부르기 }) });
+  };
+
+  // 1) 구독 전부 한도 → 무료 API 크레딧으로 받음: 기록에 Claude(API 크레딧 · 무료1), 필수 Claude 자리가 찬다
+  const a = await 준비('claude-api-ok');
+  await api.GPT보내기(a.폴더, a.목록, { call: 답하기(), 몫: 몫충분 });
+  await 보내기(a, 다한도, { 실패: false, 까닭: null }, API가짜());
+  const ra = api.결과들읽기(a.폴더, a.목록, 'Claude');
+  assert.ok(ra.length > 0 && ra.every(x => x.상태 === '읽음' && x.검수자 === 'Claude(API 크레딧 · 무료1)' && x.API크레딧?.조직 === '무료1'));
+  assert.deepEqual(api.검수확인(a.폴더).사유, []);
+  const 집계a = api.집계하기(a.목록, [], api.지적표읽기(a.폴더), api.결과들읽기(a.폴더, a.목록, 'GPT'), ra, []);
+  const 씨a = 집계a.검수자별.find(x => x.이름 === 'Claude');
+  assert.equal(씨a.보일이름, 'Claude(API 크레딧 · 무료1)'); assert.equal(씨a.생략, false);
+
+  // 2) 구독 · 무료 API 모두 소진 → 생략 증거, 검수확인 통과(Claude 생략), 집계도 생략
+  const b = await 준비('claude-all-out');
+  await api.GPT보내기(b.폴더, b.목록, { call: 답하기(), 몫: 몫충분 });
+  await 보내기(b, 다한도, { 실패: false, 까닭: null }, API가짜('소진'));
+  const rb = api.결과들읽기(b.폴더, b.목록, 'Claude');
+  assert.ok(rb.length > 0 && rb.every(x => x.상태 === '막힘' && x.차단증거?.종류 === '한도' && String(x.차단증거.원문).includes(api.CLAUDE한도생략문장)));
+  assert.deepEqual(api.검수확인(b.폴더).사유, []);
+  assert.equal(api.집계하기(b.목록, [], api.지적표읽기(b.폴더), api.결과들읽기(b.폴더, b.목록, 'GPT'), rb, []).검수자별.find(x => x.이름 === 'Claude').생략, true);
+  assert.match(api.검수자들.Claude.막힘말(b.목록, rb[0]), /생략\(한도 없음\)/);
+
+  // 3) --API크레딧안씀(API길 null): 구독 전부 한도여도 생략이 아니라 막힘 — 필수 Claude 미완료
+  const c3 = await 준비('claude-no-api');
+  await api.GPT보내기(c3.폴더, c3.목록, { call: 답하기(), 몫: 몫충분 });
+  const A3 = API가짜();
+  await 보내기(c3, 다한도, null, A3);
+  assert.equal(A3.부름.length, 0);
+  assert.ok(api.결과들읽기(c3.폴더, c3.목록, 'Claude').every(x => x.상태 === '막힘' && !String(x.차단증거?.원문).includes(api.CLAUDE한도생략문장)));
+  assert.match(api.검수확인(c3.폴더).사유.join(' / '), /필수 Claude 검수 미완료/);
+
+  // 4) 로그인 막힘만: 무료 API로 넘기지 않고 미완료
+  const d = await 준비('claude-login-only');
+  await api.GPT보내기(d.폴더, d.목록, { call: 답하기(), 몫: 몫충분 });
+  const A4 = API가짜();
+  await 보내기(d, { acc1: '로그인', acc2: '로그인' }, { 실패: false, 까닭: null }, A4);
+  assert.equal(A4.부름.length, 0);
+  assert.match(api.검수확인(d.폴더).사유.join(' / '), /필수 Claude 검수 미완료/);
+
+  // 5) 단일 계정 한도 글은 생략 증거가 아니다(검수증명의 GPT 잣대도 그대로)
+  const 단일 = 증명.막힘증거('Claude', 'Claude 한도(quota) — You have hit your usage limit');
+  assert.equal(단일.종류, '한도');
+  assert.doesNotMatch(String(단일.원문), new RegExp(api.CLAUDE한도생략문장));
+});
+// ── 12-03 1차 교차 검수 반영: Claude 한도 생략의 문을 좁힌다 ──
+test('GA4 · CA2 Claude 생략 문장은 접두어 허용 목록 — 시작할 때만 생략 증거, Fable 한도 글은 한도로 읽는다', async () => {
+  const 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const 증거 = (원문, 종류 = '한도') => ({ 종류, 원문 });
+  assert.equal(증명.CLAUDE한도생략문장, 'Claude quota — 모든 Claude 구독 계정과 무료 API 크레딧이 바닥났다');
+  assert.equal(증명.CLAUDE한도생략증거(증거(`${증명.CLAUDE한도생략문장} — 구독 2개 한도`)), true);
+  assert.equal(증명.CLAUDE한도생략증거(증거(`Claude 한도(quota) — ${증명.CLAUDE한도생략문장}`)), false, '가운데에 낀 문장은 아니다');
+  assert.equal(증명.CLAUDE한도생략증거(증거(`무료 API 오류: ${증명.CLAUDE한도생략문장}`)), false);
+  assert.equal(증명.CLAUDE한도생략증거(증거(증명.CLAUDE한도생략문장, '로그인')), false);
+  assert.equal(증명.CLAUDE한도생략증거(증거(`${증명.GPT한도생략문장} · ${증명.CLAUDE한도생략문장}`)), false);
+  // 생략 문장으로 시작하는 오류 글 자체가 막힘증거에서 한도로 읽혀야 생략이 기록된다
+  const 생략 = 증명.막힘증거('Claude', `${증명.CLAUDE한도생략문장} — 구독 2개 한도 · 무료 API: 무료1:크레딧소진`);
+  assert.equal(생략?.종류, '한도'); assert.equal(증명.CLAUDE한도생략증거(생략), true);
+  // 12-03 실전: Fable 전용 한도 글
+  const 페이블 = 증명.막힘증거('Claude', "You've hit your Fable limit · resets Dec 7, 7pm (Asia/Seoul)");
+  assert.equal(페이블?.종류, '한도');
+  assert.equal(증명.CLAUDE한도생략증거(페이블), false, '한 계정의 Fable 한도는 생략 증거가 아니다');
+  assert.equal(증명.막힘증거('Claude', "You've hit your limit · resets 3pm")?.종류, '한도');
+});
+
+test('GA1 · GA3 · GB2 · GA4 · CA4 CLAUDE부르기: 생략 문장은 모두소진 === true일 때만 · Opus 로그인 실패나 계정 미확인이면 무료 API로 넘기지 않는다', async t => {
+  const api = await tool();
+  const saved = process.env.SYNK_CLAUDE_REVIEW_MODEL;
+  delete process.env.SYNK_CLAUDE_REVIEW_MODEL;
+  t.after(() => { if (saved !== undefined) process.env.SYNK_CLAUDE_REVIEW_MODEL = saved; });
+  const 꼴 = api.답꼴, 글 = '자료 끝 표식: END_X', 설정 = api.CLAUDE검수설정();
+  const 다한도 = { acc1: '한도', acc2: '한도' };
+  const 새길 = () => ({ 실패: false, 까닭: null });
+  const 생략인가 = e => e.message.startsWith(api.CLAUDE한도생략문장);
+
+  // GA1: 코드는 클로드키_모두소진이어도 모두소진이 참이 아니면(키오류 섞임 · 빈 목록) 생략 문장이 아니다
+  let c = 가짜Claude(다한도), 길 = 새길(), 부름 = 0;
+  const 키오류API = async () => { 부름 += 1; throw Object.assign(new Error('쓸 수 있는 키가 없다 — 무료1:키오류'), { code: '클로드키_모두소진', 모두소진: false }); };
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 길, API부르기: 키오류API }),
+    e => !e.message.includes(api.CLAUDE한도생략문장) && /무료 API 크레딧 길도 답을 받지 못했다/.test(e.message));
+  assert.equal(길.모두소진, false);
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 길, API부르기: 키오류API }), e => !생략인가(e));
+  const 코드만 = async () => { throw Object.assign(new Error('쓸 수 있는 키가 없다 — 목록에 키 없음'), { code: '클로드키_모두소진' }); };
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: 가짜Claude(다한도).실행, 계정들: 두계정, API길: 새길(), API부르기: 코드만 }), e => !생략인가(e));
+
+  // GA4: 진짜 모두소진만 생략 문장으로 「시작」하고, 같은 실행의 다음 묶음도 그렇다
+  길 = 새길(); const A = API가짜('소진');
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: 가짜Claude(다한도).실행, 계정들: 두계정, API길: 길, API부르기: A.API부르기 }), 생략인가);
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: 가짜Claude(다한도).실행, 계정들: 두계정, API길: 길, API부르기: A.API부르기 }), 생략인가);
+  // 무료 API 서버 오류 · JSON 실패 · --API크레딧안씀 · 단일 계정 한도는 생략 문장으로 시작하지 않는다
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: 가짜Claude(다한도).실행, 계정들: 두계정, API길: 새길(), API부르기: API가짜('실패').API부르기 }), e => !생략인가(e));
+  const JSON실패 = async a => api.CLAUDE_API부르기({ ...a, 부르기: async () => ({ text: 'no json', 키이름: '무료1', selectedModel: 's' }) });
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: 가짜Claude(다한도).실행, 계정들: 두계정, API길: 새길(), API부르기: JSON실패 }), e => !생략인가(e));
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: 가짜Claude(다한도).실행, 계정들: 두계정, API길: null }), e => !생략인가(e));
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: 가짜Claude({ acc1: '한도' }).실행, 계정들: [두계정[0]], API길: null }), e => !생략인가(e));
+
+  // GA3: Fable 한도 두 계정 → Opus에서 acc1 로그인 · acc2 한도 → 무료 API로 넘기지 않고 로그인 오류를 그대로
+  c = 가짜Claude({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-5': '로그인', 'acc2:claude-opus-5-5': '한도' });
+  let B = API가짜();
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 새길(), API부르기: B.API부르기 }),
+    e => /Claude login 필요/.test(e.message) && !생략인가(e));
+  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2', 'acc1:claude-opus-5-5', 'acc2:claude-opus-5-5']);
+  assert.equal(B.부름.length, 0);
+  // Opus 단계 모두 로그인(Opus 한도 확인 0개)도 넘기지 않는다
+  c = 가짜Claude({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-5': '로그인', 'acc2:claude-opus-5-5': '로그인' }); B = API가짜();
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 새길(), API부르기: B.API부르기 }), /Claude login 필요/);
+  assert.equal(B.부름.length, 0);
+  // 처음부터 Opus(--모델 claude-opus-5-5)에서 로그인이 섞여도 넘기지 않는다
+  c = 가짜Claude({ acc1: '로그인', acc2: '한도' }); B = API가짜();
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정: api.CLAUDE검수설정('high', 'claude-opus-5-5'), 실행: c.실행, 계정들: 두계정, API길: 새길(), API부르기: B.API부르기 }), /Claude login 필요/);
+  assert.equal(B.부름.length, 0);
+
+  // GB2: 계정 목록을 다 확인하지 못했으면(전체확인됨: false) 한 계정이 한도여도 무료 API · 생략으로 넘기지 않는다
+  c = 가짜Claude(다한도); B = API가짜('소진'); const 알림 = [];
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, 전체확인됨: false, API길: 새길(), API부르기: B.API부르기, 알리기: m => 알림.push(m) }),
+    e => !생략인가(e) && /모두 확인하지 못해/.test(e.message));
+  assert.equal(B.부름.length, 0);
+  // 계정을 주입하지 않은 기본 실행: 시험에서는 구독 폴더를 읽지 않아 전체확인됨이 거짓이다 — 경고를 남기고 넘기지 않는다
+  c = 가짜Claude({ 기본: '한도' }); B = API가짜(); 알림.length = 0;
+  const 저장 = { subs: process.env.SYNK_CLAUDE_SUBS_DIR, cfg: process.env.CLAUDE_CONFIG_DIR };
+  delete process.env.SYNK_CLAUDE_SUBS_DIR; delete process.env.CLAUDE_CONFIG_DIR;
+  try {
+    await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, API길: 새길(), API부르기: B.API부르기, 알리기: m => 알림.push(m) }), e => !생략인가(e));
+  } finally {
+    if (저장.subs !== undefined) process.env.SYNK_CLAUDE_SUBS_DIR = 저장.subs;
+    if (저장.cfg !== undefined) process.env.CLAUDE_CONFIG_DIR = 저장.cfg;
+  }
+  assert.equal(B.부름.length, 0);
+  assert.ok(알림.some(m => /모두 확인하지 못했다/.test(m)), 알림.join('\n'));
+
+  // CA4: 무료 API에 바란 추론을 넘기되, 결과의 수준은 실제 적용값 API 기본
+  c = 가짜Claude(다한도); const 받은 = [];
+  const r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 새길(),
+    API부르기: a => { 받은.push(a); return api.CLAUDE_API부르기({ ...a, 부르기: async b => ({ text: '{"findings":[]}', selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · 무료1)', usage: null, 키이름: '무료1', 추정USD: 0.1, 받은추론: b.추론 }) }); } });
+  assert.equal(받은[0].추론, 설정.추론);
+  assert.equal(r.수준, 'API 기본');
+  assert.deepEqual(r.API크레딧, { 조직: '무료1', 어림USD: 0.1, 정산: true, 추론미지정: true, 요청추론: 설정.추론 });
+});
+
+test('CA4 무료 API로 받은 Claude 묶음은 결과 수준 칸에 실제 적용값 API 기본을 적는다', async t => {
+  const api = await tool();
+  const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
+  const x = await api.준비하기({ 이름: 'claude-api-level', 폴더: path.join(r.뿌리, 'claude-api-level'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+  await api.Claude보내기(x.폴더, x.목록, { call: async a => ({ ...(await 답하기()(a)), selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · 무료1)', invocationStarted: true, 수준: 'API 기본',
+    API크레딧: { 조직: '무료1', 어림USD: 0.1, 정산: true, 추론미지정: true, 요청추론: 'high' } }) });
+  const rs = api.결과들읽기(x.폴더, x.목록, 'Claude');
+  assert.ok(rs.length > 0 && rs.every(y => y.상태 === '읽음' && y.수준 === 'API 기본' && y.API크레딧.추론미지정 === true && y.모델 === 'claude-opus-5-5 (무료 API 크레딧 · 무료1)'), JSON.stringify(rs.map(y => [y.수준, y.모델])));
+  // CA4(r2): 무료 API로 받은 Claude 자리도 필수 Claude로 차서 검수확인 · 집계를 통과한다
+  await api.GPT보내기(x.폴더, x.목록, { call: 답하기(), 몫: 몫충분 });
+  assert.deepEqual(api.검수확인(x.폴더).사유, []);
+  assert.equal(api.집계하기(x.목록, [], api.지적표읽기(x.폴더), api.결과들읽기(x.폴더, x.목록, 'GPT'), rs, []).배포조건충족, true);
+});
+
+test('CA1 필수 GPT · Claude가 모두 한도 생략이면 실제로 읽은 검수자가 없어 검수확인 · 집계 모두 통과가 아니다', async t => {
+  const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
+  const x = await api.준비하기({ 이름: 'both-skip', 폴더: path.join(r.뿌리, 'both-skip'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+  await api.GPT보내기(x.폴더, x.목록, { 몫: async () => null, call: async () => { throw Object.assign(new Error(증명.GPT한도생략문장), { invocationStarted: false, 몫: { 앞: null, 뒤: null } }); } });
+  await api.Claude보내기(x.폴더, x.목록, { call: async () => { throw Object.assign(new Error(`${api.CLAUDE한도생략문장} — 구독 2개 한도 · 무료 API: 무료1:크레딧소진`), { invocationStarted: false }); } });
+  const G = api.결과들읽기(x.폴더, x.목록, 'GPT'), C = api.결과들읽기(x.폴더, x.목록, 'Claude');
+  assert.ok(C.every(y => y.상태 === '막힘' && 증명.CLAUDE한도생략증거(y.차단증거)), 'Claude 막힘이 생략 증거로 남는다');
+  const 확인 = api.검수확인(x.폴더);
+  assert.equal(확인.통과, false);
+  assert.ok(확인.사유.includes(api.검수자없음사유), 확인.사유.join(' / '));
+  const 집계 = api.집계하기(x.목록, [], api.지적표읽기(x.폴더), G, C, []);
+  assert.equal(집계.배포조건충족, false);
+  assert.ok(집계.조건.includes(api.검수자없음사유), 집계.조건.join(' / '));
+  // 한쪽이라도 실제로 읽으면 생략 자리는 그대로 생략으로 통과한다
+  await api.GPT보내기(x.폴더, x.목록, { 다시: true, call: 답하기(), 몫: 몫충분 });
+  assert.deepEqual(api.검수확인(x.폴더).사유, []);
+  assert.equal(api.집계하기(x.목록, [], api.지적표읽기(x.폴더), api.결과들읽기(x.폴더, x.목록, 'GPT'), C, []).배포조건충족, true);
+});
+
+test('GA2 Claude 한도 생략은 Claude P1 다시 검수를 닫지 못하고, --끝판 확인도 실제 Claude 답 없이는 닫히지 않는다', async t => {
+  const api = await tool();
+  const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
+  const 생략call = async () => { throw Object.assign(new Error(`${api.CLAUDE한도생략문장} — 구독 2개 한도 · 무료 API: 무료1:크레딧소진`), { invocationStarted: false }); };
+  // 1) Claude가 낸 P1을 반영 → 다시 검수에서 Claude가 생략 → 그 P1은 풀림으로 닫히지 않는다
+  const 처음 = await api.준비하기({ 이름: 'claude-p1', 폴더: path.join(r.뿌리, 'claude-p1'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r.바탕 });
+  await api.GPT보내기(처음.폴더, 처음.목록, { call: 답하기(), 몫: 몫충분 });
+  await api.Claude보내기(처음.폴더, 처음.목록, { call: 답하기([지적하나('a.js:1')]) });
+  const 번호 = api.지적표읽기(처음.폴더).지적.find(x => x.출처 === 'Claude').번호;
+  api.지적표고치기(처음.폴더, s => api.처리하기(s, [`${번호}=반영`])); r.쓰기('a.js', 'a=3\n');
+  const 다시 = await api.다시하기({ 이름: 'claude-p1-again', 폴더: path.join(r.뿌리, 'claude-p1-again'), 앞: 처음.폴더 });
+  assert.ok(다시.목록.검수자들.includes('Claude'), JSON.stringify(다시.목록.검수자들));
+  for (const w of 다시.목록.검수자들.filter(w => w !== 'Claude')) await api.검수보내기(w, 다시.폴더, 다시.목록, { call: 다시답하기(), 몫: 몫충분 });
+  await api.Claude보내기(다시.폴더, 다시.목록, { call: 생략call });
+  const 확인 = api.검수확인(다시.폴더);
+  assert.equal(확인.통과, false);
+  assert.match(확인.사유.join(' / '), new RegExp(`${번호} P1 미해결`));
+  const 대상 = 확인.다시.flatMap(g => g.대상).find(x => x.출처 === 'Claude');
+  assert.ok(대상 && 대상.풀림 !== true && 대상.누구 !== 'Claude(한도 생략)', JSON.stringify(대상));
+
+  // 2) --끝판: GPT 지적을 고친 끝 판을 Claude가 봐야 하는데 Claude가 생략이면 닫히지 않는다
+  const r2 = 임시저장소(t, { 'a.js': 'a=1\n' }); r2.쓰기('a.js', 'a=2\n');
+  const 첫 = await api.준비하기({ 이름: 'final-skip', 폴더: path.join(r2.뿌리, 'final-skip'), 저장소: r2.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r2.바탕 });
+  await api.GPT보내기(첫.폴더, 첫.목록, { call: 답하기([지적하나('a.js:1')]), 몫: 몫충분 });
+  await api.Claude보내기(첫.폴더, 첫.목록, { call: 답하기() });
+  const G번호 = api.지적표읽기(첫.폴더).지적.find(x => x.출처 === 'GPT').번호;
+  api.지적표고치기(첫.폴더, s => api.처리하기(s, [`${G번호}=반영`])); r2.쓰기('a.js', 'a=3\n');
+  const 끝 = await api.다시하기({ 이름: 'final-skip-end', 폴더: path.join(r2.뿌리, 'final-skip-end'), 앞: 첫.폴더, 끝판: true });
+  assert.ok(끝.목록.검수자들.includes('Claude'), JSON.stringify(끝.목록.검수자들));
+  await api.GPT보내기(끝.폴더, 끝.목록, { call: 다시답하기(), 몫: 몫충분 });
+  await api.Claude보내기(끝.폴더, 끝.목록, { call: 생략call });
+  const 끝확인 = api.검수확인(끝.폴더);
+  assert.equal(끝확인.통과, false);
+  assert.match(끝확인.사유.join(' / '), /끝 판 Claude 확인이 한도 생략으로 비었다/);
+  const 끝집계 = api.집계하기(끝.목록, [], api.지적표읽기(끝.폴더), api.결과들읽기(끝.폴더, 끝.목록, 'GPT'), api.결과들읽기(끝.폴더, 끝.목록, 'Claude'), []);
+  assert.ok(끝집계.조건.some(x => /끝 판 Claude 확인 전/.test(x)), 끝집계.조건.join(' / '));
+  // 실제 Claude 답을 받으면 닫힌다
+  await api.Claude보내기(끝.폴더, 끝.목록, { call: 다시답하기() });
+  assert.deepEqual(api.검수확인(끝.폴더).사유, []);
+});
+
+// ── 12-03 2차 재검수(r2) 반영: 묶음마다 누가 읽었는지로 「읽은 검수자 없음」을 따지고, 우연한 생략 문장은 생략이 아니다 ──
+const GPT생략call = 증명 => async () => { throw Object.assign(new Error(증명.GPT한도생략문장), { invocationStarted: false, 몫: { 앞: null, 뒤: null } }); };
+const Claude생략call = api => async () => { throw Object.assign(new Error(`${api.CLAUDE한도생략문장} — 구독 2개 한도 · 무료 API: 무료1:크레딧소진`), { invocationStarted: false }); };
+
+test('GA1(r2) 묶음마다 누군가 끝까지 읽었으면 GPT · Claude가 서로 다른 묶음에서 생략돼도 통과, 아무도 안 읽은 묶음이 남으면 막는다', async t => {
+  const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const r = 임시저장소(t, { 'a.js': 'a=1\n', 'b.js': 'b=1\n' });
+  r.쓰기('a.js', `a=${JSON.stringify('가'.repeat(6000))}\n`); r.쓰기('b.js', `b=${JSON.stringify('나'.repeat(6000))}\n`);
+  const 준비 = 이름 => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 크기: 30000 });
+  const 집계 = x => api.집계하기(x.목록, [], api.지적표읽기(x.폴더), api.결과들읽기(x.폴더, x.목록, 'GPT'), api.결과들읽기(x.폴더, x.목록, 'Claude'), []);
+
+  // GPT는 A를 읽고 B는 한도 생략, Claude는 A가 한도 생략이고 B를 읽음 → 모든 묶음이 실제로 읽혔다
+  const x = await 준비('split-read');
+  assert.deepEqual(x.목록.묶음.map(b => b.이름), ['A', 'B']);
+  await api.GPT보내기(x.폴더, x.목록, { 고른: ['A'], call: 답하기(), 몫: 몫충분 });
+  await api.GPT보내기(x.폴더, x.목록, { 고른: ['B'], call: GPT생략call(증명), 몫: async () => null });
+  await api.Claude보내기(x.폴더, x.목록, { 고른: ['A'], call: Claude생략call(api) });
+  await api.Claude보내기(x.폴더, x.목록, { 고른: ['B'], call: 답하기() });
+  assert.deepEqual(api.검수확인(x.폴더).사유, []);
+  const 집계x = 집계(x);
+  assert.equal(집계x.배포조건충족, true, 집계x.조건.join(' / '));
+
+  // GPT는 A를 읽고 B는 생략, Claude는 A · B 모두 생략 → B는 아무도 읽지 않았다
+  const y = await 준비('b-unread');
+  await api.GPT보내기(y.폴더, y.목록, { 고른: ['A'], call: 답하기(), 몫: 몫충분 });
+  await api.GPT보내기(y.폴더, y.목록, { 고른: ['B'], call: GPT생략call(증명), 몫: async () => null });
+  await api.Claude보내기(y.폴더, y.목록, { call: Claude생략call(api) });
+  const 확인y = api.검수확인(y.폴더);
+  assert.equal(확인y.통과, false);
+  assert.ok(확인y.사유.includes(api.검수자없음사유), 확인y.사유.join(' / '));
+  const 집계y = 집계(y);
+  assert.equal(집계y.배포조건충족, false);
+  assert.ok(집계y.조건.includes(api.검수자없음사유), 집계y.조건.join(' / '));
+});
+
+test('GA4(r2) 단건 실행기가 우연히 생략 문장으로 시작하는 오류를 내도 --API크레딧안씀 · 계정 미확인 · 무료 API 401이면 생략 증거가 아니다', async t => {
+  const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const saved = process.env.SYNK_CLAUDE_REVIEW_MODEL;
+  delete process.env.SYNK_CLAUDE_REVIEW_MODEL;
+  t.after(() => { if (saved !== undefined) process.env.SYNK_CLAUDE_REVIEW_MODEL = saved; });
+  const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
+  const 실행 = async () => { throw new Error(api.CLAUDE한도생략문장); };
+  const API401 = async () => { throw Object.assign(new Error('무료1: HTTP 401 invalid x-api-key'), { code: '클로드키_요청실패' }); };
+  const 경우들 = [
+    ['no-api', { API길: null }],
+    ['not-all-accounts', { 전체확인됨: false, API길: { 실패: false, 까닭: null }, API부르기: async () => assert.fail('계정을 다 확인하지 못했으면 무료 API로 넘기지 않는다') }],
+    ['api-401', { API길: { 실패: false, 까닭: null }, API부르기: API401 }],
+  ];
+  for (const [이름, 덧] of 경우들) {
+    const x = await api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+    await api.GPT보내기(x.폴더, x.목록, { call: 답하기(), 몫: 몫충분 });
+    await api.Claude보내기(x.폴더, x.목록, { call: a => api.CLAUDE부르기({ ...a, 실행, 계정들: 두계정, ...덧 }) });
+    const C = api.결과들읽기(x.폴더, x.목록, 'Claude');
+    assert.ok(C.length > 0 && C.every(y => y.상태 === '막힘' && y.차단증거?.종류 === '한도'), `${이름}: ${JSON.stringify(C.map(y => [y.상태, y.차단증거]))}`);
+    for (const y of C) {
+      assert.ok(!String(y.실패원문).startsWith(api.CLAUDE한도생략문장), `${이름}: ${y.실패원문}`);
+      assert.equal(증명.CLAUDE한도생략증거(증명.막힘증거('Claude', y.실패원문)), false, 이름);
+      assert.equal(증명.CLAUDE한도생략증거(y.차단증거), false, 이름);
+    }
+    const 확인 = api.검수확인(x.폴더);
+    assert.equal(확인.통과, false, 이름);
+    assert.match(확인.사유.join(' / '), /필수 Claude 검수 미완료/, 이름);
+  }
+});
+
+test('CA1(r2) 다시 검수 고리에서 GPT · Claude가 모두 한도 생략이면 검수확인 · 집계가 읽은 검수자 없음으로 막는다', async t => {
+  const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
+  const x = await api.준비하기({ 이름: 'again-both', 폴더: path.join(r.뿌리, 'again-both'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+  await api.GPT보내기(x.폴더, x.목록, { call: 답하기(), 몫: 몫충분 });
+  await api.Claude보내기(x.폴더, x.목록, { call: 답하기() });
+  r.쓰기('a.js', 'a=2 // 이름 고침\n');
+  const y = await api.다시하기({ 이름: 'again-both-2', 폴더: path.join(r.뿌리, 'again-both-2'), 앞: x.폴더, 함께올림: '시험' });
+  assert.deepEqual(y.목록.검수자들, ['GPT', 'Claude']);
+  await api.GPT보내기(y.폴더, y.목록, { call: GPT생략call(증명), 몫: async () => null });
+  await api.Claude보내기(y.폴더, y.목록, { call: Claude생략call(api) });
+  const 확인 = api.검수확인(y.폴더);
+  assert.equal(확인.통과, false);
+  assert.ok(확인.사유.some(x => x.includes(api.검수자없음사유)), 확인.사유.join(' / '));
+  const 집계 = api.집계하기(y.목록, [], api.지적표읽기(y.폴더), api.결과들읽기(y.폴더, y.목록, 'GPT'), api.결과들읽기(y.폴더, y.목록, 'Claude'), []);
+  assert.equal(집계.배포조건충족, false);
+  assert.ok(집계.조건.includes(api.검수자없음사유), 집계.조건.join(' / '));
+});
+
+test('CA2(r2) Claude 단독 자리(Gemini 화면 페이블생략 · Claude 단독 다시 고리)에서 Claude만 한도 생략이면 읽은 검수자 없음으로 막는다', async t => {
+  const api = await tool();
+  const r = 임시저장소(t, { 'a.js': 'a=1\n', 'ui.html': '<p>hi</p>\n' });
+  r.쓰기('a.js', 'a=2\n'); r.쓰기('ui.html', '<p>hello</p>\n');
+  const 집계 = x => api.집계하기(x.목록, [], api.지적표읽기(x.폴더), api.결과들읽기(x.폴더, x.목록, 'GPT'), api.결과들읽기(x.폴더, x.목록, 'Claude'), []);
+
+  // 1) Gemini 화면 --페이블생략: 필수는 Claude 하나
+  const u = await api.준비하기({ 이름: 'gem-ui-skip-out', 폴더: path.join(r.뿌리, 'gem-ui-skip-out'), 저장소: r.저장소, 종류: '화면', 작성자: 'Gemini', 바탕: r.바탕, 페이블생략: '문구 오타' });
+  assert.deepEqual(u.목록.정책.필수, ['Claude']);
+  await api.Claude보내기(u.폴더, u.목록, { call: Claude생략call(api) });
+  const 확인u = api.검수확인(u.폴더);
+  assert.equal(확인u.통과, false);
+  assert.ok(확인u.사유.includes(api.검수자없음사유), 확인u.사유.join(' / '));
+  const 집계u = 집계(u);
+  assert.equal(집계u.배포조건충족, false);
+  assert.ok(집계u.조건.includes(api.검수자없음사유), 집계u.조건.join(' / '));
+
+  // 2) Claude 단독 다시 고리: Claude가 낸 지적만 다시 보는데 Claude가 한도 생략
+  const x = await api.준비하기({ 이름: 'claude-only-again', 폴더: path.join(r.뿌리, 'claude-only-again'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+  await api.GPT보내기(x.폴더, x.목록, { call: 답하기(), 몫: 몫충분 });
+  await api.Claude보내기(x.폴더, x.목록, { call: 답하기([지적하나('a.js:1')]) });
+  const 번호 = api.지적표읽기(x.폴더).지적.find(y => y.출처 === 'Claude').번호;
+  api.지적표고치기(x.폴더, s => api.처리하기(s, [`${번호}=반영`])); r.쓰기('a.js', 'a=3\n');
+  const y = await api.다시하기({ 이름: 'claude-only-again-2', 폴더: path.join(r.뿌리, 'claude-only-again-2'), 앞: x.폴더 });
+  assert.deepEqual(y.목록.검수자들, ['Claude']);
+  await api.Claude보내기(y.폴더, y.목록, { call: Claude생략call(api) });
+  const 확인y = api.검수확인(y.폴더);
+  assert.equal(확인y.통과, false);
+  assert.ok(확인y.사유.some(x => x.includes(api.검수자없음사유)), 확인y.사유.join(' / '));
+  const 집계y = 집계(y);
+  assert.equal(집계y.배포조건충족, false);
+  assert.ok(집계y.조건.includes(api.검수자없음사유), 집계y.조건.join(' / '));
+});

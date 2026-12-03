@@ -616,10 +616,25 @@ function 장부덧붙이기(장부, 줄) {
 /** 여러 줄을 한 잠금 안에서 잇달아 적는다 — 예약 취소와 바닥처럼 따로 적으면 그 사이에 다른 검수가 반쪽 장부를 읽는 줄들(GA 재검수 2) */
 function 장부여럿(장부, 줄들) { 장부잠금(장부, () => { for (const 줄 of 줄들) 장부덧붙이기(장부, 줄); }); }
 
-/** 위 어림(USD): 토큰은 1바이트 이상이라 요청 JSON의 UTF-8 바이트 + 머리 몫 1,000토큰을 입력의 위로, 출력은 상한까지 — 보정을 곱한다.
+/** 로컬 그림 입력(요청꼴검사가 받는 base64 data URL)의 한도 — 한 요청의 장수 · data URL 한 개의 글자 수(원본 10 MiB쯤) · 어림에 잡는 한 장의 위 토큰 */
+const 그림최대장수 = 20, 그림최대글자 = 14_000_000, 그림위토큰 = 5000;
+
+/** 보낼 요청의 입력 어림 토큰(머리 몫 1,000은 어림셈이 더한다). 그림이 없으면 요청 JSON의 UTF-8 바이트 그대로다.
+ *  그림이 있으면 data URL을 비운 JSON의 바이트 + 장수 × 그림위토큰 — base64 글자는 토큰으로 세지지 않는데 바이트로 세면 한 장이 수십만 토큰이 된다 */
+function 검수입력어림(보낼몸, 보낼) {
+  let 그림수 = 0;
+  const input = 보낼몸.input.map((m) => ({ ...m, content: m.content.map((c) => {
+    if (c.type !== 'input_image') return c;
+    그림수 += 1;
+    return { ...c, image_url: '' };
+  }) }));
+  return 그림수 ? Buffer.byteLength(JSON.stringify({ ...보낼몸, input }), 'utf8') + 그림수 * 그림위토큰 : Buffer.byteLength(보낼, 'utf8');
+}
+
+/** 위 어림(USD): 토큰은 1바이트 이상이라 입력어림(검수입력어림 — 글은 요청 JSON의 UTF-8 바이트) + 머리 몫 1,000토큰을 입력의 위로, 출력은 상한까지 — 보정을 곱한다.
  *  위 토큰이 긴 문맥 문턱을 넘을 수 있으면 요청 전체를 긴 문맥 단가로 잡고, 입력 토큰이 모두 캐시에 새로 쓰일 수도 있으니 입력 · 캐시쓰기 단가 가운데 큰 쪽으로 */
-function 어림셈(값, 보정, 바이트, 출력) {
-  const 위입력 = 바이트 + 1000, p = 단가줄(값, 위입력);
+function 어림셈(값, 보정, 입력어림, 출력) {
+  const 위입력 = 입력어림 + 1000, p = 단가줄(값, 위입력);
   return 올림4((위입력 * Math.max(p.입력, p.캐시쓰기) + 출력 * p.출력) / 1e6 * 보정);
 }
 
@@ -634,7 +649,7 @@ function 어림셈(값, 보정, 바이트, 출력) {
  * → { 예약, 키값, 지문, 조직표, 값(단가), 보정, 어림 } 또는 { 거절: 까닭 }. 예약 줄에는 키지문과 그때 아는 조직표를 적는다.
  * 허용 목록 · 키 목록 · 장부가 통째로 깨졌으면 던진다(길 전체가 닫힌다). 조직표 값은 장부 줄과 부르는 함수 안에만 머문다.
  */
-function 검수예약(이름, { 자리, 모델, 출력, 바이트, 메모, 등록 = false }) {
+function 검수예약(이름, { 자리, 모델, 출력, 입력어림, 메모, 등록 = false }) {
   return 장부잠금(자리.장부, () => {
     const 허용 = 검수몫읽기(Date.now(), 자리);
     const o = 허용.조직.find((x) => x.이름 === 이름);
@@ -652,7 +667,7 @@ function 검수예약(이름, { 자리, 모델, 출력, 바이트, 메모, 등�
     if (합.표여럿) return { 거절: '이 키의 응답이 알려 준 청구 조직이 장부에 둘 이상 적혀 있어 닫는다 — 키를 새로 만들어 허용 목록에 적고 등록한다' };
     if (!합.조직표 && !등록) return { 거절: `이 키의 청구 조직을 아직 모른다 — 등록을 먼저 한다(node tools/lib/오픈AI키.mjs 검수키등록 ${이름})` };
     if (합.바닥까지) return { 거절: `크레딧 바닥을 본 조직이라 ${new Date(합.바닥까지).toISOString().slice(0, 10)}까지 닫혀 있다` };
-    const 어림 = 어림셈(값, 허용.보정, 바이트, 출력);
+    const 어림 = 어림셈(값, 허용.보정, 입력어림, 출력);
     if (등록 && 어림 > 등록어림상한USD) return { 거절: `등록 요청의 위 어림 $${어림.toFixed(4)}가 반 센트($${등록어림상한USD})를 넘는다 — 허용 목록에 적은 그 모델의 입력, 캐시쓰기, 출력 단가와 어림보정이 맞는지 본다` };
     // 같은 청구 조직의 키들은 가장 낮은 상한을 함께 쓴다(GC5) — 별칭마다 제 상한을 쓰면 낮춘 쪽의 상한을 넘겨 다른 별칭으로 보낸다
     const 함께 = 허용.조직.filter((x) => x === o || (x.키지문 !== null && 합.같은표지문.has(x.키지문)));
@@ -724,11 +739,13 @@ async function 뒷정리(키값, 주소, 방법, 쉼 = [200, 600]) {
   return { ok: false, 상태 };
 }
 
-/** 요청 몸에서 받는 칸(GA5). 어림은 요청 바이트와 출력 상한으로만 잡으므로, 그 밖의 값을 부를 수 있는 칸(도구 · 파일 · 그림 입력 · 앞 응답 잇기 ·
- *  저장된 프롬프트 · 캐시 보관 기간 등)은 이름을 하나씩 막지 않고 받는 칸만 지나가게 한다. background · store는 이 문이 켠다 */
+/** 요청 몸에서 받는 칸(GA5). 어림은 요청 바이트 · 그림 장수 · 출력 상한으로만 잡으므로, 그 밖의 값을 부를 수 있는 칸(도구 · 파일 입력 · 앞 응답 잇기 ·
+ *  저장된 프롬프트 · 캐시 보관 기간 등)은 이름을 하나씩 막지 않고 받는 칸만 지나가게 한다. 그림은 로컬 파일을 옮긴 base64 data URL
+ *  (png · jpeg · webp)만 받는다 — 밖의 주소 · file_id · svg는 막는다. background · store는 이 문이 켠다 */
 const 받는칸 = Object.freeze(['model', 'reasoning', 'input', 'text', 'max_output_tokens']);
+const 그림자료꼴 = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/][A-Za-z0-9+/=\r\n]*$/;
 function 요청꼴검사(본문) {
-  const 틀림 = (말) => 검수오류(2, `용도 「검수」의 요청 몸이 받는 꼴이 아니다 — ${말} (받는 칸: ${받는칸.join(' · ')}, input은 [{role, content:[{type: input_text, text}]}])`, { 보내기전: true });
+  const 틀림 = (말) => 검수오류(2, `용도 「검수」의 요청 몸이 받는 꼴이 아니다 — ${말} (받는 칸: ${받는칸.join(' · ')}, input은 [{role, content:[{type: input_text, text} 또는 {type: input_image, image_url: base64 data URL, detail?}]}])`, { 보내기전: true });
   const 객체 = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
   const 칸만 = (v, 칸들) => Object.keys(v).every((k) => 칸들.includes(k));
   if (!객체(본문)) throw 틀림('맨 위가 {…} 객체가 아니다');
@@ -746,11 +763,19 @@ function 요청꼴검사(본문) {
     }
   }
   if (!Array.isArray(본문.input) || !본문.input.length) throw 틀림('input은 메시지 배열이어야 한다');
+  const 글조각 = (c) => 객체(c) && 칸만(c, ['type', 'text']) && c.type === 'input_text' && typeof c.text === 'string';
+  const 그림조각 = (c) => 객체(c) && 칸만(c, ['type', 'image_url', 'detail']) && c.type === 'input_image'
+    && typeof c.image_url === 'string' && c.image_url.length <= 그림최대글자 && 그림자료꼴.test(c.image_url)
+    && (c.detail === undefined || ['low', 'high', 'auto'].includes(c.detail));
+  let 그림수 = 0;
   for (const m of 본문.input) {
     if (!객체(m) || !칸만(m, ['role', 'content']) || !['user', 'developer', 'system'].includes(m.role)) throw 틀림('input의 메시지는 {role: user · developer · system, content}만 받는다');
-    const 글조각 = (c) => 객체(c) && 칸만(c, ['type', 'text']) && c.type === 'input_text' && typeof c.text === 'string';
-    if (!Array.isArray(m.content) || !m.content.length || !m.content.every(글조각)) throw 틀림('content는 [{type: input_text, text: 글}]만 받는다(파일 · 그림 입력은 어림 밖이다)');
+    if (!Array.isArray(m.content) || !m.content.length || !m.content.every((c) => 글조각(c) || 그림조각(c))) {
+      throw 틀림(`content는 input_text 글과 로컬 base64 그림(png · jpeg · webp, data URL ${그림최대글자}자까지)만 받는다(파일 입력과 밖의 그림 주소는 어림 밖이다)`);
+    }
+    그림수 += m.content.filter((c) => c.type === 'input_image').length;
   }
+  if (그림수 > 그림최대장수) throw 틀림(`그림은 한 요청에 ${그림최대장수}장까지다(${그림수}장)`);
 }
 
 /**
@@ -793,8 +818,9 @@ async function 검수로부르기(만들기, { 알림 = () => {}, 제한ms = 45 
   if (!검수단가(허용, 본문.model)) throw 닫힘(`모델 ${본문.model}의 단가(입력 · 캐시입력 · 캐시쓰기 · 출력, 긴문맥이 있으면 그 안에도)가 허용 목록에 없거나 0이다 — 단가를 모르는 모델은 부르지 않는다`);
   const 출력 = 본문.max_output_tokens ?? 허용.출력상한;
   if (!Number.isInteger(출력) || 출력 < 1 || 출력 > 허용.출력상한) throw 검수오류(2, `max_output_tokens는 허용 목록의 출력상한토큰(${허용.출력상한}) 안의 정수여야 한다`, { 보내기전: true });
-  const 보낼 = JSON.stringify({ ...본문, max_output_tokens: 출력, background: true, store: true });
-  const 바이트 = Buffer.byteLength(보낼, 'utf8');
+  const 보낼몸 = { ...본문, max_output_tokens: 출력, background: true, store: true };
+  const 보낼 = JSON.stringify(보낼몸);
+  const 입력어림 = 검수입력어림(보낼몸, 보낼);
   const 간격 = (n) => (Number.isFinite(물음간격ms) ? 물음간격ms : [1000, 2000, 4000, 8000][n] ?? 10_000);
   const 쉼 = Number.isFinite(물음간격ms) ? [물음간격ms, 물음간격ms] : [200, 600];
   const 뺀 = [...까닭들];
@@ -813,7 +839,7 @@ async function 검수로부르기(만들기, { 알림 = () => {}, 제한ms = 45 
   try {
     for (const [i, k] of 키들.entries()) {
       if (남은때() < 여유) throw 검수오류(1, `검수 API 시간 초과(${분}분) — 묶음의 마감이 가까워 다음 조직(${k.이름})으로 보내지 않았다`, { 보내기전: !보냄 });
-      const 잡음 = 검수예약(k.이름, { 자리, 모델: 본문.model, 출력, 바이트, 메모, 등록: Boolean(등록) });
+      const 잡음 = 검수예약(k.이름, { 자리, 모델: 본문.model, 출력, 입력어림, 메모, 등록: Boolean(등록) });
       if (잡음.거절) { 뺀.push(`${k.이름}: ${잡음.거절}`); 알림(`검수 API: ${k.이름} — ${잡음.거절}. 이 조직은 쓰지 않는다`); continue; }
       const { 키값, 지문, 값, 보정, 어림 } = 잡음;
       // 이 키의 줄에는 늘 키지문과 그때 아는 조직표를 적는다. 등록은 모르는 채 시작해 머리를 처음 본 자리에서 배운다

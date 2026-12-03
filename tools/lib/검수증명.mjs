@@ -266,6 +266,12 @@ export const GPT한도생략문장 = 'GPT quota — 몫이 남은 Pro 계정이 
  *  한 계정만 보고 남은 한도 기록(codex의 날 한도 글, 보내기 전 몫 0의 JSON)과 옛 90% 문턱이 남긴 글(「주간 90% 아래인 Pro 계정이 없다」)은
  *  종류는 한도여도 생략 증거가 아니다 — 다른 계정에 몫이 남았을 수 있어 대신 차례를 탄다. */
 export const 한도생략증거 = 증거 => Boolean(증거 && 증거.종류 === '한도' && String(증거.원문 || '').startsWith(GPT한도생략문장));
+/** Claude 검수 생략의 증거가 되는 유일한 문장 — 계정 전체를 확인한 구독 계정이 모두 Fable · Opus 한도이고 무료 API 크레딧(결제 수단 없는 키)까지
+ *  크레딧 소진 · 만료 · 한도로 바닥났을 때만 검수묶음.mjs의 CLAUDE부르기가 이 문장으로 「시작하는」 오류를 던진다. */
+export const CLAUDE한도생략문장 = 'Claude quota — 모든 Claude 구독 계정과 무료 API 크레딧이 바닥났다';
+/** Claude 몫을 한도 생략으로 칠 수 있는 막힘 증거인가 — GPT와 같은 접두어 허용 목록이다. 원문이 이 문장으로 시작할 때만 참이고,
+ *  다른 글 가운데에 이 문장이 끼어 있는 것(무료 API 오류 글 · 한 계정 한도 글에 덧붙은 말)은 생략 증거가 아니다. */
+export const CLAUDE한도생략증거 = 증거 => Boolean(증거 && 증거.종류 === '한도' && String(증거.원문 || '').startsWith(CLAUDE한도생략문장));
 /** 지금 규칙으로 꼭 받아야 하는 검수자(대체는 빼고). 옛 판 1의 [아르곤, GPT]도 [GPT]로 본다. */
 export const 실제필수 = 정책 => (대체순서(정책) ? [대체순서(정책)[0]] : 정책.필수);
 export const 필수글 = 정책 => {
@@ -316,7 +322,7 @@ export function 막힘증거(누구, raw, usage = null) {
   if (usage?.주간 === 0) return { 종류: '한도', 도구, 원문: JSON.stringify(usage) };
   const text = String(raw || '');
   const quota = 누구 === 'GPT' ? /(?:hit your usage limit|usage limit.*(?:reached|exceeded)|no Pro account.*(?:available|remaining)|Pro 계정.*(?:없|한도)|주간.*한계)/i
-    : 누구 === 'Claude' ? /(?:hit your (?:usage |session |weekly )?limit|usage limit|rate[_ ]?limit|quota.*(?:exceeded|exhausted)|out of (?:usage|extra usage)|limit reached|429.*(?:quota|rate)|Claude.*한도)/i
+    : 누구 === 'Claude' ? /(?:^Claude quota — |hit your (?:[\w-]+ )?limit|usage limit|rate[_ ]?limit|quota.*(?:exceeded|exhausted)|out of (?:usage|extra usage)|limit reached|429.*(?:quota|rate)|Claude.*한도)/i
     : /(?:RESOURCE_EXHAUSTED|QUOTA_EXHAUSTED|quota.*(?:exceeded|exhausted)|limit remaining 0|429.*(?:quota|rate))/i;
   const login = /(?:not logged in|login required|please run.*login|authentication (?:failed|required)|unauthenticated|invalid (?:credential|api key|(?:auth|oauth|access|refresh|session) token)|OAuth.*expired|Claude login 필요|로그인이 필요)/i;
   return quota.test(text) || login.test(text) ? { 종류: quota.test(text) ? '한도' : '로그인', 도구, 원문: text } : null;

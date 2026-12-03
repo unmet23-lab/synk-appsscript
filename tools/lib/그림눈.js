@@ -2,6 +2,7 @@
 /* 그림눈 — 시각 검수 도구(미학맹검 · 그림검사 · 합성미리보기)가 같이 쓰는 손발(2026-11-10, LAB 하루 두 편 설계 15~18).
  *
  * - GPT묻기: GPT(ChatGPT 구독 Codex — tools/codex계정.js 굽기 계정 돌려쓰기, 돈 안 나감)에게 그림 몇 장과 글을 보여 답을 받는다.
+ *   구독 계정이 모두 한도일 때만 허용된 무료 OpenAI API 크레딧(lib/오픈AI키.mjs 용도 「검수」)으로 잇는다(2026-12-03).
  *   빈 임시 폴더 · 읽기 전용 · 「도구 쓰지 말 것」 머리 — tools/GPT시험관.mjs 구독 경로와 같은 꼴. 시험은 SYNK_CODEX_ROTATE로 가짜를 준다.
  * - 프레임뽑기 · 띠만들기 · 줄시트: ffmpeg로 영상의 프레임 번호를 정확히 뽑아(-ss는 한두 프레임 밀린다 — 현장 노트 영상) 칸을 붙인다.
  * - 정본시트: 몽글 정본(tools/lib/마스코트자산.js — 생김새 참고로만, 화면에 얹지 않는다)을 흰 바탕 한 장으로(투명 PNG는 참고가 안 먹는다 — 장부 S17).
@@ -13,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
-const { codex모델인자 } = require('./GPT검수모델.js');
+const { GPT검수, codex모델인자 } = require('./GPT검수모델.js');
 
 const 뿌리 = path.resolve(__dirname, '..', '..');
 const 도구머리 = 'Do not run any shell commands, do not open, create or edit any files and do not use any tools. Answer only from the text and images in this message.';
@@ -123,40 +124,99 @@ function 격자같음(a, b, { 최대 = 4, 평균 = 0.35 } = {}) {
   return 큰 <= 최대 && 합 / x.length <= 평균;
 }
 
-/* ── GPT(구독) ──────────────────────────────────────────────────────── */
+/* ── GPT(구독 → 무료 API 크레딧) ────────────────────────────────────── */
+
+/** 그림 파일을 base64 data URL로 — 형식은 확장자가 아니라 앞 바이트로 가른다(png · jpeg · webp만). */
+function 그림자료(파일) {
+  const 이름 = path.basename(파일);
+  let b;
+  try { b = fs.readFileSync(파일); } catch (e) { throw new Error(`그림을 읽지 못했다(${e.code || '오류'}): ${이름}`); }
+  const 꼴 = b.subarray(0, 4).toString('latin1') === '\x89PNG' ? 'png'
+    : b.subarray(0, 3).toString('latin1') === '\xff\xd8\xff' ? 'jpeg'
+      : b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'webp' : null;
+  if (!꼴) throw new Error(`API로 보낼 수 없는 그림 형식이다(png · jpeg · webp만): ${이름}`);
+  return `data:image/${꼴};base64,${b.toString('base64')}`;
+}
+
+/** codex계정이 구독 계정이 「모두 한도」라고 밝혔나 — 로그인 필요 · 이번에 실패가 섞였으면 아니다(lib/뜻검사GPT.js와 같은 기준, 12-03 GA1). */
+function 구독모두한도(로그) {
+  const 자리 = 로그.lastIndexOf('[codex계정] 쓸 수 있는 굽기 계정이 없다');
+  const 판정글 = 자리 >= 0 ? 로그.slice(자리) : 로그.trim().slice(-600);
+  return /\(모두 한도\)/.test(판정글) && !/로그인\s*필요|이번에 실패/.test(판정글);
+}
+
+/** 2단계 — 무료 OpenAI API 크레딧으로 같은 글과 그림을 한 번 보낸다. 허용 목록 · 조직 상한 · 장부 · 조직 돌림은 오픈AI키.mjs의 문이 맡는다. */
+async function API묻기({ 그림들, 입력, 답파일, 남은시간, 시작, 메모, 물음간격ms, 알림 }) {
+  const { 차례로부르기, 바탕주소, 가리기, 검수용도 } = await import('./오픈AI키.mjs');
+  const 초 = () => Math.round((Date.now() - 시작) / 1000);
+  try {
+    const content = [{ type: 'input_text', text: 입력 }, ...그림들.map((f) => ({ type: 'input_image', image_url: 그림자료(f), detail: 'high' }))];
+    const 몸 = JSON.stringify({ model: GPT검수.모델, reasoning: { effort: GPT검수.추론 }, input: [{ role: 'user', content }], text: { format: { type: 'text' } } });
+    알림('GPT 구독 계정이 모두 한도 — 허용된 무료 OpenAI API 크레딧(용도 「검수」)으로 이어간다');
+    const r = await 차례로부르기(() => ({ 주소: `${바탕주소()}/responses`, 몸, json: true }), {
+      용도: 검수용도, 제한ms: 남은시간, 메모, 알림: (m) => 알림(가리기(m)), ...(물음간격ms != null ? { 물음간격ms } : {}),
+    });
+    const 답 = require('./뜻검사GPT.js').API응답글(r.답).trim();
+    if (!답) throw new Error(`글 답이 비었다(${r.쓴키})`);
+    // 받은 답은 크레딧을 쓴 것이라 파일에 못 적어도 버리지 않는다(부르는 쪽은 돌려준 답을 쓴다)
+    try { fs.writeFileSync(답파일, 답); } catch (e) { 알림(`답 파일을 쓰지 못했다(${e.code || e.message}) — 받은 답은 그대로 돌려준다`); }
+    return { 결과: '받음', 답, 초: 초(), 코드: 0, 경로: 'OpenAI API 크레딧', API크레딧: { 조직: r.쓴키, 어림USD: r.USD ?? r.어림USD, 정산: r.USD != null } };
+  } catch (e) {
+    return { 결과: '막힘', 답: '', 꼴: '계정 없음', 첫줄: `구독 모두 한도 · 무료 API 크레딧도 실패: ${가리기(e?.message ?? e).slice(0, 160)}`, 초: 초(), 코드: 3 };
+  }
+}
 
 /**
- * GPT에게 그림 몇 장 + 글을 보여 답 글을 받는다(구독 Codex — 돈 안 나감).
+ * GPT에게 그림 몇 장 + 글을 보여 답 글을 받는다. 1단계는 구독 Codex(돈 안 나감)이고, 구독 계정이 모두 한도일 때만 2단계로 무료 API 크레딧을 쓴다
+ * (API크레딧허용: false나 SYNK_GPT_NO_API_CREDIT=1이면 쓰지 않는다). 로그인 필요나 다른 실패가 섞이면 잇지 않는다.
  * 모델과 추론은 GPT 검수와 같은 값(lib/GPT검수모델.js — 11-18 「싹다 6.2 SOL MAX로」)을 -m · -c로 넘긴다. 넘기지 않으면 굽기 계정의 그림 굽기 설정을 탄다.
- * → { 결과: '받음' | '막힘', 답, 꼴?, 첫줄?, 초, 코드 }. 꼴: 계정 없음(종료 3 — 굽기 계정이 모두 막힘 · 로그인 필요) · 답 없음 · 부르기 실패.
+ * → { 결과: '받음' | '막힘', 답, 꼴?, 첫줄?, 초, 코드, 경로?, API크레딧? }(뒤의 둘은 2단계로 받았을 때만). 꼴: 계정 없음(종료 3 — 굽기 계정이 모두 막힘 · 로그인 필요) · 답 없음 · 부르기 실패.
  */
-function GPT묻기({ 그림들 = [], 글, 답파일, 시간 = 15 * 60 * 1000 }) {
+async function GPT묻기({ 그림들 = [], 글, 답파일, 시간 = 15 * 60 * 1000, API크레딧허용 = true, 메모 = '그림눈 GPT 검수', 물음간격ms, 알림 = () => {} }) {
+  const 입력 = `${도구머리}\n\n(첨부 그림은 이 순서로 붙였다: ${그림들.map((f) => path.basename(f)).join(', ') || '없음'})\n\n${글}`;
+  const 시작 = Date.now();
+  const { 로그, ...구독 } = await 구독묻기({ 그림들, 입력, 답파일, 시간, 시작 });
+  if (구독.코드 !== 3 || !API크레딧허용 || process.env.SYNK_GPT_NO_API_CREDIT === '1' || !구독모두한도(로그)) return 구독;
+  // 가짜 OpenAI 서버를 주지 않은 시험은 실제 보안 폴더를 건드리지 않고 구독 결과로 끝낸다
+  if (process.env.NODE_TEST_CONTEXT && !process.env.SYNK_OPENAI_BASE) return 구독;
+  // 구독 돌림이 시간을 거의 다 썼으면 새 시간을 임의로 주지 않는다 — API를 부르지 않고 시간 넘김으로 끝낸다(12-03 GA5)
+  const 남은시간 = 시간 - (Date.now() - 시작);
+  if (남은시간 <= API최소남은시간ms) {
+    return { 결과: '막힘', 답: '', 꼴: '답 없음', 첫줄: '시간 넘김(구독 한도 뒤 API 대체 시간 부족)', 초: Math.round((Date.now() - 시작) / 1000), 코드: 3 };
+  }
+  return API묻기({ 그림들, 입력, 답파일, 남은시간, 시작, 메모, 물음간격ms, 알림 });
+}
+const API최소남은시간ms = 5_000;
+
+/** 1단계 — 구독 계정 돌림으로 한 번 부른다. GPT묻기의 결과에 codex계정 출력의 끝(로그)을 붙여 돌려준다. */
+function 구독묻기({ 그림들, 입력, 답파일, 시간, 시작 }) {
+  const { 구독키지우기 } = require('../codex계정.js');
   const 돌림 = process.env.SYNK_CODEX_ROTATE || path.join(뿌리, 'tools', 'codex계정.js');
   const 작업 = fs.mkdtempSync(path.join(os.tmpdir(), 'gpt-eye-'));
   fs.mkdirSync(path.dirname(답파일), { recursive: true });
   try { fs.rmSync(답파일, { force: true }); } catch { /* 없다 */ }
-  const 입력 = `${도구머리}\n\n(첨부 그림은 이 순서로 붙였다: ${그림들.map((f) => path.basename(f)).join(', ') || '없음'})\n\n${글}`;
   const 인자 = [돌림, 'exec', '--skip-git-repo-check', '-C', 작업, '-s', 'read-only', ...codex모델인자(), ...그림들.flatMap((f) => ['-i', path.resolve(f)]), '-o', 답파일, '-'];
-  const 시작 = Date.now();
   return new Promise((resolve) => {
-    const c = spawn(process.execPath, 인자, { windowsHide: true });
+    const c = spawn(process.execPath, 인자, { windowsHide: true, env: 구독키지우기({ ...process.env }) });
     let 로그 = '', 끝남 = false;
     const 담기 = (d) => { 로그 = (로그 + d).slice(-16384); };
-    c.stdout.on('data', 담기);
-    c.stderr.on('data', 담기);
+    // 글자가 조각 사이에서 깨지면 「모두 한도」 안내를 못 읽는다
+    c.stdout.setEncoding('utf8').on('data', 담기);
+    c.stderr.setEncoding('utf8').on('data', 담기);
     const 타이머 = setTimeout(() => { if (!끝남) { 로그 += '\n[그림눈] 시간 넘김 — 끔'; if (process.platform === 'win32') spawn('taskkill', ['/pid', String(c.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); else c.kill(); } }, 시간);
     const 끝 = (code) => {
       if (끝남) return; 끝남 = true; clearTimeout(타이머);
       try { fs.rmSync(작업, { recursive: true, force: true }); } catch { /* 남겨도 된다 */ }
       const 초 = Math.round((Date.now() - 시작) / 1000);
       const 답 = fs.existsSync(답파일) ? fs.readFileSync(답파일, 'utf8').trim() : '';
-      if (code === 0 && 답) return resolve({ 결과: '받음', 답, 초, 코드: code });
+      if (code === 0 && 답) return resolve({ 결과: '받음', 답, 초, 코드: code, 로그 });
       const 끝줄 = 로그.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).filter((l) => !/^\s*(tokens used|codex|user|thinking)\b/i.test(l)).pop() || '';
       const 꼴 = code === 3 ? '계정 없음' : 답 || code === 0 ? '답 없음' : /시간 넘김/.test(로그) ? '답 없음' : '부르기 실패';
-      resolve({ 결과: '막힘', 답, 꼴, 첫줄: (/시간 넘김/.test(로그) ? '시간 넘김' : 끝줄).slice(0, 200) || `종료 ${code}`, 초, 코드: code });
+      resolve({ 결과: '막힘', 답, 꼴, 첫줄: (/시간 넘김/.test(로그) ? '시간 넘김' : 끝줄).slice(0, 200) || `종료 ${code}`, 초, 코드: code, 로그 });
     };
     c.on('error', (e) => { 로그 += `\n${e.message}`; 끝(1); });
     c.on('close', (code) => 끝(code ?? 1));
+    c.stdin.on('error', () => { /* 자식이 먼저 끝나면 EPIPE — 종료 코드로 가른다 */ });
     c.stdin.end(입력);
   });
 }

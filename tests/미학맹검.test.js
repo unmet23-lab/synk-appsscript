@@ -901,3 +901,99 @@ test('12-02 제미나이 편집 편: 콘티 때 카본 기록이 남아 있어�
   await assert.rejects(맹검.main(['--눈', 'opus', '--받기', path.join(작업뿌리, 'cl-opus'), '--편', 클로드편.편], 클로드손), /후반 편집에 참여해 자기 결과물을 독립 맹검할 수 없다/);
   await assert.rejects(맹검.main(['--영상', cv, '--순간', '1', '--순간', '10', '--순간', '17', '--마스코트', '없음', '--편', 클로드편.편, '--눈', 'opus'], 클로드손), /후반 편집에 참여해 자기 결과물을 독립 맹검할 수 없다/);
 });
+test('GA6 GPT 대체 눈이 구독(Codex)과 OpenAI API 크레딧 가운데 어느 길로 돌았는지 시도 · 적중 기록에 남긴다', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), '맹검길-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  t.mock.method(console, 'log', () => {});
+  // 1) 적중시험: 다섯 장 → 두 묶음. 첫 묶음은 API 크레딧, 둘째 묶음은 구독으로 받는다
+  const 시험 = path.join(d, '눈가림'); fs.mkdirSync(path.join(시험, '그림'), { recursive: true });
+  const 번호들 = ['01', '02', '03', '04', '05'];
+  for (const n of 번호들) fs.writeFileSync(path.join(시험, '그림', `화면${n}.jpg`), `그림${n}`);
+  fs.writeFileSync(path.join(시험, '문제.json'), JSON.stringify({ 낱장: 번호들.map((n) => ({ 번호: n, 무엇: `화면 ${n}` })), 쌍들: [] }));
+  fs.writeFileSync(path.join(시험, '답안.json'), JSON.stringify({ 답안: 번호들.map((n, i) => ({ 번호: n, 판정: i < 3 ? '기각' : '채택' })), 쌍들: [] }));
+  const 적중파일 = path.join(d, '적중.json'); fs.writeFileSync(적중파일, JSON.stringify({ 시험: {}, 눈: {} }));
+  let k = 0, 모드 = null;
+  const 답하기 = ({ 글, 답파일 }) => {
+    const 번호 = [...글.matchAll(/^- (\d\d): /gm)].map((m) => m[1]);
+    if (모드 === '거절') { fs.writeFileSync(답파일, '이 그림은 판정할 수 없습니다.'); return { 결과: '받음', 답: '이 그림은 판정할 수 없습니다.', 초: 1, 코드: 0, 경로: 'OpenAI API 크레딧', API크레딧: { 조직: 'org.two', 어림USD: 0.07, 정산: true } }; }
+    const 답 = JSON.stringify({ 낱장: 번호.map((n) => ({ 번호: n, 판정: '기각', 점수: 3 })), 쌍: [] });
+    fs.writeFileSync(답파일, 답);
+    if (모드 === '조직없음') return { 결과: '받음', 답, 초: 1, 코드: 0, 경로: 'OpenAI API 크레딧', API크레딧: { 조직: null, 어림USD: 0.05, 정산: false } };
+    if (모드 === '경로만') return { 결과: '받음', 답, 초: 1, 코드: 0, 경로: 'OpenAI API 크레딧' };
+    k += 1;
+    return k === 1 ? { 결과: '받음', 답, 초: 1, 코드: 0, 경로: 'OpenAI API 크레딧', API크레딧: { 조직: 'org.one', 어림USD: 0.12, 정산: true } } : { 결과: '받음', 답, 초: 1, 코드: 0 };
+  };
+  const 손 = { 작업뿌리: path.join(d, 'tmp'), 적중파일, GPT묻기: async (a) => 답하기(a) };
+  assert.equal(await 맹검.main(['--적중시험', 시험, '--눈', 'gpt', '--이름', '길'], 손), 0);
+  const 결과 = JSON.parse(fs.readFileSync(path.join(손.작업뿌리, '길', '결과.json'), 'utf8'));
+  assert.deepEqual(결과.시도.map((x) => [x.묶음, x.경로, x.API크레딧?.조직 ?? null]), [[1, 'OpenAI API 크레딧', 'org.one'], [2, '구독(Codex)', null]]);
+  const 기록 = JSON.parse(fs.readFileSync(적중파일, 'utf8')).눈.gpt;
+  assert.deepEqual(기록.경로들, ['OpenAI API 크레딧', '구독(Codex)']);
+  assert.deepEqual(기록.API조직, ['org.one']);
+  assert.match(기록.모델, /^OpenAI API 크레딧\(org\.one\) \+ 구독\(Codex\) · /);
+
+  // 2) 구독으로만 받은 적중시험은 예전처럼 구독(Codex)으로 적힌다
+  k = 1;
+  assert.equal(await 맹검.main(['--적중시험', 시험, '--눈', 'gpt', '--이름', '길2'], 손), 0);
+  const 기록2 = JSON.parse(fs.readFileSync(적중파일, 'utf8')).눈.gpt;
+  assert.deepEqual(기록2.경로들, ['구독(Codex)']);
+  assert.equal(기록2.API조직, undefined);
+  assert.match(기록2.모델, /^구독\(Codex\) · /);
+
+  // 2-1) API 조직을 모르거나(조직 null) API크레딧 없이 경로만 오면 빈 괄호 · 빈 API조직 칸을 적지 않는다
+  for (const [m, 이름] of [['조직없음', '길3'], ['경로만', '길4']]) {
+    모드 = m;
+    assert.equal(await 맹검.main(['--적중시험', 시험, '--눈', 'gpt', '--이름', 이름], 손), 0);
+    const 기록3 = JSON.parse(fs.readFileSync(적중파일, 'utf8')).눈.gpt;
+    assert.deepEqual(기록3.경로들, ['OpenAI API 크레딧'], m);
+    assert.equal(기록3.API조직, undefined, m);
+    assert.doesNotMatch(기록3.모델, /\(\)/, m);
+    assert.match(기록3.모델, /^OpenAI API 크레딧 · /, m);
+  }
+  모드 = null;
+
+  // 3) 편 맹검(--눈 gpt): 편 대체 기록의 시도에 경로와 API 조직이 남는다
+  const 편 = path.join(d, 'LAB_길_20261203'); fs.mkdirSync(편);
+  const 그림 = ['첫.jpg', '끝.jpg'].map((n, i) => { const f = path.join(d, n); fs.writeFileSync(f, `편그림${i}`); return f; });
+  k = 0;
+  const 편손 = { ...손, 격자: () => Buffer.alloc(4096, 7).toString('base64'), 줄꺼짐: () => ({ 꼴: '줄 꺼짐', 끈때: '2026-12-03 03:00:00', 첫줄: 'a 줄 끔(시험)' }) };
+  await 맹검.main([...그림.map((f, i) => `${f}::장면 ${i + 1}`), '--편', 편, '--이름', 'a'], 편손);
+  assert.equal(await 맹검.main([...그림.map((f, i) => `${f}::장면 ${i + 1}`), '--편', 편, '--이름', 'g', '--눈', 'gpt'], 편손), 1, '답은 받았고 가짜 눈이 기각을 냈다(1)');
+  const S = JSON.parse(fs.readFileSync(path.join(편, '게시', 관문.대체이름), 'utf8'));
+  const 받은시도 = S.시도.filter((x) => x.눈 === 'gpt' && x.결과 === '받음');
+  assert.equal(받은시도.length, 1);
+  assert.equal(받은시도[0].경로, 'OpenAI API 크레딧');
+  assert.deepEqual(받은시도[0].API크레딧, { 조직: 'org.one', 어림USD: 0.12, 정산: true });
+  const 길파일 = fs.readdirSync(path.join(손.작업뿌리, 'g')).filter((n) => n.endsWith('.길.json'));
+  assert.equal(길파일.length, 1, '새로 받은 답 옆에 길 곁 파일을 남긴다');
+
+  // 4) 같은 편을 다시 돌리면 앞답 줄에 곁 파일에서 읽은 길이 붙고, 곁 파일이 없는 옛 앞답은 경로 「모름」이 붙는다
+  const 다시 = async () => {
+    const 읽기 = () => JSON.parse(fs.readFileSync(path.join(편, '게시', 관문.대체이름), 'utf8')).시도;
+    const 전 = 읽기().length;   // 시도는 실행마다 쌓인다 — 이번 실행이 더한 줄만 본다
+    await 맹검.main([...그림.map((f, i) => `${f}::장면 ${i + 1}`), '--편', 편, '--이름', 'g', '--눈', 'gpt', '--다시모두'], 편손);
+    return 읽기().slice(전).filter((x) => x.눈 === 'gpt' && x.앞답);
+  };
+  let 앞답 = await 다시();
+  assert.equal(앞답.length, 1);
+  assert.equal(앞답[0].경로, 'OpenAI API 크레딧');
+  assert.deepEqual(앞답[0].API크레딧, { 조직: 'org.one', 어림USD: 0.12, 정산: true });
+  fs.rmSync(path.join(손.작업뿌리, 'g', 길파일[0]));
+  앞답 = await 다시();
+  assert.equal(앞답.length, 1);
+  assert.equal(앞답[0].경로, '모름');
+  assert.equal(앞답[0].API크레딧, undefined);
+
+  // 5) API 크레딧으로 받았는데 JSON 없는 거절이 오면 막힘(거절)이어도 경로와 API크레딧이 시도에 남는다
+  const 편2 = path.join(d, 'LAB_거절_20261203'); fs.mkdirSync(편2);
+  await 맹검.main([...그림.map((f, i) => `${f}::장면 ${i + 1}`), '--편', 편2, '--이름', 'a2'], 편손);
+  모드 = '거절';
+  await 맹검.main([...그림.map((f, i) => `${f}::장면 ${i + 1}`), '--편', 편2, '--이름', 'g2', '--눈', 'gpt'], 편손);
+  const S2 = JSON.parse(fs.readFileSync(path.join(편2, '게시', 관문.대체이름), 'utf8'));
+  const 거절 = S2.시도.filter((x) => x.눈 === 'gpt');
+  assert.equal(거절.length, 1);
+  assert.equal(거절[0].결과, '막힘');
+  assert.equal(거절[0].꼴, '거절');
+  assert.equal(거절[0].경로, 'OpenAI API 크레딧');
+  assert.deepEqual(거절[0].API크레딧, { 조직: 'org.two', 어림USD: 0.07, 정산: true });
+  assert.equal(fs.readdirSync(path.join(손.작업뿌리, 'g2')).filter((n) => n.endsWith('.길.json')).length, 0, '거절 답에는 길 곁 파일을 남기지 않는다');
+});

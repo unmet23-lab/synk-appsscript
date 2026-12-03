@@ -387,8 +387,10 @@ async function 보내기(본문, 옵션 = {}) {
   const 보낼것 = 옵션.fetch || globalThis.fetch;
   const 지금 = 옵션.지금 || new Date();
   const 목록키 = 목록읽기(목록경로);
-  const 키들 = 옵션.검수전용키 === undefined ? 목록키
+  const 고른키 = 옵션.검수전용키 === undefined ? 목록키
     : 목록키.filter(키 => 키.한도USD == null && 옵션.검수전용키.includes(키.이름));
+  // 한도키제외: 카드가 붙은 「한도키」를 빼고 결제 수단 없는 무료 키만 돈다(자동 검수의 무료 API 대체).
+  const 키들 = 옵션.한도키제외 === true ? 고른키.filter(키 => 키.한도USD == null) : 고른키;
   const 상태 = JSON읽기(상태경로, {});
   const 건너뛴키 = [];
   const 본문글 = JSON.stringify(본문);

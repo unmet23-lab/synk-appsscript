@@ -677,6 +677,24 @@ function 편기록쓰기(편, 파일이름, 기록) {
 
 /* ── 적중시험 ───────────────────────────────────────────────────────── */
 
+const 구독길 = '구독(Codex)';
+/** GPT묻기 결과가 어느 길로 돌았나 — 받은 답이면 경로(구독 · OpenAI API 크레딧)와, API였으면 조직 · 어림 달러를 남긴다(12-03 GA6). */
+function GPT길(r) {
+  if (r?.결과 !== '받음') return {};
+  const 경로 = typeof r.경로 === 'string' && r.경로 ? r.경로 : 구독길;
+  return { 경로, ...(r.API크레딧 ? { API크레딧: { 조직: r.API크레딧.조직 ?? null, 어림USD: r.API크레딧.어림USD ?? null, 정산: Boolean(r.API크레딧.정산) } } : {}) };
+}
+
+/** 앞답의 곁 파일(<답>.길.json)에서 그때 받은 길을 읽는다 — 없거나 깨졌으면 경로 「모름」. */
+function 앞답길(답) {
+  try {
+    const j = JSON.parse(fs.readFileSync(`${답}.길.json`, 'utf8'));
+    if (!j || typeof j.경로 !== 'string' || !j.경로) return { 경로: '모름' };
+    const a = j.API크레딧 && typeof j.API크레딧 === 'object' ? j.API크레딧 : null;
+    return { 경로: j.경로, ...(a ? { API크레딧: { 조직: typeof a.조직 === 'string' ? a.조직 : null, 어림USD: Number.isFinite(a.어림USD) ? a.어림USD : null, 정산: a.정산 === true } } : {}) };
+  } catch { return { 경로: '모름' }; }
+}
+
 /** 답안(정답 기각 · 채택 · 쌍)으로 답을 채점한다(11-08 blind-run 채점과 같은 셈). */
 function 채점(답안, 모음) {
   const 판 = new Map(모음.낱장.map(x => [x.번호, x]));
@@ -723,7 +741,7 @@ async function 적중시험(o, 손 = {}) {
     const 이 = 화면들.filter(h => 묶음.includes(h.번호)), 이쌍 = 쌍들.filter(([a, b]) => 묶음.includes(a) && 묶음.includes(b));
     const 답파일 = path.join(작업폴더, `답_gpt_${k + 1}.md`);
     const r = await 묻기({ 그림들: 이.map(h => h.보낸파일), 글: GPT글(지시문(이, 이쌍, { 기준 }), 기준글값), 답파일 });
-    시도.push({ 묶음: k + 1, 결과: r.결과, 꼴: r.꼴, 첫줄: r.첫줄, 초: r.초 });
+    시도.push({ 묶음: k + 1, 결과: r.결과, 꼴: r.꼴, 첫줄: r.첫줄, 초: r.초, ...GPT길(r) });
     답들.push(r.결과 === '받음' ? 마지막JSON(r.답) : null);
     console.log(`  묶음 ${k + 1}: ${r.결과}${r.결과 === '받음' ? '' : ` — ${r.꼴} · ${r.첫줄}`} (${r.초}초)`);
   }
@@ -735,7 +753,13 @@ async function 적중시험(o, 손 = {}) {
   if (o.준비만) return 0;
   const j = 적중읽기(손.적중파일 || 적중파일);
   j.눈 = j.눈 || {};
-  j.눈[o.눈] = { 잰날: KST시각().slice(0, 10), ...점수, 시각대체: true, 지시문: 기준 ? '유호님 기준 붙임' : '11-08과 같은 맨 지시문', 모델: `구독(Codex) · ${GPT검수.모델} · ${GPT검수.추론}`,   // 그림눈.GPT묻기가 같은 값을 -m · 추론으로 넘긴다(11-18 「싹다 6.2 SOL MAX로」)
+  // 구독(Codex)과 OpenAI API 크레딧 가운데 실제로 받은 길을 그대로 적는다(12-03 GA6) — 그림눈.GPT묻기가 같은 모델 · 추론을 두 길에 넘긴다
+  const 받은길 = 시도.filter(x => x.결과 === '받음');
+  const 경로들 = [...new Set(받은길.map(x => x.경로))];
+  const API조직 = [...new Set(받은길.filter(x => x.API크레딧?.조직).map(x => x.API크레딧.조직))];
+  j.눈[o.눈] = { 잰날: KST시각().slice(0, 10), ...점수, 시각대체: true, 지시문: 기준 ? '유호님 기준 붙임' : '11-08과 같은 맨 지시문',
+    모델: `${경로들.map(p => (p === 구독길 ? 구독길 : (API조직.length ? `${p}(${API조직.join('·')})` : p))).join(' + ') || 구독길} · ${GPT검수.모델} · ${GPT검수.추론}`,   // 11-18 「싹다 6.2 SOL MAX로」
+    경로들, ...(API조직.length ? { API조직 } : {}),
     묶음: '한 대화 4장 · 쌍은 같은 대화' };
   delete j.눈[o.눈].답없음; delete j.눈[o.눈].쌍수;
   fs.writeFileSync(손.적중파일 || 적중파일, `${JSON.stringify(j, null, 1)}\n`);
@@ -903,11 +927,14 @@ async function main(argv, 손 = {}) {
     const 묻기 = 손.GPT묻기 || 그림눈.GPT묻기;
     for (const w of 작업들) {
       // 같은 묶음(같은 그림 · 같은 지시문)의 GPT 답 파일이 이미 있다 — 그때 부른 답을 쓴다(지금 부른 것처럼 적지 않는다)
-      if (fs.existsSync(w.답) && 마지막JSON(fs.readFileSync(w.답, 'utf8'))) { 시도.push({ 눈: 'gpt', 결과: '받음', 때: new Date(fs.statSync(w.답).mtimeMs).toISOString(), 묶음: w.k, 앞답: true }); continue; }
+      // 그때 받은 길은 곁 파일(<답>.길.json)에서 읽는다 — 곁 파일이 없는 옛 앞답은 「모름」으로 적어 지금 부른 답(경로 없음 = 구독)과 섞지 않는다
+      if (fs.existsSync(w.답) && 마지막JSON(fs.readFileSync(w.답, 'utf8'))) { 시도.push({ 눈: 'gpt', 결과: '받음', ...앞답길(w.답), 때: new Date(fs.statSync(w.답).mtimeMs).toISOString(), 묶음: w.k, 앞답: true }); continue; }
       const r = await 묻기({ 그림들: w.이.map(h => h.보낸파일), 글: GPT글(w.지시, 기준.글), 답파일: w.답 });
       console.log(`  GPT 묶음 ${w.k}: ${r.결과}${r.결과 === '받음' ? '' : ` — ${r.꼴} · ${r.첫줄}`} (${r.초}초)`);
+      const 길 = GPT길(r);   // 막힘(거절)으로 바꾸기 전에 뽑는다 — API 크레딧을 쓰고 JSON 없는 거절이 와도 길이 남는다
       if (r.결과 === '받음' && !마지막JSON(r.답)) { r.결과 = '막힘'; r.꼴 = '거절'; r.첫줄 = 자르기(맨글(r.답), 200); }
-      시도.push({ 눈: 'gpt', 결과: r.결과, ...(r.결과 === '막힘' ? { 꼴: r.꼴, 첫줄: r.첫줄 } : {}), 때: new Date().toISOString(), 묶음: w.k });
+      if (r.결과 === '받음') fs.writeFileSync(`${w.답}.길.json`, `${JSON.stringify(길)}\n`);
+      시도.push({ 눈: 'gpt', 결과: r.결과, ...(r.결과 === '막힘' ? { 꼴: r.꼴, 첫줄: r.첫줄 } : {}), ...길, 때: new Date().toISOString(), 묶음: w.k });
       if (r.결과 === '막힘') { 막힘.push({ 묶음: w.k, 화면: w.번호들, 꼴: r.꼴, 보낸때: KST시각(), 첫줄: r.첫줄 }); if (r.꼴 === '계정 없음') break; }
     }
   }

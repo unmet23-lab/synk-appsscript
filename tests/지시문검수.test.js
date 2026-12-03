@@ -618,3 +618,207 @@ test('12-01 타사 지시문 검수(검수 하위 명령) 및 최상급대조 �
     fs.rmSync(바탕, { recursive: true, force: true });
   }
 });
+
+test('12-03 Claude 지시문 검수 — 구독 계정을 돌고, 모두 한도일 때만 무료 API 크레딧으로 잇고, --API크레딧안씀이면 잇지 않는다', { skip: 건너뜀 }, (t) => {
+  const 바탕 = 임시();
+  t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
+  const { 편 } = 편짓기(바탕);
+  // 무료 API는 그림 앞 바이트나 확장자로 형식을 가린다 — 편짓기의 가짜 png 그대로 간다
+  const 구독폴더 = path.join(바탕, '구독');
+  const 계정 = ['claude-aaa', 'claude-bbb'].map((n) => path.join(구독폴더, 'accounts', n));
+  for (const p of 계정) fs.mkdirSync(p, { recursive: true });
+  fs.writeFileSync(path.join(구독폴더, 'board.json'), JSON.stringify({ rows: [] }));
+
+  // 계정 폴더의 규칙.json이 그 계정의 모델별 답을 정한다(claude깨끗한환경이 시험용 환경변수를 막는다)
+  const 부른기록 = path.join(바탕, 'claude-calls.jsonl');
+  const 가짜claude = path.join(바탕, 'fake-claude.js');
+  fs.writeFileSync(가짜claude, `
+const fs = require('node:fs'), path = require('node:path');
+const 모델 = process.argv[process.argv.indexOf('--model') + 1], 방 = process.env.CLAUDE_CONFIG_DIR;
+const 글 = fs.readFileSync(0, 'utf8');
+fs.appendFileSync(${JSON.stringify(부른기록)}, JSON.stringify([path.basename(방), 모델]) + '\\n');
+const 할일 = JSON.parse(fs.readFileSync(path.join(방, '규칙.json'), 'utf8'))[모델];
+if (할일 !== '받음') {
+  console.log(JSON.stringify({ is_error: true, result: 할일 === '한도' ? "You've hit your weekly limit" : 할일 === '로그인' ? 'Not logged in · Please run /login' : 'boom' }));
+  process.exit(1);
+}
+const 판들 = JSON.parse(글.slice(글.indexOf('## 검수할 판 목록')).match(/\`\`\`json\\s*([\\s\\S]*?)\`\`\`/)[1]);
+console.log(JSON.stringify({ model: 모델, result: JSON.stringify({ 판: Object.fromEntries(판들.map((x) => [x.id, { 판정: '그대로', 흠: [], 고칠것: [] }])) }) }));
+`, 'utf8');
+
+  // 무료 API는 진짜 클로드구독계정.js를 돌리고 fetch만 가짜로 바꾼다(실제 주소로 나가지 않는다)
+  const API기록 = path.join(바탕, 'api-calls.jsonl');
+  const API소진 = path.join(바탕, 'api-empty.flag');
+  const 가짜fetch = path.join(바탕, 'fake-fetch.cjs');
+  fs.writeFileSync(가짜fetch, `
+const fs = require('node:fs');
+globalThis.fetch = async (url, init) => {
+  const b = JSON.parse(init.body), 글 = b.messages[0].content.at(-1).text;
+  fs.appendFileSync(${JSON.stringify(API기록)}, JSON.stringify({ 키: init.headers['x-api-key'], 모델: b.model, 그림: b.messages[0].content.filter((c) => c.type === 'image').length, 머리: 글.slice(0, 80) }) + '\\n');
+  if (fs.existsSync(${JSON.stringify(API소진)})) return { status: 400, ok: false, text: async () => JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }) };
+  const 판들 = JSON.parse(글.slice(글.indexOf('## 검수할 판 목록')).match(/\`\`\`json\\s*([\\s\\S]*?)\`\`\`/)[1]);
+  const 답 = JSON.stringify({ 판: Object.fromEntries(판들.map((x) => [x.id, { 판정: '그대로', 흠: [], 고칠것: [] }])) });
+  return { status: 200, ok: true, text: async () => JSON.stringify({ model: b.model, content: [{ type: 'text', text: 답 }], usage: { input_tokens: 10, output_tokens: 10 } }) };
+};
+`, 'utf8');
+  fs.writeFileSync(path.join(바탕, '무료.txt'), 'sk-ant-test-free');
+  fs.writeFileSync(path.join(바탕, '키목록.json'), JSON.stringify({ 키: [{ 이름: '무료', 키파일: '무료.txt', 갱신일: 1 }] }));
+  const 키환경 = {
+    SYNK_CLAUDE_REVIEW_KEYS: path.join(바탕, '키목록.json'), SYNK_CLAUDE_REVIEW_KEY_STATE: path.join(바탕, '키상태.json'),
+    SYNK_CLAUDE_REVIEW_KEY_LEDGER: path.join(바탕, '키기록.jsonl'), NODE_OPTIONS: `--require "${가짜fetch.replace(/\\/g, '/')}"`,
+  };
+  const 읽은줄들 = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
+  const F = 'claude-fable-5-2', O = 'claude-opus-5-5';
+  let 번호 = 0;
+  const 돌리기 = (규칙들, { 인자 = [], 환경 = 키환경 } = {}) => {
+    for (const f of [부른기록, API기록]) fs.rmSync(f, { force: true });
+    규칙들.forEach(([fable, opus], i) => fs.writeFileSync(path.join(계정[i], '규칙.json'), JSON.stringify({ [F]: fable, [O]: opus })));
+    const 출력 = path.join(편, '검수', `순환_${번호 += 1}`);
+    const env = { ...process.env, SYNK_CLAUDE_REVIEW_KEYS: '', SYNK_CLAUDE_KEYS: '', SYNK_CLAUDE_NO_ROTATE: '', ...환경, SYNK_CLAUDE_BIN: 가짜claude, SYNK_CLAUDE_SUBS_DIR: 구독폴더, CLAUDE_CONFIG_DIR: 계정[0] };
+    const r = spawnSync('python', ['-I', '-X', 'utf8', path.join(도구폴더, '지시문검수판.py'), '검수', 편, '--작성자', 'gpt', '--출력', 출력, ...인자], { encoding: 'utf8', maxBuffer: 1 << 24, env });
+    const 결과파일 = path.join(출력, '결과.json');
+    return { 코드: r.status, 말: r.stdout + r.stderr, 부름: 읽은줄들(부른기록), API: 읽은줄들(API기록), 모델들: fs.existsSync(결과파일) ? JSON.parse(fs.readFileSync(결과파일, 'utf8')).검수자.모델들 : null, 답: fs.existsSync(path.join(출력, '답_claude.txt')) };
+  };
+  const [A, B] = ['claude-aaa', 'claude-bbb'];
+  const 모두 = [[A, F], [B, F], [A, O], [B, O]];
+  const 모두한도 = [['한도', '한도'], ['한도', '한도']];
+
+  // 계정 1 Fable 한도 → 계정 2 Fable 성공(Opus로 내리지 않는다)
+  const 순환 = 돌리기([['한도', '받음'], ['받음', '받음']]);
+  assert.equal(순환.코드, 0, 순환.말);
+  assert.deepEqual(순환.부름, [[A, F], [B, F]]);
+  assert.deepEqual(순환.모델들, [F]);
+
+  // 로그인이 막힌 계정은 Opus 차례에서 빠진다
+  const 섞임 = 돌리기([['로그인', '받음'], ['한도', '받음']]);
+  assert.equal(섞임.코드, 0, 섞임.말);
+  assert.deepEqual(섞임.부름, [[A, F], [B, F], [B, O]]);
+
+  // 두 계정 모두 Fable · Opus 한도 → 무료 API 크레딧이 그림까지 받아 답한다
+  const 대체 = 돌리기(모두한도);
+  assert.equal(대체.코드, 0, 대체.말);
+  assert.deepEqual(대체.부름, 모두);
+  assert.equal(대체.API.length, 1);
+  assert.equal(대체.API[0].키, 'sk-ant-test-free');
+  assert.equal(대체.API[0].모델, O);
+  assert.ok(대체.API[0].그림 >= 1, '그림이 첨부된다');
+  assert.match(대체.API[0].머리, /첨부된 그림/);
+  // GB4: 무료 API로 받은 판정은 구독 Opus와 구별되게 selectedModel(키 이름 포함)을 모델로 남긴다
+  assert.deepEqual(대체.모델들, [`${O} (무료 API 크레딧 · 무료)`]);
+  assert.ok(대체.답);
+
+  // GA3: Fable 한도 두 계정 → Opus에서 한 계정이 로그인으로 막히면 무료 API로 넘기지 않고 4(생략 문장 없음)
+  const 오퍼스로그인 = 돌리기([['한도', '로그인'], ['한도', '한도']]);
+  assert.equal(오퍼스로그인.코드, 4, 오퍼스로그인.말);
+  assert.deepEqual(오퍼스로그인.부름, 모두);
+  assert.equal(오퍼스로그인.API.length, 0);
+  assert.doesNotMatch(오퍼스로그인.말, /무료 API 크레딧이 바닥났다/);
+  const 오퍼스모두로그인 = 돌리기([['한도', '로그인'], ['한도', '로그인']]);
+  assert.equal(오퍼스모두로그인.코드, 4, 오퍼스모두로그인.말);
+  assert.equal(오퍼스모두로그인.API.length, 0);
+
+  // GB2: 계정 돌림을 껐거나(전체확인됨 거짓) 구독 보드를 못 읽으면 한도여도 무료 API로 넘기지 않고 4
+  const 돌림끔 = 돌리기(모두한도, { 환경: { ...키환경, SYNK_CLAUDE_NO_ROTATE: '1' } });
+  assert.equal(돌림끔.코드, 4, 돌림끔.말);
+  assert.deepEqual(돌림끔.부름, [[A, F], [A, O]]);
+  assert.equal(돌림끔.API.length, 0);
+  assert.match(돌림끔.말, /모두 확인하지 못했다/);
+  const 보드 = path.join(구독폴더, 'board.json');
+  fs.writeFileSync(보드, '{ 깨짐');
+  try {
+    const 깨진보드 = 돌리기(모두한도);
+    assert.equal(깨진보드.코드, 4, 깨진보드.말);
+    assert.equal(깨진보드.API.length, 0);
+    assert.match(깨진보드.말, /board.json/);
+  } finally {
+    fs.writeFileSync(보드, JSON.stringify({ rows: [] }));
+  }
+
+  // --API크레딧안씀 · 가짜 키 없는 시험은 무료 API로 넘어가지 않고 3
+  const 안씀 = 돌리기(모두한도, { 인자: ['--API크레딧안씀'] });
+  assert.equal(안씀.코드, 3, 안씀.말);
+  assert.deepEqual(안씀.부름, 모두);
+  assert.equal(안씀.API.length, 0);
+  const 격리 = 돌리기(모두한도, { 환경: { NODE_OPTIONS: 키환경.NODE_OPTIONS } });
+  assert.equal(격리.코드, 3, 격리.말);
+  assert.equal(격리.API.length, 0);
+
+  // 로그인만 막혔거나 다른 오류면 API 크레딧을 쓰지 않고 4
+  const 로그인만 = 돌리기([['로그인', '받음'], ['로그인', '받음']]);
+  assert.equal(로그인만.코드, 4, 로그인만.말);
+  assert.equal(로그인만.API.length, 0);
+  const 치명 = 돌리기([['오류', '받음'], ['받음', '받음']]);
+  assert.equal(치명.코드, 4, 치명.말);
+  assert.deepEqual(치명.부름, [[A, F]]);
+
+  // 무료 키까지 바닥나면 3
+  fs.writeFileSync(API소진, '1');
+  const 바닥 = 돌리기(모두한도);
+  assert.equal(바닥.코드, 3, 바닥.말);
+  assert.equal(바닥.API.length, 1);
+  assert.match(바닥.말, /모든 Claude 구독 계정과 무료 API 크레딧이 바닥났다/);
+});
+
+test('한도 생략 증거 — GPT와 Claude의 생략 문장은 서로의 자리를 통과시키지 않는다', async () => {
+  const 증명 = await import('../tools/lib/검수증명.mjs');
+  const 증거 = (원문, 종류 = '한도') => ({ 종류, 원문 });
+  const G = 증거(`${증명.GPT한도생략문장} · ${증명.CLAUDE한도생략문장}`), C = 증거(`${증명.CLAUDE한도생략문장} — 구독 2개 한도`);
+  assert.deepEqual([증명.한도생략증거(G), 증명.CLAUDE한도생략증거(G)], [true, false]);
+  assert.deepEqual([증명.한도생략증거(C), 증명.CLAUDE한도생략증거(C)], [false, true]);
+  assert.equal(증명.CLAUDE한도생략증거(증거(C.원문, '로그인')), false);
+  assert.equal(증명.CLAUDE한도생략증거(증거('Claude 한도(quota) — hit your usage limit')), false);
+  // GA4: 가운데에 낀 생략 문장은 생략 증거가 아니다(접두어만)
+  assert.equal(증명.CLAUDE한도생략증거(증거(`Claude 한도(quota) — ${증명.CLAUDE한도생략문장}`)), false);
+});
+test('GB3 지시문검수판.py — 값을 받는 선택 뒤에 다른 선택이 오면 그 이름을 값으로 삼키지 않고 멈춘다', { skip: 건너뜀 }, () => {
+  for (const 선택 of ['--출력', '--작성자', '--눈', '--판', '--꾸러미']) {
+    const r = 판도구('검수', '없는편', 선택, '--API크레딧안씀');
+    assert.notEqual(r.status, 0);
+    assert.ok(r.stderr.includes(`${선택} 뒤에 값이 없다(다음 인자 --API크레딧안씀는 선택이다)`), r.stderr);
+  }
+  const 끝 = 판도구('검수', '없는편', '--출력');
+  assert.notEqual(끝.status, 0);
+  assert.match(끝.stderr, /--출력 뒤에 값이 없다/);
+});
+
+test('CB2 · GB4 · GB2 지시문검수판.py — 무료 API 부르기의 실행 실패 · 객체 아닌 답은 4, 받은 답은 selectedModel을 모델로, 계정 조회 실패는 미확인', { skip: 건너뜀 }, (t) => {
+  const 바탕 = 임시();
+  t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
+  const 가짜 = (이름, 글) => { const p = path.join(바탕, 이름); fs.writeFileSync(p, 글, 'utf8'); return p; };
+  const 배열답 = 가짜('array.js', "process.stdout.write('[1,2]');");
+  const 받음답 = 가짜('ok.js', "process.stdout.write(JSON.stringify({ text: '{}', selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · hoyoointernational)' }));");
+  const 깨진답 = 가짜('broken.js', "process.stdout.write('{ 깨짐');");
+  const 거짓답 = 가짜('partial.js', "process.stdout.write(JSON.stringify({ 계정들: [{ 이름: '기본', configDir: null }], 전체확인됨: false, 사유: '시험' }));");
+  const 코드 = [
+    'import sys, json, subprocess, importlib.util',
+    'spec = importlib.util.spec_from_file_location("판", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)',
+    'from pathlib import Path',
+    'out = {}',
+    'm._클로드구독계정 = Path(sys.argv[2]); out["배열"] = list(m.claude무료API부르기("q", []))',
+    'm._클로드구독계정 = Path(sys.argv[3]); out["받음"] = list(m.claude무료API부르기("q", []))',
+    'out["받음회사"] = m.회사정규화(out["받음"][1])',
+    '원래 = subprocess.run',
+    'def 터짐(*a, **k): raise OSError("node 없음")',
+    'subprocess.run = 터짐; out["실행실패"] = list(m.claude무료API부르기("q", [])); out["조회실패"] = m.claude구독계정조회()',
+    'def 서브(*a, **k): raise subprocess.SubprocessError("끊김")',
+    'subprocess.run = 서브; out["서브실패"] = list(m.claude무료API부르기("q", []))',
+    'subprocess.run = 원래',
+    'm._클로드구독계정 = Path(sys.argv[4]); out["깨진조회"] = m.claude구독계정조회()',
+    'm._클로드구독계정 = Path(sys.argv[5]); out["거짓조회"] = m.claude구독계정조회(); out["옛목록"] = m.claude구독계정들()',
+    'print(json.dumps(out, ensure_ascii=False))',
+  ].join('\n');
+  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', 코드, path.join(도구폴더, '지시문검수판.py'), 배열답, 받음답, 깨진답, 거짓답], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const o = JSON.parse(r.stdout.trim().split('\n').pop());
+  assert.deepEqual(o.배열, [null, null, 4]);
+  assert.match(r.stderr, /JSON 객체가 아니다/);
+  assert.deepEqual(o.받음, ['{}', 'claude-opus-5-5 (무료 API 크레딧 · hoyoointernational)', 0]);
+  assert.equal(o.받음회사, 'claude');
+  assert.deepEqual(o.실행실패, [null, null, 4]);
+  assert.deepEqual(o.서브실패, [null, null, 4]);
+  for (const k of ['조회실패', '깨진조회', '거짓조회']) {
+    assert.equal(o[k].전체확인됨, false, k);
+    assert.deepEqual(o[k].계정들.map((a) => a.이름), ['기본'], k);
+  }
+  assert.deepEqual(o.옛목록, [{ 이름: '기본', configDir: null }]);
+});

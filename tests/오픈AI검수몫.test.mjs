@@ -680,6 +680,59 @@ test('GA5 요청 몸은 받는 칸(model · reasoning · input · text · max_ou
   assert.deepEqual(Object.keys(가짜.받은[0].몸).sort(), ['background', 'input', 'max_output_tokens', 'model', 'reasoning', 'store', 'text']);
 });
 
+test('그림 입력: 로컬 base64(png · jpeg · webp)만 받는다 — 밖의 주소 · file_id · svg · 21장 · 너무 큰 그림은 보내기 전에 코드 2', async (t) => {
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_img') }));
+  t.after(가짜.닫기);
+  const z = 자리(t);
+  const 그림 = (image_url, 덧 = {}) => ({ type: 'input_image', image_url, detail: 'high', ...덧 });
+  const 몸 = (...조각) => ({ input: [{ role: 'user', content: [{ type: 'input_text', text: '그림을 본다' }, ...조각] }] });
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  const 머리글 = 'data:image/png;base64,';
+  const 틀린것 = [
+    ['https', 몸(그림('https://example.com/a.png'))], ['http', 몸(그림('http://example.com/a.png'))], ['file', 몸(그림('file:///C:/a.png'))],
+    ['svg', 몸(그림('data:image/svg+xml;base64,PHN2Zz4='))], ['빈 그림', 몸(그림(머리글))], ['base64 아님', 몸(그림(`${머리글}a b`))],
+    ['file_id', 몸({ type: 'input_image', file_id: 'file_x' })], ['file_id 함께', 몸(그림(png, { file_id: 'file_x' }))],
+    ['모르는 detail', 몸(그림(png, { detail: 'original' }))], ['글 아닌 주소', 몸(그림({ url: png }))],
+    ['21장', 몸(...Array.from({ length: 21 }, () => 그림(png)))],
+    ['메시지를 나눈 21장', { input: [...몸(...Array.from({ length: 11 }, () => 그림(png))).input, ...몸(...Array.from({ length: 10 }, () => 그림(png))).input] }],
+    ['14,000,001자', 몸(그림(머리글 + 'A'.repeat(14_000_001 - 머리글.length)))],
+  ];
+  await 환경(z, 가짜.바탕, async () => {
+    for (const [이름, 덧] of 틀린것) {
+      await assert.rejects(차례로부르기(요청(가짜.바탕, 덧), { 용도: '검수' }), (e) => e instanceof 부르기오류 && e.코드 === 2 && e.보내기전 === true && /받는 꼴이 아니다/.test(e.message), 이름);
+    }
+    assert.equal(가짜.받은.length, 0);
+    assert.equal(장부글(z), z.처음장부);
+    const 맞음 = 몸(그림(png), 그림('data:image/jpeg;base64,/9j/'), { type: 'input_image', image_url: 'data:image/webp;base64,UklGRg==' });
+    const r = await 차례로부르기(요청(가짜.바탕, 맞음), { 용도: '검수' });
+    assert.equal(r.USD, 값(사용), '실제 토큰 값으로 정산한다');
+    assert.deepEqual(가짜.받은[0].몸.input, 맞음.input, '그림을 그대로 보낸다');
+    // 경계: 20장과 14,000,000자는 지나간다
+    await 차례로부르기(요청(가짜.바탕, 몸(...Array.from({ length: 20 }, () => 그림(png)))), { 용도: '검수' });
+    await 차례로부르기(요청(가짜.바탕, 몸(그림(머리글 + 'A'.repeat(14_000_000 - 머리글.length)))), { 용도: '검수' });
+  });
+  assert.deepEqual(줄들(z).map((x) => x.단계), ['예약', '끝', '예약', '끝', '예약', '끝']);
+});
+
+test('그림 입력의 예약 어림: base64 글자를 빼고 한 장 5,000토큰으로 잡는다 — 글만 있는 요청은 요청 바이트 그대로', async (t) => {
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_est') }));
+  t.after(가짜.닫기);
+  const z = 자리(t);
+  const 어림값 = (입력) => Math.ceil(Number(((입력 * 2.5 + 검수출력상한기본 * 10) / 1e6 * 1.3 * 1e4).toFixed(6))) / 1e4;   // 입력은 입력 · 캐시쓰기 단가 가운데 큰 쪽
+  const 큰그림 = `data:image/png;base64,${'A'.repeat(4_000_000)}`;
+  const 글 = { type: 'input_text', text: '한글과 그림 두 장' };
+  const 그림 = { type: 'input_image', image_url: 큰그림, detail: 'high' };
+  await 환경(z, 가짜.바탕, async () => {
+    await 차례로부르기(요청(가짜.바탕, { input: [{ role: 'user', content: [글] }] }), { 용도: '검수' });
+    // 바이트로 세면 800만 토큰($26)이라 하루 상한 $10에 막힌다
+    await 차례로부르기(요청(가짜.바탕, { input: [{ role: 'user', content: [글, 그림, 그림] }] }), { 용도: '검수' });
+  });
+  const [글만, 그림둘] = 가짜.받은.filter((r) => r.방법 === 'POST').map((r) => Buffer.byteLength(JSON.stringify(r.몸), 'utf8'));
+  const 예약 = 줄들(z).filter((x) => x.단계 === '예약').map((x) => x.어림USD);
+  assert.deepEqual(예약, [어림값(글만 + 1000), 어림값(그림둘 - 2 * 큰그림.length + 2 * 5000 + 1000)]);
+  assert.ok(예약[1] < 1, `${예약[1]}`);
+});
+
 test('GA6 장부의 메모도 가린다 — 부르는 쪽이 지은 메모에 섞인 키 · 키 조각 · 조직 ID가 남지 않는다', async (t) => {
   const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_g6') }));
   t.after(가짜.닫기);

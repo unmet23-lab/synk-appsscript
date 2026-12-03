@@ -1,0 +1,233 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * Claude 검수가 도는 구독 계정 목록과, 구독이 모두 한도일 때 쓰는 무료 Claude API 크레딧 길.
+ * tools/검수묶음.mjs와 tools/지시문검수판.py(아래 CLI로)가 함께 쓴다.
+ *
+ * 계정: 솔리오 AI 구독 보드(AiSubscriptions/board.json)의 Claude 자동 계정 폴더를 CLAUDE_CONFIG_DIR로 돌린다.
+ *   이름에는 전체 이메일을 넣지 않고 @ 앞 별칭이나 폴더 이름만 쓴다. 폴더는 정션을 실제 경로로 풀어 쓴다(OPS-CLI-03).
+ *   기본 로그인(~/.claude)을 맨 앞에 두고, 그 뒤에 주간 사용률이 낮은(남은 몫이 많은) 계정부터 놓는다.
+ * 무료 API: tools/lib/클로드키.js의 보내기를 한도키제외로 불러 카드가 붙은 「한도키」는 절대 쓰지 않는다.
+ *
+ *   node tools/lib/클로드구독계정.js 목록      계정 목록(JSON 배열)
+ *   node tools/lib/클로드구독계정.js 목록상세  { 계정들, 전체확인됨, 사유 }(JSON) — 전체확인됨이 거짓이면 무료 API로 넘기지 않는다
+ *   node tools/lib/클로드구독계정.js api-검수  stdin JSON { prompt, images, model, timeoutMs, 용도, schema } → stdout JSON
+ *                                              (성공 0 · 무료 키 모두 소진 3 · 그 밖의 실패 4)
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const 막은API모델 = ['claude-fable-5-1', 'claude-fable-5-2'];
+
+function 기본구독폴더(env) {
+  if (env.SYNK_CLAUDE_SUBS_DIR) return env.SYNK_CLAUDE_SUBS_DIR;
+  // node --test 안에서는 실제 사용자 AppData를 읽지 않는다.
+  if (env.NODE_TEST_CONTEXT) return null;
+  const 꼬리 = ['SYNK Desktop', 'im.synk.platform.preview', 'AiSubscriptions'];
+  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support', ...꼬리);
+  if (process.platform === 'win32') return env.APPDATA ? path.join(env.APPDATA, ...꼬리) : null;
+  return null;
+}
+
+function 실제자리(p) {
+  try { return fs.realpathSync.native(p); } catch { return path.resolve(p); }
+}
+
+function 폴더인가(p) {
+  try { return fs.statSync(p).isDirectory(); } catch { return false; }
+}
+
+function 별칭(email, folder) {
+  const s = typeof email === 'string' ? email.trim() : '';
+  const 앞 = s.includes('@') ? s.slice(0, s.indexOf('@')) : '';
+  return 앞 || folder;
+}
+
+function 실효사용률(row, now) {
+  const w = row?.live?.weekly;
+  if (w?.resetsAt && w.resetsAt <= now) return 0;
+  const u = w?.usedPercent;
+  return typeof u === 'number' && Number.isFinite(u) ? u : 50;
+}
+
+/** 보드 파일을 읽는다 — { 줄들, 됨 }. 파일이 없거나 깨졌으면 됨: false(계정 전체를 확인했다고 말하지 않는다). */
+function 보드읽기(subsDir) {
+  try {
+    const b = JSON.parse(fs.readFileSync(path.join(subsDir, 'board.json'), 'utf8').replace(/^﻿/, ''));
+    const rows = Array.isArray(b) ? b : Array.isArray(b?.rows) ? b.rows : null;
+    if (!rows) return { 줄들: [], 됨: false };
+    return { 줄들: rows.filter(r => r && typeof r === 'object'), 됨: true };
+  } catch { return { 줄들: [], 됨: false }; }
+}
+
+/**
+ * Claude 검수를 차례로 돌 구독 계정 조회 — { 계정들, 전체확인됨, 사유 }.
+ * 전체확인됨은 돌림을 끄지 않았고(SYNK_CLAUDE_NO_ROTATE≠1) 구독 폴더의 board.json과 accounts/를 실제로 읽었을 때만 참이다.
+ * 거짓이면 다른 계정에 몫이 남았는지 모르는 것이라, 부르는 쪽은 무료 API 크레딧으로 넘기거나 한도 생략을 적지 않는다.
+ */
+function 클로드구독계정조회({ subsDir, env = process.env, now = Date.now() } = {}) {
+  const 폴더 = subsDir === undefined ? 기본구독폴더(env) : subsDir;
+  const 지정 = env.CLAUDE_CONFIG_DIR ? { 이름: path.basename(env.CLAUDE_CONFIG_DIR) || '지정', configDir: 실제자리(env.CLAUDE_CONFIG_DIR), 사용률: null } : null;
+  const 기본 = { 이름: '기본', configDir: env.CLAUDE_CONFIG_DIR || null, 사용률: null };
+  if (env.SYNK_CLAUDE_NO_ROTATE === '1') return { 계정들: [지정 || { 이름: '기본', configDir: null, 사용률: null }], 전체확인됨: false, 사유: 'SYNK_CLAUDE_NO_ROTATE=1 — 계정 돌림을 껐다' };
+  if (!폴더) return { 계정들: [기본], 전체확인됨: false, 사유: '구독 폴더 자리를 모른다(SYNK_CLAUDE_SUBS_DIR · APPDATA 없음)' };
+  if (!폴더인가(폴더)) return { 계정들: [기본], 전체확인됨: false, 사유: `구독 폴더가 없다: ${폴더}` };
+
+  const 계정폴더 = path.join(폴더, 'accounts');
+  const 보드 = 보드읽기(폴더);
+  let 이름들 = null;
+  try { 이름들 = fs.readdirSync(계정폴더); } catch { /* 아래에서 사유 */ }
+  const 읽기사유 = [!보드.됨 ? 'board.json을 읽지 못했다' : null, !이름들 ? 'accounts/ 폴더를 읽지 못했다' : null].filter(Boolean);
+  const 계정들 = 계정모으기({ 계정폴더, 지정, 기본, 줄들모두: 보드.줄들, 이름들: 이름들 || [], now });
+  return 읽기사유.length ? { 계정들, 전체확인됨: false, 사유: 읽기사유.join(' · ') } : { 계정들, 전체확인됨: true, 사유: null };
+}
+
+/** Claude 검수를 차례로 돌 구독 계정들 — [{ 이름, configDir, 사용률 }]. configDir null은 기본 로그인. (호환: 클로드구독계정조회().계정들) */
+function 클로드구독계정들(옵션 = {}) {
+  return 클로드구독계정조회(옵션).계정들;
+}
+
+function 계정모으기({ 계정폴더, 지정, 기본, 줄들모두, 이름들, now }) {
+  const 모음 = [];
+  const 본자리 = new Set();
+  if (지정) 본자리.add(지정.configDir.toLowerCase());
+  // 기본 로그인이 계정 폴더와 같은 자리(정션)면 두 번 돌지 않는다.
+  if (!지정) {
+    const 홈 = path.join(os.homedir(), '.claude');
+    if (폴더인가(홈)) 본자리.add(실제자리(홈).toLowerCase());
+  }
+  const 넣기 = (folder, 이름, 사용률) => {
+    const p = path.join(계정폴더, folder);
+    if (!폴더인가(p)) return;
+    const 실제 = 실제자리(p);
+    const 열쇠 = 실제.toLowerCase();
+    if (본자리.has(열쇠)) return;
+    본자리.add(열쇠);
+    모음.push({ 이름, configDir: 실제, 사용률 });
+  };
+  const 줄들 = 줄들모두.filter(r => r.service === 'claude' && r.source === 'auto' && typeof r.folder === 'string' && r.folder && !/[\\/]/.test(r.folder));
+  // 보드에 어떤 줄로든 올라간 폴더(만료 · 수동 줄 포함)는 「보드에 없는 폴더」로 다시 줍지 않는다
+  const 보드폴더 = new Set(줄들모두.filter(r => typeof r.folder === 'string').map(r => r.folder.toLowerCase()));
+  for (const r of 줄들) {
+    if (r.state === 'needs-login') continue;
+    if (r.loginUntil && r.loginUntil <= now) continue;
+    넣기(r.folder, 별칭(r.email, r.folder), 실효사용률(r, now));
+  }
+  for (const n of [...이름들].sort()) {
+    if (!/^claude-[a-z0-9_-]+$/i.test(n) || 보드폴더.has(n.toLowerCase())) continue;
+    넣기(n, n, 50);
+  }
+  모음.sort((a, b) => a.사용률 - b.사용률);
+  const 앞 = 지정 || { 이름: '기본', configDir: null, 사용률: null };
+  const 결과 = [앞, ...모음];
+  return 결과.length ? 결과 : [기본];
+}
+
+// ── 무료 API 크레딧 ─────────────────────────────────────────────────
+const 그림최대수 = 20;
+const 그림최대바이트 = 10 * 1024 * 1024;
+function 그림꼴(buf, 파일) {
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 12 && buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  const 확장 = path.extname(파일).toLowerCase();
+  return { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }[확장] || null;
+}
+function 그림블록들(images) {
+  const 목록 = Array.isArray(images) ? images : [];
+  if (목록.length > 그림최대수) throw new Error(`그림은 ${그림최대수}장까지 보낸다(받음 ${목록.length}장)`);
+  return 목록.map(파일 => {
+    const buf = fs.readFileSync(파일);
+    if (buf.length > 그림최대바이트) throw new Error(`${path.basename(파일)}: 그림이 10MiB를 넘는다`);
+    const media_type = 그림꼴(buf, 파일);
+    if (!media_type) throw new Error(`${path.basename(파일)}: PNG · JPEG · WEBP만 보낸다`);
+    return { type: 'image', source: { type: 'base64', media_type, data: buf.toString('base64') } };
+  });
+}
+
+function 검수기본경로() {
+  const 폴더 = path.join(os.homedir(), 'SYNK_보안');
+  const e = process.env;
+  return {
+    목록경로: e.SYNK_CLAUDE_REVIEW_KEYS || e.SYNK_CLAUDE_KEYS || path.join(폴더, '클로드_키목록_검수.json'),
+    상태경로: e.SYNK_CLAUDE_REVIEW_KEY_STATE || e.SYNK_CLAUDE_KEY_STATE || path.join(폴더, '클로드_키상태_검수.json'),
+    기록경로: e.SYNK_CLAUDE_REVIEW_KEY_LEDGER || e.SYNK_CLAUDE_KEY_LEDGER || path.join(폴더, '클로드_사용기록_검수.jsonl'),
+  };
+}
+
+// 무료 키가 「모두 바닥났다」고 말할 수 있는 까닭 — 크레딧 소진 · 만료 · 한도만. 키오류(401) · 키파일없음 · 확인실패 · HTTP 오류는
+// 키가 고장 난 것이지 몫이 바닥난 것이 아니라 한도 생략의 근거가 되지 않는다.
+const 바닥까닭 = new Set(['크레딧소진', '소진', '만료', '한도']);
+/** 클로드키_모두소진 오류가 정말 「무료 키가 1개 이상 있고 모두 크레딧이 바닥났다」인가 — 빈 목록이나 고장 난 키가 섞이면 false. */
+function 무료키모두바닥(e) {
+  if (e?.code !== '클로드키_모두소진') return false;
+  const 까닭들 = [...(Array.isArray(e.건너뛴키) ? e.건너뛴키 : []), ...(Array.isArray(e.뺀키) ? e.뺀키 : [])];
+  return 까닭들.length > 0 && 까닭들.every(k => 바닥까닭.has(String(k?.이유 ?? '')));
+}
+
+/** 구독이 모두 한도일 때 결제 수단 없는 무료 키(「키」 배열)만으로 같은 검수를 보낸다.
+ *  추론(thinking · effort)은 요청 본문에 싣지 않는다 — 그래서 돌려주는 수준은 'API 기본'이고 요청추론은 부른 쪽이 바란 값을 그대로 남긴다. */
+async function 클로드무료API검수({ prompt, schema = null, images = [], model = 'claude-opus-5-5', maxTokens = 16384, timeoutMs = 600000, 추론 = null,
+  용도 = 'claude-review-fallback', 알림 = () => {}, 목록경로, 상태경로, 기록경로, fetchImpl } = {}) {
+  if (typeof prompt !== 'string' || !prompt) throw new Error('prompt가 비었다');
+  if (막은API모델.includes(model)) throw new Error(`${model}은 API 크레딧으로 열리지 않는다 — claude-opus-5-5를 쓴다`);
+  const 클로드 = require('./클로드키.js');
+  const 기본 = 검수기본경로();
+  const content = [...그림블록들(images), { type: 'text', text: prompt }];
+  const 본문 = {
+    model, max_tokens: maxTokens, messages: [{ role: 'user', content }],
+    ...(schema ? { system: `답은 아래 JSON 스키마를 지키는 JSON 객체 하나만 출력한다. 코드 울타리 · 설명 · 앞뒤 글을 붙이지 않는다.\n${JSON.stringify(schema)}` } : {}),
+  };
+  let r;
+  try {
+    r = await 클로드.보내기(본문, {
+      용도, 한도키제외: true, 시간제한: timeoutMs,
+      목록경로: 목록경로 || 기본.목록경로, 상태경로: 상태경로 || 기본.상태경로, 기록경로: 기록경로 || 기본.기록경로,
+      ...(fetchImpl ? { fetch: fetchImpl } : {}),
+    });
+  } catch (e) {
+    if (e && typeof e === 'object') e.모두소진 = 무료키모두바닥(e);
+    throw e;
+  }
+  const 응답 = r.응답 || {};
+  const text = (Array.isArray(응답.content) ? 응답.content : []).filter(b => b?.type === 'text').map(b => b.text).join('');
+  const usage = 응답.usage ?? null;
+  const 추정USD = 클로드.추정USD(model, usage);
+  if (r.건너뛴키?.length) 알림(`무료 API 키 건너뜀: ${r.건너뛴키.map(k => `${k.이름}:${k.이유}`).join(', ')}`);
+  return { text, selectedModel: `${model} (무료 API 크레딧 · ${r.키이름})`, usage, 키이름: r.키이름, 추정USD, 건너뛴키: r.건너뛴키 || [], invocationStarted: true,
+    수준: 'API 기본', 추론미지정: true, 요청추론: 추론 ?? null };
+}
+
+module.exports = { 클로드구독계정들, 클로드구독계정조회, 클로드무료API검수, 무료키모두바닥, 기본구독폴더 };
+
+if (require.main === module) {
+  const 명령 = process.argv[2];
+  const 출력 = v => process.stdout.write(`${JSON.stringify(v)}\n`);
+  const 겉 = ({ 이름, configDir, 사용률 }) => ({ 이름, configDir, 사용률 });
+  if (명령 === '목록') {
+    출력(클로드구독계정들().map(겉));
+  } else if (명령 === '목록상세') {
+    const r = 클로드구독계정조회();
+    출력({ 계정들: r.계정들.map(겉), 전체확인됨: r.전체확인됨, 사유: r.사유 });
+  } else if (명령 === 'api-검수') {
+    let 글 = '';
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', d => { 글 += d; });
+    process.stdin.on('end', async () => {
+      try {
+        const 입력 = JSON.parse(글.replace(/^﻿/, '') || '{}');
+        const r = await 클로드무료API검수({ ...입력, 알림: m => process.stderr.write(`${m}\n`) });
+        출력(r);
+        process.exitCode = 0;
+      } catch (e) {
+        출력({ 오류: String(e?.message || e), code: e?.code ?? null, 모두소진: Boolean(e?.모두소진) });
+        process.exitCode = e?.모두소진 ? 3 : 4;
+      }
+    });
+  } else {
+    process.stderr.write('사용: node tools/lib/클로드구독계정.js 목록 | 목록상세 | api-검수 (stdin JSON)\n');
+    process.exitCode = 2;
+  }
+}

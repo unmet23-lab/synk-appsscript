@@ -18,8 +18,12 @@
 //      ~/SYNK_보안/openai_검수몫.json의 조직 키로 Responses API를 부르고 조직별 31일 · 하루 상한과 장부를 지킨다. 결과에 「GPT(API 크레딧 · <조직>)」와
 //      어림 달러가 남는다. 허용 목록이 없거나 상한 · 크레딧 바닥 · 시간 초과로 답을 못 받으면 지금처럼 「생략(한도 없음)」에 까닭을 덧붙인다.
 //      --API크레딧안씀: 사람 없이 되풀이되는 실행(자기 개선 관문 · 알림 고침)은 이 길을 타지 않는다)
-//   node tools/검수묶음.mjs Claude <이름> [--모델 <모델>] [--수준 low|medium|high|max] [--묶음 A …] [--다시]   공식 Claude CLI(`claude -p`, 구독 로그인)로 읽기 전용 검수
+//   node tools/검수묶음.mjs Claude <이름> [--모델 <모델>] [--수준 low|medium|high|max] [--묶음 A …] [--다시] [--API크레딧안씀]   공식 Claude CLI(`claude -p`, 구독 로그인)로 읽기 전용 검수
 //     (기본 모델은 claude-fable-5-2(추론 high). 한도 오류 시 운영 원칙 「한도」대로 claude-opus-5-5로 1회 자동 대체 검수하고 근거를 남긴다. claude-fable-5-1은 거절한다)
+//     (구독 계정은 tools/lib/클로드구독계정.js가 고른 차례(기본 로그인 → 남은 몫이 많은 솔리오 계정)로 돈다 — Fable이 한도면 다음 계정의 Fable,
+//      모두 한도면 계정마다 Opus 5.5, 그것도 모두 한도면 결제 수단 없는 무료 Claude API 크레딧(claude-opus-5-5)으로 같은 묶음을 보낸다.
+//      결과에 「Claude(API 크레딧 · <키>)」와 어림 달러가 남는다. 무료 키까지 모두 바닥났을 때만 Claude 몫을 「생략(한도 없음)」으로 친다.
+//      --API크레딧안씀: 무료 API 길을 타지 않는다 — 그때 구독 한도는 생략이 아니라 막힘으로 남는다)
 //   node tools/검수묶음.mjs 처리 <이름> [<출처>:]<번호>=<반영|일부|안함|재현안됨|후속|한계>[:<이유>] … [<번호>=재확인] [--승인 <한계 승인 기록>]   지적마다 처리를 적는다
 //     (한계: 유호님이 이 사슬에서 받아들이기로 정한 꼴의 P1을 한계로 닫는다 — 이유와 --승인 기록(종류 synk-review-limit-approval/v1 · 사슬 · 말씀 · 날짜 · 범위)이
 //      있어야 하고 P0는 닫지 못한다. 확인 · 배포 도구는 기록 파일이 그대로이고 사슬 이름이 기록의 사슬로 시작할 때만 닫힌 것으로 본다)
@@ -68,12 +72,16 @@ import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as 캡처도구 from './lib/검수캡처.mjs';
-import { 정규해시, 파일상태, 소스스냅샷, 후보읽기, 후보앞판읽기, 정책만들기, 정책판, 대체순서, GPT자리대체정책, GPT한도생략문장, 한도생략증거, 실제필수, 필수글, 응답검사, 막힘증거, 입력증명, 안전경로,
+import { 정규해시, 파일상태, 소스스냅샷, 후보읽기, 후보앞판읽기, 정책만들기, 정책판, 대체순서, GPT자리대체정책, GPT한도생략문장, 한도생략증거, CLAUDE한도생략문장, CLAUDE한도생략증거, 실제필수, 필수글, 응답검사, 막힘증거, 입력증명, 안전경로,
   맞춘내용, 다시증명, 바뀐경로들, 다시검수자들, 끝판정책, 대신할검수자, 합침대조, 합침거절, 합침증명, 원격참조 } from './lib/검수증명.mjs';
 import { 생성물명세읽기, 생성물해시, 생성물해시다시, 생성물증명, 생성물재현, 생성물증거쓰기, 생성물항목들, 생성물바꿔넣기, 생성물새버리기, 생성물근사인가, 근사항목들, 생성물근사확인 } from './lib/검수생성물.mjs';
 import { 가리기 as 오픈AI가리기 } from './lib/오픈AI키.mjs';
 
 const require = createRequire(import.meta.url);
+const { 클로드구독계정조회, 클로드무료API검수 } = require('./lib/클로드구독계정.js');
+export { CLAUDE한도생략문장 };
+/** 그 검수자의 몫을 한도 생략으로 칠 막힘 증거인가 — 잣대는 검수증명.mjs에 있고, 다른 회사의 생략 문장으로는 통과하지 않는다. */
+const 한도생략인가 = (누구, 증거) => (누구 === 'GPT' ? 한도생략증거(증거) : 누구 === 'Claude' ? CLAUDE한도생략증거(증거) : false);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Gemini 검수자의 기록 이름은 아르곤 그대로, 모델은 Gemini 4 Carbon. agy에는 max가 없어(low·medium·high) high가 가장 높다.
@@ -1470,12 +1478,15 @@ function claude명령(args) {
   if (!파일) throw new Error('claude를 찾지 못했다 — Claude Code CLI 설치를 확인한다');
   return commandFor(파일, args, { platform: process.platform, env: process.env });
 }
-function claude실행(args, 입력, timeoutMs, cwd) {
+// configDir: 돌릴 구독 계정 폴더(CLAUDE_CONFIG_DIR). null이면 부모 환경을 그대로 둔다 — 계정 목록의 null은
+// 부모에 CLAUDE_CONFIG_DIR가 없을 때의 기본 로그인뿐이라(있으면 그 폴더가 첫 후보) 돌면서 다른 계정 폴더가 새지 않는다.
+function claude실행(args, 입력, timeoutMs, cwd, configDir = null) {
   return new Promise(resolve => {
     const { command, argv, verbatim } = claude명령(args);
     const env = { ...process.env };
     // 구독 로그인만 사용한다 — API 키 · 외부 엔드포인트 · Bedrock/Vertex · 중첩 세션 환경변수를 모두 비운다.
     for (const k of CLAUDE비울환경) delete env[k];
+    if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
     const 끝 = { 출력: '', 오류: '' };
     const 담기 = (곳, d) => { 끝[곳] = (끝[곳] + d).slice(-1 << 20); };
     let 시간초과 = false, invocationStarted = false, 강제시계 = null;
@@ -1577,9 +1588,9 @@ export function CLAUDE관리정책검사({
     }
   }
 }
-async function CLAUDE인증확인(임시, timeoutMs) {
+async function CLAUDE인증확인(임시, timeoutMs, configDir = null) {
   // 실제 claude -p 호출과 똑같은 --safe-mode · --setting-sources ''로 인증을 확인해 사용자 settings.json의 env가 사전 확인을 오염시키지 않게 한다.
-  const r = await claude실행(['--safe-mode', '--setting-sources', '', 'auth', 'status'], '', Math.min(timeoutMs, 30_000), 임시);
+  const r = await claude실행(['--safe-mode', '--setting-sources', '', 'auth', 'status'], '', Math.min(timeoutMs, 30_000), 임시, configDir);
   if (r.시간초과) throw new Error('claude auth status 시간 초과 — 어느 자료도 보내지 않았다');
   let 상태 = null;
   try { 상태 = JSON.parse(r.출력.trim()); } catch { /* 아래에서 실패 처리 */ }
@@ -1595,7 +1606,7 @@ async function CLAUDE인증확인(임시, timeoutMs) {
   }
   return 상태;
 }
-async function CLAUDE단건부르기({ 모델, 추론, prompt, schema, timeoutMs, 관리정책검사 = CLAUDE관리정책검사 }) {
+async function CLAUDE단건부르기({ 모델, 추론, prompt, schema, timeoutMs, configDir = null, 계정이름 = null, 관리정책검사 = CLAUDE관리정책검사 }) {
   let 임시 = null, invocationStarted = false;
   const selectedModel = `${모델}-${추론}`;
   try {
@@ -1603,14 +1614,14 @@ async function CLAUDE단건부르기({ 모델, 추론, prompt, schema, timeoutMs
     // 1) CLAUDE_BIN 여부와 무관하게 항상 OS 관리 정책(파일 · Windows 레지스트리 Settings · macOS MDM)을 먼저 검증해 전송 전 닫힌 기본값으로 차단한다.
     관리정책검사();
     // 2) 자료를 보내기 전에 실제 호출과 같은 설정 원천(--safe-mode --setting-sources '')으로 claude.ai firstParty 구독 로그인을 검증한다.
-    await CLAUDE인증확인(임시, timeoutMs);
+    await CLAUDE인증확인(임시, timeoutMs, configDir);
     // --safe-mode + --setting-sources '' + --strict-mcp-config + --tools '' 조합으로 내장 도구·MCP 커넥터·사용자/프로젝트/로컬 설정·훅·CLAUDE.md를 차단한다.
     const r = await claude실행([
       '-p', '--model', 모델, '--effort', 추론,
       '--safe-mode', '--setting-sources', '', '--strict-mcp-config',
       '--tools', '', '--disable-slash-commands', '--no-session-persistence',
       '--output-format', 'json', '--json-schema', JSON.stringify(schema),
-    ], prompt, timeoutMs, 임시);
+    ], prompt, timeoutMs, 임시, configDir);
     invocationStarted = r.invocationStarted;
     if (r.시간초과) throw new Error(`claude -p 시간 초과(${Math.round(timeoutMs / 60_000)}분)`);
     let envelope = null;
@@ -1670,18 +1681,104 @@ async function CLAUDE단건부르기({ 모델, 추론, prompt, schema, timeoutMs
     }
   }
 }
-export async function CLAUDE부르기({ prompt, schema, thinking = null, model = null, timeoutMs = CLAUDE제한분 * 60_000, 설정 = null, 알리기 = () => {}, 실행 = CLAUDE단건부르기, 관리정책검사 = CLAUDE관리정책검사 }) {
+/** Claude 검수 한 묶음 — 구독 계정을 돌고(Fable → Opus 5.5), 로그인된 계정이 모두 한도면 무료 API 크레딧으로 받는다.
+ *  1) 후보 계정마다 기본 모델(보통 Fable 5.2). 한도 · 로그인이면 다음 계정, 그 밖의 오류는 곧바로 던진다.
+ *  2) 기본 모델이 정책 기본(직접 지정 · 환경 바꿈 아님)이면 한도였던 계정마다 Opus 5.5.
+ *  3) API길(그 실행의 상태 { 실패, 까닭, 모두소진 })이 있으면 무료 API 크레딧(claude-opus-5-5, 결제 수단 없는 키만).
+ *     --모델로 Fable만 강제했으면 API로 넘기지 않는다. 무료 키까지 모두 바닥났으면(e.모두소진 === true) CLAUDE한도생략문장으로 시작하는 오류를 던져 생략 증거가 된다.
+ *  로그인 막힘만 있었으면(한도 계정 없음) 처음 로그인 오류를 그대로 던진다.
+ *  Opus 단계(Fable 한도 계정마다 · 처음부터 Opus면 1단계)에 로그인 실패가 하나라도 섞였거나 Opus 한도를 확인한 계정이 없으면, 그 계정의 몫을 모르는 것이라
+ *  무료 API로 넘기지 않고 로그인 오류를 그대로 던진다. 계정 목록이 전체확인됨이 아니면(돌림 끔 · 구독 폴더를 못 읽음) 역시 넘기지 않는다. */
+export async function CLAUDE부르기({ prompt, schema, thinking = null, model = null, timeoutMs = CLAUDE제한분 * 60_000, 설정 = null, 알리기 = () => {}, 실행 = CLAUDE단건부르기, 관리정책검사 = CLAUDE관리정책검사,
+  계정들 = null, 전체확인됨 = null, API길 = null, API부르기 = CLAUDE_API부르기 }) {
   const cfg = 설정 || CLAUDE검수설정(thinking, model);
-  try {
-    return await 실행({ 모델: cfg.모델, 추론: cfg.추론, prompt, schema, timeoutMs, 관리정책검사 });
-  } catch (e) {
-    const 한도인가 = e instanceof Error && 막힘증거('Claude', e.message)?.종류 === '한도';
-    if (!한도인가 || cfg.모델 !== CLAUDE검수.모델 || cfg.직접지정 || cfg.환경바꿈) throw e;
-    const 근거 = e.message.slice(0, 160);
-    알리기(`Claude ${cfg.모델} 한도 — 운영 원칙 「한도」에 따라 ${CLAUDE검수.대체모델}로 자동 대체 검수한다(${근거})`);
-    const r2 = await 실행({ 모델: CLAUDE검수.대체모델, 추론: cfg.추론, prompt, schema, timeoutMs, 관리정책검사 });
-    return { ...r2, selectedModel: `${r2.selectedModel} (Opus 5.5 대체 검수 · 한도 근거: ${근거})` };
+  let 후보들, 계정전체확인;
+  if (Array.isArray(계정들) && 계정들.length) { 후보들 = 계정들; 계정전체확인 = 전체확인됨 ?? true; }
+  else {
+    const 조회 = 클로드구독계정조회();
+    후보들 = 조회.계정들; 계정전체확인 = 조회.전체확인됨;
+    if (!계정전체확인) 알리기(`Claude 구독 계정을 모두 확인하지 못했다(${조회.사유}) — 이 계정이 한도여도 무료 API 크레딧으로 넘기지 않고 한도 생략도 적지 않는다`);
   }
+  const 여럿 = 후보들.length > 1;
+  const 표시 = (r, 계정) => (여럿 && 계정.이름 !== '기본' ? { ...r, selectedModel: `${r.selectedModel} · ${계정.이름}`, 계정: 계정.이름 } : r);
+  const 막힘종류 = e => (e instanceof Error ? 막힘증거('Claude', e.message)?.종류 ?? null : null);
+  // 생략이 허용되지 않는 한도 오류 — 실행기 원문이 우연히 CLAUDE한도생략문장으로 시작해도 생략 증거가 되지 않도록 항상 앞에 접두를 붙인다.
+  // 접두는 막힘증거('Claude')의 /Claude.*한도/에 걸려 종류는 여전히 '한도'로 읽힌다.
+  const 비생략한도오류 = (원본, 덧붙임 = null) => {
+    const 원문 = String(원본?.message ?? 원본 ?? '').slice(0, 300);
+    const 오류 = new Error(`Claude 한도(구독 미완료) — ${원문}${덧붙임 ? ` · ${덧붙임}` : ''}`);
+    오류.invocationStarted = 원본?.invocationStarted ?? false;
+    if (원본?.selectedModel) 오류.selectedModel = 원본.selectedModel;
+    return 오류;
+  };
+  const 한도계정 = [], 로그인계정 = [];
+  let 첫한도 = null, 첫로그인 = null, 끝한도 = null;
+  for (const 계정 of 후보들) {
+    try {
+      return 표시(await 실행({ 모델: cfg.모델, 추론: cfg.추론, prompt, schema, timeoutMs, configDir: 계정.configDir ?? null, 계정이름: 계정.이름, 관리정책검사 }), 계정);
+    } catch (e) {
+      const 종류 = 막힘종류(e);
+      if (종류 === '한도') { 한도계정.push(계정); 첫한도 ??= e; 끝한도 = e; if (여럿) 알리기(`Claude ${cfg.모델} 한도(${계정.이름}) — 다음 구독 계정으로 넘어간다`); continue; }
+      if (종류 === '로그인') { 로그인계정.push(계정); 첫로그인 ??= e; if (여럿) 알리기(`Claude 로그인 막힘(${계정.이름}) — 다음 구독 계정으로 넘어간다`); continue; }
+      throw e;
+    }
+  }
+  if (!한도계정.length) throw 첫로그인;
+  const 근거 = 첫한도.message.slice(0, 160);
+  // Opus 단계에서 한도를 확인한 계정 · 로그인으로 막힌 계정. 처음부터 Opus로 불렀으면 1단계가 곧 Opus 단계다.
+  let opus한도계정 = [], opus로그인실패 = [], 첫opus로그인 = null, opus단계 = false;
+  if (cfg.모델 === CLAUDE검수.대체모델) { opus단계 = true; opus한도계정 = [...한도계정]; opus로그인실패 = [...로그인계정]; 첫opus로그인 = 첫로그인; }
+  else if (cfg.모델 === CLAUDE검수.모델 && !cfg.직접지정 && !cfg.환경바꿈) {
+    opus단계 = true;
+    알리기(`Claude ${cfg.모델} 한도 — 운영 원칙 「한도」에 따라 ${CLAUDE검수.대체모델}로 자동 대체 검수한다(${근거})`);
+    for (const 계정 of 한도계정) {
+      try {
+        const r2 = await 실행({ 모델: CLAUDE검수.대체모델, 추론: cfg.추론, prompt, schema, timeoutMs, configDir: 계정.configDir ?? null, 계정이름: 계정.이름, 관리정책검사 });
+        return 표시({ ...r2, selectedModel: `${r2.selectedModel} (Opus 5.5 대체 검수 · 한도 근거: ${근거})` }, 계정);
+      } catch (e) {
+        const 종류 = 막힘종류(e);
+        if (종류 === '한도') { 끝한도 = e; opus한도계정.push(계정); if (여럿) 알리기(`Claude ${CLAUDE검수.대체모델} 한도(${계정.이름}) — 다음 구독 계정으로 넘어간다`); continue; }
+        if (종류 === '로그인') { opus로그인실패.push(계정); 첫opus로그인 ??= e; if (여럿) 알리기(`Claude 로그인 막힘(${계정.이름}) — 다음 구독 계정으로 넘어간다`); continue; }
+        throw e;
+      }
+    }
+  }
+  // 3) 무료 API 크레딧 — Fable만 강제한 실행(--모델 claude-fable-5-2 · 환경변수)은 넘기지 않는다
+  const API허용 = cfg.모델 === CLAUDE검수.대체모델 || (!cfg.직접지정 && !cfg.환경바꿈);
+  if (!API길 || !API허용) throw 비생략한도오류(끝한도);
+  // Opus 단계에 로그인 실패가 섞였거나 Opus 한도를 확인한 계정이 없으면 그 계정의 몫을 모른다 — 무료 API로 넘기지 않고 로그인 오류를 그대로 보인다
+  if (opus단계 && (opus한도계정.length === 0 || opus로그인실패.length > 0)) {
+    알리기(`Claude ${CLAUDE검수.대체모델} 단계에서 로그인으로 막힌 계정(${opus로그인실패.map(a => a.이름).join(', ') || '없음'})이 있어 몫을 다 확인하지 못했다 — 무료 API 크레딧으로 넘기지 않는다`);
+    throw 첫opus로그인 || 비생략한도오류(끝한도);
+  }
+  if (!계정전체확인) {
+    throw 비생략한도오류(끝한도, 'Claude 구독 계정을 모두 확인하지 못해(계정 돌림 꺼짐 · 구독 폴더를 못 읽음) 무료 API 크레딧으로 넘기지 않았다');
+  }
+  if (API길.실패) {
+    if (API길.모두소진 === true) throw new Error(`${CLAUDE한도생략문장} — 이 실행에서 앞서 확인(${API길.까닭})`);
+    throw 비생략한도오류(끝한도, `무료 API 크레딧 길은 이 실행에서 앞서 답을 받지 못해 다시 타지 않았다(${API길.까닭})`);
+  }
+  알리기(`Claude 로그인된 구독 계정 ${한도계정.length}개가 모두 한도 — 무료 Claude API 크레딧(${CLAUDE검수.대체모델} · 결제 수단 없는 키)으로 받아 본다`);
+  try {
+    return await API부르기({ prompt, schema, timeoutMs, 알리기, 추론: cfg.추론 });
+  } catch (e) {
+    // 생략 증거는 클로드구독계정.js가 「무료 키가 있고 모두 크레딧 소진 · 만료 · 한도」를 확인해 세운 모두소진만 믿는다(코드만으로는 세지 않는다)
+    const 모두소진 = e?.모두소진 === true;
+    const 까닭 = String(e?.message ?? e).slice(0, 200);
+    API길.실패 = true; API길.까닭 = 까닭; API길.모두소진 = 모두소진;
+    if (모두소진) throw new Error(`${CLAUDE한도생략문장} — 구독 ${한도계정.length}개 한도 · 무료 API: ${까닭}`);
+    throw Object.assign(비생략한도오류(끝한도, `무료 API 크레딧 길도 답을 받지 못했다(${까닭})`), { invocationStarted: e?.invocationStarted ?? false });
+  }
+}
+/** 무료 Claude API 크레딧 길 — tools/lib/클로드구독계정.js의 클로드무료API검수(결제 수단 없는 키만)로 보내 JSON 답을 확인한다.
+ *  추론 수준은 API 요청에 싣지 않으므로 결과의 수준은 'API 기본'으로, 바란 추론은 API크레딧.요청추론으로 남긴다. */
+export async function CLAUDE_API부르기({ prompt, schema, timeoutMs = CLAUDE제한분 * 60_000, 알리기 = () => {}, 추론 = null, 부르기 = 클로드무료API검수 } = {}) {
+  const r = await 부르기({ prompt, schema, model: CLAUDE검수.대체모델, timeoutMs, 추론, 용도: 'claude-review-fallback', 알림: 알리기 });
+  let 답;
+  try { 답 = 페이블답읽기(r.text); } catch (e) { throw Object.assign(new Error(`무료 API 크레딧 답을 JSON으로 읽지 못했다(${r.키이름}) — ${e.message}`), { invocationStarted: true, selectedModel: r.selectedModel }); }
+  if (!답 || typeof 답 !== 'object') throw Object.assign(new Error(`무료 API 크레딧 답이 JSON 객체가 아니다(${r.키이름})`), { invocationStarted: true, selectedModel: r.selectedModel });
+  return { text: JSON.stringify(답), selectedModel: r.selectedModel, usage: r.usage, invocationStarted: true, 수준: 'API 기본',
+    API크레딧: { 조직: r.키이름, 어림USD: r.추정USD ?? 0, 정산: r.추정USD != null, 추론미지정: true, ...(추론 ? { 요청추론: 추론 } : {}) } };
 }
 
 // ── 보내기 ─────────────────────────────────────────────────────────
@@ -1713,7 +1810,9 @@ export const 검수자들 = {
       : 'GPT가 한도·로그인으로 막혔다 — 남은 묶음은 보내지 않는다. 아르곤으로 대신하고(아르곤 <이름>, 아르곤도 막히면 Fable), 끝 보고에 그렇게 적는다') },
   Claude: { 출처: 'Claude', 번호앞: 'C', 모델: CLAUDE검수.모델, 기본수준: () => CLAUDE검수.추론, 제한분: () => CLAUDE제한분, 몫: async () => null, 설정: CLAUDE검수설정, 설정글: CLAUDE설정글,
     수준검사: 수준 => { if (수준 != null && !CLAUDE추론들.includes(수준)) throw new Error(`--수준은 ${CLAUDE추론들.join('·')} 가운데 하나(받음 ${수준}) — 빼면 ${CLAUDE검수.추론}`); },
-    막힘말: 목록 => (목록?.정책?.작성자 === 'Gemini' && 목록.종류 === '화면'
+    막힘말: (목록, r) => (CLAUDE한도생략증거(r?.차단증거)
+      ? 'Claude 구독 계정과 무료 API 크레딧이 모두 바닥났다 — 남은 묶음은 보내지 않는다. 이 고리의 Claude 검수는 생략(한도 없음)으로 적었다'
+      : 목록?.정책?.작성자 === 'Gemini' && 목록.종류 === '화면'
       ? `Claude가 한도·로그인으로 막혔다 — 남은 묶음은 보내지 않는다. ${페이블할것(목록)}로 대신한다(카본 불가)`
       : 'Claude가 한도·로그인으로 막혔다 — 남은 묶음은 보내지 않는다. 다른 Claude 구독 계정으로 전환하거나 로그인을 고친 뒤 --다시로 보낸다(카본 대체 없음)') },
 };
@@ -1787,10 +1886,11 @@ export async function 검수보내기(누구, 폴더, 목록, { 수준, 모델 =
     const 차단증거 = 막힘증거(누구, 오류, 앞몫);
     const 대조 = 답 ? 답대조(묶음, 답) : { 상태: 차단증거 ? '막힘' : '실패', 표식맞음: false, 빠진항목: [] };
     // 호출 전 실패는 모델 null·호출시작 false로 남기고 예정값은 모델설정에만 둔다. 시작 정보를 주지 않는 가짜·옛 call은 null(미확인)이다.
-    const r = { 묶음: 묶음.이름, 입력sha256: 입력sha, 표식: 묶음.표식, 수준, 모델: 설정 && 호출시작 === false ? null : 기록?.selectedModel || 부른모델 || (부를모델 ? `${부를모델}-${수준}` : 자.출처), ...(설정 ? { 모델설정: 설정, 호출시작 } : {}), 보낸때: new Date(시작).toISOString(),
+    // Claude 무료 API 길은 추론 수준을 요청에 싣지 않는다 — 실제로 적용된 값('API 기본')을 수준 칸에 적는다(바란 값은 API크레딧.요청추론)
+    const r = { 묶음: 묶음.이름, 입력sha256: 입력sha, 표식: 묶음.표식, 수준: 누구 === 'Claude' && 기록?.API크레딧?.추론미지정 ? 'API 기본' : 수준, 모델: 설정 && 호출시작 === false ? null : 기록?.selectedModel || 부른모델 || (부를모델 ? `${부를모델}-${수준}` : 자.출처), ...(설정 ? { 모델설정: 설정, 호출시작 } : {}), 보낸때: new Date(시작).toISOString(),
       초: Math.round((Date.now() - 시작) / 1000), ...대조, 오류, 실패원문: 오류, 원문: 기록?.text ?? null, 차단증거, usage: 기록?.usage ?? null, 몫: 부른몫 ? { 앞: 앞몫, 뒤: 부른몫.뒤 ?? null } : { 앞: 앞몫, 뒤: 기록 || 오류 ? await 몫() : 앞몫 }, 답,
       // API 크레딧 길로 받은 답: 검수자 표시와 쓴 조직 · 어림 달러는 몫 칸이 아니라 여기에 적는다(몫 칸은 비워 둔다 — 주간 0으로 읽히면 막힘이 된다)
-      ...(누구 === 'GPT' && 기록?.API크레딧 ? { 검수자: `GPT(API 크레딧 · ${기록.API크레딧.조직})`, API크레딧: 기록.API크레딧 } : {}) };
+      ...((누구 === 'GPT' || 누구 === 'Claude') && 기록?.API크레딧 ? { 검수자: `${누구}(API 크레딧 · ${기록.API크레딧.조직})`, API크레딧: 기록.API크레딧 } : {}) };
     // 기본 모델(환경 바꿈이 아닌)로 부른 이번 시도가 시간 초과면 하나 더한다. 쓸 만한 답이 오면 0으로 돌아간다.
     if (시간초과추적) r.기본시간초과 = 쓸만한가(r) ? 0 : 앞초과 + (!설정.환경바꿈 && GPT시간초과글.test(오류 || '') ? 1 : 0);
     알리기(`${자.출처} 묶음 ${묶음.이름} · ${r.초}초 · ${r.상태}${r.빠진항목.length ? ` · 빠진 항목 ${r.빠진항목.join(',')}` : ''}${Array.isArray(답?.findings) ? ` · 지적 ${답.findings.length}건` : ''}${오류 ? ` · ${오류.slice(0, 240)}` : ''}${몫글(r.몫)}${r.API크레딧 ? ` · ${r.검수자} 어림 $${Number(r.API크레딧.어림USD).toFixed(2)}${r.API크레딧.정산 ? '' : '(토큰 수 없음 — 예약 어림)'}` : ''}`);
@@ -2313,7 +2413,7 @@ function 검수자판정(폴더, 목록, 결과, 사유) {
       if (r.입력sha256 !== b.sha256) { 문제[누구].push(`${누구} ${b.이름} 응답 입력 SHA 불일치`); failed = true; complete = false; continue; }
       if (r.차단증거 && 정규해시(r.차단증거) === 정규해시(막힘증거(누구, r.실패원문, r.몫?.앞))) {
         block = true; complete = false;
-        if (!한도생략증거(r.차단증거)) 한도만 = false;
+        if (!한도생략인가(누구, r.차단증거)) 한도만 = false;
         if (r.차단증거.종류 !== '로그인') 로그인만 = false;
         continue;
       }
@@ -2340,6 +2440,7 @@ export function 묶인머리(글들, 증명머리) {
   return { 머리: 증명머리, 사유: [] };
 }
 const 묶음글들 = (폴더, 묶음) => 묶음.map(b => { try { return fs.readFileSync(path.join(폴더, b.파일), 'utf8'); } catch { return ''; } });
+export const 검수자없음사유 = '필수 검수자가 모두 한도 생략되어 실제로 읽은 검수자가 없다 — 한쪽이라도 몫이 돌아온 뒤 다시 보낸다';
 /** 처음 고리(준비한 묶음): 정책·필수 검수(Claude 백엔드는 GPT → 아르곤 → Fable)·Fable 최종과 이 고리가 검수한 최종 후보. */
 function 처음고리판정(폴더, 목록) {
   const 사유 = [];
@@ -2393,9 +2494,11 @@ function 처음고리판정(폴더, 목록) {
   const 순서 = 대체순서(정책);
   const 볼검수자 = ['아르곤', 'GPT', 'Claude'];
   const { 표, 결과 } = 잠근채(폴더, () => ({ 표: 지적표읽기(폴더), 결과: Object.fromEntries(볼검수자.map(w => [w, 결과들읽기(폴더, 목록, w)])) }));
-  const { valid, blocked, 한도, 로그인막힘, 문제, rawFindings } = 검수자판정(폴더, 목록, 결과, 사유);
+  const { valid, blocked, 한도, 로그인막힘, 문제, 답들, rawFindings } = 검수자판정(폴더, 목록, 결과, 사유);
   // GPT 한도 생략: GPT가 이 고리에서 한도로만 막혔으면 GPT 몫은 생략 — 대신 보는 검수자를 요구하지 않는다
   const GPT생략 = !valid.GPT && Boolean(한도.GPT);
+  // Claude 한도 생략: 로그인된 구독 계정과 무료 API 크레딧이 모두 바닥난 증거(CLAUDE한도생략문장)로만 막혔을 때
+  const Claude생략 = !valid.Claude && Boolean(한도.Claude);
   const 대체로 = Boolean(순서) && 순서.slice(0, -1).every(w => blocked[w]);
   if (정책.예외) for (const who of 정책.필수) 사유.push(...(문제[who] || []));
   let final = 목록.증명, finalValid = false;
@@ -2418,7 +2521,7 @@ function 처음고리판정(폴더, 목록) {
       if (정책.작성자 === 'Gemini') {
         if (정책.페이블생략) {
           if (!valid.Claude && !blocked.Claude) 사유.push(...문제.Claude, '필수 Claude 검수 미완료(미전송은 한도 예외가 아니다)');
-          else if (!finalValid && !valid.Claude && blocked.Claude) 사유.push('Fable 생략 묶음이지만 Claude가 한도·로그인으로 막혀 Fable 검수로 대신해야 한다');
+          else if (!finalValid && !valid.Claude && blocked.Claude && !Claude생략) 사유.push('Fable 생략 묶음이지만 Claude가 한도·로그인으로 막혀 Fable 검수로 대신해야 한다');
         } else {
           // Gemini 기본 화면(GPT+Fable): GPT 전체 Pro 한도 생략 또는 로그인 막힘만 Fable 단독 통과, 단일 계정 한도·미전송은 차단
           if (!valid.GPT && !GPT생략 && !로그인막힘.GPT) 사유.push(...문제.GPT, '필수 GPT 검수 미완료(미전송·단일 계정 한도는 예외가 아니다)');
@@ -2437,6 +2540,7 @@ function 처음고리판정(폴더, 목록) {
       for (const who of 정책.필수) {
         if (valid[who]) continue;
         if (who === 'GPT' && GPT생략) continue;
+        if (who === 'Claude' && Claude생략) continue;
         const 대신들 = 대신할검수자(정책, who).slice(1);
         if (대신들.length && blocked[who]) {
           if (대신들.some(w => valid[w])) continue;
@@ -2453,9 +2557,16 @@ function 처음고리판정(폴더, 목록) {
         if (who === 'Fable') { if (!finalValid) 사유.push(`필수 검수(${순서.slice(0, k).join('·')})가 한도·로그인으로 막혀 Fable 대체 검수 필요`); break; }
         if (valid[who]) break;
         if (who === 'GPT' && GPT생략) break;
+        if (who === 'Claude' && Claude생략) break;
         if (!blocked[who]) { 사유.push(...문제[who], `필수 ${who} 검수 미완료(미전송은 한도 예외가 아니다)${대신}`); break; }
       }
     }
+    // 한도 생략은 「대신 보는 검수자를 요구하지 않는다」일 뿐 — 생략된 자리 때문에 어느 검수자도 읽지 않은 묶음이 남으면 통과가 아니다.
+    // 묶음마다 누군가 끝까지 읽었으면(GPT는 A, Claude는 B) 선다. GPT가 필수가 아닌 자리(Claude 단독)는 Claude 생략만으로 따진다.
+    const 읽은묶음 = new Set(볼검수자.flatMap(w => Object.keys(답들[w] || {})));
+    const 안읽은묶음있음 = !finalValid && 목록.묶음.some(b => !읽은묶음.has(b.이름));
+    const GPT필요 = 목록.종류 === '백엔드' && !순서 && 정책.필수.includes('GPT');
+    if ((!GPT필요 || GPT생략) && Claude생략 && 안읽은묶음있음) 사유.push(검수자없음사유);
   }
   for (const f of final.보조파일 || []) if (sha(fs.readFileSync(안전경로(폴더, f.경로))) !== f.sha256) 사유.push(`최종 검수의 캡처·시험 자료 변경: ${f.경로}`);
   // 머리: 준비 증명의 머리는 묶음 글로만 받는다 — Fable 최종 증명의 머리는 Fable이 돌려준 검토 입력 해시에 묶여 있다
@@ -2464,7 +2575,7 @@ function 처음고리판정(폴더, 목록) {
   const 페이블최종 = final !== 목록.증명;
   const 카본전체판확인 = !페이블최종 && valid.아르곤 && 결과.아르곤.length > 0
     && 결과.아르곤.every(r => r.모델 === `${ARGON.model}-${기본수준.백엔드}`);
-  return { 정책, 표, rawFindings, 사유, 최종: 페이블최종 ? final : { ...final, 머리: 머리판.머리 }, 페이블최종, 대상판정: new Map(), GPT생략, 카본전체판확인 };
+  return { 정책, 표, rawFindings, 사유, 최종: 페이블최종 ? final : { ...final, 머리: 머리판.머리 }, 페이블최종, 대상판정: new Map(), GPT생략, Claude생략, 카본전체판확인 };
 }
 /** 다시 검수 고리(고친 diff만): 증명·묶음·diff가 그대로인지, 그 지적을 낸 검수자(한도·로그인으로 막혔으면 다음 차례)가 끝까지 읽었는지, 다시 볼 지적마다 풀었는지. */
 function 다시고리판정(폴더, 목록) {
@@ -2487,10 +2598,12 @@ function 다시고리판정(폴더, 목록) {
   const { 표, 결과 } = 잠근채(폴더, () => ({ 표: 지적표읽기(폴더), 결과: Object.fromEntries(볼검수자.map(w => [w, 결과들읽기(폴더, 목록, w)])) }));
   const { valid, blocked, 한도, 문제, 답들, rawFindings } = 검수자판정(폴더, 목록, 결과, 사유);
   const GPT생략 = !valid.GPT && Boolean(한도.GPT);   // GPT 다시 검수 자리는 한도면 생략
+  const Claude생략 = !valid.Claude && Boolean(한도.Claude);   // Claude 자리는 구독 · 무료 API가 모두 바닥났을 때만 생략
   // 그 지적을 낸 검수자가 다시 본다 — 한도·로그인으로 막힌 증거가 있을 때만 다음 차례(대신할검수자)
   const 효력 = {};
   for (const w of 다시검수자목록) {
     if (w === 'GPT' && GPT생략) continue;   // 생략 — 효력 없음, 그 지적은 아래에서 Claude 반영으로 닫는다
+    if (w === 'Claude' && Claude생략) continue;
     const 차례 = 대신할검수자(정책, w);
     for (const [k, who] of 차례.entries()) {
       if (valid[who]) { 효력[w] = who; break; }
@@ -2505,8 +2618,14 @@ function 다시고리판정(폴더, 목록) {
     if (v) 대상판정.set(대상열쇠(t.고리, t.번호), { 대상: t, 풀림: v.resolved === true, 메모: v.note, 누구: who });
     // GPT 한도 생략: 다시 볼 GPT 자리가 생략이면 GPT가 낸 지적은 Claude의 반영으로 닫는다
     else if (GPT생략 && !who && t.출처 === 'GPT') 대상판정.set(대상열쇠(t.고리, t.번호), { 대상: t, 풀림: true, 메모: 'GPT 한도로 다시 검수 생략 — Claude 반영으로 닫음', 누구: 'GPT(한도 생략)', 생략: true });
+    // Claude가 낸 지적은 Claude 생략으로 닫지 않는다 — 고친 diff를 읽은 답이 없으므로 미해결로 남겨 몫이 돌아온 뒤 다시 본다
   }
-  return { 정책, 표, rawFindings, 사유, 최종: { 파일: p.파일, 배포후보: p.배포후보 ?? null, 검토입력해시: p.검토입력해시, 머리: 머리판.머리 }, 페이블최종: false, 대상판정, GPT생략 };
+  // 다시 검수자가 한도 생략이라 이 고리를 실제로 읽은 검수자가 없는 묶음이 남으면 통과가 아니다(Claude 단독 다시 고리도 같다)
+  const 읽은묶음 = new Set(볼검수자.flatMap(w => Object.keys(답들[w] || {})));
+  const 안읽은묶음있음 = 목록.묶음.some(b => !읽은묶음.has(b.이름));
+  const GPT필요 = 다시검수자목록.includes('GPT');
+  if ((!GPT필요 || GPT생략) && Claude생략 && 안읽은묶음있음) 사유.push(검수자없음사유);
+  return { 정책, 표, rawFindings, 사유, 최종: { 파일: p.파일, 배포후보: p.배포후보 ?? null, 검토입력해시: p.검토입력해시, 머리: 머리판.머리 }, 페이블최종: false, 대상판정, GPT생략, Claude생략, Claude읽음: Boolean(valid.Claude) };
 }
 function 앞폴더(목록) {
   const 저장 = 목록.앞?.폴더;
@@ -2558,6 +2677,8 @@ function 사슬판정(끝폴더, { 저장소 = null, 지금대조 = true, 끝반
   // 합침 고리는 검수 고리가 아니라 건너뛰고 마지막 검수 고리로 본다(그 뒤 바이트는 기계 대조로만 바뀌었다)
   const 끝검수 = 고리들.findLast(g => !g.합침);
   if (끝반영 === '막음' && 끝검수.델타 && 끝판정책(처음.정책) && !끝검수.목록.검수자들?.includes('Claude')) 사유.push(`끝 판을 Claude가 아직 보지 않았다 — node tools/검수묶음.mjs 다시 <새 이름> --앞 ${끝.이름} --끝판`);
+  // --끝판 확인은 Claude 한도 생략으로 건너뛰지 못한다 — 끝 고리에 실제로 끝까지 읽은 Claude 답이 있어야 닫힌다
+  else if (끝반영 === '막음' && 끝검수.델타 && 끝판정책(처음.정책) && !끝검수.Claude읽음) 사유.push(`끝 판 Claude 확인이 한도 생략으로 비었다 — 끝판 확인은 실제 Claude 답이 있어야 한다. 몫이 돌아온 뒤 다시 <새 이름> --앞 ${끝.이름} --끝판`);
   // P0·P1: 재현 안 됨은 닫힘, 반영은 다음 다시 검수가 그 지적을 다시 봐야 닫힌다(끝 고리의 반영은 고친 diff를 또 다시 검수받는다)
   const 대상후보 = [];
   const 다시말 = (g, x) => ` — ${x.처리}: 고친 diff를 다시 검수받는다: node tools/검수묶음.mjs 다시 <새 이름> --앞 ${g.이름}`;
@@ -3079,15 +3200,15 @@ export function 집계하기(목록, 결과들, 표, G결과들 = [], C결과들
       const 상태 = 최종페(이름) ? [] : 상태표(결과별[이름]);
       const 막힌들 = 최종페(이름) ? [] : 결과별[이름].filter(x => x.상태 === '막힘');
       // GPT: API 크레딧 길로 받은 묶음 — 생략이 아니라 받은 검수로 세고, 검수자 표시와 어림 달러를 한 줄에 적는다
-      const API들 = 이름 === 'GPT' ? 결과별.GPT.filter(x => x?.API크레딧 && 쓸만한가(x)) : [];
+      const API들 = 이름 === 'GPT' || 이름 === 'Claude' ? 결과별[이름].filter(x => x?.API크레딧 && 쓸만한가(x)) : [];
       const 쓴묶음수 = 최종페(이름) ? 0 : 결과별[이름].filter(쓸만한가).length;
       const API = API들.length ? { 조직: [...new Set(API들.map(x => x.API크레딧.조직))], 어림USD: API들.reduce((a, x) => a + (Number(x.API크레딧.어림USD) || 0), 0), 묶음: API들.map(x => x.묶음) } : null;
-      const 보일이름 = !API ? 이름 : API들.length === 쓴묶음수 ? `GPT(API 크레딧 · ${API.조직.join('·')})` : `GPT(구독 · API 크레딧 ${API.조직.join('·')} 묶음 ${API.묶음.join('·')})`;
+      const 보일이름 = !API ? 이름 : API들.length === 쓴묶음수 ? `${이름}(API 크레딧 · ${API.조직.join('·')})` : `${이름}(구독 · API 크레딧 ${API.조직.join('·')} 묶음 ${API.묶음.join('·')})`;
       return { 이름, 보일이름, API크레딧: API, 받은묶음: 상태.filter(b => b.상태 === '읽음' && b.입력같음 !== false).length, 필수: 필수.includes(이름), 셈: 셈별[이름], 묶음상태: 상태, 보냄: 최종페(이름) ? 페이블있음 : 결과별[이름].length > 0, 막힘: 상태.some(b => b.상태 === '막힘'), 로그인막힘: 막힌들.length > 0 && 막힌들.every(x => x.차단증거?.종류 === '로그인') && 상태.every(b => ['읽음', '막힘', '안 보냄'].includes(b.상태) && b.입력같음 !== false), 다읽음: 최종페(이름) ? 페이블있음 : 상태.length > 0 && !덜읽음(상태).length,
         API실패: 이름 === 'GPT' && 막힌들.some(x => 한도생략증거(x.차단증거) && String(x.차단증거.원문).slice(GPT한도생략문장.length).includes(' · API 크레딧 길')),
         // GPT 한도 생략: 막힌 묶음이 모두 한도 증거면 그 고리의 GPT 몫은 생략 — 대신 보는 검수자를 요구하지 않는다(판정은 검수확인이 원문으로 다시 본다)
         // 검수확인과 같게: 실패 · 잘림 · 입력 SHA 다름이 섞였으면 생략이 아니다
-        생략: 이름 === 'GPT' && 막힌들.length > 0 && 막힌들.every(x => 한도생략증거(x.차단증거))
+        생략: (이름 === 'GPT' || 이름 === 'Claude') && 막힌들.length > 0 && 막힌들.every(x => 한도생략인가(이름, x.차단증거))
           && 상태.every(b => ['읽음', '막힘', '안 보냄'].includes(b.상태) && b.입력같음 !== false) && !(상태.length > 0 && !덜읽음(상태).length) };
     });
     const 조건 = [];
@@ -3133,6 +3254,14 @@ export function 집계하기(목록, 결과들, 표, G결과들 = [], C결과들
       const 앞필수 = 검수자별.filter(r => r.필수 && r.이름 !== 'Fable');
       if (앞필수.some(r => r.막힘 && !r.생략) && !앞필수.some(r => r.다읽음) && !페이블있음) 조건.push('필수 검수가 막혀 Fable 검수로 대신해야 한다');
     }
+    // 한도 생략 때문에 어느 검수자도 끝까지 읽지 않은 묶음이 남으면 통과가 아니다(검수확인과 같게) — 묶음마다 누군가 읽었으면 선다
+    const 생략자리 = 이름 => 검수자별.find(x => x.이름 === 이름)?.생략 === true;
+    const 읽은묶음 = new Set(검수자별.flatMap(r => r.묶음상태.filter(b => b.상태 === '읽음' && b.입력같음 !== false).map(b => b.이름)));
+    const 안읽은묶음있음 = !페이블있음 && 목록.묶음.some(b => !읽은묶음.has(b.이름));
+    const GPT필요 = 델타 ? (목록.검수자들 || []).includes('GPT') : (목록.종류 === '백엔드' && !순서 && (목록.정책.필수 || []).includes('GPT'));
+    if (!목록.정책.예외 && (!GPT필요 || 생략자리('GPT')) && 생략자리('Claude') && 안읽은묶음있음) 조건.push(검수자없음사유);
+    // --끝판 다시 검수는 Claude 한도 생략으로 닫히지 않는다 — 실제 Claude 답이 끝까지 읽혀야 한다
+    if (델타 && 목록.증명?.끝판 === true && !검수자별.find(x => x.이름 === 'Claude')?.다읽음) 조건.push('끝 판 Claude 확인 전 — 끝판 확인은 한도 생략으로 건너뛰지 못한다(몫이 돌아온 뒤 다시 보낸다)');
     for (const x of 열린) 조건.push(`${x.번호} ${x.등급} ${x.처리 ? (x.처리 === '반영' ? (델타 || 생략고침 ? `반영 — 고친 diff를 다시 검수받는다(다시 <새 이름> --앞 ${목록.이름}${생략고침 ? ` — Fable 생략 묶음이라 ${목록.정책.작성자 === 'Gemini' ? 'Claude' : '아르곤'}·Fable이 본다` : ''})` : '반영 — 같은 Fable 재확인 전') : x.처리) : '처리 미정'}`);
     const 생략글 = r => `생략(한도 없음${r.API실패 ? ' · API 크레딧 길도 못 받음' : ''})`;
     const 한줄 = 검수자별.map(r => `${r.보일이름 ?? r.이름} ${!r.보냄 && !r.셈.건 ? '미실행' : r.생략 ? (r.셈.건 || r.받은묶음 ? `${r.셈.건}건(반영 ${r.셈.반영}) · 남은 묶음 ${생략글(r)}` : 생략글(r)) : r.막힘 && !r.셈.건 ? '막힘(한도·로그인)' : `${r.셈.건}건(반영 ${r.셈.반영})`}${r.API크레딧 ? ` · 어림 $${r.API크레딧.어림USD.toFixed(2)}` : ''}`).join(' · ');
@@ -3323,7 +3452,14 @@ async function main(argv) {
     let 설정;
     try { 검수자들.Claude.수준검사(o.수준 || null); 설정 = CLAUDE검수설정(o.수준 || null, o.모델 || null); } catch (e) { 틀림(e.message); return 2; }
     알리기(`Claude 검수: 공식 CLI(claude -p · 구독 로그인) · 모델 ${CLAUDE설정글(설정)}`);
-    await Claude보내기(폴더, 목록, { 수준: o.수준 || null, 모델: o.모델 || null, 고른: o.묶음 || null, 다시: Boolean(o.다시), call: a => CLAUDE부르기({ ...a, 알리기 }), 알리기 });
+    // 무료 API 크레딧 길: 로그인된 구독 계정이 모두 한도일 때만 탄다. 사람 없이 되풀이되는 실행은 --API크레딧안씀으로 끈다.
+    const API길 = o.API크레딧안씀 ? null : { 실패: false, 까닭: null };
+    const { 계정들, 전체확인됨, 사유: 계정사유 } = 클로드구독계정조회();
+    알리기(`Claude 구독 계정 차례: ${계정들.map(a => `${a.이름}${a.사용률 != null ? ` ${a.사용률}%` : ''}`).join(' → ')}${!API길 ? ' (무료 API 크레딧 길은 끔: --API크레딧안씀)' : 전체확인됨 ? ' → 무료 API 크레딧' : ''}`);
+    if (!전체확인됨) 알리기(`  경고: Claude 구독 계정을 모두 확인하지 못했다(${계정사유}) — 이 계정이 한도여도 무료 API 크레딧으로 넘기지 않고 한도 생략도 적지 않는다`);
+    await Claude보내기(폴더, 목록, { 수준: o.수준 || null, 모델: o.모델 || null, 고른: o.묶음 || null, 다시: Boolean(o.다시), call: a => CLAUDE부르기({ ...a, 알리기, 계정들, 전체확인됨, API길 }), 알리기 });
+    const API결과 = 결과들읽기(폴더, 목록, 'Claude').filter(r => r.API크레딧 && 쓸만한가(r));
+    if (API결과.length) 찍기(`  무료 API 크레딧으로 받은 묶음 ${API결과.map(r => r.묶음).join('·')} · ${[...new Set(API결과.map(r => r.API크레딧.조직))].join('·')} · 어림 $${API결과.reduce((a, r) => a + (Number(r.API크레딧.어림USD) || 0), 0).toFixed(2)}`);
     const 표 = 지적표읽기(폴더), 상태들 = 묶음상태들(폴더, 목록, 'Claude');
     찍기(`Claude ${상태들.map(b => `${b.이름} ${b.상태}`).join(' · ')} · 지적 ${표.지적.filter(x => x.출처 === 'Claude').length}건 · 이번 모델 ${CLAUDE설정글(설정)} → ${path.join(폴더, '지적표.md')}`);
     찍기(`다음: 재현되는 지적만 고치고 node tools/검수묶음.mjs 처리 ${목록.이름} CA1=반영 "CA2=재현안됨:<이유>" … → 집계 ${목록.이름}${목록.갈래 === '델타' ? '' : ` — 고친 뒤에는 다시 <새 이름> --앞 ${목록.이름}로 고친 diff만 다시 본다`}`);

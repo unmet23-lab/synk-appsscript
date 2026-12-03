@@ -7,8 +7,9 @@
 #       → <편>/검수/지시문검수_<YYYYMMDD-HHmm>/판.json — 판마다 지시문 · 지문 · 그림 지문 · 컷표 줄 · 앞뒤 컷 · 기계 검사 줄
 #   python -I -X utf8 tools/지시문검수판.py 적기 <출력 폴더>
 #       → 검수자가 쓴 <출력>/판정.json을 판.json과 대 보고 <출력>/결과.json을 쓴다. 끝 코드 0 모두 그대로 · 2 고침 · 나눔 · 시험 먼저가 하나라도 · 1 판정.json을 고친다
-#   python -I -X utf8 tools/지시문검수판.py 검수 <편 폴더> [--작성자 <claude|gemini|gpt|gemini,gpt>] [--눈 <gpt|claude>] [--판 C3,C5] [--꾸러미 <폴더>] [--출력 <폴더>]
+#   python -I -X utf8 tools/지시문검수판.py 검수 <편 폴더> [--작성자 <claude|gemini|gpt|gemini,gpt>] [--눈 <gpt|claude>] [--판 C3,C5] [--꾸러미 <폴더>] [--출력 <폴더>] [--API크레딧안씀]
 #       → 타사 세션에서 굽기 전 지시문 검수를 바로 부른다. 같은 회사 자기 검수는 거절하며 그림 20장 이내 묶음으로 나눠 모든 판의 그림을 다 보고 판정.json과 결과.json까지 쓴다(끝 코드 0 그대로 · 2 고침 등 · 1 판정 꼴 오류 · 3 구독 한도 막힘 · 4 호출 실패 · 시간 초과).
+#         구독 계정이 모두 한도면 무료 API 크레딧으로 잇는다(--API크레딧안씀이면 잇지 않고 끝 코드 3).
 #
 # 내기 도구(크레딧내기 · 드리미나내기)와 컷연속성검사.py --지시문검수가 결과.json을 읽는다(컷연속성검사.지시문검수결과검사).
 # 판정.json 꼴: {"검수자": {"모델": "claude-fable-5-2"}, "판": {"C3": {"판정": "고침", "흠": ["지7"],
@@ -769,15 +770,89 @@ _CLAUDE_허용환경 = {
 }
 
 
-def claude깨끗한환경():
+_CLAUDE_한도꼴 = re.compile(r"hit your (?:[\w-]+ )?limit|usage limit|5-hour limit|weekly limit|session limit|rate[_ ]limit|out of extra usage|quota|resource_exhausted", re.I)
+_CLAUDE_로그인꼴 = re.compile(r"not logged in|please log in|please run /login|claude login|login required|authentication_error|oauth.*expired", re.I)
+_클로드구독계정 = 뿌리 / "tools" / "lib" / "클로드구독계정.js"
+
+
+def claude깨끗한환경(config_dir=None):
     out = {}
     for k, v in os.environ.items():
         if k.upper() in _CLAUDE_허용환경:
             out[k] = v
+    if config_dir:
+        out["CLAUDE_CONFIG_DIR"] = str(config_dir)
     return out
 
 
-def gpt검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=1):
+def claude구독계정조회():
+    """차례로 돌 Claude 구독 계정 조회 → {계정들: [{이름, configDir}], 전체확인됨, 사유}.
+    node 실행 실패 · 시간 초과 · 깨진 JSON · 전체확인됨 거짓이면 기본 로그인 하나만 돌고, 다른 계정의 몫을 모르는 것이라
+    부르는 쪽은 무료 API로 넘기지 않는다."""
+    기본 = [{"이름": "기본", "configDir": None}]
+    try:
+        r = subprocess.run(["node", str(_클로드구독계정), "목록상세"], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    except subprocess.TimeoutExpired:
+        return {"계정들": 기본, "전체확인됨": False, "사유": "계정 목록 조회 시간 초과(60s)"}
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"계정들": 기본, "전체확인됨": False, "사유": f"계정 목록 조회 실행 실패({e})"}
+    if r.returncode != 0:
+        return {"계정들": 기본, "전체확인됨": False, "사유": f"계정 목록 조회 실패(종료 {r.returncode}): {(r.stderr or '').strip()[:200]}"}
+    try:
+        상세 = json.loads(r.stdout)
+    except ValueError:
+        상세 = None
+    if not isinstance(상세, dict) or not isinstance(상세.get("계정들"), list):
+        return {"계정들": 기본, "전체확인됨": False, "사유": "계정 목록 조회 결과가 JSON 객체가 아니다"}
+    계정들 = [
+        {"이름": str(a.get("이름") or "기본"), "configDir": a.get("configDir")}
+        for a in 상세["계정들"] if isinstance(a, dict)
+    ]
+    if not 계정들:
+        return {"계정들": 기본, "전체확인됨": False, "사유": "계정 목록이 비었다"}
+    return {"계정들": 계정들, "전체확인됨": 상세.get("전체확인됨") is True, "사유": 상세.get("사유")}
+
+
+def claude구독계정들():
+    """차례로 돌 Claude 구독 계정들 [{이름, configDir}] — 호환용. 목록을 못 읽으면 기본 로그인 하나."""
+    return claude구독계정조회()["계정들"]
+
+
+def claude무료API부르기(질문, 그림들):
+    """결제 수단 없는 무료 Claude API 키로 한 번 묻는다 → (답글, 모델, 코드). 코드 3은 무료 키까지 모두 소진.
+    모델은 무료 API가 돌려준 selectedModel(「claude-opus-5-5 (무료 API 크레딧 · <키이름>)」)이라 구독 Opus와 기록에서 구별된다."""
+    모델 = "claude-opus-5-5"
+    print(f"지시문검수판: Claude 구독 계정이 모두 한도다 — 무료 Claude API 크레딧({모델})으로 이어 간다", file=sys.stderr)
+    입력 = json.dumps({"prompt": 질문, "images": 그림들, "model": 모델, "용도": "prompt-review-fallback"}, ensure_ascii=False)
+    try:
+        r = subprocess.run(["node", str(_클로드구독계정), "api-검수"], input=입력, capture_output=True,
+                           text=True, encoding="utf-8", env=깨끗한환경(), timeout=960)
+    except subprocess.TimeoutExpired:
+        print("지시문검수판 Claude 무료 API 막힘: 시간 초과(960s)", file=sys.stderr)
+        return None, None, 4
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"지시문검수판 Claude 무료 API 막힘: 실행 실패({e})", file=sys.stderr)
+        return None, None, 4
+    try:
+        응답 = json.loads(r.stdout or "")
+    except ValueError:
+        응답 = {}
+    if not isinstance(응답, dict):
+        print(f"지시문검수판 Claude 무료 API 막힘: 답이 JSON 객체가 아니다(종료 {r.returncode})", file=sys.stderr)
+        return None, None, 4
+    답글 = str(응답.get("text") or "")
+    if r.returncode == 0 and 답글.strip():
+        실제모델 = str(응답.get("selectedModel") or "").strip()
+        return 답글, (실제모델 if 회사정규화(실제모델) == "claude" else 모델), 0
+    까닭 = str(응답.get("오류") or (r.stderr or "").strip() or f"답이 비었다(종료 {r.returncode})")[:300]
+    if r.returncode == 3:
+        print(f"지시문검수판 Claude 한도 막힘: 모든 Claude 구독 계정과 무료 API 크레딧이 바닥났다({까닭})", file=sys.stderr)
+        return None, None, 3
+    print(f"지시문검수판 Claude 무료 API 막힘: {까닭}", file=sys.stderr)
+    return None, None, 4
+
+
+def gpt검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=1, api_allowed=True):
     변조 = 그림변조확인(그림목록)
     if 변조:
         print(f"지시문검수판: {변조}", file=sys.stderr)
@@ -791,13 +866,13 @@ def gpt검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=1):
         "const { GPT검수 }=require(process.argv[2]);"
         "const cfg=JSON.parse(fs.readFileSync(0,'utf8'));"
         "const prompt=cfg.prompt.replace('__GPT_MODEL__', GPT검수.모델);"
-        "GPT묻기({ 그림들: cfg.images, 글: prompt, 답파일: cfg.out }).then(r=>{"
+        "GPT묻기({ 그림들: cfg.images, 글: prompt, 답파일: cfg.out, API크레딧허용: cfg.apiAllowed }).then(r=>{"
         "  console.log(JSON.stringify({ ...r, 모델: GPT검수.모델 }));"
         "  process.exit(r.결과==='받음'?0:r.꼴==='계정 없음'?3:4);"
         "});"
     )
     질문 = 검수질문(판, 그림표시, 작성표시, "__GPT_MODEL__")
-    입력 = json.dumps({"images": 그림경로, "prompt": 질문, "out": str(답경로)}, ensure_ascii=False)
+    입력 = json.dumps({"images": 그림경로, "prompt": 질문, "out": str(답경로), "apiAllowed": bool(api_allowed)}, ensure_ascii=False)
     try:
         r = subprocess.run(
             ["node", "-e", 스크립트, str(뿌리 / "tools" / "lib" / "그림눈.js"), str(뿌리 / "tools" / "lib" / "GPT검수모델.js")],
@@ -825,7 +900,7 @@ def gpt검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=1):
     return 답글, str(메타.get("모델") or "gpt-6.2-sol"), 0
 
 
-def claude검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=1):
+def claude검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=1, api_allowed=True):
     지정 = os.environ.get("SYNK_CLAUDE_BIN")
     후보 = [지정] if 지정 else [str(Path.home() / ".local" / "bin" / "claude.exe"), shutil.which("claude")]
     실행파일 = next((p for p in 후보 if p and Path(p).is_file()), None)
@@ -849,19 +924,25 @@ def claude검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=
             "작업 폴더 안의 `img_*` 그림 파일들을 Read 도구로 열어 확인한 뒤 JSON만 답한다. 다른 파일이나 도구는 쓰지 않는다.\n\n"
             if 복사표시 else "도구를 쓰지 말고 아래 글만으로 판단해 JSON만 답한다.\n\n"
         )
-        한도꼴 = re.compile(r"hit your (?:[\w-]+ )?limit|usage limit|5-hour limit|weekly limit|session limit|rate[_ ]limit|out of extra usage|quota|resource_exhausted", re.I)
-        for 모델 in ("claude-fable-5-2", "claude-opus-5-5"):
-            질문 = 머리 + 검수질문(판, 복사표시, 작성표시, 모델)
-            도구인자 = ["--tools", "Read", "--allowedTools", "Read"] if 복사표시 else ["--tools", ""]
+        도구인자 = ["--tools", "Read", "--allowedTools", "Read"] if 복사표시 else ["--tools", ""]
+
+        def 답저장(답글):
+            저장명 = f"답_claude_{묶음번호}.txt" if 묶음번호 > 1 else "답_claude.txt"
+            (출력 / 저장명).write_text(답글, encoding="utf-8")
+
+        def 한번(모델, 계정):
+            """구독 계정 하나로 한 번 부른다 → (꼴, 답글, 실제 모델). 꼴: 받음 · 한도 · 로그인 · 실패"""
             명령 = ([shutil.which("node") or "node", 실행파일] if 실행파일.endswith((".js", ".mjs", ".cjs")) else [실행파일]) + [
                 "-p", "--restricted", "--strict-mcp-config", "--permission-prompts", "none",
                 "--model", 모델, *도구인자, "--output-format", "json", "--max-turns", "24", "--no-session-persistence",
             ]
+            표시 = f"{모델} · {계정['이름']}"
             try:
-                r = subprocess.run(명령, input=질문, cwd=str(방), capture_output=True, text=True, encoding="utf-8", env=claude깨끗한환경(), timeout=900)
+                r = subprocess.run(명령, input=머리 + 검수질문(판, 복사표시, 작성표시, 모델), cwd=str(방), capture_output=True,
+                                   text=True, encoding="utf-8", env=claude깨끗한환경(계정.get("configDir")), timeout=900)
             except subprocess.TimeoutExpired:
-                print(f"지시문검수판 Claude 막힘({모델}): 시간 초과(900s)", file=sys.stderr)
-                return None, None, 4
+                print(f"지시문검수판 Claude 막힘({표시}): 시간 초과(900s)", file=sys.stderr)
+                return "실패", None, None
             출력글 = (r.stdout or "").strip()
             뒷줄 = 출력글.splitlines()[-1] if 출력글 else ""
             응답 = None
@@ -869,27 +950,75 @@ def claude검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=
                 응답 = json.loads(뒷줄)
             except ValueError:
                 pass
-            답글 = str(응답.get("result") or "") if isinstance(응답, dict) and not 응답.get("is_error") else (출력글 if r.returncode == 0 and not isinstance(응답, dict) else "")
+            if not isinstance(응답, dict):
+                응답 = None
+            답글 = str(응답.get("result") or "") if 응답 and not 응답.get("is_error") else (출력글 if r.returncode == 0 and not 응답 else "")
             응답모델 = str((응답 or {}).get("model") or "").strip()
-            실제모델 = 응답모델 if 회사정규화(응답모델) == "claude" else 모델
             if 답글.strip():
-                저장명 = f"답_claude_{묶음번호}.txt" if 묶음번호 > 1 else "답_claude.txt"
-                (출력 / 저장명).write_text(답글, encoding="utf-8")
+                return "받음", 답글, (응답모델 if 회사정규화(응답모델) == "claude" else 모델)
+            합친말 = f"{(응답 or {}).get('result') or ''}\n{r.stderr or ''}\n{출력글[-1000:]}".strip()
+            꼴 = "한도" if _CLAUDE_한도꼴.search(합친말) else "로그인" if _CLAUDE_로그인꼴.search(합친말) else "실패"
+            까닭 = 합친말.splitlines()[-1][:200] if 합친말 else f"종료 {r.returncode}"
+            print(f"지시문검수판 Claude {'막힘' if 꼴 == '실패' else 꼴 + ' 막힘'}({표시}): {까닭}", file=sys.stderr)
+            return 꼴, None, None
+
+        # 1) 모든 구독 계정으로 Fable → 2) 한도였던 계정으로 Opus. 한도 · 로그인 막힘만 다음 계정으로 넘어간다
+        조회 = claude구독계정조회()
+        if not 조회["전체확인됨"]:
+            print(f"지시문검수판 경고: Claude 구독 계정을 모두 확인하지 못했다({조회.get('사유') or '까닭 모름'}) — "
+                  "확인된 계정(" + ", ".join(a["이름"] for a in 조회["계정들"]) + ")만 시도하고, 한도여도 무료 Claude API 크레딧으로 넘기지 않는다", file=sys.stderr)
+        fable한도계정 = []
+        for 계정 in 조회["계정들"]:
+            꼴, 답글, 실제모델 = 한번("claude-fable-5-2", 계정)
+            if 꼴 == "받음":
+                답저장(답글)
                 return 답글, 실제모델, 0
-            합친말 = f"{(응답 or {}).get('result') or ''}\n{r.stderr or ''}\n{출력글[-1000:]}"
-            if 한도꼴.search(합친말):
-                if 모델 == "claude-fable-5-2":
-                    continue
-                print(f"지시문검수판 Claude 한도 막힘: {합친말.strip().splitlines()[-1][:200]}", file=sys.stderr)
-                return None, None, 3
-            print(f"지시문검수판 Claude 막힘({모델}): {합친말.strip().splitlines()[-1][:200] if 합친말.strip() else f'종료 {r.returncode}'}", file=sys.stderr)
+            if 꼴 == "실패":
+                return None, None, 4
+            if 꼴 == "한도":
+                fable한도계정.append(계정)
+        if not fable한도계정:
+            return None, None, 4  # 로그인만 막혔다 — API 크레딧으로 넘기지 않는다
+        opus한도계정, opus로그인실패 = [], []
+        for 계정 in fable한도계정:
+            꼴, 답글, 실제모델 = 한번("claude-opus-5-5", 계정)
+            if 꼴 == "받음":
+                답저장(답글)
+                return 답글, 실제모델, 0
+            if 꼴 == "실패":
+                return None, None, 4
+            (opus한도계정 if 꼴 == "한도" else opus로그인실패).append(계정)
+        # Opus 단계에 로그인 실패가 섞였거나 Opus 한도를 확인한 계정이 없으면 그 계정의 몫을 모른다 — 무료 API · 한도 생략으로 넘기지 않는다
+        if not opus한도계정 or opus로그인실패:
+            print("지시문검수판 Claude 로그인 막힘: Opus 단계에서 로그인으로 막힌 계정("
+                  + (", ".join(a["이름"] for a in opus로그인실패) or "없음")
+                  + ")이 있어 모든 계정의 한도를 확인하지 못했다 — 무료 Claude API 크레딧으로 넘기지 않는다", file=sys.stderr)
             return None, None, 4
+        if not 조회["전체확인됨"]:
+            print("지시문검수판 Claude 미확인 한도 막힘: 확인한 계정은 한도지만 다른 구독 계정의 몫을 확인하지 못해 무료 API 크레딧으로 넘기지 않는다", file=sys.stderr)
+            return None, None, 4
+
+        # 3) 로그인된 구독 계정이 모두 한도일 때만 무료 Claude API 크레딧
+        if not api_allowed:
+            print("지시문검수판 Claude 한도 막힘: 구독 계정이 모두 한도다(--API크레딧안씀이라 무료 API 크레딧은 쓰지 않는다)", file=sys.stderr)
+            return None, None, 3
+        if os.environ.get("NODE_TEST_CONTEXT") and not (os.environ.get("SYNK_CLAUDE_REVIEW_KEYS") or os.environ.get("SYNK_CLAUDE_KEYS")):
+            return None, None, 3  # 가짜 키를 주지 않은 시험은 실제 보안 폴더를 읽지 않는다
+        답글, 실제모델, 코드 = claude무료API부르기(
+            (
+                "이 메시지에 첨부된 그림들을 아래 「그림 대응표」 차례대로 직접 보고 JSON만 답한다.\n\n"
+                if 복사표시 else "아래 글만으로 판단해 JSON만 답한다.\n\n"
+            ) + 검수질문(판, 복사표시, 작성표시, "claude-opus-5-5"),
+            [str(방 / 이름) for 이름, _ in 복사표시],
+        )
+        if 코드 == 0:
+            답저장(답글)
+        return 답글, 실제모델, 코드
     finally:
         shutil.rmtree(방, ignore_errors=True)
-    return None, None, 4
 
 
-def 검수돌리기(편, 작성자, 눈=None, 고름=None, 꾸러미=None, 출력=None):
+def 검수돌리기(편, 작성자, 눈=None, 고름=None, 꾸러미=None, 출력=None, API크레딧허용=True):
     편경로 = Path(편).resolve()
     표경로 = 편경로 / "컷표.json"
     if not 표경로.is_file():
@@ -897,7 +1026,7 @@ def 검수돌리기(편, 작성자, 눈=None, 고름=None, 꾸러미=None, 출�
     seq = 검사.장면실내채움(json.loads(표경로.read_text(encoding="utf-8-sig")))
     작성회사들 = 편작성회사들추론(seq, 편경로, 작성자, 필수=True)
     if not 작성회사들:
-        raise SystemExit("쓰는 법: tools/지시문검수판.py 검수 <편 폴더> --작성자 <claude|gemini|gpt> [--눈 <gpt|claude>] [--판 C3,C5] [--꾸러미 <폴더>] [--출력 <폴더>]")
+        raise SystemExit("쓰는 법: tools/지시문검수판.py 검수 <편 폴더> --작성자 <claude|gemini|gpt> [--눈 <gpt|claude>] [--판 C3,C5] [--꾸러미 <폴더>] [--출력 <폴더>] [--API크레딧안씀]")
     눈회사 = 회사정규화(눈) if 눈 else ("claude" if "gpt" in 작성회사들 else "gpt")
     if 눈회사 not in ("gpt", "claude"):
         raise SystemExit(f"--눈은 gpt 또는 claude다(받은 값: {눈})")
@@ -921,9 +1050,9 @@ def 검수돌리기(편, 작성자, 눈=None, 고름=None, 꾸러미=None, 출�
         for 번호, (부분판목록, 그림목록) in enumerate(묶음들, 1):
             부분판 = {**판, "판": 부분판목록}
             답글, 실제모델, 코드 = (
-                gpt검수부르기(부분판, 그림목록, 작성표시, 출력폴더, 묶음번호=번호)
+                gpt검수부르기(부분판, 그림목록, 작성표시, 출력폴더, 묶음번호=번호, api_allowed=API크레딧허용)
                 if 눈회사 == "gpt" else
-                claude검수부르기(부분판, 그림목록, 작성표시, 출력폴더, 묶음번호=번호)
+                claude검수부르기(부분판, 그림목록, 작성표시, 출력폴더, 묶음번호=번호, api_allowed=API크레딧허용)
             )
             if 코드 != 0 or not 답글:
                 return 코드 if 코드 in (1, 3, 4) else 4
@@ -962,6 +1091,7 @@ def main(argv):
             raise SystemExit("쓰는 법: tools/지시문검수판.py 적기 <출력 폴더>")
         return 적기(argv[1])
     편, 고름, 꾸러미, 출력, 작성자, 눈 = None, None, None, None, None, None
+    API크레딧안씀 = False
     허용선택 = ("--판", "--꾸러미", "--출력", "--작성자") + (("--눈",) if argv[0] == "검수" else ())
     i = 1
     while i < len(argv):
@@ -970,6 +1100,9 @@ def main(argv):
             if i + 1 >= len(argv):
                 raise SystemExit(f"{a} 뒤에 값이 없다")
             v = argv[i + 1]
+            # 다음 인자가 다른 선택이면 값으로 삼키지 않는다(예: --출력 --API크레딧안씀)
+            if v.startswith("--"):
+                raise SystemExit(f"{a} 뒤에 값이 없다(다음 인자 {v}는 선택이다)")
             if a == "--판":
                 고름 = [s.strip() for s in v.split(",") if s.strip()]
             elif a == "--꾸러미":
@@ -981,6 +1114,9 @@ def main(argv):
             elif a == "--눈":
                 눈 = v
             i += 2
+        elif a == "--API크레딧안씀" and argv[0] == "검수":
+            API크레딧안씀 = True
+            i += 1
         elif a.startswith("--"):
             raise SystemExit(f"모르는 선택: {a}")
         elif 편 is None:
@@ -990,12 +1126,12 @@ def main(argv):
             raise SystemExit(f"편 폴더는 하나다: {a}")
     if not 편:
         raise SystemExit(
-            "쓰는 법: tools/지시문검수판.py 검수 <편 폴더> [--작성자 <claude|gemini|gpt>] [--눈 <gpt|claude>] [--판 C3,C5] [--꾸러미 <폴더>] [--출력 <폴더>]"
+            "쓰는 법: tools/지시문검수판.py 검수 <편 폴더> [--작성자 <claude|gemini|gpt>] [--눈 <gpt|claude>] [--판 C3,C5] [--꾸러미 <폴더>] [--출력 <폴더>] [--API크레딧안씀]"
             if argv[0] == "검수" else
             "쓰는 법: tools/지시문검수판.py 판 <편 폴더> [--작성자 <claude|gemini|gpt>] [--판 C3,C5] [--꾸러미 <폴더>] [--출력 <폴더>]"
         )
     if argv[0] == "검수":
-        return 검수돌리기(편, 작성자, 눈, 고름, 꾸러미, 출력)
+        return 검수돌리기(편, 작성자, 눈, 고름, 꾸러미, 출력, API크레딧허용=not API크레딧안씀)
     판짓기(편, 고름, 꾸러미, 출력, 작성자=작성자)
     return 0
 
