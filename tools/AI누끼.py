@@ -22,7 +22,9 @@
      ⇒ **마스코트 굽기의 뒤처리는 이 도구가 기본이다.** 흰배경걷기는 어두운 몸(까몽)에만 쓴다.
 
 사용:
-  python tools/AI누끼.py <원본.png> [--출력 <경로>] [--크기 4096]
+  python tools/AI누끼.py <원본.png> [--출력 <경로>] [--크기 4096] [--허깅페이스]
+  --허깅페이스: 우리 비공개 Space q121235/synk-media-studio(BiRefNet_HR)를 먼저 부르고, 몫 밖 · 실패면 아래 rembg로 저절로 넘어간다
+               (12-04 — 기본은 예전 그대로 로컬 rembg만. 한도는 tools/허깅페이스.py가 지킨다).
   (모듈로) from AI누끼 import 세션, 걷기 ; im = 걷기(PIL이미지, 세션())
 """
 import argparse
@@ -56,15 +58,50 @@ def 걷기(im, 세션값, 긴변=0):
     return remove(im, session=세션값)
 
 
+def _허깅페이스모듈():
+    if '허깅페이스' not in sys.modules:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('허깅페이스', os.path.join(os.path.dirname(os.path.abspath(__file__)), '허깅페이스.py'))
+        모듈 = importlib.util.module_from_spec(spec)
+        sys.modules['허깅페이스'] = 모듈
+        try:
+            spec.loader.exec_module(모듈)
+        except BaseException:
+            sys.modules.pop('허깅페이스', None)
+            raise
+    return sys.modules['허깅페이스']
+
+
+def 허깅페이스로걷기(입력, 출력, 긴변=0):
+    """우리 비공개 미디어 Space(/remove_bg)로 한 장. 되면 RGBA 이미지, 몫 밖 · 실패면 None(까닭은 stderr)."""
+    try:
+        hf = _허깅페이스모듈()
+        hf._누끼space한장(입력, 출력, 해상도=1024 if (긴변 and 긴변 <= 1024) else 2048, 메모=f'AI누끼 {os.path.basename(입력)}')
+        with Image.open(출력) as 원본:
+            out = 원본.convert('RGBA')
+        if 긴변 > 0 and max(out.size) > 긴변:      # Space는 처리 해상도만 받고 원본 크기로 돌려준다 — --크기는 여기서 지킨다
+            out.thumbnail((긴변, 긴변), Image.LANCZOS)
+            out.save(출력)
+        return out
+    except BaseException as e:  # noqa: BLE001 — 한도 · 멈춤 · Space 실패 · 로그인 없음 모두 로컬로
+        if isinstance(e, KeyboardInterrupt):
+            raise
+        print(f'허깅페이스 누끼 못 함 — 로컬 rembg로: {type(e).__name__}: {str(e)[:200]}', file=sys.stderr)
+        return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('입력')
     ap.add_argument('--출력', help='기본 = <이름>_누끼.png')
     ap.add_argument('--크기', type=int, default=0, help='긴 변 최대(px). 0 = 원본 그대로')
+    ap.add_argument('--허깅페이스', action='store_true', help='우리 비공개 Space BiRefNet_HR 먼저, 몫 밖 · 실패면 로컬 rembg')
     a = ap.parse_args()
     출력 = a.출력 or (a.입력[:-4] + '_누끼.png')
-    s = 세션()
-    out = 걷기(Image.open(a.입력), s, a.크기)
+    out = 허깅페이스로걷기(a.입력, 출력, a.크기) if a.허깅페이스 else None
+    if out is None:
+        s = 세션()
+        out = 걷기(Image.open(a.입력), s, a.크기)
     out.save(출력)
     import numpy as np
     물건몫 = (np.asarray(out.getchannel('A')) > 128).mean() * 100

@@ -46,7 +46,8 @@
 | 허깅페이스 PRO | q121235(월 $9) | ZeroGPU 하루 2,400초, 선불 잔액 $2 | 몫이 모자라면 도구가 부르지 않는다. Jobs와 충전은 금액을 들고 여쭌다 | [허깅페이스](#허깅페이스) |
 | 일레븐랩스 Creator | unmet23(월 $22, 12-04 갱신) | 새 배역 v4, 소리 · 받아쓰기 · 더빙 · 효과음 | 월정액 안이면 묻지 않고 쓴 양만 보고한다 | [일레븐랩스](#일레븐랩스) |
 | Google Drive 두 계정 | 둘 다 Ultra 20x 30TB다(11-26 읽음). 77yuhbs는 1.85TB(Drive 1.55TB · 포토 310GB), unmet23은 489GB를 쓴다. unmet23은 11-26 Ultra 결제로 30TB가 됐다 | 77yuhbs는 새 대용량 원본(`SYNK_원본창고`) · 복원 꾸러미, unmet23은 옛 PC 백업 · 금고 두 번째 사본 · 업무 문서 | 77yuhbs로 옮기기는 11-25에 그만두었다. 자료는 unmet23에 그대로 있다 | [옮기기 트랙](_ops/트랙.md) |
-| 그록(12-05까지 Ultra → Premium 전환) | unmet23(구글 로그인). Google Play 구독이고 Ultra(월 ₩295,000)는 해지돼 12-05까지만 쓴다. 그 뒤에는 그록봇이 들어 있는 **Premium(월 ₩45,000)**으로 바꾼다(12-03 유호님, 12-01의 Plus 결정을 바꿈) | 고정 수집 셋 중 하나(12-03). 같은 날 옛 일(X 읽기 `엑스.js`, 그록봇 루틴, 기본 봇의 먼저 연락)을 모두 비웠고, 새로 맡길 루틴은 수집을 다시 짜는 Claude 세션이 정해 건다 | 12-05 전에 Android 앱(Google Play)에서 Premium으로 바꾸기만 유호님 차례다(12-03 「그록은 프리미엄으로 변경하려고 해」). 그록봇의 새 일은 수집 재편에서 정한다 | [그록](#그록) |
+| 그록(12-05까지 Ultra → Premium 전환) | unmet23(구글 로그인). Google Play 구독이고 Ultra(월 ₩295,000)는 해지돼 12-05까지만 쓴다. 그 뒤에는 그록봇이 들어 있는 **Premium(월 ₩45,000)**으로 바꾼다(12-03 유호님, 12-01의 Plus 결정을 바꿈) | 고정 수집 셋 중 하나(12-03). 같은 날 옛 일(X 읽기 `엑스.js`, 그록봇 루틴, 기본 봇의 먼저 연락)을 모두 비웠고, 새로 맡길 루틴은 수집을 다시 짜는 Claude 세션이 정해 건다 | 12-05 전에 Android 앱(Google Play)에서 Premium으로 바꾸기만 유호님 차례다(12-03 「그록은 프리미엄으로 변경하려고 해」). 수집 서버는 그록봇이 아니라 grok CLI로 부른다(12-04, 그록봇 결과는 봇 대화 · X · Slack에만 남아 서버가 받아 쌓을 수 없다) | [그록](#그록) |
+| Muse Code(Meta) Power Usage 구독 | 계정 라벨 `muse1` 하나(메일은 어디에도 적지 않는다). 유호님이 결제하셨고 **12-22 만료**다. `muse-wonder`는 이 계정에 막혀 있고 `muse-spark-1.3` · `muse-spark-1.2` · `ember-1.0`은 된다 | 수집 서버 넷째 줄 Muse(공모 · 정보 공식 게시판 훑기, 라디오 소재). 로그인 파일은 서버 muse 줄 사용자 자리에만 있다. 11-23 「뮤즈 자동 호출 모두 끔」은 이 줄에 한해 12-04 유호님 말씀으로 바뀌었다 | 몫이 차면 줄이 풀림 시각까지 쉰다. 12-22 뒤 다른 계정으로 결제하시면 서버에서 같은 라벨로 다시 로그인만 하면 되고(승인은 유호님), 줄은 로그인 파일이 바뀐 것을 보고 저절로 다시 돈다. 새 결제는 여쭌다 | [수집 서버 설계](수집서버_24시간_설계.md) 6-1 · 6-10 |
 | 코랩 | 77yuhbs | 한국 계정은 유료 코랩이 닫혀 있다(11-14 다시 확인) | — | [코랩](#코랩) |
 | 회사 서버 Google Cloud 결제 | 77yuhbs 결제 계정(11-25부터, 개발자 프로그램 월 크레딧이 먼저 쓰임). 확인한 계정 가운데 열린 Google Cloud 결제 계정은 77yuhbs와 unmet23 둘이고(unmet25 · founder는 보지 못함), unmet27 결제 계정은 폐쇄했다 | 회사 VM · Vertex · PATH 미디어 | 이 결제 계정은 프로젝트 5개까지만 연결된다 | [결정](_ops/결정.md) 11-25 |
 
@@ -169,8 +170,14 @@ Fable로 검수할 때는 **5.2(`claude-fable-5-2`)**로만 부른다(2026-11-11
 
 ## 허깅페이스
 
-- **계정 `q121235`(PRO 월 $9, 자동 충전 끔):** ZeroGPU 일 2,400초(40분, `xlarge` 2배)와 월 $2 선불 잔액. `python -X utf8 tools/허깅페이스.py 한도|목소리떼기|받아쓰기|블렌더렌더`로 남은 몫을 지키며 부른다(남의 Space는 `--남에게보내도됨` 필수, 얼굴·고객·학생 자료 업로드 금지, Jobs 유료 GPU는 사전 승인).
-- **허깅페이스 먼저 쓰는 보조 일:** 목소리 떼기(`bs-roformer`), 글만 받아쓰기(`whisper-large-v3`), 묶음 블렌더 렌더(`blender-render-studio`). Space 목록은 `tools/lib/허깅페이스_space.json`, 전체 실측 표는 [경과 보관](_ops/보관/AI_계정과_크레딧_경과기록.md#허깅페이스)에 있다.
+- **계정 `q121235`(PRO 월 $9, 자동 충전 끔):** ZeroGPU 일 2,400초(40분, `xlarge` 2배), 월 $2 선불 잔액(Inference Providers · Jobs · 넘침 공용), ZeroGPU Space 10개(현재 활성 5/10, 옛 Space 5개 무손실 `PAUSED`), 비공개 저장소 1TB. `python -X utf8 tools/허깅페이스.py 한도|목소리떼기|받아쓰기|블렌더렌더|화자분리|누끼|업스케일|추론|보관|스페이스상태`로 남은 몫과 월 상한($1.80, 절대 최대 $2.00)을 지키며 부른다(남의 Space와 우리 공개 Space는 `--남에게보내도됨` 필수, 얼굴·고객·학생 자료 업로드 금지, Jobs 유료 GPU는 사전 승인).
+- **허깅페이스 먼저 쓰는 일과 전용 Space(2026-12-04 전면 활용 개편):**
+  - 보조 일: 목소리 떼기(`bs-roformer`, `tools/노래검수.py --남에게보내도됨` 연동), 글만 받아쓰기(`whisper-large-v3`), 묶음 블렌더 렌더(`blender-render-studio`).
+  - 비공개 전용 Space(ZeroGPU): ① `q121235/synk-audio-diarize`(MIT `whisper-large-v3-turbo` + Apache 2.0 `wav2vec2-base-superb-sv`, 한국어 지정 · 2~4인 화자 분리 · F0 좌우 파형 고정 `host_left`/`host_right` · `.srt`/JSON — `synkbrief` 롱폼 라디오용), ② `q121235/synk-media-studio`(MIT `BiRefNet_HR` 고정밀 누끼 · 스튜디오 컷 + Apache 2.0 `Swin2SR` 4배/2배 확대, `tools/AI누끼.py --허깅페이스` 연동), ③ 기존 `pulse-lora-render` · `me2-longcat-turbo`.
+  - 공개 체험 Space(ZeroGPU): `q121235/synk-bg-studio`(MIT `BiRefNet`, `yuhobuilds` 구독자용 한국어 무료 사진 배경 1초 지우기 스튜디오, 방문자 무료 몫으로 동작 · 임시 파일 최대 5분 내 자동 삭제).
+  - 월 $2 Inference Providers: `tools/lib/허깅페이스추론.py` · `tools/lib/허깅페이스추론.js`(Python · Node 공용 장부 `%LOCALAPPDATA%/synk/허깅페이스/추론장부.jsonl`, 등록 프리셋만 허용, 월 상한 $1.80 · 402/넘침 자동 차단).
+  - 1TB 비공개 저장소: `tools/lib/허깅페이스보관.py`로 3D 블렌더 에셋(`q121235/synk-studio-assets`)과 PULSE AI 가상 모델 정본 LoRA(`q121235/pulse-idol-loras`)를 해시 대조 동기화(실존 인물·유호님 LoRA·비밀 파일·ZIP 내부 민감 엔트리 하드 차단).
+  - Space 목록은 `tools/lib/허깅페이스_space.json`, 전체 경과는 [경과 보관](_ops/보관/AI_계정과_크레딧_경과기록.md#허깅페이스)에 있다.
 
 ## 코랩
 

@@ -1,0 +1,10 @@
+torch==2.9.1
+torchvision
+transformers>=4.46.0,<5.0.0
+timm
+kornia
+einops
+scipy
+scikit-image
+numpy>=1.26.0,<2.3.0
+Pillow>=10.0.0

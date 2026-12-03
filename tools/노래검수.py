@@ -5,8 +5,11 @@
 곳의 초)를 만든다. 이 도구의 판정을 거르는 데 쓰기 전에 `맞혀보기`로 이미 판정이 있는 곡을 맞히는지부터 본다(준비안 「기계 검수는
 먼저 정답으로 맞혀 본다」) — 맞혀 본 결과와 믿어도 되는 칸 · 안 되는 칸은 docs/마케팅/LAB_리듬한국어_준비_20261110/노래검수_맞혀보기.md.
 
-  python -X utf8 tools/노래검수.py 떼기 <낼 폴더> <곡…>
-      목소리만 뗀다(Demucs htdemucs_ft, GPU 줄 `synk-vendor/_공용차례/차례.py gpu 돌리기`로 선다) → <이름>_목소리.wav · <이름>_바탕.wav.
+  python -X utf8 tools/노래검수.py 떼기 <낼 폴더> <곡…> [--남에게보내도됨] [--로컬만]
+      목소리만 뗀다 → <이름>_목소리.wav · <이름>_바탕.wav. 기본은 로컬 Demucs htdemucs_ft(GPU 줄 `synk-vendor/_공용차례/차례.py gpu 돌리기`).
+      --남에게보내도됨을 줄 때만 남의 공개 Space인 허깅페이스 BS-RoFormer를 먼저 부른다 — 실존 인물 · 고객 · 학생
+      소리가 아닌 곡에만 준다(경로에 그런 낱말이 있으면 그래도 로컬). 실패 · 몫 밖이거나 목소리 갈래가 −32dBFS 아래로 비고 바탕이
+      −25dBFS 넘게 소리 나는 곡은 로컬로 다시 뗀다. --로컬만 또는 SYNK_HF_DISABLE=1이면 늘 로컬. `재기`도 같은 깃발을 받는다.
   python -X utf8 tools/노래검수.py 재기 <곡> --후보 <후보.json> --밖 <폴더> [--목소리 <wav> --바탕 <wav>] [--귀 scribe,gemini]
                                        [--구간 <시작초> <끝초>] [--이름 <보고 이름>] [--끊어 <줄 번호…>]
       한 곡을 잰다 → <밖>/<이름>.검수.json · <이름>.보고.md. 목소리 · 바탕을 안 주면 <밖>/떼기/에서 찾고 없으면 떼기부터 한다.
@@ -29,6 +32,7 @@
 """
 import argparse
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -36,7 +40,9 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 import uuid
@@ -77,18 +83,214 @@ def wav_bytes(x, sr=SR):
     return buf.getvalue()
 
 
-def separate(out_dir, inputs):
-    """Demucs로 목소리 · 바탕을 뗀다 — GPU 줄에 서서. 이미 있으면 건너뛴다."""
+VOICE_SILENT_DBFS = -32.0   # 목소리 갈래 최고가 이 아래면 사실상 무음
+BG_LOUD_DBFS = -25.0        # 바탕 갈래 최고가 이 위면 소리가 있다
+
+
+def _hf_module():
+    """tools/허깅페이스.py — 노래검수가 직접 부를 때만 읽는다."""
+    if '허깅페이스' not in sys.modules:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('허깅페이스', str(Path(__file__).resolve().parent / '허깅페이스.py'))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules['허깅페이스'] = mod
+        try:
+            spec.loader.exec_module(mod)
+        except BaseException:
+            sys.modules.pop('허깅페이스', None)
+            raise
+    return sys.modules['허깅페이스']
+
+
+def _env_on(name):
+    return str(os.environ.get(name, '')).strip().lower() not in ('', '0', 'false', 'no', 'off')
+
+
+def _hf_disabled():
+    return _env_on('SYNK_HF_DISABLE')
+
+
+PRIVATE_WORDS = ('yuho', '유호', '학생', 'student', '고객', 'customer', '녹음', '실사', '실존')
+
+
+def _private_path(path):
+    """실존 인물 · 학생 · 고객 소리로 보이는 경로 — 밖으로 보내지 않는다."""
+    text = unicodedata.normalize('NFC', f'{path} {Path(path).resolve()}').lower()
+    return any(w in text for w in PRIVATE_WORDS)
+
+
+def _engine_rows(out_dir):
+    try:
+        rows = json.loads((Path(out_dir) / '떼기기록.json').read_text(encoding='utf-8'))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
+@contextlib.contextmanager
+def _record_lock(out_dir, wait=30):
+    """떼기기록.lock — 여러 세션이 같은 기록에 이을 때 줄이 사라지지 않게. 60초 넘은 잠금은 주인이 죽은 것으로 보고 걷는다."""
+    lock, gc = Path(out_dir) / '떼기기록.lock', Path(out_dir) / '떼기기록.lock.gc'
+    mark, end = f'{os.getpid()}.{uuid.uuid4().hex}', time.time() + wait
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, mark.encode())
+            os.close(fd)
+            break
+        except (FileExistsError, PermissionError):      # 윈도에서 막 지워지는 이름은 PermissionError
+            pass
+        with contextlib.suppress(OSError):
+            if time.time() - lock.stat().st_mtime > 60:
+                try:
+                    os.mkdir(gc)                        # 청소는 하나만 — 맡은 뒤 다시 재어 남이 새로 잡은 잠금을 지우지 않는다
+                except FileExistsError:
+                    if time.time() - gc.stat().st_mtime > 30:
+                        os.rmdir(gc)
+                else:
+                    try:
+                        if time.time() - lock.stat().st_mtime > 60:
+                            lock.unlink()
+                    finally:
+                        os.rmdir(gc)
+        if time.time() > end:
+            raise TimeoutError(f'떼기 기록 잠금을 {wait}초 안에 못 얻었다: {lock}')
+        time.sleep(0.05)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            if lock.read_text(encoding='utf-8') == mark:
+                lock.unlink()
+
+
+def _record_engine(out_dir, songs, engine):
+    """tools/허깅페이스.py 목소리떼기와 같은 떼기기록.json에 잇는다."""
+    path = Path(out_dir) / '떼기기록.json'
+    now = time.strftime('%Y-%m-%dT%H:%M:%S%z')
+    with _record_lock(out_dir):
+        tmp = path.with_name(f'{path.name}.{os.getpid()}.tmp')
+        tmp.write_text(json.dumps(_engine_rows(out_dir) + [{'파일': str(p), '엔진': engine, '때': now} for p in songs], ensure_ascii=False, indent=1),
+                       encoding='utf-8')
+        os.replace(tmp, path)
+
+
+def separation_engine(voc):
+    """<이름>_목소리.wav를 뗀 엔진(옆의 떼기기록.json에서 그 곡의 마지막 줄). 기록이 없으면 None."""
+    stem = Path(voc).stem.removesuffix('_목소리')
+    return next((r.get('엔진') for r in reversed(_engine_rows(Path(voc).parent)) if Path(str(r.get('파일', ''))).stem == stem), None)
+
+
+def peak_dbfs(path):
+    x = load(path)
+    if not len(x):
+        return -120.0
+    return float(20 * np.log10(max(float(np.max(np.abs(x))), 1e-6)))
+
+
+def _vocal_went_to_bg(voc, acc):
+    """현장 노트 허깅페이스 11-11: BS-RoFormer가 AI 노래의 목소리를 바탕 쪽으로 보낸 판 — 목소리 −32dBFS 아래 · 바탕은 소리 있음."""
+    try:
+        return peak_dbfs(voc) < VOICE_SILENT_DBFS and peak_dbfs(acc) > BG_LOUD_DBFS
+    except Exception as e:  # 못 읽으면 다시 떼는 쪽으로
+        print(f'  떼기 결과를 못 읽어 로컬로 다시 뗀다({Path(voc).name}): {type(e).__name__}', file=sys.stderr)
+        return True
+
+
+def _demucs_local(out_dir, todo):
+    cmd = [sys.executable, '-X', 'utf8', str(QUEUE), 'gpu', '돌리기', f'노래검수-{os.getpid()}', 'LAB 노래 검수 — 목소리 떼기',
+           '--상한', '40', '--', str(DEMUCS_PY), '-X', 'utf8', str(DEMUCS_SCRIPT), str(out_dir), *map(str, todo), '--gpu']
+    r = subprocess.run(cmd, stdin=subprocess.DEVNULL)
+    if r.returncode:
+        raise SystemExit(f'목소리 떼기 실패(종료 {r.returncode})')
+
+
+LOCAL_ENGINE = '로컬 Demucs htdemucs_ft GPU'
+
+
+def _swap_pair(moves):
+    """[(새 파일, 있던 파일)]을 함께 바꾼다. 하나라도 못 바꾸면 모두 되돌려, 옛 것과 새 것이 섞인 쌍이 남지 않는다."""
+    backups, placed = [], []
+    try:
+        for _, old in moves:
+            if old.exists():
+                bak = old.with_name(f'{old.name}.bak.{os.getpid()}.{uuid.uuid4().hex[:6]}')
+                os.replace(old, bak)
+                backups.append((bak, old))
+        for new, old in moves:
+            os.replace(new, old)
+            placed.append(old)
+    except BaseException:
+        had = {old for _, old in backups}
+        for old in placed:
+            if old not in had:                          # 원래 없던 자리
+                with contextlib.suppress(OSError):
+                    old.unlink()
+        for bak, old in backups:
+            try:
+                os.replace(bak, old)
+            except OSError as e:
+                print(f'  되돌리지 못했다 — {bak.name}을 {old.name}으로 바꿔 둘 것: {type(e).__name__}', file=sys.stderr)
+        raise
+    for bak, _ in backups:
+        with contextlib.suppress(OSError):
+            bak.unlink()
+
+
+def _redo_local(out_dir, songs, pair):
+    """임시 폴더에서 로컬로 다시 떼고, 다 된 뒤에만 바꿔 넣는다 — 실패하면 있던 파일이 그대로 남는다."""
+    with tempfile.TemporaryDirectory(dir=out_dir, prefix='다시떼기-') as tmp:
+        _demucs_local(tmp, songs)
+        fresh = [(Path(tmp) / f.name, f) for p in songs for f in reversed(pair(p))]
+        missing = [a.name for a, _ in fresh if not a.exists()]
+        if missing:
+            raise SystemExit(f'목소리 떼기 결과가 없다: {", ".join(missing)}')
+        for p in songs:
+            _swap_pair([(Path(tmp) / f.name, f) for f in pair(p)])
+            _record_engine(out_dir, [p], LOCAL_ENGINE)
+
+
+def separate(out_dir, inputs, local_only=False, allow_external=False):
+    """목소리 · 바탕을 뗀다. 이미 있으면 건너뛴다.
+    기본은 로컬 Demucs(GPU 줄). allow_external이면 허깅페이스 BS-RoFormer(남의 공개 Space) 먼저 — 경로에 실존 인물 · 학생 · 고객
+    낱말이 있는 곡은 그래도 로컬로만 뗀다. 허깅페이스가 목소리를 바탕으로 보낸 곡은 로컬로 다시 뗀다(지난번에 못 고친 것도)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    todo = [p for p in inputs if not (out_dir / f'{Path(p).stem}_목소리.wav').exists()]
-    if todo:
-        cmd = [sys.executable, '-X', 'utf8', str(QUEUE), 'gpu', '돌리기', f'노래검수-{os.getpid()}', 'LAB 노래 검수 — 목소리 떼기',
-               '--상한', '40', '--', str(DEMUCS_PY), '-X', 'utf8', str(DEMUCS_SCRIPT), str(out_dir), *map(str, todo), '--gpu']
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL)
-        if r.returncode:
-            raise SystemExit(f'목소리 떼기 실패(종료 {r.returncode})')
-    return {Path(p).stem: (out_dir / f'{Path(p).stem}_목소리.wav', out_dir / f'{Path(p).stem}_바탕.wav') for p in inputs}
+    pair = lambda p: (out_dir / f'{Path(p).stem}_목소리.wav', out_dir / f'{Path(p).stem}_바탕.wav')
+    local = [p for p in inputs if not pair(p)[0].exists()]
+    external = []
+    if allow_external and not local_only and not _hf_disabled():
+        external = [p for p in local if not _private_path(p)]
+        if len(external) < len(local):
+            print(f'  실존 인물 · 학생 · 고객 낱말이 있는 {len(local) - len(external)}곡은 밖으로 보내지 않고 로컬로 뗀다', file=sys.stderr)
+    engines = {}
+    if external:
+        try:
+            out = _hf_module().목소리떼기(out_dir, external, 남에게보내도됨=True, 메모='노래검수')
+            engines = {str(x.get('파일')): str(x.get('엔진', '')) for x in out.get('결과', [])}
+        except BaseException as e:  # noqa: BLE001 — 허깅페이스 쪽이 무슨 일로 죽어도 로컬로 잇는다(SystemExit 포함)
+            if isinstance(e, KeyboardInterrupt):
+                raise
+            print(f'  허깅페이스 떼기 실패 — 로컬 Demucs로: {type(e).__name__}: {str(e)[:200]}', file=sys.stderr)
+        done = [p for p in external if all(f.exists() for f in pair(p)) and '실패' not in engines.get(str(p), '')]
+        local = [p for p in local if p not in done]
+        unknown = [p for p in done if not engines.get(str(p))]      # 도중에 죽어 기록을 못 남긴 곡
+        if unknown:
+            engines.update({str(p): '허깅페이스 BS-RoFormer' for p in unknown})
+            _record_engine(out_dir, unknown, '허깅페이스 BS-RoFormer')
+    if local:
+        _demucs_local(out_dir, local)
+        _record_engine(out_dir, local, LOCAL_ENGINE)
+    redo = []
+    for p in inputs:
+        v, b = pair(p)
+        engine = engines.get(str(p)) or separation_engine(v) or ''
+        if p not in local and engine.startswith('허깅페이스') and _vocal_went_to_bg(v, b):
+            print(f'  {Path(p).name}: 허깅페이스 목소리 갈래가 비었다(바탕으로 감) — 로컬 Demucs로 다시 뗀다', file=sys.stderr)
+            redo.append(p)
+    if redo:
+        _redo_local(out_dir, redo, pair)
+    return {Path(p).stem: pair(p) for p in inputs}
 
 
 # ── 박자 눈금(바탕 갈래) ──────────────────────────────────────────────
@@ -382,12 +584,13 @@ EARS = {'scribe': ear_scribe, 'gemini': ear_gemini}
 
 # ── 재기 ──────────────────────────────────────────────────────────────
 
-def measure(song, cand, out_dir, voc=None, acc=None, ears=('scribe', 'gemini'), span=None, name=None, chopped_lines=None):
+def measure(song, cand, out_dir, voc=None, acc=None, ears=('scribe', 'gemini'), span=None, name=None, chopped_lines=None,
+            local_only=False, allow_external=False):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     name = name or Path(song).stem
     if not voc:
-        voc, acc = separate(out_dir / '떼기', [song])[Path(song).stem]
+        voc, acc = separate(out_dir / '떼기', [song], local_only=local_only, allow_external=allow_external)[Path(song).stem]
     v, a = load(voc), load(acc)
     t_from, t_to = span if span else (0.0, len(v) / SR)
     grid = beat_grid(a[int(t_from * SR):int(t_to * SR)] if span else a)
@@ -527,7 +730,7 @@ def measure(song, cand, out_dir, voc=None, acc=None, ears=('scribe', 'gemini'), 
     checks = [r for r in rows if r['판정'] == '확인']
     hangul_rows = [r for r in rows if HANGUL.match(r['음절'])]
     ear_acc = {e: round(sum(1 for r in rows if r['들림'].get(e) == r['음절']) / max(total, 1), 3) for e in live}
-    summary = {'이름': name, '곡': str(song), '후보': cand.get('id'), '길이': round(len(v) / SR, 2), **grid,
+    summary = {'이름': name, '곡': str(song), '분리엔진': separation_engine(voc), '후보': cand.get('id'), '길이': round(len(v) / SR, 2), **grid,
                '가사 음절': total, '한글 음절': len(hangul_rows), '통과': passed, '확인': len(checks), '걸림': len(flagged),
                '가사에 없는 소리': len(extras), '귀': live, '귀마다 맞게 들음': ear_acc,
                '못 들은 귀': {e: next((r.get(e + '_못들음') for r in piece_rows if r.get(e + '_못들음')), None) for e in ears if e not in live},
@@ -536,7 +739,7 @@ def measure(song, cand, out_dir, voc=None, acc=None, ears=('scribe', 'gemini'), 
     summary['알아듣기 어려운 조각'] = sum(1 for r in piece_counts if r.get('판정') == '알아듣기 어려움')
     ratios = [r['알아들은비율'] for r in piece_counts if r.get('알아들은비율') is not None]
     summary['알아들은 비율 중앙'] = round(float(np.median(ratios)), 2) if ratios else None
-    result = {'요약': summary, '음절': rows, '가사에 없는 소리': extras, '조각': piece_rows, '조각 셈': piece_counts, '음절 시작': onsets, '덩어리': merged}
+    result = {'분리엔진': summary['분리엔진'], '요약': summary, '음절': rows, '가사에 없는 소리': extras, '조각': piece_rows, '조각 셈': piece_counts, '음절 시작': onsets, '덩어리': merged}
     (out_dir / f'{name}.검수.json').write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding='utf-8')
     (out_dir / f'{name}.보고.md').write_text(report_md(result), encoding='utf-8')
     return result
@@ -685,6 +888,8 @@ def main():
     p = sub.add_parser('떼기')
     p.add_argument('out')
     p.add_argument('songs', nargs='+')
+    p.add_argument('--로컬만', action='store_true', help='허깅페이스를 부르지 않고 로컬 Demucs로만')
+    p.add_argument('--남에게보내도됨', action='store_true', help='남의 공개 Space(BS-RoFormer)로 먼저 뗀다 — 실존 인물 · 고객 · 학생 소리가 아닐 때만')
     p = sub.add_parser('재기')
     p.add_argument('song')
     p.add_argument('--후보', required=True)
@@ -695,6 +900,8 @@ def main():
     p.add_argument('--구간', nargs=2, type=float)
     p.add_argument('--이름')
     p.add_argument('--끊어', nargs='*', type=int)
+    p.add_argument('--로컬만', action='store_true', help='떼기를 허깅페이스 없이 로컬 Demucs로만')
+    p.add_argument('--남에게보내도됨', action='store_true', help='떼기를 남의 공개 Space(BS-RoFormer)로 먼저 — 실존 인물 · 고객 · 학생 소리가 아닐 때만')
     p = sub.add_parser('훅')
     p.add_argument('results', nargs='+', help='<이름>.검수.json 여럿(같은 메들리의 후보들)')
     p.add_argument('--첫줄', nargs='+', type=int, required=True, help='훅마다 첫 가사 줄 번호(카운트인 줄 포함)')
@@ -705,12 +912,14 @@ def main():
     p.add_argument('--밖', required=True)
     p.add_argument('--귀', default='scribe,gemini')
     a = ap.parse_args()
+    external = getattr(a, '남에게보내도됨', False)
     if a.cmd == '떼기':
-        for k, (v, b) in separate(a.out, a.songs).items():
+        for k, (v, b) in separate(a.out, a.songs, local_only=a.로컬만, allow_external=external).items():
             print(k, v, b)
     elif a.cmd == '재기':
         cand = json.loads(Path(a.후보).read_text(encoding='utf-8'))
-        res = measure(a.song, cand, a.밖, a.목소리, a.바탕, tuple(e for e in a.귀.split(',') if e), a.구간, a.이름, a.끊어)
+        res = measure(a.song, cand, a.밖, a.목소리, a.바탕, tuple(e for e in a.귀.split(',') if e), a.구간, a.이름, a.끊어,
+                      local_only=a.로컬만, allow_external=external)
         print(json.dumps(res['요약'], ensure_ascii=False, indent=1))
     elif a.cmd == '훅':
         table = {}

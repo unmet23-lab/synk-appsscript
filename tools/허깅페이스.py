@@ -28,6 +28,16 @@
          [--가로 1280 --세로 720 --샘플 64 --장당초 20 --묶음 4] [--허깅페이스최대 N] [--로컬만] [--cpu]
          → frame_000001.png …(Space와 로컬이 같은 설정 · 같은 이름), 엔진은 렌더기록.json. 몫이 모자랄 게 보이면 앞은 Space, 뒤는 로컬 동시에
          (--남에게보내도됨이 없으면 모두 로컬. 몫 밖 · 멈춤 · Space 두 번 잇단 실패면 남은 것만 로컬 — 떼기는 공용 GPU 줄로)
+  우리 비공개 Space(2026-12-04 — 우리 것이고 비공개인 것을 확인하면 --남에게보내도됨 없이 보낸다):
+  python -X utf8 tools/허깅페이스.py 화자분리 <오디오> [--출력폴더 폴더] [--언어 ko] [--화자수 2] [--화자라벨표시] [--로컬만] [--덮어쓰기] [--json]
+         → <출력폴더>/subtitles-<언어>.srt(출력폴더를 안 주면 원본 옆 <stem>.subtitles-<언어>.srt) · <stem>.diarize.json
+         (몫 밖 · 실패면 로컬 faster-whisper, 화자 하나 host_shared — 있던 결과는 --덮어쓰기 없이 덮지 않고 _2 · _3을 붙여 따로 둔다)
+  python -X utf8 tools/허깅페이스.py 누끼 <그림…> [--출력폴더 폴더] [--배경 transparent|white|cream|sky|gray]
+         [--비율 original|1:1|4:5|3:4] [--여백 10] [--해상도 2048] [--로컬만] [--json]   → <이름>_누끼.png (몫 밖이면 AI누끼.py)
+  python -X utf8 tools/허깅페이스.py 업스케일 <그림…> [--출력폴더 폴더] [--배율 4x|2x] [--json]   → <이름>_업스케일4x.png
+  python -X utf8 tools/허깅페이스.py 스페이스상태 [--json]
+  python -X utf8 tools/허깅페이스.py 추론 상태|모델|묻기|요약|분류|번역|풀기 …   (tools/lib/허깅페이스추론.py — 월 무료 몫 $1.80 상한)
+  python -X utf8 tools/허깅페이스.py 보관 목록|올리기|내려받기|동기화 …       (tools/lib/허깅페이스보관.py — 비공개 1TB, 기본 미리보기)
   python -X utf8 tools/허깅페이스.py 기록 [--날 2026-11-02]
   python -X utf8 tools/허깅페이스.py 풀기 --확인
   (모듈로) sys.path에 tools를 넣고 from 허깅페이스 import 지키며_부르기, 한도지키기, 한도읽기
@@ -130,22 +140,25 @@ def _시각(때: dt.datetime | None) -> str:
 # ── 예약 장부 ──────────────────────────────────────────────────────────
 
 @contextlib.contextmanager
-def _잠금(폴더: Path, 기다릴초: float = 15):
-    자물쇠 = 폴더 / '예약.lock'
+def _잠금(폴더: Path, 기다릴초: float = 15, 이름: str = '예약.lock'):
+    자물쇠 = 폴더 / 이름
     끝 = time.time() + 기다릴초
     while True:
         try:
             os.close(os.open(자물쇠, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
             break
-        except FileExistsError:
+        except (FileExistsError, PermissionError) as e:     # 윈도에서 막 지워지는 이름은 PermissionError
             try:
                 if time.time() - 자물쇠.stat().st_mtime > 60:   # 잠근 쪽이 죽었다
                     자물쇠.unlink(missing_ok=True)
                     continue
             except FileNotFoundError:
-                continue
+                if isinstance(e, FileExistsError):
+                    continue
+            except PermissionError:
+                pass
             if time.time() > 끝:
-                raise TimeoutError(f'예약 장부 잠금을 {기다릴초:.0f}초 안에 못 얻었다: {자물쇠}')
+                raise TimeoutError(f'장부 잠금을 {기다릴초:.0f}초 안에 못 얻었다: {자물쇠}')
             time.sleep(0.1)
     try:
         yield
@@ -232,6 +245,31 @@ def _내이름(토큰: str) -> str:
     return whoami(token=토큰)['name']
 
 
+def _space비공개인가(space: str, 토큰: str) -> bool:
+    """space_info의 private이 True일 때만 참(못 읽으면 거짓). 도중에 공개로 바뀔 수 있어 기억하지 않고 늘 다시 본다."""
+    try:
+        from huggingface_hub import HfApi
+        return HfApi(token=토큰).space_info(space).private is True
+    except Exception as e:  # noqa: BLE001
+        print(f'{space}가 비공개인지 못 읽었다: {type(e).__name__}', file=sys.stderr)
+        return False
+
+
+def _모듈읽기(이름: str, 경로: Path):
+    """파일에서 모듈을 한 번 읽는다. 읽다 죽으면 반쪽 모듈을 sys.modules에 남기지 않는다."""
+    if 이름 not in sys.modules:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(이름, str(경로))
+        모듈 = importlib.util.module_from_spec(spec)
+        sys.modules[이름] = 모듈
+        try:
+            spec.loader.exec_module(모듈)
+        except BaseException:
+            sys.modules.pop(이름, None)
+            raise
+    return sys.modules[이름]
+
+
 def _클라이언트만들기(space: str, 토큰: str, 받을곳: Path):
     import httpx
     from gradio_client import Client
@@ -316,8 +354,11 @@ def 지키며_부르기(space: str, api: str | None = None, 인자: list | None 
         raise ValueError(f'{space}의 예상초를 모른다 — `살펴보기 {space}`로 @spaces.GPU duration을 보고 --예상초로 준다')
 
     토큰 = _토큰()
-    if 파일이있나([인자, 이름인자]) and not 남에게보내도됨 and space.split('/')[0] != _내이름(토큰):
-        raise PermissionError(f'남의 Space({space})에 파일을 보낸다 — 유호님 얼굴 · 고객 · 학생 자료가 아닌지 보고 --남에게보내도됨을 준다')
+    if 파일이있나([인자, 이름인자]) and not 남에게보내도됨:
+        if space.split('/')[0] != _내이름(토큰):
+            raise PermissionError(f'남의 Space({space})에 파일을 보낸다 — 유호님 얼굴 · 고객 · 학생 자료가 아닌지 보고 --남에게보내도됨을 준다')
+        if not _space비공개인가(space, 토큰):
+            raise PermissionError(f'우리 Space({space})지만 비공개인 것을 확인하지 못했다 — 파일을 보내지 않는다(보내도 되는 자료면 --남에게보내도됨)')
     차례인자, 이름인자 = 파일풀기(인자), 파일풀기(이름인자)   # 없는 파일은 예약 전에 걸러 낸다
 
     받을곳 = Path(받을곳) if 받을곳 else Path.cwd() / '.tmp' / '허깅페이스' / dt.datetime.now(KST).strftime('%Y%m%d-%H%M%S')
@@ -465,23 +506,18 @@ def 목소리떼기(출력폴더, 입력들: list, 로컬만=False, cpu=False, �
         엔진 = '로컬 Demucs htdemucs_ft' + (' CPU' if cpu else ' GPU')
         해냄 += [{'파일': str(x), '엔진': 엔진 if 코드 == 0 else f'{엔진} 실패(코드 {코드})'} for x in 남음]
     기록파일 = 출력폴더 / '떼기기록.json'
-    try:
-        옛 = json.loads(기록파일.read_text(encoding='utf-8'))
-    except (FileNotFoundError, json.JSONDecodeError):
-        옛 = []
-    _json쓰기(기록파일, 옛 + [{**x, '때': dt.datetime.now(KST).isoformat(timespec='seconds')} for x in 해냄])
+    with _잠금(출력폴더, 30, '떼기기록.lock'):        # 노래검수.py와 같은 잠금
+        try:
+            옛 = json.loads(기록파일.read_text(encoding='utf-8'))
+        except (FileNotFoundError, json.JSONDecodeError):
+            옛 = []
+        _json쓰기(기록파일, 옛 + [{**x, '때': dt.datetime.now(KST).isoformat(timespec='seconds')} for x in 해냄])
     return {'결과': 해냄, '로컬로간까닭': 까닭 if 남음 else '', '코드': 코드}
 
 
 def _받아쓰기장치():
     """tools/lib/받아쓰기장치.py — faster-whisper를 GPU 먼저(공용 GPU 줄이 비었을 때), 안 되면 CPU로 연다."""
-    if '받아쓰기장치' not in sys.modules:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('받아쓰기장치', str(여기 / 'lib' / '받아쓰기장치.py'))
-        모듈 = importlib.util.module_from_spec(spec)
-        sys.modules['받아쓰기장치'] = 모듈
-        spec.loader.exec_module(모듈)
-    return sys.modules['받아쓰기장치']
+    return _모듈읽기('받아쓰기장치', 여기 / 'lib' / '받아쓰기장치.py')
 
 
 def _로컬받아쓰기(파일들: list, 언어: str | None, 모델: str = 'large-v3', cpu: bool = False) -> list:
@@ -695,6 +731,420 @@ def 블렌더렌더(장면, 출력폴더, 프레임: list, 가로=1280, 세로=7
             '로컬로간까닭': 까닭, '코드': 0 if not 빠짐 else 1}
 
 
+# ── 우리 비공개 Space(2026-12-04): 화자 분리 · 누끼 · 업스케일 ─────────────
+# 지키며_부르기가 주인과 비공개를 보고 --남에게보내도됨 없이 보낸다. 인자 꼴은 Space app.py와 맞춰 아래 한 곳에만 둔다.
+
+화자분리space = 'q121235/synk-audio-diarize'
+미디어space = 'q121235/synk-media-studio'
+누끼배경색 = {'white': (255, 255, 255), 'cream': (246, 241, 231), 'sky': (227, 238, 249), 'gray': (237, 237, 237)}
+누끼비율 = {'original': None, '1:1': (1, 1), '4:5': (4, 5), '3:4': (3, 4), '16:9': (16, 9), '9:16': (9, 16)}
+
+
+def _소리길이(파일) -> float | None:
+    import subprocess
+    try:
+        r = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(파일)],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+        return float(r.stdout.strip())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def 화자분리예상초(길이: float | None) -> int:
+    if not 길이 or 길이 <= 0:
+        return 180
+    return min(300, max(60, int(길이 * 0.3) + 45))
+
+
+def _결과파일들(값) -> list:
+    """gradio 결과(글 · 튜플 · dict{'path'|'name'|'value'})에서 있는 파일 경로를 차례로 뽑는다."""
+    out = []
+    if isinstance(값, (list, tuple)):
+        for v in 값:
+            out += _결과파일들(v)
+    elif isinstance(값, dict):
+        for k in ('path', 'name', 'value', 'url'):
+            if isinstance(값.get(k), str) and Path(값[k]).is_file():
+                out.append(Path(값[k]))
+                break
+    elif isinstance(값, (str, Path)):
+        with contextlib.suppress(OSError, ValueError):
+            if len(str(값)) < 1024 and Path(값).is_file():
+                out.append(Path(값))
+    return out
+
+
+def _srt시각(초: float) -> str:
+    ms = int(round(max(0.0, float(초)) * 1000))
+    return f'{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}'
+
+
+def srt만들기(조각들: list, 화자라벨표시: bool = False) -> str:
+    줄 = []
+    for i, s in enumerate([x for x in 조각들 if str(x.get('text', '')).strip()], 1):
+        글 = str(s['text']).strip()
+        if 화자라벨표시 and s.get('speaker'):
+            글 = f'[{s["speaker"]}] {글}'
+        줄.append(f'{i}\n{_srt시각(s["start"])} --> {_srt시각(s["end"])}\n{글}\n')
+    return '\n'.join(줄)
+
+
+# 화자로 볼 머리말만 — [박수] · [음악] 같은 지문은 대사 글에 그대로 둔다
+화자라벨꼴 = re.compile(r'^\[((?:진행자|화자)\s*\d+|speaker[ _]?\d+|host_(?:left|right|shared|other_\d+))\]\s*(\S.*)$', re.I | re.S)
+
+
+def srt풀기(글: str) -> list:
+    out = []
+    for 덩이 in re.split(r'\r?\n\s*\r?\n', 글.strip()):
+        m = re.search(r'(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)\s*\r?\n(.*)', 덩이, re.S)
+        if not m:
+            continue
+        g = [int(x) for x in m.groups()[:8]]
+        글줄 = m.group(9).strip()
+        화자 = None
+        라벨 = 화자라벨꼴.match(글줄)
+        if 라벨:
+            화자, 글줄 = 라벨.group(1), 라벨.group(2)
+        out.append({'start': g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000,
+                    'end': g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000, 'speaker': 화자, 'text': 글줄})
+    return out
+
+
+def _조각정리(값) -> list:
+    """Space JSON(dict{'segments'} · 조각 목록)을 [{start, end, speaker, text, ...}]로."""
+    if isinstance(값, str):
+        with contextlib.suppress(json.JSONDecodeError):
+            값 = json.loads(값)
+    if isinstance(값, dict):
+        값 = 값.get('segments') or 값.get('조각') or 값.get('세그먼트') or []
+    if not isinstance(값, list):
+        return []
+    out = []
+    for x in 값:
+        if not isinstance(x, dict):
+            continue
+        시작 = x.get('start', x.get('시작'))
+        끝 = x.get('end', x.get('끝'))
+        if 시작 is None or 끝 is None:
+            continue
+        항목 = {'start': round(float(시작), 3), 'end': round(float(끝), 3),
+                'speaker': x.get('speaker', x.get('화자')) or 'SPEAKER_00', 'text': str(x.get('text', x.get('글', ''))).strip()}
+        for k in ('host_slot', 'label', 'words'):
+            if k in x and x[k] is not None:
+                항목[k] = x[k]
+        out.append(항목)
+    return out
+
+
+def _space화자분리(wav: Path, 언어: str, 화자수: int, 예상초: int, 받을곳: Path, 메모: str, 화자라벨표시: bool = False) -> tuple[list, dict]:
+    out = 지키며_부르기(화자분리space, api='/diarize', 인자=[{'$파일': str(wav)}, 언어, int(화자수), bool(화자라벨표시)],
+                    예상초=예상초, 받을곳=받을곳, 메모=메모)
+    결과 = out['결과']
+    조각, 메타, 빈답 = [], {}, False
+    후보들 = list(결과) if isinstance(결과, (list, tuple)) else [결과]
+    for v in 후보들:                                    # JSON(파일 · dict · 글) 먼저
+        원본 = None
+        if isinstance(v, dict) and not _결과파일들(v):
+            원본 = v
+        elif _결과파일들(v) and _결과파일들(v)[0].suffix.lower() == '.json':
+            with contextlib.suppress(json.JSONDecodeError):
+                원본 = json.loads(_결과파일들(v)[0].read_text(encoding='utf-8'))
+        elif isinstance(v, str) and v.lstrip().startswith(('{', '[')):
+            with contextlib.suppress(json.JSONDecodeError):
+                원본 = json.loads(v)
+        elif isinstance(v, list) and not _결과파일들(v):
+            원본 = v
+        if 원본 is not None:
+            조각 = _조각정리(원본)
+            if isinstance(원본, dict):
+                빈답 = 빈답 or any(원본.get(k) == [] for k in ('segments', '조각', '세그먼트'))
+                for k in ('speaker_mode', 'speakers', 'asr_model', 'sv_model', 'srt'):
+                    if k in 원본:
+                        메타[k] = 원본[k]
+        if 조각:
+            break
+    if not 조각:                                        # 없으면 SRT(파일 · 글)
+        for v in 후보들:
+            파일 = [p for p in _결과파일들(v) if p.suffix.lower() == '.srt']
+            글 = 파일[0].read_text(encoding='utf-8') if 파일 else (v if isinstance(v, str) and '-->' in v else '')
+            조각 = srt풀기(글) if 글 else []
+            if 조각:
+                break
+    if not 조각 and not 빈답:                            # 무음 · 연주 파일의 빈 segments는 정상 답이다
+        raise RuntimeError(f'화자 분리 Space 답에서 조각을 못 찾았다: {str(결과)[:200]}')
+    return 조각, 메타
+
+
+def _로컬자막받아쓰기(파일, 언어: str | None, 모델: str = 'large-v3', cpu: bool = False) -> list:
+    """faster-whisper 조각 시각까지 — _로컬받아쓰기와 같은 장치 열기(GPU 먼저 · CPU)."""
+    장치 = _받아쓰기장치()
+    m, _ = 장치.모델열기(모델, cpu=cpu, 상한분=30)
+    try:
+        조각, _ = m.transcribe(str(파일), language=언어, beam_size=5)
+        return [{'start': round(s.start, 3), 'end': round(s.end, 3), 'speaker': 'host_shared', 'text': s.text.strip()} for s in 조각]
+    finally:
+        장치.놓기()
+
+
+def _실제열쇠(p) -> str:
+    """정션 · 심볼릭 링크를 풀어 견주는 경로 — 다른 이름으로 가리킨 같은 파일을 알아본다."""
+    return os.path.normcase(os.path.realpath(p))
+
+
+def _중복빼기(입력들: list) -> list:
+    """같은 파일은 처음 한 번만(두 번 보내면 몫만 깎인다)."""
+    본 = {}
+    for x in 입력들:
+        본.setdefault(_실제열쇠(x), x)
+    return list(본.values())
+
+
+def _고유경로(폴더, 이름: str, 확장자: str) -> Path:
+    """<폴더>/<이름><확장자>, 이미 있으면 <이름>_2, <이름>_3 …"""
+    경로, 번 = Path(폴더) / f'{이름}{확장자}', 1
+    while os.path.lexists(경로):
+        번 += 1
+        경로 = Path(폴더) / f'{이름}_{번}{확장자}'
+    return 경로
+
+
+def 화자분리(오디오, 출력폴더=None, 언어='ko', 화자수=2, 화자라벨표시=False, 로컬만=False, 메모='', cpu=False,
+         덮어쓰기=False) -> dict:
+    """우리 비공개 Space 화자 분리 먼저, 몫 밖 · 멈춤 · 실패 · --로컬만이면 로컬 faster-whisper(화자 하나 host_shared).
+    만드는 것: <출력폴더>/subtitles-<언어>.srt · <출력폴더>/<stem>.diarize.json. 출력폴더를 안 주면 원본 옆에 <stem>.subtitles-<언어>.srt.
+    덮어쓰기가 아니면 있던 파일은 늘 그대로 두고 <stem>.subtitles-<언어>.srt · 이름_2 · 이름_3 …에 둔다."""
+    import tempfile
+    오디오 = Path(오디오)
+    if not 오디오.is_file():
+        raise FileNotFoundError(f'오디오가 없다: {오디오}')
+    srt이름 = f'subtitles-{언어}.srt' if 출력폴더 else f'{오디오.stem}.subtitles-{언어}.srt'
+    출력폴더 = Path(출력폴더) if 출력폴더 else 오디오.parent
+    출력폴더.mkdir(parents=True, exist_ok=True)
+    길이 = _소리길이(오디오)
+    예상초 = 화자분리예상초(길이)
+    엔진, 까닭, 조각, 메타, 왕복초 = '', '', [], {}, None
+    if 로컬만:
+        까닭 = '--로컬만'
+    else:
+        try:
+            with tempfile.TemporaryDirectory() as 임시:
+                wav = Path(임시) / f'{오디오.stem}.wav'
+                _소리맞추기(오디오, wav, 16000, 1)
+                시작 = time.time()
+                조각, 메타 = _space화자분리(wav, 언어, 화자수, 예상초, Path(임시) / '받음',
+                                       메모 or f'화자분리 {오디오.name}', 화자라벨표시=화자라벨표시)
+                왕복초 = round(time.time() - 시작, 1)
+            엔진 = f'허깅페이스 {화자분리space}'
+        except (한도모자람, 멈춰있음) as e:
+            까닭 = f'허깅페이스 몫 밖: {e}'
+        except Exception as e:  # noqa: BLE001 — Space 실패는 로컬로
+            까닭 = f'화자 분리 Space 실패: {type(e).__name__}: {str(e)[:200]}'
+    if not 엔진:
+        print(f'로컬 받아쓰기로 자막 — {까닭}', file=sys.stderr)
+        시작 = time.time()
+        조각 = _로컬자막받아쓰기(오디오, 언어, cpu=cpu)
+        왕복초 = round(time.time() - 시작, 1)
+        엔진 = '로컬 faster-whisper large-v3(화자 하나)'
+    srt, js = 출력폴더 / srt이름, 출력폴더 / f'{오디오.stem}.diarize.json'
+    if not 덮어쓰기 and (os.path.lexists(srt) or os.path.lexists(js)):      # 다 만든 뒤 고른다 — 그사이 생긴 파일도 안 덮는다
+        if os.path.lexists(srt):
+            srt = _고유경로(출력폴더, f'{오디오.stem}.subtitles-{언어}', '.srt')
+        js = _고유경로(출력폴더, f'{오디오.stem}.diarize', '.json')
+        print(f'있던 화자 분리 결과를 덮지 않고 {srt.name} · {js.name}에 둔다(덮으려면 --덮어쓰기)', file=sys.stderr)
+    srt글 = 메타.get('srt')
+    if not (isinstance(srt글, str) and ('-->' in srt글 or (not 조각 and srt글 == ''))):
+        srt글 = srt만들기(조각, 화자라벨표시)
+    srt.write_text(srt글, encoding='utf-8')
+    기록 = {'파일': str(오디오), '엔진': 엔진, '언어': 언어, '화자수': len({x['speaker'] for x in 조각}) if 조각 else 0,
+          '요청화자수': int(화자수), '길이초': 길이, '예상초': 예상초, '왕복초': 왕복초, '로컬로간까닭': 까닭,
+          '때': dt.datetime.now(KST).isoformat(timespec='seconds'),
+          **({k: 메타[k] for k in ('speaker_mode', 'speakers', 'asr_model', 'sv_model') if k in 메타}),
+          'segments': 조각}
+    _json쓰기(js, 기록)
+    return {**기록, 'srt': str(srt), 'json': str(js)}
+
+
+def _출력경로들(입력들: list, 출력폴더, 꼬리: str) -> dict:
+    """{입력: 출력 png} — 한 번의 호출 안에서 이름이 겹치면 _2, _3…을 붙이고, 입력 파일 자리에도 쓰지 않는다."""
+    열쇠 = _실제열쇠
+    쓴자리, out = {열쇠(x) for x in 입력들}, {}
+    for x in 입력들:
+        if str(x) in out:
+            continue
+        폴더 = Path(출력폴더) if 출력폴더 else Path(x).parent
+        폴더.mkdir(parents=True, exist_ok=True)
+        이름, 번 = f'{Path(x).stem}{꼬리}', 1
+        경로 = 폴더 / f'{이름}.png'
+        while 열쇠(경로) in 쓴자리:
+            번 += 1
+            경로 = 폴더 / f'{이름}_{번}.png'
+        쓴자리.add(열쇠(경로))
+        out[str(x)] = 경로
+    return out
+
+
+def _누끼space한장(입력, 출력, 배경='transparent', 비율='original', 여백=10, 해상도=2048, 메모='') -> dict:
+    """우리 미디어 Space로 한 장 — 투명 · 원래 비율이면 /remove_bg, 아니면 /studio_cut. 출력에 PNG로 둔다."""
+    import shutil
+    import tempfile
+    해상도 = 1024 if int(해상도 or 2048) <= 1024 else 2048      # Space 선택지는 둘뿐이다
+    with tempfile.TemporaryDirectory() as 임시:
+        if 배경 == 'transparent' and 비율 == 'original':
+            api, 인자 = '/remove_bg', [{'$파일': str(입력)}, 해상도]
+        else:
+            api, 인자 = '/studio_cut', [{'$파일': str(입력)}, 배경, '#FFFFFF', 비율, float(여백), 해상도]
+        out = 지키며_부르기(미디어space, api=api, 인자=인자, 받을곳=Path(임시) / '받음', 메모=메모 or f'누끼 {Path(입력).name}')
+        파일들 = [p for p in _결과파일들(out['결과']) if p.suffix.lower() in ('.png', '.webp', '.jpg', '.jpeg')]
+        if not 파일들:
+            raise RuntimeError(f'누끼 Space 답에 그림이 없다: {str(out["결과"])[:200]}')
+        Path(출력).parent.mkdir(parents=True, exist_ok=True)
+        if 파일들[0].suffix.lower() == '.png':
+            shutil.copyfile(파일들[0], 출력)
+        else:
+            from PIL import Image
+            Image.open(파일들[0]).save(출력)
+    return {'엔진': f'허깅페이스 {미디어space}{api}', '왕복초': out['왕복초'], '쓴초': out['쓴초']}
+
+
+def _AI누끼모듈():
+    return _모듈읽기('AI누끼', 여기 / 'AI누끼.py')
+
+
+def _배경합성(im, 배경='transparent', 비율='original', 여백=10):
+    """RGBA 누끼 → 비율에 맞춘 판 위에 여백(%)을 두고 가운데. 배경이 transparent가 아니면 단색을 깐다."""
+    from PIL import Image
+    im = im.convert('RGBA')
+    판비 = 누끼비율.get(비율)
+    if 판비:
+        상자 = im.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox() or (0, 0, *im.size)
+        물건 = im.crop(상자)
+        w, h = 물건.size
+        몫 = max(0.0, min(45.0, float(여백))) / 100
+        안w, 안h = w / (1 - 2 * 몫), h / (1 - 2 * 몫)
+        판w = max(안w, 안h * 판비[0] / 판비[1])
+        판h = 판w * 판비[1] / 판비[0]
+        판 = Image.new('RGBA', (int(round(판w)), int(round(판h))), (0, 0, 0, 0))
+        판.alpha_composite(물건, ((판.width - w) // 2, (판.height - h) // 2))
+        im = 판
+    if 배경 != 'transparent':
+        바탕 = Image.new('RGBA', im.size, (*누끼배경색.get(배경, (255, 255, 255)), 255))
+        바탕.alpha_composite(im)
+        im = 바탕
+    return im
+
+
+def _로컬누끼(입력, 출력, 배경='transparent', 비율='original', 여백=10, 해상도=2048, 세션값=None) -> dict:
+    from PIL import Image
+    누 = _AI누끼모듈()
+    im = 누.걷기(Image.open(입력), 세션값 or 누.세션(), int(해상도 or 0))
+    _배경합성(im, 배경, 비율, 여백).save(출력)
+    return {'엔진': '로컬 rembg isnet-general-use'}
+
+
+def 누끼(이미지들: list, 출력폴더=None, 배경='transparent', 비율='original', 여백=10, 해상도=2048, 로컬만=False, 메모='') -> dict:
+    """우리 비공개 미디어 Space(BiRefNet_HR) 먼저, 몫 밖 · 실패 · --로컬만이면 로컬 AI누끼.py(rembg).
+    결과는 <출력폴더>/<이름>_누끼.png(출력폴더가 없으면 원본 옆, 이름이 겹치면 _2 · _3)."""
+    if 배경 not in ('transparent', *누끼배경색):
+        raise ValueError(f'배경은 transparent · {" · ".join(누끼배경색)} 중 하나: {배경}')
+    if 비율 not in 누끼비율:
+        raise ValueError(f'비율은 {" · ".join(누끼비율)} 중 하나: {비율}')
+    for x in 이미지들:
+        if not Path(x).is_file():
+            raise FileNotFoundError(f'그림이 없다: {x}')
+
+    이미지들 = _중복빼기(이미지들)
+    출력들 = _출력경로들(이미지들, 출력폴더, '_누끼')
+
+    def 출력경로(입력) -> Path:
+        return 출력들[str(입력)]
+
+    def 한개(입력):
+        return {'파일': str(입력), '출력': str(출력경로(입력)),
+                **_누끼space한장(입력, 출력경로(입력), 배경, 비율, 여백, 해상도, 메모)}
+
+    해냄, 남음, 까닭 = _허깅페이스먼저(이미지들, 한개, 로컬만, True, '누끼')
+    코드 = 0
+    if 남음:
+        print(f'로컬 누끼로 {len(남음)}장 — {까닭 or "허깅페이스 실패"}', file=sys.stderr)
+        세션값 = None
+        for x in 남음:
+            try:
+                if 세션값 is None:
+                    세션값 = _AI누끼모듈().세션()
+                해냄.append({'파일': str(x), '출력': str(출력경로(x)), **_로컬누끼(x, 출력경로(x), 배경, 비율, 여백, 해상도, 세션값)})
+            except Exception as e:  # noqa: BLE001
+                코드 = 1
+                해냄.append({'파일': str(x), '출력': None, '엔진': f'로컬 누끼 실패: {type(e).__name__}: {str(e)[:200]}'})
+    차례 = {str(x): i for i, x in enumerate(이미지들)}
+    return {'결과': sorted(해냄, key=lambda x: 차례[x['파일']]), '로컬로간까닭': 까닭 if 남음 else '', '코드': 코드}
+
+
+def 업스케일(이미지들: list, 출력폴더=None, 배율='4x', 메모='') -> dict:
+    """우리 비공개 미디어 Space /upscale. 로컬 대체는 없다(결과가 달라지는 일) — 몫 밖 · 실패는 그 장만 실패로 적는다."""
+    import shutil
+    import tempfile
+    if 배율 not in ('2x', '4x'):
+        raise ValueError(f'배율은 2x 또는 4x: {배율}')
+    for x in 이미지들:
+        if not Path(x).is_file():
+            raise FileNotFoundError(f'그림이 없다: {x}')
+    결과, 까닭, 코드 = [], '', 0
+    이미지들 = _중복빼기(이미지들)
+    출력들 = _출력경로들(이미지들, 출력폴더, f'_업스케일{배율}')
+    for 입력 in 이미지들:
+        출력 = 출력들[str(입력)]
+        if 까닭:
+            결과.append({'파일': str(입력), '출력': None, '엔진': f'안 함: {까닭}'})
+            코드 = 2
+            continue
+        try:
+            with tempfile.TemporaryDirectory() as 임시:
+                out = 지키며_부르기(미디어space, api='/upscale', 인자=[{'$파일': str(입력)}, 배율],
+                                받을곳=Path(임시) / '받음', 메모=메모 or f'업스케일 {Path(입력).name}')
+                파일들 = [p for p in _결과파일들(out['결과']) if p.suffix.lower() in ('.png', '.webp', '.jpg', '.jpeg')]
+                if not 파일들:
+                    raise RuntimeError(f'업스케일 Space 답에 그림이 없다: {str(out["결과"])[:200]}')
+                if 파일들[0].suffix.lower() == '.png':
+                    shutil.copyfile(파일들[0], 출력)
+                else:
+                    from PIL import Image
+                    Image.open(파일들[0]).save(출력)
+            결과.append({'파일': str(입력), '출력': str(출력), '엔진': f'허깅페이스 {미디어space}/upscale',
+                       '왕복초': out['왕복초'], '쓴초': out['쓴초']})
+        except (한도모자람, 멈춰있음) as e:
+            까닭 = f'허깅페이스 몫 밖: {e}'
+            결과.append({'파일': str(입력), '출력': None, '엔진': f'안 함: {까닭}'})
+            코드 = 2
+        except Exception as e:  # noqa: BLE001
+            코드 = max(코드, 1)
+            결과.append({'파일': str(입력), '출력': None, '엔진': f'실패: {type(e).__name__}: {str(e)[:200]}'})
+    return {'결과': 결과, '까닭': 까닭, '코드': 코드}
+
+
+def 스페이스상태(토큰: str | None = None) -> dict:
+    """내 모든 Space의 공개 여부 · 하드웨어 · 상태 · 수정일, ZeroGPU 활성 몫(PRO 최대 10)."""
+    from huggingface_hub import HfApi
+    토큰 = 토큰 or _토큰()
+    api = HfApi(token=토큰)
+    줄, 확인실패 = [], 0
+    for s in api.list_spaces(author=_내이름(토큰)):
+        rt = getattr(s, 'runtime', None)
+        비공개 = getattr(s, 'private', None)
+        수정 = getattr(s, 'last_modified', None)
+        if rt is None or 비공개 is None:
+            try:
+                정보 = api.space_info(s.id)
+                rt, 비공개, 수정 = 정보.runtime, 정보.private, 정보.last_modified or 수정
+            except Exception:  # noqa: BLE001 — 모르는 것은 모른다고 적는다
+                확인실패 += 1
+        하드웨어 = getattr(rt, 'hardware', None) or getattr(rt, 'requested_hardware', None)
+        단계 = str(getattr(rt, 'stage', None) or '')
+        줄.append({'id': s.id, '비공개': 비공개, '하드웨어': 하드웨어, '상태': 단계,
+                  '수정일': 수정.isoformat() if hasattr(수정, 'isoformat') else 수정})
+    zero = [x for x in 줄 if 'zero' in str(x['하드웨어'] or '').lower() and x['상태'] not in ('PAUSED', 'STOPPED')]
+    return {'space': 줄, 'ZeroGPU활성': len(zero), 'ZeroGPU최대': 10, '확인실패': 확인실패}
+
+
 # ── 명령줄 ─────────────────────────────────────────────────────────────
 
 def _명령_한도(a) -> int:
@@ -759,6 +1209,52 @@ def _명령_블렌더렌더(a) -> int:
                  a.허깅페이스최대, a.로컬만, a.cpu, a.남에게보내도됨, a.메모)
     print(f'허깅페이스 {out["허깅페이스장수"]}장 · 로컬 {out["로컬장수"]}장' + (f' · 빠진 프레임 {out["빠진프레임"]}' if out['빠진프레임'] else ''))
     return out['코드']
+
+
+def _명령_화자분리(a) -> int:
+    out = 화자분리(a.오디오, a.출력폴더, a.언어, a.화자수, a.화자라벨표시, a.로컬만, a.메모, 덮어쓰기=a.덮어쓰기)
+    if a.json:
+        print(json.dumps({k: v for k, v in out.items() if k != 'segments'} | {'조각수': len(out['segments'])}, ensure_ascii=False))
+    else:
+        print(f'{Path(out["파일"]).name}  {out["엔진"]} · 화자 {out["화자수"]} · 조각 {len(out["segments"])}'
+              f' · {out["srt"]} · {out["json"]}')
+    return 0
+
+
+def _명령_누끼(a) -> int:
+    out = 누끼(a.이미지, a.출력폴더, a.배경, a.비율, a.여백, a.해상도, a.로컬만, a.메모)
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False))
+    else:
+        for x in out['결과']:
+            print(f'{Path(x["파일"]).name}  {x["엔진"]}' + (f' → {x["출력"]}' if x.get('출력') else ''))
+    return out['코드']
+
+
+def _명령_업스케일(a) -> int:
+    out = 업스케일(a.이미지, a.출력폴더, a.배율, a.메모)
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False))
+    else:
+        for x in out['결과']:
+            print(f'{Path(x["파일"]).name}  {x["엔진"]}' + (f' → {x["출력"]}' if x.get('출력') else ''))
+    return out['코드']
+
+
+def _명령_스페이스상태(a) -> int:
+    out = 스페이스상태()
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, default=str))
+        return 0
+    for x in out['space']:
+        공개글 = '미확인' if x['비공개'] is None else '비공개' if x['비공개'] else '공개'
+        print(f'{x["id"]}  {공개글} · {x["하드웨어"]} · {x["상태"] or "?"} · 수정 {x["수정일"]}')
+    print(f'ZeroGPU 활성 {out["ZeroGPU활성"]}/{out["ZeroGPU최대"]}' + (f' · 조회 실패 {out["확인실패"]}개' if out['확인실패'] else ''))
+    return 0
+
+
+def _lib모듈(이름: str):
+    return _모듈읽기(이름, 여기 / 'lib' / f'{이름}.py')
 
 
 def _명령_기록(a) -> int:
@@ -850,6 +1346,45 @@ def main(argv=None) -> int:
     s.set_defaults(fn=_명령_블렌더렌더)
     s = sub.add_parser('기록'); s.add_argument('--날'); s.set_defaults(fn=_명령_기록)
     s = sub.add_parser('풀기'); s.add_argument('--확인', action='store_true'); s.set_defaults(fn=_명령_풀기)
+    s = sub.add_parser('화자분리', help='우리 Space 화자 분리 먼저, 몫 밖 · 실패면 로컬 faster-whisper(화자 하나)')
+    s.add_argument('오디오')
+    s.add_argument('--출력폴더')
+    s.add_argument('--언어', default='ko')
+    s.add_argument('--화자수', type=int, default=2)
+    s.add_argument('--화자라벨표시', action='store_true', help='SRT 글 앞에 [화자]를 붙인다')
+    s.add_argument('--로컬만', action='store_true')
+    s.add_argument('--덮어쓰기', action='store_true', help='있던 자막 · 기록을 덮는다(안 주면 _2 · _3을 붙인다)')
+    s.add_argument('--메모', default='')
+    s.add_argument('--json', action='store_true')
+    s.set_defaults(fn=_명령_화자분리)
+    s = sub.add_parser('누끼', help='우리 Space BiRefNet 먼저, 몫 밖 · 실패면 로컬 AI누끼.py')
+    s.add_argument('이미지', nargs='+')
+    s.add_argument('--출력폴더')
+    s.add_argument('--배경', default='transparent', choices=['transparent', *누끼배경색])
+    s.add_argument('--비율', default='original', choices=list(누끼비율))
+    s.add_argument('--여백', type=float, default=10, help='비율 판 안 여백(%%)')
+    s.add_argument('--해상도', type=int, default=2048)
+    s.add_argument('--로컬만', action='store_true')
+    s.add_argument('--메모', default='')
+    s.add_argument('--json', action='store_true')
+    s.set_defaults(fn=_명령_누끼)
+    s = sub.add_parser('업스케일', help='우리 Space /upscale(로컬 대체 없음)')
+    s.add_argument('이미지', nargs='+')
+    s.add_argument('--출력폴더')
+    s.add_argument('--배율', default='4x', choices=['4x', '2x'])
+    s.add_argument('--메모', default='')
+    s.add_argument('--json', action='store_true')
+    s.set_defaults(fn=_명령_업스케일)
+    s = sub.add_parser('스페이스상태', help='내 Space 공개 여부 · 하드웨어 · 상태 · ZeroGPU 활성 몫')
+    s.add_argument('--json', action='store_true')
+    s.set_defaults(fn=_명령_스페이스상태)
+    sub.add_parser('추론', help='Inference Providers(월 무료 몫) — tools/lib/허깅페이스추론.py 상태|모델|묻기|요약|분류|번역|풀기')
+    sub.add_parser('보관', help='비공개 1TB 보관 — tools/lib/허깅페이스보관.py 목록|올리기|내려받기|동기화')
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == '추론':          # 넘기는 명령은 인자를 그대로 그 도구에
+        return _lib모듈('허깅페이스추론').main(argv[1:])
+    if argv and argv[0] == '보관':
+        return _lib모듈('허깅페이스보관').main(argv[1:])
     a = p.parse_args(argv)
     try:
         return a.fn(a)
