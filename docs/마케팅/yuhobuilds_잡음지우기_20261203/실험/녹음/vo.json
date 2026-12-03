@@ -1,0 +1,48 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../녹음계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1203,
+  "lufs": -20
+ },
+ "made": "2026-12-03T00:20:35.681Z",
+ "lines": [
+  {
+   "id": "R0",
+   "text": "오늘은 동네 카페에 왔어요.",
+   "dur": 1.539,
+   "syllablesPerSec": 7.15,
+   "src": "R0.wav",
+   "key": "df0ff15f02d1e7b1c8027b939e4d0b19",
+   "words": 4
+  },
+  {
+   "id": "R1",
+   "text": "오늘은 동네 카페에 왔어요. 여기 크림 라떼가 그렇게 맛있대요. 한 입 마셔 볼게요.",
+   "dur": 5.209,
+   "syllablesPerSec": 6.14,
+   "src": "R1.wav",
+   "key": "3198333f653630c019621619eec72dbc",
+   "words": 13
+  },
+  {
+   "id": "N1",
+   "text": "여보세요? 어, 김 부장! 아니, 그거 내일까지라니까!",
+   "dur": 3.863,
+   "syllablesPerSec": 4.92,
+   "src": "N1.wav",
+   "key": "3108e0d78275fb4708de7ddccde2123c",
+   "words": 7
+  }
+ ]
+}

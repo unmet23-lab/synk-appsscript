@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "PDF 한 장 받으실 분은, 댓글에 잡음 한 단어만 남겨 주세요.",
+ "dur": 2.941,
+ "words": [
+  {
+   "text": "PDF",
+   "start": 0.08,
+   "end": 0.381
+  },
+  {
+   "text": "한",
+   "start": 0.417,
+   "end": 0.477
+  },
+  {
+   "text": "장",
+   "start": 0.514,
+   "end": 0.598
+  },
+  {
+   "text": "받으실",
+   "start": 0.634,
+   "end": 0.911
+  },
+  {
+   "text": "분은,",
+   "start": 0.948,
+   "end": 1.152
+  },
+  {
+   "text": "댓글에",
+   "start": 1.526,
+   "end": 1.779
+  },
+  {
+   "text": "잡음",
+   "start": 1.827,
+   "end": 2.02
+  },
+  {
+   "text": "한",
+   "start": 2.057,
+   "end": 2.117
+  },
+  {
+   "text": "단어만",
+   "start": 2.153,
+   "end": 2.382
+  },
+  {
+   "text": "남겨",
+   "start": 2.418,
+   "end": 2.575
+  },
+  {
+   "text": "주세요.",
+   "start": 2.611,
+   "end": 2.941
+  }
+ ],
+ "source": {
+  "key": "d88f939f538f9a010a7f99e5e51a333d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 180
+ }
+}

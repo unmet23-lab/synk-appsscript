@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "카페에서 찍은 영상, 잡음만 지웠더니 옆자리 통화가 더 또렷해졌어요.",
+ "dur": 3.146,
+ "words": [
+  {
+   "text": "카페에서",
+   "start": 0.02,
+   "end": 0.32
+  },
+  {
+   "text": "찍은",
+   "start": 0.354,
+   "end": 0.542
+  },
+  {
+   "text": "영상,",
+   "start": 0.576,
+   "end": 0.854
+  },
+  {
+   "text": "잡음만",
+   "start": 1.088,
+   "end": 1.41
+  },
+  {
+   "text": "지웠더니",
+   "start": 1.443,
+   "end": 1.777
+  },
+  {
+   "text": "옆자리",
+   "start": 1.843,
+   "end": 2.088
+  },
+  {
+   "text": "통화가",
+   "start": 2.122,
+   "end": 2.355
+  },
+  {
+   "text": "더",
+   "start": 2.399,
+   "end": 2.455
+  },
+  {
+   "text": "또렷해졌어요.",
+   "start": 2.488,
+   "end": 3.146
+  }
+ ],
+ "source": {
+  "key": "c5500d1534ae319f04796ca7d78d619c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 142
+ }
+}

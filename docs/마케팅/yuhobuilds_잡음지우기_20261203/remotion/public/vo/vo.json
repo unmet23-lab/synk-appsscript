@@ -1,0 +1,111 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 2912,
+  "lufs": -17
+ },
+ "made": "2026-12-03T04:36:58.761Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "카페에서 찍은 영상, 잡음만 지웠더니 옆자리 통화가 더 또렷해졌어요.",
+   "dur": 3.146,
+   "syllablesPerSec": 8.9,
+   "src": "P1.wav",
+   "key": "c5500d1534ae319f04796ca7d78d619c",
+   "words": 9
+  },
+  {
+   "id": "V2",
+   "text": "녹음 속 잡음을 지워 주는 무료 도구예요. 설치도, 로그인도 없어요.",
+   "dur": 3.267,
+   "syllablesPerSec": 7.96,
+   "src": "V2.wav",
+   "key": "a99e13183a251ca5f78ab1b4f71567f1",
+   "words": 10
+  },
+  {
+   "id": "V3",
+   "text": "파일을 올리고 노란 단추를 누르면 끝. 녹음은 인터넷으로 안 나가요.",
+   "dur": 3.157,
+   "syllablesPerSec": 8.55,
+   "src": "V3.wav",
+   "key": "d30de2a69460097190b54985e779ac03",
+   "words": 10
+  },
+  {
+   "id": "V4",
+   "text": "말 없는 자리의 카페 소리는, 사백분의 일이 됐어요.",
+   "dur": 2.387,
+   "syllablesPerSec": 8.38,
+   "src": "V4.wav",
+   "key": "e9dd2aceda98588920aae4dd9bcddf59",
+   "words": 8
+  },
+  {
+   "id": "V4B",
+   "text": "가게 음악도 거의 안 들려요.",
+   "dur": 1.274,
+   "syllablesPerSec": 8.63,
+   "src": "V4B.wav",
+   "key": "a7574b27ede4cd90784a787f1353b321",
+   "words": 5
+  },
+  {
+   "id": "V5",
+   "text": "그런데 사람 목소리는, 제 것이 아니어도 그대로 남겨요.",
+   "dur": 2.598,
+   "syllablesPerSec": 8.47,
+   "src": "V5.wav",
+   "key": "8983fd661da4881313f24c3dfb051a8f",
+   "words": 8
+  },
+  {
+   "id": "V6",
+   "text": "그래서 남의 목소리가 든 자리만 잘라 냈어요.",
+   "dur": 2.469,
+   "syllablesPerSec": 7.29,
+   "src": "V6.wav",
+   "key": "682c04bc950e67fd38afeb97f646134f",
+   "words": 7
+  },
+  {
+   "id": "V7",
+   "text": "이제 브이로그에 넣으면 끝.",
+   "dur": 1.096,
+   "syllablesPerSec": 10.04,
+   "src": "V7.wav",
+   "key": "20527ce2697a35f4a71f15eb49afe482",
+   "words": 4
+  },
+  {
+   "id": "P2",
+   "text": "녹음별로 쓰는 법은, 댓글에 잡음이라고 남기시면 보내 드려요.",
+   "dur": 2.886,
+   "syllablesPerSec": 8.66,
+   "src": "P2.wav",
+   "key": "823af4e1c2d09176bc3f25df90a286c1",
+   "words": 8
+  },
+  {
+   "id": "P2G",
+   "text": "녹음별로 쓰는 법은, 게시글에 적어 뒀어요.",
+   "dur": 2.263,
+   "syllablesPerSec": 7.51,
+   "src": "P2G.wav",
+   "key": "6dc3ef184358bc7d9cec57c53894b019",
+   "words": 6
+  }
+ ]
+}

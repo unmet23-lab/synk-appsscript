@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "PDF 한 장은, 게시글 주소에서 바로 받으세요.",
+ "dur": 2.174,
+ "words": [
+  {
+   "text": "PDF",
+   "start": 0.02,
+   "end": 0.327
+  },
+  {
+   "text": "한",
+   "start": 0.367,
+   "end": 0.434
+  },
+  {
+   "text": "장은,",
+   "start": 0.474,
+   "end": 0.674
+  },
+  {
+   "text": "게시글",
+   "start": 0.875,
+   "end": 1.169
+  },
+  {
+   "text": "주소에서",
+   "start": 1.209,
+   "end": 1.503
+  },
+  {
+   "text": "바로",
+   "start": 1.557,
+   "end": 1.677
+  },
+  {
+   "text": "받으세요.",
+   "start": 1.731,
+   "end": 2.174
+  }
+ ],
+ "source": {
+  "key": "94c4d6d610eee07eb52c0927f533a4a6",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 161
+ }
+}

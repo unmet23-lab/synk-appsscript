@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V7",
+ "text": "이제 브이로그에 넣으면 끝.",
+ "dur": 1.096,
+ "words": [
+  {
+   "text": "이제",
+   "start": 0.02,
+   "end": 0.141
+  },
+  {
+   "text": "브이로그에",
+   "start": 0.202,
+   "end": 0.553
+  },
+  {
+   "text": "넣으면",
+   "start": 0.602,
+   "end": 0.856
+  },
+  {
+   "text": "끝.",
+   "start": 0.892,
+   "end": 1.096
+  }
+ ],
+ "source": {
+  "key": "20527ce2697a35f4a71f15eb49afe482",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 138
+ }
+}

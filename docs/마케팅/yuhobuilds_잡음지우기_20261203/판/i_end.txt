@@ -1,0 +1,17 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a needle-felt miniature diorama photo, portrait 9:16, a tiny cosy neighbourhood café by a window in the LATE AFTERNOON, warm golden light coming from the RIGHT, a soft sage-green felt wall and a warm caramel-brown felt wooden table, gentle depth of field, handmade felt-and-wool textures everywhere (copy only the craft style and miniature scale of the felt reference photo — NOT its place, NOT its people, NOT its colours).
+
+Attached images in order: (1) mascot reference, (2) felt craft-style reference.
+
+MONGLE: a small coral-pink felt blob mascot — use the mascot reference ONLY for its body shape, coral wool colour, fine short felted fuzz, scalloped bottom hem with one thin continuous cream running stitch and glossy black bead eyes (no white sclera). Mongle has NO arms, NO legs, NO hands, NO neck, ever — its head and body are one soft dome.
+
+SCENE: medium shot at table height, seen from straight in front.
+- The TOP 36% of the image is plain, soft, out-of-focus sage-green felt wall with nothing on it — keep it empty for titles.
+- The caramel felt table runs across the image from 66% of the image height down to the bottom edge.
+- Mongle sits on the table, centred at 62% of the image width, about 34% of the image width wide, its top at about 46% of the image height, facing the camera, face at rest: only its two round glossy black bead eyes, no mouth. No headphones.
+- On the table at the LEFT, centred at 28% of the image width, a small neat stack of three plain cream felt sheets of paper, slightly fanned, completely blank.
+- One round felt cup of latte with a smooth cream foam top sits on the table at the front right, small.
+- Behind, soft and out of focus, the felt espresso machine on the counter and the warm window light.
+
+Exactly ONE Mongle, nobody else, no people anywhere. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, icons, charts or watermarks anywhere, and nothing on any screen. No real brand, no logos. No spirals, no mesh, no grids of dots, no tiles, no rings or holes patterns, no polka dots, no perforations.

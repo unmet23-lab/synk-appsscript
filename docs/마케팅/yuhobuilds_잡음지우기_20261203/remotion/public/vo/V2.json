@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "녹음 속 잡음을 지워 주는 무료 도구예요. 설치도, 로그인도 없어요.",
+ "dur": 3.267,
+ "words": [
+  {
+   "text": "녹음",
+   "start": 0.01,
+   "end": 0.187
+  },
+  {
+   "text": "속",
+   "start": 0.228,
+   "end": 0.337
+  },
+  {
+   "text": "잡음을",
+   "start": 0.391,
+   "end": 0.649
+  },
+  {
+   "text": "지워",
+   "start": 0.69,
+   "end": 0.84
+  },
+  {
+   "text": "주는",
+   "start": 0.881,
+   "end": 1.058
+  },
+  {
+   "text": "무료",
+   "start": 1.099,
+   "end": 1.235
+  },
+  {
+   "text": "도구예요.",
+   "start": 1.276,
+   "end": 1.616
+  },
+  {
+   "text": "설치도,",
+   "start": 1.943,
+   "end": 2.27
+  },
+  {
+   "text": "로그인도",
+   "start": 2.556,
+   "end": 2.828
+  },
+  {
+   "text": "없어요.",
+   "start": 2.869,
+   "end": 3.267
+  }
+ ],
+ "source": {
+  "key": "a99e13183a251ca5f78ab1b4f71567f1",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 154
+ }
+}

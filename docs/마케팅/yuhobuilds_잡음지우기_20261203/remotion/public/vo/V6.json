@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "그래서 남의 목소리가 든 자리만 잘라 냈어요.",
+ "dur": 2.469,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.251
+  },
+  {
+   "text": "남의",
+   "start": 0.699,
+   "end": 0.886
+  },
+  {
+   "text": "목소리가",
+   "start": 0.944,
+   "end": 1.275
+  },
+  {
+   "text": "든",
+   "start": 1.319,
+   "end": 1.42
+  },
+  {
+   "text": "자리만",
+   "start": 1.464,
+   "end": 1.738
+  },
+  {
+   "text": "잘라",
+   "start": 1.781,
+   "end": 1.94
+  },
+  {
+   "text": "냈어요.",
+   "start": 1.982,
+   "end": 2.469
+  }
+ ],
+ "source": {
+  "key": "682c04bc950e67fd38afeb97f646134f",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 153
+ }
+}

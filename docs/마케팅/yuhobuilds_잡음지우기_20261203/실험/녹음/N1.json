@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "여보세요? 어, 김 부장! 아니, 그거 내일까지라니까!",
+ "dur": 3.863,
+ "words": [
+  {
+   "text": "여보세요?",
+   "start": 0.03,
+   "end": 0.371
+  },
+  {
+   "text": "어,",
+   "start": 0.792,
+   "end": 0.852
+  },
+  {
+   "text": "김",
+   "start": 1.374,
+   "end": 1.494
+  },
+  {
+   "text": "부장!",
+   "start": 1.554,
+   "end": 2.035
+  },
+  {
+   "text": "아니,",
+   "start": 2.196,
+   "end": 2.356
+  },
+  {
+   "text": "그거",
+   "start": 2.416,
+   "end": 2.597
+  },
+  {
+   "text": "내일까지라니까!",
+   "start": 2.657,
+   "end": 3.863
+  }
+ ],
+ "source": {
+  "key": "3108e0d78275fb4708de7ddccde2123c",
+  "voice": {
+   "id": "tc_6059dad0b83880769a50502f",
+   "name": "박창수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "toneup",
+   "intensity": 1.1,
+   "tempo": 1,
+   "seed": 1203,
+   "lufs": -20,
+   "voiceId": "tc_6059dad0b83880769a50502f"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 6,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 262
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "그런데 사람 목소리는, 제 것이 아니어도 그대로 남겨요.",
+ "dur": 2.598,
+ "words": [
+  {
+   "text": "그런데",
+   "start": 0.06,
+   "end": 0.289
+  },
+  {
+   "text": "사람",
+   "start": 0.342,
+   "end": 0.53
+  },
+  {
+   "text": "목소리는,",
+   "start": 0.57,
+   "end": 0.959
+  },
+  {
+   "text": "제",
+   "start": 1.133,
+   "end": 1.228
+  },
+  {
+   "text": "것이",
+   "start": 1.281,
+   "end": 1.456
+  },
+  {
+   "text": "아니어도",
+   "start": 1.522,
+   "end": 1.818
+  },
+  {
+   "text": "그대로",
+   "start": 1.992,
+   "end": 2.194
+  },
+  {
+   "text": "남겨요.",
+   "start": 2.234,
+   "end": 2.598
+  }
+ ],
+ "source": {
+  "key": "8983fd661da4881313f24c3dfb051a8f",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 152
+ }
+}

@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4B",
+ "text": "가게 음악도 거의 안 들려요.",
+ "dur": 1.274,
+ "words": [
+  {
+   "text": "가게",
+   "start": 0.02,
+   "end": 0.205
+  },
+  {
+   "text": "음악도",
+   "start": 0.27,
+   "end": 0.52
+  },
+  {
+   "text": "거의",
+   "start": 0.573,
+   "end": 0.731
+  },
+  {
+   "text": "안",
+   "start": 0.783,
+   "end": 0.836
+  },
+  {
+   "text": "들려요.",
+   "start": 0.875,
+   "end": 1.274
+  }
+ ],
+ "source": {
+  "key": "a7574b27ede4cd90784a787f1353b321",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 142
+ }
+}
