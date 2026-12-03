@@ -1,7 +1,7 @@
 import { GOALS, OPPORTUNITIES, OFFICIAL_LINKS, EXISTING_TOOLS } from './content.mjs';
 import { createPathSession } from './account.mjs';
 import { renderAccountPanel, renderAccountNotice, getAccountErrorMessage } from './account-ui.mjs';
-import { createJobsFeed, renderJobs, jobOpportunity } from './jobs-ui.mjs';
+import { createJobsFeed, renderJobs, updateJobSections, jobOpportunity } from './jobs-ui.mjs';
 import { SCHEMA_VERSION, STORAGE_KEY, createInitialState, normalizeState, updateProfile, upsertTask, confirmTask, getNextTask } from './state.mjs';
 import { PROGRAMS, RULES, rulesAt, programsFor } from './study-data.mjs';
 import { createProfileStore, createProfile, setField, toggleCompare, parseWhole, GUEST_OWNER, MAX_DATES, addDate, removeDate, confirmDate, keepDates, toggleChannel, setTarget, toggleDoc } from './study-profile.mjs';
@@ -911,10 +911,8 @@ const jobsFeed = createJobsFeed({
       // Keep open pickers and the search input's native editing state during refresh.
       jobs.setAttribute('aria-busy', replacement.getAttribute('aria-busy'));
       refresh.setAttribute('aria-disabled', nextRefresh.getAttribute('aria-disabled'));
-      refresh.textContent = nextRefresh.textContent;
-      for (const selector of ['.jobs-health', '.jobs-results']) {
-        jobs.querySelector(selector).replaceWith(replacement.querySelector(selector));
-      }
+      if (refresh.textContent !== nextRefresh.textContent) refresh.textContent = nextRefresh.textContent;
+      updateJobSections(jobs, replacement);
     } else {
       if (hadJobFocus && active === composingEl) return render(false);
       jobs.replaceWith(replacement);

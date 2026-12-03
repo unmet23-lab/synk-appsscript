@@ -68,11 +68,27 @@ test('a normalized live feed entry can be saved and used as a task without extra
   assert.equal(session.saveJob(state.jobs[0]), false);
   const doc = session.document();
   assert.equal(doc.savedJobs[0].snapshot.employmentType, null); assert.equal('updatedAt' in doc.savedJobs[0], false);
+  assert.match(renderJobs({ feed: state }), /공고 수정일/);
+  assert.equal(state.updatedAtByJob[row().id], at);
   const opportunity = jobOpportunity(doc.savedJobs[0]); assert.equal(opportunity.id, row().id); assert.equal(opportunity.goal, 'job');
   session.updateState({ ...doc.state, tasks: [{ id: 'prepare-live-123', goal: 'job', sourceId: opportunity.id,
     body: 'My experience draft', confirmedAt: null, updatedAt: at }] });
   assert.equal(validatePathDocument(session.document()).state.tasks[0].body, 'My experience draft');
   assert.throws(() => session.removeJob(opportunity.id), { code: 'JOB_IN_USE' });
+});
+
+test('public job edit times must be valid dates and appear only when supplied', async t => {
+  const offset = '2026-11-10T09:30:00+09:00';
+  const utc = '2026-11-10T00:30:00.000Z';
+  const f = fixture(t, { data: payload([row('123', 'moloco', { updatedAt: offset }), row('456', 'moloco', { updatedAt: null })]) });
+  const ready = await f.feed.load();
+  assert.equal(ready.updatedAtByJob[row().id], utc);
+  assert.match(renderJobs({ feed: ready }), /공고 수정일: <time datetime="2026-11-10T00:30:00.000Z">/);
+  assert.equal(Object.keys(ready.updatedAtByJob).length, 1);
+  for (const updatedAt of ['not-a-date', { value: at }, [at]]) {
+    const invalid = fixture(t, { data: payload([row('123', 'moloco', { updatedAt })]) });
+    assert.equal((await invalid.feed.load()).error, 'invalid');
+  }
 });
 
 test('one failed provider preserves the other provider feed and communicates unknown availability', async t => {

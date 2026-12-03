@@ -219,7 +219,11 @@ export async function bundlePathApp({ root = ROOT, appRoot = path.join(root, APP
   });
   if (compiled.outputFiles.length !== 1 || Object.values(compiled.metafile.outputs).some(output => output.imports.length)
       || /\bimport\s*\(/.test(compiled.outputFiles[0].text)) throw Error('PATH entry must bundle its complete module graph.');
-  for (const [name, hash] of sources) if (sha(await fs.readFile(path.join(workspace, name))) !== hash) throw Error('Source changed during build: ' + name);
+  for (const [name, hash] of sources) {
+    // On Windows, path.relative returns an absolute path for a module on another drive.
+    const file = path.resolve(workspace, name);
+    if (sha(await fs.readFile(file)) !== hash) throw Error('Source changed during build: ' + name);
+  }
   return { bytes: compiled.outputFiles[0].contents, sources, esbuildVersion: compiler.version };
 }
 
