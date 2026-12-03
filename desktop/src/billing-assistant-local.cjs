@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash, randomUUID} = require('node:crypto');
+const {setTimeout:delay} = require('node:timers/promises');
 const {openBillingAssistant} = require('./billing-assistant-api.cjs');
 const {parseManualCandidate} = require('./billing-assistant-parser.cjs');
 const {MAX_BYTES} = require('./billing-assistant-mime.cjs');
@@ -65,7 +66,7 @@ function confirmationDetails(event) {
 
 // pick and confirm are main-process native dialogs. No path, authenticated flag,
 // event or yes/no answer is accepted from the renderer.
-function createLocalBilling({root, current, pick, confirm, today = localDay, onStoreChange}) {
+function createLocalBilling({root, current, pick, confirm, today = localDay, onStoreChange, openReader}) {
   if (typeof root !== 'string' || !path.isAbsolute(root)) throw new TypeError('Expected an absolute billing directory');
   let active = null;
   let closed = false;
@@ -74,8 +75,10 @@ function createLocalBilling({root, current, pick, confirm, today = localDay, onS
   function release() {
     const previous = active;
     active = null;
+    const stopped = previous?.reader?.close();
     previous?.stopWatching?.();
-    previous?.api.close();
+    previous?.api?.close();
+    return stopped;
   }
 
   function login() {
@@ -88,13 +91,17 @@ function createLocalBilling({root, current, pick, confirm, today = localDay, onS
     return value;
   }
 
-  function database(owner) {
+  function connectionFor(owner) {
     if (!active) {
       const scope = createHash('sha256').update(owner.id).digest('hex');
       const directory = path.join(root, scope);
-      active = {login:owner, directory, session:randomUUID(), api:openBillingAssistant(path.join(directory, 'billing.sqlite'))};
+      active = {login:owner, directory, file:path.join(directory, 'billing.sqlite'), session:randomUUID()};
     }
-    return active.api;
+    return active;
+  }
+
+  function database(connection) {
+    return connection.api ??= openBillingAssistant(connection.file);
   }
 
   function watchChanges(session, enabled) {
@@ -142,26 +149,76 @@ function createLocalBilling({root, current, pick, confirm, today = localDay, onS
     }
   }
 
-  function read(cursor) {
+  function read(cursor, expectedOwner) {
+    let connection;
+    function unavailable() {
+      // A first read can fail before it returns any ledger. Allow the room to
+      // retry only this login. Revision zero always requests a complete result.
+      if (cursor === null && connection && active === connection) {
+        return {...fail('BILLING_UNAVAILABLE'), retryCursor:{session:connection.session, revision:0}};
+      }
+      return fail('BILLING_UNAVAILABLE');
+    }
     try {
       const owner = login();
       if (!owner) return fail('SIGN_IN_REQUIRED');
+      // A room can still display the previous member while a sign-in event is in flight.
+      // Only the authenticated owner determines which database to open.
+      if (expectedOwner !== undefined && expectedOwner !== owner.id) return fail('AUTH_CHANGED');
       if (cursor !== null && (!active || cursor?.session !== active.session ||
-          !Number.isSafeInteger(cursor?.revision) || cursor.revision < 1)) return fail('AUTH_CHANGED');
-      const api = database(owner);
+          !Number.isSafeInteger(cursor?.revision) || cursor.revision < 0)) return fail('AUTH_CHANGED');
+      connection = connectionFor(owner);
       const options = {asOf:today()};
+      if (openReader) {
+        connection.reader ??= openReader(connection.file);
+        // The reply can cross a logout, a new generation of the same member,
+        // or disposal. Recheck ownership before releasing any rows to IPC.
+        const finish = (state, failed) => {
+          if (!login()) return fail('SIGN_IN_REQUIRED');
+          if (active !== connection) return fail('AUTH_CHANGED');
+          return failed ? unavailable() : report(state, connection);
+        };
+        return connection.reader.read(options.asOf, cursor?.revision).then(state => finish(state, false), () => finish(null, true));
+      }
+      const api = database(connection);
       const state = cursor ? api.tryReadSnapshot(options, cursor.revision) : api.readSnapshot(options);
-      if (!state) return fail('BILLING_READ_BUSY');
-      if (state.unchanged) return {ok:true, unchanged:true};
-      return {ok:true, ...state.result, cursor:{session:active.session, revision:state.revision}};
+      return report(state, connection);
     } catch {
-      return fail('BILLING_UNAVAILABLE');
+      return unavailable();
     }
   }
 
-  async function importMail() {
+  function report(state, connection) {
+    if (!state) return fail('BILLING_READ_BUSY');
+    if (state.unchanged) return {ok:true, unchanged:true};
+    return {ok:true, ...state.result, cursor:{session:connection.session, revision:state.revision}};
+  }
+
+  async function saveConfirmed(owner, event, checkLogin) {
+    const deadline = process.hrtime.bigint() + 5_000_000_000n;
+    for (;;) {
+      checkLogin();
+      const connection = connectionFor(owner);
+      if (!openReader) return database(connection).recordConfirmedImport(event);
+      connection.reader ??= openReader(connection.file);
+      try {
+        return await connection.reader.recordConfirmedImport(event, deadline);
+      } catch (error) {
+        if (error.billingCode !== 'BILLING_WRITE_BUSY') throw error;
+        const remaining = Number(deadline - process.hrtime.bigint()) / 1e6;
+        if (remaining <= 0) throw fault('IMPORT_FAILED');
+        await delay(Math.min(50, remaining));
+        if (process.hrtime.bigint() >= deadline) throw fault('IMPORT_FAILED');
+      }
+    }
+  }
+
+  async function importMail(expectedSession) {
     const owner = login();
     if (!owner) return fail('SIGN_IN_REQUIRED');
+    // Direct main-process callers may start an import without an open room.
+    // IPC supplies either the displayed room's session or null.
+    if (expectedSession !== undefined && (!active || expectedSession !== active.session)) return fail('AUTH_CHANGED');
     if (importing) return fail('IMPORT_BUSY');
     importing = true;
     const checkLogin = () => {
@@ -178,7 +235,9 @@ function createLocalBilling({root, current, pick, confirm, today = localDay, onS
       const approved = await confirm(confirmationDetails(event));
       checkLogin();
       if (approved !== true) return cancelled();
-      return {ok:true, ...database(owner).recordConfirmedImport(event), ignored:0};
+      const saved = await saveConfirmed(owner, event, checkLogin);
+      checkLogin();
+      return {ok:true, ...saved, ignored:0};
     } catch (error) {
       if (!sameLogin(owner, login())) return fail('AUTH_CHANGED');
       if (error.message === 'Conflicting metadata for the same billing mail') return fail('IMPORT_CONFLICT');
@@ -188,8 +247,8 @@ function createLocalBilling({root, current, pick, confirm, today = localDay, onS
     }
   }
 
-  return {snapshot:() => read(null), checkChanges:cursor => read(cursor ?? undefined), watchChanges,
-    importMail, accountChanged() { login(); }, close() { closed = true; release(); }};
+  return {snapshot:expectedOwner => read(null, expectedOwner), checkChanges:cursor => read(cursor ?? undefined), watchChanges,
+    importMail, accountChanged() { login(); }, close() { closed = true; return release(); }};
 }
 
 module.exports = {createLocalBilling};

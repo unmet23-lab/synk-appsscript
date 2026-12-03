@@ -149,11 +149,21 @@ export function mountBillingAssistant(host, api) {
   let stopWatching = null;
   let diskHint = false;
   let suspended = false;
+  let lastLedgerStatus = '';
   let statusBeforeCheckError = null;
 
   function clearRefreshTimer() {
     if (refreshTimer !== null) win.clearTimeout(refreshTimer);
     refreshTimer = null;
+  }
+
+  function suspendSession() {
+    // The next manual read must verify the displayed owner and acquire a fresh cursor.
+    suspended = true;
+    cursor = null;
+    syncWatcher();
+    clearRefreshTimer();
+    detailsEl.replaceChildren();
   }
 
   function syncWatcher() {
@@ -205,10 +215,7 @@ export function mountBillingAssistant(host, api) {
     if (request !== gen || disposed || doc.hidden || busy) return;
     if (res?.ok && !res.unchanged) renderSnapshot(res);
     else if (sessionChanged(res?.code)) {
-      suspended = true;
-      syncWatcher();
-      clearRefreshTimer();
-      detailsEl.replaceChildren();
+      suspendSession();
       statusEl.textContent = errorText(res.code);
     } else if (!res?.ok && statusBeforeCheckError === null) {
       statusBeforeCheckError = statusEl.textContent;
@@ -277,14 +284,16 @@ export function mountBillingAssistant(host, api) {
 
   async function loadSnapshot(prefix = '', lastCursor = null) {
     const reqGen = ++gen;
+    // This read covers earlier disk hints. A commit during the read still
+    // schedules a follow-up against the returned revision.
+    diskHint = false;
     readDay = localDay(new Clock());
     rolloverNotice = '';
     setBusy(true);
-    const previousStatus = statusEl.textContent;
     statusEl.textContent = prefix ? `${prefix} 최신 내역을 불러오는 중…` : '결제 및 구독 내역을 불러오는 중…';
     let res;
     try {
-      res = lastCursor && typeof api.checkChanges === 'function' ? await api.checkChanges(lastCursor) : await api.snapshot();
+      res = lastCursor && typeof api.checkChanges === 'function' ? await api.checkChanges(lastCursor) : await api.snapshot(activeOwner);
     } catch (err) {
       res = { ok: false, code: err?.code };
     }
@@ -293,13 +302,15 @@ export function mountBillingAssistant(host, api) {
     suspended = signedOut;
     setBusy(false, prefix, {skipRollover: signedOut});
     if (!res?.ok) {
-      scheduleCheck();
-      if (signedOut) detailsEl.replaceChildren();
+      if (signedOut) suspendSession();
+      else if (!cursor && res?.retryCursor) cursor = res.retryCursor;
+      if (!signedOut && cursor) statusBeforeCheckError = prefix || lastLedgerStatus;
       const msg = errorText(res?.code);
       statusEl.textContent = prefix && prefix !== msg ? `${prefix} ${msg}` : msg;
+      scheduleCheck();
       return;
     }
-    if (res.unchanged) statusEl.textContent = prefix || previousStatus;
+    if (res.unchanged) statusEl.textContent = prefix || lastLedgerStatus;
     else renderSnapshot(res, prefix);
     scheduleCheck();
   }
@@ -311,7 +322,9 @@ export function mountBillingAssistant(host, api) {
     const totals = Array.isArray(res.totals) ? res.totals : [];
     const alerts = Array.isArray(res.alerts) ? res.alerts : [];
     const subs = Array.isArray(res.subscriptions) ? res.subscriptions : [];
+    lastLedgerStatus = `구독 ${subs.length}건 · 알림 ${alerts.length}건을 불러왔습니다.`;
     if (!totals.length && !alerts.length && !subs.length) {
+      lastLedgerStatus = '';
       const empty = doc.createElement('p');
       empty.textContent = '표시할 구독이나 알림이 없습니다.';
       detailsEl.appendChild(empty);
@@ -322,18 +335,19 @@ export function mountBillingAssistant(host, api) {
     addSection('주의 알림', alerts.slice().sort(compareAlerts), fmtAlert);
     const displayedDay = localDay(new Clock());
     addSection('구독 목록', subs, row => fmtSub(displayedDay, row));
-    statusEl.textContent = prefix || `구독 ${subs.length}건 · 알림 ${alerts.length}건을 불러왔습니다.`;
+    statusEl.textContent = prefix || lastLedgerStatus;
   }
 
   async function onImport() {
     if (disposed || busy || !activeOwner) return;
     if (!hasBridge() || typeof api.importMail !== 'function') return hideAndClear();
     const reqGen = ++gen;
+    const importCursor = cursor;
     setBusy(true);
     statusEl.textContent = '메일 파일을 확인하고 가져오는 중…';
     let res;
     try {
-      res = await api.importMail();
+      res = await api.importMail(importCursor?.session ?? null);
     } catch (err) {
       res = { ok: false, code: err?.code };
     }
@@ -345,12 +359,7 @@ export function mountBillingAssistant(host, api) {
     }
     if (!res?.ok) {
       const signedOut = sessionChanged(res?.code);
-      if (signedOut) {
-        suspended = true;
-        syncWatcher();
-        clearRefreshTimer();
-        detailsEl.replaceChildren();
-      }
+      if (signedOut) suspendSession();
       statusEl.textContent = errorText(res?.code);
       setBusy(false, statusEl.textContent, {skipRollover: signedOut});
       return;
@@ -360,11 +369,11 @@ export function mountBillingAssistant(host, api) {
     const summary = added === 0 && duplicates === 0 && ignored > 0
       ? `선택한 메일에서 결제 내역을 찾지 못했습니다 (제외 ${ignored}건).`
       : `메일 가져오기 완료 (추가 ${added}건 · 중복 ${duplicates}건 · 제외 ${ignored}건).`;
-    await loadSnapshot(summary);
+    await loadSnapshot(summary, importCursor);
   }
 
   const onReread = () => {
-    if (!disposed && !busy && activeOwner && hasBridge()) loadSnapshot();
+    if (!disposed && !busy && activeOwner && hasBridge()) loadSnapshot('', cursor);
   };
 
   importBtn.addEventListener('click', onImport);
@@ -383,6 +392,7 @@ export function mountBillingAssistant(host, api) {
       }
       if (!host.hidden && activeOwner === key) return Promise.resolve();
       activeOwner = key;
+      lastLedgerStatus = '';
       cursor = null;
       suspended = false;
       if (host.firstChild !== heading) host.replaceChildren(heading, guide, actions, statusEl, detailsEl);

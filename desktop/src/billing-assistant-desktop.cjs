@@ -3,6 +3,7 @@
 const path = require('node:path');
 const {setTimeout:delay} = require('node:timers/promises');
 const {createLocalBilling} = require('./billing-assistant-local.cjs');
+const {openBillingReader} = require('./billing-assistant-reader.cjs');
 
 const kinds = {
   receipt:'결제 영수증', renewal:'정기 결제 갱신 예고', trial_end:'무료 체험 종료 안내',
@@ -25,10 +26,11 @@ function confirmationText(e) {
   return lines.join('\n');
 }
 
-function createDesktopBilling({userData, getAuthState, getWindow, dialog, onStoreChange}) {
+function createDesktopBilling({userData, getAuthState, getWindow, dialog, onStoreChange, backgroundReads = false}) {
   const local = createLocalBilling({
     root:path.join(userData,'BillingAssistant'),
     onStoreChange,
+    openReader:backgroundReads ? openBillingReader : undefined,
     current:() => {
       const auth = getAuthState();
       return auth?.signedIn === true && auth.account
@@ -59,7 +61,7 @@ function createDesktopBilling({userData, getAuthState, getWindow, dialog, onStor
     async checkChanges(cursor) {
       const deadline = performance.now() + 5000;
       for (;;) {
-        const result = local.checkChanges(cursor);
+        const result = await local.checkChanges(cursor);
         if (result.code !== 'BILLING_READ_BUSY') return result;
         if (performance.now() >= deadline) return {ok:false,code:'BILLING_UNAVAILABLE'};
         await delay(50);

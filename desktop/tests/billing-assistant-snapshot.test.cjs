@@ -141,3 +141,34 @@ test('SQLite replay matches public replay at each cutoff and detects damage beyo
     assert.deepEqual(api.snapshot(earlier).subscriptions, []);
   } finally { recovered.close(); }
 });
+
+test('a changed service is replayed with its full history and combined with unchanged services', t => {
+  const {api, file} = database(t);
+  const store = openBillingStore(file), writer = new DatabaseSync(file);
+  try {
+    const mail = (id, domain, amount) => ({...receipt, id, from:'billing@' + domain,
+      text:'Annual subscription\nAmount paid: USD ' + amount + '\nNext billing date: 2027-11-10'});
+    api.ingest([mail('f', 'figma.com', '0.07'), mail('n', 'notion.so', '0.07'), mail('o', 'openai.com', '95.00')]);
+    function check(opts = options) {
+      const expected = buildBillingLedger(store.readEvents(), opts);
+      assert.deepEqual(api.snapshot(opts), expected);
+      return expected;
+    }
+    assert.equal(check().subscriptions.length, 3);
+    const update = writer.prepare('UPDATE events SET metadata = ? WHERE mail_id = ?');
+    const figma = store.readEvents().find(event => event.service === 'Figma');
+    // The same primary key can move from one service to another after a correction.
+    update.run(JSON.stringify({...figma, service:'Notion'}), figma.mailId);
+    check();
+    update.run(JSON.stringify(figma), figma.mailId);
+    writer.prepare('DELETE FROM events WHERE mail_id = ?').run(store.readEvents().find(e => e.service === 'OpenAI').mailId);
+    const tiny = check();
+    assert.equal(tiny.totals[0].monthlyMinor, 1); // round once across both seven-cent annual subscriptions
+    assert.deepEqual(tiny.totals[0].byService.map(row => row.monthlyMinor), [1, 1]);
+    assert.deepEqual(api.ingest([cancellation]), {inserted:1, duplicates:0, ignored:0});
+    check();
+    check({asOf:'2026-11-10', highRenewalMinor:{USD:1}});
+    check({asOf:'2027-11-09', highRenewalMinor:{USD:1}});
+    check();
+  } finally { writer.close(); store.close(); }
+});

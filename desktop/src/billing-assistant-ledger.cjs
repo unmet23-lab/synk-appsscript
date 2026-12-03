@@ -480,6 +480,46 @@ function readBillingLedger(store, options) {
   return replay(events.sort(compareEvents), config);
 }
 
+// Accounts, invoice matching and duplicate alerts all belong to one service.
+// The store supplies validated events in primary-key order and reuses an event
+// identity only after checking its ID and content. A changed history (including
+// a deletion) must be replayed from its beginning, even for a backdated receipt.
+function readBillingSnapshot(store, options, previous) {
+  const config = settings(options);
+  const {events, cacheable} = store.readLedgerEvents();
+  if (!cacheable) {
+    return {result:replay(events.filter(e => e.occurredOn <= config.asOf).sort(compareEvents), config)};
+  }
+  const histories = new Map();
+  for (const event of events) {
+    if (event.occurredOn > config.asOf) continue;
+    if (!histories.has(event.service)) histories.set(event.service, []);
+    histories.get(event.service).push(event);
+  }
+  const services = new Map();
+  const subscriptions = [], alerts = [], annual = new Map();
+  for (const service of [...histories.keys()].sort(compare)) {
+    const history = histories.get(service);
+    let entry = previous?.get(service);
+    if (!entry || entry.history.length !== history.length || !history.every((event, i) => event === entry.history[i])) {
+      entry = {history, result:replay([...history].sort(compareEvents), config)};
+    }
+    services.set(service, entry);
+    for (const row of entry.result.subscriptions) subscriptions.push(row);
+    for (const alert of entry.result.alerts) alerts.push(alert);
+    for (const total of entry.result.totals) {
+      if (!annual.has(total.currency)) annual.set(total.currency, new Map());
+      annual.get(total.currency).set(service, BigInt(total.yearlyMinor));
+    }
+  }
+  alerts.sort(compareAlerts);
+  return {services, result:{subscriptions, totals:totalsByCurrency(annual), alerts}};
+}
+
+function compareAlerts(a, b) {
+  return compare(a.date, b.date) || compare(a.service, b.service) || compare(a.id, b.id);
+}
+
 function replay(events, config) {
   const groups = new Map();
   const accountsByService = new Map();
@@ -654,8 +694,8 @@ function replay(events, config) {
   }
   subscriptions.sort((a, b) => compare(a.service, b.service) || compare(a.accountKey ?? '', b.accountKey ?? '') ||
     compare(a.itemKey ?? '', b.itemKey ?? ''));
-  alerts.sort((a, b) => compare(a.date, b.date) || compare(a.service, b.service) || compare(a.id, b.id));
+  alerts.sort(compareAlerts);
   return { subscriptions, totals: totalsByCurrency(annualByCurrency), alerts };
 }
 
-module.exports = { buildBillingLedger, readBillingLedger };
+module.exports = { buildBillingLedger, readBillingLedger, readBillingSnapshot };

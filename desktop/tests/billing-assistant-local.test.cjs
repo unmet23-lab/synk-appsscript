@@ -32,6 +32,22 @@ function setup(t) {
   return {dir, root, source, state, local};
 }
 
+test('first room snapshot checks the displayed member before opening any account database', async t => {
+  const {root, state, local} = setup(t);
+  const previousMember = state.login.synk_user_id;
+  const currentMember = 'synthetic-user-02';
+  state.login = {synk_user_id:currentMember, sessionGeneration:2};
+  for (const stale of [previousMember, null, {id:currentMember}, '']) {
+    assert.deepEqual(local.snapshot(stale), {ok:false,code:'AUTH_CHANGED'});
+    assert.equal(fs.existsSync(root), false);
+  }
+  assert.equal((await local.importMail()).inserted, 1);
+  assert.deepEqual(local.snapshot(previousMember), {ok:false,code:'AUTH_CHANGED'});
+  const result = local.snapshot(currentMember);
+  assert.equal(result.subscriptions[0].service, 'Figma');
+  assert.equal(local.snapshot().cursor.session, result.cursor.session);
+});
+
 test('imported EML is a manual candidate until confirmed and reopened rows retain that provenance', async t => {
   const {root, source, state, local} = setup(t);
   const raw = fs.readFileSync(source);
@@ -205,6 +221,24 @@ test('each open room observes external and local commits once per cursor and onl
     state.login = null;
     assert.deepEqual(local.checkChanges(next.cursor), {ok:false,code:'SIGN_IN_REQUIRED'});
   } finally { other.close(); }
+});
+
+test('an import from a stale room cannot open the file picker or write to a new login', async t => {
+  const {source, state, local} = setup(t);
+  let picks = 0;
+  state.pick = () => { picks++; return source; };
+  const first = local.snapshot().cursor;
+  assert.equal((await local.importMail(first.session)).inserted,1);
+  state.login = {synk_user_id:'second-test-member',sessionGeneration:2};
+  local.accountChanged();
+  assert.deepEqual(await local.importMail(first.session), {ok:false,code:'AUTH_CHANGED'});
+  const second = local.snapshot().cursor;
+  assert.deepEqual(await local.importMail(first.session), {ok:false,code:'AUTH_CHANGED'});
+  assert.deepEqual(await local.importMail(null), {ok:false,code:'AUTH_CHANGED'});
+  assert.deepEqual(local.snapshot().subscriptions,[]);
+  assert.equal(picks,1);
+  assert.equal((await local.importMail(second.session)).inserted,1);
+  assert.equal(picks,2);
 });
 
 test('a file observer belongs to one open session and an unavailable watcher leaves conditional reads usable', t => {

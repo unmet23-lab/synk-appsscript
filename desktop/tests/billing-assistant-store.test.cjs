@@ -120,6 +120,45 @@ test('batch validation and an ID collision both roll back earlier inserts', t =>
   } finally { store.close(); }
 });
 
+test('a confirmed import rolls back on a lost login or busy commit and can be retried', t => {
+  const file = location(t);
+  const api = openBillingAssistant(file, {busyTimeoutMs:0});
+  const reader = new DatabaseSync(file);
+  const event = {...sample('confirmed-guard'), source:'manual'};
+  const day = {asOf:event.occurredOn};
+  const isBusy = error => error.code === 'ERR_SQLITE_ERROR' && (error.errcode & 255) === 5;
+  try {
+    const original = api.snapshot(day);
+    const revoked = new Error('Login changed');
+    const tomorrow = {asOf:'2026-12-03'};
+    assert.throws(() => api.recordConfirmedImport(event, () => {
+      assert.equal(api.snapshot(tomorrow).subscriptions.length, 1);
+      throw revoked;
+    }), e => e === revoked);
+    assert.deepEqual(api.snapshot(tomorrow).subscriptions, []);
+    assert.throws(() => api.recordConfirmedImport(event, async () => { throw revoked; }), /must be synchronous/);
+    assert.deepEqual(api.snapshot(day), original);
+    reader.exec('BEGIN');
+    assert.equal(reader.prepare('SELECT count(*) AS n FROM events').get().n, 0);
+    // A second reader allows BEGIN IMMEDIATE and the insert but prevents COMMIT.
+    let checked = false;
+    assert.throws(() => api.recordConfirmedImport(event, () => { checked = true; }), isBusy);
+    assert.equal(checked, true);
+    reader.exec('ROLLBACK');
+    assert.equal(reader.prepare('SELECT count(*) AS n FROM events').get().n, 0);
+    assert.deepEqual(api.snapshot(day), original);
+    reader.exec('BEGIN EXCLUSIVE');
+    assert.throws(() => openBillingAssistant(file, {busyTimeoutMs:0}), isBusy);
+    reader.exec('ROLLBACK');
+    assert.deepEqual(api.recordConfirmedImport(event), {inserted:1, duplicates:0});
+    assert.equal(api.snapshot(day).subscriptions.length, 1);
+  } finally {
+    if (reader.isTransaction) reader.exec('ROLLBACK');
+    reader.close();
+    api.close();
+  }
+});
+
 test('warm event reads preserve ordering and caller isolation across commits and rollbacks', t => {
   const store = openBillingStore(location(t));
   const first = sample('warm-first'), second = sample('warm-second'), third = sample('warm-third');
@@ -128,6 +167,9 @@ test('warm event reads preserve ordering and caller isolation across commits and
     const held = store.readEvents();
     held[0].amountMinor = 900;
     held.length = 0;
+    const ledgerRead = store.readLedgerEvents();
+    assert.throws(() => { ledgerRead.events[0].amountMinor = 900; }, TypeError);
+    ledgerRead.events.pop();
     assert.throws(() => store.append([second, {...first, amountMinor:900}]), /Conflicting metadata/);
     assert.deepEqual(store.readEvents().map(event => [event.mailId, event.amountMinor]), [[first.mailId, 2000]]);
 
@@ -171,6 +213,90 @@ test('a cached event is updated, deleted or replaced by another SQLite connectio
     writer.close();
     store.close();
   }
+});
+
+test('a known JSON row cannot authenticate a different primary key after a cache refresh', t => {
+  const file = location(t);
+  const first = storedEvent(sample('known-row')), second = storedEvent(sample('other-row'));
+  const store = openBillingStore(file);
+  const writer = new DatabaseSync(file);
+  try {
+    store.append([first, second]);
+    assert.equal(store.readEvents().length, 2);
+    // Both strings have already passed validation, but each belongs to its own ID.
+    const replace = writer.prepare('UPDATE events SET metadata = ? WHERE mail_id = ?');
+    replace.run(JSON.stringify(first), second.mailId);
+    assert.throws(() => store.readEvents(), /Damaged billing mail ID/);
+    replace.run(JSON.stringify(second), second.mailId);
+    const expected = [first, second].sort((a, b) => a.mailId.localeCompare(b.mailId));
+    assert.deepEqual(store.readEvents(), expected);
+  } finally {
+    writer.close();
+    store.close();
+  }
+});
+
+test('SQLite without array rows reads named columns on cold scans and external updates', t => {
+  const prepare = DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (...args) {
+    const statement = prepare.apply(this, args);
+    Object.defineProperty(statement, 'setReturnArrays', {value:undefined});
+    return statement;
+  });
+  const file = location(t);
+  const store = openBillingStore(file);
+  const writer = new DatabaseSync(file);
+  try {
+    const original = storedEvent(sample('named-columns'));
+    store.append([original]);
+    assert.deepEqual(store.readEvents(), [original]);
+    const update = writer.prepare('UPDATE events SET metadata = ? WHERE mail_id = ?');
+    const changed = {...original, amountMinor:2300};
+    update.run(JSON.stringify(changed), original.mailId);
+    assert.deepEqual(store.readEvents(), [changed]);
+    update.run(JSON.stringify({...changed, mailId:sample('wrong-column-key').mailId}), original.mailId);
+    assert.throws(() => store.readEvents(), /Damaged billing mail ID/);
+  } finally {
+    writer.close();
+    store.close();
+  }
+});
+
+test('SQLite without the transaction getter rolls back an interrupted batch and a revoked import', t => {
+  const file = location(t), first = {...sample('old-driver'), source:'manual'};
+  const script = `
+    const assert = require('node:assert/strict'), sqlite = require('node:sqlite');
+    const Native = sqlite.DatabaseSync;
+    sqlite.DatabaseSync = class {
+      constructor(file) { this.db = new Native(file); }
+      exec(sql) { return this.db.exec(sql); }
+      prepare(sql) { return this.db.prepare(sql); }
+      close() { this.db.close(); }
+    };
+    const [src, file, raw] = process.argv.slice(1);
+    const event = JSON.parse(raw), opts = {asOf:event.occurredOn};
+    const store = require(src + '/billing-assistant-store.cjs').openBillingStore(file);
+    const api = require(src + '/billing-assistant-api.cjs').openBillingAssistant(file);
+    try {
+      const lock = new Native(file);
+      try {
+        lock.exec('BEGIN EXCLUSIVE');
+        assert.deepEqual(store.append([]), {inserted:0, duplicates:0});
+      } finally { lock.close(); }
+      assert.throws(() => store.append([event, {...event, currency:'bad'}]));
+      assert.deepEqual(store.readEvents(), []);
+      assert.throws(() => api.recordConfirmedImport(event, () => {
+        assert.equal(api.snapshot(opts).subscriptions.length, 1);
+        throw Error('revoked');
+      }), /revoked/);
+      assert.deepEqual(api.snapshot(opts).subscriptions, []);
+      assert.equal(api.recordConfirmedImport(event).inserted, 1);
+      assert.equal(store.readEvents().length, 1);
+    } finally { api.close(); store.close(); }
+  `;
+  const result = spawnSync(process.execPath, ['-e', script, path.resolve(__dirname,'../src'), file, JSON.stringify(first)],
+    {windowsHide:true, encoding:'utf8'});
+  assert.equal(result.status, 0, result.error?.message || result.stderr);
 });
 
 test('a ledger above the cache limit still persists and validates every event', t => {

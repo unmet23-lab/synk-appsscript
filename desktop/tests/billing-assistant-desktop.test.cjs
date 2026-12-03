@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const {EventEmitter} = require('node:events');
 const {createDesktopBilling} = require('../src/billing-assistant-desktop.cjs');
 
-test('sandbox preload accepts only an opaque change cursor alongside the two parameterless requests', async () => {
+test('sandbox preload passes the displayed owner, opaque billing session and change cursor to the main process', async () => {
   const calls = [];
   let bridge;
   const electron = {
@@ -24,12 +24,20 @@ test('sandbox preload accepts only an opaque change cursor alongside the two par
   const spoof = {authenticated:true, approved:true, accountId:'another-member', filePath:'untrusted.eml'};
   await billing.importMail(spoof);
   await billing.snapshot(spoof);
+  await billing.snapshot();
+  await billing.snapshot('synthetic-user-01',spoof);
   const cursor = {session:'00000000-0000-4000-8000-000000000001',revision:3};
+  await billing.importMail(cursor.session,spoof);
   await billing.checkChanges({...cursor,...spoof});
+  await billing.checkChanges({...cursor,revision:0,...spoof});
+  await billing.checkChanges({...cursor,revision:-1});
   await billing.checkChanges(spoof);
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
-    ['synk:billing-assistant-import'], ['synk:billing-assistant-snapshot'],
-    ['synk:billing-assistant-changes',cursor], ['synk:billing-assistant-changes',null]
+    ['synk:billing-assistant-import',null], ['synk:billing-assistant-snapshot',null],
+    ['synk:billing-assistant-snapshot',null], ['synk:billing-assistant-snapshot','synthetic-user-01'],
+    ['synk:billing-assistant-import',cursor.session],
+    ['synk:billing-assistant-changes',cursor], ['synk:billing-assistant-changes',{...cursor,revision:0}],
+    ['synk:billing-assistant-changes',null], ['synk:billing-assistant-changes',null]
   ]);
   calls.length = 0;
   const hints = [];

@@ -292,7 +292,7 @@ async function billingRoomCall(action, cursor, enabled) {
   try {
     if(!billingAssistant) {
       const {createDesktopBilling}=require('./billing-assistant-desktop.cjs');
-      billingAssistant=createDesktopBilling({userData:app.getPath('userData'),getAuthState:accountStatus,getWindow:()=>window,dialog,
+      billingAssistant=createDesktopBilling({userData:app.getPath('userData'),getAuthState:accountStatus,getWindow:()=>window,dialog,backgroundReads:true,
         onStoreChange:(session,available=true)=>sendDesktop('synk:billing-assistant-disk',available?session:{session,unavailable:true})});
     }
     return await billingAssistant[action](cursor,enabled);
@@ -1330,10 +1330,10 @@ function createWindow(){
     'synk:card-reconciliation-select':(role,owner)=>cardRequest('select',owner,role,platformSender()),
     'synk:card-reconciliation-compare':owner=>cardRequest('compare',owner,null,platformSender()),
     'synk:card-reconciliation-clear':owner=>cardRequest('clear',owner,null,platformSender()),
-    'synk:billing-assistant-snapshot':()=>billingRoomCall('snapshot'),
+    'synk:billing-assistant-snapshot':owner=>billingRoomCall('snapshot',owner??null),
     'synk:billing-assistant-changes':cursor=>billingRoomCall('checkChanges',cursor),
     'synk:billing-assistant-watch':(session,enabled)=>billingRoomCall('watchChanges',session,enabled===true),
-    'synk:billing-assistant-import':()=>billingRoomCall('importMail'),
+    'synk:billing-assistant-import':session=>billingRoomCall('importMail',session??null),
     'synk:subscriptions-snapshot':options=>subscriptionCall(s=>s.snapshot({refreshTools:options?.refreshTools===true})),
     'synk:subscriptions-check':ids=>subscriptionCall(s=>s.check(Array.isArray(ids)?{ids:ids.filter(id=>typeof id==='string')}:{})),
     'synk:subscriptions-use-existing':service=>subscriptionCall(s=>s.useExisting(service)),

@@ -177,6 +177,128 @@ test('a snapshot requested yesterday and returned today labels dates using the d
   view.dispose();
 });
 
+test('the room retries a failed opening read with the original session after the ledger becomes available', async () => {
+  const clock = roomClock();
+  clock.advance(1000);
+  const retryCursor = {session:'opening-session',revision:0};
+  let reads = 0;
+  const checks = [];
+  const {host,view} = await mount({
+    snapshot() { reads++; return {ok:false,code:'BILLING_UNAVAILABLE',retryCursor}; },
+    checkChanges(cursor) {
+      checks.push(cursor);
+      return {...snapshot('Figma'),cursor:{...retryCursor,revision:1}};
+    }
+  },clock.doc);
+  await view.show('owner');
+  assert.equal(clock.timer().delay,500);
+  clock.visible(false);
+  assert.equal(clock.timer(),null);
+  clock.visible(true);
+  await tick();
+  assert.equal(reads,1);
+  assert.deepEqual(checks,[retryCursor]);
+  assert.match(host.textContent,/Figma/);
+  view.dispose();
+});
+
+test('a duplicate import keeps displayed rows, and an obsolete import session cannot reveal the next account', async () => {
+  const clock = roomClock();
+  const cursor = {session:'original',revision:1};
+  let reads = 0, checks = 0;
+  const {host,view} = await mount({
+    snapshot:() => ({...snapshot(++reads === 1 ? 'Notion' : 'wrong-owner'),cursor}),
+    importMail:async session => {
+      assert.equal(session,cursor.session);
+      return {ok:true,inserted:0,duplicates:1,ignored:0};
+    },
+    checkChanges(token) {
+      assert.deepEqual(token,cursor);
+      return ++checks === 1 ? {ok:true,unchanged:true} : {ok:false,code:'AUTH_CHANGED'};
+    }
+  },clock.doc);
+  await view.show('owner');
+  const details = host.children.at(-1);
+  const list = details.children.at(-1);
+  host.button('가져오기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(details.children.at(-1),list);
+  assert.match(host.textContent,/중복 1건/);
+  host.button('가져오기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(reads,1);
+  assert.equal(checks,2);
+  assert.equal(clock.timer(),null);
+  assert.doesNotMatch(host.textContent,/Notion|wrong-owner/);
+  view.dispose();
+});
+
+test('manual refresh restores the status after a transient error and stays bound to the displayed login', async () => {
+  const clock = roomClock();
+  const cursor = {session:'first',revision:3};
+  let reads = 0;
+  const checks = [];
+  const responses = [{ok:false,code:'BILLING_UNAVAILABLE'}, {ok:true,unchanged:true}, {ok:false,code:'AUTH_CHANGED'}];
+  const {host,view} = await mount({
+    snapshot:() => ({...snapshot(++reads === 1 ? 'Figma' : 'wrong-owner'),cursor}),
+    checkChanges(value) { checks.push(value); return responses.shift(); }
+  },clock.doc);
+  await view.show('first');
+  const initial = host.textContent;
+  const button = host.button('다시 읽기');
+  button.dispatchEvent(new Event('click'));
+  await tick();
+  assert.match(host.textContent,/다시 시도/);
+  button.dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(host.textContent,initial);
+  button.dispatchEvent(new Event('click'));
+  await tick();
+  assert.deepEqual(checks,[cursor,cursor,cursor]);
+  assert.equal(reads,1);
+  assert.equal(clock.timer(),null);
+  assert.doesNotMatch(host.textContent,/Figma|wrong-owner/);
+  view.dispose();
+});
+
+test('after a session expires a manual reread verifies the displayed member and resumes with a fresh cursor', async () => {
+  const clock = roomClock();
+  const oldCursor = {session:'old',revision:1};
+  const freshCursor = {session:'fresh',revision:1};
+  let signedIn = 'A';
+  let session = oldCursor;
+  const owners = [];
+  const checks = [];
+  const {host,view} = await mount({
+    snapshot(owner) {
+      owners.push(owner);
+      if (owner !== signedIn) return {ok:false,code:'AUTH_CHANGED'};
+      return {...snapshot('Figma'),cursor:session};
+    },
+    checkChanges(cursor) {
+      checks.push(cursor);
+      return cursor === session ? {ok:true,unchanged:true} : {ok:false,code:'AUTH_CHANGED'};
+    }
+  },clock.doc);
+  await view.show('A');
+  signedIn = 'B';
+  session = freshCursor;
+  await clock.timer().callback();
+  const reread = host.button('다시 읽기');
+  reread.dispatchEvent(new Event('click'));
+  await tick();
+  assert.doesNotMatch(host.textContent,/Figma/);
+  assert.match(host.textContent,/계정 상태가 변경/);
+  signedIn = 'A';
+  reread.dispatchEvent(new Event('click'));
+  await tick();
+  assert.match(host.textContent,/Figma/);
+  await clock.timer().callback();
+  assert.deepEqual(owners,['A','A','A']);
+  assert.deepEqual(checks,[oldCursor,freshCursor]);
+  view.dispose();
+});
+
 test('disk hints coalesce during a read, keep committed data, and stop while the room is hidden', async () => {
   const clock = roomClock();
   const cursor = {session:'original', revision:1};
@@ -414,14 +536,15 @@ test('a read refused across midnight clears the room without loading a different
 
 test('slow snapshots cannot repopulate a switched, signed-out or disposed billing room', async () => {
   const calls = [];
+  const owners = [];
   const {host,view} = await mount({
-    snapshot() { const call = pending(); calls.push(call); return call.promise; },
+    snapshot(owner) { const call = pending(); calls.push(call); owners.push(owner); return call.promise; },
     async importMail() { throw Error('Unexpected import'); }
   });
   view.show('owner-one');
   view.show('owner-one');
   view.show('owner-two');
-  assert.equal(calls.length, 2);
+  assert.deepEqual(owners, ['owner-one', 'owner-two']);
   calls[1].resolve(snapshot('Figma'));
   await tick();
   calls[0].resolve(snapshot('Notion'));
