@@ -65,7 +65,8 @@ const Bubble: React.FC<{ i: number; L: LocPack }> = ({ i, L }) => {
   const c = CELLS[i];
   // 판본 글(판본/<KEY>.json): 뜻 · 꼬리는 말풍선 차례 c.b로, 읽는 법은 배울 세 낱말(단계 1~3)만
   const read = typeof c.level === 'number' && c.level <= L.reads.length ? L.reads[c.level - 1] : undefined;
-  const tip = c.close?.tip ?? (c.who === 'g' ? G_TAIL_TIP : TAIL_TIP);
+  const tip = c.tip ?? c.close?.tip ?? (c.who === 'g' ? G_TAIL_TIP : TAIL_TIP);
+  const top = c.top ?? BUBBLE_TOP; // 12-04: 아래 안전선을 넘던 셋째 칸만 위로(data.ts)
   const mean = L.means[c.b];
   const meanSize = L.meanSizes[c.b];
   const tag = L.tags[c.b] || undefined;
@@ -114,7 +115,7 @@ const Bubble: React.FC<{ i: number; L: LocPack }> = ({ i, L }) => {
   return (
     <>
       {/* 인형들 얼굴(위)을 비켜 아래 계산대 앞판 자리 — 꼬리 자리(몽글 760~816px · 할아버지 230~286px)가 늘 말풍선 안에 들게 가장 좁아도 560px, 할아버지 말은 왼쪽으로 붙인다 */}
-      <div style={{ position: 'absolute', top: BUBBLE_TOP, left: c.who === 'g' ? 70 : 140, width: 800, display: 'flex', justifyContent: c.who === 'g' ? 'flex-start' : 'center' }}>
+      <div style={{ position: 'absolute', top, left: c.who === 'g' ? 70 : 140, width: 800, display: 'flex', justifyContent: c.who === 'g' ? 'flex-start' : 'center' }}>
         <div
           style={{
             display: 'inline-block',
@@ -163,13 +164,13 @@ const Bubble: React.FC<{ i: number; L: LocPack }> = ({ i, L }) => {
       {/* 꼬리 — 말풍선 위 끝에서 계산대 위 말하는 인형으로 */}
       <svg width={1080} height={1920} style={{ position: 'absolute', left: 0, top: 0, opacity: p }}>
         <path
-          d={`M ${tip[0] - 30} ${BUBBLE_TOP + 8} L ${tip[0] + 26} ${BUBBLE_TOP + 8} L ${tip[0]} ${tip[1]} Z`}
+          d={`M ${tip[0] - 30} ${top + 8} L ${tip[0] + 26} ${top + 8} L ${tip[0]} ${tip[1]} Z`}
           fill="#FFFDF7"
           stroke={INK}
           strokeWidth={6}
           strokeLinejoin="round"
         />
-        <rect x={tip[0] - 27} y={BUBBLE_TOP + 5} width={50} height={9} fill="#FFFDF7" />
+        <rect x={tip[0] - 27} y={top + 5} width={50} height={9} fill="#FFFDF7" />
       </svg>
     </>
   );
