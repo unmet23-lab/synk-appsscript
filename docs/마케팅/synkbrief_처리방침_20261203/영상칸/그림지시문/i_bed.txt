@@ -1,0 +1,11 @@
+Generate ONE photorealistic vertical photograph, exactly 9:16 portrait (1080 x 1920).
+
+Scene: late at night in December, around midnight, in bed. The bedroom is dark; the only light is a small warm bedside lamp on the left and the cool glow of a smartphone screen. A grey knitted blanket and a white pillow are softly out of focus in the background.
+
+In the middle of the frame, one person's right hand holds a smartphone upright, seen from slightly above and behind the hand, as if over the person's shoulder: we see ONLY the hand, a little of the wrist and the cuff of a dark grey sweatshirt — no face, no head, no shoulders, no other person. Five fingers, relaxed, no ring, no watch, short clean nails.
+
+The phone screen (plain black phone, no logo) shows an app sign-up page in light mode: a long privacy notice made of many dense paragraphs of very small grey text that fill almost the whole screen, too small to read, with a thin scroll bar on the right edge whose handle is a tiny sliver at the very top. At the bottom of the screen there is one wide rounded bright red-orange button with white Korean text "동의하고 가입하기" — this is the only readable text in the whole picture. The thumb hovers about 1 cm above that button, frozen, not touching it, undecided.
+
+Camera: 50 mm lens, close, gentle depth of field. The phone and hand sit between 36% and 92% of the frame height and are sharp. Upper 34% of the frame: keep it calm and dark (dim bedroom wall and blanket out of focus), with no bright spots, so large white text can be placed over it later.
+
+Real photo, natural skin, only one hand in the frame, no logos, no brand names, no app icons, no status-bar clock, no captions, no watermark, no other readable text anywhere except "동의하고 가입하기" on the button.

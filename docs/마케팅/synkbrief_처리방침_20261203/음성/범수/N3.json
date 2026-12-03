@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "그래서 통째로 ChatGPT에 붙이고, 끝에 한 줄.",
+ "dur": 2.663,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.273
+  },
+  {
+   "text": "통째로",
+   "start": 0.336,
+   "end": 0.684
+  },
+  {
+   "text": "ChatGPT에",
+   "start": 0.731,
+   "end": 1.253
+  },
+  {
+   "text": "붙이고,",
+   "start": 1.301,
+   "end": 1.649
+  },
+  {
+   "text": "끝에",
+   "start": 1.839,
+   "end": 2.155
+  },
+  {
+   "text": "한",
+   "start": 2.218,
+   "end": 2.329
+  },
+  {
+   "text": "줄.",
+   "start": 2.376,
+   "end": 2.663
+  }
+ ],
+ "source": {
+  "key": "4eaed532dec908ed0b77725423b7f504",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1203,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 141
+ }
+}

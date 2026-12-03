@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N8",
+ "text": "원문은 꼭 찾아 확인하고, 이 한 줄은 아래 글에 적어 뒀어요.",
+ "dur": 3.169,
+ "words": [
+  {
+   "text": "원문은",
+   "start": 0.02,
+   "end": 0.376
+  },
+  {
+   "text": "꼭",
+   "start": 0.431,
+   "end": 0.526
+  },
+  {
+   "text": "찾아",
+   "start": 0.567,
+   "end": 0.787
+  },
+  {
+   "text": "확인하고,",
+   "start": 0.841,
+   "end": 1.238
+  },
+  {
+   "text": "이",
+   "start": 1.622,
+   "end": 1.636
+  },
+  {
+   "text": "한",
+   "start": 1.731,
+   "end": 1.827
+  },
+  {
+   "text": "줄은",
+   "start": 1.868,
+   "end": 2.074
+  },
+  {
+   "text": "아래",
+   "start": 2.156,
+   "end": 2.293
+  },
+  {
+   "text": "글에",
+   "start": 2.348,
+   "end": 2.471
+  },
+  {
+   "text": "적어",
+   "start": 2.512,
+   "end": 2.676
+  },
+  {
+   "text": "뒀어요.",
+   "start": 2.717,
+   "end": 3.169
+  }
+ ],
+ "source": {
+  "key": "a25c644c53426d4e678bab40b299e596",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1203,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 145
+ }
+}

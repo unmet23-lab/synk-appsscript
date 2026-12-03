@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1203,
+  "lufs": -17
+ },
+ "made": "2026-12-03T00:11:12.844Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "해외 쇼핑 앱 가입 전에 물어봤더니, 내 정보는 미국 서버로 간대요.",
+   "dur": 3.517,
+   "syllablesPerSec": 7.39,
+   "src": "N1.wav",
+   "key": "6db1ea2910df47eafcf2c522cc162fc5",
+   "words": 11
+  },
+  {
+   "id": "N2",
+   "text": "처리방침이 만 오천 자라, 다들 그냥 누르죠.",
+   "dur": 2.661,
+   "syllablesPerSec": 6.39,
+   "src": "N2.wav",
+   "key": "77972a06ed178154eed1a4bc3d0ae442",
+   "words": 7
+  },
+  {
+   "id": "N3",
+   "text": "그래서 통째로 ChatGPT에 붙이고, 끝에 한 줄.",
+   "dur": 2.663,
+   "syllablesPerSec": 5.26,
+   "src": "N3.wav",
+   "key": "4eaed532dec908ed0b77725423b7f504",
+   "words": 7
+  },
+  {
+   "id": "N4",
+   "text": "내 정보가 어디로 가는지 세 줄로 알려 줘. 누구에게 넘기나, 얼마나 두나, 지우는 곳. 줄마다 원문 문장도 붙여 줘.",
+   "dur": 6.397,
+   "syllablesPerSec": 6.72,
+   "src": "N4.wav",
+   "key": "c4a6b85d6580ac70f26cb8e9e42f1cd4",
+   "words": 19
+  },
+  {
+   "id": "N5",
+   "text": "그랬더니 만 오천 자가, 딱 세 줄.",
+   "dur": 2.033,
+   "syllablesPerSec": 5.9,
+   "src": "N5.wav",
+   "key": "d9a9d0cdf6da1c0a5449c8e6480ffc79",
+   "words": 7
+  },
+  {
+   "id": "N6",
+   "text": "미국 서버에 두고, 광고 업체와도 나눌 수 있대요.",
+   "dur": 2.689,
+   "syllablesPerSec": 7.07,
+   "src": "N6.wav",
+   "key": "185eccce75e855290ea27b129e4d30b7",
+   "words": 8
+  },
+  {
+   "id": "N7",
+   "text": "탈퇴해도 법으로 정한 기록은 십 년까지 둘 수 있고, 지우는 곳은 앱 설정.",
+   "dur": 3.874,
+   "syllablesPerSec": 7.23,
+   "src": "N7.wav",
+   "key": "d2b372413e8a35fc8442a80999681928",
+   "words": 13
+  },
+  {
+   "id": "N8",
+   "text": "원문은 꼭 찾아 확인하고, 이 한 줄은 아래 글에 적어 뒀어요.",
+   "dur": 3.169,
+   "syllablesPerSec": 7.26,
+   "src": "N8.wav",
+   "key": "a25c644c53426d4e678bab40b299e596",
+   "words": 11
+  }
+ ]
+}

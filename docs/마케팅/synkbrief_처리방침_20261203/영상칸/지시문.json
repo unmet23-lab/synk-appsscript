@@ -1,0 +1,22 @@
+{
+  "모델": "B81 처리방침 — o1 · o2: 밤 침대에서 앱 가입 화면의 깨알 같은 처리방침 아래 「동의하고 가입하기」 단추 위에 멈춘 엄지(첫 칸). s1 · s2: 엄지가 처리방침을 두 번 휙휙 밀어 올려도 끝이 안 보이자 결국 단추를 누른다(재미 한 장면). 칸마다 두 판을 굽고 고른다",
+  "공통": "One continuous shot, no cuts. Photorealistic, exactly like the start frame. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the same warm bedside lamp light, the same phone glow, colours and objects as the start frame to the last frame. The phone stays in the same place and angle in the hand the whole time. The red button and its white Korean text stay exactly the same, letter for letter. Only one right hand with a dark grey sweatshirt cuff, five fingers, the same size and shape the whole time; no second hand, no face, no head. Nothing new appears that is not in the start frame. No new text, no captions, no logos, no app icons. No flash of light, no speed lines, no cartoon effects. No sound.",
+  "클립": [
+    {
+      "id": "o1",
+      "prompt": "Night, in bed: a right hand holds a phone showing a long privacy notice of tiny grey text with a red button at the bottom, from the start frame. ACTION: from 0 to 0.6 s everything is still; from 0.6 s to 1.8 s the thumb lowers slowly toward the red button and stops just above it, about one centimetre away, without touching it; from 1.8 s to 2.8 s it hesitates there, the thumb tip twitches once and lifts back up a little, undecided; from 2.8 s to the end the thumb stays frozen in the air above the button. The text on the screen does not move or scroll. The button is never pressed."
+    },
+    {
+      "id": "o2",
+      "prompt": "Close view over the shoulder in a dark bedroom at midnight: one hand holding a bright phone with a dense privacy notice and a red-orange sign-up button, exactly as in the start frame. ACTION: from 0 to 0.8 s stillness; from 0.8 s to 1.8 s the thumb drifts down over the red button, hovers, and twitches back up a few millimetres; from 1.8 s to 3.0 s it hangs there in mid-air, not touching, as if thinking; from 3.0 s to the end it stays still. The tiny text on the screen stays still. The button is never pressed."
+    },
+    {
+      "id": "s1",
+      "prompt": "Night, in bed: a right hand holds a phone showing a long privacy notice of tiny grey text with a red button at the bottom, from the start frame. ACTION: from 0 to 0.4 s still; from 0.4 s to 1.6 s the thumb flicks upward on the text twice, quick swipes in the middle of the screen, and after each swipe the paragraphs of tiny grey text scroll up fast and keep coming, endless, while the thin scroll bar on the right edge barely moves; from 1.6 s to 2.4 s the thumb stops and rests, as if giving up; from 2.4 s to 3.0 s the thumb slides down and taps the red button once, a quick light press; from 3.0 s to the end the thumb rests next to the button and nothing else moves. The paragraph text stays tiny and unreadable. The red button stays in the same place with the same white Korean text."
+    },
+    {
+      "id": "s2",
+      "prompt": "Over-the-shoulder close view at midnight: a hand with a phone full of dense grey privacy text and a red-orange button at the bottom, exactly as in the start frame. ACTION: from 0 to 0.5 s stillness; from 0.5 s to 1.7 s two quick upward swipes make the grey paragraphs race upward, more and more tiny text keeps appearing from below, the small scroll handle on the right edge hardly moves; from 1.7 s to 2.5 s the thumb pauses on the screen; from 2.5 s to 3.1 s the thumb drops to the red button and presses it once, quick and resigned; from 3.1 s to the end the hand is still. The text stays tiny and unreadable; the button keeps its white Korean text."
+    }
+  ]
+}

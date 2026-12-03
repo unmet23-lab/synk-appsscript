@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "해외 쇼핑 앱 가입 전에 물어봤더니, 내 정보는 미국 서버로 간대요.",
+ "dur": 3.517,
+ "words": [
+  {
+   "text": "해외",
+   "start": 0.03,
+   "end": 0.211
+  },
+  {
+   "text": "쇼핑",
+   "start": 0.267,
+   "end": 0.531
+  },
+  {
+   "text": "앱",
+   "start": 0.573,
+   "end": 0.643
+  },
+  {
+   "text": "가입",
+   "start": 0.684,
+   "end": 0.852
+  },
+  {
+   "text": "전에",
+   "start": 0.893,
+   "end": 1.061
+  },
+  {
+   "text": "물어봤더니,",
+   "start": 1.102,
+   "end": 1.59
+  },
+  {
+   "text": "내",
+   "start": 2.064,
+   "end": 2.133
+  },
+  {
+   "text": "정보는",
+   "start": 2.175,
+   "end": 2.523
+  },
+  {
+   "text": "미국",
+   "start": 2.565,
+   "end": 2.732
+  },
+  {
+   "text": "서버로",
+   "start": 2.774,
+   "end": 3.011
+  },
+  {
+   "text": "간대요.",
+   "start": 3.053,
+   "end": 3.517
+  }
+ ],
+ "source": {
+  "key": "6db1ea2910df47eafcf2c522cc162fc5",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1203,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 160
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "미국 서버에 두고, 광고 업체와도 나눌 수 있대요.",
+ "dur": 2.689,
+ "words": [
+  {
+   "text": "미국",
+   "start": 0.02,
+   "end": 0.253
+  },
+  {
+   "text": "서버에",
+   "start": 0.3,
+   "end": 0.579
+  },
+  {
+   "text": "두고,",
+   "start": 0.626,
+   "end": 0.813
+  },
+  {
+   "text": "광고",
+   "start": 1.186,
+   "end": 1.419
+  },
+  {
+   "text": "업체와도",
+   "start": 1.466,
+   "end": 1.808
+  },
+  {
+   "text": "나눌",
+   "start": 1.855,
+   "end": 2.057
+  },
+  {
+   "text": "수",
+   "start": 2.103,
+   "end": 2.166
+  },
+  {
+   "text": "있대요.",
+   "start": 2.212,
+   "end": 2.689
+  }
+ ],
+ "source": {
+  "key": "185eccce75e855290ea27b129e4d30b7",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1203,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 142
+ }
+}
