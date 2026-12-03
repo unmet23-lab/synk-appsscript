@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 261,
+  "expectedCount": 263,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2092,6 +2092,22 @@
       "name": "T31 부분 재검에서 선택 끝 그림과 다른 경로의 까닭은 판 생성 때 본 내용으로 고정된다",
       "group": "컷 연속성 검사의 파이썬 그림 라이브러리 · ffmpeg",
       "route": "linux",
+      "profile": "default"
+    },
+    {
+      "id": "S262",
+      "file": "desktop/tests/harness-clean-verify.test.cjs",
+      "name": "Windows exits reclaim a detached descendant on success, failure and leaked pipes",
+      "group": "솔리오 하네스 비우기 Windows 검증 종료 뒤 고아 자식 프로세스 회수",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S263",
+      "file": "desktop/tests/harness-clean-verify.test.cjs",
+      "name": "Windows verification removes its temporary copies after a descendant outlives the command",
+      "group": "솔리오 하네스 비우기 Windows 검증 종료 뒤 고아 자식 프로세스 회수",
+      "route": "windows",
       "profile": "default"
     }
   ]
