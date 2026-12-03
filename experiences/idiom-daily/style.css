@@ -1,5 +1,5 @@
 /* 하루 세 문제 관용구. 색과 글꼴은 LAB 학습 허브(experiences/learning-hub, scrapbook.css 토큰)와 같다.
-   색 역할: 먹 = 배울 말과 본문, 파랑 = 지금 누를 단추 하나, 초록 = 맞음(✓), 빨강 = 틀림(✗), 버터 = 끝낸 날 도장, 분홍 = 다시 나온 말. */
+   색 역할: 먹 = 배울 말과 본문, 파랑 = 지금 누를 단추 하나, 초록 = 맞음(✓), 흐린 먹 = 틀림(✗), 버터 = 끝낸 날 도장, 분홍 = 다시 나온 말. */
 @font-face{font-family:'SUIT Variable';src:url('./assets/suit-idiom.woff2?v=1') format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Inter Tight';src:url('./assets/InterTight-700.woff2?v=1') format('woff2');font-weight:700;font-display:swap}
 :root{
@@ -68,7 +68,7 @@ main{max-width:520px;margin:0 auto;padding:18px 20px calc(36px + env(safe-area-i
 .pick.chosen::before{content:'';position:absolute;left:12px;right:12px;top:2px;height:44%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,0));pointer-events:none}
 .pick.chosen.right{background:linear-gradient(180deg,#f6fbf1 0%,#e6f2da 52%,#d3e8be 100%);color:#1f3a16}
 .pick.right .mark{color:var(--meadow-deep)}
-.pick.wrong .mark{color:var(--coral-deep)}
+.pick.wrong .mark{color:var(--muted)}
 .pick.right:not(.chosen){background:var(--meadow-wash);box-shadow:inset 0 0 0 1.5px var(--meadow-soft)}
 
 /* 답한 뒤 */

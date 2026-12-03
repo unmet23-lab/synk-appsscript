@@ -182,10 +182,10 @@ function renderDone() {
     h('p', { class: 'score' }, ...scoreLine(n)),
     h('div', { class: 'card' },
       h('div', { class: 'card-head' },
-        h('h2', {}, '이번 주 도장'),
+        h('h2', {}, '최근 7일 도장'),
         run >= 2
           ? h('p', {}, `${run}일째 이어서 풀었어요`, h('span', { class: 'en', lang: 'en' }, `${run}-day streak`))
-          : h('p', {}, `도장 ${stamps}개`, h('span', { class: 'en', lang: 'en' }, `${stamps} ${stamps === 1 ? 'stamp' : 'stamps'} this week`))),
+          : h('p', {}, `도장 ${stamps}개`, h('span', { class: 'en', lang: 'en' }, `${stamps} ${stamps === 1 ? 'stamp' : 'stamps'} in the last 7 days`))),
       h('ol', { class: 'week', 'aria-label': '최근 7일 도장' },
         week.map((d) => h('li', {
           class: `${d.done ? 'stamp' : ''}${d.today ? ' today' : ''}`,
