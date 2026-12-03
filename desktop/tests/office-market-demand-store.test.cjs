@@ -818,42 +818,42 @@ test('크기를 확인한 뒤 읽기 직전에 줄어든 비교 파일은 첫 �
   assert.equal(changed, true);
 });
 
-test('세 지문이 전부 엇갈리고 현재 자료가 모두 깨지면 자체 지문으로 확인한 이전 회차를 읽는다', async t => {
-  const { root, store } = await fixture(t);
-  const first = { ...snapshot(1), revision: 1 };
-  await store.save(member, first);
-  await store.save(member, { ...snapshot(2), revision: 2 });
-  const expected = {
-    snapshot: first, previous: null, baselineStatus: 'first',
-    recovery: { storedRevision: 2, returnedRevision: 1 },
-  };
-  const dir = revision(root, 2);
-  const primaryManifest = path.join(dir, 'sha256.txt');
-  const original = await fs.readFile(primaryManifest);
-  await fs.copyFile(path.join(revision(root, 1), 'sha256.txt'), primaryManifest);
-  for (const file of ['snapshot.json', 'backup.json', 'previous.json']) await fs.writeFile(path.join(dir, file), 'damaged');
-  assert.deepEqual(await store.load(member), first);
-  assert.deepEqual(await store.loadPair(member), expected);
-  assert.equal(await fs.readFile(primary(root, 2), 'utf8'), 'damaged');
-  // Swap which manifest is stale so always preferring either one fails.
-  await fs.writeFile(primaryManifest, original);
-  await fs.copyFile(path.join(revision(root, 1), 'sha256.bak'), path.join(dir, 'sha256.bak'));
-  assert.deepEqual(await store.load(member), first);
-  assert.deepEqual(await store.loadPair(member), expected);
-  assert.equal(await fs.readFile(primary(root, 2), 'utf8'), 'damaged');
-});
-
-test('세 지문이 모두 엇갈리고 복구할 직전 회차 폴더도 사라지면 손상으로 보고한다', async t => {
+async function conflictingManifestsFixture(t) {
   const { dir, root, store } = await fixture(t);
   const first = { ...snapshot(1), revision: 1 };
   await store.save(member, first);
   await store.save(member, { ...snapshot(2), revision: 2 });
   const previousDir = revision(root, 1);
   const latestDir = revision(root, 2);
-  await fs.copyFile(path.join(previousDir, 'sha256.txt'), path.join(latestDir, 'sha256.txt'));
+  const primaryManifest = path.join(latestDir, 'sha256.txt');
+  const originalManifest = await fs.readFile(primaryManifest);
+  await fs.copyFile(path.join(previousDir, 'sha256.txt'), primaryManifest);
   for (const file of ['snapshot.json', 'backup.json', 'previous.json']) {
     await fs.writeFile(path.join(latestDir, file), 'damaged');
   }
+  return { dir, store, first, previousDir, latestDir, originalManifest };
+}
+
+test('세 지문이 전부 엇갈리고 현재 자료가 모두 깨지면 자체 지문으로 확인한 이전 회차를 읽는다', async t => {
+  const { store, first, previousDir, latestDir, originalManifest } = await conflictingManifestsFixture(t);
+  const expected = {
+    snapshot: first, previous: null, baselineStatus: 'first',
+    recovery: { storedRevision: 2, returnedRevision: 1 },
+  };
+  const damagedFile = path.join(latestDir, 'snapshot.json');
+  assert.deepEqual(await store.load(member), first);
+  assert.deepEqual(await store.loadPair(member), expected);
+  assert.equal(await fs.readFile(damagedFile, 'utf8'), 'damaged');
+  // Swap which manifest is stale so always preferring either one fails.
+  await fs.writeFile(path.join(latestDir, 'sha256.txt'), originalManifest);
+  await fs.copyFile(path.join(previousDir, 'sha256.bak'), path.join(latestDir, 'sha256.bak'));
+  assert.deepEqual(await store.load(member), first);
+  assert.deepEqual(await store.loadPair(member), expected);
+  assert.equal(await fs.readFile(damagedFile, 'utf8'), 'damaged');
+});
+
+test('세 지문이 모두 엇갈리고 복구할 직전 회차 폴더도 사라지면 손상으로 보고한다', async t => {
+  const { dir, store, first, previousDir } = await conflictingManifestsFixture(t);
   assert.deepEqual(await store.loadPair(member), {
     snapshot: first, previous: null, baselineStatus: 'first',
     recovery: { storedRevision: 2, returnedRevision: 1 },

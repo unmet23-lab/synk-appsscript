@@ -299,10 +299,12 @@ function createStore(root, validateSnapshot) {
   async function readFile(file, member, allowed) {
     if (allowed.length === 0) return null;
     const bytes = await readBytes(file, MAX_BYTES);
-    if (!bytes || !allowed.includes(digest(bytes))) return null;
+    if (!bytes) return null;
+    const hash = digest(bytes);
+    if (!allowed.includes(hash)) return null;
     let value;
     try { value = JSON.parse(utf8.decode(bytes)); } catch { return null; }
-    return valid(member, value) ? { bytes, value } : null;
+    return valid(member, value) ? { bytes, value, hash } : null;
   }
 
   async function recoveryBoundary(folder, name) {
@@ -385,7 +387,7 @@ function createStore(root, validateSnapshot) {
     const { record, sourceName, hashes } = data;
     // If all that survived was a previous survey, a baseline belonging to the
     // damaged newer survey could make it look as if the market had not changed.
-    if (!sourceName || hashes[2] === null || digest(record.bytes) !== hashes[0]) {
+    if (!sourceName || hashes[2] === null || record.hash !== hashes[0]) {
       return { previous: null, baselineStatus: 'unavailable' };
     }
     const number = Number(sourceName.slice('revision-'.length));
@@ -464,7 +466,7 @@ function createStore(root, validateSnapshot) {
         await writeNew(path.join(staging, 'backup.json'), next.bytes);
         if (record) await writeNew(path.join(staging, 'previous.json'), record.bytes);
         const hash = digest(next.bytes);
-        const manifest = [hash, hash, record ? digest(record.bytes) : '-'].join('\n');
+        const manifest = [hash, hash, record ? record.hash : '-'].join('\n');
         await writeNew(path.join(staging, 'sha256.txt'), manifest);
         await writeNew(path.join(staging, 'sha256.bak'), digest(manifest) + '\n' + manifest);
         if (reset) await writeNew(path.join(staging, FIRST), Buffer.alloc(0));
