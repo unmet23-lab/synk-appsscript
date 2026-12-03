@@ -10,7 +10,8 @@
  *   node tools/서버자동화/받기.cjs --미리보기      무엇을 어디에 둘지만 보인다(아무것도 쓰지 않는다)
  *
  * 자리:
- *   site-visits/summary.json   → %LOCALAPPDATA%\synk\site-visits\summary.json   (서버 「만든때」가 더 새로울 때만 바꾼다)
+ *   site-visits/summary.json   → %LOCALAPPDATA%\synk\site-visits\summary.json   (서버 「만든때」가 더 새로울 때만 바꾼다. 서버 AI 칸이 측정 전이거나
+ *                                PC보다 오래된 회차면 PC의 AI 칸(상태 됨)을 지킨다)
  *   sns-health/summary.json    → %LOCALAPPDATA%\synk\sns-health\summary.json    (같음)
  *   reaction-report/<p>.jsonl  → <공용 작업본>/.tmp/반응리포트/_clarity/<p>.jsonl (있는 줄과 겹치지 않게 합친다)
  *   path/<날짜>/원문대조_*.json|md → <공용 작업본>/.tmp/path자료/<날짜>/   (없을 때만 둔다 — 링크로 걸어 그새 생긴 PC 파일도 덮지 않는다)
@@ -266,6 +267,21 @@ function 요약판정(서버buf, 로컬buf) {
   return 때(s) > 때(l) ? '바꿈' : '그대로';
 }
 
+/**
+ * site-visits 요약 합치기: 서버는 --건너뛰기 AI로 돌아 AI 칸이 「측정 전」이거나 PC보다 오래된 회차일 수 있다.
+ * 그때는 PC에 있던 유효한 AI 칸(상태 됨)을 지키고, AI방문만 요약.js와 같은 규칙으로 서버 방문 칸에서 갱신한다. → Buffer
+ */
+function 방문요약합치기(서버buf, 로컬buf) {
+  const s = JSON풀기(서버buf);
+  const l = 로컬buf ? JSON풀기(로컬buf) : null;
+  if (!s || typeof s !== 'object' || !l || typeof l !== 'object' || !l.AI || l.AI.상태 !== '됨') return 서버buf;
+  const 서버없음 = !s.AI || s.AI.상태 !== '됨';
+  const 로컬새것 = !서버없음 && typeof l.AI.회차날 === 'string' && (!s.AI.회차날 || l.AI.회차날 > s.AI.회차날);
+  if (!서버없음 && !로컬새것) return 서버buf;
+  const AI방문 = s.방문?.상태 === '됨' ? (s.방문.AI방문 ?? null) : (l.AI.AI방문 ?? null);
+  return Buffer.from(JSON.stringify({ ...s, AI: { ...l.AI, AI방문 } }, null, 1));
+}
+
 /** JSONL 합치기: 로컬 줄 순서를 지키고 서버에만 있는 줄을 뒤에 붙인다. → { 글, 더함 } */
 function 줄합치기(로컬글, 서버글) {
   const 줄 = (t) => String(t || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -321,8 +337,10 @@ function 계획(rel, f, c) {
   let m;
   if (rel === 'site-visits/summary.json' || rel === 'sns-health/summary.json') {
     const 자리 = rel.startsWith('site-visits') ? z.방문요약 : z.건강요약;
-    const 할일 = 요약판정(buf, 있으면(자리));
-    return { 자리, 할일, 글: buf };
+    const 로컬buf = 있으면(자리);
+    const 할일 = 요약판정(buf, 로컬buf);
+    const 글 = 할일 === '바꿈' && rel === 'site-visits/summary.json' ? 방문요약합치기(buf, 로컬buf) : buf;
+    return { 자리, 할일, 글 };
   }
   if ((m = /^reaction-report\/(.+\.jsonl)$/.exec(rel))) {
     const 자리 = path.join(z.반응, m[1]);
@@ -637,7 +655,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 남은일, 대기읽기, 보존쓰기, 로컬JSON, 원격원문, 받을칸인가, 요약판정, 줄합치기, 자격합치기, 계획, 받을목록, 자격잠금, 자격쓰기, 게시잠금, 장부쓰기, 기본 };
+module.exports = { 받기, 남은일, 대기읽기, 보존쓰기, 로컬JSON, 원격원문, 받을칸인가, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 자격잠금, 자격쓰기, 게시잠금, 장부쓰기, 기본 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

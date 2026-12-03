@@ -785,6 +785,45 @@ test('받기: 자격판정은 by 수동을 늘 지키고 그 밖은 checkedAt이
   assert.equal(받기.받을칸인가('media-gc/latest.json'), false);
 });
 
+test('받기: site-visits 요약은 서버 AI 칸이 측정 전이거나 오래되면 PC의 AI 칸(상태 됨)을 지킨다', (t) => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  const d = tmp(t, 'visits-ai');
+  const 자리 = path.join(d, 'synk', 'site-visits', 'summary.json');
+  const c = { 자리: { 방문요약: 자리, 건강요약: path.join(d, 'synk', 'sns-health', 'summary.json') } };
+  const 로컬AI = { 상태: '됨', 회차날: '2026-12-01', 서비스: [{ 이름: 'Claude', 언급: 2 }], AI방문: 0 };
+  const 서버 = (AI) => ({ 판: 1, 만든때: '2026-12-04T03:00:00Z', 방문: { 상태: '됨', 사람: 9, AI방문: 3 }, 검색: { 상태: '됨', 클릭: 5 }, AI });
+  const 계획 = (v) => 받기.계획('site-visits/summary.json', { buf: Buffer.from(JSON.stringify(v)) }, c);
+
+  // 케이스 3: 로컬 파일이 없으면 서버 요약을 그대로 쓴다.
+  const 없음 = 서버({ 상태: '측정 전', AI방문: 3 });
+  const p0 = 계획(없음);
+  assert.equal(p0.할일, '바꿈');
+  assert.deepEqual(JSON.parse(p0.글.toString('utf8')), 없음);
+
+  // 케이스 1: 서버가 --건너뛰기 AI로 측정 전이면 방문 · 검색은 서버 값, AI는 PC 것을 지키고 AI방문만 갱신한다.
+  write(자리, JSON.stringify({ 판: 1, 만든때: '2026-12-01T03:00:00Z', 방문: { 상태: '됨', 사람: 1, AI방문: 0 }, 검색: { 상태: '됨', 클릭: 1 }, AI: 로컬AI }));
+  const p1 = 계획(서버({ 상태: '측정 전', AI방문: 3 }));
+  assert.equal(p1.할일, '바꿈');
+  const 합 = JSON.parse(p1.글.toString('utf8'));
+  assert.equal(합.만든때, '2026-12-04T03:00:00Z');
+  assert.equal(합.방문.사람, 9);
+  assert.equal(합.검색.클릭, 5);
+  assert.equal(합.AI.상태, '됨');
+  assert.equal(합.AI.회차날, '2026-12-01');
+  assert.deepEqual(합.AI.서비스, 로컬AI.서비스);
+  assert.equal(합.AI.AI방문, 3);
+
+  // 서버 AI가 됨이어도 PC 회차가 더 새로우면 PC 것을 지킨다.
+  const p1b = JSON.parse(계획(서버({ 상태: '됨', 회차날: '2026-11-24', 서비스: [], AI방문: 3 })).글.toString('utf8'));
+  assert.equal(p1b.AI.회차날, '2026-12-01');
+
+  // 케이스 2: 서버에 더 새 AI 측정이 있으면 서버 AI를 그대로 쓴다.
+  const 새것 = 서버({ 상태: '됨', 회차날: '2026-12-08', 서비스: [{ 이름: 'Claude', 언급: 4 }], AI방문: 3 });
+  const p2 = 계획(새것);
+  assert.equal(p2.할일, '바꿈');
+  assert.deepEqual(JSON.parse(p2.글.toString('utf8')), 새것);
+});
+
 test('받기: 가짜 서버로 정한 자리에만 원자적으로 두고, 미리 보기는 쓰지 않는다', async (t) => {
   const 받기 = require('../tools/서버자동화/받기.cjs');
   const d = tmp(t, 'recv');
