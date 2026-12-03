@@ -7,6 +7,18 @@ const zlib = require('node:zlib');
 const { createPageFetcher, validatePageUrl, publicAddress, decodePage, REQUEST_MS, MAX_BYTES } = require('../src/office-page-fetch.cjs');
 
 const url = 'http://shop.test';
+// These tests issue requests serially. Expire the active deadline only after the deliberately
+// unresponsive endpoint receives its request, so scheduling cannot time out an ordinary response.
+function controlRequestDeadline(t) {
+  let current;
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    assert.equal(ms, REQUEST_MS);
+    current = new AbortController();
+    return current.signal;
+  });
+  return () => current.abort(new DOMException('Request timed out', 'TimeoutError'));
+}
+
 async function site(t, handler, options = {}) {
   const seen = [], lookedUp = [];
   const server = http.createServer((req, res) => {
@@ -161,13 +173,14 @@ test('robots policy is checked for ordinary pages, every redirect and separately
   assert.equal(f.seen.filter(x => x.host === 'shop.test' && x.path === '/robots.txt').length, 1);
 });
 
-test('404 allows for 24 hours, 503 and robots timeout block only that run as temporary failures', async t => {
+test('404 allows for 24 hours, 503 and robots timeout block only that run as temporary failures', { timeout: 60_000 }, async t => {
   let at = 0, response = 404;
+  const expire = controlRequestDeadline(t);
   const f = await site(t, (req, res) => {
     if (req.url !== '/robots.txt') return;
-    if (response === 'hang') return true;
+    if (response === 'hang') { expire(); return true; }
     return res.writeHead(response).end();
-  }, { now: () => at, timeoutMs: 200 });
+  }, { now: () => at });
   assert.equal((await f.read(url)).status, 'ok');
   response = 503;
   at += 86_399_999;
@@ -219,11 +232,15 @@ test('robots.txt that cannot be read is a temporary error, a challenge is blocke
   assert.equal((await refused.read(url)).status, 'error');
 });
 
-test('host starts are at least two seconds apart including robots, with deadline and cancellation', async t => {
+test('host starts are at least two seconds apart including robots, with deadline and cancellation', { timeout: 60_000 }, async t => {
   let at = 0;
   const starts = [];
-  const f = await site(t, (req) => { starts.push(at); if (req.url === '/slow') return true; }, {
-    now: () => at, sleep: async ms => { at += ms; }, gapMs: 2000, timeoutMs: 200,
+  const expire = controlRequestDeadline(t);
+  const f = await site(t, req => {
+    starts.push(at);
+    if (req.url === '/slow') { expire(); return true; }
+  }, {
+    now: () => at, sleep: async ms => { at += ms; }, gapMs: 2000,
   });
   assert.equal(REQUEST_MS, 15000);
   assert.equal((await f.read(url)).status, 'ok');

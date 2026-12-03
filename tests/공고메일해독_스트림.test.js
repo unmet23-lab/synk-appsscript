@@ -91,6 +91,50 @@ test('잘린 프레임, 초과 길이, 잘못된 묶음은 부분 응답이나 �
   }
 });
 
+test('빈 대안과 HTML 안내문만 건너뛰고 표시할 본문은 원래 문자 그대로 돌려준다', () => {
+  const hidden = '\u200d\ufeff\u115f\u1160\u3164';
+  const cases = [
+    ['text/plain', hidden + '\u0085\u3000', false],
+    ['text/html', '\u3000' + hidden, false],
+    ['text/plain', 'H' + hidden + 'TML 메일입니다.' + hidden + '..\u3000', false],
+    ['text/plain', '\tThis is an HTML message' + hidden, false],
+    ['text/plain', 'HTML 메일입니다 .', true],
+    ['text/plain', 'This is an HTML message.\t.', true],
+    ['text/plain', 'HTML\u00a0메일입니다', true],
+    ['text/plain', 'H', true],
+    ['text/plain', '...', true],
+    ['text/html', 'HTML 메일입니다...', true],
+    ['text/plain', hidden + '주최: ' + '한글 본문 '.repeat(6000), true],
+  ];
+  const mails = cases.map(([kind, text]) => Buffer.from('Subject: sample\r\nContent-Type: ' + kind +
+    '; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n' + Buffer.from(text).toString('base64')));
+  const result = spawnSync(python, [...decoder, '--batch'], { input: batch(mails), windowsHide: true });
+  assert.equal(result.status, 0);
+  const entries = result.stdout.toString('utf8').trimEnd().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(entries, cases.map(([kind, text, visible], i) => [i, visible ? { subject: 'sample', kind, text } : null]));
+});
+
+test('multipart/alternative는 빈 평문과 HTML 안내문을 건너뛰고 실제 본문 하나를 고른다', () => {
+  const html = '<p>접수 안내</p>';
+  const cases = [
+    ['\u3000\u200d', 'text/html'], ['HTML 메일입니다...', 'text/html'],
+    ['This is an HTML message.', 'text/html'], ['HTML 메일입니다 .', 'text/plain'],
+  ];
+  const mails = cases.map(([text]) => Buffer.from([
+    'Subject: sample', 'Content-Type: multipart/alternative; boundary=alts', '',
+    '--alts', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '',
+    Buffer.from(text).toString('base64'),
+    '--alts', 'Content-Type: text/html; charset=utf-8', '', html, '--alts--', '',
+  ].join('\r\n')));
+  const result = spawnSync(python, [...decoder, '--batch'], { input: batch(mails), windowsHide: true });
+  assert.equal(result.status, 0);
+  const entries = result.stdout.toString('utf8').trimEnd().split('\n').map(line => JSON.parse(line));
+  const expected = cases.map(([text, kind], index) => [index, {
+    subject: 'sample', kind, text: kind === 'text/plain' ? text : html,
+  }]);
+  assert.deepEqual(entries, expected);
+});
+
 test('재전송된 이전 메일 응답과 실행기 장애는 거절하고 다음 요청은 새 Python에서 처리한다', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notice-decoder-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

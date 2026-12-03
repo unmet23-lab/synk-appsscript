@@ -1026,7 +1026,7 @@ test('경쟁사 결과를 확정한 직후 업무를 취소해도 새 글 영수
   assert.equal(reopened.state.pages[reopened.read.pages[0].page].lastGood.readId,saved.ref);
 });
 
-test('기능 채널의 수동 읽기와 주간 틱이 같은 업무 줄과 기준값을 쓰고 다른 메일 영수증은 열지 않는다', async t=>{
+test('기능 채널의 수동 읽기와 주간 틱이 같은 업무 줄과 기준값을 쓰고 다른 메일 영수증은 열지 않는다', {timeout:120_000}, async t=>{
   const {createOfficeFeatures}=require('../src/office-features.cjs');
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'solio-competitors-dispatch-'));
   const slot=+new Date(2026,10,30,9), dept={id:'marketing',name:'마케팅부',tool:'codex'};
@@ -1044,6 +1044,7 @@ test('기능 채널의 수동 읽기와 주간 틱이 같은 업무 줄과 기�
   await store.write(memberA.synk_user_id,[otherMail]);
   const quota=async()=>({weekly:{left:80},session:{left:80}});
   const reads=[];
+  let nextChange=deferred();
   const features=createOfficeFeatures({userData:root,tasks:()=>tasks,departments:async()=>[dept],quota,now:()=>at,
     fetcher:{newRun:()=>({async read(url){
       requests++;
@@ -1053,6 +1054,10 @@ test('기능 채널의 수동 읽기와 주간 틱이 같은 업무 줄과 기�
         text:'<rss version="2.0"><channel><item><guid>'+post+'</guid><title>공지 '+post+'</title><link>https://shop.example/notice/'+post+'</link></item></channel></rss>'};
     }})}});
   tasks=createOfficeTasks({userData:root,store,current:()=>memberA,authorized:async()=>true,now:()=>at,quota,
+    changed(){
+      nextChange.resolve();
+      nextChange=deferred();
+    },
     context:async(account,deptId,options)=>{
       assert.equal(account.synk_user_id,memberA.synk_user_id);
       assert.equal(deptId,dept.id);assert.equal(options.folder,false);
@@ -1065,11 +1070,17 @@ test('기능 채널의 수동 읽기와 주간 틱이 같은 업무 줄과 기�
   const args={feature:'competitors',departmentId:dept.id};
   const act=(action,input={})=>features.act(memberA,{...args,action,args:input},()=>true);
   async function completed(trigger,except=[]){
-    return eventually(async()=>{
+    for(;;){
+      // 조회 도중 완료 통지가 와도 이미 확보한 신호를 기다린다.
+      const changed=nextChange.promise;
       const rows=await tasks.featureRows(memberA);
       assert.equal(rows.ok,true);assert.ok(!rows.tasks.some(r=>r.id===otherMail.id));
-      return rows.tasks.find(r=>r.trigger===trigger&&r.status==='completed'&&!except.includes(r.id));
-    },trigger+' 경쟁사 업무가 완료되지 않음');
+      const row=rows.tasks.find(r=>r.trigger===trigger&&!except.includes(r.id));
+      assert.ok(row,trigger+' 경쟁사 업무가 등록되지 않음');
+      if(row.status==='completed')return row;
+      assert.ok(['queued','running'].includes(row.status),trigger+' 경쟁사 업무 '+row.status+' / '+row.reason);
+      await changed;
+    }
   }
   assert.equal((await act('page-add',{name:'상점',url:'https://shop.example/notice',kind:'posts'})).ok,true);
   assert.equal((await act('weekly',{on:true,day:1,hour:9})).ok,true);

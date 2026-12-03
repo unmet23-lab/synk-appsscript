@@ -34,6 +34,24 @@ def header(part: Message, name: str) -> str:
     return str(values[0]) if values else ""
 
 
+PLAIN_NOTICES = {"H": "HTML 메일입니다", "T": "This is an HTML message"}
+
+
+def has_body_text(text: str, kind: str) -> bool:
+    chars = (c for c in text if unicodedata.category(c) != "Cf" and c not in "\u115f\u1160\u3164")
+    first = next((c for c in chars if not c.isspace()), None)
+    if first is None:
+        return False
+    notice = PLAIN_NOTICES.get(first) if kind == "text/plain" else None
+    if notice is None or any(next(chars, None) != expected for expected in notice[1:]):
+        return True
+    # 안내문 바로 뒤에 마침표, 그다음 공백만 있으면 빈 대안이다. 공백 뒤의 마침표는 본문이다.
+    for c in chars:
+        if c != ".":
+            return not c.isspace() or any(not rest.isspace() for rest in chars)
+    return False
+
+
 def body_part(part: Message, preferred: str, depth=0):
     # 첨부한 메일이나 MIME 대안에서 다른 사람의 본문을 끌어오지 않는다.
     if depth > 16 or part.defects:
@@ -50,10 +68,7 @@ def body_part(part: Message, preferred: str, depth=0):
         # 일부 발송기는 alternative의 일반 텍스트 자리를 비워 둔다.
         # 빈 부분만 건너뛰고 손상된 전송 인코딩은 HTML로 우회하지 않는다.
         text = decode_text(part, transfer)
-        visible = "".join(c for c in text if unicodedata.category(c) != "Cf" and c not in "\u115f\u1160\u3164").strip()
-        if kind == "text/plain" and visible.rstrip(".") in {"HTML 메일입니다", "This is an HTML message"}:
-            return None
-        return (kind, text) if visible else None
+        return (kind, text) if has_body_text(text, kind) else None
     if kind not in ("multipart/mixed", "multipart/alternative", "multipart/related"):
         return None
     if not part.is_multipart():
