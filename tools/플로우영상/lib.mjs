@@ -6,6 +6,8 @@
 //   영상칸/계획.json  칸(샷)마다 { model, n, cost, dur, proj, start, end?, key } + 「_누적상한」(이 편에서 다시 굽기까지 낼 크레딧 상한 — 적은 편만, 없으면 계정 바닥만 본다)
 //   영상칸/지시문.json { 공통, 클립: [{ id, prompt }] }   영상칸/시작/<start>.jpg   영상칸/받음/<id>_a.mp4(git 밖)   영상칸/flow/(기록 · 캡처, git 밖)
 const fs = await import("node:fs");
+const os = await import("node:os");
+const path = await import("node:path");
 const { createHash } = await import("node:crypto");
 
 const 편 = String((globalThis.V4 && globalThis.V4.편) || "").split("\\").join("/").replace(/\/+$/, "");
@@ -30,14 +32,56 @@ export const JSON_COPY = FLOW + "지시문_사본.json";
 // 12-05에 Omni 1.1 Flash · Veo 3.1 Fast · Veo 3.1 Quality가 지원 중단되고 Omni 1.2 Flash와 Veo 3.1 Lite만 남는다(매일 편은 OMNI 전용).
 export const VEO = "Veo 3.1 - Lite";
 export const OMNI = "Omni 1.2 Flash";
-// Flow 계정 둘(11-26 유호님 「unmet23 제미나이랑 77yuhbs 제미나이 … 둘 다 울트라」). 부르는 쪽이 V4.account로 고른다(없으면 77yuhbs).
+// Flow 계정 셋(11-26 77yuhbs·unmet23 + 12-04 yuhobuilds Ultra 추가). 부르는 쪽이 V4.account로 고른다(없으면 77yuhbs).
 // 주소는 /u/<번호> 대신 메일로 연다 — 번호는 로그인 차례로 바뀐다.
+// 공개 저장소에 새로 적지 않는 계정(yuhobuilds 등)의 메일은 읽기 전용 로컬 파일(flow_메일.json)에서만 읽는다(flow_계정.json과 분리 — GPT GA4).
 export const ACCOUNTS = Object.freeze({ "77yuhbs": "77yuhbs@gmail.com", unmet23: "unmet23@gmail.com" });
+export const ACCOUNT_NAMES = Object.freeze(["77yuhbs", "unmet23", "yuhobuilds"]);
+const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const readJsonStrict = (filePath, label) => {
+  let text;
+  try { text = fs.readFileSync(filePath, "utf8"); }
+  catch (e) { if (e && e.code === "ENOENT") return null; throw new Error(label + " 읽기 실패: " + String(e.message || e)); }
+  let parsed;
+  try { parsed = JSON.parse(text.replace(/^\uFEFF/, "")); }
+  catch { throw new Error(label + " JSON 파싱 실패(문법 확인)"); }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(label + " 형식이 객체가 아님");
+  return parsed;
+};
+const normMail = (v) => {
+  if (typeof v !== "string") return null;
+  const s = v.trim().toLowerCase();
+  return MAIL_RE.test(s) ? s : null;
+};
+export function resolveAccountEmail(
+  account,
+  accountsFile = process.env.SYNK_FLOW_ACCOUNTS || path.join(os.homedir(), "Documents", "synk-vendor", "_공용차례", "flow_계정.json"),
+) {
+  if (!ACCOUNT_NAMES.includes(account)) throw new Error("모르는 Flow 계정: " + account);
+  if (Object.hasOwn(ACCOUNTS, account)) return ACCOUNTS[account];
+  const mailFile = path.join(path.dirname(accountsFile), "flow_메일.json");
+  const mailMap = readJsonStrict(mailFile, "flow_메일.json");
+  if (mailMap === null || !Object.hasOwn(mailMap, account)) {
+    throw new Error(
+      "Flow 계정 메일이 없다(" + account + "): " + (mailMap === null ? "로컬 flow_메일.json 없음" : "로컬 flow_메일.json에 메일을 적는다"),
+    );
+  }
+  const email = normMail(mailMap[account]);
+  if (!email) throw new Error("Flow 계정 메일이 잘못됨(" + account + "): 로컬 flow_메일.json 확인");
+  // 다른 계정과 같은 메일이면 경고·바닥 우회를 막기 위해 거절한다(GPT GA1)
+  if (Object.values(ACCOUNTS).includes(email)) throw new Error("Flow 계정 메일이 기본 계정과 겹침(" + account + ")");
+  for (const other of ACCOUNT_NAMES) {
+    if (other === account || Object.hasOwn(ACCOUNTS, other)) continue;
+    if (Object.hasOwn(mailMap, other) && normMail(mailMap[other]) === email) {
+      throw new Error("Flow 계정 메일이 다른 계정과 겹침(" + account + " ↔ " + other + ")");
+    }
+  }
+  return email;
+}
 export const ACCOUNT = (globalThis.V4 && globalThis.V4.account) || "77yuhbs";
-if (!Object.hasOwn(ACCOUNTS, ACCOUNT)) throw new Error("모르는 Flow 계정: " + ACCOUNT);
-export const EMAIL = ACCOUNTS[ACCOUNT];
+export const EMAIL = resolveAccountEmail(ACCOUNT);
 export const FLOW_HOME = "https://labs.google/fx/ko/tools/flow?authuser=" + encodeURIComponent(EMAIL);
-// 프로젝트와 올린 그림은 계정마다 따로다. 77yuhbs는 옛 기록과 같은 열쇠(「omni」), 다른 계정은 「omni@unmet23」.
+// 프로젝트와 올린 그림은 계정마다 따로다. 77yuhbs는 옛 기록과 같은 열쇠(「omni」), 다른 계정은 「omni@<계정>」(예: 「omni@unmet23」 · 「omni@yuhobuilds」).
 export const projKey = (p) => (ACCOUNT === "77yuhbs" ? p : `${p}@${ACCOUNT}`);
 
 // 모델 · 판 · 「생성 시」 크레딧 · 줄 찾기 KEY · 프로젝트 · 시작 그림
@@ -251,7 +295,23 @@ export async function openAccount(page, round) {
 
 export const readAccount = (page) => page.evaluate(() => {
   const t = document.body.innerText || "";
-  const email = (t.match(/[\w.+-]+@gmail\.com/) || [null])[0];
+  const closeBtn = document.querySelector('button[aria-label="계정 패널 닫기"]');
+  const dlg = (closeBtn && closeBtn.closest('[role="dialog"], [role="menu"], [aria-modal="true"]'))
+    || [...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector('button[aria-label="계정 패널 닫기"]'))
+    || null;
+  const exactRe = /^[\w.+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+  let email = null;
+  if (dlg) {
+    const exact = [...dlg.querySelectorAll("*")]
+      .filter((e) => e.children.length === 0)
+      .map((e) => (e.textContent || "").trim())
+      .filter((s) => exactRe.test(s));
+    if (exact.length) email = exact[0];
+    else {
+      const gm = (dlg.innerText || "").match(/[\w.+-]+@gmail\.com(?![A-Za-z0-9._-])/i);
+      if (gm) email = gm[0];
+    }
+  }
   const cm = t.match(/Google Flow 크레딧\s*([\d,]+)\s*개/);
   const leaf = [...document.querySelectorAll("body *")].find((e) => e.children.length === 0 && /워터마크 표시/.test(e.textContent || ""));
   let wm = null;
@@ -302,10 +362,18 @@ export async function readCredits(page, round, tag, shotName = null) {
   }
   if (shotName) await shot(page, round, shotName);
   const closed = await closeAccount(page, round);
-  const out = { credits: num(a.credits), at: kst(), email: a.email, watermark: a.watermark ? a.watermark.ariaChecked : null, watermarkRaw: a.watermark, band: a.creditBand };
+  const normRead = String(a.email || "").trim().toLowerCase();
+  const emailOk = normRead === EMAIL;
+  const emailHash = normRead ? createHash("sha256").update(normRead).digest("hex").slice(0, 16) : null; // 원문 대신 해시로 대조(GPT r2 GA2 · GA6)
+  const safeEmail = Object.values(ACCOUNTS).includes(normRead) ? a.email : null;
+  const out = {
+    credits: num(a.credits), at: kst(), account: ACCOUNT, emailOk, emailHash,
+    email: safeEmail,
+    watermark: a.watermark ? a.watermark.ariaChecked : null, watermarkRaw: a.watermark, band: a.creditBand,
+  };
   step(round, "크레딧 " + tag, out);
   if (!closed) throw new Error("멈춤 — 계정 창이 안 닫힘");
-  if (a.email !== EMAIL) throw new Error("멈춤 — 계정이 " + ACCOUNT + "가 아님: " + a.email);
+  if (!emailOk) throw new Error("멈춤 — 계정이 " + ACCOUNT + "가 아님" + (safeEmail ? ": " + safeEmail : ""));
   if (a.creditBand) throw new Error("멈춤 — 「크레딧 추가」 띠");
   if (!Number.isFinite(out.credits)) throw new Error("멈춤 — 크레딧 숫자를 못 읽음");
   return out;

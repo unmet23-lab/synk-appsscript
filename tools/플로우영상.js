@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * 플로우영상 — 매일 편(LAB · synkbrief · yuhobuilds)의 장면을 샷마다 Flow Omni 1.2 Flash 영상으로 굽는다(2026-11-25 Claude, 11-26 세 계정으로 넓힘).
+ * 플로우영상 — 매일 편(LAB · synkbrief · yuhobuilds)의 장면을 샷마다 Flow Omni 1.2 Flash 영상으로 굽는다(2026-11-25 Claude, 11-26 두 계정, 12-04 yuhobuilds 세 계정으로 넓힘).
  * 결정 11-25 「LAB 영상 칸 엔진 · Omni 1.2 Flash · Veo 안 씀」 · 「LAB 편 전체를 영상으로」, 11-26 「Flow 크레딧은 매일 편에만 · 두 계정」. 시험과 근거는
  * docs/마케팅/LAB_하루두편_설계_20261110/검토/영상시험_20261125/README.md, 절차는 제작 절차 「LAB 영상 칸」.
  * 브라우저 조작은 tools/플로우영상/(광명역 공모 편 Flow 실행기를 옮긴 것)이 하고, 이 파일은 편 폴더 설정을 읽어 차례대로 부른다.
@@ -11,8 +11,8 @@
  *   node tools/플로우영상.js 굽기 <편 폴더> [칸…]      칸(샷)마다 한 판 굽고 영상칸/받음/<칸>_<a|b|…>.mp4로 받는다(칸을 안 주면 계획의 모든 칸). 끝에 작업 공간을 닫는다
  *   node tools/플로우영상.js 띠 <편 폴더> <칸> [판]    받은 판을 0.5초 간격 띠(영상칸/flow/<칸>_<판>_띠.jpg)로 — 몽글 검사용
  *   node tools/플로우영상.js 넣기 <편 폴더> <칸> [판]  고른 판(기본 a)을 remotion/public/vid/<칸>.mp4로 복사한다
- *   node tools/플로우영상.js 계정                      두 Flow 계정의 마지막으로 읽은 크레딧 · 경고 · 다시 차는 때와 지금 고를 계정을 보인다
- *   준비 · 굽기에 --계정 <77yuhbs|unmet23>을 주면 그 계정으로만 낸다. 안 주면 샷마다 고른다: 오늘 「비정상적인 활동」이 두 번 났거나
+ *   node tools/플로우영상.js 계정                      세 Flow 계정의 마지막으로 읽은 크레딧 · 경고 · 다시 차는 때와 지금 고를 계정을 보인다
+ *   준비 · 굽기에 --계정 <77yuhbs|unmet23|yuhobuilds>을 주면 그 계정으로만 낸다. 안 주면 샷마다 고른다: 오늘 「비정상적인 활동」이 두 번 났거나
  *   3시간 안에 한 번 난 계정은 빼고, 남은 크레딧이 그 샷 값 + 바닥(300)보다 적은 계정도 빼고, 남은 것 가운데 다시 차는 때가 먼저 오는
  *   계정(그때 사라질 크레딧)부터 쓴다. 고른 계정에 이 편의 프로젝트 · 그림이 없으면 그 자리에서 만들고 올린다. 계정 상태는
  *   여러 세션이 같이 보는 synk-vendor/_공용차례/flow_계정.json에 남는다.
@@ -34,6 +34,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const os = require('node:os');
@@ -43,12 +44,22 @@ const 실행기 = path.join(__dirname, '플로우영상');
 const OMNI = 'Omni 1.2 Flash';
 const 초당 = 3;
 const 기본예산 = 360;
-// Flow 계정 둘(11-26 유호님 「둘 다 울트라 결재했어」). 다시 차는 때는 그 계정 Flow 프로필 「… 초기화」(11-26 읽음, KST)
-const 계정들 = Object.freeze(['77yuhbs', 'unmet23']);
-const 다시참 = Object.freeze({ '77yuhbs': { 날: 1, 시: 21, 분: 29 }, unmet23: { 날: 26, 시: 6, 분: 37 } });
+// Flow 계정 셋(11-26 77yuhbs·unmet23 + 12-04 yuhobuilds Ultra 추가). 다시 차는 때는 각 계정 Flow 프로필 「… 초기화」(77yuhbs·unmet23 11-26 읽음, yuhobuilds 12-04 읽음, KST)
+// 공개 저장소에 새로 적지 않는 계정(yuhobuilds 등)의 메일은 읽기 전용 로컬 파일(flow_메일.json)에서만 읽는다(flow_계정.json과 분리 · lib.mjs와 같은 규칙).
+const 계정들 = Object.freeze(['77yuhbs', 'unmet23', 'yuhobuilds']);
+const 기본메일 = Object.freeze({ '77yuhbs': '77yuhbs@gmail.com', unmet23: 'unmet23@gmail.com' });
+const 메일꼴 = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const 다시참 = Object.freeze({
+  '77yuhbs': { 날: 1, 시: 21, 분: 29 },
+  unmet23: { 날: 26, 시: 6, 분: 37 },
+  yuhobuilds: { 날: 4, 시: 6, 분: 15 },
+});
 const 바닥 = 300; // tools/플로우영상/lib.mjs FLOOR와 같게
 const 경고쉼 = 3 * 3600 * 1000;
 const 상태파일 = () => process.env.SYNK_FLOW_ACCOUNTS || path.join(os.homedir(), 'Documents', 'synk-vendor', '_공용차례', 'flow_계정.json');
+const 상태기록파일 = () => `${상태파일()}.jsonl`;
+const 메일파일 = () => path.join(path.dirname(상태파일()), 'flow_메일.json');
+const 메일해시 = (m) => crypto.createHash('sha256').update(String(m || '').trim().toLowerCase()).digest('hex').slice(0, 16);
 const 열쇠 = (계정, 기본 = 'omni') => (계정 === '77yuhbs' ? 기본 : `${기본}@${계정}`);
 const 올림열쇠 = (계정) => (계정 === '77yuhbs' ? '_올림' : `_올림@${계정}`);
 // 배우는 말 칸(11-26 유호님 「너무 빨라서 조금만 천천히」 → 「넣어 줘」). 글 빠르기 13자는 넷플릭스 어린이 자막 상한(여러 언어 판 — 빈칸까지 센다)이다.
@@ -58,7 +69,7 @@ const 올림열쇠 = (계정) => (계정 === '77yuhbs' ? '_올림' : `_올림@${
 const 배움 = { 시작일: '20261126', 초: 3.5, 글: 13, 틈: 0.05, 최소템포: 0.8, 둘째여유: 1.15 };
 
 const 슬래시 = (p) => path.resolve(p).split(path.sep).join('/');
-const 읽기 = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+const 읽기 = (p) => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
 
 /** 계획 · 지시문 · 시작 그림을 본다 → { 문제: [], 칸: [id…], 예산, 합 } */
 function 점검(편) {
@@ -321,7 +332,15 @@ function main(argv) {
 
   const 고른계정 = 옵션.계정;
   if (명령 === '준비') {
-    const 계정 = 고른계정 || 계정고르기(0).계정;
+    const sRes = 상태읽기상세();
+    if (!sRes.ok) { console.error(`  ✗ ${sRes.오류}`); return 1; }
+    const mRes = 메일맵읽기();
+    if (고른계정) {
+      if (!mRes.ok && !Object.hasOwn(기본메일, 고른계정)) { console.error(`  ✗ ${mRes.오류}`); return 1; }
+      const m = 계정메일상세(고른계정, mRes.ok ? mRes.값 : {});
+      if (!m.메일) { console.error(`  ✗ ${m.까닭}`); return 1; }
+    }
+    const 계정 = 고른계정 || 계정고르기스냅샷(0, Date.now(), sRes.값, null, mRes).계정;
     if (!계정) { console.log('  ✗ 지금 낼 Flow 계정이 없음 — node tools/플로우영상.js 계정'); return 1; }
     const 끝 = 준비하기(편, 계정, 본);
     공간닫기(편);
@@ -340,13 +359,18 @@ function main(argv) {
   const 같은key = ids.filter((id) => 낸key.has(`${id}\0${계획[id].key}`));
   if (같은key.length) { console.error(`이미 같은 key로 낸 칸: ${같은key.join(', ')} — 다시 구우려면 지시문.json의 그 칸 글을 고치고 계획.json key를 새 글의 구절로 바꾼다`); return 1; }
   let 실패 = 0;
+  let 연속경고중단 = false;
+  const 경고난계정 = new Set(); // 파일 기록이 실패해도 같은 실행 안에서 막힌 계정을 다시 고르지 않는다(Fable 설계 검토 P1)
   for (const id of ids) {
     const 값 = Number(계획[id].cost) || 0;
     const 쓴 = [];
     let 받음 = null;
-    // 한 계정이 「비정상적인 활동」이나 바닥으로 막히면 다른 계정으로 한 번 더 낸다(--계정을 준 때는 넘기지 않는다)
+    // 한 계정이 「비정상적인 활동」이나 바닥으로 막히면 다른 계정으로 넘긴다(--계정을 준 때는 넘기지 않는다).
+    // 같은 실행 안에서 서로 다른 두 계정에 「비정상적인 활동」이 나면 기기·IP 탓일 수 있어 셋째 계정 보호를 위해 남은 샷까지 모두 접는다(GPT GA8 · Claude CA2).
     while (!받음 && 쓴.length < 계정들.length) {
-      const 골라 = 고른계정 ? (쓴.length ? { 계정: null, 까닭: '' } : 계정고르기(값, Date.now(), 상태읽기(), 고른계정)) : 계정고르기(값);
+      const 골라 = 고른계정
+        ? (쓴.length ? { 계정: null, 까닭: '' } : 계정고르기(값, Date.now(), undefined, 고른계정, undefined, 경고난계정))
+        : 계정고르기(값, Date.now(), undefined, null, undefined, 경고난계정);
       if (!골라.계정 || 쓴.includes(골라.계정)) { if (!쓴.length) console.log(`  ✗ ${id} 낼 Flow 계정이 없음 — ${골라.까닭}`); break; }
       쓴.push(골라.계정);
       if (!준비됨(편, 골라.계정, 계획, [id]) && !준비하기(편, 골라.계정, 본)) { console.log(`  ✗ ${id} ${골라.계정} 준비 실패`); continue; }
@@ -355,10 +379,14 @@ function main(argv) {
       const r = 돌리기('clip.mjs', { 편, round: `${run}-${시각()}`, id, run, account: 골라.계정 });
       상태적기(골라.계정, r.줄);
       받음 = r.줄.find((s) => s.step && s.step.startsWith('받음'));
-      const 막힘 = r.줄.some((s) => /비정상적인 활동|Flow 크레딧 바닥/.test(JSON.stringify(s)));
-      if (!받음 && !막힘) break;
+      const 비정상 = r.줄.some((s) => /비정상적인 활동/.test(JSON.stringify(s)));
+      const 바닥막힘 = r.줄.some((s) => /Flow 크레딧 바닥/.test(JSON.stringify(s)));
+      if (비정상) 경고난계정.add(골라.계정);
+      if (경고난계정.size >= 2) { console.log(`  ✗ ${id} 두 계정 「비정상적인 활동」 — 셋째 계정 보호를 위해 남은 샷까지 접음`); 연속경고중단 = true; break; }
+      if (!받음 && (!비정상 && !바닥막힘)) break;
     }
     if (!받음) { 실패 += 1; console.log(`  ✗ ${id} 받지 못함`); }
+    if (연속경고중단) break;
   }
   공간닫기(편);
   return 실패 ? 1 : 0;
@@ -387,7 +415,10 @@ function 준비하기(편, 계정, 본) {
   const 올릴 = [...new Set(본.칸.flatMap((id) => [계획[id].start, 계획[id].end].filter(Boolean)))].filter((s) => !올린.has(s));
   if (올릴.length) {
     const r = 돌리기('up.mjs', { 편, round: `올리기-${계정}-${시각()}`, proj: pj, account: 계정, files: 올릴.map((s) => 슬래시(path.join(편, '영상칸', '시작', `${s}.jpg`))) });
-    if (r.줄.some((s) => s.step === '오류')) { console.log(`  ✗ ${계정} 시작 그림 올리기 실패`); return false; }
+    if (r.status !== 0 || r.줄.some((s) => s.step === '오류') || !r.줄.some((s) => s.step === '올리기 끝') || !r.줄.some((s) => s.step === '끝')) {
+      console.log(`  ✗ ${계정} 시작 그림 올리기 실패`);
+      return false;
+    }
     res = 결과(편);
     res[올림열쇠(계정)] = [...new Set([...(res[올림열쇠(계정)] || []), ...올릴])];
     fs.writeFileSync(path.join(편, '영상칸', 'flow', 'results.json'), JSON.stringify(res, null, 1));
@@ -397,10 +428,133 @@ function 준비하기(편, 계정, 본) {
 }
 
 /* ── Flow 계정 고르기(11-26) ── */
-function 상태읽기() { try { return 읽기(상태파일()); } catch { return {}; } }
-function 상태쓰기(상태) {
-  const f = 상태파일();
-  try { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, JSON.stringify(상태, null, 1)); fs.renameSync(t, f); } catch (e) { console.log(`  · 계정 상태를 못 적음: ${e.message}`); }
+function 안전JSON읽기(파일, 이름) {
+  let text;
+  try { text = fs.readFileSync(파일, 'utf8'); }
+  catch (e) { return e && e.code === 'ENOENT' ? { ok: true, 값: {}, 없음: true } : { ok: false, 오류: `${이름} 읽기 실패: ${e.code || '오류'}` }; }
+  let parsed;
+  try { parsed = JSON.parse(text.replace(/^\uFEFF/, '')); }
+  catch { return { ok: false, 오류: `${이름} JSON 파싱 실패(문법 확인)` }; } // 원문 조각(메일 등)이 오류 메시지로 새지 않게 e.message 제외(GPT GA7 · Claude CA2)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, 오류: `${이름} 형식이 객체가 아님` };
+  return { ok: true, 값: parsed, 없음: false };
+}
+function 정규경로(p) {
+  const abs = path.resolve(p);
+  try { return fs.realpathSync(abs); } catch {}
+  try { return path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch {}
+  return abs;
+}
+function 같은경로(a, b) {
+  const ra = 정규경로(a), rb = 정규경로(b);
+  if (process.platform === 'win32' || process.platform === 'darwin' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb) return true;
+  // 하드 링크로 같은 파일을 가리키는 경우도 dev·ino로 차단한다(GPT r3 GA1·GA6)
+  try {
+    const sa = fs.statSync(a, { bigint: true }), sb = fs.statSync(b, { bigint: true });
+    if (sa.ino && sb.ino && sa.dev === sb.dev && sa.ino === sb.ino) return true;
+  } catch {}
+  return false;
+}
+function 메일파일충돌(대상) {
+  if (path.basename(path.resolve(대상)).toLowerCase() === 'flow_메일.json') return true;
+  return 같은경로(대상, 메일파일());
+}
+function 상태읽기상세() {
+  const f = 상태파일(), logf = 상태기록파일();
+  // SYNK_FLOW_ACCOUNTS나 그 .jsonl이 심볼릭 링크 포함해 읽기 전용 flow_메일.json을 가리키면 즉시 거절한다(GPT r2 GA5)
+  if (메일파일충돌(f) || 메일파일충돌(logf)) {
+    return { ok: false, 오류: '상태 파일 경로가 flow_메일.json과 같음 — 덮어쓰기 금지' };
+  }
+  const base = 안전JSON읽기(f, 'flow_계정.json');
+  if (!base.ok) return base;
+  const 상태 = {};
+  for (const [k, v] of Object.entries(base.값)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      상태[k] = { ...v, ...(Array.isArray(v.경고) ? { 경고: [...v.경고] } : {}) };
+    }
+  }
+  // 덧붙이기 전용 기록(.jsonl)을 시간순으로 재생해 다중 세션 동시 기록 덮어쓰기를 없앤다(Fable 설계 검토 · GPT r2 GA4)
+  let logText;
+  try { logText = fs.readFileSync(logf, 'utf8'); }
+  catch (e) {
+    if (e && e.code === 'ENOENT') return { ok: true, 값: 상태, 없음: base.없음 };
+    return { ok: false, 오류: `flow_계정.json.jsonl 읽기 실패: ${e.code || '오류'}` };
+  }
+  const mRes = 메일맵읽기();
+  const 현재해시 = (계정) => {
+    const m = Object.hasOwn(기본메일, 계정) ? 기본메일[계정] : (mRes.ok ? 계정메일상세(계정, mRes.값).메일 : null);
+    return m ? 메일해시(m) : null;
+  };
+  const lines = logText.replace(/^\uFEFF/, '').split(/\r?\n/);
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    let rec;
+    try { rec = JSON.parse(line); }
+    catch { return { ok: false, 오류: 'flow_계정.json.jsonl 파싱 실패(문법 확인)' }; }
+    if (!rec || typeof rec !== 'object' || typeof rec.계정 !== 'string' || !계정들.includes(rec.계정)) continue;
+    const a = 상태[rec.계정] || {};
+    const 해시맞음 = !rec.메일해시 || rec.메일해시 === 현재해시(rec.계정);
+    if (해시맞음 && Number.isFinite(rec.크레딧) && Number.isFinite(rec.크레딧때) && (a.크레딧때 == null || rec.크레딧때 >= a.크레딧때)) {
+      a.크레딧 = rec.크레딧;
+      a.크레딧때 = rec.크레딧때;
+    }
+    if (Number.isFinite(rec.경고)) {
+      // 같은 밀리초에 찍힌 별도 경고 두 건을 하나로 합치지 않는다(GPT r3 GA2)
+      a.경고 = [...(a.경고 || []), rec.경고].sort((x, y) => x - y);
+    }
+    상태[rec.계정] = a;
+  }
+  return { ok: true, 값: 상태, 없음: false };
+}
+const 메일맵읽기 = () => 안전JSON읽기(메일파일(), 'flow_메일.json');
+const 재시도칸 = new Int32Array(new SharedArrayBuffer(4));
+const 재시도오류 = new Set(['EPERM', 'EBUSY', 'EACCES']);
+function 기록덧붙이기(사건) {
+  const f = 상태기록파일();
+  // 직전 파일 끝에 개행이 없더라도 새 JSON 객체가 한 줄에 붙지 않게 앞뒤 개행을 둔다(GPT r3 GA3)
+  const 줄 = `\n${JSON.stringify(사건)}\n`;
+  const 쉼 = [25, 50, 100];
+  try {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    for (let i = 0; ; i += 1) {
+      try { fs.appendFileSync(f, 줄, 'utf8'); return true; }
+      catch (e) {
+        if (!e || !재시도오류.has(e.code) || i >= 쉼.length) throw e;
+        Atomics.wait(재시도칸, 0, 0, 쉼[i]);
+      }
+    }
+  } catch (e) {
+    console.log(`  · 계정 상태를 못 적음: ${e.message}`);
+    return false;
+  }
+}
+function 정규화메일(raw) {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim().toLowerCase();
+  return 메일꼴.test(v) ? v : null;
+}
+/** 그 계정의 Flow 메일과 실패 까닭. 기본메일 외 계정은 읽기 전용 flow_메일.json(또는 전달된 메일맵)에서만 읽고, 중복·형식 오류를 거절한다. */
+function 계정메일상세(계정, 메일맵) {
+  if (!계정들.includes(계정)) return { 메일: null, 까닭: `모르는 Flow 계정: ${계정}` };
+  if (Object.hasOwn(기본메일, 계정)) return { 메일: 기본메일[계정], 까닭: null };
+  const 맵 = 메일맵 && typeof 메일맵 === 'object' ? 메일맵 : {};
+  if (!Object.hasOwn(맵, 계정)) return { 메일: null, 까닭: `${계정} 로컬 메일 미설정(flow_메일.json)` };
+  const v = 정규화메일(맵[계정]);
+  if (!v) return { 메일: null, 까닭: `${계정} 로컬 메일 형식 오류` };
+  if (Object.values(기본메일).includes(v)) return { 메일: null, 까닭: `${계정} 메일이 기본 계정과 중복` };
+  for (const 다른 of 계정들) {
+    if (다른 === 계정 || Object.hasOwn(기본메일, 다른)) continue;
+    if (Object.hasOwn(맵, 다른) && 정규화메일(맵[다른]) === v) return { 메일: null, 까닭: `${계정} 메일이 ${다른}와 중복` };
+  }
+  return { 메일: v, 까닭: null };
+}
+function 계정메일(계정, 메일맵) {
+  if (Object.hasOwn(기본메일, 계정)) return 기본메일[계정];
+  if (메일맵 === undefined) {
+    const mRes = 메일맵읽기();
+    if (!mRes.ok) return null;
+    return 계정메일상세(계정, mRes.값).메일;
+  }
+  return 계정메일상세(계정, 메일맵).메일;
 }
 /** 지금 뒤로 처음 오는 다시 차는 때(KST 그달 날 · 시 · 분, 그달에 그날이 없으면 그달 끝날) */
 function 다음다시참(계정, now = Date.now()) {
@@ -414,23 +568,49 @@ function 다음다시참(계정, now = Date.now()) {
   }
   return null;
 }
-/** 실행기 줄에서 크레딧과 「비정상적인 활동」을 읽어 계정 상태에 적는다 */
+/** 실행기 줄에서 크레딧과 「비정상적인 활동」을 읽어 덧붙이기 전용 기록(.jsonl)에 남긴다(전체 파일 교체 없음 — GPT r2 GA2·GA4) */
 function 상태적기(계정, 줄, now = Date.now()) {
-  const 상태 = 상태읽기(), a = 상태[계정] || {};
+  const sRes = 상태읽기상세();
+  if (!sRes.ok) { console.log(`  · ${sRes.오류} — 기록을 중단함`); return false; }
+  const mRes = 메일맵읽기();
+  const 기대메일 = Object.hasOwn(기본메일, 계정) ? 기본메일[계정] : (mRes.ok ? 계정메일상세(계정, mRes.값).메일 : null);
+  const 기대해시 = 기대메일 ? 메일해시(기대메일) : null;
+  const 메일일치 = (s) => {
+    if (s.emailOk === false) return false;
+    if (s.email != null) return Boolean(기대메일 && String(s.email).trim().toLowerCase() === 기대메일);
+    return Boolean(기대해시 && s.account === 계정 && s.emailOk === true && s.emailHash === 기대해시);
+  };
+  let 크레딧 = null;
   for (const s of 줄) {
-    if (/^크레딧 /.test(s.step || '') && Number.isFinite(s.credits) && s.email === `${계정}@gmail.com`) Object.assign(a, { 크레딧: s.credits, 크레딧때: now });
+    if (/^크레딧 /.test(s.step || '') && Number.isFinite(s.credits) && 메일일치(s)) 크레딧 = s.credits;
   }
-  if (줄.some((s) => /비정상적인 활동/.test(JSON.stringify(s)))) a.경고 = [...(a.경고 || []).filter((t) => now - t < 2 * 86400 * 1000), now];
-  상태[계정] = a;
-  상태쓰기(상태);
+  const 경고 = 줄.some((s) => /비정상적인 활동/.test(JSON.stringify(s)));
+  if (크레딧 === null && !경고) return true;
+  const 사건 = { 계정 };
+  if (크레딧 !== null) { 사건.크레딧 = 크레딧; 사건.크레딧때 = now; if (기대해시) 사건.메일해시 = 기대해시; }
+  if (경고) 사건.경고 = now;
+  return 기록덧붙이기(사건);
 }
 const kst날 = (t) => new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
-/** 샷 값이 「값」일 때 낼 계정과 까닭. 두 계정 다 안 되면 계정 null. 고정을 주면(--계정) 그 계정만 같은 잣대로 본다 —
- *  11-29 M75: --계정 unmet23으로 여섯 샷을 내다 넷째 샷에서 그날 둘째 「비정상적인 활동」이 났는데, 고정 계정은 잣대를 안 거쳐 다섯째 샷 준비로 넘어갔다 */
-function 계정고르기(값, now = Date.now(), 상태 = 상태읽기(), 고정 = null) {
+function 계정고르기스냅샷(값, now, 실상태, 고정, mRes, 제외 = null) {
+  const 실메일맵 = mRes.ok ? mRes.값 : {};
+  const 메일오류 = mRes.ok ? null : mRes.오류;
+  // 기록된 상태와 이번 실행 제외 목록을 합쳐 3시간 안에 두 계정 이상 경고면 기기·IP 탓일 수 있어 셋째 계정을 보호한다(Fable 설계 검토 P1)
+  const 최근경고계정 = 계정들.filter((계정) => {
+    if (제외 && 제외.has(계정)) return true;
+    const 경고 = ((실상태[계정] || {}).경고 || []).filter((t) => t <= now);
+    return 경고.some((t) => now - t < 경고쉼);
+  });
+  if (최근경고계정.length >= 2) {
+    return { 계정: null, 까닭: `최근 3시간 안에 두 계정 이상(${최근경고계정.join(' · ')}) 「비정상적인 활동」 — 셋째 계정 보호를 위해 접음` };
+  }
   const 까닭 = [];
   const 후보 = (고정 ? [고정] : 계정들).filter((계정) => {
-    const a = 상태[계정] || {}, 경고 = (a.경고 || []).filter((t) => t <= now);
+    if (제외 && 제외.has(계정)) { 까닭.push(`${계정} 이번 실행에서 「비정상적인 활동」 — 건너뜀`); return false; }
+    if (!Object.hasOwn(기본메일, 계정) && 메일오류) { 까닭.push(`${계정} ${메일오류}`); return false; }
+    const m = 계정메일상세(계정, 실메일맵);
+    if (!m.메일) { 까닭.push(m.까닭); return false; }
+    const a = 실상태[계정] || {}, 경고 = (a.경고 || []).filter((t) => t <= now);
     if (경고.some((t) => now - t < 경고쉼)) { 까닭.push(`${계정} 3시간 안에 「비정상적인 활동」`); return false; }
     if (경고.filter((t) => kst날(t) === kst날(now)).length >= 2) { 까닭.push(`${계정} 오늘 「비정상적인 활동」 두 번 — 오늘은 접음`); return false; }
     // 읽은 뒤 다시 차는 때가 지났으면 다시 찬 것으로 본다(읽은 적 없으면 모름 — 내 보고 실행기가 접수 전에 잰다)
@@ -438,18 +618,45 @@ function 계정고르기(값, now = Date.now(), 상태 = 상태읽기(), 고정 
     if (Number.isFinite(a.크레딧) && !찼다 && a.크레딧 - 값 < 바닥) { 까닭.push(`${계정} 크레딧 ${a.크레딧} — 바닥 ${바닥}`); return false; }
     return true;
   });
-  후보.sort((x, y) => 다음다시참(x, now) - 다음다시참(y, now) || ((상태[y] || {}).크레딧 ?? 0) - ((상태[x] || {}).크레딧 ?? 0));
+  후보.sort((x, y) => 다음다시참(x, now) - 다음다시참(y, now) || ((실상태[y] || {}).크레딧 ?? 0) - ((실상태[x] || {}).크레딧 ?? 0));
   return { 계정: 후보[0] || null, 까닭: 까닭.join(' · ') };
+}
+/** 샷 값이 「값」일 때 낼 계정과 까닭. 모든 계정이 안 되면 계정 null. 고정을 주면(--계정) 그 계정만 같은 잣대로 본다 —
+ *  11-29 M75: --계정 unmet23으로 여섯 샷을 내다 넷째 샷에서 그날 둘째 「비정상적인 활동」이 났는데, 고정 계정은 잣대를 안 거쳐 다섯째 샷 준비로 넘어갔다 */
+function 계정고르기(값, now = Date.now(), 상태 = undefined, 고정 = null, 메일맵 = undefined, 제외 = null) {
+  let 실상태 = 상태;
+  let mRes;
+  if (실상태 === undefined) {
+    const sRes = 상태읽기상세();
+    if (!sRes.ok) return { 계정: null, 까닭: sRes.오류 };
+    실상태 = sRes.값;
+    mRes = 메일맵 === undefined ? 메일맵읽기() : { ok: true, 값: 메일맵 };
+  } else {
+    mRes = { ok: true, 값: 메일맵 === undefined ? {} : 메일맵 };
+  }
+  return 계정고르기스냅샷(값, now, 실상태, 고정, mRes, 제외);
 }
 
 function 계정보기() {
-  const 상태 = 상태읽기(), now = Date.now();
+  const sRes = 상태읽기상세();
+  if (!sRes.ok) { console.error(`✗ ${sRes.오류}`); return 1; }
+  const mRes = 메일맵읽기();
+  const 상태 = sRes.값, now = Date.now();
   const 때 = (t) => (t ? new Date(t).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(5, 16) : '—');
   for (const 계정 of 계정들) {
     const a = 상태[계정] || {};
-    console.log(`${계정}  크레딧 ${a.크레딧 ?? '모름'}(${때(a.크레딧때)} 읽음) · 다시 참 ${때(다음다시참(계정, now))} · 경고 ${(a.경고 || []).map(때).join(', ') || '없음'}`);
+    let 메일표시 = '';
+    if (!Object.hasOwn(기본메일, 계정)) {
+      if (!mRes.ok) 메일표시 = ` · ${mRes.오류}`;
+      else {
+        const m = 계정메일상세(계정, mRes.값);
+        if (!m.메일) 메일표시 = ` · ${m.까닭.replace(`${계정} `, '')}`;
+      }
+    }
+    console.log(`${계정}  크레딧 ${a.크레딧 ?? '모름'}(${때(a.크레딧때)} 읽음) · 다시 참 ${때(다음다시참(계정, now))} · 경고 ${(a.경고 || []).map(때).join(', ') || '없음'}${메일표시}`);
   }
-  const 골라 = 계정고르기(0, now, 상태);
+  // 목록과 추천이 같은 스냅샷을 보게 한다(GPT r2 GA3)
+  const 골라 = 계정고르기스냅샷(0, now, 상태, null, mRes);
   console.log(`지금 고를 계정: ${골라.계정 || '없음'}${골라.까닭 ? ` — ${골라.까닭}` : ''}`);
   return 0;
 }
@@ -462,5 +669,5 @@ function 다음run(편, id) {
   return `${id}r${Date.now()}`;
 }
 
-module.exports = { 점검, jpg크기, 계정고르기, 다음다시참 };
+module.exports = { 점검, jpg크기, 계정고르기, 다음다시참, 계정메일, 메일해시, 상태읽기상세, 상태적기 };
 if (require.main === module) process.exit(main(process.argv.slice(2)));

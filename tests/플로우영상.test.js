@@ -6,9 +6,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { 점검, jpg크기, 계정고르기, 다음다시참 } = require('../tools/플로우영상.js');
+const { pathToFileURL } = require('node:url');
+const { 점검, jpg크기, 계정고르기, 다음다시참, 계정메일, 메일해시, 상태읽기상세, 상태적기 } = require('../tools/플로우영상.js');
 
 const TOOL = path.join(__dirname, '..', 'tools', '플로우영상.js');
+const LIB_URL = pathToFileURL(path.join(__dirname, '..', 'tools', '플로우영상', 'lib.mjs')).href;
+const TEST_MAIL = 'yuhobuilds@example.com';
 const 공통 = fs.readFileSync(path.join(__dirname, '..', 'docs', '마케팅', 'LAB_하루두편_설계_20261110', '영상_공통글.txt'), 'utf8').trim();
 
 /** 가로 · 세로만 맞춘 최소 JPEG(SOI + SOF0 + EOI) */
@@ -261,38 +264,227 @@ test('synkbrief · yuhobuilds 편은 몽글 · 배우는 말 규칙을 몽글이
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test('Flow 계정 고르기 — 경고 · 바닥을 빼고 먼저 다시 차는 계정부터(11-26)', () => {
+test('Flow 계정 고르기 — 경고 · 바닥 · 로컬 메일 미설정을 빼고 먼저 다시 차는 계정부터(3계정: 77yuhbs · unmet23 · yuhobuilds)', () => {
   const t = (s) => Date.parse(`${s}+09:00`);
   const now = t('2026-11-26T08:00:00');
-  const 둘다 = { '77yuhbs': { 크레딧: 5923, 크레딧때: now }, unmet23: { 크레딧: 25050, 크레딧때: now } };
-  assert.equal(계정고르기(24, now, 둘다).계정, '77yuhbs'); // 12-01에 사라질 크레딧부터
+  const 메일맵 = { yuhobuilds: TEST_MAIL };
+  const 셋다 = {
+    '77yuhbs': { 크레딧: 5923, 크레딧때: now },
+    unmet23: { 크레딧: 25050, 크레딧때: now },
+    yuhobuilds: { 크레딧: 25050, 크레딧때: now },
+  };
+  // 11-26 08:00 기준 초기화 순서: 77yuhbs(12-01) → yuhobuilds(12-04) → unmet23(12-26)
+  assert.equal(계정고르기(24, now, 셋다, null, 메일맵).계정, '77yuhbs');
   assert.equal(계정고르기(24, now, {}).계정, '77yuhbs');
-  const 경고둘 = { ...둘다, '77yuhbs': { ...둘다['77yuhbs'], 경고: [t('2026-11-26T00:04:00'), t('2026-11-26T03:52:00')] } };
-  const r = 계정고르기(24, now, 경고둘);
-  assert.equal(r.계정, 'unmet23');
+  const 경고둘 = { ...셋다, '77yuhbs': { ...셋다['77yuhbs'], 경고: [t('2026-11-26T00:04:00'), t('2026-11-26T03:52:00')] } };
+  const r = 계정고르기(24, now, 경고둘, null, 메일맵);
+  assert.equal(r.계정, 'yuhobuilds');
   assert.match(r.까닭, /오늘 「비정상적인 활동」 두 번/);
-  assert.equal(계정고르기(24, t('2026-11-27T08:00:00'), 경고둘).계정, '77yuhbs'); // 다음 날은 다시 쓴다
-  const 한번 = { ...둘다, '77yuhbs': { ...둘다['77yuhbs'], 경고: [t('2026-11-26T06:30:00')] } };
-  assert.equal(계정고르기(24, now, 한번).계정, 'unmet23'); // 3시간 안
-  assert.equal(계정고르기(24, now, 한번, '77yuhbs').계정, null); // --계정으로 고정해도 3시간 안 경고면 내지 않는다(11-29 M75)
-  assert.equal(계정고르기(24, now, 한번, 'unmet23').계정, 'unmet23');
-  assert.equal(계정고르기(24, t('2026-11-26T10:00:00'), 한번).계정, '77yuhbs');
-  const 바닥 = { ...둘다, '77yuhbs': { 크레딧: 310, 크레딧때: now } };
-  assert.equal(계정고르기(24, now, 바닥).계정, 'unmet23');
-  assert.equal(계정고르기(24, t('2026-12-02T08:00:00'), 바닥).계정, 'unmet23'); // 다시 찼으면 둘 다 되고, 12-26에 먼저 사라지는 unmet23부터
-  assert.equal(계정고르기(24, now, { '77yuhbs': { 크레딧: 100, 크레딧때: now }, unmet23: { 크레딧: 200, 크레딧때: now } }).계정, null);
+  assert.equal(계정고르기(24, t('2026-11-27T08:00:00'), 경고둘, null, 메일맵).계정, '77yuhbs'); // 다음 날은 다시 쓴다
+  const 한번 = { ...셋다, '77yuhbs': { ...셋다['77yuhbs'], 경고: [t('2026-11-26T06:30:00')] } };
+  assert.equal(계정고르기(24, now, 한번, null, 메일맵).계정, 'yuhobuilds'); // 3시간 안 경고 → 다음으로 먼저 차는 yuhobuilds
+  assert.equal(계정고르기(24, now, 한번, '77yuhbs', 메일맵).계정, null); // --계정으로 고정해도 3시간 안 경고면 내지 않는다(11-29 M75)
+  assert.equal(계정고르기(24, now, 한번, 'unmet23', 메일맵).계정, 'unmet23');
+  assert.equal(계정고르기(24, now, 한번, 'yuhobuilds', 메일맵).계정, 'yuhobuilds');
+  assert.equal(계정고르기(24, t('2026-11-26T10:00:00'), 한번, null, 메일맵).계정, '77yuhbs');
+  // 로컬 메일 미설정 · 상태 파일 속 옛 메일 무시(GA4) · 잘못된 메일 · 기본 계정과 중복된 메일은 모두 제외한다(GPT GA1)
+  const rNoMail = 계정고르기(24, now, { ...한번, yuhobuilds: { 메일: TEST_MAIL, 크레딧: 25050, 크레딧때: now } }, null, {});
+  assert.equal(rNoMail.계정, 'unmet23');
+  assert.match(rNoMail.까닭, /yuhobuilds 로컬 메일 미설정/);
+  assert.equal(계정고르기(24, now, 한번, 'yuhobuilds', {}).계정, null);
+  assert.equal(계정고르기(24, now, 한번, 'yuhobuilds', { yuhobuilds: 'not-an-email' }).계정, null);
+  const rDup = 계정고르기(24, now, 한번, 'yuhobuilds', { yuhobuilds: '77yuhbs@gmail.com' });
+  assert.equal(rDup.계정, null);
+  assert.match(rDup.까닭, /중복/);
+  assert.equal(계정메일('unknown', { unknown: TEST_MAIL }), null);
+  // 파일 기록 실패와 무관하게 같은 실행에서 경고 난 계정은 메모리 제외 목록으로 차단하고, 3시간 안 2계정 경고 시 셋째 계정도 보호한다(Fable P1)
+  const rExcl = 계정고르기(24, now, 셋다, null, 메일맵, new Set(['77yuhbs']));
+  assert.equal(rExcl.계정, 'yuhobuilds');
+  assert.match(rExcl.까닭, /이번 실행에서/);
+  assert.equal(계정고르기(24, now, 셋다, '77yuhbs', 메일맵, new Set(['77yuhbs'])).계정, null);
+  const 두계정최근경고 = {
+    ...셋다,
+    '77yuhbs': { ...셋다['77yuhbs'], 경고: [t('2026-11-26T06:30:00')] },
+    yuhobuilds: { ...셋다.yuhobuilds, 경고: [t('2026-11-26T07:10:00')] },
+  };
+  const rProtect = 계정고르기(24, now, 두계정최근경고, null, 메일맵);
+  assert.equal(rProtect.계정, null);
+  assert.match(rProtect.까닭, /셋째 계정 보호/);
+  assert.equal(계정고르기(24, now, 두계정최근경고, 'unmet23', 메일맵).계정, null);
+  // 3시간이 지나 한 계정 쉼이 풀리면 정상 재개한다
+  assert.equal(계정고르기(24, t('2026-11-26T09:40:00'), 두계정최근경고, null, 메일맵).계정, '77yuhbs');
+  const 바닥둘 = { ...셋다, '77yuhbs': { 크레딧: 310, 크레딧때: now }, yuhobuilds: { 크레딧: 310, 크레딧때: now } };
+  assert.equal(계정고르기(24, now, 바닥둘, null, 메일맵).계정, 'unmet23');
+  const 바닥셋 = {
+    '77yuhbs': { 크레딧: 310, 크레딧때: now },
+    unmet23: { 크레딧: 310, 크레딧때: now },
+    yuhobuilds: { 크레딧: 310, 크레딧때: now },
+  };
+  // 초기화 경계 검증: 77yuhbs(12-01 21:29) · yuhobuilds(12-04 06:15) 직전에는 바닥 유지, 경계 시각부터 옛 잔액 무시
+  assert.equal(계정고르기(24, t('2026-12-01T21:28:00'), 바닥셋, null, 메일맵).계정, null);
+  assert.equal(계정고르기(24, t('2026-12-01T21:29:00'), 바닥셋, null, 메일맵).계정, '77yuhbs');
+  assert.equal(계정고르기(24, t('2026-12-04T06:14:00'), 바닥셋, 'yuhobuilds', 메일맵).계정, null);
+  assert.equal(계정고르기(24, t('2026-12-04T06:15:00'), 바닥셋, 'yuhobuilds', 메일맵).계정, 'yuhobuilds');
+  const yuhobuilds만다시참 = {
+    '77yuhbs': { 크레딧: 310, 크레딧때: t('2026-12-02T00:00:00') },
+    unmet23: { 크레딧: 310, 크레딧때: now },
+    yuhobuilds: { 크레딧: 310, 크레딧때: now },
+  };
+  assert.equal(계정고르기(24, t('2026-12-04T06:14:00'), yuhobuilds만다시참, null, 메일맵).계정, null);
+  assert.equal(계정고르기(24, t('2026-12-04T06:15:00'), yuhobuilds만다시참, null, 메일맵).계정, 'yuhobuilds');
+  // 12-05 08:00 기준(77yuhbs·yuhobuilds 초기화 후): 다음 초기화가 가장 빠른 unmet23(12-26) 선택
+  assert.equal(계정고르기(24, t('2026-12-05T08:00:00'), 바닥둘, null, 메일맵).계정, 'unmet23');
+  assert.equal(계정고르기(24, now, {
+    '77yuhbs': { 크레딧: 100, 크레딧때: now },
+    unmet23: { 크레딧: 200, 크레딧때: now },
+    yuhobuilds: { 크레딧: 150, 크레딧때: now },
+  }, null, 메일맵).계정, null);
   assert.equal(new Date(다음다시참('77yuhbs', t('2026-12-01T21:30:00'))).toISOString(), '2027-01-01T12:29:00.000Z');
+  assert.equal(new Date(다음다시참('yuhobuilds', t('2026-12-04T06:16:00'))).toISOString(), '2027-01-03T21:15:00.000Z');
 });
 
-test('계정 명령은 상태 파일을 읽어 지금 고를 계정을 보인다', () => {
+test('계정 명령은 상태 파일을 읽어 세 계정과 지금 고를 계정을 보인다', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우계정-'));
   const f = path.join(base, 'flow_계정.json');
-  fs.writeFileSync(f, JSON.stringify({ '77yuhbs': { 크레딧: 100, 크레딧때: Date.now() } }));
+  const mf = path.join(base, 'flow_메일.json');
+  const now = Date.now();
+  fs.writeFileSync(f, JSON.stringify({
+    '77yuhbs': { 크레딧: 100, 크레딧때: now },
+    yuhobuilds: { 크레딧: 100, 크레딧때: now },
+  }));
   try {
     const r = spawnSync(process.execPath, [TOOL, '계정'], { encoding: 'utf8', env: { ...process.env, SYNK_FLOW_ACCOUNTS: f } });
     assert.equal(r.status, 0);
+    assert.match(r.stdout, /^77yuhbs\s+크레딧 100/m);
+    assert.match(r.stdout, /^unmet23\s+크레딧 모름/m);
+    assert.match(r.stdout, /^yuhobuilds\s+크레딧 100.*로컬 메일 미설정/m);
     assert.match(r.stdout, /지금 고를 계정: unmet23/);
+    fs.writeFileSync(mf, JSON.stringify({ yuhobuilds: TEST_MAIL }));
+    fs.writeFileSync(f, JSON.stringify({
+      '77yuhbs': { 크레딧: 100, 크레딧때: now },
+      unmet23: { 크레딧: 100, 크레딧때: now },
+      yuhobuilds: { 크레딧: 25050, 크레딧때: now },
+    }));
+    const r2 = spawnSync(process.execPath, [TOOL, '계정'], { encoding: 'utf8', env: { ...process.env, SYNK_FLOW_ACCOUNTS: f } });
+    assert.equal(r2.status, 0);
+    assert.doesNotMatch(r2.stdout, /메일 미설정/);
+    assert.doesNotMatch(r2.stdout, /@example\.com/);
+    assert.match(r2.stdout, /지금 고를 계정: yuhobuilds/);
     const bad = spawnSync(process.execPath, [TOOL, '점검', base, '--계정', 'founder'], { encoding: 'utf8' });
     assert.equal(bad.status, 2);
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('로컬 flow_메일.json · flow_계정.json 분리, 중복 차단, BOM 및 깨진 JSON fail-closed', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우메일-'));
+  const f = path.join(base, 'flow_계정.json');
+  const mf = path.join(base, 'flow_메일.json');
+  const prev = process.env.SYNK_FLOW_ACCOUNTS;
+  process.env.SYNK_FLOW_ACCOUNTS = f;
+  try {
+    // 1. UTF-8 BOM이 붙은 flow_메일.json과 flow_계정.json을 정상 파싱한다
+    fs.writeFileSync(mf, `\uFEFF${JSON.stringify({ yuhobuilds: `  ${TEST_MAIL.toUpperCase()}  ` })}`, 'utf8');
+    fs.writeFileSync(f, `\uFEFF${JSON.stringify({ yuhobuilds: { 크레딧: 25050, 크레딧때: 1000 } })}`, 'utf8');
+    assert.equal(계정메일('yuhobuilds'), TEST_MAIL);
+
+    // 2. 상태적기는 다른 메일·emailOk:false·해시 불일치를 무시하고, 해시가 일치하는 기록만 덧붙이기 전용 .jsonl에 남긴다(GPT r2 GA2·GA4·GA6)
+    const mailRawBefore = fs.readFileSync(mf, 'utf8');
+    const stateRawBefore = fs.readFileSync(f, 'utf8');
+    assert.equal(상태적기('yuhobuilds', [{ step: '크레딧 끝', credits: 999, email: 'other@example.com' }], 2000), true);
+    assert.equal(상태읽기상세().값.yuhobuilds.크레딧, 25050);
+    assert.equal(상태적기('yuhobuilds', [{ step: '크레딧 끝', credits: 888, account: 'yuhobuilds', emailOk: false, emailHash: 메일해시(TEST_MAIL), email: null }], 2500), true);
+    assert.equal(상태읽기상세().값.yuhobuilds.크레딧, 25050);
+    // flow_메일.json의 주소와 다른 해시(예: 주소 교체 직전 자식의 결과)는 거절한다(GA2)
+    assert.equal(상태적기('yuhobuilds', [{ step: '크레딧 끝', credits: 777, account: 'yuhobuilds', emailOk: true, emailHash: 메일해시('old@example.com'), email: null }], 2800), true);
+    assert.equal(상태읽기상세().값.yuhobuilds.크레딧, 25050);
+    assert.equal(상태적기('yuhobuilds', [{ step: '크레딧 끝', credits: 24800, account: 'yuhobuilds', emailOk: true, emailHash: 메일해시(TEST_MAIL), email: null }], 3000), true);
+    assert.equal(상태적기('unmet23', [{ step: '비정상적인 활동' }], 3200), true);
+    // 같은 밀리초 경고 두 건도 하나로 합치지 않는다(GPT r3 GA2)
+    assert.equal(상태적기('unmet23', [{ step: '비정상적인 활동' }], 3200), true);
+    const replayed = 상태읽기상세();
+    assert.equal(replayed.ok, true);
+    assert.equal(replayed.값.yuhobuilds.크레딧, 24800);
+    assert.equal(replayed.값.yuhobuilds.크레딧때, 3000);
+    assert.deepEqual(replayed.값.unmet23.경고, [3200, 3200]);
+    // flow_메일.json의 주소가 새 주소로 바뀌면 이전 주소 해시로 저장된 잔액은 재생하지 않는다(GPT r3 GA5)
+    fs.writeFileSync(mf, JSON.stringify({ yuhobuilds: 'new-owner@example.com' }), 'utf8');
+    assert.equal(상태읽기상세().값.yuhobuilds.크레딧, 25050);
+    fs.writeFileSync(mf, mailRawBefore, 'utf8');
+    assert.equal(fs.readFileSync(mf, 'utf8'), mailRawBefore);
+    assert.equal(fs.readFileSync(f, 'utf8'), stateRawBefore);
+
+    // 2-b. SYNK_FLOW_ACCOUNTS가 flow_메일.json을 가리켜도 덮어쓰기를 거절한다(GA3·GA5)
+    process.env.SYNK_FLOW_ACCOUNTS = mf;
+    assert.equal(상태적기('yuhobuilds', [{ step: '비정상적인 활동' }], 3500), false);
+    assert.equal(계정고르기(24).계정, null);
+    assert.equal(fs.readFileSync(mf, 'utf8'), mailRawBefore);
+    process.env.SYNK_FLOW_ACCOUNTS = f;
+
+    // 3. lib.mjs가 flow_메일.json(BOM 포함)에서만 메일을 읽고 EMAIL · FLOW_HOME을 구성한다
+    const runLib = (account, filePath) => spawnSync(process.execPath, [
+      '--input-type=module', '-e',
+      `globalThis.V4 = { 편: ${JSON.stringify(base)}, account: ${JSON.stringify(account)} }; const L = await import(${JSON.stringify(LIB_URL)}); console.log(JSON.stringify({ email: L.EMAIL, home: L.FLOW_HOME }));`,
+    ], { encoding: 'utf8', env: { ...process.env, SYNK_FLOW_ACCOUNTS: filePath } });
+
+    const ok = runLib('yuhobuilds', f);
+    assert.equal(ok.status, 0, ok.stderr);
+    const parsed = JSON.parse(ok.stdout.trim());
+    assert.equal(parsed.email, TEST_MAIL);
+    assert.equal(parsed.home, `https://labs.google/fx/ko/tools/flow?authuser=${encodeURIComponent(TEST_MAIL)}`);
+
+    // 4. flow_계정.json에만 메일을 넣어도 lib.mjs는 읽지 않고 fail-closed로 멈춘다
+    const stateOnlyDir = path.join(base, 'state-only');
+    fs.mkdirSync(stateOnlyDir, { recursive: true });
+    const stateOnlyFile = path.join(stateOnlyDir, 'flow_계정.json');
+    fs.writeFileSync(stateOnlyFile, JSON.stringify({ yuhobuilds: { 메일: TEST_MAIL, 크레딧: 25050 } }));
+    const stateOnlyRes = runLib('yuhobuilds', stateOnlyFile);
+    assert.notEqual(stateOnlyRes.status, 0);
+    assert.match(stateOnlyRes.stderr, /로컬 flow_메일\.json 없음/);
+
+    // 5. 기본 계정 메일을 별칭에 중복 등록하면 lib.mjs도 거절한다
+    const dupDir = path.join(base, 'dup');
+    fs.mkdirSync(dupDir, { recursive: true });
+    fs.writeFileSync(path.join(dupDir, 'flow_메일.json'), JSON.stringify({ yuhobuilds: '77yuhbs@gmail.com' }));
+    const dupRes = runLib('yuhobuilds', path.join(dupDir, 'flow_계정.json'));
+    assert.notEqual(dupRes.status, 0);
+    assert.match(dupRes.stderr, /겹침/);
+
+    // 6. flow_계정.json이 깨진 JSON이면 fail-closed: 계정고르기 null(77yuhbs 미선택), 계정 명령 종료 1, 상태적기 false 반환 및 덮어쓰기 금지
+    const brokenRaw = '{"77yuhbs": {"경고": [1]}, ';
+    fs.writeFileSync(f, brokenRaw, 'utf8');
+    const badPick = 계정고르기(24);
+    assert.equal(badPick.계정, null);
+    assert.match(badPick.까닭, /JSON 파싱 실패/);
+    const cliErr = spawnSync(process.execPath, [TOOL, '계정'], { encoding: 'utf8', env: { ...process.env, SYNK_FLOW_ACCOUNTS: f } });
+    assert.equal(cliErr.status, 1);
+    assert.match(cliErr.stderr, /JSON 파싱 실패/);
+    assert.equal(상태적기('77yuhbs', [{ step: '크레딧 끝', credits: 1000, email: '77yuhbs@gmail.com' }], 4000), false);
+    assert.equal(fs.readFileSync(f, 'utf8'), brokenRaw);
+
+    // 7. 깨진 flow_메일.json 오류에 메일 원문 조각(앞부분 포함)이 새지 않는다(GA7 · r2 GA3 · CA2)
+    const badMailDir = path.join(base, 'badmail');
+    fs.mkdirSync(badMailDir, { recursive: true });
+    fs.writeFileSync(path.join(badMailDir, 'flow_메일.json'), 'secret-leak@example.com', 'utf8');
+    const badMailCli = spawnSync(process.execPath, [TOOL, '계정'], { encoding: 'utf8', env: { ...process.env, SYNK_FLOW_ACCOUNTS: path.join(badMailDir, 'flow_계정.json') } });
+    assert.equal(badMailCli.status, 0);
+    assert.doesNotMatch(`${badMailCli.stdout}${badMailCli.stderr}`, /secret-lea/i);
+    const badMailLib = runLib('yuhobuilds', path.join(badMailDir, 'flow_계정.json'));
+    assert.notEqual(badMailLib.status, 0);
+    assert.doesNotMatch(`${badMailLib.stdout}${badMailLib.stderr}`, /secret-lea/i);
+
+    // 8. flow_메일.json에 키가 없거나 파일이 없으면 fail-closed로 멈추고, 기본 내장 계정(77yuhbs)은 로컬 파일이 없어도 동작한다
+    const emptyDir = path.join(base, 'empty');
+    fs.mkdirSync(emptyDir, { recursive: true });
+    fs.writeFileSync(path.join(emptyDir, 'flow_메일.json'), JSON.stringify({}));
+    const missing = runLib('yuhobuilds', path.join(emptyDir, 'flow_계정.json'));
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /Flow 계정 메일이 없다/);
+    const def = runLib('77yuhbs', path.join(base, 'absent', 'flow_계정.json'));
+    assert.equal(def.status, 0, def.stderr);
+    assert.equal(JSON.parse(def.stdout.trim()).email, '77yuhbs@gmail.com');
+  } finally {
+    if (prev === undefined) delete process.env.SYNK_FLOW_ACCOUNTS;
+    else process.env.SYNK_FLOW_ACCOUNTS = prev;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
 });
