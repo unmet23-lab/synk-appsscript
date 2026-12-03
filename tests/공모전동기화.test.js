@@ -128,7 +128,9 @@ test('실제 서버 계약으로 전체 교체·해시·같은 판·판단 갱�
   assert.match(첫.contentHash, /^[0-9a-f]{64}$/);
   assert.equal(api.저장판().contentHash, 첫.contentHash);
   assert.equal(첫.bytes, Buffer.byteLength(JSON.stringify(첫.body)));
+  assert.deepEqual(api.판들, [첫.body], '판이 없는 공모전 칸에서는 후보 판만 보낸다');
   assert.equal((await run(10)).changed, false);
+  assert.deepEqual(api.판들[1], 첫.body, '판이 생긴 뒤에는 기존 줄과 시각 그대로 전체 판단을 요청한다');
   api.사람판단('old-a', '안 씀'); api.사람판단('old-b', '보류');
   const r = await run(20);
   assert.deepEqual(r.body.rows.map(x => x.id), ['old-b']);
@@ -161,13 +163,33 @@ test('낡은 판·같은 시각 다른 판은 거절하고 마지막 성공 이�
   }
 });
 
+test('기존 판을 읽은 직후 다른 PC가 새 판을 올렸으면 새 판과 본것을 보존하고 종료한다', async t => {
+  const f = 보관함(t), api = await 가짜서버(t);
+  const 첫 = await 동기화({ 보관함: f, 실행: true, 연결: api.연결, 시계: 날짜(-1000) });
+  const local = fs.readFileSync(본것파일(f));
+  const 연결 = async options => {
+    const ws = await api.연결(options), get = ws.get.bind(ws);
+    ws.get = async path => {
+      const current = await get(path);
+      api.외부판([], -100);
+      return current;
+    };
+    return ws;
+  };
+  await assert.rejects(동기화({ 보관함: f, 실행: true, 연결, 시계: 날짜() }), /판단을 읽는 동안/);
+  assert.deepEqual(api.판들, [첫.body, 첫.body]);
+  assert.deepEqual(api.저장판().rows, []);
+  assert.deepEqual(fs.readFileSync(본것파일(f)), local);
+  assert.equal(api.세션.size, 0);
+});
+
 test('이력이 없는 PC도 서버 판을 보존하며 판 밖 「안 씀」을 읽어 첫 전송부터 추천에서 뺀다', async t => {
   const f = 보관함(t), api = await 가짜서버(t);
   const seed = await 동기화({ 보관함: f, 시계: 날짜(-1000) });
   api.외부판(seed.body.rows, -1000); api.사람판단('old-a', '안 씀'); api.외부판([], -500);
   const r = await 동기화({ 보관함: f, 실행: true, 연결: api.연결, 시계: 날짜() });
   assert.deepEqual(api.판들.map(p => p.rows.length), [0, 0]);
-  assert.ok(api.판들[0].generatedAt < 날짜(-500)().toISOString());
+  assert.equal(api.판들[0].generatedAt, 날짜(-500)().toISOString());
   assert.equal(r.안씀제외, 1);
   assert.equal(api.저장판().rows.length, 0);
   assert.equal(api.세션.size, 0);
@@ -273,4 +295,168 @@ test('합친 카드의 대표 출처가 바뀌어도 처음 본 날과 사람의
   assert.equal(둘.body.rows[0].firstSeenAt, 오늘);
   assert.ok(둘.body.rows[0].facts.some(f => f.label === '지난 상태' && f.value === '써 봄'));
   assert.equal(판([카드('new')], 둘.본것, new Map([['old', '안 씀']])).body.rows.length, 0);
+});
+
+test('실제 지도에서 한 카드가 둘로 나뉘면 판단은 원 대표 출처에 남고 첫 발견일은 양쪽에 남는다', async t => {
+  const 원본 = [공고('a', '별의 축제'), 공고('b', '나무 축제', { latest_review: { url: 주소 + 'a' } })];
+  const f = 보관함(t, 원본), api = await 가짜서버(t);
+  const run = (실행, ms) => 동기화({ 보관함: f, 실행, 연결: api.연결, 시계: 날짜(ms) });
+  const 합침 = await run(true, 0);
+  assert.deepEqual(합침.body.rows.map(r => r.id), ['a']);
+  api.사람판단('a', '안 씀');
+  파일(f, '통합목록.json', { items: [공고('b', '나무 축제'), 원본[0]] });
+  const 미리 = await run(false, 86400000);
+  assert.deepEqual(미리.body.rows.map(r => r.id).sort(), ['a', 'b']);
+  const 분리 = await run(true, 86400000);
+  assert.deepEqual(분리.body.rows.map(r => r.id), ['b']);
+  assert.equal(분리.body.rows[0].firstSeenAt, 오늘);
+  const 기록 = JSON.parse(fs.readFileSync(본것파일(f)));
+  assert.deepEqual(기록.items.map(v => [v.alias, v.id, v.firstSeenAt]).sort(), [['a', 'a', 오늘], ['b', 'b', 오늘]]);
+  assert.deepEqual(기록.decisions, [{ id: 'a', status: '안 씀' }]);
+});
+
+test('업로드와 로그아웃이 함께 실패하면 업로드 오류를 유지하고, 저장 뒤 로그아웃 실패는 결과에 표시한다', async t => {
+  const f = 보관함(t);
+  const 업로드오류 = Object.assign(Error('시험용 저장 오류'), { code: 'POST_FAILED' });
+  const 경로 = [];
+  const run = 성공 => 동기화({ 보관함: f, 실행: true, 시계: 날짜(), 연결: async () => ({
+    get: async () => ({ section: 'contest', ready: false, rows: [] }),
+    post: async p => {
+      경로.push(p);
+      if (p === '/api/logout') throw Error('시험용 로그아웃 오류');
+      if (!성공) throw 업로드오류;
+      return { stored: true, changed: true, decisions: [] };
+    },
+  }) });
+  await assert.rejects(run(false), e => e === 업로드오류 && e.로그아웃확인 === false);
+  assert.equal(fs.existsSync(본것파일(f)), false);
+  const r = await run(true);
+  assert.equal(r.changed, true);
+  assert.equal(r.로그아웃확인, false);
+  assert.equal(JSON.parse(fs.readFileSync(본것파일(f))).items[0].id, 'old-a');
+  assert.deepEqual(경로, ['/api/collected/contest/snapshot', '/api/logout', '/api/logout',
+    '/api/collected/contest/snapshot', '/api/logout', '/api/logout']);
+});
+
+test('로그아웃 응답만 유실되면 같은 회차에서 다시 종료하고 닫힌 세션을 확인한다', async t => {
+  const f = 보관함(t);
+  let 시도 = 0;
+  const 결과 = await 동기화({ 보관함: f, 실행: true, 시계: 날짜(), 연결: async () => ({
+    get: async () => ({ section: 'contest', ready: false, rows: [] }),
+    post: async p => {
+      if (p !== '/api/logout') return { stored: true, changed: true, decisions: [] };
+      if (++시도 === 1) throw new TypeError('네트워크 끊김');
+      throw Object.assign(new Error('세션이 이미 끝났습니다.'), { status: 401 });
+    },
+  }) });
+  assert.equal(시도, 2);
+  assert.equal(결과.changed, true);
+  assert.notEqual(결과.로그아웃확인, false);
+});
+
+test('기존 판의 시각 형식이 맞지 않으면 스냅숏을 보내기 전에 종료한다', async t => {
+  const f = 보관함(t), 경로 = [];
+  await assert.rejects(동기화({ 보관함: f, 실행: true, 시계: 날짜(), 연결: async () => ({
+    get: async () => ({ section: 'contest', ready: true, generatedAt: '어제', rows: [] }),
+    post: async p => { 경로.push(p); return {}; },
+  }) }), /서버 판의 시각/);
+  assert.deepEqual(경로, ['/api/logout']);
+});
+
+test('재전송 중 「안 씀」이 연달아 생기면 매번 제외하고 사이에 해제된 판단은 다음 회차에 복구한다', async t => {
+  const f = 보관함(t, [공고('a', '가'), 공고('b', '나'), 공고('c', '다')]), api = await 가짜서버(t);
+  await 동기화({ 보관함: f, 실행: true, 연결: api.연결, 시계: 날짜(-10) });
+  const 후보판 = [];
+  const 연결 = async options => {
+    const ws = await api.연결(options), post = ws.post.bind(ws);
+    ws.post = async (p, body) => {
+      if (p.endsWith('/snapshot') && body.generatedAt >= 지금.toISOString()) {
+        후보판.push(body);
+        if (후보판.length === 1) api.사람판단('a', '안 씀');
+        if (후보판.length === 2) { api.사람판단('a', ''); api.사람판단('b', '안 씀'); }
+        if (후보판.length === 3) api.사람판단('c', '안 씀');
+      }
+      return post(p, body);
+    };
+    return ws;
+  };
+  await 동기화({ 보관함: f, 실행: true, 연결, 시계: 날짜() });
+  assert.deepEqual(후보판.map(p => p.rows.map(r => r.id)), [['a', 'b', 'c'], ['b', 'c'], ['c'], []]);
+  assert.deepEqual(후보판.map(p => p.generatedAt), [0, 1, 2, 3].map(ms => 날짜(ms)().toISOString()));
+  assert.equal(api.저장판().rows.length, 0);
+  const 다음 = await 동기화({ 보관함: f, 실행: true, 연결: api.연결, 시계: 날짜(20) });
+  assert.deepEqual(다음.body.rows.map(r => r.id), ['a']);
+});
+
+test('KST 자정을 1ms 넘긴 재전송도 지도의 수집일과 처음 본 날을 유지하고 최신 판단을 기록한다', async t => {
+  const f = 보관함(t, [공고('a', '가'), 공고('b', '나')]), api = await 가짜서버(t);
+  const 자정전 = '2026-12-02T14:59:59.999Z', 자정 = '2026-12-02T15:00:00.000Z';
+  await 동기화({ 보관함: f, 실행: true, 연결: api.연결, 시계: () => new Date('2026-12-01T12:00:00.000Z') });
+  api.사람판단('b', '써 봄');
+  파일(f, '통합목록.json', { items: [공고('a', '가'), 공고('b', '나'), 공고('c', '다')] });
+  const 보낸판 = [];
+  const 연결 = async options => {
+    const ws = await api.연결(options), post = ws.post.bind(ws);
+    ws.post = async (url, body) => {
+      if (!url.endsWith('/snapshot') || body.generatedAt < 자정전) return post(url, body);
+      보낸판.push(body);
+      if (body.generatedAt === 자정전) api.사람판단('a', '보류');
+      const 답 = await post(url, body);
+      if (body.generatedAt === 자정) 답.decisions.reverse();
+      return 답;
+    };
+    return ws;
+  };
+  const 결과 = await 동기화({ 보관함: f, 실행: true, 연결, 시계: () => new Date(자정전) });
+  assert.deepEqual(보낸판.map(p => p.generatedAt), [자정전, 자정]);
+  for (const p of 보낸판) {
+    assert.deepEqual(p.rows.map(x => [x.id, x.collectedAt, x.firstSeenAt]), [
+      ['a', '2026-12-02', '2026-12-01'], ['b', '2026-12-02', '2026-12-01'], ['c', '2026-12-02', '2026-12-02'],
+    ]);
+  }
+  assert.equal(api.저장판().contentHash, 결과.contentHash);
+  const 기록 = JSON.parse(fs.readFileSync(본것파일(f)));
+  assert.deepEqual(new Map(기록.decisions.map(x => [x.id, x.status])), new Map([['a', '보류'], ['b', '써 봄']]));
+  assert.equal(기록.items.find(x => x.alias === 'c').firstSeenAt, '2026-12-02');
+  assert.equal(api.세션.size, 0);
+});
+
+test('제외를 반영하는 사이 최신 판이 바뀌면 다른 PC가 저장한 판을 보존한다', async t => {
+  const f = 보관함(t, [공고('a', '가'), 공고('b', '나')]), api = await 가짜서버(t);
+  const 첫 = await 동기화({ 보관함: f, 실행: true, 연결: api.연결, 시계: 날짜(-10) });
+  const 연결 = async options => {
+    const ws = await api.연결(options), post = ws.post.bind(ws);
+    ws.post = async (p, body) => {
+      if (p.endsWith('/snapshot') && body.generatedAt === 지금.toISOString()) api.사람판단('a', '안 씀');
+      if (p.endsWith('/snapshot') && body.generatedAt === 날짜(1)().toISOString()) api.외부판([], 1);
+      return post(p, body);
+    };
+    return ws;
+  };
+  await assert.rejects(동기화({ 보관함: f, 실행: true, 연결, 시계: 날짜() }), /더 최근/);
+  assert.equal(첫.body.rows.length, 2);
+  assert.equal(api.저장판().generatedAt, 날짜(1)().toISOString());
+  assert.deepEqual(api.저장판().rows, []);
+  assert.equal(api.세션.size, 0);
+});
+
+test('제외 없이 사람의 선택이 계속 바뀌는 동안에는 두 번만 보내고 최신 판단을 남긴다', async t => {
+  const f = 보관함(t), api = await 가짜서버(t);
+  await 동기화({ 보관함: f, 실행: true, 연결: api.연결, 시계: 날짜(-10) });
+  let 회 = 0;
+  const 연결 = async options => {
+    const ws = await api.연결(options), post = ws.post.bind(ws);
+    ws.post = async (p, body) => {
+      if (p.endsWith('/snapshot') && body.generatedAt >= 지금.toISOString()) {
+        assert.ok(++회 <= 2);
+        api.사람판단('old-a', 회 === 1 ? '보류' : '써 봄');
+      }
+      return post(p, body);
+    };
+    return ws;
+  };
+  await assert.rejects(동기화({ 보관함: f, 실행: true, 연결, 시계: 날짜() }), /상태가 계속 바뀌/);
+  assert.equal(회, 2);
+  assert.deepEqual(JSON.parse(fs.readFileSync(본것파일(f))).decisions, [{ id: 'old-a', status: '써 봄' }]);
+  assert.equal(api.세션.size, 0);
 });

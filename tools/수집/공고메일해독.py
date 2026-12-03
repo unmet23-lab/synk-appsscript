@@ -1,16 +1,22 @@
 """표준 라이브러리로 로컬 EML의 제목과 표시할 본문 하나만 디코딩한다."""
 import codecs
 from email import policy
+from email.errors import MessageError
 from email.message import Message
 from email.parser import BytesParser
 import json
 import re
+import struct
 import sys
+import unicodedata
 
 
 MAX_MAIL = 2 * 1024 * 1024
 MAX_BODY = 128 * 1024
+MAX_BATCH_MAILS = 32
+MAX_BATCH_BYTES = 4 * 1024 * 1024
 CHARSETS = {"ascii", "utf-8", "euc_kr", "cp949", "iso2022_kr", "iso8859-1", "cp1252"}
+DATA_ERRORS = (ValueError, TypeError, LookupError, RecursionError, IndexError, MessageError)
 
 
 class Unreadable(ValueError):
@@ -24,7 +30,7 @@ def header(part: Message, name: str) -> str:
     return str(values[0]) if values else ""
 
 
-def body_part(part: Message, depth=0):
+def body_part(part: Message, preferred: str, depth=0):
     # 첨부한 메일이나 MIME 대안에서 다른 사람의 본문을 끌어오지 않는다.
     if depth > 16 or part.defects:
         raise Unreadable()
@@ -34,7 +40,16 @@ def body_part(part: Message, depth=0):
         return None
     kind = part.get_content_type()
     if kind in ("text/plain", "text/html"):
-        return part
+        transfer = header(part, "Content-Transfer-Encoding").strip().lower()
+        if kind != preferred:
+            return None
+        # 일부 발송기는 alternative의 일반 텍스트 자리를 비워 둔다.
+        # 빈 부분만 건너뛰고 손상된 전송 인코딩은 HTML로 우회하지 않는다.
+        text = decode_text(part, transfer)
+        visible = "".join(c for c in text if unicodedata.category(c) != "Cf" and c not in "\u115f\u1160\u3164").strip()
+        if kind == "text/plain" and visible.rstrip(".") in {"HTML 메일입니다", "This is an HTML message"}:
+            return None
+        return (kind, text) if visible else None
     if kind not in ("multipart/mixed", "multipart/alternative", "multipart/related"):
         return None
     if not part.is_multipart():
@@ -47,51 +62,92 @@ def body_part(part: Message, depth=0):
         roots = [child for child in children if child.get("Content-ID") == start] if start else children[:1]
         if len(roots) != 1:
             raise Unreadable()
-        return body_part(roots[0], depth + 1)
+        return body_part(roots[0], preferred, depth + 1)
     if kind == "multipart/mixed":
         # mixed의 첫 본문만 읽는다. 뒤에 붙은 텍스트 파일은 disposition이 빠질 수도 있다.
-        return body_part(children[0], depth + 1)
-    options = [body_part(child, depth + 1) for child in children]
-    for preferred in ("text/plain", "text/html"):
-        candidates = [child for child in options if child is not None and child.get_content_type() == preferred]
-        if len(candidates) > 1:
-            raise Unreadable()
-        if candidates:
-            return candidates[0]
-    return None
+        return body_part(children[0], preferred, depth + 1)
+    candidates = [value for child in children if (value := body_part(child, preferred, depth + 1)) is not None]
+    if len(candidates) > 1:
+        raise Unreadable()
+    return candidates[0] if candidates else None
+
+
+def decode_text(part: Message, transfer: str) -> str:
+    if transfer not in ("", "7bit", "8bit", "quoted-printable", "base64"):
+        raise Unreadable()
+    if transfer == "quoted-printable" and re.search(r"=(?![0-9a-fA-F]{2}|\r?\n)", part.get_payload()):
+        raise Unreadable()
+    data = part.get_payload(decode=True)
+    if not isinstance(data, bytes) or part.defects or len(data) > MAX_BODY:
+        raise Unreadable()
+    charset = codecs.lookup(part.get_content_charset() or "utf-8").name
+    if charset not in CHARSETS:
+        raise Unreadable()
+    # 국내 발송기가 EUC-KR로 표기하는 확장 완성형 글자까지 cp949로 엄격하게 읽는다.
+    try:
+        text = data.decode(charset, errors="strict")
+    except UnicodeDecodeError:
+        if charset != "euc_kr":
+            raise
+        text = data.decode("cp949", errors="strict")
+    if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd]", text):
+        raise Unreadable()
+    return text
 
 
 def decode(raw: bytes) -> dict:
     if not raw or len(raw) > MAX_MAIL:
         raise Unreadable()
     message = BytesParser(policy=policy.default).parsebytes(raw)
-    subject = header(message, "Subject").strip()
+    subject = re.sub(r"[ \t]+", " ", header(message, "Subject")).strip()
     if not subject or len(subject) > 2000 or re.search(r"=\?|\ufffd|[\x00-\x1f\x7f]", subject):
         raise Unreadable()
-    # 간단한 전달구조로 바뀌더라도 암호화 본문, 첨부 메시지, 보고서는 읽지 않는다.
-    part = body_part(message)
-    if part is None:
+    selected = body_part(message, "text/plain") or body_part(message, "text/html")
+    if selected is None:
         raise Unreadable()
-    transfer = header(part, "Content-Transfer-Encoding").strip().lower()
-    if transfer not in ("", "7bit", "8bit", "quoted-printable", "base64"):
-        raise Unreadable()
-    if transfer == "quoted-printable" and re.search(r"=(?![0-9a-fA-F]{2}|\r?\n)", part.get_payload()):
-        raise Unreadable()
-    data = part.get_payload(decode=True)
-    if not data or part.defects or len(data) > MAX_BODY:
-        raise Unreadable()
-    charset = codecs.lookup(part.get_content_charset() or "utf-8").name
-    if charset not in CHARSETS:
-        raise Unreadable()
-    text = data.decode(charset, errors="strict")
-    if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd]", text):
-        raise Unreadable()
-    return {"subject": subject, "kind": part.get_content_type(), "text": text}
+    kind, text = selected
+    return {"subject": subject, "kind": kind, "text": text}
+
+
+def decode_batch(source, destination):
+    # 입력은 통 수와 (길이, EML 바이트)의 반복이다. 손상된 EML도 결과 한 자리를 차지한다.
+    def read_size():
+        encoded = source.read(4)
+        if len(encoded) != 4:
+            raise ValueError()
+        return struct.unpack(">I", encoded)[0]
+
+    count = read_size()
+    if not 1 <= count <= MAX_BATCH_MAILS:
+        raise ValueError()
+    total = 0
+    for index in range(count):
+        size = read_size()
+        total += size
+        if not 1 <= size <= MAX_MAIL or total > MAX_BATCH_BYTES:
+            raise ValueError()
+        raw = source.read(size)
+        if len(raw) != size:
+            raise ValueError()
+        try:
+            parsed = decode(raw)
+        except DATA_ERRORS:
+            parsed = None
+        # JSON 문자열 속 줄바꿈은 이스케이프되므로 응답 한 줄에 한 통이 대응한다.
+        destination.write(json.dumps([index, parsed], ensure_ascii=False).encode("utf-8") + b"\n")
+    if source.read(1):
+        raise ValueError()
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--batch"]:
+        try:
+            decode_batch(sys.stdin.buffer, sys.stdout.buffer)
+        except Exception:
+            sys.exit(70)  # 프레임 손상·실행기 실패. 부분 결과는 호출자가 쓰지 않는다.
+        sys.exit(0)
     try:
         result = decode(sys.stdin.buffer.read(MAX_MAIL + 1))
-    except (ValueError, TypeError, LookupError, RecursionError, IndexError):
-        sys.exit(2)
+    except DATA_ERRORS:
+        sys.exit(65)  # EX_DATAERR. 실행기 자체의 종료 코드와 구분한다.
     sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode("utf-8"))

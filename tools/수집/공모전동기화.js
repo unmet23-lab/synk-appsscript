@@ -112,7 +112,8 @@ function 판묶기(rows, generatedAt) {
 
 function 공모전판(지도자료, 이력, 판단, 보관함, generatedAt) {
   const { 열린, 날짜, 오늘 } = 지도자료;
-  const 본것 = new Map(이력), rows = [], 판id = new Set();
+  const 본것 = new Map(이력), rows = [], 카드들 = [];
+  const 현재출처 = new Map(), 이전출처 = new Map();
   let 주소제외 = 0, 안씀제외 = 0;
   for (const o of 열린) {
     let url;
@@ -121,13 +122,25 @@ function 공모전판(지도자료, 이력, 판단, 보관함, generatedAt) {
     const 원id들 = [o.id, ...(o.같은공고 || [])];
     const 별칭 = 원id들.map(출처id);
     const 기존 = 별칭.map(id => 이력.get(id)).filter(Boolean);
-    const 후보id = [...new Set([...기존.map(v => v.id), ...별칭])];
+    for (const k of new Set(별칭)) {
+      if (현재출처.has(k)) throw Error('열린 공고에 같은 출처 id가 두 번 있습니다.');
+      현재출처.set(k, o);
+    }
+    for (const { id } of 기존) {
+      if (!이전출처.has(id)) 이전출처.set(id, o);
+      else if (이전출처.get(id) !== o) 이전출처.set(id, null);
+    }
+    카드들.push({ o, url, 원id들, 별칭, 기존 });
+  }
+  for (const { o, url, 원id들, 별칭, 기존 } of 카드들) {
+    // 과거에 합친 카드가 나뉘면 판단은 그 출처를 실제로 포함한 카드 몫이다.
+    // 이전 대표가 사라지고 두 카드가 모두 그 이력을 가리키면 어느 쪽에도 그 판단을 옮기지 않는다.
+    const 앞id = 기존.map(v => v.id).filter(k => (현재출처.get(k) || 이전출처.get(k)) === o);
+    const 후보id = [...new Set([...앞id, ...별칭])];
     // 합쳐진 지도 카드의 대표 출처가 달라져도 과거 상태와 첫 발견일을 잇는다.
     const id = 후보id.find(k => 판단.get(k) === '안 씀') ?? 후보id.find(k => 판단.has(k)) ?? 후보id[0];
     const 첫날들 = [오늘, ...기존.map(v => v.firstSeenAt), ...원id들.map(k => 날짜.get(k))];
     const firstSeenAt = 첫날들.filter(올바른날).sort()[0];
-    if (판id.has(id)) throw Error('열린 공고에 같은 출처 id가 두 번 있습니다.');
-    판id.add(id);
     for (const alias of 별칭) 본것.set(alias, { id, firstSeenAt });
     if (판단.get(id) === '안 씀') { 안씀제외++; continue; }
     rows.push(공고줄(o, id, url, 오늘, firstSeenAt, 판단.get(id), path.join(보관함, '통합목록.json')));
@@ -137,6 +150,10 @@ function 공모전판(지도자료, 이력, 판단, 보관함, generatedAt) {
 
 function 현재판반영(이력, 현재) {
   if (현재?.section !== 'contest' || typeof 현재.ready !== 'boolean' || !Array.isArray(현재.rows)) throw Error('워크스페이스의 공모전 판을 확인하지 못했습니다.');
+  if (현재.ready) {
+    const ms = Date.parse(현재.generatedAt);
+    if (!Number.isFinite(ms) || new Date(ms).toISOString() !== 현재.generatedAt) throw Error('현재 서버 판의 시각을 확인하지 못했습니다.');
+  }
   for (const row of 현재.rows) {
     if (!유효id(row?.id) || !올바른날(row.firstSeenAt)) throw Error('워크스페이스의 공모전 줄이 올바르지 않습니다.');
     const local = 이력.본것.get(row.id);
@@ -147,12 +164,22 @@ function 현재판반영(이력, 현재) {
   }
 }
 
+async function 로그아웃(ws) {
+  for (let 시도 = 0; ; 시도++) {
+    try { await ws.post('/api/logout', {}); return; }
+    catch (e) {
+      if (e.status === 401) return; // 첫 응답만 유실됐거나 이미 끝난 세션이다.
+      if (시도 || (e.status && e.status < 500)) throw e;
+    }
+  }
+}
+
 async function 동기화({ 보관함 = 지도.기본보관함, 실행 = false, 연결 = require('../작업실예약.js').connect,
   시계 = () => new Date() } = {}) {
   보관함 = path.resolve(보관함);
   const 자리 = path.join(보관함, 이력폴더), 파일 = path.join(자리, '본것.json');
   const 풀기 = 실행 ? 잠그기(자리) : null;
-  let ws;
+  let ws, 성공결과, 본문오류;
   try {
     const 지금 = 시계(), generatedAt = 지금.toISOString();
     const 자료 = 공고읽기(보관함, 지금), 이력 = 이력읽기(파일);
@@ -162,36 +189,66 @@ async function 동기화({ 보관함 = 지도.기본보관함, 실행 = false, �
       현재판반영(이력, 현재);
       if (현재.ready) {
         // GET은 지금 보이는 줄의 판단만 준다. 판 밖의 「안 씀」까지 받아야 새 PC도 되살리지 않는다.
-        // 계약상 이전 시각의 판은 저장하지 않고 모든 판단을 응답한다. 후보를 싣기 전에 이 응답을 확인한다.
-        const 앞시각 = new Date(Date.parse(현재.generatedAt) - 1).toISOString();
-        const 조회 = await ws.post(칸 + '/snapshot', { version: 1, generatedAt: 앞시각, rows: [] });
-        if (조회?.stored !== false || 조회.changed !== false) throw Error('공모전 판단을 읽는 동안 서버 판이 바뀌었습니다.');
+        // 기존 판의 시각과 줄을 그대로 다시 보내면 내용이 같아 changed:false이고, 모든 판단을 응답한다.
+        // 다른 PC가 먼저 교체했다면 그 판을 덮지 않고 여기서 끝낸다.
+        const rows = 현재.rows.map(({ decision, ...row }) => collectedRow(row));
+        const 앞판 = { version: 1, generatedAt: 현재.generatedAt, rows };
+        if (Buffer.byteLength(JSON.stringify(앞판)) > 한도.bytes) throw Error('현재 서버 판의 크기가 요청 한도를 넘습니다.');
+        const 조회 = await ws.post(칸 + '/snapshot', 앞판);
+        if (조회?.stored !== true || 조회.changed !== false) throw Error('공모전 판단을 읽는 동안 서버 판이 바뀌었습니다.');
         이력.판단 = 판단목록(조회.decisions);
       } else {
         이력.판단 = new Map();
       }
     }
-    let 판 = 공모전판(자료, 이력.본것, 이력.판단, 보관함, generatedAt);
+    let 현재판단 = 이력.판단;
+    let 판 = 공모전판(자료, 이력.본것, 현재판단, 보관함, generatedAt);
     let changed = false;
     if (ws) {
-      // 판단 조회와 실제 업로드 사이에도 사람이 결정할 수 있다. 그 사이 바뀐 것이 있으면 한 번 더 맞춘다.
-      for (let 회 = 0; ; 회++) {
+      // 회차 중 확인한 제외는 끝까지 유지한다. 그사이 사람이 해제한 값도 본것에는 최신 그대로 적어 다음 회차에서 되살린다.
+      const 회차제외 = new Set([...이력.판단].filter(([, status]) => status === '안 씀').map(([id]) => id));
+      let 상태갱신함 = false;
+      while (true) {
         const 답 = await ws.post(칸 + '/snapshot', 판.body);
-        if (답?.stored === false) throw Error('서버에 더 최근 공모전 판이 있어 이 회차의 이력을 저장하지 않았습니다.');
+        if (답?.stored === false) throw Error('서버에 더 최근 공모전 판이 있어 거절된 판의 이력을 저장하지 않았습니다.');
         if (답?.stored !== true || typeof 답.changed !== 'boolean') throw Error('공모전 판의 저장 응답을 확인하지 못했습니다.');
         const 판단 = 판단목록(답.decisions);
         이력쓰기(파일, 판.본것, 판단);
         changed ||= 답.changed;
-        const 다음 = 공모전판(자료, 이력.본것, 판단, 보관함, new Date(+지금 + 1).toISOString());
+        for (const [id, status] of 판단) if (status === '안 씀') 회차제외.add(id);
+        const 판용판단 = new Map(판단);
+        for (const id of 회차제외) 판용판단.set(id, '안 씀');
+        // 서버가 받는 가장 작은 증가분이다. 사이에 다른 PC의 더 최신 판이 들어오면 동시각·상이한 해시 또는 이른 판으로 거절된다.
+        const 다음시각 = new Date(Date.parse(판.body.generatedAt) + 1).toISOString();
+        // 수집일과 첫 발견일은 이 회차에 읽은 지도의 날짜다. 시각의 바이트 수와 유효 판단이 같으면 줄도 한도도 같다.
+        if (다음시각.length === 판.body.generatedAt.length && 판용판단.size === 현재판단.size &&
+            [...판용판단].every(([id, status]) => 현재판단.get(id) === status)) break;
+        const 다음 = 공모전판(자료, 이력.본것, 판용판단, 보관함, 다음시각);
         if (다음.contentHash === 판.contentHash) break;
-        if (회) throw Error('올리는 동안 공모전 판단이 다시 바뀌었습니다. 다음 회차에서 이어 주세요.');
+        // 새로 제외된 공고가 있으면 항상 보낸다. 그 수는 이번에 읽은 열린 공고 수 이하다.
+        // 제외 없이 보류·써 봄만 계속 바뀌는 경합은 한 번만 반영하고 다음 회차로 넘긴다.
+        if (다음.안씀제외 === 판.안씀제외) {
+          if (상태갱신함) throw Error('올리는 동안 공모전의 지난 상태가 계속 바뀌었습니다. 다음 회차에서 이어 주세요.');
+          상태갱신함 = true;
+        }
         판 = 다음;
+        현재판단 = 판용판단;
       }
     }
     const { 본것, ...결과 } = 판;
-    return { ...결과, 실행, changed, 열린공고: 자료.열린.length };
+    성공결과 = { ...결과, 실행, changed, 열린공고: 자료.열린.length };
+    return 성공결과;
+  } catch (e) {
+    본문오류 = e;
+    throw e;
   } finally {
-    try { if (ws) await ws.post('/api/logout', {}); }
+    try {
+      if (ws) await 로그아웃(ws);
+    } catch {
+      // 저장 응답과 원래의 실패 원인을 보존하고, 세션 종료만 확인하지 못했음을 별도로 알린다.
+      if (본문오류) 본문오류.로그아웃확인 = false;
+      else if (성공결과) 성공결과.로그아웃확인 = false;
+    }
     finally { 풀기?.(); }
   }
 }
@@ -207,7 +264,12 @@ async function main(argv) {
   if (dry && 실행) throw Error('--dry-run과 --실행은 함께 쓸 수 없습니다.');
   const { body, ...결과 } = await 동기화({ 보관함, 실행 });
   console.log(JSON.stringify({ ...결과, 줄수: body.rows.length, ...(실행 ? {} : { snapshot: body }) }, null, 2));
+  if (결과.로그아웃확인 === false) process.exitCode = 2;
 }
 
-if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = e.끝코드 || 1; });
+if (require.main === module) main(process.argv.slice(2)).catch(e => {
+  console.error(e.message);
+  if (e.로그아웃확인 === false) console.error('워크스페이스 세션 로그아웃도 확인하지 못했습니다.');
+  process.exitCode = e.끝코드 || 1;
+});
 module.exports = { 동기화, 공모전판, 판묶기, 공고읽기, 이력폴더 };
