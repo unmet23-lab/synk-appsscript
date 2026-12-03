@@ -122,8 +122,15 @@ test('batch validation and an ID collision both roll back earlier inserts', t =>
 
 test('a confirmed import rolls back on a lost login or busy commit and can be retried', t => {
   const file = location(t);
-  const api = openBillingAssistant(file, {busyTimeoutMs:0});
+  const api = openBillingAssistant(file, {nonBlockingWrites:true});
   const reader = new DatabaseSync(file);
+  let connection;
+  const execute = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    if (sql === 'BEGIN IMMEDIATE') connection = this;
+    return execute.call(this, sql);
+  });
+  const timeout = () => connection.prepare('PRAGMA busy_timeout').get().timeout;
   const event = {...sample('confirmed-guard'), source:'manual'};
   const day = {asOf:event.occurredOn};
   const isBusy = error => error.code === 'ERR_SQLITE_ERROR' && (error.errcode & 255) === 5;
@@ -132,9 +139,11 @@ test('a confirmed import rolls back on a lost login or busy commit and can be re
     const revoked = new Error('Login changed');
     const tomorrow = {asOf:'2026-12-03'};
     assert.throws(() => api.recordConfirmedImport(event, () => {
-      assert.equal(api.snapshot(tomorrow).subscriptions.length, 1);
+      assert.equal(api.tryReadSnapshot(tomorrow, 0).result.subscriptions.length, 1);
+      assert.equal(timeout(), 0);
       throw revoked;
     }), e => e === revoked);
+    assert.equal(timeout(), 5000);
     assert.deepEqual(api.snapshot(tomorrow).subscriptions, []);
     assert.throws(() => api.recordConfirmedImport(event, async () => { throw revoked; }), /must be synchronous/);
     assert.deepEqual(api.snapshot(day), original);
@@ -143,6 +152,7 @@ test('a confirmed import rolls back on a lost login or busy commit and can be re
     // A second reader allows BEGIN IMMEDIATE and the insert but prevents COMMIT.
     let checked = false;
     assert.throws(() => api.recordConfirmedImport(event, () => { checked = true; }), isBusy);
+    assert.equal(timeout(), 5000);
     assert.equal(checked, true);
     reader.exec('ROLLBACK');
     assert.equal(reader.prepare('SELECT count(*) AS n FROM events').get().n, 0);
@@ -151,6 +161,7 @@ test('a confirmed import rolls back on a lost login or busy commit and can be re
     assert.throws(() => openBillingAssistant(file, {busyTimeoutMs:0}), isBusy);
     reader.exec('ROLLBACK');
     assert.deepEqual(api.recordConfirmedImport(event), {inserted:1, duplicates:0});
+    assert.equal(timeout(), 5000);
     assert.equal(api.snapshot(day).subscriptions.length, 1);
   } finally {
     if (reader.isTransaction) reader.exec('ROLLBACK');

@@ -8,9 +8,11 @@ const os = require('node:os');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {DatabaseSync} = require('node:sqlite');
+const {Worker} = require('node:worker_threads');
 const {setTimeout:delay} = require('node:timers/promises');
 const {createDesktopBilling} = require('../src/billing-assistant-desktop.cjs');
 const {openBillingAssistant} = require('../src/billing-assistant-api.cjs');
+const {parseManualCandidate} = require('../src/billing-assistant-parser.cjs');
 
 function setup(t, options) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'billing-reader-'));
@@ -130,7 +132,58 @@ function setupImport(t) {
   return {...context, approved};
 }
 
-test('confirmed import waits for the first writer handle without stopping UI timers and a replay is a duplicate', async t => {
+test('confirmed imports reuse validated rows while foreign commits still trigger full validation', async t => {
+  const {file, userData} = setupImport(t);
+  const raw = fs.readFileSync(path.join(userData, 'receipt.eml'), 'utf8');
+  const first = parseManualCandidate(Buffer.from(raw));
+  const second = parseManualCandidate(Buffer.from(raw.replace('reader-test@', 'reader-other@').replace('FIG-1793', 'FIG-1794')));
+  const owner = new Int32Array(new SharedArrayBuffer(4));
+  const scans = new Int32Array(new SharedArrayBuffer(4));
+  Atomics.store(owner, 0, 1);
+  // Count scans in the product worker itself. No timing assertion depends on machine load.
+  const worker = new Worker(`
+    const {workerData} = require('node:worker_threads');
+    const {DatabaseSync} = require('node:sqlite');
+    const probe = new DatabaseSync(':memory:');
+    const statements = Object.getPrototypeOf(probe.prepare('SELECT 1'));
+    probe.close();
+    const all = statements.all;
+    statements.all = function (...args) {
+      if (this.sourceSQL.startsWith('SELECT mail_id, metadata FROM events')) Atomics.add(workerData.scans, 0, 1);
+      return all.apply(this, args);
+    };
+    require(workerData.entry);
+  `, {eval:true, workerData:{file, ownerActive:owner.buffer, scans, entry:require.resolve('../src/billing-assistant-reader-worker.cjs')}});
+  async function request(payload) {
+    const reply = once(worker, 'message');
+    worker.postMessage(payload);
+    return (await reply)[0];
+  }
+  const asOf = '2026-12-03';
+  const save = event => request({event, deadline:process.hrtime.bigint() + 5_000_000_000n});
+  try {
+    const initial = (await request({asOf})).state;
+    assert.equal(Atomics.load(scans, 0), 1);
+    assert.deepEqual((await save(first)).state, {inserted:1,duplicates:0});
+    const firstRead = (await request({asOf, conditional:true, revision:initial.revision})).state;
+    assert.equal(firstRead.result.subscriptions.length, 1);
+    assert.deepEqual((await save(first)).state, {inserted:0,duplicates:1});
+    assert.deepEqual((await request({asOf, conditional:true, revision:firstRead.revision})).state, {unchanged:true});
+    assert.equal(Atomics.load(scans, 0), 1);
+
+    const external = new DatabaseSync(file);
+    try { external.prepare('DELETE FROM events WHERE mail_id=?').run(first.mailId); }
+    finally { external.close(); }
+    assert.deepEqual((await save(second)).state, {inserted:1,duplicates:0});
+    const mixed = (await request({asOf, conditional:true, revision:firstRead.revision})).state;
+    assert.equal(Atomics.load(scans, 0), 2);
+    const reopened = openBillingAssistant(file);
+    try { assert.deepEqual(mixed.result, reopened.snapshot({asOf})); }
+    finally { reopened.close(); }
+  } finally { await worker.terminate(); }
+});
+
+test('confirmed import waits for a locked ledger without stopping UI timers and a replay is a duplicate', async t => {
   const {billing, file, approved} = setupImport(t);
   const initial = await billing.snapshot();
   const blocker = new DatabaseSync(file);

@@ -10,7 +10,7 @@ const APPLICATION_ID = 0x53424131; // SBA1
 const MAX_CACHED_ROWS = 10_000;
 
 // file is selected by the desktop main process under the current user's app data.
-function openBillingStore(file, {busyTimeoutMs = 5000} = {}) {
+function openBillingStore(file, {busyTimeoutMs = 5000, nonBlockingWrites = false} = {}) {
   if (typeof file !== 'string' || !path.isAbsolute(file)) throw new TypeError('Expected an absolute billing database path');
   if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0 || busyTimeoutMs > 0x7fffffff) {
     throw new RangeError('Expected a nonnegative SQLite busy timeout in milliseconds');
@@ -172,18 +172,32 @@ function openBillingStore(file, {busyTimeoutMs = 5000} = {}) {
       closed = true;
     }
 
-    // A visible room can retry a conditional read without blocking Electron's
-    // main loop behind a writer. Keep the normal timeout for imports and snapshots.
-    function tryRead(action) {
+    // Worker imports and conditional reads retry in the main process. Full
+    // snapshots keep the normal SQLite wait, including after a busy COMMIT.
+    let busyWaitDisabled = busyTimeoutMs === 0;
+    function withoutBusyWait(action) {
+      if (busyWaitDisabled) return action();
       db.exec('PRAGMA busy_timeout = 0');
+      busyWaitDisabled = true;
       try { return action(); }
+      finally {
+        db.exec(busyTimeout);
+        busyWaitDisabled = false;
+      }
+    }
+
+    function tryRead(action) {
+      try { return withoutBusyWait(action); }
       catch (err) {
         if (err.code === 'ERR_SQLITE_ERROR' && (err.errcode & 255) === 5) return null; // SQLITE_BUSY
         throw err;
-      } finally { db.exec(busyTimeout); }
+      }
     }
 
-    return {append, readEvents, readLedgerEvents:() => readRows(false), dataVersion, tryRead, close};
+    return {
+      append: nonBlockingWrites ? (events, beforeCommit) => withoutBusyWait(() => append(events, beforeCommit)) : append,
+      readEvents, readLedgerEvents:() => readRows(false), dataVersion, tryRead, close
+    };
   } catch (err) {
     db.close();
     throw err;

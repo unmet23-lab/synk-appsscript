@@ -5,7 +5,7 @@ const {openBillingAssistant} = require('./billing-assistant-api.cjs');
 
 const ownerActive = new Int32Array(workerData.ownerActive);
 let reader;
-let writer;
+let coldWriter;
 
 function checkOwner() {
   if (Atomics.load(ownerActive, 0) === 0) throw Object.assign(new Error('AUTH_CHANGED'), {billingCode:'AUTH_CHANGED'});
@@ -21,12 +21,15 @@ parentPort.on('message', ({id, asOf, conditional, revision, event, deadline}) =>
         if (process.hrtime.bigint() >= deadline) throw new Error('Import deadline elapsed');
       };
       beforeCommit();
-      writer ??= openBillingAssistant(workerData.file, {busyTimeoutMs:0});
-      const state = writer.recordConfirmedImport(event, beforeCommit);
+      // A room that already displayed the ledger can extend its validated row
+      // cache after COMMIT. An import before the first read must also open
+      // without waiting behind another process's write lock.
+      if (!reader && !coldWriter) coldWriter = openBillingAssistant(workerData.file, {busyTimeoutMs:0});
+      const state = (reader ?? coldWriter).recordConfirmedImport(event, beforeCommit);
       parentPort.postMessage({id, state});
       return;
     }
-    reader ??= openBillingAssistant(workerData.file);
+    reader ??= openBillingAssistant(workerData.file, {nonBlockingWrites:true});
     const state = conditional ? reader.tryReadSnapshot({asOf}, revision) : reader.readSnapshot({asOf});
     parentPort.postMessage({id, state});
   } catch (error) {
@@ -36,4 +39,4 @@ parentPort.on('message', ({id, asOf, conditional, revision, event, deadline}) =>
     parentPort.postMessage({id, failed});
   }
 });
-parentPort.on('close', () => { reader?.close(); writer?.close(); });
+parentPort.on('close', () => { reader?.close(); coldWriter?.close(); });
