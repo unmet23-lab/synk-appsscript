@@ -68,6 +68,20 @@ class Element {
     parent.children.splice(parent.children.indexOf(this), 1, element);
     this.parentElement = null;
   }
+  isEqualNode(other) {
+    return !!other && this.tagName === other.tagName
+      && Object.keys(this.attributes).length === Object.keys(other.attributes).length
+      && Object.entries(this.attributes).every(([name, value]) => other.attributes[name] === value)
+      && this.children.length === other.children.length
+      && this.children.every((child, index) => typeof child === 'string'
+        ? child === other.children[index] : child.isEqualNode(other.children[index]));
+  }
+  before(element) {
+    const parent = this.parentElement;
+    element.remove();
+    element.parentElement = parent;
+    parent.children.splice(parent.children.indexOf(this), 0, element);
+  }
   getAttribute(name) { return this.attributes[name] ?? null; }
   hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
   setAttribute(name, value) { this.attributes[name] = String(value); }
@@ -744,6 +758,63 @@ test('달력 파일을 못 만들면 날짜 목록 위에 보이는 경고가 �
   app.click('nav', '[data-page="today"]');
   app.click('nav', '[data-page="channels"]');
   assert.doesNotMatch(pageText(app), /cannot create the calendar file/, '다른 쪽으로 가면 지운다');
+});
+
+test('목록 날짜가 바뀌어도 카드와 상태 안내를 유지하며 실제 공고 변경과 오류를 보여 준다', async t => {
+  const at = '2026-12-03T00:00:00.000Z';
+  const later = '2026-12-03T00:15:00.000Z';
+  const config = {
+    version: 1, supabaseUrl: 'https://auth.example', accountApiUrl: 'https://jobs.example',
+    supabasePublishableKey: 'sb_publishable_synthetic_only', portalUrl: 'https://synk.im/id/',
+    clients: { 'path-app': { clientId: 'test-path', redirectUri: 'https://synk.im/path/app/' } },
+  };
+  const row = (id, observedAt) => ({ id: 'greenhouse-moloco-' + id, provider: 'greenhouse', board: 'moloco', jobId: id,
+    company: 'Moloco', title: 'Engineer ' + id, location: 'Seoul, South Korea', url: 'https://boards.greenhouse.io/moloco/jobs/' + id,
+    employmentType: null, observedAt, updatedAt: at });
+  const payload = (id, observedAt) => Response.json({ ok: true, scope: 'synk-path-jobs', jobs: [row(id, observedAt)], sources: [{
+    provider: 'greenhouse', board: 'moloco', company: 'Moloco', status: 'fresh', complete: true, observedAt, attemptedAt: observedAt,
+    retryAfter: null, error: null, evidence: { careerUrl: 'https://www.moloco.com/company/careers', documentationUrl: 'https://docs.greenhouse.io/job-board.html', verifiedAt: at },
+  }] });
+  let response = new Response(null, { status: 503 });
+  const app = await boot(t, { jobsFetcher: async url => new URL(url).pathname.endsWith('/config.json') ? Response.json(config) : response });
+  app.click('nav', '[data-page="explore"]');
+  await settle();
+  const status = app.root.querySelector('.jobs-status');
+  assert.match(status.textContent, /공고를 불러오지 못했습니다/);
+  assert.equal(app.root.querySelector('.jobs-sources'), null);
+  response = payload('123', at);
+  app.click('refreshJobs');
+  await settle();
+  assert.equal(app.root.querySelector('.jobs-status'), status);
+  assert.deepEqual(status.parentElement.children.filter(x => typeof x !== 'string').map(x => x.tagName), ['UL', 'DIV']);
+
+  const list = app.root.querySelector('.jobs-results');
+  const link = app.root.querySelector('#job-link-greenhouse-moloco-123');
+  assert.ok(list && status && link);
+  link.focus();
+  response = payload('123', later);
+  app.click('refreshJobs');
+  await settle();
+  assert.equal(app.root.querySelector('.jobs-results'), list);
+  assert.equal(app.root.querySelector('#job-link-greenhouse-moloco-123'), link);
+  assert.equal(app.document.activeElement, link);
+  assert.deepEqual(list.querySelectorAll('time').map(el => el.getAttribute('datetime')), [later, at]);
+
+  response = new Response(null, { status: 503 });
+  app.click('refreshJobs');
+  await settle();
+  assert.equal(app.root.querySelector('.jobs-status'), status);
+  assert.match(status.textContent, /공고를 불러오지 못했습니다/);
+  assert.equal(app.root.querySelector('.jobs-results'), list, '일시 오류 동안 카드가 유지된다');
+
+  response = payload('456', later);
+  app.click('refreshJobs');
+  await settle();
+  assert.equal(app.root.querySelector('.jobs-status'), status);
+  assert.doesNotMatch(status.textContent, /공고를 불러오지 못했습니다/);
+  assert.equal(app.root.querySelector('#job-link-greenhouse-moloco-123'), null);
+  assert.ok(app.root.querySelector('#job-link-greenhouse-moloco-456'));
+  assert.equal(app.document.activeElement, app.root.querySelector('#jobs-heading'));
 });
 
 function selectAdmissionField(app, field, value) {
