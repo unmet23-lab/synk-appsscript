@@ -95,7 +95,7 @@ function 공고줄(o, id, url, 오늘, firstSeenAt, lastState, localPath) {
 }
 
 // 서버는 정규화한 줄에서 객체 키를 정렬한 JSON의 SHA-256을 계산한다. 요청 본문에는 hash 칸을 받지 않는다.
-function 판묶기(rows, generatedAt) {
+function 판묶기(rows, generatedAt, 후보수 = rows.length) {
   const body = { version: 1, generatedAt, rows: [] };
   let bytes = Buffer.byteLength(JSON.stringify(body));
   for (const row of rows) {
@@ -107,7 +107,7 @@ function 판묶기(rows, generatedAt) {
   }
   const canonical = JSON.stringify(body.rows, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
-  return { body, bytes, contentHash: sha(canonical), 한도제외: rows.length - body.rows.length };
+  return { body, bytes, contentHash: sha(canonical), 한도제외: 후보수 - body.rows.length };
 }
 
 function 공모전판(지도자료, 이력, 판단, 보관함, generatedAt) {
@@ -143,9 +143,11 @@ function 공모전판(지도자료, 이력, 판단, 보관함, generatedAt) {
     const firstSeenAt = 첫날들.filter(올바른날).sort()[0];
     for (const alias of 별칭) 본것.set(alias, { id, firstSeenAt });
     if (판단.get(id) === '안 씀') { 안씀제외++; continue; }
-    rows.push(공고줄(o, id, url, 오늘, firstSeenAt, 판단.get(id), path.join(보관함, '통합목록.json')));
+    // 한도를 넘긴 공고도 검증하고 본것에 기록하되, 전송할 수 있는 줄만 보관한다.
+    const row = 공고줄(o, id, url, 오늘, firstSeenAt, 판단.get(id), path.join(보관함, '통합목록.json'));
+    if (rows.length < 한도.rows) rows.push(row);
   }
-  return { ...판묶기(rows, generatedAt), 본것, 주소제외, 안씀제외 };
+  return { ...판묶기(rows, generatedAt, 카드들.length - 안씀제외), 본것, 주소제외, 안씀제외 };
 }
 
 function 현재판반영(이력, 현재) {

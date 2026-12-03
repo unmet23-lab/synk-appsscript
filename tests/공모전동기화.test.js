@@ -264,6 +264,26 @@ test('200줄 경계, URL·문자 길이, surrogate, 긴 출처 id 충돌, 사실
   assert.deepEqual(a.reviewers, ['긴'.repeat(24), 'b', 'c', 'd']);
 });
 
+test('행과 바이트 한도를 함께 넘겨도 모든 후보의 유효성, 본것과 제외 사유를 확인한다', () => {
+  const 긴값 = '가'.repeat(한도.value);
+  const 열린 = Array.from({ length: 한도.rows + 5 }, (_, i) => 카드('n' + i, {
+    값: 긴값, 마감글: 긴값, 자격: 긴값, 자격근거: 긴값, AI허용: 긴값, 제출물: [긴값],
+  }));
+  const 마지막 = 열린.at(-1);
+  const 판단 = new Map([['n1', '안 씀']]);
+  열린[2].주소 = '';
+  const r = 판(열린, new Map(), 판단);
+  assert.ok(r.body.rows.length > 0 && r.body.rows.length < 한도.rows);
+  const 후보 = 열린.filter(o => o.주소 && !판단.has(o.id));
+  assert.deepEqual(r.body.rows.map(row => row.id), 후보.slice(0, r.body.rows.length).map(o => o.id));
+  assert.equal(r.한도제외, 후보.length - r.body.rows.length);
+  assert.equal(r.주소제외, 1);
+  assert.equal(r.안씀제외, 1);
+  assert.deepEqual(r.본것.get(마지막.id), { id: 마지막.id, firstSeenAt: 오늘 });
+  마지막.전체이름 = '';
+  assert.throws(() => 판(열린, new Map(), 판단), { code: 'SYNK_COLLECTED_INVALID' });
+});
+
 test('UTF-8 요청 전체 1,000,000바이트를 정확히 채우며 한 바이트 더 긴 줄은 다음 판으로 넘긴다', () => {
   const base = 판([카드('a')]).body.rows[0], iso = 지금.toISOString();
   const rows = Array.from({ length: 199 }, (_, i) => ({
